@@ -17,6 +17,7 @@ import { regionalApproach } from './regional-approach.js';
 import { ownStrips, surveyOwner } from './world-airfield-ownership.js';
 import { cityConflicts, clearStand, inside, protectedAreas, rectangle } from './world-airfield-clearance.js';
 import { surfaceFrame } from './surface-frame.js';
+import { pierSix, pierSixMesh, pierSixKey } from './gatwick-pier.js';
 import { coverPlan } from './cover.js';
 import { stripFrame, uniqueStrips, worldRunway, runwayPrograms, taxiShoulder, taxiBorder } from './world-airfield-runway.js';
 import { apronLink } from '../../ground/tow-path.js';
@@ -670,6 +671,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     taxiPaths.push(link);
   }
   const anchors = Array.from(plan.covered || []), walls=[];
+  const pier=pierSix(plan,utm,field,routes,project,(ring,i)=>
+    (resident || ring.every(p=>p.length()<=field.radius)) &&
+    !field.clearance.onRunway(ring) && !shared(ring) && !plan.spans?.[i]);
   let blockedContact=false, contactRange;
   for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
     const poly = footprint.map(project);
@@ -706,7 +710,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       blockedContact=true;
     }
     const start=halls.count();
-    for (const rings of cut ? clearStand(poly,service) : [poly]) {
+    const bridgeEnds=pier?.sections.get(i);
+    const sections=bridgeEnds || [poly];
+    for (const rings of cut ? sections.flatMap(s=>clearStand(s,service)) : sections) {
       walls.push({rings,ring:rings[0],h,cut,ribbed});
       halls.polygon(rings,h,ribbed ? 4 : 3);
     }
@@ -774,13 +780,14 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     const terminal=halls.mesh('terminals',6,night,field);
     root.add(terminal);
     if (trim) terminal.add(trim);
+    if (pier) terminal.add(pierSixMesh(pier,night));
   }
   if (centerline) {
     centerline.name = 'taxi-centerline';
     root.add(centerline);
   }
   return {
-    root, centerline, ink, signs, trim, pools, verge, margins, reach, taxiPaths, anchors, blockedContact, contactRange, offLane,
+    root, pier, centerline, ink, signs, trim, pools, verge, margins, reach, taxiPaths, anchors, blockedContact, contactRange, offLane,
     contains(u, v) {
       if (owners.size && owners.has(anchorKey(u+x,v+z))) return true;
       return u >= bounds.min.x && u <= bounds.max.x && v >= bounds.min.y && v <= bounds.max.y && inside(u, v, boundary);
@@ -1036,7 +1043,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
     if (previous && previous.plan === plan && previous.key === t.key) {
       // The city mesh may have changed even if the survey is unchanged.
       if (previous.near) surveyChanged = true;
-      return;
+      return previous.detail?.pier;
     }
     clear(t.slot);
     if (!plan || !utm?.fwd) return;
@@ -1072,6 +1079,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
     slots.set(t.slot,entry);
     paths = null;
     fallback.visible = surveyed === 0;
+    return entry.detail?.pier;
   }
   return {
     install,
@@ -1262,12 +1270,17 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     install(t,data,city) {
       if (disposed || !Number.isInteger(t?.slot) || t.slot<0 || t.slot>=25 ||
           (data && (data.tile?.[0]!==t.x || data.tile?.[1]!==t.y))) return;
-      stream?.install(t,data);
+      const pier=stream?.install(t,data);
       if (!utm?.fwd || (!city && !masks.size)) return;
       // Optional third argument from uploads.onCity, before city.install.
       // Reuse only the slot's centre keys after settling the building mesh.
       const removed=masks.delete(t.slot);
-      const keys=city && cityConflicts(site,cityKeys(utm,t.x,t.y),city);
+      const grid=city && cityKeys(utm,t.x,t.y);
+      let keys=city && cityConflicts(site,grid,city);
+      if(city && pier){
+        const key=pierSixKey(pier,site,grid,city);
+        if(key!==undefined)(keys??=[]).push(key);
+      }
       if (keys) masks.set(t.slot,keys);
       if (keys || removed) {
         blocked.clear();
