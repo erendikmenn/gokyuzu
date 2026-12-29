@@ -49,9 +49,11 @@ assert.deepEqual(report.responses[key].slice(1),['Invalid Content-Range','Incomp
 send(range,206,{headers:right,error:'net::ERR_ABORTED'});
 send(range,206,{headers:right,error:'net::ERR_CONNECTION_RESET'});
 assert.deepEqual([...unresolved],[key]);
-const retry=send(range,206,{headers:right,finish:false});
+assert.deepEqual(reads,[],'do not read valid initial ranges or cancelled transfers');
+const retry=send(range,206,{headers:right,finish:false,body:async()=>Buffer.alloc(75476)});
 assert.deepEqual([...unresolved],[key]);
 page.emit('requestfinished',retry);
+await expectReads('body');
 assert.equal(unresolved.size,0);
 assert.deepEqual(report.responses[key].slice(-2),['net::ERR_CONNECTION_RESET',206]);
 send(range,503);
@@ -91,6 +93,32 @@ send(first,206,{headers:partial,sizes:async()=>({responseBodySize:95}),body:asyn
 await expectReads('body');
 assert.equal(unresolved.size,0);
 assert.equal(report.responses[firstKey].at(-1),206);
+
+// Chrome exposes a made-up length of 100 for a chunked 206 even if the
+// actual decoded slice has only 9 bytes. That applies on first load too.
+const synthetic={...partial,'content-length':'100'};
+const chunked={...synthetic,'transfer-encoding':'chunked'};
+send(first,206,{headers:chunked,body:async()=>Buffer.alloc(9)});
+await expectReads('body');
+assert.equal(report.responses[firstKey].at(-1),'Incomplete range');
+assert.ok(unresolved.has(firstKey));
+send(first,206,{headers:chunked,body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+
+// With a close-delimited reply there may be no transfer-encoding header.
+// Even a copy with plausible headers cannot clear a later error by itself.
+const stale=send(first,206,{headers:synthetic,finish:false,body:async()=>Buffer.alloc(9)});
+send(first,502);
+page.emit('requestfinished',stale);
+await expectReads('body');
+assert.deepEqual(report.responses[firstKey].slice(-2),[502,'Incomplete range']);
+assert.ok(unresolved.has(firstKey));
+send(first,206,{headers:synthetic,body:async()=>Buffer.alloc(100)});
+await expectReads('body');
+assert.equal(unresolved.size,0);
+send(first,206,{headers:synthetic});
+await expectReads();
 
 // A full archive must include the last requested byte, even for a nonzero offset.
 const tail='bytes=50-149',tailKey=file+' '+tail;

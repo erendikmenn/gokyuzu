@@ -1,6 +1,6 @@
 // Each map archive contains many independent slices. A good response for
 // a neighbour must not hide an outstanding failure, even with the same URL.
-// Only ask Playwright for a size after a range finishes without a reliable length.
+// Only ask Playwright for a size after a range finishes without a reliable length or would clear a failure.
 
 function validSize(value) {
   return Number.isSafeInteger(value) && value>=0;
@@ -13,7 +13,7 @@ function sizeIssue(status,expected,length) {
 }
 
 // Chromium transfer counters can include HTTP chunk framing. Ask only
-// for the few range bodies without a verifiable decoded Content-Length.
+// for uncertain bodies and actual retries, after the response finishes.
 async function measure(response) {
   try {
     return (await response.body()).byteLength;
@@ -69,12 +69,14 @@ export function trackPairRequests(page, report, onIssue) {
       const encoding=h['content-encoding']?.trim().toLowerCase();
       const encoded=encoding && encoding!=='identity';
       const length=Number(h['content-length']);
-      if(!encoded && validSize(length) && /^\s*\d+\s*$/.test(h['content-length'])) {
+      // Chromium synthesizes Content-Length from Content-Range even when
+      // fewer bytes arrived. A chunked transfer has no usable length.
+      const known=!h['transfer-encoding'] && !encoded && validSize(length) && /^\s*\d+\s*$/.test(h['content-length']);
+      if(known) {
         const issue=sizeIssue(status,expected,length);
         if(issue)return note(row,issue);
-      } else if(request.method()==='GET') {
-        check={response,expected};
       }
+      if(request.method()==='GET')check={response,expected,known};
     }
     // Headers can be followed by a cancelled or truncated body.
     received.set(request,{row,status,check});
@@ -89,7 +91,9 @@ export function trackPairRequests(page, report, onIssue) {
   page.on('requestfinished',request=>{
     const entry=received.get(request);
     if(!entry)return;
-    if(!entry.check)return complete(request,entry);
+    // A failure can race with another copy already downloading. Validate
+    // that copy at completion, without decoding normal first-time ranges.
+    if(!entry.check || (entry.check.known && !failed.has(entry.row.key)))return complete(request,entry);
     // Keep this copy pending until measurement settles, even across a retry.
     const {check,status}=entry;
     measure(check.response).then(length=>complete(request,entry,sizeIssue(status,check.expected,length)));
