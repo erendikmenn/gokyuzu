@@ -899,8 +899,24 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       primary.dataset.op = op; alt.dataset.op = other; last = t.phase;
     }
   }
+  // Read the band between the side card and instruments once per
+  // short keyboard layout. Moving the camera must not flush layout.
+  let band;
+  function cameraBand(){
+    const w=globalThis.innerWidth,h=globalThis.innerHeight;
+    if(root.hidden || card.hidden || !(w>=480 && w<960 && w>h && h<520) || !controls().kb)return;
+    const compact=hud.element.classList.contains('gkh-compact');
+    if(band && w===band.w && h===band.h && compact===band.compact && last===band.phase)return band;
+    const left=card.getBoundingClientRect().right;
+    if(!left)return;
+    const tape=hud.element.querySelectorAll('.gkh-tape')[1];
+    const gauge=hud.element.querySelector('.gkh-sys');
+    const right=tape?.getBoundingClientRect().left || w;
+    const bottom=gauge?.getBoundingClientRect().top || h;
+    return band={w,h,left,right,bottom,compact,phase:last};
+  }
   reset(false);
-  return { reset, begin, update, returnToRunway,caption:show,
+  return { reset, begin, update, returnToRunway,caption:show,cameraBand,
     service(){
       if(root.hidden || !controls().kb)return false;
       const b=trip ? primary : rejoin;

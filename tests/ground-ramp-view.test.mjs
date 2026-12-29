@@ -36,8 +36,8 @@ for(const id of ['a350','a320neo','b737']){
   const {hold,door,fuel,axle,towOffset=0}=serviceLayout(id);
   const ramp=createRamp({scene,spec:{id},world,loader},nose);
   await ramp.ready;
-  let watching=false;
-  const director=serviceCamera(world,id,{watching:on=>watching=on});
+  let watching=false,band;
+  const director=serviceCamera(world,id,{watching:on=>watching=on,cameraBand:()=>band});
   director.toggle();
   const film=t=>{
     ramp.update(t);
@@ -153,7 +153,46 @@ for(const id of ['a350','a320neo','b737']){
       model.dispose();
     }
   }
+  // Short landscape. Keep both tow pins, all tyre contacts, the fuel
+  // socket and the hold between the card and the instrument strips.
+  const frame={w:568,h:320,left:286,right:504,bottom:220};
+  camera.aspect=frame.w/frame.h;
+  camera.updateProjectionMatrix();
+  const base=camera.projectionMatrix.clone();
+  function visible(point,label){
+    const v=point.clone().project(camera), x=(1+v.x)*frame.w/2, y=(1-v.y)*frame.h/2;
+    assert.ok(x>=frame.left+6 && x<=frame.right-6 && y>74 && y<=frame.bottom-6,
+      [id,label,x,y].join(' '));
+  }
+  for(const phase of ['push','towing','unhook'])for(const towAngle of [-.9,0,.9]){
+    const trip={guide,phase,towAngle,tug:1};
+    band=frame;
+    film(trip);
+    const axis={...nose,h:towAngle/rad};
+    visible(local(axis,towOffset,0,axle),'tow eye');
+    visible(local(ramp.actors.tug,towPin,0,.865),'pin');
+    const wheels=scene.getObjectByName('tug-close').children.find(c=>c.isInstancedMesh);
+    assert.equal(wheels.count,4);
+    const matrix=new T.Matrix4();
+    for(let i=0;i<wheels.count;i++){
+      wheels.getMatrixAt(i,matrix);
+      visible(new T.Vector3().setFromMatrixPosition(matrix).applyMatrix4(wheels.matrixWorld).setY(0),'tyre');
+    }
+    const eye=camera.position.clone();
+    band=null;
+    film(trip);
+    assert.deepEqual(camera.position,eye,'folding the panel never moves the eye');
+    assert.deepEqual(camera.projectionMatrix,base);
+  }
+  band=frame;
+  film({guide,phase:'refuel',tanker:1,carts:1,dock:1});
+  visible(local(nose,...fuel),'socket');
+  const line=scene.getObjectByName('refuelling-hose').geometry.attributes.position;
+  for(let i=0;i<line.count;i+=12)visible(new T.Vector3().fromBufferAttribute(line,i),'hose');
+  film({guide,phase:'loading',count:60,bags:30,progress:.5,carts:1,dock:1});
+  visible(local(nose,...hold),'hold');
   director.end();
+  assert.deepEqual(camera.projectionMatrix,base,'return the flight lens on exit');
   assert.ok(!watching && rig.mode==='cockpit');
   ramp.dispose();
 }

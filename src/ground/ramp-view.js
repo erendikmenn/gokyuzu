@@ -159,7 +159,33 @@ function clearView(world,ground,nose,{eye,focus}) {
 
 export function serviceCamera(world,id,panel){
   let enabled=false, mode, previous, view;
+  // Reframe close work in the visible window without moving the eye
+  // through a nacelle, a fuel truck or a bridge. The physical sightlines
+  // and pilot FOV remain unchanged. Release the crop as soon as F8 folds.
+  let shifted, framing;
+  function restoreLens(){
+    shifted?.clearViewOffset();
+    shifted=framing=null;
+  }
+  function fitContact(camera,t,shot){
+    if(shifted && shifted!==camera)restoreLens();
+    const close=shot.conveyor || t.phase==='refuel' || ['hook','push','towing','unhook'].includes(t.phase);
+    const band=close && panel.cameraBand?.();
+    if(!band)return restoreLens();
+    if(band===framing || camera.view?.enabled && !shifted)return;
+    const {w,h,left,right,bottom}=band;
+    // In the service shots the coupled tug and hose occupy roughly one
+    // frame height, centred slightly to the right of the aircraft.
+    const scale=Math.max(.34,Math.min(1,(right-left-16)/(1.06*h)));
+    const dx=(left+right-w)/2-.13*h*scale;
+    const dy=Math.min(0,bottom-8-h*(.5+.28*scale));
+    camera.setViewOffset(h*camera.aspect,h,((scale-1)*w/2-dx)/scale,
+      ((scale-1)*h/2-dy)/scale,w/scale,h/scale);
+    shifted=camera;
+    framing=band;
+  }
   function end(restore=true){
+    restoreLens();
     if(!enabled)return;
     enabled=false;view=null;panel.watching(false);
     if(restore && mode?.mode==='chase' && previous!=='chase')mode.select(previous);
@@ -170,7 +196,7 @@ export function serviceCamera(world,id,panel){
     else {enabled=true;panel.watching(true);}
   }
   function film(rig,camera,t,actors){
-    if(!enabled || !t)return;
+    if(!enabled || !t)return restoreLens();
     if(!mode){
       mode=rig;
       previous=rig.mode;
@@ -209,6 +235,7 @@ export function serviceCamera(world,id,panel){
       const lift=shot.conveyor ? .14 : refuel ? .087 : shot.apron ? .069 : 0;
       camera.rotateX(Math.atan((shift-lift*footer)*offset*Math.tan(camera.fov*rad*.5)));
     }
+    fitContact(camera,t,shot);
     camera.updateMatrixWorld();
     return true;
   }
