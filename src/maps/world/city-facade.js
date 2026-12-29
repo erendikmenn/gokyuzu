@@ -56,7 +56,7 @@ function floorCount(b,datum,top,wall) {
 // One vertical programme per envelope. Every edge sees the same absolute
 // floor breaks. Keep a continuous V for lit floors and the street bounce.
 // A setback clips the programme, it doesn't receive another lobby or cap.
-export function facadePlan(b,front,style,flat,count,longest,spare,distant) {
+export function facadePlan(b,front,style,flat,count,axis,spare,distant) {
   const group=front?.group||b,seed=group.key>>>24;
   const {wall,tint}=style,{home,glass,upper,podium,reveal,trim}=finishes(style,seed);
   const span=b.height-b.base,datum=group.base||5;
@@ -114,7 +114,7 @@ export function facadePlan(b,front,style,flat,count,longest,spare,distant) {
   // the long run with one glazed central bay. All cuts stay in-plane.
   const split=glass||home?seed%3:seed%2;
   const width=split===0?1.15+(seed%4)*.22:split===1?4.5:3;
-  const threshold=split===1?35:25;
+  const threshold=split===1?35:25,longest=axis.length;
   // Piers run past the service grilles. A central glass reveal stops
   // at each grille. Use the roof bearing's longest side to reject the
   // common case without walking every edge again.
@@ -131,7 +131,8 @@ export function facadePlan(b,front,style,flat,count,longest,spare,distant) {
   const party=front?.party&&afford();
   const minimum=wall.width*Math.min(.55,.8/bays(wall));
   return {wall,trim,reveal,tint,datum,step,level,bands,shaft,split,width,threshold,flat,count,
-    divided,footing,party,u:0,longest,minimum,circuit:circuit(flat,count,longest)};
+    divided,footing,party,u:0,axis,returnWidth:Math.min(longest*.62,threshold),
+    minimum,circuit:circuit(flat,count,longest)};
 }
 
 // On a fully rounded outline, close each atlas layer at an integer
@@ -200,7 +201,10 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
     if(Math.fround(end)<=Math.fround(start))continue;
     const lo=start<=band.start?band.lo:f.level(start);
     let cell=band.cell;
-    if(role==='shaft'&&length<f.longest*.62&&length>=9&&!f.divided)cell=f.reveal;
+    // Only the short return perpendicular to the long elevation gets
+    // a contrast finish. Keep it independent of the near pier budget.
+    if(role==='shaft'&&length>=9&&length<f.returnWidth&&
+      Math.abs(nx*f.axis.ux+nz*f.axis.uz)>122)cell=f.reveal;
     let v0=lo/2,v1=Math.max(lo+1,band.hi)/2;
     if(role==='service'){v0=Math.floor(v0);v1=v0+1;}
     if(role==='coping'||end-start<2.6){solid(end,trim);continue;}

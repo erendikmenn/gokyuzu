@@ -4,7 +4,7 @@ import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { vertexBudget } from '../src/maps/world/city-profile.js';
 import { named } from '../src/maps/world/city-styles.js';
 import { gameCity } from '../src/maps/world/game-city.js';
-import { skylineMesh,skylinePage } from '../src/maps/world/skyline.js';
+import { pageSpan,skylineMesh,skylinePage } from '../src/maps/world/skyline.js';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
 
 function block(i,height=18,w=10) {
@@ -76,4 +76,24 @@ const near=make([distant.at(-1)]);
 const crown=sky.pos[3*(last+8)+1],upper=sky.layer[2*(last+8)];
 assert.ok(356-crown>=6&&356-crown<14);
 assert.ok(near.pos.some((v,i)=>i%3===1&&v===crown&&near.layer[2*((i-1)/3)]===upper));
+
+// A slab's return must not change finish just because the long walls
+// lose their corner piers at distance. Use the real z14 scale here.
+const slab=block(5,182,112),ring=slab.rings[0],span=pageSpan(0)/8;
+slab.key=0x86002010;
+slab.tags={'building:material':'glass',colour:'#5a81a0'};
+ring[2].y=ring[3].y=ring[0].y+32;
+slab.cz=ring[0].y+16-2048;
+slab.area=112*32*(span/4096)**2;
+const local=makeCityMesh([slab],{road:()=>0},{x:8192,lat:0,size:768},span,4096);
+const encoded=packPage(1024,1024,[packCell(8192,8192,skylineBlocks([slab],4096,span,0,0))]);
+const [far]=skylinePage(encoded.buffer.slice(encoded.byteOffset,encoded.byteOffset+encoded.byteLength),
+  {x:1024,y:1024});
+for(const mesh of [local,skylineMesh(far)]) {
+  const side=[];
+  for(let i=4;i<mesh.pos.length/3;i+=4) {
+    if(mesh.normal[i*3]===127&&mesh.pos[i*3+1]<55&&mesh.pos[i*3+7]>55)side.push(mesh.layer[2*i]);
+  }
+  assert.deepEqual(side,[named.glass_dark.index]);
+}
 console.log('PASS World facade budgets, saturated profiles, index width, one material range and skyline rank handoff');

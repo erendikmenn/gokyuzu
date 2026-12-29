@@ -141,7 +141,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,size,city
       grant+=crest;
     }
     const facade=tower&&height-base>=6?
-      facadePlan(b,front,style,flat,sides,axis.length,Math.min(grant,space),!!ranks):null;
+      facadePlan(b,front,style,flat,sides,axis,Math.min(grant,space),!!ranks):null;
     let begin=0;
     for(let r=0;r<=holes.length;r++) {
       const end=r<holes.length?holes[r]:flat.length/2;
