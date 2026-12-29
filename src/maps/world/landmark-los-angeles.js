@@ -300,54 +300,62 @@ function wilshirePodium(m,frontage,panel) {
 }
 
 const diffuser=[0x4074c4,0x4a73ce,0x606bc7,0x7664c1,0x685cb1];
-const mix=(p,q,t)=>p.map((v,j)=>v+t*(q[j]-v));
+const mix=(p,q,t)=>[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1]),p[2]+t*(q[2]-p[2])];
 
 // A pair of curved screens, with a real return at the rim and an open
 // service terrace between them. The higher leading edge meets the mast.
+const stations=[[-26.2,13],[-25.6,19],[-24.3,24.1],[-22.1,27.9],[-19,29.5656],
+  [-15.6,29.4],[-11.5,28.4],[-7,26.3],[-2.4,23.5],[2.4,20],[7.3,15.9],
+  [12,11.64],[16.6,7.94],[21.1,5.18],[24.8,3.56]];
 function sail(m,front) {
   const {detail,night,face}=m;
-  const stations=[[-26.2,13],[-25.6,19],[-24.3,24.1],[-22.1,27.9],[-19,29.5656],
-    [-15.6,29.4],[-11.5,28.4],[-7,26.3],[-2.4,23.5],[2.4,20],[7.3,15.9],
-    [12,11.64],[16.6,7.94],[21.1,5.18],[24.8,3.56]];
-  const ribs=detail?stations:stations.filter((_,i)=>i%2===0);
-  const side=front?1:-1;
-  const at=([x,h],t,d=0)=>{
-    const X=front?x:x*.95-2.9, z=front?bow(X): -16.85;
-    return [X-t*.045*(x+2),268+t*h*(front?1:.79),z+side*(d-t*h*.185)];
-  };
+  const side=front?1:-1,step=detail?1:2,last=stations.length-1;
   // Reverse the back screen so its baked sun faces away from the hotel.
   const quad=(col,a,b,c,d)=>front?face(col,a,b,c,d):face(col,b,a,d,c);
-  for(let i=0;i<ribs.length-1;i++) {
-    const a=ribs[i],b=ribs[i+1];
-    const k=Math.floor(5*i/(ribs.length-1));
-    const edge=night?glow(k<2?0x85b8ed:0xac94ee):aluminium;
-    const tint=j=>night?diffuser[k]:sky[2+j+(k===1?1:0)];
-    const band=(l,r,d,col)=>quad(col,at(a,l,d),at(b,l,d),at(b,r,d),at(a,r,d));
+  const cap=[];
+  let a;
+  for(let i=0;i<=last;i+=step) {
+    // Compute each section once. Adjacent courses, folded rim and mast
+    // enclosure all end on the same vertices, including at the rear.
+    const [x,h]=stations[i],X=front?x:x*.95-2.9,z=front?bow(X):-16.85;
+    const at=(t,d=0)=>[X-t*.045*(x+2),268+t*h*(front?1:.79),z+side*(d-t*h*.185)];
+    // Taper the rolled edge into the flat closure at either end.
+    const end=i===0||i===last;
+    const b={base:at(0),rim:at(1,end?0:.12),crest:at(1,-1.22),sill:at(0,-1.22)};
     if(detail) {
-      band(0,.54,0,tint(1));
-      band(.54,1,0,tint(2));
-      band(.52,.54,.07,night?0x607ec3:trim);
-      band(.964,1,.12,edge);
-      if(a[0]>=-11.5)band(1,0,-1.22,night?0x384a7d:steel);
-      if(i%2===0) {
-        const rib=[a[0]+.14,a[1]+(b[1]-a[1])*.14/(b[0]-a[0])];
-        quad(night?0x455c88:trim,at(a,0,.08),at(rib,0,.08),at(rib,.96,.08),at(a,.96,.08));
-      }
-    } else {
-      band(0,.48,0,tint(0));
-      band(.48,1,0,tint(2));
+      b.joint=at(.52);
+      b.fold=at(.54,end?0:.07);
+      b.lip=at(.964);
     }
-    quad(edge,at(a,1,.12),at(b,1,.12),at(b,1,-1.22),at(a,1,-1.22));
+    if(x<=-11.5)cap.push(b);
+    if(i===0)quad(steel,b.base,b.rim,b.crest,b.sill);
+    if(i===last)quad(steel,b.sill,b.crest,b.rim,b.base);
+    if(a) {
+      const k=Math.floor(5*(i-step)/last);
+      const edge=night?glow(k<2?0x85b8ed:0xac94ee):aluminium;
+      const tint=k===1?1:0;
+      if(detail) {
+        quad(night?diffuser[k]:sky[3+tint],a.base,b.base,b.joint,a.joint);
+        quad(night?0x607ec3:trim,a.joint,b.joint,b.fold,a.fold);
+        quad(night?diffuser[k]:sky[4+tint],a.fold,b.fold,b.lip,a.lip);
+        quad(edge,a.lip,b.lip,b.rim,a.rim);
+        if(stations[i-1][0]>=-11.5)quad(night?0x384a7d:steel,a.crest,b.crest,b.sill,a.sill);
+        if(i%2) {
+          const t=.14/(x-stations[i-1][0]);
+          const post=(p,q,f)=>[p[0]+f*(q[0]-p[0]),p[1]+f*(q[1]-p[1]),p[2]+f*(q[2]-p[2])+.09*side];
+          quad(night?0x455c88:trim,post(a.base,b.base,0),post(a.base,b.base,t),
+            post(a.lip,b.lip,t),post(a.lip,b.lip,0));
+        }
+      } else quad(night?diffuser[k]:sky[3+tint],a.base,b.base,b.rim,a.rim);
+      quad(edge,a.rim,b.rim,b.crest,a.crest);
+    }
+    a=b;
   }
-  for(const p of [ribs[0],ribs.at(-1)])face(steel,at(p,0),at(p,1),at(p,1,-1.22),at(p,0,-1.22));
-  const inside=detail?-1.22:0;
-  return ribs.filter(([x])=>x<=-11.5).map(p=>({
-    sill:at(p,0,inside),crest:at(p,1,inside),
-  }));
+  return cap;
 }
 
 function wilshireRoof(m) {
-  const {tower,box,night,detail}=m;
+  const {box,night,detail}=m;
   // The lift and the terrace slab carry the mast house across the slot.
   // Keep both ends of the lower 245 m deck open to the outside.
   box(-19.4,245,.3,7.2,21.2,7.8,sky[1]);
@@ -361,6 +369,19 @@ function wilshireRoof(m) {
   if(detail) {
     for(let i=0;i<4;i++)box(-14.6+5*i,272.48,-9,3.8,.97,5.8,trim);
     for(let i=0;i<6;i++)box(7.2+2.3*i,268,-10,1.15,1.05,5.3,aluminium);
+  }
+  // Share the two mast joints. Only the exposed beacon and collars need
+  // caps. The mast stands outside the diffuser lighting pass below.
+  const unit=circle(detail?8:5);
+  const ring=(y,r)=>unit.map(([x,z])=>[-18.2+x*r,y,7.15+z*r]);
+  const foot=ring(289,1.56),tip=ring(298.3,1.13);
+  m.skin(ring(268,2.05),foot,steel,false);
+  m.skin(foot,tip,night?glow(violet):trim,false);
+  m.skin(tip,ring(334.27,.21),night?glow(0xb5c9ed):aluminium,false);
+  m.skin(ring(334.27,.34),ring(335.28,.22),night?glow(0xff4425):0xb6493b);
+  if(detail)for(const y of [297,307,317,327]) {
+    const r=1.43-(y-297)*.025;
+    m.skin(ring(y,r),ring(y+.53,r),night?glow(0x7d9bce):steel);
   }
   // Fold the two leading edges over the mast house. The other end of
   // the sail stays open above the bar so the terrace is visible from above.
@@ -379,24 +400,15 @@ function wilshireRoof(m) {
   }
   // Join the actual sloping returns. Projecting the crest straight down
   // would leave wedge-shaped gaps at terrace level.
-  const leading=(t,f)=>mix(mix(b[0].sill,b[0].crest,f),mix(a[0].sill,a[0].crest,f),t);
   const panes=detail?6:2;
-  for(let j=0;j<panes;j++) {
-    const l=j/panes,r=(j+1)/panes,col=night?diffuser[j%2]:sky[2+j%2];
-    m.face(col,leading(l,0),leading(r,0),leading(r,1),leading(l,1));
+  let lo=b[0].sill,hi=b[0].crest;
+  for(let j=1;j<=panes;j++) {
+    const right=mix(b[0].sill,a[0].sill,j/panes),top=mix(b[0].crest,a[0].crest,j/panes);
+    m.face(night?diffuser[j%2]:sky[2+j%2],lo,right,top,hi);
+    lo=right;hi=top;
   }
   const u=a.at(-1),v=b.at(-1);
   m.face(night?0x405697:sky[2],u.sill,v.sill,v.crest,u.crest);
-  const n=detail?8:5;
-  const pole=(y,Y,r,R,col)=>tower(-18.2,y,7.15,r,Y-y,R,col,n);
-  pole(268,289,2.05,1.56,steel);
-  pole(289,298.3,1.56,1.13,night?glow(violet):trim);
-  pole(298.3,334.27,1.13,.21,night?glow(0xb5c9ed):aluminium);
-  pole(334.27,335.28,.34,.22,night?glow(0xff4425):0xb6493b);
-  if(detail)for(const y of [297,307,317,327]) {
-    const r=1.43-(y-297)*.025;
-    pole(y,y+.53,r,r,night?glow(0x7d9bce):steel);
-  }
 }
 
 export function wilshireGrand(m) {
