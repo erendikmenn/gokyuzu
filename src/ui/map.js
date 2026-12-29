@@ -61,6 +61,22 @@ const CSS = `
 .gkn { position: absolute; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .22s ease, visibility 0s linear .22s;
   font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; --gkn-mag: #ff6ee7; }
 .gkn.open { opacity: 1; visibility: visible; transition: opacity .18s ease; }
+.gkh .gkn.open ~ .gkh-toast {
+  top: var(--chart-msg-y) !important; left: var(--chart-msg-x); translate: none;
+  box-sizing: border-box; max-width: min(650px, var(--chart-msg-w)); padding: 8px 14px;
+  font-size: clamp(13px, 1.6vw, 18px); overflow-wrap: anywhere;
+  background-color: rgba(6, 12, 20, .85);
+}
+/* Very short charts cannot spare half the route for a takeoff
+   message. Borrow the title only, never cover a flight warning. */
+.gkh:has(> .gkh-toast.show:not([hidden])) .gkn.open .gkn-head.gkn-notice:not(.has-warning) .gkn-title {
+  visibility: hidden;
+}
+.gkh .gkn.open:has(.gkn-head.gkn-notice:not(.has-warning)) ~ .gkh-toast {
+  top: var(--chart-note-y) !important; left: var(--chart-note-x); translate: 0 -50%;
+  max-width: var(--chart-note-w); padding: 3px 6px; border: 0; border-radius: 8px;
+  font-size: clamp(12px, 2.3vw, 15px); line-height: 1.16; box-shadow: none;
+}
 .gkn-scrim { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(3, 8, 16, .34), rgba(2, 6, 12, .6)); }
 .gkn-win { position: absolute; left: max(16px, 2.2vw); right: max(16px, 2.2vw); top: max(14px, 2.6vh); bottom: max(14px, 2.6vh);
   max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; pointer-events: auto; overflow: hidden;
@@ -212,6 +228,9 @@ const CSS = `
   .gkn-hint { display: none; }
 }
 @media (max-height: 560px) { .gkn-hint { display: none; } }
+@media (max-width: 380px) {
+  .gkn-title small:not(.gkn-been) { display: none; }
+}
 /* The phone panel has one scroll surface. On short screens the header,
    defaults and actions alone can be taller than the entire available space. */
 @media (max-width: 860px), (max-height: 560px) {
@@ -490,6 +509,7 @@ export function createNavMap({ hud, route }) {
     fitted = { ...view };
   }
 
+  const notice = hud?.element?.querySelector?.('.gkh-toast');
   function layout() {
     // The narrow layout hides the telemetry row, freeing room for touch
     // controls above the chart. Keep the original buttons and listeners.
@@ -498,6 +518,23 @@ export function createNavMap({ hud, route }) {
     if (headerControls && ctl.parentElement !== head) head.insertBefore(ctl, closeBtn);
     if (!headerControls && ctl.parentElement !== mapEl) mapEl.insertBefore(ctl, cur);
     W = Math.max(1, mapEl.clientWidth); H = Math.max(1, mapEl.clientHeight);
+    // A clearance can still be on the HUD when the pilot opens J. Keep
+    // the message inside the map, clear of the editor and zoom controls.
+    // Offsets here are unaffected by the window's opening animation.
+    if (notice) {
+      const titleWidth = (headerControls ? ctl : closeBtn).offsetLeft;
+      const useTitle = window.innerWidth <= 860 && titleWidth >= 154;
+      head.classList.toggle('gkn-notice', useTitle);
+      if (useTitle) {
+        notice.style.setProperty('--chart-note-x', (win.offsetLeft + titleWidth / 2) + 'px');
+        notice.style.setProperty('--chart-note-y', (win.offsetTop + head.offsetHeight / 2 + 1) + 'px');
+        notice.style.setProperty('--chart-note-w', (titleWidth - 12) + 'px');
+      }
+      const end = headerControls ? W : ctl.offsetLeft;
+      notice.style.setProperty('--chart-msg-x', (win.offsetLeft + mapEl.offsetLeft + end / 2) + 'px');
+      notice.style.setProperty('--chart-msg-y', (win.offsetTop + mapEl.offsetTop + 10) + 'px');
+      notice.style.setProperty('--chart-msg-w', Math.max(1, end - 20) + 'px');
+    }
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(W * dpr), height = Math.round(H * dpr);
     if (cv.width !== width) cv.width = width;
@@ -508,6 +545,15 @@ export function createNavMap({ hud, route }) {
     dirty = true;
   }
   window.addEventListener('resize', () => { if (isOpen) layout(); });
+  // The touch layout may change the header or editor height after the
+  // resize event. Only observe the live chart, not the background flight.
+  const chartBox = typeof ResizeObserver === 'function' && new ResizeObserver(() => {
+    if (!isOpen) return;
+    if (W !== mapEl.clientWidth || H !== mapEl.clientHeight) layout();
+    // Long alerts go below the header instead of clipping on a phone.
+    if (head.classList.contains('gkn-notice') && notice.offsetHeight > head.offsetHeight)
+      head.classList.remove('gkn-notice');
+  });
 
   // ---------------------------------------------------------------- world data
   const airports = () => { const r = (world && world.runways) || shared.runways; return r?.nearby?.length ? r.airports.concat(r.nearby) : r && Array.isArray(r.airports) ? r.airports : []; };
@@ -1451,6 +1497,10 @@ export function createNavMap({ hud, route }) {
       shared.mapOpen = true;                             // the HUD under the map window stops redrawing (src/ui/hud.js)
       root.classList.add('open');
       layout();
+      if (chartBox) {
+        chartBox.observe(mapEl);
+        if (notice) chartBox.observe(notice);
+      }
       if (!viewInit && flight) {
         viewInit = true;
         if (route.waypoints.length) { follow = false; fitRoute(); }
@@ -1465,6 +1515,7 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      if (chartBox) chartBox.disconnect();
       // A stationary map reuses its backing until the next revision. If
       // closing J interrupted a fetch or batched paint, recreate that work
       // on reopen. Keep a completed sheet without requesting it twice.
