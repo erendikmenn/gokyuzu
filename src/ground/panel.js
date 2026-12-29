@@ -8,6 +8,7 @@ import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
 import { PUSH, taxiKey } from './guidance.js';
 
 export const SERVICE_KEY='F7';
+const towLabels={taxi:'Taksi hattı',link:'Apron çıkışı',apronTurn:'Apron dönüşü'};
 const jobs=new Set(['connect','unload','empty','load','loaded']);
 
 const CSS = `
@@ -606,7 +607,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     if (!liveSpeed) write(flag, f.parkingBrake ? 'PARK' : t.phase === 'towing' ? 'ÇEKİCİ' : 'FREN AÇIK');
     const departurePhase=['push','towing','unhook','start','starting','route'].includes(t.phase);
     const departure=!t.aborting && t.path && departurePhase;
-    const exit=departure ? (t.path.kind==='taxi' ? 'Taksi hattı' : t.path.kind==='link' ? 'Apron çıkışı' : 'Düz çıkış')+
+    const exit=departure ? (towLabels[t.path.kind] ?? 'Düz çıkış')+
       ' · '+bearing(t.path.exit) : '';
     // The driver measures to the next full stop. That can be a crossing
     // well before the assigned runway or the stand.
