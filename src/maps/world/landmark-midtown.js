@@ -37,25 +37,40 @@ function lamp(m,rgb,day) {
   return m.night?glow(rgb):day;
 }
 
+// A single pane behind the projecting piers reads as two or three adjacent
+// windows. Keep alternate groups at distance, with taller panes so that
+// the same rooms still register when a whole storey is less than a pixel.
+const roomLights=[0xefc38d,0xbecfd6,0xd7ac7e,0xf6dca8,0xa5b9c3];
+function suites(m,p,w,bays,sill,h,rows,seed) {
+  const pitch=w/bays,step=w<20?5:3;
+  // Keep the window head below the next setback, even on the last floor.
+  const height=(m.detail?.54:.82)*h;
+  let key=(seed+1)*97;
+  for(let i=0;i<rows;i+=step) {
+    key=key*48271%2147483647;
+    const floor=i+key%step;
+    if(floor>=rows)break;
+    if(!m.detail&&i%(2*step)===0)continue;
+    const n=2+((key>>4)&1),first=(key>>6)%(bays-n+1);
+    const x=(first+n/2)*pitch-w/2;
+    panel(m,p,x,sill+(floor+.54)*h-height,(n-.55)*pitch,height,.14,
+      lamp(m,roomLights[(key>>10)%roomLights.length],key%2?0x798c99:0x334350));
+  }
+}
+
 function offices(m,p,width,y,top,seed) {
   // Between floors 30 and 72 the four projecting wings show each storey.
   // Pair the spandrels on the two long returns, keeping the floor pitch
   // for the individual lit panes. Piers continue past the spandrels.
   const bays=Math.round(width/3),pitch=width/bays,h=(top-y)/42;
   const step=width>30?2:1;
-  panel(m,p,0,y+.21,width-.46,top-y-.61,.06,glass);
-  for(let i=0;i<42;i++) {
-    const base=y+i*h;
-    if(i%step===0)panel(m,p,0,base,width-.38,h*.36,.13,i%3?0x837f76:0x958f82);
-    const key=(seed*53+i*17+i*i*3)%67;
-    if(key<11) {
-      const u=((key*5+seed)%bays+.5)*pitch-width/2;
-      panel(m,p,u,base+.4*h,pitch*.53,h*.55,.16,
-        lamp(m,key%3?0xc6a57a:0x95a8b0,key%2?0x768894:0x394652));
-    }
-  }
+  panel(m,p,0,y+.21,width-(m.detail?.46:pitch*.55),top-y-.31,.06,glass);
+  if(m.detail)for(let i=0;i<42;i+=step)
+    panel(m,p,0,y+i*h,width-.38,h*.36,.21,i%3?0x837f76:0x958f82);
+  suites(m,p,width,bays,y+.4*h,h,42,seed);
   for(let i=0;i<=bays;i++) {
     const end=i===0||i===bays,w=pitch*(end?.34:.45);
+    if(end&&!m.detail)continue;
     const x=i*pitch-width/2+(i===0?w/2:i===bays?-w/2:0);
     const d=end?.67:i%3?.26:.49;
     panel(m,p,x,y,w,top-y,d,limestone);
@@ -72,14 +87,23 @@ function offices(m,p,width,y,top,seed) {
 // A dark channel behind the ribs groups windows at the shorter setbacks.
 // Keep the rhythm of the window bays at distance without drawing every pane.
 function flutes(m,p,w,y,top,n,seed) {
+  if(!m.detail) {
+    if(y<115&&w<20)return;
+    n=y>=115?Math.round(w/11.5):w<30?1:Math.floor(w/12);
+  }
+  const pitch=w/n;
   for(let j=0;j<n;j++) {
-    const x=w*((j+.5)/n-.5);
-    panel(m,p,x,y+.7,w/n*.46,top-y-1.5,.07,(j+seed)%3?steel:glass);
-    const key=(j*7+seed*3)%17;
-    if(key<3&&y<290) {
-      const floor=(j*3+seed)%Math.floor((top-y)/3.45);
-      panel(m,p,x,y+1.05+floor*3.45,w/n*.4,1.82,.14,lamp(m,0xc5a77b,0x70808b));
-    }
+    const x=(j+.5)*pitch-w/2;
+    panel(m,p,x,y+.7,pitch*.46,top-y-1.5,.07,(j+seed)%3?steel:glass);
+  }
+  if(y>=290||w<18||n<2)return;
+  const groups=m.detail&&top-y>90?2:1,floors=Math.floor((top-y)/(groups*3.45));
+  for(let i=0;i<groups;i++) {
+    const key=seed*13+y+i*7,first=key%(n-1);
+    const floor=i*floors+key%floors;
+    for(let j=first;j<=first+1;j++)
+      panel(m,p,(j+.5)*pitch-w/2,y+1.05+floor*3.45,pitch*.4,1.82,.14,
+        lamp(m,roomLights[key%roomLights.length],0x718692));
   }
 }
 
@@ -89,19 +113,22 @@ function empireBase(m) {
   elevations(base,(p,w,i)=>{
     panel(m,p,0,15.6,w,1.4,.24,limestone);
     panel(m,p,0,1.2,w-.9,4.5,.09,glass);
-    if(!m.detail)return;
-    for(const y of [7.25,11.68])panel(m,p,0,y,w-.9,2.57,.09,steel);
-    const n=Math.round(w/10.4);
-    for(let k=0;k<=n;k++) {
-      const x=(w-1.8)*(k/n-.5);
-      panel(m,p,x,.7,1.74,14.9,.2,limestone);
+    if(m.detail) {
+      for(const y of [7.25,11.68])panel(m,p,0,y,w-.9,2.57,.09,steel);
+      const n=Math.round(w/12.6);
+      for(let k=0;k<=n;k++) {
+        const x=(w-1.8)*(k/n-.5);
+        panel(m,p,x,.7,1.74,14.9,.2,limestone);
+      }
+      if(i%2===0)panel(m,p,0,1.4,9.2,3.9,.14,lamp(m,0xe3b478,0x637681));
     }
     if(i!==1)return;
     // Bronze storefronts and the taller, tripartite Fifth Avenue portal.
     const h=14.7;
     m.footing(()=>{
       panel(m,p,0,-1.4,12,h+1.4,.38,granite);
-      panel(m,p,0,0,10.2,h-1.1,.45,lamp(m,0x907451,glass));
+      panel(m,p,0,0,10.2,h-1.1,.45,glass);
+      panel(m,p,0,0,9.78,4.7,.5,lamp(m,0xf1c588,0x65737c));
       for(const x of [-4.95,-1.65,1.65,4.95])panel(m,p,x,0,.39,h-.92,.56,bronze);
       panel(m,p,0,4.7,10.6,.58,.62,lamp(m,0xe7c794,bronze));
     },p(0,0)[0],p(0,0)[2],0,h);
@@ -127,8 +154,8 @@ function empireSteps(m) {
     prism(m,outline,y,top,y>=255?crown:limestone,roof);
     elevations(outline,(p,w,i)=>{
       if(w<6.5)return;
-      if(y===115&&i%6!==5&&m.detail)offices(m,p,w,y,top,i);
-      else if(y>=115)flutes(m,p,w,y,top,Math.round(w/(m.detail?5.5:7.4)),i);
+      if(y===115&&i%6!==5)offices(m,p,w,y,top,i);
+      else if(y>=115)flutes(m,p,w,y,top,Math.round(w/5.5),i);
     });
     if(top===320) {
       // One unbroken rail, also around the four clipped corners.
@@ -146,14 +173,14 @@ function empireSteps(m) {
   for(const s of sides) {
     const along=(x,z)=>wall(x-.43,s*z-.13,0,s);
     const end=x=>wall(s*x-.43,-.13,s,0);
-    flutes(m,end(46.95),41.4,17,75,m.detail?10:5,1+s);
-    flutes(m,end(33.9),28.5,90,115,m.detail?6:3,4+s);
-    flutes(m,along(0,20.7),28.2,17,115,m.detail?8:4,3+s);
+    flutes(m,end(46.95),41.4,17,75,8,1+s);
+    flutes(m,end(33.9),28.5,90,115,4,4+s);
+    flutes(m,along(0,20.7),28.2,17,115,6,3+s);
     for(const t of sides) {
-      flutes(m,along(t*41.2,20.7),11.5,17,75,m.detail?3:1,5+s);
-      flutes(m,along(t*24.78,25.1),21.35,17,90,m.detail?6:3,5+t);
-      flutes(m,wall(s*35.45-.43,t*16.25-.13,s,0),17.7,75,90,m.detail?3:2,7+t);
-      flutes(m,along(t*21,20.7),13.7,90,115,m.detail?3:1,6+t);
+      flutes(m,along(t*41.2,20.7),11.5,17,75,2,5+s);
+      flutes(m,along(t*24.78,25.1),21.35,17,90,4,5+t+s);
+      flutes(m,wall(s*35.45-.43,t*16.25-.13,s,0),17.7,75,90,2,7+t);
+      flutes(m,along(t*21,20.7),13.7,90,115,2,6+t);
     }
   }
 }
@@ -225,26 +252,29 @@ function chryslerBase(m) {
     elevations(outline,(p,w,i)=>{
       if(w<12)return;
       if(y===15) {
-        if(!m.detail&&w<18)return;
-        flutes(m,p,w,y,Y,m.detail?Math.round(w/4.1):Math.floor(w/12),i);
+        if(!m.detail&&w<40)return;
+        flutes(m,p,w,y,Y,Math.round(w/(w>40?4.1:5.5)),i);
         if(m.detail&&w>40)for(const h of [26.1,38.2])panel(m,p,0,h,w-.21,.94,.18,ivory);
       } else {
-        if(!m.detail&&w<40)return;
+        if(!m.detail)return;
         const longWing=y===50&&w>30;
-        const rows=m.detail?(longWing?5:2):(longWing?2:1),h=(Y-y)/rows;
+        // One recess on the short returns and below the 87 m frieze.
+        const rows=longWing?5:w>=14&&y<80?2:1;
+        const h=((y===80?87:Y)-y)/rows;
         for(let j=0;j<rows;j++)panel(m,p,0,y+(j+.21)*h,w-1.2,h*.52,.09,steel);
       }
     });
   }
-  if(m.detail) {
+  {
     const z=(podium[0][1]+podium.at(-1)[1])/2;
     const p=wall(-31.95,z,-1,0);
-    for(const s of sides)for(let j=0;j<5;j++)
+    if(m.detail)for(const s of sides)for(let j=0;j<5;j++)
       panel(m,p,s*(11.8+4.34*j),.45,3.07,12.95,.09,glass);
     m.footing(()=>{
       panel(m,p,0,-1,16.2,14,.2,black);
       for(let j=-3;j<=3;j++) {
-        panel(m,p,j*2.1,0,1.76,11.8-.48*Math.abs(j),.28,lamp(m,0xb3946a,steel));
+        if(m.detail)panel(m,p,j*2.1,0,1.76,11.8-.48*Math.abs(j),.28,steel);
+        if(Math.abs(j)<=1)panel(m,p,j*2.1,0,1.76,4.6,.35,lamp(m,j?0xd9ac73:0xf1cd97,glass));
       }
     },-31.95,z,0,13);
   }
@@ -298,20 +328,18 @@ function eagle({face,detail},p,x) {
 
 function chryslerShaft(m) {
   const shaft=plan([[14.22,17.53]]);
-  prism(m,shaft,90,185,brick,roof);
+  prism(m,shaft,90,185,m.detail?brick:0x78858d,roof);
   const shoulders=plan(m.detail?[[9.58,17.53],[9.58,12.61],[12.86,9.59],[14.22,9.59]]:
     [[9.58,17.53],[14.22,9.59]]);
   prism(m,shoulders,185,199,ivory,roof);
   elevations(shaft,(p,w,i)=>{
-    const rows=m.detail?26:8,h=93/rows;
-    for(let j=0;j<rows;j++) {
-      const y=91.5+j*h, key=(j*13+i*7+j*j)%31;
-      const band=m.detail?(j%4?glass:black):0x85888a;
-      panel(m,p,0,y,w-1.95,h*.58,.08,band);
-      if(key<6)panel(m,p,(key-2.5)*w/8,y+.22,w/12,1.76,.14,
-        lamp(m,key%3?0xcda675:0x94abb3,0x71808c));
+    const rows=26,h=93/rows;
+    if(m.detail)for(let j=0;j<rows;j++) {
+      const band=j%4?glass:black;
+      panel(m,p,0,91.5+j*h,w-1.95,h*.58,.08,band);
     }
-    if(m.detail)for(let j=-3;j<=3;j++)
+    suites(m,p,w,8,91.58,h,rows,i+12);
+    for(let j=-3;j<=3;j++)
       panel(m,p,j*w/8,90,Math.abs(j)===2?2.08:1.28,95,.27,ivory);
     panel(m,p,0,185,17.23,13.49,.08,black);
     for(const j of m.detail?[-2,-1,0,1,2]:sides)

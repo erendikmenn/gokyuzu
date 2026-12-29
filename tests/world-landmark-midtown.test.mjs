@@ -68,10 +68,68 @@ function placement(site,detail,name,inside,outside,corners) {
   assert.ok(!root.children.length);
 }
 
+// Keep the real baked sun direction, then undo the bearing for section rays.
+// A bright panel behind solid stone must not count as an occupied room.
+function checkOffices(site,day,night) {
+  const empire=site.id==='empire-state',rows=empire?42:26;
+  const mesh=new Mesh(day,new MeshBasicMaterial({side:DoubleSide})),ray=new Raycaster();
+  mesh.rotation.y=site.bearing*Math.PI/180;
+  mesh.updateMatrixWorld();
+  function read(x,y,z,dx,dz) {
+    ray.set(new Vector3(x,y,z),new Vector3(dx,0,dz));
+    const hit=ray.intersectObject(mesh,false)[0];
+    assert.ok(hit,site.id+' facade at '+[x,y,z]);
+    const i=hit.face.a,c=night.attributes.color;
+    return {r:c.getX(i),g:c.getY(i),b:c.getZ(i),day:day.attributes.color.getX(i)};
+  }
+  function facade(bays,probe) {
+    const sizes=new Set(),thirds=new Set();
+    let warm=0,neutral=0;
+    for(let j=0;j<rows;j++) {
+      const y=empire?115+(j+.65)*140/42:91.5+(j+.3)*93/26;
+      const lit=[];
+      for(let k=0;k<bays;k++) {
+        const pane=probe((k+.5)/bays,y);
+        if(Math.max(pane.r,pane.b)<.25)continue;
+        if(lit.length) {
+          assert.equal(k,lit.at(-1)+1,'neighbouring windows');
+          const pier=probe(k/bays,y);
+          assert.ok(pier.r<.12&&pier.day>pane.day,'stone separates the lit windows');
+        }
+        lit.push(k);
+        if(pane.r>pane.g&&pane.g>pane.b)warm++;
+        if(pane.b>pane.g&&pane.g>pane.r)neutral++;
+      }
+      if(!lit.length)continue;
+      sizes.add(lit.length);
+      thirds.add(Math.floor(j*3/rows));
+    }
+    assert.deepEqual(sizes,new Set([2,3]),site.id+' pairs and triples');
+    assert.equal(thirds.size,3,'offices from lower to upper floors');
+    assert.ok(warm&&neutral&&warm+neutral<rows*bays*.2,'mixed lights with mostly dark glass');
+  }
+  for(const s of [-1,1]) {
+    if(empire) {
+      facade(14,(u,y)=>read(s*80,y,(u-.5)*41.4-.13,-s,0));
+      for(const t of [-1,1])facade(6,(u,y)=>read(t*(9.1+18.75*u)-.43,y,s*80,0,-s));
+    } else {
+      facade(8,(u,y)=>read(s*80,y,(u-.5)*35.06,-s,0));
+      facade(8,(u,y)=>read((u-.5)*28.44,y,s*80,0,-s));
+    }
+  }
+  for(const i of [-1,0,1]) {
+    const entry=y=>empire?read(80,y,-2.9+i*3.3,-1,0):read(-80,y,.83+i*2.1,1,0);
+    const {r,g,b}=entry(2);
+    assert.ok(r>.5&&r>g&&g>b&&entry(8).r<.12,'warm doors beneath dark transoms');
+  }
+  mesh.material.dispose();
+}
+
 function lighting(site,detail) {
   const day=landmarkGeometry(site,0,detail),night=landmarkGeometry(site,1,detail);
   assert.deepEqual(day.index.array,night.index.array);
   assert.deepEqual(day.attributes.position.array,night.attributes.position.array);
+  checkOffices(site,day,night);
   const {position:p,color:c}=night.attributes,base=day.attributes.color;
   const vertices=test=>{
     let count=0;
