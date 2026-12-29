@@ -36,9 +36,12 @@ export function lampClass(p) {
 }
 
 function streets(ctx,layer,urban,ppm,size,counts) {
-  const batches=new Map();
+  const batches=new Map(),pavement=[];
   for(let i=0;i<layer?.length;i++) {
     const f=layer.feature(i),p=f.properties;
+    // As in surveyCover, at-grade transportation polygons support the
+    // surface. A raised deck must keep the channel beneath it.
+    if(f.type===3 && p.brunnel!=='bridge' && p.class!=='bridge' && streetWidth(p))pavement.push(f);
     if(f.type!==2)continue;
     const channel=lampClass(p);
     if(!channel)continue;
@@ -78,6 +81,7 @@ function streets(ctx,layer,urban,ppm,size,counts) {
       ctx.setLineDash([]);
     }
   }
+  return pavement;
 }
 
 // Downsampled indirect neighbourhood lighting only. Street lines, windows
@@ -172,9 +176,18 @@ export function paintLamps(ctx,bytes,{size,z,lat}) {
     ctx.lineCap=ctx.lineJoin='round';
     ctx.globalCompositeOperation='lighten';
     const urban=neighbourhoods(ctx,layers,size,ppm,counts);
-    streets(ctx,layers.transportation,urban,ppm,size,counts);
+    const pavement=streets(ctx,layers.transportation,urban,ppm,size,counts);
     ctx.globalCompositeOperation='destination-out';
     paintWater(ctx,layers,size,ppm,counts,true);
+    // Restore land alpha over water, without adding lamps or covering
+    // the adjacent road and neighbourhood illumination.
+    ctx.globalCompositeOperation='destination-over';
+    ctx.fillStyle='#000';
+    for(const f of pavement) {
+      ctx.beginPath();
+      trace(ctx,f.loadGeometry(),size/f.extent,true);
+      ctx.fill('evenodd');
+    }
     return counts;
   } finally {ctx.restore();}
 }

@@ -212,6 +212,31 @@ test('real worker transfer, slot age, seam, date line, reuse and disposal',async
   shared.uDepthTex.value.dispose();
 });
 
+if(process.argv.includes('--webgl'))test('mapped piers stay dry at night, bridges keep the water beneath',{timeout:15000},async()=>{
+  const {withWorldPage}=await import('../tools/qa/world-page.mjs');
+  const deck=x=>[[x,1000],[x+720,1000],[x+720,3000],[x,3000]];
+  const tile=vectors([[{class:'pier'},deck(660),3],[{class:'pier',brunnel:'bridge'},deck(2710),3]],
+    {water:[[{class:'ocean'},[[0,0],[4096,0],[4096,4096],[0,4096]],3]]});
+  const {archiveRoute}=await import('../tools/qa/world-archive.mjs');
+  const hits=await withWorldPage(page=>page.evaluate(async input=>{
+    const {wetAt}=await import('/src/maps/world/coast-contact.js');
+    const worker=new Worker('/js/dunya-2712-v1/map-worker.js'),hits=[];
+    try {
+      for(const size of [512,768])for(const night of [false,true]){
+        const bytes=Uint8Array.from(input).buffer;
+        const mask=await new Promise((resolve,reject)=>{
+          worker.onmessage=e=>e.data.wet?resolve(e.data.wet):reject(Error('missing water mask'));
+          worker.onerror=reject;
+          worker.postMessage({id:hits.length+1,size,night,bytes,z:14,lat:0},[bytes]);
+        });
+        hits.push([.25,.5,.75].map(u=>wetAt(mask,size,u,.5)));
+      }
+      return hits;
+    } finally {worker.terminate();}
+  },Array.from(gzipSync(tile))),{domOnly:true,serve:archiveRoute()});
+  assert.deepEqual(hits,Array(4).fill([false,true,true]));
+});
+
 // Exercise the actual flight surface, terrain material and worker. Give
 // both sides an empty native photograph to reproduce an overexposure gap.
 if(process.argv.includes('--webgl'))test('a visible dry beach is dry on wheel contact',async()=>{
