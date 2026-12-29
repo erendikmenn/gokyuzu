@@ -135,3 +135,98 @@ if (process.argv.includes('--webgl')) test('day sea pixels on the game material'
   assert.ok(result.shoal>result.offshore && result.dusk<1,JSON.stringify(result));
   assert.ok(result.shoal>result.deep && result.rim>result.blue && result.sun>0,JSON.stringify(result));
 });
+
+if (process.argv.includes('--webgl')) test('inland water retains wet colour without tinting dry banks or the night sea',async()=>{
+  const { withWorldPage } = await import('../tools/qa/world-page.mjs');
+  const { archiveRoute } = await import('../tools/qa/world-archive.mjs');
+  const result=await withWorldPage(page=>page.evaluate(async()=>{
+    const {DataArrayTexture,LinearFilter,SRGBColorSpace}=await import('three');
+    const {surfacePixels}=await import('/tests/world-surface-pixels.mjs');
+    const {u,gl,scene,camera,read,diff,dispose}=await surfacePixels();
+    const cover=u.uCoverMap.value,photo=u.uWorldImages.value,old=u.uCoverAnchor.value.clone();
+    const solar=[],ground=[];
+    scene.traverse(o=>{
+      if(o.material?.uniforms===u){
+        solar.push(o.material.userData.uniforms.uShelfSolar);
+        ground.push(o);
+      }
+    });
+    const n=512,s=u.uCoverSide.value,{x,y}=old;
+    const z=(x+u.uSlotShift.value)%s+s*(y%s);
+    // Left half of the patch is vector water. The right half is dry.
+    const cells=new Uint8Array(n*n*4*(z+1));
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const k=4*(n*n*z+n*j+i);
+      cells[k+2]=i<n/2 ? 255 : 0;
+      cells[k+3]=255;
+    }
+    const vec=new DataArrayTexture(cells,n,n,z+1);
+    vec.colorSpace=SRGBColorSpace;
+    vec.magFilter=vec.minFilter=LinearFilter;
+    vec.needsUpdate=true;
+    const photoBytes=new Uint8Array(40*4),image=new DataArrayTexture(photoBytes,1,1,40);
+    const px=u.uGeoWhole.value.x,py=u.uGeoWhole.value.y;
+    const shot=(r,g,b,a)=>{
+      for(let i=0;i<40;i++)photoBytes.set([r,g,b,a],4*i);
+      image.needsUpdate=true;
+      return read();
+    };
+    const slot=u.uCoverSlots.value[z];
+    const pair=(...rgb)=>{
+      slot.w=0;
+      const inland=shot(...rgb);
+      slot.w=1;
+      const sea=shot(...rgb);
+      return {delta:diff(inland,sea),inland,sea};
+    };
+    try {
+      // Raise the real surface and camera together above sea level.
+      for(const mesh of ground){mesh.position.y+=280;mesh.updateMatrix();}
+      camera.position.y+=280;
+      u.uWorldImages.value=image;
+      for(let j=py-1;j<=py+1;j++)for(let i=px-1;i<=px+1;i++)u.uPhotoPage.value[i%3+3*(j%3)].set(i,j,1,2);
+      u.uCoverMap.value=vec;
+      u.uCoverAnchor.value.set(x,y,.5,.5);
+      slot.set(x,y,1,0);
+      for(const sun of solar)sun.value=.6;
+      // Identical pixels and vector coverage, changing only the slot
+      // tag between inland and open sea. Alpha zero carries wet RGB.
+      const wet=pair(17,34,23,0);
+      const dry=pair(120,34,23,255);
+      const second=pair(36,23,19,0);
+      const dryOther=pair(8,16,8,255);
+      const half=(a,b,start,end)=>{
+        let sum=0,total=0;
+        for(let j=32;j<224;j++)for(let i=start;i<end;i++){
+          const p=(j*256+i)*4;
+          for(let k=0;k<3;k++){total++;sum+=Math.abs(a[p+k]-b[p+k]);}
+        }
+        return sum/total;
+      };
+      // Optical water extends farther than the blue vector polygon.
+      // Expanding the vector in the already-wet area must not reveal
+      // a second strip of colour or a line of exposed sediment.
+      for(let i=z*n*n*4+2;i<cells.length;i+=4)cells[i]=255;
+      vec.needsUpdate=true;
+      slot.w=0;
+      const joined=diff(wet.inland,shot(17,34,23,0));
+      for(const sun of solar)sun.value=-.08;
+      const dusk=pair(17,34,23,0);
+      return {error:gl.getError(),joined,water:wet.delta,dry:dry.delta,dusk:dusk.delta,
+        left:half(dry.inland,dry.sea,12,92),land:half(dry.inland,dry.sea,164,244),
+        hue:half(wet.inland,second.inland,12,92),landHue:half(dry.inland,dryOther.inland,12,92),
+        slots:ground.length};
+    }finally{
+      u.uCoverMap.value=cover;u.uWorldImages.value=photo;u.uCoverAnchor.value.copy(old);
+      vec.dispose();image.dispose();dispose();
+    }
+  }),{serve:archiveRoute()});
+  const detail=JSON.stringify(result);
+  assert.equal(result.error,0);
+  assert.ok(result.slots>0 && result.water>1 && result.hue>.4,detail);
+  assert.ok(result.left>1 && result.dry>1,detail);
+  assert.equal(result.land,0,detail);
+  assert.equal(result.landHue,0,detail);
+  assert.ok(result.joined<.1,detail);
+  assert.equal(result.dusk,0,detail);
+});

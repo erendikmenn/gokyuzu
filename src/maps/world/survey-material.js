@@ -58,6 +58,7 @@ uniform vec2 uLagoonOrigin;
 uniform vec4 uCityBasis;
 float coastHint = 0.;
 float riverCrest=0.;
+vec4 channel=vec4(0.);
 vec2 waterFlow=vec2(0.);
 vec3 streetLights = vec3(0.);
 // Retain local contrast under moonlight without adding ambient light
@@ -165,14 +166,31 @@ vec4 worldPhoto() {
       vec3 color=localStrand(geo)*(1.+grains.r*.17+grains.g*.12);
       image=blendSurvey(image,vec4(color,1.),confidence*(1.-image.a));
     }
-    // Retain only neutral highlights with inland water and a measured
-    // drop. A dark channel, dry bank, snow cap or low tide gets none.
+    // Filter sediment colour only within a known inland water mask.
+    // Only neutral highlights over a measured drop receive foam.
+    float channelSupport=coverage*explicitCoast*smoothstep(14.,34.,vSfWorld.y)
+      *(1.-smoothstep(uSnowLine-110.,uSnowLine,vSfWorld.y))
+      *smoothstep(0.,.045,uShelfSolar)*(1.-smoothstep(8500.,18500.,range));
     if(uNight<.5 && shore<.5 && features.b>.5 && explicitCoast>.15 && vSfWorld.y>14.) {
       float white=min(image.r,min(image.g,image.b));
       float neutral=1.-smoothstep(.12,.42,max(image.r,max(image.g,image.b))-white);
-      riverCrest=coverage*smoothstep(.5,.96,features.b)*explicitCoast*image.a*neutral*smoothstep(.047,.40,white)
-        *smoothstep(14.,34.,vSfWorld.y)*(1.-smoothstep(uSnowLine-110.,uSnowLine,vSfWorld.y))
-        *smoothstep(0.,.045,uShelfSolar)*(1.-smoothstep(8500.,18500.,range));
+      riverCrest=channelSupport*smoothstep(.5,.96,features.b)*image.a*neutral*smoothstep(.047,.40,white);
+    }
+    // A measured wet bank may extend beyond the narrower vector.
+    // Reuse both masks for colour only. Foam stays inside the channel.
+    float wetChannel=max(smoothstep(.5,.96,features.b),smoothstep(.03,.72,inlandPhoto.a));
+    if(uNight<.5 && shore<.5 && wetChannel*channelSupport>.001) {
+      // In a mapped channel retain hue, not individual bright banks.
+      vec3 sampleRGB=inlandPhoto.rgb/max(.001,inlandPhoto.a);
+      float supported=smoothstep(.06,.84,inlandPhoto.a);
+      float brightness=dot(sampleRGB,vec3(.2126,.7152,.0722));
+      vec3 hue=clamp(sampleRGB/max(.028,brightness),vec3(.53),vec3(1.33));
+      vec3 waterHue=mix(vec3(.83,1.08,.91),hue,.43*supported);
+      float mineral=0.073*(1.+.31*supported*clamp(6.*(brightness-.086),-1.,1.));
+      // Coarse water lacks the moving specular detail that breaks
+      // up a broad field of colour on the higher presets.
+      float dose=SF_WATER>0 ? .50 : .17;
+      channel=vec4(waterHue*mineral,channelSupport*wetChannel*dose);
     }
     float strength=coverage*(1.-explicitCoast);
     if(shore>0. && strength>.001 && image.a<.995 && land>.003) {
@@ -283,7 +301,12 @@ function fragment(sh) {
     .replace('float maxSlope =', `riverCrest*=smoothstep(.038,.15,faceSlope);
   waterFlow=fn.xz/max(.16,length(fn.xz));
   float maxSlope =`)
-    .replace('    if (uDebug > 0.5) sfDbg =', `    if(riverCrest>.001) {
+    .replace('    if (uDebug > 0.5) sfDbg =', `    if(channel.a>.001) {
+      float ripple=clamp(1.25*dot(sfWaterN.xz,vec2(.82,-.74)),-.16,.16);
+      // Let the existing whitewater survive at steep drops.
+      wcol=mix(wcol,channel.rgb*(1.+ripple),channel.a*(1.-.65*riverCrest));
+    }
+    if(riverCrest>.001) {
       // Alternate two moving wave phases. Each resets only while the
       // other phase is fully visible, even in rapidly changing flow.
       float phase=fract(uTime*.24);

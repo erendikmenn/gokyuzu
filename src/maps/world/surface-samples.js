@@ -8,6 +8,7 @@ float explicitCoast=0.;
 // Colour survives transparent S2 pixels. Extract only cyan / turquoise
 // light over a matching water mask, before land-weighted blending.
 float waterTint=0.;
+vec4 inlandPhoto=vec4(0.);
 #endif
 vec4 legacyLand(vec3 c, bool atlas) {
   float sea = smoothstep(.006,.052,c.b-c.r*1.52) *
@@ -134,6 +135,10 @@ vec4 photoLayer(vec4 under, vec2 geo, float n, int first, float weight, inout fl
       *smoothstep(.037,.25,blue)*(1.-smoothstep(.07,.22,abs(c.g-c.b)));
   }
   waterTint=mix(waterTint,tint,support);
+  // Keep the measured wet colour before land compositing. A dry
+  // parent is not a source of sediment colour for a wet child.
+  float wet=step(1.5,tag.w)*(1.-smoothstep(.06,.65,c.a));
+  inlandPhoto=mix(inlandPhoto,vec4(c.rgb*wet,wet),support);
   return blendSurvey(under,c,support);
 #else
   // Regional detail uses alpha as photo availability over native land.
