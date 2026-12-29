@@ -139,7 +139,7 @@ async function draw(lon, lat, span = 30000) {
             r:Math.round(width/2+((i+1)/n-u)*px),b:Math.round(height/2+((j+1)/n-v)*py)});
           continue;
         }
-        jobs.push((async () => {
+        jobs.push(async () => {
           let bytes;
           if(n===1||n===4)try{bytes=await globalThis.irtifaSurface(name);}catch{/* atlas below */}
           const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(n<1?{x:Math.round(x*5),y:j*5,n:1,wholePage:true}:{x,y:j,n});
@@ -154,9 +154,16 @@ async function draw(lon, lat, span = 30000) {
             ctx.drawImage(source, left, top, right-left, bottom-top);
             painted++;
           } finally { tile.close(); }
-        })());
+        });
       }
-    await Promise.allSettled(jobs);
+    // A high-latitude crop can span dozens of pages. Bound the number
+    // of decoded photographs and masks waiting for the coastline pass.
+    const pending=jobs.values();
+    await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{
+      for(const paint of pending) {
+        try { await paint(); } catch { /* retain the chart underneath */ }
+      }
+    }));
   }
   if(regional)await layer(.2);
   else {await layer(1);await layer(4);}
