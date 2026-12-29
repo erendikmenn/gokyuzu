@@ -14,15 +14,29 @@ function fit(cell,width) {
 const tone=(rgb,k)=>rgb.map(v=>Math.min(255,Math.round(v*k)));
 const residential=new Set([M.highrise_res,M.glass_res,M.modern_midrise,M.apartment_stucco,M.apartment_brick]);
 const curtain=new Set([M.glass_dark,M.glass_blue,M.glass_sky,M.glass_green]);
+const stone=new Set([M.deco_stone,M.office_stone,M.office_granite,M.apartment_brick]);
 
 function finishes(style,seed) {
   const wall=style.wall,home=residential.has(wall),glass=curtain.has(wall);
   const dark=wall===M.glass_dark||wall===M.office_granite;
-  const reveal=dark?M.glass_blue:M.glass_dark;
   const pier=wall===M.piers_light?M.ribbon_light:M.piers_light;
-  const upper=home?(wall===M.glass_res?M.highrise_res:M.glass_res):
-    glass?(seed&1?pier:reveal):seed&1?reveal:pier;
-  const podium=glass?(seed&2?M.grid_precast:pier):home?M.office_concrete:reveal;
+  let reveal=dark?M.glass_blue:M.glass_dark,upper,podium;
+  if(home) {
+    upper=wall===M.glass_res?M.highrise_res:M.glass_res;
+    podium=seed&16?M.office_concrete:M.grid_precast;
+  } else if(glass) {
+    upper=seed&16?pier:wall===M.glass_blue?M.glass_sky:M.glass_blue;
+    podium=seed&2?M.grid_precast:M.ribbon_light;
+  } else if(stone.has(wall)) {
+    // Keep paired openings and vertical terminations on masonry. A
+    // glazed reveal need not turn the cornice and base into glazing too.
+    upper=wall===M.office_stone?M.deco_stone:pier;
+    podium=seed&16?M.grid_precast:M.glass_dark;
+  } else {
+    upper=seed&8?M.glass_blue:pier;
+    podium=seed&16?M.office_stone:M.glass_dark;
+    if(seed&32)reveal=M.glass_blue;
+  }
   // Smoked metal mullions on curtain walls, stone returns on masonry.
   const trim=style.tower?.trim||(glass||home?dark?[100,109,115]:[70,84,92]:tone(style.tint,.72));
   return {home,glass,upper,podium,reveal,trim};
@@ -62,7 +76,9 @@ export function facadePlan(b,front,style,flat,count,spare,distant) {
   const floors=floorCount(group,datum,roof,group.finish?.wall||wall),step=(roof-datum)/floors;
   const offset=group.base?Math.round(group.base/step):1;
   const level=y=>y===0?0:offset+Math.round((y-datum)/step);
-  const cap=crown?1+(seed>>3)%(floors>28?3:2):0;
+  // A single narrow stripe at the top of a distant skyscraper flickers
+  // on approach. Keep the same two or three storeys in both meshes.
+  const cap=crown?(span>=90?2:1)+((seed>>3)&1):0;
   const high=cap?datum+(floors-cap)*step:top;
   const bands=[];
   let start=b.base;
@@ -77,7 +93,7 @@ export function facadePlan(b,front,style,flat,count,spare,distant) {
   if(plinth)band(datum+(1+(seed>>1)%3)*step,podium,'podium',tone(tint,.78));
   // One service storey near a lift transfer, or two widely spaced ones
   // on the tallest shafts. Keep quiet residential stacks between them.
-  const skyLobby=seed%5===2&&floors>=38;
+  const skyLobby=(seed%5===2||stone.has(wall))&&floors>=38;
   const service=detailed&&floors>=23&&(!home||floors>=36)&&(skyLobby||seed%5!==2);
   const stops=floors>=51&&!skyLobby?2:1;
   if(service)for(let i=1;i<=stops;i++) {
@@ -164,7 +180,7 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
     if(Math.fround(end)<=Math.fround(start))continue;
     const lo=start<=base?band.lo:f.level(start);
     let cell=band.cell;
-    if(role==='shaft'&&length<f.longest*.42&&length>=9&&!f.divided)cell=f.upper;
+    if(role==='shaft'&&length<f.longest*.62&&length>=9&&!f.divided)cell=f.reveal;
     let v0=lo/2,v1=Math.max(lo+1,band.hi)/2;
     if(role==='service'){v0=Math.floor(v0);v1=v0+1;}
     if(role==='coping'||end-start<2.6){solid(end,trim);continue;}

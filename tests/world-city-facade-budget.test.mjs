@@ -70,4 +70,10 @@ assert.ok(sky.layer.every((v,i)=>i%2===1||v!==named.hvac.index&&v!==named.gf_lob
 assert.equal(sky.layer[2*last+1],distant.at(-1).key>>>24);
 assert.equal(sky.layer[2*(last+4)],blocks.at(-1).style.wall.index);
 assert.notEqual(sky.layer[2*(last+8)],sky.layer[2*(last+4)]);
+// At the LOD handoff the expensive piers and coping disappear. The
+// visible start of the broad crown and its atlas layer stay put.
+const near=make([distant.at(-1)]);
+const crown=sky.pos[3*(last+8)+1],upper=sky.layer[2*(last+8)];
+assert.ok(356-crown>=6&&356-crown<14);
+assert.ok(near.pos.some((v,i)=>i%3===1&&v===crown&&near.layer[2*((i-1)/3)]===upper));
 console.log('PASS World facade budgets, saturated profiles, index width, one material range and skyline rank handoff');

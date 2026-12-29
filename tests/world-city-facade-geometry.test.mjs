@@ -87,6 +87,27 @@ const piers=front.filter(p=>p.cell===named.blank_stucco&&p.Y-p.y>100);
 assert.equal(piers.length,2);
 near(piers[0].right,60-piers[1].left);
 near(front.at(-1).Y-front.at(-1).y,1.1);
+
+// Hold the site and envelope fixed. Stone has a paired-window transfer
+// storey, glass uses a curtain return and apartments have balcony bays.
+const profile=tags=>{
+  const plan={...block,tags};
+  return inspect(make([plan]),plan)[0].filter(p=>p.cell!==named.blank_stucco);
+};
+const stone=profile({'building:material':'granite'});
+const curtain=profile({'building:material':'glass',colour:'#90b7de'});
+const apartments=profile({building:'apartments','building:material':'glass'});
+assert.ok(stone.some(p=>p.cell===named.office_granite));
+assert.ok(!service(stone).length);
+assert.equal(stone.filter(p=>p.cell===named.piers_light).length,2);
+assert.ok(curtain.some(p=>p.cell===named.glass_sky));
+assert.equal(curtain.at(-1).cell,named.glass_blue);
+assert.ok(apartments.some(p=>p.cell===named.glass_res));
+assert.equal(apartments.at(-1).cell,named.highrise_res);
+for(const row of [stone,curtain,apartments]) {
+  const last=row.at(-1);
+  assert.ok(last.Y-last.y>=6&&last.Y-last.y<13);
+}
 const grade={};
 fitToGrade(grade,{source:city,axes:[1,0,0,1],mesh:{position:{x:0,z:0}}},
   0,city.anchors[2],0,0,x=>x);
