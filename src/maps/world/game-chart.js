@@ -111,7 +111,6 @@ export function movingChart(utm,span=56000) {
     const [e,n]=utm.fwd(lon+100/mx,lat);
     const [u,v]=utm.fwd(lon,lat-100/111132);
     const axes=[(e-x)/100,(-n-z)/100,(u-x)/100,(-v-z)/100,x,z];
-    let ready;
     // A route can turn considerably between the flight's position and
     // the panned city. Project remote labels from their actual coordinates
     // once per wide sheet, not through the departure sheet's axes.
@@ -129,34 +128,42 @@ export function movingChart(utm,span=56000) {
       return current;
     }
     current?.cancel?.();
-    const image=()=>ready ||= draw(lon,lat,span,pages).catch(()=>null);
-    current={x,z,axes,geo:{lon,lat},labels,...(pages ? {image} : regionalSheet(lon,lat,span))};
+    current=Object.assign(sheet(lon,lat,span,pages),{x,z,axes,geo:{lon,lat},labels});
     return current;
   };
   at.dispose=()=>{current?.cancel?.();pages?.dispose();current=null;};
   return at;
 }
 
-// A pan can supersede a remote sheet before its colours or coastline
-// arrive. Cancel only that reader. An already complete sheet stays hot
-// for reopening J, and a late cancellation cannot clear a newer request.
-function regionalSheet(lon,lat,span){
-  let loading,ready;
-  return {
-    image(){
-      if(ready)return ready;
-      const job=loading=new AbortController();
-      return ready=draw(lon,lat,span,null,job.signal).catch(()=>null).finally(()=>{
-        if(loading===job)loading=null;
-      });
-    },
-    cancel(){
-      if(!loading)return false;
-      loading.abort();
-      ready=loading=null;
-      return true;
-    }
+// A completed or pending sheet can be shared. If every page failed,
+// leave the next explicit request (e.g. reopening J) free to try again.
+// The HUD owns its rolling pages. Only a remote pan has its own signal.
+function sheet(lon,lat,span,pages){
+  let ready,loading,failed=false;
+  const result={image(){
+    if(ready)return ready;
+    const job=loading=pages || new AbortController();
+    return ready=draw(lon,lat,span,pages,job.signal).catch(()=>null).then(image=>{
+      if(loading!==job)return null;
+      loading=null;
+      if(!image){
+        failed=true;
+        ready=null;
+      }else if(pages && failed){
+        // The HUD keys off this function. Refresh it once after recovery,
+        // never on failure (which would retry on every animation frame).
+        result.image=()=>ready;
+      }
+      return image;
+    });
+  }};
+  if(!pages)result.cancel=()=>{
+    if(!loading)return failed && !ready;
+    loading.abort();
+    ready=loading=null;
+    return true;
   };
+  return result;
 }
 
 // The 56 km HUD sheet advances every 9 km. Reuse its completed masked

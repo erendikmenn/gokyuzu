@@ -166,6 +166,29 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
     g.map.close();
     for(const r of jobs)r.resolve(null);
     await new Promise(setImmediate);
+
+    // A full network outage at one coordinate must not cause requests on
+    // every draw, but a deliberate close and reopen can retry both sheets.
+    delete globalThis.irtifaSurface;
+    globalThis.irtifaHasAsset=()=>false;
+    const { movingChart }=await import('../src/maps/world/game-chart.js');
+    const grid={inv:(x,n)=>({lon:x/111320,lat:n/111132}),fwd:(x,n)=>[x*111320,n*111132]};
+    let local=0,wide=0;
+    globalThis.irtifaAtlas=async tile=>{if(tile.wholePage)wide++;else local++;return null;};
+    const chartAt=movingChart(grid),chartAround=movingChart(grid,430000);
+    const lost=open('a320neo',MAPS[0]);
+    lost.world.terrain={chartAt,chartAround};
+    lost.map.lookAt(2000,-9000,1/95);
+    const settle=async()=>{for(let i=0;i<6;i++){lost.frame();await new Promise(setImmediate);}};
+    await settle();
+    const first={local,wide};
+    await settle();
+    check('J does not spam absent pages',local>0 && wide>0 && local===first.local && wide===first.wide,JSON.stringify([first,local,wide]));
+    lost.map.close();lost.frame();lost.map.open();
+    await settle();
+    check('J retries both failed charts without panning',local===first.local*2 && wide===first.wide*2,JSON.stringify([first,local,wide]));
+    lost.map.close();chartAt.dispose();chartAround.dispose();
+    delete globalThis.irtifaAtlas;
   } finally {
     delete globalThis.irtifaSurface;
     delete globalThis.irtifaHasAsset;

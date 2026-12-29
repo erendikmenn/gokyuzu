@@ -1541,6 +1541,9 @@ export function createNavMap({ hud, route }) {
       if (isOpen || !flight) return;                     // only in flight (J is live in the menu too)
       isOpen = true;
       if (!base && !baseLoading) baseName = '';
+      // A failed HUD sheet can recover without moving the aircraft.
+      // The terrain still deduplicates reads if one is in progress.
+      if (localChart?.geo && !localImage) localChart = null;
       shared.mapOpen = true;                             // the HUD under the map window stops redrawing (src/ui/hud.js)
       root.classList.add('open');
       layout();
