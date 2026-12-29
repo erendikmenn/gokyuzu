@@ -195,8 +195,15 @@ export function surveyCover(ctx, bytes, { lat, z, size }, decksReady=false) {
         // A man_made=bridge area is the raised platform, not an island.
         // Retain the underlying water and the roads beneath overpasses.
         if(p.brunnel!=='bridge' && p.class!=='bridge') {
-          if(p.class==='pier')counts.pier=true;
-          trace(ctx,f,inner,p.class==='pier'?pierDay:'#eb0000');
+          if(p.class==='pier') {
+            // Alpha is still opaque until the street field writes its
+            // classes. Keep the pier footprint here through readback so
+            // even a subpixel deck can be distinguished from a plaza.
+            counts.pier=true;
+            ctx.globalCompositeOperation='destination-out';
+            trace(ctx,f,inner,pierDay);
+            ctx.globalCompositeOperation='source-over';
+          } else trace(ctx,f,inner,'#eb0000');
         }
       } else if(!decksReady || p.brunnel!=='bridge' || p.class==='pier') {
         // A bridge casts no second asphalt roadway onto the lower

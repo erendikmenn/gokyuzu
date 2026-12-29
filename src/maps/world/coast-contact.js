@@ -182,11 +182,23 @@ float pierArea(vec3 tap) {
 export function pierContacts(rgba,night) {
   const pixels=new Uint8Array(rgba);
   let mask,edges;
-  const red=night?nightCode:dayCode,green=night?nightCode:0;
   for(let i=0;i<pixels.length;i+=4) {
-    if(pixels[i]!==red || pixels[i+1]!==green || pixels[i+2]!==0)continue;
-    const alpha=pixels[i+3];
-    if(!alpha || (!night && alpha<255))continue;
+    let alpha=pixels[i+3];
+    if(night) {
+      if(!alpha || pixels[i]!==nightCode || pixels[i+1]!==nightCode || pixels[i+2]!==0)continue;
+    } else {
+      if(alpha===255)continue;
+      // Restore source-over before painting the roads. The temporary
+      // alpha is the fraction of the old pixel left under the deck.
+      const red=Math.round((pixels[i]*alpha+dayCode*(255-alpha))/255);
+      pixels[i]=red;
+      pixels[i+1]=Math.round(pixels[i+1]*alpha/255);
+      pixels[i+2]=Math.round(pixels[i+2]*alpha/255);
+      pixels[i+3]=255;
+      // Keep the sRGB code, not the alpha. Daylight derives a signed
+      // distance from linear red after bilinear filtering.
+      alpha=red===dayCode?255:red;
+    }
     mask??=new Uint32Array(pixels.length/128);
     const j=i>>>2;
     if(alpha===255)mask[j>>>5]|=1<<(j&31);
@@ -201,23 +213,25 @@ export function pierContacts(rgba,night) {
   return result;
 }
 
-function pierSample(mask,words,i) {
-  if(bitAt(mask,i))return 1;
+function pierSample(mask,words,i,night) {
+  if(bitAt(mask,i))return night?1:1-land[dayCode];
   let lo=words,hi=mask.length;
   while(lo<hi) {
     const mid=(lo+hi)>>>1,edge=mask[mid],texel=edge>>>8;
-    if(texel===i)return (edge&255)/255;
+    if(texel===i)return night?(edge&255)/255:1-land[edge&255];
     if(texel<i)lo=mid+1;
     else hi=mid;
   }
   return 0;
 }
 
-export function pierAt(mask,size,u,v) {
+export function pierAt(mask,size,u,v,night) {
   if(!mask)return 0;
   const x=.5+u*(size-2),y=.5+v*(size-2);
   const a=Math.floor(x),b=Math.floor(y),i=a+b*size,r=x-a,s=y-b;
   const words=size*size/32;
-  return (pierSample(mask,words,i)*(1-r)+pierSample(mask,words,i+1)*r)*(1-s)
-    +(pierSample(mask,words,i+size)*(1-r)+pierSample(mask,words,i+size+1)*r)*s;
+  const top=pierSample(mask,words,i,night)*(1-r)+pierSample(mask,words,i+1,night)*r;
+  const bottom=pierSample(mask,words,i+size,night)*(1-r)+pierSample(mask,words,i+size+1,night)*r;
+  const value=top*(1-s)+bottom*s;
+  return night?value:1-smooth(-.2,.2,6-14*value);
 }

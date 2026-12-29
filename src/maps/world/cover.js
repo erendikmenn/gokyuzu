@@ -244,7 +244,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       const range=Math.hypot(du,dv)*(40030228.88/n)*Math.cos(point.lat*Math.PI/180);
       const support=coverage*(1-T.MathUtils.smoothstep(radius,outer-.73,outer+.26))
         *(1-T.MathUtils.smoothstep(range,3300,6600));
-      return pier ? support*pierAt(piers[slot],size,a,b)>=.5 : support;
+      return pier ? support*pierAt(piers[slot],size,a,b,night)>=.5 : support;
     }
     return beachAt(strand.mask,size,a,b,strand.coast,coverage,here,true);
   }

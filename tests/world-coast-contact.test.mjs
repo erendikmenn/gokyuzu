@@ -212,17 +212,30 @@ test('real worker transfer, slot age, seam, date line, reuse and disposal',async
   shared.uDepthTex.value.dispose();
 });
 
-for(const size of [512,768])test('filtered night pier coverage and opaque day support '+size,()=>{
+for(const size of [512,768])test('filtered pier coverage at night and over daylight water '+size,()=>{
   const pixels=new Uint8Array(size*size*4),i=(size/2-1)*(size+1);
   const t=x=>(size/2-1.5+x)/(size-2);
-  const sample=(x,y)=>pierAt(mask,size,t(x),t(y));
+  const sample=(x,y)=>pierAt(mask,size,t(x),t(y),true);
   let mask=pierContacts(pixels.buffer,true);
   assert.equal(sample(.5,.5),0,'open water');
-  pixels.set([236,0,0,255],4*i);
+  for(let p=2;p<pixels.length;p+=4)pixels[p]=pixels[p+1]=255;
+  pixels.set([0,0,0,0],4*i);
+  pixels.set([235,0,0,255],4*(i+1));
   mask=pierContacts(pixels.buffer,false);
   assert.equal(mask.byteLength,size*size/8);
-  assert.equal(sample(0,0),1);
-  assert.ok(Math.abs(sample(.75,.5)-.125)<1e-10);
+  const day=(x,y)=>pierAt(mask,size,t(x),t(y),false);
+  assert.deepEqual([...pixels.slice(4*i,4*i+8)],[236,0,0,255,235,0,0,255]);
+  assert.equal(day(0,0),1);
+  assert.equal(day(1,0),0,'an adjacent plaza is not a pier');
+  assert.ok(day(0,.48)>.5 && day(0,.50)<.5,'filter red in linear space');
+  pixels.set([0,0,255,16],4*i);
+  pixels.set([0,0,255,88],4*(i+size));
+  mask=pierContacts(pixels.buffer,false);
+  assert.deepEqual([...pixels.slice(4*i,4*i+4)],[221,0,16,255]);
+  assert.equal(mask.byteLength,size*size/8+8);
+  assert.equal(day(0,0),1);
+  assert.equal(day(0,1),0,'antialiasing outside the carriageway is wet');
+  pixels.fill(0);
   pixels.set([16,16,0,239],4*i);
   pixels.set([16,16,0,127],4*(i+1));
   pixels.set([16,16,0,128],4*(i+size));
@@ -263,7 +276,7 @@ if(process.argv.includes('--webgl'))test('mapped piers stay dry at night, bridge
         });
         hits.push({
           wet:[.25,.5,.75].map(u=>wetAt(mask.wet,size,u,.5)),
-          pier:[.25,.5,.75].map(u=>pierAt(mask.pier,size,u,.5)),size,night,bytes:mask.pier.byteLength,
+          pier:[.25,.5,.75].map(u=>pierAt(mask.pier,size,u,.5,night)),size,night,bytes:mask.pier.byteLength,
         });
       }
       return hits;
@@ -274,8 +287,7 @@ if(process.argv.includes('--webgl'))test('mapped piers stay dry at night, bridge
     assert.deepEqual(h.wet,[false,true,true]);
     assert.deepEqual(h.pier,[1,0,0]);
     const extra=h.bytes-h.size*h.size/8;
-    if(!h.night)assert.equal(extra,0);
-    else assert.ok(extra>=0 && extra<=4*2*h.size,'sparse antialiased perimeter only');
+    assert.ok(extra>=0 && extra<=4*2*h.size,'sparse antialiased perimeter only');
   }
 });
 
@@ -341,10 +353,8 @@ if(process.argv.includes('--webgl'))test('a pier remains land over a transparent
     const note=JSON.stringify(result);
     assert.equal(r.error,0,note);
     assert.equal(r.pier.wet,false,note);
-    if(r.night){
-      assert.ok(r.edge.rgb[0]>r.sea.rgb[0]+1,note);
-      assert.equal(r.edge.wet,false,note);
-    }
+    assert.ok(r.edge.rgb[0]>r.sea.rgb[0]+1,note);
+    assert.equal(r.edge.wet,false,note);
     assert.equal(r.sea.wet,true,note);
     assert.equal(r.bridge.wet,true,note);
     assert.equal(r.gap,false,note);
