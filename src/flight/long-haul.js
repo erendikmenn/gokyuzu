@@ -111,9 +111,10 @@ export function createCruise(state, changed) {
     if (!(api.elapsed >= 0 && api.elapsed <= .5)) return 'clock';
     if (reason && reason !== 'loading') return reason;
     r.elapsed += api.elapsed;
-    if (clock.rate === 1 && r.elapsed >= 8) return 'terrain';
+    // Stop waiting for missing coverage at eight seconds. Coverage that
+    // arrived in time still has to pass the separate stability check below.
     if (reason === 'loading') {
-      if (clock.rate !== 1) return 'terrain';
+      if (clock.rate !== 1 || r.elapsed >= 8) return 'terrain';
       r.stable = 0;
       return '';
     }

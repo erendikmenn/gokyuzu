@@ -67,6 +67,28 @@ for(const target of [2,4,8,16]){
   assert.deepEqual(q.events.map(e=>e[0]),[target,1,...[2,4,8,16].filter(n=>n<=target)]);
   assert.equal(q.cycle(),target,'no playback of time held');
 }
+// A full eight seconds is available to load measured terrain. Once it is
+// present, the safety check still needs 1.5 uninterrupted seconds of its own.
+for (const target of [2,4,8,16]) {
+  const q=rig(target);q.begin();q.cycle(419); // 7.0 s since the first gap
+  q.restore();q.cycle(85);
+  assert.equal(q.c.waitingRate,target,'near-deadline clearance still has to settle');
+  assert.equal(q.c.clock.rate,1);
+  q.cycle(120);
+  assert.equal(q.c.clock.rate,target,'stable terrain arrived before the deadline');
+}
+{
+  const q=rig();q.begin();q.cycle(455);
+  q.restore();q.cycle(43);
+  q.miss();q.cycle();
+  assert.equal(q.state.cruise,null,'a second gap beyond the deadline must not extend the wait');
+}
+{
+  const q=rig();q.begin();q.cycle(455);
+  q.restore();q.cycle(43);
+  q.input.roll=.25;q.cycle();
+  assert.equal(q.state.cruise,null,'control input during the final check still wins');
+}
 // Transport the approach of a diversion with a moving World grid while
 // waiting for relief. Only an actual pilot edit should cancel recovery.
 for(const edit of [false,true]){
