@@ -162,6 +162,10 @@ html.gk-plain .gkh-pause { background: radial-gradient(ellipse at center, rgba(4
   .gkh:not(.gkh-touch) .gkh-st i { letter-spacing: .04em; }
 }
 
+@media(max-width: 375px) {
+  .gkh:not(.gkh-touch) .gkh-strip { left:6px; transform:none; }
+}
+
 /* toast + chip */
 .gkh-toast { position: absolute; left: 50%; top: calc(50% - 400px * var(--s)); transform: translateX(-50%);
   max-width: min(86vw, calc(760px * var(--s))); width: max-content; text-wrap: balance; text-align: center;

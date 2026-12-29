@@ -131,6 +131,12 @@ const CSS = `
 .gkt-f1.on { opacity: 1; visibility: visible; transform: none; transition: opacity .3s ease, transform .35s cubic-bezier(.2, .9, .3, 1.3), color .15s ease; }
 .gkt-f1:hover { color: var(--gk-fg); }
 .gkt-f1 kbd.gk-kbd { font-size: calc(11.5px * var(--ts)); padding: 2px 6px; }
+/* Leave room for the autopilot readout while keeping the F1 button's
+   accessible name and hit area in the cockpit. */
+@media (max-width: 470px) {
+  .gkt-cockpit .gkt-f1 { min-width:44px; justify-content:center; padding-inline:5px; }
+  .gkt-cockpit .gkt-f1 span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+}
 .gkt-f1:focus-visible { outline: 2px solid var(--gk-teal); outline-offset: 2px; }
 @media (max-width: 720px) { .gkt-kc-grid { grid-template-columns: repeat(2, 1fr); } }
 
