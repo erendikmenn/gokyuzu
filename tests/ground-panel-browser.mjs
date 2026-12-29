@@ -181,6 +181,13 @@ try {
   for(const [width,height] of apronSizes){
     await page.setViewportSize({width,height});
     await inReach('stop',width,height);
+    if(width===568 && height===320){
+      await inReach('manual',width,height);
+      assert.ok(await panel.evaluate(card=>{
+        const b=card.querySelector('.drive').getBoundingClientRect();
+        return b.height && b.bottom<=card.getBoundingClientRect().bottom;
+      }),'automatic taxi key hints stay above the fold');
+    }
   }
   const motion=()=>page.evaluate(()=>{
     const {ops,view}=window.groundPanel;
@@ -479,6 +486,37 @@ try {
     const sample=await readGroundValues(mode,75);
     assert.equal(sample.gs,'145,8');
     assert.ok(sample.tape && sample.strip && !sample.blocked.length,JSON.stringify(sample));
+  }
+
+  // Outbound manual control collapses the card. F7 can coexist with
+  // the F8 service call when stopped, with ground speed still visible.
+  await page.evaluate(async()=>{
+    const {hud,world}=window.groundPanel;
+    const {createGroundPanel}=await import('/src/ground/panel.js');
+    document.querySelector('.gk-apron').remove();
+    const panel=createGroundPanel(hud,()=>{},world);
+    panel.reset(true);
+    panel.returnToRunway('22R');
+  });
+  for(const [width,height] of [...sizes,[500,300],[840,320],[920,610]]){
+    await page.setViewportSize({width,height});
+    problems.push(...await page.evaluate(()=>{
+      const {hud,view,world}=window.groundPanel;
+      const bad=[];
+      for(const mode of ['full','compact']){
+        hud.setMode(mode);
+        hud.update(view,{world,view:'exterior',taxiReturn:true});
+        const b=document.querySelector('.gk-apron .rejoin').getBoundingClientRect();
+        const overlap=[...document.querySelectorAll('.gkh-tape,.gkh-map,.gkh-sys')].some(e=>{
+          if(!e.offsetWidth || e.closest('.gkh-off'))return false;
+          const r=e.getBoundingClientRect();
+          return b.left<r.right && b.right>r.left && b.top<r.bottom && b.bottom>r.top;
+        });
+        if(!b.width || overlap || b.right>innerWidth || b.bottom>innerHeight)
+          bad.push({mode,width:innerWidth,height:innerHeight,op:'rejoin'});
+      }
+      return bad;
+    }));
   }
 
   // A short viewport alone does not mount the stick, brake or throttle.

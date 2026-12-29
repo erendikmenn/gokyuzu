@@ -142,6 +142,44 @@ html.gk-touch .gk-apron > button span, html.gk-touch .gk-apron .shortcuts { disp
   .gk-apron .push > :is([data-op="direction"],[data-op="watch"],footer) { grid-column:auto; order:1; }
   .gk-apron article.push:has([data-op="direction"]:not([hidden])) { grid-template-columns:1fr 1fr auto; }
 }
+/* The collapsed controls have no card to reserve the speed tape's lane.
+   Use the same inboard clearance on short windows, including manual taxi. */
+@media(max-height:570px) {
+  html:not(.gk-touch) .gkh-compact .gk-apron:has(> article[hidden]) {
+    left:calc(16px * var(--ps) + 72px * var(--s) + 10px); }
+}
+@media(max-height:570px),(max-width:1320px) and (max-aspect-ratio:8/5) {
+  html:not(.gk-touch) .gkh:not(.gkh-compact) .gk-apron:has(> article[hidden]) {
+    left:max(240px * var(--ps),50% - 310px * var(--s));
+    top:max(128px * var(--ps) + 10px,50dvh - 240px * var(--s)); }
+}
+@media(max-height:350px) and (min-width:780px) {
+  html:not(.gk-touch) .gkh-compact .gk-apron:has(> article[hidden]) { left:calc(248px * var(--ps)); }
+}
+/* The keyboard HUD already reduces its lower map on a short display. */
+@media(min-width:480px) and (max-width:650px) and (max-height:439px) {
+  html:not(.gk-touch) .gkh-compact .gk-apron:has(> article:not([hidden])) {
+    left:calc(18px * var(--ps) + 18.2dvh + 10px); }
+}
+@media(max-height:420px) and (min-width:480px) {
+  html:not(.gk-touch) .gk-apron article { padding:5px; }
+  html:not(.gk-touch) .gk-apron strong { margin:0; }
+  html:not(.gk-touch) .gk-apron small { line-height:1.23; }
+  html:not(.gk-touch) .gk-apron article > p { margin-top:2px; line-height:1.2; }
+  html:not(.gk-touch) .gk-apron article :is(button,.track) { margin-top:4px; }
+  html:not(.gk-touch) .gk-apron .service button { padding-block:4px; line-height:1.15; }
+  html:not(.gk-touch) .gk-apron .service button:not(.primary) { margin-top:3px; }
+  /* Keep both ways to end automatic taxi and the key hints together. */
+  html:not(.gk-touch) .gk-apron article:has([data-op="stop"]:not([hidden])) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; }
+  html:not(.gk-touch) .gk-apron article:has([data-op="stop"]:not([hidden])) > :not([data-op="stop"],footer) { grid-column:1/-1; }
+  html:not(.gk-touch) .gk-apron article.service:has(footer [data-op="skip"][hidden]):has(footer [data-op="cancel"]:not([hidden])) {
+    display:grid; grid-template-columns:minmax(0,.81fr) minmax(0,1.19fr); column-gap:5px; }
+  html:not(.gk-touch) .gk-apron article.service > :not([data-op="watch"],footer) { grid-column:1/-1; }
+}
+@media(max-height:319px) and (min-width:480px) {
+  html:not(.gk-touch) .gk-apron article.service { width:235px; padding-block:3px; }
+}
 `;
 const write = (e, s) => { if (e.textContent !== s) e.textContent = s; };
 const deg = (a) => String((Math.round(a) % 360 + 360) % 360).padStart(3, '0') + '°';
