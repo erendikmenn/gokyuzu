@@ -1,6 +1,7 @@
 // tools/deploy/staging_access.sh with a stand-in for ssh, curl and aws and a home folder of its own: the home's address is followed,
 // and nothing is published while it is the same, the machine at home is silent or what it says is no public address.
 import assert from 'node:assert/strict'; import { spawnSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import vm from 'node:vm';
 const script = path.resolve(import.meta.dirname, '../tools/deploy/staging_access.sh'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-access-')), bin = path.join(dir, 'bin'), conf = path.join(dir, '.config/gokyuzu');
 fs.mkdirSync(bin); fs.mkdirSync(conf, { recursive: true });
 const put = (name, text) => fs.writeFileSync(path.join(bin, name), '#!/bin/bash\n' + text, { mode: 0o755 }), at = (n) => path.join(dir, n), read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
@@ -25,5 +26,52 @@ fs.rmSync(at('down')); run('--home'); assert.deepEqual(allowed(), [hand, '203.0.
 fs.writeFileSync(at('here'), '203.0.113.200\n'); r = run(); assert.equal(r.status, 0, r.stderr); assert.deepEqual(allowed(), [hand, '203.0.113.200', '203.0.113.42'], 'by hand: the home stays allowed');
 fs.rmSync(path.join(conf, 'staging_home_ip')); assert.equal(run().status, 0, 'by hand without a home address'); assert.equal(run('--list').stdout.trim().split('\n').length, 2); calls();
 assert.equal(run('--hmoe').status, 2, 'a mistyped option adds nothing'); assert.equal(calls(), 0);
+
+// The scheduled job cannot build the art. Stub the one-time build and execute the actual function it publishes.
+const art = ['/js/winter.js', '/js/winter.webp', '/js/sky.webp', '/js/title.webp'];
+const html = fs.readFileSync(path.join(path.dirname(script), 'winter/page.html'), 'utf8')
+  .replace('SCRIPT_URL', art[0]).replace('POSTER_URL', art[1])
+  .replace('SKY_URL', art[2]).replace('TITLE_URL', art[3]);
+const handler = () => vm.runInNewContext(read(at('code')) + '\nhandler');
+const guest = (uri, method = 'GET', querystring = {}) => ({ viewer: { ip: '192.0.2.4' }, request: { uri, method, querystring } });
+assert.match(handler()(guest('/')).headers['content-type'].value, /^text\/plain/);
+fs.writeFileSync(path.join(conf, 'deploy.env'), 'S3_BUCKET_STAGING=stage-fixture\n', { mode: 0o600 });
+fs.writeFileSync(at('page'), 'var PAGE = ' + JSON.stringify({ art, html }) + ';\n');
+put('node', `mkdir "$2/js"; touch "$2/js/winter.js" "$2/js/winter.webp" "$2/js/sky.webp" "$2/js/title.webp"; cp "${at('page')}" "$2/page.js"`);
+fs.writeFileSync(at('here'), '198.51.100.66');
+r = run('--page');
+assert.equal(r.status, 0, r.stderr);
+assert.deepEqual(allowed(), [hand, '203.0.113.200'], 'a page update never adds the publishing machine');
+assert.equal(read(at('calls')), 'cp\ncp\ncp\ncp\ndescribe-function\nupdate-function\npublish-function\n');
+calls();
+const gate = handler();
+const user = { viewer: { ip: hand }, request: { uri: '/api/game', method: 'POST' } };
+assert.equal(gate(user), user.request);
+for (const uri of art) for (const method of ['GET', 'HEAD']) {
+  const event = guest(uri, method);
+  assert.equal(gate(event), event.request);
+}
+for (const event of [guest('/'), guest('/js/game.js'), guest('/api/'), guest('/assets/plane.glb'),
+  guest(art[0] + '/extra'), guest(art[0], 'POST'), guest(art[1], 'GET', { versionId: {value:'past'} })]) {
+  const result = gate(event);
+  assert.equal(result.statusCode, 403);
+  assert.equal(result.headers['cache-control'].value, 'no-store');
+  assert.equal(result.headers['content-type'].value, 'text/html; charset=utf-8');
+  assert.equal(result.body.data, html);
+  assert.match(result.body.data, /Nice try,/);
+  assert.match(result.body.data, /href="https:\/\/fs\.erenailab\.com\/"/);
+  assert.ok(!result.body.data.includes(hand));
+}
+assert.equal(gate(guest('/', 'HEAD')).body, undefined);
+says('203.0.113.8'); assert.equal(run('--home').status, 0);
+assert.equal(handler()(guest('/')).body.data, html, 'the home refresh keeps the 403');
+assert.equal(calls(), 3, 'an address change does not rebuild or upload anything');
+fs.writeFileSync(at('down'), '');
+assert.notEqual(run('--plain').status, 0);
+assert.equal(read(path.join(conf, 'staging-page.js')), read(at('page')), 'failed rollback preserves the page');
+fs.rmSync(at('down'));
+assert.equal(run('--plain').status, 0);
+assert.equal(handler()(guest(art[0])).statusCode, 403, 'rollback also closes the art paths');
+assert.match(handler()(guest('/')).headers['content-type'].value, /^text\/plain/);
 assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.lock')), 'no lock left behind');
 fs.rmSync(dir, { recursive: true }); console.log('PASS staging access: the home address is followed over Tailscale, nothing else opens the gate');
