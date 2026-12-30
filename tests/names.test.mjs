@@ -19,7 +19,7 @@ const BROWSER = new Set(`globalThis window self document navigator location hist
   addEventListener removeEventListener dispatchEvent Event CustomEvent EventTarget KeyboardEvent PointerEvent MouseEvent TouchEvent WheelEvent MessageEvent ErrorEvent
   matchMedia getComputedStyle innerWidth innerHeight devicePixelRatio alert confirm prompt open print scrollTo visualViewport isSecureContext origin name top parent
   Image ImageData ImageBitmap createImageBitmap OffscreenCanvas Path2D HTMLElement HTMLCanvasElement HTMLImageElement HTMLVideoElement HTMLInputElement HTMLSelectElement HTMLTextAreaElement
-  Option DeviceOrientationEvent Element Node NodeFilter DOMParser DOMRect DOMException MutationObserver ResizeObserver IntersectionObserver PerformanceObserver CSS FontFace
+  Option DeviceOrientationEvent Element Node NodeFilter DOMParser DOMMatrix DOMRect DOMException MutationObserver ResizeObserver IntersectionObserver PerformanceObserver CSS FontFace
   CanvasRenderingContext2D OffscreenCanvasRenderingContext2D WebGLRenderingContext WebGL2RenderingContext WebGLTexture GPUTextureUsage GPUBufferUsage GPUShaderStage GPUMapMode
   AudioContext webkitAudioContext OfflineAudioContext AudioWorkletNode AudioWorkletProcessor registerProcessor sampleRate currentTime currentFrame Audio Notification
   WebAssembly SharedArrayBuffer Atomics Intl atob btoa escape unescape clients registration skipWaiting

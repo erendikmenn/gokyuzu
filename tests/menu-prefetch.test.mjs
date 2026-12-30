@@ -1,5 +1,6 @@
 // The menu's head start (src/app/menu-prefetch.js) asks for exactly the files the start on a slow line reads.
 import fs from 'node:fs';
+import { waterFile } from '../src/world-sf/terrain-depth.js';
 import { startFiles, prefetchStart } from '../src/app/menu-prefetch.js';
 
 let bad = 0;
@@ -14,7 +15,9 @@ for (const map of ['sf', 'ist', 'tr']) {
   check(`${map}: not more than 5 MB on disk`, bytes < 5e6, String(bytes));
 }
 const terrain = src('world-sf/terrain.js'), city = src('world-sf/city.js');
-check('a slow line reads the small depth map', /ctx\.slowLine && wsize === 'full' \? encoderP\.then\(\(e\) => \{ if \(e\) \{ wsize = 'small'/.test(terrain) && /wp\.depthWebp\?\.\[size\] \|\| png/.test(terrain));
+check('a slow line reads the small depth map', /ctx\.slowLine && wsize === 'full' \? encoderP\.then\(\(e\) => \{ if \(e\) \{ wsize = 'small'/.test(terrain) && terrain.includes('waterFile(wp,size)') &&
+  waterFile({ depthWebp: { small: 's.webp' }, waterDepthSmall: 's.png' }, 'small') === 's.webp' &&
+  waterFile({ waterDepthSmall: 's.png' }, 'small') === 's.png');
 check('a slow line reads the small atlas', /ctx\.slowLine && encoder\) \? cp\.atlasSmall/.test(city));
 // a second visit measures nothing: whether the full copies are there is asked of the cache alone
 {
@@ -32,7 +35,10 @@ check('a slow line reads the small atlas', /ctx\.slowLine && encoder\) \? cp\.at
   check('nothing measured is not "fast"', /mbps == null \? null : mbps < 50/.test(src('app/main.js')));
 }
 // a picture that does not come in flight is asked for again later and later, and not at all when it is missing
-for (const [name, text, at] of [['atlas', city, 'atlasAt = flightT'], ['depth map', terrain, 'waterAt = sinceStart']]) check(`the late ${name}: growing delays, no repeat of a 404`, text.includes(`${at} + retryDelay(++`) && /if \(!isNetworkError\(e\)\) return;   \/\/ \(missing or broken: the small one stays\)/.test(text));
+check('the late atlas: growing delays, no repeat of a 404', city.includes('atlasAt = flightT + retryDelay(++') &&
+  /if \(!isNetworkError\(e\)\) return;/.test(city));
+check('the late depth map: growing delays, no repeat of a 404',
+  /waterAt = isNetworkError\(e\) \? sinceStart \+ retryDelay\(\+\+waterFails\) \/ 1000 : Infinity/.test(terrain));
 {
   const asked = [], real = globalThis.fetch;
   globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, json: async () => ({ terrain: { depthWebp: { small: 'd.webp' } } }), arrayBuffer: async () => new ArrayBuffer(0) }; };
