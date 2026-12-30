@@ -41,13 +41,13 @@ function nativeRunway(r, utm, airportElevation, icao) {
     surface: r.surface, elevation, center, ends: [a, b] };
 }
 
-function starts(field, data, utm, views) {
+function starts(field, data, utm, views, freeFlight) {
   const [{ icao, name, elevation, runways }] = data.airports;
   const orbit={ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
     x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true };
   if (!runways.length) return [orbit];
 
-  const out = [], seen = new Set(), regional = views?.(utm) || [];
+  const out = [], seen = new Set(), regional = views?.(utm, freeFlight) || [];
   for (const r of runways) for (const e of r.ends) {
     if (e.departure===false || seen.has(e.ident)) continue;
     seen.add(e.ident);
@@ -81,14 +81,24 @@ function starts(field, data, utm, views) {
     out.push({id:'WORLD-CITY-'+field.id, name:'Havada · '+label, airborne:true,
       x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude});
   }
-  for (const view of regional) if (view.airborne) out.push(view);
+  for (const view of regional) if (view.airborne && !view.final) out.push(view);
   // Use the sim's glide path and eligible ends (the assist skips backup strips at LTFM).
-  const [e] = landingEnds(data);
-  if (e) {
-    const x = e.x - e.dx * 9000, z = e.z - e.dz * 9000;
-    out.push({ id: 'WORLD-FINAL-' + field.id, name: 'Havada · ' + name + ' ' + e.ident + ' son yaklaşma',
-      heading: e.course, x, z, altitude: e.elevation + Math.hypot(e.aimX - x, e.aimZ - z) * e.gsTan,
-      airborne: true, final: true, runwayEnd: e.ident, finalAxis:{dx:e.dx,dz:e.dz,slope:e.gsTan} });
+  const ends = landingEnds(data), local = regional.find(view => view.final);
+  for (const e of ends) {
+    const distance = 9000, x = e.x - e.dx * distance, z = e.z - e.dz * distance;
+    // The original 28L view uses a rounded bearing. Match both ends of
+    // the final within a half-width, never the neighbouring parallel.
+    const match = local && Math.hypot(local.x - x, local.z - z) <= e.width / 2 &&
+      Math.hypot(local.x + distance*Math.sin(local.heading) - e.x,
+        local.z - distance*Math.cos(local.heading) - e.z) <= e.width / 2;
+    if (e !== ends[0] && !match) continue;
+    const pose = match ? local : { heading: e.course, x, z,
+      altitude: e.elevation + Math.hypot(e.aimX - x, e.aimZ - z) * e.gsTan };
+    const label = match ? (field.iata || icao) + ' ' + e.ident + ' son yaklaşma (özgün)' :
+      name + ' ' + e.ident + ' son yaklaşma';
+    out.push({ ...pose, id: 'WORLD-FINAL-' + field.id + (e === ends[0] ? '' : '-' + e.ident),
+      name: 'Havada · ' + label, airborne: true, final: true, runwayEnd: e.ident,
+      finalAxis:{dx:e.dx,dz:e.dz,slope:e.gsTan} });
   }
   return out;
 }
@@ -134,7 +144,7 @@ export function worldAnchor(record,arrival=null,views=null) {
     headingOffset:{value:correction},
     variationAt:{value:(x,z)=>-correction(x,z)},
   });
-  const spawns=starts(field,{airports:[airport]},utm,views);
+  const spawns=starts(field,{airports:[airport]},utm,views,!arrival);
   if (arrival) {
     const dest=airportRecord(arrival,utm);
     if (dest.airport.icao===airport.icao || !landingEnds({airports:[dest.airport]}).length) throw new Error('İniş pisti bulunamadı');
@@ -144,7 +154,8 @@ export function worldAnchor(record,arrival=null,views=null) {
   const region={id:'world',name:'Dünya',origin,originUTM:[0,0],local:{
     minX:Math.min(x,0)-pad,maxX:Math.max(x,0)+pad,minZ:Math.min(z,0)-pad,maxZ:Math.max(z,0)+pad}};
   const planned=arrival && new URLSearchParams(globalThis.location?.search).get('groundOps')!=='0';
-  const preferred=a=>(a.category==='airliner' && planGate(spawns,airport,a.id,planned)) ||
+  const preferred=a=>(a.id==='uh60' && spawns.find(s=>s.hover)?.id) ||
+    (a.category==='airliner' && planGate(spawns,airport,a.id,planned)) ||
     startOptions(spawns,airport,a)[0].id;
   const defaultSpawns = Object.fromEntries(AIRCRAFT.map(a => [a.id,preferred(a)]));
   defaultSpawns.a350 = preferred({category:'airliner',id:'a350'});

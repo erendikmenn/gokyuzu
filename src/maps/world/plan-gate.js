@@ -10,6 +10,7 @@ const suitable=(r,id)=>r.width>=(id==='a350'?45:35.8) && r.length>=2300 &&
 // start keeps a short field accessible for a local flight.
 export function startOptions(spawns,airport,aircraft) {
   const {id,category}=aircraft||{};
+  if(category!=='helicopter' && spawns.some(s=>s.hover))spawns=spawns.filter(s=>!s.hover);
   if(!airport || (category!=='airliner' && category!=='fighter'))return spawns;
   const ends=new Set();
   for(const strip of airport.runways) {

@@ -96,4 +96,3 @@ for(const region of ['ist','sf','tr']){
 }
 assert.ok(count>80 && ends>500 && stops>3);
 console.log('PASS native free returns',{count,ends,stops,max});
-

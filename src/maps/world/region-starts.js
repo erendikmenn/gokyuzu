@@ -21,8 +21,16 @@ export async function regionalViews(regions, field) {
     return { ...start, id: 'WORLD-' + key + '-' + field.id,
       name: 'Havada · ' + label + ' (' + start.altitude + ' m)' };
   });
-  const starts = [...departures, ...scenic];
-  return utm => starts.map(start => {
+  // The local helicopter and approach choices belong to free flight.
+  // Keep planned departures independent of this extra set.
+  const starts = [...departures, ...scenic], free = [...starts];
+  const hover = original.find(s => s.id === 'IST-HOVER-GALATA');
+  if (hover) free.push({ ...hover, id: 'WORLD-HOVER-GALATA-' + field.id });
+  const home = field.icao || field.id;
+  const finalId = home === 'KSFO' ? 'AIR-SFO-FINAL' : 'IST-AIR-' + home + '-FINAL';
+  const final = original.find(s => s.id === finalId);
+  if (final) free.push({ ...final, final: true });
+  return (utm, freeFlight = false) => (freeFlight ? free : starts).map(start => {
     const { lon, lat } = grid.point(start.x, start.z);
     const [x, n] = utm.fwd(lon, lat);
     // Invert the same local transform used for the cockpit and terrain.
