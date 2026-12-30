@@ -16,10 +16,13 @@ function nearbyTiles(index, point, radiusM, country) {
   });
 }
 
-async function fetchJSON(path) {
-  if (globalThis.irtifaStage) return globalThis.irtifaStage.catalog(path);
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`World airports: ${response.status} ${path}`);
+async function fetchJSON(path, { signal } = {}) {
+  if (globalThis.irtifaStage) return globalThis.irtifaStage.catalog(path, signal);
+  const response = await fetch(path, { signal });
+  if (!response.ok) {
+    response.body?.cancel().catch(() => {});
+    throw new Error(`World airports: ${response.status} ${path}`);
+  }
   return response.json();
 }
 
@@ -43,38 +46,50 @@ function nameRank(label, needle) {
 /** A reader pins a single revision. The loader takes a URL and returns parsed JSON as in loadMap. */
 export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJSON = fetchJSON } = {}) {
   const root = String(baseURL).replace(/\/?$/, '/');
-  const cache = new Map(), pending = new Map();
+  const cache = new Map(), pending = new Map(), attempts = new WeakMap();
   let index;
 
-  // Coalesce concurrent requests, allow retries and bound the number of resident tiles on long flights.
-  async function read(path, decode) {
+  // Both ends of a saved route share one signal. Share finished reads with
+  // everyone, but never tie a retry or a menu search to that signal's socket.
+  async function read(path, decode, signal) {
+    signal?.throwIfAborted();
     if (cache.has(path)) {
       const value = cache.get(path);
       cache.delete(path);
       cache.set(path, value);
       return value;
     }
-    if (!pending.has(path)) {
-      const job = Promise.resolve().then(() => loadJSON(root + path)).then(decode).then(value => {
+    if (signal && !attempts.has(signal)) attempts.set(signal, new Map());
+    const jobs = signal ? attempts.get(signal) : pending;
+    if (!jobs.has(path)) {
+      const job = Promise.resolve().then(async () => {
+        signal?.throwIfAborted();
+        const data = await loadJSON(root + path, { signal });
+        signal?.throwIfAborted();
+        const value = decode ? await decode(data) : data;
+        signal?.throwIfAborted();
+        if (cache.has(path)) return cache.get(path);
         cache.set(path, value);
         if (cache.size > 16) cache.delete(cache.keys().next().value);
         return value;
-      }).finally(() => pending.delete(path));
-      pending.set(path, job);
+      }).finally(() => jobs.delete(path));
+      jobs.set(path, job);
     }
-    return pending.get(path);
+    return jobs.get(path);
   }
 
-  async function manifest() {
-    if (!index) index = await read('manifest.json', data => {
+  async function manifest(signal) {
+    signal?.throwIfAborted();
+    if (index) return index;
+    const data = await read('manifest.json', data => {
       if (data?.schema !== 1 || !/^[0-9a-f]{64}$/.test(data.revision) || data.tileDegrees !== 4 ||
           !data.tiles || !data.countries || !Array.isArray(data.codes)) throw new Error('Invalid world airport manifest');
       return data;
-    });
-    return index;
+    }, signal);
+    return index ??= data;
   }
 
-  function tile(key) {
+  function tile(key, signal) {
     if (!/^\d+$/.test(key) || !Object.prototype.hasOwnProperty.call(index.tiles, key)) throw new Error('Invalid airport tile key');
     return read(`${index.revision}/tiles/${key}.json`, async rows => {
       if (!Array.isArray(rows) || rows.length !== index.tiles[key]) throw new Error('Invalid airport tile');
@@ -86,15 +101,15 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
         fields.set(f.id, local ? local.applyAip(airport, index.revision) : airport);
       }
       return fields;
-    });
+    }, signal);
   }
 
   // The compact directories share [label, id, country, tile, localOnly?]. Resolve just the visible results.
-  async function resolve(rows, limit, accept) {
+  async function resolve(rows, limit, signal, accept) {
     const found = [];
     for (let i = 0; i < rows.length && found.length < limit;) {
       const batch = rows.slice(i, i + Math.min(4, limit - found.length));
-      const fields = await Promise.all(batch.map(async ([, id, , key]) => (await tile(key)).get(id)));
+      const fields = await Promise.all(batch.map(async ([, id, , key]) => (await tile(key, signal)).get(id)));
       if (fields.some(f => !f)) throw new Error('Missing airport in indexed tile');
       for (const [j, f] of fields.entries()) if (!accept || accept(f, batch[j])) found.push(f);
       i += batch.length;
@@ -103,31 +118,31 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
   }
 
   /** Exact IATA, ICAO or ident first. A miss falls through to a name substring search unless by is specified. */
-  async function search(query, { country, limit = 10, by = 'auto' } = {}) {
+  async function search(query, { country, limit = 10, by = 'auto', signal } = {}) {
     const iso = countryCode(country);
     checkLimit(limit);
     if (!['auto', 'code', 'id', 'name'].includes(by)) throw new RangeError('Invalid airport search mode');
     const needle = typeof query === 'string' && words(query);
     if (!needle) return [];
     const code = fold(query.trim()).toUpperCase(), letter = code[0];
-    const data = await manifest();
+    const data = await manifest(signal);
     if (iso && !data.countries[iso]) return [];
     const includeTR = (!iso || iso === 'TR') && data.countries.TR;
     if (by !== 'name' && /^[A-Z0-9-]+$/.test(code) && data.codes.includes(letter)) {
-      const rows = await read(`${data.revision}/codes/${letter}.json`);
+      const rows = await read(`${data.revision}/codes/${letter}.json`, undefined, signal);
       const hits = rows.filter(([label, id, c]) => label === code && (!iso || c === iso) && (by !== 'id' || id === code));
-      if (hits.length) return resolve(hits.sort((a, b) => a[4] - b[4]), limit);
+      if (hits.length) return resolve(hits.sort((a, b) => a[4] - b[4]), limit, signal);
       // Keşan has a separate stable ident. Resolve that same row and
       // require the tile's ownership checks to have accepted its ICAO.
       if (includeTR && by !== 'id' && /^LT[A-Z]{2}$/.test(code)) {
         const id = (await import('./turkiye.js')).localIdent(code, data.revision);
-        const field = id && await get(id);
+        const field = id && await get(id, { signal });
         if (field?.provenance?.aipOwner?.icao === code) return [field];
       }
     }
     if (by === 'id' || by === 'code') return [];
 
-    const names = await read(`${data.revision}/names.json`, rows => rows.map(([name, id, c, key]) => [words(name), id, c, key]));
+    const names = await read(`${data.revision}/names.json`, rows => rows.map(([name, id, c, key]) => [words(name), id, c, key]), signal);
     const local = includeTR ? await import('./turkiye.js') : null;
     const buckets = [[], [], [], []];
     for (const row of names) {
@@ -139,12 +154,12 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
       if (buckets[rank].length < limit) buckets[rank].push(row);
     }
     // A local-only name must pass the very same tile join as its runway.
-    return resolve(buckets.flat(), limit, (field, row) =>
+    return resolve(buckets.flat(), limit, signal, (field, row) =>
       row[2] !== 'TR' || field.provenance?.aipOwner || nameRank(row[0], needle) < 4);
   }
 
-  async function get(id) {
-    const [field] = await search(id, { by: 'id', limit: 1 });
+  async function get(id, { signal } = {}) {
+    const [field] = await search(id, { by: 'id', limit: 1, signal });
     return field || null;
   }
 
@@ -155,7 +170,7 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     checkLimit(limit);
     const keys = nearbyTiles(await manifest(), point, radiusM, iso), found = [];
     for (let i = 0; i < keys.length; i += 4) {
-      const batch = await Promise.all(keys.slice(i, i + 4).map(tile));
+      const batch = await Promise.all(keys.slice(i, i + 4).map(key => tile(key)));
       for (const fields of batch) for (const f of fields.values()) {
         if (iso && f.country !== iso) continue;
         const d = distanceM(point, f);

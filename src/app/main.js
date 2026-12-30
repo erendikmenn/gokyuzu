@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import '../core/dark-lights.js';   // lights that are off cost nothing per pixel
 import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import '../core/near-shadows.js';   // and none that fray far from the middle of the map
-import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
+import { assetData, createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
@@ -35,7 +35,6 @@ import { createInput } from '../flight/input.js';
 import { freeCruise } from '../flight/long-haul.js';
 import { askToResume, mountCruise } from '../ui/long-haul.js';
 import { offerCheckpoint, openCruiseStore, createRecorder } from '../flight/long-haul-store.js';
-import { selectCruiseFields } from '../flight/long-haul-airports.js';
 import { onMap, restoreCruise } from '../flight/long-haul-save.js';
 import { createInThreadHost } from '../sim/host.js';   // sim split (docs/arch/sim-split.md): the flight's snapshot + FlightView
 import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the flight model in a Web Worker
@@ -108,23 +107,21 @@ if (resume && resume.crash) {   // the previous page of this tab died without un
     if (detectDevice().kind !== 'desktop') setQualityCap(lower);   // a lasting cap only where memory kills are real (phones/tablets)
   }
 }
-// Choose before renderer setup: the saved weather participates in the same cloud/depth gates as a normal start.
 const cruiseStore = openCruiseStore();
-let savedCruise = null;
-function useSavedFlight(save) {
-  savedCruise = save;
+let savedCruise = null, cruiseMap = null, cruiseError = null;
+function savedWeather(save, target = params) {
   const clouds = save.weather?.clouds;
-  params.set('hava', clouds?.kind || 'acik');
-  if (clouds) params.set('tohum', String(clouds.seed));
-  else params.delete('tohum');
+  target.set('hava', clouds?.kind || 'acik');
+  if (clouds) target.set('tohum', String(clouds.seed));
+  else target.delete('tohum');
+  return target;
 }
 if ((!resume || resume.longHaulUsed) && offerCheckpoint(params, cruiseStore.latest)) {
   const proceed = await askToResume(uiRoot, cruiseStore.latest, cruiseStore.recovered);
   resume = null;
   clearResume();
-  if (proceed && cruiseStore.current()) {
-    useSavedFlight(cruiseStore.latest);
-  } else if (!proceed) cruiseStore.clear();
+  if (proceed && (cruiseStore.latest.map === 'world' || cruiseStore.current())) savedCruise = cruiseStore.latest;
+  else if (!proceed) cruiseStore.clear();
 }
 let quality = shared.quality = resolveQuality(isQuality(settings.quality) ? settings.quality : 'high');   // preset + device caps (src/core/quality.js)
 // phones: no backdrop blur behind the HUD / menus (index.html; ?blur=1 / ?blur=0 force it on / off)
@@ -138,6 +135,29 @@ let mapId = savedCruise?.map || pickMap(params, resume);
 setTelemetryMap(mapId);
 Object.assign(mapHooks, { BRIDGES, AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS, TOWERS, setNavData });   // tables a map module switches over
 
+// A World save owns the first airport selection, before URL defaults and
+// before the renderer chooses its depth buffer. Only regional JSON is
+// needed here, using the same versioning and retries as createAssetLoader.
+if (savedCruise?.map === 'world') {
+  const status = document.createElement('div');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Kayıtlı uçuşun meydanları yükleniyor…';
+  Object.assign(status.style, { position: 'absolute', inset: '0', display: 'grid', placeItems: 'center', color: 'white' });
+  uiRoot.appendChild(status);
+  try {
+    cruiseMap = await loadMap(mapId, { loadJSON: (url, init) => assetData(url, 'json', init) }, cruiseStore);
+    savedCruise = cruiseMap.save;
+  } catch (error) {
+    cruiseError = error;   // use the normal retry / reconnect screen in start()
+  } finally { status.remove(); }
+}
+if (savedCruise) savedWeather(savedCruise);
+// A later terrain rollback can only use the already selected grid. Keep
+// log depth available if that record alone would draw clouds.
+const previousCruise = cruiseMap && savedCruise !== cruiseStore.backup ? cruiseStore.backup : null;
+const terrainBackup = previousCruise?.worldFields && previousCruise.worldFields.length === savedCruise.worldFields.length &&
+  previousCruise.worldFields.every((id, i) => id === savedCruise.worldFields[i]) ? previousCruise : null;
+
 // ---- renderer ----
 // renderer backend (src/core/renderer-backend.js): WebGLRenderer on index.html (unchanged); WebGPURenderer + TSL on the
 // node page gpu.html (?renderer=webgl2n: its WebGL2 backend), created asynchronously
@@ -145,8 +165,10 @@ const rendererKind = rendererRequest(params, THREE);
 const maskMode = rendererKind === 'webgl' ? params.get('deckmask') : null;
 // Reversed z in a float depth target (src/core/float-depth-target.js) where it draws faster than log depth: every hardware card behind
 // Direct3D 11, Macs with an Apple chip. Not with the clouds (they read the log depth back) or the stencil mask (the target has none). ?depth=rz | log asks for one.
+const needsCloudDepth = (query) => cloudsWanted({ params: query, quality, device: detectDevice(), webgl: true });
+const backupClouds = terrainBackup && needsCloudDepth(savedWeather(terrainBackup, new URLSearchParams()));
 const reversedZ = rendererKind === 'webgl' && maskMode !== '1' && probeGpu().clip && (params.get('depth') === 'rz' || (params.get('depth') !== 'log' &&
-  preferReversedDepth(detectDevice()) && !cloudsWanted({ params, quality, device: detectDevice(), webgl: true })));
+  preferReversedDepth(detectDevice()) && !needsCloudDepth(params) && !backupClouds));
 if (params.get('depth') === 'rz' && !reversedZ) console.info('[app] depth=rz: not available here, log depth');
 const backend = rendererKind === 'webgl'
   ? wrapWebGL(await startRenderer(() => reversedZ
@@ -389,16 +411,35 @@ function loadLandingCard() {
   }).catch((e) => { console.warn('[landing]', e); landingP = null; return null; });   // (null: a touchdown is told in one line instead, bindFlightEvents)
   return landingP;
 }
-async function start() {
-  await loadAssetVersions();   // CONTRACTS-SF.md §9: version map before any asset request (menu thumbnails too)
-  let { runways, spawns, map } = await loadMap(mapId, loader);
-  let airportUnavailable = false;
-  if (savedCruise?.worldFields && mapId === 'world') {
-    const selected = await selectCruiseFields(map, cruiseStore);
-    if (selected) useSavedFlight(selected);
-    else airportUnavailable = true;
-    ({ runways, spawns } = map);
+function checkCruiseMap() {
+  if (cruiseMap && (!cruiseStore.current() || cruiseMap.map.runways !== cruiseMap.runways)) {
+    throw new Error('Kayıt veya seçilen meydanlar değişti. Yeniden dene.');
   }
+}
+
+async function prepareClouds() {
+  const sky = cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
+  if (!sky) return;
+  // Checkpoints store the full signed seed, URL seeds are normalized.
+  if (cruiseMap) sky.seed = savedCruise.weather.clouds.seed;
+  try {
+    const { installClouds } = await loadCode(() => import('../world-sf/clouds.js'));
+    state.clouds = installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra' });
+    // Restore set the complete weather, including the initial cloud share.
+    // Later visibility changes keep the winds and gusts of that flight.
+    if (cruiseMap) state.clouds.fly?.({ setWeather({ clouds }) {
+      const weather = state.simHost.model.weatherConfig;
+      if (state.readyAt && weather?.clouds)
+        state.view.setWeather({ ...weather, clouds: { ...weather.clouds, share: clouds.share } });
+    } });
+  } catch (e) { console.warn('[clouds] not available', e); }
+}
+
+async function start() {
+  if (cruiseError) throw cruiseError;
+  await loadAssetVersions();   // CONTRACTS-SF.md §9: version map before any asset request (menu thumbnails too)
+  let { runways, spawns, map } = cruiseMap || await loadMap(mapId, loader);
+  checkCruiseMap();
   let choice, plan = null;
   const direct = AIRCRAFT.find((a) => a.id === params.get('aircraft'));   // ?aircraft=<id>&spawn=<id> skips the menu
   const resumed = savedCruise || (resume && AIRCRAFT.some((a) => a.id === resume.aircraft) ? resume : null);   // robustness hook: same flight
@@ -459,7 +500,7 @@ async function start() {
   if (!state.world) {
     // A cruise save can be hundreds of kilometres from any airport.
     // Prime its own relief before the restore validates ground clearance.
-    const focus = resumed && !airportUnavailable && (!savedCruise || onMap(savedCruise, map))
+    const focus = resumed && (!savedCruise || onMap(savedCruise, map))
       ? { x: resumed.x, z: resumed.z, ...(savedCruise && map.id === 'world' && { y: savedCruise.y, airborne: true }) }
       : { x: spawn.x, z: spawn.z, y: spawn.altitude, airborne: spawn.airborne, final: spawn.final };
     const madeFor = quality;
@@ -470,9 +511,8 @@ async function start() {
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
     if (!handheld && !state.slowLine) loadBayMap();   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
-    // clouds hook (src/world-sf/clouds.js): their own chunk, asked for only when they are wanted; without them the frame is as it was
-    const sky = !plan && !choice.duel && cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
-    if (sky) try { state.clouds = (await loadCode(() => import('../world-sf/clouds.js'))).installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra' }); } catch (e) { console.warn('[clouds] not available', e); }
+    // A World restore can still roll back during the separate terrain pass.
+    if (!plan && !choice.duel && !cruiseMap) await prepareClouds();
   }
   state.world.terrain?.trackFreeRoute?.(navRoute);
   loading.setProgress(0.85, 'Uçak yükleniyor');
@@ -528,7 +568,18 @@ async function start() {
   resetFlight();
   let resumeNote = null;
   if (savedCruise) {
-    resumeNote = airportUnavailable ? 'invalid' : await restoreCruise(state, cruiseStore, savedCruise, resetFlight);
+    checkCruiseMap();
+    const slots = previousCruise && !terrainBackup ? { ...cruiseStore, backup: null } : cruiseStore;
+    resumeNote = await restoreCruise(state, slots, savedCruise, resetFlight);
+    if (cruiseMap) {
+      checkCruiseMap();
+      if (resumeNote === 'invalid') throw new Error('Kayıtlı uçuş doğrulanamadı. Kayıtlar korundu.');
+      if (resumeNote === 'rollback' && terrainBackup) {
+        savedCruise = terrainBackup;
+        savedWeather(savedCruise);
+      }
+      await prepareClouds();
+    }
     syncRig();
   } else if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
@@ -559,6 +610,7 @@ async function start() {
   loading.setProgress(0.95, 'Görüntü hazırlanıyor');
   if (state.engineSmoke) compileInScene(state.engineSmoke.smoke.mesh).catch(() => {});   // (first drawn on the take-off run)
   await prewarm();
+  checkCruiseMap();
   loading.setProgress(1, 'Hazır');
   hudRoot.style.visibility = '';
   loading.hide();
@@ -2061,16 +2113,19 @@ start().catch(startFailed);
 /** Loading failed: connection error screen (other errors: their text) with "Tekrar dene", which reloads straight into the chosen flight. */
 function startFailed(e) {
   loadFailed = true;   // frame pacing: nothing to draw behind the error screen
-  const net = isNetworkError(e);
+  const net = isNetworkError(e) || (e === cruiseError && (navigator.onLine === false || isNetworkError(e.cause) || e.cause?.name === 'TimeoutError'));
   (net ? console.warn : console.error)('[app] start failed', e);
   trackFail(state.world ? 'aircraft' : state.choice ? 'world' : 'menu', e && e.message, net);   // load failures were invisible in the analytics
   if (!loading) loading = createLoadingScreen(uiRoot);   // failed before the loading screen (version map, runways)
   const q = new URLSearchParams(location.search);
   q.set('map', mapId);   // maps hook (always: a ?map= link the menu switched away from must not come back)
-  writeChoice(q, state);
+  if (!cruiseMap) writeChoice(q, state);
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
   let stop = null;
   const again = () => { stop?.(); state.leaving = true; location.replace(url); };   // (leaving: the aircraft may be there already, core/leave.js would ask)
-  loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, again);
-  if (net) stop = reopenWhenBack({ ask: siteAnswers, reopen: () => { loading.showError('Bağlantı geri geldi, yeniden açılıyor…', again); setTimeout(again, 900); } });
+  loading.showError(e === cruiseError ? e.message : net ? undefined : `Oyun yüklenemedi: ${e.message}`, again);
+  if (net) stop = reopenWhenBack({ ask: siteAnswers, reopen: () => {
+    if (e === cruiseError) return again();
+    loading.showError('Bağlantı geri geldi, yeniden açılıyor…', again); setTimeout(again, 900);
+  } });
 }

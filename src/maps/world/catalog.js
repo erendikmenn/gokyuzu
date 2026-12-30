@@ -9,7 +9,15 @@ export function configureWidths(resolve) { enrich=resolve; }
 export async function nearbyFields(point,radiusKm=125) {
   return (await local.nearby({lat:point.lat,lon:point.lon,radiusKm,limit:750})).map(enrich);
 }
-export const airportById = async id => enrich(await local.get(id));
+// Saved fields carry stable idents. Only a link may need a separate ICAO
+// alias. Reuse the pinned reader and the tile already resolved by search.
+export async function airportById(id, { signal, alias = false } = {}) {
+  const field = await local.get(id, { signal });
+  if (field?.id === id) return enrich(field);
+  if (!alias || !/^[A-Z]{4}$/.test(id)) return null;
+  const hits = await local.search(id, { by: 'code', limit: 2, signal });
+  return hits.length === 1 && hits[0].icao === id ? enrich(hits[0]) : null;
+}
 const coords = ({ lat, lon }) => ({ lat, lon });
 const code = (s, n) => s == null || (typeof s === 'string' && s.length === n && /^[A-Z]+$/.test(s));
 const ident = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;

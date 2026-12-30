@@ -12,8 +12,10 @@ import { airportChart, routeChart } from './game-chart.js';
 import { AIRCRAFT } from '../../aircraft/registry.js';
 import { loadCode } from '../../core/load-code.js';
 import { landingEnds } from '../../flight/assist.js';
+import { lookupUntil, resumeWindow } from '../../flight/long-haul-airports.js';
+import { onMap } from '../../flight/long-haul-save.js';
 import { shared } from '../../ui/shared.js';
-import { createWorldAirports, runwaySuitability } from '../world-airports/index.js';
+import { runwaySuitability } from '../world-airports/index.js';
 import { RAD, validPoint } from '../world-airports/geo.js';
 import { airportById, nearbyFields, precise } from './catalog.js';
 import { localFrame } from './geo.js';
@@ -189,61 +191,164 @@ function install(map, hooks, anchor) {
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
 
-async function lookup(id) {
-  if (!validId(id)) return null;
-  const direct = await airportById(id);
-  if (direct?.id === id) return direct;
-  if (!/^[A-Z]{4}$/.test(id)) return null;
-  // Only a link with a separate ICAO alias needs this index. Avoid the picker's fuzzy name fallback.
-  const hits = await createWorldAirports().search(id, { by: 'code', limit: 2 });
-  if (hits.length !== 1 || hits[0].icao !== id) return null;
-  const field = await airportById(hits[0].id);
-  return field?.icao === id ? field : null;
+// Try only the saved idents, including the first load of World. A valid
+// spawn in an older, already installed grid is not a successful lookup.
+export async function selectSavedFields(map, store, options = {}) {
+  const { latest, backup } = store, { first, end } = options.deadlines || resumeWindow(backup);
+  const current = () => !options.signal?.aborted && store.current();
+  async function select(save, until) {
+    if (!save?.worldFields || !current()) return false;
+    const [from, to] = save.worldFields;
+    const hasSpawn = choice => choice?.spawns?.some(s => s.id === save.spawn);
+    // Validate on the candidate projection. A rejected free-flight frame
+    // must not move the active map, its HUD or its cached start points.
+    const accept = anchor => current() && performance.now() < until && hasSpawn(anchor) &&
+      onMap(save, { id: 'world', region: anchor.region, module: anchor });
+    const choice = await lookupUntil(until, signal => map.selectAirport(from, to, signal, accept), options);
+    return current() && hasSpawn(choice);
+  }
+  if (await select(latest, first)) return latest;
+  if (await select(backup, end)) {
+    store.rolledBack();
+    return backup;
+  }
+  return null;
 }
 
-export async function loadWorldMap(map, hooks, onChange, loader) {
+async function prepare() {
   // The data bootstrap ships only with the staged game. Keep normal builds independent of it.
   const { prepareWorldData } = await loadCode(() => import('./game-data.js').catch(cause => {
     throw new TypeError('Dünya verisi modülü yüklenemedi. ' + cause.message, { cause });
   }));
   await prepareWorldData();
-  if(loader?.loadJSON) map.regions=regionCatalog(loader);
+}
+
+export function worldMapLoader(map, hooks, onChange, loader) {
+  let prepared, opening, active;
+  let surveys = new Map();
+  const snapshot = () => ({ map, runways: map.runways, spawns: map.spawns });
   // The selected pair stays independent of streamed overflight fields.
-  map.findFields=async point=>{
+  async function findFields(point) {
     const list=await nearbyFields(point,41);
     return map.regions ? Promise.all(list.map(r=>map.regions.align(r))) : list;
+  }
+
+  function begin() {
+    active?.abort();
+    active = new AbortController();
+    return active;
+  }
+  function ready() {
+    return prepared ??= prepare().catch(error => { prepared = null; throw error; });
+  }
+  async function choose(id, to, signal, accept) {
+    async function lookup(code) {
+      const field = validId(code) && await airportById(code, { signal, alias: !accept });
+      if (!field) throw new Error('Meydan bulunamadı');
+      return field;
+    }
+    try {
+      await ready();
+      if (signal.aborted) return null;
+      const fields = await Promise.all([lookup(id), to ? lookup(to) : null]);
+      if (signal.aborted) return null;
+      // Each candidate owns its pending regional reads. Reuse the files
+      // of accepted grids offline, never a cancelled survey's promise.
+      const files = new Map(surveys);
+      let init = { signal };
+      const regions = loader?.loadJSON && regionCatalog({ async loadJSON(path) {
+        if (!files.has(path)) files.set(path, await loader.loadJSON(path, init));
+        return files.get(path);
+      } });
+      const pair = regions ? await Promise.all(fields.map(regions.align)) : fields;
+      if (signal.aborted) return null;
+      const views = await regionalViews(regions, pair[0]);
+      if (signal.aborted) return null;
+      const anchor = worldAnchor(...pair, views);
+      if (accept && !accept(anchor)) return null;
+      init = undefined;  // later overflights are independent of this request
+      surveys = files;
+      Object.assign(map, { regions, selectAirport, findFields, projectField: airportRecord });
+      install(map, hooks, anchor);
+      onChange();
+      return snapshot();
+    } catch (error) {
+      if (signal.aborted) return null;
+      throw error;
+    }
+  }
+
+  async function selectAirport(id, to, signal, accept) {
+    if (signal?.aborted) return null;
+    const request = begin();
+    const cancel = () => request.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
+    try { return await choose(id, to, request.signal, accept); }
+    catch (error) { cancel(); throw error; }
+    finally {
+      signal?.removeEventListener('abort', cancel);
+      if (active === request) active = null;
+    }
+  }
+
+  async function fromLink(signal) {
+    await ready();
+    signal.throwIfAborted();
+    const params = new URLSearchParams(globalThis.location?.search);
+    const from = params.getAll('from'), to = params.getAll('to');
+    const id = from.length === 1 ? from[0].trim().toUpperCase() : DEFAULT;
+    try { await choose(id, null, signal); }
+    catch (error) {
+      if (id === DEFAULT) throw error;
+      await choose(DEFAULT, null, signal);
+    }
+    if (!signal.aborted && to.length === 1 && validId(to[0].trim().toUpperCase())) {
+      try { await choose(map.field.id, to[0].trim().toUpperCase(), signal); } catch { /* retain valid departure */ }
+    }
+  }
+
+  function checkOwner(store) {
+    if (!store.current()) throw new Error('Kayıt başka bir sekmede değişti. Yeniden dene.');
+  }
+
+  async function fromSave(store, request, deadlines) {
+    let cause;
+    const changed = () => { if (!store.current()) request.abort(); };
+    globalThis.window?.addEventListener?.('storage', changed);
+    try {
+      const save = await selectSavedFields({ selectAirport: choose }, store, {
+        deadlines, signal: request.signal, onError: error => { cause = error; },
+      });
+      checkOwner(store);
+      request.signal.throwIfAborted();
+      if (!save) throw new Error('Kayıtlı uçuşun meydanları yüklenemedi. Kayıtlar korundu.', { cause });
+      return save;
+    } finally {
+      globalThis.window?.removeEventListener?.('storage', changed);
+    }
+  }
+
+  async function start(store, request, deadlines) {
+    const save = store ? await fromSave(store, request, deadlines) : await fromLink(request.signal);
+    request.signal.throwIfAborted();
+    return save ? { ...snapshot(), save } : snapshot();
+  }
+
+  return async (store, deadlines) => {
+    if (store) checkOwner(store);
+    if (opening && opening.store === store && active === opening.request) return opening.job;
+    if (!store && map.field) return snapshot();
+    if (!store && opening) return opening.job.then(snapshot);
+    const request = begin(), job = start(store, request, deadlines);
+    opening = { store, request, job };
+    try { return await job; }
+    finally {
+      if (opening?.job === job) opening = null;
+      if (active === request) active = null;
+    }
   };
-  map.projectField=airportRecord;
-  // loadMap caches this object. Each completed choice swaps both arrays together.
-  const result = { map };
-  let selection = 0;
-  async function selectAirport(id, to=null, signal) {
-    const ticket = ++selection;
-    const stale = () => signal?.aborted || ticket !== selection;
-    const [field,arrival]=await Promise.all([lookup(id), to ? lookup(to) : null]);
-    if(to && !arrival) throw new Error('Varış meydanı bulunamadı');
-    if (stale()) return { ...result };
-    const pair = map.regions ? await Promise.all([field,arrival].map(map.regions.align)) : [field,arrival];
-    if(stale())return {...result};
-    const views = await regionalViews(map.regions,pair[0]);
-    if(stale())return {...result};
-    const anchor = worldAnchor(...pair,views);
-    install(map, hooks, anchor);
-    Object.assign(result, { runways: anchor.runways, spawns: anchor.spawns });
-    onChange();
-    return { ...result };
-  }
-  const from = new URLSearchParams(globalThis.location?.search).getAll('from');
-  const id = from.length === 1 ? from[0].trim().toUpperCase() : DEFAULT;
-  try { await selectAirport(id); }
-  catch (error) {
-    if (id === DEFAULT) throw error;
-    await selectAirport(DEFAULT);
-  }
-  const to=new URLSearchParams(globalThis.location?.search).getAll('to');
-  if(to.length===1 && map.field.id && validId(to[0].trim().toUpperCase())) {
-    try { await selectAirport(map.field.id,to[0].trim().toUpperCase()); } catch { /* retain valid departure */ }
-  }
-  map.selectAirport = selectAirport;
-  return result;
+}
+
+export function loadWorldMap(map, hooks, onChange, loader) {
+  return worldMapLoader(map, hooks, onChange, loader)();
 }

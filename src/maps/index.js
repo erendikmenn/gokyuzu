@@ -6,10 +6,11 @@
 //
 //   pickMap(params)                  → map id for this page (?map, the mission / spawn of a deep link, a resumed flight,
 //                                      else the menu's remembered choice)
-//   await loadMap(id, loader)        → { map, runways, spawns } (cached; missing optional files → empty lists)
+//   await loadMap(id, loader, cruiseStore?) → { map, runways, spawns } (also the selected save on a World resume)
 //   useMap(id)                       → the map the world is built for (geo frame, the map module's UI data)
 //   activeMap()                      → its registry entry
 import { loadCode } from '../core/load-code.js';
+import { lookupUntil, resumeWindow } from '../flight/long-haul-airports.js';
 import { setGeoRegion } from '../geo.js';
 import { buildSpawns } from '../app/spawns.js';
 
@@ -76,8 +77,22 @@ export function storedMap() {
 export function rememberMap(id) { try { localStorage.setItem(STORE, id); } catch { /* private mode */ } }
 
 const loaded = {};
+
+async function openWorld(ready, store) {
+  if (!store) return (await ready)();
+  // Count a cold module load against the same budget as its lookups.
+  const deadlines = resumeWindow(store.backup);
+  let cause;
+  const open = await lookupUntil(deadlines.end, () => ready, { onError: error => { cause = error; } });
+  if (!open) {
+    if (loaded.world === ready) loaded.world = null;
+    throw new Error('Dünya haritası yüklenemedi. Kayıtlar korundu.', { cause });
+  }
+  return open(store, deadlines);
+}
+
 /** Runways, spawns and the map module (other maps); every file but region.json may be missing while a map is built. */
-export function loadMap(id, loader) {
+export function loadMap(id, loader, cruiseStore = null) {
   if (!isMapId(id)) id = 'sf';
   if (!loaded[id]) {
     const map = MAPS[id];
@@ -89,7 +104,8 @@ export function loadMap(id, loader) {
       }
       if (id === 'world') {
         const mod = await map.load();
-        return mod.loadWorldMap(map, mapHooks, () => { if (active === map) useMap(id); }, loader);
+        // Cache the selector, not a URL request or a particular tab's save.
+        return mod.worldMapLoader(map, mapHooks, () => { if (active === map) useMap(id); }, loader);
       }
       const [mod, region, runways] = await Promise.all([map.load(), loader.loadJSON(map.data + 'region.json'),
         loader.loadJSON(map.data + 'runways.json').catch((e) => { if (isMissing(e)) return { airports: [] }; throw e; })]);
@@ -100,8 +116,10 @@ export function loadMap(id, loader) {
       Object.assign(map, mod.MAP, { region, runways, module: mod, spawns: mod.buildSpawns(runways) });
       return { map, runways, spawns: map.spawns };
     })();
-    loaded[id].catch(() => { loaded[id] = null; });
+    const job = loaded[id];
+    job.catch(() => { if (loaded[id] === job) loaded[id] = null; });
   }
+  if (id === 'world') return openWorld(loaded[id], cruiseStore);
   return loaded[id].then((d) => ({ ...d, spawns: d.spawns || buildSpawns(d.runways) }));
 }
 

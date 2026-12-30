@@ -57,6 +57,11 @@ export function stageReader(index, base, request=fetch){
         if(!canRetry || !(error instanceof TypeError) || signal?.aborted)throw error;
         continue;
       }
+      // A late response cannot defer a newer read of the same range.
+      if(signal?.aborted){
+        r.body?.cancel().catch(()=>{});
+        signal.throwIfAborted();
+      }
       if(r.status!==206 && r.status!==200){
         r.body?.cancel().catch(()=>{});
         if(canRetry && transient.has(r.status) && !r.headers.has('Retry-After'))continue;
@@ -95,9 +100,9 @@ export function stageReader(index, base, request=fetch){
     if(row)return range(row,signal,!id.startsWith('/.cache/world-airports/'));
     return planet?.bytes(id,signal)??null;
   }
-  async function catalog(path){
+  async function catalog(path,signal){
     if(!path.startsWith('/.cache/world-airports/')||!has(path))throw Error('Unknown airport cell');
-    const raw=await bytes(path);
+    const raw=await bytes(path,signal);
     const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
     return new Response(stream).json();
   }
