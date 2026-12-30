@@ -4,7 +4,7 @@ import { svgPng } from '../lib/airframe.mjs';
 import { panelGraphics, panelUV } from './panel-ink.mjs';
 
 const labels = [
-  'KAAN', 'GÖKYÜZÜ', 'TR • 01', 'SES', 'HARİTA', 'ROTA', 'PUSULA', 'SAAT',
+  'KAAN', 'İRTİFA', 'TR • 01', 'SES', 'HARİTA', 'ROTA', 'PUSULA', 'SAAT',
   'UÇUŞ', 'KONUM', 'KAYIT', 'HAVA', 'YAKIT', 'MOTOR', 'GECE', 'IŞIK',
   'NAV', 'KABİN', 'TELSİZ', 'EKSEN', 'SİM', 'GÜÇ', 'GÖRÜŞ', 'GAZ',
   'SOL', 'SAĞ', 'HIZ', 'İRTİFA', 'İZ', 'EKRAN', 'ANA', 'YEDEK',
@@ -44,7 +44,7 @@ function graphic() {
     <circle cx="1424" cy="857" r="35" fill="#b52237"/>
     <path d="${star}Z" fill="#fff"/>
     <text x="1198" y="857" font-size="72" fill="#eef3f7">KAAN</text>
-    <text x="1198" y="906" font-size="36" fill="#a7b7c0">GÖKYÜZÜ</text>
+    <text x="1198" y="906" font-size="36" fill="#a7b7c0">İRTİFA</text>
     ${marks}
     <path d="M1874 882L1880 818L1886 882Z" fill="#ffca70"/>
     <circle cx="1880" cy="883" r="12" fill="#bbc7ca"/>

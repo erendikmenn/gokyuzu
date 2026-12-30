@@ -1,0 +1,10 @@
+{
+ "note": "Corrections of the published terrain (tools/geo/terrain_patch.py). poly = [[x, z], ...] in the local frame of data/sf/region.json (m): inside, the ground is the membrane over the polygon's edge.",
+ "patches": [
+  {
+   "id": "kngz_taxiway_b_mound",
+   "why": "a 4 m pile of earth in the 3DEP data (up to 7.2 m on ground of 3 m) under KNGZ's taxiway B; the field is fictional, so no levelled aerodrome covers it",
+   "poly": [[4300, -18636], [4336, -18636], [4346, -18626], [4346, -18584], [4336, -18574], [4300, -18574], [4292, -18584], [4292, -18626]]
+  }
+ ]
+}

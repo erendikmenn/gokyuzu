@@ -223,6 +223,9 @@ export class FlightView {
     return fraction === undefined ? this._host.exec('command', action) : this._host.exec('command', action, fraction);
   }
   reset(start, world, opts) {   // (the world is the host's)
+    // The first contact/ground query runs synchronously, before the camera
+    // moves. A restart may be thousands of kilometres from the last frame.
+    world?.terrain?.preparePosition?.(start);
     this._resets++;
     const r = this._host.exec('reset', start, opts);
     if (this._fuelUnlimited) this._host.exec('command', 'unlimitedFuel');   // (the model clears it at every reset)

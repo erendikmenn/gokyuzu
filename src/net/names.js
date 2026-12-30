@@ -25,15 +25,17 @@ const FOLD = {
 };
 const FOLD_RE = new RegExp(`[${Object.keys(FOLD).join('')}]`, 'g');
 
-// matched anywhere in the name with separators removed and repeated letters collapsed ("o r o s p u", "orrrospu")
+// matched anywhere in a word, and from the start of a word over the separators, repeated letters collapsed ("o r o s p u", "orrrospu")
 const ANYWHERE = [
   'orospu', 'orosbu', 'oruspu', 'orusbu', 'pezevenk', 'kahpe', 'amcik', 'amcuk', 'aminako', 'aminak', 'aminagor',
-  'yavsak', 'dalyarak', 'gotveren', 'kodumun', 'fahise', 'surtuk', 'serefsiz', 'kaltak', 'kancik', 'ibne', 'gavat',
+  'yavsak', 'dalyarak', 'gotveren', 'kodumun', 'fahise', 'surtuk', 'serefsiz', 'kaltak', 'ibne', 'gavat',
   'orspu', 'amcig', 'ananisik', 'anasinisik', 'bacinisik', 'sikeyim', 'sikerim', 'sikiyim', 'siktig',
   'fuck', 'fvck', 'phuck', 'shit', 'bitch', 'cunt', 'whore', 'slut', 'fagot', 'ashole', 'niger', 'pusy', 'porn', 'penis',
   'vagina', 'dickhead', 'cocksuck', 'blowjob', 'jerkof', 'cumshot', 'dildo', 'wanker', 'bastard', 'trany', 'wetback',
   'raghead', 'towelhead', 'hitler', 'siegheil', 'retard', 'motherf',
 ];
+// the same, but only from the start of a word ("Volkancık", "Erkancık" are names)
+const FROM_START = ['kancik'];
 // matched as a whole word, or as the whole name without separators ("a m k")
 const WORDS = new Set([
   'am', 'amk', 'amq', 'aq', 'mk', 'sik', 'got', 'oc', 'pic', 'pust', 'yarak', 'yarag', 'fag', 'fuk', 'fck', 'dick', 'cock',
@@ -93,7 +95,12 @@ export function cleanName(raw) {
   if (RESERVED_PREFIXES_I.some((r) => joinedI.startsWith(r) || cwordsI.some((w) => w.startsWith(r)))
     || words.some((w) => RESERVED_WORDS_I.has(lToI(w)))) return { ok: false, name: null, reason: 'reserved' };
   if (LINK_WORDS.has(joined) || [...LINK_WORDS].some((l) => l.length >= 5 && joined.includes(l))) return { ok: false, name: null, reason: 'link' };
-  const bad = ANYWHERE.some((b) => joined.includes(b))
+  // (in one word anywhere; over several words only from the start of one: "Adil Doğan" and "Işık Erim" are names, "oros pu" is none)
+  // (a word's leading digits hide nothing: "1o rospu" is read without its 1 as well)
+  const bare = skeleton(name.replace(/(^|[ _-])\d+(?=\p{L})/gu, '$1')).split(/[ _-]+/).filter(Boolean);
+  const tails = [words, bare].flatMap((w) => w.map((_, i) => collapse(w.slice(i).join(''))));
+  const bad = ANYWHERE.some((b) => cwords.some((w) => w.includes(b)) || tails.some((t) => t.startsWith(b)))
+    || FROM_START.some((b) => tails.some((t) => t.startsWith(b)))
     || WORDS.has(joined) || words.some((w) => WORDS.has(w) || WORDS.has(collapse(w)))
     || cwords.some((w) => PREFIXES.some((p) => w.startsWith(collapse(p))))
     || HATE_NUMBERS.some((h) => name.replace(/\D/g, '').includes(h));

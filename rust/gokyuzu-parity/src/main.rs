@@ -101,7 +101,7 @@ fn run(path: &Path, verbose: bool) -> Report {
                 let b = |k: &str| match o.get(k) { Json::Bool(v) => Some(*v), _ => None };
                 let opts = ResetOpts { mass: o.f("mass"), fuel: o.f("fuel"), flap_index: o.f("flapIndex"), gear_down: b("gearDown"),
                     throttle: o.f("throttle"), vertical_speed: o.f("verticalSpeed"), approach: b("approach"), bank: o.f("bank"),
-                    parking_brake: b("parkingBrake") };
+                    parking_brake: b("parkingBrake"), at_stand: b("atStand") };
                 fw.reset(&start, Some(&mut w), &opts);
             }
             "step" => {

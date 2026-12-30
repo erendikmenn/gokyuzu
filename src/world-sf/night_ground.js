@@ -8,6 +8,7 @@
 // copy, scaled by the image decoder where it can, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
+import { decodePicture } from '../core/bitmap.js';
 import { coastRows, nightPairError } from './night_pair.js';
 import { createNightRings } from './night_rings.js';
 
@@ -26,7 +27,15 @@ const report = (state, w = 0, h = 0, rings = null) => { globalThis.__gkNightGrou
 let lamps = null;
 export function groundLight(x, z) {
   if (!lamps) return 0;
-  const { data, side, w, h, box } = lamps, i = Math.floor((x - box[0]) / (box[2] - box[0]) * w), j = Math.floor((z - box[1]) / (box[3] - box[1]) * h);
+  // Aircraft are in route metres, even over an active UTM survey. Use
+  // the current transform, including rebases and distant arrivals.
+  if (lamps.region) {
+    if (!lamps.region.visible()) return 0;
+    const e = lamps.region.matrix.elements, u = x;
+    x = e[0]*u + e[8]*z + e[12];
+    z = e[2]*u + e[10]*z + e[14];
+  }
+  const { data, side, w, h, box } = lamps.rings?.inset || lamps, i = Math.floor((x - box[0]) / (box[2] - box[0]) * w), j = Math.floor((z - box[1]) / (box[3] - box[1]) * h);
   if (!(i >= 0 && j >= 0 && i < w && j < h)) return 0;
   const o = (j * side + i) * 2, r = data[o] / 255, g = data[o + 1] / 255; return r * r + g * g;
 }
@@ -41,12 +50,10 @@ export async function pngHeader(blob) {
   return { w: dv.getUint32(16), h: dv.getUint32(20), colorType: b[25] };
 }
 
-/**
- * Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map).
- * io: the browser APIs it uses (tests pass fakes).
- */
-export async function loadNightGround(base, renderer, shared, deviceClass, io = {}) {
-  const getAsset = io.assetData || assetData, decode = io.createImageBitmap || ((...a) => createImageBitmap(...a));
+// Validate and pack the R/G texels once, also when a native city page
+// will occupy a quarter of the country atlas rather than its own texture.
+async function nightPage(base, deviceClass, io, notify) {
+  const getAsset = io.assetData || assetData, decode = io.createImageBitmap || decodePicture;
   const Canvas = io.OffscreenCanvas || globalThis.OffscreenCanvas;
   // both files fetched in parallel (allSettled: a failure of one still waits for the other); the PNG is decoded only
   // once the sidecar is known, so phones can have it scaled down by the decoder
@@ -58,18 +65,19 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     const e = errs.find((x) => isNetworkError(x)) || errs[0];
     if (isNetworkError(e)) throw e;
     console.info('[night] no night_lights map: the ground stays dark', e && e.message);
-    report('missing');
+    notify('missing');
     return null;
   }
   const meta = rm.value;
+  if (io.closed?.()) return null;
   const N = meta && meta.size;
   const pre = nightPairError(meta, N, N);   // (box and size first; the image is checked against them below)
-  if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); report('rejected'); return null; }
+  if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); notify('rejected'); return null; }
   // the image's own size from its header, against the sidecar, before any decode (a resized decode hides it)
   const hd = await pngHeader(rb.value).catch(() => null);
-  if (!hd) { console.info('[night] night_lights.png is not a PNG: the ground stays dark'); report('missing'); return null; }
+  if (!hd) { console.info('[night] night_lights.png is not a PNG: the ground stays dark'); notify('missing'); return null; }
   const preImg = nightPairError(meta, hd.w, hd.h);
-  if (preImg) { console.warn('[night] night_lights pair rejected, the ground stays dark:', preImg); report('rejected', hd.w, hd.h); return null; }
+  if (preImg) { console.warn('[night] night_lights pair rejected, the ground stays dark:', preImg); notify('rejected', hd.w, hd.h); return null; }
   // phones / tablets take half the size. Asked of the decoder (createImageBitmap resizeWidth / resizeHeight: decoded
   // and scaled off the main thread where supported, 4 MB of pixels read back instead of 16 MB), only for an opaque
   // PNG (grey / RGB: a scaled image with varying alpha has its colours weighted by it); a browser that ignores the
@@ -86,7 +94,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
       bmp = await decode(rb.value, opts);
     } catch (e) {
       console.info('[night] night_lights.png does not decode: the ground stays dark', e && e.message);
-      report('missing');
+      notify('missing');
       return null;
     }
   }
@@ -96,7 +104,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     const bw = bmp.width, bh = bmp.height;
     if (bmp.close) bmp.close();
     console.warn('[night] night_lights pair rejected, the ground stays dark:', bad);
-    report('rejected', bw, bh);
+    notify('rejected', bw, bh);
     return null;
   }
   const W = bmp.width, H = bmp.height;
@@ -112,6 +120,9 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
   }
   // R / G packed in slices of rows, yielding once a slice has taken 4 ms: a map that arrives during the flight costs a
   // few short tasks on a slow phone instead of one long one (a fast machine packs it in one go)
+  // San Francisco's map is finer (18 m a texel, İstanbul 31): its blocks are not smeared over by the streets around them and fell under the contrast step of
+  // the shader, so the same city light looked half as bright from 1 km up. More light on that map (the channels are square roots)
+  const k = Math.sqrt(meta.gain || (/\/sf\//.test(base) ? 1.4 : 1)), lit = Uint8Array.from({ length: 256 }, (_, v) => Math.min(255, Math.round(v * k)));
   const rg = new Uint8Array(w * h * 2);
   const ROWS = 64, box = half && !scaled;
   let tY = performance.now();
@@ -121,14 +132,23 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
       for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
         const i0 = ((2 * y) * W + 2 * x) * 4, i1 = i0 + W * 4, o = (y * w + x) * 2;
         // (box filter in the stored sqrt domain: fine for a glow map)
-        rg[o] = (src[i0] + src[i0 + 4] + src[i1] + src[i1 + 4] + 2) >> 2;
-        rg[o + 1] = (src[i0 + 1] + src[i0 + 5] + src[i1 + 1] + src[i1 + 5] + 2) >> 2;
+        rg[o] = lit[(src[i0] + src[i0 + 4] + src[i1] + src[i1 + 4] + 2) >> 2];
+        rg[o + 1] = lit[(src[i0 + 1] + src[i0 + 5] + src[i1 + 1] + src[i1 + 5] + 2) >> 2];
       }
     } else {
-      for (let i = y0 * w, n = y1 * w; i < n; i++) { rg[i * 2] = src[i * 4]; rg[i * 2 + 1] = src[i * 4 + 1]; }
+      for (let i = y0 * w, n = y1 * w; i < n; i++) { rg[i * 2] = lit[src[i * 4]]; rg[i * 2 + 1] = lit[src[i * 4 + 1]]; }
     }
     if (y1 < h && performance.now() - tY > 4) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
   }
+  if (io.closed?.()) return null;
+  return {data:rg, w, h, side:w, box:meta.box, meta};
+}
+
+/** Fills shared.uNightTex / uNightXform when the map has loaded. */
+export async function loadNightGround(base, renderer, shared, deviceClass, io = {}) {
+  const page = await nightPage(base, deviceClass, io, report);
+  if (!page || io.closed?.()) return null;
+  const {data:rg,w,h,meta} = page;
   // (with rings the map is a quarter of an atlas, night_rings.js fills the others)
   const rings = shared.uNightInsets && meta.rings, side = rings ? 2 * w : w;
   let data = rg;
@@ -150,9 +170,18 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
     const u = shared.uNightInsets.value;
     u[2].set(0, 0, meta.rows / meta.size, 0);
     if (meta.coast) coastRows(meta.coast).forEach((row, i) => u[3 + i].set(...row));
-    if (io.inflated) t.userData.rings = createNightRings({ base: io.ringBase || base, meta, atlas: t, renderer, uniforms: u, load: io.inflated });
+    const inset = io.inset && {
+      near:io.inset.near,
+      load:()=>nightPage(io.inset.base, io.inset.device, io, ()=>{}),
+    };
+    if (io.inflated) t.userData.rings = createNightRings({ base: io.ringBase || base, meta, atlas: t, renderer, uniforms: u, load: io.inflated, inset });
   }
-  lamps = { data, side, w, h: rings ? Math.round(h * meta.rows / meta.size) : h, box: meta.box };
+  const current = lamps = { data, side, w, h: rings ? Math.round(h * meta.rows / meta.size) : h, box: meta.box, region:io.region, rings:t.userData.rings };
+  t.addEventListener('dispose', () => {
+    if (lamps === current) lamps = null;
+    if (current.rings && current.rings === globalThis.__gkNightGround?.rings) report('released');
+    current.rings?.dispose();
+  });
   shared.uNightTex.value = t;
   report('loaded', w, h, t.userData.rings || null);
   return t;
@@ -167,16 +196,19 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 #if defined(SF_NIGHT_LAND) || defined(SF_NIGHT_WATER)
 {
 #ifdef SF_NIGHT_LAND
-  vec2 nl = sfNightAt(vSfWorld.xz);
+  vec2 nGx = dFdx(vSfWorld.xz), nGy = dFdy(vSfWorld.xz);
+  if (sfLandA > 0.0) {   // (open water has no lamps: the map is not read there)
+  float nPx = max(sqrt(length(nGx) * length(nGy)), 0.25);
+  vec2 nl = sfNightAt(vSfWorld.xz, nGx, nGy, nPx);
   nl *= nl;
 #ifdef SF_NIGHT_STREETS
   // near: the same contrast. Where a pixel covers more than a street the mip levels have averaged lamps and dark blocks: the
   // threshold would put them out, and an even glow is no city either. There the light is broken up into points of about two
   // pixels: the detail texture's grain at the power of two next to the pixel's size on the ground, two octaves blended
   // (fixed to the ground, so the points stay where they are while the camera moves)
-  vec2 nGx = dFdx(vSfWorld.xz), nGy = dFdy(vSfWorld.xz);
-  float nPx = max(sqrt(length(nGx) * length(nGy)), 0.25), nf = smoothstep(1.5, 7.0, nPx);
-  nl = mix(smoothstep(0.10, 0.75, nl), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
+  // (close by, where the map is drawn smooth: as much light from narrow and from wide streets as the straight blend gave)
+  float nf = smoothstep(1.5, 7.0, nPx);
+  nl = mix(mix(smoothstep(0.10, 0.75, nl), pow(smoothstep(0.0, 0.70, nl), vec2(1.6)), sfNightNear), clamp((nl - 0.012) * 1.9, 0.0, 1.0), nf);
   if (nf > 0.0 && nl.r + nl.g > 0.004) {
     float nO = log2(nPx), nS = exp2(floor(nO)) * 512.0;
     vec2 nG = mix(textureGrad(uDetailTex, vSfWorld.xz / nS, nGx / nS, nGy / nS).rb, textureGrad(uDetailTex, vSfWorld.xz / (2.0 * nS), nGx / (2.0 * nS), nGy / (2.0 * nS)).rb, fract(nO));
@@ -187,6 +219,7 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 #endif
   vec3 lamp = nl.r * vec3(1.0, 0.62, 0.28) + nl.g * vec3(1.0, 0.90, 0.78) * 0.5;
   totalEmissiveRadiance += (min(diffuseColor.rgb, vec3(0.20)) + 0.06) * lamp * SF_NIGHT_GAIN * sfLandA;   // (pale shore albedo capped: no milky band)
+  }
 #endif
 #ifdef SF_NIGHT_WATER
   // water (docs/visual/gece.md "water" v2): the shore's lights mirrored in the waves. The light map is read where the
@@ -248,15 +281,35 @@ vec3 sfNightUV(vec2 xz) {
 #endif
   return vec3(uv, covered);
 }
-vec2 sfNightAt(vec2 xz) {
+// Where a texel (24 m in Turkey's fine square) covers many pixels, the card's straight blend between texels makes stairs of every street that
+// is not along the grid: a cubic one (B-spline, four reads) in its place, and what that takes from a street of one texel given back, half of it
+// by the difference to the next mip level (all of it that way brought the stairs of that level in), the rest by the curve above. sfNightNear: how much of it, 1 from about ten pixels a texel on.
+float sfNightNear;
+vec2 sfNightSoft(vec2 uv) {
+  vec2 s = vec2(textureSize(uNightTex, 0)), t = uv * s - 0.5, f = fract(t), i = t - f, r = 1.0 - f;
+  vec2 w0 = r * r * r / 6.0, w3 = f * f * f / 6.0, g0 = w0 + (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, g1 = 1.0 - g0;
+  vec4 c = vec4(i + 0.5 - w0 / g0, i + 1.5 + w3 / g1) / s.xyxy;
+  vec2 v = ((textureLod(uNightTex, c.xy, 0.0) * g0.x + textureLod(uNightTex, c.zy, 0.0) * g1.x) * g0.y + (textureLod(uNightTex, c.xw, 0.0) * g0.x + textureLod(uNightTex, c.zw, 0.0) * g1.x) * g1.y).rg;
+  return clamp(1.5 * v - 0.5 * textureLod(uNightTex, uv, 1.0).rg, 0.0, 1.0);
+}
+vec2 sfNightAt(vec2 xz, vec2 gx, vec2 gy, float px) {   // gx, gy: dFdx / dFdy of xz; px: metres a pixel covers
   vec3 p = sfNightUV(xz);
+#ifdef SF_NIGHT_ATLAS
+  float texels = length(sfNightTurn[0]);
+#else
+  float texels = uNightXform.x;
+#endif
+  sfNightNear = 1.0 - smoothstep(0.1, 0.35, px * texels * float(textureSize(uNightTex, 0).x));
+  if (sfNightNear >= 1.0) return sfNightSoft(p.xy) * p.z;
 #ifdef SF_NIGHT_ATLAS
   // (the squares lie in other quarters of the picture: from the jump of the coordinate at their edges the card took the smallest level,
   // a line of one or two pixels across the lights. The size of a pixel comes from the ground)
-  return textureGrad(uNightTex, p.xy, sfNightTurn * dFdx(xz), sfNightTurn * dFdy(xz)).rg * p.z;
+  vec2 v = textureGrad(uNightTex, p.xy, sfNightTurn * gx, sfNightTurn * gy).rg;
 #else
-  return texture2D(uNightTex, p.xy).rg * p.z;
+  vec2 v = textureGrad(uNightTex, p.xy, gx * uNightXform.xy, gy * uNightXform.xy).rg;
 #endif
+  if (sfNightNear > 0.0) v = mix(v, sfNightSoft(p.xy), sfNightNear);
+  return v * p.z;
 }
 vec2 sfNightLod(vec2 xz, float lod) { vec3 p = sfNightUV(xz); return textureLod(uNightTex, p.xy, lod).rg * p.z; }
 #endif

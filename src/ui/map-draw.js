@@ -1,6 +1,6 @@
 // Canvas drawing shared by the navigation map (src/ui/map.js) and the HUD minimap overlay: the route (legs,
 // waypoints, approach points), the aircraft symbol and its track trail. Coordinates go through projection closures
-// X(x) / Y(z) (local meters → CSS px), so both maps keep their own view. No allocations per call.
+// X(x,z) / Y(z,x) (the second argument turns the chart, local meters → CSS px), so both maps keep their own view. No allocations per call.
 
 export const ROUTE_COLOR = '#ff6ee7';          // magenta: the route (HUD / avionics convention)
 export const ROUTE_DIM = 'rgba(255,110,231,0.34)';
@@ -38,6 +38,77 @@ function freeSpot(x0, y0, x1, y1, occupied) {
 }
 function reserve(x0, y0, x1, y1) { if (nRects < 96) { const o = nRects * 4; RECTS[o] = x0; RECTS[o + 1] = y0; RECTS[o + 2] = x1; RECTS[o + 3] = y1; nRects++; } }
 
+// SF and Istanbul have imagery all the way to the root. When fitting a
+// procedure use the coarsest parent still finer than a physical pixel.
+// The original overview and country trees retain their own coverage.
+export function chartUnderlay(root, mpp) {
+  if (!root?.img || root.fileL || root.size !== 131072 || !(mpp > 0)) return 4;
+  return Math.max(1, Math.min(4, Math.ceil(Math.log2(root.size / (512 * mpp)))));
+}
+
+// Separating axes for a line segment and the label's padded rectangle.
+// Used by sampled turns and the low-priority chart place names.
+export function crossesLabel(route, X, Y, x, y, w, h) {
+  const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + 3, ry = h / 2 + 3;
+  for (let i = 0; i < route.waypoints.length; i++) {
+    const a = route.legStart(i), b = route.waypoints[i];
+    if (!a) continue;
+    const ax = X(a.x, a.z) - cx, ay = Y(a.z, a.x) - cy, bx = X(b.x, b.z) - cx, by = Y(b.z, b.x) - cy;
+    if (Math.min(ax, bx) > rx || Math.max(ax, bx) < -rx || Math.min(ay, by) > ry || Math.max(ay, by) < -ry) continue;
+    if (Math.abs(ax * by - ay * bx) <= rx * Math.abs(by - ay) + ry * Math.abs(bx - ax)) return true;
+  }
+  return false;
+}
+
+// The chart names a whole manoeuvre, though LNAV can use many samples
+// to trace it. Sum the flown polyline, not its chord or last 400 metres.
+export function chartLeg(route, index, low = []) {
+  const W = route.waypoints;
+  let first = index;
+  while (first > 0 && W[first - 1].hiddenFix) first--;
+  const active = route.hasActive && route.active >= first && route.active <= index;
+  let distance = 0, warning = -1;
+  for (let i = active ? route.active : first; i <= index; i++) {
+    const a = route.legStart(i), b = W[i];
+    if (a) distance += Math.hypot(b.x - a.x, b.z - a.z);
+    if (low[i] && warning < 0) warning = i;
+  }
+  return { active, distance, warning, curved: first !== index };
+}
+
+// Near an extended approach the final and the outbound turn can share
+// screen space. Keep directional chevrons on the unflown path, well clear
+// of the aircraft, labels and fixes. At most one per sampled segment.
+function drawVectorArrows(ctx, route, X, Y, opts, act) {
+  const W = route.waypoints, px = X(opts.player.x, opts.player.z), py = Y(opts.player.z, opts.player.x);
+  reserve(px - 18, py - 18, px + 18, py + 18);
+  let gap = 68;
+  for (let i = act; i < W.length; i++) {
+    const b = W[i];
+    if (!b.via && !b.departure) { gap = 68; continue; }
+    const a = route.legStart(i);
+    if (!a) continue;
+    const ax = X(a.x, a.z), ay = Y(a.z, a.x), dx = X(b.x, b.z) - ax, dy = Y(b.z, b.x) - ay;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.01) continue;
+    const u = dx / len, v = dy / len;
+    if (i === act) gap += Math.max(0, Math.min(len, (px - ax) * u + (py - ay) * v));
+    if (len < gap) { gap -= len; continue; }
+    const x = ax + u * gap, y = ay + v * gap;
+    gap = 22;
+    if (x < 12 || y < 12 || x > opts.width - 12 || y > opts.height - 12 ||
+        Math.hypot(x - px, y - py) < 36 || !freeSpot(x - 10, y - 10, x + 10, y + 10)) continue;
+    ctx.beginPath();
+    ctx.moveTo(x - 5 * u - 5 * v, y - 5 * v + 5 * u);
+    ctx.lineTo(x + 4 * u, y + 4 * v);
+    ctx.lineTo(x - 5 * u + 5 * v, y - 5 * v - 5 * u);
+    ctx.strokeStyle = HALO; ctx.lineWidth = 5.4; ctx.stroke();
+    ctx.strokeStyle = opts.low?.[i] ? LOW_COLOR : '#ffb8f4'; ctx.lineWidth = 2.8; ctx.stroke();
+    reserve(x - 10, y - 10, x + 10, y + 10);
+    gap = 164;
+  }
+}
+
 /**
  * Route overlay. opts: { big (labels, symbols), selectedId, hoverId, low (Uint8Array|array per waypoint index: leg
  * into it is too low), speedText(w) → "250 kt" for the labels }.
@@ -55,7 +126,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
   if (A && big) {
     const rw = A.rw, len = 11 * 1852;
     ctx.beginPath();
-    ctx.moveTo(X(rw.x), Y(rw.z)); ctx.lineTo(X(rw.x - rw.dx * len), Y(rw.z - rw.dz * len));
+    ctx.moveTo(X(rw.x, rw.z), Y(rw.z, rw.x)); ctx.lineTo(X(rw.x - rw.dx * len, rw.z - rw.dz * len), Y(rw.z - rw.dz * len, rw.x - rw.dx * len));
     ctx.setLineDash([10, 8]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(236,244,255,0.55)'; ctx.stroke(); ctx.setLineDash([]);
   }
   // legs: done (dim, dashed), active (thick), ahead
@@ -65,7 +136,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       if (!from) continue;
       const ax = from.x, az = from.z;
       const done = i < act, active = i === act;
-      ctx.beginPath(); ctx.moveTo(X(ax), Y(az)); ctx.lineTo(X(W[i].x), Y(W[i].z));
+      ctx.beginPath(); ctx.moveTo(X(ax, az), Y(az, ax)); ctx.lineTo(X(W[i].x, W[i].z), Y(W[i].z, W[i].x));
       const low = opts.low && opts.low[i];
       if (pass === 0) {
         if (done) continue;
@@ -80,9 +151,11 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
   }
   // waypoints (their symbols block label space)
   nRects = 0;
-  if (big) for (let i = 0; i < W.length; i++) { const x = X(W[i].x), y = Y(W[i].z); reserve(x - 11, y - 11, x + 11, y + 11); }
+  if (big) for (let i = 0; i < W.length; i++) { if (W[i].hiddenFix) continue; const x = X(W[i].x, W[i].z), y = Y(W[i].z, W[i].x); reserve(x - 11, y - 11, x + 11, y + 11); }
+  if (big && opts.player && !opts.occupied) drawVectorArrows(ctx, route, X, Y, opts, act);
   for (let i = 0; i < W.length; i++) {
-    const w = W[i], x = X(w.x), y = Y(w.z);
+    if (W[i].hiddenFix) continue;
+    const w = W[i], x = X(w.x, w.z), y = Y(w.z, w.x);
     const done = i < act, active = i === act;
     if (!big) {
       ctx.beginPath(); ctx.arc(x, y, active ? 3.6 : 2.6, 0, Math.PI * 2);
@@ -95,10 +168,10 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       // The route itself remains continuous. Let the player and the last
       // symbol in a cluster of approach fixes occupy their own pixels.
       const p = opts.player, next = W[i + 1];
-      if (p && Math.hypot(x - X(p.x), y - Y(p.z)) < 25) continue;
-      if (next && Math.hypot(x - X(next.x), y - Y(next.z)) < 22) continue;
+      if (p && Math.hypot(x - X(p.x, p.z), y - Y(p.z, p.x)) < 25) continue;
+      if (next && Math.hypot(x - X(next.x, next.z), y - Y(next.z, next.x)) < 22) continue;
     }
-    if (w.kind === 'wpt') {
+    if (w.kind === 'wpt' && !w.fixedAlt) {
       const r = sel || hov ? 11 : 9.5;
       ctx.beginPath(); ctx.arc(x, y, r + 2.2, 0, Math.PI * 2); ctx.fillStyle = HALO; ctx.fill();
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -124,27 +197,43 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     if (sel) { ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke(); }
     // label: name (approach fixes) + altitude
     const alt = w.kind === 'thr' ? null : route.altFor(w);
-    const name = w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : w.name;
+    const name = w.fixedAlt && w.kind === 'wpt' ? w.name : w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : w.name;
     const spdStr = opts.speedText ? opts.speedText(w) : '';
-    const altStr = alt != null ? `${fmtFt(alt)} ft${spdStr ? ` · ${spdStr}` : ''}` : spdStr;
+    let altStr = alt != null ? `${fmtFt(alt)} ft${spdStr ? ` · ${spdStr}` : ''}` : spdStr;
     if (!name && !altStr) continue;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.font = `800 11px ${SANS}`;
     const wN = name ? ctx.measureText(name).width : 0;
     ctx.font = `650 10.5px ${MONO}`;
     const wA = altStr ? ctx.measureText(altStr).width : 0;
-    const bw = Math.max(wN, wA), bh = name && altStr ? 26 : 13;
+    let bw = Math.max(wN, wA), bh = name && altStr ? 26 : 13;
     // right, left, below, above
     const gap = opts.occupied ? 20 : 14;
     let bx = x + 15, by = y - bh / 2, found = false;
+    const strict = opts.protectControls && !opts.occupied;
+    const fix = strict && name && altStr && (w.kind === 'if' || w.kind === 'faf');
+    const avoidLine = strict || (!opts.occupied && (w.via || w.departure || route.approach?.profile));
     const VW = opts.width || Infinity, VH = opts.height || Infinity;   // keep labels inside the map
-    for (let c = 0; c < 4; c++) {
-      const cx = c === 0 ? x + 15 : c === 1 ? x - 15 - bw : x - bw / 2;
-      const cy = c < 2 ? y - bh / 2 : c === 2 ? y + gap : y - gap - bh;
+    // At a bend, also try the diagonals on the world route chart. A
+    // crossed fallback can make an altitude or a speed impossible to read.
+    // IF and FAF diamonds look alike. If the full label has no clear
+    // position, try the four closest slots with just the identifier.
+    for (let slot = 0; slot < (fix ? 12 : strict ? 8 : 4); slot++) {
+      if (slot === 8) { bw = wN; bh = 13; altStr = ''; }
+      const c = slot % 8;
+      const cx = c === 2 || c === 3 ? x - bw / 2 : c % 2 ? x - 15 - bw : x + 15;
+      const cy = c < 2 ? y - bh / 2 : c === 2 || c === 4 || c === 5 ? y + gap : y - gap - bh;
       if (cx < 4 || cx + bw > VW - 4 || cy < 4 || cy + bh > VH - 4) continue;
-      if (freeSpot(cx, cy, cx + bw, cy + bh, opts.occupied)) { bx = cx; by = cy; found = true; break; }
+      if (!freeSpot(cx, cy, cx + bw, cy + bh, opts.occupied)) continue;
+      if (!strict && !found) { bx = cx; by = cy; found = true; }
+      if (avoidLine && crossesLabel(route, X, Y, cx, cy, bw, bh)) continue;
+      bx = cx; by = cy; found = true; break;
     }
-    if (opts.occupied && !found) continue;
+    // The scale and bottom toolbar occupy the area below VH. A distant
+    // approach may wander into this strip while panning. If the slots
+    // fail, keep the symbol and skip the text instead of forcing it onto
+    // the scale. The route panel still lists the altitude and speed.
+    if ((opts.occupied || opts.protectControls) && !found) continue;
     reserve(bx, by, bx + bw, by + bh);
     let ty = by + 6.5;
     ctx.lineWidth = 3.2; ctx.strokeStyle = HALO;
@@ -158,6 +247,9 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       ctx.strokeText(altStr, bx, ty); ctx.fillStyle = done ? 'rgba(236,244,255,0.4)' : (opts.low && opts.low[i]) ? LOW_COLOR : 'rgba(236,244,255,0.86)'; ctx.fillText(altStr, bx, ty);
     }
   }
+  // Optional last pass for place names on the big map. Leave the route's
+  // layout untouched, even when the chart and route share an output array.
+  if (opts.textBounds) for (let i = 0; i < nRects * 4; i++) opts.textBounds.push(RECTS[i]);
   ctx.restore();
 }
 
@@ -197,7 +289,7 @@ export function drawTrail(ctx, buf, head, count, cap, X, Y, width = 2.4) {
     ctx.beginPath();
     for (let k = i0; k <= i1; k++) {
       const idx = (head - count + k + cap) % cap;
-      const px = X(buf[idx * 2]), py = Y(buf[idx * 2 + 1]);
+      const px = X(buf[idx * 2], buf[idx * 2 + 1]), py = Y(buf[idx * 2 + 1], buf[idx * 2]);
       if (k === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.lineWidth = width; ctx.strokeStyle = TRAIL_COLORS[b];

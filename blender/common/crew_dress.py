@@ -126,6 +126,8 @@ def _uvs(o, limb):
     bare = me.attributes.get('plain')                             # faces without a weave (crew_seat.py)
     if limb:
         c = (co.min(0) + co.max(0)) / 2
+        if o.name == 'crew_chest':                                # hose and lap reach out ahead and to one side: the middle of the
+            c[:] = 0                                              # box lies on the collar, where the weave folded into zigzags
         turns = max(1, round(math.pi * (np.ptp(co[:, 0]) + np.ptp(co[:, 2])) / 2 / TILE))
         ang = np.arctan2(co[:, 2] - c[2], co[:, 0] - c[0]) / math.tau
     for p in me.polygons:

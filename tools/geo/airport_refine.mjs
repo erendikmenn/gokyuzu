@@ -4,6 +4,8 @@
 // their longest edge together with the neighbour across it (Rivara), so there are no T-junctions and no new gaps.
 // Heights stay out of the file: src/world-sf/airports_ground.js drapes every vertex at run time as before.
 //   node tools/geo/airport_refine.mjs --map sf --src data/sf/cache/apt_orig [--icao ksfo,koak] [--apply]
+//   node tools/geo/airport_refine.mjs --map ist --src data/ist/cache/apt_orig --icao ltfm,ltfj,ltba [--apply]
+// Add --legacy-kngz only for the old Alameda layout with two fences (airport-kngz.mjs).
 // Always starts from the untouched files in --src (<icao>.bin/.json as airports_build.py wrote them): repeatable.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,8 +19,8 @@ const TYPES = { f32: Float32Array, u32: Uint32Array, u16: Uint16Array, u8: Uint8
 export const OFF = { shoulder: 0.03, apron: 0.05, taxiway: 0.05, pad: 0.06, blast: 0.06, runway: 0.07, marks: 0.09 };
 const CLEAR = 0.01;      // m the surface keeps above what lies under it
 // dip: m the pavement may bridge a dip (more would swallow the paint, which follows the ground); edge: m, triangles as
-// small as the terrain's own quads are left alone.
-export const FIT = { dip: 0.03, edge: 2.5 };
+// small as the terrain's own quads are left alone. hang: m the paint may hang over the ground between its corners.
+export const FIT = { dip: 0.03, edge: 2.5, hang: 0.1 };
 
 /** Finest terrain surface of a map: (x, z) -> height, read from the published height files. */
 export function terrainSurface(dir) {
@@ -173,10 +175,17 @@ export function refineAirport(A, ground, { fit = FIT, log = () => {} } = {}) {
   }
   if (A['marks.p']) {
     const off = OFF.marks;
+    // Paint over a dip: a long triangle bridges it, and a sliver without area in plan (the outlines are full of them)
+    // stands on the ground with its middle corner only and is seen from the side as a yellow wall. Hence edge by edge.
+    const hangs = (a, b) => {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l), ya = H(a), yb = H(b);
+      if (l > fit.edge) for (let k = 1; k < n; k++) { const t = k / n; if (ya + (yb - ya) * t - ground(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) > fit.hang) return true; }
+      return false;
+    };
     const bad = (a, b, c) => {
       const f = plane(a, b, c, H(a), H(b), H(c)); let hit = false;
       if (f) samplePoints(a, b, c, 2, (x, z) => { if (!hit) hit = f(x, z) + off < Math.max(ground(x, z), top.at(x, z)) + CLEAR / 2; });
-      return hit;
+      return hit || hangs(a, b) || hangs(b, c) || hangs(c, a);
     };
     const q = A['marks.e16'] ? 'marks.e16' : 'marks.e', { P, I, B } = run('marks', A['marks.p'], A['marks.i'], [[A['marks.c'], 1], [A[q], 4]], bad);
     out['marks.p'] = P; out['marks.i'] = I; out['marks.c'] = B[0]; out[q] = B[1];
@@ -203,10 +212,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const meta = JSON.parse(fs.readFileSync(path.join(src, `${id}.json`), 'utf8')), raw = fs.readFileSync(path.join(src, `${id}.bin`)), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), A = {};
     for (const [k, [off, n, t]] of Object.entries(meta.arrays)) A[k] = new TYPES[t](buf, off, n);
     const [ox, oz] = meta.origin;
-    const { table, bin } = packArrays(refineAirport(A, (x, z) => surface(x + ox, z + oz), { log: (...m) => console.log(id, ...m) }));
+    const fence = map === 'sf' && id === 'kngz' && process.argv.includes('--legacy-kngz')
+      ? (await import('./airport-kngz.mjs')).repairAlameda(meta, A) : null;
+    // At Alameda the grade changes sharply at the dike and beside the apron.
+    // Allow one more split there even on triangles the size of a terrain cell.
+    const fit = fence ? { ...FIT, edge: 1 } : FIT;
+    const { table, bin } = packArrays(refineAirport(A, (x, z) => surface(x + ox, z + oz), { fit, log: (...m) => console.log(id, ...m) }));
     console.log(id, 'bytes', raw.length, '->', bin.length);
     if (!process.argv.includes('--apply')) continue;
-    const json = JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(dir, 'airports', `${id}.json`), 'utf8')), arrays: table });
+    const layout = JSON.parse(fs.readFileSync(path.join(dir, 'airports', `${id}.json`), 'utf8'));
+    if (fence) layout.fence = fence;
+    const json = JSON.stringify({ ...layout, arrays: table });
     for (const [f, data] of [[`${id}.bin`, bin], [`${id}.json`, json]]) { const p = path.join(dir, 'airports', f); fs.writeFileSync(p + '.tmp', data); fs.renameSync(p + '.tmp', p); }
   }
 }

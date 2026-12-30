@@ -1,25 +1,26 @@
 // Compact country views trade dense labels for the route and its endpoints.
 // The minimap and the normal zoomed chart keep their existing behavior.
 import assert from 'node:assert/strict';
-import { drawRoute } from '../src/ui/map-draw.js';
+import { drawRoute, chartLeg, chartUnderlay, crossesLabel } from '../src/ui/map-draw.js';
 import { createRoute } from '../src/nav/route.js';
 
 const axis = x => x;
 const noop = () => {};
 const one = { id: 1, name: '1', x: 40, z: 80, kind: 'wpt' };
 function chart(points, options) {
-  const labels = [], vertices = [];
+  const labels = [], vertices = [], arrows = [];
   const ctx = {
     save: noop, restore: noop, beginPath: noop, closePath: noop, arc: noop,
-    stroke: noop, fill: noop, setLineDash: noop, lineTo: noop, strokeText: noop,
+    stroke() { if (this.strokeStyle === '#ffb8f4') arrows.push(this.open); },
+    fill: noop, setLineDash: noop, lineTo(x,y) { this.open.push([x,y]); }, strokeText: noop,
     measureText: t => ({ width: t.length * 7 }),
     fillText(t, x, y) { labels.push({ t, x, y }); },
-    moveTo(x, y) { vertices.push([x, y]); },
+    moveTo(x, y) { vertices.push([x, y]); this.open = [[x,y]]; },
   };
   const route = Object.assign(createRoute(), { waypoints: points, active: 0, origin: { x: 5, z: 82 }, altFor: () => 304.8 });
   assert.ok(route.hasActive && route.fromOrigin);
   drawRoute(ctx, route, axis, axis, { big: true, width: 160, height: 120, ...options });
-  return { labels, vertices, text: labels.map(l => l.t) };
+  return { arrows, labels, vertices, text: labels.map(l => l.t) };
 }
 
 const defaultText = ['1', '1.000 ft'];
@@ -42,3 +43,64 @@ assert.ok(compact.vertices.some(([x, y]) => x === 40 && y === 80), 'the route st
 assert.ok(chart(route, { ...overview, selectedId: 1 }).text.includes('1'), 'selection stays visible');
 assert.ok(chart(route, {}).text.includes('FAF'), 'approach labels remain on the normal chart');
 console.log('PASS map overview text placement, symbol priority and normal chart fallback');
+
+const arc = chart([{...one, hiddenFix:true, via:'DÖNÜŞ'}, {...one, id:2, x:90, z:100, hiddenFix:true, via:'DÖNÜŞ'}], {});
+assert.deepEqual(arc.text, [], 'the chart does not label every heading sample');
+assert.ok(arc.vertices.some(([x,y])=>x===40 && y===80), 'curve samples remain in the route stroke');
+
+const sampled = createRoute();
+sampled.setPosition(0, 0, 0);
+sampled.add(0, -3000).hiddenFix = true;
+sampled.add(4000, -3000).hiddenFix = true;
+sampled.add(4000, -2000);
+assert.deepEqual(chartLeg(sampled, 2, [false, true, false]),
+  { active:true, distance:8000, warning:1, curved:true });
+sampled.sequence();
+assert.equal(chartLeg(sampled,2).distance, 5000, 'only unflown chords after sequencing');
+
+const bends = [35, 60, 90, 115, 141].map((x,i)=>({ ...one, x, z:82, via:'DÖNÜŞ', hiddenFix:i<4 }));
+const near = { player: { x:15, z:82 } };
+const direction = chart(bends, near).arrows;
+assert.equal(direction.length, 1, 'one chevron, not one per LNAV sample');
+const [left, tip, right] = direction[0];
+assert.ok(tip[0] > left[0] && tip[0] > right[0] && tip[0] - near.player.x > 36, 'chevron ahead along track');
+assert.equal(chart(bends, { player:{x:70,z:82} }).arrows.length, 0, 'no chevron under aircraft');
+assert.equal(chart(bends, { ...near, big:false }).arrows.length, 0, 'minimap is clean');
+assert.equal(chart(bends, { ...near, occupied:[] }).arrows.length, 0, 'distant overview is clean');
+
+const sfRoot = { img:true, size:131072, fileL:0 };
+assert.equal(chartUnderlay(sfRoot, 41), 3, 'KSFO 28R circuit fits on native 32 m pixels');
+assert.equal(chartUnderlay(sfRoot, 70), 2, 'extended approach stays below the 64-tile cap');
+assert.equal(chartUnderlay(sfRoot, 22), 4);
+assert.equal(chartUnderlay({...sfRoot, fileL:-1}, 41), 4);
+assert.equal(chartUnderlay(undefined, 41), 4);
+const downwind = [{ ...one, x:136, z:130, name:'ARA BACAK', via:'ARA BACAK', fixedAlt:true },
+  { ...one, x:201, z:133, hiddenFix:true }, { ...one, x:271, z:139, hiddenFix:true }];
+const moved = chart(downwind, { width:320, height:190 }).labels.find(l => l.t === 'ARA BACAK');
+assert.ok(moved && (moved.y > 142 || moved.y < 110), 'label moved clear of the downwind leg');
+
+const nearScale={id:7,name:'FAF',kind:'faf',x:42,z:122};
+const clipped=chart([nearScale],{width:165,height:85,protectControls:true});
+assert.equal(clipped.text.length,0,'no approach altitude fallback over the scale');
+assert.ok(clipped.vertices.length>1,'approach geometry remains visible');
+const relocated=chart([{...nearScale,x:80,z:95}],{width:165,height:85,protectControls:true});
+assert.ok(relocated.text.includes('FAF'));
+assert.ok(relocated.labels.every(l=>l.y<85),'move the annotation above the scale when possible');
+
+// A sampled turn can occupy all four usual slots. Keep the fix and its
+// altitude together in a free diagonal, never across the incoming leg.
+const turn=[
+  {id:8,kind:'if',name:'IF',via:'IF',x:152,z:82},
+  {...one,hiddenFix:true,x:301,z:82},
+  {...one,hiddenFix:true,x:152,z:175},
+  {...one,hiddenFix:true,x:152,z:5},
+];
+const procedure=chart(turn,{width:390,height:220,protectControls:true,speedText:()=>'210 kt'});
+assert(procedure.text.includes('IF') && procedure.text.includes('1.000 ft · 210 kt'));
+const trace={waypoints:turn,legStart:i=>i ? turn[i-1] : {x:5,z:82}};
+for(const p of procedure.labels)
+  assert(!crossesLabel(trace,axis,axis,p.x,p.y-6.5,p.t.length*7,13),p.t);
+const cramped=chart([{...nearScale,x:43,z:48}],{
+  width:88,height:100,protectControls:true,speedText:()=>'210 kt'
+});
+assert.deepEqual(cramped.text,['FAF'],'identify the approach fix when the altitude and speed do not fit');

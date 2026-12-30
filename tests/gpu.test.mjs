@@ -11,7 +11,7 @@ globalThis.localStorage = mem();
 globalThis.sessionStorage = mem();
 if (typeof globalThis.location === 'undefined') globalThis.location = { search: '', pathname: '/index.html' };
 
-const { classifyDevice, gpuLabel, softwareRenderAdvice, integratedGpuAdvice } = await import('../src/core/gpu-device.js');
+const { classifyDevice, gpuLabel, softwareRenderAdvice, integratedGpuAdvice, parallelDeck } = await import('../src/core/gpu-device.js');
 const { resolveQuality, lowerQuality, setQualityCap, capQuality, clearQualityCap, QUALITY, detectQuality, qualitySource } = await import('../src/core/quality.js');
 const { flightSnapshot, saveSnapshot, readResume, markSnapshotClosed, applyResume, resumeStart } = await import('../src/core/gpu-resume.js');
 const { createFixedWingModel } = await import('../src/flight/fixedwing.js');
@@ -77,6 +77,12 @@ check('the card keeps the name the driver gave (reports, advice)', classifyDevic
 
 // ---- presets with device caps -------------------------------------------------------------------------------------
 const ipad = classifyDevice(cases[0][1]), mac = classifyDevice(cases[1][1]), phone = classifyDevice(cases[3][1]);
+const metal = classifyDevice(cases[2][1]);
+check('Mac Chromium fetches the A350 panels with the full airframe', parallelDeck(metal, 'a350'));
+check('other models, Safari and mobile keep their deck timing',
+  !parallelDeck(metal, 'b737') && !parallelDeck(mac, 'a350') && !parallelDeck(ipad, 'a350') && !parallelDeck(phone, 'a350'));
+const d3d = classifyDevice({ ua: WIN, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)' });
+check('D3D11 retains simultaneous airliner deck downloads', parallelDeck(d3d, 'b737') && parallelDeck(d3d, 'a350'));
 const qi = resolveQuality('high', ipad);
 check('tablet caps apply even to a manually chosen "high"', qi.pixelRatioMax <= 1.25 && qi.shadowMapSize <= 2048 && qi.shadowCascades === 1 && qi.maxImageryTiles <= 130 && qi.textureMaxSize <= 2048 && qi.lazyCockpit === true,
   `pr ${qi.pixelRatioMax} shadow ${qi.shadowMapSize}×${qi.shadowCascades} tiles ${qi.maxImageryTiles} tex ${qi.textureMaxSize} budget ${qi.gpuBudgetMB}`);

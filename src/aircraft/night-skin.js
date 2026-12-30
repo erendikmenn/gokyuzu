@@ -7,6 +7,7 @@
 // screen). Without these calls no material is touched: the day's programs stay what they are, to the byte.
 import * as THREE from 'three';
 import { groundLight } from '../world-sf/night_ground.js';
+import { apronLightAt } from '../world-sf/airfield-ramp.js';
 import { detectDevice } from '../core/gpu-device.js';
 
 const D2R = Math.PI / 180, v3 = (a) => `vec3(${a.map((x) => x.toFixed(4)).join(', ')})`;
@@ -39,6 +40,8 @@ const fill = (grey) => `
     float nightN = ( 1.0 - uNightPaint.z * metalnessFactor ) * clamp( 0.25 * dot( vViewPosition, vViewPosition ) - 0.75, 0.0, 1.0 );
     float nightG = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ); nightG *= nightG; vec3 nightR = uNightRim * ( nightG * nightG * uNightView.z * nightN );
     nightC = diffuseColor.rgb / ( diffuseColor.rgb + uNightPaint.x );      // (the eye in the dark: white is held back, dark paint comes up)
+    float apronFacing = .7 + .35 * dot(normal, viewMatrix[1].xyz);
+    totalEmissiveRadiance += nightC * vec3(.18,.15,.11) * (uNightApron * nightN * apronFacing);
 ${grey ? '    nightC = mix( nightC, vec3( dot( nightC, vec3( 0.3333 ) ) ), uNightPaint.y );\n' : ''}    totalEmissiveRadiance += nightC * ( mix( uNightGround, uNightSky, 0.5 + 0.5 * dot( normal, ( viewMatrix * vec4( uNightFrom, 0.0 ) ).xyz ) ) * ( uNightView.x * nightN ) + nightR * ( 0.7 * uNightView.y ) ) + nightR * ( 1.0 + 0.4 * uNightView.y );
   }
 `;
@@ -59,13 +62,14 @@ const add = (v, a, k) => { v.x += a[0] * k; v.y += a[1] * k; v.z += a[2] * k; };
 
 // ------------------------------------------------------------------------------------------------ the shader
 const put = (src, at, text) => { if (!src.includes(at)) throw new Error('standard shader changed'); return src.replace(at, at + text); };
-const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\nuniform vec3 uNightView;\nuniform vec3 uNightPaint;\n';
+const HEAD = 'uniform vec3 uNightSky, uNightGround, uNightRim, uNightFrom;\nuniform vec3 uNightView;\nuniform vec3 uNightPaint;\nuniform float uNightApron;\n';
 function coat(m, key, uniforms, head = '', text = '') {
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from }, uniforms);
+    Object.assign(sh.uniforms, { uNightSky: sky, uNightGround: ground, uNightRim: rim, uNightFrom: from, uNightApron: { value: 0 } }, uniforms);
     sh.fragmentShader = HEAD + head + put(sh.fragmentShader, '#include <emissivemap_fragment>', fill(uniforms.uNightPaint.value.y > 0) + text);
   };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
+  m.userData.batchable = true;   // (all in the picture's space, no modelMatrix: the rig's moving parts stay one draw, src/core/rig-draw-batch.js)
 }
 /** The air alone: one program for all, a second one for a paint that loses its colour. */
 const airKey = (look) => (look.grey ? 'night-air-grey' : 'night-air');
@@ -155,6 +159,7 @@ function plates(list, color) {
 export function nightSkin(object, { type, skin, leave, lamps = [], burner = null, strips = null, plates: panels = null, look: own, phone = 1 }, halos = []) {
   const lamp = { value: 0 }, fire = { value: 0 }, view = { value: new THREE.Matrix4() }, paint = { ...LOOK, ...own }, done = new Set(); let rear = 0;
   const gain = still(paint.edge), small = still(Math.min(SMALL, paint.edge)), tint = paintOf(paint);
+  const apron = { value: 0 };
   // from the picture's space into the rig's, by the one matrix (multiplied here: both places are far from the map's origin, too far for the shader's floats)
   const look = (renderer, scene, camera) => {
     const e = view.value.copy(object.matrixWorld).invert().multiply(camera.matrixWorld).elements, x = e[14] / Math.hypot(e[12], e[13], e[14]), k = Math.min(1, Math.max(0, (x - 0.55) / 0.35)); rear = k * k * (3 - 2 * k);
@@ -171,10 +176,13 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
   object.traverse((o) => {
     if (!o.isMesh) return;
     for (const m of [].concat(o.material)) {
-      if (strips && m.name === strips.name && !done.has(m)) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; }
-      if (done.has(m) || !m.isMeshStandardMaterial || m.transparent || leave.test(m.name)) continue; done.add(m);
+      // The invisible LOD skeleton also has a named formation material.
+      // Its basic shader has no emissive stage, even during compileAsync.
+      if (done.has(m) || !m.isMeshStandardMaterial) continue;
+      if (strips && m.name === strips.name) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; continue; }
+      if (m.transparent || leave.test(m.name)) continue; done.add(m);
       const lit = skin.test(m.name); if (lit) m.onBeforeRender = look;
-      const air = { uNightPaint: tint, uNightView: lit ? gain : small };
+      const air = { uNightPaint: tint, uNightView: lit ? gain : small, uNightApron: apron };
       const mine = lamps.filter((l) => !l.on || l.on.test(m.name)), text = lit && beams(mine);      // (a fuselage that no lamp reaches does not pay for them)
       if (text) coat(m, 'night-' + type + (mine.length < lamps.length ? '-' + mine.map((l) => lamps.indexOf(l)).join('') : ''), { ...air, uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); else coat(m, airKey(paint), air);
     }
@@ -186,5 +194,6 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
     for (const [s, size] of marks) s.scale.setScalar(size * (1 + (REAR.halo - 1) * rear));
     for (const s of hot) { s.visible = burn < 0.05 && rear > 0; s.material.opacity = rear * (0.04 + 0.26 * THREE.MathUtils.smoothstep(power, 0.80, 1)); }
     const p = object.position; nightAir(p.x, p.y, p.z, dt);
+    apron.value = apronLightAt(p, object.parent?.isScene ? object.parent : null);
   };
 }

@@ -125,6 +125,12 @@ let handoff = '';
 export function handoffUrl(href, iabId) {
   const u = new URL(href);
   const from = u.searchParams.get(FROM);
+  // The flight launcher uses "from" as an airport code. The in-app browser
+  // attribution is optional and must not erase or overwrite the departure.
+  const world = u.searchParams.get('map') === 'world' ||
+    (globalThis.irtifaStageGame === true && !u.searchParams.has('map') && !u.searchParams.has('mission'));
+  if (world && from && !APP_IDS.has(from) && /^[a-z0-9]{1,16}$/i.test(from.trim()))
+    return { url: null, from: '' };
   if (iabId) {
     if (from === iabId) return { url: null, from: '' };
     u.searchParams.set(FROM, iabId);

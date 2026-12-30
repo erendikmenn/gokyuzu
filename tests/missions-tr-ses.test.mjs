@@ -82,6 +82,11 @@ const run = (p, sec, fn, dt = 1 / 60) => { for (let i = 0; i < Math.round(sec / 
 { const p = keeper(), t = createTicks(p, 'beep'); const rate = (k) => { p.shots.length = 0; t.set(k); run(p, 4, (dt) => t.step(dt)); return p.shots.length / 4; };
   const slow = rate(0.05), mid = rate(0.5), fast = rate(1); t.set(0); p.shots.length = 0; run(p, 1, (dt) => t.step(dt));
   check('the lock\'s beeps close up as it fills, and stop with it', slow < 3 && mid > slow && fast > 10 && p.shots.length === 0, `${slow.toFixed(1)} / ${mid.toFixed(1)} / ${fast.toFixed(1)} a second`); }
+for (const hdg of [2, 49, 88, 356]) {   // (a start's heading is in radians: taken for degrees the mast stood north of the runway, whichever way he looked)
+  let at = null; const S = create({ mission: { id: 'x', systems: ['air', 'sound'], air: {}, objectives: [], radio: false }, env: { cat: 'fighter', sys: {}, groundAt: (x, z) => { at = { x, z }; return 0; } }, state: {}, audio: {}, touch: false, flight: () => null });
+  S.reset({ x: 500, z: -300, heading: hdg * Math.PI / 180 }); S.play('scramble');
+  const rel = ((Math.atan2(at.x - 500, -(at.z + 300)) * 180 / Math.PI - hdg) % 360 + 540) % 360 - 180; check(`the siren's mast stands behind the shelters, heading ${hdg}°`, near(rel, 114.6, 1), `${rel.toFixed(0)}° from the nose`);
+}
 check('a siren is up in four seconds and takes half a minute to run down', sirenSpeed(4, 20) > 0.94 && sirenSpeed(1, 20) < 0.6 && sirenSpeed(30, 20) > 0.3 && sirenSpeed(50, 20) < 0.2);
 { const p = keeper(), s = createSirens(p); s.base({ x: 0, y: 9, z: 0 }, 20); run(p, 5, s.step); const rang = p.k('bell'); run(p, 7, s.step);
   check('scramble: siren and bell, the bell for ten seconds', rang === 1 && p.k('siren') > 0.9 && p.k('bell') === 0);

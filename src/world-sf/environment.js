@@ -10,7 +10,7 @@ import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
 import { LOOKFX } from './lookfx.js';
 import { NIGHTFX } from './night.js';
-import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, carryGlow, cityGlow, glowCentres, nightSkyUniforms, createStars } from './night_sky.js';
+import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, carryGlow, cityGlow, glowCentres, regionalGlow, nightSkyUniforms, createStars } from './night_sky.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -49,6 +49,14 @@ export async function createEnvironment(ctx) {
   // night sky (NIGHTFX.sky, src/world-sf/night_sky.js): WebGL only, the node path keeps the LUT sky
   const nightSky = nightK > 0 && NIGHTFX.sky && !renderer.isWebGPURenderer;
 
+  // The sky LUT, environment map, and terrain shadow atlas are baked
+  // once in the survey grid. Turn the live illumination as the route
+  // grid turns, keeping the vectors referenced by cloud and cockpit shaders.
+  const regional = ctx.map?.id === 'world' && !!ctx.map.regions && !renderer.isWebGPURenderer;
+  const up = new THREE.Vector3(0, 1, 0);
+  const sceneSun = regional ? sunDirection.clone() : sunDirection;
+  const lightDirection = nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sceneSun;
+
   // sun color at low altitude (through the whole atmosphere, incl. the haze layer)
   const Tg = sunTransmittance(30, sunDirection.y);
   const sunRGB = Tg.map((t) => t * ATMO.sunE);
@@ -67,10 +75,10 @@ export async function createEnvironment(ctx) {
 
   const grade = look.enabled && LOOKFX.grade ? dayGrade(sunElDeg) : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
   const longView = LOOKFX.far && (look.enabled || nightK > 0), nightAir = nightSky && NIGHTFX.air ? NIGHT_AIR : null;   // (the classic day stays as it is)
-  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir, cover });
+  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir, cover, rotating: regional && !nightAir });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
-  if (nightAir) carryGlow(scene.fog.color);
+  if (nightAir || regional) carryGlow(scene.fog.color);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // the day look is exposed for sunlit ground, as a camera is: ground of 20 % reflectance comes out in the middle of the
   // range (it lay a stop below), a white fuselage in the sun stays under full white; other sun heights are metered from there
@@ -296,23 +304,67 @@ ${NIGHT_SKY_DITHER}
   scene.add(hemi);
 
   // ---------------- Golden Gate fog bank ----------------
-  // only where it is wanted (useBank); missions switch it off at runtime (setFogBank). Other maps (src/maps/index.js) have none
-  const bank = ctx.map && !ctx.map.fogBank || !useBank ? null : createFogBank({ sunDir: sunDirection, sunE: sunRGB, amb: ambient, ground: null });   // ground map loads after start
-  let bankGroundRequested = !bank;
+  const regionalBank = useBank && ctx.map?.id === 'world' && !!ctx.map.regions;
+  const makeBank = () => createFogBank({ sunDir: sunDirection, sunE: sunRGB, amb: ambient, ground: null });
+  let bank = useBank && (!ctx.map || ctx.map.fogBank) ? makeBank() : null;
+  let bankGroundRequested = false, showBank = true;
   let viewer = null;   // the camera of the last update (the shadow cascades' schedule)
   if (bank) scene.add(bank.mesh);
+
+  function updateBank(dt, camera, frame) {
+    if (regionalBank) {
+      const inBay = showBank && frame?.id === 'sf' && frame.blend > 0;
+      if (!inBay) {
+        if (bank) bank.mesh.visible = false;
+        return NO_BANK;
+      }
+      if (!bank) {
+        // Other cities never request the Bay's fog map or allocate its mesh.
+        bank = makeBank();
+        bank.mesh.matrixAutoUpdate = false;
+        if (quality) bank.setQuality(quality.fogDetail || 'high');
+        scene.add(bank.mesh);
+      }
+      bank.mesh.visible = true;
+      bank.mesh.matrix.copy(frame.matrix);
+      bank.mesh.matrixWorldNeedsUpdate = true;
+      bank.uniforms.uCoverage.value = frame.blend;
+      camera = frame.camera;
+    }
+    if (!bank?.mesh.visible) return NO_BANK;
+    if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
+    const result = bank.update(dt, camera);
+    if (regionalBank) result.inside *= frame.blend;
+    return result;
+  }
+
+  function orientLight(yaw) {
+    sceneSun.copy(sunDirection).applyAxisAngle(up, yaw);
+    skyUniforms.uSunDir.value.copy(sceneSun);
+    if (lightDirection !== sceneSun) lightDirection.copy(moonDir).applyAxisAngle(up, yaw);
+    if (moon) moon.position.copy(moonDir).applyAxisAngle(up, yaw);
+    if (nightSky) {
+      skyUniforms.uRealSun.value.copy(sceneSun);
+      skyUniforms.uMoonDir.value.copy(moonDir).applyAxisAngle(up, yaw);
+      stars.rotation.y = yaw;
+    }
+    sun.position.copy(lightDirection);
+    scene.environmentRotation.y = yaw;
+  }
 
   const farGrows = longView && !q.has('far');
   let farStart = 0, time = 0, lutTimer = 0, lastLutH = 300, quality = null;
   const env = {
     // (for the airliners' flight decks: their finish and the head's pitch, WebGL only as before; the world itself reads ctx.daylight)
     daylight: look.enabled && !renderer.isWebGPURenderer,
-    sunDirection,
+    sunDirection: sceneSun,
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
-    sun, moon, hemi, dome, bank,
+    sun, moon, hemi, dome, get bank() { return bank; },
+    /** Whether the light casts shadows at all here (not at night, not with ?shadows=0), whatever the quality. */
+    shadowsOn,
     /** Direction toward the scene's key light: the sun, or at night (NIGHTFX.moon) the moon. */
-    lightDirection: nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sunDirection,
+    lightDirection,
     sunColor: sunColor.clone().multiplyScalar(sunIntensity),
     skyUniforms,
     lut,
@@ -343,23 +395,25 @@ ${NIGHT_SKY_DITHER}
     },
     shadowEco,
     /** Show/hide the Golden Gate fog bank (also removes the in-fog visibility effect). */
-    setFogBank(on) { if (bank) bank.mesh.visible = !!on; },
+    setFogBank(on) { showBank = !!on; if (bank && (!regionalBank || !on)) bank.mesh.visible = showBank; },
     get fogBankEnabled() { return !!bank && bank.mesh.visible; },
-    update(dt, camera) {
+    update(dt, camera, frame) {
       viewer = camera;
-      if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
+      const yaw = regional ? frame?.yaw || 0 : 0;
+      if (regional) orientLight(yaw);
       if (nodeRedo > 0) redoNode(dt);
       time += dt;
       if (stars) { stars.material.uniforms.uTime.value = time; if (renderer.getPixelRatio) stars.material.uniforms.uPx.value = renderer.getPixelRatio(); }
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
-      const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
+      const b = updateBank(dt, camera, frame);
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
-      if (nightAir) {
+      if (nightAir && frame) regionalGlow(skyUniforms, frame);
+      else if (nightAir) {
         const id = ctx.map && ctx.map.id, { x, z } = camera.position;
         glowCentres(id, x, z, skyUniforms.uGlowC.value);
         skyUniforms.uGlowAir.value = cityGlow(id, x, z, skyUniforms.uGlowC.value);
       }
-      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, nightAir ? skyUniforms.uGlowAir.value : 0);
+      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, nightAir ? skyUniforms.uGlowAir.value : yaw);
       const h = Math.max(camera.position.y, 1);
       skyUniforms.uCamH.value = h;
       if (farGrows) {

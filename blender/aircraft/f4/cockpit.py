@@ -843,17 +843,31 @@ def hollows(me):
 
 def trim(parts):
     """Leaves out the far side of arms and legs: faces that look away from every place of the head (the controls
-    turn the hands by up to 12 degrees, the arms by 5: with room to spare)."""
+    turn the hands by up to 12 degrees, the arms by 5: with room to spare). The trunk keeps still: it also loses what vest, straps
+    and collar cover."""
+    from mathutils.bvhtree import BVHTree
     eyes = [Vector(G.to_bl([L.EYE + np.array(e)])[0]) for e in HEAD]
     for o in parts:
         turn = o.matrix_world.to_3x3().inverted().transposed()
-        spare = -.30 if o.name.startswith('hand') else -.12
+        still = o.name == 'crew_chest'
+        spare = 0 if still else -.30 if o.name.startswith('hand') else -.12
         bm = bmesh.new()
         bm.from_mesh(o.data)
+        tree = BVHTree.FromBMesh(bm) if still else None
+        inside = o.matrix_world.inverted()
+
+        def shown(f):
+            c = f.calc_center_median()
+            for e in (inside @ e for e in eyes):
+                for p in [c] + [c.lerp(v.co, .9) for v in f.verts]:
+                    d = e - p
+                    if d.dot(f.normal) > 0 and tree.ray_cast(p + d.normalized() * 3e-4, d.normalized(), d.length)[0] is None:
+                        return True
+            return False
         away = []
         for f in bm.faces:
             n, c = (turn @ f.normal).normalized(), o.matrix_world @ f.calc_center_median()
-            if all(n.dot((e - c).normalized()) < spare for e in eyes):
+            if all(n.dot((e - c).normalized()) < spare for e in eyes) or still and not shown(f):
                 away.append(f)
         bmesh.ops.delete(bm, geom=away, context='FACES')
         bm.to_mesh(o.data)
@@ -861,7 +875,8 @@ def trim(parts):
 
 
 def people(root, ob):
-    """Hands on stick and throttles, legs on the pedals. -> the parts"""
+    """Hands on stick and throttles, legs on the pedals, the trunk with vest and lap between them. -> the parts"""
+    import crew_chest
     from crew_kit import Crew
     B = lambda p: Vector(G.to_bl([p])[0])
     crew = Crew('flight')
@@ -884,7 +899,30 @@ def people(root, ob):
         crew.thigh(root, t, B((4.660, sg * .095, 2.190)), knee)
         ank = crew.boot(ob['cockpit_pedal_' + t], t, at=B((L.PEDAL['s'] + .012, sg * L.PEDAL['y'], L.PEDAL['z'])), turn=(math.radians(38), 0, 0), tag='foot_' + t)
         crew.shin(root, t, knee, ank, tag='foot_' + t)
+    # it leans with the cushion, far enough aft that a head that bows (camera.js: 8 cm aft, 10 cm down) does not look into the collar
+    s, _, z = L.EYE
+    lean = Matrix.Rotation(math.radians(13), 4, 'X')
+    body = crew_chest.build(next(iter(crew.parts.values())).materials[0], Matrix.Translation(B((s + .170, 0, z - .235))) @ lean,
+                            Matrix.Translation(B((4.660, 0, 2.190))) @ Matrix.Rotation(math.radians(12), 4, 'X'), nod=.15)
+    body.parent = root
+    bpy.context.view_layer.update()
     return [o for o in root.children_recursive if o not in before and o.type == 'MESH']
+
+
+def crew_alone(path, cockpit):
+    """Only the crew, shaded in the finished cockpit file: for tools/assets/attach-node.mjs, when the atlas is not to be baked again."""
+    util.reset_scene()
+    util.setup_cycles(samples=SAMPLES, gpu=False, width=64, height=64).world = bpy.data.worlds.new('sky')
+    bpy.ops.import_scene.gltf(filepath=cockpit)
+    root = bpy.data.objects['interior']
+    for o in [o for o in root.children_recursive if o.type == 'MESH' and o.data.materials[0].name == 'crew']:
+        bpy.data.objects.remove(o)
+    parts = people(root, {o.name: o for o in root.children_recursive})
+    shade(parts)
+    trim(parts)
+    util.export_glb(path, objects=[root] + parts, draco=True, quantization=(13, 7, 12))
+    for o in parts:
+        print(f'[f4] {o.name}: {U.tri_count(o)} tris')
 
 
 def shade(parts):

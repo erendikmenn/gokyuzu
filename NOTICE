@@ -90,6 +90,18 @@ OpenStreetMap (all maps)
   ODbL 1.0 as well. The rendered world and the minimaps are Produced Works. The scripts that make these databases from
   OpenStreetMap are in tools/geo/ and blender/.
 
+World flight map (staging)
+  Roads, waterways, land use, structures and airfields include edited OpenFreeMap extracts from the 20 December
+  2026 archive (https://openfreemap.org/). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0. The offline
+  processors in tools/geo/world preserve the attribution of the source databases.
+  Additional building outlines are derived from Microsoft Global ML Building Footprints
+  (https://github.com/microsoft/GlobalMLBuildingFootprints). The data is supplied under CDLA-Permissive-2.0.
+  See data/world/CDLA-Permissive-2.0.txt and the copy next to the staged map at
+  /js/dunya-2712-v1/CDLA-Permissive-2.0.txt. The outlines were selected, reprojected, clipped and deduplicated.
+  The World imagery uses the modified ESA WorldCover Sentinel-2 annual composites described below. The same
+  Copernicus GLO-90 notice applies to the World relief. USGS 3DEP one arc-second elevation supplements selected
+  urban regions, with resampling and blending at their edges. Courtesy of the U.S. Geological Survey.
+
 Overture Maps Foundation (İstanbul and Türkiye buildings)
   Contains data from Overture Maps Foundation (https://overturemaps.org), releases 2026-09-23.0 (İstanbul) and
   2026-12-16.0 (62 towns of the Türkiye map), buildings theme,

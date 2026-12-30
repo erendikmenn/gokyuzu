@@ -91,7 +91,7 @@ assert.ok(places.some((p) => p.distanceTo(d.sleeve.position) < 1e-5), 'the joine
 }
 
 // Gear handle and trim wheels are worked out in the rig: a flight that begins with the gear up has the handle at OFF, the wheels
-// stand still without a load on the elevator and stop at the end of the range.
+// follow the stabilizer from mark to mark, for as long as their sound plays (src/audio/mechanics.js).
 {
   const scene = new Group(), cabin = node(scene, 'interior', [0, 0, 0], false);
   const handle = node(cabin, 'lever_gear', [0, 0, -0.5]), wheel = node(cabin, 'trim_wheel_L', [0.1, 0, -0.4]);
@@ -105,13 +105,20 @@ assert.ok(places.some((p) => p.distanceTo(d.sleeve.position) < 1e-5), 'the joine
   fly(1, { gear: 0.5 });
   assert.ok(Math.abs(turn(handle)) < 1e-6, 'down while the gear comes down');
   const still = wheel.quaternion.clone();
-  fly(5, { elevator: 0.01 });
-  assert.ok(wheel.quaternion.angleTo(still) < 1e-9, 'no load, no trim');
-  fly(1, { elevator: -0.4 });
-  assert.ok(wheel.quaternion.angleTo(still) > 0.5, 'a load turns the wheels');
-  fly(40, { elevator: -0.4 });
-  const end = wheel.quaternion.clone();
-  fly(2, { elevator: -0.4 });
-  assert.ok(wheel.quaternion.angleTo(end) < 1e-9, 'they stop at the end of the range');
+  fly(5, { elevator: 0.4, trim: 0.015 });
+  assert.ok(wheel.quaternion.angleTo(still) < 1e-9, 'less than a mark: they stand, whatever the load on the elevator');
+  const { clearMechanics, newFlight, updateMotion } = await import('../src/audio/mechanics.js');
+  const I = { profile: { mech: { trimWheel: true } } }, s = { t: 0, dt: 1 / 30, gear: 0, flaps: 0, onGround: 0 };
+  clearMechanics(I); newFlight(I);
+  let seen = 0, heard = 0, apart = 0;
+  for (let i = 0; i < 60 * 30; i++) {
+    const trim = 0.13 * Math.min(1, i / 1200), was = wheel.quaternion.clone();
+    s.trim = trim; s.t += s.dt; updateMotion(I, s, { ...s }, () => {});
+    fly(1 / 30, { trim });
+    const turns = wheel.quaternion.angleTo(was) > 1e-6, sounds = s.trimMoving === 1;
+    seen += turns; heard += sounds; apart += turns !== sounds;
+  }
+  assert.ok(seen > 45 && seen < 75, `three bursts of two thirds of a second in a minute: ${seen} frames`);
+  assert.ok(heard > 45 && apart <= 3, `seen and heard alike, but for the last bit of a burst: ${apart} frames apart`);
 }
 console.log('PASS B737 captain: arms follow the thrust levers, in one draw, and again after the hand-over; gear handle and trim wheels');

@@ -9,7 +9,7 @@ const world = {
   getObstacleHeight: () => -Infinity, hitTest: () => null, runways: { airports: [] },
 };
 
-function testLeg(spec, { from = 16000, to = from, speed = 164, ias = 220, mach, start = 10 } = {}, test) {
+function testLeg(spec, { from = 16000, to = from, speed = 164, ias = 220, mach, start = 10, vector = false } = {}, test) {
   const f = createFixedWingModel(spec, {}), route = createRoute();
   try {
     f.reset({ x: 0, z: 0, altitude: from * FT, speed, heading: 0 }, world);
@@ -19,6 +19,7 @@ function testLeg(spec, { from = 16000, to = from, speed = 164, ias = 220, mach, 
     const wp = route.add(0, -320000, { alt: to * FT });
     if (mach) route.setSpeed(wp.id, { mach });
     else if (ias) route.setSpeed(wp.id, { ias: ias * KT });
+    if (vector) Object.assign(wp, { fixedAlt: true, fixedSpd: true });
     const input = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: .5 };
     f.step(0, input, world);
     f.command('autopilot');
@@ -170,3 +171,23 @@ for (const id of ['a320neo', 'b737']) {
   });
   console.log('PASS', FDM, id, 'holding and releasing the manual speedbrake');
 }
+
+// Only both fixed constraints describe an automatic route vector. A manually
+// entered waypoint and a pilot's altitude selection still command a prompt
+// descent even when a distant fix leaves ample time to descend more slowly.
+const {default: a350} = await import('../src/aircraft/a350/spec.js');
+for (const vector of [false, true]) {
+  testLeg(a350, { to: 12000, vector, start: 25 }, (f, ap, route, wp, input, run) => {
+    assert.ok(ap.lnav && ap.athr && ap.altitude === wp.alt);
+    const selected = ap.altitude;
+    if (vector) assert.ok(f.verticalSpeed > -2, 'paced descent on an automatic leg');
+    else assert.ok(f.verticalSpeed < -5, 'manual waypoint');
+    input.pitch = -1;
+    run(10);
+    input.pitch = 0;
+    run(10);
+    assert.ok(Math.abs(ap.altitude - selected + 100) < .01);
+    assert.ok(f.verticalSpeed < -5, 'pilot altitude select overrides vector pacing');
+  });
+}
+console.log('PASS', FDM, 'A350 pilot descent and generated crossing constraints');

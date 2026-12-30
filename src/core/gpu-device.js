@@ -105,6 +105,12 @@ export function hardwareD3D11(d) {
     d.tier !== 'software' && /ANGLE.*Direct3D11/i.test(d.gpu);
 }
 
+// The full A350 can be ready long before the Bay or Istanbul. On desktop
+// Metal in Chromium use that time for the same eager deck request as D3D11.
+export function parallelDeck(d, aircraft) {
+  return hardwareD3D11(d) || (aircraft === 'a350' && d.engine === 'blink' && appleDesktop(d));
+}
+
 // The two rules below name card families because each was measured to help on one only (GeForce laptop; Radeon integrated).
 // Everything that helped on both is for every card on D3D11, Intel's included: hardwareD3D11.
 

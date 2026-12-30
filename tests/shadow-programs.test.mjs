@@ -1,7 +1,8 @@
 // Depth programs linked ahead (src/core/shadow-programs.js): one stand-in per kind of caster, seen with the material
 // the shadow pass would use, and compiled the way that pass draws (render target, the scene's lights, no fog).
 import * as THREE from 'three';
-import { compileShadows, depthStandIns } from '../src/core/shadow-programs.js';
+import { readFileSync } from 'node:fs';
+import { beginLinking, compileAll, compileSeen, compileShadows, depthStandIns, inTime } from '../src/core/shadow-programs.js';
 
 let failed = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? `: ${extra}` : ''}`); if (!ok) failed++; };
@@ -45,6 +46,26 @@ const map = new THREE.Texture();
   await compileShadows({ ...r, isWebGLRenderer: false, shadowMap: { enabled: true } }, group(mesh(std())), null, scene);
   check('shadows off, or WebGPU: nothing', calls.length === 1);
 }
+// ---- a mesh that only casts (src/core/shadow-proxy.js) has a depth program and none for the view, which never draws it ----
+{
+  const { shadowOnly } = await import('../src/core/shadow-proxy.js');
+  const calls = [], scene = new THREE.Scene(), r = { isWebGLRenderer: true, shadowMap: { enabled: true, render() {} }, getRenderTarget: () => null, setRenderTarget() {},
+    compileAsync(obj, cam, lit) { const o = []; obj.traverse((x) => { if (x.isMesh && x.material) o.push(x.material); }); calls.push(o); return Promise.resolve(obj); } };
+  const seen = mesh(std()), cast = shadowOnly(mesh(std()), r, THREE.BackSide), all = group(seen, cast), proxy = cast.material;
+  await compileAll(r, all, null, scene);
+  check('the view links the visible mesh alone, the shadow pass one program for both', calls.length === 2 && calls[0].length === 1 && calls[0][0] === seen.material && calls[1].length >= 1 && calls[1].every((m) => m.isMeshDepthMaterial), JSON.stringify(calls.map((c) => c.map((m) => m.type))));
+  check('and the caster has its material back', cast.material === proxy && proxy.name === 'shadow-proxy');
+  // begun beside the downloads: the same programs, and nobody waits
+  const begun = []; r.compile = (obj) => { const o = []; obj.traverse((x) => { if (x.isMesh && x.material) o.push(x.material); }); begun.push(o); };
+  const waited = calls.splice(0); beginLinking(r, all, null, scene);
+  check('begun ahead: the same programs as those waited for, and no wait', calls.length === 0 && JSON.stringify(begun.map((o) => o.map((m) => m.type))) === JSON.stringify(waited.map((o) => o.map((m) => m.type))) && cast.material === proxy, JSON.stringify(begun.map((o) => o.map((m) => m.type))));
+  r.compile = () => { throw new Error('context lost'); };
+  beginLinking(r, all, null, scene); await new Promise((d) => setTimeout(d));
+  check('a card that is gone says nothing here', cast.material === proxy);
+  r.compileAsync = () => { throw new Error('context lost'); };
+  let threw = false; try { compileSeen(r, all, null, scene); } catch { threw = true; }
+  check('also when three gives up', threw && cast.material === proxy);
+}
 // ---- in the shadow pass every kind of mesh has a depth material of its own (src/core/shadow-proxy.js): three does not look programs up again ----
 {
   const { setShadowRenderer, proxyCaster } = await import('../src/core/shadow-proxy.js'), before = mesh(std(), { n: 2 });
@@ -59,5 +80,22 @@ const map = new THREE.Texture();
   check('instance colours (another program) have their own', seen.colour?.isMeshDepthMaterial && seen.colour !== seen.n1);
   check('plain meshes and cut-outs stay with three, a material set by hand stays', seen.plain === undefined && seen.cut === undefined && seen.own === own && seen.before === undefined);
   check('and after the pass nothing is set again', list.n1.customDepthMaterial === undefined && list.batch.customDepthMaterial === undefined);
+}
+{   // a card that never says that a program is ready
+  const t0 = performance.now(), nothing = await inTime(new Promise(() => {}), 40), waited = performance.now() - t0, there = await inTime(Promise.resolve('linked'), 1e6);
+  check('what waits for programs waits a while at most', nothing === undefined && waited > 30 && waited < 2000 && there === 'linked', waited);
+  const real = globalThis.setTimeout; let ms = 0; globalThis.setTimeout = (f, t) => { ms = t; return real(f, 0); }; await inTime(new Promise(() => {})); globalThis.setTimeout = real; check('half a minute, if nobody says otherwise', ms === 30000, ms);
+  check('an error stays one', await inTime(Promise.reject(new Error('lost')), 1e6).then(() => false, (e) => e.message === 'lost'));
+  const text = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  check('the full aircraft, the marks of free flight and the tanker too', /compileAircraftViews\(up\.rig, \(\) => inTime\(compileAll\(/.test(text('app/main.js')) && /compile: \(obj\) => inTime\(renderer\.compileAsync\(/.test(text('app/main.js')) && /warm\(\(mesh\) => inTime\(renderer\.compileAsync\(/.test(text('app/main.js')) && /inTime\(compileAll\(renderer, object, camera, scene\)\), done\)/.test(text('refuel/kc135-rig.js')));
+  // (how long: until then the simple aircraft flies and nothing stands still, so on a slow card a short limit would make the first draw wait for the rest)
+  const app = text('app/main.js');
+  check('the full aircraft has five minutes, and comes after an error too', /inTime\(compileAll\(renderer, up\.rig\.object, camera, scene\), 300000\)\)\s*\.then\(\(\) => state\.world\?\.warm\?\.\(up\.rig\.object\)\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \{ up\.compiled = true;/.test(app));
+  check('its inner glass too, and both are waited for', /inTime\(renderer\.compileAsync\(mesh, camera, scene\), 300000\)/.test(app) && /return glass \? Promise\.all\(\[all, glass\]\) : all;/.test(app));
+  check('a mission starts after half a minute, linked or not', /compile: \(o\) => inTime\(compileInScene\(o\)\), quality,/.test(app));
+  check('the marks have the usual half minute', /compile: \(obj\) => inTime\(renderer\.compileAsync\(obj, camera, scene\)\),/.test(app));
+  check('an error does not stop the tanker\'s row', /p\.then\(next, next\)/.test(text('refuel/kc135-rig.js')));
+  check('programs that are ready are used beside the flight, once a second', /ctx\.playable && queue && \(sweepIn -= dt\) <= 0\) \{[^}]*sweepIn = 1;\s*queue\.sweep\(\);/.test(text('world-sf/index.js')));
+  check('all that comes in flight waits so', /inTime\(compileAll\(renderer, obj, camera, scene\)\)\.then\(\(\) => queue\.warm\(obj, soon\)\)/.test(readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8')));
 }
 process.exit(failed ? 1 : 0);

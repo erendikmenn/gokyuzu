@@ -119,6 +119,7 @@ export default {
     staticCompression: 0.1, bumpStop: 0.18, stroke: 0.22, damping: 0.75, extendTime: 4, retractTime: 4,
     steerMax: 35, steerPedal: 8, rollingFriction: 0.02, rollingFrictionGrass: 0.06, brakeFriction: 0.45,
     lateralFriction: 0.7, breakaway: 0.02, maxSink: 4.5,
+    tipsOver: true,   // with the brakes full on a key's whole pedal after the touchdown puts it on a wing tip (_pedalShare, src/flight/fixedwing.js)
   },
   contacts: [
     { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.35, z: -4.00 } },

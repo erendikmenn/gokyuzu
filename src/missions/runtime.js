@@ -24,6 +24,7 @@ import { createMarkers } from '../world-sf/markers.js';
 import { createMissionUI } from '../ui/missions-hud.js';
 import { loadSystems, objectiveTypes } from './systems/index.js';
 import { trackEvent } from '../core/telemetry.js';
+import { loadCode } from '../core/load-code.js';
 import { createMissionRetention } from '../retention/mission-hooks.js';   // retention hook: challenge links, weekly board, streak
 
 export { resolveStart };   // (src/missions/util.js: Node-testable)
@@ -52,7 +53,7 @@ export function createMissionRuntime(plan, ctx) {
   // missions around the Golden Gate / the Bay need the targets in sight: the drifting fog bank can swallow the bridge
   if (world.environment && world.environment.setFogBank) world.environment.setFogBank(mission.def.fogBank !== false);
   const env = {
-    ends, bridges: BRIDGES, score: mission.score || {}, cat, touch: () => !!ctx.touch && !ctx.input?.gamepadConnected,
+    ends, bounds, bridges: BRIDGES, score: mission.score || {}, cat, touch: () => !!ctx.touch && !ctx.input?.gamepadConnected,
     spanAt: world.getObstacleSpan ? (x, z, out) => world.getObstacleSpan(x, z, out || spanScratch) : null,
   };
   const extraTypes = objectiveTypes(plan.systems);
@@ -195,6 +196,7 @@ export function createMissionRuntime(plan, ctx) {
     s.first = true;   // no gate / bridge crossing against a stale previous position
     each('begin');
     trackEvent('mission', { id: mission.id, st: 'start', ac: mission.aircraft, d: mission.day ? 1 : undefined, run: runs });   // (run: the attempt on this page; `n` is the envelope's sequence)
+    ctx.onRun?.();
     ui.flash(objectives[0] ? objectives[0].label : mission.goal, 'go');
   }
 
@@ -225,6 +227,8 @@ export function createMissionRuntime(plan, ctx) {
     if (mission.tribute) { score = 0; stars = 0; }   // (a commemorative flight: no score, no stars, no failure)
     const prog = recordResult(mission.id, { ok, score, stars, day: mission.day });
     result = { ok, reason, score, stars, time: t, rows, newBest: prog.newBest, prevBest: prog.prevBest, mission };
+    if (flight()?.ditched) result.ditched = true;   // the aircraft survived, even if the objective required a runway
+    else if (ok && objectives.at(-1)?.landing?.onRunway) result.runway = true;
     each('finish', ok);
     // (sticky: an assisted run stays assisted when the player turns the assist off just before the end)
     if (assistRun) result.assisted = true;
@@ -272,7 +276,7 @@ export function createMissionRuntime(plan, ctx) {
   function prepareShare() {
     shareH = null;
     const r = result;
-    shareP = import('../ui/share.js').then((mod) => mod.prepareMission({
+    shareP = loadCode(() => import('../ui/share.js')).then((mod) => mod.prepareMission({
       id: mission.id, day: mission.day, title: mission.title, aircraft: AIRCRAFT_SHORT[mission.aircraft] || mission.aircraft,
       ok: r && r.ok, score: r ? r.score : 0, stars: r ? r.stars : 0, time: r ? r.time : 0, snapshot: ctx.snapshot, map: ctx.map, picture: r && r.picture, memory: mission.memory,
     })).then((h) => { shareH = h; return h; });
@@ -307,6 +311,14 @@ export function createMissionRuntime(plan, ctx) {
     ctx.landing.onResult((card, td) => {
       if (phase !== 'run') return;
       const o = objectives[cur];
+      // Only the final runway objective waits. Keep flying after a touch-and-go, even before the score appeared.
+      if (o && cur === objectives.length - 1 && (o.def.type === 'land' || o.def.type === 'ditch')) {
+        if (card.onRunway && card.touchAndGo) return;
+        if (ctx.landing.rolling) {
+          ctx.landing.afterRollout(() => { if (phase === 'run' && objectives[cur] === o) o.onLanding(card, td); });
+          return;
+        }
+      }
       if (o) o.onLanding(card, td);
       // a later objective may be the one this landing is for (e.g. landing before the hover is complete is ignored)
     });
@@ -326,11 +338,11 @@ export function createMissionRuntime(plan, ctx) {
     objectives, markers, ui,
     /** main.js resetFlight(): the start state; a restart after the first run shows the briefing again (compact). */
     resetFlight() {
+      if (phase === 'run') trackEvent('mission', { id: mission.id, st: 'quit', sec: s.t.toFixed(1), why: 'restart' });   // (before the clock starts again)
       applyStart();
       resetMission();
       if (mission.tribute) ui.fade(false);
       if (phase === 'result' || phase === 'ending' || phase === 'run') {
-        if (phase === 'run') trackEvent('mission', { id: mission.id, st: 'quit', sec: s.t.toFixed(1), why: 'restart' });
         phase = 'brief';
         setHold(true);
         ui.showBrief(mission, { start: startRun, menu: () => { trackEvent('mission', { id: mission.id, st: 'menu', ph: 'brief' }); ctx.goToMenu(); }, again: true, best: loadProgress().missions[mission.id] });

@@ -13,7 +13,7 @@ export const NIGHT = {
   ],
   ink: {
     color: WHITE, power: .40, black: [.03, .16], within: 1.8, arcs: .3,
-    plates: [[.5275, .2495, .6475, .2935, 1.5], [.646, .231, .806, .2845, 1.5], [.850, .2355, .9765, .2925, 1.5], [.6575, .2905, .8405, .3370, 1.5], [.750, .3775, .9995, .9550, 1.5], [.2675, .7870, .4225, .9405, 1.5]],
+    plates: [[.5275, .2495, .6475, .2935, .7], [.646, .231, .806, .2845, .7], [.850, .2355, .9765, .2925, .7], [.6575, .2905, .8405, .3370, .7], [.750, .3775, .9995, .9550, .5], [.2675, .7870, .4225, .9405, .5]],      // (lower panels, then the consoles: as bright as the figures of the dials; the consoles' letters are larger)
     sheets: [[.005, .02, .490, .3405]],
     rim: { region: [.527, .229, .977, .338], inner: [[1087, 519, 1313, 592], [1327, 480, 1644, 576], [1747, 489, 1994, 591], [1349, 598, 1707, 677]].map((d) => d.map((v) => v / 2048)) },
     // the round dials that are painted, not live: Mach, clock, fuel, hydraulics, oxygen; rpm, EGT, fuel flow and oil of both engines

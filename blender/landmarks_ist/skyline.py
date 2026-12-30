@@ -230,8 +230,9 @@ def tower(b, bl, lod, idx, anchored):
     coll = []                                  # extra collision: ('cap', a, b, r) / ('box', poly, z0, z1)
 
     if lod == 2:
-        # far LOD: oriented box (+ the sloped / pointed top of the crowned towers); low towers dropped
-        if roof < 160.0:
+        # far LOD: oriented box (+ the sloped / pointed top of the crowned towers). At its 16 km a tower of 100 m is still
+        # eight pixels tall, so only what is lower goes
+        if roof < 100.0:
             return top
         R = rect(cx, cy, 2 * hl, 2 * hs, ang)
         if form == 'slant':

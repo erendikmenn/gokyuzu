@@ -89,4 +89,13 @@ for (const [name, make] of Object.entries(MODELS)) {
   for (const d of [-0.03, 0.068, 0.108]) { const r = stubborn(make, (c) => Math.min(1, c + d), limit); assert.ok(r.frames <= 32, `${name}, at the limit, its own lever ${d} off: ${JSON.stringify(r)}`); }
   assert.equal(stubborn(make, (c) => c + 0.03, limit).frames, 3600, `${name}: at the limit a lever as near as a key's is taken for one`);
 }
+// The lever of the frame before now and then, with the hand on it in between (a key let go while the collective runs as fast as the key moves it):
+// that is no input that keeps nothing written, however often it comes. The key still moves the held height afterwards.
+for (const [name, make] of Object.entries(MODELS)) {
+  const m = make(), w = at(0), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }, step = () => m.step(1 / 60, inp, w); let own = 0, same = 0;
+  m.reset({ x: 0, z: 0, heading: 0, altitude: 80, speed: 0 }, w); for (let i = 0; i < 30; i++) step(); m.command('autopilot'); for (let i = 0; i < 240; i++) step();
+  for (let i = 0; i < 600; i++) { const wrote = inp.throttle; if (i % 20 === 19) { inp.throttle = own; same++; } else inp.throttle = wrote + (i % 40 < 20 ? 0.004 : -0.004); own = inp.throttle; step(); }
+  const from = m.autopilot.altitude; for (let i = 0; i < 60; i++) { inp.throttle += 0.35 / 60; step(); }
+  assert.ok(m.autopilot.on && m._leverWritable !== false && Math.abs(m.autopilot.altitude - from - 10.6) < 1, `${name}: after ${same} such frames a second of the key moves the held height by ${(m.autopilot.altitude - from).toFixed(1)} m`);
+}
 console.log(`PASS the key is alive after the collective's limits and the lever's ends (${held} presses; ${JSON.stringify(reached)}), an input that keeps nothing written is told in three frames, at a limit in half a second`);

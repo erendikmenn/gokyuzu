@@ -58,9 +58,13 @@ export function mergeStatic(root, nodeNames, { minRadius = 0.5 } = {}) {
     mesh.receiveShadow = parts.some((m) => m.receiveShadow);
     root.add(mesh);
     out.merged.push(mesh);
+    // (the merged copy holds the vertices; what stays was never uploaded. The same attributes, empty: renderer.compile walks these meshes too, and for
+    // one without them it links programs of its own, flat-shaded, that nothing is ever drawn with)
+    const bare = new THREE.BufferGeometry();
+    for (const [n, a] of Object.entries(geo.attributes)) bare.setAttribute(n, new THREE.BufferAttribute(new a.array.constructor(0), a.itemSize, a.normalized));
     for (const m of parts) {
       m.layers.disableAll();                  // never drawn (view, shadow passes), still in the graph
-      m.geometry = new THREE.BufferGeometry();   // (the merged copy holds the vertices; this one was never uploaded)
+      m.geometry = bare;
       out.originals.push(m);
     }
   }

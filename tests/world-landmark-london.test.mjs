@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { close, measure } from './world-landmark-measure.mjs';
+
+for(const detail of [false,true]) {
+  const eye=measure('london-eye',detail);
+  close(eye.site.bearing,277.3,.05);
+  close(eye.site.lat,51.50334,.000002);
+  close(eye.site.lon,-.1196748,.000002);
+  close(eye.max.y,135,.01);
+  for(let i=0;i<32;i++) {
+    const a=i*Math.PI/16;
+    const p=eye.hit([63.7*Math.sin(a),69+63.7*Math.cos(a),-12],[0,0,1]);
+    close(p.z,detail?-4.24:-3.54,.04,'level passenger capsule '+i);
+  }
+  close(eye.hit([2,69,-20],[0,0,1]).z,-5.15,.02,'spindle');
+  assert.equal(eye.hit([12,83,-10],[0,0,1]),undefined,'open spoke field');
+  for(const s of [-1,1]) {
+    assert.ok(eye.roof(12.6*s,36.5)>3,'A frame footing');
+    assert.ok(eye.roof(s*6,52)>4,'backstay anchor');
+    assert.ok(eye.count(p=>Math.abs(p.x-60*s)<1.2&&Math.abs(p.y-69)<1.25)>1,'120 m rim');
+  }
+  eye.dispose();
+
+  const sh=measure('the-shard',detail);
+  close(sh.site.lat,51.5044653,.000002);
+  close(sh.site.lon,-.0865085,.000002);
+  close(sh.max.y,309.6,.03);
+  close(sh.max.z-sh.min.z,72.8,.5);
+  close(sh.hit([86,20,0],[-1,0,0]).x,27.82,.5,'office section');
+  close(sh.hit([86,240,0],[-1,0,0]).x,8.78,.35,'observation platform');
+  for(const [x,z] of [[19.07,-23.9],[30.73,-3.64],[30.15,-2.54]])
+    assert.equal(sh.roof(x,z),undefined,'station roof outside northeast fold');
+  close(sh.hit([19.07,6,-29],[0,0,1]).z,-19.8,.1,'recessed lobby glass');
+  assert.ok(sh.hit([16.8,.06,55],[0,0,-1]).z<27.8,'lobby clear of southern block at grade');
+  assert.ok(sh.hit([70,.05,-2.91],[-1,0,0]).x<30.05,'station party wall at grade');
+  assert.ok(sh.roof(0,0)<290,'open spire');
+  for(const [x,z] of [[.18,3.29],[1.69,-2.42],[-2.31,-1.58]])
+    assert.ok(sh.count(p=>p.y>309.5&&Math.hypot(p.x-x,p.z-z)<.35),'three separate tips');
+  sh.dispose();
+
+  const g=measure('gherkin',detail);
+  close(g.site.lon,-.0803321,.000002);
+  close(g.site.lat,51.514475,.000002);
+  close(g.max.y,180);
+  close(g.max.z-g.min.z,56.6,.31);
+  for(const [y,r] of [[7,25.56],[66.4,27.77],[160,15.31]])
+    close(g.hit([40,y,0],[-1,0,0]).x,r,.3,'convex glass elevation');
+  for(let k=0;k<6;k++)for(let j=1;j<4;j++) {
+    const a=(60*k+10*j)*Math.PI/180;
+    assert.ok(g.count(p=>Math.abs(p.y-j*8.3)<.01&&Math.abs(p.x*Math.cos(a)-p.z*Math.sin(a))<.01&&
+      p.z*Math.cos(a)+p.x*Math.sin(a)>25),'rotating light wells');
+  }
+  g.dispose();
+
+  const sp=measure('st-pauls',detail);
+  close(sp.site.lon,-.098311,.000002);
+  close(sp.site.lat,51.5137871,.000002);
+  close(sp.site.bearing,84,.1);
+  close(sp.max.z-sp.min.z,169.2,.2,'length over steps');
+  close(sp.max.y,111.6);
+  close(sp.roof(0,0),111.6,.05,'cross');
+  close(sp.roof(0,39),36,.02,'nave');
+  close(sp.roof(33,0),36,.02,'transept');
+  assert.ok(sp.count(p=>Math.abs(p.y-65.5)<.001&&Math.abs(Math.hypot(p.x,p.z)-17.31)<.01)>=32,'dome springing');
+  assert.ok(sp.count(p=>Math.abs(p.y-84.8)<.001)>12,'Golden Gallery');
+  for(let i=0;i<32;i++) {
+    const a=i*Math.PI/16;
+    assert.ok(sp.count(p=>Math.abs(p.y-42)<.01&&Math.hypot(p.x-19.12*Math.sin(a),p.z-19.12*Math.cos(a))<.75),'peristyle column '+i);
+  }
+  for(const s of [-1,1])close(sp.roof(s*20.28,77.22),65.96,.01,'west tower');
+  assert.ok(sp.count(p=>p.z>83.6&&Math.abs(Math.hypot(p.x-20.28,p.y-36.48)-2.7)<.01)>=12,'5.4 m clock');
+  sp.dispose();
+}
+console.log('PASS London Eye pods and truss, Shard crown, Gherkin spiral, St Paul’s galleries and clock');

@@ -141,7 +141,7 @@ def finishes(b):
         ('wood', '#79513D', '#A94F25', .08, .83, .02),
         ('frond', '#49713C', '#54662C', .075, .82, 0),
         ('basalt', '#777169', '#E39860', .044, .87, .1),
-        ('court', '#BEB5A8', '#FFC985', .053, .79, .04),
+        ('court', '#B3AA9C', '#FFC985', .053, .79, .04),       # (farthest model only: the mean of the cobblestones)
         ('dial', '#F3FBFA', '#FEFCF7', .91, .43, .05),
         ('lattice', '#D6BB9B', '#FFC371', .31, .78, 0),
         ('lace', '#B69974', '#FFC574', .21, .77, 0)

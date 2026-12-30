@@ -88,7 +88,11 @@ export function createPowerplant(spec) {
       return clamp((T - st.tidle) / span, 0, 1);
     },
     /** Instantly set the spool (reset / trim). */
-    setSpool(x, ab = 0) { st.x = clamp(x, 0, 1); st.ab = ab; st.abTimer = ab > 0 ? 1 : 0; st.rev = 0; st.revCmd = false; st.flameout = false; },
+    setSpool(x, ab = 0) {
+      st.x = clamp(x, 0, 1); st.ab = ab; st.abTimer = ab > 0 ? 1 : 0; st.rev = 0; st.revCmd = false; st.flameout = false;
+      for (const e of engines) e.xs = -1;   // (an engine that was relit in the last flight does not go on catching up in the new one)
+      pp.refresh();
+    },
 
     /**
      * Advance h seconds. cmd: { power 0..1 (dry range), ab 0..1, reverse: bool (deploy request), fuel: kg available }

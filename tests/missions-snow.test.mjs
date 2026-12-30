@@ -26,7 +26,7 @@ check('a mission\'s air goes from the plan to the haze, the day look and the sno
 { const { patchAerialPerspective } = await import('../src/world-sf/environment-atmosphere.js'), p = { sunDir: new THREE.Vector3(0.4, 0.4, 0.8), sunColor: [2, 1.8, 1.4], ambient: [0.1, 0.1, 0.12], haze: 1, grade: null, curve: true };
   const haze = (more) => { patchAerialPerspective({ ...p, ...more }); return THREE.ShaderChunk.fog_pars_fragment; }, open = haze({}), shut = haze({ cover: [0.4, 0.5, 0.6] }), env = src('world-sf/environment.js');
   check('a closed sky: the far ground ends in the grey of the cloud, an open one is untouched', shut.replace(/ *air = vec3\(0\.400000,0\.500000,0\.600000\);.*\n/, '') === open && open === haze({ cover: null }));
-  check('a closed sky: the dome and the light map show the same grey, the sun throws no shadow', /col = vec3\(\$\{cover\./.test(env) && /sunIntensity > 1e-3 && !cover/.test(env) && /nightAir, cover \}/.test(env)); }
+  check('a closed sky: the dome and the light map show the same grey, the sun throws no shadow', /col = vec3\(\$\{cover\./.test(env) && /sunIntensity > 1e-3 && !cover/.test(env) && /patchAerialPerspective\(\{[^}]*night: nightAir, cover[, }]/.test(env)); }
 // the field's lamps in that air: gone at 7 km, the approach lights before the edges, the edges before the runway; every other flight as it was
 { const { buildLights, lightAir, updateLights, CLEAR_AIR, LIGHT_TYPES } = await import('../src/world-sf/airports_lights.js'), { ATMO } = await import('../src/world-sf/environment-atmosphere.js'), { buildMission, MISSIONS, useRunways } = await import('../src/missions/tr/catalog.js');
   useRunways(JSON.parse(readFileSync(new URL('../data/tr/runways.json', import.meta.url), 'utf8')));

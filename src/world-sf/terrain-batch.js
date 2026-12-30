@@ -98,9 +98,19 @@ export function blendTile(n, { appeared, refined, step }) {
   n.bhalf = n.bflat || n.bfold === 1 || (sink && m.value === 0);
 }
 
-/** The usual time between two updates (s), from the last value and the time since the last update: about half a second of memory. Budgets follow
- *  this and not the last frame alone: after one long frame three times the tiles went up in the next, which made that one long too. */
-export const streamPace = (pace, dt) => pace + (Math.min(dt, 0.05) - pace) * Math.min(1, dt * 2);
+/** What a frame may load, in shares of a 60 Hz one (1 to 3): by the usual time between two updates, about half a second of memory, and not by the
+ *  last one alone (after one long frame three times the tiles went up in the next, which made that one long too). It is never more than the
+ *  longest of the last eighth to quarter of a second asks for: the slow frames of a pause or a briefing are forgotten when they are over. */
+export function streamShare() {
+  let usual = 1 / 60, now = usual, before = usual, t = 0;
+  return (dt) => {
+    if (!(dt > 0)) dt = 0;
+    const d = Math.min(dt, 0.05); now = Math.max(now, d);
+    usual = Math.min(usual + (d - usual) * Math.min(1, dt * 2), Math.max(now, before));
+    if ((t += dt) >= 0.125) { before = now; now = t = 0; }
+    return Math.min(3, Math.max(1, usual * 60));
+  };
+}
 
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
 export function terrainBatchSupported(renderer) {
@@ -117,19 +127,20 @@ export function terrainBatchSupported(renderer) {
  * @param {() => number} o.maxLayers  imagery budget (qual.maxTex)
  * @param {() => boolean} [o.smallAllocations] limit newly allocated arrays during flight
  * @param {object} [o.encoder]      block encoder (src/core/gpu-bc.js blockEncoder, already tested: ok)
+ * @param {function} [o.writeShelter] optional alpine curvature mask from the bordered grid
  * @param {() => number} o.aniso
  * @param {(uniforms: object, batch: object) => THREE.Material} o.makeMaterial
  * @param {THREE.Object3D} o.parent
  */
-export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations, encoder = null }) {
+export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations, encoder = null, writeShelter = null }) {
   // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
-  const ij = new Uint8Array(VERT_COUNT * 3);
+  const ij = new Float32Array(VERT_COUNT * 3);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
   for (let k = 0; k < PERIM; k++) {
     const p = perim[k], o = NV * NV + k;
     ij[o * 3] = p % NV; ij[o * 3 + 1] = Math.floor(p / NV); ij[o * 3 + 2] = 1;
   }
-  const ijAttr = new THREE.BufferAttribute(ij, 3);   // (not normalized: integer values in the shader)
+  const ijAttr = new THREE.BufferAttribute(ij, 3);   // (not bytes: Direct3D 11 compiles the shader anew for those at the first draw, city_material.js asHalves)
   // placeholder normals: three shades a Standard material without a normal attribute flat (FLAT_SHADED); the shader
   // takes the normal from the atlas (terrain-material.js NORMAL_B), so this attribute is never read
   const nAttr = new THREE.BufferAttribute(new Int8Array(VERT_COUNT * 3), 3, true);
@@ -156,6 +167,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const geoN = atlas(THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);   // (the half grids read it per pixel: terrain-material.js LIGHT_B)
   const tmpH = new THREE.DataTexture(new Float32Array(NV * NV * 2), NV, NV, THREE.RGFormat, THREE.FloatType);
   const tmpN = new THREE.DataTexture(new Uint8Array(NV * NV * 4), NV, NV, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const geoS = writeShelter ? atlas(THREE.RedFormat, THREE.UnsignedByteType, THREE.LinearFilter) : null;
+  const tmpS = geoS && new THREE.DataTexture(new Uint8Array(NV * NV), NV, NV, THREE.RedFormat);
+  if (geoS) geoS.unpackAlignment = 1;   // 65 bytes per row
   const freeSlots = [];
   for (let s = slots - 1; s >= 0; s--) freeSlots.push(s);
   const slotPos = new THREE.Vector2();
@@ -189,7 +203,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     tex.source.dataReady = false;
     tex.needsUpdate = true;
     if (bc) clearLayer(tex);
-    const mat = makeMaterial({ uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } }, { row: ROW });
+    const uniforms = { uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } };
+    if (geoS) uniforms.uGeoShelter = { value: geoS };
+    const mat = makeMaterial(uniforms, { row: ROW });
     const free = [];
     for (let l = size - 1; l >= 1; l--) free.push(l);
     const name = `terrain batch ${chunks.length}`;
@@ -394,7 +410,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
 
   /** Geometry slot for a tile: h = heights (NV*NV), py = parent surface (NV*NV), nor = int8 normals (3 per vertex),
    *  sv = sun visibility (uint8, NV*NV) or null. */
-  function addGeometry(pos, py, nor, sv) {
+  function addGeometry(pos, py, nor, sv, heights, spacing) {
     if (!freeSlots.length) return -1;
     const s = freeSlots.pop();
     const H = tmpH.image.data, N = tmpN.image.data;
@@ -408,6 +424,10 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     // the RG32F copy would read a float framebuffer, which needs EXT_color_buffer_float)
     renderer.copyTextureToTexture(tmpH, geoH, null, slotPos);
     renderer.copyTextureToTexture(tmpN, geoN, null, slotPos);
+    if (geoS) {
+      writeShelter(heights, spacing, tmpS.image.data);
+      renderer.copyTextureToTexture(tmpS, geoS, null, slotPos);
+    }
     return s;
   }
   function freeGeometry(s) { freeSlots.push(s); }
@@ -475,7 +495,6 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     slotsFree: () => freeSlots.length,
     slots,
     materials: () => chunks.map((c) => c.mat),
-    anyArray: () => chunk0().tex,
     stats: () => ({ chunks: chunks.length, allocated: allocated(), retired: chunks.filter((c) => c.retired).length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.sets[0].mesh.count + c.sets[1].mesh.count, 0), half: chunks.reduce((a, c) => a + c.sets[1].mesh.count, 0) }),
     dispose() {
       const all = chunks.flatMap((c) => c.sets);
@@ -489,6 +508,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       for (const c of chunks) { c.mat.dispose(); c.tex.dispose(); }
       chunks.length = 0;
       geoH.dispose(); geoN.dispose(); tmpH.dispose(); tmpN.dispose();
+      if (geoS) { geoS.dispose(); tmpS.dispose(); }
       if (sink) sink.dispose();
     },
   };

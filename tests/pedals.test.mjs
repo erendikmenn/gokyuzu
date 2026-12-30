@@ -69,13 +69,13 @@ for (const id of IDS) {
       same(kind, key, [td.hdg, td.x, f.position.x, f.position.z, f.heading]);
     }
     // one engine out, still air: the autopilot lands it beside the runway's middle by a few metres, not on the grass (32 and 43 m), whether
-    // nobody touches the pedals or somebody presses toward the middle
-    if (airliner) for (const index of [0, 1]) for (const pilot of ['no pedal', 'pedal toward the middle']) {
+    // nobody touches the pedals or somebody presses toward the middle. A fighter's autopilot too (14 m the KAAN, 31 m the NF-5), which lets go at the touchdown
+    if (spec.engines !== 1) for (const index of [0, 1]) for (const pilot of ['no pedal', 'pedal toward the middle']) {
       const f = make(spec), d = 8000, key = `${id}, automatic landing, engine ${index + 1} out, ${pilot}`;
       f.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 * DEG) }, WORLD, {}); f.failures.inject('engine', { index });
       const inp = { ...hands(f), throttle: f.throttle }; f.step(0, inp, WORLD); f.command('autopilot');
       let td = null; f.on('touchdown', () => { td ||= { hdg: wrap(f.heading), x: f.position.x }; });
-      for (let i = 0; i < 200 * 60 && !(td && f.groundSpeed < 30 * KT) && !f.crashed; i++) { if (pilot !== 'no pedal') inp.yaw = Math.max(-0.6, Math.min(0.6, -0.01 * f.position.x)); f.step(1 / 60, inp, WORLD); }
+      for (let i = 0; i < 200 * 60 && !(td && (!airliner || f.groundSpeed < 30 * KT)) && !f.crashed; i++) { if (pilot !== 'no pedal') inp.yaw = Math.max(-0.6, Math.min(0.6, -0.01 * f.position.x)); f.step(1 / 60, inp, WORLD); }
       assert.ok(td && !f.crashed, `${key} (${kind}): ${f.crashReason ?? 'no touchdown'}`); engineOut++;
       assert.ok(Math.abs(td.x) < 7 && Math.abs(td.hdg) < 1.5, `${key} (${kind}): ${td.x.toFixed(1)} m beside the middle and ${td.hdg.toFixed(1)}° off the runway at the touchdown`);
       same(kind, key, [td.hdg, td.x, f.position.x, f.position.z, f.heading]);

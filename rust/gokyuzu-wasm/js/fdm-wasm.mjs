@@ -8,12 +8,13 @@
 //   fw.visual()[FW_VIS.GEAR]                             // getVisualState() into the visual block (once per frame)
 //   fw.eventCount, fw.eventAt(i)                         // events of the LAST call (drain after every call)
 //
-// Per step nothing is allocated on either side: inputs are call arguments, the state is a view into WASM memory
-// (re-created only when memory grows: don't keep `fw.state` across calls that can allocate: new model, setWorld,
-// inject). World queries call back into the bound JS world object. Events are cleared at the start of every call
+// A steady step does not allocate. Fixed-wing calls first check the live runway ends, transferring them only
+// when the world or survey changes. Read `fw.state` again after calls that can grow WASM memory, including a
+// new survey. World queries call back into the bound JS world object. Events are cleared at the start of every call
 // (reset / step / command / inject / clear): read them before the next call. The JS model calls its listeners during
 // the call instead.
 // The WASM must be built with `--features host-math`: it imports the JS engine's own Math.* (bit-exact with the JS models).
+import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 
 /** State block slots (rust/gokyuzu-wasm/src/lib.rs `fw_slot`). */
 export const FW_STATE = Object.freeze({
@@ -118,6 +119,43 @@ const BACKUP_NAMES = new Set(['LTFM 16L', 'LTFM 34R', 'LTFM 17R', 'LTFM 35L']);
 /** route_load buffer (route.rs `load_slot`): header offsets; then the waypoints × ROUTE_MIRROR.WP. */
 export const ROUTE_LOAD = Object.freeze({ VERSION: 0, CATEGORY: 1, DEFAULT_ALT: 2, ACTIVE: 5, FINISHED: 6, SEQ: 7, ORIGIN: 8, P: 10,
   N_USER: 14, N_APP: 15, APP_CAT: 16, RW: 17, FROM: 35, HDR: 39 });
+const END_LEN = ROUTE_LOAD.FROM - ROUTE_LOAD.RW;
+const NO_ENDS = [];
+// Match objects, not slots, across surveys. While an end is absent, its key
+// doubles as the route_load id. Weak keys don't retain evicted airfields.
+export const OFF_WORLD = 0x80000000;
+const offIds = new WeakMap();
+let offNext = OFF_WORLD;
+export function offWorldId(rw) {
+  let id = offIds.get(rw);
+  if (id === undefined) {
+    offIds.set(rw, (id = offNext));
+    offNext = offNext >= 0xfffffffd ? OFF_WORLD : offNext + 1;
+  }
+  return id;
+}
+
+// route.rs read_end. Both a route and the live world use the page's exact
+// threshold, glide path and slope, including independently resurveyed ends.
+function writeEnd(d, o, r, id) {
+  d[o] = id; d[o + 1] = r.x; d[o + 2] = r.z; d[o + 3] = r.course; d[o + 4] = r.dx; d[o + 5] = r.dz;
+  d[o + 6] = r.elevation; d[o + 7] = r.length; d[o + 8] = r.width; d[o + 9] = r.aimX; d[o + 10] = r.aimZ;
+  d[o + 11] = r.landing === false ? 0 : 1; d[o + 12] = r.px; d[o + 13] = r.pz; d[o + 14] = r.displaced;
+  d[o + 15] = BACKUP_NAMES.has(r.name) ? 1 : 0; d[o + 16] = r.gsTan; d[o + 17] = r.slope || 0;
+}
+
+// moveGuidance writes through the very same references. Compare to the last
+// numeric transfer, without allocating, serialising or touching WASM memory.
+// Use Float64Array's conversion even for an incomplete measurement (undefined → NaN).
+const sameNumber = (stored, value) => Object.is(stored, +value);
+function sameEnd(d, o, r) {
+  return sameNumber(d[o + 1], r.x) && sameNumber(d[o + 2], r.z) && sameNumber(d[o + 3], r.course)
+    && sameNumber(d[o + 4], r.dx) && sameNumber(d[o + 5], r.dz) && sameNumber(d[o + 6], r.elevation)
+    && sameNumber(d[o + 7], r.length) && sameNumber(d[o + 8], r.width) && sameNumber(d[o + 9], r.aimX)
+    && sameNumber(d[o + 10], r.aimZ) && d[o + 11] === (r.landing === false ? 0 : 1)
+    && sameNumber(d[o + 12], r.px) && sameNumber(d[o + 13], r.pz) && sameNumber(d[o + 14], r.displaced)
+    && d[o + 15] === (BACKUP_NAMES.has(r.name) ? 1 : 0) && sameNumber(d[o + 16], r.gsTan) && sameNumber(d[o + 17], r.slope || 0);
+}
 /** HE_STATE.FLAGS bits. */
 export const HE_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, AP_ON: 8, AP_RADAR: 16, LNAV: 32, AFCS: 64, STABILATOR_AUTO: 128 });
 /** Event type codes (gokyuzu-fdm events.rs `Ev`), index = code. */
@@ -192,6 +230,11 @@ export async function loadFdmWasm(source) {
     },
   };
   const mod = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  // JSON omits nearby runways. Without both exports a route attached before reset can keep a stale end id.
+  const exports = WebAssembly.Module.exports(mod);
+  for (const name of ['gk_fw_set_world_ends', 'gk_fw_route_search']) {
+    if (!exports.some(e => e.name === name && e.kind === 'function')) throw new Error(`gokyuzu-wasm: missing function ${name}`);
+  }
   ex = (await WebAssembly.instantiate(mod, imports)).exports;
 
   function withBytes(str, fn) {
@@ -237,10 +280,9 @@ export async function loadFdmWasm(source) {
       }
       return this._state;
     }
-    /** Bind the world (capabilities and runways are read now; step(dt, input, world) rebinds when the object changes). */
-    setWorld(w) {
+    /** Fixed wing supplies live numeric ends. Helicopters use the JSON ABI. */
+    setWorld(w, rows) {
       this._check();
-      this._world = w || null;
       let caps = 0;
       if (w) {
         if (w.getGroundHeight) caps |= CAP.ground;
@@ -251,14 +293,24 @@ export async function loadFdmWasm(source) {
         if (w.getObstacleHeight) caps |= CAP.obstacleHeight;
         if (w.runways) caps |= CAP.runways;
       }
-      withBytes(w && w.runways ? JSON.stringify(w.runways) : '', (p, n) => this._f.set_world(this.h, w ? 1 : 0, caps, p, n));
+      if (rows) {
+        const p = rows.length ? ex.gk_alloc(rows.byteLength) : 0;
+        try {
+          if (p) mem().set(rows, p >> 3);
+          this._f.set_world_ends(this.h, w ? 1 : 0, caps, p, rows.length);
+        } finally { if (p) ex.gk_free(p, rows.byteLength); }
+      } else {
+        withBytes(w && w.runways ? JSON.stringify(w.runways) : '', (p, n) => this._f.set_world(this.h, w ? 1 : 0, caps, p, n));
+      }
+      this._world = w || null;
     }
     _check() { if (!this.h) throw new Error('gokyuzu-wasm: model disposed'); }
     /** Enter a call: one model call at a time (a world callback must not call into a model again). */
     _enter(world) {
       this._check();
       if (cur) throw new Error('gokyuzu-wasm: re-entrant call (a world callback called a model)');
-      if (world !== undefined && world !== this._world) this.setWorld(world);
+      if (this._autoWorld) this.syncWorld(world);
+      else if (world !== undefined && world !== this._world) this.setWorld(world);
       cur = this; this._nHits = 0;
     }
     _leave() {
@@ -274,7 +326,9 @@ export async function loadFdmWasm(source) {
         this.crashHit = null;
         this._f.reset(this.h, optNum(start.x), optNum(start.z), optNum(start.heading), optNum(start.altitude), optNum(start.speed),
           optNum(o.mass), optNum(o.fuel), optNum(o.flapIndex), optBool(o.gearDown), optNum(o.throttle), optNum(o.verticalSpeed),
-          optBool(o.approach), optNum(o.bank), optBool(o.parkingBrake));
+          optBool(o.approach), optNum(o.bank), optBool(o.parkingBrake), optBool(o.atStand));
+        // Optional extension: a stale core must fail the restore, never silently lose the saved motion.
+        if (Number.isFinite(start.altitude) && o.motion) this._f.motion(this.h, ...o.motion);
       } finally { this._leave(); }
     }
     step(dt, i, world) {
@@ -288,11 +342,17 @@ export async function loadFdmWasm(source) {
     /** Model.command(action): true / false / undefined like the JS. */
     command(action, fraction = 1) {
       const k = this._actions.indexOf(action);
-      if (k < 0 && this._actions === FW_ACTIONS) return undefined;   // (the helicopter's default branch handles unknown actions)
+      const apron = action === 'ground' && this._actions === FW_ACTIONS;
+      if (k < 0 && !apron && this._actions === FW_ACTIONS) return undefined;   // (the helicopter's default branch handles unknown actions)
       this._enter();
       let r;
       try {
-        if (action === 'refill' && this._actions === FW_ACTIONS && fraction !== 1) {
+        if (apron) {
+          const op = fraction?.op === 'starter' ? 6 : ['brake', 'engines', 'tow', 'fuel', 'zfw'].indexOf(fraction?.op);
+          const bend = op === 2 ? fraction.curvature ?? 0 : 0;
+          r = op >= 0 && Number.isFinite(fraction.value) && Number.isFinite(bend) && this._f.ground
+            ? this._f.ground(this.h, bend ? 5 : op, fraction.value, bend) : 0;
+        } else if (action === 'refill' && this._actions === FW_ACTIONS && fraction !== 1) {
           r = Number.isFinite(fraction) && this._f.refill ? this._f.refill(this.h, fraction) : 0;
         } else r = this._f.command(this.h, k < 0 ? 255 : k);
       } finally { this._leave(); }
@@ -376,6 +436,7 @@ export async function loadFdmWasm(source) {
       let v;
       try { v = this._f.route_call(this.h, code, arg(a0), arg(a1), arg(a2), arg(a3)); } finally { this._leave(); }
       if (Number.isNaN(v)) return null;
+      if (name === 'setApproach' && this._f.route_search) this._syncSearch(this._order[a0], a0);
       if (name === 'add' || name === 'directToPoint') return v;
       return name === 'setApproach' ? true : v === 1;
     }
@@ -384,6 +445,7 @@ export async function loadFdmWasm(source) {
      *  them): copy what you keep. header[0] > count when the route is longer than ROUTE_MIRROR.CAP. */
     routeMirror() {
       this._check();
+      if (this._autoWorld) this.syncWorld();
       const n = this._f.route_mirror(this.h);
       if (n < 0) return null;
       const p = this._f.route_mirror_ptr(this.h) >> 3, M = ROUTE_MIRROR, m = mem();
@@ -391,10 +453,14 @@ export async function loadFdmWasm(source) {
     }
     /** The page's Route (src/nav/route.js object) into the model as it stands: into the attached route, else the
      *  held one (attach it with setRoute(true)). endId(rw): the runway end's index in the bound world's ends, or for an
-     *  end not there an id >= 2^31 (< 2^32 - 1) distinct per end (the autopilot compares ends by id; no world end has it);
+     *  missing end, offWorldId(rw). A fixed-wing host's private high id (2^31 .. 2^32-2) is resolved through
+     *  that same allocator so an independent sequence cannot name a different runway after a survey refresh.
      *  -1 still reads as "not there" (u32::MAX, one id for all such ends). Not per frame: call it when the route changed. */
     routeLoad(route, endId) {
       this._check();
+      // endId already addresses the new survey. Finish remapping the old
+      // route first, so the next step cannot remap a newly loaded id twice.
+      if (this._autoWorld) this.syncWorld();
       const L = ROUTE_LOAD, W = ROUTE_MIRROR.WP, A = route.approach, user = route.user, pts = A ? A.points : [];
       const nu = user.length, n = L.HDR + (nu + pts.length) * W;
       const d = new Float64Array(n);
@@ -405,10 +471,15 @@ export async function loadFdmWasm(source) {
       d[L.ORIGIN] = route.origin.x; d[L.ORIGIN + 1] = route.origin.z;
       d[L.P] = route.px; d[L.P + 1] = route.pz; d[L.P + 2] = route.ptrack; d[L.P + 3] = route.pValid ? 1 : 0;
       d[L.N_USER] = nu; d[L.N_APP] = A ? pts.length : -1; d[L.APP_CAT] = A ? cat(A.category) : NaN;
+      let id = -1;
       if (A) {
         const r = A.rw;
-        d.set([endId(r), r.x, r.z, r.course, r.dx, r.dz, r.elevation, r.length, r.width, r.aimX, r.aimZ, r.landing === false ? 0 : 1,
-          r.px, r.pz, r.displaced, BACKUP_NAMES.has(r.name) ? 1 : 0, r.gsTan, r.slope || 0], L.RW);
+        id = endId(r);
+        // A resumed plan can hold an independent survey of the same named
+        // end. The search addresses the world, NAV follows the plan's object.
+        if (this._f.route_search && ((id >= OFF_WORLD && id < 0xffffffff) ||
+            (this._order[id] && this._order[id] !== r))) id = offWorldId(r);
+        writeEnd(d, L.RW, r, id);
         const f = A.from;
         if (f) d.set([1, f.x, f.z, fnum(f.track)], L.FROM);
       }
@@ -419,8 +490,11 @@ export async function loadFdmWasm(source) {
       user.forEach(wp);
       pts.forEach((w, k) => wp(w, nu + k));
       const p = ex.gk_alloc(n * 8);
-      try { mem().set(d, p >> 3); if (this._f.route_load(this.h, p, n) !== 1) throw new Error('gokyuzu-wasm: route_load refused the route'); }
-      finally { ex.gk_free(p, n * 8); }
+      try {
+        mem().set(d, p >> 3);
+        if (this._f.route_load(this.h, p, n) !== 1) throw new Error('gokyuzu-wasm: route_load refused the route');
+        if (A && this._f.route_search) this._syncSearch(A.rw, id);
+      } finally { ex.gk_free(p, n * 8); }
     }
     /** engageNav() ("Rotayı uç"). */
     engageNav() { this._enter(); try { return this._f.engage_nav(this.h) === 1; } finally { this._leave(); } }
@@ -454,8 +528,64 @@ export async function loadFdmWasm(source) {
   }
 
   class FixedWingWasm extends WasmModel {
-    constructor(spec, opts) { super(FW, FW_STATE, FW_ACTIONS, spec, opts); }
+    constructor(spec, opts) {
+      super(FW, FW_STATE, FW_ACTIONS, spec, opts);
+      // wasm-model.js calls syncWorld itself before binding route / assist ids.
+      this._autoWorld = !opts?.manualWorld;
+      this._runways = null;
+      this._live = NO_ENDS;
+      this._rows = new Float64Array(0);
+      this._order = [];
+      this._searchNames = new Map();
+    }
+    // Only an attached or held approach needs its name across eviction. A
+    // new object of that name is searchable, without changing the NAV end.
+    _syncSearch(rw, id) {
+      if (rw && id >= 0) this._searchNames.set(id >= OFF_WORLD ? id : offWorldId(rw), rw.name);
+      for (const [key, name] of this._searchNames) {
+        const slot = this._order.findIndex(e => e.name === name);
+        if (!this._f.route_search(this.h, key, slot)) this._searchNames.delete(key);
+      }
+    }
+    /** A stable snapshot of the slots used by the core, renewed only on a world or survey change. */
+    syncWorld(w = this._world) {
+      const ends = this._live;
+      if (this._world === w && this._runways === (w && w.runways) && this._order.length === ends.length) {
+        let i = 0;
+        while (i < ends.length && this._order[i] === ends[i] && sameEnd(this._rows, i * END_LEN, ends[i])) i++;
+        if (i === ends.length) return this._order;
+      }
+      this.setWorld(w);
+      return this._order;
+    }
+    setWorld(w) {
+      const runways = w && w.runways, ends = runways ? runwayEnds(runways) : NO_ENDS;
+      const n = ends.length * END_LEN;
+      if (this._rows.length !== n) this._rows = new Float64Array(n);
+      for (let i = 0; i < ends.length; i++) writeEnd(this._rows, i * END_LEN, ends[i], offWorldId(ends[i]));
+      super.setWorld(w, this._rows);
+      this._runways = runways;
+      this._live = ends;
+      this._order = ends.slice();
+      if (this._searchNames.size) this._syncSearch();
+    }
     reset(start, o, world) { this._resetFw(start, o, world); }
+    /** Long-haul saves only. An older core cannot report the pilot's NAV selection. */
+    navTargetState() {
+      this._check();
+      if (!this._f.nav_target_state) return null;
+      const p = ex.gk_alloc(64);
+      try {
+        this._f.nav_target_state(this.h, p);
+        const s = mem().subarray(p >> 3, (p >> 3) + 8);
+        return { navId: s[0], navSeq: s[1], navVer: s[2], navAlt: s[3], navSpeed: s[4], navMach: s[5],
+          navAuto: s[6] === 1, speedSelected: !Number.isNaN(s[7]), speedRequest: s[7] };
+      } finally { ex.gk_free(p, 64); }
+    }
+    restoreNavTargets(altitude, speed, request, lever) {
+      this._check();
+      return this._f.restore_nav_targets?.(this.h, altitude, speed, optNum(request), lever) === 1;
+    }
     /** getVisualState() → Float64Array view of the visual block (FW_VIS). Valid until the next call
      *  that can grow the memory; the call has the JS model's side effects (wheelSpeed decays per call). */
     visual() {

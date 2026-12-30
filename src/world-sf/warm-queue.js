@@ -26,7 +26,8 @@ export function pendingTextures(obj, properties) {
  * @param {(ms: number) => Promise} [o.wait]
  * @param {() => number} [o.now]
  * @returns {{ warm: (obj: THREE.Object3D, soon?: boolean) => Promise, sweep: () => Promise }} warm resolves when the object is
- *   ready; objects are served in order. soon: it is about to be drawn, its textures go up too (others may never need them). sweep: the same
+ *   ready; objects are served in order. soon: it is about to be drawn, its textures go up too (others may never need them),
+ *   'now': also where memory is short, the next frame needs all of them. sweep: the same
  *   for every program linked by now and not used yet, whenever no object waits.
  */
 export function createWarmQueue(renderer, { active, textures, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
@@ -50,14 +51,22 @@ export function createWarmQueue(renderer, { active, textures, wait = (ms) => new
     }
   }
   async function warm(obj, soon) {
+    const job = typeof soon === 'object' ? soon : null;
+    if (job?.stopped) return;
     const programs = new Set();
     obj.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { const p = renderer.properties.get(m).currentProgram; if (p) programs.add(p); } });
     await usePrograms(programs);
-    const up = soon && textures() ? textureStrips(renderer, pendingTextures(obj, renderer.properties)) : null;
-    while (up && up.left && !lost()) {
-      await wait(TICK_MS);
-      if (lost()) return;
-      try { up.step(TICK_BYTES); } catch { /* the first draw tries again */ }
+    if (job?.stopped) return;
+    const up = soon === 'now' || (soon && textures()) ? textureStrips(renderer, pendingTextures(obj, renderer.properties)) : null;
+    if (job) job.upload = up;
+    try {
+      while (up && up.left && !lost()) {
+        await wait(TICK_MS);
+        if (lost() || job?.stopped) return;
+        try { up.step(TICK_BYTES); } catch { /* the first draw tries again */ }
+      }
+    } finally {
+      if (job) job.upload = null;
     }
   }
   return {

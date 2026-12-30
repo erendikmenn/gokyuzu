@@ -2,6 +2,7 @@
 // (fly it yourself / hand it back, film view), the marker in the air, and for a player who flies himself the cues the
 // director lights give: how far up, down, left, right, ahead or back, the speed to hold and the closing speed.
 import { Vector3, Quaternion } from 'three';
+import { injectCSS } from '../ui/styles.js';
 
 const CSS = `
 .gkrf { position:absolute; inset:0; pointer-events:none; font-family:var(--gk-sans,system-ui,sans-serif);
@@ -64,11 +65,9 @@ export const formatDistance = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 100
 const one = (x) => x.toFixed(1).replace('.', ',');
 const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
-/** act: { call, pilot, film } button handlers; keys: their keys. */
-export function createPanel(hud, act, keys) {
-  const style = document.createElement('style');
-  style.textContent = CSS;
-  document.head.appendChild(style);
+/** Its element, empty and hidden. */
+function shell(keys) {
+  injectCSS('refuel', CSS);
   const root = document.createElement('div');
   root.className = 'gkrf'; root.hidden = true;
   root.innerHTML = `
@@ -80,6 +79,30 @@ export function createPanel(hud, act, keys) {
     </div>
     <div class="rf-guide" hidden><span></span><span></span><span></span><span></span></div>
     <div class="rf-pin" hidden><i class="rf-arrow"></i><span class="rf-marker"></span></div>`;
+  return root;
+}
+
+/** What it shows from the call to the contact, all at once: the button, the card with its two, the cues, the marker in sight and at the rim of the
+ *  picture. For ui/page-rehearsal.js: nothing is behind the buttons. */
+export function panelSample() {
+  const call = shell({ call: 'F2', pilot: 'F3', film: 'F4' }), card = shell({ call: 'F2', pilot: 'F3', film: 'F4' });
+  const set = (root, name, text) => { root.querySelector(name).textContent = text; };
+  call.hidden = false; set(call, '.rf-title', 'İkmal iste');
+  card.className = 'gkrf active manual';
+  for (const e of [card, ...card.querySelectorAll('[hidden]')]) e.hidden = false;
+  set(card, '.rf-title', 'GÖK-01 · 14,5 km'); set(card, '.rf-detail', 'Arkasına geç · 310 kt koru'); set(card, '[data-qa="refuel-pilot"] span', 'Otomatik'); set(card, '.rf-marker', 'GÖK-01 · 14,5 km');
+  card.querySelector('.rf-meter i').style.transform = 'scaleX(.4)';
+  for (const [k, e] of [...card.querySelector('.rf-guide').children].entries()) { e.className = ['want', 'good', 'bad', 'want'][k]; e.innerHTML = '<small>YÜKSEKLİK</small><b>▲ Yukarı 12 m</b>'; }
+  const pin = card.querySelector('.rf-pin'), rim = pin.cloneNode(true);
+  pin.style.transform = 'translate3d(300px,300px,0)';
+  rim.className = 'rf-pin lost'; rim.style.transform = 'translate3d(90px,400px,0)'; rim.firstChild.style.transform = 'rotate(.6rad)';
+  card.append(rim);
+  return [call, card];
+}
+
+/** act: { call, pilot, film } button handlers; keys: their keys. */
+export function createPanel(hud, act, keys) {
+  const root = shell(keys);
   const el = (name) => root.querySelector(name);
   const main = el('.rf-main'), pilot = el('[data-qa="refuel-pilot"]'), film = el('[data-qa="refuel-cine"]');
   const title = el('.rf-title'), detail = el('.rf-detail'), pilotText = pilot.querySelector('span');

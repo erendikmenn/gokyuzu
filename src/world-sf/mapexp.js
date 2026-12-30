@@ -12,7 +12,9 @@
 // Prototype path: GLSL through onBeforeCompile like the rest of the terrain; the permanent version is meant to be
 // written in TSL (see the comparison report).
 import * as THREE from 'three';
+import { streetSurface } from './street-surface.js';
 import { assetData, reportLoadFailure, retryIn } from '../core/assets.js';
+import { decodePicture } from '../core/bitmap.js';
 
 const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2, g0s: 2, g2s: 2, g2c: 2 };
 const param = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mapexp');
@@ -45,7 +47,7 @@ export const expUrl = (p) => EXP_ROOT + p;
 async function bitmap(url) {
   const blob = await assetData(url, 'blob');
   mapExpStats.bytes += blob.size; mapExpStats.files.push([url.replace(/^.*\/assets\//, 'assets/'), blob.size]);
-  return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return decodePicture(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 async function bitmapTexture(url, { mips = true, linear = true, aniso = 8 } = {}) {
   const bmp = await bitmap(url);
@@ -269,8 +271,14 @@ const LAND = /* glsl */`
   {
     float far = smoothstep(1500.0, 6000.0, sfDist);
     float gNear = 1.0 - smoothstep(40.0, 1200.0, sfDist);
-    float n1 = texture2D(uDetailTex, vSfWorld.xz / 7.0).r - 0.5;
-    float n2 = texture2D(uDetailTex, vSfWorld.xz / 29.0 + 0.17).g - 0.5;
+    float n1 = 0.0, n2 = 0.0;
+#ifdef SF_LOCAL_GROUND
+    if (sfExpIn > 0.0)   // (nothing outside the loaded square uses them)
+#endif
+    {
+      n1 = textureGrad(uDetailTex, vSfWorld.xz / 7.0, sfEgx / 7.0, sfEgy / 7.0).r - 0.5;
+      n2 = textureGrad(uDetailTex, vSfWorld.xz / 29.0 + 0.17, sfEgx / 29.0, sfEgy / 29.0).g - 0.5;
+    }
     // 16 m landclass everywhere in the core (outside the 2 m overlays): per-class grain so magnified 4 m photo pixels
     // read as canopy / roofs instead of beige blur
 #ifndef SF_LOCAL_GROUND
@@ -305,12 +313,7 @@ const LAND = /* glsl */`
       land = mix(land, mix(tgt, land, keep), sfExpIn * sfExpSure * (1.0 - far * 0.5));   // (on a border: the photo, from both sides)
       // roads: asphalt with a sub-pixel edge, lighter kerb / sidewalk band; pedestrian ways = stone paving
       float rd = (sfExpLin.g * 255.0 - 128.0) / 8.0;   // m, < 0 on the carriageway
-      float onRoad = 1.0 - smoothstep(-0.5 * sfExpPx - 0.1, 0.5 * sfExpPx + 0.1, rd);
-      float kerb = (1.0 - smoothstep(1.2, 2.6 + sfExpPx, rd)) * (1.0 - onRoad) * gNear * step(sfExpWay, 4.5);   // no kerb along footways
-      vec3 asph = rcl < 1.5 ? vec3(0.050) : rcl < 2.5 ? vec3(0.058) : rcl < 4.5 ? vec3(0.072, 0.070, 0.068) : vec3(0.20, 0.18, 0.15);
-      asph *= 1.0 + n1 * 0.18 * gNear;
-      land = mix(land, vec3(0.17, 0.165, 0.155), kerb * sfExpIn * 0.7);
-      land = mix(land, asph, onRoad * sfExpIn * mix(0.92, 0.75, far));
+${streetSurface}
 #if MAPEXP >= 2
       // quay / sea wall: a light stone coping in the first metre of land, darker wet stone just above the water
       float cd = (sfExpLin.b * 255.0 - 128.0) / 4.0;

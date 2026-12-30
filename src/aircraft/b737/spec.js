@@ -1,6 +1,8 @@
 // Boeing 737-800 (CFM56-7B26) flight-model data (P1). SI units: m, kg, N, s, m/s (speeds are IAS unless noted).
 // Sources: Boeing 737 Airplane Characteristics for Airport Planning (D6-58325-6), FAA TCDS A16WE, CFM56-7B data,
 // typical FCTM / QRH figures (Vref table, flap limit speeds, autobrake decelerations).
+import { AIRLINER_MASS } from '../airliner-mass.js';
+
 const KT = 0.514444;
 
 // (from M 0.4 on: the rates of climb of the 737-800W/-7B26 crew manual, maximum climb thrust, 280 kt / M 0.76, 50–80 t, within 4 % up to FL300;
@@ -28,7 +30,7 @@ export default {
 
   length: 39.47, span: 35.79, height: 12.55, wingArea: 124.58, chord: 3.96, fuselageRadius: 1.9,
 
-  mass: { empty: 41413, typical: 65000, mtow: 79016, mlw: 66361, mzfw: 62732, fuelCapacity: 20894, fuelTypical: 9000 },
+  mass: AIRLINER_MASS.b737,
   inertia: { mass: 65000, roll: 1.4e6, pitch: 3.6e6, yaw: 4.8e6 },
 
   aero: {
@@ -87,11 +89,12 @@ export default {
     staticCompression: 0.25, bumpStop: 0.35, stroke: 0.40, damping: 0.7, extendTime: 9, retractTime: 7,
     steerMax: 78, steerPedal: 7, rollingFriction: 0.015, rollingFrictionGrass: 0.05, brakeFriction: 0.4,
     lateralFriction: 0.7, breakaway: 0.015, maxSink: 4.0,
+    tipsOver: true,   // its engines hang low: a pedal held after the touchdown, the spoilers up, rolls one onto the runway (_pedalShare, src/flight/fixedwing.js)
   },
-  contacts: [
-    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -2.6, z: -14.3 } },
-    { name: 'contact_main_L', kind: 'main', position: { x: -2.86, y: -2.6, z: 1.3 } },
-    { name: 'contact_main_R', kind: 'main', position: { x: 2.86, y: -2.6, z: 1.3 } },
+  contacts: [      // the model's contact_* nodes, where the game puts the wheels (tests/glb-contacts.test.mjs)
+    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -2.9, z: -13.85 } },
+    { name: 'contact_main_L', kind: 'main', position: { x: -2.86, y: -2.9, z: 1.7 } },
+    { name: 'contact_main_R', kind: 'main', position: { x: 2.86, y: -2.9, z: 1.7 } },
   ],
   structure: {
     tail: { z: 17.0, strikeDeg: 11.0 },

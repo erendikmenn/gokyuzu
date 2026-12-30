@@ -56,8 +56,7 @@ export function readStreak(storage) {
 }
 export function writeStreak(s, storage) {
   try {
-    const st = store(storage);
-    if (st) st.setItem(STORE, JSON.stringify(s));
+    store(storage).setItem(STORE, JSON.stringify(s));   // (no storage at all, a WebView with it switched off, throws here as a full one does)
     if (!storage) unsaved = null;
   } catch { if (!storage) unsaved = JSON.stringify(s); }
 }

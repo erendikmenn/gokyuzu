@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {flightBook} from '../src/maps/world/logbook.js';
+let raw;
+const book=flightBook(()=>({getItem:()=>raw,setItem:(_,v)=>raw=v}));
+const service={mode:'full',state:{phase:'failed',touchdown:{verticalSpeed:-.8,offsetM:1}},totals:{real:12,sim:180,metres:9000}};
+const fields=[{id:'LTFM'},{id:'LTFJ'}];
+assert.equal(book.record(service,fields),false);
+service.state.phase='complete';
+for(let i=0;i<25;i++) assert.equal(book.record(service,fields),true);
+assert.equal(book.history().length,20);
+service.mode='arrival';
+book.record(service,fields);
+assert.equal(book.history()[0].from,null);
+assert.equal(book.history()[1].from,'LTFM');
+assert.equal(book.history()[0].sink,.8);
+raw='bad';assert.deepEqual(book.history(),[]);
+assert.equal(flightBook(()=>{throw Error()}).record(service,fields),false);
+console.log('PASS bounded flight book and blocked storage');

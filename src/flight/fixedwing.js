@@ -29,7 +29,7 @@ import { isa, casFromTas, tasFromCas, RHO0 } from './fixedwing-atmosphere.js';
 import { createAero, flapConfig } from './fixedwing-aero.js';
 import { createPowerplant } from './fixedwing-engine.js';
 import { createFCS } from './fixedwing-fcs.js';
-import { createAutopilot, findApproach, approachGeometry, runwayEnds } from './fixedwing-autopilot.js';
+import { createAutopilot, findApproach, approachGeometry, runwayEnds, navTargetsForSave } from './fixedwing-autopilot.js';
 import { createLnav } from '../nav/lnav.js';
 import { FailureManager } from './failures.js';
 import { createFixedWingFailures, createFx } from './fixedwing-failures.js';
@@ -164,6 +164,8 @@ export class FixedWingModel {
     const s0 = G.staticCompression ?? 0.2;
     this._s0 = s0;
     this._bump = G.bumpStop ?? 0.3;
+    // Optional tyre curve. The peak is specified in degrees of slip in the wheel's own frame.
+    this._peakSlipTan = Number.isFinite(G.peakSlipDeg) && G.peakSlipDeg > 0 && G.peakSlipDeg < 90 ? Math.tan(G.peakSlipDeg * DEG) : 0;
     this._wheels = list.map((c) => ({
       name: c.name, kind: c.kind, r0: new THREE.Vector3(c.x, c.y, c.z), r: new THREE.Vector3(c.x, c.y - s0, c.z),
       k: 1, c: 1, steer: c.kind !== 'main', brake: c.kind === 'main', contact: false, load: 0, comp: 0, share: 0,
@@ -177,6 +179,8 @@ export class FixedWingModel {
     for (const w of others) w.share = noseShare / others.length;
     this._zMain = zm;
     const yG = Math.min(...list.map((c) => c.y));   // static ground plane in body coordinates
+    // sideways g that rolls it over its outer main wheel: from the centre of gravity to the line main wheel - nose wheel, over its height (F-16 0.59, A320 1.03)
+    this._tipG = mains.length && others.length ? Math.abs(mains[0].r0.x) * (-zn) / (zm - zn) / Math.max(0.1, -yG) : 9;
     this._yGround = yG;
     this.gearHeight = -yG;
     // structure points (body coordinates) that must never touch the ground
@@ -234,7 +238,7 @@ export class FixedWingModel {
     this.velocity.set(0, 0, 0); this._omega.set(0, 0, 0); this._acc = 0;
     this.crashed = false; this.crashReason = ''; this.stalled = false; this.tailStrike = false;
     this._airTime = 0; this._noContactTime = 0; this._groundTime = 0; this._fastRoll = false; this._takeoffArmed = true;
-    this._liftoff = null; this._contact = true; this._wheelWas = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0;
+    this._liftoff = null; this._contact = true; this._wheelWas = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0; this._onWheels = 1;
     this._tailWas = false; this._hitTimer = 0; this._warnTimer = 0; this._runwayTimer = 0; this._onRunway = true;
     this._leverRef = null; this._leverTarget = 0; this._leverLatched = false; this._lastBrakeIn = 0; this._abLatched = false;
     this._floor = ''; this._floorLever0 = 0; this._floorLeverMax = 0; this.athrMode = ''; this.crashCause = '';
@@ -268,12 +272,19 @@ export class FixedWingModel {
     sys.speedbrakeCmd = false; sys.speedbrake = 0; sys.spoilers = 0; sys.groundSpoilers = false; sys.gsArmed = false;
     sys.reverserCmd = false; sys.canopyCmd = false; sys.canopy = 0; sys.altFlaps = false; sys.autobrake = ''; sys.autobrakeActive = false;
     sys.rtoArmed = false; sys.brake = 0;
+    for (const e of this.pp.engines) e.out = false;   // also clear a normal apron shutdown
     this.pp.setSpool(0);
     if (this._wx) weatherReset(this._wx);
     if (this._wx && this._wx.air) this._lowSpeedT = 0;
     const airborne = start.altitude != null && Number.isFinite(start.altitude);
     if (!airborne) this._resetGround(start, world, heading, opts);
     else this._resetAir(start, world, heading, opts);
+    // Long-haul restore: use the trim above but put back the measured attitude and motion, including drift.
+    if (airborne && opts.motion) {
+      this._quat.fromArray(opts.motion);
+      this.velocity.fromArray(opts.motion, 4);
+      this._omega.fromArray(opts.motion, 7);
+    }
     this._prevPos.copy(this._pos); this._prevQuat.copy(this._quat);
     if (!airborne && this._wx && this._wx.air) airStart(this._wx, this._pos, this._aglCG);
     this._airData(world);
@@ -300,6 +311,7 @@ export class FixedWingModel {
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
+    this.weatherConfig = n;   // normalized inputs for long-haul saves, without the mutable gust field
     this._wx = n ? makeWeather(n, 0.5 * this.spec.span + 3 * this.spec.chord, this._wx) : null;
     this.pp.oatK = n ? oatThrustFactor(n.oatDevC, this.fighter) : 1;
     return n;
@@ -309,6 +321,37 @@ export class FixedWingModel {
   windAt(out = { x: 0, y: 0, z: 0 }) {
     if (!this._wx) { out.x = 0; out.y = 0; out.z = 0; return out; }
     return windAt(this._wx, this._aglCG, out);
+  }
+
+  _fitStand(start, world, heading) {
+    // Find the resting plane through the actual loaded tyre contacts.
+    // r0 is at the specified static strut compression. Re-sample after
+    // each tilt because the feet move horizontally about the CG. Symmetric
+    // left/right gear and share = static load fraction put the weighted
+    // wheel centroid on the CG, decoupling height, pitch and roll.
+    let y = this._pos.y, pitch = 0, roll = 0;
+    for (let k = 0; k < 5; k++) {
+      _euler.set(pitch, -heading, roll, 'YXZ');
+      _qInv.setFromEuler(_euler);
+      let dy = 0, dp = 0, dr = 0, pp = 0, rr = 0;
+      for (const w of this._wheels) {
+        const r = w.r0, p = -r.z, b = r.x;
+        _v1.copy(r).applyQuaternion(_qInv);
+        const e = groundAt(world, start.x + _v1.x, start.z + _v1.z) - y - _v1.y;
+        // A discontinuity can leave a wheel out of reach. Fall back to
+        // the original high point instead of stretching a strut to it.
+        if (k === 4 && Math.abs(e) >= this._s0) return;
+        dy += w.share * e;
+        dp += w.share * e * p; pp += w.share * p * p;
+        dr += w.share * e * b; rr += w.share * b * b;
+      }
+      if (!(pp > 0 && rr > 0)) return;
+      y += dy; pitch += dp / pp; roll += dr / rr;
+      // Reject extreme tilts on steep or corrupt terrain (> ~9 degrees).
+      if (!(pitch * pitch + roll * roll < .16 * .16)) return;
+    }
+    this._quat.setFromEuler(_euler.set(pitch, -heading, roll, 'YXZ'));
+    this._pos.y = y;
   }
 
   _resetGround(start, world, heading, opts) {
@@ -329,6 +372,7 @@ export class FixedWingModel {
       low = Math.min(low, _v1.y);
     }
     this._pos.set(start.x, g - low, start.z);
+    if (opts.atStand && sys.parkingBrake) this._fitStand(start, world, heading);
     this.velocity.set(0, 0, 0);
     this._contact = true; this._wheelWas = true; this.wow = true;
     this.act.trim = spec.fcs.takeoffTrim ?? 0;
@@ -378,7 +422,7 @@ export class FixedWingModel {
     let alpha = 3 * DEG, T = 0;
     _euler.set(alpha + gamma, -heading, -bank, 'YXZ');
     this._quat.setFromEuler(_euler);
-    this._contact = false; this._wheelWas = false; this.wow = false;
+    this._contact = false; this._wheelWas = false; this.wow = false; this._onWheels = 0;
     for (let it = 0; it < 8; it++) {
       this._airData(world);
       const n = Math.cos(gamma) / Math.cos(bank);
@@ -456,6 +500,63 @@ export class FixedWingModel {
   }
 
   // ------------------------------------------------------------------------------------------ commands
+  // Command-only apron changes (same checks in fixedwing.rs). An intentional fuel cut
+  // uses the powerplant's normal run-down without injecting or clearing a failure.
+  _groundService({ op, value, curvature = 0 } = {}) {
+    if (this.fighter || !Number.isFinite(value)) return false;
+    const engines = this.pp.engines;
+    if (op === 'engines' && value === 1) {
+      for (const e of engines) if (!e.failed && !e.fire) { e.out = false; e.startN1 = -1; }
+      this.pp.refresh();
+      return true;
+    }
+    if (!this.onGround || this.ditched || this.groundSpeed > 0.35 || this.throttle > 0.08) return false;
+    if (op === 'brake') {
+      if (value !== 0 && value !== 1) return false;
+      this._lastBrakeIn = 0;
+      this.parkingBrake = this.sys.parkingBrake = !!value;
+      return true;
+    }
+    if (engines.some((e) => e.fire || e.failed)) return false;
+    if (op === 'engines' && value === 0 && this.sys.parkingBrake) {
+      for (const e of engines) { e.out = true; e.startN1 = -1; }
+      this.pp.refresh();
+      return true;
+    }
+    if (op === 'starter' && this.sys.parkingBrake && value >= 0 && value <= .35 && engines.every(e => e.out)) {
+      for (const e of engines) e.startN1 = value;
+      return true;
+    }
+    if (engines.some((e) => !e.out || e.n1 > 0.05)) return false;
+    if (op === 'tow') {
+      // Signed heading change per metre of reverse travel at the main axle.
+      // Integrate the arc exactly, then put the CG back ahead of the axle.
+      if (this.sys.parkingBrake || value <= 0 || value > 0.75 ||
+          !Number.isFinite(curvature) || Math.abs(curvature) > .06) return false;
+      const h = this.heading * DEG, yaw = curvature * value;
+      const chord = yaw ? 2 * Math.sin(yaw / 2) / curvature : value;
+      const dx = -Math.sin(h + yaw / 2) * chord + this._zMain * (Math.sin(h + yaw) - Math.sin(h));
+      const dz = Math.cos(h + yaw / 2) * chord - this._zMain * (Math.cos(h + yaw) - Math.cos(h));
+      for (const p of [this._pos, this._prevPos, this.position]) { p.x += dx; p.z += dz; }
+      if (yaw) {
+        _dq.setFromAxisAngle(_up.set(0, 1, 0), -yaw);
+        for (const q of [this._quat, this._prevQuat, this.quaternion]) q.premultiply(_dq).normalize();
+        this.heading = wrap360(this.heading + yaw / DEG);
+      }
+      return true;
+    }
+    if (!this.sys.parkingBrake) return false;
+    const limits = this.spec.mass;
+    if (op === 'fuel' && !this._fuelUnlimited && value >= this.fuel && value <= limits.fuelCapacity && this._zfw + value <= limits.mtow) this.fuel = value;
+    else if (op === 'zfw' && value >= limits.empty && value <= limits.mzfw && value + this.fuel <= limits.mtow) this._zfw = value;
+    else return false;
+    this.mass = this._zfw + this.fuel;
+    this._updateInertia();
+    this._setupStruts();
+    this._updateVSpeeds();
+    return true;
+  }
+
   command(action, fraction = 1) {
     const spec = this.spec, sys = this.sys;
     if (this.crashed && action !== 'lights') return;
@@ -516,6 +617,7 @@ export class FixedWingModel {
         if (!this.fx.apAvail && !this.autopilot.on) { this._emit('warning', { type: 'apUnavailable', on: true }); this._emit('autopilot', { on: false, mode: null, refused: true }); return; }
         this.ap.toggle(); break;
       case 'nav': this.engageNav(); break;
+      case 'ground': return this._groundService(fraction || {});
       case 'unlimitedFuel': this._fuelUnlimited = true; return true;   // (until the next reset)
       case 'refill':
         // Each confirmed game tick supplies a fraction of the space still
@@ -547,6 +649,10 @@ export class FixedWingModel {
 
   /** Fly the route: engage the autopilot in NAV (or switch HDG → NAV). false when there is nothing to fly / on the ground. */
   engageNav() { return this.crashed ? false : this.ap.engageNav(); }
+
+  /** Long-haul NAV checkpoint. A null request leaves speed with the route. */
+  navTargets() { return navTargetsForSave(this, this.ap.st); }
+  restoreNavTargets(altitude, speed, request, lever) { return this.ap.restoreNavTargets(altitude, speed, request, lever); }
 
   _updateNav(dt) {
     if (!this.route) return;
@@ -780,7 +886,7 @@ export class FixedWingModel {
     let power = Math.min(lever / det, 1);
     let ab = this.pp.hasAB && lever > det + 0.004 ? (lever - det) / (1 - det) : 0;
     // autothrust
-    if (this.apOut.active && this.apOut.power != null) { power = this.apOut.power; ab = 0; }
+    if (this.apOut.active && this.apOut.power != null) { power = Math.min(this.apOut.power, 1); ab = clamp(this.apOut.power - 1, 0, 1); }   // (1..2: afterburner)
     // alpha floor (airbus): TOGA thrust whatever the lever position (A.FLOOR, then TOGA LK)
     if (this.law === 'airbus') {
       if (this.fx.law === 'normal') this._alphaFloor(lever, inp);
@@ -882,7 +988,7 @@ export class FixedWingModel {
       sys.speedbrake = leverSB;
       // autobrake: landing (armed by gear down in flight) and RTO (armed on the takeoff roll)
       if (!onGround && sys.gearHandleDown && !sys.autobrake) sys.autobrake = spec.autobrake?.landing ?? 'MED';
-      if (onGround && lever > 0.7 && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }
+      if (onGround && lever > 0.7 && !sys.reverserCmd && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }   // (full reverse is no take-off)
       if (!onGround && this._airTime > 5) { sys.rtoArmed = false; if (sys.autobrake === 'RTO') sys.autobrake = ''; }
     } else {
       const sb = sys.speedbrakeCmd ? 1 : this.apOut.active ? this.ap.st.drag : 0;   // the autopilot's, unless the pilot's is out
@@ -908,7 +1014,7 @@ export class FixedWingModel {
       else {
         // landing: brakes with the ground spoilers; RTO: full braking when the levers come back to idle above 70 kt
         if (!this._abLatched) this._abLatched = rto ? (idle && this.groundSpeed > 36) : sys.groundSpoilers || this.fighter;
-        if (rto && lever > 0.2) this._abLatched = false;
+        if (rto && lever > 0.2 && !sys.reverserCmd) this._abLatched = false;
         if (this._abLatched) {
           sys.autobrakeActive = true;
           const decel = rto ? 20 : (spec.autobrake?.decel?.[sys.autobrake] ?? 3);
@@ -1097,6 +1203,28 @@ export class FixedWingModel {
     return false;
   }
 
+  /**
+   * Share of the player's pedal (0..1) that the nose wheel and the rudder follow with the wheels on the ground at V (m/s): it fades as the sideways g of
+   * the turn it makes comes near the one that rolls the aircraft onto its wing tip, sooner while the wings still carry it after the touchdown. A 0.3 s tap
+   * at 100 kt rolled the F-16 over. Nothing changes below 15 kt, against a swing (the pedal the other way), in assisted flight and for the autopilot's pedal;
+   * and the pedal that lines the nose up with the way it goes, after a touchdown with the crab on, takes the tyres' side load off: it gets more.
+   * Only for those whose spec says so (gear.tipsOver): the F-4 stands wide and keeps the whole pedal; the NF-5 goes over with full brake only. An airliner does not go over in the
+   * same way, it rolls an engine onto the runway: with the throttle pulled its spoilers put the weight on the wheels and one second of E is enough. Landed with
+   * the thrust still on (the spoilers armed, not up) its wings carry it and it needs the whole pedal against a strong cross wind (the air's sideslip tells: from 3° on, a light wind's tap of a key is still held);
+   * drifting with the wind it gets more to either side as well: held back, it stays longer across its way and leans on the outer wheels. The A320 so
+   * (gear.slidesOver) with the throttle pulled too; the 737's spoilers are up then, and there it would put more of them over (12 kt: 6 of 60, else 19).
+   */
+  _pedalShare(pedal, V) {
+    if (!this.spec.gear.tipsOver || (this.assist && this.assist.on) || (this.apOut.active && this.apOut.pedal != null)) return 1;
+    const kt = V / KT, tip = this._tipG * clamp(this._onWheels, 0.2, 1), side = Math.sign(pedal), psi = this.ad.psi, v = this.velocity;
+    const thrust = this.sys.gsArmed && !this.sys.groundSpoilers;      // an airliner landed with the thrust still on
+    const over = (v.x * Math.cos(psi) + v.z * Math.sin(psi)) * side, slip = thrust || this.spec.gear.slidesOver ? Math.abs(over) : Math.max(0, over);   // over: m/s it goes to the pedal's side of its nose
+    const g = Math.max(0, V * this.ad.r * side - 2 * slip) / G0;
+    const top = tip * (0.6 - 0.15 * smoothstep(25, 60, kt));
+    const free = thrust ? smoothstep(3, 6, Math.abs(this.ad.beta) / DEG) : 0;      // in a strong cross wind
+    return 1 + (clamp((top - g) / (0.21 * tip), 0, 1) - 1) * smoothstep(15, 25, kt) * (1 - free);
+  }
+
   // ------------------------------------------------------------------------------------------ ground contact
   _ground(h, inp, world) {
     const spec = this.spec, G = spec.gear, sys = this.sys, ad = this.ad;
@@ -1106,6 +1234,8 @@ export class FixedWingModel {
     this._aglCG = pos.y - gCG - this.gearHeight;
     this._stuck = false;
     const near = pos.y - gCG < this._reach + 8 || this._contact;
+    let carried = 0; for (const w of this._wheels) carried += w.load;      // share of the weight on the wheels, over about 1/8 s
+    this._onWheels += (carried / (m * G0) - this._onWheels) * Math.min(1, h * 8);
     let anyContact = false, wheelContact = false, wheelsDown = 0, mainLoad = 0, capLong = 0, capLat = 0;
     _omegaW.copy(omega).applyQuaternion(quat);
     _Ffric.set(0, 0, 0); _Tfric.set(0, 0, 0);
@@ -1121,7 +1251,7 @@ export class FixedWingModel {
       const tiller = (G.steerMax ?? 70) * DEG / (1 + (gs / 6) ** 2);
       const air = this._wx ? this._wx.air : null;
       const steerMax = Math.max(tiller, (G.steerPedal ?? 7) * DEG);
-      const pedalIn = this.apOut.active && this.apOut.pedal != null ? this.apOut.pedal : clamp(inp.yaw ?? 0, -1, 1);
+      const pedal = this.apOut.active && this.apOut.pedal != null ? this.apOut.pedal : clamp(inp.yaw ?? 0, -1, 1), pedalIn = pedal * this._pedalShare(pedal, gs);
       const fx = this.fx, legs = fx.gearPath;
       const locked = sys.gear > 0.98;
       const steer = (legs ? this._noseLegDown() : locked) && fx.steer ? pedalIn * steerMax : 0;
@@ -1159,7 +1289,16 @@ export class FixedWingModel {
         if (air) { muLat *= air.grip; if (w.brake) mu -= (G.brakeFriction ?? 0.45) * (onRunway ? 1 : 0.6) * sys.brake * fx.brakeScale * (1 - air.grip); }   // rain on it
         const kLong = N / 0.08, kLat = N / 0.06;
         const fLong = -clamp(vLong * kLong, -mu * N, mu * N);
-        const fLat = -clamp(vLat * kLat, -muLat * N, muLat * N);
+        let fLat = -clamp(vLat * kLat, -muLat * N, muLat * N);
+        if (this._peakSlipTan && Math.abs(vLong) > 15 * KT) {
+          // The low-speed damper saturates at just 0.042 m/s on dry pavement. At speed use
+          // tan(slip) / tan(peak) with a parabolic rise to the same grip limit, flat at the peak.
+          // Blend out of taxi steering where slip angle becomes well defined.
+          const speed = Math.abs(vLong);
+          const s = clamp(vLat / (speed * this._peakSlipTan), -1, 1);
+          const side = -muLat * N * s * (2 - Math.abs(s));
+          fLat = speed >= 30 * KT ? side : lerp(fLat, side, smoothstep(15 * KT, 30 * KT, speed));
+        }
         const muS = mu + (w.brake ? 0 : 0) + (Math.abs(vLong) < 0.3 ? (G.breakaway ?? 0.012) : 0);
         capLong += muS * N; capLat += muLat * N;
         _v1.copy(_n).multiplyScalar(N);

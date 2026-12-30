@@ -66,6 +66,9 @@ pub struct NavEnv { pub obstacle: bool, pub bounds: Option<Bounds> }
 #[derive(Clone, Copy, Debug)]
 pub struct Approach {
     pub rw: RunwayEnd,
+    /// A separate world end with the same chart name. Gear-down search uses
+    /// its slot, while NAV and a captured approach retain `rw` by identity.
+    pub search_id: Option<u32>,
     pub category: NavCat,
     pub points: [Wp; 4],
     pub len: usize,
@@ -328,7 +331,7 @@ impl Route {
         if !rw.landing { return false; }
         if env.is_some() { self.env = env; }
         if let Some(c) = category { self.category = c; }
-        self.approach = Some(Approach { rw: *rw, category: self.category, points: [Wp::default(); 4], len: 0, from: None });
+        self.approach = Some(Approach { rw: *rw, search_id: None, category: self.category, points: [Wp::default(); 4], len: 0, from: None });
         // idle or flying the old approach: fly the new one from its first point, built from the present position
         // (route.js setApproach)
         let restart = !self.has_active() || self.active >= self.user.len();

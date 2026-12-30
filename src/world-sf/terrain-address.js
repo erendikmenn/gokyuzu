@@ -26,6 +26,16 @@ export function fieldBoxes(runways, margin) {
   });
 }
 
+// A country package can reuse complete airport models from a city. In
+// World those must sit on the same unsunk ground as in the original city.
+// Keep their pavement registered for half-grid and runway contact checks.
+export function fieldSurfaces(runways, country, cityBases) {
+  const paved = fieldBoxes(runways, 1000);
+  const fields = !country ? [] : !cityBases ? paved :
+    paved.filter((_,i) => !cityBases[runways.airports[i].icao?.toLowerCase()]);
+  return {paved,fields};
+}
+
 /** A coarse tile of the ground covered roads, car parks and taxiways of an airfield from a few hundred metres (up to 1 m
  *  at Bodrum). At the fields of the big map a tile that is not the finest is drawn lower by its error and a bit (fieldSink), so
  *  that no part of it stands above the pavement, and may be wrong by 4 mm per metre of distance; by 2 mm where the ground is

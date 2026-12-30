@@ -9,6 +9,7 @@ import '../core/dark-lights.js';   // (before the chunk is copied below)
 import { glintGLSL } from './sea.js';
 import { groundDepth, groundPass } from './environment-atmosphere.js';
 import { patchTerrainFragment } from './mapexp.js';
+import { fadeDepth } from './terrain-handoff.js';
 import { farGround } from './terrain-far.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
@@ -226,7 +227,7 @@ const PACIFIC = `    float coastX = vSfWorld.z > -21200.0 ? -11100.0 : -9700.0;
 // replaces <map_fragment>
 /** Between these the rock looks out of the snow: 1 - cos(slope), 32 to 39 degrees. */
 export const ROCK = [0.15, 0.22];
-const FRAG_MAP = /* glsl */`
+const FRAG_PHOTO = /* glsl */`
 {
   vec4 img = texture2D(uImg, vSfUv);
   // sharpen the 1 m coastline when magnified, keep coverage when minified
@@ -240,6 +241,9 @@ const FRAG_MAP = /* glsl */`
   float faceSlope = length(fn.xz) / max(abs(fn.y), 1e-3);
   float maxSlope = 0.2 + uTile.x * 0.035;
   a = max(a, smoothstep(maxSlope, maxSlope * 1.8, faceSlope));
+  // the foot of a seawall: 4 m down over one 5 m step, and where the shore runs across the grid every second triangle lies too flat for that rule and was
+  // water up the wall, a row of teeth (KSFO, before 28R). On the finest tiles what is above the sea and not level is land
+  if (uTile.x < 4.5 && vSfWorld.y < 6.0) a = max(a, smoothstep(0.03, 0.08, faceSlope) * smoothstep(0.05, 0.25, vSfWorld.y));
   }
   sfLandA = a;
   vec3 land = img.rgb * uLand.rgb;
@@ -247,11 +251,12 @@ const FRAG_MAP = /* glsl */`
   land = max(mix(vec3(l), land, uLand.a), 0.0);
   sfDist = length(vSfWorld - cameraPosition);
   vec2 sfGx = dFdx(vSfWorld.xz), sfGy = dFdy(vSfWorld.xz);   // in uniform control flow (see sfWaveSlope)
-  // close-range ground detail: fine grain + metre-scale variation break up the magnified 1 m photo
+`;
+const FRAG_LAND = FRAG_PHOTO + /* glsl */`  // close-range ground detail: fine grain + metre-scale variation break up the magnified 1 m photo
   float dfade = 1.0 - smoothstep(80.0, 600.0, sfDist);
-  if (SF_WATER >= 1 && dfade > 0.0) {
-    float g1 = texture2D(uDetailTex, vSfWorld.xz / 23.0).r;
-    float g2 = texture2D(uDetailTex, vSfWorld.xz / 97.0 + 0.31).g;
+  if (SF_WATER >= 1 && dfade > 0.0 && a > 0.0) {   // (open water: none of it would show)
+    float g1 = textureGrad(uDetailTex, vSfWorld.xz / 23.0, sfGx / 23.0, sfGy / 23.0).r;
+    float g2 = textureGrad(uDetailTex, vSfWorld.xz / 97.0 + 0.31, sfGx / 97.0, sfGy / 97.0).g;
     land *= 1.0 + ((g1 - 0.5) * 0.45 + (g2 - 0.5) * 0.35) * dfade;
   }
 #if defined(SF_GROUND_FAR) && SF_WATER >= 1
@@ -259,7 +264,7 @@ const FRAG_MAP = /* glsl */`
   // (clumps of 8 to 16 m, lit from the sun's side: the difference of two samples toward the sun), open land soft patches.
   // World xz at one scale, so nothing jumps when a finer tile arrives; mipmaps take it out where it is below a pixel
   float mfade = smoothstep(120.0, 500.0, sfDist) * (1.0 - smoothstep(4000.0, 7000.0, sfDist));
-  if (mfade > 0.0) {
+  if (mfade > 0.0 && a > 0.0) {
     vec2 mUv = SF_R1 * vSfWorld.xz / 430.0;
     vec3 m1 = textureGrad(uDetailTex, mUv, SF_R1 * sfGx / 430.0, SF_R1 * sfGy / 430.0).rgb - 0.5;
     float woods = smoothstep(0.10, 0.45, (2.0 * land.g - land.r - land.b) / max(2.0 * l, 1e-3)) * (1.0 - smoothstep(0.10, 0.22, l));
@@ -269,7 +274,8 @@ const FRAG_MAP = /* glsl */`
     land *= 1.0 + mfade * (1.0 - woods) * m1.b * vec3(0.05, 0.0, -0.06);
   }
 #endif
-#ifdef SF_SNOW
+`;
+const SPRING_SNOW = /* glsl */`#ifdef SF_SNOW
   // spring snow on the summits: from its line up, in patches, less on dark rock and woods
   if (vSfWorld.y > SF_SNOW - 770.0) {   // (nothing can be left of it below: noise up to 590, brightness 90, the fade 90)
     float above = vSfWorld.y - (SF_SNOW + ${snowRise.glsl('vSfWorld')}) + min(l - 0.12, 0.1) * 900.0;
@@ -292,7 +298,8 @@ const FRAG_MAP = /* glsl */`
     }
   }
 #endif
-
+`;
+const FRAG_WATER = /* glsl */`
   // water: skipped for pure-land fragments (sfLandA == 1: the colour below is mix(wcol, land, 1.0) = land, the normal,
   // roughness and specular mixes also take the land side), about 10 % of the GPU frame over land; debug views need it all
   vec3 wcol = vec3(0.0);
@@ -352,6 +359,8 @@ const FRAG_MAP = /* glsl */`
 }
 `;
 
+const FRAG_MAP = FRAG_LAND + SPRING_SNOW + FRAG_WATER;
+
 const FRAG_ROUGH = /* glsl */`
 float roughnessFactor = roughness;
 {
@@ -404,10 +413,12 @@ const LIGHTS_MAPS_LAND = THREE.ShaderChunk.lights_fragment_maps
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, clouds: null, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 7 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, clouds: null, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0, alpine: null };   // ground: [x, z] toward the sun = crowns and patches out to 7 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+/** The SF_WATER of a quality's `water`. */
+export const waterLevel = (w) => WATER_LEVEL[w] ?? 2;
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
-  const v = WATER_LEVEL[w] ?? 2;
+  const v = waterLevel(w);
   if (v === terrainMaterialState.water) return false;
   terrainMaterialState.water = v;
   return true;
@@ -428,32 +439,39 @@ export function depthInTwo(frag) {
   return out;
 }
 
-export function createTerrainMaterial(shared, tile, batch = null) {
+export function createTerrainMaterial(shared, tile, batch = null, state = terrainMaterialState) {
   const arr = !batch && !!tile.uImgArr;   // (WebGL only: the batch exists only there)
-  const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * mix(1.0, 0.064, uShoreSand) : dEnc.b;' : terrainMaterialState.ocean;
+  const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * mix(1.0, 0.064, uShoreSand) : dEnc.b;' : state.ocean;
   const m = groundPass(new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff }));
   m.name = 'sf-terrain';
-  m.defines = { SF_WATER: terrainMaterialState.water };
+  m.defines = { SF_WATER: state.water };
+  if (shared.uRegionView) m.defines.WORLD_REGION = 1;
   if (shared.uShoreBox) m.defines.SF_SHORE_INSET = 1;
   const local = !!shared.uExpOv0 && !shared.uExpOv1;
   if (local) m.defines.SF_LOCAL_GROUND = 1;
-  const exp = local ? 2 : terrainMaterialState.exp;
+  const exp = local ? 2 : state.exp;
   if (exp) m.defines.MAPEXP = exp;
-  const night = terrainMaterialState.night;
+  const night = state.night;
   if (night & 1) { m.defines.SF_NIGHT_LAND = 1; m.defines.SF_NIGHT_GAIN = night & 4 ? '0.55' : '0.25'; }
   if ((night & 9) === 9) m.defines.SF_NIGHT_STREETS = 1;
   if (night & 2) m.defines.SF_NIGHT_WATER = '0.5';
   if (night && shared.uNightInsets) m.defines.SF_NIGHT_ATLAS = 1;
-  const sea = terrainMaterialState.sea;
+  const sea = state.sea;
   if (sea) { m.defines.SF_SEA_ROUGH = sea.rough.toFixed(3); m.defines.SF_SEA_SKY = `vec3(${sea.sky.map((x) => x.toFixed(3)).join(',')})`; }
-  const { ground, snow } = terrainMaterialState;
+  const { snow, alpine } = state;
+  const ground = alpine?.atlas ? null : state.ground;
   if (ground) m.defines.SF_GROUND_FAR = 1;
   if (ground) m.defines.SF_GROUND_SUN = `vec2(${ground.map((x) => x.toFixed(4)).join(',')})`;
   if (snow) m.defines.SF_SNOW = snow.toFixed(1);
+  if (alpine) m.defines.SF_ALPINE = alpine.region;
+  if (alpine?.atlas) {
+    m.userData.atlas = alpine.atlas;
+    m.defines.SF_ATLAS = alpine.atlas.cap;
+  }
   if (batch) m.defines.SF_GEO_ROW = batch.row;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
-    sh.vertexShader = batch ? sh.vertexShader
+    sh.vertexShader = state.survey ? state.survey.vertex(sh.vertexShader) : batch ? sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS_B)
       .replace('#include <beginnormal_vertex>', NORMAL_B)
       .replace('#include <begin_vertex>', BEGIN_B)
@@ -461,9 +479,10 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = mix(parentY, transformed.y, uMorph);')
       .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_MAIN);
+    const map = alpine ? (alpine.atlas ? FRAG_PHOTO : FRAG_LAND) + alpine.land + FRAG_WATER : FRAG_MAP;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS + (night ? NIGHT_GROUND_PARS : ''))
-      .replace('#include <map_fragment>', ocean ? FRAG_MAP.replace(PACIFIC, ocean) : FRAG_MAP)
+      .replace('#include <map_fragment>', ocean ? map.replace(PACIFIC, ocean) : map)
       .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
@@ -473,12 +492,13 @@ export function createTerrainMaterial(shared, tile, batch = null) {
     if (shared.uDepthB) sh.fragmentShader = depthInTwo(sh.fragmentShader);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
     sh.fragmentShader = groundDepth(sh.fragmentShader);
-    if (terrainMaterialState.clouds) terrainMaterialState.clouds(sh);   // (the clouds' shade on the ground: cloud-ground.js; null = the text as it was)
+    if (state.clouds) state.clouds(sh);   // (the clouds' shade on the ground: cloud-ground.js; null = the text as it was)
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
     if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)
       sh.fragmentShader = sh.fragmentShader
         .replace('uniform sampler2D uImg;', 'uniform highp sampler2DArray uImgArr;\nuniform float uImgLayer;')
-        .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, uImgLayer))');
+        .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, uImgLayer))')
+        .replace('textureLod(uImg, vSfUv,', 'textureLod(uImgArr, vec3(vSfUv, uImgLayer),');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain array-layer mesh: uImg left in the fragment shader');
     }
     if (batch) {
@@ -487,20 +507,51 @@ export function createTerrainMaterial(shared, tile, batch = null) {
         .replace('uniform sampler2D uImg;', 'uniform highp sampler2DArray uImgArr;\nflat varying float vSfLayer;')
         .replace('uniform vec4 uTile;', 'flat varying vec4 vSfTile;\n#define uTile vSfTile\nvarying vec2 vSfGrid;\nuniform highp sampler2D uGeoN;')
         .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, vSfLayer))')
+        .replace('textureLod(uImg, vSfUv,', 'textureLod(uImgArr, vec3(vSfUv, vSfLayer),')
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin)
         .replace(/void main\(\) \{([^]*)$/, (_, body) => 'void main() {' + LIGHT_B + body.replace(/\bvNormal\b/g, 'sfVertexN').replace(/\bvSunVis\b/g, 'sfVertexSun'));
       if (!sh.fragmentShader.includes(LIGHT_B)) throw new Error('terrain batch: no main() in the fragment shader');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain batch: uImg left in the fragment shader');
     }
+    if (state.survey) state.survey.fragment(sh);
+    if (alpine) alpine.patch(sh, !!batch);
+    alpine?.worldSurvey?.patch(sh);
+    alpine?.lagoon?.patch(sh);
+    shared.nativeDetail?.patch(sh);
     if (shared.uSfAnchor) farGround(sh, !!batch);
+    // Regional imagery, coast distances and night maps are all in local
+    // metres. mvPosition has already cancelled the long-route translation
+    // in double precision. Recover the local point before sampling them.
+    if (shared.uRegionView) {
+      sh.vertexShader = 'uniform mat4 uRegionView;\nuniform float uSurfaceFade;\n' +
+        sh.vertexShader.replace(/vSfWorld = [^;]+;/, 'vSfWorld = (uRegionView * mvPosition).xyz;')
+          .replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\n' + fadeDepth);
+      sh.fragmentShader = 'uniform mat4 uRegionView;\n' + sh.fragmentShader
+        .replaceAll('cameraPosition - vSfWorld', 'uRegionView[3].xyz - vSfWorld')
+        .replaceAll('vSfWorld - cameraPosition', 'vSfWorld - uRegionView[3].xyz')
+        // Water, the half-grid normal atlas and the alpine relief are
+        // defined in survey axes. uRegionView maps the eye to that grid,
+        // so its transpose brings those normals back to the eye. Leave
+        // lighting, cloud shadows and the PBR view matrix in scene space.
+        .replace('viewMatrix * vec4(sfWaterN, 0.0)', 'vec4(sfWaterN, 0.0) * uRegionView')
+        .replace('viewMatrix * vec4(g.xyz * 255.0 - 128.0, 0.0)', 'vec4(g.xyz * 255.0 - 128.0, 0.0) * uRegionView')
+        .replace('mat3(viewMatrix) * sfRelief', 'sfRelief * mat3(uRegionView)')
+        .replaceAll(/vec4\(normalize\((vNormal|sfVertexN)\), 0\.0\) \* viewMatrix/g, 'uRegionView * vec4(normalize($1), 0.0)');
+    }
   };
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
   const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '') + (shared.uDepthB ? 'd' : '');
-  const sky = () => (terrainMaterialState.clouds ? 'c' : '');
-  const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
+  const sky = () => (state.clouds ? 'c' : '');
+  // The node graph also bakes in the alpine region and the mission's snow line.
+  const b = (batch ? 'b' + batch.row : arr ? 'a' : '') + (alpine ? 'h' + alpine.region + 'l' + snow : '') + (alpine?.atlas?.key || '') + (alpine?.lagoon ? 'lagoon1' : '') + (alpine?.worldSurvey ? 'world1' : '');
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky() : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky();
+  if (state.survey) {
+    const key = m.customProgramCacheKey;
+    m.customProgramCacheKey = () => key() + state.survey.key;
+  }
+  if (shared.nativeDetail) { const plain=m.customProgramCacheKey; m.customProgramCacheKey=()=>plain()+(shared.nativeDetail.night?'rn1':'rd1'); }
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
   if (shared.uSfAnchor) { const near = m.customProgramCacheKey; m.customProgramCacheKey = () => near() + 'f'; }   // (terrain-far.js: programs of their own)

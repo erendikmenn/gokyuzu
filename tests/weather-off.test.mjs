@@ -12,7 +12,11 @@ import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { normalizeWeather } from '../src/flight/weather.js';
 
-const FILE = new URL('./weather-off.json', import.meta.url), write = process.argv.includes('--write');
+// Apple silicon with Node 22 uses different last bits for V8 math.
+// Its separate reference is from 771aac46, recorded with Node 22.24.0.
+const apple22 = process.platform === 'darwin' && process.arch === 'arm64' && process.versions.node.startsWith('22.');
+const FILE = new URL(apple22 ? './fixtures/weather-off-darwin-arm64-node22.json' : './weather-off.json', import.meta.url);
+const write = process.argv.includes('--write');
 const IDS = ['a320neo', 'b737', 'f16', 'f22', 'f35', 'f4', 'nf5', 'kaan', 'uh60'], HZ = 60;
 const world = {
   getGroundHeight: (x, z) => 3 + (Math.abs(x) > 60 ? 12 * (1 - Math.cos((Math.abs(x) - 60) / 900)) : 0) + (z < -9000 ? (-9000 - z) * 0.01 : 0),

@@ -2,8 +2,8 @@
 
 Status: the fixed-wing models (`src/flight/fixedwing*.js`, `failures.js`), the UH-60 helicopter
 (`helicopter*.js`, AFCS included), the assist layer (`assist.js`) and route / LNAV (`src/nav`) are ported to Rust
-and packaged as WASM. The package is **not wired into the game**: nothing under `src/` imports it. A host can load it
-behind a flag (see "Game-side adapter" below).
+and packaged as WASM. The game uses JS by default and loads the Rust core on demand with `?fdm=wasm`
+(see "Game-side adapter" below).
 
 Physics did not change. The port reproduces the JS models operation by operation, and a parity harness proves this
 (below). Wind and span aerodynamics stay out until the user approves them.
@@ -130,7 +130,14 @@ are preallocated `f64` blocks inside the handle.
 - `gk_fw_new(specPtr, specLen, contactsPtr, contactsLen, seed) → handle` (rig contacts JSON, null/0 = spec.contacts; `gk_he_new` the same), `gk_fw_free`, `gk_alloc` / `gk_free` (spec / contacts / runway JSON / strings, not per step)
 - `gk_fw_visual(h) → ptr`: getVisualState() into the visual block (`fw_vis`, 58 f64), once per frame; the state block (`fw_slot`, 259 f64) carries the v2 readouts (failure readouts, vSpeeds, hydraulics, failInfo, per-engine values), then `failures.random`, `failures.active` per kind and the rest of the assist readouts (`ASSIST2`), after the route slots; `TD_SNAP` (13) / `CRASH_WARN` hold the readouts at the last touchdown emit and the warnings at the crash emit (the core's `EmitSnap`), so the adapter shows the touchdown / crash handlers the model as the JS ones see it mid-step; `ROUTE_DYN` (11) the attached route's sequencing state (version, seq, active, finished, origin, px / pz / ptrack / pValid)
 - `gk_fw_ap_set(h, altitude, heading, speed)` (NaN = unchanged): autopilot target writes (src/sim/commands.js apTargets)
-- `gk_fw_set_world(h, present, capBits, runwaysPtr, runwaysLen)`
+- `gk_fw_nav_target_state(h, out8)` reads the last applied waypoint id (−1 if absent), sequence, route version,
+  altitude, IAS, Mach, automatic flag and pilot's IAS request into eight f64 on save. Only the targets go to disk.
+- `gk_fw_restore_nav_targets(h, altitude, speed, request, lever) → 0/1` restores the current leg after NAV engagement.
+  In both calls a NaN request means route speed. The fixed-size per-frame state block stays unchanged.
+- `gk_fw_set_world_ends(h, present, capBits, ptr, n)` takes `n` f64 values in rows of 18, one per live runway end.
+  The first value is a stable object key. The core uses it to remap active selections when slots change.
+- `gk_fw_route_search(h, key, slot)` sets the live slot for a selected runway name (−1 when absent).
+  NAV keeps the plan's own end even if a different object of the same name appears.
 - `gk_fw_reset(h, x, z, heading, altitude, speed, mass, fuel, flapIndex, gearDown, throttle, vs, approach, bank, parkingBrake)`
 - `gk_fw_step(h, dt, pitch, roll, yaw, throttle, brake)`
 - `gk_fw_command(h, actionCode) → i32`, `gk_fw_inject(h, kind, index, restartable, cause, delay, alternate, random, systems*, which*, mode*) → 0/1`, `gk_fw_clear(h, kind)`
@@ -156,9 +163,10 @@ are preallocated `f64` blocks inside the handle.
   (the page's Route as it stands, `route::load_slot` buffer: header, then the user and approach waypoints; into the
   attached route, else the held one; the LNAV state stays, it sees the edit through `version` as in JS; the approach
   end's id is the host's: wasm-model.js gives the bound world's index, or for an end the world lacks a per-object id
-  from 2^31 up, so the autopilot's re-arm test `ap.app != rw.id` matches JS's object test; the end itself travels
-  whole, 17 values ending with `gsTan`, so an off-world end keeps its own glide path). The NAV block in the state
-  (FW 79..111, HE 71..103) carries lnav.js `out` and the route header every call.
+  from 2^31 up. Fixed-wing routeLoad resolves independent high IDs with the same offWorldId(rw)
+  allocator as the streamed survey, so the autopilot's re-arm test `ap.app != rw.id` matches JS's object test; the end itself travels
+  whole, 18 values including the id and ending with `gsTan` and `slope`, so an off-world end keeps its own glide path).
+  The NAV block in the state (FW 79..111, HE 71..103) carries lnav.js `out` and the route header every call.
 
 The span is written through the pointer passed with `gk_span`, never behind a live `&mut`.
 
@@ -254,7 +262,10 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
    These map one to one onto `composeQueries` (src/sim/world-query.js): `getGroundHeight`, `isWater`, `isOnRunway`,
    `hitTest`, `getObstacleSpan`, `getObstacleHeight`. The page world and the worker's world mirror both provide
    them. `hitTest` objects go through a handle table (the host's `RefTable` fits) and come back as `crashHit`.
-   Runways go in once per map as JSON (`gk_*_set_world`).
+   Fixed wing sends the numeric `runwayEnds` table on binding and on survey changes, including in-place edits
+   and non-enumerable `nearby` arrivals. A refresh preserves route sequencing without reloading the waypoints.
+   If the selected runway leaves the list, assist uses its object key to report the same name on `landed`.
+   Helicopters still use `gk_he_set_world` with JSON.
 3. **Reads.** Getters over the state block, cached per step: scalars direct; `position` / `quaternion` / `velocity`
    as THREE objects updated in place after each `step`; enum codes → strings through the adapter's tables
    (`ASSIST_*`, `WARN_NAMES` / `HE_WARN_NAMES`, autopilot modes, autobrake 1000 / 1001); `warnings` as an object
@@ -323,6 +334,11 @@ factories (`src/flight/wasm-load.js`, imported only with the flag) or to the wor
 `window.__game.fdm` (main.js's `state`) says which model runs (`'wasm'` / `'js'`, also `'js'` without the flag; unset
 until the first aircraft is built), and `__game.fdmReason` (a string) why it is not the one asked for.
 
+- **Compatibility.** Before instantiation, `loadFdmWasm` requires both `gk_fw_set_world_ends` and
+  `gk_fw_route_search` as functions. If either is missing, both hosts fall back to JS and report the missing
+  export. This also covers the dev server and the hashed core in the private staging build.
+  `GK_FDM=wasm node tests/wasm-runway-refresh.test.mjs` checks the current core and masks exports in memory
+  to test rejection and the worker's JS fallback.
 - **Fallback.** A missing or broken .wasm (a network or HTTP error: the HTTP message names the build command; a 10 s
   timeout where `AbortSignal.timeout` exists; a compile error), an in-thread instantiate or adapter import that
   failed, a model the core will not build (a refused spec, or a trap in its constructor), a worker that cannot use the

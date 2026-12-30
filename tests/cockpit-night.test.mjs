@@ -77,6 +77,41 @@ test('the lamps hang where they say: in the cabin, under the eye or beside it; e
   }
 });
 
+test('the short sum of the lamps is the plain one: each lamp by itself, at places and normals all over the cabin', async () => {
+  const { NIGHT: UH60 } = await import('../src/aircraft/uh60/night.js');
+  const clamp = (x, a, b) => Math.min(Math.max(x, a), b), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // lamp by lamp, as the look describes it
+  const plain = (lamps, P, M) => lamps.reduce((sum, { from, to = from, down = [0, -1, 0], color, power, size = .1, both = false, mid = 0, spot = null }) => {
+    const fold = both && P[0] < mid, q = fold ? [2 * mid - P[0], P[1], P[2]] : P, n = fold ? [-M[0], M[1], M[2]] : M, d = [0, 1, 2].map((i) => clamp(q[i], Math.min(from[i], to[i]), Math.max(from[i], to[i])) - q[i]);
+    const r = dot(d, d) + 1e-5, l = d.map((x) => x / Math.sqrt(r)), c = -dot(l, down) / Math.hypot(...down), t = spot && clamp((c - spot[0]) / (spot[1] - spot[0]), 0, 1);
+    return sum.map((x, i) => x + color[i] * power * Math.max(dot(n, l), 0) * (spot ? t * t * (3 - 2 * t) : Math.max(c, 0)) / (r + size * size));
+  }, [0, 0, 0]);
+  // the shader's own lines, read as JavaScript
+  const short = (lamps) => {
+    const code = nightCode({ id: 'x', lamps }, false).light, body = code.slice(code.indexOf('float ckS0'), code.indexOf('vec3 ckLight')).replace(/\bfloat /g, 'let '), sums = [...code.match(/vec3 ckLight = (.*);/)[1].matchAll(/ckS(\d) \* vec3\( (.*?) \)/g)].map((m) => m[2].split(',').map(Number));
+    const run = new Function('ckP', 'ckM', 'clamp', 'max', 'abs', 'inversesqrt', 'smoothstep', `${body}\nreturn [ ${sums.map((_, i) => `ckS${i}`)} ];`), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    return ([x, y, z], [a, b, c]) => run({ x, y, z }, { x: a, y: b, z: c }, clamp, Math.max, Math.abs, (v) => 1 / Math.sqrt(v), smooth).reduce((sum, s, i) => sum.map((v, k) => v + s * sums[i][k]), [0, 0, 0]);
+  };
+  let seed = 11; const rnd = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * seed / 2147483647; };
+  for (const [id, look] of Object.entries({ ...LOOKS, uh60: UH60 })) {
+    const sum = short(look.lamps); let lit = 0;
+    for (let i = 0; i < 3000; i++) {
+      const P = [rnd(-1.6, 1.6), rnd(-1, .6), rnd(-1, .5)], v = [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], k = Math.hypot(...v), M = v.map((x) => x / k), a = plain(look.lamps, P, M), b = sum(P, M); lit += a[1] > 1e-3;
+      for (const c of [0, 1, 2]) assert.ok(Math.abs(a[c] - b[c]) < 1e-5 + 1e-3 * a[c], `${id} at ${P}: ${a} is ${b}`);
+    }
+    assert.ok(lit > 300, id);
+  }
+  // both edges of the print, whichever kind of panel the aircraft has: some triangles of the 737 cross a box's edge
+  for (const look of [F4, F22, B737]) assert.match(nightCode(look, true).light, /vec2 ckRim = vCkInk < 1\.5 \? vec2\([^?:]*\) : vec2\(/);
+});
+
+test('the place in the cabin is worked out once for a picture, not for every part drawn', () => {
+  const { cabin, mats, rig } = cockpit(); nightCockpit(cabin, rig, F4); const sh = compiled(mats.panel), cam = new THREE.PerspectiveCamera(), renderer = { info: { render: { frame: 1 } } }, at = () => sh.uniforms.uCkView.value.elements[12];
+  rig.object.updateMatrixWorld(true); mats.panel.onBeforeRender(renderer, null, cam); const first = at(); cam.position.x = 5; cam.updateMatrixWorld(true);
+  mats.crew.onBeforeRender(renderer, null, cam); assert.equal(at(), first, 'the same picture'); renderer.info.render.frame = 2; mats.crew.onBeforeRender(renderer, null, cam); assert.ok(Math.abs(at() - first - 5) < 1e-9, 'the next one');
+  const full = { object: new THREE.Group(), eye: { pilot: new THREE.Vector3(1.1, 1.2, -5) } }; nightCockpit(cabin, full, F4); mats.panel.onBeforeRender(renderer, null, cam); assert.ok(Math.abs(at() - first - 4) < 1e-9, 'another aircraft around it in the same picture');
+});
+
 test('a material with a colour of its own at night, lettering brighter or weaker than the rest', () => {
   const glow = nightCode(F35, false, 'glow'), other = nightCode(F35, false, 'shell'); assert.match(glow.light, /mix\( totalEmissiveRadiance, vec3\(/); assert.doesNotMatch(other.light, /mix\( totalEmissiveRadiance/);
   assert.match(nightCode(B737, true).vertex, /vCkInk = 2\.075;/, '1.6 times as bright: an eighth of the difference above its kind'); assert.match(nightCode(B737, true).light, /1\.0 \+ 8\.0 \* \( vCkInk - floor\( vCkInk \+ 0\.5 \) \)/);

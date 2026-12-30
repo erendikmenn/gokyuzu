@@ -11,6 +11,7 @@ import re
 import sys
 import tempfile
 import types
+import unittest
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -241,4 +242,7 @@ for name, ok, detail in results:
     failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {name:<110} {'' if ok else detail}")
 print(f'\n{len(results) - failed}/{len(results)} passed' + (f', {failed} FAILED' if failed else ''))
-sys.exit(1 if failed else 0)
+# This script is the gameplay report entry point used by tests/analytics-report.test.mjs.
+legs = unittest.defaultTestLoader.loadTestsFromName('test_report_legs')
+leg_result = unittest.TextTestRunner(verbosity=2).run(legs)
+sys.exit(1 if failed or not leg_result.wasSuccessful() else 0)

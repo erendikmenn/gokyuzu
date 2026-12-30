@@ -1,6 +1,7 @@
 // Web Worker entry of the worker SimHost (?sim=worker; src/sim/worker-host.js is the page side, src/sim/worker-core.js
 // the simulation side). The flight models import "three" and module workers have no import map: the dev server
 // (tools/serve.mjs) serves this file bundled as /src/sim/worker.bundle.js.
+import '../core/old-browsers.js';   // (first)
 import { createSimWorker } from './worker-core.js';
 
 // static imports a bundler can follow (= schema.js AIRCRAFT_IDS)

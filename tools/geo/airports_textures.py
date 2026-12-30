@@ -119,6 +119,11 @@ def blur(a, r):
     return np.asarray(img.filter(ImageFilter.GaussianBlur(r)), np.float32) / 255
 
 
+def wrapped(fn, a, pad=16):
+    """fn on the tile with its neighbours round it, so that its result fits at the edges as well."""
+    return fn(np.pad(a, pad, mode='wrap'))[..., pad:-pad, pad:-pad]
+
+
 def main():
     N = 2048
     # ---------------- runway asphalt (grooved). v (rows) = along runway, 8 m -> 3.9 mm/px
@@ -231,8 +236,7 @@ def main():
     # ---------------- detail normal map (2 m tile, 512 px -> 4 mm)
     D = 512
     hgt = 0.6 * field(D, beta=0.9, fmin=30) + 0.9 * speckles(D, D * D // 60, 0.8, 2.2)
-    hgt = blur(np.clip(hgt * 0.25 + 0.5, 0, 1), 0.7)
-    gy, gx = np.gradient(hgt)
+    gy, gx = wrapped(lambda a: np.stack(np.gradient(blur(a, 0.7))), np.clip(hgt * 0.25 + 0.5, 0, 1))
     k = 6.0
     nx, ny, nz = -gx * k, -gy * k, np.ones_like(hgt)
     ln = np.sqrt(nx * nx + ny * ny + nz * nz)

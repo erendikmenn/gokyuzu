@@ -1,11 +1,12 @@
 // The puff of fuel that escapes when the nozzle leaves the receptacle: a few crossed streaks torn back by the airflow,
 // gone in about a second. Two small meshes and one soft texture, made when the first boom connects.
 import * as THREE from 'three';
+import { uploadContext } from '../core/canvas-upload.js';
 
 function texture() {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 256;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);   // (on Windows the card compiled a program of its own for these small gradients: 130 ms, in the frame that called the tanker)
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 260; i++) {

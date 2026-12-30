@@ -8,6 +8,7 @@
 // Text templates use {Label} for an inline key chip (rendered by richText() in util.js), e.g. "{X} tuşunu basılı tut".
 // Flags: k.kb (keyboard: digit presets such as {9} exist), k.pad (gamepad), k.touch (on-screen controls).
 import { IS_MAC } from '../core/platform.js';
+import { pitchInverted } from '../core/settings.js';
 
 const KB = {
   thrUp: IS_MAC ? 'Shift' : 'X', thrDown: 'Z',
@@ -58,28 +59,36 @@ function touchHold(cat) {
   };
 }
 
+// with the nose control turned round (settings) the other key raises it
+const TURNED = { pitchUp: 'pitchDown', pitchDown: 'pitchUp' };
+const real = (a) => (TURNED[a] && pitchInverted() ? TURNED[a] : a);
+
 function build(device, cat) {
   const pad = device === 'pad', touch = device === 'touch';
   const L = touch ? touchLabels(cat) : pad ? PAD : KB;
   const HOLD = touch ? touchHold(cat) : PAD_HOLD;
+  const name = (a) => { a = real(a); return a === 'pitch' && !pad && !touch && pitchInverted() ? `${KB.pitchUp} / ${KB.pitchDown}` : touch ? (a in L ? L[a] : a) : L[a] ?? KB[a] ?? a; };
   const k = {
     device, pad, touch, kb: !pad && !touch, mac: IS_MAC,
+    get inverted() { return pitchInverted(); },
     /** Chip label(s) for an action ("X", "Shift / Z", "D-pad ↑", "TAKIM"). */
-    label: (a) => (touch ? (a in L ? L[a] : a) : L[a] ?? KB[a] ?? a),
+    label: name,
     /** "{X} tuşunu basılı tut" / "{RT} tetiğini basılı tut" / "sol çubuğu geri çek" / "gaz sürgüsünü yukarı it". */
     hold(a) {
+      a = real(a);
       if (touch) return HOLD[a] || `{${L[a] ?? a}} düğmesini basılı tut`;
       if (pad) return PAD_HOLD[a] || `{${L[a]}} düğmesini basılı tut`;
       return `${orList(L[a])} tuşunu basılı tut`;
     },
     /** "{G} tuşuna bas" / "{D-pad ↑} düğmesine bas" / "{TAKIM} düğmesine dokun". */
     press(a) {
+      a = real(a);
       if (touch) return HOLD[a] || `{${L[a] ?? a}} düğmesine dokun`;
       if (pad) return PAD_PRESS[a] || PAD_HOLD[a] || `{${L[a]}} düğmesine bas`;
       return `${orList(L[a])} tuşuna bas`;
     },
     /** Inline chip(s) for an action: "{X}" or "{B} / {Boşluk}". */
-    chip: (a) => chipList(touch ? (a in L ? L[a] : a) : L[a] ?? KB[a] ?? a),
+    chip: (a) => chipList(name(a)),
   };
   return k;
 }

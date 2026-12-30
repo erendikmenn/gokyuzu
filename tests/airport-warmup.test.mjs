@@ -56,6 +56,12 @@ for (let i = 0; i < 10; i++) warm.step();
 assert.equal(uploads.length, 3, 'deduplicate ground maps and skip unavailable images');
 assert.equal(links.length, 4);
 assert.ok(!('visible' in apt.lights), 'warm-up must not change layer visibility');
+{ // the wait for a program has an end (index.js precompile): one that is not linked by then is not asked for anything, the page would stand still for it
+  let ready = false, asked = 0; const slow = { ...renderer, properties: { get: () => ({ currentProgram: { isReady: () => ready, getUniforms() { asked++; } } }) } }, w = createAirportWarmup({ ...ctx, renderer: slow, precompile: async () => {} });
+  const one = () => ({ ground: { children: [{ material: { userData: {} } }] }, lights: { material: {} }, pools: null, structs: { children: [] } });
+  w.enqueue(one()); w.step(); await new Promise(r => setImmediate(r)); assert.equal(asked, 0, 'not linked: left alone');
+  ready = true; w.enqueue(one()); w.step(); await new Promise(r => setImmediate(r)); assert.ok(asked > 0);
+}
 
 const night = [];
 const phone = createAirportWarmup({ ...ctx, nightK: 1, quality: { gpuBudgetMB: 900 },

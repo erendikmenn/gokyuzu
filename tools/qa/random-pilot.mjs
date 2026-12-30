@@ -56,11 +56,12 @@ const inPage = () => {
   const tick = () => { W.frames++; W.last = performance.now(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   const none = (v) => typeof v === 'number' && Number.isNaN(v), SAYS_NONE = new Set(['nav', 'route', 'fms']);   // (in these NaN is a value: no limit set)
+  const SAYS_NONE_AT = /\.(navAlt|_ctl\.collective)$/;   // (the helicopter: no height from the route; the hold does not move the collective)
   /** Names of the values that are no number, two levels deep. */
   const scan = (o, name, depth) => {
     if (!o || typeof o !== 'object') return;
     if (ArrayBuffer.isView(o) || Array.isArray(o)) { for (let i = 0; i < Math.min(o.length, 64); i++) if (none(o[i])) { W.bad.add(`${name}[]`); break; } return; }
-    for (const k of Object.keys(o)) { let v; try { v = o[k]; } catch { continue; } if (SAYS_NONE.has(k)) continue; if (none(v)) W.bad.add(`${name}.${k}`); else if (depth && v && typeof v === 'object' && !v.isObject3D && !(v instanceof Node)) scan(v, `${name}.${k}`, depth - 1); }
+    for (const k of Object.keys(o)) { let v; try { v = o[k]; } catch { continue; } if (SAYS_NONE.has(k)) continue; if (none(v)) { if (!SAYS_NONE_AT.test(`${name}.${k}`)) W.bad.add(`${name}.${k}`); } else if (depth && v && typeof v === 'object' && !v.isObject3D && !(v instanceof Node)) scan(v, `${name}.${k}`, depth - 1); }
   };
   /** The things one may press just now, in the order of the page. */
   const buttons = () => [...document.querySelectorAll('button, a[href], [role="button"], [role="tab"], [role="radio"], [role="menuitem"], input, select, summary, canvas[tabindex]')].filter((e) => {

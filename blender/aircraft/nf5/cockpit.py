@@ -678,7 +678,7 @@ def cull(obj):
     The controls move, so they are only asked for their direction, with a margin."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
-    heads = [Vector(G.bl(EYE[0] + DS + a, b, EYE[2] + DZ + c)) for a, b, c in ((0, 0, 0), (-.12, 0, 0), (.04, 0, 0), (0, .11, 0), (0, -.11, 0), (0, 0, .07), (0, 0, -.09), (-.10, .09, -.05), (-.10, -.09, -.05))]
+    heads = [Vector(G.bl(EYE[0] + DS + a, b, EYE[2] + DZ + c)) for a, b, c in ((0, 0, 0), (.10, .13, 0), (.10, -.13, 0), (.19, .16, 0), (.19, -.16, 0), (-.12, 0, 0), (.04, 0, 0), (0, .11, 0), (0, -.11, 0), (0, 0, .07), (0, 0, -.09), (-.10, .09, -.05), (-.10, -.09, -.05))]
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     layer = bm.faces.layers.int['node']

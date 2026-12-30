@@ -124,7 +124,14 @@ interface Layer {
 }
 // ctx passed to every factory:
 // { scene, renderer, camera, loader /* src/core/assets.js */, terrain /* after W1 is created */, runways, landmarks, region, focus: {x,z} }
+// Optional in World mode only, supplied by src/maps/world/region-stream.js:
+// regionView?: { value: THREE.Matrix4 }  // camera-to-region transform for the current frame
+// regionBlend?: { value: number }       // shared uSurfaceFade, 0 = globe, 1 = local survey
 ```
+When `regionView` is present, `createTerrain` shares the globe's `regionBlend` uniform by reference for
+depth alignment. The globe updates its value on each frame. If the uniform is absent, the local weight
+defaults to 1. Standalone maps omit both fields and keep the original projection and depth.
+
 The lead's World exposes: `getGroundHeight(x,z)`, `isWater`, `isOnRunway(x,z)`, `runways`, `getObstacleHeight(x,z)`,
 `hitTest(x,y,z,r)`, `sunDirection`, `update(dt,camera)`, `ready`.
 Runways: terrain flattens each runway rectangle (+ 60 m shoulders, smooth blend) to the runway's `elevation`; W4 draws the
@@ -170,7 +177,7 @@ max), wingtip vortex/condensation optional.
 
 #### 6.2.1 Detailed cockpit as a second GLB (wave 6)
 
-The game starts in the chase view, so the detailed interior is streamed after the exterior instead of delaying the start.
+Chase view can start while the detailed interior streams. The host may overlap the two downloads on the desktop paths below.
 
 ```js
 // model.js (additions; both optional; without cockpitUrl everything behaves as before)
@@ -190,8 +197,11 @@ interface Rig {
   meshes listed in `model.displays`.
 - The rig: `setView('cockpit')` shows `interior` (when attached) and hides `interior_lite`; `setView('exterior')` does the
   reverse. Before attach, the cockpit view shows `interior_lite`.
-- The host (main.js, dev/aircraft.html) loads the cockpit GLB right after the exterior, calls `rig.attachCockpit(scene)`, sets
-  shadows on the new meshes and binds the displays; it waits for it before the first frame only if the start view is cockpit.
+- The host normally requests the cockpit after the exterior. In main.js, full airliners on hardware D3D11 Chromium and
+  the A350 on Apple Silicon desktop Chromium can start both requests together. This applies only to eager desktop
+  loads with Data Saver off. Mobile, stand-in starts and lazy cockpit loads keep their existing policy.
+- The rig receives the detailed cockpit through `rig.attachCockpit(scene)` after the body is ready. The host configures
+  shadows and binds the displays. Only an initial cockpit view may wait for the detailed deck before its first frame.
 - Budgets: exterior GLB ≤ 10 MB, cockpit GLB ≤ 12 MB (Draco on; textures JPEG where no alpha, ≤ 4096², prefer 2048 atlases),
   cockpit ≤ 400k triangles. Bake ambient occlusion / soft interior lighting into the cockpit's color textures (cheap realism).
 
@@ -232,6 +242,23 @@ Model-only action `unlimitedFuel` (JS and the Rust core: `Action::UnlimitedFuel`
 no fuel burn until the next `reset` (fuel and mass stay; fuel flow is still reported); returns `true`. main.js sends it
 through `FlightView.setUnlimitedFuel(on)` (src/sim/view.js), which sends it again after every reset.
 
+Fixed-wing long-haul saves (v1) keep `ap.speed` as the effective IAS in m/s. In NAV, `ap.selected` is a boolean.
+Only a true value carries `ap.speedRequest`, the pilot's IAS before temporary limits. Older records omit both
+fields and follow the route speed, including Mach conversion. The saved altitude and any selected IAS apply
+to the current leg. Sequencing and edits to the active targets retain their normal priority in JS and WASM.
+
+An airliner can also retain `ap.holdSpeed` in m/s when a temporary limit hides the IAS that HDG should hold.
+It is mutually exclusive with `ap.speedRequest`. It is valid in HDG, or on the last managed NAV leg without
+an approach in case the first sample after restore sequences to HDG. Only HDG applies it. The request must
+be finite, at least 20 m/s and below VMO. Records without this optional value remain valid.
+
+World airport lookups try the saved pair and then the previous record of the same flight when available.
+The first lookup has six seconds of the shared eight-second window when there is a backup. A late result
+cannot replace the accepted grid. The subsequent terrain warm-up has its own shared window. During cruise
+a transient coverage gap pauses acceleration for up to eight seconds. The safety check requires a further
+1.5 seconds of uninterrupted clearance before the first step, then 0.5 seconds per step. A manual input,
+a physical warning, an edit to the route or a further coverage gap during acceleration cancels recovery.
+
 Specs (`spec.js`, default export) carry everything the physics needs — real published data where available (masses,
 wing area, span, thrust incl. AB, max speeds, stall speeds per flap setting, gear geometry defaults used when the rig
 provides no contacts) plus `id`, `category: 'fighter'|'airliner'|'helicopter'`, `name`, `engines` count, `abDetent`,
@@ -254,6 +281,7 @@ export function createAudioSystem({ camera }): AudioSystem
 interface AudioSystem {
   start(): void;                       // on the first user click
   muted: boolean; setMuted(m): void;
+  readonly radioVoiceGain: number;       // (master * voice)^2 for full voice, zero for restricted callouts
   setPaused(p, source = 'user'): void;  // silent while any source holds ('user' = the pause screen, 'mission' = a mission card)
   loadAircraft(id: string): Promise<void>;   // assets/audio/<id>/*.wav + profile src/audio/profiles/<id>.js
   update(dt, flight, { view: 'cockpit'|'exterior', aircraftObject, camera }): void;  // detects gear/flap/canopy/AB transitions itself
@@ -271,7 +299,9 @@ export function createMenu(container, { aircraft /* registry entries */, spawns 
 //  (Günün inişi, Haftanın görevi); with unlimited fuel src/missions/ff-runtime.js runs no challenge: no personal best,
 //  nothing submitted, its panel says "Sınırsız yakıt: skor kaydedilmez")
 export function createLoadingScreen(container): { setProgress(p /*0..1*/, text), hide() }
-export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
+export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view, taxiReturn? } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
+// taxiReturn is true while ground ops holds a suspended trip after manual takeover.
+// Keep the ground controls visible during the handover. Only ground ops can grant clearance.
 // (the HUD is created before the world exists: take the world from info.world on update; build the minimap lazily)
 export function createCameraRig(camera, dom, world /* proxy with getGroundHeight until the world is loaded */): {
   setAircraft(rig, def): void; mode; view /* 'cockpit'|'exterior' */; next(): string; prev(): string; toggleView(): string;
@@ -388,8 +418,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
     `hr` = never), `lr` why the boom last let go (low · high · left · right · far · close · speed · touch), and after a crash into
     the tanker `hit` hull · boom with `vr` the speed relative to it, kt (0-10 · 10-30 · 30-60 · 60+). `no` = the player asked
     and could not have it, `why` (src/refuel/refusals.js): ac the aircraft cannot take fuel · ground · low (below 80 m) ·
-    mission (a mission, a dogfight or a followed challenge) · wait (the refuelling itself is still loading) · load (it or its
-    tanker could not be loaded); each reason once a flight, however often it is asked for. ac, ground, low and wait come from the key (F2):
+    mission (a mission, a dogfight or a followed challenge) · load (the refuelling or its tanker could not be loaded); each reason
+    once a flight, however often it is asked for. Builds before the third package of 24 Dec 2026 also sent wait (the refuelling itself was still
+    loading): the call is kept now and answered when it is there, so fewer refusals are no change of the players. ac, ground and low come from the key (F2):
     the touch button is not shown there, but it is while a challenge is followed. A call cancelled while its tanker loads
     sends nothing. The paint is `lv` of `fly` (flight summary fields below); it cannot change during a flight.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.

@@ -2,7 +2,7 @@
 // The symbology is conformal when the canvas spans `fovDeg` degrees vertically at the pilot's eye (opts.fovDeg, default
 // 26° F-16 / 30° F-22) and the nose boresight sits at `boresight` (fraction of the height from the top; default 0.30 / 0.33).
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT } from './core.js';
-import { STEERPOINTS, steerpoint, bearingTo, distTo, ilsFor } from './nav.js';
+import { steerpoints, bearingTo, distTo, ilsFor } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 import { Quaternion, Euler, Vector3 } from 'three';
 
@@ -84,8 +84,7 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     if (ox) g.translate(ox, 0);
     g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 3.4; g.lineCap = 'round';
     g.font = font(30);
-    const sp = steerpoint(ctx.flight, S.x, S.z);
-    const stpt = STEERPOINTS[sp.i];
+    const sp = steerpoints(ctx.flight, S, ctx.world), stpt = sp.list[sp.i];
     const brg = bearingTo(S.x, S.z, stpt.x, stpt.z), dist = distTo(S.x, S.z, stpt.x, stpt.z);
     if (S.newFlight) st.maxG = 1;
     if (!S.onGround) st.maxG = Math.max(st.maxG, S.g);
@@ -254,7 +253,11 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
 export function calibrateHud(THREE, mesh, eye, root = null) {
   try {
     (root || mesh).updateWorldMatrix(true, true);
-    const box = new THREE.Box3().setFromObject(mesh);
+    // measured in the aircraft's own axes: a cockpit is put in while the aircraft stands or flies anywhere, and the glass in the world's axes was
+    // as wide as its heading made it (1.17 to 1.60 of its height), the symbols beside what they mark
+    const own = root ? root.matrixWorld.clone().invert() : new THREE.Matrix4();
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const box = mesh.geometry.boundingBox.clone().applyMatrix4(own.clone().multiply(mesh.matrixWorld));
     const eyeW = root ? eye.clone().applyMatrix4(root.matrixWorld) : eye.clone();
     const q = new THREE.Quaternion(); if (root) root.getWorldQuaternion(q);
     const rc = new THREE.Raycaster();
@@ -262,6 +265,7 @@ export function calibrateHud(THREE, mesh, eye, root = null) {
       const e = elev * Math.PI / 180, a = az * Math.PI / 180;
       rc.set(eyeW, new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).applyQuaternion(q));
       const h = rc.intersectObject(mesh, false)[0];
+      if (h) h.point.applyMatrix4(own);
       return h ? { fy: (box.max.y - h.point.y) / (box.max.y - box.min.y), fx: (h.point.x - box.min.x) / (box.max.x - box.min.x) } : null;
     };
     const b = hit(0), lo = hit(-8), side = hit(0, 5);

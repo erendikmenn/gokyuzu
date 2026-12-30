@@ -159,7 +159,7 @@ export const SCENARIOS = {
       }
       if (spec.id === 'b737') {
         op('climb', 3, () => { f.engines[1].failed = false; f.brakes = f.gear = 0; P.air(110, 900); P.power(0.6); });
-        op('trim', 5, (k) => { f.elevator = k < 0.35 || (k > 0.55 && k < 1) ? 0.08 : 0; });
+        op('trim', 5, (k) => { f.trim = 0.3 * (Math.min(k, 0.35) + Math.max(0, k - 0.55)); });
       }
     }
     return { flight: f, dur: T + 0.5, segs, marks: segs.map((s) => ({ t: s.t0, id: s.id })), at(t, dt, cam, audio) {

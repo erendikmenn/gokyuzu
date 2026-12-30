@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
+import { receiverFor } from '../src/refuel/receivers.js';
 
 const built = existsSync(new URL('../assets/audio/', import.meta.url));   // (assets/ is not in git)
 if (!built) console.log('SKIP the sound files the profiles and the weather name: no assets/audio');
@@ -22,6 +23,9 @@ for (const id of AIRCRAFT_IDS) {
   }
   if (built) for (const file of Object.values(p.shots)) assert.ok(manifest[file]?.m4a, `${id}: ${file} is not in the manifest`);
   assert.equal(new Set(p.layers.map((l) => l.id)).size, p.layers.length, id + ' layer names');
+
+  const boom = [p.shots.refuelLatch, p.shots.refuelRelease, p.layers.find((l) => l.id === 'refuel_flow')].filter(Boolean).length;
+  assert.equal(boom, receiverFor(id) ? 3 : 0, id + ': latch, flow and release are heard by those who take fuel from the boom');
 
   if (p.category !== 'fighter') continue;
   const roar = p.layers.find((l) => l.id === 'roar_hi').file, burner = p.layers.find((l) => l.id === 'ab').file;

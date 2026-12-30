@@ -7,7 +7,7 @@ import { NIGHTFX } from './night.js';
 
 // type table (index = light type id from tools/geo/airports_build.py)
 // [r, g, b (linear HDR), glow size m, day intensity, beam half-angle deg (0 = omni), kind]
-// kind: 0 steady, 1 sequenced flasher, 2 PAPI, 3 wig-wag, 4 rotating beacon, 5 slow flash (obstruction)
+// kind: -1 taxi (night only), 0 steady, 1 sequenced flasher, 2 PAPI, 3 wig-wag, 4 rotating beacon, 5 slow flash (obstruction)
 const W = [1.0, 0.93, 0.78], Y = [1.0, 0.72, 0.18], R = [1.0, 0.07, 0.04], G = [0.12, 1.0, 0.38], B = [0.1, 0.22, 1.0];
 export const LIGHT_TYPES = [
   [...W, 1.1, 0.18, 0, 0],      // 0 EDGE_W (omni)
@@ -32,6 +32,10 @@ export const LIGHT_TYPES = [
   [...G, 0.7, 0.3, 0, 0],       // 19 HELI_G
   [...R, 1.8, 0.8, 0, 5],       // 20 OBS_FL
   [...W, 1.1, 0.18, 75, 0],     // 21 EDGE_WD (directional white)
+  // portable ones (portableLights below; put out at night only)
+  [...W, 0.7, 0, 0, 0],         // 22 EDGE_P
+  [...G, 0.7, 0, 75, 0],        // 23 THR_P
+  [...R, 0.7, 0, 75, 0],        // 24 END_P
 ];
 
 // Night model (docs/visual/gece.md "apt"): luminous intensity in the main beam (cd) per type, ICAO Annex 14 / FAA
@@ -40,7 +44,7 @@ export const LIGHT_TYPES = [
 // pixel radius and brightness follow log10(E) (the X-Plane / FlightGear approach: a disc that shrinks to a 1 px dot,
 // then only its alpha falls), instead of a fixed pixel floor that turns every far light into a 7 px blob.
 export const LIGHT_CD = [
-  3000, 3000, 900, 300, 900, 1500, 500, 3000, 900, 6000, 3000, 8, 30, 600, 32, 1500, 800, 250, 30, 30, 1500, 3000,
+  3000, 3000, 900, 300, 900, 1500, 500, 3000, 900, 6000, 3000, 8, 30, 600, 32, 1500, 800, 250, 30, 30, 1500, 3000, 200, 150, 60,
 ];
 
 const VS = /* glsl */`
@@ -54,13 +58,25 @@ uniform float uTime, uDay, uPxScale, uMinPx, uGain, uFogDensity, uFarFade;
 #ifdef APT_NIGHT
 attribute float iCd;      // main-beam candela (night model)
 #endif
+#ifdef APT_REGION
+uniform mat4 uRegionView;
+#endif
 uniform vec2 uViewport;
 varying vec3 vCol; varying vec2 vQ;
 void main() {
   // relative to the camera (the matrix is made in doubles): map coordinates of a far field leave a float 12 cm
   vec3 eye = (modelViewMatrix * vec4(iPos, 1.0)).xyz;
+#ifdef APT_REGION
+  // Beam headings and PAPI slopes belong to the airport survey. At the
+  // opposite end of a route the flight grid can point behind the lights.
+  // Use the local camera basis and keep both ends in camera-relative metres.
+  vec3 toCam = -(mat3(uRegionView) * eye);
+  float dist0 = max(length(toCam), 0.1);
+  toCam /= dist0;
+#else
   float dist0 = max(length(eye), 0.1);
   vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;
+#endif
   // pull the sprite toward the camera by ~its world radius so the quad does not cut into the pavement
   float rw = max(iCol.w, uMinPx * 3.0 * dist0 / uPxScale);
 #ifdef APT_NIGHT
@@ -99,7 +115,14 @@ void main() {
     float w = smoothstep(iPar.z - 0.06, iPar.z + 0.06, el);
     col = mix(vec3(1.0, 0.03, 0.02), vec3(1.0, 0.95, 0.85), w);
   } else if (kind > 2.5 && kind < 3.5) {     // wig-wag
-    I *= 0.08 + 1.1 * step(0.5, fract(uTime * 0.8 + iPar.y));
+    float activeHalf = step(0.5, fract(uTime * 0.8 + iPar.y));
+#ifdef APT_NIGHT
+    // Apply the dark half outside the logarithmic candela response, or
+    // both lamps look continuously lit to a pilot waiting at the line.
+    col *= mix(.027, 1., activeHalf);
+#else
+    I *= 0.08 + 1.1 * activeHalf;
+#endif
   } else if (kind > 3.5 && kind < 4.5) {     // rotating beacon: green / white alternating, ~12 rpm, 2 beams
     float a = atan(toCam.x, toCam.z) / 6.2831853;
     float ph = fract(uTime * 0.2 + a);
@@ -122,6 +145,15 @@ void main() {
     px = max(max(uMinPx * (0.5 + 0.30 * clamp(s, 0.0, 6.0)), 1.2 + 0.2 * clamp(s, 0.0, 6.0)), natural * 0.6);   // (Fable: 1.2 px floor, slower growth: far rows no longer merge into a bar)
     px = min(px, uMinPx * 40.0);   // (near field: a floodlight 20 m away stays a glow, not a quarter of the screen)
     I = clamp(s * 0.8 + 0.6, 0.0, 1.0) * (0.55 + 0.18 * clamp(s, 0.0, 6.0));
+    // The lens core occupies only a quarter of the glow. Keep it sampled
+    // along the closest few taxi lights, even on a reduced drawing buffer.
+    if (kind < -.5) {
+      float nearLane = 1. - smoothstep(90., 380., dist0);
+      float floorPx = max(3.6, 3.2*uMinPx);
+      px = mix(px, clamp(px, floorPx, 2.*floorPx), nearLane);
+      I *= 1. + .28*nearLane;
+    }
+    if (kind == 3.) px = min(px, max(7., 7.*uMinPx));
     I *= 1.0 - smoothstep(uFarFade * 0.7, uFarFade, dist);
   }
 #else
@@ -156,11 +188,45 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/**
+ * Lamps for the runways that have none at night. Twelve runways of small fields are unlit in the published tables (closed after dark):
+ * whoever starts there at night saw nothing at all. Battery lamps are what such a field puts out for a night flight: white along the
+ * edges every 90 m, green at the threshold, red at the end, a fifteenth of a fixed runway light.
+ * @returns {{x, z, type, heading}[]} metres from the airport's origin
+ */
+export function portableLights(meta, A, runways) {
+  const [ox, oz] = meta.origin, P = A['lights.pos'], T = A['lights.type'], out = [];
+  for (const { ends, width } of runways?.airports?.find((a) => a.icao === meta.icao)?.runways || []) {
+    const [p, q] = ends, L = Math.hypot(q.x - p.x, q.z - p.z), ux = (q.x - p.x) / L, uz = (q.z - p.z) / L, half = width / 2;
+    if (!(L > 0)) continue;
+    let lit = false;
+    for (let i = 0; T && i < T.length && !lit; i++) {
+      if (T[i] !== 0 && T[i] !== 1 && T[i] !== 21) continue;
+      const x = P[3 * i] + ox - p.x, z = P[3 * i + 1] + oz - p.z, along = x * ux + z * uz;
+      lit = along > -80 && along < L + 80 && Math.abs(x * uz - z * ux) < half + 8;
+    }
+    if (lit) continue;
+    const at = (s, off, type, heading = -1) => out.push({ x: p.x + ux * s - uz * off - ox, z: p.z + uz * s + ux * off - oz, type, heading });
+    const n = Math.max(2, Math.round(L / 90)), there = (Math.atan2(ux, -uz) * 180 / Math.PI + 360) % 360, back = (there + 180) % 360;
+    for (let k = 0; k <= n; k++) for (const side of [-1, 1]) at(L * k / n, side * (half + 1), 22);
+    for (let k = 0; k < 6; k++) for (const [s, out_, in_] of [[-1, back, there], [L + 1, there, back]]) {   // (green for who comes in over this end, red for who rolls towards it)
+      at(s, (k / 5 - 0.5) * width, 23, out_); at(s - Math.sign(s) * 0.5, (k / 5 - 0.5) * width, 24, in_);
+    }
+  }
+  return out;
+}
+
 /** Create the light sprites of one airport. A = arrays from <icao>.bin. */
 export function buildLights(meta, A, ctx) {
   const { terrain } = ctx;
   const [ox, oz] = meta.origin;
-  const P = A['lights.pos'], T = A['lights.type'], H = A['lights.hdg'], PR = A['lights.param'], M = A['lights.mode'];
+  let P = A['lights.pos'], T = A['lights.type'], H = A['lights.hdg'], PR = A['lights.param'], M = A['lights.mode'];
+  const own = ctx.nightK > 0 ? portableLights(meta, A, ctx.runways) : [];
+  if (own.length) {
+    const more = (a, C, f) => { const b = new C((a ? a.length : 0) + f.length); if (a) b.set(a); b.set(f, b.length - f.length); return b; };
+    P = more(P, Float32Array, own.flatMap((l) => [l.x, l.z, 0.3])); T = more(T, Uint8Array, own.map((l) => l.type)); H = more(H, Float32Array, own.map((l) => l.heading));
+    PR = more(PR, Float32Array, own.map(() => 0)); M = more(M, Uint8Array, own.map(() => 0));
+  }
   if (!P) return null;
   const n = T.length;
   const iPos = new Float32Array(n * 3), iCol = new Float32Array(n * 4), iDir = new Float32Array(n * 4), iPar = new Float32Array(n * 4);
@@ -181,7 +247,8 @@ export function buildLights(meta, A, ctx) {
       const r = hd * Math.PI / 180;
       iDir.set([Math.sin(r), 0, -Math.cos(r), Math.cos(t[5] * Math.PI / 180)], 4 * i);
     } else iDir.set([0, 0, 0, -2], 4 * i);
-    iPar.set([t[6], PR[i], PR[i], t[4]], 4 * i);
+    const kind = night && (T[i] === 11 || T[i] === 12) ? -1 : t[6];
+    iPar.set([kind, PR[i], PR[i], t[4]], 4 * i);
     if (iCd) iCd[i] = LIGHT_CD[T[i]] ?? LIGHT_CD[0];
   }
   const geo = new THREE.InstancedBufferGeometry();
@@ -204,6 +271,10 @@ export function buildLights(meta, A, ctx) {
     transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, toneMapped: true,
   });
   if (night) { mat.defines = { APT_NIGHT: 1 }; mat.customProgramCacheKey = () => 'apt-lights-night'; }
+  if (ctx.regionView && !ctx.renderer?.isWebGPURenderer) {
+    mat.defines.APT_REGION = 1;
+    mat.uniforms.uRegionView = ctx.regionView;
+  }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = `apt-lights-${meta.icao}`;
   const hs = new Float32Array(n), ms = new Uint8Array(n);

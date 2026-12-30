@@ -224,8 +224,9 @@ export function egpws(dir, { mode6 = false, tad = 'v_terrain_pullup', callouts =
  * cricket + STALL, SPEED SPEED SPEED (FAC), C-chord altitude alert, CRC (overspeed, L/G GEAR NOT DOWN, T.O CONFIG),
  * single chime (A/THR OFF, FUEL WING TK LO LVL). The cavalry charge is played by the A/P-disconnect logic in index.js.
  */
-export function fwcA320(dir, { dh = 200, heights = [2500, 1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10, 5] } = {}) {
-  const v = (n) => `${dir}/${n}`;
+export function fwcA320(dir, { toneDir = dir, dh = 200, heights = [2500, 1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10, 5] } = {}) {
+  // Keep spoken callouts shared while each deck can use its own electronic tones.
+  const v = (n) => `${n.startsWith('v_') ? dir : toneDir}/${n}`;
   const INTER = [];
   for (let h = 60; h < 400; h += 10) if (h % 100) INTER.push(h);
   const files = [...heights.map((h) => v(`v_${h}`)), v('v_hundredabove'), v('v_minimum'), v('v_retard'), v('v_20_retard'),
@@ -421,7 +422,7 @@ export function boeing737(dir) {
 
 // ================================================================================================ F-16 VMS
 /** F-16 voice message system + LG warning horn + low-speed warning tone. VMS inoperative with weight on wheels. */
-export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295 } = {}) {
+export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295, approachTone = true } = {}) {
   const v = (n) => `${dir}/${n}`;
   const files = ['v_warning', 'v_caution', 'v_altitude', 'v_bingo', 'v_pullup'].map(v);
   const loops = { lgHorn: { file: v('lg_horn'), db: 0 }, lowSpeed: { file: v('low_speed'), db: 0 } };
@@ -463,7 +464,8 @@ export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295 } = {
         if (s.ft > alowFt + 50) S.altArmed = true;
         if (S.altArmed && air && s.ft < alowFt) { S.altArmed = false; sayV(io, 'altitude', 'v_altitude', P.altitude); }
       } else S.altArmed = false;
-      // BINGO once
+      // BINGO once, and again after refuelling (well above it: no repeats while the tank fills)
+      if (s.fuelKg > bingoKg * 1.1) S.bingo = false;
       if (!S.bingo && air && s.fuelKg > 0 && s.fuelKg < bingoKg) { S.bingo = true; sayV(io, 'bingo', 'v_bingo', P.bingo); }
       // PULLUP (ground-avoidance advisory / fly-up), repeated while the condition lasts
       pullRep.update(io, air && !!s.w.pullUp);
@@ -474,7 +476,8 @@ export function f16Vms(dir, { alowFt = 500, bingoKg = 680, fuelLowKg = 295 } = {
       // lowSpeed flag (FLCS limiter, out of energy) is HUD/hint only: the real jet has no tone for it
       const lsFlag = FLAGS.fighterLowSpeed.find((k) => s.wHas[k]);
       const gearDownLs = s.gearHandle || s.flapsIndex >= 1;
-      const lowSpeed = air && (gearDownLs ? (lsFlag ? !!s.w[lsFlag] : s.aoa >= 15)
+      // The Phantom supplies its own pulsed AoA cue on approach. Keep its gear-up pitch warning.
+      const lowSpeed = air && (gearDownLs ? approachTone && (lsFlag ? !!s.w[lsFlag] : s.aoa >= 15)
         : s.pitch >= 45 && s.pitch <= 90 && s.kt < 2.22 * s.pitch);
       const hornCond = air && gearNotDown && s.kt < 190 && s.altFt < 10000 && s.fpm < -250;
       if (hornCond) { if (S.hornT === null) S.hornT = now; } else S.hornT = null;

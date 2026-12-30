@@ -216,8 +216,6 @@ Testler:
   etkin kalıyor; destekli kalkış rotayı geri alıp noktaya uçuyor (a71d3b6'da da var). Ürün kararı: temasta varış
   yarıçapı içindeyse `route.sequence()` ya da destekli kalkışta NAV'a kendiliğinden bağlanmama.
 - **İniş sırasında "Rotayı uç".** İnişi iptal etmiyor.
-- **Hızlı güdümlü hover.** ≥ 60 m/s'de 50–100 m öndeki noktaya güdümlü hover 400 m'den fazla taşınca NAV'a dönüp düz
-  uçup gidiyor (kök neden `toNav` / LNAV; a71d3b6'da da var).
 - **Yakın kıyı ötesine uzatma.** Rota kıyının hemen ötesine uzatılınca güdümlü hover su üstünde kalabiliyor.
 - **HUD aşaması.** İniş NAV ile uçarken HUD aşaması "slow" kalıyor.
 - **WASM komut sırası.** `wasm-model.js` (O karesinde boş isim, "İnişe geç"ten önce `_syncRoute` yok).

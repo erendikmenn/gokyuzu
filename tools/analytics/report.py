@@ -31,6 +31,7 @@ src/core/telemetry.js), by cohort day and device. --field KEY lists the values o
 --json PATH (- = stdout) writes the dashboard snapshot instead (the owner's private dashboard, ingest contract v1: cards and the
 tables Günlük / Haftalık / Toplam / Saatlik, the same definitions as above); --state PATH keeps a per-day history next
 to it so days older than the logs still count (the hourly feed in AWS keeps its own, infra/stats-feed/README.md).
+--legs-jsonl PATH writes only anonymous flight segments to a new local file from already available logs.
 """
 import argparse
 import bisect
@@ -39,6 +40,7 @@ import datetime as dt
 import gzip
 import hashlib
 import json
+import os
 import re
 import secrets
 import statistics
@@ -57,8 +59,8 @@ import deploy_config  # noqa: E402   (the log bucket is read only when syncing)
 CONFIG = Path.home() / '.config' / 'gokyuzu'
 SESSION_GAP = dt.timedelta(minutes=15)   # asset requests further apart than this start a new (approximate) session
 AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M',
-            'kaan': 'KAAN', 'f35': 'F-35', 'f4': 'F-4E 2020'}
-MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul'}   # telemetry `mp` (absent = San Francisco)
+            'kaan': 'KAAN', 'f35': 'F-35', 'f4': 'F-4E 2020', 'a350': 'A350-900'}
+MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul', 'tr': 'Türkiye', 'world': 'Dünya'}   # telemetry `mp` (absent = San Francisco)
 
 
 def known_ac(a):
@@ -131,8 +133,11 @@ def read_logs(folder, since):
                 if line.startswith('#') or not fields:
                     continue
                 row = dict(zip(fields, line.rstrip('\n').split('\t')))
-                at = dt.datetime.fromisoformat(f"{row['date']}T{row['time']}+00:00")
-                if at >= since:
+                try:
+                    at = dt.datetime.fromisoformat(f"{row['date']}T{row['time']}+00:00")
+                except (KeyError, ValueError):
+                    continue
+                if at.tzinfo is not None and 1 < at.year < 9999 and at >= since:
                     row['at'] = at
                     yield row
 
@@ -309,7 +314,7 @@ def report_missions(beacons, visitors, top):
         sc = f"{med(score)} / {max(x for x in score if x is not None):.0f}" if any(x is not None for x in score) else '-'
         secs = [num(q.get('sec')) for q in dn]
         print(f"  {i[:14]:<14} {len(people(e, st('brief'))):>7} {len(started):>6} {len(done):>6} {len(people(e, st('fail'))):>9} {len(people(e, st('quit'))):>6} "
-              f"{pct(len(done), len(started)):>7} {med([num(q.get('stars')) for q in dn]):>6} {(fmt_sec(statistics.median([x for x in secs if x is not None])) if any(x is not None for x in secs) else '-'):>6}  "
+              f"{pct(len(started & done), len(started)):>7} {med([num(q.get('stars')) for q in dn]):>6} {(fmt_sec(statistics.median([x for x in secs if x is not None])) if any(x is not None for x in secs) else '-'):>6}  "
               f"{sc:<20} {f'{daily_p}/{len(started) - daily_p}':<13} {'/'.join(map(str, vias))}")
 
     daily = [(at, vid, q) for at, vid, _, q in evs if is_daily(q)]
@@ -1542,14 +1547,273 @@ def report_features(beacons, visitors, top):
             print('    ' + ' | '.join('-' if x is None else str(x) for x in r))
 
 
-def load(folder, since, target='production', key_salt=None, mine=None, geo=None):
+# Structured flight segments. Keep these separate from page sessions: lv here is a schema
+# version, not a livery, and neither a tick nor a transition is a fly, hb or mission beacon.
+LEG_STATES = ('start', 'tick', 'end', 'rate', 'save', 'resume', 'service', 'mission', 'arrival', 'seek')
+LEG_OUTCOMES = ('landed', 'ditched', 'crash', 'quit', 'arrived', 'restart', 'done', 'fail', 'continue',
+                'gate', 'route', 'parked', 'timeout', 'aborted')
+LEG_RATES = ('1', '2', '4', '8', '16', '32', '128', '512', '1024')
+LEG_MAPS = ('world', 'sf', 'ist', 'tr')
+LEG_STEPS = 32
+LEG_LIMITS = {'n': 2**31 - 1, 'leg': 65535, 'real': 7 * 86400, 'sim': 16 * 7 * 86400}
+LEG_PLACEHOLDERS = {'AIR', 'AIRBORNE', 'CUSTOM', 'FREE', 'POINT', 'RANDOM', 'UNKNOWN', 'NONE', 'PIN', 'SPAWN',
+                    'HOME', 'ORIGIN', 'START', 'END', 'TARGET', 'DEST', 'MAP', 'WORLD', 'USER', 'VIRTUAL', 'SYNTH'}
+LEG_RUNWAY = r'(?:0[1-9]|[12][0-9]|3[0-6])[LCR]?'
+# Only the ground runtime's mixed-case tokens extend the lowercase v1 vocabulary.
+LEG_GROUND_STEPS = {'taxiOut', 'taxiStop', 'holdShort', 'lineUp', 'brakeIn', 'taxiIn'}
+LEG_CLEARANCES = {'cleared_push', 'cleared_taxi', 'cleared_lineup', 'cleared_takeoff',
+                  'cleared_vacate', 'cleared_cross', 'cleared_inbound'}
+LEG_WORLD_SPAWN = re.compile(r'WORLD-(?:(?:GATE|AIR|FINAL|CITY|BRIDGE|KIZKULESI)-([A-Z0-9-]{2,8})'
+                             r'|([A-Z0-9-]{2,8})-' + LEG_RUNWAY + ')')
+
+
+def leg_airport(code, page):
+    return (2 <= len(code) <= 8 and re.fullmatch(r'[A-Z0-9]+(?:-[A-Z0-9]+)*', code)
+            and code.split('-')[0] not in LEG_PLACEHOLDERS and code != page)
+
+
+def leg_observation(q):
+    """Project a public query onto the v1 vocabulary. No visitor fields, locations or arbitrary metadata."""
+    if (q.get('t') != 'leg' or q.get('lv') != '1' or q.get('st') not in LEG_STATES
+            or q.get('mp') not in LEG_MAPS or q.get('rate') not in LEG_RATES or not q.get('ac')
+            or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', q.get('s', ''))):
+        return None
+    if any(not whole(q.get(k, '')) or int(q[k]) > limit for k, limit in LEG_LIMITS.items()) or not int(q['leg']):
+        return None
+    if q['mp'] != 'world' and int(q['rate']) > 16:
+        return None
+    km = q.get('km', '')
+    if not re.fullmatch(r'[0-9]{1,7}(?:\.[0-9])?', km) or float(km) > 1_000_000:
+        return None
+    event = {k: int(q[k]) for k in LEG_LIMITS}
+    event.update(st=q['st'], mp=q['mp'], ac=known_ac(q['ac']), rate=int(q['rate']), km10=round(float(km) * 10))
+    # The world directory is not packaged with the feed. Match its public ident syntax
+    # and filter spawn markers. Never echo a page id as an optional token.
+    for k in ('src', 'dst'):
+        code = q.get(k, '')
+        if leg_airport(code, q['s']):
+            event[k] = code
+    if event['mp'] == 'world':
+        spawn = LEG_WORLD_SPAWN.fullmatch(q.get('sp', ''))
+        if spawn and q['sp'] != q['s'] and leg_airport(spawn[1] or spawn[2], q['s']):
+            event['sp'] = q['sp']
+        if not q.get('dst') and q.get('noDst') == '1':
+            event['noDst'] = True
+        if 'src' in event and re.fullmatch(LEG_RUNWAY, q.get('depRwy', '')) and q['depRwy'] != q['s']:
+            event['depRwy'] = q['depRwy']
+        if ('dst' in event and event['st'] == 'end' and q.get('outcome') == 'landed'
+                and re.fullmatch(LEG_RUNWAY, q.get('arrRwy', '')) and q['arrRwy'] != q['s']):
+            event['arrRwy'] = q['arrRwy']
+    for k, pattern in (('mid', r'[a-z0-9_-]{1,64}'), ('step', r'[a-z0-9_-]{1,32}')):
+        ground = k == 'step' and event['st'] == 'service' and q.get(k) in LEG_GROUND_STEPS
+        if (ground or re.fullmatch(pattern, q.get(k, ''))) and q[k] != q['s']:
+            event[k] = q[k]
+    if q.get('outcome') in LEG_OUTCOMES:
+        event['outcome'] = q['outcome']
+    if (event['mp'] == 'world' and event['st'] == 'end' and event.get('step') == 'approach' and not event.get('noDst')
+            and event.get('outcome') == 'landed'):
+        limits = {'sinkCms': 3000, 'offsetDm': 2000, 'thresholdM': 10000}
+        if all(whole(q.get(k, '')) and int(q[k]) <= ceiling for k, ceiling in limits.items()):
+            event['touch'] = {k: int(q[k]) for k in limits}
+    return event
+
+
+def leg_count(counts, key, n=1, limit=LEG_STEPS):
+    """Bound even syntactically valid tokens. '*' cannot be a game token."""
+    if key not in counts and len(counts) >= limit:
+        key = '*'
+    counts[key] = counts.get(key, 0) + n
+
+
+def flight_legs(pages):
+    """Fold distinct page sequence numbers in client order. A row holds cumulative maxima, not a sum of ticks."""
+    rows = []
+    for events in pages.values():
+        flights = {}
+        for n in sorted(events):
+            at, e = events[n]
+            leg, st, outcome = e['leg'], e['st'], e.get('outcome')
+            if leg not in flights:
+                flights[leg] = {'at': at, 'prior_page': e.get('prior_page', False), 'mp': e['mp'], 'ac': e['ac'],
+                                'real': 0, 'sim': 0, 'km10': 0,
+                                'events': Counter(), 'rates': Counter(), 'mission': {}, 'service': {},
+                                'completed': False, 'arrived': False}
+            f = flights[leg]
+            f['at'] = min(f['at'], at)
+            for k in ('real', 'sim', 'km10'):
+                f[k] = max(f[k], e[k])
+            # Legacy v1 events may omit optional fields. Only an explicit chart
+            # clear or an off-field stop revokes a previously observed target.
+            if 'src' in e and e['src'] != f.get('src'):
+                f.pop('depRwy', None)
+            # A later terminal correction owns its rating. Never attribute
+            # the first landing's measurements to a diversion or a crash.
+            if e.get('noDst') or ('dst' in e and e['dst'] != f.get('dst')) or (st == 'end' and outcome):
+                f.pop('arrRwy', None)
+                f.pop('touch', None)
+            if e.get('noDst'):
+                f.pop('dst', None)
+            for k in ('src', 'dst', 'depRwy', 'arrRwy', 'sp', 'mid', 'rate'):
+                if k in e:
+                    f[k] = e[k]
+            f['events'][st] += 1
+            if st == 'rate':
+                f['rates'][str(e['rate'])] += 1
+            if st in ('mission', 'service'):
+                step = e.get('step') or outcome or '*'
+                # An entire gate-to-stand trip can fill the phase budget before parking.
+                # Readbacks have their own seven fixed keys, never arbitrary input.
+                if st == 'service' and e['mp'] == 'world' and step in LEG_CLEARANCES:
+                    leg_count(f.setdefault('clearance', {}), step)
+                else:
+                    leg_count(f[st], step)
+            if ((st == 'mission' and (outcome == 'done' or e.get('step') == 'done'))
+                    or (st == 'end' and 'mid' in f and (outcome == 'done' or e.get('step') == 'done'))):
+                f['completed'] = True
+            if outcome == 'arrived' or (st == 'arrival' and outcome not in ('fail', 'aborted', 'timeout')):
+                f['arrived'] = True
+            if st == 'end' and outcome:
+                f['outcome'] = outcome
+                if 'touch' in e:
+                    f['touch'] = e['touch']
+        rows.extend(flights.values())
+    return sorted(rows, key=lambda f: f['at'])
+
+
+# All state below is additive. A day stores at most LEG_GROUPS named groups per breakdown,
+# plus a catch-all. Limit the history merge too so new world routes cannot grow the snapshot.
+LEG_GROUPS = 128
+LEG_SHOWN = 20
+FEED_TABLE_LIMIT = 50
+FEED_BYTE_LIMIT = 2_000_000 - 512  # reserve room for the handler's late stale card under MAX_BODY
+
+
+def leg_group(groups, key, counts, limit=LEG_GROUPS):
+    if key not in groups and len(groups) >= limit:
+        key = '*'
+    groups.setdefault(key, Counter()).update(counts)
+
+
+def leg_add(tables, f):
+    """One flight segment, even if there are many observations on either side of midnight."""
+    events, outcome = f['events'], f.get('outcome')
+    base = dict(flights=1, active=int(f['real'] > 0), real=f['real'], sim=f['sim'], km10=f['km10'],
+                arrived=int(f['arrived']), crash=int(outcome == 'crash'), ditched=int(outcome == 'ditched'))
+    total = tables.setdefault('total', Counter())
+    total.update(base)
+    total.update(ended=int(bool(events['end'])), completed=int(f['completed']), serviced=int(bool(events['service'])))
+    for st in ('rate', 'save', 'resume', 'seek', 'service', 'mission', 'arrival'):
+        total[st] += events[st]
+    tables.setdefault('rates', Counter()).update(f['rates'])
+    if events['end']:
+        tables.setdefault('outcomes', Counter())[outcome or '*'] += 1
+    leg_group(tables.setdefault('fleet', {}), f"{f['mp']}|{f['ac']}", base)
+    if 'dst' in f:
+        quality = dict(landings=int(outcome == 'landed'))
+        if outcome == 'landed' and 'touch' in f:
+            quality.update(measured=1, **f['touch'])
+        leg_group(tables.setdefault('destinations', {}), f['dst'], {**base, **quality})
+        if 'src' in f:
+            leg_group(tables.setdefault('routes', {}), f"{f['src']}|{f['dst']}", base)
+    if 'mid' in f or events['mission']:
+        leg_group(tables.setdefault('missions', {}), f.get('mid', '*'),
+                  dict(flights=1, completed=int(f['completed']), stages=events['mission']))
+    for kind in ('mission', 'service', 'clearance'):
+        for step, n in f.get(kind, {}).items():
+            leg_group(tables.setdefault(kind, {}), step, dict(events=n))
+
+
+def leg_tables(records):
+    """Bounded dashboard tables from newest to oldest day records. Pre-v1 days contribute nothing."""
+    totals, rates, outcomes = Counter(), Counter(), Counter()
+    groups = defaultdict(dict)
+    daily = []
+    for day, rec in records:
+        if not rec:
+            continue
+        totals.update(rec['total'])
+        rates.update(rec.get('rates', {}))
+        outcomes.update(rec.get('outcomes', {}))
+        if len(daily) < 30:
+            daily.append((day, Counter(rec['total'])))
+        for name in ('fleet', 'routes', 'destinations', 'missions', 'mission', 'service', 'clearance'):
+            for key, counts in rec.get(name, {}).items():
+                leg_group(groups[name], key, counts, limit=4 * LEG_GROUPS)
+    if not totals:
+        return []
+    tables = []
+
+    def table(name, title, columns, rows, note, tab='toplam'):
+        if rows:
+            tables.append(dict(id='leg_' + name, title=title, tab=tab, columns=columns, rows=rows, note=note))
+
+    def ranked(name, metric='flights'):
+        named = groups[name]
+        other = Counter(named.get('*', {}))
+        keys = sorted((k for k in named if k != '*'), key=lambda k: (-named[k][metric], k))
+        for k in keys[:LEG_SHOWN]:
+            yield k, named[k]
+        for k in keys[LEG_SHOWN:]:
+            other.update(named[k])
+        if other:
+            yield '*', other
+
+    def numbers(c):
+        return [c['flights'], c['active'], c['real'], c['sim'], c['km10'] / 10, c['arrived'], c['crash'], c['ditched']]
+
+    cols = ['Bölüm', 'Aktif', 'Gerçek sn', 'Simülasyon sn', 'Km', 'Varış', 'Kaza', 'Suya iniş']
+    note = 'Her uçuş bölümü ilk gözlendiği Türkiye gününde bir kez sayılır. Aktif bölümlerde en az bir gerçek saniye kaydedildi.'
+    table('summary', 'Uçuş bölümleri', cols + ['Biten', 'Hız değişimi', 'Kaydetme', 'Sürdürme', 'Atlama',
+          'Hizmet alan', 'Hizmet adımı', 'Görev adımı', 'Görev bitiren', 'Varış sinyali'],
+          [numbers(totals) + [totals[k] for k in ('ended', 'rate', 'save', 'resume', 'seek', 'serviced',
+                                                  'service', 'mission', 'completed', 'arrival')]], note)
+    table('daily', 'Günlük uçuş bölümleri', ['Gün'] + cols, [[day] + numbers(c) for day, c in daily], note, 'gunluk')
+    folded = f'En fazla {LEG_SHOWN} ad gösterilir. Diğer satırı kalanları ve gruplama sınırını aşanları içerir.'
+    for name, title, headings in (('routes', 'Uçuş rotaları', ['Kalkış', 'Hedef']),
+                                  ('destinations', 'Hedef meydanlar', ['Hedef']),
+                                  ('fleet', 'Harita ve uçak', ['Harita', 'Uçak'])):
+        rows = []
+        for k, c in ranked(name):
+            labels = k.split('|') if k != '*' else ['Diğer'] + [None] * (len(headings) - 1)
+            if name == 'fleet' and k != '*':
+                labels[1] = ac_name(labels[1])
+            row = labels + numbers(c)
+            if name == 'destinations':
+                n = c['measured']
+                row.extend([c['landings'], n, *[round(c[k] / scale / n, 2) if n else None
+                            for k, scale in [('sinkCms', 100), ('offsetDm', 10), ('thresholdM', 1)]]])
+            rows.append(row)
+        if name == 'destinations':
+            table(name, title, headings + cols + ['İniş', 'Ölçülen iniş', 'Alçalma (m/s)', 'Eksen farkı (m)',
+                  'Eşikten temas (m)'], rows, 'Varış hedefe ulaşmayı, iniş pistte durmayı gösterir. Son üç değer ölçülen inişlerin ortalamasıdır. ' + folded)
+        else:
+            table(name, title, headings + cols, rows, folded)
+    table('missions', 'Uçuş bölümlerinde görevler', ['Görev', 'Bölüm', 'Görev bitiren', 'Adım'],
+          [[k if k != '*' else 'Diğer', c['flights'], c['completed'], c['stages']] for k, c in ranked('missions')],
+          'Bölüm başına en fazla bir tamamlama sayılır. ' + folded)
+    table('steps', 'Görev ve yer hizmeti adımları', ['Tür', 'Adım', 'Olay'],
+          [[title, k if k != '*' else 'Diğer', c['events']] for name, title in
+           (('mission', 'Görev'), ('service', 'Yer hizmeti'), ('clearance', 'İzin teyidi'))
+           for k, c in ranked(name, 'events')], 'Her tür için ayrı sayılır. İzin teyitleri hizmet toplamına dahildir. ' + folded)
+    table('rates', 'Simülasyon hızı değişimleri', ['Yeni hız (×)', 'Değişim'],
+          [[int(rate), rates[rate]] for rate in LEG_RATES if rates[rate]], 'Yalnızca hız değişimi sinyalleri sayılır.')
+    table('outcomes', 'Uçuş bölümü sonuçları', ['Sonuç', 'Bölüm'],
+          [[k if k != '*' else 'Bilinmiyor', outcomes[k]] for k in (*LEG_OUTCOMES, '*') if outcomes[k]],
+          'Bitiş sinyali gelen her bölümün son bildirilen sonucu.')
+    return tables
+
+
+def load(folder, since, target='production', key_salt=None, mine=None, geo=None, legs_only=False):
     """Read the access logs in `folder` from `since` (UTC) on into the structures every report works from (the text
     report, --hourly, --field, --json and the stats feed infra/stats-feed/). key_salt / mine default to the local files
     (analytics_salt, staging_ips); without `geo` countries are '?'. Bots are skipped, own IPs are "sen", headless test
     browsers "test"; raw IPs and user agents are not kept."""
-    key_salt = salt() if key_salt is None else key_salt
+    if key_salt is None and not legs_only:
+        key_salt = salt()
     mine = own_ips() if mine is None else mine
+    mission_seen = set()  # one entry per numbered mission receipt in a page session
     beacons = defaultdict(list)          # sid -> [(at, event dict, visitor)]
+    leg_pages = defaultdict(dict)        # transient only: page -> n -> (earliest receipt, validated observation)
     orphans = []                         # tutorial beacons of old builds whose session id was overwritten
     requests = defaultdict(list)         # visitor -> [(at, uri)]
     visitors = {}                        # visitor -> {browser, system, city, who}
@@ -1561,8 +1825,10 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
     blocked = Counter()
     hours = defaultdict(lambda: {'vis': set(), 'phone': set(), 'iab': set(), 'bytes': 0})   # --hourly: Türkiye hour -> requests
     first_seen = {}                      # visitor -> first request in the window
+    coverage = Counter()
     last_at = None                       # newest log line read
     for row in read_logs(folder, since):
+        coverage[int(row['at'].timestamp()) // 3600] += 1
         if last_at is None or row['at'] > last_at:
             last_at = row['at']
         ua = unquote(row.get('cs(User-Agent)', '-'))
@@ -1570,6 +1836,8 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
             continue
         status = row.get('sc-status', '0')
         uri = row.get('cs-uri-stem', '')
+        if legs_only and uri != '/_e':
+            continue
         # behind the Cloudflare proxy c-ip is a Cloudflare address; the player is the first X-Forwarded-For entry
         xff = unquote(row.get('x-forwarded-for', '-'))
         ip = xff.split(',')[0].strip() if xff not in ('-', '') else row.get('c-ip', '')
@@ -1591,6 +1859,22 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
             continue
         if not status.startswith(('2', '3')):
             continue
+        if uri == '/_e':
+            q = query(row)
+            if q.get('t') == 'leg':
+                if ip not in mine and 'headless' not in ua.lower():
+                    event = leg_observation(q)
+                    if event is not None:
+                        page, n = leg_pages[q['s']], event['n']
+                        if n not in page or row['at'] < page[n][0]:
+                            # The envelope's m is page age, rounded to 0.1 min. Use it only as a
+                            # window boundary check, never as flight time. Allow for rounding.
+                            window = (row['at'] - since).total_seconds()
+                            event['prior_page'] = (num(q.get('m')) or 0) > (window + 4) / 60 or event['real'] > window + 1
+                            page[n] = (row['at'], event)
+                continue
+            if legs_only:
+                continue
         vid = hashlib.sha256(f'{key_salt}|{ip}|{ua}'.encode()).hexdigest()[:6]
         browser, system = client(ua)
         who = 'sen' if ip in mine else 'test' if browser == 'test' else ''
@@ -1612,12 +1896,16 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
             if vid not in first_seen or row['at'] < first_seen[vid]:
                 first_seen[vid] = row['at']
         if uri == '/_e':
-            q = query(row)
             if q.get('t') == 'tut' and re.fullmatch(r'\d+(\.\d+)?', q.get('s', '')):
                 # builds before the fix sent the step seconds as `s`, overwriting the session id: re-attach later
                 q['sec'] = q['s']
                 orphans.append((row['at'], q, vid))
             elif q.get('s'):
+                if q.get('t') == 'mission' and q.get('n'):
+                    key = (q['s'], q['n'])
+                    if key in mission_seen:
+                        continue
+                    mission_seen.add(key)
                 beacons[q['s']].append((row['at'], q, vid))
         else:
             requests[vid].append((row['at'], uri))
@@ -1685,9 +1973,9 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
                              'map': next((m for m in MAPS if any(p.startswith(f'/assets/{m}/') for _, p in g)), 'sf')})
 
     real = [s for s in sessions if not visitors[s['vid']]['who']]
-    return SimpleNamespace(beacons=beacons, requests=requests, visitors=visitors, days_seen=days_seen, api=api,
+    return SimpleNamespace(beacons=beacons, legs=flight_legs(leg_pages), requests=requests, visitors=visitors, days_seen=days_seen, api=api,
                            api_day=api_day, api_time=api_time, api_own=api_own, blocked=blocked, hours=hours,
-                           first_seen=first_seen, sessions=sessions, real=real, since=since, last_at=last_at, target=target)
+                           first_seen=first_seen, coverage=coverage, sessions=sessions, real=real, since=since, last_at=last_at, target=target)
 
 
 # ── Performance fields (src/core/perf-telemetry.js, CONTRACTS-SF.md §11 "Performance fields") ─────────────────────────
@@ -2544,6 +2832,7 @@ def report_refuel(beacons, visitors, top, few=5):
             ('Tankere çarpanın hız farkı (kt)', [(v, q['vr']) for v, q in ends if q.get('hit') and q.get('vr') in KT_STEPS], KT_STEPS)):
         if rows:
             print(f'  {title}: {spread(rows, order)}')
+    # (wait: builds before the third package of 24 Dec 2026; the call is kept since then)
     no = {'ac': 'uçak alamıyor', 'ground': 'yerde', 'low': 'çok alçakta', 'mission': 'görevde', 'wait': 'ikmal daha yükleniyordu', 'load': 'yüklenemedi'}
     vain = [(v, no.get(q.get('why'), 'diğer')) for v, q in of('no')]
     if vain:
@@ -2788,6 +3077,14 @@ def day_records(d, days, skip=frozenset()):
         day = f['at'].astimezone(IST).date()
         if day in wanted and f['sid'] not in skip:
             feat_add(rec(day)['c'].setdefault('feat', {}), f)
+    # Group across the whole read window before selecting days, including the look-back margin.
+    # A new leg on a page from an earlier day still counts, unlike the page-level 'feat' fields.
+    for f in getattr(d, 'legs', ()):
+        day = f['at'].astimezone(IST).date()
+        # After a long suspension even the margin can miss the entire earlier part. Don't
+        # import its cumulative tail again. An explicit new start on that page is independent.
+        if day in wanted and (f['events']['start'] or not f['prior_page']):
+            leg_add(rec(day)['c'].setdefault('legs', {}), f)
     for (day, method, uri, status), n in d.api_day.items():
         if day in wanted:
             rec(day)['c']['api'][f'{method} {uri} {status}'] += n
@@ -2965,14 +3262,16 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     def n_people(key):
         return len(keys.get(key, ()))
     m_ids = sorted(ids('m:'), key=lambda i: (-n_people(f'm:start:{i}'), i))
+    completed = {i: keys.get(f'm:start:{i}', set()) & keys.get(f'm:done:{i}', set()) for i in m_ids}
+    total_done = set().union(*completed.values())
     rows = [[i, n_people(f'm:brief:{i}'), n_people(f'm:start:{i}'), n_people(f'm:done:{i}'), n_people(f'm:fail:{i}'),
-             n_people(f'm:quit:{i}'), C_ev[f'm:start:{i}'], C_ev[f'm:done:{i}'], share(n_people(f'm:done:{i}'), n_people(f'm:start:{i}'))]
+             n_people(f'm:quit:{i}'), C_ev[f'm:start:{i}'], C_ev[f'm:done:{i}'], share(len(completed[i]), n_people(f'm:start:{i}'))]
             for i in m_ids]
     rows.append(['Tümü (kişi)', len(people_of('m:brief:')), len(people_of('m:start:')), len(people_of('m:done:')),
                  len(people_of('m:fail:')), len(people_of('m:quit:')), sum(C_ev[f'm:start:{i}'] for i in m_ids),
-                 sum(C_ev[f'm:done:{i}'] for i in m_ids), share(len(people_of('m:done:')), len(people_of('m:start:')))])
+                 sum(C_ev[f'm:done:{i}'] for i in m_ids), share(len(total_done), len(people_of('m:start:')))])
     tables.append({'id': 'missions', 'title': 'Görevler (görev modu)', 'tab': 'toplam',
-                   'note': '(kişi) sütunları tekil oyuncu, Başlatma ve Bitirme olay sayısı; bitirme oranı = bitiren / başlayan.',
+                   'note': 'Başlatma ve Bitirme olay sayılarını gösterir. Oran, aynı göreve başlayıp bitiren tekil oyuncuların başlayanlar içindeki payıdır.',
                    'columns': ['Görev', 'Brifing (kişi)', 'Başlayan (kişi)', 'Bitiren (kişi)', 'Başarısız (kişi)', 'Bırakan (kişi)',
                                'Başlatma', 'Bitirme', 'Bitirme oranı (%)'], 'rows': rows})
     c_ids = sorted(ids('c:') | ids('cp:track:'), key=lambda i: (-(n_people(f'c:start:{i}') + n_people(f'c:done:{i}')), i))
@@ -3064,6 +3363,7 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     for day in days:
         feat_merge(F, R[day]['c'].get('feat', {}))
     tables += feat_tables(F)
+    before_hourly = len(tables)
     if hourly is not None:
         tables.append({'id': 'hourly', 'title': 'Son 48 saat', 'tab': HOURLY_TAB,
                        'note': 'Türkiye saati, en yeni üstte (bu saat sürüyor); oyuncu = uçuş sinyali ya da uçak modeli indiren; kayıtlar ~1 saat gecikebilir.',
@@ -3075,6 +3375,17 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     if stale:
         mark_stale(payload, f"En yeni kayıt {last_at.astimezone(IST):%d.%m %H:%M}: erişim kayıtları gelmiyor olabilir."
                    if last_at else 'Okunan erişim kaydı yok.')
+    # Keep the legacy tables intact, including the final hourly table. If the existing
+    # snapshot is nearly full, admit the summary first, then as many breakdowns as fit.
+    extra = leg_tables((day.isoformat(), R[day]['c'].get('legs')) for day in reversed(days))
+    if extra:
+        size = len(dump_payload(payload).encode())
+        for table in extra:
+            size += 1 + len(dump_payload(table).encode())  # comma and compact JSON
+            if len(tables) >= FEED_TABLE_LIMIT or size >= FEED_BYTE_LIMIT:
+                break
+            tables.insert(before_hourly, table)
+            before_hourly += 1
     return payload
 
 
@@ -3210,7 +3521,38 @@ def feed_snapshot(d, now, state=None):
     skip = set()   # page sessions that began on one of the 3 stored days before the logs read (their start day counts)
     for i in range(1, 4):
         skip.update(stored.get((days[0] - dt.timedelta(days=i)).isoformat(), {}).get('sids', ()) if days else ())
-    for day, r in day_records(d, days, skip).items():
+    # Access logs for the same hour are append-only. A fresh single line must
+    # not authorize replacing earlier days with a partial download. Compare
+    # the entire window before mutating any day, including midnight crossings.
+    records = day_records(d, days, skip)
+    def totals(c):
+        legs = c.get('legs', {}).get('total', {})
+        return Counter(fl=c.get('fl', 0), act=c.get('act', 0), **{
+            k: legs.get(k, 0) for k in ('flights', 'real', 'sim')})
+
+    before, after = Counter(), Counter()
+    missing = False
+    for day, r in records.items():
+        previous = stored.get(day)
+        if previous and previous.get('final'):
+            continue
+        first = int(day_start(dt.date.fromisoformat(day)).timestamp()) // 3600
+        if hasattr(d, 'coverage'):
+            r['coverage'] = [d.coverage.get(first + i, 0) for i in range(24)]
+        if not previous:
+            continue
+        missing |= any(a < b for a, b in zip(r.get('coverage', ()), previous.get('coverage', ())))
+        # The start can arrive after the end and move the entire flight to
+        # yesterday. Guard the same mutable window as a whole, not each date.
+        before.update(totals(previous['c']))
+        after.update(totals(r['c']))
+    if missing or any(after[k] < v for k, v in before.items()):
+        payload = build_payload(stored, now, last_at=d.last_at)
+        mark_stale(payload, 'Eksik günlükler nedeniyle son doğrulanmış uçuş toplamları korundu.')
+        return payload, state
+    for day, r in records.items():
+        if stored.get(day, {}).get('final'):
+            continue
         r['final'] = now >= day_start(dt.date.fromisoformat(day)) + FEED_FINAL
         r['at'] = now.isoformat(timespec='seconds')
         stored[day] = r
@@ -3251,6 +3593,16 @@ def write_json(payload, path):
           f"{len(payload['tables'])} tablo · {len(text.encode()) / 1024:.0f} KB", file=sys.stderr)
 
 
+def write_legs_jsonl(legs, path):
+    """Local opt-in only. Never pass through page keys, leg numbers, timestamps or the original query."""
+    fields = ('mp', 'ac', 'src', 'dst', 'depRwy', 'arrRwy', 'sp', 'mid', 'real', 'sim', 'rate', 'outcome', 'arrived', 'completed',
+              'events', 'rates', 'mission', 'service', 'clearance', 'touch')
+    with open(path, 'x', encoding='utf-8', opener=lambda name, flags: os.open(name, flags, 0o600)) as out:
+        for index, f in enumerate(legs, 1):
+            row = {'index': index, **{k: f[k] for k in fields if k in f}, 'km': f['km10'] / 10}
+            out.write(json.dumps(row, separators=(',', ':'), allow_nan=False) + '\n')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('target', nargs='?', default='production', choices=['production', 'staging'])
@@ -3267,12 +3619,23 @@ def main():
                     '(- = stdout) instead of the text report')
     ap.add_argument('--state', type=Path, metavar='PATH', help='--json: per-day history (.json.gz) to merge with and update, '
                     'so days older than the logs keep counting (the stats feed keeps its own copy in S3)')
+    ap.add_argument('--legs-jsonl', type=Path, metavar='PATH',
+                    help='write anonymous flight segments to a new local file and stop (implies --no-sync)')
     a = ap.parse_args()
 
-    profile = deploy_config.profile('AWS_PROFILE_ANALYTICS')
     folder = a.logs or ROOT / 'data' / 'analytics' / a.target
+    if a.legs_jsonl:
+        if str(a.legs_jsonl) == '-' or a.json or a.state or a.hourly or a.field or a.compare:
+            ap.error('--legs-jsonl requires a local file and a separate run from other reports')
+        since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.days)
+        d = load(folder, since, a.target, legs_only=True)
+        try:
+            write_legs_jsonl(d.legs, a.legs_jsonl)
+        except OSError as exc:
+            ap.error(str(exc))
+        return
     if not a.no_sync and not a.logs:
-        folder, new = sync(a.target, profile)
+        folder, new = sync(a.target, deploy_config.profile('AWS_PROFILE_ANALYTICS'))
         print(f'{new} yeni kayıt dosyası indirildi.', file=sys.stderr)
     now = dt.datetime.now(dt.timezone.utc)
     since = now - dt.timedelta(days=a.days)

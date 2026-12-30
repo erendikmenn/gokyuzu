@@ -34,6 +34,9 @@ const open = (search = '') => { for (const n of [...document.body.children]) n.r
   await wait(900);
   check('it arrives at 100 %', $('.gkl-pct').textContent === '100%' && bar.getAttribute('aria-valuenow') === '100');
 
+  s.thin();
+  check('before the end it lets the page below through, too little to be seen', root.classList.contains('gkl-thin') && /\.gkl\.gkl-thin \{ animation: none; opacity: \.99\d; \}/.test(readFileSync(new URL('../src/ui/loading.js', import.meta.url), 'utf8')));
+
   // ---- the error ----
   let tries = 0;
   check('an error: said, with the button', s.showError(null, () => { tries++; }) === true && $('.gkl-err-msg').textContent === CONNECTION_ERROR_TEXT && root.classList.contains('gkl-failed'));

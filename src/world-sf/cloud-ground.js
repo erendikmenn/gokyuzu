@@ -113,8 +113,8 @@ export function wetPavements(airports, uniforms) {
       name: 'apt-lights-wet', uniforms: { ...m.uniforms, ...uniforms }, defines: { ...m.defines }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: m.vertexShader.replace('void main() {', `${WET}void main() {`).replace(SPRITE, `
   float wet = kind < 1.5 ? sfWetAt( (modelMatrix * vec4(iPos, 1.0)).xz ) : 0.0; I *= wet;
-  vec3 onto = (modelMatrix * vec4(iPos, 1.0)).xyz; onto.xz += normalize(toCam.xz + 1e-5) * dist0 * (corner.y < 0.0 ? 0.42 * (1.0 - abs(toCam.y)) : -0.01);
-  gl_Position = projectionMatrix * viewMatrix * vec4(onto + toCam * min(1.5 + 0.012 * dist0, dist0 * 0.5), 1.0);
+  vec3 off = toCam * min(1.5 + 0.012 * dist0, dist0 * 0.5); off.xz += normalize(toCam.xz + 1e-5) * dist0 * (corner.y < 0.0 ? 0.42 * (1.0 - abs(toCam.y)) : -0.01);
+  gl_Position = projectionMatrix * vec4(eye + mat3(viewMatrix) * off, 1.0);   // (from the lamp as the eye sees it: a place in the world is too coarse in a float far from the map's middle)
   gl_Position.x += corner.x * px * 0.62 / uViewport.x * 2.0 * gl_Position.w; vCol *= 0.42;`),
       fragmentShader: m.fragmentShader.replace(/float r2 = [\s\S]*?vec3 c = [^;]*;/, `float along = 0.5 + 0.5 * vQ.y;   // 1 at the lamp, 0 towards the eye
   vec3 c = vCol * exp(-vQ.x * vQ.x * 7.0) * (1.0 - vQ.x * vQ.x) * along * along * smoothstep(1.0, 0.94, along) * (0.76 + 0.14 * sin(along * 37.0 + vCol.r * 9.0) + 0.10 * sin(along * along * 71.0));`),

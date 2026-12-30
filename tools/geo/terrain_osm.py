@@ -84,7 +84,7 @@ LU = {'residential', 'commercial', 'industrial', 'retail', 'construction', 'farm
 NAT = {'wood', 'scrub', 'heath', 'grassland', 'beach', 'sand', 'bare_rock', 'scree', 'wetland', 'shingle'}
 LEI = {'park', 'garden', 'golf_course', 'pitch', 'stadium', 'nature_reserve', 'track'}
 AME = {'university', 'school', 'hospital', 'parking', 'grave_yard'}
-AERO_W = {'runway', 'taxiway', 'apron', 'aerodrome', 'helipad', 'stopway', 'blast_pad'}
+AERO_W = {'runway', 'taxiway', 'taxilane', 'apron', 'aerodrome', 'helipad', 'stopway', 'blast_pad'}
 AERO_R = {'apron', 'aerodrome', 'runway', 'taxiway'}
 # landside airport areas graded with the airfield (terrain_airports.py EXTRA_ZONES), written into aeroways.json
 EXTRA_IDS = {('way', 687768729), ('way', 1116947583), ('relation', 19575600), ('relation', 19575601)}

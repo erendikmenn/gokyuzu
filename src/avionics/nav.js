@@ -39,7 +39,7 @@ function prepare(json) {
 
 /** { airports, runways, decl, variationAt } from world.runways (or the active map's runways.json fetched once when no world is given). */
 export function navData(world) {
-  const j = world && world.runways;
+  const j = world?.runways ?? activeMap().runways;
   if (j && Array.isArray(j.airports)) return prepare(j);
   if (!fallbackJSON && !fetching && typeof fetch === 'function') {
     fetching = true;
@@ -343,6 +343,18 @@ export const STEERPOINTS = [
   { n: 5, name: 'OAKLAND', x: 13595, z: -11860, elev: 3 },
 ];
 const routeStates = new WeakMap();
+/**
+ * The fighters' steerpoints: { list, i, own }. The player's planned route while there is a leg of it to fly (own; the point flown to is the
+ * current one), else the map's own round tour, which goes on by itself within 1 NM.
+ */
+export function steerpoints(key, S, world = null) {
+  const r = S.route;
+  if (!r || !r.hasActive) { const st = steerpoint(key, S.x, S.z); return { list: STEERPOINTS, i: st.i, own: false }; }
+  let c = routeLists.get(r);
+  if (!c || c.v !== r.version) routeLists.set(r, c = { v: r.version, list: r.waypoints.map((w, i) => ({ n: i + 1, name: routeIdent(r, w), x: w.x, z: w.z, elev: (world && world.getGroundHeight && world.getGroundHeight(w.x, w.z)) || 0 })) });
+  return { list: c.list, i: r.active, own: true };
+}
+const routeLists = new WeakMap();
 /** Current steerpoint index for this flight (sequences automatically within 1 NM). */
 export function steerpoint(key, x, z) {
   const k = key && typeof key === 'object' ? key : STEERPOINTS;
@@ -453,6 +465,7 @@ function line2(g, a, b, c, d) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g
 const ID_PREFIX = { base: 'BS', if: 'IF', faf: 'FF', thr: 'RW', hov: 'HV' };
 export function routeIdent(route, w) {
   if (w._ndIdV === route.version) return w._ndId;            // cached until the route is edited
+  if (w.via || w.departure) return w.departure ? 'DEP' : 'ARR';
   const rw = route.approach ? route.approach.rw.ident : '';
   w._ndId = w.kind === 'wpt' ? `WPT${String(route.user.indexOf(w) + 1).padStart(2, '0')}` : (ID_PREFIX[w.kind] || 'WP') + rw;
   w._ndIdV = route.version;
@@ -480,6 +493,7 @@ export function drawRouteND(g, S, view, c, symbol = 'star') {
   g.font = font(28); g.textAlign = 'left';
   for (let i = W.length - 1; i >= a; i--) {
     const w = W[i];
+    if (w.hiddenFix) continue;
     view.project(w.x, w.z);
     const x = view.px, y = view.py;
     if (x < -40 || x > 1040 || y < -40 || y > 1040) continue;

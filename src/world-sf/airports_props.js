@@ -5,15 +5,17 @@
 // The aircraft agents' LOD models (model.lodUrl) replace the props LODs for the aircraft closest to the camera; their
 // untextured materials are collapsed into one vertex-coloured part so each agent LOD costs only a few draw calls.
 import * as THREE from 'three';
+import { optionalAirportManifest } from './airport-manifest.js';
 import { nightCoat } from '../aircraft/night-skin.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
+import { loadCode } from '../core/load-code.js';
 import { airportFiles } from './airports_ground.js';
 import { setColliderOff } from './colliders.js';
 import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 import { LodBatch } from '../core/lod-batch.js';
 import { coarser, loadSimplifier } from '../core/simplify.js';
-import { inSlices } from '../core/slices.js';
+import { inSlices, nextFrame } from '../core/slices.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -104,7 +106,10 @@ function normColorGeo(geo, fallback) {
 }
 
 // ---------------------------------------------------------------- props.glb library
-let libP = null, extraP = null, loggedMissing = false;
+// The host owns the source GLB. Region-local batches, lit materials and
+// optional country models have the lifetime of their own map loader.
+const libraries = new WeakMap();
+let loggedMissing = false;
 /** Prop types of one GLB by name, into `lib`; returns the material most of them share. */
 function readLibrary(gltf, lib) {
       let shared = null;
@@ -120,39 +125,50 @@ function readLibrary(gltf, lib) {
           const lamp = /_lamp/.test(name);
           if (!lamp && !o.material.map && !shared) shared = o.material;
           geo.userData.shared = true;
-          parts.push({ geo, mat: o.material, tail: /_tail/.test(name), lamp });
+          parts.push({ geo, mat: lamp ? o.material.clone() : o.material, tail: /_tail/.test(name), lamp });
         });
         lib.set(node.name, parts);
       }
       return shared;
 }
 /** The light and military aircraft of a country with many small fields: only downloaded by a field that parks one. */
-function loadExtra(ctx, lib) {
-  if (!extraP) {
-    extraP = ctx.loader.loadGLTF(ROOT + airportFiles.propsExtra).then((gltf) => { readLibrary(gltf, lib); });
-    extraP.catch((e) => { if (isNetworkError(e)) extraP = null; else console.info('[airports] propsExtra', e.message); });
+function loadExtra(ctx, entry) {
+  const url = ROOT + airportFiles.propsExtra;
+  if (!entry.extra || url !== entry.extraUrl) {
+    entry.extraUrl = url;
+    const task = ctx.loader.loadGLTF(url).then((gltf) => { readLibrary(gltf, entry.lib); });
+    entry.extra = task;
+    task.catch((e) => {
+      if (isNetworkError(e)) { if (entry.extra === task) entry.extra = null; }
+      else console.info('[airports] propsExtra', e.message);
+    });
   }
-  return extraP;
+  return entry.extra;
 }
 function loadLibrary(ctx) {
-  if (!libP) {
-    libP = ctx.loader.loadGLTF(ROOT + airportFiles.props).then((gltf) => {
-      const lib = new Map(), shared = readLibrary(gltf, lib);
-      // the batch material: vertex colours x per-instance colour
-      const bmat = new THREE.MeshStandardMaterial({
-        vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
-      });
-      bmat.name = 'apt-props';
-      if (ctx.night) nightCoat(bmat);   // (sky and city on what stands on the apron: src/aircraft/night-skin.js)
-      return { lib, bmat };
+  const url = ROOT + airportFiles.props;
+  const cached = libraries.get(ctx.loader);
+  if (cached?.url === url) return cached.task;
+  const source = ctx.airportPropsLoader ?? ctx.loader;
+  const task = source.loadGLTF(url).then((gltf) => {
+    const lib = new Map(), shared = readLibrary(gltf, lib);
+    // the batch material: vertex colours x per-instance colour
+    const bmat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: shared ? shared.roughness : 0.6, metalness: shared ? shared.metalness : 0.1,
     });
-    libP.catch((e) => { if (isNetworkError(e)) libP = null; });   // a failed download is tried again by the next airport (a missing file is not)
-  }
-  return libP;
+    bmat.name = 'apt-props';
+    if (ctx.night) nightCoat(bmat);
+    return { lib, bmat, extraLost: 0 };
+  });
+  libraries.set(ctx.loader, { url, task });
+  task.catch((e) => {
+    if ((isNetworkError(e) || e.name === 'AbortError') && libraries.get(ctx.loader)?.task === task) libraries.delete(ctx.loader);
+  });
+  return task;
 }
 
 // ---------------------------------------------------------------- agent LODs (optional)
-const agentCache = new Map();
+const agentLibraries = new WeakMap();
 /** Where the nose wheel of an aircraft model touches the ground: its contact_nose node, or, for a model exported without one, the
  *  place its flight data gives (a helicopter without a nose wheel: under its origin). */
 export function noseContact(scene, spec) {
@@ -230,29 +246,33 @@ export function* partsOf(id, scene, contact) {
   }
   return parts.length ? { parts, tris } : null;
 }
-const nextFrame = () => new Promise((r) => { if (globalThis.requestAnimationFrame) requestAnimationFrame(() => r()); else setTimeout(r, 0); });
 function loadAgentLod(id, ctx) {
-  if (!agentCache.has(id)) {
-    agentCache.set(id, (async () => {
+  const base = ctx.assets ? ctx.assets + 'airports/' : airportFiles.base;
+  let agentCache = agentLibraries.get(ctx.loader);
+  if (!agentCache) agentLibraries.set(ctx.loader, agentCache = new Map());
+  const key = base + ':' + id + ':' + (ctx.airportLodOverride?.[id] || '');
+  if (!agentCache.has(key)) {
+    agentCache.set(key, (async () => {
       try {
         // <map>/airports/manifest.json lists which agent LOD files existed at build time (no 404 probes)
-        const man = await ctx.loader.loadJSON(airportFiles.base + 'manifest.json').catch(() => ({}));
+        const man = await optionalAirportManifest(ctx.loader, base);
         if (man.lods && man.lods[id] === false && !(ctx.airportLodOverride && ctx.airportLodOverride[id])) return null;
-        const mod = await import(`../aircraft/${id}/model.js`);
+        const mod = await loadCode(() => import(`../aircraft/${id}/model.js`));
         const rel = (ctx.airportLodOverride && ctx.airportLodOverride[id]) || (mod.model && mod.model.lodUrl);
         if (!rel) return null;
         const url = new URL(rel, ROOT).href;
         // no HEAD probe (Chromium reports HEAD/range probes as aborted); a missing file rejects -> props LOD stays
         const gltf = await ctx.loader.loadGLTF(url);
-        const scene = gltf.scene, contact = noseContact(scene, (await import(`../aircraft/${id}/spec.js`)).default);
+        const scene = gltf.scene, contact = noseContact(scene, (await loadCode(() => import(`../aircraft/${id}/spec.js`))).default);
         return await inSlices(partsOf(id, scene, contact), nextFrame);
       } catch (e) {
-        if (isNetworkError(e)) agentCache.delete(id);   // connection lost: the next airport asks again
-        return null;
+        agentCache.delete(key);
+        if (!isNetworkError(e)) return null;
+        throw e;
       }
     })());
   }
-  return agentCache.get(id);
+  return agentCache.get(key);
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Color();
@@ -374,8 +394,10 @@ export function prefetchProps(ctx) { loadLibrary(ctx).catch(() => {}); }
 // (out here: the boxes stay when their airport is let go, and a function written inside buildProps would keep all of it)
 function standOn(c, terrain, x, z) { c.ground = () => terrain.getHeight(x, z); c.anchor = [x, z]; }
 
-export async function buildProps(meta, ctx, colliders) {
-  const L = await loadLibrary(ctx).catch((e) => { if (!loggedMissing) (isNetworkError(e) ? console.warn : console.info)('[airports] props.glb', e.message); loggedMissing = !isNetworkError(e); return null; });
+/** The aircraft, vehicles and lamps standing on a field; null where the map has none. Throws when the connection is lost (airports.js asks
+ *  again; `clear` false by then: not now, the boxes would appear on the player). */
+export async function buildProps(meta, ctx, colliders, clear = () => true) {
+  const L = await loadLibrary(ctx).catch((e) => { if (isNetworkError(e)) throw e; if (!loggedMissing) console.info('[airports] props.glb', e.message); loggedMissing = true; return null; });
   if (!L) return null;
   const { lib, bmat } = L;
   const [ox, oz] = meta.origin;
@@ -389,7 +411,8 @@ export async function buildProps(meta, ctx, colliders) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
-  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch(() => {});
+  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, L).catch(() => loadExtra(ctx, L)).catch((e) => { if (isNetworkError(e) && ++L.extraLost < 5) throw e; });   // (a file that never comes does not keep the others)
+  if (!clear()) return undefined;
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));
     const h = s.h * Math.PI / 180;
@@ -611,20 +634,24 @@ export async function addPropLevels(p, pause = () => null) {
   p.batch.addLevels(p.parts.map(({ gid, pt }) => ({ gid, ...pt.levels })));
 }
 
-/** Load the aircraft agents' LOD models (background, after the game has started) and hook them into the near set. */
+/** Load the aircraft agents' LOD models (background, after the game has started) and hook them into the near set. Throws when one was
+ *  lost with the connection, after the others: called again it brings what is missing. */
 export async function addAgentLods(p, ctx) {
   if (!p) return;
+  let lost = null;
   for (const [type, list] of p.aircraft) {
-    const entry = { type, list, near: [] };
+    const had = p.nearSets.find((e) => e.type === type), entry = had || { type, list, near: [] };
     for (const id of AGENT_ID[type] || []) {
-      const lod = await loadAgentLod(id, ctx);
+      if (entry.near.some((n) => n.id === id)) continue;
+      const lod = await loadAgentLod(id, ctx).catch((e) => { lost = e; });
       if (!lod) continue;
       if (ctx.night && !lod.lit) { lod.lit = true; for (const { mat } of lod.parts) if (!mat.transparent) nightCoat(mat); }      // (all fields draw these)
       const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object, ctx.renderer);
       if (ctx.precompile) for (const im of set.meshes) await ctx.precompile(im);   // shaders before the first draw
       entry.near.push({ id, set, tris: lod.tris });
     }
-    if (entry.near.length) p.nearSets.push(entry);
+    if (entry.near.length && !had) p.nearSets.push(entry);
   }
   p.timer = 0;
+  if (lost) throw lost;
 }

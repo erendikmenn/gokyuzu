@@ -21,4 +21,9 @@ assert.deepEqual(ask({ ua: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/159.
 for (const f of readdirSync(new URL('../src/avionics/', import.meta.url), { recursive: true })) {
   if (f.endsWith('.js')) assert.ok(!/getContext\(/.test(readFileSync(new URL(`../src/avionics/${f}`, import.meta.url), 'utf8')), `${f}: take the context from uploadContext()`);
 }
+// the tanker's two pictures are painted in the frame that calls it: on the card their gradients cost a program each, 130 to 190 ms
+for (const d of ['refuel', ...readdirSync(new URL('../src/aircraft/', import.meta.url), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `aircraft/${e.name}`)]) {
+  for (const f of readdirSync(new URL(`../src/${d}/`, import.meta.url))) if (f.endsWith('.js')) assert.ok(!/getContext\(/.test(readFileSync(new URL(`../src/${d}/${f}`, import.meta.url), 'utf8')), `${d}/${f}: take the context from uploadContext()`);
+}
+assert.ok(!/getContext\(/.test(readFileSync(new URL('../src/world-sf/airports_extras.js', import.meta.url), 'utf8')), 'airports_extras.js: take the context from uploadContext()');
 console.log('canvas-upload: ok');

@@ -285,11 +285,20 @@ mixed.dispose();
 
 // ---- the budget of a frame follows the usual frame time, not one long frame ----
 {
-  const { streamPace } = await import('../src/world-sf/terrain-batch.js'), run = (p, dt, n) => { while (n--) p = streamPace(p, dt); return p; }, tiles = (p) => Math.round(2 * Math.min(3, Math.max(1, p * 60)));
-  const smooth = run(1 / 60, 1 / 60, 60), hit = streamPace(smooth, 0.1), phone = run(1 / 60, 1 / 30, 60);
-  check('one long frame does not multiply the tiles of the next', tiles(smooth) === 2 && tiles(hit) <= 3 && tiles(streamPace(smooth, 0.05)) === 2, `60 Hz ${tiles(smooth)}, after 100 ms ${tiles(hit)}`);
-  for (const f of ['city.js', 'city_trees.js', 'terrain.js']) check(`${f}: its budget goes by the usual frame`, /pace = streamPace\(pace, dt\);/.test(readFileSync(new URL(`../src/world-sf/${f}`, import.meta.url), 'utf8')), '');
-  check('a steady 30 fps keeps twice the tiles a frame', tiles(phone) === 4, `${(phone * 1000).toFixed(1)} ms`);
+  const { streamShare } = await import('../src/world-sf/terrain-batch.js'), hz = 1 / 60;
+  const after = (...runs) => { const share = streamShare(); let v = 1; for (const [dt, secs] of runs) for (let t = 0; t < secs - 1e-9; t += dt) v = share(dt); return v; };
+  const near = (v, want) => Math.abs(v - want) < 0.02;
+  check('a steady rate keeps the work of a second', near(after([hz, 3]), 1) && near(after([1 / 120, 3]), 1) && near(after([1 / 30, 3]), 2) && near(after([0.05, 3]), 3), [1 / 60, 1 / 30, 0.05].map((d) => after([d, 3]).toFixed(2)).join(' / '));
+  check('one long frame does not multiply the work of the next, and is forgotten 0.3 s later', after([hz, 1], [0.1, 0.1]) < 1.5 && after([hz, 1], [0.05, 0.05]) < 1.3 && near(after([hz, 1], [0.1, 0.1], [hz, 0.3]), 1), after([hz, 1], [0.1, 0.1]).toFixed(2));
+  check('slow frames that are over (a pause, a briefing) are forgotten within 0.3 s', near(after([1 / 15, 4], [hz, 0.3]), 1) && near(after([1 / 30, 4], [hz, 0.3]), 1), after([1 / 15, 4], [hz, 0.3]).toFixed(2));
+  check('a single fast frame among slow ones takes nothing away', after([0.05, 3], [hz, hz]) > 2.9 && after([0.05, 3], [1 / 240, 1 / 240]) > 2.9, after([0.05, 3], [hz, hz]).toFixed(2));
+  { let worst = 9; for (const beat of [[hz, 2 * hz], [hz, hz, 2 * hz], [1 / 120, 1 / 120, 1 / 120, 4 / 120], [hz, hz, hz, hz, hz, 3 * hz]]) { const share = streamShare(); let mine = 0, whole = 0;
+      for (let k = 0; k < 900; k++) { const dt = beat[k % beat.length], v = share(dt); if (k >= 120) { mine += v; whole += Math.min(3, Math.max(1, dt * 60)); } } worst = Math.min(worst, mine / whole); }
+    check('an uneven rate does not get less done', worst > 0.97, worst.toFixed(2)); }
+  { const share = streamShare(); share(NaN); share(-1); share(Infinity); for (let k = 0; k < 30; k++) share(hz); check('a time that is none does not stay', near(share(hz), 1), ''); }
+  for (const [f, use] of [['city.js', /^\s*const rate = share\(dt\);[^]*?uploadCredit \+ [^\n]*\* rate\);/m], ['city_trees.js', /^\s*processJobs\(opt\.frameBudgetMs \* share\(dt\)\);/m], ['terrain.js', /^\s*const usual = share\(dt\), rate = omni \? 1 : usual;/m], ['airports.js', /^\s*const rate = share\(dt\);[^]*?draper\.step\(Math\.round\(4000 \* rate\)\)/m]]) {
+    const code = readFileSync(new URL(`../src/world-sf/${f}`, import.meta.url), 'utf8');
+    check(`${f}: its budget goes by the usual frame, not by the last one`, use.test(code) && code.split('share(dt)').length === 2 && code.split('= streamShare()').length === 2 && !/dt \* 60/.test(code), ''); }
 }
 
 let fail = 0;

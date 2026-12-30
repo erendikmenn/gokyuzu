@@ -46,6 +46,227 @@ let failed = 0, count = 0;
 const check = (name, ok, detail = '') => { count++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && (!ok || detail.length < 80) ? `  ${detail}` : ''}`); };
 const only = process.argv[2];
 
+// Services publish at simulation time. Check the text actually left on both
+// instruments between draws, including the last sample after motion stops.
+if (!only || only === 'a350' || only === 'ground') {
+  const { createGroundPanel } = await import('../src/ground/panel.js');
+  const { KT: knots } = await import('../src/ui/util.js');
+  const { straightTow } = await import('../src/ground/tow-path.js');
+  const { createFlightState, readFlight } = await import('../src/avionics/core.js');
+  const { default: spec } = await import('../src/aircraft/a350/spec.js');
+  const world = { ...MAPS[0], getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false };
+  const f = createFixedWingModel(spec), stop = { x: 0, z: 0, h: 0, ref: 'A7' };
+  f.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: true });
+  const hud = createHUD(document.body);
+  hud.setAircraft({ id: spec.id, spec });
+  const panel = createGroundPanel(hud, () => {}, world);
+  panel.begin({ meta: { icao: 'KSFO', origin: [0, 0], stands: [] }, ground: { children: [] } }, stop);
+  const data = document.querySelector('.gk-ground-data');
+  const info = () => document.querySelector('.gkh-info').textContent;
+  const t = { phase: 'refuel', guide: { p: stop }, stop, progress: .4, fuelTarget: 35000, tanker: 1 };
+  const paint = (view = 'exterior', ms = 17) => { tick(ms); hud.update(f, { world, view, ground: true }); };
+  const systems = () => drawn.get(document.querySelector('.gkh-sys').querySelector('canvas'));
+  const fuel = () => systems()[systems().indexOf('YAKIT') + 1];
+  f.fuel = 24362;
+  let matched = true;
+  for (let i = 0; i < 50; i++) {
+    if (i % 6 === 0) panel.update(t, f);
+    f.fuel += 13; f.mass += 13;
+    paint();
+    matched &&= data.textContent.includes(fuel());
+  }
+  paint('exterior', 150);
+  check('service and HUD show the same fuel throughout refuelling', matched && data.textContent.includes(fuel()) && fuel() === '25.012 kg', data.textContent + ' / ' + fuel());
+  check('the stand replaces the city during service', /KSFO.*A7/.test(info()) && !/üzeri|yakını/.test(info()), info());
+  const tipKey = 'gokyuzu.qualityHintSeen', toast = document.querySelector('.gkh-toast');
+  tick(7100);
+  check('a delayed graphics tip waits through ground service', !page.store.has(tipKey) && !toast.classList.contains('show'));
+  t.phase = 'starting'; panel.update(t, f);
+  f.engines[0].n1 = .137; f.engines[1].n1 = .151; paint('exterior', 120);
+  f.engines[1].n1 = .187; paint('exterior', 120);
+  check('both N1 values advance independently', /13,7.*18,7/.test(data.textContent) && systems().includes('18.7'), data.textContent);
+  t.phase = 'towing'; t.path = straightTow(stop, 28, 52); t.moved = 12; t.towSpeed = 1.5;
+  f.parkingBrake = false; f.velocity.set(0, 0, 0); f.groundSpeed = f.ias = 0;
+  // Inspect the moving scale and the value INSIDE the speed box. A correct
+  // GS footer alone used to pass even when the large figure said zero.
+  const tape = new Map();
+  for (const [canvas] of drawn) if (canvas.classList.contains('gkh-cv')) {
+    const ctx = canvas.getContext('2d'), { fillText, clearRect } = ctx;
+    const values = [];
+    tape.set(canvas, values);
+    ctx.clearRect = function (...a) { values.length = 0; return clearRect.apply(this, a); };
+    ctx.fillText = function (text, x, y, ...a) {
+      if (x < -300) values.push({ text, y });
+      return fillText.call(this, text, x, y, ...a);
+    };
+  }
+  const speedTape = () => [...tape].find(([c, words]) => c.style.display !== 'none' && words.some(w => w.text === 'KT'))?.[1] || [];
+  function checkSpeed(name, label, value, kt, secondary, other) {
+    const words = speedTape(), index = words.findIndex(w => w.text === secondary);
+    const tick = words.find(w => w.text === '40' && w.y < -19);
+    check(name, words.some(w => w.text === label && w.y < -150) && words.some(w => w.text === 'KT' && w.y < -150) &&
+      words.some(w => Math.abs(w.y) < 2 && w.text === value) &&
+      index >= 0 && words[index + 1]?.text === other && Math.abs(tick?.y + (40 - kt) * 2.6) < .001,
+      words.map(w => w.text).join(' '));
+  }
+  panel.update(t, f);
+  for (const mode of ['full', 'compact']) {
+    t.towSpeed = 1.5;
+    hud.setMode(mode); paint('exterior', 120);
+    const speed = [...drawn].find(([c,w]) => c.classList.contains('gkh-cv') && c.style.display !== 'none' && w.includes('GS'))?.[1];
+    check(mode + ' GS follows the tow, not the idle engines', speed?.[speed.indexOf('GS')+1] === '2,9' && /2,9 kt/.test(data.textContent));
+    checkSpeed(mode + ' LTFJ turn', 'YER HIZI', '2,9', 1.5 * knots, 'IAS', '0');
+    t.towSpeed = 2.35; paint('exterior', 120);
+    checkSpeed(mode + ' LFPG tow changes without a flight velocity change', 'YER HIZI', '4,6', 2.35 * knots, 'IAS', '0');
+    check(mode + ' panel and main tape agree', /4,6 kt/.test(data.textContent));
+  }
+  t.towSpeed = 1.5;
+  check('tow exit direction is the nose direction', info().includes('Çıkış') && info().includes('000°'), info());
+  paint('cockpit', 120);
+  check('cockpit labels ground speed during towing', /GS KT2,9/.test(document.querySelector('.gkh-strip').textContent));
+  t.towSpeed = 0; paint('cockpit', 120);
+  check('last tow sample reaches both displays', /GS KT0,0/.test(document.querySelector('.gkh-strip').textContent) && /0,0 kt/.test(data.textContent));
+  t.phase = 'taxiOut'; t.driver = {}; t.departure = { ident: '06L' }; t.remaining = 2879;
+  f.groundSpeed = 7.5 / knots; f.ias = 13 / knots;
+  panel.update(t, f);
+  const avionics = createFlightState();
+  for (const mode of ['full', 'compact']) {
+    hud.setMode(mode); paint('exterior', 120);
+    checkSpeed(mode + ' taxi uses actual GS, separate IAS', 'YER HIZI', '7,5', 7.5, 'IAS', '13');
+    check(mode + ' no partial zero tick under the taxi value box',
+      !speedTape().some(w => w.text === '0' && Math.abs(w.y) < 26));
+    readFlight(avionics, f, world, .03);
+    check(mode + ' panel GS and unmodified PFD airspeed', /7,5 kt/.test(document.querySelector('article').textContent) && Math.abs(avionics.ias - 13) < .001);
+    f.onGround = false; paint('exterior', 1);
+    checkSpeed(mode + ' airborne even before service teardown', 'HIZ', '13', 13, 'GS', '0');
+    f.onGround = true;
+  }
+  t.phase = 'load'; t.path = null; f.fuel = 1; panel.update(t, f); paint('exterior', 120);
+  check('last kg of fuel and gross weight have distinct labels', fuel() === '1 kg' && /Yakıt 1 kg.*Toplam/.test(data.textContent), data.textContent);
+  panel.reset(false);
+  tick(120); hud.update(f, { world, view: 'cockpit' });
+  check('handover restores the regular airspeed strip', /HIZ KT/.test(document.querySelector('.gkh-strip').textContent));
+
+  // Standalone runway views have no service trip and no assigned departure.
+  // LTFJ has two parallel strips. Use the nearby end only as a landmark.
+  const field = MAPS[1].runways.airports.find(a => a.icao === 'LTFJ');
+  const end = field.runways[1].ends.find(e => e.ident === '24L');
+  const local = { ...world, runways: { airports: [field], headingOffset: () => 1.5 } };
+  f.position.set(end.x, end.elevation, end.z - 110);
+  f.groundSpeed = 0; f.parkingBrake = true;
+  f.nav = { valid: true, index: 0, count: 2, dist: 7408, brg: 282 };
+  Object.assign(f.autopilot, { on: true, mode: 'LAND', lnav: true });
+  const fmaOn = () => document.querySelector('.gkh-fma').classList.contains('on');
+  tick(260); hud.update(f, { world: local });
+  check('parked off 24L sees its true heading, no city or clearance claim',
+    /LTFJ.*24L.*yakını.*244°/.test(info()) && /[İi]zin.*dur/.test(info()) && !/üzeri|06L|iznin var/.test(info()), info());
+  check('a waiting aircraft has no approach or route prompt', !fmaOn());
+
+  // A10 and A11 on the original LTFJ grid (© OpenStreetMap contributors,
+  // ODbL, as in ground-ltfj-east). Use the game's actual runway rectangles.
+  const { composeQueries } = await import('../src/sim/world-query.js');
+  const queries = composeQueries({}, [], local.runways);
+  local.runwayAt = queries.runwayAt;
+  for (const [name, x, z] of [['A10', 30987.39, 13249.02], ['A11', 31074.11, 13204.14]]) {
+    f.position.set(x, end.elevation, z);
+    tick(260); hud.update(f, { world: local });
+    check(name + ' identifies nearby 24L without granting entry',
+      !queries.isOnRunway(x, z) && /24L yakını.*İzin yoksa çizgide dur/.test(info()) && !fmaOn(), info());
+  }
+  f.parkingBrake = false;
+  tick(1); hud.update(f, { world: local });
+  check('release ends unplanned holding guidance immediately', !hud.groundGuidance && !/çizgide dur/.test(info()) && fmaOn(), info());
+  f.parkingBrake = true;
+  tick(260); hud.update(f, { world: local });
+
+  // A real assignment overrides the nearest end, including with F8 closed.
+  // A crossing can require a different stop before the departure runway.
+  const assigned = MAPS[1].ends.find(e => e.airport === 'LTFJ' && e.ident === '06L');
+  const limit = MAPS[1].ends.find(e => e.airport === 'LTFJ' && e.ident === '24L');
+  const lane = { end: assigned, hold: 950, length: 1000, points: [{ x: 0, z: 0, s: 0 }, { x: 1000, z: 0, s: 1000 }] };
+  const run = { ...t, lane, phase: 'taxiOut', departure: assigned, driver: { travelled: 50 },
+    leg: { phase: 'route', short: limit, goal: 170 }, remaining: 120 };
+  const fieldPanel = createGroundPanel(hud, () => {}, local);
+  fieldPanel.begin({ meta: { icao: 'LTFJ', origin: [0, 0], stands: [] }, ground: { children: [] } }, stop);
+  const fieldData = [...document.querySelectorAll('.gk-ground-data')].at(-1);
+  const refresh = () => { fieldPanel.update(run, f); tick(1); hud.update(f, { world: local, ground: true }); };
+  refresh();
+  check('taxi distance refers to the next stop before the assigned runway',
+    /06L.*064°.*24L.*120 m/.test(info()) && /24L.*120 m/.test(fieldData.textContent), info());
+  run.leg = null; run.phase = 'holdShort';
+  run.atc = { stage: 'idle', action: 'Piste giriş izni iste', role: 'Tower', request: 'Request entry' };
+  refresh();
+  check('a pending call asks for the request before telling the player to wait',
+    /DUR.*Piste giriş izni iste/.test(info()) && !/bekle/.test(info()), info());
+  run.atc.stage = 'calling'; refresh();
+  check('wait only after transmitting', /DUR.*giriş iznini bekle/.test(info()), info());
+  run.atc.stage = 'reply'; run.atc.instruction = 'Line up and wait'; refresh();
+  check('repeat the instruction before moving', /DUR.*İzni tekrar et/.test(info()), info());
+  run.atc.stage = 'idle';
+  fieldPanel.toggle(); refresh();
+  check('hidden panel still names the assigned hold and entry restriction',
+    /06L.*064°.*DUR.*giriş/i.test(info()) && !/24L|yakını|hizalanır/.test(info()) && !fmaOn(), info());
+  check('a folded panel points to the panel key, never a hidden transmission', /Panel F8/.test(info()) && !/F9/.test(info()), info());
+  run.atc.cleared = true; run.atc.stage = 'clear'; run.atc.readback = 'Line up and wait'; refresh();
+  check('line-up permission does not imply takeoff',
+    /Hizalan.*[Kk]alkış izni iste/.test(info()) && !/Kalkış iznin var|Kontrolü al/.test(info()) && !fmaOn(), info());
+  run.phase = 'ready'; run.atc.cleared = false; run.atc.stage = 'idle'; run.atc.action = 'Kalkış izni iste'; refresh();
+  check('an aligned aircraft waits for separate clearance', /DUR.*Kalkış izni/.test(info()), info());
+  fieldPanel.toggle(); refresh();
+  check('request takeoff before waiting for an answer', /DUR.*Kalkış izni iste/.test(info()), info());
+  run.atc.cleared = true; run.atc.stage = 'clear'; refresh();
+  check('clearance changes are visible while stationary', /Kalkış iznin var/.test(info()), info());
+  fieldPanel.reset(false);
+  hud.showMessage('Park frenini çek.', 2500);
+  tick(20); hud.update(f, { world: local });
+  check('requested messages remain visible during a hold', toast.classList.contains('show') && toast.textContent === 'Park frenini çek.');
+  local.isOnRunway = () => true;
+  local.runwayAt = () => ({ id: '06R/24L', airport: 'LTFJ' });
+  f.position.set(end.x, end.elevation, end.z);
+  f.autopilot.mode = 'HDG ALT';
+  tick(260); hud.update(f, { world: local });
+  check('normal runway start keeps flight cues and no guessed hold', /Pist 06R\/24L/.test(info()) && !/çizgide dur/.test(info()) && fmaOn(), info());
+  f.parkingBrake = false;
+
+  // The approach can arm, capture and disengage between two otherwise
+  // identical samples. Neither a route nor APP alone means autoland.
+  f.onGround = false;
+  f.nav = { valid: true, index: 0, count: 2, dist: 7408, brg: 282, rw: { ident: '28R' } };
+  const readMode = (mode, view = 'exterior', lnav = true) => {
+    Object.assign(f.autopilot, { on: !!mode, mode, lnav, athr: !!mode, speed: 70, altitude: 762 });
+    tick(120); hud.update(f, { world, view });
+    const line = document.querySelector(view === 'cockpit' ? '.gkh-strip' : '.gkh-fma');
+    return line.classList.contains('on') || view === 'cockpit' ? line.textContent : '';
+  };
+  for (const view of ['exterior', 'cockpit']) {
+    const route = readMode('NAV CLB', view);
+    const armed = readMode('LOC ALT APP', view);
+    const land = ['LOC G/S', 'LAND', 'FLARE'].map(m => readMode(m, view));
+    const rollout = readMode('ROLLOUT', view);
+    const hdg = readMode('HDG ALT', view, false);
+    const manual = readMode('', view, false);
+    check(view + ' names the pilot responsible for the route', /Otopilot rotayı izliyor/.test(route) &&
+      /Otopilot yönü tutuyor/.test(hdg) && !/Otopilot|Otomatik iniş/.test(manual), route + ' / ' + hdg + ' / ' + manual);
+    check(view + ' separates armed approach from captured autoland', /süzülüşü bekliyor/.test(armed) &&
+      !/Otomatik iniş/.test(armed) && land.every(s => s.includes('Otomatik iniş etkin')), armed + ' / ' + land.join(' / '));
+    check(view + ' ends the approach target on the runway', /Otopilot yönü tutuyor/.test(rollout) &&
+      !/SPD|NM|Otomatik iniş/.test(rollout), rollout);
+  }
+  f.nav = null;
+  check('cockpit also names autoland without a route', /Otomatik iniş etkin/.test(readMode('LOC G/S', 'cockpit', false)));
+
+  const holder = document.createElement('div'), next = createHUD(holder);
+  next.setAircraft({ id: spec.id, spec });
+  next.update(f, { world, view: 'cockpit' });
+  tick(7100);
+  const tip = holder.querySelector('.gkh-toast');
+  check('first-flight tip names the shortcut without implying low FPS', /Grafik kalitesi · .+.*P → Ayarlar/.test(tip.textContent) && !/yavaş|düşür/i.test(tip.textContent), tip.textContent);
+  check('the deferred graphics tip can still appear in flight', tip.classList.contains('show') && tip.classList.contains('gkh-quality-tip'));
+  f.onGround = true;
+  next.update(f, { world, view: 'cockpit', ground: true });
+  check('service removes even an already visible graphics suggestion', !tip.classList.contains('show'));
+}
+
 for (const A of AIRCRAFT.filter((a) => !only || a.id === only)) {
   const spec = (await import(`../src/aircraft/${A.id}/spec.js`)).default, heli = spec.category === 'helicopter', keys = heli ? HE_ACTIONS : FW_ACTIONS, wrong = new Map(), did = {};
   const note = (k, where) => { if (!wrong.has(k)) wrong.set(k, where); };

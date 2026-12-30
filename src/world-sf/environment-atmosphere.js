@@ -303,7 +303,7 @@ export const groundDepth = (glsl) => glsl.replace('#include <logdepthbuf_fragmen
 export const farPlane = (h, least = 80000, most = 320000) => Math.min(most, Math.max(least, 1.06 * Math.sqrt(ATMO.Rg * Math.max(h, 0) / 2)));
 
 export function patchAerialPerspective(p) {
-  Object.assign(aerialParams, { haze: 1, grade: null, curve: false, night: null, cover: null }, p);
+  Object.assign(aerialParams, { haze: 1, grade: null, curve: false, night: null, cover: null, rotating: false }, p);
   const S = p.sunDir, C = p.sunColor, Am = p.ambient;
   const G = p.grade;
   const C_ = THREE.ShaderChunk;
@@ -378,7 +378,13 @@ ${AIR_GLSL}${BEND}
     #else
       float haze = fogNear;
     #endif
-    float mu = dot(dir, SF_SUN_DIR), pm = atmPhaseM(mu);
+${p.rotating ? `    // In daytime World uses the spare night-glow channel for the
+    // heading of the survey. Keep the forward haze in line with the disk.
+    float sn = sin(fogColor.b), cs = cos(fogColor.b);
+    vec3 sun = SF_SUN_DIR;
+    sun.xz = mat2(cs, -sn, sn, cs) * sun.xz;
+    float mu = dot(dir, sun);
+` : '    float mu = dot(dir, SF_SUN_DIR);\n'}    float pm = atmPhaseM(mu);
     vec3 tau, air = sfAir(h0, h1, D, dy, haze, vFogCamOD, SF_SUN_E, SF_AMB, atmPhaseR(mu), pm, tau);
 ${p.curve ? `    #ifdef SF_FOG_PX
       tau *= sfBend(ray);

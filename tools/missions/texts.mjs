@@ -23,7 +23,7 @@ const TRIBUTE = /başarısız|puan|yıldız|skor|kaybet|kazan(?!ç)|silah|füze|
 const MAX = { title: 32, brief: 230, goal: 90, label: 46, note: 48, line: 60 };
 
 export async function texts(map = 'tr', days = 366) {
-  const cat = await (await import(path.join(ROOT, 'src/missions/catalog.js'))).loadMissionCatalog(map, JSON.parse(read(`data/${map}/runways.json`))), out = [];
+  const cat = await (await import('../../src/missions/catalog.js')).loadMissionCatalog(map, JSON.parse(read(`data/${map}/runways.json`))), out = [];
   const put = (id, kind, text, tribute) => { if (text != null && text !== '' && !out.some((o) => o.id === id && o.kind === kind && o.text.replace(/\d+(,\d+)?/g, '8') === String(text).replace(/\d+(,\d+)?/g, '8'))) out.push({ id, kind, text: String(text), tribute: !!tribute }); };
   for (const def of cat.MISSIONS) {
     for (let k = -1; k < days; k += k < 0 ? 1 : 1) {

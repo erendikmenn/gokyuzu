@@ -19,14 +19,16 @@
 //   finish(ok)           the run is over; the result card comes about 1.5 s later
 // Per frame: no allocation, no DOM writes unless a text changed. The systems see each other (and the objectives see them)
 // as env.sys[<id>]; `needs` lists what must be loaded with a system, earlier in the order.
+import { loadCode } from '../../core/load-code.js';
+
 const SYSTEMS = {
-  air: { load: () => import('./air/index.js') },                                  // other aircraft and their pilots
-  combat: { load: () => import('./combat/index.js'), needs: ['air'] },            // the chase from behind, pilots, target box, warnings
-  rescue: { load: () => import('./rescue/index.js') },                            // fire, water drops, people to pick up
-  show: { load: () => import('./show/index.js') },                                // display smoke figures, wing rock, on time
-  snow: { load: () => import('./snow/index.js') },                                // falling snow
-  border: { load: () => import('./border/index.js') },                            // a word before the country's border
-  sound: { load: () => import('./sound/index.js') },                              // siren, warning tones, the mask's breath
+  air: { load: () => loadCode(() => import('./air/index.js')) },                                  // other aircraft and their pilots
+  combat: { load: () => loadCode(() => import('./combat/index.js')), needs: ['air'] },            // the chase from behind, pilots, target box, warnings
+  rescue: { load: () => loadCode(() => import('./rescue/index.js')) },                            // fire, water drops, people to pick up
+  show: { load: () => loadCode(() => import('./show/index.js')) },                                // display smoke figures, wing rock, on time
+  snow: { load: () => loadCode(() => import('./snow/index.js')) },                                // falling snow
+  border: { load: () => loadCode(() => import('./border/index.js')) },                            // a word before the country's border
+  sound: { load: () => loadCode(() => import('./sound/index.js')) },                              // siren, warning tones, the mask's breath
 };
 export const SYSTEM_IDS = Object.keys(SYSTEMS);
 

@@ -52,6 +52,17 @@ export function approachEta(a, gs) {
   const s = a.stage === 'final' ? a.dist / v + 18
     : a.stage === 'in' ? (Math.max(a.along, 0) + Math.abs(a.lateral) * 0.9) / v + 30
       : (Math.max(0, a.gateDist - a.along) + a.gateDist + 5000) / v;
+  return etaText(s);
+}
+/**
+ * The same in a glide without engines, whose way may still go round the runway: before the final it is the energy left
+ * (h m over the runway, and the speed v m/s over a touchdown's 85) by the rate it is spent at (m/s of height). Flown, in the
+ * turns: 16 s off at the median, 36 – 48 s at the worst tenth; the powered formula: 25 and 110 (fighters), 134 and 376 (airliners).
+ */
+export function glideEta(a, gs, h, v, rate) {
+  return etaText(a.stage === 'final' ? a.dist / Math.max(gs || 0, 40) + 10 : Math.max(0, h + (v * v - 85 * 85) / 19.62) / rate);
+}
+function etaText(s) {
   return s >= 90 ? `≈${fmtDec(Math.round(s / 30) / 2, 1).replace(/,0$/, '')} dk` : `≈${Math.max(1, Math.round(s / 10)) * 10} sn`;
 }
 

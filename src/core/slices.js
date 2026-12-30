@@ -14,6 +14,9 @@ export async function inSlices(steps, pause, ms = 5) {
   }
 }
 
+/** The next frame, or a quarter of a second in a hidden tab, which has none. (Without a page: the next turn.) */
+export const nextFrame = () => new Promise((r) => { if (globalThis.requestAnimationFrame) { requestAnimationFrame(() => r()); setTimeout(r, 250); } else setTimeout(r, 0); });
+
 /** Many small pieces of work that all want to start at once, a few ms of them a frame: `run(work)` → a promise of what `work()` returns. What a
  *  piece leaves to its promises counts too: they get their turns before the clock is read (a mesh of three's GLTFLoader needs three of
  *  them until Draco's workers have it). Not by a message to itself: in a full frame that comes with the next one, and a frame did one piece. */

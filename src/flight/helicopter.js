@@ -1126,7 +1126,7 @@ export class HelicopterModel {
         if (!this._leverSame && raw > 0 && raw < 1) this._leverRestore += 1;
         else if (Math.abs(delta) > LEVER_RATE * Math.max(t, 1 / 30)) this._leverRestore += 6 * t;
         if (this._leverRestore >= 3) this._leverWritable = false;
-      } else if (Math.abs(delta) <= 1e-9) this._leverRestore = 0;
+      } else this._leverRestore = 0;   // (frames in a row only: a key let go gives the lever of the frame before once now and then)
     } else if (this._leverPrev !== null) delta = raw - this._leverPrev;
     this._leverPrev = raw;
     this._leverLast = this._leverWritten;
@@ -1629,7 +1629,10 @@ export class HelicopterModel {
           const px = this._pos.x + this.velocity.x * t, pz = this._pos.z + this.velocity.z * t;
           const py = this._pos.y + this.velocity.y * t - this._hStatic;
           let hgt = this._groundAt(world, px, pz);
-          if (world.getObstacleHeight) { const ob = world.getObstacleHeight(px, pz); if (Number.isFinite(ob)) hgt = Math.max(hgt, ob); }
+          if (world.getObstacleSpan) {   // passing well below a bridge deck is not a threat (as in fixedwing.js _lookAhead)
+            const sp = world.getObstacleSpan(px, pz);
+            if (sp && Number.isFinite(sp.top) && !(py < sp.bottom - 10)) hgt = Math.max(hgt, sp.top);
+          } else if (world.getObstacleHeight) { const ob = world.getObstacleHeight(px, pz); if (Number.isFinite(ob)) hgt = Math.max(hgt, ob); }
           if (py < hgt + 8) { danger = true; break; }
         }
       }

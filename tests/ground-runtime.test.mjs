@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Scene } from 'three';
+import { setupPage } from './small-dom.mjs';
+import { createInThreadHost } from '../src/sim/host.js';
+import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { createRoute } from '../src/nav/route.js';
+import { createLegMetrics } from '../src/core/leg-metrics.js';
+import spec from '../src/aircraft/a320neo/spec.js';
+import { createGroundOps, nextRunway, planNext } from '../src/ground/runtime.js';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { loadField } from './ground-field.mjs';
+
+const { window, document, Ev } = setupPage({ host: '127.0.0.1' });
+const sf = loadField('sf', 'KSFO');
+if (!sf) { console.log('SKIP ground runtime: KSFO assets absent'); process.exit(0); }
+const { apt, world } = sf;
+world.runways = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url)));
+world.getObstacleHeight = () => -Infinity;
+world.layers = [{ airports: [apt] }];
+const host = createInThreadHost({ world }), scene = new Scene();
+const view = host.attach(createFixedWingModel(spec));
+const state = { view, world, readyAt: 1, navMap: {}, navRoute: createRoute(), def: { id: spec.id }, simHost: host };
+let message, display;
+const hud = { mountLayer: (e) => document.body.appendChild(e), showMessage(m) { message = m; },
+  onGroundDisplay(fn) { display = fn; } };
+view.reset({ x: 0, z: 0, heading: 0 }, world);
+const events = [];
+const metrics = createLegMetrics({ state, map: { id: 'sf' }, send: (_, data) => events.push(data) });
+metrics.start();
+const input = { setThrottle() {} };
+const ops = createGroundOps({ state, hud, scene, input, loader: { loadGLTF: async () => ({ scene: new Scene() }) },
+  useControls: (c) => { state.controls = c; }, demo: 'A15', onService: metrics.service });
+assert.equal(ops.active.stop.ref, 'A15');
+const cancel = () => [...document.querySelectorAll('button')].find((b) => b.dataset.op === 'cancel').click();
+cancel();
+assert.ok(!ops.active && !state.controls && !scene.children.length);
+
+const before = view.position.clone();
+const request = (icao = 'KSFO', aircraft = spec.id, cancelable = true) => {
+  const e = new Ev('irtifa:gate-request', { detail: { icao, aircraft }, cancelable });
+  window.dispatchEvent(e);
+  return e.defaultPrevented;
+};
+assert.equal(request('KOAK'), false);
+assert.equal(request('KSFO', 'b737'), false);
+assert.equal(request('KSFO', { id: 3 }), false);
+assert.equal(request('KSFO', spec.id, false), false);
+const taken = new Ev('irtifa:gate-request', { detail: { icao: 'KSFO', aircraft: spec.id }, cancelable: true });
+taken.preventDefault();
+window.dispatchEvent(taken);
+assert.ok(!ops.active);
+state.paused = true;
+assert.equal(request(), false);
+state.paused = false;
+state.mission = {};
+assert.equal(request(), false);
+state.mission = null;
+view.setAssist(true);
+const call = [...document.querySelectorAll('button')].find(b => b.dataset.op === 'call');
+const canCall = () => { display?.(); return !call.hidden && !call.parentNode.hidden; };
+assert.ok(canCall());
+host.model.groundSpeed = 131 / 1.943844;
+host.publish();
+assert.ok(!canCall(), 'no invitation at touchdown speed');
+window.dispatchEvent(new Ev('keydown', { code: 'F8' }));
+assert.match(message, /10 kt/);
+assert.ok(!ops.active && !state.controls);
+assert.equal(request(), false);
+host.model.groundSpeed = 0;
+host.publish();
+state.landing = { awaitingResult: true };
+assert.ok(!canCall(), 'wait for the rating even at rest');
+assert.equal(request(), false);
+window.dispatchEvent(new Ev('keydown', { code: 'F8' }));
+assert.ok(!ops.active && !state.controls, 'wait for rollout before reserving a stand');
+state.landing = { ending: true };
+assert.ok(!canCall());
+window.dispatchEvent(new Ev('keydown', { code: 'F8' }));
+assert.ok(!ops.active && !state.controls, 'the result owns the gate choice');
+state.landing.ending = false;
+assert.ok(canCall(), 'return the invitation after free continuation');
+assert.equal(request(), true, 'handled in the dispatch, not after loading');
+assert.ok(state.controls && ops.active && !view.assist.on && view.position.equals(before));
+assert.equal(request(), false, 'already handling a request');
+window.dispatchEvent(new Ev('keydown', { code: 'F8' }));
+assert.ok(state.controls && ops.active && !view.assist.on, 'hiding panel must not cancel service');
+window.dispatchEvent(new Ev('keydown', { code: 'F8' }));
+assert.ok(state.controls && ops.active && !view.assist.on);
+cancel();
+assert.ok(!state.controls && !scene.children.length && view.assist.on);
+assert.ok(request('ksfo', 'A320neo'));
+cancel();
+assert.ok(request('KSFO', spec));
+view.reset({ x: 0, z: 0, heading: 0, altitude: 900, speed: 120 }, world);
+ops.control({}, 0.1);
+assert.equal(request(), false);
+assert.ok(!state.controls && !ops.active);
+assert.deepEqual(events.filter(e => e.st === 'service').map(e => e.step), Array(4).fill(['taxi', 'cancel']).flat(),
+  'one pair per accepted service, none for refused / covered requests');
+assert.ok(!JSON.stringify(events).includes('A15'), 'stand numbers never leave the game');
+assert.ok(state.navRoute.empty);
+const end = nextRunway(world, view, 'KSFO');
+assert.ok(end.landing && end.airport !== 'KSFO');
+planNext(state, end);
+assert.equal(state.navRoute.approach.name, end.name);
+assert.ok(state.navRoute.hasActive);
+
+// The rollout hint is shown before F8 can open. Use the same brake as the taxi card.
+state.audio={muted:true};
+const r=runwayEnds(world.runways).find(r=>r.airport==='KSFO' && r.ident==='28R');
+view.reset({x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course},world,{parkingBrake:true});
+const caption=document.querySelector('.gk-flight-atc');
+for(const [device,brake] of [['kb','B'],['touch','FREN'],['pad','A']]){
+  input.touchMode=device==='touch';
+  input.gamepadConnected=device==='pad';
+  host.model._emit('touchdown',{onRunway:true});
+  ops.frame(host.frame(),3);
+  assert.ok(!caption.hidden && caption.textContent.includes('runway 28R'));
+  assert.match(caption.querySelector('small').textContent,new RegExp('^'+brake+' ile '));
+}
+console.log('PASS ground runtime: local start, synchronous acceptance, ineligible requests, F8, reset, route');

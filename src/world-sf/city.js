@@ -12,7 +12,7 @@ import { createCityObstacles } from './city_obstacles.js';
 import { shadowOnly, shadowSideOf } from '../core/shadow-proxy.js';
 import { CasterBatch, cutCasters } from '../core/caster-batch.js';
 import { createCityTrees } from './city_trees.js';
-import { streamPace } from './terrain-batch.js';
+import { streamShare } from './terrain-batch.js';
 import { boundsInSlices } from '../core/bounds-slices.js';
 import { landmarkGroups } from './landmark-groups.js';
 import { builtUp } from '../core/place-kind.js';
@@ -29,6 +29,19 @@ const SPEED_LO = 120, SPEED_HI = 260, LOOKAHEAD = 2.5;
 // far tiles (L2 blocks, L3 towers) are small but were never unloaded: a long flight kept every one it passed (a 10-min
 // İstanbul flight: +37 geometries a minute, +75 MB of buffers on a phone); they go after FAR_UNLOAD_S unused seconds
 const FAR_UNLOAD_S = { phone: 30, tablet: 45, default: 120 };
+
+// A tile is placed once, on the ground that is loaded then. The terrain loads its heights level by level where the camera looks: after a jump (a
+// flight begun elsewhere, a replay, a camera far away) the city was there first, and its houses stood up to 16 m above the ground or in it for as
+// long as the tile stayed. GROUND_OFF: how wrong (m) the ground under a tile of level 0-3 may be, about what the terrain itself allows at the
+// distance where that level begins, so that in ordinary flight nearly every tile finds its ground there.
+const GROUND_OFF = [4, 10, 20, 40];
+/** Ground tiles (terrain nodes from `n` down) still to load before no part of the ground under box b is more than `off` metres wrong. */
+export function groundToLoad(n, b, off, out = []) {
+  if (!(n.x0 < b.maxX && n.x0 + n.size > b.minX && n.z0 < b.maxZ && n.z0 + n.size > b.minZ)) return out;
+  if (n.err > off && n.splits) for (const c of n.children) groundToLoad(c, b, off, out);
+  else if (!n.heights) out.push(n);
+  return out;
+}
 
 /** ?lm=<g>[,<g>…] only: the exclusion zones of the preview landmark groups ([{ x0, z0, x1, z1, poly }], or null). */
 async function loadLmZones(map) {
@@ -106,7 +119,10 @@ export async function createCity(ctx, options = {}) {
   const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy, ctx.loader?.ktx2)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2); })
-    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2, encoder);
+    // A native package entering World mid-flight misses the loading screen.
+    // Keep its original atlas. Pace the GPU upload just like a quality change.
+    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2, encoder,
+      ctx.regionFrame && ctx.playable ? { ...cityMaterialState, gentleUpload: true } : cityMaterialState);
   materialP.catch(() => {});
   // ?lm=a (landmark groups in preview): city buildings inside the group's exclusion zones (data/<map>/landmarks-exclude-
   // <g>.json, not baked into the tiles yet) are sunk like the map v2 sample, so the new models are not hidden in them
@@ -136,7 +152,7 @@ export async function createCity(ctx, options = {}) {
   group.name = 'city';
   const buildings = new THREE.Group();
   buildings.name = 'city_buildings';
-  buildings.matrixWorldAutoUpdate = false;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
+  buildings.matrixWorldAutoUpdate = !!ctx.regionView;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
   group.add(buildings);
   const farBatch = createFarBatch();
   let shadowBatch;   // (undefined until the first casting L0 tile: shadowRoom)
@@ -267,6 +283,7 @@ export async function createCity(ctx, options = {}) {
     mesh.updateMatrix();
     b.setMatrixAt(slot.iid, mesh.matrix);
     const first = !b.parent;   // (its buffers are made)
+    if (first && geo.attributes.aLayer?.isFloat16BufferAttribute) b.geometry.attributes.aLayer.isFloat16BufferAttribute = true;   // (three copies the bytes and forgets what they are)
     if (first && !F.up) {
       if (ctx.renderer && opt.warmUpload) F.up = [...Object.values(b.geometry.attributes), b.geometry.index];   // (uploadFarPart)
       else buildings.add(b);
@@ -465,6 +482,20 @@ export async function createCity(ctx, options = {}) {
       for (const o of list) warm.scene.remove(o);
     }
   }
+  function uploadMeshes() {
+    const made = [];
+    for (const names of [['position', 'normal'], ['position'], ['position', 'normal']]) {
+      const g = new THREE.BufferGeometry();
+      for (const n of names) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(9), 3));
+      made.push(new THREE.Mesh(g, material));
+      if (farBatch || createShadowBatchOk()) { const b = new THREE.BatchedMesh(1, 3, 3, material); b.addInstance(b.addGeometry(g)); made.push(b); }
+    }
+    return made;
+  }
+  // Only a region that arrives during a World flight missed the loading
+  // screen. Start its upload programs alongside the first tile downloads.
+  const arrivalMeshes = opt.warmUpload && ctx.regionFrame?.primeUpload ? uploadMeshes() : null;
+  const uploadReady = arrivalMeshes && ctx.regionFrame.primeUpload(warm, arrivalMeshes).catch(() => {});
   // the city shaders for the screen, compiled in the background before the first tile shows (not in the frame that
   // first draws a near / far tile)
   if (ctx.precompile) {
@@ -509,7 +540,7 @@ export async function createCity(ctx, options = {}) {
         if (!mesh) throw new Error('no mesh');
         mesh.updateWorldMatrix(true, false);
         mesh.removeFromParent();
-        prepareCityGeometry(mesh.geometry);
+        prepareCityGeometry(mesh.geometry, ctx.renderer?.isWebGPURenderer ? {} : undefined);   // (three's WebGPU path goes by the attribute's class, not by its mark)
         jobs.push({ rec, mesh, cx: mesh.position.x, cz: mesh.position.z, v: 0, phase: 'place', lastA: NaN, lastB: NaN, lastG: 0 });
         rec.state = 'processing';
         rec.fails = 0;
@@ -631,6 +662,20 @@ export async function createCity(ctx, options = {}) {
   // upload). Where the terrain pack has full-depth heights for the tile's area that are still on their way (the
   // pinned cells stream after the start), the tile waits for them (terrain.pinsPending also moves them up the queue).
   const waitsForPins = (job) => job.v === 0 && terrain && terrain.pinsPending && terrain.pinsPending(job.rec.minX, job.rec.minZ, job.rec.maxX, job.rec.maxZ);
+  /** Asks once for the heights that the ground under the tile still lacks (no pictures); true until they are there or cannot be had. */
+  function waitsForGround(job) {
+    if (job.ground === undefined) {
+      const root = terrain && terrain.pinHeights && terrain.nodes && terrain.nodes.root, levels = new Map();
+      if (root) for (const n of groundToLoad(root, job.rec, GROUND_OFF[job.rec.level] ?? GROUND_OFF[3])) {
+        if (!levels.has(n.L)) levels.set(n.L, []);
+        levels.get(n.L).push({ x0: n.x0, x1: n.x0 + n.size, z0: n.z0, z1: n.z0 + n.size });
+      }
+      job.ground = levels.size > 0;
+      const there = () => { job.ground = false; };
+      if (job.ground) Promise.all([...levels].map(([L, areas]) => terrain.pinHeights(areas, L))).then(there, there);
+    }
+    return job.ground;
+  }
   function processJobs(budgetMs, maxUploads = opt.uploadsPerFrame) {
     if (uploadFarPart()) return;
     const t0 = performance.now();
@@ -639,7 +684,7 @@ export async function createCity(ctx, options = {}) {
       const job = jobs[k];
       if (job.rec.state !== 'processing') { jobs.splice(k, 1); continue; }
       if (job.phase === 'place') {
-        if (waitsForPins(job) || v2Wait(job)) { k++; continue; }
+        if (waitsForPins(job) || waitsForGround(job) || v2Wait(job)) { k++; continue; }
         if (placeSlice(job, 512)) job.phase = 'bounds';   // (a slice of 2048 took 4-9 ms on a fast Mac: past the budget)
         continue;
       }
@@ -717,6 +762,7 @@ export async function createCity(ctx, options = {}) {
     return { key, tiles };
   }
 
+  const onScreen = (t) => t.state === 'ready';
   function select(cam, flying = false) {
     const now = clock;
     if (flying) pred.set(cam.x + motion.vx * LOOKAHEAD, cam.y, cam.z + motion.vz * LOOKAHEAD);
@@ -729,10 +775,25 @@ export async function createCity(ctx, options = {}) {
         // asked for again: the cell was shown with the hole, so it is composed once more when the tile is there (the same
         // tiles are the same key: without this it was loaded and never drawn, until the level of detail changed)
         if (t.state === 'failed' && t.retryAt && now >= t.retryAt) { t.state = 'none'; t.retryAt = 0; c.displayKey = ''; }
+        // (lost, and asked for again soon: what the cell shows stays, a level coarser or finer, instead of a hole for as long as the connection is away)
+        if (t.state === 'failed' && t.retryAt && c.display && c.display.some(onScreen)) allReady = false;
         if (t.state !== 'ready' && t.state !== 'failed') {
           allReady = false;
           if (t.state === 'processing' || t.state === 'loading') continue;
           request(t, flying ? flightPrio(t, cam) : dist(cam, t) + (t.level >= 2 ? 2000 : 0));
+        }
+      }
+      // A near cell can need 16 separate deliveries. While they arrive,
+      // show its original merged tile, replacing it as one unit below.
+      if (ctx.regionView && !allReady && !c.display?.length && w.key[0] === 'S' && d <= 4700) {
+        const first = L2.get(tkey(c.i, c.j));
+        if (first) {
+          first.lastUsed = now;
+          if (first.state === 'ready') {
+            c.display = [first];
+            c.displayKey = 'L2';
+            showTile(first, true);
+          } else request(first, d * .18);
         }
       }
       if (allReady && w.key !== c.displayKey) {
@@ -750,8 +811,12 @@ export async function createCity(ctx, options = {}) {
       if (now - rec.lastUsed > (rec.level < 2 ? opt.unloadAfter : farUnload)) unload(rec);
     }
     // drop queued requests that are no longer wanted, cancel such downloads (at speed: tiles already passed)
+    // On a World handoff, an entire previous view can still be queued.
+    // Give in-flight requests their usual grace period, but never open
+    // a new transfer for a tile that is no longer in the selection.
+    const queueGrace = ctx.regionView && flying ? 0 : 2;
     for (let k = queue.length - 1; k >= 0; k--) {
-      if (now - queue[k].lastUsed > 2) { queue[k].state = 'none'; queue.splice(k, 1); }
+      if (now - queue[k].lastUsed > queueGrace) { queue[k].state = 'none'; queue.splice(k, 1); }
     }
     if (flying) for (const rec of loading) if (now - rec.lastUsed > 1.5 && rec.abort) rec.abort.abort();
   }
@@ -807,6 +872,7 @@ export async function createCity(ctx, options = {}) {
     };
     const t0 = performance.now();
     const obst = obstacles.preload(focus.x, focus.z, 1200);
+    if (uploadReady) { pump(); await uploadReady; }
     while (need() > 0 && performance.now() - t0 < 45000) {
       pump();
       processJobs(25, 64);
@@ -819,13 +885,7 @@ export async function createCity(ctx, options = {}) {
     // at 4K). three makes one for meshes with normals (tiles, the far batch) and one without (the shadow batch's parts), but asks for
     // the right one only when a batch follows a mesh or the reverse: the first kind twice, or it may keep what a part has left behind
     if (ctx.renderer && opt.warmUpload) {
-      const made = [];
-      for (const names of [['position', 'normal'], ['position'], ['position', 'normal']]) {
-        const g = new THREE.BufferGeometry();
-        for (const n of names) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(9), 3));
-        made.push(new THREE.Mesh(g, material));
-        if (farBatch || createShadowBatchOk()) { const b = new THREE.BatchedMesh(1, 3, 3, material); b.addInstance(b.addGeometry(g)); made.push(b); }
-      }
+      const made = arrivalMeshes || uploadMeshes();
       try { warmDraw(...made); } catch { /* at the first tile */ }
       for (const m of made) { if (m.isBatchedMesh) m.dispose(); else m.geometry.dispose(); }
     }
@@ -836,16 +896,26 @@ export async function createCity(ctx, options = {}) {
     // the rest (farther tiles, tree tiles) starts after the first playable frame, so it doesn't compete with the other
     // layers / the aircraft for bandwidth before it
   })();
-  let started = false;
+  let started = false, flying = false;   // (streaming beyond the start's surroundings; the first playable frame has been shown)
   // mobile hook (docs/errors/audit.md #1): on phones / tablets the post-ready burst is staggered — tile uploads at most
   // one per two frames and no trees for the first STAGGER_S seconds of flight (iOS kills the page for memory otherwise)
   const STAGGER_S = 10;
   const mobile = !!(q0 && (q0.deviceClass === 'phone' || q0.deviceClass === 'tablet'));
-  let flightT = 0, frameN = 0, treesStarted = false, uploadCredit = 0, pace = 1 / 60;
+  let flightT = 0, frameN = 0, treesStarted = false, uploadCredit = 0; const share = streamShare();
 
   return {
     object: group,
     ready,
+    dispose() {
+      queue.length = 0;
+      for (const rec of loading) rec.abort?.abort();
+      for (const job of [...jobs]) unload(job.rec);
+      for (const rec of loadedTiles) unload(rec);
+      warm.scene.overrideMaterial.dispose();
+      warm.target.dispose();
+      for (const t of textures) t.dispose();
+      for (const m of new Set([material, materialFar, materialFarBatch])) m?.dispose();
+    },
     material,
     materialFar,
     uniforms,
@@ -859,7 +929,7 @@ export async function createCity(ctx, options = {}) {
       const fb = farBatch && { tiles: batched, vertices: farBatch.liveV, indices: farBatch.liveI, capacity: farBatch.mesh._maxVertexCount, indexCapacity: farBatch.mesh._maxIndexCount, fallbacks: farBatch.fallbacks, optimizes: farBatch.optimizes, freeSlots: farBatch.free.length };
       const sum = (f) => shadowBatch.parts.reduce((a, S) => a + f(S), 0);
       const sb = shadowBatch && { parts: shadowBatch.parts.length, vertices: sum((S) => S.liveV), indices: sum((S) => S.liveI), capacity: sum((S) => S.mesh._maxVertexCount), fallbacks: shadowBatch.fallbacks, optimizes: sum((S) => S.optimizes), freeSlots: sum((S) => S.free.length), freeVertices: sum((S) => S.free.reduce((a, f) => a + f.rv, 0)) };
-      return { loaded: loadedTiles.size, visible, tris, farBatch: fb, shadowBatch: sb, queued: queue.length, active, aborted, speed: Math.round(motion.speed), ringS: +motion.s.toFixed(2), trees: trees ? trees.stats : null };
+      return { loaded: loadedTiles.size, visible, tris, farBatch: fb, shadowBatch: sb, queued: queue.length, active, placing: jobs.length, aborted, speed: Math.round(motion.speed), ringS: +motion.s.toFixed(2), trees: trees ? trees.stats : null };
     },
     /** Dense or tall (statistics, src/core/place-kind.js). */
     builtUp(x, z) { const t = L1.get(tkey(Math.floor(x / 1000), Math.floor(z / 1000))); return !!t && builtUp(t); },
@@ -883,12 +953,13 @@ export async function createCity(ctx, options = {}) {
     },
     update(dt, camera) {
       const playable = ctx.playable !== false;   // (world index.js: after the first playable frame)
-      if (!started && playable) {
-        started = true; preloadRadius = Infinity;
+      if (!started && (playable || ctx.early)) { started = true; preloadRadius = Infinity; }
+      if (!flying && playable) {
+        flying = true;
         if (treesLater) loadTrees();
         if (shadowPrewarm) { shadowPrewarm.removeFromParent(); shadowPrewarm.dispose(); shadowPrewarm = null; }   // (geometry only: the material and its programs stay)
       }
-      if (started) { flightT += dt; frameN++; }
+      if (flying) { flightT += dt; frameN++; }
       if (fullAtlas && flightT > atlasAt && (lastQuality || q0)?.id !== 'low') moreAtlas();
       if (!treesStarted && started && (!mobile || flightT >= STAGGER_S)) treesStarted = true;
       clock += dt;
@@ -919,8 +990,7 @@ export async function createCity(ctx, options = {}) {
       pump();
       // budgets per second, not per update: a frame cap (phones draw 30 fps) must not halve the streaming throughput. By the usual frame, not by
       // the last one: a long frame would make the next one long too.
-      pace = streamPace(pace, dt);
-      const rate = Math.min(3, Math.max(1, pace * 60));
+      const rate = share(dt);
       uploadCredit = Math.min(4, uploadCredit + (mobile && flightT < STAGGER_S ? 0.5 : opt.uploadsPerFrame) * rate);
       const ups = Math.floor(uploadCredit);
       uploadCredit -= ups;

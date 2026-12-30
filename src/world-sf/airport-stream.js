@@ -37,10 +37,10 @@ export function createAirportStream(fields, radius, { canBuild, load, retryDelay
       for (const r of batch.sort((a, b) => a.distance - b.distance)) {
         if (!canBuild(r.field)) continue;
         const retry = await load(r.field);
+        here.add(r);   // (also the one with a part missing: left behind it gives back what it has)
         if (retry) { r.next = now + retryDelay(++r.failures); continue; }
         r.failures = 0;
         waiting.delete(r);
-        here.add(r);
       }
     } finally {
       busy = false;

@@ -36,7 +36,7 @@ export async function createTraffic(ctx, items, prepare) {
       const cum = new Float32Array(n);
       const v = new THREE.Vector3();
       for (let i = 0; i < n; i++) {
-        v.set(ln.p[i][0], ln.p[i][1], ln.p[i][2]).applyMatrix4(it.group.matrixWorld);
+        v.set(ln.p[i][0], ln.p[i][1], ln.p[i][2]).applyMatrix4(ctx.regionView ? it.group.matrix : it.group.matrixWorld);
         pts[i * 3] = v.x; pts[i * 3 + 1] = v.y; pts[i * 3 + 2] = v.z;
         if (i) cum[i] = cum[i - 1] + Math.hypot(pts[i * 3] - pts[i * 3 - 3], pts[i * 3 + 2] - pts[i * 3 - 1]);
       }

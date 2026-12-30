@@ -23,6 +23,7 @@ H = np.array([
     [-1.21, -.82, -.45, -.20, -.02, .15, .41, .87, 1.49, 2.18, 2.61, 2.77],
     [-1.19, -.91, -.58, -.31, .07, .5, .92, 1.5, 2.12, 2.61, 2.89, 3.04],
 ])
+GARDENS = [(-30., -4., 25.), (27., 19.5, 26.3), (35.1, 4.5, 17.3)]     # centre and length, all 3.86 wide
 
 
 def ground(x, y):
@@ -99,11 +100,9 @@ def street_finishes(b):
                              emissive_strength=.23, metal=.19, rough=.26, double_sided=True)
 
 
-def paving(b):
+def slabs(b, xsteps, ysteps):
     # Taper into the existing street beds. Keep local UV scale and grout
     # continuous across faces.
-    xsteps = np.linspace(-65, 85, 31 if b.lod == 0 else 13)
-    ysteps = [-49, *range(-45, 51, 5), 53] if not b.lod else np.linspace(-49, 53, 9)
     def vert(x, y):
         e = min(x+65, 85-x, y+49, 53-y)
         return x, y, ground(x, y)-max(0., 1-e/3.5)*.55
@@ -116,6 +115,11 @@ def paving(b):
                 b['flood'].quad(*pts, uv=[(x*.05+.5, y*.05+.5) for x, y, _ in pts])
             else:
                 b['court'].quad(*pts, uv=[uv(*v) for v in pts])
+
+
+def paving(b):
+    slabs(b, np.linspace(-65, 85, 31 if b.lod == 0 else 13),
+          [-49, *range(-45, 51, 5), 53] if not b.lod else np.linspace(-49, 53, 9))
     # Basalt bands in the buff paving and broad, precisely mitred approach paths.
     count = 56 if not b.lod else 24
     if b.meta:
@@ -268,12 +272,26 @@ def garden(b, x, y, a, length, width):
                 f.solid(b['frond'], j, z+.382, sign*(width*.5-.67), 2.06, .443+.11*sin(i), .709)
 
 
+def far_square(b):
+    """The square from 3 km on: paving, pool and lawns in plain colours. The paving keeps the near one's heights within
+    16 cm, so the ground covers the same edges. (Without it the aerial picture lay where the paving had just been.)"""
+    slabs(b, [-65, -52.5, -15, 22.5, 35, 47.5, 72.5, 85], [-49, -36.25, -10.75, 14.75, 40.25, 53])
+    def top(mesh, f, z, length, width):
+        u, d = length/2, width/2
+        mesh.quad(f(-u, z, -d), f(-u, z, d), f(u, z, d), f(u, z, -d))
+    top(b['water'], Face(radians(-17), centre=(-46.87, 25.92)), .22, 53.98, 4.88)
+    for x, y, length in GARDENS:
+        top(b['lawn'], Face(AXIS, centre=(x, y)), ground(x, y)+.6, length-.53, 3.46)
+
+
 def square(b):
     street_finishes(b)
+    if b.lod == 2:
+        far_square(b)
     if b.lod < 2:
         paving(b)
         pool(b)
-        for x, y, length in [(-30., -4., 25.), (27., 19.5, 26.3), (35.1, 4.5, 17.3)]:
+        for x, y, length in GARDENS:
             garden(b, x, y, AXIS, length, 3.86)
         # Benches face the monument and the western fountain. Keep the east-west
         # path, the northern edge and both central palm circles unobstructed.

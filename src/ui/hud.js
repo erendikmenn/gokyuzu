@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import '../core/canvas-compat.js';   // roundRect in older browsers
 import { injectCSS, BASE_CSS } from './styles.js';
-import { el, clamp, smoothstep, wrap360, wrap180, num, fmtInt, fmtDist, keyChips, richText, codeForKeyLabel, pressKey, storageGet, storageSet, KT, FT, FPM, DEG } from './util.js';
+import { el, clamp, smoothstep, wrap360, wrap180, num, fmtInt, fmtDec, fmtDist, keyChips, richText, codeForKeyLabel, pressKey, storageGet, storageSet, KT, FT, FPM, DEG } from './util.js';
 import { createMinimap } from './minimap.js';
 import { createTerrainAdvisory } from './terrain-advisory.js';
 import { AIRPORTS, LANDMARK_NAMES, CATEGORY_LABEL, AIRCRAFT_INFO } from './data.js';
@@ -15,6 +15,7 @@ import { CAMERA_NAMES } from './camera.js';
 import { createCameraBar } from './camera-bar.js';   // camera selector hook (src/ui/camera-bar.js)
 import { openSettings, openCredits, qualityHintSeen, markQualityHintSeen, qualityHintText } from './panels.js';
 import { explainCrash } from './hints.js';
+import { reducedFlash } from './display-prefs.js';   // settings.alerts.reduceFlash: nothing blinks
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { goToMenu } from '../core/leave.js';
 import { activeMap } from '../maps/index.js';
@@ -37,6 +38,10 @@ const HDG = { y0: -300, h: 34, w: 480 };
 const ROLL_R = 214;
 const MAP_DU = 214;
 const SYS = { fighter: [280, 118], airliner: [304, 172], helicopter: [304, 172] };
+// Row centres in the airliner systems canvas. A short window has less
+// padding between the same instruments, with the original font sizes.
+const SYSTEM_ROWS = { n1:58, flap:20, value:38, fill:50, spoiler:72, bar:80, thrust:102, fuel:120 };
+const SHORT_ROWS = { n1:44, flap:12, value:28, fill:38, spoiler:52, bar:60, thrust:78, fuel:94 };
 
 const WARNINGS = [
   ['pullUp', 'PULL UP', 'Burnu kaldır!', 'red'],
@@ -55,6 +60,7 @@ const WARNINGS = [
 
 // A helicopter is not stalled by flying slowly: its blades are overloaded, by a lever pulled fast or by speed, and what helps is the opposite.
 const STALL_TEXT = { helicopter: ['ROTOR ZORLANIYOR', 'Kolektifi azalt, yavaşla'], other: ['STALL', 'Hız kaybı'] };
+const BLADES = 0.5, BLADES_SAID = 1;   // s: a pull of a moment overloads them and is over before anyone has read it; once said it can be read. Not said near the ground (SINK RATE, PULL UP), where the lever must stay up.
 
 const CSS = `
 .gkh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none;
@@ -95,17 +101,27 @@ html.gk-plain .gkh-pause { background: radial-gradient(ellipse at center, rgba(4
 
 /* FMA (autopilot) */
 .gkh-fma { position: absolute; left: 50%; top: calc(50% - 362px * var(--s)); transform: translateX(-50%); display: none;
+  box-sizing: border-box; max-width: max(300px, calc(100% - 748px * var(--ps)));
   padding: calc(5px * var(--s)) calc(8px * var(--s)); gap: calc(4px * var(--s)); border-radius: calc(10px * var(--s)); }
 .gkh-fma.on { display: flex; }
 .gkh-fma span { font: 700 calc(12.5px * var(--s)) var(--gk-mono); padding: calc(3px * var(--s)) calc(10px * var(--s)); border-radius: calc(6px * var(--s)); color: var(--gk-dim); white-space: nowrap; }
 .gkh-fma span.v { color: #6fd8ff; background: rgba(111, 216, 255, .08); }
-.gkh-fma span.ap { color: #4be37a; border: 1px solid rgba(75, 227, 122, .6); }
+.gkh-fma span.ap { color: #4be37a; border: 1px solid rgba(75, 227, 122, .6); font-family: var(--gk-sans); }
+.gkh-fma span.nav { overflow: hidden; text-overflow: ellipsis; }
+@media(max-width:1100px) {
+  .gkh-fma span { padding-inline: 3px; }
+}
+@media(max-width:760px) {
+  .gkh.gkh-compact:not(.gkh-touch) .gkh-fma { top: calc(120px * var(--ps)); max-width: min(calc(100% - 12px), max(320px, 100% - 174px)); }
+}
+@media(max-width:760px),(max-height:490px) {
+  .gkh:not(.gkh-compact) .gkh-fma { top: max(calc(120px * var(--ps)), 50% - 222px * var(--s)); max-width: min(calc(100% - 12px), 620px * var(--s)); }
+}
 /* In landscape the entire top row belongs to touch controls. Keep the next row between the instrument tapes. */
 .gkh.gkh-touch-fma .gkh-fma { --room: min(var(--fma-right), var(--gkx-top-w, 100vw) / 2);
   top: var(--fma-row); max-width: calc(var(--fma-left) + var(--room)); transform: translateX(min(-50%, calc(var(--room) - 100%)));
   box-sizing: border-box; gap: 2px; padding-inline: 4px; }
 .gkh.gkh-touch-fma .gkh-fma span { padding-inline: min(3px, .35vw); white-space: nowrap; font-size: max(calc(12.5px * var(--s)), min(1.25vw, 10px)); }
-.gkh.gkh-touch-fma .gkh-fma span.nav { overflow: hidden; text-overflow: ellipsis; }
 .gkh.gkh-touch-fma .gkt { --gkx-top: calc(var(--fma-row) + var(--fma-space)); }
 .gkh.gkh-touch-fma .gka-chip-ask { top: calc(100% + var(--fma-space) + 12px); box-sizing: border-box;
   max-width: min(248px, calc(var(--gkx-top-w, 100vw) - 36px)); padding-inline: 7px; }
@@ -133,13 +149,22 @@ html.gk-plain .gkh-pause { background: radial-gradient(ellipse at center, rgba(4
 @keyframes gkh-flash { 0% { opacity: 1; } 50% { opacity: .35; } }
 
 /* cockpit strip */
-.gkh-strip { position: absolute; left: 50%; top: calc(12px * var(--ps)); transform: translateX(-50%); display: flex; gap: calc(3px * var(--ps));
+.gkh-strip { position: absolute; left: 50%; top: calc(12px * var(--ps)); transform: translateX(-50%); display: flex; gap: calc(3px * var(--ps)); width: max-content;
   padding: calc(4px * var(--ps)); border-radius: calc(12px * var(--ps)); }
 .gkh-st { display: flex; flex-direction: column; align-items: center; min-width: calc(62px * var(--ps)); padding: calc(3px * var(--ps)) calc(9px * var(--ps)); border-radius: calc(8px * var(--ps)); }
 .gkh-st i { font-style: normal; font-size: calc(9px * var(--ps)); font-weight: 750; letter-spacing: .14em; color: var(--gk-dim); }
 .gkh-st b { font: 700 calc(15px * var(--ps)) var(--gk-mono); color: var(--gk-fg); letter-spacing: -.02em; }
 .gkh-st.warn b { color: var(--gk-caution); }
 .gkh-st.hot b { color: #ff9a55; }
+@media(max-width:950px) {
+  .gkh:not(.gkh-touch) .gkh-strip { top: 2px; }
+  .gkh:not(.gkh-touch) .gkh-st { min-width: 0; padding-inline: 2px; }
+  .gkh:not(.gkh-touch) .gkh-st i { letter-spacing: .04em; }
+}
+
+@media(max-width: 375px) {
+  .gkh:not(.gkh-touch) .gkh-strip { left:6px; transform:none; }
+}
 
 /* toast + chip */
 .gkh-toast { position: absolute; left: 50%; top: calc(50% - 400px * var(--s)); transform: translateX(-50%);
@@ -277,6 +302,44 @@ const _q = new THREE.Quaternion(), _qc = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _d = new THREE.Vector3();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
+// Absolute headings share the tape's local north. Relative bugs use the
+// difference between two grid headings, so the offset cancels there.
+export function hudHeading(grid, offset = 0) {
+  return String(Math.round(wrap360(num(grid) + offset)) % 360).padStart(3, '0');
+}
+
+// A generated turn has many short chords. Follow LNAV's forward guidance
+// on those curves instead of chasing the bearing to each hidden sample.
+function hudCourse(n) {
+  const w = n.route?.waypoints?.[n.index];
+  return (w?.via || w?.departure) && Number.isFinite(n.trackCmd) ? n.trackCmd / DEG : n.brg;
+}
+
+// Group the same fixes as the J chart. Distance starts at the aircraft
+// and includes every remaining chord up to the next visible waypoint.
+export function hudRouteLeg(n, ground, offset, compact = false) {
+  if (ground || !n?.valid) return '';
+  let index = n.index + 1, count = n.count, distance = n.dist;
+  const W = n.route?.waypoints;
+  let name = n.kind && n.kind !== 'wpt' ? n.name : '';
+  if (W?.[n.index]) {
+    index = 1; count = 0;
+    for (let i = 0; i < W.length; i++) {
+      if (W[i].hiddenFix) continue;
+      if (i < n.index) index++;
+      count++;
+    }
+    let end = n.index;
+    while (W[end].hiddenFix && end + 1 < W.length) {
+      const a = W[end], b = W[++end];
+      distance += Math.hypot(b.x - a.x, b.z - a.z);
+    }
+    name = W[end].via || W[end].departure || name;
+  }
+  const d = distance / 1852;
+  return `${name && !compact ? name + ' ' : ''}${index}/${count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${hudHeading(hudCourse(n), offset)}°`;
+}
+
 function attitude(f, out) {
   const q = f.quaternion;
   if (!q) { out.pitch = num(f.pitch); out.roll = num(f.roll); out.hdg = wrap360(num(f.heading)); return out; }
@@ -333,6 +396,9 @@ export function createHUD(container) {
   const fma = el('div', 'gkh-panel gkh-fma', center);
   const mapPanel = el('div', 'gkh-panel gkh-map', ext);
   const mapCv = el('canvas', null, mapPanel);
+  let groundOps = false;  // release by the ground crew restores route guidance, even before the aircraft moves
+  let groundFocus = false, groundedAirliner = false, holdEnd = null, holdDue = 0;
+  let groundDisplay, groundSpeed, taxiKt = null, groundPlace = '', groundStep = '';
   let navHooks = null;                                  // navigation hook: { open(src), overlay(ctx, X, Y, sc) } (src/ui/map.js)
   const mctx = mapCv.getContext('2d');
   const minimap = createMinimap();
@@ -346,9 +412,9 @@ export function createHUD(container) {
   const stripCells = new Map();
   function stripCell(key, label) {
     const c = el('div', 'gkh-st', stripBar);
-    el('i', null, c, label);
+    const i = el('i', null, c, label);
     const b = el('b', null, c, '—');
-    stripCells.set(key, { c, b });
+    stripCells.set(key, { c, i, b });
   }
 
   // ---------- warnings / effects ----------
@@ -375,7 +441,7 @@ export function createHUD(container) {
   const camBar = createCameraBar(root);
   const toast = el('div', 'gkh-toast', root);
   toast.addEventListener('transitionend', () => {
-    if (!toast.classList.contains('show')) positionTopStack();
+    if (!toast.classList.contains('show')) { toastAt = 0; positionTopStack(true); }   // (a warning being read stays where it is)
   });
   const chip = el('div', 'gkh-chip', root);
   const help = el('div', 'gkh-help', root);
@@ -408,6 +474,11 @@ export function createHUD(container) {
   let pauseCode = 'KeyP', helpCode = 'F1';
   resumeBtn.addEventListener('click', () => pressKey(pauseCode));
   helpBtn.addEventListener('click', () => pressKey(helpCode));
+  // Esc and a click beside the card close the help, as every other window: over the pause screen ("Kontroller") Esc went on with the flight and
+  // left the card in front of it (the first listener of the page on this key: not for the pause, a duel's way out or the map; a settings window over the card goes first, not one on its way out)
+  const helpShown = () => help.classList.contains('show');
+  window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !helpShown() || root.querySelector('.gkp:not(.gkp-out)')) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) pressKey(helpCode); }, true);
+  help.addEventListener('click', (e) => { if (e.target === help && helpShown()) pressKey(helpCode); });
   menuBtn.addEventListener('click', goToMenu);
   setBtn.addEventListener('click', () => openSettings(root));
   credLink.addEventListener('click', () => openCredits(root, activeMap()));
@@ -420,10 +491,14 @@ export function createHUD(container) {
   const settingsMode = (() => { try { return loadSettings().hudMode; } catch { return null; } })();
   let hudMode = MODES.includes(settingsMode) ? settingsMode : MODES.includes(storageGet(MODE_KEY)) ? storageGet(MODE_KEY) : 'compact';
   let visible = hudMode !== 'off', view = 'exterior', paused = false, cinematic = false;
-  const compact = () => hudMode === 'compact';
+  // At minimum scale the full speed column can fall off a portrait window
+  // or behind the corner panels. Borrow the edge columns during ground ops
+  // without changing the saved HUD mode. Touch has its own clearances.
+  const compact = () => hudMode === 'compact' ||
+    (hudMode === 'full' && groundFocus && !touchInsets && (vw < 540 || vh < 390));
   let lastT = performance.now(), pulse = 0;
   let lastKt = 0, ktTrend = 0, maxG = 1, gLoad = 0;
-  let infoTimer = 0;
+  let infoTimer = 0, lastX = 0, lastZ = 0, lastRegion;
   const att = { pitch: 0, roll: 0, hdg: 0, aoa: 0, beta: 0 };
   const prev = { gear: null, flaps: null, ap: null, sb: null, rev: null, crashed: false };
   const cache = new Map();            // node → last text (setText / custom keys)
@@ -447,7 +522,7 @@ export function createHUD(container) {
   // What the canvases show, as numbers: a canvas drawn after the last change is not redrawn (paused, a mission card, a
   // frozen crash, parked with the engines steady: nothing is drawn at all). Written into a fixed array (no garbage).
   const SIG_N = 40, sigA = new Float64Array(SIG_N), sigB = new Float64Array(SIG_N);
-  let sigCur = sigA, sigPrev = sigB, sigDirty = true;
+  let sigCur = sigA, sigPrev = sigB, sigDirty = true, sigMode;
   let flarePill = null;
   let helpExtra = null;    // extra F1 help sections: [{ title, rows: [[keys, label], …] }] (display aircraft: src/app/display-tips.js)   // fighters: { text, state } (src/app/flares.js via hud.setFlares), null: none
   function signature(f) {
@@ -462,6 +537,9 @@ export function createHUD(container) {
     q[i++] = num(f.fuel); q[i++] = num(f.torque) + 3 * num(f.rotorRPM) + 9 * num(f.collective);
     const e0 = Array.isArray(f.engines) && f.engines[0];
     q[i++] = e0 ? num(e0.n1) + 2 * num(e0.afterburner) : 0;
+    q[i++] = num(f.engines?.[1]?.n1);
+    q[i++] = groundOps ? num(f.mass) : 0;
+    q[i++] = taxiKt ?? 0;  // the tug can change speed while the engines and velocity stay at zero
     q[i++] = ap ? (ap.on ? 1 : 0) + 2 * (ap.athr ? 1 : 0) + 4 * (ap.lnav ? 1 : 0) : 0;
     q[i++] = ap ? num(ap.altitude) : 0; q[i++] = ap ? num(ap.heading) : 0; q[i++] = ap ? num(ap.speed) : 0;
     q[i++] = w ? (w.stall ? 1 : 0) + (w.overspeed ? 2 : 0) : 0;
@@ -471,7 +549,8 @@ export function createHUD(container) {
     const cam = compact() ? null : shared.camera, cq = cam && cam.quaternion;   // (camera: the full HUD's pitch ladder)
     q[i++] = cq ? cq.x : 0; q[i++] = cq ? cq.y : 0; q[i++] = cq ? cq.z : 0; q[i++] = cq ? cq.w : 0; q[i++] = cam ? num(cam.fov) : 0;
     q[i++] = (shared.lookingBack ? 1 : 0) + 2 * minimap.version;
-    let same = !sigDirty;
+    let same = !sigDirty && sigMode === ap?.mode;
+    sigMode = ap?.mode;
     if (same) for (let k = 0; k < i; k++) if (q[k] !== sigPrev[k]) { same = false; break; }
     sigCur = sigPrev; sigPrev = q; sigDirty = false;
     return !same;
@@ -488,13 +567,14 @@ export function createHUD(container) {
   }
   function drawMinimap(f, world) {
     mctx.setTransform(dpr * pscale, 0, 0, dpr * pscale, 0, 0);
-    minimap.draw(mctx, MAP_DU, f, world, att.hdg, pulse, navHooks && navHooks.overlay);
+    minimap.draw(mctx, MAP_DU, f, world, att.hdg, pulse, !groundFocus && navHooks && navHooks.overlay);
   }
 
   // ---------- layout ----------
   let s = 1, pscale = 1, dpr = 1, vw = 0, vh = 0, mapPx = MAP_DU, sysW = 0, sysH = 0;
   let touchInsets = null;                               // touch hook: { left, right, top, bottom } px kept free for the controls
   let fmaActive = false, fmaSpace = 0;
+  let shortPanel = false;
   const compactLandscape = () => !!touchInsets && compact() && vw > vh;
   let hdgW = HDG.w;                                     // heading tape width in design units (narrower between a small phone's buttons)
   const CS = 0.7;                                       // compact instrument scale (relative to s)
@@ -530,6 +610,20 @@ export function createHUD(container) {
     hdgW = HDG.w;
     let du = colDu();
     const cmp = compact();
+    // The touch layout owns its own safe areas. Keep the aircraft clear in
+    // short keyboard windows without shrinking N1, fuel or brake labels.
+    const keyboardJet = cmp && !touchInsets && category === 'airliner';
+    const narrow = keyboardJet && vw < 675;
+    const short = keyboardJet && vw > vh && vw < 780 && vh < 440;
+    const smallPortrait = narrow && vw < 370 && vh <= 670;
+    shortPanel = (short && vh < 390) || smallPortrait;
+    const infoWidth = Math.min(349 * pscale + 2, Math.max(96, vw / 2 - 68));
+    info.style.boxSizing = narrow ? 'border-box' : '';
+    info.style.maxWidth = narrow ? Math.floor(infoWidth) + 'px' : '';
+    info.style.minWidth = narrow ? Math.floor(Math.min(infoWidth, 239 * pscale + 2)) + 'px' : '';
+    const mapSide = short ? Math.round(vh * .28)
+      : narrow && vw < 370 ? Math.min(smallPortrait ? 86 : 138, Math.max(64, vw - 232)) : 0;
+    mapPanel.style.width = mapPanel.style.height = mapSide ? mapSide + 'px' : '';
     cv.style.display = cmp ? 'none' : '';
     for (const c of [cvL, cvR, cvT]) c.style.display = cmp ? '' : 'none';
     if (!cmp) {
@@ -546,12 +640,21 @@ export function createHUD(container) {
       const colH = Math.max(du.L.h, du.R.h);
       if (ti && colH * k > vh - ti.top - ti.bottom) k = Math.max(k * 0.72, (vh - ti.top - ti.bottom) / colH);
       if (ti && ti.tape > 0 && ti.tape * 2 < du.T.w * k) { hdgW = Math.max(200, Math.floor(ti.tape * 2 / k) - 8); du = colDu(); }
+      if (short) k = Math.min(k, Math.max(.3, (vh - mapSide - 95) / colH));
+      if (narrow) {
+        // Reserve both the location card and the F1 button. Keep the
+        // heading centred even when an airport name changes in flight.
+        const side = Math.max(122, infoWidth + 18);
+        hdgW = clamp(Math.floor((vw - 2 * side) / k) - 8, 152, HDG.w);
+        du = colDu();
+      }
       const lh = du.L.h * k, rh = du.R.h * k;
       const top = ti ? ti.top + Math.max(0, (vh - ti.top - ti.bottom - Math.max(lh, rh)) * 0.3)
+        : short ? 76
         : vh / 2 - (SPD.h / 2 + 28) * k - 24 * s;                     // both tapes centred at the same height
       const L = { l: ti ? ti.left : m, t: top, w: du.L.w * k, h: lh };
       const Rr = { l: vw - (ti ? ti.right : m) - du.R.w * k, t: top, w: du.R.w * k, h: rh };
-      const T = { l: vw / 2 - (du.T.w * k) / 2, t: 12 * pscale, w: du.T.w * k, h: du.T.h * k };
+      const T = { l: vw / 2 - (du.T.w * k) / 2, t: narrow && vw < 445 ? 3 : 12 * pscale, w: du.T.w * k, h: du.T.h * k };
       colBox.L = { ...du.L, k, ...L }; colBox.R = { ...du.R, k, ...Rr }; colBox.T = { ...du.T, k, ...T };
       px(tapes[0], L.l, L.t, L.w, L.h);
       px(tapes[1], Rr.l, Rr.t, Rr.w, Rr.h);
@@ -581,7 +684,7 @@ export function createHUD(container) {
   //   compact:       heading tape → FMA → toast → warnings
   //   cockpit / flyby / tower / HUD off: top strip → toast → warnings
   // (hold: a message that is up may go down, below what the assist shows since, but not up again: no hopping while it is read)
-  let toastAt = 0;
+  let toastAt = 0, warnAt = 0, warned = false, warnedAt = 0;   // (warnedAt: ms; one that is up for minutes goes back to its own place once it has been read)
   function positionTopStack(hold = false) {
     let toastTop, warnTop;
     const ti = touchInsets;
@@ -605,13 +708,20 @@ export function createHUD(container) {
       toastTop = Math.min(12 * pscale, vh / 2 - 362 * s - 58 * s);
       warnTop = vh / 2 - 236 * s;
     }
+    if (!ti && fmaActive && view !== 'cockpit' && !cinematic && (vw <= 760 || vh <= 490)) {
+      const below = num(fma.offsetTop) + 38 * s + 4;
+      if (compact()) toastTop = Math.max(toastTop, below);
+      warnTop = Math.max(warnTop, below);
+    }
     toastTop = Math.max(6, toastTop);
     // desktop: below what the assist shows there (its line and the İNİŞE GEÇ button must stay readable and clickable)
-    if (!ti && !cinematic) {   // (with the displays off as well: the assist's line stays)
+    const rows = [];
+    if (!ti) {   // (with the displays off as well: the assist's line stays)
       const y0 = root.getBoundingClientRect().top, room = Math.max(70, toast.classList.contains('show') ? toast.offsetHeight + 8 : 0);   // (a long hint takes two or three lines)
       for (const e of root.querySelectorAll('.gka-col .gka-row, .gka-col .on')) {
-        const r = e.getBoundingClientRect();
-        if (r.height > 0 && r.top - y0 < toastTop + room && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
+        const r = e.getBoundingClientRect(); if (!(r.height > 0 && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4)) continue;
+        rows.push([r.top - y0, r.bottom - y0]);
+        if (!cinematic && r.top - y0 < toastTop + room) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
       }
     }
     if (hold) toastTop = Math.max(toastTop, toastAt);
@@ -622,11 +732,16 @@ export function createHUD(container) {
     // On short phones, use the empty slot below the strip rather than
     // covering the horizon with an alert.
     else if (ti && vh <= 440 && vw > vh && (view === 'cockpit' || touchFma)) warnTop = toastTop;
+    // a warning is the text that must be read: it stands below what the assist shows, never under it (nor on its button)
+    const tall = warned ? Math.max(62 * s, warnBox.offsetHeight) : 62 * s;
+    for (const [top, bottom] of rows) if (top < warnTop + tall && bottom > warnTop) warnTop = bottom + 8;
+    if (hold && warned && performance.now() - warnedAt < 4000) warnTop = Math.max(warnTop, warnAt);
+    warnAt = warnTop;
     warnBox.style.top = `${Math.round(warnTop)}px`;
   }
   function layoutSys() {
     const [w, h] = SYS[category] || SYS.airliner;
-    sysW = Math.round(w * pscale); sysH = Math.round(h * pscale);
+    sysW = Math.round(w * pscale); sysH = Math.round((shortPanel ? 136 : h) * pscale);
     sysPanel.style.width = `${sysW}px`; sysPanel.style.height = `${sysH}px`;
     sysCv.width = Math.round(sysW * dpr); sysCv.height = Math.round(sysH * dpr);
   }
@@ -814,7 +929,15 @@ export function createHUD(container) {
   }
   const NO_VSP = {};
 
-  function drawSpeedTape(f, kt) {
+  // Only the training overlay uses ground speed. Keep the IAS trend, flight
+  // model and aircraft displays independent of the tug and taxi controller.
+  function taxiReading(f) {
+    const text = fmtDec(taxiKt);
+    groundDisplay?.(f, 'speed', text);
+    return text;
+  }
+  function drawSpeedTape(f, ias) {
+    const taxi = taxiKt != null, kt = taxiKt ?? ias;
     const { x1, w, h } = SPD;
     const ppk = category === 'fighter' ? 1.6 : category === 'helicopter' ? 3.6 : 2.6;
     tk = kt; tppk = ppk;
@@ -829,7 +952,7 @@ export function createHUD(container) {
       if (lim.lo) band(0, lim.lo, 'rgba(255,77,79,0.85)');
       if (lim.amber && lim.lo && lim.amber > lim.lo) band(lim.lo, lim.amber, 'rgba(255,176,32,0.75)');
     }
-    if (lim.hi) {
+    if (!taxi && lim.hi) {
       band(lim.hi, lim.hi + 600, 'rgba(255,77,79,0.85)');
       band(lim.hi - 6, lim.hi, 'rgba(255,176,32,0.8)');
     }
@@ -845,11 +968,17 @@ export function createHUD(container) {
     stroke(ctx, 1.2, C.fg);
     ctx.font = F(600, 13, 1);
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < nl; i++) { const y = LAB[i * 2 + 1]; if (Math.abs(y) > 19 && Math.abs(y) < h / 2 - 7) text(ctx, numStr(LAB[i * 2]), x1 - 25, y, C.fg); }
+    // Decimal taxi speeds can park the zero mark just under the box.
+    // Leave room for the complete tick label, including its outline.
+    const labelGap = taxi ? 26 : 19;
+    for (let i = 0; i < nl; i++) {
+      const y = LAB[i * 2 + 1];
+      if (Math.abs(y) > labelGap && Math.abs(y) < h / 2 - 7) text(ctx, numStr(LAB[i * 2]), x1 - 25, y, C.fg);
+    }
     // bugs: VR (ground), VREF (approach), AP speed
     const vsp = f.vSpeeds || NO_VSP;
     if (category !== 'helicopter') {
-      if (f.onGround && num(f.throttle) > 0.2 || f.onGround && kt > 30) {
+      if (!taxi && f.onGround && (num(f.throttle) > 0.2 || kt > 30)) {
         bug(toKt(vsp.vr || spec.vRotate), 'VR', C.cyan);
         if (category === 'airliner') bug(toKt(vsp.v2 || spec.v2), 'V2', C.cyan);
       } else if (!f.onGround && (num(f.flaps) > 0.05 || num(f.gear) > 0.5)) {
@@ -860,7 +989,7 @@ export function createHUD(container) {
       }
     } else if (!f.onGround && toKt(spec.vRef)) bug(toKt(spec.vRef), '', C.cyan);
     const ap = f.autopilot;
-    if (ap && ap.on && Number.isFinite(ap.speed) && ap.speed > 0) bug(toKt(ap.speed), '', C.magenta);
+    if (!taxi && ap && ap.on && Number.isFinite(ap.speed) && ap.speed > 0) bug(toKt(ap.speed), '', C.magenta);
     ctx.restore();
 
     // trend vector (10 s)
@@ -878,11 +1007,17 @@ export function createHUD(container) {
     ctx.fillStyle = C.boxBg; ctx.fill();
     const bad = !!(f.warnings && (f.warnings.stall || f.warnings.overspeed)) || !!f.stalled;
     ctx.lineWidth = 1.4; ctx.strokeStyle = bad ? C.warn : C.accent; ctx.stroke();
-    ctx.font = F(700, 21, 1); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    const ktShown = category === 'helicopter' && kt < 20 && !f.onGround ? '<20' : String(Math.round(kt));
-    text(ctx, ktShown, bx1 - 6, 1, bad ? C.warn : C.fg, false);
+    ctx.textBaseline = 'middle';
+    if (taxi) {
+      ctx.font = F(700, 10, 0); ctx.textAlign = 'left';
+      text(ctx, 'GS', bx0 + 3, 1, C.accent, false);
+    }
+    const ktShown = taxi ? taxiReading(f) : category === 'helicopter' && kt < 20 && !f.onGround ? '<20' : String(Math.round(kt));
+    const size = taxi && ktShown.length > 3 ? (ktShown.length === 4 ? 19 : 16) : 21;
+    ctx.font = F(700, size, 1); ctx.textAlign = 'right';
+    text(ctx, ktShown, bx1 - (taxi ? 3 : 6), 1, bad ? C.warn : C.fg, false);
     ctx.font = F(650, 11, 0);
-    ctx.textAlign = 'left'; text(ctx, 'HIZ', x0 + 2, top - 13, C.dim);
+    ctx.textAlign = 'left'; text(ctx, taxi ? 'YER HIZI' : 'HIZ', x0 + 2, top - 13, C.dim);
     ctx.textAlign = 'right'; text(ctx, 'KT', x1 - 2, top - 13, C.dim);
   }
 
@@ -975,8 +1110,9 @@ export function createHUD(container) {
     stroke(ctx, 2, C.fg);
   }
 
+  let headingOffset = 0;
   function drawHeadingTape(f, apt) {
-    const hdg = att.hdg;
+    const hdg = wrap360(att.hdg + headingOffset);
     const { y0, h } = HDG, w = hdgW;
     const ppd = 3.4;
     const x0 = -w / 2, yb = y0 + h;
@@ -1001,8 +1137,8 @@ export function createHUD(container) {
     ctx.restore();
     const lim = w / 2 - 8;
     // nearest-airport bearing bug
-    if (apt) {
-      const rel = wrap180(apt.brg - hdg);
+    if (apt && !groundFocus) {
+      const rel = wrap180(apt.brg - att.hdg);
       const bx = clamp(rel * ppd, -lim, lim);
       ctx.beginPath();
       if (Math.abs(rel * ppd) <= lim) { ctx.moveTo(bx, yb + 2); ctx.lineTo(bx - 6, yb + 10); ctx.lineTo(bx + 6, yb + 10); ctx.closePath(); }
@@ -1013,15 +1149,15 @@ export function createHUD(container) {
     }
     // navigation hook: bearing to the active route waypoint (magenta diamond)
     const nv = f.nav;
-    if (nv && nv.valid) {
-      const bx = clamp(wrap180(nv.brg - hdg) * ppd, -lim, lim);
+    if (!groundFocus && nv && nv.valid) {
+      const bx = clamp(wrap180(hudCourse(nv) - att.hdg) * ppd, -lim, lim);
       ctx.beginPath(); ctx.moveTo(bx, yb + 1); ctx.lineTo(bx + 5.5, yb + 7.5); ctx.lineTo(bx, yb + 14); ctx.lineTo(bx - 5.5, yb + 7.5); ctx.closePath();
       fill(ctx, C.magenta);
     }
     // AP heading bug
     const ap = f.autopilot;
-    if (ap && ap.on && Number.isFinite(ap.heading)) {
-      const rel = wrap180(ap.heading - hdg);
+    if (!groundFocus && ap && ap.on && Number.isFinite(ap.heading)) {
+      const rel = wrap180(ap.heading - att.hdg);
       const bx = clamp(rel * ppd, -lim, lim);
       ctx.beginPath();
       ctx.moveTo(bx - 8, yb + 1); ctx.lineTo(bx - 8, yb + 7); ctx.lineTo(bx - 3, yb + 7); ctx.lineTo(bx, yb + 3);
@@ -1034,7 +1170,7 @@ export function createHUD(container) {
     ctx.beginPath(); ctx.moveTo(-6, yb - 2); ctx.lineTo(0, yb + 5); ctx.lineTo(6, yb - 2);
     ctx.fillStyle = C.accent; ctx.fill();
     ctx.font = F(700, 19, 1); ctx.textAlign = 'center';
-    text(ctx, String(Math.round(hdg) % 360).padStart(3, '0'), 0, y0 + h / 2 - 1, C.fg, false);
+    text(ctx, hudHeading(hdg), 0, y0 + h / 2 - 1, C.fg, false);
   }
 
   function readout(label, value, x0, x1, y, color = C.fg, big = false) {
@@ -1079,7 +1215,8 @@ export function createHUD(container) {
         text(ctx, ra < 1500 ? String(Math.round(ra)) : '----', ax1 - 7, yy + 1, ra < 50 ? C.caution : C.fg, false);
       }
     } else {
-      ro('GS', String(Math.round(gs)), sx0, sx1, y);
+      if (taxiKt != null) ro('IAS', String(Math.round(kt)), sx0, sx1, y);
+      else ro('GS', String(Math.round(gs)), sx0, sx1, y);
       ro('M', (Number.isFinite(f.mach) ? f.mach : num(f.airspeed) / 340).toFixed(2), sx0, sx1, y + 24, C.dim);
       ro('FT/DK', vsStr, ax0, ax1, y);
       if (agl != null && agl * FT < 2500 && !f.onGround) readout('RA', String(Math.round(agl * FT / 10) * 10), ax0, ax1, y + 24, agl < 60 ? C.caution : C.accent);
@@ -1152,7 +1289,7 @@ export function createHUD(container) {
       const cx = bx + i * 15, cy = y + (i === 1 ? 2 : 8);
       c.beginPath(); c.moveTo(cx - 5.5, cy - 4); c.lineTo(cx + 5.5, cy - 4); c.lineTo(cx, cy + 5); c.closePath();
       if (state === 'down') { c.fillStyle = C.green; c.fill(); }
-      else if (state === 'transit') { c.fillStyle = (pulse * 4) % 1 < 0.6 ? C.warn : 'rgba(255,77,79,0.35)'; c.fill(); }
+      else if (state === 'transit') { c.fillStyle = reducedFlash() || (pulse * 4) % 1 < 0.6 ? C.warn : 'rgba(255,77,79,0.35)'; c.fill(); }
       else { c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,0.22)'; c.stroke(); }
     }
     c.fillStyle = handle ? C.fg : C.dim;
@@ -1161,6 +1298,7 @@ export function createHUD(container) {
   }
 
   function drawSystems(f) {
+    if (groundOps) groundDisplay?.(f, 'systems');
     const c = sctx, W = sysW / pscale, H = sysH / pscale;
     c.setTransform(dpr * pscale, 0, 0, dpr * pscale, 0, 0);
     c.clearRect(0, 0, W, H);
@@ -1168,7 +1306,7 @@ export function createHUD(container) {
     const eng = Array.isArray(f.engines) ? f.engines : [];
     const thr = clamp(num(f.throttle), 0, 1);
     const fuel = num(f.fuel, NaN);
-    const fuelStr = Number.isFinite(fuel) ? (fuel > 1.5 ? `${fmtInt(fuel)} kg` : `${Math.round(fuel * 100)}%`) : '—';
+    const fuelStr = Number.isFinite(fuel) ? (category === 'airliner' || fuel > 1.5 ? `${fmtInt(fuel)} kg` : `${Math.round(fuel * 100)}%`) : '—';
     const brakes = num(f.brakes) > 0.1 || f.brakes === true;
     if (category === 'fighter') {
       const det = clamp(num(spec.abDetent, 0.9), 0.5, 1);
@@ -1230,27 +1368,28 @@ export function createHUD(container) {
       c.font = F(700, 9, 0); c.fillStyle = C.faint; c.fillText('20 kt', hx + hr - 10, hy - hr + 4);
     } else {
       // airliner: N1 per engine (up to 2 shown), flaps, gear, spoilers
+      const row = shortPanel ? SHORT_ROWS : SYSTEM_ROWS;
       const list = eng.length ? eng.slice(0, 2) : [{ n1: thr }];
       const rev = num(f.reverser);
       list.forEach((e, i) => {
         const n1 = num(e.n1) * (num(e.n1) <= 1.5 ? 100 : 1);
-        arcGauge(c, 48 + i * 82, 58, 32, n1, { min: 0, max: 110, red: 104, label: 'N1 %', text: n1.toFixed(1), tag: rev > 0.5 ? 'REV' : rev > 0.02 ? 'REV' : null, tagColor: rev > 0.5 ? C.green : C.caution });
+        arcGauge(c, 48 + i * 82, row.n1, 32, n1, { min: 0, max: 110, red: 104, label: 'N1 %', text: n1.toFixed(1), tag: rev > 0.5 ? 'REV' : rev > 0.02 ? 'REV' : null, tagColor: rev > 0.5 ? C.green : C.caution });
       });
       const x0 = 186;
       c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim;
-      c.fillText('FLAP', x0, 20);
+      c.fillText('FLAP', x0, row.flap);
       c.font = F(750, 15, 1); c.fillStyle = num(f.flaps) > 0.02 ? C.cyan : C.fg;
-      c.fillText(String(f.flapsLabel ?? '—'), x0, 38);
-      hbar(c, x0, 50, W - x0 - 14, 6, num(f.flaps), 'rgba(111,216,255,0.85)');
-      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('SPOILER', x0, 72);
-      hbar(c, x0, 80, W - x0 - 14, 6, Math.max(num(f.spoilers), num(f.speedbrake)), 'rgba(255,176,32,0.9)');
+      c.fillText(String(f.flapsLabel ?? '—'), x0, row.value);
+      hbar(c, x0, row.fill, W - x0 - 14, 6, num(f.flaps), 'rgba(111,216,255,0.85)');
+      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('SPOILER', x0, row.spoiler);
+      hbar(c, x0, row.bar, W - x0 - 14, 6, Math.max(num(f.spoilers), num(f.speedbrake)), 'rgba(255,176,32,0.9)');
       gearLights(c, 14, H - 58, f);
       let x = 14;
       const y = H - 30;
-      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText('GAZ', x0, 102);
-      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(`${Math.round(thr * 100)}%`, x0 + 32, 102);
-      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('YAKIT', x0, 120);
-      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(fuelStr, x0 + 40, 120);
+      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText('GAZ', x0, row.thrust);
+      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(`${Math.round(thr * 100)}%`, x0 + 32, row.thrust);
+      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('YAKIT', x0, row.fuel);
+      c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(fuelStr, x0 + 40, row.fuel);
       const ap = f.autopilot;
       x = pill(c, x, y, 'AP', ap && ap.on ? 2 : 0);
       x = pill(c, x, y, f.parkingBrake ? 'PARK' : 'FREN', brakes || f.parkingBrake ? 1 : 0);
@@ -1266,7 +1405,7 @@ export function createHUD(container) {
     const rw = (world && world.runways) || shared.runways;
     if (!rw || !Array.isArray(rw.airports)) return null;
     let best = null, bd = Infinity;
-    for (const a of rw.airports) {
+    for (const a of rw.nearby?.length ? rw.airports.concat(rw.nearby) : rw.airports) {
       const c = a.center; if (!c) continue;
       const d = Math.hypot(c.x - p.x, c.z - p.z);
       if (a.icao === want) { bd = d; best = a; break; }
@@ -1274,7 +1413,20 @@ export function createHUD(container) {
     }
     if (!best) return null;
     const brg = wrap360(Math.atan2(best.center.x - p.x, -(best.center.z - p.z)) / DEG);
-    return { icao: best.icao, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg };
+    return { icao: best.icao, name: best.name, code: (AIRPORTS[best.icao] && AIRPORTS[best.icao].code) || best.icao, dist: bd, brg, runways: best.runways };
+  }
+  // With no taxi plan an adjacent threshold is only a landmark. Never infer
+  // a clearance or interrupt an ordinary start on the runway itself.
+  function nearbyThreshold(world, p) {
+    const onStrip = world?.runwayAt || world?.isOnRunway;
+    if (!onStrip || onStrip.call(world, p.x, p.z)) return null;
+    const apt = nearestAirport(world, p);
+    let end = null, dist = 400;
+    for (const r of apt?.runways || []) for (const e of r.ends || []) {
+      const d = Math.hypot(e.x - p.x, e.z - p.z);
+      if (d < dist && e.ident && Number.isFinite(e.headingTrue)) { end = e; dist = d; }
+    }
+    return end && { icao: apt.icao, end };
   }
   let aptCache = null;
   function landingField(f) {
@@ -1283,29 +1435,47 @@ export function createHUD(container) {
   }
   function updateInfo(f, world, shown = true) {
     const p = f.position;
+    if (shown) setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
+    if (groundOps) {
+      setText(iLoc, groundPlace || 'Yer hizmetleri');
+      setText(iApt, groundStep);
+      return;
+    }
+    if (holdEnd) {
+      const { icao, end } = holdEnd;
+      setText(iLoc, `${icao} · Pist ${end.ident} yakını · ${hudHeading(end.headingTrue, headingOffset)}°`);
+      setText(iApt, 'İzin yoksa çizgide dur');
+      return;
+    }
     aptCache = nearestAirport(world, p, landingField(f));   // (also the heading tape's airport bug)
     if (!shown) return;                                 // info panel hidden (touch layout) or under the map
-    const lms = world && world.landmarks && Array.isArray(world.landmarks.landmarks) ? world.landmarks.landmarks : [];
+    const survey = world?.terrain?.surveyAt?.(p);
+    const anchor = survey || p;
+    const airport = icao => survey?.airportNames?.[icao] || AIRPORTS[icao];
+    const lms = survey?.landmarks || (Array.isArray(world?.landmarks?.landmarks) ? world.landmarks.landmarks : []);
     let lm = null, ld = Infinity;
     for (const l of lms) {
       if (l.id === 'sfo_tower') continue;
-      const d = Math.hypot(l.x - p.x, l.z - p.z);
+      const d = Math.hypot(l.x - anchor.x, l.z - anchor.z);
       if (d < ld) { ld = d; lm = l; }
     }
     let loc;
     const water = world && typeof world.isWater === 'function' ? safeBool(() => world.isWater(p.x, p.z)) : false;
     let onRunway = null;
     if (world && typeof world.runwayAt === 'function') onRunway = safeVal(() => world.runwayAt(p.x, p.z));
-    if (onRunway && f.onGround) loc = `${(AIRPORTS[onRunway.airport] && AIRPORTS[onRunway.airport].code) || onRunway.airport} · Pist ${onRunway.id}`;
-    else if (aptCache && aptCache.dist < 2200) loc = (AIRPORTS[aptCache.icao] && AIRPORTS[aptCache.icao].name) || aptCache.icao;
+    if (onRunway && f.onGround) loc = `${airport(onRunway.airport)?.code || onRunway.airport} · Pist ${onRunway.id}`;
+    else if (aptCache && aptCache.dist < 2200) loc = airport(aptCache.icao)?.name || aptCache.name || aptCache.icao;
     else if (lm && ld < 1800) loc = `${LANDMARK_NAMES[lm.id] || lm.name} yakını`;
+    else if (survey) loc = (survey.regionName || regionName)(survey.x, survey.z, water);
+    else if (activeMap().id==='world') loc = aptCache && aptCache.dist < 42000 ? (aptCache.name || aptCache.icao) + ' yakını' : 'Dünya';
     else loc = (activeMap().regionName || regionName)(p.x, p.z, water);   // maps hook: another map's place names
     setText(iLoc, loc);
     if (aptCache) {
-      const s2 = `${aptCache.code} ${fmtDist(aptCache.dist)} · ${String(Math.round(aptCache.brg) % 360).padStart(3, '0')}°`;
-      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, aptCache.code); iApt.append(` ${fmtDist(aptCache.dist)} · ${String(Math.round(aptCache.brg) % 360).padStart(3, '0')}°`); }
+      const code = airport(aptCache.icao)?.code || aptCache.code;
+      const s2 = `${code} ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`;
+      if (cache.get(iApt) !== s2) { cache.set(iApt, s2); iApt.textContent = ''; el('b', null, iApt, code); iApt.append(` ${fmtDist(aptCache.dist)} · ${hudHeading(aptCache.brg, headingOffset)}°`); }
     }
-    setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
+    else setText(iApt, '');
   }
   // coarse Bay Area regions in the local frame (x east, z south; SFO at the origin)
   function regionName(x, z, water) {
@@ -1326,29 +1496,36 @@ export function createHUD(container) {
   function safeVal(fn) { try { return fn(); } catch { return null; } }
 
   // ---------- FMA ----------
+  // APP is armed. Only glide-slope capture starts the automatic landing.
+  function pilotTask(ap) {
+    if (category !== 'airliner' || !ap?.on || groundFocus) return '';
+    if (ap.mode === 'ROLLOUT') return 'Otopilot yönü tutuyor';
+    if (/G\/S|LAND|FLARE/.test(ap.mode)) return 'Otomatik iniş etkin';
+    if (/APP/.test(ap.mode)) return 'Otopilot süzülüşü bekliyor';
+    return ap.lnav ? 'Otopilot rotayı izliyor' : 'Otopilot yönü tutuyor';
+  }
   /** Navigation hook: active route leg, e.g. "LNAV → 2/4 · 3,2 NM · 287° · 250 kt" ('' without an active leg). */
   function navLine(f) {
     const n = f.nav;
-    if (!n || !n.valid) return '';
+    const leg = hudRouteLeg(n, groundFocus, headingOffset);
+    if (!leg || f.autopilot?.mode === 'ROLLOUT') return '';
     const ap = f.autopilot, lnav = ap && ap.on && ap.lnav;
-    const d = n.dist / 1852;
-    const name = n.kind && n.kind !== 'wpt' ? `${n.name} ` : '';
     // on a route approach the localizer flies the final: "ILS 28R → …"
-    const ils = lnav && n.rw && /^(LOC|LAND|FLARE|ROLLOUT)/.test(String(ap.mode || ''));
+    const ils = lnav && n.rw && /^(LOC|LAND|FLARE)/.test(String(ap.mode || ''));
     // target speed: the leg's (Mach up high for fighters); on the ILS final the approach speed the autothrust flies
     const spd = ils && Number.isFinite(ap.speed) ? `${Math.round(ap.speed * KT)} kt` : Number.isFinite(n.spdMach) ? `M${n.spdMach.toFixed(2)}`
       : Number.isFinite(n.legSpeed) ? `${Math.round(n.legSpeed * KT)} kt` : '';
-    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${name}${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(n.brg) % 360).padStart(3, '0')}°${spd ? ` · ${spd}` : ''}`;
+    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${leg}${spd ? ` · ${spd}` : ''}`;
   }
   function updateFMA(f) {
     const ap = f.autopilot;
-    const on = !!(ap && ap.on);
+    const on = !groundFocus && !!(ap && ap.on);
     const nav = navLine(f);
     const active = on || !!nav;
     setCls(fma, 'on', active);
     if (active !== fmaActive) {
       fmaActive = active;
-      if (compactLandscape()) positionTopStack();
+      if (compactLandscape() || vw <= 760 || vh <= 490) positionTopStack();
     }
     if (!on && !nav) return;
     const parts = [];
@@ -1356,20 +1533,20 @@ export function createHUD(container) {
       const mode = String(ap.mode || '').toLowerCase();
       parts.push(['v', mode === 'hover' ? 'HOVER' : mode === 'nav' ? 'NAV' : 'CRUISE']);
       if (mode !== 'hover' && Number.isFinite(ap.speed)) parts.push(['v', `SPD ${Math.round(ap.speed * KT)}`]);
-      parts.push(['v', `HDG ${String(Math.round(wrap360(num(ap.heading)))).padStart(3, '0')}`]);
+      parts.push(['v', `HDG ${hudHeading(ap.heading, headingOffset)}`]);
       if (Number.isFinite(ap.altitude)) parts.push(['v', ap.radar ? `RALT ${Math.round(ap.altitude * FT)}` : `ALT ${Math.round(ap.altitude * FT / 10) * 10}`]);
       parts.push(['ap', 'AFCS']);
     } else {
       const spd = Number.isFinite(ap.speed) && ap.speed > 0 ? Math.round(ap.speed * KT) : null;
-      if (spd != null) parts.push(['v', ap.athr === false ? 'MAN THR' : `A/THR SPD ${spd}`]);   // MAN THR: route A/THR taken over (fighter)
+      if (spd != null && ap.mode !== 'ROLLOUT') parts.push(['v', ap.athr === false ? 'MAN THR' : `A/THR SPD ${spd}`]);   // MAN THR: route A/THR taken over (fighter)
       const modes = String(ap.mode || '').split(/\s+/).filter(Boolean);
       const lat = modes.find((m) => /^(HDG|LOC|NAV|ROLLOUT|FLARE|LAND)$/.test(m)) || 'HDG';
       const vert = modes.find((m) => /^(ALT|CLB|DES|G\/S|VS|FLARE|LAND)$/.test(m) && m !== lat);
-      parts.push(['v', lat === 'HDG' ? `HDG ${String(Math.round(wrap360(num(ap.heading)))).padStart(3, '0')}` : lat]);
+      parts.push(['v', lat === 'HDG' ? `HDG ${hudHeading(ap.heading, headingOffset)}` : lat]);
       if (vert === 'G/S') parts.push(['v', vert]);   // (down the path to the runway, not to the selected altitude)
       else if (Number.isFinite(ap.altitude) && !/LAND|FLARE|ROLLOUT/.test(lat)) parts.push(['v', `${vert && vert !== 'ALT' ? `${vert} ` : 'ALT '}${Math.round(ap.altitude * FT / 10) * 10}`]);
       if (modes.includes('APP')) parts.push(['v', 'APP']);
-      parts.push(['ap', category === 'airliner' ? 'AP1' : 'AP']);
+      parts.push(['ap', pilotTask(ap) || (category === 'airliner' ? 'AP1' : 'AP')]);
     }
     if (nav) parts.push(['nav', nav]);
     const key = parts.map((p) => p[1]).join('|');
@@ -1398,16 +1575,20 @@ export function createHUD(container) {
   function updateStrip(f, kt, ft) {
     const nc = stripCells.get('nav');
     if (nc) {                                            // navigation hook
-      const n = f.nav, on = !!(n && n.valid);
-      setCls(nc.c, 'gkh-hide', !on);
-      if (on) { const d = n.dist / 1852; setText(nc.b, `${n.index + 1}/${n.count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${String(Math.round(n.brg) % 360).padStart(3, '0')}°`); }
+      const task = pilotTask(f.autopilot);
+      const leg = f.autopilot?.mode === 'ROLLOUT' ? '' : hudRouteLeg(f.nav, groundFocus, headingOffset, true);
+      setCls(nc.c, 'gkh-hide', !leg && !task);
+      setText(nc.i, task || 'ROTA');
+      setText(nc.b, leg || (task && f.autopilot.mode));
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
-    set('ias', String(Math.round(kt)));
+    const taxi = taxiKt != null ? taxiReading(f) : null;
+    setText(stripCells.get('ias').i, taxi != null ? 'GS KT' : 'HIZ KT');
+    set('ias', taxi ?? String(Math.round(kt)));
     set('alt', fmtInt(Math.round(ft / 10) * 10));
     const fpm = num(f.verticalSpeed) * FPM;
     set('vs', `${fpm > 5 ? '+' : ''}${fmtInt(Math.round(fpm / 10) * 10)}`, fpm < -2000 && num(f.agl, 1e9) < 600 ? 'warn' : '');
-    set('hdg', `${String(Math.round(att.hdg) % 360).padStart(3, '0')}°`);
+    set('hdg', `${hudHeading(att.hdg, headingOffset)}°`);
     if (category === 'fighter') {
       const mach = Number.isFinite(f.mach) ? f.mach : num(f.airspeed) / 340;
       set('mach', mach.toFixed(2), mach > 1 ? 'hot' : '');
@@ -1430,6 +1611,14 @@ export function createHUD(container) {
     shared.terrainAdvisory = false;
     setCls(terrainCue, 'on', false);
   }
+  let blades = 0, saidFor = 0, bladesAt = 0;   // s overloaded so far · s the words have been up · when last asked (the pause does not count)
+  function bladesSaid(over, hush, now) {
+    const dt = paused ? 0 : clamp(now - bladesAt, 0, 0.1); bladesAt = now;
+    if (hush) { blades = saidFor = 0; return false; }
+    blades = over ? blades + dt : 0;
+    if (blades > BLADES || (saidFor > 0 && saidFor < BLADES_SAID)) { saidFor += dt || 1e-6; return true; }
+    saidFor = 0; return false;
+  }
   function updateWarnings(f, world, now) {
     const w = f.warnings || {};
     const air = !f.onGround && !f.crashed;
@@ -1440,6 +1629,7 @@ export function createHUD(container) {
       if (key === 'stall' && f.warnings === undefined) on = air && !!f.stalled;
       if (f.crashed) on = false;
       const e = warnEls[key];
+      if (key === 'stall' && category === 'helicopter') on = bladesSaid(on, w.sinkRate || w.pullUp || f.crashed || f.onGround, now);
       if (ack) { if (!on) e.t0 = null; else { if (e.t0 == null) e.t0 = now; if (now - e.t0 > ack) on = false; } }
       if (e.on !== on) { e.on = on; e.w.classList.toggle('on', on); }
       if (on) busy = true;
@@ -1447,6 +1637,7 @@ export function createHUD(container) {
     const blocked = busy || paused || !!globalThis.__game?.mission;
     shared.terrainAdvisory = terrainAdvisory.update(now, def?.id, f, world, blocked);
     setCls(terrainCue, 'on', shared.terrainAdvisory);
+    if ((busy || shared.terrainAdvisory) !== warned) { warned = !warned; warnAt = 0; if (warned) { tipDue = 0; warnedAt = performance.now(); } }   // (its place is looked up in this frame, then with the message's: tipDue)
   }
 
   // ---------- transitions → chips ----------
@@ -1536,7 +1727,7 @@ export function createHUD(container) {
     keyChips(mouse, touchInsets ? 'Dokunmatik' : 'Fare');
     el('span', 'gkh-hl', mouse, touchInsets ? 'Ekranın ortasında sürükle: etrafa bak / döndür · İki parmak: yakınlaştır · Çift dokun: ortala'
       : 'Sürükle: kokpitte etrafa bak, dış kamerada döndür · Tekerlek: yakınlaştır · Çift tık: ortala');
-    el('div', 'gkh-foot', helpCard, touchInsets ? 'Kapatmak için boş bir yere dokun' : 'Kapatmak için F1 veya ?');
+    el('div', 'gkh-foot', helpCard, touchInsets ? 'Kapatmak için boş bir yere dokun' : 'Kapatmak için Esc veya F1');
     // mirror keys for the pause buttons
     const find = (re) => list.find((b) => re.test(String(b.label || '')));
     const pb = find(/duraklat/i), hb = find(/yardım|kontrol/i);
@@ -1596,14 +1787,24 @@ export function createHUD(container) {
   }
 
   const hud = {
+    get groundGuidance() { return groundFocus; },
+    onGroundDisplay(fn, speed) { groundDisplay = fn; groundSpeed = speed; },
+    setGroundInfo(place, step) {
+      if (place !== groundPlace || step !== groundStep) infoTimer = 0;
+      groundPlace = place; groundStep = step;
+    },
     setAircraft(d, { quiet = false } = {}) {
       if (!quiet && !def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
         setTimeout(() => {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
-          const text = qualityHintText();
-          if (!text || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
+          const text = qualityHintText(true);
+          if (!text || groundedAirliner || groundOps || qualityHintSeen() || shared.mapOpen || document.documentElement.classList.contains('gkq-tribute') || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
+          // A cruise selection already has its own instructions. Keep the
+          // optional quality tip for a later start, especially in compact HUD.
+          if (root.querySelector('.gkl-active:not([hidden])') ||
+              (vw <= 760 && compact() && root.querySelector('.gka-chip.show.below'))) return;
           markQualityHintSeen();
           hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
           toast.classList.add('gkh-quality-tip');
@@ -1613,7 +1814,7 @@ export function createHUD(container) {
       resetTerrainAdvisory();
       spec = (d && d.spec) || {};
       category = spec.category || (d && d.category) || 'airliner';
-      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); }
+      { const w = warnEls.stall.w.children, t = STALL_TEXT[category] || STALL_TEXT.other; setText(w[0], t[0]); setText(w[1], t[1]); blades = saidFor = 0; }
       maxG = 1;
       Object.assign(prev, { gear: null, flaps: null, ap: null, sb: null, rev: null });
       setText(iName, (d && ((AIRCRAFT_INFO[d.id] && AIRCRAFT_INFO[d.id].short) || d.name)) || '');
@@ -1627,11 +1828,43 @@ export function createHUD(container) {
       const dt = clamp((now - lastT) / 1000, 0, 0.25);
       lastT = now;
       pulse += dt;
+      // A reset / restored flight can cross an entire chart in a frame. Also
+      // notice a local survey mounting while paused, with no change of pose.
+      const dx = f.position.x - lastX, dz = f.position.z - lastZ;
+      const region = infoArg.world?.terrain?.stats?.region;
+      if (dx * dx + dz * dz > 1000 * 1000 || (paused && region !== lastRegion)) {
+        holdDue = 0; infoTimer = 0; aptCache = null; redrawAll = true;
+      }
+      lastX = f.position.x; lastZ = f.position.z; lastRegion = region;
+      const servicing = !!(f.onGround && infoArg.ground);
+      if (f.onGround && !servicing) groundDisplay?.(f);
       const nv = infoArg && infoArg.view === 'cockpit' ? 'cockpit' : 'exterior';
       const cin = nv === 'exterior' && (shared.cameraMode === 'flyby' || shared.cameraMode === 'tower');
       if (nv !== view || cin !== cinematic) { view = nv; cinematic = cin; applyVisibility(); }
       if (!def && f.spec) hud.setAircraft({ spec: f.spec, name: f.spec.name, id: f.spec.id });
+      groundedAirliner = category === 'airliner' && f.onGround;
+      if (servicing || !groundedAirliner || !f.parkingBrake || f.groundSpeed > .25) {
+        holdEnd = null; holdDue = 0;
+      } else if (now >= holdDue) {
+        holdEnd = nearbyThreshold(infoArg.world, f.position);
+        holdDue = now + 250;
+      }
+      // A pilot who is still on the reserved taxi route owns the controls.
+      // Keep the climb cue out of the way until that route is released.
+      const focus = servicing || !!holdEnd || !!(groundedAirliner && infoArg.taxiReturn);
+      if (groundOps !== servicing || groundFocus !== focus) {
+        const wasCompact = compact();
+        groundOps = servicing; groundFocus = focus;
+        infoTimer = 0; redrawAll = true;
+        if (wasCompact !== compact()) { layout(); applyVisibility(); }
+      }
+      if ((groundedAirliner || groundOps) && toast.classList.contains('gkh-quality-tip')) {
+        clearTimeout(toastTimer);
+        toast.classList.remove('show', 'gkh-quality-tip');
+      }
+      taxiKt = groundOps && category === 'airliner' ? num(groundSpeed?.(f), num(f.groundSpeed)) * KT : null;
       attitude(f, att);
+      headingOffset = infoArg.world?.runways?.headingOffset?.(f.position.x, f.position.z) || 0;
       const iasMs = Number.isFinite(f.ias) ? f.ias : num(f.airspeed);
       const kt = Math.max(0, iasMs * KT);
       const ft = num(f.altitude) * FT;
@@ -1654,7 +1887,7 @@ export function createHUD(container) {
           if (!covered && toast.classList.contains('show')) positionTopStack();
         }
       }
-      if (now >= tipDue && toast.classList.contains('show')) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message)
+      if (now >= tipDue && (warned || toast.classList.contains('show'))) { tipDue = now + 200; positionTopStack(true); }   // (the assist's line or its İNİŞE GEÇ button may come up under the message or the warning)
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
@@ -1662,18 +1895,20 @@ export function createHUD(container) {
       // DOM text (cockpit strip, autopilot FMA) at HZ_TEXT: formatted and compared 10 times a second, not every frame,
       // and once more after the flight stops changing (pause) so the frozen values are the last ones
       const textDue = due(T_TEXT, HZ_TEXT, now);
+      if (groundOps && textDue && (!panels || view === 'cockpit')) groundDisplay?.(f, 'systems');
       if (view === 'cockpit') { if (textDue) updateStrip(f, kt, ft); redrawAll = false; return; }
       if (cinematic && textDue) updateStrip(f, kt, ft);
 
       // exterior instruments. Canvases are redrawn at their rates (HZ_TAPES / HZ_PANELS; HZ_COVERED under the open big
       // map, which leaves only a dimmed margin of them visible); panels the touch layout hides are not drawn at all.
       const hzTapes = covered ? HZ_COVERED : hzTapesFlying, hzPanels = covered ? HZ_COVERED : HZ_PANELS;
+      // Resolve the new field before the heading tape reads its bearing.
+      infoTimer -= dt;
+      if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
       const warn = warnBits(f);
       if (warn !== lastWarn) { lastWarn = warn; lastDraw[T_TAPES] = -1e9; }   // a warning came or went: redraw the tapes now
       if (cinematic) {
         if (panels && due(T_SYS, hzPanels, now)) drawSystems(f);
-        infoTimer -= dt;
-        if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
         if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
         redrawAll = false;
         return;
@@ -1708,8 +1943,6 @@ export function createHUD(container) {
       }
       if (panels && due(T_SYS, hzPanels, now)) drawSystems(f);
       if (textDue) updateFMA(f);
-      infoTimer -= dt;
-      if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
       if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
       redrawAll = false;
     },
@@ -1728,6 +1961,15 @@ export function createHUD(container) {
       // the normal switch-status position if there is space for a line.
       if (!touchInsets && vw >= (textStr.length * 9 + 100) * pscale) showChip(textStr, '', ms);
       else hud.showMessage(textStr, ms);
+    },
+    // Retire only the caller's own pending notice. A newer warning wins.
+    dismissMessage(text) {
+      if (!text || toast.textContent !== text || !toast.classList.contains('show')) return;
+      clearTimeout(toastTimer);
+      toast.classList.remove('show');
+      toast.hidden = true;
+      toastAt = 0;
+      positionTopStack(true);
     },
     showMessage(textStr, ms = 1500) {
       const str = String(textStr ?? '');
@@ -1801,7 +2043,6 @@ export function createHUD(container) {
       root.classList.toggle('gkh-touch', !!touchInsets);
       if (first && touchInsets) {
         pbtns.insertBefore(restartBtn, menuBtn);
-        help.addEventListener('click', (e) => { if (e.target === help && help.classList.contains('show')) pressKey(helpCode); });
         helpBindings = null;
       }
       layout();

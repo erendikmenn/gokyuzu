@@ -68,3 +68,26 @@ export function refine({ p, i: index, attrs = {} }, height, { tolerance = .03, s
   names.forEach((k, q) => { out.attrs[k] = { ...attrs[k], a: attrs[k].a.constructor.from(A[q], v => attrs[k].a instanceof Float32Array ? v : Math.round(v)) }; });
   return out;
 }
+
+/** A fence line [[x, z], …] with a post more wherever the ground leaves its straight pieces by more than `miss` m. The game
+ *  (airports_extras.js lightFence) cuts every edge into pieces of about 12 m and sets their ends on the ground: at the edge
+ *  of a 3 m bank such a piece hung 0.85 m in the air. An edge whose pieces are all good stays as it is. */
+export function bendLine(line, height, { step = 12, miss = .15, shortest = 1 } = {}) {
+  const out = [line[0]], at = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t], len = (a, b) => Math.hypot(b[0]-a[0], b[1]-a[1]);
+  const worst = (a, b) => {
+    const h0 = height(...a), h1 = height(...b), n = Math.max(4, Math.ceil(len(a, b)/1.5)); let d = 0, t = .5;
+    for (let k = 1; k < n; k++) { const e = Math.abs(h0+(h1-h0)*k/n-height(...at(a, b, k/n))); if (e > d) { d = e; t = k/n; } }
+    return { d, t };
+  };
+  const put = (a, b) => {
+    const { d, t } = worst(a, b), c = at(a, b, t).map(v => Math.round(v*100)/100);
+    if (d <= miss || Math.min(len(a, c), len(c, b)) < shortest/2) { out.push(b); return; }
+    put(a, c); put(c, b);
+  };
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i-1], b = line[i], n = Math.max(1, Math.round(len(a, b)/step)), cuts = Array.from({ length: n+1 }, (_, k) => k === 0 ? a : k === n ? b : at(a, b, k/n).map(v => Math.round(v*100)/100));
+    if (cuts.every((c, k) => !k || worst(cuts[k-1], c).d <= miss)) out.push(b);
+    else for (let k = 1; k <= n; k++) put(cuts[k-1], cuts[k]);
+  }
+  return out;
+}

@@ -198,7 +198,8 @@ def lite_shell(shell_src):
 
 def make_texture():
     """fd_lite.jpg (1024^2): downscaled baked panel atlas with the static display images pasted into the DU areas;
-    fd_lite_emit.jpg (512^2): the displays only (glow at night)."""
+    fd_lite_emit.jpg (512^2): the displays only (glow at night). Without display images (textures_fd.py --screens or
+    capture_displays.py makes them) there is no glow image either. Returns its name, or None."""
     base = bpy.data.images.load(os.path.join(TEX, 'fd_base.jpg'), check_existing=False)
     base.scale(LITE_RES, LITE_RES)
     arr = np.empty(LITE_RES * LITE_RES * 4, np.float32)
@@ -207,6 +208,7 @@ def make_texture():
     emit = np.zeros_like(arr)
     emit[..., 3] = 1
     k = LITE_RES / FL.ATLAS
+    shown = 0
     boxes = getattr(INT.build_interior, 'lite_boxes', [])
     for (p, cx, cy, w, h, name) in boxes:
         kind = 'pfd' if 'pfd' in name else 'nd' if '_nd' in name else 'cdu' if 'cdu' in name else 'lower' if 'lower' in name else 'eicas' if 'eicas' in name else 'isfd'
@@ -230,19 +232,23 @@ def make_texture():
         sub = px[::-1]                                    # row 0 = display bottom
         arr[rows, x0:x1, :3] = sub[..., :3] * 0.8
         emit[rows, x0:x1, :3] = sub[..., :3] * 0.6
+        shown += 1
     base.pixels.foreach_set(arr.ravel())
     import bake_fd
     bake_fd.save_raw(base, os.path.join(TEX, 'fd_lite.jpg'), 'JPEG', 88)
     bpy.data.images.remove(base)
+    if not shown:
+        return None
     em = bpy.data.images.new('_lite_emit', LITE_RES, LITE_RES, alpha=False)
     em.pixels.foreach_set(emit.ravel())
     em.scale(512, 512)
     bake_fd.save_raw(em, os.path.join(TEX, 'fd_lite_emit.jpg'), 'JPEG', 88)
     bpy.data.images.remove(em)
+    return 'fd_lite_emit'
 
 
 def build_lite(shell_src):
-    make_texture()
+    glow = make_texture()
     root = mk.empty('interior_lite', (0, 0, 0))
     L = FL.layout()
     md = MeshData()
@@ -252,7 +258,7 @@ def build_lite(shell_src):
         seat(md, s * 0.53)
         pilot(md, s * 0.53)
     md.v = TB(md.v[:, 0], md.v[:, 1], md.v[:, 2])
-    mat = MAT.principled('fd_lite', (0.5, 0.5, 0.5), 0.6, 0.0, base='fd_lite', emission_tex='fd_lite_emit', emission_strength=1.0,
+    mat = MAT.principled('fd_lite', (0.5, 0.5, 0.5), 0.6, 0.0, base='fd_lite', emission_tex=glow, emission_strength=1.0,
                          double=True)
     o = mk.obj('interior_lite_mesh', md, [mat], smooth=True, sharp_angle=35)
     sh = lite_shell(shell_src)

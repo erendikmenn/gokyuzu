@@ -10,6 +10,7 @@
 // calibration from the real combiner geometry. The NF-5 HUD also accepts the camera's live body-frame eyeOffset in metres.
 // display.enabled = false also suspends redraws.
 import { opaqueAsItLies, uploadContext } from '../core/canvas-upload.js';
+import { loadCode } from '../core/load-code.js';
 import * as THREE from 'three';
 import { createFlightState, readFlight, makeCanvas, Layer, CanvasRecorder, fontVersion, loadAvionicsFonts, font, text } from './core.js';
 import { navData } from './nav.js';
@@ -54,6 +55,10 @@ const NODATA = {
 
 /** Registry of all display types: { vw, vh, size, transparent?, create(env) → draw(g, S, ctx) }. */
 export const DISPLAY_SPECS = { ...AIRBUS, ...BOEING, ...F16, ...F22, ...UH60, ...NF5, ...F4, ...AIRSHOW, ...F35 };
+if (globalThis.irtifaStageGame === true) {
+  const { A350 } = await loadCode(() => import('./a350.js'));
+  Object.assign(DISPLAY_SPECS, A350);
+}
 // Update rates (spec `hz`, default: every 30 Hz tick): attitude and HUD-type displays (PFD, HUD, standby, the F-16 FCR
 // with its horizon line and antenna sweep) keep 30 Hz; slow-changing pages (ND / TSD / HSD maps, EWD / EICAS / engine
 // pages, SD, RWR) run at 10 Hz, CDU / DED / UFD / checklists at 2–4 Hz. Unchanged frames are not uploaded (CanvasRecorder).
@@ -139,7 +144,7 @@ function createCore(type, def, w, h, opts, shareable) {
   let draw;
   try { draw = def.create(env); } catch (e) { console.warn('[avionics] create failed', type, e); draw = NODATA.create(env); }
   const ctx = { world: null, flight: null, nav: null, dt: 0, now: 0 };
-  let lastDraw = -1, lastFlight = undefined, errors = 0, pendingDt = 0;
+  let lastDraw = -1, lastFlight = undefined, errors = 0, pendingDt = 0, lastTime = NaN;
   const hz = def.hz || (isMobileClass() && !type.endsWith('.hud') ? MOBILE_HZ : 0);
   const minInterval = hz ? 1000 / hz - 4 : 0;
 
@@ -158,7 +163,10 @@ function createCore(type, def, w, h, opts, shareable) {
       if (display.watched && lastDraw >= 0 && now - display.lastSeen > 400 && now - lastDraw < 2000) return;   // not on screen
       lastDraw = now; lastFlight = flight;
       const step = Math.min(pendingDt, 0.5);
-      S.span = Math.min(pendingDt, 5);        // the whole time since the last picture, for what is added up
+      // the whole time since the last picture, for what is added up: the flight's own time (paused, it stands still and the displays are drawn on)
+      const time = flight?.simTime ?? NaN;
+      S.span = Number.isFinite(time) ? Math.min(Math.max(time - lastTime || 0, 0), 5) : Math.min(pendingDt, 5);
+      lastTime = time;
       pendingDt = 0;
       let changed = true;
       try {

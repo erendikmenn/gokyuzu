@@ -89,7 +89,7 @@ pub mod load_slot {
     pub const N_USER: usize = 14;
     pub const N_APP: usize = 15;         // -1: no approach
     pub const APP_CAT: usize = 16;       // NavCat
-    /// the approach's runway end: id (its index in the bound world's ends, by name; for an end not there a host id
+    /// the approach's runway end: id (its index in the bound world's ends, by object; for an end not there a host id
     /// >= 2^31 distinct per end, or -1 = u32::MAX for all of them), then x, z, course,
     /// dx, dz, elevation, length, width, aimX, aimZ, landing, px, pz, displaced, backup, gsTan, slope
     pub const RW: usize = 17;
@@ -159,6 +159,15 @@ fn wp_of(p: &[f64]) -> Wp {
          fixed_alt: p[7] == 1.0, fixed_spd: p[8] == 1.0, hover: p[9] == 1.0 }
 }
 
+/// Shared by route_load and the live world table. The caller supplies the current
+/// slot for a world end, or the host's out-of-world id for an absent one.
+pub const END_LEN: usize = load_slot::FROM - load_slot::RW;
+pub fn read_end(e: &[f64], id: u32) -> RunwayEnd {
+    RunwayEnd { id, x: e[1], z: e[2], course: e[3], dx: e[4], dz: e[5],
+        elevation: e[6], length: e[7], width: e[8], aim_x: e[9], aim_z: e[10], landing: e[11] == 1.0, px: e[12], pz: e[13],
+        displaced: e[14], backup: e[15] == 1.0, gs_tan: e[16], slope: e[17] }
+}
+
 /// Overwrites `r` with the page's route (`load_slot` buffer). The LNAV state (lnav.rs lastSeq / lastVersion / legStartAlt)
 /// is the model's and stays: it sees the edit through `version` as the JS one does. env / next_id stay (the core makes no
 /// edits for this host). False (nothing changed) for a malformed buffer.
@@ -174,14 +183,12 @@ pub fn load_route(r: &mut Route, d: &[f64]) -> bool {
     r.user.clear();
     for i in 0..nu { r.user.push(wp(i)); }
     r.approach = na.map(|a| {
-        let e = &d[RW..RW + 18];
-        let rw = RunwayEnd { id: if e[0] < 0.0 { u32::MAX } else { e[0] as u32 }, x: e[1], z: e[2], course: e[3], dx: e[4], dz: e[5],
-            elevation: e[6], length: e[7], width: e[8], aim_x: e[9], aim_z: e[10], landing: e[11] == 1.0, px: e[12], pz: e[13],
-            displaced: e[14], backup: e[15] == 1.0, gs_tan: e[16], slope: e[17] };
+        let e = &d[RW..FROM];
+        let rw = read_end(e, if e[0] < 0.0 { u32::MAX } else { e[0] as u32 });
         let mut points = [Wp::default(); 4];
         for (k, p) in points.iter_mut().enumerate().take(a) { *p = wp(nu + k); }
         let from = if d[FROM] == 1.0 { Some(From { x: d[FROM + 1], z: d[FROM + 2], track: d[FROM + 3] }) } else { None };
-        Approach { rw, category: cat_of(d[APP_CAT]), points, len: a, from }
+        Approach { rw, search_id: None, category: cat_of(d[APP_CAT]), points, len: a, from }
     });
     r.n_wp = n;
     r.category = cat_of(d[CATEGORY]);
@@ -246,7 +253,7 @@ pub fn write_mirror(o: &mut [f64], route: Option<&Route>) -> i32 {
 /// Exports for one model type: `$p` prefix, `$H` handle, `$get` handle accessor.
 #[macro_export]
 macro_rules! route_exports {
-    ($new:ident, $set:ident, $call:ident, $mirror_ptr:ident, $mirror:ident, $engage:ident, $runways:ident, $load:ident, $H:ty, $get:ident) => {
+    ($new:ident, $set:ident, $call:ident, $mirror_ptr:ident, $mirror:ident, $engage:ident, $runways:ident, $load:ident, $H:ty, $get:ident $(, $loaded:ident)?) => {
         /// The page's Route as it stands (`route::load_slot` buffer, `n` f64): into the attached route, else the held one
         /// (a new one when there is none; attach it with set_route). No step, no events, not published until the next
         /// call. Returns 1, 0 for a malformed buffer. Not per step (it may allocate).
@@ -260,7 +267,9 @@ macro_rules! route_exports {
                 hd.route_held = Some($crate::route::new_route(1, hd.world.caps.obstacle_height, None));
             }
             let r = match hd.model.route_mut() { Some(r) => r, None => hd.route_held.as_deref_mut().unwrap() };
-            $crate::route::load_route(r, d) as i32
+            if !$crate::route::load_route(r, d) { return 0; }
+            $(hd.$loaded();)?
+            1
         }
         /// The runway ends setApproach picks from (runways.json; empty / invalid = the bound world's). The map's
         /// runways, which a helicopter's world does not carry. Not per step. Fixed wing: leave it unset or pass the

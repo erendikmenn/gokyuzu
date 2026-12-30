@@ -140,7 +140,9 @@ def _upper(M, side):
     M.grid(rows, SUIT, True, out=(0, 0, -0.2))
     ring = [Vector((0.066 * math.cos(a), 0.060 * math.sin(a) - 0.001, 0.048)) for a in np.linspace(0, math.tau, 25)]      # collar
     M.tube(ring, 0.0085, FLAP, 8)
-    M.grid([[Vector((0.066 * k * math.cos(a), 0.060 * k * math.sin(a) - 0.001, z)) for a in np.arange(18) * math.tau / 18] for k, z in ((1.0, 0.046), (0.72, 0.030), (0.02, 0.024))], LINING, True, out=(0, 0, -0.2))      # who looks down into it sees no seat
+    M.grid([[Vector((0.066 * k * math.cos(a), 0.060 * k * math.sin(a) - 0.001, z)) for a in np.arange(18) * math.tau / 18] for k, z in ((1.0, 0.046), (0.72, 0.030), (0.0, 0.024))], LINING, True, out=(0, 0, -0.2))      # who looks down into it sees no seat
+    M.bm.verts.ensure_lookup_table()
+    bmesh.ops.remove_doubles(M.bm, verts=M.bm.verts[-18:], dist=1e-6)                                                             # its middle is one point
     M.tube([front(0.0, z, 0.0012) for z in np.linspace(0.036, -0.085, 12)], 0.0028, FLAP, 6)                                     # zip of the suit
     for s in (-1, 1):
         # vest: two halves that meet at the middle, with a hem and two pockets each

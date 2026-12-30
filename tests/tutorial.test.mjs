@@ -8,17 +8,122 @@ const { shared } = await import('../src/ui/shared.js');
 const { patchSettings } = await import('../src/core/settings.js');
 const spec = (await import('../src/aircraft/a320neo/spec.js')).default;
 
-function flight(spawn, over = {}) {
+function flight(spawn, over = {}, hud = null) {
   page.store.delete('gokyuzu.tutorial');
   const on = {}, input = { state: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, on() {}, touchMode: false };
   const f = { spec, onGround: true, agl: 0, altitude: 0, ias: 0, heading: 0, pitch: 0, roll: 0, groundSpeed: 0, verticalSpeed: 0, velocity: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 0, z: 0 }, warnings: {}, engines: [{}], vSpeeds: {},
-    gearHandleDown: true, flapsIndex: 1, assist: { on: true, app: null, cue: '', requestApproach() {} }, setAssist() {}, on(e, cb) { (on[e] ??= []).push(cb); }, ...over };
-  const o = createOnboarding(page.document.body, { input });
+    fuel: 15000, gearHandleDown: true, flapsIndex: 1, assist: { on: true, app: null, cue: '', requestApproach() {} }, setAssist() {}, on(e, cb) { (on[e] ??= []).push(cb); }, ...over };
+  const o = createOnboarding(page.document.body, { input, hud });
   o.begin({ flight: f, def: { id: 'a320neo', spec }, spawn });
   const seen = [];
   return { f, o, input, seen, emit: (e, i) => (on[e] || []).forEach((cb) => cb(i)), speed(v) { f.ias = f.groundSpeed = v; f.velocity.z = -v; },
     go(s) { for (let i = 0; i < s * 60; i++) { o.update(1 / 60, f, { view: 'exterior', paused: false }); const k = o.debug().tutorial?.step; if (k && k !== seen.at(-1)) seen.push(k); } },
     title: () => [...page.document.body.querySelectorAll('.gkt-title')].at(-1).textContent, meter: () => [...page.document.body.querySelectorAll('.gkt-meter')].at(-1).classList.contains('on') };
+}
+
+// A gate departure has route guidance even when the first-flight lesson is over.
+{
+  const route = { hasActive: true, approach: { name: 'LTFJ 06' }, activeWaypoint: { departure: 'TIRMAN' } };
+  const g = flight({ id: 'LTFM' }, { nav: { route }, fuel: 15000, failures: { active: new Map() } });
+  const { f, o } = g;
+  const game = globalThis.__game = {};
+  const read = () => { o.assist.update(.1, f); return o.assist.debug(); };
+  f.assist.cue = 'thr';
+  assert.equal(read().cue, 'thr');
+  for (const state of [{ landing: { awaitingResult: true } }, { landing: { ending: true } },
+    { groundOps: { active: { phase: 'taxi' } } }, { groundOps: { active: { phase: 'ready' } } }]) {
+    Object.assign(game, state);
+    assert.equal(read().cue, '');
+    assert.equal(read().chip, null);
+    delete game.landing; delete game.groundOps;
+  }
+  assert.equal(read().cue, 'thr', 'handover restores the throttle prompt');
+  Object.assign(f, { onGround: false, agl: 16, verticalSpeed: 6 });
+  Object.assign(f.assist, { cue: 'gearUp', climbout: true });
+  assert.equal(read().cue, 'gearUp');
+  assert.equal(read().button, false, 'no landing invitation at 50 ft');
+  f.assist.cue = ''; f.agl = 60;
+  assert.equal(read().cue, 'route');
+  assert.equal(read().button, false);
+  f.failures.active.set('engine', {});
+  assert.equal(read().button, true, 'keep emergency landing available');
+  f.failures.active.clear(); f.fuel = 1;
+  assert.equal(read().button, true);
+  f.fuel = 15000; f.agl = 600; f.assist.climbout = false;
+  assert.equal(read().button, false, 'still climbing along the departure');
+  route.activeWaypoint = {}; f.verticalSpeed = 0;
+  assert.equal(read().button, true);
+  f.assist.app = { stage: 'final', name: 'LTFJ 06', dist: 2000, vert: 0 };
+  assert.equal(read().button, false);
+  assert.match(page.document.body.querySelector('.gka-t1').textContent, /^DESTEKLİ İNİŞ · .*06$/);
+  f.assist.app = null;
+  // Manual flight has a separate idle timer. It must not recommend power
+  // with the parking brake set during service, even after a long wait.
+  [...page.document.body.querySelectorAll('.gkt-skip')].at(-1).click();
+  Object.assign(f, { onGround: true, agl: 0, verticalSpeed: 0 });
+  f.assist.on = false;
+  game.groundOps = { active: { phase: 'connect' } };
+  g.go(21);
+  assert.equal(o.debug().hint, null);
+  game.groundOps.active = null;
+  game.groundOps.manualTaxi = true;
+  g.go(21);
+  assert.equal(o.debug().hint, null, 'waiting in manual taxi is not a takeoff clearance');
+  game.groundOps.manualTaxi = false;
+  g.go(21);
+  assert.equal(o.debug().hint?.id, 'idle');
+  game.landing = { awaitingResult: true };
+  g.go(.1);
+  assert.equal(o.debug().hint, null, 'remove even an already-visible throttle prompt');
+  g.speed(90); g.input.state.throttle = .9; g.go(7);
+  assert.equal(o.debug().hint, null, 'do not rotate on rollout');
+  delete globalThis.__game;
+}
+
+// F8 can take over a first flight, including its takeoff lesson.
+{
+  const g = flight({ id: 'KSFO-28R' });
+  g.go(.2);
+  const root = [...page.document.body.querySelectorAll('.gkt')].at(-1);
+  const keys = shared.tutorialChips;
+  assert.ok(keys);
+  globalThis.__game = { groundOps: { active: { phase: 'taxiOut' } } };
+  g.input.state.throttle = .95;
+  g.go(3);
+  assert.equal(shared.tutorialChips, '', 'no pulsing throttle key during taxi');
+  assert.ok(root.classList.contains('gkt-hide'));
+  assert.equal(g.seen.at(-1), 'thr', 'automatic thrust does not advance the lesson');
+  g.input.state.throttle = 0;
+  globalThis.__game.groundOps.active = null;
+  g.go(.2);
+  assert.equal(shared.tutorialChips, keys);
+  assert.ok(!root.classList.contains('gkt-hide'));
+  Object.assign(g.f, { onGround: false, agl: 16, verticalSpeed: 6 });
+  g.f.assist.climbout = true;
+  g.go(.1);
+  assert.equal(g.o.debug().assist.button, false, 'even the first lesson waits to offer landing');
+  delete globalThis.__game;
+}
+
+// A saved runway-side view may include altitude and gear-down without
+// being an airborne approach. No services have been called yet.
+{
+  const messages = [], hud = { groundGuidance: true, showMessage: text => messages.push(text) };
+  const spawn = { id: 'LTFJ', altitude: 95, final: true };
+  const g = flight(spawn, { parkingBrake: true }, hud);
+  g.f.assist.cue = 'thr';
+  g.go(1);
+  assert.equal(g.o.debug().assist.cue, '');
+  assert.equal(shared.tutorialChips, '');
+  hud.groundGuidance = false;
+  g.go(.2);
+  assert.equal(g.seen.at(-1), 'thr', 'the runway lesson resumes instead of a landing lesson');
+  patchSettings({ tutorial: false });
+  flight(spawn, { parkingBrake: true }, hud);
+  assert.doesNotMatch(messages.join(' '), /ILS|otomatik iniş/i);
+  flight(spawn, { onGround: false, agl: 900 }, hud);
+  assert.match(messages.join(' '), /otomatik ILS inişi/);
+  patchSettings({ tutorial: true });
 }
 
 // take-off, with and without a wheel that touches once more: the same steps
@@ -29,6 +134,8 @@ for (const hop of [false, true]) {
   if (hop) { g.f.onGround = true; g.f.agl = 0; g.emit('touchdown', { verticalSpeed: -1, onRunway: true }); g.f.onGround = false; g.go(0.5); }
   for (let i = 0; i < 12; i++) { g.f.agl = 10 + i * 30; g.speed(85); if (i === 3) g.f.gearHandleDown = false; g.go(1); }
   assert.equal(g.seen.at(-1), 'app', `hop ${hop}: ${g.seen}`); assert.ok(g.seen.includes('gear'));
+  g.f.assist.climbout = true; g.go(.1);
+  assert.equal(g.o.debug().assist.button, true, 'the landing lesson can still ask for an approach');
   // the real landing: the assist's approach, the touchdown, the stop
   g.f.assist.app = { stage: 'in', dist: 9000, along: 8000, lateral: 0 }; g.go(3); assert.equal(g.seen.at(-1), 'land');
   g.f.agl = 0; g.f.onGround = true; g.emit('touchdown', { verticalSpeed: -1, onRunway: true }); g.go(3); assert.equal(g.seen.at(-1), 'stop', `hop ${hop}: ${g.seen}`);

@@ -6,10 +6,13 @@ import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
+import { decodePicture } from '../core/bitmap.js';
+import { detectDevice, hardwareD3D11 } from '../core/gpu-device.js';
+import { switchedOff } from '../core/switches.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const bmp = await decodePicture(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(size, size) : Object.assign(document.createElement('canvas'), { width: size, height: size });
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.drawImage(bmp, 0, 0, size, size);
@@ -101,19 +104,22 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
   const { grid, cell, size, layers } = meta, n = layers.length, levels = Math.log2(cell) + 1;
   if (!Number.isInteger(levels) || size > renderer.capabilities.maxTextureSize || (cell / 4) * n > renderer.capabilities.maxTextureSize) return null;
   const at = layers.map((_, l) => [(l % grid) * cell, Math.floor(l / grid) * cell]);
-  const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => decodePicture(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   const pictures = ['albedo', 'mat', 'nrm'].map(load);
   for (const p of pictures) p.catch(() => {});
+  // A slow atlas requested under the loading screen can finish decoding
+  // after takeoff. Check each picture when it is actually ready.
+  const paced = typeof gentle === 'function' ? gentle : () => gentle;
   const whole = [], made = [];
   const up = async (p, srgb) => {
     const b = await p;
     if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
-    const t = await uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, gentle);
+    const t = await uploadPicture(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, paced());
     whole.push(t);
     return t;
   };
   const write = async (kind, from) => {
-    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle });
+    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle: paced() });
     await job.done;
     const t = compressedTexture(kind, cell, cell, levels, n, encoder.family);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -149,17 +155,38 @@ const FLAG = `bool cityFlag(vec3 tint, vec2 uv, float layer) {
  *  brightness and tone of light, and whole floors out or left on, instead of one even chequer. */
 export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: false };
 
-/** Loads the atlas and returns { material, uniforms, meta }. */
-export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null) {
+/** The global stream can load an atlas beside a regional one. Give each
+ * request its own window settings before any asynchronous texture work. */
+export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null, state = cityMaterialState) {
+  const { nightWin, litSpread, winGain, streetBounce = false, gentleUpload = false } = state;
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
-  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
+  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso, gentleUpload).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
   const slices = (from, m, a) => Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
     const url = from + m.images[k], srgb = k === 'albedo';
     return (await loadArrayKTX2(url, m, srgb, a, ktx2Loader)) || toArrayTexture(await loadPixels(url, m.size), m, srgb, a);
   }));
-  const textures = packed || await slices(base, meta, aniso), [tAlbedo, tMat, tNrm] = textures;
+  const textures = packed || await slices(base, meta, aniso);
+  const layers = cityMaterialLayers(textures, { nightWin, litSpread, winGain, streetBounce }, !!packed);
+  const { uniforms } = layers;
+  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
+  const swap = async (from) => {
+    const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
+    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
+    if (!next) return;
+    if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
+    const old = textures.splice(0, 3, ...next);
+    [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
+    for (const t of old) t.dispose();
+  };
+  return { ...layers, meta, swap };
+}
+
+/** Build the same shader and per-city uniforms for any resolution of the atlas.
+ * Every caller owns its texture arrays. No network or global settings here. */
+export function cityMaterialLayers(textures, { nightWin, litSpread, winGain, streetBounce = false }, packed = false) {
+  const [tAlbedo, tMat, tNrm] = textures;
   const uniforms = {
     tCityAlbedo: { value: tAlbedo },
     tCityMat: { value: tMat },
@@ -170,9 +197,9 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const make = (far) => {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0, envMapIntensity: 1.0 });
   material.name = far ? 'city_atlas_far' : 'city_atlas';
-  const nightWin = cityMaterialState.nightWin;
-  const spread = nightWin && cityMaterialState.litSpread;
-  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: cityMaterialState.winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
+  const spread = nightWin && litSpread;
+  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
+  if (nightWin && streetBounce) material.defines.CITY_STREET_BOUNCE = 1;
   if (packed) material.defines = { ...material.defines, CITY_PACKED: 1 };   // (metalness: the material map's fourth channel)
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -303,6 +330,21 @@ if (uCityNight > 0.0) {
 #ifdef CITY_LIT_SPREAD
   e *= mix(vec3(1.08, 0.94, 0.78), vec3(0.86, 1.0, 1.16), cityHashU(bs, 2u, 7u));
 #endif
+#ifdef CITY_STREET_BOUNCE
+  // Keep the moonlit silhouette and the warm return on the lower floors.
+  // Up is transformed into view space, as is the physical shading normal.
+  float up = clamp(dot(normal, viewMatrix[1].xyz), 0.0, 1.0);
+  float low = exp2(-0.74 * abs(vFacade.y));
+  float wash = (1.0 - up) * (0.19 + 0.81 * low) * (0.4 + 0.6 * cityHashU(bs, 4u, 13u));
+  vec3 sky = vec3(0.024, 0.032, 0.046) * (0.74 + 0.36 * up);
+  vec3 bounce = vec3(0.157, 0.092, 0.045) * wash;
+  totalEmissiveRadiance += (diffuseColor.rgb + 0.021) * (sky + bounce) * uCityNight;
+  // Retain the SF window masks and per-floor variation. At a distance a
+  // merged office cell should not turn into a single saturated yellow dot.
+  float farWindow = smoothstep(0.5, 3.0, lv);
+  e *= mix(vec3(1.0, 0.93, 0.91), vec3(0.68, 0.98, 1.36), cityHashU(bs, 9u, 21u));
+  e = mix(e, litShare * vec3(0.47, 0.37, 0.26), 0.46 * farWindow);
+#endif
   totalEmissiveRadiance += e * win * uCityNight * CITY_WIN_GAIN;
 }
 #else
@@ -313,7 +355,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
 }
 #endif`);
   };
-  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '') + (packed ? '_bc' : '');
+  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '') + (packed ? '_bc' : '') + (nightWin && streetBounce ? '_lamps' : '');
   material.userData.uniforms = uniforms;   // (node path: src/world-sf/node/city.js)
   return material;
   };
@@ -321,24 +363,31 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
   // (materialFarBatch: the far shading for the far-tile BatchedMesh, src/world-sf/city.js; its own instance, as one
   // material drawn by batched and plain meshes alike would switch programs every object)
   const material = make(false), materialFar = make(true), materialFarBatch = make(true);
-  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
-  const swap = async (from) => {
-    const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
-    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
-    if (!next) return;
-    if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
-    const old = textures.splice(0, 3, ...next);
-    [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
-    for (const t of old) t.dispose();
-  };
-  return { material, materialFar, materialFarBatch, uniforms, meta, textures, swap };
+  return { material, materialFar, materialFarBatch, uniforms, textures };
+}
+
+let halves = null;   // whole number → the same as a half float
+/**
+ * Whole numbers of 16 bits as half floats: the same bytes, the same numbers (up to 2,048), written over the old ones. Direct3D 11 reads unscaled
+ * whole numbers with another vertex shader than the one linked ahead, and Chrome compiles that at the first draw, on the thread every drawing
+ * command waits for (17-35 ms on a Radeon, per program). Half floats it reads as they are.
+ */
+export function asHalves(a) {
+  if (!a || !(a.array instanceof Uint16Array) || a.normalized || a.isFloat16BufferAttribute || a.isInterleavedBufferAttribute) return a;
+  const A = a.array;
+  for (let i = 0; i < A.length; i++) if (A[i] > 2048) return a;
+  halves ??= Uint16Array.from({ length: 2049 }, (_, i) => THREE.DataUtils.toHalfFloat(i));
+  for (let i = 0; i < A.length; i++) A[i] = halves[A[i]];
+  a.isFloat16BufferAttribute = true;   // (three's word for it)
+  return a;
 }
 
 /** Rename the glTF attributes of a city tile geometry to the material's custom names. */
-export function prepareCityGeometry(geo) {
+export function prepareCityGeometry(geo, device = detectDevice()) {
   const ren = (from, to) => { const a = geo.getAttribute(from); if (a) { geo.setAttribute(to, a); geo.deleteAttribute(from); } };
   ren('uv', 'aFacade');
   ren('uv2', 'aLayer');
+  if (hardwareD3D11(device) && !switchedOff('halves', device)) asHalves(geo.getAttribute('aLayer'));   // (layer up to 43, seed up to 255 on the maps of İstanbul and Türkiye)
   ren('color', 'aTint');   // COLOR_0: normalized RGBA8 tint multiplier
   for (const k of Object.keys(geo.attributes)) if (/^color_\d|^_/.test(k)) geo.deleteAttribute(k);
 }

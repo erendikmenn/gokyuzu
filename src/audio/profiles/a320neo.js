@@ -35,6 +35,15 @@ export function airlinerEngineLayers(dir, o = {}) {
   ];
 }
 
+// The idle recording is audible up to 58% N1. A 1.7x cap pins it at 42.5%
+// and splits one fan into two pitches while the mid recording keeps rising.
+export function narrowbodyEngineLayers(dir, options) {
+  const layers = airlinerEngineLayers(dir, options);
+  const low = layers.find(layer => layer.id === 'fan_lo');
+  low.rate = (s, e) => clamp(e.n1s / FAN_REFS[0], 0.3, FAN_REFS[1] / FAN_REFS[0]);
+  return layers;
+}
+
 export default {
   id: 'a320neo', category: 'airliner', engines: 2, idleN1: 0.2, idleRef: 0.22,
   emitters: {
@@ -47,7 +56,7 @@ export default {
   exteriorDb: -2.5,
   layers: [
     // LEAP-1A: 18 broad composite blades, a quiet, wide rush; the buzz-saw only close to take-off thrust
-    ...airlinerEngineLayers('a320neo', { fanDb: -2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
+    ...narrowbodyEngineLayers('a320neo', { fanDb: -2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -4, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
       flapMotorDb: -17, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
       gearDragDb: -3, buffetDb: -4, gearNoise }),

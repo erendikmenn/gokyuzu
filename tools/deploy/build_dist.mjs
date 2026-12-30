@@ -248,10 +248,9 @@ function wasmCore(jsDir) {
 //   ship silently and the F-16 / NF-5A fly in their fallback paint;
 // - gear contacts (tools/assets/lib/glb-contacts.mjs): the game puts the wheels at the GLB's contact_* nodes, the tail
 //   point (spec.structure.tail) is measured from spec.contacts; a GLB from before a gear change would sink the nozzle
-//   into the runway without a tail-strike warning. CONTACTS_STRICT aircraft fail a deploy; the others only note it
-//   (their published GLBs' contacts were never the spec's: a320neo / b737 / f16 differ by 0.2-0.6 m, the game flies on
-//   the GLB's, spec.contacts is their fallback and the tests' gear).
-const CONTACTS_STRICT = new Set(['nf5', 'kaan', 'f35', 'f4']);
+//   into the runway without a tail-strike warning. CONTACTS_STRICT aircraft fail a deploy: a320neo / b737 / f16
+//   too since their specs have the GLBs' wheels (they differed by 0.2-0.6 m, and the tests flew another gear than the game).
+const CONTACTS_STRICT = new Set(['nf5', 'kaan', 'f35', 'f4', 'f16', 'a320neo', 'b737']);
 {
   const D = (rel) => path.join(dist, rel);
   const json = (rel) => { try { return JSON.parse(fs.readFileSync(D(rel), 'utf8')); } catch { return null; } };

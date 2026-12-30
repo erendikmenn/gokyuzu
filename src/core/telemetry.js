@@ -5,7 +5,7 @@
 // gameplay events (takeoff, landing sink rate, crash cause, tutorial step times) through trackEvent().
 // Returning players are counted without any identifier: this browser keeps only its first-visit day, its last visit day
 // and a count of visit days (localStorage `gokyuzu.visits`), and `open` carries coarse buckets of them (d0, vn, vd, vo).
-// Off on localhost (unless ?telemetry=1), with ?telemetry=0, and when the browser sends Do Not Track / Global Privacy
+// Off on file: URLs, on localhost (unless ?telemetry=1), with ?telemetry=0, and when the browser sends Do Not Track / Global Privacy
 // Control (then nothing is sent and the visit record is neither read nor written; a ?telemetry=1 link does not override
 // the browser's choice).
 import { detectDevice, deviceLabel, gpuLabel, rendererString } from './gpu-device.js';
@@ -15,7 +15,8 @@ const hasDom = typeof location !== 'undefined' && typeof navigator !== 'undefine
 const params = new URLSearchParams(hasDom ? location.search : '');
 const local = hasDom && /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const optedOut = hasDom && (navigator.doNotTrack === '1' || (typeof window !== 'undefined' && window.doNotTrack === '1') || navigator.globalPrivacyControl === true);
-const enabled = hasDom && !optedOut && (local ? params.get('telemetry') === '1' : params.get('telemetry') !== '0');
+const enabled = hasDom && location.protocol !== 'file:' && !optedOut
+  && (local ? params.get('telemetry') === '1' : params.get('telemetry') !== '0');
 /** The statistics are on for this page (the performance probe, src/core/perf-telemetry.js, exists only then). */
 export const telemetryEnabled = () => enabled;
 
@@ -48,7 +49,7 @@ let versionKnown = false, earlyTimer = 0;
 
 function dispatch(q) {
   // keepalive lets the last beacon leave while the page unloads; failures are irrelevant to the player
-  try { fetch(`_e?${q}`, { keepalive: true, cache: 'no-store', credentials: 'omit' }).catch(() => {}); } catch { /* ignore */ }
+  try { fetch(`/_e?${q}`, { keepalive: true, cache: 'no-store', credentials: 'omit' }).catch(() => {}); } catch { /* ignore */ }
 }
 function send(type, data = {}) {
   if (!enabled) return;
@@ -238,6 +239,10 @@ if (hasDom && typeof addEventListener === 'function') {
 // loop or a bouncing landing cannot flood the log. Values are short codes and numbers, never anything personal.
 const EVENT_CAP = 40;
 const eventCount = {};
+// A long flight can outlast 40 active minutes. Budget minute samples separately so neither
+// they nor a flurry of rate / service changes can crowd out the terminal flight summaries.
+const LEG_TICK_CAP = 24 * 60;
+const LEG_STAGES = new Set(['start', 'tick', 'end', 'rate', 'save', 'resume', 'service', 'mission', 'arrival', 'seek']);
 // missions hook (CONTRACTS-SF.md §12): a module may add fields to every event of a type, e.g. the landing score
 // (src/ui/landing.js) adds fpm / cl / tdz / st to `land`; fn(data) → { key: value } | null, never throws into the caller
 // owner: one fn per type and owner (a second call replaces it in place, null removes it), so modules add fields side by
@@ -264,8 +269,9 @@ export function trackEvent(type, data = {}) {
   if (!enabled) return;   // (statistics off: not even the extras are computed)
   const t = String(type || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 16);
   if (!t) return;
-  eventCount[t] = (eventCount[t] || 0) + 1;
-  if (eventCount[t] > EVENT_CAP) return;
+  const bucket = t === 'leg' && LEG_STAGES.has(data?.st) ? 'leg.' + data.st : t;
+  eventCount[bucket] = (eventCount[bucket] || 0) + 1;
+  if (eventCount[bucket] > (bucket === 'leg.tick' ? LEG_TICK_CAP : EVENT_CAP)) return;
   send(t, withExtras(t, data));
 }
 

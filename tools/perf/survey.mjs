@@ -148,6 +148,12 @@ for (const pg of plan.pages) {
       const b = await page.evaluate(() => window.__perf.realNow()), c1 = await cpuTimes(root), play = await page.evaluate(([a, b]) => window.__sv.stats(a, b), [a, b]), secs = (b - a) / 1000, facts = await page.evaluate(() => window.__sv.facts());
       const cores = c0 && c1 ? Object.fromEntries(Object.keys(c1).map((k) => [k, (c1[k] - (c0[k] || 0)) / secs])) : null, S = side(6).filter((x) => x.t > w0 - 1000), user = S.some((x) => x.idle < 5);
       const gpu = p.gpu === 0 ? null : await page.evaluate((m) => window.__sv.gpu(m), p.gpu || 2200), burst = p.burst === 0 ? null : await page.evaluate((n) => window.__sv.burst(n), p.burst || 60), layers = p.layers ? await page.evaluate((n) => window.__sv.layers(n), p.layers) : undefined;
+      // Sample after the measured flight. Windows can keep WebGL on hardware while the compositor falls back.
+      if (WIN && root) {
+        const info = await root.send('SystemInfo.getInfo').catch(() => null);
+        const status = info?.gpu?.featureStatus;
+        facts.presentation = status ? { compositing: status.gpu_compositing, webgl: status.webgl, webgl2: status.webgl2 } : null;
+      }
       const note = pg.init ? await page.evaluate(() => window.__note?.() ?? null) : undefined;   // (what the experiment's own script wants to say)
       if (p.profile && o.cdp) {   // where the main thread's time goes (read with cpuprofile.mjs and the build's source maps)
         await o.cdp.send('Profiler.enable'); await o.cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await o.cdp.send('Profiler.start'); await sleep(p.profile);

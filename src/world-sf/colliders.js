@@ -64,7 +64,8 @@ export class Colliders {
     const rel = (item, ax, az) => { item.ground = () => T.getHeight(ax, az); item.anchor = [ax, az]; return item; };
     for (const b of meta.buildings || []) {
       const pts = b.poly.map(([x, z]) => [x + ox, z + oz]);
-      this.addPolygon(pts, b.minh || 0, b.h, b.name);
+      const up = b.lift || 0;   // (as its node in the model: tools/geo/airport-footings.mjs; its footing is solid, so the box still begins at the ground)
+      this.addPolygon(pts, b.minh ? b.minh + up : 0, b.h + up, b.name);
       rel(this.items[this.items.length - 1], b.anchor[0] + ox, b.anchor[1] + oz);
     }
     for (const j of meta.jetbridges || []) {

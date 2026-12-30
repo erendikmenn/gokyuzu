@@ -65,6 +65,9 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
   check('streak: bad stored data sanitised', gs.days.join() === '20260101' && gs.best === 0 && gs.badges.d3 && !gs.badges.bogus && gs.pick === null && gs.land.cur === 0);
   const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
   check('streak: storage throwing (private mode) → fresh state, write ignored', readStreak(broken).days.length === 0 && (writeStreak(gs, broken), true));
+  { const was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage'); Object.defineProperty(globalThis, 'localStorage', { value: null, configurable: true, writable: true });   // (a WebView with its storage switched off)
+    const days = [1, 2, 3].map(() => { const z = readStreak(), r = recordDay(z, '20260927'); writeStreak(z); return r.newDay; }); if (was) Object.defineProperty(globalThis, 'localStorage', was); else delete globalThis.localStorage;
+    check('streak: with no storage at all the page remembers the day (it was the first of the day every 2 minutes)', days.join() === 'true,false,false', days.join()); writeStreak(readStreak(memStore())); }
   // landing streak badge
   const L = readStreak(memStore());
   recordLanding(L, true, '20260927'); recordLanding(L, true, '20260927');

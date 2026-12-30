@@ -75,7 +75,7 @@ if (existsSync(RW_PATH)) {
   check('runway starts 45 m past the threshold, runway heading', worst < 1e-6, worst);
   // finals: 9 km before the landing threshold (displaced included) on the centre line, on the end's own glide path
   // (glideslope, else 3°) through the aim point 300 m past it, so the ILS starts centred (src/missions/util.js resolveStart)
-  for (const [id, icao, ident] of [['IST-AIR-LTFM-FINAL', 'LTFM', '35L'], ['IST-AIR-LTFJ-FINAL', 'LTFJ', '06L']]) {
+  for (const [id, icao, ident] of [['IST-AIR-LTFM-FINAL', 'LTFM', '35R'], ['IST-AIR-LTFJ-FINAL', 'LTFJ', '06L']]) {
     const fin = sp.find((s) => s.id === id);
     const e = runwayEnds(rw).find((x) => x.name === `${icao} ${ident}`), gs = e.gsDeg;   // the engine's own end (threshold, glide path)
     const along = (e.x - fin.x) * e.dx + (e.z - fin.z) * e.dz, off = Math.abs((e.x - fin.x) * -e.dz + (e.z - fin.z) * e.dx);
@@ -83,9 +83,21 @@ if (existsSync(RW_PATH)) {
     check(`${icao} ${ident} final: 9 km before the threshold on the centre line, ${gs}° path through the aim point`,
       Math.abs(along - 9000) < 1 && off < 1 && Math.abs(fin.altitude - want) <= 0.5 && fin.final, `${along.toFixed(1)} m, ${fin.altitude} m (want ${want.toFixed(1)})`);
   }
+  const { BACKUP_RUNWAYS } = await import('../src/flight/assist.js');
+  check('no final to a runway the assisted approach would leave', [...sp, ...empty].filter((s) => s.final).every((s) => ![...BACKUP_RUNWAYS].some((b) => b.startsWith(s.id.split('-')[2]) && s.name.includes(` ${b.split(' ')[1]} `))));
   check('every ist spawn inside the map', sp.every(inside));
   check('default spawns exist when the runways do', Object.values(IST.MAP.defaultSpawns).every((id) => ids.includes(id)));
 } else check('ist runway starts (data/ist/runways.json not built: skipped)', true);
+
+// ---- the water's name in the info panel: points in the middle of each water (the game's own water, assets/ist/terrain) ----
+{
+  const at = (x, z) => IST.MAP.regionName(x, z, true).replace(' üzeri', '');
+  const WATERS = { 'İstanbul Boğazı': [[1931, -24], [4784, -2150], [7178, -7296], [8634, -10680], [7298, -13104], [6946, -14149], [5200, -14600], [6646, -14749], [7208, -15144], [8439, -16656], [8727, -17568], [10712, -19416]],
+    'Haliç': [[-328, 531], [-1648, -665], [-2885, -2091]], 'Marmara Denizi': [[0, 8000], [-20000, 9000], [15000, 16500], [30000, 24500]], 'Karadeniz': [[0, -30000], [13352, -23472], [30000, -25000]],
+    'Baraj gölü': [[31056, 336], [-7664, -12976], [-21808, -9072], [12112, -6064]], 'Küçükçekmece Gölü': [[-18928, 3088]] };
+  const wrong = Object.entries(WATERS).flatMap(([name, pts]) => pts.filter(([x, z]) => at(x, z) !== name).map(([x, z]) => `${x},${z}: ${at(x, z)}, not ${name}`));
+  check('ist: the Bosphorus, the Golden Horn, both seas and the lakes by their own names', wrong.length === 0, wrong.join(' | '));
+}
 
 // ---- geo frame ----
 const sfA = G.lonLatToLocal(-122.4194, 37.7749), sfB = G.localToLonLat(-9250, -22240);

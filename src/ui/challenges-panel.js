@@ -239,7 +239,7 @@ export function createChallengesPanel(hud, o = {}) {
   // src: how it opened — 'key' (Enter), 'tab' (the tab / GÖREV button), 'card' (the compact result card), 'auto' (a
   // result or a crash opened it)
   function setOpen(on, byUser = false, src = 'auto') {
-    if (on === isOpen) return;
+    if (on === isOpen || (on && root.hidden)) return;
     // opened by the player (tab, Enter): a result announced by the compact card and not opened yet, else the list
     // (unless a result arrived that has not been seen yet)
     if (on && byUser && unseen) { const fn = unseen; unseen = null; hideNote(); nextSrc = src; fn(); nextSrc = null; return; }
@@ -445,6 +445,11 @@ export function createChallengesPanel(hud, o = {}) {
     get isOpen() { return isOpen; },
     get view() { return view; },
     showList,
+    // A flight ending owns the screen. Drop even a phone notification's deferred tap.
+    setEnding(on) {
+      root.hidden = on;
+      if (on) { close(); hideNote(); unseen = noteOpen = null; showList(); }
+    },
     setVisible(on) { root.classList.toggle('gkf-hide', !on); },
     setCount(done, total, { badge = false, running = false } = {}) {
       const t = `${done}/${total}${done ? ' ✓' : ''}`;

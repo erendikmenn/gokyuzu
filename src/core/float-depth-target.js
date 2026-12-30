@@ -34,12 +34,13 @@ export function installFloatDepthTarget(renderer, { samples = 4 } = {}) {
     return t;
   };
   const drop = () => { if (target) { target.depthTexture.dispose(); target.dispose(); target = null; } };
-  // the copy: one triangle over the screen, raw texels (no tone mapping, no colour space conversion)
+  // the copy: one triangle over the screen, raw texels (no tone mapping, no colour space conversion). Opaque: an alphaToCoverage material leaves
+  // its coverage in the alpha, and the page's own colour (11, 22, 34) came through the edges of leaves and fences
   const copyMat = new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: { tSrc: { value: null } },
     vertexShader: 'in vec3 position; out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'precision highp float; uniform sampler2D tSrc; in vec2 vUv; out vec4 outColor; void main() { outColor = texelFetch(tSrc, ivec2(gl_FragCoord.xy), 0); }',
+    fragmentShader: 'precision highp float; uniform sampler2D tSrc; in vec2 vUv; out vec4 outColor; void main() { outColor = vec4(texelFetch(tSrc, ivec2(gl_FragCoord.xy), 0).rgb, 1.0); }',
     depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
   });
   copyMat.name = 'rz-copy';

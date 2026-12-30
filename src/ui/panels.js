@@ -564,10 +564,12 @@ const HINT_KEY = 'gokyuzu.qualityHintSeen';
 export function qualityHintSeen() { return !!safe(() => localStorage.getItem(HINT_KEY), null); }
 export function markQualityHintSeen() { safe(() => localStorage.setItem(HINT_KEY, '1'), null); }
 /** The hint's text, null where there is nothing lower to go to. */
-export function qualityHintText() {
+export function qualityHintText(inFlight = false) {
   const q = shared.quality || QUALITY[safe(() => loadSettings().quality, 'high')];
   if (q && q.id === QUALITY_ORDER[0]) return null;
-  return `Oyun yavaş çalışırsa grafik kalitesini Ayarlar’dan düşürebilirsin (şu an: ${q ? q.label : 'otomatik'}).`;
+  // This is a one-time settings shortcut, never a frame-rate warning.
+  const label = q ? q.label : 'Otomatik';
+  return inFlight ? 'Grafik kalitesi · ' + label : 'Grafik kalitesini Ayarlar’dan değiştirebilirsin. Seçili ayar · ' + label;
 }
 /** Small callout with "Ayarlar" / "Tamam" buttons, shown once per browser. */
 export function showQualityHint(container, onSettings, extraClass = '') {

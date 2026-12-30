@@ -1,0 +1,144 @@
+import { cells } from './city-styles.js';
+import { DataUtils,ShapeUtils,Vector2 } from 'three';
+import { extrudeCity } from './city-extrusion.js';
+
+// The flight page already has Three's public ShapeUtils and DataUtils.
+// A far block carries one simplified exterior, without interior rings.
+const algorithms={
+  toHalfFloat:DataUtils.toHalfFloat,
+  cut(flat) {
+    const ring=[];
+    for(let i=0;i<flat.length;i+=2)ring.push(new Vector2(flat[i],flat[i+1]));
+    return ShapeUtils.triangulateShape(ring,[]).flat();
+  }
+};
+
+const limit=64*26700;
+export const pageSpan=lat=>40030228.88*Math.cos(lat*Math.PI/180)/2048;
+
+export function skylinePlan(point,radius,has) {
+  const {lon,lat}=point;
+  if(!Number.isFinite(lon+lat)||Math.abs(lat)>84.95||!has||radius<=0)return [];
+  const u=(lon+180)*2048/360,v=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*1024;
+  const centre=Math.floor(u),row=Math.floor(v),span=pageSpan(lat);
+  const plan=[];
+  // The view radius never exceeds the width of one page, even near the
+  // poles. Use a four-wide modulo so slots still agree across the date line.
+  for(let i=centre-1;i<=centre+1;i++)for(let y=row-1;y<=row+1;y++) {
+    if(y<0||y>2047)continue;
+    const x=((i%2048)+2048)%2048,key='skyline52/'+x+'-'+y;
+    const dx=Math.abs(i+.5-u),dy=Math.abs(y+.5-v);
+    if(Math.hypot(Math.max(0,dx-.5),Math.max(0,dy-.5))*span>radius||!has(key))continue;
+    plan.push({key,x,y,n:11,slot:x%4+4*(y%4),score:Math.hypot(dx,dy)});
+  }
+  return plan.sort((a,b)=>a.score-b.score);
+}
+
+// SKY1 is a small index of z14 cells, then a run of height-ordered
+// polygons in each cell. Do not expand the entire page into geometry.
+export function skylinePage(buffer,t) {
+  const data=new DataView(buffer);
+  const count=data.getUint8(8);
+  if(data.byteLength>limit||data.getUint32(0)!==0x534b5931||!count||count>64||
+    data.getUint16(4,true)!==t.x||data.getUint16(6,true)!==t.y)throw Error('Bad skyline page');
+  const result=[];
+  let i=9,last=-1;
+  for(let j=0;j<count;j++) {
+    const index=data.getUint8(i),n=data.getUint16(i+1,true),bytes=data.getUint16(i+3,true);
+    i+=5;
+    if(index<=last||index>=64||!n||n>256||bytes<n*22||bytes>104*n||i+bytes>data.byteLength)
+      throw Error('Bad skyline cell');
+    const x=t.x*8+index%8,y=t.y*8+(index>>3),key=x+'-'+y;
+    result.push({x,y,key,slot:'skyline-'+key,count:n,data:new DataView(buffer,i,bytes)});
+    i+=bytes;
+    last=index;
+  }
+  if(i!==data.byteLength)throw Error('Trailing skyline data');
+  return result;
+}
+
+export async function readSkyline(t,signal) {
+  const raw=await globalThis.irtifaSurface?.(t.key,signal);
+  if(!raw||signal.aborted||raw.byteLength>limit)return null;
+  const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const chunks=[];
+  let size=0;
+  for(;;) {
+    const {value,done}=await stream.read();
+    if(done)break;
+    size+=value.byteLength;
+    if(signal.aborted||size>limit){await stream.cancel();return null;}
+    chunks.push(value);
+  }
+  const buffer=await new Blob(chunks).arrayBuffer();
+  return {cells:skylinePage(buffer,t),byteLength:size,close(){}};
+}
+
+const tint=c=>[Math.round((c>>11)*255/31),Math.round(((c>>5)&63)*255/63),Math.round((c&31)*255/31)];
+export function skylineMesh({x,y,data,count},length=count) {
+  const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
+  const span=pageSpan(lat)/8;
+  const plans=[],ranks=new Uint16Array(length);
+  let i=0,last=-1;
+  for(let n=0;n<length;n++) {
+    const corners=data.getUint8(i++),rank=data.getUint16(i,true);
+    const height=data.getUint16(i+2,true)*.1,base=data.getUint16(i+4,true)*.1;
+    i+=6;
+    const wall=cells[data.getUint8(i++)],roof=cells[data.getUint8(i++)],seed=data.getUint8(i++);
+    const col=tint(data.getUint16(i,true)),roofTint=tint(data.getUint16(i+2,true));
+    i+=4;
+    if(corners<3||corners>18||!wall||!roof||rank<=last||rank>=4096||height>1000||height<=base)
+      throw Error('Bad skyline polygon');
+    last=rank;
+    const ring=[];
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,u=0,v=0;
+    for(let j=0;j<corners;j++) {
+      const dx=j?data.getInt8(i++):-128;
+      if(dx===-128) {
+        u=data.getInt16(i,true);v=data.getInt16(i+2,true);i+=4;
+      } else {u+=dx;v+=data.getInt8(i++);}
+      if(u< -1024||u>2048||v< -1024||v>2048)throw Error('Skyline vertex out of bounds');
+      x0=Math.min(u,x0);y0=Math.min(v,y0);x1=Math.max(u,x1);y1=Math.max(v,y1);
+      ring.push({x:u,y:v});
+    }
+    ring.push(ring[0]);
+    const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
+    const style={wall,side:wall,roof,tint:col,roofTint};
+    plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area:(x1-x0)*(y1-y0)*(span/1024)**2,rings:[ring]});
+  }
+  if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');
+  const city=extrudeCity(algorithms,plans,null,{lat,x,y,size:512},span,1024,ranks);
+  if(!city)return null;
+  city.ranks=ranks.subarray(0,city.ends.length);
+  return city;
+}
+
+// A radial near layer may leave gaps in the rank prefix. Keep the exact
+// skyline members in that prefix so a tower is never missing from both
+// representations. Visit each compressed cell once without expanding its
+// polygons or moving any additional bytes through the worker.
+export function skylineRanks(cell) {
+  if(cell.protectedRanks)return cell.protectedRanks;
+  const {data,count}=cell,mask=new Uint8Array(4096/8);
+  let offset=0,last=-1;
+  for(let j=0;j<count;j++) {
+    const n=data.getUint8(offset),rank=data.getUint16(offset+1,true);
+    if(n<3||n>18||rank<=last||rank>=4096)throw Error('Bad skyline rank');
+    mask[rank>>>3]|=1<<(rank&7);last=rank;
+    offset+=18; // header and first absolute vertex
+    for(let k=1;k<n;k++)offset+=data.getInt8(offset)===-128?5:2;
+  }
+  if(offset!==data.byteLength)throw Error('Trailing skyline cell data');
+  return cell.protectedRanks=mask;
+}
+
+// Both meshes use the same source priority. Start this draw immediately
+// after the last whole building already rendered in the detailed layer.
+export function skylineStart(ranks,covered) {
+  let a=0,b=ranks.length;
+  while(a<b) {
+    const mid=(a+b)>>1;
+    if(ranks[mid]<covered)a=mid+1;else b=mid;
+  }
+  return a;
+}

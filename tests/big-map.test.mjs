@@ -64,6 +64,265 @@ function open(ac, M, { start = null, W = 900, H = 640 } = {}) {
 }
 const near = (a, b, e) => Math.abs(a - b) <= e;
 
+// A pilot fitting the map in cruise must still see both airports after
+// passing the departure fixes. Use the actual button at desktop and phone sizes.
+{
+  const { MAPS: registry, useMap } = await import('../src/maps/index.js');
+  const saved = registry.world;
+  let requests=0, draws=0;
+  registry.world = { id:'world', arrival:{ icao:'KLAX' }, chartTowns(){
+    requests++;
+    return () => { draws++; };
+  } };
+  useMap('world');
+  try {
+    const flight = structuredClone(MAPS[0]);
+    const ends = [{ x:0,z:0 }, { x:372000,z:411000 }];
+    flight.runways.airports = ends.map((center,i) => ({
+      ...flight.runways.airports[i], icao:i?'KLAX':'KSFO', center, runways:[]
+    }));
+    flight.region.local = { minX:-300000,maxX:720000,minZ:-300000,maxZ:720000 };
+    for (const [W,H] of [[970,665],[320,478],[500,215]]) {
+      requests=draws=0;
+      const g = open('a320neo',flight,{ W,H,start:{ x:264000,z:305000,altitude:8000,speed:220,heading:2.3 } });
+      const local=requests===0;
+      g.tap(W*.7,H*.57);
+      const before = JSON.stringify(g.route.waypoints), count = g.route.waypoints.length;
+      const fit = g.press('Tüm harita / rota');
+      const screen = ends.map(p=>g.at(p.x,p.z));
+      const visible = screen.every(([x,y])=>x>=50 && y>=0 && x<50+W && y<H);
+      check('whole route still includes the departure '+W+'x'+H,
+        fit && visible && count===1 && JSON.stringify(g.route.waypoints)===before,JSON.stringify(screen));
+      const visibleCalls=draws;
+      g.key('Escape');g.frame();
+      if(g.map.isOpen){g.key('Escape');g.frame();}
+      g.map.drawMinimapOverlay(new Canvas().getContext('2d'),x=>x/1000,z=>z/1000);
+      const quiet=!g.map.isOpen && requests===visibleCalls && draws===visibleCalls;
+      g.map.open();g.frame();
+      check('towns only on the open route '+W+'x'+H,
+        local && visibleCalls>0 && quiet && draws>visibleCalls && JSON.stringify(g.route.waypoints)===before,
+        [local,visibleCalls,quiet,requests,draws].join(' '));
+    }
+    // At this landscape height the four live controls sit on top of
+    // the chart in two columns, with two long rulers below the route.
+    for (const [from,to,x,z] of [['EGLL','EDDF',649000,133000],['LTFM','LFPG',-2100000,-820000]]) {
+      const W=247,H=183;
+      const sample=structuredClone(flight);
+      sample.region.local={minX:-3500000,maxX:3500000,minZ:-3500000,maxZ:3500000};
+      sample.runways.airports[0].icao=from;
+      Object.assign(sample.runways.airports[1],{icao:to,center:{x,z}});
+      registry.world.arrival.icao=to;
+      const g=open('a320neo',sample,{W,H,start:{x:0,z:0,heading:1.5,altitude:880,speed:125}});
+      g.map.close();
+      Object.assign(page.window,{innerWidth:500,innerHeight:263});
+      const controls=g.root.querySelector('.gkn-ctl');
+      Object.assign(controls,{offsetLeft:162,offsetTop:8,offsetWidth:77,offsetHeight:77});
+      const c=g.root.querySelector('canvas').getContext('2d'),fill=c.fillText,labels=new Map();
+      c.fillText=function(s,x,y){
+        if(s===from || s===to)labels.set(s,{x,y,right:x+this.measureText(s).width});
+        fill.call(this,s,x,y);
+      };
+      g.route.add(x*.35,z*.35);
+      g.route.add(x,z);
+      g.map.open();
+      g.press('Tüm harita / rota');
+      const visible=[...labels.values()].every(a=>a.y+7<H-71 && (a.right<controls.offsetLeft || a.y-7>85));
+      const tip=g.at(x,z);
+      check('compact chart clears controls and scale '+from+' '+to,labels.size===2 && visible && tip[0]+14<162,
+        JSON.stringify([tip,...labels]));
+      g.map.close();
+    }
+  } finally {
+    if (saved) registry.world=saved;
+    else delete registry.world;
+    useMap('sf');
+  }
+}
+
+
+// Reopening a map at the same coordinates must resume a cancelled fetch
+// even when the cached sheet is exactly aligned to the last frame.
+{
+  const { MAPS: registry, useMap } = await import('../src/maps/index.js');
+  const saved = registry.world, jobs=[];
+  registry.world = { id:'world' };
+  useMap('world');
+  try {
+    globalThis.irtifaHasAsset=name=>name.startsWith('s2/');
+    globalThis.irtifaSurface=(name,signal)=>new Promise(resolve=>jobs.push({name,signal,resolve}));
+    const g=open('a320neo',MAPS[0]);
+    const chart={image:'bay-map',axes:[1,0,0,1,2000,-9000],geo:{lon:-118.27,lat:34.06},fields:[]};
+    g.world.terrain={chartAt:()=>chart};
+    g.map.lookAt(2000,-9000,1/13);
+    for(let i=0;i<5;i++)g.frame();
+    const initial=jobs.length;
+    g.map.close();
+    check('J cancels a pending district when closed',initial>0 && jobs.every(r=>r.signal.aborted));
+    g.frame();
+    g.map.open();
+    for(let i=0;i<5;i++)g.frame();
+    const live=jobs.filter(r=>!r.signal.aborted);
+    check('J resumes a stationary district with no wheel or pan',live.length>0 && live.every(r=>jobs.slice(0,initial).some(t=>t.name===r.name)));
+    g.map.close();
+    for(const r of jobs)r.resolve(null);
+    await new Promise(setImmediate);
+
+    // A full network outage at one coordinate must not cause requests on
+    // every draw, but a deliberate close and reopen can retry both sheets.
+    delete globalThis.irtifaSurface;
+    globalThis.irtifaHasAsset=()=>false;
+    const { movingChart }=await import('../src/maps/world/game-chart.js');
+    const grid={inv:(x,n)=>({lon:x/111320,lat:n/111132}),fwd:(x,n)=>[x*111320,n*111132]};
+    let local=0,wide=0;
+    globalThis.irtifaAtlas=async tile=>{if(tile.wholePage)wide++;else local++;return null;};
+    const chartAt=movingChart(grid),chartAround=movingChart(grid,430000);
+    const lost=open('a320neo',MAPS[0]);
+    lost.world.terrain={chartAt,chartAround};
+    lost.map.lookAt(2000,-9000,1/95);
+    const settle=async()=>{for(let i=0;i<6;i++){lost.frame();await new Promise(setImmediate);}};
+    await settle();
+    const first={local,wide};
+    await settle();
+    check('J does not spam absent pages',local>0 && wide>0 && local===first.local && wide===first.wide,JSON.stringify([first,local,wide]));
+    lost.map.close();lost.frame();lost.map.open();
+    await settle();
+    check('J retries both failed charts without panning',local===first.local*2 && wide===first.wide*2,JSON.stringify([first,local,wide]));
+    lost.map.close();chartAt.dispose();chartAround.dispose();
+
+    // Four pages straddle this chart centre in both layers. Only the
+    // northwest quadrant arrives. A redraw must not retry, an explicit
+    // reopen must request only the three holes and retain the old image.
+    const calls=[new Map(),new Map()];
+    let retry=false;
+    globalThis.irtifaAtlas=async tile=>{
+      const counts=calls[+!!tile.wholePage];
+      const key=tile.x+'/'+tile.y;
+      counts.set(key,(counts.get(key)||0)+1);
+      if(!retry && counts.size!==1)return null;
+      return {width:512,height:512,close(){}};
+    };
+    const near=movingChart(grid),far=movingChart(grid,430000);
+    const partial=open('a320neo',MAPS[0]);
+    partial.world.terrain={chartAt:near,chartAround:far};
+    partial.map.lookAt(2000,-9000,1/95);
+    const cycle=async()=>{for(let i=0;i<12;i++){partial.frame();await new Promise(setImmediate);}};
+    await cycle();
+    const point={x:2000,z:-9000};
+    const before=await Promise.all([near(point).image(),far(point).image()]);
+    check('partial J keeps the backing under unavailable pages',before.every(m=>m?.img&&!m.meta.opaque));
+    const total=m=>[...m.values()].reduce((a,b)=>a+b,0);
+    check('J partial sheets settle with one fetch per quadrant',calls.every(m=>m.size===4 && total(m)===4));
+    partial.map.close();partial.frame();retry=true;partial.map.open();
+    await cycle();
+    const after=await Promise.all([near(point).image(),far(point).image()]);
+    check('J fills only missing quarters on reopen',calls.every(m=>total(m)===7 && [...m.values()][0]===1),
+      JSON.stringify(calls.map(m=>[...m.values()])));
+    check('J retains the original partial canvas during recovery',
+      after.every((m,i)=>m?.meta.opaque && m.img===before[i]?.img));
+    partial.map.close();partial.frame();partial.map.open();
+    await cycle();
+    check('J retains complete sheets on subsequent opens',calls.every(m=>total(m)===7));
+    // Fly into another sheet with J closed. The HUD has one quadrant
+    // before connectivity returns. The very first J open must repair it.
+    partial.map.close();
+    const moved={x:-2000,z:9000};
+    Object.assign(partial.f.position,moved);
+    calls[0].clear();retry=false;
+    const incoming=near(moved), hud=await incoming.image();
+    retry=true;
+    await cycle();
+    check('HUD does not retry missing pages while J stays closed',
+      !hud.meta.opaque && total(calls[0])===4);
+    partial.map.open();
+    await cycle();
+    const repaired=await incoming.image();
+    check('first J open after a region change completes the HUD sheet',
+      repaired?.img===hud.img && repaired.meta.opaque &&
+      total(calls[0])===7 && [...calls[0].values()][0]===1,JSON.stringify([...calls[0]]));
+    // If J opens while the HUD is still fetching pages, keep that single
+    // recovery opportunity until the first result is known.
+    const delayed=async ({x,z},{close=false,online=true,empty=false}={})=>{
+      partial.map.close();
+      Object.assign(partial.f.position,{x,z});
+      const counts=new Map();
+      let release;
+      const wait=new Promise(resolve=>{release=resolve;});
+      globalThis.irtifaAtlas=async tile=>{
+        if(!tile.wholePage){
+          const key=tile.x+'/'+tile.y;
+          const tries=(counts.get(key)||0)+1;
+          counts.set(key,tries);
+          if(tries===1 && (empty || counts.size>1)){await wait;return null;}
+          if(tries>1 && !online)return null;
+        }
+        return {width:512,height:512,close(){}};
+      };
+      const incoming=near({x,z}),pending=incoming.image();
+      partial.map.open();
+      await cycle();
+      if(close)partial.map.close();
+      const initial=total(counts);
+      release();
+      const hud=await pending;
+      await cycle();
+      await cycle();
+      return {initial,hud,counts,requests:[...counts.values()]};
+    };
+    const completedLate=await delayed({x:9000,z:-9000});
+    check('J opened during a HUD load repairs the three late gaps once',
+      completedLate.initial===4 && completedLate.hud.meta.opaque && completedLate.requests.join()==='1,2,2,2',completedLate.requests.join());
+    const offline=await delayed({x:-9000,z:9000},{online:false});
+    check('late gaps do not loop if the J repair also fails',
+      !offline.hud.meta.opaque && offline.requests.join()==='1,2,2,2',offline.requests.join());
+    const closed=await delayed({x:9000,z:-9000},{close:true});
+    check('closing J before HUD completion forfeits the queued repair',
+      !closed.hud.meta.opaque && closed.requests.join()==='1,1,1,1',closed.requests.join());
+    const lateEmpty=await delayed({x:-9000,z:9000},{empty:true});
+    check('an empty HUD result after J opens can recover without closing',
+      !lateEmpty.hud && lateEmpty.requests.join()==='2,2,2,2' &&
+      (await near(partial.f.position).image())?.meta.opaque,lateEmpty.requests.join());
+    const outage=await delayed({x:9000,z:-9000},{empty:true,online:false});
+    check('an empty late repair is attempted only once',
+      !outage.hud && outage.requests.join()==='2,2,2,2',outage.requests.join());
+    for(let i=0;i<2;i++){
+      partial.map.close();partial.frame();partial.map.open();
+      await cycle();await cycle();
+    }
+    check('each later open in an outage gets just one new request per quadrant',
+      [...outage.counts.values()].join()==='4,4,4,4',[...outage.counts.values()].join());
+    partial.map.close();near.dispose();far.dispose();
+    delete globalThis.irtifaAtlas;
+  } finally {
+    delete globalThis.irtifaSurface;
+    delete globalThis.irtifaHasAsset;
+    if (saved) registry.world=saved;
+    else delete registry.world;
+    useMap('sf');
+  }
+}
+
+// Picking, panning and zooming must be the exact inverse of the drawn
+// chart at a rotated transcontinental arrival, with both signs of turn.
+for (const yaw of [-2.38,2.35]) {
+  const g=open('a320neo',MAPS[0]), {map,route}=g;
+  const c=Math.cos(yaw), s=Math.sin(yaw);
+  const chart={image:'bay-map',axes:[c,-s,s,c,2000,-9000],fields:[]};
+  g.world.terrain={chartAt:()=>chart};
+  map.lookAt(2000,-9000,.05);g.frame();
+  const point=g.at(2000+1000*c,-9000-1000*s);
+  const upright=near(point[0],500,1e-6)&&near(point[1],320,1e-6);
+  g.tap(330,210);
+  const w=route.waypoints[0];
+  const at=(x,y)=>near(g.at(w.x,w.z)[0],x,1e-6)&&near(g.at(w.x,w.z)[1],y,1e-6);
+  const click=at(330,210);
+  g.drag(330,210,410,270);const move=at(410,270);
+  g.fire('wheel',410,270,{deltaY:-220,deltaMode:0});g.frame();
+  const zoom=at(410,270);
+  g.drag(95,535,141,505);const pan=at(456,240);
+  check('rotated arrival chart '+yaw, upright&&click&&move&&zoom&&pan,
+    [upright,click,move,zoom,pan].join(' '));
+}
+
 {
   const no = [], say = (what, ok) => { if (!ok) no.push(what); }, g = open('a320neo', MAPS[0]), { map, route } = g;
   map.lookAt(2000, -9000, 0.05); g.frame();

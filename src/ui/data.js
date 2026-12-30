@@ -70,6 +70,17 @@ export const AIRCRAFT_INFO = {
     extra: [['Uzunluk', '19,2 m'], ['Kanat açıklığı', '11,7 m'], ['Mürettebat', '2 kişi']],
     tags: ['Art yakıcı', '2 kişilik'],
   },
+  a350: {
+    short: 'A350-900',
+    blurb: 'Uzun menzilli, geniş gövdeli yolcu uçağı. Türk Hava Yolları boyaması ve altı büyük kokpit ekranı.',
+    specs: [
+      ['Seyir hızı', 'Mach 0,85'],
+      ['Kanat açıklığı', '64,75 m'],
+      ['Motor', '2 × Trent XWB-84 · 2 × 374,5 kN'],
+    ],
+    extra: [['Uzunluk', '66,8 m'], ['Yükseklik', '17,26 m'], ['Azami kalkış ağırlığı', '283 t']],
+    tags: ['Otopilot', 'CONF 1–FULL'],
+  },
   a320neo: {
     short: 'A320neo',
     blurb: 'Yeni nesil motorlu dar gövde yolcu uçağı. Fly-by-wire yan çubuk, sharklet kanat uçları.',
@@ -107,11 +118,12 @@ export const AIRCRAFT_INFO = {
 
 export const CATEGORY_LABEL = { fighter: 'Savaş uçağı', airliner: 'Yolcu uçağı', helicopter: 'Helikopter' };
 
-export const AIRPORTS = {
+export const BAY_AIRPORTS = {
   KSFO: { code: 'SFO', name: 'San Francisco Uluslararası', short: 'SFO' },
   KNGZ: { code: 'NGZ', name: 'Alameda Hava Üssü', short: 'Alameda' },
   KOAK: { code: 'OAK', name: 'Oakland Uluslararası', short: 'Oakland' },
 };
+export const AIRPORTS = { ...BAY_AIRPORTS };
 export const AIRPORT_ORDER = ['KSFO', 'KNGZ', 'KOAK'];
 
 // landmark ids from data/sf/landmarks.json → Turkish display names
@@ -145,7 +157,7 @@ export const LANDMARK_NAMES = {
 
 // Rotating loading-screen tips (controls + a little local colour).
 export const TIPS = [
-  'Kalkış: gazı tam aç (Shift veya X), kalkış hızına ulaşınca burnu yavaşça kaldır (S).',
+  'Kalkış: gazı tam aç (Shift veya X), kalkış hızına ulaşınca burnu yavaşça kaldır.',
   'C tuşu kamera açıları arasında geçiş yapar: Takip, Kanat, Serbest, Geçiş, Kule, Kuşbakışı ve Kokpit.',
   `Kameralara doğrudan geçmek için ${CAMERA_KEY_MOD} + 1 … 7 kullan; ${CAMERA_KEY_MOD} + 7 kuşbakışı görünümdür, tekrar basınca kuzey ya da uçuş yönü yukarı gelir.`,
   'Kuşbakışı görünümde tekerlekle yüksekliği değiştir, sürükleyerek görüntüyü kaydır; sağ üstteki kamera düğmeleriyle de geçebilirsin.',
@@ -174,7 +186,7 @@ export const TIPS = [
 
 // Loading-screen tips on phones / tablets (touch controls, src/ui/touch.js).
 export const TOUCH_TIPS = [
-  'Kalkış: sağ başparmakla gaz sürgüsünü %90’a it, kalkış hızında sol çubuğu yavaşça geri çek.',
+  'Kalkış: sağ başparmakla gaz sürgüsünü %90’a it, kalkış hızında sol çubukla burnu yavaşça kaldır.',
   'Sol çubuk parmağını koyduğun yerde belirir; bırakınca ortalanır. Küçük hareketler yeter.',
   'F-16 ve F-22’de gaz sürgüsü MIL çizgisinde durur; biraz daha yukarı itince art yakıcı yanar.',
   'Yolcu uçaklarında yerdeyken gaz sürgüsünü IDLE çizgisinin altına çekmek ters itkiyi açar.',

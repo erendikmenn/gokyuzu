@@ -4,14 +4,15 @@
 // final form: the A320neo's `interior_lite` is baked from the detailed flight deck, so an exterior-only build takes it from the file
 // in use instead of baking the deck again.
 //
-// usage: node tools/assets/attach-node.mjs --from <with the node.glb> --node <name> [--parent <name>] <file.glb> …
+// usage: node tools/assets/attach-node.mjs --from <with the node.glb> --node <name> [--parent <name>] [--same-materials] <file.glb> …
 //   the node goes below --parent (default: the target's scene root node); a node of that name already there is an error
+//   --same-materials: a material whose name the target has is the target's one (nothing of it is copied)
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { readGlb, writeGlb, textureSource, writeFileAtomic } from './lib/glb.mjs';
 
 /** Adds node `name` of `src` ({ json, bin }) to `dst` below `parent`; returns the new { json, bin }. */
-export function attachNode(src, dst, name, parent = null) {
+export function attachNode(src, dst, name, parent = null, { sameMaterials = false } = {}) {
   const S = src.json, D = dst.json;
   const root = S.nodes.findIndex((n) => n.name === name);
   if (root < 0) throw new Error(`no node ${name} in the source`);
@@ -46,7 +47,8 @@ export function attachNode(src, dst, name, parent = null) {
     return t;
   });
   const slots = (o) => { for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') { if (/Texture$/.test(k) && v.index != null) v.index = texture(v.index); else slots(v); } };
-  const material = copier('materials', (m) => { slots(m); return m; });
+  const copied = copier('materials', (m) => { slots(m); return m; });
+  const material = (i) => { const there = sameMaterials && i != null ? D.materials.findIndex((m) => m.name === S.materials[i].name) : -1; return there < 0 ? copied(i) : there; };
   const mesh = copier('meshes', (m) => {
     for (const p of m.primitives) {
       if (p.targets) throw new Error('morph targets');
@@ -68,10 +70,11 @@ export function attachNode(src, dst, name, parent = null) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const argv = process.argv.slice(2), take = (n) => { const i = argv.indexOf(n); return i < 0 ? null : argv.splice(i, 2)[1]; };
-  const from = take('--from'), name = take('--node'), parent = take('--parent');
-  if (!from || !name || !argv.length) throw new Error('usage: attach-node.mjs --from <a.glb> --node <name> [--parent <name>] <file.glb> …');
+  const from = take('--from'), name = take('--node'), parent = take('--parent'), same = argv.indexOf('--same-materials'), sameMaterials = same >= 0;
+  if (sameMaterials) argv.splice(same, 1);
+  if (!from || !name || !argv.length) throw new Error('usage: attach-node.mjs --from <a.glb> --node <name> [--parent <name>] [--same-materials] <file.glb> …');
   for (const f of argv) {
-    const out = attachNode(readGlb(fs.readFileSync(from)), readGlb(fs.readFileSync(f)), name, parent);
+    const out = attachNode(readGlb(fs.readFileSync(from)), readGlb(fs.readFileSync(f)), name, parent, { sameMaterials });
     writeFileAtomic(f, writeGlb(out.json, out.bin));
     console.log(`${f}: + ${name}, ${fs.statSync(f).size} bytes`);
   }

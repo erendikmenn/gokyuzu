@@ -113,11 +113,18 @@ def windows(b, P, z0, z1, floors, w=1.9, gap=1.5, h=0.62, lit=0.35, glass='#3342
                 b['win' if on else 'flat'].quad((*A, a), (*B, a), (*B, z), (*A, z), col=C('#4A5058' if on else glass))
 
 
-def block(b, P, z0, z1, col, roof='#8F8D88', parapet=0.8, hit=True, flood=False):
-    """Extruded building with a parapet; collision = boxes along the longest direction."""
+def block(b, P, z0, z1, col, roof='#8F8D88', parapet=0.8, hit=True, flood=False, behind=(), low=None):
+    """Extruded building with a parapet; collision = boxes along the longest direction. Walls along an edge of one of the
+    outlines `behind` end at `low`: another building stands there, and two walls in one plane flicker."""
     P = ccw(P)
     m = b['flood' if flood else 'flat']
-    m.prism(P, z0, z1, top=False, col=C(col))
+    taken = {e for Q in map(ccw, behind) for e in zip(Q, Q[1:] + Q[:1])}
+    if taken:
+        for p, q in zip(P, P[1:] + P[:1]):
+            z = low if (p, q) in taken else z1
+            m.quad((*p, z0), (*q, z0), (*q, z), (*p, z), col=C(col))
+    else:
+        m.prism(P, z0, z1, top=False, col=C(col))
     if parapet and b.lod < 2:
         Q = inset(P, 0.35)
         for (a, c), (d, e) in zip(zip(P, P[1:] + P[:1]), zip(Q, Q[1:] + Q[:1])):
@@ -390,7 +397,7 @@ def shell(b, P, z0, rise, col, n=6, col2=None, k0=1.0):
 def sinan_erdem(b, S):
     # spherical shell 112 x 154 m on six twin columns (Wikipedia); shell top 25 m (OSM), here 2 m more: the terrain keeps the dome
     P = S['poly']
-    block(b, P['outer'], 4.0, 19.5, '#C8CBCB', parapet=0)
+    block(b, P['outer'], 4.0, 19.5, '#C8CBCB', parapet=0, behind=(P['side1'], P['side2']), low=6.0)
     windows(b, P['outer'], 11.0, 19.0, 1, w=4, gap=0.8, h=0.6, lit=0.7, seed=3)
     for r in ('side1', 'side2'):
         block(b, P[r], 6.0, 27.0, '#D9DCDC')

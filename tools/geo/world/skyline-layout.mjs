@@ -1,0 +1,160 @@
+// Native city_prep L2/L3 extended to OMT source polygons. Keep towers
+// independent. Merge only adjoining, compact low-rise footprints of the
+// same height band. Never fill a courtyard or a gap spanning a street.
+import { styleFor } from '../../../src/maps/world/city-styles.js';
+
+const resolution=1024;
+const maxCorners=18, maxBlocks=256;
+const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+function area(p) {
+  let a=0;
+  for(let i=0,j=p.length-1;i<p.length;j=i++)a+=p[j].x*p[i].y-p[j].y*p[i].x;
+  return a*.5;
+}
+function hull(p) {
+  p.sort((a,b)=>a.x-b.x||a.y-b.y);
+  const q=[];
+  function add(point,start) {
+    while(q.length>start+1&&cross(q.at(-2),q.at(-1),point)<=0)q.pop();
+    q.push(point);
+  }
+  for(const v of p)add(v,0);
+  const start=q.length-1;
+  for(let i=p.length-2;i>=0;i--)add(p[i],start);
+  q.pop();
+  return q;
+}
+
+function simplify(ring,factor,tolerance) {
+  // Preserve actual perimeter points. Remove corners of low perpendicular
+  // error first. Quantisation is at most 1.2 m on either axis at the equator.
+  const p=[];
+  for(const v of ring) {
+    const x=Math.round(v.x*factor),y=Math.round(v.y*factor);
+    if(p.at(-1)?.x!==x||p.at(-1)?.y!==y)p.push({x,y});
+  }
+  if(p.length&&p[0].x===p.at(-1).x&&p[0].y===p.at(-1).y)p.pop();
+  if(p.length<3)return null;
+  // A long port or stadium perimeter can contain thousands of points.
+  // Bound work before applying the small-ring reduction.
+  if(p.length>96) {
+    const step=p.length/96;
+    for(let i=0;i<96;i++)p[i]=p[Math.floor(i*step)];
+    p.length=96;
+  }
+  while(p.length>3) {
+    let index=0,min=Infinity;
+    for(let i=0;i<p.length;i++) {
+      const a=p[(i+p.length-1)%p.length],b=p[i],c=p[(i+1)%p.length];
+      const d=cross(a,b,c),dx=a.x-c.x,dy=a.y-c.y;
+      const error=d*d/Math.max(1,dx*dx+dy*dy);
+      if(error<min){min=error;index=i;}
+    }
+    if(p.length<=maxCorners&&min>tolerance*tolerance)break;
+    p.splice(index,1);
+  }
+  // Reject collapsed and self-crossing rings after simplification.
+  if(area(p)<3)return null;
+  for(let i=0;i<p.length;i++) {
+    const a=p[i],b=p[(i+1)%p.length];
+    for(let j=i+2;j<p.length;j++) {
+      if(!i&&j===p.length-1)continue;
+      const c=p[j],d=p[(j+1)%p.length];
+      if(cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0)return null;
+    }
+  }
+  return p;
+}
+
+function envelope(block) {
+  let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
+  for(const p of block.points) {
+    x=Math.min(x,p.x);X=Math.max(X,p.x);y=Math.min(y,p.y);Y=Math.max(Y,p.y);
+  }
+  block.bounds={x,y,X,Y};
+}
+function merge(a,b,step) {
+  if(a.band!==b.band||a.members>=4)return false;
+  const u=a.bounds,v=b.bounds;
+  const gap=3.5/step;
+  if(Math.max(u.x-v.X,v.x-u.X,u.y-v.Y,v.y-u.Y)>gap)return false;
+  const points=hull(a.points.concat(b.points));
+  if(points.length<3||points.length>maxCorners)return false;
+  const A=a.weight+b.weight;
+  // A hull must represent contiguous roofs. Do not bridge streets,
+  // concave perimeter blocks, overlapping building parts or open space.
+  const occupied=A/(area(points)*step*step);
+  if(occupied<.81||occupied>1.09)return false;
+  a.height=(a.height*a.weight+b.height*b.weight)/A;
+  if(b.weight>a.dominant) {a.style=b.style;a.dominant=b.weight;}
+  a.weight=A;a.points=points;a.members++;
+  envelope(a);
+  return true;
+}
+
+export function skylineBlocks(plans,extent,span,lat,lon) {
+  const blocks=[],bins=new Map(),step=span/resolution;
+  for(let rank=0;rank<plans.length&&rank<4096;rank++) {
+    const p=plans[rank],h=p.height;
+    if(h<7||h<12&&p.area<350||h<35&&p.area<135||h>=35&&p.area<38)continue;
+    if(blocks.length>=maxBlocks)break;
+    const points=simplify(p.rings[0],resolution/extent,(h>=35?1.5:3)/step);
+    if(!points)continue;
+    const block={points,height:h,base:p.base,rank,seed:p.key>>>24,style:styleFor(p,lat,lon),
+      band:h<12?0:h<22?1:2,weight:p.area,dominant:p.area,members:1};
+    if(h<35&&!p.base&&p.rings.length===1&&p.area<3000) {
+      envelope(block);
+      const x=Math.floor(p.cx/64),y=Math.floor(p.cz/64);
+      let merged=false;
+      for(let i=x-1;!merged&&i<=x+1;i++)for(let j=y-1;!merged&&j<=y+1;j++) {
+        const nearby=bins.get(256*i+j);
+        if(nearby)merged=nearby.some(b=>merge(b,block,step));
+      }
+      if(merged)continue;
+      const id=256*x+y;
+      if(!bins.has(id))bins.set(id,[]);
+      bins.get(id).push(block);
+    }
+    blocks.push(block);
+  }
+  return blocks;
+}
+
+function rgb565([r,g,b]) {
+  return Math.round(r*31/255)<<11|Math.round(g*63/255)<<5|Math.round(b*31/255);
+}
+export function packCell(x,y,blocks) {
+  if(!blocks.length)return null;
+  const out=Buffer.allocUnsafe(5+blocks.length*(14+5*maxCorners));
+  out.writeUInt8(x%8+(y%8)*8,0);out.writeUInt16LE(blocks.length,1);
+  let i=5;
+  for(const {points,height,base,rank,seed,style} of blocks) {
+    out.writeUInt8(points.length,i++);out.writeUInt16LE(rank,i);i+=2;
+    out.writeUInt16LE(Math.round(10*height),i);i+=2;
+    out.writeUInt16LE(Math.round(10*base),i);i+=2;
+    out.writeUInt8(style.wall.index,i++);out.writeUInt8(style.roof.index,i++);out.writeUInt8(seed,i++);
+    out.writeUInt16LE(rgb565(style.tint),i);i+=2;
+    out.writeUInt16LE(rgb565(style.roofTint),i);i+=2;
+    let prev;
+    for(const p of points) {
+      const dx=p.x-prev?.x,dy=p.y-prev?.y;
+      if(prev&&dx>=-127&&dx<=127&&dy>=-128&&dy<=127) {
+        out.writeInt8(dx,i++);out.writeInt8(dy,i++);
+      } else {
+        if(prev)out.writeInt8(-128,i++);
+        out.writeInt16LE(p.x,i);i+=2;out.writeInt16LE(p.y,i);i+=2;
+      }
+      prev=p;
+    }
+  }
+  out.writeUInt16LE(i-5,3);
+  // Return an exact-sized buffer. Thousands of sparsely surveyed tiles
+  // may share the same packing process.
+  return Buffer.from(out.subarray(0,i));
+}
+
+export function packPage(x,y,cells) {
+  const header=Buffer.alloc(9);
+  header.write('SKY1');header.writeUInt16LE(x,4);header.writeUInt16LE(y,6);header.writeUInt8(cells.length,8);
+  return Buffer.concat([header,...cells.toSorted((a,b)=>a[0]-b[0])]);
+}

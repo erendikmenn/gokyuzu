@@ -181,7 +181,7 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
   const geos = { 1: bankGeometry(1), 2: null };
   const geo = geos[1];
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uCamPos: { value: new THREE.Vector3() }, uTime: { value: 0 },
+    uCamPos: { value: new THREE.Vector3() }, uTime: { value: 0 }, uCoverage: { value: 1 },
     uSunDir: { value: sunDir.clone() }, uSunE: { value: new THREE.Vector3(...sunE) }, uAmb: { value: new THREE.Vector3(...amb) },
     uGround: { value: (ground || neutralGroundMap()).tex }, uGroundXf: { value: (ground || neutralGroundMap()).xform.clone() },
   }]);
@@ -225,7 +225,7 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
         float f = sfBankFoot(xz);
         float h = f > 0.001 ? sfBankTopD(xz, f, uTime, 0.0).x : -80.0;
         vWorld = vec3(xz.x, h, xz.y);
-        vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
+        vec4 mvPosition = modelViewMatrix * vec4(vWorld, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <logdepthbuf_vertex>
         #include <fog_vertex>
@@ -235,7 +235,7 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
       #include <fog_pars_fragment>
       #include <logdepthbuf_pars_fragment>
       uniform vec3 uCamPos; uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunE; uniform vec3 uAmb;
-      uniform sampler2D uGround; uniform vec4 uGroundXf;
+      uniform sampler2D uGround; uniform vec4 uGroundXf; uniform float uCoverage;
       varying vec3 vWorld;
       varying float vEdge;
       varying float vCull;
@@ -260,7 +260,7 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
           float gh = texture2D(uGround, vWorld.xz * uGroundXf.xy + uGroundXf.zw).r;
           alpha *= smoothstep(0.0, 40.0, vWorld.y - gh);
         #endif
-        gl_FragColor = vec4(col, alpha);
+        gl_FragColor = vec4(col, alpha * uCoverage);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

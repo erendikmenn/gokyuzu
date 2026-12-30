@@ -1,0 +1,253 @@
+// Optional offline audit of the actual OpenMapTiles building anchors. Reads
+// the packed OpenFreeMap extract (© OpenStreetMap contributors, ODbL 1.0)
+// without writing, downloading, or committing any source tiles.
+import assert from 'node:assert/strict';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, ShapeUtils, Vector2, Vector3 } from 'three';
+import { PbfReader } from 'pbf';
+import { VectorTile } from '@mapbox/vector-tile';
+import { footprints } from '../src/maps/world/city-footprints.js';
+import { cityZones } from '../src/maps/world/city-zones.js';
+import { surfaceFrame } from '../src/maps/world/surface-frame.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
+import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
+import { reliefSampler } from '../src/maps/world/game-terrain.js';
+import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
+import { checkClearance } from './world-landmark-clearance.mjs';
+
+// Rounded plan areas in square metres distinguish the surveyed parts even
+// where several neighbours share a single render_height and MVT feature.
+const surveyed={
+  'empire-state':[56,143,768,1154,1294,1734,2070,2646,3267,3433,4253],
+  chrysler:[13,14,14,14,19,21,29,32,32,32,32,34,52,59,59,75,92,92,165,178,186,199,
+    238,272,279,282,283,369,378,379,379,382,383,384,390,459,461,468,488,566,705,872],
+  'us-bank-tower':[77,78,81,84,167,172,175,188,201,204,867,1028],
+  'wilshire-grand':[528,541,679,6455],
+  'crypto-arena':[13952],
+  'notre-dame':[12,12,24,84,84,100,151,192,205,512,658,1344,2427,2912,6248],
+  'louvre-pyramid':[63,63,67,1342],
+  'catedral-da-se':[144,144,519,666,2507],
+  masp:[180,207,2138],
+  copan:[2648,2904],
+  'altino-arantes':[17,30,210],
+  'edificio-italia':[103,105,217,218,813,920],
+  martinelli:[1678],
+  'london-eye':[12,12,13,13,13,13,13,14,14,14,14,14,15,15,15,16,16,16,16,16,17,17,17,17,17,
+    18,18,18,18,18,18,18,18,18,18,18,18,19,19,19,19,19,19,19,20,20,20,20,20,20,
+    21,21,21,21,21,21,21,21,21,22,22,22,22,22,22,22,22,22,22,22,22,22,23,23,23,
+    23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,
+    25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,
+    26,26,26,26,26,27,27,27,27,27,28,28,28,28,29,29,29,29,29,29,30,30,30,31,31,
+    31,31,31,31,31,31,31,31,32,32,32,33,36,36,36,38,38,39,39,39,39,45,46,57,57,
+    57,57,59,60,60,62,63,63,63,63,64,73,73,84,85,86,103,127,143,149,162,166,167,174,179,
+    184,192,309,365],
+  'the-shard':[199,234,235,277,318,368,380,397,483],
+  'gherkin':[1930,2113,2298,2426,2497,2509],
+  'st-pauls':[12,12,12,26,30,31,31,37,38,39,41,50,86,87,92,94,96,100,102,134,149,159,166,169,172,
+    173,173,174,253,298,319,332,333,575,787,854,1190,1297,1332,1922,2230,5521],
+  'burj-khalifa':[42,43,48,71,72,83,94,98,103,143,149,156,159,170,174,176,179,181,183,217,218,222,240,240,241,
+    405,406,408,850,874,968],
+  'burj-al-arab':[1261,4439],
+  'dubai-frame':[45,270,273,845,1387],
+  'tokyo-tower':[46,48,49,49,117,134,150,160,181,381,577,819,1009,3653],
+  'tokyo-skytree':[23,222,532,956,1875],
+  'zojo-ji':[476,2803],
+  'anitkabir':[13,18,19,22,24,45,52,126,126,133,174,178,978,1030,2554,3152,3152],
+  'atakule':[76,401,5741],
+  'kocatepe':[26,29,33,34,602,2546],
+  'izmir-clock':[28,29,30,49,54,82,97],
+  'konak-yali':[94],
+  'konak-pier':[6390],
+  'izmir-hilton':[1207],
+  'folkart':[1547,1561,5561,5751],
+  'yivli-minare':[27,375],
+  'antalya-clock':[69],
+  'hadrian-gate':[116,123,185],
+  'hidirlik':[297],
+};
+// Area, base and roof (metres) of the adjoining lots closest to the
+// setbacks. Check their identity even if a different part has the same area.
+const adjoining={
+  'empire-state':[[428,0,24],[1065,0,23]],
+  chrysler:[[330,0,11],[435,0,20],[807,0,22]],
+};
+const root='.cache/simge51/';
+const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
+// Optional uncompressed reference tiles from the same provider cover
+// buildings outside the airport test extract, also entirely offline.
+const extra={
+  'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
+  'osm/14554-6450':root+'ref/14554-6450.pbf',
+};
+const cache=new Map();
+function readTile(key) {
+  if(!manifest[key]) {
+    const file=extra[key];
+    if(!file||!existsSync(file))return;
+    assert.ok(statSync(file).size<6000000);
+    return readFileSync(file);
+  }
+  const [hash,offset,length]=manifest[key];
+  assert.match(hash,/^[0-9a-f]{24}$/);
+  assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
+  const fd=openSync(root+'map/'+hash+'.bin','r'), bytes=Buffer.alloc(length);
+  try { assert.equal(readSync(fd,bytes,0,length,offset),length); }
+  finally { closeSync(fd); }
+  return gunzipSync(bytes);
+}
+function anchors(x,y) {
+  const key='osm/'+x+'-'+y;
+  if(cache.has(key))return cache.get(key);
+  const bytes=readTile(key);
+  if(!bytes)return [];
+  const layers=new VectorTile(new PbfReader(bytes)).layers;
+  const lat=Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI;
+  const span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
+  const extent=layers.building?.extent;
+  const result=footprints(layers.building,span,x,y,cityZones(layers,span))
+    .map(({cx,cz,area,rings,height,base})=>({
+      cx,cz,area:Math.round(area),rings,height,base,scale:span/extent,half:extent/2,
+    }));
+  cache.set(key,result);
+  return result;
+}
+
+// The same 1° half-float page and interpolation as a fully resident flight
+// tile. A corner-only check misses changes of grade along 33rd/34th Street.
+function midtownRelief() {
+  const bytes=readTile('v1/dem/106/49.gz');
+  assert.equal(bytes?.byteLength,1200*1200*2,'Midtown relief page');
+  const tiles=[],cells=[],slot=106%3+3*(49%3);
+  tiles[slot]=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);
+  cells[slot]={x:106,y:49,z:1};
+  return reliefSampler({uRelief:{value:cells},uRegional:{value:new Uint8Array(9)},
+    uHeadroom:{value:10000},uGlobalFade:{value:0},uPeakArea:{value:{w:0}}},{tiles});
+}
+const relief=manifest&&midtownRelief();
+
+function checkSkirt(site,grid,angle) {
+  const height=(x,z)=>relief(grid.inv(x,-z));
+  const root=new Group(),layer=gameLandmarks(root,grid,0,height);
+  assert.equal(relief(site,true),2,site.id+' fully resident DEM');
+  for(const altitudeM of [150,6100]) {
+    layer.update({x:0,z:0,altitudeM});
+    const mesh=root.getObjectByName('world-landmark-'+site.id),g=mesh.geometry;
+    assert.ok(Math.abs(mesh.position.y-relief(site))<.001);
+    const curb=new Set(g.userData.footings.flatMap(f=>f.indices||[]).map(i=>(i-1)/3));
+    const pos=g.attributes.position,idx=g.index.array,c=Math.cos(angle),s=Math.sin(angle);
+    const at=(i,j,t)=>{
+      const x=pos.getX(i)*(1-t)+pos.getX(j)*t,z=pos.getZ(i)*(1-t)+pos.getZ(j)*t;
+      const y=pos.getY(i)*(1-t)+pos.getY(j)*t+mesh.position.y;
+      return y-height(c*x+s*z,c*z-s*x);
+    };
+    let bottom=0,top=0;
+    for(let i=0;i<idx.length;i+=3) {
+      if(!curb.has(idx[i]))continue;
+      for(let k=0;k<3;k++) {
+        const a=idx[i+k],b=idx[i+(k+1)%3];
+        const side=Math.sign(at(a,b,0));
+        if(side!==Math.sign(at(a,b,1)))continue; // vertical or diagonal
+        if(side<0)bottom++;else top++;
+        const steps=Math.ceil(Math.hypot(pos.getX(a)-pos.getX(b),pos.getZ(a)-pos.getZ(b)));
+        for(let j=0;j<=steps;j++)
+          assert.ok(side*at(a,b,j/steps)>.15,site.id+' curb misses the DEM at edge '+i/3+' sample '+j);
+      }
+    }
+    assert.equal(bottom+top,curb.size/2);
+    assert.equal(bottom,top);
+  }
+  layer.dispose();
+}
+
+function checkReplacement(site,parts) {
+  // A bounding-box centre can lie outside a concave footprint. Probe only
+  // inside actual plan triangles, including the small corner ornaments.
+  const samples=parts.map(({area,base,rings})=>{
+    const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
+    const faces=ShapeUtils.triangulateShape(outer,holes);
+    const vertices=[outer,...holes].flat();
+    const points=faces.map(([a,b,c])=>vertices[a].clone().add(vertices[b]).add(vertices[c]).multiplyScalar(1/3));
+    return {area,base,points};
+  });
+  const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
+  const material=new MeshBasicMaterial({side:DoubleSide});
+  for(const detail of [false,true]) {
+    const mesh=new Mesh(landmarkGeometry(site,0,detail),material);
+    for(const {area,base,points} of samples) {
+      const overlap=points.some(p=>{
+        ray.ray.origin.set(p.x,500,p.y);
+        return ray.intersectObject(mesh,false)[0]?.point.y>base;
+      });
+      assert.ok(overlap,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
+    }
+    mesh.geometry.dispose();
+  }
+  material.dispose();
+}
+
+function audit(site,moving,angle=0) {
+  const grid=freeGrid(site);
+  if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle},{...site,x:0,z:0}));
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const layer=gameLandmarks(new Group(),grid);
+  const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
+  const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
+  if(extra[key]&&!manifest[key]&&!existsSync(extra[key])) {
+    layer.dispose();
+    if(!moving)console.log('SKIP',site.id,'without optional reference tile',key);
+    return;
+  }
+  // Include both distant entrance towers at the end of the Road of Lions.
+  const radius=Math.max(240,...(site.parts||[]).map(([x,z,w,d])=>Math.hypot(Math.abs(x)+w,Math.abs(z)+d)));
+  const margin=(radius+60)*16384/(40030228.88*Math.cos(site.lat*Math.PI/180));
+  const masked=[];
+  // Close landmarks share a search disc. Charge a replaced footprint only
+  // to its nearest site, retaining at least 240 m for neighbouring lots.
+  const nearby=landmarkSites.filter(s=>s!==site).map(s=>grid.fwd(s.lon,s.lat))
+    .filter(([x,n])=>Math.hypot(x,n)<2*radius);
+  const kept=[],replaced=[];
+  for(let i=Math.floor(x-margin);i<=x+margin;i++)for(let j=Math.floor(y-margin);j<=y+margin;j++) {
+    const lon=(i+.5)*360/16384-180,lat=Math.atan(Math.sinh(Math.PI*(1-(j+.5)/8192)))*180/Math.PI;
+    const [X,N]=grid.fwd(lon,lat),[a,b,k,d]=surfaceFrame(grid,lon,lat);
+    for(const {cx:u,cz:v,area,rings,height,base,scale,half} of anchors(i,j)) {
+      const east=X+a*u+k*v, south=-N+b*u+d*v;
+      const distance=Math.hypot(east,south);
+      if(distance>radius)continue;
+      const covered=layer.excludes(east,south);
+      if(covered) {
+        if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
+        masked.push(area);
+        if(!adjoining[site.id])continue;
+      }
+      const project=p=>{
+        const u=(p.x-half)*scale,v=(p.y-half)*scale;
+        // The mask was tested in the flight grid. Now undo only grid
+        // convergence to clip against the bearing baked into the mesh.
+        const x=X+a*u+k*v,z=-N+b*u+d*v;
+        return [c*x-s*z,0,s*x+c*z];
+      };
+      (covered?replaced:kept).push({area,height,base,rings:rings.map(r=>r.map(project))});
+    }
+  }
+  layer.dispose();
+  assert.deepEqual(masked.sort((a,b)=>a-b),surveyed[site.id],site.id+' replaced polygons');
+  for(const [area,base,height] of adjoining[site.id]||[])
+    assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
+      site.id+' retained '+area+' m² lot at '+height+' m');
+  assert.ok(kept.length>0,site.id+' neighbouring buildings');
+  checkClearance(site,kept);
+  if(adjoining[site.id]) {
+    checkReplacement(site,replaced);
+    checkSkirt(site,grid,angle);
+  }
+  if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
+}
+const sites=landmarkSites.filter(s=>s.detailM);
+assert.deepEqual(Object.keys(surveyed).sort(),sites.map(s=>s.id).sort());
+if(manifest)for(const site of sites) {
+  audit(site,true);
+  audit(site,false);
+  if(adjoining[site.id])audit(site,true,1.21);
+}
+else console.log('SKIP no local landmark OSM archive');

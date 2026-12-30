@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { close, measure, checkThresholds, checkFacade } from './world-landmark-measure.mjs';
+
+for(const detail of [false,true]) {
+  const nd=measure('notre-dame',detail);
+  close(nd.site.lon,2.349912,.000002);
+  close(nd.site.lat,48.853004,.000002);
+  close(nd.site.bearing,114.65,.1);
+  close(nd.max.x-nd.min.x,48);
+  close(nd.max.z-nd.min.z,127);
+  close(nd.max.y,96);
+  for(const x of [-14.1,13.2])close(nd.roof(x,55),69,.12,'flat west tower');
+  close(nd.roof(0,60),45,.2,'open gap above gallery');
+  close(nd.roof(0,-3.1),96,.01,'crossing fleche');
+  close(nd.roof(0,28),45,.4,'long ridge');
+  close(nd.roof(14,-3.1),45,.14,'transverse ridge');
+  assert.ok(nd.roof(6,28)<37,'pitched lead roof');
+  assert.ok(nd.roof(0,-61)>10 && !nd.roof(17,-61),'round chevet');
+  assert.ok(nd.count(p=>p.z>=61.55 && Math.abs(Math.hypot(p.x,p.y-27.64)-4.85)<.01)>=12,'9.7 m west rose');
+  for(const s of [-1,1]) {
+    assert.ok(nd.count(p=>p.x*s>23.55 && Math.abs(Math.hypot(p.z+3.1,p.y-25.25)-6.55)<.01)>=10,'13.1 m transept rose');
+    // Far geometry must retain the smaller openings as well as the big
+    // massing. Check on the walls themselves, between successive flyers.
+    for(let j=0;j<7;j++) {
+      const z=4.9+(48-4.9)*(j+.5)/7;
+      close(nd.hit([s*25,4,z+1.17],[-s,0,0]).x,22.065*s,.01,'paired aisle windows');
+      assert.ok(Math.abs(nd.hit([s*12,24.2,z],[-s,0,0]).x)>7.51,'clerestory');
+    }
+    assert.ok(nd.hit([s*14,17.2,66],[0,0,-1]).z>62.75,'gallery of kings');
+    assert.ok(nd.hit([s*11.82,24.2,66],[0,0,-1]).z>61.55,'paired lancets');
+    const beneath=nd.hit([s*17,19,48],[0,0,-1]);
+    assert.ok(beneath && beneath.z<6,'open passage under nave flyers');
+    assert.ok(nd.roof(s*17,23.37)>22,'stone flyer above aisle roof');
+  }
+  if(detail) {
+    for(const x of [-13.86,-1.58,0,1.58,13.86])
+      assert.ok(nd.hit([x,23.36,67],[0,0,-1]).z>62.58,'statue in front of the rose gallery');
+    assert.ok(nd.count(p=>p.y>50&&p.y<63&&p.z>61.52)>90,'high recessed belfry openings');
+    for(const x of [-14,0,13.7])assert.ok(nd.count(p=>Math.abs(p.x-x)<4 && p.z>61.6 && p.y>5 && p.y<14)>28,'carved portal');
+    for(const [x,w,n] of [[-14,8.3,4],[0,10.7,6],[13.7,8.3,4]]) {
+      const throat=w*(x===0?.216:.247);
+      for(const s of [-1,1]) {
+        let prev=61.5;
+        for(let i=0;i<n;i++) {
+          const u=x+s*(throat+(w/2-throat)*(i+.5)/n);
+          const front=y=>nd.hit([u,y,66],[0,0,-1]).z;
+          assert.ok(front(3.3)>front(1.48)+.07,'projecting jamb figure');
+          assert.ok(front(3.3)>prev+.08,'splayed row of statues');
+          prev=front(3.3);
+        }
+      }
+    }
+  }
+  nd.dispose();
+  checkFacade('notre-dame',detail,60);
+
+  const lp=measure('louvre-pyramid',detail);
+  close(lp.site.lon,2.3358551,.000002);
+  close(lp.site.lat,48.8610129,.000002);
+  close(lp.site.bearing,20.55,.1);
+  close(lp.max.y,21.65);
+  close(lp.roof(0,0),21.65,.01,'glass apex');
+  for(const s of [-1,1]) {
+    close(lp.roof(s*8.75,0),11,.2,'35 m glass base');
+    close(lp.roof(0,s*8.75),11,.2);
+  }
+  for(const [x,z] of [[.4,-45.4],[.1,45.6],[46,.2]]) {
+    close(lp.roof(x,z),5,.01,'satellite pyramid');
+    assert.ok(!lp.roof(x+4,z+4),'diagonal footprint');
+  }
+  for(const [x,z] of [[28,0],[0,26],[0,-26],[27,29],[27,-29],[-21,31],[-21,-31]])
+    close(lp.roof(x,z),.46,.01,'triangular basin');
+  assert.equal(lp.roof(-32,0),undefined,'approach kept clear');
+  assert.ok(lp.count(p=>p.y>3 && p.y<19 && Math.abs(p.z)<18 && Math.abs(p.x)<18)>(detail?2000:340),'diamond glazing and steel ribs');
+  close(lp.roof(-18.15,0),4.25,.25,'west entry canopy');
+  lp.dispose();
+}
+checkThresholds('notre-dame',[[-14,62,8.3],[0,62,10.7],[13.7,62,8.3]]);
+console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins');

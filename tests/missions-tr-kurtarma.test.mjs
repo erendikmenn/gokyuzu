@@ -263,10 +263,10 @@ for (const [id, what] of [['tr-orman-yangini', 'the bucket empty'], ['tr-ege-ara
   const r = await flyMission(id, { world, assist: true, secs: 120, pilot(f, inp, rt, t) {
     const R = rt.systems.rescue; if (!start) start = f.mass;
     if (t > 1 && !before) { if (R.tank && R.tank.litres > 0) R.drop(); else { if (!R.tank) R.take(1); before = -1; } }
-    if (before) { before = f.mass; inp.pitch = -1; inp.throttle = 0; }
+    if (before) { if (!f.crashed) before = f.mass; if (f.assist?.on) f.setAssist(false); inp.pitch = -1; inp.throttle = 0; }   // (assisted it stays 5 m above the sea at 156 kt)
   } });
   const base = buildMission(id).rescue.base; r.rt.update(0); const after = r.f.mass; r.rt.resetFlight(); const again = r.f.mass, R = r.rt.systems.rescue;
-  check(`${id}: crashed with ${what}, the next try starts at the first weight`, !r.result.ok && Math.abs(before - start) > 60 && Math.abs(after - base) < 30 && Math.abs(again - start) < 30 && R.aboard === 0 && (!R.tank || R.tank.full), `${[start, before, after, again].map(Math.round).join(' · ')} kg`);
+  check(`${id}: crashed with ${what}, the next try starts at the first weight`, !r.result.ok && /^Kaza/.test(r.result.reason) && Math.abs(before - start) > 60 && Math.abs(after - base) < 30 && Math.abs(again - start) < 30 && R.aboard === 0 && (!R.tank || R.tank.full), `${[start, before, after, again].map(Math.round).join(' · ')} kg, ${r.result.reason}`);
 }
 
 // ---- the flights
@@ -288,12 +288,13 @@ for (const id of IDS) {
   }
   const E = ear.heard, silent = NOISE[id].filter((n) => !E.once[n] && !E.on[n]), known = new Set(soundsOf(m)), late = [...Object.keys(E.once), ...Object.keys(E.on)].filter((n) => !known.has(n)), stuck = Object.keys(E.now || {}).filter((n) => E.now[n] > 0 && n !== 'fire-roar');
   check(`${id}: is heard`, !silent.length && !late.length && !stuck.length && E.once['job-done'] === 1 && E.calls / E.secs < 6, `${E.calls} calls in ${Math.round(E.secs)} s${silent.length ? `; never: ${silent}` : ''}${late.length ? `; not loaded: ${late}` : ''}${stuck.length ? `; still on at the end: ${stuck}` : ''}`);
-  let won = 0; const times = [], why = [];
-  for (let i = 0; i < 9; i++) {
+  // (nine flights say little where two or three of ten fail: the same code won 2 to 9 of them, by the draw of the hands. The fire flies more)
+  let won = 0; const times = [], why = [], n = id === 'tr-orman-yangini' ? 60 : 9;
+  for (let i = 0; i < n; i++) {
     const r = await flyMission(id, { world, day: i ? day(i * 7) : null, pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 760 });
     if (r.result.ok) { won++; times.push(Math.round(r.result.time)); } else why.push(r.result.reason);
   }
-  check(`${id}: beginners succeed two times out of three`, won >= 6, `${won} of 9 in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.join(', ')}` : ''}`);
+  check(`${id}: beginners succeed two times out of three`, won >= n * 2 / 3, `${won} of ${n} in ${Math.min(...times)}-${Math.max(...times)} s${why.length ? `; ${why.slice(0, 9).join(', ')}` : ''}`);
   if (id === 'tr-pilot-kurtarma') {      // on twenty days, by both: nobody is kept on the ground beside him till the time is up
     const lost = []; let told = 0;
     for (const [who, hands] of [['good', {}], ['beginner', BEGINNER]]) for (let i = 0; i < 20; i++) { let c = false; const r = await flyMission(id, { world, day: day(i), pilot: heliPilot(world, { ...hands, seed: i + 1 }), assist: true, secs: 760, watch(f, rt) { c ||= !!(rt.objective && rt.objective.close); } }); told += c; if (!r.result.ok) lost.push(`${who} ${day(i)}: ${r.result.reason}`); }
@@ -308,14 +309,26 @@ for (const id of IDS) {
     def.build = build; check(`${id}: from six directions he comes down on the mark`, fine === 6 && !near && off < 9, `${fine} of 6, at most ${off.toFixed(1)} m from it`);
   }
 }
+// ---- the hover hold beside the target: the crew puts it on, the pilot's own key takes it off, and it stays off for eight seconds
+if (!only) {
+  const { createCrewHover } = await import('../src/missions/systems/rescue/crew.js'), c = createCrewHover(), inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, brake: 0 };
+  const f = { position: { x: 5, y: 30, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, collective: 0.5, agl: 30, heading: 0, verticalSpeed: 0, onGround: false, assist: { on: true }, autopilot: { on: false, mode: 'hover', altitude: 30 }, command() { this.autopilot.on = !this.autopilot.on; } };
+  const off = () => { let t = 0; f.command(); while (!f.autopilot.on && t < 20) { c.control(inp, 0.1, f); t += 0.1; } return t; };
+  c.aim({ x: 0, y: 0, z: 0, h: 30 }); c.control(inp, 0.1, f); check('beside the target the crew switches the hover hold on', f.autopilot.on);
+  const first = off(), again = off(); check('the pilot takes it off: eight seconds nobody puts it back on, every time', [first, again].every((t) => t > 7.5 && t < 8.5), `${first.toFixed(1)}, ${again.toFixed(1)} s`);
+  // (a swipe of the lever or a number key: the model drops the hold by itself, src/flight/helicopter.js _readLever; nobody asked for that)
+  c.reset(); c.aim({ x: 0, y: 0, z: 0, h: 30 }); f.autopilot.on = false; c.control(inp, 0.1, f); for (let k = 0; k < 20; k++) c.control(inp, 0.1, f); inp.throttle = 0.7; c.control(inp, 0.1, f); f.autopilot.on = false; c.control(inp, 0.1, f);
+  check('a swipe of the lever does not count as the pilot\'s key', f.autopilot.on);
+}
 // ---- the fire by night: on two days of five, one drop on a smaller fire
 if (!quick && (!only || only === 'tr-orman-yangini')) {
   const id = 'tr-orman-yangini', nights = Array.from({ length: 60 }, (_, i) => day(i)).filter((d) => buildMission(id, d).night), m = buildMission(id, nights[0]);
   check('the fire comes by night on two days of five, never on the plain card', nights.length > 14 && nights.length < 34 && !buildMission(id).night && !m.sun && m.objectives.length === 1 && /Tek atışta/.test(m.goal) && !/\{/.test(m.brief + m.goal + buildMission(id).brief + buildMission(id).goal), `${nights.length} of 60`);
   const good = await flyMission(id, { world, day: nights[0], pilot: heliPilot(world, { self: true }), assist: true, secs: 500 }), bare = await flyMission(id, { world, day: nights[1], pilot: heliPilot(world, { self: true }), assist: false, secs: 500 });
   check('by night: a good pilot, with and without the assisted flight', good.result.ok && good.result.stars >= 2 && bare.result.ok && bare.result.stars >= 2, `${brief(good)}; ${brief(bare)}`);
-  let won = 0; const why = []; for (let i = 0; i < 9; i++) { const r = await flyMission(id, { world, day: nights[i], pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 500 }); if (r.result.ok) won++; why.push(r.result.ok ? `${r.result.stars}★ ${Math.round(r.result.time)} s` : r.result.reason); }
-  check('by night: beginners succeed two times out of three', won >= 6, `${won} of 9: ${why.join(', ')}`);
+  const many = Array.from({ length: 200 }, (_, i) => day(i)).filter((d) => buildMission(id, d).night), n = 240; let won = 0; const why = {};
+  for (let i = 0; i < n; i++) { const r = await flyMission(id, { world, day: many[i % many.length], pilot: heliPilot(world, { ...BEGINNER, seed: i + 1 }), assist: true, secs: 500 }), k = r.result.ok ? `${r.result.stars}★` : r.result.reason.replace(/%\d+/, '%…'); if (r.result.ok) won++; why[k] = (why[k] || 0) + 1; }
+  check('by night: beginners succeed two times out of three', won >= n * 2 / 3, `${won} of ${n}: ${Object.entries(why).map(([k, c]) => `${k} ${c}`).join(', ')}`);
 }
 console.log(bad ? `${bad} of ${ran} FAILED` : `all ${ran} passed`);
 process.exit(bad ? 1 : 0);

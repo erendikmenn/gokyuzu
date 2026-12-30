@@ -47,6 +47,7 @@ globalThis.fetch = async (url, init = {}) => {
   return new Response(r.body, { status: r.statusCode, headers: r.headers });
 };
 
+const { createLandingCard } = await import('../src/ui/landing.js');
 const { createFreeFlightChallenges, loadChallengeSet } = await import('../src/missions/ff-runtime.js');
 page.window.dispatchEvent(new Ev('pagehide'));   // (the statistics no longer wait for the version)
 const { boardScoreRange } = await import('../src/missions/challenges.js');
@@ -71,7 +72,7 @@ const NONSENSE = /undefined|NaN|\bnull\b|Infinity|\[object|\bfunction\b/;
 const stored = (map) => JSON.parse(localStorage.getItem(map === 'sf' ? 'gokyuzu.ffc' : `gokyuzu.ffc.${map}`) || '{"e":{}}').e;
 
 /** A free flight with its challenges. fresh: a player who has not been here. */
-async function open(map, ac, { touch = false, fresh = true, intent = null, ground = () => 0, water = () => true, state: more = {} } = {}) {
+async function open(map, ac, { touch = false, liveCard = false, fresh = true, intent = null, ground = () => 0, water = () => true, state: more = {} } = {}) {
   for (const n of [...document.body.children]) n.remove();
   page.window._l = []; document._l = []; timers = []; shared.modalOpen = 0; shared.hudVisible = true; shared.mapOpen = false; shared.retentionIntent = intent;
   document.documentElement.className = '';
@@ -86,8 +87,13 @@ async function open(map, ac, { touch = false, fresh = true, intent = null, groun
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 60000), scene = new THREE.Scene();
   const spanAt = null;
   g.state = { flight: f, def: { id: ac, spec: f.spec }, world: { runways: M.runways, getGroundHeight: ground, getObstacleHeight: () => -Infinity, isWater: water, isOnRunway: () => true, getObstacleSpan: spanAt }, input: { setThrottle: (v) => { g.lever = v; } }, ...more };
+  if (liveCard) {
+    g.landing = createLandingCard({ getWorld: () => g.state.world });
+    g.landing.attach(f, g.state.def);
+  }
   const c = g.c = createFreeFlightChallenges({ state: g.state, scene, camera, hud: { showMessage: (t) => g.said.push(t) }, touch, aircraft: ac, set: M.set, leave: (u) => { g.left = u; }, compile: async () => {}, canToggle: () => !g.paused,
-    landing: { reset() {}, setProfile(p) { g.profile = p; }, onResult(h) { g.landed = h; }, debug: () => ({ pending: null }) } });
+    onFinal: airport => { g.finalAirport = airport; },
+    landing: g.landing || { reset() {}, setProfile(p) { g.profile = p; }, onResult(h) { g.landed = h; }, debug: () => ({ pending: null }) } });
   g.$ = (s) => document.body.querySelector(s);
   g.text = (s) => g.$(s)?.textContent ?? null;
   g.row = (id) => { const t = M.set.challenges.concat(c.entries.map((e) => e.def)).find((d) => d.id === id).title; return document.body.querySelectorAll('.gkf-item').find((n) => n.querySelector('.gkf-ti').textContent === t); };
@@ -178,6 +184,50 @@ const rowsOf = (g) => g.$('.gkf-res').querySelectorAll('.gkq-row').map((r) => Nu
 const today = istanbulDay();
 const keyOf = (e) => (e.def.daily ? `${e.id}@${e.day}` : e.id);
 
+// The two water events belong to one ending, even with a challenge and an earlier result still on screen.
+for (const touch of [false, true]) {
+  newService();
+  const g = await open('sf', 'a320neo', { touch, liveCard: true });
+  const { f, c, landing } = g;
+  await fly(g, 'ditch', 0, 1);
+  await fly(g, 'bridge');   // a delayed desktop result or a still-open phone notification
+  g.to(f.position.x, 5, f.position.z, touch ? 22 : 20, 4);
+  const sent = posts.length;
+  const info = { verticalSpeed: -1, pitch: 9, roll: 1, ias: 125 * KT };
+  f.ditched = f.onGround = true;
+  f.fire('ditch', info); f.fire('touchdown', { ...info, water: true, ditched: true }); f.fire('ditch', info);
+  pass(15000); landing.update(15, f); await settle();
+  g.key('Enter');
+  const water = c.session.filter((r) => r.id === 'ditch');
+  const ok = water.length === 1 && water[0].ok && posts.slice(sent).filter((p) => p.mission === 'ff-ditch').length === 1
+    && !c.panel.isOpen && !g.$('.gkf-note.on') && c.panel.root.hidden && g.$('.gkls-card.end')?.textContent.includes(water[0].title)
+    && f.failures.active.has('engineAll') && stored('sf').ditch.runs === 1;
+  landing.reset(); g.reset(); pass(15000); g.key('Enter');
+  check(`one persistent water result with a running challenge, then a fresh panel (${touch ? 'touch' : 'keyboard'})`,
+    ok && !landing.ending && !c.panel.root.hidden && c.panel.isOpen && c.panel.view === 'list' && !document.documentElement.classList.contains('gk-result-open'));
+}
+
+// The tracker still gets one rating at contact + 2.5 s, but never puts a panel on the rollout.
+for (const touch of [false, true]) {
+  const g = await open('sf', 'a320neo', { touch, liveCard: true });
+  const { f, c, landing } = g, e = mainEnd(g);
+  const before = posts.length, sent = () => posts.slice(before).filter((p) => p.mission === 'ff-landing').length;
+  Object.assign(f.position, { x: e.x + e.dx * 350, z: e.z + e.dz * 350 });
+  Object.assign(f.velocity, { x: e.dx * 65, z: e.dz * 65 });
+  f.heading = e.course / DEG;
+  f.fire('touchdown', { onRunway: true, verticalSpeed: -1 });
+  landing.update(2.6, f); pass(18000); landing.update(18, f);
+  await settle();
+  const clear = landing.rolling && !landing.debug().visible && !g.$('.gkf-note.on') && !c.panel.isOpen && !sent();
+  if (touch) { g.key('Enter'); g.press('landing', 'Sıralama'); }   // offered during the roll: no second POST at the stop
+  f.velocity.x = f.velocity.z = 0; landing.update(1.2, f); pass(10000);
+  const ended = landing.ending && g.$('.gkls-card.end .gkls-note') && c.panel.root.hidden;
+  g.$('.gkls-actions button').click(); landing.update(10, f); await settle();
+  check(`runway challenge waits for slowdown and never reopens after continuing (${touch ? 'touch' : 'keyboard'})`,
+    clear && ended && !landing.ending && !c.panel.isOpen && !c.panel.root.hidden && !g.$('.gkf-note.on')
+    && c.session.filter((r) => r.id === 'landing').length === 1 && stored('sf').landing.runs === 1 && sent() === 1);
+}
+
 // ---- every challenge of both maps, with every aircraft that can do it ---------------------------------------------------------------------------
 let runs = 0;
 for (const [map, M] of Object.entries(MAPS)) for (const { id: ac } of AIRCRAFT) {
@@ -229,6 +279,57 @@ for (const [map, M] of Object.entries(MAPS)) for (const { id: ac } of AIRCRAFT) 
 }
 check('the leaderboard service refused no result of a challenge', !refused.length && posts.length > runs, refused.slice(0, 4).join(' | ') || `${posts.length} results of ${runs} flights`);
 
+// ---- a tour begun anywhere, a take-off after a hop ------------------------------------------------------------------------------------------------
+{
+  const no = []; let tours = 0;
+  for (const [map, ac, kt] of [['ist', 'a320neo', 200], ['ist', 'uh60', 60]]) {
+    const ids = (await open(map, ac)).c.entries.filter((e) => e.obj?.def.type === 'orbit').map((e) => e.id);
+    for (const id of ids) for (let from = 0; from < 360; from += 30) {
+      const g = await open(map, ac), o = g.c.tracker.byId[id].obj, d = o.def, r = o.rMid, y = o.yMid, step = 3 * DEG, dt = r * step / (kt * KT), at = (a) => [d.x + Math.sin(a) * r, y, d.z - Math.cos(a) * r];
+      let a = from * DEG, flown = 0; const [x, , z] = at(a), tx = Math.cos(a) * o.sgn, tz = Math.sin(a) * o.sgn, n = Math.round(4000 / (r * step));
+      g.to(x - tx * 4000, y, z - tz * 4000); g.to(x, y, z, n, 4000 / (kt * KT) / n);                       // (in along the tangent, then round)
+      while (flown < 720 && !g.c.session.length) { a += step * o.sgn; flown += 3; g.to(...at(a), 1, dt); }
+      tours++;
+      if (!g.c.session[0]?.ok || flown > 330) no.push(`${id} from ${from}°: ${g.c.session.length ? '' : 'not '}done after ${flown}°`);
+    }
+  }
+  check(`${tours} tours from every side: each done within one round`, !no.length && tours > 20, no.slice(0, 5).join(' · '));
+}
+{
+  const no = [];
+  for (const [map, id] of [['sf', 'climb'], ['ist', 'ist-tirmanis']]) for (const hop of [0, 1, 2.8, 3.4]) {
+    const g = await open(map, 'f16'), e = g.c.tracker.byId[id], p = g.f.position; if (!e) { no.push(`${map}: no climb`); continue; }
+    const roll = (v, s) => { for (let t = 0; t < s; t += 0.2) { g.f.velocity = { x: v, y: 0, z: 0 }; g.f.onGround = true; g.f.ias = v; p.x += v * 0.2; g.frame(0.2); } };
+    g.stand(); roll(60, 8); if (hop) { g.to(p.x + 60 * hop, 5, p.z, Math.round(hop / 0.2), 0.2); p.y = 3; } roll(30, 6); g.stand(); roll(0, 90);
+    await fly(g, id);
+    const r = g.c.session.find((q) => q.id === id), sec = r?.time ?? r?.sec;
+    if (!r?.ok || !(sec < 150)) no.push(`${id}, a hop of ${hop} s, a stop: ${r?.ok ? `${Math.round(sec)} s counted` : 'no result'}`);
+  }
+  check('a take-off broken off after a hop: the next one has its own time', !no.length, no.join(' · '));
+}
+
+{
+  const no = [];
+  for (const [map, id] of [['sf', 'alcatraz'], ['ist', 'ist-yenikapi-ped']]) for (const slides of [true, false]) {
+    const g = await open(map, 'uh60'), e = g.c.tracker.byId[id], d = e.padDef, p = g.f.position, rest = (s) => { for (let t = 0; t < s; t += 0.25) { g.f.onGround = true; g.f.velocity = { x: 0, y: 0, z: 0 }; g.frame(0.25); } };
+    await fly(g, id, 0, 1); g.to(d.x + d.r + 3, d.y + 1, d.z, 10, 1); touchdown(g, null, { fpm: 60, x: d.x + d.r + 3, z: d.z }); rest(8);
+    if (g.c.session.length || e.status !== 'run') no.push(`${id}: down beside the pad is not the end (${e.status})`);
+    if (slides) p.x = d.x + 2; rest(8); const r = g.c.session.find((q) => q.id === id);
+    if (!!r?.ok !== slides) no.push(`${id}, ${slides ? 'slid onto it' : 'stays there'}: ${JSON.stringify(r)?.slice(0, 120)}`);
+  }
+  check('touched down beside the pad: slid onto it that is the landing, else he goes on', !no.length, no.join(' · '));
+}
+{ // on a telephone a landing's words wait for its card to go: by then the pad may have been landed on, and nobody is told to take off again
+  const no = [];
+  for (const [map, id] of [['sf', 'alcatraz'], ['ist', 'ist-yenikapi-ped']]) for (const touch of [true, false]) for (const slides of [true, false]) {
+    const g = await open(map, 'uh60', { touch }), d = g.c.tracker.byId[id].padDef, p = g.f.position; await fly(g, id, 0, 1); g.to(d.x + d.r + 3, d.y + 1, d.z, 10, 1); pass(15000);
+    const from = g.said.length, order = []; touchdown(g, null, { fpm: 60, x: d.x + d.r + 3, z: d.z }); if (slides) p.x = d.x + 2;
+    for (let t = 0, n = from; t < 15; t += 0.25) { g.f.onGround = true; g.f.velocity = { x: 0, y: 0, z: 0 }; g.frame(0.25); pass(250); for (; n < g.said.length; n++) if (/Ped dışı/.test(g.said[n])) order.push(g.c.session.length ? 'late' : 'said'); }
+    if (order.join() !== (touch && slides ? '' : 'said') || !!g.c.session[0]?.ok !== slides) no.push(`${id}${touch ? ', touch' : ''}, ${slides ? 'slides' : 'stays'}: ${order.join() || 'nothing'} (${g.c.session.length} results)`);
+  }
+  check('beside the pad: "take off" is said, on a telephone not after the pad is done', !no.length, no.join(' · '));
+}
+
 // ---- runs that end without a result ---------------------------------------------------------------------------------------------------------------
 {
   const no = [], say = (what, ok) => { if (!ok) no.push(what); };
@@ -244,6 +345,9 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
     await settle(); say('a failed run is not sent', posts.length === n); say(`words (${g.bad})`, !g.bad); }
   { const { g } = await begin({ touch: true }); g.crash(); say('on a phone not over the crash card', !g.c.panel.isOpen); g.reset(); say('...but after the new start', g.c.panel.isOpen && /^Kaza/.test(g.text('.gkf-kick'))); }
   { const { g } = await begin(); g.crash(); g.c.panel.close(); g.reset(); g.to(0, 300, 0); g.crash(); say('a second crash without a new result opens nothing', !g.c.panel.isOpen); }
+  { const g = await open('sf', 'a320neo'), end = mainEnd(g), land = async (n) => { for (let i = 0; i < n; i++) { g.to(end.x, 5, end.z, 5, 1); touchdown(g, end, { fpm: 100 + (i * 37) % 200 }); g.frame(); } pass(20000); await settle(); g.c.panel.close(); };
+    await land(22); g.crash(); say('a crash after 22 landings: the results', g.c.panel.isOpen && g.c.session.length === 20); g.c.panel.close(); g.reset(); g.crash(); say('nothing new: closed', !g.c.panel.isOpen);
+    g.reset(); await land(2); g.crash(); say('two landings more and a crash: the results again', g.c.panel.isOpen); }
   check('a gate run that is left, broken off, reset or crashed', !no.length, no.join(' · '));
 }
 {
@@ -327,6 +431,7 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
     const pre = map === 'sf' ? '' : 'ist-', g = await open(map, ac); g.key('Enter'); g.frame(0.2);
     say(`${map} ${ac}: the day's final`, g.press(`${pre}daily-land`, 'Son yaklaşmaya git') && g.resets.length === 1);
     const s = g.resets[0], end = g.c.tracker.byId[`${pre}daily-land`].targetEnd, D = Math.hypot(end.x - s.x, end.z - s.z);
+    say('final approach reports only the selected airport code', g.finalAirport && g.finalAirport === end.airport);
     say(`${map} ${ac}: before the runway, on the glide path (${s && Math.round(s.altitude)} m at ${Math.round(D)} m)`, (end.x - s.x) * end.dx + (end.z - s.z) * end.dz > 900 && Math.abs(s.altitude - (end.elevation || 0) - (D + 300) * end.gsTan) < 40 && Math.abs(s.heading - end.course) < 1e-6);
     say(`${map} ${ac}: the nearest final`, g.press(`${pre}land-series`, 'Son yaklaşmaya git') && g.resets.length === 2 && !g.bad);
     g.f.crashed = true; g.press(`${pre}land-series`, 'Son yaklaşmaya git'); say('not out of a wreck', g.resets.length === 2 && g.said.at(-1) === 'Önce yeniden başla (R)');
@@ -351,6 +456,9 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   say('nor Enter in a text field', !h.c.panel.isOpen && !typed.defaultPrevented);
   for (let t = 0; t < 121; t++) { h.f.onGround = false; h.f.agl = 500; h.frame(1); }
   pass(3100); say(`two minutes in the air: the day counts (${h.said})`, h.said.some((t) => /1/.test(t) && /gün/i.test(t)));
+  { const Real = Date, air = (n) => { h.said.length = 0; for (let t = 0; t < n; t++) { h.f.onGround = false; h.f.agl = 500; h.frame(1); } pass(3100); return h.said.filter((t) => /gün/i.test(t)); };
+    say('the same day counts once', !air(300).length); globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + 864e5); } static now() { return Real.now() + 864e5; } };
+    const next = air(121); say(`the page still open on the next day: that day counts too (${next})`, next.some((t) => /2/.test(t))); globalThis.Date = Real; }
   check('the panel: touch, Enter, following, hidden displays, the streak', !no.length, no.join(' · '));
 }
 

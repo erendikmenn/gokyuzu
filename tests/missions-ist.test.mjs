@@ -675,6 +675,15 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   check('Fail codes: pad outFail → padout, hard pad touchdown → hard, wrong runway → wrongrw, off the runway → offrw', got === 'fail:padout fail:hard fail:wrongrw fail:offrw', got);
 }
 
+// 3a4. a pad: who touched outside the ring and slid or taxied into it stood there for good, the strip empty; four seconds at rest inside now end the step, with no
+// points for the spot. Not one who hit the ground hard outside, nor on the way through, nor where outside the ring is the end (autorotation)
+{
+  const card = (stars) => ({ stars, fpm: 200, points: 80, label: 'Güzel', parts: {} });
+  const go = (def, c, gs = 0, secs = 6) => { const o = createObjective({ type: 'pad', x: 0, z: 0, y: 0, r: 10, ...def }, env(null)); o.start(); o.onLanding(c, { x: 11.5, z: 0 }); const at = o.status; for (let t = 0; t < secs; t += 0.1) if (o.status === 'active') o.update({ dt: 0.1, x: 4, y: 1, z: 0, gs, onGround: true }); return [at, o.status, o.points, o.parts[0]?.[2]]; };
+  const slid = go({}, card(3)), soon = go({}, card(3), 0, 3), rolls = go({}, card(3), 4), hard = go({}, card(0)), auto = go({ outFail: 'Ped dışına indin' }, card(3));
+  check('Pad: touched outside and slid in: the landing counts after four seconds, the spot does not', slid.join() === 'active,done,640,0' && soon[1] === 'active' && rolls[1] === 'active' && hard[1] === 'active' && auto[0] === 'fail', JSON.stringify({ slid, soon, rolls, hard, auto }));
+}
+
 // 3b. crosswind landings (LTFJ / LTFM, 15–25 kt): hidden until the wind physics lands (WIND_READY); the weather sits
 //     80° off the runway course, the landing card uses the crosswind profile (some bank and crab are the technique)
 //     and the score is centreline + touchdown zone + vertical speed + decrab on top of the base

@@ -113,12 +113,12 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
 
   /** Nobody of his side is left in the area: he thinks twice before he goes on. */
   function alone() { for (const m of enc.units) if (m !== unit && m.side === unit.side && !m.out && m.stage !== 'waver') return false; return true; }
-  /** Break into the one behind; too slow for it: nose down and gather speed. */
-  function into(c, V, tired) {
+  /** Break into the one behind; too slow for it: nose down and gather speed. s: the side when he is dead astern (the one the radio called). */
+  function into(c, V, tired, s = side) {
     los.copy(threat.craft.pos).sub(c.pos);
     dir.copy(los).multiplyScalar(1 / (los.length() || 1));
     v.copy(c.vel).multiplyScalar(1 / V);
-    if (dir.dot(v) < -0.94) { dir.x += -v.z * side * 0.6; dir.z += v.x * side * 0.6; }   // dead astern: to one side
+    if (dir.dot(v) < -0.94) { dir.x += -v.z * s * 0.6; dir.z += v.x * s * 0.6; }   // dead astern: to one side
     dir.y = clamp(dir.y, -0.25, 0.3) - (c.kt < 330 ? 0.3 : 0.05);
     go(c, (c.kt < 290 ? 0.7 : 1) * L.breakG * tired, 480);
   }
@@ -151,8 +151,8 @@ export function fighter(unit, enc, { level = 'orta', prey = null, home = null, r
       else { los.copy(threat.craft.pos).sub(c.pos).normalize(); dir.set(los.x + rx * manS * 0.3, Math.min(los.y, 0) - 0.15, los.z + rz * manS * 0.3).normalize(); }
       go(c, g, 480);
     } else if (man === 'uzak') {      // burner, nose a little down, then into him
-      if (manT > 3) { dir.set(v.x / h + rx * manS * 0.25, -0.1, v.z / h + rz * manS * 0.25).normalize(); go(c, 3, 540); } else into(c, V, tired);
-    } else into(c, V, tired);
+      if (manT > 3) { dir.set(v.x / h + rx * manS * 0.25, -0.1, v.z / h + rz * manS * 0.25).normalize(); go(c, 3, 540); } else into(c, V, tired, manS);
+    } else into(c, V, tired, manS);
   }
   /** The fight has gone out of him: towards the line; never long in one direction while he is followed. */
   function away(c, dt, V, tired) {

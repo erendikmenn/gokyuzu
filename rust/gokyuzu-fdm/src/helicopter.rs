@@ -1325,7 +1325,7 @@ impl HelicopterModel {
                 if !self.lever_same && raw > 0.0 && raw < 1.0 { self.lever_restore += 1.0; }
                 else if m::abs(delta) > LEVER_RATE * m::max2(t, 1.0 / 30.0) { self.lever_restore += 6.0 * t; }
                 if self.lever_restore >= 3.0 { self.lever_writable = false; }
-            } else if m::abs(delta) <= 1e-9 { self.lever_restore = 0.0; }
+            } else { self.lever_restore = 0.0; }   // (frames in a row only)
         } else if let Some(lp) = self.lever_prev { delta = raw - lp; }
         self.lever_prev = Some(raw);
         self.lever_last = self.lever_written;
@@ -1898,7 +1898,9 @@ impl HelicopterModel {
                     let pz = self.pos.z + self.velocity.z * t;
                     let py = self.pos.y + self.velocity.y * t - self.h_static;
                     let mut hgt = ground_at(w, px, pz);
-                    if let Some(ob) = obstacle_height(w, px, pz) { if is_finite(ob) { hgt = m::max2(hgt, ob); } }
+                    if matches!(w, Some(ww) if ww.caps().obstacle_span) {   // passing well below a bridge deck is not a threat
+                        if let Some(sp) = w.as_mut().unwrap().obstacle_span(px, pz) { if is_finite(sp.top) && !(py < sp.bottom - 10.0) { hgt = m::max2(hgt, sp.top); } }
+                    } else if let Some(ob) = obstacle_height(w, px, pz) { if is_finite(ob) { hgt = m::max2(hgt, ob); } }
                     if py < hgt + 8.0 { danger = true; break; }
                 }
             }

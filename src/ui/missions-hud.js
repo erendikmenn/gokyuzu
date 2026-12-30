@@ -239,6 +239,12 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   // (not while the pause screen covers the card: Enter would start / leave the mission behind it)
   window.addEventListener('keydown', (e) => {
     if (!onEnter || !back.classList.contains('on') || paused()) return;
+    if (e.code === 'Tab' && card.classList.contains('result')) {
+      e.stopPropagation();   // the flight binds Tab to leaving for the menu
+      if (!card.contains(e.target)) { e.preventDefault(); card.querySelector('.gkq-btn')?.focus(); }
+      return;
+    }
+    if (e.code === 'Space' && card.contains(e.target) && e.target.tagName === 'BUTTON') { e.stopPropagation(); return; }
     if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
     e.stopPropagation();
@@ -400,6 +406,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       const c = openCard('result');
       const k = el('div', 'gkq-kick', c);
       el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? 'Görev tamamlandı' : 'Görev başarısız');
+      if (r.ditched) el('span', null, k, 'Kontrollü suya iniş');
+      else if (r.runway) el('span', null, k, 'Uçuş tamamlandı');
       if (m.day) el('span', null, k, `Günün görevi · ${dayLabel(m.day)}`);
       el('h2', null, c, m.title);
       const h = el('div', 'gkq-res-h', c);
@@ -425,12 +433,13 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       }
       if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, `En iyin: ${fmtInt(r.prevBest)} puan`);
       const bs = el('div', 'gkq-btns', c);
-      const primary = r.ok && next ? next : retry;
-      btn(bs, 'Tekrar dene', r.ok && next ? '' : 'primary', retry, r.ok && next ? '' : 'Enter');
-      if (next) { const b = btn(bs, 'Sonraki görev', r.ok ? 'primary' : '', next, r.ok ? 'Enter' : ''); b.title = nextTitle; }
+      const advance = r.ok && next && !r.ditched;
+      const again = btn(bs, r.ditched ? 'Yeniden başla' : 'Tekrar dene', advance ? '' : 'primary', retry, advance ? '' : 'Enter');
+      if (r.ditched) again.setAttribute('aria-label', 'Yeniden başla');
+      if (next) { const b = btn(bs, 'Sonraki görev', advance ? 'primary' : '', next, advance ? 'Enter' : ''); b.title = nextTitle; }
       const shareBtn = btn(bs, 'Paylaş', 'teal', () => share({ anchor: shareBtn }));
-      btn(bs, 'Menü', 'ghost', menu);
-      onEnter = primary;
+      btn(bs, r.ditched ? 'Ana menü' : 'Menü', 'ghost', menu);
+      onEnter = advance ? next : retry;
       // leaderboard (src/net/leaderboard.js): shown only when the service answers
       if (m.board === null) return;   // (no board for this mission yet)
       const lb = el('div', 'gkq-lb', c);

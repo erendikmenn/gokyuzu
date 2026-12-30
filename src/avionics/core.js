@@ -109,7 +109,10 @@ export function readFlight(S, f, world, dt) {
   const tasMs = num(f.airspeed, num(f.ias, Math.hypot(S.vx, S.vy, S.vz)));
   S.tas = tasMs * KT;
   S.ias = num(f.ias, tasMs) * KT;
-  S.gs = Math.hypot(S.vx, S.vz) * KT;
+  // During pushback the tug moves the jet, with negative wheel travel
+  // and no flight velocity. Only the cockpit GS indication uses its speed.
+  const wheel = f.onGround && f.spec?.category === 'airliner' ? num(f.visual?.wheelSpeed) : 0;
+  S.gs = (wheel < 0 ? -wheel : Math.hypot(S.vx, S.vz)) * KT;
   S.mach = num(f.mach, tasMs / 340.3);
   S.alt = num(f.altitude, S.y) * FT;
   S.agl = Math.max(0, num(f.agl, num(f.altitude, S.y)) * FT);
@@ -118,6 +121,7 @@ export function readFlight(S, f, world, dt) {
   const rwys = world && world.runways;
   S.decl = rwys && rwys.variationAt ? rwys.variationAt(S.x, S.z) : num(rwys && rwys.magneticDeclination, 12.9);   // (a map as large as a country: by place)
   S.hdg = wrap360(num(f.heading));
+  S.geographicHdg = rwys?.headingOffset ? wrap360(S.hdg - S.decl) : S.hdg;
   S.hdgMag = wrap360(S.hdg - S.decl);
   S.pitch = num(f.pitch); S.roll = num(f.roll); S.aoa = num(f.aoa);
   S.beta = clamp(num(f.sideslip), -30, 30);
@@ -166,7 +170,8 @@ export function readFlight(S, f, world, dt) {
   const w = f.warnings && typeof f.warnings === 'object' ? f.warnings : ZERO_WARN;
   const W = S.warn;
   W.stall = !!w.stall || S.stalled; W.overspeed = !!w.overspeed; W.gear = !!w.gear; W.bank = !!w.bank; W.sinkRate = !!w.sinkRate; W.pullUp = !!w.pullUp;
-  W.lowRotor = !!w.lowRotor; W.highRotor = !!w.highRotor; W.overtorque = !!w.overtorque; W.vrs = !!w.vrs; W.lowFuel = !!w.lowFuel;
+  W.lowRotor = !!w.lowRotor; W.highRotor = !!w.highRotor; W.overtorque = !!w.overtorque; W.vrs = !!w.vrs;
+  W.lowFuel = typeof w.lowFuel === 'boolean' ? w.lowFuel : S.fuel < 0.1 * num(f.spec?.mass?.fuelCapacity);   // (only the helicopter's model says it: the fixed-wing displays by the same tenth of the tank)
   W.engineFail = !!w.engineFail; W.engineFire = !!w.engineFire; W.hydraulic = !!w.hydraulic; W.gearUnsafe = !!w.gearUnsafe;
   S.hyd = f.hydraulics && typeof f.hydraulics === 'object' ? f.hydraulics : null;      // (A320: pressure in G, Y, B)
   // autopilot (SI units in the model)
@@ -218,10 +223,13 @@ export function readFlight(S, f, world, dt) {
     }
   }
   S._prevIas = S.ias; S._prevHdg = S.hdg;
-  // wind estimate: ground velocity minus air velocity along the heading
+  // wind estimate: ground velocity minus air velocity. The aircraft does not move along its nose but below it by the angle of attack and
+  // beside it by the sideslip: left out, a climb or a turn in still air read as a wind of up to 11 kt that turned with the aircraft.
   if (tasMs > 25 && !S.onGround) {
-    const hr = S.hdg * DEG, cp = Math.cos(S.pitch * DEG);
-    const wx = S.vx - Math.sin(hr) * tasMs * cp, wz = S.vz + Math.cos(hr) * tasMs * cp;
+    const hr = S.hdg * DEG, pr = S.pitch * DEG, rr = S.roll * DEG, al = S.aoa * DEG, be = num(f.sideslip) * DEG;
+    const fwd = tasMs * Math.cos(al) * Math.cos(be), right = tasMs * Math.sin(be), down = tasMs * Math.sin(al) * Math.cos(be);
+    const along = fwd * Math.cos(pr) + (right * Math.sin(rr) + down * Math.cos(rr)) * Math.sin(pr), side = right * Math.cos(rr) - down * Math.sin(rr);
+    const wx = S.vx - (Math.sin(hr) * along + Math.cos(hr) * side), wz = S.vz + Math.cos(hr) * along - Math.sin(hr) * side;
     const k = smoothK(dt, 3);
     S._windX += (wx - S._windX) * k; S._windZ += (wz - S._windZ) * k;
   } else { S._windX *= 0.98; S._windZ *= 0.98; }

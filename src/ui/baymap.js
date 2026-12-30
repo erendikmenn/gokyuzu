@@ -7,15 +7,17 @@ import { AIRPORTS } from './data.js';
 import { activeMap } from '../maps/index.js';
 
 // bridge decks (local meters) — drawn as vectors, too thin for the 24 m/px bake
-export const BRIDGES = [
+export const BAY_BRIDGES = [
   { name: 'Golden Gate', a: [-9153, -21189], b: [-9389, -23617] },
   { name: 'Bay Bridge', a: [-1432, -18777], b: [599, -21231] },
   { name: 'Bay Bridge', a: [1036, -21789], b: [6572, -22847] },
 ];
 
+export const BRIDGES = [...BAY_BRIDGES];
 const mapPromises = {};
 /** Promise<{ img: HTMLImageElement, meta: {minX,maxX,minZ,maxZ,width,height} } | null> of the active (or the given) map's bake. */
 export function loadBayMap(name = activeMap().mapImage || 'bay-map') {
+  if (typeof name === 'function') return name();  // the current world's local chart
   let mapPromise = mapPromises[name];
   if (!mapPromise) {
     const IMG_URL = new URL(`./assets/${name}.jpg`, import.meta.url).href;
@@ -71,7 +73,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
     return l;
   }
 
-  function build(rw) {
+  function build(rw, legend = map) {
     svg.setAttribute('viewBox', `${meta.minX} ${meta.minZ} ${meta.maxX - meta.minX} ${meta.maxZ - meta.minZ}`);
     if (map?.cities && onCity) {
       // At regional scale a runway would cover less than two pixels. One selectable
@@ -94,7 +96,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       refresh();
       return;
     }
-    for (const b of other ? map.bridges || [] : BRIDGES) line(b.a, b.b, 'gkm-map-bridge');
+    for (const b of other ? legend.bridges || [] : BRIDGES) line(b.a, b.b, 'gkm-map-bridge');
     for (const a of (rw && rw.airports) || []) {
       for (const r of a.runways || []) {
         const [e0, e1] = r.ends || [];
@@ -110,7 +112,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       lab.style.left = `${px + dx}%`; lab.style.top = `${py + dy}%`;
     }
     if (other) {   // another map: its water bodies / districts marked for the menu
-      for (const l of map.labels || []) {
+      for (const l of legend.labels || []) {
         if (!l.menu) continue;
         const [lx, ly] = pct(l.x, l.z);
         const t = el('span', l.k === 'water' ? 'gkm-map-lm' : 'gkm-map-city', labels, l.t);
@@ -135,6 +137,9 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       b.tabIndex = -1;
       b.title = s.name || s.id;
       b.style.left = `${clamp(px, 1, 99)}%`; b.style.top = `${clamp(py, 1, 99)}%`;
+      if(map?.id==='world' && s.altitude){
+        b.style.left=clamp(px,6,94)+'%'; b.style.top=clamp(py,6,94)+'%';
+      }
       const deg = ((s.heading || 0) * 180) / Math.PI;
       const arrow = el('i', 'gkm-mk-dir', b);
       arrow.style.transform = `rotate(${deg + 180}deg)`;
@@ -168,12 +173,25 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
     capT.textContent = s ? (s.name || s.id) : '';
   }
 
+  if (map?.id === 'world') {
+    root.classList.add('pending-chart');
+    root.setAttribute('aria-busy','true');
+  }
   Promise.all([loadBayMap(other ? map.mapImage : undefined), other ? runways : loadRunways()]).then(([m, rw]) => {
+    root.removeAttribute('aria-busy');
     if (!m) { root.classList.add('gkm-map-none'); return; }
     meta = m.meta;
-    imgEl.src = m.img.src;
+    if (m.img.src) imgEl.src = m.img.src;
+    else {
+      // The cached chart can be in another live menu or in the J overlay.
+      const layer = document.createElement('canvas');
+      layer.className = imgEl.className;
+      layer.width = meta.width; layer.height = meta.height;
+      layer.getContext('2d').drawImage(m.img, 0, 0);
+      imgEl.replaceWith(layer);
+    }
     inner.style.aspectRatio = `${meta.width} / ${meta.height}`;
-    build(rw);
+    build(rw,m.legend || map);
     root.classList.add('ready');
   });
 
@@ -208,6 +226,11 @@ export const SPAWN_MAP_CSS = `
   -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);
   box-shadow: 0 24px 60px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .06); opacity: 0; transition: opacity .5s ease; }
 .gkm-map.ready { opacity: 1; }
+.gkm-map.pending-chart { opacity: 1; transition: none; }
+.gkm-map.pending-chart[aria-busy] .gkm-map-in::after {
+  content:'Harita hazırlanıyor…'; position:absolute; inset:0; display:grid; place-items:center;
+  font-size:13px; color:#c5d4e9; background:#102137;
+}
 .gkm-map.gkm-map-none { display: none; }
 .gkm-map-in { position: relative; width: 100%; aspect-ratio: 1553 / 1490; }
 .gkm-map-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; filter: saturate(1.05) brightness(1.08); }

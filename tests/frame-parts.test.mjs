@@ -22,6 +22,7 @@ function fly(bad) {
     renderer: { render() { drawn++; } }, gpu: { tick() {}, renderOk() {}, renderFailed(e) { throw e; } }, paceShadows() {}, perf: { frame() {}, carry() {}, gpuBegin() {}, gpuEnd() {}, lap() {} },
     settings: {}, input: { update() {}, state: {} }, warnMask: () => 0, fdmFailed: () => false, cameraRig: { view: 'chase', update() {} }, quality: {}, NIGHTFX: {},
     simHost: { kind: 'thread', step() { part('model').update(); }, frame: () => ({}), resetting: false },
+    legMetrics: { frame: part('leg').update }, document: { hidden: false },
     hud: part('hud'), navMap: { ...part('map'), isOpen: false }, onboarding: part('onboarding'), landing: part('landing'), ffc: null, touchUI: { ...part('touch'), sample() {} }, audio: part('audio'),
     state: { halted: false, readyAt: 1, warming: false, paused: false, texQueue: [], upgrade: null, refuel: null, duel: null, crashTimer: 0, rig: { update() {}, setView() {}, object: {} }, view, flight: view,
       world: { ...part('world'), environment: null }, displays: [{ display: part('display A') }, { display: part('display B') }], mission: part('mission') },
@@ -32,7 +33,7 @@ function fly(bad) {
   return { ran, told, drawn, thrown };
 }
 
-const PARTS = ['world', 'display A', 'display B', 'hud', 'map', 'onboarding', 'landing', 'mission', 'touch', 'audio'];
+const PARTS = ['world', 'display A', 'display B', 'hud', 'map', 'onboarding', 'landing', 'mission', 'leg', 'touch', 'audio'];
 const all = fly(null);
 assert.deepEqual([all.drawn, all.thrown, all.told], [60, 0, []]); for (const p of ['model', ...PARTS]) assert.equal(all.ran[p], 60, p);
 // what stands behind the broken part in the same group waits with it; nothing else does

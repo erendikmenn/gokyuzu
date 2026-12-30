@@ -33,4 +33,6 @@ const src = (dir) => readdirSync(new URL(dir, import.meta.url), { withFileTypes:
 const asked = new Set(src('../src/').flatMap((t) => [...t.matchAll(/switchedOff\('(\w+)'/g)].map((m) => m[1])));
 assert.deepEqual([...asked].sort(), [...NAMES].sort());
 for (const r of OFF) assert.ok(r.why && r.gpu instanceof RegExp && r.off.every((n) => NAMES.includes(n)), 'a line without a reason or with an unknown name');
+// (parts, lamps, decode, halves, middle: in the tests of what they turn off) the early linking is a line of main.js
+assert.match(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), /lights: !backend\.isNode && \(params\.get\('link'\) \?\? \(quality\.deviceClass === 'desktop' && !switchedOff\('link', detectDevice\(\)\) \? '1' : '0'\)\) === '1' \? aircraftP : null/);
 console.log('PASS switches');

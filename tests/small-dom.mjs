@@ -35,7 +35,7 @@ class Target {
     this._l = this._l.filter((x) => !(x.t === t && x.f === f && x.c === c));
   }
   _fire(e, phase) {
-    for (const x of [...this._l]) if (x.t === e.type && (phase === "target" || x.c === (phase === "capture"))) {
+    for (const x of [...this._l]) if (x.t === e.type && x.c === (phase === "capture")) {
       if (x.once) this.removeEventListener(x.t, x.f, x.c);
       e.currentTarget = this;
       x.f.call(this, e);
@@ -56,7 +56,9 @@ class Target {
       n._fire(e, "capture");
       if (e._s) return !e._d;
     }
-    this._fire(e, "target");
+    this._fire(e, "capture");   // (at the target too the capture listeners come first, and a stop there keeps the event from the others)
+    if (e._s) return !e._d;
+    this._fire(e, "bubble");
     if (e._s || !e.bubbles) return !e._d;
     for (const n of path) {
       n._fire(e, "bubble");
@@ -100,6 +102,8 @@ class SmallNode extends Target {
       const w = on === void 0 ? !this.contains(c) : !!on;
       w ? this.add(c) : this.remove(c);
       return w;
+    }, [Symbol.iterator]() {
+      return this._g()[Symbol.iterator]();
     } };
   }
   get children() {
@@ -156,6 +160,24 @@ class SmallNode extends Target {
       this.parentNode = null;
     }
   }
+  after(n) {
+    if (this.parentNode) this.parentNode.insertBefore(n, this.nextElementSibling);
+  }
+  get nextElementSibling() {
+    const all = this.parentNode?.children || [];
+    return all[all.indexOf(this) + 1] || null;
+  }
+  replaceChildren(...a) {
+    this.textContent = "";
+    this.append(...a);
+  }
+  cloneNode(deep) {
+    const n = new SmallNode(this.tagName);
+    n.className = this.className; n._t = this._t; n._h = this._h; n._a = { ...this._a }; n.dataset = { ...this.dataset };
+    if (this.id) n.id = this.id;
+    if (deep) for (const c of this.childNodes) n.appendChild(c.cloneNode(true));
+    return n;
+  }
   get textContent() {
     return this._t + this.childNodes.map((n) => n.textContent).join("");
   }
@@ -190,12 +212,15 @@ class SmallNode extends Target {
   }
   removeAttribute(k) {
     delete this._a[k];
+    if (k === "class") this.className = "";
   }
   hasAttribute(k) {
     return k in this._a;
   }
   _m(s) {
     s = s.trim();
+    const not = /^(.+):not\((\.[\w-]+)\)$/.exec(s);
+    if (not) return this._m(not[1]) && !this._m(not[2]);
     const m = /^([a-z0-9]+)?((?:\.[\w-]+)*)$/i.exec(s);
     if (!m) return false;
     if (m[1] && this.tagName !== m[1].toUpperCase()) return false;
@@ -247,6 +272,10 @@ class SmallNode extends Target {
     return [];
   }
   scrollIntoView() {
+  }
+  scrollTo() {
+  }
+  scrollBy() {
   }
   focus() {
     document.activeElement = this;

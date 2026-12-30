@@ -4,6 +4,7 @@
 // and gear legs towards RETRACTED. Fans spin about their local Z (engine axis).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
+import { bindForwardLights } from '../forward-lights.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { cacheRigidParts } from '../static-parts.js';
 import { stowedParts } from '../stowed.js';
@@ -12,6 +13,8 @@ import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 import { nightSkin } from '../night-skin.js';
 import { nightCockpit } from '../cockpit-night.js';
 import { NIGHT, NIGHT_SKIN, cabinWindows } from './night.js';
+import { newWheels, trimWheels, TURNS } from './trim-wheels.js';
+import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -150,7 +153,7 @@ const approach = (cur, target, rate, dt) => cur + Math.max(-rate * dt, Math.min(
 function glowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grd.addColorStop(0, 'rgba(255,255,255,1)');
   grd.addColorStop(0.12, 'rgba(255,255,255,0.85)');
@@ -167,7 +170,7 @@ function blurTexture() {
   // fan blur disc: faint radial streaks, transparent hub
   const c = document.createElement('canvas');
   c.width = c.height = 256;
-  const g = c.getContext('2d');
+  const g = uploadContext(c);
   g.translate(128, 128);
   for (let i = 0; i < 180; i++) {
     const a = (i / 180) * Math.PI * 2;
@@ -400,6 +403,7 @@ export function createRig(gltfScene) {
   spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -6.5, -60));
   root.add(spot);
   root.add(spot.target);
+  const forwardLights = bindForwardLights(spot, true); // wing roots, independent of gear
 
   // ---------------------------------------------------------------- geometry info
   const eye = {
@@ -419,7 +423,7 @@ export function createRig(gltfScene) {
   const levers = {};
   let deck = null;                                         // arms and joined parts of the detailed flight deck
   const hold = { turn: 0, out: 0 };                             // the captain's left hand on the wheel
-  const hand = { gear: null, up: 0, at: 0, off: 0, trim: 0 };   // gear handle and trim wheels, worked out from what they move
+  const hand = { gear: null, up: 0, at: 0, off: 0, trim: newWheels() };   // gear handle and trim wheels, worked out from what they move
   function bindControls() {
     yokes.length = 0;
     for (const s of ['L', 'R']) yokes.push({ col: pivot(`yoke_col_${s}`), wheel: pivot(`yoke_${s}`) });
@@ -541,11 +545,7 @@ export function createRig(gltfScene) {
       if (on) l.s.scale.setScalar(l.size * (0.6 + 0.4 * k));
     }
     if (dark) { dark.skin(!!L.nav, 0, dt); dark.cabin.visible = st.view !== 'cockpit'; }
-    if (L.landing) {                                        // by day as on the A320neo (not brighter than the sun on the runway), at night a beam that shows the runway
-      let top = root; while (top.parent) top = top.parent;
-      const night = top.userData.nightK > 0;                // (src/world-sf/environment.js)
-      spot.intensity = night ? 30000 : 380; spot.decay = night ? 2 : 1.6;
-    } else spot.intensity = 0;
+    forwardLights(v, g);
     setLens('lens_red', L.nav ? 3 : 0);
     setLens('lens_green', L.nav ? 3 : 0);
     setLens('lens_clear', (L.landing || L.taxi || L.nav) ? 3 : 0);
@@ -569,11 +569,8 @@ export function createRig(gltfScene) {
     if (g <= 0 && (hand.off += dt) > 6) hand.up = 0.5;
     hand.at += Math.max(-3 * dt, Math.min(3 * dt, hand.up - hand.at));
     setRot(levers.gear, -hand.at * 90 * D);
-    // Trim wheels. VisualState has no trim, so they follow what trimming answers to, the load on the elevator: as fast as the load
-    // is large, at most the 0.06 a second of assistTrimRate (spec.js), and only to the ends of the range (-1..1). Four turns to
-    // either end (an estimate).
-    if (!v.onGround && Math.abs(elev) > 0.02) hand.trim = Math.max(-1, Math.min(1, hand.trim + Math.max(-0.06, Math.min(0.06, elev * 0.2)) * dt));
-    setRot(levers.trimL, hand.trim * 8 * Math.PI); setRot(levers.trimR, hand.trim * 8 * Math.PI);
+    const turned = trimWheels(hand.trim, v.trim || 0, dt, v.onGround).at * TURNS * 2 * Math.PI;
+    setRot(levers.trimL, turned); setRot(levers.trimR, turned);
     setRot(levers.pedalL, -rud * 13 * D); setRot(levers.pedalR, rud * 13 * D);
     setRot(levers.tiller, -steer * 1.2);
     if (deck && st.view === 'cockpit') deck();

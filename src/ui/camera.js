@@ -3,6 +3,7 @@
 // All smoothing is exponential and frame-rate independent; nothing allocates per frame.
 import * as THREE from 'three';
 import { shared, loadRunways } from './shared.js';
+import { activeMap } from '../maps/index.js';
 import { clamp, damp, smoothstep, DEG, storageGet, storageSet } from './util.js';
 import { CAMERA_ORDER, CAMERA_NAMES, BIRDSEYE_ORIENT } from './camera-modes.js';
 
@@ -97,7 +98,7 @@ export function createCameraRig(camera, dom, world) {
 
   shared.camera = camera;
   shared.cameraMode = mode;
-  loadRunways();
+  let requestedRunways = false;
 
   // ---------- pointer input on the canvas ----------
   let dragging = false, pid = null, lx = 0, ly = 0, sx = 0, sy = 0;
@@ -277,7 +278,10 @@ export function createCameraRig(camera, dom, world) {
     return Math.sin(t * 0.37 + seed) * 0.6 + Math.sin(t * 0.83 + seed * 1.9) * 0.4;
   }
   function airports() {
-    const rw = (world && world.runways) || (globalThis.__game && globalThis.__game.world && globalThis.__game.world.runways) || shared.runways;
+    // The camera is built before the menu has selected a map. The old
+    // eager fallback loaded the Bay even for Istanbul or a World flight.
+    const rw = world?.runways || globalThis.__game?.world?.runways || activeMap().runways || shared.runways;
+    if (!rw && !requestedRunways) { requestedRunways = true; loadRunways(); }
     if (rw && !shared.runways) shared.runways = rw;
     return rw && Array.isArray(rw.airports) ? rw.airports : [];
   }
@@ -321,6 +325,24 @@ export function createCameraRig(camera, dom, world) {
   }
 
   // ---------- chase ----------
+  // The passenger deck is above a usable lane. Bend the follow arm
+  // down under it without changing zoom, its spring length or collision
+  // tests. Manual look fades out this correction instead of snapping.
+  function followUnderpass(from, eye, glance) {
+    const fields = world?.terrain?.fields;
+    if (!fields || glance >= .35) return;
+    for (let i = 0; i < fields.length; i++) {
+      const ceiling = fields[i]?.chaseCeiling;
+      if (!ceiling) continue;
+      const cap = ceiling(from, eye);
+      if (!(cap < eye.y)) continue;
+      const y = cap + (eye.y - cap) * smoothstep(0, .35, glance);
+      const dx = eye.x - from.x, dz = eye.z - from.z, r2 = dx * dx + dz * dz;
+      if (r2 < 1) continue;
+      const scale = Math.sqrt(1 + (eye.y - y) * (eye.y + y - 2 * from.y) / r2);
+      eye.set(from.x + dx * scale, y, from.z + dz * scale);
+    }
+  }
   function updateChase(dt, f) {
     const speed = vel.length();
     tFwd.copy(fwd);
@@ -364,7 +386,11 @@ export function createCameraRig(camera, dom, world) {
     // mouse look-around (springs back when idle) and look-back
     cIdle += dt;
     if (introOn && (dragging || cIdle > 1.6)) introOn = false;
-    if (!dragging && cIdle > 1.6 && !lookBackOn && !held) { cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt); }
+    if (!dragging && cIdle > 1.6 && !lookBackOn && !held) {
+      const turns = Math.PI * 2 * Math.round(cYawT / (Math.PI * 2));   // (once round the aircraft is behind it again: no way back)
+      cYawT -= turns; cYaw -= turns;
+      cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt);
+    }
     const yawGoal = cYawT + (lookBackOn ? Math.PI : aside);
     cYaw += (yawGoal - cYaw) * (snap ? 1 : damp(7, dt));
     cPitch += (cPitchT - cPitch) * (snap ? 1 : damp(7, dt));
@@ -380,6 +406,7 @@ export function createCameraRig(camera, dom, world) {
       off.applyQuaternion(qA);
     }
     pos.copy(P).add(off).add(lag);
+    if (f.onGround && !f.crashed) followUnderpass(P, pos, Math.abs(cPitch) + Math.abs(cYaw));
     armCollide(dt, P, pos);
     clampAboveGround(pos);
     // look-ahead: the view leads into turns (blend of the lagged frame toward the current flight path)

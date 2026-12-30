@@ -8,7 +8,8 @@ the north side is very wide in the west (t down to -1400) but narrows to nothing
          + helicopter hangar, base buildings, main gate on the east fence.
   North: taxiway B (t = -180, s 0..820) with its own connectors, squadron loop with 10 hardened aircraft shelters (HAS)
          and blast walls, fuel farm, ASR radar.
-  Runway: concrete, military markings, BAK-12 arresting cables 457 m from both thresholds, 300 m overruns,
+  Runway: concrete, military markings, BAK-12 arresting cables 457 m from both thresholds, short overruns (75 m at the
+         06 end, where the dike starts at 84 m and the bay at 140 m; 60 m at the 24 end, inside the east fence),
          distance remaining markers, SSALR both ends, PAPIs.
 """
 import math, json, os
@@ -28,12 +29,13 @@ def build(Airport):
         'marking': 'P',
         'leading_zero': True,
         'ends': {
-            '06': {'als': 'SSALR', 'papi': 'L', 'tdz': True, 'blast': 300.0, 'cables': [457.0], 'papi_s': 300.0},
-            '24': {'als': 'SSALR', 'papi': 'L', 'tdz': True, 'blast': 300.0, 'cables': [457.0], 'papi_s': 300.0},
+            '06': {'als': 'SSALR', 'papi': 'L', 'tdz': True, 'blast': 75.0, 'cables': [457.0], 'papi_s': 300.0},
+            '24': {'als': 'SSALR', 'papi': 'L', 'tdz': True, 'blast': 60.0, 'cables': [457.0], 'papi_s': 300.0},
         },
         'radius': 2200,
         'land': Polygon(ALAMEDA).buffer(0),
         'gap_fill': 0,
+        'lead_end': 1.0,      # A1, A5 and B1 join exactly at the runway's ends: no yellow line along the threshold bar
     }
     ap = Airport('KNGZ', cfg)
     rf = ap.rf[0]
@@ -259,7 +261,8 @@ def build(Airport):
 
     # ------------------------------------------------------------ perimeter fence + main gate (east fence, south side)
     # base zone (fence line): keeps the historic NAS Alameda hangars south-east of the runway outside (t > 545, s > 1850)
-    zone = land.intersection(unary_union([rect(-900.0, 1850.0, -2000.0, 700.0), rect(1850.0, 2790.0, -2000.0, 545.0)]))
+    # (the two parts overlap by a metre: only touching, rounding kept them apart and each got its own fence, right across the runway)
+    zone = land.intersection(unary_union([rect(-900.0, 1850.0, -2000.0, 700.0), rect(1849.0, 2790.0, -2000.0, 545.0)]))
     fence = zone.buffer(-15.0)
     gx, gz = P(2790.0 - 15.0, 420.0)
     ap.lines_extra['fence'] = [[rel(x, z) for x, z in r.coords] for p in polys_of(fence) for r in [p.exterior]]

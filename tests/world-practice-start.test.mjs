@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { practiceStart } from '../src/maps/world/approach-clearance.js';
+const start={final:true,finalAxis:{dx:0,dz:1,slope:.052},x:0,z:-9000,altitude:985};
+const flat={getHeight:()=>500,levelAt:()=>2};
+assert.equal(practiceStart(start,flat),start);
+const shoulder=practiceStart(start,{...flat,getHeight:(x,z)=> x>30&&z< -8200?1150:500});
+assert.equal(shoulder.z,-7500);
+assert.equal(shoulder.altitude,907);
+assert.equal(practiceStart(start,{...flat,levelAt:()=>0}).z,-7000);
+assert.equal(practiceStart(start,{...flat,getHeight:()=>1500}).altitude,1755);
+assert.equal(start.z,-9000);
+console.log('PASS final practice, clear centreline, wing obstruction, missing DEM and blocked corridor');

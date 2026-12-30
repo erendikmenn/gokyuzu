@@ -287,6 +287,11 @@ The three models and their textures are procedural. The local QA contact sheets 
 
 ## ElevenLabs sounds
 
+The English ground control, pilot and tower game dialogue in `src/audio/atc-*-bank.js`
+uses original scripts rendered with the stock George, Brian and Matilda voices at elevenlabs.io.
+Airfield, runway, stand and direction fragments are assembled locally at play time.
+The messages are for this simulation and have no operational use.
+
 Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
 warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`) use ElevenLabs' premade stock voices, İstanbul's
 (`assets/audio/radio_ist/`: Turkish controllers and pilots speaking English with a Turkish accent) fictional voices made

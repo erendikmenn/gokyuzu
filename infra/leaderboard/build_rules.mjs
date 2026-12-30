@@ -57,6 +57,8 @@ function starList(m) {
 const ffLandingStars = (c) => (c.stars === 'landing' && c.kind !== 'series' && c.kind !== 'daily-land' ? landingBoardStars(c) : null);
 
 const warnings = new Set();
+/** A catalog that does not load: rules without it would have the server refuse every score of its boards. The old file stays, setup.py stops here. */
+function broken(why) { console.error(`build_rules: ${why}; ${OUT.pathname} is left as it was, nothing is sent`); process.exit(1); }
 const missions = {};
 const DAY0 = Date.UTC(2026, 8, 1);
 const counts = [];
@@ -66,8 +68,7 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
   try {
     catalog = await import(catalogPath);
   } catch (e) {
-    console.error(`build_rules: ${catalogPath} not usable (${e.message}); ${name} skipped`);
-    return false;
+    return broken(`${catalogPath} not usable (${e.message})`);
   }
   const { MISSIONS, buildMission } = catalog;
   for (const def of MISSIONS) {
@@ -115,7 +116,7 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
       if (old && !missions[old]) missions[old] = { ...missions[c.board], archived: true };
     }
   } catch (e) {
-    console.error(`build_rules: ${challengesPath} not usable (${e.message}); no ${name} free-flight boards`);
+    return broken(`${challengesPath} not usable (${e.message})`);
   }
   // landing challenges (every map): İniş serisi, Günün inişi (daily boards only)
   let landing = [];
@@ -133,13 +134,11 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
       };
     }
   } catch (e) {
-    console.error(`build_rules: landing challenges not usable (${e.message}); no ${name} landing boards`);
+    return broken(`landing challenges of ${name} not usable (${e.message})`);
   }
   counts.push(`${name}: ${MISSIONS.length} missions + ${challenges.length + landing.length} free-flight boards`);
-  return true;
 }
-const sfOk = await addMap('San Francisco', 'sf', '../../src/missions/catalog.js', '../../src/missions/challenges.js');
-if (!sfOk) { console.error(`build_rules: keeping ${OUT.pathname}`); process.exit(0); }
+await addMap('San Francisco', 'sf', '../../src/missions/catalog.js', '../../src/missions/challenges.js');
 await addMap('İstanbul', 'ist', '../../src/missions/ist/catalog.js', '../../src/missions/ist/challenges.js');
 const rules = {
   source: `${counts.join('; ')} (src/missions/catalog.js, challenges.js, landing-challenges.js, ist/catalog.js, ist/challenges.js) via infra/leaderboard/build_rules.mjs`,

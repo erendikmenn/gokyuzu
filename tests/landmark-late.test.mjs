@@ -19,14 +19,16 @@ function model(anchored, plain) {   // plain: without textures, as the far LODs 
 }
 const AT = { x: 5000, z: -3000 }, NEAR = [AT.x, 60, AT.z + 100], FAR = [AT.x, 60, AT.z + 7000], MID = [AT.x, 60, AT.z + 4500];
 const tick = () => new Promise((r) => setTimeout(r, 2));
-async function world({ shadows, anchored = false, instances = null, far = false }) {   // far: a third LOD, drawn by the far batch, that waits from the start
+async function world({ shadows, anchored = false, instances = null, far = false, twin = false, playable = false }) {   // far: a third LOD, drawn by the far batch, that waits from the start
+  const made = {};   // (twin: a second landmark on the same model, which the loader keeps)
   let level = 1, ground = () => 10, hold = far; const gate = [], cam = new THREE.PerspectiveCamera(), scene = new THREE.Scene();
   const def = { id: 'x', name: 'X', heading: 0.3, origin: AT, base: 'terrain', anchored, instances, footprint: [[0, 0]], bounds: { min: [-10, 0, -10], max: [90, 12, 10] }, collision: [], lights: [], lods: far ? [{ url: 'l0', dist: 1500 }, { url: 'l1', dist: 3000 }, { url: 'l2', dist: 99999 }] : [{ url: 'l0', dist: 1500 }, { url: 'l1', dist: 99999 }] };
   const lm = await createLandmarks({
     scene, focus: { x: 0, z: 0 }, quality: { id: shadows ? 'high' : 'low', shadows, landmarkLodScale: 1 },
     renderer: { isWebGLRenderer: true, shadowMap: { enabled: true, render() {} }, domElement: { height: 900 }, capabilities: {}, extensions: { has: () => far } },
     terrain: { getHeight: (x, z) => ground(x, z), isWater: () => false, levelAt: () => level },
-    loader: { loadJSON: async () => structuredClone({ landmarks: [def] }), loadGLTF: async (url) => ({ scene: model(anchored, url === 'l2') }) },
+    loader: { loadJSON: async () => structuredClone({ landmarks: twin ? [def, { ...def, id: 'y', name: 'Y' }] : [def] }), loadGLTF: async (url) => (twin ? (made[url] ??= { scene: model(anchored, false) }) : { scene: model(anchored, url === 'l2') }) },
+    playable,
     precompile: (o) => (hold ? new Promise((r) => gate.push(() => r(o))) : Promise.resolve(o)),
   });
   scene.add(lm.object);
@@ -87,5 +89,20 @@ const HIGH = { id: 'high', shadows: true, landmarkLodScale: 1 }, LOW = { ...HIGH
   const P = batch?.geometry.attributes.position, M = new THREE.Matrix4(), v = new THREE.Vector3(), tops = new Set();
   if (batch) { batch.getMatrixAt(0, M); const r = batch.getGeometryRangeAt(0); for (let i = r.vertexStart; i < r.vertexStart + r.vertexCount; i++) tops.add(Math.round(v.fromBufferAttribute(P, i).applyMatrix4(M).y)); }
   check('far LOD that waited: the far batch draws it at the new heights', waits && [...tops].sort((a, b) => a - b).join(' ') === '8 14 18 24', [...tops].sort((a, b) => a - b).join(' '));
+}
+{
+  // in flight an LOD is built over several frames (src/core/slices.js); here every look at the clock is 10 ms later: a frame at every place to stop (these sheds: one each, before the shadow copy is used)
+  const real = performance.now;
+  let t = 0, frames = 0; performance.now = () => (t += 10); globalThis.requestAnimationFrame = (f) => { frames++; setTimeout(f, 0); };
+  try {
+    const w = await world({ shadows: true, anchored: true, twin: true, playable: true }); await w.fly(FAR);
+    const [x, y] = w.lm.items; frames = 0;
+    for (let k = 0; k < 200 && !(x.lods[0] && y.lods[0]); k++) { await w.fly(NEAR, 0.05); if (k === 0) w.finer((px) => (px > AT.x + 20 ? 16 : 10)); }
+    await w.fly(NEAR, 8);
+    const look = (it) => { const src = []; let px = null; it.lods[0].traverse((m) => { if (m.userData.shadowProxy) px = px ? 'two' : m; else if (m.isMesh) src.push(m); }); return { src, px }; }, a = look(x), b = look(y);
+    check('in flight: built over several frames', frames >= 2, `${frames} frames`);
+    check('two landmarks on one model: each its own, whole, with one proxy', x.lods[0] !== y.lods[0] && [a, b].every(({ src, px }) => src.length === 3 && px?.castShadow && src.every((m) => !m.castShadow && m.receiveShadow)), [a, b].map(({ src, px }) => `${src.length}/${px?.name}`).join(' '));
+    check('... and on the ground that came meanwhile, shadows too', [a, b].every(({ src, px }) => src.map((m) => lowest(m)).join(' ') === '8 14 14' && lowest(px) === 8), [a, b].map(({ src }) => src.map((m) => lowest(m)).join(' ')).join(' | '));
+  } finally { performance.now = real; delete globalThis.requestAnimationFrame; }
 }
 process.exit(failed ? 1 : 0);

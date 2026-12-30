@@ -3,29 +3,23 @@
 // its footprint anchor at ground level; at runtime each node is dropped on the terrain, then all meshes are merged per
 // material (few draw calls). Night: window materials (userData / name containing "glass" or "win") glow.
 import * as THREE from 'three';
+import { optionalAirportManifest } from './airport-manifest.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
-import { proxyCaster, proxyGeometry, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
+import { proxyCaster, proxyGeometrySteps, proxiesSupported, shadowSideOf } from '../core/shadow-proxy.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { drain, inSlices } from '../core/slices.js';
 
-let manifestP = null;
-export function assetManifest(loader) {
-  if (!manifestP) {
-    manifestP = loader.loadJSON(airportFiles.base + 'manifest.json').catch((e) => {
-      if (isNetworkError(e)) { manifestP = null; throw e; }   // connection lost: asked again by the next caller
-      return {};                                              // not built: fallback extrusions
-    });
-  }
-  return manifestP;
+export function assetManifest(loader, base = airportFiles.base) {
+  return optionalAirportManifest(loader, base);
 }
 
 /** again: the field may be unloaded and come back (its GLB is not kept in the loader's cache then). pause: waits for the next frame: in one
  *  go İstanbul's terminals took 46-69 ms, just after the start. */
 export async function loadBuildings(meta, ctx, { again = false, pause = async () => {} } = {}) {
   const icao = meta.icao.toLowerCase();
-  const man = await assetManifest(ctx.loader);
+  const base = ctx.assets ? ctx.assets + 'airports/' : airportFiles.base;
+  const man = await assetManifest(ctx.loader, base);
   const file = man.buildings && man.buildings[icao];
   const root = new THREE.Group();
   root.name = `apt-buildings-${meta.icao}`;
@@ -34,7 +28,7 @@ export async function loadBuildings(meta, ctx, { again = false, pause = async ()
   let emissive = [];
   const drapeGroups = [], textures = new Set();
   if (file) {
-    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file, { cache: !again, pause });
+    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || base) + file, { cache: !again, pause });
     const casters = [];
     await pause();
     const merged = await inSlices(mergeSteps(gltf.scene, meta, ctx, { groups: drapeGroups, casters }), pause);
@@ -56,6 +50,21 @@ export async function loadBuildings(meta, ctx, { again = false, pause = async ()
  *  whose triangles the caller sorts (caster-batch.js recut); without it that is done here. */
 export const groundAndMerge = (scene, meta, ctx, how) => drain(mergeSteps(scene, meta, ctx, how));
 
+// Shorten an occupied arm to its parked length when the parked plane
+// is replaced by the player. The outer 2.5 m on each end are rigid:
+// keep the surveyed pivot, cabin, wheels and bellows at their own size.
+// Only alter the private batch copy, never cached GLB vertices.
+export function retractTunnel(geometry, {rx,rz,dx,dz,length}) {
+  const p=geometry.attributes.position, scale=1/Math.hypot(dx,dz);
+  for (let i=0; i<p.count; i++) {
+    const x=p.getX(i), z=p.getZ(i);
+    const along=((x-rx)*dx+(z-rz)*dz)*scale;
+    const t=Math.min(1,Math.max(0,(along-2.5)/(length-5)));
+    p.setX(i,x-dx*t);
+    p.setZ(i,z-dz*t);
+  }
+}
+
 /** groundAndMerge as a generator (slices.js): stops after every building and every material. */
 export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null, casters = null, proxy = shadowProxyOn() } = {}) {
   const [ox, oz] = meta.origin;
@@ -64,6 +73,7 @@ export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null
   const nodeInfo = [];
   for (const node of scene.children.slice()) {
     const ax = node.position.x, az = node.position.z;
+    const arm = node.name.startsWith('jetbridge_') && meta.jetbridges?.[Number(node.name.slice(10))]?.retract;
     const g = ctx.terrain.getHeight(ax + ox, az + oz);
     node.position.y += g;
     node.updateMatrixWorld(true);
@@ -73,6 +83,7 @@ export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       let geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      if (arm) retractTunnel(geo,arm);
       if (Array.isArray(o.material)) {
         // split multi-material meshes by group
         for (const grp of geo.groups) {
@@ -117,7 +128,7 @@ export function* mergeSteps(scene, meta, ctx, { castShadow = true, groups = null
   for (const [side, list] of bySide) {
     if (list.length < 2) continue;
     if (!proxiesSupported(ctx.renderer)) break;   // (node path: the meshes keep casting, no geometry copy)
-    const geo = proxyGeometry(list.map((c) => c.mesh.geometry));
+    const geo = yield* proxyGeometrySteps(list.map((c) => c.mesh.geometry));
     yield;
     const p = casterProxy(ctx.renderer, geo, side);
     if (!p) break;   // (node path: the meshes keep casting)
@@ -202,8 +213,8 @@ function fallbackExtrusions(meta, ctx) {
   const [ox, oz] = meta.origin;
   const groups = new Map();
   for (const b of meta.buildings || []) {
-    const g = ctx.terrain.getHeight(b.anchor[0] + ox, b.anchor[1] + oz);
-    const geo = extrude(b.poly, b.holes || [], g + (b.minh || 0) - (b.minh ? 0 : 2), g + b.h);
+    const g = ctx.terrain.getHeight(b.anchor[0] + ox, b.anchor[1] + oz) + (b.lift || 0);
+    const geo = extrude(b.poly, b.holes || [], g + (b.minh || 0) - (b.minh ? 0 : 2 + (b.lift || 0)), g + b.h);
     if (!geo) continue;
     const col = COLORS[b.kind] || 0xbbbbbb;
     if (!groups.has(col)) groups.set(col, []);

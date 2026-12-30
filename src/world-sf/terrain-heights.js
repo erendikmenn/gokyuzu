@@ -53,3 +53,39 @@ export function heightFileOf(hf, L, i, j) {
   const g = hf.group, gi = i >> g, gj = j >> g;
   return { path: `${hf.dir}/${L}/${gi}_${gj}.bin`, key: ((j - (gj << g)) << 8) | (i - (gi << g)) };
 }
+
+/**
+ * A height packet contains four children. Pinned fields and the camera can
+ * request them several hundred tiles apart. Retain recently inflated packets
+ * by byte size. Pending requests must survive LRU pressure, even on a phone.
+ * Each decodeTile still returns an independent, transferable buffer.
+ */
+export function heightPackets(load, budget) {
+  const active = new Map(), recent = new Map();
+  let bytes = 0;
+  function get(path) {
+    const hot = recent.get(path);
+    if (hot) {
+      recent.delete(path);
+      recent.set(path, hot);
+      return Promise.resolve(hot);
+    }
+    if (active.has(path)) return active.get(path);
+    const pending = load(path).then((buffer) => {
+      const group = { bytes: new Uint8Array(buffer), tiles: parseHeightFile(buffer) };
+      if (active.get(path) === pending && buffer.byteLength <= budget) {
+        bytes += buffer.byteLength;
+        recent.set(path, group);
+        while (bytes > budget) {
+          const first = recent.keys().next().value;
+          bytes -= recent.get(first).bytes.byteLength;
+          recent.delete(first);
+        }
+      }
+      return group;
+    }).finally(() => { if (active.get(path) === pending) active.delete(path); });
+    active.set(path, pending);
+    return pending;
+  }
+  return { get, clear() { recent.clear(); active.clear(); bytes = 0; } };
+}

@@ -21,7 +21,7 @@ import { el, keyChips, richText, pressKey, storageGet, storageSet, clamp, wrap18
 import { keySet, essentialKeys } from './tutorial-keys.js';
 import { pickScenario } from './tutorial-steps.js';
 import { createHints, explainCrash } from './hints.js';
-import { createAssistHud, missionStays } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
+import { createAssistHud, groundTask, missionStays } from './assist-hud.js';   // assisted flight: guidance + the setting → flight.setAssist
 import { AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { loadSettings } from '../core/settings.js';
@@ -131,6 +131,12 @@ const CSS = `
 .gkt-f1.on { opacity: 1; visibility: visible; transform: none; transition: opacity .3s ease, transform .35s cubic-bezier(.2, .9, .3, 1.3), color .15s ease; }
 .gkt-f1:hover { color: var(--gk-fg); }
 .gkt-f1 kbd.gk-kbd { font-size: calc(11.5px * var(--ts)); padding: 2px 6px; }
+/* Leave room for the autopilot readout while keeping the F1 button's
+   accessible name and hit area in the cockpit. */
+@media (max-width: 470px) {
+  .gkt-cockpit .gkt-f1 { min-width:44px; justify-content:center; padding-inline:5px; }
+  .gkt-cockpit .gkt-f1 span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+}
 .gkt-f1:focus-visible { outline: 2px solid var(--gk-teal); outline-offset: 2px; }
 @media (max-width: 720px) { .gkt-kc-grid { grid-template-columns: repeat(2, 1fr); } }
 
@@ -336,7 +342,8 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     if (chipKeys) chipKeys.remove();
     chipKeys = keyChips(chipBox, st.keys(k, c));
     // touch hook (src/ui/touch.js): the on-screen controls named on the card pulse
-    shared.tutorialChips = [...chipKeys.querySelectorAll('kbd')].map((x) => x.textContent).join('|');
+    tut.chips = [...chipKeys.querySelectorAll('kbd')].map((x) => x.textContent).join('|');
+    shared.tutorialChips = c.servicing ? '' : tut.chips;
     titleEl.textContent = st.title(k, c, tut.phase);
     lessonTitle.textContent = titleEl.textContent;
     summary.setAttribute('aria-label', lessonNo.textContent + ' · ' + lessonTitle.textContent);
@@ -502,7 +509,13 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     c.sinkFpm = -(f.verticalSpeed || 0) * 196.85;
     c.airborne = !f.onGround && f.agl > 3;
     c.assistOn = !!(f.assist && f.assist.on);   // assisted flight (src/flight/assist.js): the hints its cues replace stay quiet
-    c.stay = !f.assist?.on && f.onGround && missionStays();
+    const ops = globalThis.__game?.groundOps;
+    const servicing = f.onGround && (!!hud?.groundGuidance || !!ops?.active || (!!ops?.manualTaxi && !c.assistOn && c.lever <= .5));
+    if (servicing !== c.servicing) {
+      c.servicing = servicing;
+      if (tut.active) shared.tutorialChips = servicing ? '' : tut.chips;
+    }
+    c.stay = servicing || (f.onGround && (groundTask() || missionStays()));
     c.turned = c.base.hdg0 == null ? 0 : Math.abs(wrap180((f.heading || 0) - c.base.hdg0));
     if (f.vSpeeds && f.vSpeeds.vr > 0) {
       c.vr = Math.round(f.vSpeeds.vr * KT);
@@ -520,7 +533,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
       if (stack.animate) stack.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
       syncBottom();
     }
-    const hide = paused || (shared.modalOpen || 0) > 0;
+    const hide = paused || c.servicing || (shared.modalOpen || 0) > 0;
     if (hide !== hideOn) { hideOn = hide; toggle(root, 'gkt-hide', hide); }
     if (crashed !== crashOn) { crashOn = crashed; toggle(root, 'gkt-crash', crashed); }
     const showF1 = f1On && started && !tut.active && !key.active && !key.shrinking && !hudOff;
@@ -561,13 +574,16 @@ export function createOnboarding(container, { input = null, hud = null, restart 
       scenario = pickScenario(c.cat, sp, flight, { assist: assistHud.on });
       tut.steps = scenario.steps;
       started = true;
+      // the F1 help offers "Eğitimi yeniden başlat" (src/ui/hud.js) where there is a lesson to start: not over a mission, nor in a duel or a
+      // resumed flight (no begin())
+      if (hud && hud.setTutorialRestart) hud.setTutorialRestart(sp && sp.mission ? null : () => api.restart());
       hints.begin(c.cat);
       hints.setEnabled(enabled);
       device = deviceKind();
       c.k = keySet(device, c.cat);
       shared.keyDevice = device;       // crash tips on the HUD use the same labels
       c.f = flight || null;
-      const onFinal = !!(sp && sp.altitude != null && c.cat === 'airliner' && flight && flight.gearHandleDown);
+      const onFinal = sp?.altitude != null && c.cat === 'airliner' && !flight?.onGround && flight?.gearHandleDown;
       if (enabled && !tutorialStatus(c.cat)) { startTutorial(false); return true; }
       if (enabled) showKeyCard(); else setF1(true);
       if (hud) hud.showMessage(onFinal ? `Takım ve flaplar iniş konumunda · ${c.k.label('autopilot')}: otomatik ILS inişi` : 'İyi uçuşlar!', onFinal ? 4000 : 2000);
@@ -592,8 +608,9 @@ export function createOnboarding(container, { input = null, hud = null, restart 
         }
       }
       if (!paused && !crashed && !((shared.modalOpen || 0) > 0)) {
-        if (tut.active) tickTutorial(dt);
-        if (key.active && (key.t -= dt) <= 0) shrinkKeyCard();
+        // The taxi driver can move the throttle while a takeoff lesson waits.
+        if (tut.active && !c.servicing) tickTutorial(dt);
+        if (key.active && !c.servicing && (key.t -= dt) <= 0) shrinkKeyCard();
         hints.update(dt, c);
       } else hints.update(0, null);
       applyVisibility();
@@ -653,7 +670,5 @@ export function createOnboarding(container, { input = null, hud = null, restart 
       };
     },
   };
-  // the F1 help overlay offers "Eğitimi yeniden başlat" (src/ui/hud.js)
-  if (hud && hud.setTutorialRestart) hud.setTutorialRestart(() => api.restart());
   return api;
 }

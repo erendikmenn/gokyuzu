@@ -262,10 +262,10 @@ export async function settle(page, { minMs = 3000, maxMs = 30000, quietMs = 1500
         const inTol = d.filter((x) => Math.abs(x - med) <= tol * med).length;
         draws = { ok: d.length >= 3 && inTol >= 0.9 * d.length, n: d.length, median: med, min: d.length ? Math.min(...d) : null, max: d.length ? Math.max(...d) : null };
       }
-      return { tIn: ts.inflight || 0, tPend: ts.pending || 0, tLoaded: ts.loaded, tTex: ts.textures, cQ: cs.queued || 0, cA: cs.active || 0, cLoaded: cs.loaded, trees: JSON.stringify(cs.trees || null), tex: i.textures, geo: i.geometries, draws };
+      return { tIn: ts.inflight || 0, tPend: ts.pending || 0, tLoaded: ts.loaded, tTex: ts.textures, cQ: cs.queued || 0, cA: cs.active || 0, cP: cs.placing || 0, cLoaded: cs.loaded, trees: JSON.stringify(cs.trees || null), tex: i.textures, geo: i.geometries, draws };
     }, [drawsMs, drawsTol, pt0]);
     const sig = `${st.tLoaded}|${st.tTex}|${st.cLoaded}|${st.trees}|${st.tex}|${st.geo}`;   // trees: instance counts per species/tile
-    const busy = st.tIn + st.tPend + st.cQ + st.cA > 0 || (st.draws && !st.draws.ok);
+    const busy = st.tIn + st.tPend + st.cQ + st.cA + st.cP > 0 || (st.draws && !st.draws.ok);
     if (sig !== lastSig || busy) { lastSig = sig; quietSince = Date.now(); }
     if (Date.now() - t0 >= minMs && Date.now() - quietSince >= quietMs) return { ms: Date.now() - t0, idle: true, stats: st };
     await sleep(250);

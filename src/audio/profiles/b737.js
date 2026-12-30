@@ -1,7 +1,7 @@
 // Boeing 737-800 (2 × CFM56-7B26) sound profile: the classic buzz-saw on takeoff, stick shaker, clacker, horns.
 import { airframeLayers, COMMON_SHOTS, GEAR_SHOTS } from './common.js';
 import { boeing737, egpws } from '../alertlogic.js';
-import { airlinerEngineLayers } from './a320neo.js';
+import { narrowbodyEngineLayers } from './a320neo.js';
 import { db } from '../util.js';
 
 export default {
@@ -15,7 +15,7 @@ export default {
   interior: { lp: 750, q: 0.5, engineDb: 1 },
   exteriorDb: -2.5,
   layers: [
-    ...airlinerEngineLayers('b737', { fanDb: 0, buzzDb: -2 }),
+    ...narrowbodyEngineLayers('b737', { fanDb: 0, buzzDb: -2 }),
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -3, windLp: 1000, windLpSlope: 20, flapMotor: 'flap_boeing',
       flapMotorDb: -16, flapMotorExtDb: -7, avionicsDb: -14, transonicBuffet: 0.3, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -15, rollDb: -12,
       gearDragDb: -3, buffetDb: -3 }),

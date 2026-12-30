@@ -219,7 +219,7 @@ def upper(side, L):
 def zipper(p, cloth, path, lift, r=0.0030):
     """`lift` over the cut of the cloth, or the height of the pocket it is sewn on: lift(angle, y)."""
     if callable(lift):
-        on, lift = lift, lambda a, y: on(a, y) + 0.0006
+        on, lift = lift, lambda a, y: on(a, y) + 0.0030                # (the pocket's flat facets rise above its curve: the zip sank into them)
     else:
         flat, lift = lift, lambda a, y: flat
     (a0, y0), (a1, y1) = path

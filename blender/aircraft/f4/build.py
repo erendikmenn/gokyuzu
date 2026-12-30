@@ -9,6 +9,7 @@ Stages so far:
   --bake      unwrap and bake the atlas (skipped when the geometry has not changed; --force)
   --export    f4.glb; --lod  f4_lod.glb (both need textures.py after the bake)
   --cockpit   f4_cockpit.glb (cockpit.py; needs cockpit_art.py)
+  --crew F    only the pilot, shaded in the cockpit file F, to renders/aircraft/f4/crew.glb
   --thumb     menu pictures of the paints (names: comma list) into renders/aircraft/f4/: thumb_<id>.jpg, thumb.jpg for the plain greys
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
@@ -284,3 +285,6 @@ if __name__ == '__main__':
     if 'cockpit' in o:
         import cockpit
         cockpit.build(os.path.join(A, 'f4_cockpit.glb'))
+    if 'crew' in o:
+        import cockpit
+        cockpit.crew_alone(os.path.join(util.REPO, 'renders', 'aircraft', 'f4', 'crew.glb'), os.path.abspath(o['crew']))

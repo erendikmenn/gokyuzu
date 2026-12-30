@@ -1,4 +1,4 @@
-// Navigation map (J or a click on the minimap): a large north-up map over the running game — the player keeps flying —
+// Navigation map (J or a click on the minimap): a large grid-aligned map over the running game — the player keeps flying —
 // with pan (drag), zoom (wheel / pinch / buttons), the aircraft, its track trail, airports with their real runways
 // (data/sf/runways.json incl. KNGZ), landmarks, bridges, scale bars, and route planning on the shared Route
 // (src/nav/route.js) that the autopilot flies (LNAV):
@@ -22,9 +22,12 @@ import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
-import { drawRoute, drawAircraft, drawTrail, fmtFt } from './map-draw.js';
+import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
-import { chartOffset, followCentre, mapBacking } from './map-backing.js';
+import { createChartPages, surveyFrame } from './chart-pages.js';
+import { createChartFrame } from './chart-frame.js';
+import { chartAirports, chartAirportCenter, chartOccupied } from './chart-symbols.js';
+import { chartOffset, coversChart, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
 import { landedFields, countFields } from '../retention/airfields.js';
 
@@ -39,6 +42,12 @@ const CENTER = [[0, 0]], SIDES = [[7, 0], [-7, 0]];
 const HUB_SLOTS = [
   ...[0, -26, 26, -44, 44].flatMap(dy => [[0, dy], [-20, dy], [20, dy]]),
   ...[0, -26, 26].flatMap(dy => [[-36, dy], [36, dy]]),
+];
+// The airport anchor is placed 26px above its field. Try both
+// sides and an equally close spot below before sending a code north.
+const FIELD_SLOTS = [
+  [0, 0], [0, 52], [0, -8], [0, -14], [-20, 26], [20, 26],
+  [-20, 52], [20, 52], ...HUB_SLOTS.slice(1),
 ];
 const MAJOR_LANDMARKS = ['golden_gate_bridge', 'alcatraz', 'salesforce_tower', 'sutro_tower', 'coit_tower', 'bay_bridge_west'];
 const ICON = {
@@ -58,6 +67,22 @@ const CSS = `
 .gkn { position: absolute; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .22s ease, visibility 0s linear .22s;
   font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; --gkn-mag: #ff6ee7; }
 .gkn.open { opacity: 1; visibility: visible; transition: opacity .18s ease; }
+.gkh .gkn.open ~ .gkh-toast {
+  top: var(--chart-msg-y) !important; left: var(--chart-msg-x); translate: none;
+  box-sizing: border-box; max-width: min(650px, var(--chart-msg-w)); padding: 8px 14px;
+  font-size: clamp(13px, 1.6vw, 18px); overflow-wrap: anywhere;
+  background-color: rgba(6, 12, 20, .85);
+}
+/* Very short charts cannot spare half the route for a takeoff
+   message. Borrow the title only, never cover a flight warning. */
+.gkh:has(> .gkh-toast.show:not([hidden])) .gkn.open .gkn-head.gkn-notice:not(.has-warning) .gkn-title {
+  visibility: hidden;
+}
+.gkh .gkn.open:has(.gkn-head.gkn-notice:not(.has-warning)) ~ .gkh-toast {
+  top: var(--chart-note-y) !important; left: var(--chart-note-x); translate: 0 -50%;
+  max-width: var(--chart-note-w); padding: 3px 6px; border: 0; border-radius: 8px;
+  font-size: clamp(12px, calc(.052 * var(--chart-note-w)), 15px); line-height: 1.16; box-shadow: none;
+}
 .gkn-scrim { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(3, 8, 16, .34), rgba(2, 6, 12, .6)); }
 .gkn-win { position: absolute; left: max(16px, 2.2vw); right: max(16px, 2.2vw); top: max(14px, 2.6vh); bottom: max(14px, 2.6vh);
   max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; pointer-events: auto; overflow: hidden;
@@ -108,6 +133,7 @@ const CSS = `
 .gkn-hint { position: absolute; left: 0; bottom: 0; right: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; pointer-events: none; padding: 16px 14px 9px;
   background: linear-gradient(180deg, rgba(4, 9, 18, 0), rgba(4, 9, 18, .62));
   font-size: 11.5px; font-weight: 600; color: rgba(220, 232, 248, .62); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.gkn-hint.gkn-overstrip { background: linear-gradient(180deg, rgba(4,9,18,0), rgba(4,9,18,.8) 52%, rgba(4,9,18,.88)); }
 .gkn-hint b { color: rgba(240, 246, 255, .92); font-weight: 750; }
 .gkn-cur { position: absolute; left: 12px; top: 12px; padding: 5px 9px; border-radius: 8px; background: rgba(8, 14, 26, .72); pointer-events: none;
   font: 650 11.5px var(--gk-mono); color: rgba(236, 244, 255, .85); opacity: 0; transition: opacity .15s; }
@@ -208,6 +234,9 @@ const CSS = `
   .gkn-hint { display: none; }
 }
 @media (max-height: 560px) { .gkn-hint { display: none; } }
+@media (max-width: 380px) {
+  .gkn-title small:not(.gkn-been) { display: none; }
+}
 /* The phone panel has one scroll surface. On short screens the header,
    defaults and actions alone can be taller than the entire available space. */
 @media (max-width: 860px), (max-height: 560px) {
@@ -238,6 +267,23 @@ const CSS = `
     flex: 0 0 clamp(218px, 39vw, 296px); max-height: none;
     border-top: 0; border-left: 1px solid rgba(255, 255, 255, .09); }
   .gkn-ctl { right: 8px; top: 8px; gap: 5px; }
+}
+@media (max-width: 650px) and (max-height: 560px) {
+  /* Keep one continuous title slot next to the controls. */
+  .gkn-head .gkn-ctl { margin-left: auto; }
+}
+@media (max-width: 560px) and (max-height: 560px) {
+  .gkn-head { gap: 8px; padding-inline: 10px; }
+  .gkh .gkn.open:has(.gkn-head.gkn-notice:not(.has-warning)) ~ .gkh-toast { padding-block: 1px; line-height: 1.12; }
+  .gkn-head:has(.gkn-ctl) .gkn-title small:not(.gkn-been) { display: none; }
+}
+/* The narrowest strip still has a full-size close target and
+   accessible text, showing just its cross beside the four map buttons. */
+@media (max-width: 499px) and (orientation: landscape) {
+  .gkn-head .gkn-ctl { gap: 2px; }
+  .gkn-head .gkn-ctl hr { display: none; }
+  .gkn-head:has(.gkn-ctl) .gkn-x kbd { display: none; }
+  .gkn-head:has(.gkn-ctl) .gkn-x { font-size: 0; gap: 0; width: 42px; min-height: 40px; padding: 0; justify-content: center; }
 }
 @media (orientation: landscape) and (max-height: 282px) {
   .gkn-map > .gkn-ctl { display: grid; grid-template-columns: auto auto; }
@@ -313,16 +359,113 @@ export function createNavMap({ hud, route }) {
   let refuel = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
-  let fitted = null, headerControls = false;
+  let fitted = null, headerControls = false, useSheet = true;
+  let controlRight = 58, controlBottom = 202;
+  const frame = createChartFrame();
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
+  const navHeading=(degrees,p)=>pad3(degrees+(world?.runways?.headingOffset?.(p.x,p.z)||0));
+  let localChart, localImage, overview, wideSheet, wideImage, requestedWide, reopened=false;
+  const airportInfo = code => localChart?.airportNames?.[code] || AIRPORTS[code];
+  function cancelWide(){
+    if (requestedWide?.cancel?.()) requestedWide = null;
+  }
+  function wideLayer(){
+    if(!isOpen || !world?.terrain?.chartAround || view.s<.0015)return cancelWide();
+    const at=world.terrain.chartAround({x:view.cx,z:view.cz});
+    if(requestedWide===at)return;
+    requestedWide=at;
+    loadBayMap(at.image).then(image=>{
+      if(image && requestedWide===at){
+        wideSheet=at;wideImage=image;chartRevision++;dirty=true;
+      }
+    });
+  }
+  function currentCharts(){
+    const point = flight?.position;
+    const chart = point && world?.terrain?.chartAt?.(point);
+    const changed=chart!==localChart;
+    // The HUD can already own a partial sheet for a region entered with J closed.
+    const repair=reopened && chart?.reopen?.();
+    // All HUD pages may have failed after opening. There is then no
+    // partial canvas to return, but the same single retry still applies.
+    const retryEmpty=reopened && chart?.geo && !localImage && !chart.imagePending;
+    // An already pending HUD read can reveal gaps later. Its completion
+    // marks the chart dirty. Keep this opening's repair for that draw,
+    // consuming it before J starts any read of its own.
+    reopened=!!(reopened && chart?.imagePending);
+    if(changed) {
+      localImage?.cancel?.();
+      if(!chart?.geo)survey.close();
+      localChart=chart;
+      localImage=repair || null;
+      tiles.setWorld(chart || world);
+      chartRevision++;
+    }
+    if(chart && (changed || repair || retryEmpty)) loadBayMap(chart.image).then(img=>{
+      if(localChart===chart) { localImage=img; sourceChart=null; chartRevision++; dirty=true; }
+    });
+  }
+  // Feather only the J overlay, never the original menu or navigation
+  // assets. Cache one masked image while zooming; no per-frame readbacks.
+  let blended,sourceChart;
+  function edgeBlend(img){
+    if(sourceChart===img)return blended;
+    const layer=document.createElement('canvas');
+    const w=layer.width=img.width, h=layer.height=img.height;
+    const g=layer.getContext('2d');
+    g.drawImage(img,0,0);
+    g.globalCompositeOperation='destination-in';
+    for(const [x,y] of [[w,0],[0,h]]){
+      const gradient=g.createLinearGradient(0,0,x,y);
+      for(const [t,a] of [[0,0],[.01,0],[.07,.67],[.118,1],[.882,1],[.93,.67],[.99,0],[1,0]])
+        gradient.addColorStop(t,'rgba(0,0,0,'+a+')');
+      g.fillStyle=gradient;
+      g.fillRect(0,0,w,h);
+    }
+    sourceChart=img; blended=layer;
+    return layer;
+  }
+  function localLayer(c, x0,z0,x1,z1,s,mpp) {
+    const [a,b,k,d,x,z]=localChart.axes;
+    const px=t=>t*s;
+    const args=[c,x0,z0,x1,z1,px,px,s,mpp];
+    c.save();
+    c.transform(a,b,k,d,X(x),Y(z));
+    const m=localImage.meta;
+    if(isOpen && s>=.009) localImage.refine?.(x0,z0,x1,z1,()=>{
+      sourceChart=null; chartRevision++; dirty=true;
+    });
+    // The bay artwork fades in the outer 12%. Keep its backing there too.
+    const bleed = wideSheet && s < .032;
+    const dx = .118 * (m.maxX - m.minX), dz = .118 * (m.maxZ - m.minZ);
+    const cover = bleed ? { minX:m.minX+dx, maxX:m.maxX-dx, minZ:m.minZ+dz, maxZ:m.maxZ-dz } : m;
+    tiles.draw(...args, chartUnderlay(localChart.terrain?.nodes?.root, mpp), cover);
+    const image=bleed ? edgeBlend(localImage.img) : localImage.img;
+    c.drawImage(image, m.minX*s, m.minZ*s, (m.maxX-m.minX)*s, (m.maxZ-m.minZ)*s);
+    tiles.draw(...args);
+    c.restore();
+  }
   let base = null, baseName = '', baseLoading = false;                // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
   function loadBase(name) {
+    const atlas=activeMap().routeChart;
+    overview?.cancel?.();
+    overview=null;
+    if(atlas) atlas().then(m=>{if(baseName===name){overview=m; chartRevision++;dirty=true;}});
     baseName = name; base = null; baseLoading = true; chartRevision++;
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
   }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
   //      draw(), which would ask in every frame)
-  const tiles = createDetailTiles({ changed: () => { chartRevision++; } });
+  // Multiple pages arrive within a few frames. Updating symbols must not
+  // wait for them, nor should every page trigger another full raster pass.
+  let pendingTiles = false, nextPaint = 0;
+  function tilesChanged() {
+    if (activeMap().id !== 'world') { chartRevision++; dirty = true; return; }
+    pendingTiles = true;
+    if (performance.now() >= nextPaint) dirty = true;
+  }
+  const tiles = createDetailTiles({ changed: tilesChanged });
+  const survey = createChartPages(tilesChanged);
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
   let sel = null, hover = null;                   // { type: 'wpt' | 'rw' | 'leg', id?, rw?, index? }
@@ -331,13 +474,23 @@ export function createNavMap({ hud, route }) {
   let gesture = null;                            // { mode: 'pan' | 'drag' | 'pinch' | 'maybe', … }
   const X = (x) => W / 2 + (x - view.cx) * view.s;
   const Y = (z) => H / 2 + (z - view.cz) * view.s;
+  // X/Y are the unturned units for the backing and all pointer gestures.
+  // PX/PY project pairs to the upright screen for text, pins and routes.
+  const PX = (x,z=view.cz) => W/2 + frame.dx(x-view.cx,z-view.cz)*view.s;
+  const PY = (z,x=view.cx) => H/2 + frame.dz(x-view.cx,z-view.cz)*view.s;
+  PX.heading = frame.heading;
   const wx = (px) => view.cx + (px - W / 2) / view.s;
   const wz = (py) => view.cz + (py - H / 2) / view.s;
   const bounds = REGION.bounds;
 
-  function sMin() { return Math.min(W / (bounds.maxX - bounds.minX), H / (bounds.maxZ - bounds.minZ)) * 0.82; }
+  function sMin() {
+    if (route.approach?.profile || route.user.some(w => w.via)) return Math.min(W,H) / 41000000;
+    return Math.min(W / (bounds.maxX - bounds.minX), H / (bounds.maxZ - bounds.minZ)) * 0.82;
+  }
   function clampView() {
     view.s = clamp(view.s, sMin(), S_MAX);
+    // On World these bounds describe the launch chart, not the globe.
+    if (activeMap().id === 'world' || route.approach?.profile || route.user.some(w => w.via)) return;
     const mx = 6000, mz = 6000;
     view.cx = clamp(view.cx, bounds.minX - mx, bounds.maxX + mx);
     view.cz = clamp(view.cz, bounds.minZ - mz, bounds.maxZ + mz);
@@ -351,36 +504,92 @@ export function createNavMap({ hud, route }) {
     dirty = true;
   }
   function fit(x0, z0, x1, z1, pad = 90) {
+    // A fit spans the entire route chart, potentially half the Earth.
+    // Return to the local survey when the pilot centres the aircraft.
+    useSheet = false;
+    if (frame.set(null)) chartRevision++;
     const w = Math.max(x1 - x0, 1500), h = Math.max(z1 - z0, 1500);
     // The desktop margin can consume almost the whole phone canvas. Leave
     // space for the plane, the scale and any controls still over the map.
     const compact = W < 640 || H < 420;
     const margin = compact ? Math.min(pad, Math.max(24, Math.min(W, H) * .16)) : pad;
-    const right = compact && !headerControls ? Math.max(margin, 64) : margin;
+    const onWorld = activeMap().id === 'world';
+    const inset = onWorld ? Math.min(W * .5, controlRight + 16) : 0;
+    const top = onWorld && compact && activeMap().arrival ? Math.max(40, margin) : margin;
+    const right = compact && !headerControls ? Math.max(margin, 64, inset) : margin;
     const bottom = compact && route.waypoints.length ? Math.max(margin, headerControls ? 58 : 80) : margin;
-    view.s = clamp(Math.min((W - margin - right) / w, (H - margin - bottom) / h), sMin(), 0.25);
+    view.s = clamp(Math.min((W - margin - right) / w, (H - top - bottom) / h), sMin(), 0.25);
     view.cx = (x0 + x1) / 2 + (right - margin) / (2 * view.s);
-    view.cz = (z0 + z1) / 2 + (bottom - margin) / (2 * view.s);
+    view.cz = (z0 + z1) / 2 + (bottom - top) / (2 * view.s);
     clampView();
     dirty = true;
   }
   function fitRoute() {
+    // Following the aircraft would undo the procedure centre on the very
+    // next frame, cutting off the downwind leg of an asymmetric turn.
+    follow = false;
+    bFollow.classList.remove('on');
     const p = flight && flight.position;
     let x0 = p ? p.x : 0, x1 = x0, z0 = p ? p.z : 0, z1 = z0;
-    for (const w of route.waypoints) { x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z); }
+    function include(w) {
+      x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x);
+      z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z);
+    }
+    for (const w of route.waypoints) include(w);
+    // Departure legs can disappear behind the aircraft in cruise. Keep
+    // the same airport positions that are drawn on the planned chart.
+    if (activeMap().id === 'world' && activeMap().arrival) {
+      for (const field of world?.runways?.airports || []) {
+        const point = chartAirportCenter(field, localChart);
+        if (point) include(point);
+      }
+    }
     if (route.waypoints.length) fit(x0, z0, x1, z1);
     else fit(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, 20);
     fitted = { ...view };
   }
 
+  const notice = hud?.element?.querySelector?.('.gkh-toast');
+  function positionNotice() {
+    // A clearance can still be on the HUD when the pilot opens J. Keep
+    // the message inside the map, clear of the editor and zoom controls.
+    // Offsets here are unaffected by the window's opening animation.
+    if (!notice || !isOpen) return;
+    const titleWidth = (headerControls ? ctl : closeBtn).offsetLeft;
+    const useTitle = window.innerWidth <= 860 && titleWidth >= 154;
+    head.classList.toggle('gkn-notice', useTitle);
+    if (useTitle) {
+      notice.style.setProperty('--chart-note-x', (win.offsetLeft + titleWidth / 2) + 'px');
+      notice.style.setProperty('--chart-note-y', (win.offsetTop + head.offsetHeight / 2 + 1) + 'px');
+      notice.style.setProperty('--chart-note-w', (titleWidth - 12) + 'px');
+    }
+    const end = headerControls ? W : ctl.offsetLeft;
+    notice.style.setProperty('--chart-msg-x', (win.offsetLeft + mapEl.offsetLeft + end / 2) + 'px');
+    notice.style.setProperty('--chart-msg-y', (win.offsetTop + mapEl.offsetTop + 10) + 'px');
+    notice.style.setProperty('--chart-msg-w', Math.max(1, end - 20) + 'px');
+    if (useTitle && !head.classList.contains('has-warning') && notice.offsetHeight > head.offsetHeight)
+      head.classList.remove('gkn-notice');
+  }
+  // The HUD replaces the toast text between clearances. Reconsider its
+  // slot even if a previous message needed the full width below the title.
+  const noticeText = notice && typeof MutationObserver === 'function' ? new MutationObserver(positionNotice) : null;
   function layout() {
     // The narrow layout hides the telemetry row, freeing room for touch
     // controls above the chart. Keep the original buttons and listeners.
     headerControls = window.innerWidth <= 860 && window.innerHeight <= 560 &&
-      head.clientWidth >= (document.documentElement.classList.contains('gkx-phone') ? 400 : 520);
+      head.clientWidth >= (document.documentElement.classList.contains('gkx-phone') ? 400 : 384);
     if (headerControls && ctl.parentElement !== head) head.insertBefore(ctl, closeBtn);
     if (!headerControls && ctl.parentElement !== mapEl) mapEl.insertBefore(ctl, cur);
     W = Math.max(1, mapEl.clientWidth); H = Math.max(1, mapEl.clientHeight);
+    // Short landscape screens wrap the map buttons into two columns.
+    // Capture their actual footprint once per layout, outside the draw loop.
+    if (!headerControls && activeMap().id === 'world' && ctl.offsetLeft > 0) {
+      controlRight = W - ctl.offsetLeft + 4;
+      controlBottom = ctl.offsetTop + ctl.offsetHeight + 4;
+    } else {
+      controlRight = 58; controlBottom = 202;
+    }
+    positionNotice();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(W * dpr), height = Math.round(H * dpr);
     if (cv.width !== width) cv.width = width;
@@ -391,9 +600,16 @@ export function createNavMap({ hud, route }) {
     dirty = true;
   }
   window.addEventListener('resize', () => { if (isOpen) layout(); });
+  // The touch layout may change the header or editor height after the
+  // resize event. Only observe the live chart, not the background flight.
+  const chartBox = typeof ResizeObserver === 'function' && new ResizeObserver(() => {
+    if (!isOpen) return;
+    if (W !== mapEl.clientWidth || H !== mapEl.clientHeight) layout();
+    else if (notice && !noticeText) positionNotice();
+  });
 
   // ---------------------------------------------------------------- world data
-  const airports = () => { const r = (world && world.runways) || shared.runways; return r && Array.isArray(r.airports) ? r.airports : []; };
+  const airports = () => { const r = (world && world.runways) || shared.runways; return r?.nearby?.length ? r.airports.concat(r.nearby) : r && Array.isArray(r.airports) ? r.airports : []; };
   const rwEnds = () => runwayEnds((world && world.runways) || shared.runways);
   const landmarks = () => (world && world.landmarks && Array.isArray(world.landmarks.landmarks) ? world.landmarks.landmarks : []);
   const heli = () => category === 'helicopter';
@@ -404,6 +620,7 @@ export function createNavMap({ hud, route }) {
     const Wp = route.waypoints;
     let best = null, bd = 14;
     for (let i = Wp.length - 1; i >= 0; i--) {
+      if (Wp[i].hiddenFix) continue;
       const d = Math.hypot(X(Wp[i].x) - px, Y(Wp[i].z) - py);
       if (d < bd) { bd = d; best = { type: 'wpt', id: Wp[i].id }; }
     }
@@ -422,7 +639,7 @@ export function createNavMap({ hud, route }) {
     // legs into user points and into the first approach point: insert a user waypoint
     const nu = route.user.length;
     for (let i = 0; i < Wp.length && i <= nu; i++) {
-      if (i < route.active && route.hasActive) continue;
+      if (Wp[i].via || Wp[i].departure || (i < route.active && route.hasActive)) continue;
       const a = route.legStart(i);
       if (!a) continue;
       const x0 = X(a.x), y0 = Y(a.z), x1 = X(Wp[i].x), y1 = Y(Wp[i].z);
@@ -449,7 +666,7 @@ export function createNavMap({ hud, route }) {
     return {
       groundAt: (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; },
       obstacleAt: world.getObstacleHeight ? (x, z) => world.getObstacleHeight(x, z) : null,
-      bounds: (world.region && world.region.local) || bounds,
+      bounds: activeMap().id === 'world' ? null : (world.region && world.region.local) || bounds,
     };
   }
   /** Engage / switch the autopilot to the route (LNAV). */
@@ -462,7 +679,7 @@ export function createNavMap({ hud, route }) {
     if (!ok) { say('Otopilot şu an rotaya bağlanamıyor', 1800); return false; }
     const A = route.approach;
     // anonymous: aircraft, number of user points, approach runway (e.g. KSFO28R), how it was engaged (fly / dir / app)
-    trackEvent('route', { ac: acId(), pt: route.user.length, rw: A ? A.name.replace(/\s+/g, '') : '', k: kind });
+    trackEvent('route', { ac: acId(), pt: route.user.filter(w => !w.via && !w.departure).length, rw: A ? A.name.replace(/\s+/g, '') : '', k: kind });
     if (!was) say(heli() ? 'AFCS rotada: NAV' : 'Otopilot rotada: LNAV', 1600);
     else if (man) say('A/THR: rota hızı yeniden tutuluyor', 1400);
     dirty = true; lastPanelKey = '';
@@ -482,14 +699,22 @@ export function createNavMap({ hud, route }) {
   function approach(rw) {
     const cat = category;
     route.env = envForRoute();
-    route.setApproach(rw, cat, route.env);
-    const code = (AIRPORTS[rw.airport] && AIRPORTS[rw.airport].code) || rw.airport;
+    if (flight && cat === 'airliner') {
+      const v = flight.velocity;
+      const track = v && Math.hypot(v.x,v.z) > 3 ? Math.atan2(v.x, -v.z) : flight.heading * DEG;
+      const departure = flight.onGround && world?.departureRunway;
+      const p = departure || flight.position;
+      route.setPosition(p.x, p.z, departure ? departure.heading : track);
+      route.setApproach(rw, cat, { ...route.env, flight });
+    } else route.setApproach(rw, cat, route.env);
+    const code = airportInfo(rw.airport)?.code || rw.airport;
     sel = null; closePop();
     const cfg = category === 'airliner' ? ' · flap ve iniş takımı zamanında otomatik iner' : category === 'fighter' ? ' · iniş takımı zamanında otomatik iner' : '';
     if (flyRoute('app')) say(`${code} ${rw.ident} yaklaşması: otopilot ${heli() ? 'piste getirip askıda tutacak' : 'ILS ile indirecek'}${cfg}`, 3400);
     else if (!airborne()) say(`${code} ${rw.ident} yaklaşması hazır: kalkıştan sonra «Rotayı uç»`, 2400);
     const apt = route.approach;
-    if (apt) {                                        // show the whole procedure
+    if (apt?.profile) fitRoute();
+    else if (apt) {                                   // show the whole procedure
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const w of apt.points) { x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z); }
       if (flight) { x0 = Math.min(x0, flight.position.x); x1 = Math.max(x1, flight.position.x); z0 = Math.min(z0, flight.position.z); z1 = Math.max(z1, flight.position.z); }
@@ -553,11 +778,11 @@ export function createNavMap({ hud, route }) {
       const w = route.byId(target.id);
       if (!w) { closePop(); return; }
       const h4 = el('h4', null, pop);
-      if (w.kind === 'wpt') {
+      if (w.kind === 'wpt' && !w.fixedAlt) {
         h4.append(`Nokta ${w.name}`);
         const i = route.indexOf(w.id);
         const prev = i > 0 ? route.waypoints[i - 1] : (flight ? { x: flight.position.x, z: flight.position.z } : null);
-        if (prev) el('p', null, pop, `${i > 0 ? 'Önceki noktadan' : 'Uçaktan'} ${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${pad3(bearing(prev.x, prev.z, w.x, w.z))}°`);
+        if (prev) el('p', null, pop, `${i > 0 ? 'Önceki noktadan' : 'Uçaktan'} ${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${navHeading(bearing(prev.x, prev.z, w.x, w.z),prev)}°`);
         const ar = el('div', 'gkn-altrow', pop);
         el('span', null, ar, 'İrtifa');
         ar.append(altStepper(w));
@@ -569,7 +794,7 @@ export function createNavMap({ hud, route }) {
         btn(row, 'ghost', `${ICON.del}Sil`, () => { route.remove(w.id); sel = null; closePop(); });
       } else {
         h4.innerHTML = ICON.rwy;
-        const rwN = w.rw ? w.rw.replace(/^(\w+)\s/, (m, a) => `${(AIRPORTS[a] && AIRPORTS[a].code) || a} `) : '';
+        const rwN = w.rw ? w.rw.replace(/^(\w+)\s/, (m, a) => `${airportInfo(a)?.code || a} `) : '';
         const what = { base: 'Giriş noktası (45° ile son yaklaşmaya bağlanır)', if: 'IF · ara yaklaşma noktası', faf: 'FAF · süzülüş başlangıcı', thr: 'Pist eşiği', hov: 'Askıda kalma noktası' }[w.kind] || w.name;
         h4.append(w.kind === 'thr' ? `Pist ${w.name}` : w.name);
         const rwEnd = route.approach && route.approach.rw;
@@ -578,16 +803,16 @@ export function createNavMap({ hud, route }) {
         if (!w.fixedSpd) { const sr = el('div', 'gkn-altrow', pop); el('span', null, sr, 'Hız'); sr.append(spdStepper(w)); }
         else if (w.kind === 'faf') el('p', null, pop, `Hız ${speedText(w)}, G/S yakalanınca yaklaşma hızına iner.`);
         const row = el('div', 'gkn-row', pop);
-        if (w.kind !== 'thr') btn(row, 'mag', `${ICON.go}Direkt git`, () => directTo(w.id));
+        if (w.kind !== 'thr' && !w.via && !w.departure) btn(row, 'mag', `${ICON.go}Direkt git`, () => directTo(w.id));
         btn(row, 'ghost', `${ICON.del}Yaklaşmayı kaldır`, () => { route.clearApproach(); sel = null; closePop(); });
       }
     } else if (target.type === 'rw') {
       const e = target.rw;
-      const code = (AIRPORTS[e.airport] && AIRPORTS[e.airport].code) || e.airport;
+      const code = airportInfo(e.airport)?.code || e.airport;
       const h4 = el('h4', null, pop);
       h4.innerHTML = ICON.rwy;
       h4.append(`${code} · Pist ${e.ident}`);
-      el('p', null, pop, `${(AIRPORTS[e.airport] && AIRPORTS[e.airport].name) || e.airport} · ${pad3(e.course / DEG)}° · ${fmtInt(e.length)} m`);
+      el('p', null, pop, `${airportInfo(e.airport)?.name || e.airport} · ${navHeading(e.course / DEG,e)}° · ${fmtInt(e.length)} m`);
       const land = e.landing !== false;               // departure-only runway end (e.g. LTFM 09/27): no approach offered
       el('p', null, pop, !land ? 'Yalnız kalkış pisti: inişe kapalı, yaklaşma yok.'
         : heli() ? 'Yaklaşma: 1,5 NM son yaklaşma, pist başında askıda kalma.' : 'Yaklaşma: giriş, IF, ILS ile süzülüş ve otomatik iniş.');
@@ -603,7 +828,7 @@ export function createNavMap({ hud, route }) {
     let x, z;
     if (popFor.type === 'wpt') { const w = route.byId(popFor.id); if (!w) { closePop(); return; } x = w.x; z = w.z; }
     else { x = popFor.rw.x; z = popFor.rw.z; }
-    const px = X(x), py = Y(z);
+    const px = PX(x,z), py = PY(z,x);
     const pw = pop.offsetWidth || 240, ph = pop.offsetHeight || 120;
     let left = px + 22, top = py - ph / 2;
     if (left + pw > W - 56) left = px - 22 - pw;
@@ -654,7 +879,7 @@ export function createNavMap({ hud, route }) {
     return `${route.version}|${route.active}|${route.finished}|${ap && ap.on}|${ap && ap.lnav}|${ap && ap.athr}|${ap && ap.mode}|${airborne()}|${sel && (sel.id || '')}`;
   }
   let sum = null;   // the heading's distance and time to go: the panel is built rarely, these change all the time (updateStrip)
-  const sumText = () => `${route.waypoints.length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
+  const sumText = () => `${route.waypoints.filter(w => !w.hiddenFix).length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
   function buildPanel() {
     // Altitude edits and automatic leg changes rebuild the panel. Retain
     // the phone's position instead of dropping back to the first waypoint.
@@ -709,25 +934,30 @@ export function createNavMap({ hud, route }) {
       if (route.approach && i === route.user.length) {
         const hdr = el('li', 'gkn-apph', list);
         const rw = route.approach.rw;
-        el('span', null, hdr, `Yaklaşma · ${(AIRPORTS[rw.airport] && AIRPORTS[rw.airport].code) || rw.airport} ${rw.ident}`);
+        el('span', null, hdr, `Yaklaşma · ${airportInfo(rw.airport)?.code || rw.airport} ${rw.ident}`);
         const x = el('button', 'gkn-ic', hdr); x.type = 'button'; x.innerHTML = ICON.del; x.title = 'Yaklaşmayı kaldır';
         x.addEventListener('click', (ev) => { ev.stopPropagation(); route.clearApproach(); dirty = true; });
       }
-      const li = el('li', `gkn-wp${w.kind !== 'wpt' ? ' app' : ''}${i === act ? ' act' : ''}${i < act ? ' done' : ''}${sel && sel.id === w.id ? ' sel' : ''}`, list);
+      if (w.hiddenFix) continue;
+      const vector = w.via || w.departure;
+      const leg = chartLeg(route, i, low);
+      const li = el('li', `gkn-wp${w.kind !== 'wpt' ? ' app' : ''}${leg.active ? ' act' : ''}${i < act ? ' done' : ''}${sel && sel.id === w.id ? ' sel' : ''}`, list);
       const nEl = el('span', 'gkn-n', li);
-      el('span', null, nEl, w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? 'G' : w.kind === 'if' ? 'IF' : 'F');
+      el('span', null, nEl, vector ? '↗' : w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? 'G' : w.kind === 'if' ? 'IF' : 'F');
       const main = el('div', 'gkn-wm', li);
       const top = el('div', 'gkn-wt', main);
       const wl = el('span', 'gkn-wl', top);
-      el('b', null, wl, w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
+      el('b', null, wl, vector ? vector : w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
       const prev = route.legStart(i);
-      const small = el('small', low[i] ? 'low' : null, wl, prev ? `${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${pad3(bearing(prev.x, prev.z, w.x, w.z))}°` : '');
-      if (low[i]) { small.textContent += ' · alçak!'; }
-      if (i >= act && w.kind !== 'thr') {
+      const exit = prev && navHeading(bearing(prev.x, prev.z, w.x, w.z), prev);
+      const small = el('small', leg.warning >= 0 ? 'low' : null, wl,
+        prev ? `${nmStr(leg.distance)} · ${leg.curved ? 'çıkış ' : ''}${exit}°` : '');
+      if (leg.warning >= 0) small.textContent += ' · alçak!';
+      if (!vector && i >= act && w.kind !== 'thr') {
         const d = el('button', 'gkn-ic', top); d.type = 'button'; d.innerHTML = ICON.go; d.title = 'Direkt git';
         d.addEventListener('click', (ev) => { ev.stopPropagation(); directTo(w.id); dirty = true; });
       }
-      if (w.kind === 'wpt') {
+      if (w.kind === 'wpt' && !vector) {
         const x = el('button', 'gkn-ic', top); x.type = 'button'; x.innerHTML = ICON.del; x.title = 'Sil';
         x.addEventListener('click', (ev) => { ev.stopPropagation(); route.remove(w.id); if (sel && sel.id === w.id) { sel = null; closePop(); } dirty = true; });
       }
@@ -738,12 +968,13 @@ export function createNavMap({ hud, route }) {
       else if (w.kind === 'hov') el('span', 'gkn-alt', cr, `${altTxt ? `${altTxt} · ` : ''}yavaşla, askıda kal`);
       else if (i < act) el('span', 'gkn-alt', cr, `${altTxt}${altTxt ? ' · ' : ''}${speedText(w)}`);
       else {
-        if (w.kind === 'wpt') cr.append(altStepper(w)); else if (altTxt) el('span', 'gkn-alt', cr, altTxt);
+        if (w.kind === 'wpt' && !vector) cr.append(altStepper(w)); else if (altTxt) el('span', 'gkn-alt', cr, altTxt);
         if (w.fixedSpd) el('span', 'gkn-alt', cr, `${altTxt ? '· ' : ''}${speedText(w)}`);
         else cr.append(spdStepper(w));
       }
       li.addEventListener('click', () => { sel = { type: 'wpt', id: w.id }; follow = false; bFollow.classList.remove('on'); centerOn(w.x, w.z); showPop(sel); dirty = true; lastPanelKey = ''; });
-      if (low[i] && i >= act) warn.push(`${i > 0 ? W0[i - 1].name : 'Uçak'} → ${w.name}: arazi / engel ${fmtFt(lowTop[i])} ft, rota ${fmtFt(route.altFor(w) ?? (flight ? flight.altitude : 0))} ft`);
+      const j = leg.warning;
+      if (j >= 0 && i >= act) warn.push(`${j > 0 ? W0[j - 1].name : 'Uçak'} → ${w.name}: arazi / engel ${fmtFt(lowTop[j])} ft, rota ${fmtFt(route.altFor(W0[j]) ?? (flight ? flight.altitude : 0))} ft`);
     }
     const wEl = el('div', 'gkn-warn', side);
     if (warn.length) wEl.textContent = `Dikkat, alçak bacak: ${warn.slice(0, 2).join(' · ')}`;
@@ -778,7 +1009,10 @@ export function createNavMap({ hud, route }) {
   }
 
   // ---------------------------------------------------------------- pointer input
-  function localXY(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function localXY(e) {
+    const r = cv.getBoundingClientRect(), x=e.clientX-r.left-W/2, z=e.clientY-r.top-H/2;
+    return [W/2+frame.east(x,z), H/2+frame.south(x,z)];
+  }
   mapEl.addEventListener('pointerdown', (e) => {
     if (e.target !== cv) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -808,7 +1042,7 @@ export function createNavMap({ hud, route }) {
       mapEl.classList.toggle('over-leg', !!h && h.type === 'leg');
       if (flight && e.target === cv) {
         const x = wx(px), z = wz(py), p = flight.position;
-        cur.textContent = h && h.type === 'rw' ? `${(AIRPORTS[h.rw.airport] && AIRPORTS[h.rw.airport].code) || h.rw.airport} ${h.rw.ident} · ${pad3(h.rw.course / DEG)}°` : `${pad3(bearing(p.x, p.z, x, z))}° · ${nmStr(Math.hypot(x - p.x, z - p.z))}`;
+        cur.textContent = h && h.type === 'rw' ? `${airportInfo(h.rw.airport)?.code || h.rw.airport} ${h.rw.ident} · ${navHeading(h.rw.course / DEG,h.rw)}°` : `${navHeading(bearing(p.x, p.z, x, z),p)}° · ${nmStr(Math.hypot(x - p.x, z - p.z))}`;
         cur.classList.add('on');
       }
       return;
@@ -825,7 +1059,7 @@ export function createNavMap({ hud, route }) {
     const moved = Math.hypot(px - gesture.x0, py - gesture.y0);
     if (gesture.mode === 'maybe' && moved > 5) {
       const h = gesture.hit;
-      if (h && h.type === 'wpt' && route.byId(h.id) && route.byId(h.id).kind === 'wpt') gesture.mode = 'drag';
+      if (h && h.type === 'wpt' && route.byId(h.id) && route.byId(h.id).kind === 'wpt' && !route.byId(h.id).fixedAlt) gesture.mode = 'drag';
       else if (h && h.type === 'leg') {
         const w = addPoint(wx(px), wz(py), h.index);
         gesture.hit = { type: 'wpt', id: w.id }; gesture.mode = 'drag';
@@ -873,7 +1107,7 @@ export function createNavMap({ hud, route }) {
   mapEl.addEventListener('contextmenu', (e) => e.preventDefault());
   zIn.addEventListener('click', () => { zoomAt(W / 2, H / 2, 1.6); placePop(); });
   zOut.addEventListener('click', () => { zoomAt(W / 2, H / 2, 1 / 1.6); placePop(); });
-  bFollow.addEventListener('click', () => { follow = true; bFollow.classList.add('on'); if (view.s < 0.05) view.s = 0.07; clampView(); dirty = true; });
+  bFollow.addEventListener('click', () => { useSheet = follow = true; bFollow.classList.add('on'); if (view.s < 0.05) view.s = 0.07; clampView(); dirty = true; });
   bFit.addEventListener('click', () => { follow = false; bFollow.classList.remove('on'); fitRoute(); });
   closeBtn.addEventListener('click', () => api.close());
   // Esc closes the popup, then the map (before the game's pause); Delete / Backspace removes the selected point
@@ -886,7 +1120,7 @@ export function createNavMap({ hud, route }) {
       if (popFor) { sel = null; closePop(); dirty = true; } else api.close();
     } else if ((e.code === 'Delete' || e.code === 'Backspace') && sel && sel.type === 'wpt') {
       const w = route.byId(sel.id);
-      if (w && w.kind === 'wpt') { e.preventDefault(); route.remove(w.id); sel = null; closePop(); dirty = true; }
+      if (w && w.kind === 'wpt' && !w.fixedAlt) { e.preventDefault(); route.remove(w.id); sel = null; closePop(); dirty = true; }
     }
   }, true);
   let clearT = 0, clearDirty = true;
@@ -899,17 +1133,15 @@ export function createNavMap({ hud, route }) {
   function label(str, x, y, color, font, prefer = 'right', halo = 'rgba(4,9,18,0.8)') {
     ctx.font = font;
     const w = ctx.measureText(str).width, h = 13;
-    const hub = prefer === 'hub';
-    if (hub && (x < 0 || y < 0 || x > W || y > H)) return false;
-    const slots = hub ? HUB_SLOTS : prefer === 'center' ? CENTER : SIDES;
+    const field = prefer === 'field', hub = field || prefer === 'hub';
+    if (hub && (x < 0 || y < (field ? -26 : 0) || x > W || y > H)) return false;
+    const slots = field ? FIELD_SLOTS : hub ? HUB_SLOTS : prefer === 'center' ? CENTER : SIDES;
     for (const [dx, dy] of slots) {
       const cy = y + dy, y0 = cy - h / 2;
       let x0 = dx < 0 ? x + dx - w : dx > 0 ? x + dx : x - w / 2;
-      if (hub && !dx) x0 = clamp(x0, 5, W - w - (!headerControls && cy < 210 ? 65 : 5));
+      if (hub && !dx) x0 = clamp(x0, 5, W - w - (!headerControls && cy < controlBottom + 8 ? controlRight + 7 : 5));
       if (x0 < 4 || x0 + w > W - 4 || y0 < 4 || y0 + h > H - 4) continue;
-      let hit = false;
-      for (let k = 0; k < placed.length; k += 4) if (x0 < placed[k + 2] && x0 + w > placed[k] && y0 < placed[k + 3] && y0 + h > placed[k + 1]) { hit = true; break; }
-      if (hit) continue;
+      if (chartOccupied(placed, x0, y0, x0 + w, y0 + h)) continue;
       placed.push(x0, y0, x0 + w, y0 + h);
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round'; ctx.lineWidth = 3.2; ctx.strokeStyle = halo; ctx.strokeText(str, x0, cy);
@@ -925,27 +1157,80 @@ export function createNavMap({ hud, route }) {
   const background = sheet.getContext('2d');
   let savedRevision = -1, anchorX = 0, anchorZ = 0, lastScale, lastDpr;
   function chart(c, x0, z0, x1, z1, s, pad) {
+    pendingTiles = false;
+    nextPaint = performance.now() + 100;
     const mpp = 1 / (s * dpr);
     c.setTransform(dpr, 0, 0, dpr, pad, pad);
     c.fillStyle = '#0a1729';
     c.fillRect(-pad / dpr, -pad / dpr, W + 2 * pad / dpr, H + 2 * pad / dpr);
-    x0 -= pad * mpp; x1 += pad * mpp;
-    z0 -= pad * mpp; z1 += pad * mpp;
+    // Full extent of the source artwork including the panned border.
+    const w=(x1-x0)/2+pad*mpp, h=(z1-z0)/2+pad*mpp;
+    const bounds=frame.bounds(view.cx,view.cz,w,h,localChart?.axes);
+    [x0,z0,x1,z1]=bounds;
+    c.save();
+    frame.apply(c,W/2,H/2);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
-    if (base) {
+    // Keep every layer when blending at route scale. Otherwise a dense
+    // inset can hide the full 430 km sheet and the continental chart.
+    const full = s >= .003;
+    const inside = full && localChart?.geo && localImage &&
+      coversChart(localImage.meta, frame.bounds(view.cx,view.cz,w+2*mpp,h+2*mpp,localChart.axes), wideSheet && s < .032);
+    const covered = inside || (full && wideSheet?.geo && wideImage &&
+      coversChart(wideImage.meta, frame.bounds(view.cx,view.cz,w+2*mpp,h+2*mpp,wideSheet.axes)));
+    if (overview) {
+      const m=overview.meta;
+      if(isOpen && s<.003) overview.refine?.(frame.bounds(view.cx,view.cz,w,h),()=>{
+        chartRevision++;dirty=true;
+      });
+      else overview.cancel?.();
+      if (!covered) c.drawImage(overview.img, X(m.minX),Y(m.minZ),(m.maxX-m.minX)*s,(m.maxZ-m.minZ)*s);
+    }
+    // At whole-route scale a tiny airport inset is a visible hard square.
+    // Keep the continuous route artwork, then bring in the survey and
+    // the aircraft sheet together as the pilot zooms in.
+    if(overview && s<=.0015){survey.pause();c.restore();return;}
+    if(overview && s<.003)c.globalAlpha=(s-.0015)/.0015;
+    if(!inside && wideSheet && s>=.0015) {
+      const [a,b,k,d,x,z]=wideSheet.axes, m=wideImage.meta;
+      c.save();
+      c.transform(a,b,k,d,X(x),Y(z));
+      c.drawImage(wideImage.img,m.minX*s,m.minZ*s,(m.maxX-m.minX)*s,(m.maxZ-m.minZ)*s);
+      c.restore();
+    }
+    if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
+    if (!inside && base && !(localImage && wideSheet && s<.032)) {
       const m = base.meta;
       c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
     }
-    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
+    const at=isOpen && surveyFrame(localChart,requestedWide,localImage?.meta,bounds,s);
+    if(!at)survey.pause();
+    // Keep the original SF and Istanbul ink above all survey tiles, even
+    // when only a small corner of the local sheet remains on screen.
+    if(at && !localChart.geo)drawSurvey(c,at,w,h,s,mpp);
+    if(localChart && localImage) localLayer(c,x0,z0,x1,z1,s,mpp);
+    else if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
+    if(at && localChart.geo)drawSurvey(c,at,w,h,s,mpp);
+    c.restore();
+  }
+
+  function drawSurvey(c,at,w,h,s,mpp) {
+    const [a,b,k,d,x,z]=at.axes;
+    c.save();
+    c.transform(a,b,k,d,X(x),Y(z));
+    survey.draw(c,at.geo,frame.bounds(view.cx,view.cz,w,h,at.axes),s,mpp);
+    c.restore();
   }
 
   function draw() {
     if (baseName !== bakeOf()) loadBase(bakeOf());
-    if (!tiles.available && world) tiles.setWorld(world);
+    currentCharts();
+    if (!gesture && useSheet && frame.set(localChart,world?.runways,view.cx,view.cz)) chartRevision++;
+    wideLayer();
+    if (!localChart && !tiles.available && world) tiles.setWorld(world);
     const s = view.s;
     const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
     const changingScale = lastScale !== s || lastDpr !== dpr;
+    if (pendingTiles && performance.now() >= nextPaint) chartRevision++;
     lastScale = s; lastDpr = dpr;
     if (changingScale || !background || gesture?.mode === 'pinch') {
       savedRevision = -1;
@@ -956,11 +1241,12 @@ export function createNavMap({ hud, route }) {
         sheet.width = cv.width + 2 * pad; sheet.height = cv.height + 2 * pad;
         savedRevision = -1;
       }
-      let left = chartOffset(view.cx, anchorX, s * dpr, pad);
-      let top = chartOffset(view.cz, anchorZ, s * dpr, pad);
+      const x=frame.gridX(view.cx,view.cz), z=frame.gridZ(view.cx,view.cz);
+      let left = chartOffset(x, anchorX, s * dpr, pad);
+      let top = chartOffset(z, anchorZ, s * dpr, pad);
       if (savedRevision !== chartRevision || left < 0 || top < 0) {
         chart(background, x0, z0, x1, z1, s, pad);
-        anchorX = view.cx; anchorZ = view.cz;
+        anchorX = x; anchorZ = z;
         left = top = pad;
         savedRevision = chartRevision;
       }
@@ -970,25 +1256,42 @@ export function createNavMap({ hud, route }) {
     }
     const tilesOn = tiles.available && 1 / (s * dpr) < 15;
     // grid (km)
-    const grid = s > 0.25 ? 500 : s > 0.08 ? 1000 : s > 0.03 ? 2000 : 5000;
+    const grid = s > 0.25 ? 500 : s > 0.08 ? 1000 : s > 0.03 ? 2000 : [5000,10000,20000,50000,100000,200000,500000,1000000].find(m=>m*s>=54) || 2000000;
     ctx.beginPath();
-    for (let x = Math.ceil(x0 / grid) * grid; x < x1; x += grid) { ctx.moveTo(Math.round(X(x)) + 0.5, 0); ctx.lineTo(Math.round(X(x)) + 0.5, H); }
-    for (let z = Math.ceil(z0 / grid) * grid; z < z1; z += grid) { ctx.moveTo(0, Math.round(Y(z)) + 0.5); ctx.lineTo(W, Math.round(Y(z)) + 0.5); }
+    const gx = frame.gridX(view.cx,view.cz), gz = frame.gridZ(view.cx,view.cz);
+    for (let x = Math.ceil((gx-W/(2*s))/grid)*grid; x < gx+W/(2*s); x += grid) {
+      const px = Math.round(W/2+(x-gx)*s)+.5; ctx.moveTo(px,0); ctx.lineTo(px,H);
+    }
+    for (let z = Math.ceil((gz-H/(2*s))/grid)*grid; z < gz+H/(2*s); z += grid) {
+      const py = Math.round(H/2+(z-gz)*s)+.5; ctx.moveTo(0,py); ctx.lineTo(W,py);
+    }
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.045)'; ctx.stroke();
     // bridges
     ctx.lineCap = 'round';
-    for (const br of BRIDGES) {
-      ctx.beginPath(); ctx.moveTo(X(br.a[0]), Y(br.a[1])); ctx.lineTo(X(br.b[0]), Y(br.b[1]));
+    const localPoint=([x,z])=>{
+      if(!localChart)return [PX(x,z),PY(z,x)];
+      const [a,b,c,d,u,v]=localChart.axes;
+      const i=u+a*x+c*z, j=v+b*x+d*z;
+      return [PX(i,j),PY(j,i)];
+    };
+    for (const br of (localChart?localChart.bridges||[]:BRIDGES)) {
+      ctx.beginPath(); ctx.moveTo(...localPoint(br.a)); ctx.lineTo(...localPoint(br.b));
       ctx.lineWidth = Math.max(2.2, 27 * s); ctx.strokeStyle = 'rgba(255,122,74,0.85)'; ctx.stroke();
     }
     // runways (real width), then end labels when zoomed in
     ctx.lineCap = 'butt';
-    const apts = airports();
+    const apts = chartAirports(airports(), localChart);
+    let underScale = false, underHint = false;
     for (const a of apts) for (const r of a.runways || []) {
       const [e0, e1] = r.ends || [];
       if (!e0 || !e1) continue;
-      ctx.beginPath(); ctx.moveTo(X(e0.x), Y(e0.z)); ctx.lineTo(X(e1.x), Y(e1.z));
+      const x0=PX(e0.x,e0.z), y0=PY(e0.z,e0.x), x1=PX(e1.x,e1.z), y1=PY(e1.z,e1.x);
+      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1);
       const w = Math.max(2.4, r.width * s);
+      if (!underHint && Math.max(y0,y1)>H-34-w/2 && Math.min(y0,y1)<H+w/2 &&
+          Math.max(x0,x1)>0 && Math.min(x0,x1)<W) underHint=true;
+      if (!underScale && Math.min(x0,x1)<224+w/2 && Math.max(x0,x1)>8-w/2 &&
+          Math.max(y0,y1)>H-74-w/2 && Math.min(y0,y1)<H+w/2) underScale=true;
       if (w < 14 || !tilesOn) {
         ctx.lineWidth = w + 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
         ctx.lineWidth = w; ctx.strokeStyle = a.military ? '#cfe3ff' : '#e9eef5'; ctx.stroke();
@@ -996,32 +1299,50 @@ export function createNavMap({ hud, route }) {
         // zoomed in over the aerial imagery: the real runway shows, outlined
         const ux = (e1.x - e0.x) / r.length, uz = (e1.z - e0.z) / r.length, hw = r.width / 2;
         ctx.beginPath();
-        ctx.moveTo(X(e0.x - uz * hw), Y(e0.z + ux * hw)); ctx.lineTo(X(e1.x - uz * hw), Y(e1.z + ux * hw));
-        ctx.lineTo(X(e1.x + uz * hw), Y(e1.z - ux * hw)); ctx.lineTo(X(e0.x + uz * hw), Y(e0.z - ux * hw)); ctx.closePath();
+        ctx.moveTo(PX(e0.x - uz * hw,e0.z + ux * hw), PY(e0.z + ux * hw,e0.x - uz * hw)); ctx.lineTo(PX(e1.x - uz * hw,e1.z + ux * hw), PY(e1.z + ux * hw,e1.x - uz * hw));
+        ctx.lineTo(PX(e1.x + uz * hw,e1.z - ux * hw), PY(e1.z - ux * hw,e1.x + uz * hw)); ctx.lineTo(PX(e0.x + uz * hw,e0.z - ux * hw), PY(e0.z - ux * hw,e0.x + uz * hw)); ctx.closePath();
         ctx.fillStyle = 'rgba(233,238,245,0.08)'; ctx.fill();
         ctx.lineWidth = 1.6; ctx.strokeStyle = a.military ? 'rgba(207,227,255,0.85)' : 'rgba(233,238,245,0.85)'; ctx.stroke();
       }
     }
     placed.length = 0;
-    const overview = s < .0025 && (W < 640 || H < 420);
+    const overview = s < .0025 && (activeMap().id==='world' || W < 640 || H < 420);
     const hubs = overview ? activeMap().cities?.filter(c => !c.minor) : null;
     // reserved: controls (top right), cursor readout, scale bars (bottom left)
-    placed.push(W - (headerControls ? 34 : 58), 0, W, headerControls ? 44 : 202,
-      0, H - (headerControls ? 46 : 80), overview ? 68 + 20 * NM * s : 240, H);
-    if (overview && !headerControls) placed.push(W - 92, 10, W - 68, 44);
+    const worldChart = activeMap().id === 'world';
+    // The world scale reaches 5,000 km. A 20 NM allowance puts the
+    // airport code through the ruler when fitting a whole continent.
+    placed.push(W - (headerControls ? 34 : controlRight), 0, W, headerControls ? 44 : controlBottom,
+      0, H - (headerControls ? 46 : 80), overview && !worldChart ? 68 + 20 * NM * s : 240, H);
+    // At very short landscape heights the buttons form two columns.
+    const twoColumns = worldChart && window.innerHeight <= 282 && window.innerWidth > window.innerHeight;
+    const inset = headerControls ? 20 : twoColumns ? 106 : 80;
+    const nx = worldChart ? Math.max(14, W - inset) : W - inset;
+    if (worldChart && !headerControls) placed.push(nx - 14, 10, nx + 14, 44);
+    else if (overview && !headerControls) placed.push(W - 92, 10, W - 68, 44);
     if (overview && flight?.position) {
-      const x = X(flight.position.x), y = Y(flight.position.z);
+      const x = PX(flight.position.x,flight.position.z), y = PY(flight.position.z,flight.position.x);
       placed.push(x - 16, y - 16, x + 16, y + 16);
     }
+    const scaleEdge = headerControls ? 16 : 42;
+    const guardScale = worldChart && !headerControls && activeMap().arrival;
+    let scaleDrop = 0;
     // At country scale, reserve the symbols first. City names take priority
     // over altitude labels, which are also available in the waypoint list.
     for (const [i, w] of route.waypoints.entries()) {
+      if (w.hiddenFix) continue;
       const prev = route.legStart(i);
-      const x = X(w.x), y = Y(w.z);
+      const x = PX(w.x,w.z), y = PY(w.z,w.x);
+      // Ease both rulers into the 8 px gap above the desktop hint
+      // as a waypoint approaches the top ticks. The fix must not move.
+      if (guardScale && x >= 0 && x <= 224) {
+        const gap = H - scaleEdge - 20 - y;
+        scaleDrop = Math.max(scaleDrop, Math.min(8, 18 - gap, gap + 8, 224 - x));
+      }
       placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));
       if (overview && prev) {
         // Protect the route line too, especially on diagonal city pairs.
-        const dx = X(prev.x) - x, dy = Y(prev.z) - y;
+        const dx = PX(prev.x,prev.z) - x, dy = PY(prev.z,prev.x) - y;
         const n = Math.min(256, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 8));
         for (let i = 1; i < n; i++) {
           const px = x + dx * i / n, py = y + dy * i / n;
@@ -1029,13 +1350,13 @@ export function createNavMap({ hud, route }) {
         }
       }
     }
-    if (hubs) for (const c of hubs) label(c.name, X(c.x), Y(c.z), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
+    if (hubs) for (const c of hubs) label(c.name, PX(c.x,c.z), PY(c.z,c.x), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
     const appRw = route.approach ? route.approach.rw.name : null;
     if (s > 0.018) {
       for (const e of rwEnds()) {
         const hl = e === hovRw || e === selRw, app = e.name === appRw;
-        const tx = X(e.x), ty = Y(e.z);
+        const tx = PX(e.x,e.z), ty = PY(e.z,e.x);
         if (tx < -40 || tx > W + 40 || ty < -40 || ty > H + 40) continue;
         if (hl || app) {
           ctx.beginPath(); ctx.arc(tx, ty, 9, 0, Math.PI * 2);
@@ -1043,7 +1364,7 @@ export function createNavMap({ hud, route }) {
         }
         if (s > 0.045 || hl || app) {
           const off = 16 + Math.min(e.width * s, 30);
-          label(e.ident, tx - e.dx * off, ty - e.dz * off, hl ? '#5cf2c8' : app ? '#ffc6f5' : 'rgba(236,244,255,0.82)', `800 ${hl ? 12.5 : 11}px ${MONO}`, 'center');
+          label(e.ident, tx - frame.dx(e.dx,e.dz) * off, ty - frame.dz(e.dx,e.dz) * off, hl ? '#5cf2c8' : app ? '#ffc6f5' : 'rgba(236,244,255,0.82)', `800 ${hl ? 12.5 : 11}px ${MONO}`, 'center');
         }
       }
     }
@@ -1051,77 +1372,137 @@ export function createNavMap({ hud, route }) {
     const landed = activeMap().id === 'tr' ? landedFields() : null, been = landed ? countFields({ airports: apts }, landed) : 0;
     setText(note, been ? `${been}/${apts.length} meydan` : 'rota planlama');
     note.classList.toggle('gkn-been', been > 0);   // (a phone hides the small print, not the count: touch.js)
-    for (const a of apts) {
-      const c = a.center; if (!c) continue;
-      const x = X(c.x), y = Y(c.z);
+    // A nearby alternate can project onto the departure symbol at
+    // whole-route scale. Reserve this zoom for the actual flight pair,
+    // and use spare slots around each endpoint if a fix blocks the top.
+    const planned=worldChart && overview && activeMap().arrival && world?.runways?.airports;
+    for (const a of planned || apts) {
+      const c = chartAirportCenter(a,localChart); if (!c) continue;
+      const x = PX(c.x,c.z), y = PY(c.z,c.x);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
-      const info = AIRPORTS[a.icao];
+      const info = airportInfo(a.icao) || (a.name && {name:a.name,code:a.icao});
       const off = 26 + Math.min(s * 900, 60);
       const done = !!landed?.[a.icao];
-      if (!label((info ? info.code : a.icao) + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, 'center') && done) {
+      const code = planned ? a.icao : info?.code || a.icao;
+      if (!label(code + (done ? ' ✓' : ''), x, y - off, '#5cf2c8', `800 13px ${MONO}`, planned ? 'field' : 'center') && done) {
         ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
         ctx.fillStyle = '#5cf2c8'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
       }
       if (s > 0.035 && info) label(info.name, x, y - off + 15, 'rgba(160,250,222,0.75)', `650 11px ${SANS}`, 'center');
     }
-    // landmarks
-    for (const l of landmarks()) {
-      if (l.id === 'sfo_tower') continue;
-      const major = MAJOR_LANDMARKS.includes(l.id) || !!l.major;
-      if (!major && s < 0.045) continue;
-      const x = X(l.x), y = Y(l.z);
-      if (x < 2 || x > W - 2 || y < 2 || y > H - 2) continue;
+    // Shared symbol and label style on the original and panned charts.
+    function markPlace(x,y,name,major,named,protect) {
+      if (x < 2 || x > W - 2 || y < 2 || y > H - 2) return;
+      if (protect) {
+        if (chartOccupied(placed, x - 7, y - 7, x + 7, y + 7)) return;
+        placed.push(x - 7, y - 7, x + 7, y + 7);
+      }
       ctx.beginPath(); ctx.arc(x, y, major ? 3 : 2.4, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,190,150,0.9)'; ctx.fill();
       ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
-      if (major || s > 0.06) label(LANDMARK_NAMES[l.id] || l.name, x, y, 'rgba(255,214,190,0.9)', `650 ${major ? 11.5 : 10.5}px ${SANS}`);
+      if (named) label(name, x, y, 'rgba(255,214,190,0.9)', `650 ${major ? 11.5 : 10.5}px ${SANS}`);
     }
-    const places = activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
-    if (places) places(ctx, X, Y, (t, x, y, color, font) => {
+    for (const l of localChart?.landmarks || landmarks()) {
+      if (l.id === 'sfo_tower') continue;
+      const major = MAJOR_LANDMARKS.includes(l.id) || !!l.major;
+      if (!major && s < 0.045) continue;
+      const [x,y] = localPoint([l.x,l.z]);
+      // Preserve ICAO text when the Golden Gate is projected over KSFO.
+      markPlace(x,y,LANDMARK_NAMES[l.id] || l.name,major,major || s>.06,planned);
+    }
+    // Leave every native label in place while any part of its sheet
+    // is on screen. The visible window rotates on long-haul arrivals.
+    const m=localImage?.meta;
+    let remote=!!localChart?.geo;
+    if(!remote && m && localChart?.axes && requestedWide?.geo && s>=.0015){
+      const [l,t,r,b]=frame.bounds(view.cx,view.cz,W/(2*s),H/(2*s),localChart.axes);
+      remote=r<m.minX || b<m.minZ || l>m.maxX || t>m.maxZ;
+    }
+    remote=remote && !!requestedWide?.geo;
+    const named=remote && s>.004 ? [] : null;
+    if(s>.004) {
+      const labels=remote?requestedWide.labels:localChart?.labels;
+      for(const l of labels||[]){
+        if(s<(l.min||(l.k==='water'?.004:.012)))continue;
+        const [x,y]=remote?[PX(l.routeX,l.routeZ),PY(l.routeZ,l.routeX)]:localPoint([l.x,l.z]);
+        if(remote && l.k==='lm'){
+          markPlace(x,y,l.t,true,true,true);
+          continue;
+        }
+        const water=l.k==='water';
+        if(label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center'))
+          named?.push(l);
+      }
+    }
+    // The continental chart does not render the original city sheets.
+    // Otherwise keep their custom typography, zoom cutoffs and names.
+    const continental = planned && s <= .0015;
+    const towns = isOpen && worldChart && s <= .1 && (continental || remote)
+      ? activeMap().chartTowns?.() : null;
+    const places = continental && towns ? null : localChart?.drawPlaces || activeMap().drawPlaces;
+    if (places) places(ctx, PX, PY, (t, x, y, color, font) => {
       if (!hubs?.some(c => c.name === t)) return label(t, x, y, color, font, 'center');
     }, s / 0.012, true);
     // track trail, route, aircraft
     const f = flight;
-    drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, X, Y, 2.6);
-    drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
+    drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, PX, PY, 2.6);
+    drawRoute(ctx, route, PX, PY, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
       hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText: overview ? null : speedText,
-      occupied: overview ? placed : null, player: f?.position,
+      occupied: overview ? placed : null, textBounds: towns ? placed : null, player: f?.position,
+      protectControls: worldChart && !!activeMap().arrival,
       width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
+    towns?.({ctx,view,W,H,PX,PY,route,placed,player:f?.position,scaleEdge,twoColumns:twoColumns&&!headerControls,
+      labels:named,label,sans:SANS});
     if (f && f.position) {
-      const px = X(f.position.x), py = Y(f.position.z);
-      if (refuel) refuel(ctx, X, Y, W, H);
+      const px = PX(f.position.x,f.position.z), py = PY(f.position.z,f.position.x);
+      if (refuel) refuel(ctx, PX, PY, W, H);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
         // one minute ahead along the present track
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + f.velocity.x * 60 * s, py + f.velocity.z * 60 * s);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + frame.dx(f.velocity.x,f.velocity.z) * 60 * s, py + frame.dz(f.velocity.x,f.velocity.z) * 60 * s);
         ctx.setLineDash([4, 5]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(92,242,200,0.75)'; ctx.stroke(); ctx.setLineDash([]);
       }
-      drawAircraft(ctx, px, py, f.heading || 0, 28, heli());
+      drawAircraft(ctx, px, py, frame.heading((f.heading || 0) * DEG) / DEG, 28, heli());
     }
     // north arrow + scale bars (km and NM)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
-    const nx = W - (headerControls ? 20 : 80);
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', nx, 22);
-    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, 22);
-    ctx.beginPath(); ctx.moveTo(nx, 30); ctx.lineTo(nx - 4, 40); ctx.lineTo(nx, 37); ctx.lineTo(nx + 4, 40); ctx.closePath();
-    ctx.fillStyle = '#ff9a6a'; ctx.fill();
-    const edge = headerControls ? 16 : 42;
-    scaleBar(16, H - edge - 20, s, 1000, 'km');
-    scaleBar(16, H - edge, s, NM, 'NM');
+    // Grid bearings gain the local offset for the heading strip. True north
+    // on that grid turns the other way. Sample the chart centre when panned.
+    const north = worldChart ? frame.heading(-(world?.runways?.headingOffset?.(view.cx, view.cz) || 0) * DEG) : 0;
+    // The letter stays upright as it turns with the tip inside a 28 px box.
+    const kx = nx + 6 * Math.sin(north), ky = 28 - 6 * Math.cos(north);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', kx, ky);
+    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', kx, ky);
+    ctx.save();
+    ctx.translate(nx, 28);
+    ctx.rotate(north);
+    ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(-4, 12); ctx.lineTo(0, 9); ctx.lineTo(4, 12); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    const edge = scaleEdge - scaleDrop;
+    // An intersecting strip may be exactly as bright as the scale.
+    // Keep the position and both spans; increase only the local halo.
+    const rolling = worldChart && !!localChart?.geo;
+    const contrast = underScale && rolling;
+    hint.classList.toggle('gkn-overstrip', underHint && rolling);
+    scaleBar(16, H - edge - 20, s, 1000, 'km', contrast);
+    scaleBar(16, H - edge, s, NM, 'NM', contrast);
   }
-  function scaleBar(x, y, s, unit, name) {
-    const nice = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20];
+  function scaleBar(x, y, s, unit, name, contrast) {
+    const nice = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
     let n = nice[0];
-    for (const v of nice) if (v * unit * s <= 150) n = v;
+    const limit = Math.min(150, Math.max(24, W - 84));
+    for (const v of nice) if (v * unit * s <= limit) n = v;
     const w = n * unit * s;
     ctx.beginPath();
     ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); ctx.moveTo(x + w, y - 4); ctx.lineTo(x + w, y + 4);
-    ctx.lineWidth = 3.4; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
+    if (contrast) { ctx.fillStyle = 'rgba(4,9,18,0.85)'; ctx.fillRect(x+w, y-4, 9, 8); }
+    ctx.lineWidth = contrast ? 6 : 3.4; ctx.strokeStyle = contrast ? 'rgba(4,9,18,0.85)' : 'rgba(0,0,0,0.5)'; ctx.stroke();
     ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
     ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const t = `${String(n).replace('.', ',')} ${name}`;
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.strokeText(t, x + w + 8, y);
+    ctx.lineJoin = 'round'; ctx.lineWidth = contrast ? 6 : 3; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.strokeText(t, x + w + 8, y);
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(t, x + w + 8, y);
   }
 
@@ -1141,7 +1522,7 @@ export function createNavMap({ hud, route }) {
     if (!f) return;
     setText(sIas, String(Math.round(Math.max(0, f.ias || 0) / KT)));
     setText(sAlt, category === 'airliner' ? fmtInt((f.altitude || 0) / FT) : fmtFt(f.altitude || 0));
-    setText(sHdg, `${pad3(f.heading || 0)}°`);
+    setText(sHdg, `${navHeading(f.heading || 0,f.position)}°`);
     setText(sGs, String(Math.round(Math.hypot(f.velocity.x, f.velocity.z) / KT)));
     const ap = f.autopilot;
     const on = !!(ap && ap.on), nav = on && !!ap.lnav;
@@ -1158,6 +1539,7 @@ export function createNavMap({ hud, route }) {
       head.classList.toggle('has-warning', !!warning);
       wCell.className = `gkn-wn${red ? ' red' : amber ? ' amber' : ''}`;
       wCell.textContent = warning;
+      if (notice?.classList.contains('show')) positionNotice();
     }
   }
 
@@ -1169,9 +1551,19 @@ export function createNavMap({ hud, route }) {
       if (isOpen || !flight) return;                     // only in flight (J is live in the menu too)
       isOpen = true;
       if (!base && !baseLoading) baseName = '';
+      // A failed HUD sheet can recover without moving the aircraft.
+      // The terrain still deduplicates reads if one is in progress.
+      if (localChart?.geo && !localImage) localChart = null;
+      // A partially loaded sheet stays visible during its one retry per open.
+      reopened=true;
       shared.mapOpen = true;                             // the HUD under the map window stops redrawing (src/ui/hud.js)
       root.classList.add('open');
       layout();
+      noticeText?.observe(notice, { childList: true });
+      if (chartBox) {
+        chartBox.observe(mapEl);
+        if (notice && !noticeText) chartBox.observe(notice);
+      }
       if (!viewInit && flight) {
         viewInit = true;
         if (route.waypoints.length) { follow = false; fitRoute(); }
@@ -1186,6 +1578,18 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      reopened = false;
+      noticeText?.disconnect();
+      if (chartBox) chartBox.disconnect();
+      // A stationary map reuses its backing until the next revision. If
+      // closing J interrupted a fetch or batched paint, recreate that work
+      // on reopen. Keep a completed sheet without requesting it twice.
+      cancelWide();
+      const local = localImage?.cancel?.();
+      const wide = overview?.cancel?.();
+      const pages = survey.suspend();
+      if (local || wide || pages || pendingTiles) chartRevision++;
+      pendingTiles = false; nextPaint = 0;
       shared.mapOpen = false;
       root.classList.remove('open');
       closePop(); sel = null; hover = null; gesture = null; pointers.clear();
@@ -1204,7 +1608,7 @@ export function createNavMap({ hud, route }) {
       trailCount = 0; trailHead = 0;
       if (f && f.on) {
         f.on('nav', (e) => {
-          if (e.type === 'hdg') say('Rota: yön moduna geçildi (HDG) · haritada «Rotayı uç» ile geri dön', 2600);
+          if (e.type === 'hdg') say(route.empty ? 'Yaklaşma bırakıldı: otopilot yönü tutuyor (HDG) · yeniden kurmak için otopilotu kapatıp aç' : 'Rota: yön moduna geçildi (HDG) · haritada «Rotayı uç» ile geri dön', route.empty ? 4200 : 2600);
           else if (e.type === 'end') say('Rota tamamlandı: otopilot yönü koruyor', 2200);
           else if (e.type === 'athr') say('A/THR kapandı: gaz sende · haritada «A/THR aç» ile geri aç', 2600);
           else if (e.type === 'unstable') say('Yaklaşma oturmadı (çok yüksek ya da hızlı): pas geçiliyor · yeniden inmek için haritadan pisti seç', 4200);
@@ -1215,7 +1619,7 @@ export function createNavMap({ hud, route }) {
     /** Every frame: trail sampling (always), redraw (open, ≤ 30 Hz or on interaction). */
     update(dt, f, w) {
       if (f && f !== flight) api.setFlight(f);
-      if (w && w !== world) { world = w; chartRevision++; tiles.setWorld(w); if (!route.env) route.env = envForRoute(); }
+      if (w && w !== world) { world = w; chartRevision++; tiles.setWorld(w); currentCharts(); if (!route.env) route.env = envForRoute(); }
       if (f && f.position && !f.crashed) {
         trailT += dt;
         const p = f.position;
@@ -1230,8 +1634,10 @@ export function createNavMap({ hud, route }) {
       if (!isOpen) return;
       if (f && f.crashed) { api.close(); return; }          // the crash card (under the map) takes over
       if (follow && f && !gesture) {
-        view.cx = followCentre(f.position.x, view.s * dpr);
-        view.cz = followCentre(f.position.z, view.s * dpr);
+        const x = followCentre(frame.gridX(f.position.x,f.position.z), view.s*dpr);
+        const z = followCentre(frame.gridZ(f.position.x,f.position.z), view.s*dpr);
+        view.cx = frame.routeX(x,z);
+        view.cz = frame.routeZ(x,z);
         clampView();
       }
       clearT -= dt;
@@ -1257,7 +1663,7 @@ export function createNavMap({ hud, route }) {
     /** Test hook: centre the open map on (x, z) at scale s (CSS px per m), follow off. */
     lookAt(x, z, s) { follow = false; bFollow.classList.remove('on'); if (s) view.s = s; centerOn(x, z); },
     /** Test hook: client (page) coordinates of a world point on the open map. */
-    project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + X(x), y: r.top + Y(z) }; },
+    project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + PX(x,z), y: r.top + PY(z,x) }; },
     /** HUD minimap hook: the route over the minimap (projection of the minimap). */
     setRefuelOverlay(draw) { refuel = draw; dirty = true; },
     drawMinimapOverlay(c, PX, PY) {

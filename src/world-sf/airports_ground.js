@@ -4,6 +4,9 @@
 import * as THREE from 'three';
 import { NearInstances, standing, thinCaster } from '../core/near-instances.js';
 import { viewCells } from '../core/view-cells.js';
+import { fieldNight, fieldReceiver } from './airfield-night.js';
+import { lightRamp } from './airfield-ramp.js';
+import { holdInscriptions } from './airfield-inscriptions.js';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { compressInto, textureEncoder } from '../core/gpu-bc.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
@@ -235,6 +238,7 @@ const RUBBER_GLSL = /* glsl */`
 uniform sampler2D tMacro; uniform sampler2D tRubber; uniform float uMacroScale; uniform float uRubber;
 varying vec4 vRw; varying vec2 vWxz;
 float rubberAmount(vec4 rw) {
+  vec2 gx = dFdx(rw.xy), gy = dFdy(rw.xy);
   if (rw.z < -1000.0 && rw.w < -1000.0) return 0.0;
   float at = abs(rw.x);
   float lat = 1.0 - smoothstep(4.0, 12.5, abs(at - 3.5) + 0.0 * at);
@@ -243,7 +247,8 @@ float rubberAmount(vec4 rw) {
   float b = smoothstep(60.0, 260.0, rw.w) * (1.0 - smoothstep(550.0, 1250.0, rw.w));
   float tail = 0.18 * (1.0 - smoothstep(1200.0, 2200.0, min(max(rw.z, 0.0), max(rw.w, 0.0))));
   float env = max(max(a, b), tail) * lat;
-  float streak = texture2D(tRubber, vec2(rw.x / 16.0, rw.y / 128.0)).r;
+  if (env <= 0.0) return 0.0;   // (16 m from the centre line and beyond: half of a wide runway)
+  float streak = textureGrad(tRubber, rw.xy / vec2(16.0, 128.0), gx / vec2(16.0, 128.0), gy / vec2(16.0, 128.0)).r;
   return clamp(env * (0.35 + 0.9 * streak), 0.0, 1.0) * uRubber;
 }`;
 
@@ -271,7 +276,9 @@ function pavementMaterial({ name, map, tile, layer, rough, base, rubber = false,
   diffuseColor.rgb *= 0.965 + 0.07 * lh;
   float lj = abs(fract((vRw.x + 60.0) / 7.62) - 0.5) * 7.62;
   diffuseColor.rgb *= 1.0 - 0.10 * (1.0 - smoothstep(3.70, 3.79, lj));
-  float oil = (1.0 - smoothstep(0.6, 2.2, abs(vRw.x))) * (0.5 + 0.5 * texture2D(tRubber, vec2(vRw.x / 5.0, vRw.y / 60.0)).r);
+  float oil = 1.0 - smoothstep(0.6, 2.2, abs(vRw.x));
+  vec2 oGx = dFdx(vRw.xy) / vec2(5.0, 60.0), oGy = dFdy(vRw.xy) / vec2(5.0, 60.0);
+  if (oil > 0.0) oil *= 0.5 + 0.5 * textureGrad(tRubber, vRw.xy / vec2(5.0, 60.0), oGx, oGy).r;   // (a band of 4 m)
   diffuseColor.rgb *= 1.0 - 0.12 * oil;` : ''}
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.018, 0.02), rub * 0.85);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.62, rub * 0.8);`);
@@ -411,8 +418,9 @@ export async function buildGround(meta, A, ctx, opts = {}) {
   // ---- markings
   if (A['marks.p']) {
     if (checkpoint) await checkpoint();
-    const p = A['marks.p'], idx = A['marks.i'], c = A['marks.c'];
-    const n = p.length / 2;
+    const c = A['marks.c'], n = A['marks.p'].length / 2;
+    const indices = n > 65535 ? new Uint32Array(A['marks.i']) : new Uint16Array(A['marks.i']);
+    const { p, idx } = holdInscriptions(meta.signs, A['marks.p'], c, indices);
     // Decode the quantised runway coordinates directly into the final attribute.
     const q = A['marks.e16'], k = meta.e16Scale || [0.01, 0.125, 0.2, 0.2];
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), rw = new Float32Array(n * 4);
@@ -435,7 +443,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aRw', new THREE.BufferAttribute(rw, 4));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
     const m = viewCells(ctx.renderer, g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks', fitted), sinkOf('marks', true)));
@@ -446,6 +454,11 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     m.renderOrder = -4;
     group.add(m);
     meshes.marks = m;
+  }
+  if (fieldNight(ctx)) {
+    for (const m of Object.values(meshes)) fieldReceiver(m.material, m === meshes.marks);
+    group.userData.rampLit = lightRamp(meta.floods, [meshes.apron, meshes.taxiway, meshes.pad, meshes.marks],
+      (x, z) => terrain.getHeight(x + ox, z + oz));
   }
   return { group, meshes };
 }

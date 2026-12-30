@@ -32,6 +32,28 @@ export const LNAV = {
   helicopter: { tau: 10, bank: 20, maxIntercept: 50, decel: 0.75, hoverRange: 120 },
 };
 
+// A fixed waypoint on a generated arrival is a sample of a curve. Aim at a
+// point ahead on that same polyline, not at the next chord's heading. For a
+// circle the bearing leads the tangent by L/(2R); with K times that error
+// as bank command, L = 2V²/(gK) gives the bank needed for the arc. Keep a
+// minimum preview for roll response at lower speeds. Mirrored by lnav.rs.
+const isVector = (w) => w.kind === 'wpt' && w.fixedAlt && w.fixedSpd;
+function vectorCourse(route, S, out, gs) {
+  let d = Math.max(gs * 10, 2 * gs * gs / (G * (S.headingGain || 2))) + Math.max(0, out.along);
+  let a = route.legFrom();
+  const W = route.waypoints;
+  for (let i = route.active; i < W.length; i++) {
+    const b = W[i], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len >= d || !isVector(b) || i === W.length - 1) {
+      const t = len > 0 ? Math.min(1, d / len) : 1;
+      return courseTo(S.x, S.z, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+    }
+    d -= len;
+    a = b;
+  }
+  return out.course;
+}
+
 export function createLnav() {
   const out = {
     valid: false, index: 0, count: 0, name: '', kind: '', dist: 0, brg: 0, course: 0, xtk: 0, along: 0, legLength: 0,
@@ -81,7 +103,7 @@ export function createLnav() {
       const i = route.active, next = W[i + 1];
       const toGo = out.legLength - out.along;
       let dTA = 0;
-      if (next && !B.flyover) {
+      if (next && !B.flyover && !isVector(B)) {
         const c2 = courseTo(B.x, B.z, next.x, next.z);
         const d = Math.abs(wrapPi(c2 - out.course));
         // turn radius at the bank limit + the distance flown while rolling into the bank
@@ -125,6 +147,7 @@ export function createLnav() {
     const vMax = gsRef * Math.sin(P.maxIntercept * DEG);
     const vLat = clamp(-out.xtk / P.tau, -vMax, vMax);
     out.trackCmd = out.course + Math.asin(clamp(vLat / gsRef, -0.95, 0.95));
+    if (isVector(B)) out.trackCmd = vectorCourse(route, S, out, gsRef);
     // ---- vertical / speed targets and phase
     out.alt = B.kind === 'thr' ? NaN : route.altFor(B) ?? NaN;   // the threshold: the glide slope takes over
     // leg speed: the waypoint's, the route default, or automatic (category, altitude, approach leg)
@@ -144,13 +167,19 @@ export function createLnav() {
         // final leg: descend on a straight path toward the hover point, then hover there
         const Af = route.legFrom();
         const a0 = Number.isFinite(route.altFor(Af)) ? route.altFor(Af) : legStartAlt;
+        const past = out.along > out.legLength;   // flown past the point
         if (B.kind === 'hov' && Number.isFinite(a0)) {
-          const f = out.legLength > 1 ? clamp((out.legLength - out.along) / out.legLength, 0, 1) : 0;
+          const f = out.legLength > 1 ? clamp((past ? out.dist : out.legLength - out.along) / out.legLength, 0, 1) : 0;
           out.alt = B.alt + (a0 - B.alt) * f;
         }
         out.hover = out.dist < P.hoverRange || (out.dist < 400 && gs < 12);
         out.hx = B.x; out.hz = B.z; out.hAlt = route.altFor(B) ?? NaN;   // NaN: hover at the present altitude
         if (out.hover) out.phase = 'hover';
+        else if (past) {
+          // the leg's course leads away from the point: straight back to it, slow when near (at route speed the turn can circle it)
+          out.trackCmd = courseTo(S.x, S.z, B.x, B.z);
+          if (out.dist < 400) out.speed = Math.min(out.speed, 10);
+        }
       }
     } else if (onApp && (B.kind === 'faf' || B.kind === 'thr')) {
       // final: the ILS logic of the selected runway may capture now (its deceleration has priority)
