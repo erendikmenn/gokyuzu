@@ -1,3 +1,4 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {reserveArrival, arrivalCab, atStand} from '../src/ground/stands.js';
@@ -6,6 +7,7 @@ import {regionalGrid} from '../src/maps/world/region-grid.js';
 
 const load=async path=>JSON.parse(await readFile(path,'utf8'));
 for(const [id,icao] of [['ist','LTFM'],['sf','KSFO']]){
+  if (!hasAirportMesh(icao)) continue;
   const meta=await load('assets/'+id+'/airports/'+icao.toLowerCase()+'.json');
   const grid=regionalGrid(await load('data/'+id+'/region.json'));
   const [ref,,lon,lat,x,y]=gatePositions[icao];

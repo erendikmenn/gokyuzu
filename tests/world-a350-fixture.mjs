@@ -1,6 +1,6 @@
 // Same aircraft registry, host and GLB node hierarchy as staged World.
 // No mesh decoding, simulation worker, renderer or audio context.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { Scene } from 'three';
 import { createInThreadHost } from '../src/sim/host.js';
 import { parseSkeleton } from '../src/app/aircraft-lod.js';
@@ -12,6 +12,10 @@ globalThis.irtifaStageGame = true;
 const { loadAircraftDefinition } = await import('../src/aircraft/registry.js');
 const { worldAnchor } = await import('../src/maps/world/game-map.js');
 export const def = await loadAircraftDefinition('a350');
+if (!existsSync(new URL(def.model.url)) && !existsSync(new URL(def.model.cockpitUrl))) {
+  console.log('SKIP World A350 seat checks require the separately built airframe and cockpit');
+  process.exit(0);
+}
 const skeleton = url => parseSkeleton(glbJson(readFileSync(new URL(url))), { preload() {} });
 export const loadDeck = () => skeleton(def.model.cockpitUrl);
 

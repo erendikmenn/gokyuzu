@@ -5,6 +5,18 @@ import { alignApronMasts } from '../src/world-sf/apron-masts.js';
 import { restoreEast } from '../src/world-sf/ltfj-east.js';
 import { Colliders } from '../src/world-sf/colliders.js';
 
+// The optional, generated airport mesh is distributed separately. A
+// partial installation is an error, not the same as a source-only clone.
+export function hasAirportMesh(icao) {
+  const map = { KSFO: 'sf', LTFM: 'ist', LTFJ: 'ist' }[icao];
+  if (!map) throw new Error('Unknown test airport: ' + icao);
+  const base = new URL('../assets/' + map + '/airports/' + icao.toLowerCase(), import.meta.url);
+  const meta = existsSync(new URL(base + '.json')), data = existsSync(new URL(base + '.bin'));
+  if (meta !== data) throw new Error('Incomplete airport mesh: ' + icao);
+  if (!meta) console.log('SKIP', icao, 'requires the separately built airport mesh');
+  return meta;
+}
+
 export function loadField(map, icao, { paint=false, runways=false }={}) {
   const base = new URL('../assets/' + map + '/airports/' + icao.toLowerCase(), import.meta.url);
   if (!existsSync(new URL(base + '.json')) || !existsSync(new URL(base + '.bin'))) return null;

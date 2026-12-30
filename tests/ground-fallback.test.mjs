@@ -1,3 +1,4 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { distance, groundGame, land, models } from './ground-game.mjs';
 import { atStand } from '../src/ground/stands.js';
@@ -82,6 +83,7 @@ for (const id of ['LTFJ','ZZGR']) {
 // The visible lead-in at Park 14 ends on the apron. The next parallel
 // taxiway is across a gap in the native ground mesh, not a straight exit.
 for(const id of ['LTFJ','ZZGR']){
+  if (id === 'LTFJ' && !hasAirportMesh(id)) continue;
   const g=groundGame(id,{assist:true,spawn({ends}){
     const r=ends.find(e=>e.ident===(id==='LTFJ'?'06R':'10L'));
     return {x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course};
@@ -111,7 +113,7 @@ for(const id of ['LTFJ','ZZGR']){
 }
 
 // Even the straight push must fit the mounted apron under all wheels.
-{
+if (hasAirportMesh('LTFJ')) {
   const g=groundGame('LTFJ');
   const paved=g.gate.paved;
   g.gate.paved=p=>paved(p) && distance(p,g.gate.stop)<49;

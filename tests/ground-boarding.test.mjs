@@ -1,3 +1,4 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { Box3, Color, Group, Matrix4, Vector3 } from 'three';
@@ -55,6 +56,7 @@ function contact(g,name,tint,end){
   console.log('PASS',message);
 }
 for(const taxi of [false,true])for(const id of ['LTFM','KSFO']){
+  if (id === 'KSFO' && !hasAirportMesh(id)) continue;
   const g=groundGame(id,{loader,make:taxi?models.at(-1):models[0],spawn:taxi?({ends})=>{
     const [ident,s]=id==='LTFM'?['36',1350]:['28L',1850];
     const r=ends.find(e=>e.ident===ident);

@@ -1,3 +1,4 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { groundGame, distance } from './ground-game.mjs';
 import { sampleLane } from '../src/ground/taxi-driver.js';
@@ -24,6 +25,7 @@ function plan(obstacle) {
   g.dispose();
   return {queries,lane};
 }
+if (!hasAirportMesh('KSFO')) process.exit(0);
 const {queries,lane}=plan();
 assert.ok(lane && queries>0 && queries<15000,queries+' collision queries');
 const point=sampleLane(lane.points,lane.apron+7);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync,readFileSync } from 'node:fs';
 import { Scene } from 'three';
 import { setupPage } from './small-dom.mjs';
-import { loadField } from './ground-field.mjs';
+import { loadField, hasAirportMesh } from './ground-field.mjs';
 import { Colliders } from '../src/world-sf/colliders.js';
 import { createInThreadHost } from '../src/sim/host.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
@@ -54,6 +54,7 @@ const read=path=>JSON.parse(readFileSync(new URL('../'+path,import.meta.url)));
 }
 
 function run(make,region,id,spec,mode='full') {
+  if (!hasAirportMesh(id)) return;
   const {document}=setupPage({host:'127.0.0.1'});
   // The DOM exercises real panel buttons. Canvas layout is tested in Chrome.
   const create=document.createElement.bind(document);

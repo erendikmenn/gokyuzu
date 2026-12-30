@@ -1,6 +1,7 @@
 // TMPDIR="$PWD/.cache" node tests/world-surface-roofs.test.mjs
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
@@ -9,7 +10,7 @@ const bundle = await build({
     export { PbfWriter } from 'pbf';`, resolveDir:process.cwd() },
   nodePaths:['.cache/vector/node_modules'], bundle:true, write:false, format:'iife', globalName:'surface',
 });
-const browser = await chromium.launch({ channel:'chrome', headless:true, args:[
+const browser = await chromium.launch({ channel: existsSync(chromium.executablePath()) ? 'chromium' : 'chrome', headless:true, args:[
   '--mute-audio', '--disable-background-networking', '--disable-component-update',
   '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
 ] });

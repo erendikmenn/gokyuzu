@@ -1,5 +1,6 @@
 // A single measured taxiway segment crosses both 01 centre lines.
 // Keep the real parked fleet and native pavement under the aircraft.
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import {groundGame, land, models, wheelSurface} from './ground-game.mjs';
 import {parkedColliders} from './ground-parked.mjs';
@@ -10,6 +11,7 @@ import jet from '../src/aircraft/a350/spec.js';
 import narrow from '../src/aircraft/a320neo/spec.js';
 import boeing from '../src/aircraft/b737/spec.js';
 
+if (!hasAirportMesh('KSFO')) process.exit(0);
 for (const make of models) for (const spec of [jet,narrow,boeing]) {
   const g=groundGame('KSFO',{make,spec});
   const {world,f,gate,ops}=g;

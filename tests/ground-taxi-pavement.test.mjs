@@ -1,6 +1,7 @@
 // Check every wheel against the same draped apron/taxiway triangles as
 // the game, plus its runway footprint. Shoulders and grass are excluded.
 // --all covers every landing direction and all three airliners, sequentially.
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { groundGame, models, wheelContact, wheelSurface } from './ground-game.mjs';
 import { paintedNoseClearance } from './ground-painted-holds.mjs';
@@ -66,6 +67,7 @@ function taxi(id,ident,spec){
 }
 
 for(const id of ['LTFM','KSFO']){
+  if (!hasAirportMesh(id)) continue;
   const directions=id==='LTFM'?['36','18']:['28R','10L'];
   if(full){
     const g=groundGame(id);

@@ -1,3 +1,4 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { groundField, groundPage } from './ground-game.mjs';
 import { planArrival } from '../src/ground/arrival-path.js';
@@ -31,15 +32,17 @@ for(const [id,ident,s] of [['KSFO','28R',1330],['KSFO','28L',1330],['LTFM','34L'
     assert.ok(crossings.some(l=>l.strip.ident==='34R'));
     // B9 / B10 join across the old northwest tile cut. Check wheel
     // corridors against the original regional surface, not the chart.
-    const paved=pavement(loaded.apt,{x:-22300,z:-29500},600);
-    let covered=0;
-    for(let d=0;d<lane.apron;d+=3){
-      const p=sampleLane(lane.points,d);
-      if(p.x < -22600 || p.x > -21950 || p.z > -29350)continue;
-      for (const dz of [-7,0,7])assert.ok(paved({x:p.x,z:p.z+dz}),'unmapped wheel path across the northwest taxiway');
-      covered+=3;
+    if (hasAirportMesh(id)) {
+      const paved=pavement(loaded.apt,{x:-22300,z:-29500},600);
+      let covered=0;
+      for(let d=0;d<lane.apron;d+=3){
+        const p=sampleLane(lane.points,d);
+        if(p.x < -22600 || p.x > -21950 || p.z > -29350)continue;
+        for (const dz of [-7,0,7])assert.ok(paved({x:p.x,z:p.z+dz}),'unmapped wheel path across the northwest taxiway');
+        covered+=3;
+      }
+      assert.ok(covered>600,'avoid the occupied 500 row along the surveyed northern taxiway');
     }
-    assert.ok(covered>600,'avoid the occupied 500 row along the surveyed northern taxiway');
   }
   for(const [i,leg] of legs.entries()) {
     const start=legs[i-1]?.goal||0;

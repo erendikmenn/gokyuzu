@@ -1,4 +1,5 @@
 // Simulated cockpit keys from runway exit through parking and shutdown.
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { groundGame, models, land } from './ground-game.mjs';
 import { keyboardPilot, parkAtSabiha } from './ground-keyboard.mjs';
@@ -78,8 +79,9 @@ async function sabihaLanding(make,spec){
 }
 
 for(const make of models){
-  manual(make,'LTFM','36',1350,'D16',airbus);
-  manual(make,'KSFO','28L',1850,'A7',boeing);
+  if (hasAirportMesh('LTFM')) manual(make,'LTFM','36',1350,'D16',airbus);
+  if (hasAirportMesh('KSFO')) manual(make,'KSFO','28L',1850,'A7',boeing);
+  if (!hasAirportMesh('LTFJ')) continue;
   for(const spec of [airbus,boeing,wide]){
     taxiPower(make,spec);
     sabihaApron(make,spec);

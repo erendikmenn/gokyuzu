@@ -1,3 +1,4 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BoxGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
@@ -124,6 +125,7 @@ console.log('PASS slot changes, no terminal, inadequate wall, culling, replaceme
 }
 
 for (const [id,icao] of [['ist','LTFM'],['sf','KSFO']]) {
+  if (!hasAirportMesh(icao)) continue;
   const {site,apt,gate,object,utm,lon,lat,bx,by}=load(icao,id);
   const meta=read('assets/'+id+'/airports/'+icao.toLowerCase()+'.json');
   const grid=regionalGrid(read('data/'+id+'/region.json'));

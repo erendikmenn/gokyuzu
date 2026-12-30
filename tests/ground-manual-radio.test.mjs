@@ -1,5 +1,6 @@
 // The landing card keeps manual control when there is no taxi graph.
 // Observe the actual runway exit, including the tail, using only mock audio.
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { groundGame, land, models } from './ground-game.mjs';
 import { parkAtSabiha } from './ground-keyboard.mjs';
@@ -56,5 +57,6 @@ async function observe(make,change){
   console.log('PASS manual 06L → 14',overhang,'overhang frames,',rows.length,'captions,',spoken.length,'mock calls');
   g.dispose();
 }
+if (!hasAirportMesh('LTFJ')) process.exit(0);
 for(const make of models)await observe(make);
 await observe(models[0],g=>{g.airport.runways=[];});

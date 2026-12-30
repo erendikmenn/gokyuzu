@@ -1,9 +1,11 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { groundGame, land, models, distance } from './ground-game.mjs';
 import { parkedColliders } from './ground-parked.mjs';
 import { atStand } from '../src/ground/stands.js';
 
 for(const [id,ident,make] of [['KSFO','28R',models[0]],['KSFO','28L',models.at(-1)],['LTFM','34L',models[0]],['LTFM','16R',models.at(-1)]]){
+  if (!hasAirportMesh(id)) continue;
   const g=groundGame(id,{make});
   const {ops,f,press,permit,until,step,button,world}=g;
   if(ident==='16R'){

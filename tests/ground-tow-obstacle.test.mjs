@@ -1,7 +1,9 @@
+import { hasAirportMesh } from './ground-field.mjs';
 import assert from 'node:assert/strict';
 import { distance, groundGame, models } from './ground-game.mjs';
 
 for(const [id,make] of [['LTFM',models[0]],['LTFJ',models.at(-1)]]){
+  if (!hasAirportMesh(id)) continue;
   const g=groundGame(id,{make});
   const {ops,f,gate,press,until,permit,step}=g;
   assert.ok(g.request());
