@@ -1,0 +1,28 @@
+{
+  "base": {
+    "f16 ground": "b78463b7b6e5",
+    "f16 air": "4044cbc8db52",
+    "f22 ground": "ec59fbb65dc9",
+    "f22 air": "4831966a9e78",
+    "a320neo ground": "490593bc4f1b",
+    "a320neo air": "d331a9054ec1",
+    "b737 ground": "462e5c9466f0",
+    "b737 air": "a03f635143b7",
+    "nf5 ground": "006996c4cbed",
+    "nf5 air": "0a5738728047",
+    "uh60 ground": "415596ab5041",
+    "uh60 air": "435954f0418c",
+    "kaan ground": "f256b30967f2",
+    "kaan air": "1fc644f8cd14",
+    "f35 ground": "ff71734e5e39",
+    "f35 air": "0a2a993a92a4",
+    "f4 ground": "8c02fd5048dc",
+    "f4 air": "7508a2810184"
+  },
+  "assist": {
+    "a320neo ground": "c22f61fd4059",
+    "f16 air": "baddc0f5e084",
+    "uh60 air": "cdedeb1f50ba"
+  },
+  "route": "52d44489286a"
+}

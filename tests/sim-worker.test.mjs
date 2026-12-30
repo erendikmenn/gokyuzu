@@ -378,7 +378,13 @@ const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', impo
 // the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex; the fixed-wing
 // runs re-recorded after the physics audit fixes (docs/flight/fizik-denetimi.md: ground effect, sideslip drag, AB fuel,
 // rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's in the air with the heading that follows the pedals
-const BASE_HASHES = {
+// Node 22.24.0 on Apple silicon, recorded independently at 771aac46.
+// Keep the original reference for newer V8 builds and compare both
+// transports to the in-thread simulation on every platform.
+const apple22 = RECORDED_HERE && process.versions.node.startsWith('22.')
+  ? JSON.parse(readFileSync(new URL('./fixtures/sim-worker-darwin-arm64-node22.json', import.meta.url), 'utf8'))
+  : null;
+const BASE_HASHES = apple22?.base ?? {
   // The airborne runs engage the autopilot (HDG) at tick 1200. Re-recorded with its energy management; the traces are the
   // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
   // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws, started down with 0.8 g at least).
@@ -408,8 +414,8 @@ const BASE_HASHES = {
 // anchor these checks to JS even once both sides run the WASM core
 // 'a320neo ground' re-recorded with the centreline's larger share of the rudder on the take-off roll: with this run's random stick the aircraft
 // lifted off 310 m beside KSFO 01L, now 3 m; and once more with the A320's wheels where the model has them, together with it
-const ASSIST_ON_HASHES = { 'a320neo ground': '8f47958a44e9', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
-const ROUTE_HASH = '093fca9cd3ba';
+const ASSIST_ON_HASHES = apple22?.assist ?? { 'a320neo ground': '8f47958a44e9', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
+const ROUTE_HASH = apple22?.route ?? '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   const r = rng(id.length * 7 + (air ? 1 : 0));
