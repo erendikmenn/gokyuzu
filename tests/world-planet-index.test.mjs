@@ -185,9 +185,11 @@ for(const bad of [leaf(0,4),leaf(0,0),leaf(1,2),leaf(0,3,6000001),Buffer.from('b
           // Fill all download slots with neighbours on cooldown. A healthy
           // street cell behind them must reach the GPU on the next frame.
           const plan=[0,1,2,6].map((n,slot)=>({key:keys.get(n),slot,n:1,score:0}));
-          const installed=[];
+          const installed=[], requests=[];
           const queue=streamTiles(async(t,signal)=>{
-            const data=await reader.bytes(t.key,signal);
+            const read=reader.bytes(t.key,signal);
+            requests.push(read);
+            const data=await read;
             return {data,close(){}};
           },t=>installed.push(t.key),()=>{});
           queue.plan(plan);
@@ -203,8 +205,14 @@ for(const bad of [leaf(0,4),leaf(0,0),leaf(1,2),leaf(0,3,6000001),Buffer.from('b
           assert.equal(reads,1);
           await assert.rejects(reader.bytes(keys.get(1)),{retryAfterMs:1});
           await advance(1);
+          // A real worker decompresses the directory. Event-loop turns do
+          // not measure its progress, especially on a busy Linux runner.
+          requests.length=0;
           queue.plan(plan);
-          for(let i=0;i<60 && installed.length<4;i++){await turn();queue.tick(.016);}
+          assert.equal(requests.length,3,'all neighbours restart at expiry');
+          await Promise.all(requests);
+          await turn();
+          for(let i=0;i<3;i++)queue.tick(.016);
           assert.equal(installed.length,4);
           assert.equal(reads,size===2?2:4,'large ranges are transferred separately after expiry');
           queue.dispose();

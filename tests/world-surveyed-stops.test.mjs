@@ -26,7 +26,15 @@ for(const [icao,row] of Object.entries(lines)){
   origins.add(way);
   assert.equal(typeof contact,'boolean');
   assert.equal(typeof id,'string');
-  assert.deepEqual(gatePositions[icao],standPosition(row,contact),icao);
+  const stored=gatePositions[icao], computed=standPosition(row,contact);
+  assert.equal(stored.length,computed.length,icao);
+  assert.deepEqual(stored.slice(0,4),computed.slice(0,4),icao);
+  // Only the projected end of the 80 m line uses trigonometry. Allow
+  // cross-platform rounding there, below a micrometre on the ground.
+  for (const axis of [4,5]) {
+    assert.ok(Number.isFinite(stored[axis]) && Math.abs(stored[axis]-computed[axis])<=1e-12,
+      icao+' projected coordinate '+axis);
+  }
 
   // Isolate the streamed stand selection before terrain loads. A broad
   // parallel strip keeps this independent of the current airport catalog.
