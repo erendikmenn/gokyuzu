@@ -1,3 +1,4 @@
+import { loadCode } from '../core/load-code.js';
 // The terrain pass and the World airport selector each get a fresh window.
 // A silent first record must leave time for the previous position to open.
 export function resumeWindow(hasBackup) {
@@ -35,6 +36,6 @@ export async function lookupUntil(until, lookup, { signal, onError } = {}) {
 // Callers with an already open World use the same selector as cold starts.
 // Importing the shared window for other maps must not load the World code.
 export async function selectCruiseFields(map, store) {
-  const { selectSavedFields } = await import('../maps/world/game-map.js');
+  const { selectSavedFields } = await loadCode(() => import('../maps/world/game-map.js'));
   return selectSavedFields(map, store);
 }

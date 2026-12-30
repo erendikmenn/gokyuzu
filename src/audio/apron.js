@@ -1,3 +1,4 @@
+import { loadCode } from '../core/load-code.js';
 import { createAirband } from './airband.js';
 
 // The first cabin announcement may still be waiting for the bank to
@@ -57,7 +58,7 @@ export function apronEvents(t, prev, emit) {
 
 // One shared decoded buffer per audio context, lazy on the first ground
 // request. Speech, machinery and flight warnings use separate gain paths.
-export function createApronMix(ctx, output, trace, read = () => import('./apron-clips.js')) {
+export function createApronMix(ctx, output, trace, read = () => loadCode(() => import('./apron-clips.js'))) {
   let sheet, buffer, loading = false, retry = 0, trip, prev, current, nextAt = 0;
   let cabin, monitor, voice = 0, ambient = 0, departing = false;
   const queue = [], fx = new Map();

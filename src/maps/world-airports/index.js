@@ -1,3 +1,4 @@
+import { loadCode } from '../../core/load-code.js';
 // Opt-in reader for tools/geo/world/build.py. No registry hooks, background work or data until the first query.
 import { completeRunway } from './runway-survey.js';
 import { RAD, R, validPoint, deltaLon, distanceM } from './geo.js';
@@ -93,7 +94,7 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     if (!/^\d+$/.test(key) || !Object.prototype.hasOwnProperty.call(index.tiles, key)) throw new Error('Invalid airport tile key');
     return read(`${index.revision}/tiles/${key}.json`, async rows => {
       if (!Array.isArray(rows) || rows.length !== index.tiles[key]) throw new Error('Invalid airport tile');
-      const local = index.countries.TR?.includes(+key) ? await import('./turkiye.js') : null;
+      const local = index.countries.TR?.includes(+key) ? await loadCode(() => import('./turkiye.js')) : null;
       const fields = new Map();
       for (const f of rows) {
         if (!validPoint(f) || !f.id || fields.has(f.id) || !Array.isArray(f.runways)) throw new Error('Invalid airport');
@@ -135,7 +136,7 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
       // Keşan has a separate stable ident. Resolve that same row and
       // require the tile's ownership checks to have accepted its ICAO.
       if (includeTR && by !== 'id' && /^LT[A-Z]{2}$/.test(code)) {
-        const id = (await import('./turkiye.js')).localIdent(code, data.revision);
+        const id = (await loadCode(() => import('./turkiye.js'))).localIdent(code, data.revision);
         const field = id && await get(id, { signal });
         if (field?.provenance?.aipOwner?.icao === code) return [field];
       }
@@ -143,7 +144,7 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     if (by === 'id' || by === 'code') return [];
 
     const names = await read(`${data.revision}/names.json`, rows => rows.map(([name, id, c, key]) => [words(name), id, c, key]), signal);
-    const local = includeTR ? await import('./turkiye.js') : null;
+    const local = includeTR ? await loadCode(() => import('./turkiye.js')) : null;
     const buckets = [[], [], [], []];
     for (const row of names) {
       if (iso && row[2] !== iso) continue;

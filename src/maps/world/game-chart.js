@@ -1,3 +1,4 @@
+import { loadCode } from '../../core/load-code.js';
 import { landmarkSites } from './game-landmark-sites.js';
 import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartEarth } from './earth-source.js';
@@ -46,7 +47,7 @@ export function airportChart(field,regions,utm,spawns) {
   async function load(){
     if(regions && (id==='sf'||id==='ist')) {
       const [card,pack,info]=await Promise.all([
-        loadBayMap(id==='sf'?'bay-map':'ist-map'),regions.read(id),id==='ist'?import('../ist.js'):null
+        loadBayMap(id==='sf'?'bay-map':'ist-map'),regions.read(id),id==='ist'?loadCode(() => import('../ist.js')):null
       ]);
       if(card){
         const axes=regionalAxes(pack.grid,utm);

@@ -1,16 +1,17 @@
+import { loadCode } from '../core/load-code.js';
 import { createAirband } from './airband.js';
 
 const loaders = {
-  Pilot: () => import('./atc-pilot-bank.js'),
-  Ground: () => import('./atc-ground-bank.js'),
-  Tower: () => import('./atc-tower-bank.js'),
-  PilotSide: () => import('./atc-pilot-parallel-bank.js'),
-  GroundSide: () => import('./atc-ground-parallel-bank.js'),
-  TowerSide: () => import('./atc-tower-parallel-bank.js'),
-  PilotTower: () => import('./atc-pilot-tower-stations.js'),
-  PilotGround: () => import('./atc-pilot-ground-stations.js'),
-  PilotLanding: () => import('./atc-pilot-landing-bank.js'),
-  TowerLanding: () => import('./atc-tower-landing-bank.js')
+  Pilot: () => loadCode(() => import('./atc-pilot-bank.js')),
+  Ground: () => loadCode(() => import('./atc-ground-bank.js')),
+  Tower: () => loadCode(() => import('./atc-tower-bank.js')),
+  PilotSide: () => loadCode(() => import('./atc-pilot-parallel-bank.js')),
+  GroundSide: () => loadCode(() => import('./atc-ground-parallel-bank.js')),
+  TowerSide: () => loadCode(() => import('./atc-tower-parallel-bank.js')),
+  PilotTower: () => loadCode(() => import('./atc-pilot-tower-stations.js')),
+  PilotGround: () => loadCode(() => import('./atc-pilot-ground-stations.js')),
+  PilotLanding: () => loadCode(() => import('./atc-pilot-landing-bank.js')),
+  TowerLanding: () => loadCode(() => import('./atc-tower-landing-bank.js'))
 };
 const rate=24000;
 const banks=new Map();

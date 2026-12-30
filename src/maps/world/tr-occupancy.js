@@ -28,7 +28,7 @@ export function decodeOccupancy(buffer,bridges=[]) {
 
 let ready;
 async function read() {
-  const {default:bits}=await loadCode(()=>import('./tr-occupancy-data.js'));
+  const {default:bits}=await loadCode(() => import('./tr-occupancy-data.js'));
   if(!bits)return null;
   const {encoded,bridges}=bits;
   const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(encoded):Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
@@ -36,7 +36,7 @@ async function read() {
     const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     return decodeOccupancy(await new Response(stream).arrayBuffer(),bridges);
   }
-  const {gunzipSync}=await import('three/addons/libs/fflate.module.js');
+  const {gunzipSync}=await loadCode(() => import('three/addons/libs/fflate.module.js'));
   return decodeOccupancy(gunzipSync(bytes).buffer,bridges);
 }
 
