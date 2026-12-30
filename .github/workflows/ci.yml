@@ -37,9 +37,20 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - name: tests/*.test.mjs
         run: |
+          # This benchmark measures elapsed time on the main thread. Run it
+          # before the CPU-intensive flight simulations share the runner.
+          benchmark=tests/perf-telemetry.test.mjs
+          echo "::group::$benchmark"
+          node "$benchmark"
+          echo "::endgroup::"
+          files=()
+          for file in tests/*.test.mjs; do
+            if [[ "$file" != "$benchmark" ]]; then files+=("$file"); fi
+          done
+
           # Each file runs in a fresh Node process. Buffer each log so parallel
           # tests cannot interleave groups. xargs propagates any failed test.
-          printf '%s\0' tests/*.test.mjs | xargs -0 -n 1 -P 4 bash -c '
+          printf '%s\0' "${files[@]}" | xargs -0 -n 1 -P 4 bash -c '
             log="$RUNNER_TEMP/${1##*/}.log"
             result=0
             node "$1" > "$log" 2>&1 || result=1
