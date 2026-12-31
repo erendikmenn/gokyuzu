@@ -157,10 +157,13 @@ function facade(m) {
       panel(m,p,s*u,37,w*.7,3.6,.1,recess);
       panel(m,p,s*u,40.7,w*.95,.5,.3,pale);
     }
-    // Carriage arches and Valadier's clocks close both ends.
+    // Carriage arches close both ends. Valadier's clocks stand above them,
+    // on the balustrade with the statues.
     m.arch(...p(s*48.6,1,.1),Math.PI/2,6.4,13,recess,detail&&pale);
     panel(m,p,s*48.6,18.6,3,6.4,.1,pane(m));
-    dial(m,(u,y,d)=>p(s*48.6+u,y,d+.4),40,2.6,ash,pale,detail&&recess);
+    if(detail)panel(m,p,s*48.6,37,2.6,3.6,.1,recess);
+    box(134.3,45.7,s*48.6,2.2,5.8,6.4,travertine,2.2,4.2);
+    dial(m,(u,y,d)=>p(s*48.6+u,y,d+.05),48.6,2,ash,pale,detail&&recess);
   }
   panel(m,p,0,2.4,4.8,12.4,.08,recess);
   panel(m,p,0,17.4,3.4,8.2,.1,pane(m));
@@ -208,11 +211,13 @@ function colonnade(m,s) {
   }
   band(85.4,.7,65,.7,ash);
   band(65.7,13.4,84.7,13.4,recess);
-  band(85.4,17.6,65,17.6,ash);
+  band(85.4,17.6,75.2,20.6,tile);
+  band(75.2,20.6,65,17.6,tile);
   for(const e of [0,n]) {
     const [near,back]=(e>0)===(s>0)?[84.7,65.7]:[65.7,84.7];
     for(const [y,Y,col] of [[-7,.7,ash],[13.4,17.6,travertine]])
       m.face(col,at(e,near,y),at(e,back,y),at(e,back,Y),at(e,near,Y));
+    m.face(travertine,at(e,near,17.6),at(e,back,17.6),at(e,75.2,20.6));
   }
   // 36 files of four Doric columns. The ends and the middle carry a temple front.
   for(let i=0;i<36;i++)for(const [j,r] of [66.9,72.4,78,83.6].entries()) {
@@ -222,18 +227,16 @@ function colonnade(m,s) {
       detail?(j===0?7:5):3,false);
   }
   if(detail)for(let i=0;i<=34;i++) {
-    const a=reach*(2*i/34-1);
+    const a=(reach-.03)*(2*i/34-1);
     saint(m,65.7*Math.sin(a),17.6,s*(centre+65.7*Math.cos(a)),3.2);
   }
   // Porches at both ends and on the axis stand proud of the ring.
-  for(const a of [-reach,0,reach]) {
-    const u=Math.sin(a),v=Math.cos(a),w=a?5.4:7.2;
-    const p=wall(64.9*u,s*(centre+64.9*v),-u,-s*v);
-    for(const q of [p,wall(85.5*u,s*(centre+85.5*v),u,s*v)]) {
-      m.face(pale,q(-w,17.6,.2),q(w,17.6,.2),q(w,20,.2),q(-w,20,.2));
-      m.face(pale,q(-w,20,.2),q(w,20,.2),q(w,20,-2),q(-w,20,-2));
-      if(detail)panel(m,q,0,18.1,3.4,1.5,.3,ash);
-    }
+  for(const e of [-1,0,1])for(const [r,out] of [[64.9,-1],[85.5,1]]) {
+    const w=e?5.4:7.2,a=e*(reach-w/r),u=out*Math.sin(a),v=out*Math.cos(a);
+    const q=wall(out*r*u,s*(centre+out*r*v),u,s*v);
+    const course=y=>[q(-w,y,.2),q(w,y,.2),q(w,y,-2.4),q(-w,y,-2.4)];
+    m.skin(course(17.4),course(20.8),pale);
+    if(detail)panel(m,q,0,18.3,3.4,1.5,.3,ash);
   }
 }
 
@@ -260,8 +263,8 @@ function corridor(m,s) {
 function fountain(m,z) {
   const {detail,night}=m, n=detail?16:8, water=night?glow(0x566f78):0xdfeaec;
   m.footing(()=>{
-    lathe(m,0,z,[[-3,8.2],[.8,8.2,ash],[.8,7.4,pale],[.5,7.3,water]],n);
-    lathe(m,0,z,[[.5,1.1],[4,.9,granite],[4.8,3.6,pale],[5,3.4,water],[5.1,.7,water],[7,1.2,granite],[7.6,.9,pale]],n);
+    lathe(m,0,z,[[-3,5],[.8,5,ash],[.8,4.5,pale],[.5,4.4,water]],n);
+    lathe(m,0,z,[[.5,.9],[4,.7,granite],[4.8,2.55,pale],[5,2.4,water],[5.1,.6,water],[7,1,granite],[7.6,.8,pale]],n);
     if(detail)lathe(m,0,z,[[7.6,.5],[11.5,.32,water],[13.6,.05,water]],6,false);
   },0,z);
 }

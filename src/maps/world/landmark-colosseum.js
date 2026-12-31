@@ -56,7 +56,7 @@ function outer(m) {
       const y=floors[j]+(j?1.5:0),h=j?6.6:7.1;
       if(detail) {
         m.arch(...p(0,y,.07),angle,4.2,h,lit,pale);
-        m.arch(...inner.p(0,y,-.07),angle,4,h,recess);
+        m.arch(...inner.p(0,y,-.07),angle+Math.PI,4,h,recess);
         beam(p(-w/2,floors[j],.12),p(-w/2,floors[j+1]-1.6,.12),.44,pale);
       } else panel(m,p,0,y,3.8,h-.7,.1,lit);
     }
@@ -82,14 +82,14 @@ function outer(m) {
       const top=s>0?48.5-j*11.5:48.5-j*10.4-2, q=k+s*j, r=q+s;
       const low=s>0?top-11.5:top;
       const [c,e,C,E]=s>0?[r,q,low,top]:[q,r,top,low];
-      m.face(s>0?brick:travertine,at(c,0,-7),at(e,0,-7),at(e,0,E),at(c,0,C));
+      m.face(brick,at(c,0,-7),at(e,0,-7),at(e,0,E),at(c,0,C));
       m.face(brick,at(e,2.6,-7),at(c,2.6,-7),at(c,2.6,C),at(e,2.6,E));
       m.face(pale,at(c,0,C),at(e,0,E),at(e,2.6,E),at(c,2.6,C));
       const [near,back]=s>0?[2.6,0]:[0,2.6];
       m.face(brick,at(r,near,-7),at(r,back,-7),at(r,back,low),at(r,near,low));
       if(s<0&&detail)for(let f=0;f<3-j;f++) {
         const u=at(q,-.1,0),v=at(r,-.1,0),dx=u[0]-v[0],dz=u[2]-v[2],w=Math.hypot(dx,dz);
-        m.arch((u[0]+v[0])/2,floors[f]+1,(u[2]+v[2])/2,Math.atan2(-dz/w,dx/w),2.1,6.4,recess,pale);
+        m.arch((u[0]+v[0])/2,floors[f]+1,(u[2]+v[2])/2,Math.atan2(dz/w,-dx/w),2.1,6.4,lit,pale);
       }
     }
   }
@@ -145,8 +145,8 @@ function seating(m) {
       const a=at(k,d,y),b=at(k,D,Y),w=.55;
       const n=[Math.cos(turns[k])*w,0,Math.sin(turns[k])*w];
       const side=(q,s,dy=0)=>[q[0]+s*n[0],q[1]+dy,q[2]+s*n[2]];
-      for(const s of [-1,1])
-        m.face(s>0?brick:tuff,side(a,s,-6.4),side(b,s,-high-.6),side(b,s),side(a,s));
+      m.face(tuff,side(a,-1,-6.4),side(b,-1,-high-.6),side(b,-1),side(a,-1));
+      m.face(brick,side(b,1,-high-.6),side(a,1,-6.4),side(a,1),side(b,1));
       m.face(worn,side(a,-1),side(b,-1),side(b,1),side(a,1));
       m.face(brick,side(b,-1,-high-.6),side(b,1,-high-.6),side(b,1),side(b,-1));
     }
@@ -172,7 +172,7 @@ function arena(m) {
     if(oval(i+.5,r,0)[0]>18)continue;
     face(worn,oval(i,r,4.2),oval(i+1,r,4.2),oval(i+1,r+.9,4.2),oval(i,r+.9,4.2));
     face(brick,oval(i,r,1.2),oval(i+1,r,1.2),oval(i+1,r,4.2),oval(i,r,4.2));
-    if(detail)face(tuff,oval(i,r+.9,1.2),oval(i+1,r+.9,1.2),oval(i+1,r+.9,4.2),oval(i,r+.9,4.2));
+    if(detail)face(tuff,oval(i+1,r+.9,1.2),oval(i,r+.9,1.2),oval(i,r+.9,4.2),oval(i+1,r+.9,4.2));
   }
   const edge=[];
   for(let j=-8;j<=8;j++) {

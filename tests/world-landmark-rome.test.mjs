@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { Group } from 'three';
 import { close, measure } from './world-landmark-measure.mjs';
+import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 
 // A face lit from behind looks black in daylight. Seen from above and from
-// four sides, the surveyed models must turn their front to the viewer.
+// all sides, level and from an aircraft, the surveyed models must turn
+// their front to the viewer.
 function facing(m,id) {
   let seen=0,back=0;
   const look=(origin,direction)=>{
@@ -20,9 +24,13 @@ function facing(m,id) {
     look([x,y,-400],[0,0,1]);
     look([400,y,z],[-1,0,0]);
     look([-400,y,z],[1,0,0]);
+    for(let k=0;k<8;k++) {
+      const a=(k+.3)*Math.PI/4,u=Math.sin(a),v=Math.cos(a);
+      look([x-500*u,289,z-500*v],[u,-.577,v]);
+    }
   }
   assert.ok(seen>2000,id+' probes '+seen);
-  assert.ok(back/seen<.03,id+' faces turned inside out '+back+'/'+seen);
+  assert.ok(back/seen<.01,id+' faces turned inside out '+back+'/'+seen);
 }
 
 for(const detail of [false,true]) {
@@ -67,10 +75,13 @@ for(const detail of [false,true]) {
   const q=measure('st-peters-square',detail);
   facing(q,'st-peters-square');
   close(q.max.y,41,.01,'obelisk');
-  close(q.roof(0,107),17.6,.01,'south arm');
-  close(q.roof(0,-107),17.6,.01,'north arm');
+  close(q.roof(0,107),20.3,.2,'south arm');
+  close(q.roof(0,-107),20.3,.2,'north arm');
   assert.equal(q.roof(0,-40),undefined,'open paving');
-  for(const z of [-59.6,60])close(q.roof(5,z),.5,.01,'fountain basin');
+  for(const z of [-59.6,60]){
+    close(q.roof(3.4,z),.5,.01,'fountain basin');
+    assert.equal(q.roof(5.2,z),undefined,'basin 30 m around');
+  }
   const bases=new Set();
   for(const v of q.points)if(Math.abs(v.y-13.4)<.001) {
     const r=Math.hypot(v.x,Math.abs(v.z)-32.8),a=Math.atan2(v.x,Math.abs(v.z)-32.8);
@@ -79,6 +90,42 @@ for(const detail of [false,true]) {
   }
   assert.ok(bases.size>=(detail?288:144),'colonnade files '+bases.size);
   q.dispose();
+}
+// After dark: warm floodlit stone, black recesses, a few lit openings.
+for(const id of ['colosseum','pantheon','st-peters','st-peters-square'])for(const detail of [false,true]) {
+  const site=landmarkSites.find(s=>s.id===id);
+  const [day,night]=[0,1].map(n=>landmarkGeometry({...site,bearing:0},n,detail));
+  const c=night.attributes.color,d=day.attributes.color;
+  let lit=0,dark=0,bright=0;
+  assert.equal(c.count,d.count,id+' keeps its shape at night');
+  for(let i=0;i<c.count;i++) {
+    const r=c.getX(i),g=c.getY(i),b=c.getZ(i);
+    if(r>.06&&r>=g&&g>=b)lit++;
+    if(Math.max(r,g,b)<.03)dark++;
+    if(r+g+b>d.getX(i)+d.getY(i)+d.getZ(i)+.05)bright++;
+  }
+  assert.ok(lit/c.count>.5,id+' floodlit '+lit/c.count);
+  assert.ok(id==='st-peters-square'||dark>20,id+' recesses '+dark);
+  assert.ok(bright/c.count<.2,id+' not brighter than by day '+bright/c.count);
+  day.dispose();night.dispose();
+}
+// The arms of the square follow the ground as rigid pieces.
+{
+  const site=landmarkSites.find(s=>s.id==='st-peters-square'),group=new Group(),grid=freeGrid(site);
+  let hill=0;
+  const layer=gameLandmarks(group,grid,0,(x,z)=>40+(z<-45?hill:0));
+  const tick=()=>layer.update({x:0,z:0,altitudeM:95});
+  tick();
+  const pos=group.getObjectByName('world-landmark-st-peters-square').geometry.attributes.position,flat=pos.array.slice();
+  hill=6;for(let i=0;i<=60;i++)tick();
+  let raised=0,level=0;
+  for(let i=0;i<pos.count;i++) {
+    const z=flat[3*i+2],up=pos.getY(i)-flat[3*i+1];
+    if(z<-65){close(up,6,.001,'north arm');raised++;}
+    if(Math.abs(z)<40||z>65){close(up,0,.001,'obelisk and south arm');level++;}
+  }
+  assert.ok(raised>500&&level>500);
+  layer.dispose();
 }
 // The basilica and its square stay one ensemble, 321 m between dome and obelisk.
 const [dome,obelisk]=['st-peters','st-peters-square'].map(id=>landmarkSites.find(s=>s.id===id));

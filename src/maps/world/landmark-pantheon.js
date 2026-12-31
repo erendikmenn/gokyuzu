@@ -22,10 +22,10 @@ function rotunda(m) {
     const r=24.7-j*1.12,y=29.9+j*.92;
     crown.push([y+.92,r,steps],[y+.92,r-1.12,j%2?lead:steps]);
   }
-  const rows=detail?5:2;
+  const rows=detail?5:2, shell=r=>36.34+7.1*(1-Math.max(0,(r-4.9)/11.96)**1.7);
   for(let j=1;j<=rows;j++) {
     const r=16.86-(16.86-4.9)*j/rows;
-    crown.push([36.34+7.1*(1-((r-4.9)/11.96)**1.7),r,lead]);
+    crown.push([shell(r),r,lead]);
   }
   crown.push([43.9,4.9,pale],[43.9,4.4,pale],[31,4.4,recess],[30.9,4.3,m.night?glow(0x7a5429):recess]);
   lathe(m,0,0,(detail?rings:far).concat(crown),n);
@@ -44,7 +44,10 @@ function rotunda(m) {
   // Eight leaded stairs climb the dome from the cornice to the eye.
   for(let i=0;i<8;i++) {
     const a=(i+.5)*tau/8,s=Math.sin(a),c=Math.cos(a);
-    m.beam([16.6*s,36.9,16.6*c],[5.1*s,43.7,5.1*c],.16,stone);
+    for(let j=0;j<rows;j++) {
+      const [r,R]=[j,j+1].map(k=>16.86-11.96*k/rows);
+      m.beam([r*s,shell(r)+.1,r*c],[R*s,shell(R)+.1,R*c],.2,stone);
+    }
   }
 }
 
@@ -55,7 +58,8 @@ function column(m,x,z) {
 
 function portico(m) {
   const {box,detail,face,night}=m, front=wall(0,-49.4,0,-1);
-  box(0,-8,-40.4,36.6,8,18.4,stone);
+  // Above the slope of the square, which would flicker through the floor.
+  box(0,-8,-40.4,36.6,8.3,18.4,stone);
   for(let i=0;i<4;i++)for(const s of sides)column(m,s*(2.27+4.54*i),-48.2);
   for(const z of [-43.6,-39])for(const x of [6.81,15.89])for(const s of sides)column(m,s*x,z);
   box(0,13.9,-40.4,34.6,3.1,18,stone);

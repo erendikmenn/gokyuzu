@@ -86,6 +86,9 @@ const extra={
   'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
   'osm/14554-6450':root+'ref/14554-6450.pbf',
 };
+// The committed test extract has no tile of Rome. A wrong coordinate must
+// not pass for a missing tile.
+const rome={colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 const cache=new Map();
 function readTile(key) {
   if(!manifest[key]) {
@@ -199,6 +202,7 @@ function audit(site,moving,angle=0) {
   const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
+  if(rome[site.id])assert.equal(key,rome[site.id],site.id);
   if(!manifest[key]&&!(extra[key]&&existsSync(extra[key]))) {
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without optional tile',key);
