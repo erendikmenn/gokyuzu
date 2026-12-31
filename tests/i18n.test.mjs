@@ -103,7 +103,10 @@ const plain = unwrapped.map(([f, text]) => [f, text.replace(/\/\*.*?\*\/|^ *\/\/
   .filter(([f, text]) => LETTERS.test(text) && !DATA.test(f) && !NAMES.has(text) && !(f === 'missions/ist/catalog.js' && /[a-z] (the|of|off|at|landing|ILS)\b/.test(text)))
   .map(([f, text]) => `${f}: ${text}`);
 assert.deepEqual(plain, [], 'Turkish that an English visitor would see: wrap it in $t(), or list the name here');
-console.log('PASS  no Turkish text is left outside $t()');
+assert.deepEqual(unwrapped.filter(([, text]) => /^[+-]?\d+,\d+ ?(m|km|ft|kg|t|G|kN|kt)$/.test(text)).map(([f, text]) => `${f}: ${text}`), [], 'a decimal comma that an English visitor would see');
+const news = JSON.parse(readFileSync(new URL('../src/data/changelog.json', import.meta.url), 'utf8')).entries;
+for (const e of news) assert.ok(e.en && e.en.title && e.en.items.length === e.items.length && ![e.en.title, ...e.en.items].some((s) => /[ğşıİ]/.test(s)), `the news of ${e.id} in English: src/data/changelog.json`);
+console.log('PASS  no Turkish text is left outside $t(), the news are in both languages');
 
 // ---- the two functions
 const [ident, km] = ['35L', 3];
@@ -119,6 +122,10 @@ assert.equal(tr('Ay yıldızlı kaplan'), 'Crescent-star tiger', 'a paint of the
 assert.deepEqual([tr(undefined), tr(''), tr(7)], [undefined, '', 7]);
 assert.match(crashText("Galata Kulesi'ne çarptı"), /^The aircraft hit Galata Tower$/);
 assert.match(crashText("Galata Köprüsü'ne çarptı"), /^The aircraft hit the Galata Bridge$/);
+assert.equal(crashText("Osmangazi Köprüsü'ne çarptı"), 'The aircraft hit the Osmangazi Bridge');
+for (const [part, said] of [['Ana rotor', 'main rotor'], ['Gövde', 'fuselage'], ['Kuyruk', 'tail'], ['Kuyruk rotoru', 'tail rotor']]) assert.equal(crashText(`${part} çarpması: bina`), `The ${said} hit a building`);
+assert.equal(crashText('Kolektif çok düşük, gövde çarpması: bina'), 'The collective was too low and the fuselage hit a building');
+assert.deepEqual([tr('Güney Kıbrıs'), tr('İzmir Adnan Menderes'), tr('İzmir Körfezi')], ['Southern Cyprus', 'Izmir Adnan Menderes', 'Gulf of Izmir']);
 assert.equal(crashText('Uçak suya düştü'), 'The aircraft went into the water');
 assert.doesNotMatch(crashText('Hız çok düştü (stall), uçak yere çakıldı'), LETTERS);
 setEnglish(null);
@@ -132,11 +139,13 @@ assert.deepEqual(['h=x\nloc=TR\ntls=TLSv1.3\n', 'loc=DE\n', 'loc=XX\n', 'loc=T1\
 assert.deepEqual([{ languages: ['tr-TR', 'en'] }, { languages: ['en-US', 'tr'] }, { language: 'tr' }, {}, null].map((n) => browserLanguage(n)), ['tr', 'en', 'tr', 'en', 'en']);
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); } };
+const tab = new Map();
+globalThis.sessionStorage = { getItem: (k) => tab.get(k) ?? null, setItem: (k, v) => { tab.set(k, String(v)); }, removeItem: (k) => { tab.delete(k); } };
 const asked = [];
 const from = (country) => async (url, o) => { asked.push([url, o.credentials]); return { ok: true, text: async () => `ip=192.0.2.1\nloc=${country}\n` }; };
 const down = async () => { throw new TypeError('Failed to fetch'); }, slow = (url, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
 const EN = { languages: ['en-US'] }, TR = { languages: ['tr-TR'] };
-const open = (fetcher, nav, search = '') => pickLanguage({ fetcher, nav, search, wait: 20 });
+const open = (fetcher, nav, search = '') => pickLanguage({ fetcher, nav, search, wait: 20, later: 60 });
 const visit = async (...a) => { const l = await open(...a); await new Promise((r) => setTimeout(r, 1)); return l; };
 assert.equal(await visit(from('TR'), EN), 'tr', 'Türkiye with an English browser');
 assert.equal(store.get('gokyuzu.langSeen'), 'tr');
@@ -152,17 +161,29 @@ for (const f of [down, slow, from('XX'), async () => ({ ok: false }), async () =
   assert.deepEqual([await visit(f, TR), await visit(f, EN)], ['tr', 'en'], 'no country: the browser decides');
   assert.equal(store.size, 0);
 }
+store.clear();
+const late = async (url, o) => { await new Promise((r) => setTimeout(r, 40)); return from('TR')(url, o); };
+assert.equal(await visit(late, EN), 'en', 'a slow answer does not hold the page up');
+await new Promise((r) => setTimeout(r, 40));
+assert.equal(await visit(late, EN), 'tr', 'and is there for the next page');
+store.clear();
 chooseLanguage('xx'); assert.equal(store.size, 0);
 chooseLanguage('en'); asked.length = 0;
 assert.equal(await visit(from('TR'), TR), 'en', 'the choice of the settings wins');
 assert.equal(asked.length, 0, 'and nothing is asked');
-assert.deepEqual([await visit(from('TR'), TR, '?lang=tr'), await visit(from('TR'), TR, '?lang=de')], ['tr', 'en'], 'the address wins over the choice, for this visit');
+assert.deepEqual([await visit(from('TR'), TR, '?lang=tr'), await visit(from('TR'), TR, '?mission=x')], ['tr', 'tr'], 'the address wins over the choice, also on the next pages of this visit');
+tab.clear();
+assert.equal(await visit(from('TR'), TR, '?lang=de'), 'en');
+await visit(from('TR'), TR, '?lang=tr'); chooseLanguage('en');
+assert.equal(await visit(from('TR'), TR), 'en', 'a choice made during such a visit wins');
 assert.equal(store.get('gokyuzu.lang'), 'en');
-globalThis.localStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+globalThis.sessionStorage = globalThis.localStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
 assert.deepEqual([await visit(from('TR'), EN), await visit(from('DE'), TR)], ['tr', 'en'], 'without storage: by country');
 const seen = [];
 globalThis.location = { href: 'https://example.org/?map=ist&lang=tr#x', reload: () => seen.push('reload') };
 globalThis.history = { replaceState: (a, b, u) => seen.push(String(u)) };
 reloadPage();
 assert.deepEqual(seen, ['https://example.org/?map=ist#x', 'reload']);
+seen.length = 0; chooseLanguage('tr'); reloadPage();
+assert.deepEqual(seen, ['reload'], 'a choice that cannot be stored stays in the address');
 console.log('PASS  Türkiye opens in Turkish, elsewhere in English; the player’s choice stays');
