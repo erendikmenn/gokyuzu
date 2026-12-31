@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // One measurement of a city branch, the same on the Mac mini and on Windows (there win/agent.mjs starts it):
 //   node job.mjs <job.json>
-// job: { name, kind: survey | stutter | soak | crossings | scenarios | pilot | pair | refshots | matrix, versions: { A: 'main', B: '<branch>' }, cities: [ { id, from, lat, lon, hdg } ],
+// job: { name, kind: survey | stutter | soak | crossings | scenarios | pilot | pair | refshots | matrix | stores (the fighters' loads: menu, flight, cockpit page), versions: { A: 'main', B: '<branch>' }, cities: [ { id, from, lat, lon, hdg } ],
 //        quality, card: 'low' | 'high' | '', reps, minutes, seed, only, pin, stages: { A: 'stage', B: '<other data>' } }
 //        stages (folders of <base>, survey): the same code twice with different World data; a city's own `poses` replace the usual four
 //        job.phone (survey): the phone class on a processor slowed four times. refshots: the frozen reference pictures of San Francisco and İstanbul from A, from A
 //        again (the noise) and from B, to compare with refshots.mjs compare. matrix: the phone profile there, A and B
 //        job.trace (survey), a time in ms: for every frame longer than that the uploads, new programs and long tasks around it (play.over50s), and every answer of the server (istek-A/B.jsonl)
+//        job.stacks (with trace): the code behind every upload of 1 MB or more. A city's aircraft, extra: { A, B } (added to the address) and init: { A, B } (page scripts) make a comparison of two settings
 //        pair: a whole flight from the first city's `from` to its `dest` (ICAO), gate to gate, job.rate × in the cruise; job.pick: runway picked on the map
 // versions are folders of <base>/surum (version.sh). Results: <base>/sonuc/<B>/<name>/ with log.txt, the tool's own files and job.json (exit code, missing
 // files, who else used the machine). Survey measures A and B in turn (A B B A …), everything else B alone.
@@ -45,7 +46,7 @@ function surveyPlan() {
     { id: 'alcak', ...p, hdg: h, back: 1200, agl: 130, v: 120, ms: 15000 }, { id: 'orta', ...p, hdg: h + 90, back: 2500, agl: 450, v: 160, ms: 15000 },
     { id: 'hizli', ...p, hdg: h, back: 10000, agl: 600, v: 250, ms: 40000 }, { id: 'duran', ...p, hdg: h, back: 700, agl: 90, v: 0, ms: 8000 }]; };
   const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 ? ['B', 'A'] : ['A', 'B'])).flat(), n = {};
-  for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: 'f16', ...(job.phone ? { quality: 'auto', w: 844, h: 390, dpr: 3, touch: true, cpu: 4 } : { quality: job.quality, w: 1920, h: 1080, dpr: 1 }), extra: `&live=0&from=${c.from}${job.phone ? '&device=phone&touch=1' : ''}`, timeout: 240000, settle: 45000, ...(job.pin ? { pr: job.pin } : {}), ...(job.trace ? { trace: job.trace } : {}), poses: c.poses ? c.poses.map((p) => ({ lat: c.lat, lon: c.lon, hdg: c.hdg, ...p })) : poses(c) }); }
+  for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: c.aircraft || 'f16', ...(job.phone ? { quality: 'auto', w: 844, h: 390, dpr: 3, touch: true, cpu: 4 } : { quality: job.quality, w: 1920, h: 1080, dpr: 1 }), extra: `&live=0&from=${c.from}${job.phone ? '&device=phone&touch=1' : ''}${c.extra?.[k] || ''}`, ...(c.init?.[k] ? { init: c.init[k] } : {}), timeout: 240000, settle: 45000, ...(job.pin ? { pr: job.pin } : {}), ...(job.trace ? { trace: job.trace } : {}), ...(job.stacks ? { stacks: 1 } : {}), poses: c.poses ? c.poses.map((p) => ({ lat: c.lat, lon: c.lon, hdg: c.hdg, ...p })) : poses(c) }); }
   return { base: URLS.B, label: '', gpu: job.card || 'default', browser: {}, pages };
 }
 const T = {
@@ -56,6 +57,7 @@ const T = {
   soak: () => ['tools/perf/soak.mjs', '--map', 'world', '--from', city.from, '--city', at(city), '--preset', job.quality, '--route', 'orbit', '--minutes', String(job.minutes || 10), '--base', URLS.B, '--tag', 'soak'],
   crossings: () => ['tools/perf/world-crossings.mjs', '--city', job.cities.map(at).join(';'), '--profiles', WIN ? (job.card === 'high' ? 'high' : 'low') : 'high'],
   scenarios: () => ['tools/qa/scenarios.mjs', '--from', city.from, '--city', at(city), '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'scenarios.jsonl'), ...(job.only ? ['--only', job.only] : [])],
+  stores: () => ['tools/qa/stores.mjs', '--from', city.from, '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'stores.jsonl'), ...(job.card ? [`--${job.card}`] : []), ...(job.only ? ['--only', job.only] : [])],
   pair: () => ['tools/qa/world-pair.mjs', city.from, city.dest, URLS.B],
   pilot: () => ['tools/qa/random-pilot.mjs', '--map', 'world', '--extra', `&live=0&from=${city.from}`, '--seed', String(job.seed || 1), '--minutes', String(job.minutes || 15), '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'pilot')],
 };
