@@ -196,6 +196,9 @@ const FLAG = `bool cityFlag(vec3 tint, vec2 uv, float layer) {
   return (tint.r > 0.9 && tint.g < 0.03 && tint.b < 0.05) || (min(min(tint.r, tint.g), tint.b) > 0.99 && abs(layer - 43.0) < 0.5 && abs(uv.x - 0.125) + abs(uv.y - 0.0625) < 2e-4);
 }`;
 
+/** Is another atlas beside the one in use too much for this machine? (A better one in flight, only because the line was slow.) */
+export const tightMemory = (quality) => quality?.deviceClass === 'entry' || globalThis.navigator?.deviceMemory <= 4;
+
 /** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
 /** litSpread (San Francisco: 150 office towers side by side): each building its own lit share (6-45 %, most of them dark),
  *  brightness and tone of light, and whole floors out or left on, instead of one even chequer. */

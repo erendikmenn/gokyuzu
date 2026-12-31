@@ -5,7 +5,7 @@
 // (ctx.terrain.getHeight) and answers heightAt / hitTest from 4 m building obstacle rasters (trees are not obstacles).
 import * as THREE from 'three';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, retryIn, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
-import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState } from './city_material.js';
+import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState, tightMemory } from './city_material.js';
 import { textureEncoder } from '../core/gpu-bc.js';
 import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
@@ -130,7 +130,7 @@ export async function createCity(ctx, options = {}) {
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, materialFarBatch, uniforms, textures, swap } = await materialP;
   let fullAtlas = atlasVar && cls !== 'phone' && cls !== 'tablet' ? base + 'atlas/' : null;   // (still to come)
-  let atlasAt = ctx.slowLine ? 6 : Infinity, atlasFails = 0;   // (seconds of flight at which update() asks for it)
+  let atlasAt = ctx.slowLine && !tightMemory(q0) ? 6 : Infinity, atlasFails = 0;   // (seconds of flight at which update() asks for it)
   const moreAtlas = () => {
     const from = fullAtlas;
     fullAtlas = null;

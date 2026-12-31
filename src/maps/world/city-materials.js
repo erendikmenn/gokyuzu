@@ -6,7 +6,7 @@ import { fillRegion,spareFor } from './city-regional.js';
 import { leftRegion,regionAt,regions } from './city-regions.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { isNetworkError,retryDelay,retryIn } from '../../core/assets.js';
-import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_material.js';
+import { createCityMaterial, cityMaterialLayers, tightMemory } from '../../world-sf/city_material.js';
 
 const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
 function release(atlas) {
@@ -33,9 +33,9 @@ export function cityMaterials(ctx,night,stats,holder) {
   // seconds into the flight, as in the native city (world-sf/city.js).
   let slow=!!ctx.slowLine,upgradeAt=0;
   const SETTLE=6000;
-  // The full atlas is on the card uncompressed first, up to 190 MB more for
-  // a moment. The small one stays where that could be too much.
-  const tight=quality?.deviceClass==='entry'||globalThis.navigator?.deviceMemory<=4;
+  // Both atlases are there for a moment, and the full one is 40 MB more for
+  // good. The small one stays where that could be too much.
+  const tight=tightMemory(quality);
   // The country whose set belongs in the spare layers, and the one below.
   let region,below,regionBusy,regionRetry=0,regionErrors={};
   let blockEncoder=null;
