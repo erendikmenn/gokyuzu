@@ -961,10 +961,23 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
       g.computeBoundingSphere();
     }
   }
+  // The first landmark of a flight can appear hours after the loading
+  // screen. Link its program some seconds ahead, or that frame waits for it.
+  let linked=false;
+  function link() {
+    linked=true;
+    if(!ctx?.playable||!ctx.precompile||!ctx.renderer?.isWebGLRenderer)return;
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));
+    g.setAttribute('color',new T.BufferAttribute(new Uint8Array(9),3,true));
+    try {Promise.resolve(ctx.precompile(new T.Mesh(g,material),false)).catch(()=>{});}
+    catch {} // The first draw links it, as before.
+  }
   function stream(point) {
     let next, detail, closest=Infinity;
     for(const s of sites) {
       const d=(point.x-s.x)**2+(point.z-s.z)**2;
+      if(!linked&&d<30000**2)link();
       if(s.mesh) {
         if(d>24000**2) { remove(s); continue; }
         s.mesh.visible=d<20000**2;
