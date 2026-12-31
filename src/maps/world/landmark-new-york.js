@@ -1,0 +1,185 @@
+// New York. Plans follow the street grid: +X runs towards the East River
+// and -Z uptown. The setbacks are those of the OpenStreetMap building parts.
+import { glow, panel, pipe, prism, sides, tau, wall } from './landmark-architecture.js';
+import { lathe } from './landmark-classical.js';
+import { block, curtain, edges, outwards, rect, slant } from './landmark-tower-kit.js';
+
+const limestone=0xd8cfbc, pale=0xe4dccb, shade=0xb3aa99, dark=0x3b4146, roof=0x77746d;
+
+// 30 Rockefeller Plaza. Thin slab of Indiana limestone; the ends step back
+// where the banks of lifts stop.
+export function rockefeller(m) {
+  const stone={wall:limestone,roof,glass:[0x414a50,0x4a545b],floor:3.95,sill:.42,band:0x8a867c,bay:2.75,open:.46,pier:limestone,deep:.35,lit:.16};
+  m.floodlight(0xffe2b4,(code,x,y)=>y<60?.1:.34+.0011*y);
+  // The studios and the western annex on Sixth Avenue.
+  block(m,[[-94.8,19.7],[-95.2,15.3],[-114.8,15.3],[-114.5,-30.8],[-93.9,-30.9],[-94,-37.6],[46,-36.6],[46,-23.7],[48,-23.8],[47.7,8.4],[45.7,8.5],[45.8,20.8]],-9,10,{...stone,foot:1.2,open:.66,floor:4.4,far:4},1);
+  const annex=[[-89.5,15.2],[-89.1,-32.5]];
+  block(m,[...annex,[32.8,-32.4],[32.8,16.3]],10,20,stone,3);
+  block(m,[...annex,[8.6,-32.4],[8.6,16.1]],20,40,stone,7);
+  block(m,[...annex,[-17.1,-32.1],[-16.9,15.8]],40,43.5,stone,11);
+  // [top, east end of the wide part, east end of the narrow one]
+  const back=[[-35.2,7.9],[-34.9,2],[-52.5,1.9],[-52.3,-17.3],[-35.1,-17],[-34.9,-23.3]];
+  let y=20;
+  for(const [top,wide,narrow] of [[125,38.4,47.9],[133,32.6,47.9],[175,32.6,45.3],[190,25.6,45.3],[220,25.6,43],[235,17.4,43],[245,17.4,38.5]]) {
+    block(m,[...back,[wide,-23.2],[wide,-17.4],[narrow,-17.4],[narrow,2],[wide,2],[wide,8]],y,top,stone,Math.round(y));
+    y=top;
+  }
+  block(m,rect(-31.9,38.5,-17.3,2),245,257,{...stone,lit:0,floor:6},5);
+  m.box(3.3,257,-7.7,66,3,15,shade);
+  // Top of the Rock: glass screens on the terraces and a white radar ball.
+  if(m.detail) {
+    for(const s of sides)panel(m,wall(3.3,-7.7+s*9.4,0,s),0,257,68,2,.02,0x8fa3ab);
+    m.dome(-24,260,-7.7,3.2,5.6);
+  }
+  m.box(31,260,-7.7,7,3,8,roof);
+  // The entrance on the plaza: Wisdom above a screen of cast glass.
+  const front=wall(47.95,-7.7,1,0);
+  panel(m,front,0,0,17,11.5,.3,pale);
+  for(const x of [-5.4,0,5.4])panel(m,front,x,0,3.6,x?6.6:8.6,.42,m.night?glow(0xffd58a):0x54524a);
+  panel(m,front,0,8.8,4.4,2.4,.5,0xc9a24e);
+}
+
+// The curved walls of the Assembly in rows of the same number of points.
+function assembly(m) {
+  const {detail,face,night}=m,n=detail?14:6;
+  const west=t=>-77.7+9.8*Math.sin(Math.min(1,t*1.35)*Math.PI/2),east=t=>-8.7-10.4*Math.sin(Math.min(1,t*1.35)*Math.PI/2);
+  const height=t=>21.5+5.5*(2*t-1)**2;
+  const at=(t,s,y,d=0)=>[(s<0?west(t):east(t))+s*d,y,-183+116.4*t];
+  for(let i=0;i<n;i++) {
+    const a=i/n,b=(i+1)/n;
+    for(const s of sides) {
+      const [p,q]=s>0?[b,a]:[a,b];
+      face(pale,at(p,s,-7),at(q,s,-7),at(q,s,height(q)),at(p,s,height(p)));
+      if(detail)face(0x9aa3a4,at(p,s,1,.12),at(q,s,1,.12),at(q,s,4.6,.12),at(p,s,4.6,.12));
+    }
+    face(0xa9aaa4,at(a,-1,height(a)-1),at(b,-1,height(b)-1),at(b,1,height(b)-1),at(a,1,height(a)-1));
+  }
+  // The north front: translucent panes between marble fins. The south one is glass.
+  for(const [z,w,x,s] of [[-183,69,-43.2,-1],[-66.6,49.6,-43.3,1]]) {
+    const p=wall(x,z,0,s);
+    panel(m,p,0,-7,w,34,0,s<0?pale:0x5d7a80);
+    panel(m,p,0,1.5,w-3,23,.1,night?glow(0xe9d9b0):s<0?0xb9c2b8:0x54757c);
+    const k=detail?20:7;
+    for(let i=0;i<=k;i++)panel(m,p,(i/k-.5)*(w-3),0,s<0?1.5:.5,25,.6,pale);
+  }
+  lathe(m,-42.2,-126.1,[[19,17.1],[25.5,16.8,0xb7b9b2],[29.6,12.6,0x9fa49f],[31.9,6.4,0x9fa49f],[32.4,1,0x9fa49f]],detail?24:10,true);
+}
+
+// The Headquarters of the United Nations: 39 storeys of green glass between
+// two blank walls of Vermont marble.
+export function unitedNations(m) {
+  const marble=0xe6e4dc;
+  const plan=rect(-19.2,2.1,-43.1,45.4);
+  prism(m,plan,-9,155.3,marble,roof);
+  for(const s of sides) {
+    const p=wall(s>0?2.1:-19.2,1.15,s,0),plant=[[0,6],[24,27.5],[60.5,64],[108,111.5],[145,155.3]];
+    let y=6;
+    const s1={glass:[0x4c6a6c,0x436064],floor:3.66,sill:.34,band:0x68827f,bay:1.22*3,open:.94,pier:0xb8c4c2,deep:.28,lit:.2,far:3};
+    for(const [a,b] of plant) {
+      if(a>y)curtain(m,p,86,y,a,s1,s+2+Math.round(a));
+      panel(m,p,0,a,86.4,b-a,.1,a?0x7c8f8c:0x3d5358);
+      y=b;
+    }
+    if(m.detail)for(const [a,b] of plant.slice(1))for(let k=0;k<5;k++)panel(m,p,0,a+(k+.2)*(b-a)/5,86.4,(b-a)*.07,.2,0xa9b6b2);
+  }
+  if(m.detail)for(const s of sides)for(let i=1;i<22;i++)panel(m,wall(-8.5,s>0?45.4:-43.1,0,s),0,i*7,21.2,.12,.03,0xcfcdc4);
+  // The Conference Building over the drive, with glass to the river.
+  const hall={wall:marble,roof:0x9b9a92,glass:[0x55747a],floor:5.2,sill:.24,band:0xc9ccc5,bay:4,open:.9,pier:0xb9c0bd,lit:.3};
+  block(m,[[2.2,-.6],[2.2,-43.5],[-.9,-43.9],[1,-98.6],[5,-98.7],[5.3,-106.6],[40,-107.3],[39.3,-.5]],-9,23,{...hall,foot:4},2);
+  block(m,[[39.4,5.6],[39.9,-113.8],[54.5,-113.8],[48.9,5.6]],-9,19.5,{...hall,foot:3},5);
+  block(m,[[-19,-103],[-1,-102.5],[-1,-76.8],[-18.9,-76.7]],-9,18,{...hall,foot:1},8);
+  assembly(m);
+  // The flags of the members along First Avenue.
+  if(m.detail)for(let i=0;i<30;i++) {
+    const z=-172+i*6.6,x=-94,c=[0xb8323a,0x2f5fa8,0x2f8a4e,0xe8c23a,0xe9e6dc,0x1f2a44][(i*5)%6];
+    m.beam([x,-2,z],[x,13,z],.1,0xd6d8d6);
+    for(const s of sides)m.face(c,[x,10.6,z],[x+s*.01,10.6,z+2.6],[x+s*.01,12.6,z+2.6],[x,12.6,z]);
+  }
+}
+
+// 30 Hudson Yards with the Edge, 10 Hudson Yards and the Vessel.
+function shingled(m,low,high,y,tops,s,seed) {
+  // A crown cut along a slope: every corner has its own height.
+  const {face}=m;
+  const at=(r,h)=>r.map(([x,z],i)=>[x,Array.isArray(h)?h[i]:h,z]);
+  const a=at(low,y),b=at(high,tops);
+  m.skin(a,b,s.wall);
+  const least=Math.min(...tops);
+  low.forEach((p,i)=>{
+    const j=(i+1)%low.length,q=low[j],w=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    // Up to the lowest corner in full, above it in courses.
+    const t=(least-y)/(tops[i]-y),u=(least-y)/(tops[j]-y);
+    const mid=(p,h,t)=>[p[0]+(h[0]-p[0])*t,p[1]+(h[1]-p[1])*t],A=mid(p,high[i],t),B=mid(q,high[j],u);
+    curtain(m,slant(p,q,A,B,y,least),w,y,least,s,seed+i);
+    const n=m.detail?9:3,nx=(p[1]-q[1])/w*.1,nz=(q[0]-p[0])/w*.1;
+    for(let k=0;k<n;k++) {
+      const l=(f,e)=>{
+        const g=f?j:i,[c,d]=f?[B,high[j]]:[A,high[i]],v=(k+e)/n,h=tops[g]-1.5;
+        return [c[0]+(d[0]-c[0])*v+nx,least+(h-least)*v,c[1]+(d[1]-c[1])*v+nz];
+      };
+      if(tops[i]-least<2&&tops[j]-least<2)break;
+      face(s.glass[(k+seed)%s.glass.length],l(0,.08),l(1,.08),l(1,.94),l(0,.94));
+    }
+  });
+}
+export function hudsonYards(m) {
+  const {detail,night,face}=m;
+  const s={wall:0x6d7f8a,roof:0x6d7f8a,glass:[0x4b6373,0x587384,0x415765,0x64808f],floor:4.1,sill:.2,band:0x7f939e,bay:4.6,open:.95,pier:0x9fb0b8,deep:.22,lit:.17,far:4};
+  // Lobby and the low eastern shoulder.
+  block(m,[[-45.7,14],[-45.8,17.8],[-39,17.5],[-39,30],[61,29.4],[61,16],[66.2,13],[66,-11.7],[64.3,-13.8],[63.4,-26.7],[-41.8,-27.3],[-44.3,-24.4]],-9,24,{...s,wall:0x808b90,foot:1.5,floor:5.5},1);
+  shingled(m,[[28,29.6],[66,29],[66,-26],[28,-26]],[[28,29.6],[60,27],[58,-24],[28,-24]],24,[128,118,136,150],s,3);
+  shingled(m,[[-39,30],[28,30],[28,-27],[-44,-27]],[[-30,20],[23,20],[20,-25],[-34,-25]],24,[318,308,372,387],s,8);
+  // Seams of the glass on the sloping crown.
+  if(detail)for(let i=1;i<12;i++) {
+    const t=i/12,q=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+.12,a[2]+(b[2]-a[2])*t];
+    m.beam(q([23,308,20],[20,372,-25]),q([-30,318,20],[-34,387,-25]),.16,0x9fb0b8);
+  }
+  // The Edge hangs 24 m out from the hundredth floor, 335 m up.
+  const deck=[[-32,335,14],[17,335,14],[-6,335,38]],low=[[-29,328,15],[14,328,15],[-7,331,26]];
+  face(0x9aa5aa,...deck);
+  m.skin([low[0],low[2],low[1]],[deck[0],deck[2],deck[1]],0x74838b,false);
+  face(0x74838b,low[0],low[1],low[2]);
+  for(const [a,b] of [[0,2],[2,1]])
+    face(0x9fb9c4,deck[a],deck[b],[deck[b][0],338,deck[b][2]+.8],[deck[a][0],338,deck[a][2]+.8]);
+  if(night)for(const [a,b] of [[0,2],[2,1]])pipe(m,deck[a],deck[b],.35,glow(0xdfe9f2),4);
+  else for(const [a,b] of [[0,2],[2,1]])pipe(m,deck[a],deck[b],.35,0xc3ccd0,4);
+  // The Vessel: sixteen sides, eight storeys of crossing stairs in copper.
+  const x=-97,z=78.4,n=detail?16:8,rows=detail?8:4,copper=0xb4714a,shine=0xd69468;
+  const at=(i,j,d=0)=>{const a=tau*i/n,r=8.5+14.2*Math.pow(j/rows,.85)-d;return [x+r*Math.sin(a),j*46/rows,z+r*Math.cos(a)];};
+  for(let j=0;j<rows;j++)for(let i=0;i<n;i++) {
+    const up=(i+j)%2,a=at(i,j+(up?0:1)),b=at(i+1,j+(up?1:0));
+    pipe(m,a,b,detail?.95:1.3,i%2?copper:shine,4);
+    const c=at(i,j+1),d=at(i+1,j+1),e=at(i+1,j+1,2.6),f=at(i,j+1,2.6);
+    face(shine,c,d,e,f);
+    face(copper,[c[0],c[1]-1.3,c[2]],[d[0],d[1]-1.3,d[2]],d,c);
+  }
+  lathe(m,x,z,[[-6,9.2],[.4,9,0x8a8278]],n,true);
+}
+
+// The Flatiron Building, 1902: limestone below, glazed terracotta above.
+export function flatiron(m) {
+  const {detail}=m,ring=outwards([[23.3,25.5],[-1,25.5],[-3.7,23.4],[-3.6,-26.8],[-1.5,-29.5],[1.3,-30],[3.4,-28.1],[24.8,22.6],[24.4,23.8]]);
+  const terra=0xcdbd9f,base=0xc2b59b,s={wall:terra,roof,glass:[0x3f4649,0x4a5254],floor:3.75,sill:.44,band:terra,bay:2.9,open:.48,pier:terra,deep:.32,lit:.2,far:2,blank:2.2};
+  const grow=(r,d)=>r.map(([x,z],i)=>{
+    const a=r[(i+r.length-1)%r.length],b=r[(i+1)%r.length],n=(p,q)=>{const w=Math.hypot(q[0]-p[0],q[1]-p[1]);return [(p[1]-q[1])/w,(q[0]-p[0])/w];};
+    const u=n(a,[x,z]),v=n([x,z],b),k=d/(1+u[0]*v[0]+u[1]*v[1]);
+    return [x+k*(u[0]+v[0]),z+k*(u[1]+v[1])];
+  });
+  m.floodlight(0xffdfb0,(code,x,y)=>code===roof?0:.3);
+  block(m,ring,-8,14.5,{...s,wall:base,pier:base,band:base,floor:4.6,open:.66,foot:.8},1);
+  prism(m,grow(ring,.6),14.5,15.6,base);
+  block(m,ring,15.6,66,s,2);
+  if(detail)for(const y of [30.5,48,65])prism(m,grow(ring,.4),y,y+.6,terra);
+  prism(m,grow(ring,.6),66,67.1,base);
+  // Tall arches under the great cornice.
+  block(m,ring,67.1,80.5,{...s,floor:6.7,sill:.2,open:.58},3);
+  if(detail)edges(ring,(p,w,i)=>{
+    if(w<5)return;
+    const k=Math.round(w/2.9),a=p(0,0),b=p(0,0,1),angle=Math.atan2(b[0]-a[0],b[2]-a[2]);
+    for(let j=0;j<k;j++){const q=p((j+.5)*w/k-w/2,68.4,.4);m.arch(q[0],q[1],q[2],angle,1.7,9.6,0x3f4649,0xdccfb4);}
+  });
+  prism(m,grow(ring,.9),80.5,81.6,terra);
+  prism(m,grow(ring,2.1),81.6,83.2,0xdccfb4,roof);
+  prism(m,grow(ring,.5),83.2,86.9,terra,roof);
+  block(m,[[1.7,-22],[19.4,20.4],[-.6,20.6],[-.5,-21.3]],86.9,90,{...s,open:.5,lit:0},4);
+}

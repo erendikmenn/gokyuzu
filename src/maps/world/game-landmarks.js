@@ -41,6 +41,9 @@ import { antalyaClock } from './landmark-antalya-clock.js';
 import { hadrianGate } from './landmark-hadrian.js';
 import { hidirlik } from './landmark-hidirlik.js';
 import { kocatepe } from './landmark-kocatepe.js';
+import { flatiron, hudsonYards, rockefeller, unitedNations } from './landmark-new-york.js';
+import { cnTower, rogersCentre, torontoCityHall } from './landmark-toronto.js';
+import { usCapitol, washingtonMonument } from './landmark-washington.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -766,6 +769,9 @@ const build = {
   liberty, 'one-wtc': worldTrade,
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
+  rockefeller, 'united-nations': unitedNations, 'hudson-yards': hudsonYards, flatiron,
+  'cn-tower': cnTower, 'rogers-centre': rogersCentre, 'toronto-city-hall': torontoCityHall,
+  'us-capitol': usCapitol, 'washington-monument': washingtonMonument,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham, westminster,
   'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower,
