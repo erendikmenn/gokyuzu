@@ -240,6 +240,7 @@ public_ip "$ME" || { echo "Genel IP öğrenilemedi, liste değişmedi." >&2; exi
 POLICY=$(live_policy) || { echo "Staging kapısı okunamadı, liste değişmedi." >&2; exit 1; }
 if is_bridge "$POLICY"; then
   lock_gate || { echo "Staging listesi güncelleniyor, tekrar deneyin." >&2; exit 1; }
+  trap : INT TERM HUP PIPE   # (the lock stays until swap_mine has cleaned up)
   swap_mine "$ME"
   echo "Staging bu bilgisayara açık: $ME (yeni bir adresse bir dakika içinde geçerli olur)"
   exit 0
