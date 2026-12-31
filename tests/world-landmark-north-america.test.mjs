@@ -61,10 +61,14 @@ probe('cn-tower',m=>{
 probe('rogers-centre',m=>{
   close(m.max.y,86,1.5,'282 feet');
   for(const z of [-60,-20,15,60])assert.ok(m.roof(0,z)>65,'closed roof at '+z);
+  for(const [x,z] of [[-104,-6.5],[-101.4,-40],[-98,-94],[104,-98]])assert.ok(m.roof(x,z)>31,'no gap in the walls at '+x+','+z);
 });
 probe('toronto-city-hall',m=>{
   close(m.max.y,99.5,1.8,'the taller of two shells');
   for(const [x,z,y] of [[46,0,99.5],[-27,0,79.4]])close(m.roof(x,z),y,1.8,'shell at '+x);
+  // The shells end in concrete, beside a strip of glass.
+  for(const [x,z,u,v] of [[-21.8,18.8,.64,.77],[-.6,-38.6,.97,-.24],[34.5,26.75,-.74,.68],[10.35,-42,-.99,-.13]])
+    for(let y=20;y<70;y+=1.7)assert.ok(m.colour([x+2*u,y,z+2*v],[-u,0,-v])[0]>.25,'blank end of the shell at '+x+','+y);
 });
 probe('us-capitol',m=>{
   // The colonnades of the wings stand on their basement, not in the air.
