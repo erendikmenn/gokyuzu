@@ -13,7 +13,7 @@ export const VOICES = {
   'f22/v_engfail_l': { h: 'b14d200c82', dur: 1.79 },
   'f22/v_engfail_r': { h: '3e98f7c802', dur: 1.69 },
   'f22/v_gear': { h: '7da2e05ee6', dur: 1.41 },
-  'f22/v_pullup': { h: 'fd799065ca', dur: 1.15 },
+  'f22/v_pullup': { h: 'dc58f72ae0', dur: 1.01 },
   'f35/v_pullup': { h: 'd916c4b8e7', dur: 0.93 },
   'f35/warning': { h: 'd7f32057ec', dur: 0.98 },
 };

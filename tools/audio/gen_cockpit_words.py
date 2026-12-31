@@ -90,7 +90,7 @@ def build():
     out['f35/warning'] = np.concatenate([tone, silence(.2), tone])
     m = {k: word(t, ICAWS, speed=1.0, calm=(.85, .95)) for k, t in {'gear': 'Landing gear.', 'engfail_l': 'Left engine fail.', 'engfail_r': 'Right engine fail.', 'bingo': 'Bingo.'}.items()}
     ring = loud(tone, -21.0)
-    out['f22/v_pullup'] = headset(twice(word('Pull up!', ICAWS, speed=1.1, pitch=PITCH * 2 ** (2 / 12), calm=(.85, .95)), .12))
+    out['f22/v_pullup'] = headset(twice(word('Pull up.', ICAWS, speed=1.1, pitch=PITCH * 2 ** (2 / 12), takes=20, calm=(.85, .95)), .12))
     out['f22/v_bingo'] = headset(twice(m['bingo']))
     out |= {f'f22/v_{k}': np.concatenate([ring, silence(.15), loud(headset(m[k]))]) for k in ('gear', 'engfail_l', 'engfail_r')}
     return out
