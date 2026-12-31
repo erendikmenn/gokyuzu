@@ -44,6 +44,19 @@ function checkGeometry(site,detail) {
   return count;
 }
 
+// A flight links the shared program once, before the first mesh appears.
+{
+  const site=landmarkSites.find(s=>s.id==='colosseum'),group=new Group(),linked=[];
+  const ctx={playable:true,renderer:{isWebGLRenderer:true},precompile:async mesh=>{linked.push(mesh);}};
+  const layer=gameLandmarks(group,freeGrid(site),0,()=>0,ctx);
+  layer.update({x:-45000,z:0,altitudeM:900});
+  assert.equal(linked.length,0);
+  for(const x of [-29000,-26000,-15000,0])layer.update({x,z:0,altitudeM:900});
+  assert.equal(linked.length,1);
+  assert.ok(group.children.length&&group.children.every(m=>m.material===linked[0].material));
+  layer.dispose();
+}
+
 const surveys=landmarkSites.filter(s=>s.detailM);
 assert.ok(surveys.length>=2);
 for(const site of surveys) {
