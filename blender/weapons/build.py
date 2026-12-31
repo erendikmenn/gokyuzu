@@ -33,7 +33,6 @@ def build():
         out[name] = make(1).object(name, m, zero)
         if name in ST.WITH_LOD:
             out[name + '_lod'] = make(0).object(name + '_lod', m, zero)
-    out['gbu12_open'] = ST.gbu12(1, True).object('gbu12_open', m, ST.STORES['gbu12'][1])
     for n, o in out.items():
         o.data.calc_loop_triangles()
         d = o.dimensions

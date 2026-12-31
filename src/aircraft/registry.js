@@ -22,5 +22,5 @@ export async function loadAircraftDefinition(id) {
   const entry = AIRCRAFT.find((a) => a.id === id);
   if (!entry) throw new Error(`unknown aircraft ${id}`);
   const [modelMod, specMod] = await Promise.all([loadCode(() => import(`./${id}/model.js`)), loadCode(() => import(`./${id}/spec.js`))]);
-  return { ...entry, model: modelMod.model, createRig: modelMod.createRig, spec: specMod.default };
+  return { ...entry, model: modelMod.model, createRig: modelMod.createRig, spec: specMod.default, stores: modelMod.stores };
 }

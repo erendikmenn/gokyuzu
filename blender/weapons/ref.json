@@ -1,0 +1,104 @@
+{
+ "note": "Where the numbers in stores.py and src/aircraft/f16/stores.js come from. Metres. 'photo' = scaled from a side view or read off a photograph, so an estimate.",
+ "aim9x": {
+  "length": 3.02,
+  "diameter": 0.127,
+  "finSpan": 0.4445,
+  "wingSpan": 0.353,
+  "source": [
+   "https://www.navair.navy.mil/product/AIM-9X-Sidewinder",
+   "http://www.midkiff.cz/obj/firma_produkt_priloha_6_soubor.pdf"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:AIM-9X_Block_II_Sidewinder_(AIM-9X_Blk_II).png"
+  ],
+  "estimated": [
+   "places of fins, bands, hangers and joints"
+  ]
+ },
+ "aim120c": {
+  "length": 3.66,
+  "diameter": 0.178,
+  "span": 0.447,
+  "source": [
+   "https://www.designation-systems.net/dusrm/m-120.html",
+   "https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2168352/aim-120-advanced-medium-range-air-to-air-missile-amraam/"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:AIM-120_AMRAAM_profile_view_drawing_(right).jpg",
+   "https://commons.wikimedia.org/wiki/File:AIM-9_AIM-120_and_AGM-88_on_F-16C.jpg"
+  ],
+  "estimated": [
+   "radome length",
+   "places of fins, bands, hangers and joints"
+  ]
+ },
+ "mk82": {
+  "length": 2.21,
+  "diameter": 0.273,
+  "source": [
+   "https://en.wikipedia.org/wiki/Mark_82_bomb",
+   "https://mapsairmuseum.org/wp-content/uploads/2024/02/Mark-82-500-lb-Bomb.pdf"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:Mk-82_profile_view_picture.jpg"
+  ],
+  "estimated": [
+   "profile",
+   "fins"
+  ]
+ },
+ "gbu12": {
+  "length": 3.33,
+  "diameter": 0.273,
+  "finSpanOpen": 1.34,
+  "source": [
+   "https://www.designation-systems.net/dusrm/app5/paveway-2.html"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:GBU-12_profile_view_picture.jpg"
+  ],
+  "estimated": [
+   "profile",
+   "span of the forward fins and of the folded wings"
+  ]
+ },
+ "launcher": {
+  "length": 2.692,
+  "width": 0.092,
+  "height": 0.154,
+  "source": [
+   "https://marvineng.com/product/lau-129/"
+  ]
+ },
+ "stations": {
+  "1/9": 4.678,
+  "2/8": 3.988,
+  "3/7": 3.048,
+  "4/6": 1.803,
+  "source": [
+   "https://ntrs.nasa.gov/api/citations/19950012629/downloads/19950012629.pdf",
+   "https://ntrs.nasa.gov/api/citations/19870000632/downloads/19870000632.pdf"
+  ],
+  "estimated": [
+   "1/9 is the rail of this game's own F-16 model"
+  ]
+ },
+ "adapter, pylon, ter, tank370": {
+  "source": [],
+  "estimated": [
+   "everything: by eye from photographs"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:AMU_Red_takes_quarterly_weapons_load_competition_141205-F-oc707-102.jpg",
+   "https://commons.wikimedia.org/wiki/File:Refueling_Fighting_Falcons_over_Afghanistan_131014-F-LU738-001.jpg"
+  ]
+ },
+ "colours": {
+  "yellow band": "high explosive",
+  "brown band": "rocket motor",
+  "source": [
+   "https://osmp.ngo/collection/u-s-and-nato-munition-markings-a-visual-guide/"
+  ]
+ }
+}

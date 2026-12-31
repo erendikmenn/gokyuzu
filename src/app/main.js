@@ -24,6 +24,7 @@ import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
 import { installInnerGlass } from '../aircraft/inner-glass.js';   // low / medium: a simple canopy from the pilot's seat
 import { splitWalls } from '../aircraft/two-walls.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
+import { carriesStores } from '../aircraft/display-options.js';
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
 import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
@@ -496,7 +497,7 @@ async function start() {
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
   // Build an intercontinental chart while the aircraft and region stream.
   const routeBackdrop = map.routeChart?.();
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || resumed || choice.duel ? '' : choice.stores || params.get('stores') || '' });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     // A cruise save can be hundreds of kilometres from any airport.
@@ -710,10 +711,14 @@ const PLAY_DELAY_WEBKIT = 3;
  * stand-in (the full GLB's node skeleton from its first ~100 KB + the 0.4–0.6 MB LOD mesh) with the full model's exact
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
+/** The chosen load on this rig (the stand-in, then the full model). */
+function hangStores(rig) { const s = state.stores; if (s) s.m.attachStores(rig, s.id, s.gltf); }
 /** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
-async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false }) {
+async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, stores = '' }) {
   const def = await loadAircraftDefinition(id);
+  // weapons under the wings, for the look (free flight; src/aircraft/f16/stores.js); a failed download: the aircraft as it is
+  const storesP = stores && def.stores ? def.stores().then(async (m) => ({ m, id: stores, gltf: m.LOADS[stores] ? await loader.loadGLTF(m.STORES_URL) : null })).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); return null; }) : null;
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
   if (rendererKind === 'webgl' && maskMode === null && hardwareD3D11(detectDevice()) && (nearFirst() || /GeForce|Radeon/i.test(detectDevice().gpu))) {
@@ -749,7 +754,11 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   const lbLivery = state.livery ? livery : '';   // scores flown in a display livery name it on the boards
   state.liveryName = lbLivery;
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
+  const hung = storesP && await storesP;
+  state.stores = hung && hung.gltf && carriesStores(def.id, lbLivery) ? hung : null;
+  bare = bare || !!state.stores;   // (the load brings its own wingtip missiles)
   state.bare = bare;   // (a commemorative flight carries no missiles)
+  hangStores(rig);
   applyLivery(rig, state.livery, { bare });   // (null: the standard paint; restores a cached model a livery painted before)
   if (state.night) rig.nightLamps?.();
   setupSmoke(def);
@@ -1073,6 +1082,7 @@ function upgradeAircraft() {
     const rig = def.createRig(gltf.scene);
     await sleep(0);   // (making it is one long task; what follows is another)
     if (state.upgrade !== up) return;
+    hangStores(rig);
     applyLivery(rig, state.livery, { bare: state.bare });
     if (state.night) rig.nightLamps?.();
     batchRigParts(rig.object, renderer); batchLamps(rig.object, renderer, plainLamps);
