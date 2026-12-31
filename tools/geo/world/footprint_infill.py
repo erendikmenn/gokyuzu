@@ -212,14 +212,14 @@ def select(tile, records, unit, capacity=6400):
     return [records[i] for i in picks],stats
 
 
-def encode(layer, records):
+def encode(layer, records, credit=MS):
     """Append grouped multipolygons without re-encoding any existing feature."""
     groups=defaultdict(list)
     for _, height, coords in records: groups[height].append(coords)
     source=len(layer.keys)
     layer.keys.extend(['source','render_height'])
     source_id=len(layer.values)
-    layer.values.add(string_value=MS)
+    layer.values.add(string_value=credit)
     for height,rings in sorted(groups.items()):
         tags=[source,source_id]
         if height:

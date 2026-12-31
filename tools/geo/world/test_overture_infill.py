@@ -1,0 +1,80 @@
+"""Small, fully offline fixtures for the Overture supplement."""
+import gzip
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+try:
+    import overture_infill as oi
+except ModuleNotFoundError as exc:
+    if exc.name not in ('numpy', 'orjson', 'mapbox_vector_tile', 'shapely'):
+        raise
+    oi = None
+
+
+def square(x, y, w=20):
+    return [(x, y), (x+w, y), (x+w, y+w), (x, y+w)]
+
+
+@unittest.skipUnless(oi, 'Requires the offline build environment')
+class Overture(unittest.TestCase):
+    def feature(self, x, dataset, **more):
+        q = 360/(oi.fi.N*oi.fi.EXTENT)
+        ring = [[a*q, -b*q] for a, b in square(x, 100, 40)]
+        source = dict(dataset=dataset, confidence=more.pop('confidence', None))
+        return dict(type='Feature', geometry=dict(type='Polygon', coordinates=[ring+ring[:1]]),
+                    properties=dict(sources=[source], **more))
+
+    def test_only_new_and_sure_outlines(self):
+        rows = [self.feature(100, 'OpenStreetMap', num_floors=3), self.feature(300, 'Google Open Buildings', confidence=.7),
+                self.feature(500, 'Google Open Buildings', confidence=.6), self.feature(700, 'Microsoft ML Buildings'),
+                self.feature(900, 'Microsoft ML Buildings', is_underground=True), self.feature(1100, 'Somebody else')]
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d)/'town.geojson'
+            f.write_text(json.dumps(dict(features=rows)))
+            records, storeys, stats = oi.outlines(f)
+        self.assertEqual([r[0] for r in records['8192-8192']], [700, 750])
+        self.assertEqual([s[2] for s in storeys], [3])
+        self.assertEqual((stats['outlines'], stats['lowConfidence'], stats['other']), (2, 1, 3))
+
+    def test_storeys_of_the_neighbours(self):
+        near = [(0, 0, n) for n in (2, 3, 3, 4)*5]
+        self.assertEqual(oi.usual(near, 0, 0), (3, 3))
+        self.assertEqual(oi.usual(near+[(1, 0, 40)]*99, 0, 0), (3, 3), 'far towers do not count')
+        self.assertEqual(oi.usual([(0, 0, 40)]*50, 0, 0), (5, 5), 'no tower from a guess')
+        self.assertEqual(oi.usual([(0, 0, 9)]*3, 0, 0), (2, 3), 'too few to tell')
+
+    def test_heights(self):
+        got = {oi.height(square(i, 2*i), 200, (2, 5)) for i in range(200)}
+        self.assertEqual(got, {7, 10, 13, 16})
+        self.assertEqual({oi.height(square(i, 2*i), 25, (3, 5)) for i in range(200)}, {7}, 'no slender tower')
+        self.assertEqual({oi.height(square(i, 2*i), 200, (3, 5), True) for i in range(200)}, {4})
+
+    def test_thinning_keeps_the_largest_everywhere(self):
+        records = [[700, 0, square(u+40*i, v, 8+2*i)] for u in (0, 2048) for v in (0, 2048) for i in range(4)]
+        kept = oi.thin(records, 1, 8)
+        self.assertEqual(len(kept), 8)
+        self.assertEqual({(p[0][0]//2048, p[0][1]//2048) for _, _, p in kept}, {(0, 0), (0, 1), (1, 0), (1, 1)})
+        self.assertTrue(all(p[1][0]-p[0][0] >= 12 for _, _, p in kept))
+        self.assertEqual(oi.thin(records, 1, 16), records)
+
+    def test_survey_stays_and_doubtful_lone_outlines_go(self):
+        t = oi.fi.vt.tile()
+        old = t.layers.add(name='building', version=2, extent=4096)
+        oi.fi.encode(old, [[900, 15, square(500, 500, 40)]])
+        old.features[0].id = 7
+        raw = gzip.compress(t.SerializeToString())
+        records = [[700, 0, square(550, 500, 40)], [700, 0, square(2000, 2000, 40)],
+                   [800, 0, square(3000, 3000, 40)], [990, 0, square(510, 510, 40)]]
+        out, stats = oi.supplement(raw, '8192-8192', records, (3, 3), 100)
+        self.assertEqual((stats['added'], stats['doubtful'], stats['conflict']), (2, 1, 1))
+        layer = oi.fi.vt.tile.FromString(gzip.decompress(out)).layers[0]
+        self.assertEqual(layer.features[0], old.features[0])
+        tags = [{layer.keys[f.tags[i]]: layer.values[f.tags[i+1]] for i in range(0, len(f.tags), 2)} for f in layer.features[1:]]
+        self.assertEqual(sorted(t['render_height'].sint_value for t in tags), [4, 10])
+        self.assertEqual({t['source'].string_value for t in tags}, {oi.CREDIT})
+
+
+if __name__ == '__main__':
+    unittest.main()
