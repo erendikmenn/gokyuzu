@@ -470,7 +470,7 @@ for(const [lat,lon] of [[35.681041,139.76665],[35.681267,139.76725],[35.681198,1
 // Every kind of place and every wall of a tower exists.
 for(const r of regions) {
   for(const [lat,lon,,kind] of r.places||[])assert.ok(regionalPlace(r,{cx:0,cz:0,height:9,area:300},lat,lon)?.wall,r.id+' '+kind+' at '+lat);
-  for(const w of [...(r.towers?.office||[]),...(r.towers?.flats||[])])assert.ok(w?.name,r.id+' tower');
+  for(const w of [...(r.towers?.office||[]),...(r.towers?.flats||[])])assert.ok(w?.name||w in named,r.id+' tower '+w);
 }
 // The far layer carries indices of the shared atlas only.
 const far=(wall,roof,height,lat,lon,seed=77,area=240,at={})=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area,...at},named);
