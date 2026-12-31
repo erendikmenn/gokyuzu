@@ -168,7 +168,7 @@ function passion(m) {
     } else beam(a,b,.95,sand);
   }
   const ridge=p(0,37.5,12.2),roof=[p(-20.5,20.8,13.6),p(20.5,20.8,13.6)];
-  face(sand,roof[0],roof[1],p(16.5,18.4,8.5),p(-16.5,18.4,8.5));
+  face(sand,roof[1],roof[0],p(-16.5,18.4,8.5),p(16.5,18.4,8.5));
   face(pale,roof[0],roof[1],p(20.5,20.8,2),p(-20.5,20.8,2));
   for(const s of sides) {
     const e=p(s*20.5,21.3,13.6);
