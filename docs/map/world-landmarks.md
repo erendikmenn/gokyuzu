@@ -303,6 +303,11 @@ maske değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{vie
 yirmi sekiz simgenin yüksekliğini, ana çatı kotlarını, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler.
 Kaynağı yazılmayan ölçü OSM'den, süslemeler fotoğraf oranıdır.
 
+Oyunun yükseklik verisi büyük binaları tümsek olarak içerir, bu yüzden arazi simgenin altında düz değildir. Yirmi
+sekiz simgenin çevresindeki arazi oyunda ölçüldü. `skirtM` yazan kayıtlarda çizimin −4 m ve altındaki temelleri bu
+derinliğe iner ve yamaçta açık kalmaz. Budapeşte Parlamentosu altındaki tümsek kadar indirilir (`sinkM: 10`),
+Stephansdom kapısı gömülmesin diye 4 m yükseltilir. Testler yükseklikleri binanın kendi zemininden sayar.
+
 ### Viyana
 
 - **Stephansdom**: güney kulesi 136,4 m ([austria.info](https://www.austria.info/en-gb/locations/stephansdom/)).
