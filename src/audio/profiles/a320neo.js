@@ -11,28 +11,29 @@ export const FAN_REFS = [0.25, 0.58, 0.92];
 const JET_REFS = [0.25, 0.92];
 
 export function airlinerEngineLayers(dir, o = {}) {
+  const at = (d) => db(d + (o.intDb ?? 0));      // (the engines on the flight deck, all together)
   return [
     ...['lo', 'mid', 'hi'].map((n, i) => ({
       id: `fan_${n}`, file: `${dir}/fan_${n}`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.7, rear: 0.45 },
-      ext: db(o.fanDb ?? 0), int: db(o.fanIntDb ?? -20),
+      ext: db(o.fanDb ?? 0), int: at(o.fanIntDb ?? -20),
       gain: (s, e) => e.on * xfade(e.n1s, FAN_REFS, i) * linDb(e.pow, 0, 1, -8, 0),
       rate: (s, e) => clamp(e.n1s / FAN_REFS[i], 0.3, 1.7),
     })),
     { id: 'buzzsaw', file: `${dir}/buzzsaw`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.4, rear: 0.1 },
-      ext: db(o.buzzDb ?? -3), int: db(o.buzzIntDb ?? -25),
+      ext: db(o.buzzDb ?? -3), int: at(o.buzzIntDb ?? -25),
       gain: (s, e) => e.on * sstep(...(o.buzzFrom ?? [0.8, 0.93]), e.n1s), rate: (s, e) => e.n1s / 0.95 },
-    { id: 'jet_lo', file: `${dir}/jet_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: db(o.jetIntDb ?? -17),
+    { id: 'jet_lo', file: `${dir}/jet_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: at(o.jetIntDb ?? -17),
       gain: (s, e) => e.on * e.lit * xfade(e.n1s, JET_REFS, 0) * linDb(e.pow, 0, 0.8, -16, -5),
       rate: (s, e) => 0.92 + 0.14 * e.pow, lp: (s, e) => 2200 + 9000 * e.pow },
-    { id: 'jet_hi', file: `${dir}/jet_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: db(o.jetIntDb ?? -17),
+    { id: 'jet_hi', file: `${dir}/jet_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: at(o.jetIntDb ?? -17),
       gain: (s, e) => e.on * e.lit * xfade(e.n1s, JET_REFS, 1) * linDb(e.pow, 0.2, 1, -10, 0),
       rate: (s, e) => 0.9 + 0.12 * e.pow },
-    { id: 'cabin', file: `${dir}/cabin`, emitter: 'eng', perEngine: true, ext: 0, int: db(o.cabinDb ?? -3), intPath: 'direct',
-      gain: (s, e) => e.on * linDb(e.pow, 0, 1, -8, 0), rate: (s, e) => clamp(e.n1s / 0.88, 0.2, 1.3) },
+    { id: 'cabin', file: `${dir}/cabin`, emitter: 'eng', perEngine: true, ext: 0, int: at(o.cabinDb ?? -3), intPath: 'direct',
+      gain: (s, e) => e.on * (0.25 + 0.75 * e.lit) * linDb(e.pow, 0, 1, -5, 0), rate: (s, e) => clamp(e.n1s / 0.88, 0.2, 1.3) },
     { id: 'reverse', file: `${dir}/reverse`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.9, rear: 0.6 },
-      ext: db(o.revDb ?? 0), int: db(-15),
+      ext: db(o.revDb ?? 0), int: at(-15),
       gain: (s, e) => e.on * e.lit * e.rev * (0.3 + 0.7 * sstep(0.1, 0.7, e.pow)), rate: (s, e) => 0.92 + 0.12 * e.pow },
-    { id: 'apu', file: `${dir}/apu`, emitter: 'apu', dir: { front: 0.6, side: 1, rear: 1 }, ext: db(o.apuDb ?? -10), int: db(-34),
+    { id: 'apu', file: `${dir}/apu`, emitter: 'apu', dir: { front: 0.6, side: 1, rear: 1 }, ext: db(o.apuDb ?? -10), int: at(-34),
       gain: (s) => (s.dead ? 0 : s.onGround * (1 - sstep(8, 20, s.gs)) * (1 - 0.7 * sstep(0.3, 0.6, s.pow))), tau: 1.5 },
   ];
 }
@@ -58,9 +59,9 @@ export default {
   exteriorDb: -2.5,
   layers: [
     // LEAP-1A: 18 broad composite blades, a quiet, wide rush; the buzz-saw only close to take-off thrust
-    ...narrowbodyEngineLayers('a320neo', { fanDb: 0.5, cabinDb: 2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
-    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -9, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
-      flapMotorDb: -17, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
+    ...narrowbodyEngineLayers('a320neo', { intDb: -7, fanDb: 0.5, cabinDb: 2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
+    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -12, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
+      flapMotorDb: -13, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
       gearDragDb: -3, buffetDb: -4, gearNoise }),
     // the power transfer unit under the cabin floor: the 'barking dog'
     { id: 'ptu', file: 'common/ptu', onDemand: true, emitter: 'air', dir: 'omni', ext: db(-9), int: db(-16), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.ptu || 0), tau: 0.03 },

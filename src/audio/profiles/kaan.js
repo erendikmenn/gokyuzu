@@ -15,9 +15,9 @@ export default {
   interior: { lp: 1350, q: 0.5, engineDb: -1, canopyOpenDb: 12 },
   exteriorDb: 1,
   layers: [
-    ...fighterEngineLayers('kaan', { fanIdle: 0.463, whineMilDb: 2, whine: 'f16', inlet: { front: 0.6, side: 0.55, rear: 0.45 }, cabin: 'f22', ecsRate: 1.07, abDb: 6.5,
+    ...fighterEngineLayers('kaan', { intDb: -3, fanIdle: 0.463, whineMilDb: 2, whine: 'f16', inlet: { front: 0.6, side: 0.55, rear: 0.45 }, cabin: 'f22', ecsRate: 1.07, abDb: 6.5,
       whineDb: -1, whineIntDb: -11, rumbleIntDb: -13, abIntDb: -12, ecsDb: -14 }),
-    ...airframeLayers({ windExtDb: -12, cockpitWind: 'wind_canopy', windIntDb: -12, windLp: 1450, windLpSlope: 10, flapMotor: 'flap_fighter',
+    ...airframeLayers({ windExtDb: -12, cockpitWind: 'wind_canopy', windIntDb: -15, windLp: 1450, windLpSlope: 10, flapMotor: 'flap_fighter',
       flapMotorDb: -22, gearMotorRate: 1.05, refuel: true, canopy: { rate: 0.78, intDb: -17 }, transonicBuffet: 0.35, gBuffet: 0.4, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),
   ],
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'kaan/ab_lightoff', abOut: 'kaan/ab_out' },

@@ -12,8 +12,8 @@ export default {
   interior: { lp: 1500, q: 0.5, engineDb: 0, canopyOpenDb: 12 },
   exteriorDb: 3,
   layers: [
-    ...fighterEngineLayers('f16', { fanIdle: 0.463, whineMilDb: -14, whineIdleDb: -5, coreIdleDb: -21, roarIdleDb: -14, rumbleIntDb: -12, abIntDb: -13, ecsDb: -20, cabinDb: 0 }),
-    ...airframeLayers({ windExtDb: -12, cockpitWind: 'wind_canopy', windIntDb: -19, windLp: 1100, windLpSlope: 6, flapMotor: 'flap_fighter',
+    ...fighterEngineLayers('f16', { intDb: -5, fanIdle: 0.463, whineMilDb: -14, whineIdleDb: -5, coreIdleDb: -21, roarIdleDb: -14, rumbleIntDb: -12, abIntDb: -13, ecsDb: -20, cabinDb: 0 }),
+    ...airframeLayers({ windExtDb: -12, cockpitWind: 'wind_canopy', windIntDb: -24, windLp: 1100, windLpSlope: 6, flapMotor: 'flap_fighter',
       flapMotorDb: -22, gearMotorRate: 1.12, refuel: true, canopy: true, transonicBuffet: 0.4, gBuffet: 0.45, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),
   ],
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'f16/ab_lightoff', abOut: 'f16/ab_out' },

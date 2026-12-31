@@ -1,4 +1,4 @@
-"""The engine, rotor and wind loops → src/audio/loops/<folder>/*.m4a and src/audio/loops/index.js.
+"""The engine, rotor and wind loops, and the knocks and rushes redrawn with them → src/audio/loops/<folder>/*.m4a and src/audio/loops/index.js.
 
 They are in git, not in the asset pack: the pack of the release stays what it is, and these take the place of its files of the
 same name (src/audio/index.js loadBuffer). After gen_fighters.py, gen_airliners.py, gen_a350.py, gen_uh60.py or gen_common.py:
@@ -19,8 +19,9 @@ DST = os.path.join(ROOT, 'src', 'audio', 'loops')
 FIGHTER = ('whine_lo', 'whine_mid', 'whine_hi', 'core', 'howl', 'roar_lo', 'roar_hi', 'ab', 'ab_lightoff', 'ab_out', 'rumble', 'cabin')
 AIRLINER = ('fan_lo', 'fan_mid', 'fan_hi', 'buzzsaw', 'jet_lo', 'jet_hi', 'reverse', 'cabin')
 FILES = {**{a: FIGHTER for a in ('f16', 'f22', 'f35', 'kaan', 'nf5', 'f4')}, 'a320neo': AIRLINER, 'b737': AIRLINER,
-         'a350': tuple(n for n in AIRLINER if n != 'buzzsaw') + ('hp', 'ip', 'wind_deck'),
-         'uh60': ('rotor', 'slap', 'tail', 'turbine', 'gearbox', 'wash'), 'common': ('wind_ext', 'wind_canopy', 'wind_deck', 'gear_drag')}
+         'a350': tuple(n for n in AIRLINER if n != 'buzzsaw') + ('hp', 'ip', 'wind_deck', 'spoiler', 'touchdown_light', 'touchdown_heavy'),
+         'uh60': ('rotor', 'slap', 'tail', 'turbine', 'gearbox', 'wash'), 'common': ('wind_ext', 'wind_canopy', 'wind_deck', 'gear_drag', 'speedbrake', 'spoiler_deploy', 'touchdown_light',
+                    'touchdown_heavy', 'canopy_seal')}
 
 
 def main():

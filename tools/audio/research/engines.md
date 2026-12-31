@@ -57,6 +57,10 @@ Asked in pairs which one is synthetic, the listener still names the game's sound
 cockpit), and likeness is then lower, 4-8. What it misses most: every strike of the rotor alike, a coarser rasp in the 737's cockpit, and jets
 that pass too evenly.
 
+The same listener then heard 30 events (gear, brakes, landing, power up, a failed engine) before and after, without a recording to go by: after was kept in
+25. The brake panels hissed like compressed air before; now the air rumbles round them as long as they are out. The cockpits stay within some 3 dB of the
+loudness they had, full power on the 737's and the A320's excepted, which used to be hardly louder than idle.
+
 ## 4. Where the loops live
 
 `src/audio/loops/` in git, in place of the asset pack's files of the same name (`loops_in_code.py`).

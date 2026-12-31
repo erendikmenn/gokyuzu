@@ -24,33 +24,35 @@ const jet = (up) => (s, e) => linDb(e.pow, 0.3, 1, 0, up * (1 - 0.6 * e.ab));   
  *       howl     J79: level (dB) of the nozzle howl
  *       abeamDb  what the jet gains abeam towards full power (dB)
  *       inlet    directivity of the inlet tones (S-shaped ducts hide the fan from ahead)
+ *       intDb    all of the engine and the air conditioning in the cockpit, louder or softer (dB)
  *       cabin    folder of the ECS and breathing loops ('f16' | 'f22'); ecsRate shifts their tone
  */
 export function fighterEngineLayers(dir, o = {}) {
   const ab = o.abDb ?? 6, mil = o.milDb ?? -1.5, refs = o.refs ?? WHINE_REFS, tones = o.whine ?? dir, cabin = o.cabin ?? 'f16';
   const inlet = o.inlet ?? { front: 1, side: 0.65, rear: 0.45 }, whineDb = o.whineDb ?? 0, whineInt = o.whineIntDb ?? -10, abeam = o.abeamDb ?? 3, fanIdle = o.fanIdle, idle2 = o.n2Idle ?? 0.62;
+  const at = (d) => db(d + (o.intDb ?? 0));
   return [
     ...['lo', 'mid', 'hi'].map((n, i) => ({
-      id: `whine_${n}`, file: `${tones}/whine_${n}`, emitter: 'eng', perEngine: true, dir: covered(inlet), ext: db(whineDb), int: db(whineInt),
+      id: `whine_${n}`, file: `${tones}/whine_${n}`, emitter: 'eng', perEngine: true, dir: covered(inlet), ext: db(whineDb), int: at(whineInt),
       gain: (s, e) => e.on * xfade(e.n1s, refs, i) * linDb(e.pow, 0, 1, o.whineIdleDb ?? -9, o.whineMilDb ?? -6), rate: (s, e) => clamp(fan(e.n1s, fanIdle) / fan(refs[i], fanIdle), 0.25, 2.2),
     })),
     ...(o.refs ? [] : [{ id: 'whine_core', file: `${tones}/core`, emitter: 'eng', perEngine: true, dir: covered({ front: 1, side: 0.8, rear: 0.7 }),
-      ext: db(whineDb), int: db(whineInt), gain: (s, e) => e.on * linDb(e.pow, 0, 1, o.coreIdleDb ?? -11, -18), rate: (s, e) => n2(e.n1s, idle2) / n2(CORE_REF, idle2) }]),
+      ext: db(whineDb), int: at(whineInt), gain: (s, e) => e.on * linDb(e.pow, 0, 1, o.coreIdleDb ?? -11, -18), rate: (s, e) => n2(e.n1s, idle2) / n2(CORE_REF, idle2) }]),
     ...(o.howl == null ? [] : [{ id: 'whine_howl', file: `${dir}/howl`, emitter: 'eng', perEngine: true, dir: { front: 0.5, side: 0.9, rear: 1 },
-      ext: 1, int: db(-14), gain: (s, e) => e.on * e.lit * db(o.howl) * band(e.pow, 0.04, 0.22, 0.5, 0.8) * (1 - e.ab), rate: (s, e) => 0.8 + 0.5 * e.pow, tau: 0.2 }]),
-    { id: 'roar_lo', file: `${dir}/roar_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, abeam: jet(abeam), ext: 1, int: db(o.roarIntDb ?? -12),
+      ext: 1, int: at(-14), gain: (s, e) => e.on * e.lit * db(o.howl) * band(e.pow, 0.04, 0.22, 0.5, 0.8) * (1 - e.ab), rate: (s, e) => 0.8 + 0.5 * e.pow, tau: 0.2 }]),
+    { id: 'roar_lo', file: `${dir}/roar_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, abeam: jet(abeam), ext: 1, int: at(o.roarIntDb ?? -12),
       gain: (s, e) => e.on * e.lit * xfade(e.pow, ROAR_REFS, 0) * linDb(e.pow, 0, 0.8, o.roarIdleDb ?? -10, -3),
       rate: (s, e) => 0.94 + 0.12 * e.pow, lp: (s, e) => 2500 + 12000 * e.pow },
-    { id: 'roar_hi', file: `${dir}/roar_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, abeam: jet(abeam), ext: db(2.5), int: db(o.roarIntDb ?? -12),
+    { id: 'roar_hi', file: `${dir}/roar_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, abeam: jet(abeam), ext: db(2.5), int: at(o.roarIntDb ?? -12),
       gain: (s, e) => e.on * e.lit * xfade(e.pow, ROAR_REFS, 1) * linDb(e.pow, 0.2, 1, -10, mil) * (1 + 0.2 * e.ab),
       rate: (s, e) => 0.9 + 0.1 * e.pow + 0.03 * e.ab },
-    { id: 'ab', file: `${dir}/ab`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: db(o.abIntDb ?? -9),
+    { id: 'ab', file: `${dir}/ab`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: at(o.abIntDb ?? -9),
       gain: (s, e) => (e.ab > 0.01 ? e.on * e.lit * linDb(e.ab, 0, 1, ab - 10, ab) : 0), rate: (s, e) => 0.95 + 0.07 * e.ab, tau: 0.12 },
-    { id: 'rumble', file: `${dir}/rumble`, emitter: 'eng', perEngine: true, dir: 'rear', ext: db(-13), int: db(o.rumbleIntDb ?? -9),
+    { id: 'rumble', file: `${dir}/rumble`, emitter: 'eng', perEngine: true, dir: 'rear', ext: db(-13), int: at(o.rumbleIntDb ?? -9),
       intPath: 'direct', gain: (s, e) => e.on * (0.15 + 0.85 * e.lit) * lin(e.pow, 0, 1, 0.15, 1) * (1 + 0.8 * e.ab) },
-    { id: 'cabin', file: `${dir}/cabin`, emitter: 'eng', perEngine: true, ext: 0, int: db(o.cabinDb ?? -6), intPath: 'direct',
-      gain: (s, e) => e.on * linDb(e.pow, 0, 1, -9, 0) * (1 - 0.3 * s.canopy), rate: (s, e) => clamp(fan(e.n1s, fanIdle) / fan(CABIN_REF, fanIdle), 0.2, 1.4) },
-    { id: 'ecs', file: `${cabin}/ecs`, int: db(o.ecsDb ?? -13), intPath: 'direct',
+    { id: 'cabin', file: `${dir}/cabin`, emitter: 'eng', perEngine: true, ext: 0, int: at(o.cabinDb ?? -6), intPath: 'direct',
+      gain: (s, e) => e.on * (0.25 + 0.75 * e.lit) * linDb(e.pow, 0, 1, -9, 0) * (1 - 0.3 * s.canopy), rate: (s, e) => clamp(fan(e.n1s, fanIdle) / fan(CABIN_REF, fanIdle), 0.2, 1.4) },
+    { id: 'ecs', file: `${cabin}/ecs`, int: at(o.ecsDb ?? -13), intPath: 'direct',
       gain: (s) => (s.dead ? 0 : 0.75 + 0.25 * s.pow) * (1 - 0.7 * s.canopy), rate: () => o.ecsRate ?? 1 },
     { id: 'breath', file: `${cabin}/breath`, int: db(o.breathDb ?? -27), intPath: 'direct',
       gain: (s) => (s.dead ? 0 : (1 - s.canopy) * (1 + 1.5 * clamp((s.g - 2) / 6))),

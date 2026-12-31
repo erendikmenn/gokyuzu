@@ -16,8 +16,8 @@ export default {
   interior: { lp: 1700, q: 0.5, engineDb: 1, canopyOpenDb: 9 },
   exteriorDb: 1,
   layers: [
-    ...fighterEngineLayers('nf5', { abeamDb: 1.5, refs: SHAFT, abDb: 4.5, whineDb: 1, whineMilDb: -22, whineIntDb: -9, rumbleIntDb: -13, abIntDb: -11, ecsDb: -14, ecsRate: 1.1 }),
-    ...airframeLayers({ windExtDb: -12, cockpitWind: 'wind_canopy', windIntDb: -11, windLp: 1700, windLpSlope: 13, flapMotor: 'flap_fighter',
+    ...fighterEngineLayers('nf5', { intDb: -3, abeamDb: 1.5, refs: SHAFT, abDb: 4.5, whineDb: 1, whineMilDb: -22, whineIntDb: -9, rumbleIntDb: -13, abIntDb: -11, ecsDb: -14, ecsRate: 1.1 }),
+    ...airframeLayers({ windExtDb: -12, cockpitWind: 'wind_canopy', windIntDb: -14, windLp: 1700, windLpSlope: 13, flapMotor: 'flap_fighter',
       flapMotorDb: -22, gearMotorRate: 1.22, canopy: { file: 'canopy_damper', extDb: -20, intDb: -22 }, transonicBuffet: 0.45, gBuffet: 0.5, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),
   ],
   shots: { ...FIGHTER_SHOTS, canopyUnlock: 'common/canopy_handle', canopyLock: 'common/canopy_handle', abLightoff: 'nf5/ab_lightoff', abOut: 'nf5/ab_out' },
