@@ -201,6 +201,6 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
 // their true width and windows end at whole storeys instead of being cut.
 // Half a repeat of a regional front is complete in itself: a house with one
 // or two windows. Only narrower walls stay blank.
-export const tooNarrow=(cell,length)=>length<(cell.regional&&cell.floors&&!cell.whole?.27:.55)*cell.width;
-export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:.5 : Math.max(1,Math.round(length/cell.width));
+export const tooNarrow=(cell,length)=>length<(cell.slim?.13:cell.regional&&cell.floors&&!cell.whole?.27:.55)*cell.width;
+export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:length<.27*cell.width?.25:.5 : Math.max(1,Math.round(length/cell.width));
 export const storeys=(cell,height)=>cell.floors>0 ? Math.max(1,Math.round(height*cell.floors/cell.height))/cell.floors : height/cell.height;

@@ -78,17 +78,17 @@ for(const [name,lat,lon] of [['Bruxelles',50.85,4.35],['Tournai',50.605,3.39],['
 for(const [id,...places] of [
   ['canada',['Toronto',43.65,-79.38],['Montréal',45.5,-73.57],['Québec',46.81,-71.21],['Ottawa',45.42,-75.7],['Vancouver',49.28,-123.12],['White Rock',49.02,-122.8],['Victoria',48.43,-123.37],['Calgary',51.05,-114.07],['Winnipeg',49.9,-97.14],['Halifax',44.65,-63.58],["St. John's",47.56,-52.71],
     ['Windsor',42.312,-83.035],['Amherstburg',42.1,-83.1],['Sarnia',42.975,-82.395],['Niagara Falls',43.09,-79.085],['Fort Erie',42.905,-78.915],['Kingston',44.23,-76.49],['Brockville',44.59,-75.685],['Cornwall',45.02,-74.73],['Sault Ste. Marie',46.52,-84.345],['Thunder Bay',48.38,-89.25],['Fort Frances',48.614,-93.395],
-    ['Edmundston',47.375,-68.325],['St. Stephen',45.195,-67.275],['Yarmouth',43.84,-66.12],['Prince Rupert',54.31,-130.32],['Stewart',55.94,-129.99],['Whitehorse',60.72,-135.05],['Iqaluit',63.75,-68.52],['Tofino',49.15,-125.9]],
+    ['Edmundston',47.375,-68.325],['St. Stephen',45.195,-67.275],['Yarmouth',43.84,-66.12],['Prince Rupert',54.31,-130.32],['Stewart',55.94,-129.99],['Whitehorse',60.72,-135.05],['Atlin',59.575,-133.7],['Iqaluit',63.75,-68.52],['Tofino',49.15,-125.9]],
   ['us_northeast',['New York',40.75,-73.99],['Newark',40.735,-74.17],['Montauk',41.04,-71.95],['Boston',42.36,-71.06],['Provincetown',42.05,-70.19],['Portland',43.66,-70.26],['Bangor',44.8,-68.77],['Eastport',44.905,-66.99],['Calais',45.183,-67.279],['Philadelphia',39.95,-75.16],['Baltimore',39.29,-76.61],['Washington',38.9,-77.04],['Norfolk',36.85,-76.29],
-    ['Pittsburgh',40.44,-80],['Buffalo',42.89,-78.878],['Niagara Falls NY',43.095,-79.05],['Rochester',43.16,-77.61],['Ogdensburg',44.695,-75.487],['Plattsburgh',44.7,-73.45],['Madawaska',47.352,-68.33]],
+    ['Pittsburgh',40.44,-80],['Buffalo',42.89,-78.878],['Niagara Falls NY',43.095,-79.05],['Goat Island',43.08,-79.066],['LaSalle',43.077,-79.047],['Rochester',43.16,-77.61],['Ogdensburg',44.695,-75.487],['Plattsburgh',44.7,-73.45],['Madawaska',47.352,-68.33]],
   ['us_florida',['Miami',25.77,-80.19],['Miami Beach',25.79,-80.13],['Key West',24.556,-81.78],['Tampa',27.95,-82.46],['Orlando',28.54,-81.38],['Jacksonville',30.33,-81.66],['Tallahassee',30.44,-84.28],['Pensacola',30.42,-87.22]],
-  ['us_southwest',['Los Angeles',34.05,-118.25],['Avalon',33.34,-118.33],['San Diego',32.72,-117.16],['San Ysidro',32.552,-117.043],['Calexico',32.679,-115.499],['Yuma',32.69,-114.62],['Nogales AZ',31.345,-110.935],['Tucson',32.22,-110.97],['Phoenix',33.45,-112.07],['Las Vegas',36.17,-115.14],['Reno',39.53,-119.81],['Santa Fe',35.69,-105.94],['Albuquerque',35.08,-106.65],['Sacramento',38.58,-121.49],
+  ['us_southwest',['Los Angeles',34.05,-118.25],['Avalon',33.34,-118.33],['San Diego',32.72,-117.16],['San Ysidro',32.552,-117.043],['Calexico',32.679,-115.499],['Yuma',32.69,-114.62],['Nogales AZ',31.345,-110.935],['Tucson',32.22,-110.97],['Phoenix',33.45,-112.07],['Las Vegas',36.17,-115.14],['Reno',39.53,-119.81],['Santa Fe',35.69,-105.94],['Albuquerque',35.08,-106.65],['Sunland Park',31.8,-106.58],['Sacramento',38.58,-121.49],
     ['Fresno',36.74,-119.79],['Monterey',36.6,-121.89],['Eureka',40.8,-124.16],['Honolulu',21.31,-157.86],['Hilo',19.72,-155.08]],
-  ['us_central',['Chicago',41.88,-87.63],['Detroit',42.331,-83.048],['Port Huron',42.975,-82.43],['Sault Ste. Marie MI',46.49,-84.345],['Cleveland',41.5,-81.69],['Atlanta',33.75,-84.39],['Charleston',32.78,-79.93],['New Orleans',29.95,-90.07],['Houston',29.76,-95.37],['Dallas',32.78,-96.8],['El Paso',31.765,-106.485],['Laredo',27.51,-99.507],['Brownsville',25.905,-97.495],['Denver',39.74,-104.99],
-    ['Salt Lake City',40.76,-111.89],['Minneapolis',44.98,-93.27],['International Falls',48.6,-93.405],['Seattle',47.61,-122.33],['Blaine',48.99,-122.745],['Port Angeles',48.118,-123.43],['Portland OR',45.52,-122.68],['Anchorage',61.22,-149.9],['Juneau',58.3,-134.42],['Ketchikan',55.34,-131.65],['Nome',64.5,-165.41],['Kodiak',57.79,-152.41]],
+  ['us_central',['Chicago',41.88,-87.63],['Detroit',42.331,-83.048],['Rivertown',42.334,-83.024],['Belle Isle',42.342,-82.965],['Port Huron',42.975,-82.43],['Sault Ste. Marie MI',46.49,-84.345],['Cleveland',41.5,-81.69],['Atlanta',33.75,-84.39],['Charleston',32.78,-79.93],['New Orleans',29.95,-90.07],['Houston',29.76,-95.37],['Dallas',32.78,-96.8],['El Paso',31.765,-106.485],['Laredo',27.51,-99.507],['Brownsville',25.905,-97.495],['Denver',39.74,-104.99],
+    ['Salt Lake City',40.76,-111.89],['Minneapolis',44.98,-93.27],['International Falls',48.6,-93.405],['Seattle',47.61,-122.33],['Blaine',48.99,-122.745],['Port Angeles',48.118,-123.43],['Portland OR',45.52,-122.68],['Anchorage',61.22,-149.9],['Juneau',58.3,-134.42],['Haines',59.235,-135.445],['Skagway',59.458,-135.313],['Sitka',57.05,-135.33],['Utqiagvik',71.29,-156.79],['Ketchikan',55.34,-131.65],['Nome',64.5,-165.41],['Kodiak',57.79,-152.41]],
   // San Francisco Bay keeps the walls it lends to the world.
   [undefined,['San Francisco',37.77,-122.42],['Oakland',37.8,-122.27],['San Jose',37.34,-121.89],['Palo Alto',37.44,-122.14],['Half Moon Bay',37.46,-122.43],['San Rafael',37.97,-122.53],['Vallejo',38.1,-122.26],['Concord',37.98,-122.03],
-    ['Tijuana',32.525,-117.02],['Mexicali',32.65,-115.47],['Nogales',31.31,-110.945],['Ciudad Juárez',31.735,-106.485],['Nuevo Laredo',27.485,-99.515],['Matamoros',25.87,-97.505],['La Habana',23.13,-82.38],['Nassau',25.05,-77.35],['Bimini',25.73,-79.3],['Freeport',26.53,-78.7],['Hamilton BM',32.29,-64.78],
+    ['Tijuana',32.525,-117.02],['Mexicali',32.65,-115.47],['Nogales',31.31,-110.945],['Ciudad Juárez',31.735,-106.485],['Nuevo Laredo',27.485,-99.515],['Matamoros',25.87,-97.505],['San Juan',18.45,-66.07],['La Habana',23.13,-82.38],['Nassau',25.05,-77.35],['Bimini',25.73,-79.3],['Freeport',26.53,-78.7],['Hamilton BM',32.29,-64.78],
     ['Saint-Pierre',46.78,-56.18],['Nuuk',64.18,-51.72],['Qaanaaq',77.47,-69.23],['Провидения',64.42,-173.23]]])
   for(const [name,lat,lon] of places)assert.equal(at(lat,lon),id,name);
 
@@ -129,6 +129,8 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
   const common=(a,b)=>b?common(b,a%b):a;
   for(const c of r.cells.filter(c=>c.floors))for(const list of [r.old,r.modern,r.houses,r.commerce,...r.quarters.map(q=>q[3])])
     if(list.includes(c)&&new Set(list).size>1&&c.tints.length>3)assert.equal(common(list.length,c.tints.length),1,c.name);
+  // A tower of a shared cell takes one of the towers' own colours.
+  for(const list of r.towers?[r.towers.office,r.towers.flats]:[])assert.equal(common(list.length,r.towers.tints.length),1,r.id+' towers');
   for(const c of r.cells)assert.ok(c.tints.filter(t=>Math.max(...t)>=250&&Math.min(...t)<190).length<=1,c.name+' has a palette brighter than its ground');
 }
 // Every core and monument lies in its own country.
@@ -149,6 +151,10 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
   const flats=by('italy').named.italy_old_flats;
   assert.ok(tooNarrow(flats,4)&&!tooNarrow(by('italy').named.italy_palazzo,4)&&!tooNarrow(flats,4.3));
   assert.ok(tooNarrow(front,2.3)&&!tooNarrow(front,2.6)&&tooNarrow(named.apartment_stucco,4));
+  // The sides of a bay in Brooklyn show one window each.
+  const slim=by('us_northeast').named.us_northeast_brownstone;
+  assert.ok(tooNarrow(slim,1.1)&&!tooNarrow(slim,1.3)&&tooNarrow(by('us_northeast').named.us_northeast_tenement,2.3));
+  assert.deepEqual([1.3,2.5,2.6,5,9].map(l=>repeats(slim,l)),[.25,.25,.5,.5,1]);
 }
 {
   // Shops line a boulevard whose middle is 20 m away, a lane does not reach.
@@ -262,6 +268,12 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
   for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[40.42,-3.7],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
+  // The cities of North America have ranges of their own.
+  for(const [lat,lon,id,low] of [[40.76,-73.978,'us_northeast'],[25.785,-80.134,'us_florida'],[34.055,-118.262,'us_southwest'],[41.885,-87.635,'us_central'],[43.655,-79.395,'canada'],[25.75,-80.263,'us_florida',[4.5,7]]]) {
+    const [least,most]=low||by(id).rise,up=tall(lat,lon).filter(h=>h!==5),small=tall(lat,lon,{area:90}).filter(h=>h!==5);
+    assert.ok(up.length>220&&[...up,...small].every(h=>h>=least&&h<=most),id+' heights at '+lat);
+    assert.ok(Math.max(...up)>most-(most-least)*.05,id+' reaches its top');
+  }
   // A district with a height range of its own, and only that district.
   {
     const italy=regionAt(41.8986,12.4768),q=[41.8986,12.4768,400,[italy.old[0]],[5.5,11.5]];
