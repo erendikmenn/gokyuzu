@@ -95,7 +95,7 @@ def slates(name):
     m = Mat(name, tint=1.0, rough=0.72)
     nt = m.nt
     age = pnoise(nt, scale=0.6, detail=3, rough=0.5, seed=35)
-    f = K._math(nt, 'MULTIPLY_ADD', grey(nt, picture(nt, 'grey_roof_01_diff_1k.jpg', 2.5)), 1.1, 0.13)
+    f = K._math(nt, 'MULTIPLY_ADD', grey(nt, picture(nt, 'grey_roof_01_diff_1k.jpg', 2.5)), 1.0, 0.24)
     f = K._math(nt, 'MULTIPLY', f, K._math(nt, 'MULTIPLY_ADD', age, 0.6, 0.75))
     m.color = K._mul_color(nt, (1.0, 1.0, 1.0), f)
     m.height = grey(nt, picture(nt, 'grey_roof_01_disp_1k.jpg', 2.5, colour=False))

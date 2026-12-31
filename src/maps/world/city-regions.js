@@ -32,7 +32,7 @@ const precast=paint([[222,220,212],[208,206,198],[216,204,180],[196,194,188],[22
 // London stock brick: yellow, brown, sooty, and the red of the south-east.
 const stock=paint([[178,154,112],[160,134,98],[136,116,94],[170,144,108],[116,102,88],[166,110,82],[186,164,124]],[168,158,138]);
 const painted=paint([[238,236,228],[232,226,210],[240,238,232],[226,220,206],[236,228,204],[218,216,210],[240,234,220]],[240,238,232]);
-const redBrick=[[250,250,250],[232,214,200],[214,184,168],[250,238,220],[206,200,196],[240,206,180],[224,196,184]];
+const redBrick=[[238,226,216],[214,190,174],[190,160,146],[230,208,190],[178,168,164],[216,182,160],[202,174,162]];
 const pebble=paint([[236,232,222],[222,212,190],[240,236,228],[206,196,176],[228,218,196],[214,206,196],[226,206,178]],[240,236,228]);
 
 /* id       the folder under regions/ and the name in the statistics
@@ -101,7 +101,7 @@ export const regions=[{
     ['france_thirties',8,6.4,2,render],
     ['france_civic',8,9,2,lutetian],
     ['france_shops',8,4.4,1],
-    ['france_zinc',5,5,0,[[176,184,196],[150,158,170],[196,202,208],[132,138,150],[168,172,176],[112,118,132],[176,128,104]]],
+    ['france_zinc',5,5,0,[[224,227,231],[200,204,210],[242,243,244],[182,186,194],[214,214,211],[152,157,167],[212,170,146]]],
   ],
   old:['france_haussmann','france_haussmann','france_old_plaster','france_haussmann','france_old_plaster','france_thirties','france_haussmann','france_brick'],
   modern:['france_slab','france_brick','france_thirties','france_slab','france_old_plaster'],
@@ -130,9 +130,9 @@ export const regions=[{
     ['uk_semi',8.4,5.6,2,pebble],
     ['uk_portland',8,9,2,pale],
     ['uk_shops',8,4.4,1],
-    ['uk_slate',5,5,0,[[150,158,172],[128,136,150],[172,176,182],[196,134,104],[176,112,86],[112,118,130],[186,150,124]]],
+    ['uk_slate',5,5,0,[[206,212,222],[180,186,197],[230,231,232],[240,178,146],[214,152,124],[156,162,173],[222,196,172]]],
   ],
-  old:['uk_georgian','uk_georgian','uk_stucco','uk_victorian','uk_georgian','uk_victorian'],
+  old:['uk_georgian','uk_stucco','uk_georgian','uk_victorian','uk_stucco','uk_georgian'],
   modern:['uk_council','uk_council','uk_victorian','uk_georgian'],
   houses:['uk_semi','uk_semi','uk_victorian','uk_semi'],
   commerce:['uk_portland','uk_victorian','uk_stucco','uk_georgian'],
