@@ -107,7 +107,8 @@ def medina():
         for k in range(6):
             x = a + 0.05 + k * 0.52
             box(x, x + 0.13, -0.68, 0.0, z - 0.03, z + 0.12, wood)
-        box(ox, ox + W, -0.02, 0.0, oz, oz + 0.62, stone)
+        for a, c in ((0.0, 1.22), (2.48, W)):   # the door cuts it
+            box(ox + a, ox + c, -0.02, 0.0, oz, oz + 0.62, stone)
     periodic(b)
 
 
@@ -194,7 +195,7 @@ def flats():
             grille(small[0][0] - 0.04, small[0][1] + 0.04, small[0][2], small[0][3], -0.08, metal, step=0.16, bars=3)
             box(ox, ox + W, -0.04, 0.0, z + fh - 0.16, z + fh - 0.05, trim)
         box(ox + 4.25, ox + 4.6, -0.035, 0.0, oz, oz + H - 0.18, trim)
-        prism([(ox + 6.3, oz + 0.05), (ox + 7.7, oz + 0.05), (ox + 7.7, oz + 0.8), (ox + 7.2, oz + 0.95), (ox + 6.3, oz + 0.6)], -0.004, 0.0, raw)
+        prism([(ox + 6.3, oz + 0.05), (ox + 7.7, oz + 0.05), (ox + 7.62, oz + 0.45), (ox + 7.2, oz + 0.5), (ox + 7.05, oz + 0.75), (ox + 6.6, oz + 0.7), (ox + 6.42, oz + 0.35)], -0.004, 0.0, raw)
         cooler(ox + 5.0, oz + fh + 0.3, parts)
         dish(ox + 6.45, oz + 1.7, white, metal)
         dish(ox + 6.5, oz + fh + 0.7, white, metal, r=0.32)

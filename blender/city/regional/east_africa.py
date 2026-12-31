@@ -189,6 +189,8 @@ def bungalow():
                 box(h[0] - 0.08, h[1] + 0.08, -0.1, 0.0, h[2] - 0.09, h[2], white)
             box(ox, ox + 2.72, -0.05, 0.0, z, z + 0.84, base)
             box(ox + 3.63, ox + W, -0.05, 0.0, z, z + 0.84, base)
+            if f:
+                box(ox + 2.72, ox + 3.63, -0.05, 0.0, z, z + 0.84, base)
         box(ox + 4.35, ox + 5.15, -0.32, 0.0, oz, oz + H - 0.02, base)
         for x in (ox + 0.3, ox + 3.68):
             box(x, x + 0.16, -1.0, -0.84, oz, oz + fh - 0.16, white)

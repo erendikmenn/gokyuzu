@@ -79,12 +79,12 @@ def downtown():
                     box(h[0] + 0.02, (h[0] + h[1]) / 2, 0.03, 0.08, h[2] + 0.03, h[3] - 0.03, wood)
                 if i < 2:   # keystone and garland under the cornice, a balcony on consoles
                     c = (h[0] + h[1]) / 2
-                    prism([(c - 0.12, h[3] - 0.02), (c + 0.12, h[3] - 0.02), (c + 0.18, h[3] + 0.3), (c - 0.18, h[3] + 0.3)], -0.12, -0.05, trim)
+                    prism([(c - 0.12, h[3] - 0.02), (c + 0.12, h[3] - 0.02), (c + 0.18, h[3] + 0.3), (c - 0.18, h[3] + 0.3)], -0.15, -0.05, trim)
                     a, e = h[0] - 0.45, h[1] + 0.45
                     box(a, e, -0.82, 0.0, z + 0.03, z + 0.18, trim)
                     for x in (a + 0.12, e - 0.28):
-                        prism([(x, z + 0.03), (x + 0.16, z + 0.03), (x + 0.16, z - 0.42), (x, z - 0.42)], -0.3, 0.0, trim)
-                        box(x + 0.01, x + 0.15, -0.66, -0.3, z - 0.16, z + 0.03, trim)
+                        prism([(x, z + 0.03), (x + 0.16, z + 0.03), (x + 0.16, z - 0.42), (x, z - 0.42)], -0.33, 0.0, trim)
+                        box(x + 0.01, x + 0.15, -0.66, -0.33, z - 0.16, z + 0.03, trim)
                     rail(a, e, z + 0.18, -0.78, metal, h=0.88, step=0.12)
                     for k in range(5):
                         q = a + 0.24 + k * (e - a - 0.48) / 4
@@ -212,8 +212,9 @@ def village():
             for x in (ox + 3.0, ox + 3.42, ox + 5.75):
                 for k in range(3):
                     prism([(x + k * 0.0, z + 2.24 + k * 0.17), (x + 0.24, z + 2.24 + k * 0.17), (x + 0.12, z + 2.38 + k * 0.17)], -0.005, 0.0, dark)
-        box(ox, ox + W, -0.03, 0.0, oz, oz + 0.55, mud)
-        box(ox, ox + W, -0.012, 0.0, oz + 0.55, oz + 0.64, paint_)
+        for a, c in ((0.0, 1.11), (2.44, W)):   # the door cuts the mud plinth
+            box(ox + a, ox + c, -0.03, 0.0, oz, oz + 0.55, mud)
+            box(ox + a, ox + c, -0.012, 0.0, oz + 0.55, oz + 0.64, paint_)
         box(ox, ox + W, -0.05, 0.0, oz + H - 0.16, oz + H - 0.02, white)
     periodic(b)
 
@@ -229,8 +230,9 @@ def mamluk():
 
     def b(ox, oz):
         rnd = random.Random(206)
-        for k in range(9):   # ablaq: every other course
-            box(ox, ox + W, -0.006, 0.0, oz + 0.5 + k * 0.9, oz + 0.95 + k * 0.9, red)
+        for k in range(9):   # ablaq: every other course, broken by the two recesses
+            for a, c in ((0.0, 0.95), (3.05, 4.95), (7.05, 8.0)) if k < 8 else ((0.0, W),):
+                box(ox + a, ox + c, -0.006, 0.0, oz + 0.5 + k * 0.9, oz + 0.95 + k * 0.9, red)
         for h in range(2):
             x = ox + h * W / 2
             x0, x1 = x + 0.95, x + 3.05

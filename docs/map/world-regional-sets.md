@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada ve ABD) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Sekiz set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD ve Afrika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. On üç set vardır:
 
 - **İtalya** (Roma).
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -19,6 +19,16 @@ sürdürür. Sekiz set vardır:
   dingbat, tek katlı ev, moderne kamu binası. San Francisco Körfezi bilerek dışarıdadır, kendi görünümünü korur.
 - **ABD orta** (Chicago ve geri kalan her yer, Alaska dahil): greystone, tuğla apartman, Loop'un pişmiş toprak cephesi,
   uluslararası üslup, ahşap ev, adliye taşı.
+- **Mısır ve Sudan** (`egypt`): sıvasız tuğla dolgulu beton karkas, Hidivlik dönemi sıvalı merkez, 1955 sonrası balkonlu blok,
+  yeni kentlerin taş şeritli apartmanı, kireç badanalı köy evi, iki renkli Memlük taşı, düz ve tozlu dam.
+- **Mağrip** (`maghreb`, Fas'tan Libya'ya): mavi panjurlu beyaz Fransız cephesi, medina evi, Kazablanka'nın iki savaş arası
+  üslubu, 1970 sonrası blok, Marakeş'in kırmızı toprağı, at nalı kemerli kamu binası, beyaz dam.
+- **Batı ve Orta Afrika** (`west_africa`, Moritanya'dan Angola'ya): cam panjurlu oda evi, Brezilya'dan dönenlerin kemerli evi, delikli
+  beton bloklu apartman, 1960'ların güneş kırıcılı modernizmi, sundurmalı ev, paslı oluklu saç.
+- **Doğu Afrika** (`east_africa`, Eritre'den Tanzanya'ya, Madagaskar dahil): Nairobi'nin yüksek kiralık evleri, Svahili kıyısının
+  oymalı balkonları, gri Nairobi taşı, gölgelikli blok, bahçeli ev, boyalı dükkânlar, boyalı saç.
+- **Güney Afrika** (`south_africa`, Zambiya ve Mozambik'e kadar): Bo-Kaap'ın düz cephesi, dökme demir dantelli veranda, yüz tuğlalı
+  apartman, 1930'ların yuvarlak hatlı cephesi, banliyö evi, kumtaşı kamu binası, kiremit ve boyalı saç.
 
 ## Nasıl çalışır
 
@@ -48,11 +58,14 @@ sürdürür. Sekiz set vardır:
   hücreler ile ortak hücrelerin renkleri. Haritada rengi ya da malzemesi yazılı kule kendi rengini korur. Verilmezse gökdelenler her yerdekiyle aynıdır.
 - Komşu iki ülkenin sınırları (`lands`) birbirine yalnız değmelidir. Kaba çizilip komşunun içine taşan bir sınır,
   komşunun kentlerinde önceki setin kalmasına yol açar. Kuzey Amerika bu yüzden Kanada sınırını üç ortak diziden
-  (`lakes`, `seaway`, `alaska`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
+  (`lakes`, `seaway`, `alaska`), Afrika beş setini yedi ortak yaydan (`libyaEast`, `darfur`, `blueNile`, `rift`, `ruvuma`,
+  `zambezi`, `sahara`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
+- Kuzey Afrika'nın damları düzdür. Çatı hücresi orada kiremit değil şaptır: `tiled` bire yakın, `pitched` [1, 1] verilir, yani
+  hiçbir yapıya eğimli çatı çizilmez.
 - Suyun üstündeki iskele ve tekneler yükselmez.
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
   ile yaklaşınca yerine gelen bina bu yüzden aynı renktedir. WebGPU denemesinde set yüklenmez, benzer dokular kalır.

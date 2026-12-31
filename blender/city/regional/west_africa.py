@@ -37,7 +37,8 @@ def tenement():
                 glass_louvres(*h, pick(gl, rnd), frame, depth=0.13, leaves=2)
                 grille(*h, -0.03, metal, step=0.15, bars=3)
                 box(h[0] - 0.12, h[1] + 0.12, -0.42, 0.0, h[3] + 0.1, h[3] + 0.19, trim)
-            box(ox, ox + W, -0.012, 0.0, z + 0.06, z + 0.82, plinth)
+            for a, c in ((0.0, 6.35), (7.2, W)) if f else ((0.0, W),):   # the balcony door cuts it
+                box(ox + a, ox + c, -0.012, 0.0, z + 0.06, z + 0.82, plinth)
             box(ox, ox + W, -0.05, 0.0, z - 0.06, z + 0.06, trim)
         cooler(ox + 0.75, oz + 0.26, parts)
         cooler(ox + 4.75, oz + fh + 0.26, parts)
@@ -72,7 +73,7 @@ def brazilian():
                     arch(h[0], h[1], spring, wall, 0.2)
                     ring(h[0], h[1], spring, trim, w=0.17, out=0.09)
                     for a in (h[0] - 0.17, h[1]):
-                        box(a, a + 0.17, -0.09, 0.0, h[2], spring, trim)
+                        box(a, a + 0.17, -0.07, 0.0, h[2], spring, trim)
                     shutters(h[0], h[1], h[2], spring, ('half', 'open', 'open', 'half')[2 * f + i], leaf, stile)
                     c = (h[0] + h[1]) / 2
                     prism([(c - 0.09, h[3] - 0.02), (c + 0.09, h[3] - 0.02), (c + 0.14, h[3] + 0.26), (c - 0.14, h[3] + 0.26)], -0.13, 0.0, trim)
@@ -187,7 +188,8 @@ def bungalow():
                 glass_louvres(*h, pick(gl, rnd), frame, depth=0.14, leaves=1 if i == 1 else 3 if i == 2 else 2)
                 grille(*h, -0.01, metal, step=0.17, bars=2)
                 box(h[0] - 0.1, h[1] + 0.1, -0.09, 0.0, h[2] - 0.09, h[2], trim)
-            box(ox, ox + W, -0.012, 0.0, z, z + 0.7, plinth)
+            for a, c in ((0.0, 2.55), (3.5, W)) if f == 0 else ((0.0, W),):   # the door cuts it
+                box(ox + a, ox + c, -0.012, 0.0, z, z + 0.7, plinth)
             claustra(ox + 5.3, ox + 6.6, z + 2.3, z + 2.58, -0.1, block, size=0.26, kind='cross', thick=0.04)
         # The verandah of one house, on posts through both floors.
         for x in (ox + 0.35, ox + 3.62):
@@ -263,7 +265,8 @@ def shops():
             box(x, x + 0.08, -1.15, -1.07, oz, oz + 2.47, wood)
         for k, x in enumerate((ox + 4.4, ox + 5.0, ox + 6.5)):
             box(x, x + 0.5, -0.6, -0.15, oz, oz + 0.62 + 0.12 * k, signs[(4, 1, 3)[k]])
-        box(ox, ox + W, -0.02, 0.0, oz, oz + 0.42, dirt)
+        for a, c in ((0.0, 0.3), (2.0, 2.3), (3.8, 4.3), (6.0, 6.3), (7.7, W)):   # mud splashed on the piers
+            box(ox + a, ox + c, -0.02, 0.0, oz, oz + 0.42, dirt)
         box(ox, ox + W, -0.1, 0.0, oz + H - 0.2, oz + H - 0.06, wall)
     periodic(b)
 
