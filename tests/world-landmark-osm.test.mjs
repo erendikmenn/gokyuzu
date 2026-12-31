@@ -220,7 +220,7 @@ const surveyed={
   'lisbon-cathedral':[25,46,78,87,96,119,142,151,158,163,182,201,201,290,374,431,701,711],
   'santa-justa':[27,79,131],
   'cristo-rei':[609],
-  'abril-bridge':[],
+  'abril-bridge':[37,41,148,191,201,357,952,970],
   'notre-dame-de-la-garde':[45,65,764],
   'la-major':[15,17,25,25,25,26,26,29,30,33,37,45,45,46,46,46,46,48,49,49,50,51,52,53,55,64,64,81,93,95,102,106,113,113,127,139,140,141,157,277,280,
     287,300,382,383,383,390,393,393,393,427,597,826,904],
@@ -525,8 +525,8 @@ function audit(site,moving,angle=0) {
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
   // The university stands alone in its park, the rocks off Capri in the open
-  // sea, the middle of the bridge over the Tagus.
-  assert.equal(kept.length>0,!['faraglioni','moscow-university','abril-bridge'].includes(site.id),site.id+' neighbouring buildings');
+  // sea.
+  assert.equal(kept.length>0,!['faraglioni','moscow-university'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);

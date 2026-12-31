@@ -5,7 +5,7 @@ import { angle, block, figure, glow, hip, inset, lathe, pane, panel, pipe, prism
 import { dial } from './landmark-classical.js';
 import { rose } from './landmark-gothic.js';
 
-const dark=0x2f3032, lioz=0xcdc2a9, edge=0xe2d9c4, worn=0xa69b85, tile=0xb0674a;
+const dark=0x2f3032, lioz=0xcdc2a9, edge=0xe2d9c4, worn=0xa69b85;
 
 // Upright battlements along the line from a to b.
 function merlons(m,a,b,y,{h=1.3,w=.95,gap=1.7,t=.45,col=lioz}={}) {
@@ -53,7 +53,7 @@ export function belemTower(m) {
     const p=wall((a[0]+b[0])/2,(a[1]+b[1])/2,-(b[1]-a[1])/l,(b[0]-a[0])/l),n=i===0||i===4?5:2;
     for(let j=0;j<n;j++)panel(m,p,(j+.5)*l/n-l/2,2,1.9,1.5,.08,dark);
   }
-  for(const [x,z] of plan.slice(0,6))bartizan(m,x,z,7.2,1.35,3.2);
+  for(const [x,z] of plan)bartizan(m,x,z,7.2,1.35,3.2);
   // The well of the bastion below its parapet.
   box(0,7.4,16.2,7,1,12.2,lioz);
   box(0,8.42,16.2,5.6,.04,10.8,dark);
@@ -198,7 +198,7 @@ export function jeronimos(m) {
   // South-west tower with its mitre-shaped cap.
   const [a,b]=[-43.8,-51.8];
   box(a,-4,b,11,34,10,lioz);
-  for(const y of [12.6,22.4,29.2])box(a,y,b,11.6,.8,10.6,edge);
+  for(const y of [12.6,22.4,29.3])box(a,y,b,11.6,.8,10.6,edge);
   walls(a,b,11,10).forEach(([w],i)=>{
     if(i===1&&!detail)return;
     if(detail){m.arch(...w(0,23.6,.1),angle(w),2.6,5,dark,edge);m.arch(...w(0,14.6,.1),angle(w),1.8,4.4,dark,edge);}else panel(m,w,0,23,3,5,.1,dark);
@@ -273,7 +273,6 @@ export function comercio(m) {
   m.footing(()=>{
     site([[6.4,69.4],[62,69.4],[61.6,99],[6.4,99]],[[34,84,24,8]]);crown(34.2,75.6,55,12,'x');crown(34.2,93,55,12,'x');
     site([[-13.4,69.4],[-13.3,100.2],[-68.2,99.7],[-68.1,69.5]],[[-36,91.4,22,8]]);crown(-40.8,75.6,54,12,'x');
-    site([[76.4,69.5],[116.5,69.7],[116.1,113.4],[76.2,113.2]],[[96.6,95,18,14]]);crown(96.4,75.8,39,12,'x');
     // Arch of the Rua Augusta between the two northern blocks.
     const z0=68.2,z1=82,mid=(z0+z1)/2,depth=z1-z0,r=4.3,spring=12.4;
     for(const s of sides)box(cx+s*7.1,-4,mid,5.6,24.6,depth,stone);
@@ -300,6 +299,7 @@ export function comercio(m) {
     figure(m,cx,31.8,mid,7,stone);
     for(const s of sides){figure(m,cx+s*3.8,30.2,mid-.6,5,stone);beam([cx+s*.8,36.4,mid],[cx+s*2.6,36.4,mid-.4],.3,stone);}
   },cx,64);
+  m.footing(()=>{site([[76.4,69.5],[116.5,69.7],[116.1,113.4],[76.2,113.2]],[[96.6,95,18,14]]);crown(96.4,75.8,39,12,'x');},88,68);
   // King José I on horseback in the middle of the square.
   const [sx,sz]=[-2.4,-33.4];
   m.footing(()=>{
@@ -364,12 +364,15 @@ export function lisbonCathedral(m) {
     for(let i=0;i<4;i++)box(cx,-4,57+i,18-2*i,3.6-i*.8,1.2,trim);
   } else {panel(m,p,0,-.6,5,9,.1,dark);panel(m,p,0,13,5,5,.1,dark);}
   // Cloister wings around the excavated court.
-  const o={bay:4.6,rows:[[1.6,3.8]],size:.42,trim,shape:'round',ends:false};
-  range(m,[-19.8,-20],[-13,-55.4],9,-4,8.6,1.6,stone,roof,o);
-  range(m,[-13.6,-56],[33,-48.4],8.6,-4,8.6,1.6,stone,roof,{...o,ends:true});
-  range(m,[30.6,-49],[18.4,-16],8.4,-4,8.6,1.6,stone,roof,o);
-  prism(m,[[-12,-24],[-6.5,-47],[24.6,-42.4],[15.6,-20]],-4,.3,ruin);
-  if(detail)for(const [x,z,w,d] of [[-1,-38,14,1],[4,-32,1,10],[12,-34,10,1]])box(x,.3,z,w,1.1,d,stone);
+  // They stand up the hill on their own ground, 4 m above the sunken church.
+  const up=4,o={bay:4.6,rows:[[up+1.6,3.8]],size:.42,trim,shape:'round',ends:false};
+  m.footing(()=>{
+    range(m,[-19.8,-20],[-13,-55.4],9,-4,up+8.6,1.6,stone,roof,o);
+    range(m,[-13.6,-56],[33,-48.4],8.6,-4,up+8.6,1.6,stone,roof,{...o,ends:true});
+    range(m,[30.6,-49],[18.4,-16],8.4,-4,up+8.6,1.6,stone,roof,o);
+    prism(m,[[-12,-24],[-6.5,-47],[24.6,-42.4],[15.6,-20]],-4,up+.3,ruin);
+    if(detail)for(const [x,z,w,d] of [[-1,-38,14,1],[4,-32,1,10],[12,-34,10,1]])box(x,up+.3,z,w,1.1,d,stone);
+  },-6,-36);
 }
 
 // Rua de Santa Justa ends at -Z. The walkway runs to the Carmo at +Z.
@@ -382,7 +385,7 @@ export function santaJusta(m) {
     for(const [x,z] of [[X,Z],[X,Z-1.5]])box(a*x,-4,b*z,.55,top+4,.55,iron);
     if(detail)box(a*X,-4,b*(Z-.75),1.3,5.4,2.8,iron);
   }
-  box(0,-4,0,3.9,top+4,6.6,night?0x6d5a34:0x4d4a42);
+  box(0,-4,0,3.7,top+4,6.6,night?0x6d5a34:0x4d4a42);
   for(let i=1;i<=levels;i++) {
     const y=i*h;
     box(0,y-.5,0,2*X+.7,.5,2*Z+.7,iron);

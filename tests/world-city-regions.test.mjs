@@ -821,7 +821,7 @@ try {
   {
     const {m,stats}=await make(true);
     m.visit(46.05,14.5);await m.load();await settle();
-    assert.equal(asked.length,0,'no set over Lisbon yet');
+    assert.equal(asked.length,0,'no set over Ljubljana yet');
     m.visit(41.9,12.48);await settle();
     assert.deepEqual(asked.sort(),['italy/128/albedo.webp','italy/128/mat.webp','italy/128/nrm.webp']);
     assert.equal(stats.cityRegion,'italy');

@@ -53,15 +53,18 @@ export function abrilBridge(m,site) {
     if(detail&&i%2)for(const u of [-3.6,3.6])face(line,at(a,u-.12,.06),at(b,u-.12,.06),at(b,u+.12,.06),at(a,u+.12,.06));
   });
   // Concrete viaduct: road and railway one above the other on common piers.
-  run(STEEL,north,detail?30:12,(a,b,i)=>{
+  run(STEEL,north,detail?30:12,(a,b)=>{
     slab(a,b,W,0,2.2,asphalt,concrete);
     slab(a,b,5.4,-8.2,1.6,shade,concrete);
     if(detail)for(const s of sides) {
       beam(at(a,s*W,1),at(b,s*W,1),.12,line);
       beam(at(a,s*W,0),at(a,s*W,7),.11,line);beam(at(a,s*W,7),at(a,s*(W-1.6),7.2),.3,lamp);
     }
-    if(detail?i%2===0&&i:i%2===0&&i)for(const s of sides) {
-      const [x,y,z]=at(a,s*6.6);
+  });
+  // Its piers stand between the houses of Alcântara.
+  [1262,1344,1422.5,1500,1576,1655,1748,1832,1910,1985].forEach((d,i)=>{
+    if(detail||i%2===0)for(const s of sides) {
+      const [x,y,z]=at(d,s*6.6);
       box(x,-9,z,2.6,y+6.8,3.4,concrete);
     }
   });
@@ -88,7 +91,7 @@ export function abrilBridge(m,site) {
   // Anchorages and the piers of the short spans behind them.
   for(const s of sides) {
     const y=road(s*ANCHOR);
-    box(0,-9,s*(ANCHOR+9),31,y-D+8.6,30,concrete,27,24);
+    box(0,-9,s*(ANCHOR+3),31,y-D+8.6,18,concrete,27,15);
   }
   for(const z of [ANCHOR+99.64,STEEL,-ANCHOR-99.64])for(const s of sides)box(bend(z)+s*7.4,-9,z,4,road(z)-D+9,5,concrete);
   // The first pair of cables and the second one hung above it in 1999.

@@ -93,7 +93,7 @@ export function laMajor(m) {
   const cupola=(x,z,r,y,mid,top,n=detail?18:6)=>{
     // Drum with windows, dome in a scale pattern, lantern and cross.
     drum(m,x,z,r,y,mid,n);
-    around(x,z,r*Math.cos(Math.PI/12),r>8?12:8,(p,i)=>{if(detail)m.arch(...p(0,y+(mid-y)*.18,.18),angle(p),r*(r>8?.24:.3),(mid-y)*.66,pane(m,p,i,y),r>8?trim:undefined);else if(r>8&&i%4===0)panel(m,p,0,y+(mid-y)*.2,r*.34,(mid-y)*.6,.3,dark);});
+    around(x,z,r*Math.cos(Math.PI/n),r>8?12:8,(p,i)=>{if(detail)m.arch(...p(0,y+(mid-y)*.18,.18),angle(p),r*(r>8?.24:.3),(mid-y)*.66,pane(m,p,i,y),r>8?trim:undefined);else if(r>8&&i%4===0)panel(m,p,0,y+(mid-y)*.2,r*.34,(mid-y)*.6,.3,dark);});
     lathe(m,x,z,[[mid,r*1.05],[mid+.8,r*1.07,trim],[mid+1,r*.98,trim]],n);
     const h=(top-mid)*.68;
     shell(m,x,z,mid+1,r*.97,h,dome,{n,rows:detail?5:2,rib:r>8?trim:0,ribs:3,top:.88});
@@ -178,7 +178,7 @@ export function laMajor(m) {
     face(i%2?green:white,[a,b,z1],[c,d,z1],[c,d,z0],[a,b,z0]);
     if(detail){const [e,g]=at(i,.9),[h,l]=at(i+1,.9);face(i%2?green:trim,p(a,b,.15),p(e,g,.15),p(h,l,.15),p(c,d,.15));}
   }
-  for(const s of sides)box(s*5.4,-4,(z0+z1)/2,1.2,34.4,z1-z0,white);
+  for(const s of sides)box(s*5.4,-4,(z0+z1)/2+.2,1.2,34.4,z1-z0+.4,white);
   box(0,30.4,(z0+z1)/2,12.4,1,z1-z0+.8,trim);
   box(0,31.4,(z0+z1)/2,11.6,3,z1-z0-.6,white);
   if(detail)for(let i=-3;i<=3;i++){const o=p(i*1.6,31.6,.5);figure(m,o[0],o[1],o[2],2.8,trim);}
@@ -215,7 +215,7 @@ export function chateauIf(m) {
       if(i%2)panel(m,p,0,top-.4,1.4,1,.4,dark);
     });
   };
-  tower(-14.1,16.6,7.9,20.7);tower(-14.6,-19.3,5.2,15.4);tower(16.5,-18.7,5.6,15.4);
+  tower(-14.1,16.6,7.9,20.7);tower(-14.6,-19.3,5.2,15.8);tower(16.5,-18.7,5.6,15.8);
   // Watch house and beacon on the keep.
   box(-14.1,20.8,16.6,4,3.4,4,stone,3.6,3.6);
   // Gate in the middle of the east front, with its box machicolation.
@@ -235,7 +235,7 @@ export function chateauIf(m) {
 // The pitch runs along Z. The white roof hangs in waves over four stands.
 export function velodrome(m) {
   const {box,face,beam,detail,night}=m, sheet=night?0xb8c8dc:0xe3e6e6, rib=0xb8bec2, concrete=0xb5b3ad, seat=0x2f86c1, pale=0xdfe4e8, grass=0x4c8a3c;
-  wash(m,[dark,grass],1,0xc4dcff,.0004);
+  wash(m,[dark],1,0xc4dcff,.0004);
   const n=detail?96:36,at=(i,f)=>f(i*tau/n);
   // Rounded rectangle: half width a, half length b, exponent k.
   const edge=(a,b,k)=>t=>{const s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/a)**k+Math.abs(c/b)**k)**(-1/k);return [r*s,r*c];};
@@ -249,10 +249,16 @@ export function velodrome(m) {
     return [(a+(c-a)*k)*o,y,(b+(d-b)*k)*o];
   };
   // Height of the roof where the line at angle t reaches the plan edge f.
+  const heights=new Map();
   const under=(t,f)=>{
-    const r=Math.hypot(...f(t));
-    let k=0;while(k<1&&Math.hypot(point(t,k)[0],point(t,k)[2])<r)k+=.02;
-    return point(t,k)[1];
+    if(!heights.has(f))heights.set(f,new Map());
+    const seen=heights.get(f);
+    if(!seen.has(t)) {
+      const r=Math.hypot(...f(t));
+      let k=0,p=point(t,0);while(k<1&&Math.hypot(p[0],p[2])<r)p=point(t,k+=.02);
+      seen.set(t,p[1]);
+    }
+    return seen.get(t);
   };
   const rows=[0,.25,.5,.72,.88,1];
   for(let j=1;j<rows.length;j++)for(let i=0;i<n;i++) {
@@ -277,7 +283,7 @@ export function velodrome(m) {
     const [a,b]=at(i,skin),[c,d]=at(i+1,skin),y=k=>Math.min(28,at(k,t=>under(t,skin))-1.5),l=Math.hypot(c-a,d-b);
     face(concrete,[a,-5,b],[c,-5,d],[c,y(i+1),d],[a,y(i),b]);
     if(i%2)continue;
-    const p=wall((a+c)/2,(b+d)/2,(d-b)/l,(a-c)/l);
+    const p=wall((a+c)/2,(b+d)/2,(b-d)/l,(c-a)/l);
     for(const v of detail?[4,10,16]:[8])if(v+5<Math.min(y(i),y(i+1)))panel(m,p,0,v,l*.8,detail?3.4:8,.2,pane(m,p,i,v,0x59646c));
   }
   const pitch=[];for(let i=0;i<n;i++)pitch.push(at(i,field));

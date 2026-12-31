@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict';
 import { offset } from '../src/maps/world/bridge-bend.js';
+import { Group } from 'three';
 import { unclaimed } from '../src/maps/world/bridge-sites.js';
+import { freeGrid } from '../src/maps/world/free-grid.js';
+import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 
-const seat=id=>{const s=landmarkSites.find(s=>s.id===id);return [s.sinkM??0,s.skirtM??0];};
 checkLandmarks({
-  'belem-tower':[30,.4,...seat('belem-tower')],
-  jeronimos:[50,.1,...seat('jeronimos')],
-  'praca-do-comercio':[38.8,.1,...seat('praca-do-comercio')],
-  'lisbon-cathedral':[31.8,.6,...seat('lisbon-cathedral')],
-  'santa-justa':[45,.1,...seat('santa-justa')],
-  'cristo-rei':[110,.1,...seat('cristo-rei')],
+  'belem-tower':[30,.4],
+  jeronimos:[50,.1,-2.5,6],
+  'praca-do-comercio':[38.8,.1,0,9],
+  'lisbon-cathedral':[31.8,.6,4,14],
+  'santa-justa':[45,.1],
+  'cristo-rei':[110,.1,0,6],
   // Lamps on the 190.47 m towers.
-  'abril-bridge':[194.5,.1,...seat('abril-bridge'),700],
+  'abril-bridge':[194.5,.1,0,0,700],
 });
 checkRoofs('belem-tower',[[0,0,28.9],[0,28,7.4]]);
 checkRoofs('jeronimos',[[-63.5,-41.2,30],[-98.2,-40.8,30.4],[-43.8,-51.8,50],[20,-41.7,16.6],[-66.6,5,.2]]);
@@ -56,5 +58,16 @@ for(const detail of [false,true]) {
   assert.equal(unclaimed([way(-5,1200,1422.5,1571.5,1710.5,1980.5,2060)],job,span).length,0,'road on the bent viaduct');
   assert.equal(unclaimed([way(60,1422.5,1571.5,1710.5,1980.5)],job,span).length,1,'another road');
   assert.deepEqual([0,1189,1346.5,3000].map(d=>offset(site.bend,d)),[0,0,-3,-281.8]);
+}
+// The blocks round the square and its lamps follow the slope to the river.
+for(const [id,count] of [['praca-do-comercio',21],['lisbon-cathedral',1]]) {
+  const site=landmarkSites.find(s=>s.id===id),group=new Group();
+  const layer=gameLandmarks(group,freeGrid(site),0,(x,z)=>100-.05*z);
+  for(let i=0;i<70;i++)layer.update({x:0,z:0,altitudeM:150});
+  const {geometry:g}=group.getObjectByName('world-landmark-'+id),f=g.userData.footings;
+  assert.equal(f.length,count,id+' footings');
+  const flat=landmarkGeometry(site,0,true).attributes.position,p=g.attributes.position;
+  for(const b of f)close(p.getY(b.first/3)-flat.getY(b.first/3),-.05*b.z,.05,id+' footing');
+  layer.dispose();
 }
 console.log('PASS Lisbon: tower, monastery, square, cathedral, lift, statue and bridge');
