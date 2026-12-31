@@ -366,10 +366,16 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
     const said = text(plan), name = JSON.stringify(plan);
     assert.equal(/Kalkış yolunda dağ/.test(said), !!out, name); assert.equal(/çevresi dağlık/.test(said), !!down, name);
   }
-  assert.match(text({ high: 1600 }), /Alçalmaya yer/); assert.doesNotMatch(text({ high: 1400 }), /Alçalmaya yer/);
+  assert.match(text({ high: 1600 }), /Alçalmak için yer/); assert.doesNotMatch(text({ high: 1400 }), /Alçalmak için yer/);
   // (only the fixed-wing autopilot circles away from the hills)
   assert.match(text({ arrival: 91, category: 'airliner' }), /daire çizerek bekler/); assert.match(text({ high: 1600, category: 'fighter' }), /daire çizerek alçalıp/);
   assert.match(text({ arrival: 91, category: 'helicopter' }), /alçalmayı elle uç/); assert.match(text({ high: 1600, category: 'helicopter' }), /alçalmayı elle uç/);
+  // (where no runway takes the aircraft the route ends over the field: nothing about a landing)
+  const short = pair().runways.airports; for (const r of short[1].runways) r.length = r.width = 20;
+  const hand = routeWarning({ airports: short, relief: { plan: { arrival: 91 } } }, a320neo, undefined, true);
+  assert.match(hand, /uygun iniş pisti doğrulanamadı/); assert.match(hand, /daire çizerek bekler/);
+  const over = routeWarning({ airports: short, relief: { plan: { high: 1600 } } }, a320neo, undefined, true);
+  assert.match(over, /daire çizerek bekler/); assert.doesNotMatch(over, /alçalıp iner/);
   console.log('PASS the limits of the warnings');
 }
 
@@ -433,7 +439,7 @@ for (const spec of [f16, uh60]) {
   assert.ok(r.remaining() < 25000, spec.id + ' ' + r.remaining());
   // too high there for the short way: the long one, or the player is told
   r.setApproach(rw, spec.category, { ...r.env, flight: { onGround: false, altitude: 5500 } });
-  assert.ok(r.approach.over <= 1500 || /Alçalmaya yer/.test(m.runways.relief.warn(r.approach)), spec.id);
+  assert.ok(r.approach.over <= 1500 || /Alçalma(ya|k için) yer/.test(m.runways.relief.warn(r.approach)), spec.id);
   assert.ok(r.user.some(w => w.via) || r.approach.over > 1500, spec.id);
   // the flight starts again from the runway: with the way down over the ridge, not the short one of the pick
   r.setApproach(rw, spec.category, { ...r.env, flight: { onGround: false, altitude: 900 } });

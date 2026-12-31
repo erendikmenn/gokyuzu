@@ -51,16 +51,16 @@ function candidates(runways,category,id) {
 const CLIMB={airliner:.05,fighter:.16,helicopter:.1}, DIVE={fighter:.32,helicopter:.107};
 const LACK=90, CLOSE=60, HIGH=1500;
 const HILLY=$t('İniş meydanının çevresi dağlık, otopilotun yaklaşma yolu dağları güvenle aşmıyor. Dağa yaklaşırsa tırmanıp daire çizerek bekler: o zaman elle in.');
-const TOO_HIGH=$t('Alçalmaya yer dar, otopilot piste yüksek gelir. Yer varsa daire çizerek alçalıp iner, yoksa pas geçer: o zaman elle in.');
+const TOO_HIGH=$t('Alçalmak için yer dar, otopilot piste yüksek gelir. Yer varsa daire çizerek alçalıp iner, yoksa pas geçer: o zaman elle in.');
 // (the helicopter's AFCS does not look at the ground ahead)
 const HILLY_HELI=$t('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
 const TOO_HIGH_HELI=$t('Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.');
-const arrivalWarning=({relief},approach)=>{
+const arrivalWarning=({relief},approach,lands=true)=>{
   const plan=relief?.plan||{};
   // (an end picked on the chart has its own way down, from where it was picked)
   const {arrival=0,high=0,down=Infinity}=approach?.least!=null ? lackOf(approach,relief?.top) : plan;
   const heli=plan.category==='helicopter';
-  return arrival>LACK||down<CLOSE ? (heli?HILLY_HELI:HILLY) : high>HIGH ? (heli?TOO_HIGH_HELI:TOO_HIGH) : '';
+  return arrival>LACK||down<CLOSE ? (heli?HILLY_HELI:HILLY) : high>HIGH ? (heli?TOO_HIGH_HELI:lands?TOO_HIGH:HILLY) : '';
 };
 /** What the way down to an approach lacks, its final included. */
 function lackOf(a,top) {
@@ -74,7 +74,7 @@ export function arrivalReminder(runways) {
   return (f,approach)=>{
     if(told||far(f.position)>180000)return '';
     told=true;
-    return arrivalWarning(runways,approach);
+    return arrivalWarning(runways,approach,!!approach);
   };
 }
 // km on the standard fuel, 85 % of what the autopilot flies level at 9000 m (helicopter 900-5000 m) until the tanks are dry.
@@ -82,10 +82,11 @@ const RANGE={f16:1850,f22:2150,f35:1500,kaan:2400,f4:1650,nf5:1300,uh60:450};
 export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
-  if(!candidates(runways,aircraft.category,aircraft.id).length)
+  const lands=candidates(runways,aircraft.category,aircraft.id).length>0;
+  if(!lands)
     warnings.push($t('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.'));
   const {departure=0,out=Infinity}=runways.relief?.plan||{};
-  const hills=arrivalWarning(runways);
+  const hills=arrivalWarning(runways,null,lands);
   if(hills)warnings.push(hills);
   if(departure>LACK||departure>0&&out<CLOSE+20)warnings.push($t('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.'));
   if(runways.reliefLate)warnings.push($t('Arazi verisi alınamadı. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.'));
