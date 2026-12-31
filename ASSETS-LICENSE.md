@@ -70,10 +70,12 @@ terms:
 1. **Third-party trademarks.** Apart from the two display-team liveries ([below](#display-team-liveries)), the asset
    pack contains no real airline, manufacturer or military marks (no logos, liveries, company lettering, national or
    unit insignia, or real registrations and serials). The airliners wear the fictional Gökyüzü livery. Aircraft type names (A320neo, 737-800, F-16C, F-22A,
-   UH-60M) and the names of places and buildings are used only to describe what is depicted. No licence in this
+   UH-60M), the names of the stores under their wings, also where the models carry them as lettering (AIM-9X, Gökdoğan,
+   HGK-82), and the names of places and buildings are used only to describe what is depicted. No licence in this
    repository or the asset pack grants any right to use trade names, trademarks, service marks, logos, liveries or
    insignia of third parties, including Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo, Star
-   Alliance, Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, the U.S. Air Force, the U.S. Army, X, or the
+   Alliance, Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, RTX / Raytheon, TÜBİTAK SAGE, ASELSAN,
+   Roketsan, Turkish Aerospace / TUSAŞ, the U.S. Air Force, the U.S. Army, X, or the
    owners of depicted buildings. They remain the property of their owners. Gökyüzü is an unofficial fan project, not
    affiliated with, sponsored or endorsed by any of them. The appearance of U.S. Department of Defense (DoD) visual
    information does not imply or constitute DoD endorsement.
