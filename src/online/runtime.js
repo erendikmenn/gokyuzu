@@ -229,7 +229,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     if (inside) {
       const at = box.getBoundingClientRect(), top0 = hud.element.getBoundingClientRect().top;
       let low = at.top;
-      for (const e of hud.element.querySelectorAll('.gkt-card, .gkt-kc, .gkt-hint')) { const r = e.getBoundingClientRect(); if (r.height && r.left < at.right && r.right > at.left && r.top < low + at.height && r.bottom > low && getComputedStyle(e).visibility !== 'hidden') low = r.bottom + 8; }
+      const cards = [...hud.element.querySelectorAll('.gkt-card, .gkt-kc, .gkt-hint')].map((e) => [e, e.getBoundingClientRect()]).sort((a, b) => a[1].top - b[1].top);   // (from the top down: clear of the lesson card it may lie on the hint below)
+      for (const [e, r] of cards) if (r.height && r.left < at.right && r.right > at.left && r.top < low + at.height && r.bottom > low && getComputedStyle(e).visibility !== 'hidden') low = r.bottom + 8;
       if (low > at.top) box.style.top = `${Math.round(low - top0)}px`;
     }
     const strip = inside && hud.element.querySelector('.gkh-strip'), s = strip && strip.getBoundingClientRect();
