@@ -163,8 +163,8 @@ export function schonbrunn(m) {
     hip(m,s*69,-16.5,34.4,58.2,24.6,1.8,roof,5);
     for(const z of [-26,-10])block(m,s*69,z,14,7,26,28.6,stone,{rows:[]});
     // Low wings of the forecourt.
-    block(m,s*85.5,-61.4,8.2,31,-4,6.4,yellow,{rows:[[1.4,3.2]],bay:3.8,size:.5,trim:stone,cornice:stone,out:.3,shape:'round'});
-    hip(m,s*85.5,-61.4,8.8,31.6,6.6,2.6,roof,3.6);
+    block(m,s*85.5,-61.2,8.2,30.4,-4,6.4,yellow,{rows:[[1.4,3.2]],bay:3.8,size:.5,trim:stone,cornice:stone,out:.3,shape:'round'});
+    hip(m,s*85.5,-61.2,8.8,30.6,6.6,2.6,roof,3.6);
   }
   if(detail) {
     for(const [x,z,w,ax] of [[0,12.1,36,'x'],[0,-10.9,22,'x'],[60,12.9,17,'x'],[-60,12.9,17,'x'],[60,-46,17,'x'],[-60,-46,17,'x'],[0,8.6,68,'x'],[0,-10.6,68,'x']]) {

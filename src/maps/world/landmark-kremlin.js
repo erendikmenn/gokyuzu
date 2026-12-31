@@ -81,7 +81,7 @@ export function kremlinWall(m) {
   }
   // Corner Arsenal tower, sixteen-sided with a stepped crown.
   {
-    const x=-262,z=3.8;
+    const x=-264,z=1.6;
     lathe(m,x,z,[[-8,9.6],[22,8.2,brick],[22.8,9.4,edge],[24,9.6,brick],[29,9.6,brick],[29.6,10,edge]],16);
     if(detail)for(let i=0;i<16;i++){const a=i*tau/16;box(x+9*Math.sin(a),29.6,z+9*Math.cos(a),1.5,1.9,1.5,brick,1.1,1.1);const q=wall(x+9.45*Math.sin(a+tau/32),z+9.45*Math.cos(a+tau/32),Math.sin(a+tau/32),Math.cos(a+tau/32));m.arch(...q(0,24.6,.1),angle(q),1.6,3.4,dark,edge);}
     lathe(m,x,z,[[29.6,8.4],[41,3.6,tile],[41.4,3.4,brick],[46,3.2,brick],[46.6,3.8,edge],[56.6,.4,tile],[57.4,.7,gold],[60.2,.06,gold]],8);

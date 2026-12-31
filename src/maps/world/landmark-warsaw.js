@@ -115,9 +115,9 @@ export function warsawRoyalCastle(m) {
   const river={...o,rows:[[1.6,3],[6,4.4],[12,2.4]],only:[-1,1]};
   const cream=0xd6c194,pale=0xe9e0c8;
   range(m,[104.4,-1],[3.6,47.4],17,-11,15.2,5.4,cream,tile,{...river,trim:pale,cornice:pale,hips:[7,0]});
-  range(m,[6,47.6],[-43,39.6],14.6,-11,14.4,5.4,cream,tile,{...river,trim:pale,cornice:pale});
+  range(m,[6,47.6],[-43,39],14.4,-11,14.4,5.4,cream,tile,{...river,trim:pale,cornice:pale});
   // Three projections of the river front.
-  for(const [a,b] of [[[79,3.6],[86,20]],[[14,34],[20.6,49.2]],[[-43,31],[-44.4,51.6]]]) {
+  for(const [a,b] of [[[79,3.6],[86,20]],[[14,34],[20.6,49.2]],[[-43,31],[-44,45.8]]]) {
     range(m,a,b,13,-11,16,6.4,cream,tile,{rows:[[1.6,3],[6,4.4],[12.4,2.4]],bay:4.4,size:.34,trim:pale,cornice:pale,hips:[5,5]});
     if(detail){const [x,z]=b;lathe(m,x-(b[0]-a[0])*.35,z-(b[1]-a[1])*.35,[[20,1.7],[23.4,1.6,pale],[24,2,pale],[26,1,green],[27.6,.5,green],[29.4,.1,gold]],8);}
   }

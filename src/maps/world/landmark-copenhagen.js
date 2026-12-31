@@ -26,9 +26,9 @@ export function christiansborg(m) {
       }
     }
   };
-  wing(0,-47,115.6,29.2,[1,2,3,0],'x',1,1);
+  wing(0,-47,114,29.2,[1,2,3,0],'x',1,1);
   for(const s of sides) {
-    wing(s*47,14.6,22,94.4,[1,3,0],'z',0,1);
+    wing(s*46.5,14.6,20.9,94.4,[1,3,0],'z',0,1);
     // Corner projections of the front and the stair towers of the court.
     block(m,s*47,-61.4,20,4,-4,27,stone,{...o,only:[2]});
     ridged(m,s*47,-59,8.6,20.8,27,6,'z',copper,{end:edge});

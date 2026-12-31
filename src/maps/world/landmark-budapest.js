@@ -5,7 +5,7 @@ import { angle, block, column, figure, flag, gilt, glow, hip, lancet, lathe, pan
 import { dial } from './landmark-classical.js';
 import { rose } from './landmark-gothic.js';
 
-const dark=0x2d3035, slate=0x5b646b, lime=0xdcd2bb, pale=0xece5d3, copper=0x7fae99, trim=0xa6cbbb;
+const dark=0x2d3035, copper=0x7fae99, trim=0xa6cbbb;
 
 // The river front is at -Z. Two equal chambers stand on either side of the
 // dome, the wing towards the square is at +Z.
