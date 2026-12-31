@@ -54,6 +54,8 @@ export function clearBaked(rig, aircraftId, load) {
   openShade(rig.object, /^skin$/, shades);
 }
 
+/** At night (../aircraft/night-skin.js) the eye loses the colour of olive paint: as it was lifted there, it came out yellow. */
+const NIGHT = { grey: 0.75 };
 let last = { key: '', scene: null, near: null, far: null };
 
 /** Whether anything of this load is seen: what is inside KAAN's body is not. */
@@ -78,6 +80,7 @@ export function hang(rig, aircraftId, load, gltf) {
   if (!last.near) return null;
   let material = null;
   gltf.scene.traverse((o) => { if (o.isMesh && !material) material = o.material; });
+  material.userData.nightLook = NIGHT;
   const near = new THREE.Mesh(last.near, material), far = new THREE.Mesh(last.far, material), group = new THREE.LOD();
   near.name = 'stores_near'; far.name = 'stores_far'; group.name = 'stores_lod';
   group.addLevel(near, 0).addLevel(far, FAR, 0.05);

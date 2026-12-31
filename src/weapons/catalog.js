@@ -40,5 +40,3 @@ export const CARRIERS = [
   { id: 'ter_f4', name: 'Triple ejector rack', massKg: 95, dragArea: 0.03 },      // (the same with a blunt end, no fairing)
   { id: 'tank370', name: '370 gal tank', massKg: 200, dragArea: 0.04, fuelKg: 1125 },
 ];
-
-/** One store or carrier by its id, or null. */

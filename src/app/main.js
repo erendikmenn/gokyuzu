@@ -727,13 +727,17 @@ function hangStores(rig, late = false) {
   if (!s) return;
   s.rig = rig;
   const group = s.hang(rig, s.aircraft, s.load, s.gltf);
-  if (group && late) setupShadows(group);   // (else with the whole aircraft)
+  if (!group || !late) return;   // (else with the whole aircraft)
+  if (state.night) rig.object.userData.nightDress?.(group);
+  setupShadows(group);
 }
 async function fetchStores(s, url) {
   for (let n = 1; ; n++) {
     try { s.gltf = await loader.loadGLTF(url); break; } catch (e) {
       console.warn('[app] stores model:', e && e.message);
-      if (n > 5 || !isNetworkError(e)) { sayStores($t('Yükün modeli indirilemedi: ağırlığı uçakta, kendisi görünmüyor.')); return; }
+      const last = n > 5 || !isNetworkError(e);
+      if (last || n === 2) sayStores($t('Yükün modeli indirilemedi: ağırlığı uçakta, kendisi görünmüyor.'));
+      if (last) return;
       await sleep(retryDelay(n));
     }
   }
@@ -750,8 +754,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
     const load = readLoad(def.id, stores);
     if (load && overweight(def.spec, def.id, load) > 0) { sayStores($t('Seçilen yük bu uçak için fazla ağır: yüksüz uçuyorsun.')); return null; }   // (a link; the menu does not offer it)
     if (!load) return null;
-    const s = { id: stores, text: writeLoad(load), aircraft: def.id, load, flight: flightLoad(def.id, load), hang, gltf: null, rig: null };
-    if (isDrawn(def.id, load)) fetchStores(s, STORES_URL);
+    const s = { id: stores, text: writeLoad(load), aircraft: def.id, load, flight: flightLoad(def.id, load), hang, url: isDrawn(def.id, load) ? STORES_URL : null, gltf: null, rig: null };
     return s;
   }).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); sayStores($t('Yük takılamadı: yüksüz uçuyorsun.')); return null; }) : null;
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
@@ -765,7 +768,8 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   // (livery null/undefined: the index's default livery; '' the standard paint. A link that asks for stores and names no paint
   // gets the standard one where the default is a display team's, which carries none)
   const unnamed = livery == null;
-  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(async () => { if (livery == null) livery = defaultLivery(def); if (unnamed && storesP && !carriesStores(def.id, livery) && await storesP) livery = ''; }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
+  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(async () => { if (livery == null) livery = defaultLivery(def); if (unnamed && storesP && !carriesStores(def.id, livery) && await storesP) livery = '';
+    storesP?.then((s) => { if (s?.url && carriesStores(def.id, livery)) fetchStores(s, s.url); }); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
     try { prepared = await buildStandIn(def, airborne); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
