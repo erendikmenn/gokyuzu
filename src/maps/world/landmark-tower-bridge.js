@@ -4,7 +4,7 @@ import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js
 import { lathe } from './landmark-classical.js';
 
 const stone=0xc6beae, pale=0xded8c9, dim=0xa39a8a, wet=0x7d776a;
-const slate=0x56606a, gold=0xe2b03c, glass=0x3a434c, dark=0x25282b;
+const slate=0x7b847f, gold=0xe2b03c, glass=0x3a434c, dark=0x25282b;
 const blue=0x5aa9c9, navy=0x2f669f, white=0xe9eeee, asphalt=0x55585b, paving=0x9b9890;
 
 // Measured centres of the two towers, the two shore towers and road levels.
@@ -88,10 +88,10 @@ function mainTower(m,z) {
   }
   for(const s of sides)for(const t of sides) {
     const x=s*8.45, v=z+t*3.75;
-    if(!detail){lathe(m,x,v,[[6,1.75],[53.4,1.75,stone],[64,.1,slate]],5,false);continue;}
+    if(!detail){lathe(m,x,v,[[6,1.75],[53.4,1.75,stone],[64,.1,pale]],5,false);continue;}
     const rings=[[7,2,dim],[9.4,1.75,pale]];
     for(const y of [18,28.4,38.4,48.2])rings.push([y,1.72,stone],[y+.1,2,pale],[y+.7,1.72,pale]);
-    rings.push([52.4,1.75,stone],[52.6,2.1,pale],[53.4,1.9,pale],[62.6,.24,slate],[62.9,.42,pale],[64.4,.05,gold]);
+    rings.push([52.4,1.75,stone],[52.6,2.1,pale],[53.4,1.8,pale],[56.5,1.23,stone],[56.6,1.36,pale],[56.9,1.17,pale],[59.6,.68,stone],[59.7,.8,pale],[60,.6,pale],[62.6,.2,stone],[62.9,.45,pale],[64.4,.06,pale]);
     lathe(m,x,v,rings,8,false);
   }
 }
@@ -186,7 +186,8 @@ function walkways(m) {
       // Arms of the City at midspan.
       if(t===s) {
         panel(m,p,0,42.6,3.2,4.6,.3,white);
-        panel(m,p,0,43.4,1.8,2.6,.42,0xb8453e);
+        panel(m,p,0,43.2,2.2,3,.4,gold);
+        panel(m,p,0,43.7,1.2,1.7,.5,0xb8453e);
         for(const k of sides)panel(m,p,k*18.4,42.6,1.6,4.2,.3,white);
       }
     }
@@ -221,7 +222,7 @@ function chains(m) {
       truss(top,41,pin,12.2,3.2,8.2,detail?10:4);
       truss(pin,12.2,shore,21,.5,3.4,detail?5:2);
       // Land ties descend to their anchorage beneath the approach.
-      const outer=shore+s*7.4;
+      const outer=shore+s*6.8;
       for(const h of detail?[0,-1.6]:[0])beam([x,21+h,outer],[x*.87,road(outer+s*26)+.4,outer+s*(26+h)],.36,blue);
       if(!detail)continue;
       const p=wall(x,pin,Math.sign(x),0);
