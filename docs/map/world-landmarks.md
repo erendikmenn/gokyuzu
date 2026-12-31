@@ -231,7 +231,7 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 ## Berlin, Amsterdam, Brüksel ve Prag
 
 Eksenler, OpenFreeMap 20261227 paketindeki OSM duvarlarına oturtuldu. Konum, eksen ve maske değerleri
-`game-landmark-sites.js` içindedir. `tests/world-landmark-central-europe.test.mjs` on dokuz simgenin yüksekliğini,
+`game-landmark-sites.js` içindedir. `tests/world-landmark-{berlin,amsterdam,brussels,prague}.test.mjs` on dokuz simgenin yüksekliğini,
 açık geçitlerini, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler. Aşağıda kaynağı yazılmayan ara kot
 ve süslemeler görsel yaklaşımdır.
 
