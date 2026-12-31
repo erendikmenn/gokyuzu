@@ -13,14 +13,16 @@ import { createTrack } from '../../src/online/track.js';
 import { AIRCRAFT, FLAG, MODES, SEND_HZ } from '../../src/online/protocol.js';
 
 const UP = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), side = new THREE.Vector3();
-/** A banked circle with a slow rise and fall; k tells the bots apart. */
+/** Turns to one side and the other along a wide circle, with a slow rise and fall; k tells the bots apart. */
 export function path(k, { x = 0, y = 1500, z = 0, radius = 1500, speed = 200 } = {}) {
-  const R = radius + 90 * k, w = speed / R, a0 = k * 0.12;
+  const R = radius + 90 * k, w = speed / R, a0 = k * 0.12, WEAVE = 120, W = 0.8;      // (120 m to each side at 0.8 rad/s: about 8 g at the ends)
+  const r = (t) => R + WEAVE * Math.sin(W * t);
   return (t, out = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }) => {
     const a = a0 + w * t;
-    out.pos.set(x + R * Math.cos(a), y + 40 * k + 30 * Math.sin(t / 3), z + R * Math.sin(a));
-    out.vel.set(-speed * Math.sin(a), 10 * Math.cos(t / 3), speed * Math.cos(a));
-    const bank = Math.atan(speed * w / 9.81), back = out.vel.clone().normalize().negate();
+    const rt = r(t), dr = WEAVE * W * Math.cos(W * t), turn = rt * w * w + WEAVE * W * W * Math.sin(W * t);
+    out.pos.set(x + rt * Math.cos(a), y + 40 * k + 30 * Math.sin(t / 3), z + rt * Math.sin(a));
+    out.vel.set(dr * Math.cos(a) - rt * w * Math.sin(a), 10 * Math.cos(t / 3), dr * Math.sin(a) + rt * w * Math.cos(a));
+    const bank = Math.atan(turn / 9.81), back = out.vel.clone().normalize().negate();
     side.crossVectors(UP, back).normalize();
     out.quat.setFromRotationMatrix(m.makeBasis(side, new THREE.Vector3().crossVectors(back, side), back)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -bank));
     return out;

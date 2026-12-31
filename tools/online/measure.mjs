@@ -29,7 +29,7 @@ if (process.argv[2] === '--server') {
     const first = await createBot({ url, create: { map: 'sf', night: false, spawn: 'KSFO-28R' }, k: 0 });
     const bots = [first, ...await Promise.all([1, 2, 3, 4, 5, 6, 7].map((k) => createBot({ url, room: first.client.room, k })))];
     const seen = bots.map(() => new Map()), pose = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }, truth = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() };
-    const age = [], off = [], late = [], shown = [];
+    const age = [], off = [], tilt = [], jerk = [], last = new Map(), late = [], shown = [];
     bots.forEach((b, i) => b.client.on('states', (list) => { const now = performance.now() / 1000; for (const s of list) { if (!seen[i].has(s.slot)) seen[i].set(s.slot, createTrack()); seen[i].get(s.slot).push(s, now); late.push(now - s.t); } }));
     const bySlot = new Map(bots.map((b) => [b.client.slot, b])), start = performance.now();
     await new Promise((done) => {
@@ -39,16 +39,17 @@ if (process.argv[2] === '--server') {
         if (ms < 5000) return;
         for (const [slot, track] of seen[1]) {
           if (!track.sample(now, pose)) continue;
-          // the moment shown: where along the true path the picture is
-          let t = now - 0.1; for (let i = 0; i < 6; i++) { bySlot.get(slot).at(t, truth); t += truth.vel.dot(v.subVectors(pose.pos, truth.pos)) / truth.vel.lengthSq(); }
-          bySlot.get(slot).at(t, truth); age.push(now - t); off.push(truth.pos.distanceTo(pose.pos)); shown.push(track.guess > 0 ? 1 : 0);
+          // against the true path at the very moment that is meant to be shown: errors along it count too
+          const t = track.shown; bySlot.get(slot).at(t, truth); age.push(now - t); off.push(truth.pos.distanceTo(pose.pos)); tilt.push(truth.quat.angleTo(pose.quat) * 180 / Math.PI);
+          const was = last.get(slot); if (was && now > was.now) { const v0 = was.pos.distanceTo(pose.pos) / (now - was.now); jerk.push(Math.abs(v0 / truth.vel.length() - 1) * 100); }
+          last.set(slot, { now, pos: pose.pos.clone() }); shown.push(track.guess > 0 ? 1 : 0);
         }
-      }, 1000 / 60), v = new THREE.Vector3();
+      }, 1000 / 60);
       bots[1].client.bytes.in = bots[1].client.bytes.out = 0;
     });
     child.send('stats'); const [srv] = await once(child, 'message');
     const kb = (n) => n / 1000 / (secs + 5);
-    rows.push({ delay, loss, rtt: Math.round(bots[1].client.rtt), behind50: Math.round(at(age, 0.5) * 1000), behind95: Math.round(at(age, 0.95) * 1000), off99: +at(off, 0.99).toFixed(3), offMax: +Math.max(...off).toFixed(2), guessed: +(100 * shown.reduce((a, b) => a + b, 0) / shown.length).toFixed(1), downKB: +kb(bots[1].client.bytes.in).toFixed(1), upKB: +kb(bots[1].client.bytes.out).toFixed(1), step95: +srv.step95.toFixed(3), stepMax: +srv.stepMax.toFixed(2), cpu: +srv.cpu.toFixed(1) });
+    rows.push({ delay, loss, rtt: Math.round(bots[1].client.rtt), behind50: Math.round(at(age, 0.5) * 1000), behind95: Math.round(at(age, 0.95) * 1000), off99: +at(off, 0.99).toFixed(3), offMax: +Math.max(...off).toFixed(2), tilt99: +at(tilt, 0.99).toFixed(2), pace95: +at(jerk, 0.95).toFixed(1), pace99: +at(jerk, 0.99).toFixed(1), guessed: +(100 * shown.reduce((a, b) => a + b, 0) / shown.length).toFixed(1), downKB: +kb(bots[1].client.bytes.in).toFixed(1), upKB: +kb(bots[1].client.bytes.out).toFixed(1), step95: +srv.step95.toFixed(3), stepMax: +srv.stepMax.toFixed(2), cpu: +srv.cpu.toFixed(1) });
     console.log(JSON.stringify(rows.at(-1)));
     for (const b of bots) b.stop();
     line.close(); await new Promise((r) => setTimeout(r, 300));
