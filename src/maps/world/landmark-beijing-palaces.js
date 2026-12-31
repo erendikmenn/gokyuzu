@@ -181,7 +181,7 @@ export function templeOfHeaven(m) {
   lathe(m,0,0,[[34.2,1.2],[34.8,1.4,0xd2a541],[35.4,.8,0xd2a541],[36,1.3,0xe0b550],[37,1.35,0xe0b550],[37.7,.7,0xe0b550],[38.2,.05,0xe0b550]],detail?14:6);
   // Side halls and the gate of the court, under the same blue tiles.
   const tiles={...yellow,tile:blue,seam:ribs,ridge:ribs};
-  for(const [x,z,w,d,quarter] of [[-47.3,72.6,46,16,1],[58.2,68.2,46,16,1],[2,103.4,32,16,0]])m.footing(()=>{
+  for(const [x,z,w,d,quarter] of [[-47.3,72.6,46,16,1],[58.2,68.2,46,16,1],[2,103.4,44,16,0]])m.footing(()=>{
     m.box(x,-5,z,quarter?d+3:w+3,6.4,quarter?w+3:d+3,stone.stone);
     const hall=p=>{ storey(p,0,0,w,d,1.4,4.6,9,3,{...red});tiled(p,0,0,5.8,w+5,d+5,(w+5)*.72,0,6.2,{...tiles,n:detail?8:0,lift:.9,ribs:18,knee:.5}); };
     if(quarter)turned(m,x,z,hall);else moved(m,x,z,hall);

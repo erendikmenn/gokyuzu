@@ -82,7 +82,7 @@ for(const detail of [false,true]) {
 
   // Opera house 212 by 144 metres, in its lake.
   const o=measure('grand-theatre',detail);
-  close(across(o,1.2)[0],212,3,'opera');close(2*o.hit([0,1.2,300],[0,0,-1]).z,143.6,3,'opera');assert.ok(o.roof(100,90)<1,'lake');o.dispose();
+  close(across(o,1.2)[0],212,3,'opera');close(2*o.hit([0,1.2,300],[0,0,-1]).z,143.6,3,'opera');assert.ok(o.roof(85,75)<1,'lake');o.dispose();
 
   // Forbidden City: 8.13 metres of terrace, three halls and 35 metres in all.
   const f=measure('forbidden-city',detail);

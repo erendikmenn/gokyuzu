@@ -168,7 +168,7 @@ const surveyed={
   'forbidden-city':{count:85,total:73522},
   'meridian-gate':{count:80,total:25937},
   tiananmen:[60,68,72,73,117,125,153,164,180,180,371,371,940,1172,1396,4561],
-  'temple-of-heaven':[647,695,698,699],
+  'temple-of-heaven':[274,504,647,695,698,699],
   gyeongbokgung:{count:64,total:27315},
   'wat-arun':[2697],
   'wat-phra-kaew':[12,12,21,22,24,24,27,28,66,66,67,67,68,68,69,70,70,70,186,194,579,702,1664,3170],
