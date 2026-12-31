@@ -218,6 +218,16 @@ const surveyed={
     405,406,408,850,874,968],
   'burj-al-arab':[1261,4439],
   'dubai-frame':[45,270,273,845,1387],
+  'masjid-al-haram':{count:332,total:275715},
+  'makkah-clock':{count:102,total:33070},
+  'masjid-an-nabawi':[20,21,28,29,31,35,39,39,41,50,70,124,139,159,165,171,179,205,215,231,483,98494],
+  'sheikh-zayed-mosque':[15,17,70,70,70,71,71,71,71,72,72,72,72,72,72,72,72,73,73,73,73,73,73,73,73,73,73,73,73,74,74,74,74,74,75,75,135,138,148,149,150,150,188,513,518,1106,22074],
+  'kingdom-centre':[48,54,2792],
+  'al-faisaliah':[1685],
+  'emirates-office':[1271],
+  'emirates-hotel':[42,60,89,95,477,568,1050,1170,1250,1647],
+  'doha-tower':[1986,4819],
+  'tornado-tower':[2389],
   'tokyo-tower':[46,48,49,49,117,134,150,160,181,381,577,819,1009,3653],
   'tokyo-skytree':[23,222,532,956,1875],
   'zojo-ji':[476,2803],
@@ -485,7 +495,9 @@ function audit(site,moving,angle=0) {
     }
   }
   layer.dispose();
-  assert.deepEqual(masked.sort((a,b)=>a-b),surveyed[site.id],site.id+' replaced polygons');
+  masked.sort((a,b)=>a-b);
+  const plan=surveyed[site.id];
+  assert.deepEqual(plan.count?{count:masked.length,total:masked.reduce((a,b)=>a+b,0)}:masked,plan,site.id+' replaced polygons');
   for(const [area,base,height] of adjoining[site.id]||[])
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');

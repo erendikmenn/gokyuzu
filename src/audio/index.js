@@ -39,6 +39,7 @@ const ASSET_BASE = new URL('../../assets/audio/', import.meta.url).href;
 const VOICE_BASE = new URL('./voices/', import.meta.url).href;      // the spoken warnings that come with the code (voices/index.js)
 const LOOP_BASE = new URL('./loops/', import.meta.url).href;        // … and the engine and wind loops (loops/index.js)
 const C_SOUND = 343;
+const STANDS = 20;             // m/s: a camera slower than this over the ground stands (spotter, fly-by)
 const MAX_DELAY = 12;          // s of propagation delay (≈4 km); farther sources are inaudible anyway
 const FT = 3.28084;
 const HIST = 2048;          // aircraft position history (ring buffer) for retarded-time lookups
@@ -349,7 +350,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   // Delivery format: AAC/M4A (≈8× smaller; decodeAudioData in Safari/Chrome/Firefox trims the encoder priming) when
-  // the browser can play it and the manifest lists it, else the WAV master. Loops are encoded with 0.1 s of
+  // the browser can play it and the manifest lists it, else the WAV master (or, for a loop of the code that the pack lacks, an MP3). Loops are encoded with 0.1 s of
   // wrap-around guard material and played through loopStart/loopEnd, which keeps them gapless.
   const packOnly = new Set(); // a loop or a word of the code that the server does not have: the asset pack's file of the same name plays
   const wavOnly = new Set(); // a refused AAC stays on WAV even if that download needs another attempt
@@ -432,13 +433,18 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   async function loadBuffer(rel, job) {
     const word = VOICES[rel], own = word || LOOPS[rel];
+    const ours = async (base, ext, h) => {
+      const buf = await fetchDecode(`${base}${rel}.${ext}?v=${h}`, job);
+      if (own.loopDur) buf.__loop = { start: own.loopStart, dur: own.loopDur };
+      return buf;
+    };
+    if (own?.mp3 && !canM4A()) return ours(LOOP_BASE, 'mp3', own.mp3);
     if (own && (word || canM4A()) && !packOnly.has(rel)) {
       try {
-        const buf = await fetchDecode(word ? `${VOICE_BASE}${rel}.mp3?v=${own.h}` : `${LOOP_BASE}${rel}.m4a?v=${own.h}`, job);
-        if (own.loopDur) buf.__loop = { start: own.loopStart, dur: own.loopDur };
-        return buf;
+        return await (word ? ours(VOICE_BASE, 'mp3', own.h) : ours(LOOP_BASE, 'm4a', own.h));
       } catch (e) {
         if (job.controller.signal.aborted || e?.name === 'AbortError' || isNetworkError(e)) throw e;
+        if (own.mp3) return ours(LOOP_BASE, 'mp3', own.mp3);
         if (!(await loadManifest())[rel]) throw e;      // (the pack has no such file: ask for ours again later)
         if (e?.response?.status) packOnly.add(rel);
       }
@@ -519,7 +525,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   function normFor(rel, loop) {
-    const m = (canM4A() && !packOnly.has(rel) && LOOPS[rel]) || (manifest && manifest[rel]);
+    const m = ((LOOPS[rel]?.mp3 || (canM4A() && !packOnly.has(rel))) && LOOPS[rel]) || (manifest && manifest[rel]);
     if (!m || !loop || typeof m.lufs !== 'number') return 1;
     return db(clamp(TARGET_LUFS - m.lufs, -6, 6));
   }
@@ -1404,10 +1410,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       else if (!I.apEvents) apDisconnect(I, false);          // flight model without events: treat as intentional
     }
     I.apOn = ap;
-    // sonic boom when accelerating through Mach 1 near an exterior camera
-    if (s.mach >= 1 && P.mach < 1 && !s.cockpit && air.d < 3000 && now - I.boomT > 5) {
-      I.boomT = now;
-      playBoom(I, air);
+    // a boom when the aircraft passes Mach 1, for a camera that rides along (nobody would hear it there; a camera that stands hears the cone
+    // pass, below). Once: again only after it was slower than Mach 0.95, not with every gust at Mach 1
+    if (s.mach < 0.95) I.slow = true;
+    if (s.mach >= 1) {
+      if (I.slow && !s.cockpit && !I.stands && air.d < 3000) { I.boomT = now; playBoom(I, air); }
+      I.slow = false;
     }
   }
 
@@ -1625,7 +1633,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       alertPrefs.voice === 'all', api.alertActive, flight);
     const ip = I.profile.interior || {};
     const tauView = 0.06;
-    if (cockpit !== I.wasIn) { I.wasIn = cockpit; I.viewAt = now; }
+    if (cockpit !== I.wasIn) { I.wasIn = cockpit; I.viewAt = now; for (const em of I.emList) em.ahead = false; }
+    I.stands = !cockpit && !I.teleport && vCamVel.lengthSq() < STANDS * STANDS;
     setP(I, 'ext', G.ext.gain, cockpit ? 0 : 1, tauView);
     setP(I, 'int', G.int.gain, cockpit ? 1 : 0, tauView);
     parkBus(G.int, !cockpit, now);                   // the whole interior path sleeps in the exterior views
@@ -1740,8 +1749,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (pn.positionX) {
         setP(em, 'px', pn.positionX, vC.x, 0.02); setP(em, 'py', pn.positionY, vC.y, 0.02); setP(em, 'pz', pn.positionZ, vC.z, 0.02);
       } else pn.setPosition(vC.x, vC.y, vC.z);
-      if (em.name === 'air' && inside && em.inside === false && !cockpit && now - I.boomT > 4) { I.boomT = now; playBoom(I, em); }
-      em.inside = inside;
+      // the cone has swept over the listener: a boom. Only for a camera that stands, in this frame and in the one before: one that
+      // rides along, is turned round the aircraft or put elsewhere goes through the cone by itself. One that slows below
+      // Mach 1 on the way is silent (its last wave front would still come, up to a second or so before the jet: left out)
+      if (em.name === 'air' && mach > 1 && inside && em.ahead && I.stands && now - I.boomT > 4) { I.boomT = now; playBoom(I, em); }
+      em.inside = inside; em.ahead = I.stands && !inside;
       setP(em, 'cone', em.cone.gain, inside ? 1 : 0, inside ? 0.01 : 0.05);
     }
 
@@ -1749,9 +1761,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if ((I.teleport && !I.resumed) || !I.P) {
       I.boomIn = I.fuelFlow = false;
       newFlight(I);
+      I.slow = s.mach < 1;
       for (const e of s.eng) e.lit = e.burning ? 1 : 0;      // (after a crash: the engines run, they do not catch)
     }
     if (I.teleport || I.held || !I.P || s.dead) {
+      if (s.mach >= 1) I.slow = false;                       // (broken while nothing was heard)
       if (I.teleport || I.held || !I.P || (s.dead && !I.P.dead)) {
         clearMechanics(I);
         // The host may already have started the crash sound for this frame.
@@ -1760,9 +1774,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
     // engine and wind make room in the cockpit, 4 dB, quickly there and slowly back: in a fighter (the pilot wears a headset) for a voice,
-    // in an airliner for a voice and for a horn, clacker, shaker or chime that goes on
+    // in an airliner for a voice and for a horn, clacker, shaker, chime or autopilot warning that goes on
     const jet = I.profile.category === 'fighter', talk = I.voice || ctx.currentTime < I.holdUntil;
-    const room = s.cockpit && vol.voice > 0 && (jet ? talk : I.profile.category === 'airliner' && (talk || looping(I))) ? 0.63 : 1;
+    const room = s.cockpit && vol.voice > 0 && (jet ? talk : I.profile.category === 'airliner' && (talk || looping(I) || I.apd)) ? 0.63 : 1;
     I.room += (room - I.room) * (1 - Math.exp(-dt / (room < I.room ? 0.06 : 0.35)));
     for (const L of I.layers) {
       const def = L.def;
