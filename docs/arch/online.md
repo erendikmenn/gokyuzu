@@ -10,6 +10,13 @@ node tools/serve.mjs 5173 --assets-from --online
 
 Open `http://<this computer's address in the home network>:5173`, pick an aircraft and a start, press **Online**, open the room and send the invite link from the panel at the top left. The published site has no rooms, so the button does not show there.
 
+### When the link does not open
+
+- Both devices have to be in the same home network. A guest Wi-Fi is another network, and so is mobile data.
+- Turn off a VPN on either device.
+- The first time, the computer with the server asks whether Node may accept connections. Say yes, or allow it in the firewall's settings.
+- Send the link from the panel, not the address bar's `localhost`: that one means the device it is opened on.
+
 ## What it does and does not do
 
 - **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load: the stores chosen in the menu (`docs/flight/weapons.md`; F-16, F-4, KAAN), or the F-16's own wingtip missiles where none were chosen. Unarmed and ghost aircraft start without them. Put away in flight, a load is no longer seen but its weight stays until the next flight. **Nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
