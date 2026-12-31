@@ -24,8 +24,8 @@ function checkGeometry(site,detail) {
   assert.ok(col.normalized && col.array instanceof Uint8Array,label);
   assert.deepEqual(pos.array,dark.attributes.position.array,label+' lighting must not move geometry');
   assert.notDeepEqual(col.array,dark.attributes.color.array,label+' night contrast');
-  // The sea stacks of Capri carry no lamps.
-  assert.equal(dark.attributes.color.array.some(v=>v>70),site.id!=='faraglioni',label+' lights');
+  // The sea stacks of Capri carry no lamps, and nobody lights the Hollywood Sign.
+  assert.equal(dark.attributes.color.array.some(v=>v>70),site.id!=='faraglioni'&&!label.startsWith('hollywood-sign'),label+' lights');
   const a=new Vector3(),b=new Vector3(),c=new Vector3(), seen=new Set();
   const key=Array.from({length:pos.count},(_,i)=>a.fromBufferAttribute(pos,i).toArray()
     .map(x=>Math.round(x*1e4)).join(','));
