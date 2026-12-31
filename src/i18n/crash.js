@@ -17,7 +17,7 @@ function thing(dative) {
 }
 /** 'tree' → 'a tree', 'Galata Bridge' → 'the Galata Bridge', 'Çiğli hangar' → 'the Çiğli hangar'; 'Galata Tower' and 'Topkapı Palace' stay. */
 const THE = new RegExp('(Bridge|Mosque|Fortress|Pyramid|Elevator|skyscrapers|towers|Maiden’s Tower|Eiffel Tower|Clock Tower|Ferry Building|Painted Ladies|Fine Arts|Lighthouse|Barracks'
-  + '|Museum|Pavilion|Mansion|College|Consulate|Bazaar|Walls|Windmill|Hippodrome|Theatre|Patriarchate|Opera House|(Veterans|Federal) Building|Event Hall|Cultural Centre|Olympic Stadium'
+  + '|Museum|Port of Oakland|Pavilion|Mansion|College|Consulate|Bazaar|Walls|Windmill|Hippodrome|Theatre|Patriarchate|Opera House|(Veterans|Federal) Building|Event Hall|Cultural Centre|Olympic Stadium'
   + '|Sinan Erdem Dome|(Claremont|Tarabya) Hotel|Military High School)$|^(Conservatory|Cathedral|Aqueduct|Obelisk|Column|Legion|California Academy) of '
   + '|^[^a-z].* (tower|hangar|crane|gate|piers|arts buildings)( \\d+)?$');
 const article = (s) => (/^(an?|the) /i.test(s) ? s : THE.test(s.replace(/ \([^)]*\)$/, '')) ? `the ${s}` : /^[a-z]/.test(s) ? `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}` : s);

@@ -794,7 +794,7 @@ export const texts = {
   'Salda Gölü': 'Lake Salda',
   'Patara Kumsalı': 'Patara Beach',
   // ---- src/maps/tr.js ----
-  'Anıtkabir ve Ankara': 'Anıtkabir, Ankara',
+  'Anıtkabir ve Ankara': 'Anıtkabir',
   'İzmir Körfezi ve Konak': 'Gulf of Izmir and Konak',
   'Havada · ': 'Airborne · ',
   'İrtifa · Türkiye ve Kuzey Kıbrıs': 'İrtifa · Türkiye and Northern Cyprus',
@@ -3618,7 +3618,7 @@ export const texts = {
   'tamamla': 'complete it',
   // ---- src/ui/missions-menu.js ----
   'Görevler': 'Missions',
-  '$0 görev · $1 tamam · ': '$0 missions · $1 completed · ',
+  '$0 görev · $1 tamam · ': '$0 missions · $1 done · ',
   'Günün görevi': 'Daily mission',
   '$0 · $1yenisi ': '$0 · $1new in ',
   '$0 puan · ': '$0 points · ',
