@@ -133,9 +133,9 @@ function wings(m) {
     parapet(m,g,0,span,18.6,1.35,garden);
     windows(m,wall(end,-89.4,s,0),-8.4,8.4,4,three,garden);
     // Low corner pavilions of the garden front.
-    range(m,end-s*3,-104,6.8,10.8,20.3,garden);
-    windows(m,wall(end-s*3,-109.4,0,-1),-1.6,1.6,1,three,garden);
-    windows(m,wall(end+s*.4,-104,s,0),-3.6,3.6,2,three,garden);
+    range(m,end-s*3.4,-104,6,10.8,20.3,garden);
+    windows(m,wall(end-s*3.4,-109.4,0,-1),-1.6,1.6,1,three,garden);
+    windows(m,wall(end-s*.4,-104,s,0),-3.6,3.6,2,three,garden);
   }
   // Service court and ballroom, on the southern side.
   range(m,-65,-67.4,36.6,14.8,17.2,garden);
@@ -208,7 +208,7 @@ function stateRooms(m) {
 // kitchens on the southern side.
 function outbuildings(m) {
   const {box,detail}=m;
-  for(const [x,z,w,d] of [[61.6,-115.5,13,31],[-57.4,-42,8.2,36],[-92.5,-68,19,14]]) {
+  for(const [x,z,w,d] of [[61.6,-115.5,13,31],[-57.4,-42,8.2,36],[-92.5,-67.6,19,13.2]]) {
     box(x,-4,z,w,9.6,d,bath);
     if(detail)box(x,5.6,z,w+.7,.7,d+.7,honey);
     if(detail)box(x,6.3,z,w-1,.3,d-1,lead);
