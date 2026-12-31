@@ -225,7 +225,10 @@ for(const [id,list] of [
     ['Doha',25.29,51.53],['Dukhan',25.43,50.78],['Al Wakrah',25.17,51.6],['Manama',26.23,50.585],['Kuwait',29.37,47.98],['Al Jahra',29.34,47.66],['Muscat',23.6,58.55],['Sur',22.57,59.53],['Nizwa',22.93,57.53],['Salalah',17.02,54.09]]],
   ['arabia',[['Riyadh',24.69,46.69],['Mecca',21.42,39.83],['Medina',24.47,39.61],['Jeddah',21.49,39.19],['Dammam',26.43,50.1],['Al Khobar',26.28,50.21],['Hofuf',25.38,49.59],['Jubail',27,49.66],['Khafji',28.43,48.49],['Hafar Al-Batin',28.43,45.97],['Arar',30.98,41.02],
     ['Tabuk',28.38,36.57],['Haql',29.28,34.945],['Yanbu',24.09,38.06],['Al Wajh',26.23,36.47],['Abha',18.22,42.5],['Jizan',16.89,42.55],['Najran',17.49,44.13],["Sana'a",15.355,44.21],['Aden',12.79,45.03],['Hodeidah',14.8,42.95],['Mukalla',14.54,49.13]]]])
-  for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
+  for(const [name,lat,lon] of list) {
+    assert.equal(at(lat,lon),id,name);
+    for(const r of regions)assert.equal(leftRegion(r.id,lat,lon),r.id!==id,r.id+' over '+name);
+  }
 for(const [name,lat,lon] of [['Aqaba',29.53,35],['Eilat',29.56,34.95],['Nuweiba',29.03,34.66],['Dahab',28.5,34.52],['Sharm El Sheikh',27.91,34.33],['Hurghada',27.26,33.81],["Ma'an",30.19,35.73],['Basra',30.51,47.78],['Umm Qasr',30.036,47.92],['Abadan',30.34,48.3],['Bushehr',28.97,50.84],
   ['Bandar Abbas',27.18,56.28],['Qeshm',26.95,56.27],['Kish',26.55,53.98],['Port Sudan',19.62,37.22],['Massawa',15.61,39.45],['Assab',13.01,42.74],['Djibouti',11.59,43.15]])
   assert.equal(at(lat,lon),undefined,name);
@@ -331,6 +334,24 @@ for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'fra
 // The great mosques are places of striped stone.
 for(const [lat,lon] of [[21.42367,39.82485],[24.46865,39.61118]])
   assert.equal(styleFor({area:9000,height:21,base:0,key:5,zone:'',tags:{},cx:0,cz:0},lat,lon).wall.name,'arabia_ablaq');
+// So is its northern extension. The hotels before it, the palaces of Abu Dhabi, the museums and Atlantis have walls of their own.
+for(const [lat,lon,wall,cz=0,height=21] of [[21.42367,39.82485,'arabia_ablaq',-300],[21.4183,39.8258,'arabia_limestone',0,240],[24.4617,54.3173,'gulf_majlis'],[24.4633,54.3045,'gulf_majlis'],[24.5338,54.3984,'industrial_metal'],
+  [25.29554,51.5394,'gulf_majlis'],[25.1305,55.1171,'gulf_majlis',0,90],[23.5838,58.3893,'gulf_majlis'],[26.2187,50.598,'gulf_majlis']])
+  assert.equal(styleFor({area:900,height,base:0,key:5,zone:'',tags:{},cx:0,cz},lat,lon).wall.name,wall,lat+','+lon);
+assert.equal(styleFor({area:900,height:15,base:0,key:5,zone:'',tags:{building:'public'}},25.1,55.2).wall.name,'gulf_majlis');
+// The old quarters: their walls, the height of a house nobody measured, and
+// roofs of earth in the mud ones alone.
+for(const [name,lat,lon,wall,low,high,mud] of [['Al Fahidi',25.2637,55.2995,'gulf_creek',5.5,8.5],['Deira',25.2685,55.297,'gulf_creek',5.5,8.5],['Sharjah',25.3575,55.3835,'gulf_creek',5.5,8.5],['Souq Waqif',25.2874,51.5333,'gulf_creek',5.5,8.5],
+  ['Muharraq',26.2555,50.612,'gulf_creek',5.5,8.5],['Muttrah',23.6185,58.5655,'gulf_creek',5.5,8.5],['Muscat',23.6145,58.594,'gulf_creek',5.5,8.5],['Nizwa',22.933,57.53,'gulf_creek',5.5,8.5],
+  ['Masmak',24.6312,46.7133,'arabia_najd',5,8,true],['Diriyah',24.7337,46.5755,'arabia_najd',5,9,true],['Shibam',15.927,48.627,'arabia_najd',16,28,true],["Sana'a",15.355,44.214,'arabia_najd',12,22,true],['Jeddah',21.484,39.187,'arabia_roshan',9,20]]) {
+  const r=regionAt(lat,lon),houses=town(lat,lon,{area:240,height:7,cx:0,cz:0});
+  assert.ok(part(houses,s=>s.wall.name===wall)>.6,name+' in '+wall);
+  assert.ok(part(houses,s=>s.roof.regional&&s.roof.tints!==r.roof.tints)===(mud?part(houses,s=>s.roof.regional):0),name+' roofs');
+  for(let seed=0;seed<256;seed++) {
+    const h=regionalHeight({area:300,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon);
+    assert.ok(h===5||h>=low&&h<=high,name+' house of '+h+' m');
+  }
+}
 // Mud quarters: brown towers in Shibam, earth on the flat roofs near and far,
 // no shops on the main road. Elsewhere in the set all three are different.
 {
@@ -352,6 +373,12 @@ for(const [lat,lon] of [[21.42367,39.82485],[24.46865,39.61118]])
     const id=regionAt(...at).id,wide=zone=>town(...at,{area:4000,height:9,zone});
     assert.ok(wide('').every(s=>s.wall.name.startsWith(id+'_')),id+' has no brick halls');
     assert.ok(part(wide('industrial'),s=>!s.wall.regional)>.9,id+' keeps its works');
+    // The archive says brick. The far block has the walls of the near one.
+    for(let seed=0;seed<256;seed++) {
+      const o={area:4000,height:9,cx:0,cz:0},close=styleFor({...o,base:0,key:seed<<24>>>0,zone:'',tags:{}},...at);
+      const far=regionalSkyline({wall:named.brick_warehouse,side:named.brick_warehouse,roof:named.roof_metal,tint:[1,2,3],roofTint:[4,5,6]},...at,{...o,seed},named);
+      assert.ok(far.wall===close.wall&&far.tint===close.tint,id+' hall from afar');
+    }
   }
 }
 // Glass and cream balconies over Dubai, limestone and glass over Riyadh.
@@ -372,7 +399,7 @@ for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],
   assert.ok(part(suburb,s=>r.modern.includes(s.wall))>.6&&part(small,s=>r.houses.includes(s.wall))>.6,id+' suburb');
   const share=part(middle,s=>s.roof===r.roof);
   assert.ok(share>tiles[0]&&share<=tiles[1],id+' roofs '+share);
-  if(/^(barcelona|aegean)$/.test(id))assert.ok(all.every(s=>!s.pitched),id+' has terraces');
+  if(/^(barcelona|aegean|gulf|arabia)$/.test(id))assert.ok(all.every(s=>!s.pitched&&s.roof!==named.roof_tar),id+' has terraces');
   for(const w of new Set([...r.old,...r.modern,...r.houses]))
     assert.ok(new Set(all.filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
 }
