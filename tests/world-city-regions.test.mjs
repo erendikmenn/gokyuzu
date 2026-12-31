@@ -83,7 +83,12 @@ for(const [id,towns] of Object.entries({
   belgium:[['Bruxelles',50.85,4.35],['Antwerpen',51.22,4.4],['Brugge',51.21,3.22],['Oostende',51.23,2.92],['Knokke',51.35,3.287],['Tournai',50.605,3.39],['De Panne',51.1,2.59],['Liège',50.64,5.57],['Eupen',50.63,6.03],['Arlon',49.683,5.815],['Luxembourg',49.61,6.13],
     ['Esch-sur-Alzette',49.495,5.98],['Dudelange',49.48,6.09],['Clervaux',50.055,6.03],['Mons',50.454,3.952],['Kortrijk',50.828,3.265],['Bouillon',49.795,5.067]],
   czechia:[['Praha',50.0875,14.42],['Brno',49.195,16.61],['Ostrava',49.835,18.29],['Cheb',50.08,12.37],['Děčín',50.78,14.21],['Znojmo',48.855,16.05],['Břeclav',48.759,16.88],['Český Krumlov',48.81,14.315],['Karlovy Vary',50.23,12.87],['Liberec',50.767,15.056],['Náchod',50.417,16.163],['Aš',50.224,12.195],['Mikulov',48.806,16.638]],
-}))for(const [name,lat,lon] of towns)assert.equal(at(lat,lon),id,name);
+}))for(const [name,lat,lon] of towns) {
+  assert.equal(at(lat,lon),id,name);
+  // Whatever set was there before, this city gets its own. The four are within 3 km of a border.
+  if(!['Kehl','Weil am Rhein','Sluis','Aš'].includes(name))
+    for(const r of regions)assert.ok(r.id===id||leftRegion(r.id,lat,lon),name+' keeps the set of '+r.id);
+}
 for(const [name,lat,lon] of [['Wrocław',51.11,17.03],['Szczecin',53.43,14.55],['Świnoujście',53.91,14.25],['Zgorzelec',51.15,15.01],['Słubice',52.35,14.565],['Tønder',54.94,8.86],['Sønderborg',54.91,9.79],['Gedser',54.575,11.93],['Rødbyhavn',54.655,11.35],
   ['Kreuzlingen',47.645,9.17],['Schaffhausen',47.697,8.634],['Bregenz',47.503,9.747],['Salzburg',47.8,13.045],['Braunau',48.257,13.035],['Schärding',48.457,13.43],['Kufstein',47.583,12.17],['Wien',48.21,16.37],['Bratislava',48.144,17.11],['Gmünd',48.768,14.985],['Cieszyn',49.75,18.635],['Kudowa',50.443,16.243],['Skalica',48.845,17.226]])
   assert.ok(!/^(germany|netherlands|belgium|czechia)$/.test(at(lat,lon)),name);

@@ -448,20 +448,22 @@ function inside(ring,lon,lat) {
 let lastLat=NaN,lastLon=NaN,last=null,share=0;
 const covers=(r,lat,lon)=>r.boxes.some(([[w,e],[s,n]],i)=>
   lon>=w&&lon<=e&&lat>=s&&lat<=n&&inside(r.lands[i],lon,lat));
+const owner=(lat,lon)=>regions.find(r=>covers(r,lat,lon))||null;
 export function regionAt(lat,lon) {
   if(lat===lastLat&&lon===lastLon)return last;
   lastLat=lat;lastLon=lon;
-  last=regions.find(r=>covers(r,lat,lon))||null;
+  last=owner(lat,lon);
   share=last?oldShare(last,lat,lon):0;
   return last;
 }
 /** Some 3 km past the border of a country, or in an old town of the next
- * one. A flight along the border does not exchange the sets at every turn. */
+ * one. A flight along the border does not exchange the sets at every turn.
+ * Where two outlines overlap, the land is that of the first record. */
 export function leftRegion(id,lat,lon) {
   const r=regions.find(r=>r.id===id),y=.03,x=y/Math.cos(lat*Math.PI/180);
   if(!r)return true;
   const next=regionAt(lat,lon);
-  return next!==r&&core(next)||[-1,0,1].every(i=>[-1,0,1].every(j=>!covers(r,lat+y*i,lon+x*j)));
+  return next!==r&&core(next)||[-1,0,1].every(i=>[-1,0,1].every(j=>owner(lat+y*i,lon+x*j)!==r));
 }
 function oldShare(r,lat,lon) {
   let share=r.age;
