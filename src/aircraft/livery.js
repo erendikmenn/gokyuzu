@@ -10,6 +10,7 @@
 // index), materials: { <name>: { color, roughness, metalness } }, hide: [node names], hideMaterials: [material names],
 // smoke: { color | colors, points: [[x, y, z], ...] } } }. A missing index means the standard paint only.
 import { assetData } from '../core/assets.js';
+import { cutParts } from './cut-parts.js';
 
 const indexes = new Map();   // liveriesUrl → Promise<index>
 
@@ -73,6 +74,8 @@ export async function loadLivery(loader, def, id) {
  * bare: without its missiles (commemorative flights), in any paint; the empty launchers stay.
  */
 export const MISSILES = ['missile', 'seeker_dome', 'band_yellow', 'band_brown'];
+/** The F-16's missiles have their nozzles in the airframe's trim (tools/assets/f16/exterior.mjs); the ends of the launchers beside them stay. */
+const NOZZLES = { node: 'trim_body', cuts: [-1, 1].map((s) => ({ box: [[s > 0 ? 4.72 : -4.95, -0.16, 2.3], [s > 0 ? 4.95 : -4.72, 0.12, 2.5]] })) };
 export function applyLivery(rig, livery, { bare = false } = {}) {
   if (!rig) return 0;
   const spec = livery ? livery.spec : null;
@@ -80,7 +83,7 @@ export function applyLivery(rig, livery, { bare = false } = {}) {
   const seen = new Set(), away = [...(spec && spec.hideMaterials || []), ...(bare ? MISSILES : [])];
   let n = 0;
   rig.object.traverse((o) => {
-    const hideNode = !!(spec && spec.hide && spec.hide.includes(o.name));
+    const hideNode = !!(spec && spec.hide && spec.hide.includes(o.name) && !rig.carried?.has(o.name));   // (carried: a chosen store, ../weapons/hang.js)
     const hideMat = away.length > 0 && !!o.isMesh && [].concat(o.material).some((m) => m && away.includes(m.name));
     if (hideNode || hideMat) {
       if (o.userData.liveryVis === undefined) o.userData.liveryVis = o.visible;
@@ -116,6 +119,8 @@ export function applyLivery(rig, livery, { bare = false } = {}) {
       n++;
     }
   });
+  const trim = rig.object.getObjectByName(NOZZLES.node);
+  if (trim && (bare || trim.userData.whole)) cutParts(trim, bare ? NOZZLES.cuts : null);
   rig.livery = spec ? spec.id : '';
   return n;
 }

@@ -3,6 +3,7 @@ import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, 
 import { MapView, drawRunways, traffic, ownContacts, clockSeconds, steerpoints, bearingTo, distTo } from './nav.js';
 import { localToLonLat } from '../geo.js';
 import { createHud } from './hud.js';
+import { createStoresPage, withStores } from './stores-page.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
 export const FC = { green: '#3dff5c', dim: '#1f8a33', white: '#ffffff', cyan: '#44d8ff', yellow: '#ffe640', red: '#ff3b30', amber: '#ffae00' };
@@ -92,6 +93,11 @@ function f16Fcr(env) {
 
 // ---------------------------------------------------------------- HSD (heading-up, depressed)
 const HSD_LABELS = { top: ['DEP', 'DCPL', 'NORM', '', 'CNTL'], bottom: ['SWAP', 'HSD', 'FCR', 'WPN', 'SMS'], left: ['▲', '', '▼', '', ''], right: ['', '', '', 'FRZ', ''] };
+/** The right MFD: the map, or the stores page (F6). */
+function f16Right(env) {
+  const frame = env.layer((g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 1000, 1000); drawOsb(g, { ...HSD_LABELS, top: [], right: [], left: [] }, 'SMS'); });
+  return withStores(f16Hsd(env), createStoresPage(env, { colors: FC, frame }));
+}
 /** Also the F-4E 2020's map page, in one colour and with its own key labels: `colors` = a palette like FC. */
 export function f16Hsd(env, { colors: C = FC, labels = HSD_LABELS, title = 'HSD' } = {}) {
   const OX = 500, OY = 640, R1 = 390;
@@ -246,7 +252,7 @@ export function f16Rwr(env, { colors: C = FC, legends = true } = {}) {
 export const F16 = {
   'f16.hud': { vw: 1140, vh: 1000, size: 1024, transparent: true, create: (env) => createHud(env, 'f16') },
   'f16.mfd.left': { vw: 1000, vh: 1000, size: 512, create: f16Fcr },
-  'f16.mfd.right': { vw: 1000, vh: 1000, size: 512, hz: 10, create: (env) => f16Hsd(env) },
+  'f16.mfd.right': { vw: 1000, vh: 1000, size: 512, hz: 10, create: f16Right },
   'f16.ded': { vw: 1000, vh: 372, size: 512, hz: 4, create: f16Ded },
   'f16.rwr': { vw: 1000, vh: 1000, size: 512, hz: 10, create: (env) => f16Rwr(env) },
 };

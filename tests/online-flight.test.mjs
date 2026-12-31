@@ -11,6 +11,7 @@ const { createCrafts } = await import('../src/online/crafts.js');
 const { createClient } = await import('../src/online/client.js');
 const { FLAG, MAX_PLAYERS, RECORD, SEND_HZ } = await import('../src/online/protocol.js');
 const { beforeGoing, goTo } = await import('../src/core/leave.js');
+const { STORES, CARRIERS } = await import('../src/weapons/catalog.js'), { piecesOf } = await import('../src/weapons/mounts.js');
 const { freeCruise } = await import('../src/flight/long-haul.js');
 
 const person = (slot, o = {}) => ({ slot, name: `P${slot}`, aircraft: 'f16', mode: 'unarmed', here: true, ...o });
@@ -22,12 +23,12 @@ function kit(id) {
 }
 const drawn = (k) => k.parts.filter((x) => x.mesh.visible).map((x) => x.kind).join(' ');
 
-function flight({ slot = 0, players = [person(0)] } = {}) {
-  const on = {}, sent = [], said = [], placed = [], dressed = [];
-  const client = { slot, players: [person(slot)], link: 'on', room: 'x', rtt: 1, left: 0, on(t, f) { (on[t] ||= []).push(f); }, send(s) { sent.push({ ...s, pos: { ...s.pos }, vel: { x: s.vel.x, y: s.vel.y, z: s.vel.z } }); return true; }, setMode() {}, leave() { client.left++; } };
+function flight({ slot = 0, players = [person(0)], stores = null } = {}) {
+  const on = {}, sent = [], said = [], placed = [], dressed = [], carries = [];
+  const client = { slot, players: [person(slot)], link: 'on', room: 'x', rtt: 1, left: 0, on(t, f) { (on[t] ||= []).push(f); }, send(s) { sent.push({ ...s, pos: { ...s.pos }, vel: { x: s.vel.x, y: s.vel.y, z: s.vel.z } }); return true; }, setMode() {}, setStores(t) { carries.push(t); }, leave() { client.left++; } };
   const say = (t, x) => { if (t === 'players') client.players = x; if (t === 'link') client.link = x; for (const f of on[t] || []) f(x); };
   const view = { position: new THREE.Vector3(0, 500, 0), quaternion: new THREE.Quaternion(), velocity: new THREE.Vector3(200, 0, 0), heading: 90, onGround: false, crashed: false, visual: { gear: 0, engines: [{ throttle: 0.7, afterburner: 0 }], lights: { nav: true } } };
-  const state = { view, choice: { map: 'ist' }, def: { spec: { category: 'fighter', spawnSpeed: 180 } }, simHost: { kind: 'thread', resetting: false }, world: { getGroundHeight: () => 0 }, paused: false, halted: false };
+  const state = { view, choice: { map: 'ist' }, def: { spec: { category: 'fighter', spawnSpeed: 180 } }, simHost: { kind: 'thread', resetting: false }, world: { getGroundHeight: () => 0 }, paused: false, halted: false, stores };
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1e6); camera.position.copy(view.position);
   const chart = { draw: null }, navMap = { isOpen: false, setOthers(f) { chart.draw = f; } };
   const hud = { mode: 'full', element: document.createElement('div'), mountLayer(n) { hud.element.appendChild(n); }, showMessage(t) { said.push(t); } };
@@ -38,7 +39,7 @@ function flight({ slot = 0, players = [person(0)] } = {}) {
   /** Everybody's names on the small map. */
   const onChart = (big = true) => { const names = []; const c = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => names.push(t) : () => {}), set: () => true }); chart.draw?.(c, (x) => x, (z) => z, big); return names; };
   const rec = (slot, t, o = {}) => ({ slot, epoch: 1, flags: 0, t, pos: { x: 300, y: 500, z: -50 }, vel: { x: 200, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0.5, rotor: 0, ...o });
-  return { online: make, client, state, sent, said, placed, dressed, say, hud, kits, onChart, rec, view };
+  return { online: make, client, state, sent, said, placed, dressed, carries, say, hud, kits, onChart, rec, view };
 }
 const clock = () => performance.now() / 1000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const own = [person(0), person(1)];
@@ -121,6 +122,35 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
   crafts.update(0.016, [one(1, 100, { aircraft: 'uh60' })], camera, at, 720); assert.match(drawn(uh60), /legs/, 'a helicopter\'s wheels stay out');
   crafts.dispose();
 }
+// ---- what they carry: told once by each page, one draw for each different load, near by its models and else (always on a phone) the copies for afar
+{
+  assert.deepEqual(flight().carries, ['']); assert.deepEqual(flight({ stores: { text: '1:aim120c' } }).carries, ['1:aim120c']);
+  const load = '1:aim120c,9:aim120c', other = '1:gokdogan,9:gokdogan', from = new THREE.Group();
+  for (const { id } of [...STORES, ...CARRIERS]) for (const [name, n] of [[id, 3], [`${id}_lod`, 1]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, n), new THREE.MeshStandardMaterial()); m.name = name; from.add(m); }
+  let asked = 0; const loader = { loadGLTF: async (url) => { asked++; assert.match(url, /stores\.glb/); return { scene: from }; } };
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1e6), at = new THREE.Vector3(), one = (slot, x, stores, o = {}) => ({ aircraft: 'f16', slot, pos: new THREE.Vector3(x, 0, 0), quat: new THREE.Quaternion(), armed: true, stores, flags: 0, gear: 0, burner: 0, throttle: 0, rotor: 0, ...o });
+  for (const phone of [false, true]) {
+    asked = 0;
+    const crafts = createCrafts({ scene: new THREE.Scene(), loader, phone }), k = { f16: kit('f16'), f4: kit('f4'), kaan: kit('kaan') }; for (const id in k) crafts.kits.set(id, k[id]);
+    const part = (kind, baked) => { const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 7); mesh.count = 0; k.f4.parts.push({ kind, baked, rotor: -1, casts: true, mesh, geometry: mesh.geometry, material: mesh.material }); };
+    part('tank', { station: '1', store: 'tank370' }); part('pod', { station: '4', unless: 'aim7' });
+    const hung = () => { const a = []; crafts.root.traverse((o) => { if (o.isInstancedMesh && o.visible && o.parent.visible && o.count && o.parent !== crafts.root) a.push([o.count, o.geometry.index.count, o.castShadow]); }); return a; };
+    const show = (...list) => crafts.update(0.016, list, camera, at, 720), ready = async (...list) => { for (let i = 0; i < 40; i++) { show(...list); await wait(5); } show(...list); };
+    show(one(1, 50, '')); await wait(20); assert.equal(asked, 0, 'nobody carries anything: its file is not asked for'); assert.equal(drawn(k.f16), 'body arms shut');
+    await ready(one(1, 50, load)); assert.equal(asked, 1);
+    assert.equal(drawn(k.f16), 'body shut', 'the load brings its own wingtip missiles');
+    assert.deepEqual(hung(), [[1, piecesOf('f16', { 1: 'aim120c', 9: 'aim120c' }).length * (phone ? 36 : 84), !phone]]);
+    show(one(1, 50, load), one(2, 300, load)); assert.deepEqual(hung().map((x) => x[0]), phone ? [2] : [1, 1]);
+    show(one(1, 300, load, { armed: false })); assert.deepEqual(hung(), [], 'put away'); assert.equal(drawn(k.f16), 'body shut');
+    await ready(one(1, 300, load), one(2, 320, other), one(3, 340, load)); assert.deepEqual(hung().map((x) => x[0]), [2, 1], 'one draw for each different load'); assert.equal(asked, 1, 'one file for all');
+    show(one(1, 300, '', { aircraft: 'f4' })); assert.match(drawn(k.f4), /tank pod$/, 'nothing chosen: as built');
+    show(one(1, 300, '4:aim7', { aircraft: 'f4' })); assert.ok(!/tank|pod/.test(drawn(k.f4)), 'its own tanks and pod go where the load has others');
+    await ready(one(1, 300, '4:gokdogan', { aircraft: 'kaan' })); assert.deepEqual(hung(), [], 'inside its body');
+    for (let i = 0; i < 12; i++) await ready(one(1, 300, `1:aim120c${i & 1 ? ',2:aim9x' : ''}${i & 2 ? ',3:aim120c' : ''}${i & 4 ? ',7:aim120c' : ''}${i & 8 ? ',9:aim120c' : ''}`));
+    let groups = 0; for (const o of crafts.root.children) if (o.isGroup) groups++; assert.ok(groups <= MAX_PLAYERS, `${groups} loads kept`);
+    crafts.dispose();
+  }
+}
 // ---- the line: a full one is not filled further, one that no longer answers is taken for dead and opened again
 {
   const socks = [];
@@ -132,11 +162,12 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
   const entered = c.enter({ room: 'x', name: 'Ada', aircraft: 'f16', mode: 'unarmed' }); await wait(5);
   socks[0].say({ type: 'welcome', room: 'x', slot: 0, token: 'k', map: 'ist', night: false, spawn: 's', players: [person(0)] }); await entered;
   assert.equal(c.send(state), true); assert.equal(socks[0].sent.at(-1).length, 1 + RECORD);
+  c.setStores(''); assert.equal(socks[0].sent.length, 2, 'nothing carried: nothing said'); c.setStores('1:aim120c'); assert.deepEqual(JSON.parse(socks[0].sent.at(-1)), { type: 'stores', stores: '1:aim120c' });
   socks[0].bufferedAmount = 20 * RECORD; assert.equal(c.send(state), false, 'left out, not queued'); socks[0].bufferedAmount = 0;
   for (let i = 0; i < 3; i++) pulse(); socks[0].say({ type: 'players', players: [person(0)] }); for (let i = 0; i < 4; i++) pulse();
   assert.equal(c.link, 'on', 'every word from the server counts as an answer');
   pulse(); assert.equal(c.link, 'off'); assert.equal(c.send(state), false);
-  await wait(400); assert.equal(socks.length, 2); assert.equal(JSON.parse(socks[1].sent[0]).token, 'k', 'back into its own place');
+  await wait(400); assert.equal(socks.length, 2); assert.equal(JSON.parse(socks[1].sent[0]).token, 'k', 'back into its own place'); assert.equal(JSON.parse(socks[1].sent[0]).stores, '1:aim120c', 'with what it carries');
   c.leave(); assert.deepEqual(links, ['on', 'off', 'over']);
 }
 // ---- the rest of the game: no jumps in time in a room, the room is told when the page goes, whatever else happens then
@@ -150,6 +181,18 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
   assert.match(main, /delete choice\.online;/, 'the open line is no part of the saved choice');
   assert.match(main, /try \{ resetFlight\(\); \} finally \{ placeAt = null; \}/, 'the next reset is at the start again');
   assert.match(main, /const still = [^\n]*!state\.online\?\.moving/); assert.match(main, /let moving = [\s\S]{0,500}state\.online\?\.moving && !state\.paused/, 'somebody moving near by keeps the picture and the shadows going');
+}
+{      // the own aircraft in a room: only an armed one takes the chosen load, and it can be put away
+  const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+  assert.match(main, /stores: plan \|\| choice\.duel \|\| !armed \? ''/);
+  const from = main.indexOf('dress: (armed) => {'), text = main.slice(from + 7, main.indexOf('\n      } });', from) + 8);
+  const painted = [], load = { visible: true, userData: {} }, rig = { object: { getObjectByName: (n) => (n === 'stores_lod' ? load : null) } };
+  for (const stores of [null, {}]) {
+    const state = { rig, stores, bare: true, livery: null }, dress = new Function('state', 'applyLivery', `return ${text};`)(state, (r, l, { bare }) => { if (r) painted.push(bare); });
+    dress(true); assert.equal(load.visible, true); assert.equal(state.bare, !!stores, 'the F-16\'s own missiles only where no load was chosen');
+    dress(false); assert.equal(load.visible, false); assert.equal(state.bare, true); dress(true); assert.equal(load.visible, true);
+  }
+  assert.deepEqual(painted, [false, true, false]);
 }
 console.log('online-flight ok');
 process.exit(0);      // (the clients' pings)
