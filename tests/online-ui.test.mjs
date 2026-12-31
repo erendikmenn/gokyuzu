@@ -39,6 +39,14 @@ assert.deepEqual(q('.gkol-modes').children.map((b) => b.textContent), ['Silahsı
 q('input').value = 'Işıl'; q('.gkol-modes').children[2].onclick(); assert.match(text(), /Haritada görünmezsin/); press(); await settle();
 assert.deepEqual([sent[0].name, sent[0].mode, sent[0].aircraft, sent[0].create], ['Işıl', 'ghost', 'f16', { map: 'ist', night: false, spawn: 'x' }]);
 let client = await r; assert.equal(client.room, ROOM); assert.equal(win(), null); client.leave(); await settle();
+// a key pressed beside the fields stays with the window (the game's Tab leaves for the menu); given back when it closes
+{
+  const keys = new Set(), { addEventListener: on, removeEventListener: off } = globalThis;
+  globalThis.addEventListener = (t, f, capture) => { if (t === 'keydown' && capture) keys.add(f); }; globalThis.removeEventListener = (t, f) => { keys.delete(f); };
+  r = openRoom(start); let kept = 0; const key = (target) => { for (const f of keys) f({ target, stopImmediatePropagation() { kept++; } }); };
+  key(document.body); assert.equal(kept, 1, 'Tab with nothing focused does not leave for the menu'); key(q('input')); assert.equal(kept, 1);
+  q('.gkol-x').onclick(); assert.equal(await r, null); assert.equal(keys.size, 0); Object.assign(globalThis, { addEventListener: on, removeEventListener: off });
+}
 r = openRoom({ ...start, map: 'world' }); assert.match(bad(), /Dünya haritasında online uçuş henüz yok/); press(); assert.equal(await r, null); assert.deepEqual(sent, []);
 // the server says no: told at the button, the window stays; closed while it connects: the place is given back
 r = openRoom(start); refuse = 'busy'; press(); await settle(); assert.equal(bad(), whyText('busy')); assert.equal(q('.gkol-go').disabled, false); refuse = null;

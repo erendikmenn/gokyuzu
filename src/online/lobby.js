@@ -82,8 +82,10 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter 
   document.body.append(dialog);
   return new Promise((done) => {
     let busy = false, over = false;
-    const finish = (r) => { if (over) return; over = true; dialog.close(); dialog.remove(); done(r); };
-    for (const t of ['keydown', 'keyup']) dialog.addEventListener(t, (e) => e.stopPropagation());
+    // (a key pressed while nothing has the focus, after a click on the text or past the last button: not the game's, whose Tab leaves for the menu)
+    const beside = (e) => { if (!dialog.contains(e.target)) e.stopImmediatePropagation(); };
+    const finish = (r) => { if (over) return; over = true; for (const t of ['keydown', 'keyup']) removeEventListener(t, beside, true); dialog.close(); dialog.remove(); done(r); };
+    for (const t of ['keydown', 'keyup']) { dialog.addEventListener(t, (e) => e.stopPropagation()); addEventListener(t, beside, true); }
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     close.onclick = () => finish(null);
     form.onsubmit = async (e) => {
