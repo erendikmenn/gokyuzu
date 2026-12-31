@@ -135,7 +135,7 @@ export function marbleChurch(m) {
 
 // The tower with its winding stair is at +Z.
 export function ourSaviour(m) {
-  const {box,beam,face,detail,night}=m, gold=gilt(m), brick=0x8d5b48, edge=0xbfb29c, roof=0x3d3f42, black=0x34393a, rail=0xe2b03c;
+  const {box,face,detail,night}=m, gold=gilt(m), brick=0x8d5b48, edge=0xbfb29c, roof=0x3d3f42, black=0x34393a, rail=0xe2b03c;
   wash(m,[dark,roof,black],.6,0xffdcb0,.003);
   const parts=[[17.8,49],[48,17.6],[32.8,32.4]];
   for(const [w,d] of parts) {

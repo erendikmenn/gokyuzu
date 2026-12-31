@@ -32,6 +32,8 @@ import { budaCastle, chainBridge, hungarianParliament, matthiasChurch, stephenBa
 import { nationalStadium, palaceOfCulture, warsawRoyalCastle } from './landmark-warsaw.js';
 import { christiansborg, marbleChurch, ourSaviour, rosenborg } from './landmark-copenhagen.js';
 import { riddarholmenChurch, stockholmCityHall, stockholmGlobe, stockholmPalace } from './landmark-stockholm.js';
+import { bolshoi, christSaviour, moscowUniversity, ostankino, saintBasil } from './landmark-moscow.js';
+import { kremlinCathedrals, kremlinWall } from './landmark-kremlin.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -792,6 +794,7 @@ const build = {
   'palace-of-culture': palaceOfCulture, 'warsaw-royal-castle': warsawRoyalCastle, 'national-stadium-warsaw': nationalStadium,
   christiansborg, 'marble-church-copenhagen': marbleChurch, 'our-saviour-copenhagen': ourSaviour, rosenborg,
   'stockholm-city-hall': stockholmCityHall, 'stockholm-palace': stockholmPalace, 'riddarholmen-church': riddarholmenChurch, 'stockholm-globe': stockholmGlobe,
+  'saint-basil': saintBasil, 'kremlin-wall': kremlinWall, 'kremlin-cathedrals': kremlinCathedrals, 'christ-the-saviour': christSaviour, bolshoi, 'moscow-university': moscowUniversity, ostankino,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,

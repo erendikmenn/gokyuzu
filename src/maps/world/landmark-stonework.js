@@ -83,8 +83,8 @@ export function ridged(m,x,z,len,w,y,rise,axis,roof,{a=0,b=0,end}={}) {
 export function range(m,a,b,w,y,top,rise,col,roof,{hips=[0,0],only=sides,ends=true,cornice,out=.5,bay=4.4,rows=[],...style}={}) {
   const l=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l,h=w/2;
   const at=(t,o,v)=>[a[0]+dx*t-dz*o,v,a[1]+dz*t+dx*o],ring=(o,v)=>[at(-o,h+o,v),at(l+o,h+o,v),at(l+o,-h-o,v),at(-o,-h-o,v)];
-  m.skin(ring(0,y),ring(0,top),col);
-  if(cornice)m.skin(ring(out,top-.8),ring(out,top+.1),cornice);
+  m.skin(ring(0,y),ring(0,top+.1),col,false);
+  if(cornice)m.skin(ring(out,top-.8),ring(out,top+.1),cornice,false);
   const e=cornice?out:.2,v=top+.1,A=at(hips[0]-(hips[0]?e:0),0,v+rise),B=at(l-hips[1]+(hips[1]?e:0),0,v+rise),[p,q,r,s]=ring(e,v);
   if(rise) {
     m.face(roof,p,q,B,A);m.face(roof,r,s,A,B);

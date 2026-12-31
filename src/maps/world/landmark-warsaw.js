@@ -1,6 +1,6 @@
 // Warsaw: Palace of Culture and Science, Royal Castle, National Stadium.
 // Axes and heights: docs/map/world-landmarks.md.
-import { block, column, figure, gilt, glow, hip, lathe, oval, pane, panel, range, ridged, sides, spire, tau, wall, walls, wash } from './landmark-stonework.js';
+import { block, column, figure, gilt, glow, hip, lathe, pane, panel, range, sides, spire, tau, wall, walls, wash } from './landmark-stonework.js';
 import { dial } from './landmark-classical.js';
 
 const dark=0x2d3035;

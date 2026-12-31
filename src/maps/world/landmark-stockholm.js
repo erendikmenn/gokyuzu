@@ -184,7 +184,7 @@ export function riddarholmenChurch(m) {
 
 // The largest spherical building: 110 m across, 85 m high.
 export function stockholmGlobe(m) {
-  const {box,beam,face,detail,night}=m, R=55, cy=30, white=night?glow(0xb9cfe4):0xe9ecee, seam=night?glow(0x7f98b4):0xc3cad0, glass=night?glow(0xf3d9a0):0x54666f, base=0xa9adb0;
+  const {beam,face,detail,night}=m, R=55, cy=30, white=night?glow(0xb9cfe4):0xe9ecee, seam=night?glow(0x7f98b4):0xc3cad0, glass=night?glow(0xf3d9a0):0x54666f, base=0xa9adb0;
   wash(m,[dark],.5,0xd8e4ff,.004);
   const n=detail?64:24,rows=detail?24:9,lo=-Math.asin((cy+4)/R);
   const at=(i,j)=>{const b=lo+(Math.PI/2-lo)*j/rows,a=i*tau/n;return [R*Math.cos(b)*Math.sin(a),cy+R*Math.sin(b),R*Math.cos(b)*Math.cos(a)];};
