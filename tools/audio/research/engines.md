@@ -122,7 +122,7 @@ have tones where the F-16 speaks. These now follow the setting of the voices in 
 the critical ones, none with voices off.
 
 **Open.** The 401 Hz line of the F-16's cockpit may be its 400 Hz electrical supply, which would not follow the engine as the game's does; one recording at one power
-cannot tell. A browser that cannot play AAC gets the pack's WAV files; the pack has no `cabin` loop, so there the jets' cockpits are nearly silent.
+cannot tell. A browser that cannot play AAC gets the pack's WAV files, so the old loops, and only the `cabin` of the new ones (section 6).
 
 ## 6. Where the loops live
 

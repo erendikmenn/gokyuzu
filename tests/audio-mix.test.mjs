@@ -40,6 +40,7 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   assert.equal(cabin(), out, 'outside nothing gives way');
   f.warnings = {}; for (let i = 0; i < 160; i++) tick(a, f);
   a.play('apDisconnect'); await wait(5);
+  tick(a, f); assert.ok(cabin() < 0.95 * quiet && cabin() > 0.7 * quiet, 'it gives way gently, not at once');
   for (let i = 0; i < 12; i++) tick(a, f);
   assert.ok(a.debug().apd && cabin() < 0.7 * quiet, 'room for the autopilot warning too');
   for (let i = 0; i < 160; i++) tick(a, f);

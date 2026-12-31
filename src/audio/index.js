@@ -1750,7 +1750,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         setP(em, 'px', pn.positionX, vC.x, 0.02); setP(em, 'py', pn.positionY, vC.y, 0.02); setP(em, 'pz', pn.positionZ, vC.z, 0.02);
       } else pn.setPosition(vC.x, vC.y, vC.z);
       // the cone has swept over the listener: a boom. Only for a camera that stands, in this frame and in the one before: one that
-      // rides along, is turned round the aircraft or put elsewhere goes through the cone by itself. One that slows down to Mach 1 has no cone left to sweep over anybody
+      // rides along, is turned round the aircraft or put elsewhere goes through the cone by itself. One that slows below
+      // Mach 1 on the way is silent (its last wave front would still come, up to a second or so before the jet: left out)
       if (em.name === 'air' && mach > 1 && inside && em.ahead && I.stands && now - I.boomT > 4) { I.boomT = now; playBoom(I, em); }
       em.inside = inside; em.ahead = I.stands && !inside;
       setP(em, 'cone', em.cone.gain, inside ? 1 : 0, inside ? 0.01 : 0.05);

@@ -49,6 +49,12 @@ for (const mach of [1.1, 1.5]) {      // ---- the game's fly-by view: one boom f
 { // ---- near Mach 1 in rough air on the way to a camera that stands: only the pass is heard
   const s = await scene(30, 4500); s.cam.setMode('chase'); await s.fly(12, (t) => 1 + 0.02 * Math.sin(t * 1.3), () => new Vector3(300, 1400, 0)); assert.equal(s.booms(), 0, 'not there yet');
 }
+for (const [up, n] of [[2000, 1], [5000, 0]]) {      // ---- Mach 1 seen from above, by a camera that rides along: heard up to 3 km away
+  const s = await scene(30); await s.fly(6, (t) => 0.9 + t * 0.04, (jet) => new Vector3(jet.x, jet.y + up, jet.z)); assert.equal(s.booms(), n, `${up} m above`);
+}
+{ // ---- the edge of the cone trembles over a camera far beside the track: one boom, not one for every gust
+  const s = await scene(30, 1500); s.cam.setMode('chase'); await s.fly(20, (t) => 1.015 + 0.02 * Math.sin(t * 3), () => new Vector3(4000, 1400, 0)); assert.equal(s.booms(), 1, 'rough air, 4 km aside');
+}
 { // ---- Mach 1 in a view that rides along: one boom, not one for every gust, and another after it was slower
   const s = await scene(30); s.cam.setMode('chase');
   await s.fly(60, (t) => Math.min(1, 0.93 + t * 0.02) + 0.02 * Math.sin(t)); assert.equal(s.booms(), 1);
