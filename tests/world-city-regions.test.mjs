@@ -93,6 +93,11 @@ for(const [id,...places] of [
   for(const [name,lat,lon] of places)assert.equal(at(lat,lon),id,name);
 
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
+// The outlines of neighbours only touch: after a flight the set of the last
+// country does not stay over the cities of the next.
+for(const [name,lat,lon] of [['Toronto',43.65,-79.38],['Ottawa',45.42,-75.7],['Montréal',45.5,-73.57],['Vancouver',49.28,-123.12],['Winnipeg',49.9,-97.14],['New York',40.75,-73.99],['Boston',42.36,-71.06],['Washington',38.9,-77.03],['Philadelphia',39.95,-75.16],
+  ['Miami',25.77,-80.19],['Orlando',28.54,-81.38],['Los Angeles',34.05,-118.25],['Las Vegas',36.17,-115.14],['Chicago',41.88,-87.63],['Atlanta',33.75,-84.39],['Seattle',47.61,-122.33],['Denver',39.74,-104.99]])
+  for(const r of regions)assert.equal(leftRegion(r.id,lat,lon),r.id!==at(lat,lon),r.id+' over '+name);
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
 
 const rnd=n=>{n=Math.imul(n^(n>>>15),0x2c1b3c6d);n=Math.imul(n^(n>>>12),0x297a2d39);return (n^(n>>>15))>>>0;};
