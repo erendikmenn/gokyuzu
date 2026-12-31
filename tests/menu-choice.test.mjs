@@ -8,7 +8,8 @@ const page = setupPage({ store: { 'gokyuzu.onboarded': '1' } }), P = SmallNode.p
 P.replaceChildren = function (...a) { this.textContent = ''; this.append(...a); };
 P.replaceWith = function (n) { this.parentNode.insertBefore(n, this); this.remove(); };
 P.toggleAttribute = function (k, on) { if (on) this.setAttribute(k, ''); else this.removeAttribute(k); };
-P.showModal = function () { this.open = true; }; P.close = function () { this.open = false; this.dispatchEvent?.(new Event('close')); };
+let stays = false;   // (the random players leave the page of the stores at once: behind an open one the menu cannot be used)
+P.showModal = function () { this.open = true; if (!stays) queueMicrotask(() => this.close()); }; P.close = function () { this.open = false; this.dispatchEvent?.(new Event('close')); };
 P.scrollTo = () => {}; P.getContext = () => new Proxy({}, { get: () => () => ({ width: 1, data: [], addColorStop() {} }), set: () => true });
 Object.defineProperty(P, 'content', { get() { return this; }, configurable: true });
 // <select>: its value is that of the marked option, and only one that is there
@@ -110,6 +111,37 @@ for (let seed = 1; seed <= 90; seed++) {
 }
 check(`90 players, ${steps} choices, ${again} next visits: what is marked is what flies`, !wrong.size && again === 90, [...wrong].slice(0, 9).map(([k, v]) => `\n      ${k}  (${v})`).join(''));
 check('on all three maps, with every way to choose', Object.values(flown).every((n) => n > 8) && ['card', 'spawn', 'map', 'tod', 'set', 'paint', 'key', 'city', 'to', 'swap'].every((k) => did[k] > 20), JSON.stringify(flown));
+// What hangs under the wings: the row, the page it opens (src/ui/loadout.js) and what "Uç" takes along. While that page is open the menu's keys rest.
+{
+  while (localStorage.length) localStorage.removeItem(localStorage.key(0)); localStorage.setItem('gokyuzu.onboarded', '1');
+  page.window.matchMedia = globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
+  let g = await open('sf'); stays = true;
+  const card = async (id) => { g.box.querySelectorAll('.gkm-card').find((c) => c.dataset.id === id).click(); await sleep(6); };
+  const row = () => g.box.querySelectorAll('.gkm-set').find((n) => n.dataset.set === 'stores'), button = () => row().querySelector('button');
+  const boxes = () => document.body.querySelectorAll('dialog'), press = (name) => boxes()[0].querySelectorAll('button').find((b) => b.textContent === name).click();
+  const until = async (f) => { for (let i = 0; i < 300 && !f(); i++) await sleep(5); };
+  const at = () => { const s = g.shown(); return `${s.aircraft} ${s.spawn}`; };
+  await card('f16');
+  check('a display team’s paint carries nothing, and the row says so', !row().hidden && button().disabled && button().textContent === 'Bu boyada takılmaz', button().textContent);
+  g.box.querySelectorAll('.gkm-paint button').find((b) => b.getAttribute('aria-label') === 'Standart').click();
+  check('the standard paint does', !button().disabled && button().textContent === 'Temiz ›', button().textContent);
+  const rows = []; for (const a of AIRCRAFT) { await card(a.id); if (!row().hidden) rows.push(a.id); }
+  check('only the F-16, F-4 and KAAN have the row', rows.sort().join() === 'f16,f4,kaan', rows.join());
+  await card('f4');
+  button().click(); button().click(); await until(() => boxes().length); await sleep(20);
+  check('two quick presses open one page', boxes().length === 1, String(boxes().length));
+  const before = at(), pick = boxes()[0].querySelectorAll('select')[1];
+  for (const k of ['ArrowDown', 'ArrowUp', 'ArrowRight', 'Digit3', 'Numpad5']) { g.key(k, pick); if (at() !== before) break; }
+  g.key('ArrowRight'); g.key('Enter'); await sleep(5);
+  check('keys on the open page change nothing behind it and do not start the flight', at() === before && !g.choice, `${before} → ${at()} ${g.choice ? 'flying' : ''}`);
+  press('SOM'); press('Tak'); await sleep(5);
+  check('what was taken is on the row, and the menu’s keys work again', !boxes().length && button().textContent === 'SOM ›' && button().getAttribute('aria-label') === 'Mühimmat: SOM' && !shared.modalOpen, button().textContent);
+  await card('kaan'); check('each aircraft keeps its own load', button().textContent === 'Temiz ›', button().textContent);
+  await card('f4'); g.key('Enter'); await sleep(5);
+  check('"Uç" takes the load along', g.choice?.stores === 'som', JSON.stringify(g.choice));
+  g = await open('sf'); await card('f4'); await until(() => button().textContent === 'SOM ›');
+  check('the next visit has it still', button().textContent === 'SOM ›', button().textContent); stays = false;
+}
 // Opening an old world choice and switching to a helicopter and back
 // must use the same filtered list as clicking "Uç".
 {

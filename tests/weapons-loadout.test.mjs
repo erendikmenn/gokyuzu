@@ -9,7 +9,7 @@ P.close = function () { this.open = false; this.dispatchEvent(new Event('close')
 const { openLoadout, fits } = await import('../src/ui/loadout.js');
 const { loadAircraftDefinition } = await import('../src/aircraft/registry.js');
 const { PRESETS } = await import('../src/weapons/mounts.js');
-const { readLoad, writeLoad } = await import('../src/weapons/carry.js');
+const { flightLoad, readLoad, writeLoad } = await import('../src/weapons/carry.js');
 
 let failed = 0;
 const check = (ok, what, more = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok ? '' : ' ' + more}`); if (!ok) failed++; };
@@ -42,6 +42,15 @@ for (const id of ['f16', 'f4', 'kaan']) {
   d = open('f16', spec, '3:som');
   d.ok.click();
   check(await d.p === '3:som', 'a load on one side stays on one side');
+  d = open('f16', spec, '3:som');
+  const tick = all(d.box, 'input')[0]; tick.checked = true; tick.dispatchEvent(new Event('change')); d.ok.click();
+  check(await d.p === '3:som,7:som', '"İki kanat aynı" copies the left wing to the right one');
+  d = open('f16', spec, 'mk82');
+  const names = all(d.box, 'select').map((s) => s.getAttribute('aria-label')), f = flightLoad('f16', readLoad('f16', 'mk82')), digits = (n) => String(Math.round(n));
+  const sum = d.box.querySelector('.gkld-sum').textContent.replace(/[.,\s]/g, '');
+  check(['Sol kanat, istasyon 1', 'Sol kanat, istasyon 4', 'Sağ kanat, istasyon 6', 'Sağ kanat, istasyon 9'].every((n) => names.includes(n)), 'the stations are named by their wing', names.join());
+  check(sum.includes(`Kalkış:${digits(spec.mass.typical + f.mass + f.fuel)}kg/${digits(spec.mass.mtow)}kg`) && sum.includes(`yakıt:${digits(f.fuel)}kg`), 'the take-off weight has the stores and the fuel of their tanks', sum);
+  d.no.click(); await d.p;
   d = open('f16', spec, 'mk82');
   for (const s of all(d.box, 'select')) { s.value = ''; s.dispatchEvent(new Event('change')); }
   d.ok.click();

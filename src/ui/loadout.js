@@ -47,6 +47,7 @@ const CSS = `
 .gkld-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gkld-end .go { background: #ff6b3d; border-color: #ff6b3d; color: #1a0b04; font-weight: 700; }
 .gkld-end .go:disabled { opacity: .45; cursor: default; }
+@media (pointer: coarse) { .gkld button, .gkld select, .gkld-same { min-height: 44px; } }
 @media (max-width: 520px) { .gkld { padding: 14px 12px; } .gkld-wings { gap: 6px 8px; } .gkld label.st { grid-template-columns: 26px minmax(0, 1fr); gap: 5px; } .gkld select { font-size: 12.5px; padding: 6px 4px; } }
 `;
 
@@ -106,11 +107,11 @@ export function openLoadout({ aircraft, spec, text }) {
     el('span', null, sum, $t`Kalkış: ${kg(spec.mass.typical + loadMass(id, load) + loadFuel(id, load))} / ${kg(spec.mass.mtow)}`);
     el('span', null, sum, $t`Sürükleme: +%${Math.round(100 * loadDrag(id, load) / (spec.wingArea * (spec.aero.CD0Mach ? spec.aero.CD0Mach.y[0] : spec.aero.CD0)))}`);
     warn.textContent = over > 0 ? $t`${kg(over)} fazla: bu ağırlıkla kalkamaz` : bad.length ? $t`İstasyon ${bad[0].station}: buraya takılmaz`
-      : stations.some((s) => s.side && load[s.id] !== load[twin(s)?.id]) ? $t('Tek yana takılan yük uçağı yana yatırmaz.') : '';
+      : stations.some((s) => s.side && load[s.id] !== load[twin(s)?.id]) ? $t('Tek yana takılan yük uçağı yana yatırmaz.') : id === 'f4' && !now ? $t('Hiçbir şey seçmezsen üç boş tank takılı kalır.') : '';
     ok.disabled = over > 0 || bad.length > 0;
   }
   paint();
-  box.addEventListener('keydown', (e) => e.stopPropagation());   // (the menu's own keys stay outside; Esc closes the dialog by itself)
+  box.addEventListener('keydown', (e) => e.stopPropagation());   // (not on to the game; the menu listens before this and rests by shared.modalOpen; Esc closes the dialog by itself)
   return new Promise((resolve) => {
     let result = null;
     no.addEventListener('click', () => box.close());

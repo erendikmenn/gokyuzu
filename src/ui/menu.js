@@ -927,10 +927,17 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       }
     }
     const openStores = () => loadCode(() => import('./loadout.js')).then((m) => (loadMod = m)).catch(() => null);
+    let loadComing = false;
     loadBtn.addEventListener('click', async () => {
+      if (closed || shared.modalOpen || loadComing) return;
+      loadComing = true;   // (its code may take seconds: a second press opens no second page, and another window open by then stays alone)
       const a = currentAircraft(), [m, def] = await Promise.all([openStores(), loadAircraftDefinition(a.id).catch(() => null)]);
-      if (!m || !def || currentAircraft() !== a) return;
-      const text = await m.openLoadout({ aircraft: a, spec: def.spec, text: storesFor(a) });
+      loadComing = false;
+      if (closed || shared.modalOpen || currentAircraft() !== a) return;
+      if (!m || !def) { loadBtn.textContent = $t('Tekrar dene'); loadBtn.removeAttribute('aria-label'); return; }
+      shared.modalOpen = (shared.modalOpen || 0) + 1;   // (the menu's keys rest: arrows, digits and Enter are the page's)
+      let text = null;
+      try { text = await m.openLoadout({ aircraft: a, spec: def.spec, text: storesFor(a) }); } finally { shared.modalOpen = Math.max(0, (shared.modalOpen || 1) - 1); }
       if (text) { storageSet(storesKey(a), text); own.add(a.id); }
       paintStores();
     });

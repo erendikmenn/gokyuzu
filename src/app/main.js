@@ -345,7 +345,7 @@ function flightShortcuts() {
   const rows = [];
   if (state.refuel) rows.push(...state.refuel.shortcuts);
   if (ffc && ffc.panel) rows.push({ keys:'Enter', touch:$t('GÖREV'), label:$t('Serbest uçuş görevleri listesini aç veya kapat') });
-  if (state.def?.spec.load) rows.push({ keys: 'F6', label: $t('Kokpit ekranında takılı yükler / harita') });
+  if (state.def?.spec.load) rows.push({ keys: 'F6', label: $t('Kokpit ekranında takılı yükler: aç / kapat') });
   input.setExtraBindings(rows);
 }
 // the cockpit's stores page (src/avionics/stores-page.js), only while something is carried
@@ -353,6 +353,7 @@ addEventListener('keydown', (e) => {
   if (e.code !== 'F6' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !state.def?.spec.load || !state.readyAt) return;
   e.preventDefault();
   storesPage.on = !storesPage.on;
+  if (cameraRig.view !== 'cockpit') hud.showMessage(storesPage.on ? $t('Kokpit ekranında takılı yükler açıldı') : $t('Kokpit ekranında takılı yükler kapandı'), 3000);   // (from outside nothing else shows it)
 });
 
 function prepareRefuel() {
@@ -660,6 +661,7 @@ async function start() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) recorder.flush(); });
   }
   prepareRefuel();
+  flightShortcuts();
   if (gateStart) state.groundOps?.beginGate();
   else if (groundEnabled) prepareGround();
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
