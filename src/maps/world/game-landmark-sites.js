@@ -42,7 +42,7 @@ export const landmarkSites = [
   { id: 'london-eye', lon: -.1196748, lat: 51.50334, bearing: 277.3, bounds: [67,7], detailM: 2350,
     parts: [[0,10,32,4],[-12.6,36,2,4],[12.6,36,2,4],[0,52,10,6]] },
   { id: 'buckingham', lon: -.1419107, lat: 51.5013036, bearing: 236.55, bounds: [95,63,-50.4], detailM: 2100,
-    parts: [[0,109.5,20,10]] },
+    parts: [[0,109.5,20,10],[61.6,-115.5,8,16]] },
   { id: 'westminster', lon: -.12456, lat: 51.49945, bearing: 7.2, bounds: [52,134,8], detailM: 2600, sinkM: 3,
     parts: [[-68,-35,17,50],[-92,-73,14,12]] },
   { id: 'tower-bridge', lon: -.0753419, lat: 51.5055426, bearing: 22.65, bounds: [10.4,187,6], detailM: 2300,

@@ -60,6 +60,7 @@ for(const detail of [false,true]) {
   close(bp.hit([0,15,60],[0,0,-1]).z-bp.hit([0,15,-160],[0,0,1]).z,127.5,2,'depth over the garden bow');
   close(bp.hit([25,23.6,60],[0,0,-1]).z,9.8,.3,'parapet');
   assert.ok(bp.roof(25,4)<24,'leads behind the parapet');
+  if(detail)for(const s of [-1,1])close(bp.roof(s*27.1,109.5+.5),.9,.05,'rim of the basin');
   assert.equal(bp.roof(20,-40),undefined,'open quadrangle');
   assert.equal(bp.roof(-20,-40),undefined,'open quadrangle');
   assert.ok(bp.roof(0,-68)>22,'quadrangle portico');

@@ -53,7 +53,9 @@ function range(m,x,z,w,d,h,tone,base=true) {
   box(x,-5,z,w+.4,5.8,d+.4,tone.dim);
 }
 
-const four=[[1.4,3,1.35],[7.6,3.7,1.5,3],[13.1,2.7,1.45,1],[17.7,1.9,1.4]];
+// Ground floor, tall principal floor and second floor. The wall above
+// them is plain up to the cornice.
+const floors=[[1.4,3,1.35],[7.5,4.3,1.55,3],[14.5,3.1,1.45,1]];
 
 function eastRange(m) {
   const {box,detail,beam}=m, H=22.9;
@@ -62,9 +64,9 @@ function eastRange(m) {
   range(m,0,3,18.6,18.6,H+.7,front);
   const p=wall(0,9.8), q=wall(0,12.3), back=wall(0,-4,0,-1);
   for(const s of sides) {
-    windows(m,p,s>0?9.6:-40.2,s>0?40.2:-9.6,7,four,front);
+    windows(m,p,s>0?9.6:-40.2,s>0?40.2:-9.6,7,floors,front);
     const e=wall(s*47.05,11.5);
-    windows(m,e,-5.6,5.6,3,four,front);
+    windows(m,e,-5.6,5.6,3,floors,front);
     if(detail)for(const u of [-6.1,-2,2,6.1]) {
       panel(m,e,u,7,1.15,13.5,.32,pale);
       panel(m,e,u,19.6,1.6,.9,.42,ash);
@@ -73,15 +75,15 @@ function eastRange(m) {
     box(s*47.05,H,-3,9.5,2.4,9.5,portland);
     parapet(m,p,s*24.9,30.6,H,1.5,front);
     // Outer return walls continue around the forecourt pavilions.
-    windows(m,wall(s*53.75,0,s,0),-10.5,10.5,5,four,front);
-    windows(m,back,s>0?10:-39,s>0?39:-10,7,four,garden);
+    windows(m,wall(s*53.75,0,s,0),-10.5,10.5,5,floors,front);
+    windows(m,back,s>0?10:-39,s>0?39:-10,7,m.detail?floors:floors.slice(0,2),garden);
     parapet(m,back,s*25,30,H,1.5,garden);
     // Side carriage arches.
-    if(detail)m.arch(...p(s*24.9,0,.2),0,3.3,5.2,black,pale);
+    if(detail)m.arch(...p(s*24.9,0,.3),0,3.3,5.2,black,pale);
     else panel(m,p,s*24.9,0,3.2,5,.2,black);
   }
   // The royal balcony, below the central pediment.
-  windows(m,q,-6.1,6.1,3,four.slice(1),front);
+  windows(m,q,-6.1,6.1,3,floors.slice(1),front);
   for(const u of detail?[-8.4,-6.6,-2.05,2.05,6.6,8.4]:[-7.5,-2.05,2.05,7.5]) {
     if(detail)lathe(m,u,12.75,[[7,.72],[7.5,.62,pale],[19.2,.54,pale],[20.3,.85,ash]],7,false);
     else panel(m,q,u,7,1.1,13.3,.4,pale);
@@ -98,8 +100,8 @@ function eastRange(m) {
   box(0,H+.7,5.8,20.4,3.4,5.6,portland);
   box(0,H+4.1,5.8,21,.5,6.2,pale);
   if(detail) {
-    m.arch(...q(0,0,.2),0,3.7,5.7,black,pale);
-    for(const s of sides)m.arch(...q(s*5.2,0,.15),0,1.9,4.4,black,pale);
+    m.arch(...q(0,0,.3),0,3.7,5.7,black,pale);
+    for(const s of sides)m.arch(...q(s*5.2,0,.3),0,1.9,4.4,black,pale);
     // Chimney stacks along the inner edge of the roof.
     for(const x of [-34,-22,-12,12,22,34])box(x,H,-.6,3.2,2.9,1.7,portland,2.8,1.4);
   } else panel(m,q,0,0,3.6,5.4,.2,black);
@@ -126,12 +128,14 @@ function wings(m) {
     box(s*38.6,-3,-66.5,4.6,9,27,bath);
     const end=s>0?53.8:-52.1, mid=s>0?40.8:-39.7;
     range(m,mid,-93.5,Math.abs(end-mid)*2,26.6,18.6,garden);
-    const g=wall(mid,-106.8,0,-1);
-    windows(m,g,-10,10,5,three,garden);
-    parapet(m,g,0,24,18.6,1.35,garden);
-    windows(m,wall(end,-93.5,s,0),-12,12,5,three,garden);
+    const span=Math.abs(end-mid)*2-6.8, g=wall(mid-s*3.4,-106.8,0,-1);
+    windows(m,g,1-span/2,span/2-1,4,three,garden);
+    parapet(m,g,0,span,18.6,1.35,garden);
+    windows(m,wall(end,-89.4,s,0),-8.4,8.4,4,three,garden);
     // Low corner pavilions of the garden front.
-    range(m,end-s*3.1,-104,6.4,10.8,18.9,garden);
+    range(m,end-s*3,-104,6.8,10.8,20.3,garden);
+    windows(m,wall(end-s*3,-109.4,0,-1),-1.6,1.6,1,three,garden);
+    windows(m,wall(end+s*.4,-104,s,0),-3.6,3.6,2,three,garden);
   }
   // Service court and ballroom, on the southern side.
   range(m,-65,-67.4,36.6,14.8,17.2,garden);
@@ -200,6 +204,24 @@ function stateRooms(m) {
   if(detail)for(const s of sides)for(const z of [-80,-88,-98])box(s*15,H,z,2,3.2,4,bath,1.7,3.6);
 }
 
+// Low ranges around the palace: the pool pavilion beside the garden, the
+// kitchens on the southern side.
+function outbuildings(m) {
+  const {box,detail}=m;
+  for(const [x,z,w,d] of [[61.6,-115.5,13,31],[-57.4,-42,8.2,36],[-92.5,-68,19,14]]) {
+    box(x,-4,z,w,9.6,d,bath);
+    if(detail)box(x,5.6,z,w+.7,.7,d+.7,honey);
+    if(detail)box(x,6.3,z,w-1,.3,d-1,lead);
+    else box(x,5.6,z,w+.7,.7,d+.7,lead);
+  }
+  if(!detail)return;
+  for(const s of sides)windows(m,wall(61.6+s*6.5,-115.5,s,0),-14,14,8,[[.8,3.6,1.7]],garden);
+  windows(m,wall(61.6,-131,0,-1),-5,5,3,[[.8,3.6,1.7]],garden);
+  windows(m,wall(-61.5,-42,-1,0),-17,17,9,[[1.2,2.8,1.3]],garden);
+  windows(m,wall(-92.5,-61,0,1),-8.5,8.5,5,[[1.2,2.8,1.3]],garden);
+  windows(m,wall(-102,-68,-1,0),-6,6,3,[[1.2,2.8,1.3]],garden);
+}
+
 // Single-storey colonnades screening the gardens on both sides of the yard.
 function screens(m) {
   const {box,detail}=m;
@@ -220,41 +242,93 @@ function screens(m) {
 
 function memorial(m) {
   const {box,beam,detail}=m, z=109.5, n=detail?28:9;
-  lathe(m,0,z,!detail?[[-3,9],[1.5,8.6,ash],[1.55,6.2,pale],[7.2,5,marble],[7.75,3,ash]]:[[-3,9],[.7,9,ash],[.75,8.2,pale],[1.5,8.2,marble],[1.55,6.2,pale],[3.2,5.4,marble],[6.6,4.9,marble],[7.2,5.4,ash],[7.7,5.4,pale],[7.75,3,ash]],n,false);
-  for(const s of sides)box(s*16.6,-2,z,3,3.6,9,marble);
-  box(0,7.7,z,4.8,1.4,4.8,marble);
-  box(0,9.1,z,4.1,8.4,4.1,marble,3.6,3.6);
-  box(0,17.4,z,4.9,.9,4.9,pale);
-  box(0,18.3,z,3.4,1.1,3.4,marble,2,2);
+  const angle=(r,a,y)=>[r*Math.sin(a),y,z+r*Math.cos(a)];
+  // Round podium between the two basins, then the tall drum.
+  lathe(m,0,z,!detail?[[-3,15],[1.3,15,pale],[1.35,8.4,ash],[2.1,6.2,pale],[7.2,5,marble],[7.75,3,ash]]:
+    [[-3,15.2],[.3,15.2,ash],[.35,14.9,pale],[1,14.9,marble],[1.3,15.2,pale],[1.35,8.8,ash],[1.8,8.8,marble],[1.85,8.1,pale],[2.4,8.1,marble],[2.45,6.2,pale],
+      [3.6,5.4,marble],[6.6,4.9,marble],[7.2,5.4,ash],[7.7,5.4,pale],[7.75,3,ash]],n,false);
+  for(const s of sides) {
+    if(!detail)continue;
+    box(s*17.6,-2,z,3.4,4.6,7,marble,2.6,6.2);
+    for(const v of [-1.7,1.7])lathe(m,s*17.6,z+v,[[2.6,1.1],[3.9,.75,marble],[4.6,.3,pale],[5.1,.3,marble],[5.3,.05,pale]],6,false);
+    // Flights of steps towards The Mall and the palace.
+    for(let i=0;i<4;i++)box(0,-2,z+s*(15.4+i*.7),10,3.2-i*.32,.72,i%2?ash:pale);
+  }
+  box(0,7.7,z,4.8,1.2,4.8,marble);
+  box(0,8.9,z,4.1,6.5,4.1,marble,3.6,3.6);
+  box(0,15.4,z,4.9,.8,4.9,pale);
+  box(0,16.2,z,3.6,.9,3.6,marble,2.4,2.4);
   // Queen Victoria faces The Mall. Truth, Justice and Charity share the plinth.
   for(let i=0;i<4;i++) {
-    const a=i*tau/4,s=Math.sin(a),c=Math.cos(a), at=(u,y,d)=>[c*u+s*d,y,z-s*u+c*d];
-    if(detail)m.arch(...at(0,11.4,2.05),a,2.5,4.4,shade,pale);
+    const a=i*tau/4,s=Math.round(Math.sin(a)),c=Math.round(Math.cos(a)), at=(u,y,d)=>[c*u+s*d,y,z-s*u+c*d];
+    if(detail)m.arch(...at(0,9.9,2.08),a,2.6,4.5,shade,pale);
     const [x,,v]=at(0,0,3);
     if(!detail) {
       m.tower(x,7.7,v,1.4,6.4,.4,marble,5);
       continue;
     }
-    lathe(m,x,v,[[7.7,1.5],[10.6,1.15,marble],[12.4,.75,pale],[13.2,.85,marble],[13.6,.32,pale],[14.3,.3,marble]],8,false);
-    const b=a+tau/8;
-    lathe(m,3.5*Math.sin(b),z+3.5*Math.cos(b),[[7.7,1],[9.9,.7,pale],[11,.6,marble],[11.7,.22,pale]],6,false);
-    // Marble prows on the diagonals of the basin.
-    const [e,,f]=[6.9*Math.sin(b),0,z+6.9*Math.cos(b)];
-    lathe(m,e,f,[[1.5,1.4],[3.4,1.5,marble],[5,.5,pale]],7,false);
+    // Throne, lap, body and head, with two standing figures beside them.
+    const block=(u,y,d,w,h,e,col,top=1)=>{
+      const p=at(u,y,d), X=c?w:e, Z=c?e:w;
+      box(p[0],y,p[2],X,h,Z,col,X*top,Z*top);
+    };
+    block(0,7.7,3,3.3,1.7,2.4,marble,.92);
+    block(0,9.4,3.1,1.8,1.5,1.7,pale,.8);
+    block(0,9.4,2.2,2,3.4,.7,marble,.8);
+    const [e,,f]=at(0,0,2.75);
+    lathe(m,e,f,[[10.6,.95],[12.1,.72,marble],[12.6,.3,pale],[12.9,.42,marble],[13.4,.4,marble],[13.7,.08,pale]],8,false);
+    for(const u of sides) {
+      const [g,,h]=at(u*1.75,0,2.7);
+      lathe(m,g,h,[[7.7,.85],[9.9,.55,pale],[10.9,.5,marble],[11.2,.2,pale],[11.5,.28,marble],[11.9,.05,marble]],6,false);
+    }
+    const b=a+tau/8, p=angle(4.3,b,0), q=angle(7,b,0);
+    lathe(m,p[0],p[2],[[7.7,.8],[9.5,.55,pale],[10.2,.2,pale],[10.7,.05,marble]],5,false);
+    // Marble prows on the diagonals of the drum.
+    lathe(m,q[0],q[2],[[2.4,1.4],[3.6,1.5,marble],[5.2,.5,pale],[5.8,.1,marble]],7,false);
   }
-  // Winged Victory with Constancy and Courage, in gilt bronze.
-  lathe(m,0,z,[[19.3,1.5],[20.1,1.25,gold],[20.4,.75,gold]],8,false);
-  for(const s of sides)m.tower(s*.95,19.5,z+.3,.55,1.9,.22,gold,6);
-  lathe(m,0,z,[[20.3,.75],[22,.42,gold],[23.1,.52,gold],[23.6,.2,gold],[24.3,.22,gold]],7,false);
-  for(const s of sides)m.face(gold,[s*.25,22.7,z-.2],[s*1.9,24.2,z-.7],[s*1.5,22.3,z-.6],[s*.4,21.5,z-.2]);
-  beam([.35,23.2,z],[.75,25.1,z+.25],.14,gold);
+  // Winged Victory with Constancy and Courage, in gilt bronze, 8 m high.
+  const up=y=>17.1+(y-19.3)*1.4;
+  const body=(x,v,rings,k)=>lathe(m,x,v,rings.filter((_,i)=>detail||!(i%2)||i===rings.length-1).map(([y,r])=>[up(y),r*1.4,gold]),detail?k:4,false);
+  body(0,z,[[19.3,1.4],[20.1,1.15],[20.4,.7]],8);
+  for(const s of sides) {
+    body(s*1.35,z+.5,[[19.4,.6],[20.5,.42],[21,.16],[21.4,.2],[21.6,.04]],6);
+    const wing=[[s*.3,up(22.7),z-.3],[s*1.7,up(24.1),z-1.2],[s*2.7,up(23.6),z-1.1],[s*1.7,up(21.4),z-.6]];
+    m.face(gold,...(s>0?wing:wing.toReversed()));
+    if(detail)m.face(gold,...(s>0?wing.toReversed():wing).map(([x,y,v])=>[x,y,v-.12]));
+  }
+  body(0,z,[[20.3,.75],[21.2,.5],[22,.38],[22.6,.46],[23.1,.4],[23.3,.15],[23.7,.21],[24,.05]],7);
+  beam([.5,up(22.9),z],[1.05,up(25),z+.35],.18,gold);
+}
+
+// Marble rims around the two basins, with a pier at either end. They follow
+// the slope of the square.
+function rims(m) {
+  const {box}=m, z=109.5, k=14, from=.38, turn=(Math.PI-2*from)/k;
+  const angle=(r,a,y)=>[r*Math.sin(a),y,z+r*Math.cos(a)];
+  for(const s of sides) {
+    for(let i=0;i<k;i++) {
+      const a=s*(from+i*turn), b=s*(from+(i+1)*turn);
+      const strip=(r,y,R,Y,col)=>{
+        const q=[angle(r,a,y),angle(r,b,y),angle(R,b,Y),angle(R,a,Y)];
+        m.face(col,...(s>0?q:q.reverse()));
+      };
+      strip(27.6,-2,27.6,.9,marble);
+      strip(27.6,.9,26.7,.9,pale);
+      strip(26.7,.9,26.7,-2,ash);
+    }
+    for(const a of [from,Math.PI-from])for(const r of [17,27.1]) {
+      const p=angle(r,s*a,0);
+      box(p[0],-2,p[2],2,4,2,marble);
+      box(p[0],2,p[2],2.4,.5,2.4,pale);
+    }
+  }
 }
 
 export function buckingham(m) {
   // White lamps along the forecourt and round the memorial.
   m.floodlight(0xffe3b8,(code,x,y,z)=>{
     if(code===glass||code===black||code===lead)return .03;
-    if(z>80)return .95;
+    if(z>80)return Math.hypot(x,z-109.5)<9?.95:.4;
     if(z>-8)return .34+.4*Math.max(0,1-Math.max(0,y)/34);
     return .2;
   });
@@ -262,5 +336,7 @@ export function buckingham(m) {
   wings(m);
   stateRooms(m);
   screens(m);
+  outbuildings(m);
   m.footing(()=>memorial(m),0,109.5);
+  if(m.detail)m.drape(()=>rims(m));
 }
