@@ -96,6 +96,7 @@ assert.deepEqual(readdirSync(dir).filter(f=>f.endsWith('.bin')).sort(),
   [...byBlob.keys()].map(h=>h+'.bin').sort(),'Blocks without a page. Build into a clean folder');
 const merged = JSON.parse(readFileSync(join(dir,'map.json')));
 for(const [key,row] of Object.entries(existing))assert.deepEqual(merged[key],row,key);
+assert.ok(report.pages,'No pages to check');
 assert.equal(Object.keys(merged).length,Object.keys(existing).length+report.pages);
 for(const key of Object.keys(pages))assert.deepEqual(merged[key],pages[key],key);
 writeFileSync(join(dir,'geometry.csv'),rows.join('\n')+'\n');

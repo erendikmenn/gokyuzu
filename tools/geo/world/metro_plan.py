@@ -77,7 +77,7 @@ def plan(areas, fields):
         tiles = around(area['lat'], area['lon'], area['km'])
         for code in area.get('airports', ()):
             if code not in fields:
-                raise ValueError('Unknown airport '+code)
+                raise ValueError('Unknown airport or no located runway: '+code)
             tiles |= approaches(fields[code])
         x, y = cp.grid(area['lat'], area['lon'])
         def rank(t):
