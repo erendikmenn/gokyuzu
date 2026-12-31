@@ -1,5 +1,5 @@
-// Checks every landmark of Berlin, Amsterdam, Brussels and Prague has to
-// pass, in both levels of detail: height, triangle budget, faces, lighting.
+// Checks the landmarks of Berlin, Amsterdam, Brussels and Prague and those
+// from Vienna to Moscow have to pass, in both levels of detail: height, triangle budget, faces, lighting.
 import assert from 'node:assert/strict';
 import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
