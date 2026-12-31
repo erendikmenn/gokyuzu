@@ -242,7 +242,19 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
     assert.ok(new Set(blocks.map(h=>Math.round(2*h))).size>5);
     assert.ok(tall(lat,lon,{cx:900}).some(h=>h>most),'only inside the district');
   }
-  assert.ok(regions.filter(r=>/^(italy|france|uk)$/.test(r.id)).every(r=>r.quarters.every(q=>q[4]===undefined)));
+  // In Italy only Capri and the small towns on Lake Como are low.
+  assert.ok(regions.filter(r=>/^(italy|france|uk)$/.test(r.id)).every(r=>r.quarters.every(q=>q[4]===undefined||r.id==='italy'&&(q[0]<40.6||q[0]>45.9))));
+  // The archive asks with the centre of a z14 tile: all of these are inside.
+  const centre=(lat,lon)=>{
+    const x=Math.floor((lon+180)*16384/360),y=Math.floor(8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI));
+    const la=Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI,lo=(x+.5)*360/16384-180,k=111195;
+    return [la,lo,{cx:(lon-lo)*k*Math.cos(la*Math.PI/180),cz:(la-lat)*k}];
+  };
+  for(const [name,lat,lon,least,most] of [['Capri',40.5508,14.2428,5.5,9.5],['Anacapri',40.5556,14.2165,5.5,9.5],
+    ['Bellagio',45.9862,9.2612,7,13],['Varenna',46.0104,9.2838,7,13],['Menaggio',46.0208,9.2385,7,13],['Como',45.8108,9.0838,12,21.2]]) {
+    const [la,lo,at]=centre(lat,lon),up=tall(la,lo,at).filter(h=>h!==5);
+    assert.ok(up.length>150&&up.every(h=>h>=least&&h<=most),name);
+  }
   for(const [lat,lon] of [[51.4985,-.153],[41.8986,12.4768]])for(const area of [90,300]) {
     const list=tall(lat,lon,{area}),up=list.filter(h=>h>5);
     assert.ok(up.length>150&&up.every(h=>area<140?h>=8&&h<=13:h>=12&&h<=21.2),'unchanged at '+lat);
