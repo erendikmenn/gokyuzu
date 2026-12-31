@@ -458,7 +458,7 @@ async function start() {
     choice = { ...d, duel:d.level, round:params.get('round'), fuel:'unlimited' };
   }
   else if (room) {   // online hook (src/online/, docs/arch/online.md): an invitation
-    choice = await loadCode(() => import('../online/lobby.js')).then((m) => m.enterRoom({ room, aircraftId: params.get('aircraft') }));
+    choice = await loadCode(() => import('../online/lobby.js')).then((m) => m.enterRoom({ room, aircraftId: params.get('aircraft'), loader }));
     if (!choice) { goToMenu(); await new Promise(() => {}); }
   }
   else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
@@ -564,7 +564,7 @@ async function start() {
   }
   if (roomClient) {
     const { createOnline } = await loadCode(() => import('../online/runtime.js'));
-    state.online = createOnline({ client: roomClient, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night,
+    state.online = createOnline({ client: roomClient, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view,
       place: (s) => { placeAt = s; try { resetFlight(); } finally { placeAt = null; } },
       dress: (armed) => { if (state.bare === !armed) return; state.bare = !armed; for (const r of [state.rig, state.upgrade?.rig]) applyLivery(r, state.livery, { bare: state.bare }); } });
   }

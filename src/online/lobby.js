@@ -2,11 +2,11 @@
 // so that whatever is in the way (a full room, a name that cannot be used) is said where it can be put right.
 //
 //   openRoom({ map, spawnId, spawnName, aircraftId, aircraftName, night })   from the menu → the client, or null (closed)
-//   enterRoom({ room, aircraftId })                          → { aircraftId, spawnId, map, night, online: client }, or null
+//   enterRoom({ room, aircraftId, loader })                          → { aircraftId, spawnId, map, night, online: client }, or null
 //   rejoin(room)                                             the same flight on a page loaded again → { client }, or { lost: why, in words }
 import { AIRCRAFT } from '../aircraft/registry.js';
 import { assetUrl } from '../core/assets.js';
-import { MAPS } from '../maps/index.js';
+import { MAPS, loadMap } from '../maps/index.js';
 import { NAME_MAX, cleanName } from '../net/names.js';
 import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
@@ -14,7 +14,7 @@ import { $t } from '../i18n/index.js';
 import { createClient, lastEntry } from './client.js';
 import { AIRCRAFT as ALLOWED, MAX_PLAYERS, PATH, ROOM_MAPS, ROOM_RE } from './protocol.js';
 import { socketUrl } from './where.js';
-import { MODE_TEXT, modeButtons, shortName, whyText } from './words.js';
+import { MODE_TEXT, keepMode, lastMode, modeButtons, noFire, shortName, whyText } from './words.js';
 
 const CSS = `
 .gkol{position:fixed;width:min(560px,94vw);max-height:94dvh;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;color:#f3f7fb;background:#0b1420;border:1px solid #526177;border-radius:20px;box-shadow:0 24px 90px #000b;font:500 15px/1.4 var(--gk-sans);color-scheme:dark}
@@ -38,17 +38,19 @@ const CSS = `
 .gkol-jets img{display:block;width:100%;aspect-ratio:2.2;object-fit:cover}
 .gkol button[aria-pressed=true]{color:#ffbe99;border-color:#ff9568;background:#38251f}
 .gkol .gkol-say{margin-top:8px}
-.gkol .gkol-bad{color:#ffb1a8;min-height:1.4em}
-.gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800;position:sticky;bottom:12px}
-.gkol .gkol-go:disabled{filter:grayscale(.8);opacity:.6;cursor:default}
-@media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol-wide{grid-column:1/-1}}
+.gkol .gkol-foot{position:sticky;bottom:0;margin:0 -24px -22px;padding:10px 24px 16px;background:#0b1420;display:grid;gap:8px}
+.gkol .gkol-bad{color:#ffb1a8;font-weight:650}.gkol .gkol-bad:empty{display:none}
+.gkol .gkol-fire{margin-top:3px;color:#ffd2b3}
+.gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800}
+.gkol .gkol-go:disabled{background:#4a5564;color:#cfdde9;cursor:default}
+@media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol .gkol-foot{margin:0 -18px -14px;padding:8px 18px 10px}.gkol-wide{grid-column:1/-1}}
 `;
-const NAME = 'gokyuzu.online.name', MODE = 'gokyuzu.online.mode';
+const NAME = 'gokyuzu.online.name';
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked again next time */ } };
 
 
-function show({ title, intro, go, blocked, jets, name, mode, enter }) {
+function show({ title, intro, go, blocked, again, jets, name, mode, enter }) {
   injectCSS('online-lobby', CSS);
   const dialog = el('dialog', 'gkol'), head = el('header', '', dialog);
   dialog.setAttribute('aria-labelledby', 'gkol-title');
@@ -57,11 +59,11 @@ function show({ title, intro, go, blocked, jets, name, mode, enter }) {
   const form = el('form', '', dialog); form.noValidate = true;
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
   const nameIn = el('input', '', field($t('İSMİN'))); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = $t('Boş bırakırsan Pilot'); nameIn.value = name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
-  let jet = jets, kind = mode || read(MODE);
-  if (!MODE_TEXT[kind]) kind = 'unarmed';
+  let jet = jets, kind = MODE_TEXT[mode] ? mode : lastMode();
   const modeField = field($t('NASIL UÇACAKSIN')), modes = modeButtons(modeField, 'gkol-modes', (m) => { kind = m; modes.show(m); say.textContent = MODE_TEXT[m].long(); });
   const say = el('p', 'gkol-say', modeField, MODE_TEXT[kind].long()); modes.show(kind);
-  if (jets) {
+  el('p', 'gkol-fire', modeField, noFire());
+  if (jets && !blocked) {
     const grid = el('div', 'gkol-jets', field($t('UÇAĞIN'), true));
     for (const a of AIRCRAFT) {
       if (!ALLOWED.includes(a.id)) continue;
@@ -71,8 +73,10 @@ function show({ title, intro, go, blocked, jets, name, mode, enter }) {
       b.onclick = () => { jet = a.id; for (const o of grid.children) o.setAttribute('aria-pressed', String(o === b)); };
     }
   }
-  const bad = el('p', 'gkol-bad gkol-wide', form, blocked || ''); bad.setAttribute('role', 'alert');
-  const goBtn = el('button', 'gkol-go gkol-wide', form, go); goBtn.type = 'submit'; goBtn.disabled = !!blocked;
+  // What is in the way is said next to the button: on a phone everything above it scrolls.
+  const foot = el('div', 'gkol-foot gkol-wide', form), bad = el('p', 'gkol-bad', foot, blocked || ''); bad.setAttribute('role', 'alert');
+  const goBtn = el('button', 'gkol-go', foot, blocked ? (again ? $t('Yeniden dene') : $t('Menüye dön')) : go); goBtn.type = 'submit';
+  if (blocked) for (const f of form.querySelectorAll('fieldset')) f.remove();      // (nothing to fill in)
   document.body.append(dialog);
   return new Promise((done) => {
     let busy = false, over = false;
@@ -82,7 +86,8 @@ function show({ title, intro, go, blocked, jets, name, mode, enter }) {
     close.onclick = () => finish(null);
     form.onsubmit = async (e) => {
       e.preventDefault();
-      if (busy || blocked) return;
+      if (blocked) { if (again) location.reload(); else finish(null); return; }
+      if (busy) return;
       const checked = cleanName(nameIn.value);
       if (!checked.ok) { bad.textContent = whyText(`name-${checked.reason}`); nameIn.focus(); return; }
       busy = goBtn.disabled = true; bad.textContent = ''; goBtn.textContent = $t('Bağlanıyor…');
@@ -90,7 +95,7 @@ function show({ title, intro, go, blocked, jets, name, mode, enter }) {
       try {
         const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind });
         if (over) { client.leave(); return; }
-        keep(NAME, checked.name || ''); keep(MODE, kind);
+        keep(NAME, checked.name || ''); keepMode(kind);
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
       } catch (err) { client.leave(); bad.textContent = whyText(err.why); busy = goBtn.disabled = false; goBtn.textContent = go; }
     };
@@ -108,20 +113,30 @@ export async function openRoom({ map, spawnId, spawnName, aircraftId, aircraftNa
   return r && r.client;
 }
 
-export async function enterRoom({ room, aircraftId }) {
-  let info = null, blocked = '';
+export async function enterRoom({ room, aircraftId, loader }) {
+  let info = null, blocked = '', again = false;
   if (!ROOM_RE.test(room)) blocked = whyText('gone');
   else try {
     const res = await fetch(`${PATH}/${room}`, { cache: 'no-store' });
-    if (res.ok) info = await res.json(); else blocked = whyText(res.status === 404 ? 'gone' : 'silent');
-  } catch { blocked = whyText('silent'); }
-  const last = lastEntry(room), here = info ? info.players : [];
+    if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(again ? 'silent' : 'gone'); }
+  } catch { again = true; blocked = whyText('silent'); }
+  const last = lastEntry(room), here = info ? [...info.players] : [];
+  const own = last ? here.findIndex((p) => p.name === last.name) : -1;
+  if (own >= 0) here.splice(own, 1);                     // (a page loaded again: its own place is kept for it)
+  if (info && !info.free && own < 0) { again = true; blocked = whyText('full'); }
+  const from = info && (await startName(info.map, info.spawn, loader));
   const jets = [aircraftId, last && last.aircraft, here[0] && here[0].aircraft, 'f16'].find((id) => ALLOWED.includes(id) && AIRCRAFT.some((a) => a.id === id));
   const r = await show({
-    title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, jets, name: last && last.name, mode: last && last.mode, enter: { room },
-    intro: !info ? $t('Davet linkinin odası açılamadı.') : here.length ? $t`${MAPS[info.map].name} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${MAPS[info.map].name} · Odada şu an kimse yok`,
+    title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room },
+    intro: !info ? $t('Davet linkinin odası açılamadı.') : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
   return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, online: r.client };
+}
+
+/** Where the room starts: San Francisco, KSFO Pist 28R. */
+async function startName(map, id, loader) {
+  const name = MAPS[map].name;
+  try { const { spawns } = await loadMap(map, loader), s = spawns.find((x) => x.id === id); return s ? `${name}, ${s.name}` : name; } catch { return name; }
 }
 
 export async function rejoin(room) {

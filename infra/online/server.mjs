@@ -23,6 +23,11 @@ export function byHome(localAddress, cards = networkInterfaces()) {
   const a = bare(localAddress);
   return Object.entries(cards).some(([name, list]) => !TUNNEL.test(name) && list.some((x) => bare(x.address) === a));
 }
+/** What the others in the home network call this computer: its first private address on a card of the home. */
+export function homeAddress(cards = networkInterfaces()) {
+  for (const [name, list] of Object.entries(cards)) if (!TUNNEL.test(name)) for (const x of list) if (!x.internal && net.isIPv4(x.address) && !x.address.startsWith('169.254.') && isLocal(x.address)) return x.address;
+  return null;
+}
 export function isLocal(address) {
   const a = bare(address), kind = net.isIP(a);
   return kind > 0 && local.check(a, kind === 6 ? 'ipv6' : 'ipv4') && !(kind === 6 && overlay.check(a, 'ipv6'));
@@ -38,6 +43,8 @@ export function admitted(req, cards) {
   if (!origin) return true;                         // (not a browser: the measuring tools)
   try { return new URL(origin).host === req.headers.host; } catch { return false; }
 }
+
+const isLoopback = (a) => a === '::1' || String(a).startsWith('127.');
 
 export function attachOnline(server, options) {
   const rooms = createRooms(options), perIp = new Map();
@@ -78,7 +85,11 @@ export function attachOnline(server, options) {
       if (path !== PATH && !path.startsWith(`${PATH}/`)) return false;
       const send = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
       if (!admitted(req)) send(403, {});
-      else if (path === PATH) send(200, { online: true });
+      else if (path === PATH) {
+        // (a page opened at localhost has to give its friends another address; none where only this computer is served)
+        const at = server.address(), home = at && !isLoopback(at.address) && homeAddress();
+        send(200, { online: true, ...(home && { home: `http://${home}:${at.port}` }) });
+      }
       else { const info = rooms.info(path.slice(PATH.length + 1)); send(info ? 200 : 404, info || {}); }
       return true;
     },
