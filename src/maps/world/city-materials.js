@@ -69,7 +69,10 @@ export function cityMaterials(ctx,night,stats,holder) {
   }
   function visit(lat,lon) {
     below=regionAt(lat,lon)?.id;
-    if(below&&below!==region&&(!region||leftRegion(region,lat,lon))) {
+    // The strip along a border keeps the set it sees. One that never came
+    // has nothing to keep.
+    const unseen=atlas&&atlas.region!==region&&!regionBusy;
+    if(below&&below!==region&&(!region||unseen||leftRegion(region,lat,lon))) {
       region=below;
       regionRetry=0;regionErrors={};
     }
