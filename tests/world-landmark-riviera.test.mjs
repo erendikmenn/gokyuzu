@@ -8,7 +8,7 @@ checkLandmarks({
   'la-major':[70,.1,0,8],
   'chateau-dif':[24.2,.1,0,9],
   velodrome:[60,.3,-4.5,8],
-  negresco:[36.4,.1,1.5,8],
+  negresco:[37.9,.1,1.5,8],
   'carlton-cannes':[41,.1,1.5,8],
 });
 checkRoofs('notre-dame-de-la-garde',[[0,3.4,19.6],[0,-16.6,41.5],[7,8,13.1]]);
@@ -31,7 +31,9 @@ for(const detail of [false,true]) {
   const side=ground.roof(0,97),corner=Math.max(ground.roof(62,75),ground.roof(-62,75));
   assert.ok(side>50&&corner<side-8,'waves of the roof '+side+' '+corner);
   for(let i=0;i<48;i++) {
-    const a=i*Math.PI/24,x=86*Math.sin(a),z=96*Math.cos(a),roof=ground.roof(x,z);
+    // Just inside the rim of the stands, a rounded rectangle of 94 by 106 m.
+    const a=(i+.5)*Math.PI/24,rim=(r,v)=>r*.995*Math.sign(v)*Math.abs(v)**(2/2.4);
+    const x=rim(94,Math.sin(a)),z=rim(106,Math.cos(a)),roof=ground.roof(x,z);
     const below=ground.hit([x,roof-1,z],[0,-1,0]);          // past the ribs
     assert.ok(below&&roof-below.y>1.5,'stand under the roof at '+i+': '+(roof-below?.y));
   }

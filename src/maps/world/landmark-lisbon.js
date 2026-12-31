@@ -125,7 +125,7 @@ export function jeronimos(m) {
   }
   // Pavilion in the middle, and the western end below its two towers.
   for(const [x,w,z,d,h] of [[66.2,21.4,-36.5,30.4,17.5],[156.3,11.4,-41,15.8,14.4]]) {
-    block(m,x,z,w,d,-4,h,lioz,{cornice:edge,out:.5,bay:5.4,rows:[[2,4.4],[9.6,4.6]],size:.36,trim:edge,shape:'round'});
+    block(m,x,z,w,d,-4,h,lioz,{cornice:edge,out:h>15?.5:.2,bay:h>15?5.4:6.6,rows:[[2,4.4],[9.6,4.6]].map(([y,t])=>[y,h>15?t:t-.6]),size:h>15?.36:.26,trim:edge,shape:'round'});
     hip(m,x,z,w+.6,d+.6,h+.2,h>15?5:3,roof,Math.min(w,d)/2-1.4);
     if(h>15)for(const a of sides)for(const b of sides)bartizan(m,x+a*w/2,z+b*d/2,h-3,1.2,4.4);
   }
@@ -174,7 +174,7 @@ export function jeronimos(m) {
   box(-123,-4,-40.2,20.6,25,17.2,lioz);
   box(-100.9,-4,-63.4,14,15,10.4,lioz);
   hip(m,-100.9,-63.4,14.6,11,11.2,3,roof,3);
-  ridged(m,-63.5,-41.2,50.4,27.4,top,6.4,'x',roof,{end:lioz});
+  ridged(m,-63.5,-41.2,50.2,27.4,top,6.4,'x',roof,{end:lioz});
   ridged(m,-98.2,-40.8,35.4,19.6,top+1.4,5.4,'z',roof,{a:7,b:7});
   ridged(m,-123,-40.2,20.8,17.4,21.2,4,'x',roof,{a:5});
   for(const [x,z,w,d,y] of [[-63.5,-41.2,50,27.2,top],[-98.2,-40.8,19.4,35.2,top+1.4],[-123,-40.2,20.6,17.2,21]]) {
@@ -278,14 +278,14 @@ export function comercio(m) {
   // The relief falls towards the river and each block stands on its own ground.
   m.footing(()=>{
     site([[-99.7,-75.7],[-99.7,56.5],[-143.2,56.6],[-143.2,-60.9],[-125,-60.9],[-125,-75.6]],[[-124,-31,8,8],[-124,-51,6,6],[-122,30,6,7]]);
-    crown(-107,-9.5,130,14.4,'z');crown(-136.6,-2.4,113,13,'z');
-    pavilion(-103.6,-87.8);
+    crown(-107,-9.5,130,14,'z');crown(-136.6,-2.4,113,12.6,'z');
   },-99,-5);
+  m.footing(()=>pavilion(-103.6,-87.8),-103.6,-87.8);
   m.footing(()=>{
     site([[92.8,56.5],[93.9,-76.2],[109.1,-76.4],[108.5,-40],[112.5,-40.2],[112.5,-25.4],[120.3,-25.4],[120.3,27.9],[161.9,27.9],[161.9,-18.2],[180.8,-18.1],[180.6,19.9],[217.2,16.6],[217,28.2],[275.9,28.4],[275.9,60.1],[196.1,59.7],[196.1,56.3]]);
-    crown(100.8,-10,132,13.4,'z');crown(155,42,120,27,'x');crown(246,44.2,58,30,'x');
-    pavilion(97.1,-88.1);
+    crown(100.8,-10,132,13,'z');crown(155,42,120,27,'x');crown(246,44.2,58,30,'x');
   },93,-5);
+  m.footing(()=>pavilion(97.1,-88.1),97.1,-88.1);
   const cx=-3.5;
   m.footing(()=>{
     site([[6.4,69.4],[62,69.4],[61.6,99],[6.4,99]],[[34,84,24,8]]);crown(34.2,75.6,55,12,'x');crown(34.2,93,55,12,'x');

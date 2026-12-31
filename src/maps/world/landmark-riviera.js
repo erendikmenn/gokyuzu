@@ -274,7 +274,7 @@ export function velodrome(m) {
     const y=(v,q)=>typeof v==='function'?at(q,v):v;
     face(typeof colour==='function'?colour(i):colour,[u,y(y1,i),v],[w,y(y1,i+1),e],[c,y(y0,i+1),d],[a,y(y0,i),b]);
   }};
-  const mix=i=>i%8<5?seat:pale,mid=edge(66,86,3),high=edge(94,106,2.4),skin=edge(108,117,2.2),rim=t=>Math.min(34,under(t,high)-3);
+  const mix=i=>i%8<2?seat:pale,mid=edge(66,86,3),high=edge(94,106,2.4),skin=edge(108,117,2.2),rim=t=>Math.min(34,under(t,high)-3);
   level(t=>field(t),mid,1.4,13,mix);
   level(mid,t=>mid(t).map(v=>v*1.01),13,17,concrete);
   level(t=>mid(t).map(v=>v*1.01),high,17,rim,mix);
@@ -350,11 +350,11 @@ export function negresco(m) {
   for(const x of [-8,23])beam([x,26,-31],[x,32,-31],.07,edge);
   // Corner rotunda and its rose-coloured dome.
   const [x,z]=[-19.8,-26.2],n=detail?24:12;
-  lathe(m,x,z,[[19,6.9],[22.4,6.7,ivory],[23,7.2,edge],[23.5,6.7,edge]],n);
-  around(x,z,6.62,8,(q,i)=>{if(detail)m.arch(...q(0,19.6,.1),angle(q),1.7,2.6,pane(m,q,i,20),edge);});
-  lathe(m,x,z,[[23.5,6.5],[25.6,6.45,pink],[27.4,5.9,pink],[29,4.9,pink],[30.4,3.4,pink],[31.2,1.8,pink],[31.3,2.1,copper],[31.8,1.5,copper],[33.4,1.3,copper],[33.8,1.7,copper],[35,.3,copper],[36.4,.06,gold]],n);
+  lathe(m,x,z,[[19,6.9],[23.9,6.7,ivory],[24.5,7.2,edge],[25,6.7,edge]],n);
+  around(x,z,6.62,8,(q,i)=>{if(detail)m.arch(...q(0,21.1,.1),angle(q),1.7,2.4,pane(m,q,i,20),edge);});
+  lathe(m,x,z,[[25,6.5],[27.1,6.45,pink],[28.9,5.9,pink],[30.5,4.9,pink],[31.9,3.4,pink],[32.7,1.8,pink],[32.8,2.1,copper],[33.3,1.5,copper],[34.9,1.3,copper],[35.3,1.7,copper],[36.5,.3,copper],[37.9,.06,gold]],n);
   // Round lights in copper frames at the foot of the dome.
-  if(detail)around(x,z,6.4,8,q=>{m.arch(...q(0,24,.12),angle(q),1.2,1.8,dark,copper);panel(m,q,0,23.6,1.7,.4,.3,copper);});
+  if(detail)around(x,z,6.4,8,q=>{m.arch(...q(0,25.5,.12),angle(q),1.2,1.8,dark,copper);panel(m,q,0,25.1,1.7,.4,.3,copper);});
 }
 
 // The Croisette is at -Z. A dark dome stands at each end of the front.

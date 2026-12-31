@@ -62,7 +62,7 @@ export function abrilBridge(m,site) {
     }
   });
   // Its piers stand between the houses of Alcântara.
-  [1262,1344,1422.5,1500,1576,1655,1748,1832,1910,1985].forEach((d,i)=>{
+  [1262,1344,1422.5,1500,1576,1655,1746,1832,1910,1985].forEach((d,i)=>{
     if(detail||i%2===0)for(const s of sides) {
       const [x,y,z]=at(d,s*6.6);
       box(x,-9,z,2.6,y+6.8,3.4,concrete);

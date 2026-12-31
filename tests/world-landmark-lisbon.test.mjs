@@ -60,7 +60,7 @@ for(const detail of [false,true]) {
   assert.deepEqual([0,1189,1346.5,3000].map(d=>offset(site.bend,d)),[0,0,-3,-281.8]);
 }
 // The blocks round the square and its lamps follow the slope to the river.
-for(const [id,count] of [['praca-do-comercio',21],['lisbon-cathedral',1]]) {
+for(const [id,count] of [['praca-do-comercio',23],['lisbon-cathedral',1]]) {
   const site=landmarkSites.find(s=>s.id===id),group=new Group();
   const layer=gameLandmarks(group,freeGrid(site),0,(x,z)=>100-.05*z);
   for(let i=0;i<70;i++)layer.update({x:0,z:0,altitudeM:150});
