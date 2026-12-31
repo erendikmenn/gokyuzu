@@ -8,6 +8,7 @@ import { pickLanguage } from '../i18n/language.js';
 // Chrome offers the installation once, some time after the page has loaded. src/retention/install.js, which waits for a good moment to ask,
 // comes with the game and may be later than that, so the offer is kept for it.
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); globalThis.__gkInstall = e; });
+addEventListener('appinstalled', () => { globalThis.__gkInstall = null; });
 
 async function start() {
   if (await pickLanguage() === 'en') {
