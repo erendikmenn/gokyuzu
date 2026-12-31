@@ -1415,7 +1415,8 @@ function bindFlightEvents(flight) {
     const f = e.refused ? { st: 'refused' } : e.on ? null : flightStats.apOff(e.reason);
     if (f) trackEvent('ap', { ac: state.choice?.aircraftId, ...f });
   });
-  flight.on('nav', (e) => { if (e.type === 'unstable' || e.type === 'hold' || e.type === 'down') trackEvent('ap', { ac: state.choice?.aircraftId, st: e.type }); });
+  // (hold without `on` follows an unstable approach: told once)
+  flight.on('nav', (e) => { if (e.type === 'unstable' || (e.type === 'hold' && e.on) || e.type === 'down') trackEvent('ap', { ac: state.choice?.aircraftId, st: e.type }); });
   flight.on('crash', () => {
     if (state.mission && state.mission.claimCrash(flight)) return;   // missions hook: a rated ditching is not a crash
     if (ffc && ffc.onCrash(flight)) return;   // free-flight challenges hook: running runs fail, the flight's results show
