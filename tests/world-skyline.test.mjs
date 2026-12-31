@@ -35,7 +35,12 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   assert.deepEqual(all([part(30,80,200),part(30,0,60)]),[[80,200],[0,60]],'open terrace');
   assert.deepEqual(all([part(30,30,200),part(30,0,10)]),[[0,200],[0,10]],'too low for drawn columns');
   assert.deepEqual(all([part(30,80,200),part(30,0,40)]),[[0,200],[0,40]]);
-  assert.deepEqual(all([part(30,140,200),part(5,0,141)]),[]);
+  // A shaft too thin for a silhouette comes with what it carries, but not
+  // below a low roof, not from beside it and not as a mere pole.
+  assert.deepEqual(all([part(30,140,200),part(5,0,141)]),[[140,200],[0,141]]);
+  assert.deepEqual(all([part(30,38,39),part(5,0,38,390,390),part(5,0,38,410,410)]),[[38,39],[0,38],[0,38]],'a monument on legs');
+  for(const list of [[part(30,20,21),part(5,0,20)],[part(30,38,39),part(5,0,38,440,400)],[part(30,38,39),part(3,0,38)],[part(30,38,39),part(5,0,30)],
+    [part(30,38,39),{...part(5,8,38)}]])assert.deepEqual(all(list),[]);
   assert.deepEqual(all([part(30,24,189)]),[[0,189]],'the podium is missing');
   assert.deepEqual(all([part(30,30,45),part(12,45,100)]),[[0,45],[45,100]],'the stack counts, not the part');
   assert.deepEqual(all([part(30,120,170),part(20,170,238)]),[[0,170],[170,238]],'4 m short of twice the gap');
@@ -58,6 +63,9 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   const crowded=all([...Array.from({length:100},(_,i)=>part(9,40,45,20+i%32*30,600+Math.floor(i/32)*30)),part(20,45,60,900,900),
     ...small,plan(911,890,20,20,44,9)]);
   assert.equal(crowded.length,255);assert.ok(!crowded.some(b=>b[0]>4));
+  // The shaft needs a place as well when the cell is full.
+  const legged=all([part(30,38,39,800,800),part(5,0,38,800,800),...small,plan(900,900,10,10,39,9)]);
+  assert.equal(legged.length,256);assert.ok(legged.some(b=>b[0]===38)&&legged.filter(b=>b[1]===38).length===1);
   // Nothing past the last rank that the game reads.
   assert.deepEqual(all([...Array(4096).fill(plan(0,0,5,5,5,1)),plan(100,100,30,30,90,2)]),[]);
   // A'DAM Toren: the map hides its shaft. tileSilhouettes() finds the outline,
