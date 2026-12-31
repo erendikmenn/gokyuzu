@@ -11,6 +11,7 @@ import { footprints } from '../src/maps/world/city-footprints.js';
 import { cityZones } from '../src/maps/world/city-zones.js';
 import { surfaceFrame } from '../src/maps/world/surface-frame.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
+import { readPlanet } from '../src/maps/world/planet-index.js';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { reliefSampler } from '../src/maps/world/game-terrain.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
@@ -61,6 +62,28 @@ const surveyed={
   'gherkin':[1930,2113,2298,2426,2497,2509],
   'st-pauls':[12,12,12,26,30,31,31,37,38,39,41,50,86,87,92,94,96,100,102,134,149,159,166,169,172,
     173,173,174,253,298,319,332,333,575,787,854,1190,1297,1332,1922,2230,5521],
+  'rockefeller':[140,167,1177,1361,2380,2464,2563,2563,2606,2682,2733,2805,2859,3022,3446,9044],
+  'united-nations':[21,85,391,465,909,1867,4034,6279,6310],
+  'hudson-yards':[62,129,223,316,460,532,814,877,1003,1220,1559,1619],
+  'flatiron':[472,985],
+  'cn-tower':[13,38,92,143,146,149,149,276,280,366,412,868,1143,1397,1672],
+  'rogers-centre':[136,145,260,261,269,272,311,706,724,805,806,818,885,1101,1727,32316],
+  'toronto-city-hall':[26,52,55,149,193,523,586,804,1749],
+  'us-capitol':[25,26,27,36,36,36,36,38,38,81,350,356,374,413,546,554,560,668,819,1096,1515,3654,3655,
+    7535,10437],
+  'washington-monument':[99,279],
+  'willis-tower':[15,16,54,56,56,57,299,533,539,539,544,544,554,570,1077,4910],
+  'john-hancock':[643,683,687,710,739,1490],
+  'marina-city':[75,76,855,860,1140,1141],
+  'gateway-arch':[26,26,27,30,35,38,39,40,47,47,49,53,54,54,55,59,61,62,63,64,77,78,79,80,81,88,102,
+    106,127,137,164,176],
+  'space-needle':[44,125,126,126,127,169,239,271,289,380,577,727,851],
+  'freedom-tower':[24,76,159,226,669,1890],
+  'fontainebleau':[536,2800,21260],
+  'los-angeles-city-hall':[218,403,633,641,2343,8789],
+  'capitol-records':[728,896],
+  'griffith-observatory':[2220],
+  'hollywood-sign':[],
   colosseum:[13,15,16,16,17,17,18,20,20,22,23,24,26,28,29,31,37,50,54,56,59,62,64,67,74,75,76,118,173,333,499,
     701,917,2250,2571,3184,3201,6631],
   pantheon:[57,85,89,409,412,435,435,459,817,817,852,1004,1018,1171,1331,1501,1694,1873,2313,2597,2631,2631,2631],
@@ -93,7 +116,9 @@ const adjoining={
   'empire-state':[[428,0,24],[1065,0,23]],
   chrysler:[[330,0,11],[435,0,20],[807,0,22]],
 };
-const root='.cache/simge51/';
+// LANDMARK_OSM names another archive, such as one of North America. It may
+// index its tiles by the packed planet (planet53) instead of one by one.
+const root=process.env.LANDMARK_OSM||'.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
 // Optional uncompressed reference tiles from the same provider cover
 // buildings outside the airport test extract, also entirely offline.
@@ -105,21 +130,42 @@ const extra={
 // coordinate that is far off must not pass for a missing tile.
 const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542','crypto-arena':'osm/2809-6542',
   colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
+// Surveyed on the packed planet. The older archives have other revisions of
+// these tiles, or none.
+const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-tower','rogers-centre','toronto-city-hall','us-capitol','washington-monument',
+  'willis-tower','john-hancock','marina-city','gateway-arch','space-needle','freedom-tower','fontainebleau','los-angeles-city-hall','capitol-records',
+  'griffith-observatory','hollywood-sign'];
+function range([hash,offset,length]) {
+  assert.match(hash,/^[0-9a-f]{24}$/);
+  assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
+  const file=root+'map/'+hash+'.bin';
+  if(!existsSync(file))return;
+  const fd=openSync(file,'r'),bytes=Buffer.alloc(length);
+  try { assert.equal(readSync(fd,bytes,0,length,offset),length); }
+  finally { closeSync(fd); }
+  return bytes;
+}
+const planet=manifest?.planet53&&await readPlanet(range(manifest.planet53),async r=>{
+  const b=range(r);
+  if(!b)throw Object.assign(Error('missing blob'),{retryAfterMs:1});
+  return b.buffer.slice(b.byteOffset,b.byteOffset+b.length);
+});
+const packed=new Map();
+async function unpack(key) {
+  if(manifest[key]||packed.has(key)||!planet?.has(key))return;
+  try { packed.set(key,Buffer.from(await planet.bytes(key))); } catch {} // not in this copy
+}
 const cache=new Map();
 function readTile(key) {
+  if(packed.has(key)){const b=packed.get(key);return b[0]===31?gunzipSync(b):b;}
   if(!manifest[key]) {
     const file=extra[key];
     if(!file||!existsSync(file))return;
     assert.ok(statSync(file).size<6000000);
     return readFileSync(file);
   }
-  const [hash,offset,length]=manifest[key];
-  assert.match(hash,/^[0-9a-f]{24}$/);
-  assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
-  const fd=openSync(root+'map/'+hash+'.bin','r'), bytes=Buffer.alloc(length);
-  try { assert.equal(readSync(fd,bytes,0,length,offset),length); }
-  finally { closeSync(fd); }
-  return gunzipSync(bytes);
+  const bytes=range(manifest[key]);
+  return bytes&&gunzipSync(bytes);
 }
 function anchors(x,y) {
   const key='osm/'+x+'-'+y;
@@ -149,7 +195,7 @@ function reliefPage(x,y) {
   return reliefSampler({uRelief:{value:cells},uRegional:{value:new Uint8Array(9)},
     uHeadroom:{value:10000},uGlobalFade:{value:0},uPeakArea:{value:{w:0}}},{tiles});
 }
-const relief=manifest&&reliefPage(106,49);
+const relief=manifest&&manifest['v1/dem/106/49.gz']&&reliefPage(106,49);
 
 // The city seats the outline of the Louvre by the highest ground along its
 // walls. The slates of the model must lie on it, in plan and in height.
@@ -250,9 +296,11 @@ function audit(site,moving,angle=0) {
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
   if(optional[site.id])assert.equal(key,optional[site.id],site.id);
-  if(!manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id])) {
+  const absent=process.env.LANDMARK_OSM ? !readTile(key) :
+    america.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
+  if(absent) {
     layer.dispose();
-    if(!moving)console.log('SKIP',site.id,'without optional tile',key);
+    if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
   }
   // Include both distant entrance towers at the end of the Road of Lions.
@@ -298,8 +346,8 @@ function audit(site,moving,angle=0) {
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]) {
-    checkReplacement(site,replaced);
+  if(adjoining[site.id])checkReplacement(site,replaced);
+  if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }
   if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
@@ -307,8 +355,12 @@ function audit(site,moving,angle=0) {
 const sites=landmarkSites.filter(s=>s.detailM);
 assert.deepEqual(Object.keys(surveyed).sort(),sites.map(s=>s.id).sort());
 if(manifest)for(const site of sites) {
+  if(planet) {
+    const x=(site.lon+180)*16384/360,y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)await unpack('osm/'+(Math.floor(x)+i)+'-'+(Math.floor(y)+j));
+  }
   audit(site,true);
   audit(site,false);
-  if(adjoining[site.id])audit(site,true,1.21);
+  if(adjoining[site.id]&&relief)audit(site,true,1.21);
 }
 else console.log('SKIP no local landmark OSM archive');
