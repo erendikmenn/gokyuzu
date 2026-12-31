@@ -1,3 +1,5 @@
+import { stage } from './city-parts.js';
+
 // Geometry is in decreasing order of projected size. A tile knows the
 // maximum prefix that can reach the aircraft, but individual footprints
 // cross their draw distances independently. This avoids a grid of clearings
@@ -14,59 +16,73 @@ export function cityPrefix(total,range) {
 // Keep all three indices of each visible triangle adjacent in draw order.
 // Rebuild only from the first changed building. The prefix never references
 // unsampled terrain, and shadows see the same compact list as the camera.
-export function radialCoverage(entry,count,agl,scale) {
-  const {cameraX:x,cameraZ:z,mesh,anchors,ends,source}=entry;
-  const g=mesh.geometry,attr=g.index,dst=attr.array;
+// `part` is one run of the tile's buildings with its own index. `budget`
+// holds the index bytes left in this frame: once it is spent, a part keeps
+// its last complete list, which stays valid, and returns to the queue.
+export function radialCoverage(entry,count,agl,scale,part=entry,budget=null) {
+  const {cameraX:x,cameraZ:z,anchors,ends}=entry;
+  const g=part.mesh.geometry,attr=g.index,dst=attr.array;
+  const from=part.from||0,to=Math.min(count,part.to??ends.length);
+  const faces=part.faces||entry.source.faces,offset=from?ends[from-1]:0;
   // An exclusion can be inside the normally permanent 160-building
   // prefix. Once compacted, keep tracking its original indices even if
   // all exclusions disappear as the camera leaves a survey.
   const old=g.userData.visibility,ranks=entry.skylineRanks;
   const revision=entry.exclusionRevision||0;
   const filter=revision>0||old?.filter;
-  if(count<=keep&&!filter) {
-    g.setDrawRange(0,ends[count-1]);
+  if(to<=from) {
+    g.setDrawRange(0,0);part.shown=0;
     return 0;
   }
-  if(old&&old.revision===revision&&old.ranks===ranks&&old.n===count&&old.scale===scale&&Math.abs(old.agl-agl)<8&&Math.abs(old.x-x)<12&&Math.abs(old.z-z)<12) {
-    g.setDrawRange(0,old.size);
+  if(to<=keep&&!filter) {
+    g.setDrawRange(0,ends[to-1]-offset);part.shown=to-from;
+    return 0;
+  }
+  if(old&&old.revision===revision&&old.ranks===ranks&&old.n===to&&old.scale===scale&&Math.abs(old.agl-agl)<8&&Math.abs(old.x-x)<12&&Math.abs(old.z-z)<12) {
+    g.setDrawRange(0,old.size);part.shown=old.n-from-old.rejected;
     return old.rejected;
   }
-  const mask=old?.mask||new Uint8Array(entry.capacity),step=bins/ends.length;
-  const faces=source.faces;
-  const h2=agl*agl,s2=scale*scale,stable=old?.n??count;
-  let first=Infinity,write=filter?0:ends[keep-1],rejected=0,run=-1;
-  for(let j=filter?0:keep;j<count;j++) {
+  // A changed exclusion is on a runway or a survey: never make it wait.
+  // Neither does a list whose prefix was invalidated (n back at `from`).
+  if(budget&&budget.left<=0&&old&&old.revision===revision&&old.n>from) {
+    g.setDrawRange(0,old.size);part.shown=old.n-from-old.rejected;
+    budget.waiting++;
+    return old.rejected;
+  }
+  const mask=old?.mask||part.mask||new Uint8Array(entry.capacity),step=bins/ends.length;
+  const h2=agl*agl,s2=scale*scale,stable=old?.n??to;
+  const begin=filter?from:Math.max(keep,from);
+  let first=Infinity,write=(begin?ends[begin-1]:0)-offset,rejected=0,run=-1;
+  for(let j=begin;j<to;j++) {
     const dx=anchors[j*3]-x,dz=anchors[j*3+1]-z;
     const tower=ranks&&j<4096&&(ranks[j>>>3]&(1<<(j&7)));
     const distant=j>=keep&&!tower&&dx*dx+dz*dz+h2>cut[(j*step)|0]*s2;
     const off=(distant||(filter&&entry.hidden.has(j)))?1:0;
-    if(j>=stable||mask[j]!==off) {
+    if(j>=stable||mask[j-from]!==off) {
       if(first===Infinity)first=write;
-      mask[j]=off;
+      mask[j-from]=off;
     }
+    const start=(j?ends[j-1]:0)-offset;
     if(off) {
       if(run>=0) {
-        const end=ends[j-1];
-        dst.set(faces.subarray(run,end),write);
-        write+=end-run;run=-1;
+        dst.set(faces.subarray(run,start),write);
+        write+=start-run;run=-1;
       }
       rejected++;continue;
     }
-    if(first===Infinity)write+=ends[j]-(j?ends[j-1]:0);
-    else if(run<0)run=j?ends[j-1]:0;
+    if(first===Infinity)write+=ends[j]-offset-start;
+    else if(run<0)run=start;
   }
   if(run>=0) {
-    const end=ends[count-1];
+    const end=ends[to-1]-offset;
     dst.set(faces.subarray(run,end),write);
     write+=end-run;
   }
-  g.userData.visibility={mask,ranks,n:count,x,z,agl,scale,rejected,size:write,revision,filter};
-  g.setDrawRange(0,write);
+  g.userData.visibility={mask,ranks,n:to,x,z,agl,scale,rejected,size:write,revision,filter,at:budget?.clock||0};
+  g.setDrawRange(0,write);part.shown=to-from-rejected;
   if(first<write) {
-    const r=attr.updateRanges[0];
-    first=Math.min(first,r?.start??Infinity);
-    const last=Math.max(write,r?r.start+r.count:0);
-    attr.clearUpdateRanges();attr.addUpdateRange(first,last-first);attr.needsUpdate=true;
+    stage(attr,first,write);
+    if(budget)budget.left-=(write-first)*dst.BYTES_PER_ELEMENT;
   }
   return rejected;
 }

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { cityPrefix,radialCoverage } from './city-density.js';
+import { cityPart,partBytes,partEnd,moved,growthBytes,indexBytes } from './city-parts.js';
 import { gradeBounds } from './grade-bounds.js';
 import { fitToGrade, settledSurface } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
@@ -19,28 +20,23 @@ export function gridRotation(utm, lon, lat) {
   return Math.atan2(N-n,X-x);
 }
 
-function geometry(city,device,count) {
-  const end=city.ends[count-1],n=city.anchors[count*3-1];
+// Vertices `from` to `to` of the plan, with an index that starts at zero.
+function geometry(city,device,from,to,index) {
   const g=new T.BufferGeometry();
-  const attr=(array,size,normalized=false)=>new T.BufferAttribute(array.subarray(0,n*size),size,normalized);
+  const attr=(array,size,normalized=false)=>new T.BufferAttribute(array.subarray(from*size,to*size),size,normalized);
   g.setAttribute('position',attr(city.pos,3).setUsage(T.DynamicDrawUsage));
   g.setAttribute('normal',attr(city.normal,3,true));
   const facade=attr(city.uv,2);
   facade.isFloat16BufferAttribute=true;
   g.setAttribute('uv',facade);
   // The same half-float workaround as native city tiles on ANGLE/D3D11.
-  const layer=city.layer.subarray(0,n*2);
+  const layer=city.layer.subarray(from*2,to*2);
   g.setAttribute('uv2',attr(hardwareD3D11(device)?new Uint16Array(layer):layer,2));
   g.setAttribute('color',attr(city.tint,4,true));
   prepareCityGeometry(g,device);
-  const indices=city.faces.subarray(0,end);
-  const Index=n<=65535?Uint16Array:Uint32Array;
-  const index=city.ranks?indices:new Index(indices);
   g.setIndex(new T.BufferAttribute(index,1).setUsage(city.ranks?T.StaticDrawUsage:T.DynamicDrawUsage));
   g.setDrawRange(0,0);
-  g.boundingSphere=new T.Sphere();
-  const arrays=new Set(Object.values(g.attributes).map(attr=>attr.array));
-  g.userData.attributeBytes=[...arrays].reduce((n,array)=>n+array.byteLength,g.index.array.byteLength);
+  g.userData.attributeBytes=Object.values(g.attributes).reduce((n,attr)=>n+attr.array.byteLength,index.byteLength);
   return g;
 }
 
@@ -60,7 +56,7 @@ function rangeTo(point,entry) {
   return Math.hypot(Math.max(0,Math.abs(entry.cameraX)-half),Math.max(0,Math.abs(entry.cameraZ)-half));
 }
 function bounds(entry) {
-  const sphere=entry.mesh.geometry.boundingSphere;
+  const {sphere}=entry;
   if(!Number.isFinite(entry.lo)) {
     sphere.center.y=0;sphere.radius=2*entry.half;
     return;
@@ -74,13 +70,13 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,(x,z)=>excluded(x,z,true),stats,ctx);
   const skyline=gameSkyline(install,remove,stats),covered=new Map();
   const roofs=gameRoofs(device),grade={height:0,extend:0};
-  let closed=false,clock=0,surface=0,survey;
+  let closed=false,clock=0,surface=0,survey,last=null,rush=0,arrived=0;
   function remove(slot) {
     const entry=tiles.get(slot);
     if(!entry)return;
     roofs.remove(entry);
     entry.mesh.removeFromParent();
-    entry.mesh.geometry.dispose();
+    for(const part of entry.parts)part.mesh.geometry.dispose();
     tiles.delete(slot);
   }
 
@@ -90,7 +86,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   function settle(entry,from,to) {
     const {mesh,anchors,levels,hidden,axes:[a,b,k,d]}=entry;
     const {x,z}=mesh.position;
-    const attr=mesh.geometry.attributes.position, pos=attr.array;
+    const pos=entry.source.pos;
     const first=from?anchors[3*from-1]:0;
     // Remember the contiguous prefix checked against this survey. No
     // per-house cache. On a slope the adjusted roof level differs from
@@ -132,30 +128,37 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     }
     if(changed) {
       entry.groundVersion++;
-      // Three clears these on upload. Coalesce in case a cell spends
-      // several updates outside the camera frustum before its first draw.
-      const old=attr.updateRanges[0];
-      const lo=Math.min(first*3,old?.start??Infinity),hi=Math.max(start*3,old?old.start+old.count:0);
-      attr.clearUpdateRanges();attr.addUpdateRange(lo,hi-lo);attr.needsUpdate=true;
+      moved(entry.parts,first,start);
     }
     bounds(entry);
   }
 
-  // The full, reusable plan stays on the CPU. Only upload the prefix
-  // that can actually be drawn, with enough headroom for an approach.
-  // Growth is geometric and shrinkage delayed to avoid churning buffers
+  // The full, reusable plan stays on the CPU. Only upload the parts that
+  // can actually be drawn, with some headroom for an approach. Parts that
+  // are already on the GPU stay there. Shrinkage is delayed to avoid churn
   // when flying a circuit around a distance boundary.
-  function resize(entry) {
-    const {target,capacity,mesh,source}=entry;
-    if(target<=capacity&&(target*2.4>=capacity||clock<entry.shrinkAfter))return;
-    // A few extra buildings on a dense approach must not double every
-    // vertex buffer. Keep geometric growth and align small allocations.
-    const next=Math.min(source.ends.length,Math.max(256,Math.ceil(target*1.47/128)*128));
-    if(next===capacity)return;
-    const old=mesh.geometry;
-    mesh.geometry=geometry(source,device,next);
-    entry.capacity=next;entry.shrinkAfter=clock+8;
-    bounds(entry);old.dispose();
+  function grow(entry,to) {
+    const {source,mesh,loaded}=entry;
+    entry.mask.fill(0,loaded,to);
+    const part=cityPart(source,loaded,to,device,geometry,mesh?mesh.material:materials.select(false));
+    part.mask=entry.mask.subarray(loaded,to);
+    part.mesh.geometry.boundingSphere=entry.sphere;
+    if(mesh) {
+      part.mesh.name='world-city-part';
+      part.mesh.castShadow=mesh.castShadow;
+      mesh.add(part.mesh);
+    }
+    entry.parts.push(part);entry.loaded=to;entry.shrinkAfter=clock+8;
+    return part;
+  }
+  function shrink(entry) {
+    if(clock<entry.shrinkAfter)return;
+    while(entry.parts.length>1&&entry.parts.at(-1).from>=entry.target*1.3) {
+      const part=entry.parts.pop();
+      part.mesh.removeFromParent();part.mesh.geometry.dispose();
+      entry.loaded=part.from;
+      entry.ready=Math.min(entry.ready,part.from);
+    }
   }
 
   function install(t,city,distant=false) {
@@ -165,15 +168,16 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     if(!city?.ends?.length)return;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(t.y+.5)/16384)))*180/Math.PI;
     const lon=(t.x+.5)*360/16384-180;
-    const capacity=Math.min(256,city.ends.length);
-    const mesh=new T.Mesh(geometry(city,device,capacity),materials.select(false));
-    mesh.name=(distant?'world-skyline-':'world-city-')+t.key;
-    mesh.receiveShadow=true;
     const {anchors,ends}=city;
     const planBytes=Object.values(city).reduce((sum,array)=>sum+array.byteLength,0);
-    const entry={mesh,source:city,key:t.key,groundVersion:0,surface:0,fitted:0,bounds:null,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
+    const entry={mesh:null,parts:[],loaded:0,mask:new Uint8Array(ends.length),sphere:new T.Sphere(),source:city,key:t.key,groundVersion:0,surface:0,fitted:0,bounds:null,distant,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
       levels:new Float32Array(ends.length),hidden:new Set(),exclusionRevision:0,lo:Infinity,hi:-Infinity,
       ready:distant?0:Math.min(64,ends.length),refresh:0,next:clock+.4};
+    const {mesh}=grow(entry,partEnd(city,0));
+    entry.mesh=mesh;
+    arrived+=entry.parts[0].bytes;
+    mesh.name=(distant?'world-skyline-':'world-city-')+t.key;
+    entry.ready=Math.min(entry.ready,entry.loaded);
     project(entry,utm);
     // A terminal must be raycastable when the gate bridge next updates.
     if(!distant) {
@@ -192,6 +196,12 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     clock+=dt;
     if(group.visible)materials.visit(point.lat,point.lon);
     const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
+    // Behind the loading screen and after a jump, fill the view as fast as
+    // the CPU budget allows. Upload limits only apply to continuous flight.
+    if(last&&Math.hypot(point.x-last.x,point.z-last.z)>1500)rush=3;
+    last={x:point.x,z:point.z};
+    const free=!ctx.playable||rush>0;
+    rush-=dt;
     const scale=Math.max(.4,ctx.quality?.cityLodScale??1);
     canopy.update(agl,dt);
     const visible=[];
@@ -205,13 +215,27 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       entry.distance=distance;
       entry.near=range<1300;
       entry.target=cityPrefix(entry.ends.length,range);
-      resize(entry);
+      shrink(entry);
       covered.set(entry.key,Math.min(entry.ready,entry.target));
       visible.push(entry);
     }
     skyline.update(point,agl,scale,dt,group.visible,covered,visible);
     if(visible.length)materials.load();
     visible.sort((a,b)=>a.distant-b.distant||a.distance-b.distance);
+    // Closest tiles first. One part always fits, however large it is. A
+    // tile that arrived since the last frame counts too.
+    let sent=arrived,queue=0;
+    arrived=0;
+    for(const e of visible) {
+      if(e.distant)continue;
+      // Ask early: a part should be there before its first building is due.
+      const want=Math.min(e.ends.length,Math.ceil(e.target*1.12));
+      while(e.loaded<want) {
+        const to=partEnd(e.source,e.loaded);
+        if(!free&&sent&&sent+partBytes(e.source,e.loaded,to)>growthBytes){queue++;break;}
+        sent+=grow(e,to).bytes;
+      }
+    }
     const start=performance.now(),deadline=start+1.45;
     // Relief can arrive after a whole downtown mesh. Give already visible
     // blocks close to the camera part of the existing budget even while
@@ -229,8 +253,9 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       if(e.ready&&clock>=e.next)refresh(e,start+.48,32);
     }
     for(const e of visible) {
-      while(e.ready<e.target&&performance.now()<deadline) {
-        const end=Math.min(e.ready+96,e.target);
+      const target=Math.min(e.target,e.loaded);
+      while(e.ready<target&&performance.now()<deadline) {
+        const end=Math.min(e.ready+96,target);
         settle(e,e.ready,end);
         e.ready=end;
       }
@@ -239,7 +264,13 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       if(clock<e.next||performance.now()>=deadline)continue;
       refresh(e,deadline,96);
     }
-    let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0,units=0;
+    // Refresh the lists that have waited longest first. No tile starves.
+    const budget={left:free?Infinity:indexBytes,waiting:0,clock},lists=[];
+    for(const e of visible)if(!e.distant)for(const part of e.parts)lists.push({e,part});
+    const age=({part})=>part.mesh.geometry.userData.visibility?.at??-1;
+    lists.sort((a,b)=>age(a)-age(b));
+    for(const {e,part} of lists)radialCoverage(e,Math.min(e.ready,e.target),agl,scale,part,budget);
+    let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0,units=0,draws=0;
     for(const e of visible) {
       const n=Math.min(e.ready,e.target);
       if(!e.distant)covered.set(e.key,n);
@@ -247,26 +278,36 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       if(n<=first){e.mesh.visible=false;continue;}
       const start=first?e.ends[first-1]:0;
       if(e.distant)e.mesh.geometry.setDrawRange(start,e.ends[n-1]-start);
-      e.mesh.material=materials.select(e.near);
-      e.mesh.castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
-      const skip=e.distant?0:radialCoverage(e,n,agl,scale);
-      const count=e.mesh.geometry.drawRange.count;
-      const mask=skip?e.mesh.geometry.userData.visibility.mask:null;
-      units+=roofs.update(e,n,mask,agl,scale,clock);
-      culled+=skip;
-      let shown=n-first-skip;
-      if(e.distant)for(const j of e.hidden)if(j>=first&&j<n)shown--;
+      const material=materials.select(e.near),castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
+      let count=0,shown=0;
+      for(const part of e.parts) {
+        const size=part.mesh.geometry.drawRange.count;
+        part.mesh.material=material;part.mesh.castShadow=castShadow;
+        // An empty part is still submitted once, to send its buffers.
+        if(part.mesh!==e.mesh)part.mesh.visible=size>0||!part.sent;
+        count+=size;shown+=part.shown||0;
+        if(size)draws++;
+      }
+      const skip=e.distant?0:n-shown;
+      units+=roofs.update(e,n,skip>0?e.mask:null,agl,scale,clock);
+      culled+=Math.max(0,skip);
+      if(e.distant) {
+        shown=n-first;
+        for(const j of e.hidden)if(j>=first&&j<n)shown--;
+      }
       if(!shown){e.mesh.visible=false;continue;}
       if(e.distant){distant+=shown;farTriangles+=count/3;}
       else {buildings+=shown;drawn++;triangles+=count/3;}
       if(e.near)near++;
     }
+    stats.cityDraws=draws;stats.cityUploadQueue=queue+budget.waiting;
     stats.roofUnits=units;stats.cityCulled=culled;stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
     stats.buildings=buildings;stats.buildingTiles=drawn;
     stats.cityTriangles=triangles;stats.cityNearTiles=near;
     let bytes=0,planBytes=0,gradeBytes=0;
     for(const e of tiles.values()) {
-      bytes+=e.mesh.geometry.userData.attributeBytes;planBytes+=e.planBytes;
+      for(const part of e.parts)bytes+=part.bytes;
+      planBytes+=e.planBytes;
       gradeBytes+=e.bounds?.field.byteLength||0;
     }
     stats.cityGradeKiB=Math.ceil(gradeBytes/1024);
@@ -274,6 +315,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     stats.cityAttributeMiB=+(bytes/1048576).toFixed(1);
   }
   function reproject(resample=false) {
+    // Local coordinates moved, not the aircraft.
+    last=null;
     canopy.reproject();
     for(const entry of tiles.values()) {
       project(entry,utm);
@@ -281,7 +324,12 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       entry.refresh=0;entry.next=0;
       // Ground ownership changed. Do not draw a stale, unsampled prefix
       // until the normal per-frame budget has placed it on that surface.
-      if(resample){entry.ready=0;entry.mesh.visible=false;}
+      if(!resample)continue;
+      entry.ready=0;entry.mesh.visible=false;
+      for(const part of entry.parts) {
+        const list=part.mesh.geometry.userData.visibility;
+        if(list)list.n=part.from;
+      }
     }
   }
   function dispose() {
