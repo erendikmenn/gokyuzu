@@ -31,11 +31,11 @@ FILES = {**{a: FIGHTER for a in ('f16', 'f22', 'f35', 'kaan', 'nf5')}, 'f4': FIG
 
 
 def mp3(rel, to):
-    """The MP3 beside an M4A, with the same guard round the loop → the hash of its content."""
+    """The MP3 beside an M4A, with the same guard round the loop → the hash of its content. (LAME makes it 5 % quieter)"""
     if rel.split('/')[1] != 'cabin':
         return ''
     out = to[:-4] + '.mp3'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', to, '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '96k', out], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', to, '-map_metadata', '-1', '-af', 'volume=1/0.95', '-c:a', 'libmp3lame', '-b:a', '96k', out], check=True)
     return f", mp3: '{hashlib.sha256(open(out, 'rb').read()).hexdigest()[:10]}'"
 
 
