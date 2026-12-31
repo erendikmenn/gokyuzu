@@ -145,9 +145,9 @@ const greenDecks=paint([[104,146,116],[122,158,130],[190,190,184],[92,132,108],[
 // China: washed render, towers in two paints, white tile, lane brick, hutong brick.
 const danwei=paint([[222,212,192],[204,190,166],[214,196,174],[190,184,172],[226,206,180],[196,164,142],[208,208,200]],[226,219,204]);
 const compounds=paint([[226,212,188],[206,176,148],[232,222,204],[186,150,126],[216,202,184],[196,192,184],[222,190,158]],[232,226,214]);
-const whiteTile=paint([[232,230,222],[222,216,204],[226,206,190],[206,212,212],[214,204,186],[236,232,220],[196,194,188]],[232,230,222]);
+const whiteTile=paint([[230,227,218],[222,216,204],[226,206,190],[206,212,212],[214,204,186],[218,222,214],[196,194,188]],[232,230,222]);
 const lilong=paint([[158,156,150],[146,142,136],[168,108,84],[178,172,162],[152,98,80],[134,132,128],[188,164,140]],[206,200,192]);
-const hutong=paint([[150,150,148],[138,138,136],[160,158,154],[146,142,136],[128,130,130],[166,162,156],[152,146,140]],[150,150,148]);
+const hutong=paint([[148,148,146],[132,132,130],[142,138,130],[136,134,126],[120,122,123],[146,140,136],[126,120,114]],[150,150,148]);
 const greyTiles=paint([[108,110,112],[96,98,100],[122,122,120],[88,90,94],[132,128,122],[114,110,106],[102,106,110]],[196,197,197]);
 const coveredDecks=paint([[190,188,182],[172,170,164],[164,96,80],[204,200,192],[98,128,158],[156,154,150],[180,174,162],[148,84,72],[196,194,190],[164,164,162],[136,148,158]],[220,221,216]);
 // Thailand: stained render, white towers, boards, old stucco, glazed tiles.
@@ -481,7 +481,7 @@ export const regions=[{
   places:[[13.7517,100.4947,70,'stone'],[13.7577,100.4922,90,'palace'],[13.7387,100.5167,80,'stone'],[13.7717,100.5131,60,'stone'],[13.7635,100.512,90,'stone'],
     [13.7465,100.493,150,'palace'],[13.7512,100.501,80,'palace']],
   noHalls:true,
-  most:{thailand_oldrow:14,thailand_house:12},
+  most:{thailand_oldrow:16,thailand_house:12},
   towers:{office:['glass_blue','thailand_office','glass_green','thailand_condominium','glass_sky','ribbon_light','glass_dark','thailand_office'],
     flats:['thailand_condominium','thailand_condominium','glass_res','thailand_condominium','highrise_res'],tints:bright},
   age:.1,
