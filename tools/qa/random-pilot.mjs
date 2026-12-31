@@ -141,7 +141,7 @@ while (script ? step < script.length : Date.now() - t0 < minutes * 60000) {
     if (/net::ERR_(FAILED|ABORTED|INTERNET_DISCONNECTED|NETWORK_CHANGED)|Failed to load resource/.test(t) || (Date.now() < cutLine && /fetch|network|load/i.test(t)) || (Date.now() - lossAt < 15000 && /context/i.test(t))) continue;
     await find('hata', t);
   }
-  for (; seenHttp < log.http.length; seenHttp++) await find('dosya', log.http[seenHttp]);
+  for (; seenHttp < log.http.length; seenHttp++) if (!(map === 'world' && /\/src\/missions\/world\/catalog\.js/.test(log.http[seenHttp]))) await find('dosya', log.http[seenHttp]);   // (the World has no missions: asked for from source only)
   if (!s) continue;
   for (const b of s.bad) await find('sayı değil', b, `nan ${b}`);
   if (!s.hidden && s.still > 8000) await find('görüntü durdu', `${Math.round(s.still / 1000)} s, ${s.where}`);

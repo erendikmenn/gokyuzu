@@ -2,6 +2,7 @@
 // a lost picture at every stage, ten flights in a row … Each ends as `ok`, `FAIL` or `skip`, with what was seen.
 //
 //   node tools/qa/scenarios.mjs --base http://127.0.0.1:5316/ [--device desktop|tablet|phone] [--engine chromium|webkit|msedge] [--cpu 4]
+//        [--from <ICAO> --city <lat,lon>: the World map; every place of the scenarios is moved to that city, those bound to San Francisco or the Boğaz are left out]
 //        [--only <regexp>] [--quality auto|low|…] [--machine <name for the report>] --out <results.jsonl>
 //
 // Every scenario also fails on an error of the page or the console, a missing file, a number that is none in the flight, or a picture that was lost
@@ -20,6 +21,9 @@ const only = arg('--only', '') && new RegExp(arg('--only', '')), out = arg('--ou
 const shots = out.replace(/\.jsonl$/, '') + '-resim'; fs.mkdirSync(shots, { recursive: true });
 const hand = device !== 'desktop', SIZE = device === 'phone' ? [844, 390] : device === 'tablet' ? [1180, 820] : [1600, 900], home = new URL(base).origin;
 const need = (ok, text) => { if (!ok) throw new Error(text); };
+const CITY_AT = arg('--city', '') ? arg('--city').split(',').map(Number) : null, FROM = arg('--from', ''), HOME = [975, 2817];   // (HOME: the scenarios' own city, İstanbul)
+/** The World has no missions: asked for from source, never by the built page. Every other missing file is still named by its path. */
+const NO_MISSIONS = /\/src\/missions\/world\/catalog\.js$/;
 class Skip extends Error {}
 const skip = (why) => { throw new Skip(why); };
 
@@ -29,27 +33,31 @@ async function world(o = {}) {
   const wk = engine === 'webkit', b = wk ? await webkit.launch() : await chromium.launch({ ...(WIN || engine === 'msedge' ? { channel: engine === 'msedge' ? 'msedge' : 'chrome', headless: false } : {}), args: [...GPU_ARGS, '--enable-precise-memory-info'] });
   const ctx = await b.newContext({ viewport: { width: SIZE[0], height: SIZE[1] }, deviceScaleFactor: device === 'phone' ? 3 : device === 'tablet' ? 2 : 1, hasTouch: hand, ignoreHTTPSErrors: true, ...o.context });
   await ctx.route((u) => u.origin !== home && !['data:', 'blob:'].includes(u.protocol), (r) => r.abort());
-  const W = { b, ctx, errors: [], http: [], lost: 0, may: [], settings: { tutorial: false, muted: true, radio: 'off', ...o.settings } };
+  const W = { b, ctx, errors: [], http: [], lost: 0, may: [], settings: { tutorial: false, muted: true, radio: 'off', assist: true, assistChosen: true, ...o.settings } };
   /** may(regexp): an error like this is part of the scenario. */
   W.allow = (re) => W.may.push(re);
+  if (CITY_AT) W.allow(/Failed to load resource.*404/);
   W.page = async () => {
     const p = await newSilentPage(ctx); W.p = W.p || p;
     p.on('pageerror', (e) => W.errors.push(`[page] ${e.message}`));
     p.on('console', (m) => { if (m.type() === 'error' && !/net::ERR_(ABORTED|FAILED|INTERNET_DISCONNECTED|NETWORK_CHANGED)/.test(m.text())) W.errors.push(m.text().slice(0, 300)); });
-    p.on('response', (r) => { if (r.status() >= 400) W.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+    p.on('response', (r) => { if (r.status() >= 400 && !(CITY_AT && NO_MISSIONS.test(r.url()))) W.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     p.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
     await p.addInitScript((s) => { try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ ...s, ...JSON.parse(localStorage.getItem(k) || '{}') })); } catch { /* blocked */ } addEventListener('webglcontextlost', () => { window.__lost = (window.__lost || 0) + 1; }, true); }, W.settings);
     if (o.init) await p.addInitScript(o.init);
     if (!wk) { p.cdp = await ctx.newCDPSession(p); if (cpu > 1) await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu }); }
     return p;
   };
-  W.url = (q = '') => `${base}?telemetry=0${quality === 'auto' ? '' : `&quality=${quality}`}${hand ? `&device=${device}&touch=1` : ''}${q}`;
+  const moved = (q) => (!CITY_AT || !/[?&]map=ist/.test(q) ? q : q.replace('&map=ist', `&map=world&live=0&from=${FROM}`).replace(/&spawn=[^&]*/, ''));
+  /** The city's centre in the flight's metres (a page served from source). */
+  W.centre = async (p = W.p) => p.evaluate(async ([lat, lon]) => { const { activeMap } = await import('/src/maps/index.js'), [x, n] = activeMap().module.utm.fwd(lon, lat); return [x, -n]; }, CITY_AT);
+  W.url = (q = '') => `${base}?telemetry=0${quality === 'auto' ? '' : `&quality=${quality}`}${hand ? `&device=${device}&touch=1` : ''}${moved(q)}`;
   W.ready = (p = W.p, ms = 120000) => p.waitForFunction(() => window.__game && window.__game.readyAt && window.__game.flight && !window.__game.halted, null, { timeout: ms, polling: 200 });
-  W.fly = async (q = '&map=ist&aircraft=f16&spawn=IST-AIR-BOGAZ', p = null) => { p = p || W.p || await W.page(); const t = Date.now(); await p.goto(W.url(q), { waitUntil: 'commit' }); await W.ready(p); return (Date.now() - t) / 1000; };
+  W.fly = async (q = '&map=ist&aircraft=f16&spawn=IST-AIR-BOGAZ', p = null) => { p = p || W.p || await W.page(); const t = Date.now(); await p.goto(W.url(q), { waitUntil: 'commit' }); await W.ready(p); const s = (Date.now() - t) / 1000; if (CITY_AT && /spawn=IST-AIR/.test(q)) await W.put({ x: HOME[0], z: HOME[1], agl: 700, hdg: 330, v: 150 }, p); return s; };
   W.menu = async (p = null) => { p = p || W.p || await W.page(); await p.goto(W.url(), { waitUntil: 'load' }); await p.waitForSelector('.gkm-fly', { timeout: 60000 }); };
   W.st = (p = W.p) => p.evaluate(() => { const g = window.__game, f = g.flight, m = g.gpu && g.gpu.meter ? g.gpu.meter.snapshot() : {}; return { x: f.position.x, y: f.position.y, z: f.position.z, agl: f.agl, ias: f.ias / 0.514444, vs: f.verticalSpeed, pitch: f.pitch, roll: f.roll, hdg: f.heading, ground: f.onGround, crashed: !!f.crashed,
     reason: f.crashReason || '', stalled: !!f.stalled, fuel: f.fuel, paused: !!g.paused, cam: g.cameraRig.mode, ap: !!(f.autopilot && f.autopilot.on), gpu: m.gpu, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined, frames: g.renderer.info.render.frame, q: g.quality.id, lost: window.__lost || 0 }; });
-  W.put = (o, p = W.p) => p.evaluate((o) => { const g = window.__game; g.paused = false; g.flight.reset({ x: o.x, z: o.z, heading: o.hdg * Math.PI / 180, altitude: o.alt ?? (o.agl + Math.max(0, g.world.getGroundHeight(o.x, o.z) || 0)), speed: o.v || 120 }, g.world); }, o);
+  W.put = async (o, p = W.p) => { if (CITY_AT) { const [x, z] = await W.centre(p); o = { ...o, x: o.x - HOME[0] + x, z: o.z - HOME[1] + z }; } return p.evaluate((o) => { const g = window.__game; g.paused = false; g.flight.reset({ x: o.x, z: o.z, heading: o.hdg * Math.PI / 180, altitude: o.alt ?? (o.agl + Math.max(0, g.world.getGroundHeight(o.x, o.z) || 0)), speed: o.v || 120 }, g.world); }, o); };
   W.until = async (f, ms, what, p = W.p) => { const e = Date.now() + ms; let s; while (Date.now() < e) { s = await W.st(p); if (f(s)) return s; await sleep(150); } throw new Error(`${what}: not within ${ms / 1000} s (${JSON.stringify({ agl: Math.round(s.agl), ias: Math.round(s.ias), vs: +s.vs.toFixed(1), crashed: s.crashed, reason: s.reason })})`); };
   W.hold = async (k, ms, p = W.p) => { await p.keyboard.down(k); await sleep(ms); await p.keyboard.up(k); };
   W.tap = async (k, n = 1, p = W.p) => { for (let i = 0; i < n; i++) { await W.hold(k, 60, p); await sleep(90); } };
@@ -139,9 +147,10 @@ const S = {
 };
 
 // ------------------------------------------------------------------------------------------------ the run
+const IN_CITY = /^(bağlantı kopar|alçak şehir|stall|taklalı|yakıt|kamera|harita açık|duraklat|sekme değiştir|arkaya al|pencere boyutu|tam ekran|güç tasarrufu|grafik bağlamı kaybı: (yüklerken|uçuşta|arka)|klavye|fare|aynı anda çok tuş)/;
 const count = { ok: 0, FAIL: 0, skip: 0 };
 for (const [name, def] of Object.entries(S)) {
-  if (only && !only.test(name)) continue;
+  if (only && !only.test(name) || CITY_AT && !IN_CITY.test(name)) continue;
   const o = typeof def === 'function' ? { run: def } : def, t0 = Date.now(); let W = null, res = 'ok', text = '';
   try {
     W = await world(o);
