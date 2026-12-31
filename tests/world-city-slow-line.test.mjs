@@ -1,26 +1,33 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { named } from '../src/maps/world/city-styles.js';
 
 // On a slow line the world's cities start with the small facade atlas and
 // take the full one in flight. Only the files that are asked for matter
 // here: the encoder, the atlas loader and the country sets are stand-ins.
 const asked=[],regions=[],released=[];
-const net={down:new Set(),missing:new Set(),set:null};
+const net={down:new Set(),missing:new Set(),set:null,bare:false};
 globalThis.__slowLine={
   encoder:{family:'bc'},
-  async atlas(url){
+  async atlas(url,{spare}){
     asked.push(url);
     if(net.down.has(url))throw new TypeError('Failed to fetch');
     if(net.missing.has(url))throw Object.assign(new Error('404'),{status:404});
-    const part=name=>({name,color:{setRGB(){}},defines:{},onBeforeCompile(){},customProgramCacheKey:()=>'',dispose(){released.push(url+name);}});
+    const part=name=>({name,color:{setRGB(){}},defines:{},onBeforeCompile(){},customProgramCacheKey:()=>'',dispose(){released.push(url+name);},roof:spare[7]});
     return {meta:{cell:/256/.test(url)?256:/128/.test(url)?128:512},textures:[],uniforms:{uCityNight:{value:0}},
       material:part('near'),materialFar:part('far'),materialFarBatch:part('batch')};
   },
-  async fill(atlas,id){regions.push(id+'/'+atlas.meta.cell);if(atlas.meta.cell===512)await net.set?.();return true;}
+  async fill(atlas,id){
+    regions.push(id+'/'+atlas.meta.cell);
+    if(net.bare)throw new TypeError('Failed to fetch');
+    if(atlas.meta.cell===512)await net.set?.();
+    atlas.material.roof=id;
+    return true;
+  }
 };
 const swap={
   'gpu-bc.js':['textureEncoder','export const textureEncoder=async()=>globalThis.__slowLine.encoder;'],
-  'city_material.js':['createCityMaterial','export const createCityMaterial=(r,url)=>globalThis.__slowLine.atlas(url);'],
+  'city_material.js':['createCityMaterial','export const createCityMaterial=(r,url,a,k,e,state)=>globalThis.__slowLine.atlas(url,state);'],
   'city-regional.js':['fillRegion','export const fillRegion=(r,e,atlas,id)=>globalThis.__slowLine.fill(atlas,id);']
 };
 const hooks=registerHooks({
@@ -40,14 +47,14 @@ const now=performance.now,timeout=globalThis.setTimeout;
 performance.now=()=>clock;
 globalThis.setTimeout=f=>setImmediate(f); // (the wait for a country's set)
 const settle=async()=>{for(let i=0;i<20;i++)await new Promise(setImmediate);};
-function start({slowLine=true,id='high',deviceClass='desktop',playable=false}={}) {
+function start({slowLine=true,id='high',deviceClass='desktop',playable=false,at=[48.857,2.352]}={}) {
   asked.length=regions.length=released.length=0;
-  net.down.clear();net.missing.clear();net.set=null;
+  net.down.clear();net.missing.clear();net.set=null;net.bare=false;
   const ctx={slowLine,playable,quality:{id,deviceClass},renderer:{isWebGLRenderer:true}},stats={};
   const city=cityMaterials(ctx,false,stats);
   // As the game does: every frame says where it is and asks for the atlas.
   const fly=async seconds=>{
-    for(let t=0;t<seconds;t++){city.visit(48.857,2.352);city.load();await settle();clock+=1000;}
+    for(let t=0;t<seconds;t++){city.visit(...at);city.load();await settle();clock+=1000;}
   };
   return {ctx,stats,city,fly};
 }
@@ -173,6 +180,46 @@ try {
       if(saved)Object.defineProperty(globalThis,'navigator',saved);
       else delete globalThis.navigator;
     }
+  }
+  // The roofs until the country's set is there: grey in Paris, red in Rome, and
+  // the full atlas takes over what the small one shows.
+  for(const [at,id,standIn] of [[[48.857,2.352],'france','roof_gravel'],[[41.9,12.48],'italy','roof_tile']]) {
+    const {ctx,stats,city,fly}=start({at}),roof=()=>city.select(true).roof;
+    net.bare=true;
+    await fly(2);
+    assert.equal(roof(),named[standIn].index,id);
+    ctx.playable=true;
+    await fly(10);
+    assert.equal(stats.cityAtlas,'sf-512');
+    assert.equal(roof(),named[standIn].index,id+' after the full atlas');
+    net.bare=false;
+    await fly(90);
+    assert.equal(roof(),id);
+    city.dispose();
+  }
+  {
+    // From Zurich over Rome out to sea before any set came: the full atlas
+    // has the roofs of the last country.
+    const at=[47.37,8.54],{ctx,stats,city,fly}=start({at}),roof=()=>city.select(true).roof;
+    net.bare=true;
+    await fly(2);
+    assert.equal(roof(),named.roof_gravel.index);
+    ctx.playable=true;
+    at.splice(0,2,41.9,12.48);await fly(1);
+    at.splice(0,2,41,10.8);await fly(10);
+    assert.equal(stats.cityAtlas,'sf-512');
+    assert.equal(roof(),named.roof_tile.index);
+    city.dispose();
+  }
+  {
+    // A set that is there stays through the exchange.
+    const {ctx,stats,city,fly}=start({at:[41.9,12.48]}),seen=new Set();
+    await fly(2);
+    ctx.playable=true;
+    for(let i=0;i<40;i++){await fly(1);seen.add(city.select(true).roof);}
+    assert.equal(stats.cityAtlas,'sf-512');
+    assert.deepEqual([...seen],['italy']);
+    city.dispose();
   }
   for(const [options,only] of [[{slowLine:false},FULL],[{id:'low'},SMALL],[{deviceClass:'tablet'},SMALL],[{deviceClass:'phone'},TINY]]) {
     const {ctx,city,fly}=start(options);
