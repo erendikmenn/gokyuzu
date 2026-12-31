@@ -5,17 +5,17 @@
 import { font, text, line } from './core.js';
 import { storesPage } from '../aircraft/display-options.js';
 
-const CX = 500, W = 176, H = 104;
+const CX = 500, W = 190, H = 150;   // (as large as eleven stations allow: the page is read from the seat)
 
 /** The boxes' places: outer stations lowest, as the wing's dihedral in a fan, never one on another. */
 export function placeStations(list) {
   const side = (s) => list.filter((e) => Math.sign(Math.round(e.x * 100)) === s).sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
   const out = [];
   const middle = side(0);
-  middle.forEach((e, i) => out.push({ e, x: CX, y: 235 + i * (H + 14) }));
+  middle.forEach((e, i) => out.push({ e, x: CX, y: 218 + i * (H + 14) }));
   for (const s of [-1, 1]) {
-    const row = side(s), step = Math.min(118, 520 / Math.max(1, row.length));
-    row.forEach((e, i) => out.push({ e, x: CX + s * (i % 2 ? 370 : 205), y: 250 + i * step }));
+    const row = side(s), step = Math.min(150, 520 / Math.max(1, row.length - 1));
+    row.forEach((e, i) => out.push({ e, x: CX + s * (i % 2 ? 400 : 200), y: 218 + i * step }));
   }
   return out;
 }
@@ -35,14 +35,14 @@ export function createStoresPage(env, { colors: C, frame, title = 'SMS' }) {
       g.strokeStyle = C.dim; g.lineWidth = 3;
       g.strokeRect(x - W / 2, y - H / 2, W, H);
       if (e.bay) line(g, x - W / 2, y + H / 2 + 6, x + W / 2, y + H / 2 + 6);   // (a second line below: carried inside)
-      text(g, String(e.station), x - W / 2 + 10, y - H / 2 + 32, C.cyan, 'left', font(26));
-      text(g, String(e.count || 1), x + W / 2 - 10, y - H / 2 + 32, C.white, 'right', font(26));
+      text(g, String(e.station), x - W / 2 + 10, y - H / 2 + 42, C.cyan, 'left', font(38));
+      text(g, String(e.count || 1), x + W / 2 - 10, y - H / 2 + 42, C.white, 'right', font(38));
       const name = shortName(e.name);
-      text(g, name, x, y + 32, C.green, 'center', font(name.length > 8 ? 26 : 32));
+      text(g, name, x, y + 44, C.green, 'center', font(Math.min(48, Math.floor(290 / name.length))));
     }
     const kg = (v) => `${Math.round(v / 10) * 10} KG`;
-    text(g, `STORES ${kg(load.mass)}`, 130, 890, C.green, 'left', font(30));
-    text(g, `GW ${kg(S.mass || 0)}`, 870, 890, C.green, 'right', font(30));
+    text(g, `STORES ${kg(load.mass)}`, 90, 900, C.green, 'left', font(42));
+    text(g, `GW ${kg(S.mass || 0)}`, 910, 900, C.green, 'right', font(42));
   };
 }
 

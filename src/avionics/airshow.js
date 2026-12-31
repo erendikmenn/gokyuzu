@@ -226,7 +226,7 @@ function chart(g, s, nav, map, relief, compact) {
 
 // A paired vertical strip for the twin-engine panel and a large dial on
 // the single-engine one. All readings come from the same civil flight state.
-/** In place of the engines (F6): what is carried, station by station from the left wing to the right one. */
+/** In place of the engines (F6): what is carried, station by station from the left wing to the right one. The fuel stays in sight. */
 function stores(g, s) {
   const { list, mass } = s.spec.load;
   label(g, $t('YÜK'), 918, 35, 21, cyan, 'left');
@@ -238,8 +238,8 @@ function stores(g, s) {
     label(g, e.name, 1000, y, 23, white, 'left');
     label(g, (e.bay ? $t('İÇ', 'bay') + '  ' : '') + (e.count || 1), 1228, y, 21, mint, right);
   });
-  label(g, Math.round(s.mass / 10) * 10 + ' KG', 1228, 464, 23, white, right);
-  label(g, $t('TOPLAM'), 922, 464, 22, cyan, 'left');
+  label(g, Math.round(s.fuel) + ' KG', 1228, 464, 26, s.warn.lowFuel ? caution : white, right);
+  label(g, $t('YAKIT'), 922, 464, 22, cyan, 'left');
 }
 
 function systems(g, s, compact) {
