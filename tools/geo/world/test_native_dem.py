@@ -1,7 +1,9 @@
 import gzip
+import struct
 import unittest
 import numpy as np
 import native_dem as dem
+from resident import survey_pages
 
 
 class SurveyDEM(unittest.TestCase):
@@ -31,6 +33,13 @@ class SurveyDEM(unittest.TestCase):
         self.assertEqual(list(dem.plan(sites,published,{})),[(0,90),(180,89)])
         self.assertEqual(list(dem.plan(sites,published,{'v1/dem/0/90.gz':1})),[(180,89)])
         self.assertEqual(list(dem.plan(sites,set(),{})),[])
+
+    def test_survey_keys(self):
+        codes=[7<<14|9, 5<<29|0<<14|90, 5<<29|359<<14|3, 6<<29|2<<14|2]
+        deltas=[b-a for a,b in zip([0]+codes,codes)]
+        data=struct.pack('<4sII',b'IWS2',4,1)+bytes(12)+struct.pack('<16I',*deltas,*[0]*8,*[1]*4)
+        self.assertEqual(survey_pages(data),{'osm/7-9'})
+        self.assertEqual(survey_pages(data,5,'h52'),{'h52/0-90','h52/359-3'})
 
 
 if __name__=='__main__':

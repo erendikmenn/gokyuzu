@@ -113,6 +113,22 @@ the `bytes` value. Always build into a clean folder outside the archive.
 66.5° N and further east above that. Most of 33.75° to 45° E up to about 55.8° N is
 present. Elsewhere in it, pages exist only where a supplement or `survey52` adds them.
 
+`planet_rest.py` appends that rest, one region at a time. It copies no old block:
+the output holds new blocks and a new directory that lists the old leaves too. A
+stopped run continues. `--plan` prints the download size only. For a second region in
+the same output pass the first one as `--done`, because whole z6 squares are packed.
+
+```sh
+python3 tools/geo/world/planet_rest.py "$ARCHIVE" "$D/europe" --source 20261220_080001_pt \
+  --region=0,40,20,56 --pause .3
+python3 tools/geo/world/planet_rest.py "$ARCHIVE" "$D/europe" --source 20261220_080001_pt \
+  --region=-12,35,45,72 --done=0,40,20,56 --pause .3
+```
+
+Copy `europe/map/` to the archive and replace the `planet53` row by the one in
+`europe/planet.json`. Then fill the skyline and the height pages of the region:
+`native_dem.py` finds the missing degrees when it gets `--archive` as well.
+
 ## Verification and scope
 
 Only the layers used by the day, night, city and airport builders are retained.

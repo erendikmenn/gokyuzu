@@ -35,7 +35,8 @@ def record(root, row):
     return gzip.decompress(data)
 
 
-def survey_pages(data):
+def survey_pages(data, kind=0, name='osm'):
+    """Keys of one type. The types are listed in survey_index.py."""
     if len(data) < 12:
         raise ValueError('Invalid survey index')
     magic, rows, files = struct.unpack_from('<4sII', data)
@@ -44,8 +45,8 @@ def survey_pages(data):
     start, code, found = 12+files*12, 0, set()
     for delta in words(data[start:start+rows*4]):
         code += delta
-        if code >> 29 == 0:
-            found.add(f'osm/{code>>14}-{code&16383}')
+        if code >> 29 == kind:
+            found.add(f'{name}/{code>>14&32767}-{code&16383}')
     return found
 
 
