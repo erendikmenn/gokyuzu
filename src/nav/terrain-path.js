@@ -6,6 +6,8 @@ const legOf = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 
 /** Clearance (m) asked for `d` m from the runway along the path: little beside it, 300 m from about 20 km on. */
 export const margin = d => Math.max(35, Math.min(300, (d - 4000) * .02));
+/** An airliner's descent (12 m/s) where it is not spread over the leg. */
+export const DIVE = .1;
 const width = d => d < 8000 ? 250 : d < 12000 ? 500 : d < 30000 ? 800 : 1200;
 
 /**
@@ -30,6 +32,7 @@ export function climbOut(elevation, pause = null, { big = false, heavy = .5 } = 
  * near(s, x, z): distance (m) from the runway that sets the margin; skip: metres flown before the first check;
  * up(s): climb slope after s metres; dive: every descent is flown at once at the leg's start (fighters, helicopters; for
  * one point: an airliner's leg to the first fix of its approach).
+ * dive as a number: at that slope instead of at once.
  * → { over: how far (m) the worst place lacks its clearance, legs: the same per leg (0: clear), least: the smallest
  *   height (m) over known ground }.
  */
@@ -43,7 +46,7 @@ export function clearance(points, start, top, { near, up = () => UP, skip = 0, d
     for (let k = 1; k <= count; k++) {
       s += step;
       if (b.alt >= from) h = Math.min(b.alt, h + up(s) * step);
-      else h = dive || b.dive || length < 3000 ? b.alt : from + (b.alt - from) * k / count;
+      else h = dive === true || length < 3000 ? b.alt : b.dive || dive ? Math.max(b.alt, h - (b.dive || dive) * step) : from + (b.alt - from) * k / count;
       if (s < skip) continue;
       const x = a.x + (b.x - a.x) * k / count, z = a.z + (b.z - a.z) * k / count, m = near(s, x, z), ground = top(x, z, width(m));
       lack = Math.max(lack, ground + margin(m) - h);
@@ -64,12 +67,16 @@ export function clearance(points, start, top, { near, up = () => UP, skip = 0, d
  */
 export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false, down = DOWN, round = 30.48, most = 12000 } = {}) {
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), start.low ? s : Infinity);
-  const last = { ...fix, dive: true }, way = [...points, last], limit = { near, up, skip, dive };
+  const last = { ...fix, dive: DIVE }, way = [...points, last], limit = { near, up, skip, dive };
+  const missing = state => state.legs.slice(0, -1).reduce((sum, lack) => sum + lack, 0);
   let state = clearance(way, start, top, limit);
   for (let pass = 0; pass < 6 && state.over > 0; pass++) {
+    const before = state, was = points.map(p => p.alt);
     let moved = false;
     for (let i = 0; i < points.length; i++) {
-      const lack = Math.max(state.legs[i], state.legs[i + 1]);
+      // (a leg flown at its end's height from the start gains nothing from a higher start)
+      const next = way[i + 1], at = dive || next.dive || next.alt < points[i].alt && legOf(points[i], next) < 3000;
+      const lack = Math.max(state.legs[i], at ? 0 : state.legs[i + 1]);
       if (lack > 0) {
         const alt = Math.max(points[i].alt, Math.min(most, Math.ceil((points[i].alt + lack) / round) * round));
         if (alt > points[i].alt) { points[i].alt = alt; moved = true; }
@@ -79,6 +86,8 @@ export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false,
     // no climb in the middle of a way down; from the ground the first point stays as low as its climb asks
     for (let i = points.length - 1; i > (start.low ? 1 : 0); i--) points[i - 1].alt = Math.max(points[i - 1].alt, points[i].alt);
     state = clearance(way, start, top, limit);
+    // (a place that no height of these points cures must not lift the whole way again and again)
+    if (missing(state) > missing(before) - 5) { points.forEach((p, i) => { p.alt = was[i]; }); state = before; break; }
   }
   // what is too high for the descent is carried on toward the fix
   let h = start.alt, a = start, s = 0, high = 0;

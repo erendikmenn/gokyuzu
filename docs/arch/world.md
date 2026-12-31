@@ -18,11 +18,12 @@ weather, aircraft and [free-flight saves](../map/world-rota-kaydi.md).
   charts in `game-chart.js` share the flight grid, including the original regional artwork.
 - `route-relief.js` reads the ground a planned route has to clear, before the world is built: the installed relief
   pages around both fields and along the route (for an airliner only under 1,000 km: a longer flight cruises above
-  every summit), and the 90 m survey cells next to hilly fields. The
-  start waits up to six seconds. The relief pages alone serve on a slow line. With neither, the route is planned as
-  over flat land and the player is told. `game-route.js` picks the landing end, the cruise height and the warnings.
-  `src/nav/arrival.js` searches the vectors with the clearances of `src/nav/terrain-path.js`, whose `climbOut` is
-  the climb measured with the autopilot of each airliner, light and at its take-off limit, at 0 to 3,300 m.
+  every summit), and the 90 m survey cells next to hilly fields. The start waits up to six seconds. The relief pages
+  alone serve on a slow line. With neither, the route is planned as over flat land and the player is told.
+  `game-route.js` picks the landing end, the cruise height and the warnings; that of the arrival comes again 180 km
+  before a far field. `src/nav/arrival.js` searches the vectors with the clearances of `src/nav/terrain-path.js`,
+  whose `climbOut` is the climb measured with the autopilot of each airliner, light and at its take-off limit, at 0
+  to 3,300 m.
 - `game-terrain.js` assembles the streamed survey and airports. `survey-terrain.js`
   uses the SF terrain material. `region-stream.js` brings the original regional layers
   into the flight. The main-thread flight model queries the same ground.

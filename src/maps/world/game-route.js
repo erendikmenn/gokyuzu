@@ -46,14 +46,31 @@ function candidates(runways,category,id) {
 
 // The player is told: m missing of the 300 m asked for far from the runway, less than CLOSE m over the ground anywhere,
 // and height (m, by 1.5) left at the final that the autopilot no longer loses with its brakes and its longer way.
+// Slopes measured with the autopilots at 0-6000 m: the least of a climb, the steepest of a descent.
+const CLIMB={airliner:.05,fighter:.16,helicopter:.1}, DIVE={fighter:.32,helicopter:.107};
 const LACK=90, CLOSE=60, HIGH=1500;
+const HILLY='İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.';
+const hillyArrival=({relief})=>{
+  const {arrival=0,high=0,down=Infinity}=relief?.plan||{};
+  return arrival>LACK||down<CLOSE||high>HIGH;
+};
+/** The warning of the arrival once more, 180 km before it: on a long flight the first one is hours old. f: the flight, each frame. */
+export function arrivalReminder(runways) {
+  const [a,b]=runways?.airports||[], far=p=>Math.hypot(p.x-b.center.x,p.z-b.center.z);
+  let told=!b||far(a.center)<400000;
+  return f=>{
+    if(told||far(f.position)>180000)return '';
+    told=true;
+    return hillyArrival(runways)?HILLY:'';
+  };
+}
 export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
   if(!candidates(runways,aircraft.category,aircraft.id).length)
     warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
-  const {departure=0,arrival=0,high=0,out=Infinity,down=Infinity}=runways.relief?.plan||{};
-  if(arrival>LACK||down<CLOSE||high>HIGH)warnings.push('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
+  const {departure=0,out=Infinity}=runways.relief?.plan||{};
+  if(hillyArrival(runways))warnings.push(HILLY);
   if(departure>LACK||out<CLOSE)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
   if(runways.reliefLate)warnings.push('Arazi verisi zamanında yüklenemedi. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.');
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
@@ -102,7 +119,7 @@ function wayDown(from,end,at,{category,gate,rise,most,top}) {
   if(end)for(let d=gate-step;d>near+step*.8;d-=step)way.push({...back(d),alt:Math.min(alt,first.alt+(d-near)*slope)});
   way.over=way.ground=0; way.least=Infinity;
   if(top){
-    const down=raise(way,from,first,top,end||at,{dive:true,down:slope*1.2,most,up:()=>heli?.075:category==='airliner'?.05:.11});
+    const down=raise(way,from,first,top,end||at,{dive:DIVE[category]||true,down:slope*1.2,most,up:()=>CLIMB[category]});
     const last=end?finalLack(top,{rw:end,points:[first]}):{over:0,least:Infinity};
     way.over=Math.max(down.over,last.over); way.ground=Math.max(down.ground,last.over); way.least=Math.min(down.least,last.least);
   }
@@ -150,7 +167,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
         const runway=heli?4000:14500;
         const out={x:start.x+Math.sin(start.heading)*runway,z:start.z-Math.cos(start.heading)*runway,alt:origin.elevation+rise*.56};
         if(top) {
-          const from={x:start.x,z:start.z,alt:origin.elevation}, limit={near:s=>s,up:()=>heli?.075:.11,skip:4500};
+          const from={x:start.x,z:start.z,alt:origin.elevation}, limit={near:s=>s,up:()=>CLIMB[category],skip:4500};
           const lack=()=>({over:lacks.departure,least:lacks.out}=clearance([out,point(climb,cruise)],from,top,limit)).over;
           if(lack()>0){ out.alt=Math.min(cruise,out.alt+runway*.06); lack(); }
         }
@@ -160,7 +177,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
       // A start in the air can lie below the mountains around it: climb in circles first where they are in the way.
       const from={x:start.x,z:start.z,alt:spawn.altitude}, fix=point(climb,cruise);
       const way=airliner ? clearDeparture(start,fix,spawn.altitude,top,load,true) :
-        clearance([fix],from,top,{near:s=>s+4000,up:()=>heli?.075:.11});
+        clearance([fix],from,top,{near:s=>s+4000,up:()=>CLIMB[category]});
       if(airliner)for(const p of way)Object.assign(mark(p),p,{fixedSpd:true,fixedAlt:true});
       lacks.departure=way.over; lacks.out=way.least;
     }

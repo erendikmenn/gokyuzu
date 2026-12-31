@@ -631,6 +631,7 @@ async function start() {
     routeWarned = text;
   };
   warnRoute();
+  state.remindArrival = state.choice.destination && !resumed ? map.module?.arrivalReminder?.(runways) : null;
   if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
     hud.showMessage('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.',8500);
   }
@@ -1943,6 +1944,8 @@ function simulate(dt, t0) {
     }
     const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
     state.longHaul?.update(t0);
+    const reminder = state.view && state.remindArrival?.(state.view);
+    if (reminder) hud.showMessage(reminder, 8500);
     perf.lap(0);
     // (statistics off — Do Not Track, GPC, ?telemetry=0, localhost — nothing is measured; a reset of the view starts a new
     // crash-context segment, and the worker's answer to it is waited for)

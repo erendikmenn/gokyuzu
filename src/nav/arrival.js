@@ -2,7 +2,7 @@
 // The route, map, JS and WASM all consume the same short chords. Geometry and speed
 // targets are compiled when the route changes, never on the simulation or draw loop.
 import { tasFromCas } from '../flight/fixedwing-atmosphere.js';
-import { clearance, climbOut, raise } from './terrain-path.js';
+import { DIVE, clearance, climbOut, raise } from './terrain-path.js';
 
 const CLIMB = .09;   // heights asked for out of a valley: more than any airliner climbs at 250 kt
 const SLOPE = .04, STEP = 30.48; // planned descent and 100 ft selection steps
@@ -147,7 +147,7 @@ function split(points, from, fix) {
   }
   // the leg to the first fix of the approach is not flown as a spread descent: leave it short
   for (let i = 1, n = Math.ceil(distance(a, fix) / FINE); i < n; i++)
-    out.push({ x: a.x + (fix.x - a.x) * i / n, z: a.z + (fix.z - a.z) * i / n, via: 'ALÇAL', hiddenFix: true });
+    out.push({ x: a.x + (fix.x - a.x) * i / n, z: a.z + (fix.z - a.z) * i / n, spd: a.spd ?? 210 * KT, via: 'ALÇAL', hiddenFix: true });
   return out;
 }
 
@@ -163,7 +163,7 @@ function clearArrival(points, ways, way, top) {
   const { from, rw, fix, low } = way;
   const start = { x: from.x, z: from.z, alt: from.altitude, low }, skip = low ? 4500 : 0, up = low ? climbOut(from.altitude) : undefined;
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), low ? s : Infinity);
-  ({ over: points.over, least: points.least } = clearance([...points, { ...fix, dive: true }], start, top, { near, skip, up }));
+  ({ over: points.over, least: points.least } = clearance([...points, { ...fix, dive: DIVE }], start, top, { near, skip, up }));
   points.ground = points.over;
   if (points.over <= 0) return points;
   let best = points, least = Infinity;
@@ -174,7 +174,7 @@ function clearArrival(points, ways, way, top) {
     // the points between take their share of the leg's descent
     for (let i = fine.length - 1, next = fix; i >= 0; next = fine[i--]) if (fine[i].alt == null) {
       fine[i].alt = Math.min(Math.max(from.cruise || 0, from.altitude), next.alt + distance(fine[i], next) * SLOPE);
-      fine[i].alt = Math.round(fine[i].alt / STEP) * STEP; fine[i].spd = next.spd;
+      fine[i].alt = Math.round(fine[i].alt / STEP) * STEP; fine[i].spd ??= next.spd;
     }
     const { over, ground, least: close } = raise(fine, start, fix, top, rw, { skip, up });
     tried?.push({ w, over });

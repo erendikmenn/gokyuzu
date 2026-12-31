@@ -40,7 +40,8 @@ export function surveyBlocks(buffer) {
 
 /**
  * The degree (x, y) of a relief page as block maxima. The relief is smoothed: summits stand above its nodes, the more the
- * steeper the land is. A share of the height range around a block covers all but about one block in a hundred.
+ * steeper the land is. A share of the height range around a block covers most of them
+ * (all but 0.2 to 10 % of the blocks in twelve mountain areas); the clearance asked for takes the rest.
  */
 export function reliefBlocks(page, x, y) {
   const out = new Int16Array(NODES * NODES), ox = (x % 5) * NODES, oy = (y % 5) * NODES;

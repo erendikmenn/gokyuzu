@@ -8,9 +8,9 @@ import { climbOut } from '../src/nav/terrain-path.js';
 import a320neo from '../src/aircraft/a320neo/spec.js';
 import f16 from '../src/aircraft/f16/spec.js';
 import { createRoute } from '../src/nav/route.js';
-import { clearance } from '../src/nav/terrain-path.js';
+import { clearance, raise } from '../src/nav/terrain-path.js';
 import { plannedDeparture } from '../src/maps/world/plan-gate.js';
-import { routeLoad, routeWarning, startWorldRoute } from '../src/maps/world/game-route.js';
+import { arrivalReminder, routeLoad, routeWarning, startWorldRoute } from '../src/maps/world/game-route.js';
 import { clearSlopes, groundTop, prepareRoute, reliefBlocks, routeRelief, surveyBlocks, useRelief } from '../src/maps/world/route-relief.js';
 globalThis.window = globalThis;
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null }, configurable: true });
@@ -147,6 +147,10 @@ const fly = (spec, m, top, limit = 7200) => {
   const boxed = plan(pit);
   assert.ok(boxed.hasActive && boxed.approach && boxed.user.length <= 256, 'the plan stays within a saved flight');
   assert.match(routeWarning(pit.runways, a320neo), /dağlık/);
+  const far = { airports: [{ center: { x: c.x - 900000, z: c.z } }, pit.runways.airports[1]], relief: pit.runways.relief };
+  const at = d => ({ position: { x: c.x - d, z: c.z } }), again = arrivalReminder(far);
+  assert.equal(again(at(500000)), ''); assert.match(again(at(170000)), /dağlık/); assert.equal(again(at(160000)), '');
+  assert.equal(arrivalReminder(pit.runways)(at(1000)), '', 'a short flight has just been told');
 }
 console.log('PASS open landing end, steeper glide path, warning in a closed valley');
 
@@ -284,4 +288,17 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
     [3300, { big: true, heavy: 1 }, 12000, 180], [3300, { heavy: 1 }, 10000, 213], [0, { heavy: 0 }, 8000, 533]])
     assert.ok(height(e, load, at) < flown + 25 && height(e, load, at) > flown * .55, [e, at, height(e, load, at), flown].join(' '));
   console.log('PASS no landing end, ceilings, starts in the air, heavy climbs');
+}
+
+// ---- ground that no height of the points cures (under the leg into the fixed first fix) does not lift the way again and again
+{
+  const rw = { x: 0, z: 0 }, fix = { x: 17000, z: 0, alt: 800 }, begin = { x: 200000, z: 0, alt: 6000 };
+  const line = () => [120000, 80000, 50000, 23000].map(x => ({ x, z: 0, alt: 600 + (x - 17000) * .04 }));
+  const wall = ridge(17500, 18500, 3000);
+  for (const dive of [false, .3, true]) {
+    const points = line(), state = raise(points, begin, fix, wall, rw, { dive });
+    assert.ok(state.ground > 1000, 'it is reported');
+    assert.ok(points.at(-1).alt < 1500 && points[0].alt < 5500, 'and the way stays low: ' + points.map(p => Math.round(p.alt)));
+  }
+  console.log('PASS what cannot be cleared does not lift the way');
 }
