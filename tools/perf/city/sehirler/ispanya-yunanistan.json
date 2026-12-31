@@ -1,0 +1,10 @@
+[
+ {"id": "madrid", "from": "LEMD", "start": [40.4722, -3.5609], "lat": 40.4165, "lon": -3.7050, "hdg": 250},
+ {"id": "barselona", "from": "LEBL", "start": [41.2969, 2.0783], "lat": 41.3900, "lon": 2.1670, "hdg": 45},
+ {"id": "atina", "from": "LGAV", "start": [37.9364, 23.9445], "lat": 37.9750, "lon": 23.7300, "hdg": 250},
+ {"id": "santorini", "from": "LGSR", "start": [36.3992, 25.4793], "lat": 36.4180, "lon": 25.4310, "hdg": 340},
+ {"id": "capri", "from": "LIRN", "start": [40.8847, 14.2908], "lat": 40.5510, "lon": 14.2420, "hdg": 200},
+ {"id": "como", "from": "LIMC", "start": [45.6301, 8.7255], "lat": 45.8110, "lon": 9.0840, "hdg": 45},
+ {"id": "gecis-barselona", "from": "LEBL", "start": [41.2969, 2.0783], "lat": 41.3850, "lon": 1.8450, "hdg": 88, "poses": [{"id": "gecis", "agl": 600, "v": 250, "ms": 60000, "back": 0}]},
+ {"id": "gecis-ege", "from": "LGAV", "start": [37.9364, 23.9445], "lat": 37.5600, "lon": 24.0900, "hdg": 130, "poses": [{"id": "gecis", "agl": 600, "v": 250, "ms": 60000, "back": 0}]}
+]
