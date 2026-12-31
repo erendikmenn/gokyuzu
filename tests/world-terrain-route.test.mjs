@@ -334,7 +334,7 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
     assert.match(routeWarning(trip(far), { id, category }, spawn), /Yakıt/, id);
     assert.doesNotMatch(routeWarning(trip(far), { id, category }, spawn, true), /Yakıt/, id);
   }
-  const end = { name: 'A' }, other = { name: 'B' }, runways = plan => ({ airports: [{ center: { x: 0, z: 0 } }, { center: { x: 9e5, z: 0 } }], relief: { plan: { ...plan, end: end.name } } });
+  const end = { name: 'A' }, other = { name: 'B' }, runways = plan => ({ airports: [{ center: { x: 0, z: 0 } }, { center: { x: 9e5, z: 0 } }], relief: { plan } });
   const said = (plan, approach) => arrivalReminder(runways(plan))({ position: { x: 8e5, z: 0 } }, approach);
   assert.match(said({ arrival: 200 }, { rw: end, ground: 200, over: 200, least: 9 }), /dağlık/);
   assert.equal(said({ arrival: 200 }, { rw: other, ground: 0, over: 0, least: 304 }), '');
@@ -382,5 +382,9 @@ for (const spec of [f16, uh60]) {
   r.setApproach(rw, spec.category, { ...r.env, flight: { onGround: false, altitude: 900 } });
   assert.ok(!r.user.some(w => w.via) && r.approach.least > 200, spec.id);
   assert.ok(r.remaining() < 25000, spec.id + ' ' + r.remaining());
+  // too high there for the short way: the long one, or the player is told
+  r.setApproach(rw, spec.category, { ...r.env, flight: { onGround: false, altitude: 5500 } });
+  assert.ok(r.approach.over <= 1500 || /Alçalmaya yer/.test(m.runways.relief.warn(r.approach)), spec.id);
+  assert.ok(r.user.some(w => w.via) || r.approach.over > 1500, spec.id);
 }
 console.log('PASS an end picked near the field is flown from there');
