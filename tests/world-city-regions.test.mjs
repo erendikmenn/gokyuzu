@@ -260,6 +260,11 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
     ['Bellagio',45.9862,9.2612,7,13],['Varenna',46.0104,9.2838,7,13],['Menaggio',46.0208,9.2385,7,13],['Como',45.8108,9.0838,12,21.2]]) {
     const [la,lo,at]=centre(lat,lon),up=tall(la,lo,at).filter(h=>h!==5);
     assert.ok(up.length>150&&up.every(h=>h>=least&&h<=most),name);
+    if(name==='Capri') {
+      const fronts=town(la,lo,at),bright=fronts.filter(s=>Math.min(...s.tint)>=160);
+      assert.ok(bright.length>.6*fronts.length,'Capri is limewashed');
+      assert.ok(town(41.8986,12.4768).filter(s=>Math.min(...s.tint)>=160).length<.4*fronts.length,'Rome is not');
+    }
     // The core lifts the whole tile, so the low circle has to cover it.
     if(name!=='Como')for(const cx of [-850,0,850])for(const cz of [-850,0,850])
       assert.ok(tall(la,lo,{cx,cz}).every(h=>h===5||h>=least&&h<=most),name+' '+cx+' '+cz);

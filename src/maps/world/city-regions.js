@@ -64,7 +64,8 @@ const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,1
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
  * quarters [lat, lon, metres, walls, [least, most]]: districts whose old
- *          houses are mostly of one kind. The optional last pair is the
+ *          houses are mostly of one kind. A wall may be [name, tints], in
+ *          colours of its own. The optional last pair is the
  *          height in metres of their unmeasured houses inside a core.
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
@@ -111,7 +112,7 @@ export const regions=[{
   // Capri is limewashed and two floors high, the small towns on Lake Como
   // have three or four. A core lifts whole z14 tiles: the circles cover them.
   quarters:[...[[40.5525,14.232,4300]]
-    .map(at=>[...at,['italy_umbertino','italy_old_flats','italy_umbertino','italy_palazzo','italy_umbertino'],[5.5,9.5]]),
+    .map(at=>[...at,[['italy_umbertino',whitewash],['italy_old_flats',whitewash],['italy_umbertino',whitewash],'italy_palazzo',['italy_old_flats',whitewash]],[5.5,9.5]]),
   ...[[45.9862,9.2612,2400],[46.0104,9.2838,2400],[46.0208,9.2385,2400]]
     .map(at=>[...at,['italy_palazzo','italy_old_flats','italy_old_flats','italy_umbertino','italy_palazzo'],[7,13]])],
   places:[[41.8946,12.4831,95,'stone'],[41.9031,12.4663,115,'stone'],   // Vittoriano, Castel Sant'Angelo
@@ -400,7 +401,7 @@ for(const r of regions) {
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
-  r.quarters=r.quarters.map(([lat,lon,d,walls,low])=>[lat,lon,d,walls.map(name=>r.named[name]),low]);
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low]);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
   [r.ground,r.roof]=r.cells.slice(6);
