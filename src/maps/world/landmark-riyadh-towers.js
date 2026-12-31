@@ -91,8 +91,8 @@ export function alFaisaliah(m) {
   const at=(i,j)=>{ const e=Math.PI*(j/rows-.5),a=tau*(i+(j%2)/2)/n; return [R*Math.cos(e)*Math.sin(a),c+R*Math.sin(e),R*Math.cos(e)*Math.cos(a)]; };
   for(let j=0;j<rows;j++)for(let i=0;i<n;i++) {
     const s=j%2,g=q=>night?glow([0xffd27a,0xf2b954,0xe5a840][q%3]):[gold,0xe7ba5e,0xc48f33][q%3];
-    if(s) { face(g(i+j),at(i,j),at(i+1,j),at(i+1,j+1)); face(g(i+j+1),at(i+1,j),at(i+2,j+1),at(i+1,j+1)); }
-    else { face(g(i+j),at(i,j),at(i+1,j),at(i,j+1)); face(g(i+j+1),at(i+1,j),at(i+1,j+1),at(i,j+1)); }
+    if(s) { face(g(i+j),at(i,j),at(i+1,j),at(i+1,j+1)); if(j<rows-1)face(g(i+j+1),at(i+1,j),at(i+2,j+1),at(i+1,j+1)); }
+    else { if(j)face(g(i+j),at(i,j),at(i+1,j),at(i,j+1)); face(g(i+j+1),at(i+1,j),at(i+1,j+1),at(i,j+1)); }
   }
   lathe(m,0,0,[[236,1.6],[243,2.3,pale],[247,2.3,night?glow(0xf4e6bd):alloy],[250,1.1,alloy],[267,.08,pale]],detail?8:5,false);
 }

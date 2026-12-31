@@ -52,7 +52,7 @@ export function dohaTower(m) {
   const at=(i,y,q)=>[q*Math.sin(tau*i/n),y,q*Math.cos(tau*i/n)];
   for(let i=0;i<n;i++)for(let j=0;j<rows;j++) {
     const y=-6+(H+6)*j/rows,Y=-6+(H+6)*(j+1)/rows,code=(i*11+j*7+i*j)%13;
-    if(!detail) { face(steel[(i+j)%3],at(i,y,r),at(i+1,y,r),at(i+1,Y,r),at(i,Y,r)); continue; }
+    if(!detail) { face(night&&code<4?glow(0xb98f52):steel[(i+j)%3],at(i,y,r),at(i+1,y,r),at(i+1,Y,r),at(i,Y,r)); continue; }
     // Lattice eyes: a diamond in each field, open to the lit floors behind.
     face(steel[(i+j)%3],at(i,y,r),at(i+1,y,r),at(i+1,Y,r),at(i,Y,r));
     const c=(y+Y)/2,h=(Y-y)*.42;
