@@ -8,7 +8,7 @@ import { deck, mosqueHall, nabawiHall } from './landmark-mosque-halls.js';
 const stone=0xddd3c3, pale=0xeee8dc, shade=0xb5aa99, dark=0x5d564d, gold=0xc9a14a, green=0x4a9068, silver=0xb4bbbf, fabric=0xf0ebdf;
 const roof=14;
 // Six of the great extension, two at the north of the old hall, two at its
-// south: the Ottoman pencil at the west and the older one next to the dome.
+// south: next to the Gate of Salam in the west and next to the Green Dome.
 const tall=[[-187.4,35.5],[-186.3,-159.1],[-26.7,-171.3],[38.1,-170.3],[199.1,-160.5],[199.1,37.4]];
 // The last number is the height up to the crescent.
 const low=[[-40.3,-68.7,72],[48.7,-68.7,72],[-34.6,98.5,47.5],[45.2,97.4,60]];
@@ -63,7 +63,8 @@ function umbrella(m,x,z,cloth) {
   for(let i=0;i<4;i++)m.face(i%2?cloth:pale,c[i],c[(i+1)%4],[x,h-.9,z]);
   for(let i=0;i<3;i++) {
     const a=tau*i/3,b=a+tau/3,q=(t,y)=>[x+.55*Math.sin(t),y,z+.55*Math.cos(t)];
-    m.face(stone,q(a,0),q(b,0),q(b,h),q(a,h));
+    // The square falls by up to two metres within one group.
+    m.face(stone,q(a,-3),q(b,-3),q(b,h),q(a,h));
   }
 }
 
@@ -86,17 +87,17 @@ export function masjidAnNabawi(m) {
       if(x>18&&z>68)continue;
       lathe(m,x,z,[[roof-2,3.4],[roof+1.4,3.3,stone],[roof+3,2.4,silver],[roof+3.9,.05,silver]],8,false);
     }
+    // The silver dome of the old hall, and the Green Dome over the
+    // chamber in the south-eastern corner.
+    const n=detail?18:10;
+    dome(m,12.9,92.5,[[4,4.9],[16.4,4.9,stone],[17,5.1,pale],[19.2,4.7,silver],[21.6,3.2,silver],[23.1,.05,silver]],n);
+    box(34.9,-6,81.6,18,17,18,stone);
+    dome(m,34.9,81.6,[[11,7.4],[18.4,7.4,m.night?0x5fa57c:green],[19,7.9,green],[21.4,7.7,green],[24.2,6.4,green],[26.5,3.9,green],[27.9,.05,green]],n);
+    if(detail)for(let i=0;i<8;i++) {
+      const a=tau*(i+.5)/8;
+      panel(m,wall(34.9,81.6,Math.sin(a),Math.cos(a)),0,13.2,1.3,3,7.42,m.night?glow(0xf0d596):dark);
+    }
   },...nabawiHall[0].at);
-  // The silver dome of the old hall, and the Green Dome over the
-  // chamber in the south-eastern corner.
-  const n=detail?18:10;
-  dome(m,12.9,92.5,[[4,4.9],[16.4,4.9,stone],[17,5.1,pale],[19.2,4.7,silver],[21.6,3.2,silver],[23.1,.05,silver]],n);
-  box(34.9,-6,81.6,18,17,18,stone);
-  dome(m,34.9,81.6,[[11,7.4],[18.4,7.4,m.night?0x5fa57c:green],[19,7.9,green],[21.4,7.7,green],[24.2,6.4,green],[26.5,3.9,green],[27.9,.05,green]],n);
-  if(detail)for(let i=0;i<8;i++) {
-    const a=tau*(i+.5)/8;
-    panel(m,wall(34.9,81.6,Math.sin(a),Math.cos(a)),0,13.2,1.3,3,7.42,m.night?glow(0xf0d596):dark);
-  }
   for(const [x,z] of tall)great(m,x,z);
   for(const [x,z,h] of low)lesser(m,x,z,h);
   // Every group of umbrellas stands on the level of its own part of the square.
