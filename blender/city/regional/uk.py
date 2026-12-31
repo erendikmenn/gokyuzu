@@ -139,8 +139,9 @@ def victorian():
                 box((x0 + x1) / 2 - 0.1, (x0 + x1) / 2 + 0.1, -0.09, 0.0, z1 - 0.02, z1 + 0.36, trim)
                 box(x0 - 0.1, x1 + 0.1, -0.12, 0.0, z0 - 0.12, z0, trim)
                 # The bay: a front of two lights between narrow slanted sides.
-                y = -0.75
-                l, r = bay[0] + 0.5, bay[1] - 0.5
+                # Steeper sides catch a sun from behind the front.
+                y = -0.5
+                l, r = bay[0] + 0.6, bay[1] - 0.6
                 for lo, hi, m in ((0.0, 0.78, brick), (0.78, 0.92, trim), (2.5, 2.78, trim), (2.78, fh, brick)):
                     quad((l, y, z + lo), (r, y, z + lo), (r, y, z + hi), (l, y, z + hi), m)
                     quad((bay[0], 0, z + lo), (l, y, z + lo), (l, y, z + hi), (bay[0], 0, z + hi), m)
@@ -184,7 +185,7 @@ def council():
             wall_with_holes(ox, ox + W, z, z + fh, [deck, *wins], brick)
             x0, x1, z0, z1 = deck
             reveal(x0, x1, z0, z1, 1.2, slab)
-            inner = [(x0 + 0.25, x0 + 1.7, z0 + 0.95, z0 + 2.15), (x0 + 2.35, x0 + 3.2, z0, z0 + 2.15), (x0 + 3.35, x0 + 4.15, z0 + 0.95, z0 + 2.15)]
+            inner = [(x0 + 0.25, x0 + 1.7, z0 + 0.95, z0 + 2.15), (x0 + 2.35, x0 + 3.2, z0, z0 + 2.15), (x0 + 3.85, x0 + 4.35, z0 + 0.95, z0 + 2.15)]
             wall_with_holes(x0, x1, z0, z1, inner, brick, y=1.2)
             for i, (a, c, lo, hi) in enumerate(inner):
                 if i == 1:
