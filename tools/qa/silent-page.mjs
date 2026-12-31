@@ -1,7 +1,9 @@
 // Playwright only. A test may clear storage, click the sound switch or
 // reload the game. Keep the output disconnected even in those cases.
 // OfflineAudioContext remains available for decoding and signal tests.
+// The game opens in Turkish, as the checks look for its Turkish texts, and asks nobody for the country (?lang=en in the address: English).
 export function quietOutputs(probe = false) {
+  try { localStorage.getItem('gokyuzu.lang') || localStorage.setItem('gokyuzu.lang', 'tr'); } catch { /* opaque origins have no storage */ }
   if (!probe) {
     try {
       const key = 'gokyuzu.settings';

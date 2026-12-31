@@ -2,7 +2,7 @@
 // fields of `open` (d0 = days since the first visit, vn = visit days, vd = first page of the day, vo = played before the
 // record existed) and their buckets. Run: node tests/telemetry.test.mjs (no browser: the module sends nothing in Node).
 import { readFileSync } from 'node:fs';
-const { updateVisits, bucketD0, bucketVn, localDay, rejectionSource, rejectionText, isForeignError } = await import('../src/core/telemetry.js');
+const { isGameData, updateVisits, bucketD0, bucketVn, localDay, rejectionSource, rejectionText, isForeignError } = await import('../src/core/telemetry.js');
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -26,6 +26,7 @@ check('clock set back: same record, not a new visit day', back.vn === 3 && back.
 // legacy player (other game data before the record existed)
 const legacy = updateVisits(null, '20260927', true);
 check('a browser that played before the record existed is marked vo=1 (kept out of the cohorts)', legacy.vo === 1 && legacy.rec.o === 1 && updateVisits(legacy.rec, '20260930').vo === 1);
+check('the language found on the first page is no sign of an earlier player, the settings are', !['gokyuzu.lang', 'gokyuzu.langSeen', 'gokyuzu.swNotice', 'other'].some(isGameData) && ['gokyuzu.settings', 'gokyuzu.streak'].every(isGameData));
 // corrupt record → a fresh one
 check('corrupt record starts over', updateVisits({ f: 'x', l: 3, n: -1 }, '20260927').vn === 1 && updateVisits('garbage', '20260927').d0 === 0);
 // buckets

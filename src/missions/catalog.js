@@ -20,6 +20,7 @@
 // Failures: [{ at: { t } | { agl } | { ias }, kind, opts }] → flight.failures.inject(kind, opts) (src/flight/failures.js).
 import { hashString, rng, istanbulDay, parseDay, dirOf, bearing, FT } from './util.js';
 import { loadCode } from '../core/load-code.js';
+import { $t, DECIMAL, THOUSANDS } from '../i18n/index.js';
 
 export { istanbulDay, parseDay };
 
@@ -27,7 +28,7 @@ export { istanbulDay, parseDay };
 export const BRIDGES = {
   // assets/sf/landmarks/index.json golden_gate: origin (-9273.28, -22220.97), heading 6.18518 rad → local +Z (deck axis)
   // points 174.38° true; towers at ±640 m; deck underside 64–68 m above the water (real: 67 m / 220 ft at mid-span)
-  golden_gate: { name: 'Golden Gate Köprüsü', x: -9273.28, z: -22220.97, axis: 174.38, half: 640, clear: 64 },
+  golden_gate: { name: $t('Golden Gate Köprüsü'), x: -9273.28, z: -22220.97, axis: 174.38, half: 640, clear: 64 },
 };
 
 // Alcatraz: the old parade ground on the island's south-east side is flat at 19.7 m (terrain probe, 60 × 45 m clear)
@@ -50,9 +51,9 @@ function ggApproach(d, eastbound) {
 // daily(r) → params, dailyNote(p).
 export const MISSIONS = [
   {
-    id: 'climb', title: 'Dik tırmanış', aircraft: 'f22', minutes: 1, level: 1, teaches: 'Art yakıcı, kalkış ve tırmanış',
-    brief: 'Alameda Hava Üssü, pist {rw}. F-22\'nin itkisi ağırlığından fazla: art yakıcıyı aç, rotasyondan sonra burnu dikçe kaldır ve tırman.',
-    goal: '{alt} ft\'e olabildiğince çabuk çık.',
+    id: 'climb', title: $t('Dik tırmanış'), aircraft: 'f22', minutes: 1, level: 1, teaches: $t('Art yakıcı, kalkış ve tırmanış'),
+    brief: $t('Alameda Hava Üssü, pist {rw}. F-22\'nin itkisi ağırlığından fazla: art yakıcıyı aç, rotasyondan sonra burnu dikçe kaldır ve tırman.'),
+    goal: $t('{alt} ft\'e olabildiğince çabuk çık.'),
     params: { rw: '24', altFt: 10000 },
     build: (p) => {
       // 1000 for reaching it + 25 per second under the 120 s limit; ★★ / ★★★ times scale with the target (10,000 ft:
@@ -60,27 +61,27 @@ export const MISSIONS = [
       const k = p.altFt / 10000, at = (t) => 1000 + Math.round((120 - t * k) * 25);
       return {
         start: { runway: `KNGZ ${p.rw}` },
-        objectives: [{ type: 'altitude', min: p.altFt * FT, label: `${fmtFt(p.altFt)} ft'e tırman` }],
+        objectives: [{ type: 'altitude', min: p.altFt * FT, label: $t`${fmtFt(p.altFt)} ft'e tırman` }],
         limit: 120, manual: true,
         score: { base: 1000, par: 120, perSec: 25 },
         stars: [1000, at(75), at(55)],
       };
     },
     daily: (r) => ({ rw: r() < 0.5 ? '24' : '06', altFt: [8000, 10000, 12000][Math.floor(r() * 3)] }),
-    dailyNote: (p) => `Pist ${p.rw} · ${fmtFt(p.altFt)} ft`,
+    dailyNote: (p) => $t`Pist ${p.rw} · ${fmtFt(p.altFt)} ft`,
   },
   {
-    id: 'gg-under', fogBank: false, title: 'Golden Gate\'in altından geç', aircraft: 'f16', minutes: 2, level: 1, teaches: 'Alçak irtifada hassas kontrol',
-    brief: 'Köprü {dist} km önünde. Kuleler arası 1.280 m, deniz ile tabliye arası yaklaşık 65 m: tam ortadan, 30–40 m\'den geç.',
-    goal: 'Tabliyenin altından geç, sonra 1.500 ft\'e tırman.',
+    id: 'gg-under', fogBank: false, title: $t('Golden Gate\'in altından geç'), aircraft: 'f16', minutes: 2, level: 1, teaches: $t('Alçak irtifada hassas kontrol'),
+    brief: $t('Köprü {dist} km önünde. Kuleler arası 1.280 m, deniz ile tabliye arası yaklaşık 65 m: tam ortadan, 30–40 m\'den geç.'),
+    goal: $t('Tabliyenin altından geç, sonra 1.500 ft\'e tırman.'),
     params: { east: true, dist: 5500, alt: 120, kt: 300 },
     build: (p) => {
       const s = ggApproach(p.dist, p.east);
       return {
         start: { x: s.x, z: s.z, hdg: s.hdg, alt: p.alt, kt: p.kt },
         objectives: [
-          { type: 'bridge', bridge: 'golden_gate', label: 'Köprünün altından geç' },
-          { type: 'altitude', min: 1500 * FT, label: '1.500 ft\'e tırman' },
+          { type: 'bridge', bridge: 'golden_gate', label: $t('Köprünün altından geç') },
+          { type: 'altitude', min: 1500 * FT, label: $t('1.500 ft\'e tırman') },
         ],
         limit: 150, manual: true,
         score: { base: 1000, par: 90, perSec: 10 },     // + bridge: up to 500 for the centre, 300 for mid-gap height
@@ -88,27 +89,27 @@ export const MISSIONS = [
       };
     },
     daily: (r) => ({ east: r() < 0.6, dist: 5000 + Math.round(r() * 1500), alt: 100 + Math.round(r() * 80), kt: 280 + Math.round(r() * 60) }),
-    dailyNote: (p) => (p.east ? 'Batıdan, körfeze doğru' : 'Körfezden, okyanusa doğru'),
+    dailyNote: (p) => (p.east ? $t('Batıdan, körfeze doğru') : $t('Körfezden, okyanusa doğru')),
   },
   {
-    id: 'sfo-28r', title: 'SFO 28R\'ye iniş', aircraft: 'a320neo', minutes: 2, level: 1, teaches: 'Son yaklaşma ve yumuşak iniş',
-    brief: 'SFO\'ya son yaklaşmadasın: takım ve flaplar açık, hız ayarlı. Merkez hattında ve 3°\'lik süzülüşte kal, eşiği geçince gazı kes ve hafifçe burnu kaldır.',
-    goal: 'Pist {rw}\'ye iniş: temas bölgesine, 200 ft/dk civarında.',
+    id: 'sfo-28r', title: $t('SFO 28R\'ye iniş'), aircraft: 'a320neo', minutes: 2, level: 1, teaches: $t('Son yaklaşma ve yumuşak iniş'),
+    brief: $t('SFO\'ya son yaklaşmadasın: takım ve flaplar açık, hız ayarlı. Merkez hattında ve 3°\'lik süzülüşte kal, eşiği geçince gazı kes ve hafifçe burnu kaldır.'),
+    goal: $t('Pist {rw}\'ye iniş: temas bölgesine, 200 ft/dk civarında.'),
     params: { rw: '28R', dist: 8000 },
     build: (p) => ({
       start: { final: `KSFO ${p.rw}`, dist: p.dist },
-      objectives: [{ type: 'land', runways: [`KSFO ${p.rw}`], minStars: 1, target: `KSFO ${p.rw}`, label: `Pist ${p.rw}'ye in` }],
+      objectives: [{ type: 'land', runways: [`KSFO ${p.rw}`], minStars: 1, target: `KSFO ${p.rw}`, label: $t`Pist ${p.rw}'ye in` }],
       limit: 240, manual: true,                           // no autoland: the landing is the test
       score: { base: 0, landing: 20 },                     // landing points × 20 (0–2000)
       stars: 'landing',
     }),
     daily: (r) => ({ rw: r() < 0.5 ? '28R' : '28L', dist: 7000 + Math.round(r() * 3000) }),
-    dailyNote: (p) => `Pist ${p.rw} · ${(p.dist / 1852).toFixed(1).replace('.', ',')} NM`,
+    dailyNote: (p) => $t`Pist ${p.rw} · ${(p.dist / 1852).toFixed(1).replace('.', DECIMAL)} NM`,
   },
   {
-    id: 'alcatraz', fogBank: false, title: 'Alcatraz\'a hassas iniş', aircraft: 'uh60', minutes: 2, level: 2, teaches: 'Hover ve hassas iniş',
-    brief: 'Alcatraz\'ın güneydoğusundaki eski tören alanına bir iniş pedi işaretlendi. Yavaşla, pedin üstünde asılı kal, sonra dikey in.',
-    goal: 'Pedin üstünde 5 sn asılı kal ve pedin ortasına in.',
+    id: 'alcatraz', fogBank: false, title: $t('Alcatraz\'a hassas iniş'), aircraft: 'uh60', minutes: 2, level: 2, teaches: $t('Hover ve hassas iniş'),
+    brief: $t('Alcatraz\'ın güneydoğusundaki eski tören alanına bir iniş pedi işaretlendi. Yavaşla, pedin üstünde asılı kal, sonra dikey in.'),
+    goal: $t('Pedin üstünde 5 sn asılı kal ve pedin ortasına in.'),
     params: { from: 0 },
     build: (p) => {
       const froms = [[-2900, -21400], [-3000, -24300], [-5900, -22000]];
@@ -116,8 +117,8 @@ export const MISSIONS = [
       return {
         start: { x, z, hdg: bearing(x, z, ALCATRAZ_PAD.x, ALCATRAZ_PAD.z), alt: 150, kt: 80 },
         objectives: [
-          { type: 'hover', ...ALCATRAZ_PAD, r: 12, hmin: 3, hmax: 20, t: 5, maxKt: 6, label: 'Pedin üstünde asılı kal' },
-          { type: 'pad', ...ALCATRAZ_PAD, r: 10, label: 'Pede in' },
+          { type: 'hover', ...ALCATRAZ_PAD, r: 12, hmin: 3, hmax: 20, t: 5, maxKt: 6, label: $t('Pedin üstünde asılı kal') },
+          { type: 'pad', ...ALCATRAZ_PAD, r: 10, label: $t('Pede in') },
         ],
         limit: 240,
         score: { base: 1000, par: 150, perSec: 5, landing: 8 },   // + pad accuracy up to 400, hover steadiness up to 300
@@ -125,12 +126,12 @@ export const MISSIONS = [
       };
     },
     daily: (r) => ({ from: Math.floor(r() * 3) }),
-    dailyNote: (p) => ['Pier 39 tarafından', 'Kuzeyden, Marin tarafından', 'Batıdan, Golden Gate tarafından'][p.from] || '',
+    dailyNote: (p) => [$t('Pier 39 tarafından'), $t('Kuzeyden, Marin tarafından'), $t('Batıdan, Golden Gate tarafından')][p.from] || '',
   },
   {
-    id: 'low-pass', fogBank: false, title: 'Alçak geçiş', aircraft: 'f22', minutes: 2, level: 2, teaches: 'Alçak irtifa ve hız yönetimi',
-    brief: 'Körfezin ortasına 5 kapı dizildi, her biri deniz üstünde {gates} m arası. Sırayla geç; kapının üstünden ya da yanından geçersen sayılmaz, dönüp yeniden dene.',
-    goal: '5 kapıdan sırayla, olabildiğince hızlı geç.',
+    id: 'low-pass', fogBank: false, title: $t('Alçak geçiş'), aircraft: 'f22', minutes: 2, level: 2, teaches: $t('Alçak irtifa ve hız yönetimi'),
+    brief: $t('Körfezin ortasına 5 kapı dizildi, her biri deniz üstünde {gates} m arası. Sırayla geç; kapının üstünden ya da yanından geçersen sayılmaz, dönüp yeniden dene.'),
+    goal: $t('5 kapıdan sırayla, olabildiğince hızlı geç.'),
     params: { jit: [0, 0, 0, 0, 0], y: 40 },
     build: (p) => {
       // a gentle slalom up the middle of the bay (legs 3.2 km, ±18° either side of north: 35–40° turns at 360 kt)
@@ -139,19 +140,19 @@ export const MISSIONS = [
       const s = { x: 3200, z: -500 };
       return {
         start: { x: s.x, z: s.z, hdg: bearing(s.x, s.z, gates[0].x, gates[0].z), alt: 60, kt: 380 },
-        objectives: [{ type: 'gates', shape: 'frame', gates, tol: 8, label: 'Kapılardan geç' }],
+        objectives: [{ type: 'gates', shape: 'frame', gates, tol: 8, label: $t('Kapılardan geç') }],
         limit: 150, manual: true,
         score: { base: 0, par: 120, perSec: 15, gate: 200, gateAcc: 100 },
         stars: [1000, 1500, 1800],
       };
     },
     daily: (r) => ({ jit: [0, 0, 0, 0, 0].map(() => Math.round((r() - 0.5) * 800)), y: 30 + Math.round(r() * 20) }),
-    dailyNote: () => 'Kapılar yer değiştirdi',
+    dailyNote: () => $t('Kapılar yer değiştirdi'),
   },
   {
-    id: 'bay-tour', fogBank: false, title: 'Körfez turu', aircraft: 'b737', minutes: 3, level: 2, teaches: 'Rota uçuşu ve otopilot (NAV)',
-    brief: 'Körfezin üç simgesini tek turda gör: Bay Köprüsü, Alcatraz ve Golden Gate. Rota hazır: istersen otopilotu açıp NAV ile uçur, istersen elle.',
-    goal: 'Üç halkadan sırayla geç.',
+    id: 'bay-tour', fogBank: false, title: $t('Körfez turu'), aircraft: 'b737', minutes: 3, level: 2, teaches: $t('Rota uçuşu ve otopilot (NAV)'),
+    brief: $t('Körfezin üç simgesini tek turda gör: Bay Köprüsü, Alcatraz ve Golden Gate. Rota hazır: istersen otopilotu açıp NAV ile uçur, istersen elle.'),
+    goal: $t('Üç halkadan sırayla geç.'),
     params: { altFt: 2000 },
     build: (p) => {
       const y = p.altFt * FT, low = Math.min(y, 1500 * FT);
@@ -162,13 +163,13 @@ export const MISSIONS = [
       const lead = (r, from, d) => { const L = Math.hypot(r.x - from.x, r.z - from.z); return { x: r.x + (r.x - from.x) / L * d, z: r.z + (r.z - from.z) / L * d }; };
       const t1 = lead(r1, s, 2500), t2 = lead(r2, t1, 2000);
       const gates = [
-        { ...r1, y, r: 150, name: 'Bay Köprüsü', from: [s.x, s.z] },
+        { ...r1, y, r: 150, name: $t('Bay Köprüsü'), from: [s.x, s.z] },
         { ...r2, y: low, r: 150, name: 'Alcatraz', from: [t1.x, t1.z] },
         { ...r3, y: low, r: 150, name: 'Golden Gate', from: [t2.x, t2.z] },
       ];
       return {
         start: { x: s.x, z: s.z, hdg: bearing(s.x, s.z, r1.x, r1.z), alt: y, kt: 230 },
-        objectives: [{ type: 'gates', shape: 'ring', gates, tol: 20, label: 'Halkalardan geç' }],
+        objectives: [{ type: 'gates', shape: 'ring', gates, tol: 20, label: $t('Halkalardan geç') }],
         route: [{ ...r1, alt: y }, { ...t1, alt: low }, { ...r2, alt: low }, { ...t2, alt: low }, { ...r3, alt: low }],
         limit: 300,
         score: { base: 0, par: 180, perSec: 5, gate: 300, gateAcc: 150 },
@@ -179,18 +180,18 @@ export const MISSIONS = [
     dailyNote: (p) => `${fmtFt(p.altFt)} ft`,
   },
   {
-    id: 'eng-takeoff', title: 'Kalkışta motor arızası', aircraft: 'b737', minutes: 4, level: 3, unlock: 3, teaches: 'Tek motorla uçuş ve dönüş',
-    brief: 'SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).',
-    goal: 'SFO\'da herhangi bir piste güvenli iniş.',
+    id: 'eng-takeoff', title: $t('Kalkışta motor arızası'), aircraft: 'b737', minutes: 4, level: 3, unlock: 3, teaches: $t('Tek motorla uçuş ve dönüş'),
+    brief: $t('SFO pist {rw}, körfeze doğru kalkış. {ftFail} ft\'te {side} motor duracak: burnu biraz indir, hızı koru, düz uç. 1.500 ft\'e tırman, körfezin üstünde geri dön ve in ({back} en yakını).'),
+    goal: $t('SFO\'da herhangi bir piste güvenli iniş.'),
     params: { rw: '01R', index: 0, ftFail: 400 },
     build: (p) => {
       const back = p.rw === '01R' ? '19L' : '19R';   // the reciprocal of the departure runway: a teardrop over the bay
       return {
         start: { runway: `KSFO ${p.rw}` },
-        failures: [{ at: { agl: p.ftFail * FT }, kind: 'engine', opts: { index: p.index }, message: `${p.index === 0 ? 'Sol' : 'Sağ'} motor arızası!` }],
+        failures: [{ at: { agl: p.ftFail * FT }, kind: 'engine', opts: { index: p.index }, message: $t`${p.index === 0 ? $t('Sol') : $t('Sağ')} motor arızası!` }],
         objectives: [
-          { type: 'altitude', min: 1500 * FT, label: '1.500 ft\'e tırman' },
-          { type: 'land', airports: ['KSFO'], minStars: 1, target: `KSFO ${back}`, label: 'SFO\'ya geri dön ve in' },
+          { type: 'altitude', min: 1500 * FT, label: $t('1.500 ft\'e tırman') },
+          { type: 'land', airports: ['KSFO'], minStars: 1, target: `KSFO ${back}`, label: $t('SFO\'ya geri dön ve in') },
         ],
         limit: 480,
         score: { base: 1000, landing: 12, par: 360, perSec: 3 },
@@ -198,12 +199,12 @@ export const MISSIONS = [
       };
     },
     daily: (r) => ({ rw: r() < 0.5 ? '01R' : '01L', index: r() < 0.5 ? 0 : 1, ftFail: 300 + Math.round(r() * 3) * 100 }),
-    dailyNote: (p) => `Pist ${p.rw} · ${p.index === 0 ? 'sol' : 'sağ'} motor · ${p.ftFail} ft`,
+    dailyNote: (p) => $t`Pist ${p.rw} · ${p.index === 0 ? $t('sol') : $t('sağ')} motor · ${p.ftFail} ft`,
   },
   {
-    id: 'flameout', title: 'Alev sönmesi', aircraft: 'f16', minutes: 3, level: 3, unlock: 3, teaches: 'Süzülüş ve enerji yönetimi',
-    brief: '{altFt} ft\'te motor sönecek ve yeniden yanmayacak. F-16 en iyi 200 kt civarında süzülür: fazla yüksekliği S dönüşleri ve hava freniyle harca. Hidrolik B gider: takım için önce G, sonra ACİL (klavyede I) ile acil indirme.',
-    goal: '{target} pistine motorsuz, güvenli iniş (başka pist de olur).',
+    id: 'flameout', title: $t('Alev sönmesi'), aircraft: 'f16', minutes: 3, level: 3, unlock: 3, teaches: $t('Süzülüş ve enerji yönetimi'),
+    brief: $t('{altFt} ft\'te motor sönecek ve yeniden yanmayacak. F-16 en iyi 200 kt civarında süzülür: fazla yüksekliği S dönüşleri ve hava freniyle harca. Hidrolik B gider: takım için önce G, sonra ACİL (klavyede I) ile acil indirme.'),
+    goal: $t('{target} pistine motorsuz, güvenli iniş (başka pist de olur).'),
     params: { from: 0, altFt: 7000 },
     build: (p) => {
       // 0: straight in to SFO 28L from 12 km over the bay; 1: Alameda from the south (a pattern over the field);
@@ -221,25 +222,25 @@ export const MISSIONS = [
       } else start = { x: pl.x, z: pl.z, hdg: pl.hdg, alt: p.altFt * FT, kt: 250 };
       return {
         start, targetName: target.replace(/^K/, ''),
-        failures: [{ at: { t: 4 }, kind: 'engine', opts: { index: 0, restartable: false }, message: 'Motor söndü: süzül!' }],
-        objectives: [{ type: 'land', any: true, minStars: 1, target, label: 'Bir piste süzül ve in' }],
+        failures: [{ at: { t: 4 }, kind: 'engine', opts: { index: 0, restartable: false }, message: $t('Motor söndü: süzül!') }],
+        objectives: [{ type: 'land', any: true, minStars: 1, target, label: $t('Bir piste süzül ve in') }],
         limit: 300,
         score: { base: 1000, landing: 10 },
         stars: [1000, 1650, 1900],
       };
     },
     daily: (r) => ({ from: Math.floor(r() * 3), altFt: [6000, 7000, 8000][Math.floor(r() * 3)] }),
-    dailyNote: (p) => `${['SFO 28L', 'Alameda (güneyden)', 'SFO 28R'][p.from] || ''} · ${fmtFt(p.altFt)} ft`,
+    dailyNote: (p) => `${['SFO 28L', $t('Alameda (güneyden)'), 'SFO 28R'][p.from] || ''} · ${fmtFt(p.altFt)} ft`,
   },
   {
-    id: 'ditch', fogBank: false, title: 'Körfeze mecburi iniş', aircraft: 'a320neo', minutes: 3, level: 3, unlock: 3, teaches: 'Çift motor arızası, suya iniş',
-    brief: 'Kuş sürüsü: iki motor birden durdu ve hiçbir piste yetişemezsin. Takım kapalı, kanatlar düz, burun hafif yukarıda ve hız en düşük güvenli değerdeyken suya koy.',
-    goal: 'Körfeze kontrollü suya iniş (ditching).',
+    id: 'ditch', fogBank: false, title: $t('Körfeze mecburi iniş'), aircraft: 'a320neo', minutes: 3, level: 3, unlock: 3, teaches: $t('Çift motor arızası, suya iniş'),
+    brief: $t('Kuş sürüsü: iki motor birden durdu ve hiçbir piste yetişemezsin. Takım kapalı, kanatlar düz, burun hafif yukarıda ve hız en düşük güvenli değerdeyken suya koy.'),
+    goal: $t('Körfeze kontrollü suya iniş (ditching).'),
     params: { hdg: 100, altFt: 2500 },
     build: (p) => ({
       start: { x: 3000, z: -4000, hdg: p.hdg, alt: p.altFt * FT, kt: 210, gear: false, flaps: 0 },
-      failures: [{ at: { t: 3 }, kind: 'engineAll', opts: { restartable: false }, message: 'Çift motor arızası!' }],
-      objectives: [{ type: 'ditch', label: 'Suya kontrollü iniş' }],
+      failures: [{ at: { t: 3 }, kind: 'engineAll', opts: { restartable: false }, message: $t('Çift motor arızası!') }],
+      objectives: [{ type: 'ditch', label: $t('Suya kontrollü iniş') }],
       limit: 300,
       score: { base: 1000, ditch: 10 },
       stars: 'ditch',
@@ -248,16 +249,16 @@ export const MISSIONS = [
     dailyNote: (p) => `${fmtFt(p.altFt)} ft · ${String(p.hdg).padStart(3, '0')}°`,
   },
   {
-    id: 'autorotation', title: 'Otorotasyon', aircraft: 'uh60', minutes: 2, level: 3, unlock: 3, teaches: 'Motorsuz helikopter inişi',
-    brief: '{altFt} ft\'te iki motor birden duracak. Kolektifi hemen tam indir ki rotor devri düşmesin ve 60–80 kt ile süzül. 25 m civarında burnu kaldırıp hızı kes, son metrelerde kolektifle yumuşat.',
-    goal: 'Yere sağlam iniş (pist en iyisi).',
+    id: 'autorotation', title: $t('Otorotasyon'), aircraft: 'uh60', minutes: 2, level: 3, unlock: 3, teaches: $t('Motorsuz helikopter inişi'),
+    brief: $t('{altFt} ft\'te iki motor birden duracak. Kolektifi hemen tam indir ki rotor devri düşmesin ve 60–80 kt ile süzül. 25 m civarında burnu kaldırıp hızı kes, son metrelerde kolektifle yumuşat.'),
+    goal: $t('Yere sağlam iniş (pist en iyisi).'),
     params: { rw: '24', altFt: 1500 },
     build: (p) => {
       const t = p.rw === '24' ? { x: 6376, z: -18956, hdg: 255 } : { x: 3768, z: -18257, hdg: 75 };
       return {
         start: { x: t.x, z: t.z, hdg: t.hdg, alt: p.altFt * FT + 3, kt: 80 },
-        failures: [{ at: { t: 3 }, kind: 'engineAll', opts: {}, message: 'İki motor durdu: otorotasyon!' }],
-        objectives: [{ type: 'land', any: true, heli: true, minStars: 1, profile: 'autorotation', target: `KNGZ ${p.rw}`, label: 'Otorotasyonla in' }],
+        failures: [{ at: { t: 3 }, kind: 'engineAll', opts: {}, message: $t('İki motor durdu: otorotasyon!') }],
+        objectives: [{ type: 'land', any: true, heli: true, minStars: 1, profile: 'autorotation', target: `KNGZ ${p.rw}`, label: $t('Otorotasyonla in') }],
         limit: 150,
         score: { base: 1000, landing: 10, runwayBonus: 200 },
         stars: [1000, 1650, 1950],
@@ -268,7 +269,7 @@ export const MISSIONS = [
   },
 ];
 
-function fmtFt(ft) { return String(Math.round(ft)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+function fmtFt(ft) { return String(Math.round(ft)).replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS); }
 
 // ------------------------------------------------------------------------------------ catalogs (one per map)
 const DAY0 = Date.UTC(2026, 0, 1);
@@ -297,8 +298,8 @@ export function createCatalog({ missions, bridges = {}, store = 'gokyuzu.mission
     const fill = (s) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => {
       if (k === 'alt') return fmtFt(params.altFt);
       if (k === 'altFt') return fmtFt(params.altFt);
-      if (k === 'dist') return (params.dist / 1000).toFixed(1).replace('.', ',').replace(',0', '');
-      if (k === 'side') return params.index === 1 ? 'sağ' : 'sol';
+      if (k === 'dist') return (params.dist / 1000).toFixed(1).replace('.', DECIMAL).replace(`${DECIMAL}0`, '');
+      if (k === 'side') return params.index === 1 ? $t('sağ') : $t('sol');
       if (k === 'back') return params.rw === '01L' ? '19R' : '19L';
       if (k === 'target') return built.targetName || '';
       if (k === 'gates') { const g = built.objectives.find((o) => o.gates).gates[0]; return `${g.y - g.hh}–${g.y + g.hh}`; }   // (the day's height)
@@ -412,7 +413,7 @@ export function loadMissionCatalog(map = 'sf', runways = null) {
 export const AIRCRAFT_SHORT = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A', a320neo: 'A320neo', b737: '737-800', uh60: 'UH-60M', kaan: 'KAAN', f35: 'F-35A', f4: 'F-4E 2020' };
 // display liveries on the boards (a score's optional `lv`, infra/leaderboard rules.liveries): the team's name instead of
 // the aircraft's
-export const LIVERY_SHORT = { soloturk: 'SoloTürk', turkishstars: 'Türk Yıldızları' };
+export const LIVERY_SHORT = { soloturk: 'SoloTürk', turkishstars: $t('Türk Yıldızları') };
 /** Board label of a score's aircraft: its display livery's team name (SoloTürk), else the aircraft's short name. */
 export const acLabel = (ac, lv) => (lv && LIVERY_SHORT[lv]) || AIRCRAFT_SHORT[ac] || ac || '';
-export const LEVEL_LABEL = ['', 'Kolay', 'Orta', 'Zor'];
+export const LEVEL_LABEL = ['', $t('Kolay'), $t('Orta'), $t('Zor')];

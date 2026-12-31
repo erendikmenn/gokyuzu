@@ -3,6 +3,7 @@
 import { cells } from './chart-cities-data.js';
 import { chartOccupied } from '../../ui/chart-symbols.js';
 import { crossesLabel } from '../../ui/map-draw.js';
+import { LANG } from '../../i18n/index.js';
 
 const scales=[0,.000055,.00016,.00028,.0007,.0014,.0025,.0045,.007,.012,.016];
 const centered=[0], nearby=[0,-20,20], close=[0,-20,20,30,-30];
@@ -27,11 +28,11 @@ export function townsNear(utm,x,z,radius,limit) {
   for(let j=south;j<=north;j++)for(let i=west;i<=east;i++){
     const cell=cells[72*j+(i%72+72)%72];
     if(!cell)continue;
-    for(const [rank,lng,phi,name] of cell){
+    for(const [rank,lng,phi,name,english] of cell){
       if(rank>limit)break; // every cell sorted by priority at build time
       const [u,v]=utm.fwd(lng/1e5,phi/1e5);
       const dist=(u-x)**2+(v+z)**2;
-      if(dist<=radius*radius)rows.push({rank,name,x:u,z:-v,dist});
+      if(dist<=radius*radius)rows.push({rank,name,shown:LANG!=='tr' && english || name,x:u,z:-v,dist});
     }
   }
   rows.sort((a,b)=>a.rank-b.rank || a.dist-b.dist);
@@ -67,7 +68,7 @@ export function cityLayer(utm) {
       const major=item.rank<=3;
       const font=(major&&!compact?'750 12.5px ':'650 11px ')+sans;
       ctx.font=font;
-      const w=ctx.measureText(item.name).width, left=x-w/2, right=x+w/2;
+      const w=ctx.measureText(item.shown).width, left=x-w/2, right=x+w/2;
       if(left<8||right>W-8)continue;
       if(crossesLabel(route,PX,PY,left-3,y-9,w+6,18))continue;
       // At city scales a landmark can occupy downtown. Try a nearby line
@@ -78,7 +79,7 @@ export function cityLayer(utm) {
         const ty=y+dy;
         if(ty<12||ty>H-12||chartOccupied(placed,left-5,ty-10,right+5,ty+10))continue;
         if(dy && crossesLabel(route,PX,PY,left-3,Math.min(y,ty)-9,w+6,18+Math.abs(dy)))continue;
-        if(!label(item.name,x,ty,major?'#e1edf9e0':'#c9dbefca',font,'center'))continue;
+        if(!label(item.shown,x,ty,major?'#e1edf9e0':'#c9dbefca',font,'center'))continue;
         placed.push(left-14,ty-18,right+14,ty+18);
         shown++;
         break;

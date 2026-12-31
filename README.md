@@ -46,7 +46,8 @@ This branch also contains a [staging preview](docs/flight/staging-ucuslari.md) w
   steering).
 - **Runs on phones:** quality presets per device class, adaptive resolution, frame pacing, streaming budgets, and a
   first-flight tutorial for each kind of aircraft.
-- **Language:** the game's text is Turkish. An English interface is a [starter task](docs/good-first-issues.md).
+- **Languages:** Turkish and English. Visitors from Türkiye start in Turkish, everyone else in English; the first row of
+  the settings switches (`?lang=tr` or `?lang=en` does it for one visit).
 
 ## Tech stack
 
@@ -290,7 +291,9 @@ nothing is sent under Do Not Track or Global Privacy Control, or on `localhost`.
 identifier, the browser keeps only the day of its first visit, the day of its last visit and how many days it has
 played (`localStorage`), and the page-open beacon carries coarse buckets of them (days since the first visit, number of
 visit days); under Do Not Track / Global Privacy Control this record is neither written nor read. The leaderboard
-stores a salted hash of a random browser key and an optional nickname, never an IP address. A fork of this repository sends nothing to the original site:
+stores a salted hash of a random browser key and an optional nickname, never an IP address. The language is chosen from
+the country Cloudflare reports for the visitor (`/cdn-cgi/trace` of the site itself) or, if that is not known, from the
+browser's language; the country is not kept, only the language, in the browser. A fork of this repository sends nothing to the original site:
 beacons and leaderboard requests go to the page's own origin.
 
 ## Contributing
@@ -320,6 +323,8 @@ Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türk
 - **Görevler:** San Francisco'da 10, İstanbul'da 19 görev, günün görevi, serbest uçuşta kendiliğinden başlayan
   görevler, iniş puanı ve gerçekçi arızalar. Anonim bir sıralama tablosu (isteğe bağlı takma adla).
 - **Kumandalar:** klavye, oyun kolu ve dokunmatik (sanal çubuk, gaz kolu, isteğe bağlı eğimle kumanda).
+- **Diller:** Türkçe ve İngilizce. Türkiye'den girenler Türkçe, ötekiler İngilizce başlar; Ayarlar'ın ilk satırından
+  değiştirilir (`?lang=tr` ya da `?lang=en` yalnızca o ziyaret için değiştirir).
 
 ### Hızlı başlangıç
 

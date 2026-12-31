@@ -16,6 +16,7 @@ import { trackEvent } from '../core/telemetry.js';
 import { detectDevice, gpuAccelSteps } from '../core/gpu-device.js';
 import { sinceLoss, bucketBack } from '../core/loss-context.js';
 import { renewSnapshot } from '../core/gpu-resume.js';
+import { $t, LANG } from '../i18n/index.js';
 
 const OK_KEY = 'gokyuzu.gateOk';
 const BANNER_KEY = 'gokyuzu.iabHint';
@@ -95,22 +96,22 @@ const AWAY_S = 20;           // waited longer than this: the player may have lef
 /** Pure: what the waiting screen says, s seconds after the loss (resuming: a saved flight is waiting; app: inside a social app, which has no reload button). */
 export function blockedText(s, resuming, app = false) {
   const left = Math.ceil(PATIENCE_S - s);
-  if (left <= 0) return { late: true, title: 'Tarayıcı ekran kartını hâlâ açmadı', line: 'Oyun denemeyi sürdürüyor', text: app ? 'Beklemek yetmezse uygulamayı tamamen kapatıp yeniden aç.' : 'Tarayıcının kendi yenile düğmesine bas. O da yetmezse tarayıcıyı tamamen kapatıp yeniden aç.' };
-  return { late: false, title: 'Tarayıcı ekran kartını kısa süreliğine kapattı', line: `Bekleniyor: en çok ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`,
-    text: `Görüntü kaybından sonra tarayıcı 3B çizimi iki dakika kadar açmayabilir. Açılınca ${resuming ? 'uçuşa kaldığın yerden dönülecek' : 'oyun kendiliğinden başlayacak'}.${app ? '' : ' Beklemek istemezsen tarayıcının kendi yenile düğmesine bas.'}` };
+  if (left <= 0) return { late: true, title: $t('Tarayıcı ekran kartını hâlâ açmadı'), line: $t('Oyun denemeyi sürdürüyor'), text: app ? $t('Beklemek yetmezse uygulamayı tamamen kapatıp yeniden aç.') : $t('Tarayıcının kendi yenile düğmesine bas. O da yetmezse tarayıcıyı tamamen kapatıp yeniden aç.') };
+  return { late: false, title: $t('Tarayıcı ekran kartını kısa süreliğine kapattı'), line: $t`Bekleniyor: en çok ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`,
+    text: $t`Görüntü kaybından sonra tarayıcı 3B çizimi iki dakika kadar açmayabilir. Açılınca ${resuming ? $t('uçuşa kaldığın yerden dönülecek') : $t('oyun kendiliğinden başlayacak')}.${app ? '' : $t(' Beklemek istemezsen tarayıcının kendi yenile düğmesine bas.')}` };
 }
 
 const TEXT = {
-  webgl2: ['3B grafikler başlatılamadı', 'Oyun WebGL 2’yi açamadı. Bu durum geçici olabilir. Sayfayı yenileyip tekrar dene. Sorun sürerse grafik hızlandırmayı kontrol et veya başka bir tarayıcı kullan.'],
+  webgl2: [$t('3B grafikler başlatılamadı'), $t('Oyun WebGL 2’yi açamadı. Bu durum geçici olabilir. Sayfayı yenileyip tekrar dene. Sorun sürerse grafik hızlandırmayı kontrol et veya başka bir tarayıcı kullan.')],
   blocked: ['', ''],   // (blockedText)
-  memory: ['Bu telefonda bellek sınırlı', 'Harita yüklenirken oyun kapanabilir. Daha fazla belleği olan bir cihazda da deneyebilirsin.'],
-  gpu: ['Bu cihazın ekran kartı yetersiz', 'Cihazın grafik işlemcisi 3B dünyayı akıcı çizmek için fazla zayıf görünüyor. En iyi deneyim için bilgisayardan gir.'],
-  software: ['Grafik hızlandırma kapalı', 'Tarayıcı ekran kartını kullanamıyor, 3B dünya yazılımla çizilecek kadar yavaş olur. En iyi deneyim için bilgisayardan gir.'],
-  iab: ['Oyunu Safari’de aç', '{app} uygulamasının içindeki tarayıcı 3B grafikleri birkaç saniye içinde kapatıyor. Safari’de oyun sorunsuz çalışır.'],
-  'iab-lost': ['Grafikler kapandı', '{app} uygulamasının içindeki tarayıcı 3B grafikleri kapattı; yeniden denemek büyük ihtimalle aynı yere varır. Oyunu Safari’de aç.'],
+  memory: [$t('Bu telefonda bellek sınırlı'), $t('Harita yüklenirken oyun kapanabilir. Daha fazla belleği olan bir cihazda da deneyebilirsin.')],
+  gpu: [$t('Bu cihazın ekran kartı yetersiz'), $t('Cihazın grafik işlemcisi 3B dünyayı akıcı çizmek için fazla zayıf görünüyor. En iyi deneyim için bilgisayardan gir.')],
+  software: [$t('Grafik hızlandırma kapalı'), $t('Tarayıcı ekran kartını kullanamıyor, 3B dünya yazılımla çizilecek kadar yavaş olur. En iyi deneyim için bilgisayardan gir.')],
+  iab: [$t('Oyunu Safari’de aç'), $t('{app} uygulamasının içindeki tarayıcı 3B grafikleri birkaç saniye içinde kapatıyor. Safari’de oyun sorunsuz çalışır.')],
+  'iab-lost': [$t('Grafikler kapandı'), $t('{app} uygulamasının içindeki tarayıcı 3B grafikleri kapattı; yeniden denemek büyük ihtimalle aynı yere varır. Oyunu Safari’de aç.')],
 };
 // where the "open in browser" item sits in each app's in-app browser (iOS)
-const IAB_MENU = { x: '••• menüsü → «Safari’de aç»', instagram: '••• menüsü → «Harici tarayıcıda aç»', facebook: '••• menüsü → «Harici tarayıcıda aç»' };
+const IAB_MENU = { x: $t('••• menüsü → «Safari’de aç»'), instagram: $t('••• menüsü → «Harici tarayıcıda aç»'), facebook: $t('••• menüsü → «Harici tarayıcıda aç»') };
 
 // Hand-off from a social-app webview to the real browser, counted without an identifier: inside the webview the page's
 // address carries ?from=<app> (history.replaceState: nothing reloads), so the page that "open in browser" opens (the
@@ -156,8 +157,8 @@ export const handoffFrom = () => handoff;
 
 /** Where "open in the browser" sits in this social-app webview's own menu (iOS: •••, Android: ⋮). */
 export function inAppMenuPath(iab) {
-  if (iab && iab.os === 'ios') return IAB_MENU[iab.id] || '••• menüsü → «Tarayıcıda aç»';
-  return '⋮ menüsü → «Tarayıcıda aç»';
+  if (iab && iab.os === 'ios') return IAB_MENU[iab.id] || $t('••• menüsü → «Tarayıcıda aç»');
+  return $t('⋮ menüsü → «Tarayıcıda aç»');
 }
 
 /** The game's link without query parameters (what to open on the computer). */
@@ -203,7 +204,7 @@ export function runDeviceGate(container = document.body) {
   return new Promise((resolve) => {
     if (blocked) { waitForGraphics(showGateScreen(container, 'blocked')); return; }   // (never resolved: the page starts again)
     showGateScreen(container, g.reason, {
-      tryLabel: g.soft ? (g.reason === 'iab' ? 'Yine de burada dene' : 'Yine de dene (düşük grafikle)') : null,
+      tryLabel: g.soft ? (g.reason === 'iab' ? $t('Yine de burada dene') : $t('Yine de dene (düşük grafikle)')) : null,
       onTry: () => { try { sessionStorage.setItem(OK_KEY, '1'); } catch { /* private mode */ } resolve(g); },
     });
   });
@@ -216,7 +217,7 @@ export function runDeviceGate(container = document.body) {
  */
 export function showInAppFailure(retry) {
   if (!inBadInAppBrowser()) return false;
-  showGateScreen(document.body, 'iab-lost', { tryLabel: 'Yeniden dene', onTry: retry, keep: true });
+  showGateScreen(document.body, 'iab-lost', { tryLabel: $t('Yeniden dene'), onTry: retry, keep: true });
   return true;
 }
 
@@ -253,7 +254,7 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
   const iab = inAppBrowser() || (reason.startsWith('iab') ? { id: 'x', name: 'X', os: 'ios' } : null);
   const inApp = reason === 'iab' || reason === 'iab-lost';
   const root = el('div', 'gkg', container);
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'İrtifa');
   const card = el('div', 'gkg-card', root);
@@ -261,9 +262,9 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
   el('h1', null, card, 'İrtifa');
   const [title, text] = Object.prototype.hasOwnProperty.call(TEXT, reason) ? TEXT[reason] : TEXT.gpu;
   el('h2', null, card, title);
-  el('p', null, card, text.replace('{app}', iab ? iab.name : 'Bu'));
+  el('p', null, card, text.replace('{app}', iab ? iab.name : $t('Bu')));
   if (reason === 'blocked') el('div', 'gkg-wait', card);
-  if (iab && (reason === 'webgl2' || reason === 'blocked')) el('p', null, card, `${iab.name} içindeki tarayıcıdasın: menüden «Tarayıcıda aç» seçip ${iab.os === 'ios' ? 'Safari' : 'Chrome'} ile de deneyebilirsin.`);
+  if (iab && (reason === 'webgl2' || reason === 'blocked')) el('p', null, card, $t`${iab.name} içindeki tarayıcıdasın: menüden «Tarayıcıda aç» seçip ${iab.os === 'ios' ? 'Safari' : 'Chrome'} ile de deneyebilirsin.`);
   // a desktop without WebGL 2 usually has graphics acceleration off or no working driver: how to turn it on
   if (reason === 'webgl2' && !iab) {
     let dev = null;
@@ -276,8 +277,8 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
   okLine.setAttribute('role', 'status');
   if (inApp) {
     const how = el('p', 'gkg-how', card, '');
-    el('b', null, how, 'Nasıl: ');
-    how.append(`${IAB_MENU[iab && iab.id] || '••• menüsü → «Tarayıcıda aç»'}, ya da bağlantıyı kopyalayıp Safari’ye yapıştır.`);
+    el('b', null, how, $t('Nasıl: '));
+    how.append($t`${IAB_MENU[iab && iab.id] || $t('••• menüsü → «Tarayıcıda aç»')}, ya da bağlantıyı kopyalayıp Safari’ye yapıştır.`);
   } else {
     const link = el('div', 'gkg-link', card);
     link.insertAdjacentHTML('beforeend', LINK_ICON);
@@ -286,33 +287,33 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
   const btns = el('div', 'gkg-btns', card);
   if (inApp) {
     // iOS 17+ hands x-safari-https:// links from in-app browsers to Safari; where it does nothing the steps above remain
-    const open = el('button', 'gkg-btn', btns, 'Safari’de aç');
+    const open = el('button', 'gkg-btn', btns, $t('Safari’de aç'));
     open.type = 'button';
     open.addEventListener('click', () => {
       trackEvent('gate', { r: reason, x: 'safari' });
       location.href = `x-safari-${location.href.split('#')[0]}`;
-      setTimeout(() => { if (!document.hidden) okLine.textContent = 'Açılmadıysa yukarıdaki adımları izle.'; }, 1500);
+      setTimeout(() => { if (!document.hidden) okLine.textContent = $t('Açılmadıysa yukarıdaki adımları izle.'); }, 1500);
     });
   }
   if (reason === 'webgl2' || reason === 'blocked') {
     // A transient driver reset can also prevent a new WebGL context. Re-run
     // the real gate on a fresh page without remembering a soft override.
-    const retry = el('button', 'gkg-btn', btns, 'Yeniden dene');
+    const retry = el('button', 'gkg-btn', btns, $t('Yeniden dene'));
     retry.type = 'button';
     retry.addEventListener('click', () => { if (reason === 'blocked' && resuming()) renewSnapshot(); location.reload(); });
   }
-  const copyBtn = el('button', inApp || reason === 'webgl2' || reason === 'blocked' ? 'gkg-btn sec' : 'gkg-btn', btns, 'Bağlantıyı kopyala');
+  const copyBtn = el('button', inApp || reason === 'webgl2' || reason === 'blocked' ? 'gkg-btn sec' : 'gkg-btn', btns, $t('Bağlantıyı kopyala'));
   copyBtn.type = 'button';
   copyBtn.addEventListener('click', async () => {
     const ok = await copyText(url);
-    okLine.textContent = ok ? (inApp ? 'Kopyalandı! Safari’yi açıp adres çubuğuna yapıştır.' : 'Kopyalandı! Bilgisayarında tarayıcıya yapıştır.') : `Kopyalanamadı: adres ${url}`;
+    okLine.textContent = ok ? (inApp ? $t('Kopyalandı! Safari’yi açıp adres çubuğuna yapıştır.') : $t('Kopyalandı! Bilgisayarında tarayıcıya yapıştır.')) : $t`Kopyalanamadı: adres ${url}`;
     trackEvent('gate', { r: reason, x: ok ? 'copy' : 'copyfail' });
   });
   if (navigator.share && !inApp) {
-    const shareBtn = el('button', 'gkg-btn sec', btns, 'Kendine gönder');
+    const shareBtn = el('button', 'gkg-btn sec', btns, $t('Kendine gönder'));
     shareBtn.type = 'button';
     shareBtn.addEventListener('click', () => {
-      navigator.share({ title: 'İrtifa · Uçuş simülatörü', text: 'İrtifa’da uç', url })
+      navigator.share({ title: $t('İrtifa · Uçuş simülatörü'), text: $t('İrtifa’da uç'), url })
         .then(() => trackEvent('gate', { r: reason, x: 'share' })).catch(() => {});
     });
   }
@@ -326,7 +327,7 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
       onTry();
     });
   }
-  el('small', null, card, 'İrtifa’yı bilgisayarda klavye, fare veya oyun koluyla oynayabilirsin. Telefon ve tabletlerde dokunmatik kontrolleri kullanabilirsin.');
+  el('small', null, card, $t('İrtifa’yı bilgisayarda klavye, fare veya oyun koluyla oynayabilirsin. Telefon ve tabletlerde dokunmatik kontrolleri kullanabilirsin.'));
   return root;
 }
 
@@ -342,30 +343,30 @@ export function showInAppHint(parent) {
   injectCSS('gate', CSS);
   const box = el('div', 'gkg-iab', parent);
   box.setAttribute('role', 'note');
-  box.setAttribute('lang', 'tr');
+  box.setAttribute('lang', LANG);
   const t = el('span', null, box);
   const android = mobileOS() === 'android';
-  el('b', null, t, 'İpucu: ');
-  t.append(android ? 'tarayıcıda tam ekran ve eğimle kumanda.' : '••• menüsünden «Tarayıcıda aç» ile Safari’de tam ekran ve eğimle kumanda.');
+  el('b', null, t, $t('İpucu: '));
+  t.append(android ? $t('tarayıcıda tam ekran ve eğimle kumanda.') : $t('••• menüsünden «Tarayıcıda aç» ile Safari’de tam ekran ve eğimle kumanda.'));
   const close = () => { try { sessionStorage.setItem(BANNER_KEY, '1'); } catch { /* ignore */ } box.remove(); trackEvent('iab', { id: iab.id, x: 'close' }); };
   trackEvent('iab', { id: iab.id, st: 'show' });
   if (android) {
-    const b = el('button', null, box, 'Tarayıcıda aç');
+    const b = el('button', null, box, $t('Tarayıcıda aç'));
     b.type = 'button';
     b.addEventListener('click', () => {
       trackEvent('iab', { id: iab.id, x: 'browser' });
       location.href = browserIntentUrl();
       // the app did not follow the link: its own menu item is the way
-      setTimeout(() => { if (!document.hidden && box.isConnected) { t.textContent = ''; el('b', null, t, 'Açılmadıysa: '); t.append('⋮ menüsü → «Tarayıcıda aç».'); } }, 1500);
+      setTimeout(() => { if (!document.hidden && box.isConnected) { t.textContent = ''; el('b', null, t, $t('Açılmadıysa: ')); t.append($t('⋮ menüsü → «Tarayıcıda aç».')); } }, 1500);
     });
   } else {
-    const b = el('button', null, box, 'Bağlantıyı kopyala');
+    const b = el('button', null, box, $t('Bağlantıyı kopyala'));
     b.type = 'button';
-    b.addEventListener('click', async () => { const ok = await copyText(gameLink()); b.textContent = ok ? 'Kopyalandı' : 'Kopyalanamadı'; trackEvent('iab', { id: iab.id, x: 'copy' }); });
+    b.addEventListener('click', async () => { const ok = await copyText(gameLink()); b.textContent = ok ? $t('Kopyalandı') : $t('Kopyalanamadı'); trackEvent('iab', { id: iab.id, x: 'copy' }); });
   }
   const x = el('button', 'x', box, '×');
   x.type = 'button';
-  x.setAttribute('aria-label', 'Kapat');
+  x.setAttribute('aria-label', $t('Kapat'));
   x.addEventListener('click', close);
   return box;
 }

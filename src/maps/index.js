@@ -13,38 +13,39 @@ import { loadCode } from '../core/load-code.js';
 import { lookupUntil, resumeWindow } from '../flight/long-haul-airports.js';
 import { setGeoRegion } from '../geo.js';
 import { buildSpawns } from '../app/spawns.js';
+import { $t } from '../i18n/index.js';
 
 // Only the staged game registers World. A query string cannot enable it.
 const stageGame = globalThis.irtifaStageGame === true;
 
 const STORE = 'gokyuzu.map';
 export const MAPS = {
-  sf: { id: 'sf', name: 'San Francisco', title: 'San Francisco Körfezi', assets: 'assets/sf/', data: 'data/sf/', fogBank: true },
+  sf: { id: 'sf', name: 'San Francisco', title: $t('San Francisco Körfezi'), assets: 'assets/sf/', data: 'data/sf/', fogBank: true },
   // (module: src/maps/ist.js; its MAP fields are merged in by loadMap: attribution, default spawns, …)
-  ist: { id: 'ist', name: 'İstanbul', title: 'İstanbul', assets: 'assets/ist/', data: 'data/ist/', load: () => loadCode(() => import('./ist.js')) },
-  tr: { id: 'tr', includesIstanbul: true, name: 'Türkiye', title: 'Türkiye ve Kuzey Kıbrıs', assets: 'assets/tr/', data: 'data/tr/', load: () => loadCode(() => import('./tr.js')) },
+  ist: { id: 'ist', name: $t('İstanbul'), title: $t('İstanbul'), assets: 'assets/ist/', data: 'data/ist/', load: () => loadCode(() => import('./ist.js')) },
+  tr: { id: 'tr', includesIstanbul: true, name: $t('Türkiye'), title: $t('Türkiye ve Kuzey Kıbrıs'), assets: 'assets/tr/', data: 'data/tr/', load: () => loadCode(() => import('./tr.js')) },
 };
 if (stageGame) MAPS.world = {
-  id: 'world', name: 'Dünya', title: 'Dünya', assets: 'assets/world/', data: 'data/world/',
+  id: 'world', name: $t('Dünya'), title: $t('Dünya'), assets: 'assets/world/', data: 'data/world/',
   load: () => loadCode(() => import('./world/game-map.js')),
   credits: [
-    ['Harita', '© OpenStreetMap katkıcıları (ODbL 1.0)', 'https://www.openstreetmap.org/copyright'],
-    ['Yollar ve kentler', 'OpenFreeMap · © OpenMapTiles', 'https://openfreemap.org/'],
-    ['Yerleşim adları', 'Natural Earth · Populated Places 1:10m', 'https://www.naturalearthdata.com/'],
-    ['Bina sınırları', 'Overture Maps Foundation · OpenStreetMap', 'https://overturemaps.org/'],
-    ['Ek bina sınırları', 'Microsoft Global ML Building Footprints', 'https://github.com/microsoft/GlobalMLBuildingFootprints'],
-    ['Veri lisansı', 'Community Data License Agreement – Permissive 2.0', '/js/dunya-2712-v1/CDLA-Permissive-2.0.txt'],
-    ['Uydu görüntüleri', 'ESA WorldCover · Contains modified Copernicus Sentinel data (2020, 2021) · CC BY 4.0', 'https://registry.opendata.aws/esa-worldcover-vito-composites/'],
-    ['Kar ve buz örtüsü', '© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0', 'https://esa-worldcover.org/en/data-access'],
-    ['İstanbul', 'Contains modified Copernicus Sentinel data 2026'],
-    ['Arazi', 'Copernicus DEM GLO-30 ve GLO-90 · DLR e.V. ve Airbus Defence and Space · Avrupa Birliği ve ESA', 'https://doi.org/10.5270/ESA-c5d3d65'],
-    ['ABD', 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF', 'https://www.usgs.gov/3d-elevation-program'],
-    ['Meydanlar', 'DHMİ · OurAirports · © OpenStreetMap katkıcıları', 'https://ourairports.com/data/'],
-    ['İsviçre', 'SWISSIMAGE © swisstopo', 'https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10'],
-    ['Paris', '© IGN BD ORTHO® (27.12.2026, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0)'],
-    ['Kıyılar ve deniz', 'Natural Earth · EMODnet Bathymetry Consortium (2024), yeniden örneklenmiş DTM 2024 (CC BY 4.0)', 'https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1'],
-    ['Yeryüzü', 'Blue Marble (Temmuz 2004), Reto Stöckli, NASA Earth Observatory'],
-    ['Yükseklik', 'Mapzen Terrain Tiles (27.12.2026) ve veri kaynakları', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
+    [$t('Harita'), $t('© OpenStreetMap katkıcıları (ODbL 1.0)'), 'https://www.openstreetmap.org/copyright'],
+    [$t('Yollar ve kentler'), 'OpenFreeMap · © OpenMapTiles', 'https://openfreemap.org/'],
+    [$t('Yerleşim adları'), 'Natural Earth · Populated Places 1:10m', 'https://www.naturalearthdata.com/'],
+    [$t('Bina sınırları'), 'Overture Maps Foundation · OpenStreetMap', 'https://overturemaps.org/'],
+    [$t('Ek bina sınırları'), 'Microsoft Global ML Building Footprints', 'https://github.com/microsoft/GlobalMLBuildingFootprints'],
+    [$t('Veri lisansı'), 'Community Data License Agreement – Permissive 2.0', '/js/dunya-2712-v1/CDLA-Permissive-2.0.txt'],
+    [$t('Uydu görüntüleri'), 'ESA WorldCover · Contains modified Copernicus Sentinel data (2020, 2021) · CC BY 4.0', 'https://registry.opendata.aws/esa-worldcover-vito-composites/'],
+    [$t('Kar ve buz örtüsü'), '© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0', 'https://esa-worldcover.org/en/data-access'],
+    [$t('İstanbul'), 'Contains modified Copernicus Sentinel data 2026'],
+    [$t('Arazi'), $t('Copernicus DEM GLO-30 ve GLO-90 · DLR e.V. ve Airbus Defence and Space · Avrupa Birliği ve ESA'), 'https://doi.org/10.5270/ESA-c5d3d65'],
+    [$t('ABD'), 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF', 'https://www.usgs.gov/3d-elevation-program'],
+    [$t('Meydanlar'), $t('DHMİ · OurAirports · © OpenStreetMap katkıcıları'), 'https://ourairports.com/data/'],
+    [$t('İsviçre'), 'SWISSIMAGE © swisstopo', 'https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10'],
+    ['Paris', $t('© IGN BD ORTHO® (27.12.2026, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0)')],
+    [$t('Kıyılar ve deniz'), $t('Natural Earth · EMODnet Bathymetry Consortium (2024), yeniden örneklenmiş DTM 2024 (CC BY 4.0)'), 'https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1'],
+    [$t('Yeryüzü'), $t('Blue Marble (Temmuz 2004), Reto Stöckli, NASA Earth Observatory')],
+    [$t('Yükseklik', 'elevation'), $t('Mapzen Terrain Tiles (27.12.2026) ve veri kaynakları'), 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md'],
   ],
 };
 let active = MAPS.sf;
@@ -86,7 +87,7 @@ async function openWorld(ready, store) {
   const open = await lookupUntil(deadlines.end, () => ready, { onError: error => { cause = error; } });
   if (!open) {
     if (loaded.world === ready) loaded.world = null;
-    throw new Error('Dünya haritası yüklenemedi. Kayıtlar korundu.', { cause });
+    throw new Error($t('Dünya haritası yüklenemedi. Kayıtlar korundu.'), { cause });
   }
   return open(store, deadlines);
 }

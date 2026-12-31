@@ -9,6 +9,7 @@ import { createDetailTiles } from './map-tiles.js';
 import { createChartFrame } from './chart-frame.js';
 import { chartAirports, chartAirportCenter } from './chart-symbols.js';
 import { activeMap } from '../maps/index.js';
+import { $t, tr } from '../i18n/index.js';
 
 const N_X = 512;                      // samples across the map (x); z count follows the aspect ratio
 const SHOW_LANDMARKS = ['golden_gate_bridge', 'bay_bridge_west', 'alcatraz', 'salesforce_tower', 'sutro_tower', 'coit_tower'];
@@ -234,7 +235,7 @@ export function createMinimap() {
       } else ctx.drawImage(img, X(bounds.minX), Y(bounds.minZ), (bounds.maxX - bounds.minX) * sc, (bounds.maxZ - bounds.minZ) * sc);
     } else {
       ctx.font = `600 10px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(200,216,236,0.45)'; ctx.fillText('Harita hazırlanıyor…', M / 2, M / 2 + 26);
+      ctx.fillStyle = 'rgba(200,216,236,0.45)'; ctx.fillText($t('Harita hazırlanıyor…'), M / 2, M / 2 + 26);
     }
     // The whole-country chart is too coarse at 5–12 km. Reuse the streamed
     // terrain's colour tiles and keep a small, single-request canvas cache.
@@ -325,12 +326,12 @@ export function createMinimap() {
       if (x < 2 || x > M - 2 || y < 2 || y > M - 2) continue;
       ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,190,150,0.85)'; ctx.fill();
-      if (span < 12500) label(LANDMARK_NAMES[l.id] || l.name, x, y, 'side', 'rgba(255,214,190,0.8)', 'rgba(6,12,22,0.7)');
+      if (span < 12500) label(tr(LANDMARK_NAMES[l.id] || l.name), x, y, 'side', 'rgba(255,214,190,0.8)', 'rgba(6,12,22,0.7)');
     }
 
     if(span<16000)for(const l of drawnChart?.labels||[]){
       const [x,y]=bridgePoint([l.x,l.z]);
-      if(x>2 && x<M-2 && y>2 && y<M-2)label(l.t,x,y,'center','#dce8f8ba','rgba(6,12,22,.8)');
+      if(x>2 && x<M-2 && y>2 && y<M-2)label(tr(l.t),x,y,'center','#dce8f8ba','rgba(6,12,22,.8)');
     }
     const places = drawnChart?.drawPlaces || activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
     if (places) places(ctx, X, Y, (t, x, y, color, font) => { ctx.font = font; if (x > 2 && x < M - 2 && y > 2 && y < M - 2) label(t, x, y, 'center', color, 'rgba(6,12,22,0.7)'); }, span < 16000 ? 1 : 0);
@@ -358,8 +359,8 @@ export function createMinimap() {
     ctx.textAlign = 'center';
     const north = frame.heading(-(world?.runways?.headingOffset?.(px,pz) || 0) * DEG);
     const nx = M/2+(M/2-10)*Math.sin(north), ny = M/2-(M/2-10)*Math.cos(north);
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText('K', nx, ny);
-    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, ny);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText($t('K', 'north'), nx, ny);
+    ctx.fillStyle = '#ff9a6a'; ctx.fillText($t('K', 'north'), nx, ny);
     const bar = span > 15000 ? 5000 : span > 7000 ? 2000 : 1000;
     const bw = bar * sc;
     ctx.beginPath();

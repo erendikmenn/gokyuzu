@@ -27,6 +27,7 @@ import { createSight } from './sight.js';
 import { createRepel } from './repel.js';
 import { createRadio } from './radio.js';
 import { createMate } from './mate.js';
+import { $t } from '../../../i18n/index.js';
 
 const EDGE = 22;       // s the player may be outside the area: a gentle half turn at 370 kt takes 20
 const TURN = 25;       // s to turn round in, once the one he followed is out (e)
@@ -121,8 +122,8 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
         if (talks) mate.step(dt, p);
         if (enc.t < dt * 1.5) { if (C.shots) radio('fight-on', { who: 'hakem', n: turn = 1 }); else if (teacher) radio('lesson'); else if (low) next(p); else if (sys.shadow) radio('drone', whereIs(p, sys.shadow.unit.craft)); }
         if (C.clock && (sys.time += dt) > C.clock) {
-          if (sys.beaten === sys.hits && sys.time < C.clock + EXTRA) { if (!extra) { extra = true; mission.limit = C.clock + EXTRA + 1; say('Berabere: sonraki sayı kazanır', 'warn'); } } else { sys.over = true; radio('time-up', { who: 'hakem' }); radio('over', { who: sys.beaten > sys.hits ? 'mavi' : 'kirmizi', blue: sys.beaten, red: sys.hits }); }
-          if (sys.over && sys.beaten <= sys.hits) sys.lost = { text: sys.beaten === sys.hits ? 'Süre bitti: berabere' : 'Süre bitti: kırmızı kuvvet önde', code: 'time' };
+          if (sys.beaten === sys.hits && sys.time < C.clock + EXTRA) { if (!extra) { extra = true; mission.limit = C.clock + EXTRA + 1; say($t('Berabere: sonraki sayı kazanır'), 'warn'); } } else { sys.over = true; radio('time-up', { who: 'hakem' }); radio('over', { who: sys.beaten > sys.hits ? 'mavi' : 'kirmizi', blue: sys.beaten, red: sys.hits }); }
+          if (sys.over && sys.beaten <= sys.hits) sys.lost = { text: sys.beaten === sys.hits ? $t('Süre bitti: berabere') : $t('Süre bitti: kırmızı kuvvet önde'), code: 'time' };
         }
         if (me.held > 0) sys.heldTime += dt;
         if (sys.ward && sys.ward.unit.held > 0) sys.wardHeld += dt;
@@ -142,7 +143,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     control(inp) {
       const f = !!inp.flare;
       if (!me || me.held === 0) spent = false;
-      if (f && !pressed && !spent && !C.shots && me && me.held > LOCKED && enc.t >= chaffT) { spent = true; chaffT = enc.t + CHAFF; enc.ease(me, FLARE); play('chaff'); say('Radar şaşırdı: zaman kazandın', 'go'); }
+      if (f && !pressed && !spent && !C.shots && me && me.held > LOCKED && enc.t >= chaffT) { spent = true; chaffT = enc.t + CHAFF; enc.ease(me, FLARE); play('chaff'); say($t('Radar şaşırdı: zaman kazandın'), 'go'); }
       pressed = f;
       return inp;
     },
@@ -150,7 +151,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   };
 
   /** 'Arkanda, sağda: dön' (the same few strings: none is made in flight). */
-  const LEFT = 'Arkanda, solda: sert dön', RIGHT = 'Arkanda, sağda: sert dön';
+  const LEFT = $t('Arkanda, solda: sert dön'), RIGHT = $t('Arkanda, sağda: sert dön');
   function side(p, c) { return wrap180(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z) - p.hdg) < 0 ? LEFT : RIGHT; }
   function quiet() { lastTrack = loop('rwr-track', 0, lastTrack); lastHold = loop('lock-hold', 0, lastHold); lastHeld = loop('lock-held', 0, lastHeld); }
 
@@ -164,10 +165,10 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
 
   /** Getting away from the one behind: a lock that was there and is gone counts. */
   function lesson() {
-    if (me.held > LOCKED) { if (!locked && !heard) { heard = true; say('Kilit sesi: sert dön, burnunun önünden çık', 'warn'); } locked = true; if (!held3 && me.held > 3.5) { held3 = true; radio('lesson-held'); } }
+    if (me.held > LOCKED) { if (!locked && !heard) { heard = true; say($t('Kilit sesi: sert dön, burnunun önünden çık'), 'warn'); } locked = true; if (!held3 && me.held > 3.5) { held3 = true; radio('lesson-held'); } }
     else if (locked && me.held === 0 && me.free <= 0) {
       locked = held3 = false; sys.broken++; play('radar-lost');
-      radio(sys.broken >= C.steps.length ? 'lesson-done' : 'lesson-free') || say('Kilit kırıldı', 'go');
+      radio(sys.broken >= C.steps.length ? 'lesson-done' : 'lesson-free') || say($t('Kilit kırıldı'), 'go');
       teacher.unit.pause = teacher.unit.free = AGAIN; teacher.unit.away = null;
       step(sys.broken);
     }
@@ -182,12 +183,12 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     if (d < SEE * 1.6 || s.t > 0) s.t += dt;              // (it counts from the first time he is there)
     if (d < SEE) s.near += dt;
     if (d < s.closest) s.closest = d;
-    if (!s.known && d < KNOW) { s.known = true; play('step-done'); radio('drone-seen') || say('Teşhis: pilotu yok, kimse yönetmiyor', 'go'); }
+    if (!s.known && d < KNOW) { s.known = true; play('step-done'); radio('drone-seen') || say($t('Teşhis: pilotu yok, kimse yönetmiyor'), 'go'); }
     if (d > LOSE && farT === 0 && s.t > 0) radio('drone-far');
     farT = d > LOSE ? farT + dt : 0;
-    if (farT > (s.t > 0 ? GONE : FIND)) { sys.lost = { text: 'İHA gözden kayboldu', code: 'far' }; return; }
-    if (s.phase === 'glide' && !locked) { locked = true; say('Motoru durdu, süzülüyor: yanından ayrılma', 'warn'); }
-    if (s.phase === 'down') { s.down = true; enc.retire(s.unit); env.sys.air.remove(c); if (s.known) radio('drone-down') || say('Boş araziye düştü', 'go'); else sys.lost = { text: 'Yakından bakamadan düştü', code: 'unseen' }; }
+    if (farT > (s.t > 0 ? GONE : FIND)) { sys.lost = { text: $t('İHA gözden kayboldu'), code: 'far' }; return; }
+    if (s.phase === 'glide' && !locked) { locked = true; say($t('Motoru durdu, süzülüyor: yanından ayrılma'), 'warn'); }
+    if (s.phase === 'down') { s.down = true; enc.retire(s.unit); env.sys.air.remove(c); if (s.known) radio('drone-down') || say($t('Boş araziye düştü'), 'go'); else sys.lost = { text: $t('Yakından bakamadan düştü'), code: 'unseen' }; }
   }
 
   function held(by, who) {
@@ -197,26 +198,26 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       if (who.side === 'tr') {
         sys.hits++;
         if (who.player) { apart(by, who.craft); me.free = APART; }
-        say(who.player ? `Sayı kırmızının: ${sys.beaten}–${sys.hits}` : `Lider yakalandı: ${sys.beaten}–${sys.hits}`, 'warn');
+        say(who.player ? $t`Sayı kırmızının: ${sys.beaten}–${sys.hits}` : $t`Lider yakalandı: ${sys.beaten}–${sys.hits}`, 'warn');
         referee('kirmizi');
-        if (sys.hits >= sys.first) sys.lost = { text: `Kırmızı kuvvet önce ${sys.first} sayı aldı`, code: 'score' };
-      } else { sys.beaten++; referee('mavi'); play('lock-won'); say(`${by.player ? 'Sayı senin' : 'Sayı liderin'}: ${sys.beaten}–${sys.hits}`, 'go'); }
+        if (sys.hits >= sys.first) sys.lost = { text: $t`Kırmızı kuvvet önce ${sys.first} sayı aldı`, code: 'score' };
+      } else { sys.beaten++; referee('mavi'); play('lock-won'); say(`${by.player ? $t('Sayı senin') : $t('Sayı liderin')}: ${sys.beaten}–${sys.hits}`, 'go'); }
       return;
     }
     if (who.low) {
       sys.beaten++; sys.nearest = Math.min(sys.nearest, who.craft.brain.rest); play('lock-won');
-      (sys.beaten < sys.foes ? next(env.sys.air.player) : radio('targets-done')) || say(sys.beaten < sys.foes ? 'Yakaladın: sıradaki hedefe' : 'Yakaladın', 'go'); return;
+      (sys.beaten < sys.foes ? next(env.sys.air.player) : radio('targets-done')) || say(sys.beaten < sys.foes ? $t('Yakaladın: sıradaki hedefe') : $t('Yakaladın'), 'go'); return;
     }
     if (who.player) {
-      if (who.out) { sys.lost = { text: teacher ? 'Liderin kilidi kırılmadı' : 'Rakip beş saniye arkanda kaldı', code: 'held' }; return; }
+      if (who.out) { sys.lost = { text: teacher ? $t('Liderin kilidi kırılmadı') : $t('Rakip beş saniye arkanda kaldı'), code: 'held' }; return; }
       if (!teacher) apart(by, who.craft);
-      say(`Yakalandın: ${who.lives} hakkın kaldı`, 'warn');
+      say($t`Yakalandın: ${who.lives} hakkın kaldı`, 'warn');
     } else if (who.ward) {
-      if (who.out) sys.lost = { text: 'Keşif uçağı iki kez kilitlendi', code: 'ward' }; else say('Keşif uçağı kilitlendi: rakibi uzaklaştır', 'warn');
-    } else if (who.side === 'tr') say('Lider ayrıldı', 'warn');
-    else { sys.beaten++; play('lock-won'); say(by && by.player ? 'Kilit tamam: rakip ayrılıyor' : 'Lider kilitledi: rakip ayrılıyor', 'go'); }
+      if (who.out) sys.lost = { text: $t('Keşif uçağı iki kez kilitlendi'), code: 'ward' }; else say($t('Keşif uçağı kilitlendi: rakibi uzaklaştır'), 'warn');
+    } else if (who.side === 'tr') say($t('Lider ayrıldı'), 'warn');
+    else { sys.beaten++; play('lock-won'); say(by && by.player ? $t('Kilit tamam: rakip ayrılıyor') : $t('Lider kilitledi: rakip ayrılıyor'), 'go'); }
   }
-  function left(u) { if (press && u.ward) return; if (repel) { seenOut = enc.t + TURN; sys.beaten++; play('lock-won'); share(); repel.left(u); return; } if (u.side !== 'tr') { sys.beaten++; say(C.shots ? `Kırmızı sahadan çıktı: sayı sizin, ${sys.beaten}–${sys.hits}` : 'Rakip görev sahasından çıktı', 'go'); referee('mavi'); } }
+  function left(u) { if (press && u.ward) return; if (repel) { seenOut = enc.t + TURN; sys.beaten++; play('lock-won'); share(); repel.left(u); return; } if (u.side !== 'tr') { sys.beaten++; say(C.shots ? $t`Kırmızı sahadan çıktı: sayı sizin, ${sys.beaten}–${sys.hits}` : $t('Rakip görev sahasından çıktı'), 'go'); referee('mavi'); } }
 
   /** The exercise's referee: whose the round was, and the end. */
   function referee(who) {
@@ -226,7 +227,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     else { turn++; if (who === 'mavi') radio('regen', { who: 'kirmizi' }); }
   }
 
-  function back(u) { if (repel) { repel.back(u); return; } if (u.side !== 'tr') { play('regen'); (C.shots && radio('fight-on', { who: 'hakem', n: turn })) || say('Rakip geri döndü', 'warn'); } }
+  function back(u) { if (repel) { repel.back(u); return; } if (u.side !== 'tr') { play('regen'); (C.shots && radio('fight-on', { who: 'hakem', n: turn })) || say($t('Rakip geri döndü'), 'warn'); } }
 
   /** How much of the pressing was the player's own. */
   function share() { let all = 0; for (const u of enc.units) if (u.side === 'tr') all += u.took; sys.share = all > 0 ? me.took / all : 0; }
@@ -234,10 +235,10 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   function edge(dt, p) {
     if (sys.clear || (press && sys.beaten >= sys.foes)) return;      // (they are out: he may have followed the last one over the line)
     const m = enc.margin(p), after = press && ((boxed && !boxed.out && boxed.stage === 'waver') || enc.t < seenOut);      // (he is seeing somebody out, or just has: nobody calls him back)
-    if (m > 0) { entered = true; outT = 0; if (m > 3000 || after) warned = false; else if (!warned && entered) { warned = true; if (closingEdge(p)) say('Görev sahasının kenarı: geri dön', 'warn'); else warned = false; } return; }
+    if (m > 0) { entered = true; outT = 0; if (m > 3000 || after) warned = false; else if (!warned && entered) { warned = true; if (closingEdge(p)) say($t('Görev sahasının kenarı: geri dön'), 'warn'); else warned = false; } return; }
     if (!entered || (after && m > -AFTER)) return;
-    if (outT === 0) (talks && radio('edge', { who: C.shots ? 'hakem' : 'bhm' })) || say('Görev sahasının dışındasın: geri dön', 'warn');
-    if ((outT += dt) > (press ? OVER : EDGE) || (press && m < -FAR)) sys.lost = { text: 'Görev sahasından çıktın', code: 'bounds' };
+    if (outT === 0) (talks && radio('edge', { who: C.shots ? 'hakem' : 'bhm' })) || say($t('Görev sahasının dışındasın: geri dön'), 'warn');
+    if ((outT += dt) > (press ? OVER : EDGE) || (press && m < -FAR)) sys.lost = { text: $t('Görev sahasından çıktın'), code: 'bounds' };
   }
   /** The leader's own: the pointer shows the player the other one. */
   function taken(u) { for (const x of enc.units) if (x.side === 'tr' && !x.player && !x.ward && x.aim === u) return u === boxed ? 500 : 3000; return 0; }
@@ -257,7 +258,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       o.sees = sees; o.track = sees && ((G.off < 12 && G.range < 12000) || (u.on[me.index] || 0) > 0);
       if (o.track) track = 1;
       if (u.low && !u.out && c.brain.done) {
-        enc.retire(u); sys.lost = { text: 'Hedef şehre ulaştı', code: 'through' };
+        enc.retire(u); sys.lost = { text: $t('Hedef şehre ulaştı'), code: 'through' };
       }
       if (u.out) continue;
       geometry(p, c, G);

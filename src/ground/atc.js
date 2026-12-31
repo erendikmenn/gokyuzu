@@ -3,6 +3,7 @@ import { apronVoicePending } from '../audio/apron.js';
 import { createFinalWatch } from './final-call.js';
 import { contactStrip } from './runways.js';
 import { occupies } from './taxi-graph.js';
+import { $t } from '../i18n/index.js';
 
 // Simplified game exchanges, not operational clearances. No invented
 // frequencies, taxiway names or real traffic service. Crossings refer only
@@ -36,17 +37,17 @@ function exchange(trip,state){
   switch(phase){
     case 'vacate': {
       const via=leg?.via?.map(r=>'cross runway '+r.ident+', ').join('') || '';
-      return make('Pisti terk izni iste','on '+runway+', request exit',
+      return make($t('Pisti terk izni iste'),'on '+runway+', request exit',
         via+'turn '+lane.turn+', vacate '+runway+', '+after,
         via+'turn '+lane.turn+', vacate '+runway+', '+(short||'hold clear'));
     }
     case 'cross':
-      return make('Pisti geçme izni iste','holding short of '+runway+', request crossing',
+      return make($t('Pisti geçme izni iste'),'holding short of '+runway+', request crossing',
         'cross '+runway+', '+after,'Cross '+runway+', '+(short||'hold clear'));
     case 'inbound': {
       const stand='stand '+stop.ref;
       const taxi=short?'taxi toward '+stand+', '+short:'taxi to '+stand;
-      return make('Kapıya taksi izni iste',(runwayEnd?'clear of '+runway+', ':'')+'request taxi to '+stand,
+      return make($t('Kapıya taksi izni iste'),(runwayEnd?'clear of '+runway+', ':'')+'request taxi to '+stand,
         taxi,taxi[0].toUpperCase()+taxi.slice(1));
     }
     case 'push': {
@@ -54,18 +55,18 @@ function exchange(trip,state){
       const offset=state.world?.runways?.headingOffset?.(x,z)||0;
       const face=', face '+directions[(Math.round((h+offset)/45)%8+8)%8];
       const gate=stop?.ref?'stand '+stop.ref+', ':'';
-      return make('Geri itme izni iste',gate+'request pushback','pushback approved'+face,'Pushback approved'+face);
+      return make($t('Geri itme izni iste'),gate+'request pushback','pushback approved'+face,'Pushback approved'+face);
     }
     case 'route': {
       const taxi=short?'taxi toward '+runway+', '+short:'taxi to and hold short of '+runway;
       const request=leg?.clearOf?'clear of runway '+leg.clearOf.ident+', ready to continue taxi':'ready to taxi';
-      return make('Taksi izni iste',request,taxi,taxi[0].toUpperCase()+taxi.slice(1));
+      return make($t('Taksi izni iste'),request,taxi,taxi[0].toUpperCase()+taxi.slice(1));
     }
     case 'holdShort':
-      return make('Piste giriş izni iste','holding short of '+runway+', ready for departure',
+      return make($t('Piste giriş izni iste'),'holding short of '+runway+', ready for departure',
         runway+', line up and wait','Line up and wait, '+runway);
     case 'ready':
-      return make('Kalkış izni iste','lined up on '+runway,
+      return make($t('Kalkış izni iste'),'lined up on '+runway,
         runway+', cleared for takeoff','Cleared for takeoff, '+runway);
   }
 }
@@ -81,8 +82,8 @@ function handoff(state,landing,info) {
   const call=aircraft[f.spec.id]||'Irtifa 1';
   const tower=(airports[strip.airport]||strip.airport)+' Tower';
   const runway='runway '+strip.ident;
-  const hint=landing ? 'B ile yavaşla. İniş kartında kapı seçeneğini kontrol et.' :
-    'Kalkış tamamlandı. Yükselişi ve rotanı takip et.';
+  const hint=landing ? $t('B ile yavaşla. İniş kartında kapı seçeneğini kontrol et.') :
+    $t('Kalkış tamamlandı. Yükselişi ve rotanı takip et.');
   const rows=landing ? [
     {role:'Tower',line:call+', '+runway+', slow to taxi speed. Report ready to vacate.',hint},
     {role:'Pilot',line:'Wilco, '+tower+', '+call+'.',hint},
@@ -98,8 +99,8 @@ function approachExchange(f,{kind,strip,from=0}) {
   const tower=(airports[strip.airport]||strip.airport)+' Tower';
   const runway='runway '+strip.ident;
   const address=tower+', '+call+', ';
-  const hint=kind==='missed' ? 'Pas geçildi. Yeni yaklaşma için tekrar izin alınır.' :
-    strip.name+' · Son yaklaşma. Hızı ve süzülüşü izle.';
+  const hint=kind==='missed' ? $t('Pas geçildi. Yeni yaklaşma için tekrar izin alınır.') :
+    $t`${strip.name} · Son yaklaşma. Hızı ve süzülüşü izle.`;
   const rows=kind==='missed' ? [
     {role:'Pilot',line:address+'going around.',hint},
     {role:'Tower',line:call+', roger.',hint},
@@ -149,7 +150,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
         !strips.some(r=>r.ident===strip.ident && r.px===strip.px && r.pz===strip.pz))return;
     const call=aircraft[f.spec.id]||'Irtifa 1',station=airports[trip.icao]||trip.icao;
     const ref=trip.stop.ref;
-    const hint=ref+' park yeri ayrıldı. Çizgileri elle izle. Pistlere girmeden dur.';
+    const hint=$t`${ref} park yeri ayrıldı. Çizgileri elle izle. Pistlere girmeden dur.`;
     const rows=[
       {role:'Pilot',line:station+' Ground, '+call+', clear of runway '+strip.ident+'.',hint},
       {role:'Ground',line:call+', parking position '+ref+' assigned. Hold short of all runways.',hint},

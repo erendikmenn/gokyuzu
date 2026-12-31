@@ -4,6 +4,7 @@ import { localFrame } from './geo.js';
 import { precise } from './catalog.js';
 import { runwaySuitability } from '../world-airports/index.js';
 import { validPoint } from '../world-airports/geo.js';
+import { $t } from '../../i18n/index.js';
 
 const land = new Set(['large_airport', 'medium_airport', 'small_airport']);
 const ident = s => typeof s === 'string' && /^(0?[1-9]|[12]\d|3[0-6])[LCR]?$/.test(s);
@@ -12,14 +13,14 @@ const degrees = radians => (radians * 180 / Math.PI + 360) % 360;
 const EPS = 1e-7;   // include the exact corners after along/across round trips in metres
 
 export function chooseStrip(field, spec) {
-  if (!land.has(field?.type) || !validPoint(field)) return { reason: 'Yalnızca kara meydanları destekleniyor.' };
+  if (!land.has(field?.type) || !validPoint(field)) return { reason: $t('Yalnızca kara meydanları destekleniyor.') };
   const runways = Array.isArray(field.runways) ? field.runways.filter(r => precise(field, r)) : [];
-  if (!runways.length) return { reason: 'İki kayıtlı ucu ve doğrulanmış ölçüleri olan pist yok.' };
+  if (!runways.length) return { reason: $t('İki kayıtlı ucu ve doğrulanmış ölçüleri olan pist yok.') };
   const known = runways.filter(r => ident(r.aIdent) && ident(r.bIdent) &&
     r.lengthSource === 'reported' && typeof r.surface === 'string');
-  if (!known.length) return { reason: 'Pist kodu, kaplama veya bildirilen uzunluk eksik.' };
+  if (!known.length) return { reason: $t('Pist kodu, kaplama veya bildirilen uzunluk eksik.') };
   const options = known.filter(r => validHeight(r.elevationM ?? field.elevationM));
-  if (!options.length) return { reason: 'Geçerli pist veya meydan kotu yok.' };
+  if (!options.length) return { reason: $t('Geçerli pist veya meydan kotu yok.') };
   // Only the wheels must stay over this obstacle-free pavement. The 45 m
   // minimum for the A350 is a gameplay constraint on isolated flat strips.
   // Preserve actual span for flight, shadows and other maps.
