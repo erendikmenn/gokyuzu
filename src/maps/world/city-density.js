@@ -19,6 +19,8 @@ export function cityPrefix(total,range) {
 // `part` is one run of the tile's buildings with its own index. `budget`
 // holds the index bytes left in this frame: once it is spent, a part keeps
 // its last complete list, which stays valid, and returns to the queue.
+// `part.upto` is the end of the list really drawn. The far silhouette must
+// continue from there, not from the building the tile would like to reach.
 export function radialCoverage(entry,count,agl,scale,part=entry,budget=null) {
   const {cameraX:x,cameraZ:z,anchors,ends}=entry;
   const g=part.mesh.geometry,attr=g.index,dst=attr.array;
@@ -31,9 +33,10 @@ export function radialCoverage(entry,count,agl,scale,part=entry,budget=null) {
   const revision=entry.exclusionRevision||0;
   const filter=revision>0||old?.filter;
   if(to<=from) {
-    g.setDrawRange(0,0);part.shown=0;
+    g.setDrawRange(0,0);part.shown=0;part.upto=from;
     return 0;
   }
+  part.upto=to;
   if(to<=keep&&!filter) {
     g.setDrawRange(0,ends[to-1]-offset);part.shown=to-from;
     return 0;
@@ -43,9 +46,10 @@ export function radialCoverage(entry,count,agl,scale,part=entry,budget=null) {
     return old.rejected;
   }
   // A changed exclusion is on a runway or a survey: never make it wait.
-  // Neither does a list whose prefix was invalidated (n back at `from`).
-  if(budget&&budget.left<=0&&old&&old.revision===revision&&old.n>from) {
-    g.setDrawRange(0,old.size);part.shown=old.n-from-old.rejected;
+  // Neither does a list whose prefix was invalidated (n back at `from`), nor
+  // one that has yet to take over the towers of a new silhouette.
+  if(budget&&budget.left<=0&&old&&old.revision===revision&&old.ranks===ranks&&old.n>from) {
+    g.setDrawRange(0,old.size);part.shown=old.n-from-old.rejected;part.upto=old.n;
     budget.waiting++;
     return old.rejected;
   }
@@ -85,4 +89,21 @@ export function radialCoverage(entry,count,agl,scale,part=entry,budget=null) {
     if(budget)budget.left-=(write-first)*dst.BYTES_PER_ELEMENT;
   }
   return rejected;
+}
+
+// Buildings [0, held) of a tile are drawn without a gap. If the list of one
+// part is still short, hide the parts behind it: their buildings belong to
+// the far silhouette until this list has caught up.
+export function heldPrefix(parts,n) {
+  let held=n,open=true;
+  for(const part of parts) {
+    if(!open) {
+      part.mesh.geometry.setDrawRange(0,0);part.shown=0;
+      continue;
+    }
+    if(part.from>=n)continue;
+    if(part.upto<Math.min(n,part.to)){held=part.upto;open=false;}
+    else held=Math.max(held,part.upto);
+  }
+  return held;
 }

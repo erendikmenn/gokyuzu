@@ -94,6 +94,20 @@ site.update(gate);
 assert.ok(apt.cab);
 hall.removeFromParent();
 assert.ok(!connected.active());
+// A large city tile keeps its later buildings in child meshes. Its rooftop
+// equipment is a child too, and no wall.
+for(const [name,held] of [['world-city-part',true],['world-roof',false]]) {
+  const root=new Mesh(new BoxGeometry(1,1,1),new MeshStandardMaterial()),wall=terminal(18,57,35);
+  wall.removeFromParent();
+  root.name=wall.name;wall.name=name;
+  root.add(wall);object.add(root);
+  site.install(tile,null);site.install(tile,plan);
+  site.update(gate);
+  assert.equal(!!apt.cab?.active(),held,name);
+  root.visible=false;site.update(gate);
+  assert.equal(apt.cab,null);
+  root.removeFromParent();
+}
 site.install(tile,null);
 site.update(gate);
 assert.ok(apt.cab.active());

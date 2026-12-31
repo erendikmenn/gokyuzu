@@ -13,17 +13,24 @@ function attachment(stand, walls) {
   stand.updateWorldMatrix(true, false);
   ray.ray.direction.set(0, 0, -1).transformDirection(stand.matrixWorld);
   ray.far = 58;
-  for (const wall of walls) wall.updateWorldMatrix(true, false);
+  // A city tile keeps its later buildings in child meshes. Do not search
+  // recursively: rooftop equipment is a child as well.
+  const solid = [];
+  for (const wall of walls) {
+    wall.updateWorldMatrix(true, true);
+    solid.push(wall, ...wall.children.filter(part => part.name === 'world-city-part'));
+  }
+  const owner = ({ object }) => object.name === 'world-city-part' ? object.parent : object;
   let mesh, near = Infinity, far = 0;
   for (const dx of [-1.4, 1.4]) for (const dy of [.15, 2.7]) {
     ray.ray.origin.set(side + dx, floor + dy, front).applyMatrix4(stand.matrixWorld);
     hits.length = 0;
-    ray.intersectObjects(walls, false, hits);
+    ray.intersectObjects(solid, false, hits);
     const first = hits[0];
-    if (!first || first.distance < 9 || (mesh && first.object !== mesh)) return null;
+    if (!first || first.distance < 9 || (mesh && owner(first) !== mesh)) return null;
     near = Math.min(near, first.distance);
     far = Math.max(far, first.distance);
-    mesh = first.object;
+    mesh = owner(first);
   }
   if (far - near > 2.8) return null;
   return { mesh, depth: far + .32 };

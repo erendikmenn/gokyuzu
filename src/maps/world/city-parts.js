@@ -33,7 +33,7 @@ export function cityPart(source,from,to,device,geometry,material) {
   const g=geometry(source,device,base,stop,source.ranks?faces:faces.slice());
   const mesh=new T.Mesh(g,material);
   mesh.receiveShadow=true;
-  const part={mesh,faces,from,to,base,sent:false,bytes:g.userData.attributeBytes};
+  const part={mesh,faces,from,to,base,sent:false,upto:from,shown:0,age:0,bytes:g.userData.attributeBytes};
   // Send a new part in the frame that paid for it. Otherwise all parts
   // behind the camera would be sent together at the next turn.
   mesh.frustumCulled=false;
@@ -45,6 +45,11 @@ export function cityPart(source,from,to,device,geometry,material) {
     attr.onUpload(()=>{sent.call(attr);attr.clearUpdateRanges();});
   }
   return part;
+}
+
+// WebGPU never reports an upload. Cull a part anyway after a few frames.
+export function drawn(part) {
+  if(!part.sent&&++part.age>4)part.sent=part.mesh.frustumCulled=true;
 }
 
 // Mark moved vertices, given as a range over the whole tile. Three clears
