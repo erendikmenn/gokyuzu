@@ -201,10 +201,10 @@ export function lahoriGate(m) {
   // Mouth of the Chhatta Chowk, the covered bazaar behind the gate.
   box(38,-7,0,11,17,48,redstone);
   // The barbican: a walled forecourt entered from the north.
-  range(-21,0,3,66,12);
-  range(-.6,32.4,37.8,3.2,12);
-  range(-10.9,-32.4,17.4,3.2,12);range(14.6,-32.4,7.6,3.2,12);
-  for(const s of sides)lathe(m,-21,s*32.8,[[-7,5.2],[12.8,4.9,redstone],[14.4,5.1,cream]],8);
+  range(-21,0,3,66,10.5);
+  range(-.6,32.4,37.8,3.2,10.5);
+  range(-10.9,-32.4,17.4,3.2,10.5);range(14.6,-32.4,7.6,3.2,10.5);
+  for(const s of sides)lathe(m,-21,s*32.8,[[-7,5.2],[11.3,4.9,redstone],[12.9,5.1,cream]],8);
   box(4.2,-7,-34,13.4,21.6,8,redstone);
   portal(m,wall(4.2,-38,0,-1),0,0,10.6,14.2,.1,redstone,{door:rust});
   if(detail)for(const s of sides)chhatri(m,4.2+s*5.4,14.6,-36,1.1,1.8,redstone,marble,{rise:1.4,tip:.7});

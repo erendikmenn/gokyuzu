@@ -20,8 +20,8 @@ const sizes={
   'taj-mahal':[73,312,103],humayun:[47,98,98],'jama-masjid':[45,,],'qutub-minar':[72.5,14.3,14.3],'india-gate':[42,22,31],
   'lotus-temple':[34.3,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[26,46,22],csmt:[61,76,106],
   'taj-palace':[76,80,159],antilia:[173,,],badshahi:[60.5,,186],'minar-e-pakistan':[70,56,56],'mazar-e-quaid':[43,,],
-  'faisal-mosque':[79,282,163],'harmandir-sahib':[25.6,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
-  'jatiya-sangsad':[46.6,,],'lotus-tower':[350,82.8,82.8],boudhanath:[43,83,83],
+  'faisal-mosque':[90,282,163],'harmandir-sahib':[25.6,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
+  'jatiya-sangsad':[46.6,,],'lotus-tower':[350,82.8,82.8],boudhanath:[36,83,83],
 };
 for(const [id,[h,w,l]] of Object.entries(sizes))probe(id,(m,detail)=>{
   // Finials are left out from afar.
@@ -106,7 +106,7 @@ probe('badshahi',m=>{
 probe('mazar-e-quaid',m=>close(m.hit([0,30,60],[0,0,-1]).z,11.4,2.6,'dome'));
 probe('faisal-mosque',m=>{
   close(m.roof(0,0),41.5,7,'tent');
-  for(const s of [-1,1])for(const t of [-1,1])assert.ok(m.roof(s*47,t*46)>78,'minaret');
+  for(const s of [-1,1])for(const t of [-1,1])assert.ok(m.roof(s*47,t*46)>89,'minaret');
 });
 probe('harmandir-sahib',m=>{
   close(m.roof(-43,0),.5,.1,'causeway');

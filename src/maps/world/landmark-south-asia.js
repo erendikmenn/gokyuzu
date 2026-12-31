@@ -140,8 +140,8 @@ export function faisalMosque(m) {
     // Concrete girders over the corners, and a minaret beyond each.
     m.beam([a[0]*1.03,1.6,a[1]*1.03],[0,top+.9,0],detail?.9:1,shade);
     const x=Math.sign(a[0])*47,z=Math.sign(a[1])*46;
-    lathe(m,x,z,[[-9,2.7],[58,2.1,white],[58,3,shade],[59.4,3,shade],[59.4,2,white],[70,1.8,white],[79,.12,0xcaccc8]],detail?10:5);
-    if(detail)for(let j=0;j<5;j++){const t=j*tau/5;m.beam([x+2.5*Math.sin(t),2,z+2.5*Math.cos(t)],[x+2.1*Math.sin(t),57,z+2.1*Math.cos(t)],.16,shade);}
+    lathe(m,x,z,[[-9,2.7],[66,2.1,white],[66,3,shade],[67.4,3,shade],[67.4,2,white],[80,1.8,white],[90,.12,0xcaccc8]],detail?10:5);
+    if(detail)for(let j=0;j<5;j++){const t=j*tau/5;m.beam([x+2.5*Math.sin(t),2,z+2.5*Math.cos(t)],[x+2.1*Math.sin(t),65,z+2.1*Math.cos(t)],.16,shade);}
   }
   onion(m,0,top+.6,0,1.1,2,gilded(m),{n:8,tip:4});
   // Pool and low porticoes of the court.
@@ -354,37 +354,37 @@ export function boudhanath(m) {
     for(let i=0;i<4;i++)for(const [x,z] of q)out.push([[x,z],[z,-x],[-x,-z],[-z,x]][i]);
     return outwards(out);
   };
-  [[41.5,-5,4.2],[32,4.2,8],[25.4,8,11.2]].forEach(([r,y,top],i)=>{
+  [[41.5,-5,3.6],[32,3.6,6.8],[25.4,6.8,9.4]].forEach(([r,y,top],i)=>{
     prism(m,plan(r),y,top,i?white:wash,wash);
     if(detail)edges(plan(r),(p,w)=>{panel(m,p,0,top-.5,w,.45,.15,i%2?0xc9a45c:0xb9573f);});
   });
   const n=detail?36:14;
-  lathe(m,0,0,[[11.2,19],[12.6,19,wash],[12.6,17.6,white]],n,false);
+  lathe(m,0,0,[[9.4,19],[10.6,19,wash],[10.6,17.6,white]],n,false);
   // Low swelling dome, streaked with saffron.
-  shell(m,0,0,12.6,17.4,12.6,white,{n,rows:detail?8:4,top:.9});
+  shell(m,0,0,10.6,17.4,11,white,{n,rows:detail?8:4,top:.9});
   if(detail)for(let i=0;i<16;i++) {
-    const a=i*tau/16,t=.62*Math.PI/2,u=.78*Math.PI/2,at=(k,w)=>[17.5*Math.cos(k)*Math.sin(a+w),12.75+12.6*Math.sin(k)/Math.sin(.9*Math.PI/2),17.5*Math.cos(k)*Math.cos(a+w)];
+    const a=i*tau/16,t=.62*Math.PI/2,u=.78*Math.PI/2,at=(k,w)=>[17.5*Math.cos(k)*Math.sin(a+w),10.75+11*Math.sin(k)/Math.sin(.9*Math.PI/2),17.5*Math.cos(k)*Math.cos(a+w)];
     m.face(0xd9a24a,at(t,-.05),at(t,.05),at(u,.1),at(u,-.1));
   }
-  m.box(0,24.6,0,7.4,1.2,7.4,white);
-  m.box(0,25.6,0,6,4.2,6,gold);
+  m.box(0,21,0,7.4,1.2,7.4,white);
+  m.box(0,22,0,6,4.2,6,gold);
   for(let i=0;i<4;i++) {
     const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(3*u,3*v,u,v);
     for(const s of sides) {
-      panel(m,p,s*1.35,27.5,1.7,.75,.06,0xf4f1e8);
-      if(detail){panel(m,p,s*1.35,27.6,.6,.5,.1,0x274a86);panel(m,p,s*1.35,28.5,1.9,.25,.1,0x274a86);}
+      panel(m,p,s*1.35,23.9,1.7,.75,.06,0xf4f1e8);
+      if(detail){panel(m,p,s*1.35,24,.6,.5,.1,0x274a86);panel(m,p,s*1.35,24.9,1.9,.25,.1,0x274a86);}
     }
-    if(detail){panel(m,p,0,26.4,.35,1,.1,0xb23a2c);panel(m,p,0,29,.4,.4,.1,0xb23a2c);}
+    if(detail){panel(m,p,0,22.8,.35,1,.1,0xb23a2c);panel(m,p,0,25.4,.4,.4,.1,0xb23a2c);}
   }
   const steps=detail?13:4;
   for(let j=0;j<steps;j++) {
-    const w=6.4*(1-j/steps*.72),h=6.6/steps;
-    m.box(0,29.8+j*h,0,w,h,w,gold,w*.93,w*.93);
+    const w=6.4*(1-j/steps*.72),h=5.2/steps;
+    m.box(0,26.2+j*h,0,w,h,w,gold,w*.93,w*.93);
   }
-  lathe(m,0,0,[[36.4,.7],[37,2,gold],[37.4,2,gold],[37.6,.6,gold],[39.6,.8,gold],[43,.05,gold]],detail?12:6);
+  lathe(m,0,0,[[31.1,.7],[31.6,2,gold],[32,2,gold],[32.2,.6,gold],[33.6,.8,gold],[36,.05,gold]],detail?12:6);
   // Strings of prayer flags.
   if(detail)for(let i=0;i<12;i++) {
-    const a=(i+.5)*tau/12,end=[33*Math.sin(a),9.4,33*Math.cos(a)],start=[1.2*Math.sin(a),36.6,1.2*Math.cos(a)];
+    const a=(i+.5)*tau/12,end=[33*Math.sin(a),7.7,33*Math.cos(a)],start=[1.2*Math.sin(a),31.3,1.2*Math.cos(a)];
     const at=t=>{const k=1-t;return [start[0]*k+end[0]*t,start[1]*k+end[1]*t-4*t*k,start[2]*k+end[2]*t];};
     const c=[0x2f5fa8,0xf2efe6,0xc23a30,0x3a8a4a,0xe0b83a];
     for(let j=0;j<10;j++) {
