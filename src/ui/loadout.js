@@ -29,25 +29,25 @@ const CSS = `
 .gkl::backdrop { background: rgba(4, 8, 14, .66); }
 .gkl h2 { margin: 0 0 2px; font-size: 19px; }
 .gkl p { margin: 0; color: #a9b8cb; font-size: 12.5px; }
-.gkl-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.gkld-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
 .gkl button { font: inherit; color: inherit; cursor: pointer; border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; background: rgba(255, 255, 255, .05); padding: 7px 12px; min-height: 36px; }
 .gkl button[aria-pressed=true] { border-color: #ff8250; background: rgba(255, 107, 61, .16); color: #ffe2d2; }
 .gkl button:focus-visible, .gkl select:focus-visible, .gkl input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.gkl-wings { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
-.gkl-wings > div { display: grid; gap: 6px; align-content: start; }
-.gkl-mid { grid-column: 1 / -1; }
+.gkld-wings { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
+.gkld-wings > div { display: grid; gap: 6px; align-content: start; }
+.gkld-mid { grid-column: 1 / -1; }
 .gkl label.st { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px; }
 .gkl label.st b { text-align: center; padding: 6px 0; border-radius: 8px; background: rgba(255, 255, 255, .07); font-size: 13px; }
 .gkl select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: #162131; color: inherit; font: inherit; }
 .gkl label.bad select { border-color: #ff6b5e; }
-.gkl-same { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
-.gkl-same input { width: 18px; height: 18px; }
-.gkl-sum { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; }
-.gkl-warn { min-height: 1.4em; margin-top: 8px !important; color: #ffb09f !important; }
-.gkl-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.gkl-end .go { background: #ff6b3d; border-color: #ff6b3d; color: #1a0b04; font-weight: 700; }
-.gkl-end .go:disabled { opacity: .45; cursor: default; }
-@media (max-width: 520px) { .gkl { padding: 14px 12px; } .gkl-wings { gap: 6px 8px; } .gkl label.st { grid-template-columns: 26px minmax(0, 1fr); gap: 5px; } .gkl select { font-size: 12.5px; padding: 6px 4px; } }
+.gkld-same { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.gkld-same input { width: 18px; height: 18px; }
+.gkld-sum { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; }
+.gkld-warn { min-height: 1.4em; margin-top: 8px !important; color: #ffb09f !important; }
+.gkld-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.gkld-end .go { background: #ff6b3d; border-color: #ff6b3d; color: #1a0b04; font-weight: 700; }
+.gkld-end .go:disabled { opacity: .45; cursor: default; }
+@media (max-width: 520px) { .gkl { padding: 14px 12px; } .gkld-wings { gap: 6px 8px; } .gkl label.st { grid-template-columns: 26px minmax(0, 1fr); gap: 5px; } .gkl select { font-size: 12.5px; padding: 6px 4px; } }
 `;
 
 export function openLoadout({ aircraft, spec, text }) {
@@ -56,17 +56,17 @@ export function openLoadout({ aircraft, spec, text }) {
   let load = { ...readLoad(id, text) }, same = stations.every((s) => !s.side || load[s.id] === load[twin(s)?.id]);
   function twin(s) { return stations.find((t) => t.side === -s.side && t.side && Math.abs(t.x + s.x) < 1e-6 && t.z === s.z); }
   const h = el('h2', null, box, $t`Mühimmat · ${aircraft.name}`);
-  h.id = 'gkl-h'; box.setAttribute('aria-labelledby', h.id);
+  h.id = 'gkld-h'; box.setAttribute('aria-labelledby', h.id);
   el('p', null, box, $t('Takılan yük uçağı ağırlaştırır ve yavaşlatır. Ateşlenemez, bırakılamaz.'));
   if (id === 'kaan') el('p', null, box, $t('KAAN’ın istasyonları açıklanan bilgilere göre tahmindir; gövde içindeki yük görünmez.'));
-  const chips = el('div', 'gkl-presets', box), buttons = new Map();
+  const chips = el('div', 'gkld-presets', box), buttons = new Map();
   for (const p of [{ id: 'sade', name: bareName(id), load: {} }, ...PRESETS[id]]) {
     const b = el('button', null, chips, nameOf(p));
     b.type = 'button';
     b.addEventListener('click', () => { load = { ...p.load }; paint(); });
     buttons.set(b, writeLoad(p.load));
   }
-  const wings = el('div', 'gkl-wings', box), left = el('div', null, wings), right = el('div', null, wings), middle = el('div', 'gkl-mid', wings);
+  const wings = el('div', 'gkld-wings', box), left = el('div', null, wings), right = el('div', null, wings), middle = el('div', 'gkld-mid', wings);
   const picks = new Map();
   for (const s of [...stations].sort((a, b) => Math.abs(b.x) - Math.abs(a.x))) {
     const row = el('label', 'st', s.side < 0 ? left : s.side > 0 ? right : middle);
@@ -82,7 +82,7 @@ export function openLoadout({ aircraft, spec, text }) {
     });
     picks.set(s.id, { row, pick });
   }
-  const sameRow = el('label', 'gkl-same', box), tick = el('input', null, sameRow);
+  const sameRow = el('label', 'gkld-same', box), tick = el('input', null, sameRow);
   tick.type = 'checkbox'; tick.checked = same;
   el('span', null, sameRow, $t('İki kanat aynı'));
   tick.addEventListener('change', () => {
@@ -90,7 +90,7 @@ export function openLoadout({ aircraft, spec, text }) {
     if (same) for (const s of stations) if (s.side < 0) { const t = twin(s); if (t) { if (load[s.id]) load[t.id] = load[s.id]; else delete load[t.id]; } }
     paint();
   });
-  const sum = el('div', 'gkl-sum', box), warn = el('p', 'gkl-warn', box), end = el('div', 'gkl-end', box);
+  const sum = el('div', 'gkld-sum', box), warn = el('p', 'gkld-warn', box), end = el('div', 'gkld-end', box);
   warn.setAttribute('role', 'status');
   const no = el('button', null, end, $t('Vazgeç')), ok = el('button', 'go', end, $t('Tak'));
   no.type = ok.type = 'button';
