@@ -16,7 +16,7 @@ import photo
 def deco():
     """Ocean Drive, 1930-42: smooth stucco, ribbon casements under long shades, three stripes, a fluted pylon."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
-    wall = photo.plaster('wall', (240, 238, 232), dirt=0.07)
+    wall = photo.plaster('wall', (253, 252, 248), dirt=0.05)
     white, frame = paint_mat('white', (242, 241, 236)), m_plain('frame', (196, 202, 204), rough=0.4, metal=0.2, noise=0.0)
     accent = [m_plain('aqua', (112, 190, 184), noise=0.04), m_plain('coral', (232, 146, 124), noise=0.04)]
     gl = glass(81)

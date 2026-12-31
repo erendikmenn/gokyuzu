@@ -15,7 +15,7 @@ from uk import flat_arch, sash
 def bay_and_gable():
     """1875-1905: narrow terraces, a tall canted bay, buff brick dressings and quoins on red, tall narrow sashes."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
-    brick = m_brick('wall', (188, 108, 82), mortar=(0.52, 0.42, 0.36), tint=0.85, brick=(0.21, 0.07), var=0.2)
+    brick = m_brick('wall', (196, 146, 118), mortar=(0.54, 0.47, 0.41), tint=0.95, brick=(0.21, 0.07), var=0.2)
     buff = m_brick('buff', (222, 196, 146), mortar=(0.58, 0.52, 0.42), tint=0.15, brick=(0.21, 0.07), var=0.1)
     frame, pipe = paint_mat('frame', (234, 230, 220)), m_plain('pipe', (70, 62, 56), rough=0.5)
     gl = glass(111)

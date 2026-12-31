@@ -38,12 +38,12 @@ const pebble=paint([[236,232,222],[222,212,190],[240,236,228],[206,196,176],[228
 // North America. Brown sandstone; bricks from buff to oxblood; boarded walls
 // in white, sage and barn red; the pastels of South Beach; asphalt shingles.
 const brownstone=paint([[128,94,74],[112,82,66],[142,108,86],[158,134,110],[178,166,146],[134,78,62],[104,88,80]],[205,200,190]);
-const pressed=[[250,236,224],[224,196,182],[204,170,154],[236,214,196],[180,158,150],[226,184,164],[250,226,196]];
+const pressed=paint([[164,104,80],[138,84,68],[182,136,104],[120,80,66],[172,120,92],[150,112,88],[194,160,126]],[194,150,124]);
 const buff=paint([[196,176,140],[176,150,116],[206,196,176],[160,112,82],[148,92,72],[186,160,124],[132,104,84]],[212,198,176]);
 const postwar=paint([[168,108,84],[150,92,72],[186,160,132],[206,190,168],[134,96,80],[176,128,98],[158,120,100]],[206,178,154]);
 const boards=paint([[238,236,230],[206,212,214],[222,214,190],[176,188,172],[196,180,154],[160,172,184],[166,92,76]],[240,238,232]);
 const shingles=paint([[96,96,98],[118,110,102],[84,86,90],[132,126,120],[110,96,84],[92,104,98],[146,144,142]],[180,179,177]);
-const pastel=paint([[240,236,226],[234,204,192],[236,220,174],[190,220,210],[186,208,224],[232,194,164],[212,204,222]],[242,240,234]);
+const pastel=paint([[244,238,224],[240,186,172],[242,218,142],[160,220,202],[160,200,228],[240,182,138],[210,190,226]],[247,246,241]);
 const boom=paint([[230,218,190],[226,200,164],[218,178,150],[234,228,212],[212,190,150],[222,208,178],[204,160,132]],[236,230,218]);
 const seaside=paint([[240,239,234],[230,228,220],[236,226,208],[220,226,228],[240,232,222],[212,208,200],[228,214,194]],[242,241,236]);
 const barrel=paint([[184,180,172],[178,104,74],[170,122,94],[150,148,144],[186,142,118],[142,92,72],[172,164,150]],[190,186,180]);
@@ -270,7 +270,8 @@ export const regions=[{
   towers:{office:['glass_blue','glass_dark','glass_sky','piers_light','glass_blue','grid_precast','office_concrete','glass_green'],
     flats:['glass_res','canada_slab','glass_res','canada_slab','highrise_res','glass_res'],tints:smoked},
   age:.05,
-  tiled:[.5,.12,.96],
+  rise:[5.5,13],
+  tiled:[.3,.05,.96],
   pitched:[520,12],
 },{
   id:'us_florida',
@@ -299,7 +300,8 @@ export const regions=[{
   towers:{office:['glass_blue','glass_sky','ribbon_light','glass_blue','piers_light','glass_green','grid_precast'],
     flats:['us_florida_condominium','us_florida_condominium','glass_res','us_florida_condominium','highrise_res'],tints:bright},
   age:.06,
-  tiled:[.2,.12,.92],
+  rise:[5,10.5],
+  tiled:[.06,.05,.92],
   deck:'roof_gravel',
   pitched:[620,10],
 },{
@@ -334,7 +336,8 @@ export const regions=[{
   towers:{office:['glass_dark','glass_blue','glass_dark','ribbon_light','office_granite','glass_sky','piers_light','glass_dark'],
     flats:['glass_res','highrise_res','modern_midrise','glass_res','us_southwest_loft'],tints:smoked},
   age:.1,
-  tiled:[.3,.14,.93],
+  rise:[5.5,12],
+  tiled:[.15,.06,.93],
   deck:'roof_gravel',
   pitched:[620,10],
 },{
@@ -369,7 +372,8 @@ export const regions=[{
   towers:{office:['deco_stone','glass_dark','office_stone','deco_stone','piers_light','glass_blue','office_granite','deco_stone','grid_precast','glass_sky','glass_dark'],
     flats:['us_northeast_apartments','us_northeast_housing','us_northeast_apartments','apartment_brick','glass_res','us_northeast_apartments'],tints:manhattan},
   age:.05,
-  tiled:[.06,.1,.94],
+  rise:[6,16],
+  tiled:[.04,.04,.94],
   pitched:[460,11],
 },{
   // The rest of the United States; Alaska. The outline runs over those of
@@ -409,7 +413,8 @@ export const regions=[{
   towers:{office:['glass_dark','glass_blue','deco_stone','glass_dark','piers_light','us_central_loop','grid_precast','glass_green','glass_dark','ribbon_light'],
     flats:['us_central_international','glass_res','us_central_brick','us_central_international','highrise_res','glass_res'],tints:smoked},
   age:.06,
-  tiled:[.12,.1,.95],
+  rise:[5.5,14],
+  tiled:[.05,.04,.95],
   pitched:[560,11],
 }];
 

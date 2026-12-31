@@ -51,7 +51,7 @@ def brownstone():
 def tenement():
     """1880-1915, five or six floors of walk-up: pressed brick, stone lintels with a keystone, an iron fire escape."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
-    brick = m_brick('wall', (190, 112, 84), mortar=(0.52, 0.42, 0.36), tint=0.8, brick=(0.21, 0.07), var=0.22)
+    brick = m_brick('wall', (196, 146, 118), mortar=(0.54, 0.47, 0.41), tint=0.95, brick=(0.21, 0.07), var=0.22)
     stone, frame = m_plain('stone', (216, 206, 188), rough=0.8, noise=0.1, tint=0.15), paint_mat('frame', (226, 224, 216))
     unit, grille, iron = m_plain('unit', (206, 204, 196), noise=0.06), m_plain('grille', (120, 120, 118), noise=0.0), black_iron()
     gl = glass(72)
