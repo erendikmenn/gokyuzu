@@ -33,6 +33,8 @@ import { burjAlArab } from './landmark-burj-al-arab.js';
 import { makkahClock } from './landmark-makkah-clock.js';
 import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
 import { sheikhZayed } from './landmark-sheikh-zayed.js';
+import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
+import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
 import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
@@ -787,6 +789,8 @@ const build = {
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,
+  'kingdom-centre': kingdomCentre, 'al-faisaliah': alFaisaliah,
+  'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,
