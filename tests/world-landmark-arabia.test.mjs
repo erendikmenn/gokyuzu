@@ -33,6 +33,11 @@ for(const detail of [false,true]) {
   // The roofs of the halls, 21, 30 and 42 m high,
   // the lower one with the extension of King Fahd.
   for(const [x,z,height] of [[-120,60,21],[90,0,21],[125,0,30],[-250,-200,42],[-200,60,21]])close(h.roof(x,z),height+.35-9,.01,'roof at '+x+','+z);
+  // On them the domes of King Fahd and Safa and, near by, the stair heads. The
+  // floor behind the arcade covers the hill.
+  close(h.roof(-154.5,76),24,.3,'dome of King Fahd');close(h.roof(137.4,75.8),31,.3,'dome of Safa');
+  close(h.roof(-285.7,-148.5),detail?37:33.35,.01,'stair head');
+  assert.ok(h.roof(58,58)>2,'floor above the slope of Safa');
   // Each side of the Kaaba is drawn to be seen from outside, the roof from above.
   for(const d of [55,145,235,325]) {
     const t=d*Math.PI/180,u=Math.sin(t),v=-Math.cos(t);

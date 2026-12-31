@@ -18,7 +18,6 @@ const through={
   // The passages between the halls and the entrances before them.
   'masjid-al-haram':{1347:15,353:25,313:25,33:25,30:25,259:21,281:21,275:21,276:21},
   'makkah-clock':{32293:80},
-  'masjid-an-nabawi':{171:18.5,165:19},
   'kingdom-centre':{41915:16},
   'al-faisaliah':{11636:19},
   'emirates-office':{19994:8,25514:8,568:5},

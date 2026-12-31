@@ -63,9 +63,9 @@ const mid=[-14,-1], outward=([x,z],k)=>[mid[0]+(x-mid[0])*k,mid[1]+(z-mid[1])*k]
 
 function mataf(m) {
   // Level around the Kaaba. Behind the arcade the floor rises to the halls,
-  // most in the south-east, where the hill of Safa is higher than the court.
+  // most in the southern half, where the hill of Safa is higher than the court.
   const {detail}=m, level=[...riwaq,[58,30],[56,-40]].map(([x,z])=>[x,0,z]);
-  const edge=[...riwaq.map(p=>outward(p,1.34)),[74,40],[70,-40]].map(([x,z])=>[x,z>0?5:.6,z]);
+  const edge=[...riwaq.map(p=>outward(p,1.4)),[74,40],[70,-40]].map(([x,z])=>[x,z>0?5:.6,z]);
   for(let i=0;i<level.length;i++) {
     const k=(i+1)%level.length;
     m.face(marble,[0,0,0],level[i],level[k]);
@@ -150,6 +150,6 @@ export function masjidAlHaram(m) {
   // Domes stand on the ground of their hall, as the roof does: the northern
   // extension, the King Fahd extension, and the one over Safa.
   for(const [hall,y,domes] of [[haramHalls[0],35,[[-169.4,-255.7,16.5,14],[-268.2,-140.3,7.6,6.4],[-245.5,-176.1,7.6,6.4],[-65.5,-295.7,7.6,6.4],[-22.5,-302.4,7.6,6.4]]],
-    [haramHalls[1],13,[[-154.9,75.8,7.2,10],[-143.6,92.7,7.2,10],[-132.7,109.4,7.2,10]]],[haramHalls[2],22,[[136.9,75.5,13,8]]]])
+    [haramHalls[1],13,[[-154.9,75.8,7.4,11],[-143.6,92.7,7.4,11],[-132.7,109.4,7.4,11]]],[haramHalls[2],22,[[136.9,75.5,14,9]]]])
     m.footing(()=>{for(const [x,z,r,h] of domes)dome(m,x,z,y,r,h,m.detail?r>12?16:10:r>12?8:5);},...hall.at);
 }
