@@ -303,8 +303,9 @@ const cache=new Map(),audited=new Set();
 function readTile(key) {
   if(packed.has(key)){const b=packed.get(key);return b[0]===31?gunzipSync(b):b;}
   if(!manifest[key]) {
-    const file=extra[key];
-    if(!file||!existsSync(file))return;
+    // A site near the edge of its tile needs the tile next door too.
+    const file=extra[key]||root+'ref/'+key.slice(4)+'.pbf';
+    if(!existsSync(file))return;
     assert.ok(statSync(file).size<6000000);
     return readFileSync(file);
   }
