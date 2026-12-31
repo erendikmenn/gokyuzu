@@ -157,7 +157,7 @@ function restoreRoute(route, r, world, category) {
     const w = route.user[i];
     if (p.dispatch) w.dispatch = true;
     if (p.via || p.departure) Object.assign(w, { via:p.via, departure:p.departure, hiddenFix:!!p.hiddenFix,
-      fixedAlt:true, fixedSpd:true, name:p.via || p.departure });
+      fixedAlt:true, fixedSpd:category==='airliner', name:p.via || p.departure });
   }
   if (r.active > route.length || (route.length && (r.active === route.length) !== r.finished)) throw new Error('route');
   for (let i = 0; i < r.active; i++) route.sequence();

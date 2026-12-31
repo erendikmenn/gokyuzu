@@ -75,6 +75,7 @@ for (const nav of [true, false]) {
 
 const s = saved(true);
 assert.ok(validCheckpoint(s));
+for (const via of ['BEKLE', 'ALÇAL', 'DÖNÜŞ', 'ARA BACAK']) assert.ok(validCheckpoint({ ...s, route: { ...s.route, user: s.route.user.map((p) => ({ ...p, via })) } }), via);
 const weather = { ...s.weather, clouds: { ...s.weather.clouds, keepClear: [{ x: 3000001, z: 0, y: 0, r: 14000 }] } };
 assert.equal(validCheckpoint({ ...s, weather }), false, 'the regional cloud keep-out still uses the local bounds');
 for (const bad of [{ v: 4 }, { mi: 1 }, { duel: true }, { map: '__proto__' }, { aircraft: 'uh60' }, { spawn: 'x/y' }, { fuel: -1 },
