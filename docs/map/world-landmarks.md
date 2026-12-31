@@ -511,11 +511,11 @@ Ana salon, Hōzōmon ve beş katlı pagoda. Ölçüler tapınağın sayfalarınd
 
 Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynaklardan veya CTBUH'dandır. Ölçüler `tests/world-landmark-eastasia.test.mjs` içinde denetlenir.
 
-- **International Commerce Centre**, 484 m ([KPF](https://www.kpf.com/project/international-commerce-centre), [Arup](https://www.arup.com/en-us/projects/international-commerce-center/)). Haritada kulenin yalnız gizli dış hattı ve ayağındaki parçalar vardır. Kuzeydeki uzun giriş holü ("kuyruk") ve güneydeki saçak OSM parçalarından çizildi. Alttaki alışveriş merkezi ve istasyon şehirde kalır. 1.878 ve 640 üçgen.
+- **International Commerce Centre**, 484 m ([KPF](https://www.kpf.com/project/international-commerce-centre), [Arup](https://www.arup.com/en-us/projects/international-commerce-center/)). Haritada kulenin yalnız gizli dış hattı ve ayağındaki parçalar vardır. Kuzeydeki uzun giriş holü ("kuyruk") ve güneydeki saçak OSM parçalarından çizildi. Alttaki alışveriş merkezi ve istasyon şehirde kalır. 2.540 ve 780 üçgen.
 - **Bank of China**, 367,4 m, 52 m kenarlı karenin dört üçgen prizması bir, iki, üç ve beş çapraz modülde biter ([PCF](https://pcfarchitects.com/projects/bank-of-china-tower/), [LERA](https://www.lera.com/bank-of-china-tower), [CTBUH](https://www.skyscrapercenter.com/building/bank-of-china-tower/287)). 1.514 ve 630 üçgen.
-- **Two IFC**, 412 m, tepesi taç gibi dilimlidir. 5.620 ve 1.874 üçgen.
+- **Two IFC**, 412 m, tepesi taç gibi dilimlidir. 6.330 ve 1.990 üçgen.
 - **Central Plaza**, 374 m, köşeleri kesik üçgen plan, gümüş cam, her yüzün ortasında beyaz çizgili altın alan, gri piramit ve direk. Renkler fotoğraftandır. 3.382 ve 1.170 üçgen.
-- **HSBC Merkez Binası**: 178,8 m, asma kirişler, dıştaki merdivenler ve çatı vinçleri. Batısındaki 185 m'lik kule Standard Chartered'ındır ve şehirde kalır. 5.638 ve 1.144 üçgen.
+- **HSBC Merkez Binası**: 178,8 m, asma kirişler, dıştaki merdivenler ve çatı vinçleri. Batısındaki 185 m'lik kule Standard Chartered'ındır ve şehirde kalır. 6.252 ve 1.218 üçgen.
 
 ## Singapur
 

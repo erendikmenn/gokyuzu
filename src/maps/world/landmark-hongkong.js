@@ -15,7 +15,7 @@ function mast(m,x,z,y,top,r,col=white) {
 // a long low hall like a tail.
 export function icc(m) {
   const {detail,face,night}=m, H=484, roof=472, R=30.5, W=22.4, notch=5.6;
-  const glass={glass:silver,floor:4.2,sill:.16,band:0xb9c6cd,bay:3.1,open:1,lit:.11,far:4};
+  const glass={glass:silver,floor:4.2,sill:.16,band:0xb9c6cd,bay:3.1,open:1,lit:.24,far:4};
   // Core with its corners set back between the faces.
   const plan=(half,cut)=>outwards([[-cut,half],[cut,half],[cut,cut],[half,cut],[half,-cut],[cut,-cut],[cut,-half],[-cut,-half],[-cut,-cut],[-half,-cut],[-half,cut],[-cut,cut]]);
   m.skin(plan(R-1.2,R-notch).map(([x,z])=>[x,-8,z]),plan(R-3.4,R-notch-2).map(([x,z])=>[x,roof,z]),0x6d8290,false);
@@ -38,7 +38,7 @@ export function icc(m) {
       [[21.7,33.3,60],[19.5,41.3,47.5],[17.5,50,40],[15.5,58.3,35.5],[13.3,66.7,33],[5,100,-2]]][k===3?1:k];
     sheet.slice(1).forEach(([w,d,y],i)=>{
       const [w0,d0,y0]=sheet[i],[A,B]=ring(w0,d0,y0),[C,E]=ring(w,d,y),col=night?glow(0x6f8796):silver[i%3];
-      if(k%2) { face(col,A,B,E,C);for(const [p,q,r,s] of [[B,at(w0,y0,R-.5),at(w,y,R-.5),E],[at(-w0,y0,R-.5),A,C,at(-w,y,R-.5)]])face(steel,p,q,r,s); }
+      if(k%2) { lean(w0,d0,w,d,y0,y,{...glass,lit:.02},k+i);for(const [p,q,r,s] of [[B,at(w0,y0,R-.5),at(w,y,R-.5),E],[at(-w0,y0,R-.5),A,C,at(-w,y,R-.5)]])face(steel,p,q,r,s); }
       else {
         face(col,C,E,B,A);
         // The canopy has an underside, the tail has walls down to the podium.
@@ -127,7 +127,7 @@ export function bankOfChina(m) {
 export function ifcTwo(m) {
   const {detail,face,night}=m;
   const plan=(r,b)=>[[-b,r],[b,r],[r-(r-b)*.38,r-(r-b)*.38],[r,b],[r,-b],[r-(r-b)*.38,-r+(r-b)*.38],[b,-r],[-b,-r],[-r+(r-b)*.38,-r+(r-b)*.38],[-r,-b],[-r,b],[-r+(r-b)*.38,r-(r-b)*.38]];
-  const s={wall:0x9db0bb,glass:[0x8aa3b3,0x98b0be,0x7b94a6],floor:4.2,sill:.2,band:0xb7c4cb,bay:3,open:.72,pier:0xced5d8,deep:.45,lit:.11,far:4};
+  const s={wall:0x9db0bb,glass:[0x8aa3b3,0x98b0be,0x7b94a6],floor:4.2,sill:.2,band:0xb7c4cb,bay:3,open:.72,pier:0xced5d8,deep:.45,lit:.24,far:4};
   const steps=[[-8,212,28.4,17.5],[212,290,27.3,16.6],[290,348,25.9,15.6],[348,386,24.2,14.4]];
   steps.forEach(([y,Y,r,b],i)=>block(m,plan(r,b),y,Y,{...s,foot:Math.max(y,8),cope:2.2},i*13));
   // Doors and mall level.
@@ -203,7 +203,7 @@ export function centralPlaza(m) {
 export function hsbc(m) {
   const {detail,face,night,beam}=m;
   const grey=0xa9b0b2, dark=0x3f4b52, masts=[-16.7,21.7];
-  const s={wall:0x7e8b91,glass:[0x6b777b,0x788488,0x5f6b70],floor:3.9,sill:.18,band:0x98a2a6,bay:2.4,open:1,lit:.14,far:4};
+  const s={wall:0x7e8b91,glass:[0x6b777b,0x788488,0x5f6b70],floor:3.9,sill:.18,band:0x98a2a6,bay:2.4,open:1,lit:.28,far:4};
   // [z of the bay, half depth, roof]
   const bays=[[-19.2,8.2,135],[0,10.6,179],[19.6,8.6,108]];
   const levels=[[10,40],[48,75],[84,108],[116,135],[143,160]];

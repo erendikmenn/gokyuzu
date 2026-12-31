@@ -128,7 +128,7 @@ const patched=[[244,242,236],[216,210,198],[206,160,138],[188,192,186],[228,224,
 const peranakan=paint([[238,232,216],[234,202,130],[166,204,190],[230,168,148],[156,190,212],[238,224,188],[206,178,204]],[238,232,218]);
 const board=paint([[232,172,148],[158,192,216],[234,210,148],[176,208,180],[226,226,222],[206,186,214],[214,196,170]],[236,232,224]);
 const tropic=paint([[238,235,227],[230,224,210],[236,226,202],[214,212,206],[232,216,192],[222,226,224],[206,196,180]],[238,235,227]);
-const orange=paint([[190,104,70],[172,92,64],[198,122,88],[150,84,64],[180,110,80],[134,92,78],[204,134,96]],[208,198,190]);
+const orange=paint([[190,104,70],[172,92,64],[198,122,88],[176,104,78],[180,110,80],[168,116,96],[204,134,96]],[208,198,190]);
 
 // The border of Canada from the Pacific to Lake Erie and on to the Bay of
 // Fundy. Both sides use these points: an outline that reached far into a
@@ -234,7 +234,7 @@ export const regions=[{
   places:[[35.6759,139.7448,105,'stone'],[35.7188,139.7765,62,'stone'],[35.6803,139.7286,62,'stone'],[35.6863,139.7714,55,'stone'],
     [34.68733,135.52586,24,'keep'],[35.1856,136.8991,28,'keep'],[34.8394,134.6939,30,'keep'],
     // Platform roofs and canopies of Tokyo Station; stalls and cloister of Sensō-ji.
-    [35.681284,139.767064,62,'low'],[35.682113,139.765851,12,'low'],[35.680953,139.76543,16,'low'],[35.680633,139.765297,9,'low'],[35.680673,139.764693,16,'low'],[35.682085,139.765377,12,'low'],[35.714268,139.796694,24,'keep'],[35.714059,139.796117,6,'keep']],
+    [35.680725,139.767761,10,'low'],[35.681284,139.767064,62,'low'],[35.682113,139.765851,12,'low'],[35.680953,139.76543,16,'low'],[35.680633,139.765297,9,'low'],[35.680673,139.764693,16,'low'],[35.682085,139.765377,12,'low'],[35.714268,139.796694,24,'keep'],[35.714059,139.796117,6,'keep']],
   noHalls:true,
   most:{japan_machiya:10.5,japan_house:12},
   towers:{office:['glass_blue','japan_office','glass_dark','ribbon_light','glass_sky','japan_office','grid_precast','glass_green'],
@@ -270,9 +270,11 @@ export const regions=[{
   quarters:[[22.3305,114.1625,650,['hongkong_tonglau'],[14,24]],[22.311,114.1705,600,['hongkong_tonglau','hongkong_tonglau','hongkong_composite'],[14,26]],
     [22.194,113.5405,420,['hongkong_colonial','hongkong_tonglau','hongkong_tonglau'],[8,14]]],
   // The old Supreme Court, the University, the Senate and the cathedral of Macau.
-  places:[[22.281,114.1602,36,'stone'],[22.2841,114.1378,40,'stone'],[22.1935,113.5398,24,'stone'],[22.1938,113.5418,20,'stone']],
+  places:[[22.281,114.1602,36,'stone'],[22.2841,114.1378,40,'stone'],[22.1935,113.5398,24,'stone'],[22.1938,113.5418,20,'stone'],
+    // The malls below ICC, and the Convention Centre.
+    [22.304912,114.16166,12,'glass'],[22.304667,114.160993,8,'glass'],[22.281115,114.172921,12,'glass'],[22.282122,114.173063,12,'glass'],[22.283478,114.173003,12,'glass']],
   noHalls:true,
-  most:{hongkong_tonglau:30},
+  most:{hongkong_tonglau:30,hongkong_colonial:20},
   towers:{office:['glass_blue','hongkong_tower','glass_dark','hongkong_composite','glass_sky','hongkong_tower','ribbon_light','hongkong_estate','glass_blue'],
     flats:['hongkong_tower','hongkong_estate','hongkong_tower','hongkong_composite','hongkong_estate','hongkong_tower'],tints:bright},
   house:9.5,
@@ -310,7 +312,9 @@ export const regions=[{
     [1.285,103.832,430,['singapore_walkup'],[10,14],.2]],
   // The National Gallery, Raffles, the National Museum, the Victoria Theatre,
   // the Fullerton, St Andrew's.
-  places:[[1.2903,103.8515,72,'stone'],[1.2949,103.8545,75,'stone'],[1.2968,103.8485,52,'stone'],[1.2885,103.8515,34,'stone'],[1.2862,103.8531,46,'stone'],[1.2924,103.8524,32,'stone']],
+  places:[[1.2903,103.8515,72,'stone'],[1.2949,103.8545,75,'stone'],[1.2968,103.8485,52,'stone'],[1.2885,103.8515,34,'stone'],[1.2862,103.8531,46,'stone'],[1.2924,103.8524,32,'stone'],
+    // The Sultan Mosque; the halls and shops of Marina Bay Sands.
+    [1.30224,103.85906,28,'stone'],[1.282381,103.858362,8,'glass'],[1.283925,103.859602,8,'glass'],[1.285062,103.860031,8,'glass'],[1.284019,103.858894,8,'glass'],[1.283113,103.860463,8,'glass'],[1.285263,103.861109,8,'glass']],
   noHalls:true,
   most:{singapore_shophouse:17},
   towers:{office:['glass_blue','glass_dark','singapore_condominium','glass_sky','ribbon_light','glass_green','piers_light','glass_blue'],
