@@ -43,7 +43,7 @@ async function flight(ctx,compact=false) {
   };
   const settle=async()=>{let max=0,min=Infinity,n=0;do{const b=await frame();max=Math.max(max,b);if(b)min=Math.min(min,b);}while(++n<200&&(stats.coverRequests||stats.coverTiles<side*side));assert.ok(n<200,'all tiles arrive');
     assert.ok(shared.uCoverSlots.value.slice(0,side*side).every(c=>c.x>=0),'and all are visible');return {max,min};};
-  return {p,stats,shared,layer,frame,settle,gpu,whole:size*size*4,uploads:()=>uploads};
+  return {p,ctx,stats,shared,layer,frame,settle,gpu,whole:size*size*4,uploads:()=>uploads};
 }
 
 for(const compact of [false,true]) {
@@ -66,8 +66,13 @@ for(const compact of [false,true]) {
     f.p.lon+=cell/120;found=await f.frame()>0;
   }
   assert.ok(found);
-  for(let i=0;i<3;i++){f.p.lon-=cell*1.9;await f.frame();}
+  for(let i=0;i<3;i++){f.p.lon-=cell*.2;await f.frame();}
   await f.settle();
+  // A cut to a camera one cell away, or another quality, fills the view.
+  f.p.lon+=cell*1.1;
+  assert.equal((await f.settle()).min,f.whole,'short jump');
+  f.ctx.quality={id:'low'};
+  assert.equal((await f.settle()).min,f.whole,'quality');
   // Night replaces all pixels without a jump: still in strips.
   f.shared.uNight={value:1};
   assert.ok((await f.settle()).max<=limit);

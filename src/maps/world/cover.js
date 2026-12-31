@@ -262,8 +262,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   return {beach,coastConfidence,pier,update(point,dt,origin,stats){
     const u=gridX(origin),v=gridY(origin);
     if (previous!==undefined) shift=mod(shift+n*Math.round((previous-u)/n),side);
-    // Only a jump needs all tiles at once, not a crossing or a descent.
-    if(!(Math.abs(u-eastward-n*Math.round((u-eastward)/n))<2&&Math.abs(v-southward)<2))arriving=true;
+    // A jump, also a short one to another camera, needs all tiles at once. A
+    // crossing or a descent does not.
+    if(!(Math.abs(u-eastward-n*Math.round((u-eastward)/n))<.25&&Math.abs(v-southward)<.25))arriving=true;
     eastward=u;southward=v;
     previous=u;
     shared.uSlotShift.value=shift;
@@ -274,6 +275,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       // Keep the current surface visible while replacement plans arrive.
       // A colour-space change also needs to hide the previous pixels.
       stream.reset();
+      if(profile!==next)arriving=true;
       profile=next;
       age=1;
     }
