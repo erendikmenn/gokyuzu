@@ -921,6 +921,8 @@ export const texts = {
   'Afrika Rönesansı Anıtı': 'African Renaissance Monument',
   'Kefren Piramidi': 'Pyramid of Khafre',
   'Mikerinos Piramidi': 'Pyramid of Menkaure',
+  'Kızıl Piramit': 'Red Pyramid',
+  'Eğik Piramit': 'Bent Pyramid',
   'Sydney Liman Köprüsü': 'Sydney Harbour Bridge',
   // ---- src/maps/world/game-map.js ----
   '$0 · $1 (Parkta başla)': '$0 · $1 (Start on the stand)',

@@ -132,6 +132,11 @@ export const landmarkSites = [
     width:215.3, original:143.5, top:136.4 },
   { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55],
     width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-4],[-43,98,32,15,-4],[-89,99,29,12,-4]] },
+  // Dahshur, 26 km south of Cairo: the two pyramids of Sneferu.
+  { id: 'red-pyramid', lon: 31.206244, lat: 29.808553, bearing: 0, bounds: [108,108],
+    width:220, original:105, top:104 },
+  { id: 'bent-pyramid', lon: 31.209468, lat: 29.790237, bearing: 0, bounds: [94,94],
+    width:189.4, original:105, top:104.4, bend:[47,60.9] },
   // Cairo. The tower turns about its lattice, the mosque about its great dome.
   { id: 'sphinx', lon: 31.1376, lat: 29.9753, bearing: 0, bounds: [39,11,2], detailM: 1700 },
   { id: 'cairo-tower', lon: 31.224313, lat: 30.04603, bearing: 0, bounds: [13,14], detailM: 2300 },

@@ -591,8 +591,12 @@ export const regions=[{
       ...[[25.697,32.642,2500],[24.089,32.899,4000],[15.6,32.53,2600],[15.645,32.482,4200]].map(at=>[...at,['egypt_village','egypt_flats','egypt_village','egypt_redbrick','egypt_village'],[4,7.2]])]),
   // The Museum, Sultan Hassan and ar-Rifa'i, al-Azhar, Ibn Tulun, al-Hakim,
   // the Opera; the low court of the palace beside the mosque of the Citadel.
-  // The temples and mastabas of Giza, bare stone.
-  places:[[30.0478,31.2336,45,'stone'],[30.0322,31.2563,15,'stone'],[30.0328,31.2571,15,'stone'],[30.0457,31.2627,15,'stone'],[30.0287,31.2496,30,'stone'],[30.0545,31.2638,20,'stone'],[30.0426,31.224,45,'stone'],[30.02934,31.25911,20,'low'],[29.9765,31.1315,620,'castle'],[29.9752,31.1382,75,'castle']],
+  // The temples and mastabas of Giza, the Step Pyramid, the temples of Luxor,
+  // Karnak and Hatshepsut, bare stone.
+  places:[[30.0478,31.2336,45,'stone'],[30.0322,31.2563,15,'stone'],[30.0328,31.2571,15,'stone'],[30.0457,31.2627,15,'stone'],[30.0287,31.2496,30,'stone'],[30.0545,31.2638,20,'stone'],[30.0426,31.224,45,'stone'],[30.02934,31.25911,20,'low'],[29.9765,31.1315,620,'castle'],[29.9752,31.1382,75,'castle'],
+    [29.8712,31.2166,20,'arch'],[25.6997,32.6391,90,'castle'],[25.7188,32.6573,190,'castle'],[25.7382,32.6065,120,'castle']],
+  // The tower of the state television on the Corniche.
+  palaces:[[30.05546,31.2299,15,120]],
   age:.12,
   rise:[10,24],
   tiled:[.97,.93,.97],
@@ -676,6 +680,8 @@ export const regions=[{
     .concat([[6.49,3.375,2500,['west_africa_tenement','west_africa_screen','west_africa_brazilian','west_africa_tenement','west_africa_bungalow'],[4.5,11]]]),
   age:.1,
   rise:[4.5,11],
+  // Podiums of three towers in Lagos, of which the map draws the upper parts.
+  palaces:[[6.43648,3.44002,40,50],[6.43617,3.42779,30,60],[6.42369,3.46437,8,15]],
   tiled:[.8,.35,.97,.1],
   deck:'roof_concrete',
   pitched:[700,12],
@@ -760,6 +766,7 @@ export const regions=[{
   places:[[-33.9259,18.4276,80,'castle'],[-33.9254,18.4237,30,'stone'],[-33.9262,18.4201,85,'stone'],[-33.9289,18.4149,20,'stone'],[-33.95236,18.45898,12,'stone'],[-33.9575,18.461,90,'stone'],[-33.9159,18.4268,80,'glass']],
   age:.08,
   rise:[4.5,14],
+  palaces:[[-26.17616,28.0464,30,12]],
   tiled:[.55,.15,.97,.05],
   deck:'roof_concrete',
   pitched:[700,11],

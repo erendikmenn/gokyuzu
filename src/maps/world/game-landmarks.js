@@ -552,8 +552,9 @@ function elizabeth({box,beam,face,night,arch,tower,floodlight}) {
 // distances, then split the risers into uneven lengths of weathered masonry.
 function giza({box,face,beam,night},site) {
   const tones=[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
-  function courses(x,z,base,width,original,h,rows,casement=false) {
-    const radius=y=>width*.5*(1-y/original);
+  function courses(x,z,base,width,original,h,rows,casement=false,bend) {
+    // bend: height and half width where a bent pyramid changes its slope.
+    const radius=y=>!bend?width*.5*(1-y/original):y<bend[0]?width*.5-(width*.5-bend[1])*y/bend[0]:bend[1]*(original-y)/(original-bend[0]);
     const finish=casement?h*.77:h;
     box(x,base-17,z,width+4,17,width+4,0xbda078,width,width);
     for(let j=0;j<rows;j++) {
@@ -580,12 +581,12 @@ function giza({box,face,beam,night},site) {
       box(x,base+h-.1,z,w,.1,w,0xb4916a);
     }
   }
-  const {width,original,top,queens=[]}=site;
-  courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre');
+  const {width,original,top,queens=[],bend}=site;
+  courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre',bend);
   for(const [x,z,w,h,base] of queens) courses(x,z,base,w,w*.64,h,9);
   // Menkaure's north face has a conspicuous scar. Khufu's chevron entrance
   // sits slightly east of its centre axis.
-  if(site.id!=='khafre') {
+  if(site.id!=='khafre'&&!bend) {
     const scar=site.id==='menkaure', x=scar?0:7, y=scar?23:15;
     const p=(u,v)=>[x+u,v,-width*.5*(1-v/original)-.64];
     const top=scar?44:20;
@@ -771,7 +772,7 @@ function opera({box,skin,beam,face,night}) {
 const build = {
   'sydney-opera':opera,
   'sydney-harbour':harbour,
-  khufu:giza, khafre:giza, menkaure:giza, sphinx,
+  khufu:giza, khafre:giza, menkaure:giza, 'red-pyramid':giza, 'bent-pyramid':giza, sphinx,
   'cairo-tower': cairoTower, 'muhammad-ali': muhammadAli, 'hassan-ii': hassanII, zaytuna, 'djamaa-el-djazair': djamaa, 'maqam-echahid': maqam,
   'necom-house': necom, 'national-theatre': nationalTheatre, kicc, 'hillbrow-tower': hillbrow, 'ponte-city': ponte,
   'cape-town-stadium': capeTownStadium, 'clock-tower': clockTower, yamoussoukro, 'renaissance-monument': renaissance,

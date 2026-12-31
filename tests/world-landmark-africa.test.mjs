@@ -13,6 +13,7 @@ const probe=(id,check)=>{
 };
 // id: height, width east-west, length north-south, in the site's own axes.
 const sizes={
+  'red-pyramid':[104,224,224],'bent-pyramid':[104.4,193.4,193.4],
   sphinx:[20.2,74.9,],'cairo-tower':[187,,],'muhammad-ali':[82,56.3,111.7],
   'hassan-ii':[210,268.6,],zaytuna:[43,74.7,78.4],'djamaa-el-djazair':[265,,],'maqam-echahid':[96,,],
   'necom-house':[160,42.3,],'national-theatre':[31,,],kicc:[105,138,100.3],'hillbrow-tower':[269,,],'ponte-city':[173,,],
@@ -29,6 +30,10 @@ probe('sphinx',m=>{
   close(m.roof(-10,2),11.4,.8,'back');
   assert.ok(m.roof(33,2)===undefined||m.roof(33,2)<1,'open between the paws');
   for(const z of [-3,7.4])close(m.roof(30,z),4,.6,'paw');
+});
+probe('bent-pyramid',m=>{
+  // 54 degrees below the bend, 43 above it.
+  close(m.roof(77.5,0),24,3,'steep foot');close(m.roof(60,0),47,4,'bend');close(m.roof(30,0),76.6,3,'flat top');
 });
 probe('cairo-tower',m=>{
   const wide=y=>Math.max(...m.points.filter(p=>Math.abs(p.y-y)<15).map(p=>Math.hypot(p.x,p.z)));

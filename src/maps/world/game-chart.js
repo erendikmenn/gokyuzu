@@ -83,7 +83,7 @@ const names={
   'izmir-hilton':$t('Eski Hilton'),'folkart':'Folkart Towers',
   'yivli-minare':'Yivli Minare','antalya-clock':$t('Antalya Saat Kulesi'),
   'hadrian-gate':$t('Hadrian Kapısı'),'hidirlik':$t('Hıdırlık Kulesi'),
-  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),sphinx:$t('Büyük Sfenks'),'cairo-tower':$t('Kahire Kulesi'),'muhammad-ali':$t('Mehmed Ali Paşa Camii'),
+  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'red-pyramid':$t('Kızıl Piramit'),'bent-pyramid':$t('Eğik Piramit'),sphinx:$t('Büyük Sfenks'),'cairo-tower':$t('Kahire Kulesi'),'muhammad-ali':$t('Mehmed Ali Paşa Camii'),
   'hassan-ii':$t('II. Hasan Camii'),zaytuna:$t('Zeytune Camii'),'djamaa-el-djazair':$t('Cezayir Büyük Camii'),'maqam-echahid':$t('Şehitler Anıtı'),
   'necom-house':'NECOM House','national-theatre':$t('Nijerya Ulusal Tiyatrosu'),kicc:'KICC','hillbrow-tower':'Hillbrow Tower','ponte-city':'Ponte City',
   'cape-town-stadium':$t('Cape Town Stadyumu'),'clock-tower':$t('Cape Town Saat Kulesi'),yamoussoukro:$t('Barış Meryem Ana Bazilikası'),'renaissance-monument':$t('Afrika Rönesansı Anıtı'),

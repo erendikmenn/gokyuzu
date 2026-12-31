@@ -305,6 +305,10 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 [OSM 9609-6760](https://www.openstreetmap.org/#map=18/29.9753/31.1376) doğuya bakan gövdeyi üç parça hâlinde veriyor, yükseklikleri 11, 20 ve 4 m. Toplam 73 m uzunluk ve 20 m yükseklik için [Vikipedi](https://en.wikipedia.org/wiki/Great_Sphinx_of_Giza) esas alındı. Yumuşak ve sert kireç taşı yatakları gövde boyunca kuşak kuşak işlendi. Üç büyük piramit önceden çizilmişti.
 
+### Dahşur: Kızıl Piramit ve Eğik Piramit
+
+OSM iki piramidi 104 ve 102 m'lik düz bloklar olarak veriyor. [Kızıl Piramit](https://en.wikipedia.org/wiki/Red_Pyramid) 220 m tabanlı ve 105 m, [Eğik Piramit](https://en.wikipedia.org/wiki/Bent_Pyramid) 189,4 m tabanlı ve yaklaşık 105 m. Eğik Piramit'in yüzleri 47 m'de 54°'den 43°'ye kırılıyor. Giza'nın taş sıraları kullanıldı.
+
 ### Kahire Kulesi
 
 [OSM 9613-6757](https://www.openstreetmap.org/#map=18/30.04603/31.224313) 0° eksende kulenin iki parçasını veriyor. [Kahire Valiliği](https://cairo.gov.eg/en/culture/cairo-history/modern-landmarks/cairo-tower/) yüksekliği 187 m olarak bildiriyor. Yukarı doğru daralan kafes gövde, lotus biçimli açılma, seyir katları ve anten çizildi. Kaide, doğudaki 42 ve 253 m² komşu parsellere değmeden bitiyor.
