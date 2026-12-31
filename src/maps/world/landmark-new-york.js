@@ -93,6 +93,9 @@ export function unitedNations(m) {
   const hall={wall:marble,roof:0x9b9a92,glass:[0x55747a],floor:5.2,sill:.24,band:0xc9ccc5,bay:4,open:.9,pier:0xb9c0bd,lit:.3};
   block(m,[[2.2,-.6],[2.2,-43.5],[-.9,-43.9],[1,-98.6],[5,-98.7],[5.3,-106.6],[40,-107.3],[39.3,-.5]],-9,23,{...hall,foot:4},2);
   block(m,[[39.4,5.6],[39.9,-113.8],[54.5,-113.8],[48.9,5.6]],-9,19.5,{...hall,foot:3},5);
+  // Its lower storeys reach further at both ends.
+  block(m,[[2.6,6.5],[2.6,-1],[40,-1],[40,6.3]],-9,19.3,{...hall,foot:3},11);
+  block(m,[[-.6,-98],[-.6,-113.2],[9.9,-113.4],[10.2,-116.7],[45.5,-116.9],[45.4,-106],[6,-106],[6,-98]],-9,19.3,{...hall,foot:3},14);
   block(m,[[-19,-103],[-1,-102.5],[-1,-76.8],[-18.9,-76.7]],-9,18,{...hall,foot:1},8);
   assembly(m);
   // First Avenue lies seven metres above the river side. What stands

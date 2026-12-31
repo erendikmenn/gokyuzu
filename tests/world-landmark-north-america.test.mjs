@@ -40,6 +40,7 @@ probe('united-nations',m=>{
   close(m.roof(-42,-126),32.4,.5,'dome');
   close(m.roof(-42,-180),25,1.5,'north end');
   close(m.roof(-81,-88),4,.1,'pavilion');
+  for(const z of [5,-111])close(m.roof(20,z),19.3,.1,'both ends of the Conference Building');
 });
 probe('hudson-yards',m=>{
   // The crown falls from the corner above the deck, which hangs on a wall.
