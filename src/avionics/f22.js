@@ -149,11 +149,11 @@ function f22Smfd(env) {
     st.ff += (ffTot - st.ff) * k;
     const lbs = S.fuel * 2.2046;
     const tot = Math.round(lbs / 10) * 10;
-    text(g, String(tot), 370, 700, lbs < 3500 ? RC.amber : RC.green, 'right', font(32));
+    text(g, String(tot), 370, 700, lbs < 4000 ? RC.amber : RC.green, 'right', font(32));
     text(g, String(tot), 370, 750, RC.green, 'right', font(30));
     text(g, '0', 370, 800, RC.green, 'right', font(30));
-    text(g, '3500', 370, 870, RC.white, 'right', font(30));
-    text(g, '5000', 370, 920, RC.white, 'right', font(30));
+    text(g, '4000', 370, 870, RC.white, 'right', font(30));
+    text(g, '5500', 370, 920, RC.white, 'right', font(30));
     text(g, String(Math.round(st.ff / 10) * 10), 960, 740, RC.green, 'right', font(30));
     for (const [k, y] of [['A', 800], ['B', 850]]) { const low = S.hyd && S.hyd[k] === false; text(g, low ? '0' : '4000', 960, y, low ? RC.amber : RC.green, 'right', font(28)); }
     text(g, `${Math.round(40 + st.nh[0] * 0.1)}/${Math.round(40 + st.nh[1] * 0.1)}`, 960, 920, RC.green, 'right', font(28));
@@ -182,7 +182,7 @@ function f22UfdCni(env) {
     row(520, [['BRG ', RC.cyan, 170], [brg + '°', RC.green, 250], ['RNG', RC.cyan, 160], [rng, RC.green, 0]]);
     row(600, [['TTG ', RC.cyan, 170], [pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), RC.green, 250], ['GS', RC.cyan, 160], [String(Math.round(S.gs)), RC.green, 0]]);
     const lbs = Math.round(S.fuel * 2.2046 / 10) * 10;
-    row(690, [['FUEL', RC.cyan, 170], [String(lbs), lbs < 5000 ? RC.amber : RC.green, 250], ['BNGO', RC.cyan, 160], ['3500', RC.white, 0]]);
+    row(690, [['FUEL', RC.cyan, 170], [String(lbs), lbs < 4000 ? RC.amber : RC.green, 250], ['BNGO', RC.cyan, 160], ['4000', RC.white, 0]]);
   };
 }
 // The right UFD's canvas (1000 x 1150) also carries the standby display (0, 750, 400 x 400) and the data windows of the ICP
