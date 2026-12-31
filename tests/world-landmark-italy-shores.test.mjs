@@ -16,6 +16,10 @@ for(const detail of [false,true]) {
   assert.ok(f.hit([-80,6,12],[1,0,0])&&f.hit([-80,40,0],[1,0,0]),'rock around it');
   assert.ok(f.roof(-5,-32)>3&&f.roof(5,-36)===undefined,'the northern spur of Mezzo lies west of its axis');
   assert.equal(f.empty(),0,'triangles without area');
+  // Every heading meets a cliff of Fuori within a few metres of the next corner, also on its long eastern headland.
+  const shore=f.points.filter(p=>p.z>46&&p.y>-.1&&p.y<4).map(p=>[p.x-8,p.z-94]).sort((p,q)=>Math.atan2(...p)-Math.atan2(...q));
+  const wide=Math.max(...shore.map((p,i)=>i?Math.hypot(p[0]-shore[i-1][0],p[1]-shore[i-1][1]):0));
+  assert.ok(wide<(detail?17:27),'one slab of rock '+wide.toFixed(1)+' m wide');
   facing(f,'faraglioni');
   f.dispose();
 
