@@ -67,7 +67,7 @@ for(const [name,lat,lon] of [['Nice',43.7,7.26],['Ajaccio',41.93,8.74],['Zürich
   assert.notEqual(at(lat,lon),'italy',name);
 
 for(const [name,lat,lon] of [['Paris',48.86,2.35],['Lille',50.63,3.06],['Dunkerque',51.03,2.37],['Calais',50.95,1.86],['Strasbourg',48.58,7.75],['Mulhouse',47.75,7.34],['Neuf-Brisach',48.018,7.528],['Marckolsheim',48.165,7.545],['Metz',49.12,6.18],['Brest',48.39,-4.49],
-  ['Quimper',47.99,-4.1],['Cherbourg',49.64,-1.62],['Rennes',48.11,-1.68],['Nantes',47.22,-1.55],['Dijon',47.32,5.04],['Besançon',47.24,6.02],['Le Havre',49.49,.11],['Reims',49.25,4.03],['Poitiers',46.58,.34],['Forbach',49.19,6.9],['Saint-Louis',47.59,7.56],['Auderville',49.715,-1.935],['Longwy',49.52,5.76],['Delle',47.51,6.99]])
+  ['Quimper',47.99,-4.1],['Cherbourg',49.64,-1.62],['Rennes',48.11,-1.68],['Nantes',47.22,-1.55],['Dijon',47.32,5.04],['Besançon',47.24,6.02],['Le Havre',49.49,.11],['Reims',49.25,4.03],['Poitiers',46.58,.34],['Saint-Benoît',46.553,.343],['Montluçon',46.33,2.6],['Forbach',49.19,6.9],['Saint-Louis',47.59,7.56],['Auderville',49.715,-1.935],['Longwy',49.52,5.76],['Delle',47.51,6.99]])
   assert.equal(at(lat,lon),'france',name);
 for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Brighton',50.82,-.14],['Plymouth',50.37,-4.14],['Penzance',50.12,-5.54],['Cardiff',51.48,-3.18],['Holyhead',53.31,-4.63],['Liverpool',53.41,-2.99],['Hull',53.74,-.34],
   ['Norwich',52.63,1.3],['Great Yarmouth',52.61,1.73],['Newcastle',54.97,-1.61],['Edinburgh',55.95,-3.19],['Glasgow',55.86,-4.25],['Aberdeen',57.15,-2.09],['Inverness',57.48,-4.22],['Stornoway',58.21,-6.39],['Kirkwall',58.98,-2.96],['Lerwick',60.15,-1.14],
@@ -79,7 +79,7 @@ for(const [id,towns] of Object.entries({
   midi:[['Marseille',43.3,5.37],['Nice',43.7,7.26],['Cannes',43.55,7.015],['Monaco',43.74,7.42],['Menton',43.775,7.5],['Saint-Tropez',43.272,6.64],['Toulon',43.12,5.93],['Avignon',43.95,4.81],['Montpellier',43.61,3.88],['Perpignan',42.7,2.89],['Toulouse',43.6,1.44],['Bordeaux',44.84,-.58],
     ['Arcachon',44.66,-1.17],['La Rochelle',46.16,-1.15],['Limoges',45.83,1.26],['Clermont-Ferrand',45.78,3.08],['Lyon',45.76,4.84],['Grenoble',45.19,5.72],['Annecy',45.9,6.13],['Chamonix',45.923,6.87],['Briançon',44.9,6.64],['Ajaccio',41.92,8.74],['Bastia',42.7,9.45],['Bonifacio',41.387,9.16]],
   portugal:[['Lisboa',38.71,-9.14],['Almada',38.68,-9.16],['Cascais',38.697,-9.42],['Porto',41.15,-8.61],['Coimbra',40.21,-8.43],['Braga',41.55,-8.42],['Évora',38.57,-7.91],['Faro',37.016,-7.935],['Sagres',37.01,-8.94],['Bragança',41.806,-6.757],['Funchal',32.65,-16.91],['Porto Santo',33.06,-16.34],
-    ['Ponta Delgada',37.74,-25.67],['Angra',38.655,-27.22],['Horta',38.535,-28.63],['Santa Cruz das Flores',39.455,-31.13],['Corvo',39.67,-31.11],['Santa Maria',36.95,-25.1]],
+    ['Ponta Delgada',37.74,-25.67],['Angra',38.655,-27.22],['Praia da Vitória',38.733,-27.067],['Graciosa',39.086,-28.003],['Horta',38.535,-28.63],['Santa Cruz das Flores',39.455,-31.13],['Corvo',39.67,-31.11],['Santa Maria',36.95,-25.1]],
 }))for(const [name,lat,lon] of towns) {
   assert.equal(at(lat,lon),id,name);
   if(!['Menton','Briançon','Bragança'].includes(name))for(const r of regions)assert.ok(r.id===id||leftRegion(r.id,lat,lon),name+' keeps the set of '+r.id);
@@ -211,6 +211,14 @@ for(const [id,towns] of Object.entries({
     CiudadJuárez 31.72,-106.461; Ojinaga 29.564,-104.416; Jiménez 29.07,-100.679; PiedrasNegras 28.7,-100.523; NuevoLaredo 27.476,-99.516; CiudadMiguelAlemán 26.398,-99.029; Reynosa 26.081,-98.288; Matamoros 25.88,-97.504`,
 }))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),(-?[\d.]+)/g))
   assert.equal(at(...middleOf(+lat,+lon))||'none',id,name);
+// A cell asks once, at its middle. An old town smaller than its own cell must
+// still reach it, or its unmeasured houses stay 5 m flat.
+for(const {id,cores} of regions.filter(r=>/^(portugal|midi)$/.test(r.id)))for(const [lat,lon] of cores) {
+  const middle=middleOf(lat,lon);
+  assert.equal(at(...middle),id);
+  const raised=Array.from({length:64},(_,seed)=>regionalHeight({area:300,height:5,base:0,seed,cx:900,cz:-900},...middle)).filter(h=>h>5).length;
+  assert.ok(raised>12,id+' old town at '+lat+','+lon+' raises '+raised+' of 64');
+}
 
 // North America: one set for Canada, four for the United States.
 for(const [id,...places] of [
