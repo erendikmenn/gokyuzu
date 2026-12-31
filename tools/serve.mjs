@@ -203,6 +203,8 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"version":"dev","target":"local"}');
       return;
     }
+    // Cloudflare's answer about the visitor (src/i18n/language.js): none here, and no console-visible 404: the browser's language decides
+    if (urlPath === '/cdn-cgi/trace') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end('h=localhost\n'); return; }
     if (!fs.existsSync(file)) file = ktx2Overlay(urlPath) || file;
     // the worker SimHost's entry (?sim=worker), bundled on request: module workers have no import map for "three"
     if (urlPath === '/src/sim/worker.bundle.js' && !fs.existsSync(file)) {
