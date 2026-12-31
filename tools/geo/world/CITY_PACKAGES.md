@@ -135,3 +135,24 @@ The optional building-layout.mjs audit exports per-cell CSV with facade and
 roof identifiers, local coordinates, base, height and lighting seed. Plan
 geometry remains in the source MVT. The player never downloads a second
 layout file or replaces an outline with a template.
+
+## Distant silhouettes
+
+Beyond a few kilometres the game draws the `skyline52` pages, not the z14 tiles.
+A tile without a cell there disappears with distance. `skyline-pack.mjs` reads only
+direct `osm/` rows, so it misses every tile behind `survey52` and `planet53`. After
+adding tiles or planet leaves, fill the gaps with
+
+```sh
+node tools/geo/world/skyline-fill.mjs STAGE OUTPUT --with TILES --with PLANET
+node tools/geo/world/check-skyline.mjs OUTPUT
+```
+
+STAGE holds `map.json` and `map/` and is only read. Each `--with` folder is an
+unpublished supplement with a `pages.json` (tiles or earlier skyline pages) or a
+`planet.json` (new `planet53` record). Published cells keep their bytes: the tool reads
+every written page back and stops if one differs. It packs all tiles of a supplement's
+`pages.json`, and other tiles of at least `--min-bytes` (40,000) that have `--blocks`
+(100) silhouettes or a building of `--tower` (80) metres. Copy the `.bin` files to
+`map/` and merge OUTPUT/pages.json into `map.json`. These direct rows win over the
+pages in `survey52`.
