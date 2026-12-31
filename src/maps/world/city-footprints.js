@@ -75,14 +75,21 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // with a pool belongs to no boat.
       const height=sets&&!whole&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
-      if(height>dims.height)raised.push([result.at(-1),dims.height,boxes.at(-1)]);
+      if(height>dims.height&&area<400)raised.push([result.at(-1),dims.height,boxes.at(-1)]);
     }
   }
-  // A town house has neighbours. What stands alone is a kiosk, a park lodge
-  // or a pavilion, and nobody measured it because it is low.
-  for(const [p,height,b] of raised) {
-    const gap=(p.area<400?12:20)/scale;
-    if(!boxes.some(q=>q!==b&&q[0]<b[2]+gap&&q[2]>b[0]-gap&&q[1]<b[3]+gap&&q[3]>b[1]-gap))p.height=height;
+  // A town house has neighbours. What is small and stands alone is a kiosk or
+  // a park lodge, and nobody measured it because it is low.
+  if(raised.length) {
+    const cell=256,gap=12/scale,grid=new Map();
+    const each=(b,pad,visit)=>{
+      for(let i=Math.floor((b[0]-pad)/cell);i<=(b[2]+pad)/cell;i++)
+        for(let j=Math.floor((b[1]-pad)/cell);j<=(b[3]+pad)/cell;j++)if(visit(i*65536+j))return true;
+      return false;
+    };
+    for(const b of boxes)each(b,0,k=>{const list=grid.get(k);if(list)list.push(b);else grid.set(k,[b]);});
+    for(const [p,height,b] of raised)
+      if(!each(b,gap,k=>grid.get(k)?.some(q=>q!==b&&q[0]<b[2]+gap&&q[2]>b[0]-gap&&q[1]<b[3]+gap&&q[3]>b[1]-gap)))p.height=height;
   }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
   // The lower parts of a palace share the walls of its outline.

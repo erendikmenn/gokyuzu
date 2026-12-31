@@ -6,7 +6,7 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {mineral} from '../src/maps/world/city-facade-palette.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
@@ -273,14 +273,14 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.ok(packed.length>100&&packed.every(b=>b.height===5||b.height>=9&&b.height<=15));
   assert.ok(shown.filter((b,i)=>b.height>packed[i].height).length>60,'raised');
   assert.deepEqual(shown.map(b=>[b.key,b.score]),packed.map(b=>[b.key,b.score]));
-  // A kiosk in a park has no neighbour and stays low, a wide hall needs more room.
+  // A kiosk in a park has no neighbour and stays low, a palace there does not.
   const lone=(w,gap)=>{
     const all=Array.from({length:16},(_,i)=>[box(100+i%4*450,100+(i/4|0)*450,w),box(100+i%4*450+w+gap,100+(i/4|0)*450,w)]);
     const l={extent:2048,length:32,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[all[i>>1][i&1]]})};
     return footprints(l,span,x,y,cityZones({},span)).filter(b=>b.height>5).length;
   };
-  assert.deepEqual([lone(16,16),lone(40,26)],[0,0]);
-  assert.ok(lone(16,10)>20&&lone(40,16)>20);
+  assert.equal(lone(16,16),0);
+  assert.ok(lone(16,10)>20&&lone(40,26)>20);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
   assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));
@@ -449,13 +449,13 @@ try {
   // Low parts of the palace go with its outline, tall ones stand on it.
   const parts=[[...buildings.at(-2)],[square(...palace,60),{render_height:19}],[square(...palace,50),{render_height:30}],[square(...other,40),{render_height:19}]];
   assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);
-  // A pool in the court of a building does not sink it.
+  // A palace may stand alone. A pool in its court does not sink it.
   const court=[square(3000,1000,120),square(3000,1000,60).reverse()],pool=cityZones({water:layer([[square(3000,1000,40),{class:'lake'}]])},span);
-  const ring={length:2,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>i?[square(3000,1190,60)]:court})};
+  const ring={length:1,extent:4096,feature:()=>({type:3,properties:{render_height:5},loadGeometry:()=>court})};
   let high=0;
   for(let i=0;i<5;i++) {
     if(i)for(const r of court)for(const p of r)p.x+=8;
-    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span)).find(p=>p.rings.length>1).height>5;
+    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span))[0].height>5;
   }
   assert.ok(pool.submerged(3000*pool.width/4096,1000*pool.width/4096)&&high>2,'courtyard '+high);
   assert.equal(footprints(layer(buildings),span,x,y,zones,false).filter(p=>p.tags.hide_3d).length,0);
@@ -476,5 +476,16 @@ try {
   assert.ok(walls.some(i=>layers(4.4,60).has(i)),'narrow front with windows');
   assert.ok(layers(20,21).has(uk.ground.index),'shops on a wide road');
   assert.ok(!layers(20,60).has(uk.ground.index),'no shops far from it');
+  // Down a slope a blank plinth follows, not a second row of shops.
+  const m=extrudeCity({toHalfFloat:v=>v,cut:()=>[]},[house(20,21)],zones,{lat,x,y,size:1024,cityProfile:'high'},span,4096);
+  let shops=0;
+  for(let i=0;i<m.layer.length/2;i++)if(m.layer[2*i]===uk.ground.index){shops++;assert.ok(m.pos[3*i+1]>=0&&m.uv[2*i+1]>=0,'shop below its floor');}
+  assert.ok(shops>=4&&Math.min(...m.pos.filter((_,i)=>i%3===1))<-3);
+  // Belgravia has none on the same road, and the Lido stays low.
+  const plan={area:300,height:16,key:7<<24,cx:0,cz:0},plain={civic:false,commercial:false};
+  const ground=(...at)=>regionalStyle(regionAt(...at),plan,plain).ground;
+  assert.ok(ground(51.5154,-.1415)&&!ground(51.4992,-.1535));
+  const low=(...at)=>regionalHeight({area:820,perimeter:120,height:5,base:0,seed:7,zone:'',cx:0,cz:0},...at);
+  assert.equal(low(51.5046,-.16955),5);assert.ok(low(51.5046,-.1665)>5);
 }
 console.log('PASS regional building sets: outlines, styles, files, stand-ins, one resident set, retry and disposal');
