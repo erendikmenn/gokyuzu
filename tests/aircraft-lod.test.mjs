@@ -5,7 +5,7 @@ const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail }
 
 let entries = [];
 globalThis.performance.getEntriesByType = (t) => (t === 'resource' ? entries : []);
-const { measuredMbps, graftLod, graftLodInAir, gearInOneMesh } = await import('../src/app/aircraft-lod.js');
+const { measuredMbps, graftLod, rigStandIn } = await import('../src/app/aircraft-lod.js');
 const THREE = await import('three');
 const { readFileSync } = await import('node:fs');
 // a response body: bytes over [responseStart, responseEnd] ms; transferSize = body + ~300 B of headers
@@ -61,14 +61,26 @@ const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array
     g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.1, -1.1, -2.1), new THREE.Vector3(1.1, 0.1, -1.9));   // (shut; a quarter turn about X opens it: y = -2)
     return r;
   };
-  const createRig = (r) => ({ update: (dt, v) => { r.children[0].rotation.x = -v.gear * Math.PI / 2; } });
-  const shut = hinged(), inAir = graftLodInAir(shut, hinged(), createRig, lodScene(false)), panel = parts(shut).find((m) => height(m) === -2);
-  check('air start: the bay door of the LOD hangs on its hinge', panel?.parent === shut.children[0] && inAir.legs.length === 0, panel?.parent?.name);
-  check('air start: the skeleton is at rest again for its own rig', shut.children[0].rotation.x === 0, shut.children[0].rotation.x);
+  let told = null;
+  const createRig = (r) => { const rest = r.children[0].rotation.x; return { rest, update: (dt, v) => { told = v; r.children[0].rotation.x = -v.gear * Math.PI / 2; } }; };
+  const standIn = async (make, lod, airborne, rigOf = createRig) => { const roots = []; return { ...(await rigStandIn(async () => roots[roots.push(make()) - 1], rigOf, lod, airborne)), root: roots[0], skeletons: roots.length }; };
+  const inAir = await standIn(hinged, lodScene(false), true), shut = inAir.root, panel = parts(shut).find((m) => height(m) === -2);
+  check('air start: the bay door of the LOD hangs on its hinge', panel?.parent === shut.children[0] && inAir.lodParts.legs.length === 0, panel?.parent?.name);
+  check('air start: the skeleton is at rest again for its own rig', inAir.rig.rest === 0, inAir.rig.rest);
   const at = (y) => { shut.children[0].rotation.x = y; shut.updateMatrixWorld(true); return new THREE.Vector3().fromBufferAttribute(panel.geometry.attributes.position, 0).applyMatrix4(panel.matrixWorld); };
   check('air start: open where the LOD has it, shut a quarter turn on', panel && at(-Math.PI / 2).distanceTo(new THREE.Vector3(0, -2, 0)) < 1e-6 && Math.abs(at(0).y) < 1e-6, panel && at(0).toArray());
-  check('a rod with the paint of the legs outside every leg is a leg', (() => { const l = lodScene(false); l.children[0].material.name = 'gear_piston'; return graftLod(skeleton(), l, { airborne: true }).legs.length === 2; })());
-  check('gear of its own nodes, and the airliners: not in one mesh', gearInOneMesh(lodScene(false)) && !gearInOneMesh(lodScene(true)) && (() => { const l = lodScene(false); l.name = 'b737_lod'; return !gearInOneMesh(l); })());
+  {
+    const l = lodScene(false), root = skeleton(); l.children[0].material.name = 'gear_piston';
+    check('a rod with the paint of the legs outside every leg is a leg, and only that', graftLod(root, l, { airborne: true }).legs.length === 2 && parts(root).length === 2, parts(root).length);
+  }
+  const airliner = lodScene(false); airliner.name = 'b737_lod';
+  check('no second skeleton on the ground, for gear with nodes of its own and for the airliners', (await Promise.all([standIn(hinged, lodScene(false), false), standIn(hinged, lodScene(true), true), standIn(hinged, airliner, true)])).every((x) => x.skeletons === 1) && inAir.skeletons === 2);
+  const legged = await standIn(skeleton, lodScene(false), true, () => ({ update: (dt, v) => { told = v; } })), [leg] = legged.lodParts.legs, state = { gear: 1, onGround: false, gearCompression: [0, 0, 0] };
+  legged.rig.update(0.1, state);
+  check('air start: the legs show with the gear down, the struts of the rig stay beside them', leg.visible && told.gearCompression[1] === 0.35 && state.gearCompression[1] === 0, told.gearCompression);
+  legged.rig.update(0.1, { ...state, gear: 0 }); const up = !leg.visible;
+  legged.rig.update(0.1, { gear: 1, onGround: true, gearCompression: [0, 0.6, 0.6] });
+  check('air start: the legs go with the gear up; on the ground the struts are the flight model\'s', up && told.gearCompression[1] === 0.6);
   // (the F-4's leg doors close half of each main well: nothing above them may be hidden with the legs)
   const { have, build, settle } = await import('./real-rigs.mjs');
   if (have('f4')) {
@@ -77,7 +89,7 @@ const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array
     const doors = ['gear_door_nose_fwd', 'gear_door_main_L_strut', 'gear_door_main_L_wheel', 'gear_door_main_R_strut', 'gear_door_main_R_wheel'];
     check('F-4 stand-in, gear up: its leg doors are in view', doors.every((n) => seen(rig.object.getObjectByName(n))), doors.filter((n) => !seen(rig.object.getObjectByName(n))).join(' '));
   }
-  check('the legs follow the gear', /for \(const m of legs\) m\.visible = v\.gear > /.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
+  check('main.js builds the stand-in with it', /await rigStandIn\(\(\) => parseSkeleton\(json, loader\.draco\), def\.createRig, lod\.scene, airborne\)/.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
 }
 
 let pass = 0;

@@ -220,7 +220,7 @@ function gearBoxes(skeleton) {
   return boxes;
 }
 /** Is the gear of this LOD a part of its one mesh? (Not: F-35, KAAN, NF-5, UH-60, with gear nodes of their own, which the rig folds; the airliners of airlinerGear.) */
-export function gearInOneMesh(lodScene) {
+function gearInOneMesh(lodScene) {
   let moves = !!(lodScene.getObjectByName('a320neo_lod') || lodScene.getObjectByName('b737_lod'));
   lodScene.traverse((o) => { if (/^gear_/.test(o.name)) moves = true; });
   return !moves;
@@ -311,7 +311,7 @@ function splitGear(mesh, candidates, root) {
   return groups;
 }
 
-const STANDING = { gear: 1, gearCompression: [0.35, 0.35, 0.35], wheelSpeed: 0, airspeed: 0, canopy: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {}, rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 } };
+const STANDING = { gear: 1, gearCompression: [0.35, 0.35, 0.35, 0.35, 0.35], wheelSpeed: 0, airspeed: 0, canopy: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {}, rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 } };
 /** Stand a rig on its gear (1) or put the gear and its doors away (0), without the way between. */
 export function standRig(rig, root, gear = 1) {
   for (let i = 0; i < 4; i++) rig.update(1, { ...STANDING, gear });
@@ -323,7 +323,7 @@ export function standRig(rig, root, gear = 1) {
  * some of them open: only the type's own rig knows how those stand, so a second skeleton (`posed`) is put on its gear and lends its pose
  * for the graft. The skeleton itself is at rest again afterwards (its rig takes the rest pose from it).
  */
-export function graftLodInAir(skeleton, posed, createRig, lodScene) {
+function graftLodInAir(skeleton, posed, createRig, lodScene) {
   standRig(createRig(posed), posed);
   const from = new Map(), rest = [];
   posed.traverse((o) => { if (o.name && !from.has(o.name)) from.set(o.name, o); });
@@ -402,6 +402,24 @@ export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
     attach(m, geometry, anchor, target);
   }
   return { materials: new Set(copies.values()), geometries, legs };
+}
+
+/** The stand-in: the LOD on a skeleton with the type's own rig. `skeleton()`: a promise of a new one. */
+export async function rigStandIn(skeleton, createRig, lodScene, airborne = false) {
+  const root = await skeleton();
+  const lodParts = airborne && gearInOneMesh(lodScene) ? graftLodInAir(root, await skeleton(), createRig, lodScene) : graftLod(root, lodScene, { airborne });
+  const rig = createRig(root), { legs } = lodParts;
+  if (legs.length) {
+    // (these legs are stiff: in the air the rig would let its struts down, and the F-4's leg doors with them, off the wheels)
+    const update = rig.update, state = {};
+    rig.update = (dt, v, ...rest) => {
+      for (const m of legs) m.visible = v.gear > 0.02;
+      Object.assign(state, v);
+      if (!v.onGround) state.gearCompression = STANDING.gearCompression;
+      return update.call(rig, dt, state, ...rest);
+    };
+  }
+  return { rig, lodParts };
 }
 
 /** Deep copy of a VisualState (the flight models reuse one object), for replaying it into the full rig. */
