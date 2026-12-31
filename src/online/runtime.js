@@ -70,9 +70,13 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const pillText = el('span', '', pill), pillPing = el('small', '', pill);
   const panel = el('div', 'gko-panel', box); panel.hidden = true;
   const modes = modeButtons(panel, 'gko-modes', (mode) => { keepMode(mode); client.setMode(mode); });
-  const note = el('div', 'gko-note', panel); el('b', '', note, noFire()); const noteText = el('span', '', note);
+  const note = el('div', 'gko-note', panel); const fire = el('b', '', note, noFire()), noteText = el('span', '', note);
   const invite = el('button', 'gko-invite', panel, $t('Davet linkini kopyala')); invite.type = 'button';
-  const back = el('button', 'gko-invite', panel, $t('Odaya dön')); back.type = 'button'; back.hidden = true; back.onclick = () => location.reload();   // (the flight goes on where it is)
+  const back = el('button', 'gko-invite', panel, $t('Odaya dön')); back.type = 'button'; back.hidden = true; back.onclick = async () => {      // (under the running flight)
+    back.blur(); back.disabled = true;
+    try { await client.again(); } catch (e) { told = e.why; panelAt = -1; }
+    back.disabled = false;
+  };
   const warn = el('div', 'gko-note', panel), people = el('div', 'gko-people', panel);
   invite.onclick = async () => {
     const url = inviteUrl({ room: client.room, map: state.choice.map, night }, undefined, true);
@@ -194,7 +198,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     pillPing.textContent = client.link === 'on' && client.rtt !== null ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
     modes.group.hidden = invite.hidden = over; back.hidden = !over || told === 'gone' || told === 'version';
-    if (over) { note.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
+    fire.hidden = over;
+    if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
     const more = over ? '' : [!reachable() && $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
     if (warn.textContent !== more) warn.textContent = more;
     seat();

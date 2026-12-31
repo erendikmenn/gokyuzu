@@ -4,6 +4,7 @@
 //   client = createClient({ url })
 //   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode })   → the welcome; rejects with { why }
 //   client.send(state)  client.setMode(mode)  client.leave()
+//   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
 //   client.on('players' | 'states' | 'link' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
 //   client.players, slot, room, rtt (ms), bytes { in, out }
 import { VERSION, STATE, STATES, PING, RECORD, HOLD_MS, writeState, readState } from './protocol.js';
@@ -18,7 +19,7 @@ export const fail = (why) => Object.assign(new Error(`online: ${why}`), { why })
 
 export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, answerMs = ANSWER_MS }) {
   const handlers = {}, out = new Uint8Array(1 + RECORD), view = new DataView(out.buffer), ping = new DataView(new ArrayBuffer(5));
-  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, late = 0, unanswered = 0;
+  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, late = 0, beat = 0, unanswered = 0;
   const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
 
   const client = {
@@ -32,6 +33,11 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
         waiting = settle;
         if (ws && ws.readyState === 1) hello(); else connect();
       });
+    },
+    async again() {
+      if (client.link !== 'over' || !client.room) return;
+      startBeat();
+      try { await client.enter({ ...me, room: client.room }); } catch (e) { end(e.why); throw e; }
     },
     /** → whether it was sent. */
     send(s) {
@@ -109,12 +115,13 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     }
   }
   // a ping a second; a line that leaves four unanswered is dead, whatever the browser still believes (a changed Wi-Fi)
-  const beat = setInterval(() => {
+  const pulse = () => {
     if (!ws || ws.readyState !== 1 || client.link !== 'on') return;
     if (unanswered++ >= SILENT_PINGS) { const s = ws; s.onclose({ code: 1006 }); s.close(); return; }
     ping.setUint8(0, PING); ping.setUint32(1, Math.round(performance.now() * 10) >>> 0, true);
     ws.send(ping.buffer);
-  }, 1000);
-  beat.unref?.();   // (the tests' Node)
+  };
+  function startBeat() { clearInterval(beat); beat = setInterval(pulse, 1000); beat.unref?.(); }   // (the tests' Node)
+  startBeat();
   return client;
 }

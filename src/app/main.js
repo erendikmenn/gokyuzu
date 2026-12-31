@@ -479,13 +479,13 @@ async function start() {
     if (plan) choice = { ...choice, aircraftId: plan.aircraft, spawnId: plan.spawn.id }; else delete choice.mission;
   }
   const back = room && resumed && !savedCruise && !choice.online ? await loadCode(() => import('../online/lobby.js')).then((m) => m.rejoin(room)) : null;
-  const roomClient = choice.online || back?.client;
+  const entered = choice.online, roomClient = entered || back?.client;
   delete choice.online;   // (state.choice is saved as text)
   audio.start();
   // night (environment.js): a night mission, the menu's "Gece" (free flight), a resumed night flight; ?night=1 links too.
   // Every map has a ground light map (assets/<map>/terrain/night_lights.png).
   state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1';
-  if (roomClient) history.replaceState(history.state, '', inviteUrl({ room: roomClient.room, map: mapId, night: state.night }));   // (a page loaded again, also from a loading error, finds its room)
+  if (entered) history.replaceState(history.state, '', inviteUrl({ room: roomClient.room, map: mapId, night: state.night }));   // (a page loaded again, also from a loading error, finds its room; a resumed one has it there, and its place with it)
   // fuel (the menu's "Yakıt"): "Sınırsız" holds the fuel (and mass) where the flight starts; free flight only (a mission
   // flies with real fuel), a resumed flight keeps it, ?fuel=unlimited links too (src/sim/view.js setUnlimitedFuel)
   state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
@@ -669,7 +669,6 @@ async function start() {
   if (gateStart) state.groundOps?.beginGate();
   else if (groundEnabled) prepareGround();
   state.online?.begin();
-  if (back?.lost) hud.showMessage(back.lost, 6000);
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
@@ -689,7 +688,7 @@ async function start() {
   if (resumed) {   // robustness hook: back in the same flight after a graphics failure (no tutorial / key card)
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
-    hud.showMessage($t`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}`, 4500);
+    hud.showMessage($t`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}` + (back?.lost ? ` · ${back.lost}` : ''), back?.lost ? 8000 : 4500);
     // left paused, back paused; so does a long wait at the start gate: the flight waits for the player
     if (resumed.paused || resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); state.longHaul?.refresh(); }
     loadChallenges();
