@@ -8,7 +8,7 @@ import { pickLanguage } from '../i18n/language.js';
 async function start() {
   if (await pickLanguage() === 'en') {
     try {
-      const en = await loadCode(() => import('../i18n/en.js'));
+      const en = await loadCode(() => import('../i18n/en.js'), { waits: [500, 1500] });
       setEnglish(en);
       document.documentElement.lang = 'en';      // (also what the style sheets' text-transform goes by: "i" → "I")
       document.title = en.texts[document.title] || document.title;
