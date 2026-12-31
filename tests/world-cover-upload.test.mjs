@@ -1,0 +1,111 @@
+// A tile of the ground survey reaches the GPU in strips during flight. The
+// slot is hidden until all of its rows belong to the new tile.
+import assert from 'node:assert/strict';
+import { createTerrainShared } from '../src/world-sf/terrain-material.js';
+import {streamTiles} from '../src/maps/world/surface-stream.js';
+import {coverLayer,coverPlan} from '../src/maps/world/cover.js';
+
+const cell=360/16384,tileAt=t=>(t.x*31+t.y*17)%251+1;
+globalThis.matchMedia=()=>({matches:false});
+globalThis.irtifaStage={};
+globalThis.irtifaHasAsset=()=>true;
+globalThis.irtifaVector=async()=>new ArrayBuffer(8);
+globalThis.OffscreenCanvas=class{};
+let held=null;
+globalThis.Worker=class {
+  postMessage(job) {
+    if(job.cancel)return;
+    const send=()=>this.onmessage({data:{id:job.id,counts:{},rgba:new Uint8Array(job.size**2*4).fill(tileAt(job)).buffer}});
+    if(held)held.push(send);else queueMicrotask(send);
+  }
+  terminate() {}
+};
+async function flight(ctx,compact=false) {
+  const size=compact?512:768,side=compact?3:5,gpu=new Uint8Array(side*side*size);
+  let bytes=0,uploads=0;
+  const renderer={capabilities:{maxTextureSize:compact?4096:16384},initTexture() {},
+    copyTextureToTexture(src,dst,region,at) {
+      const {data,width,height}=src.image;
+      assert.equal(data.length,width*height*4);assert.equal(width,size);assert.ok(at.y+height<=size);
+      for(let row=0;row<height;row++)gpu[at.z*size+at.y+row]=data[row*width*4];
+      bytes+=data.length;uploads++;
+    }};
+  const shared=createTerrainShared({rootMinX:0,rootMinZ:0});
+  shared.uLandscape={value:1};
+  const layer=coverLayer(renderer,shared,null,ctx),stats={},p={lat:0.01,lon:10+cell/2,altitudeM:600};
+  const frame=async(dt=1/60)=>{
+    bytes=uploads=0;
+    layer.update(p,dt,p,stats);
+    for(const [slot,c] of shared.uCoverSlots.value.slice(0,side*side).entries())if(c.x>=0)
+      for(let row=0;row<size;row++)if(gpu[slot*size+row]!==tileAt(c))assert.fail('mixed rows in a visible slot');
+    for(let i=0;i<8;i++)await new Promise(setImmediate);
+    return bytes;
+  };
+  const settle=async()=>{let max=0,min=Infinity,n=0;do{const b=await frame();max=Math.max(max,b);if(b)min=Math.min(min,b);}while(++n<200&&(stats.coverRequests||stats.coverTiles<side*side));assert.ok(n<200,'all tiles arrive');
+    assert.ok(shared.uCoverSlots.value.slice(0,side*side).every(c=>c.x>=0),'and all are visible');return {max,min};};
+  return {p,stats,shared,layer,frame,settle,gpu,whole:size*size*4,uploads:()=>uploads};
+}
+
+for(const compact of [false,true]) {
+  const f=await flight({playable:true},compact),limit=256*4*Math.sqrt(f.whole/4);
+  assert.equal((await f.settle()).min,f.whole,'the first view arrives as fast as it can');
+  // Straight flight over many cells, and an oblique one.
+  for(const [dx,dy] of [[1,0],[.7,.7]]) {
+    let max=0,least=99;
+    for(let i=0;i<600;i++) {
+      f.p.lon+=dx*cell/120;f.p.lat+=dy*cell/120;
+      max=Math.max(max,await f.frame());assert.ok(f.uploads()<=1);
+      assert.ok(f.stats.cover,'the cell under the aircraft is never missing');
+    }
+    assert.ok(max>0&&max<=limit,'one strip per frame, got '+max);
+    await f.settle();
+  }
+  // Turn back when a tile is halfway.
+  let found=false;
+  for(let i=0;i<400&&!found;i++) {
+    f.p.lon+=cell/120;found=await f.frame()>0;
+  }
+  assert.ok(found);
+  for(let i=0;i<3;i++){f.p.lon-=cell*1.9;await f.frame();}
+  await f.settle();
+  // Night replaces all pixels without a jump: still in strips.
+  f.shared.uNight={value:1};
+  assert.ok((await f.settle()).max<=limit);
+  // Down through the height limit is no jump, across the globe is one.
+  f.p.altitudeM=6000;await f.frame();f.p.lon+=cell*9;
+  for(let i=0;i<9;i++)await f.frame();
+  f.p.altitudeM=600;f.p.lon+=cell*40;
+  assert.equal((await f.settle()).min,f.whole);
+  f.p.altitudeM=6000;
+  for(let i=0;i<300;i++){f.p.lon+=cell/20;await f.frame();}
+  f.p.altitudeM=600;
+  assert.ok((await f.settle()).max<=limit);
+  f.p.lon=179.999;await f.settle();
+  f.p.lon=-179.999;
+  assert.ok((await f.settle()).max<=limit,'the date line is no jump');
+  f.layer.dispose();
+}
+{
+  // Behind the loading screen nothing is split.
+  const f=await flight({playable:false});
+  f.p.lon+=cell;await f.settle();f.p.lon+=cell;
+  assert.equal((await f.settle()).min,f.whole);
+  f.layer.dispose();
+}
+{
+  // The new plan is back at the old tile when half of it is overwritten.
+  let left=0;
+  const log=[],image=()=>({close(){}});
+  const q=streamTiles(async t=>image(t),t=>{log.push(t.key);return left-->0?false:undefined;},()=>{});
+  const old=[{slot:0,n:14,key:'old',score:0}],next=[{slot:0,n:14,key:'new',score:0}];
+  const run=async n=>{while(n--){await new Promise(setImmediate);q.tick(.016);}};
+  q.plan(old);await run(3);
+  assert.equal(q.stats.loaded,14);
+  q.plan(next);left=2;await new Promise(setImmediate);q.tick(.016);
+  assert.equal(q.stats.loaded,0);
+  left=0;q.plan(old);await run(3);
+  assert.deepEqual(log,['old','new','old']);
+  assert.equal(q.stats.loaded,14);
+  q.dispose();
+}
+console.log('PASS ground survey strips: hidden until complete, dropped plans, night, jumps, date line');

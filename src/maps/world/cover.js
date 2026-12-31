@@ -7,6 +7,8 @@ import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
 const n=16384,maxLead=.94,trail=.25;
+// Rows of one upload in flight: a whole tile of 768 rows is 2.4 MB.
+const strip=256;
 const mod=(a,b)=>((a%b)+b)%b;
 
 // A slow or evicted neighbour is not a gap in the survey. Only a packaged
@@ -180,11 +182,17 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     });
   }
   const offset=new T.Vector3(), features=new Map();
+  let arriving=true,eastward,southward;
   const stream=streamTiles(async(t,signal)=>request(t,signal),(t,image)=>{
-    const src=new T.DataTexture(image.pixels,size,size,T.RGBAFormat);
+    const from=image.sent||0,rows=!arriving?Math.min(strip,size-from):size-from;
+    const src=new T.DataTexture(image.pixels.subarray(from*size*4,(from+rows)*size*4),size,rows,T.RGBAFormat);
     src.flipY=false;
-    renderer.copyTextureToTexture(src,maps,null,offset.set(0,0,t.slot));
+    // Hide the slot before its first new row, and publish it with the last.
+    cells[t.slot].set(-1,-1,0,0);
+    renderer.copyTextureToTexture(src,maps,null,offset.set(0,from,t.slot));
     src.dispose();
+    image.sent=from+rows;
+    if(image.sent<size)return false;
     const relief=shelf(t.slot,image.coast);
     waters[t.slot]=image.wet;
     piers[t.slot]=image.pier;
@@ -253,6 +261,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   return {beach,coastConfidence,pier,update(point,dt,origin,stats){
     const u=gridX(origin),v=gridY(origin);
     if (previous!==undefined) shift=mod(shift+n*Math.round((previous-u)/n),side);
+    // Only a jump needs all tiles at once, not a crossing or a descent.
+    if(!(Math.abs(u-eastward-n*Math.round((u-eastward)/n))<2&&Math.abs(v-southward)<2))arriving=true;
+    eastward=u;southward=v;
     previous=u;
     shared.uSlotShift.value=shift;
     anchor.set(Math.floor(u),Math.floor(v),u-Math.floor(u),v-Math.floor(v));
@@ -288,6 +299,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       lastX=col;lastY=row;age=0;
     }
     stream.tick(dt);
+    if(ctx?.playable&&stream.stats.loaded===14&&!stream.stats.pending)arriving=false;
     stats.cover=stream.stats.loaded===14;
     stats.coverTiles=stream.stats.neighbours;
     stats.coverRequests=stream.stats.pending;

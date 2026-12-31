@@ -137,13 +137,21 @@ export function streamTiles(read, install, progress, local=null) {
     if (stopped) return;
     time += dt;
     if (ready.length) {
-      const { tile, image } = ready.shift();
+      const { tile, image } = ready[0];
+      let more = false;
       try {
-        install(tile, image);
-        loaded.set(tile.slot, tile.key);
-        stats.uploaded++;
-      } finally { image.close(); }
-      pump();
+        // A large image can take a few ticks. Its slot holds neither the old
+        // nor the new tile until then, also if a new plan drops the rest.
+        more = install(tile, image) === false;
+        if (more) loaded.delete(tile.slot);
+        else {
+          loaded.set(tile.slot, tile.key);
+          stats.uploaded++;
+        }
+      } finally {
+        if (!more) { ready.shift(); image.close(); }
+      }
+      if (!more) pump();
     }
     progress(dt);
     stats.pending = jobs.size + ready.length;
