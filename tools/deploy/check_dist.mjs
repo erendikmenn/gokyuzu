@@ -14,6 +14,7 @@ const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=
   : [['uh60', 'KNGZ-24', '&sim=worker&fdm=wasm', { fdm: 'wasm', sim: 'worker' }], ['f16', 'KNGZ-24', '&fdm=wasm', { fdm: 'wasm', sim: 'thread' }]];
 cases.push(...fdmCases);
 for (const ac of ['kaan', 'f35']) cases.push([ac, 'KNGZ-24', '&lod=1']);
+cases.push(['f16', 'KNGZ-24', '&lang=en']);   // the English table is a chunk of its own (src/app/start.js); the other cases open in Turkish
 if (process.argv.includes('--ist')) for (const ac of ['kaan', 'f35']) cases.push([ac, 'IST-AIR-BOGAZ', '&view=cockpit']);
 if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ'], ['nf5', 'IST-AIR-BOGAZ'], ['f4', 'LTBA-05']);
 // night smoke (docs/visual/gece.md "ground"), İstanbul only (night is offered there alone; San Francisco ignores
@@ -79,6 +80,10 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases.filter(([i
     }
     if (night === 'missing' && !(nightAsked.has('png') && nightAsked.has('json'))) errors.add(`night light map: expected requests for .png and .json, got ${[...nightAsked].join(' ') || 'none'}`);
   }
+  if (extra.includes('lang=en') && started && !hung) {
+    const lang = await evalT(page, () => document.documentElement.lang);
+    if (lang !== 'en') errors.add(`expected the page in English, got ${lang}`);
+  }
   if (expect && started && !hung) {
     const got = (await evalT(page, () => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason }))) || {};
     if (got.fdm !== expect.fdm || got.sim !== expect.sim) errors.add(`expected ${JSON.stringify(expect)}, got ${JSON.stringify(got)}`);
@@ -94,7 +99,7 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases.filter(([i
   bad += errors.size + (ok ? 0 : 1);
   await page.close();
 }
-for (const p of part === 1 ? ['galeri.html', 'ada.html', 'kaynaklar.html'] : []) {
+for (const p of part === 1 ? ['galeri.html', 'ada.html', 'kaynaklar.html', 'sources.html'] : []) {
   const page = await newSilentPage(browser); const errors = [];
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
   await page.goto(base + p); await page.waitForTimeout(3000);

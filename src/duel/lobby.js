@@ -2,6 +2,7 @@ import { AIRFRAMES, PILOTS, LIMIT, GOAL } from './rules.js';
 import { arenaChoice, cityOf } from './areas.js';
 import { assetUrl } from '../core/assets.js';
 import { injectCSS } from '../ui/styles.js';
+import { $t } from '../i18n/index.js';
 
 const CSS = `
 .gkd-lobby{--peach:#ff9164;--ice:#71eddf;position:fixed;width:min(700px,94vw);max-width:94vw;max-height:94dvh;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;color:#f3f7fb;background:#0b1420;border:1px solid #526177;border-radius:22px;box-shadow:0 24px 90px #000b;font:500 15px/1.4 var(--gk-sans);color-scheme:dark;touch-action:pan-y}
@@ -55,16 +56,16 @@ export function chooseMatch({map,city,aircraft,night,touch}) {
       <g transform="translate(231 33) rotate(40)"><path fill="#71eddf" d="M0-25L4-6L23 6V10L5 6L4 14L11 20H-11L-4 14L-5 6L-23 10V6L-4-6Z"/></g>
       <g transform="translate(104 85) rotate(164) scale(.78)"><path fill="#ff9264" d="M0-25L4-6L23 6V10L5 6L4 14L11 20H-11L-4 14L-5 6L-23 10V6L-4-6Z"/></g>
     </svg>
-    <small>1 × 1 · BİLGİSAYARA KARŞI</small><h2 id="gkd-title">Dogfight</h2>
-    <p>Havada ışık düellosu. İlk ${GOAL} puanı alan kazanır.</p>
-    <button type="button" class="gkd-close" aria-label="Kapat">×</button>
+    <small>${$t('1 × 1 · BİLGİSAYARA KARŞI')}</small><h2 id="gkd-title">${'Dogfight'}</h2>
+    <p>${$t`Havada ışık düellosu. İlk ${GOAL} puanı alan kazanır.`}</p>
+    <button type="button" class="gkd-close" aria-label="${$t('Kapat')}">×</button>
   </div>
   <div class="gkd-body">
-    <fieldset class="gkd-planes"><legend>UÇAĞIN</legend><div class="gkd-options" data-group="jet"></div></fieldset>
-    <fieldset><legend>UÇUŞ BÖLGESİ</legend><div class="gkd-options" data-group="area"></div></fieldset>
-    <fieldset><legend>RAKİP PİLOT</legend><div class="gkd-options" data-group="level"></div></fieldset>
-    <p class="gkd-help">${touch?'Oto ışık açık.':'Boşluk tuşunu basılı tut.'} Rakibi çemberde tutarak puan kazan. Turuncu çubuk dolmadan ${touch?'kalkanı aç.':'Enter ile kalkanı aç.'}</p>
-    <button type="button" class="gkd-submit">Düelloya başla <span>${LIMIT/60}:00 &nbsp; →</span></button>
+    <fieldset class="gkd-planes"><legend>${$t('UÇAĞIN')}</legend><div class="gkd-options" data-group="jet"></div></fieldset>
+    <fieldset><legend>${$t('UÇUŞ BÖLGESİ')}</legend><div class="gkd-options" data-group="area"></div></fieldset>
+    <fieldset><legend>${$t('RAKİP PİLOT')}</legend><div class="gkd-options" data-group="level"></div></fieldset>
+    <p class="gkd-help">${$t`${touch?$t('Oto ışık açık.'):$t('Boşluk tuşunu basılı tut.')} Rakibi çemberde tutarak puan kazan. Turuncu çubuk dolmadan ${touch?$t('kalkanı aç.'):$t('Enter ile kalkanı aç.')}`}</p>
+    <button type="button" class="gkd-submit">${$t('Düelloya başla')} <span>${LIMIT/60}:00 &nbsp; →</span></button>
   </div>`;
   function options(key,choices,value,change) {
     const group=dialog.querySelector('[data-group='+key+']');
@@ -82,7 +83,7 @@ export function chooseMatch({map,city,aircraft,night,touch}) {
     }
   }
   options('jet',Object.entries(AIRFRAMES),jet,v=>{jet=v;});
-  options('area',[['ist','İstanbul'],['ank','Ankara'],['izm','İzmir'],['sf','San Francisco']],area,v=>{area=v;});
+  options('area',[['ist',$t('İstanbul')],['ank','Ankara'],['izm',$t('İzmir')],['sf','San Francisco']],area,v=>{area=v;});
   options('level',Object.entries(PILOTS).map(([id,p])=>[id,p.name]),level,v=>{level=v;});
   document.body.append(dialog);
   return new Promise(resolve=>{

@@ -102,8 +102,13 @@ Third-party material is only accepted with a licence that allows this, and it mu
   telemetry, missions) and [CONTRACTS-IST.md](CONTRACTS-IST.md) (adding a map). Keep them true: update them in the
   same pull request when you change an interface.
 - **No new runtime dependencies** without discussing them in an issue first. The game ships three.js and nothing else.
-- **Player-facing text is Turkish** with correct diacritics (ç, ğ, ı, İ, ö, ş, ü, and â / î where standard, as in
-  "rüzgâr", "resmî"). Code, comments, commit messages and docs are in English.
+- **Player-facing text is Turkish and English.** Write the Turkish in the source, with correct diacritics (ç, ğ, ı, İ,
+  ö, ş, ü, and â / î where standard, as in "rüzgâr", "resmî"), inside `$t()`: `$t('Kalkış')`, or a whole sentence
+  `` $t`Pist ${ident} açık` ``. Add its English to `src/i18n/en.js` under the same key (`'Pist $0 açık'`). Names that are
+  data are translated where they are shown, with `tr(name)` (`src/i18n/en-names.js`). The head of `src/i18n/index.js`
+  has the rules; `node tests/i18n.test.mjs` names missing entries and Turkish left outside `$t()`,
+  which it knows by its letters: a word such as "Kolezyum" is yours to notice. Not sure of one language? Say so in the pull request.
+  Code, comments, commit messages and docs are in English.
 - **Commits:** one topic per commit, a subject that says what changed where (see `git log`), signed off.
 - **Generated files stay out of git:** `assets/`, `dist/`, `renders/`, downloaded raw data and caches (see
   `.gitignore`). Commit the script that makes a file, not the file.
@@ -195,7 +200,7 @@ success and failure conditions and the level (1–3). Missions are data plus sma
 - leaderboard rules: `infra/leaderboard/build_rules.mjs`;
 - tests: `tests/missions.test.mjs` and `tests/missions-ist.test.mjs` fly the missions with the real flight models.
 
-Mission ids are `<name>` in San Francisco and `ist-<name>` in İstanbul. Briefings and results are Turkish player text.
+Mission ids are `<name>` in San Francisco and `ist-<name>` in İstanbul. Briefings and results are player text (`$t()`).
 Markers stay plain and cheap: no new heavy assets.
 
 **Maps.** A new map is a large project (terrain, imagery, city, airports, landmarks, missions), so start with an issue.
@@ -228,8 +233,9 @@ Katkın için teşekkürler! Kısaca:
 - **Lisans:** Kod Apache-2.0, kendi yaptığın varlık dosyaları CC BY 4.0 (proje bunları CC BY-NC 4.0 lisanslı
   görsel/ses paketinde senin adınla dağıtır), `data/` altındaki harita verisi ODbL. Bir modeli ya da sesi değiştirmek
   için çoğu zaman onu üreten betiği değiştirmek yeterlidir.
-- **Kod stili:** Çevredeki koda uy. Oyuncunun gördüğü metinler doğru Türkçe karakterlerle (ç, ğ, ı, İ, ö, ş, ü)
-  yazılır; kod, yorumlar ve commit mesajları İngilizcedir.
+- **Kod stili:** Çevredeki koda uy. Oyuncunun gördüğü metinler koda doğru Türkçe karakterlerle (ç, ğ, ı, İ, ö, ş, ü)
+  ve `$t()` içinde yazılır, İngilizcesi `src/i18n/en.js` dosyasına eklenir (`node tests/i18n.test.mjs` eksikleri
+  söyler; Türkçe harfi olmayan bir sözcüğü, örneğin "Kolezyum", fark etmek sana kalır). Kod, yorumlar ve commit mesajları İngilizcedir.
 - **Testler:** `for f in tests/*.test.mjs; do node "$f" || exit 1; done` komutu hatasız bitmeli.
 - **Performans:** Önce telefon. Kare başına bellek ayırma yok; ölçmeden iddia yok (`tools/perf/`). Görsel değişikliklerde
   `node tools/perf/refshots.mjs gate --base http://localhost:5173/` kalite kapısını çalıştır.

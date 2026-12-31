@@ -30,6 +30,7 @@ import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
 import { fmtInt } from '../missions/util.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
 
 const CSS = `
 .gkr-chl { display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(255, 162, 74, .6);
@@ -90,7 +91,7 @@ export function createMissionRetention({ mission, touch = false, flight = null }
         if (!c || c.querySelector('.gkr-chl, .gkr-wk')) return;
         const h2 = c.querySelector('h2');
         const after = (node) => { if (h2 && h2.nextSibling) c.insertBefore(node, h2.nextSibling); else c.appendChild(node); };
-        if (weekPick) after(el('div', 'gkr-wk', null, 'Haftanın görevi: bu uçuş haftalık sıralamaya da girer'));
+        if (weekPick) after(el('div', 'gkr-wk', null, $t('Haftanın görevi: bu uçuş haftalık sıralamaya da girer')));
         if (ch) { const b = el('div', 'gkr-chl'); b.innerHTML = FLAG; b.append(briefLine(ch)); after(b); }
       } catch { /* decoration only */ }
     },
@@ -126,7 +127,7 @@ export function createMissionRetention({ mission, touch = false, flight = null }
           el('b', null, t, l.title);
           el('small', null, t, l.text);
           if (l.o === 'beat' && share) {
-            const b = el('button', null, r, 'Skorunu gönder');
+            const b = el('button', null, r, $t('Skorunu gönder'));
             b.type = 'button';
             b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); trackEvent('chl', { st: 'back', id: mission.id }); share({ anchor: b }); });
           }
@@ -134,13 +135,13 @@ export function createMissionRetention({ mission, touch = false, flight = null }
         const sl = mission.memory ? '' : streakLine(streak);   // (under a sentence about the day and its dead no flame, no "yarın da uç")
         if (sl) el('div', 'gkr-line st', box, sl);
         if (weekly) {
-          const w = el('div', 'gkr-line wk', box, 'Haftanın görevi: skorun haftalık sıralamaya gönderiliyor…');
+          const w = el('div', 'gkr-line wk', box, $t('Haftanın görevi: skorun haftalık sıralamaya gönderiliyor…'));
           weekly.p.then((r) => {
             if (!w.isConnected) return;
             if (!r) { w.remove(); return; }
-            const lead = r.rank === 1 ? ', lider sensin!' : r.top && r.top[0] ? ` · lider ${r.top[0].name || 'İsimsiz pilot'} ${fmtInt(r.top[0].score)}` : '';
-            const list = weekly.assisted ? ' (Destekli)' : '';
-            w.textContent = r.rank ? `Haftanın görevi${list}: bu hafta ${r.rank}. sıradasın${lead}` : `Haftanın görevi${list}: skorun kaydedildi${lead}`;
+            const lead = r.rank === 1 ? $t(', lider sensin!') : r.top && r.top[0] ? $t` · lider ${r.top[0].name || $t('İsimsiz pilot')} ${fmtInt(r.top[0].score)}` : '';
+            const list = weekly.assisted ? $t(' (Destekli)') : '';
+            w.textContent = r.rank ? $t`Haftanın görevi${list}: bu hafta ${r.rank}. sıradasın${lead}` : $t`Haftanın görevi${list}: skorun kaydedildi${lead}`;
           }).catch(() => w.remove());
         }
         if (touch && result.ok) suggestInstall({ via: 'mission', inline: box });

@@ -18,6 +18,7 @@
 // not here yet) the captions run just the same, as long as it would take to say them. Teasing (TEASE) stops at once when a warning comes, and
 // nobody teases twice running.
 import { EVENTS, TEASE, GROUPS, SPEAKERS, fileOf, groupsOf, turnsOf } from './radio-lines.js';
+import { LANG, tr } from '../../../i18n/index.js';
 
 const URGENT = 8, TOLD = 7, ANSWER = 5, LOAD = 4.5;      // prio that cuts others short; that is said over the sound of a lock; what an answer counts while it is said; g from which the pilot strains
 const WAKE = 3;                                // s the page may need after a pause
@@ -80,10 +81,10 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
   /** The caption in pages of what fits, each as long as its share of the sentence. */
   function pages(who, texts, sec) {
     const list = []; let page = '';
-    for (const t of hail(texts.join(' ')).replace(/([.!?…,]) /g, '$1\n').split('\n')) { if (page && page.length + t.length + 1 > PAGE) { list.push(page); page = t; } else page = page ? `${page} ${t}` : t; }
+    for (const t of (LANG === 'tr' ? hail(texts.join(' ')) : texts.join(' ')).replace(/([.!?…,]) /g, '$1\n').split('\n')) { if (page && page.length + t.length + 1 > PAGE) { list.push(page); page = t; } else page = page ? `${page} ${t}` : t; }
     list.push(page);
     const all = list.reduce((n, p) => n + p.length, 0);
-    return list.map((p) => ({ text: `${SPEAKERS[who]}: ${p}`, sec: sec * p.length / all }));
+    return list.map((p) => ({ text: `${tr(SPEAKERS[who])}: ${p}`, sec: sec * p.length / all }));
   }
   function write() { const p = cur.pages[cur.page++]; cur.pageLeft = p.sec; show(p.text, Math.max(1.6, p.sec + (cur.page < cur.pages.length ? 0.2 : 0.7))); }
 
@@ -97,6 +98,7 @@ export function createRadio({ voice = null, show = () => {}, random = Math.rando
       files.push(fileOf(p, how, i)); texts.push(GROUPS[p][how][i]); last.set(key, i); next.delete(key);
     }
     if (item.note && item.at === 0) texts.push(item.note);
+    for (let i = 0; i < texts.length; i++) texts[i] = tr(texts[i]);      // (the voices are Turkish; what is written is in the page's language)
     const sec = (!item.mute && recorded && voice && files.length && files.every((f) => voice.ready(f)) && voice.start(files)) || 0;
     cur = { item, who, sec: 0, left: sec || spoken(texts.join(' ')), heard: sec > 0, files, pages: null, page: 0, pageLeft: 0 };
     cur.sec = cur.left; cur.pages = pages(who, texts, cur.left); write(); if (item.at === 0) said.set(item.key, clock);      // (the news, not the answer to it)

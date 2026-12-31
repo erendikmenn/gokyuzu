@@ -5,27 +5,28 @@ import { AIRCRAFT } from '../aircraft/registry.js';
 import { MAPS } from '../maps/index.js';
 import { CRUISE_RATES } from '../flight/long-haul-clock.js';
 import { canArm, createCruise } from '../flight/long-haul.js';
+import { $t, DECIMAL, LOCALE } from '../i18n/index.js';
 
 const reasons = {
-  free: 'Görev, eğitim veya ikmal sırasında kullanılamaz.',
-  airborne: 'Hızlandırma yalnızca seyir uçuşunda kullanılabilir.',
-  pilot: 'Otopilot ve otomatik gaz gerekli. O ile açabilirsin.',
-  climb: 'Şimdi hız seçebilirsin. Uçak seyir irtifasına ulaşınca hızlanacak.',
-  capture: 'Hızı seçebilirsin. İrtifa sabitlenince hızlanacak.',
-  height: 'Yerden en az 1.200 m yüksekliğe çık.',
-  warning: 'Uçuş uyarısı etkin. Hızı, yakıtı ve araziyi kontrol et.',
-  nav: 'Rota takibi sona erdi.',
-  approach: 'Yaklaşmada veya rota sonunda hızlandırma kapalı.',
-  descent: 'Alçalma için normal hızda uç.',
-  stable: 'Kanatları düzleştir ve irtifanın sabitlenmesini bekle.',
-  level: 'Takımları, flapları ve hava frenini topla. İrtifayı sabitle (ALT).',
-  failure: 'Uçakta arıza var.',
-  terrain: 'Öndeki arazi için güvenli yükseklik doğrulanamadı.',
-  loading: 'Arazi yükleniyor. En fazla 8 sn beklenir.',
-  manual: 'Kumanda sende.',
-  clock: 'Zamanlama kesildi.',
-  overload: 'Simülasyon yetişemedi.',
-  hidden: 'Sekme arka plana geçti.',
+  free: $t('Görev, eğitim veya ikmal sırasında kullanılamaz.'),
+  airborne: $t('Hızlandırma yalnızca seyir uçuşunda kullanılabilir.'),
+  pilot: $t('Otopilot ve otomatik gaz gerekli. O ile açabilirsin.'),
+  climb: $t('Şimdi hız seçebilirsin. Uçak seyir irtifasına ulaşınca hızlanacak.'),
+  capture: $t('Hızı seçebilirsin. İrtifa sabitlenince hızlanacak.'),
+  height: $t('Yerden en az 1.200 m yüksekliğe çık.'),
+  warning: $t('Uçuş uyarısı etkin. Hızı, yakıtı ve araziyi kontrol et.'),
+  nav: $t('Rota takibi sona erdi.'),
+  approach: $t('Yaklaşmada veya rota sonunda hızlandırma kapalı.'),
+  descent: $t('Alçalma için normal hızda uç.'),
+  stable: $t('Kanatları düzleştir ve irtifanın sabitlenmesini bekle.'),
+  level: $t('Takımları, flapları ve hava frenini topla. İrtifayı sabitle (ALT).'),
+  failure: $t('Uçakta arıza var.'),
+  terrain: $t('Öndeki arazi için güvenli yükseklik doğrulanamadı.'),
+  loading: $t('Arazi yükleniyor. En fazla 8 sn beklenir.'),
+  manual: $t('Kumanda sende.'),
+  clock: $t('Zamanlama kesildi.'),
+  overload: $t('Simülasyon yetişemedi.'),
+  hidden: $t('Sekme arka plana geçti.'),
 };
 const css = `
 .gkh-pause:has(.gkl-panel) { overflow-y: auto; justify-content: safe center; }
@@ -89,14 +90,14 @@ export function mountCruise(state, recorder, metrics) {
   const panel = el('div', 'gkl-panel');
   pause.insertBefore(panel, pause.querySelector('.gkh-plink'));
   const controls = el('div', 'gkl-controls', panel);
-  el('span', '', controls, 'Seyir hızı');
+  el('span', '', controls, $t('Seyir hızı', 'rate'));
   const note = el('small', '', panel);
   note.setAttribute('role', 'status');
   const status = el('small', '', panel);
   status.setAttribute('role', 'status');
   const back = el('button', 'gkl-return');
   back.hidden = true;
-  back.setAttribute('aria-label', 'Normal hıza dön');
+  back.setAttribute('aria-label', $t('Normal hıza dön'));
   hud.mountLayer(back);
   // Speak rate changes once, never the continuously sampled effective speed.
   const spoken = el('span', 'gkl-spoken');
@@ -110,7 +111,7 @@ export function mountCruise(state, recorder, metrics) {
     hud.showMessage(text, ms);
   }
   function confirmRate(rate, ms) {
-    const text = 'Seyir ' + rate + '×';
+    const text = $t('Seyir ') + rate + '×';
     if (window.innerWidth > 605) return rateNotice(text, ms);
     // The compact return button already displays this rate. Leave the assist
     // chip and any unrelated warning visible, including after terrain recovery.
@@ -138,10 +139,10 @@ export function mountCruise(state, recorder, metrics) {
       // the assist control on short screens, even after a quick cancel.
       hud.dismissMessage?.(notice);
       notice = '';
-      spoken.textContent = 'Seyir 1×';
+      spoken.textContent = $t('Seyir 1×');
     } else if (rate === 1 && reason === 'loading' && window.innerWidth <= 605) {
-      rateNotice('1× · Arazi yükleniyor · En fazla 8 sn', 4000);
-    } else if (rate === 1) rateNotice('Seyir 1× · ' + reasons[reason], 4000);
+      rateNotice($t('1× · Arazi yükleniyor · En fazla 8 sn'), 4000);
+    } else if (rate === 1) rateNotice($t('Seyir 1× · ') + reasons[reason], 4000);
     else confirmRate(rate, 2200);
   });
   back.addEventListener('click', () => {
@@ -162,27 +163,27 @@ export function mountCruise(state, recorder, metrics) {
     const { armed, clock } = cruise;
     if (announce) {
       announce = false;
-      if (armed) rateNotice('Seyir irtifasında ' + armed + '× başlayacak.', 2000);
+      if (armed) rateNotice($t('Seyir irtifasında ') + armed + $t('× başlayacak.'), 2000);
       else confirmRate(clock.rate, 2000);
     }
     const actual = clock.effectiveRate;
-    const measured = actual && window.innerWidth > 605 ? ' · Ölçülen ' + actual.toFixed(1).replace('.', ',') + '×' : '';
+    const measured = actual && window.innerWidth > 605 ? $t(' · Ölçülen ') + actual.toFixed(1).replace('.', DECIMAL) + '×' : '';
     const target = cruise.waitingRate;
     if (target && clock.rate === 1 && terrainReady !== !!cruise.resumingIn) {
       terrainReady = !!cruise.resumingIn;
       // Replace the loading toast as soon as the countdown starts, even if a second gap interrupts it.
-      rateNotice(terrainReady ? 'Arazi hazır · ' + target + '× hızına dönülecek.' : 'Arazi yeniden yükleniyor.', 1500);
+      rateNotice(terrainReady ? $t('Arazi hazır · ') + target + $t('× hızına dönülecek.') : $t('Arazi yeniden yükleniyor.'), 1500);
     }
-    const waiting = clock.rate > 1 ? 'Hızlanıyor' : cruise.resumingIn ? cruise.resumingIn + ' sn sonra başlar' : 'Arazi yükleniyor';
-    const label = target ? clock.rate + '× → ' + target + '× · ' + waiting + ' · İptal'
-      : armed ? 'Etkin 1× · Bekleyen ' + armed + '× · İptal'
-      : clock.rate > 1 ? clock.rate + '×' + measured + ' · 1×’e dön' : 'Hız · 1×';
+    const waiting = clock.rate > 1 ? $t('Hızlanıyor') : cruise.resumingIn ? cruise.resumingIn + $t(' sn sonra başlar') : $t('Arazi yükleniyor');
+    const label = target ? clock.rate + '× → ' + target + '× · ' + waiting + $t(' · İptal')
+      : armed ? $t('Etkin 1× · Bekleyen ') + armed + $t('× · İptal')
+      : clock.rate > 1 ? clock.rate + '×' + measured + $t(' · 1×’e dön') : $t('Hız · 1×');
     if (back.textContent !== label) {
       back.classList.toggle('gkl-waiting', !!target);
       back.classList.toggle('gkl-active', !!target || !!armed || clock.rate > 1);
       back.classList.toggle('gkl-steady', !target && !armed && clock.rate > 1);
       back.textContent = label;
-      back.setAttribute('aria-label', target || armed ? label : clock.rate > 1 ? 'Normal hıza dön' : 'Seyir hızını seç');
+      back.setAttribute('aria-label', target || armed ? label : clock.rate > 1 ? $t('Normal hıza dön') : $t('Seyir hızını seç'));
     }
   }
   const buttons = CRUISE_RATES.map((rate) => {
@@ -190,14 +191,14 @@ export function mountCruise(state, recorder, metrics) {
     b.addEventListener('click', () => { if (state.paused && !cruise.select(rate)) refresh(); });
     return b;
   });
-  const engage = el('button', 'gkh-pbtn', controls, 'Otopilotu aç');
+  const engage = el('button', 'gkh-pbtn', controls, $t('Otopilotu aç'));
   engage.hidden = true;
   engage.addEventListener('click', () => {
     if (!state.paused || state.view.autopilot.on || cruise.limit() !== 'pilot') return;
     state.input.trigger('autopilot');
     refresh();
   });
-  const save = el('button', 'gkh-pbtn', controls, 'Uçuşu kaydet');
+  const save = el('button', 'gkh-pbtn', controls, $t('Uçuşu kaydet'));
   save.addEventListener('click', () => { if (state.paused) refresh(saveFlight()); });
   function refresh(result = '') {
     const reason = lastReason = cruise.limit();
@@ -210,16 +211,16 @@ export function mountCruise(state, recorder, metrics) {
       b.setAttribute('aria-current', String(active));
       b.setAttribute('aria-pressed', String(selected));
     });
-    note.textContent = cruise.armed ? 'Etkin 1× · Bekleyen ' + cruise.armed + '× · İrtifa sabitlenince başlar.'
-      : cruise.clock.rate > 1 ? 'Devam edince hızın ' + cruise.clock.rate + '× olacak.'
-      : reasons[reason] || (state.longHaulUsed ? 'Bu uçuşta skor kaydedilmez.' : 'Hızlandırmayı seçince otomatik kayıt açılır.');
-    if (result === 'storage') status.textContent = 'Kaydedilemedi. Depolamayı ve diğer açık sekmeleri kontrol et.';
-    else if (result === 'occupied') status.textContent = 'Başka bir kayıt korunuyor. Değiştirmek için ana menüye dönüp “Yeni uçuş”u seç.';
-    else if (result === 'unsafe') status.textContent = 'Kayıt için harita içinde, takımlar ve flaplar kapalı, yerden en az 500 m yüksekte serbest uç.';
-    else if (result === 'rollback') status.textContent = 'Son kayıt açılamadı. Önceki kayıt yüklendi.';
-    else if (result === 'invalid') status.textContent = 'Kayıt açılamadı. Başlangıç noktasına dönüldü, kayıt korundu.';
-    else if (recorder.active) status.textContent = 'Otomatik kayıt açık · Sekmeyi kapatabilirsin. Ana menüye dönmek kaydı siler.';
-    else status.textContent = 'Kayıtlar aynı tarayıcıda 1× hızda açılır. Kayıt ve hızlandırma skoru kapatır.';
+    note.textContent = cruise.armed ? $t('Etkin 1× · Bekleyen ') + cruise.armed + $t('× · İrtifa sabitlenince başlar.')
+      : cruise.clock.rate > 1 ? $t('Devam edince hızın ') + cruise.clock.rate + $t('× olacak.')
+      : reasons[reason] || (state.longHaulUsed ? $t('Bu uçuşta skor kaydedilmez.') : $t('Hızlandırmayı seçince otomatik kayıt açılır.'));
+    if (result === 'storage') status.textContent = $t('Kaydedilemedi. Depolamayı ve diğer açık sekmeleri kontrol et.');
+    else if (result === 'occupied') status.textContent = $t('Başka bir kayıt korunuyor. Değiştirmek için ana menüye dönüp “Yeni uçuş”u seç.');
+    else if (result === 'unsafe') status.textContent = $t('Kayıt için harita içinde, takımlar ve flaplar kapalı, yerden en az 500 m yüksekte serbest uç.');
+    else if (result === 'rollback') status.textContent = $t('Son kayıt açılamadı. Önceki kayıt yüklendi.');
+    else if (result === 'invalid') status.textContent = $t('Kayıt açılamadı. Başlangıç noktasına dönüldü, kayıt korundu.');
+    else if (recorder.active) status.textContent = $t('Otomatik kayıt açık · Sekmeyi kapatabilirsin. Ana menüye dönmek kaydı siler.');
+    else status.textContent = $t('Kayıtlar aynı tarayıcıda 1× hızda açılır. Kayıt ve hızlandırma skoru kapatır.');
   }
   return { cruise, refresh, recorder, update };
 }
@@ -243,17 +244,17 @@ export function askToResume(root, s, recovered) {
   return new Promise((resolve) => {
     const dialog = el('div', 'gkl-resume', root);
     dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-label', 'Kayıtlı uçuş');
+    dialog.setAttribute('aria-label', $t('Kayıtlı uçuş'));
     const card = el('section', '', dialog);
-    el('small', '', card, (recovered ? 'ÖNCEKİ KAYIT' : 'KAYITLI UÇUŞ') + ' · ' + new Date(s.t).toLocaleString('tr-TR'));
+    el('small', '', card, (recovered ? $t('ÖNCEKİ KAYIT') : $t('KAYITLI UÇUŞ')) + ' · ' + new Date(s.t).toLocaleString(LOCALE));
     el('h2', '', card, AIRCRAFT.find((a) => a.id === s.aircraft).name);
-    el('div', '', card, [MAPS[s.map].name, fmtInt(s.y * FT) + ' ft', s.fuelUnlimited ? 'Sınırsız yakıt' : fmtInt(s.fuel) + ' kg yakıt'].join(' · '));
-    el('p', '', card, 'Uçuşun duraklatılmış olarak 1× hızda açılır. Skor kaydedilmez. Yeni uçuşu seçersen bu kayıt silinir.');
+    el('div', '', card, [MAPS[s.map].name, fmtInt(s.y * FT) + ' ft', s.fuelUnlimited ? $t('Sınırsız yakıt') : fmtInt(s.fuel) + $t(' kg yakıt')].join(' · '));
+    el('p', '', card, $t('Uçuşun duraklatılmış olarak 1× hızda açılır. Skor kaydedilmez. Yeni uçuşu seçersen bu kayıt silinir.'));
     const row = el('footer', '', card);
     const choose = (resume) => { dialog.remove(); resolve(resume); };
-    const resume = el('button', '', row, 'Uçuşa devam et');
+    const resume = el('button', '', row, $t('Uçuşa devam et'));
     resume.addEventListener('click', () => choose(true));
-    el('button', '', row, 'Yeni uçuş').addEventListener('click', () => choose(false));
+    el('button', '', row, $t('Yeni uçuş')).addEventListener('click', () => choose(false));
     resume.focus();
   });
 }

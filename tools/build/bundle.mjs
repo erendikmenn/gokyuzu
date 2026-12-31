@@ -15,7 +15,8 @@
 //    runtime like a missing module. Any other import esbuild cannot follow fails the build (it would load an unbundled
 //    second copy of a module).
 //  - The page is rewritten: no import map, the entry chunk as its module script, <link rel="modulepreload"> for every chunk
-//    the entry imports statically (they would otherwise be discovered only after the entry has downloaded).
+//    the entry imports statically (they would otherwise be discovered only after the entry has downloaded). A page that starts with a small
+//    start.js (src/app: it finds the visitor's language, then imports main.js) preloads main.js's chunks as well: they come at the same time.
 //  - The worker SimHost's entry (src/sim/worker.js, ?sim=worker) is its own single-file bundle, js/worker-<hash>.js
 //    (bundleWorker: no splitting, a module worker cannot share the page's chunks through an import map). The page
 //    bundle learns its name, and the WASM flight core's (js/gokyuzu_wasm-<hash>.wasm, copied by build_dist.mjs), through
@@ -126,7 +127,7 @@ export async function bundlePage({ root, dist, page, define = {} }) {
   const scripts = [...html.matchAll(MODULE_RE)];
   if (scripts.length !== 1) throw new Error(`${page}: expected exactly one <script type="module" src>, found ${scripts.length}`);
   const entryAbs = path.resolve(pageDir, scripts[0][1]);
-  const name = path.basename(path.dirname(entryAbs));   // src/app/main.js → "app", src/ada/main.js → "ada"
+  const name = path.basename(path.dirname(entryAbs));   // src/app/start.js → "app", src/ada/main.js → "ada"
   const outdir = path.join(dist, JS_DIR);
 
   const res = await esbuild.build({
@@ -157,7 +158,14 @@ export async function bundlePage({ root, dist, page, define = {} }) {
   }
   const entryKey = Object.keys(outputs).find((k) => outputs[k].entryPoint && path.resolve(root, outputs[k].entryPoint) === entryAbs);
   if (!entryKey) throw new Error(`${page}: entry chunk not found in the esbuild metafile`);
-  const preload = staticClosure(outputs, entryKey).filter((k) => k !== entryKey).map(rel);
+  const sources = [entryKey];
+  if (path.basename(entryAbs) === 'start.js') {
+    const main = path.join(path.dirname(entryAbs), 'main.js');
+    const mainKey = Object.keys(outputs).find((k) => outputs[k].entryPoint && path.resolve(root, outputs[k].entryPoint) === main);
+    if (!mainKey) throw new Error(`${page}: ${posix(path.relative(root, main))} is not a chunk of its own`);
+    sources.push(mainKey);
+  }
+  const preload = [...new Set(sources.flatMap((k) => staticClosure(outputs, k)))].filter((k) => k !== entryKey).map(rel);
   const entry = rel(entryKey);
 
   // the page: import map out (nothing bare is left), modulepreload for the entry's static chunks, entry chunk as the script

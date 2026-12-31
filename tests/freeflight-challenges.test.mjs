@@ -10,6 +10,8 @@ import { setupPage, Ev } from './small-dom.mjs';
 import { readMarkup } from './small-html.mjs';
 import { createApp } from '../infra/leaderboard/lambda/app.mjs';
 import { createMemoryDb } from '../infra/leaderboard/lambda/memdb.mjs';
+import { setEnglish } from '../src/i18n/index.js';
+import * as english from '../src/i18n/en.js';
 
 const json = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const page = setupPage();
@@ -381,6 +383,11 @@ check('the leaderboard service refused no result of a challenge', !refused.lengt
   g = await open('sf', 'a320neo'); await fly(g, 'ditch', 0, 1);
   Object.assign(g.f, { verticalSpeed: -2, pitch: 9, roll: 25, ias: 125 * KT, gear: 0 }); g.frame();
   say('a wing into the water while ditching: a crash, and why', g.crash('Suya çarptı') === false && /^Kanat suya/.test(g.c.session.at(-1).reason));
+  g = await open('sf', 'a320neo'); await fly(g, 'ditch', 0, 1);
+  Object.assign(g.f, { verticalSpeed: -2, pitch: 9, roll: 25, ias: 125 * KT, gear: 0 }); g.frame();
+  setEnglish(english);
+  say('and why in English', g.crash('Suya çarptı') === false && /^A wing/.test(g.c.session.at(-1).reason));
+  setEnglish(null);
   g = await open('sf', 'a320neo'); await fly(g, 'eng', 0, 1); g.f.ditched = true; g.f.fire('ditch', {});
   say('into the water with one engine: failed', g.c.session.at(-1).reason === 'Suya indin');
   g = await open('sf', 'uh60'); await fly(g, 'autorot', 0, 1);

@@ -1,5 +1,5 @@
 // "Yenilikler" card in the main menu: on a return visit, what changed since the player's last visit (src/data/changelog.json,
-// Turkish; the lead adds an entry per release: { "id": "YYYY-MM-DD", "title": "…", "items": ["…", …] }, newest anywhere
+// Turkish and English; the lead adds an entry per release: { "id": "YYYY-MM-DD", "title": "…", "items": ["…", …], "en": { "title", "items" } }, newest anywhere
 // in the list). Small, dismissible (Tamam / ✕ / Esc), over the aircraft description (desktop; phones: a card at the top),
 // never over the "Uç" button or the missions buttons; shown once per new entry (the newest id
 // is stored in localStorage `gokyuzu.seen` when it shows). Logic: src/retention/news.js. Lazily imported by src/ui/menu.js.
@@ -11,6 +11,7 @@ import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
 import { trackEvent } from '../core/telemetry.js';
 import { pendingNews, SEEN_KEY, RETURNING_KEYS } from './news.js';
+import { LANG, $t } from '../i18n/index.js';
 
 const CSS = `
 .gkr-news { position: absolute; z-index: 6; left: calc(40 * var(--u1)); top: calc(330 * var(--u1)); width: calc(480 * var(--u1)); box-sizing: border-box;
@@ -43,19 +44,20 @@ export function showWhatsNew(root, { touch = false } = {}) {
   injectCSS('retention-news', CSS);
   const card = el('div', 'gkr-news', root);
   card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-label', 'Yenilikler');
+  card.setAttribute('aria-label', $t('Yenilikler'));
   const h = el('div', 'gkr-news-h', card);
-  el('i', null, h, 'Yenilikler');
+  el('i', null, h, $t('Yenilikler'));
   const x = el('button', null, h, '✕');
-  x.type = 'button'; x.title = 'Kapat';
+  x.type = 'button'; x.title = $t('Kapat');
   let items = 0;
   for (const e of show) {
-    if (items && items + e.items.length > 12) break;   // (an older release only when both fit: the card does not scroll on desktops)
-    el('h3', null, card, e.title || 'Yeni sürüm');
+    const said = LANG === 'en' ? e.en || e : e;
+    if (items && items + said.items.length > 12) break;   // (an older release only when both fit: the card does not scroll on desktops)
+    el('h3', null, card, said.title || $t('Yeni sürüm'));
     const ul = el('ul', null, card);
-    for (const it of e.items.slice(0, 8)) { el('li', null, ul, String(it)); items++; }
+    for (const it of said.items.slice(0, 8)) { el('li', null, ul, String(it)); items++; }
   }
-  const ok = el('button', 'ok', card, 'Tamam');
+  const ok = el('button', 'ok', card, $t('Tamam'));
   ok.type = 'button';
   if (!touch) {   // over the aircraft description (the start of the hero row): clear of the title, the streak, the missions buttons and the map
     const hero = root.querySelector('.gkm-hero'), hr = hero && hero.getBoundingClientRect(), rr = root.getBoundingClientRect();

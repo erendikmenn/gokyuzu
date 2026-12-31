@@ -6,7 +6,7 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle} from '../src/maps/world/city-regions.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {mineral} from '../src/maps/world/city-facade-palette.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
@@ -290,13 +290,15 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.ok(shown.filter((b,i)=>b.height>packed[i].height).length>60,'raised');
   assert.deepEqual(shown.map(b=>[b.key,b.score]),packed.map(b=>[b.key,b.score]));
   // A kiosk in a park has no neighbour and stays low, a palace there does not.
-  const lone=(w,gap)=>{
-    const all=Array.from({length:16},(_,i)=>[box(100+i%4*450,100+(i/4|0)*450,w),box(100+i%4*450+w+gap,100+(i/4|0)*450,w)]);
+  const lone=(w,gap,at=100,step=450)=>{
+    const all=Array.from({length:16},(_,i)=>[box(at+i%4*step,100+(i/4|0)*450,w),box(at+i%4*step+w+gap,100+(i/4|0)*450,w)]);
     const l={extent:2048,length:32,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[all[i>>1][i&1]]})};
     return footprints(l,span,x,y,cityZones({},span)).filter(b=>b.height>5).length;
   };
   assert.equal(lone(16,16),0);
   assert.ok(lone(16,10)>20&&lone(40,26)>20);
+  // Neighbours on two sides of a grid line, which lies at every 256 units.
+  assert.ok(lone(16,10,235,512)>20);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
   assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));
@@ -497,10 +499,17 @@ try {
   let shops=0;
   for(let i=0;i<m.layer.length/2;i++)if(m.layer[2*i]===uk.ground.index){shops++;assert.ok(m.pos[3*i+1]>=0&&m.uv[2*i+1]>=0,'shop below its floor');}
   assert.ok(shops>=4&&Math.min(...m.pos.filter((_,i)=>i%3===1))<-3);
+  // A tile that is just full keeps every building and has fewer plinths.
+  const rows=n=>extrudeCity({toHalfFloat:v=>v,cut:()=>[]},Array.from({length:n},()=>house(20,21)),zones,{lat,x,y,size:1024,cityProfile:'software'},span,4096);
+  const bare=v=>{let k=0;for(let i=0;i<v.layer.length/2;i++)if(v.pos[3*i+1]<-3&&v.layer[2*i]===named.blank_stucco.index)k+=2;return k;};
+  const one=m.pos.length/3-bare(m),many=Math.floor(36000/one)-1,full=rows(many);
+  assert.ok(bare(m)>=4&&one*many>35000);
+  assert.equal(full.ends.length,many,'buildings of a full tile');
   // Belgravia has none on the same road, and the Lido stays low.
   const plan={area:300,height:16,key:7<<24,cx:0,cz:0},plain={civic:false,commercial:false};
   const ground=(...at)=>regionalStyle(regionAt(...at),plan,plain).ground;
   assert.ok(ground(51.5154,-.1415)&&!ground(51.4992,-.1535));
+  assert.equal(regionalPlace(regionAt(48.86604,2.31497),{height:13,cx:0,cz:0},48.86604,2.31497)?.wall.name,'france_civic');
   const low=(...at)=>regionalHeight({area:820,perimeter:120,height:5,base:0,seed:7,zone:'',cx:0,cz:0},...at);
   assert.equal(low(51.5046,-.16955),5);assert.ok(low(51.5046,-.1665)>5);
 }

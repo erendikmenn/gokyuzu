@@ -3,6 +3,7 @@
 import { DEG, NM, clamp, circle, font, line, pad, poly, stroke, text, wrap360, nightOf, nightVeil } from './core.js';
 import { LocalRelief, MapView, nearestAirport } from './nav.js';
 import { NormalBlending } from 'three';
+import { $t } from '../i18n/index.js';
 
 const base = '#080e19', shelf = '#111a2c', grid = '#385064', white = '#eff4f7';
 const cyan = '#79e8fc', mint = '#86f89d', amber = '#ffce70', lilac = '#ff8cf5';
@@ -133,7 +134,7 @@ function primary(g, s, compact, world) {
   tape(g, s.ias, 10, true, compact);
   tape(g, s.alt, 100, false, compact);
   heading(g, 625, 47, s.hdg, white, mint);
-  const alert = s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ' : s.warn.gear ? 'TAKIM' : '';
+  const alert = s.warn.stall ? 'STALL' : s.warn.overspeed ? $t('HIZ') : s.warn.gear ? $t('TAKIM') : '';
   if (alert) {
     box(g, 550, 123, 142, 35, '#b82d23');
     label(g, alert, 621, 150, 23);
@@ -215,7 +216,7 @@ function chart(g, s, nav, map, relief, compact) {
     cx + 1, cy + 17, cx - 1, cy + 17, cx - 4, cy + 4, cx - 20, cy + 8, cx - 20, cy + 5, cx - 5, cy - 3]);
   g.fill();
   g.restore();
-  label(g, 'HARİTA', 20, 36, 23, cyan, 'left');
+  label(g, $t('HARİTA'), 20, 36, 23, cyan, 'left');
   if (!compact) label(g, 'TRK ' + pad(Math.round(s.track)%360,3), 185, 34, 18);
   label(g, scale + ' NM', 335, 36, 23, white, right);
   label(g, ap?.icao || '—', 20, 464, 25, mint, 'left');
@@ -228,14 +229,14 @@ function systems(g, s, compact) {
   const capacity = s.spec?.mass?.fuelCapacity || 0;
   const twin = s.engineCount > 1;
   const fuel = Math.round(s.fuel), throttle = Math.round(s.throttle * 100);
-  const gear = s.gearDown ? 'TAKIM AÇIK' : s.gearUp ? 'TAKIM KAPALI' : 'TAKIM HAREKETTE';
-  const flying = s.onGround ? 'YER' : 'UÇUŞ';
-  label(g, compact ? 'MOT' : twin ? 'MOTORLAR' : 'MOTOR', 918, 35, 21, cyan, 'left');
+  const gear = s.gearDown ? $t('TAKIM AÇIK') : s.gearUp ? $t('TAKIM KAPALI') : $t('TAKIM HAREKETTE');
+  const flying = s.onGround ? $t('YER') : $t('UÇUŞ');
+  label(g, compact ? $t('MOT') : twin ? $t('MOTORLAR') : $t('MOTOR'), 918, 35, 21, cyan, 'left');
   if (twin && !compact) label(g, '01  02', 1105, 35, 17);
   label(g, flying, 1230, 36, 23, mint, right);
   if (twin) {
     label(g, 'N1', 1075, 104, 25, cyan);
-    label(g, 'GAZ', 1075, 199, 17, white);
+    label(g, $t('GAZ', 'short'), 1075, 199, 17, white);
     label(g, throttle + '%', 1075, 231, 26, mint);
     for (let i = 0; i < 2; i++) {
       const e = s.engines[i], x = i ? 1179 : 970;
@@ -256,7 +257,7 @@ function systems(g, s, compact) {
       box(g, x-16, 116, 32, 4, amber);
       box(g, x-16, 244-h, 32, 4, white);
       if (!compact) {
-        label(g, 'MOT ' + (i+1), x, 273, 18, cyan);
+        label(g, $t('MOT ') + (i+1), x, 273, 18, cyan);
         label(g, Math.round(e.ff), x, 302, 23);
       }
     }
@@ -270,14 +271,14 @@ function systems(g, s, compact) {
     g.beginPath(); g.arc(1006, 171, 70, 2.22, theta); g.stroke();
     label(g, 'N1', 1006, 153, 20, cyan);
     label(g, rpm.toFixed(0) + '%', 1006, 195, 34);
-    label(g, 'GAZ', 1165, 140, 22, cyan);
+    label(g, $t('GAZ', 'short'), 1165, 140, 22, cyan);
     label(g, throttle + '%', 1165, 184, 32, mint);
     if (!compact) label(g, Math.round(s.engines[0]?.ff || 0) + ' KG/H', 1075, 281, 22);
   }
   const y = compact ? 297 : 342;
   stroke(g, grid, 1.6);
   line(g, 919, y-29, 1231, y-29);
-  label(g, 'YAKIT', 922, y, 22, cyan, 'left');
+  label(g, $t('YAKIT'), 922, y, 22, cyan, 'left');
   label(g, fuel + ' KG', 1230, y, 26, s.warn.lowFuel ? caution : white, right);
   box(g, 925, y+11, 301, 10, grid);
   if (capacity) box(g, 925, y+11, 301*clamp(s.fuel/capacity, 0, 1), 10, s.warn.lowFuel ? caution : mint);

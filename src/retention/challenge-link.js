@@ -4,6 +4,7 @@
 // briefing, and the result says whether they beat it, with a share-back carrying their own score.
 // Pure functions (tests/retention.test.mjs); the UI is src/retention/mission-hooks.js and src/ui/share.js.
 import { parseDay, fmtInt } from '../missions/util.js';
+import { $t } from '../i18n/index.js';
 
 export const CHALLENGE_MAX = 1000000;
 
@@ -43,12 +44,12 @@ export function challengeOutcome(ch, result) {
 }
 
 /** Turkish lines of the briefing banner and the result. */
-export const briefLine = (ch) => `Arkadaşın ${fmtInt(ch.score)} puan yaptı — geçebilir misin?`;
+export const briefLine = (ch) => $t`Arkadaşın ${fmtInt(ch.score)} puan yaptı — geçebilir misin?`;
 export function resultLine(ch, result) {
   const o = challengeOutcome(ch, result);
   const s = Math.round((result && result.score) || 0);
-  if (o === 'beat') return { o, title: 'Arkadaşını geçtin!', text: `${fmtInt(s)} > ${fmtInt(ch.score)} puan. Şimdi sıra onda: skorunu geri gönder.` };
-  if (o === 'tie') return { o, title: 'Berabere!', text: `İkiniz de ${fmtInt(s)} puan. Bir puan daha ve geçiyorsun.` };
-  if (o === 'short') return { o, title: 'Az kaldı', text: `Arkadaşın ${fmtInt(ch.score)} puan yaptı: ${fmtInt(ch.score - s)} puan kaldı. Tekrar dene!` };
-  return { o, title: 'Arkadaşın hâlâ önde', text: `Arkadaşın ${fmtInt(ch.score)} puan yaptı. Görevi bitir ve geç!` };
+  if (o === 'beat') return { o, title: $t('Arkadaşını geçtin!'), text: $t`${fmtInt(s)} > ${fmtInt(ch.score)} puan. Şimdi sıra onda: skorunu geri gönder.` };
+  if (o === 'tie') return { o, title: $t('Berabere!'), text: $t`İkiniz de ${fmtInt(s)} puan. Bir puan daha ve geçiyorsun.` };
+  if (o === 'short') return { o, title: $t('Az kaldı'), text: $t`Arkadaşın ${fmtInt(ch.score)} puan yaptı: ${fmtInt(ch.score - s)} puan kaldı. Tekrar dene!` };
+  return { o, title: $t('Arkadaşın hâlâ önde'), text: $t`Arkadaşın ${fmtInt(ch.score)} puan yaptı. Görevi bitir ve geç!` };
 }

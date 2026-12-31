@@ -3,6 +3,7 @@
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, clockUTC, nightOf, nightVeil } from './core.js';
 import { MapView, drawRunways, terrainGrid, reliefFor, traffic, clockSeconds, steerpoints, bearingTo, distTo, LANDMARKS } from './nav.js';
 import { createHud } from './hud.js';
+import { tr } from '../i18n/index.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 
 export const RC = { green: '#3dff6a', cyan: '#3fdcff', white: '#f2f6fa', grey: '#8f9aa6', dgrey: '#4a525c', amber: '#ffb000', yellow: '#ffe24a', red: '#ff3a30', magenta: '#ff5cff' };
@@ -177,7 +178,7 @@ function f22UfdCni(env) {
     row(250, [['NAV ', RC.cyan, 170], ['TCN 071X', RC.green, 0]]);
     row(330, [['IFF ', RC.cyan, 170], ['M3 4432 C', RC.green, 0]]);
     g.strokeStyle = RC.dgrey; g.lineWidth = 3; line(g, 20, 365, 980, 365);
-    row(440, [['STPT', RC.cyan, 170], [`${p.n} ${p.name}`, RC.white, 0]]);
+    row(440, [['STPT', RC.cyan, 170], [`${p.n} ${tr(p.name)}`, RC.white, 0]]);
     row(520, [['BRG ', RC.cyan, 170], [brg + '°', RC.green, 250], ['RNG', RC.cyan, 160], [rng, RC.green, 0]]);
     row(600, [['TTG ', RC.cyan, 170], [pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), RC.green, 250], ['GS', RC.cyan, 160], [String(Math.round(S.gs)), RC.green, 0]]);
     const lbs = Math.round(S.fuel * 2.2046 / 10) * 10;

@@ -186,7 +186,7 @@ function carrousel(m,x,z) {
     const k=5;
     for(const f of sides)for(const e of sides)for(let i=0;i<k;i++) {
       const p=j=>{const a=j*Math.PI/2/k;return at(u+e*w/2*Math.cos(a),h-w/2+w/2*Math.sin(a),f*(D/2+.02));},q=[at(u+e*w/2,h,f*(D/2+.02)),p(i),p(i+1)];
-      m.face(chantilly,...(f*e>0?q.reverse():q));
+      m.face(chantilly,...(f*e>0?q:q.reverse()));
     }
   }
   block(0,0,20.4,D+.9,10.2,1.1,course);

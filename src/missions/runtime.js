@@ -26,6 +26,8 @@ import { loadSystems, objectiveTypes } from './systems/index.js';
 import { trackEvent } from '../core/telemetry.js';
 import { loadCode } from '../core/load-code.js';
 import { createMissionRetention } from '../retention/mission-hooks.js';   // retention hook: challenge links, weekly board, streak
+import { $t } from '../i18n/index.js';
+import { crashText } from '../i18n/crash.js';
 
 export { resolveStart };   // (src/missions/util.js: Node-testable)
 
@@ -211,11 +213,11 @@ export function createMissionRuntime(plan, ctx) {
     let score = 0, stars = 0;
     if (ok) {
       score = sc.base || 0;
-      if (sc.base) rows.push(['Görev tamamlandı', '', sc.base]);
+      if (sc.base) rows.push([$t('Görev tamamlandı'), '', sc.base]);
       for (const o of objectives) { score += o.points; for (const p of o.parts) rows.push(p); }
       if (sc.par && sc.perSec) {
         const bonus = Math.round(Math.max(0, sc.par - t) * sc.perSec);
-        rows.push(['Süre', bonus ? fmtT(t) : `${fmtT(t)} (hedef ${fmtT(sc.par)})`, bonus]);   // (no points: the time that brings some)
+        rows.push([$t('Süre'), bonus ? fmtT(t) : $t`${fmtT(t)} (hedef ${fmtT(sc.par)})`, bonus]);   // (no points: the time that brings some)
         score += bonus;
       }
       score = Math.round(score);
@@ -237,7 +239,7 @@ export function createMissionRuntime(plan, ctx) {
     // oi: the objective active at the end, as: an assisted run (all anonymous enums / numbers)
     trackEvent('mission', { id: mission.id, st: ok ? 'done' : 'fail', stars: ok ? stars : 0, score: ok ? score : 0, sec: t.toFixed(1), d: mission.day ? 1 : undefined, why: ok ? undefined : code, oi: ok ? undefined : cur, as: result.assisted ? 1 : undefined });
     if (!ok && !mission.tribute) ui.flash(reason, 'warn');
-    else if (!ok) ui.fade(true, code === 'bounds' ? 'Görev alanından çıktın.' : '');
+    else if (!ok) ui.fade(true, code === 'bounds' ? $t('Görev alanından çıktın.') : '');
   }
 
   function showResult() {
@@ -304,7 +306,7 @@ export function createMissionRuntime(plan, ctx) {
       }
       d.gear = 0; d.survived = true;
       if (o && o.def.type === 'ditch') o.onDitch(d);
-      else finish(false, 'Suya indin', 'water');
+      else finish(false, $t('Suya indin'), 'water');
     });
   }
   if (ctx.landing) {
@@ -356,7 +358,7 @@ export function createMissionRuntime(plan, ctx) {
       // the briefing is shown (tests with ?mbrief=0 skip it but still count as reached): where the player came from
       trackEvent('mission', { id: mission.id, st: 'brief', via: ctx.via || 'link', ac: mission.aircraft, d: mission.day ? 1 : undefined });
       if (new URLSearchParams(location.search).get('mbrief') === '0') { ret.brief(); startRun(); return; }   // tests / tools: no briefing
-      if (ctx.hud) ctx.hud.showMessage(`Görev: ${mission.title}`, 1300);   // replaces the free-flight start message
+      if (ctx.hud) ctx.hud.showMessage($t`Görev: ${mission.title}`, 1300);   // replaces the free-flight start message
       ui.showBrief(mission, { start: startRun, menu: () => { trackEvent('mission', { id: mission.id, st: 'menu', ph: 'brief' }); ctx.goToMenu(); }, again: false, best: loadProgress().missions[mission.id] });
       ret.brief();   // retention hook: the challenge link's banner, the weekly tag
     },
@@ -371,7 +373,7 @@ export function createMissionRuntime(plan, ctx) {
       // a model with ditching ('ditched' in flight) already judged this contact unsurvivable: the objective says why
       const modelDitch = 'ditched' in f;
       o.onDitch({ ...ditchSample(), survived: modelDitch ? false : undefined });
-      if (o.status === 'done') { ui.flash('Suya iniş başarılı!', 'go'); return true; }
+      if (o.status === 'done') { ui.flash($t('Suya iniş başarılı!'), 'go'); return true; }
       return false;
     },
     update(dt, { paused = false } = {}) {
@@ -394,11 +396,11 @@ export function createMissionRuntime(plan, ctx) {
         if (!assistRun && f.assist && f.assist.on) assistRun = true;
         if (!f.crashed) { lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0; }
         if (!f.crashed) checkFailures();
-        if ((mission.manual || mission.autopilot === false) && f.autopilot && f.autopilot.on && f.command) { f.command('autopilot'); ui.flash('Bu görevde otopilot yok: elle uç', 'warn'); }
+        if ((mission.manual || mission.autopilot === false) && f.autopilot && f.autopilot.on && f.command) { f.command('autopilot'); ui.flash($t('Bu görevde otopilot yok: elle uç'), 'warn'); }
         // gear handle down but the gear stays up with a failure (F-16 flameout: hydraulic B; airliners without engines):
         // one reminder of the alternate extension (the emergency key)
         if (!gearHinted && f.gearHandleDown && (f.gear ?? 1) < 0.05 && f.failures && f.failures.active && f.failures.active.size) {
-          if ((gearT += dt) > 3) { gearHinted = true; ui.flash(ctx.touch ? 'Takım inmiyor: ACİL ile acil indirme' : 'Takım inmiyor: I (ACİL) ile acil indirme', 'warn'); }
+          if ((gearT += dt) > 3) { gearHinted = true; ui.flash(ctx.touch ? $t('Takım inmiyor: ACİL ile acil indirme') : $t('Takım inmiyor: I (ACİL) ile acil indirme'), 'warn'); }
         } else gearT = 0;
         const o = objectives[cur];
         if (o && o.status === 'active' && !f.crashed) o.update(s);
@@ -414,10 +416,10 @@ export function createMissionRuntime(plan, ctx) {
           markers.setActiveGate(o.index);
         }
         if (phase === 'run') {
-          if (f.crashed) finish(false, f.crashReason ? `Kaza: ${f.crashReason}` : 'Kaza', 'crash');
-          else if (f.ditched) finish(false, 'Suya indin', 'water');
-          else if (s.x < bounds.minX || s.x > bounds.maxX || s.z < bounds.minZ || s.z > bounds.maxZ) finish(false, 'Görev alanının dışına çıktın', 'bounds');
-          else if (mission.limit && s.t > mission.limit) finish(false, 'Süre doldu', 'time');
+          if (f.crashed) finish(false, f.crashReason ? $t`Kaza: ${crashText(f.crashReason)}` : $t('Kaza'), 'crash');
+          else if (f.ditched) finish(false, $t('Suya indin'), 'water');
+          else if (s.x < bounds.minX || s.x > bounds.maxX || s.z < bounds.minZ || s.z > bounds.maxZ) finish(false, $t('Görev alanının dışına çıktın'), 'bounds');
+          else if (mission.limit && s.t > mission.limit) finish(false, $t('Süre doldu'), 'time');
         }
       } else if (phase === 'ending' && !paused) {
         s.t += 0;   // the clock stops at the finish

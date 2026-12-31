@@ -21,6 +21,7 @@ import { nextFrame } from '../core/slices.js';
 import { cabPosition, createRamp } from './ramp.js';
 import { fmtInt, KT } from '../ui/util.js';
 import { keySet } from '../ui/tutorial-keys.js';
+import { $t, tr } from '../i18n/index.js';
 
 const adapters = new WeakMap();
 function airportAt(world, icao) {
@@ -97,9 +98,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   function handover(warning = '') {
     const keys = controls(), brake = keys.kb ? 'B' : keys.label('brake');
     const rolling=!f.parkingBrake && f.groundSpeed>.25;
-    const status = f.parkingBrake ? 'Park freni çekili.' :
-      rolling ? 'Uçak ilerliyor. ' + brake + ' ile dur.' : 'Park freni bırakıldı.';
-    manualNotice('Kontrol sende. ' + status + (warning ? ' ' + warning : ''), rolling && !warning);
+    const status = f.parkingBrake ? $t('Park freni çekili.') :
+      rolling ? $t`Uçak ilerliyor. ${brake} ile dur.` : $t('Park freni bırakıldı.');
+    manualNotice($t('Kontrol sende. ') + status + (warning ? ' ' + warning : ''), rolling && !warning);
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false;
@@ -170,16 +171,16 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
 
   // The landing card owns the first choice, even if the aircraft has already stopped.
   function callBlocked() {
-    if (f.groundSpeed * KT > 10) return 'Yer hizmetleri 10 kt ve altında açılır.';
-    if (state.landing?.awaitingResult || state.landing?.ending) return 'Yer hizmetleri için iniş sonucunu bekle.';
-    if (f.engines.some(e => e.fire || e.failed)) return 'Motor arızası nedeniyle yer hizmetleri kullanılamıyor.';
+    if (f.groundSpeed * KT > 10) return $t('Yer hizmetleri 10 kt ve altında açılır.');
+    if (state.landing?.awaitingResult || state.landing?.ending) return $t('Yer hizmetleri için iniş sonucunu bekle.');
+    if (f.engines.some(e => e.fire || e.failed)) return $t('Motor arızası nedeniyle yer hizmetleri kullanılamıyor.');
     return '';
   }
 
   function manualHint() {
     if(trip.leg?.phase==='cross')return trip.phase==='taxiOut' || trip.returnFrom==='taxiOut'
-      ? 'Pist geçişini elle tamamla. Diğer pistler için izin yok.' : 'Bu geçişte otomatik taksiye dönülemez.';
-    if(trip.driver?.lineUp)return 'Pistte otomatik taksiye dönülemez.';
+      ? $t('Pist geçişini elle tamamla. Diğer pistler için izin yok.') : $t('Bu geçişte otomatik taksiye dönülemez.');
+    if(trip.driver?.lineUp)return $t('Pistte otomatik taksiye dönülemez.');
     return '';
   }
   function forgetReturn() {
@@ -192,7 +193,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   function checkReturn() {
     const apt=nearby(world,f);
     const same=apt===suspended.field || (apt?.gate && apt.gate===suspended.field.gate);
-    const reason=state.view!==f || !same ? 'Meydan değişti. J ile taksi yolunu kontrol et.' : suspended.ticket.inspect();
+    const reason=state.view!==f || !same ? $t('Meydan değişti. J ile taksi yolunu kontrol et.') : suspended.ticket.inspect();
     if(!reason)return true;
     forgetReturn();
     if(f.onGround && !f.crashed && !f.ditched && f.resets===seen)tell(reason);
@@ -202,12 +203,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(!suspended || trip || !checkReturn())return;
     const keys=controls(),brake=keys.kb?'B':keys.label('brake');
     if(needsStop())
-      return manualNotice('Gazı kes. '+brake+' ile dur. '+(keys.kb ?
-        SERVICE_KEY+' ile taksiye dön, '+ATC_KEY+' ile izin iste.' : 'Otomatik taksiye dön ve izin iste.'),true);
+      return manualNotice($t`Gazı kes. ${brake} ile dur. ${keys.kb ? $t`${SERVICE_KEY} ile taksiye dön, ${ATC_KEY} ile izin iste.` : $t('Otomatik taksiye dön ve izin iste.')}`,true);
     if(f.engines.some(e=>e.fire || e.failed || e.out))
-      return manualNotice('Taksiye dönmeden iki motoru da kontrol et.');
+      return manualNotice($t('Taksiye dönmeden iki motoru da kontrol et.'));
     if(!f.parkingBrake && f.command('ground',{op:'brake',value:1})===false)
-      return manualNotice('Park freni uygulanamadı. Kontrol sende.');
+      return manualNotice($t('Park freni uygulanamadı. Kontrol sende.'));
     // A deliberate hand-back at rest. Restore only the same taxi driver
     // and its current leg. Never restore a Tower or Ground clearance.
     ({trip,field,allocator}=suspended);
@@ -388,7 +388,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const reason = callBlocked();
     if (reason) return tell(reason);
     const apt = nearby(world, f);
-    if (!request(apt?.meta.icao, f.spec.id, start)) tell('Uygun ve boş park yeri bulunamadı.');
+    if (!request(apt?.meta.icao, f.spec.id, start)) tell($t('Uygun ve boş park yeri bulunamadı.'));
   }
   function act(action) {
     if (busy()) return;
@@ -406,14 +406,14 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const freeTaxi = action === 'next' && trip.phase === 'route';
     if (action === 'route' && trip.phase === 'route' && destination) {
       planNext(state, destination);
-      tell(destination.name + ' rotası hazır. Taksi kontrolü sende. J ile haritayı aç.');
+      tell($t`${destination.name} rotası hazır. Taksi kontrolü sende. J ile haritayı aç.`);
       action = 'next';
     }
     if (atc.intercept(trip,action)) { panel.update(trip,f);return; }
     const phase = trip.phase;
-    const warning = trip.driver?.blocked ? 'Yolu kontrol et.' :
-      trip.atc && !trip.atc.cleared ? 'Henüz izin yok.' :
-      phase==='holdShort' || phase==='lineUp' ? 'Kalkış izni yok.' : '';
+    const warning = trip.driver?.blocked ? $t('Yolu kontrol et.') :
+      trip.atc && !trip.atc.cleared ? $t('Henüz izin yok.') :
+      phase==='holdShort' || phase==='lineUp' ? $t('Kalkış izni yok.') : '';
     const hint=action==='manual' ? manualHint() : '';
     if(action==='manual' || action==='depart') input.setThrottle(0);
     trip.act(action);
@@ -426,11 +426,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(action==='manual' || freeTaxi) handover([warning,hint].filter(Boolean).join(' '));
       if(action==='depart') {
         const keys = controls();
-        tell('Kalkış iznin var. Kontrol sende. ' + (keys.touch ? 'Gazı artırınca' : keys.label('thrUp') + ' ile gaz verince') + ' park freni çözülür.');
+        tell($t`Kalkış iznin var. Kontrol sende. ${keys.touch ? $t('Gazı artırınca') : $t`${keys.label('thrUp')} ile gaz verince`} park freni çözülür.`);
       }
     }
     else {
-      if(action==='manual') handover(trip.manualGuide ? '' : warning || 'Hareket için izin yok.');
+      if(action==='manual') handover(trip.manualGuide ? '' : warning || $t('Hareket için izin yok.'));
       if (phase !== trip.phase) onService?.(trip.phase);
       panel.update(trip, f);
     }
@@ -443,7 +443,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if (!stop) return null;
       // One stand search per result. The jet can still roll a few metres
       // behind the card, so update the distance from the current nose wheel.
-      const prefix=(apt.gate?.label || ((stop.bridge?'Kapı ':'Park ')+stop.ref))+' · ';
+      const prefix=(tr(apt.gate?.label) || ((stop.bridge?$t('Kapı '):$t('Park '))+stop.ref))+' · ';
       const read=()=>prefix+fmtInt(guidance(f,stop).distance)+' m';
       return live ? read : read();
     },
@@ -463,7 +463,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
         // No service slot. Keep the original flight plan flyable.
         state.gateLoad=null;
         f.reset(state.spawn,world,state.dispatch||{});
-        tell('Park yeri kullanılamıyor. Uçak kalkış yüküyle hazır.');
+        tell($t('Park yeri kullanılamıyor. Uçak kalkış yüküyle hazır.'));
       }
     },
     get active() { return trip; },
@@ -486,11 +486,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const current=nearby(world,f);
       // Rebuilding the navigation adapter need not evict the mounted gate.
       if (current!==field && !(field.gate && current?.gate===field.gate)) {
-        const reason='Park yeri artık kullanılamıyor. Taksi kontrolü sende.';
+        const reason=$t('Park yeri artık kullanılamıyor. Taksi kontrolü sende.');
         // Keep the driver until it has braked, or the ramp until it has
         // disconnected. Returning the last auto throttle here keeps rolling.
         if (['taxiIn','taxiOut','lineUp'].includes(trip.phase)) {
-          trip.driver.pause('Park yeri artık kullanılamıyor',true);
+          trip.driver.pause($t('Park yeri artık kullanılamıyor'),true);
         } else if (trip.tug || trip.dock || trip.carts || trip.tanker) {
           trip.act('cancel');
         } else {

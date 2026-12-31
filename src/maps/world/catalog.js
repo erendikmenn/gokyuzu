@@ -2,6 +2,7 @@
 import { createWorldAirports, distanceM } from '../world-airports/index.js';
 import { validPoint } from '../world-airports/geo.js';
 import { cellAt } from './cells.js';
+import { $t } from '../../i18n/index.js';
 
 const local = createWorldAirports();
 let enrich = field=>field;
@@ -82,15 +83,15 @@ export async function routeEntry(params, directory = local) {
     return list.length === 1 ? list[0].trim() : '';
   });
   if (!values.every(v => v.length <= 16 && inputIdent.test(v)))
-    return { error: 'Kalkış (from) ve varış (to) için birer geçerli meydan kodu girin.' };
+    return { error: $t('Kalkış (from) ve varış (to) için birer geçerli meydan kodu girin.') };
   try {
     const rows = await Promise.all(values.map(v => exactField(v.toUpperCase(), directory)));
     const fields = catalogFields(rows.filter(Boolean));
     if (fields.length !== 2)
-      return { error: 'Meydan bulunamadı veya kod birden fazla meydanla eşleşti. Meydan seç menüsünü kullanın.' };
+      return { error: $t('Meydan bulunamadı veya kod birden fazla meydanla eşleşti. Meydan seç menüsünü kullanın.') };
     const route = catalogRoute(...fields);
-    return route ? { route } : { error: 'Kalkış ve varış için iki farklı meydan seçin.' };
+    return route ? { route } : { error: $t('Kalkış ve varış için iki farklı meydan seçin.') };
   } catch {
-    return { error: 'Yerel meydan kataloğu okunamadı. Rotayı yeniden deneyin.' };
+    return { error: $t('Yerel meydan kataloğu okunamadı. Rotayı yeniden deneyin.') };
   }
 }

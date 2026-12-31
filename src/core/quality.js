@@ -11,10 +11,11 @@
 //   lazyCockpit      stream the detailed cockpit GLB only when the cockpit view is first entered
 //   cityUnloadAfter  seconds a city tile may stay loaded after it was last needed (default 20)
 import { detectDevice } from './gpu-device.js';
+import { $t } from '../i18n/index.js';
 
 export const QUALITY = {
   low: {
-    id: 'low', label: 'Düşük',
+    id: 'low', label: $t('Düşük'),
     pixelRatioMax: 1, shadows: false, shadowMapSize: 1024, shadowCascades: 1,
     terrainError: 2.5,      // multiplier on terrain screen-space error (higher = coarser)
     imageryMaxLevel: -2,    // drop the two finest imagery levels
@@ -24,7 +25,7 @@ export const QUALITY = {
     gpuBudgetMB: 1700, maxImageryTiles: 200, textureMaxSize: 2048, releaseImages: true, lazyCockpit: false,
   },
   medium: {
-    id: 'medium', label: 'Orta',
+    id: 'medium', label: $t('Orta'),
     pixelRatioMax: 1.25, shadows: true, shadowMapSize: 2048, shadowCascades: 1,
     terrainError: 1.6, imageryMaxLevel: -1,
     cityLodScale: 0.75, cityShadows: false, treeDensity: 0.6, treeDistance: 0.75,
@@ -33,7 +34,7 @@ export const QUALITY = {
     gpuBudgetMB: 2000, maxImageryTiles: 320, textureMaxSize: 4096, releaseImages: true, lazyCockpit: false,
   },
   high: {
-    id: 'high', label: 'Yüksek',
+    id: 'high', label: $t('Yüksek'),
     pixelRatioMax: 1.5, shadows: true, shadowMapSize: 4096, shadowCascades: 2,
     terrainError: 1, imageryMaxLevel: 0,
     cityLodScale: 1, cityShadows: true, treeDensity: 1, treeDistance: 1,

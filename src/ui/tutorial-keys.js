@@ -9,53 +9,54 @@
 // Flags: k.kb (keyboard: digit presets such as {9} exist), k.pad (gamepad), k.touch (on-screen controls).
 import { IS_MAC } from '../core/platform.js';
 import { pitchInverted } from '../core/settings.js';
+import { $t } from '../i18n/index.js';
 
 const KB = {
   thrUp: IS_MAC ? 'Shift' : 'X', thrDown: 'Z',
   pitchDown: 'W', pitchUp: 'S', rollLeft: 'A', rollRight: 'D', yawLeft: 'Q', yawRight: 'E',
-  gear: 'G', flapsDown: 'F', flapsUp: 'V', speedbrake: 'K', reverser: 'N', autopilot: 'O', brake: 'B / Boşluk',
+  gear: 'G', flapsDown: 'F', flapsUp: 'V', speedbrake: 'K', reverser: 'N', autopilot: 'O', brake: $t('B / Boşluk'),
   camera: 'C', view: 'T', help: 'F1', reset: 'R', pause: 'P', menu: 'Tab', preset: '9', presetMax: '0',
   // pairs shown as one chip group
   thr: IS_MAC ? 'Shift / Z' : 'X / Z', pitch: 'W / S', roll: 'A / D', yaw: 'Q / E', flaps: 'F / V', stick: 'W A S D',
 };
 const PAD = {
   thrUp: 'RT', thrDown: 'LT',
-  pitchDown: 'Sol çubuk ↑', pitchUp: 'Sol çubuk ↓', rollLeft: 'Sol çubuk ←', rollRight: 'Sol çubuk →',
+  pitchDown: $t('Sol çubuk ↑'), pitchUp: $t('Sol çubuk ↓'), rollLeft: $t('Sol çubuk ←'), rollRight: $t('Sol çubuk →'),
   yawLeft: 'LB', yawRight: 'RB', gear: 'D-pad ↑', flapsDown: 'B', flapsUp: 'X', speedbrake: 'D-pad ↓', reverser: 'L3',
   autopilot: 'D-pad ←', brake: 'A', camera: 'Y', view: 'R3', help: 'F1', reset: 'Back', pause: 'Start', menu: 'Tab',
   preset: null, presetMax: null,
-  thr: 'RT / LT', pitch: 'Sol çubuk ↕', roll: 'Sol çubuk ↔', yaw: 'LB / RB', flaps: 'B / X', stick: 'Sol çubuk',
+  thr: 'RT / LT', pitch: $t('Sol çubuk ↕'), roll: $t('Sol çubuk ↔'), yaw: 'LB / RB', flaps: 'B / X', stick: $t('Sol çubuk'),
 };
 // on-screen controls (labels as printed on the buttons of src/ui/touch.js)
 function touchLabels(cat) {
   const heli = cat === 'helicopter';
   return {
-    thrUp: heli ? 'Kolektif ▲' : 'Gaz ▲', thrDown: heli ? 'Kolektif ▼' : 'Gaz ▼',
-    pitchDown: 'Çubuk ↑', pitchUp: 'Çubuk ↓', rollLeft: 'Çubuk ←', rollRight: 'Çubuk →',
-    yawLeft: heli ? '◀ PEDAL' : 'Çubuk ←', yawRight: heli ? 'PEDAL ▶' : 'Çubuk →',
-    gear: 'TAKIM', flapsDown: 'FLAP ▼', flapsUp: 'FLAP ▲', speedbrake: 'H.FREN', reverser: 'REV', autopilot: heli ? 'ASKIDA TUT' : 'AP',
-    brake: 'FREN', camera: 'KAMERA', view: 'KOKPİT', help: '❚❚ → Kontroller', reset: '❚❚ → Yeniden başla', pause: '❚❚', menu: '❚❚ → Ana menü',
+    thrUp: heli ? $t('Kolektif ▲') : $t('Gaz ▲'), thrDown: heli ? $t('Kolektif ▼') : $t('Gaz ▼'),
+    pitchDown: $t('Çubuk ↑'), pitchUp: $t('Çubuk ↓'), rollLeft: $t('Çubuk ←'), rollRight: $t('Çubuk →'),
+    yawLeft: heli ? '◀ PEDAL' : $t('Çubuk ←'), yawRight: heli ? 'PEDAL ▶' : $t('Çubuk →'),
+    gear: $t('TAKIM'), flapsDown: 'FLAP ▼', flapsUp: 'FLAP ▲', speedbrake: $t('H.FREN'), reverser: 'REV', autopilot: heli ? $t('ASKIDA TUT') : 'AP',
+    brake: $t('FREN'), camera: $t('KAMERA'), view: $t('KOKPİT'), help: $t('❚❚ → Kontroller'), reset: $t('❚❚ → Yeniden başla'), pause: '❚❚', menu: $t('❚❚ → Ana menü'),
     preset: null, presetMax: null,
-    thr: heli ? 'Kolektif sürgüsü' : 'Gaz sürgüsü', pitch: 'Çubuk ↕', roll: 'Çubuk ↔', yaw: heli ? 'PEDAL' : 'Çubuk ↔', flaps: 'FLAP ▲ / FLAP ▼', stick: 'Sol çubuk',
+    thr: heli ? $t('Kolektif sürgüsü') : $t('Gaz sürgüsü'), pitch: $t('Çubuk ↕'), roll: $t('Çubuk ↔'), yaw: heli ? 'PEDAL' : $t('Çubuk ↔'), flaps: 'FLAP ▲ / FLAP ▼', stick: $t('Sol çubuk'),
   };
 }
 
 // gamepad phrases that are not "press the <button>" (sticks, triggers)
 const PAD_HOLD = {
-  thrUp: '{RT} tetiğini basılı tut', thrDown: '{LT} tetiğini basılı tut',
-  pitchUp: 'sol çubuğu geri çek', pitchDown: 'sol çubuğu ileri it', rollLeft: 'sol çubuğu sola it', rollRight: 'sol çubuğu sağa it',
-  pitch: 'sol çubuğu ileri / geri oynat', roll: 'sol çubuğu sağa / sola it', stick: 'sol çubuğu oynat',
+  thrUp: $t('{RT} tetiğini basılı tut'), thrDown: $t('{LT} tetiğini basılı tut'),
+  pitchUp: $t('sol çubuğu geri çek'), pitchDown: $t('sol çubuğu ileri it'), rollLeft: $t('sol çubuğu sola it'), rollRight: $t('sol çubuğu sağa it'),
+  pitch: $t('sol çubuğu ileri / geri oynat'), roll: $t('sol çubuğu sağa / sola it'), stick: $t('sol çubuğu oynat'),
 };
-const PAD_PRESS = { thrUp: '{RT} tetiğine bas', thrDown: '{LT} tetiğine bas' };
+const PAD_PRESS = { thrUp: $t('{RT} tetiğine bas'), thrDown: $t('{LT} tetiğine bas') };
 function touchHold(cat) {
-  const lever = cat === 'helicopter' ? 'kolektif sürgüsünü' : 'gaz sürgüsünü';
+  const lever = cat === 'helicopter' ? $t('kolektif sürgüsünü') : $t('gaz sürgüsünü');
   return {
-    thrUp: `${lever} yukarı it`, thrDown: `${lever} aşağı çek`,
-    pitchUp: 'sol çubuğu geri (aşağı) çek', pitchDown: 'sol çubuğu ileri (yukarı) it', rollLeft: 'sol çubuğu sola it', rollRight: 'sol çubuğu sağa it',
-    pitch: 'sol çubuğu ileri / geri oynat', roll: 'sol çubuğu sağa / sola it', stick: 'sol çubuğu oynat',
-    yawLeft: cat === 'helicopter' ? 'pedal şeridini sola kaydır' : 'yerde sol çubuğu sola it',
-    yawRight: cat === 'helicopter' ? 'pedal şeridini sağa kaydır' : 'yerde sol çubuğu sağa it',
-    yaw: cat === 'helicopter' ? 'pedal şeridini sola / sağa kaydır' : 'yerde sol çubuğu sola / sağa it',
+    thrUp: $t`${lever} yukarı it`, thrDown: $t`${lever} aşağı çek`,
+    pitchUp: $t('sol çubuğu geri (aşağı) çek'), pitchDown: $t('sol çubuğu ileri (yukarı) it'), rollLeft: $t('sol çubuğu sola it'), rollRight: $t('sol çubuğu sağa it'),
+    pitch: $t('sol çubuğu ileri / geri oynat'), roll: $t('sol çubuğu sağa / sola it'), stick: $t('sol çubuğu oynat'),
+    yawLeft: cat === 'helicopter' ? $t('pedal şeridini sola kaydır') : $t('yerde sol çubuğu sola it'),
+    yawRight: cat === 'helicopter' ? $t('pedal şeridini sağa kaydır') : $t('yerde sol çubuğu sağa it'),
+    yaw: cat === 'helicopter' ? $t('pedal şeridini sola / sağa kaydır') : $t('yerde sol çubuğu sola / sağa it'),
   };
 }
 
@@ -76,16 +77,16 @@ function build(device, cat) {
     /** "{X} tuşunu basılı tut" / "{RT} tetiğini basılı tut" / "sol çubuğu geri çek" / "gaz sürgüsünü yukarı it". */
     hold(a) {
       a = real(a);
-      if (touch) return HOLD[a] || `{${L[a] ?? a}} düğmesini basılı tut`;
-      if (pad) return PAD_HOLD[a] || `{${L[a]}} düğmesini basılı tut`;
-      return `${orList(L[a])} tuşunu basılı tut`;
+      if (touch) return HOLD[a] || $t`{${L[a] ?? a}} düğmesini basılı tut`;
+      if (pad) return PAD_HOLD[a] || $t`{${L[a]}} düğmesini basılı tut`;
+      return $t`${orList(L[a])} tuşunu basılı tut`;
     },
     /** "{G} tuşuna bas" / "{D-pad ↑} düğmesine bas" / "{TAKIM} düğmesine dokun". */
     press(a) {
       a = real(a);
-      if (touch) return HOLD[a] || `{${L[a] ?? a}} düğmesine dokun`;
-      if (pad) return PAD_PRESS[a] || PAD_HOLD[a] || `{${L[a]}} düğmesine bas`;
-      return `${orList(L[a])} tuşuna bas`;
+      if (touch) return HOLD[a] || $t`{${L[a] ?? a}} düğmesine dokun`;
+      if (pad) return PAD_PRESS[a] || PAD_HOLD[a] || $t`{${L[a]}} düğmesine bas`;
+      return $t`${orList(L[a])} tuşuna bas`;
     },
     /** Inline chip(s) for an action: "{X}" or "{B} / {Boşluk}". */
     chip: (a) => chipList(name(a)),
@@ -93,7 +94,7 @@ function build(device, cat) {
   return k;
 }
 // "B / Boşluk" → "{B} ya da {Boşluk}" in sentences (either key does it), "{B} / {Boşluk}" as a chip group
-const orList = (lbl) => String(lbl || '').split(/\s+\/\s+/).map((x) => `{${x}}`).join(' ya da ');
+const orList = (lbl) => String(lbl || '').split(/\s+\/\s+/).map((x) => `{${x}}`).join($t(' ya da '));
 const chipList = (lbl) => String(lbl || '').split(/\s+\/\s+/).map((x) => `{${x}}`).join(' / ');
 
 const SETS = new Map();
@@ -111,13 +112,13 @@ export function keySet(device, category = 'airliner') {
 export function essentialKeys(category, device, { rudder = false } = {}) {
   const k = keySet(device, category), l = k.label;
   if (category === 'helicopter') {
-    return [[l('thr'), 'Kolektif ↑ ↓'], [l('pitch'), 'Cyclic ↑ ↓'], [l('roll'), 'Cyclic ← →'],
-      [l('yaw'), 'Pedal'], [l('autopilot'), 'Askıda tut'], [l('camera'), 'Kamera']];
+    return [[l('thr'), $t('Kolektif ↑ ↓')], [l('pitch'), 'Cyclic ↑ ↓'], [l('roll'), 'Cyclic ← →'],
+      [l('yaw'), $t('Pedal')], [l('autopilot'), $t('Askıda tut')], [l('camera'), $t('Kamera')]];
   }
   if (category === 'fighter') {
-    return [[l('thr'), k.touch ? 'Gaz · MIL’i geçince art yakıcı' : k.pad ? 'Gaz · 2. çekiş: art yakıcı' : 'Gaz · 2. basış: art yakıcı'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'],
-      [l('gear'), 'İniş takımı'], [l('speedbrake'), 'Hava freni'], [l('camera'), 'Kamera']];
+    return [[l('thr'), k.touch ? $t('Gaz · MIL’i geçince art yakıcı') : k.pad ? $t('Gaz · 2. çekiş: art yakıcı') : $t('Gaz · 2. basış: art yakıcı')], [l('pitch'), $t('Burun ↓ / ↑')], [l('roll'), $t('Yatış')],
+      [l('gear'), $t('İniş takımı')], [l('speedbrake'), $t('Hava freni')], [l('camera'), $t('Kamera')]];
   }
-  return [[l('thr'), k.touch ? 'Gaz · IDLE altı: ters itki' : 'Gaz ↑ / ↓'], [l('pitch'), 'Burun ↓ / ↑'], [l('roll'), 'Yatış'], ...(rudder && !k.touch ? [[l('yaw'), 'Dümen']] : []),
-    [l('gear'), 'İniş takımı'], [l('flaps'), 'Flap ↓ / ↑'], [l('autopilot'), 'Otopilot']];
+  return [[l('thr'), k.touch ? $t('Gaz · IDLE altı: ters itki') : $t('Gaz ↑ / ↓')], [l('pitch'), $t('Burun ↓ / ↑')], [l('roll'), $t('Yatış')], ...(rudder && !k.touch ? [[l('yaw'), $t('Dümen')]] : []),
+    [l('gear'), $t('İniş takımı')], [l('flaps'), $t('Flap ↓ / ↑')], [l('autopilot'), $t('Otopilot')]];
 }

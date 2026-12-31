@@ -18,21 +18,22 @@ import { enterFullscreen } from './touch.js';
 import { rememberMap } from '../maps/index.js';
 import { mountStreakStrip } from '../retention/menu-strip.js';   // retention hook: daily streak + badges, next daily countdown
 import '../retention/install.js';   // retention hook: keeps Chrome's install prompt (beforeinstallprompt) from page load for a good moment
+import { $t, LANG, LOCALE, tr } from '../i18n/index.js';
 
 const STORE_KEY = 'gokyuzu-sf.menu';
 
 // ---------- controls summary from the live key bindings (src/flight/input.js), per aircraft category ----------
-const SHORT = [
-  [/^Burun/i, 'Burun'], [/^Cyclic ileri/i, 'Cyclic ileri / geri'], [/^Cyclic sola/i, 'Cyclic yan'], [/yatış/i, 'Yatış'],
-  [/^Pedal/i, 'Pedal'], [/^Dümen/i, 'Dümen'], [/^Kolektif artır/i, 'Kolektif'], [/^Gaz artır/i, 'Gaz'],
-  [/^Art yakıcı/i, 'Art yakıcı'], [/^İniş takımı/i, 'İniş takımı'], [/^Flap/i, 'Flap'], [/^(Askıda tut|Olduğu yerde asılı)/i, 'Askıda tut'],
-  [/^Otopilot(?! açıkken)/i, 'Otopilot'], [/^Kamera/i, 'Kamera'], [/^Kokpit/i, 'Kokpit'], [/^Arkaya bak/i, 'Arkaya bak'],
-  [/^Duraklat/i, 'Duraklat'], [/^Yardım/i, 'Tüm kontroller'],
+const SHORT = [      // (the labels are in the page's language)
+  [/^(Burun|Nose)/i, $t('Burun')], [/^Cyclic (ileri|forward)/i, $t('Cyclic ileri / geri')], [/^Cyclic (sola|left)/i, $t('Cyclic yan')], [/yatış|^Bank/i, $t('Yatış')],
+  [/^Pedal/i, $t('Pedal')], [/^(Dümen|Rudder)/i, $t('Dümen')], [/^(Kolektif artır|Collective up)/i, $t('Kolektif')], [/^(Gaz artır|Throttle up)/i, $t('Gaz')],
+  [/^(Art yakıcı|Afterburner)/i, $t('Art yakıcı')], [/^(İniş takımı|Lower \/ raise the landing gear)/i, $t('İniş takımı')], [/^Flap/i, $t('Flap')], [/^(Askıda tut|Olduğu yerde asılı|Hover hold)/i, $t('Askıda tut')],
+  [/^(Otopilot(?! açıkken)|Autopilot)/i, $t('Otopilot')], [/^(Kamera|Change camera)/i, $t('Kamera')], [/^(Kokpit|Cockpit)/i, $t('Kokpit')], [/^(Arkaya bak|Look back)/i, $t('Arkaya bak')],
+  [/^(Duraklat|Pause)/i, $t('Duraklat')], [/^(Yardım|Help)/i, $t('Tüm kontroller')],
 ];
 const PRIORITY = {
-  airliner: ['Burun', 'Yatış', 'Dümen', 'Gaz', 'İniş takımı', 'Flap', 'Otopilot', 'Kamera', 'Kokpit', 'Tüm kontroller'],
-  fighter: ['Burun', 'Yatış', 'Dümen', 'Gaz', 'Art yakıcı', 'İniş takımı', 'Kamera', 'Kokpit', 'Duraklat', 'Tüm kontroller'],
-  helicopter: ['Cyclic ileri / geri', 'Cyclic yan', 'Pedal', 'Kolektif', 'Askıda tut', 'Kamera', 'Kokpit', 'Arkaya bak', 'Duraklat', 'Tüm kontroller'],
+  airliner: [$t('Burun'), $t('Yatış'), $t('Dümen'), $t('Gaz'), $t('İniş takımı'), $t('Flap'), $t('Otopilot'), $t('Kamera'), $t('Kokpit'), $t('Tüm kontroller')],
+  fighter: [$t('Burun'), $t('Yatış'), $t('Dümen'), $t('Gaz'), $t('Art yakıcı'), $t('İniş takımı'), $t('Kamera'), $t('Kokpit'), $t('Duraklat'), $t('Tüm kontroller')],
+  helicopter: [$t('Cyclic ileri / geri'), $t('Cyclic yan'), $t('Pedal'), $t('Kolektif'), $t('Askıda tut'), $t('Kamera'), $t('Kokpit'), $t('Arkaya bak'), $t('Duraklat'), $t('Tüm kontroller')],
 };
 let inputModPromise = null;
 const bindingRows = new Map();          // category → [[keys, label], …] | null
@@ -52,8 +53,8 @@ function controlRows(category) {
         const hit = SHORT.find(([re]) => re.test(label));
         if (!hit || found.has(hit[1])) continue;
         let keys = String(b.keys || '').split('·')[0].trim();
-        if (hit[1] === 'Art yakıcı') keys = MENU_CONTROLS.fighter.find((r) => r[1] === hit[1])[0];   // (the throttle key of the platform)
-        if (hit[1] === 'Tüm kontroller') keys = keys.split('/')[0].trim();
+        if (hit[1] === $t('Art yakıcı')) keys = MENU_CONTROLS.fighter.find((r) => r[1] === hit[1])[0];   // (the throttle key of the platform)
+        if (hit[1] === $t('Tüm kontroller')) keys = keys.split('/')[0].trim();
         found.set(hit[1], [keys, hit[1]]);
       }
       rows = (PRIORITY[category] || PRIORITY.airliner).map((k) => found.get(k)).filter(Boolean);
@@ -585,7 +586,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           for (const [id, e] of Object.entries(j || {})) {
             if (!e || !/^[a-z0-9_-]+$/i.test(id) || typeof e.name !== 'string') continue;
             const sw = Array.isArray(e.swatch) && e.swatch.length === 2 && e.swatch.every((c) => COLOR.test(c)) ? e.swatch : ['#202226', '#8a9096'];
-            out.push({ id, name: e.name.slice(0, 24), swatch: sw, default: e.default === true });
+            out.push({ id, name: tr(e.name).slice(0, 24), swatch: sw, default: e.default === true });
           }
           liveryLists.set(a.id, out);
           if (!closed) { const i = list.indexOf(a); if (i >= 0) cardThumb(i); }
@@ -609,9 +610,9 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     let wanted = '', flyThen = false;   // the map on its way, and that "Uç" waits for it
 
     const root = el('div', touch ? 'gkm gkm-touch' : 'gkm', container);
-    root.setAttribute('lang', 'tr');
+    root.setAttribute('lang', LANG);
     root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-label', 'İrtifa ana menü');
+    root.setAttribute('aria-label', $t('İrtifa ana menü'));
     const sky = el('div', 'gkm-sky', root);
     el('div', 'gkm-stars', root);
     const scene = el('div', 'gkm-scene', root);
@@ -628,7 +629,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const topBar = el('header', 'gkm-top', ui);
     const brand = el('div', 'gkm-brand', topBar);
     el('h1', null, brand, 'İrtifa');
-    const sub = el('div', 'gkm-sub', brand, mapInfo ? mapInfo.title : 'San Francisco Körfezi');
+    const sub = el('div', 'gkm-sub', brand, mapInfo ? mapInfo.title : $t('San Francisco Körfezi'));
     const topR = el('div', 'gkm-top-r', topBar);
     const duelBtn = el('button', 'gkm-duel', topR);
     duelBtn.type = 'button';
@@ -640,7 +641,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen || duelComing) return;
       // (its code may take seconds on a bad connection: the menu goes on meanwhile, and whatever window is open by then stays alone)
       duelComing = true; let opened = false, failed = false;
-      const wait = setTimeout(() => { duelText.textContent = 'Yükleniyor…'; }, 300);
+      const wait = setTimeout(() => { duelText.textContent = $t('Yükleniyor…'); }, 300);
       try {
         const { chooseMatch } = await loadCode(() => import('../duel/lobby.js'));
         clearTimeout(wait); duelText.textContent = 'Dogfight';
@@ -659,7 +660,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         resolve(result);
       } catch (e) {
         console.warn('[duel] menu',e);
-        failed = true; duelText.textContent = 'Tekrar dene';
+        failed = true; duelText.textContent = $t('Tekrar dene');
       } finally {
         clearTimeout(wait); duelComing = false; if (!failed) duelText.textContent = 'Dogfight';
         if (opened) { shared.modalOpen = false; if (!closed) duelBtn.focus({preventScroll:true}); }
@@ -668,15 +669,15 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const ctrlBtn = el('button', 'gkm-ctrl-btn', topR);
     ctrlBtn.type = 'button';
     ctrlBtn.setAttribute('aria-expanded', 'false');
-    ctrlBtn.append('Kontroller');
+    ctrlBtn.append($t('Kontroller'));
     el('kbd', null, ctrlBtn, 'F1');
     const setBtn = el('button', 'gkm-prefs', topR);
-    setBtn.setAttribute('aria-label', 'Ayarlar');
+    setBtn.setAttribute('aria-label', $t('Ayarlar'));
     setBtn.type = 'button';
     setBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
-    setBtn.append('Ayarlar');
-    const credBtn = el('button', 'gkm-about', topR, 'Künye');
-    credBtn.setAttribute('aria-label', 'Künye');
+    setBtn.append($t('Ayarlar'));
+    const credBtn = el('button', 'gkm-about', topR, $t('Künye'));
+    credBtn.setAttribute('aria-label', $t('Künye'));
     credBtn.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-8v.25"/></svg>');
     credBtn.type = 'button';
     setBtn.addEventListener('click', () => openSettings(container));
@@ -687,14 +688,14 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     ctrl.hidden = true;
     ctrl.id = 'gkm-ctrl';
     ctrlBtn.setAttribute('aria-controls', ctrl.id);
-    el('div', 'gkm-h', ctrl, 'Temel kontroller');
+    el('div', 'gkm-h', ctrl, $t('Temel kontroller'));
     const ctrlGrid = el('div', 'gkm-ctrl-grid', ctrl);
     const keysRow = el('div', 'gkm-keys', ctrl);
     const hint = (keys, label) => { const s = el('span', null, keysRow); for (const k of keys) el('kbd', null, s, k); s.append(label); };
-    hint(['←', '→'], 'uçak');
-    hint(['↑', '↓'], 'başlangıç noktası');
-    hint(['1', '…', String(list.length)], 'hızlı seçim');
-    hint(['Enter'], 'uç');
+    hint(['←', '→'], $t('uçak'));
+    hint(['↑', '↓'], $t('başlangıç noktası'));
+    hint(['1', '…', String(list.length)], $t('hızlı seçim'));
+    hint(['Enter'], $t('uç'));
     function showControls(on) {
       ctrl.hidden = !on;
       ctrlBtn.setAttribute('aria-expanded', String(on));
@@ -708,12 +709,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const heroText = el('div', 'gkm-hero', main);
     const cardsWrap = el('div', 'gkm-cards', main);
     const ch = el('div', 'gkm-cards-h', cardsWrap);
-    el('div', 'gkm-h', ch, 'Uçak seç');
-    el('div', 'gkm-h gkm-n', ch, `${list.length} uçak`);
+    el('div', 'gkm-h', ch, $t('Uçak seç'));
+    el('div', 'gkm-h gkm-n', ch, $t`${list.length} uçak`);
     const row = el('div', 'gkm-row', cardsWrap);
     row.style.setProperty('--fleet-cols', String(Math.max(3, Math.ceil(list.length / 2))));
     row.setAttribute('role', 'radiogroup');
-    row.setAttribute('aria-label', 'Uçak');
+    row.setAttribute('aria-label', $t('Uçak'));
     const cards = list.map((a, i) => {
       const cat = a.category || 'airliner';
       const b = el('button', 'gkm-card', row);
@@ -754,9 +755,9 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const foot = strip;   // (missions-menu.js puts its entry buttons here on every screen)
 
     const credit = el('div', 'gkm-credit', ui, '');
-    const creditText = () => { credit.textContent = `${(mapInfo && mapInfo.creditsLine) || CREDITS_LINE} · Ticari olmayan hayran projesi`; };
+    const creditText = () => { credit.textContent = $t`${(mapInfo && mapInfo.creditsLine) || CREDITS_LINE} · Ticari olmayan hayran projesi`; };
     creditText();
-    credit.title = 'Künye';
+    credit.title = $t('Künye');
     credit.addEventListener('click', () => openCredits(container, mapInfo));
 
     // ---- right panel: map choice · map preview, the chosen start, day / night · start list · "Uç"
@@ -765,7 +766,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const seg = maps && el('div', 'gkm-maps', top);
     if (seg) {
       seg.setAttribute('role', 'radiogroup');
-      seg.setAttribute('aria-label', 'Harita');
+      seg.setAttribute('aria-label', $t('Harita'));
       for (const m of maps.list) { const b = el('button', null, seg, m.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.onclick = () => switchMap(m.id); }
       seg.addEventListener('keydown', (e) => {   // radio-group arrows (the menu's own arrow keys stay outside the group)
         if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
@@ -804,14 +805,14 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     let spawnMap = makeStartMap();
     sideMap.appendChild(spawnMap.el);
     const pick = el('div', 'gkm-pick', sideMap);
-    el('div', 'gkm-h', pick, 'Başlangıç noktası');
+    el('div', 'gkm-h', pick, $t('Başlangıç noktası'));
     const selLabel = el('div', 'gkm-sel', pick, '');
     const selDetail = el('div', 'gkm-sel-d', pick, '');   // heading · where (desktop: under the map)
     // time of day (free flight): "Gece" starts the world with the night look (src/world-sf/environment.js night)
     const tod = el('div', 'gkm-tod', sideMap);
     tod.setAttribute('role', 'radiogroup');
-    tod.setAttribute('aria-label', 'Günün saati');
-    const todBtns = [['day', 'Gündüz', SUN_ICON], ['night', 'Gece', MOON_ICON]].map(([id, label, icon]) => {
+    tod.setAttribute('aria-label', $t('Günün saati'));
+    const todBtns = [['day', $t('Gündüz'), SUN_ICON], ['night', $t('Gece'), MOON_ICON]].map(([id, label, icon]) => {
       const b = el('button', null, tod);
       b.type = 'button';
       b.setAttribute('role', 'radio');
@@ -881,26 +882,26 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const settingOf = (id) => (settings.has(id) ? settings.get(id).value : undefined);
     // fuel: "Gerçekçi" burns it (default), "Sınırsız" holds the tank where it starts (src/sim/view.js setUnlimitedFuel)
     const urlFuel = new URLSearchParams(location.search).get('fuel');
-    addSetting({ id: 'fuel', label: 'Yakıt', icon: FUEL_ICON, value: urlFuel === 'unlimited' || urlFuel === 'real' ? urlFuel : storageGet(`${STORE_KEY}.fuel`) || 'real',
-      options: [{ id: 'real', label: 'Gerçekçi', title: 'Yakıt uçtukça azalır, biterse motor durur' },
-        { id: 'unlimited', label: 'Sınırsız', title: 'Yakıt bitmez, düşük yakıt uyarısı yanmaz (görevler her zaman gerçekçi)' }] });
+    addSetting({ id: 'fuel', label: $t('Yakıt'), icon: FUEL_ICON, value: urlFuel === 'unlimited' || urlFuel === 'real' ? urlFuel : storageGet(`${STORE_KEY}.fuel`) || 'real',
+      options: [{ id: 'real', label: $t('Gerçekçi'), title: $t('Yakıt uçtukça azalır, biterse motor durur') },
+        { id: 'unlimited', label: $t('Sınırsız'), title: $t('Yakıt bitmez, düşük yakıt uyarısı yanmaz (görevler her zaman gerçekçi)') }] });
     // flares (fighters; the akrobasi line's game side reads choice.flares, ?flares= and gokyuzu-sf.menu.flares)
     const urlFlares = new URLSearchParams(location.search).get('flares');
-    addSetting({ id: 'flares', label: 'Flare', icon: FLARE_ICON, show: hasFlares,
+    addSetting({ id: 'flares', label: $t('Flare'), icon: FLARE_ICON, show: hasFlares,
       value: urlFlares === 'limited' || urlFlares === 'unlimited' ? urlFlares : storageGet(`${STORE_KEY}.flares`) || 'limited',
-      note: 'Sınırlı: 10 hak, ilk atıştan 2 dk sonra dolar · Sınırsız: basılı tuttukça atar',
-      options: [{ id: 'limited', label: 'Sınırlı', title: 'Havada Boşluk: flare · 10 hak, ilk atıştan 2 dakika sonra hepsi dolar' },
-        { id: 'unlimited', label: 'Sınırsız', title: 'Havada Boşluk: basılı tuttukça salvo atar' }] });
+      note: $t('Sınırlı: 10 hak, ilk atıştan 2 dk sonra dolar · Sınırsız: basılı tuttukça atar'),
+      options: [{ id: 'limited', label: $t('Sınırlı'), title: $t('Havada Boşluk: flare · 10 hak, ilk atıştan 2 dakika sonra hepsi dolar') },
+        { id: 'unlimited', label: $t('Sınırsız'), title: $t('Havada Boşluk: basılı tuttukça salvo atar') }] });
     const listBox = el('div', 'gkm-list', sideBody);
-    el('div', 'gkm-h', listBox, 'Başlangıç listesi');
+    el('div', 'gkm-h', listBox, $t('Başlangıç listesi'));
     function fieldPicker(arrival) {
       const fieldBox = el('div', arrival ? 'gkm-world-dest' : 'gkm-world-input', listBox);
-      const caption = el('div', 'gkm-h', fieldBox, arrival ? 'Varış' : 'Kalkış');
+      const caption = el('div', 'gkm-h', fieldBox, arrival ? $t('Varış') : $t('Kalkış', 'departure'));
       caption.style.margin = '0 0 3px';
       const search = el('input', null, fieldBox);
       search.type = 'search'; search.maxLength = 64; search.autocomplete = 'off';
-      search.placeholder = arrival ? 'Varış meydanı (isteğe bağlı)' : 'Kalkış meydanı';
-      search.setAttribute('aria-label', arrival ? 'Varış meydanı ara' : 'Kalkış meydanı ara');
+      search.placeholder = arrival ? $t('Varış meydanı (isteğe bağlı)') : $t('Kalkış meydanı');
+      search.setAttribute('aria-label', arrival ? $t('Varış meydanı ara') : $t('Kalkış meydanı ara'));
       const warning=el('small',null,fieldBox);
       warning.style.color='#ffbf87';
       const results = el('div', 'gkm-world-results', fieldBox);
@@ -922,8 +923,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         search.disabled = false;
         if (arrival && f) {
           const {x,z}=mapInfo.runways.airports[1].center;
-          caption.textContent='Varış · '+Math.round(Math.hypot(x,z)/1000).toLocaleString('tr-TR')+' km';
-        } else caption.textContent=arrival ? 'Varış' : 'Kalkış';
+          caption.textContent=$t('Varış · ')+Math.round(Math.hypot(x,z)/1000).toLocaleString(LOCALE)+' km';
+        } else caption.textContent=arrival ? $t('Varış') : $t('Kalkış', 'departure');
       }
       search.addEventListener('focus', () => search.select());
       fieldBox.addEventListener('focusout', e => {
@@ -939,7 +940,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
             const { searchAirports } = await loadCode(() => import('../maps/world/catalog.js'));
             const hits = await searchAirports(q);
             if (closed || request !== fieldRequest) return;
-            if (!hits.length) el('span', null, results, 'Meydan bulunamadı');
+            if (!hits.length) el('span', null, results, $t('Meydan bulunamadı'));
             for (const f of hits) {
               if(arrival && f.id===mapInfo?.field?.id) continue;
               const b = el('button', null, results, f.codes + ' · ' + f.name);
@@ -947,7 +948,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
               b.onmousedown = e => e.preventDefault();
               b.onclick = () => chooseField(f.id,arrival);
             }
-          } catch { if (request === fieldRequest) el('span', null, results, 'Arama yapılamadı. Tekrar dene.'); }
+          } catch { if (request === fieldRequest) el('span', null, results, $t('Arama yapılamadı. Tekrar dene.')); }
         }, 170);
       });
       fieldBox.addEventListener('keydown', e => {
@@ -988,18 +989,18 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         if (flyThen) fly();
       } catch {
         if (closed || n !== switching) return;
-        wanted = ''; flyThen = false; flyText.textContent = 'Uç';
+        wanted = ''; flyThen = false; flyText.textContent = $t('Uç');
         setAirportLabel();
-        el('span', null, results, arrival ? 'Bu meydan için iniş pisti bulunamadı. Başka bir meydan seç.' : 'Meydan yüklenemedi. Tekrar dene.');
+        el('span', null, results, arrival ? $t('Bu meydan için iniş pisti bulunamadı. Başka bir meydan seç.') : $t('Meydan yüklenemedi. Tekrar dene.'));
       }
     }
     setAirportLabel();
     const compactStart = el('select', 'gkm-region-start', listBox);
-    compactStart.setAttribute('aria-label', 'Başlangıç noktası');
+    compactStart.setAttribute('aria-label', $t('Başlangıç noktası'));
     compactStart.addEventListener('change', () => selectSpawn(compactStart.value, true));
     const spWrap = el('div', 'gkm-spawns', listBox);
     spWrap.setAttribute('role', 'radiogroup');
-    spWrap.setAttribute('aria-label', 'Başlangıç noktası');
+    spWrap.setAttribute('aria-label', $t('Başlangıç noktası'));
     const spawnButtons = new Map();
     const order = [];
     let listedCity;
@@ -1017,12 +1018,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       for (const g of groupSpawns(visible)) {
         const grp = el('div', 'gkm-group', spWrap);
         const gh = el('div', 'gkm-group-h', grp);
-        if (g.key === 'AIR') el('span', null, gh, 'Havada başla');
+        if (g.key === 'AIR') el('span', null, gh, $t('Havada başla'));
         else {
           const apt = AIRPORTS[g.key];
-          el('span', null, gh, apt ? apt.name : g.key);
+          el('span', null, gh, apt ? tr(apt.name) : g.key);
           el('span', 'gkm-code', gh, apt ? apt.code : g.key);
-          if (g.key === 'KNGZ') el('span', 'gkm-mil', gh, 'Askeri');
+          if (g.key === 'KNGZ') el('span', 'gkm-mil', gh, $t('Askeri'));
         }
         for (const s of g.items) {
           if (listedCity) compactStart.add(new Option(s.name, s.id));
@@ -1036,7 +1037,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           const lab = spawnLabel(s);
           const t = el('span', null, txt);
           el('span', 'gkm-sp-t', t, lab.title);
-          const rec = el('span', 'gkm-sp-rec', t, 'Önerilen');
+          const rec = el('span', 'gkm-sp-rec', t, $t('Önerilen'));
           rec.style.display = 'none';
           const deg = Math.round(((((s.heading || 0) * 180 / Math.PI) % 360) + 360) % 360);
           const sm = el('small', null, txt);
@@ -1059,12 +1060,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const flyWrap = el('div', 'gkm-fly-wrap', side);
     const flyBtn = el('button', 'gkm-fly', flyWrap);
     flyBtn.type = 'button';
-    const flyText = el('span', 'gkm-fly-t', flyBtn, 'Uç');
+    const flyText = el('span', 'gkm-fly-t', flyBtn, $t('Uç'));
     const fk = el('span', 'gkm-fly-k', flyBtn);
     el('kbd', null, fk, 'Enter');
     fk.insertAdjacentHTML('beforeend', ARROW_ICON);
     flyBtn.addEventListener('click', fly);
-    if (touch) el('div', 'gkm-touch-note', side, 'Uçuş yatay ekranda: telefonu yan çevir');
+    if (touch) el('div', 'gkm-touch-note', side, $t('Uçuş yatay ekranda: telefonu yan çevir'));
 
     // ---------- time of day ----------
     // The choice is kept across maps. Only maps with a night light bake support it.
@@ -1119,12 +1120,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     function renderPaint(a) {
       const row = el('div', 'gkm-paint', heroText);
-      el('span', 'gkm-h', row, 'Boya');
+      el('span', 'gkm-h', row, $t('Boya'));
       const group = el('div', 'gkm-paint', row);
       group.style.margin = '0';
       group.setAttribute('role', 'radiogroup');
-      group.setAttribute('aria-label', 'Boya');
-      const opts = [{ id: '', name: 'Standart', swatch: ['#8a9096', '#5d6369'] }, ...liveriesOf(a)];
+      group.setAttribute('aria-label', $t('Boya'));
+      const opts = [{ id: '', name: $t('Standart'), swatch: ['#8a9096', '#5d6369'] }, ...liveriesOf(a)];
       const btns = opts.map((o) => {
         const b = el('button', null, group);
         b.type = 'button';
@@ -1165,9 +1166,9 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // a display livery (SoloTürk, Türk Yıldızları): smoke and flares instead of Kokpit / Duraklat (10 rows at most)
     function withDisplay(rows, a) {
       if (!a || a.category !== 'fighter' || !liveryFor(a)) return rows;
-      const out = rows.filter((r) => r[1] !== 'Kokpit' && r[1] !== 'Duraklat');
-      const at = out.findIndex((r) => r[1] === 'Tüm kontroller');
-      out.splice(at < 0 ? out.length : at, 0, ['N', 'Gösteri dumanı'], ['Boşluk', 'Flare (havada)']);
+      const out = rows.filter((r) => r[1] !== $t('Kokpit') && r[1] !== $t('Duraklat'));
+      const at = out.findIndex((r) => r[1] === $t('Tüm kontroller'));
+      out.splice(at < 0 ? out.length : at, 0, ['N', $t('Gösteri dumanı')], [$t('Boşluk'), $t('Flare (havada)')]);
       return out;
     }
     function renderControls() {
@@ -1212,15 +1213,15 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       selDetail.textContent = '';
       if (s) {
         el('i', null, selDetail, `${String(Math.round(((((s.heading || 0) * 180 / Math.PI) % 360) + 360) % 360)).padStart(3, '0')}°`);
-        const where = [s.gate ? (mapInfo?.arrival ? 'Yer hizmetleri ve taksi' : '') : apt ? apt.name : s.airborne ? 'Havada başla' : s.airport, lab.detail].filter(Boolean).join(' · ');
+        const where = [s.gate ? (mapInfo?.arrival ? $t('Yer hizmetleri ve taksi') : '') : apt ? tr(apt.name) : s.airborne ? $t('Havada başla') : s.airport, lab.detail].filter(Boolean).join(' · ');
         selDetail.append(` · ${where}`);
       }
       if (mapId==='world') {
         destination=s?.final ? '' : mapInfo?.arrival?.id || '';
-        arrivalPicker.warning.textContent=s?.final && mapInfo?.arrival ? 'Son yaklaşma, kalkış meydanında başlar. Varış rotası devre dışı.' :
+        arrivalPicker.warning.textContent=s?.final && mapInfo?.arrival ? $t('Son yaklaşma, kalkış meydanında başlar. Varış rotası devre dışı.') :
           mapInfo.module?.routeWarning?.(mapInfo.runways,a,s,settingOf('fuel')==='unlimited')||'';
         arrivalPicker.search.disabled=!!s?.final;
-        arrivalPicker.search.title=s?.final ? 'Kalkış meydanının son yaklaşmasındasın' :
+        arrivalPicker.search.title=s?.final ? $t('Kalkış meydanının son yaklaşmasındasın') :
           mapInfo?.arrival ? (mapInfo.arrival.icao||mapInfo.arrival.id)+' · '+mapInfo.arrival.name : '';
       } else if (s?.final || destination === s?.city) destination = '';
       compactStart.value = spawnId;
@@ -1228,7 +1229,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       spawnMap.setSelected(spawnId, destination);
       const info = a ? AIRCRAFT_INFO[a.id] : null;
       const liv = liveriesOf(a).find((l) => l.id === liveryFor(a)) || null;
-      flyBtn.setAttribute('aria-label', a ? `Uç: ${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${apt.short} ` : ''}${lab.title}${night ? ' · gece' : ''}${settingOf('fuel') === 'unlimited' ? ' · sınırsız yakıt' : ''}` : 'Uç');
+      flyBtn.setAttribute('aria-label', a ? $t`Uç: ${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${tr(apt.short)} ` : ''}${lab.title}${night ? $t(' · gece') : ''}${settingOf('fuel') === 'unlimited' ? $t(' · sınırsız yakıt') : ''}` : $t('Uç'));
     }
 
     // The phone carousel snaps at card starts. Move only this strip, keeping
@@ -1300,7 +1301,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       preview.hidden = !switchingWorld;
       if (switchingWorld) {
         preview.style.backgroundImage = '';
-        preview.textContent = 'Harita hazırlanıyor…';
+        preview.textContent = $t('Harita hazırlanıyor…');
         const code = maps.list.find(m=>m.id==='world')?.field?.id || new URLSearchParams(location.search).get('from')?.toUpperCase() || 'LTFM';
         const image = code==='KSFO'?'bay-map':code==='LTFM'?'ist-map':null;
         if (image) loadBayMap(image).then(card=>{
@@ -1313,7 +1314,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function switchMap(id) {
       if (closed || !maps || id === (wanted || mapId)) return;
       const n = ++switching;
-      wanted = id === mapId ? '' : id; flyThen = false; flyText.textContent = 'Uç';
+      wanted = id === mapId ? '' : id; flyThen = false; flyText.textContent = $t('Uç');
       refreshMaps();
       if (!wanted) return;
       maps.load(id).then((d) => {
@@ -1334,7 +1335,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         requestAnimationFrame(() => showSpawn(false));
         mountMissionsFor(id);
         if (flyThen) fly();
-      }).catch((e) => { console.warn('[menu] map', id, e); if (n === switching && !closed) { wanted = ''; flyThen = false; refreshMaps(); sub.textContent = 'Harita yüklenemedi, sayfayı yenile'; flyText.textContent = 'Harita gelmedi'; setTimeout(() => { if (n === switching) flyText.textContent = 'Uç'; }, 4000); } });   // (the line under the name is not there on narrow phones)
+      }).catch((e) => { console.warn('[menu] map', id, e); if (n === switching && !closed) { wanted = ''; flyThen = false; refreshMaps(); sub.textContent = $t('Harita yüklenemedi, sayfayı yenile'); flyText.textContent = $t('Harita gelmedi'); setTimeout(() => { if (n === switching) flyText.textContent = $t('Uç'); }, 4000); } });   // (the line under the name is not there on narrow phones)
     }
     refreshMaps();
 
@@ -1343,7 +1344,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const a = currentAircraft();
       if (!a) return;
       if (flyBtn.disabled) return;
-      if (wanted) { flyThen = true; flyText.textContent = 'Harita geliyor'; if (touch) enterFullscreen(); return; }
+      if (wanted) { flyThen = true; flyText.textContent = $t('Harita geliyor'); if (touch) enterFullscreen(); return; }
       closed = true;
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap

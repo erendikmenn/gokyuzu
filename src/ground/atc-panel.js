@@ -1,5 +1,6 @@
 import { el } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
+import { $t, LANG } from '../i18n/index.js';
 
 export const ATC_KEY='F9';
 // Keep the gear and route cues in the same space when the call times out.
@@ -62,6 +63,9 @@ html:not(.gk-touch) .gka-col${guidance} { top:max(105px,124px * var(--ps),var(--
 `;
 const write=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
 
+/** The hint names the B key; brakeKey() says what brakes on this device. */
+export const brakeHint=(hint,brakeKey)=>hint?.replace(/^B(?= ile )/,()=>brakeKey()).replace(/(with )B(?=\.)/,(all,w)=>w+brakeKey());
+
 // Share one status region between the flight HUD and the open taxi panel.
 export function flightCaption(brakeKey) {
   const box=el('div','gk-flight-atc');
@@ -69,7 +73,7 @@ export function flightCaption(brakeKey) {
   box.setAttribute('role','status');
   const role=el('b','',box),line=el('span','',box),hint=el('small','',box);
   line.lang='en';
-  hint.lang='tr';
+  hint.lang=LANG;
   function show(row){
     box.hidden=!row;
     box.classList.toggle('on',!!row);
@@ -77,7 +81,7 @@ export function flightCaption(brakeKey) {
     write(role,row.role.toUpperCase());
     write(line,row.line);
     // Change the local key hint without altering the recorded radio call.
-    write(hint,brakeKey ? row.hint?.replace(/^B(?= ile )/,brakeKey) : row.hint);
+    write(hint,brakeKey ? brakeHint(row.hint,brakeKey) : row.hint);
   }
   return {box,show};
 }
@@ -86,7 +90,7 @@ export function createATCStrip(card,act) {
   injectCSS('ground-atc',CSS);
   const box=el('div','gk-atc',card);
   box.hidden=true;
-  box.title='Oyun için sadeleştirilmiş yer ve kule konuşmaları';
+  box.title=$t('Oyun için sadeleştirilmiş yer ve kule konuşmaları');
   const head=el('header','',box),role=el('span','',head);
   const channel=el('span','channel',head);
   const text=el('p','',box);
@@ -114,18 +118,18 @@ export function createATCStrip(card,act) {
     else send.setAttribute('aria-keyshortcuts',ATC_KEY);
     if(!a)return false;
     const {stage}=a;
-    write(channel,a.cleared?'Teyit edildi':stage==='reply'?'Teyit bekliyor':stage==='idle'?'Çağrı hazır':'Bekle');
-    const station=a.role==='Tower'?'KULE':'YER';
+    write(channel,a.cleared?$t('Teyit edildi'):stage==='reply'?$t('Teyit bekliyor'):stage==='idle'?$t('Çağrı hazır'):$t('Bekle'));
+    const station=a.role==='Tower'?$t('KULE'):$t('YER');
     const pilot=stage==='calling'||stage==='reading'||a.cleared;
     const caption=stage==='standby'?'Ground crew on interphone.':
       stage==='idle'||stage==='calling'?a.request:pilot?a.readback:a.instruction;
-    write(role,pilot?'PİLOT':stage==='idle'?'PİLOT → '+station:stage==='standby'?'YER EKİBİ':station);
+    write(role,pilot?$t('PİLOT'):stage==='idle'?$t`PİLOT → ${station}`:stage==='standby'?$t('YER EKİBİ'):station);
     role.className=pilot?'':'air';
     write(text,caption);
     send.hidden=a.cleared;
     send.dataset.op=stage==='reply'?'atc-readback':'atc';
-    write(label,a.cleared?'':stage==='idle'?a.action:stage==='reply'?'İzni tekrar et':stage==='reading'?'Teyit iletiliyor…':
-      stage==='standby'?'Yer ekibi konuşuyor…':stage==='calling'?'Çağrı iletiliyor…':'İzin dinleniyor…');
+    write(label,a.cleared?'':stage==='idle'?a.action:stage==='reply'?$t('İzni tekrar et'):stage==='reading'?$t('Teyit iletiliyor…'):
+      stage==='standby'?$t('Yer ekibi konuşuyor…'):stage==='calling'?$t('Çağrı iletiliyor…'):$t('İzin dinleniyor…'));
     return !a.cleared;
   }
   return {update,transmit};
