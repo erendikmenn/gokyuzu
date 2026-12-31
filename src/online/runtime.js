@@ -197,7 +197,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   function panelNow() {
     const n = client.players.length;
     pillText.textContent = client.link === 'on' ? $t`Online ${n}/${MAX_PLAYERS}` + (n < 2 && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
-    pillPing.textContent = client.link === 'on' && client.rtt !== null ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
+    pillPing.textContent = client.link === 'on' && client.rtt !== null && (n > 1 || open) ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
     modes.group.hidden = invite.hidden = over; back.hidden = !over || told === 'gone' || told === 'version';
     fire.hidden = over;
