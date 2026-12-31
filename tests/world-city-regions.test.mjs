@@ -6,7 +6,7 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
 
@@ -414,5 +414,16 @@ try {
   assert.ok(walls.some(i=>layers(4.4,60).has(i)),'narrow front with windows');
   assert.ok(layers(20,21).has(uk.ground.index),'shops on a wide road');
   assert.ok(!layers(20,60).has(uk.ground.index),'no shops far from it');
+  // Down a slope a blank plinth follows, not a second row of shops.
+  const m=extrudeCity({toHalfFloat:v=>v,cut:()=>[]},[house(20,21)],zones,{lat,x,y,size:1024,cityProfile:'high'},span,4096);
+  let shops=0;
+  for(let i=0;i<m.layer.length/2;i++)if(m.layer[2*i]===uk.ground.index){shops++;assert.ok(m.pos[3*i+1]>=0&&m.uv[2*i+1]>=0,'shop below its floor');}
+  assert.ok(shops>=4&&Math.min(...m.pos.filter((_,i)=>i%3===1))<-3);
+  // Belgravia has none on the same road, and the Lido stays low.
+  const plan={area:300,height:16,key:7<<24,cx:0,cz:0},plain={civic:false,commercial:false};
+  const ground=(...at)=>regionalStyle(regionAt(...at),plan,plain).ground;
+  assert.ok(ground(51.5154,-.1415)&&!ground(51.4992,-.1535));
+  const low=(...at)=>regionalHeight({area:820,perimeter:120,height:5,base:0,seed:7,zone:'',cx:0,cz:0},...at);
+  assert.equal(low(51.5046,-.16955),5);assert.ok(low(51.5046,-.1665)>5);
 }
 console.log('PASS regional building sets: outlines, styles, files, stand-ins, one resident set, retry and disposal');

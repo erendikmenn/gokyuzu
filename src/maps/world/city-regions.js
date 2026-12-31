@@ -133,7 +133,7 @@ export const regions=[{
     [48.8405,2.342,50,'stone'],[48.8762,2.3188,43,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
     [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone'],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
     [48.8543,2.3471,80,'stone'],[48.8557,2.3468,62,'stone'],[48.861,2.3352,135,'palace'],[48.86154,2.33748,14,'palace'],[48.86173,2.33684,14,'palace'],   // the police headquarters, the Commercial Court, the Louvre
-    [48.86,2.3265,22,'palace'],[48.86604,2.31497,24,'palace'],[48.85402,2.33385,24,'stone'],                                    // Musée d'Orsay, Petit Palais, Saint-Germain-des-Prés
+    [48.86,2.3265,22,'palace'],[48.86604,2.31497,24,'palace'],[48.85402,2.33385,24,'stone'],[48.85402,2.3343,33,'stone'],                                    // Musée d'Orsay, Petit Palais, Saint-Germain-des-Prés
     [48.86917,2.3556,14,'arch']],                                                                // Porte Saint-Martin
   palaces:[[48.86148,2.33517,25,21]],
   age:.3,
@@ -176,7 +176,10 @@ export const regions=[{
     .map(at=>[...at,['uk_stucco','uk_stucco','uk_georgian','uk_stucco','uk_stucco']]),
     ...[[51.3829,-2.3601,3500],[55.9505,-3.1935,4500],[55.861,-4.257,5000]].map(at=>[...at,['uk_portland','uk_stucco','uk_portland','uk_portland','uk_georgian']]),
     ...[[51.5105,-.1385,210],[51.5135,-.1405,150],[51.516,-.1417,170],[51.5131,-.0905,330]].map(at=>[...at,['uk_portland','uk_portland','uk_stucco','uk_portland']])],
-  places:[[51.49885,-.12801,50,'castle'],                                                       // the Deanery and Dean's Yard, low and unmeasured
+  // Belgrave Square, Eaton Square, Queen's Gate: terraces without shops.
+  quiet:[[51.4985,-.1535,300,true],[51.4957,-.1508,260,true],[51.4985,-.1797,330,true]],
+  places:[[51.5046,-.16955,16,'low'],                                                            // the Serpentine Lido
+    [51.49885,-.12801,50,'castle'],                                                       // the Deanery and Dean's Yard, low and unmeasured
     [51.5086,-.07602,12,'stone'],[51.50892,-.07717,14,'castle'],[51.50781,-.07782,22,'castle'],  // the Waterloo Block, Legge's Mount and the western gate
     [51.51315,-.15893,14,'arch'],[51.50256,-.15083,14,'arch'],                                   // Marble Arch, Wellington Arch
     [51.4993,-.1273,75,'stone'],[51.49997,-.12675,36,'stone'],[51.496,-.1397,40,'brick'],[51.508,-.0759,128,'castle'],   // Westminster Abbey and Cathedral, the Tower
@@ -269,14 +272,14 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
 export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
-  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
+  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }
 // Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the
 // region's own.
 const finishes={
   stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],
-  arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],
+  low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],
   concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
 };
 /** A monument, or a wide low block of an old town, which is no factory. */
@@ -307,7 +310,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   // Tall post-war blocks end in a terrace.
   const tiled=!old&&height>22?0:r.tiled[house?2:old?0:1];
   return {wall,
-    ground:civic||house&&key%4?undefined:r.ground,
+    ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
     roof:draw(seed,6)/256<tiled?r.roof:undefined};
 }
 
