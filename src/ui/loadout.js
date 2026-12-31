@@ -16,7 +16,7 @@ const storeName = (id) => KIND[id] ?? storeOf(id)?.name ?? id;
 
 /** Without a load the F-4 keeps the three empty tanks of its model, so that choice is not called clean. */
 const bareName = (id) => (id === 'f4' ? $t('Boş tanklarla') : $t('Temiz'));
-export const fits = (aircraftId, text) => text === 'sade' || !!readLoad(aircraftId, text);
+export const fits = (aircraftId, text, spec) => { const load = readLoad(aircraftId, text); return text === 'sade' || !!load && !(spec && overweight(spec, aircraftId, load) > 0); };
 
 export function loadoutName(aircraftId, text) {
   const p = presetOf(aircraftId, text);

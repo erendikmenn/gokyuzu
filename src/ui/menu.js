@@ -904,18 +904,23 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     loadBtn.type = 'button'; loadBtn.setAttribute('aria-haspopup', 'dialog');
     let loadMod = null;
     let askedStores = new URLSearchParams(location.search).get('stores');
+    const unfit = new Set();   // aircraft that cannot carry the link's load: their own stays
+    const fitting = new Set();   // (asked already)
     const storesKey = (a) => `${STORE_KEY}.stores.${a.id}`;
-    const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? askedStores || storageGet(storesKey(a)) || 'sade' : '');
+    const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? (!unfit.has(a.id) && askedStores) || storageGet(storesKey(a)) || 'sade' : '');
     function paintStores() {
       const a = currentAircraft(), text = storesFor(a);
       loadRow.hidden = !a || !carriesStores(a.id);
       loadBtn.disabled = !text;   // (a display team's paint: said, not hidden, as it is the first one the menu shows)
       if (!text) { loadBtn.textContent = $t('Bu boyada takılmaz'); loadBtn.removeAttribute('aria-label'); return; }
-      if (askedStores && loadMod && !loadMod.fits(a.id, askedStores)) { askedStores = null; paintStores(); return; }   // (a link's load this aircraft cannot carry: its own stays)
       loadBtn.textContent = text === 'sade' ? (a.id === 'f4' ? $t('Boş tanklarla') : $t('Temiz')) : loadMod ? loadMod.loadoutName(a.id, text) : '…';
       loadBtn.setAttribute('aria-label', $t`Mühimmat: ${loadBtn.textContent}`);
       loadBtn.textContent += ' ›';
       if (text !== 'sade' && !loadMod) openStores().then((m) => { if (m) paintStores(); });
+      else if (askedStores && !fitting.has(a.id)) {   // (its weight limit is in the aircraft's own chunk)
+        fitting.add(a.id);
+        loadAircraftDefinition(a.id).then((def) => { if (!loadMod.fits(a.id, askedStores || 'sade', def.spec)) { unfit.add(a.id); paintStores(); } }).catch(() => {});
+      }
     }
     const openStores = () => loadCode(() => import('./loadout.js')).then((m) => (loadMod = m)).catch(() => null);
     loadBtn.addEventListener('click', async () => {

@@ -742,7 +742,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   // (livery null/undefined: the index's default livery; '' the standard paint. A link that asks for stores and names no paint
   // gets the standard one where the default is a display team's, which carries none)
   const unnamed = livery == null;
-  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(() => { if (livery == null) livery = defaultLivery(def); if (storesP && unnamed && !carriesStores(def.id, livery)) livery = ''; }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
+  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(async () => { if (livery == null) livery = defaultLivery(def); if (unnamed && storesP && !carriesStores(def.id, livery) && await storesP) livery = ''; }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
     try { prepared = await buildStandIn(def, airborne); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
