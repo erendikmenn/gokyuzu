@@ -34,7 +34,7 @@ if (stageGame) MAPS.world = {
     [$t('Yerleşim adları'), 'Natural Earth · Populated Places 1:10m', 'https://www.naturalearthdata.com/'],
     [$t('Bina sınırları'), 'Overture Maps Foundation · OpenStreetMap', 'https://overturemaps.org/'],
     [$t('Ek bina sınırları'), 'Microsoft Global ML Building Footprints', 'https://github.com/microsoft/GlobalMLBuildingFootprints'],
-    [$t('Duvar ve çatı dokuları'), 'Poly Haven · Clay Roof Tiles 02 (Amal Kumar), Yellow Plaster (Rob Tuytel) · CC0 1.0', 'https://polyhaven.com/license'],
+    [$t('Duvar ve çatı dokuları'), 'Poly Haven · Clay Roof Tiles 02 (Amal Kumar), Yellow Plaster, Grey Roof 01 (Rob Tuytel) · CC0 1.0', 'https://polyhaven.com/license'],
     [$t('Veri lisansı'), 'Community Data License Agreement – Permissive 2.0', '/js/dunya-2712-v1/CDLA-Permissive-2.0.txt'],
     [$t('Uydu görüntüleri'), 'ESA WorldCover · Contains modified Copernicus Sentinel data (2020, 2021) · CC BY 4.0', 'https://registry.opendata.aws/esa-worldcover-vito-composites/'],
     [$t('Kar ve buz örtüsü'), '© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0', 'https://esa-worldcover.org/en/data-access'],
