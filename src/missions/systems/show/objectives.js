@@ -15,6 +15,7 @@
 import { Objective, crossPlane } from '../../objectives.js';
 import { FT, band, dirOf, fmtInt } from '../../util.js';
 import { heartLine, judge } from './heart.js';
+import { $t } from '../../../i18n/index.js';
 
 const m10 = (v) => fmtInt(Math.round(Math.abs(v) / 10) * 10);
 
@@ -40,8 +41,8 @@ export class Pass extends Objective {
     const w = kind * 1e5 + v;
     if (w === this.word) return;
     this.word = w;
-    this.progress = kind === 0 ? 'geniş dön' : kind === 1 ? `◀ ${fmtInt(v * 10)} m` : kind === 2 ? `▶ ${fmtInt(v * 10)} m` : kind === 3 ? `▲ ${fmtInt(v * 50)} ft` : kind === 4 ? `▼ ${fmtInt(v * 50)} ft`
-      : kind === 5 ? (this.def.rotor ? 'yatışı azalt' : 'kanatları düzelt') : kind === 6 ? `${v} sn erken` : kind === 7 ? `${v} sn geç` : kind === 8 ? 'vaktinde' : kind === 10 ? 'halkadan hatta gir' : 'hattasın';
+    this.progress = kind === 0 ? $t('geniş dön') : kind === 1 ? `◀ ${fmtInt(v * 10)} m` : kind === 2 ? `▶ ${fmtInt(v * 10)} m` : kind === 3 ? `▲ ${fmtInt(v * 50)} ft` : kind === 4 ? `▼ ${fmtInt(v * 50)} ft`
+      : kind === 5 ? (this.def.rotor ? $t('yatışı azalt') : $t('kanatları düzelt')) : kind === 6 ? $t`${v} sn erken` : kind === 7 ? $t`${v} sn geç` : kind === 8 ? $t('vaktinde') : kind === 10 ? $t('halkadan hatta gir') : $t('hattasın');
   }
   update(s) {
     const d = this.def, n = this.n, rx = s.x - d.x, rz = s.z - d.z;
@@ -52,7 +53,7 @@ export class Pass extends Objective {
     // who flies on and away hears it once, 4 km after he was nearest
     const far = Math.hypot(s.x - this.target.x, s.z - this.target.z);
     if (far < this.near) this.near = far;
-    else if (!this.told && far > this.near + 4000) { this.told = true; this.say(`${d.name} arkanda kaldı. Geniş dön, oku izle`); }
+    else if (!this.told && far > this.near + 4000) { this.told = true; this.say($t`${d.name} arkanda kaldı. Geniş dön, oku izle`); }
     const roll = Math.abs(s.roll), e = d.due != null && s.gs > 20 ? Math.round(d.due - s.t - ahead / s.gs) : null;
     if (G) this.tell(10, 0);
     else if (ahead < 0) this.tell(0, 0);
@@ -67,13 +68,13 @@ export class Pass extends Objective {
     if (!hit) return;
     const off = ((hit.z - d.z) * n.dx - (hit.x - d.x) * n.dz) * hit.dir;
     if (Math.abs(off) > 6000) return;                                             // (the line continues for ever; the place does not)
-    if (Math.abs(off) > this.wide) { this.say(`Hattın ${m10(off)} m ${off > 0 ? 'sağından' : 'solundan'} geçtin. Geniş dön, yeniden gel`); return; }
-    if (hit.y > this.top || hit.y < d.hmin) { this.say(`${hit.y > this.top ? 'Yüksekten' : 'Alçaktan'} geçtin. Geniş dön, yeniden gel`); return; }
-    if (roll > this.bank) { this.say(this.def.rotor ? 'Yatık geçtin. Geniş dön, düz geç' : 'Kanatlar yatıktı. Geniş dön, düz geç'); return; }
-    if (d.due != null && s.t < d.due - (d.early ?? 10)) { this.say('Erken geldin. Geniş dön, vaktinde üstünde ol'); return; }
+    if (Math.abs(off) > this.wide) { this.say($t`Hattın ${m10(off)} m ${off > 0 ? $t('sağından') : $t('solundan')} geçtin. Geniş dön, yeniden gel`); return; }
+    if (hit.y > this.top || hit.y < d.hmin) { this.say($t`${hit.y > this.top ? $t('Yüksekten') : $t('Alçaktan')} geçtin. Geniş dön, yeniden gel`); return; }
+    if (roll > this.bank) { this.say(this.def.rotor ? $t('Yatık geçtin. Geniş dön, düz geç') : $t('Kanatlar yatıktı. Geniş dön, düz geç')); return; }
+    if (d.due != null && s.t < d.due - (d.early ?? 10)) { this.say($t('Erken geldin. Geniş dön, vaktinde üstünde ol')); return; }
     this.time = s.t; this.side = off;
     const max = this.env.score.pass || 0, pts = Math.round(max * (0.7 * band(Math.abs(off), this.half * 0.15, this.half) + 0.3 * band(roll, 4, this.maxRoll)));
-    if (max) this.parts = [['Hattan sapma', `${Math.round(Math.abs(off))} m`, pts]];
+    if (max) this.parts = [[$t('Hattan sapma'), `${Math.round(Math.abs(off))} m`, pts]];
     this.done(pts);
   }
 }
@@ -83,8 +84,8 @@ export class Rock extends Objective {
   start() { super.start(); this.side = 0; this.k = 0; this.was = false; this.progress = `0/${this.n}`; }
   update(s) {
     const d = this.def, off = Math.hypot(s.x - d.x, s.z - d.z), near = off <= d.r && !s.onGround;
-    if (near && !this.was) this.say('Şimdi kanat salla: sola, sağa');
-    if (!near && this.was && off > d.r * 1.3) { this.was = false; this.k = 0; this.side = 0; this.progress = `0/${this.n}`; this.say(`Selam yarım kaldı: ${d.name} yönüne dön`); return; }
+    if (near && !this.was) this.say($t('Şimdi kanat salla: sola, sağa'));
+    if (!near && this.was && off > d.r * 1.3) { this.was = false; this.k = 0; this.side = 0; this.progress = `0/${this.n}`; this.say($t`Selam yarım kaldı: ${d.name} yönüne dön`); return; }
     if (!near) return;
     this.was = true;
     const side = s.roll > this.deg ? 1 : s.roll < -this.deg ? -1 : 0;
@@ -94,7 +95,7 @@ export class Rock extends Objective {
     if (this.k < this.n * 2) return;
     const max = this.env.score.rock || 0, pts = Math.round(max * band(off, d.r * 0.7, d.r * 1.4));
     if (this.env.sys && this.env.sys.show) this.env.sys.show.greeted = true;
-    if (max) this.parts = [['Selam', `${fmtInt(Math.round(off / 10) * 10)} m yakından`, pts]];
+    if (max) this.parts = [[$t('Selam'), $t`${fmtInt(Math.round(off / 10) * 10)} m yakından`, pts]];
     this.done(pts);
   }
 }
@@ -108,7 +109,7 @@ export class Depart extends Objective {
   }
 }
 
-const CUES = [[0, 'Duman açık. Düz uç: kalbin sol yanı'], [1, 'Sağa dön: sol tepe'], [2, 'Sola dön: kalbin ortası'], [3, 'Yeniden sağa: sağ tepe'], [4, 'Düz uç: başladığın uca']];
+const CUES = [[0, $t('Duman açık. Düz uç: kalbin sol yanı')], [1, $t('Sağa dön: sol tepe')], [2, $t('Sola dön: kalbin ortası')], [3, $t('Yeniden sağa: sağ tepe')], [4, $t('Düz uç: başladığın uca')]];
 
 export class Figure extends Objective {
   constructor(def, env) {
@@ -146,19 +147,19 @@ export class Figure extends Objective {
     }
     if (near < 1100) this.i = best;
     this.lost = near > 700 ? this.lost + s.dt : Math.max(0, this.lost - s.dt);   // (slowly back: who circles comes near again and again)
-    if (near > 3500 && this.i < last / 5) { this.restart(); this.sent = true; this.say('Kalpten uzaklaştın. Uca dön, baştan çiz'); return; }   // (later on nothing drawn is taken away)
-    if (this.lost > this.told) { this.told += 15; this.say('Sıradaki halkaya dön'); }
+    if (near > 3500 && this.i < last / 5) { this.restart(); this.sent = true; this.say($t('Kalpten uzaklaştın. Uca dön, baştan çiz')); return; }   // (later on nothing drawn is taken away)
+    if (this.lost > this.told) { this.told += 15; this.say($t('Sıradaki halkaya dön')); }
     if (!this.lost) this.told = 5;
     // what was drawn, on the heart's own axes
     const rx = s.x - this.def.x, rz = s.z - this.def.z, x = rz * this.ax.dx - rx * this.ax.dz, y = rx * this.ax.dx + rz * this.ax.dz, F = this.flown, c = this.count;
     if (!c || Math.hypot(x - F[2 * c - 2], y - F[2 * c - 1]) > 40) { if (c < 1100) { F[2 * c] = x; F[2 * c + 1] = y; this.count++; } }
     while (this.cue < this.turns.length && this.i >= this.turns[this.cue].j) this.say(this.turns[this.cue++].text);
-    while (this.index < this.gates.length - 1 && this.i >= this.gates[this.index].j - 1) { this.index++; this.aim(); this.progress = `%${Math.round(this.i / last * 100)}`; }
+    while (this.index < this.gates.length - 1 && this.i >= this.gates[this.index].j - 1) { this.index++; this.aim(); this.progress = $t`%${Math.round(this.i / last * 100)}`; }
     if (this.i < last - 1) return;
     const r = this.shape = judge(F, this.count, this.line), sc = this.env.score;
     const a = Math.round((sc.shape || 0) * r.shape), b = Math.round((sc.close || 0) * r.close);
     this.index = this.gates.length;
-    this.parts = [['Kalbe benzerlik', `%${Math.round(100 * r.shape)}`, a], ['Uçların buluşması', `${fmtInt(Math.round(r.gap / 10) * 10)} m`, b]];
+    this.parts = [[$t('Kalbe benzerlik'), $t`%${Math.round(100 * r.shape)}`, a], [$t('Uçların buluşması'), `${fmtInt(Math.round(r.gap / 10) * 10)} m`, b]];
     this.done(a + b);
   }
 }
@@ -170,20 +171,20 @@ export class Place extends Objective {
     if (!f) return;
     this.target = f.gap > 60 ? f.spot : null;
     const w = f.gap < 14 ? 0 : 1 + Math.min(400, Math.round(f.gap / 5));
-    if (w !== this.word) { this.word = w; this.progress = w ? `yerine ${fmtInt((w - 1) * 5)} m` : 'yerindesin'; }
+    if (w !== this.word) { this.word = w; this.progress = w ? $t`yerine ${fmtInt((w - 1) * 5)} m` : $t('yerindesin'); }
     this.away = f.gap > 250 ? this.away + s.dt : 0;
-    if (this.away > 8) { this.away = -8; this.say('Kola dön: liderin sağ arkası'); }
+    if (this.away > 8) { this.away = -8; this.say($t('Kola dön: liderin sağ arkası')); }
     if (f.over) this.done(0);
   }
 }
 
 export class Pullup extends Objective {
-  start() { super.start(); this.t = 0; this.y0 = null; this.up = false; this.say(this.def.call || 'Şimdi: çek, dimdik tırman'); }
+  start() { super.start(); this.t = 0; this.y0 = null; this.up = false; this.say(this.def.call || $t('Şimdi: çek, dimdik tırman')); }
   update(s) {
     if (this.y0 == null) this.y0 = s.y;
     this.t += s.dt;
     if (s.pitch >= (this.def.pitch ?? 50)) this.up = true;
-    else if (!this.up && this.t > 6) { this.t = 0; this.say('Koldan ayrıl: çek ve tırman'); }
+    else if (!this.up && this.t > 6) { this.t = 0; this.say($t('Koldan ayrıl: çek ve tırman')); }
     if (this.up && s.y - this.y0 >= this.def.climb) this.done(0);
   }
 }

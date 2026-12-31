@@ -3,6 +3,7 @@
 // director lights give: how far up, down, left, right, ahead or back, the speed to hold and the closing speed.
 import { Vector3, Quaternion } from 'three';
 import { injectCSS } from '../ui/styles.js';
+import { $t, DECIMAL } from '../i18n/index.js';
 
 const CSS = `
 .gkrf { position:absolute; inset:0; pointer-events:none; font-family:var(--gk-sans,system-ui,sans-serif);
@@ -61,8 +62,8 @@ const PUMP = '<path d="M2 21h13M4 20V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15M7 7h3m-3
 const STICK = '<path d="M12 14V6m0 0a2 2 0 1 0 0-.1M5 20h14M7 20c0-4 2-6 5-6s5 2 5 6"/>', FILM = '<path d="M3 6h18v12H3zM7 6v12M17 6v12M3 10h4m10 0h4M3 14h4m10 0h4"/>';
 const svg = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${d}</svg>`;
 
-export const formatDistance = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km');
-const one = (x) => x.toFixed(1).replace('.', ',');
+export const formatDistance = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', DECIMAL) + ' km');
+const one = (x) => x.toFixed(1).replace('.', DECIMAL);
 const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 /** Its element, empty and hidden. */
@@ -75,7 +76,7 @@ function shell(keys) {
       <button type="button" class="rf-main" data-qa="refuel">${svg(PUMP)}<span><span class="rf-title"></span><span class="rf-detail" hidden></span></span>
         <kbd>${keys.call}</kbd><span aria-hidden="true" class="rf-hit">×</span><span aria-hidden="true" class="rf-meter" hidden><i></i></span></button>
       <div class="rf-side"><button type="button" class="rf-more" data-qa="refuel-pilot" hidden>${svg(STICK)}<span></span><kbd>${keys.pilot}</kbd></button>
-      <button type="button" class="rf-more" data-qa="refuel-cine" hidden>${svg(FILM)}<span>Sinematik</span><kbd>${keys.film}</kbd></button></div>
+      <button type="button" class="rf-more" data-qa="refuel-cine" hidden>${svg(FILM)}<span>${$t('Sinematik')}</span><kbd>${keys.film}</kbd></button></div>
     </div>
     <div class="rf-guide" hidden><span></span><span></span><span></span><span></span></div>
     <div class="rf-pin" hidden><i class="rf-arrow"></i><span class="rf-marker"></span></div>`;
@@ -87,12 +88,12 @@ function shell(keys) {
 export function panelSample() {
   const call = shell({ call: 'F2', pilot: 'F3', film: 'F4' }), card = shell({ call: 'F2', pilot: 'F3', film: 'F4' });
   const set = (root, name, text) => { root.querySelector(name).textContent = text; };
-  call.hidden = false; set(call, '.rf-title', 'İkmal iste');
+  call.hidden = false; set(call, '.rf-title', $t('İkmal iste'));
   card.className = 'gkrf active manual';
   for (const e of [card, ...card.querySelectorAll('[hidden]')]) e.hidden = false;
-  set(card, '.rf-title', 'GÖK-01 · 14,5 km'); set(card, '.rf-detail', 'Arkasına geç · 310 kt koru'); set(card, '[data-qa="refuel-pilot"] span', 'Otomatik'); set(card, '.rf-marker', 'GÖK-01 · 14,5 km');
+  set(card, '.rf-title', $t('GÖK-01 · 14,5 km')); set(card, '.rf-detail', $t('Arkasına geç · 310 kt koru')); set(card, '[data-qa="refuel-pilot"] span', $t('Otomatik')); set(card, '.rf-marker', $t('GÖK-01 · 14,5 km'));
   card.querySelector('.rf-meter i').style.transform = 'scaleX(.4)';
-  for (const [k, e] of [...card.querySelector('.rf-guide').children].entries()) { e.className = ['want', 'good', 'bad', 'want'][k]; e.innerHTML = '<small>YÜKSEKLİK</small><b>▲ Yukarı 12 m</b>'; }
+  for (const [k, e] of [...card.querySelector('.rf-guide').children].entries()) { e.className = ['want', 'good', 'bad', 'want'][k]; e.innerHTML = `<small>${$t('YÜKSEKLİK')}</small><b>${$t('▲ Yukarı 12 m')}</b>`; }
   const pin = card.querySelector('.rf-pin'), rim = pin.cloneNode(true);
   pin.style.transform = 'translate3d(300px,300px,0)';
   rim.className = 'rf-pin lost'; rim.style.transform = 'translate3d(90px,400px,0)'; rim.firstChild.style.transform = 'rotate(.6rad)';
@@ -174,11 +175,11 @@ export function createPanel(hud, act, keys) {
   }
   /** g: { up, right, forward } in metres to go, kt (indicated now), hold (kt), closing (m/s), near. */
   function cues(g) {
-    const ok = g.near ? 0.8 : 3, say = (v, plus, minus) => (Math.abs(v) < ok ? ['TAMAM', 'good'] : [`${v > 0 ? plus : minus} ${Math.abs(v) < 10 ? one(Math.abs(v)) : Math.round(Math.abs(v))} m`, 'want']);
-    const [u, ut] = say(g.up, '▲ Yukarı', '▼ Aşağı'), [r, rt] = say(g.right, '▶ Sağa', '◀ Sola'), [f, ft] = say(g.forward, 'İleri', 'Geri');
-    cell(0, 'YÜKSEKLİK', u, ut); cell(1, 'YANAL', r, rt); cell(2, 'MESAFE', f, ft);
+    const ok = g.near ? 0.8 : 3, say = (v, plus, minus) => (Math.abs(v) < ok ? [$t('TAMAM'), 'good'] : [`${v > 0 ? plus : minus} ${Math.abs(v) < 10 ? one(Math.abs(v)) : Math.round(Math.abs(v))} m`, 'want']);
+    const [u, ut] = say(g.up, $t('▲ Yukarı'), $t('▼ Aşağı')), [r, rt] = say(g.right, $t('▶ Sağa'), $t('◀ Sola')), [f, ft] = say(g.forward, $t('İleri'), $t('Geri'));
+    cell(0, $t('YÜKSEKLİK'), u, ut); cell(1, $t('YANAL'), r, rt); cell(2, $t('MESAFE'), f, ft);
     const fast = g.closing > Math.max(1.6, g.forward * 0.14);
-    cell(3, g.near ? `KAPANMA ${one(g.closing)} m/s` : `${g.hold} KT KORU`, `${Math.round(g.kt)} kt`, fast ? 'bad' : Math.abs(g.kt - g.hold) < 6 ? 'good' : 'want');
+    cell(3, g.near ? $t`KAPANMA ${one(g.closing)} m/s` : $t`${g.hold} KT KORU`, `${Math.round(g.kt)} kt`, fast ? 'bad' : Math.abs(g.kt - g.hold) < 6 ? 'good' : 'want');
   }
 
   /**
@@ -194,11 +195,11 @@ export function createPanel(hud, act, keys) {
       root.classList.toggle('active', !!s); root.classList.toggle('manual', !!s?.manual); root.classList.toggle('locked', !!s?.latched);
       detail.hidden = track.hidden = !s;
       pilot.hidden = !s?.pilot; film.hidden = !s?.film;
-      main.setAttribute('aria-label', s ? 'İkmali bitir' : 'Havada ikmal iste');
-      main.title = s ? 'İkmali bitir' : `GÖK-01 çağır · ${keys.call} · ${practice ? 'İkmal provası' : 'İkmal sonrası skor kaydedilmez'}`;
+      main.setAttribute('aria-label', s ? $t('İkmali bitir') : $t('Havada ikmal iste'));
+      main.title = s ? $t('İkmali bitir') : $t`GÖK-01 çağır · ${keys.call} · ${practice ? $t('İkmal provası') : $t('İkmal sonrası skor kaydedilmez')}`;
     }
     layout();
-    if (!s) { write(title, small ? 'İKMAL' : 'İkmal iste'); pin.hidden = guide.hidden = true; return; }
+    if (!s) { write(title, small ? $t('İKMAL') : $t('İkmal iste')); pin.hidden = guide.hidden = true; return; }
     bar.style.transform = `scaleX(${(s.level || 0).toFixed(4)})`;
     write(title, small ? s.short[0] : s.title); write(detail, small ? s.short[1] : s.text);
     if (s.pilot) write(pilotText, s.pilot);

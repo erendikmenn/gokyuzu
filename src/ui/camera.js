@@ -6,6 +6,7 @@ import { shared, loadRunways } from './shared.js';
 import { activeMap } from '../maps/index.js';
 import { clamp, damp, smoothstep, DEG, storageGet, storageSet } from './util.js';
 import { CAMERA_ORDER, CAMERA_NAMES, BIRDSEYE_ORIENT } from './camera-modes.js';
+import { $t } from '../i18n/index.js';
 
 export { CAMERA_NAMES, CAMERA_ORDER } from './camera-modes.js';
 const ORDER = CAMERA_ORDER;
@@ -875,7 +876,7 @@ export function createCameraRig(camera, dom, world) {
      */
     select(m) {
       if (m === 'birdseye' && mode === 'birdseye') return setTrackUp(!bTrackUp);
-      return `Kamera: ${setMode(m)}`;
+      return $t`Kamera: ${setMode(m)}`;
     },
     /** Bird's-eye orientation: false = north-up (default), true = track-up. Persisted. */
     get trackUp() { return bTrackUp; },

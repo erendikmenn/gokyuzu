@@ -1,6 +1,7 @@
 // What the Türkiye map calls the ground: chart labels and the readout "over …" anywhere in the country, Cyprus and across
 // the borders. Data: tr-places.js (tools/geo/tr/names.py). Local names of the hand-made cities come from tr.js.
 import { grid, land, landNames, labels as survey, regions, steps, water, waterNames } from './tr-places.js';
+import { $t, tr } from '../i18n/index.js';
 
 const unpack = (runs) => {
   const out = new Uint8Array(grid.w * grid.h);
@@ -23,16 +24,16 @@ const REACH = { hub: 14000, city: 9000, peak: 5000 };
 
 export function overName(x, z, wet, labels) {
   const cell = at(x, z);
-  if (wet) return waterNames[cells.water[cell]] + ' üzeri';
+  if (wet) return $t`${tr(waterNames[cells.water[cell]])} üzeri`;
   let best = 1, name = '';
   for (const l of labels) {
     const reach = l.reach || (REACH[l.k] || 0) * (l.major ? 1 : 0.7);
     const d = reach ? Math.hypot(l.x - x, l.z - z) / reach : 1;
     if (d < best) { best = d; name = l.t; }
   }
-  if (name) return name.replace(/ [\d.]+ m$/, '') + ' üzeri';
+  if (name) return $t`${tr(name.replace(/ [\d.]+ m$/, ''))} üzeri`;
   const p = landNames[cells.land[cell]];
-  return regions[p] ? `${p}, ${regions[p]}` : p;
+  return regions[p] ? `${tr(p)}, ${tr(regions[p])}` : tr(p);
 }
 
 /** Is this ground across the border? (the neighbours of the table, on the grid's 2 km; for places inland: a sea cell has its nearest land) */
@@ -46,8 +47,8 @@ export function drawLabels(labels, X, Y, label, zoom, big) {
   for (const l of labels) {
     if (l.min && scale < l.min) continue;
     const hub = l.k === 'hub';
-    if (l.k === 'water') label(l.t, X(l.x), Y(l.z), '#90bdd9', `italic 600 ${big ? 11 : 9}${FONT}`);
-    else if (l.k === 'peak') label(l.t, X(l.x), Y(l.z), '#d3c6a4', `600 ${big ? 10.5 : 8.5}${FONT}`);
-    else label(l.t, X(l.x), Y(l.z), hub ? '#fafcff' : '#c3cedd', `700 ${hub ? big ? 14 : 10 : big ? 11 : 9}${FONT}`);
+    if (l.k === 'water') label(tr(l.t), X(l.x), Y(l.z), '#90bdd9', `italic 600 ${big ? 11 : 9}${FONT}`);
+    else if (l.k === 'peak') label(tr(l.t), X(l.x), Y(l.z), '#d3c6a4', `600 ${big ? 10.5 : 8.5}${FONT}`);
+    else label(tr(l.t), X(l.x), Y(l.z), hub ? '#fafcff' : '#c3cedd', `700 ${hub ? big ? 14 : 10 : big ? 11 : 9}${FONT}`);
   }
 }

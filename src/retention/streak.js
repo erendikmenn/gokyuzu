@@ -14,17 +14,18 @@
 //   recordLanding(s, ok, today) → { cur, best, unlocked: [badge] }
 //   streakView(s, today) → { current, best, today (flew today), atRisk (yesterday was the last day), last }
 //   bucket(n) → telemetry bucket '1' | '2' | '3-6' | '7-13' | '14-29' | '30+'
+import { $t } from '../i18n/index.js';
 export const STORE = 'gokyuzu.streak';
 const KEEP_DAYS = 60;
 
 /** Milestones: kind 'streak' (days in a row) or 'landing' (successful runway landings in a row). */
 export const BADGES = [
-  { id: 'd3', kind: 'streak', need: 3, title: 'Düzenli pilot', color: '#6cc8ff', colorName: 'Gök mavisi' },
-  { id: 'd7', kind: 'streak', need: 7, title: 'Sadık pilot', color: '#ffc94a', colorName: 'Altın' },
-  { id: 'd14', kind: 'streak', need: 14, title: 'Kıdemli pilot', color: '#b9a2ff', colorName: 'Lavanta' },
-  { id: 'd30', kind: 'streak', need: 30, title: 'İrtifa ustası', color: '#ff8f7a', colorName: 'Mercan' },
-  { id: 'l3', kind: 'landing', need: 3, title: 'İniş serisi', color: '#8dffb0', colorName: 'Nane' },
-  { id: 'l10', kind: 'landing', need: 10, title: 'Yumuşak eller', color: '#f2f6ff', colorName: 'Kar beyazı' },
+  { id: 'd3', kind: 'streak', need: 3, title: $t('Düzenli pilot'), color: '#6cc8ff', colorName: $t('Gök mavisi') },
+  { id: 'd7', kind: 'streak', need: 7, title: $t('Sadık pilot'), color: '#ffc94a', colorName: $t('Altın') },
+  { id: 'd14', kind: 'streak', need: 14, title: $t('Kıdemli pilot'), color: '#b9a2ff', colorName: $t('Lavanta') },
+  { id: 'd30', kind: 'streak', need: 30, title: $t('İrtifa ustası'), color: '#ff8f7a', colorName: $t('Mercan') },
+  { id: 'l3', kind: 'landing', need: 3, title: $t('İniş serisi'), color: '#8dffb0', colorName: $t('Nane') },
+  { id: 'l10', kind: 'landing', need: 10, title: $t('Yumuşak eller'), color: '#f2f6ff', colorName: $t('Kar beyazı') },
 ];
 export const badgeById = (id) => BADGES.find((b) => b.id === id) || null;
 

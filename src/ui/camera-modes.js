@@ -9,9 +9,10 @@
 //     switch is not a reserved shortcut, so the page's preventDefault (input.js does it for every digit) keeps it.
 //     Windows AltGr (Ctrl + Alt) + digit works too.
 import { IS_MAC } from '../core/platform.js';
+import { $t } from '../i18n/index.js';
 
 export const CAMERA_ORDER = ['cockpit', 'chase', 'wing', 'orbit', 'flyby', 'tower', 'birdseye'];
-export const CAMERA_NAMES = { cockpit: 'Kokpit', chase: 'Takip', wing: 'Kanat', orbit: 'Serbest', flyby: 'Geçiş', tower: 'Kule', birdseye: 'Kuşbakışı' };
+export const CAMERA_NAMES = { cockpit: $t('Kokpit'), chase: $t('Takip'), wing: $t('Kanat'), orbit: $t('Serbest'), flyby: $t('Geçiş'), tower: $t('Kule'), birdseye: $t('Kuşbakışı') };
 
 /** Modifier label shown to the player for the direct camera keys. */
 export const CAMERA_KEY_MOD = IS_MAC ? '⌥ Option' : 'Alt';
@@ -25,4 +26,4 @@ export function cameraForDigit(d) {
   return d >= 1 && d <= CAMERA_ORDER.length ? CAMERA_ORDER[d - 1] : null;
 }
 /** Bird's-eye orientation labels (the view flips when its key or button is used again). */
-export const BIRDSEYE_ORIENT = { north: 'Kuzey yukarıda', track: 'Uçuş yönü yukarıda' };
+export const BIRDSEYE_ORIENT = { north: $t('Kuzey yukarıda'), track: $t('Uçuş yönü yukarıda') };

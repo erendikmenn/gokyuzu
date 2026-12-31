@@ -21,6 +21,7 @@ import { setEventExtras } from '../core/telemetry.js';
 import { activeMap } from '../maps/index.js';
 import { recordField, countFields, fieldOf } from '../retention/airfields.js';
 import { setResultOpen } from '../retention/result-flag.js';
+import { $t, DECIMAL, LANG } from '../i18n/index.js';
 
 const BOUNCE_WINDOW = 2.5;     // s on the ground after the last contact before the card is final
 const TAXI_SPEED = 10 * KT;    // m/s over the ground, held for a second after scoring
@@ -101,15 +102,15 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   injectCSS('base', BASE_CSS);
   injectCSS('landing', CSS);
   const root = el('div', 'gkls');
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   if (hud && hud.mountLayer) hud.mountLayer(root); else document.body.appendChild(root);
   const card = el('div', 'gkls-card', root);
   card.setAttribute('role', 'status');
   card.setAttribute('aria-live', 'polite');
   const top = el('div', 'gkls-top', card);
-  const tagEl = el('span', 'gkls-tag', top, 'İniş puanı');
+  const tagEl = el('span', 'gkls-tag', top, $t('İniş puanı'));
   const xBtn = el('button', 'gkls-x', top, '✕');
-  xBtn.type = 'button'; xBtn.title = 'Kapat';
+  xBtn.type = 'button'; xBtn.title = $t('Kapat');
   const main = el('div', 'gkls-main', card);
   const starsEl = el('div', 'gkls-stars', main);
   starsEl.innerHTML = STAR + STAR + STAR;
@@ -119,8 +120,8 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   const sub = el('div', 'gkls-sub', txt, '');
   const rows = el('div', 'gkls-rows', card);
   const foot = el('div', 'gkls-foot', card);
-  el('span', 'gkls-more', foot, 'Ayrıntılar ▾');
-  const shareBtn = el('button', 'gkls-share', foot, 'Paylaş');
+  el('span', 'gkls-more', foot, $t('Ayrıntılar ▾'));
+  const shareBtn = el('button', 'gkls-share', foot, $t('Paylaş'));
   shareBtn.type = 'button';
 
   let flightRef = null, def = null, cat = 'airliner', missionMode = false, profile = null;
@@ -190,7 +191,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     if (missionMode || activeMap().id !== 'tr' || !runways || !recordField(fieldOf(c, td, runways))) return '';
     return `${countFields(runways)}/${runways.airports.length}`;
   }
-  function fmtNum(v, d = 1) { return v.toFixed(d).replace('.', ',').replace('-', '−'); }
+  function fmtNum(v, d = 1) { return v.toFixed(d).replace('.', DECIMAL).replace('-', '−'); }
   function row(label, value, ok) {
     const r = el('div', 'gkls-row', rows);
     el('i', ok || '', r); el('span', null, r, label); el('b', null, r, value);
@@ -199,31 +200,31 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     shown = c;
     const stars = starsEl.children;
     for (let i = 0; i < 3; i++) stars[i].classList.toggle('on', i < c.stars);
-    starsEl.setAttribute('aria-label', `${c.stars} yıldız`);
+    starsEl.setAttribute('aria-label', $t`${c.stars} yıldız`);
     // the first rated runway landing of this browser: "İlk inişin!", the stars pop, the card stays longer
     let first = false;
     if (!missionMode && c.onRunway && c.stars >= 1) {
       try { first = !localStorage.getItem(FIRST_KEY); if (first) localStorage.setItem(FIRST_KEY, '1'); } catch { first = false; }
     }
     card.classList.toggle('first', first);
-    tagEl.textContent = (field ? `Yeni meydan · ${field}` : 'İniş puanı') + (assisted ? ' · destekli' : '');
-    lbl.textContent = first ? `İlk inişin! ${c.label}` : c.label;
+    tagEl.textContent = (field ? $t`Yeni meydan · ${field}` : $t('İniş puanı')) + (assisted ? $t(' · destekli') : '');
+    lbl.textContent = first ? $t`İlk inişin! ${c.label}` : c.label;
     const rwName = c.runway ? c.runway.replace(/^K/, '').replace(/^SFO|^OAK|^NGZ/, (m) => ({ SFO: 'SFO', OAK: 'OAK', NGZ: 'Alameda' }[m]))
       .replace(/^LT[A-Z]{2}/, (m) => (airports[m] ? airports[m].code : m)) : '';   // (İstanbul: IST / SAW / ISL)
-    sub.textContent = `−${c.fpm} ft/dk${c.onRunway && rwName ? ` · ${rwName}` : ''}`;
+    sub.textContent = $t`−${c.fpm} ft/dk${c.onRunway && rwName ? ` · ${rwName}` : ''}`;
     rows.textContent = '';
-    row('Dikey hız', `${c.fpm} ft/dk`, c.ok.sink);
+    row($t('Dikey hız'), $t`${c.fpm} ft/dk`, c.ok.sink);
     if (c.cat === 'helicopter') {
-      row('Yatay kayma', `${fmtNum(c.drift)} kt`, c.ok.drift);
-      row('Yatış', `${fmtNum(c.bank)}°`, c.ok.att);
+      row($t('Yatay kayma'), `${fmtNum(c.drift)} kt`, c.ok.drift);
+      row($t('Yatış', 'bank'), `${fmtNum(c.bank)}°`, c.ok.att);
     } else {
-      row('Merkez çizgisi', c.cl == null ? '—' : `${fmtNum(c.cl)} m${c.side ? ` ${c.side}` : ''}`, c.cl == null ? 'bad' : c.ok.cl);
-      row('Eşikten mesafe', c.tdz == null ? '—' : `${c.tdz} m${c.tdz < 150 ? ' · kısa' : c.tdz > 914 ? ' · uzun' : ' · TDZ'}`, c.ok.tdz);
-      row('Yatış / yengeç', `${fmtNum(c.bank)}° / ${fmtNum(c.crab)}°`, c.ok.att);
+      row($t('Merkez çizgisi'), c.cl == null ? '—' : `${fmtNum(c.cl)} m${c.side ? ` ${c.side}` : ''}`, c.cl == null ? 'bad' : c.ok.cl);
+      row($t('Eşikten mesafe'), c.tdz == null ? '—' : `${c.tdz} m${c.tdz < 150 ? $t(' · kısa') : c.tdz > 914 ? $t(' · uzun') : ' · TDZ'}`, c.ok.tdz);
+      row($t('Yatış / yengeç'), `${fmtNum(c.bank)}° / ${fmtNum(c.crab)}°`, c.ok.att);
     }
-    row('Zıplama', c.bounces ? String(c.bounces) : 'yok', c.ok.bounce);
-    row('Pist', c.onRunway ? (rwName || 'evet') : c.cat === 'helicopter' ? 'hayır' : 'pist dışı', c.onRunway ? 'good' : c.cat === 'helicopter' ? '' : 'bad');
-    row('Puan', `${c.points}/100`, '');
+    row($t('Zıplama'), c.bounces ? String(c.bounces) : $t('yok'), c.ok.bounce);
+    row($t('Pist'), c.onRunway ? (rwName || $t('evet')) : c.cat === 'helicopter' ? $t('hayır') : $t('pist dışı'), c.onRunway ? 'good' : c.cat === 'helicopter' ? '' : 'bad');
+    row($t('Puan'), `${c.points}/100`, '');
     const canShare = !missionMode && !!prepareShare && c.stars >= 2;
     card.classList.toggle('can-share', canShare);
     shareP = null; shareH = null;
@@ -271,22 +272,22 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
   function completeRollout() {
     const icao = shown.runway?.split(' ')[0], aircraft = def?.id || flightRef.spec?.id;
     const buttons = [];
-    const resume = ['Devam et', () => { onArrival?.('continue'); hide(); }];
+    const resume = [$t('Devam et'), () => { onArrival?.('continue'); hide(); }];
     const preview = icao && gateLabel?.(icao);
     const label = typeof preview === 'function' ? preview() : preview;
-    if (icao && aircraft && cat !== 'helicopter' && (!gateLabel || label)) buttons.push([label ? 'Kapıya ilerle · '+label : 'Kapıya ilerle', () => {
+    if (icao && aircraft && cat !== 'helicopter' && (!gateLabel || label)) buttons.push([label ? $t('Kapıya ilerle · ')+label : $t('Kapıya ilerle'), () => {
       onArrival?.('gate');
       hide();
       const request = new CustomEvent('irtifa:gate-request', { cancelable: true, detail: { icao, aircraft } });
-      if (window.dispatchEvent(request)) hud?.showMessage?.('Park yeri ayrılamadı. Taksi kontrolü sende. Durunca F8 ile tekrar dene.', 4500);
+      if (window.dispatchEvent(request)) hud?.showMessage?.($t('Park yeri ayrılamadı. Taksi kontrolü sende. Durunca F8 ile tekrar dene.'), 4500);
       else shown = shareP = shareH = null;   // don't carry the accepted result into the next route
     }]);
     // Promote the stand only after the allocator identifies a real stop.
     // A generic or unavailable request must not take keyboard focus.
     if (label && buttons.length) buttons.push(resume);
     else buttons.unshift(resume);
-    buttons.push(['Yeni rota', () => { onArrival?.('route'); hide(); openRoute(); }], ['Yeniden başla', resetFlight], ['Uçuşu bitir', goToMenu]);
-    finish('İniş tamamlandı', buttons);
+    buttons.push([$t('Yeni rota'), () => { onArrival?.('route'); hide(); openRoute(); }], [$t('Yeniden başla'), resetFlight], [$t('Uçuşu bitir'), goToMenu]);
+    finish($t('İniş tamamlandı'), buttons);
     if (label && typeof preview === 'function' && cat !== 'helicopter' && aircraft) {
       const { x, z } = flightRef.position;
       stand = { read: preview, button: actions.firstElementChild, x, z, h: flightRef.heading, label };
@@ -301,7 +302,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     if (label === stand.label) return;
     stand.label = label;
     // Preserve the focused button and the click guard on its action group.
-    stand.button.textContent = 'Kapıya ilerle · ' + label;
+    stand.button.textContent = $t('Kapıya ilerle · ') + label;
   }
 
   /** Both flight models emit ditch followed by a water touchdown. Missions have their own result. */
@@ -313,18 +314,18 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     const d = { fpm: Math.max(0, -(info.verticalSpeed || 0) * FPM), pitch: info.pitch || 0, roll: info.roll || 0, kt, gear: 0 };
     const r = scoreDitch(d);
     const stars = Math.max(1, r.stars);
-    tagEl.textContent = 'Acil iniş';
-    starsEl.setAttribute('aria-label', `${stars} yıldız`);
+    tagEl.textContent = $t('Acil iniş');
+    starsEl.setAttribute('aria-label', $t`${stars} yıldız`);
     for (let i = 0; i < 3; i++) starsEl.children[i].classList.toggle('on', i < stars);
     rows.textContent = '';
     const rate = (v) => (v >= 0.8 ? 'good' : v >= 0.4 ? 'ok' : 'bad');
-    row('Suya temas hızı', `${Math.round(d.fpm)} ft/dk`, rate(r.parts.sink));
-    row('Burun açısı', `${fmtNum(d.pitch)}°`, rate(r.parts.pitch));
-    row('Kanatlar', `${fmtNum(Math.abs(d.roll))}° yatış`, rate(r.parts.bank));
-    row('Hız', `${Math.round(kt)} kt`, rate(r.parts.speed));
-    row('Puan', `${r.points}/100`, '');
+    row($t('Suya temas hızı'), $t`${Math.round(d.fpm)} ft/dk`, rate(r.parts.sink));
+    row($t('Burun açısı'), `${fmtNum(d.pitch)}°`, rate(r.parts.pitch));
+    row($t('Kanatlar'), $t`${fmtNum(Math.abs(d.roll))}° yatış`, rate(r.parts.bank));
+    row($t('Hız'), `${Math.round(kt)} kt`, rate(r.parts.speed));
+    row($t('Puan'), `${r.points}/100`, '');
     shown = null;
-    finish('Kontrollü suya iniş', [['Yeniden başla', resetFlight], ['Ana menü', goToMenu]]);
+    finish($t('Kontrollü suya iniş'), [[$t('Yeniden başla'), resetFlight], [$t('Ana menü'), goToMenu]]);
   }
   function hide() {
     if (actions) {

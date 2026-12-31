@@ -1,11 +1,11 @@
-// kaynaklar.html, the page with the sources of the aircraft paints and photographs (tools/make_credits.mjs): every source
+// kaynaklar.html and sources.html (the same in English), the page with the sources of the aircraft paints and photographs (tools/make_credits.mjs): every source
 // of ASSETS-LICENSE.md is on it with its author and licence, it asks nothing of other sites, it goes into the published
 // package, and the credits window links to it.
 // Run: node tests/credits-page.test.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCredits, creditsPage, esc, LICENCES, LICENCE_FILE, PAGE_FILE } from '../tools/make_credits.mjs';
+import { parseCredits, creditsPage, esc, LICENCES, LICENCE_FILE, PAGE_FILES } from '../tools/make_credits.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -14,8 +14,12 @@ const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail }
 const throws = (fn) => { try { fn(); return ''; } catch (e) { return e.message; } };
 
 const md = fs.readFileSync(LICENCE_FILE, 'utf8');
-const page = fs.readFileSync(PAGE_FILE, 'utf8');
-check('the page is the one written from today\'s ASSETS-LICENSE.md (else: node tools/make_credits.mjs)', page === creditsPage(md));
+const page = fs.readFileSync(PAGE_FILES.tr, 'utf8'), english = fs.readFileSync(PAGE_FILES.en, 'utf8');
+check('the page is the one written from today\'s ASSETS-LICENSE.md (else: node tools/make_credits.mjs)', page === creditsPage(md) && english === creditsPage(md, 'en'));
+const links = (p) => [...p.matchAll(/href="(http[^"]+)"/g)].map((m) => m[1]), people = (p) => [...p.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]);
+check('the English page has the same photographs, licences and people', links(page).join() === links(english).join() && people(page).join() === people(english).join());
+const own = english.replace(/<div class="ad">.*?<\/div>|<b>.*?<\/b>|<a [^>]*>.*?<\/a>|İrtifa|SoloTürk|50\. Yıl|60\. Yıl|Atatürk/g, '');
+check('and no Turkish of its own', /<html lang="en">/.test(english) && !/[çğıöşüİ]/.test(own), own.match(/.{20}[çğıöşüİ].{20}/g));
 
 // ---- counted straight from the file, without the generator's own reading of it
 const cut = (title) => md.slice(md.indexOf(`\n## ${title}`)).slice(1).split('\n## ')[0];
@@ -59,8 +63,8 @@ check('nothing is loaded from another site, and no script', !/<script|@import|ur
 check('links open beside the game', [...page.matchAll(/<a [^>]*>/g)].every((m) => /target="_blank" rel="noopener noreferrer"/.test(m[0])));
 
 // ---- reachable: in the package, linked from the credits window
-check('the page goes into the published package', /addFile\('kaynaklar\.html'\)/.test(read('tools/deploy/build_dist.mjs')) && /'kaynaklar\.html'/.test(read('tools/deploy/check_dist.mjs')));
-check('the credits window has one row for it', (read('src/ui/panels.js').match(/'kaynaklar\.html'/g) || []).length === 1 && /\['Uçak boyaları ve fotoğraflar', '[^']+', 'kaynaklar\.html'\]/.test(read('src/ui/panels.js')));
+check('the page goes into the published package', /addFile\('kaynaklar\.html'\);\naddFile\('sources\.html'\)/.test(read('tools/deploy/build_dist.mjs')) && /'kaynaklar\.html'/.test(read('tools/deploy/check_dist.mjs')));
+check('the credits window has one row for it', (read('src/ui/panels.js').match(/'kaynaklar\.html'/g) || []).length === 1 && /\[\$t\('Uçak boyaları ve fotoğraflar'\), \$t\('[^']+'\), LANG === 'tr' \? 'kaynaklar\.html' : 'sources\.html'\]/.test(read('src/ui/panels.js')));
 
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok || !r.detail ? '' : `  ${JSON.stringify(r.detail).slice(0, 1500)}`}`);
 const bad = results.filter((r) => !r.ok).length;

@@ -42,6 +42,11 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   const roofLimit=ranks||size<=512||cityProfile==='software'||cityProfile==='low'?0:cityProfile==='medium'?230:640;
   const roofs=[];
   let n=0,f=0,count=0,seed=0,inferred=-1;
+  // The most that the outlines still to come can need, as in facadeBudget. A
+  // plinth never takes the place of a building.
+  const most=b=>9*b.corners+(b.corners===4&&b.height<=16?14:0);
+  let rest=0;
+  for(const b of buildings)rest+=most(b);
 
   function vertex(x,y,z,nx,ny,nz,u,v,cell,col) {
     pos[n*3]=x;pos[n*3+1]=y;pos[n*3+2]=z;
@@ -102,6 +107,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   for(const b of buildings) {
     if(capacity-n<15)break;
     const {rings,base,height,cx,cz,key,corners}=b;
+    rest-=most(b);
     if(n+corners*5>capacity)continue;
     const front=height>=38&&fronts?.get(b);
     const style=b.style||front?.style||styleFor(b,lat,lon);
@@ -199,6 +205,12 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
         // rear in the courtyard only.
         const cell=narrow||party>=top?style.side:!street&&style.rear&&(r||!style.wall.regional)?style.rear:style.wall;
         if(lobby) {
+          // Down a slope the shops would repeat below their own floor.
+          if(style.wall.regional&&space>=8&&capacity-n-4*corners-8>=rest+allowance) {
+            opaquePanel(panel,x,z,X,Z,nx,nz,length,bottom,0,style.tint);
+            bottom=0;
+            space-=4;
+          }
           wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,party?style.side:band,style.tint,!party);
           lower=bottom=band.height;
           space-=4;

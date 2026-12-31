@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMap } from './airfield-material.js';
+import { tr } from '../../i18n/index.js';
 
 function board(gate) {
   return paintMap(512, 192, c => {
@@ -87,7 +88,7 @@ function guidancePaint(gate, base = false, native = false) {
     c.fillStyle = '#ffcf27';
     c.font = 'bold 2.4px Arial, sans-serif';
     c.textAlign = 'center';
-    c.fillText(gate.label, 0, 47.55, 6.56);
+    c.fillText(tr(gate.label), 0, 47.55, 6.56);
   });
   const material = new THREE.MeshStandardMaterial({ map, alphaTest: .42, roughness: .87 });
   const paint = new THREE.Mesh(new THREE.PlaneGeometry(88, reach + 48, native ? 10 : 1, native ? 14 : 1).rotateX(-Math.PI / 2), material);

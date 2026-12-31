@@ -16,6 +16,7 @@ import { el } from './util.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { detectQuality } from '../core/quality.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
 export { reducedFlash, warningTextsOn } from './display-prefs.js';
 
 const CSS = `
@@ -83,11 +84,11 @@ const buttons = new Set();   // (weakly: a closed settings panel, its button in 
 
 function paintButton(b, muted) {
   b.setAttribute('aria-pressed', String(muted));
-  const label = muted ? 'Sesi aç' : 'Sesi kapat';
+  const label = muted ? $t('Sesi aç') : $t('Sesi kapat');
   b.setAttribute('aria-label', label);
   b.title = `${label}${b.dataset.key ? ` (${b.dataset.key})` : ''}`;
   b.innerHTML = muted ? ICON_OFF : ICON_ON;
-  if (b.dataset.text) el('span', null, b, muted ? 'Ses kapalı' : 'Ses');
+  if (b.dataset.text) el('span', null, b, muted ? $t('Ses kapalı') : $t('Ses'));
 }
 
 /**

@@ -100,5 +100,9 @@ chmod 600 ~/.config/gokyuzu/deploy.env        # fill in your own values
 tools/deploy/deploy.sh --check-config          # names the missing keys; prints no values, makes no AWS calls
 ```
 
+**Staging** is published with `tools/deploy/staging_add.mjs`: snapshot, build with `tools/build/private-world.mjs --base`, dry
+run, `--publish`, and rollback if needed (steps in its header). It never deletes. Do not use `deploy.sh staging`: it deletes
+what the local disk lacks, and its build has no world map and no A350.
+
 `deploy.env.example` documents every key. AWS profiles are always passed explicitly, and the shell's `AWS_PROFILE`
 is ignored.

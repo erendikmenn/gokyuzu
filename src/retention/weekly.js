@@ -12,6 +12,7 @@
 // name the start point the menu uses (the challenge is detected in free flight: src/missions/challenges.js) and are
 // played with the menu's aircraft.
 import { istanbulDay, secondsToNextDay, dayLabel } from '../missions/util.js';
+import { $t } from '../i18n/index.js';
 
 const DAY = 86400e3;
 const ymd = (day) => Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6, 8));
@@ -53,14 +54,14 @@ export function weekLabel(week) {
   const mon = weekMonday(week), sun = fmtDay(ymd(mon) + 6 * DAY);
   const a = dayLabel(mon), b = dayLabel(sun);
   const range = a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`;
-  return `${+week.slice(4)}. hafta · ${range}`;
+  return $t`${+week.slice(4)}. hafta · ${range}`;
 }
 /** '3 gün 4 sa' / '5 sa 20 dk' / '12 dk' */
 export function fmtLeft(sec) {
   const s = Math.max(0, Math.round(sec)), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
-  if (d) return `${d} gün${h ? ` ${h} sa` : ''}`;
-  if (h) return `${h} sa${m ? ` ${m} dk` : ''}`;
-  return `${Math.max(1, m)} dk`;
+  if (d) return $t`${d} gün${h ? $t` ${h} sa` : ''}`;
+  if (h) return $t`${h} sa${m ? $t` ${m} dk` : ''}`;
+  return $t`${Math.max(1, m)} dk`;
 }
 
 // ------------------------------------------------------------------------------------------------------------ pool

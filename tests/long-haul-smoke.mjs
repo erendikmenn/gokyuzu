@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const origin = 'http://127.0.0.1:5814';
-const url = origin + '/?aircraft=a320neo&spawn=AIR-CITY&quality=low&prewarm=0&pr=0.5&telemetry=0';
+const url = origin + '/?lang=tr&aircraft=a320neo&spawn=AIR-CITY&quality=low&prewarm=0&pr=0.5&telemetry=0';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-background-networking'] });
 try {
   const page = await browser.newPage({ viewport: { width: 980, height: 660 }, serviceWorkers: 'block' });
@@ -57,7 +57,7 @@ try {
   assert.ok(saved.fuel < 6500 && saved.z < -2700);
   console.log('PASS Chrome 4× cruise, manual override and save');
   const fdm = process.env.GK_FDM || 'js';
-  await page.goto(origin + '/?quality=low&pr=0.5&prewarm=0&telemetry=0&fdm=' + fdm);
+  await page.goto(origin + '/?lang=tr&quality=low&pr=0.5&prewarm=0&telemetry=0&fdm=' + fdm);
   await button('Uçuşa devam et').click({ timeout: 8000 });
   await ready();
   const restored = await page.evaluate(() => {
@@ -75,7 +75,7 @@ try {
   console.log('PASS Chrome paused resume at 1×, no drift and reset cleanup', fdm);
   // Reuse the actual save in this disposable profile to exercise the other start choice.
   await page.evaluate((s) => localStorage.setItem('gokyuzu.long-haul', JSON.stringify(s)), saved);
-  await page.goto(origin + '/?quality=low&pr=0.5&prewarm=0&telemetry=0');
+  await page.goto(origin + '/?lang=tr&quality=low&pr=0.5&prewarm=0&telemetry=0');
   await button('Yeni uçuş').click({ timeout: 8000 });
   await page.waitForFunction(() => window.__game && !window.__game.flight);
   assert.equal(await page.evaluate(() => localStorage.getItem('gokyuzu.long-haul')), null);

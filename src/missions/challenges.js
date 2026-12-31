@@ -10,7 +10,8 @@
 //   tr.update(s)                 every flying frame; s = the runtime's flight sample (t, dt, x, y, z, px, py, pz, agl, gs, onGround, first, …)
 //   tr.onLanding(card, td)       final landing score (src/ui/landing.js onResult)
 //   tr.onDitch(d)                water landing the flight model rated survivable (fixed wing 'ditch' event)
-//   tr.onCrash(reason, d)        → true when the crash was a rated ditching (no crash card); running runs fail
+//   tr.onCrash(reason, d)        → true when the crash was a rated ditching (no crash card); running runs fail. d.water: it touched water (the runtime
+//                                knows it from the flight model's own words; reason is what the player reads)
 //   tr.onReset()                 flight reset: running runs end silently
 //   tr.canStart(id, s, flight)   → { ok, reason } (emergencies)   tr.start(id, s, flight) → { ok, reason }   tr.cancel(id)
 //   tr.entries                   [{ def, id, board, status: 'idle'|'armed'|'run', t0, target, markers(), view(s) }]
@@ -42,6 +43,7 @@ import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChalleng
 
 import { ALL, FIXED } from './challenge-aircraft.js';
 import { loadCode } from '../core/load-code.js';
+import { $t } from '../i18n/index.js';
 const CLIMB_FT = 10000;
 const NEAR_BRIDGE = 3000;          // m: the bridge objective runs only this close to the bridge
 const GATE_GAP = 150;              // s between two gates before a started run is dropped (a helicopter needs ~70 s per bay-tour leg)
@@ -54,63 +56,63 @@ const fmtFt = (ft) => fmtInt(Math.round(ft));
 /** The free-flight challenges. `mission` = the sibling mission (deep link ?mission=<id>); `board` = the leaderboard id. */
 export const CHALLENGES = [
   {
-    id: 'bridge', kind: 'bridge', mission: 'gg-under', aircraft: ALL, title: 'Golden Gate\'in altından geç',
-    hint: 'Kuleler arasından, tabliyenin altından geç (tabliye ≈ 65 m). Ortadan ve 15–50 m\'den geçmek tam puan.',
+    id: 'bridge', kind: 'bridge', mission: 'gg-under', aircraft: ALL, title: $t('Golden Gate\'in altından geç'),
+    hint: $t('Kuleler arasından, tabliyenin altından geç (tabliye ≈ 65 m). Ortadan ve 15–50 m\'den geçmek tam puan.'),
     score: { base: 1000 }, stars: [1000, 1450, 1650],
   },
   {
-    id: 'low-pass', kind: 'gates', mission: 'low-pass', aircraft: ALL, title: 'Alçak geçiş',
-    hint: 'Körfezin ortasındaki 5 alçak kapı (deniz üstü 10–70 m). 1. kapıdan geçince süre başlar; sırayla geç.',
+    id: 'low-pass', kind: 'gates', mission: 'low-pass', aircraft: ALL, title: $t('Alçak geçiş'),
+    hint: $t('Körfezin ortasındaki 5 alçak kapı (deniz üstü 10–70 m). 1. kapıdan geçince süre başlar; sırayla geç.'),
     near: 1500, limit: 600, score: { par: 100, perSec: 15 }, stars: [1000, 1500, 1800],
   },
   {
-    id: 'bay-tour', kind: 'gates', mission: 'bay-tour', aircraft: ALL, title: 'Körfez turu',
-    hint: 'Bay Köprüsü → Alcatraz → Golden Gate halkaları (≈ 2.000 / 1.500 ft). 1. halkada süre başlar.',
+    id: 'bay-tour', kind: 'gates', mission: 'bay-tour', aircraft: ALL, title: $t('Körfez turu'),
+    hint: $t('Bay Köprüsü → Alcatraz → Golden Gate halkaları (≈ 2.000 / 1.500 ft). 1. halkada süre başlar.'),
     near: 1500, limit: 600, score: { par: 135, perSec: 5 }, stars: [900, 1250, 1500],
   },
   {
-    id: 'climb', kind: 'climb', mission: 'climb', aircraft: FIXED, title: 'Dik tırmanış',
-    hint: 'Bir pistte dur ve kalkışa başla: süre tekerlekler dönünce başlar, 10.000 ft\'te biter.',
+    id: 'climb', kind: 'climb', mission: 'climb', aircraft: FIXED, title: $t('Dik tırmanış'),
+    hint: $t('Bir pistte dur ve kalkışa başla: süre tekerlekler dönünce başlar, 10.000 ft\'te biter.'),
     limit: 360, score: { base: 1000, par: 120, perSec: 25 }, stars: [1000, 2125, 2625],
   },
   {
-    id: 'alcatraz', kind: 'alcatraz', mission: 'alcatraz', aircraft: ['uh60'], title: 'Alcatraz pedi',
-    hint: 'Alcatraz\'daki pedin üstünde 5 sn asılı kal, sonra pedin ortasına yumuşakça in.',
+    id: 'alcatraz', kind: 'alcatraz', mission: 'alcatraz', aircraft: ['uh60'], title: $t('Alcatraz pedi'),
+    hint: $t('Alcatraz\'daki pedin üstünde 5 sn asılı kal, sonra pedin ortasına yumuşakça in.'),
     limit: 240, score: { base: 1000, landing: 8 }, stars: [1000, 1650, 2050],
   },
   {
-    id: 'landing', kind: 'landing', mission: 'sfo-28r', aircraft: ALL, title: 'En iyi iniş',
-    hint: 'Her pist inişin puanlanır (dikey hız, merkez çizgi, temas bölgesi): en iyisi sayılır.',
+    id: 'landing', kind: 'landing', mission: 'sfo-28r', aircraft: ALL, title: $t('En iyi iniş'),
+    hint: $t('Her pist inişin puanlanır (dikey hız, merkez çizgi, temas bölgesi): en iyisi sayılır.'),
     score: { landing: 20 }, stars: 'landing',
   },
   {
-    id: 'eng', kind: 'emergency', group: 'emergency', mission: 'eng-takeoff', aircraft: ['a320neo', 'b737'], title: 'Motor arızası',
-    hint: 'Bir motor şimdi duracak: düz uç, hızı koru, en yakın piste güvenli in.',
+    id: 'eng', kind: 'emergency', group: 'emergency', mission: 'eng-takeoff', aircraft: ['a320neo', 'b737'], title: $t('Motor arızası'),
+    hint: $t('Bir motor şimdi duracak: düz uç, hızı koru, en yakın piste güvenli in.'),
     need: { agl: 400 * FT }, failure: { kind: 'engine', opts: { index: 'random' } },
     objective: { type: 'land', any: true, minStars: 1 }, limit: 900, score: { base: 1000, landing: 12 }, stars: 'landing',
-    message: (o) => `${o.index === 1 ? 'Sağ' : 'Sol'} motor arızası! Düz uç, en yakın piste in.`,
+    message: (o) => $t`${o.index === 1 ? $t('Sağ') : $t('Sol')} motor arızası! Düz uç, en yakın piste in.`,
   },
   {
-    id: 'flameout', kind: 'emergency', group: 'emergency', mission: 'flameout', aircraft: ['f16'], title: 'Alev sönmesi',
-    hint: 'Motor sönecek ve yeniden yanmayacak: 200 kt ile süzül, takım için G sonra ACİL (I), bir piste in.',
+    id: 'flameout', kind: 'emergency', group: 'emergency', mission: 'flameout', aircraft: ['f16'], title: $t('Alev sönmesi'),
+    hint: $t('Motor sönecek ve yeniden yanmayacak: 200 kt ile süzül, takım için G sonra ACİL (I), bir piste in.'),
     need: { agl: 4000 * FT }, failure: { kind: 'engine', opts: { index: 0, restartable: false } },
     objective: { type: 'land', any: true, minStars: 1 }, limit: 900, score: { base: 1000, landing: 10 }, stars: 'landing',
-    message: () => 'Motor söndü: süzül ve en yakın piste in!',
+    message: () => $t('Motor söndü: süzül ve en yakın piste in!'),
   },
   {
-    id: 'ditch', kind: 'emergency', group: 'emergency', mission: 'ditch', aircraft: ['a320neo', 'b737'], title: 'Suya mecburi iniş',
-    hint: 'İki motor birden duracak: takım kapalı, kanatlar düz, burun hafif yukarıda körfeze kontrollü in.',
+    id: 'ditch', kind: 'emergency', group: 'emergency', mission: 'ditch', aircraft: ['a320neo', 'b737'], title: $t('Suya mecburi iniş'),
+    hint: $t('İki motor birden duracak: takım kapalı, kanatlar düz, burun hafif yukarıda körfeze kontrollü in.'),
     need: { agl: 1000 * FT, water: true }, failure: { kind: 'engineAll', opts: { restartable: false } },
     objective: { type: 'ditch' }, limit: 900, score: { base: 1000, ditch: 10 }, stars: 'ditch',
-    message: () => 'Çift motor arızası! Körfeze kontrollü suya iniş yap.',
+    message: () => $t('Çift motor arızası! Körfeze kontrollü suya iniş yap.'),
   },
   {
-    id: 'autorot', kind: 'emergency', group: 'emergency', mission: 'autorotation', aircraft: ['uh60'], title: 'Otorotasyon',
-    hint: 'İki motor birden duracak: kolektifi hemen indir, 60–80 kt süzül, 25 m\'de burnu kaldır ve yumuşat.',
+    id: 'autorot', kind: 'emergency', group: 'emergency', mission: 'autorotation', aircraft: ['uh60'], title: $t('Otorotasyon'),
+    hint: $t('İki motor birden duracak: kolektifi hemen indir, 60–80 kt süzül, 25 m\'de burnu kaldır ve yumuşat.'),
     need: { agl: 500 * FT }, failure: { kind: 'engineAll', opts: {} },
     objective: { type: 'land', any: true, heli: true, minStars: 1, profile: 'autorotation' }, limit: 600,
     score: { base: 1000, landing: 10, runwayBonus: 200 }, stars: 'landing',
-    message: () => 'İki motor durdu: kolektifi indir, otorotasyon!',
+    message: () => $t('İki motor durdu: kolektifi indir, otorotasyon!'),
   },
 ];
 for (const c of CHALLENGES) c.board = `ff-${c.id}`;
@@ -468,7 +470,7 @@ export function createChallengeTracker(o = {}) {
         obj.message = null;
         const bs = def.score.base || 0;
         const score = bs + obj.points;
-        finish(e, true, { score, stars: starsFor(def, score), rows: [['Köprünün altından geçiş', '', bs], ...obj.parts] });
+        finish(e, true, { score, stars: starsFor(def, score), rows: [[$t('Köprünün altından geçiş'), '', bs], ...obj.parts] });
         e.runs++;
         obj.start(); cool = 2;
         return;
@@ -506,7 +508,7 @@ export function createChallengeTracker(o = {}) {
           obj.message = null;
           e.status = 'run'; e.t0 = s.t; lastT = s.t; e.runs++;
           emit('start', e, null);
-          emit('message', e, `${def.title}: süre başladı · 1/${n}`);
+          emit('message', e, $t`${def.title}: süre başladı · 1/${n}`);
         }
         return;
       }
@@ -524,7 +526,7 @@ export function createChallengeTracker(o = {}) {
         obj.message = null;
         const bonus = Math.round(Math.max(0, sc.par - el) * sc.perSec);
         const score = obj.points + bonus;
-        finish(e, true, { score, stars: starsFor(def, score), time: el, rows: [...obj.parts, ['Süre (1. kapıdan)', fmtTime(el), bonus]] });
+        finish(e, true, { score, stars: starsFor(def, score), time: el, rows: [...obj.parts, [$t('Süre (1. kapıdan)'), fmtTime(el), bonus]] });
         obj.start();
         return;
       }
@@ -558,7 +560,7 @@ export function createChallengeTracker(o = {}) {
           const sc = def.score;
           const bonus = Math.round(Math.max(0, sc.par - el) * sc.perSec);
           const score = sc.base + bonus;
-          finish(e, true, { score, stars: starsFor(def, score), time: el, rows: [[`${fmtFt(CLIMB_FT)} ft'e tırmanış`, '', sc.base], ['Süre (kalkış koşusundan)', fmtTime(el), bonus]] });
+          finish(e, true, { score, stars: starsFor(def, score), time: el, rows: [[$t`${fmtFt(CLIMB_FT)} ft'e tırmanış`, '', sc.base], [$t('Süre (kalkış koşusundan)'), fmtTime(el), bonus]] });
           obj.start();
         } else if (el > def.limit) drop('time');
         return;
@@ -577,7 +579,7 @@ export function createChallengeTracker(o = {}) {
     e.crash = (reason) => { if (e.status === 'armed') e.status = 'idle'; if (e.status !== 'run') return false; finish(e, false, { reason, time: e.lastT }); obj.start(); return true; };
     e.reset = () => { e.status = 'idle'; obj.start(); armT = 0; };
     e.progress = (s) => (e.status === 'run' ? `${fmtTime(s.t - e.t0)} · ${fmtFt(Math.round(Math.max(0, lastY) / FT / 100) * 100)} / ${fmtFt(CLIMB_FT)} ft`
-      : e.status === 'armed' ? 'Hazır: kalkış koşusuna başla' : '');
+      : e.status === 'armed' ? $t('Hazır: kalkış koşusuna başla') : '');
     return e;
   }
 
@@ -600,7 +602,7 @@ export function createChallengeTracker(o = {}) {
           hover.message = null;
           e.status = 'run'; e.t0 = s.t; e.runs++; pad.start();
           emit('start', e, null);
-          emit('message', e, 'Güzel hover! Şimdi pedin ortasına dikey in.');
+          emit('message', e, $t('Güzel hover! Şimdi pedin ortasına dikey in.'));
         }
         return;
       }
@@ -619,7 +621,7 @@ export function createChallengeTracker(o = {}) {
       if (pad.status === 'done') {
         const bs = def.score.base || 0;
         const score = bs + hover.points + pad.points;
-        finish(e, true, { score, stars: starsFor(def, score), time: null, rows: [['Pede iniş', '', bs], ...hover.parts, ...pad.parts], landing: card });
+        finish(e, true, { score, stars: starsFor(def, score), time: null, rows: [[$t('Pede iniş'), '', bs], ...hover.parts, ...pad.parts], landing: card });
         hover.start(); pad.start();
       } else if (pad.status === 'fail') {
         finish(e, false, { reason: pad.failReason });
@@ -630,7 +632,7 @@ export function createChallengeTracker(o = {}) {
     e.crash = (reason) => { if (e.status !== 'run') { hover.start(); return false; } finish(e, false, { reason }); hover.start(); pad.start(); return true; };
     e.reset = () => { e.status = 'idle'; hover.start(); pad.start(); };
     e.markers = () => ({ type: 'pad', x: pd.x, y: pd.y, z: pd.z, r: pd.r });
-    e.progress = () => (e.status === 'run' ? 'Şimdi pede in' : hover.held > 0 ? `Asılı kal: ${hover.progress}` : '');
+    e.progress = () => (e.status === 'run' ? $t('Şimdi pede in') : hover.held > 0 ? $t`Asılı kal: ${hover.progress}` : '');
     return e;
   }
 
@@ -667,7 +669,7 @@ export function createChallengeTracker(o = {}) {
         const score = bs + obj.points;
         const stars = obj.ditch ? obj.ditch.stars : obj.landing ? obj.landing.stars : 1;
         end();
-        finish(e, true, { score, stars: Math.max(1, stars), time: e.lastT, rows: [['Güvenli iniş', '', bs], ...obj.parts], landing: obj.landing || null });
+        finish(e, true, { score, stars: Math.max(1, stars), time: e.lastT, rows: [[$t('Güvenli iniş'), '', bs], ...obj.parts], landing: obj.landing || null });
         obj = null;
       } else if (obj.status === 'fail') {
         const reason = obj.failReason;
@@ -677,14 +679,14 @@ export function createChallengeTracker(o = {}) {
       } else say(e, obj);
     };
     e.canStart = (s, flight) => {
-      if (e.status === 'run') return { ok: false, running: true, reason: 'Sürüyor' };
-      if (entries.some((x) => x !== e && x.def.kind === 'emergency' && x.status === 'run')) return { ok: false, reason: 'Önce süren acil durumu bitir' };
-      if (flight && (flight.crashed || flight.ditched)) return { ok: false, reason: 'Önce yeniden başla' };
-      if (!s || s.onGround || s.agl < 15) return { ok: false, reason: 'Önce havalan' };
+      if (e.status === 'run') return { ok: false, running: true, reason: $t('Sürüyor') };
+      if (entries.some((x) => x !== e && x.def.kind === 'emergency' && x.status === 'run')) return { ok: false, reason: $t('Önce süren acil durumu bitir') };
+      if (flight && (flight.crashed || flight.ditched)) return { ok: false, reason: $t('Önce yeniden başla') };
+      if (!s || s.onGround || s.agl < 15) return { ok: false, reason: $t('Önce havalan') };
       const need = def.need || {};
-      if (need.agl && s.agl < need.agl) return { ok: false, reason: `En az ${fmtFt(Math.round(need.agl / FT / 100) * 100)} ft yükseklikte başlat` };
-      if (need.water && !isWater(s.x, s.z)) return { ok: false, reason: need.waterText || 'Körfezin (suyun) üstündeyken başlat' };
-      if (flight && flight.failures && flight.failures.active && flight.failures.active.size) return { ok: false, reason: 'Zaten bir arıza var' };
+      if (need.agl && s.agl < need.agl) return { ok: false, reason: $t`En az ${fmtFt(Math.round(need.agl / FT / 100) * 100)} ft yükseklikte başlat` };
+      if (need.water && !isWater(s.x, s.z)) return { ok: false, reason: need.waterText || $t('Körfezin (suyun) üstündeyken başlat') };
+      if (flight && flight.failures && flight.failures.active && flight.failures.active.size) return { ok: false, reason: $t('Zaten bir arıza var') };
       return { ok: true, reason: '' };
     };
     e.start = (s, flight) => {
@@ -706,7 +708,7 @@ export function createChallengeTracker(o = {}) {
       if (opts.index === 'random') opts.index = Math.random() < 0.5 ? 0 : 1;
       if (hooks.suspendRandom) hooks.suspendRandom(true);
       const ok = hooks.inject ? hooks.inject(def.failure.kind, opts) : false;
-      if (!ok) { if (hooks.suspendRandom) hooks.suspendRandom(false); obj = null; return { ok: false, reason: 'Bu uçakta bu arıza yok' }; }
+      if (!ok) { if (hooks.suspendRandom) hooks.suspendRandom(false); obj = null; return { ok: false, reason: $t('Bu uçakta bu arıza yok') }; }
       kindOn = def.failure.kind;
       e.status = 'run'; e.t0 = s.t; e.lastT = 0; e.runs++;
       emit('start', e, null);
@@ -717,17 +719,17 @@ export function createChallengeTracker(o = {}) {
     e.update = (s) => {
       if (e.status !== 'run') return;
       e.lastT = s.t - e.t0;
-      if (e.lastT > def.limit) { end(); obj = null; finish(e, false, { reason: 'Süre doldu', time: e.lastT }); }
+      if (e.lastT > def.limit) { end(); obj = null; finish(e, false, { reason: $t('Süre doldu'), time: e.lastT }); }
     };
     e.onLanding = (card, td) => { if (e.status === 'run' && obj) { obj.onLanding(card, td); check(); } };
     e.onDitch = (d) => {
       if (e.status !== 'run' || !obj) return;
-      if (obj.def.type === 'ditch') { obj.onDitch(d); check(); } else { end(); obj = null; finish(e, false, { reason: 'Suya indin', time: e.lastT }); }
+      if (obj.def.type === 'ditch') { obj.onDitch(d); check(); } else { end(); obj = null; finish(e, false, { reason: $t('Suya indin'), time: e.lastT }); }
     };
     e.crash = (reason, d) => {
       if (e.status !== 'run') return false;
       // a water contact during the ditching: the objective says why (or rates it, for a model without ditching)
-      if (obj && obj.def.type === 'ditch' && d && /su/i.test(reason || '')) {
+      if (obj && obj.def.type === 'ditch' && d && (d.water ?? /su/i.test(reason || ''))) {
         obj.onDitch(d);
         if (obj.status === 'done') { check(); return 'claimed'; }
       }
@@ -741,7 +743,7 @@ export function createChallengeTracker(o = {}) {
       if (e.status !== 'run' || !e.targetEnd) return null;
       return { type: 'runway', end: e.targetEnd, heli: category === 'helicopter' };
     };
-    e.progress = (s) => (e.status === 'run' ? `Sürüyor · ${fmtTime(s.t - e.t0)}${e.targetEnd ? ` · en yakın pist ${e.targetEnd.name.replace(/^K/, '')}` : ''}` : '');
+    e.progress = (s) => (e.status === 'run' ? $t`Sürüyor · ${fmtTime(s.t - e.t0)}${e.targetEnd ? $t` · en yakın pist ${e.targetEnd.name.replace(/^K/, '')}` : ''}` : '');
     return e;
   }
 
@@ -755,13 +757,13 @@ export function createChallengeTracker(o = {}) {
       if (!card) return;
       const ok = card.onRunway && card.stars >= 1 && !closedEnds.has(card.runway);
       if (!ok) {
-        if (run.length) { emit('message', e, `${def.title} bozuldu: ${!card.onRunway ? 'pist dışı iniş' : closedEnds.has(card.runway) ? 'bu pist yalnız kalkışa açık' : 'en az 1 yıldız gerekli'}`); broken('broken'); }
+        if (run.length) { emit('message', e, $t`${def.title} bozuldu: ${!card.onRunway ? $t('pist dışı iniş') : closedEnds.has(card.runway) ? $t('bu pist yalnız kalkışa açık') : $t('en az 1 yıldız gerekli')}`); broken('broken'); }
         return;
       }
       run.push(card);
       if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; t0Wall = Number.isFinite(card.at) ? card.at : Date.now(); emit('start', e, null); }
       if (run.length < need) { emit('message', e, `${def.title}: ${run.length}/${need}`); return; }
-      const rows = run.map((c, i) => [`${i + 1}. iniş${c.runway ? ` · ${c.runway.replace(/^K/, '')}` : ''}`, `${'★'.repeat(c.stars)} ${c.points}/100`, c.points * k]);
+      const rows = run.map((c, i) => [$t`${i + 1}. iniş${c.runway ? ` · ${c.runway.replace(/^K/, '')}` : ''}`, `${'★'.repeat(c.stars)} ${c.points}/100`, c.points * k]);
       const score = run.reduce((a, c) => a + c.points, 0) * k;
       const stars = Math.min(...run.map((c) => c.stars));
       const assisted = run.some((c) => c.assisted);
@@ -770,7 +772,7 @@ export function createChallengeTracker(o = {}) {
     };
     e.crash = () => { if (run.length) broken('broken'); return false; };
     e.reset = () => {};   // land, R, land again: the series goes on
-    e.progress = () => (run.length ? `${run.length}/${need} iniş` : '');
+    e.progress = () => (run.length ? $t`${run.length}/${need} iniş` : '');
     Object.defineProperty(e, 'count', { get: () => run.length });
     return e;
   }
@@ -801,16 +803,16 @@ export function createChallengeTracker(o = {}) {
       const dEnd = tdDay === day ? end : endOf(tdDay);
       if (!card || !dEnd || !card.onRunway) return;
       if (card.runway !== dEnd.name && tdDay !== day) return;   // (yesterday's touchdown on another runway: no hint about today's)
-      if (card.runway !== dEnd.name) { emit('message', e, `Günün inişi bugün ${endLabel(end ? end.name : dEnd.name)} pistinde`); return; }
-      if (card.stars < 1) { emit('message', e, 'Günün inişi: en az 1 yıldız gerekli'); return; }
+      if (card.runway !== dEnd.name) { emit('message', e, $t`Günün inişi bugün ${endLabel(end ? end.name : dEnd.name)} pistinde`); return; }
+      if (card.stars < 1) { emit('message', e, $t('Günün inişi: en az 1 yıldız gerekli')); return; }
       const obj = createObjective({ type: 'land', any: true, minStars: 1, label: def.title }, env(def.score));
       obj.start();
       obj.onLanding(card, td);
       obj.message = null;
-      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[`Pist ${endLabel(dEnd.name)}`, '', 0], ...obj.parts], landing: card, day: tdDay }); }
+      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[$t`Pist ${endLabel(dEnd.name)}`, '', 0], ...obj.parts], landing: card, day: tdDay }); }
     };
     e.markers = () => { refresh(); return end ? { type: 'runway', end, heli: category === 'helicopter' } : null; };
-    e.progress = () => { refresh(); return end ? `Bugün: ${endLabel(end.name)}` : ''; };
+    e.progress = () => { refresh(); return end ? $t`Bugün: ${endLabel(end.name)}` : ''; };
     return e;
   }
 
@@ -828,7 +830,7 @@ export function createChallengeTracker(o = {}) {
     },
     onDitch(d) { for (const e of entries) e.onDitch(d); },
     /** A crash: running runs fail. → true when a ditching emergency rated the water contact a success (no crash). */
-    onCrash(reason = 'Kaza', d = null) {
+    onCrash(reason = $t('Kaza'), d = null) {
       let claimed = false;
       for (const e of entries) { const r = e.crash(reason, d); if (r === 'claimed') claimed = true; }
       return claimed;

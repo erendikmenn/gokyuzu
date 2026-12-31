@@ -1,10 +1,11 @@
 // Per-rival, local-only progress. Existing v1 scores have no honours field.
+import { $t } from '../i18n/index.js';
 export const HONOURS=[
-  {name:'İlk zafer',test:r=>r.winner==='you'},
-  {name:'Seri',test:r=>r.bestCombo>=3},
-  {name:'Çevik',test:r=>r.evades>0},
-  {name:'Çifte kalkan',test:r=>r.saves>=2},
-  {name:'Kusursuz',test:r=>r.winner==='you' && !r.rivalScore && r.reason==='points'}
+  {name:$t('İlk zafer'),test:r=>r.winner==='you'},
+  {name:$t('Seri'),test:r=>r.bestCombo>=3},
+  {name:$t('Çevik'),test:r=>r.evades>0},
+  {name:$t('Çifte kalkan'),test:r=>r.saves>=2},
+  {name:$t('Kusursuz'),test:r=>r.winner==='you' && !r.rivalScore && r.reason==='points'}
 ];
 const valid=v=>Number.isSafeInteger(v)&&v>=0?v:0;
 export function readRecord(key) {

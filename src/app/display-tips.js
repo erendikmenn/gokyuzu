@@ -9,29 +9,30 @@
 import { el, storageGet, storageSet } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 import { FLARE } from './flares.js';
+import { $t } from '../i18n/index.js';
 
 const SEEN_KEY = 'gokyuzu-sf.displayTipsSeen';
 const SHOW_SECONDS = 14;
-export const DISPLAY_TEAMS = { soloturk: 'SoloTürk', turkishstars: 'Türk Yıldızları' };
-const SMOKE_NAMES = { white: 'beyaz', red: 'kırmızı', blue: 'mavi', yellow: 'sarı', green: 'yeşil' };
+export const DISPLAY_TEAMS = { soloturk: 'SoloTürk', turkishstars: $t('Türk Yıldızları') };
+const SMOKE_NAMES = { white: $t('beyaz'), red: $t('kırmızı'), blue: $t('mavi'), yellow: $t('sarı'), green: $t('yeşil') };
 
 const modeText = (mode) => (mode === 'unlimited'
-  ? 'sınırsız: basılı tuttukça salvo atar'
-  : `sınırlı: ${FLARE.capacity} hak, ilk atıştan ${Math.round(FLARE.refillSec / 60)} dakika sonra hepsi dolar`);   // (the refill timer starts at the first salvo)
+  ? $t('sınırsız: basılı tuttukça salvo atar')
+  : $t`sınırlı: ${FLARE.capacity} hak, ilk atıştan ${Math.round(FLARE.refillSec / 60)} dakika sonra hepsi dolar`);   // (the refill timer starts at the first salvo)
 
 export function displayRows({ smoke = null, flares = false, mode = 'limited', device = 'keys' } = {}) {
   const rows = [];
   const touch = device === 'touch', pad = device === 'pad';
   if (smoke && smoke.length) {
-    const seq = [...smoke.map((c) => SMOKE_NAMES[c] || c), 'kapalı'].join(' → ');
-    rows.push([touch ? 'DUMAN' : pad ? 'L3' : 'N', `Gösteri dumanı: her basış sıradakine geçer (${seq}) · yalnız havada çıkar`]);
+    const seq = [...smoke.map((c) => SMOKE_NAMES[c] || c), $t('kapalı', 'switch')].join(' → ');
+    rows.push([touch ? $t('DUMAN') : pad ? 'L3' : 'N', $t`Gösteri dumanı: her basış sıradakine geçer (${seq}) · yalnız havada çıkar`]);
   }
   if (flares) {
-    if (touch) rows.push(['FLARE', `Flare at (düğme havadayken sağ üstte görünür) · ${modeText(mode)}`]);
+    if (touch) rows.push(['FLARE', $t`Flare at (düğme havadayken sağ üstte görünür) · ${modeText(mode)}`]);
     else {
-      rows.push([pad ? 'A' : 'Boşluk', `Havada: flare at · ${modeText(mode)}`]);
-      rows.push([pad ? 'A' : 'Boşluk', 'Yerde: tekerlek freni (havada basılmaya başlanan tuş flare olarak kalır)']);
-      if (!pad) rows.push(['B', 'Tekerlek freni, havada da yerde de']);
+      rows.push([pad ? 'A' : $t('Boşluk'), $t`Havada: flare at · ${modeText(mode)}`]);
+      rows.push([pad ? 'A' : $t('Boşluk'), $t('Yerde: tekerlek freni (havada basılmaya başlanan tuş flare olarak kalır)')]);
+      if (!pad) rows.push(['B', $t('Tekerlek freni, havada da yerde de')]);
     }
   }
   return rows;
@@ -40,8 +41,8 @@ export function displayRows({ smoke = null, flares = false, mode = 'limited', de
 export function displayHelp(o) {
   const rows = displayRows(o);
   if (!rows.length) return null;
-  if (o.flares) rows.push(['Menü', 'Flare modu ana menüde seçilir: Sınırlı (varsayılan) / Sınırsız']);
-  return [{ title: o.smoke && o.smoke.length ? 'Gösteri uçakları' : 'Flare', rows }];
+  if (o.flares) rows.push([$t('Menü'), $t('Flare modu ana menüde seçilir: Sınırlı (varsayılan) / Sınırsız')]);
+  return [{ title: o.smoke && o.smoke.length ? $t('Gösteri uçakları') : 'Flare', rows }];
 }
 
 /** The toasts that say which key is the display smoke's and which the flares'. Free flight: at once. A mission says its own first words before it: not
@@ -94,12 +95,12 @@ export function createDisplayTip(parent) {
       seenMap[livery] = 1; storageSet(SEEN_KEY, seenMap);
       node = el('div', `gkd-tip${o.device === 'touch' ? ' touch' : ''}`, parent);
       node.setAttribute('role', 'status');
-      el('h4', null, node, `${DISPLAY_TEAMS[livery]} gösteri kontrolleri`);
+      el('h4', null, node, $t`${DISPLAY_TEAMS[livery]} gösteri kontrolleri`);
       for (const [k, label] of rows) { const r = el('div', 'gkd-row', node); el('kbd', null, r, k); el('span', null, r, label); }
-      el('div', 'gkd-foot', node, o.device === 'touch' ? 'Tüm kontroller: ❚❚ → Kontroller' : 'Tüm kontroller: F1');
+      el('div', 'gkd-foot', node, o.device === 'touch' ? $t('Tüm kontroller: ❚❚ → Kontroller') : $t('Tüm kontroller: F1'));
       const x = el('button', null, node, '×');
       x.type = 'button';
-      x.setAttribute('aria-label', 'Kapat');
+      x.setAttribute('aria-label', $t('Kapat'));
       x.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
       x.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hide(); });
       void node.offsetWidth;
