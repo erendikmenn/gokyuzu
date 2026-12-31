@@ -278,14 +278,15 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
 }
 // Weathered stone of a town wall.
 export const rampart=[[196,184,160],[186,174,152],[204,192,168]];
-/** A town wall. The map does not name it, so the plan must be too thin for a
- * house. Terraces and platform roofs are 3 to 5 m wide too, but shorter. A
- * building with a courtyard or a colour of its own is no wall, and a high
- * thin plan is the edge of a tower. */
-export function cityWall({area,perimeter=0,height,base=0,rings,tags}) {
+/** The shape of a town wall, which the map does not name: a plan too thin for
+ * a house. A building with a courtyard or a colour of its own is no wall, and
+ * a high thin plan is the edge of a tower. `footprints` also asks that it
+ * stands free, because many a strip like this is the front of a house.
+ * joined: for a piece that touches a wall, which may be shorter or wider. */
+export function wallShape({area,perimeter=0,height,base=0,rings,tags},joined=false) {
   const length=perimeter/2,width=area/length;
-  return !base&&height<=14&&length>=35&&!tags?.colour&&(length>=300||!(rings?.length>1))&&
-    width<(length>=300?4.6:length>=150?4:length>=45?2.6:2);
+  return !base&&height<=20&&length>=(joined?20:35)&&!tags?.colour&&!(rings?.length>1)&&
+    width<(joined||length>=300?4.6:length>=100?4:length>=45?2.6:2);
 }
 // Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the
 // region's own.
@@ -332,17 +333,12 @@ const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stu
 const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
 const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
-export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz,wall},named) {
+export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
   if(place) {
     style.wall=style.side=named[place.wall]||place.wall;style.roof=named[place.roof]||place.roof;
     if(style.wall.regional)style.tint=regionalTint(style.wall,seed);
     if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
-    return style;
-  }
-  if(wall) {
-    style.wall=style.side=named.blank_stucco;style.roof=named.roof_gravel;style.tint=style.roofTint=rampart[seed%rampart.length];
-    style.rampart=true;
     return style;
   }
   if(!r||height>=38)return style;

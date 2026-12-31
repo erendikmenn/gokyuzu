@@ -87,6 +87,9 @@ export function cityZones(layers,span) {
       }
     }
   }
+  let platforms=null;
+  const stop=(a,b)=>(platforms??=new Uint8Array(N*N)).fill(1,a,b);
+  polygons(lines,t=>t.subclass==='platform'?1:0,stop);
   const step=span/N;
   const index=(x,z)=>Math.floor(z/step+N/2)*N+Math.floor(x/step+N/2);
   return {
@@ -97,6 +100,7 @@ export function cityZones(layers,span) {
       for(let i=first;i<last;i++)vegetation.fill(0,i*N+start,i*N+end);
     },
     submerged:banks?.submerged??dry,
+    platform(x,z) { return !!platforms?.[index(x,z)]; },
     landUse(x,z) { return zones[land[index(x,z)]]||''; },
     // The middle of a boulevard is farther from its fronts than that of a
     // lane, and its mapped pavement lies in between. wide: the reach for main

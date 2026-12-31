@@ -1,5 +1,5 @@
 import { cells,named } from './city-styles.js';
-import { regionalSkyline, cityWall } from './city-regions.js';
+import { regionalSkyline } from './city-regions.js';
 import { DataUtils,ShapeUtils,Vector2 } from 'three';
 import { extrudeCity } from './city-extrusion.js';
 
@@ -103,15 +103,9 @@ export function skylineMesh({x,y,data,count},length=count) {
       ring.push({x:u,y:v});
     }
     ring.push(ring[0]);
-    let outline=0,solid=0;
-    for(let j=0;j<corners;j++) {
-      const a=ring[j],b=ring[j+1];
-      outline+=Math.hypot(b.x-a.x,b.y-a.y);solid+=a.x*b.y-b.x*a.y;
-    }
     const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
     const area=(x1-x0)*(y1-y0)*(span/1024)**2;
-    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz,
-      wall:cityWall({area:Math.abs(solid)/2*(span/1024)**2,perimeter:outline*span/1024,height,base})},named);
+    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named);
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring]});
   }
   if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');

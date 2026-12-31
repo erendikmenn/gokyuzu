@@ -1,0 +1,109 @@
+// Town walls: which plans are one, what they look like, and that the wall in
+// the game follows the slope through every way a building is moved.
+import assert from 'node:assert/strict';
+import {Group} from 'three';
+import {footprints} from '../src/maps/world/city-footprints.js';
+import {cityZones} from '../src/maps/world/city-zones.js';
+import {makeCityMesh} from '../src/maps/world/city-mesh.js';
+import {named,styleFor} from '../src/maps/world/city-styles.js';
+import {rampart} from '../src/maps/world/city-regions.js';
+import {gameCity} from '../src/maps/world/game-city.js';
+import {freeGrid} from '../src/maps/world/free-grid.js';
+
+const tile=(lat,lon)=>[Math.floor((lon+180)*16384/360),Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192)];
+const span=1600,extent=4096,per=extent/span;
+// Metres from the corner of the tile.
+const ring=list=>[...list,list[0]].map(([x,y])=>({x:Math.round(x*per),y:Math.round(y*per)}));
+const box=(x,y,w,h)=>ring([[x,y],[x+w,y],[x+w,y+h],[x,y+h]]);
+const layer=list=>({length:list.length,extent,feature:i=>({type:3,properties:list[i][1],loadGeometry:()=>[].concat([list[i][0]])})});
+const plans=(list,[x,y]=tile(50.083,14.4),layers={},sets=true)=>
+  footprints(layer(list.map(([r,h=5,t={}])=>[r,{render_height:h,...t}])),span,x,y,cityZones(layers,span),sets);
+const walls=(...args)=>plans(...args).filter(p=>p.freeWall);
+
+// Prague's Hunger Wall and its short end, which stand alone.
+assert.equal(walls([[box(300,300,700,1.8),10]]).length,1);
+assert.equal(walls([[box(300,300,40,1.8),10]]).length,1);
+// A wall with towers every 30 m, as in Rome.
+const towers=[[200,300]];
+for(let x=230;x<700;x+=30)towers.push([x,300],[x,296.5],[x+7,296.5],[x+7,300]);
+towers.push([720,300],[720,303.6],[200,303.6]);
+assert.equal(walls([[ring(towers)]]).length,1,'towers do not make it a building');
+
+// The map cuts a wall into pieces. A short or wide one goes on from a wall,
+// whichever comes first, but does not make a wall on its own.
+const bend=box(400,302,2.8,40),stub=box(402.8,338,25,4);
+assert.equal(walls([[stub],[bend],[box(200,300,202.8,2)]]).length,3,'a chain of pieces');
+assert.equal(walls([[stub],[bend]]).length,0,'no wall to go on from');
+assert.equal(walls([[box(200,300,202.8,2)],[box(300,302,40,12)]]).length,1,'a house at the wall stays a house');
+
+const no=(message,...args)=>assert.equal(walls(...args).length,0,message);
+no('the front of a block',[[box(300,300,80,2),11],[box(300,302,80,13),11]]);
+no('a strip between two blocks',[[box(300,300,80,2),11],[box(300,302,80,13),11],[box(300,287,80,13),11]]);
+no('a terrace',[[box(300,300,106,4.2)]]);
+no('a row of houses',[[box(300,300,244,8.2)]]);
+no('a shed',[[box(300,300,20,1.8)]]);
+no('the edge of a tower',[[box(300,300,60,2),30]]);
+no('a mapped colour',[[box(300,300,150,2),5,{colour:'#dfd8bf'}]]);
+no('long wings on a hall',[[ring([[300,300],[420,300],[420,285],[440,285],[440,300],[560,300],[560,302],[440,302],[440,310],[420,310],[420,302],[300,302]])]]);
+const area=(kind,props)=>({[kind]:layer([[box(200,200,900,200),props]])});
+no('a platform roof',[[box(300,300,157,2.4)]],undefined,area('transportation',{class:'path',subclass:'platform'}));
+no('a jetty',[[box(300,300,157,2.4)]],undefined,area('water',{class:'lake'}));
+no('a works',[[box(300,300,157,2.4)]],undefined,area('landuse',{class:'industrial'}));
+no('the packer of the archive',[[box(300,300,700,1.8),10]],undefined,{},false);
+
+// An old town raises what nobody has measured, but not its wall.
+const old=tile(48.8606,2.3376),many=Array.from({length:30},(_,i)=>[box(100+i%5*150,100+(i/5|0)*150,85,2.4)]);
+const houses=many.map(([r])=>[box(r[0].x/per+20,r[0].y/per+8,20,15)]);
+const low=plans([...many,...houses],old),thin=low.filter(p=>p.freeWall);
+assert.equal(thin.length,30);
+assert.ok(thin.every(p=>p.height===5));
+assert.ok(low.some(p=>p.height>5),'houses there still rise');
+
+// Blank stone, also in a country without a set. A record keeps its own finish.
+const plan=plans([[box(300,300,700,1.8),10]])[0];
+for(const [lat,lon] of [[50.083,14.4],[-33.9,18.4]]) {
+  const s=styleFor(plan,lat,lon);
+  assert.equal(s.wall,named.roof_gravel);
+  assert.equal(s.side,named.roof_gravel);
+  assert.ok(rampart.includes(s.tint)&&s.roofTint===s.tint&&s.rampart);
+}
+const brick=styleFor({...plan,cx:0,cz:0},41.8733,12.4992);
+assert.equal(brick.wall,named.blank_brick);
+assert.equal(brick.side,named.blank_brick,'the sides of the towers too');
+assert.ok(brick.rampart,'the Aurelian Walls follow the ground');
+assert.ok(!styleFor({...plan,freeWall:false},50.083,14.4).rampart);
+
+// In the game. The wall is neither first nor last in the cell.
+const [x,y]=tile(50.083,14.4),lon=(x+.5)*360/16384-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
+const list=plans([[box(900,900,40,30),30],[ring(towers),10],[box(1000,1100,12,10),5]]);
+const at=list.findIndex(p=>p.freeWall),source=makeCityMesh(list,cityZones({},span),{lat,x,y,size:768},span,extent);
+assert.equal(at,1);
+assert.deepEqual([...source.ramparts],[1]);
+const first=source.anchors[2],end=source.anchors[5],authored=source.pos.slice();
+// Also far from the origin of the leg, where the cell is turned.
+for(const away of [0,25]) {
+  let slope=[.2,-.1,200],hidden=false;
+  const ground=(X,Z)=>slope[2]+slope[0]*(X-X0)+slope[1]*(Z+N0);
+  const grid=freeGrid({lon:lon-away,lat}),[X0,N0]=grid.fwd(lon,lat);
+  const city=gameCity(new Group(),grid,ground,()=>hidden,false,{});
+  const cell=structuredClone(source);
+  const entry=city.install({x,y,slot:0,key:'wall'},cell);
+  if(away)assert.ok(Math.abs(entry.axes[1])>.2,'turned cell');
+  const run=()=>{for(let i=0;i<400;i++)city.update({x:X0,z:-N0,altitudeM:500,lat,lon},1/30);};
+  const follows=message=>{
+    const [a,b,c,d]=entry.axes,p=entry.mesh.position;
+    for(let i=first;i<end;i++) {
+      const u=cell.pos[3*i],v=cell.pos[3*i+2];
+      const want=authored[3*i+1]+ground(p.x+a*u+c*v,p.z+b*u+d*v);
+      assert.ok(Math.abs(cell.pos[3*i+1]-want)<.2,message+': '+(cell.pos[3*i+1]-want));
+    }
+  };
+  run();
+  follows('settled');
+  slope=[-.15,.25,260];run();follows('new relief');
+  hidden=true;run();
+  assert.ok(cell.pos[3*first+1]<-5000,'hidden with an airport');
+  slope=[.1,.1,90];hidden=false;run();follows('back again');
+  city.dispose();
+}
+console.log('PASS town walls: which plans, stone and brick, old towns, slope, new relief, hidden and back');
