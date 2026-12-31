@@ -35,6 +35,7 @@ const get = (key, file) => { fs.mkdirSync(path.dirname(file), { recursive: true 
 const list = (prefix) => Object.fromEntries((JSON.parse(aws('s3api', 'list-objects-v2', '--bucket', target.bucket, ...(prefix ? ['--prefix', prefix] : []),
   '--query', 'Contents[].[Key,ETag]', '--output', 'json') || 'null') || []).map(([k, e]) => [k, e.replaceAll('"', '')]));
 const WAIT = 'done; wait two minutes before opening the site (CloudFront is dropping its old copies)';
+const save = (file, o) => { fs.writeFileSync(`${file}.new`, JSON.stringify(o)); fs.renameSync(`${file}.new`, file); };
 const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-add-'));
 const isStaging = (b) => { if (b.target !== 'staging') throw new Error(`the bucket holds a "${b.target}" build, not a staging one`); return b; };
@@ -83,7 +84,7 @@ function upload(uploads, dry) {
       }
     }
   }
-  const stale = uploads.filter((u) => u.replaces && !immutable(u.key)).map((u) => `/${u.key.split('/').map(encodeURIComponent).join('/')}`);
+  const stale = uploads.filter((u) => u.replaces && !immutable(u.key)).map((u) => `/${encodeURI(u.key).replace(/[#?]/g, encodeURIComponent)}`);
   if (stale.includes('/index.html')) stale.push('/');
   if (!dry && stale.length) aws('cloudfront', 'create-invalidation', '--distribution-id', target.dist, '--paths', ...(stale.length > 200 ? ['/*'] : stale), '--query', 'Invalidation.Id', '--output', 'text');
 }
@@ -128,9 +129,9 @@ function add(snap, build, extra, dry) {
   console.log(`${before.version} → ${next.version}`);
   report(uploads, dry);
   const done = { commit: next.commit, replaced: uploads.filter((u) => u.replaces).map((u) => u.key) };
-  if (!dry) { fs.copyFileSync(files['index.html'], path.join(snap, 'published.html')); fs.writeFileSync(used, JSON.stringify(done)); }
+  if (!dry) { fs.copyFileSync(files['index.html'], path.join(snap, 'published.html')); save(used, done); }
   try { upload(uploads, dry); } catch (e) { if (!dry) e.message += `\nhalf published: run "rollback ${snap} --publish", then take a new snapshot`; throw e; }
-  if (!dry) { fs.writeFileSync(used, JSON.stringify({ ...done, complete: true })); console.log(WAIT); }
+  if (!dry) { save(used, { ...done, complete: true }); console.log(WAIT); }
 }
 
 function rollback(snap, dry) {
@@ -141,14 +142,14 @@ function rollback(snap, dry) {
   const uploads = done.replaced.map((key) => ({ key, file: path.join(snap, 'before', key), replaces: true, ...rule(key) }));
   console.log(`${now} → ${before.version} (files added since stay)`);
   report(uploads, dry);
-  upload(uploads, dry);
-  if (!dry) { fs.writeFileSync(path.join(snap, 'published.json'), JSON.stringify({ ...done, complete: true })); console.log(WAIT); }
+  try { upload(uploads, dry); } catch (e) { if (!dry) e.message += '\nhalf rolled back: run the same rollback again'; throw e; }
+  if (!dry) { save(path.join(snap, 'published.json'), { ...done, complete: true }); console.log(WAIT); }
 }
 
 const args = process.argv.slice(2), dry = !args.includes('--publish');
 const x = args.indexOf('--extra'), extra = x >= 0 ? args.splice(x, 2)[1] : null;
 const [cmd, snap, build, ...rest] = args.filter((a) => a !== '--publish');
-const wrong = rest.length || args.some((a) => a.startsWith('-') && a !== '--publish') || (x >= 0 && (cmd !== 'add' || !extra || extra.startsWith('-')));
+const wrong = rest.length || (cmd !== 'add' && build) || args.some((a) => a.startsWith('-') && a !== '--publish') || (x >= 0 && (cmd !== 'add' || !extra || extra.startsWith('-')));
 try {
   if (wrong) { console.error('staging_add: unknown or incomplete option'); process.exitCode = 2; }
   else if (cmd === 'snapshot' && snap) snapshot(snap);
