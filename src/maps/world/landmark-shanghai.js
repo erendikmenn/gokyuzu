@@ -85,7 +85,7 @@ export function shanghaiTower(m) {
     for(let i=0;i<n;i++) {
       const k=(i+1)%n, dark=i>=steps-1;
       const lit=night&&!dark&&(zone||chance(i,j)<.2);
-      face(lit?glow(zone?0xf6e4bd:[0xe7d3a4,0xcfdce4][(i+j)%2]):dark?0x5b717d:zone?0xb9c4c8:glass[(i*2+j*3)%4],low[i],low[k],high[k],high[i]);
+      face(lit?glow(zone?detail?0xf6e4bd:0xb8a98a:[0xe7d3a4,0xcfdce4][(i+j)%2]):dark?0x5b717d:zone?0xb9c4c8:glass[(i*2+j*3)%4],low[i],low[k],high[k],high[i]);
     }
     // Thin ledges mark the storeys of the outer glass.
     if(detail&&j%2)for(let i=0;i<steps-1;i++) {

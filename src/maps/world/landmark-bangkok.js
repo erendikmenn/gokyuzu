@@ -1,6 +1,6 @@
 // Bangkok: Wat Arun, the temple of the Emerald Buddha, the Chakri hall of the
 // Grand Palace and King Power MahaNakhon. Plans from OpenStreetMap.
-import { glow, panel, prism, sides, wall } from './landmark-architecture.js';
+import { glow, panel, sides, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 import { flight, moved, terrace, turned } from './landmark-eaves.js';
 import { chance, outwards } from './landmark-tower-kit.js';
@@ -17,7 +17,8 @@ function stack(m,x,z,rows,fine=m.detail) {
   // Lesser towers are square from a distance.
   const plan=(r,y)=>m.detail||rows[0][1]>6?redent(r,y,x,z,fine):[[1,1],[1,-1],[-1,-1],[-1,1]].map(([u,v])=>[x+u*r*.88,y,z+v*r*.88]);
   let low=plan(rows[0][1],rows[0][0]);
-  for(const [y,r,col] of rows.slice(1)) {
+  for(const [i,[y,r,col]] of rows.slice(1).entries()) {
+    if(Math.abs(y-rows[i][0])+Math.abs(r-rows[i][1])<1e-6)continue;
     const high=plan(r,y);
     m.skin(low,high,col,false);low=high;
   }
@@ -34,10 +35,12 @@ function bands(m,y,Y,r,R,n,colours) {
   }
   return rows;
 }
-const china=[0xcfc8b5,0xb3ad97,0xd8d2c1,0xa48a76,0xc5c0ae,0x8f9b8c];
+const porcelain=[0xcfc8b5,0xb3ad97,0xd8d2c1,0xa48a76,0xc5c0ae,0x8f9b8c];
 
 export function watArun(m) {
   const {detail,face}=m, base=5.2;
+  // Floodlights turn the porcelain golden after dark.
+  const china=m.night?[0xa98a55,0x937747,0xb1925c,0x866a41,0xa08350,0x7f6a45].map(glow):porcelain;
   // Terrace over the river bank.
   terrace(m,outwards([[-29,29],[29,29],[29,-29],[-29,-29]]),-12,base,{stone:0xc3bcaa,floor:0xaaa494,rail:0xd6d0bf},sides.flatMap(s=>[[0,s*29,3],[s*29,0,3]]));
   // Central tower, 81.85 metres.
@@ -170,7 +173,7 @@ export function watPhraKaew(m) {
   },26.4,-54.5);
   const tints=[0xb9b4a6,0x8294a0,0xb58a86,0x8c9a72,0x9c8a9e,0x7f93a5,0xb0885e,0xa7a294];
   [67.8,48.8,34.5,16,-1.2,-20.9,-38.6,-58.5].forEach((z,i)=>m.footing(()=>{
-    const c=[tints[i],china[0]];
+    const c=[tints[i],porcelain[0]];
     stack(m,57.5,z,[...bands(m,-5,3.5,3.8,3.4,2,c),...bands(m,3.5,8,3,2.6,3,c),...bands(m,8,15,2.2,2.1,4,c),...bands(m,15,20,2,1.1,3,c),[21,.5,gold],[24,.05,gold]],false);
   },57.5,z));
 }

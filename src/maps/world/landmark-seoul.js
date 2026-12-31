@@ -2,7 +2,7 @@
 // golden 63 Building. Outlines from OpenStreetMap, heights from the owners.
 import { glow, panel, prism, sides, tau } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { block, chance, curtain, edges, outwards, rect, slant } from './landmark-tower-kit.js';
+import { block, chance, edges, outwards, rect } from './landmark-tower-kit.js';
 
 const at=(ring,y)=>ring.map(([x,z])=>[x,y,z]);
 
