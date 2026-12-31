@@ -110,6 +110,22 @@ assert.equal(brick.side,named.blank_brick,'the sides of the towers too');
 assert.ok(brick.rampart,'the Aurelian Walls follow the ground');
 assert.ok(!styleFor({...plan,freeWall:false},50.083,14.4).rampart);
 
+// Outlines which the map hides and `palaces` brings back: a wall of the Kremlin
+// follows the slope in its own brick, the Louvre stands level.
+for(const [lat,lon,w,h,height,wall] of [[55.74956,37.61963,70,4,9,true],[55.75235,37.62148,5,90,12,true],[48.86148,2.33517,60,40,21,false]]) {
+  const [x,y]=tile(lat,lon),mid=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
+  const cx=(lon-(x+.5)*360/16384+180)*111195*Math.cos(mid*Math.PI/180),cz=(mid-lat)*111195;
+  const [p,...more]=plans([[box(span/2+cx-w/2,span/2+cz-h/2,w,h),height,{hide_3d:true}]],[x,y]);
+  assert.deepEqual([more.length,p.height,!!p.freeWall],[0,height,wall],lat+','+lon);
+  const s=styleFor(p,mid,(x+.5)*360/16384-180);
+  assert.equal(!!s.rampart,wall);
+  if(wall)assert.equal(s.wall,named.blank_brick);
+  // What the map stands on top goes with it, what it draws beside does not.
+  const parts=plans([[box(span/2+cx-w/2,span/2+cz-h/2,w,h),height,{hide_3d:true}],
+    [box(span/2+cx-1,span/2+cz-1,3,5),height+2,{render_min_height:height}],[box(span/2+cx+w,span/2+cz+h,12,12),height+2,{render_min_height:height}]],[x,y]);
+  assert.deepEqual(parts.map(p=>[p.height,!!p.freeWall]).sort((a,b)=>a[0]-b[0]||b[1]-a[1]),[[height,wall],[height+2,wall],[height+2,false]]);
+}
+
 // In the game. The wall is neither first nor last in the cell.
 const [x,y]=tile(50.083,14.4),lon=(x+.5)*360/16384-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
 const list=plans([[box(900,900,40,30),30],[ring(towers),10],[box(1000,1100,12,10),5]]);
