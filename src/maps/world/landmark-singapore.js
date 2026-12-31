@@ -42,7 +42,7 @@ export function marinaBaySands(m) {
     const rows=detail?28:8,cols=detail?9:3,Y=j=>j===0?-8:H*j/rows;
     const split=y=>east(y)-leg-west(y)-leg>.6;
     for(let j=0;j<rows;j++) {
-      const y=Y(j),Z=Y(j+1),lit=c=>night&&(c*7+j*5+c*j+k)%11<3;
+      const y=Y(j),Z=Y(j+1),used=c=>(c*7+j*5+c*j+k)%11<3;
       // Bay side: glass behind upright fins, one pane to two storeys.
       face([0x67808e,0x718b98,0x5d7684][(j+k)%3],q(0,west(y),y),q(L,west(y),y),q(L,west(Z),Z),q(0,west(Z),Z));
       // Garden side: terraces with planting.
@@ -53,10 +53,8 @@ export function marinaBaySands(m) {
       }
       for(let c=0;c<cols;c++) {
         const u=(c+.12)*L/cols,U=(c+.88)*L/cols,a=Math.max(1,y+(Z-y)*.2),b=y+(Z-y)*.46;
-        if(lit(c))face(glow(c%2?0xf0cd90:0xdfe5e2),q(u,west(a)-.12,a),q(U,west(a)-.12,a),q(U,west(b)-.12,b),q(u,west(b)-.12,b));
-        else if(detail&&(c+j)%3===0)face(0x8aa0aa,q(u,west(a)-.12,a),q(U,west(a)-.12,a),q(U,west(b)-.12,b),q(u,west(b)-.12,b));
-        if(lit(c+3))face(glow(0xefc98b),q(U,east(a)+.2,a),q(u,east(a)+.2,a),q(u,east(b)+.2,b),q(U,east(b)+.2,b));
-        else if(detail&&(c*3+j)%4===0)face(green[(c+j)%3],q(U,east(a)+.2,a),q(u,east(a)+.2,a),q(u,east(b)+.2,b),q(U,east(b)+.2,b));
+        if(used(c)||detail&&(c+j)%3===0)face(night&&used(c)?glow(c%2?0xf0cd90:0xdfe5e2):0x8aa0aa,q(u,west(a)-.12,a),q(U,west(a)-.12,a),q(U,west(b)-.12,b),q(u,west(b)-.12,b));
+        if(used(c+3)||detail&&(c*3+j)%4===0)face(night&&used(c+3)?glow(0xefc98b):green[(c+j)%3],q(U,east(a)+.2,a),q(u,east(a)+.2,a),q(u,east(b)+.2,b),q(U,east(b)+.2,b));
       }
       // The two ends, and the hall between the slabs lower down.
       const parts=split(Z)?[[west,y=>west(y)+leg],[y=>east(y)-leg,east]]:[[west,east]];
@@ -64,7 +62,7 @@ export function marinaBaySands(m) {
         const w=[q(u,b(y),y),q(u,a(y),y),q(u,a(Z),Z),q(u,b(Z),Z)];
         if(front)face(pale,...w);else face(pale,w[1],w[0],w[3],w[2]);
         if(detail) {
-          const v=u+(front?-.12:.12),f=t=>y=>a(y)+(b(y)-a(y))*t,c=f(.42),d=f(.58),g=[q(v,d(y),y),q(v,c(y),y),q(v,c(Z),Z),q(v,d(Z),Z)],h=lit(front+4)?glow(0xe9d7ae):0x5c7480;
+          const v=u+(front?-.12:.12),f=t=>y=>a(y)+(b(y)-a(y))*t,c=f(.42),d=f(.58),g=[q(v,d(y),y),q(v,c(y),y),q(v,c(Z),Z),q(v,d(Z),Z)],h=night&&used(front+4)?glow(0xe9d7ae):0x5c7480;
           if(front)face(h,...g);else face(h,g[1],g[0],g[3],g[2]);
         }
       }

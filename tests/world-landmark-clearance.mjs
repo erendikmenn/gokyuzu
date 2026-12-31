@@ -22,6 +22,15 @@ const through={
   'al-faisaliah':{11636:19},
   'emirates-office':{19994:8,25514:8,568:5},
   'emirates-hotel':{25514:8},
+  // Malls and station decks around Kowloon Station and Central.
+  icc:{121233:20,118062:15,21458:25,58504:10,5141:10},
+  'ifc-two':{14384:30},
+  // Lobbies at the feet of the hotel, halls against the domes and the shells.
+  'marina-bay-sands':{2632:18,2796:22,1573:13},
+  'cooled-conservatories':{4099:10},
+  esplanade:{1926:10},
+  // Platform roofs behind the brick building.
+  'tokyo-station':{2376:20,2435:18.7},
 };
 
 function clip(poly,y,sign) {

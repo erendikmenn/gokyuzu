@@ -48,7 +48,7 @@ export function icc(m) {
       const e=[far(s*W,inset(46),46),far(s*W,inset(46)-1.6,46),far(s*W,inset(H)-1.6,H),far(s*W,inset(H),H)];
       if(s>0)face(steel,...e);else face(steel,e[1],e[0],e[3],e[2]);
     }
-    if(night&&detail)panel(m,at,0,H-9,2*W-3,1.2,inset(H)+.4,glow(0xcfe4ff));
+    if(detail)panel(m,at,0,H-9,2*W-3,1.2,inset(H)+.4,night?glow(0xcfe4ff):0x9fb2bd);
   }
   if(detail)block(m,rect(-13,13,-13,13),roof,roof+6,{wall:0x7c878d,glass:[0x5f6d75],lit:0,blank:99});
 }
@@ -120,7 +120,7 @@ export function ifcTwo(m) {
   block(m,plan(29.4,18.4),-8,9,{wall:0xc6cccd,glass:[0x54646f],floor:8,bay:6,open:.8,pier:0xd4d8d8,lit:.4,far:1,foot:0});
   // Crown: one ring of fins over each long side, short ones on the bevels.
   const top=386,H=412,r=24.2;
-  block(m,plan(18,10.5),top,398,{wall:0x7f8d95,glass:[0x9bb0bc],floor:4,bay:4,open:1,lit:night?.5:.1,far:2});
+  block(m,plan(18,10.5),top,398,{wall:0x7f8d95,glass:[0x9bb0bc],floor:4,bay:4,open:1,lit:.35,far:2});
   for(let k=0;k<4;k++) {
     const a=k*Math.PI/2,p=wall(0,0,Math.sin(a),Math.cos(a)),n=detail?13:7;
     for(let i=0;i<n;i++) {
