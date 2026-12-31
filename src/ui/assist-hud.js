@@ -413,7 +413,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const ask = el('div', 'gka-chip-ask', chip);
   ask.setAttribute('role', 'alertdialog');
   el('span', 'gka-chip-q', ask, $t('Destekli uçuşu kapat?'));
-  const yesBtn = el('button', 'gka-chip-yes', ask, $t('Kapat'));
+  const yesBtn = el('button', 'gka-chip-yes', ask, $t('Kapat', 'switch off'));
   const noBtn = el('button', 'gka-chip-no', ask, $t('Vazgeç'));
   yesBtn.type = 'button'; noBtn.type = 'button';
   const askBar = el('i', 'gka-chip-bar', ask);

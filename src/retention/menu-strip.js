@@ -124,7 +124,7 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
     pop.textContent = '';
     const h = el('div', 'gkr-h', pop);
     const big = el('div', 'gkr-big', h, String(v.current));
-    el('small', null, big, $t('GÜN'));
+    el('small', null, big, v.current === 1 ? $t('GÜN', 'one') : $t('GÜN'));
     const ht = el('div', null, h);
     el('b', null, ht, $t('Günlük seri'));
     el('span', null, ht, v.best > 0 ? $t`En uzun serin: ${v.best} gün` : $t('Her gün bir uçuş ya da görev bitir.'));

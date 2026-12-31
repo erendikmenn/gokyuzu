@@ -311,13 +311,13 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
     const ts = totalStars(progress), done = MISSIONS.filter((m) => progress.missions[m.id] && progress.missions[m.id].done).length;
     eMainS.textContent = $t`${MISSIONS.length} görev · ${done} tamam · `;
     eMainS.append(stars(1, 1), ` ${ts}/${most}`);
-    eDayB.textContent = $t('Günün görevi');
+    eDayB.textContent = $t('Günün görevi', 'strip');
     el('span', 't', eDayB, `: ${daily.title}`);
     eDayS.textContent = '';
     const dp = progress.daily[day];
     eDayS.append($t`${AIRCRAFT_SHORT[daily.aircraft]} · ${dp ? $t`${fmtInt(dp.best)} puan · ` : ''}yenisi `);
     el('b', null, eDayS, fmtClock(secondsToNextDay()));
-    eWeekB.textContent = $t('Haftanın görevi');
+    eWeekB.textContent = $t('Haftanın görevi', 'strip');
     if (wkInfo) el('span', 't', eWeekB, `: ${wkInfo.title}`);
     eWeekS.textContent = `${wk.map !== map ? `${MAP_NAME[wk.map] || wk.map} · ` : ''}${wkInfo && wkInfo.free ? $t('serbest uçuş · ') : wkInfo && wkInfo.aircraft ? `${AIRCRAFT_SHORT[wkInfo.aircraft]} · ` : ''}`;
     const lead = wkTops.m && wkTops.m.entries && wkTops.m.entries[0];

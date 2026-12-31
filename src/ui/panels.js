@@ -300,7 +300,9 @@ export function openSettings(container) {
   // language: the texts are read as the modules load, so another one needs the page anew. A flight would end with it: only on the button.
   // (Its words are in the language picked, for whoever cannot read the other; "Dil" is not hidden behind a word they do not know either.)
   const l = el('div', 'gkp-sec', m.card);
-  el('div', 'gkp-h', l, 'Dil · Language');
+  const lh = el('div', 'gkp-h', l);
+  el('span', null, lh, 'Dil').lang = 'tr';      // (capitals: DİL)
+  lh.append(' · Language');
   const lNote = el('div', 'gkp-note', null, '');
   segmented(l, [['tr', 'Türkçe'], ['en', 'English']], LANG, (id) => {
     chooseLanguage(id);

@@ -23,6 +23,7 @@ import { wantedRunways } from '../missions/wanted.js';
 import { createMuteButton } from './settings-live.js';   // pause-screen speaker (settings.muted, the M key's switch)
 import { detectDevice } from '../core/gpu-device.js';
 import { $t, DECIMAL, LANG, tr } from '../i18n/index.js';
+import { withThe } from '../i18n/crash.js';
 
 const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif';
@@ -1018,7 +1019,7 @@ export function createHUD(container) {
     ctx.font = F(700, size, 1); ctx.textAlign = 'right';
     text(ctx, ktShown, bx1 - (taxi ? 3 : 6), 1, bad ? C.warn : C.fg, false);
     ctx.font = F(650, 11, 0);
-    ctx.textAlign = 'left'; text(ctx, taxi ? $t('YER HIZI') : $t('HIZ'), x0 + 2, top - 13, C.dim);
+    ctx.textAlign = 'left'; text(ctx, taxi ? $t('YER HIZI', 'tape') : $t('HIZ'), x0 + 2, top - 13, C.dim);
     ctx.textAlign = 'right'; text(ctx, 'KT', x1 - 2, top - 13, C.dim);
   }
 
@@ -1466,7 +1467,7 @@ export function createHUD(container) {
     if (world && typeof world.runwayAt === 'function') onRunway = safeVal(() => world.runwayAt(p.x, p.z));
     if (onRunway && f.onGround) loc = $t`${airport(onRunway.airport)?.code || onRunway.airport} · Pist ${onRunway.id}`;
     else if (aptCache && aptCache.dist < 2200) loc = tr(airport(aptCache.icao)?.name || aptCache.name || aptCache.icao);
-    else if (lm && ld < 1800) loc = $t`${tr(LANDMARK_NAMES[lm.id] || lm.name)} yakını`;
+    else if (lm && ld < 1800) loc = $t`${withThe(tr(LANDMARK_NAMES[lm.id] || lm.name))} yakını`;
     else if (survey) loc = (survey.regionName || regionName)(survey.x, survey.z, water);
     else if (activeMap().id==='world') loc = aptCache && aptCache.dist < 42000 ? $t`${tr(aptCache.name || aptCache.icao)} yakını` : $t('Dünya');
     else loc = (activeMap().regionName || regionName)(p.x, p.z, water);   // maps hook: another map's place names

@@ -46,7 +46,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
   <div class="gd-count"></div>
   <div class="gd-cover">
     <section class="gd-card" role="dialog" aria-modal="true" aria-labelledby="gd-title">
-      <div class="gd-kicker">${'DOGFIGHT &nbsp; / &nbsp; 1 × 1'} <span></span></div>
+      <div class="gd-kicker">${$t('DOGFIGHT &nbsp; / &nbsp; 1 × 1')} <span></span></div>
       <h1 id="gd-title"></h1><p></p>
       <div class="gd-match"><span></span><b></b><span></span></div>
       <div class="gd-brief"></div>

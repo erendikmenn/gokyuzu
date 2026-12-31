@@ -146,6 +146,7 @@ html.gk-touch .gkf-tab { right: auto; left: var(--gkx-slot-l, auto); top: var(--
   padding: 0; flex-direction: column; justify-content: center; gap: 2px; border-radius: 14px; font-size: 9.5px; letter-spacing: .06em; }
 html.gk-touch .gkf-tab svg { width: 19px; height: 19px; }
 html.gk-touch .gkf-tab b { font-size: 10px; }
+html[lang="en"].gk-touch .gkf-tab { letter-spacing: 0; }   /* (MISSION) */
 html.gk-touch .gkf-tab kbd { display: none; }
 html.gk-touch .gkf-head kbd { display: none; }
 html.gk-touch .gkf-x { width: 34px; height: 34px; }

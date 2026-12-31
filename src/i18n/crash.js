@@ -25,6 +25,9 @@ const article = (s) => (/^(an?|the) /i.test(s) ? s : THE.test(s.replace(/ \([^)]
 // (what the helicopter hits with: src/flight/helicopter.js, wasm-model.js)
 const PART = { 'Ana rotor': 'main rotor', 'Gövde': 'fuselage', 'Kuyruk': 'tail', 'Kuyruk rotoru': 'tail rotor' };
 
+/** The name in the middle of an English sentence. */
+export const withThe = (s) => (LANG === 'en' ? article(s) : s);
+
 /** `reason`: flight.crashReason. */
 export function crashText(reason) {
   if (LANG === 'tr' || !reason) return reason || '';
