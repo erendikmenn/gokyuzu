@@ -525,7 +525,7 @@ export const rampart=[[196,184,160],[186,174,152],[204,192,168]];
  * joined: for a piece that touches a wall, which may be shorter or wider. */
 export function wallShape({area,perimeter=0,height,base=0,rings,tags},joined=false) {
   const length=perimeter/2,width=area/length;
-  return !base&&height<=20&&length>=(joined?20:35)&&!tags?.colour&&!(rings?.length>1)&&
+  return !base&&height<=14&&length>=(joined?20:35)&&!tags?.colour&&!(rings?.length>1)&&
     width<(joined||length>=300?4.6:length>=100?4:length>=45?2.6:2);
 }
 // Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the

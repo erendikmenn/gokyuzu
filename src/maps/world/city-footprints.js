@@ -22,18 +22,22 @@ function within(rings,x,y) {
 }
 
 // Walk around a thin plan. A town wall has open ground on most of its outline
-// and is thin apart from its towers. The front of a house leans on the house, a school
-// with long wings has a thick part, a canopy covers a platform.
-function standsFree(rings,near,scale,barred) {
+// and is thin apart from its towers. The front of a house leans on the house,
+// a school with long wings has a thick part, a canopy covers a platform. The
+// front of a high house can stand a few metres off in the map.
+function standsFree(rings,near,scale,barred,reach) {
   let all=0,open=0,deep=0,bar=0;
   for(const r of rings)for(let i=1;i<r.length;i++) {
     const a=r[i-1],dx=r[i].x-a.x,dy=r[i].y-a.y,length=Math.hypot(dx,dy);
     if(!length)continue;
     const nx=dy/length/scale,ny=-dx/length/scale,count=Math.ceil(length*scale/3),share=length/count;
     for(let k=.5;k<count;k++) {
-      const x=a.x+dx*k/count,y=a.y+dy*k/count,u=x+nx,v=y+ny;
+      const x=a.x+dx*k/count,y=a.y+dy*k/count;
       all+=share;
-      if(!near.some(q=>q[0]<=u&&q[2]>=u&&q[1]<=v&&q[3]>=v&&within(q[4],u,v)))open+=share;
+      if(!reach.some(d=>{
+        const u=x+d*nx,v=y+d*ny;
+        return near.some(q=>q[0]<=u&&q[2]>=u&&q[1]<=v&&q[3]>=v&&within(q[4],u,v));
+      }))open+=share;
       if(within(rings,x-8*nx,y-8*ny))deep+=share;
       if(barred(x,y))bar+=share;
     }
@@ -52,7 +56,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
-  const palaces=[],boxes=[],raised=[],thin=[];
+  const palaces=[],boxes=[],raised=[],thin=[],concealed=[];
   const wet=(a,b)=>zones.submerged?.(a/zones.step+zones.width/2,b/zones.step+zones.width/2);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
@@ -67,7 +71,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
       const u=(x0+x1)/2,v=(z0+z1)/2;
-      if(!hidden)boxes.push([x0,z0,x1,z1,rings]);
+      (hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
       // A palace of which the map has only a few parts keeps its outline.
       const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
       if(hidden&&!whole)continue;
@@ -127,16 +131,16 @@ export function footprints(layer,span,x,y,zones,sets=true) {
     return zones.platform?.(cx,cz)||wet(cx,cz);
   };
   const around=(b,list)=>{
-    const pad=2/scale;
+    const pad=7/scale;
     return list.filter(q=>q!==b&&q[0]<b[2]+pad&&q[2]>b[0]-pad&&q[1]<b[3]+pad&&q[3]>b[1]-pad);
   };
-  const walls=[];
+  const walls=[],solid=thin.length?boxes.concat(concealed):boxes;
   let rest=thin;
   for(let found=true;found&&rest.length;) {
     found=false;
     rest=rest.filter(([p,height,b,sure])=>{
       if(!sure&&!touches(p.rings,around(b,walls),scale))return true;
-      if(standsFree(p.rings,around(b,boxes),scale,barred)) {
+      if(standsFree(p.rings,around(b,solid),scale,barred,height>7?[1,3,6]:[1])) {
         p.freeWall=true;p.height=height;
         walls.push(b);found=true;
       }

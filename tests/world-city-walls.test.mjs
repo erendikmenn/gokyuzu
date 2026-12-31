@@ -43,10 +43,21 @@ no('a terrace',[[box(300,300,106,4.2)]]);
 no('a row of houses',[[box(300,300,244,8.2)]]);
 no('a shed',[[box(300,300,20,1.8)]]);
 no('the edge of a tower',[[box(300,300,60,2),30]]);
+no('the front of a five-storey house, which stands free in the map',[[box(300,300,63,2),19]]);
+no('a front four metres off its block',[[box(300,300,80,2),11],[box(300,306,80,13),11],[box(300,284,80,12),11]]);
+no('a front on an outline that is not drawn',[[box(300,300,80,2)],[box(300,302,80,13),5,{hide_3d:true}],[box(300,287,80,13),5,{hide_3d:true}]]);
+no('a raised part',[[box(300,300,150,2),9,{render_min_height:4}]]);
+assert.equal(walls([[box(300,300,150,2)],[box(300,306,150,13)]]).length,1,'a low wall along a street stays one');
 no('a mapped colour',[[box(300,300,150,2),5,{colour:'#dfd8bf'}]]);
 no('long wings on a hall',[[ring([[300,300],[420,300],[420,285],[440,285],[440,300],[560,300],[560,302],[440,302],[440,310],[420,310],[420,302],[300,302]])]]);
 const area=(kind,props)=>({[kind]:layer([[box(200,200,900,200),props]])});
 no('a platform roof',[[box(300,300,157,2.4)]],undefined,area('transportation',{class:'path',subclass:'platform'}));
+{
+  const path=(props)=>({transportation:{length:1,extent,feature:()=>({type:2,properties:{class:'path',subclass:'platform',...props},
+    loadGeometry:()=>[[[290,301],[470,301]].map(([x,y])=>({x:x*per,y:y*per}))]})}});
+  no('a roof over a platform that is a line',[[box(300,300,157,2.4)]],undefined,path({}));
+  assert.equal(walls([[box(300,300,157,2.4)]],undefined,path({brunnel:'tunnel'})).length,1,'an underground platform');
+}
 no('a jetty',[[box(300,300,157,2.4)]],undefined,area('water',{class:'lake'}));
 no('a works',[[box(300,300,157,2.4)]],undefined,area('landuse',{class:'industrial'}));
 no('the packer of the archive',[[box(300,300,700,1.8),10]],undefined,{},false);
@@ -85,11 +96,12 @@ for(const away of [0,25]) {
   let slope=[.2,-.1,200],hidden=false;
   const ground=(X,Z)=>slope[2]+slope[0]*(X-X0)+slope[1]*(Z+N0);
   const grid=freeGrid({lon:lon-away,lat}),[X0,N0]=grid.fwd(lon,lat);
-  const city=gameCity(new Group(),grid,ground,()=>hidden,false,{});
+  const city=gameCity(new Group(),grid,ground,()=>hidden,false,{},{uGlobalFade:{value:1},uPeakArea:{value:{w:0}},uRelief:{value:[]},uRegional:{value:[]}});
   const cell=structuredClone(source);
   const entry=city.install({x,y,slot:0,key:'wall'},cell);
   if(away)assert.ok(Math.abs(entry.axes[1])>.2,'turned cell');
-  const run=()=>{for(let i=0;i<400;i++)city.update({x:X0,z:-N0,altitudeM:500,lat,lon},1/30);};
+  let revision=0;
+  const run=()=>{revision++;for(let i=0;i<400;i++)city.update({x:X0,z:-N0,altitudeM:500,lat,lon},1/30,{revision});};
   const follows=message=>{
     const [a,b,c,d]=entry.axes,p=entry.mesh.position;
     for(let i=first;i<end;i++) {
@@ -101,6 +113,10 @@ for(const away of [0,25]) {
   run();
   follows('settled');
   slope=[-.15,.25,260];run();follows('new relief');
+  // The ground turns under a wall whose middle keeps its height.
+  const p=entry.mesh.position,[a,b,c,d]=entry.axes,mx=p.x+a*source.anchors[3]+c*source.anchors[4]-X0,mz=p.z+b*source.anchors[3]+d*source.anchors[4]+N0;
+  slope=[.1,.05,260-.15*mx+.25*mz-.1*mx-.05*mz];
+  run();follows('turned about its middle');
   hidden=true;run();
   assert.ok(cell.pos[3*first+1]<-5000,'hidden with an airport');
   slope=[.1,.1,90];hidden=false;run();follows('back again');
