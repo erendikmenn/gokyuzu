@@ -642,7 +642,6 @@ async function start() {
     routeWarned = text;
   };
   state.remindArrival = state.choice.destination && !resumed ? map.module?.arrivalReminder?.(runways) : null;
-  if (state.storesNote) { hud.showMessage(state.storesNote, 8500); state.storesNote = ''; }
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -704,6 +703,7 @@ async function start() {
   // A gate departure starts with engines off and service instructions.
   if (!gateStart) onboarding.begin({ flight: state.view, def: state.def, spawn });   // (sim split: tutorial + assist HUD on the view; setAssist / approach → commands)
   warnRoute();   // (after the start message: the HUD shows only the last one)
+  if (state.storesNote) { hud.showMessage(state.storesNote, 8500); state.storesNote = ''; }
   loadChallenges();   // free-flight challenges hook
 }
 
