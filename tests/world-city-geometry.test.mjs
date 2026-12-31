@@ -29,6 +29,8 @@ assert.equal(heightTags(updated,ladyDiana),updated,'a newer survey supersedes an
 const elsewhere={render_height:512};
 assert.equal(heightTags(elsewhere,heightSurvey(6066,9295)?.get(3772038431)),elsewhere);
 assert.equal(heightTags({render_height:901},heightSurvey(9687,6209).get(2557566667)).render_height,18);
+assert.equal(heightTags({render_height:1582},heightSurvey(11506,7301).get(3324617561)).render_height,12);
+assert.ok(dimensions(heightTags({render_height:633},heightSurvey(13477,6206).get(173465787)),422,173465787,'').height<13);
 assert.equal(dimensions({render_height:710},148,0,'').height,710,'do not cap real towers');
 const badPart=heightTags({render_height:2240,render_min_height:27},heightSurvey(10902,6417).get(3452160639));
 const estimate=dimensions(badPart,1087,3452160639,'');
