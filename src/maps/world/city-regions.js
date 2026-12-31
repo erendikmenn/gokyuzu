@@ -51,6 +51,7 @@ const pebble=paint([[236,232,222],[222,212,190],[240,236,228],[206,196,176],[228
  * age      the share of old buildings everywhere else
  * brick    the wall of brick monuments
  * rear     the wall in the courtyards of the other old buildings
+ * deck     a flat roof in place of black tar, where that is rare
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
@@ -126,6 +127,7 @@ export const regions=[{
   palaces:[[48.86148,2.33517,25,21]],
   age:.3,
   tiled:[.85,.22,.94],
+  deck:'roof_gravel',
   pitched:[900,24],
 },{
   id:'uk',
@@ -172,6 +174,7 @@ export const regions=[{
     [51.5066,-.0813,48,'steel'],[51.5048,-.0787,20,'glass']],                                    // HMS Belfast, the former City Hall
   age:.3,
   tiled:[.62,.3,.97],
+  deck:'roof_gravel',
   pitched:[520,16],
 }];
 
@@ -300,8 +303,9 @@ const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
 export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
   if(place) {
-    style.wall=style.side=named[place.wall]||place.wall;style.roof=named[place.roof];
+    style.wall=style.side=named[place.wall]||place.wall;style.roof=named[place.roof]||place.roof;
     if(style.wall.regional)style.tint=regionalTint(style.wall,seed);
+    if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
     return style;
   }
   if(!r||height>=38)return style;
@@ -314,6 +318,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
     if(roof&&(hall||deck.test(style.roof.name)))style.roof=roof;
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
+  if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
   if(style.roof===r.roof)style.roofTint=regionalTint(r.roof,seed);
   return style;
 }
