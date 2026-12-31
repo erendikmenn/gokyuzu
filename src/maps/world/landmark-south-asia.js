@@ -290,21 +290,21 @@ export function jatiyaSangsad(m) {
   // Four office blocks on the diagonals.
   for(const s of sides)for(const t of sides) {
     const x=s*36,z=t*35;
-    mass([[x-21,z],[x,z-21],[x+21,z],[x,z+21]],.8,30,(p,w)=>{
-      if(detail)for(const u of [-1,1])panel(m,p,u*w*.26,3,2.6,24,.1,dark);
-      tri(p,0,6,w*.34,17);
+    mass([[x-21,z],[x,z-21],[x+21,z],[x,z+21]],.8,33.5,(p,w)=>{
+      if(detail)for(const u of [-1,1])panel(m,p,u*w*.26,3,2.6,27,.1,dark);
+      tri(p,0,6,w*.34,19);
     });
   }
   // Ministers' lounges and the dining hall behind walls with round openings.
-  mass([[45,-20],[72,-20],[72,14],[45,14]],.8,28,(p,w)=>{disc(p,0,15,w>30?8:7);});
-  for(const s of sides)mass(Array.from({length:7},(_,i)=>[-58-17*Math.sin(i*Math.PI/6),-1+s*(1.2+10*(1-Math.cos(i*Math.PI/6)))]),.8,28);
-  mass([[-49,-10],[-58,-10],[-58,8],[-49,8]],.8,28);
-  mass([[-18,-80],[14,-80],[14,-34],[-18,-34]],.8,30,(p,w,i)=>{if(p(0,0,1)[2]<-80)disc(p,0,16,9);else tri(p,0,4,14,20);});
+  mass([[45,-20],[72,-20],[72,14],[45,14]],.8,33.5,(p,w)=>{disc(p,0,15,w>30?8:7);});
+  for(const s of sides)mass(Array.from({length:7},(_,i)=>[-58-17*Math.sin(i*Math.PI/6),-1+s*(1.2+10*(1-Math.cos(i*Math.PI/6)))]),.8,33.5);
+  mass([[-49,-10],[-58,-10],[-58,8],[-49,8]],.8,33.5);
+  mass([[-18,-80],[14,-80],[14,-34],[-18,-34]],.8,33.5,(p,w,i)=>{if(p(0,0,1)[2]<-80)disc(p,0,16,9);else tri(p,0,4,14,20);});
   // The mosque over the south entrance, turned a little towards Mecca.
-  mass([[-12,47],[10,47],[10,90],[-12,90]],.8,26);
+  mass([[-12,47],[10,47],[10,90],[-12,90]],.8,31);
   for(const s of sides)for(const t of sides) {
-    lathe(m,s*12-1,77+t*10.5,[[-7,5.4],[26,5.4,concrete]],detail?16:7);
-    if(detail)for(let h=2.4;h<25;h+=3.05)lathe(m,s*12-1,77+t*10.5,[[h,5.48],[h+.32,5.48,band]],12,false);
+    lathe(m,s*12-1,77+t*10.5,[[-7,5.4],[31,5.4,concrete]],detail?16:7);
+    if(detail)for(let h=2.4;h<30;h+=3.05)lathe(m,s*12-1,77+t*10.5,[[h,5.48],[h+.32,5.48,band]],12,false);
   }
   for(const s of sides)m.box(s*96-2,-7,-12,34,7.2,112,water);
 }

@@ -52,7 +52,7 @@ for(const [id,bearing,part] of [
   ['mazar-e-quaid',237,(r,y)=>y>4.1&&y<4.3&&r>40],// the terrace
   ['faisal-mosque',72,(r,y)=>y>0&&y<7&&r>110],  // the court, to the east
   ['harmandir-sahib',301,(r,y)=>y>8&&r>40],     // the gate, before the Akal Takht
-  ['jatiya-sangsad',178,(r,y)=>y>25.8&&y<26.2], // the mosque over the south entrance
+  ['jatiya-sangsad',178,(r,y)=>y>30.8&&y<31.2], // the mosque over the south entrance
 ])for(const detail of [false,true]) {
   const all=placed(id,detail,part),east=all.reduce((s,p)=>s+p[0],0),south=all.reduce((s,p)=>s+p[1],0);
   const off=turn(Math.atan2(east,-south)*degrees,bearing);
@@ -116,7 +116,7 @@ probe('charminar',m=>assert.ok(m.hit([0,5,40],[0,0,-1])===undefined&&m.hit([40,5
 probe('victoria-memorial',m=>assert.ok(m.roof(35,-3)===undefined&&m.roof(35,20)>12,'open courts between the ranges'));
 probe('jatiya-sangsad',m=>{
   close(m.roof(0,0),46.6,.1,'assembly hall');
-  for(const s of [-1,1])for(const t of [-1,1])close(m.roof(s*36,t*35),30,.1,'offices on the diagonals');
+  for(const s of [-1,1])for(const t of [-1,1])close(m.roof(s*36,t*35),33.5,.1,'offices on the diagonals');
 });
 probe('lotus-tower',m=>{
   assert.ok(m.hit([0,120,60],[0,0,-1]).z<9.5&&m.hit([0,232,60],[0,0,-1]).z>19,'bud on its stem');
