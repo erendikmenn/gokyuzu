@@ -205,6 +205,14 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.33
   assert.equal(b.roof===tiles,near.roof===tiles);
   if(b.roof===tiles)assert.deepEqual(b.roofTint,near.roofTint);
 }
+// The same through the archive, which knows the shared style only: shops,
+// offices and wide low halls, in the old town and outside.
+for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.49],[51.5135,-.14],[51.6,-.33]])for(let i=1;i<=900;i++) {
+  const plan={area:[240,900,2600][i%3],height:7+i%30,base:0,key:rnd(i),zone:'',tags:i%2?{building:i%4===1?'commercial':'retail'}:{}};
+  const near=styleFor(plan,lat,lon),kept=styleFor(plan,lat,lon,false);
+  const b=far(kept.wall.name,kept.roof.name,plan.height,lat,lon,plan.key>>>24,plan.area);
+  assert.equal(b.wall.name,near.wall.name,[lat,plan.area,plan.height,kept.wall.name].join());
+}
 // Unmeasured blocks (5 m in the tiles) of an old town get its usual height,
 // near and far alike. Measured ones, villages and other countries stay.
 {
@@ -217,6 +225,9 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.33
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
   // The low blocks of central Athens rise, the cubes of Santorini do not.
   assert.ok(tall(37.985,23.734).filter(h=>h>=12).length>230&&tall(36.417,25.432).every(h=>h===5));
+  // The Aurelian walls: 900 m² in a strip four metres wide.
+  assert.equal(new Set(tall(41.8793,12.5007,{area:900,perimeter:450})).size,1);
+  assert.ok(new Set(tall(41.8793,12.5007,{area:900,perimeter:150})).size>7);
   // The unmeasured wing of a monument rises with the town around it.
   assert.ok(tall(51.5135,-.1133).filter(h=>h>=12).length>200);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
@@ -243,7 +254,7 @@ for(const [lat,lon,height,wall,roof] of [[51.508,-.0759,5,'blank_stucco','roof_g
 // No black tar over London and Paris. Rome keeps its few.
 for(const [lat,lon,tar] of [[51.5135,-.14,false],[48.8698,2.3338,false],[41.8986,12.4768,true]]) {
   assert.equal(town(lat,lon).some(s=>s.roof===named.roof_tar),tar,lat+' tar');
-  assert.equal(far('glass_blue','roof_tar',30,lat,lon).roof===named.roof_tar,tar);
+  assert.equal(far('industrial_metal','roof_tar',30,lat,lon).roof===named.roof_tar,tar);
 }
 assert.notEqual(styleFor({area:900,height:25,base:0,key:9,zone:'',tags:{building:'church'}},41.8922,12.4862).wall.name,'blank_brick','a church in the Forum');
 assert.notEqual(styleFor({area:900,height:60,base:0,key:9,zone:'',tags:{},cx:150,cz:0},41.8946,12.4831).wall.name,'italy_travertine');

@@ -428,9 +428,10 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
 /** The tiles say 5 m where nobody has measured a building: four of five
  * in Rome. A block of an old town gets the usual height instead. The
  * skyline archive is packed from source heights and has nothing below 7 m.
- * The low parts of a monument rise too. A ruin stays as it is. */
-export function regionalHeight({area,height,base,seed,zone,cx,cz},lat,lon) {
-  if(height!==5||base||area<60||/^(industrial|railway|parking)$/.test(zone))return height;
+ * The low parts of a monument rise too. A ruin stays as it is, and so does
+ * anything long and thin: a city wall, a greenhouse. */
+export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
+  if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
@@ -476,6 +477,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
 /** The far layer stores only cells of the base atlas. Give its ordinary
  * walls and roofs the same set as the buildings that replace them. */
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
+const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
 const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
 export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
@@ -487,7 +489,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
     return style;
   }
   if(!r||height>=38)return style;
-  const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone';
+  const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
   // The archive took a wide block of unknown height for a factory.
   const hall=core(r)&&area>1700&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {

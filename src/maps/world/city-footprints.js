@@ -48,13 +48,14 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // MVT has an overlap margin. Exactly one cell owns the centre, even
       // when a building straddles 180 degrees or a north/south cell edge.
       if(u<0||v<0||u>=extent||v>=extent)continue;
-      let area=0,corners=0;
+      let area=0,corners=0,perimeter=0;
       for(let j=0;j<rings.length;j++) {
         const r=rings[j], a=signedArea(r);
         // In x-east/z-south the exterior is clockwise, the holes opposite.
         if((a<0)!==(j>0))r.reverse();
         area+=(j?-1:1)*Math.abs(a);
         corners+=r.length-1;
+        for(let k=1;k<r.length;k++)perimeter+=Math.hypot(r[k].x-r[k-1].x,r[k].y-r[k-1].y)*scale;
       }
       area*=scale*scale;
       if(!(area>=12)||corners>4096)continue;
@@ -71,7 +72,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // the skyline archive.
       // A pontoon or a boat on a river stays as low as it is. A courtyard
       // with a pool belongs to no boat.
-      const height=sets&&!whole&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      const height=sets&&!whole&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
     }
   }
