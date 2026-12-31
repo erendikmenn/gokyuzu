@@ -4,7 +4,7 @@ import { createCruiseClock, CRUISE_RATES } from './long-haul-clock.js';
 
 export function freeCruise(state) {
   return state.simHost.kind === 'thread' && state.def.spec.category !== 'helicopter' &&
-    !state.mission && !state.duel && !state.missionResumed && !state.choice?.mission && !state.choice?.duel;
+    !state.mission && !state.duel && !state.online && !state.missionResumed && !state.choice?.mission && !state.choice?.duel;
 }
 
 export function busy(state) {

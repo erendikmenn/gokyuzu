@@ -18,6 +18,7 @@ export function goToMenu() {
   // the menu opens on the map just flown: a deep link (?mission=ist-…, a challenge link) chooses the map without the
   // menu's stored choice, and "Menü" used to come back to the San Francisco menu
   try { rememberMap(activeMap().id); } catch { /* ignore */ }
+  window.dispatchEvent(new Event('gokyuzu:menu'));   // (an online room is left, not dropped: src/online/runtime.js)
   goTo(location.pathname);
 }
 

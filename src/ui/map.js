@@ -357,7 +357,7 @@ export function createNavMap({ hud, route }) {
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
-  let refuel = null;
+  let refuel = null, others = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false, useSheet = true;
@@ -1457,6 +1457,7 @@ export function createNavMap({ hud, route }) {
     if (f && f.position) {
       const px = PX(f.position.x,f.position.z), py = PY(f.position.z,f.position.x);
       if (refuel) refuel(ctx, PX, PY, W, H);
+      others?.(ctx, PX, PY, true);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
         // one minute ahead along the present track
@@ -1667,9 +1668,12 @@ export function createNavMap({ hud, route }) {
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + PX(x,z), y: r.top + PY(z,x) }; },
     /** HUD minimap hook: the route over the minimap (projection of the minimap). */
     setRefuelOverlay(draw) { refuel = draw; dirty = true; },
+    /** The other players of an online room (src/online/runtime.js): draw(ctx, PX, PY, big). */
+    setOthers(draw) { others = draw; dirty = true; },
     drawMinimapOverlay(c, PX, PY) {
       if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
       if (refuel) refuel(c, PX, PY);
+      others?.(c, PX, PY, false);
     },
   };
   if (hud && hud.mountMap) hud.mountMap(root);
