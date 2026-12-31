@@ -480,7 +480,7 @@ export const regions=[{
   // Ciutat Vella, Barceloneta, Gràcia, Sants, Sarrià: narrow plaster fronts.
   quarters:[[41.3825,2.1765,820],[41.38,2.189,330],[41.403,2.1565,520],[41.3755,2.1345,480],[41.4005,2.1215,350]]
     .map(at=>[...at,['barcelona_gothic','barcelona_gothic','barcelona_eixample','barcelona_gothic','barcelona_gothic']]),
-  places:[[41.384,2.1762,46,'stone'],[41.3838,2.182,32,'stone'],[41.3685,2.1535,78,'stone'],   // the cathedral, Santa Maria del Mar, the national museum
+  places:[[41.384,2.1762,46,'stone'],[41.3838,2.182,42,'stone'],[41.3685,2.1535,78,'stone'],   // the cathedral, Santa Maria del Mar, the national museum
     [41.3827,2.1771,42,'stone'],[41.3803,2.1737,34,'stone'],[41.3858,2.1838,20,'brick'],       // Generalitat and city hall, Liceu, El Born
     [41.3754,2.1758,70,'brick'],[41.4128,2.1745,150,'brick'],[41.3634,2.166,150,'castle'],     // Drassanes, Sant Pau, Montjuïc castle
     [41.4219,2.1187,38,'stone'],[41.391,2.18065,16,'arch']],                                    // Tibidabo, the triumphal arch
@@ -539,7 +539,8 @@ export const regions=[{
     [40.4066,-3.6892,70,'stone'],[40.4321,-3.6633,55,'brick'],                                       // Atocha, the bullring of Las Ventas
     [40.5891,-4.1477,112,'stone'],                                                                   // El Escorial
     [37.1768,-3.5899,36,'stone'],[37.1772,-3.5899,190,'castle'],[37.1771,-3.5924,75,'castle'],[37.1765,-3.5991,48,'stone'],       // Charles V's palace, the Alhambra, Granada cathedral
-    [37.3858,-5.9931,68,'stone'],[37.3772,-5.9869,95,'brick'],[37.8789,-4.7794,92,'stone'],         // Sevilla cathedral, Plaza de España, the mosque of Córdoba
+    [37.3858,-5.9931,68,'stone'],[37.3772,-5.9869,95,'brick'],[37.8789,-4.7794,92,'stone'],         // Sevilla cathedral, Plaza de España, the mosque of Córdoba,
+    [37.37787,-5.98805,15,'brick'],[37.37587,-5.98685,15,'brick'],[37.87954,-4.78033,15,'stone'],         // the two towers of the square, the bell tower of the mosque
     [39.8572,-4.0239,72,'stone'],[39.858,-4.0205,62,'stone'],[40.9526,-4.1325,45,'castle'],        // Toledo: cathedral, Alcázar; Segovia: Alcázar
     [42.8806,-8.5446,60,'stone'],[42.3407,-3.7044,55,'stone'],[42.5994,-5.5668,48,'stone'],         // Santiago, Burgos, León
     [40.95,-4.1256,62,'stone'],[40.9607,-5.6664,62,'stone'],[40.6558,-4.6973,52,'stone'],           // the cathedrals of Segovia, Salamanca, Ávila,
@@ -548,7 +549,9 @@ export const regions=[{
     [37.3824,-5.9963,20,'arch'],                                                                    // Torre del Oro
     [40.42026,-3.70194,30,'stone'],[40.4241,-3.711,60,'brick'],[40.42444,-3.71227,30,'stone'],   // Gran Vía: Telefónica, Edificio España, Torre de Madrid,
     ...[[40.4204,-3.7024,60],[40.4206,-3.7041,60],[40.4205,-3.7053,65],[40.4208,-3.7062,55],[40.4213,-3.7082,55],[40.422,-3.7091,60],[40.423,-3.7097,50]].map(at=>[...at,'stone']),   // and its stone fronts
-    [41.6569,-.8783,90,'stone'],[39.5674,2.6483,58,'stone'],[43.2687,-2.934,75,'steel']],            // El Pilar, Palma, Guggenheim
+    [41.6569,-.8783,90,'stone'],[39.5674,2.6483,58,'stone'],[43.2687,-2.934,75,'steel'],            // El Pilar, Palma, Guggenheim
+    // The Clerecía of Salamanca, the tower of Granada, Valladolid, San Sebastián, Vitoria (two), Girona, Manresa, Huesca.
+    ...churches('stone',[[40.9628,-5.6664,40],[37.17644,-3.59986,15],[41.6525,-4.7234,45],[43.3171,-1.9817,40],[42.84538,-2.67719,45],[42.84751,-2.67165,20],[41.9873,2.82615,45],[41.72193,1.82723,45],[42.13684,-.40634,30]])],
   age:.26,
   tiled:[.84,.42,.92],
   deck:'roof_gravel',

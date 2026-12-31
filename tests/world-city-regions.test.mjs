@@ -295,7 +295,11 @@ for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2
   // Churches: St Mary's in Lübeck, Leipzig, Delft, Ghent, Pilsen.
   [53.8677,10.6848,60,'germany_klinker'],[51.3393,12.3727,60,'germany_sandstone'],[52.0121,4.3602,60,'netherlands_school'],[51.053,3.7273,60,'belgium_civic'],[49.7476,13.3774,60,'czechia_civic'],
   // Telefónica and the Gran Vía, cathedral towers of Toledo, Segovia, Salamanca and Málaga.
-  [40.42026,-3.70194,89,'spain_granite'],[40.42046,-3.70206,53,'spain_granite'],[40.42137,-3.70825,44,'spain_granite'],[40.42406,-3.71108,117,'spain_brick'],[39.85728,-4.02438,90,'spain_granite'],[40.95021,-4.12609,88,'spain_granite'],[40.96067,-5.66687,57,'spain_granite'],[36.72034,-4.41997,84,'spain_granite']]) {
+  [40.42026,-3.70194,89,'spain_granite'],[40.42046,-3.70206,53,'spain_granite'],[40.42137,-3.70825,44,'spain_granite'],[40.42406,-3.71108,117,'spain_brick'],[39.85728,-4.02438,90,'spain_granite'],[40.95021,-4.12609,88,'spain_granite'],[40.96067,-5.66687,57,'spain_granite'],[36.72034,-4.41997,84,'spain_granite'],
+  // Torre de Madrid, a corner tower of El Pilar, Córdoba, Plaza de España in Sevilla, the Clerecía, Valladolid, San Sebastián, Girona.
+  [40.42444,-3.71227,142,'spain_granite'],[41.6574,-.87885,90,'spain_granite'],[37.87954,-4.78033,54,'spain_granite'],[37.37787,-5.98805,74,'spain_brick'],[40.96269,-5.66618,50,'spain_granite'],[41.65237,-4.72332,65,'spain_granite'],[43.31704,-1.98179,72,'spain_granite'],[41.9873,2.82615,41,'spain_granite'],
+  // The town wall of Ávila has no windows, the civic tower of Como is stone.
+  [40.65679,-4.70473,12,'blank_stucco'],[45.81193,9.08294,40,'italy_travertine']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
 }
@@ -356,6 +360,12 @@ for(const [lat,lon] of [[41.8986,12.4768],[48.8698,2.3338],[51.5135,-.14]])for(l
     assert.ok(at(lat,lon),lat+' has a set');
     assert.ok(tall(lat,lon).every(h=>h===5),at(lat,lon)+': a village keeps its heights');
     assert.ok(town(lat,lon,{area:2600,height:5}).every(s=>!s.wall.regional),at(lat,lon)+': a hall is a hall');
+  }
+  // On the Cyclades a wide low block is no factory. Salamanca is golden, Santiago of the same stone grey.
+  assert.ok(town(36.417,25.432,{area:2600,height:5}).every(s=>s.wall.regional));
+  {
+    const warm=(lat,lon)=>{const l=town(lat,lon).filter(s=>s.wall.name==='spain_granite');return l.reduce((n,s)=>n+s.tint[0]-s.tint[2],0)/l.length;};
+    assert.ok(warm(40.9635,-5.6645)>warm(42.8795,-8.5445)+15,'golden stone '+warm(40.9635,-5.6645)+' '+warm(42.8795,-8.5445));
   }
   // The low blocks of central Athens rise, the cubes of Santorini do not.
   assert.ok(tall(37.985,23.734).filter(h=>h>=12).length>230&&tall(36.417,25.432).every(h=>h===5));
