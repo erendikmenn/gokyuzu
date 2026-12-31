@@ -222,9 +222,12 @@ def coalesce(wanted, pointers, gap=48000):
 
 def build(args):
     out = args.output
-    if (out/'map.json').resolve() == args.base.resolve() or (
-            args.archive and out.resolve() in (args.archive.resolve(), (args.archive/'map').resolve())):
-        raise ValueError('Choose an output folder outside the archive')
+    # samefile also sees links and, on macOS, a different letter case.
+    def same(a, b):
+        return a.exists() and b.exists() and a.samefile(b)
+    inside = args.archive and any(same(p, args.archive) for p in (out, *out.resolve().parents))
+    if inside or same(out, args.base.parent):
+        raise ValueError('Choose an output folder outside the archive and the base folder')
     source = args.base.read_bytes()
     existing = json.loads(source)
     if args.archive is None and any(k in existing for k in ('survey52', 'planet53')):

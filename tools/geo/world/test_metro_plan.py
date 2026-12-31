@@ -86,7 +86,12 @@ class Plans(unittest.TestCase):
 
     def test_polar_circle_is_not_clipped(self):
         tiles = mp.around(78.2, 15.6, 60)
-        self.assertIn(cp.grid(78.2+58/111.195, 15.6), tiles)
+        x, y = cp.grid(78.2, 15.6)
+        # Every row up to the circle's edge, compared with a full column scan.
+        column = {j for j in range(y-400, y+400)
+                  if abs(mp.centre(x, j)[0]-78.2)*111.195 <= 59}
+        self.assertLessEqual(column, {b for a, b in tiles if a == x})
+        self.assertGreater(y-min(b for _, b in tiles), 120)
         for x, y in mp.around(84.9, 20, 20):
             self.assertLessEqual(mp.centre(x, y)[0], 84.95)
 
@@ -183,7 +188,7 @@ class Resident(unittest.TestCase):
             cp.build(args)
             report = json.loads((root/'none/coverage.json').read_bytes())['areas']['a']
             self.assertEqual((report['added'], report['skipped']), (0, 2))
-            for output in (root/'archive', root/'archive/map'):
+            for output in (root/'archive', root/'archive/map', root/'archive/new'):
                 args.output = output
                 with self.assertRaises(ValueError):
                     cp.build(args)
