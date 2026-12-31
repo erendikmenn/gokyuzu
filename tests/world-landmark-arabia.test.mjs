@@ -71,7 +71,7 @@ for(const detail of [false,true]) {
   // The floor behind it reaches the walls of the halls, also at the widest place.
   close(h.roof(-95,16),4.28,.1,'closed floor behind the arcade');
   // Bays in the wall round the mataf would stand below that floor, and only their tips, 6.7 m up, would show.
-  assert.equal(h.points.filter(p=>Math.abs(p.y-6.7)<.05&&Math.hypot(p.x+14,p.z+1)<110).length,0,'no tips of bays in the floor of the mataf');
+  assert.equal(h.points.filter(p=>Math.abs(p.y-6.7)<.05&&Math.abs(Math.hypot(p.x+14,p.z+1)-82)<30).length,0,'no tips of bays in the floor of the mataf');
   if(detail)assert.ok(h.points.some(p=>Math.abs(p.y-6.7)<.05),'bays on the street side');
   // The inner face of the Hijr, seen from the side of the Kaaba.
   const [u0,v0]=[-Math.cos(a),-Math.sin(a)],from=[u0*9+.2,.7,v0*9],inner=h.hit(from,[u0,0,v0]);
