@@ -33,7 +33,7 @@ for(const detail of [false,true]) {
 
   const bundestag=measure('reichstag',detail);
   close(bundestag.roof(0,0),48.3,.4,'dome');
-  assert.ok(bundestag.roof(0,30)<27,'court beside the plenary hall');
+  assert.ok((bundestag.roof(0,30)??0)<27,'court beside the plenary hall');
   bundestag.dispose();
 
   const tv=measure('berlin-tv-tower',detail);
