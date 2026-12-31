@@ -8,6 +8,7 @@ const page = setupPage({ store: { 'gokyuzu.onboarded': '1' } }), P = SmallNode.p
 P.replaceChildren = function (...a) { this.textContent = ''; this.append(...a); };
 P.replaceWith = function (n) { this.parentNode.insertBefore(n, this); this.remove(); };
 P.toggleAttribute = function (k, on) { if (on) this.setAttribute(k, ''); else this.removeAttribute(k); };
+P.showModal = function () { this.open = true; }; P.close = function () { this.open = false; this.dispatchEvent?.(new Event('close')); };
 P.scrollTo = () => {}; P.getContext = () => new Proxy({}, { get: () => () => ({ width: 1, data: [], addColorStop() {} }), set: () => true });
 Object.defineProperty(P, 'content', { get() { return this; }, configurable: true });
 // <select>: its value is that of the marked option, and only one that is there

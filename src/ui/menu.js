@@ -917,9 +917,13 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       loadBtn.setAttribute('aria-label', $t`Mühimmat: ${loadBtn.textContent}`);
       loadBtn.textContent += ' ›';
       if (text !== 'sade' && !loadMod) openStores().then((m) => { if (m) paintStores(); });
-      else if (askedStores && !fitting.has(a.id)) {   // (its weight limit is in the aircraft's own chunk)
-        fitting.add(a.id);
-        loadAircraftDefinition(a.id).then((def) => { if (!loadMod.fits(a.id, askedStores || 'sade', def.spec)) { own.add(a.id); paintStores(); } }).catch(() => {});
+      else if (text !== 'sade' && !fitting.has(a.id + text)) {   // (a link's, or one stored before a store's weight changed; the limit is in the aircraft's own chunk)
+        fitting.add(a.id + text);
+        loadAircraftDefinition(a.id).then((def) => {
+          if (loadMod.fits(a.id, text, def.spec)) return;
+          if (own.has(a.id) || !askedStores) storageSet(storesKey(a), 'sade'); else own.add(a.id);
+          paintStores();
+        }).catch(() => {});
       }
     }
     const openStores = () => loadCode(() => import('./loadout.js')).then((m) => (loadMod = m)).catch(() => null);

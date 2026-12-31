@@ -1,0 +1,55 @@
+// The page that chooses the load (src/ui/loadout.js): what is picked is what comes back, on both wings or on one, and a load that is
+// too heavy cannot be taken. The page is a stand-in (small-dom.mjs). Run: node tests/weapons-loadout.test.mjs
+import { setupPage, SmallNode } from './small-dom.mjs';
+
+setupPage({ store: {} });
+const P = SmallNode.prototype;
+P.showModal = function () { this.open = true; };
+P.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+const { openLoadout, fits } = await import('../src/ui/loadout.js');
+const { loadAircraftDefinition } = await import('../src/aircraft/registry.js');
+const { PRESETS } = await import('../src/weapons/mounts.js');
+const { readLoad, writeLoad } = await import('../src/weapons/carry.js');
+
+let failed = 0;
+const check = (ok, what, more = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok ? '' : ' ' + more}`); if (!ok) failed++; };
+const all = (n, tag) => n.querySelectorAll(tag);
+function open(id, spec, text) {
+  const p = openLoadout({ aircraft: { id, name: id }, spec, text }), box = document.body.querySelector('dialog');
+  const button = (name) => all(box, 'button').find((b) => b.textContent === name);
+  const select = (label) => all(box, 'select').find((s) => s.getAttribute('aria-label').endsWith(` ${label}`));
+  const pick = (label, v) => { const s = select(label); s.value = v; s.dispatchEvent(new Event('change')); };
+  return { p, box, button, pick, ok: button('Tak'), no: button('Vazgeç') };
+}
+
+for (const id of ['f16', 'f4', 'kaan']) {
+  const { spec } = await loadAircraftDefinition(id);
+  for (const preset of PRESETS[id]) {
+    const d = open(id, spec, preset.id);
+    d.ok.click();
+    check(await d.p === preset.id && !document.body.querySelector('dialog'), `${id} ${preset.id}: opened with a preset and taken as it is, it comes back`);
+    check(fits(id, preset.id, spec), `${id} ${preset.id}: light enough to take off`);
+  }
+  const d = open(id, spec, PRESETS[id][0].id);
+  d.no.click();
+  check(await d.p === null, `${id}: "Vazgeç" changes nothing`);
+}
+{
+  const { spec } = await loadAircraftDefinition('f16');
+  let d = open('f16', spec, 'sade');
+  d.pick('3', 'som'); d.ok.click();
+  check(await d.p === '3:som,7:som', 'both wings alike: the other wing follows');
+  d = open('f16', spec, '3:som');
+  d.ok.click();
+  check(await d.p === '3:som', 'a load on one side stays on one side');
+  d = open('f16', spec, 'mk82');
+  for (const s of all(d.box, 'select')) { s.value = ''; s.dispatchEvent(new Event('change')); }
+  d.ok.click();
+  check(await d.p === 'sade', 'everything taken off: no load');
+  const light = { ...spec, mass: { ...spec.mass, mtow: spec.mass.typical + 100 } };
+  d = open('f16', light, 'mk82');
+  check(d.ok.disabled && !fits('f16', 'mk82', light), 'too heavy to take off: cannot be taken, from the page or from a link');
+  d.no.click(); await d.p;
+  check(!fits('f16', 'nothing') && !fits('f16', '3:nothing') && writeLoad(readLoad('f16', '7:som,3:som')) === '3:som,7:som', 'an unknown load is none');
+}
+if (failed) process.exit(1);
