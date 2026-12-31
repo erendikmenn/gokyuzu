@@ -3,7 +3,7 @@
 //
 //   client = createClient({ url })
 //   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode })   → the welcome; rejects with { why }
-//   client.send(state)  client.setMode(mode)  client.leave()
+//   client.send(state)  client.setMode(mode)  client.setStores(text)  client.leave()      (text: src/weapons/carry.js; '' for nothing)
 //   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
 //   client.on('players' | 'states' | 'link' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
 //   client.players, slot, room, rtt (ms), bytes { in, out }
@@ -51,6 +51,11 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       me.mode = mode;                                 // (the line is away: told with the next entry)
       client.players = client.players.map((p) => (p.slot === client.slot ? { ...p, mode } : p)); say('players', client.players);
     },
+    setStores(stores) {
+      if ((me.stores || '') === stores) return;
+      me.stores = stores;                             // (told again with every entry)
+      if (client.link === 'on') ws.send(JSON.stringify({ type: 'stores', stores }));
+    },
     leave() {
       if (client.room) remember(null);               // (never let in: the place kept for this tab is still its own)
       if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'leave' })); }
@@ -58,8 +63,8 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     },
   };
   function hello() {
-    const { room, create, name, aircraft, mode, token, reopen } = me;
-    ws.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode }));
+    const { room, create, name, aircraft, mode, stores, token, reopen } = me;
+    ws.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode, stores }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }

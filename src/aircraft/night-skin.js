@@ -173,7 +173,7 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
     vec3 lampP = ( uLampView * vec4( - vViewPosition, 1.0 ) ).xyz; float lampS = lampP.x < 0.0 ? - 1.0 : 1.0; lampP.x *= lampS;${own.map(flood).join('')}${burner ? flame(burner) : ''}
   }
 ` : '');
-  object.traverse((o) => {
+  const dress = (root) => root.traverse((o) => {
     if (!o.isMesh) return;
     for (const m of [].concat(o.material)) {
       // The invisible LOD skeleton also has a named formation material.
@@ -182,11 +182,14 @@ export function nightSkin(object, { type, skin, leave, lamps = [], burner = null
       if (strips && m.name === strips.name) { done.add(m); redTip(m, strips.red, view); m.onBeforeRender = look; continue; }
       if (m.transparent || leave.test(m.name)) continue; done.add(m);
       const lit = skin.test(m.name); if (lit) m.onBeforeRender = look;
-      const air = { uNightPaint: tint, uNightView: lit ? gain : small, uNightApron: apron };
+      const other = m.userData.nightLook && { ...paint, ...m.userData.nightLook };   // (a part whose paint is not the aircraft's: olive bombs)
+      const air = { uNightPaint: other ? paintOf(other) : tint, uNightView: lit ? gain : small, uNightApron: apron };
       const mine = lamps.filter((l) => !l.on || l.on.test(m.name)), text = lit && beams(mine);      // (a fuselage that no lamp reaches does not pay for them)
-      if (text) coat(m, 'night-' + type + (mine.length < lamps.length ? '-' + mine.map((l) => lamps.indexOf(l)).join('') : ''), { ...air, uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); else coat(m, airKey(paint), air);
+      if (text) coat(m, 'night-' + type + (mine.length < lamps.length ? '-' + mine.map((l) => lamps.indexOf(l)).join('') : ''), { ...air, uLamp: lamp, uFlame: fire, uLampView: view }, 'uniform float uLamp, uFlame;\nuniform mat4 uLampView;\n', text); else coat(m, airKey(other || paint), air);
     }
   });
+  dress(object);
+  object.userData.nightDress = dress;   // for what is hung on the rig later (src/app/main.js hangStores)
   let t = 0;
   return (on, burn = 0, dt = 0, power = 0) => {
     lamp.value = on ? 1 : 0; t += dt; if (glow) glow.visible = on;
