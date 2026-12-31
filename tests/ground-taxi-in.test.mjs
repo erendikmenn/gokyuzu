@@ -22,6 +22,20 @@ function run(make,id,ident,spec,station,mode='full') {
   assert.ok(distance(initial,f.position)<.01 && !f.parkingBrake);
   assert.equal(t.phase,'taxi');
   assert.ok(!button('next'));
+  if(mode==='rolling'){
+    // The landing assist sets the parking brake just before the wheels stop. Asked for in that moment, the
+    // automatic taxi must not let it go again with the pedals and lose the whole trip.
+    lever.throttle=.5;for(let i=0;i<900 && f.groundSpeed<2.5;i++)step(1/30);
+    lever.throttle=0;for(let i=0;i<300 && f.throttle>=.05;i++)step(1/30);
+    lever.brake=.5;for(let i=0;i<90 && f.groundSpeed>.9;i++)step(1/30);
+    lever.brake=0;step(1/30);
+    g.host.model.sys.parkingBrake=true;step(1/30);
+    assert.ok(f.parkingBrake && f.groundSpeed>.3,String(f.groundSpeed));
+    press('planIn');until('vacate');
+    for(let i=0;i<60;i++)step(1/30);
+    assert.ok(ops.active===t && t.phase==='vacate' && f.parkingBrake,t.reason);
+    g.dispose();console.log('PASS',id,'taxi in while the parking brake stops the roll');return;
+  }
   press('planIn');until('vacate');
   const r=t.lane.end;
   assert.equal(r.ident,ident);
@@ -118,6 +132,7 @@ function run(make,id,ident,spec,station,mode='full') {
     'last 45m kt',(final*1.94384).toFixed(1),'nose m',t.guide.distance.toFixed(2),'heading °',t.guide.turn.toFixed(2));
   g.dispose();
 }
+run(models[0],'LTFM','36',jet,1350,'rolling');
 for(const make of models){
   run(make,'LTFM','36',jet,1350);
   run(make,'KSFO','28L',jet,1850);
