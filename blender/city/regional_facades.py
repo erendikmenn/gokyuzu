@@ -6,7 +6,6 @@ Eight cells (blender/city/regional/<id>.py CELLS) are modelled and rendered with
 packed 4 x 2 into src/maps/world/regions/<id>/<cell size>/{albedo,mat,nrm}.webp, with the channels of the San Francisco
 atlas (tools/geo/city_atlas.py). The game copies them over the spare layers of that atlas while the country is flown over.
 """
-import json
 import os
 import sys
 

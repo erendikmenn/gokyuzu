@@ -7,8 +7,7 @@ surrounds and louvred green or brown shutters; post-war blocks have continuous b
 import math
 import random
 
-import facade_kit as K
-from facade_kit import (Cell, box, quad, prism, wall_with_holes, reveal, periodic, m_plain, m_stucco,
+from facade_kit import (Cell, box, quad, prism, wall_with_holes, reveal, periodic, m_plain,
                         m_brick, m_stone, m_siding, m_corrugated, m_concrete, m_glass)
 
 import photo
@@ -140,6 +139,8 @@ def old_flats():
     states = ['open', 'half', 'closed', 'open', 'closed', 'open']
 
     def b(ox, oz):
+        # The game lights each half of a repeat as one room: no window lies across x = 0 or W / 2.
+        ox += 0.6
         rnd = random.Random(42)
         holes = []
         for f in range(2):
@@ -228,6 +229,7 @@ def balcony_flats():
     gl = glass(44)
 
     def b(ox, oz):
+        ox += 0.8   # as in old_flats
         rnd = random.Random(44)
         for f in range(2):
             z = oz + f * fh
