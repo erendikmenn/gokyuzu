@@ -6,10 +6,10 @@ buildings, the five-foot way, and orange tiles.
 """
 import random
 
-from facade_kit import (Cell, box, quad, wall_with_holes, reveal, periodic, m_plain, m_stone, m_stucco, m_siding, m_corrugated)
+from facade_kit import (Cell, box, quad, wall_with_holes, reveal, periodic, m_plain, m_stucco, m_siding, m_corrugated)
 import photo
 from america import lit_glass, shutter_steel
-from asia import mosaic, aircon, on_shelf, sliding, blinds_in, board
+from asia import aircon, on_shelf, sliding, blinds_in, board
 from central import blinds, clay, course, rails, sheet
 from italy import arch, glass, pick, ring, window
 
@@ -221,7 +221,7 @@ def five_foot_way():
             else:
                 box(a + 2.1, a + 2.65, 1.4, 1.48, oz, oz + 2.5, wood)
                 box(a + 2.67, a + 3.22, 1.4, 1.48, oz, oz + 2.5, wood)
-            board(a + 0.1, c - 0.1, oz + 3.36, oz + 3.86, 0.1 + 0.03 * i, signs[(2, 1)[i]], signs[(0, 3)[i]], 6)
+            board(a + 0.1, c - 0.1, oz + 3.36, oz + 3.86, 0.1 + 0.03 * i, signs[(2, 1)[i]], signs[(0, 3)[i]], 6, seed=i)
             box(a - 0.02, a + 0.12, -0.12, 0.0, oz, top, trim)
             box(c - 0.12, c + 0.02, -0.12, 0.0, oz, top, trim)
         course(ox, oz + H - 0.36, 0.18, 0.22, trim)

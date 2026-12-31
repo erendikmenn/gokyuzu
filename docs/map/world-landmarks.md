@@ -441,7 +441,7 @@ Ada, yerel havaalanı test paketinin dışındadır. [OSM otel çizgisi](https:/
 
 ## Arabistan
 
-Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi ve Şeyh Zayid Camii. Bu işaret yalnız veridir, bugün davranış değiştirmez, silahları yazan kod okusun diye konmuştur. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 1 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
+Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi, Şeyh Zayid Camii, Tokyo'da Sensō-ji ve Zōjō-ji. Bu işaret yalnız veridir, bugün davranış değiştirmez, silahları yazan kod okusun diye konmuştur. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 1 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
 
 ### Mescid-i Haram ve Kâbe
 
@@ -519,7 +519,7 @@ Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynakl
 
 ## Singapur
 
-- **Marina Bay Sands**: 340 m uzunluğunda ve 38 m genişliğinde bir güverte üç kulenin üstündedir, kuzeyde 66,5 m boşa çıkar ([Arup Journal 1/2012](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2012-issue-1.pdf)). Her kulenin batı dilimi dike yakındır, doğu dilimi aşağıda dışa açılır. Eğrinin biçimi fotoğraftandır. Alışveriş merkezi şehirde kalır. 6.460 ve 1.009 üçgen.
+- **Marina Bay Sands**: 340 m uzunluğunda ve 38 m genişliğinde bir güverte üç kulenin üstündedir, kuzeyde 66,5 m boşlukta uzanır ([Arup Journal 1/2012](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2012-issue-1.pdf)). Her kulenin batı dilimi dike yakındır, doğu dilimi aşağıda dışa açılır. Eğrinin biçimi fotoğraftandır. Alışveriş merkezi şehirde kalır. 6.460 ve 1.009 üçgen.
 - **ArtScience Müzesi**: on parmak. Uçların yeri OSM'dendir. Harita en yüksek ucu 26 m verir, fotoğraflar bunun çok üstünü gösterir. Modelin 60 m'si ve öbür uçların boyları fotoğraf orantısından tahmindir. 1.654 ve 638 üçgen.
 - **Süper ağaçlar**: 18 ağacın 15'i, 32–51 m (en yüksek ağacın tepesindeki teras dahil), 22 m yüksekteki yürüyüş yolu OSM izindedir ([Ingenia](https://www.ingenia.org.uk/articles/singapores-supertrees/), [Atelier Ten](https://www.atelierten.com/articles/in-depth-gardens-by-the-bay/)). Kaynaklar 25–50 m verir, tek tek boylar haritadaki sıraya göre dağıtıldı. Kalan üç ağaç haritada yoktur, çizilmedi. 11.714 ve 1.919 üçgen.
 - **Cam kubbeler**: Flower Dome 38 m, Cloud Forest 58 m, camın dışında beyaz kemerler ([WilkinsonEyre](https://wilkinsoneyre.com/projects/cooled-conservatories-gardens-by-the-bay), [yapı bildirisi](https://rpsonline.com.sg/proceedings/9789810771379/pdf/304.pdf)). Süper ağaçların üçü bu kayıttadır. 5.993 ve 1.311 üçgen.

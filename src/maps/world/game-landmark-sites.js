@@ -195,7 +195,7 @@ export const landmarkSites = [
   { id: 'tokyo-tower', lon: 139.745444, lat: 35.65859, bearing: 33.55, bounds: [38,27], detailM: 3350,
     parts: [[-40.6,39.6,4,4],[-40.9,-40.5,4,4],[40.7,40.9,4,4],[43,-43.2,4,4]] },
   { id: 'tokyo-skytree', lon: 139.810716, lat: 35.710046, bearing: 353.1, bounds: [24,25], detailM: 3850 },
-  { id: 'zojo-ji', lon: 139.7482941, lat: 35.6574275, bearing: 276.4, bounds: [25.9,27.35], detailM: 1450,
+  { id: 'zojo-ji', lon: 139.7482941, lat: 35.6574275, bearing: 276.4, bounds: [25.9,27.35], detailM: 1450, sacred: true,
     parts: [[-1.1,155.3,14.2,8.55]] },
   { id: 'anitkabir', lon: 32.8380141, lat: 39.9256365, bearing: 52.15, bounds: [26,31.1], detailM: 2350,
     parts: [[-43.2,67.2,13,22],[40.7,65.8,13,22],[45.1,115,2,3],[.3,158.1,55,29.9],

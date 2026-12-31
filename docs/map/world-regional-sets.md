@@ -37,12 +37,13 @@ sürdürür. Yirmi bir set vardır:
   çevresi ve Diriye kerpiçtir. San'a ve Şibam'ın yüksek kerpiç evleri aynı hücreyi daha koyu tonlarla giyer, San'a'nın
   alçı bezemeleri çizilmedi. Masmak'ta, Diriye'de ve Şibam'da dükkân yoktur (`quiet`), San'a'nın çarşısında vardır, damlar toprak rengidir. İki setin sınırı ülke sınırıdır, Kuveyt sınırındaki Hafr el-Batin ve Hafci'den Umman'a kadar komşu şehirler testtedir.
   İki sette de 38 m'den yüksek yapılar kendi cam ve kum taşı renklerini giyer (`towers`).
-- **Japonya** (`japan`, ülkenin tamamı): balkonlu apartman, dar kiracı binası, karo kaplı ofis, sıvalı ev, Kyoto'nun ahşap
-  kent evi (machiya), 1920'lerin tuğla ve taş kamu binası, dükkân katı, koyu kawara kiremidi. Osaka ve Kyoto da bu seti giyer.
-- **Hong Kong** (`hongkong`: Makao, Shenzhen ve Guangzhou ile): eski tong lau, demir kafesli apartman, kule blok, ofis, taş
-  kamu binası, dükkân katı, düz dam.
-- **Singapur** (`singapore`: Johor Bahru ile): renkli shophouse, HDB konut bloğu, siyah beyaz ev, ofis, sömürge dönemi kamu
-  binası, revaklı dükkân katı, kırmızı kiremit.
+- **Japonya** (`japan`; Hokkaidō'dan Yonaguni'ye, açıktaki küçük adalar hariç): balkonlu apartman, dar kiracı binası, karo
+  kaplı ofis, levha kaplı ev, Kyoto'nun ahşap kent evi (machiya), 1930'ların granit kamu binası, dükkân katı, koyu kawara
+  kiremidi. Osaka ve Kyoto da bu seti giyer. Osaka, Nagoya ve Himeji kaleleri küçük pencereli açık renk duvar ve kiremit giyer (`keep`).
+- **Hong Kong** (`hongkong`: Makao, Shenzhen ve Guangzhou ile): demir kafesli eski tong lau, 1955–80'in mozaik bantlı
+  apartmanı, toplu konut kulesi, cumbalı özel konut kulesi, köy evi, sömürge dönemi kamu binası, tabelalı dükkân katı, düz dam.
+- **Singapur** (`singapore`: Johor Bahru ile): renkli shophouse, HDB konut bloğu, balkonlu site, asansörsüz eski apartman,
+  sıra ev, sömürge dönemi kamu binası, revaklı dükkân katı, turuncu kiremit.
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
@@ -95,7 +96,7 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 - `towers` (isteğe bağlı) 38 m'den yüksek yapıların cephesini seçer: `office` ve `flats` için ortak ya da bölgeye ait
   hücreler ile ortak hücrelerin renkleri. Haritada rengi ya da malzemesi yazılı kule kendi rengini korur. Verilmezse gökdelenler her yerdekiyle aynıdır.
 - `most` (isteğe bağlı) bir cepheyi giyebilecek en yüksek yapıyı metreyle verir: `{hücre: metre}`. Daha yüksek yapı cephesini `modern`
-  listesinden alır. Kyoto'nun iki katlı ahşap evi böylece 25 m'lik bir blokta tekrarlanmaz. Yakın ve uzak katman aynı kuralı okur.
+  listesinden, çatısını da onun payından alır. Kyoto'nun iki katlı ahşap evi böylece 25 m'lik bir blokta tekrarlanmaz. Yakın ve uzak katman aynı kuralı okur.
 - Komşu iki ülkenin sınırları (`lands`) birbirine yalnız değmelidir. Kaba çizilip komşunun içine taşan bir sınır,
   komşunun kentlerinde önceki setin kalmasına yol açar. Kuzey Amerika bu yüzden Kanada sınırını üç ortak diziden
   (`lakes`, `seaway`, `alaska`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.

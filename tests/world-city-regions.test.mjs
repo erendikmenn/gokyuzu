@@ -241,13 +241,17 @@ for(const [id,list] of [
   for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
 for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Vladivostok',43.12,131.89],['Korsakov',46.63,142.78],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
   assert.equal(at(lat,lon),undefined,name);
-// Timber stops at three storeys: a taller block of the same street wears
-// a wall of the modern list, in the near city and in the far skyline alike.
+// Timber stops at three storeys, a shophouse at four, a tong lau at nine: a
+// taller block of the same street wears a wall of the modern list and its
+// roof. The far skyline is compared with this below.
 for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.7755,7,14],['japan','japan_house',35.75,139.63,8,15],
   ['hongkong','hongkong_tonglau',22.3305,114.1625,20,34],['singapore','singapore_shophouse',1.2815,103.8445,10,20]]) {
   const r=regions.find(q=>q.id===id),wears=h=>Array.from({length:400},(_,i)=>styleFor({area:200,height:h,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon).wall);
   assert.ok(wears(low).some(w=>w.name===cell),cell);
   assert.ok(wears(high).every(w=>w.name!==cell&&w.regional),cell+' on a tall block');
+  const roofs=Array.from({length:400},(_,i)=>styleFor({area:200,height:24,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon));
+  if(id!=='hongkong')assert.ok(roofs.filter(s=>s.roof===r.roof).length<80,id+' flat roofs on tall blocks');
+  assert.ok(r.deck&&!/concrete/.test(r.deck),id+' has no parking bays on its roofs');
   for(const name of Object.keys(r.most))assert.ok(r.cells.some(c=>c.name===name)&&!r.modern.some(c=>c.name===name),name);
 }
 
@@ -376,7 +380,8 @@ for(const [lat,lon] of [[21.42367,39.82485],[24.46865,39.61118]])
   }
 }
 // Glass and cream balconies over Dubai, limestone and glass over Riyadh.
-for(const [id,at,flat,office] of [['gulf',[25.08,55.14],'gulf_marina','gulf_strip'],['arabia',[24.7,46.68],'arabia_limestone','arabia_limestone']]) {
+for(const [id,at,flat,office] of [['japan',[35.69,139.7],'japan_mansion','japan_office'],['hongkong',[22.3,114.17],'hongkong_tower','hongkong_tower'],['singapore',[1.35,103.85],'singapore_housing','singapore_condominium'],
+  ['gulf',[25.08,55.14],'gulf_marina','gulf_strip'],['arabia',[24.7,46.68],'arabia_limestone','arabia_limestone']]) {
   const r=by(id),flats=town(...at,{area:700,height:95,tags:{building:'apartments'}}),offices=town(...at,{area:900,height:120,tags:{building:'office'}});
   assert.ok(part(flats,s=>s.wall.name===flat)>.3&&part(offices,s=>s.wall.name===office)>.08,id+' towers');
   assert.ok(new Set(offices.map(s=>s.wall.name)).size>4,id+' offices');
@@ -386,6 +391,7 @@ for(const [id,at,flat,office] of [['gulf',[25.08,55.14],'gulf_marina','gulf_stri
 // Athens, flat terraces in Barcelona, white cubes of two floors in Oia.
 for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],'spain_madrid',[.7,.95]],['barcelona',[41.392,2.158],[41.54,2.2],'barcelona_eixample',[.7,.9]],
   ['greece',[37.987,23.737],[38.06,23.85],'greece_polykatoikia',[.04,.2]],['aegean',[36.46,25.376],[36.4,25.45],'aegean_cubes',[.9,1]],
+  ['japan',[35.7135,139.7945],[35.75,139.63],'japan_zakkyo',[.1,.35]],['hongkong',[22.316,114.17],[22.54,114.06],'hongkong_composite',[.85,1]],['singapore',[1.2815,103.8445],[1.35,103.85],'singapore_shophouse',[.6,.96]],
   ['gulf',[25.268,55.31],[25.1,55.2],'gulf_block',[.9,1]],['arabia',[24.64,46.712],[24.8,46.75],'arabia_flats',[.9,1]]]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),small=town(...outer,{area:90,height:6}),all=[...middle,...suburb,...small];
   for(const s of all)assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
@@ -452,6 +458,11 @@ for(let i=1;i<300;i++) {
 }
 assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_tile']);
 
+// The keep of a castle is a light wall with small windows under grey tiles, no block of granite.
+for(const [lat,lon] of [[34.68733,135.52586],[35.1856,136.8991],[34.8394,134.6939]]) {
+  const s=styleFor({area:700,height:46,base:0,key:9,zone:'',tags:{},cx:0,cz:0},lat,lon);
+  assert.ok(s.wall.name==='japan_house'&&s.roof===by('japan').roof,'keep at '+lat);
+}
 // The far layer carries indices of the shared atlas only.
 const far=(wall,roof,height,lat,lon,seed=77,area=240,at={})=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area,...at},named);
 assert.ok(far('house_siding','roof_tile',12,41.9,12.48).wall.regional);
@@ -460,6 +471,7 @@ assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_bl
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
 // The building which replaces a far block has its wall, roof and colours.
 for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33],[52.496,13.42],[52.45,13.62],[52.3715,4.8915],[52.3,4.85],[50.832,4.36],[50.93,4.43],[50.0865,14.4185],[50.03,14.53],
+  [35.7135,139.7945],[35.0037,135.7755],[35.75,139.63],[22.3305,114.1625],[22.54,114.06],[1.2815,103.8445],[1.35,103.85],
   [40.42,-3.7],[37.181,-3.593],[41.3825,2.1765],[37.98,23.73],[36.417,25.432],
   [40.75,-73.98],[40.9,-73.4],[25.785,-80.134],[34.05,-118.25],[34.2,-118.5],[41.88,-87.63],[43.65,-79.38],[45.525,-73.59]])for(let i=1;i<=600;i++) {
   const key=rnd(i),height=6+i%28,area=120+i%7*90,civic=i%9===0;
@@ -474,6 +486,7 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.33
 // offices and wide low halls, in the old town and outside.
 for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.49],[51.5135,-.14],[51.6,-.33],
   [52.496,13.42],[52.45,13.62],[52.3715,4.8915],[52.3,4.85],[50.832,4.36],[50.93,4.43],[50.0865,14.4185],[50.03,14.53],
+  [35.7135,139.7945],[35.75,139.63],[22.3305,114.1625],[22.54,114.06],[1.2815,103.8445],[1.35,103.85],
   [40.75,-73.98],[40.9,-73.4],[25.785,-80.134],[34.2,-118.5],[41.88,-87.63],[43.8,-79.6]])for(let i=1;i<=900;i++) {
   const plan={area:[240,900,2600][i%3],height:7+i%30,base:0,key:rnd(i),zone:'',tags:i%2?{building:i%4===1?'commercial':'retail'}:{}};
   const near=styleFor(plan,lat,lon),kept=styleFor(plan,lat,lon,false);

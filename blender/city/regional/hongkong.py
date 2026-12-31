@@ -20,7 +20,7 @@ def tong_lau():
     wall, slab = photo.plaster('wall', (226, 218, 200), dirt=0.3), m_plain('slab', (214, 206, 190), rough=0.9, tint=0.8, noise=0.1)
     green, alu = m_plain('green', (74, 108, 92), rough=0.6, noise=0.05), m_plain('alu', (162, 160, 152), rough=0.4, metal=0.4, noise=0.0)
     drain, unit = m_plain('drain', (138, 130, 118), rough=0.8, noise=0.12), aircon()
-    cloth = [m_plain(f'cloth{i}', c, rough=0.95, noise=0.04) for i, c in enumerate([(168, 108, 100), (112, 128, 152), (222, 218, 208), (190, 172, 134)])]
+    cloth = [m_plain(f'cloth{i}', c, rough=0.95, noise=0.04) for i, c in enumerate([(168, 108, 100), (112, 128, 152), (190, 172, 134), (222, 218, 208)])]
     gl = glass(141)
 
     def b(ox, oz):
@@ -83,7 +83,7 @@ def estate():
     wall, stripe = m_stucco('wall', (234, 230, 220), tint=0.35, grain=0.04, dirt=0.16), m_plain('stripe', (232, 228, 220), rough=0.85, tint=1.0, noise=0.04)
     frame, drain = m_plain('frame', (164, 164, 158), rough=0.45, metal=0.3, noise=0.0), m_plain('drain', (198, 192, 180), rough=0.8, tint=0.3, noise=0.08)
     unit, gl = aircon(), glass(143)
-    cloth = [m_plain(f'cloth{i}', c, rough=0.95, noise=0.04) for i, c in enumerate([(182, 128, 118), (124, 138, 158), (226, 222, 212)])]
+    cloth = [m_plain(f'cloth{i}', c, rough=0.95, noise=0.04) for i, c in enumerate([(182, 128, 118), (190, 172, 134), (226, 222, 212)])]
 
     def b(ox, oz):
         rnd = random.Random(143)
@@ -111,7 +111,7 @@ def tower():
     """Private towers since 1980: small glazed tiles from white to rose, bay windows on a sill, tinted panes."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, trim = mosaic('wall', (232, 226, 215), size=0.07, var=0.05), m_plain('trim', (234, 230, 221), rough=0.6, tint=0.6, noise=0.03)
-    frame, unit = m_plain('frame', (142, 142, 138), rough=0.35, metal=0.4, noise=0.0), aircon()
+    frame = m_plain('frame', (142, 142, 138), rough=0.35, metal=0.4, noise=0.0)
     louvre, gl = m_corrugated('louvre', (176, 174, 166), period=0.09, tint=0.2, rough=0.5, metal=0.2, axis='v'), glass(144)
 
     def b(ox, oz):

@@ -46,21 +46,21 @@ def pipes(xs, z0, z1, mat, r=0.05):
         box(x - r, x + r, -0.04 - 2 * r, -0.04, z0, z1, mat)
 
 
-def board(x0, x1, z0, z1, out, face, mark, strokes=4, upright=False):
-    """A sign box with bars and dashes which read as writing and are none. No two marks of a sign are alike, and none
-    is a cross."""
+def board(x0, x1, z0, z1, out, face, mark, strokes=4, upright=False, seed=0):
+    """A sign box with marks built like characters, which are no text: level bars on a middle post, some closed at the
+    sides. No two marks of a sign are alike, and none is a cross. Boards of another size or seed say something else."""
     box(x0, x1, -out, 0.0, z0, z1, face)
-    rnd = random.Random(strokes * 7 + int(upright))
+    rnd = random.Random(round((x1 - x0) * 100) * 1009 + round((z1 - z0) * 100) * 31 + strokes * 7 + seed)
+    marks = rnd.sample([(bars, posts) for bars in ((-0.3,), (0.3,), (-0.3, 0.3)) for posts in ((), (-1,), (1,), (-1, 1))], strokes)
     along, across = (z1 - z0, x1 - x0) if upright else (x1 - x0, z1 - z0)
     step = along / strokes
     size = min(step * 0.72, across * 0.66)
     for k in range(strokes):
         cx, cz = ((x0 + x1) / 2, z0 + (k + 0.5) * step) if upright else (x0 + (k + 0.5) * step, (z0 + z1) / 2)
         h, t = size / 2, size * 0.075
-        # Three or four level bars, then one or two posts at the side.
-        for i, v in enumerate((-0.9, -0.3, 0.3, 0.9)):
-            if i in (0, 3) or rnd.random() < 0.6:
-                a, b = (-h, h) if i in (0, 3) else (-h * rnd.uniform(0.4, 1.0), h * rnd.uniform(0.4, 1.0))
-                box(cx + a, cx + b, -out - 0.02, -out, cz + v * h - t, cz + v * h + t, mark)
-        for side in ((-1, 1), (-1,), (1,))[rnd.randrange(3)]:
+        bars, posts = marks[k]
+        for v in (-0.9, *bars, 0.9):
+            w = h if abs(v) > 0.5 else h * rnd.uniform(0.55, 0.95)
+            box(cx - w, cx + w, -out - 0.02, -out, cz + v * h - t, cz + v * h + t, mark)
+        for side in (0, *posts):
             box(cx + side * h * 0.82 - t, cx + side * h * 0.82 + t, -out - 0.026, -out, cz - h * 0.9, cz + h * 0.9, mark)

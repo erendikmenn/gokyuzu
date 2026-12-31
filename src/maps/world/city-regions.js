@@ -226,21 +226,21 @@ export const regions=[{
   quarters:[...[[35.0037,135.7755,900],[36.5725,136.6672,350],[36.1425,137.2595,500],[34.677,135.8305,500]].map(at=>[...at,['japan_machiya'],[5.5,8],.95]),
     [35.012,135.757,2600,['japan_machiya','japan_house','japan_house','japan_machiya','japan_zakkyo'],[5.5,8.5],.8],
     [35.7265,139.766,600,['japan_house','japan_machiya','japan_house'],[5.5,8],.85],
-    [35.7135,139.7945,650,['japan_zakkyo','japan_machiya','japan_zakkyo'],[6,10],.6],
+    [35.7135,139.7945,650,['japan_zakkyo','japan_machiya','japan_zakkyo'],[6,10],.3],
     [35.681,139.763,480,['japan_office'],[12,24],0],
     [35.6715,139.765,520,['japan_zakkyo','japan_office','japan_zakkyo'],[14,28],0]],
   // The Diet, the National Museum, the Akasaka Palace, the Bank of Japan; the
   // keeps of Osaka, Nagoya and Himeji.
   places:[[35.6759,139.7448,105,'stone'],[35.7188,139.7765,62,'stone'],[35.6803,139.7286,62,'stone'],[35.6863,139.7714,55,'stone'],
-    [34.68733,135.52586,24,'castle'],[35.1856,136.8991,28,'castle'],[34.8394,134.6939,30,'castle']],
+    [34.68733,135.52586,24,'keep'],[35.1856,136.8991,28,'keep'],[34.8394,134.6939,30,'keep']],
   noHalls:true,
   most:{japan_machiya:10.5,japan_house:12},
   towers:{office:['glass_blue','japan_office','glass_dark','ribbon_light','glass_sky','japan_office','grid_precast','glass_green'],
     flats:['japan_mansion','japan_mansion','glass_res','japan_mansion','highrise_res'],tints:bright},
   age:.05,
   rise:[6,11],
-  tiled:[.4,.03,.72],
-  deck:'roof_concrete',
+  tiled:[.15,.03,.72],
+  deck:'roof_membrane',
   pitched:[300,10],
 },{
   // Hong Kong, Macau and the cities of the Pearl River up to Guangzhou.
@@ -262,7 +262,7 @@ export const regions=[{
   commerce:['hongkong_composite','hongkong_composite','hongkong_tonglau'],
   civic:['hongkong_colonial'],
   brick:'hongkong_composite',
-  rear:'hongkong_tonglau',
+  rear:'hongkong_composite',
   cores:[[22.283,114.155,2],[22.279,114.175,1.6],[22.29,114.2,1.3],[22.316,114.17,2.2],[22.331,114.162,1.4],[22.324,114.189,1.2],[22.195,113.543,1.4],[23.125,113.26,3]],
   // Sham Shui Po, Yau Ma Tei; the squares of Macau.
   quarters:[[22.3305,114.1625,650,['hongkong_tonglau'],[14,24]],[22.311,114.1705,600,['hongkong_tonglau','hongkong_tonglau','hongkong_composite'],[14,26]],
@@ -270,14 +270,14 @@ export const regions=[{
   // The old Supreme Court, the University, the Senate and the cathedral of Macau.
   places:[[22.281,114.1602,36,'stone'],[22.2841,114.1378,40,'stone'],[22.1935,113.5398,24,'stone'],[22.1938,113.5418,20,'stone']],
   noHalls:true,
-  most:{hongkong_village:13,hongkong_tonglau:30},
+  most:{hongkong_tonglau:30},
   towers:{office:['glass_blue','hongkong_tower','glass_dark','hongkong_composite','glass_sky','hongkong_tower','ribbon_light','hongkong_estate','glass_blue'],
     flats:['hongkong_tower','hongkong_estate','hongkong_tower','hongkong_composite','hongkong_estate','hongkong_tower'],tints:bright},
   house:9.5,
   age:.12,
   rise:[12,24],
   tiled:[.94,.9,.95],
-  deck:'roof_concrete',
+  deck:'roof_membrane',
   pitched:[1,1],
 },{
   // Singapore and Johor Bahru across the strait.
@@ -310,13 +310,13 @@ export const regions=[{
   // the Fullerton, St Andrew's.
   places:[[1.2903,103.8515,72,'stone'],[1.2949,103.8545,75,'stone'],[1.2968,103.8485,52,'stone'],[1.2885,103.8515,34,'stone'],[1.2862,103.8531,46,'stone'],[1.2924,103.8524,32,'stone']],
   noHalls:true,
-  most:{singapore_shophouse:17,singapore_terrace:14},
+  most:{singapore_shophouse:17},
   towers:{office:['glass_blue','glass_dark','singapore_condominium','glass_sky','ribbon_light','glass_green','piers_light','glass_blue'],
     flats:['singapore_housing','singapore_condominium','singapore_housing','singapore_housing','singapore_condominium'],tints:bright},
   age:.05,
   rise:[8,12],
   tiled:[.04,0,.88],
-  deck:'roof_concrete',
+  deck:'roof_membrane',
   pitched:[320,13],
 },{
   // Kuwait, Bahrain, Qatar, the Emirates and Oman.
@@ -1244,7 +1244,7 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
 export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
-  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
+  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|keep|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
   const low=around(r.quarters,lat,lon,{cx,cz},undefined,4)||r.rise;
   if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
@@ -1253,7 +1253,7 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
 // region's own.
 const finishes={
   stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],
-  low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],
+  low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],keep:['house','roof'],
   concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
 };
 /** A monument, or a wide low block of an old town, which is no factory. */
@@ -1262,7 +1262,7 @@ export function regionalPlace(r,plan,lat,lon) {
   // The keep has windows, the walls around it have none.
   if(kind==='castle'&&plan.height>21)kind='stone';
   if(!kind)return null;
-  const own={civic:r.civic[0],brick:r.brick||'blank_brick',roof:r.roof},[wall,roof]=finishes[kind];
+  const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:r.houses[0],roof:r.roof},[wall,roof]=finishes[kind];
   return {wall:own[wall]||wall,roof:own[roof]||roof};
 }
 /** The height of a palace whose outline is drawn although the map hides it. */
@@ -1281,10 +1281,12 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const house=!civic&&!commercial&&area<380&&height<(r.house??9);
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   let wall=list[draw(seed,3)%list.length];
-  if(height>r.most?.[wall.name])wall=r.modern[draw(seed,3)%r.modern.length];
+  // Too tall for that wall: a later block in the old street, roof and all.
+  const taller=height>r.most?.[wall.name];
+  if(taller)wall=r.modern[draw(seed,3)%r.modern.length];
   // Tall post-war blocks end in a terrace. Where houses may be tall, a
   // small one in an old row has the roof of its row.
-  const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:old?0:1];
+  const tiled=(taller||!old)&&height>22?0:taller?r.tiled[1]:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:old?0:1];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
     roof:draw(seed,6)/256<tiled?around(r.quarters,lastLat,lastLon,{cx,cz},undefined,6)||r.roof:undefined};
