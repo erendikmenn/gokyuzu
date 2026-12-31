@@ -200,7 +200,7 @@ export function chakriMahaPrasat(m) {
   };
   const roof={field:0x4d7a55,border:0xc7762d};
   wing(0,0,86,12.6,17,20,3);
-  for(const [x,d,z,r,h] of [[0,25,2,1.15,1.2],[-37,20,2,1,1],[37,20,2,1,1]]) {
+  for(const [x,d,z,r,h] of [[0,21,-1,1.15,1.2],[-37,18,0,1,1],[37,18,0,1,1]]) {
     const w=13*r;
     wing(x,z,w,d,18,3,5);
     // Crossing roofs, a stepped base over them and the spire.

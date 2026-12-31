@@ -8,7 +8,7 @@ import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { createFlareLogic } from '../src/app/flares.js';
 
 // ---- where: whatever airport the flight's grid belongs to
-const sacred = landmarkSites.filter((s) => s.sacred); assert.equal(sacred.length, 6);
+const sacred = landmarkSites.filter((s) => s.sacred); assert.equal(sacred.length, 8);
 for (const from of [{ lat: 21.6796, lon: 39.1565 }, { lat: 24.5534, lon: 39.7051 }, { lat: 41.2753, lon: 28.7519 }, { lat: -36.85, lon: 174.79 }]) {
   const utm = freeGrid(from), near = holyPlaces(utm), at = (lat, lon) => { const [x, n] = utm.fwd(lon, lat); return near(x, -n); };
   assert.equal(at(from.lat, from.lon), false, 'not at the airport');
@@ -17,7 +17,8 @@ for (const from of [{ lat: 21.6796, lon: 39.1565 }, { lat: 24.5534, lon: 39.7051
     assert.equal(at(s.lat, s.lon), true, s.id);
     for (const [n, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       assert.equal(at(s.lat + 2.9 * n * km, s.lon + 2.9 * e * east), true, `2.9 km from ${s.id}`);
-      if (s.id !== 'masjid-al-haram' && s.id !== 'makkah-clock') assert.equal(at(s.lat + 3.1 * n * km, s.lon + 3.1 * e * east), false, `3.1 km from ${s.id}`);
+      // Mecca and Bangkok have two of them close together.
+      if (!['masjid-al-haram', 'makkah-clock', 'wat-arun', 'wat-phra-kaew'].includes(s.id)) assert.equal(at(s.lat + 3.1 * n * km, s.lon + 3.1 * e * east), false, `3.1 km from ${s.id}`);
     }
   }
   assert.equal(at(24.4283, 54.4581), true, 'Al Bateen, the airport beside the Sheikh Zayed Mosque: a flight may begin inside');

@@ -19,10 +19,12 @@ export function forbiddenCity(m) {
   for(const [k,w,s,n,t] of tiers) {
     const front=62-k*2,narrow=34-k*.6;
     // Narrow between the first and the last hall, with a wide forecourt.
-    terrace(m,outwards([[-w,s],[-narrow-9+k*4,s],[-narrow-9+k*4,front],[narrow+9-k*4,front],[narrow+9-k*4,s],[w,s],[w,-45+k*6],[t,-45+k*6],[t,-72-k*5],[w,-72-k*5],[w,-n],[-w,-n],[-w,-72-k*5],[-t,-72-k*5],[-t,-45+k*6],[-w,-45+k*6]]),k?k*2.71-1:-6,(k+1)*2.71,{...marble,high:1.2},[[-15,front,3.2],[0,front,5.7],[15,front,3.2],[0,-n,5.7]]);
+    terrace(m,outwards([[-w,s],[-narrow-9+k*4,s],[-narrow-9+k*4,front],[narrow+9-k*4,front],[narrow+9-k*4,s],[w,s],[w,-45+k*6],[t,-45+k*6],[t,-72-k*5],[w,-72-k*5],[w,-n],[-w,-n],[-w,-72-k*5],[-t,-72-k*5],[-t,-45+k*6],[-w,-45+k*6]]),k?k*2.71-1:-6,(k+1)*2.71,{...marble,high:1.2},[-front,n].flatMap(z=>[[-13,-z,3],[-2,-z,5],[9,-z,3]]));
   }
-  for(const x of [-15,0,15])flight(m,x,x?6:11,80,.2,57.6,8.13,0xd8d4c8,0xc2beb2);
-  flight(m,0,11,-176,.2,-142.6,8.13,0xd8d4c8,0xc2beb2);
+  for(const x of [-13,-2,9]) {
+    const w=x===-2?9.6:5.6;
+    flight(m,x,w,90,.2,57.6,8.13,0xd8d4c8,0xc2beb2);flight(m,x,w,-171,.2,-142.6,8.13,0xd8d4c8,0xc2beb2);
+  }
   const top=8.13;
   // Hall of Supreme Harmony: 11 bays by 5, a hipped roof of the first rank.
   m.box(0,top-.5,0,66,1.4,40,marble.rail);
@@ -44,10 +46,11 @@ export function forbiddenCity(m) {
     },x,113);
   }
   m.footing(()=>{
-    terrace(m,outwards(box(-37,37,197,235)),-5,3.4,marble,[[-14,235,3.2],[0,235,3.2],[14,235,3.2]]);
-    for(const x of [-14,0,14])flight(m,x,6,245,0,235,3.4,0xd8d4c8,0xc2beb2);
-    double(m,0,215,3.6,47,25,9,4,{h:6.2,low:3,neck:1.4,rise:8.4,n:8,ribs:18});
-  },0,215);
+    terrace(m,outwards(box(-28,24,200,231)),-5,3.4,marble,[[-10,231,2],[-2,231,3],[6,231,2],[-2,200,3]]);
+    for(const x of [-10,-2,6])flight(m,x,x===-2?6:4,241,0,230.6,3.4,0xd8d4c8,0xc2beb2);
+    flight(m,-2,6,190,0,200.4,3.4,0xd8d4c8,0xc2beb2);
+    double(m,-2,215.5,3.6,42,19,9,4,{h:6.2,low:3,neck:1.4,rise:8.4,n:8,ribs:18});
+  },-2,215);
 }
 // Southern gate of the palace: a red wall in a U, 12 metres high, and five
 // pavilions. Its origin is the main hall.
@@ -178,7 +181,7 @@ export function templeOfHeaven(m) {
   lathe(m,0,0,[[34.2,1.2],[34.8,1.4,0xd2a541],[35.4,.8,0xd2a541],[36,1.3,0xe0b550],[37,1.35,0xe0b550],[37.7,.7,0xe0b550],[38.2,.05,0xe0b550]],detail?14:6);
   // Side halls and the gate of the court, under the same blue tiles.
   const tiles={...yellow,tile:blue,seam:ribs,ridge:ribs};
-  for(const [x,z,w,d,quarter] of [[-47.3,72.6,46,16,1],[58.2,68.2,46,16,1],[2,103.4,38,16,0]])m.footing(()=>{
+  for(const [x,z,w,d,quarter] of [[-47.3,72.6,46,16,1],[58.2,68.2,46,16,1],[2,103.4,32,16,0]])m.footing(()=>{
     m.box(x,-5,z,quarter?d+3:w+3,6.4,quarter?w+3:d+3,stone.stone);
     const hall=p=>{ storey(p,0,0,w,d,1.4,4.6,9,3,{...red});tiled(p,0,0,5.8,w+5,d+5,(w+5)*.72,0,6.2,{...tiles,n:detail?8:0,lift:.9,ribs:18,knee:.5}); };
     if(quarter)turned(m,x,z,hall);else moved(m,x,z,hall);

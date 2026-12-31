@@ -74,7 +74,7 @@ export function gyeongbokgung(m) {
   // Gwanghwamun: a granite base with three arches under a gatehouse.
   m.footing(()=>{
     const x=-3,z=291,y=7.4;
-    m.skin(outwards([[x-17,z+6.4],[x+17,z+6.4],[x+17,z-6.4],[x-17,z-6.4]]).map(([u,v])=>[u,-6,v]),outwards([[x-16.4,z+5.9],[x+16.4,z+5.9],[x+16.4,z-5.9],[x-16.4,z-5.9]]).map(([u,v])=>[u,y,v]),0xbcb7ac);
+    m.skin(outwards([[x-16.8,z+6.4],[x+16.8,z+6.4],[x+16.8,z-6.4],[x-16.8,z-6.4]]).map(([u,v])=>[u,-6,v]),outwards([[x-16.4,z+5.9],[x+16.4,z+5.9],[x+16.4,z-5.9],[x-16.4,z-5.9]]).map(([u,v])=>[u,y,v]),0xbcb7ac);
     for(const s of sides) {
       for(const u of [-9.5,0,9.5])doorway(m,wall(x+u,z,0,s),6.55,u?3.8:4.8,u?2.7:3.2,m.night?glow(0xc48a4e):0x3a332e,0xd2cdc2);
       panel(m,wall(x,z,0,s),0,y-.2,33,1.5,5.7,0xa79f94);
