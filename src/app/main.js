@@ -1795,7 +1795,7 @@ function noteCruise(now, flight, inp, vis) {
   const v = flight.velocity ? flight.velocity.length() : Math.abs(flight.airspeed || 0);
   const pxPerRad = window.innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
   const px = (rot + v / Math.max(Number.isFinite(flight.agl) ? flight.agl : 0, 30)) * pxPerRad;
-  const still = px < PACE.cruiseStepPx * cruiseFps && Math.abs(inp.pitch) + Math.abs(inp.roll) + Math.abs(inp.yaw) < 0.02 && !state.paused && !(vis.rotor && vis.rotor.rpm > 0.05);
+  const still = px < PACE.cruiseStepPx * cruiseFps && Math.abs(inp.pitch) + Math.abs(inp.roll) + Math.abs(inp.yaw) < 0.02 && !state.paused && !state.online?.moving && !(vis.rotor && vis.rotor.rpm > 0.05);
   slowFor = still ? slowFor + dts : 0;
 }
 /** After a simulation step: anything moving restarts the parked timer and lets the shadow map update. */
@@ -1804,7 +1804,7 @@ function noteMotion(now, flight, vis) {
   noteCruise(now, flight, inp, vis);
   let moving = state.crashTimer > 0 || lastAcPos.distanceToSquared(flight.position) > 4e-4 || lastCamPose.distanceToSquared(camera.position) > 1e-4
     || 1 - Math.abs(lastCamQ.dot(camera.quaternion)) > 1e-8
-    || (vis.rotor && vis.rotor.rpm > 0.05) || inp.pitch || inp.roll || inp.yaw || inp.brake;
+    || (vis.rotor && vis.rotor.rpm > 0.05) || inp.pitch || inp.roll || inp.yaw || inp.brake || (state.online?.moving && !state.paused);
   for (const k of VIS_KEYS) { const v = vis[k]; if (typeof v === 'number') { if (Math.abs(v - (lastVis[k] ?? v)) > 1e-4) moving = true; lastVis[k] = v; } }
   if (moving || lastInteraction > lastMoveAt) lastMoveAt = now;
   lastAcPos.copy(flight.position); lastCamPose.copy(camera.position); lastCamQ.copy(camera.quaternion);

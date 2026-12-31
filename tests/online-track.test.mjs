@@ -101,4 +101,56 @@ const even = Array(600).fill(1 / 60), away = sender([...even, 8, ...even]), hitc
 assert.ok(away.worst < 5 && away.back > -5, `hidden for 8 s: ${away.worst.toFixed(1)} m ahead, ${away.back.toFixed(1)} m back`);
 assert.ok(hitches.worst < 50 && hitches.back > -5, `twelve hitches: ${hitches.worst.toFixed(1)} m ahead, ${hitches.back.toFixed(1)} m back`);
 console.log('sender:', JSON.stringify({ away, hitches }));
+// ---- past the last record: it goes on turning for a second and flying for three; a paused or crashed one stands
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0), fresh = () => ({ pos: V3(), vel: V3(), quat: new THREE.Quaternion() });
+function heard({ secs = 3, hz = SEND_HZ, flags = 0, last = flags, state, epoch = 1 }) {      // (its newest record and what comes `on` seconds after it)
+  const track = createTrack(); let t = 0, n = 0;
+  for (; n < secs * hz; n++) { t = n / hz; track.push({ slot: 0, epoch, flags: n > secs * hz - 2 ? last : flags, gear: 0, burner: 0, throttle: 0, rotor: 0, t, ...state(t) }, t + 0.001); track.sample(t + 0.001, pose); }
+  return { track, t, on: (s) => { const o = fresh(); track.sample(t + 0.001 + s, o); return o; } };
+}
+{
+  const h = heard({ state: truth }), d = h.track.delay, o = h.on(0.6), e = truth(h.t + 0.6 - d);
+  assert.ok(o.pos.distanceTo(e.pos) < 2 && o.quat.angleTo(e.quat) < 0.02, `0.6 s of silence in a turn: ${o.pos.distanceTo(e.pos).toFixed(1)} m, ${o.quat.angleTo(e.quat).toFixed(3)} rad off`);
+  assert.equal(h.track.link, 'live'); h.on(1.2); assert.equal(h.track.link, 'weak', 'a second of silence shows');
+  const end = h.on(4), later = h.on(20); assert.equal(h.track.link, 'lost');
+  assert.ok(end.pos.distanceTo(later.pos) < 1e-6, 'after three seconds it goes no further');
+  assert.ok(end.pos.distanceTo(truth(h.t).pos) < 3.1 * V);
+  for (const last of [FLAG.away, FLAG.crashed]) {
+    const g = heard({ state: (t) => ({ pos: V3(200 * t, 0, 0), vel: V3(200, 0, 0), quat: new THREE.Quaternion() }), last }), at = 200 * g.t;
+    assert.ok(Math.abs(g.on(2).pos.x - at) < 0.01, 'paused, or in the ground: it stands');
+  }
+}
+// ---- a roll through all of 360°, sent with either sign of the quaternion (the same attitude): the short way, also while it is guessed
+{
+  const W2 = 4, roll = (t) => { const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 0, -1), W2 * t); if (Math.floor(t * SEND_HZ) % 2) q.set(-q.x, -q.y, -q.z, -q.w); return { pos: V3(0, 0, -200 * t), vel: V3(0, 0, -200), quat: q }; };
+  for (const secs of [2, 2 + 1 / SEND_HZ]) {
+    const h = heard({ state: roll, secs }), o = h.on(0.4);
+    assert.ok(o.quat.angleTo(roll(h.t + 0.4 - h.track.delay).quat) < 0.05, `${o.quat.angleTo(roll(h.t + 0.4 - h.track.delay).quat).toFixed(2)} rad off`);
+  }
+}
+// ---- a record that says otherwise than what was guessed: the difference fades, in place and in attitude
+{
+  const h = heard({ state: (t) => ({ pos: V3(200 * t, 0, 0), vel: V3(200, 0, 0), quat: new THREE.Quaternion() }) }), was = h.on(0.5), t = h.t + 0.5, tilt = new THREE.Quaternion().setFromAxisAngle(UP, 0.5);
+  h.track.push({ slot: 0, epoch: 1, flags: 0, t, pos: V3(200 * t, 40, 0), vel: V3(200, 0, 0), quat: tilt }, t + 0.001);
+  const now = h.on(0.501); assert.ok(now.pos.distanceTo(was.pos) < 8 && now.quat.angleTo(was.quat) < 0.1, `a jump of ${now.pos.distanceTo(was.pos).toFixed(1)} m, ${now.quat.angleTo(was.quat).toFixed(2)} rad`);
+  for (let i = 1; i < 60; i++) { h.track.push({ slot: 0, epoch: 1, flags: 0, t: t + i / 30, pos: V3(200 * (t + i / 30), 40, 0), vel: V3(200, 0, 0), quat: tilt }, t + i / 30 + 0.001); h.on(0.501 + i / 30); }
+  const o = h.on(2.47); assert.ok(Math.abs(o.pos.y - 40) < 0.1 && o.quat.angleTo(tilt) < 0.01, 'and is gone after a second or two');
+}
+// ---- a new start in the air (the sender's frame hitched, or it was put somewhere near): it flies on, it does not stop in the air
+{
+  const track = createTrack(), v0 = 250, speeds = []; let was = null;
+  for (let i = 0; i < 60 * 20; i++) {
+    const now = i / 60;
+    if (i % 2 === 0) track.push({ slot: 0, epoch: Math.floor(now / 3), flags: 0, t: now, pos: V3(v0 * now, 0, 0), vel: V3(v0, 0, 0), quat: new THREE.Quaternion() }, now + 0.002);
+    track.sample(now + 0.004, pose);
+    if (now > 2 && was !== null) speeds.push((pose.pos.x - was) * 60); was = pose.pos.x;
+  }
+  assert.ok(Math.min(...speeds) > 0.8 * v0 && Math.max(...speeds) < 1.2 * v0, `a new start every 3 s: ${Math.min(...speeds).toFixed(0)} to ${Math.max(...speeds).toFixed(0)} m/s, flown at ${v0}`);
+}
+// ---- the sender's clock goes on in a pause (or its records from after it would be older than the one that said so)
+{
+  const c = createSendClock(); c.step(0.016, 10, false); const t = c.t;
+  for (let i = 1; i <= 100; i++) assert.equal(c.step(0, 10 + i / 10, true), false, 'a pause is no lost time');
+  assert.ok(Math.abs(c.t - t - 10) < 1e-6);
+}
 console.log('online-track ok');

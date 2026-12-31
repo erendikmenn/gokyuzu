@@ -7,6 +7,7 @@
 //   online.show(at, dt)       after the camera was moved
 //   online.start(spawn)       the spawn, moved aside for this player's place in the room
 //   online.restarted()        the aircraft was put somewhere else
+//   online.moving             somebody moves near by: the picture is not still, though the own aircraft is
 //
 // The others move on the frame's clock like everything else in the picture: read by performance.now() inside the frame, an
 // aircraft in formation would shake by what each frame's own work differs (2 ms are half a metre at 250 m/s).
@@ -52,6 +53,7 @@ const CSS = `
 .gko-link{width:100%;font:550 12px var(--gk-mono);color:#f1f6fb;background:#142232;border:1px solid #2d4054;border-radius:8px;padding:8px;user-select:all}
 .gko-invite{padding:9px;border-radius:9px;background:linear-gradient(105deg,#ff7143,#ffae57)!important;color:#111924!important;font-weight:750!important}
 `;
+const WATCHED = 3000;                            // m: somebody who moves this near is something that moves in the picture (main.js: rate, shadows)
 const LABEL_FAR = 60000, GHOST_NEAR = 1200;      // m: a ghost's name shows only to those who see it anyway, and never how far
 const ROWS = 4;                                  // names over each other: steps up before the farther one is left out
 const v = new THREE.Vector3(), ZERO = new THREE.Vector3();
@@ -255,7 +257,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   }
 
   const online = {
-    client, crafts, others, root,
+    client, crafts, others, root, moving: false,
     begin() { flying = true; if (client.players.length < 2 && !open && !touch()) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
     start(s) {
       const k = client.slot;
@@ -274,11 +276,11 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     },
     show(at, dt) {
       const own = state.view.position, W = canvas.clientWidth, H = canvas.clientHeight, list = [];
-      camera.updateMatrixWorld();
+      camera.updateMatrixWorld(); online.moving = false;
       for (const [slot, o] of others) {
         const s = o.track.newest;
         o.seen = !!s && o.track.sample(at, o.pose) && o.track.link !== 'lost' && o.player.here;
-        if (o.seen) { o.d = o.pose.pos.distanceTo(own); list.push({ aircraft: o.player.aircraft, slot, pos: o.pose.pos, quat: o.pose.quat, armed: o.player.mode === 'armed', flags: s.flags, gear: s.gear, burner: s.burner, throttle: s.throttle, rotor: s.rotor }); }
+        if (o.seen) { o.d = o.pose.pos.distanceTo(own); online.moving ||= o.d < WATCHED && !(s.flags & (FLAG.away | FLAG.crashed)) && (o.pose.vel.lengthSq() > 0.25 || s.rotor > 0.05); list.push({ aircraft: o.player.aircraft, slot, pos: o.pose.pos, quat: o.pose.quat, armed: o.player.mode === 'armed', flags: s.flags, gear: s.gear, burner: s.burner, throttle: s.throttle, rotor: s.rotor }); }
         let up = false;
         if (o.seen && o.d < (isTarget(o.player) ? LABEL_FAR : GHOST_NEAR)) {
           const kit = crafts.kits.get(o.player.aircraft);

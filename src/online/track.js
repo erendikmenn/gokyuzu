@@ -91,7 +91,11 @@ export function createTrack() {
       return h;
     }
     while (i > 0 && list[i - 1].t > t) i--;
-    if (i === 0) { const a = list[0]; out.pos.copy(a.pos); out.vel.copy(a.vel); out.quat.copy(a.quat); return 0; }
+    if (i === 0) {      // (before the first record of a start: on its way there, or an aircraft in the air would stand still until its second one is due)
+      const a = list[0];
+      out.vel.copy(a.vel); out.quat.copy(a.quat); out.pos.copy(a.pos).addScaledVector(a.vel, Math.max(t - a.t, -DELAY_MAX));
+      return 0;
+    }
     const a = list[i - 1], b = list[i], dt = b.t - a.t, u = (t - a.t) / dt, u2 = u * u, u3 = u2 * u;
     out.pos.set(0, 0, 0).addScaledVector(a.pos, 2 * u3 - 3 * u2 + 1).addScaledVector(a.vel, (u3 - 2 * u2 + u) * dt)
       .addScaledVector(b.pos, 3 * u2 - 2 * u3).addScaledVector(b.vel, (u3 - u2) * dt);
@@ -122,7 +126,7 @@ export function createTrack() {
       judge(now - s.t);
       if (fresh) {
         offset = target; rate = 0; last = now; list.push(r);
-        if (drawn) blend(r);
+        if (drawn) { at(now - offset, after); blend(after); }
         return;
       }
       const t = Math.max(now, last) - offset, guessed = t > end.t;        // (drawn past the last record: this one changes the picture)

@@ -1,4 +1,4 @@
-// The other players' aircraft: each type's small model (assets/aircraft/<id>/<id>_lod.glb, 0.4 to 0.6 MB, the one that stands in
+// The other players' aircraft: each type's small model (assets/aircraft/<id>/<id>_lod.glb, 0.2 to 1.5 MB, the one that stands in
 // for the player's own while that loads), flattened to one instanced draw per material for everybody who flies it. A type is
 // read, flattened, compiled and only then shown; nothing about another player ever reads a piece of the map.
 //
@@ -27,6 +27,9 @@ const LAMPS = [['light_nav_L', 'red', 'nav'], ['light_nav_R', 'green', 'nav'], [
   ['light_strobe', 'white', 'strobe'], ['light_strobe_L', 'white', 'strobe'], ['light_strobe_R', 'white', 'strobe'],
   ['light_landing', 'white', 'landing'], ['light_landing_L', 'white', 'landing'], ['light_landing_R', 'white', 'landing']];
 const LAMPS_MAX = 9 * OTHERS;
+const SPECK = 0.7, SHADOWS = 4000;      // px: thinner than this nothing of it is drawn; m: farther than this nobody casts a shadow
+/** Between the steps of making a type ready the flight gets its frames. */
+const breath = () => new Promise((go) => setTimeout(go, 0));
 const m4 = new THREE.Matrix4(), part = new THREE.Matrix4(), turn = new THREE.Matrix4(), v = new THREE.Vector3(), p = new THREE.Vector3(), eye = new THREE.Vector3(), one = new THREE.Vector3();
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
 
@@ -48,11 +51,14 @@ async function readKit(loader, id, night) {
   const def = await loadAircraftDefinition(id);
   const [json, lod] = await Promise.all([loadGlbJson(def.model.url), loader.loadGLTF(def.model.lodUrl)]);
   const root = await parseSkeleton(json, loader.draco);
+  await breath();
   // The type's own rig knows how its legs and doors stand: read once with the gear down, the doors once more with it up.
   const rig = def.createRig(root), stand = (gear) => { for (let i = 0; i < 4; i++) rig.update(1, { ...STANDING, gear }); root.updateMatrixWorld(true); };
   stand(1);
+  await breath();
   const { legs } = graftLod(root, lod.scene, { airborne: true, doors: true });
   root.updateMatrixWorld(true);
+  await breath();
   const node = (name) => root.getObjectByName(name), at = (name) => node(name)?.getWorldPosition(new THREE.Vector3());
   const rotors = [['rotor_main', 'y', 1], ['rotor_tail', 'x', 4.6]].flatMap(([name, axis, gear]) => (node(name) ? [{ node: node(name), axis, gear }] : []));
   const heaps = new Map();
@@ -72,6 +78,7 @@ async function readKit(loader, id, night) {
     heaps.get(key).list.push(flat(o, frame));
   });
   read(false);
+  await breath();
   const rotorAt = rotors.map((r) => r.node.matrixWorld.clone());
   const lamps = LAMPS.flatMap(([name, color, kind]) => { const q = at(name); return q ? [{ at: q, color: COLOR[color], kind }] : []; });
   const flames = FLAMES[id] ? ['nozzle_1', 'nozzle_2'].map(at).filter(Boolean) : [];
@@ -111,9 +118,11 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     const read = await readKit(loader, kit.id, night);
     if (kit.gone) return;
     const group = new THREE.Group(); group.matrixAutoUpdate = false; group.visible = false;
+    const rows = {};      // (parts of one kind stand in the same places: one copy of them goes to the card, not one for each part)
     for (const x of read.parts) {
       x.mesh = instanced(x.geometry, x.material, OTHERS); x.mesh.visible = true;
-      x.mesh.receiveShadow = !phone; x.mesh.castShadow = !phone && x.kind !== 'rotor' && !x.material.transparent;
+      x.mesh.instanceMatrix = rows[`${x.kind} ${x.rotor}`] ||= x.mesh.instanceMatrix;
+      x.mesh.receiveShadow = !phone; x.mesh.castShadow = x.casts = !phone && x.kind !== 'rotor' && !x.material.transparent;
       group.add(x.mesh);
     }
     root.add(group);
@@ -138,7 +147,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
       root.matrix.makeTranslation(anchor.x, anchor.y, anchor.z); root.matrixWorldNeedsUpdate = true;
       camera.getWorldPosition(eye);
       const px = height / (2 * Math.tan(camera.fov * Math.PI / 360)) * (camera.zoom || 1);
-      for (const kit of kits.values()) if (kit.ready) for (const x of kit.parts) x.mesh.count = 0;
+      for (const kit of kits.values()) if (kit.ready) { kit.near = Infinity; for (const x of kit.parts) x.mesh.count = 0; }
       flames.count = 0;
       const level = flameGeo.attributes.aLevel.array, P = lampGeo.attributes.position.array, A = lampGeo.attributes.aGlow.array;
       let nl = 0;
@@ -150,7 +159,8 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
         const size = THREE.MathUtils.clamp(d * 4 / (px * kit.span), 1, 2.5);
         m4.compose(p.subVectors(c.pos, anchor), c.quat, one.setScalar(size));
         blades[c.slot] = (blades[c.slot] + dt * 27 * c.rotor) % (2 * Math.PI);
-        for (const x of kit.parts) {
+        kit.near = Math.min(kit.near, d);
+        if (px * kit.span * size > SPECK * d) for (const x of kit.parts) {
           if (x.mesh.count >= OTHERS || (x.kind === 'arms' && !c.armed) || ((x.kind === 'legs' || x.kind === 'doors') && !kit.fixedGear && c.gear < 0.02) || (x.kind === 'shut' && c.gear >= 0.02)) continue;
           if (x.kind !== 'rotor') { put(x.mesh, m4); continue; }
           const r = kit.rotors[x.rotor], a = blades[c.slot] * r.gear;
@@ -173,7 +183,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
           nl++;
         }
       }
-      for (const kit of kits.values()) if (kit.ready) for (const x of kit.parts) close(x.mesh);
+      for (const kit of kits.values()) if (kit.ready) for (const x of kit.parts) { close(x.mesh); x.mesh.castShadow = x.casts && kit.near < SHADOWS; }
       close(flames);
       if (flames.count) { flames.material.uniforms.uTime.value = time; flameGeo.attributes.aLevel.needsUpdate = true; }
       lamps.visible = nl > 0; lampGeo.setDrawRange(0, nl);
