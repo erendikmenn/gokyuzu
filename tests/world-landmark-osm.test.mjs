@@ -303,6 +303,8 @@ function audit(site,moving,angle=0) {
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
   }
+  assert.ok(manifest[key]||extra[key],site.id+': the map in '+root+' has no tile '+key+
+    '. Use the full test extract, or move map.json away to skip this test');
   // Include both distant entrance towers at the end of the Road of Lions.
   const radius=Math.max(240,...(site.parts||[]).map(([x,z,w,d])=>Math.hypot(Math.abs(x)+w,Math.abs(z)+d)));
   const margin=(radius+60)*16384/(40030228.88*Math.cos(site.lat*Math.PI/180));
