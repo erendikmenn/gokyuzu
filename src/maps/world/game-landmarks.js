@@ -956,12 +956,17 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
   // screen. Link its program some seconds ahead, or that frame waits for it.
   let linked=false;
   function link() {
+    // Behind the loading screen the first mesh is linked with the scene.
+    // One which is still too far away then is linked right after it.
+    if(ctx&&!ctx.playable)return;
     linked=true;
-    if(!ctx?.playable||!ctx.precompile||!ctx.renderer?.isWebGLRenderer)return;
+    if(!ctx?.precompile||!ctx.renderer?.isWebGLRenderer)return;
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));
     g.setAttribute('color',new T.BufferAttribute(new Uint8Array(9),3,true));
-    try {Promise.resolve(ctx.precompile(new T.Mesh(g,material),false)).catch(()=>{});}
+    const stand=new T.Mesh(g,material);
+    stand.castShadow=shadows;
+    try {Promise.resolve(ctx.precompile(stand,false)).catch(()=>{});}
     catch {} // The first draw links it, as before.
   }
   function stream(point) {
