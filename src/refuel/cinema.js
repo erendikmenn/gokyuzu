@@ -2,10 +2,11 @@
 // the operator for the moments that matter, the others in between. It only overrides the finished camera of the frame, so
 // the player's own camera mode is untouched and simply back when it ends.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { $t } from '../i18n/index.js';
 
 const DEG = Math.PI / 180, UP = new Vector3(0, 1, 0);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const LABEL = { operator: 'Bom operatörü', wing: 'Tanker kanadı', spine: 'Alıcının sırtı', side: 'Yandan', below: 'Alttan', arrival: 'Yaklaşma', escort: 'Yolda' };
+const LABEL = { operator: $t('Bom operatörü'), wing: $t('Tanker kanadı'), spine: $t('Alıcının sırtı'), side: $t('Yandan'), below: $t('Alttan'), arrival: $t('Yaklaşma'), escort: $t('Yolda') };
 const CUTS = {
   join: ['escort', 'arrival', 'below'], near: ['operator', 'arrival', 'below', 'side'], link: ['operator', 'spine', 'wing', 'operator', 'side', 'below'],
   leave: ['operator', 'side', 'wing'], home: ['homeSide', 'homeFront', 'homeHigh'],
@@ -35,7 +36,7 @@ export function createCinema(hud, close, hotkey) {
   document.head.appendChild(style);
   const root = document.createElement('div');
   root.className = 'gkrf-cine'; root.hidden = true;
-  root.innerHTML = `<i></i><i></i><p><b></b><span></span></p><button type="button" data-qa="refuel-cine-close">Sinematikten çık<kbd>${hotkey}</kbd></button>`;
+  root.innerHTML = `<i></i><i></i><p><b></b><span></span></p><button type="button" data-qa="refuel-cine-close">${$t('Sinematikten çık')}<kbd>${hotkey}</kbd></button>`;
   hud.mountLayer(root);
   const title = root.querySelector('b'), text = root.querySelector('span'), button = root.querySelector('button');
   button.addEventListener('pointerdown', (e) => e.stopPropagation());

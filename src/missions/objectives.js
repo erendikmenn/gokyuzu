@@ -34,10 +34,11 @@
 //            height lost after the call costs points (400 for ≤ 8 m, 0 at 60 m)
 import { band, clamp, dirOf, DEG, FT, KT, FPM, fmtDist } from './util.js';
 import { scoreDitch } from './landing-score.js';
+import { $t, DECIMAL, LOCALE, THOUSANDS } from '../i18n/index.js';
 
 export { scoreDitch };
 
-const fmtFt = (m) => String(Math.round(m / FT / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const fmtFt = (m) => String(Math.round(m / FT / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
 
 /** (exported for the mission systems' objective types, src/missions/systems/index.js)
  *  Point where the segment p0 → p1 crosses the vertical plane through (cx, cz) with horizontal normal (nx, nz), or null. */
@@ -104,16 +105,16 @@ class Bridge extends Objective {
     const sp = this.env.spanAt ? this.env.spanAt(hit.x, hit.z, this.span) : null;
     if (sp && Number.isFinite(sp.bottom) && sp.bottom > 5 && sp.bottom < 120) bottom = sp.bottom;
     const top = sp && Number.isFinite(sp.top) && sp.top > bottom ? sp.top : bottom + 8;
-    if (Math.abs(along) > b.half - 40) { this.say('Kulelerin arasından geçmelisin'); return; }
-    if (hit.y >= bottom) { this.say(hit.y > top ? 'Köprünün üstünden geçtin: altından geçmelisin!' : 'Tabliyeye çok yakın!'); return; }
+    if (Math.abs(along) > b.half - 40) { this.say($t('Kulelerin arasından geçmelisin')); return; }
+    if (hit.y >= bottom) { this.say(hit.y > top ? $t('Köprünün üstünden geçtin: altından geçmelisin!') : $t('Tabliyeye çok yakın!')); return; }
     const centre = band(Math.abs(along), 80, b.half - 60);
     // full height points from 15 m up to 50 m and never within 8 m of the deck: a deck underside below 58 m (İstanbul's
     // fallback clearance is 57 m) turned the ratio negative, and a pass 2 m under the deck got the full 300
     const hi = Math.min(50, bottom - 8);
     const height = hit.y < 15 ? clamp((hit.y - 3) / 12, 0, 1) : hit.y <= hi ? 1 : clamp((bottom - 8 - hit.y) / Math.max(1, bottom - 58), 0, 1);
     const pc = Math.round(500 * centre), ph = Math.round(300 * height);
-    this.parts = [['Kuleler arası konum', `${Math.round(Math.abs(along))} m merkezden`, pc], ['Geçiş yüksekliği', `${Math.round(hit.y)} m (geçiş payı ${Math.round(bottom)} m)`, ph]];
-    this.say('Köprünün altından geçtin!');
+    this.parts = [[$t('Kuleler arası konum'), $t`${Math.round(Math.abs(along))} m merkezden`, pc], [$t('Geçiş yüksekliği'), $t`${Math.round(hit.y)} m (geçiş payı ${Math.round(bottom)} m)`, ph]];
+    this.say($t('Köprünün altından geçtin!'));
     this.done(pc + ph);
   }
 }
@@ -173,7 +174,7 @@ class Gates extends Objective {
       const size = this.def.shape === 'ring' ? g.r : Math.max(g.hw, g.hh);
       if (Math.abs(lat) < size * 4 + 200 && this.missT <= 0) {
         this.missT = 2;
-        this.say(dy > 0 && Math.abs(lat) <= (g.hw || g.r) ? 'Kapının üstünden geçtin: dönüp yeniden dene' : 'Kapı kaçtı: dönüp yeniden dene');
+        this.say(dy > 0 && Math.abs(lat) <= (g.hw || g.r) ? $t('Kapının üstünden geçtin: dönüp yeniden dene') : $t('Kapı kaçtı: dönüp yeniden dene'));
       }
       return;
     }
@@ -190,7 +191,7 @@ class Gates extends Objective {
       const n = this.gates.length;
       for (const x of this.gates) pts += (sc.gate ?? 200) + (sc.gateAcc ?? 100) * x.acc;
       const avg = this.gates.reduce((a, x) => a + x.acc, 0) / n;
-      this.parts = [[`${n} ${this.def.shape === 'ring' ? 'halka' : 'kapı'}`, `ortalama isabet %${Math.round(avg * 100)}`, Math.round(pts)]];
+      this.parts = [[this.def.shape === 'ring' ? $t`${n} halka` : $t`${n} kapı`, $t`ortalama isabet %${Math.round(avg * 100)}`, Math.round(pts)]];
       if (this.spd) {
         let sp = 0, dev = 0, m = 0;
         for (const x of this.gates) {
@@ -198,31 +199,31 @@ class Gates extends Objective {
           const want = x.kt ?? this.def.kt;
           if (want != null) { dev += Math.abs(x.kts - want); m++; }
         }
-        this.parts.push(['Hız', m ? `ortalama sapma ${Math.round(dev / m)} kt` : '', Math.round(sp)]);
+        this.parts.push([$t('Hız'), m ? $t`ortalama sapma ${Math.round(dev / m)} kt` : '', Math.round(sp)]);
         pts += sp;
       }
       if (this.ceil !== null) {
         const lp = Math.round((sc.low ?? 300) * band(this.above, 0, this.def.grace ?? 3));
-        this.parts.push(['Alçak kalma', this.above < 0.05 ? `hep ${fmtFt(this.ceil)} ft altında` : `${this.above.toFixed(1).replace('.', ',')} sn yüksekte`, lp]);
+        this.parts.push([$t('Alçak kalma'), this.above < 0.05 ? $t`hep ${fmtFt(this.ceil)} ft altında` : $t`${this.above.toFixed(1).replace('.', DECIMAL)} sn yüksekte`, lp]);
         pts += lp;
       }
-      this.say(n > 1 ? (this.def.shape === 'ring' ? 'Halkalar tamam!' : 'Kapılar tamam!') : this.def.shape === 'ring' ? 'Halkadan geçtin!' : 'Kapıdan geçtin!');
+      this.say(n > 1 ? (this.def.shape === 'ring' ? $t('Halkalar tamam!') : $t('Kapılar tamam!')) : this.def.shape === 'ring' ? $t('Halkadan geçtin!') : $t('Kapıdan geçtin!'));
       this.done(pts);
       return;
     }
     // (without the count of the strip, which already shows the next one: "1/5" here beside "2/5" there)
-    const word = this.def.shape === 'ring' ? 'halka' : 'kapı', last = this.i === this.gates.length - 1;
-    this.say(g.say || (g.name ? `${g.name} ✓${last ? ` · son ${word}` : ''}` : last ? `Son ${word}!` : `${this.i} ${word} geçildi`));
+    const word = this.def.shape === 'ring' ? $t('halka') : $t('kapı'), last = this.i === this.gates.length - 1;
+    this.say(g.say || (g.name ? `${g.name} ✓${last ? $t` · son ${word}` : ''}` : last ? $t`Son ${word}!` : $t`${this.i} ${word} geçildi`));
     this.aim();
   }
   /** Corridor: time above the ceiling after gate 1; → true when the objective failed. */
   corridor(s) {
     if (s.y <= this.ceil) { this.hiT = 0; return false; }
     this.above += s.dt;
-    if (this.hiT === 0) this.say(`Çok yüksek: ${fmtFt(this.ceil)} ft altında kal!`);
+    if (this.hiT === 0) this.say($t`Çok yüksek: ${fmtFt(this.ceil)} ft altında kal!`);
     this.hiT += s.dt;
     const grace = this.def.grace ?? 3;
-    if (this.above > grace) { this.fail(`Alçak kalmadın: ${fmtFt(this.ceil)} ft üstünde ${Math.round(this.above)} sn`, 'corridor'); return true; }
+    if (this.above > grace) { this.fail($t`Alçak kalmadın: ${fmtFt(this.ceil)} ft üstünde ${Math.round(this.above)} sn`, 'corridor'); return true; }
     return false;
   }
 }
@@ -250,7 +251,7 @@ export function hoverCheck(d, s) {
  *  the next call). The slack over the band is not told: at 18 m of 15 it is simply green. */
 export function hoverReadout(d, s) {
   const c = hoverCheck(d, s);
-  const why = c.ground ? ' · yerde' : c.far ? ' · halkanın dışında' : c.lo || c.hi ? '' : c.fast ? ' · çok hızlı' : '', to = why ? '' : c.lo ? '▲ yüksel · ' : c.hi ? '▼ alçal · ' : '';
+  const why = c.ground ? $t(' · yerde') : c.far ? $t(' · halkanın dışında') : c.lo || c.hi ? '' : c.fast ? $t(' · çok hızlı') : '', to = why ? '' : c.lo ? $t('▲ yüksel · ') : c.hi ? $t('▼ alçal · ') : '';
   HR.text = `${to}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax})${why}`;
   HR.ok = c.ok;
   return HR;
@@ -258,24 +259,24 @@ export function hoverReadout(d, s) {
 
 class Hover extends Objective {
   constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + (def.ty ?? 8), z: def.z }; this.held = 0; this.sumH = 0; this.n = 0; this.lastTenth = -1; }
-  start() { super.start(); this.held = 0; this.sumH = 0; this.n = 0; this.lastTenth = -1; this.progress = `0 / ${this.def.t} sn`; }
+  start() { super.start(); this.held = 0; this.sumH = 0; this.n = 0; this.lastTenth = -1; this.progress = $t`0 / ${this.def.t} sn`; }
   update(s) {
     const d = this.def;
     const { h, ok } = hoverCheck(d, s);
     if (ok) { this.held += s.dt; this.sumH += h * s.dt; this.n += s.dt; }
     else this.held = Math.max(0, this.held - s.dt * 1.5);
     const tenth = Math.floor(this.held * 2);
-    if (tenth !== this.lastTenth) { this.lastTenth = tenth; this.progress = `${(Math.floor(this.held * 2) / 2).toFixed(1).replace('.', ',')} / ${d.t} sn`; }
+    if (tenth !== this.lastTenth) { this.lastTenth = tenth; this.progress = $t`${(Math.floor(this.held * 2) / 2).toFixed(1).replace('.', DECIMAL)} / ${d.t} sn`; }
     if (this.held >= d.t) {
       const avg = this.n > 0 ? this.sumH / this.n : d.r;
       const pts = Math.round(300 * band(avg, 2, d.r));
-      this.parts = [['Asılı kalma', `ortalama ${avg.toFixed(1).replace('.', ',')} m sapma`, pts]];
-      this.say(d.doneMsg || 'Güzel hover! Şimdi dikey in.');
+      this.parts = [[$t('Asılı kalma'), $t`ortalama ${avg.toFixed(1).replace('.', DECIMAL)} m sapma`, pts]];
+      this.say(d.doneMsg || $t('Güzel hover! Şimdi dikey in.'));
       this.done(pts);
     }
   }
   onLanding(card, td) {
-    if (Math.hypot(td.x - this.def.x, td.z - this.def.z) <= this.def.r) this.say(`Önce pedin üstünde ${this.def.t} sn asılı kal`);
+    if (Math.hypot(td.x - this.def.x, td.z - this.def.z) <= this.def.r) this.say($t`Önce pedin üstünde ${this.def.t} sn asılı kal`);
   }
 }
 
@@ -331,14 +332,14 @@ class Orbit extends Objective {
         this.began = true;
         if (Math.abs(wrap180d(a - this.a0)) > 25) this.setOrigin(a);
         else this.setOrigin(this.a0);
-        this.say(`Tur başladı: ${d.dir === 'left' ? 'sola (saat yönünün tersine)' : 'sağa (saat yönünde)'} dön`);
+        this.say($t`Tur başladı: ${d.dir === 'left' ? $t('sola (saat yönünün tersine)') : $t('sağa (saat yönünde)')} dön`);
       }
       if (!Number.isNaN(this.prevA) && this.inside) {
         const da = wrap180d(a - this.prevA) * this.sgn;
         this.swept = Math.max(0, this.swept + da);
         if (da < 0) {
           this.wrongT += s.dt;
-          if (this.wrongT > 2 && this.warnT <= 0) { this.warnT = 4; this.say(`Ters yöne dönüyorsun: ${d.dir === 'left' ? 'sola' : 'sağa'} dön`); }
+          if (this.wrongT > 2 && this.warnT <= 0) { this.warnT = 4; this.say($t`Ters yöne dönüyorsun: ${d.dir === 'left' ? $t('sola') : $t('sağa')} dön`); }
         } else this.wrongT = 0;
       }
       this.outT = 0;
@@ -348,17 +349,17 @@ class Orbit extends Objective {
       if (!this.settled && e < (d.rTol ?? 0) / 4) { this.settled = true; this.sumR = this.sumY = this.n = 0; }
       this.sumR += e * s.dt; this.sumY += Math.abs(s.y - this.yMid) * s.dt; this.n += s.dt;
     } else if (d.early && !this.began && inR && !s.onGround && this.warnT <= 0) {   // (near enough, but the circle has not begun: the height is why)
-      this.warnT = 12; const ft = (y) => (Math.round(y / 0.3048 / 100) * 100).toLocaleString('tr-TR');
-      this.say(s.y < d.ymin ? `Tur ${ft(d.ymin)} ft'in üstünde başlar: tırman` : `Tur ${ft(d.ymax)} ft'in altında başlar: alçal`);
+      this.warnT = 12; const ft = (y) => (Math.round(y / 0.3048 / 100) * 100).toLocaleString(LOCALE);
+      this.say(s.y < d.ymin ? $t`Tur ${ft(d.ymin)} ft'in üstünde başlar: tırman` : $t`Tur ${ft(d.ymax)} ft'in altında başlar: alçal`);
     } else if (this.began) {
       if (this.inside && this.warnT <= 0) {
         this.warnT = 3;
-        this.say(!inY ? (s.y < d.ymin ? 'Çok alçak: tur sayılmıyor' : 'Çok yüksek: tur sayılmıyor') : r > d.rmax ? `Çok uzaklaştın: ${d.near || 'kuleye yaklaş'}` : 'Çok yakın: çemberi genişlet');
+        this.say(!inY ? (s.y < d.ymin ? $t('Çok alçak: tur sayılmıyor') : $t('Çok yüksek: tur sayılmıyor')) : r > d.rmax ? $t`Çok uzaklaştın: ${d.near || $t('kuleye yaklaş')}` : $t('Çok yakın: çemberi genişlet'));
       }
       this.outT += s.dt;
       if (this.outT > (d.grace ?? 8) && this.swept > 0) {
         this.exits++; this.swept = 0; this.outT = 0; this.began = false; this.warnT = 4; this.sumR = 0; this.sumY = 0; this.n = 0;
-        this.say('Çemberden çıktın: tur baştan başlıyor');
+        this.say($t('Çemberden çıktın: tur baştan başlıyor'));
       }
     }
     this.inside = inside;
@@ -374,11 +375,11 @@ class Orbit extends Objective {
       const clean = this.exits === 0 ? 1 : this.exits === 1 ? 0.5 : 0;
       const pr = Math.round(400 * rAcc), py = Math.round(200 * yAcc), pc = Math.round(200 * clean);
       this.parts = [
-        ['Tur yarıçapı', `ortalama ${Math.round(this.sumR / t)} m sapma`, pr],
-        ['Tur yüksekliği', `ortalama ${Math.round(this.sumY / t / FT)} ft sapma`, py],
-        ['Kesintisiz tur', this.exits ? `${this.exits} kez baştan` : 'baştan başlamadan', pc],
+        [$t('Tur yarıçapı'), $t`ortalama ${Math.round(this.sumR / t)} m sapma`, pr],
+        [$t('Tur yüksekliği'), $t`ortalama ${Math.round(this.sumY / t / FT)} ft sapma`, py],
+        [$t('Kesintisiz tur'), this.exits ? $t`${this.exits} kez baştan` : $t('baştan başlamadan'), pc],
       ];
-      this.say('Tur tamam!');
+      this.say($t('Tur tamam!'));
       this.done(pr + py + pc);
     }
   }
@@ -389,19 +390,19 @@ class GoAround extends Objective {
   constructor(def, env) { super(def, env); this.target = null; this.y0 = NaN; this.yMin = 0; this.called = false; this.lastFt = -1; }
   start() { super.start(); this.y0 = NaN; this.yMin = 0; this.called = false; this.lastFt = -1; }
   update(s) {
-    if (!this.called) { this.called = true; this.y0 = s.y; this.yMin = s.y; this.say(this.def.call || 'PAS GEÇ! Tam güç, burnu kaldır, pozitif tırmanışta takımı topla'); }
-    if (s.onGround) { this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli', 'ground'); return; }
+    if (!this.called) { this.called = true; this.y0 = s.y; this.yMin = s.y; this.say(this.def.call || $t('PAS GEÇ! Tam güç, burnu kaldır, pozitif tırmanışta takımı topla')); }
+    if (s.onGround) { this.fail($t('Piste değdin: pas geçerken tekerlekler yere değmemeli'), 'ground'); return; }
     if (s.y < this.yMin) this.yMin = s.y;
     const ft = Math.round(s.y / FT / 100) * 100;
     if (ft !== this.lastFt) { this.lastFt = ft; this.progress = `${fmtFt(Math.max(0, s.y))} / ${fmtFt(this.def.min)} ft`; }
     if (s.y >= this.def.min) {
       const dip = Math.max(0, this.y0 - this.yMin);
       const pts = Math.round(400 * band(dip, 8, 60));
-      this.parts = [['Pas geçiş', `${Math.round(dip / FT)} ft irtifa kaybı`, pts]];
+      this.parts = [[$t('Pas geçiş'), $t`${Math.round(dip / FT)} ft irtifa kaybı`, pts]];
       this.done(pts);
     }
   }
-  onLanding() { if (this.status === 'active') this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli', 'ground'); }
+  onLanding() { if (this.status === 'active') this.fail($t('Piste değdin: pas geçerken tekerlekler yere değmemeli'), 'ground'); }
 }
 
 const DEGR = 180 / Math.PI;
@@ -423,19 +424,19 @@ class Pad extends Objective {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) {
       if (d.outFail) this.fail(`${d.outFail} (${Math.round(dist - d.r)} m)`, 'padout');   // e.g. an autorotation: no second try
-      else { this.out = card.stars < 1 ? null : { card, dist }; this.still = 0; this.say(`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`); }
+      else { this.out = card.stars < 1 ? null : { card, dist }; this.still = 0; this.say($t`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`); }
       return;
     }
     this.landed(card, dist);
   }
   landed(card, dist) {
     const d = this.def;
-    if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
+    if (card.stars < 1) { this.fail($t`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     const pAcc = Math.round(400 * band(dist, 1.5, d.r));
     const pLand = Math.round((sc.landing ?? 8) * card.points);
     this.landing = card;
-    this.parts = [['Ped isabeti', `${dist.toFixed(1).replace('.', ',')} m`, pAcc], ['İniş', `${card.label} · ${card.points}/100`, pLand], ...landingRows(card)];
+    this.parts = [[$t('Ped isabeti'), `${dist.toFixed(1).replace('.', DECIMAL)} m`, pAcc], [$t('İniş'), `${card.label} · ${card.points}/100`, pLand], ...landingRows(card)];
     this.done(pAcc + pLand);
   }
 }
@@ -452,41 +453,41 @@ class Land extends Objective {
   onLanding(card) {
     const d = this.def;
     const apt = card.runway ? card.runway.split(' ')[0] : '';
-    if (d.exclude && card.runway && d.exclude.includes(card.runway)) { this.fail(`Pist ${card.runway.split(' ')[1]} yalnız kalkışa açık: iniş sayılmaz`, 'deponly'); return; }
+    if (d.exclude && card.runway && d.exclude.includes(card.runway)) { this.fail($t`Pist ${card.runway.split(' ')[1]} yalnız kalkışa açık: iniş sayılmaz`, 'deponly'); return; }
     let allowed;
     if (d.runways) allowed = card.onRunway && d.runways.includes(card.runway);
     else if (d.airports) allowed = card.onRunway && d.airports.includes(apt);
     else allowed = d.heli ? true : card.onRunway;
     if (!allowed) {
-      if (!card.onRunway && !d.heli) this.fail('Pist dışına indin', 'offrw');
-      else if (d.runways) this.fail(`Yanlış pist: ${d.runways[0].replace(/^K/, '').replace(' ', ' ')} olmalıydı`, 'wrongrw');
-      else this.fail('Yanlış havalimanı', 'wrongrw');
+      if (!card.onRunway && !d.heli) this.fail($t('Pist dışına indin'), 'offrw');
+      else if (d.runways) this.fail($t`Yanlış pist: ${d.runways[0].replace(/^K/, '').replace(' ', ' ')} olmalıydı`, 'wrongrw');
+      else this.fail($t('Yanlış havalimanı'), 'wrongrw');
       return;
     }
-    if (card.stars < (d.minStars ?? 1)) { this.fail(`İniş çok sert (${card.fpm} ft/dk)`, 'hard'); return; }
+    if (card.stars < (d.minStars ?? 1)) { this.fail($t`İniş çok sert (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     this.landing = card;
     if (sc.xw && card.parts && card.cl != null) {   // crosswind: the three things the mission is about, plus the decrab
-      const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+      const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', DECIMAL);
       const hands = sc.xwTouch && this.env.touch?.(), w = hands ? sc.xwTouch : sc.xw, p = card.parts;   // (no rudder in the air on touch: nobody can take the crab out there, the points lie elsewhere)
       const rows = [
-        ['Merkez çizgisi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
-        ['Temas bölgesi', `eşikten ${card.tdz} m`, Math.round((w.tdz ?? 0) * p.tdz)],
-        ['Dikey hız', `${card.fpm} ft/dk`, Math.round((w.vs ?? 0) * p.sink)],
-        ['Yengeç açısı', `${f1(card.crab)}°`, Math.round((w.crab ?? 0) * (p.crab ?? 0))],
+        [$t('Merkez çizgisi'), `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
+        [$t('Temas bölgesi'), $t`eşikten ${card.tdz} m`, Math.round((w.tdz ?? 0) * p.tdz)],
+        [$t('Dikey hız'), $t`${card.fpm} ft/dk`, Math.round((w.vs ?? 0) * p.sink)],
+        [$t('Yengeç açısı'), `${f1(card.crab)}°`, Math.round((w.crab ?? 0) * (p.crab ?? 0))],
       ];
       if (hands) rows.pop();
       let sum = rows.reduce((a, r) => a + r[2], 0);
       // a bounce costs 150 (the rows above only see the first touchdown)
-      if (card.bounces) { const pen = Math.min(sum, 150 * card.bounces); rows.push(['Zıplama', String(card.bounces), -pen]); sum -= pen; }
-      this.parts = [['İniş', `${card.label} · ${card.points}/100`, 0], ...rows];
+      if (card.bounces) { const pen = Math.min(sum, 150 * card.bounces); rows.push([$t('Zıplama'), String(card.bounces), -pen]); sum -= pen; }
+      this.parts = [[$t('İniş'), `${card.label} · ${card.points}/100`, 0], ...rows];
       this.done(sum);
       return;
     }
     const pl = Math.round((sc.landing ?? 10) * card.points);
-    this.parts = [['İniş', `${card.label} · ${card.points}/100`, pl], ...landingRows(card)];
+    this.parts = [[$t('İniş'), `${card.label} · ${card.points}/100`, pl], ...landingRows(card)];
     let pts = pl;
-    if (d.heli && sc.runwayBonus && card.onRunway) { this.parts.push(['Piste iniş', card.runway || 'pist', sc.runwayBonus]); pts += sc.runwayBonus; }
+    if (d.heli && sc.runwayBonus && card.onRunway) { this.parts.push([$t('Piste iniş'), card.runway || $t('pist'), sc.runwayBonus]); pts += sc.runwayBonus; }
     this.done(pts);
   }
 }
@@ -502,21 +503,21 @@ class Ditch extends Objective {
     if (d.survived === false) { r.survivable = false; r.stars = 0; }
     this.ditch = { ...d, ...r };
     if (!r.survivable) {
-      this.fail(d.gear >= 0.1 ? 'İniş takımı açıkken suya girdin: takımı kapalı tut'
-        : d.fpm > 900 ? `Suya çok sert çarptın (${Math.round(d.fpm)} ft/dk)`
-        : Math.abs(d.roll) > 10 ? 'Kanat suya saplandı: kanatlar düz olmalı'
-        : d.kt >= 190 ? `Suya çok hızlı girdin (${Math.round(d.kt)} kt)`
-        : d.pitch <= 2 ? 'Burun suya gömüldü: burnu hafif yukarıda tut' : 'Burun çok yukarıdaydı: kuyruk suya çarptı', 'ditch');
+      this.fail(d.gear >= 0.1 ? $t('İniş takımı açıkken suya girdin: takımı kapalı tut')
+        : d.fpm > 900 ? $t`Suya çok sert çarptın (${Math.round(d.fpm)} ft/dk)`
+        : Math.abs(d.roll) > 10 ? $t('Kanat suya saplandı: kanatlar düz olmalı')
+        : d.kt >= 190 ? $t`Suya çok hızlı girdin (${Math.round(d.kt)} kt)`
+        : d.pitch <= 2 ? $t('Burun suya gömüldü: burnu hafif yukarıda tut') : $t('Burun çok yukarıdaydı: kuyruk suya çarptı'), 'ditch');
       return;
     }
     const sc = this.env.score || {};
     const k = sc.ditch ?? 10;
     this.parts = [
-      ['Suya temas hızı', `${Math.round(d.fpm)} ft/dk`, Math.round(k * 35 * r.parts.sink)],
-      ['Burun açısı', `${d.pitch.toFixed(1).replace('.', ',')}°`, Math.round(k * 20 * r.parts.pitch)],
-      ['Kanatlar', `${Math.abs(d.roll).toFixed(1).replace('.', ',')}° yatış`, Math.round(k * 20 * r.parts.bank)],
-      ['Hız', `${Math.round(d.kt)} kt`, Math.round(k * 15 * r.parts.speed)],
-      ['İniş takımı', d.gear < 0.1 ? 'kapalı' : 'açık', Math.round(k * 10 * r.parts.gear)],
+      [$t('Suya temas hızı'), $t`${Math.round(d.fpm)} ft/dk`, Math.round(k * 35 * r.parts.sink)],
+      [$t('Burun açısı'), `${d.pitch.toFixed(1).replace('.', DECIMAL)}°`, Math.round(k * 20 * r.parts.pitch)],
+      [$t('Kanatlar'), $t`${Math.abs(d.roll).toFixed(1).replace('.', DECIMAL)}° yatış`, Math.round(k * 20 * r.parts.bank)],
+      [$t('Hız'), `${Math.round(d.kt)} kt`, Math.round(k * 15 * r.parts.speed)],
+      [$t('İniş takımı'), d.gear < 0.1 ? $t('kapalı') : $t('açık'), Math.round(k * 10 * r.parts.gear)],
     ];
     // the points come from the whole rating, rounded: the largest row takes the difference (≤ 7), so that the rows add up to the score
     const top = this.parts.reduce((a, b) => (b[2] > a[2] ? b : a));
@@ -527,22 +528,22 @@ class Ditch extends Objective {
     if (!card.onRunway) return;
     const sc = this.env.score || {};
     this.landing = card;
-    this.parts = [['Piste iniş', `${card.label} · ${card.runway}`, Math.round((sc.ditch ?? 10) * card.points)]];
-    this.say('Piste yetiştin!');
+    this.parts = [[$t('Piste iniş'), `${card.label} · ${card.runway}`, Math.round((sc.ditch ?? 10) * card.points)]];
+    this.say($t('Piste yetiştin!'));
     this.done((sc.ditch ?? 10) * card.points);
   }
 }
 
 /** Detail rows of a landing card for the results breakdown (no points of their own). */
 function landingRows(c) {
-  const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
-  const rows = [['· Dikey hız', `${c.fpm} ft/dk`, 0]];
-  if (c.cat === 'helicopter') rows.push(['· Yatay kayma', `${f1(c.drift)} kt`, 0]);
+  const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', DECIMAL);
+  const rows = [[$t('· Dikey hız'), $t`${c.fpm} ft/dk`, 0]];
+  if (c.cat === 'helicopter') rows.push([$t('· Yatay kayma'), `${f1(c.drift)} kt`, 0]);
   else {
-    if (c.cl != null) rows.push(['· Merkez çizgisi', `${f1(c.cl)} m${c.side ? ` ${c.side}` : ''}`, 0]);
-    if (c.tdz != null) rows.push(['· Eşikten', `${c.tdz} m`, 0]);
+    if (c.cl != null) rows.push([$t('· Merkez çizgisi'), `${f1(c.cl)} m${c.side ? ` ${c.side}` : ''}`, 0]);
+    if (c.tdz != null) rows.push([$t('· Eşikten'), `${c.tdz} m`, 0]);
   }
-  if (c.bounces) rows.push(['· Zıplama', String(c.bounces), 0]);
+  if (c.bounces) rows.push([$t('· Zıplama'), String(c.bounces), 0]);
   return rows;
 }
 

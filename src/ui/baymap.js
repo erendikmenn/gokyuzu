@@ -5,6 +5,7 @@ import { el, clamp } from './util.js';
 import { loadRunways } from './shared.js';
 import { AIRPORTS } from './data.js';
 import { activeMap } from '../maps/index.js';
+import { $t, tr } from '../i18n/index.js';
 
 // bridge decks (local meters) — drawn as vectors, too thin for the 24 m/px bake
 export const BAY_BRIDGES = [
@@ -83,13 +84,13 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
         const [px, py] = pct(city.x, city.z);
         const b = el('button', 'gkm-region-point', markers);
         b.type = 'button';
-        b.title = city.name + ' kalkış noktaları';
+        b.title = tr(city.name) + $t(' kalkış noktaları');
         b.setAttribute('aria-label', b.title);
         b.style.left = px+'%';
         b.style.top = py+'%';
         b.classList.toggle('east', px > 70);
         b.classList.toggle('minor', !!city.minor);   // (named when chosen or pointed at: eighty names do not fit)
-        el('span', null, b, city.name);
+        el('span', null, b, tr(city.name));
         b.addEventListener('click', () => onCity(city.id));
         mk.set(city.id, b);
       }
@@ -115,7 +116,7 @@ export function createSpawnMap({ spawns = [], onSelect = () => {}, onCity, map =
       for (const l of legend.labels || []) {
         if (!l.menu) continue;
         const [lx, ly] = pct(l.x, l.z);
-        const t = el('span', l.k === 'water' ? 'gkm-map-lm' : 'gkm-map-city', labels, l.t);
+        const t = el('span', l.k === 'water' ? 'gkm-map-lm' : 'gkm-map-city', labels, tr(l.t));
         t.style.left = `${lx}%`; t.style.top = `${ly}%`;
       }
     } else {
@@ -228,7 +229,7 @@ export const SPAWN_MAP_CSS = `
 .gkm-map.ready { opacity: 1; }
 .gkm-map.pending-chart { opacity: 1; transition: none; }
 .gkm-map.pending-chart[aria-busy] .gkm-map-in::after {
-  content:'Harita hazırlanıyor…'; position:absolute; inset:0; display:grid; place-items:center;
+  content:'${$t('Harita hazırlanıyor…')}'; position:absolute; inset:0; display:grid; place-items:center;
   font-size:13px; color:#c5d4e9; background:#102137;
 }
 .gkm-map.gkm-map-none { display: none; }

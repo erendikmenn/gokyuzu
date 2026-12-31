@@ -105,7 +105,7 @@ async function find(kind, text, once = `${kind} ${text}`.replace(/\d+/g, '#').sl
 }
 const within = (p, ms) => Promise.race([p, sleep(ms).then(() => { throw new Error('no answer'); })]);
 
-const start = `${base}?telemetry=0${map ? `&map=${map}` : ''}${quality === 'auto' ? '' : `&quality=${quality}`}${device === 'desktop' ? '' : `&device=${device}&touch=1`}${extra}`;
+const start = `${base}?lang=tr&telemetry=0${map ? `&map=${map}` : ''}${quality === 'auto' ? '' : `&quality=${quality}`}${device === 'desktop' ? '' : `&device=${device}&touch=1`}${extra}`;
 async function act(a) {
   if (a.do === 'hold' || a.do === 'chord') { for (const k of a.keys) await page.keyboard.down(k); await sleep(a.ms); for (const k of a.keys) await page.keyboard.up(k); }
   else if (a.do === 'both') { for (const k of a.keys) await page.keyboard.down(k); await page.keyboard.press(a.key); await sleep(200); for (const k of a.keys) await page.keyboard.up(k); }

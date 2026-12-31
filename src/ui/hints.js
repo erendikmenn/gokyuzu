@@ -17,6 +17,8 @@ import { el, richText, plainText, storageGet, storageSet } from './util.js';
 import { keySet } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { IS_MAC } from '../core/platform.js';
+import { $t, LANG, LOCALE } from '../i18n/index.js';
+import { crashText } from '../i18n/crash.js';
 
 const SEEN_KEY = 'gokyuzu.hintsSeen';        // hints shown once per browser (cockpit mouse look)
 const SHOW_SECONDS = 6.5;
@@ -73,9 +75,9 @@ const thrUp9 = (k) => `${k.chip('thrUp')}${k.kb ? ' / {9}' : ''}`;
 const failure = (c, kind) => { const a = c.f.failures && c.f.failures.active; return (a && a.get(kind)) || null; };
 const failInfo = (c) => c.f.failInfo || {};
 /** The emergency key: I on a keyboard, the ACİL button on touch screens. */
-const emKey = (k) => (k.touch ? '{ACİL}' : '{I}');
-const SIDE = ['Sol', 'Sağ'];
-const engName = (c, i) => (c.cat === 'helicopter' ? `${i + 1} numaralı motor` : (c.f.engines || []).length > 1 ? `${SIDE[i] || 'Bir'} motor` : 'Motor');
+const emKey = (k) => (k.touch ? $t('{ACİL}') : '{I}');
+const SIDE = [$t('Sol'), $t('Sağ')];
+const engName = (c, i) => (c.cat === 'helicopter' ? $t`${i + 1} numaralı motor` : (c.f.engines || []).length > 1 ? $t`${SIDE[i] || $t('Bir')} motor` : $t('Motor'));
 function allEnginesOut(c) {
   if (failure(c, 'engineAll')) return true;
   const e = c.f.engines;
@@ -92,8 +94,8 @@ const FAILURE_RULES = [
     cond: (c) => !!warn(c).engineFire && !!failInfo(c).fireUnhandled,
     text(k, c) {
       const i = failInfo(c).fireIndex, n = engName(c, Math.max(0, i));
-      if (specId(c) === 'f16') return `Motor yangını! Motoru kapat: ${emKey(k)} (F-16'da söndürücü yok, yakıt kesilince söner), sonra süzülerek en yakın piste dön.`;
-      return `${n} yangını! Motoru kapatıp söndürücüyü boşalt: ${emKey(k)}. Kapatmazsan motor birazdan durur.`;
+      if (specId(c) === 'f16') return $t`Motor yangını! Motoru kapat: ${emKey(k)} (F-16'da söndürücü yok, yakıt kesilince söner), sonra süzülerek en yakın piste dön.`;
+      return $t`${n} yangını! Motoru kapatıp söndürücüyü boşalt: ${emKey(k)}. Kapatmazsan motor birazdan durur.`;
     },
   },
   {
@@ -102,17 +104,17 @@ const FAILURE_RULES = [
     cond: (c) => c.cat === 'airliner' && !c.f.onGround && allEnginesOut(c),
     text(k, c) {
       const f = c.f, gd = kt(f.vSpeeds && f.vSpeeds.greenDot);
-      const apu = f.apu === 'off' && failInfo(c).apuAvail ? ` ${emKey(k)} ile APU'yu çalıştır.` : '';
+      const apu = f.apu === 'off' && failInfo(c).apuAvail ? $t` ${emKey(k)} ile APU'yu çalıştır.` : '';
       return specId(c) === 'a320neo'
-        ? `İki motor da durdu! Burnu indir, yeşil nokta hızını (≈${gd} kt) koru; RAT açıldı, alternatif kumanda.${apu} En yakın piste ya da körfeze süzül.`
-        : `İki motor da durdu! Burnu indir, ≈${gd} kt süzülme hızını koru; kumandalar ağırlaştı.${apu} En yakın piste ya da körfeze süzül.`;
+        ? $t`İki motor da durdu! Burnu indir, yeşil nokta hızını (≈${gd} kt) koru; RAT açıldı, alternatif kumanda.${apu} En yakın piste ya da körfeze süzül.`
+        : $t`İki motor da durdu! Burnu indir, ≈${gd} kt süzülme hızını koru; kumandalar ağırlaştı.${apu} En yakın piste ya da körfeze süzül.`;
     },
   },
   {
     // ditching memory items once low with both engines out
     id: 'failDitch', topic: 'failure', tone: 'caution', after: 0.5, cooldown: 60, cap: 2,
     cond: (c) => c.cat === 'airliner' && !c.f.onGround && allEnginesOut(c) && c.f.agl < 250 && c.f.agl > 20,
-    text: (k) => `Suya inmen gerekirse: iniş takımı yukarıda, burun ≈10° yukarıda ${k.chip('pitchUp')}, kanatlar düz, alçalmayı en aza indir.`,
+    text: (k) => $t`Suya inmen gerekirse: iniş takımı yukarıda, burun ≈10° yukarıda ${k.chip('pitchUp')}, kanatlar düz, alçalmayı en aza indir.`,
   },
   {
     // fighters: flameout (F-16 EPU, 200 KIAS glide, airstart envelope)
@@ -121,9 +123,9 @@ const FAILURE_RULES = [
     text(k, c) {
       // (the F-22 has its own glide / airstart figures; the F-16's bands stand for the other fighters, the NF-5 too)
       const id = specId(c), f22 = id === 'f22', one = (c.f.engines || []).length < 2, v = f22 ? 220 : 200;   // (one: the F-16 and the F-35)
-      const env = f22 ? '30.000 ft altında 200–450 kt' : '20.000 ft altında 170–400 kt, 30.000 ft altında 250–400 kt';
-      if (!failInfo(c).restartable) return `${one ? 'Motor durdu' : 'İki motor da durdu'}, yeniden çalışmaz: ${v} kt ile en yakın piste süzül, iniş takımını ${k.chip('gear')} ve ${emKey(k)} (alternatif) ile indir.`;
-      return `${one ? 'Motor sustu (flameout)' : 'İki motor da sustu'}! Burnu indir, ${v} kt süzülme hızını koru${id === 'f16' ? ', EPU çalışıyor' : ''}. Yeniden çalıştırmak için ${emKey(k)} (${env}).`;
+      const env = f22 ? $t('30.000 ft altında 200–450 kt') : $t('20.000 ft altında 170–400 kt, 30.000 ft altında 250–400 kt');
+      if (!failInfo(c).restartable) return $t`${one ? $t('Motor durdu') : $t('İki motor da durdu')}, yeniden çalışmaz: ${v} kt ile en yakın piste süzül, iniş takımını ${k.chip('gear')} ve ${emKey(k)} (alternatif) ile indir.`;
+      return $t`${one ? $t('Motor sustu (flameout)') : $t('İki motor da sustu')}! Burnu indir, ${v} kt süzülme hızını koru${id === 'f16' ? $t(', EPU çalışıyor') : ''}. Yeniden çalıştırmak için ${emKey(k)} (${env}).`;
     },
   },
   {
@@ -133,44 +135,44 @@ const FAILURE_RULES = [
     // (on the take-off run the only engine too: the F-16 and the F-35 rolled on with no word to stop; and both at once. Not afloat on the water)
     cond: (c) => (!!failure(c, 'engine') || (c.f.onGround && !!failure(c, 'engineAll'))) && !c.f.ditched && !warn(c).engineFire && (c.f.onGround ? fixedWing(c) && c.lever > 0.5 && !(c.f.reverser > 0.05) && (!allEnginesOut(c) || c.kt > 20) : !allEnginesOut(c)),
     text(k, c) {
-      const i = failure(c, 'engine')?.index || 0, none = allEnginesOut(c), n = none && (c.f.engines || []).length > 1 ? 'İki motor da' : engName(c, i);
-      if (c.cat === 'helicopter') return `${n} durdu: tek motorla güç sınırlı. Torku %100'ün altında tut ${k.chip('thrDown')}, ≈80 kt ileri hızı koru, yavaşça in.`;
+      const i = failure(c, 'engine')?.index || 0, none = allEnginesOut(c), n = none && (c.f.engines || []).length > 1 ? $t('İki motor da') : engName(c, i);
+      if (c.cat === 'helicopter') return $t`${n} durdu: tek motorla güç sınırlı. Torku %100'ün altında tut ${k.chip('thrDown')}, ≈80 kt ileri hızı koru, yavaşça in.`;
       const ped = k.chip(i === 0 ? 'yawRight' : 'yawLeft');
       // (a fighter stops within 20 m of the middle by itself; half a second of pedal at that speed puts its wing tip on the runway)
       // (an airliner flown by hand: not in the last 10 kt, its nose is up by the time this is read, and power off then drops it back)
-      if (c.f.onGround && (none || c.kt < c.vr - (c.cat === 'airliner' && !c.assistOn ? 10 : 0))) return `${n} durdu${c.ev?.touchdown ? '' : ', kalkıştan vazgeç'}: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || none || c.assistOn || c.cat === 'fighter' ? '' : `, dümenle pistte kal ${ped}`}.`;
-      if (c.cat === 'fighter') return `${n} durdu: uçuş kontrol sistemi yönü tutuyor. Tek motorla en yakın piste dön.`;
+      if (c.f.onGround && (none || c.kt < c.vr - (c.cat === 'airliner' && !c.assistOn ? 10 : 0))) return $t`${n} durdu${c.ev?.touchdown ? '' : $t(', kalkıştan vazgeç')}: gazı kes ${k.chip('thrDown')}, frene bas ${k.chip('brake')}${k.touch || none || c.assistOn || c.cat === 'fighter' ? '' : $t`, dümenle pistte kal ${ped}`}.`;
+      if (c.cat === 'fighter') return $t`${n} durdu: uçuş kontrol sistemi yönü tutuyor. Tek motorla en yakın piste dön.`;
       // who flies with help keeps the hands off the pedals: the autopilot and the assisted flight hold the rudder, a pressed pedal spoils the landing
-      if (c.ap) return `${n} arızalı: yönü otopilot tutuyor${k.touch ? '' : ', dümene basma'}. En yakın piste dön.`;
-      if (c.assistOn) return `${n} arızalı: yönü destekli uçuş tutuyor${k.touch ? '' : ', dümene basma'}. Tam güç ver, V2 hızında tırman; en yakın piste dön.`;
+      if (c.ap) return $t`${n} arızalı: yönü otopilot tutuyor${k.touch ? '' : $t(', dümene basma')}. En yakın piste dön.`;
+      if (c.assistOn) return $t`${n} arızalı: yönü destekli uçuş tutuyor${k.touch ? '' : $t(', dümene basma')}. Tam güç ver, V2 hızında tırman; en yakın piste dön.`;
       return k.touch
-        ? `${n} arızalı: tam güç ver, kanatları düz tut, V2 hızında tırman; en yakın piste dön.`
-        : `${n} arızalı: dümenle yönü tut ${ped}, tam güç ver, V2 hızında tırman; en yakın piste dön.`;
+        ? $t`${n} arızalı: tam güç ver, kanatları düz tut, V2 hızında tırman; en yakın piste dön.`
+        : $t`${n} arızalı: dümenle yönü tut ${ped}, tam güç ver, V2 hızında tırman; en yakın piste dön.`;
     },
   },
   {
     // helicopter: both engines out → autorotation and flare
     id: 'failAutorotation', topic: 'failure', tone: 'warn', after: 0.2, cooldown: 30, cap: 3,
     cond: (c) => c.cat === 'helicopter' && !c.f.onGround && allEnginesOut(c),
-    text: (k) => `İki motor da durdu! Kolektifi sonuna kadar indir ${k.chip('thrDown')} ve 60–80 kt ile süzül: rotoru hava döndürür.`,
+    text: (k) => $t`İki motor da durdu! Kolektifi sonuna kadar indir ${k.chip('thrDown')} ve 60–80 kt ile süzül: rotoru hava döndürür.`,
   },
   {
     // … then what to do when, called early enough for a player who reads first (each replaces the one before at once): the flare …
     id: 'autoFlare', topic: 'failure', tone: 'warn', after: 0, cooldown: 15, cap: 9, show: 3, over: ['failAutorotation', 'lowRotor'],
     cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl < 50 && c.f.agl > 16 && c.kt > 25 && allEnginesOut(c),
-    text: (k) => `Şimdi burnu kaldır, hızını kes: ${k.hold('pitchUp')}.`,
+    text: (k) => $t`Şimdi burnu kaldır, hızını kes: ${k.hold('pitchUp')}.`,
   },
   {
     // … and the cushion with the rotor's stored energy
     id: 'autoCushion', topic: 'failure', tone: 'warn', after: 0, cooldown: 15, cap: 9, show: 4, over: ['failAutorotation', 'autoFlare', 'lowRotor'],
     cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl < 16 && allEnginesOut(c),
-    text: (k) => `Burnu düzelt, kolektifi çek: ${k.hold('thrUp')}!`,
+    text: (k) => $t`Burnu düzelt, kolektifi çek: ${k.hold('thrUp')}!`,
   },
   {
     // helicopter tail rotor: lower the collective (less torque), keep forward speed, run-on landing
     id: 'failTailRotor', topic: 'failure', tone: 'warn', after: 0.3, cooldown: 30, cap: 3,
     cond: (c) => c.cat === 'helicopter' && !!warn(c).tailRotor && !c.f.onGround,
-    text: (k) => `Kuyruk rotoru arızası! Kolektifi indir ${k.chip('thrDown')}: tork azalınca dönüş durur. ≈80 kt ileri hızla alçal, piste koşarak in.`,
+    text: (k) => $t`Kuyruk rotoru arızası! Kolektifi indir ${k.chip('thrDown')}: tork azalınca dönüş durur. ≈80 kt ileri hızla alçal, piste koşarak in.`,
   },
   {
     // gear not down and locked: alternate extension, else a gear-up landing
@@ -178,10 +180,10 @@ const FAILURE_RULES = [
     cond: (c) => !!warn(c).gearUnsafe,
     text(k, c) {
       const fi = failInfo(c), g = failure(c, 'gear');
-      const which = g ? { nose: 'Burun iniş takımı', left: 'Sol ana iniş takımı', right: 'Sağ ana iniş takımı', all: 'İniş takımı' }[g.which] || 'İniş takımı' : 'İniş takımı';
-      if (!fi.gearAlt) return `${which} inmedi! Alternatif indirme: ${emKey(k)}. İnmezse takımsız inişe hazırlan.`;
-      if (!fi.gearAltOk) return `${which} alternatif sistemle de inmedi: takımsız iniş. Pistin ortasına en düşük alçalma hızıyla in${g && g.which === 'nose' ? ', burnu olabildiğince uzun havada tut' : ''}.`;
-      return `${which} alternatif sistemle iniyor… Kilitlenmesini bekle.`;
+      const which = g ? { nose: $t('Burun iniş takımı'), left: $t('Sol ana iniş takımı'), right: $t('Sağ ana iniş takımı'), all: $t('İniş takımı') }[g.which] || $t('İniş takımı') : $t('İniş takımı');
+      if (!fi.gearAlt) return $t`${which} inmedi! Alternatif indirme: ${emKey(k)}. İnmezse takımsız inişe hazırlan.`;
+      if (!fi.gearAltOk) return $t`${which} alternatif sistemle de inmedi: takımsız iniş. Pistin ortasına en düşük alçalma hızıyla in${g && g.which === 'nose' ? $t(', burnu olabildiğince uzun havada tut') : ''}.`;
+      return $t`${which} alternatif sistemle iniyor… Kilitlenmesini bekle.`;
     },
   },
   {
@@ -192,21 +194,21 @@ const FAILURE_RULES = [
       const f = c.f, id = specId(c), sys = (failure(c, 'hydraulic') || {}).systems || '';
       if (id === 'a320neo') {
         const alt = f.controlLaw && f.controlLaw !== 'normal';
-        return `Hidrolik ${sys} kaybı${alt ? ': alternatif kumanda, korumalar yok' : ''}. ${/G/.test(sys) && /Y/.test(sys) ? 'Flaplar ve trim kilitli; ' : ''}iniş takımını ${k.chip('gear')} ${/G/.test(sys) ? `ve ${emKey(k)} (yerçekimiyle) ` : ''}indir, uzun pist seç.`;
+        return $t`Hidrolik ${sys} kaybı${alt ? $t(': alternatif kumanda, korumalar yok') : ''}. ${/G/.test(sys) && /Y/.test(sys) ? $t('Flaplar ve trim kilitli; ') : ''}iniş takımını ${k.chip('gear')} ${/G/.test(sys) ? $t`ve ${emKey(k)} (yerçekimiyle) ` : ''}indir, uzun pist seç.`;
       }
       if (id === 'b737') {
-        if (/A/.test(sys) && /B/.test(sys)) return `Hidrolik A ve B kaybı: kumandalar ağırlaştı (manuel kumanda), yumuşak hareket et. Flaplar yavaş (en fazla 15); iniş takımını ${k.chip('gear')} ve ${emKey(k)} ile elle indir.`;
-        return `Hidrolik ${sys} kaybı: yedek sistemler devrede. ${/A/.test(sys) ? `İniş takımını ${k.chip('gear')} ve ${emKey(k)} ile elle indir.` : 'Flaplar yavaş, en fazla 15.'}`;
+        if (/A/.test(sys) && /B/.test(sys)) return $t`Hidrolik A ve B kaybı: kumandalar ağırlaştı (manuel kumanda), yumuşak hareket et. Flaplar yavaş (en fazla 15); iniş takımını ${k.chip('gear')} ve ${emKey(k)} ile elle indir.`;
+        return $t`Hidrolik ${sys} kaybı: yedek sistemler devrede. ${/A/.test(sys) ? $t`İniş takımını ${k.chip('gear')} ve ${emKey(k)} ile elle indir.` : $t('Flaplar yavaş, en fazla 15.')}`;
       }
-      if (/B/.test(sys)) return `Hidrolik B arızası: kumandalar A sistemiyle çalışıyor. İniş takımı için ${k.chip('gear')} sonra ${emKey(k)} (ALT GEAR); frenler zayıf.`;
-      return `Hidrolik ${sys} arızası: kumandalar diğer sistemle çalışıyor, daha yavaş${/A/.test(sys) ? '; hava freni çalışmaz' : ''}.`;
+      if (/B/.test(sys)) return $t`Hidrolik B arızası: kumandalar A sistemiyle çalışıyor. İniş takımı için ${k.chip('gear')} sonra ${emKey(k)} (ALT GEAR); frenler zayıf.`;
+      return $t`Hidrolik ${sys} arızası: kumandalar diğer sistemle çalışıyor, daha yavaş${/A/.test(sys) ? $t('; hava freni çalışmaz') : ''}.`;
     },
   },
   {
     // a successful ditching
     id: 'ditched', topic: 'failure', tone: 'info', after: 1.5, cooldown: 60, cap: 1,
     cond: (c) => !!c.f.ditched,
-    text: () => 'Suya başarıyla inildi: uçak yüzüyor, tahliye başlayabilir.',
+    text: () => $t('Suya başarıyla inildi: uçak yüzüyor, tahliye başlayabilir.'),
   },
 ];
 
@@ -217,52 +219,52 @@ export const RULES = [   // (exported for the tests)
     // A320 FAC low-energy warning ("SPEED SPEED SPEED"): thrust is needed now
     id: 'lowEnergy', topic: 'stall', tone: 'warn', after: 0.3, cooldown: 20, cap: 4,
     cond: (c) => fixedWing(c) && !!warn(c).lowEnergy,
-    text: (k) => `Enerji düşük (SPEED SPEED SPEED): gazı artır ${k.chip('thrUp')}${k.kb ? ', gerekirse tam gaz {0}' : ''}.`,
+    text: (k) => $t`Enerji düşük (SPEED SPEED SPEED): gazı artır ${k.chip('thrUp')}${k.kb ? $t(', gerekirse tam gaz {0}') : ''}.`,
   },
   {
     // A320 alpha floor: the A/THR has set TOGA thrust by itself
     id: 'alphaFloor', topic: 'stall', tone: 'warn', after: 0.2, cooldown: 40, cap: 2,
     cond: (c) => fixedWing(c) && !!warn(c).alphaFloor,
-    text: (k) => `A.FLOOR: hız çok düştü, motorlar kendiliğinden tam güce geçti. Burnu hafifçe indir ${k.chip('pitchDown')}, hız artsın.`,
+    text: (k) => $t`A.FLOOR: hız çok düştü, motorlar kendiliğinden tam güce geçti. Burnu hafifçe indir ${k.chip('pitchDown')}, hız artsın.`,
   },
   {
     // fighters: at the AoA limiter out of energy (gear up) / above the approach AoA (gear down)
     id: 'lowSpeed', topic: 'stall', tone: 'warn', after: 0.3, cooldown: 20, cap: 4,
     cond: (c) => fixedWing(c) && !!warn(c).lowSpeed,
-    text: (k) => `Hız çok düşük, hücum açısı sınırda: burnu indir ${k.chip('pitchDown')}, gaz ver ${thrUp9(k)}.`,
+    text: (k) => $t`Hız çok düşük, hücum açısı sınırda: burnu indir ${k.chip('pitchDown')}, gaz ver ${thrUp9(k)}.`,
   },
   {
     // helicopter: collective at the bottom while airborne and sinking (engines running: in an autorotation it belongs there)
     id: 'lowCollective', topic: 'throttle', tone: 'warn', after: 0.6, cooldown: 20, cap: 4,
     cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl > 4 && (c.f.collective ?? c.lever) < 0.12 && c.f.verticalSpeed < -4 && !allEnginesOut(c),
-    text: (k) => `Kolektif çok düşük: ${k.chip('thrUp')} ile artır.`,
+    text: (k) => $t`Kolektif çok düşük: ${k.chip('thrUp')} ile artır.`,
   },
   {
     // power cut after takeoff (or while slow): the speed bleeds off long before any warning
     id: 'idleDecay', topic: 'throttle', tone: 'caution', after: 2.5, cooldown: 45, cap: 3,
     cond: (c, s) => idleDecay(c, s) && !slowFlag(c),
-    text: (k) => `Gaz kesildi, hız düşüyor: gazı aç ${thrUp9(k)} ve burnu hafifçe indir ${k.chip('pitchDown')}.`,
+    text: (k) => $t`Gaz kesildi, hız düşüyor: gazı aç ${thrUp9(k)} ve burnu hafifçe indir ${k.chip('pitchDown')}.`,
   },
   {
     // A320 TOGA LK after alpha floor: thrust stays at TOGA until the lever is moved into CL…TOGA (or pulled back)
     id: 'togaLock', topic: 'throttle', tone: 'caution', after: 4, cooldown: 60, cap: 2,
     cond: (c) => fixedWing(c) && !!warn(c).togaLock && c.lever < 0.85,
     text: (k) => (!k.kb
-      ? `TOGA LK: motorlar tam güçte kilitli. Gazı geri almak için ${k.chip('thrUp')} ile kolu sonuna kadar ileri al, sonra ${k.chip('thrDown')} ile ayarla.`
-      : `TOGA LK: motorlar tam güçte kilitli. Gazı geri almak için {9} tuşuna bas, sonra ${k.chip('thrDown')} ile ayarla.`),
+      ? $t`TOGA LK: motorlar tam güçte kilitli. Gazı geri almak için ${k.chip('thrUp')} ile kolu sonuna kadar ileri al, sonra ${k.chip('thrDown')} ile ayarla.`
+      : $t`TOGA LK: motorlar tam güçte kilitli. Gazı geri almak için {9} tuşuna bas, sonra ${k.chip('thrDown')} ile ayarla.`),
   },
   {
     // the autopilot-disconnect alert keeps sounding (involuntary disconnect: until acknowledged)
     id: 'apAlert', topic: 'autopilot', tone: 'info', after: 3, cooldown: 45, cap: 3,
     cond: (c, s) => s.apd && !c.ap,
-    text: (k) => `Otopilot kapandı — uyarıyı susturmak için ${k.chip('autopilot')}.`,
+    text: (k) => $t`Otopilot kapandı — uyarıyı susturmak için ${k.chip('autopilot')}.`,
   },
   {
     id: 'brakeAir', topic: 'brake', tone: 'caution', after: 0.45, cooldown: 40, cap: 3,
     cond: (c) => c.inp.brake > 0.3 && !c.f.onGround && c.f.agl > 8,
     text: (k, c) => (fixedWing(c)
-      ? `Tekerlek freni havada çalışmaz: hava freni ${k.chip('speedbrake')}, gazı azalt ${k.chip('thrDown')}.`
-      : `Tekerlek freni havada çalışmaz: yavaşlamak için burnu kaldır ${k.chip('pitchUp')}.`),
+      ? $t`Tekerlek freni havada çalışmaz: hava freni ${k.chip('speedbrake')}, gazı azalt ${k.chip('thrDown')}.`
+      : $t`Tekerlek freni havada çalışmaz: yavaşlamak için burnu kaldır ${k.chip('pitchUp')}.`),
   },
   {
     id: 'stall', topic: 'stall', tone: 'warn', after: 0.35, cooldown: 25, cap: 4,
@@ -274,7 +276,7 @@ export const RULES = [   // (exported for the tests)
       const vls = f.vSpeeds && f.vSpeeds.vls;
       return c.cat === 'airliner' && vls > 0 && !c.ap && !f.gearHandleDown && f.agl > 60 && f.ias < vls * 0.9;
     },
-    text: (k) => `Hız kaybı! Burnu indir ${k.chip('pitchDown')}, gaz ver ${k.chip('thrUp')}.`,
+    text: (k) => $t`Hız kaybı! Burnu indir ${k.chip('pitchDown')}, gaz ver ${k.chip('thrUp')}.`,
   },
   {
     id: 'gearUp', topic: 'gear', tone: 'caution', after: 1, cooldown: 30, cap: 3,
@@ -287,36 +289,36 @@ export const RULES = [   // (exported for the tests)
       const vref = (f.vSpeeds && f.vSpeeds.vref) || (c.spec && c.spec.vRef) || 70;
       return (f.warnings && f.warnings.gear) || f.ias < vref * 1.5;
     },
-    text: (k) => `İniş takımı yukarıda! İnmeden önce ${k.press('gear')}.`,
+    text: (k) => $t`İniş takımı yukarıda! İnmeden önce ${k.press('gear')}.`,
   },
   {
     id: 'idle', topic: 'idle', tone: 'info', after: 20, cooldown: 60, cap: 2,
     cond: (c) => c.f.onGround && c.gsKt < 1 && c.lever < 0.08 && !c.assistOn && !c.stay,   // (assisted flight: its cue says it; a mission's step may want him to wait)
     text: (k, c) => (fixedWing(c)
-      ? `Kalkış için gaz ver: ${k.hold('thrUp')}${k.kb ? ' ya da {9} tuşuna bas' : ''}.`
-      : `Havalanmak için kolektifi artır: ${k.hold('thrUp')}.`),
+      ? $t`Kalkış için gaz ver: ${k.hold('thrUp')}${k.kb ? $t(' ya da {9} tuşuna bas') : ''}.`
+      : $t`Havalanmak için kolektifi artır: ${k.hold('thrUp')}.`),
   },
   {
     id: 'rotate', topic: 'rotate', tone: 'caution', after: 1.5, cooldown: 30, cap: 3,
     cond: (c) => fixedWing(c) && c.f.onGround && !c.stay && c.kt > c.vr + 12 && c.lever > 0.5 && (c.k && c.k.inverted ? -c.inp.pitch : c.inp.pitch) < 0.3 && !(c.f.reverser > 0.05) && !c.assistOn,
-    text: (k) => `Kalkış hızını geçtin: ${k.hold('pitchUp')}, burun kalksın.`,
+    text: (k) => $t`Kalkış hızını geçtin: ${k.hold('pitchUp')}, burun kalksın.`,
   },
   {
     // (not in the last metres of an autorotation: the cushion spends the rotor's speed on purpose)
     id: 'lowRotor', topic: 'lowRotor', tone: 'warn', after: 0.5, cooldown: 30, cap: 3,
     cond: (c) => c.cat === 'helicopter' && !!(c.f.warnings && c.f.warnings.lowRotor) && !(c.f.agl < 50 && allEnginesOut(c)),
-    text: (k) => `Rotor devri düşük! Kolektifi biraz azalt ${k.chip('thrDown')}.`,
+    text: (k) => $t`Rotor devri düşük! Kolektifi biraz azalt ${k.chip('thrDown')}.`,
   },
   {
     // Windows / Linux: Ctrl does nothing there (and Ctrl+W closes the tab)
     id: 'ctrl', topic: 'ctrl', tone: 'info', after: 0, cooldown: 60, cap: 2,
     cond: (c, s) => s.ctrl && c.k.kb,
-    text: () => 'Gazı azaltmak için {Z} ya da {−} (Ctrl+W sekmeyi kapatır).',
+    text: () => $t('Gazı azaltmak için {Z} ya da {−} (Ctrl+W sekmeyi kapatır).'),
   },
   {
     id: 'cockpit', topic: 'cockpit', tone: 'info', after: 1, cooldown: 0, cap: 1, once: true, show: 8,
     cond: (c) => c.view === 'cockpit',
-    text: (k) => (k.touch ? 'Bakmak için sürükle. Çift dokunarak ortala.' : 'Etrafa bakmak için fareyle sürükle; çift tık bakışı ortalar.'),
+    text: (k) => (k.touch ? $t('Bakmak için sürükle. Çift dokunarak ortala.') : $t('Etrafa bakmak için fareyle sürükle; çift tık bakışı ortalar.')),
   },
 ];
 
@@ -347,7 +349,7 @@ export function createHints(parent, { busy = () => false } = {}) {
   function show(s, c) {
     const r = s.r;
     clearTimeout(outTimer);
-    richText(txt, String(r.text(c.k, c)).replace(/^(\s*)(\p{Ll})/u, (m, sp, ch) => sp + ch.toLocaleUpperCase('tr')));
+    richText(txt, String(r.text(c.k, c)).replace(/^(\s*)(\p{Ll})/u, (m, sp, ch) => sp + ch.toLocaleUpperCase(LOCALE)));
     icon.innerHTML = r.tone === 'info' ? ICON_INFO : ICON_CAUTION;
     pill.className = `gkt-hint gkt-glass ${r.tone}`;
     void pill.offsetWidth;          // restart the entry animation when a hint replaces another
@@ -416,63 +418,68 @@ export function createHints(parent, { busy = () => false } = {}) {
 // Reasons come from the flight models' crashReason (src/flight/fixedwing.js, helicopter.js). Order matters: specific
 // ground-contact reasons first, obstacle collisions ("Binaya çarptı", "Ana rotor çarpması: …") last.
 const CRASHES = [
-  { code: 'num', re: /sayısal hata/i, text: () => 'Fizik hesabında bir hata oluştu.', tip: (k) => `Uçuş başlangıç noktasından sürüyor; ${k.chip('reset')} ile istediğin zaman yeniden başlayabilirsin.` },
+  { code: 'num', re: /sayısal hata/i, text: () => $t('Fizik hesabında bir hata oluştu.'), tip: (k) => $t`Uçuş başlangıç noktasından sürüyor; ${k.chip('reset')} ile istediğin zaman yeniden başlayabilirsin.` },
   // causes the flight models put first (crashCause): lost speed (stall / low energy) and the helicopter collective
   { code: 'stall', re: /^hız çok düştü \(stall\)/i,
-    text: (h, r) => `Hız çok düştü (stall): kanatlar uçağı taşıyamadı, uçak ${lostSpeedEnd(r, 'yere düştü')}.`,
-    tip: (k) => `“STALL” uyarısında ya da titreşimde hemen gazı aç ${thrUp9(k)} ve burnu hafifçe indir ${k.chip('pitchDown')}.` },
+    text: (h, r) => $t`Hız çok düştü (stall): kanatlar uçağı taşıyamadı, uçak ${lostSpeedEnd(r, $t('yere düştü'))}.`,
+    tip: (k) => $t`“STALL” uyarısında ya da titreşimde hemen gazı aç ${thrUp9(k)} ve burnu hafifçe indir ${k.chip('pitchDown')}.` },
   { code: 'lowspeed', re: /^hız çok düştü/i,
-    text: (h, r) => `Hız çok düştü: uçak irtifa kaybedip ${lostSpeedEnd(r, 'yere çarptı')}.`,
-    tip: (k) => `Gazı kesince hız düşer. Hız uyarısında (“SPEED SPEED SPEED”) hemen gazı aç ${thrUp9(k)} ve burnu hafifçe indir ${k.chip('pitchDown')}.` },
+    text: (h, r) => $t`Hız çok düştü: uçak irtifa kaybedip ${lostSpeedEnd(r, $t('yere çarptı'))}.`,
+    tip: (k) => $t`Gazı kesince hız düşer. Hız uyarısında (“SPEED SPEED SPEED”) hemen gazı aç ${thrUp9(k)} ve burnu hafifçe indir ${k.chip('pitchDown')}.` },
   { code: 'collective', re: /^kolektif/i,
-    text: (h, r) => `Kolektif indirildi, helikopter ${/suya/i.test(r) ? 'suya' : /: /.test(r) ? 'bir engele' : 'yere'} çarptı.`,
-    tip: (k) => `Havadayken kolektifi sonuna kadar indirme; helikopter düşmeye başlarsa ${k.hold('thrUp')}. ${k.chip('autopilot')} helikopteri askıda tutar.` },
-  { code: 'gearup', re: /açılmadan|gövde üzerine/i, text: () => 'İniş takımı kapalıyken gövdenin üstüne indin.', tip: (k) => `İnmeden önce ${k.press('gear')}; ekranda “İniş takımı AŞAĞI” görünmeli.` },
+    text: (h, r) => $t`Kolektif indirildi, helikopter ${/suya/i.test(r) ? $t('suya') : /: /.test(r) ? $t('bir engele') : $t('yere')} çarptı.`,
+    tip: (k) => $t`Havadayken kolektifi sonuna kadar indirme; helikopter düşmeye başlarsa ${k.hold('thrUp')}. ${k.chip('autopilot')} helikopteri askıda tutar.` },
+  { code: 'gearup', re: /açılmadan|gövde üzerine/i, text: () => $t('İniş takımı kapalıyken gövdenin üstüne indin.'), tip: (k) => $t`İnmeden önce ${k.press('gear')}; ekranda “İniş takımı AŞAĞI” görünmeli.` },
   { code: 'water', re: /suya/i,
-    text: (h, r) => (/rotor/i.test(r) ? 'Rotor palaları suya değdi.' : h ? 'Helikopter suya değdi.' : 'Uçak suya çarptı.'),
-    tip: (k, h) => (h ? `Su üstünde alçalırken kolektifi yavaş azalt; ${k.chip('autopilot')} helikopteri askıda tutar.`
-      : `Yüksekliğini izle; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')} ve gaz ver ${k.chip('thrUp')}.`) },
-  { code: 'hard', re: /sert iniş|takımı kırıldı|takımı çöktü/i, text: () => 'Yere çok hızlı alçalarak değdin.',
-    tip: (k, h) => (h ? `Yere yaklaşırken kolektifi biraz artır ${k.chip('thrUp')}, yavaşça otur.`
-      : `Pist başında gazı azalt ve burnu hafifçe kaldır ${k.chip('pitchUp')}; alçalma 700 ft/dk’nın altında olsun.`) },
-  { code: 'wing', re: /yatış açısı|kanat ucu|motor yere/i, text: () => 'Kanat yere değdi: yatış açısı fazlaydı.',
-    tip: (k) => `İnişte ve kalkışta kanatları düz tut ${k.chip('roll')}.` },
-  { code: 'rollover', re: /devrilme|devrildi/i, text: () => 'Helikopter yana devrildi.',
-    tip: (k) => `Yerdeyken yana kaymadan, gövdeyi düz tutarak dikey kalk ve otur ${k.chip('roll')}.` },
-  { code: 'inverted', re: /ters dön/i, text: (h) => (h ? 'Helikopter ters döndü.' : 'Uçak ters dönüp yere çarptı.'),
-    tip: (k, h) => (h ? `Yatışı ve burun açısını küçük tut; ${k.chip('autopilot')} helikopteri askıda tutar.` : `Yere yakınken keskin manevra yapma; kanatları ${k.chip('roll')} ile düzelt.`) },
-  { code: 'nose', re: /burun tekerleği|burun yere/i, text: (h) => (h ? 'Burun yere değdi.' : 'Burun tekerleği önce yere değdi.'),
-    tip: (k, h) => (h ? 'Yere yakınken burnu aşağı eğme; hızını yüksekte kes, düz otur.' : `Önce ana tekerlekler değmeli: pist başında burnu hafifçe kaldır ${k.chip('pitchUp')}.`) },
-  { code: 'tanker', re: /ikmal uçağ/i, text: () => 'İkmal uçağına çarptın.',
-    tip: () => 'Tankere arkadan ve alttan, 310 kt ile yavaşça yaklaş. Otomatik yaklaşma senin yerine uçabilir.' },
+    text: (h, r) => (/rotor/i.test(r) ? $t('Rotor palaları suya değdi.') : h ? $t('Helikopter suya değdi.') : $t('Uçak suya çarptı.')),
+    tip: (k, h) => (h ? $t`Su üstünde alçalırken kolektifi yavaş azalt; ${k.chip('autopilot')} helikopteri askıda tutar.`
+      : $t`Yüksekliğini izle; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')} ve gaz ver ${k.chip('thrUp')}.`) },
+  { code: 'hard', re: /sert iniş|takımı kırıldı|takımı çöktü/i, text: () => $t('Yere çok hızlı alçalarak değdin.'),
+    tip: (k, h) => (h ? $t`Yere yaklaşırken kolektifi biraz artır ${k.chip('thrUp')}, yavaşça otur.`
+      : $t`Pist başında gazı azalt ve burnu hafifçe kaldır ${k.chip('pitchUp')}; alçalma 700 ft/dk’nın altında olsun.`) },
+  { code: 'wing', re: /yatış açısı|kanat ucu|motor yere/i, text: () => $t('Kanat yere değdi: yatış açısı fazlaydı.'),
+    tip: (k) => $t`İnişte ve kalkışta kanatları düz tut ${k.chip('roll')}.` },
+  { code: 'rollover', re: /devrilme|devrildi/i, text: () => $t('Helikopter yana devrildi.'),
+    tip: (k) => $t`Yerdeyken yana kaymadan, gövdeyi düz tutarak dikey kalk ve otur ${k.chip('roll')}.` },
+  { code: 'inverted', re: /ters dön/i, text: (h) => (h ? $t('Helikopter ters döndü.') : $t('Uçak ters dönüp yere çarptı.')),
+    tip: (k, h) => (h ? $t`Yatışı ve burun açısını küçük tut; ${k.chip('autopilot')} helikopteri askıda tutar.` : $t`Yere yakınken keskin manevra yapma; kanatları ${k.chip('roll')} ile düzelt.`) },
+  { code: 'nose', re: /burun tekerleği|burun yere/i, text: (h) => (h ? $t('Burun yere değdi.') : $t('Burun tekerleği önce yere değdi.')),
+    tip: (k, h) => (h ? $t('Yere yakınken burnu aşağı eğme; hızını yüksekte kes, düz otur.') : $t`Önce ana tekerlekler değmeli: pist başında burnu hafifçe kaldır ${k.chip('pitchUp')}.`) },
+  { code: 'tanker', re: /ikmal uçağ/i, text: () => $t('İkmal uçağına çarptın.'),
+    tip: () => $t('Tankere arkadan ve alttan, 310 kt ile yavaşça yaklaş. Otomatik yaklaşma senin yerine uçabilir.') },
   { code: 'obstacle', re: /çarpması:|binaya|köprü|kule|[’'](?:[ny]?[ae]) çarptı/i,
     // fixed wing: "<Dative> çarptı" (src/flight/fixedwing.js) → "Golden Gate Köprüsü'ne çarptın."; helicopter reasons name the part
-    text: (h, r) => (h ? r : r.replace(/çarptı$/, 'çarptın')).replace(/^(.)/, (m) => m.toLocaleUpperCase('tr')) + (/[.!]$/.test(r) ? '' : '.'),
-    tip: (k, h) => (h ? 'Rotor diski geniştir: binalara ve köprülere yaklaşırken bol mesafe bırak.'
-      : `Binaların ve köprülerin üstünden geç; “PULL UP” uyarısında burnu hemen kaldır ${k.chip('pitchUp')}.`) },
-  { code: 'belly', re: /gövde yere/i, text: () => 'Gövde yere çarptı.',
-    tip: (k, h) => (h ? `Yere yaklaşırken kolektifi biraz artır ${k.chip('thrUp')} ve düz otur.` : `Önce iniş takımını indir ${k.chip('gear')}, pist başında burnu hafifçe kaldır ${k.chip('pitchUp')}.`) },
-  { code: 'tail', re: /kuyruk|stabilatör/i, text: () => 'Kuyruk yere çarptı.',
-    tip: (k, h) => (h ? 'Yere yakınken burnu fazla kaldırma; yavaşlamayı yüksekte bitir.' : 'Kalkışta ve inişte burnu çok kaldırma: yaklaşık 10° yeter.') },
-  { code: 'terrain', re: /araziye|yamaca|rotor yere/i, text: (h, r) => (/rotor/i.test(r) ? 'Rotor palaları yere değdi.' : 'Tepelere çarptın.'),
-    tip: (k, h) => (h ? 'Eğimli yerlerden ve yamaçlardan uzak dur, düz yere otur.' : `Tepelerin üstünden yüksek geç; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')}.`) },
-  { code: 'dive', re: /çakıldı/i, text: () => 'Uçak dalışla yere çarptı.',
-    tip: (k) => `Hız düşerse önce burnu indir ${k.chip('pitchDown')} ve gaz ver; yere yakınken dalışa geçme.` },
-  { code: 'obstacle', re: /çarptı/i, text: (h, r) => `${(h ? r : r.replace(/çarptı$/, 'çarptın')).replace(/^(.)/, (m) => m.toLocaleUpperCase('tr'))}.`, tip: (k) => `Engellerin üstünden geç; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')}.` },
+    text: hitText,
+    tip: (k, h) => (h ? $t('Rotor diski geniştir: binalara ve köprülere yaklaşırken bol mesafe bırak.')
+      : $t`Binaların ve köprülerin üstünden geç; “PULL UP” uyarısında burnu hemen kaldır ${k.chip('pitchUp')}.`) },
+  { code: 'belly', re: /gövde yere/i, text: () => $t('Gövde yere çarptı.'),
+    tip: (k, h) => (h ? $t`Yere yaklaşırken kolektifi biraz artır ${k.chip('thrUp')} ve düz otur.` : $t`Önce iniş takımını indir ${k.chip('gear')}, pist başında burnu hafifçe kaldır ${k.chip('pitchUp')}.`) },
+  { code: 'tail', re: /kuyruk|stabilatör/i, text: () => $t('Kuyruk yere çarptı.'),
+    tip: (k, h) => (h ? $t('Yere yakınken burnu fazla kaldırma; yavaşlamayı yüksekte bitir.') : $t('Kalkışta ve inişte burnu çok kaldırma: yaklaşık 10° yeter.')) },
+  { code: 'terrain', re: /araziye|yamaca|rotor yere/i, text: (h, r) => (/rotor/i.test(r) ? $t('Rotor palaları yere değdi.') : $t('Tepelere çarptın.')),
+    tip: (k, h) => (h ? $t('Eğimli yerlerden ve yamaçlardan uzak dur, düz yere otur.') : $t`Tepelerin üstünden yüksek geç; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')}.`) },
+  { code: 'dive', re: /çakıldı/i, text: () => $t('Uçak dalışla yere çarptı.'),
+    tip: (k) => $t`Hız düşerse önce burnu indir ${k.chip('pitchDown')} ve gaz ver; yere yakınken dalışa geçme.` },
+  { code: 'obstacle', re: /çarptı/i, text: hitText, tip: (k) => $t`Engellerin üstünden geç; “PULL UP” uyarısında burnu kaldır ${k.chip('pitchUp')}.` },
 ];
 
+/** What was hit, as the reason says it: "Binaya çarptın." / "The aircraft hit a building." */
+function hitText(h, r) {
+  if (LANG !== 'tr') return `${crashText(r)}.`;
+  return (h ? r : r.replace(/çarptı$/, 'çarptın')).replace(/^(.)/, (m) => m.toLocaleUpperCase('tr')) + (/[.!]$/.test(r) ? '' : '.');
+}
 /** End of a lost-speed crash sentence: "suya düştü", "binaya çarptı" / "Golden Gate Köprüsü'ne çarptı", or `ground`. */
 function lostSpeedEnd(r, ground) {
   const rest = String(r).replace(/^hız çok düştü( \(stall\))?,\s*/i, '');
-  if (/suya/i.test(rest)) return 'suya düştü';
-  if (/ çarptı$/i.test(rest) && !/ (yere|araziye)( sert)? çarptı$/i.test(rest)) return rest;
+  if (/suya/i.test(rest)) return $t('suya düştü');
+  if (/ çarptı$/i.test(rest) && !/ (yere|araziye)( sert)? çarptı$/i.test(rest)) return LANG === 'tr' ? rest : crashText(rest).replace(/^The aircraft /, '');
   return ground;
 }
 
-/** Crash reason → { code (telemetry), text (plain Turkish), tip ({Key} chips) }. */
+/** Crash reason → { code (telemetry), text (a plain sentence), tip ({Key} chips) }. */
 export function explainCrash(reason, category, keys = keySet(shared.keyDevice, category)) {
   const r = String(reason || '').trim();
   const heli = category === 'helicopter';
   for (const x of CRASHES) if (x.re.test(r)) return { code: x.code, text: x.text(heli, r), tip: x.tip(keys, heli) };
-  return { code: 'other', text: r ? `${r}.` : 'Uçak hasar gördü.', tip: `${keys.chip('reset')} ile istediğin zaman yeniden başlayabilirsin.` };
+  return { code: 'other', text: r ? `${crashText(r)}.` : $t('Uçak hasar gördü.'), tip: $t`${keys.chip('reset')} ile istediğin zaman yeniden başlayabilirsin.` };
 }

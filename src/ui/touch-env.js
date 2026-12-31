@@ -5,6 +5,7 @@
 //                        pointer and no mouse / trackpad), or ?touch=1 (?touch=0 forces them off)
 //   inAppBrowser()       { id, name, os } for social-app webviews, else null
 //   gateCheck()          { ok, reason, soft, … }: can this device run the 3D world? (see RULES below)
+import { $t } from '../i18n/index.js';
 import { detectDevice, probeGpu } from '../core/gpu-device.js';
 
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
@@ -68,7 +69,7 @@ export function inAppBrowser(ua = typeof navigator === 'undefined' ? '' : naviga
   if (/\bLine\//.test(ua)) return hit('line', 'LINE');
   if (/Snapchat/i.test(ua)) return hit('snapchat', 'Snapchat');
   if (/LinkedInApp/i.test(ua)) return hit('linkedin', 'LinkedIn');
-  if (/; wv\)/.test(ua)) return hit('webview', 'uygulama');
+  if (/; wv\)/.test(ua)) return hit('webview', $t('uygulama'));
   return null;
 }
 

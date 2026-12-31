@@ -18,6 +18,7 @@ import { trackEvent } from '../core/telemetry.js';
 import { parseChallenge, challengeUrl, challengeOutcome } from '../retention/challenge-link.js';
 import { readStreak, streakView, pickedBadge } from '../retention/streak.js';
 import { istanbulDay } from '../missions/util.js';
+import { $t, DECIMAL, LOCALE, THOUSANDS } from '../i18n/index.js';
 
 const W = 1200, H = 630;
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
@@ -87,9 +88,9 @@ export function renderCard(d) {
   ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
   // brand
   ctx.fillStyle = '#ffa24a'; ctx.font = `800 26px ${FONT}`; ctx.fillText('İRTİFA', 64, 84); const subX = 80 + ctx.measureText('İRTİFA').width;
-  ctx.fillStyle = 'rgba(240, 246, 255, .7)'; ctx.font = `600 22px ${FONT}`; ctx.fillText(d.subtitle || 'San Francisco Körfezi uçuş simülatörü', subX, 84);
+  ctx.fillStyle = 'rgba(240, 246, 255, .7)'; ctx.font = `600 22px ${FONT}`; ctx.fillText(d.subtitle || $t('San Francisco Körfezi uçuş simülatörü'), subX, 84);
   // kicker + title
-  ctx.fillStyle = '#5cf2c8'; ctx.font = `800 24px ${FONT}`; ctx.fillText(String(d.kicker || '').toLocaleUpperCase('tr'), 64, 170);
+  ctx.fillStyle = '#5cf2c8'; ctx.font = `800 24px ${FONT}`; ctx.fillText(String(d.kicker || '').toLocaleUpperCase(LOCALE), 64, 170);
   ctx.fillStyle = '#ffffff'; fit(ctx, d.title || '', W - 128, 66); ctx.fillText(d.title || '', 64, 244);
   // stars + big number
   for (let i = 0; i < 3; i++) star(ctx, 100 + i * 84, 340, 36, i < (d.stars || 0) ? '#ffc94a' : 'rgba(255, 255, 255, .18)');
@@ -187,25 +188,25 @@ function popover(h, { id, text, url, fileName, anchor }) {
   pop = el('div', 'gks-pop', document.body);
   pop.setAttribute('role', 'menu');
   const imgUrl = h.blob ? URL.createObjectURL(h.blob) : null;
-  if (imgUrl) { const im = el('img', null, pop); im.alt = 'Paylaşım görseli'; im.src = imgUrl; }
+  if (imgUrl) { const im = el('img', null, pop); im.alt = $t('Paylaşım görseli'); im.src = imgUrl; }
   const intent = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   const xa = el('a', null, pop);
   xa.href = intent; xa.target = '_blank'; xa.rel = 'noopener noreferrer';
-  xa.innerHTML = ICON.x; xa.append("X'te paylaş");
+  xa.innerHTML = ICON.x; xa.append($t("X'te paylaş"));
   xa.addEventListener('click', () => { trackEvent('share', { id, via: 'x' }); setTimeout(closePop, 100); });
   const cp = el('button', null, pop);
-  cp.type = 'button'; cp.innerHTML = ICON.link; cp.append('Bağlantıyı kopyala');
+  cp.type = 'button'; cp.innerHTML = ICON.link; cp.append($t('Bağlantıyı kopyala'));
   cp.addEventListener('click', async () => {
     const ok = await copyText(url);
-    cp.lastChild.textContent = ok ? 'Kopyalandı' : 'Kopyalanamadı';
+    cp.lastChild.textContent = ok ? $t('Kopyalandı') : $t('Kopyalanamadı');
     trackEvent('share', { id, via: ok ? 'copy' : 'copyfail' });
   });
   if (imgUrl) {
     const dl = el('a', null, pop);
-    dl.href = imgUrl; dl.download = fileName; dl.innerHTML = ICON.down; dl.append('Görseli indir');
+    dl.href = imgUrl; dl.download = fileName; dl.innerHTML = ICON.down; dl.append($t('Görseli indir'));
     dl.addEventListener('click', () => trackEvent('share', { id, via: 'png' }));
   }
-  el('small', null, pop, id === 'land' ? 'Bağlantı oyunu açar.' : /[?&]challenge=/.test(url) ? 'Arkadaşın bağlantıyla aynı görevi uçar ve puanını geçmeye çalışır.' : 'Arkadaşın bağlantıyla aynı görevi uçar.');
+  el('small', null, pop, id === 'land' ? $t('Bağlantı oyunu açar.') : /[?&]challenge=/.test(url) ? $t('Arkadaşın bağlantıyla aynı görevi uçar ve puanını geçmeye çalışır.') : $t('Arkadaşın bağlantıyla aynı görevi uçar.'));
   // placement: above the anchor button (or centred)
   const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
   const pw = Math.min(320, innerWidth - 16);
@@ -218,14 +219,14 @@ function popover(h, { id, text, url, fileName, anchor }) {
   return 'menu';
 }
 
-const fmtInt = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const fmtInt = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 /** '5 günlük seri · Kıdemli pilot' (the local streak and the picked badge), or ''. */
 export function streakTag(today = istanbulDay()) {
   try {
     const s = readStreak(), v = streakView(s, today), b = pickedBadge(s);
-    return [v.current >= 2 ? `${v.current} günlük seri` : '', b ? b.title : ''].filter(Boolean).join(' · ');
+    return [v.current >= 2 ? $t`${v.current} günlük seri` : '', b ? b.title : ''].filter(Boolean).join(' · ');
   } catch { return ''; }
 }
 
@@ -234,13 +235,13 @@ export function missionShareData({ id, day, title, aircraft, ok, score, stars, t
   const url = ok && score >= 1 ? challengeUrl(missionLink(id, day), { id, day, score }) : missionLink(id, day);
   const ch = typeof location !== 'undefined' ? parseChallenge(location.search) : null;
   const beat = ch && ch.id === id && challengeOutcome(ch, { ok, score }) === 'beat';
-  const kicker = day ? `Günün görevi · ${aircraft}` : `Görev · ${aircraft}`;
-  const text = !ok ? `İrtifa'da "${title}" görevini denedim. Sen yapabilir misin?`
-    : beat ? `İrtifa'da "${title}" görevinde arkadaşımın ${fmtInt(ch.score)} puanını ${fmtInt(score)} puanla geçtim! Sıra sende: beni geçebilir misin?`
-      : `İrtifa'da "${title}" görevini ${stars} yıldızla bitirdim: ${fmtInt(score)} puan, ${fmtT(time)}. Beni geçebilir misin?`;
-  const lines = ok ? [['Süre', fmtT(time)], ['Uçak', aircraft]] : [['Uçak', aircraft]];
-  if (beat) lines.unshift(['Geçilen skor', fmtInt(ch.score)]);
-  return { url, kicker, text, big: ok ? fmtInt(score) : '—', bigSub: ok ? 'puan' : '', lines, beat };
+  const kicker = day ? $t`Günün görevi · ${aircraft}` : $t`Görev · ${aircraft}`;
+  const text = !ok ? $t`İrtifa'da "${title}" görevini denedim. Sen yapabilir misin?`
+    : beat ? $t`İrtifa'da "${title}" görevinde arkadaşımın ${fmtInt(ch.score)} puanını ${fmtInt(score)} puanla geçtim! Sıra sende: beni geçebilir misin?`
+      : $t`İrtifa'da "${title}" görevini ${stars} yıldızla bitirdim: ${fmtInt(score)} puan, ${fmtT(time)}. Beni geçebilir misin?`;
+  const lines = ok ? [[$t('Süre'), fmtT(time)], [$t('Uçak'), aircraft]] : [[$t('Uçak'), aircraft]];
+  if (beat) lines.unshift([$t('Geçilen skor'), fmtInt(ch.score)]);
+  return { url, kicker, text, big: ok ? fmtInt(score) : '—', bigSub: ok ? $t('puan') : '', lines, beat };
 }
 
 /** Prepared share of a mission result (see prepare). o = { id, day, title, aircraft, ok, score, stars, time, snapshot, map? } */
@@ -255,10 +256,10 @@ export function prepareMission(o) {
 export function prepareLanding(card, { aircraft = '', map = null } = {}) {
   const url = missionLink(null, null, map);
   const rw = card.runway ? card.runway.replace(/^K/, '') : '';
-  const text = `İrtifa'da ${aircraft ? `${aircraft} ile ` : ''}${rw ? `${rw} pistine ` : ''}"${card.label}" iniş: ${card.fpm} ft/dk, ${card.stars} yıldız. Sen daha yumuşak koyabilir misin?`;
-  const lines = [['Dikey hız', `${card.fpm} ft/dk`]];
-  if (card.cl != null) lines.push(['Merkez çizgisi', `${String(card.cl).replace('.', ',')} m`]);
-  if (card.tdz != null) lines.push(['Eşikten', `${card.tdz} m`]);
-  const canvas = renderCard({ kicker: `İniş · ${aircraft}${rw ? ` · ${rw}` : ''}`, title: card.label, stars: card.stars, big: `${card.points}`, bigSub: '/ 100', lines, link: url, subtitle: map && map.shareTitle, tag: streakTag() });
+  const text = $t`İrtifa'da ${aircraft ? $t`${aircraft} ile ` : ''}${rw ? $t`${rw} pistine ` : ''}"${card.label}" iniş: ${card.fpm} ft/dk, ${card.stars} yıldız. Sen daha yumuşak koyabilir misin?`;
+  const lines = [[$t('Dikey hız'), $t`${card.fpm} ft/dk`]];
+  if (card.cl != null) lines.push([$t('Merkez çizgisi'), `${String(card.cl).replace('.', DECIMAL)} m`]);
+  if (card.tdz != null) lines.push([$t('Eşikten'), `${card.tdz} m`]);
+  const canvas = renderCard({ kicker: $t`İniş · ${aircraft}${rw ? ` · ${rw}` : ''}`, title: card.label, stars: card.stars, big: `${card.points}`, bigSub: '/ 100', lines, link: url, subtitle: map && map.shareTitle, tag: streakTag() });
   return prepare({ id: 'land', text, url, canvas, fileName: 'gokyuzu-inis.png' });
 }

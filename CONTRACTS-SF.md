@@ -1,12 +1,12 @@
 # Gökyüzü SF: contracts for the San Francisco Bay flight simulator
 
 This is the **source of truth** for every agent. Read it fully before writing code. The old island game lives in
-`src/ada/` + `ada.html` (read-only reference; do not edit it). The new game is `index.html` → `src/app/main.js`.
+`src/ada/` + `ada.html` (read-only reference; do not edit it). The new game is `index.html` → `src/app/start.js` (the visitor's language) → `src/app/main.js`.
 
 Stack: browser, Three.js r186 (`import * as THREE from 'three'`, addons via `three/addons/...`), plain ES modules, no build
 step, import map in the HTML. Assets are produced offline by **Blender 5.2** scripts (headless) and Python pipelines and
 loaded as glTF (GLB), images and binary tiles. Target: 60 fps in Safari on an Apple M4 Max at 1440p–5K.
-Player-facing text is **Turkish**; code, identifiers and comments are English.
+Player-facing text is **Turkish in the source, inside `$t()`**, with its English in `src/i18n/en.js` (rules: the head of `src/i18n/index.js`); code, identifiers and comments are English.
 
 ## 1. Coordinates and units (everyone)
 
@@ -616,7 +616,8 @@ Players keep files in their browser cache, so every asset URL carries a content 
   { id: day unlocked }, pick (badge id | null) }`; `gokyuzu.seen` = the newest "Yenilikler" entry id seen
   (src/data/changelog.json); `gokyuzu.lbList` = `{ <board>: 'a' | 'm' }` (the list the latest result on a board went to:
   the "Elle / Destekli" switch opens there); `gokyuzu.install` = `{ shown, accepted?, installed?, app? }` (app: first page opened from the home screen) (ms; the suggestion waits 14 days after
-  `shown`); `gokyuzu.ffc(.<map>)` also keeps the daily landing per day (`daily-land@YYYYMMDD`, the last 14 days) and `as`=1
+  `shown`); `gokyuzu.lang` = `tr` | `en` (chosen in the settings), `gokyuzu.langSeen` (found from the country, asked again on each visit) and, in
+  sessionStorage, `gokyuzu.langVisit` (`?lang=`, for this tab) (src/i18n/language.js); `gokyuzu.ffc(.<map>)` also keeps the daily landing per day (`daily-land@YYYYMMDD`, the last 14 days) and `as`=1
   on a best set with assisted flight. The menu's handoff to free flight is in memory (`shared.retentionIntent`).
 - Report "Geri gelme özellikleri" (report_comeback): streak days by bucket and what finished them, badges, weekly views /
   starts / submissions, challenge links opened / beaten / sent back, the "Yenilikler" card, the home-screen suggestion by
@@ -626,7 +627,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
 
 The owner's rules: no visual/art work. Gameplay markers (rings, gates, pad outlines) and UI panels are allowed but kept plain
 and cheap (instanced, no new heavy assets). Everything must stay optimized: no per-frame allocations, lazy-loaded code
-(missions are their own chunk in the production bundle), touch/mobile and desktop both supported, Turkish player text.
+(missions are their own chunk in the production bundle), touch/mobile and desktop both supported, player text in both languages.
 
 - **Failures (flight models)**: `flight.failures` = `{ inject(kind, opts?), clear(kind?), active /* Map kind → opts */ }`
   and `flight.on('failure', { kind, on })`. Kinds: `engine` (`{ index }`, 0-based; fixed wing and UH-60), `engineAll`,
@@ -636,7 +637,7 @@ and cheap (instanced, no new heavy assets). Everything must stay optimized: no p
   Free flight can enable random failures (setting `failures: 'off'|'rare'|'realistic'`, default off).
 - **Landing score**: every touchdown emits `flight.on('touchdown', info)` (existing) and the missions/landing module computes
   a score card: vertical speed (ft/min), centreline offset (m), touchdown distance from the threshold (m), bank/crab, bounce,
-  runway yes/no → 0–3 stars and a Turkish rating. Telemetry: `land` gains `fpm`, `cl`, `tdz`, `st` (stars).
+  runway yes/no → 0–3 stars and a rating in words. Telemetry: `land` gains `fpm`, `cl`, `tdz`, `st` (stars).
 - **Missions**: `src/missions/**` defines missions as data + small objective functions (reach point, pass gate/ring, land on
   runway X with ≥ N stars, hover over pad, survive failure …) evaluated from the flight state; start via the menu tab
   "Görevler" or `?mission=<id>` (`&daily=YYYYMMDD` for the daily mission). Progress (stars, best scores) in localStorage.

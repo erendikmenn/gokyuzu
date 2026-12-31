@@ -8,6 +8,7 @@ import { greatCircle, localFrame } from './geo.js';
 import { SPEED_MPS } from './journey.js';
 import { createTrial } from './runway-trial.js';
 import { chooseStrip } from './runway.js';
+import { $t } from '../../i18n/index.js';
 
 const HZ = 60, MAX_RUNWAY_TICKS = 120 * HZ;
 const FINAL_M = 3100; // 1800 m to threshold plus estimated rollout
@@ -62,14 +63,14 @@ function plan(start, verticalSpeed, destination) {
 export function createContinuous(fields, mode = 'full', restore = null) {
   const [from, to] = Array.isArray(fields) ? fields : [];
   if (!validPoint(from) || !validPoint(to) || (from.id && from.id === to.id) ||
-      !['full', 'arrival'].includes(mode)) return { error: 'Geçerli iki farklı meydan ve uçuş modu seçin.' };
+      !['full', 'arrival'].includes(mode)) return { error: $t('Geçerli iki farklı meydan ve uçuş modu seçin.') };
   const landing = chooseStrip(to, spec);
-  if (!landing.strip) return { error: 'Varış pisti uygun değil. ' + landing.reason };
+  if (!landing.strip) return { error: $t`Varış pisti uygun değil. ${landing.reason}` };
   const destination = landing.strip;
   const departure = mode === 'full' ? chooseStrip(from, spec) : null;
-  if (departure && !departure.strip) return { error: 'Kalkış pisti uygun değil. ' + departure.reason };
+  if (departure && !departure.strip) return { error: $t`Kalkış pisti uygun değil. ${departure.reason}` };
   const reverse = greatCircle(destination.origin, departure?.strip.origin ?? from);
-  if (reverse.distanceM < (departure ? 12000 : 1)) return { error: 'Bu uçuş için meydanlar birbirine çok yakın.' };
+  if (reverse.distanceM < (departure ? 12000 : 1)) return { error: $t('Bu uçuş için meydanlar birbirine çok yakın.') };
 
   const state = { phase: '', point: null, arrived: false, result: '', touchdown: null,
     get metres(){return flown;}, get seconds(){return clock/HZ;},
@@ -100,7 +101,7 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     clock = start+local.ticks;
     state.arrived = true;
     state.result = result;
-    state.phase = result === 'İniş tamamlandı' ? 'complete' : 'failed';
+    state.phase = result === $t('İniş tamamlandı') ? 'complete' : 'failed';
     if (state.phase === 'complete') state.remainingM = 0;
   }
   if (departure) {
@@ -108,13 +109,13 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     // Budget for the approach turns even on short sectors. This estimate
     // uses the initial runway heading and V2, never a pre-run of the FDM.
     const estimate = plan({ ...state.point, altitudeM: state.strip.elevation + 35, speedMps: spec.v2 }, 0, destination);
-    if (!estimate) return { error: 'Bu rota için yaklaşma planı oluşturulamadı.' };
+    if (!estimate) return { error: $t('Bu rota için yaklaşma planı oluşturulamadı.') };
     state.distanceM = estimate.airborneM + FINAL_M;
   } else {
     const entry = project(destination.origin, reverse.at(0).headingDeg * DEG, INBOUND_M);
     arrival = createArrival({ ...greatCircle(entry, destination.origin).at(0),
       altitudeM: CRUISE_M, speedMps: SPEED_MPS }, destination);
-    if (!arrival) return { error: 'Bu pist için yaklaşma rotası oluşturulamadı.' };
+    if (!arrival) return { error: $t('Bu pist için yaklaşma rotası oluşturulamadı.') };
     finalAt = arrival.distanceM;
     state.distanceM = finalAt + FINAL_M;
     beginDescent();
@@ -133,8 +134,8 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     state.touchdown = local.trial.touchdown;
     const result = local.trial.result;
     if (!result && local.ticks < MAX_RUNWAY_TICKS) return false;
-    if (final || result !== 'Kalkış tamamlandı') {
-      finish(result || 'Pist denemesi zaman aşımına uğradı.');
+    if (final || result !== $t('Kalkış tamamlandı')) {
+      finish(result || $t('Pist denemesi zaman aşımına uğradı.'));
       return false;
     }
     start += local.ticks;
@@ -142,7 +143,7 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     const route = plan(state.point, local.flight.verticalSpeed, destination);
     if (!route) {
       start-=local.ticks;
-      finish('Yaklaşma rotası oluşturulamadı.');
+      finish($t('Yaklaşma rotası oluşturulamadı.'));
       return false;
     }
     // The exact turn and descent lengths become known only after liftoff.
@@ -195,7 +196,7 @@ export function createContinuous(fields, mode = 'full', restore = null) {
     return state.arrived ? null : { v: 1, mode, from: from.id, to: to.id, ticks: clock };
   }
   if (restore !== null) {
-    const invalid = { error: 'Uçuş kaydı geçersiz.' };
+    const invalid = { error: $t('Uçuş kaydı geçersiz.') };
     if (restore.v !== 1 || restore.mode !== mode || restore.from !== from.id || restore.to !== to.id ||
         !Number.isFinite(restore.ticks) || restore.ticks < 0 || restore.ticks > 86400 * HZ) return invalid;
     advance(restore.ticks);

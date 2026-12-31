@@ -8,10 +8,11 @@ import { createWinch, createBoarding, HOIST, WALK } from './winch.js';
 import { TANK } from './water.js';
 import { REACH } from './bucket.js';
 import { underRotor } from './way.js';
+import { $t, DECIMAL } from '../../../i18n/index.js';
 
 export const CONTROLLED = 0.45;   // the fire counts as under control when this share of it (or less) still burns
 const litres = (v) => fmtInt(Math.round(v / 50) * 50);
-const pct = (v) => `%${Math.round(v * 100)}`;
+const pct = (v) => $t`%${Math.round(v * 100)}`;
 
 /** def: { x, y, z, r, hmin, hmax, maxKt, aim } : the bucket dipped into the water, in a low hover (no slack over the band: higher it hangs in the air) */
 class Fill extends Objective {
@@ -26,7 +27,7 @@ class Fill extends Objective {
     if (R.controlled) { this.done(0); return; }
     const c = hoverCheck(this.def, s), wet = c.ok && R.overWater ? clamp((REACH - c.hgt) / 0.6, 0, 1) : 0;
     // (he waits over the water with the bucket in the air: said after four seconds, then every fifteen)
-    if (c.hi && !c.far && !c.fast && s.vs > -0.4) { if ((this.high += s.dt) > 4) { this.high = -11; this.say('Alçal: kova suya değmiyor'); } } else if (!c.hi) this.high = 0;
+    if (c.hi && !c.far && !c.fast && s.vs > -0.4) { if ((this.high += s.dt) > 4) { this.high = -11; this.say($t('Alçal: kova suya değmiyor')); } } else if (!c.hi) this.high = 0;
     k.fill(s.dt, wet);
     R.pumping = wet > 0 ? k.pump : 0;
     if (c.h < this.def.r * 2) this.t += s.dt;
@@ -36,8 +37,8 @@ class Fill extends Objective {
       R.dropped = null;
       const ideal = TANK.litres / TANK.rate + TANK.spin, pts = Math.round(200 * band(this.t - ideal, 5, 45));
       R.pumping = 0;
-      this.parts = [['Su alma', `${Math.round(this.t)} sn`, pts]];
-      this.say('Kova dolu: yavaşça yüksel, ateşe dön');
+      this.parts = [[$t('Su alma'), $t`${Math.round(this.t)} sn`, pts]];
+      this.say($t('Kova dolu: yavaşça yüksel, ateşe dön'));
       this.done(pts);
     }
   }
@@ -59,10 +60,10 @@ class Drop extends Objective {
     if (!R.dropped || !R.dropped.landed) return;                        // (all of it has come down)
     this.hit = R.dropped.gone; this.byHand = R.dropped.byHand; R.dropped = null;
     const left = R.fire.strength, pts = Math.round(350 * clamp(this.hit / 0.5, 0, 1)) + (this.byHand && this.hit > 0.2 ? 50 : 0);
-    this.parts = [[this.byHand ? 'Atış (sen bıraktın)' : 'Atış', `${pct(this.hit)} söndü`, pts]];
-    if (left <= CONTROLLED) { R.controlled = true; this.parts.push(['Yangın', `toplam ${pct(Math.max(0, 1 - left))}`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); R.play('job-done'); this.say('Yangın kontrol altında!'); this.done(pts + this.parts[1][2]); return; }
-    if (this.def.last) { this.fail(left > 1 ? 'Yangın büyüdü, ekipler devralıyor' : `Kalan ateş ${pct(left)}: yer ekipleri devralıyor`); return; }
-    this.say(this.hit > 0.12 ? `Güzel atış! Kalan ateş ${pct(left)}: su al` : this.hit > 0.03 ? `Kalan ateş ${pct(left)}: yeniden su al` : 'Su ateşi ıskaladı: yeniden su al');
+    this.parts = [[this.byHand ? $t('Atış (sen bıraktın)') : $t('Atış'), $t`${pct(this.hit)} söndü`, pts]];
+    if (left <= CONTROLLED) { R.controlled = true; this.parts.push([$t('Yangın'), $t`toplam ${pct(Math.max(0, 1 - left))}`, Math.round(400 * band(left, 0.1, CONTROLLED + 0.15))]); R.play('job-done'); this.say($t('Yangın kontrol altında!')); this.done(pts + this.parts[1][2]); return; }
+    if (this.def.last) { this.fail(left > 1 ? $t('Yangın büyüdü, ekipler devralıyor') : $t`Kalan ateş ${pct(left)}: yer ekipleri devralıyor`); return; }
+    this.say(this.hit > 0.12 ? $t`Güzel atış! Kalan ateş ${pct(left)}: su al` : this.hit > 0.03 ? $t`Kalan ateş ${pct(left)}: yeniden su al` : $t('Su ateşi ıskaladı: yeniden su al'));
     this.done(pts);
   }
 }
@@ -79,12 +80,12 @@ class Find extends Objective {
     this.t += s.dt;
     let off = (Math.atan2(dx, -dz) / DEG - s.hdg) % 360; if (off > 180) off -= 360; else if (off < -180) off += 360;
     // (half a minute over the place and he has not turned to the smoke: the one at the door says where it is)
-    if (Math.hypot(d.x - s.x, d.z - s.z) < d.r && (this.near += s.dt) > 25) { this.near = 7; this.say(`Mürettebat: duman ${Math.abs(off) < 25 ? 'önünde' : Math.abs(off) > 150 ? 'arkanda' : off > 0 ? 'sağında' : 'solunda'}`); }
+    if (Math.hypot(d.x - s.x, d.z - s.z) < d.r && (this.near += s.dt) > 25) { this.near = 7; this.say($t`Mürettebat: duman ${Math.abs(off) < 25 ? $t('önünde') : Math.abs(off) > 150 ? $t('arkanda') : off > 0 ? $t('sağında') : $t('solunda')}`); }
     off = Math.abs(off);
     this.seen = L < d.spot * 0.4 || (L < d.spot && off < 50) ? this.seen + s.dt : 0;
     if (this.seen < 0.8) return;
     const pts = Math.round(200 * band(this.t, 60, 180));
-    this.parts = [['Arama', `${Math.round(this.t)} sn`, pts]];
+    this.parts = [[$t('Arama'), $t`${Math.round(this.t)} sn`, pts]];
     this.say(d.found);
     this.done(pts);
   }
@@ -107,26 +108,26 @@ class Hoist extends Objective {
     if (c.ok) { this.sum += c.h * s.dt; this.n += s.dt; }
     if (w.state !== 'idle') this.t += s.dt;
     const d = this.def, had = w.state; w.update(s.dt, c.ok, s.y + HOIST.y, c.h > d.r * 2 + 8 || c.hgt > d.hmax + 22, s.gs > 5.15);
-    if (w.state === 'up' && s.gs > 5.15) { if ((this.swing -= s.dt) <= 0) { this.swing = 5; this.say('Yavaşla: halat sallanıyor'); } } else this.swing = 0;
+    if (w.state === 'up' && s.gs > 5.15) { if ((this.swing -= s.dt) <= 0) { this.swing = 5; this.say($t('Yavaşla: halat sallanıyor')); } } else this.swing = 0;
     // (once: slow and near it with the wind from the side)
     if (R && this.wind >= 0 && R.wind.speed > 2.5 && c.h < 45 && s.gs < 6 && !s.onGround && (this.wind += s.dt) > 2.5) {
       let a = (Math.atan2(-R.wind.x, R.wind.z) / DEG - s.hdg) % 360; if (a > 180) a -= 360; else if (a < -180) a += 360;
-      if (Math.abs(a) > 60) { this.wind = -1; this.say(`Burnunu rüzgâra ver: ${a > 0 ? 'sağa' : 'sola'} dön`); } else this.wind = 0;
+      if (Math.abs(a) > 60) { this.wind = -1; this.say($t`Burnunu rüzgâra ver: ${a > 0 ? $t('sağa') : $t('sola')} dön`); } else this.wind = 0;
     }
-    if (w.state === 'back' && had !== 'back') this.say('Uzaklaştın, vinç toplanıyor: yeniden üstüne gel');
+    if (w.state === 'back' && had !== 'back') this.say($t('Uzaklaştın, vinç toplanıyor: yeniden üstüne gel'));
     const m = Math.max(0, Math.round(w.state === 'down' ? w.need - w.len : w.len));
     if (w.state === this.said && m === this.saidM) { if (w.state !== 'in') return; } this.said = w.state; this.saidM = m;   // (a new text only when it changes)
-    const word = w.state === 'idle' ? '' : w.state === 'down' ? `İniyor · ${m} m` : w.state === 'back' ? 'Vinç toplanıyor' : w.state === 'work' ? 'Hazırlıyor' : w.state === 'up' ? `Çekiliyor · ${m} m` : 'İçeride';
+    const word = w.state === 'idle' ? '' : w.state === 'down' ? $t`İniyor · ${m} m` : w.state === 'back' ? $t('Vinç toplanıyor') : w.state === 'work' ? $t('Hazırlıyor') : w.state === 'up' ? $t`Çekiliyor · ${m} m` : $t('İçeride');
     if (word !== this.word) { this.word = word; this.progress = word; }
     if (w.state === 'in') {
       const avg = this.n > 0 ? this.sum / this.n : this.def.r, a = Math.round(300 * band(avg, 1.5, this.def.r)), b = Math.round(200 * band(this.t, this.def.goodT ?? 40, (this.def.goodT ?? 40) * 2.2));
-      this.parts = [['Askıda durma', `ortalama ${avg.toFixed(1).replace('.', ',')} m sapma`, a], ['Vinç', `${Math.round(this.t)} sn`, b]];
+      this.parts = [[$t('Askıda durma'), $t`ortalama ${avg.toFixed(1).replace('.', DECIMAL)} m sapma`, a], [$t('Vinç'), $t`${Math.round(this.t)} sn`, b]];
       if (R) R.take(1);
-      this.say(this.def.inMsg || 'İçeride! Dönüşe geç');
+      this.say(this.def.inMsg || $t('İçeride! Dönüşe geç'));
       this.done(a + b);
     }
   }
-  onLanding() { if (this.winch.state === 'idle') this.say('Buraya inme: üstünde asılı dur, vinçle alacağız'); }
+  onLanding() { if (this.winch.state === 'idle') this.say($t('Buraya inme: üstünde asılı dur, vinçle alacağız')); }
 }
 
 /** def: { x, y, z, r, dist, speed, load, inMsg, fetch?, man?: { x, z } } : land near them; they come aboard. With `fetch` two of the crew go for
@@ -147,8 +148,8 @@ class Board extends Objective {
   }
   onLanding(card, td) {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z); this.last = card;
-    if (dist > d.r) { this.near = false; this.say(`${fmtInt(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
-    if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
+    if (dist > d.r) { this.near = false; this.say($t`${fmtInt(dist)}\u00a0m uzağa indin: kalk, işarete yaklaş`); return; }
+    if (card.stars < 1) { this.fail($t`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     this.close = false;
     if (!this.card || card.points < this.card.points) this.card = card;     // (a hop costs what the worst touchdown cost)
     this.near = true; this.off = dist;
@@ -162,18 +163,18 @@ class Board extends Objective {
     if (this.close && !s.onGround) this.flown = true;
     this.still = !this.near && b.state === 'wait' && s.onGround && s.gs < 1.5 && off < this.def.r && !(this.close && under) ? this.still + s.dt : 0;
     if (this.last && this.still > (this.close && !this.flown ? 1 : 4)) { this.card = this.card || this.last; this.close = false; this.near = true; this.off = off; }
-    if (this.near && under) { this.near = false; this.close = true; this.flown = false; this.still = 0; this.say('Pervane onun üstünde: kalk, biraz açığa in'); }
+    if (this.near && under) { this.near = false; this.close = true; this.flown = false; this.still = 0; this.say($t('Pervane onun üstünde: kalk, biraz açığa in')); }
     const again = this.close && this.flown && s.onGround && !under && off < this.def.r, down = this.near && s.onGround && s.gs < 1.5 && off < this.def.r + 6;
     b.update(s.dt, down, R && R.wayToDoor ? R.wayToDoor : undefined);
     this.stay = s.onGround && b.state !== 'in' && off < this.def.r + (this.near ? 6 : 0) && (!this.close || again);   // (from the touch of the wheels no "take off" beside it: src/ui/assist-hud.js)
-    const word = b.state === 'wait' ? !this.close || again ? '' : !s.onGround ? 'Biraz açığa in' : under || off < this.def.r ? 'Çok yakın: kalk' : 'Uzaktasın: kalk' : b.state === 'go' ? 'Kurtarıcılar gidiyor' : b.state === 'pick' ? 'Sedyeye alıyorlar' : b.state === 'come' ? (down ? this.def.comeText || 'Yerde kal' : 'Yerde kal') : b.state === 'load' ? (this.def.comeText ? 'Sedye içeri alınıyor' : 'Biniyor') : 'İçeride';
+    const word = b.state === 'wait' ? !this.close || again ? '' : !s.onGround ? $t('Biraz açığa in') : under || off < this.def.r ? $t('Çok yakın: kalk') : $t('Uzaktasın: kalk') : b.state === 'go' ? $t('Kurtarıcılar gidiyor') : b.state === 'pick' ? $t('Sedyeye alıyorlar') : b.state === 'come' ? (down ? this.def.comeText || $t('Yerde kal') : $t('Yerde kal')) : b.state === 'load' ? (this.def.comeText ? $t('Sedye içeri alınıyor') : $t('Biniyor')) : $t('İçeride');
     if (word !== this.word) { this.word = word; this.progress = word; }
-    if ((b.state === 'come' || b.state === 'go') && this.told !== b.state) { this.told = b.state; this.say(`${b.state === 'go' ? 'Kurtarıcılar sedyeyle gidiyor' : this.def.comeText || 'Geliyorlar'}: yerde kal`); }
+    if ((b.state === 'come' || b.state === 'go') && this.told !== b.state) { this.told = b.state; this.say($t`${b.state === 'go' ? $t('Kurtarıcılar sedyeyle gidiyor') : this.def.comeText || $t('Geliyorlar')}: yerde kal`); }
     if (b.state === 'in') {
       const sc = this.env.score || {}, c = this.card, pl = Math.round((sc.landing ?? 3) * c.points), pa = Math.round(200 * band(this.off, 4, this.def.r));
       if (R) R.take(this.def.people ?? 1);
-      this.parts = [[this.def.landText || 'Yanına iniş', `${c.label} · ${c.points}/100`, pl], ['Yakınlık', `${this.off.toFixed(0)} m`, pa]];
-      this.say(this.def.inMsg || 'İçeride! Kalk');
+      this.parts = [[this.def.landText || $t('Yanına iniş'), `${c.label} · ${c.points}/100`, pl], [$t('Yakınlık'), `${this.off.toFixed(0)} m`, pa]];
+      this.say(this.def.inMsg || $t('İçeride! Kalk'));
       this.done(pl + pa);
     }
   }

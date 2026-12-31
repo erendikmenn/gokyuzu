@@ -19,6 +19,7 @@ import { runwaySuitability } from '../world-airports/index.js';
 import { RAD, validPoint } from '../world-airports/geo.js';
 import { airportById, nearbyFields, precise } from './catalog.js';
 import { localFrame } from './geo.js';
+import { $t, tr } from '../../i18n/index.js';
 
 const DEFAULT = 'LTFM';
 const degrees = radians => (radians / RAD + 360) % 360;
@@ -43,7 +44,7 @@ function nativeRunway(r, utm, airportElevation, icao) {
 
 function starts(field, data, utm, views, freeFlight) {
   const [{ icao, name, elevation, runways }] = data.airports;
-  const orbit={ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
+  const orbit={ id: 'WORLD-AIR-' + field.id, name: $t('Havada · ') + name,
     x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true };
   if (!runways.length) return [orbit];
 
@@ -56,29 +57,29 @@ function starts(field, data, utm, views, freeFlight) {
     // Reuse the exact local threshold offset only for a matching runway.
     const start = regional.find(s => !s.airborne && s.id === icao + '-' + e.ident) ||
       { heading, x: e.x + Math.sin(heading) * inset, z: e.z - Math.cos(heading) * inset };
-    out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + ' · Pist ' + e.ident + ' (' + Math.round(r.length) + ' m)',
+    out.push({ id: 'WORLD-' + field.id + '-' + e.ident, name: name + $t(' · Pist ') + e.ident + ' (' + Math.round(r.length) + ' m)',
       airport: icao, runwayEnd: e.ident, heading: start.heading, x: start.x, z: start.z });
   }
   if(!plannedDeparture(data.airports[0],'a350'))out.push(orbit);
   const gate=worldGate(data.airports[0],utm);
-  if (gate) out.push({id:'WORLD-GATE-'+field.id,name:name+' · '+gate.label+' (Parkta başla)',
+  if (gate) out.push({id:'WORLD-GATE-'+field.id,name:$t`${name} · ${tr(gate.label)} (Parkta başla)`,
     airport:icao,gate:true,x:gate.x,z:gate.z,heading:gate.heading});
   const city = new Map([
     ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
-    ['LFPG', ['Paris · Eyfel Kulesi',48.841,2.266,67,670]],
-    ['LFPO', ['Paris · Eyfel Kulesi',48.841,2.266,67,670]],
-    ['EGLL', ['Londra · Thames',51.504,-.143,90,680]],
+    ['LFPG', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
+    ['LFPO', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
+    ['EGLL', [$t('Londra · Thames'),51.504,-.143,90,680]],
     ['RJTT', ['Tokyo · Minato',35.645,139.733,36,780]],
     ['OMDB', ['Dubai · Downtown',25.184,55.263,37,1060]],
-    ['YSSY', ['Sydney · Liman',-33.867,151.197,54,690]],
+    ['YSSY', [$t('Sydney · Liman'),-33.867,151.197,54,690]],
     ['LTAI', ['Antalya · Kaleiçi',36.88,30.688,45,680]],
     ['LTAC', ['Ankara · Kızılay',39.922,32.847,52,1780]],
-    ['LTBJ', ['İzmir · Körfez',38.42,27.118,60,630]],
+    ['LTBJ', [$t('İzmir · Körfez'),38.42,27.118,60,630]],
     ['LTBS', ['Ölüdeniz · Belcekız',36.541,29.103,45,1020]],
   ]).get(icao);
   if (city) {
     const [label,lat,lon,deg,altitude]=city, [x,north]=utm.fwd(lon,lat);
-    out.push({id:'WORLD-CITY-'+field.id, name:'Havada · '+label, airborne:true,
+    out.push({id:'WORLD-CITY-'+field.id, name:$t('Havada · ')+label, airborne:true,
       x,z:-north,heading:deg*RAD-gridRotation(utm,lon,lat),altitude});
   }
   for (const view of regional) if (view.airborne && !view.final) out.push(view);
@@ -94,10 +95,10 @@ function starts(field, data, utm, views, freeFlight) {
     if (e !== ends[0] && !match) continue;
     const pose = match ? local : { heading: e.course, x, z,
       altitude: e.elevation + Math.hypot(e.aimX - x, e.aimZ - z) * e.gsTan };
-    const label = match ? (field.iata || icao) + ' ' + e.ident + ' son yaklaşma (özgün)' :
-      name + ' ' + e.ident + ' son yaklaşma';
+    const label = match ? $t`${field.iata || icao} ${e.ident} son yaklaşma (özgün)` :
+      $t`${name} ${e.ident} son yaklaşma`;
     out.push({ ...pose, id: 'WORLD-FINAL-' + field.id + (e === ends[0] ? '' : '-' + e.ident),
-      name: 'Havada · ' + label, airborne: true, final: true, runwayEnd: e.ident,
+      name: $t('Havada · ') + label, airborne: true, final: true, runwayEnd: e.ident,
       finalAxis:{dx:e.dx,dz:e.dz,slope:e.gsTan} });
   }
   return out;
@@ -126,7 +127,7 @@ export function airportRecord(record,utm) {
 
 export function worldAnchor(record,arrival=null,views=null) {
   for(const r of arrival?[record,arrival]:[record]) {
-    if (!validPoint(r) || !validId(r.id) || !Array.isArray(r.runways)) throw new Error('Geçersiz meydan');
+    if (!validPoint(r) || !validId(r.id) || !Array.isArray(r.runways)) throw new Error($t('Geçersiz meydan'));
   }
   const { lat, lon } = record, origin = { lat, lon };
   const utm=arrival?routeProjection(record,arrival):freeGrid(origin);
@@ -147,11 +148,11 @@ export function worldAnchor(record,arrival=null,views=null) {
   const spawns=starts(field,{airports:[airport]},utm,views,!arrival);
   if (arrival) {
     const dest=airportRecord(arrival,utm);
-    if (dest.airport.icao===airport.icao || !landingEnds({airports:[dest.airport]}).length) throw new Error('İniş pisti bulunamadı');
+    if (dest.airport.icao===airport.icao || !landingEnds({airports:[dest.airport]}).length) throw new Error($t('İniş pisti bulunamadı'));
     fields.push(dest.field); runways.airports.push(dest.airport);
   }
   const {x,z}=runways.airports.at(-1).center, pad=125000;
-  const region={id:'world',name:'Dünya',origin,originUTM:[0,0],local:{
+  const region={id:'world',name:$t('Dünya'),origin,originUTM:[0,0],local:{
     minX:Math.min(x,0)-pad,maxX:Math.max(x,0)+pad,minZ:Math.min(z,0)-pad,maxZ:Math.max(z,0)+pad}};
   const planned=arrival && new URLSearchParams(globalThis.location?.search).get('groundOps')!=='0';
   const preferred=a=>(a.id==='uh60' && spawns.find(s=>s.hover)?.id) ||
@@ -197,8 +198,8 @@ function install(map, hooks, anchor) {
     }
     return drawTowns;
   }
-  Object.assign(map, anchor, { chartTowns, module: { utm, activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
-    creditsLine: 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · Microsoft Global ML Building Footprints (CDLA-Permissive-2.0) · © ESA WorldCover project 2021 · Copernicus Sentinel-2 (2020, 2021) ve DEM · OurAirports · SWISSIMAGE © swisstopo · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara, göller ve yerleşimler) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
+  Object.assign(map, anchor, { chartTowns, module: { utm, activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, startRoute:startWorldRoute }, title: $t('Dünya · Deneysel'), routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
+    creditsLine: $t('USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · Microsoft Global ML Building Footprints (CDLA-Permissive-2.0) · © ESA WorldCover project 2021 · Copernicus Sentinel-2 (2020, 2021) ve DEM · OurAirports · SWISSIMAGE © swisstopo · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara, göller ve yerleşimler) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md'),
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
 
@@ -229,7 +230,7 @@ export async function selectSavedFields(map, store, options = {}) {
 async function prepare() {
   // The data bootstrap ships only with the staged game. Keep normal builds independent of it.
   const { prepareWorldData } = await loadCode(() => import('./game-data.js').catch(cause => {
-    throw new TypeError('Dünya verisi modülü yüklenemedi. ' + cause.message, { cause });
+    throw new TypeError($t`Dünya verisi modülü yüklenemedi. ${cause.message}`, { cause });
   }));
   await prepareWorldData();
 }
@@ -255,7 +256,7 @@ export function worldMapLoader(map, hooks, onChange, loader) {
   async function choose(id, to, signal, accept) {
     async function lookup(code) {
       const field = validId(code) && await airportById(code, { signal, alias: !accept });
-      if (!field) throw new Error('Meydan bulunamadı');
+      if (!field) throw new Error($t('Meydan bulunamadı'));
       return field;
     }
     try {
@@ -319,7 +320,7 @@ export function worldMapLoader(map, hooks, onChange, loader) {
   }
 
   function checkOwner(store) {
-    if (!store.current()) throw new Error('Kayıt başka bir sekmede değişti. Yeniden dene.');
+    if (!store.current()) throw new Error($t('Kayıt başka bir sekmede değişti. Yeniden dene.'));
   }
 
   async function fromSave(store, request, deadlines) {
@@ -332,7 +333,7 @@ export function worldMapLoader(map, hooks, onChange, loader) {
       });
       checkOwner(store);
       request.signal.throwIfAborted();
-      if (!save) throw new Error('Kayıtlı uçuşun meydanları yüklenemedi. Kayıtlar korundu.', { cause });
+      if (!save) throw new Error($t('Kayıtlı uçuşun meydanları yüklenemedi. Kayıtlar korundu.'), { cause });
       return save;
     } finally {
       globalThis.window?.removeEventListener?.('storage', changed);

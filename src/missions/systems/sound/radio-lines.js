@@ -15,6 +15,7 @@
 //                  where a speaker breathes; 'a|b' one or the other, a more often; '?' at the end: not every time
 //           ref    the same where a referee counts (the exercise): there the other side talks as well · late  { who: keep } for one speaker
 //   TEASE   what is only teasing: nobody does it twice running, never over a warning, and only in the exercise
+import { $t } from '../../../i18n/index.js';
 /** false: nobody has spoken them yet, the radio only writes. */
 export const RECORDED = true;
 export const SPEAKERS = { lider: 'Lider', iki: 'Sen', uc: 'Üç', dort: 'Dört', bhm: 'BHM', kule: 'Kule', hakem: 'Hakem', f4: 'Keşif', kirmizi: 'Kızıl Bir' };
@@ -264,9 +265,9 @@ export const HEIGHTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 2
 const pad = (n) => String(n).padStart(3, '0');
 const nearest = (list, v) => list.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 const NUMBERS = {
-  yon: { list: BEARINGS, say: (n) => `İstikamet ${[...pad(n)].map((c) => ONES[c]).join(' ')},`, show: (n) => `İstikamet ${pad(n)},` },
-  mil: { list: MILES, say: (n) => `${words(n)} mil,`, show: (n) => `${n} mil (${Math.round(n * 1.852)} km),` },
-  irtifa: { list: HEIGHTS, say: (n) => `irtifa ${n === 1 ? '' : `${words(n)} `}bin.`, show: (n) => `irtifa ${n}.000 ft.` },
+  yon: { list: BEARINGS, say: (n) => `İstikamet ${[...pad(n)].map((c) => ONES[c]).join(' ')},`, show: (n) => $t`İstikamet ${pad(n)},` },
+  mil: { list: MILES, say: (n) => `${words(n)} mil,`, show: (n) => $t`${n} mil (${Math.round(n * 1.852)} km),` },
+  irtifa: { list: HEIGHTS, say: (n) => `irtifa ${n === 1 ? '' : `${words(n)} `}bin.`, show: (n) => $t`irtifa ${n}.000 ft.` },
 };
 /** The take of a number: { file, text }; null when there is no number. */
 function number(kind, v) {

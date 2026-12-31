@@ -15,6 +15,7 @@ import { createTank, createFootprint, landing, fallTime, TANK } from './water.js
 import { createBucket, REACH, BUCKET } from './bucket.js';
 import { createCrewHover } from './crew.js';
 import { objectives, objectiveMax } from './objectives.js';
+import { $t } from '../../../i18n/index.js';
 
 export { objectives, objectiveMax };
 const PASS = 34;              // m over the ground: the height the rings lead to (the bucket hangs 7 m lower; the pines are 15-18 m tall)
@@ -44,9 +45,9 @@ export function create(o) {
   const swell = P();
 
   const key = (a) => keySet(o.input && o.input.gamepadConnected ? 'pad' : 'kb', 'helicopter').label(a);
-  crew.onOffer = () => say(o.touch ? '"Askıda tut"a bas: mürettebat seni üstüne getirir' : `"Askıda tut"a bas (${key('autopilot')}): mürettebat seni üstüne getirir`, 'info');
-  crew.onEngage = () => say(o.touch ? '"Askıda tut" açık: mürettebat ince ayar yapıyor' : `"Askıda tut" açık (${key('autopilot')}): mürettebat ince ayar yapıyor`, 'info');
-  crew.onRelease = () => say('"Askıda tut" kapalı: uçuş sende', 'info');
+  crew.onOffer = () => say(o.touch ? $t('"Askıda tut"a bas: mürettebat seni üstüne getirir') : $t`"Askıda tut"a bas (${key('autopilot')}): mürettebat seni üstüne getirir`, 'info');
+  crew.onEngage = () => say(o.touch ? $t('"Askıda tut" açık: mürettebat ince ayar yapıyor') : $t`"Askıda tut" açık (${key('autopilot')}): mürettebat ince ayar yapıyor`, 'info');
+  crew.onRelease = () => say($t('"Askıda tut" kapalı: uçuş sende'), 'info');
 
   const sys = {
     fire, tank, bucket, wind, run, rings, rdir, packets, crew,
@@ -130,7 +131,7 @@ export function create(o) {
     bucket.update(dt, sys.overWater ? agl : null, vx, vz, (vx - ovx) / dt, (vz - ovz) / dt, tank.litres); ovx = vx; ovz = vz;
     if (dropNow && !tank.dropping) {
       if (!aimed) { aimed = true; out = false; ring = 0; runT = 6; lineUp(s); } else if ((runT -= dt) <= 0) { runT = 6; if (!ring) lineUp(); }
-      if (!told && ring === 1) { told = true; say(o.touch ? 'Hat boyunca geç: SU BIRAK\'a bas' : `Hat boyunca geç: suyu ${key('gear')} bırakır`, 'info'); }
+      if (!told && ring === 1) { told = true; say(o.touch ? $t('Hat boyunca geç: SU BIRAK\'a bas') : $t`Hat boyunca geç: suyu ${key('gear')} bırakır`, 'info'); }
       let along = (s.x - rings[1].x) * rdir.x + (s.z - rings[1].z) * rdir.z; const L = Math.hypot(rings[2].x - rings[1].x, rings[2].z - rings[1].z), side = Math.abs((s.x - rings[1].x) * rdir.z - (s.z - rings[1].z) * rdir.x);
       if (along > L + 30 && ring === 2) { left = !left; lineUp(); along = L - along; out = true; }      // past it with the water: on to the far ring, turn there, back
       if (out) { ring = 0; if (along < -LINE_UP + 40) { out = false; ring = 1; } } else ring = along > -10 && side < 90 ? 2 : along > -LINE_UP + 60 && side < 220 ? 1 : ring === 2 ? 1 : ring;
@@ -141,7 +142,7 @@ export function create(o) {
       const need = passes >= 2 ? 0.14 : passes ? 0.26 : 0.38;
       if (now > best) best = now;
       if (now > 0.05) { seen += dt; gap = 0; } else if (seen > 0 && (gap += dt) > 2.5) {
-        if (best < need * could) { passes++; say(best < 0.12 * could ? 'Işıklı halkalardan geç: ateş hattı boyunca' : 'Su boşa gider: hat boyunca, alçak ve yavaş geç', 'info'); }
+        if (best < need * could) { passes++; say(best < 0.12 * could ? $t('Işıklı halkalardan geç: ateş hattı boyunca') : $t('Su boşa gider: hat boyunca, alçak ve yavaş geç'), 'info'); }
         seen = 0; best = 0; gap = 0;
       }
       const ripe = best > need * could && now < best * 0.985 && now > 0.4 * best;
@@ -157,7 +158,7 @@ export function create(o) {
     for (const p of packets) if (p.on && (p.t -= dt) <= 0) { p.on = false; fire.splash(p.x, p.z, p.sig, p.l); if (view) view.steam(p); }
     if (sys.dropped && sys.dropped.landed == null && !tank.dropping && !packets.some(flying)) { sys.dropped.landed = true; sys.dropped.gone = Math.max(0, before - fire.strength); play('fire-hiss', run.mid, 1); }
     fanT -= dt;
-    if (fire.fan(s.x, s.z, agl, s.gs, dt) && fanT <= 0) { fanT = 12; say('Rotor rüzgârı alevi körüklüyor: daha hızlı ya da yüksek geç', 'warn'); }
+    if (fire.fan(s.x, s.z, agl, s.gs, dt) && fanT <= 0) { fanT = 12; say($t('Rotor rüzgârı alevi körüklüyor: daha hızlı ya da yüksek geç'), 'warn'); }
   }
   let carried = 0, clock = 0, ovx = 0, ovz = 0;
   const flying = (p) => p.on;
@@ -172,7 +173,7 @@ export function create(o) {
     const T = tank.open(s.gs); if (!T) return;
     before = fire.strength; packT = 0; carried = 0; best = 0; seen = 0; gap = 0; passes = 0;
     sys.dropped = { T, fall: fallTime(h), byHand, gone: 0, landed: null };
-    play('tank-drop'); say(byHand ? 'Su bırakıldı!' : 'Mürettebat suyu bıraktı!', 'go');
+    play('tank-drop'); say(byHand ? $t('Su bırakıldı!') : $t('Mürettebat suyu bıraktı!'), 'go');
   }
 
   function sounds(dt, s, cur) {
