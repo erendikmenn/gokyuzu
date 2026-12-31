@@ -299,7 +299,7 @@ for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2
   [53.8677,10.6848,60,'germany_klinker'],[51.3393,12.3727,60,'germany_sandstone'],[52.0121,4.3602,60,'netherlands_school'],[51.053,3.7273,60,'belgium_civic'],[49.7476,13.3774,60,'czechia_civic'],
   // Votive Church, opera of Budapest, Gdańsk, Aarhus, Storkyrkan, cathedral of Helsinki,
   // a tower of Stalin's Moscow, St Peter in Riga.
-  [48.2154,16.3593,60,'austria_ring'],[47.5029,19.0583,50,'hungary_stone'],[54.3498,18.6532,60,'poland_brick'],[56.157,10.21,60,'denmark_blocks'],[59.3258,18.0704,60,'scandinavia_granite'],[60.1704,24.9522,55,'scandinavia_granite'],[55.7471,37.6428,110,'russia_stone'],[56.9475,24.1093,60,'apartment_brick']]) {
+  [48.2154,16.3593,60,'austria_ring'],[47.5029,19.0583,50,'hungary_stone'],[54.3498,18.6532,60,'poland_brick'],[56.157,10.21,60,'denmark_blocks'],[59.3258,18.0704,60,'scandinavia_granite'],[60.1704,24.9522,55,'scandinavia_granite'],[55.7471,37.6428,110,'russia_stone'],[56.9475,24.1093,60,'brick_warehouse']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
 }
@@ -612,8 +612,8 @@ try {
   assert.ok(ground(51.5154,-.1415)&&!ground(51.4992,-.1535));
   // The towers beside a listed church, the wall of the Kremlin at any height,
   // and brick monuments with windows.
-  for(const [lat,lon,height,wall] of [[54.3499,18.6524,78,'poland_brick'],[56.9475,24.1088,90,'apartment_brick'],[47.7979,13.046,69,'austria_ring'],[60.4524,22.2778,85,'scandinavia_brick'],
-    [55.75042,37.62273,8,'blank_brick'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.75317,37.61524,12,'blank_brick'],[55.75376,37.61573,24,'russia_stone'],[56.4167,40.4429,22,'russia_stone'],[55.7735,37.6563,20,'apartment_brick'],[47.4866,19.0589,20,'apartment_brick']]) {
+  for(const [lat,lon,height,wall] of [[54.3499,18.6524,78,'poland_brick'],[56.9475,24.1088,90,'brick_warehouse'],[47.7979,13.046,69,'austria_ring'],[60.4524,22.2778,85,'scandinavia_brick'],
+    [55.75042,37.62273,8,'blank_brick'],[52.21933,21.01787,76,'poland_limestone'],[48.23247,16.37116,55,'brick_warehouse'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.75317,37.61524,12,'blank_brick'],[55.75376,37.61573,24,'russia_stone'],[56.4167,40.4429,22,'russia_stone'],[55.7735,37.6563,20,'brick_warehouse'],[47.4866,19.0589,20,'brick_warehouse']]) {
     const w=regionalPlace(regionAt(lat,lon),{height,cx:0,cz:0},lat,lon)?.wall;
     assert.equal(w?.name||w,wall,lat+','+lon);
   }
