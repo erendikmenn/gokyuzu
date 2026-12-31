@@ -72,7 +72,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
         if (!target) return no('gone');
       }
       let place = target.places.find((p) => p && typeof m.token === 'string' && same(m.token, p.token));
-      if (place) { const old = place.conn; place.conn = null; old?.close(4001); }        // (the same player again: the older line is dead or another tab)
+      if (place) { const old = place.conn; place.conn = null; old?.close(4001); place.last = null; }        // (the same player again: the older line is dead or another tab)
       else {
         const slot = target.places.indexOf(null);
         if (slot < 0) return no('full');

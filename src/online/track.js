@@ -2,7 +2,7 @@
 //
 //   track.push(state, now)      a record (protocol.js readState) and when it came, s
 //   track.sample(now, out)      out.pos, out.vel, out.quat at the moment being shown → false while nothing is known
-//   track.link                  'live' | 'weak' (nothing for a second) | 'lost' (two seconds)
+//   track.link                  'live' | 'weak' (nothing for a second) | 'lost' (three seconds)
 //
 // The moment shown is the sender's own flight clock less an allowance that follows the connection: one record's interval plus
 // what nearly all of them (98 %) are late by, 60 ms to 300 ms. It is changed by running the clock a little faster or slower,
@@ -80,7 +80,7 @@ export function createTrack() {
     delay: DELAY_MIN, link: 'live', newest: null, guess: 0,
     push(s, now) {
       heard = now;
-      const fresh = s.epoch !== epoch, end = list.at(-1);
+      const end = list.at(-1), fresh = s.epoch !== epoch || s.t < end.t - 2;      // (a page loaded again starts its clock over)
       if (!fresh && s.t <= end.t) return;
       const drawn = fresh && !!end;                                       // (a new clock: from where it is drawn now to where it is)
       if (drawn) { at(Math.max(now, last) - offset, before); before.pos.add(errP); before.quat.premultiply(errQ); }
@@ -110,7 +110,7 @@ export function createTrack() {
       out.pos.add(errP.multiplyScalar(k));
       out.quat.premultiply(errQ.slerp(IDENTITY, 1 - k));
       const quiet = list.at(-1).flags & FLAG.away ? 0 : now - heard;
-      track.link = quiet > 2 ? 'lost' : quiet > 1 ? 'weak' : 'live';
+      track.link = quiet > 3 ? 'lost' : quiet > 1 ? 'weak' : 'live';
       return true;
     },
   };

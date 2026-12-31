@@ -14,9 +14,10 @@ const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000;
 const local = new net.BlockList();
 for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);
 local.addAddress('::1', 'ipv6'); local.addSubnet('fc00::', 7, 'ipv6'); local.addSubnet('fe80::', 10, 'ipv6');
+const overlay = new net.BlockList(); overlay.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');      // (a private network over the internet is not the home)
 export function isLocal(address) {
   const a = String(address || '').replace(/^\[|\]$/g, '').replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, ''), kind = net.isIP(a);
-  return kind > 0 && local.check(a, kind === 6 ? 'ipv6' : 'ipv4');
+  return kind > 0 && local.check(a, kind === 6 ? 'ipv6' : 'ipv4') && !(kind === 6 && overlay.check(a, 'ipv6'));
 }
 /** The host a browser asked for: a private address, localhost or a name of the home network. */
 export function localHost(host) {
