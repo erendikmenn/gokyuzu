@@ -2,14 +2,16 @@
 // blocks.mjs <archive dir> <cities.json> [--km 60] [--list <file>] [--have <dir>]: which blocks of the World archive (map.json + map/<hash>.bin) the tests of
 // these cities read: everything map.json names itself, and what the survey and planet directories name within --km of the city and of its start (vectors, fine
 // photos), and further out for the coarse layers. Prints the coverage; --list writes "map/<hash>.bin" lines for tar -T; --have: what a machine already holds.
+// --check <file>: does this computer hold them all, each with the contents its name says (SHA-256)? Exit code 4 if not. The file remembers what was read before (size and time).
 // A city with `to: [lat, lon]` is a flight from its start: the great circle, a point every 25 km. Reads the archive only.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { readSurveys } from '../../../src/maps/world/survey-index.js';
 import { readPlanet } from '../../../src/maps/world/planet-index.js';
 const [dir, file] = process.argv.slice(2), arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; }, km = Number(arg('--km', 60));
-const index = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8')), used = new Set(), at = (h) => path.join(dir, 'map', h + '.bin');
-const range = async ([h, lo, n]) => { used.add(h); const b = Buffer.alloc(n), fd = fs.openSync(at(h), 'r'); try { if (fs.readSync(fd, b, 0, n, lo) !== n) throw new Error('short block ' + h); } finally { fs.closeSync(fd); } return b.buffer.slice(b.byteOffset, b.byteOffset + n); };
+const index = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8')), used = new Set(), check = arg('--check'), at = (h) => path.join(dir, 'map', h + '.bin');
+const range = async ([h, lo, n]) => { used.add(h); if (check && !fs.existsSync(at(h))) verify(' (at least: a directory or a cell of the planet is not there, the search ends at the first)'); const b = Buffer.alloc(n), fd = fs.openSync(at(h), 'r'); try { if (fs.readSync(fd, b, 0, n, lo) !== n) throw new Error('short block ' + h); } finally { fs.closeSync(fd); } return b.buffer.slice(b.byteOffset, b.byteOffset + n); };
 for (const r of Object.values(index)) used.add(r[0]);
 const core = used.size, surveys = await readSurveys(await range(index.survey52)), planet = await readPlanet(await range(index.planet53), range);
 const wrap = (x, n) => ((x % n) + n) % n, counts = {}, note = (c, k, ok) => { const v = (counts[c] ??= {})[k] ??= [0, 0]; v[1]++; if (ok) v[0]++; };
@@ -28,6 +30,13 @@ for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) for (const [lat, lon]
   for (const [n, r] of [[50, km], [20, km], [4, 200], [1, 400]]) for (const [x, y] of cells(lat, lon, r, 360 * n, flat(n))) await key(`photo${n}`, `s2/${n}/${x}/${y}.webp`);
   for (const [x, y] of cells(lat, lon, 300, 360, flat(1))) await key('height', `h52/${x}-${y}`);
   for (const [x, y] of cells(lat, lon, km + 60, 2048, merc(2048))) await key('skyline', `skyline52/${x}-${y}`);
+}
+if (check) verify();
+function verify(note = '') {
+  let known = {}; try { known = JSON.parse(fs.readFileSync(check, 'utf8')); } catch { /* the first time */ }
+  const gone = [], bad = [];
+  for (const h of used) { let s; try { s = fs.statSync(at(h)); } catch { gone.push(h); continue; } const mark = `${s.size} ${Math.round(s.mtimeMs)}`; if (known[h] === mark) continue; if (createHash('sha256').update(fs.readFileSync(at(h))).digest('hex').startsWith(h)) known[h] = mark; else bad.push(h); }
+  fs.writeFileSync(check, JSON.stringify(known)); console.log(`${used.size} blocks needed, ${gone.length} missing, ${bad.length} damaged${note} ${[...gone, ...bad].slice(0, 20).join(' ')}`); process.exit(gone.length || bad.length ? 4 : 0);
 }
 const size = (h) => fs.statSync(at(h)).size, sum = (l) => (l.reduce((a, h) => a + size(h), 0) / 1e9).toFixed(2), have = arg('--have'), all = [...used].sort(), held = have ? new Set(fs.readFileSync(have, 'utf8').split('\n').map((l) => l.split('.')[0])) : new Set(), send = all.filter((h) => !held.has(h));
 console.log(`${km} km: ${all.length} blocks ${sum(all)} GB (map.json itself ${core}), to send ${send.length}, ${sum(send)} GB`);

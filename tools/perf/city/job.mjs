@@ -64,6 +64,12 @@ const T = {
 const timed = ['survey', 'stutter', 'soak', 'crossings', 'pair'].includes(job.kind), tries = job.tries || (!WIN && timed ? 3 : 1), meta = { job, started: new Date().toISOString(), versions: Object.fromEntries(Object.keys(V).map((k) => [k, JSON.parse(fs.readFileSync(path.join(root(k), '.world', 'version.json'), 'utf8'))])), stages: job.stages, runs: [] };
 const servers = Object.entries(URLS).filter(([k]) => V[k] && (k === 'B' || ['survey', 'refshots', 'matrix'].includes(job.kind))).map(([k, u]) => { const log = job.trace ? [] : null, s = worldServer(root(k), job.stages?.[k] ? path.join(base, job.stages[k]) : undefined, log); s.log = log; s.listen(+new URL(u).port, '127.0.0.1'); s.key = k; return s; });
 let code = 1;
+// The World's blocks for these cities: all here, and whole? Without them a flight goes over an unfinished country and its times say nothing (31 Dec, Arabia): the job does not start.
+const world = job.cities?.every((c) => Number.isFinite(c.lat)) && !['matrix', 'stores'].includes(job.kind), lack = [];
+if (world) for (const st of new Set(servers.map((s) => (job.stages?.[s.key] ? path.join(base, job.stages[s.key]) : path.join(root(s.key), '.cache', 'world-stage'))))) {
+  const f = path.join(out, 'cities.json'); fs.writeFileSync(f, JSON.stringify(job.cities)); let t; try { t = execFileSync(process.execPath, [path.join(here, 'blocks.mjs'), st, f, '--check', path.join(base, 'bloklar.json')], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 24 }); } catch (e) { t = String(e.stdout || e.message); lack.push(t.trim()); } say(`data ${path.basename(st)}: ${t.trim()}`);
+}
+if (lack.length) { meta.lack = lack; meta.code = 5; fs.writeFileSync(path.join(out, 'job.json'), JSON.stringify(meta, null, 1)); say('DATA MISSING, not started'); process.exit(5); }
 for (let i = 0; i < tries; i++) {
   if (!job.anyway) await quiet(); const t0 = Date.now(), todo = T[job.kind](), list = Array.isArray(todo[0]) ? todo : [todo]; if (i && job.kind === 'survey') list[0].push('--again');
   say(`${job.name} (${job.kind}), try ${i + 1}`); const fd = fs.openSync(logFile, 'a'), seen = []; code = 0;
@@ -76,6 +82,7 @@ for (let i = 0; i < tries; i++) {
   if (!disturbed) break; say(`disturbed (others ${Math.round(med)} %, p90 ${Math.round(p90)} %, busy ${busy.toFixed(2)})`);
 }
 for (const s of servers) if (s.log) fs.writeFileSync(path.join(out, `istek-${s.key}.jsonl`), s.log.map((l) => JSON.stringify(l)).join('\n') + '\n');
-meta.missing = Object.fromEntries(servers.map((s) => [s.key, [...s.missing].sort((a, b) => b[1] - a[1]).slice(0, 40)])); meta.ended = new Date().toISOString(); meta.code = code;
+meta.missing = Object.fromEntries(servers.map((s) => [s.key, [...s.missing].sort((a, b) => b[1] - a[1]).slice(0, 40)])); meta.ended = new Date().toISOString();
+const asked = Object.values(meta.missing).flat().filter(([f]) => /\/map\/[0-9a-f]{24}\.bin$/.test(f)); if (asked.length) { say(`DATA MISSING: ${asked.length} blocks were asked for and are not here`); code ||= 5; } meta.code = code;
 fs.writeFileSync(path.join(out, 'job.json'), JSON.stringify(meta, null, 1)); say(`ended with ${code}`);
 for (const s of servers) { s.closeAllConnections(); s.close(); } process.exit(code ?? 1);
