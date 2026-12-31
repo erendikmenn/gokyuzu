@@ -170,6 +170,7 @@ class Resident(unittest.TestCase):
                     if t != absent:
                         writer.write_tile(t, gzip.compress(layer(b'poi' if t == empty else b'building')))
                 writer.finalize({'tile_type': cp.TileType.MVT, 'tile_compression': cp.Compression.GZIP}, {})
+            (root/'link').symlink_to(root/'archive')
             args = SimpleNamespace(source=str(root/'source.pmtiles'), base=base, plan=root/'plan.json',
                                    output=root/'out', archive=root/'archive', limit=9000, cached=False,
                                    workers=1, cache=None)
@@ -187,7 +188,8 @@ class Resident(unittest.TestCase):
             cp.build(args)
             report = json.loads((root/'none/coverage.json').read_bytes())['areas']['a']
             self.assertEqual((report['added'], report['skipped']), (0, 2))
-            for output in (root/'archive', root/'archive/map', root/'archive/new'):
+            for output in (root/'archive', root/'archive/map', root/'archive/new',
+                           root/'archive/missing/..', root/'link/new'):
                 args.output = output
                 with self.assertRaises(ValueError):
                     cp.build(args)

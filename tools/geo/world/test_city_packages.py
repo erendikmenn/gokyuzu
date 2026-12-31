@@ -100,6 +100,11 @@ class CityPackages(unittest.TestCase):
             args.output = p
             with self.assertRaisesRegex(ValueError, 'Choose an output folder'):
                 cp.build(args)
+            (p/'elsewhere').mkdir()
+            (p/'elsewhere/base.json').symlink_to(p/'base.json')
+            args.base = p/'elsewhere/base.json'
+            with self.assertRaisesRegex(ValueError, 'Choose an output folder'):
+                cp.build(args)
 
 
 if __name__ == '__main__':

@@ -225,8 +225,9 @@ def build(args):
     # samefile also sees links and, on macOS, a different letter case.
     def same(a, b):
         return a.exists() and b.exists() and a.samefile(b)
-    inside = args.archive and any(same(p, args.archive) for p in (out, *out.resolve().parents))
-    if inside or same(out, args.base.parent):
+    real = out.resolve()
+    inside = args.archive and any(same(p, args.archive) for p in (real, *real.parents))
+    if inside or same(real, args.base.resolve().parent):
         raise ValueError('Choose an output folder outside the archive and the base folder')
     source = args.base.read_bytes()
     existing = json.loads(source)
