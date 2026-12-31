@@ -12,18 +12,22 @@ const outer=[[-64.5,-60.6],[-41.4,-60.6],[-41.4,-55],[-16.4,-55],[-16.4,-60.7],[
   [41.4,-60.9],[64.6,-60.9],[64.6,-35],[58.2,-35],[58.2,46.4],[64.8,46.4],[64.8,72.5],[41.7,72.5],[41.7,67.6],
   [-41.2,67.6],[-41.2,72.6],[-64.3,72.6],[-64.3,46.9],[-57.8,46.9],[-57.8,-34.8],[-64.5,-34.8]];
 const court=25.3;
+// Bays of the parade front with a gate, counted from the middle one.
+const gates=[-3,-1,0,1,3];
 
 const lit=(m,i,j)=>m.night&&(i*7+j*3)%5===0?glow(0xd9a45c):glass;
 
-function bay(m,p,u,w,i) {
+function bay(m,p,u,w,i,gate) {
   const {detail}=m;
   if(!detail) {
-    panel(m,p,u,2,1.7,5.4,.12,lit(m,i,0));
+    if(!gate)panel(m,p,u,2,1.7,5.4,.12,lit(m,i,0));
     panel(m,p,u,base+1.5,1.8,14.5,.12,lit(m,i,2));
     return;
   }
-  panel(m,p,u,1.4,1.7,3.1,.1,lit(m,i,0));
-  panel(m,p,u,6.2,1.5,1.5,.1,lit(m,i,1));
+  if(!gate) {
+    panel(m,p,u,1.4,1.7,3.1,.1,lit(m,i,0));
+    panel(m,p,u,6.2,1.5,1.5,.1,lit(m,i,1));
+  }
   // Tall doors of the main floor, with gable or segment above in turn.
   panel(m,p,u,base+.9,2.7,6.6,.12,trim);
   panel(m,p,u,base+1,1.8,5.3,.2,lit(m,i,2));
@@ -36,7 +40,7 @@ function bay(m,p,u,w,i) {
 // One straight front: rustic ground floor, giant order, cornice, balustrade.
 function front(m,x,z,nx,nz,width,columns=false) {
   const {detail}=m, p=wall(x,z,nx,nz), bays=Math.max(1,Math.round(width/5.3)), w=width/bays, h=width/2;
-  for(let i=0;i<bays;i++)bay(m,p,-h+w*(i+.5),w,i);
+  for(let i=0;i<bays;i++)bay(m,p,-h+w*(i+.5),w,i,z===67.6&&gates.includes(i-(bays-1)/2));
   if(!detail)return;
   for(const y of [2.7,5.4])panel(m,p,0,y,width,.16,.04,seam);
   for(let i=0;i<=bays;i++) {
@@ -139,7 +143,7 @@ function block(m) {
   const clock=wall(0,68.3);
   dial(m,clock,eaves+4.4,1.9,m.night?glow(0xfff0cc):trim,seam,iron);
   if(detail)for(const s of sides)panel(m,clock,s*4.6,eaves+1.8,2.6,4.4,.1,trim);
-  for(const u of [-15.9,-5.3,0,5.3,15.9]) {
+  for(const u of gates.map(i=>.25+i*82.9/16)) {
     if(detail)m.arch(...south(u,0,.3),0,3.4,7.4,door,trim);
     else panel(m,south,u,0,3.4,7.2,.3,door);
   }
@@ -159,12 +163,12 @@ function wings(m) {
   build([[-81.6,68],[-59.3,68],[-59.3,130],[-81.2,129.6]],10.5);
   build([[-80.6,169.6],[-61.8,169.6],[-61.8,214.6],[-80.6,214.6]],11);
   // The paved square is level, the relief below it falls to the west.
-  box(.35,-24,142.9,108,24.25,141.2,gravel);
+  box(1.05,-24,140.5,109.4,24.25,146,gravel);
   // The wing of San Gil carries on the order and cornice of the palace.
   const gil=[[64.9,68],[82.4,68],[82.4,120.4],[61.2,120.4],[61.2,72.7],[64.9,72.7]];
   prism(m,gil,-24,base,rustic); prism(m,gil,base,crown-1.6,granite,tile);
   band(m,gil,order+.9,.9,1.25,trim);
-  if(detail) { band(m,gil,order,.9,.55,white); band(m,gil,crown-1.7,1.7,.2,white); }
+  if(detail) { band(m,gil,order,.9,.55,white); band(m,gil,crown-1.7,1.7,.15,white); }
   front(m,82.4,94.2,1,0,52.4); front(m,71.8,120.4,0,1,21.2); front(m,61.2,96.5,-1,0,47.7);
   build([[61.2,120.4],[82.2,120.4],[82.2,150],[61.2,150]],10.5);
   build([[61.2,150],[82.4,149.6],[82.6,213],[81,214],[61.2,214]],11);
@@ -190,7 +194,7 @@ function wings(m) {
   const rail=wall(0,213);
   for(let i=0;i<=12;i++) {
     const u=-52.5+i*108/12, gate=i===5||i===7;
-    box(u,-4,213,gate?1.8:1.1,gate?10.6:8,gate?1.8:1.1,trim);
+    box(u,.25,213,gate?1.8:1.1,gate?6.35:3.75,gate?1.8:1.1,trim);
     if(i===12)continue;
     for(const y of [.6,3])panel(m,rail,u+4.5,y,8,.16,0,iron);
     if(detail)for(let k=0;k<8;k++)panel(m,rail,u+1+k,.6,.12,3,0,iron);

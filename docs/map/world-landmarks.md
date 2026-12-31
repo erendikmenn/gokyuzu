@@ -136,7 +136,7 @@ Hazır modeller (31 Aralık 2026): Sketchfab'da CC BY lisanslı üç aday 42.700
 
 ### Madrid Kraliyet Sarayı
 
-OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Doğudaki San Gil kanadı sarayın pilastrlarını ve saçağını sürdürür. Çatılar gri kurşun ve arduvaz, meydan düzdür. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.873, uzakta 2.381 üçgen.
+OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Doğudaki San Gil kanadı sarayın pilastrlarını ve saçağını sürdürür. Çatılar gri kurşun ve arduvaz, meydan düzdür. Arazi verisi avlunun merkezinden 3,4 m'ye kadar yükseldiği için yapı o kadar yukarı alındı (`sinkM`), zemin meydanı delmez. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.873, uzakta 2.381 üçgen.
 
 ## Atina
 
@@ -150,15 +150,15 @@ Hazır modeller (31 Aralık 2026): Nick Gizelis 450.300 ve Kelly 180.100 üçgen
 
 ### Erekhtheion
 
-OSM izi (37,97211, 23,72648) eksen 355,4°. Ana gövde, batıya taşan kuzey revağı ve güneybatıdaki karyatidler bu izden geldi. Altı doğu sütunu, dört yarım sütunlu ve üç pencereli batı duvarı ve altı karyatid çizildi. Kuzey revağının zemini gerçekte yaklaşık 3 m alçaktır, arazi verisi bunu taşımadığı için aynı kottan başlar. Güneydeki Eski Athena Tapınağı'nın alçak temel izi bina olarak çizilmez. Yükseklikler yaklaşıktır.
+OSM izi (37,97211, 23,72648) eksen 355,4°. Ana gövde, batıya taşan kuzey revağı ve güneybatıdaki karyatidler bu izden geldi. Altı doğu sütunu, dört yarım sütunlu ve üç pencereli batı duvarı ve altı karyatid çizildi. Kuzey revağının zemini gövdeninkinden 3 m alçaktır. Güneydeki Eski Athena Tapınağı'nın alçak temel izi bina olarak çizilmez. Yükseklikler yaklaşıktır. Yakında 1.808, uzakta 312 üçgen.
 
 ### Propylaia ve Athena Nike
 
-OSM izi 347°. Batıda ve doğuda altışar Dor sütunu, beş kapılı duvar, kuzeybatıda resim galerisi, güneybatıda küçük kanat, önde Agrippa kaidesi var. Nike tapınağı ortak eksenden 20° dönük, kendi burcunun üstündedir. Sütun boyları ve kırıkların dağılımı yaklaşıktır.
+OSM izi 347°. Batıda ve doğuda altışar Dor sütunu, beş kapılı duvar, kuzeybatıda resim galerisi, güneybatıda küçük kanat, önde Agrippa kaidesi var. Nike tapınağı ortak eksenden 20° dönük, kendi burcunun üstündedir. Sütun boyları ve kırıkların dağılımı yaklaşıktır. Yakında 2.556, uzakta 749 üçgen.
 
 ### Hephaistos Tapınağı
 
-[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Temple+of+Hephaistos&object=Building) 6 × 13 sütun, 5,71 m boy, 1,02 m çap ve 2,58 m aralık veriyor. Oradaki 38,24 m uzunluk sütun aralığıyla uyuşmuyor. Uzunluğu [31,78 m](https://en.wikipedia.org/wiki/Temple_of_Hephaestus) aldım, OSM'deki 32 m'lik alt basamak da bunu doğruluyor. Çatısı bugün de duruyor.
+[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Temple+of+Hephaistos&object=Building) 6 × 13 sütun, 5,71 m boy, 1,02 m çap ve 2,58 m aralık veriyor. Oradaki 38,24 m uzunluk sütun aralığıyla uyuşmuyor. Uzunluğu [31,78 m](https://en.wikipedia.org/wiki/Temple_of_Hephaestus) aldım, OSM'deki 32 m'lik alt basamak da bunu doğruluyor. Çatısı bugün de duruyor. Yakında 2.574, uzakta 510 üçgen.
 
 ## Capri ve Como
 

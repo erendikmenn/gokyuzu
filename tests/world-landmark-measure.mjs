@@ -89,6 +89,14 @@ export function measure(id,detail=true,raised=true) {
   return {site,min,max,points,hit,face,roof,count,dispose};
 }
 
+// sinkM below zero lifts the whole model by just that much.
+export function lifted(id,detail,metres) {
+  const site=measure(id,detail),own=measure(id,detail,false);
+  close(site.max.y-own.max.y,metres,.001,id+' roof over the slope');
+  close(site.min.y-own.min.y,metres,.001,id+' foot over the slope');
+  site.dispose();own.dispose();
+}
+
 // A face lit from behind looks black in daylight. Seen from above and from
 // all sides, level and from an aircraft, the surveyed models must turn
 // their front to the viewer.

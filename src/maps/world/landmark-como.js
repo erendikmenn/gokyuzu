@@ -97,7 +97,7 @@ function apse(m,x,z,a) {
     const t=a+i*.6,p=wall(x+(r-.05)*Math.cos(Math.PI/n)*Math.sin(t),z+(r-.05)*Math.cos(Math.PI/n)*Math.cos(t),Math.sin(t),Math.cos(t));
     panel(m,p,0,13.2,1.6,5.8,.2,window(m));
     if(!detail)continue;
-    panel(m,p,0,3.4,1.5,5.2,.2,window(m));
+    panel(m,p,0,3.4,1.5,5.2,.3,window(m));
     const q=wall(x+r*Math.sin(t+.3),z+r*Math.cos(t+.3),Math.sin(t+.3),Math.cos(t+.3));
     panel(m,q,0,-1,1,23,.3,pale);
   }

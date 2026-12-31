@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { close, facing, measure } from './world-landmark-measure.mjs';
+import { close, facing, lifted, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   // Fourteen of eighteen towers, at the heights the basilica publishes.
@@ -39,6 +39,7 @@ for(const detail of [false,true]) {
   close(pr.roof(-57.6,140),9.4,.05,'terrace over the western arcade');
   close(pr.roof(70,90),33-1.6,.05,'wing of San Gil under the same cornice');
   facing(pr,'palacio-real');
+  lifted('palacio-real',detail,3.4);
   pr.dispose();
 }
 console.log('PASS landmarks of Spain: towers, fronts and roofs');

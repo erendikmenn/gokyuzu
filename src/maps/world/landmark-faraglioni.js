@@ -72,6 +72,17 @@ function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
     m.face(col,e,d,summit);
   }
   const gap=y=>tunnel&&y<tunnel?6.4*Math.sqrt(Math.max(0,1-(Math.max(0,y)/tunnel)**2)):0;
+  // Reach the cliff at both mouths, where the outline meets the cut.
+  const mouth=(level,g,side)=>{
+    let left=0,right=0;
+    for(let i=0;i<n;i++) {
+      const a=at(i,level),b=at(i+1,level),z=side*g;
+      if((a[2]-z)*(b[2]-z)>0)continue;
+      const x=a[0]+(b[0]-a[0])*(z-a[2])/((b[2]-a[2])||1);
+      left=Math.min(left,x); right=Math.max(right,x);
+    }
+    return [left,right];
+  };
   for(let j=0;j+1<steps.length;j++) {
     const open=gap(steps[j])>0;
     for(const side of open?[-1,1]:[0])for(let i=0;i<n;i++) {
@@ -86,23 +97,17 @@ function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
       // Each leg of the arch is the same cliff cut along the tunnel.
       if(q.every(p=>p[2]*side<=.01))continue;
       const [lo,hi]=[gap(steps[j]),gap(steps[j+1])];
-      m.face(code(i,j),...q.map((p,k)=>{ const g=k<2?lo:hi; return p[2]*side<g?[p[0],p[1],side*g]:p; }));
+      m.face(code(i,j),...q.map((p,k)=>{
+        const g=k<2?lo:hi;
+        if(p[2]*side>=g)return p;
+        const [left,right]=mouth(k<2?j:j+1,g,side);
+        return [Math.min(right,Math.max(left,p[0])),p[1],side*g];
+      }));
     }
     if(open) {
       const lo=gap(steps[j]),hi=gap(steps[j+1]);
       for(const side of [-1,1]) {
-        // Reach the cliff at both mouths, where the outline meets the cut.
-        const mouth=(level,g)=>{
-          let left=0,right=0;
-          for(let i=0;i<n;i++) {
-            const a=at(i,level),b=at(i+1,level),z=side*g;
-            if((a[2]-z)*(b[2]-z)>0)continue;
-            const x=a[0]+(b[0]-a[0])*(z-a[2])/((b[2]-a[2])||1);
-            left=Math.min(left,x); right=Math.max(right,x);
-          }
-          return [left,right];
-        };
-        const [a,b]=mouth(j,lo),[A,B]=mouth(j+1,hi),y=steps[j],Y=steps[j+1];
+        const [a,b]=mouth(j,lo,side),[A,B]=mouth(j+1,hi,side),y=steps[j],Y=steps[j+1];
         const face=[[a,y,side*lo],[b,y,side*lo],[B,Y,side*hi],[A,Y,side*hi]];
         m.face(y<3?wet:side<0?grey:ochre,...(side<0?face:face.reverse()));
       }

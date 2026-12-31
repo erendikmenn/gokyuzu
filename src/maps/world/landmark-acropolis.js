@@ -4,7 +4,7 @@
 import { gable, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
-const marble=0xd6c5a4, pale=0xe4d9c2, worn=0xbfab88, flute=0xb7a584, shade=0x8d7d62, dark=0x463c30;
+const marble=0xd6c5a4, pale=0xe4d9c2, worn=0xbfab88, flute=0xb7a584, dark=0x463c30;
 const rock=0xa89a83, scree=0x9b8f7b, slab=0xcfc0a2, tiles=0xa68b6c;
 
 // A fluted shaft of the given share of its height; only a whole one carries
@@ -85,7 +85,7 @@ export function parthenon(m) {
   flood(m);
   // -Z is the west front, +X the north flank.
   steps(m,30.88,69.5,y,.52,3,.71);
-  crag(m,0,0,33.4,72,.4,20,.42);
+  crag(m,0,0,33.4,72,.4,24,.35);
   const front=[2.15,6.44,10.74,14.42];
   for(const s of sides)for(const x of front)for(const t of sides)doric(m,t*x,s*33.72,y,h,r);
   const broken={0:.78,1:.42,2:.55,3:.86};
@@ -147,8 +147,8 @@ export function parthenon(m) {
 export function erechtheion(m) {
   const {box,detail}=m;
   flood(m);
-  // -Z is north, +X the eastern porch. Walls stand on one level in the game:
-  // the 3 m drop to the northern porch is below the resolution of the relief.
+  // -Z is north, +X the eastern porch. The northern porch stands
+  // three metres lower than the walls.
   const y=1.1, h=6.6, top=y+h;
   box(-.2,-12,2,23.6,12.7,13.2,worn);
   box(-.2,.7,2,22.8,.4,12.2,marble);
@@ -166,11 +166,11 @@ export function erechtheion(m) {
   for(const u of [-5.3,-3.18,-1.06,1.06,3.18,5.3])ionic(m,10.55,2+u,y,h,.36,false);
   for(const p of [west,east])entablature(m,p,-5.85,5.85,top,1.5,.7);
   // Northern porch, wider to the west than the building itself.
-  box(-9.2,-12,-7.8,13,13,7.4,worn);
-  for(const x of [-14.3,-10.9,-7.5,-4.1])ionic(m,x,-10.4,1,7.3,.42);
-  for(const x of [-14.3,-4.1])ionic(m,x,-7.2,1,7.3,.42,false);
-  entablature(m,wall(-9.2,-10.9,0,-1),-5.7,5.7,8.3,1.4,6.9);
-  box(-9.2,9.7,-7.4,11,.5,6.6,worn,10,5.6);
+  box(-9.2,-12,-7.8,13,10,7.4,worn);
+  for(const x of [-14.3,-10.9,-7.5,-4.1])ionic(m,x,-10.4,-2,7.3,.42);
+  for(const x of [-14.3,-4.1])ionic(m,x,-7.2,-2,7.3,.42,false);
+  entablature(m,wall(-9.2,-10.9,0,-1),-5.7,5.7,5.3,1.4,6.9);
+  box(-9.2,6.7,-7.4,11,.5,6.6,worn,10,5.6);
   // Porch of the maidens over a solid parapet.
   box(-8.8,-12,10.1,6.8,13.1,4.6,worn);
   box(-8.8,1.1,10.1,5.7,1.8,3.8,marble);
@@ -186,6 +186,9 @@ export function propylaia(m) {
   // +X points east, up to the Parthenon. The hall is centred on z = 7.
   const mid=7, y=1.4;
   for(let i=0;i<4;i++)box(2.6-.18*i,i===3?-16:y-.32*(i+1),mid,24.4+.36*i,i===3?y-.96+16:.32,20+.5*i,i%2?worn:marble);
+  // The way up to the western steps, over the slope of the rock.
+  m.skin([[-31,-20,mid+7],[-9.8,-20,mid+7],[-9.8,-20,mid-7],[-31,-20,mid-7]],
+    [[-31,-9,mid+7],[-9.8,-.1,mid+7],[-9.8,-.1,mid-7],[-31,-9,mid-7]],rock);
   const bays=[2.72,6.35,9.4], whole=[1,1,.92,1,.86,1];
   [...bays.map(b=>-b).reverse(),...bays].forEach((u,i)=>{
     doric(m,-8.4,mid+u,y,8.81,.78,whole[i]);

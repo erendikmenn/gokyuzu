@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { close, facing, measure } from './world-landmark-measure.mjs';
+import { close, facing, lifted, measure } from './world-landmark-measure.mjs';
 
 const top=(m,x,z,r)=>Math.max(...m.points.filter(p=>Math.hypot(p.x-x,p.z-z)<r).map(p=>p.y));
 for(const detail of [false,true]) {
@@ -32,6 +32,7 @@ for(const detail of [false,true]) {
   for(let k=-8;k<=8;k++)assert.ok(p.hit([60,7,k===8?33.72:k===-8?-33.72:4.291*k],[-1,0,0]).x>13.4,'northern column');
   assert.ok(p.roof(0,5)<3,'no roof over the great chamber');
   facing(p,'parthenon');
+  lifted('parthenon',detail,5.5);lifted('propylaia',detail,6);lifted('erechtheion',detail,2.5);
   p.dispose();
 
   const e=measure('erechtheion',detail,false);
@@ -41,7 +42,8 @@ for(const detail of [false,true]) {
   for(const [x,z] of [[-11.1,11.5],[-9.6,11.5],[-8,11.5],[-6.5,11.5],[-11.1,9.3],[-6.5,9.3]])
     assert.ok(e.count(q=>Math.hypot(q.x-x,q.z-z)<.45&&q.y>2.8&&q.y<5.3)>6,'maiden');
   assert.ok(e.hit([-8.8,4,40],[0,0,-1]).z<8,'air between the maidens');
-  assert.ok(e.roof(-14.3,-10.4)>9,'northern porch passes the western wall');
+  close(e.roof(-9.2,-7.4),7.2,.02,'the northern porch stands lower than the walls');
+  assert.ok(e.roof(-14.3,-10.4)>6,'and passes the western one');
   facing(e,'erechtheion');
   e.dispose();
 
