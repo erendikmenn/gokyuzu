@@ -27,11 +27,13 @@ const VS = /* glsl */`${VS_HEAD}${VS_VEIL}
     vec3 side = cross(way, eye); float sl = length(side); side = sl > 1e-3 ? side / sl : normalize(cross(way, vec3(0.31, 0.9, 0.2)));
     float r = aLook.w * (0.28 + 1.5 * sqrt(age)) * (1.0 + 0.16 * sin(s * 0.11) * sin(s * 0.047 + 1.0)), least = fxPixel(d) * 0.8;
     float thick = mix(aLook.x, aLook.y, x); thick *= smoothstep(0.0, 0.7, thick);      // (it begins thin, not with a cut)
-    float on = step(1e-4, aLook.x + aLook.y) * step(age, uLife) * smoothstep(4.0, mix(80.0, 22.0, smoothstep(0.1, 0.6, sl)), d);
+    // what fades does so in strength and keeps its width: a strip that narrows from one corner to the next shows a notch. It has no width only
+    // where the corners beside it are gone too (one piece is a fifth of L long)
+    float next = 0.25 * L, on = step(1e-4, aLook.x + aLook.y) * step(uTime - aP1.w, uLife) * step(4.0, d + next);
     // the same smoke over a wider rope; seen along the rope there is more of it in the way
-    float tau = thick * 5.0 / (0.55 + r) * pow(1.0 - min(k, 1.0), 1.4) / max(sl, 0.18) * min(r / least, 1.0);
-    float behind = fxBehind(p, fxEye()); tau *= mix(1.0 - behind, behind, uBack);      // (drawn twice: what lies behind a burst before it, the rest after)
-    p += side * position.y * max(r, least) * 1.25 * on * step(0.01, tau);
+    float tau = thick * 5.0 / (0.55 + r) * pow(1.0 - min(k, 1.0), 1.4) / max(sl, 0.18) * min(r / least, 1.0) * smoothstep(4.0, mix(80.0, 22.0, smoothstep(0.1, 0.6, sl)), d);
+    float behind = fxBehind(p, fxEye(), 0.0); on *= mix(1.0, step(1e-4, fxBehind(p, fxEye(), next)), uBack); tau *= mix(1.0 - behind, behind, uBack);      // (drawn twice: what lies behind a burst before it, the rest after)
+    p += side * position.y * max(r, least) * 1.25 * on;
     vAlong = clamp(dot(way, eye) / max(sl, 0.05), -5.0, 5.0) * r;
     vP = vec3(s, position.y * 1.25, max(r, least));
     vL = vec4(dot(side, uSunDir), dot(eye, uSunDir), side.y, eye.y);
@@ -111,6 +113,7 @@ export function createTrails({ slots, preset, light, wind, veil }) {
     end(k, now) { const T = S[k]; if (!T.on) return; T.on = false; T.ended = now; T.next = (T.next + 1) % n; },
     /** Free again: ended, and its smoke has gone. */
     idle(k, now) { return !S[k].on && now - S[k].ended > P.life; },
+    dispose() { back.material.dispose(); pool.dispose(); },
     alive(now) { return now - last <= P.life; },
     clear() { for (const T of S) { T.on = false; T.next = 0; T.s = 0; T.ended = -1e9; } last = -1e9; pool.clear(); },
     /** The clock begins again (nothing is in the air). The rows go too: left from "later" than now, they would be drawn as new. */

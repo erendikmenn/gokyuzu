@@ -114,7 +114,7 @@ ${FS_OUT}
 const OCT = { position: [], index: [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7] };
 for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; OCT.position.push(Math.cos(a) * 1.0824, Math.sin(a) * 1.0824, 0); }
 
-export function createBursts({ n, light, wind, veil, streaks, camera, small }) {
+export function createBursts({ n, lit: LIVE, light, wind, veil, streaks, camera, small }) {
   const pool = createPool({
     name: 'weapon-burst', n, order: 7, places: [0], shape: OCT, vs: VS, fs: FS,
     layout: [['aFrom', 4], ['aVel', 4], ['aSize', 4], ['aCol', 4], ['aHow', 4], ['aMore', 4], ['aLand', 3]],
@@ -127,7 +127,7 @@ export function createBursts({ n, light, wind, veil, streaks, camera, small }) {
   let gx = 0, gz = 0, used = 0, top = 0, until = -1e9, cover = 0, now = 0, cx = 0, cy = 0, cz = 0, look = 0;
   // the bursts themselves: where, when born, when they must be gone, from where their rows were sorted; and as they are now: a ball round their smoke
   const G = Array.from({ length: GROUPS }, () => ({ on: false, x: 0, y: 0, z: 0, born: 0, gone: 0, rows: 0, ex: 0, ey: 0, ez: 1, d: 0, rank: 0, r: 0, seen: 0, lo: new Float64Array(3), hi: new Float64Array(3) }));
-  const LIVE = Math.round(n * 2 / 3), gid = new Uint8Array(n), near = new Float32Array(n), line = new Uint16Array(n), rank = new Uint8Array(GROUPS), copy = new Float32Array(n * stride), gid2 = new Uint8Array(n), near2 = new Float32Array(n);
+  const gid = new Uint8Array(n), near = new Float32Array(n), line = new Uint16Array(n), rank = new Uint8Array(GROUPS), copy = new Float32Array(n * stride), gid2 = new Uint8Array(n), near2 = new Float32Array(n);
 
   const begin = (p, t) => { used = 0; gx = gz = 0; now = t; cx = p.x; cy = p.y; cz = p.z; };
   const count = (k) => Math.max(1, Math.round(k * part));
@@ -173,7 +173,9 @@ export function createBursts({ n, light, wind, veil, streaks, camera, small }) {
   function leave(g, t) { g.gone = t + FADE; const k = G.indexOf(g); for (let i = 0; i < top; i++) if (gid[i] === k) { data[i * stride + 26] = g.gone; pool.touch(i); } }
   function commit() {
     arrange(now); let k = G.findIndex((g) => !g.on);
-    while (k < 0 || top + used > n) { const g = oldest(true); g.on = false; arrange(now); k = G.findIndex((h) => !h.on); }      // (no room even for those that fade: a burst every tenth of a second)
+    // one after the other faster than the old ones fade: the new one comes with fewer pieces (the high ranks stay away)
+    for (let most = 0.9; top + used > n && most > 0.35; most -= 0.1) { let m = 0; for (let i = 0; i < used; i++) if (row[i * stride + 22] < most) { if (m !== i) row.copyWithin(m * stride, i * stride, (i + 1) * stride); m++; } used = m; }
+    while (k < 0 || top + used > n) { const g = oldest(true); g.on = false; arrange(now); k = G.findIndex((h) => !h.on); }      // (no room even so)
     const g = G[k]; g.x = cx; g.y = cy; g.z = cz; from(g); g.ex = g.nx; g.ey = g.ny; g.ez = g.nz;
     let lit = used; for (const h of G) if (h.on && !h.gone) lit += h.rows; for (let o; lit > LIVE && (o = oldest(false));) { lit -= o.rows; leave(o, now); }
     g.on = true; g.born = now; g.gone = 0; g.r = 0;

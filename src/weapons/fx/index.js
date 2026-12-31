@@ -21,8 +21,8 @@ import { createMotors } from './motors.js';
 import { createStreaks } from './streaks.js';
 import { createBursts } from './bursts.js';
 
-// bursts: two thirds of the rows at most stay lit (256, phones 96); the rest is there so that the oldest burst can fade out while a new one begins
-export const POOLS = { desktop: { bursts: 384, streaks: 64, motors: 16 }, phone: { bursts: 144, streaks: 32, motors: 8 } };
+// bursts: at most `lit` rows stay; the rest is there so that the oldest burst can fade out while a new one begins
+export const POOLS = { desktop: { bursts: 576, lit: 256, streaks: 64, motors: 16 }, phone: { bursts: 256, lit: 96, streaks: 32, motors: 8 } };
 const START = 1, LONG = 600;                       // s: the clock begins here (0 marks an empty row), and begins again after this long, when nothing is in the air
 const EARTH = [0.30, 0.235, 0.165];
 
@@ -30,7 +30,7 @@ export function createFx(scene, { quality = {}, camera }) {
   const preset = quality.deviceClass === 'phone' ? 'phone' : 'desktop', P = POOLS[preset], light = createLight(), wind = { value: new THREE.Vector3() }, veil = { value: Array.from({ length: VEILS }, () => new THREE.Vector4()) };
   const group = new THREE.Group(); group.name = 'weapon_fx'; scene.add(group);
   const trails = createTrails({ slots: P.motors, preset, light, wind, veil }), motors = createMotors({ slots: P.motors, light, veil }), streaks = createStreaks({ n: P.streaks, light });
-  const bursts = createBursts({ n: P.bursts, light, wind, veil, streaks, camera, small: preset === 'phone' });
+  const bursts = createBursts({ n: P.bursts, lit: P.lit, light, wind, veil, streaks, camera, small: preset === 'phone' });
   const all = [trails, bursts, streaks, motors], home = trails.pool.mesh.position;
   for (const f of all) group.add(f.pool.mesh);
   let now = START;
@@ -95,7 +95,7 @@ export function createFx(scene, { quality = {}, camera }) {
       for (let i = 0; i < 4; i++) { all[i].pool.uniforms.uTime.value = now; all[i].pool.flush(); }
     },
     clear() { for (const h of slots) h.used = false; for (const f of all) f.clear(); now = START; },
-    dispose() { for (const f of all) f.pool.dispose(); group.removeFromParent(); },
+    dispose() { for (const f of all) (f.dispose ?? f.pool.dispose).call(f.dispose ? f : f.pool); group.removeFromParent(); },
   };
 }
 export { TRAIL };

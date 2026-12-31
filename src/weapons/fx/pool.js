@@ -40,17 +40,18 @@ export const VS_TAIL = /* glsl */`
     #include <logdepthbuf_vertex>
     #include <fog_vertex>
 `;
-/** How many bursts the other effects know of, and in GLSL how much p lies behind one of them, seen from e (0 .. 1). uVeil: where, how wide (0: none). */
-export const VEILS = 6;
+/** How many bursts the other effects know of (as many as stay lit at once), and in GLSL how much p lies behind one of them, seen from e
+ *  (0 .. 1); more: metres added round each. uVeil: where, how wide (0: none). What lies between two bursts goes under both: it is drawn before all or after all. */
+export const VEILS = 12;
 export const VS_VEIL = /* glsl */`
   uniform vec4 uVeil[${VEILS}];
-  float fxVeil(vec4 v, vec3 e, vec3 ray, float d) {
+  float fxVeil(vec4 v, vec3 e, vec3 ray, float d, float more) {
     vec3 to = v.xyz - e; float D = length(to), off = length(cross(to, ray));
-    return step(1e-3, v.w) * step(0.0, dot(to, ray)) * smoothstep(v.w * 1.25, v.w, off) * smoothstep(-0.25, 0.25, (d - D) / max(v.w, 1.0));
+    return step(1e-3, v.w) * step(0.0, dot(to, ray)) * smoothstep(v.w * 1.25, v.w, off - more) * smoothstep(-0.25, 0.25, (d - D + more) / max(v.w, 1.0));
   }
-  float fxBehind(vec3 p, vec3 e) {
+  float fxBehind(vec3 p, vec3 e, float more) {
     vec3 ray = p - e; float d = max(length(ray), 1e-3), w = 0.0; ray /= d;
-    ${Array.from({ length: VEILS }, (_, i) => `w = max(w, fxVeil(uVeil[${i}], e, ray, d));`).join(' ')}
+    ${Array.from({ length: VEILS }, (_, i) => `w = max(w, fxVeil(uVeil[${i}], e, ray, d, more));`).join(' ')}
     return w;
   }
 `;

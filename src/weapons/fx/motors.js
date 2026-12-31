@@ -20,7 +20,7 @@ const VS = /* glsl */`${VS_HEAD}${VS_VEIL}
     // a point of light loses strength once it is smaller than the spot that stands for it, and to the haze (some 25 km of sight)
     float far = min(1.0, 3500.0 / max(d, 1.0)) * exp(-d / 25000.0), day = mix(1.0, 1.0 / (1.0 + 4.0 * uSun.g), aHow.x);      // (a gun's flash is lost in daylight)
     // seen from the end the flame is all core; the flame's quad has no width there and the glare takes over
-    vI = aAt.w * mix(smoothstep(0.03, 0.25, sl), 0.75 + 0.6 * smoothstep(0.5, 0.05, sl), aHow.y) * smoothstep(0.6, 2.5, d) * (1.0 - 0.94 * fxBehind(aAt.xyz, fxEye())) * mix(1.0, far, aHow.y) * day;      // (smoke in front of it)
+    vI = aAt.w * mix(smoothstep(0.03, 0.25, sl), 0.75 + 0.6 * smoothstep(0.5, 0.05, sl), aHow.y) * smoothstep(0.6, 2.5, d) * (1.0 - 0.94 * fxBehind(aAt.xyz, fxEye(), 0.0)) * mix(1.0, far, aHow.y) * day;      // (smoke in front of it)
 ${VS_TAIL.replace('#include <fog_vertex>', '')}
   }`;
 const FS = /* glsl */`

@@ -2,7 +2,7 @@
 // the numbers small, and how sound arrives. Run: node tests/weapons-fx.test.mjs
 import * as THREE from 'three';
 import { createFx, POOLS } from '../src/weapons/fx/index.js';
-import { arrive, air, nearFar, CANOPY, LEVEL, createFxSound } from '../src/weapons/fx/sound.js';
+import { createTrack, arrive, air, nearFar, CANOPY, LEVEL, createFxSound } from '../src/weapons/fx/sound.js';
 import { samples, PIECES, LOOPS } from '../src/weapons/fx/synth.js';
 
 const rows = [];
@@ -91,6 +91,9 @@ for (const device of ['desktop', 'phone']) {
   fx.clear(); let worst = 0, gone = 0; const lit = () => { let k = 0; for (let i = 0; i < d.count; i++) { const j = i * d.stride, age = fx.time - a[j + 3]; if (!(a[j + 10] > 0) || age > a[j + 10] || a[j] > -190) continue; k += a[j + 26] ? Math.max(0, Math.min(1, (a[j + 26] - fx.time) / 0.6)) : 1; } return k; };
   fx.groundBurst(V(-200, 0, 0)); run(fx, 1.5); const all = lit(); let was = all; for (let i = 0; i < 360; i++) { if (i < 180 && i % 20 === 0) fx.groundBurst(V(i, 0, 0)); fx.update(DT); const l = lit(); worst = Math.max(worst, was - l); gone = Math.max(gone, all - l); was = l; }
   check('order: nine more bursts in three seconds: the first one fades, no frame takes more than a tenth of it', gone > all * 0.95 && worst < all * 0.1, `${all} rows, at most ${worst.toFixed(1)} a frame`);
+  for (const device of ['desktop', 'phone']) { const { fx } = make(device), d = fx.group.children.find((m) => m.name === 'weapon-burst').geometry.attributes.aFrom.data, a = d.array, first = () => { let k = 0; for (let i = 0; i < d.count; i++) { const j = i * d.stride; if (a[j + 10] > 1.5 && a[j] < -190) k += a[j + 26] ? Math.max(0, Math.min(1, (a[j + 26] - fx.time) / 0.6)) : 1; } return k; };
+    fx.groundBurst(V(-200, 0, 0)); fx.update(DT); const all = first(); let was = all, worst = 0; for (let i = 1; i < 90; i++) { if (i % 6 === 0) fx.groundBurst(V(i, 0, 0)); fx.update(DT); const l = first(); worst = Math.max(worst, was - l); was = l; }
+    check(`order: ${device}: a burst every tenth of a second: the first one fades`, was === 0 && worst < all * 0.1, `${(worst / all * 100).toFixed(0)} % a frame at most`); }
   check('order: a trail is drawn under and over the bursts', fx.group.children.some((m) => m.children.some((c) => c.name === 'weapon-trail-back' && c.renderOrder < pool.renderOrder && c.geometry === m.geometry)));
 }
 // ------------------------------------------------------------------------------------------------ sound
@@ -140,6 +143,16 @@ const under = (x, hz, rate) => { const k = 1 - Math.exp(-2 * Math.PI * hz / rate
   b = fresh(); for (let i = 0; i < 20; i++) s.explosion(V(3000, 0, 0)); go(9); const many = s.voices, before = log.length; s.explosion(V(60, 0, 0)); go(0.4); check('player: voices stay few, the quietest makes room', many === 14 && s.voices === 14 && log.length === before + 1, `${many}`);
   { fresh(); const got = []; for (let m; (m = s.motor());) got.push(m); check('player: loops are counted too', got.length === 24); for (const m of got) m.end(); check('player: and free again', s.motor() !== null); }
   s.clear(); check('player: clear() ends all', s.voices === 0 && s.coming === 0);
+}
+for (const fps of [30, 60, 120]) { // leaves from 5 m beside a cockpit that flies 250 m/s, with 300 m/s²: against the true path, solved finely
+  const T = createTrack(), o = {}, X = (t) => 250 * t + 150 * t * t, me = { x: 0, y: 0, z: 0, vx: 250, vy: 0, vz: 0 }; let quiet = 0, pitch = 0, level = 0;
+  for (let i = 0; i <= 3 * fps; i++) {
+    const t = i / fps; me.x = 250 * t; T.put(t, V(X(t), 0, 5), V(250 + 300 * t, 0, 0), 1); const on = T.heard(t, me, false, o); if (t < 0.05) continue; if (!on) { quiet++; continue; }
+    let a = -1, b = t; for (let k = 0; k < 50; k++) { const m = (a + b) / 2; if (343 * (t - m) > Math.hypot((m < 0 ? 250 * m : X(m)) - me.x, 5)) a = m; else b = m; }
+    if (a < 0) continue; const x = X(a) - me.x, far = Math.hypot(x, 5), rate = (343 + 250 * x / far) / (343 + (250 + 300 * a) * x / far);
+    pitch = Math.max(pitch, Math.abs(12 * Math.log2(o.rate / rate))); level = Math.max(level, Math.abs(20 * Math.log10(arrive({ x: 0, y: 0, z: far }, ear, 'motor', false, {}).gain / arrive({ x: 0, y: 0, z: o.far }, ear, 'motor', false, {}).gain)));
+  }
+  check(`leaving from 5 m, ${fps} fps: never silent, true level and pitch`, quiet === 0 && pitch < 0.3 && level < 0.3, `${quiet} silent frames, ${pitch.toFixed(2)} semitones, ${level.toFixed(2)} dB`);
 }
 { // the air takes the high notes as ISO 9613-2 says (20 °C, 70 %: 2.8 dB a km at 500 Hz, 9.0 at 2 kHz)
   const loss = (f, d) => 20 * Math.log10(1 + (f / air(d)) ** 4), a = loss(2000, 5000) - loss(500, 5000); check('air: 5 km take 31 dB more of 2 kHz than of 500 Hz', Math.abs(a - 31) < 3, a.toFixed(1));
