@@ -9,7 +9,8 @@
 //   DECIMAL, THOUSANDS                   ',' and '.' in Turkish, the other way round in English
 //
 // The language is set once, before the game's modules load (src/app/start.js), so texts in module constants are right too; the settings
-// change it with a reload. The worker and the tests never set it: they work in Turkish. No text is compared or stored after $t().
+// change it with a reload. The worker and the tests never set it: they work in Turkish. No text is stored, sent or
+// compared with data after $t().
 let table = null, names = null, patterns = null;
 export let LANG = 'tr', LOCALE = 'tr-TR', DECIMAL = ',', THOUSANDS = '.';
 

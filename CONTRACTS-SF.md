@@ -616,7 +616,8 @@ Players keep files in their browser cache, so every asset URL carries a content 
   { id: day unlocked }, pick (badge id | null) }`; `gokyuzu.seen` = the newest "Yenilikler" entry id seen
   (src/data/changelog.json); `gokyuzu.lbList` = `{ <board>: 'a' | 'm' }` (the list the latest result on a board went to:
   the "Elle / Destekli" switch opens there); `gokyuzu.install` = `{ shown, accepted?, installed?, app? }` (app: first page opened from the home screen) (ms; the suggestion waits 14 days after
-  `shown`); `gokyuzu.ffc(.<map>)` also keeps the daily landing per day (`daily-land@YYYYMMDD`, the last 14 days) and `as`=1
+  `shown`); `gokyuzu.lang` = `tr` | `en` (chosen in the settings), `gokyuzu.langSeen` (found from the country, asked again on each visit) and, in
+  sessionStorage, `gokyuzu.langVisit` (`?lang=`, for this tab) (src/i18n/language.js); `gokyuzu.ffc(.<map>)` also keeps the daily landing per day (`daily-land@YYYYMMDD`, the last 14 days) and `as`=1
   on a best set with assisted flight. The menu's handoff to free flight is in memory (`shared.retentionIntent`).
 - Report "Geri gelme özellikleri" (report_comeback): streak days by bucket and what finished them, badges, weekly views /
   starts / submissions, challenge links opened / beaten / sent back, the "Yenilikler" card, the home-screen suggestion by
