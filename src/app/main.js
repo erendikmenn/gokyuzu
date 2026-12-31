@@ -636,6 +636,7 @@ async function start() {
   if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
     hud.showMessage($t('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.'),8500);
   }
+  if (state.storesNote) { hud.showMessage(state.storesNote, 8500); state.storesNote = ''; }
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -720,17 +721,39 @@ const PLAY_DELAY_WEBKIT = 3;
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
 /** The chosen load on this rig (the stand-in, then the full model). */
-function hangStores(rig) { const s = state.stores; if (s) s.hang(rig, s.aircraft, s.load, s.gltf); }
+// The model file is not waited for: the weight, drag and fuel are there from the start, what is seen may come a moment later.
+function hangStores(rig, late = false) {
+  const s = state.stores;
+  if (!s) return;
+  s.rig = rig;
+  const group = s.hang(rig, s.aircraft, s.load, s.gltf);
+  if (group && late) setupShadows(group);   // (else with the whole aircraft)
+}
+async function fetchStores(s, url) {
+  for (let n = 1; ; n++) {
+    try { s.gltf = await loader.loadGLTF(url); break; } catch (e) {
+      console.warn('[app] stores model:', e && e.message);
+      if (n > 5 || !isNetworkError(e)) { sayStores($t('Yükün modeli indirilemedi: ağırlığı uçakta, kendisi görünmüyor.')); return; }
+      await sleep(retryDelay(n));
+    }
+  }
+  if (state.stores === s && s.rig) hangStores(s.rig, true);
+}
+/** Said once the flight is on the screen. */
+function sayStores(text) { if (state.readyAt) hud.showMessage(text, 8500); else state.storesNote = text; }
 /** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, stores = '' }) {
   const def = await loadAircraftDefinition(id);
-  // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed download: the aircraft as it is
-  const storesP = stores && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(async ({ hang, STORES_URL, readLoad, writeLoad, overweight, flightLoad }) => {
+  // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed chunk: the aircraft as it is, and said
+  const storesP = stores && stores !== 'sade' && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(({ hang, isDrawn, STORES_URL, readLoad, writeLoad, overweight, flightLoad }) => {
     const load = readLoad(def.id, stores);
-    if (load && overweight(def.spec, def.id, load) > 0) { console.warn('[app] stores: too heavy to take off'); return null; }   // (a link; the menu does not offer it)
-    return load && { id: stores, text: writeLoad(load), aircraft: def.id, load, flight: flightLoad(def.id, load), hang, gltf: await loader.loadGLTF(STORES_URL) };
-  }).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); return null; }) : null;
+    if (load && overweight(def.spec, def.id, load) > 0) { sayStores($t('Seçilen yük bu uçak için fazla ağır: yüksüz uçuyorsun.')); return null; }   // (a link; the menu does not offer it)
+    if (!load) return null;
+    const s = { id: stores, text: writeLoad(load), aircraft: def.id, load, flight: flightLoad(def.id, load), hang, gltf: null, rig: null };
+    if (isDrawn(def.id, load)) fetchStores(s, STORES_URL);
+    return s;
+  }).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); sayStores($t('Yük takılamadı: yüksüz uçuyorsun.')); return null; }) : null;
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
   if (rendererKind === 'webgl' && maskMode === null && hardwareD3D11(detectDevice()) && (nearFirst() || /GeForce|Radeon/i.test(detectDevice().gpu))) {

@@ -1,6 +1,6 @@
 // Builds what an aircraft carries, for the eye: one mesh and one draw for the whole load, nothing to do per frame. The places come from
 // mounts.js, the models from models/stores.glb (blender/weapons/: vertex colours, one material); they are merged once when a flight
-// starts, and from afar and in the shadow maps a coarser copy stands for them. Fetched only for a flight that carries something.
+// starts; from afar a coarser copy stands for them, in the shadow maps too. Fetched only for a flight that carries something.
 //
 //   hang(rig, 'f16', { 3: 'mk82', 7: 'mk82' }, gltf)   → the group; null when there is nothing to draw
 //
@@ -48,13 +48,17 @@ export function clearBaked(rig, aircraftId, load) {
 
 let last = { key: '', scene: null, near: null, far: null };
 
+/** Whether anything of this load is seen: what is inside KAAN's body is not. */
+export const isDrawn = (aircraftId, load) => piecesOf(aircraftId, load).length > 0;
+
 export function hang(rig, aircraftId, load, gltf) {
   if (!rig) return null;
   const old = rig.object.getObjectByName('stores_lod');
   if (old) rig.object.remove(old);
   const full = load && Object.values(load).some(Boolean) ? load : null;
-  clearBaked(rig, aircraftId, full);
-  rig.stores = full;
+  // (once for a load: the model file may come after the aircraft's parts were batched)
+  const cleared = JSON.stringify(full);
+  if (rig.cleared !== cleared) { clearBaked(rig, aircraftId, full); rig.cleared = cleared; }
   // (a paint that hides a tank leaves the one that was chosen: ../aircraft/livery.js)
   rig.carried = new Set(full ? (BAKED[aircraftId] ?? []).filter((b) => b.store && full[b.station] === b.store).flatMap((b) => b.nodes) : []);
   if (!full || !gltf) return null;
