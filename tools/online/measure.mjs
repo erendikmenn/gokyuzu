@@ -1,7 +1,7 @@
 // The online room with eight players over lines from good to bad, without a picture: how late and how exactly the others are drawn,
 // how much is sent, and what the server needs. The lines are made here (line.mjs); all of it runs on this machine.
 //
-//   node tools/online/measure.mjs [--secs 30] [--json <file>]
+//   node tools/online/measure.mjs [--secs 30] [--delay <only this one, ms>] [--json <file>]
 import http from 'node:http';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -9,13 +9,14 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { attachOnline } from '../../infra/online/server.mjs';
+import { LIMITS } from '../../infra/online/room.mjs';
 import { createTrack } from '../../src/online/track.js';
 import { createBot } from './bots.mjs';
 import { createLine } from './line.mjs';
 
 const at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : NaN; };
 if (process.argv[2] === '--server') {
-  const server = http.createServer((q, r) => { if (!online.handle(q, r)) r.writeHead(404).end(); }), online = attachOnline(server), steps = [], tick = online.rooms.tick;
+  const server = http.createServer((q, r) => { if (!online.handle(q, r)) r.writeHead(404).end(); }), online = attachOnline(server, { limits: { ...LIMITS, roomsPerIp: 1000 } }), steps = [], tick = online.rooms.tick;
   online.rooms.tick = () => { const t = performance.now(); tick(); steps.push(performance.now() - t); };
   let cpu = process.cpuUsage(), since = performance.now();
   process.on('message', () => { const c = process.cpuUsage(cpu), n = performance.now(); process.send({ step95: at(steps, 0.95), stepMax: Math.max(...steps), cpu: (c.user + c.system) / 10 / (n - since) }); steps.length = 0; cpu = process.cpuUsage(); since = n; });
@@ -23,7 +24,7 @@ if (process.argv[2] === '--server') {
 } else {
   const args = process.argv.slice(2), value = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, secs = Number(value('secs', 30));
   const child = fork(fileURLToPath(import.meta.url), ['--server']), [{ port }] = await once(child, 'message'), rows = [];
-  for (const delay of [0, 50, 100, 200]) for (const loss of [0, 2, 5]) {
+  for (const delay of value('delay') ? [Number(value('delay'))] : [0, 50, 100, 200]) for (const loss of [0, 2, 5]) {
     const line = await createLine({ port: 0, target: port, delay, jitter: delay / 10, loss }), url = `ws://127.0.0.1:${line.address().port}/online`;
     const first = await createBot({ url, create: { map: 'sf', night: false, spawn: 'KSFO-28R' }, k: 0 });
     const bots = [first, ...await Promise.all([1, 2, 3, 4, 5, 6, 7].map((k) => createBot({ url, room: first.client.room, k })))];

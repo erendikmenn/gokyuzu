@@ -25,7 +25,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket }) 
     players: [], slot: -1, room: null, link: 'new', why: null, rtt: null, bytes: { in: 0, out: 0 },
     on(type, f) { (handlers[type] ||= []).push(f); },
     enter(wish) {
-      me = { ...wish, token: wish.token || lastEntry(wish.room)?.token };
+      me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token };
       return new Promise((done, bad) => {
         const late = setTimeout(() => settle(fail('silent')), ANSWER_MS);
         const settle = (r) => { if (waiting !== settle) return; clearTimeout(late); waiting = null; if (r instanceof Error) { bad(r); } else done(r); };

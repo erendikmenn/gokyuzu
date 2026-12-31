@@ -28,8 +28,7 @@ assert.deepEqual(await (await fetch(`http://${base}/online`)).json(), { online: 
 const a = createClient({ url, WebSocket }), b = createClient({ url, WebSocket });
 const w = await a.enter({ create: { map: 'sf', night: false, spawn: 'KSFO-28R' }, name: 'Ada', aircraft: 'f16', mode: 'unarmed' });
 assert.equal((await fetch(`http://${base}/online/${w.room}`)).status, 200); assert.equal((await fetch(`http://${base}/online/${'x'.repeat(22)}`)).status, 404);
-globalThis.sessionStorage?.clear();      // (Node has one too: these two are not one tab)
-await b.enter({ room: w.room, name: 'Can', aircraft: 'f4', mode: 'armed' });
+await b.enter({ room: w.room, name: 'Can', aircraft: 'f4', mode: 'armed', token: null });      // (Node has a sessionStorage too, and these two are not one tab)
 await until(() => a.players.length === 2, 'a sees b');
 const got = []; b.on('states', (l) => got.push(...l));
 assert.ok(a.send(state(12.5))); await until(() => got.length === 1, 'the place arrives'); assert.equal(got[0].pos.x, 12.5);
