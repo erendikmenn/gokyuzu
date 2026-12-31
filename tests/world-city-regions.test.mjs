@@ -42,6 +42,10 @@ for(const r of regions) {
   assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|clay)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
   for(const use of ['old','modern','houses','commerce','civic'])
     assert.ok(r[use].length&&r[use].every(c=>c&&c.index<cells.length+6),r.id+' '+use);
+  // A misspelt wall would leave a whole map cell without buildings.
+  for(const [lat,lon,,walls] of r.quarters)assert.ok(walls.length&&walls.every(c=>c?.index>=cells.length&&c.index<cells.length+6),r.id+' walls of the district at '+lat+','+lon);
+  for(const wall of r.towers?[...r.towers.office,...r.towers.flats]:[])assert.ok(wall.regional||named[wall],r.id+' tower wall '+wall);
+  assert.ok(!r.deck||named[r.deck],r.id+' deck '+r.deck);
   assert.ok(r.age>=0&&r.age<=1&&r.rear?.index>=cells.length&&r.pitched.every(v=>v>0),r.id+' complete');
   let bytes=0;
   for(const cell of [512,256,128])for(const k of ['albedo','mat','nrm']) {
@@ -292,7 +296,7 @@ assert.equal(styleFor({area:900,height:18,base:0,key:5,zone:'',tags:{'roof:mater
 const shared=s=>!s.wall.regional&&!s.roof.regional;
 for(const plan of [{height:80},{zone:'industrial'},{area:12,height:3}])
   assert.ok(town(41.9,12.48,plan).every(s=>!s.wall.regional),JSON.stringify(plan));
-for(const [lat,lon] of [[37.77,-122.42],[35.68,139.76],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
+for(const [lat,lon] of [[37.77,-122.42],[28.61,77.21],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
 
 // Each wall of a list gets all its colours, and none loses its hue at the upper limit.
 for(const r of regions.filter(r=>r.id!=='italy')) {
@@ -317,6 +321,9 @@ for(const id of ['egypt','maghreb','west_africa','east_africa','south_africa'])f
 for(const [id,lat,lon] of [['west_africa',14.669,-17.434],['east_africa',-1.285,36.8215],['south_africa',-26.2045,28.043]]) {
   const sheets=height=>part(town(lat,lon,{height}),s=>s.roof===by(id).roof),limit=by(id).pitched[1];
   assert.ok(sheets(limit-1)>.45&&sheets(limit+6)<.35,id+' roofs '+sheets(limit-1)+' '+sheets(limit+6));
+  // Outside the centres the share of the new blocks holds at any height.
+  const plan={area:900,key:0,cx:0,cz:0},r=regionAt(lat+.4,lon+.4),newer=height=>Array.from({length:256},(_,i)=>regionalStyle(r,{...plan,height,key:i*2**24},{})).filter(s=>s.roof).length;
+  assert.ok(r===by(id)&&Math.abs(newer(limit-1)-newer(limit+6))<40,id+' new roofs '+newer(limit-1)+' '+newer(limit+6));
 }
 // No shops in the Bo-Kaap; the tombs of Giza are bare stone; coral on the coast.
 assert.ok(town(-33.9205,18.4153).every(s=>!s.ground),'homes of the Bo-Kaap');

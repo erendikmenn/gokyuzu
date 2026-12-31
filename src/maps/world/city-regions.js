@@ -272,7 +272,10 @@ const back=arc=>[...arc].reverse(),
  *          the shared ones. Without it the towers are those of everywhere
  * rise     [least, most]: the same height range for the unmeasured houses
  *          of every core
- * tiled    share of tiled roofs: [old, modern, houses]
+ * tiled    share of tiled roofs: [old, modern, houses]. An optional fourth
+ *          one is for the old buildings higher than `pitched` allows
+ * palaces  [lat, lon, metres, height]: buildings whose outline the map hides
+ *          though their parts are incomplete. It is drawn from the ground up
  * clay     true: the roof's picture itself is red and its tints are nearly
  *          neutral. Until it is there the roof is of red tiles, otherwise of
  *          grey gravel, which takes the red of a tint as well as that of slate
