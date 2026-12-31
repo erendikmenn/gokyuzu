@@ -11,12 +11,16 @@ import { overweight, readLoad, writeLoad } from '../weapons/carry.js';
 /** The presets that are not simply called after their store. */
 const NAMES = { hava: $t('Hava-hava'), yerli: $t('Gökdoğan ve Bozdoğan'), ic: $t('İç yuvalar') };
 const nameOf = (p) => NAMES[p.id] ?? p.name;
-const KIND = { tank370: $t('370 galonluk yakıt tankı'), tank600: $t('600 galonluk yakıt tankı') };
+const KIND = { tank370: $t('370 galonluk tank'), tank600: $t('600 galonluk tank') };
 const storeName = (id) => KIND[id] ?? storeOf(id)?.name ?? id;
+
+/** Without a load the F-4 keeps the three empty tanks of its model, so that choice is not called clean. */
+const bareName = (id) => (id === 'f4' ? $t('Boş tanklarla') : $t('Temiz'));
+export const fits = (aircraftId, text) => text === 'sade' || !!readLoad(aircraftId, text);
 
 export function loadoutName(aircraftId, text) {
   const p = presetOf(aircraftId, text);
-  return p ? nameOf(p) : readLoad(aircraftId, text) ? $t('Kendi seçimim') : $t('Temiz');
+  return p ? nameOf(p) : readLoad(aircraftId, text) ? $t('Kendi seçimim') : bareName(aircraftId);
 }
 
 const CSS = `
@@ -56,7 +60,7 @@ export function openLoadout({ aircraft, spec, text }) {
   el('p', null, box, $t('Takılan yük uçağı ağırlaştırır ve yavaşlatır. Ateşlenemez, bırakılamaz.'));
   if (id === 'kaan') el('p', null, box, $t('KAAN’ın istasyonları açıklanan bilgilere göre tahmindir; gövde içindeki yük görünmez.'));
   const chips = el('div', 'gkl-presets', box), buttons = new Map();
-  for (const p of [{ id: 'sade', name: $t('Temiz'), load: {} }, ...PRESETS[id]]) {
+  for (const p of [{ id: 'sade', name: bareName(id), load: {} }, ...PRESETS[id]]) {
     const b = el('button', null, chips, nameOf(p));
     b.type = 'button';
     b.addEventListener('click', () => { load = { ...p.load }; paint(); });
@@ -68,7 +72,7 @@ export function openLoadout({ aircraft, spec, text }) {
     const row = el('label', 'st', s.side < 0 ? left : s.side > 0 ? right : middle);
     el('b', null, row, s.label);
     const pick = el('select', null, row);
-    pick.setAttribute('aria-label', s.side < 0 ? $t`Sol kanat, istasyon ${s.label}` : s.side > 0 ? $t`Sağ kanat, istasyon ${s.label}` : $t`Gövde altı, istasyon ${s.label}`);
+    pick.setAttribute('aria-label', s.bay ? $t`Gövde içi, yuva ${s.label}` : s.side < 0 ? $t`Sol kanat, istasyon ${s.label}` : s.side > 0 ? $t`Sağ kanat, istasyon ${s.label}` : $t`Gövde altı, istasyon ${s.label}`);
     el('option', null, pick, $t('Boş', 'station')).value = '';
     for (const k of s.takes) { const n = countOf(s, k); el('option', null, pick, (n > 1 ? `${n} × ` : '') + storeName(k)).value = k; }
     pick.addEventListener('change', () => {
@@ -101,7 +105,8 @@ export function openLoadout({ aircraft, spec, text }) {
     if (loadFuel(id, load)) el('span', null, sum, $t`Tanklardaki yakıt: ${kg(loadFuel(id, load))}`);
     el('span', null, sum, $t`Kalkış: ${kg(spec.mass.typical + loadMass(id, load) + loadFuel(id, load))} / ${kg(spec.mass.mtow)}`);
     el('span', null, sum, $t`Sürükleme: +%${Math.round(100 * loadDrag(id, load) / (spec.wingArea * (spec.aero.CD0Mach ? spec.aero.CD0Mach.y[0] : spec.aero.CD0)))}`);
-    warn.textContent = over > 0 ? $t`${kg(over)} fazla: bu ağırlıkla kalkamaz` : bad.length ? $t`İstasyon ${bad[0].station}: buraya takılmaz` : '';
+    warn.textContent = over > 0 ? $t`${kg(over)} fazla: bu ağırlıkla kalkamaz` : bad.length ? $t`İstasyon ${bad[0].station}: buraya takılmaz`
+      : stations.some((s) => s.side && load[s.id] !== load[twin(s)?.id]) ? $t('Tek yana takılan yük uçağı yana yatırmaz.') : '';
     ok.disabled = over > 0 || bad.length > 0;
   }
   paint();

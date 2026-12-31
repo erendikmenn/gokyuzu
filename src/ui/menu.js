@@ -911,7 +911,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       loadRow.hidden = !a || !carriesStores(a.id);
       loadBtn.disabled = !text;   // (a display team's paint: said, not hidden, as it is the first one the menu shows)
       if (!text) { loadBtn.textContent = $t('Bu boyada takılmaz'); loadBtn.removeAttribute('aria-label'); return; }
-      loadBtn.textContent = text === 'sade' ? $t('Temiz') : loadMod ? loadMod.loadoutName(a.id, text) : '…';
+      if (askedStores && loadMod && !loadMod.fits(a.id, askedStores)) { askedStores = null; paintStores(); return; }   // (a link's load this aircraft cannot carry: its own stays)
+      loadBtn.textContent = text === 'sade' ? (a.id === 'f4' ? $t('Boş tanklarla') : $t('Temiz')) : loadMod ? loadMod.loadoutName(a.id, text) : '…';
       loadBtn.setAttribute('aria-label', $t`Mühimmat: ${loadBtn.textContent}`);
       loadBtn.textContent += ' ›';
       if (text !== 'sade' && !loadMod) openStores().then((m) => { if (m) paintStores(); });
