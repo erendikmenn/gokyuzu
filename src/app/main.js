@@ -24,7 +24,7 @@ import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
 import { installInnerGlass } from '../aircraft/inner-glass.js';   // low / medium: a simple canopy from the pilot's seat
 import { splitWalls } from '../aircraft/two-walls.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
-import { carriesStores } from '../aircraft/display-options.js';
+import { carriesStores, storesPage } from '../aircraft/display-options.js';
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
 import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
@@ -344,8 +344,15 @@ function flightShortcuts() {
   const rows = [];
   if (state.refuel) rows.push(...state.refuel.shortcuts);
   if (ffc && ffc.panel) rows.push({ keys:'Enter', touch:$t('GÖREV'), label:$t('Serbest uçuş görevleri listesini aç veya kapat') });
+  if (state.def?.spec.load) rows.push({ keys: 'F6', touch: $t('YÜK SAYFASI'), label: $t('Kokpit ekranında takılı yükler / harita') });
   input.setExtraBindings(rows);
 }
+// the cockpit's stores page (src/avionics/stores-page.js), only while something is carried
+addEventListener('keydown', (e) => {
+  if (e.code !== 'F6' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !state.def?.spec.load || !state.readyAt) return;
+  e.preventDefault();
+  storesPage.on = !storesPage.on;
+});
 
 function prepareRefuel() {
   // A personal activity in free flight only. Do not delay the initial frame
@@ -889,6 +896,7 @@ async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   state.clouds?.fly?.(view);         // clouds hook: the air of the clouds one sees (?hava=; free flight only)
   navMap.setFlight(view, def);       // (reads the snapshot; «Rotayı uç» → view.engageNav(), a command)
   state.displays = [];
+  storesPage.on = false;
   state.panelClock = null;
   state.cockpitFailed = false;
   state.loadCockpit = state.deckReady = null;

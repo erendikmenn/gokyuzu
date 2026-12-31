@@ -1,6 +1,7 @@
 // Original civil instruments for the airshow aircraft. One live texture across
 // the panoramic panel, plus the transparent flight symbology on the combiner.
 import { DEG, NM, clamp, circle, font, line, pad, poly, stroke, text, wrap360, nightOf, nightVeil } from './core.js';
+import { storesPage } from '../aircraft/display-options.js';
 import { LocalRelief, MapView, nearestAirport } from './nav.js';
 import { NormalBlending } from 'three';
 import { $t } from '../i18n/index.js';
@@ -225,7 +226,24 @@ function chart(g, s, nav, map, relief, compact) {
 
 // A paired vertical strip for the twin-engine panel and a large dial on
 // the single-engine one. All readings come from the same civil flight state.
+/** In place of the engines (F6): what is carried, station by station from the left wing to the right one. */
+function stores(g, s) {
+  const { list, mass } = s.spec.load;
+  label(g, $t('YÜK'), 918, 35, 21, cyan, 'left');
+  label(g, Math.round(mass / 10) * 10 + ' KG', 1230, 36, 23, mint, right);
+  const step = Math.min(38, 350 / list.length);
+  list.forEach((e, i) => {
+    const y = 88 + i * step;
+    label(g, e.station, 922, y, 21, cyan, 'left');
+    label(g, e.name, 1000, y, 23, white, 'left');
+    label(g, (e.bay ? $t('İÇ', 'bay') + '  ' : '') + (e.count || 1), 1228, y, 21, mint, right);
+  });
+  label(g, Math.round(s.mass / 10) * 10 + ' KG', 1228, 464, 23, white, right);
+  label(g, $t('TOPLAM'), 922, 464, 22, cyan, 'left');
+}
+
 function systems(g, s, compact) {
+  if (storesPage.on && s.spec?.load?.list?.length) { stores(g, s); return; }
   const capacity = s.spec?.mass?.fuelCapacity || 0;
   const twin = s.engineCount > 1;
   const fuel = Math.round(s.fuel), throttle = Math.round(s.throttle * 100);
