@@ -467,6 +467,47 @@ Arazi verisi her piramidin yerinde aşınmış bir tepe taşıyor. Model tepenin
 
 [OSM 7950-7881](https://www.openstreetmap.org/#map=18/6.811126/-5.297022) 31° eksende Barış Meryem Ana Bazilikası'nı ve sütunlu meydanı veriyor. 158 m yükseklik OSM kaydından. Meydanı saran iki sütunlu kol ve dört köşe pavyonu OSM çizgilerinden çıkarıldı, şehir katmanındaki karşılıkları kaldırıldı. [Cephe](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_19.jpg) ve [meydan](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_(2).jpg) fotoğrafları kubbe kaburgalarına ve sütun sırasına temel oldu. Dakar'daki [Afrika Rönesansı Anıtı](https://en.wikipedia.org/wiki/African_Renaissance_Monument) yaklaşık 50 m boyunda bronz bir heykeldir, modelin tepesi tabandan 50 m yukarıda. Kayadan yükselen erkek, sol kolundaki çocuk ve geride kalan kadın sadeleştirilmiş gövdelerdir. Bina karosunda izi olmadığından hiçbir parça kaldırılmaz.
 
+## Güney Asya
+
+Tabanlar ve yönler aynı sağlayıcının [20 Aralık 2026 kareleri](https://tiles.openfreemap.org/planet/20261220_080001_pt/14/11743/6917.pbf) üzerinden ölçüldü (yerel arşivde yoklar, isteğe bağlı test karşılıkları `ref/<x>-<y>.pbf`). `tests/world-landmark-south-asia.test.mjs` yükseklikleri, planları ve her yapının haritadaki yönünü iki ayrıntı düzeyinde denetler. Kıble duvarı, ön avlu ve giriş gibi bir yana bakan parçalar kuzeye göre açılarıyla sınanır. Aşağıda kaynağı verilmeyen ara kotlar, pencere aralıkları ve renkler görsel yaklaşımdır.
+
+### Agra: Tac Mahal
+
+95,5 m kenarlı kaide, dört köşede 40 m'yi aşan minareler ve 73 m'lik kubbe için [Vikipedi](https://en.wikipedia.org/wiki/Taj_Mahal) esas alındı. Batıdaki cami ile doğudaki eşi 138 m uzakta, aynı modelin parçasıdır.
+
+### Delhi
+
+- [Hümayun Türbesi](https://en.wikipedia.org/wiki/Humayun%27s_Tomb): 47 m, kemerli teras üstünde.
+- [Cuma Camii](https://en.wikipedia.org/wiki/Jama_Masjid,_Delhi): avlu sokaktan 9–10 m yüksektedir, minareler 41 m. Salon batıda, avlu doğudadır.
+- [Kutub Minar](https://en.wikipedia.org/wiki/Qutb_Minar): 72,5 m, çapı dipte 14,3 m, tepede 2,7 m.
+- [Hindistan Kapısı](https://en.wikipedia.org/wiki/India_Gate): 42 m, büyük açıklık 9,1 m ve doğu-batı doğrultusundadır.
+- [Lotus Tapınağı](https://en.wikipedia.org/wiki/Lotus_Temple): bilgi kutusundaki 34,27 m kullanıldı. [Guinness](https://www.guinnessworldrecords.com/world-records/113573-tallest-lotus-shaped-building) 40 m verir.
+- [Kızıl Kale'nin Lahor Kapısı](https://en.wikipedia.org/wiki/Lahori_Gate,_Red_Fort,_Delhi): önündeki 10,5 m'lik barbakan kuzeyden girilir. Kapının kendi yüksekliği için kaynak bulunamadı, fotoğraftan orantılandı.
+- [Rashtrapati Bhavan](https://rashtrapatibhavan.gov.in/rbtour/central-dome): kubbe ön avludan 55 m yüksektir, üstündeki 9 m bayrak direğidir.
+
+### Mumbai
+
+- [Hindistan Geçidi](https://en.wikipedia.org/wiki/Gateway_of_India): 26 m, denize güneydoğuya bakar.
+- [Chhatrapati Shivaji Terminali](https://artsandculture.google.com/story/cQUBqFzBGzp0Jw): kubbenin açıklığı yaklaşık 12 m. Yaygın olan 330 ayak (100 m) yükseklik fotoğraflarla bağdaşmıyor. Kubbe, OSM planına ve fotoğraf oranına göre 61 m çizildi, bu bir tahmindir.
+- [Taj Mahal Palace](https://tata.com/newsroom/heritage/120-years-taj-mahal-photo-feature): kırmızı kubbe 240 ayak (73 m), arkasındaki kule [76 m](https://www.skyscrapercenter.com/building/wd/9472).
+- [Antilia](https://en.wikipedia.org/wiki/Antilia_(building)): 173 m, 27 yüksek kat.
+
+### Lahor, Karaçi, İslamabad ve Amritsar
+
+- [Badşahi Camii](https://en.wikipedia.org/wiki/Badshahi_Mosque): dört minare 60 m.
+- [Minar-ı Pakistan](https://en.wikipedia.org/wiki/Minar-e-Pakistan): 8 m kaide ve 62 m kule, toplam 70 m.
+- [Mazar-ı Kaid](https://en.wikipedia.org/wiki/Mazar-e-Quaid): 43 m, 4 m'lik platformun üstünde.
+- [Faysal Camii](https://en.wikipedia.org/wiki/Faisal_Mosque): minareler 90 m. Kaynaklar 79 ile 90 m arasında değişir, en yaygın olanı kullanıldı. Kabuk [ArchNet](https://www.archnet.org/sites/649)'te 40 m.
+- [Altın Tapınak](https://en.wikipedia.org/wiki/Golden_Temple): 12,25 m kenarlı tapınak, 19,7 m kenarlı platform, 150 m'lik havuz. Batıdaki kapıdan geçit uzanır. Yükseklik fotoğraf oranıdır.
+
+### Haydarabad, Kalküta, Dakka, Kolombo ve Katmandu
+
+- [Çarminar](https://telanganatourism.gov.in/partials/destinations/heritage-spots/hyderabad/charminar.html): minareler yerden 48,7 m. Aynı sayfa başka bir yerde 56 m der. Genişlik OSM'den.
+- [Victoria Anıtı](https://en.wikipedia.org/wiki/Victoria_Memorial,_Kolkata): 103 × 69 m, 56 m.
+- [Bangladeş Ulusal Meclisi](https://en.wikipedia.org/wiki/Jatiya_Sangsad_Bhaban): ortadaki sekizgen 155 ayak (47 m), çevre bloklar 110 ayak (33,5 m). Güneydeki mescit fotoğrafa göre biraz alçaktır. [Banglapedia](https://en.banglapedia.org/index.php/Jatiya_Sangsad_Bhaban) 49,68 m verir.
+- [Lotus Kulesi](https://en.wikipedia.org/wiki/Lotus_Tower): 350 m.
+- [Boudhanath](https://en.wikipedia.org/wiki/Boudha_Stupa): 36 m. Taban OSM'nin teras çizgilerinden.
+
 ## Dubai
 
 Üç yapının tepe, teras, boşluk ve cephe kesitleri `tests/world-landmark-dubai.test.mjs` ile denetlenir.

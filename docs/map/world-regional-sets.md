@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan ve Afrika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yirmi üç set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Afrika ve Güney Asya) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Yirmi dokuz set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -56,6 +56,18 @@ sürdürür. Yirmi üç set vardır:
   oymalı balkonları, gri Nairobi taşı, gölgelikli blok, bahçeli ev, boyalı dükkânlar, boyalı saç.
 - **Güney Afrika** (`south_africa`, Zambiya ve Mozambik'e kadar): Bo-Kaap'ın düz cephesi, dökme demir dantelli veranda, yüz tuğlalı
   apartman, 1930'ların yuvarlak hatlı cephesi, banliyö evi, kumtaşı kamu binası, kiremit ve boyalı saç.
+- **Kuzey Hindistan** (`north_india`, Delhi, Agra, Racasthan, Gucarat, Ganj ovası): oymalı haveli, konut idaresinin blokları, yeni kat
+  kat daireler, sıvasız tuğla, Connaught Place'in revakı, Yeni Delhi'nin kumtaşı. Jaipur pembe, Jodhpur mavi, Jaisalmer altın rengidir.
+- **Güney Hindistan** (`south_india`, Mumbai'den Tamil Nadu'ya): ahşap balkonlu chawl, yağmurun kararttığı apartman, Marine Drive'ın
+  Art Deco cephesi, boyalı ev, balkonlu kule, Mumbai'nin Gotik taşı, Mangalore kiremidi.
+- **Bengal** (`bengal`, Kalküta, Bangladeş, Assam): yeşil panjurlu Kalküta evi, oluklu saç ev, demir parmaklıklı apartman, tuğla kaplama
+  blok, Eski Dakka'nın dökülen sıvası, Writers' Building'in tuğlası, paslı saç.
+- **Himalaya** (`himalaya`, Nepal, Butan, Keşmir, Ladakh ve dağ kasabaları): Newar tuğlası ve oyma penceresi, sedir ve taş ev, Katmandu
+  vadisinin boyalı blokları, dağ kasabası evi, Butan'ın rabsel penceresi, Rana sarayı, boyalı saç.
+- **İndus** (`indus`, Pakistan ve Afganistan): Lahor surlarının içindeki balkonlu ev, kerpiç avlu evi, Karaçi apartmanı, bahçeli villa,
+  Karaçi'nin sarı Gizri taşı, The Mall'un tuğlası, düz dam.
+- **Sri Lanka ve Maldivler** (`sri_lanka`): Galle'nin Hollanda evi, geniş saçaklı bungalov, havalandırma bloklu apartman, Male'nin dar
+  boyalı kuleleri, Kolombo Fort'un kuşaklı tuğlası, beyaz sütunlu kamu binası, kiremit.
 
 Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Kanada ve ABD'nin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
@@ -104,7 +116,7 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 - Komşu iki ülkenin sınırları (`lands`) birbirine yalnız değmelidir. Kaba çizilip komşunun içine taşan bir sınır,
   komşunun kentlerinde önceki setin kalmasına yol açar. Kuzey Amerika bu yüzden Kanada sınırını üç ortak diziden
   (`lakes`, `seaway`, `alaska`), Afrika beş setini yedi ortak yaydan (`libyaEast`, `darfur`, `blueNile`, `rift`, `ruvuma`,
-  `zambezi`, `sahara`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
+  `zambezi`, `sahara`), Güney Asya altı setini altı yaydan (`karakoram`, `duars`, `terai`, `rajmahal`, `vindhya`, `thar`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
@@ -112,8 +124,9 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 - `tiled` üç oran taşır: eski binalar, yeni binalar, evler. İsteğe bağlı dördüncü oran, `pitched` yüksekliğini aşan eski
   binalar içindir. Batı, Doğu ve Güney Afrika'da yüksek eski bloklar böylece sac çatı yerine teras alır.
 - `[en az, en çok]` yüksekliği verilen her semtin z14 karosunun merkezi de bir `cores` dairesinin
-  içinde olmalıdır, çünkü eski bina payı karo merkezinde hesaplanır. Dışarıda kalırsa 5 m değişmez.
-- Kuzey Afrika'nın damları düzdür. Çatı hücresi orada kiremit değil şaptır: `tiled` bire yakın, `pitched` [1, 1] verilir, yani
+  içinde olmalıdır, çünkü eski bina payı karo merkezinde hesaplanır. Dışarıda kalırsa 5 m değişmez. Güney Asya'da büyük
+  semtlerin (Noida, Gurugram, Defence, Dakka'nın kuzeyi) bu yüzden kendi `cores` dairesi vardır.
+- Kuzey Afrika'nın, Kuzey Hindistan'ın ve İndus'un damları düzdür. Çatı hücresi orada kiremit değil şaptır: `tiled` bire yakın, `pitched` [1, 1] verilir, yani
   hiçbir yapıya eğimli çatı çizilmez.
 - Bilinen eksikler: 38 m'den yüksek ve `places` içinde olmayan taş yapılar ortak gökdelen dokularını giyer. İtalya'da düz çatıların bir
   kısmı siyah kalır (`deck` yok, eklemek Roma'yı da değiştirir). Kendi renkleri verilen cephelerin avlu yüzü ayrı çizilmez.
