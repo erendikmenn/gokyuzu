@@ -7,7 +7,7 @@ const [B, file, where] = process.argv.slice(2), i = process.argv.indexOf('--out'
 // ("compare": a city of another branch, only in the survey: does shared code change it?)
 const every = JSON.parse(fs.readFileSync(file, 'utf8')), cities = every.filter((c) => !c.compare), jobs = [], versions = { A: opt('--main', 'main'), B }; fs.mkdirSync(dir, { recursive: true });
 if (!/^(win|mini)$/.test(where) || !every.every((c) => /^[a-z-]+$/.test(c.id) && /^[A-Z]{4}$/.test(c.from) && Number.isFinite(c.lat) && Number.isFinite(c.lon))) throw new Error('plan.mjs <version> <cities.json> <win|mini>');
-const add = (kind, list, o) => jobs.push({ kind, versions, cities: list, ...(opt('--stage') ? { stages: { A: opt('--stage'), B: opt('--stage') } } : {}), ...o });
+const add = (kind, list, o) => jobs.push({ kind, versions, cities: list, ...(kind === 'survey' && !o.phone ? { pin: 1 } : {}), ...(opt('--stage') ? { stages: { A: opt('--stage'), B: opt('--stage') } } : {}), ...o });
 // Windows: the AMD card inside the processor with "low" and "medium", the NVIDIA one with "high". Mac mini: "high".
 const cards = where === 'win' ? [['low', 'low'], ['low', 'medium'], ['high', 'high']] : [['', 'high']], [card, quality] = where === 'win' ? cards[1] : cards[0];
 for (const [card, quality] of [...cards].reverse()) add('survey', quality === 'low' ? cities : every, { card, quality, reps: quality === 'low' ? 1 : 2 });
