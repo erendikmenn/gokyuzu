@@ -1299,6 +1299,8 @@ export const regions=[{
     [43.3043,5.3946,75,'stone'],[43.2942,5.3581,60,'stone'],[43.2893,5.3788,45,'stone'],[43.2955,5.3622,85,'castle'],[43.2968,5.361,42,'glass'],     // Marseille: Longchamp, Pharo, prefecture, Saint-Jean, MuCEM,
     [43.2924,5.3638,110,'castle'],[43.2903,5.3655,30,'castle'],[43.2963,5.3699,22,'stone'],[43.3003,5.3677,45,'stone'],[43.3032,5.3807,62,'stone'],   // Saint-Nicolas, Saint-Victor, city hall, Charité, station,
     [43.2613,5.3962,72,'concrete'],                                                                                                                                            // Le Corbusier's Cité Radieuse
+    [43.6939,7.2596,60,'low'],[43.6941,7.2614,45,'low'],[43.6946,7.2698,35,'low'],                                                                  // beach clubs of Nice and of the Croisette
+    ...[[43.5501,7.0213],[43.5499,7.0231],[43.5495,7.0245],[43.5491,7.0261],[43.5487,7.0273],[43.5482,7.0284],[43.5477,7.0296],[43.5471,7.0308],[43.5465,7.0321]].map(at=>[...at,60,'low']),
     [43.5503,7.0091,30,'castle'],[43.551,7.0177,75,'concrete'],[43.5809,7.1284,38,'castle'],[43.1211,5.9318,20,'stone'],[43.1243,5.9311,32,'stone'],                         // Cannes: Le Suquet, festival palace; Antibes; Toulon
     [43.9508,4.8076,58,'castle'],[43.9516,4.8076,20,'stone'],[43.6778,4.631,72,'arch'],[43.8349,4.3596,72,'arch'],[43.8383,4.3562,18,'stone'],     // Avignon, the arenas of Arles and Nîmes, Maison Carrée
     [43.6132,3.8742,42,'stone'],[43.6045,1.444,50,'brick'],[43.6084,1.4419,55,'brick'],[43.5999,1.4504,45,'brick'],[43.6036,1.4404,35,'brick'],[43.9285,2.1425,55,'brick'],    // Montpellier; Toulouse: Capitole, Saint-Sernin, cathedral, Jacobins; Albi
@@ -1307,7 +1309,7 @@ export const regions=[{
     [45.7623,4.8225,45,'stone'],[45.7607,4.8274,36,'stone'],[45.759,4.8364,90,'stone'],[45.7677,4.8364,34,'stone'],[45.7674,4.8352,48,'stone'],[45.766,4.8357,45,'stone'],     // Lyon: Fourvière, Saint-Jean, Hôtel-Dieu, opera, city hall, museum
     [45.7787,3.0856,42,'stone'],[45.8283,1.2656,40,'stone'],[45.6489,.1515,32,'stone'],[45.1836,.7228,36,'stone'],[43.4905,-1.4773,32,'stone'],[41.9174,8.7379,18,'stone'],
     ...churches('stone',[[43.2888,5.358,24],[43.8383,4.3604,30],[43.8365,4.356,28],[43.8397,4.364,30],[43.8357,4.3635,28],[44.8376,-.5766,14],[44.8354,-.5714,12],[45.1803,5.7217,20],[45.4411,4.385,24],[45.8925,6.1276,26],[46.1558,-1.1571,12],[43.2147,2.3504,16],[43.6435,5.0971,26]]),
-    [45.1849,5.7354,14,'concrete']],                                                                    // the Tour Perret of Grenoble; before it Marseille, Nîmes, Bordeaux, Saint-Étienne, Annecy, La Rochelle     // Clermont, Limoges, Angoulême, Périgueux, Bayonne, Ajaccio
+    [45.1849,5.7354,14,'concrete']],   // more churches, the Tour Perret of Grenoble
   age:.28,
   tiled:[.9,.36,.95],
   deck:'roof_gravel',
