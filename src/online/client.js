@@ -1,0 +1,112 @@
+// The page's side of the room connection (protocol.js, infra/online/). It never makes the flight wait: a record that the line
+// cannot take now is left out, and a line that goes down is opened again behind the running flight.
+//
+//   client = createClient({ url })
+//   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode })   → the welcome; rejects with { why }
+//   client.send(state)  client.setMode(mode)  client.leave()
+//   client.on('players' | 'states' | 'link' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
+//   client.players, slot, room, rtt (ms), bytes { in, out }
+import { VERSION, STATE, STATES, PING, RECORD, HOLD_MS, writeState, readState } from './protocol.js';
+
+const KEY = 'gokyuzu.online';
+const RETRY = [300, 700, 1500, 3000, 5000], GIVE_UP_MS = 300000, ANSWER_MS = 8000, SILENT_PINGS = 4, OWED = 4 * RECORD;
+/** What a page loaded again needs to take its own place back (this tab only). */
+export function lastEntry(room) { try { const e = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return e && e.room === room ? e : null; } catch { return null; } }
+const remember = (e) => { try { if (e) sessionStorage.setItem(KEY, JSON.stringify(e)); else sessionStorage.removeItem(KEY); } catch { /* no storage: a reload enters as somebody new */ } };
+
+export const fail = (why) => Object.assign(new Error(`online: ${why}`), { why });
+
+export function createClient({ url, WebSocket: Socket = globalThis.WebSocket }) {
+  const handlers = {}, out = new Uint8Array(1 + RECORD), view = new DataView(out.buffer), ping = new DataView(new ArrayBuffer(5));
+  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, unanswered = 0;
+  const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
+
+  const client = {
+    players: [], slot: -1, room: null, link: 'new', why: null, rtt: null, bytes: { in: 0, out: 0 },
+    on(type, f) { (handlers[type] ||= []).push(f); },
+    enter(wish) {
+      me = { ...wish, token: wish.token || lastEntry(wish.room)?.token };
+      return new Promise((done, bad) => {
+        const late = setTimeout(() => settle(fail('silent')), ANSWER_MS);
+        const settle = (r) => { if (waiting !== settle) return; clearTimeout(late); waiting = null; if (r instanceof Error) { bad(r); } else done(r); };
+        waiting = settle;
+        if (ws && ws.readyState === 1) hello(); else connect();
+      });
+    },
+    /** → whether it was sent. */
+    send(s) {
+      if (client.link !== 'on' || ws.readyState !== 1 || ws.bufferedAmount > OWED) return false;
+      out[0] = STATE; writeState(view, 1, s); ws.send(out); client.bytes.out += out.length;
+      return true;
+    },
+    setMode(mode) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'mode', mode })); },
+    leave() {
+      remember(null);
+      if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'leave' })); }
+      end('left');
+    },
+  };
+  function hello() {
+    const { room, create, name, aircraft, mode, token } = me;
+    ws.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token } : { create }), name, aircraft, mode }));
+  }
+  function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
+  function end(why) { clearTimeout(timer); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
+  function connect() {
+    let s;
+    try { s = ws = new Socket(url); } catch { waiting?.(fail('silent')); return; }
+    s.binaryType = 'arraybuffer';
+    unanswered = 0;
+    s.onopen = () => { if (ws === s) hello(); };
+    s.onmessage = (e) => {
+      if (ws !== s) return;
+      unanswered = 0;
+      if (typeof e.data === 'string') { client.bytes.in += e.data.length; text(JSON.parse(e.data)); return; }
+      client.bytes.in += e.data.byteLength;
+      const v = new DataView(e.data), kind = v.getUint8(0);
+      if (kind === STATES) { const list = []; for (let i = 0, n = v.getUint8(1); i < n; i++) list.push(readState(v, 2 + i * RECORD)); say('states', list); }
+      else if (kind === PING) { const ms = (performance.now() - v.getUint32(1, true) / 10) ; client.rtt = client.rtt === null ? ms : client.rtt + (ms - client.rtt) * 0.25; }
+    };
+    s.onclose = (e) => {
+      if (ws !== s) return;
+      ws = null;
+      if (waiting) { waiting(fail('silent')); return; }
+      if (client.link === 'over' || client.link === 'new') return;
+      if (e.code === 4001) { end('elsewhere'); return; }
+      if (client.link === 'on') { downAt = performance.now(); tries = 0; setLink('off'); }
+      again();
+    };
+    s.onerror = () => {};
+  }
+  function again() {
+    if (performance.now() - downAt > GIVE_UP_MS) { end('lost'); return; }
+    clearTimeout(timer);
+    timer = setTimeout(connect, RETRY[Math.min(tries++, RETRY.length - 1)]);
+  }
+  function text(m) {
+    if (m.type === 'welcome') {
+      Object.assign(client, { room: m.room, slot: m.slot, players: m.players });
+      me = { ...me, room: m.room, token: m.token, create: undefined };
+      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft });
+      setLink('on'); waiting?.(m); say('players', m.players);
+    } else if (m.type === 'players') {
+      client.players = m.players;
+      const mine = m.players.find((p) => p.slot === client.slot);
+      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft }); }
+      say('players', m.players);
+    } else if (m.type === 'no') {
+      if (waiting) waiting(fail(m.why));
+      else if (m.why === 'wait') say('refused', m.why);
+      else if (client.link === 'off') { if (m.why === 'full' && performance.now() - downAt < HOLD_MS) ws.close(); else end(m.why); }
+    }
+  }
+  // a ping a second; a line that leaves four unanswered is dead, whatever the browser still believes (a changed Wi-Fi)
+  const beat = setInterval(() => {
+    if (!ws || ws.readyState !== 1 || client.link !== 'on') return;
+    if (unanswered++ >= SILENT_PINGS) { const s = ws; s.onclose({ code: 1006 }); s.close(); return; }
+    ping.setUint8(0, PING); ping.setUint32(1, Math.round(performance.now() * 10) >>> 0, true);
+    ws.send(ping.buffer);
+  }, 1000);
+  beat.unref?.();   // (the tests' Node)
+  return client;
+}
