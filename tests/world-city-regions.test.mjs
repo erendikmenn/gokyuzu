@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
 import {cells,named,styleFor,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
 
@@ -89,7 +89,7 @@ for(let i=1;i<300;i++) {
 assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_tile']);
 
 // The far layer carries indices of the shared atlas only.
-const far=(wall,roof,height,lat,lon,seed=77,area=240)=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area});
+const far=(wall,roof,height,lat,lon,seed=77,area=240,at={})=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area,...at},named);
 assert.ok(far('house_siding','roof_tile',12,41.9,12.48).wall.regional);
 assert.equal(far('house_siding','roof_tile',12,41.9,12.48).roof,italy.roof);
 assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_blue);
@@ -103,6 +103,33 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5]])for(let i=1;
   assert.equal(b.roof===italy.roof,near.roof===italy.roof);
   if(b.roof===italy.roof)assert.deepEqual(b.roofTint,near.roofTint);
 }
+// Unmeasured blocks (5 m in the tiles) of an old town get its usual height,
+// near and far alike. Measured ones, villages and other countries stay.
+{
+  const tall=(lat,lon,o)=>Array.from({length:256},(_,seed)=>regionalHeight({area:300,height:5,base:0,seed,cx:0,cz:0,...o},lat,lon));
+  const rome=tall(41.8986,12.4768),raised=rome.filter(h=>h>5);
+  assert.ok(raised.length>230&&raised.every(h=>h>=12&&h<=21.2));
+  assert.ok(new Set(raised.map(Math.round)).size>7,'no flat top over the town');
+  assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
+  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[48.86,2.35],[41.8922,12.4862]])
+    assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
+  // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
+  const wide={area:2600,height:5};
+  assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));
+  assert.ok(town(41.8986,12.4768,{...wide,zone:'industrial'}).every(s=>!s.wall.regional));
+  assert.ok(town(41.7,12.9,wide).every(s=>!s.wall.regional));
+  assert.ok(far('industrial_metal','roof_metal',5,41.8986,12.4768,3,2600).wall.regional);
+  assert.equal(far('industrial_metal','roof_metal',5,41.7,12.9,3,2600).wall,named.industrial_metal);
+}
+// Monuments: stone without a tower's glass, ruins without windows.
+for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8922,12.4862,6,'blank_brick']]) {
+  const near=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:20,cz:-20},lat,lon);
+  assert.equal(near.wall.name,wall);assert.ok(!near.tower&&!near.ground&&!near.pitched&&near.roof.name!=='roof_tile');
+  const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:20,cz:-20});
+  assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
+}
+assert.notEqual(styleFor({area:900,height:25,base:0,key:9,zone:'',tags:{building:'church'}},41.8922,12.4862).wall.name,'blank_brick','a church in the Forum');
+assert.notEqual(styleFor({area:900,height:60,base:0,key:9,zone:'',tags:{},cx:150,cz:0},41.8946,12.4831).wall.name,'italy_travertine');
 // Eight bits are enough to use every wall in every colour.
 for(const w of [...new Set([...italy.old,...italy.modern])])
   assert.ok(new Set([...centre,...edge].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);

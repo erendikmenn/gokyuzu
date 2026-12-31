@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,regionalLayer,regionAt,regionalStyle,regionalTint } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -124,7 +124,7 @@ export function dimensions(tags,area,key,zone) {
 // labels. Use their own land-use polygons, footprint area and building tags.
 // Archives keep only shared cells (sets=false). Countries are dressed when
 // the archive is read, so a new set does not need a new archive.
-export function styleFor({area,height,base,key,zone,tags},lat,lon,sets=true) {
+export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=true) {
   const kind=tags.building&&tags.building!=='yes'?tags.building:zone;
   const industrial=/^(industrial|warehouse|hangar|railway|port|service|manufacture|storage_tank)$/.test(kind);
   const commercial=/^(commercial|office|hotel|retail|supermarket|mixed_use)$/.test(kind);
@@ -133,8 +133,11 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon,sets=true) {
   const clay=lat>30&&lat<46&&lon>-11&&lon<45 || lat<13&&lat>-36&&lon>-81&&lon<-35;
   const shape=tags['roof:shape'];
   let wall,ground,roof,tower,paint=plaster;
-  const region=sets&&height<38?regionAt(lat,lon):null;
-  if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
+  const country=sets?regionAt(lat,lon):null,region=height<38?country:null;
+  const place=regionalPlace(country,{cx,cz,height},lat,lon);
+  if(place) {
+    wall=named[place.wall]||place.wall;roof=named[place.roof];
+  } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
     wall=named.parking;roof=named.roof_concrete;paint=neutral;
@@ -145,7 +148,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon,sets=true) {
       tower=towerFinish(tags,kind,height,key,wall.name);
       wall=named[tower.wall];
     }
-  } else if(industrial||(!civic&&area>1700&&height<=(region?7.5:12))) {
+  } else if(industrial||(!civic&&area>1700&&height<=(region?7.5:12)&&!noFactory(region))) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
   } else if(region) {
     ({wall,ground,roof}=regionalStyle(region,{area,height,key},{civic,commercial}));
@@ -167,7 +170,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon,sets=true) {
     wall=pick(low,key>>>3);ground=named.gf_storefront;
   }
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
-  if(region&&roof===named.roof_tile)roof=region.roof;
+  if(region&&!place&&roof===named.roof_tile)roof=region.roof;
   const [most,highest]=region?.pitched||[450,16];
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
   // A source shape and a measured roof rise take priority over inference.
@@ -178,7 +181,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon,sets=true) {
   const rise=pitched?Number(tags['roof:height']):0;
   const side=wall.regional?named[wall.side]:wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
     ?named.blank_brick:named.blank_stucco;
-  const rear=tower?null:wall.regional?(region.old.includes(wall)&&wall!==region.rear?region.rear:null):wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
+  const rear=tower?null:wall.regional?(!place&&region.old.includes(wall)&&wall!==region.rear?region.rear:null):wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
   const style={wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
     rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||(wall.regional?regionalTint(wall,key>>>24):pick(paint,key>>>13)),

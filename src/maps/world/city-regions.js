@@ -31,6 +31,8 @@ const pale=[[250,250,250],[245,240,230],[238,230,216]];
  *          may repeat to make it more common.
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
+ * places   [lat, lon, metres, kind]: single monuments which are no house.
+ *          'stone' has the civic wall and a flat roof, 'ruin' bare masonry
  * age      the share of old buildings everywhere else
  * rear     the wall on the back of the other old buildings
  * tiled    share of tiled roofs: [old, modern, houses]
@@ -64,6 +66,9 @@ export const regions=[{
   rear:'italy_old_flats',
   cores:[[41.8986,12.4768,2.4],[45.4642,9.19,1.7],[40.8505,14.2585,1.9],[45.0703,7.6869,1.6],[43.7712,11.2542,1.5],
     [45.4371,12.3326,2.6],[44.4939,11.3428,1.4],[44.4093,8.9317,1.5],[38.1157,13.3613,1.5],[45.4386,10.9928,1.3]],
+  places:[[41.8946,12.4831,95,'stone'],[41.9031,12.4663,115,'stone'],   // Vittoriano, Castel Sant'Angelo
+    [41.8922,12.4862,300,'ruin'],[41.8886,12.4873,290,'ruin'],            // the Forums, the Palatine
+    [41.879,12.4925,190,'ruin'],[41.8899,12.4945,60,'ruin']],             // Caracalla, Ludus Magnus
   age:.22,
   tiled:[.86,.24,.93],
   pitched:[650,21],
@@ -72,6 +77,7 @@ export const regions=[{
 for(const r of regions) {
   r.named={};
   r.age??=.2;
+  r.places??=[];
   r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true});
@@ -115,11 +121,36 @@ function oldShare(r,lat,lon) {
   return share;
 }
 
+/** 'stone' or 'ruin' for a monument cx, cz metres east and south of the
+ * centre of a cell. A church among ruins is none of them. */
+function placeAt(r,lat,lon,{cx=0,cz=0,height}) {
+  if(!r?.places.length)return;
+  const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
+  return r.places.find(([y,x,d,kind])=>Math.hypot(y*111195-north,x*k-east)<d&&(kind!=='ruin'||height<12))?.[3];
+}
+// Inside an old town, and not only on its outskirts.
+const core=r=>r&&share>.35;
+
 // The far layer stores the top 8 bits of a building's key. Near and far
 // draw every choice from these alone, so that a block keeps its colours
 // while the detailed building replaces it.
 const draw=(seed,n)=>(Math.imul(seed+1,0x9e3779b1)^Math.imul(seed+7,0x5bd1e995+2*n)>>>5)>>>(24-n)&255;
 export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cell.tints.length];
+
+/** The tiles say 5 m where nobody has measured a building: four of five
+ * in Rome. A block of an old town gets the usual height instead. */
+export function regionalHeight({area,height,base,seed,cx,cz},lat,lon) {
+  if(height!==5||base||area<60)return height;
+  const r=regionAt(lat,lon);
+  if(!core(r)||draw(seed,1)/256>=share||placeAt(r,lat,lon,{cx,cz,height}))return height;
+  return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
+}
+/** A monument, or a wide low block of an old town, which is no factory. */
+export function regionalPlace(r,plan,lat,lon) {
+  const kind=placeAt(r,lat,lon,plan);
+  return kind==='stone'?{wall:r.civic[0],roof:'roof_membrane'}:kind==='ruin'?{wall:'blank_brick',roof:'roof_gravel'}:null;
+}
+export const noFactory=core;
 
 /** Wall, street floor and roof of an ordinary building in region r, which
  * regionAt() has just found for this place. roof undefined: a flat deck. */
@@ -139,15 +170,23 @@ export function regionalStyle(r,{area,height,key},{civic,commercial}) {
 /** The far layer stores only cells of the base atlas. Give its ordinary
  * walls and roofs the same set as the buildings that replace them. */
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
+const factory=/^(brick_warehouse|industrial_|pier_shed)/;
 const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
-export function regionalSkyline(style,lat,lon,{area,height,seed}) {
-  const r=height<38&&regionAt(lat,lon);
-  if(!r)return style;
+export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
+  const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
+  if(place) {
+    style.wall=style.side=named[place.wall]||place.wall;style.roof=named[place.roof];
+    if(style.wall.regional)style.tint=regionalTint(style.wall,seed);
+    return style;
+  }
+  if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone';
-  if(civic||commercial||plain.test(style.wall.name)) {
+  // The archive took a wide block of unknown height for a factory.
+  const hall=core(r)&&area>1700&&factory.test(style.wall.name);
+  if(civic||commercial||hall||plain.test(style.wall.name)) {
     const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24},{civic,commercial});
     style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
-    if(roof&&deck.test(style.roof.name))style.roof=roof;
+    if(roof&&(hall||deck.test(style.roof.name)))style.roof=roof;
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
   if(style.roof===r.roof)style.roofTint=regionalTint(r.roof,seed);

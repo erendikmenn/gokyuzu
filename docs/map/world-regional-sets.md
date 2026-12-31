@@ -14,6 +14,10 @@ sürdürür. İlk set İtalya'nındır (Roma).
   setleri değiştirip durmaz. Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,35 MB indirme.
+- Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
+  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Ölçülmüş yükseklik değişmez. Sıralama eski yükseklikle yapılır, çünkü
+  ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
+- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar).
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
   ile yaklaşınca yerine gelen bina bu yüzden aynı renktedir. WebGPU denemesinde set yüklenmez, benzer dokular kalır.
 

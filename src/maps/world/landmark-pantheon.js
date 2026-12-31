@@ -3,7 +3,7 @@
 import { gable, glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
-const brick=0xb58d6b, deep=0x8f6b50, stone=0xd8cbb4, pale=0xe8dfcc, granite=0x9c928a;
+const brick=0xa98a6e, deep=0x86694f, stone=0xd8cbb4, pale=0xe8dfcc, granite=0x9c928a;
 const lead=0xa7a8a2, steps=0xb3a68f, recess=0x352d27, bronze=0x4c5b4c, tile=0xa98567;
 const radius=27.7;
 
@@ -70,7 +70,7 @@ function portico(m) {
     for(const s of sides)m.beam(front(s*17.8,17.2,.05),front(0,24.9,.05),.32,pale);
     // M·AGRIPPA·L·F·COS·TERTIVM·FECIT as bronze strokes on the frieze.
     for(let i=0;i<24;i++)if(![1,9,11,13,17].includes(i))
-      panel(m,front,(i-11.5)*1.12,14.75,.62,1.35,-.36,bronze);
+      panel(m,front,(i-11.5)*1.12,14.75,.62,1.35,.06,bronze);
     for(let i=0;i<5;i++)panel(m,front,(i-2)*3.6,18.3,.35,.35+(2-Math.abs(i-2))*1.2,-.45,deep);
   }
   // Bronze doors in the high block that ties the porch to the drum.
