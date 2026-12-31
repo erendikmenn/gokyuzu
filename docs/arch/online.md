@@ -45,7 +45,7 @@ The WebGPU trial page (`gpu.html`) draws the others without flames and lamps.
 
 Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 40 records and 2 texts a second for a player, texts of at most 1 KB. A connection that goes on over them is closed. A room without players is gone after five minutes.
 
-Only private addresses are let in, only through a network card of the home and from that card's own network (not a VPN's), and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. Do not forward the port: this is a development server.
+Only private addresses are let in, only through a network card of the home and from that card's own network (not a VPN's), and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. A device in another routed part of the home, or one that comes by a public IPv6 address, is turned away: open the numeric address of the invitation. Do not forward the port: this is a development server.
 
 ## Measured
 

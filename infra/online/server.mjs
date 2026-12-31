@@ -17,7 +17,7 @@ for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['1
 local.addAddress('::1', 'ipv6'); local.addSubnet('fc00::', 7, 'ipv6'); local.addSubnet('fe80::', 10, 'ipv6');
 const overlay = new net.BlockList(); overlay.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
 const bare = (address) => String(address || '').replace(/^\[|\]$/g, '').replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
-const TUNNEL = /^(utun|tun|tap|wg|zt|feth|ppp|ipsec|cscotun|nord|nebula)|tailscale|zerotier|wireguard|openvpn|vpn|warp|outline/i, VIRTUAL = /^(docker|veth|br-|bridge|vmnet|vmenet|virbr|awdl|llw)|vEthernet|virtualbox|vmware|hyper-v/i;
+const TUNNEL = /^(utun|tun|tap|wg|zt|feth|ppp|ipsec|cscotun|nord|nebula|proton|gpd|mesh)|tailscale|zerotier|wireguard|openvpn|vpn|warp|outline/i, VIRTUAL = /^(docker|veth|br-|bridge|vmnet|vmenet|virbr|vbox|podman|lxc|vmbr|awdl|llw)|vEthernet|virtualbox|vmware|hyper-v/i;
 /** Did it come in by a network card of the home? A private network that runs over the internet has private addresses too. */
 export function byHome(localAddress, cards = networkInterfaces()) {
   const a = bare(localAddress);

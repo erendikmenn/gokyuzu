@@ -35,7 +35,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       });
     },
     async again() {
-      if (client.link !== 'over' || !client.room) return;
+      if (client.link !== 'over' || !client.room || waiting) return;
       startBeat();
       try { await client.enter({ ...me, room: client.room }); } catch (e) { end(e.why); throw e; }
     },
