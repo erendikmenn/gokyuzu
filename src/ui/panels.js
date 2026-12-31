@@ -400,7 +400,7 @@ export function openSettings(container) {
   let voiceNote = null;
   const voice = segmented(w, VOICE_MODES, s.alerts.voice, (id) => { commit({ alerts: { voice: id } }); voiceNote.textContent = VOICE_NOTES[id]; }, $t('Sesli uyarılar'));
   voiceNote = el('div', 'gkp-note', w, VOICE_NOTES[s.alerts.voice] || VOICE_NOTES.all);
-  const chimes = toggle(w, $t('Uyarı sesleri (çan)'), $t('Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma'), s.alerts.chimes, (v) => commit({ alerts: { chimes: v } }));
+  const chimes = toggle(w, $t('Uyarı sesleri (çan)'), $t('Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma. Kapalıyken F-35, F-22 ve KAAN’da söz yerine çalan tonlar sesli uyarı ayarına uyar'), s.alerts.chimes, (v) => commit({ alerts: { chimes: v } }));
   const texts = toggle(w, $t('Ekrandaki uyarı yazıları'), $t('PULL UP, STALL, OVERSPEED gibi yazılar (kokpit ekranları değişmez)'), s.alerts.hud, (v) => commit({ alerts: { hud: v } }));
   const calm = toggle(w, $t('Yanıp sönme efektlerini azalt'), $t('Uyarılar ve vurgular yanıp sönmez, sabit yanar'), s.alerts.reduceFlash, (v) => commit({ alerts: { reduceFlash: v } }));
   refreshers.push(() => {

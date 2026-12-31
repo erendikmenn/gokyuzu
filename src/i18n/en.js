@@ -3847,7 +3847,7 @@ export const texts = {
   'iPhone ve iPad’de sessiz mod açıkken (yan tuş ya da Denetim Merkezi) oyunun sesi duyulmaz.': 'On iPhone and iPad you hear no game sound while silent mode is on (side switch or Control Centre).',
   'Sesli uyarılar': 'Spoken warnings',
   'Uyarı sesleri (çan)': 'Warning sounds (chimes)',
-  'Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma': 'Warning chimes and horns: master caution / warning, landing gear horn, stick shaker, overspeed, autopilot disconnect',
+  'Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma. Kapalıyken F-35, F-22 ve KAAN’da söz yerine çalan tonlar sesli uyarı ayarına uyar': 'Warning chimes and horns: master caution / warning, landing gear horn, stick shaker, overspeed, autopilot disconnect. When off, the tones that stand in for a word (F-35, F-22, KAAN) follow the spoken warnings setting',
   'Ekrandaki uyarı yazıları': 'On-screen warnings',
   'PULL UP, STALL, OVERSPEED gibi yazılar (kokpit ekranları değişmez)': 'Texts such as PULL UP, STALL and OVERSPEED (the cockpit displays stay as they are)',
   'Yanıp sönme efektlerini azalt': 'Reduce flashing',

@@ -6,11 +6,12 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,standIns,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {mineral} from '../src/maps/world/city-facade-palette.js';
 import {facadePlan} from '../src/maps/world/city-facade.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
+import {side} from '../src/maps/world/city-preview-data.js';
 
 assert.equal(regionalLayer,cells.length,'regional cells follow the shared atlas');
 assert.equal(spareLayers.length,8);
@@ -28,12 +29,17 @@ for(const r of regions) {
     assert.equal(c.index,cells.length+i);
     assert.ok(named[c.side],c.name+' has a windowless side');
     // The stand-in shows for a moment with the same coordinates.
-    const f=named[fallbacks[i]];
-    assert.ok(Math.abs(c.width/f.width-1)<.3&&Math.abs(c.height/f.height-1)<.35,c.name+' repeats like '+f.name);
+    const f=named[standIns(r)[i]];
+    // Gravel has no joints, so its size does not show.
+    assert.ok(f.name==='roof_gravel'||Math.abs(c.width/f.width-1)<.3&&Math.abs(c.height/f.height-1)<.35,c.name+' repeats like '+f.name);
     assert.equal(c.floors,f.floors,c.name);
     // Pure white on layer 43 is the flag of a native map.
     for(const t of c.tints)assert.ok(t.length===3&&t.every(v=>Number.isInteger(v)&&v>=0&&v<=250),c.name);
   }
+  // The red of a tiled roof is either in its picture or in its tints. A red
+  // tint over red tiles is as wrong as slate over them.
+  const roof=r.cells[7],neutral=roof.tints.every(t=>t[0]<1.5*t[2]);
+  assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|clay)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
   for(const use of ['old','modern','houses','commerce','civic'])
     assert.ok(r[use].length&&r[use].every(c=>c&&c.index<cells.length+6),r.id+' '+use);
   assert.ok(r.age>=0&&r.age<=1&&r.rear?.index>=cells.length&&r.pitched.every(v=>v>0),r.id+' complete');
@@ -441,7 +447,7 @@ for(let i=1;i<300;i++) {
   const s=styleFor({area:240,height:15,base:0,zone:'residential',tags:{},key:rnd(i)},41.9,12.48,false);
   assert.ok(shared(s),'no regional layer in an archive');
 }
-assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_tile']);
+assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_gravel']);
 
 // The far layer carries indices of the shared atlas only.
 const far=(wall,roof,height,lat,lon,seed=77,area=240,at={})=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area,...at},named);
@@ -696,13 +702,19 @@ try {
   swap('createImageBitmap',async b=>b.size===8?{width:512,height:256,close(){}}:{width:128,height:128,close(){}});
   swap('OffscreenCanvas',class {
     constructor(w,h){this.width=w;this.height=h;}
-    getContext(){return {drawImage(){},getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(4*w*h)})};}
+    getContext(){return {drawImage(){},getImageData:(x,y,w,h)=>{
+      // Every cell of a real sheet has its number as its colour.
+      const data=new Uint8ClampedArray(4*w*h),{grid,cell}=sheet;
+      if(grid>1&&w===sheet.size)for(let i=0;i<w*h;i++)data[4*i]=(i/w/cell|0)*grid+(i%w/cell|0);
+      return {data};
+    }};}
   });
   const layers=cells.map(()=>({}));
+  let sheet={size:128,grid:1,cell:128};
   swap('fetch',async url=>{
     const p=String(url);
     if(p.endsWith('build.json'))return Response.json({});
-    if(p.endsWith('atlas.json'))return Response.json({size:128,grid:1,cell:128,layers,images:{albedo:'a',mat:'m',nrm:'n'}});
+    if(p.endsWith('atlas.json'))return Response.json({...sheet,layers,images:{albedo:'a',mat:'m',nrm:'n'}});
     if(!p.includes('/regions/'))return new Response(new Uint8Array(4));
     asked.push(p.split('/regions/')[1].split('?')[0]);
     return fail?new Response(null,{status:fail}):new Response(new Uint8Array(8));
@@ -751,6 +763,27 @@ try {
     now+=1e6;m.visit(48.58,7.785);await settle();assert.equal(stats.cityRegion,'germany','one that is there is');
     m.dispose();
   }
+  // What a new atlas shows in the place of the roof until the set arrives.
+  for(const [lat,lon,name] of [[48.86,2.35,'roof_gravel'],[51.51,-.12,'roof_gravel'],[41.9,12.48,'roof_tile'],[40.42,-3.7,'roof_tile'],[50.94,6.96,'roof_gravel'],[50.85,4.35,'roof_gravel'],[36.417,25.432,'roof_gravel'],[40,-35,'roof_gravel']]) {
+    const {m}=await make(true);
+    m.visit(lat,lon);
+    const t=m.select(true).userData.uniforms,shown=Object.values(t).map(u=>u.value).find(v=>v?.isDataArrayTexture&&v.colorSpace==='srgb');
+    const n=side*side*4,at=i=>[...shown.image.data.subarray(i*n,(i+1)*n)];
+    assert.deepEqual(at(cells.length+7),at(named[name].index),'roof at '+lat);
+    m.dispose();
+  }
+  // The same in the downloaded atlas.
+  sheet={size:112,grid:7,cell:16};fail=503;
+  for(const [lat,lon,names] of [[48.86,2.35,fallbacks],[50.94,6.96,fallbacks],[41.9,12.48,[...fallbacks.slice(0,7),'roof_tile']]]) {
+    const {m,stats}=await make(true);
+    m.visit(lat,lon);m.select(true);await m.load();await settle();
+    assert.equal(stats.cityRegion,undefined,'the set is not there');
+    const t=m.select(true).userData.uniforms.tCityAlbedo.value;
+    assert.equal(t.image.width,16);
+    assert.deepEqual(names.map((_,i)=>t.image.data[(cells.length+i)*16*16*4]),names.map(n=>named[n].index),'atlas at '+lat);
+    m.dispose();
+  }
+  sheet={size:128,grid:1,cell:128};fail=0;
   asked.length=copies.length=0;fail=503;
   {
     const {m,stats}=await make(true);
