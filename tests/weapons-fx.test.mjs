@@ -50,8 +50,8 @@ for (const device of ['desktop', 'phone']) {
 { // what a caller holds, and what reaches the card
   const { fx, camera } = make('desktop'), mesh = (n) => fx.group.children.find((m) => m.name === `weapon-${n}`), rows = (n) => Object.values(mesh(n).geometry.attributes)[1].data, X = V(1, 0, 0);
   const t = fx.trail(); t.move(V(0, 50, 0), X); fx.update(DT); check('trail(): smoke and no flame', !mesh('motor').visible && mesh('trail').visible && rows('trail').array[17] > 0); t.end(); run(fx, 6);
-  const a = fx.motor(); a.end(); run(fx, 6); const b = fx.motor(); a.end(); a.move(V(9, 9, 9), X, 1); b.move(V(0, 50, 0), X, 1); fx.update(DT); const w = rows('motor');
-  check('handles: an old one does not put out the next', mesh('motor').visible && w.array[3] > 0 && w.array[0] + mesh('motor').position.x === 0);
+  const a = fx.motor(); a.end(); run(fx, 6); const b = fx.motor(); a.end(); a.move(V(9, 9, 9), X, 1); b.move(V(0, 50, 0), X, 1); a.move(V(9, 9, 9), X, 1); fx.update(DT); const w = rows('motor');
+  check('handles: an old one does not steer or put out the next', mesh('motor').visible && w.array[3] > 0 && w.array[0] + mesh('motor').position.x === 0);
   check('motor: the flame points away from where it goes', w.array[4] === -1); b.end(); check('motor: end() puts out flame and glare', w.array[3] === 0 && w.array[w.stride + 3] === 0);
   // a stand-in for the card: it takes only the ranges it is told of
   fx.clear(); const cards = fx.group.children.map((m) => ({ m, b: Object.values(m.geometry.attributes)[1].data, seen: 0 })); for (const c of cards) c.copy = c.b.array.slice();
@@ -59,6 +59,8 @@ for (const device of ['desktop', 'phone']) {
   fx.update(DT, V(0, 0, 0)); const m = [fx.motor(), fx.motor()]; let wrong = 0;
   for (let i = 0; i < 400; i++) { m.forEach((h, k) => h.move(V(i * 9, 60 + k * 20, i * 7), X, i % 90 < 60 ? 1 : 0)); if (i % 40 === 0) { fx.airBurst(V(i * 9, 80, 0)); fx.tracer(V(0, 0, 0), V(900, 0, 0)); } camera.position.set(i * 9, 80, i % 200 < 100 ? 200 : -200); camera.updateMatrixWorld(); fx.update(DT, camera.position); if (i % 3) draw(); if (i % 3) for (const { m, b, copy } of cards) if (m.visible && copy.some((x, j) => { const k = j % b.stride; return x !== b.array[j] && (m.name !== 'weapon-burst' || k === 10 || b.array[j - k + 10] > 0); })) wrong++; }      // (a burst's row without a life is not looked at)
   check('uploads: the card holds what the rows say, frames without a draw and moves of the anchor included', wrong === 0 && mesh('trail').position.z !== 0, `${wrong}`);
+  fx.clear(); fx.show(true); draw(); fx.show(false); fx.airBurst(V(0, 80, 0)); fx.motor().move(V(0, 60, 0), X, 1); fx.update(DT, camera.position); fx.show(true); draw();
+  check('uploads: a draw between clear() and update() (show()) leaves nothing old on the card', cards.every(({ b, copy }) => copy.every((x, j) => x === b.array[j])));
   let freed = 0; for (const c of fx.group.children) { c.geometry.addEventListener('dispose', () => freed++); for (const o of [c, ...c.children]) o.material.addEventListener('dispose', () => freed++); } const home = fx.group.parent; fx.dispose(); check('dispose(): four geometries, five materials, out of the scene', freed === 9 && !home.children.includes(fx.group), `${freed}`);
 }
 { // no shader needs what Direct3D 11 stumbles over
@@ -158,6 +160,10 @@ const under = (x, hz, rate) => { const k = 1 - Math.exp(-2 * Math.PI * hz / rate
   { fresh(); const got = []; for (let m; (m = s.motor());) got.push(m); check('player: loops are counted too', got.length === 24); for (const m of got) m.end(); check('player: and free again', s.motor() !== null); }
   b = fresh(); { const m = s.motor(); go(1, 0, 0, () => m.move(V(40, 0, 0), V(0, 0, 0), 1)); s.clear(); check('player: clear() ends all, faded and not cut', s.voices === 0 && s.coming === 0 && log.length === 1 && log[0].to > t + 0.1, `${(log[0]?.to - t).toFixed(2)} s`); }
   b = fresh(); { let n = 0; for (; n < 30; n++) { const m = s.motor(); if (!m) break; const x = cam.position.x - 500; go(0.5, cam.position.x, 450, () => m.move(V(x, 0, 0), V(0, 0, 0), 1)); m.end(); } go(40, cam.position.x, 450); check('player: loops an ear faster than sound left behind are free again', s.motor() !== null, `${n} made`); }
+  const near = (h) => () => h.move(V(3, 0, 0), null, 1);
+  b = fresh(); { const a = s.motor(); go(0.2, 0, 0, near(a)); a.end(); go(1); const n = s.motor(); a.end(); go(1, 0, 0, () => { near(n)(); a.move(V(4e4, 0, 0), null, 1); }); check('player: an old handle does not steer or end the next', s.voices === 1); }
+  b = fresh(); { const m = s.motor(); go(0.5, 0, 0, near(m)); go(0.1); m.end(); ctx.state = 'suspended'; s.update(cam, null, false, 0); ctx.state = 'running'; go(1); check('player: a loop that ends while muted, in a frame of no length, does not sound on', s.voices === 0); }
+  b = fresh(); { let off = 0; ctx.state = 'suspended'; s.update(cam, null, false, F); ctx.state = 'running'; /* (the stand-in ends no voice by itself: none left from before) */ s.bus.disconnect = () => { off++; }; go(1, 0, 0, near(s.motor())); s.dispose(); const early = off; log[0].onended(); check('player: dispose() fades, and lets go of the bus with the last voice', early === 0 && off === 1 && log[0].to > t + 0.1, `${early} ${off}`); }
 }
 for (const fps of [30, 60, 120]) { // leaves from 5 m beside a cockpit that flies 250 m/s, with 300 m/s²: against the true path, solved finely
   const T = createTrack(), o = {}, X = (t) => 250 * t + 150 * t * t, me = { x: 0, y: 0, z: 0, vx: 250, vy: 0, vz: 0 }; let quiet = 0, pitch = 0, level = 0;

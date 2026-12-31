@@ -84,16 +84,16 @@ export function createPool({ name, n, layout, shape, uniforms, vs, fs, order, pa
   const size = new THREE.Vector2();
   // what is dirty stays so until a draw has taken it: a frame may update without drawing
   const per = Math.ceil(n / parts), lo = new Int32Array(parts).fill(n), hi = new Int32Array(parts).fill(-1), ranges = Array.from({ length: parts }, () => ({ start: 0, count: 0 }));
-  let drawn = false;
+  let drawn = false, sent = true;                         // (sent: flush() has passed on all that was written; a draw before that, as after clear() and show(), has not taken it)
   mesh.onBeforeRender = (r) => { const t = r.getRenderTarget && r.getRenderTarget(); U.uView.value = t ? t.height : r.getDrawingBufferSize(size).y; };
-  mesh.onAfterRender = () => { drawn = true; };
+  mesh.onAfterRender = () => { if (sent) drawn = true; };
   return {
     mesh, material, data, stride, n, uniforms: U,
-    touch(i) { const k = (i / per) | 0; if (drawn) { lo.fill(n); hi.fill(-1); drawn = false; } if (i < lo[k]) lo[k] = i; if (i > hi[k]) hi[k] = i; },
+    touch(i) { const k = (i / per) | 0; if (drawn) { lo.fill(n); hi.fill(-1); drawn = false; } sent = false; if (i < lo[k]) lo[k] = i; if (i > hi[k]) hi[k] = i; },
     /** Once per frame, after the rows were written. */
     flush() {
       if (drawn) return;                                  // (nothing written since the last draw)
-      buffer.updateRanges.length = 0; let any = false;
+      sent = true; buffer.updateRanges.length = 0; let any = false;
       for (let k = 0; k < parts; k++) if (hi[k] >= lo[k]) { const R = ranges[k]; R.start = lo[k] * stride; R.count = (hi[k] - lo[k] + 1) * stride; buffer.updateRanges.push(R); any = true; }
       if (any) buffer.needsUpdate = true;
     },

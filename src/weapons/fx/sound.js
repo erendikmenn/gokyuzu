@@ -159,7 +159,7 @@ export function createFxSound({ context: ctx, out, phone = false }) {
       if (!on && step > 0) { for (const v of live) drop(v); for (const v of dying) drop(v); for (const L of loops) L.v = null; }      // (muted: what began before is over when the sound comes back)
       for (let i = 0; i < WAIT; i++) if (coming[i].on) { if (coming[i].fresh) coming[i].fresh = false; else coming[i].t += step; wait(coming[i], on); }      // (made in this frame: its wave starts now)
       for (let i = 0; i < loops.length; i++) { const L = loops[i]; if (L.fresh) { L.fresh = false; L.track.put(clock, L.p, L.w, L.level); } }
-      if (on) for (let i = 0; i < loops.length; i++) run(loops[i]); else for (const L of loops) if (L.used && L.over) { L.track.heard(clock, ear, true, a); if (a.over || spent(L)) L.used = false; }
+      if (on) for (let i = 0; i < loops.length; i++) run(loops[i]); else for (const L of loops) if (L.used && L.over) { L.track.heard(clock, ear, true, a); if (a.over || spent(L)) { if (L.v) drop(L.v); L.v = null; L.used = false; } }
       if (moved) for (const v of live) if (v.once && v.piece !== 'clunk') { stand(v.p); arrive(src, ear, v.piece, inside, a); v.g.gain.setTargetAtTime(a.gain * v.k, t, 0.05); v.lp.frequency.setTargetAtTime(a.top, t, 0.05); }      // (into the cockpit while it still rolls)
     },
     /** (what sounds fades in a few hundredths of a second: cut off, it clicks) */
