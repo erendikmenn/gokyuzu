@@ -171,6 +171,8 @@ export function antilia(m) {
     prism(m,ring,y,top,white,0xaeb3b0);
     edges(ring,(p,l,i)=>curtain(m,p,l,y,top,{glass,floor:5.2,sill:.2,band:white,bay:4,open:.86,pier:steel,lit:.35,far:4,...s},i));
   };
+  // Court and ramps inside the walls of the plot.
+  prism(m,[[-24,29],[-23.8,6],[-27,5.8],[-27,-3.8],[-16.8,-3.8],[-16.6,-30.5],[28.3,-30.3],[28.4,20.8],[20.5,20.6],[20.5,28.9]],-7,2.4,0xa9a69e,0x8d9084);
   // Parking podium behind a screen of planting.
   slab(0,2,45,49,-6,34,{glass:[0x59665a,0x6b7a62],floor:4.8,sill:.3,lit:.15});
   if(detail)for(let j=0;j<6;j++)for(const p of [wall(0,26.5,0,1),wall(0,-22.5,0,-1)])panel(m,p,0,2+j*5.3,44,1.1,.3,green);

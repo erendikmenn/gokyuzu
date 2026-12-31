@@ -197,6 +197,7 @@ export function lahoriGate(m) {
   m.beam([12.5,14,0],[12.5,38,0],.17,0xe6e6e2);
   for(const [i,c] of [0xe08436,0xf2f0ea,0x2f7d43].entries())
     m.face(c,[12.5,36.4-i*1.4,0],[12.5,35-i*1.4,0],[12.9,34.8-i*1.4,6],[12.9,36.2-i*1.4,6]);
+  box(-.6,-7,0,38,7.6,62,0x9c6a50);
   // Mouth of the Chhatta Chowk, the covered bazaar behind the gate.
   box(38,-7,0,11,17,48,redstone);
   // The barbican: a walled forecourt entered from the north.
@@ -215,7 +216,7 @@ export function rashtrapati(m) {
   const pane=night?glow(0xf3c47e):0x4a423c;
   m.floodlight(0xffdba8,(code,x,y)=>.5-.002*Math.max(0,y));
   const plan=[[-77.5,-96.5],[-14.6,-96.5],[-14.6,-101.5],[25.8,-101.5],[25.8,-96.8],[89.7,-96.8],[89.7,-73.6],[41.4,-73.6],[41.4,73.6],[81.2,73.6],[81.2,96.2],
-    [22.6,96.2],[22.6,63.6],[29.4,63.6],[29.4,36.4],[-30.4,36.4],[-30.4,66.4],[-24,66.4],[-24,97.8],[-80.6,97.8],[-80.6,64.4],[-49,64.4],[-49,-60],[-76.2,-60],[-76.2,-96.5]];
+    [22.6,96.2],[22.6,63.6],[29.4,63.6],[29.4,36.4],[-30.4,36.4],[-30.4,66.4],[-24,66.4],[-24,97.8],[-80.6,97.8],[-80.6,64.4],[-49,64.4],[-49,-60],[-76.2,-60],[-76.2,-96.5]].map(([x,z])=>[x-2.5,z]);
   prism(m,plan,-6,5.2,dark);
   prism(m,plan,5.2,18.4,sand,0xc9b48e);
   let area=0;plan.forEach(([x,z],i)=>{const [u,v]=plan[(i+1)%plan.length];area+=x*v-z*u;});
@@ -235,19 +236,19 @@ export function rashtrapati(m) {
   });
   // Portico of twelve columns before the Durbar Hall.
   const X=12.5,Z=8.2,n=detail?36:14;
-  box(44.4,-6,Z,8,11.2,62,dark);
-  box(44.4,14.6,Z,8.6,4.4,62,sand);
+  box(41.9,-6,Z,8,11.2,62,dark);
+  box(41.9,14.6,Z,8.6,4.4,62,sand);
   for(let i=0;i<(detail?14:6);i++) {
     const z=Z+(i-(detail?6.5:2.5))*(detail?4.5:11.2);
-    m.tower(47.2,5.2,z,.95,9.4,.82,pale,detail?10:5);
+    m.tower(44.7,5.2,z,.95,9.4,.82,pale,detail?10:5);
   }
-  if(detail)panel(m,wall(41.5,Z,1,0),0,5.4,58,9,.1,0x6c5744);
+  if(detail)panel(m,wall(39,Z,1,0),0,5.4,58,9,.1,0x6c5744);
   // Rooftop kiosks and the great dome, whose railing recalls Sanchi.
   for(const [x,z] of [[30,87.7],[69.8,87.7],[79.1,-85.8],[-32.4,88.3],[-76.6,89.1],[-73.4,-84.6],[32.2,Z+20.8],[32.2,Z-20.8]])
     chhatri(m,x,18.4,z,2.4,3,sand,sand,{rise:1.9,tip:1});
   box(X,18.4,Z,33,7,33,sand);
   if(detail)box(X,24.6,Z,34,.6,34,pale);
-  for(const s of sides)for(const t of sides)lathe(m,X+s*10.4,Z+t*10.4,[[25.4,2.7],[33.4,2.5,sand],[33.8,2.9,pale],[35,1.6,sand]],8);
+  for(const s of sides)for(const t of sides)lathe(m,X+s*9.6,Z+t*9.6,[[25.4,2.7],[33.4,2.5,sand],[33.8,2.9,pale],[36.6,2.2,sand],[39,.6,sand]],8);
   lathe(m,X,Z,[[25.4,12],[32,12,sand],[32,12.8,pale],[33,12.8,pale],[33,12,dark],[35.4,12,dark],[35.4,12.9,pale],[36.2,12.9,pale],[36.2,11.7,sand]],n,false);
   if(detail)for(let i=0;i<36;i++) {
     const a=(i+.5)*tau/36,p=wall(X,Z,Math.sin(a),Math.cos(a));

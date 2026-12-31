@@ -74,7 +74,10 @@ export function tajMahal(m) {
   const {detail,box}=m,grey=0xd8d2c6,line=0x8f877d;
   m.floodlight(0xfff0d8,(code,x,y)=>.62-.0016*Math.max(0,y));
   const f=5.7;
+  // A paved step around the plinth, and the stairs of the garden side.
+  box(0,-8,0,99,8.6,99,0xc9b7a4);
   box(0,-8,0,95.4,8+f,95.4,marble);
+  box(0,-8,49.4,19,8+f*.55,4.4,marble);
   if(detail)for(let i=0;i<4;i++) {
     const p=quarter(i,47.7);
     for(let j=0;j<19;j++)ogive(m,p,(j-9)*4.7,.7,3.3,4,.06,grey);

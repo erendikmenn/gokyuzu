@@ -173,28 +173,28 @@ const surveyed={
   'clock-tower':[65],
   'yamoussoukro':[81,212,213,213,214,1518,2657,3090,7486,19837],
   'renaissance-monument':[],
-  'taj-mahal':[],
-  'humayun':[],
-  'jama-masjid':[],
-  'qutub-minar':[],
-  'india-gate':[],
-  'lotus-temple':[],
-  'lahori-gate':[],
-  'rashtrapati':[],
-  'gateway-of-india':[],
-  'csmt':[],
-  'taj-palace':[],
-  'antilia':[],
-  'badshahi':[],
+  'taj-mahal':{count:50,total:19467},
+  'humayun':[21,22,22,25,66,66,66,66,66,70,71,72,463,2302,8797],
+  'jama-masjid':[106,110,266,4780],
+  'qutub-minar':[147],
+  'india-gate':[54,55,57,58,216,344,490,490],
+  'lotus-temple':{count:90,total:2909},
+  'lahori-gate':[15,23,23,23,24,26,31,68,71,380,1026,2345],
+  'rashtrapati':[14,15,16,16,18,23,25,25,25,25,25,26,26,54,54,54,54,54,54,56,56,259,387,434,489,530,579,1010,16101],
+  'gateway-of-india':[83,85,154,176,373,700],
+  'csmt':[6048],
+  'taj-palace':[1056,7406],
+  'antilia':[2885],
+  'badshahi':[6048],
   'minar-e-pakistan':[],
-  'mazar-e-quaid':[],
-  'faisal-mosque':[],
-  'harmandir-sahib':[],
-  'charminar':[],
-  'victoria-memorial':[],
-  'jatiya-sangsad':[],
-  'lotus-tower':[],
-  'boudhanath':[],
+  'mazar-e-quaid':[24,27,28,29,292,643,7579,15079],
+  'faisal-mosque':[33,34,35,35,109,110,112,116,210,220,221,222,761,764,764,766,766,766,773,775,32605],
+  'harmandir-sahib':[265],
+  'charminar':[16,618,618,660],
+  'victoria-memorial':[4886],
+  'jatiya-sangsad':[23,23,25,25,25,25,26,26,26,27,27,27,182,934,1121,11771],
+  'lotus-tower':[16,18,20,23,267,544,1495,5367],
+  'boudhanath':[22,50,64,858,1102,2068,3315],
 };
 // Area, base and roof (metres) of the adjoining lots closest to the
 // setbacks. Check their identity even if a different part has the same area.
@@ -206,6 +206,8 @@ const adjoining={
 // index its tiles by the packed planet (planet53) instead of one by one.
 const root=process.env.LANDMARK_OSM||'.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
+// A named archive that is not there is a mistake, such as a missing slash.
+assert.ok(manifest||!process.env.LANDMARK_OSM,'no '+root+'map.json');
 // Optional uncompressed reference tiles from the same provider cover
 // buildings outside the airport test extract, also entirely offline.
 const extra={
@@ -366,28 +368,66 @@ function checkSkirt(site,grid,angle) {
   layer.dispose();
 }
 
+// Parts that a model leaves out, by area: the skylights of the Capitol's
+// visitor centre lie in the pavement. The thin rim around the crown of the
+// Chrysler Building and the last sections of the CN Tower's mast are drawn
+// more slender than their outlines.
+const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
+  // The lantern over the shaft of the minaret, narrower than its part.
+  'hassan-ii':[285],
+  // Three metres taller on the map than the published heights.
+  'india-gate':[216,344],boudhanath:[22]};
+// Of these large parts more stays open: the 1 m terrace of the Capitol, the
+// deck around the pools of the Fontainebleau and the Edge, whose floor lies
+// at the foot of its part. A rim of the stadium of Cape Town.
+const open=[10437,21260,1003,45130];
 function checkReplacement(site,parts) {
+  // A close neighbour of the site may be the one that stands on a part.
+  const grid=freeGrid(site);
+  const near=landmarkSites.map(s=>[s,...grid.fwd(s.lon,s.lat)]).filter(([s,x,n])=>s===site||Math.hypot(x,n)<450);
   // A bounding-box centre can lie outside a concave footprint. Probe only
   // inside actual plan triangles, including the small corner ornaments.
-  const samples=parts.map(({area,base,rings})=>{
+  const samples=parts.filter(p=>!bare[site.id]?.includes(p.area)).map(({area,base,rings})=>{
     const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
     const faces=ShapeUtils.triangulateShape(outer,holes);
     const vertices=[outer,...holes].flat();
-    const points=faces.map(([a,b,c])=>vertices[a].clone().add(vertices[b]).add(vertices[c]).multiplyScalar(1/3));
-    return {area,base,points};
+    // Weigh every triangle by its area, at the centres of four pieces or, of a
+    // large one, up to 64: four points miss a strip along a long side.
+    const points=[];
+    for(const face of faces) {
+      const [a,b,c]=face.map(i=>vertices[i]);
+      const size=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))/2;
+      const n=Math.min(8,Math.max(2,Math.ceil(Math.sqrt(size)/4)));
+      for(let i=0;i<n;i++)for(let j=0;i+j<n;j++)for(const t of i+j<n-1?[1/3,2/3]:[1/3]) {
+        const u=(i+t)/n,v=(j+t)/n,w=1-u-v;
+        points.push([a.x*u+b.x*v+c.x*w,a.y*u+b.y*v+c.y*w,size/n/n]);
+      }
+    }
+    const total=points.reduce((sum,p)=>sum+p[2],0);
+    assert.ok(Math.abs(total-area)<=1+.05*area,site.id+' '+area+' m² part measures '+total);
+    return {area,base,points,total};
   });
   const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const detail of [false,true]) {
-    const mesh=new Mesh(landmarkGeometry(site,0,detail),material);
-    for(const {area,base,points} of samples) {
-      const overlap=points.some(p=>{
-        ray.ray.origin.set(p.x,500,p.y);
-        return ray.intersectObject(mesh,false)[0]?.point.y>base;
-      });
-      assert.ok(overlap,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
+    const models=near.map(([s,x,n])=>{
+      const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
+      mesh.position.set(x,0,-n);
+      mesh.updateMatrixWorld();
+      return mesh;
+    });
+    for(const {area,base,points,total} of samples) {
+      let covered=0;
+      for(const [x,z,weight] of points) {
+        ray.ray.origin.set(x,900,z);
+        if(ray.intersectObjects(models,false)[0]?.point.y>base+.1)covered+=weight;
+      }
+      // Slender parts are drawn more slender still. A large one is a building.
+      const least=area>250&&!open.includes(area)?.6:.35;
+      const whole=open.includes(area)||total-covered<=300;
+      assert.ok(covered>=total*least&&whole,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
-    mesh.geometry.dispose();
+    for(const mesh of models)mesh.geometry.dispose();
   }
   material.dispose();
 }
@@ -431,7 +471,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id]&&!africa.includes(site.id)&&!southAsia.includes(site.id))continue;
+        if(!adjoining[site.id]&&!onPlanet.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -458,7 +498,7 @@ function audit(site,moving,angle=0) {
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||africa.includes(site.id)||southAsia.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||onPlanet.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }

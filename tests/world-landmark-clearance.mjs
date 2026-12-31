@@ -23,7 +23,7 @@ const through={
   'emirates-office':{19994:8,25514:8,568:5},
   'emirates-hotel':{25514:8},
   // The offices which lean on the corner towers of the court.
-  badshahi:{1213:5,451:5,880:5},
+  badshahi:{1213:5,451:5,880:5,336:5},
 };
 
 function clip(poly,y,sign) {
