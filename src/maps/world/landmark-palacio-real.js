@@ -4,7 +4,7 @@ import { glow, panel, prism, sides, wall } from './landmark-architecture.js';
 import { dial, lathe } from './landmark-classical.js';
 
 const granite=0xb3aca0, rustic=0xa39c90, white=0xddd6c6, trim=0xe8e2d4, seam=0x8b857a;
-const tile=0xa87a5e, lead=0x7f8890, glass=0x39434e, door=0x4b3b2c, iron=0x2c3138, gravel=0xb9ab92;
+const tile=0x8b9093, lead=0x7f8890, glass=0x39434e, door=0x4b3b2c, iron=0x2c3138, gravel=0xb9ab92;
 const base=9.2, order=27.2, crown=33, eaves=29.4;
 
 // Outline of the four ranges, clockwise from the north west tower.
@@ -18,8 +18,8 @@ const lit=(m,i,j)=>m.night&&(i*7+j*3)%5===0?glow(0xd9a45c):glass;
 function bay(m,p,u,w,i) {
   const {detail}=m;
   if(!detail) {
-    panel(m,p,u,2,1.7,5.4,.12,glass);
-    panel(m,p,u,base+1.5,1.8,14.5,.12,glass);
+    panel(m,p,u,2,1.7,5.4,.12,lit(m,i,0));
+    panel(m,p,u,base+1.5,1.8,14.5,.12,lit(m,i,2));
     return;
   }
   panel(m,p,u,1.4,1.7,3.1,.1,lit(m,i,0));
@@ -77,7 +77,7 @@ function block(m) {
   m.skin(ring(-24),ring(base),rustic,false);
   m.skin(ring(base),ring(crown-1.6),granite,false);
   m.skin(ring(crown-1.6),ring(crown-.2),white,false);
-  // Terraces behind the balustrade, then low tiled roofs around the court.
+  // Terraces behind the balustrade, then low leaded roofs around the court.
   const hole=[[-court,-court],[court,-court],[court,court],[-court,court]];
   const deck=(x,z,w,d,y,col)=>face(col,[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],[x-w/2,y,z-d/2]);
   deck(0,-40.2,116,29.7,eaves,rustic); deck(0,46.4,116,42.4,eaves,rustic);
@@ -87,7 +87,7 @@ function block(m) {
     deck(s*53,-58,23.4,6,eaves,rustic); deck(s*53,70,23.4,5.2,eaves,rustic);
   }
   deck(0,-58,33,5.8,eaves,rustic);
-  // Hipped tile roofs over the four ranges.
+  // Hipped roofs over the four ranges.
   const hip=(x,z,w,d,h)=>box(x,eaves,z,w,h,d,tile,Math.max(.3,w-Math.min(w,d)),Math.max(.3,d-Math.min(w,d)));
   hip(0,55,104,15,3.6); hip(0,35.5,60,13,3.2);
   hip(0,-34.5,60,12,3);
@@ -133,13 +133,13 @@ function block(m) {
   }
   // Clock storey over the southern gates, and the dome of the chapel.
   const south=wall(0,67.6);
-  box(0,eaves,65.6,14,7.6,4.6,granite);
-  box(0,eaves+7.6,65.6,15,.7,5.6,trim);
+  box(0,eaves,65.6,14,7.6,5.2,granite);
+  box(0,eaves+7.6,65.6,15,.7,6.2,trim);
   box(0,eaves+8.3,65.6,8,2.2,4,white,3,3);
-  const clock=wall(0,68);
+  const clock=wall(0,68.3);
   dial(m,clock,eaves+4.4,1.9,m.night?glow(0xfff0cc):trim,seam,iron);
   if(detail)for(const s of sides)panel(m,clock,s*4.6,eaves+1.8,2.6,4.4,.1,trim);
-  for(const u of [-10.6,-5.3,0,5.3,10.6]) {
+  for(const u of [-15.9,-5.3,0,5.3,15.9]) {
     if(detail)m.arch(...south(u,0,.3),0,3.4,7.4,door,trim);
     else panel(m,south,u,0,3.4,7.2,.3,door);
   }
@@ -152,12 +152,20 @@ function block(m) {
 function wings(m) {
   const {box,detail}=m;
   const build=(outline,h,col=granite)=>{
+    const [mx,mz]=[0,1].map(k=>outline.reduce((s,p)=>s+p[k],0)/outline.length);
     prism(m,outline,-24,h,col,tile);
-    if(detail)prism(m,outline.map(([x,z])=>[x*1.002,z]),h-.7,h+.35,trim,tile);
+    if(detail)prism(m,outline.map(([x,z])=>[x+(x>mx?.14:-.14),z+(z>mz?.14:-.14)]),h-.7,h+.35,trim,tile);
   };
   build([[-81.6,68],[-59.3,68],[-59.3,130],[-81.2,129.6]],10.5);
   build([[-80.6,169.6],[-61.8,169.6],[-61.8,214.6],[-80.6,214.6]],11);
-  build([[61.2,67.6],[82.4,68.4],[82.4,120.2],[61.2,120.4]],23);
+  // The paved square is level, the relief below it falls to the west.
+  box(.35,-24,142.9,108,24.25,141.2,gravel);
+  // The wing of San Gil carries on the order and cornice of the palace.
+  const gil=[[64.9,68],[82.4,68],[82.4,120.4],[61.2,120.4],[61.2,72.7],[64.9,72.7]];
+  prism(m,gil,-24,base,rustic); prism(m,gil,base,crown-1.6,granite,tile);
+  band(m,gil,order+.9,.9,1.25,trim);
+  if(detail) { band(m,gil,order,.9,.55,white); band(m,gil,crown-1.7,1.7,.2,white); }
+  front(m,82.4,94.2,1,0,52.4); front(m,71.8,120.4,0,1,21.2); front(m,61.2,96.5,-1,0,47.7);
   build([[61.2,120.4],[82.2,120.4],[82.2,150],[61.2,150]],10.5);
   build([[61.2,150],[82.4,149.6],[82.6,213],[81,214],[61.2,214]],11);
   for(const s of sides) {
@@ -172,15 +180,10 @@ function wings(m) {
       if(detail) {
         m.arch(...p(u,.3,.06),-s*Math.PI/2,4.6,7.4,m.night?glow(0x8a6536):door,trim);
         panel(m,p,u+w/2,.3,1,8.6,.25,white);
-      } else panel(m,p,u,.3,4.6,7,.06,door);
+      } else panel(m,p,u,.3,4.6,7,.06,m.night?glow(0x8a6536):door);
     }
   }
-  const east=[[94,51.6,23],[182,63.6,11]], high=wall(82.4,94,1,0);
-  for(let i=0;i<9;i++)for(const [y,h] of detail?[[2,3],[8.6,3.8],[15.4,3]]:[[2,17]])
-    panel(m,high,(i-4)*5.4,y,1.8,h,.15,lit(m,i,Math.round(y)));
-  const south=wall(71.6,120.4);
-  if(detail)for(let i=0;i<3;i++)panel(m,south,(i-1)*5.6,14,1.8,3.8,.15,lit(m,i,2));
-  for(let i=0;i<11;i++)panel(m,wall(82.5,east[1][0],1,0),(i-5)*5.4,2.4,1.8,4.6,.15,lit(m,i,1));
+  for(let i=0;i<11;i++)panel(m,wall(82.5,182,1,0),(i-5)*5.4,2.4,1.8,4.6,.15,lit(m,i,1));
   for(let i=0;i<10;i++)panel(m,wall(-81.8,99,-1,0),(i-4.5)*5.8,2.4,1.8,4.6,.2,lit(m,i,1));
   for(let i=0;i<7;i++)panel(m,wall(-80.6,192,-1,0),(i-3)*5.8,2.4,1.8,5,.2,lit(m,i,1));
   // Railing with stone piers and the gate in its middle.

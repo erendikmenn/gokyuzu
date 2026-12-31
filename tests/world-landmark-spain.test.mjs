@@ -6,6 +6,7 @@ for(const detail of [false,true]) {
   const sf=measure('sagrada-familia',detail);
   close(sf.site.lon,2.1743474,.000002);
   close(sf.site.lat,41.4035886,.000002);
+  close(sf.site.bearing,315);
   close(sf.max.y,172.5,.05,'cross of the tower of Jesus Christ');
   assert.ok(sf.count(p=>Math.hypot(p.x,p.z)<8&&p.y>172)>3,'the cross stands on the crossing');
   close(Math.max(...sf.points.filter(p=>p.y>160&&p.y<168).map(p=>p.x)),6.75,.01,'arms 13.5 m across');
@@ -24,18 +25,19 @@ for(const detail of [false,true]) {
   sf.dispose();
 
   // Four ranges of 130 m around a square court, 33 m to the balustrade.
-  const pr=measure('palacio-real',detail);
+  const pr=measure('palacio-real',detail,false);
   close(pr.site.lon,-3.7142379,.000002);
   close(pr.site.lat,40.4185228,.000002);
+  close(pr.site.bearing,4.6);
   close(pr.roof(-64.4,60),33,.05,'balustrade');
   close(pr.hit([0,20,100],[0,0,-1]).z,67.6,.9,'parade front');
   close(pr.hit([-100,20,0],[1,0,0]).x,-57.8,.9,'garden front');
   close(pr.hit([0,16,0],[1,0,0]).x,25.3,.3,'court');
   close(pr.roof(5,5),.3,.01,'open court');
   close(pr.roof(0,-47.5),29.4+17.6,.05,'lantern of the chapel');
-  assert.ok(pr.roof(0,140)===undefined,'open parade ground');
+  close(pr.roof(0,140),.25,.01,'level parade ground');
   close(pr.roof(-57.6,140),9.4,.05,'terrace over the western arcade');
-  close(pr.roof(70,90),detail?23.35:23,.05,'eastern wing');
+  close(pr.roof(70,90),33-1.6,.05,'wing of San Gil under the same cornice');
   facing(pr,'palacio-real');
   pr.dispose();
 }
