@@ -12,7 +12,8 @@ LTFE | Bodrum | Milas
 LTAZ | Kapadokya | Cappadocia | Nevşehir
 LTAI LTFG | Antalya
 LTFG | Alanya | Gazipaşa
-LTBS LTFE | Dalaman | Muğla | Marmaris | Fethiye
+LTBS LTFE | Muğla
+LTBS | Dalaman | Marmaris | Fethiye
 LTAN | Konya
 LTCG | Trabzon
 LTAJ | Gaziantep | Antep
@@ -24,10 +25,11 @@ LTBR | Bursa
 LTBQ | Kocaeli | İzmit
 LTBU | Tekirdağ | Çorlu
 LTBH LTFK | Çanakkale | Gelibolu | Gallipoli
-LTFD LTBG | Balıkesir | Edremit
+LTFD LTBG | Balıkesir
+LTFD | Edremit
 LTAY | Denizli | Pamukkale
 LTFC | Isparta | Süleyman Demirel
-LTBZ | Kütahya
+LTBZ | Kütahya | Afyon | Afyonkarahisar
 LTBO | Uşak
 LTAS | Zonguldak
 LTAL | Kastamonu
@@ -39,7 +41,7 @@ LTAT | Malatya
 LTCS | Şanlıurfa | Urfa
 LTCP | Adıyaman
 LTCN | Kahramanmaraş | Maraş
-LTDA | Hatay | Antakya | Antioch
+LTDA | Hatay | Antakya | Antioch | İskenderun
 LTCC | Diyarbakır
 LTCR | Mardin
 LTCJ | Batman
@@ -56,7 +58,9 @@ LTCF | Kars
 LTCE | Erzurum
 LTCD | Erzincan
 TR-0028 | Keşan
-LCEN LCLK LCPH | Lefkoşa | Nicosia | Kıbrıs | Cyprus | KKTC
+LCEN LCLK | Lefkoşa | Nicosia
+LCEN LCLK LCPH | Kıbrıs | Cyprus
+LCEN | KKTC | Girne | Kyrenia | Gazimağusa | Famagusta
 LCLK | Larnaka | Larnaca
 LCPH | Baf | Paphos
 EGLL EGKK EGLC EGSS EGGW EGMC | Londra | London
@@ -66,18 +70,19 @@ EIDW | Dublin
 LFPG LFPO LFPB LFOB | Paris
 LFMN | Nice | Nizza
 LFML | Marsilya | Marseille | Marseilles
-LFLL | Lyon
-LFBO | Toulouse | Tuluz
+LFLL | Lyon | Liyon
+LFBO | Toulouse | Tulus | Tuluz
 LFST | Strazburg | Strasbourg
 LFBD | Bordeaux | Bordo
-LFSB LSZH | Basel | Bale | Mulhouse | Freiburg
+LFSB LSZH | Basel | Bale
+LFSB | Mulhouse | Freiburg
 LSZH | Zürih | Zurich
 LSGG | Cenevre | Geneva | Genève | Genf
 LSZB | Bern | Berne
 EBBR EBCI | Brüksel | Brussels | Bruxelles | Brussel
 EBAW | Anvers | Antwerp | Antwerpen
 EHAM | Amsterdam | Schiphol
-EHRD | Rotterdam | Lahey | The Hague | Den Haag
+EHRD | Rotterdam | Lahey | The Hague | Den Haag | Roterdam
 ELLX | Lüksemburg | Luxembourg
 EDDB | Berlin
 EDDF EDFH | Frankfurt
@@ -89,7 +94,7 @@ EDDN | Nürnberg | Nuremberg
 EDDV | Hannover | Hanover
 EDDC | Dresden
 EDDP | Leipzig | Laypzig
-EDDS | Stuttgart
+EDDS | Stuttgart | Stutgart
 LOWW | Viyana | Vienna | Wien
 LOWS | Salzburg
 LOWI | Innsbruck
@@ -107,10 +112,10 @@ LICJ | Palermo
 LICC | Katanya | Catania
 LIPR | Rimini
 LIBP | Pescara
-LMML | Malta | Valletta
+LMML | Malta | Valletta | Valetta
 LEMD | Madrid
 LEBL LEGE | Barselona | Barcelona
-LEZL | Sevilla | Seville
+LEZL | Sevilla | Seville | Seviya
 LEVC | Valensiya | Valencia
 LEMG | Malaga
 LEZG | Zaragoza | Saragossa
@@ -126,7 +131,8 @@ LGAV | Atina | Athens | Athina
 LGTS | Selanik | Thessaloniki | Salonica
 LGRP | Rodos | Rhodes
 LGKO | İstanköy | Kos
-LGIR LGSA | Girit | Crete | Kandiye | Heraklion
+LGIR LGSA | Girit | Crete
+LGIR | Kandiye | Heraklion
 LGSA | Hanya | Chania
 LGKR | Korfu | Corfu
 LGMT | Midilli | Lesbos | Mytilene
@@ -151,13 +157,13 @@ EPGD | Gdansk | Danzig
 EPWR | Vroclav | Wroclaw | Breslau
 LYBE | Belgrad | Belgrade | Beograd
 LYNI | Niş
-LYPG | Podgorica | Podgoritsa
+LYPG | Podgorica | Podgoritsa | Podgörice
 LYTV | Tivat | Kotor
 LQSA | Saraybosna | Sarajevo
 LQMO | Mostar
 LDZA | Zagreb
 LDDU | Dubrovnik
-LJLJ | Ljubljana | Lubliyana
+LJLJ | Ljubljana | Lubliyana | Lübyana
 LATI | Tiran | Tirana
 LWSK | Üsküp | Skopje
 LWOH | Ohri | Ohrid
@@ -178,7 +184,7 @@ EETN | Tallinn | Talin
 EVRA | Riga
 EYVI | Vilnius | Vilnüs
 UUEE UUDD UUWW UUBW | Moskova | Moscow | Moskva
-ULLI | Petersburg | Sankt Peterburg | St Petersburg | Saint Petersburg | Leningrad
+ULLI | Petersburg | Sen Petersburg | Sankt Peterburg | St Petersburg | Saint Petersburg | Leningrad
 USSS | Yekaterinburg | Ekaterinburg
 UWWW | Samara
 UWSG | Saratov
@@ -202,7 +208,8 @@ UTSB | Buhara | Bukhara
 UTAA | Aşkabat | Ashgabat
 UTDD | Duşanbe | Dushanbe
 ZMCK ZMUB | Ulan Batur | Ulanbator | Ulaanbaatar | Ulan Bator
-HECA HESX | Kahire | Cairo | Giza
+HECA HESX | Kahire | Cairo
+HESX HECA | Gize | Giza
 HEBA | İskenderiye | Alexandria
 HESH | Şarm El Şeyh | Sharm El Sheikh
 HEGN | Hurgada | Hurghada
@@ -223,32 +230,33 @@ OITT | Tebriz | Tabriz
 OIFM | İsfahan
 OISS | Şiraz | Shiraz
 OIMM | Meşhed | Mashhad
-OEJN OETF | Mekke | Mecca | Makkah | Cidde | Jeddah
+OEJN | Cidde | Jeddah
+OEJN OETF | Mekke | Mecca | Makkah
 OEMA | Medine | Medina | Madinah
 OERK | Riyad | Riyadh
 OEDF | Dammam
-OKKK | Kuveyt | Kuwait
+OKKK | Kuveyt | Kuwait City | Kuwait
 OBBI | Bahreyn | Bahrain | Manama
 OTHH OTBD | Doha | Katar | Qatar
 OMDB OMDW | Dubai | Dubay
 OMAA | Abu Dabi | Abu Dhabi
 OMSJ | Şarika | Sharjah
-OOMS | Maskat | Muscat
-OYSN | Sana | Sanaa
+OOMS | Muskat | Maskat | Muscat
+OYSN | Sana | Sanaa | San'a
 OAKB | Kabil | Kabul
 OAKN | Kandahar
-OAMS | Mezar-ı Şerif | Mazar-i-Sharif
+OAMS | Mezar-ı Şerif | Mezarı Şerif | Mazar-i-Sharif | Mazari Sharif
 OPKC | Karaçi | Karachi
 OPLA | Lahor | Lahore
 OPIS | İslamabad
 OPPS | Peşaver | Peshawar
 VIDP | Delhi | Yeni Delhi | New Delhi
-VABB IN-0276 | Mumbai | Bombay
+VABB IN-0276 | Mumbai | Bombay | Mumbay
 VOBL | Bangalor | Bangalore | Bengaluru
-VOMM | Chennai | Madras
+VOMM | Chennai | Madras | Çennay
 VECC | Kalküta | Kolkata | Calcutta
 VOHS | Haydarabad | Hyderabad
-VAAH | Ahmedabad
+VAAH | Ahmedabad | Ahmetabat
 VIAR | Amritsar
 VEBN | Varanasi | Benares
 VOGA VOGO | Goa
@@ -259,10 +267,10 @@ VRMM | Maldivler | Maldives | Male
 VTBS VTBD | Bangkok
 VTSP | Phuket | Puket
 VVNB | Hanoi
-VVTS | Ho Chi Minh | Saigon | Saygon
-KH-0002 VDPP | Phnom Penh
+VVTS | Ho Chi Minh City | Ho Chi Minh | Ho Şi Min | Saigon | Saygon
+KH-0002 VDPP | Punom Pen | Phnom Penh
 VDSA | Siem Reap | Angkor
-VLVT | Vientiane
+VLVT | Viyentiyan | Vientiane
 VYYY | Yangon | Rangoon
 WSSS | Singapur | Singapore
 WMKK WMSA | Kuala Lumpur
@@ -274,11 +282,11 @@ RCTP RCSS | Taipei | Taypey
 VHHH | Hong Kong | Hongkong
 VMMC | Makao | Macau | Macao
 ZBAA ZBAD | Pekin | Beijing | Peking
-ZSPD ZSSS | Şanghay | Shanghai
-ZGGG | Kanton | Guangzhou | Canton
+ZSPD ZSSS | Şanghay | Shanghai | Şangay
+ZGGG | Kanton | Guangzhou | Canton | Guangzu
 ZGSZ | Şenzen | Shenzhen
-ZUUU ZUTF | Chengdu
-ZLXY | Xi'an | Xian
+ZUTF ZUUU | Chengdu | Çengdu
+ZLXY | Xi'an | Xian | Şian
 ZWWW | Urumçi | Urumqi
 ZWSH | Kaşgar | Kashgar | Kashi
 ZULS | Lhasa
@@ -309,26 +317,26 @@ HRYR | Kigali
 HCMM | Mogadişu | Mogadishu
 HDAM | Cibuti | Djibouti
 HSSK | Hartum | Khartoum
-FAOR FALA | Johannesburg | Pretoria
+FAOR FALA | Johannesburg | Pretorya | Pretoria
 FACT | Cape Town
 FALE | Durban
 FAPE | Port Elizabeth
 FVHA | Harare
 FLLS | Lusaka
-FYWH | Windhoek
+FYWH | Windhoek | Vindhuk
 FBSK | Gaborone
 FNBJ FNLU | Luanda
 FZAA | Kinşasa | Kinshasa
-FCBB | Brazzaville
+FCBB | Brazavil | Brazzaville
 FMMI | Antananarivo
 FIMP | Mauritius | Morityus
 FMEE | Reunion
 FSIA | Seyşeller | Seychelles
-FOOL | Libreville
+FOOL | Libreville | Librevil
 DNMM | Lagos
 DNAA | Abuja
 DGAA | Akra | Accra
-DIAP | Abidjan
+DIAP | Abidjan | Abican
 DRRN | Niamey
 GOBD GOOY | Dakar
 GABS | Bamako
@@ -346,10 +354,10 @@ DTTA | Tunus | Tunis
 DTTJ | Cerbe | Djerba
 HLLM | Trablus | Tripoli
 HLLB | Bingazi | Benghazi
-KJFK KEWR KLGA KSWF | New York | Nevyork
+KJFK KEWR KLGA KSWF | New York City | New York | Nevyork
 KEWR | Newark
 KBOS | Boston
-KIAD KDCA KBWI | Washington | Vaşington
+KIAD KDCA KBWI | Washington DC | Washington D.C. | Washington | Vaşington
 KPHL | Philadelphia | Filadelfiya
 KORD KMDW | Chicago | Şikago
 KDTW | Detroit
@@ -358,7 +366,7 @@ KMIA KFLL | Miami
 KMCO KSFB | Orlando
 KTPA KPIE | Tampa
 KMSY | New Orleans
-KIAH KHOU | Houston
+KIAH KHOU | Houston | Hüston
 KDFW KDAL | Dallas
 KDEN | Denver
 KPHX KIWA | Phoenix
@@ -366,7 +374,7 @@ KLAS | Las Vegas
 KSLC | Salt Lake City
 KLAX KBUR KLGB KSNA KONT | Los Angeles
 KSAN | San Diego
-KSFO KOAK KSJC | San Francisco
+KSFO KOAK KSJC | San Francisco | San Fransisko
 KSEA KPAE | Seattle
 KPDX | Portland
 KMSP | Minneapolis
@@ -377,11 +385,11 @@ PANC | Anchorage | Alaska
 PHNL | Honolulu | Hawaii | Havai
 CYYZ CYTZ CYHM | Toronto
 CYUL | Montreal
-CYVR | Vancouver
+CYVR | Vancouver | Vankuver
 CYOW | Ottava | Ottawa
-CYQB | Quebec
-MMMX MMSM MMTO | Meksiko | Mexico City | Meksika | Ciudad de Mexico
-MMUN | Cancun
+CYQB | Quebec City | Quebec
+MMMX MMSM MMTO | Meksika Şehri | Meksiko | Mexico City | Meksika | Ciudad de Mexico
+MMUN | Cancun | Kankun
 MMMD | Merida
 MMTJ | Tijuana
 MMCS | Ciudad Juarez
@@ -394,12 +402,12 @@ MDPC | Punta Cana
 MTPP | Port-au-Prince
 TJSJ | San Juan | Porto Riko | Puerto Rico
 MYNN | Nassau | Bahamalar | Bahamas
-MGGT | Guatemala
+MGGT | Guatemala City | Guatemala
 MSLP | San Salvador
 MNMG | Managua
-MROC KSJC | San Jose
-MHSC MHTG | Tegucigalpa
-MPTO MPMG | Panama
+MROC KSJC | San Jose | San Hose
+MHSC MHTG | Tegucigalpa | Tegusigalpa
+MPTO MPMG | Panama Şehri | Panama City | Panama
 SKBO | Bogota
 SKRG SKMD | Medellin
 SKCL | Cali
@@ -417,10 +425,11 @@ SAEZ SABE | Buenos Aires
 SACO | Cordoba
 SAME | Mendoza
 SUMU | Montevideo
-SGAS | Asuncion
+SGAS | Asuncion | Asunsion
 SBGR SBSP SBKP | Sao Paulo
 SBGL SBRJ | Rio de Janeiro
-SBBR | Brasilia | Brezilya
+SBBR | Brazilya | Brasilia
+SBGR SBGL SBBR | Brezilya
 SBSV | Salvador
 SBCF SBBH | Belo Horizonte
 SBEG | Manaus
@@ -452,10 +461,103 @@ HEPS | Port Sait | Port Said
 OIKB | Bender Abbas | Bandar Abbas
 VISR | Keşmir | Kashmir | Srinagar
 LXGB | Cebelitarık | Gibraltar
-LFKJ LFKB | Korsika | Corsica | Ajaccio
-LIEE LIEO | Sardinya | Sardinia | Cagliari
+LFKJ LFKB | Korsika | Corsica
+LFKJ | Ajaccio
+LIEE LIEO | Sardinya | Sardunya | Sardinia
+LIEE | Cagliari
 LICC LICJ | Sicilya | Sicily
 GCLP GCTS | Kanarya Adaları | Canary Islands
+EGBB KBHM | Birmingham | Birmingam
+EPKT | Katowice | Katoviçe
+FKYS | Yaounde | Yaunde
+RJBE | Kobe
+VVPB | Hue
+VILH | Leh
+UAFO | Oş | Osh
+FTTJ | Encemine | N'Djamena | Ndjamena
+GQNO | Nuakşot | Nouakchott
+VYNT | Nepido | Naypyidaw | Naypyitaw
+DFFD | Vagadugu | Ouagadougou
+FWKI | Lilongve | Lilongwe
+FXMM | Maseru
+SMJP | Paramaribo
+SYCJ | Georgetown
+GGOV | Bissau
+WPDL | Dili
+OITR | Urmiye | Urmia
+OITL | Erdebil | Ardabil
+OIGG | Reşt | Rasht
+OICC | Kirmanşah | Kermanshah
+OIKK | Kirman | Kerman
+OIYY | Yezd | Yazd
+OIAW | Ahvaz
+OETB | Tebük | Tabuk
+OEYN | Yenbu | Yanbu
+OEGS | El Kasım | Kasım | Qassim
+LLER | Eylat | Eilat
+UAII | Çimkent | Shymkent
+UAIT | Türkistan
+UAOO | Kızılorda | Kyzylorda
+UAKK | Karagandı | Karaganda
+UTNU | Ürgenç | Urgench | Hive | Khiva
+UTKA | Andican | Andijan
+UTDL | Hucend | Hocend | Khujand
+UTAK | Türkmenbaşı | Turkmenbashi
+UDSG | Gümrü | Gyumri
+UBBQ | Gebele | Gabala | Qabala
+UBBL | Lenkeran | Lankaran
+USCC | Çelyabinsk | Chelyabinsk
+USTR | Tümen | Tyumen
+URWA | Astrahan | Astrakhan
+UUOO | Voronej | Voronezh
+LRCL | Kaloşvar | Cluj-Napoca
+LRIA | Yaş | Iasi
+LGIO | Yanya | Ioannina
+LGPZ | Preveze | Preveza
+EGCC | Mançester | Manchester
+FKKD | Duala | Douala
+FCPP | Pointe-Noire
+FABL | Bloemfontein
+ZSNJ | Nankin | Nanjing
+ZHHH | Vuhan | Wuhan
+ZSWX | Wuxi
+VOCI | Koçi | Kochi | Cochin
+VILK | Lucknow
+VEGT | Guwahati
+VICG | Chandigarh
+VANP | Nagpur
+VAID | Indore
+VEBS | Bhubaneswar
+VOTV | Trivandrum
+VGEG | Chittagong | Chattogram
+WIMM | Medan
+WAAA | Makassar
+WARS | Semarang
+WALL | Balikpapan
+WIPP | Palembang
+RPMD | Davao
+VVCR | Nha Trang
+VVCI | Haiphong | Hai Phong
+VVDN | Danang | Da Nang
+VTSM | Koh Samui | Samui
+VLLB | Luang Prabang
+TNCM | Sint Maarten | St Maarten | Saint Martin | St Martin
+TNCA | Aruba
+MHLM | San Pedro Sula
+MMAA | Acapulco
+SKBQ | Barranquilla
+SVMC | Maracaibo
+SPQU | Arequipa
+SBBE | Belem
+SBSG | Natal
+SBFL | Florianopolis
+SBGO | Goiania
+KMKE | Milwaukee
+KOMA | Omaha
+KOKC | Oklahoma City
+KPBI | West Palm Beach
+KRSW | Fort Myers
+PHOG | Maui
 `.trim().split('\n').map(line => {
   const [ids, ...names] = line.split(' | ');
   return { ids: ids.split(' '), names };

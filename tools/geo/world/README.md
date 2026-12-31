@@ -68,7 +68,7 @@ const start = runwayStart(field, 'airliner', 'a');
   records by default. It prefers exact IATA and ICAO codes to local ident collisions. Modes are
   `auto`, `id`, `code` (including idents) and `name`. Name matching folds accents, dotted and dotless I,
   case and punctuation, ranking exact names, prefixes, word starts and other substrings in that order.
-  `auto` and `name` also know some 450 cities by their Turkish and English names, before the airports'
+  `auto` and `name` also know some 550 cities by their Turkish and English names, before the airports'
   own names in each rank, the main airport first. A code that is a city's whole name (GOA, KOS, LIMA, ORAN,
   BAF, NIS, SAM, VAN …) gives the city first, then the code's owner. Use `code` for a code alone.
 - `nearby` defaults to 50 km and 20 results. The radius range is 0–500 km. Results carry `distanceM`

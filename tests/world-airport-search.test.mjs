@@ -21,11 +21,11 @@ const BIG = [
   ['New York', 'KJFK KEWR KLGA'], ['Los Angeles', 'KLAX KBUR'], ['Washington', 'KIAD KDCA'], ['San Francisco', 'KSFO KOAK'], ['Meksiko, Mexico City', 'MMMX MMSM'],
   ['Sao Paulo', 'SBGR SBSP'], ['Rio de Janeiro', 'SBGL SBRJ'], ['Buenos Aires', 'SAEZ SABE'], ['Dubai', 'OMDB OMDW'], ['Abu Dabi, Abu Dhabi', 'OMAA'],
   ['Yeni Delhi, New Delhi, Delhi', 'VIDP'], ['Bangkok', 'VTBS VTBD'], ['Hong Kong', 'VHHH'], ['Osaka', 'RJBB RJOO'], ['Johannesburg', 'FAOR FALA'],
-  ['Ankara', 'LTAC'], ['Antalya', 'LTAI'], ['Trabzon', 'LTCG'], ['Konya', 'LTAN'], ['Çanakkale', 'LTBH'], ['Muş', 'LTCK'], ['Niş, Nis', 'LYNI'],
+  ['Ankara', 'LTAC'], ['Antalya', 'LTAI'], ['Trabzon', 'LTCG'], ['Konya', 'LTAN'], ['Çanakkale', 'LTBH'], ['Muş', 'LTCK'], ['Niş, Nis', 'LYNI'], ['Chengdu', 'ZUTF ZUUU'], ['Kobe', 'RJBE'], ['Oş, Osh', 'UAFO'], ['New York City', 'KJFK KEWR'], ['Brazilya, Brasilia', 'SBBR'], ['Vuhan, Wuhan', 'ZHHH'],
 ].map(([names, ids]) => ({ names: names.split(', '), ids: ids.split(' ') }));
 
 // What a player has typed so far. Enter takes the first result, so a Turkish city must not give way to a foreign one.
-const TYPED = { anta: 'LTAI', trab: 'LTCG', kon: 'LTAN', çana: 'LTBH', lond: 'EGLL', viya: 'LOWW', vien: 'LOWW', 'new y': 'KJFK', york: 'KJFK' };
+const TYPED = { anta: 'LTAI', trab: 'LTCG', kon: 'LTAN', çana: 'LTBH', lond: 'EGLL', viya: 'LOWW', vien: 'LOWW', 'new y': 'KJFK', york: 'KJFK', 'new york c': 'KJFK' };
 
 async function table(db) {
   for (const [typed, id] of Object.entries(TYPED)) assert.equal((await db.search(typed, { limit: 6 }))[0]?.id, id, typed);
