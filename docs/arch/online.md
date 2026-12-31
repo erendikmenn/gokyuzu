@@ -44,3 +44,26 @@ Open `http://<this computer's address in the home network>:5173`, pick an aircra
 Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 40 records and 2 texts a second for a player, texts of at most 1 KB. A connection that goes on over them is closed. A room without players is gone after five minutes.
 
 Only private addresses are let in, and only pages opened at one (`infra/online/server.mjs`). Do not forward the port: this is a development server.
+
+## Measured
+
+On a Mac mini (M4), everything on the one machine, 31 December 2026.
+
+**A frame**, 1920 × 1080, high quality, over the Bosphorus at 60 frames a second, alone and with seven different aircraft 60 to 200 m ahead (`tools/online/frames.mjs`, three turns of 15 s each): the time between frames was 16.7 ms at p50 and 16.8 ms or less at the worst in both. The page's work per frame went from 2.3 to 2.7 ms at p50 and was not higher at p95 (4.6 alone, 3.5 with them: the alone turns come first and load more of the city); the online part took 0.3 ms at p95. About 120 more draw calls.
+
+**The line** (`tools/online/measure.mjs`, eight players, 20 s each, loss made as TCP shows it, in both directions):
+
+| Delay there and back | Loss | Others shown behind, p50 / p95 | Off the true path, p99 |
+| --- | --- | --- | --- |
+| 0 ms | 0 % | 67 / 71 ms | 0.01 m |
+| 50 ms | 0 % | 120 / 122 ms | 0.01 m |
+| 100 ms | 0 % | 177 / 179 ms | 0.01 m |
+| 200 ms | 0 % | 295 / 310 ms | 0.01 m |
+| 50 ms | 2 % | 308 / 521 ms | 0.01 m |
+| 100 ms | 2 % | 354 / 570 ms | 0.01 m |
+| 100 ms | 5 % | 400 / 570 ms | 0.01 m |
+| 200 ms | 5 % | 495 / 698 ms | 0.01 m |
+
+A player receives 7 to 8 KB/s and sends 1.1 KB/s (target: under 20). The server's step took 0.2 ms at p95 (target: under 4), 2 % of one core for a full room.
+
+With loss the others stay on their path but are shown up to 0.7 s late, over the plan's 200 ms: on a WebSocket every lost piece holds up all that follow it. That is what the plan's second stage (WebTransport) is for. On a home network it does not matter.
