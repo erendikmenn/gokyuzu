@@ -41,11 +41,11 @@ def f0(x):
     return float(np.median(f)), float(12 * np.log2(np.median(f[-q:]) / np.median(f[:q]))), float(12 * np.log2(np.percentile(f, 95) / np.percentile(f, 5)))
 
 
-def word(text, voice, speed=0.9, pitch=PITCH, takes=6, calm=.85):
+def word(text, voice, speed=0.9, pitch=PITCH, takes=6, calm=(.85,)):
     """The take nearest to the pitch that ends falling and does not sing (7 semitones at most), brought to that pitch (6 % at most, or the voice turns into another)."""
     best, least = None, 1e9
-    for seed in range(1, takes + 1):
-        x = trim_silence(el.tts(text, voice, stability=calm, similarity=.8, speed=speed, seed=seed), thresh_db=-42, pad=.015)
+    for stability, seed in ((c, s) for c in calm for s in range(1, takes + 1)):
+        x = trim_silence(el.tts(text, voice, stability=stability, similarity=.8, speed=speed, seed=seed), thresh_db=-42, pad=.015)
         f = f0(x)
         if not f:
             continue
@@ -88,9 +88,9 @@ def build():
     out['f35/v_pullup'] = headset(twice(pull, .12))
     tone = butter(f22_warning(), 'lowpass', 6000, 2)
     out['f35/warning'] = np.concatenate([tone, silence(.2), tone])
-    m = {k: word(t, ICAWS, speed=1.0, calm=.95) for k, t in {'gear': 'Landing gear.', 'engfail_l': 'Left engine fail.', 'engfail_r': 'Right engine fail.', 'bingo': 'Bingo.'}.items()}
+    m = {k: word(t, ICAWS, speed=1.0, calm=(.85, .95)) for k, t in {'gear': 'Landing gear.', 'engfail_l': 'Left engine fail.', 'engfail_r': 'Right engine fail.', 'bingo': 'Bingo.'}.items()}
     ring = loud(tone, -21.0)
-    out['f22/v_pullup'] = headset(twice(word('Pull up!', ICAWS, speed=1.1, pitch=PITCH * 2 ** (2 / 12), calm=.95), .12))
+    out['f22/v_pullup'] = headset(twice(word('Pull up!', ICAWS, speed=1.1, pitch=PITCH * 2 ** (2 / 12), calm=(.85, .95)), .12))
     out['f22/v_bingo'] = headset(twice(m['bingo']))
     out |= {f'f22/v_{k}': np.concatenate([ring, silence(.15), loud(headset(m[k]))]) for k in ('gear', 'engfail_l', 'engfail_r')}
     return out
