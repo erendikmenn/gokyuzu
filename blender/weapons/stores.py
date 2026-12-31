@@ -472,7 +472,7 @@ def paint_hgk84(k):
 
 
 def hgk84(q, A, k):
-    o, seg = Shape(), 32 if q else 10
+    o, seg = Shape(), 28 if q else 10
     s0 = 0.215
     r = lambda s, r: r + (0.007 if 1.29 < s < 2.41 else 0)
     body = bomb(MK84, s0, q)
@@ -552,7 +552,7 @@ def paint_teber82(k):
 
 
 def teber82(q, A, k):
-    o, seg = Shape(), 28 if q else 8
+    o, seg = Shape(), 24 if q else 8
     g, p = C['glass'], C['kitpale']
     s0 = 0.27
     body = [b for b in bomb(MK82, s0, q, 0.0, 1.38) if b[0] > 0.53]
@@ -644,8 +644,8 @@ def som(q, A, k):
         o.blade(a, [(3.46, 0.150), (3.735, r), (3.875, r), (3.755, 0.130)], 0.018, g, 0.014, 0.008, FIN['fin'], z=0.03, coarse=not q)
     # the air intake under the belly
     m = lambda w, d: [(-w, -0.185), (w, -0.185), (w, -0.20 - d * 0.6), (w * 0.72, -0.20 - d), (-w * 0.72, -0.20 - d), (-w, -0.20 - d * 0.6)]
-    o.grid([(lambda x, z: 2.32 + (-0.185 - z) * 0.55, m(0.092, 0.078), g), (2.50, m(0.096, 0.080), g), (2.80, m(0.086, 0.060), g), (3.06, m(0.045, 0.004), g)])
-    o.grid([(lambda x, z: 2.314 + (-0.185 - z) * 0.55, [(x * 0.86, z * 0.985 - 0.001) for x, z in m(0.092, 0.074)], C['black']), (lambda x, z: 2.318 + (-0.185 - z) * 0.55, [(x * 0.86, z * 0.985 - 0.001) for x, z in m(0.092, 0.074)], C['black'])])
+    o.grid([(lambda x, z: 2.32 + (-0.185 - z) * 0.55, m(0.098, 0.100), g), (2.48, m(0.104, 0.102), g), (2.70, m(0.094, 0.082), g), (2.98, m(0.045, 0.004), g)])
+    o.grid([(lambda x, z: 2.314 + (-0.185 - z) * 0.55, [(x * 0.86, z * 0.985 - 0.001) for x, z in m(0.098, 0.096)], C['black']), (lambda x, z: 2.318 + (-0.185 - z) * 0.55, [(x * 0.86, z * 0.985 - 0.001) for x, z in m(0.098, 0.096)], C['black'])])
     if q:
         lugs(o, 1.62, 0.762, 0.264, 0.318, big=True)
         o.box(2.90, 3.02, -0.03, 0.03, 0.23, 0.262, C['black'])
@@ -663,13 +663,13 @@ def somj(q, A, k):
         o.revolve([(3.84, 0.074, g), (3.90, 0.068, C['steel']), (3.90, 0.054, C['soot']), (3.82, 0.046, C['black']), (3.82, 0, C['black'])], 16, z=0.026)
     else:
         o.box(3.86, 3.90, -0.06, 0.06, -0.03, 0.08, C['black'])
-    for x in (-1, 1):                                                                                                     # low wings of small span on the shoulders
-        o.blade(90 * x, [(2.18, 0.15), (2.36, 0.232), (3.02, 0.268), (3.24, 0.262), (3.20, 0.13)], 0.018, g, 0.014, 0.010, FIN['wing'], z=0.178, coarse=not q)
+    for x in (-1, 1):                                                                                                     # the wings lie folded over the shoulders, their tips above the tail
+        o.blade(90 * x, [(1.98, 0.09), (2.10, 0.205), (2.40, 0.232), (3.60, 0.222), (3.74, 0.178), (3.66, 0.10)], 0.018, g, 0.014, 0.011, FIN['folded'], z=0.204, coarse=not q)
         # an air intake on each flank
         m = lambda d, h: [(0.150, -h), (0.200 + d, -h), (0.200 + d, h), (0.150, h)]
         turn = lambda poly: [(p * x, z + 0.005) for p, z in poly]
-        o.grid([(lambda p, z: 2.90 + abs(p) * 0.25 - 0.05, turn(m(0.072, 0.092)), g), (3.12, turn(m(0.074, 0.092)), g), (3.36, turn(m(0.030, 0.080)), g), (3.48, turn(m(-0.030, 0.050)), g)])
-        lip = [(0.216, -0.080), (0.264, -0.080), (0.264, 0.080), (0.216, 0.080)]
+        o.grid([(lambda p, z: 2.90 + abs(p) * 0.25 - 0.05, turn(m(0.084, 0.108)), g), (3.06, turn(m(0.080, 0.102)), g), (3.30, turn(m(0.022, 0.076)), g), (3.44, turn(m(-0.034, 0.048)), g)])
+        lip = [(0.216, -0.095), (0.275, -0.095), (0.275, 0.095), (0.216, 0.095)]
         o.grid([(lambda p, z: 2.846 + abs(p) * 0.25, turn(lip), C['black']), (lambda p, z: 2.850 + abs(p) * 0.25, turn(lip), C['black'])])
     for a, r in ((48, 0.395), (312, 0.395), (132, 0.375), (228, 0.375)):
         o.blade(a, [(3.36, 0.150), (3.64, r), (3.79, r), (3.665, 0.130)], 0.018, g, 0.014, 0.008, FIN['fin'], z=0.02, coarse=not q)

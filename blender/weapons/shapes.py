@@ -224,7 +224,7 @@ def rounded(top, bottom, z0, z1, r, n=3, side=0):
         cx, cz = x - math.copysign(r, x), z - (r if z == z1 else -r)
         out += [(cx + r * math.sin(math.radians(a0 + 90 * k / (n - 1))), cz + r * math.cos(math.radians(a0 + 90 * k / (n - 1)))) for k in range(n)]
         if side and a0 in (0, 180):
-            mid = (z0 + z1) / 2
+            mid, side = (z0 + z1) / 2, min(side, (z1 - z0 - 2 * r) * 0.9)
             for h in ((side / 2, -side / 2) if a0 == 0 else (-side / 2, side / 2)):
                 out.append((math.copysign(bottom + (top - bottom) * (mid + h - z0) / (z1 - z0), x), mid + h))
     return out

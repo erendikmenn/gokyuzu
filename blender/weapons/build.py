@@ -89,9 +89,9 @@ def export(objs):
 
 
 def renders(objs, only):
-    """Every store on its own: from the left side (nose left) above, from the front quarter below, in one picture."""
+    """Every store on its own: from the left side, from the front quarter and from behind, in one picture."""
     from mathutils import Vector
-    sc = setup_cycles(40, width=1600, height=1000)
+    sc = setup_cycles(40, width=1600, height=1200)
     w = bpy.data.worlds.new('studio')
     sc.world = w
     w.use_nodes = True
@@ -114,16 +114,17 @@ def renders(objs, only):
         made = []
         size, high = objs[name].dimensions.y, max(objs[name].dimensions.x, objs[name].dimensions.z)
         mid = min(v.co.y for v in objs[name].data.vertices) + size / 2
-        up, down = high * 0.55, -(high * 0.62 + 0.13 * size)
-        for z, turn in ((up, 90), (down, 90 + 38)):
+        zs = [v.co.z for v in objs[name].data.vertices]
+        step = high * 0.95 + 0.17 * size
+        for z, turn in ((step, 90), (0, 90 + 38), (-step * 1.1, 270 + 48)):
             o = bpy.data.objects.new('shot', objs[name].data)
             sc.collection.objects.link(o)
             a = math.radians(turn)
             o.rotation_euler = (0, 0, a)
-            o.location = (mid * math.sin(a), -mid * math.cos(a), z)
+            o.location = (mid * math.sin(a), -mid * math.cos(a), z - (max(zs) + min(zs)) / 2)
             made.append(o)
-        top, low = up + high * 0.6, down - high * 0.55 - 0.13 * size
-        away = 84 / 36 * max(1.06 * size, (top - low) * 1.6)
+        top, low = step + high * 0.6, -step * 1.1 - high * 0.6 - 0.1 * size
+        away = 84 / 36 * max(1.06 * size, (top - low) * 4 / 3)
         cam.location = (0, -away, (top + low) / 2 + 0.12 * away)
         cam.rotation_euler = (Vector((0, 0, (top + low) / 2)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
         cam.data.lens = 84
