@@ -66,7 +66,7 @@ komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın hen
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un ve Amsterdam'daki A'DAM kulesinin parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
 - 38 m ve üstü ofis kulesi sayılır. Kilisenin kulesi `places` dairesinin dışında kalıyorsa ayrı bir kayıt ister.
 - `cores` kaydının dördüncü sayısı küçük kasabayı işaretler: ölçülmemiş ev orada 5–9 m olur. `low` ahşap cepheleri
-  listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–9 m kalır.
+  listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–7,6 m kalır.
 - Suyun üstündeki iskele ve tekneler yükselmez.
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
   ile yaklaşınca yerine gelen bina bu yüzden aynı renktedir. WebGPU denemesinde set yüklenmez, benzer dokular kalır.
