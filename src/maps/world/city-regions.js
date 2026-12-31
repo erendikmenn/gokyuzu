@@ -742,7 +742,9 @@ export const regions=[{
       .map(at=>[...at,['poland_painted','poland_painted','poland_tenement','poland_painted','poland_painted']]),
     ...[[50.2437,19.0815,420],[51.7535,19.4795,650],[54.3595,18.6455,520]].map(at=>[...at,['poland_brick','poland_brick','poland_tenement','poland_brick','poland_brick']]),
     ...[[52.2235,21.0155,480],[50.0725,20.0375,900],[52.2375,21.0165,260]].map(at=>[...at,['poland_limestone','poland_plain','poland_limestone','poland_tenement']])],
-  places:[[50.0546,19.9354,40,'stone'],[50.0544,19.9367,45,'palace'],[50.0617,19.9373,55,'palace'],[50.0615,19.9364,14,'brick'], // Wawel Cathedral, Wawel Castle, Cloth Hall, Town Hall tower Krakow
+  // First the gates and kiosks around the National Stadium in Warsaw.
+  places:[[52.2395,21.0457,240,'low'],
+    [50.0546,19.9354,40,'stone'],[50.0544,19.9367,45,'palace'],[50.0617,19.9373,55,'palace'],[50.0615,19.9364,14,'brick'], // Wawel Cathedral, Wawel Castle, Cloth Hall, Town Hall tower Krakow
     [54.0399,19.0278,110,'castle'],[52.1651,21.09,45,'palace'],[52.2151,21.0358,25,'palace'],[52.2434,21.0106,60,'stone'], // Malbork, Wilanow, Lazienki, Grand Theatre
     [52.2393,21.0115,20,'stone'],[52.2316,21.0248,60,'stone'],[52.408,16.9189,40,'stone'],[52.4085,16.9341,24,'stone'], // Zacheta, National Museum, Imperial Castle of Poznan, Town Hall Poznan
     [51.1096,17.032,28,'brick'],[51.1069,17.0773,65,'concrete'],[54.3489,18.6527,18,'brick'],[51.2471,22.5681,18,'stone'], // Town Hall Wroclaw, Centennial Hall, Main Town Hall Gdansk, Trinitarian Tower
@@ -1057,6 +1059,7 @@ export const regions=[{
       [55.75372,37.61558,12],[55.74939,37.61271,6],[55.7536,37.61938,8],[55.75165,37.62195,7],[55.74975,37.62296,9],[55.74971,37.62222,6],[55.74952,37.61966,6],
       [55.7489,37.61253,11],[55.74808,37.6136,9],[55.74973,37.6232,13],[55.75181,37.62185,8],[55.74934,37.61786,11],[55.75317,37.61524,4],[55.75116,37.61403,5],
       [55.74971,37.62272,6],[55.74968,37.62141,6],[55.75211,37.61465,8],[55.74908,37.61259,6],
+      [55.74903,37.61637,5],[55.74967,37.62116,5],[55.75442,37.61657,5],[55.75235,37.62148,5],[55.75149,37.62202,5], // the middle of long walls
       [55.75224,37.62155,6],[55.75231,37.62148,4],[55.75236,37.63288,8], // the Tsar's Tower beside the Saviour Tower, the wall of Kitay-gorod
     ]),
     [55.7471,37.6428,75,'stone'],[55.7463,37.5843,75,'stone'],[55.7514,37.5657,75,'stone'],[55.774,37.6519,45,'stone'], // Kotelnicheskaya, Foreign Ministry, Hotel Ukraina, Leningradskaya
@@ -1092,6 +1095,10 @@ export const regions=[{
     ...churches('brick',[
       [54.7064,20.5115,10], // Kaliningrad
     ])],
+  // Of these walls of the Kremlin the map draws the battlements only: along the
+  // river, in the west, at the Arsenal, on Red Square.
+  palaces:[[55.74903,37.61637,6,9],[55.7493,37.61728,6,9],[55.74942,37.61842,6,9],[55.74956,37.61963,6,9],[55.74967,37.62116,6,9],
+    [55.75134,37.61412,6,14],[55.75192,37.61449,6,14],[55.75442,37.61657,6,12],[55.75235,37.62148,6,12],[55.75204,37.6217,6,12],[55.75149,37.62202,6,12]],
   age:.22,
   tiled:[.86,.12,.96],
   deck:'roof_gravel',

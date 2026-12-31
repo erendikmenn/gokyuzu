@@ -364,6 +364,17 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
 }
 // The map draws only the crown of the A'DAM tower.
 assert.equal(wholePalace({cx:0,cz:0},52.38385,4.9021),65);
+// Of eleven walls of the Kremlin only the battlements, which would hang in the air.
+for(const [lat,lon,height] of [[55.74903,37.61637,9],[55.7493,37.61728,9],[55.74942,37.61842,9],[55.74956,37.61963,9],[55.74967,37.62116,9],[55.75134,37.61412,14],[55.75192,37.61449,14],
+  [55.75442,37.61657,12],[55.75235,37.62148,12],[55.75204,37.6217,12],[55.75149,37.62202,12]]) {
+  assert.equal(wholePalace({cx:0,cz:0},lat,lon),height);
+  assert.equal(regionalPlace(regionAt(lat,lon),{height,cx:0,cz:0},lat,lon)?.wall,'blank_brick',lat+','+lon);
+}
+// The Saviour Tower beside them has all its parts.
+assert.equal(wholePalace({cx:0,cz:0},55.75253,37.62138),undefined);
+// The gates around the National Stadium in Warsaw stay low, the houses beyond do not.
+for(const [lat,lon,low] of [[52.23943,21.04323,true],[52.23886,21.04827,true],[52.2365,21.0385,false]])
+  assert.equal(Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon)).every(h=>h===5),low,lat+','+lon);
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
