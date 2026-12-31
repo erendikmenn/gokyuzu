@@ -323,6 +323,8 @@ Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türk
 - **Görevler:** San Francisco'da 10, İstanbul'da 19 görev, günün görevi, serbest uçuşta kendiliğinden başlayan
   görevler, iniş puanı ve gerçekçi arızalar. Anonim bir sıralama tablosu (isteğe bağlı takma adla).
 - **Kumandalar:** klavye, oyun kolu ve dokunmatik (sanal çubuk, gaz kolu, isteğe bağlı eğimle kumanda).
+- **Diller:** Türkçe ve İngilizce. Türkiye'den girenler Türkçe, ötekiler İngilizce başlar; Ayarlar'ın ilk satırından
+  değiştirilir (`?lang=tr` ya da `?lang=en` yalnızca o ziyaret için değiştirir).
 
 ### Hızlı başlangıç
 
