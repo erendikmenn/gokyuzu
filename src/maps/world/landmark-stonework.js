@@ -1,4 +1,4 @@
-// Parts shared by the monuments of Berlin, Amsterdam, Brussels and Prague:
+// Parts shared by the monuments of Berlin, Vienna, Moscow and other cities:
 // rows of windows, roofs, spires and figures. Metres, y up.
 import { angle, gable, glow, panel, pipe, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
@@ -62,6 +62,35 @@ export function hip(m,x,z,w,d,y,h,col,inset=Math.min(w,d)/2-.15) {
 export function saddle(m,x,z,w,d,y,rise,axis,roof,end) {
   if(axis==='x')gable(m,wall(x+w/2,z,1,0),d,w,y,rise,roof,end);
   else gable(m,wall(x,z+d/2,0,1),w,d,y,rise,roof,end);
+}
+
+/** Roof with its ridge along `axis`, hipped by a and b metres at the ends of
+ * the lower and the higher coordinate. end: the colour of a gable. Returns the
+ * slopes: at(side, metres along the axis, share of the height, lift). */
+export function ridged(m,x,z,len,w,y,rise,axis,roof,{a=0,b=0,end}={}) {
+  const h=w/2,L=len/2,at=(s,t,v)=>axis==='z'?[x+s,v,z+t]:[x+t,v,z-s],top=y+rise;
+  m.face(roof,at(h,L,y),at(h,-L,y),at(0,a-L,top),at(0,L-b,top));
+  m.face(roof,at(-h,-L,y),at(-h,L,y),at(0,L-b,top),at(0,a-L,top));
+  if(b||end!==undefined)m.face(b?roof:end,at(-h,L,y),at(h,L,y),at(0,L-b,top));
+  if(a||end!==undefined)m.face(a?roof:end,at(h,-L,y),at(-h,-L,y),at(0,a-L,top));
+  const n=Math.hypot(h,rise);
+  return (s,t,v,lift=.08)=>at(s*(h*(1-v)+lift*rise/n),t,y+rise*v+lift*h/n);
+}
+
+/** Zigzag courses of glazed tiles on a slope of ridged(). bands: [share of
+ * the height, thickness, colour], amp: how far a course swings. */
+export function zigzag(m,at,t0,t1,n,bands,amp=.06) {
+  const d=(t1-t0)/n;
+  for(const s of sides)for(const [v,h,col] of bands)for(let i=0;i<n;i++) {
+    const p=(k,o)=>at(s,t0+k*d,v+(k%2?amp:0)+o),q=[p(i+1,0),p(i,0),p(i,h),p(i+1,h)];
+    m.face(col,...(s>0?q:q.reverse()));
+  }
+}
+
+/** lathe() on an oval plan. sections: [height, share of the radii, colour]. */
+export function oval(m,x,z,rx,rz,sections,n) {
+  const ring=([y,k])=>Array.from({length:n},(_,i)=>[x+rx*k*Math.sin(i*tau/n),y,z+rz*k*Math.cos(i*tau/n)]);
+  for(let j=1;j<sections.length;j++)m.skin(ring(sections[j-1]),ring(sections[j]),sections[j][2],j===sections.length-1);
 }
 
 /** Pointed roof with ball and rod. */

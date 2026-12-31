@@ -27,6 +27,7 @@ import { berlinerDom, brandenburg, reichstag, televisionTower, victoryColumn } f
 import { amsterdamCentraal, rijksmuseum, royalPalace, westerkerk } from './landmark-amsterdam.js';
 import { atomium, brusselsTownHall, cinquantenaire, justicePalace, koekelberg } from './landmark-brussels.js';
 import { charlesBridge, oldTownHall, stVitus, tynChurch, zizkovTower } from './landmark-prague.js';
+import { karlskirche, riesenrad, schonbrunn, stephansdom, viennaCityHall } from './landmark-vienna.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -782,6 +783,7 @@ const build = {
   rijksmuseum, 'dam-palace': royalPalace, westerkerk, 'amsterdam-centraal': amsterdamCentraal,
   atomium, 'brussels-town-hall': brusselsTownHall, cinquantenaire, koekelberg, 'justice-palace': justicePalace,
   'st-vitus': stVitus, 'charles-bridge': charlesBridge, 'tyn-church': tynChurch, 'prague-town-hall': oldTownHall, 'zizkov-tower': zizkovTower,
+  stephansdom, schonbrunn, karlskirche, 'vienna-city-hall': viennaCityHall, riesenrad,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,

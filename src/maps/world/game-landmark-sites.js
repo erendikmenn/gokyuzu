@@ -93,6 +93,12 @@ export const landmarkSites = [
   { id: 'tyn-church', lon: 14.4227337, lat: 50.0877215, bearing: 71.85, bounds: [21,31], detailM: 1700 },
   { id: 'prague-town-hall', lon: 14.4206666, lat: 50.0870458, bearing: 65.1, bounds: [17,32,21], detailM: 1500 },
   { id: 'zizkov-tower', lon: 14.4511661, lat: 50.0810315, bearing: 79.05, bounds: [17,15], detailM: 2400 },
+  // Vienna, Budapest, Warsaw, Copenhagen, Stockholm and Moscow.
+  { id: 'stephansdom', lon: 16.3729685, lat: 48.2085677, bearing: 124.98, bounds: [21,70,0], detailM: 2400 },
+  { id: 'schonbrunn', lon: 16.3122445, lat: 48.1848371, bearing: 19.95, bounds: [92,52,-14], detailM: 2200 },
+  { id: 'karlskirche', lon: 16.3718865, lat: 48.1982698, bearing: 333.08, bounds: [21,34], detailM: 1900 },
+  { id: 'vienna-city-hall', lon: 16.3573118, lat: 48.2108406, bearing: 100.94, bounds: [80,78], detailM: 2300 },
+  { id: 'riesenrad', lon: 16.3958917, lat: 48.2166468, bearing: 6.47, bounds: [9,33], detailM: 1800 },
   { id: 'burj-khalifa', lon: 55.2741614, lat: 25.197209, bearing: 6.8, bounds: [33,31], detailM: 4600,
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },
