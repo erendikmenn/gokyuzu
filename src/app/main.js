@@ -737,16 +737,17 @@ function hangStores(rig, late = false) {
   if (!group || !late) return;   // (else with the whole aircraft)
   if (state.night) rig.object.userData.nightDress?.(group);
   setupShadows(group);
-  // seen once its program is linked, so that no frame waits for it
+  // seen once its programs are linked (view and shadow), so that no frame waits for them
+  const ready = inTime(compileInScene(group));
   group.visible = false;
-  renderer.compileAsync(group, camera, scene).catch(() => {}).then(() => { group.visible = true; });
+  ready.catch(() => {}).then(() => { group.visible = true; });
 }
 async function fetchStores(s, url) {
-  for (let n = 1; ; n++) {
+  for (let n = 1, said = false; ; n++) {
     try { s.gltf = await loader.loadGLTF(url); break; } catch (e) {
       console.warn('[app] stores model:', e && e.message);
       const last = n > 5 || !isNetworkError(e);
-      if (last || n === 2) sayStores($t('Yükün modeli indirilemedi: ağırlığı uçakta, kendisi görünmüyor.'));
+      if (!said && (last || n === 2)) { said = true; sayStores($t('Yükün modeli indirilemedi: ağırlığı uçakta, kendisi görünmüyor.')); }
       if (last) return;
       await sleep(retryDelay(n));
     }
