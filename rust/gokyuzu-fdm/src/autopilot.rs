@@ -366,11 +366,14 @@ impl FixedWing {
         }
     }
 
-    /// climbed(): height (m) of a go-around `s` m after its start, as measured with gear and flaps down (less over the ground with the wind behind).
-    fn ap_climbed(&self, s: f64, v: f64) -> f64 {
-        let slope = (if self.pp.engines.iter().any(|e| e.failed) { 0.02 } else { clamp(0.11 - 0.00001 * self.altitude, 0.05, 0.11) }) * (v / (v + self.ap_wind()));
-        self.altitude + m::max2(0.0, s - 10.0 * v) * slope
+    /// climbSlope(): of a climb, as steep as it climbs already, else as measured with gear and flaps down (less over the ground with the wind behind).
+    fn ap_climb_slope(&self, v: f64) -> f64 {
+        let now = self.velocity.y / m::max2(self.ground_speed, 50.0);
+        (if now > 0.03 { m::min2(now, 0.11) } else if self.pp.engines.iter().any(|e| e.failed) { 0.02 } else { clamp(0.11 - (if self.fighter { 0.00001 } else { 0.000018 }) * self.altitude, if self.fighter { 0.05 } else { 0.03 }, 0.11) }) * (v / (v + self.ap_wind()))
     }
+
+    /// climbed(): height (m) of a go-around `s` m after its start: 10 s level, then up.
+    fn ap_climbed(&self, s: f64, v: f64) -> f64 { self.altitude + m::max2(0.0, s - 10.0 * v) * self.ap_climb_slope(v) }
 
     /// straightClear(): no hill within `far` m of the straight way ahead, climbing to the selected altitude.
     fn ap_straight_clear(&self, w: W, course: f64, far: f64) -> bool {
@@ -543,7 +546,25 @@ impl FixedWing {
         let Some(ww) = relief(w) else { return false; };
         let gs = m::max2(self.ground_speed, 50.0);
         let far = 35.0 * gs + 1500.0;
+        let dive = m::max2(0.1, -self.velocity.y / gs);   // (down to the next leg's height as steep as now)
         let (mut x, mut z, mut h) = (self.pos.x, self.pos.z, self.altitude);
+        // the turn as it is flown, onto the final too: a fast aircraft swings wide of the legs
+        let (vx, vz) = (self.velocity.x, self.velocity.z);
+        let climb = self.autopilot.altitude >= self.altitude + 60.0;
+        let sink = if climb { self.velocity.y } else { m::min2(self.velocity.y, 0.0) };
+        let rate = (G0 * m::tan(m::min2(m::abs(self.ad.phi), 60.0 * DEG))) / gs;
+        let mut track = m::atan2(vx, -vz);
+        let mut left = wrap180((self.lnav.out.track_cmd - track) / DEG) * DEG;
+        let (mut px, mut pz) = (x, z);
+        let turning = m::abs(left) > 10.0 * DEG && (self.ap.app.is_none() || m::abs(self.ad.phi) > 10.0 * DEG);   // (onto the final: once it is banked)
+        let mut t = 1.0;
+        while nav_ok && self.ap.phase == ApPhase::None && t <= 14.0 && (turning || (climb && self.ap.app.is_none())) {
+            let turn = clamp(left, -rate, rate);
+            track += turn; left -= turn;
+            px += m::sin(track) * gs; pz -= m::cos(track) * gs;
+            if (if climb { h + sink * t } else { m::max2(m::min2(h, self.autopilot.altitude), h + sink * t) }) - ground_top(ww, px, pz) < 20.0 { return true; }
+            t += 1.0;
+        }
         if self.ap.app.is_some() {
             let rw = self.ap.app_rw;
             let mut g = Geo::default();
@@ -559,7 +580,7 @@ impl FixedWing {
                 let side = g.lateral * m::max2(0.0, 1.0 - s / 3000.0);
                 if along < 1000.0 + AIM_DIST { break; }
                 let mut path = m::min2(h, m::max2(rw.elevation + along * tan, h - steep * s));
-                if below { path = m::min2(path, m::max2(self.autopilot.altitude, h - steep * s)); }
+                if below { path = m::min2(path, m::max2(self.autopilot.altitude, h - dive * s)); }
                 if path - ground_top(ww, rw.aim_x - rw.dx * along - rw.dz * side, rw.aim_z - rw.dz * along + rw.dx * side) < 8.0 { return true; }
                 s += STEP;
             }
@@ -567,27 +588,10 @@ impl FixedWing {
         }
         if !nav_ok { return false; }
         let Some(route) = self.route.as_ref() else { return false; };
-        // the turn as it is flown: a fast aircraft swings wide of the legs
-        let (vx, vz) = (self.velocity.x, self.velocity.z);
-        let climb = self.autopilot.altitude >= self.altitude + 60.0;
-        let sink = if climb { self.velocity.y } else { m::min2(self.velocity.y, 0.0) };
-        let rate = (G0 * m::tan(m::min2(m::abs(self.ad.phi), 60.0 * DEG))) / gs;
-        let mut track = m::atan2(vx, -vz);
-        let mut left = wrap180((self.lnav.out.track_cmd - track) / DEG) * DEG;
-        let (mut px, mut pz) = (x, z);
-        let turning = m::abs(left) > 10.0 * DEG;
-        let mut t = 1.0;
-        while t <= 14.0 && (turning || climb) {
-            let turn = clamp(left, -rate, rate);
-            track += turn; left -= turn;
-            px += m::sin(track) * gs; pz -= m::cos(track) * gs;
-            if (if climb { h + sink * t } else { m::max2(m::min2(h, self.autopilot.altitude), h + sink * t) }) - ground_top(ww, px, pz) < 20.0 { return true; }
-            t += 1.0;
-        }
-        if climb { return false; }   // (the way out over the hills is the plan's: only what is right ahead)
-        // (a route without an approach is looked at all the way. A descent as steep as now)
+        if climb && self.lnav.out.index < 1 { return false; }   // (the first leg of the way out is the plan's: only what is right ahead)
+        let up = if climb { self.ap_climb_slope(gs) } else { 0.05 };
+        // (a route without an approach is looked at all the way.)
         let all = route.approach.is_none();
-        let dive = m::max2(0.1, -sink / gs);
         let mut s = 0.0;
         let mut i = self.lnav.out.index;
         while i < route.len() && s < far {
@@ -601,7 +605,7 @@ impl FixedWing {
             let mut k = 1.0;
             while k <= n && s < far {
                 s += step;
-                if alt >= from { h = m::min2(alt, h + 0.05 * step); }
+                if alt >= from { h = m::min2(alt, h + up * step); }
                 else { h = if !self.fighter && !all && len >= 3000.0 { from + ((alt - from) * k) / n } else { m::max2(alt, h - dive * step) }; }
                 if h - ground_top(ww, x + ((wp.x - x) * k) / n, z + ((wp.z - z) * k) / n) < 30.0 { return true; }
                 k += 1.0;

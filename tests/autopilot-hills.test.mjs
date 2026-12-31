@@ -138,4 +138,10 @@ for (const id of ['f16', 'f4']) for (const retryAt of [130, 205, 310]) {
   const r = await flyApproach(id, { high: 700, fast: 40, nm: 3, seconds: 700, relief: ridge(-14000, 1900, 3000), retryAt });
   assert.ok(!r.crash && at(r, 'hold') > 0, `${id}: again after ${retryAt} s (${r.crash} ${r.events})`);
 }
+
+// climbing along a route towards a ridge that the climb does not clear: seen in time to circle up beside it
+for (const [id, via, alt, high, nm, ridgeAt, top, w] of [['nf5', 28800, 2660, -315, 15.86, 20600, 2470, 1280], ['f4', 28920, 3470, -660, 15.82, 21020, 2460, 1200], ['a350', 28750, 2010, -475, 16.71, 21660, 2070, 1230]]) {
+  const r = await flyApproach(id, { over: { via, at: 3000, alt }, high, fast: 0, nm, seconds: 400, relief: ridge(ridgeAt, top, w) });
+  assert.ok(!r.crash && at(r, 'hold') === 0 && lowest(r) > 300, `${id}: ${lowest(r).toFixed(0)} m over the ridge ahead of the climb (${r.crash} ${r.events})`);
+}
 console.log('PASS', FDM, 'a go-around in rough air, a sinking turn, the runway chosen again');

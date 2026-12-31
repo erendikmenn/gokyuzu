@@ -193,6 +193,7 @@ export async function flyApproach(id, { relief = null, act = null, from = null, 
   if (weather) f.setWeather(weather);
   f.setRoute(route);
   route.setPosition(at.x, at.z, at.heading);
+  if (over?.via) route.add(rw.x - over.via * rw.dx, rw.z - over.via * rw.dz, { alt: over.alt });   // (a waypoint before that, `via` m before the runway)
   if (over) route.add(rw.x - over.at * rw.dx, rw.z - over.at * rw.dz, { alt: over.alt });   // (no runway: a route that ends `at` m before it)
   else if (!plain) route.setApproach(rw, spec.category, { groundAt: () => ELEV });
   else { if (!f.gearHandleDown) f.command('gear'); for (let i = 0; i < 6; i++) f.command('flapsDown'); }   // (no route: the ILS ahead, found with the gear and flaps down)

@@ -378,11 +378,14 @@ export function createAutopilot(m) {
 
   function groundTop(world, x, z) { const g = world.getGroundHeight(x, z); return Number.isFinite(g) ? g : 0; }
 
-  /** Height (m) of a go-around `s` m after its start, as measured with gear and flaps down: 10 s level, then less the higher it is; less over the ground with the wind behind. */
-  function climbed(s, V) {
-    const slope = (m.engines.some((e) => e.failed) ? 0.02 : clamp(0.11 - 0.00001 * m.altitude, 0.05, 0.11)) * (V / (V + windSpeed()));
-    return m.altitude + Math.max(0, s - 10 * V) * slope;
+  /** Slope of a climb: as steep as it climbs already, else as measured with gear and flaps down, less the higher it is; less over the ground with the wind behind. */
+  function climbSlope(V) {
+    const now = m.velocity.y / Math.max(m.groundSpeed, 50);
+    return (now > 0.03 ? Math.min(now, 0.11) : m.engines.some((e) => e.failed) ? 0.02 : clamp(0.11 - (fighter ? 0.00001 : 0.000018) * m.altitude, fighter ? 0.05 : 0.03, 0.11)) * (V / (V + windSpeed()));
   }
+
+  /** Height (m) of a go-around `s` m after its start: 10 s level, then up. */
+  function climbed(s, V) { return m.altitude + Math.max(0, s - 10 * V) * climbSlope(V); }
 
   /** No hill within `far` m of the straight way ahead, climbing to the selected altitude. */
   function straightClear(world, course, far) {
@@ -517,7 +520,18 @@ export function createAutopilot(m) {
    */
   function hillAhead(world, navOk) {
     const gs = Math.max(m.groundSpeed, 50), far = 35 * gs + 1500, STEP = 200;
+    const dive = Math.max(0.1, -m.velocity.y / gs);   // (down to the next leg's height as steep as now)
     let x = m._pos.x, z = m._pos.z, h = m.altitude;
+    // the turn as it is flown, onto the final too: a fast aircraft swings wide of the legs
+    const climb = A.altitude >= m.altitude + 60, vx = m.velocity.x, vz = m.velocity.z, sink = climb ? m.velocity.y : Math.min(m.velocity.y, 0), rate = (G0 * Math.tan(Math.min(Math.abs(m.ad.phi), 60 * DEG))) / gs;
+    let track = Math.atan2(vx, -vz), left = wrap180(((navOk ? m.nav.trackCmd : track) - track) / DEG) * DEG, px = x, pz = z;
+    const turning = Math.abs(left) > 10 * DEG && (!st.app || Math.abs(m.ad.phi) > 10 * DEG);   // (onto the final: once it is banked)
+    for (let t = 1; navOk && !st.phase && t <= 14 && (turning || (climb && !st.app)); t++) {
+      const turn = clamp(left, -rate, rate);
+      track += turn; left -= turn;
+      px += Math.sin(track) * gs; pz -= Math.cos(track) * gs;
+      if ((climb ? h + sink * t : Math.max(Math.min(h, A.altitude), h + sink * t)) - groundTop(world, px, pz) < 20) return true;
+    }
     if (st.app) {
       const rw = st.app, g = approachGeometry(rw, x, z, st.geo), tan = rw.gsTan ?? GS_TAN;
       if (!st.phase && g.along < 1000 + AIM_DIST) return !straightClear(world, rw.course, STRAIGHT_ON);   // (past the runway without the glide path: straight on)
@@ -527,25 +541,16 @@ export function createAutopilot(m) {
         const along = g.along - s, side = g.lateral * Math.max(0, 1 - s / 3000);
         if (along < 1000 + AIM_DIST) break;
         let path = Math.min(h, Math.max(rw.elevation + along * tan, h - steep * s));
-        if (below) path = Math.min(path, Math.max(A.altitude, h - steep * s));
+        if (below) path = Math.min(path, Math.max(A.altitude, h - dive * s));
         if (path - groundTop(world, rw.aimX - rw.dx * along - rw.dz * side, rw.aimZ - rw.dz * along + rw.dx * side) < 8) return true;
       }
       return false;
     }
     if (!navOk) return false;
-    // the turn as it is flown: a fast aircraft swings wide of the legs
-    const climb = A.altitude >= m.altitude + 60, vx = m.velocity.x, vz = m.velocity.z, sink = climb ? m.velocity.y : Math.min(m.velocity.y, 0), rate = (G0 * Math.tan(Math.min(Math.abs(m.ad.phi), 60 * DEG))) / gs;
-    let track = Math.atan2(vx, -vz), left = wrap180((m.nav.trackCmd - track) / DEG) * DEG, px = x, pz = z;
-    const turning = Math.abs(left) > 10 * DEG;
-    for (let t = 1; t <= 14 && (turning || climb); t++) {
-      const turn = clamp(left, -rate, rate);
-      track += turn; left -= turn;
-      px += Math.sin(track) * gs; pz -= Math.cos(track) * gs;
-      if ((climb ? h + sink * t : Math.max(Math.min(h, A.altitude), h + sink * t)) - groundTop(world, px, pz) < 20) return true;
-    }
-    if (climb) return false;   // (the way out over the hills is the plan's: only what is right ahead)
-    // (a route without an approach is looked at all the way. A descent as steep as now)
-    const W = m.route.waypoints, all = !m.route.approach, dive = Math.max(0.1, -sink / gs);
+    if (climb && m.nav.index < 1) return false;   // (the first leg of the way out is the plan's: only what is right ahead)
+    const up = climb ? climbSlope(gs) : 0.05;
+    // (a route without an approach is looked at all the way.)
+    const W = m.route.waypoints, all = !m.route.approach;
     let s = 0;
     for (let i = m.nav.index; i < W.length && s < far; i++) {
       const b = W[i], len = Math.hypot(b.x - x, b.z - z), alt = b.kind === 'thr' ? h : b.alt ?? h, from = h;
@@ -553,7 +558,7 @@ export function createAutopilot(m) {
       const n = Math.max(1, Math.ceil(len / STEP)), step = len / n;
       for (let k = 1; k <= n && s < far; k++) {
         s += step;
-        if (alt >= from) h = Math.min(alt, h + 0.05 * step);
+        if (alt >= from) h = Math.min(alt, h + up * step);
         else h = !fighter && !all && len >= 3000 ? from + ((alt - from) * k) / n : Math.max(alt, h - dive * step);
         if (h - groundTop(world, x + ((b.x - x) * k) / n, z + ((b.z - z) * k) / n) < 30) return true;
       }
