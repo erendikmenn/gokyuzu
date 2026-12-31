@@ -112,7 +112,7 @@ def logs():
                 box(x, x + 0.16, -0.085, 0.0, z0 - 0.31, z0 - 0.18, blue)
         for x in (ox, ox + Cell.W / 2):           # log ends at the corners
             box(x - 0.13, x + 0.13, -0.13, 0.0, oz, oz + Cell.H, wall)
-    front(175, wall, white, frame, [(0.9, 0.85), (2.4, 0.85), (4.9, 0.85), (6.4, 0.85)], 0.9, 2.08, depth=0.08, lights=(2, 1), transom=0.68, fw=0.05, w=0.12, out=0.05,
+    front(175, wall, white, frame, [(0.75, 0.85), (2.5, 0.85), (4.75, 0.85), (6.5, 0.85)], 0.9, 2.08, depth=0.08, lights=(2, 1), transom=0.68, fw=0.05, w=0.12, out=0.05,
           strings=(), extra=more)
 
 
