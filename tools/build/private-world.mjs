@@ -48,5 +48,7 @@ for (const item of ['assets/aircraft/a350/a350.glb','assets/aircraft/a350/a350_c
   fs.mkdirSync(path.dirname(path.join(dist,item)),{recursive:true});
   fs.copyFileSync(item,path.join(dist,item));
 }
+// The base build is older than the English page of sources and the English name of the installed game (src/app/start.js).
+for (const item of ['kaynaklar.html','sources.html','manifest.json','manifest.en.json']) fs.copyFileSync(item,path.join(dist,item));
 fs.writeFileSync('.cache/real/candidate',dist);
 console.log(stamp.version,r.entry, r.outputs.length,'chunks');
