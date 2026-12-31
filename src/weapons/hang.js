@@ -1,0 +1,69 @@
+// Builds what an aircraft carries, for the eye: one mesh and one draw for the whole load, nothing to do per frame. The places come from
+// mounts.js, the models from models/stores.glb (blender/weapons/: vertex colours, one material); they are merged once when a flight
+// starts, and from afar and in the shadow maps a coarser copy stands for them. Fetched only for a flight that carries something.
+//
+//   hang(rig, 'f16', { 3: 'mk82', 7: 'mk82' }, gltf)   → the group; null when there is nothing to draw
+//
+// It replaces what the rig had before (an empty load takes it off), and takes the stores out of the aircraft's own model that this
+// load does not have (the F-4's tanks). The same load on the next rig, the full model after its stand-in, is not merged again.
+// The F-16's own wingtip missiles are hidden by applyLivery(rig, livery, { bare: true }).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cutParts } from '../aircraft/cut-parts.js';
+import { piecesOf, BAKED } from './mounts.js';
+
+export { presetOf } from './mounts.js';
+
+export const STORES_URL = new URL('./models/stores.glb', import.meta.url).href;
+const FAR = 90;      // m from the eye: the coarse copy (a missile is 2 px thick there at 1080p)
+
+/** All pieces in one geometry; coarse: each model's _lod where it has one. A model the file does not have is left out. */
+export function mergePieces(pieces, scene, coarse = false) {
+  const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), parts = [];
+  for (const { model, x, y, z, roll } of pieces) {
+    const mesh = (coarse && scene.getObjectByName(model + '_lod')) || scene.getObjectByName(model);
+    if (!mesh) { console.warn(`[stores] no model ${model}`); continue; }
+    parts.push(mesh.geometry.clone().applyMatrix4(at.makeTranslation(x, y, z).multiply(turn.makeRotationZ(roll * Math.PI / 180))));
+  }
+  if (!parts.length) return null;
+  const g = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** The stores of the aircraft's own model: those of the load stay, the others go; no load: all as built. */
+export function clearBaked(rig, aircraftId, load) {
+  const cuts = new Map();
+  for (const { station, store, unless, nodes, cut } of BAKED[aircraftId] ?? []) {
+    const gone = !!load && (unless ? load[station] === unless : load[station] !== store);
+    for (const n of nodes) { if (!cuts.has(n)) cuts.set(n, []); if (gone) cuts.get(n).push(cut); }
+  }
+  // (a mesh of several materials is a group: its parts carry the materials)
+  for (const [n, list] of cuts) rig.object.getObjectByName(n)?.traverse((o) => { if (o.isMesh && !o.userData.shadowProxy) cutParts(o, list); });
+}
+
+let last = { key: '', scene: null, near: null, far: null };
+
+export function hang(rig, aircraftId, load, gltf) {
+  if (!rig) return null;
+  const old = rig.object.getObjectByName('stores_lod');
+  if (old) rig.object.remove(old);
+  const full = load && Object.values(load).some(Boolean) ? load : null;
+  clearBaked(rig, aircraftId, full);
+  rig.stores = full;
+  if (!full || !gltf) return null;
+  const pieces = piecesOf(aircraftId, full), key = JSON.stringify(pieces);
+  if (last.key !== key || last.scene !== gltf.scene) {
+    last.near?.dispose(); last.far?.dispose();
+    last = { key, scene: gltf.scene, near: mergePieces(pieces, gltf.scene), far: mergePieces(pieces, gltf.scene, true) };
+  }
+  if (!last.near) return null;
+  let material = null;
+  gltf.scene.traverse((o) => { if (o.isMesh && !material) material = o.material; });
+  const near = new THREE.Mesh(last.near, material), far = new THREE.Mesh(last.far, material), group = new THREE.LOD();
+  near.name = 'stores_near'; far.name = 'stores_far'; group.name = 'stores_lod';
+  group.addLevel(near, 0).addLevel(far, FAR, 0.05);
+  rig.object.add(group);
+  return group;
+}

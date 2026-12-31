@@ -719,13 +719,16 @@ const PLAY_DELAY_WEBKIT = 3;
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
 /** The chosen load on this rig (the stand-in, then the full model). */
-function hangStores(rig) { const s = state.stores; if (s) s.m.attachStores(rig, s.id, s.gltf); }
+function hangStores(rig) { const s = state.stores; if (s) s.hang(rig, s.aircraft, s.load, s.gltf); }
 /** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, stores = '' }) {
   const def = await loadAircraftDefinition(id);
-  // weapons under the wings, for the look (free flight; src/aircraft/f16/stores.js); a failed download: the aircraft as it is
-  const storesP = stores && def.stores ? def.stores().then(async (m) => ({ m, id: stores, gltf: m.LOADS[stores] ? await loader.loadGLTF(m.STORES_URL) : null })).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); return null; }) : null;
+  // what hangs under the wings (free flight; a preset of src/weapons/mounts.js, src/weapons/hang.js); a failed download: the aircraft as it is
+  const storesP = stores && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(async ({ hang, presetOf, STORES_URL }) => {
+    const preset = presetOf(def.id, stores);
+    return preset && { id: stores, aircraft: def.id, load: preset.load, hang, gltf: await loader.loadGLTF(STORES_URL) };
+  }).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); return null; }) : null;
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
   if (rendererKind === 'webgl' && maskMode === null && hardwareD3D11(detectDevice()) && (nearFirst() || /GeForce|Radeon/i.test(detectDevice().gpu))) {
@@ -762,7 +765,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   state.liveryName = lbLivery;
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
   const hung = storesP && await storesP;
-  state.stores = hung && hung.gltf && carriesStores(def.id, lbLivery) ? hung : null;
+  state.stores = hung && carriesStores(def.id, lbLivery) ? hung : null;
   bare = bare || !!state.stores;   // (the load brings its own wingtip missiles)
   state.bare = bare;   // (a commemorative flight carries no missiles)
   hangStores(rig);

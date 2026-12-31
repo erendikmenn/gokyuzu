@@ -10,7 +10,6 @@ import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
 import { nightSkin } from '../night-skin.js';
 import spec from './spec.js';
-import { loadCode } from '../../core/load-code.js';
 import { uploadContext } from '../../core/canvas-upload.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
@@ -32,9 +31,6 @@ export const model = {
   // (blender/aircraft/f16/textures.py --livery <id>); absent → the standard paint only
   liveriesUrl: ROOT + 'assets/aircraft/f16/liveries.json',
 };
-
-/** What it can carry under its wings, for the look (./stores.js): fetched only for a flight that chose it. */
-export const stores = () => loadCode(() => import('./stores.js'));
 
 const D2R = Math.PI / 180;
 const X_AXIS = new THREE.Vector3(1, 0, 0);
