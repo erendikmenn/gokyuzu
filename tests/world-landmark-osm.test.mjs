@@ -359,7 +359,10 @@ function checkReplacement(site,parts) {
         ray.ray.origin.set(x,900,z);
         if(ray.intersectObjects(models,false)[0]?.point.y>base+.2)covered+=weight;
       }
-      assert.ok(covered>=total*.35,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
+      // Slender parts are drawn more slender still. A large one is a building:
+      // only the 1 m terrace of the Capitol stays half open.
+      const least=area>250&&area!==10437?.6:.35;
+      assert.ok(covered>=total*least,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
     for(const mesh of models)mesh.geometry.dispose();
   }
