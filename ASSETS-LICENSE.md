@@ -30,8 +30,8 @@ node tools/assets/fetch_pack.mjs     # downloads the pack from GitHub Releases a
 
 The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps),
 `src/maps/world/regions/**/*.webp` (building facades and roofs of single countries on the world map, with the CC0
-photographs [below](#photographed-surfaces)), `src/audio/voices/**/*.mp3` (the fighters' spoken warnings,
-[below](#elevenlabs-sounds)), `src/audio/loops/**/*.m4a` (engine, rotor and wind loops, synthesised by `tools/audio/`) and `docs/screenshots/*.webp` (README screenshots).
+photographs [below](#photographed-surfaces)), `src/audio/voices/**/*.mp3` (spoken warnings of the fighters, the 737 and the UH-60,
+[below](#elevenlabs-sounds)), `src/audio/loops/**/*.m4a` (engine, rotor, wind, warning and weather sounds, synthesised by `tools/audio/`) and `docs/screenshots/*.webp` (README screenshots).
 
 **Files from the live site.** For a fast start, `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches
 the files the game asks for from the live site. Those files are not the asset pack and are not licensed by this file:
@@ -307,8 +307,8 @@ The messages are for this simulation and have no operational use.
 Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
 F-16's spoken warnings (`src/audio/voices/f16`, `f35/v_pullup.mp3`; the F-35, the F-4 and the NF-5 borrow them) and the
 A320's callouts use fictional voices made with ElevenLabs Voice Design from a written description, the F-22's and
-KAAN's (`src/audio/voices/f22`), the other warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`)
-ElevenLabs' premade stock voices. The tone in `f35/warning.mp3` and before the F-22's words is synthesised
+KAAN's (`src/audio/voices/f22`), the 737's (`b737`, "Adam"), the UH-60's (`uh60`, "Bella"), the other warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`)
+ElevenLabs' premade stock voices. The tone in `f35/warning.mp3` and before the F-22's and the UH-60's words is synthesised
 (`tools/audio/gen_alerts.py`). İstanbul's radio uses
 (`assets/audio/radio_ist/`: Turkish controllers and pilots speaking English with a Turkish accent) fictional voices made
 with ElevenLabs Voice Design from a written description (`tools/audio/design_voices.py`), not from anyone's recording; no
