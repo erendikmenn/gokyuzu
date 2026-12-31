@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { charlesRoad } from '../src/maps/world/landmark-prague.js';
-import { checkLandmarks } from './world-landmark-central-europe.mjs';
+import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
   'st-vitus':[96.6,.1],'charles-bridge':[57,1.5],'tyn-church':[80.4,.1],'prague-town-hall':[69.5,.1],'zizkov-tower':[216,.1],
 });
+
+checkRoofs('st-vitus',[[0,30,52.6],[0,56,52.6],[0,-20,52.6],[-15,20,16],[20,0,51.6]]);
+checkRoofs('tyn-church',[[0,-10,47.6],[0,10,47.6]]);
+checkRoofs('prague-town-hall',[[-4.9,7.3,20.2],[-4.3,24.2,20.6],[-3.8,39.4,23]]);
+checkRoofs('zizkov-tower',[[5,8,112]]);
 
 for(const detail of [false,true]) {
   const vitus=measure('st-vitus',detail);
@@ -30,6 +35,11 @@ for(const detail of [false,true]) {
 
   const city=measure('zizkov-tower',detail);
   close(city.roof(6.5,-2.3),134.8,.3,'tube');
+  // The cabins have a floor for those who fly below them.
+  for(const [x,z] of [[2,6],[0,0],[0,11.5],[-7,-5]]) {
+    close(city.hit([x,45,z],[0,1,0])?.y??0,61,.1,'floor of the lowest cabin');
+    assert.ok(city.face([x,45,z],[0,1,0])<0,'floor faces down');
+  }
   city.dispose();
 }
 console.log('PASS Prague: cathedral, bridge arches and towers');

@@ -226,10 +226,10 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
 
 // London and Paris: brick and stucco here, limestone and zinc there.
 for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'france_haussmann'],['uk',[51.5135,-.15],[51.6,-.33],'uk_georgian'],
-  ['germany',[52.496,13.42],[52.45,13.62],'germany_altbau'],['belgium',[50.832,4.36],[50.93,4.43],'belgium_maitre'],['czechia',[50.0755,14.443],[50.03,14.53],'czechia_tenement']]) {
+  ['germany',[52.496,13.42],[52.45,13.62],'germany_altbau'],['netherlands',[52.3785,4.879],[52.3,4.85],null],['belgium',[50.832,4.36],[50.93,4.43],'belgium_maitre'],['czechia',[50.0755,14.443],[50.03,14.53],'czechia_tenement']]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),semis=town(...outer,{area:90,height:6});
   for(const s of [...middle,...suburb,...semis])assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
-  assert.ok(part(middle,s=>r.old.includes(s.wall))>.95&&part(middle,s=>s.wall===r.named[wall])>.4,id+' old town');
+  assert.ok(part(middle,s=>r.old.includes(s.wall))>.95&&(!wall||part(middle,s=>s.wall===r.named[wall])>.4),id+' old town');
   assert.ok(part(suburb,s=>r.modern.includes(s.wall))>.65,id+' suburb');
   assert.ok(part(semis,s=>r.houses.includes(s.wall))>.65,id+' houses');
   assert.ok(part(semis,s=>s.roof===r.roof)>.8&&part(middle,s=>s.roof===r.roof)>.55,id+' roofs');

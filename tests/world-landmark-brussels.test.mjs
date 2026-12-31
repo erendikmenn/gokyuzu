@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { atoms } from '../src/maps/world/landmark-brussels.js';
-import { checkLandmarks } from './world-landmark-central-europe.mjs';
+import { checkLandmarks, checkQuadriga, checkRoofs } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
   atomium:[104,.1],'brussels-town-hall':[96,.2],cinquantenaire:[45,2],koekelberg:[92,.1],'justice-palace':[105,.1],
 });
+
+checkRoofs('brussels-town-hall',[[-4.6,22,13.6],[20,0,27.1]]);
+checkRoofs('cinquantenaire',[[0,10,34.2],[-90,88,15],[-62,-80,15]]);
+checkRoofs('koekelberg',[[-8,0,86.4],[-30,0,38.2],[-60,0,37.4],[40,0,37.4]]);
+checkRoofs('justice-palace',[[4.3,30,29.3],[55,6,30.6],[4.3,-47.6,32],[20,8,47.8]]);
+// Towards the city.
+checkQuadriga('cinquantenaire',[-.5,37.4,0],[-1,0],1.4);
 
 for(const detail of [false,true]) {
   // Three passages below the quadriga, open to the avenue.
@@ -28,4 +35,14 @@ let edges=0;
 for(let i=0;i<8;i++)for(let j=i+1;j<8;j++)if(Math.abs(Math.hypot(...balls[i].map((v,k)=>v-balls[j][k]))-47)<.05)edges++;
 assert.equal(edges,12);
 for(let i=0;i<8;i++)close(Math.hypot(...balls[i].map((v,k)=>v-balls[8][k])),47*Math.sqrt(3)/2,.05,'middle sphere');
+// The spheres and the tubes along the edges are drawn where they belong.
+for(const detail of [false,true]) {
+  const m=measure('atomium',detail);
+  for(const [x,y,z] of balls)close(m.hit([x,y+15,z],[0,-1,0])?.y??0,y+9,y>90?3:.6,'sphere at '+y);
+  for(let i=0;i<8;i++)for(let j=i+1;j<8;j++)if(Math.abs(Math.hypot(...balls[i].map((v,k)=>v-balls[j][k]))-47)<.05) {
+    const p=balls[i].map((v,k)=>(v+balls[j][k])/2);
+    close(m.hit([p[0],p[1]+6,p[2]],[0,-1,0])?.y??0,p[1],3.2,'tube '+i+'-'+j);
+  }
+  m.dispose();
+}
 console.log('PASS Brussels: nine spheres, arcade and domes');

@@ -5,6 +5,28 @@ import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { close, facing, measure } from './world-landmark-measure.mjs';
 
+/** Main masses: height of the roof above each [x, z], with a tolerance. */
+export function checkRoofs(id,list) {
+  for(const detail of [false,true]) {
+    const m=measure(id,detail);
+    for(const [x,z,y,tolerance=.6] of list)close(m.roof(x,z)??-99,y,tolerance,id+(detail?' near':' far')+' roof at '+x+','+z);
+    m.dispose();
+  }
+}
+
+/** The horses of a quadriga stand on the side of its heading and the
+ * chariot turns its fronts up, back and forward. */
+export function checkQuadriga(id,[x,y,z],[u,v],s) {
+  for(const detail of [false,true]) {
+    const m=measure(id,detail);
+    const mass=k=>m.count(p=>p.y>y+.3&&p.y<y+3.5*s&&Math.abs((p.x-x)*v-(p.z-z)*u)<3*s&&((p.x-x)*u+(p.z-z)*v)*k>1.2*s);
+    assert.ok(mass(1)>1.3*mass(-1),id+' horses ahead of the chariot '+mass(1)+' '+mass(-1));
+    const back=[x-u*9*s,y+1.1*s,z-v*9*s];
+    assert.ok(m.face(back,[u,0,v])<0,id+' back of the chariot');
+    m.dispose();
+  }
+}
+
 /** tops: height of the highest point above the ground, and the tolerance. */
 export function checkLandmarks(tops) {
   for(const id of Object.keys(tops))for(const detail of [false,true]) {
