@@ -34,7 +34,8 @@ NAMES = {
 # Of these, the ones English calls by another name.
 EXONYMS = {1159151263, 1159151579}
 # Natural Earth's own NAME is local, dated or misspelt here: what English says instead, by the chart's name.
-ENGLISH = {'Kopenhag': 'Copenhagen', 'Mekke': 'Mecca', 'Karağandı': 'Karaganda', 'Bingazi': 'Benghazi'}
+ENGLISH = {'Kopenhag': 'Copenhagen', 'Mekke': 'Mecca', 'Karağandı': 'Karaganda', 'Bingazi': 'Benghazi', 'Arhangelsk': 'Arkhangelsk',
+           'Rostov-na-Donu': 'Rostov-on-Don', 'Nürnberg': 'Nuremberg', 'Göteborg': 'Gothenburg'}
 # ... and here the chart's name is the English one already.
 SAME = {"Andorra la Vella", "Banjarmasin", "Bogotá", "Fort Worth", "Howrah", "Huai'an", "Jingmen", "Lu'an", "Ma'anshan", "Mudanjiang",
         "Nashik", "Ndélé", "Nezahualcóyotl", "Port of Spain", "Prayagraj", "Sebha", "Shenyang", "Solapur", "St. John's", "Tai'an",
