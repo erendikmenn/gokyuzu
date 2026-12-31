@@ -121,6 +121,32 @@ for(const detail of [false,true]) {
   assert.ok(sc.roof(0,45.5)<moat+6.4,'steps down the hill');
   sc.dispose();
   checkFacade('sacre-coeur',detail,15);
+
+  const iv=measure('invalides',detail);
+  close(iv.site.lon,2.31254,.000002);
+  close(iv.site.lat,48.855027,.000002);
+  close(iv.max.y,107,.05,'dome cross');
+  close(iv.max.z-iv.min.z,139,2,'both churches');
+  // Medians of the IGN LiDAR HD height above ground.
+  for(const [r,y] of [[7,69.4],[10,66.1],[12,62.5]])close(iv.roof(r*Math.sin(.26),r*Math.cos(.26)),y,.9,'dome shell');
+  close(iv.roof(17,.2),28,5.5,'drum foot');
+  close(iv.roof(20,16),27,.8,'church terrace');
+  close(iv.roof(0,31.9),31.5,.8,'entrance pediment');
+  close(iv.roof(0,-28.4),32,.8,'sanctuary dome');
+  close(iv.roof(-.2,-75),34.8,.6,"soldiers' church ridge");
+  close(iv.roof(7,-75),26,.8,"soldiers' church eaves");
+  assert.ok(iv.roof(10.5,-70)<17,'low aisles');
+  for(const s of [-1,1])close(iv.roof(s*12.2,-37.5),15.2,.6,'side chapel');
+  // Eight buttresses stand forward of the twelve paired columns.
+  for(let i=0;i<12;i++) {
+    const a=i*Math.PI/6, r=17.3, y=iv.roof(r*Math.sin(a),r*Math.cos(a));
+    assert.ok(i%3?y>46:y<34,'drum buttress '+i);
+  }
+  assert.ok(iv.hit([0,20,60],[0,0,-1]).z<29.7,'open upper portico');
+  assert.ok(iv.hit([2.95,20,60],[0,0,-1]).z>31.5,'portico column');
+  if(detail)assert.equal(iv.hit([.65,77,60],[0,0,-1]),undefined,'open lantern arches');
+  iv.dispose();
+  checkFacade('invalides',detail,5);
 }
 checkThresholds('notre-dame',[[-14,62,8.3],[0,62,10.7],[13.7,62,8.3]]);
-console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins, Montparnasse plan and terrace, Sacré-Cœur domes and portico');
+console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins, Montparnasse plan and terrace, Sacré-Cœur domes and portico, Invalides dome, drum and churches');

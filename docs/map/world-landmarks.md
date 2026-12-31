@@ -70,7 +70,7 @@ Her üç yapının çevresini yerel arşivde düz zeminle, hem kalkış hem hare
 
 ## Paris
 
-Notre-Dame ve Louvre parçaları 8298-5636, Montparnasse Kulesi 8297-5637, Sacré-Cœur 8298-5634 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
+Notre-Dame ve Louvre parçaları 8298-5636, Montparnasse Kulesi 8297-5637, Sacré-Cœur 8298-5634, Invalides 8297-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
 
 ### Notre-Dame de Paris
 
@@ -109,6 +109,16 @@ Kubbe ve kule kesitlerini ysimonx'in CC0 ile yayımladığı [modelin üretim be
 Gövdeyi IGN'nin [LiDAR HD yüzey modeliyle](https://geoservices.ign.fr/lidarhd) (Licence Ouverte 2.0) karşılaştırdım. Yükseklikler kriptayı çevreleyen hendeğin tabanından ölçülür (deniz seviyesinden 119,4 m). Nef mahyası 37 m, transept 36 m, yan nefler 22 m, giriş terası 18 m, koro kubbesi 31,5 m. Güneydeki alan hendekten 6,4 m yüksekte. Model ile ölçüm arasındaki fark çatılarda ortanca 0,2 m.
 
 Paketin arazisi merkezde 129,6 m gösterir, yani hendekten 10 m yüksektir. Kayıttaki `sinkM: 10` modeli bu kadar indirir. Böylece kubbe ve haç gerçek deniz seviyesi yüksekliğinde kalır, güney girişi yere oturur. Merdiven, araziye doğru kalan 3 m farkı kapatır.
+
+### Invalides Kubbesi
+
+[OSM izinde](https://www.openstreetmap.org/#map=19/48.85503/2.31254) kubbeli kilise ve arkasındaki askerler kilisesi 36 parça. Eksen 4,4°, merkez kubbenin altında. Kare gövde yaklaşık 50 × 50 m, bütün yapı 139 m uzunluğunda. Çevredeki avlu kanatları ayrı binalar olarak haritada kalır.
+
+Çatı yüksekliklerini IGN'nin [LiDAR HD](https://geoservices.ign.fr/lidarhd) verisinden (Licence Ouverte 2.0) ölçtüm: teras 27 m, giriş alınlığı 31,5 m, kasnak çıkmaları 47–48 m, kubbe kabuğu 55,7–70 m, fener omzu 84 m, askerler kilisesinin mahyası 34,8 m. Model ile ölçüm arasındaki fark çatılarda ortanca 0,2 m.
+
+Haç için kaynaklar ayrılıyor. Musée de l'Armée'nin ziyaretçi föyü "101 m'den yüksek", müzenin 2025 tarihli eğitim dosyası 107 m diyor. OSM parçaları 86 m'de biter. LiDAR'ın ince sivri uçta yakaladığı en yüksek nokta 93,8 m. Fotoğraf oranları da 100 m'nin üstünü gösterdiği için 107 m'yi kullandım.
+
+Kasnakta 12 pencere ve 12 çift sütun, 8 çıkıntılı payanda var. Payandaların yeri OSM ve LiDAR'da aynı. [Giriş cephesi](https://commons.wikimedia.org/wiki/File:Cúpula_de_los_Inválidos,_París,_Francia,_2022-10-30,_DD_134-136_HDR.jpg), [kasnak ve kubbe](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_(July_2022)_01.jpg), [doğu cephesi](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_Est.jpg) ve 18. yüzyıldan [ölçekli çizim](https://commons.wikimedia.org/wiki/File:Coupe_invalides.png) fotoğraf ve çizim kaynağı. Altın kaburgaların arasındaki silah kabartmaları, heykeller ve askerler kilisesinin pencere ritmi sadeleştirilmiş. Gece yalnızca kasnak, kubbe ve fener aydınlanır, alt kısım loştur.
 
 ## São Paulo
 
