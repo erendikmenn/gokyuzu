@@ -97,12 +97,17 @@ function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
       // Each leg of the arch is the same cliff cut along the tunnel.
       if(q.every(p=>p[2]*side<=.01))continue;
       const [lo,hi]=[gap(steps[j]),gap(steps[j+1])];
-      m.face(code(i,j),...q.map((p,k)=>{
+      const cut=q.map((p,k)=>{
         const g=k<2?lo:hi;
         if(p[2]*side>=g)return p;
         const [left,right]=mouth(k<2?j:j+1,g,side);
         return [Math.min(right,Math.max(left,p[0])),p[1],side*g];
-      }));
+      });
+      // Beyond the mouth nothing of the cliff is left but a line.
+      for(const [a,b,c] of [[cut[0],cut[1],cut[2]],[cut[0],cut[2],cut[3]]]) {
+        const u=b.map((v,k)=>v-a[k]),v=c.map((w,k)=>w-a[k]);
+        if(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])>.01)m.face(code(i,j),a,b,c);
+      }
     }
     if(open) {
       const lo=gap(steps[j]),hi=gap(steps[j+1]);
