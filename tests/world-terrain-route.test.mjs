@@ -1,5 +1,6 @@
 // World routes over mountains, on synthetic ground: the whole way out, across and down clears it, and level land changes nothing.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { createFixedWingModel } from './fdm.mjs';
 import uh60 from '../src/aircraft/uh60/spec.js';
@@ -486,4 +487,23 @@ console.log('PASS a short flight over a mountain is told');
   const north = field('BIAR', 65.66, -18.07); north.runways[0].a.lon -= .02; north.runways[0].b.lon += .02;
   assert.equal(await told(worldAnchor(field('EGLL', 51.47, -.45), north)), true);
   console.log('PASS a field without terrain data is told');
+}
+
+// ---- the HUD shows one message at a time: src/app/main.js tells of the mountains and of the fuel in one, after the start message
+{
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), body = main.match(/  warnRoute = \(\) => \{[\s\S]*?\n  \};\n/)[0];
+  assert.match(main.slice(main.lastIndexOf('onboarding.begin(')), /^[^\n]*\n  warnRoute\(\);/);
+  const run = (said, state, resumed) => {
+    const shown = [];
+    new Function('map', 'runways', 'state', 'hud', '$t', 'resumed', `let warnRoute, routeWarned = '';\n${body}warnRoute(); warnRoute();`)(
+      { module: { routeWarning: () => said } }, {}, { choice: { destination: 'BBBB' }, ...state }, { showMessage: text => shown.push(text) }, text => text, resumed);
+    return shown;
+  };
+  const short = { dispatch: { rangeWarning: true } };
+  const both = run('Dağ var.', short);
+  assert.ok(both.length === 1 && /^Dağ var\. Yakıt/.test(both[0]), both.join());
+  assert.match(run('', short)[0], /^Yakıt/);
+  assert.deepEqual(run('Dağ var.', { ...short, fuelUnlimited: true }), ['Dağ var.']);
+  assert.deepEqual([run('', {}), run('Dağ var.', short, {})], [[], []]);
+  console.log('PASS mountains and fuel in one message');
 }
