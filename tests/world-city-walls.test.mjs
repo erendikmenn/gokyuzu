@@ -15,7 +15,7 @@ const span=1600,extent=4096,per=extent/span;
 // Metres from the corner of the tile.
 const ring=list=>[...list,list[0]].map(([x,y])=>({x:Math.round(x*per),y:Math.round(y*per)}));
 const box=(x,y,w,h)=>ring([[x,y],[x+w,y],[x+w,y+h],[x,y+h]]);
-const layer=list=>({length:list.length,extent,feature:i=>({type:3,properties:list[i][1],loadGeometry:()=>[].concat([list[i][0]])})});
+const layer=list=>({length:list.length,extent,feature:i=>({type:3,properties:list[i][1],loadGeometry:()=>Array.isArray(list[i][0][0])?list[i][0]:[list[i][0]]})});
 const plans=(list,[x,y]=tile(50.083,14.4),layers={},sets=true)=>
   footprints(layer(list.map(([r,h=5,t={}])=>[r,{render_height:h,...t}])),span,x,y,cityZones(layers,span),sets);
 const walls=(...args)=>plans(...args).filter(p=>p.freeWall);
@@ -46,6 +46,11 @@ no('the edge of a tower',[[box(300,300,60,2),30]]);
 no('the front of a five-storey house, which stands free in the map',[[box(300,300,63,2),19]]);
 no('a front four metres off its block',[[box(300,300,80,2),11],[box(300,306,80,13),11],[box(300,284,80,12),11]]);
 no('a front on an outline that is not drawn',[[box(300,300,80,2)],[box(300,302,80,13),5,{hide_3d:true}],[box(300,287,80,13),5,{hide_3d:true}]]);
+no('a wing of three storeys between two houses',[[box(300,300,50,2.4),11],[box(288,296,12,12),11],[box(350,296,12,12),11],[box(310,302.4,9,9),8]]);
+assert.equal(walls([[box(300,300,50,2.4),10],[box(288,296,12,12),11],[box(350,296,12,12),11],[box(310,302.4,9,9),8]]).length,1,'a lower wall between houses');
+no('a courtyard',[[[box(300,300,120,3),box(310,301,100,1).reverse()]]]);
+assert.equal(walls([[box(300,300,202,2)],[box(505,300,25,4)]]).length,1,'a piece three metres off does not go on from the wall');
+assert.equal(walls([[box(300,300,150,2)],[ring([[290,290],[460,290],[460,298],[298,298],[298,320],[290,320]])]]).length,1,'an L-shaped house around a wall is not on it');
 no('a raised part',[[box(300,300,150,2),9,{render_min_height:4}]]);
 assert.equal(walls([[box(300,300,150,2)],[box(300,306,150,13)]]).length,1,'a low wall along a street stays one');
 no('a mapped colour',[[box(300,300,150,2),5,{colour:'#dfd8bf'}]]);
@@ -57,6 +62,7 @@ no('a platform roof',[[box(300,300,157,2.4)]],undefined,area('transportation',{c
     loadGeometry:()=>[[[290,301],[470,301]].map(([x,y])=>({x:x*per,y:y*per}))]})}});
   no('a roof over a platform that is a line',[[box(300,300,157,2.4)]],undefined,path({}));
   assert.equal(walls([[box(300,300,157,2.4)]],undefined,path({brunnel:'tunnel'})).length,1,'an underground platform');
+  assert.equal(walls([[box(300,300,157,2.4)]],undefined,path({layer:-1})).length,1,'a platform below the ground');
 }
 no('a jetty',[[box(300,300,157,2.4)]],undefined,area('water',{class:'lake'}));
 no('a works',[[box(300,300,157,2.4)]],undefined,area('landuse',{class:'industrial'}));

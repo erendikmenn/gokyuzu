@@ -89,7 +89,7 @@ export function cityZones(layers,span) {
   }
   let platforms=null;
   const stop=(a,b)=>(platforms??=new Uint8Array(N*N)).fill(1,a,b);
-  const platform=t=>t.subclass==='platform'&&t.brunnel!=='tunnel';
+  const platform=t=>t.subclass==='platform'&&t.brunnel!=='tunnel'&&!(t.layer<0);
   polygons(lines,t=>platform(t)?1:0,stop);
   // Many platforms are mapped as a line only.
   for(let i=0;i<(lines?.length||0);i++) {

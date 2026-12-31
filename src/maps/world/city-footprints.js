@@ -24,9 +24,11 @@ function within(rings,x,y) {
 // Walk around a thin plan. A town wall has open ground on most of its outline
 // and is thin apart from its towers. The front of a house leans on the house,
 // a school with long wings has a thick part, a canopy covers a platform. The
-// front of a high house can stand a few metres off in the map.
-function standsFree(rings,near,scale,barred,reach) {
-  let all=0,open=0,deep=0,bar=0;
+// front of a high house can stand a few metres off in the map, and a wing of
+// three storeys has a building at its end.
+function standsFree(rings,near,scale,barred,height) {
+  const reach=height>7?[1,3,6]:[1];
+  let all=0,open=0,deep=0,bar=0,joined=0;
   for(const r of rings)for(let i=1;i<r.length;i++) {
     const a=r[i-1],dx=r[i].x-a.x,dy=r[i].y-a.y,length=Math.hypot(dx,dy);
     if(!length)continue;
@@ -34,15 +36,17 @@ function standsFree(rings,near,scale,barred,reach) {
     for(let k=.5;k<count;k++) {
       const x=a.x+dx*k/count,y=a.y+dy*k/count;
       all+=share;
-      if(!reach.some(d=>{
+      const built=reach.find(d=>{
         const u=x+d*nx,v=y+d*ny;
         return near.some(q=>q[0]<=u&&q[2]>=u&&q[1]<=v&&q[3]>=v&&within(q[4],u,v));
-      }))open+=share;
+      });
+      if(!built)open+=share;
+      if(built===1)joined+=share;
       if(within(rings,x-8*nx,y-8*ny))deep+=share;
       if(barred(x,y))bar+=share;
     }
   }
-  return open>=.65*all&&deep<.15*all&&bar<.3*all;
+  return open>=.65*all&&(height<=10||joined<.12*all)&&deep<.15*all&&bar<.3*all;
 }
 
 const touches=(rings,near,scale)=>near.length>0&&rings[0].some(a=>near.some(q=>q[4][0].some((b,i,r)=>{
@@ -140,7 +144,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
     found=false;
     rest=rest.filter(([p,height,b,sure])=>{
       if(!sure&&!touches(p.rings,around(b,walls),scale))return true;
-      if(standsFree(p.rings,around(b,solid),scale,barred,height>7?[1,3,6]:[1])) {
+      if(standsFree(p.rings,around(b,solid),scale,barred,height)) {
         p.freeWall=true;p.height=height;
         walls.push(b);found=true;
       }
