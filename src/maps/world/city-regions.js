@@ -394,6 +394,7 @@ export const regions=[{
     [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone'],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
     [48.8543,2.3471,80,'stone'],[48.8557,2.3468,62,'stone'],[48.861,2.3352,135,'palace'],[48.86154,2.33748,14,'palace'],[48.86173,2.33684,14,'palace'],   // the police headquarters, the Commercial Court, the Louvre
     [48.86,2.3265,22,'palace'],[48.86604,2.31497,24,'palace'],[48.85402,2.33385,24,'stone'],[48.85402,2.3343,33,'stone'],                                    // Musée d'Orsay, Petit Palais, Saint-Germain-des-Prés
+    [48.8559,2.3125,140,'palace'],[48.8598,2.341,12,'stone'],                                    // the courts of the Invalides, the belfry before the Louvre
     [48.86917,2.3556,14,'arch']],                                                                // Porte Saint-Martin
   palaces:[[48.86148,2.33517,25,21]],
   age:.3,
