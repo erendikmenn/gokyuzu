@@ -1,16 +1,12 @@
 // Sacré-Cœur on Montmartre. +Z is the southern flight of steps. The origin
 // lies under the main dome, with the bell tower beyond the northern apse.
 // Heights start at the moat around the crypt. The forecourt is 6.4 m higher.
-import { gable, glow, panel, sides, tau, wall } from './landmark-architecture.js';
+import { angle, gable, glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
 const stone=0xddd8cb, pale=0xf0ece1, ash=0xb9b4a8, scale=0xcdc8bb, course=0xb3aea3;
 const dark=0x36383b, copper=0x6fa58e, black=0x202226;
 const glass=0x3b4046;
-const angle=p=>{
-  const a=p(0,0),b=p(0,0,1);
-  return Math.atan2(b[0]-a[0],b[2]-a[2]);
-};
 
 // Small round-headed lights carry no separate surround.
 function opening(m,p,u,y,w,h,d,col,trim) {

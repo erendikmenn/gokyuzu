@@ -1,6 +1,6 @@
 // Dome church of Les Invalides, with the soldiers' church behind it. +Z is
 // the entrance front. The origin lies under the gilded dome.
-import { gable, glow, panel, sides, tau, wall } from './landmark-architecture.js';
+import { angle, gable, glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
 const stone=0xd8ccb2, pale=0xe6dcc6, ash=0xb5a98f, shade=0x8d846f;
@@ -8,10 +8,6 @@ const slate=0x59616b, lead=0x8b9096, gold=0xd6a432, bright=0xeec35a, ochre=0xa67
 const glass=0x3a434a, black=0x25272a;
 
 const ray=(a,r)=>wall(r*Math.sin(a),r*Math.cos(a),Math.sin(a),Math.cos(a));
-const facing=p=>{
-  const a=p(0,0),b=p(0,0,1);
-  return Math.atan2(b[0]-a[0],b[2]-a[2]);
-};
 
 // Pier standing on a radius of the drum.
 function pier(m,a,r,R,w,y,Y,col,cap=true) {
@@ -29,7 +25,7 @@ function column(m,x,z,y,h,r,n=6) {
 function light(m,p,u,y,w,h,round=false,pane=glass) {
   if(!m.detail)return panel(m,p,u,y,w,h,.14,pane);
   if(round) {
-    m.arch(...p(u,y,.1),facing(p),w,h,pane,pale);
+    m.arch(...p(u,y,.1),angle(p),w,h,pane,pale);
     return;
   }
   panel(m,p,u,y-.4,w+1,h+.8,.08,ash);

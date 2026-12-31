@@ -180,11 +180,8 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
   // For an entrance against a fixed wall the threshold follows the square.
   // Fade just its jambs back to the measured elevation at the first gallery.
   function footing(draw,x,z,threshold,gallery) {
-    const first=cursor,lowered=sink;
-    // A free-standing part finds its own ground, so it is not lowered.
-    if(gallery===undefined)sink=0;
+    const first=cursor;
     draw();
-    sink=lowered;
     const range={x:cs*x-sn*z,z:sn*x+cs*z,first,end:cursor};
     if(gallery!==undefined) {
       const span=gallery-threshold;

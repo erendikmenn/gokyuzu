@@ -1,7 +1,8 @@
 // WGS84. Bearings clockwise from geographic north. Bounds are local half-width,
 // half-length and optional south offset, in metres. Separate parts are local
 // [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
-// near-model approach range. See docs/map/world-landmarks.md for surveys.
+// near-model approach range. sinkM lowers the finished model by that many
+// metres, for heights counted from below the ground around. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
