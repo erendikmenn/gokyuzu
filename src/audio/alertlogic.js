@@ -486,11 +486,11 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
   const says = { altitude: word('altitude'), sinkBack: word('altitude'), fuelLow: word('caution', { rearm: 5 }), bingo: word('bingo'), chaffflare: word('chaffflare'), low: word('low'), out: word('out'), lock: word('lock') };
   for (const k of LIGHTS) says[k] = word('warning', { rearm: 5 });
   let S;
-  const reset = () => { S = { since: {}, rang: {}, sink: false, altArmed: false, alt: false, offT: null, field: 0, top: 0, back: false, bingo: false, fuel: Infinity, hornT: null, flares: null, programT: -99, salvoT: -99, lowT: -99, outT: -99 }; pullRep.reset(); for (const k in says) says[k].reset(); };
+  const reset = () => { S = { since: {}, off: {}, rang: {}, sink: false, altArmed: false, alt: false, offT: null, field: 0, top: 0, back: false, bingo: false, fuel: Infinity, hornT: null, flares: null, programT: -99, salvoT: -99, lowT: -99, outT: -99 }; pullRep.reset(); for (const k in says) says[k].reset(); };
   reset();
   /** A light that has been on for `sec`: its word, or its tone once. Nothing is said on the ground, and nothing again after it: the light stayed on. */
   function light(io, k, on, sec, tone, air = true) {
-    if (!on) { S.since[k] = null; S.rang[k] = false; } else S.since[k] ??= io.now;
+    if (!on) { S.since[k] = null; S.off[k] ??= io.now; if (io.now - S.off[k] >= 5) S.rang[k] = false; } else { S.since[k] ??= io.now; S.off[k] = null; }
     const due = on && io.now - S.since[k] >= sec;
     if (on && !air) return;
     if (!tone) says[k].update(io, due);
@@ -608,7 +608,7 @@ export function f22Icaws(dir, { fuelLowFrac = 0.12, recovery = 1134, burn = 11.3
       const air = !s.onGround;
       pullRep.update(io, air && !!s.w.pullUp);
       gearRep.update(io, air && s.gear < 0.98 && s.altFt < 10000 && s.kt < 200 && s.fpm < -250);
-      s.eng.forEach((e, i) => engine[i]?.update(io, air && e.n1 < 0.55));
+      s.eng.forEach((e, i) => { const out = e.n1 < 0.55; if (air || !out) engine[i]?.update(io, out); });
       const home = bingoFuel(s, S, recovery, burn);
       if (air || !home) bingo.update(io, home);
       const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag, again: true }); };
@@ -641,7 +641,7 @@ export function uh60Vws(dir, { lowBugFt = 50, lowBugSinkFpm = 300 } = {}) {
   ];
   const tag = (m) => 'vws:' + m.id;
   let S;
-  const reset = () => { S = { low: false, bugArmed: false, cond: {}, pending: new Set(), last: null }; };
+  const reset = () => { S = { low: false, rotorT: -99, bugArmed: false, cond: {}, pending: new Set(), last: null }; };
   reset();
   return {
     name: 'vws', files: MSG.map((m) => v(m.file)), loops: {}, reset,
@@ -669,7 +669,7 @@ export function uh60Vws(dir, { lowBugFt = 50, lowBugSinkFpm = 300 } = {}) {
       }
       if (S.once && io.heardAt(tag(S.once)) > S.onceT) { S.pending.delete(S.once.id); S.cond[S.once.id] = false; S.once = null; }
       const urgent = MSG.filter((m) => !m.once && S.pending.has(m.id));
-      const cuts = S.last?.once ? urgent.length > 0 : S.pending.has('lowrotor') && S.last?.id !== 'lowrotor';      // (a rotor that slows down does not wait for ENGINE OUT)
+      const cuts = S.last?.once ? urgent.length > 0 : S.pending.has('lowrotor') && S.last?.id !== 'lowrotor' && now - S.rotorT > 10;      // (a rotor that slows down does not wait for ENGINE OUT)
       if (io.speakingSystem('vws') && !cuts) return;
       const active = MSG.filter((m) => S.cond[m.id]);
       if (!active.length) return;
@@ -680,7 +680,7 @@ export function uh60Vws(dir, { lowBugFt = 50, lowBugSinkFpm = 300 } = {}) {
         pick = active[i >= 0 ? i : 0];
       }
       if (pick.once) { S.once = pick; S.onceT = now; } else S.pending.delete(pick.id);
-      S.last = pick;
+      S.last = pick; if (pick.id === 'lowrotor') S.rotorT = now;
       io.say(tag(pick), v(pick.file), pick.prio, { system: 'vws', maxAge: 2 });
     },
   };

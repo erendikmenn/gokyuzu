@@ -155,6 +155,16 @@ const tests = {
       await s.run(40, (t, f) => { f.warnings = { hydraulic: true }; f.onGround = t > 8 && t < 18; }); assert.equal(got(s), 1, `${id} ${s.tones} ${s.ids()}`);
     }
   },
+  async 'F-22: ENGINE FAIL once for a landing on one engine, however it bounces; two failures at once: two tones, one after the other'() {
+    let s = await up('f22', { fuel: 4000, gear: 1, gearHandleDown: true, altitude: 100 * FT, ias: 160 * KT });
+    await s.run(24, (t, f) => { f.engines = [{ n1: 0 }, { n1: 0.75 }]; f.onGround = (t > 6 && t < 7) || (t > 11 && t < 12); }); assert.equal(s.whole('icaw:eng0').length, 1, s.ids());
+    s = await up('f22', { fuel: 4000 }); const from = s.a.trace.length; await s.run(6, (t, f) => { f.warnings = { fire: true, hydraulic: true }; });
+    const at = s.a.trace.slice(from).filter((e) => e.kind === 'tone').map((e) => e.t); assert.ok(at.length === 2 && at[1] - at[0] > 0.4, `${at}`);
+  },
+  async 'F-35: a speed that swings round the limit gives the wheels\' tone once'() {
+    const s = await up('f35', { altitude: 5000 * FT, fuel: 4000 });
+    await s.run(24, (t, f) => { f.ias = (190 + 6 * Math.sin(t * 2 * Math.PI / 6)) * KT; f.throttle = 0.5; f.verticalSpeed = -500 * FPM; }); assert.deepEqual(s.tones, ['vms:toldg']);
+  },
   async 'unlimited fuel: no BINGO, however far from home'() {
     const s = await up('f16', { fuel: 3200, position: { x: 480 * 1852, y: 2700, z: 0 }, _fuelUnlimited: true }); await s.run(8); assert.equal(s.said.length, 0, s.ids());
   },
