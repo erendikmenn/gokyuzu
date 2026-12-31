@@ -73,6 +73,13 @@ function simplify(ring,factor,tolerance) {
   return p;
 }
 
+// The outline of a tower with fine recesses can cross itself on the coarse
+// grid. Its hull is close enough if it adds little open ground.
+function convex({rings,area:size},factor,tolerance,step) {
+  const points=hull(rings[0].map(v=>({x:Math.round(v.x*factor),y:Math.round(v.y*factor)})));
+  return points.length>2&&area(points)*step*step*.6<=size?simplify(points,1,tolerance):null;
+}
+
 function envelope(block) {
   let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
   for(const p of block.points) {
@@ -105,7 +112,8 @@ export function skylineBlocks(plans,extent,span,lat,lon) {
     const p=plans[rank],h=p.height;
     if(h<7||h<12&&p.area<350||h<35&&p.area<135||h>=35&&p.area<38)continue;
     if(blocks.length>=maxBlocks)break;
-    const points=simplify(p.rings[0],resolution/extent,(h>=35?1.5:3)/step);
+    const tolerance=(h>=35?1.5:3)/step;
+    const points=simplify(p.rings[0],resolution/extent,tolerance)??(h>=35?convex(p,resolution/extent,tolerance,step):null);
     if(!points)continue;
     const block={points,height:h,base:p.base,rank,seed:p.key>>>24,style:styleFor(p,lat,lon,false),
       band:h<12?0:h<22?1:2,weight:p.area,dominant:p.area,members:1};

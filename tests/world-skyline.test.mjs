@@ -41,12 +41,16 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   assert.deepEqual(all([part(30,60,140),{...plan(300,300,200,200,60,8),rings:[bend],area:7600}]),[[0,140],[0,60]]);
 }
 // Both sides of a recess lie on one line without touching. A real crossing
-// and an edge that runs back over another one are still refused.
-const ring=points=>skylineBlocks([{...plan(400,400,90,60,120,7),rings:[[...points,points[0]].map(([x,y])=>({x,y}))]}],1024,1024,48,2).length;
+// and an edge that runs back over another one are not: a tower gets its hull
+// where that adds little open ground, everything else is left out.
+const outline=(points,area=5400,height=120)=>skylineBlocks([{...plan(400,400,90,60,height,7),area,rings:[[...points,points[0]].map(([x,y])=>({x,y}))]}],1024,1024,48,2)[0]?.points;
+const ring=(...a)=>outline(...a)?1:0;
 assert.equal(ring([[400,400],[430,400],[430,420],[460,420],[460,400],[490,400],[490,460],[400,460]]),1);
 assert.equal(ring([[400,400],[460,400],[460,430],[440,430],[440,450],[460,450],[460,490],[400,490]]),1,'upright facade');
-assert.equal(ring([[400,400],[490,460],[490,400],[400,440]]),0);
-assert.equal(ring([[400,400],[460,400],[460,430],[430,430],[430,400],[490,400],[490,460],[400,460]]),0);
+const crossing=[[400,400],[490,460],[490,400],[400,440]],folded=[[400,400],[460,400],[460,430],[430,430],[430,400],[490,400],[490,460],[400,460]];
+assert.equal(ring(crossing,1500),0,'the hull is mostly open ground');
+assert.equal(ring(folded,5400,30),0,'only towers get a hull');
+assert.deepEqual(outline(folded),[{x:400,y:400},{x:490,y:400},{x:490,y:460},{x:400,y:460}]);
 const t={x:1024,y:1024,key:'skyline52/1024-1024'},cell=packCell(8192,8192,blocks);
 const bytes=packPage(t.x,t.y,[packCell(8193,8195,blocks),cell]);
 const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length);
