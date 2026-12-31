@@ -147,6 +147,7 @@ export class Route {
     const w = this.user.find((p) => p.id === id);
     if (!w || w.via || w.departure) return false;
     w.x = x; w.z = z;
+    delete w.descent;   // (the pilot's from here on)
     const env = this.env;
     if (draft && env?.terrain) this.env = { ...env, terrain: null };
     this._rebuildApproach();
@@ -175,6 +176,7 @@ export class Route {
     const w = this.waypoints.find((p) => p.id === id);
     if (!w || w.fixedAlt) return false;
     w.alt = orNull(alt);
+    delete w.descent;
     this._changed('alt');
     return true;
   }
@@ -283,9 +285,16 @@ export class Route {
     this._rebuildApproach(true, restart);
     this._compile();
     // World, fighter or helicopter: the steps down over the mountains to this end, from the last point still ahead or from here
+    const planned = this.category !== 'airliner' && this.env?.terrain?.steps;
+    if (planned && this.user.at(-1)?.descent) {   // (where the way down to the end before began)
+      this.user.pop();
+      this.active = Math.min(this.active, this.user.length);
+      this._rebuildApproach(true, this.active >= this.user.length);
+      this._compile();
+    }
     const last = this.active < this.user.length ? this.user.at(-1) : null, here = env?.flight;
-    const from = last ? { x: last.x, z: last.z, alt: this.altFor(last) } : here && !here.onGround && this.pValid ? { x: this.px, z: this.pz, alt: here.altitude } : null;
-    const steps = this.category !== 'airliner' && Number.isFinite(from?.alt) && this.env?.terrain?.steps?.(rw, from);
+    const from = last ? { x: last.x, z: last.z, alt: this.altFor(last) } : here && !here.onGround && this.pValid ? { x: this.px, z: this.pz, alt: here.altitude, track: this.ptrack } : null;
+    const steps = planned && Number.isFinite(from?.alt) && planned(rw, from);
     if (steps) {
       this.approach.over = steps.over; this.approach.ground = steps.ground; this.approach.least = steps.least;
       this.addSteps(steps);

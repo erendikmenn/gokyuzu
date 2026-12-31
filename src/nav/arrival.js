@@ -205,9 +205,9 @@ function clearArrival(points, ways, way, top) {
 
 // Fly straight past the departure end before banking. Tangent to the
 // first en-route fix, including a destination behind the takeoff runway.
-export function departureVectors(start, climb, elevation) {
-  const p = forward(start, start.heading, 14500);
-  const alt = elevation + 850, spd = 250 * KT, radius = 7500;
+export function departureVectors(start, climb, elevation, run = 14500, radius = 7500) {
+  const p = forward(start, start.heading, run);
+  const alt = elevation + 850, spd = 250 * KT;
   const points = [{ ...p, alt, spd, departure: 'TIRMAN' }];
   let best;
   for (const side of [-1, 1]) {

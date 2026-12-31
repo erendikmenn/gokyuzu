@@ -50,11 +50,12 @@ function candidates(runways,category,id) {
 const CLIMB={airliner:.05,fighter:.16,helicopter:.1}, DIVE={fighter:.32,helicopter:.107};
 const LACK=90, CLOSE=60, HIGH=1500;
 const HILLY='İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.';
-const hillyArrival=({relief},approach)=>{
+const TOO_HIGH='Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.';
+const arrivalWarning=({relief},approach)=>{
   const plan=relief?.plan||{};
   // (another end picked on the chart has its own way down)
   const {arrival=0,high=0,down=Infinity}=approach?.least!=null && approach.rw?.name!==plan.end ? lackOf(approach,relief.top) : plan;
-  return arrival>LACK||down<CLOSE||high>HIGH;
+  return arrival>LACK||down<CLOSE ? HILLY : high>HIGH ? TOO_HIGH : '';
 };
 /** What the way down to an approach lacks, its final included. */
 function lackOf(a,top) {
@@ -68,7 +69,7 @@ export function arrivalReminder(runways) {
   return (f,approach)=>{
     if(told||far(f.position)>180000)return '';
     told=true;
-    return hillyArrival(runways,approach)?HILLY:'';
+    return arrivalWarning(runways,approach);
   };
 }
 // km on the standard fuel, 85 % of what the autopilot flies level at 9000 m (helicopter 900-5000 m) until the tanks are dry.
@@ -79,7 +80,8 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!candidates(runways,aircraft.category,aircraft.id).length)
     warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
   const {departure=0,out=Infinity}=runways.relief?.plan||{};
-  if(hillyArrival(runways))warnings.push(HILLY);
+  const hills=arrivalWarning(runways);
+  if(hills)warnings.push(hills);
   if(departure>LACK||departure>0&&out<CLOSE+20)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
   if(runways.reliefLate)warnings.push('Arazi verisi alınamadı. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.');
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
@@ -138,6 +140,17 @@ function wayDown(from,end,at,{category,gate,rise,most,top}) {
   return way;
 }
 
+/** No steps at all: from here onto the approach. The same measures as a wayDown. */
+function shortWay(from,end,category,top) {
+  const plain=buildApproach(end,category,from,null), way=plain.slice(0,plain.findIndex(p=>p.kind==='if'||p.kind==='faf')+1), fix=way.at(-1);
+  const flown=clearance(way,from,top,{near:(s,x,z)=>Math.hypot(x-end.x,z-end.z),dive:DIVE[category],up:()=>CLIMB[category]});
+  const last=finalLack(top,{rw:end,points:[fix]});
+  let length=0, a=from;
+  for(const p of way){ length+=Math.hypot(p.x-a.x,p.z-a.z); a=p; }
+  const ground=Math.max(flown.over,last.over), high=from.alt-DIVE[category]*length-fix.alt;
+  return Object.assign([],{ground,over:Math.max(ground,high*1.5),least:Math.min(flown.least,last.least)});
+}
+
 // A game flight plan, not published procedures. The ground stream is local.
 // Heights come from the relief read before the start (route-relief.js), without it the route is as over flat land.
 export function startWorldRoute(route,runways,spawn,destination,category,world,aircraftId) {
@@ -179,8 +192,12 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
         const runway=heli?4000:14500;
         const out={x:start.x+Math.sin(start.heading)*runway,z:start.z-Math.cos(start.heading)*runway,alt:origin.elevation+rise*.56};
         if(top) {
-          const from={x:start.x,z:start.z,alt:origin.elevation}, limit={near:s=>s,up:()=>CLIMB[category],skip:4500};
-          const lack=()=>({over:lacks.departure,least:lacks.out}=clearance([out,point(climb,cruise)],from,top,limit)).over;
+          const from={x:start.x,z:start.z,alt:origin.elevation}, limit={near:s=>s,skip:4500,
+            // (a fighter turns before the first point and gains speed there, level)
+            up:s=>!heli && s>=runway-2500 && s<runway+9000 ? 0 : CLIMB[category]};
+          const fix=point(climb,cruise), [turnAt,...turn]=heli ? [out] : departureVectors(start,fix,0,runway-2500,4500);
+          for(const p of turn)p.alt=cruise;
+          const lack=()=>({over:lacks.departure,least:lacks.out}=clearance([turn.length?{...turnAt,alt:out.alt}:out,...turn,fix],from,top,limit)).over;
           if(lack()>0){ out.alt=Math.min(cruise,out.alt+runway*.06); lack(); }
         }
         mark(out);
@@ -205,8 +222,8 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
         if(best.over<=0)break;
       }
       lacks.arrival=best.ground; lacks.high=best.over; lacks.down=best.least;
-      // The end of the cruise is the pilot's, like the points before it. The steps below it go with the approach.
-      if(end){ mark(best[0]); steps=best.slice(1); } else if(best.length>1 || best[0].x!==at.x) best.forEach(mark);
+      // The end of the cruise is the pilot's, like the points before it, until another end is picked. The steps below it go with the approach.
+      if(end){ mark(best[0]).descent=true; steps=best.slice(1); } else if(best.length>1 || best[0].x!==at.x) best.forEach(mark);
     }
   }
   if (end && airliner) {
@@ -243,8 +260,15 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   if(terrain) {
     terrain.plan={...lacks,end:end?.name};
     // Another end picked on the chart (nav/route.js, ui/map.js).
-    terrain.steps=(e,from)=>top && e.airport===target.icao ? wayDown(from,e,null,{category,gate,rise,top,most:ceiling}) : null;
-    terrain.warn=approach=>approach?.rw.airport===target.icao && hillyArrival(runways,approach) ? HILLY : '';
+    terrain.steps=(e,from)=>{
+      if(!top || e.airport!==target.icao)return null;
+      // Near the field the usual short approach, where the ground and the height allow it.
+      const near=Number.isFinite(from.track) && Math.hypot(from.x-e.x,from.z-e.z)<gate*2 && shortWay(from,e,category,top);
+      if(near && near.over<=LACK && near.least>=200)return near;
+      const way=wayDown(from,e,null,{category,gate,rise,top,most:ceiling});
+      return near && near.over<=way.over ? near : way;
+    };
+    terrain.warn=approach=>approach?.rw.airport===target.icao ? arrivalWarning(runways,approach) : '';
     if(route.env && !airliner)route.env={...route.env,terrain};
   }
   return {id:target.icao,airport:target.icao,name:target.name};

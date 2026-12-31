@@ -318,10 +318,11 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
   const text = plan => routeWarning({ airports: pair().runways.airports, relief: { plan } }, a320neo, undefined, true);
   for (const [plan, out, down] of [[{}, 0, 0], [{ departure: 91 }, 1, 0], [{ departure: 89 }, 0, 0], [{ departure: 20, out: 70 }, 1, 0],
     [{ departure: 0, out: 40 }, 0, 0], [{ departure: 20, out: 90 }, 0, 0], [{ arrival: 91 }, 0, 1], [{ arrival: 89, high: 1400 }, 0, 0],
-    [{ down: 50 }, 0, 1], [{ down: 70 }, 0, 0], [{ high: 1600 }, 0, 1]]) {
+    [{ down: 50 }, 0, 1], [{ down: 70 }, 0, 0], [{ high: 1600 }, 0, 0]]) {
     const said = text(plan), name = JSON.stringify(plan);
     assert.equal(/Kalkış yolunda dağ/.test(said), !!out, name); assert.equal(/çevresi dağlık/.test(said), !!down, name);
   }
+  assert.match(text({ high: 1600 }), /Alçalmaya yer/); assert.doesNotMatch(text({ high: 1400 }), /Alçalmaya yer/);
   console.log('PASS the limits of the warnings');
 }
 
@@ -365,3 +366,21 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
   assert.ok(small > 0 && much > 0, small + ' ' + much);
   console.log('PASS a few metres less make no detour');
 }
+
+// ---- another end or the same one picked in flight, near the field: straight in, not back to the start of the long final;
+// picked before the start: the way down begins where it has room
+for (const spec of [f16, uh60]) {
+  const m = pair(); useRelief(m.runways, { top: ridge(80000, 150000, 1500) });
+  const r = plan(m, spec), rw = r.approach.rw, sweep = d => ({ x: rw.x - rw.dx * d, z: rw.z - rw.dz * d });
+  const cruise = r.user.find(w => w.descent);
+  assert.ok(cruise);
+  const other = runwayEnds(m.runways).find(e => e.airport === rw.airport && e.name !== rw.name);
+  r.setApproach(other, spec.category, { ...r.env, flight: { onGround: true, altitude: 100 } });
+  assert.ok(!r.user.includes(cruise) && r.user.some(w => w.via) && r.approach.over <= 0);
+  while (r.hasActive && r.active < r.user.length) r.sequence();
+  const at = sweep(15000); r.setPosition(at.x, at.z, rw.course);
+  r.setApproach(rw, spec.category, { ...r.env, flight: { onGround: false, altitude: 900 } });
+  assert.ok(!r.user.some(w => w.via) && r.approach.least > 200, spec.id);
+  assert.ok(r.remaining() < 25000, spec.id + ' ' + r.remaining());
+}
+console.log('PASS an end picked near the field is flown from there');
