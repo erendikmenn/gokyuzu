@@ -22,8 +22,8 @@ sürdürür. Yedi set vardır:
 Bu dört ülkenin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
 karesinin ortasına bakar, bu yüzden çizgi 185 sınır kasabasında kare ortasına göre ayarlandı
-(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, České Velenice, Halluin ve
-Słubice komşunun setini giyer.
+(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin ve
+Słubice komşunun setini, České Velenice ortak dokuları giyer.
 
 ## Nasıl çalışır
 

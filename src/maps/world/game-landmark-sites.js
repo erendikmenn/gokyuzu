@@ -83,7 +83,7 @@ export const landmarkSites = [
   { id: 'brussels-town-hall', lon: 4.3518334, lat: 50.8465356, bearing: 49.95, bounds: [36,20], detailM: 1800,
     parts: [[-4.6,22,34,14]] },
   { id: 'cinquantenaire', lon: 4.3929819, lat: 50.8404847, bearing: 18.55, bounds: [15,33], detailM: 1700,
-    parts: [[-52.2,-67.5,10,10],[-23,51.4,31,24]] },
+    parts: [[-52.2,-67.5,10,10],[-23,51.4,31,24],[-96,88,44,27]] },
   { id: 'koekelberg', lon: 4.31706, lat: 50.8670449, bearing: 23.95, bounds: [80,56], detailM: 2300 },
   { id: 'justice-palace', lon: 4.3515007, lat: 50.8366428, bearing: 41.5, bounds: [86,96], detailM: 2300 },
   { id: 'st-vitus', lon: 14.4005563, lat: 50.090875, bearing: 68.95, bounds: [21,64,-4], detailM: 2100 },
