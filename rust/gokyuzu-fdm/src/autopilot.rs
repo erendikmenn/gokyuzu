@@ -596,8 +596,9 @@ impl FixedWing {
             self.autopilot.heading = wrap360(hdg_cmd / DEG);
             let st = &mut self.ap;
             if st.phase == ApPhase::None && m::abs(g.lateral) < 250.0 && self.altitude > g.gs_alt - 40.0 && g.along > 800.0 { st.phase = ApPhase::Gs; st.gate = 0; }
-            if st.phase == ApPhase::Gs && self.agl < 120.0 { st.phase = ApPhase::Land; }
-            if (st.phase == ApPhase::Land || st.phase == ApPhase::Gs) && self.agl < p.flare_height { st.phase = ApPhase::Flare; }
+            // (a hill under the final is not the runway: LAND after the last gate, the flare near the runway's height)
+            if st.phase == ApPhase::Gs && self.agl < 120.0 && st.gate > 1 { st.phase = ApPhase::Land; }
+            if (st.phase == ApPhase::Land || st.phase == ApPhase::Gs) && self.altitude - rw.elevation < 60.0 && self.agl < p.flare_height { st.phase = ApPhase::Flare; }
             if st.phase == ApPhase::Flare && self.wow {
                 // a light wheel brake runs the aircraft to a stop until the pilot brakes or adds thrust (systems())
                 if fighter { self.sys.autobrake = self.s.ab_landing; self.ap_disengage(ApReason::Touchdown); return; }

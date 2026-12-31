@@ -597,8 +597,9 @@ export function createAutopilot(m) {
         // glide slope capture when established laterally and at / above the beam
         if (Math.abs(g.lateral) < 250 && m.altitude > g.gsAlt - 40 && g.along > 800) { st.phase = 'GS'; st.gate = 0; }
       }
-      if (st.phase === 'GS' && m.agl < 120) st.phase = 'LAND';
-      if ((st.phase === 'LAND' || st.phase === 'GS') && m.agl < (P.flareHeight ?? 15)) st.phase = 'FLARE';
+      // (a hill under the final is not the runway: LAND after the last gate, the flare near the runway's height)
+      if (st.phase === 'GS' && m.agl < 120 && st.gate > 1) st.phase = 'LAND';
+      if ((st.phase === 'LAND' || st.phase === 'GS') && m.altitude - st.app.elevation < 60 && m.agl < (P.flareHeight ?? 15)) st.phase = 'FLARE';
       if (st.phase === 'FLARE' && m.wow) {
         // fighters have no autoland rollout: the autopilot hands over at touchdown, with a light wheel brake that runs
         // the aircraft to a stop until the pilot brakes or adds thrust (fixedwing.js _systems)
