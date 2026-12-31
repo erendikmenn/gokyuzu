@@ -108,13 +108,15 @@ export function updateVisits(rec, today, played = false) {
   return { rec, d0, vn: rec.n, vd, vo: rec.o ? 1 : 0 };
 }
 
-// other game data present before this page wrote anything (settings, tutorial, missions, models …): a legacy player
+// other game data present before this page wrote anything (settings, tutorial, missions, models …): a legacy player. Not the language:
+// the page's first script writes that before this module loads (src/i18n/language.js), on a first visit too.
+export const isGameData = (key) => key.startsWith('gokyuzu.') && !key.startsWith('gokyuzu.lang') && key !== VISIT_KEY && key !== 'gokyuzu.swNotice';
 let playedBefore = false;
 if (enabled) {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || '';
-      if (k.startsWith('gokyuzu.') && k !== VISIT_KEY && k !== 'gokyuzu.swNotice') { playedBefore = true; break; }
+      if (isGameData(k)) { playedBefore = true; break; }
     }
   } catch { /* storage blocked */ }
 }
