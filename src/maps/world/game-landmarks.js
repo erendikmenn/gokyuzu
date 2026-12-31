@@ -206,7 +206,7 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
     footings.push(range);
   }
   // What stands on a building of the city has its level: that of the ground
-  // at the building's centre, raised where the ground along the walls would
+  // at the building's centre, raised where the ground along the walls
   // lies more than -clear metres above that level. See fitToGrade.
   function seat(draw,x,z,walls,clear) {
     footing(draw,x,z);

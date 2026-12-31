@@ -226,7 +226,7 @@ export const regions=[{
   // the Rhône valley roofs are red clay and walls plaster: another set.
   id:'france',
   lands:[[[-5.3,48.7],[-5.3,47.7],[-3.2,46.9],[-2.4,46.6],[-.5,46.7],[1.5,46.4],[3,46.3],[4.6,46.5],[5.9,46.5],[6.1,46.6],[6.45,46.95],[7.04,47.33],[6.88,47.37],[6.99,47.5],[7.17,47.49],[7.2,47.435],[7.4,47.44],[7.5,47.53],[7.585,47.577],
-    [7.6,47.66],[7.6,48.12],[7.79,48.55],[8.2,48.97],[7.4,49.17],[7.05,49.12],[6.94,49.21],[6.83,49.16],[6.75,49.17],[6.55,49.42],[6.37,49.46],[5.97,49.465],[5.8,49.54],[5.45,49.5],[4.86,49.79],[4.84,50.15],[4.2,49.97],[4.1,50.3],
+    [7.6,47.66],[7.53,47.75],[7.545,47.85],[7.575,47.95],[7.565,48.03],[7.58,48.12],[7.79,48.55],[8.2,48.97],[7.4,49.17],[7.05,49.12],[6.94,49.21],[6.83,49.16],[6.75,49.17],[6.55,49.42],[6.37,49.46],[5.97,49.465],[5.8,49.54],[5.45,49.5],[4.86,49.79],[4.84,50.15],[4.2,49.97],[4.1,50.3],
     [3.65,50.4],[3.27,50.53],[3.2,50.74],[2.65,50.83],[2.56,51.1],[1.75,51.05],[1.45,50.85],[.6,50.2],[-.5,49.95],[-1.8,49.85],[-2,49.75],[-1.98,49.6],[-1.75,48.95],[-2.3,48.85],[-3.5,49]]],
   cells:[
     ['france_haussmann',9.6,6.8,2,lutetian],
@@ -551,11 +551,19 @@ function oldShare(r,lat,lon) {
 }
 
 // The entry of a list around a point cx, cz metres east and south of the
-// centre of a cell.
+// centre of a cell. The far cells are built between two frames, so only what
+// reaches into the cell is measured for each of its buildings.
+const halfCell=1250,reaching=new WeakMap();
 function around(list,lat,lon,{cx=0,cz=0},fits,field=3) {
   if(!list.length)return;
-  const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
-  return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[field];
+  let cell=reaching.get(list);
+  if(cell?.lat!==lat||cell.lon!==lon) {
+    const k=Math.cos(lat*Math.PI/180)*111195;
+    cell={lat,lon,near:list.map(e=>[(e[1]-lon)*k,(lat-e[0])*111195,e])
+      .filter(([x,z,e])=>Math.max(Math.abs(x),Math.abs(z))<e[2]+halfCell)};
+    reaching.set(list,cell);
+  }
+  return cell.near.find(([x,z,e])=>Math.hypot(x-cx,z-cz)<e[2]&&(!fits||fits(e[3])))?.[2][field];
 }
 /** The kind of a monument, a key of `finishes`. A church among ruins is none. */
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
@@ -625,7 +633,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
 const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
-const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
+const deck=/^roof_(gravel|tar|membrane|concrete|shingle|tile)$/;
 export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
   if(place) {
@@ -636,12 +644,14 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   }
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
-  // The archive took a wide block of unknown height for a factory.
-  const hall=core(r)&&area>1700&&factory.test(style.wall.name);
+  // The archive took a wide low block for a factory. A higher one is a
+  // station or a works by its land use, near and far.
+  const hall=core(r)&&area>1700&&height<=12&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {
     const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24,cx,cz},{civic,commercial});
     style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
     if(roof&&(hall||deck.test(style.roof.name)))style.roof=roof;
+    else if(!roof&&/^roof_(shingle|tile)$/.test(style.roof.name))style.roof=named.roof_gravel;
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
   if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];

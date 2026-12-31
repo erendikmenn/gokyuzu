@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
-import { cityPrefix,radialCoverage } from './city-density.js';
+import { archived,cityPrefix,radialCoverage } from './city-density.js';
 import { gradeBounds } from './grade-bounds.js';
 import { fitToGrade, settledSurface } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
@@ -206,7 +206,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       entry.near=range<1300;
       entry.target=cityPrefix(entry.ends.length,range);
       resize(entry);
-      covered.set(entry.key,Math.min(entry.ready,entry.target));
+      covered.set(entry.key,archived(entry.source,Math.min(entry.ready,entry.target)));
       visible.push(entry);
     }
     skyline.update(point,agl,scale,dt,group.visible,covered,visible);
@@ -242,7 +242,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0,units=0;
     for(const e of visible) {
       const n=Math.min(e.ready,e.target);
-      if(!e.distant)covered.set(e.key,n);
+      if(!e.distant)covered.set(e.key,archived(e.source,n));
       const first=e.distant?skylineStart(e.source.ranks,covered.get(e.key)||0):0;
       if(n<=first){e.mesh.visible=false;continue;}
       const start=first?e.ends[first-1]:0;
