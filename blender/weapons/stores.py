@@ -685,8 +685,8 @@ def somj(q, A, k):
 # ---- what carries them ------------------------------------------------------------------------------------------------------------
 
 def _round(w, z0, z1, c):
-    """Rectangle with cut corners, clockwise from the top's left end."""
-    return [(-w + c, z1), (w - c, z1), (w, z1 - c), (w, z0 + c), (w - c, z0), (-w + c, z0), (-w, z0 + c), (-w, z1 - c)]
+    """Rectangle with cut corners, clockwise from the top's middle, where a strip begins."""
+    return [(0, z1), (w - c, z1), (w, z1 - c), (w, z0 + c), (w - c, z0), (-w + c, z0), (-w, z0 + c), (-w, z1 - c), (-w + c, z1)]
 
 
 def paint_launcher(k):
@@ -704,7 +704,7 @@ def launcher(q, A, k):
     """LAU-129 rail; z = 0 is the face the missile's hangers slide in, the wing or adapter is above."""
     o, j = Shape(), C['jet']
     rows = [(0, 0.012, 0.045, 0.075), (0.05, 0.024, 0.022, 0.094), (0.20, 0.038, 0.0, 0.120), (0.42, 0.041, 0.0, 0.154), (2.42, 0.041, 0.0, 0.154), (2.63, 0.038, 0.0, 0.120), (2.692, 0.028, 0.02, 0.09)]
-    o.grid([(s, _round(w, z0, z1, 0.008), None) for s, w, z0, z1 in (rows if q else rows[::2])], k, start=0.03)
+    o.grid([(s, _round(w, z0, z1, 0.008), None) for s, w, z0, z1 in (rows if q else rows[::2])], k)
     if q:
         for x in (-1, 1):                                                                                                 # flanges above and below, the slot between the lips
             for z0, z1 in ((0.0, 0.012), (0.140, 0.154)):
@@ -730,7 +730,7 @@ def paint_adapter(k):
 def adapter(q, A, k):
     """16S301: from the wing (z = 0.20) to a launcher's back (z = 0) at stations 2 and 8."""
     o = Shape()
-    o.grid([(s, _round(w, z0, z1, 0.006), None) for s, w, z0, z1 in ((0, 0.005, 0.0, 0.05), (0.06, 0.020, 0.0, 0.14), (0.13, 0.034, 0.0, 0.20), (0.22, 0.040, 0.0, 0.22), (0.80, 0.040, 0.0, 0.22), (0.87, 0.028, 0.0, 0.22))], k, start=0.06)
+    o.grid([(s, _round(w, z0, z1, 0.006), None) for s, w, z0, z1 in ((0, 0.005, 0.0, 0.05), (0.06, 0.020, 0.0, 0.14), (0.13, 0.034, 0.0, 0.20), (0.22, 0.040, 0.0, 0.22), (0.80, 0.040, 0.0, 0.22), (0.87, 0.028, 0.0, 0.22))], k)
     if q:
         for x in (-1, 1):
             o.box(0.14, 0.82, x * 0.044 - 0.007, x * 0.044 + 0.007, 0.0, 0.012, C['jet'])
@@ -757,7 +757,7 @@ def pylon(q, A, k):
     o = Shape()
     edge = lambda s: 0.06 + (s - 0.17) * 0.45                                                                              # the front edge, from the foot to the wing
     rows = [(0.17, 0.010, 0.0, 0.06), (0.24, 0.028, 0.0, edge(0.24)), (0.42, 0.050, 0.0, edge(0.42)), (0.70, 0.064, 0.0, edge(0.70)), (0.97, 0.068, 0.0, 0.42), (1.72, 0.068, 0.0, 0.42), (2.00, 0.050, 0.08, 0.42), (2.05, 0.030, 0.10, 0.42)]
-    o.grid([(s, _round(w, z0, z1, min(0.012, w * 0.4)), None) for s, w, z0, z1 in (rows if q else [rows[i] for i in (0, 2, 4, 5, 7)])], k, start=0.06)
+    o.grid([(s, _round(w, z0, z1, min(0.012, w * 0.4)), None) for s, w, z0, z1 in (rows if q else [rows[i] for i in (0, 2, 4, 5, 7)])], k)
     if q:
         for s in (0.90, 1.34):                                                                                            # sway braces: arm, screw, pad
             for x in (-1, 1):
@@ -786,7 +786,7 @@ def ter(q, A, k):
     """Triple ejector rack: beam with three ejector units (down, and a shoulder on each side)."""
     o, j2 = Shape(), C['jet2']
     rows = [(0, 0.016, -0.115, -0.075), (0.06, 0.048, -0.155, -0.035), (0.16, 0.068, -0.180, -0.010), (1.42, 0.068, -0.180, -0.010), (1.54, 0.045, -0.150, -0.030), (1.60, 0.018, -0.120, -0.060)]
-    o.grid([(s, _round(w, z0, z1, min(0.028, w * 0.5)), None) for s, w, z0, z1 in (rows if q else rows[::2] + [rows[-1]])], k, start=0.06)
+    o.grid([(s, _round(w, z0, z1, min(0.028, w * 0.5)), None) for s, w, z0, z1 in (rows if q else rows[::2] + [rows[-1]])], k)
     for roll in (0, 60, 300) if q else (0,):
         u = Shape().loft([(s, _round(w, -z, -0.06, 0.008)) for s, w, z in ((0.36, 0.020, 0.13), (0.42, 0.034, 0.170), (1.20, 0.034, 0.170), (1.26, 0.020, 0.13))], j2)
         if q:
