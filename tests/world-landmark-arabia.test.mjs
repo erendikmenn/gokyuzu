@@ -179,11 +179,7 @@ const root=new URL('../src/',import.meta.url);
 const own=/^maps[\\/]world[\\/](city-regions|game-chart|game-landmarks|game-landmark-sites)\.js$/;
 const texts=readdirSync(root,{recursive:true}).filter(f=>/\.(js|json)$/.test(f)&&!/^i18n[\\/]/.test(f)&&!own.test(f))
   .map(file=>[file,readFileSync(new URL(file.replaceAll('\\','/'),root),'utf8')]);
-// One place is allowed: flights over Tokyo begin in the air, 780 m above Minato,
-// 2 km from Zōjō-ji. It is where the player starts, not a target.
-const start=[35.645,139.733];
 const clear=(lat,lon,what)=>{
-  if(/^maps[\\/]world[\\/]game-map\.js /.test(what)&&lat===start[0]&&lon===start[1])return;
   for(const s of landmarkSites)if(s.sacred)
     assert.ok(Math.hypot(lat-s.lat,(lon-s.lon)*Math.cos(s.lat*Math.PI/180))*111.2>3,what+' is within 3 km of '+s.id);
 };
