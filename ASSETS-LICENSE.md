@@ -30,7 +30,8 @@ node tools/assets/fetch_pack.mjs     # downloads the pack from GitHub Releases a
 
 The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps),
 `src/maps/world/regions/**/*.webp` (building facades and roofs of single countries on the world map, with the CC0
-photographs [below](#photographed-surfaces)) and `docs/screenshots/*.webp` (README screenshots).
+photographs [below](#photographed-surfaces)), `src/weapons/models/stores.glb` (what the fighters carry, built by
+`blender/weapons/`) and `docs/screenshots/*.webp` (README screenshots).
 
 **Files from the live site.** For a fast start, `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches
 the files the game asks for from the live site. Those files are not the asset pack and are not licensed by this file:
