@@ -14,6 +14,7 @@ const root = process.cwd();
 // then; assets stay as they are on staging.
 const baseArg = process.argv.indexOf('--base');
 const basePage = baseArg > 0 ? process.argv[baseArg+1] : null;
+if (process.argv.length > 2 && !basePage) throw Error('usage: private-world.mjs [--base <page>]');
 const base = fs.readFileSync(basePage || '.cache/real/original.html','utf8');
 const prior = JSON.parse(base.match(/id="gk-build">([^<]+)/)[1]);
 if (prior.target !== 'staging' || !prior.versionMap || (!basePage && prior.commit !== 'e21128e6')) throw Error('Review the base staging build');
