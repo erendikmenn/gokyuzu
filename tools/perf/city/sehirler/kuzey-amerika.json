@@ -1,0 +1,7 @@
+[
+ {"id": "newyork", "from": "KJFK", "start": [40.6398, -73.7789], "lat": 40.7549, "lon": -73.9840, "hdg": 25},
+ {"id": "miami", "from": "KMIA", "start": [25.7932, -80.2906], "lat": 25.7743, "lon": -80.1937, "hdg": 270},
+ {"id": "losangeles", "from": "KLAX", "start": [33.9425, -118.4081], "lat": 34.0522, "lon": -118.2437, "hdg": 110},
+ {"id": "chicago", "from": "KORD", "start": [41.9786, -87.9048], "lat": 41.8819, "lon": -87.6278, "hdg": 165},
+ {"id": "toronto", "from": "CYYZ", "start": [43.6772, -79.6306], "lat": 43.6480, "lon": -79.3817, "hdg": 80}
+]
