@@ -70,7 +70,7 @@ export const names = {
   'Kocatepe Camii': 'Kocatepe Mosque', 'İzmir Saat Kulesi': 'Izmir Clock Tower', 'Mistral İzmir': 'Mistral Izmir',
 
   // ---- the map of Türkiye (src/maps/tr-places.js) ----
-  'İstanbul': 'Istanbul', 'İzmir': 'Izmir', 'Lefkoşa': 'Nicosia', Girne: 'Kyrenia', 'Gazimağusa': 'Famagusta', 'Güzelyurt': 'Morphou', Antakya: 'Antakya (Antioch)', 'Göl': 'Lake',
+  'İstanbul': 'Istanbul', 'İzmir': 'Izmir', 'Lefkoşa': 'Nicosia', Girne: 'Kyrenia', 'Gazimağusa': 'Famagusta', 'Güzelyurt': 'Morphou', Antakya: 'Antakya (Antioch)', 'Göl': 'a lake',
   Kalkan: 'Kalkan', Karadeniz: 'Black Sea', Akdeniz: 'Mediterranean', 'Ege Denizi': 'Aegean Sea', 'Marmara Denizi': 'Sea of Marmara', 'Çanakkale Boğazı': 'Dardanelles',
   'İstanbul Boğazı': 'Bosphorus', 'İzmir Körfezi': 'Gulf of Izmir', 'İzmit Körfezi': 'Gulf of Izmit', 'Girne açıkları': 'Off Kyrenia', Durugöl: 'Lake Durugöl', 'Acıgöl': 'Lake Acıgöl',
   'Boğaz': 'Bosphorus', 'Tarihi Yarımada': 'Historic Peninsula', 'Özdere Orta (Ortaköy)': 'Central Özdere (Ortaköy)',
