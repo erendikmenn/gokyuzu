@@ -63,9 +63,22 @@ for(const detail of [false,true]) {
   close(wa.roof(9.6,40),23.2,.4,'aisle roof');
   close(wa.roof(41,-21.2),35.4,1,'chapter house');
   assert.equal(wa.roof(25,40),undefined,'open cloister');
+  // St Margaret's beside it, with its tower at the north-west corner.
+  close(wa.roof(-57,-38),16.2,.4,'nave of St Margaret’s');
+  assert.ok(wa.count(p=>p.x<-60&&Math.abs(p.y-33)<.1)>0,'its pinnacles');
   facing(wa,'westminster-abbey');
   wa.dispose();
   checkFacade('westminster-abbey',detail,60);
+
+  const wt=measure('white-tower',detail);
+  // Published: 36 by 32 m, 27 m to the battlements.
+  close(wt.hit([0,12,60],[0,0,-1]).z-wt.hit([0,12,-60],[0,0,1]).z,35.6,.8,'north to south');
+  close(wt.hit([-60,12,1],[1,0,0]).x,-16.4,.5,'west wall');
+  assert.ok(wt.hit([60,12,11],[-1,0,0]).x>20.5,'apse of the chapel');
+  close(wt.max.y,42.9,.2,'gilt vanes');
+  facing(wt,'white-tower');
+  wt.dispose();
+  checkFacade('white-tower',detail,detail?17:-20);
 
   const bp=measure('buckingham',detail);
   close(bp.site.lon,-.1419107,.000002);

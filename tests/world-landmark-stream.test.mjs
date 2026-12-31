@@ -55,6 +55,15 @@ function checkGeometry(site,detail) {
   assert.equal(linked.length,1);
   assert.ok(group.children.length&&group.children.every(m=>m.material===linked[0].material));
   layer.dispose();
+  // A start with no landmark within 18 km: nothing to link behind the loading screen, then once.
+  ctx.playable=false;linked.length=0;
+  const away=new Group(),start=gameLandmarks(away,freeGrid(site),0,()=>0,ctx),none=away.children.length;
+  for(let i=0;i<3;i++)start.update({x:-24000,z:0,altitudeM:5});
+  assert.equal(linked.length,0);assert.equal(away.children.length,none,'nothing near enough to build');
+  ctx.playable=true;
+  for(let i=0;i<3;i++)start.update({x:-24000,z:0,altitudeM:5});
+  assert.equal(linked.length,1);
+  start.dispose();
 }
 
 const surveys=landmarkSites.filter(s=>s.detailM);

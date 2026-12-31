@@ -33,16 +33,18 @@ sürdürür. Yedi set vardır:
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,3–0,55 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
-  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. 430 m²'den büyük ama 4,5 m'den ince tabanlar (sur, sera) da yükselmez. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
+  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. En yakın komşusu 12 m'den (400 m² üstünde 20 m'den) uzak olan yapı büfe ya da park köşkü sayılır ve alçak kalır (`city-footprints.js`). Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. 430 m²'den büyük ama 4,5 m'den ince tabanlar (sur, sera) da yükselmez. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
 - `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
   Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
   İsteğe bağlı beşinci alan `[en az, en çok]`, `cores` içindeki ölçülmemiş evlerin o semtteki yüksekliğidir (metre).
   Plaka ve Albaicín böyle iki üç katlı kalır. Alan yoksa yukarıdaki genel değerler geçerlidir.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
-  yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir.
+  yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
+  balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.
+- Dükkân katı 26 m içindeki ana yola bakar. Araya giren kaldırım çizgisi yolu gizlemez.
 - Dükkân katı ana yolların iki yanında 26 m'ye kadar aranır (`city-zones.js`, `road`).
-- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
+- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
 - Suyun üstündeki iskele ve tekneler yükselmez.
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
@@ -66,12 +68,40 @@ sürdürür. Yedi set vardır:
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.
 4. `node tests/world-city-regions.test.mjs` dosyaları, ölçüleri, renkleri ve sınırları denetler. Teste ülkenin
    birkaç kenti ile sınırın dışında kalması gereken komşu kentler eklenir.
-5. Dışarıdan alınan her doku için kaynak ve lisans `ASSETS-LICENSE.md` dosyasına yazılır. Depo herkese açık olduğundan
+5. Dışarıdan alınan her doku için kaynak ve lisans `ASSETS-LICENSE.md` ve `NOTICE` (3. bölüm) dosyalarına, haritanın
+   künyesine (`src/maps/index.js`, `credits`) yazılır. Depo herkese açık olduğundan
    yalnız CC0 dokular kullanılır (`photo.py` Poly Haven'dan alır). Atıf isteyen bir lisans için önce
    `tools/make_credits.mjs` genişletilmelidir, bugün fotoğraf bölümünü `kaynaklar.html` sayfasına aktarmaz.
 6. Dünya arşivleri (uzak ufuk) yeniden üretilmez: ortak dokuları saklar, ülkenin seti okunurken giydirilir.
    Arşiv kaynaktaki yükseklikleri tutar ve 7 m'nin altını hiç almaz. Ölçülmemiş binalar bu yüzden uzakta görünmez,
    eskiden olduğu gibi yaklaşınca (yoğun merkezde çoğu 1–2 km içinde) çizilir.
+
+## Hız (31 Aralık 2026)
+
+Windows, 1080p, orta kalite, oyunun kullandığı ters derinlikle. Roma'da aynı kamera, bir karenin ortanca süresi (ms,
+kartın bitirmesi dahil), ikişer ölçüm:
+
+| Radeon tümleşik kart | merkez | sokak | Kolezyum | Pantheon | San Pietro | banliyö |
+|---|---|---|---|---|---|---|
+| önce | 15,8 · 15,9 | 10,0 · 10,1 | 15,0 · 15,1 | 10,9 · 10,9 | 14,8 · 14,9 | 12,0 · 12,0 |
+| sonra | 15,3 · 15,4 | 10,5 · 10,5 | 14,2 · 14,2 | 10,9 · 11,0 | 14,3 · 14,2 | 11,9 · 11,9 |
+
+Mac mini, 1080p, yüksek kalite, eski ve yeni sürüm dönüşümlü, üçer turun ortancası (ms). Arka planda başka işler
+sürdüğü için turlar arasında çoğu noktada 1 ms'ye, San Pietro'da 3,6 ms'ye varan fark var, küçük farklar anlam taşımaz:
+
+| Mac mini | merkez | sokak | Kolezyum | Pantheon | San Pietro | banliyö |
+|---|---|---|---|---|---|---|
+| önce | 9,8 | 9,7 | 9,4 | 10,2 | 9,1 | 10,6 |
+| sonra | 9,2 | 9,7 | 9,0 | 9,7 | 9,0 | 10,4 |
+
+- Ölçüm yerelde bulunan harita verisiyle yapıldı: Roma çevresindeki 81 karenin yalnız 17'sinde bina ve yol var. Eski ve
+  yeni aynı veriyi kullanır, fark geçerlidir. Mutlak süreler oyundakinden düşük çıkabilir.
+- Sokaktaki 0,5 ms setten değil, 5 m'lik ölçülmemiş binaların gerçek yüksekliğe çıkmasından gelir. Aynı açıdan
+  Paris 11,2, Barselona 11,0, Viyana 9,0, New York 13,3 ms.
+- Logaritmik derinlikle ölçüm yanıltır: kart arkada kalan duvarları da boyar, sokak 27'den 32 ms'ye çıkmış görünür. Oyun
+  Direct3D 11 kartlarında ters derinlik kullanır (`preferReversedDepth`), ölçüm sayfası da onu kullanmalıdır.
+- Alçak uçuşta 33 ms'yi aşan kare yok. Roma üzerinde yedi dakikalık turda kare süreleri aynı, bellek artmıyor.
+- İlk anıtın çizim programı 30 km kala bağlanır. Önceden anıtın ilk göründüğü kare 45–59 ms sürüyordu.
 
 ## Hazır model araştırması (31 Aralık 2026)
 
