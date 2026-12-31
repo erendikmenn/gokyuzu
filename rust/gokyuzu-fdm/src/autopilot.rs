@@ -959,7 +959,7 @@ impl FixedWing {
                 if vs > 0.0 && s_low - self.ias > 3.0 { vs = m::max2(0.0, vs - (s_low - self.ias - 3.0) * 1.2); }
                 // (a fighter climbs with the speed it has to spare, see fixedwing-autopilot.js)
                 if vs > 0.0 && fighter { vs = m::min2(vs, m::max2(0.0, (self.ias - crate::js::or(self.v_speeds.vls, 0.0) + 1.0) * 4.0)); }
-                if vs > 0.0 && fighter { vs = m::min2(vs, v * m::sin(m::max2(2.0 * DEG, 24.0 * DEG - ad.alpha))); }   // (the nose under 24°)
+                if vs > 0.0 && fighter { vs = m::min2(vs, v * m::sin(m::max2(2.0 * DEG, (if self.sys.gear > 0.5 { 20.0 } else { 24.0 }) * DEG - ad.alpha))); }   // (the nose under 24°, under 20° with the gear down)
                 // Time to reach generated crossing altitudes, as in fixedwing-autopilot.js.
                 let nav = &self.lnav.out;
                 if vector && self.ap.app.is_none() && self.s.airliner && athr &&

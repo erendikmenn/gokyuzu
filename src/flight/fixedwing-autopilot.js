@@ -888,7 +888,7 @@ export function createAutopilot(m) {
       if (vsCmd > 0 && sLow - m.ias > 3) vsCmd = Math.max(0, vsCmd - (sLow - m.ias - 3) * 1.2);
       // (a fighter climbs with the speed it has to spare: asked for 50 m/s at the approach speed, most go-arounds ended at the stall and the autopilot let go)
       if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, Math.max(0, (m.ias - (m.vSpeeds.vls || 0) + 1) * 4));
-      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, V * Math.sin(Math.max(2 * DEG, 24 * DEG - ad.alpha)));   // (the nose under 24°, on all its engines too: at 30° the autopilot lets go)
+      if (vsCmd > 0 && fighter) vsCmd = Math.min(vsCmd, V * Math.sin(Math.max(2 * DEG, (m.sys.gear > 0.5 ? 20 : 24) * DEG - ad.alpha)));   // (the nose under 24°, on all its engines too: at 30° the autopilot lets go; lower on a go-around, slow in gusts)
       // A generated arrival gives a crossing altitude at the end of
       // each leg. Spread the descent over the time to that fix instead
       // of diving at the rate limit and levelling off early. Keep pilot
