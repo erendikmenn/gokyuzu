@@ -7,9 +7,11 @@ const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const HERE = null;
 const beside = (at) => ({ x: at.x - 45, y: at.y + 1, z: at.z + 30 });
 
-/** The warning receiver: what the loop 'rwr-track' (0 / 1) sounds like. */
+/** The warning receiver: what the loop 'rwr-track' (0 / 1) sounds like. After FRESH s the steady sound sinks by 4 dB within FADE s: it is known now. */
+const FRESH = 3, FADE = 4, KNOWN = 0.63;
 export function createRwr(p) {
-  let track = false, quiet = 9, hum = 0;
+  let track = false, quiet = 9, hum = 0, age = 0;
+  const strength = () => 1 - (1 - KNOWN) * Math.round(20 * clamp((age - FRESH) / FADE)) / 20;
   const buzz = (k) => { if (k !== hum) { hum = k; p.loop('rwr-buzz', k, HERE); } };
   return {
     /** A new emitter has been announced (rwr-new): its lock a moment later does not say so twice. */
@@ -17,11 +19,12 @@ export function createRwr(p) {
     track(k) {
       const on = k > 0;
       if (on && !track && quiet > RWR.sec) { p.shot('rwr-new', HERE, 1, 1); quiet = 0; }
-      track = on; buzz(on ? 1 : 0);
+      if (on && !track) age = -RWR.sec;
+      track = on; if (!on) buzz(0);
     },
     /** still: something more urgent speaks */
-    step(dt, still = false) { quiet += dt; buzz(track && !still ? 1 : 0); },
-    reset() { track = false; quiet = 9; hum = 0; },
+    step(dt, still = false) { quiet += dt; age += dt; buzz(track && !still && quiet >= RWR.sec ? strength() : 0); },
+    reset() { track = false; quiet = 9; hum = age = 0; },
   };
 }
 

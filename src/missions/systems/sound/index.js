@@ -102,6 +102,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
       else if (id === 'siren-0905') sirens.city({ ...(place({ bus: 'world' }, o, 15) || mast()) });
       else if (id === 'alarm-bell') { const m = mast(o); sirens.bell({ x: m.x - 45, y: m.y - 4, z: m.z + 30 }); }
       else if (id === 'rwr-new') { rwr.announced(); player.shot(o && o.kind === 'ground' ? 'rwr-ground' : id); }
+      else if (id === 'radar-lock' && audio?.radarLock?.()) return;                                                        // (the F-16 says it)
       else if (SOUNDS[id] && !SOUNDS[id].loop) player.shot(id, place(SOUNDS[id], o), o && Number.isFinite(o.gain) ? o.gain : 1);
       else if (!NOTHING.has(id)) unknown(id);
     },

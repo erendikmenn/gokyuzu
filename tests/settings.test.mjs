@@ -132,7 +132,7 @@ const CRITICAL = ['gpws:pullup', 'gpws:tad', 'gpws:m2', 'gpws:t1', 'gpws:sink', 
   'gpws:toolowterrain', 'fwc:stall', 'fwc:speed', 'vms:pullup', 'vms:warning', 'vms:altitude', 'icaw:pullup', 'icaw:gear', 'icaw:eng0',
   'icaw:eng1', 'vws:eng1', 'vws:eng2', 'vws:lowrotor', 'vws:altlow', 'stall', 'something:new'];
 const INFO = ['gpws:co#2500', 'gpws:co#500', 'gpws:co#200', 'gpws:co#280', 'gpws:gs', 'gpws:bank', 'fwc:co#1000', 'fwc:co#ha', 'fwc:co#min',
-  'fwc:co#5', 'fwc:inter', 'fwc:retard', 'vms:caution', 'vms:bingo', 'co', 'retard'];
+  'fwc:co#5', 'fwc:inter', 'fwc:retard', 'vms:caution', 'vms:bingo', 'vms:chaffflare', 'vms:low', 'vms:out', 'vms:lock', 'icaw:bingo', 'co', 'retard'];
 const wrongC = CRITICAL.filter((t) => voiceClass(t) !== 'critical');
 const wrongI = INFO.filter((t) => voiceClass(t) !== 'info');
 check('critical: PULL UP / TERRAIN / SINK RATE / STALL / SPEED / engine / fire / low rotor / unknown tags', !wrongC.length, wrongC.join(' '));

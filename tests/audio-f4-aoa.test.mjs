@@ -22,8 +22,9 @@ assert.ok(starts().includes('f4aoa:aoa_on'));
 state.gear = 0;
 state.gearHandleDown = false;
 state.verticalSpeed = -4;
-step(20);
-assert.ok(starts().includes('vms:lgHorn'), 'the gear horn still works');
+step(60);
+assert.ok(!starts().includes('vms:lgHorn'), 'the F-4 has no sound for forgotten wheels (AD-A145469): the light and the word');
+assert.ok(audio.trace.some(e => e.kind === 'voice' && e.id === 'vms:warning'));
 
 const viper = await listen('f16');
 const viperState = flight((await import('../src/aircraft/f16/spec.js')).default, {

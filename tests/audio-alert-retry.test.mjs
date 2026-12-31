@@ -346,7 +346,7 @@ for (const control of ['mute', 'pause', 'master', 'voice']) {
 { // Real flight inputs and each profile's bank, including the fighters that share a warning system.
   const fleet = {
     a320neo: 'a320neo/v_500', a350: 'a350/v_500', b737: 'b737/v_500', uh60: 'uh60/v_lowrotor',
-    f16: 'f16/v_pullup', f4: 'f16/v_pullup', nf5: 'f16/v_pullup', f35: 'f16/v_pullup',
+    f16: 'f16/v_pullup', f4: 'f16/v_pullup', nf5: 'f16/v_pullup', f35: 'f35/v_pullup',
     f22: 'f22/v_pullup', kaan: 'f22/v_pullup',
   };
   const camera = { position: { set() {} }, updateMatrixWorld() {} };

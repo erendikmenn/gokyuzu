@@ -1,0 +1,133 @@
+// The warnings that did not always come: a message is over when it was HEARD, not when it was asked for. Each case is one that used to lose or
+// cut a warning (src/audio/index.js voices, src/audio/alertlogic.js), with files as long as the real ones.
+import assert from 'node:assert/strict';
+import { ctx, flight, lasts, listen, net, tick, wait } from './small-audio.mjs';
+
+const KT = 0.514444, FT = 0.3048, FPM = 1 / 196.85, HZ = 20;
+const LONG = { v_altitude: 1.3, v_bingo: 1.2, v_warning: 2.2, v_caution: 1.7, v_pullup: 0.9, v_chaffflare: 1.1, v_low: 0.6, v_out: 0.6, v_lock: 0.6, v_terrain2: 1.5, v_bankangle: 1.8, v_glideslope: 0.9, v_lowrotor: 4.5, v_eng1out: 5, v_eng2out: 5, v_altlow: 4 };
+lasts.of = (file) => LONG[/([^/]+?)\.(m4a|wav)/.exec(file)?.[1]] ?? 0.8;
+net.runways = { airports: [{ icao: 'TEST', runways: [{ width: 45, ends: [{ ident: '36', x: 0, z: 0, headingTrue: 0, elevation: 0 }, { ident: '18', x: 0, z: -3000, headingTrue: 180, elevation: 0 }] }] }] };
+
+const spec = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
+/** An aircraft in the air, level and content; run(sec, change) flies on. said: [{ id, at, end, whole }] what was heard and for how long. */
+async function up(id, over = {}) {
+  const f = flight(await spec(id), { altitude: 9000 * FT, agl: 9000 * FT, ias: 300 * KT, airspeed: 300 * KT, fuel: 3000, gear: 0, engines: [{ n1: 0.75 }, { n1: 0.75 }], heading: 0, position: { x: 9e4, y: 2700, z: 0 }, ...over });
+  const a = await listen(id), said = [], tones = [], loops = new Set(); let from = a.trace.length;
+  const read = () => {
+    for (const e of a.trace.slice(from)) {
+      if (e.kind === 'voice') said.push({ id: e.id, at: ctx.currentTime, long: lasts.of(e.rel + '.m4a'), cut: null });
+      if (e.kind === 'voice-') said.at(-1).cut = ctx.currentTime - said.at(-1).at;
+      if (e.kind === 'tone') tones.push(e.id);
+      if (e.kind === 'loop+') loops.add(e.id);
+    }
+    from = a.trace.length;
+  };
+  const S = {
+    f, a, said, tones, loops, read,
+    async run(sec, change) {
+      for (let i = 0; i < sec * HZ; i++) {
+        change?.(i / HZ, f);
+        f.altitude += f.verticalSpeed / HZ; f.agl = Math.max(0, f.altitude); f.position.y = f.altitude; f.airspeed = f.ias; f.velocity = { x: 0, y: f.verticalSpeed, z: -f.ias };
+        tick(a, f); for (let k = 0; k < 4; k++) await null; read();
+      }
+      return S;
+    },
+    whole: (tag) => said.filter((e) => e.id === tag && (e.cut === null || e.cut > 0.6 * e.long)),
+    ids: () => said.map((e) => (e.cut === null ? e.id : `${e.id}(${e.cut.toFixed(1)} s)`)).join(' '),
+  };
+  await S.run(2);
+  return S;
+}
+
+const tests = {
+  async 'BINGO cut by PULLUP, or asked for while a longer message goes on, is said afterwards, once'() {
+    let s = await up('f16', { fuel: 900 });
+    await s.run(0.3, (t, f) => { f.fuel = 880; });
+    await s.run(3, (t, f) => { f.warnings = { pullUp: true }; }); await s.run(20, (t, f) => { f.warnings = {}; });
+    assert.equal(s.whole('vms:bingo').length, 1, s.ids()); assert.ok(s.said.some((e) => e.id === 'vms:pullup'));
+    s = await up('f16', { fuel: 900 });
+    await s.run(20, (t, f) => { f.fuel = 880; f.warnings = { hydraulic: true }; });
+    assert.equal(s.whole('vms:warning').length, 1, s.ids()); assert.equal(s.whole('vms:bingo').length, 1, s.ids());
+  },
+  async 'a page put aside, or a volume of nothing, at the moment of the warning: it comes when the sound is back'() {
+    for (const [off, on] of [[(a) => a.setPaused(true), (a) => a.setPaused(false)], [() => { document.hidden = true; }, () => { document.hidden = false; }]]) {
+      const s = await up('f16', { fuel: 900 });
+      await s.run(0.2, (t, f) => { f.fuel = 870; }); off(s.a); await s.run(3); on(s.a); await wait(15); await s.run(15);
+      assert.equal(s.whole('vms:bingo').length, 1, s.ids());
+    }
+  },
+  async 'a file that is still on its way holds nobody up'() {
+    let come; const slow = new Promise((ok) => { come = ok; }), read = globalThis.fetch;
+    globalThis.fetch = async (url) => { if (/v_altitude/.test(url)) await slow; return read(url); };
+    try {
+      const s = await up('f16', { fuel: 3000, altitude: 700 * FT, ias: 250 * KT });
+      await s.run(4, (t, f) => { f.verticalSpeed = f.altitude / FT > 420 ? -3000 * FPM : 0; f.warnings = { pullUp: t > 3 }; });
+      assert.ok(s.said.some((e) => e.id === 'vms:pullup'), s.ids()); assert.equal(s.said.filter((e) => e.id === 'vms:altitude').length, 0);
+      come(); await wait(10); await s.run(6, (t, f) => { f.warnings = {}; });
+      assert.equal(s.whole('vms:altitude').length, 1, s.ids());
+    } finally { globalThis.fetch = read; come(); }
+  },
+  async 'PULLUP repeats without a gap for anything less urgent, and never ends in half a word of its own'() {
+    const s = await up('f16', { fuel: 900 });
+    await s.run(8, (t, f) => { f.fuel = 860; f.warnings = { pullUp: true, hydraulic: true }; });
+    const all = s.said.slice(s.said.findIndex((e) => e.id === 'vms:pullup'));
+    assert.ok(all.length >= 6 && all.every((e) => e.id === 'vms:pullup' && e.cut === null), s.ids());
+    await s.run(12, (t, f) => { f.warnings = { hydraulic: true }; });
+    assert.equal(s.whole('vms:warning').length, 1, s.ids()); assert.equal(s.whole('vms:bingo').length, 1, s.ids());
+  },
+  async 'a sink rate that trembles round its limit: one WARNING, not one a second'() {
+    const s = await up('f16', { altitude: 5000 * FT, ias: 170 * KT });
+    await s.run(40, (t, f) => { f.verticalSpeed = (-250 + 60 * Math.sin(t * 3)) * FPM; });
+    assert.equal(s.said.filter((e) => e.id === 'vms:warning').length, 1, s.ids()); assert.ok(s.loops.has('vms:lgHorn'));
+  },
+  async 'the dispenser: CHAFF FLARE once a programme, LOW at two, OUT with the last one, nothing for an empty press'() {
+    const s = await up('f16'), press = async (d, sec) => { s.a.flares(d); await s.run(sec); }, count = (w) => s.whole('vms:' + w).length;
+    for (let left = 5; left > 2; left--) await press({ left, limited: true }, 0.8);
+    assert.deepEqual([count('chaffflare'), count('low'), count('out')], [1, 0, 0], s.ids());
+    await s.run(4); await press({ left: 2, limited: true }, 5); assert.deepEqual([count('chaffflare'), count('low')], [2, 1], s.ids());
+    await press({ left: 1, limited: true }, 5); await press({ left: 0, limited: true }, 6); assert.equal(count('out'), 1, s.ids());
+    const n = s.said.length; await press({ left: 0, limited: true, empty: true }, 4); await press({ left: 0, limited: true, empty: true }, 4); assert.equal(s.said.length, n, s.ids());
+    const u = await up('f16'); u.a.flares({ left: 0, limited: false }); await u.run(6); assert.deepEqual(u.said.map((e) => e.id), ['vms:chaffflare'], 'without a limit: no LOW, no OUT');
+  },
+  async 'LOCK is the F-16\'s word alone'() {
+    const s = await up('f16'); assert.equal(s.a.radarLock(), true); await s.run(3); assert.deepEqual(s.said.map((e) => e.id), ['vms:lock']);
+    for (const id of ['f4', 'f35', 'f22']) assert.equal((await up(id)).a.radarLock(), false, id);
+  },
+  async 'each fighter by its own manual: horn, low-speed tone and the F-35\'s tones for words'() {
+    const forgot = (f) => { f.ias = 170 * KT; f.throttle = 0.5; f.verticalSpeed = -500 * FPM; };
+    let s = await up('nf5', { altitude: 5000 * FT }); await s.run(6, (t, f) => { forgot(f); f.verticalSpeed = 0; }); assert.ok(s.loops.has('vms:lgHorn'), 'NF-5: speed, height and thrust, level too');
+    s = await up('nf5', { altitude: 5000 * FT }); await s.run(6, (t, f) => { forgot(f); f.throttle = 1; }); assert.ok(!s.loops.has('vms:lgHorn'), 'NF-5: not at full thrust');
+    s = await up('f35', { altitude: 5000 * FT, fuel: 4000 }); await s.run(6, (t, f) => forgot(f)); assert.ok(s.tones.includes('vms:toldg') && !s.said.length, `${s.tones} ${s.ids()}`);
+    await s.run(3, (t, f) => { f.warnings = { pullUp: true }; }); assert.ok(s.said.length && s.said.every((e) => e.id === 'vms:pullup'));
+  },
+  async 'BINGO counts the way home'() {
+    const near = await up('f16', { fuel: 1500 }); await near.run(4); assert.equal(near.said.length, 0);
+    const far = await up('f16', { fuel: 1500, position: { x: 200 * 1852, y: 2700, z: 0 } }); await far.run(8); assert.equal(far.whole('vms:bingo').length, 1, far.ids());
+  },
+  async '737: BANK ANGLE behind a longer message is said while the bank lasts; PULL UP comes without the file of "terrain, terrain"'() {
+    let s = await up('b737', { altitude: 3000 * FT, ias: 220 * KT, vSpeeds: { vls: 60 }, fuel: 6000 });
+    await s.run(9, (t, f) => { f.warnings = { pullUp: t < 1.2 }; f.roll = 38; });
+    assert.equal(s.whole('gpws:bank').length, 1, s.ids());
+    net.gone = /v_terrain2/;
+    try {
+      s = await up('b737', { altitude: 2300 * FT, ias: 220 * KT, vSpeeds: { vls: 60 }, fuel: 6000 });
+      let ground = 0; const f = s.f;
+      for (let i = 0; i < 12 * HZ; i++) { ground = Math.min(1900 * FT, ground + 45 * FT / HZ * 2.2); f.agl = f.altitude - ground; tick(s.a, f); for (let k = 0; k < 4; k++) await null; s.read(); }
+      assert.ok(s.said.some((e) => e.id === 'gpws:pullup'), s.ids());
+    } finally { net.gone = null; }
+  },
+  async 'UH-60: a slow rotor is said first, even over ALTITUDE LOW, and that is said afterwards'() {
+    const s = await up('uh60', { altitude: 300 * FT, ias: 40, rotorRPM: 1, engines: [{ n1: 0.95 }, { n1: 0.95 }], fuel: 900 });
+    await s.run(28, (t, f) => { f.verticalSpeed = f.altitude / FT > 20 ? -900 * FPM : 0; f.rotorRPM = f.altitude / FT < 40 && t < 26 && (f.low = (f.low || 0) + 1) < 8 * HZ ? 0.88 : 1; });
+    const cut = s.said.find((e) => e.id === 'vws:altlow'); assert.ok(cut?.cut !== null, s.ids()); assert.equal(s.said[1]?.id, 'vws:lowrotor', s.ids());
+    assert.equal(s.whole('vws:altlow').length, 1, s.ids());
+    const both = await up('uh60', { altitude: 1500 * FT, ias: 40, rotorRPM: 1, fuel: 900 }); await both.run(2, (t, f) => { f.engines = [{ n1: 0 }, { n1: 0 }]; f.rotorRPM = 0.85; });
+    assert.equal(both.said[0].id, 'vws:lowrotor', both.ids());
+  },
+  async 'a new start: what was said is forgotten'() {
+    const s = await up('f16', { fuel: 860 }); await s.run(6); assert.equal(s.whole('vms:bingo').length, 1);
+    s.f.resets++; s.f.fuel = 3000; await s.run(4); await s.run(6, (t, f) => { f.fuel = 860; }); assert.equal(s.whole('vms:bingo').length, 2, s.ids());
+  },
+};
+const only = process.argv[2];
+for (const [name, f] of Object.entries(tests)) if (!only || name.includes(only)) { try { await f(); console.log('ok  ' + name); } catch (e) { console.log('YOK ' + name + '\n    ' + (e.stack || e).split('\n').slice(0, 14).join('\n    ')); process.exitCode = 1; } }
