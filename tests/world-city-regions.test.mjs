@@ -144,11 +144,25 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
   for(const list of r.towers?[r.towers.office,r.towers.flats]:[])assert.equal(common(list.length,r.towers.tints.length),1,r.id+' towers');
   for(const c of r.cells)assert.ok(c.tints.filter(t=>Math.max(...t)>=250&&Math.min(...t)<190).length<=1,c.name+' has a palette brighter than its ground');
 }
-// A district with heights of its own needs a core, or its 5 m stay.
+// A district with heights of its own needs a core that reaches the centre of
+// its cell, or its 5 m stay.
 for(const id of ['egypt','maghreb','west_africa','east_africa','south_africa'])for(const [lat,lon,,,low] of by(id).quarters.filter(q=>q[4])) {
-  const raised=Array.from({length:200},(_,i)=>regionalHeight({area:200,perimeter:60,height:5,base:0,seed:i,zone:'',cx:0,cz:0},lat,lon)).filter(h=>h!==5);
+  const n=16384,x=(lon+180)/360*n,y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*n/2,k=Math.cos(lat*Math.PI/180)*111195;
+  const LON=(Math.floor(x)+.5)*360/n-180,LAT=Math.atan(Math.sinh(Math.PI*(1-2*(Math.floor(y)+.5)/n)))*180/Math.PI;
+  const plan={area:200,perimeter:60,height:5,base:0,zone:'',cx:(lon-LON)*k,cz:(LAT-lat)*111195};
+  const raised=Array.from({length:200},(_,seed)=>regionalHeight({...plan,seed},LAT,LON)).filter(h=>h!==5);
+  assert.ok(low[0]>=4&&low[1]<=32&&low[1]<low[0]*3.5,id+' range at '+lat);
   assert.ok(raised.length>100&&raised.every(h=>h>=low[0]&&h<=low[1]),id+' heights at '+lat+','+lon+': '+raised.length);
 }
+// South of the Sahara the tall blocks of an old centre end in a terrace.
+for(const [id,lat,lon] of [['west_africa',14.669,-17.434],['east_africa',-1.285,36.8215],['south_africa',-26.2045,28.043]]) {
+  const sheets=height=>part(town(lat,lon,{height}),s=>s.roof===by(id).roof),limit=by(id).pitched[1];
+  assert.ok(sheets(limit-1)>.45&&sheets(limit+6)<.35,id+' roofs '+sheets(limit-1)+' '+sheets(limit+6));
+}
+// No shops in the Bo-Kaap; the tombs of Giza are bare stone; coral on the coast.
+assert.ok(town(-33.9205,18.4153).every(s=>!s.ground),'homes of the Bo-Kaap');
+assert.ok(town(29.9765,31.1315,{height:5}).every(s=>s.wall.name==='blank_stucco'),'tombs of Giza');
+assert.equal(part(town(-1.285,36.8215),s=>s.wall.name==='east_africa_swahili'),0);
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.

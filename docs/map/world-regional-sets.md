@@ -66,7 +66,8 @@ sürdürür. On üç set vardır:
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
 - `tiled` üç oran taşır: eski binalar, yeni binalar, evler. İsteğe bağlı dördüncü oran, `pitched` yüksekliğini aşan eski
   binalar içindir. Batı, Doğu ve Güney Afrika'da yüksek eski bloklar böylece sac çatı yerine teras alır.
-- `[en az, en çok]` yüksekliği verilen her semt bir `cores` dairesinin içinde olmalıdır, yoksa 5 m değişmez.
+- `[en az, en çok]` yüksekliği verilen her semtin z14 karosunun merkezi de bir `cores` dairesinin
+  içinde olmalıdır, çünkü eski bina payı karo merkezinde hesaplanır. Dışarıda kalırsa 5 m değişmez.
 - Kuzey Afrika'nın damları düzdür. Çatı hücresi orada kiremit değil şaptır: `tiled` bire yakın, `pitched` [1, 1] verilir, yani
   hiçbir yapıya eğimli çatı çizilmez.
 - Suyun üstündeki iskele ve tekneler yükselmez.
