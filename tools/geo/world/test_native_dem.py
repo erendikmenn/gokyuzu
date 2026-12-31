@@ -1,9 +1,17 @@
+import contextlib
 import gzip
+import io
+import json
+from pathlib import Path
 import struct
+import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 import numpy as np
 import native_dem as dem
 from resident import survey_pages
+import survey_index
 
 
 class SurveyDEM(unittest.TestCase):
@@ -40,6 +48,35 @@ class SurveyDEM(unittest.TestCase):
         data=struct.pack('<4sII',b'IWS2',4,1)+bytes(12)+struct.pack('<16I',*deltas,*[0]*8,*[1]*4)
         self.assertEqual(survey_pages(data),{'osm/7-9'})
         self.assertEqual(survey_pages(data,5,'h52'),{'h52/0-90','h52/359-3'})
+
+    def test_main_skips_pages_behind_survey52(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'map').mkdir()
+            data=survey_index.pack({'h52/190-40':['a'*24,0,9],'osm/191-40':['a'*24,0,9]})
+            (root/'map/s.bin').write_bytes(data)
+            (root/'sites.json').write_text(json.dumps([{'lon':10.5+i,'lat':49.5} for i in range(4)]))
+            (root/'tiles.txt').write_text('\n'.join(dem.source_name(190+i,40) for i in range(4)))
+            index,asked={'v1/dem/192/40.gz':['b'*24,0,9]},[]
+            def fetch(x,y):
+                asked.append((x,y))
+                return b'x',1
+            def run(out,*more):
+                (root/'map.json').write_text(json.dumps(index))
+                args=['native_dem.py',str(root/out),str(root/'sites.json'),'--index',str(root/'map.json'),
+                      '--tiles',str(root/'tiles.txt'),'--free-gib','0',*more]
+                with patch.object(sys,'argv',args),patch.object(dem,'fetch',fetch),patch('time.sleep'), \
+                        contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+                    dem.main()
+            run('old')   # No survey52: no --archive needed.
+            self.assertEqual(sorted(asked),[(190,40),(191,40),(193,40)])
+            index['survey52']=['s',0,len(data)]
+            asked.clear()
+            with self.assertRaises(SystemExit):
+                run('new')
+            self.assertFalse((root/'new').exists())
+            run('new','--archive',str(root))
+            self.assertEqual(sorted(asked),[(191,40),(193,40)])
 
 
 if __name__=='__main__':
