@@ -34,6 +34,8 @@ assert.ok(dimensions(heightTags({render_height:633},heightSurvey(13477,6206).get
 assert.ok(dimensions(heightTags({render_height:400},heightSurvey(10197,6417).get(1401989444)),235,1401989444,'').height<13,'28 is the house number of this office, not its storeys');
 const arch={render_height:134,render_min_height:0};
 assert.equal(heightTags(arch,heightSurvey(8179,5444)?.get(2579934138)),arch,'the arch of Wembley is 134 m high. The 60 m belong to the roof');
+// Three tall towers in Hangzhou share this outline. Their crowns start at 200 m.
+assert.equal(heightSurvey(13662,6746)?.get(1315942252),undefined);
 assert.equal(dimensions({render_height:710},148,0,'').height,710,'do not cap real towers');
 {
   // A second row for one plan would replace the first without notice.
