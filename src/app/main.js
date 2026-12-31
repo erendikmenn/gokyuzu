@@ -464,7 +464,7 @@ async function start() {
     const d = arenaChoice(mapId, params.get('aircraft'), params.get('difficulty'), params.get('city') || params.get('spawn'));
     choice = { ...d, duel:d.level, round:params.get('round'), fuel:'unlimited' };
   }
-  else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
+  else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null, stores: params.get('stores') || '' };
   else {
     let stop = null;
     const load = (id) => { if (stop && id !== mapId) { stop(); stop = null; } return loadMap(id, loader); };   // (another map is looked at)
@@ -507,7 +507,7 @@ async function start() {
   const routeBackdrop = map.routeChart?.();
   // The mountains along the way, before the world reads the runway ends (it waits a few seconds at most).
   const reliefP = !spawn.final && !plan && !choice.duel && map.module?.prepareRoute?.(choice.aircraftId);
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || choice.duel ? '' : resumed ? choice.stores : choice.stores || params.get('stores') || '' });   // (plan.paint: instead of the standard paint only)
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || choice.duel ? '' : choice.stores || '' });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   await reliefP;
   if (!state.world) {
@@ -780,7 +780,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   // gets the standard one where the default is a display team's, which carries none)
   const unnamed = livery == null;
   const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(async () => { if (livery == null) livery = defaultLivery(def); if (unnamed && storesP && !carriesStores(def.id, livery) && await storesP) livery = '';
-    storesP?.then((s) => { if (s?.url && carriesStores(def.id, livery)) fetchStores(s, s.url); }); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
+    storesP?.then((s) => { if (s?.url && carriesStores(def.id, livery)) fetchStores(s, s.url).catch((e) => console.warn('[app] stores not hung:', e && e.message)); }); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
     try { prepared = await buildStandIn(def, airborne); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
