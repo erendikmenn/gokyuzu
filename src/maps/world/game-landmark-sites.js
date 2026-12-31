@@ -231,6 +231,35 @@ export const landmarkSites = [
   { id: 'yamoussoukro', lon: -5.297022, lat: 6.811126, bearing: 31, bounds: [77,104,-20], detailM: 2700,
     parts: [[-96,-220,46,84],[88,-218,46,82]] },
   { id: 'renaissance-monument', lon: -17.494962, lat: 14.722146, bearing: -45, bounds: [30,30], detailM: 1900 },
+  // Agra and Delhi. The mosque and the guest house of the Taj stand 138 m off.
+  { id: 'taj-mahal', lon: 78.04209, lat: 27.175017, bearing: 0, bounds: [54,54], detailM: 2400,
+    parts: [[-138,0,16,36],[138,0,16,36]] },
+  { id: 'humayun', lon: 77.250645, lat: 28.593285, bearing: -1.2, bounds: [49,49], detailM: 2000 },
+  { id: 'jama-masjid', lon: 77.233463, lat: 28.650686, bearing: -3.9, bounds: [63,62], detailM: 2000 },
+  { id: 'qutub-minar', lon: 77.185452, lat: 28.524416, bearing: 0, bounds: [7,7], detailM: 1800 },
+  { id: 'india-gate', lon: 77.229492, lat: 28.612933, bearing: 2, bounds: [10,15], detailM: 1300 },
+  { id: 'lotus-temple', lon: 77.258615, lat: 28.553361, bearing: 0, bounds: [46,46], detailM: 1900 },
+  { id: 'lahori-gate', lon: 77.238381, lat: 28.655915, bearing: 3, bounds: [36,38], detailM: 1700 },
+  { id: 'rashtrapati', lon: 77.199512, lat: 28.614367, bearing: 3, bounds: [86,101], detailM: 2400 },
+  // Mumbai. The relief lies 3 m low under the terminus.
+  { id: 'gateway-of-india', lon: 72.834563, lat: 18.921965, bearing: -38, bounds: [23,11], detailM: 1200 },
+  { id: 'csmt', lon: 72.835489, lat: 18.939871, bearing: -5.6, bounds: [44,53], sinkM: -3, detailM: 2100 },
+  { id: 'taj-palace', lon: 72.833222, lat: 18.921641, bearing: 23.6, bounds: [16,20], detailM: 2300, parts: [[-34,-52,14,36]] },
+  { id: 'antilia', lon: 72.809574, lat: 18.96809, bearing: 28.3, bounds: [23,24], detailM: 2600 },
+  // Lahore, Karachi and Islamabad.
+  { id: 'badshahi', lon: 74.310141, lat: 31.588114, bearing: -11, bounds: [84,84], detailM: 2300 },
+  { id: 'minar-e-pakistan', lon: 74.309485, lat: 31.592556, bearing: 0, bounds: [28,28], detailM: 1700 },
+  { id: 'mazar-e-quaid', lon: 67.040954, lat: 24.87546, bearing: -8.3, bounds: [40,45], detailM: 1700 },
+  { id: 'faisal-mosque', lon: 73.03712, lat: 33.729676, bearing: -14.3, bounds: [55,53], detailM: 2400, parts: [[110,-2,60,60]] },
+  // The mask is as small as the temple's anchor allows: that of the arcades
+  // all round the tank lies half a metre away.
+  { id: 'harmandir-sahib', lon: 74.876522, lat: 31.619963, bearing: 31, bounds: [3,1.35,-1.05], detailM: 1400 },
+  // Hyderabad, Kolkata, Dhaka, Colombo and Kathmandu.
+  { id: 'charminar', lon: 78.474642, lat: 17.361603, bearing: 10, bounds: [15,15], detailM: 1600 },
+  { id: 'victoria-memorial', lon: 88.342555, lat: 22.54496, bearing: 9.7, bounds: [50,40], detailM: 2100 },
+  { id: 'jatiya-sangsad', lon: 90.378565, lat: 23.762353, bearing: -4, bounds: [60,96], detailM: 2200 },
+  { id: 'lotus-tower', lon: 79.858316, lat: 6.927029, bearing: 0, bounds: [40,40], detailM: 3400 },
+  { id: 'boudhanath', lon: 85.361964, lat: 27.721486, bearing: 10, bounds: [30,30], detailM: 1500 },
   // Centre line from the north/south pylon footprints. Transport for NSW
   // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf
   { id: 'sydney-harbour', lon:151.210675, lat:-33.852282, bearing:27.56, bounds:[31,310],

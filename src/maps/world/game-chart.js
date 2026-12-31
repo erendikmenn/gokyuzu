@@ -96,6 +96,10 @@ const names={
   'hassan-ii':$t('II. Hasan Camii'),zaytuna:$t('Zeytune Camii'),'djamaa-el-djazair':$t('Cezayir Büyük Camii'),'maqam-echahid':$t('Şehitler Anıtı'),
   'necom-house':'NECOM House','national-theatre':$t('Nijerya Ulusal Tiyatrosu'),kicc:'KICC','hillbrow-tower':'Hillbrow Tower','ponte-city':'Ponte City',
   'cape-town-stadium':$t('Cape Town Stadyumu'),'clock-tower':$t('Cape Town Saat Kulesi'),yamoussoukro:$t('Barış Meryem Ana Bazilikası'),'renaissance-monument':$t('Afrika Rönesansı Anıtı'),
+  'taj-mahal':$t('Tac Mahal'),humayun:$t('Hümayun Türbesi'),'jama-masjid':$t('Delhi Cuma Camii'),'qutub-minar':$t('Kutub Minar'),'india-gate':$t('Hindistan Kapısı'),'lotus-temple':$t('Lotus Tapınağı'),'lahori-gate':$t('Kızıl Kale, Lahor Kapısı'),rashtrapati:'Rashtrapati Bhavan',
+  'gateway-of-india':$t('Hindistan Geçidi'),csmt:$t('Chhatrapati Shivaji Garı'),'taj-palace':'Taj Mahal Palace',antilia:'Antilia',
+  badshahi:$t('Badşahi Camii'),'minar-e-pakistan':$t('Pakistan Minaresi'),'mazar-e-quaid':$t('Cinnah’ın Türbesi'),'faisal-mosque':$t('Faysal Camii'),'harmandir-sahib':$t('Altın Tapınak'),
+  charminar:$t('Çarminar'),'victoria-memorial':$t('Victoria Anıtı'),'jatiya-sangsad':$t('Bangladeş Ulusal Meclisi'),'lotus-tower':$t('Lotus Kulesi'),boudhanath:$t('Boudhanath Stupası'),
   'sydney-harbour':$t('Sydney Liman Köprüsü')
 };
 const places=[

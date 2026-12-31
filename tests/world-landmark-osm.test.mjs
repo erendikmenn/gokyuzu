@@ -173,6 +173,28 @@ const surveyed={
   'clock-tower':[65],
   'yamoussoukro':[81,212,213,213,214,1518,2657,3090,7486,19837],
   'renaissance-monument':[],
+  'taj-mahal':[],
+  'humayun':[],
+  'jama-masjid':[],
+  'qutub-minar':[],
+  'india-gate':[],
+  'lotus-temple':[],
+  'lahori-gate':[],
+  'rashtrapati':[],
+  'gateway-of-india':[],
+  'csmt':[],
+  'taj-palace':[],
+  'antilia':[],
+  'badshahi':[],
+  'minar-e-pakistan':[],
+  'mazar-e-quaid':[],
+  'faisal-mosque':[],
+  'harmandir-sahib':[],
+  'charminar':[],
+  'victoria-memorial':[],
+  'jatiya-sangsad':[],
+  'lotus-tower':[],
+  'boudhanath':[],
 };
 // Area, base and roof (metres) of the adjoining lots closest to the
 // setbacks. Check their identity even if a different part has the same area.
@@ -210,7 +232,12 @@ const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-towe
   'griffith-observatory','hollywood-sign'];
 const africa=['sphinx','cairo-tower','muhammad-ali','hassan-ii','zaytuna','djamaa-el-djazair','maqam-echahid','necom-house','national-theatre','kicc',
   'hillbrow-tower','ponte-city','cape-town-stadium','clock-tower','yamoussoukro','renaissance-monument'];
-const onPlanet=[...america,...africa];
+const southAsia=['taj-mahal','humayun','jama-masjid','qutub-minar','india-gate','lotus-temple','lahori-gate','rashtrapati','gateway-of-india','csmt','taj-palace',
+  'antilia','badshahi','minar-e-pakistan','mazar-e-quaid','faisal-mosque','harmandir-sahib','charminar','victoria-memorial','jatiya-sangsad','lotus-tower','boudhanath'];
+const onPlanet=[...america,...africa,...southAsia];
+// A tile this copy of the planet lacks may lie beside it, fetched from
+// tiles.openfreemap.org/planet/20261220_080001_pt/14.
+const spare=key=>extra[key]||root+'ref/'+key.slice(4)+'.pbf';
 function range([hash,offset,length]) {
   assert.match(hash,/^[0-9a-f]{24}$/);
   assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
@@ -236,7 +263,7 @@ const cache=new Map(),audited=new Set();
 function readTile(key) {
   if(packed.has(key)){const b=packed.get(key);return b[0]===31?gunzipSync(b):b;}
   if(!manifest[key]) {
-    const file=extra[key];
+    const file=spare(key);
     if(!file||!existsSync(file))return;
     assert.ok(statSync(file).size<6000000);
     return readFileSync(file);
@@ -382,7 +409,7 @@ function audit(site,moving,angle=0) {
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
   }
-  assert.ok(manifest[key]||extra[key]||packed.has(key),site.id+': the map in '+root+' has no tile '+key+
+  assert.ok(manifest[key]||existsSync(spare(key))||packed.has(key),site.id+': the map in '+root+' has no tile '+key+
     '. Use the full test extract, or move map.json away to skip this test');
   // Include both distant entrance towers at the end of the Road of Lions.
   const radius=Math.max(240,...(site.parts||[]).map(([x,z,w,d])=>Math.hypot(Math.abs(x)+w,Math.abs(z)+d)));
@@ -404,7 +431,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id]&&!africa.includes(site.id))continue;
+        if(!adjoining[site.id]&&!africa.includes(site.id)&&!southAsia.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -424,13 +451,14 @@ function audit(site,moving,angle=0) {
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
   // The mosque of Hassan II stands alone on its platform in the sea, as do the rocks off Capri.
-  assert.equal(kept.length>0,!['hassan-ii','faraglioni'].includes(site.id),site.id+' neighbouring buildings');
+  // The India Gate and the Victoria Memorial have wide lawns.
+  assert.equal(kept.length>0,!['hassan-ii','faraglioni','india-gate','victoria-memorial'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||africa.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||africa.includes(site.id)||southAsia.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }
