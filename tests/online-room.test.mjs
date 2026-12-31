@@ -46,6 +46,7 @@ const b2 = player('10.0.0.3').enter({ room, name: 'Işık', aircraft: 'uh60', mo
 assert.equal(b2.me.slot, 1);
 const b3 = player('10.0.0.3').enter({ room, token: b.me.token });
 assert.equal(b2.closed, 4001, 'the older tab is told'); assert.equal(b3.me.slot, 1);
+b2.fly(3); b2.say({ type: 'leave' }); assert.equal(a.last('players').players.length, 8, 'the older line has no say any more');
 b2.link.closed(); assert.equal(a.last('players').players[1].here, true, 'the older line\'s end does not take the newer one\'s place');
 b3.link.closed(); t += HOLD_MS + 1; rooms.tick();
 assert.equal(a.last('players').players.length, 7);
@@ -54,7 +55,7 @@ assert.equal(player('10.0.0.9').enter({ room }).me.slot, 1);
 // ---- choices, names and nonsense
 a.say({ type: 'mode', mode: 'armed' }); assert.equal(a.last('players').players[0].mode, 'armed');
 a.say({ type: 'mode', mode: 'ghost' }); assert.equal(a.last('no').why, 'wait');
-for (const [o, why] of [[{ name: 'x'.repeat(17) }, 'name-long'], [{ name: '<b>hey</b>' }, 'name-chars'], [{ aircraft: 'ufo' }, 'bad'], [{ mode: 'god' }, 'bad'], [{ version: 0 }, 'version'], [{ room: 'nope', create: undefined }, 'gone'], [{ create: { map: 'world', spawn: 'x' } }, 'bad'], [{ create: { map: 'sf', spawn: '../x' } }, 'bad']]) {
+for (const [o, why] of [[{ name: 'x'.repeat(17) }, 'name-long'], [{ name: '<b>hey</b>' }, 'name-chars'], [{ aircraft: 'ufo' }, 'bad'], [{ mode: 'god' }, 'bad'], [{ version: 0 }, 'version'], [{ room: 'nope', create: undefined }, 'gone'], [{ create: { map: 'world', spawn: 'x' } }, 'bad'], [{ create: { map: 'sf', spawn: '../x' } }, 'bad'], [{ create: { map: 'sf', spawn: { toString: 1 } } }, 'bad'], [{ create: { map: 'sf', spawn: ['KSFO'] } }, 'bad'], [{ create: { map: 'sf', spawn: null } }, 'bad'], [{ create: undefined, room: { toString: 1 } }, 'gone'], [{ name: { toString: 1 } }, 'name-chars']]) {
   const p = player('10.0.1.1').enter({ create, ...o }); assert.equal(p.last('no')?.why, why, JSON.stringify(o)); assert.ok(!p.me);
 }
 const noisy = player('10.0.1.2').enter({ room: undefined, create });
@@ -63,6 +64,17 @@ assert.equal(noisy.closed, null);
 for (let i = 0; i < LIMITS.strikes + LIMITS.stateBurst; i++) noisy.fly(i % 5);
 assert.equal(noisy.closed, 1008, 'a flood is cut off');
 const pinger = player('10.0.1.3'); pinger.link.message(Buffer.from([PING, 1, 2, 3, 4]), true); assert.deepEqual([...pinger.pong], [PING, 1, 2, 3, 4]);
+
+// ---- a line that stalls now and then is no flood
+const slow = player('10.0.1.4').enter({ create });
+for (let n = 0; n < 12; n++) { t += 300000; for (let i = 0; i < 90; i++) slow.fly(i % 5); }
+assert.equal(slow.closed, null);
+
+// ---- the server was started again: who was inside brings the room back, the others find it there
+const lost = 'r'.repeat(22), reopen = { map: 'tr', night: true, spawn: 'LTAC-03R' };
+assert.equal(player('10.0.1.5').enter({ room: lost }).last('no').why, 'gone');
+assert.equal(player('10.0.1.5').enter({ room: lost, token: 'old', reopen }).me.room, lost);
+const second = player('10.0.1.6').enter({ room: lost, token: 'old', reopen }); assert.equal(second.me.slot, 1); assert.equal(second.me.map, 'tr');
 
 // ---- rooms run out, and nobody makes them without end
 for (let i = 0; i < LIMITS.roomsPerIp; i++) assert.ok(player('10.0.2.1').enter({ create }).me);

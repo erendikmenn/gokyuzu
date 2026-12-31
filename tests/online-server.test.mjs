@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
-import { attachOnline, admitted, isLocal, localHost } from '../infra/online/server.mjs';
+import { attachOnline, admitted, byHome, isLocal, localHost } from '../infra/online/server.mjs';
 import { createClient } from '../src/online/client.js';
 import { onlineHere } from '../src/online/where.js';
 
@@ -12,8 +12,10 @@ import { onlineHere } from '../src/online/where.js';
 for (const a of ['127.0.0.1', '::1', '::ffff:192.168.1.20', '10.1.2.3', '172.31.0.1', 'fe80::1%en0', '169.254.3.3']) assert.ok(isLocal(a), a);
 for (const a of ['8.8.8.8', '172.32.0.1', '100.64.0.9', '::ffff:1.2.3.4', '2a00::1', 'fd7a:115c:a1e0::5', '', undefined, 'localhost']) assert.ok(!isLocal(a), String(a));
 assert.ok(localHost('mini.local:5173') && localHost('localhost:1') && localHost('192.168.1.4:80') && !localHost('evil.example:5173') && !localHost('127.0.0.1.evil.example'));
-const req = (o) => ({ socket: { remoteAddress: '192.168.1.9' }, headers: { host: '192.168.1.4:5173', ...o } });
-assert.ok(admitted(req({ origin: 'http://192.168.1.4:5173' })) && !admitted(req({ origin: 'https://evil.example' })) && !admitted(req({ origin: 'null' })) && !admitted(req({ host: 'evil.example' })));
+const cards = { en0: [{ address: '192.168.1.4' }], utun4: [{ address: '10.8.0.2' }], 'Tailscale': [{ address: 'fd80::7' }], lo0: [{ address: '127.0.0.1' }] };
+assert.ok(byHome('::ffff:192.168.1.4', cards) && byHome('127.0.0.1', cards) && !byHome('10.8.0.2', cards) && !byHome('fd80::7', cards) && !byHome(undefined, cards), 'a private network over the internet is not the home');
+const req = (o) => ({ socket: { remoteAddress: '192.168.1.9', localAddress: '192.168.1.4' }, headers: { host: '192.168.1.4:5173', ...o } });
+assert.ok(admitted(req({ origin: 'http://192.168.1.4:5173' }), cards) && !admitted(req({ origin: 'https://evil.example' }), cards) && !admitted(req({ origin: 'null' }), cards) && !admitted(req({ host: 'evil.example' }), cards));
 assert.ok(onlineHere('localhost') && onlineHere('192.168.1.4') && !onlineHere('irtifa.example') && !onlineHere('10.evil.example') && !onlineHere('100.64.0.9'));
 
 const server = http.createServer((q, r) => { if (!online.handle(q, r)) r.writeHead(404).end(); });
@@ -41,6 +43,26 @@ await until(() => a.link === 'on' && b.link === 'on', 'back'); assert.equal(a.sl
 got.length = 0; a.send(state(14)); await until(() => got.length === 1, 'places go on');
 
 await assert.rejects(createClient({ url, WebSocket }).enter({ room: 'x'.repeat(22), name: '', aircraft: 'f16', mode: 'ghost' }), { why: 'gone' });
+
+// ---- a try to come back that nobody answers is given up and made again; the server is started again under a flight
+const { createServer } = await import('node:net'); const { connect } = await import('node:net');
+let dead = false; const pipes = new Set();
+const mid = createServer((near) => { pipes.add(near); near.on('error', () => {}); if (dead) return; const far = connect(server.address().port, '127.0.0.1'); far.on('error', () => {}); near.pipe(far).pipe(near); near.on('close', () => { pipes.delete(near); far.destroy(); }); });
+mid.listen(0, '127.0.0.1'); await once(mid, 'listening');
+const c = createClient({ url: `ws://127.0.0.1:${mid.address().port}/online`, WebSocket, answerMs: 300 });
+const cw = await c.enter({ create: { map: 'ist', night: true, spawn: 'x' }, name: 'Ece', aircraft: 'f16', mode: 'unarmed', token: null });
+dead = true; for (const s of pipes) s.destroy();
+await until(() => c.link === 'off', 'off'); await new Promise((r) => setTimeout(r, 900));
+c.setMode('ghost'); assert.equal(c.players[0].mode, 'ghost', 'chosen while the line is away');
+dead = false; await until(() => c.link === 'on', 'a silent line is not waited for'); assert.equal(c.players.find((p) => p.slot === c.slot).mode, 'ghost');
+online.rooms.forget(cw.room); for (const s of pipes) s.destroy();
+await until(() => c.link === 'off', 'off again'); await until(() => c.link === 'on', 'the room is there again'); assert.equal(c.room, cw.room);
+c.leave(); mid.close();
+
+// ---- what would have ended the server ends one line at most
+const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: 1, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
+assert.equal(JSON.parse((await once(bad, 'message'))[0]).why, 'gone'); bad.close();
+
 const evil = new WebSocket(url, { origin: 'https://evil.example' }); const [err] = await once(evil, 'error'); assert.match(err.message, /403/);
 b.leave(); await until(() => a.players.length === 1, 'b left');
 a.leave(); assert.equal(a.link, 'over');

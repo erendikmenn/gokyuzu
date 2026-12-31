@@ -9,16 +9,16 @@
 import { VERSION, STATE, STATES, PING, RECORD, HOLD_MS, writeState, readState } from './protocol.js';
 
 const KEY = 'gokyuzu.online';
-const RETRY = [300, 700, 1500, 3000, 5000], GIVE_UP_MS = 300000, ANSWER_MS = 8000, SILENT_PINGS = 4, OWED = 4 * RECORD;
+const RETRY = [300, 700, 1500, 3000, 5000], TRIES = 64, ANSWER_MS = 8000, SILENT_PINGS = 4, OWED = 4 * RECORD;
 /** What a page loaded again needs to take its own place back (this tab only). */
 export function lastEntry(room) { try { const e = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return e && e.room === room ? e : null; } catch { return null; } }
 const remember = (e) => { try { if (e) sessionStorage.setItem(KEY, JSON.stringify(e)); else sessionStorage.removeItem(KEY); } catch { /* no storage: a reload enters as somebody new */ } };
 
 export const fail = (why) => Object.assign(new Error(`online: ${why}`), { why });
 
-export function createClient({ url, WebSocket: Socket = globalThis.WebSocket }) {
+export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, answerMs = ANSWER_MS }) {
   const handlers = {}, out = new Uint8Array(1 + RECORD), view = new DataView(out.buffer), ping = new DataView(new ArrayBuffer(5));
-  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, unanswered = 0;
+  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, late = 0, unanswered = 0;
   const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
 
   const client = {
@@ -39,24 +39,31 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket }) 
       out[0] = STATE; writeState(view, 1, s); ws.send(out); client.bytes.out += out.length;
       return true;
     },
-    setMode(mode) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'mode', mode })); },
+    setMode(mode) {
+      if (client.link === 'on') { ws.send(JSON.stringify({ type: 'mode', mode })); return; }
+      if (client.link !== 'off') return;
+      me.mode = mode;                                 // (the line is away: told with the next entry)
+      client.players = client.players.map((p) => (p.slot === client.slot ? { ...p, mode } : p)); say('players', client.players);
+    },
     leave() {
-      remember(null);
+      if (client.room) remember(null);               // (never let in: the place kept for this tab is still its own)
       if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'leave' })); }
       end('left');
     },
   };
   function hello() {
-    const { room, create, name, aircraft, mode, token } = me;
-    ws.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token } : { create }), name, aircraft, mode }));
+    const { room, create, name, aircraft, mode, token, reopen } = me;
+    ws.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
-  function end(why) { clearTimeout(timer); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
+  function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
   function connect() {
     let s;
     try { s = ws = new Socket(url); } catch { waiting?.(fail('silent')); return; }
     s.binaryType = 'arraybuffer';
     unanswered = 0;
+    // (every try has its time: a socket that opens into a dead line would be waited for without end)
+    clearTimeout(late); late = setTimeout(() => { if (ws === s && client.link !== 'on') { s.onclose({ code: 1006 }); s.close(); } }, answerMs);
     s.onopen = () => { if (ws === s) hello(); };
     s.onmessage = (e) => {
       if (ws !== s) return;
@@ -79,14 +86,15 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket }) 
     s.onerror = () => {};
   }
   function again() {
-    if (performance.now() - downAt > GIVE_UP_MS) { end('lost'); return; }
+    if (tries >= TRIES) { end('lost'); return; }        // (five minutes awake: a laptop's sleep does not count)
     clearTimeout(timer);
     timer = setTimeout(connect, RETRY[Math.min(tries++, RETRY.length - 1)]);
   }
   function text(m) {
     if (m.type === 'welcome') {
       Object.assign(client, { room: m.room, slot: m.slot, players: m.players });
-      me = { ...me, room: m.room, token: m.token, create: undefined };
+      clearTimeout(late); tries = 0;
+      me = { ...me, room: m.room, token: m.token, create: undefined, reopen: { map: m.map, night: m.night, spawn: m.spawn } };
       remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft });
       setLink('on'); waiting?.(m); say('players', m.players);
     } else if (m.type === 'players') {

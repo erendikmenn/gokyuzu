@@ -5,6 +5,7 @@
 //   rooms = createRooms({ now })            now() in ms, monotonic
 //   link = rooms.open({ ip, send(data), close(code), waiting() })      link.message(data, isBinary)  link.closed()
 //   rooms.tick()                            60 times a second: passes on what came in, lets places and rooms run out
+//   rooms.forget(id)                        as if this server had been started again (tests)
 //   rooms.info(id)                          what an invitation shows before its room is entered, or null
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { cleanName } from '../../src/net/names.js';
@@ -13,6 +14,7 @@ import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, STA
 export const LIMITS = {
   rooms: 100, roomsPerIp: 10, roomsPerIpMs: 600000,   // rooms at once; made from one address in ten minutes
   statesPerSec: 40, stateBurst: 40, textsPerSec: 2, textBurst: 12, strikes: 300,   // (a connection that goes on over its limits is closed)
+  strikeFade: 1,                    // strikes forgotten in a second: a line that stalls now and then is no flood
   textBytes: 1024, emptyMs: 300000, modeMs: 3000,
   perTick: 4,                       // records of one player passed on in one go
   waiting: 64 * 1024,               // bytes a slow line may owe before places are left out
@@ -49,9 +51,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
   }
 
   function open(conn) {
-    let room = null, me = null, strikes = 0;
+    let room = null, me = null, strikes = 0, struckAt = now();
     const stateOk = bucket(L.statesPerSec, L.stateBurst, now), textOk = bucket(L.textsPerSec, L.textBurst, now);
-    const strike = () => { if (++strikes === L.strikes) conn.close(1008); };
+    const strike = () => { const t = now(); strikes = Math.max(0, strikes - (t - struckAt) * L.strikeFade / 1000) + 1; struckAt = t; if (strikes >= L.strikes) conn.close(1008); };
     const no = (why) => conn.send(JSON.stringify({ type: 'no', why }));
 
     function enter(m) {
@@ -61,16 +63,16 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
       if (!name.ok) return no(`name-${name.reason}`);
       if (!AIRCRAFT.includes(m.aircraft) || !MODES.includes(m.mode)) return no('bad');
       let target;
-      if (m.create) {
-        const c = m.create;
-        if (typeof c !== 'object' || !ROOM_MAPS.includes(c.map) || !SPAWN.test(c.spawn)) return no('bad');
+      const known = typeof m.room === 'string' && ROOM_RE.test(m.room);
+      if (known) target = rooms.get(m.room);
+      // (reopen: a player who was in a room that this server has lost, by a restart, brings it back under its old name)
+      const c = m.create || (known && !target && m.reopen);
+      if (c) {
+        if (typeof c !== 'object' || !ROOM_MAPS.includes(c.map) || typeof c.spawn !== 'string' || !SPAWN.test(c.spawn)) return no('bad');
         if (!mayMake(conn.ip)) return no('busy');
-        target = { id: newId(), map: c.map, night: c.night === true, spawn: c.spawn, places: Array(MAX_PLAYERS).fill(null), emptyAt: now() };
+        target = { id: m.create ? newId() : m.room, map: c.map, night: c.night === true, spawn: c.spawn, places: Array(MAX_PLAYERS).fill(null), emptyAt: now() };
         rooms.set(target.id, target);
-      } else {
-        target = ROOM_RE.test(m.room) ? rooms.get(m.room) : null;
-        if (!target) return no('gone');
-      }
+      } else if (!target) return no('gone');
       let place = target.places.find((p) => p && typeof m.token === 'string' && same(m.token, p.token));
       if (place) { const old = place.conn; place.conn = null; old?.close(4001); place.last = null; }        // (the same player again: the older line is dead or another tab)
       else {
@@ -81,8 +83,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
       Object.assign(place, { name: name.name || `Pilot ${place.slot + 1}`, aircraft: m.aircraft, mode: m.mode, modeAt: now(), conn, pending: [], leftAt: 0 });
       room = target; me = place;
       conn.send(JSON.stringify({ type: 'welcome', room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room) }));
-      const known = room.places.filter((p) => p && p !== me && p.last).map((p) => p.last);
-      if (known.length) conn.send(packet(known));
+      const seen = room.places.filter((p) => p && p !== me && p.last).map((p) => p.last);
+      if (seen.length) conn.send(packet(seen));
       everyone(room);
     }
 
@@ -103,7 +105,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
     }
 
     return {
+      get inside() { return !!me; },
       message(data, binary) {
+        if (me && me.conn !== conn) return;                      // (the player went on over a newer line: this one has no say any more)
         if (binary) {
           if (data[0] === STATE) return state(data);
           if (data[0] === PING && data.length === 5 && textOk()) return conn.send(Uint8Array.from(data));
@@ -159,5 +163,5 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
     const room = ROOM_RE.test(id) && rooms.get(id);
     return !room ? null : { map: room.map, night: room.night, spawn: room.spawn, free: room.places.filter((p) => !p).length, players: listOf(room).map(({ name, aircraft, mode }) => ({ name, aircraft, mode })) };
   }
-  return { open, tick, info, get size() { return rooms.size; } };
+  return { open, tick, info, forget: (id) => rooms.delete(id), get size() { return rooms.size; } };
 }
