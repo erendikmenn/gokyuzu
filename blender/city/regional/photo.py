@@ -16,6 +16,8 @@ CACHE = os.path.join(REPO, 'data', 'world', 'cache', 'polyhaven')
 FILES = {
     'clay_roof_tiles_02_diff_1k.jpg': '227a062b38b170e02c27eaa513dae45dc8bc893a62cbd8d0c08e2c32b381fc25',
     'clay_roof_tiles_02_disp_1k.jpg': '9db154c7a9876a8572c19be25834632549928daff01c84e017302c9d656614b6',
+    'grey_roof_01_diff_1k.jpg': 'd988fc8e8dcf3d817d15d84e1cb1d9131095184c74c5f7b18b6491103489c2bd',
+    'grey_roof_01_disp_1k.jpg': '9eb7c4fb80161a8bff295b834f5e81ca6c2f9645bb0e27d33726927355a66fc8',
     'yellow_plaster_diff_1k.jpg': '5e67931012314b632569864200881850b67337360059f995e487f94f594c9353',
     'yellow_plaster_disp_1k.jpg': 'd4fff02344548f2a474b4ebcb952b582f4fd408a6fead0fb6ad35f5761102b1d',
 }
@@ -85,4 +87,17 @@ def tiles(name):
     m.color = K._mul_color(nt, aged, K._math(nt, 'MULTIPLY', relief, K._math(nt, 'MULTIPLY_ADD', age, 0.7, 0.72)))
     m.height = grey(nt, picture(nt, 'clay_roof_tiles_02_disp_1k.jpg', 2.5, colour=False))
     m.bump_strength, m.bump_distance = 0.8, 0.045
+    return m.finish()
+
+
+def slates(name):
+    """Small grey roof slates, lifted to a middle grey: slate blue or the brown of clay tiles come from the tint."""
+    m = Mat(name, tint=1.0, rough=0.72)
+    nt = m.nt
+    age = pnoise(nt, scale=0.6, detail=3, rough=0.5, seed=35)
+    f = K._math(nt, 'MULTIPLY_ADD', grey(nt, picture(nt, 'grey_roof_01_diff_1k.jpg', 2.5)), 1.1, 0.13)
+    f = K._math(nt, 'MULTIPLY', f, K._math(nt, 'MULTIPLY_ADD', age, 0.6, 0.75))
+    m.color = K._mul_color(nt, (1.0, 1.0, 1.0), f)
+    m.height = grey(nt, picture(nt, 'grey_roof_01_disp_1k.jpg', 2.5, colour=False))
+    m.bump_strength, m.bump_distance = 0.7, 0.03
     return m.finish()

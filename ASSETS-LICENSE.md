@@ -102,7 +102,8 @@ use these photographs of [Poly Haven](https://polyhaven.com/license), which are 
 attribution required). They may be reused under CC0 whatever this file says about the finished cells:
 
 - roof tiles of `italy_coppi`: [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02), Amal Kumar;
-- brightness and relief of the plaster walls: [Yellow Plaster](https://polyhaven.com/a/yellow_plaster), Rob Tuytel.
+- brightness and relief of the plaster walls: [Yellow Plaster](https://polyhaven.com/a/yellow_plaster), Rob Tuytel;
+- roof slates of `uk_slate`: [Grey Roof 01](https://polyhaven.com/a/grey_roof_01), Rob Tuytel.
 
 ## Display-team liveries
 
