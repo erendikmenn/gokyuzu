@@ -611,7 +611,8 @@ export function f22Icaws(dir, { fuelLowFrac = 0.12, recovery = 1134, burn = 11.3
       s.eng.forEach((e, i) => { const out = e.n1 < 0.55; if (air || !out) engine[i]?.update(io, out); });
       const home = bingoFuel(s, S, recovery, burn);
       if (air || !home) bingo.update(io, home);
-      const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag, again: true }); };
+      // (word: this tone is all the aircraft has for the light, so with the chimes off it follows the setting of the voices: alert-prefs.js)
+      const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag, again: true, word: tag }); };
       caution('fuelLow', s.fuelKg > 0 && s.fuelFrac < fuelLowFrac, 'icaw:fuel_low');
       // failures: engine fire / hydraulic low → ICAWS tone (the warning tone is not recorded: the caution tone stands in)
       caution('fire', flag(s, 'fire'), 'icaw:failure');
