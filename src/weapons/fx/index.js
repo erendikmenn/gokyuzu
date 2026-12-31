@@ -61,9 +61,14 @@ export function createFx(scene, { quality = {}, camera }) {
     get active() { return trails.alive(now) || bursts.alive(now) || streaks.alive(now) || motors.lit > 0; },
     get cover() { return bursts.cover; },
     async prepare(renderer) {
-      // drawn once with nothing in it: the programs, the pictures and the buffers are on the card before the first use
+      // compiled, then drawn once with nothing in it (no pixel: empty rows have no width): programs, pictures and buffers are on the card before the first use
       const was = all.map((f) => f.pool.mesh.visible); for (const f of all) f.pool.mesh.visible = true;
-      try { if (renderer.compileAsync) await renderer.compileAsync(group, camera, scene); if (renderer.initTexture) for (const t of new Set(all.flatMap((f) => [f.pool.uniforms.tNoise, f.pool.uniforms.tLobes]))) if (t) renderer.initTexture(t.value); }
+      try { if (renderer.compileAsync) await renderer.compileAsync(group, camera, scene); if (renderer.initTexture) for (const t of new Set(all.flatMap((f) => [f.pool.uniforms.tNoise, f.pool.uniforms.tLobes]))) if (t) renderer.initTexture(t.value);
+        if (renderer.isWebGLRenderer) {
+          const alone = new THREE.Scene(), auto = renderer.autoClear, shadow = renderer.shadowMap.autoUpdate; alone.fog = scene.fog; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; alone.add(group);
+          try { renderer.render(alone, camera); } finally { scene.add(group); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadow; }
+        }
+      }
       finally { all.forEach((f, i) => { f.pool.mesh.visible = was[i]; }); }
     },
     /** For the frame behind the loading screen that draws everything once. */

@@ -40,6 +40,13 @@ for (const device of ['desktop', 'phone']) {
   const m = fx.motor(), n = fx.motor(), x0 = pool.position.x; for (let i = 0; i < 60; i++) { m.move(V(1e6, 0, 0), V(1, 0, 0)); n.move(V(1.02e6, 0, 0), V(1, 0, 0)); fx.update(DT, V(1e6 + 5000, 3000, -2e6)); }
   check('anchor: two trails 20 km apart do not move it', pool.position.x === x0);
 }
+{ // the clock begins again after ten minutes: what flew before must not come back
+  const { fx } = make('desktop'), fly = (z) => { const m = fx.motor(); for (let k = 0; k < 120; k++) { m.move(V(k * 5, 100, z), V(1, 0, 0), 1); fx.update(DT); } m.end(); };
+  run(fx, 580); fly(0); fly(50); run(fx, 8); let was = fx.time, again = false; for (let i = 0; i < 3000 && !again; i++) { fx.update(DT); again = fx.time < was; was = fx.time; }
+  const a = fx.group.children.find((m) => m.name === 'weapon-trail').geometry.attributes.aP0.data;
+  check('restart: no piece of trail is left', again && a.array.every((x) => x === 0)); fly(0); let late = 0; for (let i = 0; i < a.count; i++) if (a.array[i * a.stride + 7] > fx.time) late++;
+  check('restart: none is born later than now', late === 0, `${late}`);
+}
 { // no shader needs what Direct3D 11 stumbles over
   const { fx } = make('desktop');
   const src = fx.group.children.map((m) => m.material.vertexShader + m.material.fragmentShader).join('\n');

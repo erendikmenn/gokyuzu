@@ -106,7 +106,7 @@ export function createTrails({ slots, preset, light, wind }) {
     idle(k, now) { return !S[k].on && now - S[k].ended > P.life; },
     alive(now) { return now - last <= P.life; },
     clear() { for (const T of S) { T.on = false; T.next = 0; T.s = 0; T.ended = -1e9; } last = -1e9; pool.clear(); },
-    /** The clock begins again (nothing is in the air). */
-    rewind() { for (const T of S) T.ended = -1e9; last = -1e9; },
+    /** The clock begins again (nothing is in the air). The rows go too: left from "later" than now, they would be drawn as new. */
+    rewind() { this.clear(); },
   };
 }
