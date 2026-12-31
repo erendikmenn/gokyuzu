@@ -613,7 +613,7 @@ try {
   // The towers beside a listed church, the wall of the Kremlin at any height,
   // and brick monuments with windows.
   for(const [lat,lon,height,wall] of [[54.3499,18.6524,78,'poland_brick'],[56.9475,24.1088,90,'brick_warehouse'],[47.7979,13.046,69,'austria_ring'],[60.4524,22.2778,85,'scandinavia_brick'],
-    [55.75042,37.62273,8,'blank_brick'],[52.21933,21.01787,76,'poland_limestone'],[48.23247,16.37116,55,'brick_warehouse'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.75317,37.61524,12,'blank_brick'],[55.75376,37.61573,24,'russia_stone'],[56.4167,40.4429,22,'russia_stone'],[55.7735,37.6563,20,'brick_warehouse'],[47.4866,19.0589,20,'brick_warehouse']]) {
+    [55.75042,37.62273,8,'blank_brick'],[52.21933,21.01787,76,'poland_limestone'],[48.23247,16.37116,55,'brick_warehouse'],[55.77415,37.65499,75,'brick_warehouse'],[48.19317,16.3378,51,'brick_warehouse'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.75317,37.61524,12,'blank_brick'],[55.75376,37.61573,24,'russia_stone'],[56.4167,40.4429,22,'russia_stone'],[55.7735,37.6563,20,'brick_warehouse'],[47.4866,19.0589,20,'brick_warehouse']]) {
     const w=regionalPlace(regionAt(lat,lon),{height,cx:0,cz:0},lat,lon)?.wall;
     assert.equal(w?.name||w,wall,lat+','+lon);
   }
