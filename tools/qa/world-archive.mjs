@@ -1,7 +1,7 @@
 // Serve only byte ranges and static images from a local stage to Playwright.
 // Never run packaged HTML or game code from the archive.
 import { open } from 'node:fs/promises';
-import { build } from 'esbuild';
+import { readFile } from 'node:fs/promises';
 
 export function archiveRoute(dir = process.env.STAGE_DIR || '.cache/world-stage') {
   if (!/^\.cache\/[\w-]+$/.test(dir)) throw Error('Expected a local .cache archive directory');
@@ -11,8 +11,8 @@ export function archiveRoute(dir = process.env.STAGE_DIR || '.cache/world-stage'
     if (!pathname.startsWith(base)) return false;
     const file = pathname.slice(base.length);
     if (file === 'map-worker.js') {
-      worker ??= build({ entryPoints:['src/maps/world/cover-worker.js'], format:'iife', bundle:true,
-        minify:true, write:false }).then(r => r.outputFiles[0].contents);
+      worker ??= readFile('.world/map-worker.js').catch(async () => (await import('esbuild')).build({   // (an export for measuring has it built) entryPoints:['src/maps/world/cover-worker.js'], format:'iife', bundle:true,
+        minify:true, write:false }).then(r => r.outputFiles[0].contents));
       await route.fulfill({ body:Buffer.from(await worker), contentType:'text/javascript' });
     } else if (/^map\/[0-9a-f]{24}\.bin$/.test(file)) {
       const range = /^bytes=(\d+)-(\d+)$/.exec(route.request().headers().range);

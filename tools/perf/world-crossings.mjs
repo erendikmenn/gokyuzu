@@ -1,10 +1,17 @@
-// STAGE_DIR=.cache/world-stage node tools/perf/world-crossings.mjs
+// STAGE_DIR=.cache/world-stage node tools/perf/world-crossings.mjs [--city <lat,lon>[;<lat,lon>…]] [--profiles high,low]
+// --city: instead of the usual routes, over each city from south-west to north-east (15 km each way) at 700 m, 1× and 4×.
 // No seek during measurement. Count crossings even when a page arrives late.
 import assert from 'node:assert/strict';
 import { withWorldPage } from '../qa/world-page.mjs';
 import { archiveRoute } from '../qa/world-archive.mjs';
 
-for (const profile of ['high','low']) {
+const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
+const CITIES = arg('--city','').split(';').filter(Boolean).map(c => c.split(',').map(Number));
+const near = ([lat,lon],e,n) => ({ lat:lat+n/111.2, lon:lon+e/(111.32*Math.cos(lat*Math.PI/180)) });
+const ORIGIN = CITIES.length ? { lat:CITIES[0][0], lon:CITIES[0][1] } : { lat:36.53, lon:29.105 };
+const ROUTES = CITIES.length ? CITIES.flatMap(c => [[c.join(),1,30000],[c.join(),4,16500]]) :
+  [['lagoon',1,13500],['lagoon',2,9100],['lagoon',4,16500],['lagoon',8,6700],['lagoon',16,4450],['LTFM-KJFK',16,21000]];
+for (const profile of arg('--profiles','high,low').split(',')) {
   await withWorldPage(async page=>{
     await page.evaluate(()=>{
       window.tx=[];window.long=[];
@@ -19,25 +26,33 @@ for (const profile of ['high','low']) {
       }
       new PerformanceObserver(q=>{for(const e of q.getEntries())window.long.push([e.startTime,e.duration]);}).observe({entryTypes:['longtask']});
     });
-    const adapter = await page.evaluate(async profile=>{
+    const adapter = await page.evaluate(async ([profile,origin,city])=>{
       const { worldScene } = await import('/tools/qa/world-scene.mjs');
-      const game = window.game = await worldScene({origin:{lat:36.53,lon:29.105},altitude:1250,
-        width:1920,height:1080,powerPreference:profile==='high'?'high-performance':'low-power'});
+      const powerPreference = profile==='high'?'high-performance':'low-power';
+      // The game draws with reversed depth on Windows and on Apple's Macs; logarithmic depth has other costs.
+      let renderer;
+      if (city) {
+        const T = await import('three'), { installFloatDepthTarget } = await import('/src/core/float-depth-target.js');
+        renderer = new T.WebGLRenderer({ antialias:false, depth:false, stencil:false, reversedDepthBuffer:true, preserveDrawingBuffer:true, powerPreference });
+        installFloatDepthTarget(renderer, { samples:4 });
+      }
+      const game = window.game = await worldScene({origin,altitude:1250,renderer,width:1920,height:1080,powerPreference});
       const gl = game.renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
-      return [gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),gl.drawingBufferWidth,gl.drawingBufferHeight];
-    },profile);
+      return [gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),gl.drawingBufferWidth,gl.drawingBufferHeight,game.renderer.capabilities.reversedDepthBuffer?'reversed':'log'];
+    },[profile,ORIGIN,CITIES.length>0]);
     console.log(JSON.stringify({profile,adapter}));
-    for (const [route,rate,ms] of [['lagoon',1,13500],['lagoon',2,9100],['lagoon',4,16500],['lagoon',8,6700],['lagoon',16,4450],['LTFM-KJFK',16,21000]]) {
-      const result = await page.evaluate(async ({route,rate,ms})=>{
+    for (const [route,rate,ms] of ROUTES) {
+      const city = CITIES.find(c => c.join() === route), ends = city && [near(city,-10.6,-10.6),near(city,10.6,10.6)];
+      const result = await page.evaluate(async ({route,rate,ms,ends})=>{
         const { surveyFlight } = await import('/tools/qa/world-scene.mjs');
         const { CRUISE_RATES } = await import('/src/maps/world/leg.js');
         const { airportById } = await import('/src/maps/world/catalog.js');
         if (!CRUISE_RATES.includes(rate)) throw Error('Unavailable cruise rate');
         const local = route==='lagoon';
-        const [a,b] = local ? [{lat:36.53,lon:29.105},{lat:36.68,lon:29.12}] :
-          await Promise.all(route.split('-').map(airportById));
+        const [a,b] = ends || (local ? [{lat:36.53,lon:29.105},{lat:36.68,lon:29.12}] :
+          await Promise.all(route.split('-').map(airportById)));
         const game = window.game;
-        const fly = surveyFlight(game,a,b,local?1250:10668);
+        const fly = surveyFlight(game,a,b,ends?700:local?1250:10668);
         fly(0);
         await game.settle(s=>s.loaded && s.dem);
         const stats = ()=>({...game.floor.stats});
@@ -72,7 +87,7 @@ for (const profile of ['high','low']) {
         const count=(start,end)=>pages.slice(start,end).filter(c=>c.x>=0).length;
         const slots=[count(0,27),count(27,31),count(31,40)];
         return {slots,centerMisses:samples.filter(x=>x.centerMiss).length,hitches, long:window.long.filter(x=>x[0]>start),maxUploadMs:Math.max(0,...window.tx.filter(x=>x[0]>start).map(x=>x[3])),all:summary(frames),boundary:summary(boundary),samples,ready,degraded,coarserPct:+(low*100/frames.length).toFixed(1),after:stats()};
-      },{route,rate,ms});
+      },{route,rate,ms,ends});
       console.log(JSON.stringify({profile,route,rate,...result}));
       assert.ok(result.samples.length>0);
       const [base,atlas,survey]=result.slots;
