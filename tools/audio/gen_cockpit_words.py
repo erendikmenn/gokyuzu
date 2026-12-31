@@ -1,4 +1,4 @@
-"""The fighters' spoken warnings → src/audio/voices/<aircraft>/*.mp3 and src/audio/voices/index.js (they are in git, not in assets/).
+"""The spoken warnings of the fighters, the 737 and the UH-60 → src/audio/voices/<aircraft>/*.mp3 and src/audio/voices/index.js (they are in git, not in assets/).
 
 F-16 (and what borrows its words): a voice made from a description with ElevenLabs Voice Design; nobody's voice was copied. F-22 / KAAN: the stock
 voice they had. 737 and UH-60: the stock voices they had, the takes a model that listens picked: the 737's

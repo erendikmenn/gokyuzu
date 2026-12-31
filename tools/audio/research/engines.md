@@ -43,7 +43,7 @@ A film was left out when its rotor turned at the wrong rate for its caption (a U
 One listener, a model that takes audio as input, heard the recording and then the sound before and the sound after in random order, not told which was
 which. Likeness and realism out of 10. The same pair differs by about a point between rounds, so half points mean nothing.
 
-| | before | after | kept |
+| | before | after | nearer |
 |---|---|---|---|
 | F-16 passing / idling / cockpit | 6.3 / 4 / 2 | 7.8 / 9 / 8.3 | after |
 | F-22 passing / idling / cockpit | 7 / 4 / 1.3 | 6.8 / 8 / 9 | after; passing: before with full power, after with the burner |
@@ -85,10 +85,10 @@ The same listener, the same way. Next to a recording:
 | 737 ground proximity words, P-8A film | 50 … 10: the new takes 7.5, the old ones 6. "Five hundred, approaching minimums": it took the old ones for the recording |
 | A320 callouts, two A319 cockpit films on Commons | 7-8; "hundred above, minimum" were taken for the recording. Unchanged |
 | A320 autopilot disconnect, the same film; 737 configuration horn, P-8A film | 8 and 8.5. Unchanged |
-| Near thunder, [616992](https://freesound.org/s/616992/), [567945](https://freesound.org/s/567945/), [717907](https://freesound.org/s/717907/) | 4-5.5 before, 7-9 after (closer, brighter, single echoes); once the new one was taken for the recording |
+| Near thunder, [616992](https://freesound.org/s/616992/), [567945](https://freesound.org/s/567945/), [717907](https://freesound.org/s/717907/) (all CC0) | 4-5.5 before, 7-9 after (closer, brighter, single echoes); once the new one was taken for the recording |
 
 Without a recording, judged from memory only, so these say what sounds right and not what is proven: the 737's stick shaker (9 of 10, before 4-5), clacker
-(7.5, before 5.5) and fire bell (8, before 6; it then struck 20 times a second, now 15), the F-4's pedal shaker (7, before 5) and snow on the canopy (6, before 4) were redrawn. What can be measured is FlightGear's 737-800YV (GPL-2.0, of
+(7.5, before 5.5) and fire bell (8, before 6; that take struck 20 times a second, the one in the game 15), the F-4's pedal shaker (7, before 5) and snow on the canopy (6, before 4) were redrawn. What can be measured is FlightGear's 737-800YV (GPL-2.0, of
 unstated origin; its bell, clacker and shaker were only measured, the autopilot-disconnect wailer is the one sound taken from it): the bell strikes about 15 times a second (the game: 15), the clacker 8.2 (8.5), the shaker about 19. The game's
 shaker turns 26 times a second, as the one of a Dash 8 in an NTSB sound study does (25.4-27). The chimes of the Airbuses,
 the F-22's and F-35's tones, the F-4's angle-of-attack tones, the altitude alert, the wailer, rain and far thunder were kept (7-9).
@@ -98,7 +98,7 @@ others got 7-8. Unchanged. The tower's sentences got 7-8, their joins 6-8.
 
 ## 5. What is still missing
 
-What the listener asked for and the game does not have, checked against the code. 
+What the listener asked for and the game does not have, checked against the code.
 
 | | Missing | Needs first |
 |---|---|---|

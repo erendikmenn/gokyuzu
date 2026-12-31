@@ -267,8 +267,8 @@ and the pipelines were written with AI coding assistants; the commits say so.
 - **Sounds:** most sounds (engines, rotor, wind, systems, chimes, warning tones) are synthesised by the project's own
   scripts in `tools/audio/`. Some voices and sound effects were generated with ElevenLabs (grant plan); no real
   person's voice was cloned. The autopilot-disconnect sounds are derived from the FlightGear A320-family and
-  737-800YV aircraft (GPL-2.0, see `tools/audio/third_party/`). Real cockpit recordings were used only to measure
-  levels and spectra; none of their audio is in the game.
+  737-800YV aircraft (GPL-2.0, see `tools/audio/third_party/`). Real recordings were used only to measure and to
+  compare; none of their audio is in the game.
 - **Aircraft drawings:** Airbus airport-planning documents; an F-16 three-view by Marek Cel (CC0); a U.S. Air Force
   F-22 three-view (public domain). Reference photos are listed in `blender/**/ref/SOURCES*` and not redistributed.
 
