@@ -10,6 +10,7 @@
 import { readStreak, writeStreak, recordDay, recordLanding, pickedBadge, bucket } from './streak.js';
 import { istanbulDay } from '../missions/util.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
 
 const KIND = { mission: 'm', landing: 'l', air: 'a', ffc: 'c' };
 
@@ -60,5 +61,5 @@ export function applyAccent(s = null) {
 export function streakLine(r) {
   if (!r || !r.newDay) return '';
   const b = r.unlocked && r.unlocked[r.unlocked.length - 1];
-  return `🔥 ${r.current} günlük seri${r.current > 1 ? '!' : ': yarın da uç, 2 gün olsun'}${b ? ` · Yeni rozet: ${b.title}` : ''}`;
+  return $t`🔥 ${r.current} günlük seri${r.current > 1 ? '!' : $t(': yarın da uç, 2 gün olsun')}${b ? $t` · Yeni rozet: ${b.title}` : ''}`;
 }

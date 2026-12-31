@@ -6,9 +6,10 @@ import { keySet } from '../ui/tutorial-keys.js';
 import { el, fmtDec, fmtInt, KT } from '../ui/util.js';
 
 import { PUSH, taxiKey } from './guidance.js';
+import { $t, tr } from '../i18n/index.js';
 
 export const SERVICE_KEY='F7';
-const towLabels={taxi:'Taksi hattı',link:'Apron çıkışı',apronTurn:'Apron dönüşü'};
+const towLabels={taxi:$t('Taksi hattı'),link:$t('Apron çıkışı'),apronTurn:$t('Apron dönüşü')};
 const jobs=new Set(['connect','unload','empty','load','loaded']);
 
 const CSS = `
@@ -234,9 +235,9 @@ function towKey(c, width, heading) {
   c.font='bold 30px system-ui';
   c.fillStyle=amber;
   c.fillRect(108,27,42,10);
-  c.fillText('Geri itme',161,42);
+  c.fillText($t('Geri itme'),161,42);
   c.fillStyle=clearedInk;
-  c.fillText('Çıkış',451,42);
+  c.fillText($t('Çıkış'),451,42);
   c.translate(409,32);
   c.rotate(heading*Math.PI/180);
   c.beginPath(); c.moveTo(0,19); c.lineTo(0,-19);
@@ -393,7 +394,7 @@ function chart(apt, stop, canvas, world) {
     const compassY=path ? towKeyHeight/2 : 24;
     top.fillStyle='#c7deef';top.font='bold 27px system-ui';
     top.save();top.translate(22,compassY);top.rotate(north);top.fillText('↑',-8,9);top.restore();
-    top.fillText('K',39,compassY+9);
+    top.fillText($t('K', 'north'),39,compassY+9);
   };
 }
 
@@ -401,8 +402,8 @@ const serviceReady = f => f.parkingBrake && f.engines.every(e => e.out && e.n1 <
 
 function transferHint(target, fuel, bags) {
   const left = Math.round(target) - Math.round(fuel);
-  const state = fuel >= target ? 'İkmal tamam' : (left ? fmtInt(left)+' kg' : '1 kg’dan az') + ' kaldı';
-  return 'Hortum bağlı · ' + state + (bags ? ' · Sırada bagaj yükleme' : '');
+  const state = fuel >= target ? $t('İkmal tamam') : $t`${left ? fmtInt(left)+' kg' : $t('1 kg’dan az')} kaldı`;
+  return $t`Hortum bağlı · ${state}${bags ? $t(' · Sırada bagaj yükleme') : ''}`;
 }
 
 // Use the actual service positions. A missing optional model or a change
@@ -410,18 +411,18 @@ function transferHint(target, fuel, bags) {
 export function serviceHold(t, f) {
   const phase = t.phase;
   if (!['parked','connect','unload','empty','refuel','load','loaded','push','start'].includes(phase)) return '';
-  if (!f.parkingBrake) return 'Park frenini çek.';
-  if (phase === 'parked') return t.guide.ready ? '' : 'Park çizgisinde dur. Gazı kes ve ters itkiyi kapat.';
-  if (!serviceReady(f)) return 'Motorları kapat. Her iki N1 değeri de %5 veya altına inmeli.';
+  if (!f.parkingBrake) return $t('Park frenini çek.');
+  if (phase === 'parked') return t.guide.ready ? '' : $t('Park çizgisinde dur. Gazı kes ve ters itkiyi kapat.');
+  if (!serviceReady(f)) return $t('Motorları kapat. Her iki N1 değeri de %5 veya altına inmeli.');
   if (phase === 'push' || phase === 'start') {
     const doors = f.visual?.doors;
-    if (t.dock || t.carts || t.tanker || doors?.['1L'] || doors?.AFT) return 'Kapıların kapanmasını ve araçların ayrılmasını bekle.';
-    if (phase === 'push' && t.tug !== 1) return 'Çekicinin bağlanmasını bekle.';
-    if (phase === 'start' && t.tug) return 'Çekicinin ayrılmasını bekle.';
+    if (t.dock || t.carts || t.tanker || doors?.['1L'] || doors?.AFT) return $t('Kapıların kapanmasını ve araçların ayrılmasını bekle.');
+    if (phase === 'push' && t.tug !== 1) return $t('Çekicinin bağlanmasını bekle.');
+    if (phase === 'start' && t.tug) return $t('Çekicinin ayrılmasını bekle.');
   }
   if (['unload','empty','load','loaded'].includes(phase)) {
-    if (t.tanker) return 'Tankerin ayrılmasını bekle.';
-    if (t.dock !== 1 || t.carts !== 1) return 'Araçların yanaşmasını bekle.';
+    if (t.tanker) return $t('Tankerin ayrılmasını bekle.');
+    if (t.dock !== 1 || t.carts !== 1) return $t('Araçların yanaşmasını bekle.');
   }
   return '';
 }
@@ -434,11 +435,11 @@ export function canEndAtGate(t, f) {
 // baggage belt are independent, and only some aircraft report door positions.
 function connections(t, f, kind) {
   const attached = t.access === 'bridge' || t.access === 'stairs';
-  const access = t.access === 'missing' ? 'Yolcu bağlantısı yok' : kind + (attached ? ' bağlandı' : ' yanaşıyor');
+  const access = t.access === 'missing' ? $t('Yolcu bağlantısı yok') : kind + (attached ? $t(' bağlandı') : $t(' yanaşıyor'));
   const doors = f.visual?.doors;
   if (!doors || typeof doors !== 'object') return access;
-  const state = open => !open ? 'kapalı' : t.phase === 'docking' ? 'açılıyor' : 'açık';
-  return access+' · 1L kapısı '+state(attached && doors['1L'])+' · Bagaj kapağı '+state(doors.AFT);
+  const state = open => !open ? $t('kapalı', 'door') : t.phase === 'docking' ? $t('açılıyor') : $t('açık', 'door');
+  return $t`${access} · 1L kapısı ${state(attached && doors['1L'])} · Bagaj kapağı ${state(doors.AFT)}`;
 }
 
 export function createGroundPanel(hud, act, world, callBlocked = () => '', controls = () => keySet('kb')) {
@@ -460,7 +461,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     });
     return b;
   }
-  const call = button(root, 'call', 'Yer hizmetleri');
+  const call = button(root, 'call', $t('Yer hizmetleri'));
   const rejoin=button(root,'rejoin','','rejoin');
   rejoin.hidden=true;
   function serviceKey(target,show) {
@@ -470,7 +471,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   }
   function returnToRunway(id) {
     rejoin.hidden=!id;
-    if(id)write(rejoin,'Pist '+id+' · Otomatik taksiye dön');
+    if(id)write(rejoin,$t`Pist ${id} · Otomatik taksiye dön`);
     serviceKey(rejoin,!!id && controls().kb);
   }
   const callKey = el('span', '', call, ' · F8');
@@ -507,19 +508,19 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
   const direction = button(card, 'direction', '', 'watch');
   const strip=createATCStrip(card,act);
   const primary = button(card, 'next', '', 'primary');
-  const end = button(card, 'end', 'Uçuşu bitir', 'watch');
+  const end = button(card, 'end', $t('Uçuşu bitir'), 'watch');
   const itinerary=el('p','status',card);
-  const cameraAction = 'Hizmet kamerasını aç';
+  const cameraAction = $t('Hizmet kamerasını aç');
   const watch = button(card,'watch',cameraAction,'watch');
   watch.setAttribute('aria-pressed','false');
   const foot = el('footer', '', card);
-  const alt = button(foot, 'skip', 'Hizmeti atla'), close = button(foot, 'cancel', 'İptal');
+  const alt = button(foot, 'skip', $t('Hizmeti atla')), close = button(foot, 'cancel', $t('İptal'));
   const shortcuts = el('div','shortcuts',card);
   const hide = el('span','',shortcuts), pause = el('span','',shortcuts);
   el('kbd','',hide,'F8');
-  hide.append(' Paneli gizle');
+  hide.append($t(' Paneli gizle'));
   el('kbd','',pause,keySet('kb').label('pause'));
-  pause.append(' Duraklat');
+  pause.append($t(' Duraklat'));
   let draw = null, field, airport, bridge, route, last = '';
   let trip, liveData, liveSpeed, refueled, sampledFuel;
   function reset(visible) {
@@ -554,8 +555,8 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
         const target = t.phase === 'refuel' ? ' / ' + fmtInt(t.fuelTarget) + ' kg' : '';
         if (fuel.parentNode!==data) data.replaceChildren(fuel,mass);
         sampledFuel = f.fuel;
-        write(fuel, 'Yakıt ' + fmtInt(sampledFuel) + ' kg' + target);
-        write(mass, ' Toplam ' + fmtInt(f.mass) + ' kg');
+        write(fuel, $t`Yakıt ${fmtInt(sampledFuel)} kg${target}`);
+        write(mass, $t(' Toplam ') + fmtInt(f.mass) + ' kg');
         if (t.phase==='refuel' && t.tanker===1 && serviceReady(f))
           write(hint, transferHint(t.fuelTarget, sampledFuel, t.count));
       }
@@ -575,20 +576,20 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     card.scrollTop=0;
     field = apt; airport = apt.meta.icao; bridge = !!cab; route = destination;
     refueled = false;
-    write(stand,airport+' · '+(apt.gate?.label || ((bridge?'KAPI ':'PARK ')+stop.ref)));
+    write(stand,airport+' · '+(tr(apt.gate?.label) || ((bridge?$t('KAPI '):$t('PARK '))+stop.ref)));
     last = '';
   }
   function update(t, f) {
     const g = t.guide, taxi = t.phase === 'taxi', s = t.stop;
     const key = taxiKey(f), keys = controls();
     const brake = keys.kb ? 'B' : keys.label('brake');
-    const steer = keys.touch ? 'Çubukla' : keys.label('yaw')+' ile';
-    const idle = keys.touch ? 'Gazı IDLE’a çek' : keys.label('thrDown')+' ile gazı kes';
-    const stow = keys.touch ? 'Gazı IDLE’a getir.' : keys.label('reverser')+' ile ters itkiyi kapat.';
-    const power = key === 3 ? (keys.kb ? '3 ile hareket et, sonra 2 ile gazı azalt.' : '%30 gazla başla, sonra %20’ye in.') :
-      (keys.kb ? '2 ile %20 gaz ver.' : '%20 gaz ver.');
-    const kind = t.access === 'stairs' ? 'Merdiven' : t.access === 'bridge' || bridge ? 'Köprü' : 'Merdiven';
-    const bags = t.bags + ' / ' + t.count + ' bagaj';
+    const steer = keys.touch ? $t('Çubukla') : $t`${keys.label('yaw')} ile`;
+    const idle = keys.touch ? $t('Gazı IDLE’a çek') : $t`${keys.label('thrDown')} ile gazı kes`;
+    const stow = keys.touch ? $t('Gazı IDLE’a getir.') : $t`${keys.label('reverser')} ile ters itkiyi kapat.`;
+    const power = key === 3 ? (keys.kb ? $t('3 ile hareket et, sonra 2 ile gazı azalt.') : $t('%30 gazla başla, sonra %20’ye in.')) :
+      (keys.kb ? $t('2 ile %20 gaz ver.') : $t('%20 gaz ver.'));
+    const kind = t.access === 'stairs' ? $t('Merdiven') : t.access === 'bridge' || bridge ? $t('Köprü') : $t('Merdiven');
+    const bags = $t`${t.bags} / ${t.count} bagaj`;
     const taking = t.fuelTarget > f.fuel;
     let label, line, step, note = '', action = '', op = 'next';
     let extra = '', other = 'skip', status = '';
@@ -598,25 +599,25 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     const stripEnd=t.leg?.strip || (t.leg?.phase==='vacate' ? t.lane.end : t.departure);
     const runway=stripEnd?.ident;
     const entry=t.lane?.intersection;
-    const remainingRun=entry ? entry.name+' · '+fmtInt(entry.usable)+' m kullanılabilir' : '';
+    const remainingRun=entry ? $t`${entry.name} · ${fmtInt(entry.usable)} m kullanılabilir` : '';
     const course=Number.isFinite(stripEnd?.course) ? bearing({x:stripEnd.x,z:stripEnd.z,h:stripEnd.course*180/Math.PI}) : '';
     const short=t.leg?.short?.ident;
     const approved=!!t.atc?.cleared;
-    const stopAt=short ? short+' önünde durur.' : 'pist dışında durur.';
+    const stopAt=short ? $t`${short} önünde durur.` : $t('pist dışında durur.');
     liveSpeed = taxi || moving;
-    if (!liveSpeed) write(flag, f.parkingBrake ? 'PARK' : t.phase === 'towing' ? 'ÇEKİCİ' : 'FREN AÇIK');
+    if (!liveSpeed) write(flag, f.parkingBrake ? $t('PARK') : t.phase === 'towing' ? $t('ÇEKİCİ') : $t('FREN AÇIK'));
     const departurePhase=['push','towing','unhook','start','starting','route'].includes(t.phase);
     const departure=!t.aborting && t.path && departurePhase;
-    const exit=departure ? (towLabels[t.path.kind] ?? 'Düz çıkış')+
+    const exit=departure ? (towLabels[t.path.kind] ?? $t('Düz çıkış'))+
       ' · '+bearing(t.path.exit) : '';
     // The driver measures to the next full stop. That can be a crossing
     // well before the assigned runway or the stand.
-    let limit=runway ? runway+' önü' : 'Park '+s.ref;
-    if (short) limit=short+' önü';
-    else if (t.leg?.phase==='cross' || t.leg?.phase==='vacate') limit='Pist çıkışı';
-    else if (t.driver?.lineUp || t.phase==='lineUp') limit='Hizalanma';
+    let limit=runway ? $t`${runway} önü` : $t`Park ${s.ref}`;
+    if (short) limit=$t`${short} önü`;
+    else if (t.leg?.phase==='cross' || t.leg?.phase==='vacate') limit=$t('Pist çıkışı');
+    else if (t.driver?.lineUp || t.phase==='lineUp') limit=$t('Hizalanma');
     direction.hidden=t.phase!=='push' || !t.alternate;
-    if(!direction.hidden)write(direction,'Yönü değiştir · '+bearing(t.alternate.exit));
+    if(!direction.hidden)write(direction,$t`Yönü değiştir · ${bearing(t.alternate.exit)}`);
     const manual=t.manualGuide;
     const toHold=manual && manual.leg.goal<manual.lane.length;
     const nearStand = g.distance < 60 && !toHold;
@@ -639,9 +640,9 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       if (!draw) draw = chart(field, s, canvas, world);
       const lane=t.lane || manual?.lane;
       const cleared=approved || !!manual || (t.driver && !t.driver.blocked && (moving || t.phase==='taxiStop'));
-      const description = towChart ? 'Turuncu hat geri itme yolu. Yeşil ok çıkış yönü '+bearing(t.path.exit)+'.' :
-        lane ? (cleared ? 'Yeşil hat izinli bölüm.' : 'Turuncu hat taksi planı.')+' Turuncu çubuk duruş noktası.' :
-        'Park yeri ve yaklaşma çizgisi';
+      const description = towChart ? $t`Turuncu hat geri itme yolu. Yeşil ok çıkış yönü ${bearing(t.path.exit)}.` :
+        lane ? $t`${cleared ? $t('Yeşil hat izinli bölüm.') : $t('Turuncu hat taksi planı.')} Turuncu çubuk duruş noktası.` :
+        $t('Park yeri ve yaklaşma çizgisi');
       if (canvas.getAttribute('aria-label')!==description) canvas.setAttribute('aria-label',description);
       draw(g,towChart ? t.path : null,t.moved,lane,t.driver?.travelled ?? manual?.travelled,{
         overview:['route','vacate','inbound','cross'].includes(t.phase), leg:t.leg || manual?.leg,
@@ -649,258 +650,256 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       });
     }
     if (['connect', 'unload', 'empty', 'refuel', 'load'].includes(t.phase))
-      extra = t.planned ? 'Hızlı yükle → çekici' : t.arrival ? 'Çekiciye geç' : 'Hizmeti atla';
+      extra = t.planned ? $t('Hızlı yükle → çekici') : t.arrival ? $t('Çekiciye geç') : $t('Hizmeti atla');
     if (['docking','unload','unloading','empty','refuel','load','loading','loaded'].includes(t.phase))
       status = connections(t, f, kind);
     switch (t.phase) {
       case 'taxi': {
-        status = 'Taksi → park → motorları durdur';
+        status = $t('Taksi → park → motorları durdur');
         if (g.lined && nearStand) {
-          if (g.ready || g.left < .4) status = 'Yer ekibi · DUR';
-          else if (!g.near && f.groundSpeed <= 4 && !f.reverserCmd) status = 'Yer ekibi · Yavaş ilerle';
+          if (g.ready || g.left < .4) status = $t('Yer ekibi · DUR');
+          else if (!g.near && f.groundSpeed <= 4 && !f.reverserCmd) status = $t('Yer ekibi · Yavaş ilerle');
         }
-        label = g.ready ? 'Durma noktasındasın' : 'Durma çizgisine yaklaş';
+        label = g.ready ? $t('Durma noktasındasın') : $t('Durma çizgisine yaklaş');
         if (!nearStand) {
-          label='Park yerine taksi';
+          label=$t('Park yerine taksi');
           const diff=((g.bearing-g.p.h+540)%360)-180;
-          const side=Math.abs(diff)<8 ? 'önünde' : Math.abs(diff)>150 ? 'arkanda' : diff>0?'sağında':'solunda';
-          line=fmtInt(g.distance)+' m · Park '+side+' · '+bearing({...g.p,h:g.bearing});
-          if(f.reverserCmd)note=stow+' '+brake+' ile yavaşla.';
+          const side=Math.abs(diff)<8 ? $t('önünde', 'side') : Math.abs(diff)>150 ? $t('arkanda', 'side') : diff>0?$t('sağında', 'side'):$t('solunda', 'side');
+          line=fmtInt(g.distance)+$t(' m · Park ')+side+' · '+bearing({...g.p,h:g.bearing});
+          if(f.reverserCmd)note=$t`${stow} ${brake} ile yavaşla.`;
           else if(t.canPlanIn?.()) {
-            if(f.throttle>=.05 || f.groundSpeed>5.5)note=idle+'. Otomatik taksi için '+brake+' ile 10 kt altına yavaşla.';
+            if(f.throttle>=.05 || f.groundSpeed>5.5)note=$t`${idle}. Otomatik taksi için ${brake} ile 10 kt altına yavaşla.`;
             else {
-              action='Otomatik taksiyi hazırla';op='planIn';
+              action=$t('Otomatik taksiyi hazırla');op='planIn';
               note=t.inboundHint || (f.parkingBrake && f.groundSpeed<.3
-                ? 'Park freni çekili. Taksi yolunu kontrol et, ardından izin iste.'
-                : 'Kontrol sende. Otomatik taksiyi seçince uçak durur ve yolu kontrol eder.');
+                ? $t('Park freni çekili. Taksi yolunu kontrol et, ardından izin iste.')
+                : $t('Kontrol sende. Otomatik taksiyi seçince uçak durur ve yolu kontrol eder.'));
             }
           } else if(t.inboundHint != null) {
             // A previously requested route disappeared. Its clearance cannot carry over.
-            label='Taksi hattı değişti';
-            note='Dur. Şu an yeni izin alınamıyor.';
+            label=$t('Taksi hattı değişti');
+            note=$t('Dur. Şu an yeni izin alınamıyor.');
           } else {
-            label='Elle taksi';
+            label=$t('Elle taksi');
             const stopped=f.groundSpeed<.25 && f.throttle<.05;
-            note='Otomatik taksi yolu yok. Taksi çizgilerini izle. '+
-              (stopped ? power : steer+' dön, '+brake+' ile frenle.');
+            note=$t`Otomatik taksi yolu yok. Taksi çizgilerini izle. ${stopped ? power : $t`${steer} dön, ${brake} ile frenle.`}`;
           }
           if(manual && !f.reverserCmd) {
             const left=Math.max(0,manual.leg.goal-manual.travelled);
-            label='Elle taksi';
-            line=fmtInt(left)+' m · '+(toHold ? manual.leg.short ? manual.leg.short.ident+' önü' : 'Bekleme noktası' : 'Kapı '+s.ref);
-            status=left>=30 && f.groundSpeed<.25 && f.throttle<.05 ? power : 'Kontrol sende';
-            note=toHold && left<30 ? idle+', '+brake+' ile dur. Devam için yeni izin iste.' :
-              'Yeşil hattı izle. '+steer+' dön, turuncu çizgide '+brake+' ile dur.';
-            if(toHold && left<5 && action)action='Sonraki izni hazırla';
-          } else if (!manual && t.inboundHint!=null) status='Kontrol sende · Hareket izni yok';
+            label=$t('Elle taksi');
+            line=fmtInt(left)+' m · '+(toHold ? manual.leg.short ? $t`${manual.leg.short.ident} önü` : $t('Bekleme noktası') : $t`Kapı ${s.ref}`);
+            status=left>=30 && f.groundSpeed<.25 && f.throttle<.05 ? power : $t('Kontrol sende');
+            note=toHold && left<30 ? $t`${idle}, ${brake} ile dur. Devam için yeni izin iste.` :
+              $t`Yeşil hattı izle. ${steer} dön, turuncu çizgide ${brake} ile dur.`;
+            if(toHold && left<5 && action)action=$t('Sonraki izni hazırla');
+          } else if (!manual && t.inboundHint!=null) status=$t('Kontrol sende · Hareket izni yok');
         }
         else if (f.reverserCmd) note = stow;
-        else if (g.left < -2.5) { label = 'Çizgiyi geçtin'; note = 'Frenle. Yeniden hizalanmak için açık alana dön.'; }
-        else if (!g.lined) note = (Math.abs(g.right) > 0.5 ? 'Çizgi ' + fmtDec(Math.abs(g.right)) + ' m ' + (g.right > 0 ? 'sağda' : 'solda') + '. ' : '') +
-          'Yönün ' + bearing(g.p) + '. '+steer+' hizalan.';
-        else if (g.ready) { action = f.parkingBrake ? 'Parkı onayla' : 'Park frenini çek'; note = f.parkingBrake ? 'Uçak sabit. Yer hizmetlerine geçebilirsin.' : 'Uçağı sabitlemek için panelden park frenini çek.'; }
-        else if (f.groundSpeed > 4 || g.near) { label = 'Frenle · '+brake; note = idle+'. Turuncu çizgide dur.'; }
-        else note = power+' '+brake+' ile yavaşla.'+(key===2?' Hizalanınca durma desteği devrede.':'');
-        if (!line) line = (g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)) + ' m · Park yönü ' + bearing(s);
+        else if (g.left < -2.5) { label = $t('Çizgiyi geçtin'); note = $t('Frenle. Yeniden hizalanmak için açık alana dön.'); }
+        else if (!g.lined) note = $t`${Math.abs(g.right) > 0.5 ? $t`Çizgi ${fmtDec(Math.abs(g.right))} m ${g.right > 0 ? $t('sağda', 'side') : $t('solda', 'side')}. ` : ''}Yönün ${bearing(g.p)}. ${steer} hizalan.`;
+        else if (g.ready) { action = f.parkingBrake ? $t('Parkı onayla') : $t('Park frenini çek'); note = f.parkingBrake ? $t('Uçak sabit. Yer hizmetlerine geçebilirsin.') : $t('Uçağı sabitlemek için panelden park frenini çek.'); }
+        else if (f.groundSpeed > 4 || g.near) { label = $t`Frenle · ${brake}`; note = $t`${idle}. Turuncu çizgide dur.`; }
+        else note = $t`${power} ${brake} ile yavaşla.${key===2?$t(' Hizalanınca durma desteği devrede.'):''}`;
+        if (!line) line = $t`${g.lined ? fmtDec(Math.abs(g.left)) : fmtInt(g.distance)} m · Park yönü ${bearing(s)}`;
         if (nearStand && !g.ready && f.groundSpeed < 0.25 && g.lined && g.left > 2.5 && !f.reverserCmd) {
-          action = 'Taksi gazı · %' + key * 10; op = 'throttle';
+          action = $t`Taksi gazı · %${key * 10}`; op = 'throttle';
         }
         break;
       }
       case 'brakeIn':
-        label='Otomatik frenleme';line='Taksiye hazırlık';
-        note='Durunca park freni çekilir ve yol kontrol edilir.';break;
+        label=$t('Otomatik frenleme');line=$t('Taksiye hazırlık');
+        note=$t('Durunca park freni çekilir ve yol kontrol edilir.');break;
       case 'vacate':
-        label='Pist '+(t.lane.end?.ident || '—')+' · Çıkış';
-        line=fmtInt(t.remaining)+' m · '+(t.lane.turn==='left'?'Sol çıkış':t.lane.turn==='right'?'Sağ çıkış':'Yön belirsiz');
-        note='Otomatik takside uçak '+(t.leg.via.length ? t.leg.via.map(r=>r?.ident).join(' ve ')+' geçişinden sonra ' : '')+stopAt;
-        action='Pisti terk et';op='autoIn';break;
+        label=$t`Pist ${t.lane.end?.ident || '—'} · Çıkış`;
+        line=fmtInt(t.remaining)+' m · '+(t.lane.turn==='left'?$t('Sol çıkış'):t.lane.turn==='right'?$t('Sağ çıkış'):$t('Yön belirsiz'));
+        note=$t`Otomatik takside uçak ${t.leg.via.length ? $t`${t.leg.via.map(r=>r?.ident).join($t(' ve '))} geçişinden sonra ` : ''}${stopAt}`;
+        action=$t('Pisti terk et');op='autoIn';break;
       case 'cross':
-        label='Pist '+(t.leg.strip?.ident || '—')+' · Geçiş';
-        line=fmtInt(t.remaining)+' m · Park freni çekili';
-        note='Otomatik takside uçak pisti geçer, '+stopAt;
-        action='Pisti geç';op='autoIn';break;
+        label=$t`Pist ${t.leg.strip?.ident || '—'} · Geçiş`;
+        line=$t`${fmtInt(t.remaining)} m · Park freni çekili`;
+        note=$t`Otomatik takside uçak pisti geçer, ${stopAt}`;
+        action=$t('Pisti geç');op='autoIn';break;
       case 'inbound':
-        label='Kapıya taksi · '+s.ref;
-        line=fmtInt(t.remaining)+' m · Park freni çekili';
-        note='Otomatik takside uçak '+(short ? stopAt : 'park çizgisinde durur.');
-        action=t.leg.short?'Bekleme noktasına git':'Kapıya otomatik taksi';op='autoIn';break;
+        label=$t`Kapıya taksi · ${s.ref}`;
+        line=$t`${fmtInt(t.remaining)} m · Park freni çekili`;
+        note=$t`Otomatik takside uçak ${short ? stopAt : $t('park çizgisinde durur.')}`;
+        action=t.leg.short?$t('Bekleme noktasına git'):$t('Kapıya otomatik taksi');op='autoIn';break;
       case 'parked':
-        label = 'Park freni çekili'; action = 'Motorları durdur';
-        note = 'Yer ekibi motorların durmasını bekliyor.';
-        status = kind+' ve bagaj aracı'; break;
+        label = $t('Park freni çekili'); action = $t('Motorları durdur');
+        note = $t('Yer ekibi motorların durmasını bekliyor.');
+        status = $t`${kind} ve bagaj aracı`; break;
       case 'rundown':
-        label = 'Motorlar yavaşlıyor';
-        note = 'Her iki motorun N1 değeri %5 veya altına inince ekip yanaşabilir.'; break;
+        label = $t('Motorlar yavaşlıyor');
+        note = $t('Her iki motorun N1 değeri %5 veya altına inince ekip yanaşabilir.'); break;
       case 'connect':
-        label=t.arrival?'Park tamamlandı':t.planned?'Uçuş hazırlığı':'Yer hizmetleri';
-        action=kind+' ve bagaj aracı çağır';
-        note=t.planned?'Hedef · '+fmtInt(t.fuelTarget)+' kg yakıt ve '+t.count+' bagaj.':
-          t.arrival?'İstersen bagajı indirmek için ekibi çağır.':'';
-        status = 'Motorlar kapalı · Ekip çağrılmadı';
+        label=t.arrival?$t('Park tamamlandı'):t.planned?$t('Uçuş hazırlığı'):$t('Yer hizmetleri');
+        action=$t`${kind} ve bagaj aracı çağır`;
+        note=t.planned?$t`Hedef · ${fmtInt(t.fuelTarget)} kg yakıt ve ${t.count} bagaj.`:
+          t.arrival?$t('İstersen bagajı indirmek için ekibi çağır.'):'';
+        status = $t('Motorlar kapalı · Ekip çağrılmadı');
         break;
       case 'docking':
-        label = t.carts===1 ? 'Ekip yerinde' : 'Ekip çağrıldı';
-        note = t.carts===1 ? 'Bağlantılar hazırlanıyor.' : 'Bagaj aracı yanaşıyor. Park frenini çekili tut.'; break;
+        label = t.carts===1 ? $t('Ekip yerinde') : $t('Ekip çağrıldı');
+        note = t.carts===1 ? $t('Bağlantılar hazırlanıyor.') : $t('Bagaj aracı yanaşıyor. Park frenini çekili tut.'); break;
       case 'unload':
-        label = 'Bagaj indirilebilir';
-        if (f.visual?.doors && !f.visual.doors.AFT) note = 'Bagaj bandı görünmüyor. İşleme devam edebilirsin.';
-        line = bags + ' · ' + fmtInt(t.bags * BAG) + ' kg'; action = 'Bagajı indir'; break;
+        label = $t('Bagaj indirilebilir');
+        if (f.visual?.doors && !f.visual.doors.AFT) note = $t('Bagaj bandı görünmüyor. İşleme devam edebilirsin.');
+        line = bags + ' · ' + fmtInt(t.bags * BAG) + ' kg'; action = $t('Bagajı indir'); break;
       case 'unloading': case 'loading': {
         const loading = t.phase==='loading';
-        label = loading ? 'Bagaj yükleniyor' : 'Bagaj indiriliyor';
-        line = 'Uçakta ' + bags;
-        note = (loading ? 'Araç → uçak' : 'Uçak → araç') + ' · ' + (loading ? t.count-t.bags : t.bags) + ' bagaj kaldı';
+        label = loading ? $t('Bagaj yükleniyor') : $t('Bagaj indiriliyor');
+        line = $t`Uçakta ${bags}`;
+        note = $t`${loading ? $t('Araç → uçak') : $t('Uçak → araç')} · ${loading ? t.count-t.bags : t.bags} bagaj kaldı`;
         break;
       }
       case 'empty':
-        label = t.planned?'Yer hizmetleri hazır':'Bagaj indirildi';
+        label = t.planned?$t('Yer hizmetleri hazır'):$t('Bagaj indirildi');
         if (taking) {
-          action = t.fuelTarget-f.fuel < .5 ? 'Yakıtı tamamla' : 'Yakıt al · +' + fmtInt(t.fuelTarget - f.fuel) + ' kg';
-          if (t.planned) note = 'Hedef · '+fmtInt(t.fuelTarget)+' kg yakıt.';
-          else { extra = 'Yakıtı atla'; other = 'noFuel'; }
+          action = t.fuelTarget-f.fuel < .5 ? $t('Yakıtı tamamla') : $t`Yakıt al · +${fmtInt(t.fuelTarget - f.fuel)} kg`;
+          if (t.planned) note = $t`Hedef · ${fmtInt(t.fuelTarget)} kg yakıt.`;
+          else { extra = $t('Yakıtı atla'); other = 'noFuel'; }
         }
-        else { action = 'Yüklemeye geç'; note = 'Yakıt ikmali gerekmiyor.'; }
+        else { action = $t('Yüklemeye geç'); note = $t('Yakıt ikmali gerekmiyor.'); }
         if (t.arrival) {
-          label = 'Park tamamlandı';
-          note = 'Bagaj indirildi. İstersen yeni uçuşa hazırlan.';
+          label = $t('Park tamamlandı');
+          note = $t('Bagaj indirildi. İstersen yeni uçuşa hazırlan.');
         }
         break;
       case 'refuel':
-        label = t.progress < 1/3 ? 'Tanker yanaşıyor' : t.progress > 2/3 ? 'Tanker ayrılıyor' : 'Yakıt alınıyor';
+        label = t.progress < 1/3 ? $t('Tanker yanaşıyor') : t.progress > 2/3 ? $t('Tanker ayrılıyor') : $t('Yakıt alınıyor');
         note = t.tanker === 1 ? transferHint(t.fuelTarget, sampledFuel ?? f.fuel, t.count) :
-          t.progress < 1/3 ? 'Hortum bağlanınca ikmal başlar.' :
-          t.count ? 'Tanker ayrılınca bagaj yüklemeyi başlat.' : 'İkmal bitti. Tankerin ayrılmasını bekle.';
+          t.progress < 1/3 ? $t('Hortum bağlanınca ikmal başlar.') :
+          t.count ? $t('Tanker ayrılınca bagaj yüklemeyi başlat.') : $t('İkmal bitti. Tankerin ayrılmasını bekle.');
         break;
       case 'load':
         if (last === 'refuel') refueled = true;
-        label = refueled ? 'Yakıt ikmali tamam' : 'Yüklemeye hazır';
-        action = t.count ? 'Bagajı yükle' : 'Devam et';
-        note = (refueled ? 'Tanker ayrıldı.' : taking ? 'Yakıt ikmali atlandı.' : 'İkmal gerekmiyor.') +
-          (t.count ? ' '+t.count+' bagaj hazır · Yaklaşık '+Math.round(transferSeconds(t.count))+' sn' : ''); break;
+        label = refueled ? $t('Yakıt ikmali tamam') : $t('Yüklemeye hazır');
+        action = t.count ? $t('Bagajı yükle') : $t('Devam et');
+        note = (refueled ? $t('Tanker ayrıldı.') : taking ? $t('Yakıt ikmali atlandı.') : $t('İkmal gerekmiyor.')) +
+          (t.count ? $t` ${t.count} bagaj hazır · Yaklaşık ${Math.round(transferSeconds(t.count))} sn` : ''); break;
       case 'loaded':
-        label = 'Yükleme tamam'; action = 'Araçları gönder';
-        note = (t.count ? bags+' uçakta. ' : '')+'Araçları gönderince kapılar otomatik kapanır.'; break;
+        label = $t('Yükleme tamam'); action = $t('Araçları gönder');
+        note = $t`${t.count ? $t`${bags} uçakta. ` : ''}Araçları gönderince kapılar otomatik kapanır.`; break;
       case 'disconnect':
         if (t.aborting) {
-          label = 'Hizmet durduruluyor';
-          note = 'İptal alındı. Araçların ayrılmasını bekle.';
+          label = $t('Hizmet durduruluyor');
+          note = $t('İptal alındı. Araçların ayrılmasını bekle.');
         } else if (t.dock || t.tanker) {
-          label = t.dock===1 ? 'Kapılar kapanıyor' : 'Araçlar ayrılıyor';
-          note = 'Araçlar ayrılınca çekici bağlanır.';
+          label = t.dock===1 ? $t('Kapılar kapanıyor') : $t('Araçlar ayrılıyor');
+          note = $t('Araçlar ayrılınca çekici bağlanır.');
         } else {
-          label = t.planned ? 'Yükleme tamam' : 'Çekici hazırlanıyor';
-          note = 'Park frenini çekili tut.';
+          label = t.planned ? $t('Yükleme tamam') : $t('Çekici hazırlanıyor');
+          note = $t('Park frenini çekili tut.');
         }
-        if (t.count) status = 'Uçakta '+bags;
+        if (t.count) status = $t`Uçakta ${bags}`;
         break;
       case 'hook':
-        label = 'Çekici bağlanıyor';
-        note = 'Kapılar kapalı. Park frenini çekili tut.';
-        if (t.count) status = 'Uçakta '+bags;
+        label = $t('Çekici bağlanıyor');
+        note = $t('Kapılar kapalı. Park frenini çekili tut.');
+        if (t.count) status = $t`Uçakta ${bags}`;
         break;
       case 'push':
-        label = approved ? 'Geri itmeye hazır' : t.replanned ? 'Çıkış değişti' : 'Çekici bağlı';
-        line=t.path ? fmtInt(t.path.length)+' m · Burun '+bearing(t.path.exit) : 'Çıkış kontrol edilecek';
-        note=!t.path ? 'Geri itme yolu henüz açık değil.' : approved ?
-          (t.alternate ? 'Yön değişirse bu izin geçersiz olur.' : 'Çekici bağlı. Başlatınca park freni çözülür.') :
-          'Yer ekibi hazır. Teyitten sonra geri itmeyi sen başlatırsın.';
-        action = t.path ? 'Freni bırak ve geri it' : 'Geri itme yolunu kontrol et'; break;
+        label = approved ? $t('Geri itmeye hazır') : t.replanned ? $t('Çıkış değişti') : $t('Çekici bağlı');
+        line=t.path ? fmtInt(t.path.length)+$t(' m · Burun ')+bearing(t.path.exit) : $t('Çıkış kontrol edilecek');
+        note=!t.path ? $t('Geri itme yolu henüz açık değil.') : approved ?
+          (t.alternate ? $t('Yön değişirse bu izin geçersiz olur.') : $t('Çekici bağlı. Başlatınca park freni çözülür.')) :
+          $t('Yer ekibi hazır. Teyitten sonra geri itmeyi sen başlatırsın.');
+        action = t.path ? $t('Freni bırak ve geri it') : $t('Geri itme yolunu kontrol et'); break;
       case 'towing':
-        label = Math.abs(t.towAngle)>.025 ? 'Çekici dönüyor' : 'Geri itiliyor';
-        note = exit+' · Yön ve fren çekicide. Gaz verme.'; break;
+        label = Math.abs(t.towAngle)>.025 ? $t('Çekici dönüyor') : $t('Geri itiliyor');
+        note = $t`${exit} · Yön ve fren çekicide. Gaz verme.`; break;
       case 'unhook':
-        label = 'Çekici ayrılıyor';
-        line = f.parkingBrake ? 'Park freni çekili' : 'Park freni bırakıldı';
-        note = t.reason || (t.aborting ? 'Geri itme iptal edildi.' : 'Geri itme tamam. Çekicinin ayrılmasını bekle.');
+        label = $t('Çekici ayrılıyor');
+        line = f.parkingBrake ? $t('Park freni çekili') : $t('Park freni bırakıldı');
+        note = t.reason || (t.aborting ? $t('Geri itme iptal edildi.') : $t('Geri itme tamam. Çekicinin ayrılmasını bekle.'));
         break;
-      case 'starting': label='Motorlar başlatılıyor'; note='Rölanti bekleniyor. Park freni çekili.'; break;
-      case 'start': label = t.aborting?'Hizmet iptal edildi':'Geri itme tamam'; line=t.aborting?'Araçlar uzaklaştı':exit; note=t.aborting?'Park freni çekili.':'Çekici ayrıldı. Park freni çekili.'; action = 'Motorları çalıştır'; break;
+      case 'starting': label=$t('Motorlar başlatılıyor'); note=$t('Rölanti bekleniyor. Park freni çekili.'); break;
+      case 'start': label = t.aborting?$t('Hizmet iptal edildi'):$t('Geri itme tamam'); line=t.aborting?$t('Araçlar uzaklaştı'):exit; note=t.aborting?$t('Park freni çekili.'):$t('Çekici ayrıldı. Park freni çekili.'); action = $t('Motorları çalıştır'); break;
       case 'route':
         if(automatic) {
-          label='Pist '+runway+' · Taksi'+(entry ? ' · '+entry.name : '');
+          label=$t('Pist ')+runway+$t(' · Taksi')+(entry ? ' · '+entry.name : '');
           line=limit+' · '+fmtInt(t.remaining)+' m';
-          note='Otomatik takside uçak '+(short || runway)+' önünde durur. Piste giriş ayrı izin gerektirir.';
-          action='Otomatik taksiyi başlat';op='autoTaxi';
-          if(route){extra=route.name+' rotasını kur';other='route';}
+          note=$t`Otomatik takside uçak ${short || runway} önünde durur. Piste giriş ayrı izin gerektirir.`;
+          action=$t('Otomatik taksiyi başlat');op='autoTaxi';
+          if(route){extra=$t`${route.name} rotasını kur`;other='route';}
           break;
         }
-        label = 'Elle taksiye geçiş';
-        line = f.parkingBrake ? 'Park freni çekili' : 'Park freni bırakıldı';
-        note = 'Otomatik taksi yolu yok. Kontrolü alınca '+power;
-        action = 'Serbest taksiye geç';
-        status = steer+' dön, '+brake+' ile dur.';
-        if (route) { extra = route.name + ' rotasını kur'; other = 'route'; }
+        label = $t('Elle taksiye geçiş');
+        line = f.parkingBrake ? $t('Park freni çekili') : $t('Park freni bırakıldı');
+        note = $t`Otomatik taksi yolu yok. Kontrolü alınca ${power}`;
+        action = $t('Serbest taksiye geç');
+        status = $t`${steer} dön, ${brake} ile dur.`;
+        if (route) { extra = $t`${route.name} rotasını kur`; other = 'route'; }
         break;
       case 'taxiOut': case 'lineUp': case 'taxiIn':
-        label=t.leg ? ({vacate:runway+' terk ediliyor',cross:runway+' geçiliyor',inbound:'Kapıya taksi',route:'Otomatik taksi'}[t.leg.phase]) :
-          t.phase==='taxiOut'?'Otomatik taksi':'Pist '+runway+' · Giriş';
+        label=t.leg ? ({vacate:$t`${runway} terk ediliyor`,cross:$t`${runway} geçiliyor`,inbound:$t('Kapıya taksi'),route:$t('Otomatik taksi')}[t.leg.phase]) :
+          t.phase==='taxiOut'?$t('Otomatik taksi'):$t`Pist ${runway} · Giriş`;
         line=limit+' · '+fmtInt(t.remaining)+' m';
         if(t.driver.reason) {
-          label='Fren yapılıyor';
-          note='Durunca park freni çekilir. Devralınca fren sende.';
+          label=$t('Fren yapılıyor');
+          note=$t('Durunca park freni çekilir. Devralınca fren sende.');
         } else {
-          note='Otomatik taksi etkin. Durunca park freni çekilir. Devralınca fren sende.';
-          status=keys.label('yaw')+' ile dönerek, '+brake+' ile frenleyerek veya gaz vererek devral.';
-          action='Dur';op='stop';
+          note=$t('Otomatik taksi etkin. Durunca park freni çekilir. Devralınca fren sende.');
+          status=$t`${keys.label('yaw')} ile dönerek, ${brake} ile frenleyerek veya gaz vererek devral.`;
+          action=$t('Dur');op='stop';
         }
         break;
       case 'taxiStop':
-        label='Taksi durdu';line=limit+' · '+fmtInt(t.remaining)+' m';
-        step='DUR · Park freni çekili';
+        label=$t('Taksi durdu');line=limit+' · '+fmtInt(t.remaining)+' m';
+        step=$t('DUR · Park freni çekili');
         if(!t.driver.blocked){
-          action='Taksiye devam et';op='resume';
-          note='Park freni çekili. Devam edince çözülür, devralınca çekili kalır.';
-        } else note=t.driver.reason+'. Park freni çekili. Yolu kontrol et.';
+          action=$t('Taksiye devam et');op='resume';
+          note=$t('Park freni çekili. Devam edince çözülür, devralınca çekili kalır.');
+        } else note=$t`${t.driver.reason}. Park freni çekili. Yolu kontrol et.`;
         break;
       case 'holdShort':
-        label='Pist '+runway+' · Bekleme';
-        line=remainingRun || (course ? course+' · ' : '')+'Park freni çekili';
-        note=approved ? 'Piste giriş iznin var. Uçak otomatik hizalanır. Kalkış izni yok.'
-          : 'Çizgide dur. Kulenin piste giriş iznini bekle.';
-        step=approved ? 'Hizalan · Sonra kalkış izni iste' : 'DUR · Piste giriş iznini bekle';
-        action='Piste gir ve hizalan';op='lineUp';break;
+        label=$t('Pist ')+runway+$t(' · Bekleme');
+        line=remainingRun || $t`${course ? course+' · ' : ''}Park freni çekili`;
+        note=approved ? $t('Piste giriş iznin var. Uçak otomatik hizalanır. Kalkış izni yok.')
+          : $t('Çizgide dur. Kulenin piste giriş iznini bekle.');
+        step=approved ? $t('Hizalan · Sonra kalkış izni iste') : $t('DUR · Piste giriş iznini bekle');
+        action=$t('Piste gir ve hizalan');op='lineUp';break;
       case 'ready':
-        label='Pist '+runway+' · Hizalandın';
-        line=remainingRun || (course ? course+' · ' : '')+'Park freni çekili';
-        note=approved ? 'Kalkış iznin var. Kontrolü alınca gazı sen ver.' : 'Gaz verme. Kalkış için ayrı izin gerek.';
-        step=approved ? 'Kalkış iznin var · Kontrolü al' : 'DUR · Kalkış iznini bekle';
-        action='Kalkış kontrolünü al';op='depart';break;
+        label=$t`Pist ${runway} · Hizalandın`;
+        line=remainingRun || $t`${course ? course+' · ' : ''}Park freni çekili`;
+        note=approved ? $t('Kalkış iznin var. Kontrolü alınca gazı sen ver.') : $t('Gaz verme. Kalkış için ayrı izin gerek.');
+        step=approved ? $t('Kalkış iznin var · Kontrolü al') : $t('DUR · Kalkış iznini bekle');
+        action=$t('Kalkış kontrolünü al');op='depart';break;
     }
     const hold = serviceHold(t, f);
     if (hold) {
       strip.update({});
-      label = 'Yer ekibi bekliyor';
+      label = $t('Yer ekibi bekliyor');
       note = hold;
       action = extra = status = '';
       direction.hidden = true;
     } else if(strip.update(t,keys.kb))action='';
     else if(!approved && (['autoIn','autoTaxi','lineUp','depart'].includes(op) || (t.phase==='push' && t.path?.exit))) {
       action='';
-      step='DUR · İzin alınamıyor';
-      note='İzin alınamıyor. Park frenini çekili tut.';
+      step=$t('DUR · İzin alınamıyor');
+      note=$t('İzin alınamıyor. Park frenini çekili tut.');
     }
     // The existing location card remains useful with the F8 panel folded.
     let place=stand.textContent;
-    if (runway) place=airport+' · Pist '+runway+(course?' · '+course:'');
-    else if (departure && t.path.exit) place=airport+' · Çıkış yönü '+bearing(t.path.exit);
+    if (runway) place=airport+$t(' · Pist ')+runway+(course?' · '+course:'');
+    else if (departure && t.path.exit) place=$t`${airport} · Çıkış yönü ${bearing(t.path.exit)}`;
     if (hold) step=label;
     else if (t.atc && !approved) {
       const {stage,action}=t.atc;
       if (stage==='idle' || stage==='reply') {
-        step=stage==='reply' ? 'DUR · İzni tekrar et' : (runway ? 'DUR · ' : '')+action;
-      } else if (stage==='reading') step='DUR · Teyit iletiliyor';
-      else step ??= 'DUR · İzin bekleniyor';
-    } else if (moving) step=t.driver?.reason ? 'Fren yapılıyor' : line;
-    else if (taxi) step=g.ready ? 'DUR · Park çizgisi' : line;
+        step=stage==='reply' ? $t('DUR · İzni tekrar et') : (runway ? $t('DUR · ') : '')+action;
+      } else if (stage==='reading') step=$t('DUR · Teyit iletiliyor');
+      else step ??= $t('DUR · İzin bekleniyor');
+    } else if (moving) step=t.driver?.reason ? $t('Fren yapılıyor') : line;
+    else if (taxi) step=g.ready ? $t('DUR · Park çizgisi') : line;
     else if (approved) step ??= action;
     if (root.hidden && keys.kb && (action || ['idle','reply'].includes(t.atc?.stage)))
-      step=(step || label)+' · Panel F8';
+      step=(step || label)+$t(' · Panel F8');
     hud.setGroundInfo?.(place, step || label);
     watch.hidden = taxi || automatic;
     shortcuts.hidden = !keys.kb || taxi || automatic || freeTaxi || t.phase==='push';
     const taxiPlan=t.atc && ['route','vacate','inbound','cross'].includes(t.phase);
-    if (taxiPlan) status=approved ? 'Yeşil hat · İzinli bölüm' : 'Turuncu hat · Taksi planı';
+    if (taxiPlan) status=approved ? $t('Yeşil hat · İzinli bölüm') : $t('Turuncu hat · Taksi planı');
     itinerary.classList.toggle('drive',automatic);
     itinerary.classList.toggle('preview',!!taxiPlan && !approved);
     write(itinerary,status); itinerary.hidden=!status;
@@ -925,14 +924,14 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
       end.className = parked ? 'primary' : 'watch';
     }
     alt.hidden = !extra; write(alt, extra);
-    alt.title = other==='route' ? 'Rotayı kur ve taksi kontrolünü al.' :
-      t.planned && other==='skip' ? 'Planlanan yakıtı ve bagajı hemen yükle, çekiciye geç.' : '';
+    alt.title = other==='route' ? $t('Rotayı kur ve taksi kontrolünü al.') :
+      t.planned && other==='skip' ? $t('Planlanan yakıtı ve bagajı hemen yükle, çekiciye geç.') : '';
     close.hidden=freeTaxi || !!t.aborting || t.phase==='starting' || (t.phase==='ready' && !!t.atc?.cleared);
     close.dataset.op=automatic?'manual':'cancel';
-    close.title=t.phase==='brakeIn' ? 'Yön veya gazla da devralabilirsin.' :
-      moving ? 'Yön, fren veya gazla da devralabilirsin.' : '';
-    write(close,automatic?'Kontrolü devral':
-      t.phase==='loaded' ? 'İptal · Yük kalır, çekici gelmez' : 'İptal');
+    close.title=t.phase==='brakeIn' ? $t('Yön veya gazla da devralabilirsin.') :
+      moving ? $t('Yön, fren veya gazla da devralabilirsin.') : '';
+    write(close,automatic?$t('Kontrolü devral'):
+      t.phase==='loaded' ? $t('İptal · Yük kalır, çekici gelmez') : $t('İptal'));
     if (last !== t.phase || primary.dataset.op !== op || alt.dataset.op!==other) {
       if (last !== t.phase) card.scrollTop = 0;
       primary.dataset.op = op; alt.dataset.op = other; last = t.phase;
@@ -970,7 +969,7 @@ export function createGroundPanel(hud, act, world, callBlocked = () => '', contr
     toggle(){root.hidden=!root.hidden;placeCaption();},
     watching(on){
       watch.setAttribute('aria-pressed',String(on));
-      write(watch,on?'Uçuş kamerasına dön':cameraAction);
+      write(watch,on?$t('Uçuş kamerasına dön'):cameraAction);
     },
     setCab(cab) { bridge=!!cab; } };
 }

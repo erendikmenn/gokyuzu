@@ -4,6 +4,7 @@
 // ?resume=1 and main.js restores it. If the tab itself was killed (iOS reloads a crashed tab: no `pagehide` was seen)
 // the next load of this tab resumes too.
 import { findRunwayEnd } from '../nav/route.js';
+import { $t } from '../i18n/index.js';
 
 const KEY = 'gokyuzu.resume';
 const MAX_AGE = 10 * 60 * 1000;      // a ?resume=1 reload uses snapshots up to 10 min old
@@ -178,5 +179,5 @@ export function applyResume(state, s, { input } = {}) {
     } catch (e) { console.warn('[resume] autopilot', e); }
   }
   if (s.camera && state.cameraRig && state.cameraRig.select) { try { state.cameraRig.select(s.camera); } catch { /* ignore */ } }
-  return s.ap ? (s.ap.lnav ? 'otopilot rotada' : 'otopilot açık') : '';
+  return s.ap ? (s.ap.lnav ? $t('otopilot rotada') : $t('otopilot açık')) : '';
 }

@@ -23,6 +23,7 @@
 // the 0.6 pixel-ratio floor at 16–45 fps.
 
 import { switchedOff } from './switches.js';
+import { $t } from '../i18n/index.js';
 
 let cached = null;
 
@@ -266,8 +267,8 @@ export function deviceLabel(d = detectDevice()) { return `${d.kind}/${d.os}/${d.
 export function softwareRenderAdvice(d = detectDevice(), ua = typeof navigator === 'undefined' ? '' : navigator.userAgent || '') {
   if (!d || d.tier !== 'software' || d.kind !== 'desktop') return null;
   return {
-    title: 'Ekran kartı kullanılamıyor',
-    text: 'Tarayıcın 3B çizim için ekran kartını kullanamıyor; dünya işlemciyle (yazılımla) çiziliyor ve oyun saniyede yalnızca birkaç kare gösterebilir. Grafikler en düşük ayara alındı.',
+    title: $t('Ekran kartı kullanılamıyor'),
+    text: $t('Tarayıcın 3B çizim için ekran kartını kullanamıyor; dünya işlemciyle (yazılımla) çiziliyor ve oyun saniyede yalnızca birkaç kare gösterebilir. Grafikler en düşük ayara alındı.'),
     steps: gpuAccelSteps({ os: d.os, ua, warp: /Basic Render/i.test(d.gpu || '') }),
   };
 }
@@ -281,11 +282,11 @@ export function gpuAccelSteps({ os = 'other', ua = '', warp = false } = {}) {
   const linux = os === 'linux' || os === 'chromeos';
   const firefox = /Firefox\//.test(ua), edge = /Edg\//.test(ua), opera = /OPR\//.test(ua);
   const steps = [];
-  if (warp) steps.push('Ekran kartı sürücüsü yüklü değil ya da çalışmıyor görünüyor: Windows Update → Gelişmiş seçenekler → İsteğe bağlı güncellemeler’den veya ekran kartı üreticisinin (Intel, AMD, NVIDIA) sitesinden sürücüyü kurup bilgisayarı yeniden başlat.');
-  if (linux) steps.push('Ekran kartı sürücüsünü (Mesa ya da üreticinin sürücüsü) kurup oturumu yeniden başlat.');
-  if (firefox) steps.push('Firefox: Ayarlar → Genel → Performans’ta «Önerilen performans ayarlarını kullan» işaretini kaldır, «Kullanılabilir olduğunda donanım hızlandırmasını kullan»ı işaretle ve Firefox’u yeniden başlat.');
-  else steps.push(`${edge ? 'Edge: Ayarlar → Sistem ve performans' : opera ? 'Opera: Ayarlar → Sistem' : 'Chrome: Ayarlar → Sistem'} bölümünde «Kullanılabilir olduğunda grafik hızlandırmayı kullan» seçeneğini aç ve tarayıcıyı yeniden başlat.`);
-  if (os === 'windows') steps.push('Uzak masaüstü veya sanal makine üzerinden bağlandıysan oyunu doğrudan bilgisayarın kendisinde aç.');
+  if (warp) steps.push($t('Ekran kartı sürücüsü yüklü değil ya da çalışmıyor görünüyor: Windows Update → Gelişmiş seçenekler → İsteğe bağlı güncellemeler’den veya ekran kartı üreticisinin (Intel, AMD, NVIDIA) sitesinden sürücüyü kurup bilgisayarı yeniden başlat.'));
+  if (linux) steps.push($t('Ekran kartı sürücüsünü (Mesa ya da üreticinin sürücüsü) kurup oturumu yeniden başlat.'));
+  if (firefox) steps.push($t('Firefox: Ayarlar → Genel → Performans’ta «Önerilen performans ayarlarını kullan» işaretini kaldır, «Kullanılabilir olduğunda donanım hızlandırmasını kullan»ı işaretle ve Firefox’u yeniden başlat.'));
+  else steps.push($t`${edge ? $t('Edge: Ayarlar → Sistem ve performans') : opera ? $t('Opera: Ayarlar → Sistem') : $t('Chrome: Ayarlar → Sistem')} bölümünde «Kullanılabilir olduğunda grafik hızlandırmayı kullan» seçeneğini aç ve tarayıcıyı yeniden başlat.`);
+  if (os === 'windows') steps.push($t('Uzak masaüstü veya sanal makine üzerinden bağlandıysan oyunu doğrudan bilgisayarın kendisinde aç.'));
   return steps;
 }
 
@@ -296,5 +297,5 @@ export function gpuAccelSteps({ os = 'other', ua = '', warp = false } = {}) {
  */
 export function integratedGpuAdvice(d = detectDevice()) {
   if (!d || d.kind !== 'desktop' || d.os !== 'windows' || !/^integrated/.test(d.tier)) return null;
-  return 'Bilgisayarında ayrı bir ekran kartı (NVIDIA / AMD) da varsa: Windows Ayarlar → Sistem → Ekran → Grafik bölümünde tarayıcını seçip «Yüksek performans» yap ve tarayıcıyı yeniden başlat.';
+  return $t('Bilgisayarında ayrı bir ekran kartı (NVIDIA / AMD) da varsa: Windows Ayarlar → Sistem → Ekran → Grafik bölümünde tarayıcını seçip «Yüksek performans» yap ve tarayıcıyı yeniden başlat.');
 }

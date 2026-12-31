@@ -2,6 +2,7 @@
 // the daily streak ended at midnight after hours in the air, and the menu says "Bir iniş yap, 2 dakika uç …". This counts them by the same rules: a
 // landing or two minutes in the air are the day's flight, runway landings in a row the badge, a crash ends them; the picked badge colours the HUD.
 import { noteActivity, noteLanding, applyAccent, streakLine } from './activity.js';
+import { $t } from '../i18n/index.js';
 
 export const AIR_DAY_S = 120;   // s in the air that make a flight "finished" for the daily streak (without a landing)
 
@@ -14,7 +15,7 @@ export function createFreeDay({ state, hud, landing, touch = false }) {
   if (landing && landing.onResult) landing.onResult((card) => {
     if (f.crashed) return;
     const run = noteLanding(!!(card && card.onRunway && card.stars >= 1)), day = noteActivity('landing');
-    say([...(day && day.newDay ? [streakLine(day)] : []), ...((run && run.unlocked) || []).map((b) => `Yeni rozet: ${b.title}`)], touch ? 7500 : 0);   // (a telephone's landing card stands there first)
+    say([...(day && day.newDay ? [streakLine(day)] : []), ...((run && run.unlocked) || []).map((b) => $t`Yeni rozet: ${b.title}`)], touch ? 7500 : 0);   // (a telephone's landing card stands there first)
   });
   return {
     update(dt, { paused = false } = {}) {

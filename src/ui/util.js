@@ -1,4 +1,5 @@
 // Small shared helpers for the UI modules (DOM building, math, formatting, key chips).
+import { $t, DECIMAL, THOUSANDS } from '../i18n/index.js';
 
 export const KT = 1.943844;     // m/s → knots
 export const FT = 3.28084;      // m → feet
@@ -28,14 +29,14 @@ export function svgEl(markup) {
   return t.content.firstElementChild;
 }
 
-/** Turkish number formatting: thousands with a dot, decimals with a comma. */
+/** Numbers as the page's language writes them: 12.500 and 3,5 in Turkish, 12,500 and 3.5 in English. */
 export function fmtInt(v) {
   const n = Math.round(v);
-  const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
   return n < 0 ? `−${s}` : s;
 }
 export function fmtDec(v, digits = 1) {
-  return v.toFixed(digits).replace('.', ',').replace('-', '−');
+  return v.toFixed(digits).replace('.', DECIMAL).replace('-', '−');
 }
 export function fmtDist(m) {
   if (!Number.isFinite(m)) return '—';
@@ -63,7 +64,7 @@ export function glideEta(a, gs, h, v, rate) {
   return etaText(a.stage === 'final' ? a.dist / Math.max(gs || 0, 40) + 10 : Math.max(0, h + (v * v - 85 * 85) / 19.62) / rate);
 }
 function etaText(s) {
-  return s >= 90 ? `≈${fmtDec(Math.round(s / 30) / 2, 1).replace(/,0$/, '')} dk` : `≈${Math.max(1, Math.round(s / 10)) * 10} sn`;
+  return s >= 90 ? $t`≈${fmtDec(Math.round(s / 30) / 2, 1).replace(/[.,]0$/, '')} dk` : $t`≈${Math.max(1, Math.round(s / 10)) * 10} sn`;
 }
 
 // ---------- key chips (help / pause / menu) ----------
@@ -73,7 +74,7 @@ export function keyGroups(keys) {
   if (!str) return [];
   // "A, B" separates groups; a lone "," is the comma key itself (the camera keys "C  ·  , / ."). Without a lookbehind: Safari before 16.4
   // cannot read one, and a pattern a browser cannot read stops the whole file before its first line
-  return str.replace(/([^\s·])\s*,\s+/g, '$1 · ').split(/\s*·\s*|\s+veya\s+/i).filter(Boolean).map((g) => {
+  return str.replace(/([^\s·])\s*,\s+/g, '$1 · ').split(/\s*·\s*|\s+(?:veya|or)\s+/i).filter(Boolean).map((g) => {
     let parts = g.split(/\s+\/\s+/);
     if (parts.length === 1 && g.length > 1 && g.length <= 5 && g.includes('/')) {
       const p = g.split('/');

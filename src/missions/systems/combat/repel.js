@@ -10,6 +10,7 @@
 import { clamp, bearing } from '../../util.js';
 import { geometry, circle, wing, slotOf } from '../air/pilots.js';
 import { clockOf } from './radio.js';
+import { $t } from '../../../i18n/index.js';
 
 const WAY = 900;       // s for the way home, once they are gone: enough to land (e)
 const GRACE = 120;     // s beyond the limit at most, while the last ones are only on their way out (e)
@@ -70,10 +71,10 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       if (sys.clear) return;
       const last = foes.some(inside) && foes.every((u) => u.out || u.spent);      // (nobody left who would come back: they are only on their way out)
       if (last && t < LIMIT + GRACE) mission.limit = Math.max(mission.limit, Math.min(LIMIT + GRACE, Math.ceil(t) + 30));
-      if (!late && !ward && !last && LIMIT && t > LIMIT - 120) { late = true; say('Son iki dakika: sahayı boşalt', 'warn'); }
-      if (foes.some(inside)) { clearT = 0; if (LIMIT && t > (last ? mission.limit : LIMIT) - 0.2) sys.lost = ward ? { text: 'Süre doldu', code: 'time' } : { text: 'Süre doldu: rakipler hâlâ sahada', code: 'time' }; return; }
+      if (!late && !ward && !last && LIMIT && t > LIMIT - 120) { late = true; say($t('Son iki dakika: sahayı boşalt'), 'warn'); }
+      if (foes.some(inside)) { clearT = 0; if (LIMIT && t > (last ? mission.limit : LIMIT) - 0.2) sys.lost = ward ? { text: $t('Süre doldu'), code: 'time' } : { text: $t('Süre doldu: rakipler hâlâ sahada'), code: 'time' }; return; }
       mission.limit = Math.max(LIMIT, t + CLEAR + 5);      // (the last one is out: the clock does not take that back)
-      if ((clearT += dt) > CLEAR) { over(); sys.play('job-done'); radio('recall', { who: 'bhm' }) || say('Saha boş: kapıdan geç ya da yanından geçip üsse in', 'go'); }
+      if ((clearT += dt) > CLEAR) { over(); sys.play('job-done'); radio('recall', { who: 'bhm' }) || say($t('Saha boş: kapıdan geç ya da yanından geçip üsse in'), 'go'); }
     },
     /** Ten times a second: what comes up. foe: the one the pointer shows. */
     look(p, foe) {
@@ -87,19 +88,19 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
       if (contactT >= 0 && !seen && c && far < 7000) { geometry(p, c, G); if (G.off < 60) { seen = true; radio('visual', { who: 'iki', clock: clockOf(p, c) }); } }
       const f = fuel();
       if (f != null) {
-        if (!bingo && f < BINGO) { bingo = true; radio('bingo', { who: 'iki' }) || say('Bingo: yakıt azaldı, art yakıcıyı kapat', 'warn'); }
+        if (!bingo && f < BINGO) { bingo = true; radio('bingo', { who: 'iki' }) || say($t('Bingo: yakıt azaldı, art yakıcıyı kapat'), 'warn'); }
         if (f <= 1 && sys.clear) sys.dry = true;
-        else if (f <= 1 && foes.some((u) => inside(u) && !u.spent)) { sys.lost = { text: 'Yakıtın bitti', code: 'fuel' }; return; }
+        else if (f <= 1 && foes.some((u) => inside(u) && !u.spent)) { sys.lost = { text: $t('Yakıtın bitti'), code: 'fuel' }; return; }
       }
       if (sys.clear) return;
       if (ward) {      // the aircraft they came for: what its pilot says, and the end of its route
         if (sys.ward.done >= 1) {
-          if (!done) { done = true; over(); for (const u of foes) if (!u.out) { u.stage = 'waver'; u.spent = true; } sys.play('job-done'); radio('f4-done', { who: 'f4' }) || say('Rota bitti: kapıdan geç ya da yanından geçip üsse in', 'go'); }
+          if (!done) { done = true; over(); for (const u of foes) if (!u.out) { u.stage = 'waver'; u.spent = true; } sys.play('job-done'); radio('f4-done', { who: 'f4' }) || say($t('Rota bitti: kapıdan geç ya da yanından geçip üsse in'), 'go'); }
           return;
         }
-        if (!held && ward.held > 2 && wardT <= 0) { held = true; wardT = 18; radio('f4-held', { who: 'f4', clock: clockOf(p, ward.craft) }) || say('Keşif uçağının arkasındalar: uzaklaştır', 'warn'); }
+        if (!held && ward.held > 2 && wardT <= 0) { held = true; wardT = 18; radio('f4-held', { who: 'f4', clock: clockOf(p, ward.craft) }) || say($t('Keşif uçağının arkasındalar: uzaklaştır'), 'warn'); }
         else if (held && ward.held === 0) { held = false; radio('f4-free', { who: 'f4' }); }
-        if (!weak && ward.will < 45) { weak = true; say('Keşif uçağı bırakmak üzere: rakibi hemen uzaklaştır', 'warn'); } else if (ward.will > 70) weak = false;
+        if (!weak && ward.will < 45) { weak = true; say($t('Keşif uçağı bırakmak üzere: rakibi hemen uzaklaştır'), 'warn'); } else if (ward.will > 70) weak = false;
       }
       if (key) {      // the point they are bound for
         let best = 1e9, comes = false, soon = false;
@@ -110,25 +111,25 @@ export function createRepel({ mission, env, enc, sys, radio, say = () => {}, fue
           if (d < key.r + 5000 && !last.has(u)) { last.add(u); soon = true; }
         }
         sys.keyDist = best;
-        if (best < key.r) sys.lost = { text: 'Rakip hassas noktaya ulaştı', code: 'through' };
-        else if (soon) say('Rakip hassas noktaya 5 km uzakta: hemen önünü kes', 'warn');
-        else if (comes) radio('key-near', { who: 'bhm' }) || say('Rakip hassas noktaya yaklaşıyor: önünü kes', 'warn');
+        if (best < key.r) sys.lost = { text: $t('Rakip hassas noktaya ulaştı'), code: 'through' };
+        else if (soon) say($t('Rakip hassas noktaya 5 km uzakta: hemen önünü kes'), 'warn');
+        else if (comes) radio('key-near', { who: 'bhm' }) || say($t('Rakip hassas noktaya yaklaşıyor: önünü kes'), 'warn');
       }
     },
-    waver() { radio('turning', { who: 'lider' }) || say('Rakip çekiliyor: peşini bırakma', 'go'); },
-    back() { radio('back', { who: 'lider' }) || say('Rakip geri dönüyor', 'warn'); },
-    left() { const n = foes.filter(inside).length; if (sys.clear) return; radio('crossed', { who: 'lider', n }) || say(n ? 'Rakip sahadan çıktı: bir tane daha var' : 'Sahada rakip kalmadı', 'go'); },
+    waver() { radio('turning', { who: 'lider' }) || say($t('Rakip çekiliyor: peşini bırakma'), 'go'); },
+    back() { radio('back', { who: 'lider' }) || say($t('Rakip geri dönüyor'), 'warn'); },
+    left() { const n = foes.filter(inside).length; if (sys.clear) return; radio('crossed', { who: 'lider', n }) || say(n ? $t('Rakip sahadan çıktı: bir tane daha var') : $t('Sahada rakip kalmadı'), 'go'); },
     /** Somebody of ours has lost his advantage. The player is helped out once; the leader takes a moment for himself. */
     beaten(u, by) {
       if (sys.clear) return;
-      if (u.ward) sys.lost = { text: 'Keşif uçağı rotasını bıraktı', code: 'ward' };
+      if (u.ward) sys.lost = { text: $t('Keşif uçağı rotasını bıraktı'), code: 'ward' };
       else if (u.player) {
-        if (sys.saved || !lead || lead.out) { sys.lost = { text: 'Rakip üstünlüğü aldı', code: 'held' }; return; }
+        if (sys.saved || !lead || lead.out) { sys.lost = { text: $t('Rakip üstünlüğü aldı'), code: 'held' }; return; }
         sys.saved = true; u.will = u.cap = 80; u.free = 8; by.pause = 12; by.away = u.craft; for (const a of enc.units) a.on[u.index] = 0;
         const there = lead.craft.pos.distanceTo(u.craft.pos) < HELP; lead.order = by; lead.until = enc.t + 25; lead.pause = 0;      // (he goes for that one now)
         if (there) radio('saved', { who: 'iki' });
-        say(there ? 'Lider yetişti: ikinci kez kaptırırsan görev biter' : 'Rakip bıraktı: ikinci kez kaptırırsan görev biter', 'warn');
-      } else if (u === lead) { u.will = 75; u.free = REST; u.pause = REST; u.away = by.craft; say('Lider toparlanmak için uzaklaştı: bir süre yalnızsın', 'warn'); }
+        say(there ? $t('Lider yetişti: ikinci kez kaptırırsan görev biter') : $t('Rakip bıraktı: ikinci kez kaptırırsan görev biter'), 'warn');
+      } else if (u === lead) { u.will = 75; u.free = REST; u.pause = REST; u.away = by.craft; say($t('Lider toparlanmak için uzaklaştı: bir süre yalnızsın'), 'warn'); }
     },
   };
 }

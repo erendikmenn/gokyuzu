@@ -11,13 +11,14 @@
 import { hashString, rng, istanbulDay, parseDay } from './util.js';
 
 import { ALL } from './challenge-aircraft.js';
+import { $t } from '../i18n/index.js';
 export const DAILY_LAND_MIN_LENGTH = 2000;   // m: short runways (Oakland's 1 km 15/33) are no daily target
 // no daily target: runway ends whose 3° final crosses terrain within 6 km (measured in the game: SFO 01L / 01R run into
 // the peninsula's ridge 5–6 km out; the real airport lands on them only in rare wind) and İstanbul Havalimanı's backup
 // runways ("yedek pist", src/missions/ist/catalog.js BACKUP_RUNWAYS; the assisted approach skips them too)
 export const NO_DAILY_LANDING = ['KSFO 01L', 'KSFO 01R', 'LTFM 16L', 'LTFM 34R', 'LTFM 17R', 'LTFM 35L'];
 const SIBLING = { sf: 'sfo-28r', ist: 'ist-ltfm-inis' };   // "Görev olarak oyna": the map's landing mission
-const AIRPORT_SHORT = { KSFO: 'SFO', KOAK: 'Oakland', KNGZ: 'Alameda', LTFM: 'İstanbul Havalimanı', LTFJ: 'Sabiha Gökçen', LTBA: 'Atatürk' };
+const AIRPORT_SHORT = { KSFO: 'SFO', KOAK: 'Oakland', KNGZ: 'Alameda', LTFM: $t('İstanbul Havalimanı'), LTFJ: 'Sabiha Gökçen', LTBA: 'Atatürk' };
 
 /** The challenges of a map: ids / boards 'land-series' + 'daily-land' (San Francisco), '<map>-…' elsewhere. */
 export function landingChallenges(map = 'sf') {
@@ -25,13 +26,13 @@ export function landingChallenges(map = 'sf') {
   const mission = SIBLING[map] || SIBLING.sf;
   return [
     {
-      id: `${pre}land-series`, kind: 'series', need: 3, mission, aircraft: ALL, trackable: false, final: true, title: 'İniş serisi',
-      hint: 'Üst üste 3 başarılı pist inişi, herhangi bir havalimanında (en az 1 yıldız). Kaza, pist dışı ya da 0 yıldız seriyi sıfırlar; R ile yeniden başlamak sıfırlamaz. Puan: üç inişin puanı × 10.',
+      id: `${pre}land-series`, kind: 'series', need: 3, mission, aircraft: ALL, trackable: false, final: true, title: $t('İniş serisi'),
+      hint: $t('Üst üste 3 başarılı pist inişi, herhangi bir havalimanında (en az 1 yıldız). Kaza, pist dışı ya da 0 yıldız seriyi sıfırlar; R ile yeniden başlamak sıfırlamaz. Puan: üç inişin puanı × 10.'),
       score: { landing: 10 }, stars: 'landing', board: `ff-${pre}land-series`,
     },
     {
-      id: `${pre}daily-land`, kind: 'daily-land', daily: true, mission, aircraft: ALL, trackable: true, final: true, title: 'Günün inişi',
-      hint: 'Her gün başka bir pist, herkes için aynı. Bugünün pistine in: iniş puanın × 20. Sıralama her gece yenilenir.',
+      id: `${pre}daily-land`, kind: 'daily-land', daily: true, mission, aircraft: ALL, trackable: true, final: true, title: $t('Günün inişi'),
+      hint: $t('Her gün başka bir pist, herkes için aynı. Bugünün pistine in: iniş puanın × 20. Sıralama her gece yenilenir.'),
       score: { landing: 20 }, stars: 'landing', board: `ff-${pre}daily-land`,
     },
   ];

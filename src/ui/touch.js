@@ -31,6 +31,7 @@ import { getTilt } from './touch-tilt.js';
 import { CAMERA_NAMES } from './camera-modes.js';
 import { loadSettings } from '../core/settings.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t, LANG, LOCALE, tr } from '../i18n/index.js';
 
 const STICK_DEAD = 0.07;
 const GATE = 0.07;                 // slider travel (fraction of the track) to push through the MIL / IDLE gates
@@ -75,6 +76,7 @@ html.gk-touch #app canvas { touch-action: none; }
 .gkx-btn svg { width: calc(var(--b) * .42); height: calc(var(--b) * .42); flex: 0 0 auto; }
 .gkx-btn span { line-height: 1; white-space: nowrap; }
 .gkx-btn[data-id=hover] span { white-space: normal; text-align: center; width: min-content; }   /* (two words, two rows) */
+html[lang="en"] .gkx-btn { letter-spacing: 0; }   /* (COCKPIT, MISSION) */
 .gkx-btn small { position: absolute; bottom: calc(3px * var(--ub, var(--u))); font: 700 calc(8px * var(--ub, var(--u))) var(--gk-mono); letter-spacing: 0; color: var(--gk-dim); white-space: nowrap; }
 .gkx-btn.has-sub span { margin-bottom: calc(6px * var(--ub, var(--u))); }
 .gkx-btn.down { transform: scale(.92); background: rgba(92, 242, 200, .22); border-color: rgba(92, 242, 200, .7); }
@@ -317,7 +319,7 @@ export function createTouchControls(hudRoot, { input, hud, getState = () => ({})
 
 function createControls(hudRoot, { input, hud, getState }) {
   const root = el('div', 'gkx');
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   // under the onboarding cards, the map, toasts, help and pause (they cover the controls), above the instruments
   const before = hudRoot.querySelector('.gkt') || hudRoot.querySelector('.gkn') || null;
   if (before) hudRoot.insertBefore(root, before); else if (hud && hud.mountLayer) hud.mountLayer(root); else hudRoot.appendChild(root);
@@ -325,8 +327,8 @@ function createControls(hudRoot, { input, hud, getState }) {
   safeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
   const rot = el('div', 'gkx-rot', document.body);
   rot.innerHTML = ROT_SVG;
-  el('h2', null, rot, 'Telefonu yan çevir');
-  el('p', null, rot, 'Uçuş kontrolleri yatay ekranda: sol başparmak çubuk, sağ başparmak gaz. Uçuş bu sırada duraklatıldı.');
+  el('h2', null, rot, $t('Telefonu yan çevir'));
+  el('p', null, rot, $t('Uçuş kontrolleri yatay ekranda: sol başparmak çubuk, sağ başparmak gaz. Uçuş bu sırada duraklatıldı.'));
   // social-app webviews often cannot turn to landscape (live telemetry 23-27 Sep 2026: 2 of 180 pages of the X app on
   // iPhone and 5 of 141 on Android opened in landscape, against 27 % in Safari and 18 % in Chrome; 0 of 111 X iPhone
   // flights and 6 of 50 X Android flights took off, 64 % in Chrome from portrait): the prompt shows the way out
@@ -334,14 +336,14 @@ function createControls(hudRoot, { input, hud, getState }) {
   let rotSeen = false;
   if (iab) {
     const how = el('p', 'gkx-rot-iab', rot, '');
-    el('b', null, how, 'Ekran dönmüyorsa: ');
-    how.append(`${iab.name} içindeki tarayıcı yan çevirmeye izin vermiyor olabilir. Oyunu tarayıcıda aç (${inAppMenuPath(iab)}).`);
-    const b = el('button', null, rot, iab.os === 'android' ? 'Tarayıcıda aç' : 'Bağlantıyı kopyala');
+    el('b', null, how, $t('Ekran dönmüyorsa: '));
+    how.append($t`${iab.name} içindeki tarayıcı yan çevirmeye izin vermiyor olabilir. Oyunu tarayıcıda aç (${inAppMenuPath(iab)}).`);
+    const b = el('button', null, rot, iab.os === 'android' ? $t('Tarayıcıda aç') : $t('Bağlantıyı kopyala'));
     b.type = 'button';
     b.addEventListener('click', async () => {
       if (iab.os === 'android') { trackEvent('iab', { id: iab.id, x: 'browser', via: 'rot' }); location.href = browserIntentUrl(); return; }
       const ok = await copyText(gameLink());
-      b.textContent = ok ? 'Kopyalandı: Safari’de yapıştır' : 'Kopyalanamadı';
+      b.textContent = ok ? $t('Kopyalandı: Safari’de yapıştır') : $t('Kopyalanamadı');
       trackEvent('iab', { id: iab.id, x: ok ? 'copy' : 'copyfail', via: 'rot' });
     });
   }
@@ -388,29 +390,29 @@ function createControls(hudRoot, { input, hud, getState }) {
   const setState = (o, cls) => { if (o.cls !== cls) { o.b.classList.remove('on', 'amber', 'hot'); if (cls) o.b.classList.add(cls); o.cls = cls; } };
 
   // top left: game / view
-  const bPause = button('pause', 'pause', '', { onDown: act('pause'), title: 'Duraklat' });
-  const bMap = button('map', 'map', 'HARİTA', { onDown: act('map') });
-  const bCam = button('camera', 'camera', 'KAMERA', { onDown: act('camera') });
-  const bView = button('view', 'cockpit', 'KOKPİT', { onDown: act('view') });
+  const bPause = button('pause', 'pause', '', { onDown: act('pause'), title: $t('Duraklat') });
+  const bMap = button('map', 'map', $t('HARİTA'), { onDown: act('map') });
+  const bCam = button('camera', 'camera', $t('KAMERA'), { onDown: act('camera') });
+  const bView = button('view', 'cockpit', $t('KOKPİT'), { onDown: act('view') });
   const fsOk = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
-  const bFull = fsOk ? button('full', 'full', '', { onDown: () => enterFullscreen(), title: 'Tam ekran' }) : null;
+  const bFull = fsOk ? button('full', 'full', '', { onDown: () => enterFullscreen(), title: $t('Tam ekran') }) : null;
   // systems
-  const bAP = button('ap', 'ap', 'AP', { onDown: act('autopilot'), title: 'Otopilot' });
-  const bSB = button('speedbrake', 'speedbrake', 'H.FREN', { onDown: act('speedbrake'), title: 'Hava freni' });
-  const bFlUp = button('flapsUp', 'flapUp', 'FLAP ▲', { onDown: act('flapsUp'), title: 'Flap topla' });
-  const bFlDn = button('flapsDown', 'flapDn', 'FLAP ▼', { onDown: act('flapsDown'), title: 'Flap indir' });
-  const bGear = button('gear', 'gear', 'TAKIM', { onDown: act('gear'), title: 'İniş takımı' });
-  const bBrake = button('brake', 'brake', 'FREN', { onDown: () => { input.touch.brake = 1; }, onUp: () => { input.touch.brake = 0; }, title: 'Tekerlek freni' });
-  const bHover = button('hover', 'hover', 'ASKIDA TUT', { onDown: act('autopilot'), title: 'Askıda tut' });
-  const bTilt = button('tilt', 'tilt', 'ORTALA', { onDown: () => { tilt.calibrate(); hud && hud.showMessage && hud.showMessage('Eğim ortalandı', 900); }, title: 'Eğimi ortala' });
+  const bAP = button('ap', 'ap', 'AP', { onDown: act('autopilot'), title: $t('Otopilot') });
+  const bSB = button('speedbrake', 'speedbrake', $t('H.FREN'), { onDown: act('speedbrake'), title: $t('Hava freni') });
+  const bFlUp = button('flapsUp', 'flapUp', 'FLAP ▲', { onDown: act('flapsUp'), title: $t('Flap topla') });
+  const bFlDn = button('flapsDown', 'flapDn', 'FLAP ▼', { onDown: act('flapsDown'), title: $t('Flap indir') });
+  const bGear = button('gear', 'gear', $t('TAKIM'), { onDown: act('gear'), title: $t('İniş takımı') });
+  const bBrake = button('brake', 'brake', $t('FREN'), { onDown: () => { input.touch.brake = 1; }, onUp: () => { input.touch.brake = 0; }, title: $t('Tekerlek freni') });
+  const bHover = button('hover', 'hover', $t('ASKIDA TUT'), { onDown: act('autopilot'), title: $t('Askıda tut') });
+  const bTilt = button('tilt', 'tilt', $t('ORTALA'), { onDown: () => { tilt.calibrate(); hud && hud.showMessage && hud.showMessage($t('Eğim ortalandı'), 900); }, title: $t('Eğimi ortala') });
   // failures hook (src/flight/failures.js): emergency procedure (fire handle, alternate gear, APU, relight), shown while a failure is active
-  const bEmerg = button('emergency', null, 'ACİL', { onDown: act('emergency'), title: 'Acil durum prosedürü' });
+  const bEmerg = button('emergency', null, $t('ACİL'), { onDown: act('emergency'), title: $t('Acil durum prosedürü') });
   bEmerg.b.style.display = 'none';
   // display liveries (src/app/smoke.js): DUMAN cycles the show smoke (the 'reverser' action of a smoke aircraft)
-  const bSmoke = button('smoke', 'smoke', 'DUMAN', { onDown: act('reverser'), title: 'Gösteri dumanı' });
+  const bSmoke = button('smoke', 'smoke', $t('DUMAN'), { onDown: act('reverser'), title: $t('Gösteri dumanı') });
   let hasSmoke = false;
   // display flares (fighters, src/app/flares.js): shown in the air only; held = the salvo repeats (unlimited mode)
-  const bFlare = button('flare', 'flare', 'FLARE', { onDown: () => { input.touch.flare = true; input.touch.flareTap = true; }, onUp: () => { input.touch.flare = false; }, title: 'Gösteri flare\'ı' });
+  const bFlare = button('flare', 'flare', 'FLARE', { onDown: () => { input.touch.flare = true; input.touch.flareTap = true; }, onUp: () => { input.touch.flare = false; }, title: $t('Gösteri flare\'ı') });
   let hasFlares = false, flareShown = false;
   bFlare.b.style.display = 'none';
 
@@ -418,7 +420,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   const zone = el('div', 'gkx-zone', root);
   const stick = el('div', 'gkx-stick', zone);
   const knob = el('b', null, stick);
-  el('em', null, stick, 'ÇUBUK');
+  el('em', null, stick, $t('ÇUBUK'));
   const st = { pid: null, ox: 0, oy: 0, x: 0, y: 0, hx: 0, hy: 0, R: 60 };
   function stickSet(dx, dy) {
     const R = st.R;
@@ -495,7 +497,7 @@ function createControls(hudRoot, { input, hud, getState }) {
 
   // ---------- throttle / collective slider ----------
   const thr = el('div', 'gkx-thr gkx-glass', root);
-  const thrT = el('div', 'gkx-thr-t', thr, 'GAZ');
+  const thrT = el('div', 'gkx-thr-t', thr, $t('GAZ'));
   const track = el('div', 'gkx-track', thr);
   const zRev = el('div', 'gkx-zrev', track);
   const zAB = el('div', 'gkx-zab', track);
@@ -529,10 +531,10 @@ function createControls(hudRoot, { input, hud, getState }) {
     zRev.style.display = flightRef.hasRev ? '' : 'none';
     zAB.style.height = `${(1 - MIL_POS) * 100}%`;
     zRev.style.height = `${REV_ZONE * 100}%`;
-    if (c === 'fighter' && flightRef.det) { mark(1, 'AB'); mark(MIL_POS, 'MIL', 'mil'); mark(MIL_POS / 2, '%50'); mark(0, 'IDLE'); }
-    else if (flightRef.hasRev) { mark(1, 'TOGA'); mark(REV_ZONE + 0.9 * (1 - REV_ZONE), '%90'); mark(REV_ZONE + 0.5 * (1 - REV_ZONE), '%50'); mark(REV_ZONE, 'IDLE', 'idle'); mark(0, 'REV'); }
-    else { mark(1, '%100'); mark(0.75, '%75'); mark(0.5, '%50'); mark(0.25, '%25'); mark(0, '%0'); }
-    thrT.textContent = c === 'helicopter' ? 'KOLEKTİF' : 'GAZ';
+    if (c === 'fighter' && flightRef.det) { mark(1, 'AB'); mark(MIL_POS, 'MIL', 'mil'); mark(MIL_POS / 2, $t`%${50}`); mark(0, 'IDLE'); }
+    else if (flightRef.hasRev) { mark(1, 'TOGA'); mark(REV_ZONE + 0.9 * (1 - REV_ZONE), $t`%${90}`); mark(REV_ZONE + 0.5 * (1 - REV_ZONE), $t`%${50}`); mark(REV_ZONE, 'IDLE', 'idle'); mark(0, 'REV'); }
+    else { mark(1, $t`%${100}`); mark(0.75, $t`%${75}`); mark(0.5, $t`%${50}`); mark(0.25, $t`%${25}`); mark(0, $t`%${0}`); }
+    thrT.textContent = c === 'helicopter' ? $t('KOLEKTİF', 'short') : $t('GAZ', 'short');
   }
   function setLeverFromPos(p) {
     const lever = clamp(leverOf(clamp(p, 0, 1)), 0, 1);
@@ -874,8 +876,8 @@ function createControls(hudRoot, { input, hud, getState }) {
     if (flightRef.cat !== 'helicopter') {
       const g = Number.isFinite(f.gear) ? f.gear : (f.gearHandleDown ? 1 : 0);
       setState(bGear, f.gearHandleDown ? (g > 0.98 ? 'on' : 'amber') : (g > 0.02 ? 'amber' : ''));
-      setSub(bGear, f.gearHandleDown ? 'AŞAĞI' : 'YUKARI');
-      setSub(bFlDn, String(f.flapsLabel ?? ''));
+      setSub(bGear, f.gearHandleDown ? $t('AŞAĞI') : $t('YUKARI'));
+      setSub(bFlDn, String(tr(f.flapsLabel) ?? ''));
       setState(bSB, (f.speedbrake || 0) > 0.05 || (f.spoilers || 0) > 0.3 ? 'amber' : '');
       setState(bAP, f.autopilot && f.autopilot.on ? 'on' : '');
     } else setState(bHover, f.autopilot && f.autopilot.on ? 'on' : '');
@@ -887,7 +889,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     const cockpit = info.view === 'cockpit';
     setState(bView, cockpit ? 'on' : '');
     const cam = shared.cameraMode || '';
-    if (cam !== lastCam) { lastCam = cam; setSub(bCam, (CAMERA_NAMES[cam] || '').toLocaleUpperCase('tr')); }
+    if (cam !== lastCam) { lastCam = cam; setSub(bCam, (CAMERA_NAMES[cam] || '').toLocaleUpperCase(LOCALE)); }
     const fs = !!document.fullscreenElement;
     if (bFull && fs !== ui.fs) { ui.fs = fs; bFull.b.style.display = fs ? 'none' : ''; }
     // tutorial focus: the controls named on the current tutorial card pulse
@@ -895,9 +897,9 @@ function createControls(hudRoot, { input, hud, getState }) {
     if (chips !== tutKey) { tutKey = chips; highlight(chips); }
   }
   const CHIP_TARGETS = [
-    [/çubuk/i, () => stick], [/sürgü|gaz ▲|gaz ▼|kolektif/i, () => thr], [/pedal/i, () => ped],
-    [/^TAKIM$/, () => bGear.b], [/^FLAP ▲$/, () => bFlUp.b], [/^FLAP ▼$/, () => bFlDn.b], [/^FREN$/, () => bBrake.b],
-    [/^H\.FREN$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^ASKIDA TUT$/, () => bHover.b], [/^KAMERA$/, () => bCam.b], [/^KOKPİT$/, () => bView.b],
+    [/çubuk|stick/i, () => stick], [/sürgü|slider|gaz ▲|gaz ▼|kolektif|collective/i, () => thr], [/pedal/i, () => ped],
+    [/^(TAKIM|GEAR)$/, () => bGear.b], [/^FLAP ▲$/, () => bFlUp.b], [/^FLAP ▼$/, () => bFlDn.b], [/^(FREN|BRAKE)$/, () => bBrake.b],
+    [/^(H\.FREN|SPDBRK)$/, () => bSB.b], [/^AP$/, () => bAP.b], [/^(ASKIDA TUT|HOVER)$/, () => bHover.b], [/^(KAMERA|CAMERA)$/, () => bCam.b], [/^(KOKPİT|COCKPIT)$/, () => bView.b],
   ];
   const glows = [];
   function highlight(chips) {

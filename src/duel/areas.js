@@ -1,9 +1,10 @@
 // Use the same projected city locations as free flight, at a greater height.
 import { buildSpawns } from '../maps/tr.js';
 import { duelChoice } from './rules.js';
+import { $t } from '../i18n/index.js';
 
 const sights=buildSpawns().filter(s=>s.airborne && !s.final);
-const names={IST:'İstanbul Boğazı', ANK:'Ankara', IZM:'İzmir Körfezi'};
+const names={IST:$t('İstanbul Boğazı'), ANK:'Ankara', IZM:$t('İzmir Körfezi')};
 
 export function cityOf(value,aircraft) {
   const id=String(value||'').toUpperCase().replace(/^TR-AIR-/,'');

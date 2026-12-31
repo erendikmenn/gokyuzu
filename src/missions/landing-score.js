@@ -10,6 +10,7 @@
 // above ~600 ft/min a hard-landing report; the touchdown zone is the first 3,000 ft (914 m) with the aiming point at
 // 1,000–1,300 ft (300–400 m); fighters land firmer and a little shorter; helicopters want almost no sink and no drift.
 import { band, clamp, wrap180, FPM, KT, DEG } from './util.js';
+import { $t } from '../i18n/index.js';
 
 export const LANDING_BANDS = {
   //            butter  good  firm  hard (ft/min)   bad: 0 points
@@ -22,8 +23,8 @@ export const LANDING_BANDS = {
 
 /** Rating label (Turkish) and a short code for telemetry. */
 export const LABELS = {
-  butter: 'Tereyağı gibi', great: 'Mükemmel', good: 'Güzel', ok: 'İdare eder', bounce: 'Zıplamalı', hard: 'Sert',
-  veryHard: 'Çok sert', off: 'Pist dışı', bad: 'Kötü',
+  butter: $t('Tereyağı gibi'), great: $t('Mükemmel'), good: $t('Güzel'), ok: $t('İdare eder'), bounce: $t('Zıplamalı'), hard: $t('Sert'),
+  veryHard: $t('Çok sert'), off: $t('Pist dışı'), bad: $t('Kötü'),
 };
 
 /**
@@ -105,7 +106,7 @@ export function scoreLanding(td, { category = 'airliner', ends = [], bounces = 0
       r.runway = rw.end.name;
       r.onRunway = rw.on;
       r.cl = +Math.abs(rw.lateral).toFixed(1);
-      r.side = Math.abs(rw.lateral) < 0.5 ? '' : rw.lateral > 0 ? 'sağ' : 'sol';
+      r.side = Math.abs(rw.lateral) < 0.5 ? '' : rw.lateral > 0 ? $t('sağ') : $t('sol');
       r.tdz = Math.round(rw.along);
       r.crab = +Math.abs(wrap180(td.heading - rw.end.course / DEG)).toFixed(1);
       const half = (rw.end.width || 45) / 2;
@@ -165,6 +166,6 @@ export function scoreDitch(d) {
   const points = Math.round(35 * sink + 20 * pitch + 20 * bank + 15 * speed + 10 * gear);
   const survivable = d.fpm < 905 && Math.abs(d.roll) <= 10 && d.pitch > 2 && d.pitch < 16 && d.kt < 190 && d.gear < 0.1;
   const stars = !survivable ? 0 : points >= 85 ? 3 : points >= 65 ? 2 : 1;
-  const label = !survivable ? 'Gövde parçalandı' : stars === 3 ? 'Hudson gibi!' : stars === 2 ? 'Kontrollü suya iniş' : 'Sert ama sağ salim';
+  const label = !survivable ? $t('Gövde parçalandı') : stars === 3 ? $t('Hudson gibi!') : stars === 2 ? $t('Kontrollü suya iniş') : $t('Sert ama sağ salim');
   return { points, survivable, stars, label, parts: { sink, pitch, bank, speed, gear } };
 }

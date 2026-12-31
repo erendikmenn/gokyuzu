@@ -52,7 +52,7 @@ async function stage(name, seconds) {
 const FLYING = '!!window.__game?.readyAt && !window.__game.halted', WHERE = 'JSON.stringify([window.__game.flight.position.x|0, window.__game.flight.position.z|0, window.__game.quality.id])';
 try {
   await sleep(800);
-  await say(`go ${base}?map=${map}&aircraft=f16&spawn=${map === 'ist' ? 'IST-AIR-BOGAZ' : 'AIR-CITY'}&quality=${quality}&device=tablet&touch=1&telemetry=0`);
+  await say(`go ${base}?lang=tr&map=${map}&aircraft=f16&spawn=${map === 'ist' ? 'IST-AIR-BOGAZ' : 'AIR-CITY'}&quality=${quality}&device=tablet&touch=1&telemetry=0`);
   await until(FLYING); await stage('flight 1', 30);
   if (how === 'link') {
     log('at', await js(WHERE)); await js("(window.__game.leaving = true, location.href = '/build.json')"); await sleep(1500); await stage('another page', 20);

@@ -30,6 +30,7 @@ import { chartAirports, chartAirportCenter, chartOccupied } from './chart-symbol
 import { chartOffset, coversChart, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
 import { landedFields, countFields } from '../retention/airfields.js';
+import { $t, DECIMAL, LANG, tr } from '../i18n/index.js';
 
 const FT = 0.3048, KT = 0.514444, DEG = Math.PI / 180;
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif';
@@ -304,36 +305,36 @@ export function createNavMap({ hud, route }) {
   injectCSS('base', BASE_CSS);
   injectCSS('navmap', CSS);
   const root = el('div', 'gkn');
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   el('div', 'gkn-scrim', root);
   const win = el('div', 'gkn-win', root);
   win.setAttribute('role', 'dialog');
-  win.setAttribute('aria-label', 'Harita');
+  win.setAttribute('aria-label', $t('Harita'));
   // header: title, flight strip, close
   const head = el('div', 'gkn-head', win);
   const title = el('div', 'gkn-title', head);
   title.innerHTML = ICON.map;
-  title.append('Harita');
-  const note = el('small', null, title, 'rota planlama');
+  title.append($t('Harita'));
+  const note = el('small', null, title, $t('rota planlama'));
   const strip = el('div', 'gkn-strip', head);
   const cell = (label, cls) => { const c = el('span', cls, strip); el('i', null, c, label); return el('b', null, c, '—'); };
-  const sIas = cell('HIZ KT'), sAlt = cell('İRTİFA FT'), sHdg = cell('BAŞ'), sGs = cell('YER HIZI');
-  const apCell = el('span', 'gkn-ap off', strip); el('i', null, apCell, 'OTOPİLOT'); const sAp = el('b', null, apCell, 'KAPALI');
+  const sIas = cell($t('HIZ KT')), sAlt = cell($t('İRTİFA FT')), sHdg = cell($t('BAŞ')), sGs = cell($t('YER HIZI'));
+  const apCell = el('span', 'gkn-ap off', strip); el('i', null, apCell, $t('OTOPİLOT')); const sAp = el('b', null, apCell, $t('KAPALI'));
   // the HUD's warnings sit under the map: the most urgent one is repeated here
   const wCell = el('span', 'gkn-wn', strip);
   // Only attach the two live rows in airliner altitude modes. These values
   // must not be part of panelKey: rebuilding a leg loses editing focus.
   const live = document.createElement('div');
   live.className = 'gkn-live';
-  el('span', null, live, 'Anlık');
+  el('span', null, live, $t('Anlık'));
   const nowAlt = el('b', null, live), nowSpeed = el('b', null, live);
-  el('span', null, live, 'AP hedefi');
+  el('span', null, live, $t('AP hedefi'));
   const targetAlt = el('b', 'gkn-target-alt', live), targetSpeed = el('b', 'gkn-target-speed', live);
-  targetSpeed.title = 'Otopilotun şu anda uyguladığı hız. Rota seçimin ve uçağın sınırları birlikte hesaba katılır.';
+  targetSpeed.title = $t('Otopilotun şu anda uyguladığı hız. Rota seçimin ve uçağın sınırları birlikte hesaba katılır.');
   const closeBtn = el('button', 'gkn-x', head);
   closeBtn.type = 'button';
   closeBtn.innerHTML = ICON.close;
-  closeBtn.append('Kapat');
+  closeBtn.append($t('Kapat'));
   el('kbd', null, closeBtn, 'J');
   // body: map + side panel
   const body = el('div', 'gkn-body', win);
@@ -342,17 +343,17 @@ export function createNavMap({ hud, route }) {
   const ctx = cv.getContext('2d');
   const ctl = el('div', 'gkn-ctl', mapEl);
   const mkCtl = (icon, t) => { const b = el('button', null, ctl); b.type = 'button'; b.innerHTML = icon; b.title = t; b.setAttribute('aria-label', t); return b; };
-  const zIn = mkCtl(ICON.plus, 'Yakınlaştır'), zOut = mkCtl(ICON.minus, 'Uzaklaştır');
+  const zIn = mkCtl(ICON.plus, $t('Yakınlaştır')), zOut = mkCtl(ICON.minus, $t('Uzaklaştır'));
   el('hr', null, ctl);
-  const bFollow = mkCtl(ICON.target, 'Uçağı ortala ve takip et'), bFit = mkCtl(ICON.fit, 'Tüm harita / rota');
+  const bFollow = mkCtl(ICON.target, $t('Uçağı ortala ve takip et')), bFit = mkCtl(ICON.fit, $t('Tüm harita / rota'));
   const cur = el('div', 'gkn-cur', mapEl);
   const hint = el('div', 'gkn-hint', mapEl);
   const touch = touchMode;   // (this map is made before the on-screen controls set html.gk-touch)
-  const TAP = touch() ? 'Dokun' : 'Tıkla', tap = touch() ? 'dokun' : 'tıkla';
-  hint.innerHTML = `<span><b>${TAP}</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>${touch() ? 'İki parmak' : 'Tekerlek'}</b> yakınlaştır</span><span><b>Pist ucuna ${tap}</b> yaklaşma</span>${touch() ? '' : '<span><b>J / Esc</b> kapat</span>'}`;
+  const TAP = touch() ? $t('Dokun') : $t('Tıkla'), tap = touch() ? $t('dokun') : $t('tıkla');
+  hint.innerHTML = $t`<span><b>${TAP}</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>${touch() ? $t('İki parmak') : $t('Tekerlek')}</b> yakınlaştır</span><span><b>Pist ucuna ${tap}</b> yaklaşma</span>${touch() ? '' : $t('<span><b>J / Esc</b> kapat</span>')}`;
   const pop = el('div', 'gkn-pop', mapEl);
   const side = el('aside', 'gkn-side', body);
-  side.setAttribute('aria-label', 'Rota ayarları ve noktalar');
+  side.setAttribute('aria-label', $t('Rota ayarları ve noktalar'));
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
@@ -672,16 +673,16 @@ export function createNavMap({ hud, route }) {
   /** Engage / switch the autopilot to the route (LNAV). */
   function flyRoute(kind = 'fly') {
     if (!flight || !route.hasActive) return false;
-    if (!airborne()) { say('Otopilot yerde açılamaz: kalkıştan sonra O tuşu ya da «Rotayı uç»', 2600); return false; }
+    if (!airborne()) { say($t('Otopilot yerde açılamaz: kalkıştan sonra O tuşu ya da «Rotayı uç»'), 2600); return false; }
     const was = flight.autopilot && flight.autopilot.on;
     const man = was && flight.autopilot.athr === false;
     const ok = flight.engageNav ? flight.engageNav() : false;
-    if (!ok) { say('Otopilot şu an rotaya bağlanamıyor', 1800); return false; }
+    if (!ok) { say($t('Otopilot şu an rotaya bağlanamıyor'), 1800); return false; }
     const A = route.approach;
     // anonymous: aircraft, number of user points, approach runway (e.g. KSFO28R), how it was engaged (fly / dir / app)
     trackEvent('route', { ac: acId(), pt: route.user.filter(w => !w.via && !w.departure).length, rw: A ? A.name.replace(/\s+/g, '') : '', k: kind });
-    if (!was) say(heli() ? 'AFCS rotada: NAV' : 'Otopilot rotada: LNAV', 1600);
-    else if (man) say('A/THR: rota hızı yeniden tutuluyor', 1400);
+    if (!was) say(heli() ? $t('AFCS rotada: NAV') : $t('Otopilot rotada: LNAV'), 1600);
+    else if (man) say($t('A/THR: rota hızı yeniden tutuluyor'), 1400);
     dirty = true; lastPanelKey = '';
     return true;
   }
@@ -693,7 +694,7 @@ export function createNavMap({ hud, route }) {
   }
   function directTo(id) {
     route.directTo(id);
-    if (!flyRoute('dir') && !airborne()) say('Direkt rota hazır: kalkıştan sonra O ile otopilotu aç', 2200);
+    if (!flyRoute('dir') && !airborne()) say($t('Direkt rota hazır: kalkıştan sonra O ile otopilotu aç'), 2200);
     sel = null; closePop();
   }
   function approach(rw) {
@@ -709,9 +710,9 @@ export function createNavMap({ hud, route }) {
     } else route.setApproach(rw, cat, route.env);
     const code = airportInfo(rw.airport)?.code || rw.airport;
     sel = null; closePop();
-    const cfg = category === 'airliner' ? ' · flap ve iniş takımı zamanında otomatik iner' : category === 'fighter' ? ' · iniş takımı zamanında otomatik iner' : '';
-    if (flyRoute('app')) say(`${code} ${rw.ident} yaklaşması: otopilot ${heli() ? 'piste getirip askıda tutacak' : 'ILS ile indirecek'}${cfg}`, 3400);
-    else if (!airborne()) say(`${code} ${rw.ident} yaklaşması hazır: kalkıştan sonra «Rotayı uç»`, 2400);
+    const cfg = category === 'airliner' ? $t(' · flap ve iniş takımı zamanında otomatik iner') : category === 'fighter' ? $t(' · iniş takımı zamanında otomatik iner') : '';
+    if (flyRoute('app')) say($t`${code} ${rw.ident} yaklaşması: otopilot ${heli() ? $t('piste getirip askıda tutacak') : $t('ILS ile indirecek')}${cfg}`, 3400);
+    else if (!airborne()) say($t`${code} ${rw.ident} yaklaşması hazır: kalkıştan sonra «Rotayı uç»`, 2400);
     const apt = route.approach;
     if (apt?.profile) fitRoute();
     else if (apt) {                                   // show the whole procedure
@@ -779,46 +780,46 @@ export function createNavMap({ hud, route }) {
       if (!w) { closePop(); return; }
       const h4 = el('h4', null, pop);
       if (w.kind === 'wpt' && !w.fixedAlt) {
-        h4.append(`Nokta ${w.name}`);
+        h4.append($t`Nokta ${w.name}`);
         const i = route.indexOf(w.id);
         const prev = i > 0 ? route.waypoints[i - 1] : (flight ? { x: flight.position.x, z: flight.position.z } : null);
-        if (prev) el('p', null, pop, `${i > 0 ? 'Önceki noktadan' : 'Uçaktan'} ${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${navHeading(bearing(prev.x, prev.z, w.x, w.z),prev)}°`);
+        if (prev) el('p', null, pop, `${i > 0 ? $t('Önceki noktadan') : $t('Uçaktan')} ${nmStr(Math.hypot(w.x - prev.x, w.z - prev.z))} · ${navHeading(bearing(prev.x, prev.z, w.x, w.z),prev)}°`);
         const ar = el('div', 'gkn-altrow', pop);
-        el('span', null, ar, 'İrtifa');
+        el('span', null, ar, $t('İrtifa'));
         ar.append(altStepper(w));
         const sr = el('div', 'gkn-altrow', pop);
-        el('span', null, sr, 'Hız');
+        el('span', null, sr, $t('Hız'));
         sr.append(spdStepper(w));
         const row = el('div', 'gkn-row', pop);
-        btn(row, 'mag', `${ICON.go}Direkt git`, () => directTo(w.id));
-        btn(row, 'ghost', `${ICON.del}Sil`, () => { route.remove(w.id); sel = null; closePop(); });
+        btn(row, 'mag', $t`${ICON.go}Direkt git`, () => directTo(w.id));
+        btn(row, 'ghost', $t`${ICON.del}Sil`, () => { route.remove(w.id); sel = null; closePop(); });
       } else {
         h4.innerHTML = ICON.rwy;
         const rwN = w.rw ? w.rw.replace(/^(\w+)\s/, (m, a) => `${airportInfo(a)?.code || a} `) : '';
-        const what = { base: 'Giriş noktası (45° ile son yaklaşmaya bağlanır)', if: 'IF · ara yaklaşma noktası', faf: 'FAF · süzülüş başlangıcı', thr: 'Pist eşiği', hov: 'Askıda kalma noktası' }[w.kind] || w.name;
-        h4.append(w.kind === 'thr' ? `Pist ${w.name}` : w.name);
+        const what = { base: $t('Giriş noktası (45° ile son yaklaşmaya bağlanır)'), if: $t('IF · ara yaklaşma noktası'), faf: $t('FAF · süzülüş başlangıcı'), thr: $t('Pist eşiği'), hov: $t('Askıda kalma noktası') }[w.kind] || w.name;
+        h4.append(w.kind === 'thr' ? $t`Pist ${w.name}` : tr(w.name));
         const rwEnd = route.approach && route.approach.rw;
         const dThr = rwEnd ? Math.hypot(w.x - rwEnd.x, w.z - rwEnd.z) : 0;
         el('p', null, pop, `${what}${rwN ? ` · ${rwN}` : ''}${w.kind !== 'thr' && w.kind !== 'hov' && dThr ? ` · ${nmStr(dThr)}` : ''}${w.alt != null && w.kind !== 'thr' ? ` · ${fmtFt(w.alt)} ft` : ''}`);
-        if (!w.fixedSpd) { const sr = el('div', 'gkn-altrow', pop); el('span', null, sr, 'Hız'); sr.append(spdStepper(w)); }
-        else if (w.kind === 'faf') el('p', null, pop, `Hız ${speedText(w)}, G/S yakalanınca yaklaşma hızına iner.`);
+        if (!w.fixedSpd) { const sr = el('div', 'gkn-altrow', pop); el('span', null, sr, $t('Hız')); sr.append(spdStepper(w)); }
+        else if (w.kind === 'faf') el('p', null, pop, $t`Hız ${speedText(w)}, G/S yakalanınca yaklaşma hızına iner.`);
         const row = el('div', 'gkn-row', pop);
-        if (w.kind !== 'thr' && !w.via && !w.departure) btn(row, 'mag', `${ICON.go}Direkt git`, () => directTo(w.id));
-        btn(row, 'ghost', `${ICON.del}Yaklaşmayı kaldır`, () => { route.clearApproach(); sel = null; closePop(); });
+        if (w.kind !== 'thr' && !w.via && !w.departure) btn(row, 'mag', $t`${ICON.go}Direkt git`, () => directTo(w.id));
+        btn(row, 'ghost', $t`${ICON.del}Yaklaşmayı kaldır`, () => { route.clearApproach(); sel = null; closePop(); });
       }
     } else if (target.type === 'rw') {
       const e = target.rw;
       const code = airportInfo(e.airport)?.code || e.airport;
       const h4 = el('h4', null, pop);
       h4.innerHTML = ICON.rwy;
-      h4.append(`${code} · Pist ${e.ident}`);
-      el('p', null, pop, `${airportInfo(e.airport)?.name || e.airport} · ${navHeading(e.course / DEG,e)}° · ${fmtInt(e.length)} m`);
+      h4.append($t`${code} · Pist ${e.ident}`);
+      el('p', null, pop, `${tr(airportInfo(e.airport)?.name || e.airport)} · ${navHeading(e.course / DEG,e)}° · ${fmtInt(e.length)} m`);
       const land = e.landing !== false;               // departure-only runway end (e.g. LTFM 09/27): no approach offered
-      el('p', null, pop, !land ? 'Yalnız kalkış pisti: inişe kapalı, yaklaşma yok.'
-        : heli() ? 'Yaklaşma: 1,5 NM son yaklaşma, pist başında askıda kalma.' : 'Yaklaşma: giriş, IF, ILS ile süzülüş ve otomatik iniş.');
+      el('p', null, pop, !land ? $t('Yalnız kalkış pisti: inişe kapalı, yaklaşma yok.')
+        : heli() ? $t('Yaklaşma: 1,5 NM son yaklaşma, pist başında askıda kalma.') : $t('Yaklaşma: giriş, IF, ILS ile süzülüş ve otomatik iniş.'));
       const row = el('div', 'gkn-row', pop);
-      if (land) btn(row, 'primary', `${ICON.rwy}Bu piste yaklaş`, () => approach(e));
-      btn(row, 'ghost', `${ICON.go}Direkt git`, () => { ensureDefaultAlt(); route.directToPoint(e.x, e.z); directTo(route.waypoints[0].id); });
+      if (land) btn(row, 'primary', $t`${ICON.rwy}Bu piste yaklaş`, () => approach(e));
+      btn(row, 'ghost', $t`${ICON.go}Direkt git`, () => { ensureDefaultAlt(); route.directToPoint(e.x, e.z); directTo(route.waypoints[0].id); });
     }
     pop.classList.add('on');
     placePop();
@@ -848,17 +849,17 @@ export function createNavMap({ hud, route }) {
    */
   function stepper(view, fn, reset = null) {
     const s = el('span', 'gkn-step');
-    const m = el('button', null, s); m.type = 'button'; m.innerHTML = ICON.minus; m.title = 'Azalt';
+    const m = el('button', null, s); m.type = 'button'; m.innerHTML = ICON.minus; m.title = $t('Azalt');
     const b = el('b', null, s);
-    const p = el('button', null, s); p.type = 'button'; p.innerHTML = ICON.plus; p.title = 'Artır';
+    const p = el('button', null, s); p.type = 'button'; p.innerHTML = ICON.plus; p.title = $t('Artır');
     const render = () => {
       const v = view();
       b.textContent = '';
       b.className = `${v.dim ? 'auto' : ''}${v.reset && reset ? ' reset' : ''}`;
-      b.title = v.reset && reset ? 'Otomatiğe / varsayılana dön' : '';
+      b.title = v.reset && reset ? $t('Otomatiğe / varsayılana dön') : '';
       b.append(v.text);
       if (v.unit) el('small', null, b, v.unit);
-      if (v.auto) el('i', null, b, 'oto');
+      if (v.auto) el('i', null, b, $t('oto'));
     };
     const act = (ev, f) => { ev.stopPropagation(); f(); uiHoldUntil = performance.now() + 700; render(); dirty = true; };
     b.addEventListener('click', (ev) => { if (reset && b.classList.contains('reset')) act(ev, reset); });
@@ -869,7 +870,7 @@ export function createNavMap({ hud, route }) {
   }
   let uiHoldUntil = 0, popStale = false;
   function altStepper(w) {
-    const view = () => { const a = route.altFor(w); return { text: a != null ? fmtFt(a) : 'mevcut', unit: a != null ? 'ft' : '', dim: w.alt == null, reset: w.alt != null }; };
+    const view = () => { const a = route.altFor(w); return { text: a != null ? fmtFt(a) : $t('mevcut'), unit: a != null ? 'ft' : '', dim: w.alt == null, reset: w.alt != null }; };
     return stepper(view, (d) => setAlt(w.id, d), () => route.setAlt(w.id, null));
   }
 
@@ -879,14 +880,14 @@ export function createNavMap({ hud, route }) {
     return `${route.version}|${route.active}|${route.finished}|${ap && ap.on}|${ap && ap.lnav}|${ap && ap.athr}|${ap && ap.mode}|${airborne()}|${sel && (sel.id || '')}`;
   }
   let sum = null;   // the heading's distance and time to go: the panel is built rarely, these change all the time (updateStrip)
-  const sumText = () => `${route.waypoints.filter(w => !w.hiddenFix).length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
+  const sumText = () => $t`${route.waypoints.filter(w => !w.hiddenFix).length} nokta · ${nmStr(route.hasActive ? route.remaining() : 0)}${gsEta()}`;
   function buildPanel() {
     // Altitude edits and automatic leg changes rebuild the panel. Retain
     // the phone's position instead of dropping back to the first waypoint.
     const scroll = side.scrollTop;
     side.textContent = '';
     const sh = el('div', 'gkn-sh', side);
-    const h3 = el('h3', null, sh, 'Rota');
+    const h3 = el('h3', null, sh, $t('Rota'));
     const n = route.waypoints.length;
     sum = n ? el('span', null, h3, sumText()) : null;
     const ap = flight && flight.autopilot;
@@ -894,37 +895,37 @@ export function createNavMap({ hud, route }) {
     const st = el('div', `gkn-status${onNav ? ' nav' : ap && ap.on ? ' on' : ''}`, sh);
     el('i', null, st);
     let txt;
-    if (!n) txt = `Rota yok: haritaya ${touch() ? 'dokunarak' : 'tıklayarak'} nokta ekle.`;
-    else if (!route.hasActive) txt = 'Rota tamamlandı.';
-    else if (onNav && ap.athr === false) txt = 'Otopilot rotada, gaz sende (A/THR kapalı). «A/THR aç» ile hız yeniden tutulur.';
-    else if (onNav) txt = heli() ? 'AFCS rotayı uçuyor (NAV).' : `Otopilot rotayı uçuyor (${String(ap.mode || 'NAV').split(' ')[0]}${category === 'fighter' ? ', A/THR' : ''}).`;
-    else if (ap && ap.on) txt = 'Otopilot açık, rota beklemede (HDG).';
-    else if (!airborne()) txt = 'Yerde: kalkıştan sonra otopilot rotaya bağlanır.';
-    else txt = 'Otopilot kapalı: rota rehber olarak gösteriliyor.';
+    if (!n) txt = $t`Rota yok: haritaya ${touch() ? $t('dokunarak') : $t('tıklayarak')} nokta ekle.`;
+    else if (!route.hasActive) txt = $t('Rota tamamlandı.');
+    else if (onNav && ap.athr === false) txt = $t('Otopilot rotada, gaz sende (A/THR kapalı). «A/THR aç» ile hız yeniden tutulur.');
+    else if (onNav) txt = heli() ? $t('AFCS rotayı uçuyor (NAV).') : $t`Otopilot rotayı uçuyor (${String(ap.mode || 'NAV').split(' ')[0]}${category === 'fighter' ? ', A/THR' : ''}).`;
+    else if (ap && ap.on) txt = $t('Otopilot açık, rota beklemede (HDG).');
+    else if (!airborne()) txt = $t('Yerde: kalkıştan sonra otopilot rotaya bağlanır.');
+    else txt = $t('Otopilot kapalı: rota rehber olarak gösteriliyor.');
     el('span', null, st, txt);
     if (category === 'airliner' && ap?.on && /^(NAV|HDG) (ALT|CLB|DES)$/.test(ap.mode)) {
       sh.append(live);
       updateTargets(flight, ap);
     }
     const manThr = onNav && ap.athr === false;
-    const fly = btn(sh, 'primary gkn-fly', `${ICON.plane}${manThr ? 'A/THR aç' : onNav ? 'Rotada' : 'Rotayı uç'}`, () => flyRoute('fly'));
+    const fly = btn(sh, 'primary gkn-fly', `${ICON.plane}${manThr ? $t('A/THR aç') : onNav ? $t('Rotada') : $t('Rotayı uç')}`, () => flyRoute('fly'));
     fly.disabled = !route.hasActive || (onNav && !manThr) || !airborne();
-    fly.title = 'Otopilotu rotada (LNAV) açar · O tuşu da rota varken rotayı uçar';
+    fly.title = $t('Otopilotu rotada (LNAV) açar · O tuşu da rota varken rotayı uçar');
     // route defaults: altitude and cruise speed
     const defs = el('div', 'gkn-defs', side);
     const dRow = el('div', 'gkn-def', defs);
-    el('span', null, dRow, 'Varsayılan irtifa');
-    dRow.append(stepper(() => ({ text: route.defaultAlt != null ? fmtFt(route.defaultAlt) : 'mevcut', unit: route.defaultAlt != null ? 'ft' : '', dim: route.defaultAlt == null }), setDefault));
+    el('span', null, dRow, $t('Varsayılan irtifa'));
+    dRow.append(stepper(() => ({ text: route.defaultAlt != null ? fmtFt(route.defaultAlt) : $t('mevcut'), unit: route.defaultAlt != null ? 'ft' : '', dim: route.defaultAlt == null }), setDefault));
     const sRow = el('div', 'gkn-def', defs);
-    el('span', null, sRow, 'Seyir hızı');
+    el('span', null, sRow, $t('Seyir hızı'));
     const dsView = () => { const v = defaultSpd(); return { text: spdNum(v), unit: spdUnit(v), dim: v.auto, auto: v.auto, reset: !v.auto }; };
     sRow.append(stepper(dsView, (d) => route.setDefaultSpeed(stepSpeed(defaultSpd(), d)), () => route.setDefaultSpeed({})));
-    sRow.title = category === 'airliner' ? 'Otomatik: 10.000 ft altında 250 kt, üstünde 290 kt / M0.78' : category === 'fighter' ? 'Otomatik: 350 kt, 25.000 ft üstünde M0.85' : 'Otomatik: 110 kt (40–150 kt)';
+    sRow.title = category === 'airliner' ? $t('Otomatik: 10.000 ft altında 250 kt, üstünde 290 kt / M0.78') : category === 'fighter' ? $t('Otomatik: 350 kt, 25.000 ft üstünde M0.85') : $t('Otomatik: 110 kt (40–150 kt)');
     // list
     const list = el('ol', 'gkn-list', side);
     if (!n) {
       const e = el('div', 'gkn-empty', side);
-      e.innerHTML = `<b>Nasıl kullanılır</b><ul><li>Haritaya ${tap}: nokta ekle, sürükle: taşı.</li><li>Bir noktaya ${tap}: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna ${tap}: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar` + (heli() ? ', pist başında askıda kalır.' : ', ILS ile indirir.') + '</li>' + (touch() ? '<li><b>Rotayı uç</b>: otopilot rotayı izler; çubukla dönmek yön moduna geçirir.</li></ul>' : '<li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>');
+      e.innerHTML = $t`<b>Nasıl kullanılır</b><ul><li>Haritaya ${tap}: nokta ekle, sürükle: taşı.</li><li>Bir noktaya ${tap}: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna ${tap}: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar` + (heli() ? $t(', pist başında askıda kalır.') : $t(', ILS ile indirir.')) + '</li>' + (touch() ? $t('<li><b>Rotayı uç</b>: otopilot rotayı izler; çubukla dönmek yön moduna geçirir.</li></ul>') : $t('<li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>'));
       list.remove();
     }
     const W0 = route.waypoints, act = route.hasActive ? route.active : n;
@@ -934,8 +935,8 @@ export function createNavMap({ hud, route }) {
       if (route.approach && i === route.user.length) {
         const hdr = el('li', 'gkn-apph', list);
         const rw = route.approach.rw;
-        el('span', null, hdr, `Yaklaşma · ${airportInfo(rw.airport)?.code || rw.airport} ${rw.ident}`);
-        const x = el('button', 'gkn-ic', hdr); x.type = 'button'; x.innerHTML = ICON.del; x.title = 'Yaklaşmayı kaldır';
+        el('span', null, hdr, $t`Yaklaşma · ${airportInfo(rw.airport)?.code || rw.airport} ${rw.ident}`);
+        const x = el('button', 'gkn-ic', hdr); x.type = 'button'; x.innerHTML = ICON.del; x.title = $t('Yaklaşmayı kaldır');
         x.addEventListener('click', (ev) => { ev.stopPropagation(); route.clearApproach(); dirty = true; });
       }
       if (w.hiddenFix) continue;
@@ -943,29 +944,29 @@ export function createNavMap({ hud, route }) {
       const leg = chartLeg(route, i, low);
       const li = el('li', `gkn-wp${w.kind !== 'wpt' ? ' app' : ''}${leg.active ? ' act' : ''}${i < act ? ' done' : ''}${sel && sel.id === w.id ? ' sel' : ''}`, list);
       const nEl = el('span', 'gkn-n', li);
-      el('span', null, nEl, vector ? '↗' : w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? 'G' : w.kind === 'if' ? 'IF' : 'F');
+      el('span', null, nEl, vector ? '↗' : w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? $t('G', 'entry') : w.kind === 'if' ? 'IF' : 'F');
       const main = el('div', 'gkn-wm', li);
       const top = el('div', 'gkn-wt', main);
       const wl = el('span', 'gkn-wl', top);
-      el('b', null, wl, vector ? vector : w.kind === 'wpt' ? `Nokta ${w.name}` : w.kind === 'thr' ? `Pist ${w.name}` : w.kind === 'hov' ? `Askı · ${w.name}` : w.name);
+      el('b', null, wl, vector ? tr(vector) : w.kind === 'wpt' ? $t`Nokta ${w.name}` : w.kind === 'thr' ? $t`Pist ${w.name}` : w.kind === 'hov' ? $t`Askı · ${w.name}` : tr(w.name));
       const prev = route.legStart(i);
       const exit = prev && navHeading(bearing(prev.x, prev.z, w.x, w.z), prev);
       const small = el('small', leg.warning >= 0 ? 'low' : null, wl,
-        prev ? `${nmStr(leg.distance)} · ${leg.curved ? 'çıkış ' : ''}${exit}°` : '');
-      if (leg.warning >= 0) small.textContent += ' · alçak!';
+        prev ? `${nmStr(leg.distance)} · ${leg.curved ? $t('çıkış ') : ''}${exit}°` : '');
+      if (leg.warning >= 0) small.textContent += $t(' · alçak!');
       if (!vector && i >= act && w.kind !== 'thr') {
-        const d = el('button', 'gkn-ic', top); d.type = 'button'; d.innerHTML = ICON.go; d.title = 'Direkt git';
+        const d = el('button', 'gkn-ic', top); d.type = 'button'; d.innerHTML = ICON.go; d.title = $t('Direkt git');
         d.addEventListener('click', (ev) => { ev.stopPropagation(); directTo(w.id); dirty = true; });
       }
       if (w.kind === 'wpt' && !vector) {
-        const x = el('button', 'gkn-ic', top); x.type = 'button'; x.innerHTML = ICON.del; x.title = 'Sil';
+        const x = el('button', 'gkn-ic', top); x.type = 'button'; x.innerHTML = ICON.del; x.title = $t('Sil');
         x.addEventListener('click', (ev) => { ev.stopPropagation(); route.remove(w.id); if (sel && sel.id === w.id) { sel = null; closePop(); } dirty = true; });
       }
       // altitude + speed of the leg into this point (steppers ahead of the aircraft, text for the rest)
       const cr = el('div', 'gkn-wc', main);
       const altTxt = w.kind === 'thr' ? '' : route.altFor(w) != null ? `${fmtFt(route.altFor(w))} ft` : '';
-      if (w.kind === 'thr') el('span', 'gkn-alt', cr, heli() ? '' : category === 'airliner' ? 'ILS · otomatik iniş' : 'ILS · teker koyunca devir');
-      else if (w.kind === 'hov') el('span', 'gkn-alt', cr, `${altTxt ? `${altTxt} · ` : ''}yavaşla, askıda kal`);
+      if (w.kind === 'thr') el('span', 'gkn-alt', cr, heli() ? '' : category === 'airliner' ? $t('ILS · otomatik iniş') : $t('ILS · teker koyunca devir'));
+      else if (w.kind === 'hov') el('span', 'gkn-alt', cr, $t`${altTxt ? `${altTxt} · ` : ''}yavaşla, askıda kal`);
       else if (i < act) el('span', 'gkn-alt', cr, `${altTxt}${altTxt ? ' · ' : ''}${speedText(w)}`);
       else {
         if (w.kind === 'wpt' && !vector) cr.append(altStepper(w)); else if (altTxt) el('span', 'gkn-alt', cr, altTxt);
@@ -974,14 +975,14 @@ export function createNavMap({ hud, route }) {
       }
       li.addEventListener('click', () => { sel = { type: 'wpt', id: w.id }; follow = false; bFollow.classList.remove('on'); centerOn(w.x, w.z); showPop(sel); dirty = true; lastPanelKey = ''; });
       const j = leg.warning;
-      if (j >= 0 && i >= act) warn.push(`${j > 0 ? W0[j - 1].name : 'Uçak'} → ${w.name}: arazi / engel ${fmtFt(lowTop[j])} ft, rota ${fmtFt(route.altFor(W0[j]) ?? (flight ? flight.altitude : 0))} ft`);
+      if (j >= 0 && i >= act) warn.push($t`${j > 0 ? tr(W0[j - 1].name) : $t('Uçak')} → ${tr(w.name)}: arazi / engel ${fmtFt(lowTop[j])} ft, rota ${fmtFt(route.altFor(W0[j]) ?? (flight ? flight.altitude : 0))} ft`);
     }
     const wEl = el('div', 'gkn-warn', side);
-    if (warn.length) wEl.textContent = `Dikkat, alçak bacak: ${warn.slice(0, 2).join(' · ')}`;
+    if (warn.length) wEl.textContent = $t`Dikkat, alçak bacak: ${warn.slice(0, 2).join(' · ')}`;
     const foot = el('div', 'gkn-foot', side);
-    const clr = btn(foot, 'ghost', `${ICON.del}Rotayı temizle`, () => { route.clear(); sel = null; closePop(); });
+    const clr = btn(foot, 'ghost', $t`${ICON.del}Rotayı temizle`, () => { route.clear(); sel = null; closePop(); });
     clr.disabled = !n;
-    const fitB = btn(foot, 'ghost', `${ICON.fit}Rotayı göster`, () => { follow = false; bFollow.classList.remove('on'); fitRoute(); });
+    const fitB = btn(foot, 'ghost', $t`${ICON.fit}Rotayı göster`, () => { follow = false; bFollow.classList.remove('on'); fitRoute(); });
     fitB.disabled = !n;
     if (scroll && n) side.scrollTop = scroll;
   }
@@ -989,7 +990,7 @@ export function createNavMap({ hud, route }) {
     const gs = flight && flight.velocity ? Math.hypot(flight.velocity.x, flight.velocity.z) : 0;
     if (gs < 20 || !route.hasActive) return '';
     const min = route.remaining() / gs / 60;
-    return ` · ~${min < 1 ? '<1' : Math.round(min)} dk`;
+    return $t` · ~${min < 1 ? '<1' : Math.round(min)} dk`;
   }
   function centerOn(x, z) { view.cx = x; view.cz = z; clampView(); dirty = true; }
 
@@ -1350,7 +1351,7 @@ export function createNavMap({ hud, route }) {
         }
       }
     }
-    if (hubs) for (const c of hubs) label(c.name, PX(c.x,c.z), PY(c.z,c.x), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
+    if (hubs) for (const c of hubs) label(tr(c.name), PX(c.x,c.z), PY(c.z,c.x), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
     const appRw = route.approach ? route.approach.rw.name : null;
     if (s > 0.018) {
@@ -1370,7 +1371,7 @@ export function createNavMap({ hud, route }) {
     }
     // airports; "81 meydan" on the Türkiye map: ✓ for those landed on (a dot where the name has no room), counted in the title
     const landed = activeMap().id === 'tr' ? landedFields() : null, been = landed ? countFields({ airports: apts }, landed) : 0;
-    setText(note, been ? `${been}/${apts.length} meydan` : 'rota planlama');
+    setText(note, been ? $t`${been}/${apts.length} meydan` : $t('rota planlama'));
     note.classList.toggle('gkn-been', been > 0);   // (a phone hides the small print, not the count: touch.js)
     // A nearby alternate can project onto the departure symbol at
     // whole-route scale. Reserve this zoom for the actual flight pair,
@@ -1388,7 +1389,7 @@ export function createNavMap({ hud, route }) {
         ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
         ctx.fillStyle = '#5cf2c8'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.stroke();
       }
-      if (s > 0.035 && info) label(info.name, x, y - off + 15, 'rgba(160,250,222,0.75)', `650 11px ${SANS}`, 'center');
+      if (s > 0.035 && info) label(tr(info.name), x, y - off + 15, 'rgba(160,250,222,0.75)', `650 11px ${SANS}`, 'center');
     }
     // Shared symbol and label style on the original and panned charts.
     function markPlace(x,y,name,major,named,protect) {
@@ -1408,7 +1409,7 @@ export function createNavMap({ hud, route }) {
       if (!major && s < 0.045) continue;
       const [x,y] = localPoint([l.x,l.z]);
       // Preserve ICAO text when the Golden Gate is projected over KSFO.
-      markPlace(x,y,LANDMARK_NAMES[l.id] || l.name,major,major || s>.06,planned);
+      markPlace(x,y,tr(LANDMARK_NAMES[l.id] || l.name),major,major || s>.06,planned);
     }
     // Leave every native label in place while any part of its sheet
     // is on screen. The visible window rotates on long-haul arrivals.
@@ -1426,11 +1427,11 @@ export function createNavMap({ hud, route }) {
         if(s<(l.min||(l.k==='water'?.004:.012)))continue;
         const [x,y]=remote?[PX(l.routeX,l.routeZ),PY(l.routeZ,l.routeX)]:localPoint([l.x,l.z]);
         if(remote && l.k==='lm'){
-          markPlace(x,y,l.t,true,true,true);
+          markPlace(x,y,tr(l.t),true,true,true);
           continue;
         }
         const water=l.k==='water';
-        if(label(l.t,x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center'))
+        if(label(tr(l.t),x,y,water?'#96c8f0cc':'#dce8f8a3',(water?'italic 650 12px ':'700 11px ')+SANS,'center'))
           named?.push(l);
       }
     }
@@ -1441,7 +1442,7 @@ export function createNavMap({ hud, route }) {
       ? activeMap().chartTowns?.() : null;
     const places = continental && towns ? null : localChart?.drawPlaces || activeMap().drawPlaces;
     if (places) places(ctx, PX, PY, (t, x, y, color, font) => {
-      if (!hubs?.some(c => c.name === t)) return label(t, x, y, color, font, 'center');
+      if (!hubs?.some(c => tr(c.name) === t)) return label(t, x, y, color, font, 'center');
     }, s / 0.012, true);
     // track trail, route, aircraft
     const f = flight;
@@ -1472,8 +1473,8 @@ export function createNavMap({ hud, route }) {
     const north = worldChart ? frame.heading(-(world?.runways?.headingOffset?.(view.cx, view.cz) || 0) * DEG) : 0;
     // The letter stays upright as it turns with the tip inside a 28 px box.
     const kx = nx + 6 * Math.sin(north), ky = 28 - 6 * Math.cos(north);
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', kx, ky);
-    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', kx, ky);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText($t('K', 'north'), kx, ky);
+    ctx.fillStyle = '#ff9a6a'; ctx.fillText($t('K', 'north'), kx, ky);
     ctx.save();
     ctx.translate(nx, 28);
     ctx.rotate(north);
@@ -1501,7 +1502,7 @@ export function createNavMap({ hud, route }) {
     ctx.lineWidth = contrast ? 6 : 3.4; ctx.strokeStyle = contrast ? 'rgba(4,9,18,0.85)' : 'rgba(0,0,0,0.5)'; ctx.stroke();
     ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
     ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const t = `${String(n).replace('.', ',')} ${name}`;
+    const t = `${String(n).replace('.', DECIMAL)} ${name}`;
     ctx.lineJoin = 'round'; ctx.lineWidth = contrast ? 6 : 3; ctx.strokeStyle = 'rgba(4,9,18,0.8)'; ctx.strokeText(t, x + w + 8, y);
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(t, x + w + 8, y);
   }
@@ -1528,12 +1529,12 @@ export function createNavMap({ hud, route }) {
     const on = !!(ap && ap.on), nav = on && !!ap.lnav;
     const cls = `gkn-ap${on ? (nav ? ' nav' : '') : ' off'}`;
     if (apCell.className !== cls) apCell.className = cls;
-    setText(sAp, !on ? 'KAPALI' : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' '));
+    setText(sAp, !on ? $t('KAPALI') : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' '));
     if (on && live.isConnected) updateTargets(f, ap);
     if (sum) setText(sum, sumText());
     const w = f.warnings || {};
     const red = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
-    const amber = w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : shared.terrainAdvisory ? 'ÖNDE ARAZİ' : '';
+    const amber = w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : shared.terrainAdvisory ? $t('ÖNDE ARAZİ') : '';
     const warning = red || amber;
     if (wCell.textContent !== warning) {
       head.classList.toggle('has-warning', !!warning);
@@ -1608,10 +1609,10 @@ export function createNavMap({ hud, route }) {
       trailCount = 0; trailHead = 0;
       if (f && f.on) {
         f.on('nav', (e) => {
-          if (e.type === 'hdg') say(route.empty ? 'Yaklaşma bırakıldı: otopilot yönü tutuyor (HDG) · yeniden kurmak için otopilotu kapatıp aç' : 'Rota: yön moduna geçildi (HDG) · haritada «Rotayı uç» ile geri dön', route.empty ? 4200 : 2600);
-          else if (e.type === 'end') say('Rota tamamlandı: otopilot yönü koruyor', 2200);
-          else if (e.type === 'athr') say('A/THR kapandı: gaz sende · haritada «A/THR aç» ile geri aç', 2600);
-          else if (e.type === 'unstable') say('Yaklaşma oturmadı (çok yüksek ya da hızlı): pas geçiliyor · yeniden inmek için haritadan pisti seç', 4200);
+          if (e.type === 'hdg') say(route.empty ? $t('Yaklaşma bırakıldı: otopilot yönü tutuyor (HDG) · yeniden kurmak için otopilotu kapatıp aç') : $t('Rota: yön moduna geçildi (HDG) · haritada «Rotayı uç» ile geri dön'), route.empty ? 4200 : 2600);
+          else if (e.type === 'end') say($t('Rota tamamlandı: otopilot yönü koruyor'), 2200);
+          else if (e.type === 'athr') say($t('A/THR kapandı: gaz sende · haritada «A/THR aç» ile geri aç'), 2600);
+          else if (e.type === 'unstable') say($t('Yaklaşma oturmadı (çok yüksek ya da hızlı): pas geçiliyor · yeniden inmek için haritadan pisti seç'), 4200);
         });
       }
       lastPanelKey = '';
