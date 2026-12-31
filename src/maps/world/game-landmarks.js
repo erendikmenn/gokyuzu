@@ -194,6 +194,13 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
     }
     footings.push(range);
   }
+  // What stands on a building of the city has its level: that of the ground
+  // at the building's centre, raised where the ground along the walls would
+  // lies more than -clear metres above that level. See fitToGrade.
+  function seat(draw,x,z,walls,clear) {
+    footing(draw,x,z);
+    Object.assign(footings.at(-1),{clear,walls:walls.map(([u,v])=>[cs*u-sn*v,sn*u+cs*v])});
+  }
   function drape(draw,corners,maxRise) {
     const first=cursor;
     draw();
@@ -226,7 +233,7 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
     geometry.computeBoundingSphere();
     return geometry;
   }
-  return { face, skin, rect, box, tower, dome, arch, beam, footing, drape, floodlight, finish, detail, night: night > .5 };
+  return { face, skin, rect, box, tower, dome, arch, beam, footing, seat, drape, floodlight, finish, detail, night: night > .5 };
 }
 
 function worldTrade({box,beam,face,tower,rect,night}) {
@@ -945,7 +952,9 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
     const pos=g.attributes.position;
     let changed=false;
     for(const b of bases) {
-      const sample=getHeight(s.x+cs*b.x+sn*b.z,s.z-sn*b.x+cs*b.z)-height;
+      const ground=(x,z)=>getHeight(s.x+cs*x+sn*z,s.z-sn*x+cs*z)-height;
+      let sample=ground(b.x,b.z);
+      if(b.walls)for(const [x,z] of b.walls)sample=Math.max(sample,ground(x,z)+b.clear);
       const h=b.dx!==undefined ? T.MathUtils.clamp(sample,-b.maxRise,b.maxRise) :
         b.weights ? Math.min(b.maxRise,sample) : sample;
       const delta=h-(b.offset||0);
