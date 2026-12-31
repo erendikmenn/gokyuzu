@@ -226,8 +226,10 @@ vec4 worldPhoto() {
       riverEdge=vec4(silt*grains,0.77*shoreEdge*local*smoothstep(.15,.84,image.a)*(1.-.34*smoothstep(.58,1.,features.b)));
     }
 #endif
-    float strength=coverage*(1.-explicitCoast);
-    if(shore>0. && strength>.001 && image.a<.995 && land>.003) {
+    // Inland the survey has every lake, too. A picture with 50 m to 1 km
+    // between two pixels carries their water up the slopes around them.
+    float strength=coverage*(1.-(shore>0. ? explicitCoast : closeCoast));
+    if(strength>.001 && image.a<.995 && land>.003) {
       float filled=(1.-image.a)*land*strength;
       vec3 coarse=textureGrad(uDetailTex,geo*vec2(251.,317.),gx/345.,gy/345.).rgb-.5;
       vec3 fine=textureGrad(uDetailTex,geo*vec2(977.,1333.),gx/97.,gy/97.).rgb-.5;
