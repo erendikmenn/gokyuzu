@@ -25,6 +25,7 @@ const AIR = ['aim9x', 'aim9m', 'aim120c', 'bozdogan', 'gokdogan'];
 const LIGHT = ['mk82', 'gbu12', 'lgk82', 'hgk82', 'kgk82', 'teber82'], HEAVY = ['mk84', 'hgk84', 'som', 'somj'];
 /** The carriers' own sizes (blender/weapons/stores.py): from the wing to the pylon's foot, the rack's ejectors, the rails. */
 const PYLON = 0.42, ADAPTER = 0.20, RAIL = 0.154, TER = { foot: 0.095, arm: 0.175 }, TANK_R = 0.31;      // (the tank: 2 cm into the pylon, whose foot is longer than the tank's straight part)
+const BRACES = [-0.198, 0.242];      // the pylon's sway braces, before and behind its hooks
 const SINK = 0.005;      // m a hook goes into what holds it: they touch, no gap is to be seen between them
 
 /** Both wings from the right one: the left station gets the mirrored x and its own number. */
@@ -48,7 +49,7 @@ const F16 = [
 
 // F-4E 2020. x: the model's own pylons, 2.06 and 3.34 m; the published wind-tunnel drawing of the F-4C (AEDC-TR-71-228, fig. 3,
 // released to the public in 1976) has 2.07 and 3.37. The inner pylons, the wing tanks with their pylons and the centreline tank
-// are part of the model (BAKED): `own` names what a station wears without anything being hung. Wells: 4 and 6 in front, 3 and 7 behind
+// are part of the model (BAKED; the rack: a blunt round end, Wikimedia Commons, "F-4E-81st-tfs" and 6342844): `own` names what a station wears without anything being hung. Wells: 4 and 6 in front, 3 and 7 behind
 // (cybermodeler.com, F-4E loadouts); the model's belly has no recesses, so a missile goes half into the skin (`well`), and
 // the wells' places are read from photographs (±0.2 m): 3 and 7 with their tails at the nozzles and turned with the belly, which
 // slopes down to the rear there (Wikimedia Commons, "F-4E Phantom II armed with missiles in 1985"; soyuyo.main.jp/f4/f4e-2.html, the
@@ -60,7 +61,7 @@ const rails = (left, right, L, R, out) => pair(left, right, { x: FLANK.pylon + o
   .map((s) => ({ ...s, label: s.side < 0 ? `2${L}` : `8${R}`, order: (s.side < 0 ? 2 : 8) + s.side * out * 0.1 }));
 const F4 = [
   ...pair('1', '9', { x: 3.34, y: -0.47, z: 1.0, takes: ['tank370', 'mk82', 'gbu12', 'lgk82', 'hgk82', 'teber82'], carrier: ['pylon'], own: 'tank370' }),
-  ...pair('2', '8', { x: 2.06, y: -0.94, z: -1.4, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: ['ter'], foot: 0, long: -0.3, ter: [0, 60, -60] }),
+  ...pair('2', '8', { x: 2.06, y: -0.94, z: -1.4, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: ['ter_f4'], rack: 'ter_f4', foot: 0, long: -0.3, ter: [0, 60, -60] }),
   ...rails('21', '82', 'A', 'B', 1), ...rails('22', '81', 'B', 'A', -1),
   ...pair('3', '7', { x: 0.90, y: -0.62, z: 1.65, takes: ['aim7'], carrier: ['well'], well: true, pitch: 2.3 }),
   ...pair('4', '6', { x: 0.49, y: -0.53, z: -3.6, takes: ['aim7'], carrier: ['well'], well: true }),
@@ -142,9 +143,12 @@ function level(s, storeId) {
     if (s.foot === undefined) { foot -= PYLON; put('pylon', foot, s.z, { carrier: true }); }
     const arms = armsOf(s, storeId);
     if (storeId === 'tank370') put(storeId, foot - TANK_R, s.z + (s.ahead ?? 0));
-    else if (!arms) hooked(foot, s.z);
-    else {
-      put('ter', foot, s.z, { carrier: true });
+    else if (!arms) {
+      hooked(foot, s.z);
+      // (screws as long as the store is thin; under a rack or a tank there are none: the rack is narrower than they are apart, the tank reaches up to the foot)
+      if (s.foot === undefined && store.pads) BRACES.forEach((z, i) => put('brace', foot - store.hookY + SINK + store.pads[i] - 0.002, s.z + z));
+    } else {
+      put(s.rack ?? 'ter', foot, s.z, { carrier: true });
       const r = TER.arm + store.hookY - SINK;
       for (const a of arms) put(storeId, foot - TER.foot - Math.cos(a * D) * r, s.z - store.hookZ, { x: s.x + side * Math.sin(a * D) * r, roll: a * side });
     }

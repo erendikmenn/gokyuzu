@@ -96,7 +96,7 @@
    "f4": "https://www.twz.com/air/f-4-phantoms-tear-through-turkey-to-mark-50-years-of-service",
    "f35": "not sourced here (from general knowledge)"
   },
-  "look": "olive; seeker with a ring on a joint, four forward fins, bomb, ribbed wings folded along the tail"
+  "look": "olive; light grey seeker with a gold ring at its glass and a grey ring behind, on a joint; four forward fins, bomb, ribbed wings folded along the tail"
  },
  "launcher": {
   "length": 2.692,
@@ -131,7 +131,7 @@
   ],
   "aircraft": {
    "f4": "https://www.final-approach.nl/specials/thk-f-4e-2020 (AIM-9L/M on the F-4E 2020)",
-   "f16": "not sourced here (from general knowledge)",
+   "f16": "https://commons.wikimedia.org/wiki/File:AIM-9_AIM-120_and_AGM-88_on_F-16C.jpg",
    "f22": "not sourced here (from general knowledge)"
   },
   "look": "bare metal ring behind a dark dome, olive guidance section with pointed double-delta canards, dark fuze section with round windows between brass rings, grey body, large wings with rollerons"
@@ -317,7 +317,7 @@
    "kaan": "https://www.turdef.com/article/internal-and-external-weapon-integrations-for-kaan (HGK family, size not named)"
   },
   "diameter": 0.458,
-  "look": "grey cone, olive body in a grey strapped shell with two windows a side and strakes, grey conical tail"
+  "look": "grey cone, olive body in a shell of darker metal with straps with two windows a side and strakes, grey conical tail"
  },
  "kgk82": {
   "length": 2.58,
@@ -435,7 +435,7 @@
   },
   "diameter": 0.4,
   "finSpan": 0.79,
-  "look": "as the SOM with a flatter back, folded wings on the shoulders over a blister, an intake on each flank, four large folding tail fins and four small ones behind them"
+  "look": "as the SOM with a flatter back, folded wings on the shoulders over a blister, a slanted intake standing off each flank, two pads on the back, four large folding tail fins and four small ones behind them"
  },
  "kaan": {
   "note": "Nothing carried yet was found. Inside: Gökdoğan, Bozdoğan, Gökhan, SOM-J; outside: HGK, KGK, SOM. All of it is announced or being integrated; the size of the bays is not published.",
@@ -452,7 +452,9 @@
    "fuel of the tank: 370 US gal of JP-8",
    "pylon: rear edge 0.12 m further aft at the foot than at the wing",
    "triple rack: fairing 0.65 m long, its point 5 cm ahead of the pylon's nose",
-   "tank: long pointed nose and a blunt tail that rises, as the maker's side view; there are several makes, the tails differ"
+   "tank: two small fins at mid height of the tail, blunt end, taper from 4.0 m: scaled from the view from below (F-16, Hill AFB), some cm",
+   "triple rack of the F-4 (ter_f4): the same rack with a blunt round end 0.17 m high in place of the fairing",
+   "sway braces (brace): screws as long as each store needs, 10 cm to each side"
   ],
   "photo": [
    "https://commons.wikimedia.org/wiki/File:AMU_Red_takes_quarterly_weapons_load_competition_141205-F-oc707-102.jpg",
@@ -462,7 +464,11 @@
    "https://www.f-16.net/g3/f-16-photos/album03/agc",
    "https://www.f-16.net/g3/f-16-photos/album03/agd",
    "https://blueaero.com/wp-content/uploads/2022/09/Eaton-F16-Ext-Fuel-Tank.pdf",
-   "https://commons.wikimedia.org/wiki/File:F-16_Phase_Maintenance_150609-F-EA289-025.jpg"
+   "https://commons.wikimedia.org/wiki/File:F-16_Phase_Maintenance_150609-F-EA289-025.jpg",
+   "https://commons.wikimedia.org/wiki/File:Hill_AFB_419th_F-16_Fighting_Falcon_130115-F-IG195-196.jpg",
+   "https://www.dvidshub.net/image/6448113/maintainers-construct-external-fuel-tanks",
+   "https://commons.wikimedia.org/wiki/File:F-4E-81st-tfs.jpg",
+   "https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II_at_Eglin_Air_Force_Base,_Florida_(USA),_9_December_1976_(6342844).jpeg"
   ]
  },
  "stations": {

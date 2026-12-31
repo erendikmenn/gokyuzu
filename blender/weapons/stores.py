@@ -12,11 +12,12 @@ from shapes import Shape, circle, ogive, polar, rounded, srgb
 GREY, BODY, DARK, PALE = '#a3a8a9', '#989ea1', '#6c7070', '#dcdbd2'       # FS 36375; AIM-120; bare seeker sections; radomes
 OLIVE, OLIVE2, STEEL, WHITE = '#5b583f', '#646149', '#8f9291', '#d3d4cf'   # FS 34088, bombs and their tails
 KIT, KIT_PALE, TR_GREY = '#8b8f91', '#c3c7c8', '#8f9597'                  # kits; the pale ones; the Turkish missiles
+SHELL = '#696e71'                                                         # bare metal around the HGK-84
 YELLOW, BROWN, INK, STENCIL = '#c79a1e', '#5e3a22', '#24282b', '#d8c767'  # explosive inside, rocket motor inside, lettering
 JET, JET2, SOM_GREY = '#7e8486', '#6d7375', '#878d8f'                     # FS 36270, the aircraft's own grey
 # the same for parts without a skin
 C = {k: srgb(v) for k, v in dict(grey=GREY, body=BODY, dark=DARK, pale=PALE, olive=OLIVE, olive2=OLIVE2, steel=STEEL, white=WHITE, kit=KIT, kitpale=KIT_PALE, tr=TR_GREY,
-                                jet=JET, jet2=JET2, som=SOM_GREY, black='#17181a', soot='#2b2826', glass='#1b1a20', dome='#a3b0aa', dome2='#66736d', metal='#7f7c71', brass='#85714b', fuze='#4d4a39', window='#cfd3cf', gold='#a07d2c', bare='#a9aaa6', red='#a8231c', bronze='#6b5a3c', wire='#b5b3a8').items()}
+                                shell=SHELL, jet=JET, jet2=JET2, som=SOM_GREY, black='#17181a', soot='#2b2826', glass='#1b1a20', dome='#a3b0aa', dome2='#66736d', metal='#7f7c71', brass='#85714b', fuze='#4d4a39', window='#cfd3cf', gold='#a07d2c', bare='#a9aaa6', red='#a8231c', bronze='#6b5a3c', wire='#b5b3a8').items()}
 FIN = {}            # patterns of the texture, set by patterns()
 
 
@@ -391,16 +392,17 @@ def _paint_paveway(k, kit, tail, body):
     k.wear(1.4, 0.9)
 
 
-def _paveway(q, A, k, L, kit, tail, words, ink, ring='gold'):
+def _paveway(q, A, k, L, kit, tail, words, ink, ring='gold', seek='grey'):
     o, seg = Shape(), 24 if q else 8
     st, T = C['steel'], L - 3.33
+    sk = C[seek]
     if q:
-        o.revolve([(0, 0, C['glass']), (0.006, 0.012, C['glass']), (0.018, 0.0195, C[ring]), (0.045, 0.026, kit), (0.10, 0.031, kit), (0.16, 0.031, kit), (0.215, 0.024, kit), (0.30, 0.018, st), (0.315, 0.026, kit)], 14)
-        o.revolve([(0.150, 0.069, kit), (0.158, 0.074, kit), (0.255, 0.074, kit), (0.262, 0.070, C['black']), (0.255, 0.066, C['black']), (0.158, 0.066, C['black']), (0.150, 0.069, kit)], 18)
+        o.revolve([(0, 0, C['glass']), (0.006, 0.012, C['glass']), (0.018, 0.0195, C[ring]), (0.045, 0.026, sk), (0.10, 0.031, sk), (0.16, 0.031, sk), (0.215, 0.024, sk), (0.30, 0.018, st), (0.315, 0.026, sk)], 14)
+        o.revolve([(0.150, 0.069, sk), (0.158, 0.074, sk), (0.255, 0.074, sk), (0.262, 0.070, C['black']), (0.255, 0.066, C['black']), (0.158, 0.066, C['black']), (0.150, 0.069, sk)], 18)
         for a in CROSS:
-            o.blade(a, [(0.165, 0.024), (0.175, 0.069), (0.245, 0.069), (0.250, 0.02)], 0.006, kit, 0.005)
+            o.blade(a, [(0.165, 0.024), (0.175, 0.069), (0.245, 0.069), (0.250, 0.02)], 0.006, sk, 0.005)
     else:
-        o.revolve([(0, 0, C[ring]), (0.155, 0.05, kit), (0.26, 0.05, kit), (0.30, 0.02, kit)], 6)
+        o.revolve([(0, 0, sk), (0.155, 0.05, sk), (0.26, 0.05, sk), (0.30, 0.02, sk)], 6)
     body = bomb(MK82, 1.13, q, 0.12)
     d = say(A, k, seg, 0.1365, 1.86, 2.20, 3, words, ink) if q else ()
     ccg = [(0.30, 0.018, None), (0.52, 0.094, None), (0.545, 0.098, None), (1.235, 0.099, None), (1.249, 0.0985, None)] if q else [(0.30, 0.018, None), (0.54, 0.098, None), (1.24, 0.098, None)]
@@ -432,7 +434,7 @@ def paint_lgk82(k):
 
 
 def lgk82(q, A, k):
-    return _paveway(q, A, k, 3.338, C['kit'], C['kit'], [('LGK-82', 0.036, 0.02), ('500 LB  MK 82', 0.018, 0.02), ('BURADAN KALDIR   BASMA', 0.011, 0.02)], STENCIL, 'kit')
+    return _paveway(q, A, k, 3.338, C['kit'], C['kit'], [('LGK-82', 0.036, 0.02), ('500 LB  MK 82', 0.018, 0.02), ('BURADAN KALDIR   BASMA', 0.011, 0.02)], STENCIL, 'kit', 'kit')
 
 
 def paint_hgk82(k):
@@ -472,7 +474,7 @@ def hgk82(q, A, k):
 
 def paint_hgk84(k):
     c = 1.4
-    k.base((0, KIT), (0.2, OLIVE), (1.30, KIT), (2.40, OLIVE), (2.70, KIT)).band(0.40, 0.45, YELLOW)
+    k.base((0, KIT), (0.2, OLIVE), (1.30, SHELL), (2.40, OLIVE), (2.70, KIT)).band(0.40, 0.45, YELLOW)
     for t in (0.16, 0.66):                                                                                                # windows of the shell
         k.hatch(1.50, 1.74, t, t + 0.16, fill=OLIVE).hatch(1.88, 2.29, t, t + 0.16, fill=OLIVE)
     k.joints((0.2, 1.30, 2.40, 2.70, 2.76, 3.24), w=0.004)
@@ -490,13 +492,13 @@ def hgk84(q, A, k):
     body = bomb(MK84, s0, q)
     if q:
         d = say(A, k, seg, 0.21, 0.66, 1.12, 3, [('HGK-84', 0.050, 0.02), ('2000 LB  MK 84', 0.022, 0.02), ('BURADAN KALDIR   BASMA', 0.013, 0.02)], STENCIL)
-        body = [b for b in body if b[0] < 1.29] + [(1.300, 0.2215, C['kit']), (1.302, 0.229, None)] + [(b[0], r(b[0], b[1]), None) for b in body if 1.31 < b[0] < 2.39] + [(2.398, 0.224, C['kit']), (2.40, 0.217, None)] + [b for b in body if b[0] > 2.405]
+        body = [b for b in body if b[0] < 1.29] + [(1.300, 0.2215, C['shell']), (1.302, 0.229, None)] + [(b[0], r(b[0], b[1]), None) for b in body if 1.31 < b[0] < 2.39] + [(2.398, 0.224, C['shell']), (2.40, 0.217, None)] + [b for b in body if b[0] > 2.405]
         o.revolve([(0, 0, None), (0.012, 0.010, None), (0.200, 0.066, None)] + body + [(2.70, 0.200, None), (2.76, 0.196, None), (3.00, 0.162, None), (3.24, 0.130, None), (3.60, 0.106, None), (3.74, 0.100, C['kit']), (3.80, 0.092, C['kit']), (3.80, 0.066, C['black']), (3.70, 0.06, C['black']), (3.70, 0, C['black'])], seg, k, d)
     else:
         o.revolve([(0, 0, None)] + body + [(3.24, 0.130, None), (3.78, 0.096, C['black']), (3.80, 0.06, C['black'])], seg, k)
     fins(o, CROSS, [(3.31, 0.118), (3.585, 0.3275), (3.816, 0.3275), (3.690, 0.100)], 0.018, C['kit'], q, tip=0.007)
     for a in (58, 302, 128, 232):                                                                                         # strakes along the shell
-        o.blade(a, [(1.30, 0.222), (1.42, 0.256), (2.36, 0.258), (2.44, 0.214)], 0.009, C['kit'], 0.008, coarse=not q)
+        o.blade(a, [(1.30, 0.222), (1.42, 0.256), (2.36, 0.258), (2.44, 0.214)], 0.009, C['shell'], 0.008, coarse=not q)
     if q:
         for a in CROSS:
             o.stub(a, 3.52, 0.10, 0.128, 0.040, C['kit'], 10, 0.85)
@@ -685,12 +687,15 @@ def somj(q, A, k):
         o.blade(90 * x, [(1.98, 0.09), (2.10, 0.205), (2.40, 0.232), (3.28, 0.226), (3.46, 0.182), (3.40, 0.10)], 0.018, g, 0.014, 0.011, FIN['folded'], z=0.204, coarse=not q)
         if q:                                                                                                             # the blister under the wing's root
             o.revolve([(1.96, 0, g), (1.99, 0.018, g), (2.06, 0.032, g), (2.18, 0.038, g), (2.36, 0.031, g), (2.54, 0.015, g), (2.66, 0, g)], 12, x=x * 0.196, z=0.162)
-        # an air intake on each flank
-        m = lambda d, h: [(0.150, -h), (0.200 + d, -h), (0.200 + d, h), (0.150, h)]
+        # an air intake on each flank: its mouth slants back outwards and down, and stands off the skin
+        m = lambda a, b, h: [(a, -h), (b, -h), (b, h), (a, h)]
         turn = lambda poly: [(p * x, z + 0.005) for p, z in poly]
-        o.grid([(lambda p, z: 2.90 + abs(p) * 0.25 - 0.05, turn(m(0.084, 0.108)), g), (3.06, turn(m(0.080, 0.102)), g), (3.30, turn(m(0.022, 0.076)), g), (3.44, turn(m(-0.034, 0.048)), g)])
-        lip = [(0.216, -0.095), (0.275, -0.095), (0.275, 0.095), (0.216, 0.095)]
-        o.grid([(lambda p, z: 2.846 + abs(p) * 0.25, turn(lip), C['black']), (lambda p, z: 2.850 + abs(p) * 0.25, turn(lip), C['black'])])
+        mouth = lambda s: lambda p, z: s + (abs(p) - 0.226) * 0.75 - z * 0.16
+        o.grid([(mouth(2.85), turn(m(0.226, 0.288, 0.106)), g), (3.06, turn(m(0.222, 0.284, 0.102)), g), (3.14, turn(m(0.170, 0.274, 0.096)), g), (3.30, turn(m(0.150, 0.224, 0.076)), g), (3.44, turn(m(0.120, 0.166, 0.048)), g)])
+        hole = m(0.233, 0.281, 0.097)
+        o.grid([(mouth(2.846), turn(hole), C['black']), (mouth(2.850), turn(hole), C['black'])])
+        if q:
+            o.box(2.93, 3.10, x * 0.200 - 0.030, x * 0.200 + 0.030, -0.080, 0.090, C['jet2'])                                 # what holds it off
     for a, r in ((48, 0.395), (312, 0.395), (132, 0.375), (228, 0.375)):                                                  # four large folding fins, four small ones behind them
         o.blade(a, [(3.36, 0.150), (3.700, r), (3.815, r), (3.620, 0.130)], 0.018, g, 0.014, 0.008, FIN['fin'], z=0.02, coarse=not q)
         o.blade(a, [(3.675, 0.105), (3.815, r - 0.125), (3.890, r - 0.125), (3.805, 0.095)], 0.013, g, 0.010, 0.006, FIN['fin'], z=0.02, coarse=not q)
@@ -701,6 +706,8 @@ def somj(q, A, k):
             x, z = polar(a, 0.192, side)
             o.revolve([(3.36, 0, g), (3.37, 0.011, g), (3.62, 0.011, g), (3.63, 0, g)], 8, x=x, z=z + 0.02)
         o.fairing(0, 2.62, 2.90, 0.045, 0.192, 0.020, C['steel'], 0.04, 0.04)
+        o.fairing(0, 1.08, 1.24, 0.050, 0.187, 0.018, g, 0.03, 0.03)                                                         # two pads on the back
+        o.fairing(0, 1.70, 2.02, 0.070, 0.190, 0.034, g, 0.07, 0.07)
         o.fairing(180, 2.95, 3.2, 0.04, 0.185, 0.02, g, 0.05, 0.05)
     if q:                                                                                                                 # (afar the pylon hides them)
         lugs(o, 1.62, 0.762, 0.188, 0.245, big=True)
@@ -728,11 +735,11 @@ def paint_launcher(k):
 def launcher(q, A, k):
     """LAU-129 rail; z = 0 is the face the missile's hangers slide in, the wing or adapter is above."""
     o, j = Shape(), C['jet']
-    rows = [(0, 0.033, 0.004, 0.150), (0.012, 0.041, 0.0, 0.154), (1.35, 0.041, 0.0, 0.154), (2.684, 0.041, 0.0, 0.154), (2.692, 0.038, 0.003, 0.151)]     # both ends blunt, full height and width
-    o.grid([(s, _round(w, z0, z1, 0.008), None) for s, w, z0, z1 in (rows if q else rows[::2])], k)
+    rows = [(0, 0.034, 0.003, 0.090), (0.015, 0.040, 0.0, 0.115), (0.045, 0.041, 0.0, 0.139), (0.10, 0.041, 0.0, 0.154), (1.35, 0.041, 0.0, 0.154), (2.684, 0.041, 0.0, 0.154), (2.692, 0.038, 0.003, 0.151)]     # both ends blunt, the front's upper edge round
+    o.grid([(s, _round(w, z0, z1, 0.008), None) for s, w, z0, z1 in (rows if q else [rows[i] for i in (0, 3, -1)])], k)
     for x in (-1, 1):                                                                                                     # flanges above and below
         for z0, z1 in ((0.0, 0.012), (0.140, 0.154)):
-            o.box(0.03, 2.67, x * 0.043 - 0.006, x * 0.043 + 0.006, z0, z1, j)
+            o.box(0.12 if z0 else 0.03, 2.67, x * 0.043 - 0.006, x * 0.043 + 0.006, z0, z1, j)
     if q:
         for x in (-1, 1):                                                                                                 # the slot between the lips
             o.box(0.0, 2.692, x * 0.0275 - 0.0095, x * 0.0275 + 0.0095, -0.004, 0.001, C['jet2'])
@@ -787,12 +794,10 @@ def pylon(q, A, k):
     rows += [(aft(2.05), 0.050, 0.0, 0.42), (aft(2.165), 0.018, 0.0, 0.42), (aft(2.17), 0.012, 0.0, 0.42)]
     o.grid([(s, _round(w, z0, z1, min(0.012, w * 0.4)), None) for s, w, z0, z1 in (rows if q else [rows[i] for i in (0, 2, 4, 5, 8)])], k)
     if q:
-        for s in (0.90, 1.34):                                                                                            # sway braces: ledge, screw, pad
+        for s in (0.90, 1.34):                                                                                            # ledges of the sway braces (screws and pads: brace)
             for x in (-1, 1):
                 ledge = lambda w, h: [(x * 0.050, 0.008 + h), (x * w, 0.008 + h * 0.4), (x * w, -0.003), (x * 0.050, -0.003)]
                 o.grid([(e, ledge(w, h), C['jet']) for e, w, h in ((s - 0.16, 0.058, 0.004), (s - 0.02, 0.112, 0.026), (s + 0.065, 0.112, 0.026), (s + 0.20, 0.058, 0.004))])      # flared, pointed at both ends
-                o.tube([(x * 0.108, s + 0.022, 0.030), (x * 0.100, s + 0.022, -0.026)], 0.008, C['bare'], 6)
-                o.box(s + 0.002, s + 0.043, x * 0.098 - 0.014, x * 0.098 + 0.014, -0.030, -0.022, C['black'])
         for s, z in ((0.80, 0.150), (1.26, 0.165)):                                                                       # blisters on the flanks
             for x in (-1, 1):
                 o.revolve([(s, 0, C['jet']), (s + 0.03, 0.020, C['jet']), (s + 0.11, 0.029, C['jet']), (s + 0.20, 0.018, C['jet']), (s + 0.27, 0, C['jet'])], 10, x=x * 0.064, z=z)
@@ -811,14 +816,18 @@ def paint_ter(k):
     k.hatch(0.24, 0.36, 0.2, 0.3).hatch(0.24, 0.36, 0.7, 0.8).joints((0.17, 1.41)).wear(1.6, 1.2)
 
 
-def ter(q, A, k):
-    """Triple ejector rack: beam with three ejector units (down, and a shoulder on each side)."""
+def ter(q, A, k, cap=False):
+    """Triple ejector rack: beam with three ejector units (down, and a shoulder on each side). cap: as on the F-4, no fairing but a
+    blunt round end."""
     o, j2 = Shape(), C['jet2']
     rows = [(0.24, 0.066, -0.178, -0.012), (0.26, 0.068, -0.180, -0.010), (1.42, 0.068, -0.180, -0.010), (1.54, 0.045, -0.150, -0.030), (1.60, 0.018, -0.120, -0.060)]
-    o.grid([(s, _round(w, z0, z1, min(0.028, w * 0.5)), None) for s, w, z0, z1 in (rows if q else rows[1:3] + [rows[-1]])], k)
+    if cap:
+        rows = [(0.030, 0.026, -0.140, -0.050), (0.040, 0.044, -0.159, -0.031), (0.070, 0.059, -0.173, -0.017), (0.110, 0.066, -0.179, -0.011), (0.160, 0.068, -0.180, -0.010)] + rows[2:]
+    o.grid([(s, _round(w, z0, z1, min(0.028, w * 0.5)), None) for s, w, z0, z1 in (rows if q else [rows[i] for i in (0, 3, 5, 7)] if cap else rows[1:3] + [rows[-1]])], k)
     # the fairing: its point ahead of the pylon's nose, a ridge along the middle, down and back into the lower ejector
     nose = lambda w, top, ridge, low, keel: [(w * 0.62, top), (w, ridge), (keel, low), (-keel, low), (-w, ridge), (-w * 0.62, top)]
-    o.grid([(s, nose(*p), C['jet']) for s, *p in ((-0.20, 0.004, -0.050, -0.058, -0.066, 0.002), (-0.05, 0.036, -0.022, -0.075, -0.128, 0.012), (0.12, 0.060, -0.013, -0.095, -0.200, 0.022), (0.28, 0.0705, -0.012, -0.110, -0.262, 0.030), (0.45, 0.0705, -0.012, -0.120, -0.268, 0.032))])
+    if not cap:
+        o.grid([(s, nose(*p), C['jet']) for s, *p in ((-0.20, 0.004, -0.050, -0.058, -0.066, 0.002), (-0.05, 0.036, -0.022, -0.075, -0.128, 0.012), (0.12, 0.060, -0.013, -0.095, -0.200, 0.022), (0.28, 0.0705, -0.012, -0.110, -0.262, 0.030), (0.45, 0.0705, -0.012, -0.120, -0.268, 0.032))])
     for roll in (0, 60, 300):
         if not q:
             o.add(Shape().box(0.38, 1.24, -0.034, 0.034, -0.170, -0.06, j2), z=-0.095, roll=roll)
@@ -846,16 +855,33 @@ def ter(q, A, k):
     return o
 
 
+def ter_f4(q, A, k):
+    return ter(q, A, k, True)
+
+
+def brace(q, A, k):
+    """A pair of sway-brace screws with their pads; z = 0: where the pads lie on the store, 10 cm out from its middle (mounts.js says how deep)."""
+    o = Shape()
+    for x in (-1, 1):
+        if not q:
+            o.box(-0.010, 0.010, x * 0.100 - 0.010, x * 0.100 + 0.010, 0.0, 0.10, C['bare'])
+            continue
+        o.tube([(x * 0.100, 0, 0.008), (x * 0.100, 0, 0.105)], 0.008, C['bare'], 6)
+        o.box(-0.012, 0.012, x * 0.100 - 0.012, x * 0.100 + 0.012, 0.030, 0.040, C['steel'])                                  # lock nut
+        lie = [(x * (0.100 + a), z - a * 0.65) for a, z in ((-0.017, 0.0), (0.017, 0.0), (0.017, 0.010), (-0.017, 0.010))]     # the pad leans with the round body
+        o.grid([(s, lie, C['black']) for s in (-0.021, 0.021)])
+    return o
+
+
 def paint_tank370(k):
     c = 2.1
-    k.base((0, JET)).joints((0.62, 1.75, 2.44, 3.25, 4.25), w=0.006)
-    for s in (0.65, 1.72, 1.78, 3.22, 3.28, 4.22):
+    k.base((0, JET)).joints((0.62, 1.75, 2.44, 3.25, 3.99), w=0.006)
+    for s in (0.65, 1.72, 1.78, 3.22, 3.28, 3.96, 4.02):
         k.screws(s, 32, '#3f4446', 0.55, circ=c, d=0.012)
     k.row(0.25, 0.62, 4.2, 44, '#3f4446', 0.4, circ=c, d=0.010).row(0.75, 0.62, 4.2, 44, '#3f4446', 0.4, circ=c, d=0.010)
     for t in (0.08, 0.86):
         k.hatch(1.95, 2.15, t, t + 0.06).hatch(3.30, 3.42, t, t + 0.05)
-    for t in (0.15, 0.75):                                                                                                # black bars where it is lifted
-        k.band(2.30, 2.345, INK, 0.9, t, t + 0.10).band(3.36, 3.405, INK, 0.9, t, t + 0.10)
+    k.band(2.44, 2.465, INK, 0.9, 0.18, 0.82).band(3.54, 3.565, INK, 0.9, 0.18, 0.82)                                       # black bars where a cradle takes it
     k.hatch(2.55, 2.75, 0.47, 0.53).wear(1.4, 1.2)
 
 
@@ -863,14 +889,16 @@ def tank370(q, A, k):
     """370 US gallon wing tank."""
     L, R, o = 5.30, 0.333, Shape()
     n, seg = (11 if q else 4), (32 if q else 10)
-    prof = [(2.0 * (i / n) ** 1.5, R * (1 - (1 - (i / n) ** 1.5) ** 2) ** 0.75) for i in range(n + 1)]
-    prof += [(3.70 + 1.55 * i / n, R - 0.170 * (i / n) ** 1.7) for i in range(n + 1)] + [(5.29, 0.140), (L, 0.110)]
+    prof = [(2.0 * (i / n) ** 1.5, R * (1 - (1 - (i / n) ** 1.5) ** 2) ** 0.60) for i in range(n + 1)]
+    prof += [(4.0 + 1.28 * i / n, R - 0.123 * (i / n) ** 1.4) for i in range(n + 1)] + [(L, 0.196)]
     d = say(A, k, seg, R, 2.50, 3.06, 2, [('370 GAL  JP-8', 0.040, 0.03), ('LIFT HERE     NO STEP', 0.018, 0.03)]) if q else ()
     put = [(a, b, round(angle * seg / 360 - f / 2 - 0.5) % seg, f, cell) for a, b, angle, f, cell in d]
-    o.grid([(s, circle(r, seg, 0, 0.55 * (R - r) * (s > 3)), None) for s, r in prof], k, put, 0.5 / seg)                     # the tail rises to a blunt end
+    o.grid([(s, circle(r, seg, 0, 0.16 * (R - r) * (s > 3)), None) for s, r in prof], k, put, 0.5 / seg)                     # the tail ends blunt
+    for a in (90, 270):                                                                                                    # its two small fins
+        o.blade(a, [(4.72, 0.255), (5.00, 0.360), (5.30, 0.300), (5.30, 0.190)], 0.014, C['jet'], 0.012, 0.007, FIN['fin'], coarse=not q)
     if q:
-        o.fairing(0, 4.62, 5.24, 0.045, 0.262, 0.050, C['jet'], 0.25, 0.02)                                                  # where the pylon's aft pivot takes it
-        o.box(5.14, 5.27, -0.018, 0.018, 0.24, 0.300, C['steel'])
+        o.fairing(0, 4.70, 5.24, 0.045, 0.232, 0.040, C['jet'], 0.25, 0.02)                                                  # where the pylon's aft pivot takes it
+        o.box(5.14, 5.27, -0.018, 0.018, 0.21, 0.282, C['steel'])
         o.stub(0, 2.00, R - 0.01, R + 0.006, 0.050, C['steel'], 14)                                                         # filler cap, drain, grounding point
         o.stub(180, 3.20, R - 0.012, R - 0.001, 0.030, C['steel'], 10)
         for s in (2.12, 2.88):
@@ -878,12 +906,12 @@ def tank370(q, A, k):
     return o
 
 
-# name -> (maker, painter, length of its strip, where its zero is)
+# name -> (maker, painter or whose strip it shares, length of its strip, where its zero is)
 STORES = {
     'aim9x': (aim9x, paint_aim9x, 3.02, 1.51), 'aim9m': (aim9m, paint_aim9m, 2.85, 1.425), 'aim120c': (aim120c, paint_aim120c, 3.66, 1.83), 'aim7': (aim7, paint_aim7, 3.66, 1.83),
     'bozdogan': (bozdogan, paint_bozdogan, 3.30, 1.65), 'gokdogan': (gokdogan, paint_gokdogan, 3.70, 1.85),
     'mk82': (mk82, paint_mk82, 2.21, 0.925), 'mk84': (mk84, paint_mk84, 3.28, 1.64), 'gbu12': (gbu12, paint_gbu12, 3.33, 1.978), 'lgk82': (lgk82, paint_lgk82, 3.338, 1.669),
     'hgk82': (hgk82, paint_hgk82, 2.587, 1.2935), 'hgk84': (hgk84, paint_hgk84, 3.816, 1.908), 'kgk82': (kgk82, paint_kgk82, 2.58, 1.29), 'teber82': (teber82, paint_teber82, 2.70, 1.35),
     'som': (som, paint_som, 4.0, 2.0), 'somj': (somj, paint_somj, 3.9, 1.95),
-    'launcher': (launcher, paint_launcher, 2.692, 1.346), 'adapter': (adapter, paint_adapter, 0.87, 0.44), 'pylon': (pylon, paint_pylon, 2.17, 1.12), 'ter': (ter, paint_ter, 1.60, 0.80), 'tank370': (tank370, paint_tank370, 5.30, 2.50),
+    'launcher': (launcher, paint_launcher, 2.692, 1.346), 'adapter': (adapter, paint_adapter, 0.87, 0.44), 'pylon': (pylon, paint_pylon, 2.17, 1.12), 'ter': (ter, paint_ter, 1.60, 0.80), 'ter_f4': (ter_f4, 'ter', 1.60, 0.80), 'brace': (brace, 'ter', 1.60, 0.0), 'tank370': (tank370, paint_tank370, 5.30, 2.50),
 }

@@ -58,6 +58,9 @@ def build():
     A = Atlas()
     strips = {}
     for name, (_, paint, length, _) in ST.STORES.items():
+        if isinstance(paint, str):
+            strips[name] = strips[paint]
+            continue
         strips[name] = A.strip(length, 128 if name in ('som', 'somj', 'tank370') else 72)
         paint(strips[name])
     u, v, w, h = A.pattern(16, 16, lambda x, y: x * 0 + 1)
