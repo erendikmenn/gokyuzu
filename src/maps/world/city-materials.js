@@ -29,6 +29,10 @@ export function cityMaterials(ctx,night,stats,holder) {
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
+  // A slow line starts with the small atlas. The full one follows some
+  // seconds into the flight, as in the native city (world-sf/city.js).
+  let slow=!!ctx.slowLine,upgradeAt=0;
+  const SETTLE=6000;
   // The country whose set belongs in the spare layers, and the one below.
   let region,below,regionBusy,regionRetry=0,regionErrors={};
   let blockEncoder=null;
@@ -96,10 +100,20 @@ export function cityMaterials(ctx,night,stats,holder) {
       pending=null;
       retryAt=0;
     }
+    if(upgradeAt && ctx.playable && ctx.quality?.id!=='low' && globalThis.navigator?.onLine!==false) {
+      const now=performance.now();
+      if(upgradeAt===Infinity)upgradeAt=now+SETTLE;
+      else if(now>=upgradeAt) {
+        pending=null;
+        upgradeAt=retryAt=0;
+        slow=false;
+      }
+    }
     return pending??=prepare();
   }
   async function prepare() {
     const started=performance.now();
+    upgradeAt=0;
     if(!atlas)stats.cityAtlas='loading';
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
@@ -117,7 +131,8 @@ export function cityMaterials(ctx,night,stats,holder) {
       programs=cityPrograms(ctx,holder,layout||preview,night);
     }
     const cls=quality?.deviceClass;
-    const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
+    const best=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder?small:full;
+    const base=slow&&best===full?small:best;
     let reconnect=false;
     for(const url of new Set([base,tiny])) {
       if(unavailable.has(url)||atlas&&url===tiny)continue;
@@ -156,6 +171,8 @@ export function cityMaterials(ctx,night,stats,holder) {
       }
     }
     if(!atlas)stats.cityAtlas='offline';
+    // Counted from the first load() in flight.
+    else if(base!==best)upgradeAt=Infinity;
     // assetData already retried each download. Keep a working small
     // atlas or the local mip while the normal streaming backoff elapses.
     if(reconnect)retryAt=performance.now()+retryDelay(++failures);

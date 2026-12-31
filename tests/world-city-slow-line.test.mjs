@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// On a slow line the world's cities start with the small facade atlas and
+// take the full one in flight. Only the files that are asked for matter
+// here: the encoder, the atlas loader and the country sets are stand-ins.
+const asked=[],regions=[],released=[];
+const net={down:new Set(),missing:new Set()};
+globalThis.__slowLine={
+  encoder:{family:'bc'},
+  async atlas(url){
+    asked.push(url);
+    if(net.down.has(url))throw new TypeError('Failed to fetch');
+    if(net.missing.has(url))throw Object.assign(new Error('404'),{status:404});
+    const part=name=>({name,color:{setRGB(){}},defines:{},onBeforeCompile(){},customProgramCacheKey:()=>'',dispose(){released.push(url+name);}});
+    return {meta:{cell:/256/.test(url)?256:/128/.test(url)?128:512},textures:[],uniforms:{uCityNight:{value:0}},
+      material:part('near'),materialFar:part('far'),materialFarBatch:part('batch')};
+  },
+  async fill(atlas,id){regions.push(id+'/'+atlas.meta.cell);return true;}
+};
+const swap={
+  'gpu-bc.js':['textureEncoder','export const textureEncoder=async()=>globalThis.__slowLine.encoder;'],
+  'city_material.js':['createCityMaterial','export const createCityMaterial=(r,url)=>globalThis.__slowLine.atlas(url);'],
+  'city-regional.js':['fillRegion','export const fillRegion=(r,e,atlas,id)=>globalThis.__slowLine.fill(atlas,id);']
+};
+const hooks=registerHooks({
+  resolve(name,context,next){
+    const file=name.split('/').pop();
+    if(!swap[file]||!context.parentURL?.endsWith('/city-materials.js'))return next(name,context);
+    const real=next(name,context).url;
+    return {url:'data:text/javascript,'+encodeURIComponent(`export * from '${real}';`+swap[file][1]),shortCircuit:true};
+  }
+});
+const { cityMaterials }=await import('../src/maps/world/city-materials.js');
+hooks.deregister();
+
+const FULL='assets/sf/city/atlas/',SMALL='assets/sf/city/packs/atlas_256/',TINY='assets/sf/city/packs/atlas_128/';
+let clock=1000;
+const now=performance.now,timeout=globalThis.setTimeout;
+performance.now=()=>clock;
+globalThis.setTimeout=f=>setImmediate(f); // (the wait for a country's set)
+const settle=async()=>{for(let i=0;i<20;i++)await new Promise(setImmediate);};
+function start({slowLine=true,id='high',deviceClass='desktop',playable=false}={}) {
+  asked.length=regions.length=released.length=0;
+  net.down.clear();net.missing.clear();
+  const ctx={slowLine,playable,quality:{id,deviceClass},renderer:{isWebGLRenderer:true}},stats={};
+  const city=cityMaterials(ctx,false,stats);
+  // As the game does: every frame says where it is and asks for the atlas.
+  const fly=async seconds=>{
+    for(let t=0;t<seconds;t++){city.visit(48.857,2.352);city.load();await settle();clock+=1000;}
+  };
+  return {ctx,stats,city,fly};
+}
+try {
+  {
+    const {ctx,stats,city,fly}=start();
+    await fly(20);
+    assert.deepEqual(asked,[SMALL],'nothing more behind the loading screen');
+    ctx.playable=true;
+    await fly(5);
+    assert.deepEqual(asked,[SMALL],'the first seconds of the flight have the line for themselves');
+    await fly(5);
+    assert.deepEqual(asked,[SMALL,FULL]);
+    assert.equal(stats.cityAtlas,'sf-512');
+    assert.deepEqual(regions,['france/256','france/512'],'the country comes with it');
+    city.select(true);
+    assert.equal(released.filter(x=>x.startsWith(SMALL)).length,3,'the small one is given back');
+    await fly(60);
+    assert.deepEqual(asked,[SMALL,FULL],'once');
+    city.dispose();
+  }
+  {
+    // A lost connection: the small one stays up, the full one is tried again.
+    const {ctx,stats,city,fly}=start();
+    await fly(2);
+    ctx.playable=true;net.down.add(FULL);
+    await fly(9);
+    assert.equal(stats.cityAtlas,'sf-256');
+    assert.equal(released.length,0);
+    net.down.clear();
+    await fly(90);
+    assert.equal(stats.cityAtlas,'sf-512');
+    city.dispose();
+  }
+  {
+    // A file that is not there is not asked for again.
+    const {ctx,stats,city,fly}=start();
+    await fly(2);
+    ctx.playable=true;net.missing.add(FULL);
+    await fly(90);
+    assert.deepEqual(asked,[SMALL,FULL]);
+    assert.equal(stats.cityAtlas,'sf-256');
+    city.dispose();
+  }
+  {
+    // The line fails during the start: the smallest first, then both steps.
+    const {ctx,stats,city,fly}=start();
+    net.down.add(SMALL);
+    await fly(1);
+    assert.equal(stats.cityAtlas,'sf-128');
+    net.down.clear();ctx.playable=true;
+    await fly(90);
+    assert.equal(stats.cityAtlas,'sf-512');
+    city.dispose();
+  }
+  {
+    // Turned down to low meanwhile: not before the player leaves it again.
+    const {ctx,city,fly}=start(),high=ctx.quality;
+    await fly(2);
+    ctx.playable=true;ctx.quality={...high,id:'low'};
+    await fly(30);
+    assert.deepEqual(asked,[SMALL]);
+    ctx.quality=high;
+    await fly(10);
+    assert.deepEqual(asked,[SMALL,FULL]);
+    city.dispose();
+  }
+  for(const [options,only] of [[{slowLine:false},FULL],[{id:'low'},SMALL],[{deviceClass:'tablet'},SMALL],[{deviceClass:'phone'},TINY]]) {
+    const {ctx,city,fly}=start(options);
+    await fly(2);ctx.playable=true;await fly(30);
+    assert.deepEqual(asked,[only],JSON.stringify(options));
+    city.dispose();
+  }
+} finally {performance.now=now;globalThis.setTimeout=timeout;}
+console.log('PASS world cities start small on a slow line and take the full facades in flight');
