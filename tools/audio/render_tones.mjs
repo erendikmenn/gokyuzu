@@ -11,6 +11,6 @@ for (const name of names.length ? names : Object.keys(COMBAT_TONES)) {
   const b = Buffer.alloc(44 + 2 * x.length);
   b.write('RIFF'); b.writeUInt32LE(36 + 2 * x.length, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
   b.writeUInt32LE(rate, 24); b.writeUInt32LE(2 * rate, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(2 * x.length, 40);
-  x.forEach((v, i) => b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 2.4 * 32767))), 44 + 2 * i));
+  x.forEach((v, i) => b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 2 * 32767))), 44 + 2 * i));
   writeFileSync(`${dir}/${name}.wav`, b); console.log(name, (x.length / rate).toFixed(2), 's');
 }
