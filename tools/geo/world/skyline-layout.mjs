@@ -113,22 +113,30 @@ export function tileSilhouettes(layers,x,y) {
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
   const lon=(x+.5)*360/16384-180,span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
   const read=sets=>footprints(layers.building,span,x,y,cityZones(layers,span),sets),plans=read(false);
+  let hidden;
   return {plans,blocks:skylineBlocks(plans,layers.building.extent,span,lat,lon,
-    ()=>read(true).filter(p=>p.tags.hide_3d).map(p=>({...p,base:0})))};
+    ()=>hidden??=read(true).filter(p=>p.tags.hide_3d).map(p=>({...p,base:0})))};
 }
 
 /** `outlines` gives the buildings that the map hides behind their parts. */
 export function skylineBlocks(plans,extent,span,lat,lon,outlines=()=>[]) {
   const step=span/resolution;
   // The next buildings take the places of parts that are left out. One of
-  // them can carry such a part, and then the cell can get too full.
-  let best=[],limit=maxBlocks;
+  // them can carry such a part, and then the cell can get too full. Go back
+  // to the last limit that fits and close in on the first that does not.
+  let best=[],limit=maxBlocks,more=0,over=Infinity;
   for(;;) {
     const {blocks,full}=silhouettes(plans,extent,step,lat,lon,limit),kept=grounded(blocks,plans,3/step,outlines);
-    if(kept.length>maxBlocks)return best;
-    best=kept;
-    if(!full||kept.length===maxBlocks)return best;
-    limit+=maxBlocks-kept.length;
+    if(kept.length>maxBlocks) {
+      over=limit;limit-=more;
+    } else {
+      best=kept;
+      if(!full||kept.length===maxBlocks)return best;
+      more=maxBlocks-kept.length;
+    }
+    more=Math.min(more,Math.floor((over-limit)/2));
+    if(!more)return best;
+    limit+=more;
   }
 }
 function silhouettes(plans,extent,step,lat,lon,limit) {
@@ -179,9 +187,9 @@ const adjoin=(a,b,gap)=>a.some(p=>near(p,b,gap))||b.some(p=>near(p,a,gap))||
 // last block, or be missing from the source. The tower would hang in the air.
 // Extend a raised part down through the parts that carry it in the source,
 // else to the ground where it, with the parts it carries, is taller than the
-// gap below it. A hidden outline of a landmark carries its parts as well. The slab above
-// a high open terrace stays: the game draws its columns. What is left is a
-// canopy, a bridge or a crown without its tower: leave it out.
+// gap below it. A hidden outline of a landmark carries its parts as well.
+// The slab above a high open terrace stays: the game draws its columns. What
+// is left is a canopy, a bridge or a crown without its tower: leave it out.
 const terrace=25,columns=35;
 function grounded(blocks,plans,gap,outlines) {
   const kept=new Set(blocks.filter(b=>!(b.base>4)));

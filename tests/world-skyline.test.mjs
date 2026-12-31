@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { skylineUpdates, skylineParent } from '../tools/geo/world/skyline-updates.mjs';
 import { gzipSync } from 'node:zlib';
-import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
+import { skylineBlocks,tileSilhouettes,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
 import { styleFor } from '../src/maps/world/city-styles.js';
 import { skylineRanks,skylinePage,skylineMesh,skylineStart,skylinePlan,readSkyline,pageSpan } from '../src/maps/world/skyline.js';
 
@@ -53,6 +53,21 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   assert.deepEqual([fill.length,fill.at(-1)],[256,[0,39]]);
   const high=all([part(30,106,169,800,800),...small,part(40,18,96,800,800)]);
   assert.equal(high.length,256);assert.ok(high.some(b=>b[1]===169));
+  // A late building carries a part that was left out: 257 blocks. Fill the
+  // places up to it, not one more and not a hundred less.
+  const crowded=all([...Array.from({length:100},(_,i)=>part(9,40,45,20+i%32*30,600+Math.floor(i/32)*30)),part(20,45,60,900,900),
+    ...small,plan(911,890,20,20,44,9)]);
+  assert.equal(crowded.length,255);assert.ok(!crowded.some(b=>b[0]>4));
+  // Nothing past the last rank that the game reads.
+  assert.deepEqual(all([...Array(4096).fill(plan(0,0,5,5,5,1)),plan(100,100,30,30,90,2)]),[]);
+  // A'DAM Toren: the map hides its shaft. tileSilhouettes() finds the outline,
+  // which itself starts at 10 m, and the shaft takes no rank.
+  const x=8415,y=5383,lat=52.38385*Math.PI/180;
+  const u=Math.round(((4.9021+180)/360*16384-x)*4096),v=Math.round(((1-Math.asinh(Math.tan(lat))/Math.PI)*8192-y)*4096);
+  const square=(r,properties)=>({type:3,properties,loadGeometry:()=>[[[-r,-r],[r,-r],[r,r],[-r,r],[-r,-r]].map(([a,b])=>({x:u+a,y:v+b}))]});
+  const features=[square(36,{render_height:64,render_min_height:10,hide_3d:true}),square(32,{render_height:83,render_min_height:66})];
+  const {plans,blocks}=tileSilhouettes({building:{extent:4096,length:2,feature:i=>features[i]}},x,y);
+  assert.equal(plans.length,1);assert.deepEqual(blocks.map(b=>[b.rank,b.base,b.height]),[[0,0,83]]);
   assert.deepEqual(all([{...plan(300,390,200,20,60,9)},{...plan(390,300,20,200,140,9),base:60}]).sort((a,b)=>a[0]-b[0]),[[0,60],[60,140]],'outlines cross');
   // What carries the part is in the source, but not in the silhouette.
   const lost={...part(30,0,40),area:400,rings:[[[385,385],[415,415],[415,385],[385,400],[385,385]].map(([x,y])=>({x,y}))]};
