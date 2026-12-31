@@ -68,10 +68,17 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   const features=[square(36,{render_height:64,render_min_height:10,hide_3d:true}),square(32,{render_height:83,render_min_height:66})];
   const {plans,blocks}=tileSilhouettes({building:{extent:4096,length:2,feature:i=>features[i]}},x,y);
   assert.equal(plans.length,1);assert.deepEqual(blocks.map(b=>[b.rank,b.base,b.height]),[[0,0,83]]);
+  // Only a hidden outline reaches the ground, not a part that is drawn.
+  const drawn=[square(36,{render_height:66,render_min_height:50}),square(32,{render_height:83,render_min_height:66})];
+  assert.deepEqual(tileSilhouettes({building:{extent:4096,length:2,feature:i=>drawn[i]}},x,y).blocks,[]);
   assert.deepEqual(all([{...plan(300,390,200,20,60,9)},{...plan(390,300,20,200,140,9),base:60}]).sort((a,b)=>a[0]-b[0]),[[0,60],[60,140]],'outlines cross');
   // What carries the part is in the source, but not in the silhouette.
   const lost={...part(30,0,40),area:400,rings:[[[385,385],[415,415],[415,385],[385,400],[385,385]].map(([x,y])=>({x,y}))]};
   assert.deepEqual(all([part(30,40,45),lost]),[[0,45]]);
+  assert.deepEqual(all([part(30,30,34),{...lost,base:20,height:30},{...lost,height:20}]),[[0,34]],'two parts carry it');
+  assert.deepEqual(all([part(30,30,45),{...lost,height:10}]),[],'too low for drawn columns, and no tower');
+  assert.deepEqual(all([part(30,40,70)]),[],'more than 4 m short of twice the gap');
+  assert.deepEqual(all([part(30,30,45),part(12,53,140)]),[[0,140]],'8 m apart is no stack');
   // A bent podium around the tower does not touch it, only its bounds do.
   const bend=[[300,300],[500,300],[500,320],[320,320],[320,500],[300,500],[300,300]].map(([x,y])=>({x,y}));
   assert.deepEqual(all([part(30,60,140),{...plan(300,300,200,200,60,8),rings:[bend],area:7600}]),[[0,140],[0,60]]);
