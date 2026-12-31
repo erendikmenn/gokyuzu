@@ -13,6 +13,7 @@ released, and nothing is guided or aimed.
 | The load as text, its weight limit | `src/weapons/carry.js` |
 | Weight, drag, tanks in flight | `src/weapons/loaded-spec.js` |
 | The menu's page | `src/ui/loadout.js` (stored per aircraft; `?stores=mk82` or `?stores=1:aim120c,9:aim120c`) |
+| Seen by the others in an online room | `src/online/crafts.js` (`docs/arch/online.md`) |
 | The cockpit's page (F6) | `src/avionics/stores-page.js`, `airshow.js` for KAAN |
 
 A saved flight and one that comes back after a graphics failure keep their load (`stores` in `src/flight/long-haul-save.js` and

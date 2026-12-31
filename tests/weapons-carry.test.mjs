@@ -1,5 +1,5 @@
 // A chosen load as text and back (src/weapons/carry.js): every preset fits, reads back the same and may take off.
-import { flightLoad, overweight, readLoad, writeLoad } from '../src/weapons/carry.js';
+import { flightLoad, overweight, readLoad, sharedLoad, writeLoad } from '../src/weapons/carry.js';
 import { PRESETS, stationsOf } from '../src/weapons/mounts.js';
 import { loadedSpec } from '../src/weapons/loaded-spec.js';
 
@@ -10,6 +10,7 @@ for (const id of ['f16', 'f4', 'kaan']) {
   for (const p of PRESETS[id]) {
     const load = readLoad(id, writeLoad(p.load)), over = overweight(spec, id, p.load), f = flightLoad(id, p.load);
     check(load && writeLoad(load) === writeLoad(p.load), `${id} ${p.id}: reads back the same`);
+    check(sharedLoad(id, writeLoad(p.load)) === writeLoad(p.load) && sharedLoad(id, p.id) === writeLoad(p.load), `${id} ${p.id}: the same in an online room`);
     check(over === 0, `${id} ${p.id}: ${Math.round(spec.mass.typical + f.mass + f.fuel)} of ${spec.mass.mtow} kg`);
     check(f.list.length === Object.keys(p.load).length && loadedSpec(spec, f) !== spec, `${id} ${p.id}: ${f.list.length} stations listed, the flight feels them`);
   }

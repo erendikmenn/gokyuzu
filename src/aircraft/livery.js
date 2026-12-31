@@ -73,7 +73,7 @@ export async function loadLivery(loader, def, id) {
  * object.userData.liveryVis: painting another rig of the same model, or restoring, starts from the standard paint.
  * bare: without its missiles (commemorative flights), in any paint; the empty launchers stay.
  */
-const MISSILES = ['missile', 'seeker_dome', 'band_yellow', 'band_brown'];
+export const MISSILES = ['missile', 'seeker_dome', 'band_yellow', 'band_brown'];
 /** The F-16's missiles have their nozzles in the airframe's trim (tools/assets/f16/exterior.mjs); the ends of the launchers beside them stay. */
 const NOZZLES = { node: 'trim_body', cuts: [-1, 1].map((s) => ({ box: [[s > 0 ? 4.72 : -4.95, -0.16, 2.3], [s > 0 ? 4.95 : -4.72, 0.12, 2.5]] })) };
 export function applyLivery(rig, livery, { bare = false } = {}) {

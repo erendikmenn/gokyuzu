@@ -60,6 +60,9 @@ B612 and B612 Mono fonts (src/avionics/fonts/).
 "settings" icon from Feather Icons (src/ui/menu.js).
   MIT License. Copyright (c) 2013-2017 Cole Bemis.
 
+The online rooms' server (infra/online/, not part of the page) uses ws 8:
+  MIT License. Copyright (c) 2011 Einar Otto Stangvik; 2013 Arnout Kazemier and contributors; 2016 Luigi Pinca and contributors.
+
 The development tools are not part of the game and keep their own licences: esbuild, Playwright, glTF-Transform,
 sharp (its prebuilt libvips binaries are LGPL-3.0-or-later), draco3dgltf, meshoptimizer, KTX-Software, Blender, and the
 Python packages the asset pipeline uses.

@@ -3,11 +3,12 @@ import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, rootUrl, storageGet, storageSet, keyChips } from './util.js';
 import { assetUrl, assetData } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
+import { onlineReady } from '../online/where.js';
 import { lookedAt } from '../core/flight-log.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
 import { loadAircraftDefinition } from '../aircraft/registry.js';
-import { hasFlares, carriesStores } from '../aircraft/display-options.js';
+import { hasFlares, carriesStores, storesKey } from '../aircraft/display-options.js';
 import { shared } from './shared.js';
 import { createSpawnMap, loadBayMap, SPAWN_MAP_CSS } from './baymap.js';
 import { createRoutePicker, ROUTE_PICKER_CSS } from './route-picker.js';
@@ -668,6 +669,25 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         if (opened) { shared.modalOpen = false; if (!closed) duelBtn.focus({preventScroll:true}); }
       }
     });
+    // online hook (src/online/): only where this page's server has rooms (tools/serve.mjs --online)
+    onlineReady().then((ready) => {
+      if (!ready || closed) return;
+      const b = el('button', 'gkm-duel gkm-online', null, 'Online');
+      b.type = 'button'; b.setAttribute('aria-haspopup', 'dialog');
+      duelBtn.after(b);
+      b.addEventListener('click', async () => {
+        if (closed || shared.modalOpen || wanted) return;
+        shared.modalOpen = true;
+        let client = null;
+        try {
+          const { openRoom } = await loadCode(() => import('../online/lobby.js'));
+          const a = currentAircraft(), s = currentSpawn();      // (as they are now: the menu went on while the code came)
+          if (!a || !s || closed || wanted) return;
+          client = await openRoom({ map: mapId, spawnId: s.id, spawnName: s.name, aircraftId: a.id, aircraftName: a.name, night });
+        } catch (e) { console.warn('[online] menu', e); } finally { shared.modalOpen = false; }
+        if (client) { fly(client); if (!closed) client.leave(); } else if (!closed) b.focus({ preventScroll: true });
+      });
+    });
     const ctrlBtn = el('button', 'gkm-ctrl-btn', topR);
     ctrlBtn.type = 'button';
     ctrlBtn.setAttribute('aria-expanded', 'false');
@@ -906,8 +926,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const askedStores = new URLSearchParams(location.search).get('stores');
     const own = new Set();   // aircraft that keep their own load: chosen since, or the link's does not fit them
     const fitting = new Set();   // (asked already)
-    const storesKey = (a) => `${STORE_KEY}.stores.${a.id}`;
-    const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? (!own.has(a.id) && askedStores) || storageGet(storesKey(a)) || 'sade' : '');
+    const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? (!own.has(a.id) && askedStores) || storageGet(storesKey(a.id)) || 'sade' : '');
     function paintStores() {
       const a = currentAircraft(), text = storesFor(a);
       loadRow.hidden = !a || !carriesStores(a.id);
@@ -921,7 +940,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         fitting.add(a.id + text);
         loadAircraftDefinition(a.id).then((def) => {
           if (loadMod.fits(a.id, text, def.spec)) return;
-          if (own.has(a.id) || !askedStores) storageSet(storesKey(a), 'sade'); else own.add(a.id);
+          if (own.has(a.id) || !askedStores) storageSet(storesKey(a.id), 'sade'); else own.add(a.id);
           paintStores();
         }).catch(() => {});
       }
@@ -938,7 +957,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       shared.modalOpen = (shared.modalOpen || 0) + 1;   // (the menu's keys rest: arrows, digits and Enter are the page's)
       let text = null;
       try { text = await m.openLoadout({ aircraft: a, spec: def.spec, text: storesFor(a) }); } finally { shared.modalOpen = Math.max(0, (shared.modalOpen || 1) - 1); }
-      if (text) { storageSet(storesKey(a), text); own.add(a.id); }
+      if (text) { storageSet(storesKey(a.id), text); own.add(a.id); }
       paintStores();
     });
     const listBox = el('div', 'gkm-list', sideBody);
@@ -1362,7 +1381,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     let switching = 0;
     function switchMap(id) {
-      if (closed || !maps || id === (wanted || mapId)) return;
+      if (closed || shared.modalOpen || !maps || id === (wanted || mapId)) return;
       const n = ++switching;
       wanted = id === mapId ? '' : id; flyThen = false; flyText.textContent = $t('Uç');
       refreshMaps();
@@ -1389,7 +1408,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     refreshMaps();
 
-    function fly() {
+    function fly(online) {
       if (closed || shared.modalOpen) return;
       const a = currentAircraft();
       if (!a) return;
@@ -1400,6 +1419,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
       const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares'), stores: storesFor(a) };
+      if (online && online.room) result.online = online;   // (a room just opened; a button hands in its event)
       if (destination) result.destination = destination;
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();

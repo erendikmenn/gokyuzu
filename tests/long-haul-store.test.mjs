@@ -30,6 +30,7 @@ for (const q of ['', 'aircraft=a320neo&spawn=AIR-CITY', 'map=sf']) assert.ok(off
 for (const q of ['map=ist', 'mission=fly', 'mode=dogfight', 'aircraft=f16', 'sim=worker', 'daily=20261227']) {
   assert.ok(!offerCheckpoint(new URLSearchParams(q), oldTab.latest));
 }
+assert.ok(!offerCheckpoint(new URLSearchParams('map=sf&oda=x'), oldTab.latest), 'an invitation to an online room comes first');
 simHost.step(0.1, state.input.state); simHost.frame();
 for (const tick of timers) tick();
 const nextDay = openCruiseStore();

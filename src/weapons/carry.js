@@ -4,6 +4,7 @@
 //   readLoad('f16', '1:aim120c,9:aim120c')   → { 1: 'aim120c', 9: 'aim120c' }; null for none or for one that does not fit
 //   writeLoad(load)                          → the text again
 //   flightLoad('f16', load)                  → { mass, drag, fuel, list } for loadedSpec
+//   sharedLoad('f16', anything)             → the text of a load that fits this aircraft, or '' (what a page tells an online room: asked by the server and by every page that draws it)
 //   overweight(spec, 'f16', load)            → kg above the greatest take-off weight with full tanks, 0 when it may fly
 import { checkLoad, loadDrag, loadFuel, loadList, loadMass, presetOf } from './mounts.js';
 
@@ -21,6 +22,11 @@ export function readLoad(aircraftId, text) {
 }
 
 export const writeLoad = (load) => Object.keys(load || {}).filter((k) => load[k]).sort((a, b) => a - b).map((k) => `${k}:${load[k]}`).join(',');
+
+export function sharedLoad(aircraftId, text) {
+  const load = typeof text === 'string' && text.length <= 200 ? readLoad(aircraftId, text) : null;
+  return load ? writeLoad(load) : '';
+}
 
 export const flightLoad = (aircraftId, load) => ({ mass: loadMass(aircraftId, load), drag: loadDrag(aircraftId, load), fuel: loadFuel(aircraftId, load), list: loadList(aircraftId, load) });
 
