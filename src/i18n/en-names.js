@@ -63,7 +63,7 @@ export const names = {
   'Oakland Limanı Vinci': 'Port of Oakland crane',
   'Atatürk Köprüsü': 'Atatürk Bridge', 'Ayasofya-i Kebir Camii': 'Hagia Sophia', '15 Temmuz Şehitler Köprüsü': '15 July Martyrs Bridge', 'Çamlıca Camii': 'Çamlıca Mosque',
   'Çamlıca Kulesi': 'Çamlıca Tower', 'Dolmabahçe Sarayı': 'Dolmabahçe Palace', 'Fatih Sultan Mehmet Köprüsü': 'Fatih Sultan Mehmet Bridge', 'Galata Köprüsü': 'Galata Bridge',
-  'Galata Kulesi': 'Galata Tower', 'Haliç Köprüsü': 'Haliç Bridge', 'Haliç Metro Köprüsü': 'Haliç Metro Bridge', 'Haydarpaşa Garı': 'Haydarpaşa Station',
+  'Galata Kulesi': 'Galata Tower', 'Haliç Köprüsü': 'Haliç Bridge', 'Haliç Metro Köprüsü': 'Golden Horn Metro Bridge', 'Haydarpaşa Garı': 'Haydarpaşa Station',
   'Yavuz Sultan Selim Köprüsü': 'Yavuz Sultan Selim Bridge', 'Kız Kulesi': 'Maiden’s Tower', 'Sultanahmet Camii': 'Blue Mosque', 'Süleymaniye Camii': 'Süleymaniye Mosque',
   'Yeni Cami': 'New Mosque', 'Topkapı Sarayı': 'Topkapı Palace', 'Rumeli Hisarı': 'Rumeli Fortress', 'Ataşehir gökdelenleri': 'Ataşehir skyscrapers',
   'Levent – Maslak gökdelenleri': 'Levent – Maslak skyscrapers', 'Esenyurt – Beylikdüzü kuleleri': 'Esenyurt – Beylikdüzü towers', 'Tarihî Asansör': 'Historical Elevator',
