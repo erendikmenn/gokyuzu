@@ -11,13 +11,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadAircraftDefinition } from '../aircraft/registry.js';
 import { MISSILES } from '../aircraft/livery.js';
+import { nightCoat } from '../aircraft/night-skin.js';
 import { flameGeometry } from '../aircraft/airshow-rig.js';
 import { loadGlbJson, parseSkeleton, graftLod } from '../app/aircraft-lod.js';
 import { FLAME, LIGHT_FS, LIGHT_VS, instancedFlame } from '../missions/systems/air/fleet.js';
 import { FLAG, MAX_PLAYERS } from './protocol.js';
 
 const OTHERS = MAX_PLAYERS - 1;
-const LEGS = /^(gear|wheel|leg|brace)_/;
+const LEGS = /^(gear|wheel|leg|brace)_/, DOORS = /^gear_door_/;      // (these doors rest closed: there with the gear up, away with it down)
 const FLAMES = { f16: 1, f4: 1, f22: 0.95, f35: 1, kaan: 1.1, nf5: 0.62 };        // size against FLAME (fighters only)
 const COLOR = { red: [1, 0.08, 0.04], green: [0.06, 1, 0.3], white: [1, 0.97, 0.9] };
 const LAMPS = [['light_nav_L', 'red', 'nav'], ['light_nav_R', 'green', 'nav'], ['light_tail', 'white', 'nav'],
@@ -29,10 +30,11 @@ const additive = { transparent: true, depthWrite: false, blending: THREE.Additiv
 
 /** A mesh's triangles in the frame of `root`, as plain floats (the files hold small integers, which cannot be moved). */
 function flat(mesh, root) {
-  const g = new THREE.BufferGeometry(), src = mesh.geometry;
-  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
-    const a = src.attributes[name], out = new Float32Array((a ? a.count : src.attributes.position.count) * size);
-    if (a) for (let i = 0; i < a.count; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k);
+  const g = new THREE.BufferGeometry(), src = mesh.geometry, sizes = [['position', 3], ['normal', 3], ['uv', 2]];
+  if (mesh.material.vertexColors) sizes.push(['color', 4]);      // (paint times colour: left out, the card takes black)
+  for (const [name, size] of sizes) {
+    const a = src.attributes[name], out = new Float32Array((a ? a.count : src.attributes.position.count) * size).fill(name === 'color' ? 1 : 0);
+    if (a) for (let i = 0; i < a.count; i++) for (let k = 0; k < Math.min(size, a.itemSize); k++) out[i * size + k] = a.getComponent(i, k);
     g.setAttribute(name, new THREE.BufferAttribute(out, size));
   }
   const n = g.attributes.position.count;
@@ -40,7 +42,7 @@ function flat(mesh, root) {
   return g.applyMatrix4(part.copy(root.matrixWorld).invert().multiply(mesh.matrixWorld));
 }
 
-async function readKit(loader, id) {
+async function readKit(loader, id, night) {
   const def = await loadAircraftDefinition(id);
   const [json, lod] = await Promise.all([loadGlbJson(def.model.url), loader.loadGLTF(def.model.lodUrl)]);
   const root = await parseSkeleton(json, loader.draco);
@@ -53,7 +55,7 @@ async function readKit(loader, id) {
     if (!o.isMesh || !o.userData.lod) return;
     let kind = MISSILES.includes(o.material.name) ? 'arms' : legs.includes(o) ? 'legs' : 'body', frame = root, rotor = -1;
     for (let a = o; a; a = a.parent) {
-      if (LEGS.test(a.name) && kind === 'body') kind = 'legs';
+      if (kind === 'body') kind = DOORS.test(a.name) ? 'doors' : LEGS.test(a.name) ? 'legs' : kind;
       const r = rotors.findIndex((x) => x.node === a);
       if (r >= 0) { rotor = r; frame = a; kind = 'rotor'; }
       if (/_blur$/.test(a.name)) kind = 'skip';
@@ -64,6 +66,7 @@ async function readKit(loader, id) {
     heaps.get(key).list.push(flat(o, frame));
   });
   const parts = [...heaps.values()].map(({ list, ...h }) => ({ ...h, geometry: list.length > 1 ? mergeGeometries(list) : list[0] }));
+  if (night) for (const m of new Set(parts.map((x) => x.material))) nightCoat(m);      // (the air's own light: without it they are black holes in the night)
   const box = new THREE.Box3();
   for (const x of parts) if (x.kind === 'body') { x.geometry.computeBoundingBox(); box.union(x.geometry.boundingBox); }
   const lamps = LAMPS.flatMap(([name, color, kind]) => { const q = at(name); return q ? [{ at: q, color: COLOR[color], kind }] : []; });
@@ -90,22 +93,22 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
   lamps.frustumCulled = false; lamps.matrixAutoUpdate = false; lamps.renderOrder = 6; lamps.visible = false;
   root.add(flames, lamps);
   scene.add(root);
-  /** Programs first, picture after: a part is put into the scene hidden, linked, and drawn from then on. */
-  const link = async (o) => { const shown = o.visible; o.visible = true; try { await compile(o); } finally { o.visible = shown; } };
-  link(flames).catch(() => {}); link(lamps).catch(() => {});
+  // Programs first, picture after: hidden until they are linked. (Drawing none of them is not enough: the card is asked for
+  // the program all the same, and the frame waits for it.) One type after the other, or they would link in each other's way.
+  let queue = Promise.all([compile(flames), compile(lamps)]).catch(() => {});
 
   async function load(kit) {
-    const read = await readKit(loader, kit.id);
+    const read = await readKit(loader, kit.id, night);
     if (kit.gone) return;
-    const group = new THREE.Group(); group.matrixAutoUpdate = false;
+    const group = new THREE.Group(); group.matrixAutoUpdate = false; group.visible = false;
     for (const x of read.parts) {
       x.mesh = instanced(x.geometry, x.material, OTHERS); x.mesh.visible = true;
       x.mesh.receiveShadow = !phone; x.mesh.castShadow = !phone && x.kind !== 'rotor' && !x.material.transparent;
       group.add(x.mesh);
     }
     root.add(group);
-    // (count 0: whatever is drawn before the programs are there costs nothing)
     try { await compile(group); } catch { /* the first draw links them */ }
+    group.visible = true;
     Object.assign(kit, read, { group, ready: true });
   }
   const put = (mesh, m) => { m.toArray(mesh.instanceMatrix.array, mesh.count * 16); mesh.count++; };
@@ -117,7 +120,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
       let kit = kits.get(id);
       if (kit && (!kit.failed || performance.now() - kit.failed < 10000)) return kit;
       kits.set(id, kit = { id, ready: false, span: 12, top: 3 });
-      load(kit).catch((e) => { kit.failed = performance.now(); console.warn('[online] aircraft', id, e && e.message); });
+      const mine = kit; queue = queue.then(() => load(mine)).catch((e) => { mine.failed = performance.now(); console.warn('[online] aircraft', id, e && e.message); });
       return kit;
     },
     update(dt, list, camera, anchor, height) {
@@ -138,7 +141,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
         m4.compose(p.subVectors(c.pos, anchor), c.quat, one.setScalar(size));
         blades[c.slot] = (blades[c.slot] + dt * 27 * c.rotor) % (2 * Math.PI);
         for (const x of kit.parts) {
-          if (x.mesh.count >= OTHERS || (x.kind === 'arms' && !c.armed) || (x.kind === 'legs' && !kit.fixedGear && c.gear < 0.02)) continue;
+          if (x.mesh.count >= OTHERS || (x.kind === 'arms' && !c.armed) || (x.kind === 'legs' && !kit.fixedGear && c.gear < 0.02) || (x.kind === 'doors' && c.gear > 0.02)) continue;
           if (x.kind !== 'rotor') { put(x.mesh, m4); continue; }
           const r = kit.rotors[x.rotor], a = blades[c.slot] * r.gear;
           put(x.mesh, part.multiplyMatrices(m4, r.matrix).multiply(r.axis === 'y' ? turn.makeRotationY(a) : turn.makeRotationX(a)));
