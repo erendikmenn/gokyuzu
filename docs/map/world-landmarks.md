@@ -70,7 +70,7 @@ Her üç yapının çevresini yerel arşivde düz zeminle, hem kalkış hem hare
 
 ## Paris
 
-Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
+Notre-Dame ve Louvre parçaları 8298-5636, Montparnasse Kulesi 8297-5637, Sacré-Cœur 8298-5634, Invalides 8297-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
 
 ### Notre-Dame de Paris
 
@@ -91,6 +91,36 @@ Görsel karşılaştırma için [güney görünüşü](https://commons.wikimedia
 Oyunun kaba yükseklik ızgarası avlunun iki köşesini merkezden yaklaşık −2,8 ve +6,3 m farklı gösteriyor. Camın alt sıraları zemine gömülmesin diye dört taban köşesini ayrı örnekledim. Her yüz, sabit tepe ve iki komşu köşe arasında düz kalır. Bu, eğimli arazi için ±7 m ile sınırlı bir çizim uyarlamasıdır. Bağımsız modelde ve düz arazide cam taban yataydır.
 
 [Louvre'un avlu anlatımındaki](https://www.louvre.fr/decouvrir/le-palais/une-pyramide-pour-symbole) 35 m cam tabanı ve [müze mağazasının](https://boutique.louvre.fr/fr/products/400748-pyramide-du-louvre/) 21,65 m tepe kotunu kullandım. [Müze basın dosyası](https://presse.louvre.fr/le-musee-du-louvre-en-bref/?lang=fr) ana piramit için 603 eşkenar dörtgen ve 70 üçgen bildirir. Yüz başına 18 bölümlü ızgarada girişe ayrılan dokuz tam ve iki yarım göz çıkarıldığında bu sayılar elde edilir. Küçük piramitler dörder bölümlüdür. [Louvre fotoğrafındaki](https://api-www.louvre.fr/sites/default/files/2021-02/vue-de-la-pyramide-du-louvre-1.jpg) yansımalar ve içeriden gelen ışık, saydamlık sıralaması gerektirmeyen renkli yüzeylerle temsil edildi.
+
+Sarayın duvarlarını şehir katmanı çizer (`palaces`). Model bunların üstüne 21 m'den başlayan arduvaz çatıları ve on dört yükseltilmiş pavyonu koyar. Kanatların ekseni ve genişliği OSM'deki dış hattan ölçüldü. Çatı kotları (28–46 m) ile pencere ve baca sayısı yaklaşıktır. Çatılar, şehrin bu bloğu oturttuğu kotu izler (`seat`): Cour Carrée çevresindeki yüksek zemin bloğu piramidin zemininden yaklaşık 6 m yukarı taşır. Şehir karosu geç gelebildiği ve ufuk arşivinde saray olmadığı için model, şehir duvarlarının 1,5 m içinde yalın duvarlar da taşır. Batıdaki Carrousel Takı sekiz OSM parçasının yerini alır: üç açık kemer, sekiz sütun ve dört atlı araba, toplam 19,6 m.
+
+### Montparnasse Kulesi
+
+[OSM izi](https://www.openstreetmap.org/#map=19/48.842111/2.321981) 2.020 m², 39,4° eksende yaklaşık 39 × 62 m ve 210 m yüksekliğindedir. İki uzun yüzü dışa bombeli, kısa uçları ise ortadaki dar oluğa doğru kırık çizdim. [Paris Belediyesi](https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034) 210 m, 59 kat ve 196 m'deki 56. katı veriyor. Kat aralığını buradan 3,5 m aldım. Kuzey ucundaki 15 m'lik giriş yapısı ile batıdaki 4 m'lik dar kütle paketteki hâliyle korunur. Kule cephesini bu ortak duvarlardan 0,1–0,4 m içeride tuttum, dış kolonları bu iki çatının üstünden başlattım.
+
+[Yakın cephe](https://commons.wikimedia.org/wiki/File:Tour_Montparnasse_@_Paris_(23379718584).jpg), [taban](https://commons.wikimedia.org/wiki/File:Tour_Montparnasse_@_Paris_(23379715554).jpg), [Rennes Sokağı](https://commons.wikimedia.org/wiki/File:Rue_de_Renne_with_the_Tower_in_Montparnasse,_Paris.JPG) ve [gece](https://commons.wikimedia.org/wiki/File:Avenue_du_Maine_et_Tour_Montparnasse_la_nuit.jpg) fotoğrafları açık renkli yuvarlak kolonları, ince bronz dikmeleri, kat bantlarını ve olukların mavi ışığını gösterir. Kolon aralığı, teknik katın yeri, teras donanımı ve ışıklı ofislerin dağılımı yaklaşık. Model kulenin 1973'teki cephesidir. [Çevre kurulunun 2026 görüşüne göre](https://evaluation-environnementale.ecologie.gouv.fr/documents/286226/2026-03-11-paris-15-75-projet-eitmm-delegue.pdf) cephe 2030'a kadar süren yenilemede tümüyle değişecek.
+
+### Sacré-Cœur
+
+[OSM izinde](https://www.openstreetmap.org/#map=19/48.88667/2.34303) 23 parça var. Eksen 355,5°, ana gövde yaklaşık 50 × 87 m. Merkez ana kubbenin altındadır. Dört köşe kubbesi (±14,2, ±13,8) m, çan kulesi (0, −54,9) m'dedir. Apsisi çevreleyen altı şapelin yerini ana gövdenin girintili çevresinden çıkardım.
+
+Kubbe ve kule kesitlerini ysimonx'in CC0 ile yayımladığı [modelin üretim betiğinden](https://github.com/ysimonx/3dmr-landmarks/blob/main/france/sc_modele.py) aldım (31 Aralık 2026). O betik IGN'nin açık LiDAR HD verisine göre ayarlanmış. Ana kubbe kabuğu 57–72,7 m, haç 89 m, küçük kubbelerin tepesi 56,4 m, çan kulesinin haçı 90,2 m. Bazilikanın sitesi çan kulesi için 84 m yazar; başlangıç kotu farklı olabilir. Betiğin [hazır modeli](https://3dmr.eu/model/86) 19.348 üçgen, üç ayrı malzeme kullanır ve cepheleri boştur. Bu nedenle modeli değil yalnızca ölçüleri kullandım.
+
+[Güney cephesi](https://commons.wikimedia.org/wiki/File:Basilique_du_Sacré-Cœur_de_Montmartre_-_Paris_-_GT-01_-_2024.jpg), [giriş kemerleri](https://commons.wikimedia.org/wiki/File:Basílica_del_Sagrado_Corazón,_París,_Francia,_2022-10-30,_DD_16.jpg), [çan kulesi](https://commons.wikimedia.org/wiki/File:Montmartre_Paris_Aug_2006_014.jpg), [apsis](https://commons.wikimedia.org/wiki/File:Paris_Basilique_Sacré-Coeur_Glockenturm_1.jpg) ve [gece](https://commons.wikimedia.org/wiki/File:1008_Basilica_of_the_Sacred_Heart_of_Montmartre_in_Paris_at_night_Photo_by_Giles_Laurent.jpg) fotoğraflarından üç kemerli girişi, iki yeşil bronz atlıyı, üçgen alınlıktaki İsa heykelini, yuvarlak pencereleri, kasnak galerisini ve kuledeki üçlü uzun açıklıkları çizdim. Bu ayrıntıların boyutları ve yan cephelerdeki pencere ritmi yaklaşık.
+
+Gövdeyi IGN'nin [LiDAR HD yüzey modeliyle](https://geoservices.ign.fr/lidarhd) (Licence Ouverte 2.0) karşılaştırdım. Yükseklikler kriptayı çevreleyen hendeğin tabanından ölçülür (deniz seviyesinden 119,4 m). Nef mahyası 37 m, transept 36 m, yan nefler 22 m, giriş terası 18 m, koro kubbesi 31,5 m. Güneydeki alan hendekten 6,4 m yüksekte. Model ile ölçüm arasındaki fark çatılarda ortanca 0,2 m.
+
+Paketin arazisi merkezde 129,6 m gösterir, yani hendekten 10 m yüksektir. Kayıttaki `sinkM: 10` modeli bu kadar indirir. Böylece kubbe ve haç gerçek deniz seviyesi yüksekliğinde kalır, güney girişi yere oturur. Merdiven, araziye doğru kalan 3 m farkı kapatır.
+
+### Invalides Kubbesi
+
+[OSM izinde](https://www.openstreetmap.org/#map=19/48.85503/2.31254) kubbeli kilise ve arkasındaki askerler kilisesi 36 parça. Eksen 4,4°, merkez kubbenin altında. Kare gövde yaklaşık 50 × 50 m, bütün yapı 139 m uzunluğunda. Çevredeki avlu kanatları ayrı binalar olarak haritada kalır.
+
+Çatı yüksekliklerini IGN'nin [LiDAR HD](https://geoservices.ign.fr/lidarhd) verisinden (Licence Ouverte 2.0) ölçtüm: teras 27 m, giriş alınlığı 31,5 m, kasnak çıkmaları 47–48 m, kubbe kabuğu 55,7–70 m, fener omzu 84 m, askerler kilisesinin mahyası 34,8 m. Model ile ölçüm arasındaki fark çatılarda ortanca 0,2 m.
+
+Haç için kaynaklar ayrılıyor. Musée de l'Armée'nin ziyaretçi föyü "101 m'den yüksek", müzenin 2025 tarihli eğitim dosyası 107 m diyor. OSM parçaları 86 m'de biter. LiDAR'ın ince sivri uçta yakaladığı en yüksek nokta 93,8 m. Fotoğraf oranları da 100 m'nin üstünü gösterdiği için 107 m'yi kullandım.
+
+Kasnakta 12 pencere ve 12 çift sütun, 8 çıkıntılı payanda var. Payandaların yeri OSM ve LiDAR'da aynı. [Giriş cephesi](https://commons.wikimedia.org/wiki/File:Cúpula_de_los_Inválidos,_París,_Francia,_2022-10-30,_DD_134-136_HDR.jpg), [kasnak ve kubbe](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_(July_2022)_01.jpg), [doğu cephesi](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_Est.jpg) ve 18. yüzyıldan [ölçekli çizim](https://commons.wikimedia.org/wiki/File:Coupe_invalides.png) fotoğraf ve çizim kaynağı. Altın kaburgaların arasındaki silah kabartmaları, heykeller ve askerler kilisesinin pencere ritmi sadeleştirilmiş. Gece yalnızca kasnak, kubbe ve fener aydınlanır, alt kısım loştur.
 
 ## São Paulo
 
@@ -131,6 +161,36 @@ Sé'nin meydanı arazi paketinde katedral merkezinden yaklaşık 5 m aşağıda.
 ## Londra
 
 Yeni çizimlerin kesitleri `tests/world-landmark-london.test.mjs` ile doğrulanır. Mevcut Elizabeth Tower modeli aynı konumda korunur.
+
+### Buckingham Sarayı ve Victoria Anıtı
+
+[OSM izinde](https://www.openstreetmap.org/#map=18/51.50130/-0.14191) saray 16 parçadan oluşur, anıtla birlikte 19 parça tek modelde birleşir. The Mall'a bakan cephenin ekseni 56,55°. Ölçü noktası doğu kanadının ortasıdır. [Kraliyet Ailesi'nin sitesi](https://www.royal.uk/royal-residences-buckingham-palace) sarayı 108 m cephe, iç avluyla birlikte 120 m derinlik ve 24 m yükseklik olarak veriyor. Korkuluk üstünü 24,4 m, ortadaki alınlık bloğunu 27 m yaptım.
+
+Ön cephede 3 + 7 + 3 + 7 + 3 pencere ekseni, balkon, köşe ve orta alınlıklar var. [Ön cephe](https://commons.wikimedia.org/wiki/File:06_2023_East_Front_of_Buckingham_Palace_IMG_7525.jpg), [avlu ve çatılar](https://commons.wikimedia.org/wiki/File:Aerial_View_of_Buckingham_Palace_structure_2016.jpg) ve [bahçe cephesi](https://commons.wikimedia.org/wiki/File:Buckingham_Palace_-_51369627778.jpg) fotoğraflarını izledim. Açık gri Portland taşı ön kanadı, bal rengi Bath taşı eski kanatları ayırır. Avlu ve yan kanatların pencere sayısı, bacalar ve alçak ek yapılar yaklaşık. Bayrak direği boştur.
+
+[Victoria Anıtı](https://www.royalparks.org.uk/visit/parks/st-jamess-park/monuments) 25 m. Mermer kaide, dört yüzdeki oturan figürler ve altın kaplama Zafer heykeli sadeleştirilmiş kütlelerdir. Arazi bu yönde alçaldığı için anıt kendi zemin yüksekliğini ayrıca izler.
+
+### Tower Bridge
+
+[OSM](https://www.openstreetmap.org/#map=18/51.50554/-0.07534) ekseni 22,65°. İki ana kule, ırmak ayakları, kıyı kuleleri, kapaklar ve yaya geçitleri 27 parçadan tek modele döner. Ölçü noktası nehrin ortasındadır ve sıfır kotu su yüzeyidir. Kendi yolu olduğu için genel köprü üreticisi bu geçişte çalışmaz. Yol iki uçta ışıklı kavşaklara kadar iner ve arazideki yola bağlanır.
+
+[Köprünün kendi sitesi](https://www.towerbridge.org.uk/stories/top-facts-of-tower-bridge) altın tepelikleri yol üstünden yaklaşık 63 m, [yaya geçitlerini](https://www.towerbridge.org.uk/explore-inside) nehirden 42-43,5 m ve yoldan 33,5 m yüksekte veriyor. Yaygın olarak yazılan 65 m kule boyu ile OSM kotu bununla çelişiyor. [Yandan çekilmiş fotoğraflardaki](https://commons.wikimedia.org/wiki/File:Puente_de_la_Torre,_Londres,_Inglaterra,_2014-08-11,_DD_092.JPG) oran 63 m'yi desteklediği için sudan 71,8 m'yi kullandım. Plan ölçülerini OSM ve CC0 lisanslı [3dmr-landmarks](https://github.com/ysimonx/3dmr-landmarks) betiğiyle karşılaştırdım. Zincirin alt mafsalı da bu betikten.
+
+[Kıyı kulesi ve zincir mafsalı](https://commons.wikimedia.org/wiki/File:London,_Tower_Bridge_--_2016_--_4772.jpg), [yol tarafı](https://commons.wikimedia.org/wiki/File:Approaching_the_Tower_Bridge.jpg) ve [ayaklar](https://commons.wikimedia.org/wiki/File:London_MMB_K2_Tower_Bridge.jpg) fotoğraflarını izledim. Askı ve kafes sayısı azaltıldı, ince elemanlar uzaktan okunması için kalınlaştırıldı. Kapaklar kapalı ve sabittir.
+
+### Westminster Sarayı
+
+[OSM 7,2° eksenindeki](https://www.openstreetmap.org/#map=18/51.49945/-0.12456) 141 parça tek modelde birleşir. Elizabeth Tower ayrı modeldir ve yerinde kalır. Model, saat kulesiyle aynı zemine oturması için ölçü noktasındaki araziden 3 m aşağıdadır. Parlamentonun sitesi [Victoria Tower için 98,5 m](https://www.parliament.uk/about/living-heritage/building/palace/architecture/palacestructure/victoria-tower/), [Central Tower için 91,4 m](https://www.parliament.uk/about/living-heritage/building/palace/architecture/palacestructure/towers-of-parliament/) ve [yaklaşık 300 m uzunluk](https://www.parliament.uk/about/living-heritage/building/palace/architecture/the-palace-today/) veriyor. OSM'deki 89 ve 78 m kule kotları yerine bu yükseklikleri kullandım. İki uç cephe arası 266 m'dir. 300 m'ye saat kulesiyle ulaşılır.
+
+Nehir cephesinde 13 + 12 + 13 pencere ekseni, iki ara kule ve ikişer kuleli uç pavyonlar bulunur. Westminster Hall ile St Stephen's Hall ızgaradan yaklaşık üç derece ayrılır. [Nehir ve çatılar](https://commons.wikimedia.org/wiki/File:Houses_of_Parliament_2026-07-08.jpg), [London Eye'dan görünüş](https://commons.wikimedia.org/wiki/File:2024--15_September--_Palace_of_Westminster_from_the_London_Eye.jpg), [Central Tower](https://commons.wikimedia.org/wiki/File:Palace_of_Westminster_-_Central_Tower_-_From_dome_on_Methodist_Central_Hall.jpg) ve [batı cephesi](https://commons.wikimedia.org/wiki/File:2024--15_September--Exterior_Palace_of_Westminster.jpg) fotoğraflarını izledim. Kule içindeki kademeler, küçük havalandırma kuleleri, pencere sayıları ve avlu içi çatılar yaklaşık. Bayrak direği boştur.
+
+### Westminster Abbey
+
+OSM'nin 64 parçası tek modelde birleşir, eksen 95,1°. Bunların altısı kuzeydeki St Margaret's kilisesidir: planı, 16 m nefi ve kulesi OSM'den (korkuluk 28,6 m, külahlar 33 m), sivri pencereleri ve kule külahları sadeleştirilmiş çizimdir. Kilisenin [ölçü listesi](https://www.westminster-abbey.org/media/lnbl3alq/abbey-dimensions-for-web.pdf) batı kuleleri için 68 m, Lady Chapel kuleleri için 30,9 m, dıştan toplam uzunluk için 161,5 m verir; model OSM planını izler ve 156,8 m'dir. Çatı kotları OSM'dendir. Tek akrepli saat [kuzeybatı kulesindedir](https://www.westminster-abbey.org/history/explore-our-history/architecture). Avlu ve Deanery OSM kütlesi olarak kalır. Pencere bölmeleri, uçan payanda sayısı ve kapı süsleri sadeleştirilmiştir.
+
+### White Tower
+
+Londra Kulesi'nin ana kulesi [OSM](https://www.openstreetmap.org/#map=19/51.50808/-0.07609) eksenine göre 6° döner, 11 parçanın yerini alır. [Historic England](https://historicengland.org.uk/listing/the-list/list-entry/1002061) planı 36 × 32,5 m, [ICOMOS raporu](https://whc.unesco.org/document/153569) yüksekliği 27 m'nin biraz üstünde verir, modelin mazgalları 26,6 m'de biter. Köşe kuleleri 33,4 m, rüzgâr gülleri 42,9 m'dir ve bu iki ölçü yaklaşıktır. Kuzeydoğu kulesi yuvarlak, öteki üçü karedir. Güneydoğuda St John şapelinin apsisi taşar. Yuvarlak kemerli pencereler, düz payandalar, mazgallar ve kurşun külahlar sadeleştirilmiştir. Surlar ile Waterloo Block ülke setinin `castle` ve `stone` kayıtlarıyla OSM kütlesi olarak kalır.
 
 ### London Eye
 

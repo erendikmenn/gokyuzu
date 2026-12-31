@@ -57,3 +57,9 @@ export function gable(m,p,w,run,eaves,rise,roof,end) {
     m.face(end,p(r,eaves,-run),p(-r,eaves,-run),p(0,high,-run));
   }
 }
+
+/** Heading of a wall frame from wall(), for parts turned like the wall. */
+export const angle=p=>{
+  const a=p(0,0),b=p(0,0,1);
+  return Math.atan2(b[0]-a[0],b[2]-a[2]);
+};

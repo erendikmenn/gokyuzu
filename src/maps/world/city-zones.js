@@ -98,14 +98,20 @@ export function cityZones(layers,span) {
     },
     submerged:banks?.submerged??dry,
     landUse(x,z) { return zones[land[index(x,z)]]||''; },
-    road(x,z,nx,nz) {
-      for(let d=step*.45;d<=Math.max(15,step*2);d+=step*.65) {
+    // The middle of a boulevard is farther from its fronts than that of a
+    // lane, and its mapped pavement lies in between. wide: the reach for main
+    // roads, which win over anything nearer.
+    road(x,z,nx,nz,wide=0) {
+      const near=Math.max(15,step*2);
+      let lane=0;
+      for(let d=step*.45;d<=Math.max(near,wide);d+=step*.65) {
         const u=x+nx*d,v=z+nz*d;
         if(Math.abs(u)>=span/2||Math.abs(v)>=span/2)break;
         const rank=roads[index(u,v)];
-        if(rank)return rank;
+        if(rank===2||rank&&!wide)return rank;
+        if(d<=near)lane=lane||rank;
       }
-      return 0;
+      return lane;
     },
     step,width:N,vegetation,
   };
