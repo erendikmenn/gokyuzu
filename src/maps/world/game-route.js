@@ -71,7 +71,7 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
     warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
   const {departure=0,out=Infinity}=runways.relief?.plan||{};
   if(hillyArrival(runways))warnings.push(HILLY);
-  if(departure>LACK||out<CLOSE)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
+  if(departure>LACK||departure>0&&out<CLOSE+20)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
   if(runways.reliefLate)warnings.push('Arazi verisi zamanında yüklenemedi. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.');
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
   if(estimate?.rangeWarning) {
