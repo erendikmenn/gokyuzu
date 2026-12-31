@@ -81,8 +81,8 @@ def build():
     w = {k: word(t, VMS) for k, t in {'warning': 'Warning.', 'caution': 'Caution.', 'altitude': 'Altitude.', 'bingo': 'Bingo.', 'chaffflare': 'Chaff! Flare!',
                                       'low': 'Low.', 'out': 'Out.', 'lock': 'Lock.'}.items()}
     pull = word('Pull up!', VMS, speed=1.0, pitch=PITCH * 2 ** (2 / 12))
-    out = {f'f16/v_{k}': headset(twice(w[k])) for k in ('caution', 'altitude', 'bingo')}
-    out |= {f'f16/v_{k}': headset(w[k]) for k in ('chaffflare', 'low', 'out', 'lock')}
+    out = {f'f16/v_{k}': headset(twice(w[k])) for k in ('caution', 'altitude', 'bingo', 'lock')}
+    out |= {f'f16/v_{k}': headset(w[k]) for k in ('chaffflare', 'low', 'out')}
     out['f16/v_warning'] = headset(np.concatenate([twice(w['warning']), silence(.7), twice(w['warning'])]))
     out['f16/v_pullup'] = headset(np.concatenate([twice(pull, .1), silence(.1), twice(pull, .1)]))
     out['f35/v_pullup'] = headset(twice(pull, .12))

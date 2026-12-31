@@ -172,7 +172,7 @@ const tests = {
     const eng = r.said.filter((e) => e.id === 'vws:eng1'), rotor = r.said.filter((e) => e.id === 'vws:lowrotor');
     assert.ok(eng.length > 3 && rotor.length > 1 && !r.has('vws:eng2'), r.ids.join(' '));
     assert.ok(eng.every((e) => e.t > 5 && e.t < 31) && rotor.every((e) => e.t > 9 && e.t < 19.5));
-    assert.ok(r.said.every((e, i) => !i || e.t - r.said[i - 1].t >= 1.75), `a word (0.8 s) and a second of quiet: ${r.said.map((e) => e.t.toFixed(1)).join(' ')}`);
+    assert.ok(r.said.every((e, i) => !i || e.t - r.said[i - 1].t >= 1.75 || (e.id === 'vws:lowrotor' && r.said.slice(0, i).every((x) => x.id === 'vws:eng1'))), `a word (0.8 s) and a second of quiet, but the first LOW ROTOR at once: ${r.said.map((e) => e.t.toFixed(1)).join(' ')}`);
     const both = r.said.filter((e) => e.t > 11 && e.t < 18).map((e) => e.id); assert.ok(both.every((id, i) => !i || id !== both[i - 1]), `in turns: ${both.join(' ')}`);
     assert.equal(r.count('vws:altlow'), 1); assert.ok(r.has('vws:altlow').ft < 51);
   },

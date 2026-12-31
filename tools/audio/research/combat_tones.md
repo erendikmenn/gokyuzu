@@ -42,7 +42,7 @@ AD-A145469: F-16 weapon tone 400-2000 Hz, F-4D AIM-9 400-1200 Hz, F-15 "buzzy gr
 | F-16 | PULLUP ×4 | ground avoidance, while it lasts | T.O. 1F-16, VMS |
 | | ALTITUDE ×2 | below the ALOW height, wheels up, once per descent through it | " |
 | | WARNING ×2, pause, ×2 | 1.5 s after a red light on the glareshield | " |
-| | JAMMER | jammer asks for consent | word: T.O.; meaning: simulator manuals |
+| | JAMMER | jammer asks for consent | T.O. (HAF F-16C Dash-1) |
 | | COUNTER | the dispenser found a threat and asks for consent (SEMI mode) | T.O. |
 | | CHAFF FLARE | a dispensing programme starts (feedback on) | " |
 | | LOW / OUT | flares or chaff at the pilot's bingo quantity / none left | " |
@@ -67,13 +67,17 @@ Four independent reviewers (tones, real aircraft, code, mix) agreed on this.
 1. **Tones are synthesised** from section 1, not cut from the films: voices, breath and hum lie over them there, and the pilots' voices must not go
    into the game. `rwr-fighter` has no film: the receiver's sound at another pulse rate, an estimate.
 2. **Radar warning**: a new radar, or one that begins to track: three bursts of its own sound. While it tracks: that sound without a break, 4 dB lower once
-   it is known (3 s, then within 4 s). Several radars: only the most dangerous one sounds.
+   it is known (3 s, then within 4 s; assumed, for the ear's sake). One that only searches: a slice of its sound at each pass of its beam, every 3 s
+   (assumed), softer after 10 s; the real tone follows the first threat on the list, tracking or not (AD-A145469, tables 5-6). Several radars: only
+   the most dangerous one sounds.
 3. **Launch** (radar-guided only): seven beeps once for each missile, in place of the radar's sound. A missile with a radar of its own gives a new radar's
-   bursts when that comes on, no launch tone. Ready in `combat-tones.js`; nothing in the game fires yet.
+   bursts when that comes on, no launch tone. Ready in `combat-tones.js`; nothing in the game fires yet. This is the F-16, F-4 and NF-5. The F-35 and the
+   F-22 see any launch, a heat seeker's too: once something is fired the F-35 has to say it with its direction
+   (["Launch, right 2:00 low"](https://sldinfo.com/whitepapers/the-f-35-and-advanced-sensor-fusion/)).
 4. **A message is over when it was heard**, not when it was asked for. It used to be lost behind a longer one, when cut by a more urgent one, during a
    pause, or while its file was still coming. Now it waits as long as its cause lasts, and goes when the cause goes (`once()` in `alertlogic.js`).
 5. **BINGO** once each time the fuel falls below: what one arrives with + the way to the nearest runway (60 nm at least) × fuel per mile. Not repeated;
-   again after refuelling. Never with unlimited fuel.
+   again after refuelling, not after a bounce. Never with unlimited fuel. The 60 nm are assumed.
 
    | | F-16 | F-4 | F-35 | F-22, KAAN | NF-5 |
    |---|---|---|---|---|---|

@@ -103,7 +103,8 @@ const tests = {
   async 'each fighter by its own manual: horn, low-speed tone and the F-35\'s tones for words'() {
     const forgot = (f) => { f.ias = 170 * KT; f.throttle = 0.5; f.verticalSpeed = -500 * FPM; };
     let s = await up('nf5', { altitude: 5000 * FT }); await s.run(6, (t, f) => { forgot(f); f.verticalSpeed = 0; }); assert.ok(s.loops.has('vms:lgHorn'), 'NF-5: speed, height and thrust, level too');
-    s = await up('nf5', { altitude: 5000 * FT }); await s.run(6, (t, f) => { forgot(f); f.throttle = 1; }); assert.ok(!s.loops.has('vms:lgHorn'), 'NF-5: not at full thrust');
+    s = await up('nf5', { altitude: 5000 * FT }); await s.run(6, (t, f) => { forgot(f); f.engines = [{ n1: 1 }, { n1: 1 }]; }); assert.ok(!s.loops.has('vms:lgHorn'), 'NF-5: not at full thrust');
+    s = await up('nf5', { altitude: 5000 * FT, gearHandleDown: true }); await s.run(3, (t, f) => { forgot(f); f.gear = t / 4; }); assert.ok(!s.loops.has('vms:lgHorn'), 'NF-5: the lever is down');
     s = await up('f35', { altitude: 5000 * FT, fuel: 4000 }); await s.run(6, (t, f) => forgot(f)); assert.ok(s.tones.includes('vms:toldg') && !s.said.length, `${s.tones} ${s.ids()}`);
     await s.run(3, (t, f) => { f.warnings = { pullUp: true }; }); assert.ok(s.said.length && s.said.every((e) => e.id === 'vms:pullup'));
   },
@@ -122,6 +123,46 @@ const tests = {
       for (let i = 0; i < 12 * HZ; i++) { ground = Math.min(1900 * FT, ground + 45 * FT / HZ * 2.2); f.agl = f.altitude - ground; tick(s.a, f); for (let k = 0; k < 4; k++) await null; s.read(); }
       assert.ok(s.said.some((e) => e.id === 'gpws:pullup'), s.ids());
     } finally { net.gone = null; }
+  },
+  async 'a file that never comes: PULL UP is said all the same, and neither the gear horn nor the radio waits for it'() {
+    const read = globalThis.fetch; let come; const never = new Promise((ok) => { come = ok; });
+    globalThis.fetch = async (url) => { if (/v_terrain2|v_warning/.test(url)) await never; return read(url); };
+    try {
+      let s = await up('b737', { altitude: 2300 * FT, ias: 220 * KT, vSpeeds: { vls: 60 }, fuel: 6000 });
+      let ground = 0; const f = s.f;
+      for (let i = 0; i < 12 * HZ; i++) { ground = Math.min(1900 * FT, ground + 45 * FT / HZ * 2.2); f.agl = f.altitude - ground; tick(s.a, f); for (let k = 0; k < 4; k++) await null; s.read(); }
+      assert.ok(s.said.some((e) => e.id === 'gpws:pullup'), s.ids());
+      s = await up('f16', { altitude: 5000 * FT, ias: 170 * KT }); await s.run(8, (t, g) => { g.verticalSpeed = -500 * FPM; });
+      assert.equal(s.a.trace.filter((e) => /^loop/.test(e.kind) && e.id === 'vms:lgHorn').at(-1)?.kind, 'loop+', 'the horn goes on');
+      s = await up('f16'); await s.run(5, (t, g) => { g.warnings = { hydraulic: true }; }); assert.equal(s.a.alertActive, false, 'the radio may speak');
+    } finally { globalThis.fetch = read; come(); }
+  },
+  async 'BINGO is not said again at each bounce of a landing'() {
+    for (const [id, fuel, tag] of [['f16', 700, 'vms:bingo'], ['f22', 1000, 'icaw:bingo']]) {
+      const s = await up(id, { fuel, gear: 1, gearHandleDown: true, altitude: 100 * FT, ias: 140 * KT });
+      await s.run(24, (t, f) => { f.onGround = (t > 6 && t < 7) || (t > 9 && t < 10) || (t > 14 && t < 15); });
+      assert.equal(s.whole(tag).length, 1, s.ids()); assert.ok(s.tones.filter((x) => x === 'icaw:fuel_low').length <= 1, `${s.tones}`);
+    }
+  },
+  async 'the F-35\'s tone for a warning that began while the sound was away comes afterwards, once'() {
+    const s = await up('f35', { fuel: 4000 }), burn = (t, f) => { f.warnings = { fire: true }; };
+    s.a.setVolumes({ voice: 0 }); await s.run(4, burn); assert.equal(s.tones.length, 0); s.a.setVolumes({ voice: 1 }); await wait(10); await s.run(6, burn);
+    assert.deepEqual(s.tones, ['vms:fire']);
+  },
+  async 'unlimited fuel: no BINGO, however far from home'() {
+    const s = await up('f16', { fuel: 3200, position: { x: 480 * 1852, y: 2700, z: 0 }, _fuelUnlimited: true }); await s.run(8); assert.equal(s.said.length, 0, s.ids());
+  },
+  async 'a long frame is no new start: what was said stays said'() {
+    const s = await up('f16', { fuel: 860 }); await s.run(6); assert.equal(s.whole('vms:bingo').length, 1);
+    ctx.currentTime += 1; s.f.position = { ...s.f.position, x: s.f.position.x + 300 }; await s.run(8); assert.equal(s.whole('vms:bingo').length, 1, s.ids());
+  },
+  async 'UH-60: ALTITUDE LOW is dropped once well above it; a rotor that slows down cuts ENGINE OUT short'() {
+    let s = await up('uh60', { altitude: 300 * FT, ias: 40, rotorRPM: 1, engines: [{ n1: 0.95 }, { n1: 0.95 }], fuel: 900 });
+    s.a.setVolumes({ voice: 0 }); await s.run(30, (t, f) => { f.verticalSpeed = (f.altitude / FT < 40 || f.up ? (f.up = true, 1500) : -900) * FPM; });
+    s.a.setVolumes({ voice: 1 }); await wait(10); await s.run(6, (t, f) => { f.verticalSpeed = 0; }); assert.equal(s.said.length, 0, s.ids());
+    s = await up('uh60', { altitude: 1500 * FT, ias: 40, rotorRPM: 1, fuel: 900 });
+    await s.run(5, (t, f) => { f.engines = [{ n1: 0 }, { n1: 0 }]; f.rotorRPM = t > 1.5 ? 0.85 : 1; });
+    assert.deepEqual(s.said.slice(0, 2).map((e) => e.id), ['vws:eng1', 'vws:lowrotor'], s.ids()); assert.ok(s.said[1].at - s.said[0].at < 2, s.ids());
   },
   async 'UH-60: a slow rotor is said first, even over ALTITUDE LOW, and that is said afterwards'() {
     const s = await up('uh60', { altitude: 300 * FT, ias: 40, rotorRPM: 1, engines: [{ n1: 0.95 }, { n1: 0.95 }], fuel: 900 });

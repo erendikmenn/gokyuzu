@@ -889,6 +889,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     for (const key in s.w) s.w[key] = false;
     for (const key in w) if (typeof w[key] === 'boolean') { s.w[key] = w[key] && !s.dead; s.wHas[key] = true; }
     const fuel = num(f.fuel, NaN);
+    s.fuelFree = !!f._fuelUnlimited;
     if (runways && f.position && !(s.t - (I.homeT ?? -9) < 5)) { I.homeT = s.t; s.homeNm = homeward(runways, f.position); }
     if (Number.isFinite(fuel)) { I.fuel0 = Math.max(I.fuel0, fuel, num(f.spec?.mass?.fuelTypical)); s.fuelFrac = I.fuel0 > 0 ? fuel / I.fuel0 : 1; } else s.fuelFrac = 1;
     s.rotorLow = p.category === 'helicopter' && !s.dead && (typeof w.lowRotor === 'boolean' ? w.lowRotor
@@ -1299,9 +1300,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       say(tag, rel, prio, o = {}) { enqueueVoice(I, rel, prio, tag, o.maxAge ?? 1.5, o.gainDb ?? 0, o.system ?? io.sys, o); },
       speaking(tag) {
         if (tag == null) return !!I.voice;
-        return !!(I.voice && I.voice.tag === tag) || I.queue.some((q) => q.tag === tag);
+        return !!(I.voice && I.voice.tag === tag) || I.queue.some((q) => q.tag === tag && ready(q.rel));
       },
-      speakingSystem(name) { return !!(I.voice && I.voice.system === name) || I.queue.some((q) => q.system === name); },
+      speakingSystem(name) { return !!(I.voice && I.voice.system === name) || I.queue.some((q) => q.system === name && ready(q.rel)); },
       endedAt(tag) { return I.ended[tag] ?? -99; },
       /** when a message of this tag was last heard (nearly) to its end: a dropped or cut one was not */
       heardAt(tag) { return I.heard[tag] ?? -99; },
@@ -1313,9 +1314,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         if (I.voice && I.voice.tag === tag) cutVoice(I);
       },
       tone(rel, o = {}) {
-        if (!alertPrefs.chimes || !hush.info || alertsHeld() || unavailable(rel)) return;
+        if (!alertPrefs.chimes || !hush.info || alertsHeld() || unavailable(rel)) return false;
         playFile(I, rel, { bus: G.alert, gain: db(o.gainDb ?? 0), maxLate: 3 }); traceAdd('tone', o.tag || rel, { rel });
         I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (VOICES[rel]?.dur ?? manifest?.[rel]?.dur ?? 1.5));
+        return true;
       },
     };
     return io;
@@ -1585,7 +1587,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (I.histN) {
       const j = ((I.histHead - 1 + HIST) % HIST) * 4;
       const dx = vB.x - I.hist[j + 1], dy = vB.y - I.hist[j + 2], dz = vB.z - I.hist[j + 3];
-      if (dx * dx + dy * dy + dz * dz > (1500 * dt + 50) ** 2) { I.histN = 0; I.teleport = true; }
+      if (dx * dx + dy * dy + dz * dz > (1500 * clamp(now - I.hist[j], dt, 3) + 50) ** 2)      // (a long frame is no teleport)
+        { I.histN = 0; I.teleport = true; }
     }
     histPush(I, now, vB);
     // camera velocity (for the Mach cone test and teleport detection)
@@ -1886,12 +1889,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     get context() { return ctx; },
     get analyser() { return G ? G.analyser : null; },
     trace,                                              // alert trace: { t, kind: voice|voice-|tone|loop+|loop-|apd|apd-, id, rel, why }
-    /** true while any aural alert sounds (voice playing / queued, alert loop, A/P-disconnect alert, alert tone) */
     get speaking() { return !!(ctx && inst?.voice && !userPaused); },
+    /** true while any aural alert sounds (voice playing / queued, alert loop, A/P-disconnect alert, alert tone) */
     get alertActive() {
       const I = inst;
       if (!I || !ctx || userPaused) return false;
-      if (I.voice || I.queue.length || I.apd || ctx.currentTime < (I.toneUntil || 0)) return true;
+      if (I.voice || I.queue.some((q) => ready(q.rel)) || I.apd || ctx.currentTime < (I.toneUntil || 0)) return true;
       for (const k in I.sysLoops) if (I.sysLoops[k].on) return true;
       return false;
     },

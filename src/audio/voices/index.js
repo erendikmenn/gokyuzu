@@ -4,7 +4,7 @@ export const VOICES = {
   'f16/v_bingo': { h: '0a4a6ea277', dur: 1.22 },
   'f16/v_caution': { h: 'f549aff289', dur: 1.28 },
   'f16/v_chaffflare': { h: '69a1b3df7f', dur: 0.96 },
-  'f16/v_lock': { h: 'd420a0f2fd', dur: 0.50 },
+  'f16/v_lock': { h: '1abcab2d02', dur: 1.12 },
   'f16/v_low': { h: 'ffb0534894', dur: 0.48 },
   'f16/v_out': { h: '6b5f62ac4d', dur: 0.52 },
   'f16/v_pullup': { h: '96fe6daced', dur: 1.84 },

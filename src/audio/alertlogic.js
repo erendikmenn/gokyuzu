@@ -7,7 +7,8 @@
 //   s  derived state (src/audio/index.js deriveState): ft (radio altitude), kt, fpm, altFt, roll, pitch, aoa, gear,
 //      gearHandle, flapsIndex, landIdx, thr, rev, onGround, apOn, apMode, apAlt, fcuValid, athr, fuelKg, eng[], ...
 //   io { now, say(tag, rel, prio, {gainDb, maxAge, system}), speaking(tag|null), speakingSystem(name), endedAt(tag),
-//        stop(tag), loop(id, on, why?), tone(rel, {gainDb, tag}) }
+//        stop(tag), loop(id, on, why?), tone(rel, {gainDb, tag}) → true when it was taken }
+//      (speaking: said now, or waiting with its file at hand; one whose file is still on the way does not count)
 //   f  the flight model (read-only)
 // Priorities share one voice channel (higher interrupts lower): EGPWS 50-100, FWC 55-110, VMS 40-100.
 
@@ -71,7 +72,7 @@ export function once(tag, rel, prio, { rearm = 0, ...opts } = {}) {
  */
 function bingoFuel(s, S, recovery, burn) {
   const kg = recovery + burn * Math.max(60, s.homeNm || 0);
-  if (!(s.fuelKg > 0)) return false;
+  if (!(s.fuelKg > 0) || s.fuelFree) return false;      // (unlimited fuel: nothing to say)
   if (s.fuelKg < kg) S.bingo = true; else if (s.fuelKg > kg * 1.1 && s.fuelKg > S.fuel + 1) S.bingo = false;
   S.fuel = S.bingo ? Math.min(S.fuel, s.fuelKg) : Infinity;
   return S.bingo;
@@ -466,7 +467,7 @@ export function boeing737(dir) {
  * F-16 voice message system + LG warning horn + low-speed warning tone (T.O. 1F-16, HAF F-16C Dash-1; tools/audio/research/combat_tones.md).
  * The VMS is inoperative with weight on wheels. The other fighters' own words are not published: they borrow it, with these differences:
  *   recovery, burn  BINGO, as a pilot sets it: kg to arrive with + kg a nautical mile x the way to the nearest runway (60 at least)
- *   horn            'f16' | 'f5' (T.O. 1F-5E-1: speed, height and thrust, whatever the sink rate) | null (the F-4 has none, AD-A145469)
+ *   horn            'f16' | 'f5' (T.O. 1F-5E-1: lever up, speed, height, below 96 % rpm, whatever the sink rate) | null (the F-4 has none, AD-A145469)
  *   lowSpeedTone    the F-16's steady 250 Hz
  *   tones           { warning, caution }: the F-35 has a tone where the F-16 speaks (USAF safety centre, 2019)
  *   words           file names of single words from elsewhere
@@ -491,7 +492,7 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
     if (!on) { S.since[k] = null; S.rang[k] = false; } else S.since[k] ??= io.now;
     const due = on && io.now - S.since[k] >= sec;
     if (!tone) says[k].update(io, due);
-    else if (due && !S.rang[k]) { S.rang[k] = true; io.tone(tone, { tag: 'vms:' + k }); }
+    else if (due && !S.rang[k]) S.rang[k] = io.tone(tone, { tag: 'vms:' + k });      // (refused by a pause or a quiet scene: asked again)
   }
   return {
     name: 'vms', files, loops, reset,
@@ -500,9 +501,9 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
       const gearNotDown = s.gear < 0.98;
       // (the sink rate swings around its limit: on at 250 ft/min, off at 150)
       S.sink = s.fpm < (S.sink ? -150 : -250);
-      const wheels = air && gearNotDown && (horn === 'f5' ? s.altFt < 9500 && s.kt < 210 && s.thr < 0.85 : s.altFt < 10000 && s.kt < 190 && S.sink);
+      const wheels = air && gearNotDown && (horn === 'f5' ? !s.gearHandle && s.altFt < 9500 && s.kt < 210 && s.n1min < 0.96 : s.altFt < 10000 && s.kt < 190 && S.sink);
       // glareshield warning lights → "WARNING WARNING" 1.5 s after a light comes on
-      light(io, 'toldg', wheels, 1.5, tones?.warning);
+      light(io, 'toldg', !!horn && wheels, 1.5, tones?.warning);                       // (the F-4: neither horn nor word)
       light(io, 'engine', air && s.n1min < 0.55, 1.5, tones?.warning);
       light(io, 'canopy', air && s.canopy > 0.02, 1.5, tones?.warning);
       light(io, 'fire', air && flag(s, 'fire'), 1.5, tones?.warning);                   // ENG FIRE
@@ -525,7 +526,8 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
       if (S.back && s.fpm > 0) { S.back = false; S.offT = null; }
       says.sinkBack.update(io, S.back && !S.alt);
       // BINGO once, and again after refuelling (well above it: no repeats while the tank fills, or when home comes nearer)
-      says.bingo.update(io, bingoFuel(s, S, recovery, burn) && air);
+      const bingo = bingoFuel(s, S, recovery, burn);
+      if (air || !bingo) says.bingo.update(io, bingo);      // (a bounce on landing is no new cause)
       // dispenser (audio.flares): CHAFF FLARE as a programme starts, LOW at the set number, OUT with the last one
       const F = s.flares;
       if (F && F !== S.flares) {
@@ -605,14 +607,13 @@ export function f22Icaws(dir, { fuelLowFrac = 0.12, recovery = 1134, burn = 11.3
       pullRep.update(io, air && !!s.w.pullUp);
       gearRep.update(io, air && s.gear < 0.98 && s.altFt < 10000 && s.kt < 200 && s.fpm < -250);
       s.eng.forEach((e, i) => engine[i]?.update(io, air && e.n1 < 0.55));
-      bingo.update(io, bingoFuel(s, S, recovery, burn) && air);
-      const low = air && s.fuelKg > 0 && s.fuelFrac < fuelLowFrac;
-      if (low && !S.fuelLow) io.tone(v('caution'), { tag: 'icaw:fuel_low' });
-      S.fuelLow = low;
+      const home = bingoFuel(s, S, recovery, burn);
+      if (air || !home) bingo.update(io, home);
+      const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag }); };
+      caution('fuelLow', s.fuelKg > 0 && s.fuelFrac < fuelLowFrac, 'icaw:fuel_low');
       // failures: engine fire / hydraulic low → ICAWS tone (the warning tone is not recorded: the caution tone stands in)
-      const fire = air && flag(s, 'fire'), hyd = air && flag(s, 'hydraulic');
-      if ((fire && !S.fire) || (hyd && !S.hyd)) io.tone(v('caution'), { tag: 'icaw:failure' });
-      S.fire = fire; S.hyd = hyd;
+      caution('fire', flag(s, 'fire'), 'icaw:failure');
+      caution('hyd', flag(s, 'hydraulic'), 'icaw:failure');
     },
   };
 }
@@ -633,8 +634,8 @@ export function f22Icaws(dir, { fuelLowFrac = 0.12, recovery = 1134, burn = 11.3
 export function uh60Vws(dir, { lowBugFt = 50, lowBugSinkFpm = 300 } = {}) {
   const v = (n) => `${dir}/${n}`;
   const MSG = [
-    { id: 'eng1', file: 'v_eng1out', prio: 92 }, { id: 'eng2', file: 'v_eng2out', prio: 91 },
-    { id: 'lowrotor', file: 'v_lowrotor', prio: 90 }, { id: 'altlow', file: 'v_altlow', prio: 70, once: true },
+    { id: 'lowrotor', file: 'v_lowrotor', prio: 93 },
+    { id: 'eng1', file: 'v_eng1out', prio: 92 }, { id: 'eng2', file: 'v_eng2out', prio: 91 }, { id: 'altlow', file: 'v_altlow', prio: 70, once: true },
   ];
   const tag = (m) => 'vws:' + m.id;
   let S;
@@ -655,7 +656,7 @@ export function uh60Vws(dir, { lowBugFt = 50, lowBugSinkFpm = 300 } = {}) {
       };
       // ALTITUDE LOW: descending through the radar-altimeter low bug (game setting 50 ft); a slow controlled descent to
       // a hover / landing (< 300 fpm) does not sound (the crew would have acknowledged / reset the bug)
-      if (s.ft > lowBugFt + 25) S.bugArmed = true;
+      if (s.ft > lowBugFt + 25) { S.bugArmed = true; S.pending.delete('altlow'); S.once = null; }      // (well above it again: nothing left to say)
       if (S.bugArmed && air && s.ft < lowBugFt) { S.bugArmed = false; if (s.fpm < -lowBugSinkFpm) S.pending.add('altlow'); }
       if (!air) S.pending.delete('altlow');
       for (const m of MSG) {
@@ -666,10 +667,11 @@ export function uh60Vws(dir, { lowBugFt = 50, lowBugSinkFpm = 300 } = {}) {
       }
       if (S.once && io.heardAt(tag(S.once)) > S.onceT) { S.pending.delete(S.once.id); S.cond[S.once.id] = false; S.once = null; }
       const urgent = MSG.filter((m) => !m.once && S.pending.has(m.id));
-      if (io.speakingSystem('vws') && !(S.last?.once && urgent.length)) return;
+      const cuts = S.last?.once ? urgent.length > 0 : S.pending.has('lowrotor') && S.last?.id !== 'lowrotor';      // (a rotor that slows down does not wait for ENGINE OUT)
+      if (io.speakingSystem('vws') && !cuts) return;
       const active = MSG.filter((m) => S.cond[m.id]);
       if (!active.length) return;
-      if (S.last && !(S.last.once && urgent.length) && now - io.endedAt(tag(S.last)) < 1.0) return;         // 1 s gap between cycles
+      if (S.last && !cuts && now - io.endedAt(tag(S.last)) < 1.0) return;         // 1 s gap between cycles
       let pick = active.find((m) => m.id === 'lowrotor' && S.pending.has(m.id)) || active.find((m) => S.pending.has(m.id));   // (a slow rotor kills first)
       if (!pick) {                                                        // round robin in priority order
         const i = S.last ? active.findIndex((m) => m.prio < S.last.prio) : 0;
