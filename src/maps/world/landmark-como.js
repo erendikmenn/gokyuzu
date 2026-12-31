@@ -52,7 +52,7 @@ function facade(m) {
     for(let i=2;i<a.length;i++){ face(col,a[0],a[i-1],a[i]); face(col,b[0],b[i],b[i-1]); }
     for(let i=0;i<a.length;i++){ const j=(i+1)%a.length; face(pale,b[i],b[j],a[j],a[i]); }
   };
-  slab([[0,-6],[half,-6],[half,20.6],[inner,26],[inner,30],[0,36.8],[-inner,30],[-inner,26],[-half,20.6],[-half,-6]],1.6,pale);
+  slab([[0,-6],[half,-6],[half,20.6],[inner,26],[inner,30],[0,36.8],[-inner,30],[-inner,26],[-half,20.6],[-half,-6]],1,pale);
   for(const u of [-half+.9,-inner,inner,half-.9]) {
     const wide=Math.abs(u)>12, h=wide?23:32.5, a=p(u,0,.4);
     box(a[0],-6,a[2],1.9,h+6,1.7,marble);

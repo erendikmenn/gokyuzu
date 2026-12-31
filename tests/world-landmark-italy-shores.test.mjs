@@ -14,6 +14,8 @@ for(const detail of [false,true]) {
   // Boats pass under the middle one from east to west, not beside the mouth.
   assert.equal(f.hit([-80,6,0],[1,0,0]),undefined,'open tunnel');
   assert.ok(f.hit([-80,6,12],[1,0,0])&&f.hit([-80,40,0],[1,0,0]),'rock around it');
+  assert.ok(f.roof(-5,-32)>3&&f.roof(5,-36)===undefined,'the northern spur of Mezzo lies west of its axis');
+  assert.equal(f.empty(),0,'triangles without area');
   facing(f,'faraglioni');
   f.dispose();
 

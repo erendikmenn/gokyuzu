@@ -1,6 +1,6 @@
 // Local geometry probes independent of the renderer, map archive and GPU.
 import assert from 'node:assert/strict';
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
@@ -85,8 +85,14 @@ export function measure(id,detail=true,raised=true) {
   }
   const roof=(x,z)=>hit([x,max.y+10,z],[0,-1,0])?.y;
   const count=predicate=>points.filter(predicate).length;
+  function empty() {
+    const at=i=>points[g.index.getX(i)];
+    let n=0;
+    for(let i=0;i<g.index.count;i+=3)if(new Triangle(at(i),at(i+1),at(i+2)).getArea()<1e-6)n++;
+    return n;
+  }
   function dispose(){ g.dispose(); mesh.material.dispose(); }
-  return {site,min,max,points,hit,face,roof,count,dispose};
+  return {site,min,max,points,hit,face,roof,count,empty,dispose};
 }
 
 // sinkM below zero lifts the whole model by just that much.

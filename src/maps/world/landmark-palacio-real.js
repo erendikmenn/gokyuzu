@@ -107,17 +107,18 @@ function block(m) {
   for(let i=0;i<outer.length;i++) {
     const [x,z]=outer[i],[X,Z]=outer[(i+1)%outer.length], w=Math.hypot(X-x,Z-z);
     const nx=Math.sign(Z-z), nz=-Math.sign(X-x);
-    if(w<10)continue;
     const p=wall((x+X)/2,(z+Z)/2,nx,nz), tower=w<34;
+    // The inner face of the parapet, towards the terrace.
+    if(detail)face(granite,p(w/2,eaves,-.5),p(-w/2,eaves,-.5),p(-w/2,crown,-.5),p(w/2,crown,-.5));
+    if(w<10)continue;
     front(m,(x+X)/2,(z+Z)/2,nx,nz,w,tower);
     if(!detail)continue;
-    // Vases along the parapet, and the inner face towards the terrace.
+    // Vases along the parapet.
     const count=Math.round(w/8);
     for(let k=0;k<=count;k++) {
       const [a,,b]=p(-w/2+.5+(w-1)*k/count,0,-.1);
       lathe(m,a,b,[[crown,.3],[crown+.9,.62,trim],[crown+1.9,.1,trim]],5,false);
     }
-    face(granite,p(w/2,eaves,-.5),p(-w/2,eaves,-.5),p(-w/2,crown,-.5),p(w/2,crown,-.5));
   }
   // Court: nine arches a side, glazed gallery above.
   const inner=hole.map(([x,z])=>[x,z]);
@@ -168,7 +169,13 @@ function wings(m) {
   const gil=[[64.9,68],[82.4,68],[82.4,120.4],[61.2,120.4],[61.2,72.7],[64.9,72.7]];
   prism(m,gil,-24,base,rustic); prism(m,gil,base,crown-1.6,granite,tile);
   band(m,gil,order+.9,.9,1.25,trim);
-  if(detail) { band(m,gil,order,.9,.55,white); band(m,gil,crown-1.7,1.7,.15,white); }
+  if(detail) {
+    band(m,gil,order,.9,.55,white); band(m,gil,crown-1.7,1.7,.15,white);
+    gil.forEach(([x,z],i)=>{
+      const [X,Z]=gil[(i+1)%gil.length];
+      m.face(white,[x,crown-1.6,z],[X,crown-1.6,Z],[X,crown,Z],[x,crown,z]);
+    });
+  }
   front(m,82.4,94.2,1,0,52.4); front(m,71.8,120.4,0,1,21.2); front(m,61.2,96.5,-1,0,47.7);
   build([[61.2,120.4],[82.2,120.4],[82.2,150],[61.2,150]],10.5);
   build([[61.2,150],[82.4,149.6],[82.6,213],[81,214],[61.2,214]],11);

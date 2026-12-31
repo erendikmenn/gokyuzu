@@ -21,6 +21,9 @@ for(const detail of [false,true]) {
   // The leaning porch of the Passion is open, the Nativity front is deep.
   assert.ok(sf.hit([-80,9,0],[1,0,0]).x>-38,'between the leaning columns');
   assert.ok(sf.hit([80,20,0],[-1,0,0]).x<37,'porch of Charity');
+  // From the street one looks up at the lit side of the Passion porch.
+  close(sf.hit([-38,14,0],[0,1,0]).y,20.8,.01,'roof of the Passion porch');
+  assert.ok(sf.face([-43,14,0],[0,1,0])<0,'its underside is turned down');
   facing(sf,'sagrada-familia');
   sf.dispose();
 
@@ -32,6 +35,9 @@ for(const detail of [false,true]) {
   close(pr.roof(-64.4,60),33,.05,'balustrade');
   close(pr.hit([0,20,100],[0,0,-1]).z,67.6,.9,'parade front');
   close(pr.hit([-100,20,0],[1,0,0]).x,-57.8,.9,'garden front');
+  // Seventeen bays, five of them with a gate below the window.
+  for(let i=-8;i<=8;i++)
+    assert.equal(pr.hit([.25+i*82.9/17,1,100],[0,0,-1]).z>67.8,[-3,-1,0,1,3].includes(i),'gate in bay '+i);
   close(pr.hit([0,16,0],[1,0,0]).x,25.3,.3,'court');
   close(pr.roof(5,5),.3,.01,'open court');
   close(pr.roof(0,-47.5),29.4+17.6,.05,'lantern of the chapel');

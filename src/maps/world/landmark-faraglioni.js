@@ -40,22 +40,23 @@ function contour(outline,n) {
  * top is the share of the width left under the crest, sheer how long the
  * walls stay upright, jag how unevenly the rim breaks off. */
 function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
-  const n=m.detail?72:18, {c,r}=contour(outline,n);
+  const n=m.detail?72:36, {c,r}=contour(outline,n);
   const levels=m.detail?[-12,0,3,.08,.14,.21,.28,.35,.42,.49,.56,.63,.7,.77,.84,.9,.95,1]:[-12,3,.22,.5,.75,.92,1];
   const heights=levels.map((v,i)=>v>1||v<=0||i<2?v:v*height);
   if(tunnel)heights.splice(heights.findIndex(y=>y>=tunnel),0,...(m.detail?[tunnel*.6,tunnel*.85,tunnel]:[tunnel]));
   heights.sort((a,b)=>a-b);
   const steps=heights.filter((y,i)=>!i||y-heights[i-1]>1.2);
   // Steep below, breaking back to a narrow crest that leans off the centre.
-  const at=(i,j)=>{
-    const k=i%n, y=steps[j], t=Math.max(0,y/height), a=k*2*Math.PI/n;
+  const spot=(k,j)=>{
+    const y=steps[j], t=Math.max(0,y/height), a=k*2*Math.PI/n;
     const lean=t*t, f=1-.06*t-(.94-top)*t**sheer, wide=m.detail?6:3;
     const bump=j?1+(broad(k,t*5,n,wide,seed)-.5)*.42*Math.min(1,3*t)+(broad(k,t*11,n,wide/2,seed+5)-.5)*.16+(rough(k,j,seed+6)-.5)*.05:1;
     return [c[0]+crest[0]*lean+r[k]*f*bump*Math.sin(a),
       y+(j>1?(rough(k,j,seed+9)-.5)*height*.02-(.03+jag*broad(k,0,n,wide*1.5,seed+7))*height*lean*t:0),c[1]+crest[1]*lean+r[k]*f*bump*Math.cos(a)];
   };
+  const cliff=steps.map((_,j)=>Array.from({length:n},(_,k)=>spot(k,j))), at=(i,j)=>cliff[j][i%n];
   const code=(i,j)=>{
-    const t=steps[j+1]/height,v=rough(i,j,seed+2),wide=m.detail?7:3;
+    const t=steps[j+1]/height,v=rough(i,j,seed+2),wide=m.detail?7:3.5;
     if(steps[j+1]<=3.1)return wet;
     const w=.85*broad(i,t*7,n,wide,seed+3)+.15*v;
     if(t>.8&&w>.45)return w>.62?scrub:moss;
@@ -64,10 +65,10 @@ function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
   // A broken top: an uneven shelf inside the rim, the highest point off its centre.
   const last=steps.length-1, X=c[0]+crest[0], Z=c[1]+crest[1];
   const shelf=i=>{ const [x,y,z]=at(i,last),k=i%n;
-    return [X+(x-X)*.55,Math.min(height-.5,y+(height-y)*(.35+.6*broad(k,2,n,m.detail?5:2,seed+4))),Z+(z-Z)*.55]; };
+    return [X+(x-X)*.55,Math.min(height-.5,y+(height-y)*(.35+.6*broad(k,2,n,m.detail?5:2.5,seed+4))),Z+(z-Z)*.55]; };
   const summit=[X+crest[0]*.3,height,Z+crest[1]*.3];
   for(let i=0;i<n;i++) {
-    const col=broad(i,3,n,m.detail?7:3,seed+3)>.5?scrub:moss, [a,b,d,e]=[at(i,last),at(i+1,last),shelf(i+1),shelf(i)];
+    const col=broad(i,3,n,m.detail?7:3.5,seed+3)>.5?scrub:moss, [a,b,d,e]=[at(i,last),at(i+1,last),shelf(i+1),shelf(i)];
     m.face(col,a,b,d); m.face(col,a,d,e);
     m.face(col,e,d,summit);
   }

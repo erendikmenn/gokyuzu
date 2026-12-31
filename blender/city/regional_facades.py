@@ -90,6 +90,9 @@ def pack(folder, out, cells):
             # Uniform white sky: walls are scaled to a real albedo as in city_atlas.py.
             a = srgb(shrink(linear(a), size)) * (1.0 if kind == 'roof' else 0.84)
             d, w, n = shrink(d, size), shrink(w, size), shrink(n, size) * 2 - 1
+            if kind == 'roof':
+                # Lapped tiles lean one way. The game's roof already has its pitch.
+                n[..., :2] -= n[..., :2].mean((0, 1))
             n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
             at = np.s_[i // GRID[0] * size:(i // GRID[0] + 1) * size, i % GRID[0] * size:(i % GRID[0] + 1) * size]
             sheet[0][at] = a
