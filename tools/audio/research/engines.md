@@ -59,11 +59,13 @@ which. Likeness and realism out of 10. The same pair differs by about a point be
 Likeness, the mean of the last two rounds: one with full power, one with the burner (the airliners': half power).
 
 **The fly-by of the airliners.** The old fan and jet loops are nearer to the recordings when they pass (metallic, uneven), but beside an engine at steady
-full power they surge: 3-5 of 10 there, and the new ones 8. One loop serves both, so the new ones stay. The F-22's old loops did the same (4, the new ones 6-7).
+full power they surge: 3-5 of 10 there, and the new ones 8. One loop serves both, so the new ones stay. The F-22's and F-35's old loops did the same (3, the
+new ones 7-8), and with the burner the new ones pass better too.
 
 **No loop that is recognised.** Engines at steady full power gave themselves away by the same swell every six seconds. A calmer loop was not recognised, but it
 passed too smoothly. So the roar and the burner play their file twice, one 13 % slower than the other, and the gusts that never repeat are made while it plays
-(`GUST` in `profiles/fighter.js`, `em.gust` in `index.js`). "Clear" repetition became none or faint, naturalness 5 to 7-9.
+(`GUST` in `profiles/fighter.js`, `em.gust` in `index.js`). "Clear" repetition became none or faint, with and without the
+burner, naturalness 5 to 7-9.
 
 Asked in pairs which one is synthetic, the listener still names the game's sound nearly every time (not for the F-22 and the F-35 idling and the F-22's
 cockpit), and likeness is then lower, 4-8. What it misses most: every strike of the rotor alike, a coarser rasp in the 737's cockpit, and jets
@@ -86,8 +88,8 @@ The same listener, the same way. Next to a recording:
 | Near thunder, [616992](https://freesound.org/s/616992/), [567945](https://freesound.org/s/567945/), [717907](https://freesound.org/s/717907/) | 4-5.5 before, 7-9 after (closer, brighter, single echoes); once the new one was taken for the recording |
 
 Without a recording, judged from memory only, so these say what sounds right and not what is proven: the 737's stick shaker (9 of 10, before 4-5), clacker
-(7.5, before 5.5) and fire bell (8, before 6; it then struck 20 times a second, now 15), the F-4's pedal shaker (7, before 5) and snow on the canopy (6, before 4) were redrawn. What can be measured is FlightGear's 737-800YV (GPL-2.0,
-of unstated origin, nothing of it is in the game): the bell strikes about 15 times a second (the game: 15), the clacker 8.2 (8.5), the shaker about 19. The game's
+(7.5, before 5.5) and fire bell (8, before 6; it then struck 20 times a second, now 15), the F-4's pedal shaker (7, before 5) and snow on the canopy (6, before 4) were redrawn. What can be measured is FlightGear's 737-800YV (GPL-2.0, of
+unstated origin; its bell, clacker and shaker were only measured, the autopilot-disconnect wailer is the one sound taken from it): the bell strikes about 15 times a second (the game: 15), the clacker 8.2 (8.5), the shaker about 19. The game's
 shaker turns 26 times a second, as the one of a Dash 8 in an NTSB sound study does (25.4-27). The chimes of the Airbuses,
 the F-22's and F-35's tones, the F-4's angle-of-attack tones, the altitude alert, the wailer, rain and far thunder were kept (7-9).
 

@@ -64,6 +64,16 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   assert.ok(!net.asked.some((u) => u.includes(`assets/audio/${cabin}`)), 'the pack is not asked for what it does not have');
   assert.ok(LOOPS[key] && LOOPS[cabin]); net.gone = null; globalThis.fetch = real;
 }
+{ // ---- the gusts of a jet at full power: heard, but no wah-wah
+  const camera = new PerspectiveCamera(), world = { getGroundHeight: () => -200, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } };
+  let seed = 7; const still = Math.random; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const a = await listen('f16'), f = flight(await spec('f16'), { velocity: { x: 0, y: 0, z: 0 }, position: { x: 500, y: 0, z: 0 }, throttle: 0.9, engines: [{ n1: 1 }] }), gains = [];
+  for (let i = 0; i < 600; i++) { ctx.currentTime += 0.05; a.update(0.05, f, { view: 'exterior', camera, world }); if (i > 60) gains.push(20 * Math.log10(layer(a, 'roar_hi').ext)); }
+  const swing = Math.max(...gains) - Math.min(...gains);
+  assert.ok(swing > 3 && swing < 9, `${swing.toFixed(1)} dB between the strongest and the weakest gust`);
+  Math.random = still;
+}
+
 { // ---- from outside into the cockpit: the delay line stays where it is until the outside has faded
   const camera = new PerspectiveCamera(), world = { getGroundHeight: () => -200, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } };
   const delays = [], make = AudioContext.prototype.createDelay;
