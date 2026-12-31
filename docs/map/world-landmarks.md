@@ -323,7 +323,7 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 ### Cezayir Büyük Camii ve Şehitler Anıtı
 
-[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Şehitler Anıtı'nın (Makam Eş-Şehid) tabanını veriyor. [Üç palmiye yaprağı 92 m](https://en.wikipedia.org/wiki/Maqam_Echahid) yüksekliğinde, 47 m'de birleşip uçlarda çatallanıyor. Aradaki kubbeli kule ve 96 m'ye çıkan anten fotoğraflardan oranlandı.
+[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Şehitler Anıtı'nın (Makam Eş-Şehid) tabanını veriyor. [Üç palmiye yaprağı 92 m yüksekliğinde ve 47 m'de birleşiyor](https://fr.wikipedia.org/wiki/M%C3%A9morial_du_Martyr), [bütün yükseklik 96 m](https://en.wikipedia.org/wiki/Maqam_Echahid). Aradaki kubbeli kule ve anten fotoğraflardan oranlandı.
 
 ### Lagos
 
@@ -339,7 +339,7 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 ### Cape Town
 
-[OSM 9029-9833](https://www.openstreetmap.org/#map=18/-33.90345/18.411147) stadyumun 45.130 m² çizgisini veriyor. [Taşıyıcı sistemin tasarımcısı](https://www.sbp.de/en/project/cape-town-stadium/) ve [Dezeen](https://www.dezeen.com/2010/06/08/green-point-stadium-by-gmp-architekten/) 290 × 265 m eksenleri ve uçlardan yanlara doğru yükselen eyer biçimli çatıyı tarif ediyor. [OSM 9030-9833](https://www.openstreetmap.org/#map=18/-33.90648/18.422162) limandaki kırmızı saat kulesinin 65 m² sekizgenini veriyor. Masa Dağı arazi verisinden gelir.
+[OSM 9029-9833](https://www.openstreetmap.org/#map=18/-33.90345/18.411147) stadyumun 45.130 m² çizgisini veriyor. [Taşıyıcı sistemin tasarımcısı](https://www.sbp.de/en/project/cape-town-stadium/) ve [Dezeen](https://www.dezeen.com/2010/06/08/green-point-stadium-by-gmp-architekten/) 290 × 265 m eksenleri ve uçlardan yanlara doğru yükselen eyer biçimli çatıyı tarif ediyor. [OSM 9030-9833](https://www.openstreetmap.org/#map=18/-33.90648/18.422162) limandaki kırmızı saat kulesinin 65 m² sekizgenini veriyor, 27,6 m'lik boyu fotoğraftan oranlandı. Masa Dağı arazi verisinden gelir.
 
 ### Yamoussoukro ve Dakar
 

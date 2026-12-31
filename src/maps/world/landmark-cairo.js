@@ -227,7 +227,8 @@ export function muhammadAli(m) {
     for(let i=0;i<12;i++)for(const z of [26.4,77.1])if(z>30||(i&&i<11))domeCap(m,-24.6+i*4.47,9.6,z,1.95,1.3,8,2,tin);
     for(let i=0;i<9;i++)for(const s of sides)domeCap(m,s*24.7,9.6,33.6+i*4.6,1.95,1.3,8,2,tin);
   }
-  lathe(m,-.4,51.3,[[-6,5.4],[5.6,5.4,alabaster],[5.8,7.4,trim],[6.8,7.4,trim],[7,4.6,trim]],8);
+  box(0,-15,51.8,44.8,15.04,45.2,0xcfc4ad); // the marble paving
+  lathe(m,-.4,51.3,[[0,5.4],[5.6,5.4,alabaster],[5.8,7.4,trim],[6.8,7.4,trim],[7,4.6,trim]],8);
   domeCap(m,-.4,7,51.3,4.6,3.4,detail?16:8,detail?4:2,tin);
   alem(m,-.4,10.3,51.3,1.8);
   // The clock given by Louis Philippe, over the entrance range.

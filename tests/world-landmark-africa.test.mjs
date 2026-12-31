@@ -38,7 +38,7 @@ probe('muhammad-ali',m=>{
   close(Math.max(...m.points.filter(p=>Math.hypot(p.x,p.z)<1).map(p=>p.y)),52,.8,'great dome with its finial');
   assert.ok(m.hit([-2,41,60],[0,0,-1]).z<11.7,'21 m across');
   for(const s of [-1,1])assert.ok(m.roof(s*22.1,22.1)>81,'minaret on the courtyard');
-  assert.ok(m.roof(12,40)===undefined,'open courtyard');
+  assert.ok(m.roof(12,40)<.2,'open courtyard');
 });
 probe('hassan-ii',m=>{
   // A shaft of 25 m, its corner to the square, and the hall of 60 m behind.
@@ -67,6 +67,10 @@ probe('maqam-echahid',m=>{
   }
   close(Math.max(...m.points.filter(p=>Math.hypot(p.x,p.z)>6).map(p=>p.y)),92,.2,'tips of the leaves');
   assert.ok(m.roof(0,0)>75,'turret in the fork');
+  for(const y of [55,62,67])for(const a of [13,133,253].map(d=>d*Math.PI/180)) {
+    const u=Math.sin(a),v=Math.cos(a),p=m.hit([90*u,y,90*v],[-u,0,-v]);
+    assert.ok(Math.hypot(p.x,p.z)<5.2,'turret between the leaves at '+y);
+  }
 });
 probe('kicc',m=>{
   close(m.hit([0,60,60],[0,0,-1]).z,11.8,.7,'round tower');
@@ -74,7 +78,7 @@ probe('kicc',m=>{
 });
 probe('ponte-city',m=>assert.ok(m.roof(0,0)<3,'open core'));
 probe('cape-town-stadium',m=>{
-  assert.ok(m.roof(0,0)<.5,'pitch in the open');
+  close(m.roof(0,0),10.5,.4,'pitch above the slope');
   const side=m.roof(112,0),end=m.roof(0,-123);
   assert.ok(side-end>7&&side<52,'the roof is a saddle: '+side+' '+end);
 });

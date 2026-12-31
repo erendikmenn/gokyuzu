@@ -18,7 +18,7 @@ export function necom(m) {
   // The end walls stand proud of the roof between white fins.
   for(const s of sides) {
     m.box(s*20.4,-6,0,1.2,116,12.6,clay);
-    for(const z of [-7.7,7.7])m.box(s*20.4,-6,z,1.6,119,2.8,wallc);
+    for(const z of [-7.7,7.7])m.box(s*20.4,-6,z,1.6,119,3.1,wallc);
   }
   m.box(-8,109,0,16,4.5,11,0xaaa69c);
   // The shaft, its two platforms and the lattice of the mast.
@@ -71,8 +71,8 @@ export function kicc(m) {
   const s={wall:clay,roof:deck,glass:[0x3d4549],floor:4.4,sill:.42,band:pale,bay:4.6,open:.62,pier:clay,deep:.5,lit:.22,far:3,blind:0x6f6a64};
   block(m,[[-67.1,-18.8],[22.8,-17.9],[33.9,-16.2],[34.6,-67.4],[70.3,-66.6],[68.5,32.9],[53.8,32.8],[51.5,21.6],[38.5,20.9],[38,14],[22.8,13.6],[22.7,18.9],[-67.7,17.7]],-6,10,{...s,foot:0},1);
   block(m,rect(37.5,67,-52,18),10,17.5,{...s,floor:7.5,bay:7},4);
-  // Shaft: ledges between the windows, twelve lit storeys at night.
-  const R=11.6,floors=detail?26:9,h=93/floors;
+  // Shaft: ledges between the windows, a sixth of the rooms lit at night.
+  const R=11.6,floors=detail?26:13,h=93/floors;
   lathe(m,0,0,[[-6,R-.5],[10,R-.5,clay],[103,R-.5,detail?0x3b4145:0x6d5a50]],n,false);
   for(let j=0;j<floors;j++) {
     const y=10+j*h;
@@ -80,7 +80,7 @@ export function kicc(m) {
   }
   for(let i=0;i<n;i++) {
     const b=(i+.5)*tau/n,q=wall(0,0,Math.sin(b),Math.cos(b)),d=(R-.5)*Math.cos(tau/n/2)+.05;
-    for(let j=0;j<floors;j++)if((i*7+j*11)%(detail?6:5)===0)panel(m,q,0,10+j*h+h*.46,R*tau/n*.62,h*.5,d,night?pane:0x59626a);
+    for(let j=0;j<floors;j++)if((Math.imul(i*37+j*101+5,0x9e3779b1)>>>16)%6===0)panel(m,q,0,10+j*h+h*.46,R*tau/n*.62,h*.5,d,night?pane:0x59626a);
   }
   // Crown: a glazed floor under the dish, its ribs seen from below.
   const brown=0x5a4a40;
@@ -130,7 +130,7 @@ export function ponte(m) {
   for(let i=2;i<n;i++)face(0x5b574f,low[0],low[i-1],low[i]);
   // Balconies and windows in bays between the fins.
   const plan=outwards(outer.map(([x,,z])=>[x,z]));
-  edges(plan,(p,w,i)=>curtain(m,p,w,9,157,{glass,floor:detail?2.9:3.4,sill:.4,band:con,bay:w/2,open:.7,pier:shade,deep:.4,lit:.2,far:detail?2:4,blank:1,blind:0x8f9290},i));
+  edges(plan,(p,w,i)=>curtain(m,p,w,9,157,{glass,floor:detail?2.9:3.4,sill:.4,band:con,bay:w/2,open:.7,pier:shade,deep:.4,lit:.2,far:2,blank:1,blind:0x8f9290},i));
   if(detail)for(let i=0;i<n;i+=4) {
     const a=i*tau/n;
     m.box((R+.4)*Math.sin(a),-6,(R+.4)*Math.cos(a),1.5,163,1.5,con);
@@ -169,23 +169,24 @@ export function capeTownStadium(m) {
     if(detail||i%2===0){const g=detail?k:(i+2)%n,d=p=>[p[0],p[1]-3,p[2]];face(0x8e989c,d(o(i,1)),d(o(g,1)),d(o(g,.05)),d(o(i,.05)));face(night?glow(0xf5f2e4):0xe6eaea,d(o(g,1)),d(o(i,1)),o(i,1),o(g,1));}
     if(detail)m.beam(o(i,0),o(i,1),.5,0xeef0ef);
   }
-  // Three tiers of seats and the pitch.
-  const tiers=[[47,69,1.4,64,86,9,0x8f9ba5],[66,88,12,84,106,21,0xa9b1b6],[86,108,24,110,120.5,36,0x97a2ab]];
+  // Three tiers of seats and the pitch, level above the slope of the common.
+  const turf=10.3;
+  const tiers=[[47,69,11.4,64,86,17,0x8f9ba5],[66,88,18.6,84,106,25.6,0xa9b1b6],[86,108,27.2,110,120.5,36.6,0x97a2ab]];
   let last;
   for(const [a,b,y,A,B,Y,c] of tiers) {
     for(let i=0;i<n;i++) {
       const k=(i+1)%n;
       face(i%5?c:0xc3c8c9,at(i,a,b,y),at(i,A,B,Y),at(k,A,B,Y),at(k,a,b,y));
       if(last)face(0x74797b,at(i,last[0],last[1],last[2]),at(i,a,b,y),at(k,a,b,y),at(k,last[0],last[1],last[2]));
-      else face(0x9ea3a2,at(i,a,b,.1),at(i,a,b,y),at(k,a,b,y),at(k,a,b,.1));
+      else face(0x9ea3a2,at(i,a,b,turf),at(i,a,b,y),at(k,a,b,y),at(k,a,b,turf));
     }
     last=[A,B,Y];
   }
   const green=[0x4f7f3a,0x5a8a42];
-  for(let i=0;i<n;i++)face(0x5f7a4a,[0,.12,0],at(i,47,69,.12),at((i+1)%n,47,69,.12));
+  for(let i=0;i<n;i++)face(0x5f7a4a,[0,turf,0],at(i,47,69,turf),at((i+1)%n,47,69,turf));
   const strips=detail?10:4;
-  for(let j=0;j<strips;j++){const z=-52.5+(j+.5)*105/strips;face(green[j%2],...m.rect(0,.3,z,68,105/strips));}
-  if(detail){const w=0xeef2ea;for(const z of [-52.4,0,52.4])face(w,...m.rect(0,.42,z,68,.5));for(const s of sides)face(w,...m.rect(s*33.8,.42,0,.5,105));}
+  for(let j=0;j<strips;j++){const z=-52.5+(j+.5)*105/strips;face(green[j%2],...m.rect(0,turf+.18,z,68,105/strips));}
+  if(detail){const w=0xeef2ea;for(const z of [-52.4,0,52.4])face(w,...m.rect(0,turf+.3,z,68,.5));for(const s of sides)face(w,...m.rect(s*33.8,turf+.3,0,.5,105));}
 }
 
 // The red clock tower of the port captain, 1882, at the Cut.
@@ -312,7 +313,7 @@ export function renaissance(m) {
   const k=detail?15:8,crag=(y,r,x=0,z=0)=>Array.from({length:k},(_,i)=>{const a=i*tau/k,q=r*(1+.16*Math.sin(i*2.7+y*.12)+.09*Math.sin(i*5.1-y*.2));return [x+q*Math.sin(a),y,z+q*.8*Math.cos(a)];});
   const ledges=[crag(-10,24,1,2),crag(0,18,1,2),crag(4,14.6,.4,2),crag(9,11,-.6,1.8),crag(14.5,8.2,-1.2,1.6),crag(20,5.2,-1.2,1.4)];
   for(let j=1;j<ledges.length;j++)m.skin(ledges[j-1],ledges[j],rock[j%3],j===ledges.length-1);
-  m.skin([[-12.8,-10,7.2],[-5.2,-10,7.6],[-4.8,-10,2.6],[-12.4,-10,2.4]],[[-11.2,26,6.2],[-7,28,6.6],[-6.4,27,3.6],[-10.6,25,3.4]],rock[1]);
+  m.skin([[-13,-10,9],[6,-10,9.4],[5.6,-10,3],[-12.6,-10,2.6]],[[-9.6,22,7],[2.4,26.5,7.4],[2,25.5,3.8],[-9,21,3.6]],rock[1]);
   // The man: legs braced against the rock, the chest open, the head raised.
   limb([[-5.8,7,-4.6,1.5,1.7],[-5.2,13.6,-4.6,2.1,2.3],[-3,21.5,-.8,2.5,2.6]],0);
   limb([[4.2,9,-4.6,1.5,1.7],[3.8,14.6,-4.4,2.1,2.3],[1.8,21.5,-.8,2.5,2.6]],1);

@@ -267,7 +267,7 @@ export function maqam(m) {
   const {detail,night,face}=m,pale=0xd5cfc2,inner=0xb3ac9e,trim=0xe4dfd3;
   m.floodlight(0xfff0d0,(code,x,y)=>.66-.003*y);
   // height, distance of the spine, half width, how far the edges fold in
-  const s=[[-10,46,4.6,2.8],[0,41,5.2,3.2],[6,35,5.7,3.6],[13,29,6.2,3.9],[21,23.4,6.8,4.3],[30,18,7.4,4.9],[40,13.4,8.2,5.6],[47,11.4,8.6,6],[56,10.4,8,5.6],[66,9.8,7.2,5],[76,9.6,6.6,4.8],[88,9.9,6.2,4.8]];
+  const s=[[-10,46,4.6,2.8],[0,41,5.2,3.2],[6,35,5.7,3.6],[13,29,6.2,3.9],[21,23.4,6.8,4.3],[30,18,7.4,4.9],[40,13.4,8.2,5.6],[47,11.4,8.2,5.6],[56,10.4,6.6,4.2],[66,9.8,5.3,3],[76,9.7,5,2.6],[88,10.2,5.1,2.6]];
   const rows=detail?s:s.filter((_,i)=>i%2===1||i===0);
   for(let k=0;k<3;k++) {
     const a=(73+k*120)*Math.PI/180,u=Math.sin(a),v=Math.cos(a);
@@ -293,6 +293,8 @@ export function maqam(m) {
   const lamp=night?glow(0xf5cf86):0x55656c;
   lathe(m,0,0,[[42,.4],[46,4.2,inner],[64,4.2,pale],[64,4.9,trim],[65,4.9,trim],[65,4.3,inner],[69,4.3,lamp],[69,5,trim],[70.4,5,trim]],detail?20:8,false);
   if(detail)for(let i=0;i<10;i++){const a=i*tau/10;m.beam([4.6*Math.sin(a),65,4.6*Math.cos(a)],[4.6*Math.sin(a),69,4.6*Math.cos(a)],.26,trim);}
+  // Lattices of the stair, seen between the leaves.
+  for(const a of [13,133,253].map(d=>d*Math.PI/180))panel(m,wall(0,0,Math.sin(a),Math.cos(a)),0,49,1.7,13.4,4.3,lamp);
   domeCap(m,0,70.4,0,4.9,5.4,detail?20:8,detail?5:2,0xe9e6dc,null,0);
   const at=(k,y,q)=>{const a=k*tau/3;return [q*Math.sin(a),y,q*Math.cos(a)];};
   for(let k=0;k<3;k++) {
