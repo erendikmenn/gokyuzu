@@ -3,6 +3,7 @@
 import { openSync,readSync,closeSync,readFileSync,existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { nativeCell } from '../../../src/maps/world/native-areas.js';
 
 export const cellId=(x,y)=>x*16384+y;
 export const pageId=(x,y)=>x+y*2048;
@@ -70,9 +71,9 @@ function surveys(data,tiles,pages) {
   }
 }
 
-// Small vegetation and ocean tiles make up almost all of the planet.
-// Leave them out before the rows are expanded.
-function planet(data,read,tiles,minBytes) {
+// Small vegetation and ocean tiles make up almost all of the planet. Leave
+// them out before the rows are expanded, except under a published cell.
+function planet(data,read,tiles,minBytes,wanted) {
   const leaves=data.readUInt32LE(4);
   if(data.toString('latin1',0,4)!=='P53D'||data.length!==8+leaves*24)throw Error('Invalid planet index');
   for(let i=0;i<leaves;i++) {
@@ -81,14 +82,19 @@ function planet(data,read,tiles,minBytes) {
     const rows=leaf.readUInt32LE(4),files=leaf.readUInt32LE(8);
     if(leaf.toString('latin1',0,4)!=='P53L'||leaf.length!==12+files*12+rows*20)throw Error('Invalid planet leaf');
     const c=words(leaf,12+files*12,rows*5);
-    if(c[0]!==first)throw Error('Invalid planet leaf');
+    if(c[0]!==first||last>2**28||i&&first<data.readUInt32LE(p-20))throw Error('Invalid planet leaf');
     let end=0;
     for(let j=0;j<rows;j++) {
       const start=end+c[j];
       end=start+c[rows+j];
-      if(c[rows*4+j]<minBytes)continue;
+      const large=c[rows*4+j]>=minBytes;
+      if(!large&&!wanted?.size)continue;
       const row=[name(leaf,12+c[rows*2+j]*12),c[rows*3+j],c[rows*4+j]];
-      for(let k=start;k<end;k++)tiles.set(cellId(...planetCell(k)),row);
+      for(let k=start;k<end;k++) {
+        const [x,y]=planetCell(k),id=cellId(x,y);
+        // The game draws its own city there and never asks for the tile.
+        if((large||wanted.has(id))&&!tiles.has(id)&&!nativeCell(x,y))tiles.set(id,row);
+      }
     }
     if(end!==last)throw Error('Invalid planet leaf');
   }
@@ -96,21 +102,25 @@ function planet(data,read,tiles,minBytes) {
 
 /** Tiles and skyline pages in the order of precedence of stage-reader.js:
  * a direct row wins over survey52, which wins over planet53. */
-export function archiveCells(index,read,minBytes=0) {
+export function archiveCells(index,read,minBytes=0,wanted=null) {
   const tiles=new Map(),pages=new Map();
-  if(index.planet53)planet(gunzipSync(read(index.planet53)),read,tiles,minBytes);
   if(index.survey52)surveys(gunzipSync(read(index.survey52)),tiles,pages);
   for(const [key,row] of Object.entries(index)) {
     const match=/^(osm|skyline52)\/(\d+)-(\d+)$/.exec(key);
-    if(match?.[1]==='osm')tiles.set(cellId(+match[2],+match[3]),row);
-    else if(match)pages.set(pageId(+match[2],+match[3]),row);
+    if(!match)continue;
+    const [x,y]=match.slice(2).map(Number),osm=match[1]==='osm',size=osm?16384:2048;
+    if(x>=size||y>=size)throw Error('Invalid archive key '+key);
+    if(osm)tiles.set(cellId(x,y),row);
+    else pages.set(pageId(x,y),row);
   }
+  if(index.planet53)planet(gunzipSync(read(index.planet53)),read,tiles,minBytes,wanted);
   return {tiles,pages};
 }
 
 /** Packed cells of a skyline page, byte for byte. */
-export function pageCells(raw) {
-  if(raw.length<9||raw.toString('latin1',0,4)!=='SKY1')throw Error('Invalid skyline page');
+export function pageCells(raw,id) {
+  if(raw.length<9||raw.toString('latin1',0,4)!=='SKY1'||
+     id!==undefined&&pageId(raw.readUInt16LE(4),raw.readUInt16LE(6))!==id)throw Error('Invalid skyline page');
   const cells=[];
   let i=9;
   for(let n=raw[8];n;n--) {
@@ -127,7 +137,7 @@ export function pageCells(raw) {
 /** Index and block reader of a stage with unpublished supplements on top.
  * A supplement holds pages.json (new rows), planet.json (new planet53), or both. */
 export function openArchive(stage,supplements=[]) {
-  const index=JSON.parse(readFileSync(join(stage,'map.json'))),own=new Set();
+  const staged=JSON.parse(readFileSync(join(stage,'map.json'))),index={...staged},own=new Set();
   for(const dir of supplements) {
     const files=['pages.json','planet.json'].filter(f=>existsSync(join(dir,f)));
     if(!files.length)throw Error('No pages.json or planet.json in '+dir);
@@ -136,5 +146,5 @@ export function openArchive(stage,supplements=[]) {
       if(/^osm\/\d+-\d+$/.test(key))own.add(cellId(...key.slice(4).split('-').map(Number)));
     }
   }
-  return {index,own,...blockReader([stage,...supplements])};
+  return {index,staged,own,...blockReader([stage,...supplements])};
 }

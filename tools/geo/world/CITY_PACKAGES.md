@@ -150,9 +150,20 @@ node tools/geo/world/check-skyline.mjs OUTPUT
 
 STAGE holds `map.json` and `map/` and is only read. Each `--with` folder is an
 unpublished supplement with a `pages.json` (tiles or earlier skyline pages) or a
-`planet.json` (new `planet53` record). Published cells keep their bytes: the tool reads
-every written page back and stops if one differs. It packs all tiles of a supplement's
-`pages.json`, and other tiles of at least `--min-bytes` (40,000) that have `--blocks`
-(100) silhouettes or a building of `--tower` (80) metres. Copy the `.bin` files to
-`map/` and merge OUTPUT/pages.json into `map.json`. These direct rows win over the
-pages in `survey52`.
+`planet.json` (new `planet53` record). Publish it before or together with the result.
+Published cells keep their bytes: the tool reads every written page back, compares it
+with the stage and stops if one differs. It also stops if a supplement loses a published
+cell, or brings another tile under one, because the ranks in a cell belong to one tile.
+
+It packs all tiles of a supplement's `pages.json`, and other tiles of at least
+`--min-bytes` (10,000) that have `--blocks` (100) silhouettes or a silhouette of
+`--tower` (80) metres. Smaller tiles are not opened. A limit of 40,000 still left gaps
+in Shenzhen, Dubai and Nanjing. A much lower one can exceed the memory of Node.
+
+`--rebuild` packs all published cells again from their current tiles and adds the missing
+ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
+Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
+direct rows and would drop the other cells of the page.
+
+Copy the `.bin` files to `map/` and merge OUTPUT/pages.json, and those of the
+supplements, into `map.json`. Direct rows win over the pages in `survey52`.
