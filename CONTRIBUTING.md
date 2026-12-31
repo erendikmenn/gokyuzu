@@ -235,7 +235,7 @@ Katkın için teşekkürler! Kısaca:
   için çoğu zaman onu üreten betiği değiştirmek yeterlidir.
 - **Kod stili:** Çevredeki koda uy. Oyuncunun gördüğü metinler koda doğru Türkçe karakterlerle (ç, ğ, ı, İ, ö, ş, ü)
   ve `$t()` içinde yazılır, İngilizcesi `src/i18n/en.js` dosyasına eklenir (`node tests/i18n.test.mjs` eksikleri
-  söyler). Kod, yorumlar ve commit mesajları İngilizcedir.
+  söyler; Türkçe harfi olmayan bir sözcüğü, örneğin "Kolezyum", fark etmek sana kalır). Kod, yorumlar ve commit mesajları İngilizcedir.
 - **Testler:** `for f in tests/*.test.mjs; do node "$f" || exit 1; done` komutu hatasız bitmeli.
 - **Performans:** Önce telefon. Kare başına bellek ayırma yok; ölçmeden iddia yok (`tools/perf/`). Görsel değişikliklerde
   `node tools/perf/refshots.mjs gate --base http://localhost:5173/` kalite kapısını çalıştır.

@@ -48,6 +48,8 @@ function readCode(s, i, say) {
   }
   return i;
 }
+const LETTERS = /[çğışöüÇĞİŞÖÜ]/;
+const SAME = new Set(['Türkiye', '1914: Yeşilköy', '1914: Eskişehir']);      // (names)
 const used = new Map(), unwrapped = [], unreadable = [];
 for (const f of files) {
   const source = readFileSync(new URL(f, SRC), 'utf8');
@@ -79,6 +81,8 @@ assert.deepEqual(missing, [], 'texts without an English entry in src/i18n/en.js'
 assert.deepEqual(Object.keys(en.texts).filter((k) => !used.has(k)), [], 'entries of src/i18n/en.js that nothing shows any more');
 console.log(`PASS  each of the ${used.size} texts of the source has its English, and the table holds nothing else`);
 
+const same = Object.entries(en.texts).filter(([k, e]) => e === k.split('|')[0] && LETTERS.test(k)).map(([k]) => k);
+assert.deepEqual(same.filter((k) => !SAME.has(k)), [], 'English entries that are still Turkish');
 // ---- an entry says the same things as its key: the values and the buttons
 const marks = (s, re) => [...new Set(s.match(re) || [])].sort().join(' '), count = (s, c) => s.split(c).length;
 const uneven = Object.entries(en.texts).filter(([k, v]) => marks(k, /\$\d/g) !== marks(v, /\$\d/g) || marks(k, /\{[a-z]\w*\}/g) !== marks(v, /\{[a-z]\w*\}/g)
@@ -89,7 +93,6 @@ assert.deepEqual(spaces, [], 'a text that is joined to another keeps its space')
 console.log('PASS  values, buttons and spaces are the same on both sides');
 
 // ---- Turkish in a string that does not go through $t()
-const LETTERS = /[çğışöüÇĞİŞÖÜ]/;
 // Data (names of places, texts of the flight model: tr() translates them where they are shown), and files the game does not show.
 const DATA = /^(flight\/(?!input)|sim\/|nav\/|ada\/|world-sf\/|maps\/(ist|tr|tr-fields|tr-starts|tr-places)\.js|maps\/world\/(chart-cities-data|widths)\.js|maps\/world-airports\/|aircraft\/|missions\/systems\/sound\/radio-lines\.js)/;
 const NAMES = new Set([
@@ -124,7 +127,7 @@ assert.ok(reasons.size > 20, `${reasons.size} crash reasons found`);
 setEnglish(en);
 assert.deepEqual([...reasons].filter((r) => crashText(r) === r || LETTERS.test(crashText(r))), [], 'crash reasons without English: src/i18n/en-names.js');
 // The first script loads nothing that keeps texts in its constants
-assert.deepEqual([...readFileSync(new URL('app/start.js', SRC), 'utf8').matchAll(/^import .*?'([^']+)';/gm)].map((m) => m[1]), ['../core/old-browsers.js', '../core/load-code.js', '../i18n/index.js', '../i18n/language.js']);
+assert.deepEqual([...readFileSync(new URL('app/start.js', SRC), 'utf8').matchAll(/^import\s[^;]*?'([^']+)';/gm)].map((m) => m[1]), ['../core/old-browsers.js', '../core/load-code.js', '../i18n/index.js', '../i18n/language.js']);
 console.log('PASS  no Turkish text is left outside $t(), the news are in both languages');
 
 // ---- the two functions
