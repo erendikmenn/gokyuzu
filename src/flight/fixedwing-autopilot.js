@@ -10,7 +10,9 @@
 // disconnects below 10 m/s.
 // In the approach modes a firm stick input disconnects the autopilot (pilot takes over).
 // An approach that is not on the path and near its speed by 300 m / 150 m above the runway is broken off: level-off
-// 900 m above it, AP and A/THR stay on (nav event 'unstable').
+// 900 m above it, AP and A/THR stay on (nav event 'unstable'). Where the ground ahead is in the way of that it climbs in a
+// circle beside the approach instead, above everything around the circle, and stays there until the pilot takes over or
+// flies on (nav event 'hold'). A hill in the way down of a route's approach, or in the final, breaks it off the same way.
 //
 // Energy: too fast or too high for the targets, A/THR goes to idle and the speedbrake comes out by itself on every type
 // (st.drag; not below 320 m AGL on airliners / 150 m on fighters, nor with more flap than autopilot.brakeFlap); a
@@ -67,6 +69,9 @@ const SPD_TAU = 12;             // s, correction of the gust-free airspeed by th
 const BRAKE_PLAY = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
 const HIGH_APP = 100;           // m above the glide path of the route's approach: configure early
 const MISSED_H = 900;           // m above the runway: level-off of a broken-off approach
+// Hills (m): height over them on the way to a circle and around it, over those ahead of a level go-around; how far ahead that looks
+const HOLD_CLEAR = 150, HOLD_OVER = 300, STRAIGHT = 20000, STRAIGHT_ON = 12000;
+const HOLD_LEADS = [0, 1500, 3000, 5000, 8000, 12000];   // m flown on before the circle begins
 const SETTLE_H = 200;           // m, height of the glide path where the approach speed should be reached (airliners)
 
 /**
@@ -252,6 +257,8 @@ export function createAutopilot(m) {
     decrab: false, dcI: 0, bankT: 0,
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
+    missed: false, lookT: 0, hold: 0, holdX: 0, holdZ: 0, holdR: 0, holdLead: 0, holdHdg: NaN,
+    down: false, downAlt: 0, downX: 0, downZ: 0,
     liftT: 0, liftSpeed: 0, lift: {},
     departureFlaps: 0, drag: 0, manualDrag: false, brake: false, brakeT: 0, brakeSet: 0, tas: 0, v: 0, vRate: 0, gate: 0, cfgT: 0, cfgGeo: {},
   };
@@ -277,6 +284,7 @@ export function createAutopilot(m) {
   function resetNav() {
     st.routeApp = false; st.inhibitSearch = false; st.navSeq = -1; st.navVer = -1; st.navId = null; st.navAlt = NaN;
     st.navSpeed = NaN; st.navMach = 0; st.navAuto = false; st.speedSelected = false; st.speedRequest = null; st.cfgT = 0;
+    st.missed = false; st.hold = 0; st.down = false; st.lookT = 0;
     st.liftT = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
   }
@@ -338,24 +346,168 @@ export function createAutopilot(m) {
   function disarmApproach() {
     st.routeApp = false;
     st.app = null;
+    if (st.down) { st.down = false; st.hold = 0; }
     // Gear and flap commands from the old approach must not bring it back.
     st.inhibitSearch = spec.category === 'airliner';
   }
 
   /**
    * The approach cannot be stabilised (too high, too fast or the gear still up near the runway): break it off instead of
-   * diving at the runway or landing long. Level flight ahead on the final course up to a missed-approach height; the
-   * pilot is told ('nav' event) and starts the next approach. The search stays off until the aircraft is cleaned up.
+   * diving at the runway or landing long. Level flight ahead on the final course up to a missed-approach height, or a
+   * climbing circle where hills are in the way of that (goRound); the pilot is told ('nav' event) and starts the next
+   * approach. The search stays off until the aircraft is cleaned up.
+   * hill: there is one in the way down. A circle from here, on the present track.
    */
-  function breakOff() {
-    const rw = st.app;
+  function breakOff(world, hill = false) {
+    const rw = st.app || m.route.approach.rw;
+    const course = hill ? Math.atan2(m.velocity.x, -m.velocity.z) : rw.course;
     st.phase = ''; st.gate = 0;
-    A.lnav = false; A.heading = wrap360(rw.course / DEG);
+    A.lnav = false; A.heading = wrap360(course / DEG);
     A.altitude = Math.ceil(Math.max(m.altitude, rw.elevation + MISSED_H) / (100 * FT)) * 100 * FT;
     A.speed = clampFixedWing(m, A.speed); st.speedRequest = A.speed;
     disarmApproach();
     st.inhibitSearch = true;
-    m._emit('nav', { type: 'unstable' });
+    st.missed = true; st.lookT = 5; st.hold = 0; st.down = false;
+    if (!hill) m._emit('nav', { type: 'unstable' });
+    if (hill || !straightClear(world, course, STRAIGHT)) goRound(world, course, hill);
+  }
+
+  function groundTop(world, x, z) { const g = world.getGroundHeight(x, z); return Number.isFinite(g) ? g : 0; }
+
+  /** Height (m) of a go-around `s` m after its start, as measured with gear and flaps down: 10 s level, then less the higher it is. */
+  function climbed(s, V) {
+    const slope = m.engines.some((e) => e.failed) ? 0.02 : clamp(0.11 - 0.00001 * m.altitude, 0.05, 0.11);
+    return m.altitude + Math.max(0, s - 10 * V) * slope;
+  }
+
+  /** No hill within `far` m of the straight way ahead, climbing to the selected altitude. */
+  function straightClear(world, course, far) {
+    if (!world || !world.getGroundHeight) return true;
+    const dx = Math.sin(course), dz = -Math.cos(course), V = Math.max(m.groundSpeed, 50), x = m._pos.x, z = m._pos.z;
+    for (let s = 400; s <= far; s += 400) {
+      const h = Math.min(A.altitude, climbed(s, V)) - HOLD_CLEAR;
+      for (let k = -1; k <= 1; k++) if (groundTop(world, x + dx * s - dz * k * 400, z + dz * s + dx * k * 400) > h) return false;
+    }
+    return true;
+  }
+
+  /**
+   * A climb in circles: of the circles on both sides of the way ahead, now or some km later, the first whose way clears the
+   * ground by HOLD_CLEAR, else the one that clears it best. It ends HOLD_OVER above the highest ground around the circle.
+   */
+  function goRound(world, course, hill) {
+    const w = m._wx, V = Math.max(m.ad.V, 50), fast = 1.15 * V + (w ? Math.hypot(w.wx || 0, w.wz || 0) : 0);
+    const R = (fast * fast) / (G0 * Math.tan((fighter ? 35 : 22) * DEG));
+    const dx = Math.sin(course), dz = -Math.cos(course), x = m._pos.x, z = m._pos.z;
+    let best = -Infinity, bestTop = 0;
+    for (const lead of HOLD_LEADS) {
+      let way = Infinity;   // least clearance on the way to the circle
+      for (let s = 300; s <= lead + 300; s += 300) for (let k = -1; k <= 1; k++)
+        way = Math.min(way, climbed(s, V) - groundTop(world, x + dx * s - dz * k * 200, z + dz * s + dx * k * 200));
+      if (way <= best) break;   // (further on it only gets worse)
+      for (let side = -1; side <= 1; side += 2) {
+        const cx = x + dx * lead - dz * side * R, cz = z + dz * lead + dx * side * R;
+        let clear = way, top = -Infinity;
+        for (let i = 1; i <= 36; i++) {
+          const a = (i / 36) * 2 * Math.PI, along = Math.sin(a), out = -side * Math.cos(a);   // (from the centre: ahead, to the right)
+          let g = -Infinity;
+          for (let k = 0.8; k < 1.3; k += 0.2) g = Math.max(g, groundTop(world, cx + (dx * along - dz * out) * R * k, cz + (dz * along + dx * out) * R * k));
+          clear = Math.min(clear, climbed(lead + a * R, V) - g);
+          top = Math.max(top, g);
+        }
+        if (clear > best) { best = clear; bestTop = top; st.hold = side; st.holdX = cx; st.holdZ = cz; st.holdR = R; st.holdLead = lead; }
+      }
+      if (best >= HOLD_CLEAR) break;
+    }
+    A.altitude = Math.min(Math.max(A.altitude, Math.ceil((bestTop + HOLD_OVER) / (100 * FT)) * 100 * FT), spec.serviceCeiling ?? 12500);
+    A.heading = wrap360(course / DEG); st.holdHdg = A.heading;
+    if (!A.athr) { A.athr = true; st.athrI = m._leverPower(); st.lastLever = null; }   // (a fighter's lever may be at idle: the climb needs thrust)
+    m._emit('nav', { type: 'hold', on: hill });
+  }
+
+  /**
+   * On the final and too high to come down to the glide path on what is left of it: lose the height in a circle that comes back
+   * to this very place, where there is room for one above the ground and no hill in the glide path from here on. Looked for
+   * every second, the first such place is taken.
+   */
+  function circleDown(world) {
+    const rw = st.app, g = st.geo, tan = rw.gsTan ?? GS_TAN, dev = m.altitude - g.gsAlt;
+    if (g.along < 6000 || dev < 150 || Math.abs(g.lateral) > 250 || Math.abs(wrap180((m.ad.psi - rw.course) / DEG)) > 10) return;
+    // (what the way to the 300 m gate takes off at the most, as measured: no circle for less; and what is surely left to it)
+    const left = Math.max(0, g.along - 300 / tan), spare = left * (fighter ? 0.064 : 0.024);
+    if (dev < left * (fighter ? 0.125 : 0.05)) return;
+    const w = m._wx, fast = Math.max(m.ad.V, 50) + (w ? Math.hypot(w.wx || 0, w.wz || 0) : 0);
+    const R = (fast * fast) / (G0 * Math.tan((fighter ? 41 : 23) * DEG)), x = m._pos.x, z = m._pos.z;
+    for (let s = 1000 + AIM_DIST; s <= g.along; s += 200) if (rw.elevation + s * tan - groundTop(world, rw.aimX - rw.dx * s, rw.aimZ - rw.dz * s) < 20) return;
+    let side = 0, low = g.gsAlt + spare - HOLD_CLEAR;
+    for (let k = -1; k <= 1; k += 2) {
+      const top = ringTop(world, x - rw.dz * k * R, z + rw.dx * k * R, R);
+      if (top < low) { low = top; side = k; }
+    }
+    if (!side) return;
+    st.phase = ''; st.down = true; st.downAlt = Math.round((g.gsAlt + spare) / (100 * FT)) * 100 * FT; st.downX = x; st.downZ = z;
+    st.hold = side; st.holdX = x - rw.dz * side * R; st.holdZ = z + rw.dx * side * R; st.holdR = R; st.holdLead = 0;
+    m._emit('nav', { type: 'down' });
+  }
+
+  /** Highest ground (m) under a circle and a little beside it. */
+  function ringTop(world, cx, cz, R) {
+    let top = -Infinity;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * 2 * Math.PI, e = Math.sin(a) * R, n = Math.cos(a) * R;
+      for (let k = 0.8; k < 1.3; k += 0.2) top = Math.max(top, groundTop(world, cx + e * k, cz + n * k));
+    }
+    return top;
+  }
+
+  /** Heading (rad) on the circle, straight on until it begins. */
+  function holdHeading() {
+    const vx = m.velocity.x, vz = m.velocity.z, dx = m._pos.x - st.holdX, dz = m._pos.z - st.holdZ, d = Math.hypot(dx, dz);
+    if (st.holdLead > 0) {
+      // (abeam of the centre, a little early for the roll)
+      const c = st.holdHdg * DEG;
+      if (-(dx * Math.sin(c) - dz * Math.cos(c)) > 2 * m.groundSpeed) return c;
+      st.holdLead = 0;
+    }
+    const track = Math.atan2(dx, -dz) + st.hold * (0.5 * Math.PI + clamp((1.5 * (d - st.holdR)) / st.holdR, -1, 1));
+    const drift = wrap180((m.ad.psi - Math.atan2(vx, -vz)) / DEG) * DEG;
+    return track + clamp(drift, -0.3, 0.3);
+  }
+
+  /**
+   * A hill in the way of the approach within the next 35 s and 1.5 km: on the final, down to 1 km before the runway, less than 8 m
+   * under the way to the glide path and along it; before the final, on the legs with a height of their own, less than 30 m under.
+   */
+  function hillAhead(world, navOk) {
+    const gs = Math.max(m.groundSpeed, 50), far = 35 * gs + 1500, STEP = 200;
+    let x = m._pos.x, z = m._pos.z, h = m.altitude;
+    if (st.app) {
+      const rw = st.app, g = approachGeometry(rw, x, z, st.geo), tan = rw.gsTan ?? GS_TAN;
+      const steep = tan + (st.phase ? (fighter ? 17 : 8) / gs : 0);   // (above the path: down to it as fast as update() goes)
+      for (let s = STEP; s <= far; s += STEP) {
+        const along = g.along - s, side = g.lateral * Math.max(0, 1 - s / 3000);
+        if (along < 1000 + AIM_DIST) break;
+        const path = Math.min(h, Math.max(rw.elevation + along * tan, h - steep * s));
+        if (path - groundTop(world, rw.aimX - rw.dx * along - rw.dz * side, rw.aimZ - rw.dz * along + rw.dx * side) < 8) return true;
+      }
+      return false;
+    }
+    if (!navOk) return false;
+    const W = m.route.waypoints;
+    let s = 0;
+    for (let i = m.nav.index; i < W.length && s < far; i++) {
+      const b = W[i], len = Math.hypot(b.x - x, b.z - z), alt = b.kind === 'thr' ? h : b.alt ?? h, from = h;
+      if (!b.fixedAlt || b.kind === 'thr') return false;
+      const n = Math.max(1, Math.ceil(len / STEP)), step = len / n;
+      for (let k = 1; k <= n && s < far; k++) {
+        s += step;
+        if (alt >= from) h = Math.min(alt, h + 0.05 * step);
+        else h = !fighter && len >= 3000 ? from + ((alt - from) * k) / n : Math.max(alt, h - 0.1 * step);
+        if (h - groundTop(world, x + ((b.x - x) * k) / n, z + ((b.z - z) * k) / n) < 30) return true;
+      }
+      x = b.x; z = b.z;
+    }
+    return false;
   }
 
   /**
@@ -446,7 +598,7 @@ export function createAutopilot(m) {
     if (!A.on) return;
     A.on = false; A.athr = false; A.lnav = false;
     out.active = false; st.drag = 0; st.brake = false; st.brakeSet = 0;
-    st.phase = ''; st.app = null; st.routeApp = false;
+    st.phase = ''; st.app = null; st.routeApp = false; st.missed = false; st.hold = 0; st.down = false;
     // hand the thrust back without a jump: the input lever is synced to the current autothrust setting
     m.pendingThrottle = m._effectiveLever();
     m._leverTarget = m.pendingThrottle;
@@ -486,6 +638,11 @@ export function createAutopilot(m) {
     if (captured && stick > 0.3) { disengage('stick'); return; }
 
     // ---- pilot adjusts the targets
+    if (st.missed && (Math.abs(inp.roll ?? 0) > 0.3 || (st.hold && A.heading !== st.holdHdg))) {
+      // the pilot turns, or selects a heading: the circle ends
+      if (st.hold && A.heading === st.holdHdg) A.heading = wrap360(ad.psi / DEG);
+      st.missed = false; st.hold = 0;
+    }
     if (!captured) {
       A.altitude = clamp(A.altitude + (inp.pitch ?? 0) * (fighter ? 40 : 10) * h, 0, spec.serviceCeiling ?? 12500);
       A.heading = wrap360(A.heading + (inp.roll ?? 0) * (fighter ? 15 : 6) * h);
@@ -558,7 +715,24 @@ export function createAutopilot(m) {
     }
 
     // ---- approach arming / guidance
-    if (st.phase === 'GS' && !stabilised(st.geo)) { breakOff(); navOk = false; }
+    if (st.phase === 'GS' && !stabilised(st.geo)) { breakOff(world); navOk = false; }
+    st.lookT -= h;
+    if (st.lookT <= 0 && world && world.getGroundHeight) {
+      st.lookT = 1;
+      if (st.phase === '' || st.phase === 'GS' || st.phase === 'LAND') {
+        if (st.down) {
+          // (down, and back where it began: on along the final)
+          if (m.altitude < st.downAlt + 60 && Math.hypot(m._pos.x - st.downX, m._pos.z - st.downZ) < 2 * m.groundSpeed && Math.abs(wrap180((ad.psi - st.app.course) / DEG)) < 25) { st.down = false; st.hold = 0; }
+        } else if (st.app || (navOk && m.route.approach)) {
+          // (not on a climb: the way out over the hills is the plan's)
+          if ((st.phase || A.altitude < m.altitude + 60) && hillAhead(world, navOk)) { breakOff(world, true); navOk = false; }
+          else if (st.app) circleDown(world);
+        } else if (st.missed && !st.hold) {
+          st.lookT = 5;
+          if (!straightClear(world, A.heading * DEG, STRAIGHT_ON)) goRound(world, A.heading * DEG, false);
+        }
+      }
+    }
     const configured = m.sys.gearHandleDown || m.flapIndexTarget >= (P.appFlap ?? 99);
     if (!configured) st.inhibitSearch = false;
     // Do not let a gear-down field overflight shortcut a planned reversal.
@@ -569,7 +743,9 @@ export function createAutopilot(m) {
       if (st.searchT <= 0) { st.searchT = 0.5; st.app = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 35000, A.approachRunway, A.approachRunway ? null : world); }   // (a runway selected on the chart stays the pilot's)
     }
     if (!wantApp && st.app && !st.phase) st.app = null;
+    if (st.app || navOk) { st.missed = false; if (!st.down) st.hold = 0; }
     let hdgCmd = A.heading * DEG;
+    if (st.hold && !st.down) { hdgCmd = holdHeading(); A.heading = st.holdHdg = wrap360(hdgCmd / DEG); }
     if (navOk && !st.app) {
       // commanded track → heading (drift correction: heading − track)
       const vx = m.velocity.x, vz = m.velocity.z;
@@ -592,8 +768,9 @@ export function createAutopilot(m) {
         const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
         hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
       } else hdgCmd = trackCmd;
+      if (st.down) { hdgCmd = holdHeading(); A.altitude = st.downAlt; }
       A.heading = wrap360(hdgCmd / DEG);
-      if (!st.phase) {
+      if (!st.phase && !st.down) {
         // glide slope capture when established laterally and at / above the beam
         if (Math.abs(g.lateral) < 250 && m.altitude > g.gsAlt - 40 && g.along > 800) { st.phase = 'GS'; st.gate = 0; }
       }
@@ -654,6 +831,7 @@ export function createAutopilot(m) {
     // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
     const Khdg = fighter && ((navOk && !st.app) || (st.routeApp && !st.phase)) ? NAV_KHDG_FIGHTER : (P.Khdg ?? 2.0);
     let bankCmd = clamp(hdgErr * Khdg, -bankMax, bankMax);
+    if (st.hold && st.holdLead <= 0) bankCmd = clamp(hdgErr * Khdg + st.hold * Math.atan((m.groundSpeed * m.groundSpeed) / (G0 * st.holdR)), -bankMax, bankMax);
     if (spec.category === 'airliner') bankCmd = limitCruiseTurn(h, bankCmd);
     // a fighter on one engine: the rudder that holds the live one pushes the aircraft aside, and a degree of steady bank holds the rudder. On the
     // approach that bank is trimmed: else the heading law kept an error for it, and the localizer settled 14 m (KAAN) to 31 m (NF-5) beside the middle

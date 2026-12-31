@@ -39,12 +39,12 @@ pub const ASSIST_EV_NAMES: &[&str] = &[
     "hover", "rotate", "takeoffPower", "water", "obstacle", "forward",
 ];
 
-/// `'nav'` event types (`e.type`, fixedwing-autopilot.js): athr (`{ type: 'athr', on: false }`), end, hdg.
+/// `'nav'` event types (`e.type`, fixedwing-autopilot.js): athr (`{ type: 'athr', on: false }`), end, hdg, unstable, hold (`on`: a hill in the approach), down.
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NavEv { Athr = 0, End, Hdg, Unstable }
+pub enum NavEv { Athr = 0, End, Hdg, Unstable, Hold, Down }
 
-pub const NAV_EV_NAMES: &[&str] = &["athr", "end", "hdg", "unstable"];
+pub const NAV_EV_NAMES: &[&str] = &["athr", "end", "hdg", "unstable", "hold", "down"];
 
 /// Warning keys (`warnings.*` and the warning-event `type`s).
 #[repr(u16)]

@@ -13,7 +13,7 @@ export const FIGHTERS = ['f16', 'f22', 'nf5', 'kaan', 'f35', 'f4'], AIRLINERS = 
 export const AIRCRAFT = [...FIGHTERS, ...AIRLINERS];
 const HZ = 30, ELEV = 4;
 export const specOf = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
-const world = makeWorld('sf', ELEV);
+const WORLD = makeWorld('sf', ELEV), world = WORLD;
 const neutral = (throttle) => ({ pitch: 0, roll: 0, yaw: 0, brake: 0, throttle });
 
 /**
@@ -174,11 +174,16 @@ export async function flySequence(id) {
  * A route approach ("Bu piste yaklaş") to KSFO 28R entered `nm` before the threshold, `high` m above the glide path and
  * `fast` kt above the leg's procedure speed. Airliners: to the stop; fighters: the hand-over at touchdown, then hands off.
  * retry: 30 s after a broken-off approach the pilot selects the runway again; keep: ends 5 s after the touchdown and
- * returns the model.
+ * returns the model. relief: height (m) of the ground `along` m before the threshold and `side` m beside the final; act: called
+ * every frame with (t, f, input, events), for the pilot's part.
  */
-export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null, seconds = 900, retry = false, keep = false } = {}) {
+export async function flyApproach(id, { relief = null, act = null, high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null, seconds = 900, retry = false, keep = false } = {}) {
   const spec = await specOf(id), fighter = spec.category === 'fighter';
-  const rw = findRunwayEnd(world.runways, 'KSFO 28R'), end = runwayEnds(world.runways).find((e) => e.name === 'KSFO 28R');
+  const flat = WORLD, rw = findRunwayEnd(flat.runways, 'KSFO 28R'), end = runwayEnds(flat.runways).find((e) => e.name === 'KSFO 28R');
+  const world = relief ? Object.create(flat, { getGroundHeight: { value: (x, z) => {
+    approachGeometry(end, x, z, spot);
+    return Math.max(ELEV, relief(spot.distThreshold, spot.lateral));
+  } } }) : flat, spot = {};
   const f = createFixedWingModel(spec, {}), route = createRoute();
   const d = nm * NM, at = { x: rw.x - d * rw.dx, z: rw.z - d * rw.dz, heading: rw.course };
   at.altitude = rw.elevation + (d + 300) * rw.gsTan + high;
@@ -213,6 +218,7 @@ export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist =
     }
     if (manual && i === 2 * HZ) input.throttle += 0.02;    // the pilot takes the thrust (a fighter's A/THR off) …
     if (manual && i === 3 * HZ) input.throttle = manual;   // … and leaves it there
+    act?.(t, f, input, out.events);
     f.step(1 / HZ, input, world);
     rec.sample(t, 1 / HZ);
     if (f.crashed) break;

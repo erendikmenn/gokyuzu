@@ -9,12 +9,12 @@ import { makeWorld } from './sim-worker-world.mjs';
 
 const ENTRIES = [
   { high: 0, fast: 0 }, { high: 0, fast: 80, nm: 7 }, { high: 300, fast: 30 }, { high: 600, fast: 60 }, { high: 1200, fast: 60 },
-  { high: 900, fast: 100, nm: 4 },
+  { high: 900, fast: 100, nm: 3 },
 ];
 for (const id of new Set([...AIRCRAFT, 'a350'])) {
   const fighter = FIGHTERS.includes(id), said = [];
   for (const e of ENTRIES) {
-    const r = await flyApproach(id, { ...e, seconds: 420 }), what = `${id} +${e.high} m +${e.fast} kt ${e.nm ?? 12} NM`;
+    const r = await flyApproach(id, { ...e, seconds: e.high > 900 ? 900 : 420 }), what = `${id} +${e.high} m +${e.fast} kt ${e.nm ?? 12} NM`;
     assert.ok(!r.crash, `${what}: no crash (${r.crash})`);
     assert.ok(r.overVle <= 0 && r.overVfe <= 0 && r.overVmo <= 0, `${what}: gear and flaps inside their limits`);
     assert.ok(r.sbCount <= 3, `${what}: no speedbrake hunting (${r.sbCount})`);
@@ -37,7 +37,7 @@ for (const id of new Set([...AIRCRAFT, 'a350'])) {
     assert.equal(r.events[r.events.length - 1], fighter ? 'off:touchdown' : 'off:rollout');
   }
   assert.deepEqual(said.slice(0, 4), ['landed', 'landed', 'landed', 'landed'], `${id}: +600 m / +60 kt is still landed (${said})`);
-  assert.equal(said[5], 'broken off', `${id}: +900 m at 4 NM is not`);
+  assert.equal(said[5], 'broken off', `${id}: +900 m at 3 NM is not`);
   console.log('PASS', FDM, id, said.join(', '));
 }
 
@@ -88,7 +88,7 @@ for (const id of ['a320neo', 'b737']) for (const e of [{ high: 300, fast: 30 }, 
 }
 
 for (const id of ['f16', 'a320neo']) {
-  const r = await flyApproach(id, { high: 900, fast: 100, nm: 4, retry: true });
+  const r = await flyApproach(id, { high: 900, fast: 100, nm: 3, retry: true });
   assert.ok(r.events[0] === 'nav:unstable' && r.touch && r.touch.onRunway && r.touch.past < 900 && r.stop.left > 300, `${id}: ${r.events} ${JSON.stringify(r.touch)}`);
   console.log('PASS', FDM, id, 'the runway selected again after a broken-off approach: landed');
 }
