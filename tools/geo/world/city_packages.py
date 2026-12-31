@@ -19,6 +19,8 @@ import time
 from pmtiles.tile import (Compression, TileType, deserialize_directory,
                           deserialize_header, find_tile, zxy_to_tileid)
 
+from resident import resident
+
 ROOT = Path(__file__).resolve().parents[3]
 N = 1 << 14
 PAGE = 4_000_000
@@ -219,16 +221,29 @@ def coalesce(wanted, pointers, gap=48000):
 
 
 def build(args):
-    out = args.output
+    out = args.output.resolve()
+    cache = (args.cache or out).resolve()
+    # samefile also sees links and, on macOS, a different letter case.
+    def same(a, b):
+        return a.exists() and b.exists() and a.samefile(b)
+    if args.archive and not (args.archive/'map').is_dir():
+        raise ValueError('--archive has no map folder')
+    # Neither the output nor the cache goes into the archive. The base can be a link: both of its folders count.
+    inside = args.archive and any(same(p, args.archive) for d in (out, cache) for p in (d, *d.parents))
+    if inside or same(out, args.base.parent) or same(out, args.base.resolve().parent):
+        raise ValueError('Choose an output and a cache folder outside the archive and the base folder')
+    source = args.base.read_bytes()
+    existing = json.loads(source)
+    if args.archive is None and any(k in existing for k in ('survey52', 'planet53')):
+        raise ValueError('This base has nested indexes. Pass --archive')
     out.mkdir(exist_ok=True, parents=True)
-    existing = json.loads(args.base.read_bytes())
     places = json.loads(args.plan.read_bytes())
     if args.limit < 0:
         raise ValueError('Negative byte limit')
     read = archive_read(args.source)
     stamp = hashlib.sha256((args.source if re.fullmatch(r'\d{8}_\d{6}_pt', args.source)
                            else str(Path(args.source).resolve())+str(Path(args.source).stat().st_mtime_ns)).encode()).hexdigest()[:16]
-    cache = (args.cache or out) / ('cache-'+stamp)
+    cache = cache / ('cache-'+stamp)
     cache.mkdir(exist_ok=True, parents=True)
     if args.cached:
         def read(start, n):
@@ -239,6 +254,9 @@ def build(args):
     header, prefix = directory(read, cache)
     exclude = native_bounds()
     wanted = requests_for(places, existing, exclude)
+    asked = set(requests_for(places, {}, exclude).values())
+    served = resident(existing, args.archive, wanted) | (asked & existing.keys())
+    wanted = {t: k for t, k in wanted.items() if k not in served}
     pointers = offsets(header, prefix, wanted)
     groups = coalesce(wanted, pointers)
     selected, targets, read_size = [], set(), 0
@@ -302,14 +320,31 @@ def build(args):
     flush()
     dump(out/'pages.json', pages)
     print('packed', len(pages), sum(v[2] for v in pages.values()), flush=True)
-    report = []
+    if set(pages) & served:
+        raise ValueError('A page is already in the archive')
+    dump(out/'map.json', {**existing, **pages})
+    report, areas = [], {}
     for p in places:
         keys = set(requests_for([p], {}, exclude).values())
-        report.append({**p, 'wanted': len(keys), 'already': len(keys & existing.keys()),
+        report.append({**p, 'wanted': len(keys), 'already': len(keys & served),
                        'added': len(keys & pages.keys())})
+        areas.setdefault(p.get('name', ''), set()).update(keys)
+    found = {wanted[t] for t in pointers}
+    chosen = {wanted[t] for t in targets}
+    # "empty" pages exist in the source without a layer the game draws.
+    # "skipped" pages exceeded --limit or are absent from an offline cache.
+    downloaded = {wanted[t] for t in targets if (cache/(str(t)+'.gz')).exists()}
+    summary = {name: {'tiles': len(keys), 'already': len(keys & served), 'added': len(keys & pages.keys()),
+                      'absent': len((keys & set(wanted.values()))-found),
+                      'empty': len((keys & downloaded)-pages.keys()),
+                      'skipped': len(keys & (found-(chosen & downloaded)))}
+               for name, keys in areas.items()}
+    for name, row in summary.items():
+        if len(summary) <= 60:
+            print(name, row, flush=True)
     dump(out/'coverage.json', {'credit': CREDIT, 'source': args.source,
-                               'base': hashlib.sha256(args.base.read_bytes()).hexdigest(),
-                               'regions': report})
+                               'base': hashlib.sha256(source).hexdigest(),
+                               'areas': summary, 'regions': report})
 
 
 if __name__ == '__main__':
@@ -318,6 +353,8 @@ if __name__ == '__main__':
     parser.add_argument('base', type=Path, help='Base map.json')
     parser.add_argument('plan', type=Path, help='JSON list of {lat,lon,radius}, in priority order')
     parser.add_argument('output', type=Path)
+    parser.add_argument('--archive', type=Path,
+                        help='Folder with map/, needed when the base has survey52 or planet53. Read only')
     parser.add_argument('--workers', type=int, choices=range(1, 5), default=3, help='Archive connections')
     parser.add_argument('--cache', type=Path, help='Share a directory with earlier builds')
     parser.add_argument('--limit', type=int, default=300_000_000, help='Maximum payload archive bytes, excluding directory')
