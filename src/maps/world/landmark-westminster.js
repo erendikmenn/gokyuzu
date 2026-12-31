@@ -7,6 +7,8 @@ const stone=0xd3b684, pale=0xe2cb9e, dim=0xb3966a, deep=0x8d7550;
 const slate=0x747b80, iron=0x8a8f8f, glass=0x3b4148, black=0x24231f, gold=0xd9a83a;
 
 const lit=(m,i,j)=>m.night&&(i*5+j*7)%13<4?glow(0xffd391):glass;
+// One pane stands for two bays and all their storeys: some are half bright.
+const far=(m,i,n)=>m.night&&(i*5+n)%5<3?glow(0x70603f):glass;
 
 // Outward wall frame from its left end to its right end, seen from outside.
 function facade(a,b) {
@@ -35,7 +37,7 @@ function bays(m,a,b,n,h,rows) {
     const k=Math.ceil(n/2), wide=length/k;
     for(let i=0;i<k;i++) {
       const u=(i+.5)*wide-length/2;
-      panel(m,p,u,2,wide*.4,h-4,.16,glass);
+      panel(m,p,u,2,wide*.4,h-4,.16,far(m,i,n));
       pinnacle(m,p,u-wide/2,h,1.5,4.4,.5);
     }
     panel(m,p,0,h*.52,length,1.5,.24,stone);
@@ -65,7 +67,7 @@ function bays(m,a,b,n,h,rows) {
 function panes(m,a,b,n,rows) {
   const {p,length}=facade(a,b), k=m.detail?n:Math.ceil(n/2), step=length/k;
   for(let i=0;i<k;i++)rows.forEach(([y,h],j)=>{
-    if(m.detail||!j)panel(m,p,(i+.5)*step-length/2,y,step*.46,m.detail?h:rows.at(-1)[0]+rows.at(-1)[1]-y,.12,m.detail?lit(m,i,j):glass);
+    if(m.detail||!j)panel(m,p,(i+.5)*step-length/2,y,step*.46,m.detail?h:rows.at(-1)[0]+rows.at(-1)[1]-y,.12,m.detail?lit(m,i,j):far(m,i,n));
   });
 }
 
@@ -94,7 +96,7 @@ function pavilion(m,x,z,w,d,h,tip,faces) {
   for(const s of sides)for(const t of sides)turret(m,x+s*(w/2-.1),z+t*(d/2-.1),1.15,detail?-8:h-6,h+3.2,tip);
   for(const [nx,nz] of faces) {
     const p=wall(x+nx*w/2,z+nz*d/2,nx,nz), wide=(nx?d:w)-4;
-    if(!detail){panel(m,p,0,3,wide*.62,h-6,.14,glass);continue;}
+    if(!detail){panel(m,p,0,3,wide*.62,h-6,.14,far(m,1,Math.round(x+z)));continue;}
     [[2,4.2],[8,4.6],[14.4,4.6],[21,3.8],[h-7,3.6]].forEach(([y,t],j)=>{
       panel(m,p,0,y,wide,t,.14,lit(m,Math.round(x+z)+90,j));
       for(const k of [-.3,-.1,.1,.3])panel(m,p,k*wide,y,.24,t,.26,pale);
