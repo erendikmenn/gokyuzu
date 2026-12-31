@@ -93,13 +93,13 @@ class CityPackages(unittest.TestCase):
             with patch.object(cp, 'archive_read', return_value=None):
                 cp.build(args)
             self.assertEqual(pages.read_bytes(), initial)
+            args.limit=0
+            cp.build(args)
+            self.assertEqual(json.loads(pages.read_bytes()), {})
             # The base folder itself is never an output, whatever the base is called.
             args.output = p
             with self.assertRaisesRegex(ValueError, 'Choose an output folder'):
                 cp.build(args)
-            args.limit=0
-            cp.build(args)
-            self.assertEqual(json.loads(pages.read_bytes()), {})
 
 
 if __name__ == '__main__':
