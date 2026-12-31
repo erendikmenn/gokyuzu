@@ -169,8 +169,12 @@ assert.equal(await visit(late, EN), 'en', 'a slow answer does not hold the page 
 await new Promise((r) => setTimeout(r, 40));
 assert.equal(await visit(late, EN), 'tr', 'and is there for the next page');
 store.clear();
+const seen = [];
+globalThis.location = { href: 'https://example.org/?map=ist&lang=tr#x', reload: () => seen.push('reload') };
+globalThis.history = { state: null, replaceState: (a, b, u) => { location.href = String(u); seen.push(String(u)); } };
 chooseLanguage('xx'); assert.equal(store.size, 0);
 chooseLanguage('en'); asked.length = 0;
+assert.deepEqual(seen, ['https://example.org/?map=ist#x'], 'the choice clears ?lang= from the address, for F5 too');
 assert.equal(await visit(from('TR'), TR), 'en', 'the choice of the settings wins');
 assert.equal(asked.length, 0, 'and nothing is asked');
 assert.deepEqual([await visit(from('TR'), TR, '?lang=tr'), await visit(from('TR'), TR, '?mission=x')], ['tr', 'tr'], 'the address wins over the choice, also on the next pages of this visit');
@@ -181,11 +185,9 @@ assert.equal(await visit(from('TR'), TR), 'en', 'a choice made during such a vis
 assert.equal(store.get('gokyuzu.lang'), 'en');
 globalThis.sessionStorage = globalThis.localStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
 assert.deepEqual([await visit(from('TR'), EN), await visit(from('DE'), TR)], ['tr', 'en'], 'without storage: by country');
-const seen = [];
-globalThis.location = { href: 'https://example.org/?map=ist&lang=tr#x', reload: () => seen.push('reload') };
-globalThis.history = { replaceState: (a, b, u) => seen.push(String(u)) };
+seen.length = 0; location.href = 'https://example.org/?map=ist&lang=tr#x';
 reloadPage();
 assert.deepEqual(seen, ['https://example.org/?map=ist#x', 'reload']);
 seen.length = 0; chooseLanguage('tr'); reloadPage();
-assert.deepEqual(seen, ['reload'], 'a choice that cannot be stored stays in the address');
+assert.deepEqual(seen, ['https://example.org/?map=ist&lang=tr#x', 'reload'], 'a choice that cannot be stored stays in the address');
 console.log('PASS  Türkiye opens in Turkish, elsewhere in English; the player’s choice stays');

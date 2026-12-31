@@ -39,17 +39,23 @@ export async function pickLanguage({ search = location.search, fetcher = (...a) 
   if (seen) return seen;
   return await Promise.race([answer, new Promise((r) => { setTimeout(r, wait, null); })]) || browserLanguage(nav);
 }
+let picked = null;      // a choice that could not be stored
+/** A ?lang= in the address would win over the choice on the next load, so it goes (or carries a choice that could not be stored). */
+function clearAddress() {
+  const u = new URL(location.href);
+  if (picked) u.searchParams.set('lang', picked); else u.searchParams.delete('lang');
+  if (u.href !== location.href) history.replaceState(history.state, '', u);
+}
 /** The player's own choice (settings), kept for every later visit. */
 export function chooseLanguage(l) {
   if (!valid(l)) return;
   visit(null);
   picked = write(CHOICE, l) ? null : l;
+  clearAddress();
 }
-let picked = null;      // a choice that could not be stored
-/** Loads the page again in the chosen language; a ?lang= in its address would win over the choice, so it goes (or carries the choice). */
+/** Loads the page again in the chosen language. */
 export function reloadPage() {
-  const u = new URL(location.href);
-  if (picked) u.searchParams.set('lang', picked); else u.searchParams.delete('lang');
-  if (u.href !== location.href) history.replaceState(null, '', u);
+  visit(null);
+  clearAddress();
   location.reload();
 }
