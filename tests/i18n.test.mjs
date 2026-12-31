@@ -18,24 +18,25 @@ const plainText = (raw) => raw.replace(/\\(u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})
 const BEFORE_REGEX = /(^|[(,=:[!&|?{};+\-*%~^<>\n]|\breturn|\btypeof|\bcase)$/;
 /** Reads code (without comments) from s[i] to its end, or to the } that closes a template's value; say(kind, text, end) for each string. */
 function readCode(s, i, say) {
+  const more = () => { if (i >= s.length) throw new Error('the reader of this test lost its way: a "/" it took for a regular expression?'); return true; };
   for (let deep = 0; i < s.length; i++) {
     const c = s[i];
     if (c === '"' || c === "'") {
       const from = i;
-      for (i++; s[i] !== c; i++) if (s[i] === '\\') i++;
+      for (i++; more() && s[i] !== c; i++) if (s[i] === '\\') i++;
       say(s.slice(from - 3, from) === '$t(' ? 'text' : 'string', plainText(s.slice(from + 1, i)), i + 1);
     } else if (c === '`') {
       const mine = s.slice(i - 2, i) === '$t', given = s.slice(i - 3, i) === '$t(';      // (a text with a line break comes out like this)
       let key = '', n = 0;
-      for (i++; s[i] !== '`'; i++) {
+      for (i++; more() && s[i] !== '`'; i++) {
         if (s[i] === '\\') { key += s[i] + s[++i]; continue; }
         if (s[i] !== '$' || s[i + 1] !== '{') { key += s[i]; continue; }
         key += `$${n++}`;
         i = readCode(s, i + 2, say);
       }
       say(mine ? 'template' : given && !n ? 'text' : 'string', plainText(key), i + 1);
-    } else if (c === '/' && BEFORE_REGEX.test(s.slice(Math.max(0, i - 8), i).trimEnd())) {
-      for (let set = false; ;) {
+    } else if (c === '/' && !/(\+\+|--)$/.test(s.slice(i - 2, i)) && BEFORE_REGEX.test(s.slice(Math.max(0, i - 8), i).trimEnd())) {
+      for (let set = false; more();) {
         const r = s[++i];
         if (r === '\\') i++;
         else if (r === '[') set = true;
@@ -53,7 +54,7 @@ for (const f of files) {
   if (!/\$t|[çğışöüÇĞİŞÖÜ]/.test(source)) continue;
   const { code } = await transform(source, { charset: 'utf8', legalComments: 'none', minifyWhitespace: true });      // (without the comments)
   let calls = 0;
-  readCode(code, 0, (kind, text, end) => {
+  const hear = (kind, text, end) => {
     if (kind === 'string') { unwrapped.push([f, text]); return; }
     if (kind === 'text') {
       calls++;
@@ -61,7 +62,8 @@ for (const f of files) {
       if (context) text += `|${context[1]}`;
     }
     if (!used.has(text)) used.set(text, f);
-  });
+  };
+  try { readCode(code, 0, hear); } catch (e) { throw new Error(`${f}: ${e.message}`); }
   if (calls !== (code.match(/(?<![\w$])\$t\(/g) || []).length) unreadable.push(f);
 }
 assert.deepEqual(unreadable, [], '$t() takes a text written there, not a variable: use tr() for a text that comes from somewhere else');
@@ -106,6 +108,23 @@ assert.deepEqual(plain, [], 'Turkish that an English visitor would see: wrap it 
 assert.deepEqual(unwrapped.filter(([, text]) => /^[+-]?\d+,\d+ ?(m|km|ft|kg|t|G|kN|kt)$/.test(text)).map(([f, text]) => `${f}: ${text}`), [], 'a decimal comma that an English visitor would see');
 const news = JSON.parse(readFileSync(new URL('../src/data/changelog.json', import.meta.url), 'utf8')).entries;
 for (const e of news) assert.ok(e.en && e.en.title && e.en.items.length === e.items.length && ![e.en.title, ...e.en.items].some((s) => /[ğşıİ]/.test(s)), `the news of ${e.id} in English: src/data/changelog.json`);
+// The world's landmarks: a Turkish name without a Turkish letter (Kolezyum) looks like any other, so each name without $t() is listed.
+const OWN = new Set(['Golden Gate', 'San Francisco', 'Oakland', 'One World Trade Center', 'Empire State Building', 'Chrysler Building', 'U.S. Bank Tower', 'Wilshire Grand Center', 'Crypto.com Arena',
+  'Big Ben', 'Notre-Dame de Paris', 'Catedral da Sé', 'MASP', 'Edifício Copan', 'Altino Arantes', 'Edifício Itália', 'Edifício Martinelli', 'London Eye', 'The Shard', 'The Gherkin', 'Burj Khalifa',
+  'Burj Al Arab', 'Dubai Frame', 'Tokyo Skytree', 'Zōjō-ji', 'Anıtkabir', 'Atakule', 'Konak Pier', 'Folkart Towers', 'Yivli Minare', 'Paris', 'Seine', 'Manhattan', 'Hudson', 'Empty local chart']);
+assert.deepEqual(unwrapped.filter(([f, text]) => f === 'maps/world/game-chart.js' && /^\p{Lu}[\p{L}\d.’' -]{2,}$/u.test(text) && !OWN.has(text)).map(([, text]) => text), [], 'names of src/maps/world/game-chart.js: in $t(), or in this list when English says the same');
+// What the flight models say about a crash
+const reasons = new Set(), VERB = /(çarptı|düştü|kırıldı|çöktü|vurdu|inildi|çakıldı|döndü|devrilme\)|hata)$/;
+for (const f of files.filter((x) => /^flight\//.test(x) || /^aircraft\//.test(x))) {
+  const source = readFileSync(new URL(f, SRC), 'utf8');
+  for (const [, , text] of source.matchAll(/(['"])((?:(?!\1)[^\\\n])+)\1/g)) if (VERB.test(text) && /^\p{Lu}/u.test(text)) reasons.add(text);
+  for (const [, args] of source.matchAll(/_crash\(([^;]*?)\);/g)) for (const [, text] of args.matchAll(/'([^']{9,})'/g)) if (text !== 'obstacle') reasons.add(text);
+}
+assert.ok(reasons.size > 20, `${reasons.size} crash reasons found`);
+setEnglish(en);
+assert.deepEqual([...reasons].filter((r) => crashText(r) === r || LETTERS.test(crashText(r))), [], 'crash reasons without English: src/i18n/en-names.js');
+// The first script loads nothing that keeps texts in its constants
+assert.deepEqual([...readFileSync(new URL('app/start.js', SRC), 'utf8').matchAll(/^import .*?'([^']+)';/gm)].map((m) => m[1]), ['../core/old-browsers.js', '../core/load-code.js', '../i18n/index.js', '../i18n/language.js']);
 console.log('PASS  no Turkish text is left outside $t(), the news are in both languages');
 
 // ---- the two functions

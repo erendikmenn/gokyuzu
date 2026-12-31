@@ -106,7 +106,8 @@ Third-party material is only accepted with a licence that allows this, and it mu
   ö, ş, ü, and â / î where standard, as in "rüzgâr", "resmî"), inside `$t()`: `$t('Kalkış')`, or a whole sentence
   `` $t`Pist ${ident} açık` ``. Add its English to `src/i18n/en.js` under the same key (`'Pist $0 açık'`). Names that are
   data are translated where they are shown, with `tr(name)` (`src/i18n/en-names.js`). The head of `src/i18n/index.js`
-  has the rules; `node tests/i18n.test.mjs` names what is missing. Not sure of one language? Say so in the pull request.
+  has the rules; `node tests/i18n.test.mjs` names missing entries and Turkish left outside `$t()`,
+  which it knows by its letters: a word such as "Kolezyum" is yours to notice. Not sure of one language? Say so in the pull request.
   Code, comments, commit messages and docs are in English.
 - **Commits:** one topic per commit, a subject that says what changed where (see `git log`), signed off.
 - **Generated files stay out of git:** `assets/`, `dist/`, `renders/`, downloaded raw data and caches (see

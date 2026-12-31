@@ -636,7 +636,7 @@ and cheap (instanced, no new heavy assets). Everything must stay optimized: no p
   Free flight can enable random failures (setting `failures: 'off'|'rare'|'realistic'`, default off).
 - **Landing score**: every touchdown emits `flight.on('touchdown', info)` (existing) and the missions/landing module computes
   a score card: vertical speed (ft/min), centreline offset (m), touchdown distance from the threshold (m), bank/crab, bounce,
-  runway yes/no → 0–3 stars and a Turkish rating. Telemetry: `land` gains `fpm`, `cl`, `tdz`, `st` (stars).
+  runway yes/no → 0–3 stars and a rating in words. Telemetry: `land` gains `fpm`, `cl`, `tdz`, `st` (stars).
 - **Missions**: `src/missions/**` defines missions as data + small objective functions (reach point, pass gate/ring, land on
   runway X with ≥ N stars, hover over pad, survive failure …) evaluated from the flight state; start via the menu tab
   "Görevler" or `?mission=<id>` (`&daily=YYYYMMDD` for the daily mission). Progress (stars, best scores) in localStorage.
