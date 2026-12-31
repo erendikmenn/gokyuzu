@@ -31,7 +31,21 @@ assert.equal(heightTags(elsewhere,heightSurvey(6066,9295)?.get(3772038431)),else
 assert.equal(heightTags({render_height:901},heightSurvey(9687,6209).get(2557566667)).render_height,18);
 assert.equal(heightTags({render_height:1582},heightSurvey(11506,7301).get(3324617561)).render_height,12);
 assert.ok(dimensions(heightTags({render_height:633},heightSurvey(13477,6206).get(173465787)),422,173465787,'').height<13);
+assert.ok(dimensions(heightTags({render_height:400},heightSurvey(10197,6417).get(1401989444)),235,1401989444,'').height<13,'28 is the house number of this office, not its storeys');
+const arch={render_height:134,render_min_height:0};
+assert.equal(heightTags(arch,heightSurvey(8179,5444)?.get(2579934138)),arch,'the arch of Wembley is 134 m high. The 60 m belong to the roof');
 assert.equal(dimensions({render_height:710},148,0,'').height,710,'do not cap real towers');
+{
+  // A second row for one plan would replace the first without notice.
+  const text=fs.readFileSync(new URL('../src/maps/world/city-height-survey.js',import.meta.url),'utf8');
+  const rows=[...text.matchAll(/^  (\[\d.*\]),$/gm)].map(m=>JSON.parse(m[1]));
+  assert.ok(rows.length>500);
+  assert.equal(new Set(rows.map(r=>r.slice(0,3).join())).size,rows.length);
+  for(const [x,y,key,raw,,metres,storeys] of rows) {
+    assert.ok(!(metres&&storeys)&&(metres||3*storeys)!==raw,'row '+[x,y,key]);
+    assert.equal(heightSurvey(x,y).get(key).raw,raw);
+  }
+}
 const badPart=heightTags({render_height:2240,render_min_height:27},heightSurvey(10902,6417).get(3452160639));
 const estimate=dimensions(badPart,1087,3452160639,'');
 assert.ok(estimate.height>27&&estimate.height<40&&estimate.base===27);
