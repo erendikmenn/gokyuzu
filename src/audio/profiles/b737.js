@@ -15,7 +15,7 @@ export default {
   interior: { lp: 750, q: 0.5, engineDb: 1 },
   exteriorDb: -2.5,
   layers: [
-    ...narrowbodyEngineLayers('b737', { intDb: -12, fanDb: -1, cabinDb: 7, buzzDb: -2 }),
+    ...narrowbodyEngineLayers('b737', { intDb: -15, fanDb: -1, cabinDb: 7, buzzDb: -2 }),
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -19, windLp: 1000, windLpSlope: 20, flapMotor: 'flap_boeing',
       flapMotorDb: -12, flapMotorExtDb: -7, avionicsDb: -14, transonicBuffet: 0.3, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -13, rollDb: -12,
       gearDragDb: -4, buffetDb: -3 }),

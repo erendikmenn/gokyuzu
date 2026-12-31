@@ -99,7 +99,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // speaks on a mission's radio
   const hush = { alerts: 1, info: true, clicks: 1, crash: true, bed: 1, layers: {} };
   let alertPrefs = { ...DEFAULT_ALERT_PREFS };                // settings.alerts (voice filter, alert tones on / off)
-  const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
+  const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|ip$|hp$|cabin|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
   const ENGINE_SHOT = /^(abLightoff|abOut|reverser|engineOut|engineLight)$/;
   // At most one pending or audible cue per mechanism. Related parts (main
   // wheels, nose wheel) still have separate sounds when they make contact.
@@ -351,6 +351,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // Delivery format: AAC/M4A (≈8× smaller; decodeAudioData in Safari/Chrome/Firefox trims the encoder priming) when
   // the browser can play it and the manifest lists it, else the WAV master. Loops are encoded with 0.1 s of
   // wrap-around guard material and played through loopStart/loopEnd, which keeps them gapless.
+  const packOnly = new Set(); // a loop of the code that cannot be had or decoded: the asset pack's file of the same name plays
   const wavOnly = new Set(); // a refused AAC stays on WAV even if that download needs another attempt
   let m4aOK = null;
   function canM4A() {
@@ -432,10 +433,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   async function loadBuffer(rel, job) {
     if (VOICES[rel]) return fetchDecode(`${VOICE_BASE}${rel}.mp3?v=${VOICES[rel].h}`, job);
     const own = LOOPS[rel];
-    if (own && canM4A()) {
-      const buf = await fetchDecode(`${LOOP_BASE}${rel}.m4a?v=${own.h}`, job);
-      if (own.loopDur) buf.__loop = { start: own.loopStart, dur: own.loopDur };
-      return buf;
+    if (own && canM4A() && !packOnly.has(rel)) {
+      try {
+        const buf = await fetchDecode(`${LOOP_BASE}${rel}.m4a?v=${own.h}`, job);
+        if (own.loopDur) buf.__loop = { start: own.loopStart, dur: own.loopDur };
+        return buf;
+      } catch (e) {
+        if (job.controller.signal.aborted || e?.name === 'AbortError' || isNetworkError(e)) throw e;
+        packOnly.add(rel);
+      }
     }
     const m = (await loadManifest())[rel];
     // The publish build writes a separate content hash for each format.
@@ -513,7 +519,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   function normFor(rel, loop) {
-    const m = (canM4A() && LOOPS[rel]) || (manifest && manifest[rel]);
+    const m = (canM4A() && !packOnly.has(rel) && LOOPS[rel]) || (manifest && manifest[rel]);
     if (!m || !loop || typeof m.lufs !== 'number') return 1;
     return db(clamp(TARGET_LUFS - m.lufs, -6, 6));
   }
@@ -847,7 +853,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     s.buffet = clamp(num(vis?.buffet));
     if (I.visT !== I.stabT) {          // (the visual state is read some 30 times a second, not with every frame)
       const stab = num(vis?.stabilator), passed = I.visT - I.stabT;
-      I.stabRuns = passed < 0.5 && Math.abs(stab - I.stab) > 0.004 * passed ? 1 : 0;
+      I.stabRuns = passed < 0.5 && Math.abs(stab - I.stab) > 0.02 * passed ? 1 : 0;      // rad/s: in rough air its schedule trembles, the actuator does not follow that
       I.stab = stab;
       I.stabT = I.visT;
     }
@@ -1333,6 +1339,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     return io;
   }
 
+  function looping(I) {
+    for (const id in I.sysLoops) if (I.sysLoops[id].on) return true;
+    return false;
+  }
+
   function resetSystems(I, now) {
     for (const sys of I.systems) { try { sys.reset(); } catch { /* */ } }
     I.graceUntil = now + 1.5;                      // smoothed readouts settle after a (re)spawn
@@ -1643,6 +1654,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       vC.copy(vCam).sub(em.world);
       const d = Math.max(0.5, vC.length());
       em.d = d;
+      // the angle under which the sound leaves now: the gains that follow it (aft, dir, ahead, abeam) sit before the delay line, which
+      // brings them to the listener together with that sound. The retarded angle here would delay them twice
+      em.cos = vC.dot(vFwd) / d;
       // atmospheric turbulence: at a distance the high frequencies 'swish' (random scintillation of the absorption);
       // only a little: at eight times this depth every aircraft that flew away went wah-wah
       if (now >= em.turbNext) { em.turbTarget = Math.random() * 2 - 1; em.turbNext = now + 0.15 + Math.random() * 0.45; }
@@ -1651,9 +1665,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       const tau = solveTau(I, em.tau, now, vA, mach);
       histAt(I, now - tau, vC);
       em.retarded.copy(vC).add(vA);
-      // the angle under which the sound that arrives now left the aircraft: at Mach 0.6 it has long passed when its approach is heard
-      vC.copy(vCam).sub(em.retarded);
-      em.cos = vC.dot(vFwd) / Math.max(0.5, vC.length());
       // jet mixing noise is darkest near the jet axis (large-scale structures), brighter to the side/front; the shock fronts
       // of a fighter's full power and burner keep their edge there (crackle)
       if (em.def.aftDb) {
@@ -1740,8 +1751,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       }
     } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
-    // a fighter's headset: engine and wind make room for a voice, 4 dB, quickly there and slowly back
-    const room = (I.voice || ctx.currentTime < I.holdUntil) && s.cockpit && I.profile.category === 'fighter' ? 0.63 : 1;
+    // engine and wind make room in the cockpit, 4 dB, quickly there and slowly back: in a fighter (the pilot wears a headset) for a voice,
+    // in an airliner for a voice and for a horn, clacker, shaker or chime that goes on
+    const jet = I.profile.category === 'fighter', talk = I.voice || ctx.currentTime < I.holdUntil;
+    const room = s.cockpit && (jet ? talk : I.profile.category === 'airliner' && (talk || looping(I))) ? 0.63 : 1;
     I.room += (room - I.room) * (1 - Math.exp(-dt / (room < I.room ? 0.06 : 0.35)));
     for (const L of I.layers) {
       const def = L.def;

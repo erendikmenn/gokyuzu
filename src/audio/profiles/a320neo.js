@@ -59,7 +59,7 @@ export default {
   exteriorDb: -2.5,
   layers: [
     // LEAP-1A: 18 broad composite blades, a quiet, wide rush; the buzz-saw only close to take-off thrust
-    ...narrowbodyEngineLayers('a320neo', { intDb: -7, fanDb: 0.5, cabinDb: 2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
+    ...narrowbodyEngineLayers('a320neo', { intDb: -10, fanDb: 0.5, cabinDb: 2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -12, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
       flapMotorDb: -13, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
       gearDragDb: -3, buffetDb: -4, gearNoise }),

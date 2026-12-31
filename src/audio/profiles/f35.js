@@ -13,7 +13,7 @@ export default {
   interior: { lp: 1250, q: 0.5, engineDb: 1, canopyOpenDb: 10 },
   exteriorDb: 3.5,
   layers: [
-    ...fighterEngineLayers('f35', { intDb: -1, fanIdle: 0.42, cabinDb: -8, whineIdleDb: -19, whineMilDb: 2, coreIdleDb: -8, roarIdleDb: -5, abeamDb: 3, inlet: { front: 0.6, side: 0.55, rear: 0.5 }, cabin: 'f22', ecsRate: 0.93, abDb: 7, milDb: -0.5,
+    ...fighterEngineLayers('f35', { intDb: -1, fanIdle: 0.42, idleDb: -4, cabinDb: -8, whineIdleDb: -19, whineMilDb: 2, coreIdleDb: -8, roarIdleDb: -5, abeamDb: 3, inlet: { front: 0.6, side: 0.55, rear: 0.5 }, cabin: 'f22', ecsRate: 0.93, abDb: 7, milDb: -0.5,
       whineDb: -1, whineIntDb: -11, rumbleIntDb: -28, abIntDb: -12, ecsDb: -8 }),
     ...airframeLayers({ windExtDb: -12, cockpitWind: 'wind_canopy', windIntDb: -18, windLp: 4200, windLpSlope: 23, flapMotor: 'flap_fighter',
       flapMotorDb: -21, gearMotorRate: 1, refuel: true, canopy: { rate: 0.66, intDb: -17 }, transonicBuffet: 0.4, gBuffet: 0.45, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),

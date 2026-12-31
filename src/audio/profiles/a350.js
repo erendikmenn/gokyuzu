@@ -7,12 +7,12 @@ import { egpws, fwcA320 } from '../alertlogic.js';
 
 const shaft = (id, idle, level) => ({
   id, file: 'a350/' + id, emitter: 'eng', perEngine: true, dir: { front: .85, side: 1, rear: .6 },
-  ext: db(level), int: db(level - 20.5),
+  ext: db(level), int: db(level - 23.5),
   gain: (s, e) => e.on * (.12 + .88 * e.lit) * linDb(e.pow, 0, 1, -1, -8),
   rate: (s, e) => clamp((idle + (1 - idle) * e.pow) * Math.min(1, e.n1s / .22), .12, 1.08),
 });
 const fanBank = airlinerEngineLayers('a350', {
-  intDb: -2.5, fanDb: -2, fanIntDb: -22, jetIntDb: -13, revDb: -1, buzzDb: -5, buzzFrom: [.78, .96],
+  intDb: -5.5, fanDb: -2, fanIntDb: -22, jetIntDb: -13, revDb: -1, buzzDb: -5, buzzFrom: [.78, .96],
 });
 // Keep the 25% fan reference locked to the other two through their whole overlap.
 for (const l of fanBank) if (l.id === 'fan_lo') l.rate = (s, e) => clamp(e.n1s / .25, .3, 2.32);
