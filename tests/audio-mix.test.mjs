@@ -38,7 +38,13 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   const out = cabin(); f.warnings = { stall: true };
   for (let i = 0; i < 20; i++) tick(a, f, 'exterior');
   assert.equal(cabin(), out, 'outside nothing gives way');
-  a.setVolumes({ voice: 0 });
+  f.warnings = {}; for (let i = 0; i < 160; i++) tick(a, f);
+  a.play('apDisconnect'); await wait(5);
+  for (let i = 0; i < 12; i++) tick(a, f);
+  assert.ok(a.debug().apd && cabin() < 0.7 * quiet, 'room for the autopilot warning too');
+  for (let i = 0; i < 160; i++) tick(a, f);
+  assert.ok(!a.debug().apd && Math.abs(cabin() / quiet - 1) < 0.03, `back after it: ${cabin()} of ${quiet}`);
+  f.warnings = { stall: true }; a.setVolumes({ voice: 0 });
   for (let i = 0; i < 80; i++) tick(a, f);
   assert.ok(Math.abs(cabin() / quiet - 1) < 0.03, 'nor for a warning turned down to nothing');
 }

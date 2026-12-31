@@ -1,0 +1,51 @@
+// The sonic boom (src/audio/index.js) with the game's own cameras (src/ui/camera.js): once for a jet that passes a camera that stands, once for one that
+// breaks Mach 1 in a view that rides along, and never because the camera was changed, turned or came out of the cockpit.
+import assert from 'node:assert/strict';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { ctx, flight, listen, sources, wait } from './small-audio.mjs';
+const { createCameraRig } = await import('../src/ui/camera.js');
+
+const spec = (await import('../src/aircraft/f16/spec.js')).default, SOUND = 340;
+const world = { getGroundHeight: () => 0, getObstacleHeight: () => -Infinity, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } };
+const dom = { clientWidth: 1600, clientHeight: 900, parentElement: { appendChild() {}, addEventListener() {} }, addEventListener() {}, setPointerCapture() {}, releasePointerCapture() {} };
+
+/** A flight at 1500 m, `hz` pictures a second. fly(s, mach or (t) => mach, eye): eye(position) places the camera by hand, otherwise the view does. */
+async function scene(hz, z = 0) {
+  const a = await listen('f16'), camera = new PerspectiveCamera(58, 16 / 9, 0.5, 2e5), cam = createCameraRig(camera, dom, world), from = sources.length, dt = 1 / hz;
+  await wait(30);      // (the boom's file is there)
+  const f = flight(spec, { engines: [{ n1: 1 }], agl: 1500, altitude: 1500, position: new Vector3(0, 1500, z), velocity: new Vector3() });
+  cam.setAircraft({ object: null, bounds: { length: 15, span: 10, height: 4.9, radius: 7.5 }, eye: { pilot: new Vector3(0, 1, -5) } }, { id: 'f16', spec });
+  const fly = async (s, mach, eye) => {
+    for (let i = 0; i < s * hz; i++) {
+      const m = typeof mach === 'function' ? mach(i * dt) : mach, v = m * SOUND;
+      f.mach = m; f.airspeed = v; f.velocity.set(0, 0, -v); f.position.z -= v * dt;
+      if (eye) camera.position.copy(eye(f.position)); else cam.update(dt, f);
+      camera.updateMatrixWorld(); ctx.currentTime += dt; a.update(dt, f, { view: cam.view, camera, world });
+      if (i % 5 === 0) await new Promise(setImmediate);
+    }
+    await wait(2);
+  };
+  return { cam, fly, booms: () => sources.slice(from).filter((x) => /sonic_boom/.test(x.buffer?.file || '')).length };
+}
+const none = async (what, hz, mach, run) => { const s = await scene(hz); await run(s, mach); assert.equal(s.booms(), 0, `${what}, Mach ${mach}, ${hz} pictures a second`); };
+
+for (const hz of [20, 30, 60]) {
+  const stands = () => new Vector3(300, 1400, 0);
+  for (const mach of [1.05, 1.3, 2]) { const s = await scene(hz, 3000); s.cam.setMode('chase'); await s.fly(16, mach, stands); assert.equal(s.booms(), 1, `a jet passes at Mach ${mach}, ${hz} pictures a second`); }
+  { const s = await scene(hz, 4000); s.cam.setMode('chase'); await s.fly(16, (t) => Math.min(1.3, 0.9 + t * 0.05), stands); assert.equal(s.booms(), 1, 'one that breaks Mach 1 on the way to the camera'); }
+  { const s = await scene(hz, -500); s.cam.setMode('chase'); await s.fly(8, (t) => 0.9 + t * 0.05, stands); assert.equal(s.booms(), 0, 'one that breaks it going away'); }
+  for (const mach of [1.02, 1.05, 1.12, 1.2, 1.3, 1.6, 2]) {
+    for (const [from, to] of [['wing', 'orbit'], ['wing', 'chase'], ['cockpit', 'chase'], ['cockpit', 'wing'], ['birdseye', 'chase']]) await none(`${from} to ${to}`, hz, mach, async (s) => { s.cam.setMode(from); await s.fly(1.5, mach); s.cam.setMode(to); await s.fly(1.5, mach); });
+    await none('a look back', hz, mach, async (s) => { s.cam.setMode('chase'); await s.fly(1, mach); s.cam.lookBack(true); await s.fly(2, mach); s.cam.lookBack(false); await s.fly(2, mach); });
+  }
+  await none('slower in the cockpit, then outside', hz, 1.3, async (s, m) => { s.cam.setMode('cockpit'); await s.fly(3, m); await s.fly(3, 0.9); s.cam.setMode('chase'); await s.fly(2, 0.9); });
+  await none('slower beside the wing', hz, 1.3, async (s, m) => { s.cam.setMode('wing'); await s.fly(3, m); await s.fly(3, 0.9); });
+}
+{ // ---- Mach 1 in a view that rides along: one boom, not one for every gust, and another after it was slower
+  const s = await scene(30); s.cam.setMode('chase');
+  await s.fly(60, (t) => Math.min(1, 0.93 + t * 0.02) + 0.02 * Math.sin(t)); assert.equal(s.booms(), 1);
+  await s.fly(3, 0.9); await s.fly(3, 1.1); assert.equal(s.booms(), 2);
+  s.cam.setMode('cockpit'); await s.fly(3, 0.9); await s.fly(3, 1.1); s.cam.setMode('chase'); await s.fly(3, 0.98); await s.fly(3, 1.1); assert.equal(s.booms(), 2, 'broken in the cockpit');
+}
+console.log('PASS sonic boom: a jet that passes and Mach 1 once, no camera');
+process.exit();
