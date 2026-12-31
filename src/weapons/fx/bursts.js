@@ -14,12 +14,12 @@ import { lobeTexture, noiseTexture } from './textures.js';
 import { seeded } from './random.js';
 
 export const PUFF = 0, JET = 1, RING = 2, FLASH = 3;
-const NO_FLOOR = 1e4, FULL = 1.72, SHARES = 32, FADE = 0.9, GROUPS = 24;      // FULL: screens the puffs may cover in all
+const NO_FLOOR = 1e4, FULL = 1.72, SHARES = 32, FADE = 0.6, GROUPS = 24;      // FULL: screens the puffs may cover in all
 
 const VS = /* glsl */`${VS_HEAD}
   attribute vec4 aFrom, aVel, aSize, aCol, aHow, aMore; attribute vec3 aLand;      // aLand: how the ground rises to the east and to the south, when it must be gone (0: when its life ends)
   // aFrom: place, when born · aVel: m/s, slowed (1/s) · aSize: at birth, at the end (m), life (s), kind · aCol: colour, how hot (0..1)
-  // aHow: a number of its own, rise (+) or fall (−) in m/s, how dense, height over the ground at birth · aMore: s until half cold, colour factor at the end, rank 0..1, thinning (0 early .. 1 late)
+  // aHow: a number of its own, rise (+) or fall (−) in m/s, how dense, height over the ground at birth · aMore: s until half cold (below 0: no fire lights it), colour factor at the end, rank 0..1, thinning (0 early .. 1 late)
   uniform vec3 uWind, uSun, uAmb, uSunDir; uniform float uKeep;
   varying vec2 vUv, vPic; varying vec4 vL, vHow; varying vec3 vC, vS, vUp; varying float vFire;
   void main() {
@@ -53,8 +53,9 @@ const VS = /* glsl */`${VS_HEAD}
     if (jet > 0.5) vL = vec4(dot(across, uSunDir), dot(way, uSunDir) * 0.4, dot(eye, uSunDir), 0.0);
     vUp = vec3(vec2(cs * h.x + sn * h.y, cs * h.y - sn * h.x) * f, aHow.w > 9000.0 ? 1e3 : (p.y - ground) / max(size * 0.45, 0.5));
     vHow = vec4(kind, heat, K, own);
-    vFire = 1.6 * exp(-(uTime - aFrom.w) * 3.4) / (1.0 + 7.0 * uSun.g);      // (the fire's light on the smoke and earth round it: by day the sun outshines it)
+    vFire = 1.6 * exp(-(uTime - aFrom.w) * 3.4) / (1.0 + 7.0 * uSun.g) * step(0.0, aMore.x);      // (the fire's light on the smoke and earth round it: by day the sun outshines it)
     vC = aCol.rgb * mix(1.0, aMore.y, smoothstep(0.02, 0.6, K));
+    a *= mix(1.0, smoothstep(1.5, 5.0, len / max(S, 0.1)), jet * step(9000.0, aHow.w));      // (a thread of smoke that comes at the eye has no length to show)
     vS = vec3(a * aHow.z, clamp(len / max(S, 0.1), 1.0, 12.0), S);
 ${VS_TAIL}
   }`;
@@ -201,15 +202,15 @@ export function createBursts({ n, light, wind, veil, streaks, camera, small }) {
     pool,
     /** In the air. S 1: a ball about 12 m across; v: what it moves with. fuel 0..1: how much burns besides the explosive. */
     air(p, v, t, S, fuel) {
-      begin(p, t); const vx = v ? v.x : 0, vy = v ? v.y : 0, vz = v ? v.z : 0, F = NO_FLOOR;
+      begin(p, t); const vx = v ? v.x : 0, vy = v ? v.y : 0, vz = v ? v.z : 0, F = NO_FLOOR, soot = 1 - 0.72 * fuel;      // (fuel burns for 0.45 · kg^1/3 seconds and 5.8 · kg^1/3 m wide, Roberts: 2.3 s at 30 m; its smoke is black)
       put(FLASH, 0, 0, 0, vx * 0.3, vy * 0.3, vz * 0.3, 6, 17 * S, 11 * S, 0.11, 1, 1, 1, 0, 0, 1, F, 1, 1, 0, 0);
       for (let i = count(13 + 9 * fuel), k = 0; k < i; k++) {           // the burning ball: hottest within, its outside cools first
-        anyWay(); const f = Math.cbrt((k + 0.5) / i), s = (8 + 27 * f) * S * (1 + 0.4 * fuel), hot = 1.12 - 0.34 * f, life = some(2.6, 4.6);
-        put(PUFF, ux * S, uy * S, uz * S, ux * s + vx * 0.4, uy * s + vy * 0.4, uz * s + vz * 0.4, 5.5, 1.5 * S, some(3.8, 6.0) * S * (1 + 0.35 * fuel), life, 0.085, 0.078, 0.072, hot, some(1, 3), 0.92, F, (0.21 - 0.09 * f) * (1 + 1.5 * fuel) * Math.sqrt(S), 3.2, r(), 0.35);
+        anyWay(); const f = Math.cbrt((k + 0.5) / i), s = (8 + 27 * f) * S * (1 + 0.4 * fuel), hot = 1.12 - 0.34 * f, life = some(2.6, 4.6) * (1 + 0.9 * fuel);
+        put(PUFF, ux * S, uy * S, uz * S, ux * s + vx * 0.4, uy * s + vy * 0.4, uz * s + vz * 0.4, 5.5, 1.5 * S, some(3.8, 6.0) * S * (1 + 0.35 * fuel), life, 0.085 * soot, 0.078 * soot, 0.072 * soot, hot, some(1, 3) * (1 + fuel), 0.92, F, (0.21 - 0.09 * f) * (1 + 1.5 * fuel + 6 * fuel * fuel) * Math.sqrt(S), 3.2 - 1.7 * fuel, r(), 0.35);
       }
       for (let i = count(9 - 4 * fuel), k = 0; k < i; k++) {            // dark smoke that outlives it
         anyWay(); const s = some(18, 50) * S;
-        put(PUFF, 0, 0, 0, ux * s + vx * 0.4, uy * s + vy * 0.4, uz * s + vz * 0.4, 5.5, 1.1 * S, some(4.0, 6.4) * S, some(3.5, 6), 0.10, 0.094, 0.09, 0.62, some(0.4, 1.4), 0.7, F, 0.07, 3.6, k / i, 0.2);
+        put(PUFF, 0, 0, 0, ux * s + vx * 0.4, uy * s + vy * 0.4, uz * s + vz * 0.4, 5.5, 1.1 * S, some(4.0, 6.4) * S, some(3.5, 6) * (1 + 0.6 * fuel), 0.10 * soot, 0.094 * soot, 0.09 * soot, 0.62, some(0.4, 1.4) * (1 + fuel), 0.7, F, 0.07 * (1 + 4 * fuel * fuel), 3.6 - 2 * fuel, k / i, 0.2);
       }
       sparks(p, vx * 0.5, vy * 0.5, vz * 0.5, 12, 170, S, -1);
       pieces(p, vx * 0.5, vy * 0.5, vz * 0.5, 5, 80, S, -1, 2, F, 0.12, 0.12, 0.125);
@@ -228,7 +229,7 @@ export function createBursts({ n, light, wind, veil, streaks, camera, small }) {
       }
       for (let i = count(8 + 8 * fuel), k = 0; k < i; k++) {            // the fireball
         anyWay(0); const s = some(26, 56) * S;
-        put(PUFF, ux * S, 1.5 * S, uz * S, ux * s, uy * s * 1.1 + 9, uz * s, 4.2, 2.6 * S, some(5.5, 8.6) * S, some(2.4, 4.2), 0.075, 0.066, 0.058, some(0.86, 1.04), some(3, 7), 0.95, 0, some(0.2, 0.34) * (1 + 1.6 * fuel) * Math.sqrt(S), 2.6, k / i, 0.35);
+        put(PUFF, ux * S, 1.5 * S, uz * S, ux * s, uy * s * 1.1 + 9, uz * s, 4.2, 2.6 * S, some(5.5, 8.6) * S, some(2.4, 4.2), 0.075, 0.066, 0.058, some(0.86, 1.04), some(3, 7), 0.95, 0, some(0.2, 0.34) * (1 + 1.6 * fuel + 3 * fuel * fuel * fuel) * Math.sqrt(S), 2.6 - 1.2 * fuel, k / i, 0.35);
       }
       for (let i = count(13), k = 0; k < i; k++) {                      // the skirt along the ground
         const a = (k + r()) / i * 6.2832, s = some(14, 44) * S;
@@ -249,15 +250,15 @@ export function createBursts({ n, light, wind, veil, streaks, camera, small }) {
       put(FLASH, 0, 1.5 * S, 0, 0, 5, 0, 4, 17 * S, 12 * S, 0.08, 1, 1, 1, 0, 0, 0.7, 0, 1, 1, 0, 0);
       for (let i = count(22), k = 0; k < i; k++) {                      // white spikes, the steep ones highest
         const a = r() * 6.2832, lean = k < i * 0.35 ? some(0.0, 0.16) : some(0.2, 1.0), s = (k < i * 0.35 ? some(76, 104) : some(48, 66)) * Math.sqrt(S) * (1.05 - 0.25 * lean), h = Math.sin(lean) * s;
-        put(JET, Math.cos(a) * 1.5 * S, 0, Math.sin(a) * 1.5 * S, Math.cos(a) * h, Math.cos(lean) * s, Math.sin(a) * h, 1.25 / Math.sqrt(S), 2.6 * S, some(7, 11.5) * S, some(2.8, 4.4), R, G, B, 0, -9.8 * 0.85, 0.85, 0, 1, 1, k / i * 0.8, 0.2);
+        put(JET, Math.cos(a) * 1.5 * S, 0, Math.sin(a) * 1.5 * S, Math.cos(a) * h, Math.cos(lean) * s, Math.sin(a) * h, 1.25 / Math.sqrt(S), 2.6 * S, some(7, 11.5) * S, some(2.8, 4.4), R, G, B, 0, -9.8 * 0.85, 0.85, 0, -1, 1, k / i * 0.8, 0.2);
       }
       for (let i = count(12), k = 0; k < i; k++) {                      // the veil it leaves
         const f = (k + 0.5) / i, a = r() * 6.2832;
-        put(PUFF, 0, 2 * S, 0, Math.cos(a) * 5 * S, f * 48 * S, Math.sin(a) * 5 * S, 1.5, 1.6 * S, some(4.6, 7.4) * S, some(3.4, 5.6), R, G, B, 0, -some(1.5, 4), 0.42, 0, 1, 1, k / i, 0, 0.12);
+        put(PUFF, 0, 2 * S, 0, Math.cos(a) * 5 * S, f * 48 * S, Math.sin(a) * 5 * S, 1.5, 1.6 * S, some(4.6, 7.4) * S, some(3.4, 5.6), R, G, B, 0, -some(1.5, 4), 0.42, 0, -1, 1, k / i, 0, 0.12);
       }
       for (let i = count(11), k = 0; k < i; k++) {                      // the surge at its foot
         const a = (k + r()) / i * 6.2832, s = some(13, 26) * S;
-        put(PUFF, Math.cos(a) * 2 * S, S, Math.sin(a) * 2 * S, Math.cos(a) * s, some(1, 6), Math.sin(a) * s, 1.5, 1.6 * S, some(4, 6.5) * S, some(3.5, 5.5), R, G, B, 0, -0.4, 0.6, 0, 1, 1, k / i, 0, 0.1);
+        put(PUFF, Math.cos(a) * 2 * S, S, Math.sin(a) * 2 * S, Math.cos(a) * s, some(1, 6), Math.sin(a) * s, 1.5, 1.6 * S, some(4, 6.5) * S, some(3.5, 5.5), R, G, B, 0, -0.4, 0.6, 0, -1, 1, k / i, 0, 0.1);
       }
       commit();
     },
@@ -310,7 +311,7 @@ export function createBursts({ n, light, wind, veil, streaks, camera, small }) {
       }
       for (const g of G) g.seen = 0;
     },
-    clear() { top = 0; until = -1e9; cover = 0; look = 0; U.uKeep.value = 1.2; for (const g of G) g.on = false; pool.clear(); },
+    clear() { top = 0; until = -1e9; cover = 0; look = 0; U.uKeep.value = 1.2; for (const g of G) g.on = false; copy.fill(0); pool.clear(); },
     /** The clock begins again (nothing is in the air). */
     rewind() { this.clear(); },
   };

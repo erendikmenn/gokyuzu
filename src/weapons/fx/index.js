@@ -6,7 +6,7 @@
 //   const m = fx.motor({ radius, length, smoke, dark })     a flame and its trail; null when all are in use
 //     m.move(p, dir, level, smoke)                          every frame: the nozzle, unit vector it goes, flame 0..1, smoke 0..1
 //     m.end()                                               the flame is out; the trail stays until it has thinned away
-//   fx.trail({ wide })  the same without a flame, dark: something that burns      fx.gun({ radius })  g.move(p, dir, on)  g.end()
+//   fx.trail({ wide })  the same without a flame, dark: something that burns      fx.gun({ radius, smoke })  g.move(p, dir, on)  g.end()
 //   fx.tracer(from, to, seconds)                            a line of light from one place to the other
 //   fx.airBurst(p, v, size, fuel)   fx.groundBurst(p, size, fuel, colour, normal)   fx.waterBurst(p, size)   fx.debris(p, v, size, over)
 //   fx.update(dt, anchor)                                   once per frame, last; anchor: the player's place
@@ -42,6 +42,7 @@ export function createFx(scene, { quality = {}, camera }) {
         if (!h.used) return;
         if (h.kind === 1) {                          // a gun: level is whether it fires; each frame another flash
           if (level) motors.set(k, p, d, 0.35 + 0.65 * Math.abs(Math.sin(now * 311 + k)), h.radius, h.length * (0.7 + 0.5 * Math.abs(Math.sin(now * 173 + 2))), true, (now * 7.7) % 1); else motors.off(k);
+          if (level) trails.emit(k, p, d, now, 0.42 * h.smoke, -1, 0.42); else trails.end(k, now);      // (what is seen of it by day: its smoke)
           return;
         }
         if (level > 0) motors.set(k, p, d, level * (0.93 + 0.07 * Math.sin(now * 97 + k * 2)), h.radius, h.length * (0.75 + 0.25 * level), false, k * 0.37); else motors.off(k);
@@ -76,9 +77,9 @@ export function createFx(scene, { quality = {}, camera }) {
     show(on) { for (const f of all) f.pool.mesh.visible = on; trails.back.visible = on; },
     setWind(v) { wind.value.copy(v); },
     setLight(o) { light.set(o); },
-    motor({ radius = 0.09, length = 3.2, smoke = 1, dark = 0, wide = 1 } = {}) { const h = take(0); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; h.dark = dark; h.wide = wide; } return h; },
+    motor({ radius = 0.09, length = 4.6, smoke = 1, dark = 0, wide = 1 } = {}) { const h = take(0); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; h.dark = dark; h.wide = wide; } return h; },
     trail({ wide = 1.2, dark = 1, smoke = 1 } = {}) { const h = take(2); if (h) { h.radius = 0; h.smoke = smoke; h.dark = dark; h.wide = wide; h.length = 0; } return h; },
-    gun({ radius = 0.13, length = 1.5 } = {}) { const h = take(1); if (h) { h.radius = radius; h.length = length; } return h; },
+    gun({ radius = 0.09, length = 0.8, smoke = 1 } = {}) { const h = take(1); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; } return h; },
     tracer(a, b, seconds = 1, wide = 0.07) { streaks.add(a.x, a.y, a.z, (b.x - a.x) / seconds, (b.y - a.y) / seconds, (b.z - a.z) / seconds, now, 0.001, seconds, wide, 0.018, 0, 9, 3.4, 0.9, 0); },
     airBurst(p, v = null, size = 1, fuel = 0.2) { bursts.air(p, v, now, size, fuel); },
     groundBurst(p, size = 1, fuel = 0.4, colour = EARTH, normal = null) { bursts.ground(p, now, size, colour[0], colour[1], colour[2], fuel, normal); },

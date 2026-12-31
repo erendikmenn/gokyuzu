@@ -13,7 +13,7 @@ export const TRAIL = { desktop: { segments: 128, length: 40, life: 5 }, phone: {
 
 const VS = /* glsl */`${VS_HEAD}${VS_VEIL}
   attribute vec4 aP0, aP1, aD0, aD1;       // ends (from the mesh) and when they were left; the way there and how far along the trail (m)
-  attribute vec4 aLook;                    // how thick at either end, how dark (0 white .. 1 soot), how wide
+  attribute vec4 aLook;                    // how thick at either end, how dark (0 white .. 1 soot; −1: the tan smoke of a gun), how wide
   uniform float uLife, uBack; uniform vec3 uWind, uSun, uAmb, uSunDir;
   varying vec3 vP; varying vec4 vL; varying vec3 vK; varying vec3 vC; varying float vAlong;
   void main() {
@@ -35,8 +35,8 @@ const VS = /* glsl */`${VS_HEAD}${VS_VEIL}
     vAlong = clamp(dot(way, eye) / max(sl, 0.05), -5.0, 5.0) * r;
     vP = vec3(s, position.y * 1.25, max(r, least));
     vL = vec4(dot(side, uSunDir), dot(eye, uSunDir), side.y, eye.y);
-    vK = vec3(tau, k, exp(-age * 22.0) * thick * (1.0 - aLook.z));
-    vC = mix(vec3(0.93, 0.93, 0.92), vec3(0.075, 0.068, 0.062), aLook.z);
+    vK = vec3(tau, k, exp(-age * 22.0) * thick * (1.0 - abs(aLook.z)));
+    vC = mix(vec3(0.93, 0.93, 0.92), aLook.z < 0.0 ? vec3(0.66, 0.47, 0.34) : vec3(0.075, 0.068, 0.062), abs(aLook.z));
 ${VS_TAIL}
   }`;
 const FS = /* glsl */`
@@ -51,14 +51,15 @@ const FS = /* glsl */`
     // where the look meets the round of the rope: from behind, a ring of lumps shows as a ring and not as a comb
     float round = sqrt(max(1.0 - vP.y * vP.y, 0.0)), slant = smoothstep(0.5, 2.5, abs(vAlong) / vP.z);
     vec2 q = vec2(vP.x + vAlong * round, vP.y * vP.z);
-    vec3 big = texture2D(tNoise, q * vec2(0.016, 0.034) + 0.13).rgb - 0.5, fine = texture2D(tNoise, q * vec2(0.050, 0.083)).rgb - 0.5;
-    float soft = smoothstep(0.05, 0.75, vK.y), n = big.g * 1.1 * (1.0 - 0.5 * slant) + (fine.g * 0.75 + fine.b * 0.18) * (1.0 - 0.85 * slant);
-    float y = vP.y, e = 1.0 - y * y + n * mix(0.75, 1.9, soft) * (1.0 - 0.55 * slant) - 0.10 * soft;
+    float turn = asin(clamp(vP.y, -1.0, 1.0)) * 0.11;                               // (and round it: lumps, not threads of a screw)
+    vec3 big = texture2D(tNoise, vec2(q.x * mix(0.016, 0.011, slant), mix(q.y * 0.034, turn, slant)) + 0.13).rgb - 0.5, fine = texture2D(tNoise, vec2(q.x * mix(0.050, 0.030, slant), mix(q.y * 0.083, turn * 2.3, slant))).rgb - 0.5;
+    float soft = smoothstep(0.05, 0.75, vK.y), n = big.g * 1.1 * (1.0 + 0.1 * slant) + (fine.g * 0.75 + fine.b * 0.18) * (1.0 - 0.35 * slant);
+    float y = vP.y, e = 1.0 - y * y + n * mix(0.75, 1.9, soft) - 0.10 * soft;
     float body = smoothstep(0.0, mix(0.35, 1.1, soft), e), a = body * (1.0 - exp(-vK.x * max(e, 0.0)));
     a *= smoothstep(1.25, 1.02, abs(y));
     if (a < 0.006) discard;
-    float up = clamp(y + (big.r * 0.9 + fine.r * 0.7) * (1.0 - 0.6 * slant), -1.0, 1.0), to = sqrt(1.0 - up * up);
-    float lit = clamp((up * vL.x + to * vL.y) * 0.62 + 0.50 + n * 0.35, 0.06, 1.0), sky = 0.86 + 0.22 * (up * vL.z + to * vL.w);
+    float up = clamp(y + (big.r * 0.9 + fine.r * 0.7) * (1.0 - 0.2 * slant), -1.0, 1.0), to = sqrt(1.0 - up * up);
+    float lit = clamp((up * vL.x + to * vL.y) * 0.62 + 0.50 + n * mix(0.35, 0.6, slant), 0.06, 1.0), sky = 0.86 + 0.22 * (up * vL.z + to * vL.w);
     float through = pow(max(-vL.y, 0.0), 3.0) * (1.0 - a) * 0.35;             // (the sun behind it: thin edges light up)
     vec3 col = vC * (uSun * (0.33 * lit * lit + 0.02 + through) + uAmb * sky);
     col += vec3(5.0, 2.1, 0.62) * vK.z * (0.7 + n);                           // (lit by the flame it comes out of)
