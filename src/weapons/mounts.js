@@ -34,7 +34,7 @@ const pair = (left, right, at) => [{ ...at, id: left, label: left, x: -at.x, sid
 // F-16C. x: 4.678 / 3.988 / 3.048 / 1.803 m, NASA drawings (blender/weapons/ref.json, `stations`); stations 1 and 9 are the
 // wingtip rail of this model. z: estimates, so that the top of a pylon or adapter starts behind the hinge of the leading-edge flap, which
 // droops 25° past it (National Archives photo 6643918, F-16C 92-3902: the pylon's front edge leans back to there). The tanks' noses
-// and the missiles of 2 and 8 (`rail`: ahead of their adapter): Wikimedia Commons, F-16 5167369839, 25854671626 and 5095776957, ±0.2 m.
+// and the missiles of 2 and 8 (`rail`: ahead of their adapter; on 3 and 7 by as much as keeps them clear of the drooped flaperon): Wikimedia Commons, F-16 5167369839, 25854671626 and 5095776957, ±0.2 m.
 // NOSE: everything under the wing hangs 3° nose down there (±1). The wingtip missiles do too, but this model's wingtip rail is
 // level (its axis is at y 0 from end to end), and a missile turned on it would leave it by 6 cm: they stay level.
 // Three Mk 82 on 3 and 7 beside 370 gal tanks: the same 25854671626. No station 5: Turkish F-16s are seen with a 300 gal tank
@@ -43,7 +43,7 @@ const NOSE = -3;
 const F16 = [
   ...pair('1', '9', { x: 4.678, y: 0, z: 0.73, takes: AIR, carrier: ['rail'], tip: 0.068 }),
   ...pair('2', '8', { x: 3.988, y: -0.025, z: 1.26, takes: AIR, carrier: ['adapter', 'launcher'], rail: -0.45, pitch: NOSE }),
-  ...pair('3', '7', { x: 3.048, y: -0.02, z: 0.62, takes: [...AIR, ...LIGHT, ...HEAVY], carrier: ['pylon', 'ter', 'adapter', 'launcher'], ter: [0, 60, -60], pitch: NOSE }),
+  ...pair('3', '7', { x: 3.048, y: -0.02, z: 0.62, takes: [...AIR, ...LIGHT, ...HEAVY], carrier: ['pylon', 'ter', 'adapter', 'launcher'], rail: -0.35, ter: [0, 60, -60], pitch: NOSE }),
   ...pair('4', '6', { x: 1.803, y: -0.03, z: 0.22, takes: ['tank370', ...LIGHT, 'mk84', 'hgk84'], carrier: ['pylon'], ahead: -1.05, pitch: NOSE }),
 ];
 
@@ -55,7 +55,7 @@ const F16 = [
 // slopes down to the rear there (Wikimedia Commons, "F-4E Phantom II armed with missiles in 1985"; soyuyo.main.jp/f4/f4e-2.html, the
 // view from below). Their real x is about 1.10, but there a fin cuts this model's speedbrake: 0.90. Sidewinders: on rails at both sides of the inner pylons, 2A 2B and 8A 8B from left to right (Wikimedia Commons, F-4J
 // "Showtime 100" AIM-9 pair: rail on a short standoff, the missile outboard of it; phantomphacts.blogspot.com, "The F-4 inboard
-// pylons": the USAF pylon takes them beside a bomb or a triple rack). How far ahead: before the chaff boxes. Long stores hang farther forward on the inner pylons (`long`): the main wheels swing in behind them.
+// pylons": the USAF pylon takes them beside a bomb or a triple rack), a little nose down; level here, by how much is not said. How far ahead: before the chaff boxes. Long stores hang farther forward on the inner pylons (`long`): the main wheels swing in behind them.
 const FLANK = { pylon: 2.06, half: 0.063, stand: 0.10 };       // (the pylon's middle and half width; the standoff between pylon and rail)
 const rails = (left, right, L, R, out) => pair(left, right, { x: FLANK.pylon + out * 0.396, y: -0.785, z: -1.85, takes: ['aim9m'], carrier: ['adapter', 'launcher'], flank: out })
   .map((s) => ({ ...s, label: s.side < 0 ? `2${L}` : `8${R}`, order: (s.side < 0 ? 2 : 8) + s.side * out * 0.1 }));
@@ -70,8 +70,10 @@ const F4 = [
 
 // KAAN. Only this is public: bays inside for missiles of the size of Gökdoğan and Bozdoğan and for SOM-J, stations under the wings
 // for HGK, KGK and SOM (TÜBİTAK's report for 2025, turdef.com 31 March 2026), eight inside and six outside (armyrecognition.com,
-// 17 February 2026), Teber too (the same, 13 February 2026; no size named). Every place here is an ESTIMATE, made to fit the model. The model has no bays that open: what is inside is
-// weighed and listed, not drawn (`bay`), and it adds no drag. The places in a bay are as far apart as the widest that may lie side by side.
+// 17 February 2026), Teber too (the same, 13 February 2026; no size named). Every place here is an
+// ESTIMATE; those under the wings are measured against the model. It has no bays that open: what is inside is weighed and listed,
+// not drawn (`bay`), and adds no drag. The places in the bays are only as far apart as the widest that may lie side by side; they are
+// not fitted to the model's wheel wells or walls.
 const inside = (id, label, x, z, takes) => ({ id, label, x, y: -0.45, z, side: Math.sign(x), takes, carrier: ['bay'], bay: true });
 const KIT = ['hgk82', 'kgk82', 'teber82'], SMALL = ['gokdogan', 'bozdogan'], BIG = [...SMALL, 'somj'];
 const KAAN = [
