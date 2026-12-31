@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Group } from 'three';
+import { DataUtils, Group } from 'three';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { surfaceFrame } from '../src/maps/world/surface-frame.js';
 import { gameCity } from '../src/maps/world/game-city.js';
@@ -41,12 +41,34 @@ const lot=makeCityMesh([{rings:[ring],corners:4,cx:0,cz:0,height:4,base:0,
 city.install(tile,lot);
 const mesh=group.getObjectByName('world-city-lot');
 const point={x:0,z:0,altitudeM:150};
+// The windows on the four walls keep their size however far down they go,
+// and what changes in them is sent to the card.
+const {position,aFacade}=mesh.geometry.attributes;
+const feet=[];
+for(let i=4;i<position.count;i+=4)feet.push(i,i+1);
+const size=i=>{
+  const top=i%4?i+1:i+3,v=k=>DataUtils.fromHalfFloat(aFacade.array[2*k+1]);
+  return (v(top)-v(i))/(position.getY(top)-position.getY(i));
+};
+const sizes=feet.map(size),card=aFacade.array.slice();
+let shifted=0;
+function windows() {
+  for(const [j,i] of feet.entries())assert.ok(Math.abs(size(i)/sizes[j]-1)<.01,'stretched windows');
+  for(const {start,count} of aFacade.updateRanges) {
+    assert.ok(start+count<=aFacade.array.length);
+    card.set(aFacade.array.subarray(start,start+count),start);
+  }
+  shifted+=aFacade.updateRanges.length;
+  aFacade.clearUpdateRanges();
+  assert.deepEqual(card,aFacade.array,'uploaded');
+}
 function refresh(version) {
   queries=0;city.update(point,1,version?{revision:version}:undefined);
   if(hidden){assert.equal(stats.buildings,0);return;}
   const roof=mesh.geometry.attributes.position.getY(0);
   const expected=Math.max(altitude+4,altitude+incline*10*east+1.65);
   assert.ok(Math.abs(roof-expected)<.01,'roof mismatch '+roof+' vs '+expected);
+  windows();
 }
 refresh(5);
 assert.ok(queries>1);
@@ -85,5 +107,6 @@ assert.equal(queries,1);
 incline=.59;
 refresh();
 assert.equal(queries,5,'an independent survey supplies no revision');
+assert.ok(shifted>0);
 city.dispose();
 console.log('PASS streamed hillside lots across elevation, summit, airfield, exclusion, projection and surface changes');

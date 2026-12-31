@@ -16,6 +16,7 @@ function walls({pos,uv,normal,tint,layer}) {
   const out=[];
   for(let i=0;i+3<pos.length/3;i++) {
     if(normal[i*3+1]||pos[i*3+1]!==pos[i*3+4]||!(pos[i*3+7]>pos[i*3+1]))continue;
+    assert.equal(uv[i*2+1],uv[i*2+3],'both ends of a wall');
     out.push([pos[i*3+1],pos[i*3+7],half(uv[i*2+1]),half(uv[i*2+5]),tint[i*4+3],layer[i*2]]);
     i+=3;
   }
@@ -34,7 +35,10 @@ for(const [tags,height,zone,road,base] of [[{building:'house'},6],[{building:'ap
     assert.ok(bottom<0&&top>0&&lo<0,'stands on its foundation');
     assert.ok(alpha<=2);
     if(alpha===0)shops++;
-    if(index<cells.length&&!cells[index].floors)assert.fail('no windows on '+layerName(index));
+    if(index<cells.length) {
+      assert.ok(cells[index].floors,'no windows on '+layerName(index));
+      if(alpha)assert.equal(alpha,2/cells[index].floors,'one floor of '+layerName(index));
+    }
   }
   if(base)assert.ok(list.every(wall=>wall[4]===255),'a raised part has none');
   for(let i=0;i<source.pos.length/3;i++)if(source.normal[i*3+1])assert.equal(source.tint[i*4+3],255,'nor has a roof');
