@@ -48,6 +48,8 @@ function starts(field, data, utm, views, freeFlight) {
   const orbit={ id: 'WORLD-AIR-' + field.id, name: 'Havada · ' + name,
     x: 0, z: 0, heading: 0, altitude: elevation + 1500, airborne: true };
   if (!runways.length) return [orbit];
+  // (along the longest runway: a valley runs that way)
+  orbit.heading=runways.reduce((a,b)=>b.length>a.length?b:a).ends[0].headingTrue*RAD;
 
   const out = [], seen = new Set(), regional = views?.(utm, freeFlight) || [];
   for (const r of runways) for (const e of r.ends) {
