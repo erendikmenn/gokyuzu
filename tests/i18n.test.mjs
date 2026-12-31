@@ -124,6 +124,7 @@ assert.match(crashText("Galata Kulesi'ne çarptı"), /^The aircraft hit Galata T
 assert.match(crashText("Galata Köprüsü'ne çarptı"), /^The aircraft hit the Galata Bridge$/);
 assert.equal(crashText("Osmangazi Köprüsü'ne çarptı"), 'The aircraft hit the Osmangazi Bridge');
 for (const [part, said] of [['Ana rotor', 'main rotor'], ['Gövde', 'fuselage'], ['Kuyruk', 'tail'], ['Kuyruk rotoru', 'tail rotor']]) assert.equal(crashText(`${part} çarpması: bina`), `The ${said} hit a building`);
+assert.deepEqual(["Grace Katedrali'ne", "Kapalıçarşı'ya", 'Elektrik direğine'].map((d) => crashText(`${d} çarptı`)), ['The aircraft hit Grace Cathedral', 'The aircraft hit the Grand Bazaar', 'The aircraft hit an electricity pylon']);
 assert.equal(crashText('Kolektif çok düşük, gövde çarpması: bina'), 'The collective was too low and the fuselage hit a building');
 assert.deepEqual([tr('Güney Kıbrıs'), tr('İzmir Adnan Menderes'), tr('İzmir Körfezi')], ['Southern Cyprus', 'Izmir Adnan Menderes', 'Gulf of Izmir']);
 assert.equal(crashText('Uçak suya düştü'), 'The aircraft went into the water');
