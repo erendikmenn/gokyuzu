@@ -95,12 +95,12 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       Object.assign(client, { room: m.room, slot: m.slot, players: m.players });
       clearTimeout(late); tries = 0;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: { map: m.map, night: m.night, spawn: m.spawn } };
-      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft });
+      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, shown: client.players.find((p) => p.slot === client.slot)?.name });
       setLink('on'); waiting?.(m); say('players', m.players);
     } else if (m.type === 'players') {
       client.players = m.players;
       const mine = m.players.find((p) => p.slot === client.slot);
-      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft }); }
+      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);
     } else if (m.type === 'no') {
       if (waiting) waiting(fail(m.why));

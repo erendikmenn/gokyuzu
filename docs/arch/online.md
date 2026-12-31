@@ -35,7 +35,7 @@ Open `http://<this computer's address in the home network>:5173`, pick an aircra
 
 **Drawing.** Everybody who flies the same type shares its small model (0.4 to 0.6 MB): one instanced draw per material, however many they are. No light is added to the scene. Other players never ask for a piece of the map; the world streams around the own aircraft only, also after "Fly there".
 
-**Coming back.** A lost line is opened again behind the flight, from 0.3 s to every 5 s, for five minutes. The place in the room is kept for 30 s. A page loaded again gets its place back with a token kept in that tab. Rooms live in the server's memory; when it is started again, the players still flying bring their room back under its old link. A room nobody was in is gone then.
+**Coming back.** A lost line is opened again behind the flight, from 0.3 s to every 5 s, 64 times: five minutes where each try fails at once, up to a quarter of an hour where nobody answers. The place in the room is kept for 30 s. A page loaded again gets its place back with a token kept in that tab. Rooms live in the server's memory; when it is started again, the players still flying bring their room back under its old link. A room nobody was in is gone then.
 
 **The server believes the players** about where they are, within the reach of an aircraft (1,200 m/s). That is enough for flying together among friends and not for combat: hits will have to be decided on the server.
 
@@ -43,7 +43,7 @@ Open `http://<this computer's address in the home network>:5173`, pick an aircra
 
 Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 40 records and 2 texts a second for a player, texts of at most 1 KB. A connection that goes on over them is closed. A room without players is gone after five minutes.
 
-Only private addresses are let in, only through a network card of the home (not a VPN's), and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. Do not forward the port: this is a development server.
+Only private addresses are let in, only through a network card of the home and from that card's own network (not a VPN's), and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. Do not forward the port: this is a development server.
 
 ## Measured
 

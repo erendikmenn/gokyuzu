@@ -17,15 +17,27 @@ for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['1
 local.addAddress('::1', 'ipv6'); local.addSubnet('fc00::', 7, 'ipv6'); local.addSubnet('fe80::', 10, 'ipv6');
 const overlay = new net.BlockList(); overlay.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
 const bare = (address) => String(address || '').replace(/^\[|\]$/g, '').replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
-const TUNNEL = /^(utun|tun|tap|wg|zt|feth|tailscale|ppp|ipsec)|tailscale|zerotier|wireguard|openvpn/i;
+const TUNNEL = /^(utun|tun|tap|wg|zt|feth|ppp|ipsec|cscotun|nord|nebula)|tailscale|zerotier|wireguard|openvpn|vpn|warp|outline/i, VIRTUAL = /^(docker|veth|br-|bridge|vmnet|vmenet|virbr|awdl|llw)|vEthernet|virtualbox|vmware|hyper-v/i;
 /** Did it come in by a network card of the home? A private network that runs over the internet has private addresses too. */
 export function byHome(localAddress, cards = networkInterfaces()) {
   const a = bare(localAddress);
   return Object.entries(cards).some(([name, list]) => !TUNNEL.test(name) && list.some((x) => bare(x.address) === a));
 }
+/** Does it come from this computer or from the network of one of those cards? (A tunnel's guest can ask for a home address as well.) */
+export function fromHome(remoteAddress, cards = networkInterfaces()) {
+  const a = bare(remoteAddress), kind = net.isIP(a), type = kind === 6 ? 'ipv6' : 'ipv4';
+  if (!kind) return false;
+  return Object.entries(cards).some(([name, list]) => !TUNNEL.test(name) && list.some((x) => {
+    const at = bare(x.address), bits = Number(String(x.cidr || '').split('/')[1]);
+    if (at === a) return true;
+    if (net.isIP(at) !== kind || !bits) return false;
+    const near = new net.BlockList(); near.addSubnet(at, bits, type);
+    return near.check(a, type);
+  }));
+}
 /** What the others in the home network call this computer: its first private address on a card of the home. */
 export function homeAddress(cards = networkInterfaces()) {
-  for (const [name, list] of Object.entries(cards)) if (!TUNNEL.test(name)) for (const x of list) if (!x.internal && net.isIPv4(x.address) && !x.address.startsWith('169.254.') && isLocal(x.address)) return x.address;
+  for (const [name, list] of Object.entries(cards)) if (!TUNNEL.test(name) && !VIRTUAL.test(name)) for (const x of list) if (!x.internal && net.isIPv4(x.address) && !x.address.startsWith('169.254.') && isLocal(x.address)) return x.address;
   return null;
 }
 export function isLocal(address) {
@@ -38,7 +50,7 @@ export function localHost(host) {
   return name === 'localhost' || /^[a-z0-9-]+\.local$/.test(name) || isLocal(name);
 }
 export function admitted(req, cards) {
-  if (!isLocal(req.socket.remoteAddress) || !byHome(req.socket.localAddress, cards) || !localHost(req.headers.host)) return false;
+  if (!isLocal(req.socket.remoteAddress) || !byHome(req.socket.localAddress, cards) || !fromHome(req.socket.remoteAddress, cards) || !localHost(req.headers.host)) return false;
   const origin = req.headers.origin;
   if (!origin) return true;                         // (not a browser: the measuring tools)
   try { return new URL(origin).host === req.headers.host; } catch { return false; }

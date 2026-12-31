@@ -13,7 +13,7 @@ import { el } from '../ui/util.js';
 import { $t } from '../i18n/index.js';
 import { createClient, lastEntry } from './client.js';
 import { AIRCRAFT as ALLOWED, MAX_PLAYERS, PATH, ROOM_MAPS, ROOM_RE } from './protocol.js';
-import { socketUrl } from './where.js';
+import { onlineReady, socketUrl } from './where.js';
 import { MODE_TEXT, keepMode, lastMode, modeButtons, noFire, shortName, whyText } from './words.js';
 
 const CSS = `
@@ -120,10 +120,11 @@ export async function enterRoom({ room, aircraftId, loader }) {
     const res = await fetch(`${PATH}/${room}`, { cache: 'no-store' });
     if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(again ? 'silent' : 'gone'); }
   } catch { again = true; blocked = whyText('silent'); }
+  onlineReady();                                         // (what the invitation may name)
   const last = lastEntry(room), here = info ? [...info.players] : [];
-  const own = last ? here.findIndex((p) => p.name === last.name) : -1;
+  const own = last ? here.findIndex((p) => p.name === last.shown) : -1;
   if (own >= 0) here.splice(own, 1);                     // (a page loaded again: its own place is kept for it)
-  if (info && !info.free && own < 0) { again = true; blocked = whyText('full'); }
+  if (info && !info.free && !last) { again = true; blocked = whyText('full'); }
   const from = info && (await startName(info.map, info.spawn, loader));
   const jets = [aircraftId, last && last.aircraft, here[0] && here[0].aircraft, 'f16'].find((id) => ALLOWED.includes(id) && AIRCRAFT.some((a) => a.id === id));
   const r = await show({
@@ -142,6 +143,7 @@ async function startName(map, id, loader) {
 export async function rejoin(room) {
   const last = lastEntry(room);
   if (!last) return {};
+  onlineReady();                                         // (what the invitation may name)
   const client = createClient({ url: socketUrl() });
   try { await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode }); return { client }; } catch (e) { client.leave(); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
 }

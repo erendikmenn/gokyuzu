@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
-import { attachOnline, admitted, homeAddress, byHome, isLocal, localHost } from '../infra/online/server.mjs';
+import { attachOnline, admitted, homeAddress, byHome, fromHome, isLocal, localHost } from '../infra/online/server.mjs';
 import { createClient } from '../src/online/client.js';
 import { onlineHere } from '../src/online/where.js';
 
@@ -12,12 +12,14 @@ import { onlineHere } from '../src/online/where.js';
 for (const a of ['127.0.0.1', '::1', '::ffff:192.168.1.20', '10.1.2.3', '172.31.0.1', 'fe80::1%en0', '169.254.3.3']) assert.ok(isLocal(a), a);
 for (const a of ['8.8.8.8', '172.32.0.1', '100.64.0.9', '::ffff:1.2.3.4', '2a00::1', 'fd7a:115c:a1e0::5', '', undefined, 'localhost']) assert.ok(!isLocal(a), String(a));
 assert.ok(localHost('mini.local:5173') && localHost('localhost:1') && localHost('192.168.1.4:80') && !localHost('evil.example:5173') && !localHost('127.0.0.1.evil.example'));
-const cards = { en0: [{ address: '192.168.1.4' }], utun4: [{ address: '10.8.0.2' }], 'Tailscale': [{ address: 'fd80::7' }], lo0: [{ address: '127.0.0.1' }] };
+const cards = { en0: [{ address: '192.168.1.4', cidr: '192.168.1.4/24' }, { address: 'fe80::4', cidr: 'fe80::4/64' }], utun4: [{ address: '10.8.0.2', cidr: '10.8.0.2/24' }], 'Tailscale': [{ address: 'fd80::7' }], lo0: [{ address: '127.0.0.1', cidr: '127.0.0.1/8' }] };
 assert.ok(byHome('::ffff:192.168.1.4', cards) && byHome('127.0.0.1', cards) && !byHome('10.8.0.2', cards) && !byHome('fd80::7', cards) && !byHome(undefined, cards), 'a private network over the internet is not the home');
 assert.equal(homeAddress({ lo0: [{ address: '127.0.0.1', internal: true }], utun4: [{ address: '10.8.0.2' }], en0: [{ address: 'fe80::1' }, { address: '169.254.3.4' }, { address: '192.168.1.20' }] }), '192.168.1.20');      // (what the invitation of a page at localhost names)
+assert.ok(['::ffff:192.168.1.9', '127.0.0.1', '192.168.1.4', 'fe80::9%en0'].every((a) => fromHome(a, cards)) && !['10.8.0.3', '192.168.2.9', 'fd80::8', undefined].some((a) => fromHome(a, cards)));
+assert.equal(homeAddress({ docker0: [{ address: '172.17.0.1' }], 'vEthernet (WSL)': [{ address: '172.28.0.1' }], 'Wi-Fi': [{ address: '192.168.1.20' }] }), '192.168.1.20');
 assert.equal(homeAddress({ utun4: [{ address: '10.8.0.2' }] }), null);
 const req = (o) => ({ socket: { remoteAddress: '192.168.1.9', localAddress: '192.168.1.4' }, headers: { host: '192.168.1.4:5173', ...o } });
-assert.ok(admitted(req({ origin: 'http://192.168.1.4:5173' }), cards) && !admitted(req({ origin: 'https://evil.example' }), cards) && !admitted(req({ origin: 'null' }), cards) && !admitted(req({ host: 'evil.example' }), cards));
+assert.ok(admitted(req({ origin: 'http://192.168.1.4:5173' }), cards) && !admitted(req({ origin: 'https://evil.example' }), cards) && !admitted(req({ origin: 'null' }), cards) && !admitted(req({ host: 'evil.example' }), cards) && !admitted({ ...req(), socket: { remoteAddress: '10.8.0.3', localAddress: '192.168.1.4' } }, cards), 'a tunnel guest at a home address');
 assert.ok(onlineHere('localhost') && onlineHere('192.168.1.4') && !onlineHere('irtifa.example') && !onlineHere('10.evil.example') && !onlineHere('100.64.0.9'));
 
 const server = http.createServer((q, r) => { if (!online.handle(q, r)) r.writeHead(404).end(); });
