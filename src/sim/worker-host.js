@@ -197,7 +197,7 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
       def = d;
       pendingDt = 0;
       const c = (contacts || []).map((k) => ({ name: k.name, kind: k.kind, position: { x: k.position.x, y: k.position.y, z: k.position.z } }));
-      const id = send({ t: 'create', aircraft: d.spec.id, contacts: c, failureSeed });
+      const id = send({ t: 'create', aircraft: d.spec.id, load: d.spec.load || null, contacts: c, failureSeed });
       barrier = id;
       const v = new FlightView({ layout: L, f64, strings, refs, host });
       v.spec = d.spec;

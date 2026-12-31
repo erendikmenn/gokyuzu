@@ -76,6 +76,7 @@ export function validCheckpoint(s) {
   if (!s || s.v !== 1 || s.status !== 'airborne' || s.crashed || s.ended || s.onGround || s.ditched || s.mi || s.mission || s.duel ||
       !Number.isSafeInteger(s.t) || !range(s.t, 1, 8.64e15) || !isMapId(s.map) || !id(s.spawn) ||
       !AIRCRAFT.some((a) => a.id === s.aircraft && a.category !== 'helicopter') ||
+      !(s.stores === undefined || (typeof s.stores === 'string' && /^[a-z0-9:,]{3,200}$/.test(s.stores))) ||
       !(s.livery === '' || id(s.livery)) || !flag(s.night) || !flag(s.fuelUnlimited) ||
       !point(s,limit) || !range(s.lat, -90, 90) || !range(s.lon, -180, 180) || !range(s.y, 500, 30000) ||
       !range(s.speed, 30, 1100) || !range(s.heading, 0, 360) || !range(s.roll, -45, 45) ||
@@ -123,6 +124,7 @@ export function checkpoint(state) {
     v: 1, status: 'airborne', t: Date.now(), aircraft: state.def.id, map: state.choice.map, spawn: state.choice.spawnId,
     ...(state.choice.map==='world' && {worldFields: MAPS.world.fields.map(f=>f.id)}),
     ...(state.choice.map==='world' && MAPS.world.utm?.frame && {worldFrame:MAPS.world.utm.frame}),
+    ...(state.stores && { stores: state.stores.text }),   // (src/weapons/carry.js: its weight and tanks are in mass and fuel)
     livery: state.livery?.spec?.id || '', night: !!state.night, fuelUnlimited: !!state.fuelUnlimited,
     x, y, z, ...localToLonLat(x, z), heading: f.heading, roll: f.roll, speed: f.airspeed,
     motion: [...f.quaternion.toArray(), ...f.velocity.toArray(), ...f.angularVelocity.toArray()],
@@ -208,7 +210,7 @@ function locateCheckpoint(state, s) {
   const m = def.spec.mass;
   if (!state.paused || state.halted || state.leaving || host.kind !== 'thread' || !validCheckpoint(s) ||
       def.id !== s.aircraft || state.choice.map !== s.map || state.choice.spawnId !== s.spawn ||
-      state.mission || state.duel || s.fuel > m.fuelCapacity || s.mass < m.empty + s.fuel ||
+      state.mission || state.duel || (state.stores?.text || '') !== (s.stores || '') || s.fuel > m.fuelCapacity || s.mass < m.empty + s.fuel ||
       s.mass > m.mtow ||
       // The NAV lever selects at most VMO − 3 m/s. On fighters it disconnects autothrust.
       (s.ap?.selected && (def.spec.category !== 'airliner' || s.ap.speedRequest > (def.spec.limits.vmo ?? 180) - 3)) ||
