@@ -1,5 +1,5 @@
 // The cities whose airports are looked for by the city's name: Turkish, English and often the local name, whatever the airport itself is
-// called. Loaded with the first name search. The main airport comes first, the others in the order a visitor would want them.
+// called. Loaded with the first search of the menu. The main airport comes first, the others in the order a visitor would want them.
 //   idents | name | name …      idents as in the directory (id); one it does not hold is left out
 // Capitals and accents do not matter in a search, so spellings that differ only there are written once.
 export const CITIES = `
@@ -10,6 +10,52 @@ LTDB | Adana | Mersin | Çukurova
 LTBY | Eskişehir
 LTFE | Bodrum | Milas
 LTAZ | Kapadokya | Cappadocia | Nevşehir
+LTAI LTFG | Antalya
+LTFG | Alanya | Gazipaşa
+LTBS LTFE | Dalaman | Muğla | Marmaris | Fethiye
+LTAN | Konya
+LTCG | Trabzon
+LTAJ | Gaziantep | Antep
+LTAU | Kayseri
+LTFH | Samsun
+LTCB | Ordu | Giresun
+LTFO | Rize | Artvin
+LTBR | Bursa
+LTBQ | Kocaeli | İzmit
+LTBU | Tekirdağ | Çorlu
+LTBH LTFK | Çanakkale | Gelibolu | Gallipoli
+LTFD LTBG | Balıkesir | Edremit
+LTAY | Denizli | Pamukkale
+LTFC | Isparta | Süleyman Demirel
+LTBZ | Kütahya
+LTBO | Uşak
+LTAS | Zonguldak
+LTAL | Kastamonu
+LTCM | Sinop
+LTAP | Amasya
+LTAW | Tokat
+LTAR | Sivas
+LTAT | Malatya
+LTCS | Şanlıurfa | Urfa
+LTCP | Adıyaman
+LTCN | Kahramanmaraş | Maraş
+LTDA | Hatay | Antakya | Antioch
+LTCC | Diyarbakır
+LTCR | Mardin
+LTCJ | Batman
+LTCL | Siirt
+LTCV | Şırnak | Cizre
+LTCA | Elazığ
+LTCU | Bingöl
+LTCK | Muş
+LTCI | Van
+LTCW | Hakkâri | Yüksekova
+LTCO | Ağrı
+LTCT | Iğdır
+LTCF | Kars
+LTCE | Erzurum
+LTCD | Erzincan
+TR-0028 | Keşan
 LCEN LCLK LCPH | Lefkoşa | Nicosia | Kıbrıs | Cyprus | KKTC
 LCLK | Larnaka | Larnaca
 LCPH | Baf | Paphos
@@ -18,7 +64,7 @@ EGPH | Edinburgh | Edinburg
 EGPF EGPK | Glasgow | Glasgov
 EIDW | Dublin
 LFPG LFPO LFPB LFOB | Paris
-LFMN | Nice | Nis | Nizza
+LFMN | Nice | Nizza
 LFML | Marsilya | Marseille | Marseilles
 LFLL | Lyon
 LFBO | Toulouse | Tuluz
@@ -383,6 +429,14 @@ SBFZ | Fortaleza
 TTPP | Port of Spain
 TBPB | Barbados
 TXKF | Bermuda
+LPFR | Faro | Algarve
+LEST | Santiago de Compostela
+LFMN | Monako | Monaco
+LLHA | Hayfa | Haifa
+KMEM | Memphis
+MUVR | Varadero
+TNCC | Curaçao | Willemstad
+SCCI | Punta Arenas
 LGAL | Dedeağaç | Alexandroupoli
 UKHH | Harkov | Kharkiv | Kharkov
 URML | Mahaçkale | Makhachkala

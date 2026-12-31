@@ -45,7 +45,7 @@ directory use `node tools/geo/world/verify.mjs /path/to/csv-directory`. The sepa
 Two builds produced revision `f97cfec47c17f59994b6d01bd597bfda99e2de1461895af9f2face54b0847067`.
 The manifest was 27,160 bytes. The largest tile was 361,672 bytes. Exact code lookups use one of 36
 initial-character files. The separate 3,400,228-byte name list loads on the first name query or automatic
-code miss. The reader shares in-flight requests and retains up to 16 recent files plus the manifest.
+code miss. The menu's search also loads the cities' names (`src/maps/world-airports/cities.js`), beside the code's file. The reader shares in-flight requests and retains up to 16 recent files plus the manifest.
 
 ## Use in an opt-in consumer
 
@@ -68,6 +68,9 @@ const start = runwayStart(field, 'airliner', 'a');
   records by default. It prefers exact IATA and ICAO codes to local ident collisions. Modes are
   `auto`, `id`, `code` (including idents) and `name`. Name matching folds accents, dotted and dotless I,
   case and punctuation, ranking exact names, prefixes, word starts and other substrings in that order.
+  `auto` and `name` also know some 450 cities by their Turkish and English names, before the airports'
+  own names in each rank, the main airport first. A code that is a city's whole name (GOA, KOS, LIMA, ORAN,
+  BAF, NIS, SAM, VAN …) gives the city first, then the code's owner. Use `code` for a code alone.
 - `nearby` defaults to 50 km and 20 results. The radius range is 0–500 km. Results carry `distanceM`
   from the airport reference point on a mean sphere. Both queries accept a two-letter `country`
   and positive integer `limit`. Query when the search or region changes, outside the frame loop.

@@ -46,7 +46,8 @@ function nameRank(label, needle) {
 }
 
 // The idents of the cities (cities.js) a search names, in buckets like the names: whole name, its start, the start of a word in it.
-// Several cities take turns, so each one's main airport is seen. 'roma fiumicino': [ident, 'fiumicino'], for that airport only.
+// Several cities take turns, so each one's main airport is seen. 'roma fiumicino', 'new york jfk': [ident, 'fiumicino'], for that airport only.
+const AIRPORT = /(^| )(havalimani|havaalani|airport)(?= |$)/g;
 let cities;
 async function cityIdents(needle) {
   cities ??= (await loadCode(() => import('./cities.js'))).CITIES.map(c => ({ ids: c.ids, names: c.names.map(words) }));
@@ -55,7 +56,10 @@ async function cityIdents(needle) {
     const rank = Math.min(...names.map(name => nameRank(name, needle)));
     const own = names.filter(name => needle.startsWith(name + ' ')).sort((a, b) => b.length - a.length)[0];
     if (rank < 3) found[rank].push(ids.map(id => [id]));
-    else if (own) found[0].push(ids.map(id => [id, needle.slice(own.length + 1)]));
+    else if (own) {
+      const rest = needle.slice(own.length + 1).replace(AIRPORT, '').trim();
+      found[0].push(ids.map(id => [id, rest]));
+    }
   }
   for (const [rank, lists] of found.entries())
     for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (l[i]) buckets[rank].push(l[i]);
@@ -149,14 +153,16 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     const code = fold(query.trim()).toUpperCase(), letter = code[0];
     const data = await manifest(signal);
     if (iso && !data.countries[iso]) return [];
-    const named = by === 'auto' || by === 'name' ? await cityIdents(needle) : null;
+    // Asked for beside the code's file: a code is found without the cities too.
+    const asked = by === 'auto' || by === 'name' ? cityIdents(needle) : null;
+    asked?.catch(() => {});
     let coded = [];
     const includeTR = (!iso || iso === 'TR') && data.countries.TR;
     if (by !== 'name' && /^[A-Z0-9-]+$/.test(code) && data.codes.includes(letter)) {
       const rows = await read(`${data.revision}/codes/${letter}.json`, undefined, signal);
       const hits = rows.filter(([label, id, c]) => label === code && (!iso || c === iso) && (by !== 'id' || id === code));
       coded = hits.sort((a, b) => a[4] - b[4]);
-      if (coded.length && !named?.[0].length) return resolve(coded, limit, signal);
+      if (coded.length && !(await asked?.catch(() => null))?.[0].length) return resolve(coded, limit, signal);
       // Keşan has a separate stable ident. Resolve that same row and
       // require the tile's ownership checks to have accepted its ICAO.
       if (!coded.length && includeTR && by !== 'id' && /^LT[A-Z]{2}$/.test(code)) {
@@ -167,30 +173,32 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     }
     if (by === 'id' || by === 'code') return [];
 
-    const names = await read(`${data.revision}/names.json`, rows => {
-      const list = rows.map(([name, id, c, key]) => [words(name), id, c, key]);
-      return { list, byId: new Map(list.map(row => [row[1], row])) };
-    }, signal);
+    const names = await read(`${data.revision}/names.json`, rows => rows.map(([name, id, c, key]) => [words(name), id, c, key]), signal);
     const local = includeTR ? await loadCode(() => import('./turkiye.js')) : null;
+    const named = await asked, idents = new Set(named.flat().map(([id]) => id)), cityRows = new Map();
     const buckets = [[], [], [], []];
-    for (const row of names.list) {
+    for (const row of names) {
       if (iso && row[2] !== iso) continue;
+      if (idents.has(row[1])) cityRows.set(row[1], row);
       let rank = nameRank(row[0], needle);
       const f = row[2] === 'TR' && local?.localAirport(row[1], data.revision);
       if (f) rank = Math.min(rank, nameRank(words(f.name), needle), nameRank(words(f.city), needle));
       if (rank === 4) continue;
       if (buckets[rank].length < limit) buckets[rank].push(row);
     }
-    const city = named.map(list => list.flatMap(([id, rest]) => {
-      const row = names.byId.get(id);
-      return row && (!iso || row[2] === iso) && (!rest || nameRank(row[0], rest) < 3) ? [row] : [];
-    }));
-    const cityRows = new Set(city.flat()), rows = new Map();
+    const city = named.map(list => list.filter(([id]) => cityRows.has(id)).map(([id]) => cityRows.get(id)));
+    const rests = new Map(named.flat()), byName = new Set(buckets.flat()), rows = new Map();
     for (const row of [city[0], coded, buckets[0], city[1], city[2], buckets[1], buckets[2], buckets[3]].flat())
       if (!rows.has(row[1])) rows.set(row[1], row);
-    // A local-only name must pass the very same tile join as its runway.
-    return resolve([...rows.values()], limit, signal, (field, row) =>
-      cityRows.has(row) || coded.includes(row) || row[2] !== 'TR' || field.provenance?.aipOwner || nameRank(row[0], needle) < 4);
+    return resolve([...rows.values()], limit, signal, (field, row) => {
+      if (coded.includes(row)) return true;
+      if (idents.has(row[1])) {
+        const rest = rests.get(row[1]);
+        if (!rest || nameRank(row[0], rest) < 3 || [field.icao, field.iata].includes(rest.toUpperCase())) return true;
+      }
+      // A local-only name must pass the very same tile join as its runway.
+      return byName.has(row) && (row[2] !== 'TR' || field.provenance?.aipOwner || nameRank(row[0], needle) < 4);
+    });
   }
 
   async function get(id, { signal } = {}) {
