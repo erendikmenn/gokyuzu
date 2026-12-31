@@ -442,7 +442,8 @@ export const regions=[{
   // the Shanghai Museum's square, the Exhibition Centre; the Forbidden City,
   // the front gate and the Temple of Heaven.
   places:[[39.9035,116.3876,190,'stone'],[39.9035,116.3952,150,'stone'],[39.9028,116.4212,90,'stone'],[39.9075,116.3172,110,'stone'],[31.2285,121.451,110,'stone'],
-    [39.9168,116.3908,590,'court'],[39.8995,116.3918,60,'keep'],[39.8818,116.4066,260,'keep']],
+    ...[[39.9197,116.3886],[39.9197,116.3930],[39.9168,116.3886],[39.9168,116.3930],[39.9139,116.3886],[39.9139,116.3930]].map(at=>[...at,250,'court']),   // as far as the moat
+    [39.8995,116.3918,60,'keep'],[39.8818,116.4066,260,'keep']],
   court:['china_courtyard',...imperial],
   noHalls:true,
   most:{china_courtyard:8.5,china_lane:16},
