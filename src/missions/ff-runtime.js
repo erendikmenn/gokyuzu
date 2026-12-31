@@ -503,7 +503,7 @@ export function createFreeFlightChallenges(ctx) {
       const before = results;
       noteLanding(false);   // retention: a crash ends the landing streak
       crashing = true;
-      const d = { ...ditchSample(), survived: 'ditched' in flight ? false : undefined };
+      const d = { ...ditchSample(), survived: 'ditched' in flight ? false : undefined, water: /su/i.test(flight.crashReason || '') };      // (the flight model's own words: what the tracker is told below is in the page's language)
       let claimed = false;
       try { claimed = tracker.onCrash(flight.crashReason ? $t`Kaza: ${crashText(flight.crashReason)}` : $t('Kaza'), d); } finally { crashing = false; }
       if (claimed) {

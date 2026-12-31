@@ -10,7 +10,8 @@
 //   tr.update(s)                 every flying frame; s = the runtime's flight sample (t, dt, x, y, z, px, py, pz, agl, gs, onGround, first, …)
 //   tr.onLanding(card, td)       final landing score (src/ui/landing.js onResult)
 //   tr.onDitch(d)                water landing the flight model rated survivable (fixed wing 'ditch' event)
-//   tr.onCrash(reason, d)        → true when the crash was a rated ditching (no crash card); running runs fail
+//   tr.onCrash(reason, d)        → true when the crash was a rated ditching (no crash card); running runs fail. d.water: it touched water (the runtime
+//                                knows it from the flight model's own words; reason is what the player reads)
 //   tr.onReset()                 flight reset: running runs end silently
 //   tr.canStart(id, s, flight)   → { ok, reason } (emergencies)   tr.start(id, s, flight) → { ok, reason }   tr.cancel(id)
 //   tr.entries                   [{ def, id, board, status: 'idle'|'armed'|'run', t0, target, markers(), view(s) }]
@@ -728,7 +729,7 @@ export function createChallengeTracker(o = {}) {
     e.crash = (reason, d) => {
       if (e.status !== 'run') return false;
       // a water contact during the ditching: the objective says why (or rates it, for a model without ditching)
-      if (obj && obj.def.type === 'ditch' && d && /su/i.test(reason || '')) {
+      if (obj && obj.def.type === 'ditch' && d && (d.water ?? /su/i.test(reason || ''))) {
         obj.onDitch(d);
         if (obj.status === 'done') { check(); return 'claimed'; }
       }
