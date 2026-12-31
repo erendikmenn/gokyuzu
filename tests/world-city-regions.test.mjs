@@ -55,6 +55,19 @@ for(const [name,lat,lon] of [['Nice',43.7,7.26],['Ajaccio',41.93,8.74],['Zürich
   ['Menton',43.775,7.5],['Monaco',43.74,7.42],['Briançon',44.9,6.64],['Bonifacio',41.39,9.16],['Chiasso',45.835,9.025],['Mendrisio',45.87,8.98],['Lugano',46.005,8.95],['St. Moritz',46.5,9.84],['Poschiavo',46.32,10.06],['İstanbul',41.01,28.97]])
   assert.notEqual(at(lat,lon),'italy',name);
 
+for(const [name,lat,lon] of [['Paris',48.86,2.35],['Lille',50.63,3.06],['Dunkerque',51.03,2.37],['Calais',50.95,1.86],['Strasbourg',48.58,7.75],['Mulhouse',47.75,7.34],['Metz',49.12,6.18],['Brest',48.39,-4.49],
+  ['Quimper',47.99,-4.1],['Cherbourg',49.64,-1.62],['Rennes',48.11,-1.68],['Nantes',47.22,-1.55],['Dijon',47.32,5.04],['Besançon',47.24,6.02],['Le Havre',49.49,.11],['Reims',49.25,4.03],['Poitiers',46.58,.34]])
+  assert.equal(at(lat,lon),'france',name);
+for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Brighton',50.82,-.14],['Plymouth',50.37,-4.14],['Penzance',50.12,-5.54],['Cardiff',51.48,-3.18],['Holyhead',53.31,-4.63],['Liverpool',53.41,-2.99],['Hull',53.74,-.34],
+  ['Norwich',52.63,1.3],['Great Yarmouth',52.61,1.73],['Newcastle',54.97,-1.61],['Edinburgh',55.95,-3.19],['Glasgow',55.86,-4.25],['Aberdeen',57.15,-2.09],['Inverness',57.48,-4.22],['Stornoway',58.21,-6.39],['Kirkwall',58.98,-2.96],['Lerwick',60.15,-1.14],
+  ['Belfast',54.6,-5.93],['Derry',55,-7.32],['Enniskillen',54.34,-7.64],['Newry',54.18,-6.34]])
+  assert.equal(at(lat,lon),'uk',name);
+// The clay roofs of the south are no part of the northern French set.
+for(const [name,lat,lon] of [['Bruxelles',50.85,4.35],['Tournai',50.605,3.39],['Brugge',51.21,3.22],['Luxembourg',49.61,6.13],['Saarbrücken',49.235,7],['Freiburg',47.99,7.85],['Karlsruhe',49.01,8.4],['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
+  ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],['Marseille',43.3,5.37],['Nice',43.7,7.26],['Bordeaux',44.84,-.58],['Toulouse',43.6,1.44],['Lyon',45.76,4.84],
+  ['Dublin',53.35,-6.26],['Dundalk',54.0,-6.4],['Letterkenny',54.95,-7.73],['Sligo',54.27,-8.47],['Amsterdam',52.37,4.9],['Bergen',60.39,5.32]])
+  assert.equal(at(lat,lon),undefined,name);
+
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
 
@@ -80,6 +93,24 @@ const shared=s=>!s.wall.regional&&!s.roof.regional;
 for(const plan of [{height:80},{zone:'industrial'},{area:12,height:3}])
   assert.ok(town(41.9,12.48,plan).every(s=>!s.wall.regional),JSON.stringify(plan));
 for(const [lat,lon] of [[37.77,-122.42],[35.68,139.76],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
+
+// London and Paris: brick and stucco here, limestone and zinc there.
+const by=id=>regions.find(r=>r.id===id);
+for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'france_haussmann'],['uk',[51.5135,-.15],[51.6,-.33],'uk_georgian']]) {
+  const r=by(id),middle=town(...inner),suburb=town(...outer),semis=town(...outer,{area:90,height:6});
+  for(const s of [...middle,...suburb,...semis])assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
+  assert.ok(part(middle,s=>r.old.includes(s.wall))>.95&&part(middle,s=>s.wall===r.named[wall])>.4,id+' old town');
+  assert.ok(part(suburb,s=>r.modern.includes(s.wall))>.65,id+' suburb');
+  assert.ok(part(semis,s=>r.houses.includes(s.wall))>.65,id+' houses');
+  assert.ok(part(semis,s=>s.roof===r.roof)>.8&&part(middle,s=>s.roof===r.roof)>.55,id+' roofs');
+  for(const w of new Set([...r.old,...r.modern,...r.houses]))
+    assert.ok(new Set([...middle,...suburb,...semis].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
+  for(const s of middle.slice(0,300))assert.ok(s.wall.height>5&&!s.tower);
+}
+for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_portland']]) {
+  const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
+  assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
+}
 
 // Archives and reports know the shared cells only.
 for(let i=1;i<300;i++) {
@@ -111,7 +142,7 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5]])for(let i=1;
   assert.ok(raised.length>230&&raised.every(h=>h>=12&&h<=21.2));
   assert.ok(new Set(raised.map(Math.round)).size>7,'no flat top over the town');
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
-  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[48.86,2.35],[41.8922,12.4862]])
+  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[40.42,-3.7],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
@@ -175,16 +206,20 @@ try {
   const settle=async()=>{for(let i=0;i<60;i++)await new Promise(setImmediate);};
   {
     const {m,stats}=await make(true);
-    m.visit(48.86,2.35);await m.load();await settle();
-    assert.equal(asked.length,0,'no set over Paris yet');
+    m.visit(40.42,-3.7);await m.load();await settle();
+    assert.equal(asked.length,0,'no set over Madrid yet');
     m.visit(41.9,12.48);await settle();
     assert.deepEqual(asked.sort(),['italy/128/albedo.webp','italy/128/mat.webp','italy/128/nrm.webp']);
     assert.equal(stats.cityRegion,'italy');
     assert.equal(copies.length,3);
     assert.ok(copies.every(([w,d,z])=>w===128&&d===8&&z===cells.length));
     for(let i=0;i<50;i++)m.visit(41.9,12.48);
-    m.visit(48.86,2.35);now+=1e6;m.visit(45.46,9.19);await settle();
+    m.visit(40.42,-3.7);now+=1e6;m.visit(45.46,9.19);await settle();
     assert.equal(asked.length,3,'still resident after an excursion');
+    // Across the Channel one set replaces the other.
+    m.visit(48.86,2.35);await settle();assert.equal(stats.cityRegion,'france');
+    now+=1e6;m.visit(51.51,-.12);await settle();assert.equal(stats.cityRegion,'uk');
+    assert.equal(asked.length,9);assert.equal(copies.length,9);
     m.dispose();
   }
   asked.length=copies.length=0;fail=503;

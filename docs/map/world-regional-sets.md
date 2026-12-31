@@ -2,7 +2,14 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. İlk set İtalya'nındır (Roma).
+sürdürür. Üç set vardır:
+
+- **İtalya** (Roma).
+- **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
+  blok, 1930'lar, taş kamu binası, kafeli sokak katı, çinko çatı. Güneyin kiremit çatılı kentleri (Lyon, Marsilya,
+  Bordeaux, Nice) bilerek sınırın dışında kalır, orada ortak dokular sürer. Güney için ayrı bir set gerekir.
+- **Birleşik Krallık** (Londra ve ülkenin tamamı): sarı tuğlalı Georgian sıra ev, beyaz sıvalı teras, cumbalı Victoria
+  dönemi kırmızı tuğla, belediye bloğu, ikiz banliyö evi, Portland taşı kamu binası, ahşap dükkân katı, arduvaz çatı.
 
 ## Nasıl çalışır
 
@@ -33,7 +40,9 @@ sürdürür. İlk set İtalya'nındır (Roma).
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
    `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
    dışındaki eski bina payı (`age`, verilmezse 0,2), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
-   (`pitched`, verilmezse 450 m² ve 16 m). Hücrenin ölçüsü aynı
+   (`pitched`, verilmezse 450 m² ve 16 m). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
+   (son setlerde renkler yedişer), yoksa bir cephe renklerinin yalnız bir kısmını alır. `paint` için verilen `ground`
+   değeri en açık renkten koyu olmamalı, yoksa açık renkler tek beyaza düşer. Hücrenin ölçüsü aynı
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.
 4. `node tests/world-city-regions.test.mjs` dosyaları, ölçüleri, renkleri ve sınırları denetler. Teste ülkenin
    birkaç kenti ile sınırın dışında kalması gereken komşu kentler eklenir.

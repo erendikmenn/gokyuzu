@@ -23,6 +23,18 @@ const cream=paint([[224,206,172],[214,186,142],[206,168,124],[226,212,186],[212,
 const modern=paint([[222,206,176],[212,182,136],[226,216,196],[206,160,118],[216,196,160],[202,194,178]]);
 const pale=[[250,250,250],[245,240,230],[238,230,216]];
 
+// Seven colours each: a number with no common factor with the lengths of
+// the wall lists, or a wall would only ever get some of its colours.
+// Lutetian limestone from cream to soot, and the render of the old streets.
+const lutetian=paint([[222,208,178],[212,196,162],[226,216,194],[200,186,158],[214,202,174],[190,178,154],[206,186,146]],[226,217,196]);
+const render=paint([[228,222,206],[214,204,184],[222,210,180],[204,198,186],[230,226,216],[216,196,164],[196,184,166]],[230,226,217]);
+const precast=paint([[222,220,212],[208,206,198],[216,204,180],[196,194,188],[226,218,200],[212,212,210],[188,184,174]],[226,221,212]);
+// London stock brick: yellow, brown, sooty, and the red of the south-east.
+const stock=paint([[178,154,112],[160,134,98],[136,116,94],[170,144,108],[116,102,88],[166,110,82],[186,164,124]],[168,158,138]);
+const painted=paint([[238,236,228],[232,226,210],[240,238,232],[226,220,206],[236,228,204],[218,216,210],[240,234,220]],[240,238,232]);
+const redBrick=[[250,250,250],[232,214,200],[214,184,168],[250,238,220],[206,200,196],[240,206,180],[224,196,184]];
+const pebble=paint([[236,232,222],[222,212,190],[240,236,228],[206,196,176],[228,218,196],[214,206,196],[226,206,178]],[240,236,228]);
+
 /* id       the folder under regions/ and the name in the statistics
  * lands    rings of [lon,lat], a rough outline of the country
  * cells    [name, width, height, storeys, tints, side]: metres per
@@ -74,6 +86,68 @@ export const regions=[{
   age:.22,
   tiled:[.86,.24,.93],
   pitched:[650,21],
+},{
+  // Paris and the north. South of the Loire and in the Rhône valley roofs
+  // are red clay and walls are plaster: that is another set.
+  id:'france',
+  lands:[[[-5.3,48.7],[-5.3,47.7],[-3.2,46.9],[-2.4,46.6],[-.5,46.7],[1.5,46.4],[3,46.3],[4.6,46.5],[5.9,46.5],[6.1,46.6],[6.45,46.95],[7,47.35],[7.5,47.52],
+    [7.56,47.66],[7.6,48.12],[7.79,48.55],[8.2,48.97],[7.4,49.16],[6.75,49.15],[6.4,49.45],[5.8,49.53],[5.45,49.5],[4.86,49.79],[4.84,50.15],[4.2,49.97],[4.1,50.3],
+    [3.65,50.4],[3.27,50.53],[3.2,50.74],[2.65,50.83],[2.56,51.1],[1.75,51.05],[1.45,50.85],[.6,50.2],[-.5,49.95],[-1.8,49.85],[-1.98,49.6],[-1.75,48.95],[-2.3,48.85],[-3.5,49]]],
+  cells:[
+    ['france_haussmann',9.6,6.8,2,lutetian],
+    ['france_old_plaster',8.8,6,2,render],
+    ['france_brick',8.8,6.2,2,redBrick,'blank_brick'],
+    ['france_slab',8,6,2,precast],
+    ['france_thirties',8,6.4,2,render],
+    ['france_civic',8,9,2,lutetian],
+    ['france_shops',8,4.4,1],
+    ['france_zinc',5,5,0,[[176,184,196],[150,158,170],[196,202,208],[132,138,150],[168,172,176],[112,118,132],[176,128,104]]],
+  ],
+  old:['france_haussmann','france_haussmann','france_old_plaster','france_haussmann','france_old_plaster','france_thirties','france_haussmann','france_brick'],
+  modern:['france_slab','france_brick','france_thirties','france_slab','france_old_plaster'],
+  houses:['france_old_plaster','france_thirties','france_old_plaster','france_brick'],
+  commerce:['france_haussmann','france_haussmann','france_thirties','france_civic'],
+  civic:['france_civic'],
+  rear:'france_old_plaster',
+  cores:[[48.865,2.335,4.6],[48.803,2.128,1.4],[50.6372,3.0634,1.5],[48.5819,7.7508,1.5],[49.4414,1.0935,1.4],[49.2554,4.0325,1.4],
+    [47.2158,-1.5556,1.6],[48.1115,-1.68,1.3],[47.3222,5.0415,1.3],[47.3946,.6848,1.3],[47.902,1.906,1.2],[48.6925,6.1836,1.4]],
+  places:[[48.8462,2.3459,40,'stone'],[48.872,2.3316,40,'stone'],[48.87,2.3245,25,'stone'],   // Panthéon, Opéra, Madeleine
+    [48.8511,2.3348,60,'stone'],[48.8634,2.3452,32,'stone'],[48.8661,2.3125,60,'stone'],       // Saint-Sulpice, Saint-Eustache, Grand Palais
+    [48.8405,2.342,50,'stone'],[48.876,2.319,36,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
+    [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone']],                                  // Hôtel de Ville, Palais de Justice
+  age:.3,
+  tiled:[.85,.22,.94],
+  pitched:[900,24],
+},{
+  id:'uk',
+  lands:[[[-6.5,49.8],[-3,50.05],[0,50.5],[1.05,50.8],[1.5,51.1],[1.75,51.6],[2,52.5],[1.7,53.05],[.5,53.7],[-1,55.2],[-1.5,57.8],[-.5,61],[-2.5,60.6],[-8,58.6],[-7.8,56.5],[-6.5,55.55],[-5.35,55],[-5.2,54.5],[-5,53.5],[-5.6,51.9]],
+    [[-8.15,54.45],[-7.75,54.7],[-7.45,55.04],[-6.9,55.3],[-6,55.32],[-5.36,54.95],[-5.3,54.4],[-5.9,54.02],[-6.3,54.1],[-6.65,54.06],[-7.3,54.13],[-7.7,54.22]]],
+  cells:[
+    ['uk_georgian',9.2,6.5,2,stock,'blank_brick'],
+    ['uk_stucco',9.2,7.2,2,painted],
+    ['uk_victorian',9.6,6.4,2,redBrick,'blank_brick'],
+    ['uk_council',8,5.8,2,redBrick,'blank_brick'],
+    ['uk_semi',8.4,5.6,2,pebble],
+    ['uk_portland',8,9,2,pale],
+    ['uk_shops',8,4.4,1],
+    ['uk_slate',5,5,0,[[150,158,172],[128,136,150],[172,176,182],[196,134,104],[176,112,86],[112,118,130],[186,150,124]]],
+  ],
+  old:['uk_georgian','uk_georgian','uk_stucco','uk_victorian','uk_georgian','uk_victorian'],
+  modern:['uk_council','uk_council','uk_victorian','uk_georgian'],
+  houses:['uk_semi','uk_semi','uk_victorian','uk_semi'],
+  commerce:['uk_portland','uk_victorian','uk_stucco','uk_georgian'],
+  civic:['uk_portland'],
+  rear:'uk_georgian',
+  // Unmeasured blocks are raised inside a core. London's terraces are
+  // lower than that from some 4 km on.
+  cores:[[51.513,-.133,2.8],[55.9505,-3.1935,1.7],[55.861,-4.257,1.4],[51.3829,-2.3601,1.3],[53.4794,-2.2446,1.1],[53.4048,-2.9816,1.2],
+    [52.4797,-1.9026,1],[51.4551,-2.5966,1.1],[54.9714,-1.6132,1],[53.9593,-1.0815,.9],[51.752,-1.2577,.9],[54.5968,-5.9301,1]],
+  places:[[51.4993,-.1273,60,'stone'],[51.496,-.1397,40,'stone'],[51.5081,-.0761,80,'stone'],   // Westminster Abbey and Cathedral, the Tower
+    [51.4963,-.1764,45,'stone'],[51.4966,-.1719,50,'stone'],[51.5135,-.1133,86,'stone'],         // the museums of South Kensington, Law Courts
+    [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'stone']],                                    // Southwark Cathedral, Albert Hall
+  age:.3,
+  tiled:[.62,.3,.97],
+  pitched:[520,16],
 }];
 
 for(const r of regions) {
