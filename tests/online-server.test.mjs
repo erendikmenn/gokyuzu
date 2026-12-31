@@ -47,12 +47,10 @@ await until(() => a.link === 'on' && b.link === 'on', 'back'); assert.equal(a.sl
 got.length = 0; a.send(state(14)); await until(() => got.length === 1, 'places go on');
 
 // ---- ended for good (another tab took the place), and back in from the panel
-const tab = createClient({ url, WebSocket }), entry = JSON.parse(globalThis.sessionStorage?.getItem('gokyuzu.online') || 'null');
-if (entry) {
-  await tab.enter({ room: w.room, name: 'Can', aircraft: 'f4', mode: 'armed', token: entry.token });
-  const gone = [a, b].find((x) => x.slot === tab.slot); await until(() => gone.link === 'over', 'taken over'); assert.equal(gone.why, 'elsewhere');
-  tab.leave(); await gone.again(); assert.equal(gone.link, 'on'); await until(() => a.players.length === 2 && b.players.length === 2, 'both there again');
-}
+const tab = createClient({ url, WebSocket });
+await tab.enter({ room: w.room, name: 'Ada', aircraft: 'f16', mode: 'unarmed', token: w.token });
+assert.equal(tab.slot, a.slot); await until(() => a.link === 'over', 'taken over'); assert.equal(a.why, 'elsewhere');
+tab.leave(); await a.again(); assert.equal(a.link, 'on'); await until(() => a.players.length === 2 && b.players.length === 2, 'both there again');
 
 await assert.rejects(createClient({ url, WebSocket }).enter({ room: 'x'.repeat(22), name: '', aircraft: 'f16', mode: 'ghost' }), { why: 'gone' });
 
