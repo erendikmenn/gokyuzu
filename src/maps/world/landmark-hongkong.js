@@ -10,8 +10,9 @@ function mast(m,x,z,y,top,r,col=white) {
 }
 
 // Four glass faces with their edges standing free of the notched corners. The
-// faces lean in a little on the way up, spread as canopies over the ground,
-// and end above the roof.
+// faces lean in a little on the way up and end above the roof. At the foot two
+// of them flare out, one lifts as a canopy, and the northern one runs down over
+// a long low hall like a tail.
 export function icc(m) {
   const {detail,face,night}=m, H=484, roof=472, R=30.5, W=22.4, notch=5.6;
   const glass={glass:silver,floor:4.2,sill:.16,band:0xb9c6cd,bay:3.1,open:1,lit:.11,far:4};
@@ -30,9 +31,23 @@ export function icc(m) {
       face(s.wall??silver[0],A,B,E,C);
       curtain(m,slant(flat(A),flat(B),flat(C),flat(E),y,Y),2*Math.min(w,W2),y,Y,s,seed);
     };
-    // Canopy, then the shaft in three zones with mechanical floors between.
-    const flare=[[-2,R+9],[9,R+5.6],[24,R+2.4],[46,R]];
-    for(let i=0;i<3;i++)lean(W+3-i,flare[i][1],W+2-i,flare[i+1][1],flare[i][0],flare[i+1][0],{...glass,lit:.02},k+i);
+    // Foot, then the shaft in three zones with mechanical floors between.
+    lean(W,R,W,R,-2,46,{...glass,lit:.02},k);
+    // Sheets hung in front of the face: [half width, distance, height].
+    const sheet=[[[21.3,33.8,47],[19.4,42,43.5],[17.6,50.5,40]],[[20,R+4.4,-2],[21.4,R+3.6,40],[22,R+2,80],[W,R+.1,110]],
+      [[21.7,33.3,60],[19.5,41.3,47.5],[17.5,50,40],[15.5,58.3,35.5],[13.3,66.7,33],[5,100,-2]]][k===3?1:k];
+    sheet.slice(1).forEach(([w,d,y],i)=>{
+      const [w0,d0,y0]=sheet[i],[A,B]=ring(w0,d0,y0),[C,E]=ring(w,d,y),col=night?glow(0x6f8796):silver[i%3];
+      if(k%2) { face(col,A,B,E,C);for(const [p,q,r,s] of [[B,at(w0,y0,R-.5),at(w,y,R-.5),E],[at(-w0,y0,R-.5),A,C,at(-w,y,R-.5)]])face(steel,p,q,r,s); }
+      else {
+        face(col,C,E,B,A);
+        // The canopy has an underside, the tail has walls down to the podium.
+        if(k===0)face(0x7b8a92,at(-w0,y0-.6,d0),at(w0,y0-.6,d0),at(w,y-.6,d),at(-w,y-.6,d));
+        else for(const [p,q] of [[E,B],[A,C]])face(silver[1],[p[0],-3,p[2]],[q[0],-3,q[2]],q,p);
+      }
+    });
+    if(k===0)for(const s of sides)m.beam(at(s*15,18,44),at(s*15,42,44),.6,steel);
+    if(k===2)face(silver[1],...ring(21.7,33.3,60).map(p=>[p[0],60,p[2]]),at(W,66,R),at(-W,66,R));
     const inset=y=>R-1.9*Math.max(0,(y-46)/(H-46))**1.6;
     const zones=[46,171,178,297,304,402,409,H];
     for(let i=0;i<7;i++) {
@@ -59,7 +74,7 @@ export function bankOfChina(m) {
   const {detail,face,night,beam}=m, h=26.6, unit=52.4;
   const corner=[[-h,-h],[h,-h],[h,h],[-h,h]], O=[0,0], base=20;
   // Eaves of the shafts: the low north, the east, the high south, the west.
-  const eaves=[1.5,3.5,5,2.5].map(n=>base+unit*n), rise=33;
+  const eaves=[1,3,5,2].map(n=>base+unit*n), rise=33;
   const glass={glass:[0x7f9db3,0x8eacc0,0x6f8ea6],floor:4,sill:.12,band:0x9db4c2,bay:3.2,open:1,lit:.12,far:8};
   const line=(a,b,r=.95)=>beam(a,b,detail?r:r*1.5,night?glow(0xdfeaf5):white);
   // Granite foot of the whole square.
@@ -82,7 +97,6 @@ export function bankOfChina(m) {
     for(let y=base;y<E-1;y+=unit) {
       const Y=Math.min(E,y+unit),t=(Y-y)/unit,q=.35;
       line(p(-h,y,q),p(-h+2*h*t,Y,q));line(p(h,y,q),p(h-2*h*t,Y,q));
-      if(detail&&y>base)line(p(-h,y,q),p(h,y,q),.5);
     }
     // Inner walls which a lower neighbour leaves open: two half-widths.
     for(const s of sides) {
@@ -146,14 +160,21 @@ export function ifcTwo(m) {
   }
 }
 
-// A triangle with cut corners, gold and silver glass in bands, a pyramid and
-// a mast.
+// A triangle with cut corners: silver glass, a golden field with white lines in
+// the middle of each side, a grey pyramid with golden edges and a mast.
 export function centralPlaza(m) {
   const {detail,face,night,beam}=m;
   const ring=[[-40.7,17.4],[-20.3,-26.2],[-15.9,-24],[-8.7,-24.6],[-4.8,-27.4],[22.2,12.4],[18.4,15.2],[15.6,20.7],[15.6,25.6],[-32.4,29.5],[-33,24.5],[-36.3,19.6]];
   const c=[-9.2,1.1],scale=k=>ring.map(([x,z])=>[(x-c[0])*k,(z-c[1])*k]);
-  const s={wall:0xb9ac90,glass:[0x9d8a5e,0xa8956a,0x8d7c55],floor:3.9,sill:.42,band:0xc7c6bd,bay:3,open:.7,pier:0xbfb9a8,deep:.35,lit:.14,far:4,cope:1.6};
+  const s={wall:0xa9b3ae,glass:[0x7f948f,0x8b9f99,0x748883],floor:3.9,sill:.42,band:0xb9c1bc,bay:3,open:.7,pier:0xb3bbb6,deep:.35,lit:.14,far:4,cope:1.6};
   block(m,scale(1),30,264,s,3);
+  for(const [a,b] of [[0,1],[4,5],[8,9]]) {
+    const [p,q]=[scale(1)[a],scale(1)[b]],w=Math.hypot(q[0]-p[0],q[1]-p[1]),mid=[(p[0]+q[0])/2,(p[1]+q[1])/2],s=mid[0]*(q[1]-p[1])-mid[1]*(q[0]-p[0])>0?1:-1;
+    const n=[s*(q[1]-p[1])/w,-s*(q[0]-p[0])/w],at=wall(mid[0]+n[0]*.35,mid[1]+n[1]*.35,...n);
+    face(0x6d5b38,at(-12,30,0),at(12,30,0),at(12,262,0),at(-12,262,0));
+    curtain(m,at,24,30,262,{glass:[0x8a7142,0x967c4a,0x7c653b],floor:3.9,sill:.3,band:0x6d5b38,bay:4,open:1,lit:.14,far:4},a);
+    for(let i=0;i<(detail?7:3);i++)panel(m,at,detail?i*4-12:i*12-12,30,detail?.45:.8,232,.5,white);
+  }
   // Tall lobby base on granite piers.
   block(m,scale(1.03),-8,30,{wall:0xa79d8c,glass:[0x5d5847],floor:9,bay:6.4,open:.62,pier:0xb4a995,sill:.1,band:0xb4a995,lit:.25,far:1,foot:0});
   block(m,scale(.86),264,273,{...s,cope:.4},8);
@@ -163,7 +184,7 @@ export function centralPlaza(m) {
   const low=tri(.86,279),peak=[0,309,0];
   for(let i=0;i<3;i++) {
     const a=low[i],b=low[(i+1)%3];
-    face(0xb59c62,a,b,peak);
+    face(0x8f979a,a,b,peak);
     if(detail)for(let j=1;j<5;j++) {
       const mix=(u,t)=>u.map((v,q)=>v+(peak[q]-v)*t+(q===1?.2:0));
       beam(mix(a,j/5),mix(b,j/5),.22,night?glow(0xf0cf7c):0xd9cfae);
@@ -204,7 +225,7 @@ export function hsbc(m) {
       for(const [,Y] of levels) {
         if(Y>top+1||Y+8>height+3)continue;
         for(const u of sides) {
-          const tip=x+u*(x*u>0?6:13);
+          const tip=x+u*(x*u>0?6:19.2);
           beam([x+u*2,Y+8,Z],[tip,Y+.4,Z],.62,night?glow(0xe8f0f6):0xc3cacc);
           if(detail)beam([x+u*2,Y+.4,Z],[tip,Y+.4,Z],.5,grey);
         }
@@ -212,18 +233,14 @@ export function hsbc(m) {
     }
   });
   // Middle bay above the last truss, with the cranes on its roof.
-  block(m,rect(-20,15,-6.2,6.2),160,179,{...s,wall:0x8a959a,band:0xa7b0b3},4);
+  block(m,rect(-20,15,-6.2,6.2),160,173.4,{...s,wall:0x8a959a,band:0xa7b0b3},4);
   for(const x of [-15,9]) {
-    beam([x,179,0],[x,183,0],.7,grey);
-    beam([x-5,182.6,0],[x+8,184.2,0],.45,grey);
+    beam([x,173,0],[x,177.4,0],.7,grey);
+    beam([x-5,176.8,0],[x+8,178.4,0],.45,grey);
   }
-  // Service towers in a row along the west side, highest in the middle.
-  const row=[[-9,3,10.2,163],[3.3,9.8,9.6,141],[-15.8,-9.3,9.8,141],[10.1,15,10.8,119],[-21,-16.1,10.6,119],[15.3,20,11.4,97],[-26.6,-21.3,11.2,97],[20.3,26,8,75],[-32.6,-26.9,8.4,75]];
-  for(const [z,Z,w,top] of row)block(m,rect(-53.3-w,-53.3+w,z,Z),-8,top,{wall:0xa4abad,glass:[0x6a777d],floor:7.8,sill:.3,band:0xb4babb,bay:4.2,open:.5,pier:0xb9bfc0,lit:.05,far:2,foot:10});
-  // Stair towers at the ends of the middle slab.
-  if(detail)for(const [x,X,top] of [[28.6,34.4,172],[-29.4,-23.6,160]])for(const z of [-9,8])
-    block(m,rect(x,X,z-3.3,z+3.3),-8,top,{wall:0x8d989d,glass:[0x7e929d],floor:7.8,sill:.1,band:grey,bay:2.9,open:1,lit:.2,far:2,foot:4});
-  mast(m,-53.3,-3,163,185,.8);
+  // Stair towers and service modules at the ends of the slabs.
+  if(detail)for(const [x,X,top] of [[28.6,34.4,172],[-29.4,-23.6,160]])for(const [z,low] of [[-9,0],[8,0],[-22,135],[22,108]])
+    block(m,rect(x,X,z-3.3,z+3.3),-8,low||top,{wall:0x8d989d,glass:[0x7e929d],floor:7.8,sill:.1,band:grey,bay:2.9,open:1,lit:.2,far:2,foot:4});
   // The open plaza under the first floor, with its lit glass belly.
   face(night?glow(0xe9dcb2):0x7f8d92,[-26,9.8,-26],[26,9.8,-26],[26,9.8,26],[-26,9.8,26]);
   if(detail)for(const x of [-12,12])for(const z of [-14,14])block(m,rect(x-1.4,x+1.4,z-1.4,z+1.4),-8,9.7,{wall:grey,glass:[grey],lit:0,blank:99});

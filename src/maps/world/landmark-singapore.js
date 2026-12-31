@@ -8,9 +8,10 @@ import { outwards } from './landmark-tower-kit.js';
 const white=0xe9eae7, pale=0xd3d7d6, steel=0xb4bdc1, glassy=[0x7c9aa8,0x8aa8b5,0x6d8c9b], green=[0x4d6b3a,0x5b7a43,0x415d33];
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 // A flat face over a ring of any shape, seen from above or from below.
-function lid(m,ring,y,col,below=false) {
-  for(const [a,b,c] of ShapeUtils.triangulateShape(ring.map(p=>new Vector2(...p)),[])) {
-    const p=[a,b,c].map(i=>[ring[i][0],y,ring[i][1]]);
+function lid(m,ring,y,col,below=false,hole=[]) {
+  const all=[...ring,...hole],flat=r=>r.map(p=>new Vector2(...p));
+  for(const [a,b,c] of ShapeUtils.triangulateShape(flat(ring),hole.length?[flat(hole)]:[])) {
+    const p=[a,b,c].map(i=>[all[i][0],y,all[i][1]]);
     const up=(p[1][2]-p[0][2])*(p[2][0]-p[0][0])-(p[1][0]-p[0][0])*(p[2][2]-p[0][2])>0;
     m.face(col,p[0],...(up!==below?[p[1],p[2]]:[p[2],p[1]]));
   }
@@ -130,11 +131,11 @@ export function artScience(m) {
     const p=(u,r,y)=>[C[0]+s*r+c*u,y,C[1]+c*r-s*u];
     // Outside of the finger: a quarter of an ellipse. Inside: the same, moved in.
     const curve=t=>[6+(R-6)*Math.sin(t*Math.PI/2),7+(H-7)*(1-Math.cos(t*Math.PI/2))];
-    const half=t=>Math.min(curve(t)[0]*.3,2.4+R*.17*Math.sin(Math.min(1,t*1.25)*Math.PI*.62));
+    const half=t=>Math.min(curve(t)[0]*.325,3+R*.2*Math.sin(Math.min(1,t*1.25)*Math.PI*.62));
     const ring=t=>{
       const [r,y]=curve(t),w=half(t),d=3.4+4.2*Math.sin(t*Math.PI*.8),v=Math.sin(t*Math.PI/2);
       const R2=Math.max(1.5,r-d*v),Y=y+d*(1-v)+1.5*(1-t);
-      return [p(-w*.62,r,y),p(w*.62,r,y),p(w,(r+R2)/2,(y+Y)/2),p(w*.6,R2,Y),p(-w*.6,R2,Y),p(-w,(r+R2)/2,(y+Y)/2)];
+      return [p(-w*.92,r,y),p(w*.92,r,y),p(w,(r+R2)/2,(y+Y)/2),p(w*.6,R2,Y),p(-w*.6,R2,Y),p(-w,(r+R2)/2,(y+Y)/2)];
     };
     let low=ring(0);
     for(let j=1;j<=steps;j++) {
@@ -150,7 +151,7 @@ export function artScience(m) {
   });
   lathe(m,...C,[[4.6,2],[6.4,7,shell[1]],[9.6,9.4,shell[0]]],detail?20:8,false);
   lathe(m,...C,[[-3,4.5],[5,4.5,night?glow(0xcfd8e6):0x71858e]],detail?10:6);
-  lathe(m,...C,[[-4,27],[.9,27,0x9c9d97],[.9,24.5,0x9c9d97],[.35,24.5,0x9c9d97],[.35,12,0x3f6a68],[.6,.5,0x8f918c]],detail?28:12);
+  lathe(m,...C,[[-5,27],[2.6,27,0x9c9d97],[2.6,25.5,0x9c9d97],[2,25.5,0x9c9d97],[2,12,0x3f6a68],[2.2,.5,0x8f918c]],detail?28:12);
 }
 
 const grove=[[3.7,1,50,14],[29.1,-41.9,42,12.2],[-18.8,40.7,42,12.2],[64.2,-27,40,11.8],[-34.7,-38.4,40,11.8],[47.1,-5.7,38,11.2],[57.2,22.1,37,10.6],[-48.4,-5.5,37,10.8],[-6.7,-53.7,36,10.6],[25.5,32.6,35,10.2],[55.5,-60.5,33,9.6],[-26.7,71.8,32,9.4]];
@@ -186,6 +187,8 @@ export function supertreeGrove(m) {
   // Walkway 22 metres up, round the west of the middle tree.
   const way=[[-24,38],[-31,26],[-36,15],[-37.4,4],[-37,-4],[-34,-13],[-29,-24],[-20,-35],[-14,-41],[-8,-45],[6,-48],[23,-45]],w=1.3;
   const rail=night?glow(0xf0cf7a):0xd0b44e;
+  // It ends in a ring round the stem of the tree at either end.
+  for(const [x,z] of [[29.1,-41.9],[-18.8,40.7]])lathe(m,x,z,[[21.4,2.4],[21.4,7.2,0x8b887c],[23.2,7.2,rail],[23.2,6.9,rail],[22,6.9,rail],[22,2.4,0xa9a596]],detail?12:7,false);
   way.slice(1).forEach((b,i)=>{
     const a=way[i],p=way[Math.max(0,i-1)],q=way[Math.min(way.length-1,i+2)];
     const side=(o,c,d)=>{ const L=Math.hypot(d[0]-c[0],d[1]-c[1]); return [(d[1]-c[1])/L*w,-(d[0]-c[0])/L*w]; };
@@ -203,7 +206,8 @@ export function supertreeGrove(m) {
 const flower=[[70.8,-1.9],[67.8,7.7],[60,13.6],[49.3,19.6],[33.2,27.3],[7.6,34.5],[-19.3,35.7],[-38.4,30.9],[-58.6,14.8],[-88.5,-38.3],[-90.8,-50.2],[-89.6,-59.1],[-74.7,-64.5],[-51.5,-68.1],[-29.4,-66.9],[-6.2,-62.1],[25.5,-48.4],[41,-37.1],[54.1,-23.9]];
 const cloud=[[111.3,93.5],[101.2,82.8],[92.8,65.5],[89.3,46.4],[88.7,34.5],[92.8,20.2],[103,12.4],[110.1,10.6],[133.4,12.4],[150.1,17.8],[165.6,26.1],[174.5,34.5],[182.3,44],[188.9,59.5],[191.2,79.2],[191.2,87.6],[188.3,94.7],[180.5,98.9],[150.1,101.3],[140.5,101.3],[119.1,97.7]];
 // A glass shell over an outline. Arches cross it side by side, highest near
-// one end; white ribs stand clear of the glass.
+// one end. White ribs stand clear of the glass, close together on the south side
+// and spread like a fan to the north.
 function conservatory(m,ring,A,B,H,peak,lean,ribs) {
   const {detail,face,night,beam}=m,L=Math.hypot(B[0]-A[0],B[1]-A[1]),e=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-e[1],e[0]];
   const local=ring.map(([x,z])=>[(x-A[0])*e[0]+(z-A[1])*e[1],(x-A[0])*n[0]+(z-A[1])*n[1]]);
@@ -220,7 +224,7 @@ function conservatory(m,ring,A,B,H,peak,lean,ribs) {
     const v=(a+b)/2-(b-a)/2*Math.cos(k)*(1+out/40)+lean*h*Math.sin(k)**2,y=-1+(h+1+out)*Math.sin(k)**.86;
     return [A[0]+e[0]*u+n[0]*v,j===0||j===rows?-2:y,A[1]+e[1]*u+n[1]*v];
   };
-  const pane=(i,j)=>night?((i*5+j*3)%7<4?glow(0x9fb98a):glow(0x6f8f86)):[0x86a3ab,0x7796a0,0x94b0b6][(i+j*2)%3];
+  const pane=(i,j)=>night?((i*5+j*3)%7<4?glow(0x4c6152):glow(0x34474a)):[0x86a3ab,0x7796a0,0x94b0b6][(i+j*2)%3];
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++) {
     const a=P(i,j),b=P(i+1,j),c=P(i+1,j+1),d=P(i,j+1);
     face(pane(i,j),a,d,c,b);
@@ -231,8 +235,9 @@ function conservatory(m,ring,A,B,H,peak,lean,ribs) {
     if(front)face(pane(i,j),t[0],t[2],t[1]);else face(pane(i,j),...t);
   }
   for(let i=0;i<=ribs;i++) {
-    const c=i*cols/ribs,N=detail?rows:4;
-    for(let j=0;j<N;j++)beam(P(c,j*rows/N,detail?2.2:1.5),P(c,(j+1)*rows/N,detail?2.2:1.5),detail?.62:1.05,white);
+    const N=detail?rows:4,out=detail?2.2:1.5;
+    const at=j=>{ const south=(1-Math.cos(j/N*Math.PI))/2; return P(cols*(.5+(i/ribs-.5)*(.95-.45*south)),j*rows/N,out); };
+    for(let j=0;j<N;j++)beam(at(j),at(j+1),detail?.62:1.05,night?glow(0xdfe6e2):white);
   }
 }
 export function cooledConservatories(m) {
@@ -278,10 +283,10 @@ export function esplanade(m) {
   }
 }
 
-// A wheel of 150 metres with 28 cabins, on two pairs of columns over a round
-// terminal of three storeys.
+// A wheel of 150 metres with 28 cabins, on two columns in the court of a
+// ring-shaped terminal of three storeys.
 export function singaporeFlyer(m) {
-  const {detail,face,night,beam}=m, hub=90, R=71, n=28;
+  const {detail,face,night,beam}=m, hub=90, R=69, n=28;
   const p=(a,r,z)=>[r*Math.sin(a),hub+r*Math.cos(a),z],light=night?glow(0x7fb4ff):white;
   // A flat rim: two rails and rungs, no deeper triangle.
   const seg=detail?56:28;
@@ -291,7 +296,7 @@ export function singaporeFlyer(m) {
     if(detail) { beam(p(a,R,-2.4),p(a,R,2.4),.3,white);beam(p(a,R,-2.4),p(b,R,2.4),.22,white); }
   }
   for(let i=0;i<n;i++) {
-    const a=tau*(i+.5)/n,[x,y]=p(a,R+4,0),k=detail?8:5;
+    const a=tau*(i+.5)/n,[x,y]=p(a,R+3.9,0),k=detail?8:5;
     // Cabins lie across the rim, outside it.
     const ring=z=>Array.from({length:k},(_,j)=>[x+2.1*Math.cos(tau*j/k),y+2.1*Math.sin(tau*j/k),z]);
     const [A,B]=[ring(3.6),ring(-3.6)];
@@ -300,7 +305,7 @@ export function singaporeFlyer(m) {
     if(detail)beam(p(a,R,0),p(a,R+2.2,0),.45,white);
   }
   // Cable spokes run to both ends of the spindle.
-  const spokes=detail?56:14;
+  const spokes=detail?56:10;
   for(let i=0;i<spokes;i++)beam(p(tau*i/spokes,R,i%2?2:-2),[0,hub,i%2?7:-7],detail?.09:.16,0xc6cccd);
   // Spindle.
   const drum=(z,r)=>Array.from({length:10},(_,i)=>[r*Math.cos(tau*i/10),hub+r*Math.sin(tau*i/10),z]);
@@ -309,13 +314,25 @@ export function singaporeFlyer(m) {
   for(const z of sides) {
     for(const x of sides) {
       // Upright column, and stays to the ground.
-      const a=[x*9,8,z*17],b=[0,hub-.5,z*13.5];
-      if(x<0)m.tower(0,8,z*13.5,2.3,hub-8,1.6,white,detail?10:6);
-      beam([x*42,6,z*31],b,.4,steel);
-      if(detail)beam([a[0]*2.4,8,a[2]*1.9],b,.3,steel);
+      const b=[0,hub-.5,z*13.5];
+      if(x<0)m.tower(0,-3,z*13.5,2.3,hub+3,1.6,white,detail?10:6);
+      beam([x*42,-2,z*31],b,.4,steel);
+      if(detail)beam([x*21.6,-2,z*32.3],b,.3,steel);
     }
   }
-  // Terminal.
-  const terrace=(z,r,y,Y,s)=>lathe(m,0,z,[[y,r],[Y-1.4,r,night?glow(0xe5c58c):0x6f8289],[Y-1.4,r+2.2,pale],[Y,r+2.2,white],[Y,s,0xa7a797]],detail?36:16);
-  terrace(0,43,-3,7,40);terrace(0,37,7,14,34);terrace(0,27.5,14,21,.6);
+  // Terminal: three storeys, each a little smaller, round one open court.
+  const storeys=[[-3,7,[[59.1,21.4],[57.5,36],[53.6,42.8],[43,54.2],[34.8,59.9],[25.9,63.5],[10.5,62.7],[-.1,58.9],[-28.5,41.8],[-43.4,30],[-54.4,19.8],[-60.9,11.7],[-63.5,3.5],[-63.6,-4.1],[-61.2,-9.1],[-47.7,-20.4],[-37.1,-24.2],[-23.4,-27.1],[7.3,-40.1],[19.1,-41.4],[28.6,-40],[38.7,-36.5],[44.3,-32.9],[49.1,-27.6],[53,-20],[54.7,-12.5],[54.4,2.4]]],
+    [7,14,[[9,-36.4],[19.5,-38.1],[28.1,-36.6],[37,-33.4],[41.6,-30.5],[45.5,-25.9],[48.8,-19.5],[50.4,-12.9],[50.1,2],[55.2,20.5],[53.7,33],[50.2,39.4],[40.4,49.9],[33.4,54.9],[25.2,57.6],[11.6,57.5],[1.8,53.6],[-25.6,37.3],[-51.1,15.6],[-57,8.7],[-59.1,1.7],[-58.9,-4.3],[-57.7,-7.8],[-45.6,-17.3],[-35.9,-21],[-22.2,-23.9],[-9.9,-27.9]]],
+    [14,21,[[10.6,-33.7],[19.8,-34.7],[26.7,-33.9],[34.3,-30.9],[38,-28.8],[41,-24.9],[43.2,-20.1],[44.7,-15.2],[44.7,-.7],[49.2,16.6],[47.8,26.1],[45.4,31],[36.7,40.1],[30.9,44.6],[24.3,46.3],[12.8,46.3],[4.8,43],[-19.9,28.1],[-43.4,8.8],[-47.9,2.9],[-49.3,-2],[-49.4,-5.8],[-48.3,-8.1],[-38.7,-16.4],[-30.5,-19.1],[-18.1,-21.4],[-3.9,-26.9]]]];
+  const court=outwards([[13.6,-23],[.3,-16.7],[-15.1,-10.7],[-27.6,-8.4],[-33.7,-6.4],[-37.9,-2.1],[-37.2,0],[-35,4],[-27.1,10.3],[-.4,27.5],[15.4,35.4],[22.2,35.5],[29.8,31.6],[37.2,22.2],[37.6,15],[33.4,1],[33.3,-14.2],[32,-18.3],[29.5,-21],[19.5,-23.7]]);
+  const lit=night?glow(0xe5c58c):0x6f8289;
+  storeys.forEach(([y,Y,outline],k)=>{
+    const ring=outwards(outline);
+    // Glass under a white parapet, outside and to the court.
+    m.skin(at(ring,y),at(ring,Y-1.6),lit,false);m.skin(at(ring,Y-1.6),at(ring,Y),white,false);
+    lid(m,ring,Y,0xa7a797,false,court);
+    if(k<2)return;
+    const back=[...court].reverse();
+    m.skin(at(back,-3),at(back,Y-1.6),lit,false);m.skin(at(back,Y-1.6),at(back,Y),white,false);
+  });
 }

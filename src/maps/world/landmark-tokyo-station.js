@@ -4,7 +4,9 @@ import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js
 import { dial, lathe } from './landmark-classical.js';
 import { edges, outwards } from './landmark-tower-kit.js';
 
-const brick=0x8a5142, stone=0xd6cfc2, slate=0x3f464c, copper=0x5f8274, granite=0xb0aba1, pane=0x3e4a52;
+const brick=0x8a5142, stone=0xd6cfc2, slate=0x3f464c, copper=0x7b5b45, granite=0xb0aba1, pane=0x3e4a52;
+// From afar brick, window frames and bands run together.
+const faded=0x9a7065;
 const at=(ring,y)=>ring.map(([x,z])=>[x,y,z]);
 const octagon=(x,z,r)=>outwards(Array.from({length:8},(_,i)=>[x+r*Math.sin(tau*(i+.5)/8),z+r*Math.cos(tau*(i+.5)/8)]));
 
@@ -26,44 +28,51 @@ const hip=(m,ring,y,rise,inset)=>{
   const c=ring.reduce((s,p)=>[s[0]+p[0]/ring.length,s[1]+p[1]/ring.length],[0,0]);
   m.skin(at(ring,y),at(ring.map(p=>{ const d=Math.hypot(p[0]-c[0],p[1]-c[1]); return [p[0]+(c[0]-p[0])*inset/d,p[1]+(c[1]-p[1])*inset/d]; }),y+rise),slate);
 };
+// Arched gable with a clock, closed behind by a barrel of slate.
+function gable(m,p,y,r) {
+  const {detail,face,night}=m,n=detail?10:4;
+  const arc=(k,R,d)=>p(R*Math.cos(Math.PI*k/n),y+1.6+R*Math.sin(Math.PI*k/n),d);
+  panel(m,p,0,y-1.6,r*2,3.2,1.3,brick);
+  for(const k of sides)face(brick,...(k>0?[p(r,y-1.6,1.3),p(r,y-1.6,-6),p(r,y+1.6,-6),p(r,y+1.6,1.3)]:[p(-r,y-1.6,-6),p(-r,y-1.6,1.3),p(-r,y+1.6,1.3),p(-r,y+1.6,-6)]));
+  for(let k=0;k<n;k++) {
+    face(brick,p(0,y+1.6,1.3),arc(k,r-1,1.3),arc(k+1,r-1,1.3));
+    face(stone,arc(k,r-1,1.4),arc(k,r,1.4),arc(k+1,r,1.4),arc(k+1,r-1,1.4));
+    face(slate,arc(k,r,1.4),arc(k,r,-6),arc(k+1,r,-6),arc(k+1,r,1.4));
+  }
+  if(detail)dial(m,(u,v,d=0)=>p(u,v,d+1.3),y+2.9,1.35,night?glow(0xf6e6c2):0xf1ede2,stone,0x2b2b2b);
+  else panel(m,p,0,y+1.6,2.4,2.4,1.5,night?glow(0xf6e6c2):0xf1ede2);
+  if(detail)panel(m,p,0,y-1.2,6.5,1.7,1.45,stone);
+}
 // Octagonal hall: a slate dome, an arched gable with a clock on the main
 // sides, and a turret at each corner between.
 function rotunda(m,x,z) {
   const {detail,face,night}=m,E=18.6;
   const ring=octagon(x,z,20.1);
-  prism(m,ring,-5,E,brick,slate);
+  prism(m,ring,-5,E,detail?brick:faded,slate);
   edges(ring,(p,w,i)=>brickwork(m,p,w,E,i));
-  m.skin(at(ring,E),at(octagon(x,z,13.4),E+4.2),slate,false);
-  const drum=octagon(x,z,12.8);
+  m.skin(at(ring,E),at(octagon(x,z,12),E+4.2),slate,false);
+  const drum=octagon(x,z,11.4);
   m.skin(at(drum,E+3.4),at(drum,26.4),brick,false);
   edges(drum,(p,w)=>{
     panel(m,p,0,25.6,w,.8,.3,stone);
     for(const k of detail?[-.3,0,.3]:[0])panel(m,p,k*w,22.9,detail?1.5:w*.7,2.4,.15,night?glow(0xf2cb86):pane);
   });
   // Dome up to 37.6 metres and a finial up to 46.1.
-  const curve=[[26.4,13.5],[28.6,12.9],[31.4,11.2],[33.8,8.4],[35.4,4.4]];
+  const curve=[[26.4,12],[28.6,11.5],[31.4,10],[33.8,7.5],[35.4,4]];
   for(let i=1;i<curve.length;i++)if(detail||i%2===0)
     m.skin(at(octagon(x,z,curve[i-(detail?1:2)][1]),curve[i-(detail?1:2)][0]),at(octagon(x,z,curve[i][1]),curve[i][0]),slate,i===curve.length-1);
   lathe(m,x,z,[[35.2,2.6],[36.3,2.6,copper],[37.6,1.2,copper],[39.5,.55,copper],[46.1,.08,copper]],detail?8:5);
   for(let i=0;i<8;i++) {
     const a=tau*i/8,s=Math.sin(a),c=Math.cos(a);
     if(i%2===0) {
-      const p=wall(x+s*17.6,z+c*17.6,s,c),n=detail?10:4,r=5.6,y=E;
-      // Arched gable, closed behind by a barrel of slate.
-      const arc=(k,R,d)=>p(R*Math.cos(Math.PI*k/n),y+1.6+R*Math.sin(Math.PI*k/n),d);
-      panel(m,p,0,y-1.6,r*2,3.2,1.3,brick);
-      for(const k of sides)face(brick,...(k>0?[p(r,y-1.6,1.3),p(r,y-1.6,-6),p(r,y+1.6,-6),p(r,y+1.6,1.3)]:[p(-r,y-1.6,-6),p(-r,y-1.6,1.3),p(-r,y+1.6,1.3),p(-r,y+1.6,-6)]));
-      for(let k=0;k<n;k++) {
-        face(brick,p(0,y+1.6,1.3),arc(k,r-1,1.3),arc(k+1,r-1,1.3));
-        face(stone,arc(k,r-1,1.4),arc(k,r,1.4),arc(k+1,r,1.4),arc(k+1,r-1,1.4));
-        face(slate,arc(k,r,1.4),arc(k,r,-6),arc(k+1,r,-6),arc(k+1,r,1.4));
+      gable(m,wall(x+s*17.6,z+c*17.6,s,c),E,5.6);
+      if(detail) {
+        const q=wall(x+s*10.6,z+c*10.6,s,c);
+        lathe(m,...q(0,0).filter((_,v)=>v!==1),[[28.2,1.3],[30,1.3,stone],[31,.2,copper]],8);panel(m,q,0,28.7,1.1,1.1,1.35,night?glow(0xf2cb86):pane);
       }
-      if(detail)dial(m,(u,v,d=0)=>p(u,v,d+1.3),y+2.9,1.35,night?glow(0xf6e6c2):0xf1ede2,stone,0x2b2b2b);
-      else panel(m,p,0,y+1.6,2.4,2.4,1.5,night?glow(0xf6e6c2):0xf1ede2);
-      if(detail)panel(m,p,0,y-1.2,6.5,1.7,1.45,stone);
     } else {
       const u=x+s*18.6,v=z+c*18.6;
-      lathe(m,u,v,[[-4,1.7],[E+2,1.7,brick],[E+2.4,2.1,stone],[E+3,2,stone],[E+4.6,1.5,copper],[E+5.6,.4,copper],[E+8.4,.05,copper]],detail?8:4);
+      lathe(m,u,v,[[6.2,.3],[7.6,1.6,stone],[E+2,1.6,0xc9c0b1],[E+2.4,2.1,stone],[E+3,2,stone],[E+4.6,1.5,copper],[E+5.6,.4,copper],[E+8.4,.05,copper]],detail?8:4);
     }
   }
   // Glass canopy above the entrance on the square.
@@ -79,10 +88,18 @@ function turret(m,x,z,w,E,h) {
   m.box(x,E+.7,z,w+.4,h,w+.4,slate,1.2,1.2);
   m.beam([x,E+h+.5,z],[x,E+h+3.4,z],.16,copper);
 }
+// Eight-sided tower under a slate cap at the outer corner of a wing.
+function cap(m,x,z) {
+  const ring=octagon(x,z,5.2),E=18.4;
+  prism(m,ring,-5,E,brick,slate);
+  edges(ring,(p,w,i)=>brickwork(m,p,w,E,i));
+  m.skin(at(octagon(x,z,5.7),E),at(octagon(x,z,5.7),E+.7),stone);
+  lathe(m,x,z,[[E+.7,5.3],[E+3.2,4.8,slate],[E+5.2,3.2,slate],[E+6.2,1.2,slate],[E+7,.5,copper],[E+9.4,.05,copper]],8);
+}
 export function tokyoStation(m) {
   const {detail,box}=m,E=16.7;
   const body=[[-20,118.3],[-19.4,123.8],[-13.9,130.2],[13.1,156.8],[27.1,142.9],[11.6,125.8],[1.5,115.2],[1.2,-147.9],[-20.1,-147.9]];
-  prism(m,body,-5,E,brick,slate);
+  prism(m,body,-5,E,detail?brick:faded,slate);
   edges(outwards(body),(p,w,i)=>brickwork(m,p,w,E,i));
   // Steep slate roofs with a flat top, broken by the two halls.
   for(const [a,b] of [[-147.9,-128],[-96,70],[101,118]])
@@ -100,11 +117,14 @@ export function tokyoStation(m) {
   rotunda(m,-9.3,86);rotunda(m,-9.6,-112.3);
   // Middle of the front: the emperor's entrance between two pavilions.
   for(const z of [32,-58.5])turret(m,-17.4,z,10.2,19,8.6);
-  for(const z of [-3.5,-23])turret(m,-17.6,z,7.4,19.4,7.4);
-  box(-18,-5,-13.3,8.6,24,12.4,brick);box(-18,19,-13.3,9.2,.7,13,stone);box(-18,19.7,-13.3,9,5.6,12.6,slate,1,8);
+  for(const z of [-3.5,-23])turret(m,-17.6,z,7.4,19.4,5);
+  box(-18,-5,-13.3,8.6,24,12.4,brick);box(-18,19,-13.3,9.2,.7,13,stone);box(-12,19.7,-13.3,20,9.6,14,slate,5,7);
+  gable(m,wall(-21.1,-13.3,-1,0),20.6,4.7);
   brickwork(m,wall(-22.3,-13.3,-1,0),12.4,19,1);
-  box(-24,-3,-13.3,5,8.4,9,stone);
-  turret(m,-10,-143.5,9.6,18,7);turret(m,14,143,9.6,18,7);
+  // Porch of the emperor's entrance: a stone front with three doors.
+  box(-24.4,-3,-13.3,5,8.2,10,stone);box(-24.4,5.2,-13.3,5.8,.6,10.8,0xbdb5a7);
+  for(const u of [-3.1,0,3.1])panel(m,wall(-26.9,-13.3,-1,0),u,0,2.1,4.2,.08,m.night?glow(0xf2cb86):0x51402f);
+  cap(m,-17.4,-145.2);cap(m,12.6,152.4);
   // Block towards the platforms.
   box(14.4,-5,-13.3,22.1,27,27,brick);box(14.4,22,-13.3,22.6,.7,27.5,stone);
   brickwork(m,wall(25.45,-13.3,1,0),27,21,2);

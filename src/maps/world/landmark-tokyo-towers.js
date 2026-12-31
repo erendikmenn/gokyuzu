@@ -57,7 +57,7 @@ export function tokyoGovernment(m) {
     const under=outwards(top).map(([x,v])=>[x,238,v]).reverse();
     face(0x77787a,...under.slice(0,4));face(0x77787a,under[0],under[3],under[4],under[7]);face(0x77787a,...under.slice(4));
   }
-  // Glass wall of the entrance hall on the plaza, with the city's emblem.
+  // Glass wall of the entrance hall on the plaza.
   const front=(u,y,d=0)=>[19+d,y,-u];
   panel(m,front,0,2,17,22,.5,night?glow(0xe8c684):0x64757e);
   if(detail) {
@@ -81,9 +81,10 @@ export function cocoonTower(m) {
     const y=j?top*j/rows:-5,Y=top*(j+1)/rows,a=tau*i/n,b=tau*(i+1)/n;
     face(night&&(i*5+j*3)%7<3?glow(0xbfd2e6):[0x5b86a6,0x6791ae,0x527c9c][(i+j)%3],P(a,y,-2.6),P(b,y,-2.6),P(b,Y,-2.6),P(a,Y,-2.6));
   }
-  // Shell centres from the survey: the walls between the three corners.
+  // Shell centres from the survey: the walls between the three corners. A shell
+  // is 24 metres wide, as the classrooms behind it.
   [2.68,.52,-1.65].forEach((mid,k)=>{
-    const cols=detail?8:4,half=y=>.94-.16*(Math.max(0,y)/H)**3,rise=top+(k===1?3.4:k===2?1.6:0);
+    const cols=detail?8:4,half=y=>Math.min(.95,Math.asin(Math.min(1,12/radius(y)))),rise=top+(k===1?3.4:k===2?1.6:0);
     const Y=j=>j?rise*j/rows:-5,A=(i,j)=>mid+half(Y(j))*(2*i/cols-1),q=(i,j,o=0)=>P(A(i,j),Math.min(Y(j),203.4),o);
     for(let j=0;j<rows;j++) {
       for(let i=0;i<cols;i++) {
@@ -97,8 +98,8 @@ export function cocoonTower(m) {
       strip(0,.3,j,j+1,.35);strip(cols-.3,.3,j,j+1,.35);
     }
     // Bands climb three bays in five storeys, to the left and to the right.
-    const w=detail?.36:.4,step=detail?1:2,run=detail?rows*.42:rows*.55;
-    const count=detail?7:4;
+    const w=detail?.36:.3,step=1,run=rows*.42;
+    const count=detail?7:5;
     for(const turn of [1,-1])for(let b=-3*count;b<count;b++)for(let j=0;j<rows;j+=step) {
       const at=v=>{ const i=(b/count+v/run)*cols; return turn>0?i:cols-i; };
       const J=Math.min(rows,j+step),a=at(j),c=at(J);
@@ -112,10 +113,10 @@ export function cocoonTower(m) {
   lathe(m,0,0,[[198,5.5],[203.65,.6,0x7d99ab]],detail?12:6);
   // Lecture hall under a dome of triangles, and the low link between them.
   m.box(20,-4,-1,16,14,17,0xa9b0b3);
-  const D=detail?16:8,L=detail?7:3,O=(i,j)=>{ const t=j/L*Math.PI/2,r=Math.cos(t)**.8; return [37.3+14*r*Math.sin(tau*(i+(j%2)/2)/D),-2+(j?40*Math.sin(t)**.9:-3),-2.6+24*r*Math.cos(tau*(i+(j%2)/2)/D)]; };
+  const D=detail?16:8,L=detail?7:3,O=(i,j)=>{ const t=j/L*Math.PI/2,r=Math.cos(t)**.8; return [37.3+14*r*Math.sin(tau*(i+(j%2)/2)/D),-2+(j?31.7*Math.sin(t)**.9:-3),-2.6+24*r*Math.cos(tau*(i+(j%2)/2)/D)]; };
   for(let j=0;j<L;j++)for(let i=0;i<D;i++) {
     const c=k=>[0xdfe2e0,0xc3c9c9,0x8ba0ac][(i+j*2+k)%3],[a,b,d,e]=[O(i,j),O(i+1,j),O(i,j+1),O(i+1,j+1)];
-    if(j===L-1) { face(c(0),a,b,[37.3,38,-2.6]);continue; }
+    if(j===L-1) { face(c(0),a,b,[37.3,29.7,-2.6]);continue; }
     if(j%2) { face(c(0),a,b,e);face(c(1),a,e,d); }
     else { face(c(0),a,b,d);face(c(1),b,e,d); }
   }

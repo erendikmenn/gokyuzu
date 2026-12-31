@@ -89,7 +89,7 @@ function hall(m,x,z) {
   }
   box(x,11.8,back+20.4,31,.9,1,red);
   lantern(m,x,back+18.6,6.6,1.9,4.9);
-  eaves(m,x,z,13.1,47.6,46.4,22.6,0,16.3,{lift:1.7,knee:.5,ribs:26,soffit:.24});
+  eaves(m,x,z,13.1,47.6,46.4,22.6,0,15.5,{lift:1.7,knee:.5,ribs:26,soffit:.31});
 }
 function gate(m,x,z) {
   const {detail,box}=m;
@@ -112,7 +112,7 @@ function gate(m,x,z) {
   box(x,9.4,z,19.6,5.2,7.4,plaster);
   box(x,10.2,z,22,.35,9.8,red);railing(m,x,z,21.6,9.4,10.5);
   bays(m,x,z,20,7.8,10.5,4.1,5,2,[plaster,0x6a372b]);
-  eaves(m,x,z,14.7,30.8,17.8,18.4,0,6.6,{lift:1.1,knee:.5,ribs:20,soffit:.4});
+  eaves(m,x,z,14.7,30.8,17.8,18.4,0,6.2,{lift:1.1,knee:.5,ribs:20,soffit:.57});
   // A pair of straw sandals hangs on the north side.
   if(detail)for(const s of sides)box(x+s*8.4,1.7,z-4.6,1.5,4.5,.35,0xb79a5e);
 }

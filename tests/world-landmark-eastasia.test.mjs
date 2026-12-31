@@ -8,7 +8,7 @@ const place=(m,lat,lon)=>{ close(m.site.lat,lat,.000002);close(m.site.lon,lon,.0
 const across=(m,y,x=0,z=0)=>[m.hit([x+400,y,z],[-1,0,0]).x-m.hit([x-400,y,z],[1,0,0]).x,m.hit([x,y,z+400],[0,0,-1]).z-m.hit([x,y,z-400],[0,0,1]).z];
 for(const detail of [false,true]) {
   // Heights: the owners, and the Council on Tall Buildings for Hong Kong.
-  for(const [id,height] of [['icc',484],['bank-of-china',367.4],['ifc-two',412],['central-plaza',374],['hsbc-main',185],
+  for(const [id,height] of [['icc',484],['bank-of-china',367.4],['ifc-two',412],['central-plaza',374],['hsbc-main',178.8],
     ['artscience-museum',60],['supertree-grove',51],['esplanade',35],['tokyo-government',243.4],['cocoon-tower',203.65],['senso-ji',53.32],['tokyo-station',46.1]]) {
     const m=measure(id,detail);
     close(m.max.y,height,1.1,id);
@@ -17,9 +17,11 @@ for(const detail of [false,true]) {
   }
 
   // Bank of China: four prisms end one after another.
-  const b=measure('bank-of-china',detail),steps=new Set();
-  for(const [x,z] of [[0,-18],[18,0],[0,18],[-18,0]])steps.add(Math.round(b.roof(x,z)/20));
-  assert.ok(steps.size>=3,'prisms of different height '+[...steps]);b.dispose();
+  // One, two, three and five storeys of bracing, 52 m each: the lowest in the
+  // north, then west, east and south.
+  const b=measure('bank-of-china',detail),peak=33*(1-18/26.6);
+  for(const [x,z,units] of [[0,-18,1],[-18,0,2],[18,0,3],[0,18,5]])close(b.roof(x,z),20+52.4*units+peak,1.5,'prism of '+units);
+  b.dispose();
 
   // Marina Bay Sands: 191 m to the deck, 340 m long and 38 m wide, 66.5 m of
   // it in the air beyond the northern tower.
@@ -28,6 +30,10 @@ for(const detail of [false,true]) {
   close(Math.min(...[[-15.5,-9.7],[-10,-16],[-4,-22],[-24,6]].map(([x,z])=>s.roof(x,z))),198.2,.4,'garden on the roof');
   assert.equal(s.hit([33,150,-300],[0,0,1])?.z>-134,true,'nothing under the end of the deck');
   assert.ok(s.roof(33,-170)>197,'which is there');
+  // Across the deck, square to its axis, beside the pool and near the end.
+  const ray=(x,z,dx,dz)=>{ const h=s.hit([x,196.5,z],[dx,0,dz]);return Math.hypot(h.x-x,h.z-z); };
+  const breadth=ray(120,40,-.94,-.34)+ray(-120,-47,.94,.34);
+  close(Math.hypot(240,87)-breadth,38,3,'width of the deck');
   const deck=s.points.filter(p=>p.y>199&&p.y<199.6);
   const length=Math.max(...deck.flatMap(p=>deck.map(q=>Math.hypot(p.x-q.x,p.z-q.z))));
   close(length,340,8,'deck');
@@ -41,13 +47,16 @@ for(const detail of [false,true]) {
   // ArtScience Museum: ten fingers, the tallest in the north.
   const a=measure('artscience-museum',detail);
   place(a,1.28627,103.85926);
-  assert.ok(top(a,1.6,-11,8)>top(a,-40,21,8)+25,'fingers of different height');
+  close(Math.max(...a.points.filter(p=>p.z<-8&&p.x>-9).map(p=>p.y)),60,.1,'northern finger');assert.ok(Math.max(...a.points.filter(p=>p.x<-36).map(p=>p.y))<37,'low fingers in the west');
   a.dispose();
 
   // Trees of 25 to 50 metres, and a walkway 22 metres up between two of them.
   const g=measure('supertree-grove',detail);
   for(const [x,z,h] of [[3.7,1,51],[29.1,-41.9,42],[-18.8,40.7,42],[-26.7,71.8,32]])close(top(g,x,z,9),h,1,'tree at '+x);
-  close(g.roof(-37.2,0),22,.1,'walkway');g.dispose();
+  close(g.roof(-37.2,0),22,.1,'walkway');
+  // It reaches the ring round the tree at either end.
+  for(const [x,z] of [[-22.7,38.7],[24.8,-44.1]])assert.ok(g.hit([x,24,z],[0,-1,0])?.y>21.9,'landing at '+x);
+  g.dispose();
 
   // Flower Dome 38 m, Cloud Forest 58 m.
   const c=measure('cooled-conservatories',detail);
@@ -60,7 +69,14 @@ for(const detail of [false,true]) {
 
   // Singapore Flyer: 165 m high, a wheel of 150 m, 28 cabins.
   const f=measure('singapore-flyer',detail);
-  close(f.max.y,165,2);close(f.max.x-f.min.x,150,5);
+  close(f.max.y,165,.8);
+  const cabins=f.points.filter(p=>Math.abs(p.z)>3.5&&Math.abs(p.z)<3.7&&Math.abs(Math.hypot(p.x,p.y-90)-72.9)<2.3);
+  close(Math.max(...cabins.map(p=>Math.hypot(p.x,p.y-90))),75,.4,'radius over the cabins');
+  assert.equal(new Set(cabins.map(p=>Math.floor((Math.atan2(p.x,p.y-90)/(2*Math.PI)+1)*28)%28)).size,28,'cabins');
+  // The wheel turns in an open court: nothing between the lowest cabin and the ground.
+  assert.equal(f.hit([-12,12,0],[0,-1,0]),undefined,'court under the wheel');
+  close(f.roof(0,35),21,.1,'terminal');
+  for(const [x,z] of [[42,31],[-42,31],[42,-31],[-42,-31]])assert.ok(f.points.some(p=>Math.hypot(p.x-x,p.z-z)<1&&p.y<0),'stay in the ground at '+x);
   assert.equal(f.hit([20,150,100],[0,0,-1])===undefined||f.hit([20,150,100],[0,0,-1]).z<4,true,'open wheel');
   facing(f,'singapore-flyer');f.dispose();
 
@@ -75,12 +91,20 @@ for(const detail of [false,true]) {
   const k=measure('cocoon-tower',detail);
   const wide=y=>across(k,y)[1];
   assert.ok(wide(75)>wide(10)+4&&wide(75)>wide(180)+10,'a cocoon');
-  close(k.roof(37.3,-2.6),38,.2,'lecture hall');k.dispose();
+  // Shells 24 metres wide, with bays of glass between them set back behind.
+  for(const y of [50,75,120]) {
+    const edge=Math.max(...k.points.filter(p=>Math.abs(p.y-y)<12).map(p=>Math.hypot(p.x,p.z)));
+    let shell=0;
+    for(let i=0;i<360;i++) { const a=i*Math.PI/180,h=k.hit([60*Math.sin(a),y,60*Math.cos(a)],[-Math.sin(a),0,-Math.cos(a)]);if(Math.hypot(h.x,h.z)>edge-2.2)shell++; }
+    const wide=2*edge*Math.sin(shell/3*Math.PI/360);
+    assert.ok(wide>20&&wide<28,'shells at '+y+' m: '+wide);
+  }
+  close(k.roof(37.3,-2.6),29.7,.2,'lecture hall');k.dispose();
 
   // Sensō-ji: ridge of the hall 29.4 m, of the gate 21.7 m, pagoda 53.32 m.
   const j=measure('senso-ji',detail);
   place(j,35.714,139.79665);
-  close(j.roof(.9,-82.4),29.4,1,'hall');close(j.roof(1.2,7.2),21.7,1,'gate');
+  close(j.roof(.9,-82.4),29.4,.15,'hall');close(j.roof(1.2,7.2),21.7,.15,'gate');
   close(top(j,-56.5,-5.9,3),53.32,.05,'pagoda');
   close(across(j,13.3,.9,-82.4)[0],47.6,1.2,'eaves of the hall');
   assert.ok(j.hit([1.2,1.8,60],[0,0,-1]).z<0,'open passage through the gate');
@@ -92,7 +116,9 @@ for(const detail of [false,true]) {
   place(w,35.68124,139.76612);
   for(const [x,z] of [[-9.3,86],[-9.6,-112.3]]) {
     close(top(w,x,z,.6),46.1,.05,'finial');
-    close(Math.max(...w.points.filter(p=>Math.hypot(p.x-x,p.z-z)>1&&Math.hypot(p.x-x,p.z-z)<1.5).map(p=>p.y)),37.6,.1,'dome');
+    close(Math.max(...w.points.filter(p=>Math.hypot(p.x-x,p.z-z)>1&&Math.hypot(p.x-x,p.z-z)<1.5).map(p=>p.y)),37.6,.1,'copper cap');
+    const dome=[[1,0],[-1,0]].map(([dx,dz])=>w.hit([x+dx*60,27,z+dz*60],[-dx,0,-dz]).x);
+    close(dome[0]-dome[1],22,1.6,'dome');
   }
   assert.ok(w.max.z-w.min.z>300,'a front of more than 300 m');
   close(w.hit([-200,10,10],[1,0,0]).x,-20.2,.4,'front to the square');

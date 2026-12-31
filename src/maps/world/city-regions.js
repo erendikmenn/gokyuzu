@@ -232,7 +232,9 @@ export const regions=[{
   // The Diet, the National Museum, the Akasaka Palace, the Bank of Japan; the
   // keeps of Osaka, Nagoya and Himeji.
   places:[[35.6759,139.7448,105,'stone'],[35.7188,139.7765,62,'stone'],[35.6803,139.7286,62,'stone'],[35.6863,139.7714,55,'stone'],
-    [34.68733,135.52586,24,'keep'],[35.1856,136.8991,28,'keep'],[34.8394,134.6939,30,'keep']],
+    [34.68733,135.52586,24,'keep'],[35.1856,136.8991,28,'keep'],[34.8394,134.6939,30,'keep'],
+    // Platform roofs and canopies of Tokyo Station; stalls and cloister of Sensō-ji.
+    [35.681284,139.767064,62,'low'],[35.682113,139.765851,12,'low'],[35.680953,139.76543,16,'low'],[35.680633,139.765297,9,'low'],[35.680673,139.764693,16,'low'],[35.682085,139.765377,12,'low'],[35.714268,139.796694,24,'keep'],[35.714059,139.796117,6,'keep']],
   noHalls:true,
   most:{japan_machiya:10.5,japan_house:12},
   towers:{office:['glass_blue','japan_office','glass_dark','ribbon_light','glass_sky','japan_office','grid_precast','glass_green'],
