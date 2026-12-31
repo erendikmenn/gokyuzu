@@ -1,0 +1,19 @@
+// The page's first script: finds the visitor's language, then loads the game (main.js). The order matters, because the game's modules keep
+// texts in their constants. (Not a top-level await in main.js: Safari may run the modules around such a one in the wrong order.)
+import '../core/old-browsers.js';   // (first)
+import { loadCode } from '../core/load-code.js';
+import { setEnglish } from '../i18n/index.js';
+import { pickLanguage } from '../i18n/language.js';
+
+async function start() {
+  if (await pickLanguage() === 'en') {
+    try {
+      const en = await loadCode(() => import('../i18n/en.js'));
+      setEnglish(en);
+      document.documentElement.lang = 'en';      // (also what the style sheets' text-transform goes by: "i" → "I")
+      document.title = en.texts[document.title] || document.title;
+    } catch (e) { console.warn('[lang] English texts', e); }      // (Turkish is better than no game)
+  }
+  await loadCode(() => import('./main.js'));
+}
+export const started = start();

@@ -11,6 +11,7 @@ for (const v of [[1, 2, 3], 'abc', new Float32Array([4, 5, 6])]) for (const i of
 for (const k in [7]) assert.equal(k, '0');
 const rules = await import('../src/duel/rules.js'); assert.ok(Object.keys(rules).length);
 Object.hasOwn = real; KINDS.forEach((k, i) => { k.prototype.at = ats[i]; }); await import('../src/core/old-browsers.js?again'); assert.equal(Object.hasOwn, real, 'a browser that has it keeps its own'); KINDS.forEach((k, i) => assert.equal(k.prototype.at, ats[i]));
-assert.match(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8').replace(/^\/\/.*\n/gm, ''), /^import '\.\.\/core\/old-browsers\.js';/, 'the first import of the page');
+assert.match(readFileSync(new URL('../src/app/start.js', import.meta.url), 'utf8').replace(/^\/\/.*\n/gm, ''), /^import '\.\.\/core\/old-browsers\.js';/, 'the first import of the page');
+assert.match(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8').replace(/^\/\/.*\n/gm, ''), /^import '\.\.\/core\/old-browsers\.js';/, 'and of the game');
 assert.match(readFileSync(new URL('../src/sim/worker.js', import.meta.url), 'utf8').replace(/^\/\/.*\n/gm, ''), /^import '\.\.\/core\/old-browsers\.js';/, 'and of the worker');
 console.log('PASS what an old browser lacks is there before the page needs it');
