@@ -116,7 +116,8 @@ export const regions=[{
     .map(at=>[...at,[['italy_umbertino',whitewash],['italy_old_flats',whitewash],['italy_umbertino',whitewash],'italy_palazzo',['italy_old_flats',whitewash]],[5.5,9.5]]),
   ...[[45.9862,9.2612,2400],[46.0104,9.2838,2400],[46.0208,9.2385,2400]]
     .map(at=>[...at,['italy_palazzo','italy_old_flats','italy_old_flats','italy_umbertino','italy_palazzo'],[7,13]])],
-  places:[[41.8946,12.4831,95,'stone'],[41.9031,12.4663,115,'stone'],   // Vittoriano, Castel Sant'Angelo
+  places:[[45.81193,9.08294,12,'stone'],                               // the civic tower of Como
+    [41.8946,12.4831,95,'stone'],[41.9031,12.4663,115,'stone'],   // Vittoriano, Castel Sant'Angelo
     [41.8976,12.4985,55,'stone'],[41.893,12.4835,10,'stone'],             // Santa Maria Maggiore, the Capitol's tower
     [41.8912,12.489,8,'stone'],[41.8923,12.4868,10,'stone'],              // Santa Francesca Romana, San Lorenzo in Miranda
     [41.8922,12.4862,300,'ruin'],[41.8886,12.4873,300,'ruin'],            // the Forums, the Palatine
@@ -315,10 +316,11 @@ export const regions=[{
     [42.8806,-8.5446,60,'stone'],[42.3407,-3.7044,55,'stone'],[42.5994,-5.5668,48,'stone'],         // Santiago, Burgos, León
     [40.95,-4.1256,62,'stone'],[40.9607,-5.6664,62,'stone'],[40.6558,-4.6973,52,'stone'],           // the cathedrals of Segovia, Salamanca, Ávila,
     [36.7202,-4.4194,85,'stone'],[39.4755,-.3753,50,'stone'],[36.5291,-6.2952,50,'stone'],[43.3625,-5.8433,50,'stone'],   // Málaga, Valencia, Cádiz and Oviedo
+    [40.65679,-4.70473,12,'castle'],[40.65744,-4.69954,12,'castle'],[40.65393,-4.70175,12,'castle'],[40.65471,-4.6997,12,'castle'],   // the walls of Ávila
     [37.3824,-5.9963,20,'arch'],                                                                    // Torre del Oro
-    [40.42026,-3.70194,30,'stone'],[40.4241,-3.711,60,'brick'],[40.42444,-3.71227,30,'concrete'],   // Gran Vía: Telefónica, Edificio España, Torre de Madrid,
+    [40.42026,-3.70194,30,'stone'],[40.4241,-3.711,60,'brick'],[40.42444,-3.71227,30,'stone'],   // Gran Vía: Telefónica, Edificio España, Torre de Madrid,
     ...[[40.4204,-3.7024,60],[40.4206,-3.7041,60],[40.4205,-3.7053,65],[40.4208,-3.7062,55],[40.4213,-3.7082,55],[40.422,-3.7091,60],[40.423,-3.7097,50]].map(at=>[...at,'stone']),   // and its stone fronts
-    [41.6565,-.8785,62,'stone'],[39.5674,2.6483,58,'stone'],[43.2687,-2.934,75,'steel']],            // El Pilar, Palma, Guggenheim
+    [41.6569,-.8783,90,'stone'],[39.5674,2.6483,58,'stone'],[43.2687,-2.934,75,'steel']],            // El Pilar, Palma, Guggenheim
   age:.26,
   tiled:[.84,.42,.92],
   deck:'roof_gravel',
