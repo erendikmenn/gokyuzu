@@ -495,8 +495,14 @@ async function start() {
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
   // Build an intercontinental chart while the aircraft and region stream.
   const routeBackdrop = map.routeChart?.();
+  // The mountains along the way, before the world reads the runway ends. Without them in time the route is planned as over flat land.
+  const reliefStop = new AbortController(), reliefP = map.module?.prepareRoute?.(reliefStop.signal).catch(() => null);
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
+  if (reliefP) {
+    const use = await inTime(reliefP, 6000);
+    if (use) use(); else reliefStop.abort();
+  }
   if (!state.world) {
     // A cruise save can be hundreds of kilometres from any airport.
     // Prime its own relief before the restore validates ground clearance.

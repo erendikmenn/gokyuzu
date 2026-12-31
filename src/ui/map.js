@@ -667,6 +667,7 @@ export function createNavMap({ hud, route }) {
       groundAt: (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; },
       obstacleAt: world.getObstacleHeight ? (x, z) => world.getObstacleHeight(x, z) : null,
       bounds: activeMap().id === 'world' ? null : (world.region && world.region.local) || bounds,
+      terrain: world.runways?.relief,   // (World: the mountains around the two fields of the flight)
     };
   }
   /** Engage / switch the autopilot to the route (LNAV). */

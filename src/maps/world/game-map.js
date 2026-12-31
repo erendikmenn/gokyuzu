@@ -7,6 +7,7 @@ import { regionalViews } from './region-starts.js';
 import { planGate, plannedDeparture, followDeparture, startOptions } from './plan-gate.js';
 import { worldGate } from './game-gate.js';
 import { routeProjection, startWorldRoute, routeLoad, routeWarning } from './game-route.js';
+import { prepareRoute } from './route-relief.js';
 import { gridRotation } from './game-city.js';
 import { airportChart, routeChart } from './game-chart.js';
 import { AIRCRAFT } from '../../aircraft/registry.js';
@@ -197,7 +198,8 @@ function install(map, hooks, anchor) {
     }
     return drawTowns;
   }
-  Object.assign(map, anchor, { chartTowns, module: { utm, activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, startRoute:startWorldRoute }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
+  Object.assign(map, anchor, { chartTowns, module: { utm, activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, startRoute:startWorldRoute,
+    prepareRoute: anchor.arrival && (signal=>prepareRoute(runways,utm,signal)) }, title: 'Dünya · Deneysel', routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
     creditsLine: 'USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · Microsoft Global ML Building Footprints (CDLA-Permissive-2.0) · © ESA WorldCover project 2021 · Copernicus Sentinel-2 (2020, 2021) ve DEM · OurAirports · SWISSIMAGE © swisstopo · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara, göller ve yerleşimler) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     regionName: () => name, bridges: [], labels: [], declination: 0 });
 }
