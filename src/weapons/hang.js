@@ -39,8 +39,11 @@ export function clearBaked(rig, aircraftId, load) {
     const gone = !!load && (unless ? load[station] === unless : load[station] !== store);
     for (const n of nodes) { if (!cuts.has(n)) cuts.set(n, []); if (gone) cuts.get(n).push(cut); }
   }
-  // (a mesh of several materials is a group: its parts carry the materials)
-  for (const [n, list] of cuts) rig.object.getObjectByName(n)?.traverse((o) => { if (o.isMesh && !o.userData.shadowProxy) cutParts(o, list); });
+  if (!cuts.size) return;
+  // (a mesh of several materials is a group: its parts carry the materials; in flight the stand-in's meshes are unnamed copies)
+  const found = [];
+  rig.object.traverse((o) => { const list = cuts.get(o.name) ?? cuts.get(o.userData.lodOf); if (list) found.push([o, list]); });
+  for (const [node, list] of found) node.traverse((o) => { if (o.isMesh && !o.userData.shadowProxy) cutParts(o, list); });
 }
 
 let last = { key: '', scene: null, near: null, far: null };
@@ -52,6 +55,8 @@ export function hang(rig, aircraftId, load, gltf) {
   const full = load && Object.values(load).some(Boolean) ? load : null;
   clearBaked(rig, aircraftId, full);
   rig.stores = full;
+  // (a paint that hides a tank leaves the one that was chosen: ../aircraft/livery.js)
+  rig.carried = new Set(full ? (BAKED[aircraftId] ?? []).filter((b) => b.store && full[b.station] === b.store).flatMap((b) => b.nodes) : []);
   if (!full || !gltf) return null;
   const pieces = piecesOf(aircraftId, full), key = JSON.stringify(pieces);
   if (last.key !== key || last.scene !== gltf.scene) {

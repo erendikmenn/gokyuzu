@@ -50,12 +50,12 @@ const gltf = def.model.url ? await loader.loadGLTF(def.model.url) : null;
 const rig = def.createRig(gltf ? gltf.scene : null);
 rig.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 const livery = q.get('livery') ? await loadLiveryIndex(def).then(() => loadLivery(loader, def, q.get('livery'))) : null;
-applyLivery(rig, livery, { bare: q.has('stores') });
 if (q.get('stores')) {   // stores=<preset of src/weapons/mounts.js> or station:store,... (3:mk82,7:mk82)
   const { hang, readLoad, STORES_URL } = await import('../src/weapons/hang.js'), s = q.get('stores');
   const load = readLoad(def.id, s);
   hang(rig, def.id, load, await loader.loadGLTF(STORES_URL))?.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 }
+applyLivery(rig, livery, { bare: q.has('stores') });
 // detailed cockpit (CONTRACTS-SF.md §6.2.1): a second GLB attached to the rig; ?cockpit=0 previews interior_lite only
 if (def.model.cockpitUrl && rig.attachCockpit && q.get('cockpit') !== '0') {
   const cg = await loader.loadGLTF(def.model.cockpitUrl);

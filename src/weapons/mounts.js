@@ -45,10 +45,16 @@ const F16 = [
 // are part of the model (BAKED): `own` names what a station wears without anything being hung. Wells: 4 and 6 in front, 3 and 7 behind
 // (cybermodeler.com, F-4E loadouts); the model's belly has no recesses, so a missile goes half into the skin (`well`), and
 // the wells' places are estimates from photographs, made to clear the open doors: 3 and 7 between the auxiliary air doors and the
-// main wheels'. Long stores hang farther forward on the inner pylons (`long`): the main wheels swing in behind them.
+// main wheels'. Sidewinders: on rails at both sides of the inner pylons, 2A 2B and 8A 8B from left to right (Wikimedia Commons, F-4J
+// "Showtime 100" AIM-9 pair: rail on a short standoff, the missile outboard of it; phantomphacts.blogspot.com, "The F-4 inboard
+// pylons": the USAF pylon takes them beside a bomb or a triple rack). How far ahead: before the chaff boxes. Long stores hang farther forward on the inner pylons (`long`): the main wheels swing in behind them.
+const FLANK = { pylon: 2.06, half: 0.063, stand: 0.10 };       // (the pylon's middle and half width; the standoff between pylon and rail)
+const rails = (left, right, L, R, out) => pair(left, right, { x: FLANK.pylon + out * 0.396, y: -0.785, z: -1.85, takes: ['aim9m'], carrier: ['adapter', 'launcher'], flank: out })
+  .map((s) => ({ ...s, label: s.side < 0 ? `2${L}` : `8${R}`, order: (s.side < 0 ? 2 : 8) + s.side * out * 0.1 }));
 const F4 = [
   ...pair('1', '9', { x: 3.34, y: -0.47, z: 1.0, takes: ['tank370', 'mk82', 'gbu12', 'lgk82', 'hgk82', 'teber82'], carrier: ['pylon'], own: 'tank370' }),
-  ...pair('2', '8', { x: 2.06, y: -0.94, z: -1.4, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: [], foot: 0, long: -0.3 }),
+  ...pair('2', '8', { x: 2.06, y: -0.94, z: -1.4, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: ['ter'], foot: 0, long: -0.3, ter: [0, 60, -60] }),
+  ...rails('21', '82', 'A', 'B', 1), ...rails('22', '81', 'B', 'A', -1),
   ...pair('3', '7', { x: 0.95, y: -0.575, z: 0.3, takes: ['aim7'], carrier: ['well'], well: true }),
   ...pair('4', '6', { x: 0.49, y: -0.53, z: -3.6, takes: ['aim7'], carrier: ['well'], well: true }),
   { id: '5', label: '5', x: 0, y: -0.55, z: -0.1, side: 0, takes: ['tank600'], carrier: ['pylon'], own: 'tank600' },
@@ -68,8 +74,8 @@ const KAAN = [
   inside('8', 'B5', -0.75, 1.6, SMALL), inside('9', 'B6', -0.25, 1.6, BIG), inside('10', 'B7', 0.25, 1.6, BIG), inside('11', 'B8', 0.75, 1.6, SMALL),
 ];
 
-const byX = (list) => [...list].sort((a, b) => Number(a.id) - Number(b.id));
-const STATIONS = { f16: byX(F16), f4: byX(F4), kaan: byX(KAAN) };
+const inOrder = (list) => list.map((s) => ({ order: Number(s.id), ...s })).sort((a, b) => a.order - b.order);
+const STATIONS = { f16: inOrder(F16), f4: inOrder(F4), kaan: inOrder(KAAN) };
 
 /** What the flight model's numbers for the clean aircraft already hold (src/aircraft/<id>/spec.js): a load takes its place.
  *  F-16: two AIM-9X at the wingtips; F-4: a pod in a well (0.001 of its CD0). */
@@ -105,6 +111,11 @@ function hung(s, storeId) {
   const hooked = (y, z) => put(storeId, y - store.hookY + SINK, z - store.hookZ + (HEAVY.includes(storeId) ? s.long ?? 0 : 0));
   if (s.tip != null) {                                                  // beside the wingtip rail, its hangers towards the wing
     put(storeId, s.y, s.z, { x: s.x + side * (s.tip + store.hookY - SINK), roll: 90 * side });
+  } else if (s.flank) {                                                 // the same at the side of a pylon, on a rail
+    const d = s.flank * side, at = (m) => side * FLANK.pylon + d * (FLANK.half + m), roll = 90 * d;
+    put('adapter', s.y, s.z, { x: at(FLANK.stand), roll, carrier: true });
+    put('launcher', s.y, s.z, { x: at(FLANK.stand + RAIL), roll, carrier: true });
+    put(storeId, s.y, s.z, { x: at(FLANK.stand + RAIL + store.hookY - SINK), roll });
   } else if (s.well) {
     put(storeId, s.y, s.z - store.hookZ);
   } else if (AIR.includes(storeId)) {
@@ -185,7 +196,7 @@ export const PRESETS = {
     { id: 'som', name: 'SOM', load: f16({ 1: 'aim120c', 2: 'aim9x', 3: 'som', 4: 'tank370' }) },
   ],
   f4: [
-    { id: 'hava', name: 'Hava-hava', load: f4({ 1: 'tank370', 3: 'aim7', 4: 'aim7' }, { 5: 'tank600' }) },
+    { id: 'hava', name: 'Hava-hava', load: f4({ 1: 'tank370', 21: 'aim9m', 22: 'aim9m', 3: 'aim7', 4: 'aim7' }, { 5: 'tank600' }) },
     { id: 'mk82', name: 'Mk 82', load: f4({ 1: 'tank370', 2: 'mk82' }, { 5: 'tank600' }) },
     { id: 'hgk84', name: 'HGK-84', load: f4({ 1: 'tank370', 2: 'hgk84' }, { 5: 'tank600' }) },
     { id: 'lgk82', name: 'LGK-82', load: f4({ 1: 'tank370', 2: 'lgk82' }, { 5: 'tank600' }) },

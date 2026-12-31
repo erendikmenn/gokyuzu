@@ -83,7 +83,7 @@ export function applyLivery(rig, livery, { bare = false } = {}) {
   const seen = new Set(), away = [...(spec && spec.hideMaterials || []), ...(bare ? MISSILES : [])];
   let n = 0;
   rig.object.traverse((o) => {
-    const hideNode = !!(spec && spec.hide && spec.hide.includes(o.name));
+    const hideNode = !!(spec && spec.hide && spec.hide.includes(o.name) && !rig.carried?.has(o.name));   // (carried: a chosen store, ../weapons/hang.js)
     const hideMat = away.length > 0 && !!o.isMesh && [].concat(o.material).some((m) => m && away.includes(m.name));
     if (hideNode || hideMat) {
       if (o.userData.liveryVis === undefined) o.userData.liveryVis = o.visible;

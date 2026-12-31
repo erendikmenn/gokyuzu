@@ -138,7 +138,7 @@ function bakedFor(rig, aircraftId, load, o) {
 /** May (and must) this piece touch that part? A pylon the wing, a bomb the pylon that is part of the model, a missile its rail or well. */
 function holder(aircraftId, { p }, part) {
   const s = stationsOf(aircraftId).find((k) => k.id === p.station);
-  if (p.carrier) return /^(airframe|static_skin|static_skin_plain|fuselage|moving)/.test(part) || (part === 'stores' && s.foot === 0);
+  if (p.carrier) return /^(airframe|static_skin|static_skin_plain|fuselage|moving)/.test(part) || (part === 'stores' && (s.foot === 0 || s.flank));
   if (s.tip != null) return /^static_skin/.test(part) || part === 'trim_body';
   if (s.well) return part === 'airframe';
   return part === 'stores' && s.foot === 0;

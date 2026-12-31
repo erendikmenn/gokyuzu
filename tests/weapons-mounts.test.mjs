@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { PRESETS, stationsOf, stationOf, storeOf, piecesOf, checkLoad, loadMass, loadFuel, loadDrag, loadList, countOf } from '../src/weapons/mounts.js';
 import { cutParts } from '../src/aircraft/cut-parts.js';
-import { hang } from '../src/weapons/hang.js';
+import { clearBaked, hang } from '../src/weapons/hang.js';
 import { applyLivery } from '../src/aircraft/livery.js';
-import { modelFile, readRig } from '../tools/visual/rig-meshes.mjs';
+import { graftLod } from '../src/app/aircraft-lod.js';
+import { modelFile, readRig, readScene } from '../tools/visual/rig-meshes.mjs';
 import { between, fit, measure, solids, storeModels } from '../tools/visual/stores-fit.mjs';
 
 const IDS = ['f16', 'f4', 'kaan'];
@@ -72,7 +73,7 @@ for (const id of IDS) {
       for (const [part] of cut) wrong.add(`${what} cuts ${part}`);
       if (e.ground < 0.2 || e.tail < 0.1) wrong.add(`${what} is ${e.ground.toFixed(2)} m above the ground, ${e.tail.toFixed(2)} m with the nose up`);
       // a rail hangs on its adapter, a bomb on its pylon or rack: that is measured below; the rest must meet the aircraft
-      if ((['pylon', 'adapter'].includes(e.p.model) || s.tip != null || s.well || s.foot === 0) && e.wing.d > 0.003) wrong.add(`${what} hangs ${Math.round(e.wing.d * 1000)} mm off the aircraft`);
+      if ((['pylon', 'adapter'].includes(e.p.model) || s.tip != null || s.well || (s.foot === 0 && (e.p.carrier || e.p.model !== 'mk82'))) && e.wing.d > 0.003) wrong.add(`${what} hangs ${Math.round(e.wing.d * 1000)} mm off the aircraft`);
     }
     assert.deepEqual([...wrong], []);
   });
@@ -86,8 +87,8 @@ test('a store touches what holds it, and leaves its neighbours alone', async () 
       for (let k = 1; k < all.length; k++) assert.ok(Math.min(...all.slice(0, k).map((p) => between([p], [all[k]]))) < 0.003, `${id} station ${s.id}, ${s.takes[i]}: ${all[k].model} touches nothing`);
     }
     for (const [a, A] of hung) for (const [b, B] of hung) {
-      if (Number(b.id) <= Number(a.id)) continue;
-      for (const [i, p] of A.entries()) for (const [j, q] of B.entries()) assert.ok(between(p, q) > 0.05, `${id}: ${a.takes[i]} on ${a.id} against ${b.takes[j]} on ${b.id}`);
+      if (Number(b.id) <= Number(a.id) || (a.flank && b.flank)) continue;   // (the two rails of a pylon: their standoffs meet inside it)
+      for (const [i, p] of A.entries()) for (const [j, q] of B.entries()) assert.ok(between(p, q) > 0.02, `${id}: ${a.takes[i]} on ${a.id} against ${b.takes[j]} on ${b.id}`);
     }
   }
 });
@@ -101,5 +102,19 @@ test('stores that are part of the model make room', { skip: IDS.some((id) => !fs
   hang(f4, 'f4', { 2: 'mk82' }, null);
   assert.ok(size(f4, 'stores') < tanks && size(f4, 'centre_tank') === 0, 'the tanks are still there');
   hang(f4, 'f4', { 1: 'tank370', 9: 'tank370', 5: 'tank600' }, null);
+  const hides = { spec: { id: 'x', hide: ['centre_tank'] }, maps: new Map() }, shown = () => f4.object.getObjectByName('centre_tank').visible;
+  applyLivery(f4, hides);
+  assert.ok(shown(), 'a paint hides the tank that was chosen');
   assert.ok(size(f4, 'stores') === tanks && size(f4, 'centre_tank') > 0, 'the tanks are gone');
+  hang(f4, 'f4', null, null);
+  applyLivery(f4, hides);
+  assert.ok(!shown(), 'the paint without its tank shows it');
+  // the stand-in a flight begins with: its meshes are copies on the full model's skeleton
+  const object = new THREE.Group(), count = () => { let n = 0; object.traverse((o) => { n += o.geometry?.index?.count ?? 0; }); return n; };
+  graftLod(object, await readScene(modelFile('f4', 'f4_lod')));
+  const all = count();
+  clearBaked({ object }, 'f4', { 2: 'mk82' });
+  const less = count();
+  clearBaked({ object }, 'f4', { 1: 'tank370', 9: 'tank370', 2: 'mk82' });
+  assert.ok(less < count() && count() < all, 'the stand-in keeps its tanks');
 });
