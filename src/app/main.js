@@ -24,6 +24,7 @@ import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
 import { installInnerGlass } from '../aircraft/inner-glass.js';   // low / medium: a simple canopy from the pilot's seat
 import { splitWalls } from '../aircraft/two-walls.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
+import { loadedSpec } from '../weapons/loaded-spec.js';
 import { carriesStores, storesPage } from '../aircraft/display-options.js';
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
@@ -724,10 +725,10 @@ function hangStores(rig) { const s = state.stores; if (s) s.hang(rig, s.aircraft
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, stores = '' }) {
   const def = await loadAircraftDefinition(id);
-  // what hangs under the wings (free flight; a preset of src/weapons/mounts.js, src/weapons/hang.js); a failed download: the aircraft as it is
-  const storesP = stores && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(async ({ hang, presetOf, STORES_URL }) => {
-    const preset = presetOf(def.id, stores);
-    return preset && { id: stores, aircraft: def.id, load: preset.load, hang, gltf: await loader.loadGLTF(STORES_URL) };
+  // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed download: the aircraft as it is
+  const storesP = stores && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(async ({ hang, STORES_URL, readLoad, flightLoad }) => {
+    const load = readLoad(def.id, stores);
+    return load && { id: stores, aircraft: def.id, load, flight: flightLoad(def.id, load), hang, gltf: await loader.loadGLTF(STORES_URL) };
   }).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); return null; }) : null;
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
@@ -766,6 +767,7 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
   const hung = storesP && await storesP;
   state.stores = hung && carriesStores(def.id, lbLivery) ? hung : null;
+  if (state.stores) def.spec = loadedSpec(def.spec, state.stores.flight);   // (its weight, drag and tanks; def is this flight's own)
   bare = bare || !!state.stores;   // (the load brings its own wingtip missiles)
   state.bare = bare;   // (a commemorative flight carries no missiles)
   hangStores(rig);

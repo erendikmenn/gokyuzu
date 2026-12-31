@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cutParts } from '../aircraft/cut-parts.js';
 import { piecesOf, BAKED } from './mounts.js';
 
-export { presetOf } from './mounts.js';
+export { flightLoad, readLoad } from './carry.js';
 
 export const STORES_URL = new URL('./models/stores.glb', import.meta.url).href;
 const FAR = 90;      // m from the eye: the coarse copy (a missile is 2 px thick there at 1080p)

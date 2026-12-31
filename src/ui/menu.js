@@ -6,6 +6,7 @@ import { loadCode } from '../core/load-code.js';
 import { lookedAt } from '../core/flight-log.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
+import { loadAircraftDefinition } from '../aircraft/registry.js';
 import { hasFlares, carriesStores } from '../aircraft/display-options.js';
 import { shared } from './shared.js';
 import { createSpawnMap, loadBayMap, SPAWN_MAP_CSS } from './baymap.js';
@@ -893,14 +894,36 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       note: $t('Sınırlı: 10 hak, ilk atıştan 2 dk sonra dolar · Sınırsız: basılı tuttukça atar'),
       options: [{ id: 'limited', label: $t('Sınırlı'), title: $t('Havada Boşluk: flare · 10 hak, ilk atıştan 2 dakika sonra hepsi dolar') },
         { id: 'unlimited', label: $t('Sınırsız'), title: $t('Havada Boşluk: basılı tuttukça salvo atar') }] });
-    // what hangs under the F-16's wings: only to look at (src/aircraft/f16/stores.js; ?stores=)
-    addSetting({ id: 'stores', label: $t('Kanat altı'), icon: STORES_ICON, show: (a) => !!a && carriesStores(a.id, liveryFor(a)),
-      value: new URLSearchParams(location.search).get('stores') || storageGet(`${STORE_KEY}.stores`) || 'sade',
-      note: $t('Yalnız görünüş: ateş etmez, uçuşu değiştirmez'),
-      options: [{ id: 'sade', label: $t('Temiz'), title: $t('Yalnız kanat ucu füzeleri') },
-        { id: 'hava', label: $t('Füze'), title: $t('Dört AIM-120, iki AIM-9X') },
-        { id: 'mk82', label: 'Mk 82', title: $t('Dört Mk 82 bombası, füzeler, iki yakıt tankı') },
-        { id: 'gbu12', label: 'GBU-12', title: $t('İki GBU-12 bombası, füzeler, iki yakıt tankı') }] });
+    // what hangs under the wings (./loadout.js, a chunk of its own; ?stores= for one visit), kept for each aircraft
+    const loadRow = el('div', 'gkm-set', sets);
+    loadRow.dataset.set = 'stores';
+    el('span', 'gkm-h', loadRow, $t('Yük'));
+    const loadIcon = el('span', 'gkm-set-i', loadRow);
+    loadIcon.setAttribute('aria-hidden', 'true'); loadIcon.innerHTML = STORES_ICON; loadIcon.title = $t('Mühimmat');
+    const loadBtn = el('button', null, el('div', 'gkm-seg', loadRow));
+    loadBtn.type = 'button'; loadBtn.setAttribute('aria-haspopup', 'dialog');
+    let loadMod = null;
+    let askedStores = new URLSearchParams(location.search).get('stores');
+    const storesKey = (a) => `${STORE_KEY}.stores.${a.id}`;
+    const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? askedStores || storageGet(storesKey(a)) || 'sade' : '');
+    function paintStores() {
+      const a = currentAircraft(), text = storesFor(a);
+      loadRow.hidden = !a || !carriesStores(a.id);
+      loadBtn.disabled = !text;   // (a display team's paint: said, not hidden, as it is the first one the menu shows)
+      if (!text) { loadBtn.textContent = $t('Bu boyada takılmaz'); loadBtn.removeAttribute('aria-label'); return; }
+      loadBtn.textContent = text === 'sade' ? $t('Temiz') : loadMod ? loadMod.loadoutName(a.id, text) : '…';
+      loadBtn.setAttribute('aria-label', $t`Mühimmat: ${loadBtn.textContent}`);
+      loadBtn.textContent += ' ›';
+      if (text !== 'sade' && !loadMod) openStores().then((m) => { if (m) paintStores(); });
+    }
+    const openStores = () => loadCode(() => import('./loadout.js')).then((m) => (loadMod = m)).catch(() => null);
+    loadBtn.addEventListener('click', async () => {
+      const a = currentAircraft(), [m, def] = await Promise.all([openStores(), loadAircraftDefinition(a.id).catch(() => null)]);
+      if (!m || !def || currentAircraft() !== a) return;
+      const text = await m.openLoadout({ aircraft: a, spec: def.spec, text: storesFor(a) });
+      if (text) { storageSet(storesKey(a), text); askedStores = null; }
+      paintStores();
+    });
     const listBox = el('div', 'gkm-list', sideBody);
     el('div', 'gkm-h', listBox, $t('Başlangıç listesi'));
     function fieldPicker(arrival) {
@@ -1207,6 +1230,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function refresh() {
       if (currentSpawn()?.city !== listedCity) buildSpawnList();
       for (const st of settings.values()) st.row.hidden = !!(st.show && !st.show(currentAircraft()));
+      paintStores();
       const a = currentAircraft();
       cards.forEach((b, i) => { b.setAttribute('aria-checked', String(i === acIndex)); b.tabIndex = i === acIndex ? 0 : -1; });
       for (const [id, { b, rec }] of spawnButtons) {
@@ -1358,7 +1382,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
-      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares'), stores: settingOf('stores') };
+      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares'), stores: storesFor(a) };
       if (destination) result.destination = destination;
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();
