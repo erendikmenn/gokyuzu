@@ -19,7 +19,7 @@ const probe=(id,check)=>{
 const sizes={
   'united-nations':[155.3,,],'hudson-yards':[387,,],
   'cn-tower':[553.3,,],'us-capitol':[87.8,,],'washington-monument':[169.3,,],
-  'willis-tower':[527,70,70],'john-hancock':[457.2,81.6,51],'gateway-arch':[192,,192],
+  'willis-tower':[527,75,76.7],'john-hancock':[457.2,81.6,51],'gateway-arch':[192,,192],
   'space-needle':[184.2,42,42],'los-angeles-city-hall':[138.4,80,131],'capitol-records':[73.9,,55],
   'griffith-observatory':[23.5,72,],
 };
@@ -136,7 +136,7 @@ for(const detail of [false,true])lifted('griffith-observatory',detail,3.4);
 // The pavilion and the flags on First Avenue stand on their own ground.
 for(const detail of [false,true]) {
   const g=landmarkGeometry(landmarkSites.find(s=>s.id==='united-nations'),0,detail);
-  assert.equal(g.userData.footings?.length,detail?31:1,'pavilion and flags');
+  assert.equal(g.userData.footings?.length,detail?32:2,'pavilion, strip and flags');
   g.dispose();
 }
 

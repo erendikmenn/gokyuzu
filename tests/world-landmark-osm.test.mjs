@@ -319,10 +319,16 @@ function checkSkirt(site,grid,angle) {
   layer.dispose();
 }
 
+// Skylights of the visitor centre and unmeasured blocks of the plaza (5 m by
+// default): nothing stands there above the ground.
+const bare={'us-capitol':[19,20,36,36,36,36,524,538]};
 function checkReplacement(site,parts) {
+  // A close neighbour of the site may be the one that stands on a part.
+  const grid=freeGrid(site);
+  const near=landmarkSites.map(s=>[s,...grid.fwd(s.lon,s.lat)]).filter(([s,x,n])=>s===site||Math.hypot(x,n)<450);
   // A bounding-box centre can lie outside a concave footprint. Probe only
   // inside actual plan triangles, including the small corner ornaments.
-  const samples=parts.map(({area,base,rings})=>{
+  const samples=parts.filter(p=>!bare[site.id]?.includes(p.area)).map(({area,base,rings})=>{
     const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
     const faces=ShapeUtils.triangulateShape(outer,holes);
     const vertices=[outer,...holes].flat();
@@ -332,15 +338,20 @@ function checkReplacement(site,parts) {
   const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const detail of [false,true]) {
-    const mesh=new Mesh(landmarkGeometry(site,0,detail),material);
+    const models=near.map(([s,x,n])=>{
+      const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
+      mesh.position.set(x,0,-n);
+      mesh.updateMatrixWorld();
+      return mesh;
+    });
     for(const {area,base,points} of samples) {
       const overlap=points.some(p=>{
-        ray.ray.origin.set(p.x,500,p.y);
-        return ray.intersectObject(mesh,false)[0]?.point.y>base;
+        ray.ray.origin.set(p.x,900,p.y);
+        return ray.intersectObjects(models,false)[0]?.point.y>base;
       });
       assert.ok(overlap,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
-    mesh.geometry.dispose();
+    for(const mesh of models)mesh.geometry.dispose();
   }
   material.dispose();
 }
@@ -384,7 +395,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id])continue;
+        if(!adjoining[site.id]&&!america.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;

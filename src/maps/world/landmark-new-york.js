@@ -75,10 +75,10 @@ function assembly(m) {
 // two blank walls of Vermont marble.
 export function unitedNations(m) {
   const marble=0xe6e4dc;
-  const plan=rect(-19.2,1.7,-43.1,45.4);
+  const plan=rect(-19.2,1.7,-43.1,45.9);
   prism(m,plan,-9,155.3,marble,roof);
   for(const s of sides) {
-    const p=wall(s>0?1.7:-19.2,1.15,s,0),plant=[[0,6],[24,27.5],[60.5,64],[108,111.5],[145,155.3]];
+    const p=wall(s>0?1.7:-19.2,1.4,s,0),plant=[[0,6],[24,27.5],[60.5,64],[108,111.5],[145,155.3]];
     let y=6;
     const s1={glass:[0x4c6a6c,0x436064],floor:3.66,sill:.34,band:0x68827f,bay:1.22*3,open:.94,pier:0xb8c4c2,deep:.28,lit:.2,far:3};
     for(const [a,b] of plant) {
@@ -88,7 +88,7 @@ export function unitedNations(m) {
     }
     if(m.detail)for(const [a,b] of plant.slice(1))for(let k=0;k<5;k++)panel(m,p,0,a+(k+.2)*(b-a)/5,86.4,(b-a)*.07,.2,0xa9b6b2);
   }
-  if(m.detail)for(const s of sides)for(let i=1;i<22;i++)panel(m,wall(-8.5,s>0?45.4:-43.1,0,s),0,i*7,21.2,.12,.03,0xcfcdc4);
+  if(m.detail)for(const s of sides)for(let i=1;i<22;i++)panel(m,wall(-8.5,s>0?45.9:-43.1,0,s),0,i*7,21.2,.12,.03,0xcfcdc4);
   // The Conference Building over the drive, with glass to the river.
   const hall={wall:marble,roof:0x9b9a92,glass:[0x55747a],floor:5.2,sill:.24,band:0xc9ccc5,bay:4,open:.9,pier:0xb9c0bd,lit:.3};
   block(m,[[2.2,-.6],[2.2,-43.5],[-.9,-43.9],[1,-98.6],[5,-98.7],[5.3,-106.6],[40,-107.3],[39.3,-.5]],-9,23,{...hall,foot:4},2);
@@ -98,6 +98,7 @@ export function unitedNations(m) {
   // First Avenue lies seven metres above the river side. What stands
   // there on its own keeps the level of its own ground.
   m.footing(()=>m.box(-80.8,-3,-88.4,25.2,7,15,marble),-80.8,-88.4); // visitors' pavilion
+  m.footing(()=>m.box(-43.5,-3,-184.4,24.6,7,2.2,marble),-43.5,-184.4); // the low strip north of the Assembly
   // The flags of the members.
   if(m.detail)for(let i=0;i<30;i++) {
     const z=-172+i*6.6,x=-94,c=[0xb8323a,0x2f5fa8,0x2f8a4e,0xe8c23a,0xe9e6dc,0x1f2a44][(i*5)%6];
