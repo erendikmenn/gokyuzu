@@ -948,7 +948,7 @@ export function createNavMap({ hud, route }) {
       const main = el('div', 'gkn-wm', li);
       const top = el('div', 'gkn-wt', main);
       const wl = el('span', 'gkn-wl', top);
-      el('b', null, wl, vector ? vector : w.kind === 'wpt' ? $t`Nokta ${w.name}` : w.kind === 'thr' ? $t`Pist ${w.name}` : w.kind === 'hov' ? $t`Askı · ${w.name}` : tr(w.name));
+      el('b', null, wl, vector ? tr(vector) : w.kind === 'wpt' ? $t`Nokta ${w.name}` : w.kind === 'thr' ? $t`Pist ${w.name}` : w.kind === 'hov' ? $t`Askı · ${w.name}` : tr(w.name));
       const prev = route.legStart(i);
       const exit = prev && navHeading(bearing(prev.x, prev.z, w.x, w.z), prev);
       const small = el('small', leg.warning >= 0 ? 'low' : null, wl,

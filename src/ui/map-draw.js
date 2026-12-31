@@ -198,7 +198,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     if (sel) { ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke(); }
     // label: name (approach fixes) + altitude
     const alt = w.kind === 'thr' ? null : route.altFor(w);
-    const name = w.fixedAlt && w.kind === 'wpt' ? w.name : w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : tr(w.name);
+    const name = w.fixedAlt && w.kind === 'wpt' ? tr(w.name) : w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : tr(w.name);
     const spdStr = opts.speedText ? opts.speedText(w) : '';
     let altStr = alt != null ? `${fmtFt(alt)} ft${spdStr ? ` · ${spdStr}` : ''}` : spdStr;
     if (!name && !altStr) continue;
