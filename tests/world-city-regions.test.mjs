@@ -189,11 +189,22 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
   for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[40.42,-3.7],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
-  // The Aurelian walls: 900 m² in a strip four metres wide.
-  assert.equal(new Set(tall(41.8793,12.5007,{area:900,perimeter:450})).size,1);
-  assert.ok(new Set(tall(41.8793,12.5007,{area:900,perimeter:150})).size>7);
+  // A town wall: 900 m² in a strip four metres wide.
+  assert.equal(new Set(tall(41.8986,12.4768,{area:900,perimeter:450})).size,1);
+  assert.ok(new Set(tall(41.8986,12.4768,{area:900,perimeter:150})).size>7);
   // The unmeasured wing of a monument rises with the town around it.
   assert.ok(tall(51.5135,-.1133).filter(h=>h>=12).length>200);
+  // The rank of a block comes from the height in the source, or the detailed
+  // city would replace others than the ones the archive holds. The archive
+  // itself (sets=false) keeps the source heights.
+  const lat=41.8986,lon=12.4768,x=Math.floor((lon+180)/360*16384),y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192);
+  const box=(u,v,w)=>[{x:u,y:v},{x:u+w,y:v},{x:u+w,y:v+w},{x:u,y:v+w},{x:u,y:v}];
+  const blocks=Array.from({length:150},(_,i)=>({type:3,properties:{render_height:i%3?5:9+i%7},loadGeometry:()=>[box(40+i%15*130,40+(i/15|0)*190,14+i%6*3)]}));
+  const layer={extent:2048,length:blocks.length,feature:i=>blocks[i]},span=1820;
+  const shown=footprints(layer,span,x,y,cityZones({},span)),packed=footprints(layer,span,x,y,cityZones({},span),false);
+  assert.ok(packed.length>100&&packed.every(b=>b.height===5||b.height>=9&&b.height<=15));
+  assert.ok(shown.filter((b,i)=>b.height>packed[i].height).length>60,'raised');
+  assert.deepEqual(shown.map(b=>[b.key,b.score]),packed.map(b=>[b.key,b.score]));
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
   assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));
@@ -203,7 +214,8 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.equal(far('industrial_metal','roof_metal',5,41.7,12.9,3,2600).wall,named.industrial_metal);
 }
 // Monuments: stone without a tower's glass, ruins without windows.
-for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8976,12.4985,75,'italy_travertine'],[41.893,12.4835,45,'italy_travertine'],[41.8912,12.489,41,'italy_travertine'],[41.8922,12.4862,6,'blank_brick']]) {
+for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8976,12.4985,75,'italy_travertine'],[41.893,12.4835,45,'italy_travertine'],[41.8912,12.489,41,'italy_travertine'],[41.8922,12.4862,6,'blank_brick'],
+  [41.8898,12.4907,21,'italy_travertine'],[41.8906,12.4909,5,'blank_brick'],[41.8793,12.5007,5,'blank_brick'],[41.8825,12.4944,5,'blank_brick']]) {
   const near=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(near.wall.name,wall);assert.ok(!near.tower&&!near.ground&&!near.pitched&&near.roof.name!=='roof_tile');
   const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:3,cz:-3});
