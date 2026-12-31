@@ -168,6 +168,12 @@ Yeni çizimlerin kesitleri `tests/world-landmark-london.test.mjs` ile doğrulan�
 
 [Victoria Anıtı](https://www.royalparks.org.uk/visit/parks/st-jamess-park/monuments) 25 m. Mermer kaide, dört yüzdeki oturan figürler ve altın kaplama Zafer heykeli sadeleştirilmiş kütlelerdir. Arazi bu yönde alçaldığı için anıt kendi zemin yüksekliğini ayrıca izler.
 
+### Westminster Sarayı
+
+[OSM 7,2° eksenindeki](https://www.openstreetmap.org/#map=18/51.49945/-0.12456) 141 parça tek modelde birleşir. Elizabeth Tower ayrı modeldir ve yerinde kalır. Model, saat kulesiyle aynı zemine oturması için ölçü noktasındaki araziden 3 m aşağıdadır. Parlamentonun sitesi [Victoria Tower için 98,5 m](https://www.parliament.uk/about/living-heritage/building/palace/architecture/palacestructure/victoria-tower/), [Central Tower için 91,4 m](https://www.parliament.uk/about/living-heritage/building/palace/architecture/palacestructure/towers-of-parliament/) ve [yaklaşık 300 m uzunluk](https://www.parliament.uk/about/living-heritage/building/palace/architecture/the-palace-today/) veriyor. OSM'deki 89 ve 78 m kule kotları yerine bu yükseklikleri kullandım. İki uç cephe arası 266 m'dir. 300 m'ye saat kulesiyle ulaşılır.
+
+Nehir cephesinde 13 + 12 + 13 pencere ekseni, iki ara kule ve ikişer kuleli uç pavyonlar bulunur. Westminster Hall ile St Stephen's Hall ızgaradan yaklaşık üç derece ayrılır. [Nehir ve çatılar](https://commons.wikimedia.org/wiki/File:Houses_of_Parliament_2026-07-08.jpg), [London Eye'dan görünüş](https://commons.wikimedia.org/wiki/File:2024--15_September--_Palace_of_Westminster_from_the_London_Eye.jpg), [Central Tower](https://commons.wikimedia.org/wiki/File:Palace_of_Westminster_-_Central_Tower_-_From_dome_on_Methodist_Central_Hall.jpg) ve [batı cephesi](https://commons.wikimedia.org/wiki/File:2024--15_September--Exterior_Palace_of_Westminster.jpg) fotoğraflarını izledim. Kule içindeki kademeler, küçük havalandırma kuleleri, pencere sayıları ve avlu içi çatılar yaklaşık. Bayrak direği boştur.
+
 ### London Eye
 
 [OSM 8186-5448](https://www.openstreetmap.org/#map=19/51.50334/-0.1196748) içinde eksen 277,3°. Nehre doğru çıkan yatay milin kotu 69 m. Çemberin iki dış çelik hattı yaklaşık 7,7 m aralıklı, iç hattının yarıçapı 54,8 m. Kabinler yaklaşık 8,2 × 4 m. A ayakları (±12,6, 36,5) m, gergi ankrajları (±6, 52) m çevresinde. 204 ayrı bina parçası tek modelde birleşir. Bitişik satış yapısı ve yaya yolu aynı yerde kalır.

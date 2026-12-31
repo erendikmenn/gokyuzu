@@ -2,6 +2,26 @@ import assert from 'node:assert/strict';
 import { checkFacade, close, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
+  const pw=measure('westminster',detail), low=3;
+  close(pw.site.lon,-.12456,.000002);
+  close(pw.site.lat,51.49945,.000002);
+  assert.equal(pw.site.sinkM,low,'level with the clock tower');
+  // Published heights, measured from the palace ground.
+  for(const [x,z,top] of [[-49.05,121.45,98.5],[-29.95,140.55,98.5],[-10.5,8.5,91.4]])
+    assert.ok(pw.count(p=>Math.hypot(p.x-x,p.z-z)<.2&&Math.abs(p.y+low-top)<.05)>0,'spire '+top);
+  assert.ok(pw.count(p=>Math.hypot(p.x+39.5,p.z-131)<1&&p.y>115)>0,'flagstaff');
+  close(pw.hit([80,8,6],[-1,0,0]).x,36.5,.4,'river front');
+  close(pw.hit([80,20,-120.5],[-1,0,0]).x,47.2,.6,'north pavilion');
+  close(pw.hit([80,20,137],[-1,0,0]).x,47.2,.6,'south pavilion');
+  close(pw.hit([10,10,200],[0,0,-1]).z-pw.hit([10,10,-200],[0,0,1]).z,265.6,1.2,'length between the end fronts');
+  assert.ok(pw.roof(-62,-40)>23&&pw.roof(-62,-40)<27,'Westminster Hall roof');
+  assert.ok(pw.roof(-40,-10)<8,'cloister beside the hall');
+  for(const [x,z] of [[5,-100],[8,-55],[7,70],[-28,65]])assert.equal(pw.roof(x,z),undefined,'open court '+x);
+  // The clock tower keeps its own model and ground.
+  assert.equal(pw.roof(-18.3,-138),undefined,'Elizabeth Tower footprint');
+  pw.dispose();
+  checkFacade('westminster',detail,8);
+
   const bp=measure('buckingham',detail);
   close(bp.site.lon,-.1419107,.000002);
   close(bp.site.lat,51.5013036,.000002);
@@ -90,4 +110,4 @@ for(const detail of [false,true]) {
   assert.ok(sp.count(p=>p.z>83.6&&Math.abs(Math.hypot(p.x-20.28,p.y-36.48)-2.7)<.01)>=12,'5.4 m clock');
   sp.dispose();
 }
-console.log('PASS London Eye pods and truss, Shard crown, Gherkin spiral, St Paul’s galleries and clock');
+console.log('PASS Westminster and Buckingham palaces, London Eye pods and truss, Shard crown, Gherkin spiral, St Paul’s galleries and clock');

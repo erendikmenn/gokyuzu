@@ -42,6 +42,8 @@ export const landmarkSites = [
     parts: [[0,10,32,4],[-12.6,36,2,4],[12.6,36,2,4],[0,52,10,6]] },
   { id: 'buckingham', lon: -.1419107, lat: 51.5013036, bearing: 236.55, bounds: [95,63,-50.4], detailM: 2100,
     parts: [[0,109.5,20,10]] },
+  { id: 'westminster', lon: -.12456, lat: 51.49945, bearing: 7.2, bounds: [52,134,8], detailM: 2600, sinkM: 3,
+    parts: [[-68,-35,17,50],[-92,-73,14,12]] },
   { id: 'the-shard', lon: -.0865085, lat: 51.5044653, bearing: 0, bounds: [24,26], detailM: 3050 },
   { id: 'gherkin', lon: -.0803321, lat: 51.514475, bearing: 0, bounds: [25,25], detailM: 2400 },
   { id: 'st-pauls', lon: -.098311, lat: 51.5137871, bearing: 84, bounds: [27,78,8], detailM: 2000,
