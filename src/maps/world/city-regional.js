@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { assetData } from '../../core/assets.js';
 import { decodePicture } from '../../core/bitmap.js';
-import { uploadPicture,nextFrame } from '../../core/gpu-bc.js';
+import { uploadPicture,nextUpload } from '../../core/gpu-bc.js';
 import { regionalLayer,fallbacks,standIns } from './city-regions.js';
 import { named } from './city-styles.js';
 
@@ -60,7 +60,7 @@ export async function fillRegion(renderer,encoder,atlas,id,{gentle=()=>false,liv
       // wall's relief. In flight one cell a frame: writing over a layer
       // makes Direct3D wait for the card, 240 times for a set of 512s.
       if(gentle())for(let l=0;l<depth;l++) {
-        await nextFrame();
+        await nextUpload();
         if(!(l?open():live()))return false;
         jobs.forEach((job,i)=>job.copyTo(atlas.textures[i],regionalLayer+l,{first:l,count:1}));
       } else jobs.forEach((job,i)=>job.copyTo(atlas.textures[i],regionalLayer));

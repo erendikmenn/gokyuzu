@@ -562,7 +562,7 @@ async function uploadBands(renderer, image, t, signal, top = 0, h = image.height
     } finally {
       strip.close();
     }
-    await nextFrame();
+    await nextUpload();
   }
   signal?.throwIfAborted();
   bind();
@@ -571,7 +571,7 @@ async function uploadBands(renderer, image, t, signal, top = 0, h = image.height
 const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
 let frames = Promise.resolve();
-export const nextFrame = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
+export const nextUpload = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else
@@ -807,7 +807,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     };
   }
   async function paced(copy, parts, texture) {
-    for (const part of framesOf(parts)) { await nextFrame(); copy(texture, 0, part); }
+    for (const part of framesOf(parts)) { await nextUpload(); copy(texture, 0, part); }
   }
   function collect(kind, { w, h, levels, count }) {
     const { parts, bytes: used } = chainLayout(w, h, levels, count), line = LINE[1];
@@ -825,7 +825,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
         while (mine.length) {
           const draws = [];
           for (let n = 0; mine.length && (!n || n + mine[0][4] * mine[0][5] <= BAND * line);) { n += mine[0][4] * mine[0][5]; draws.push(mine.shift()); }
-          await nextFrame();
+          await nextUpload();
           if (!rt) return;
           const t1 = performance.now();
           draw(kind, sources, { draws }, { at, base: 0, layer: 0, rt, line });

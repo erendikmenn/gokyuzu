@@ -19,7 +19,8 @@ try {
       start(kind,textures,options){
         trace.push([kind,options.gentle]);
         const done=Promise.resolve().then(()=>{if(trace.length>=readyAfter)playable=true;});
-        return {done,copyTo(t){assert.ok(t.isTexture);},free(){}};
+        // (takeoff during the encoding: the array is not written at once)
+        return {done,copyTo(t){assert.ok(t.isTexture&&!playable);},async copyPaced(t){assert.ok(t.isTexture&&playable);},free(){}};
       },
       // By rows of cells: only with the player at the controls.
       collect(kind){

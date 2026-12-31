@@ -4,7 +4,7 @@ import { createCityMaterial } from '../src/world-sf/city_material.js';
 
 // A four-cell stand-in for the SF and Türkiye facades. Observe the real
 // upload loop and each encoder job without depending on a GPU on CI.
-const metadata={size:1024,grid:2,cell:512,layers:[0,1,2,3],images:{albedo:'a',mat:'m',nrm:'n'}};
+const metadata={size:4096,grid:2,cell:2048,layers:[0,1,2,3],images:{albedo:'a',mat:'m',nrm:'n'}};
 const old={fetch:globalThis.fetch,bitmap:globalThis.createImageBitmap};
 const events=[],strips=[],jobs=[],closed=[],writes=[],rows=new Map(),gone=new Set();
 const live=new Set();
@@ -19,7 +19,7 @@ globalThis.createImageBitmap=async (image,...crop)=>{
     const id=await image.text();
     await new Promise(setImmediate);
     ready=true;
-    return {id,width:1024,height:1024,close(){}};
+    return {id,width:metadata.size,height:metadata.size,close(){}};
   }
   const [x,y,width,height,how]=crop;
   assert.deepEqual(how,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
@@ -57,7 +57,7 @@ const encoder={
     jobs.push([kind,{...options,cells,gentle:true}]);
     return {
       async add(sources,pictures){
-        assert.ok(sources.every(t=>t.image.height===512&&!gone.has(t)),'a row of cells');
+        assert.ok(sources.every(t=>t.image.height===2048&&!gone.has(t)),'a row of cells');
         assert.equal(sources.length,kind==='bc7two'?2:1);
         const row=sources.map(t=>rows.get(t));
         assert.equal(new Set(row).size,1,'two pictures, one place');
@@ -85,20 +85,21 @@ try {
       (paced?[SRGBColorSpace,SRGBColorSpace,NoColorSpace,NoColorSpace,NoColorSpace,NoColorSpace]:
         [SRGBColorSpace,NoColorSpace,NoColorSpace]).map(space=>[!paced,false,space]));
     assert.equal(events.filter(x=>x==='mips').length,paced?6:0);
-    assert.deepEqual(strips,paced?[['a',0],['a',512],['m',0],['n',0],['m',512],['n',512]].map(([id,y])=>[id,0,y,1024,512]):[]);
+    assert.deepEqual(strips,paced?[['a',0],['a',2048],['m',0],['n',0],['m',2048],['n',2048]].flatMap(([id,top])=>
+      Array.from({length:16},(_,i)=>[id,0,top+128*i,4096,128])):[]);
     // Never more than one row of the last two pictures, nothing left behind.
     assert.equal(most,2);assert.equal(live.size,0);
     assert.deepEqual(writes,['bc7s','bc7two','bc5']);
     assert.equal(closed.length,strips.length);
     assert.deepEqual(jobs.map(([kind])=>kind),['bc7s','bc7two','bc5']);
     for(const [,o] of jobs) {
-      assert.deepEqual(o.cells,[[0,0,0],[1,512,0],[2,0,512],[3,512,512]]);
-      assert.equal(o.levels,10);
+      assert.deepEqual(o.cells,[[0,0,0],[1,2048,0],[2,0,2048],[3,2048,2048]]);
+      assert.equal(o.levels,12);
       assert.equal(o.gentle,paced);
     }
     for(const t of bundle.textures) {
-      assert.equal(t.image.width,512);
-      assert.equal(t.image.height,512);
+      assert.equal(t.image.width,2048);
+      assert.equal(t.image.height,2048);
       assert.equal(t.image.depth,4);
       assert.equal(t.anisotropy,8);
       t.dispose();
@@ -114,8 +115,20 @@ try {
     spare=[0,2];
     const {textures}=await result;
     assert.equal(jobs.length,3);
-    for(const [,o] of jobs)assert.deepEqual(o.at.slice(4),[[512,512],[512,0]]);
+    for(const [,o] of jobs)assert.deepEqual(o.at.slice(4),[[2048,2048],[2048,0]]);
     assert.ok(textures.every(t=>t.image.depth===6));
+  }
+  // A small atlas is no load for the card: one piece a picture, not eight.
+  {
+    Object.assign(metadata,{size:1024,cell:512});
+    strips.length=jobs.length=0;
+    const spy={...encoder,collect(kind,o){
+      const cells=[];jobs.push([kind,cells]);
+      return {async add(sources,at){assert.ok(sources.every(t=>t.image.height===1024));cells.push(...at);},close(){},done:Promise.resolve(),async copyPaced(){},free(){}};
+    }};
+    await createCityMaterial(renderer,'city/',8,null,spy,{nightWin:false,litSpread:false,winGain:1.6,gentleUpload:true});
+    assert.equal(strips.length,6);
+    for(const [,cells] of jobs)assert.deepEqual(cells,[[0,0,0],[1,512,0],[2,0,512],[3,512,512]]);
   }
 }finally{
   globalThis.fetch=old.fetch;

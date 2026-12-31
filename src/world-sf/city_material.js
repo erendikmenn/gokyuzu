@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
-import { compressedTexture, nextFrame, uploadPart, uploadPicture } from '../core/gpu-bc.js';
+import { compressedTexture, nextUpload, uploadPart, uploadPicture } from '../core/gpu-bc.js';
 import { decodePicture } from '../core/bitmap.js';
 import { detectDevice, hardwareD3D11 } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -97,8 +97,10 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
   return releaseAfterUpload(tex);
 }
 
+const PART = 2 ** 21;   // texels of a picture that are on the card at once in flight (11 MB with their mips)
+
 /**
- * The atlas as block-compressed arrays (src/core/gpu-bc.js): the pictures go onto the card whole, each
+ * The atlas as block-compressed arrays (src/core/gpu-bc.js): the pictures go onto the card, whole or in flight by rows of cells, each
  * cell with its mip chain becomes a layer there (cells are powers of two on their own grid, so no mip mixes two of
  * them), and the uncompressed pictures are dropped: 59 instead of 235 MB for 44 cells, and no pixel passes through the page's
  * memory. Six channels are used (BC names; phones and tablets: ASTC / EAC): albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
@@ -133,7 +135,7 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
     const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle: paced() });
     await job.done;
     const t = array(kind);
-    job.copyTo(t);
+    if (paced()) await job.copyPaced(t); else job.copyTo(t);   // (takeoff may have come during the encoding)
     job.free();
     return t;
   };
@@ -144,19 +146,20 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
     for (const b of images) if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
     try {
       for (const [kind] of kinds) jobs.push(encoder.collect(kind, { w: cell, h: cell, levels, count: n }));
-      for (let row = 0; row < grid; row++) {
-        const cells = at.flatMap(([x, y], i) => (y === row * cell ? [[i, x, 0]] : []));
+      const high = Math.min(size, Math.max(1, Math.floor(PART / size / cell)) * cell);   // (small atlases: several rows, or all)
+      for (let top = 0; top < size; top += high) {
+        const cells = at.flatMap(([x, y], i) => (y >= top && y < top + high ? [[i, x, y - top]] : []));
         if (!cells.length) continue;
         const strips = [];
         try {
-          for (const b of images) strips.push(await uploadPart(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, row * cell, cell));
+          for (const b of images) strips.push(await uploadPart(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, top, Math.min(high, size - top)));
           for (const [k, [, ...which]] of kinds.entries()) await jobs[k].add(which.map((i) => strips[i]), cells);
         } finally { for (const t of strips) t.dispose(); }
       }
       for (const b of images) b.close();
       const out = [];
       for (const [k, [kind]] of kinds.entries()) {
-        await nextFrame();   // (the read is 17 MB: not in the frame of the last array's large level)
+        await nextUpload();   // (the read is 17 MB: not in the frame of the last array's large level)
         jobs[k].close();
         await jobs[k].done;
         const t = array(kind);
