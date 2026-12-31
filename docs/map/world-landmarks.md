@@ -136,21 +136,21 @@ Hazır modeller (31 Aralık 2026): Sketchfab'da CC BY lisanslı üç aday 42.700
 
 ### Madrid Kraliyet Sarayı
 
-OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.238, uzakta 2.239 üçgen.
+OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Doğudaki San Gil kanadı sarayın pilastrlarını ve saçağını sürdürür. Çatılar gri kurşun ve arduvaz, meydan düzdür. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.873, uzakta 2.381 üçgen.
 
 ## Atina
 
-Dört yapının denetimleri `tests/world-landmark-athens.test.mjs` içindedir. Hepsi bugünkü yıkık hâliyle çizildi, bir onarım çizimi değildir. Dor ve İyon sütunları, saçaklık ve basamaklar ortak parçalardan kurulur.
+Dört yapının denetimleri `tests/world-landmark-athens.test.mjs` içindedir. Arazi verisi Akropolis'in düzlüğünü eğik gösteriyor: Parthenon'un kuzeyi merkezden 7 m yüksek, güneyi 11 m alçak. Bu yüzden Parthenon 5,5 m, Propylaia 6 m, Erekhtheion 2,5 m yukarı alındı (`sinkM`), altlarında açıkta kalan yüz kaya ve istinat duvarı olarak çizildi. Hepsi bugünkü yıkık hâliyle çizildi, bir onarım çizimi değildir. Dor ve İyon sütunları, saçaklık ve basamaklar ortak parçalardan kurulur.
 
 ### Parthenon
 
-[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Parthenon&object=Building) stilobatı 30,88 × 69,50 m, 8 × 17 sütun, eksen aralığını 4,29 m (köşede 3,68 m), alt çapı 1,91 m, sütunu 10,43 m, saçaklığı 3,30 m veriyor. Eksen 257°, −Z batı cephesi, +X kuzey kanadı. OSM'deki 21 parça üç basamağı, ayakta kalan saçaklığı ve hücre duvarlarını ayrı ayrı veriyor: saçaklık güneyde Z = −4,8 ile 17,2 arasında yok (1687 patlaması), batı alınlığı duruyor, batı iç duvarı 13 m. Oradaki dört kırık sütunun ve doğu iç revağının boyları, doğu alınlığının köşe parçaları yaklaşıktır.
+[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Parthenon&object=Building) stilobatı 30,88 × 69,50 m, 8 × 17 sütun, eksen aralığını 4,29 m (köşede 3,68 m), alt çapı 1,91 m, sütunu 10,43 m, saçaklığı 3,30 m (modelde 3,29 m) veriyor. Eksen 257°, −Z batı cephesi, +X kuzey kanadı. OSM'deki 21 parça üç basamağı, ayakta kalan saçaklığı ve hücre duvarlarını ayrı ayrı veriyor: saçaklık güneyde Z = −4,8 ile 17,2 arasında yok (1687 patlaması), batı alınlığı duruyor, batı iç duvarı 13 m. Oradaki dört kırık sütunun ve doğu iç revağının boyları, doğu alınlığının köşe parçaları yaklaşıktır.
 
-Hazır modeller (31 Aralık 2026): Nick Gizelis 450.300 ve Kelly 180.100 üçgen (CC BY), POTATUS728 447.200 üçgen (CC BY-SA), renato.lt 52.500 üçgen (ücretli). Mint'in CC0 tapınağı 18.992 üçgen, ama oranı 1,6:1 ve gerçek plan değil. Çizilen yapı yakında 3.974, uzakta 909 üçgen.
+Hazır modeller (31 Aralık 2026): Nick Gizelis 450.300 ve Kelly 180.100 üçgen (CC BY), POTATUS728 447.200 üçgen (CC BY-SA), renato.lt 52.500 üçgen (ücretli). Mint'in CC0 tapınağı 18.992 üçgen, ama oranı 1,6:1 ve gerçek plan değil. Çizilen yapı yakında 4.262, uzakta 933 üçgen.
 
 ### Erekhtheion
 
-OSM izi (37,97211, 23,72648) eksen 355,4°. Ana gövde, batıya taşan kuzey revağı ve güneybatıdaki karyatidler bu izden geldi. Altı doğu sütunu, dört pencereli batı duvarı ve altı karyatid çizildi. Kuzey revağının zemini gerçekte yaklaşık 3 m alçaktır, arazi verisi bunu taşımadığı için aynı kottan başlar. Yükseklikler yaklaşıktır.
+OSM izi (37,97211, 23,72648) eksen 355,4°. Ana gövde, batıya taşan kuzey revağı ve güneybatıdaki karyatidler bu izden geldi. Altı doğu sütunu, dört yarım sütunlu ve üç pencereli batı duvarı ve altı karyatid çizildi. Kuzey revağının zemini gerçekte yaklaşık 3 m alçaktır, arazi verisi bunu taşımadığı için aynı kottan başlar. Güneydeki Eski Athena Tapınağı'nın alçak temel izi bina olarak çizilmez. Yükseklikler yaklaşıktır.
 
 ### Propylaia ve Athena Nike
 
@@ -166,15 +166,15 @@ Denetimler `tests/world-landmark-italy-shores.test.mjs` içindedir.
 
 ### Faraglioni
 
-Üç kayanın kıyı çizgileri OSM'den geldi. [Yükseklikler](https://it.wikipedia.org/wiki/Faraglioni_di_Capri) Terra 111 m, Mezzo 81 m, Fuori 104 m. Mezzo'nun içinden 58 m uzun, ortalama 13 m yüksek tünel geçer, modelde de açıktır. Yamaçların kıvrımı, taşın renk kuşakları ve bitki örtüsü yaklaşıktır. Kayaların tabanı deniz yüzeyinin altına iner.
+Üç kayanın kıyı çizgileri OSM'den geldi. [Yükseklikler](https://it.wikipedia.org/wiki/Faraglioni_di_Capri) Terra 111 m, Mezzo 81 m, Fuori 104 m. Mezzo'nun içinden 58 m uzun, ortalama 13 m yüksek tünel geçer, modelde de açıktır, ama kayanın dış çizgisi yüzünden 66 m uzun, tepesi 21 m'dedir. Yamaçların kıvrımı, taşın renk kuşakları ve bitki örtüsü yaklaşıktır. Kayaların tabanı deniz yüzeyinin altına iner.
 
-Hazır model (31 Aralık 2026): 3D Warehouse'daki "Faraglioni" 1.742 çokgendir, kaba kalıyor ve lisansı o sitenin kendi koşullarıdır. Çizilen kayalar yakında 7.692, uzakta 708 üçgen.
+Hazır model (31 Aralık 2026): 3D Warehouse'daki "Faraglioni" 1.742 çokgendir, kaba kalıyor ve lisansı o sitenin kendi koşullarıdır. Çizilen kayalar yakında 8.336, uzakta 870 üçgen.
 
 ### Como Katedrali
 
-OSM izi 55° eksende 3.928 m²'dir. Merkez kubbenin ekseni (45,811877, 9,0839031), +Z meydandaki batı cephesi, −Z apsistir. Nef, üç eş apsis ve payandalar bu izden geldi, kuzeydeki Broletto ve belediye kulesi OSM'deki yerinde duruyor. [Kaynaklar](https://it.wikipedia.org/wiki/Duomo_di_Como) uzunluğu 87 m, kubbeyi 75 m veriyor, [cephedeki sivri tepelik](https://www.comoeilsuolago.it/) 45 m. Pencerelerin ve heykel nişlerinin sayısı, nefin saçak ve mahya yüksekliği yaklaşıktır.
+OSM izi 55° eksende 3.928 m²'dir. Merkez kubbenin ekseni (45,811877, 9,0839031), +Z meydandaki batı cephesi, −Z apsistir. Üç eş apsisin üstü bakır yarım kubbedir. Nef, apsisler ve payandalar bu izden geldi, kuzeydeki Broletto ve belediye kulesi OSM'deki yerinde duruyor. [Kaynaklar](https://it.wikipedia.org/wiki/Duomo_di_Como) uzunluğu 87 m, kubbeyi 75 m veriyor, cephedeki sivri tepelik yaklaşık 45 m alındı. Pencerelerin ve heykel nişlerinin sayısı, nefin saçak ve mahya yüksekliği yaklaşıktır.
 
-Hazır model (31 Aralık 2026): CGTrader'da cs3design'ın 3.372 çokgenlik modeli ücretlidir. Yeniden dağıtılabilen ücretsiz bir model bulamadım. Çizilen yapı yakında 4.514, uzakta 1.603 üçgen.
+Hazır model (31 Aralık 2026): CGTrader'da cs3design'ın 3.372 çokgenlik modeli ücretlidir. Yeniden dağıtılabilen ücretsiz bir model bulamadım. Çizilen yapı yakında 4.986, uzakta 1.811 üçgen. Modelin batı cephesinden apsisin dışına uzunluğu 90 m'dir.
 
 ## São Paulo
 
