@@ -132,6 +132,28 @@ Yapı 2026 sonundaki hâliyle çizildi. [Bazilika](https://blog.sagradafamilia.o
 
 Hazır modeller (31 Aralık 2026): Sketchfab'da CC BY lisanslı üç aday 42.700 (wareFLO), 57.100 (032zolotarev) ve 276.400 (ishan.bs2015) üçgendir, yakın bütçe 12.000. İlk ve üçüncüsü İsa kulesinin haçından önce yayımlandı. Bu yüzden yapı koddan kuruldu: yakında 11.322, uzakta 1.517 üçgen.
 
+## Atina
+
+Dört yapının denetimleri `tests/world-landmark-athens.test.mjs` içindedir. Hepsi bugünkü yıkık hâliyle çizildi, bir onarım çizimi değildir. Dor ve İyon sütunları, saçaklık ve basamaklar ortak parçalardan kurulur.
+
+### Parthenon
+
+[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Parthenon&object=Building) stilobatı 30,88 × 69,50 m, 8 × 17 sütun, eksen aralığını 4,29 m (köşede 3,68 m), alt çapı 1,91 m, sütunu 10,43 m, saçaklığı 3,30 m veriyor. Eksen 257°, −Z batı cephesi, +X kuzey kanadı. OSM'deki 21 parça üç basamağı, ayakta kalan saçaklığı ve hücre duvarlarını ayrı ayrı veriyor: saçaklık güneyde Z = −4,8 ile 17,2 arasında yok (1687 patlaması), batı alınlığı duruyor, batı iç duvarı 13 m. Oradaki dört kırık sütunun ve doğu iç revağının boyları, doğu alınlığının köşe parçaları yaklaşıktır.
+
+Hazır modeller (31 Aralık 2026): Nick Gizelis 450.300 ve Kelly 180.100 üçgen (CC BY), POTATUS728 447.200 üçgen (CC BY-SA), renato.lt 52.500 üçgen (ücretli). Mint'in CC0 tapınağı 18.992 üçgen, ama oranı 1,6:1 ve gerçek plan değil. Çizilen yapı yakında 3.974, uzakta 909 üçgen.
+
+### Erekhtheion
+
+OSM izi (37,97211, 23,72648) eksen 355,4°. Ana gövde, batıya taşan kuzey revağı ve güneybatıdaki karyatidler bu izden geldi. Altı doğu sütunu, dört pencereli batı duvarı ve altı karyatid çizildi. Kuzey revağının zemini gerçekte yaklaşık 3 m alçaktır, arazi verisi bunu taşımadığı için aynı kottan başlar. Yükseklikler yaklaşıktır.
+
+### Propylaia ve Athena Nike
+
+OSM izi 347°. Batıda ve doğuda altışar Dor sütunu, beş kapılı duvar, kuzeybatıda resim galerisi, güneybatıda küçük kanat, önde Agrippa kaidesi var. Nike tapınağı ortak eksenden 20° dönük, kendi burcunun üstündedir. Sütun boyları ve kırıkların dağılımı yaklaşıktır.
+
+### Hephaistos Tapınağı
+
+[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Temple+of+Hephaistos&object=Building) 6 × 13 sütun, 5,71 m boy, 1,02 m çap ve 2,58 m aralık veriyor. Oradaki 38,24 m uzunluk sütun aralığıyla uyuşmuyor. Uzunluğu [31,78 m](https://en.wikipedia.org/wiki/Temple_of_Hephaestus) aldım, OSM'deki 32 m'lik alt basamak da bunu doğruluyor. Çatısı bugün de duruyor.
+
 ## São Paulo
 
 MASP 6068-9295, diğer beş yapı 6069-9295 karesindedir. Yakın yapıların 240 m denetim çemberleri çakışırsa her değişen parçayı en yakın yapıya saydım. Altı yapının yerleşim, kesit ve boşluk testleri `tests/world-landmark-sao-paulo.test.mjs` içindedir.
