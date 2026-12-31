@@ -188,7 +188,7 @@ export const landmarkSites = [
     parts: [[23.9,-1.2,2,2]] },
   { id: 'cocoon-tower', lon: 139.696942, lat: 35.6915939, bearing: 0, bounds: [19,16], detailM: 2500,
     parts: [[37.3,-2.6,4,4]] },
-  { id: 'senso-ji', lon: 139.79665, lat: 35.714, bearing: 5.65, bounds: [4,4,7.2], detailM: 1900,
+  { id: 'senso-ji', lon: 139.79665, lat: 35.714, bearing: 5.65, bounds: [4,8,7.2], detailM: 1900,
     sacred: true, parts: [[.9,-82.4,5,5],[-56.5,-5.9,2.5,2.5]] },
   { id: 'tokyo-station', lon: 139.76612, lat: 35.68124, bearing: 17.26, bounds: [16,150], detailM: 2300,
     parts: [[-24.1,-12.7,2,2],[-22.8,-33.9,2,2],[-8.1,-151.6,2,2]] },

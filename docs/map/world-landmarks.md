@@ -512,7 +512,7 @@ Ana salon, Hōzōmon ve beş katlı pagoda. Ölçüler tapınağın sayfalarınd
 Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynaklardandır. Ölçüler `tests/world-landmark-eastasia.test.mjs` içinde denetlenir.
 
 - **International Commerce Centre**, 484 m ([KPF](https://www.kpf.com/project/international-commerce-centre), [Arup](https://www.arup.com/en-us/projects/international-commerce-center/)). Haritada kulenin yalnız gizli dış hattı ve ayağındaki parçalar vardır. Alttaki alışveriş merkezi ve istasyon şehirde kalır. 1.830 ve 584 üçgen.
-- **Bank of China**, 367,4 m, 52 m kenarlı karenin dört üçgen prizması farklı yükseklikte biter ([PCF](https://pcfarchitects.com/projects/bank-of-china-tower/), [LERA](https://www.lera.com/bank-of-china-tower), [CTBUH](https://www.skyscrapercenter.com/building/bank-of-china-tower/287)). 1.646 ve 878 üçgen.
+- **Bank of China**, 367,4 m, 52 m kenarlı karenin dört üçgen prizması farklı yükseklikte biter ([PCF](https://pcfarchitects.com/projects/bank-of-china-tower/), [LERA](https://www.lera.com/bank-of-china-tower), [CTBUH](https://www.skyscrapercenter.com/building/bank-of-china-tower/287)). 1.646 ve 678 üçgen.
 - **Two IFC**, 412 m, tepesi taç gibi dilimlidir. 5.620 ve 1.874 üçgen.
 - **Central Plaza**, 374 m, köşeleri kesik üçgen plan, piramit tepe ve direk. 2.828 ve 1.018 üçgen.
 - **HSBC Merkez Binası**: asma kirişler, dıştaki merdivenler ve çatı vinçleri. Tepe OSM'deki 185 m'yle sınırlıdır. 6.538 ve 2.006 üçgen.
@@ -520,7 +520,7 @@ Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynakl
 ## Singapur
 
 - **Marina Bay Sands**: 340 m uzunluğunda ve 38 m genişliğinde bir güverte üç kulenin üstündedir, kuzeyde 66,5 m boşa çıkar ([Arup Journal 1/2012](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2012-issue-1.pdf)). Her kulenin batı dilimi dike yakındır, doğu dilimi aşağıda dışa açılır. Eğrinin biçimi fotoğraftandır. Alışveriş merkezi şehirde kalır. 6.466 ve 1.009 üçgen.
-- **ArtScience Müzesi**: on parmak. Uçların yeri OSM'dendir. Harita en yüksek ucu 26 m verir, fotoğraflar bunun çok üstünü gösterir. Modelin 60 m'si ve öbür uçların boyları fotoğraf orantısından tahmindir. 1.654 ve 758 üçgen.
+- **ArtScience Müzesi**: on parmak. Uçların yeri OSM'dendir. Harita en yüksek ucu 26 m verir, fotoğraflar bunun çok üstünü gösterir. Modelin 60 m'si ve öbür uçların boyları fotoğraf orantısından tahmindir. 1.654 ve 638 üçgen.
 - **Süper ağaçlar**: 18 ağacın 15'i, 32–51 m (en yüksek ağacın tepesindeki teras dahil), 22 m yüksekteki yürüyüş yolu OSM izindedir ([Ingenia](https://www.ingenia.org.uk/articles/singapores-supertrees/), [Atelier Ten](https://www.atelierten.com/articles/in-depth-gardens-by-the-bay/)). Kaynaklar 25–50 m verir, tek tek boylar haritadaki sıraya göre dağıtıldı. Kalan üç ağaç haritada yoktur, çizilmedi. 11.714 ve 1.919 üçgen.
 - **Cam kubbeler**: Flower Dome 38 m, Cloud Forest 58 m, camın dışında beyaz kemerler ([WilkinsonEyre](https://wilkinsoneyre.com/projects/cooled-conservatories-gardens-by-the-bay), [yapı bildirisi](https://rpsonline.com.sg/proceedings/9789810771379/pdf/304.pdf)). Süper ağaçların üçü bu kayıttadır. 5.993 ve 1.311 üçgen.
 - **Esplanade**: iki kabuğun izi ve 35 m'si OSM'dendir, güneşliklerin sayısı azaltıldı. 5.762 ve 570 üçgen.

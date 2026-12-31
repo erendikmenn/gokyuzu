@@ -124,7 +124,7 @@ export function marinaBaySands(m) {
 export function artScience(m) {
   const {detail,face,night,beam}=m, C=[-9,20];
   const tips=[[1.6,-11,60],[26.5,1.5,56],[38.5,25.5,52],[30.5,53,46],[3.4,67.5,41],[-19,50.5,35],[-34,39.5,32],[-40,21,31],[-35.5,3,33],[-20.5,-10.5,36]];
-  const steps=detail?9:4,shell=[0xe4e5e2,0xdadcd9,0xeeeeeb];
+  const steps=detail?9:3,shell=[0xe4e5e2,0xdadcd9,0xeeeeeb];
   tips.forEach(([x,z,H],k)=>{
     const R=Math.hypot(x-C[0],z-C[1]),a=Math.atan2(x-C[0],z-C[1]),s=Math.sin(a),c=Math.cos(a);
     const p=(u,r,y)=>[C[0]+s*r+c*u,y,C[1]+c*r-s*u];
