@@ -29,7 +29,7 @@ function validSelection(a) {
 
 // Keep the guidance and chart characteristics of generated samples across a
 // resume. Only known procedure identifiers can appear on the map.
-const vectors = ['TIRMAN','DÖNÜŞ','ARA BACAK','HİZALAN','ALÇAL','ÇIKIŞ'];
+const vectors = ['TIRMAN','DÖNÜŞ','ARA BACAK','HİZALAN','ALÇAL','ÇIKIŞ','BEKLE'];
 const validVector = p => (p.via === undefined || vectors.includes(p.via)) &&
   (p.departure === undefined || vectors.includes(p.departure)) &&
   (p.hiddenFix === undefined || flag(p.hiddenFix)) && (p.dispatch === undefined || flag(p.dispatch));
