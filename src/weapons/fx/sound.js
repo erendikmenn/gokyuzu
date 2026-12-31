@@ -43,6 +43,11 @@ const ROW = 8, POINTS = 160, EACH = 0.23;          // t x y z vx vy vz level; 36
 export function createTrack() {
   const d = new Float64Array(POINTS * ROW); let n = 0, seen = 0;
   const at = (i) => (i % POINTS) * ROW;
+  /** How far from row j to row k (0 .. 1) that place lies whose sound is at the ear now: C (now − t) = |p − ear| on the straight between them, solved and not guessed: a guess bends the pitch. */
+  function meet(j, k, now, ear) {
+    const x = d[j + 1] - ear.x, y = d[j + 2] - ear.y, z = d[j + 3] - ear.z, u = d[k + 1] - d[j + 1], v = d[k + 2] - d[j + 2], w = d[k + 3] - d[j + 3], a = C_SOUND * (now - d[j]), b = C_SOUND * (d[k] - d[j]);
+    const q = b * b - u * u - v * v - w * w, h = a * b + x * u + y * v + z * w, c = Math.max(0, a * a - x * x - y * y - z * z), e = h + Math.sqrt(Math.max(0, h * h - q * c)); return e > 0 ? clamp(c / e, 0, 1) : 0;
+  }
   return {
     get empty() { return n === 0; },
     reset() { n = seen = 0; },
@@ -54,11 +59,11 @@ export function createTrack() {
     /** What `ear` hears at `now` → out (as arrive(), with level). false: nothing yet, or nothing any more. ended: its last point is its end. out.over: that has arrived. */
     heard(now, ear, ended, out) {
       const ahead = (j) => C_SOUND * (now - d[j]) - Math.hypot(d[j + 1] - ear.x, d[j + 2] - ear.y, d[j + 3] - ear.z);      // m its sound is past the ear
-      out.heard = false; out.over = false; let i = n - 1, f = 0, g = -1; const low = Math.max(seen, n - POINTS);
-      for (; i >= low; i--) { f = ahead(at(i)); if (f >= 0) break; g = f; }                  // the newest first: of a source faster than sound the later part is nearer
+      out.heard = false; out.over = false; let i = n - 1, f = 0; const low = Math.max(seen, n - POINTS);
+      for (; i >= low; i--) { f = ahead(at(i)); if (f >= 0) break; }                  // the newest first: of a source faster than sound the later part is nearer
       if (i < low) return false;
-      seen = i; if (i === n - 1) { if (ended) { out.over = true; return false; } g = -1; }
-      const j = at(i), k = at(Math.min(i + 1, n - 1)), s = i === n - 1 ? 0 : f / (f - g), m = (q) => d[j + q] + (d[k + q] - d[j + q]) * s;
+      seen = Math.max(0, Math.min(i, n - 2)); /* the newest row still moves */ if (i === n - 1) { if (ended) { out.over = true; return false; } }
+      const j = at(i), k = at(Math.min(i + 1, n - 1)), s = i === n - 1 ? 0 : meet(j, k, now, ear), m = (q) => d[j + q] + (d[k + q] - d[j + q]) * s;
       const x = m(1) - ear.x, y = m(2) - ear.y, z = m(3) - ear.z, far = Math.max(Math.hypot(x, y, z), 0.01), vx = m(4), vy = m(5), vz = m(6);
       out.x = x / far; out.y = y / far; out.z = z / far; out.far = far; out.late = far / C_SOUND; out.level = m(7);
       const near = ear.vx * out.x + ear.vy * out.y + ear.vz * out.z, come = -(vx * out.x + vy * out.y + vz * out.z);
@@ -73,7 +78,7 @@ export function createFxSound({ context: ctx, out, phone = false }) {
   let gone = false;
   const ready = (async () => { for (const k of PIECES) { const x = await slices(k, rate, () => gone); if (gone) return; await new Promise((f) => setTimeout(f, 0)); const b = ctx.createBuffer(1, x.length, rate); b.getChannelData(0).set(x); bank[k] = b; } })();
   const ear = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, side = { x: 1, y: 0, z: 0 }, src = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, a = { heard: false, over: false, gain: 0, top: 0, air: 0, late: 0, rate: 1, far: 0, level: 1, x: 0, y: 0, z: 0 };
-  const live = new Set(), dying = new Set(), loops = [], coming = Array.from({ length: WAIT }, () => ({ on: false, clunk: false, x: 0, y: 0, z: 0, k: 1, pitch: 1, t: 0 }));
+  const live = new Set(), dying = new Set(), loops = [], coming = Array.from({ length: WAIT }, () => ({ on: false, fresh: false, clunk: false, x: 0, y: 0, z: 0, k: 1, pitch: 1, t: 0 }));
   let inside = false, clock = 0, heardAt = ctx.currentTime, wall = performance.now();
   // (an OfflineAudioContext says "suspended" until it renders)
   const runs = () => ctx.state === undefined || ctx.state === 'running' || typeof ctx.startRendering === 'function';
@@ -94,12 +99,12 @@ export function createFxSound({ context: ctx, out, phone = false }) {
 
   function loop(piece) {
     let L = loops.find((l) => !l.used);
-    if (!L) { if (loops.length >= LOOP) return null; L = { used: false, over: false, piece, v: null, track: createTrack() }; loops.push(L); }
-    L.used = true; L.over = false; L.piece = piece; L.v = null; L.track.reset(); let mine = true; const own = (L.own = {});
+    if (!L) { if (loops.length >= LOOP) return null; L = { used: false, over: false, piece, v: null, track: createTrack(), fresh: false, p: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 }, level: 0 }; loops.push(L); }
+    L.used = true; L.over = false; L.piece = piece; L.v = null; L.fresh = false; L.track.reset(); let mine = true; const own = (L.own = {});
     return {
-      move(p, w, level = 1) { if (mine && L.own === own && !L.over) L.track.put(clock, p, w, level); },
+      move(p, w, level = 1) { if (!mine || L.own !== own) return; L.fresh = true; L.level = level; L.p.x = p.x; L.p.y = p.y; L.p.z = p.z; L.w.x = w ? w.x : 0; L.w.y = w ? w.y : 0; L.w.z = w ? w.z : 0; },      // (written down by update(), with this frame's time)
       /** It stops where it is; here it is heard until the last of it has arrived. */
-      end() { if (!mine || L.own !== own) return; mine = false; L.over = true; if (L.track.empty) L.used = false; },
+      end() { if (!mine || L.own !== own) return; mine = false; L.over = true; if (L.track.empty && !L.fresh) L.used = false; },
     };
   }
   function run(L) {
@@ -136,7 +141,7 @@ export function createFxSound({ context: ctx, out, phone = false }) {
   }
   function add(p, clunk, k, pitch) {
     let c = coming[0]; for (const o of coming) { if (!o.on) { c = o; break; } if (o.t > c.t) c = o; }
-    c.on = true; c.clunk = clunk; c.x = p.x; c.y = p.y; c.z = p.z; c.k = k; c.pitch = pitch; c.t = 0; wait(c, runs());
+    c.on = c.fresh = true; c.clunk = clunk; c.x = p.x; c.y = p.y; c.z = p.z; c.k = k; c.pitch = pitch; c.t = 0; wait(c, runs());
   }
   return {
     bus, ready, get voices() { return live.size; }, get coming() { let n = 0; for (const c of coming) if (c.on) n++; return n; },
@@ -150,11 +155,12 @@ export function createFxSound({ context: ctx, out, phone = false }) {
       ear.x = e[12]; ear.y = e[13]; ear.z = e[14]; side.x = e[0]; side.y = e[1]; side.z = e[2]; ear.vx = velocity ? velocity.x : 0; ear.vy = velocity ? velocity.y : 0; ear.vz = velocity ? velocity.z : 0;
       const moved = !!within !== inside; inside = !!within;
       if (!on && step > 0) { for (const v of live) drop(v); for (const v of dying) drop(v); for (const L of loops) L.v = null; }      // (muted: what began before is over when the sound comes back)
-      for (let i = 0; i < WAIT; i++) if (coming[i].on) { coming[i].t += step; wait(coming[i], on); }
+      for (let i = 0; i < WAIT; i++) if (coming[i].on) { if (coming[i].fresh) coming[i].fresh = false; else coming[i].t += step; wait(coming[i], on); }      // (made in this frame: its wave starts now)
+      for (let i = 0; i < loops.length; i++) { const L = loops[i]; if (L.fresh) { L.fresh = false; L.track.put(clock, L.p, L.w, L.level); } }
       if (on) for (let i = 0; i < loops.length; i++) run(loops[i]); else for (const L of loops) if (L.used && L.over) { L.track.heard(clock, ear, true, a); if (a.over) L.used = false; }
       if (moved) for (const v of live) if (v.once && v.piece !== 'clunk') { stand(v.p); arrive(src, ear, v.piece, inside, a); v.g.gain.setTargetAtTime(a.gain * v.k, t, 0.05); v.lp.frequency.setTargetAtTime(a.top, t, 0.05); }      // (into the cockpit while it still rolls)
     },
-    clear() { for (const v of live) drop(v); for (const v of dying) drop(v); for (const L of loops) { L.used = false; L.v = null; L.own = null; } for (const c of coming) c.on = false; },
+    clear() { for (const v of live) drop(v); for (const v of dying) drop(v); for (const L of loops) { L.used = L.fresh = false; L.v = null; L.own = null; } for (const c of coming) c.on = false; },
     dispose() { gone = true; this.clear(); bus.disconnect(); },
   };
 }
