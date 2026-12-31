@@ -8,32 +8,32 @@ import { CITIES } from '../src/maps/world-airports/cities.js';
 // city's names → its airports, the main one first
 const BIG = [
   ['Roma, Rome', 'LIRF LIRA'], ['Londra, London', 'EGLL EGKK'], ['Viyana, Vienna, Wien', 'LOWW'], ['Atina, Athens', 'LGAV'],
-  ['Kahire, Cairo', 'HECA'], ['Milano, Milan', 'LIMC LIML'], ['Venedik, Venice', 'LIPZ'], ['Floransa, Florence', 'LIRQ'], ['Napoli, Naples', 'LIRN'],
-  ['Cenevre, Geneva', 'LSGG'], ['Zürih, Zurich', 'LSZH'], ['Brüksel, Brussels', 'EBBR'], ['Münih, Munich', 'EDDM'], ['Köln, Cologne', 'EDDK'],
+  ['Kahire, Cairo', 'HECA HESX'], ['Milano, Milan', 'LIMC LIML'], ['Venedik, Venice', 'LIPZ'], ['Floransa, Florence', 'LIRQ'], ['Napoli, Naples', 'LIRN'],
+  ['Cenevre, Geneva', 'LSGG'], ['Zürih, Zurich', 'LSZH'], ['Brüksel, Brussels', 'EBBR'], ['Münih, Munich', 'EDDM EDJA'], ['Köln, Cologne', 'EDDK'],
   ['Kopenhag, Copenhagen', 'EKCH'], ['Stokholm, Stockholm', 'ESSA'], ['Varşova, Warsaw', 'EPWA'], ['Prag, Prague', 'LKPR'],
   ['Budapeşte, Budapest', 'LHBP'], ['Bükreş, Bucharest', 'LROP'], ['Sofya, Sofia', 'LBSF'], ['Belgrad, Belgrade', 'LYBE'], ['Üsküp, Skopje', 'LWSK'],
   ['Saraybosna, Sarajevo', 'LQSA'], ['Selanik, Thessaloniki', 'LGTS'], ['Lizbon, Lisbon', 'LPPT'], ['Barselona, Barcelona', 'LEBL'],
   ['Marsilya, Marseille', 'LFML'], ['Paris', 'LFPG LFPO'], ['Moskova, Moscow', 'UUEE UUDD UUWW'], ['Tiflis, Tbilisi', 'UGTB'], ['Bakü, Baku', 'UBBB'],
   ['Şam, Damascus', 'OSDI'], ['Bağdat, Baghdad', 'ORBI'], ['Tahran, Tehran', 'OIIE OIII'], ['Beyrut, Beirut', 'OLBA'], ['Riyad, Riyadh', 'OERK'],
-  ['Cidde, Jeddah', 'OEJN'], ['Pekin, Beijing', 'ZBAA'], ['Şanghay, Shanghai', 'ZSPD'], ['Seul, Seoul', 'RKSI'], ['Tokyo', 'RJTT RJAA'],
+  ['Cidde, Jeddah', 'OEJN'], ['Pekin, Beijing', 'ZBAA ZBAD'], ['Şanghay, Shanghai', 'ZSPD ZSSS'], ['Seul, Seoul', 'RKSI RKSS'], ['Tokyo', 'RJTT RJAA'],
   ['Singapur, Singapore', 'WSSS'], ['Sidney, Sydney', 'YSSY'], ['Cezayir, Algiers', 'DAAG'], ['Tunus, Tunis', 'DTTA'],
-  ['Kazablanka, Casablanca', 'GMMN'], ['Şikago, Chicago', 'KORD'], ['Havana', 'MUHA'], ['İstanbul, Istanbul', 'LTFM LTFJ LTBA'], ['İzmir, Izmir', 'LTBJ'],
+  ['Kazablanka, Casablanca', 'GMMN'], ['Şikago, Chicago', 'KORD KMDW'], ['Havana', 'MUHA'], ['İstanbul, Istanbul', 'LTFM LTFJ LTBA'], ['İzmir, Izmir', 'LTBJ'],
   ['New York', 'KJFK KEWR KLGA'], ['Los Angeles', 'KLAX KBUR'], ['Washington', 'KIAD KDCA'], ['San Francisco', 'KSFO KOAK'], ['Meksiko, Mexico City', 'MMMX MMSM'],
   ['Sao Paulo', 'SBGR SBSP'], ['Rio de Janeiro', 'SBGL SBRJ'], ['Buenos Aires', 'SAEZ SABE'], ['Dubai', 'OMDB OMDW'], ['Abu Dabi, Abu Dhabi', 'OMAA'],
   ['Yeni Delhi, New Delhi, Delhi', 'VIDP'], ['Bangkok', 'VTBS VTBD'], ['Hong Kong', 'VHHH'], ['Osaka', 'RJBB RJOO'], ['Johannesburg', 'FAOR FALA'],
-  ['Ankara', 'LTAC'], ['Antalya', 'LTAI'], ['Trabzon', 'LTCG'], ['Konya', 'LTAN'], ['Çanakkale', 'LTBH'], ['Muş', 'LTCK'], ['Niş, Nis', 'LYNI'], ['Chengdu', 'ZUTF ZUUU'], ['Kobe', 'RJBE'], ['Oş, Osh', 'UAFO'], ['New York City', 'KJFK KEWR'], ['Brazilya, Brasilia', 'SBBR'], ['Vuhan, Wuhan', 'ZHHH'],
+  ['Ankara', 'LTAC'], ['Antalya', 'LTAI'], ['Trabzon', 'LTCG'], ['Konya', 'LTAN'], ['Çanakkale', 'LTBH'], ['Muş', 'LTCK'], ['Niş, Nis', 'LYNI'], ['Chengdu', 'ZUTF ZUUU'], ['Kobe', 'RJBE'], ['Frankfurt', 'EDDF EDFH'], ['Toronto', 'CYYZ CYTZ'], ['Miami', 'KMIA KFLL'], ['Houston', 'KIAH KHOU'], ['Dallas', 'KDFW KDAL'], ['Doha', 'OTHH OTBD'],
+  ['Kuala Lumpur', 'WMKK WMSA'], ['Cakarta, Jakarta', 'WIII WIHH'], ['Taipei', 'RCTP RCSS'], ['Gaziantep', 'LTAJ'], ['Manastır, Bitola', 'LWOH'], ['Oş, Osh', 'UAFO'], ['New York City', 'KJFK KEWR'], ['Brazilya, Brasilia', 'SBBR'], ['Vuhan, Wuhan', 'ZHHH'],
 ].map(([names, ids]) => ({ names: names.split(', '), ids: ids.split(' ') }));
 
 // What a player has typed so far. Enter takes the first result, so a Turkish city must not give way to a foreign one.
-const TYPED = { anta: 'LTAI', trab: 'LTCG', kon: 'LTAN', çana: 'LTBH', lond: 'EGLL', viya: 'LOWW', vien: 'LOWW', 'new y': 'KJFK', york: 'KJFK', 'new york c': 'KJFK' };
+const TYPED = { anta: 'LTAI', trab: 'LTCG', kon: 'LTAN', gazi: 'LTAJ', çana: 'LTBH', lond: 'EGLL', viya: 'LOWW', vien: 'LOWW', 'new y': 'KJFK', york: 'KJFK', 'new york c': 'KJFK' };
 
 async function table(db) {
   for (const [typed, id] of Object.entries(TYPED)) assert.equal((await db.search(typed, { limit: 6 }))[0]?.id, id, typed);
   for (const { names, ids } of BIG) for (const name of names)
     for (const typed of [name, name.toUpperCase(), name.toLocaleUpperCase('tr'), name.toLocaleLowerCase('tr'), name.normalize('NFKD').replace(/\p{M}/gu, '')]) {
       const found = (await db.search(typed, { limit: 6 })).map(f => f.id);
-      assert.equal(found[0], ids[0], `${typed}: ${found}`);
-      for (const id of ids) assert.ok(found.includes(id), `${typed}: ${id} is missing in ${found}`);
+      assert.deepEqual(found.slice(0, ids.length), ids, `${typed}: ${found}`);
     }
 }
 
@@ -69,6 +69,7 @@ assert.deepEqual((await ids('mo')).slice(0, 2), ['UUEE', 'UUDD']);
 assert.deepEqual((await ids('to', { limit: 9 })).filter(id => ['RJTT', 'RJAA'].includes(id)), ['RJTT', 'RJAA']);
 assert.deepEqual(await ids('ba', { limit: 3 }), ['LEBL', 'UBBB', 'ORBI']);
 assert.deepEqual(await ids('Roma havalimanı'), ['LIRF', 'LIRA']);
+for (const typed of ['roma h', 'roma hava', 'ROMA HAVA LİMANI', 'rome air']) assert.deepEqual((await ids(typed)).slice(0, 2), ['LIRF', 'LIRA'], typed);
 assert.deepEqual(await ids('roma FCO'), ['LIRF']);
 assert.deepEqual(await ids('Roma Fiumicino'), ['LIRF']);
 assert.deepEqual(await ids('londra gatwick'), ['EGKK']);

@@ -45,7 +45,8 @@ directory use `node tools/geo/world/verify.mjs /path/to/csv-directory`. The sepa
 Two builds produced revision `f97cfec47c17f59994b6d01bd597bfda99e2de1461895af9f2face54b0847067`.
 The manifest was 27,160 bytes. The largest tile was 361,672 bytes. Exact code lookups use one of 36
 initial-character files. The separate 3,400,228-byte name list loads on the first name query or automatic
-code miss. The menu's search also loads the cities' names (`src/maps/world-airports/cities.js`), beside the code's file. The reader shares in-flight requests and retains up to 16 recent files plus the manifest.
+code miss. The menu's search also loads the cities' names (`src/maps/world-airports/cities.js`), beside
+the code's file. The reader shares in-flight requests and retains up to 16 recent files plus the manifest.
 
 ## Use in an opt-in consumer
 

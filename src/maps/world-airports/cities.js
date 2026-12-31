@@ -11,12 +11,12 @@ LTBY | Eskişehir
 LTFE | Bodrum | Milas
 LTAZ | Kapadokya | Cappadocia | Nevşehir
 LTAI LTFG | Antalya
+LTAJ | Gaziantep | Antep
 LTFG | Alanya | Gazipaşa
 LTBS LTFE | Muğla
 LTBS | Dalaman | Marmaris | Fethiye
 LTAN | Konya
 LTCG | Trabzon
-LTAJ | Gaziantep | Antep
 LTAU | Kayseri
 LTFH | Samsun
 LTCB | Ordu | Giresun
@@ -201,7 +201,7 @@ UBBN | Nahçıvan | Nakhchivan
 UDYZ | Erivan | Yerevan
 UACC | Astana | Nur-Sultan
 UAAA | Almatı | Almaty | Alma Ata
-UAFM | Bişkek | Bishkek
+UAFM | Bişkek | Bishkek | Manas
 UTTT | Taşkent | Tashkent
 UTSS | Semerkant | Samarkand
 UTSB | Buhara | Bukhara
@@ -455,7 +455,8 @@ UGKO | Kutaisi | Kutayisi
 ORSU | Süleymaniye | Sulaymaniyah
 ORNI | Necef | Najaf
 OSLK | Lazkiye | Latakia
-DTMB | Manastır | Monastir
+DTMB | Monastır | Monastir | Münestir
+LWOH LW74 | Manastır | Bitola
 HESN | Asvan | Aswan
 HEPS | Port Sait | Port Said
 OIKB | Bender Abbas | Bandar Abbas

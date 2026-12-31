@@ -47,7 +47,9 @@ function nameRank(label, needle) {
 
 // The idents of the cities (cities.js) a search names, in buckets like the names: whole name, its start, the start of a word in it.
 // Several cities take turns, so each one's main airport is seen. 'roma fiumicino', 'new york jfk': [ident, 'fiumicino'], for that airport only.
-const AIRPORT = /(^| )(havalimani|havaalani|airport)(?= |$)/g;
+// The word for an airport says nothing more, nor does its beginning while it is typed.
+const AIRPORT = ['havalimani', 'hava limani', 'havaalani', 'hava alani', 'airport'];
+const beyond = text => (AIRPORT.some(word => word.startsWith(text)) ? '' : AIRPORT.reduce((t, word) => t.replace(word, ''), text).trim());
 let cities;
 async function cityIdents(needle) {
   cities ??= (await loadCode(() => import('./cities.js'))).CITIES.map(c => ({ ids: c.ids, names: c.names.map(words) }));
@@ -57,7 +59,7 @@ async function cityIdents(needle) {
     const own = names.filter(name => needle.startsWith(name + ' ')).sort((a, b) => b.length - a.length)[0];
     if (rank < 3) found[rank].push(ids.map(id => [id]));
     else if (own) {
-      const rest = needle.slice(own.length + 1).replace(AIRPORT, '').trim();
+      const rest = beyond(needle.slice(own.length + 1));
       found[0].push(ids.map(id => [id, rest]));
     }
   }
