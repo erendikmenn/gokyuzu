@@ -339,6 +339,8 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
   assert.match(said({ arrival: 200 }, { rw: end, ground: 200, over: 200, least: 9 }), /dağlık/);
   assert.equal(said({ arrival: 200 }, { rw: other, ground: 0, over: 0, least: 304 }), '');
   assert.match(said({ arrival: 0 }, { rw: other, ground: 200, over: 200, least: 100 }), /dağlık/);
+  // (no terrain came at all)
+  assert.equal(arrivalReminder({ ...runways({}), relief: undefined })({ position: { x: 8e5, z: 0 } }, { rw: end, ground: 0, over: 0, least: Infinity }), '');
   console.log('PASS range of fighters and the helicopter, reminder of the end flown to');
 }
 

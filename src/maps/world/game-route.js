@@ -54,7 +54,7 @@ const TOO_HIGH='Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alç
 const arrivalWarning=({relief},approach)=>{
   const plan=relief?.plan||{};
   // (an end picked on the chart has its own way down, from where it was picked)
-  const {arrival=0,high=0,down=Infinity}=approach?.least!=null ? lackOf(approach,relief.top) : plan;
+  const {arrival=0,high=0,down=Infinity}=approach?.least!=null ? lackOf(approach,relief?.top) : plan;
   return arrival>LACK||down<CLOSE ? HILLY : high>HIGH ? TOO_HIGH : '';
 };
 /** What the way down to an approach lacks, its final included. */
