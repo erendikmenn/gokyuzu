@@ -1,6 +1,6 @@
 // Amsterdam: Rijksmuseum, Royal Palace, Westerkerk, Centraal station.
 // Axes and heights: docs/map/world-landmarks.md.
-import { angle, block, column, figure, flag, gilt, glow, hip, lathe, pane, panel, saddle, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
+import { angle, block, column, figure, gilt, glow, hip, lathe, lot, pane, panel, saddle, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
 import { dial } from './landmark-classical.js';
 
 const brick=0xa4644c, deep=0x8c5340, stone=0xddd0b4, slate=0x5d666f, dark=0x33373c, plinth=0x9c968a;
@@ -102,7 +102,7 @@ export function royalPalace(m) {
   const top=25;
   box(0,-4,0,60,6,81,plinth);
   for(const s of sides) {
-    block(m,s*22,0,12,80,-4,top,ashlar,{...style,only:[s>0?1:3]});
+    block(m,s*22,0,12,79.6,-4,top,ashlar,{...style,only:[s>0?1:3]});
     block(m,0,s*33.8,56,12.2,-4,top,ashlar,{...style,only:[s>0?0:2]});
     hip(m,s*22,0,11.6,79.6,top+1.4,5.4,roof,5.4);
     hip(m,0,s*33.8,55.6,11.8,top+1.4,5.4,roof,5.4);
@@ -195,6 +195,11 @@ export function westerkerk(m) {
       panel(m,p,0,26.2,2.2,3,.1,sand);
     }
   }
+  // Low houses at both sides of the tower.
+  const low={rows:[[1,2.4]],size:.4,bay:3.4,trim:sand};
+  lot(m,[[-28.9,-17],[-30.7,-26.7],[6.3,-16.5],[6.4,-15],[-25.2,-15],[-25.2,-6.3],[-28.9,-6.3]],-4,5,red,slate,low);
+  lot(m,[[-35.7,-16.6],[-28.9,-17],[-28.9,-6.3],[-35.5,-6.3]],-4,4.8,red,slate,low);
+  lot(m,[[-35.6,6.3],[-26.5,6.3],[-26.3,16.5],[-35.4,16.6]],-4,11,red,slate,{...low,rows:[[1,2.6],[5.6,2.6]]});
   // Tower: brick shaft, three receding stages and the imperial crown.
   const x=-30.5;
   block(m,x,0,11.4,11.4,-4,39.4,red,{rows:[[2,7],[14,6],[24,5],[31.4,6]],size:.3,bay:9,trim:sand,shape:'round'});
@@ -234,7 +239,7 @@ export function amsterdamCentraal(m) {
     block(m,s*81.6,-1.6,19,27,-3,21,brick,{...style,rows:[[1.4,4.8],[8.4,5.2],[15.6,3.6]],only:[1,2,3]});
     saddle(m,s*81.6,-1.6,19,27,21.4,8,'z',slate,brick);
     const p=wall(s*81.6,-15.2,0,-1);
-    for(let i=0;i<4;i++)panel(m,p,0,21+i*2.2,14.5-i*3.6,2.3,.2,i%2?stone:brick);
+    for(let i=0;i<4;i++)panel(m,p,0,21+i*2.2,14.5-i*3.6,2.2,.2,i%2?stone:brick);
     if(detail)m.arch(...p(0,22,.35),angle(p),3.2,4.6,pane(m,p,0,22),stone);
     for(const k of sides)spire(m,s*81.6+k*9,-14.6,21.4,1.2,8,slate,6,gold);
   }

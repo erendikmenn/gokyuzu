@@ -1,8 +1,8 @@
 // Brussels: Atomium, Town Hall, Cinquantenaire, basilica of Koekelberg,
 // Palace of Justice. Axes and heights: docs/map/world-landmarks.md.
-import { angle, block, column, figure, flag, gilt, glow, hip, lathe, lot, pane, panel, pipe, prism, quadriga, saddle, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
+import { angle, block, column, figure, gilt, glow, hip, lathe, lot, pane, panel, pipe, prism, quadriga, saddle, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
 
-const euville=0xd3c7ae, light=0xe4dbc6, grey=0xb3aa9a, slate=0x5a636c, dark=0x34363a, blue=0x7c8287, verdigris=0x82ad97, patina=0xa1c6b2, bronze=0x5c7a6b;
+const euville=0xd3c7ae, light=0xe4dbc6, grey=0xb3aa9a, slate=0x5a636c, dark=0x34363a, bronze=0x5c7a6b;
 
 /** Centres of the nine spheres: a cube of 47 m on its corner. */
 export function atoms() {
@@ -174,7 +174,7 @@ export function cinquantenaire(m) {
     const w=Math.abs(z)>9?3.4:4;
     box(0,-4,z,14,29,w,euville);
     for(const s of sides)for(const k of sides) {
-      const u=z+k*(w/2-.85)*(Math.abs(z)>9?1:1.02);
+      const u=z+k*(w/2-.85)*1.08;
       box(s*7.8,-4,u,2.2,6.4,1.7,light);
       column(m,s*7.9,2.4,u,.72,16.6,euville,light,detail?8:4);
       box(s*7.7,19,u,2.1,1.6,1.8,light);
@@ -279,7 +279,7 @@ export function koekelberg(m) {
     // Slim towers beside the entrance.
     const x=56.2,z=s*14.6;
     block(m,x,z,10.4,10.4,-6,40,brick,{rows:[[6,7],[18,8],[31,9]],size:.34,trim:buff,bay:8.4});
-    for(const a of sides)for(const b of sides)box(x+a*4.9,-6,z+b*4.9,1.6,47,1.6,buff,1.2,1.2);
+    for(const a of sides)for(const b of sides)box(x+a*4.9,-6,z+b*4.9,1.6,46.8,1.6,buff,1.2,1.2);
     // White lantern in three steps below a small copper cap.
     box(x,40,z,11.4,1,11.4,stone);
     block(m,x,z,8.6,8.6,41,48.6,stone,{rows:[[42,5.4]],size:.6,bay:2.6,day:dark});
@@ -311,7 +311,7 @@ export function koekelberg(m) {
   for(let i=0;i<16;i++) {
     const a=(i+.5)*tau/16,s=Math.sin(a),c=Math.cos(a),q=wall(cx+16.6*s,16.6*c,s,c);
     if(detail) {
-      m.arch(...q(0,45.6,.12),a,3.6,9.6,pane(m,q,0,46),buff);
+      m.arch(...q(0,45.6,.32),a,3.6,9.6,pane(m,q,0,46),buff);
       const [bx,,bz]=q(3.2,0,.7);
       box(bx,43.8,bz,1.3,14.4,1.3,buff);
     } else if(i%2)panel(m,q,0,45.6,5,9.4,.2,pane(m,q,0,46));
@@ -337,10 +337,10 @@ export function justicePalace(m) {
     hip(m,4.3+s*51,6,29,58,27,3.6,tin,13.6);
     hip(m,4.3+s*29.6,-7.5,11.6,45,29,2.6,tin,5.4);
     hip(m,4.3+s*20.4,39,30,44,29,3.6,tin,14);
-    box(4.3+s*20.4,29,-34.6,18,.12,6,dark);
+    box(4.3+s*20.4,29.2,-34.6,18,.12,6,dark);
   }
   hip(m,4.3,-47.6,70,19,29,3,tin,9);
-  box(4.3,29,39,7,.12,34,dark);
+  box(4.3,29.2,39,7,.12,34,dark);
   for(const s of sides)for(const z of [-79.8,64]) {
     const x=4.3+s*(z<0?55:46);
     block(m,x,z,z<0?26:20,z<0?24:20,19,28,stone,{rows:[[20.8,4.8]],trim:pale,size:.4,bay:5,cornice:pale});

@@ -1,6 +1,6 @@
 // Prague: Saint Vitus, Charles Bridge, Church of Our Lady before Týn, Old
 // Town Hall, Žižkov tower. Axes and heights: docs/map/world-landmarks.md.
-import { angle, block, column, figure, gilt, glow, hip, lancet, lathe, lot, pane, panel, pipe, prism, saddle, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
+import { angle, block, figure, gilt, glow, hip, lancet, lathe, pane, panel, pipe, prism, saddle, sides, spire, tau, wall, walls, wash } from './landmark-stonework.js';
 import { dial } from './landmark-classical.js';
 import { rose } from './landmark-gothic.js';
 
@@ -39,6 +39,8 @@ export function stVitus(m) {
   };
   wing(0,52,7);
   wing(-46,0,6);
+  // The ridge runs on over the west front to its gable.
+  saddle(m,0,55.7,13,7.7,38,14.6,'z',slate,sand);
   // Chevet, chapels around it.
   const end=[];
   for(let i=0;i<=5;i++){const a=(i-2.5)*Math.PI/5.6;end.push([6.7*Math.sin(a),-46-7.6*Math.cos(a)]);}
@@ -125,8 +127,8 @@ export function stVitus(m) {
   if(detail) {
     rose(m,front,26,5.2,pale,20);
     for(const u of [-5.4,0,5.4])lancet(m,front,u,.1,u?3.4:4,u?7.6:9.4,dark,sand,.6,3);
-    m.face(pale,front(-6.6,38,.1),front(6.6,38,.1),front(0,51,.1));
-    for(const s of sides)beam(front(s*6.6,38,.2),front(0,51,.2),.35,sand);
+    m.face(pale,front(-6.6,38,.1),front(6.6,38,.1),front(0,52.9,.1));
+    for(const s of sides)beam(front(s*6.6,38,.2),front(0,52.9,.2),.35,sand);
     panel(m,front,0,40.4,1.8,4.4,.2,dark);
   } else {panel(m,front,0,21.6,8,8.6,.12,dark);m.face(pale,front(-6.6,38,.1),front(6.6,38,.1),front(0,51,.1));}
   for(const s of sides) {
@@ -336,7 +338,7 @@ export function tynChurch(m) {
 export function oldTownHall(m) {
   const {box,beam,face,detail,night}=m, gold=gilt(m), stone=0xa3937a, plaster=0xe0cfae, rose_=0xcf9d86, tile=0xa2563f;
   wash(m,[dark,slate,tile],.62,0xffe0b0,.002);
-  const row=[[7.4,-4.9,8.6,21.2,14.6,0xd9c7a4],[14.8,-4.9,6.6,21.2,15.6,rose_],[24.2,-4.3,12.4,21.6,15,plaster],[39.4,-3.8,17,21.8,17.4,0xbdb3a2]];
+  const row=[[7.3,-4.9,8.4,21.2,14.6,0xd9c7a4],[14.8,-4.9,6.6,21.2,15.6,rose_],[24.2,-4.3,12.4,21.6,15,plaster],[39.4,-3.8,17,21.8,17.4,0xbdb3a2]];
   for(const [z,x,d,w,h,col] of row) {
     block(m,x,z,w,d,-4,h,col,{rows:[[1,3.2],[6.2,2.8],[10.6,2.4]],size:.42,bay:3.2,trim:0xeae0cc,only:[1,3],cornice:0xeae0cc,out:.35});
     if(d===17&&detail)for(const s of sides){const p=wall(x+s*w/2,z,s,0);for(let i=0;i<5;i++)for(const y of [4.8,9.4,13.6])panel(m,p,(i-2)*3.2,y,2.9,1,.06,0x5a544c);}
@@ -398,7 +400,8 @@ export function zizkovTower(m) {
   for(const [y,h,L] of [[61,11,12],[91.6,9.6,11.6],[103,9,11.5]]) {
     const plan=cabin(L,6.6);
     prism(m,plan,y,y+h,metal,ribs);
-    m.face(ribs,...[0,1,2].map(k=>{const [x,z]=plan[k*6+2];return [x*.8,y+.02,z*.8];}).reverse());
+    // The floor, seen from below.
+    plan.forEach(([x,z],i)=>{const [u,v]=plan[(i+1)%plan.length];m.face(ribs,[0,y,1.4],[x,y,z],[u,y,v]);});
     for(let i=0;i<plan.length;i++) {
       const [x,z]=plan[i],[u,v]=plan[(i+1)%plan.length],w=Math.hypot(u-x,v-z);
       const area=plan.reduce((a,[p,q],k)=>{const [e,f]=plan[(k+1)%plan.length];return a+p*f-e*q;},0),s=area>0?-1:1;

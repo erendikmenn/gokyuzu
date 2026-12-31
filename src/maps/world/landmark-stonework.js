@@ -147,7 +147,7 @@ export function quadriga(m,[x,y,z],a,s,col) {
     }
     m.beam(at(u,1.95,w-1.5),at(u,.8,w-2),.13*s,col);
   }
-  const car=(v,k)=>[[-k,-2.7],[k,-2.7],[k,-1],[-k,-1]].map(([u,w])=>at(u,v,w));
+  const car=(v,k)=>[[-k,-1],[k,-1],[k,-2.7],[-k,-2.7]].map(([u,w])=>at(u,v,w));
   m.skin(car(.35,1),car(1.7,1.2),col);
   figure(m,...at(0,1,-1.8),3.3*s,col);
   m.beam(at(-.9,1.2,-1.2),at(-.9,5.4,-1.2),.1*s,col);
@@ -156,6 +156,7 @@ export function quadriga(m,[x,y,z],a,s,col) {
     const h=at(k*1.1,.7,-1.9),q=at(k*1.35,.7,-1.9);
     pipe(m,h,q,.7*s,col,8);
     const wing=[[k*.25,3.2,-2.1],[k*1.7,4.2,-2.8],[k*.4,1.8,-2.4]];
+    if(k<0)wing.reverse();
     m.face(col,...wing.map(p=>at(...p)));
     m.face(col,...wing.toReversed().map(([u,v,w])=>at(u,v,w-.06)));
   }

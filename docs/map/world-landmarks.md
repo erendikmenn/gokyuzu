@@ -287,6 +287,7 @@ ve süslemeler görsel yaklaşımdır.
 
 - **Aziz Vitus**: uzunluk 124 m, çapraz kol 60 m, büyük kule 96,6 m, batı kuleleri 82 m
   ([Deník](https://prazsky.denik.cz/zpravy-region/chram20090626/), [ESTAV](https://www.estav.cz/cz/8028)).
+  Yan şapeller çizimde eksenden 18 m, OSM'de yaklaşık 21,9 m uzanır.
 - **Karl Köprüsü**: 515,76 m, genişlik 9,5 m, 16 kemer ([Structurae](https://structurae.net/en/structures/charles-bridge)).
   Kule yükseklikleri OSM'den, tabliyenin nehirden yüksekliği tahmindir.
 - **Týn Kilisesi**: iki kule 80 m ([Vikipedi](https://en.wikipedia.org/wiki/Church_of_Our_Lady_before_T%C3%BDn)).

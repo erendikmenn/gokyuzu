@@ -1,6 +1,6 @@
 // Berlin: Brandenburg Gate, Reichstag, television tower, cathedral, Victory
 // Column. Axes and heights: docs/map/world-landmarks.md.
-import { angle, block, column, figure, flag, gilt, glow, hip, lathe, pane, panel, quadriga, saddle, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
+import { angle, block, column, figure, flag, gilt, glow, hip, lathe, pane, panel, quadriga, saddle, shell, sides, tau, wall, walls, wash, windows } from './landmark-stonework.js';
 
 const sand=0xd9ccb2, pale=0xe8dec8, shade=0xb9ab91, dark=0x46413b, slab=0xa9a193;
 const verdigris=0x7fae9d, patina=0x9cc4b4, bronze=0x5f8577;
@@ -142,7 +142,7 @@ export function reichstag(m) {
 
 export function televisionTower(m) {
   const {face,beam,box,detail,night}=m;
-  const concrete=0xcfcfca, steel=0xaebac4, white=0xeceded, red=0xc23a30;
+  const concrete=0xcfcfca, white=0xeceded, red=0xc23a30;
   if(night)m.floodlight(0xd9e4ff,(code,x,y)=>code===concrete?Math.max(.1,.42-.0014*y):.2);
   const n=detail?24:10;
   lathe(m,0,0,[[-6,13],[0,12.4,concrete],[3,9.8,concrete],[8,8.4,concrete],[20,7.6,concrete],[60,6.9,concrete],
@@ -213,6 +213,7 @@ export function berlinerDom(m) {
   } else panel(m,p,0,1,10,20,.1,dark);
   for(const s of sides) {
     for(const u of [7.4,10])column(m,s*u,.8,35.6,.85,22,light,light,8);
+    box(s*8.7,22.8,35.5,5.2,1.4,2.2,light);
     for(const u of [15.8,21.6])column(m,s*u,.8,33.4,.7,15.4,light,light,8);
     box(s*18.8,16.2,32,13,1.4,5.6,light);
     windows(m,wall(s*18.8,30.6,0,1),{w:9,n:2,rows:[[3,8],[18.8,5]],size:.5,trim:light,shape:'round'});
@@ -248,7 +249,7 @@ export function berlinerDom(m) {
   for(const s of sides) {
     const u=s*33.2,v=27.5;
     block(m,u,v,15.4,15.4,-6,28.4,stone,{rows:[[4.4,8],[17.4,6]],trim:light,size:.3,bay:7,cornice:light,out:.7,shape:'round'});
-    lathe(m,u,v,[[28.4,7],[30,7,light],[30,6.2,stone],[41.6,6.1,stone],[42.4,7.2,light],[43.4,7,light]],16,false);
+    lathe(m,u,v,[[28.4,7],[30,7,light],[30,6.2,stone],[41.6,6.1,stone],[42.4,7.2,light],[43.4,7,light],[43.4,6.5,light]],16,false);
     for(let i=0;i<8;i++) {
       const a=i*tau/8,q=wall(u+6.15*Math.sin(a),v+6.15*Math.cos(a),Math.sin(a),Math.cos(a));
       if(detail)m.arch(...q(0,31.6,.12),a,2.3,8.2,pane(m,q,0,32,dark),light);
@@ -278,16 +279,16 @@ export function victoryColumn(m) {
   // Round hall of sixteen columns in front of the mosaic.
   lathe(m,0,0,[[9.4,8.9],[10.2,8.9,granite],[10.2,5.6,0x9c6450],[15.2,5.6,0x9a7d50],[15.2,8.7,shade],[17,8.7,granite],[17.5,9.1,grey],[18,9.1,grey],[18,3.8,slab],[20.6,3.7,grey]],n,false);
   for(let i=0;i<16;i++)if(detail||i%2)column(m,8*Math.sin(i*tau/16),10.2,8*Math.cos(i*tau/16),.42,5,granite,grey,8);
-  // Four drums. Gilded gun barrels stand in the flutes of the lower three,
+  // Four drums. Gilded gun barrels stand low in the flutes of three,
   // festoons hang round the top one.
   const cuts=[20.6,30.6,38,45.2,53],R=[3,2.75,2.6,2.5];
   for(let k=0;k<4;k++) {
     const a=cuts[k],b=cuts[k+1],r=R[k];
-    lathe(m,0,0,[[a,r+.35],[a+.9,r+.35,grey],[a+.9,r,grey],[b-.9,r*.96,grey],[b-.6,r+.4,k<3?gold:grey],[b,r+.4,k<3?gold:grey]],detail?20:8,false);
+    lathe(m,0,0,[[a,r+.35],[a+.9,r+.35,grey],[a+.9,r,grey],[b-.9,r*.96,grey],[b-.6,r+.4,grey],[b,r+.4,grey]],detail?20:8,false);
     const count=detail&&k<3?20:0;
     for(let i=0;i<count;i++) {
       const t=i*tau/count,s=Math.sin(t)*(r+.12),c=Math.cos(t)*(r+.12);
-      beam([s,a+1.4,c],[s*.97,b-1.6,c*.97],.13,gold);
+      beam([s,a+1.1,c],[s*.98,a+(b-a)*.55,c*.98],.13,gold);
     }
     if(detail&&k===3)for(let i=0;i<24;i++) {
       // Eight swags, each of three straight pieces.
