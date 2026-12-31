@@ -49,7 +49,7 @@ export function createTrack() {
     const q = b * b - u * u - v * v - w * w, h = a * b + x * u + y * v + z * w, c = Math.max(0, a * a - x * x - y * y - z * z), e = h + Math.sqrt(Math.max(0, h * h - q * c)); return e > 0 ? clamp(c / e, 0, 1) : 0;
   }
   return {
-    get empty() { return n === 0; },
+    get empty() { return n === 0; }, get last() { return n ? d[at(n - 1)] : 0; },      // (last: when its newest row was written)
     reset() { n = seen = 0; },
     put(t, p, v, level) {
       const h = at(n - 1);
@@ -92,7 +92,7 @@ export function createFxSound({ context: ctx, out, phone = false }) {
     v.s.connect(v.lp); v.lp.connect(v.lp2); v.lp2.connect(v.g); if (v.pan) { v.g.connect(v.pan); v.pan.connect(bus); } else v.g.connect(bus);
     v.s.onended = () => drop(v); live.add(v); return v;
   }
-  function drop(v) { if (!live.delete(v) && !dying.delete(v)) return; dying.delete(v); v.s.onended = null; try { v.s.stop(); } catch { /* never begun */ } v.s.disconnect(); v.lp.disconnect(); v.lp2.disconnect(); v.g.disconnect(); v.pan?.disconnect(); }
+  function drop(v) { if (!live.delete(v) && !dying.delete(v)) return; dying.delete(v); v.s.onended = null; try { v.s.stop(); } catch { /* never begun */ } v.s.disconnect(); v.lp.disconnect(); v.lp2.disconnect(); v.g.disconnect(); v.pan?.disconnect(); if (gone && !live.size && !dying.size) bus.disconnect(); }
   /** Out of the count at once, off without a click. */
   function hush(v) { if (!live.delete(v)) return; dying.add(v); for (const L of loops) if (L.v === v) L.v = null; const t = ctx.currentTime; v.g.gain.setTargetAtTime(0, t, 0.02); try { v.s.stop(t + 0.15); } catch { drop(v); } }
   const aside = () => clamp(a.x * side.x + a.y * side.y + a.z * side.z, -1, 1) * (inside ? 0.45 : 0.8);
@@ -107,10 +107,12 @@ export function createFxSound({ context: ctx, out, phone = false }) {
       end() { if (!mine || L.own !== own) return; mine = false; L.over = true; if (L.track.empty && !L.fresh) L.used = false; },
     };
   }
+  /** Ended, and even its last sound has gone past where anybody hears it: an ear faster than sound is never reached. */
+  const spent = (L) => L.over && C_SOUND * (clock - L.track.last) > LEVEL[L.piece].range;
   function run(L) {
     if (!L.used) return;
     const on = L.track.heard(clock, ear, L.over, a); let v = L.v;
-    if (a.over) { if (v) hush(v); L.v = null; L.used = false; return; }
+    if (a.over || spent(L)) { if (v) hush(v); L.v = null; L.used = false; return; }
     const g = on ? weigh(L.piece, inside, a).gain * a.level : 0, t = ctx.currentTime;
     if (g < SILENT) { if (v) { v.loud = 0; v.g.gain.setTargetAtTime(0, t, 0.02); if ((v.still = (v.still || 0) + 1) > 30) { hush(v); L.v = null; } } return; }
     if (!v) {
@@ -157,11 +159,12 @@ export function createFxSound({ context: ctx, out, phone = false }) {
       if (!on && step > 0) { for (const v of live) drop(v); for (const v of dying) drop(v); for (const L of loops) L.v = null; }      // (muted: what began before is over when the sound comes back)
       for (let i = 0; i < WAIT; i++) if (coming[i].on) { if (coming[i].fresh) coming[i].fresh = false; else coming[i].t += step; wait(coming[i], on); }      // (made in this frame: its wave starts now)
       for (let i = 0; i < loops.length; i++) { const L = loops[i]; if (L.fresh) { L.fresh = false; L.track.put(clock, L.p, L.w, L.level); } }
-      if (on) for (let i = 0; i < loops.length; i++) run(loops[i]); else for (const L of loops) if (L.used && L.over) { L.track.heard(clock, ear, true, a); if (a.over) L.used = false; }
+      if (on) for (let i = 0; i < loops.length; i++) run(loops[i]); else for (const L of loops) if (L.used && L.over) { L.track.heard(clock, ear, true, a); if (a.over || spent(L)) L.used = false; }
       if (moved) for (const v of live) if (v.once && v.piece !== 'clunk') { stand(v.p); arrive(src, ear, v.piece, inside, a); v.g.gain.setTargetAtTime(a.gain * v.k, t, 0.05); v.lp.frequency.setTargetAtTime(a.top, t, 0.05); }      // (into the cockpit while it still rolls)
     },
-    clear() { for (const v of live) drop(v); for (const v of dying) drop(v); for (const L of loops) { L.used = L.fresh = false; L.v = null; L.own = null; } for (const c of coming) c.on = false; },
-    dispose() { gone = true; this.clear(); bus.disconnect(); },
+    /** (what sounds fades in a few hundredths of a second: cut off, it clicks) */
+    clear() { if (runs()) for (const v of live) hush(v); else { for (const v of live) drop(v); for (const v of dying) drop(v); } for (const L of loops) { L.used = L.fresh = false; L.v = null; L.own = null; } for (const c of coming) c.on = false; },
+    dispose() { gone = true; this.clear(); if (!dying.size) bus.disconnect(); },      // (else with the last voice: drop())
   };
 }
 export { C_SOUND };

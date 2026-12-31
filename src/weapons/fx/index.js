@@ -37,7 +37,7 @@ export function createFx(scene, { quality = {}, camera }) {
 
   const slots = Array.from({ length: P.motors }, (_, k) => {
     const h = {
-      used: false, kind: 0, radius: 0.09, length: 3, smoke: 1, dark: 0, wide: 1,
+      used: false, use: 0, kind: 0, radius: 0.09, length: 3, smoke: 1, dark: 0, wide: 1,
       move(p, d, level = 1, smoke = level) {
         if (!h.used) return;
         if (h.kind === 1) {                          // a gun: level is whether it fires; each frame another flash
@@ -45,7 +45,7 @@ export function createFx(scene, { quality = {}, camera }) {
           if (level) trails.emit(k, p, d, now, 0.42 * h.smoke, -1, 0.42); else trails.end(k, now);      // (what is seen of it by day: its smoke)
           return;
         }
-        if (level > 0) motors.set(k, p, d, level * (0.93 + 0.07 * Math.sin(now * 97 + k * 2)), h.radius, h.length * (0.75 + 0.25 * level), false, k * 0.37); else motors.off(k);
+        if (level > 0 && h.kind === 0) motors.set(k, p, d, level * (0.93 + 0.07 * Math.sin(now * 97 + k * 2)), h.radius, h.length * (0.75 + 0.25 * level), false, k * 0.37); else motors.off(k);
         trails.emit(k, p, d, now, smoke * h.smoke, h.dark, h.wide);
       },
       end() { if (!h.used) return; h.used = false; motors.off(k); trails.end(k, now); },
@@ -56,6 +56,9 @@ export function createFx(scene, { quality = {}, camera }) {
     for (let k = 0; k < slots.length; k++) { const h = slots[k]; if (!h.used && trails.idle(k, now)) { h.used = true; h.kind = kind; return h; } }
     return null;
   }
+
+  /** A handle for this use alone: one kept after end() or clear() must not steer, or put out, what has the slot next. */
+  const handle = (h) => { if (!h) return null; const use = ++h.use; return { move(p, d, level, smoke) { if (h.use === use) h.move(p, d, level, smoke); }, end() { if (h.use === use) h.end(); } }; };
 
   return {
     group, preset, pools: P,
@@ -77,9 +80,9 @@ export function createFx(scene, { quality = {}, camera }) {
     show(on) { for (const f of all) f.pool.mesh.visible = on; trails.back.visible = on; },
     setWind(v) { wind.value.copy(v); },
     setLight(o) { light.set(o); },
-    motor({ radius = 0.09, length = 4.6, smoke = 1, dark = 0, wide = 1 } = {}) { const h = take(0); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; h.dark = dark; h.wide = wide; } return h; },
-    trail({ wide = 1.2, dark = 1, smoke = 1 } = {}) { const h = take(2); if (h) { h.radius = 0; h.smoke = smoke; h.dark = dark; h.wide = wide; h.length = 0; } return h; },
-    gun({ radius = 0.09, length = 0.8, smoke = 1 } = {}) { const h = take(1); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; } return h; },
+    motor({ radius = 0.09, length = 4.6, smoke = 1, dark = 0, wide = 1 } = {}) { const h = take(0); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; h.dark = dark; h.wide = wide; } return handle(h); },
+    trail({ wide = 1.2, dark = 1, smoke = 1 } = {}) { const h = take(2); if (h) { h.radius = 0; h.smoke = smoke; h.dark = dark; h.wide = wide; h.length = 0; } return handle(h); },
+    gun({ radius = 0.09, length = 0.8, smoke = 1 } = {}) { const h = take(1); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; } return handle(h); },
     tracer(a, b, seconds = 1, wide = 0.07) { streaks.add(a.x, a.y, a.z, (b.x - a.x) / seconds, (b.y - a.y) / seconds, (b.z - a.z) / seconds, now, 0.001, seconds, wide, 0.018, 0, 9, 3.4, 0.9, 0); },
     airBurst(p, v = null, size = 1, fuel = 0.2) { bursts.air(p, v, now, size, fuel); },
     groundBurst(p, size = 1, fuel = 0.4, colour = EARTH, normal = null) { bursts.ground(p, now, size, colour[0], colour[1], colour[2], fuel, normal); },

@@ -35,7 +35,7 @@ for (const device of ['desktop', 'phone']) {
   const { fx } = make('desktop'), at = V(1e6, 3000, -2e6), pool = fx.group.children.find((m) => m.name === 'weapon-burst'), a = pool.geometry.attributes.aFrom.data;
   fx.update(DT, at); fx.airBurst(V(1e6 + 50, 3000, -2e6)); fx.update(DT, at);
   const row = () => { for (let i = 0; i < a.count; i++) if (a.array[i * a.stride + 10] > 0) return [a.array[i * a.stride] + pool.position.x, a.array[i * a.stride + 2] + pool.position.z]; };
-  const was = row(); check('anchor: rows within 2 km', a.array.every((x, i) => i % a.stride > 2 || Math.abs(x) < 4096)); fx.update(DT, V(1e6 + 5000, 3000, -2e6)); const is = row();
+  const was = row(); check('anchor: rows within 2 km', a.array.every((x, i) => i % a.stride > 2 || Math.abs(x) < 4096)); fx.update(DT, V(1e6 + 5000, 3000, -2e6 - 3000)); const is = row();
   check('anchor: moving it moves nothing', Math.abs(was[0] - is[0]) < 0.01 && Math.abs(was[1] - is[1]) < 0.01 && pool.position.x === 1005000, `${was} → ${is}`);
   const m = fx.motor(), n = fx.motor(), x0 = pool.position.x; for (let i = 0; i < 60; i++) { m.move(V(1e6, 0, 0), V(1, 0, 0)); n.move(V(1.02e6, 0, 0), V(1, 0, 0)); fx.update(DT, V(1e6 + 5000, 3000, -2e6)); }
   check('anchor: two trails 20 km apart do not move it', pool.position.x === x0);
@@ -46,6 +46,20 @@ for (const device of ['desktop', 'phone']) {
   const a = fx.group.children.find((m) => m.name === 'weapon-trail').geometry.attributes.aP0.data;
   check('restart: no piece of trail is left', again && a.array.every((x) => x === 0)); fly(0); let late = 0; for (let i = 0; i < a.count; i++) if (a.array[i * a.stride + 7] > fx.time) late++;
   check('restart: none is born later than now', late === 0, `${late}`);
+}
+{ // what a caller holds, and what reaches the card
+  const { fx, camera } = make('desktop'), mesh = (n) => fx.group.children.find((m) => m.name === `weapon-${n}`), rows = (n) => Object.values(mesh(n).geometry.attributes)[1].data, X = V(1, 0, 0);
+  const t = fx.trail(); t.move(V(0, 50, 0), X); fx.update(DT); check('trail(): smoke and no flame', !mesh('motor').visible && mesh('trail').visible && rows('trail').array[17] > 0); t.end(); run(fx, 6);
+  const a = fx.motor(); a.end(); run(fx, 6); const b = fx.motor(); a.end(); a.move(V(9, 9, 9), X, 1); b.move(V(0, 50, 0), X, 1); fx.update(DT); const w = rows('motor');
+  check('handles: an old one does not put out the next', mesh('motor').visible && w.array[3] > 0 && w.array[0] + mesh('motor').position.x === 0);
+  check('motor: the flame points away from where it goes', w.array[4] === -1); b.end(); check('motor: end() puts out flame and glare', w.array[3] === 0 && w.array[w.stride + 3] === 0);
+  // a stand-in for the card: it takes only the ranges it is told of
+  fx.clear(); const cards = fx.group.children.map((m) => ({ m, b: Object.values(m.geometry.attributes)[1].data, seen: 0 })); for (const c of cards) c.copy = c.b.array.slice();
+  const draw = () => { for (const c of cards) if (c.m.visible) { c.m.onBeforeRender({ getDrawingBufferSize: (v) => v.set(1600, 1000) }); if (c.b.version !== c.seen) { for (const r of c.b.updateRanges) c.copy.set(c.b.array.subarray(r.start, r.start + r.count), r.start); c.b.updateRanges.length = 0; c.seen = c.b.version; } c.m.onAfterRender(); } };
+  fx.update(DT, V(0, 0, 0)); const m = [fx.motor(), fx.motor()]; let wrong = 0;
+  for (let i = 0; i < 400; i++) { m.forEach((h, k) => h.move(V(i * 9, 60 + k * 20, i * 7), X, i % 90 < 60 ? 1 : 0)); if (i % 40 === 0) { fx.airBurst(V(i * 9, 80, 0)); fx.tracer(V(0, 0, 0), V(900, 0, 0)); } camera.position.set(i * 9, 80, i % 200 < 100 ? 200 : -200); camera.updateMatrixWorld(); fx.update(DT, camera.position); if (i % 3) draw(); if (i % 3) for (const { m, b, copy } of cards) if (m.visible && copy.some((x, j) => { const k = j % b.stride; return x !== b.array[j] && (m.name !== 'weapon-burst' || k === 10 || b.array[j - k + 10] > 0); })) wrong++; }      // (a burst's row without a life is not looked at)
+  check('uploads: the card holds what the rows say, frames without a draw and moves of the anchor included', wrong === 0 && mesh('trail').position.z !== 0, `${wrong}`);
+  let freed = 0; for (const c of fx.group.children) { c.geometry.addEventListener('dispose', () => freed++); for (const o of [c, ...c.children]) o.material.addEventListener('dispose', () => freed++); } const home = fx.group.parent; fx.dispose(); check('dispose(): four geometries, five materials, out of the scene', freed === 9 && !home.children.includes(fx.group), `${freed}`);
 }
 { // no shader needs what Direct3D 11 stumbles over
   const { fx } = make('desktop');
@@ -142,7 +156,8 @@ const under = (x, hz, rate) => { const k = 1 - Math.exp(-2 * Math.PI * hz / rate
   b = fresh(); for (let i = 0; i < 20; i++) s.explosion(V(40000 + i, 0, 0)); go(1); check('player: what nobody can hear holds no voice', s.voices === 0); s.explosion(V(120, 0, 0)); go(1); check('player: and one near by sounds', log.length === 1);
   b = fresh(); for (let i = 0; i < 20; i++) s.explosion(V(3000, 0, 0)); go(9); const many = s.voices, before = log.length; s.explosion(V(60, 0, 0)); go(0.4); check('player: voices stay few, the quietest makes room', many === 14 && s.voices === 14 && log.length === before + 1, `${many}`);
   { fresh(); const got = []; for (let m; (m = s.motor());) got.push(m); check('player: loops are counted too', got.length === 24); for (const m of got) m.end(); check('player: and free again', s.motor() !== null); }
-  s.clear(); check('player: clear() ends all', s.voices === 0 && s.coming === 0);
+  b = fresh(); { const m = s.motor(); go(1, 0, 0, () => m.move(V(40, 0, 0), V(0, 0, 0), 1)); s.clear(); check('player: clear() ends all, faded and not cut', s.voices === 0 && s.coming === 0 && log.length === 1 && log[0].to > t + 0.1, `${(log[0]?.to - t).toFixed(2)} s`); }
+  b = fresh(); { let n = 0; for (; n < 30; n++) { const m = s.motor(); if (!m) break; const x = cam.position.x - 500; go(0.5, cam.position.x, 450, () => m.move(V(x, 0, 0), V(0, 0, 0), 1)); m.end(); } go(40, cam.position.x, 450); check('player: loops an ear faster than sound left behind are free again', s.motor() !== null, `${n} made`); }
 }
 for (const fps of [30, 60, 120]) { // leaves from 5 m beside a cockpit that flies 250 m/s, with 300 m/s²: against the true path, solved finely
   const T = createTrack(), o = {}, X = (t) => 250 * t + 150 * t * t, me = { x: 0, y: 0, z: 0, vx: 250, vy: 0, vz: 0 }; let quiet = 0, pitch = 0, level = 0;
