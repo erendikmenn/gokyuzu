@@ -4,7 +4,7 @@
 import { heightSurvey,heightTags } from './city-height-survey.js';
 import { classifyRings } from '@mapbox/vector-tile';
 import { dimensions, featureSeed } from './city-styles.js';
-import { regionalHeight } from './city-regions.js';
+import { regionalHeight,wholePalace } from './city-regions.js';
 
 function signedArea(ring) {
   let sum=0;
@@ -17,9 +17,11 @@ export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
+  const wet=(a,b)=>zones.submerged?.(a/zones.step+zones.width/2,b/zones.step+zones.width/2);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
-    if(f.type!==3||tags.hide_3d===true||tags.hide_3d===1)continue;
+    const hidden=tags.hide_3d===true||tags.hide_3d===1;
+    if(f.type!==3||hidden&&!sets)continue;
     for(const rings of classifyRings(f.loadGeometry())) {
       const exterior=rings[0];
       if(exterior.length<4)continue;
@@ -28,8 +30,11 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         x0=Math.min(x0,p.x); x1=Math.max(x1,p.x);
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
-      zones.clearBuilding(x0,z0,x1,z1,extent);
       const u=(x0+x1)/2,v=(z0+z1)/2;
+      // A palace of which the map has only a few parts keeps its outline.
+      const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
+      if(hidden&&!whole)continue;
+      zones.clearBuilding(x0,z0,x1,z1,extent);
       // MVT has an overlap margin. Exactly one cell owns the centre, even
       // when a building straddles 180 degrees or a north/south cell edge.
       if(u<0||v<0||u>=extent||v>=extent)continue;
@@ -48,12 +53,14 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       const zone=zones.landUse(cx,cz);
       const dims=dimensions(heights?heightTags(tags,heights.get(key)):tags,area,key,zone);
       if(!dims)continue;
+      if(whole)dims.height=whole;
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
       // The score keeps the height of the source: its order is the rank in
       // the skyline archive.
-      const height=sets?regionalHeight({area,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      // A pontoon or a boat on a river stays as low as it is.
+      const height=sets&&!whole&&!wet(cx,cz)?regionalHeight({area,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
     }
   }

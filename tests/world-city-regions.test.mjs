@@ -2,6 +2,7 @@
 // and that the set of only one country is copied, whole or not at all.
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
+import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
 import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
@@ -315,5 +316,25 @@ try {
   assert.equal(copies.length,0);
 } finally {
   for(const [k,d] of Object.entries(saved))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];
+}
+{
+  // A pontoon on the river stays low, the bank beside it rises. The map
+  // hides the outline of the Louvre, which has too few parts to stand for it.
+  const [x,y]=[8298,5636],lat=Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI,lon=(x+.5)*360/16384-180,span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
+  const square=(u,v,r)=>[[u-r,v-r],[u+r,v-r],[u+r,v+r],[u-r,v+r],[u-r,v-r]].map(([x,y])=>({x,y}));
+  const layer=list=>({length:list.length,extent:4096,feature:i=>({type:3,properties:list[i][1],loadGeometry:()=>[list[i][0]]})});
+  const at=(la,lo)=>[2048+(lo-lon)*Math.cos(lat*Math.PI/180)*111195*4096/span,2048-(la-lat)*111195*4096/span];
+  const palace=at(48.86148,2.33517),other=at(48.857,2.331);
+  const zones=cityZones({water:layer([[square(1000,3000,300),{class:'river'}]])},span);
+  const buildings=[];
+  for(let i=0;i<8;i++)for(const v of [2800,2300])buildings.push([square(760+i*60,v,18),{render_height:5}]);
+  buildings.push([square(...palace,200),{render_height:11,hide_3d:true}],[square(...other,100),{render_height:19,hide_3d:true}]);
+  const plans=footprints(layer(buildings),span,x,y,zones);
+  assert.equal(plans.filter(p=>p.tags.hide_3d).length,1);
+  assert.equal(plans.find(p=>p.tags.hide_3d).height,21);
+  const wet=plans.filter(p=>p.area<2000&&zones.submerged(p.cx/zones.step+zones.width/2,p.cz/zones.step+zones.width/2)),dry=plans.filter(p=>p.area<2000&&!wet.includes(p));
+  assert.ok(wet.length===8&&wet.every(p=>p.height===5),'boats '+wet.map(p=>p.height));
+  assert.ok(dry.length===8&&dry.filter(p=>p.height>5).length>4,'bank '+dry.map(p=>p.height));
+  assert.equal(footprints(layer(buildings),span,x,y,zones,false).filter(p=>p.tags.hide_3d).length,0);
 }
 console.log('PASS regional building sets: outlines, styles, files, stand-ins, one resident set, retry and disposal');

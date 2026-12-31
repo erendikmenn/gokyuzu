@@ -136,7 +136,7 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   const country=sets?regionAt(lat,lon):null,region=height<38?country:null;
   const place=regionalPlace(country,{cx,cz,height},lat,lon);
   if(place) {
-    wall=named[place.wall]||place.wall;roof=named[place.roof];
+    wall=named[place.wall]||place.wall;roof=named[place.roof]||place.roof;
   } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {

@@ -121,7 +121,9 @@ export const regions=[{
   places:[[48.8462,2.3459,40,'stone'],[48.872,2.3316,40,'stone'],[48.87,2.3245,25,'stone'],   // Panthéon, Opéra, Madeleine
     [48.8511,2.3348,60,'stone'],[48.8634,2.3452,32,'stone'],[48.8661,2.3125,60,'stone'],       // Saint-Sulpice, Saint-Eustache, Grand Palais
     [48.8405,2.342,50,'stone'],[48.8762,2.3188,36,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
-    [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone']],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
+    [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone'],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
+    [48.8543,2.3471,80,'stone'],[48.861,2.3352,135,'palace']],                                     // the police headquarters, the Louvre
+  palaces:[[48.86148,2.33517,25,21]],
   age:.3,
   tiled:[.85,.22,.94],
   pitched:[900,24],
@@ -161,11 +163,13 @@ export const regions=[{
     .map(at=>[...at,['uk_stucco','uk_stucco','uk_georgian','uk_stucco','uk_stucco']]),
     ...[[51.3829,-2.3601,3500],[55.9505,-3.1935,4500],[55.861,-4.257,5000]].map(at=>[...at,['uk_portland','uk_stucco','uk_portland','uk_portland','uk_georgian']]),
     ...[[51.5105,-.1385,210],[51.5135,-.1405,150],[51.516,-.1417,170],[51.5131,-.0905,330]].map(at=>[...at,['uk_portland','uk_portland','uk_stucco','uk_portland']])],
-  places:[[51.4993,-.1273,60,'stone'],[51.496,-.1397,40,'brick'],[51.5081,-.0761,80,'stone'],   // Westminster Abbey and Cathedral, the Tower
+  places:[[51.4993,-.1273,75,'stone'],[51.49997,-.12675,36,'stone'],[51.496,-.1397,40,'brick'],[51.508,-.0759,128,'castle'],   // Westminster Abbey and Cathedral, the Tower
     [51.4963,-.1764,45,'stone'],[51.4966,-.1719,50,'stone'],[51.5135,-.1133,86,'stone'],         // the museums of South Kensington, Law Courts
     [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'brick'],                                     // Southwark Cathedral, Albert Hall
     [51.5025,-.1288,95,'stone'],[51.5042,-.1247,85,'stone'],[51.514,-.0885,58,'stone'],          // Whitehall, the Bank of England
-    [51.511,-.1171,66,'stone'],[51.5089,-.1283,60,'stone'],[51.5193,-.1268,84,'stone']],          // Somerset House, National Gallery, British Museum
+    [51.511,-.1171,66,'stone'],[51.5089,-.1283,60,'stone'],[51.5193,-.1268,84,'stone'],           // Somerset House, National Gallery, British Museum
+    [51.5058,-.1168,30,'stone'],[51.5064,-.1159,75,'concrete'],[51.5072,-.1139,45,'concrete'],   // Festival Hall, Hayward Gallery, National Theatre
+    [51.5066,-.0813,48,'steel'],[51.5048,-.0787,20,'glass']],                                    // HMS Belfast, the former City Hall
   age:.3,
   tiled:[.62,.3,.97],
   pitched:[520,16],
@@ -175,6 +179,7 @@ for(const r of regions) {
   r.named={};
   r.age??=.2;
   r.places??=[];
+  r.palaces??=[];
   r.quarters??=[];
   r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
@@ -228,7 +233,7 @@ function around(list,lat,lon,{cx=0,cz=0},fits) {
   const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
   return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[3];
 }
-/** 'stone', 'brick' or 'ruin' for a monument. A church among ruins is none. */
+/** The kind of a monument, a key of `finishes`. A church among ruins is none. */
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
 // Inside an old town, and not only on its outskirts.
 const core=r=>r&&share>.35;
@@ -246,15 +251,30 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
 export function regionalHeight({area,height,base,seed,zone,cx,cz},lat,lon) {
   if(height!==5||base||area<60||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
-  if(!core(r)||draw(seed,1)/256>=share||placeAt(r,lat,lon,{cx,cz,height})==='ruin')return height;
+  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }
+// Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the
+// region's own.
+const finishes={
+  stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],
+  ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],
+  concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
+};
 /** A monument, or a wide low block of an old town, which is no factory. */
 export function regionalPlace(r,plan,lat,lon) {
-  const kind=placeAt(r,lat,lon,plan);
-  return kind==='stone'?{wall:r.civic[0],roof:'roof_membrane'}:
-    kind==='brick'?{wall:r.brick||'blank_brick',roof:'roof_membrane'}:kind==='ruin'?{wall:'blank_brick',roof:'roof_gravel'}:null;
+  let kind=placeAt(r,lat,lon,plan);
+  // The keep has windows, the walls around it have none.
+  if(kind==='castle'&&plan.height>21)kind='stone';
+  if(!kind)return null;
+  const own={civic:r.civic[0],brick:r.brick||'blank_brick',roof:r.roof},[wall,roof]=finishes[kind];
+  return {wall:own[wall]||wall,roof:own[roof]||roof};
 }
+/** The height of a palace whose outline is drawn although the map hides it. */
+export const wholePalace=(plan,lat,lon)=>{
+  const r=regionAt(lat,lon);
+  return r&&around(r.palaces,lat,lon,plan);
+};
 export const noFactory=core;
 
 /** Wall, street floor and roof of an ordinary building in region r, which
