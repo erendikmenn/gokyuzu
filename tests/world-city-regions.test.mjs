@@ -127,11 +127,16 @@ for(const [id,towns] of Object.entries({
     SaintLouis 47.59,7.56; Lille 50.637,3.063; Roubaix 50.69,3.174; Wattrelos 50.701,3.215; Roncq 50.754,3.12; Willems 50.632,3.238; CondéSurLEscaut 50.45,3.589; Cousolre 50.246,4.15; Rodemack 49.471,6.239; Apach 49.46,6.373; Spicheren 49.193,6.97; Rhinau 48.321,7.704; Tourcoing 50.723,3.161; Dunkerque 51.034,2.377; BrayDunes 51.078,2.524; Hondschoote 50.98,2.585;
     Maubeuge 50.278,3.972; Valenciennes 50.358,3.523; Givet 50.138,4.824; Sedan 49.702,4.94; Longwy 49.52,5.765; Thionville 49.358,6.168; Armentières 50.687,2.881;
     Bitche 49.053,7.43; Sierck 49.44,6.36; Fumay 49.99,4.706; Seltz 48.895,8.107; Bavay 50.298,3.794`,
+  italy:`Cernobbio 45.843,9.072; Porlezza 46.037,9.129; PortoCeresio 45.913,8.897; Viggiù 45.871,8.909; Como 45.81,9.085; Luino 46,8.745; Tirano 46.216,10.169; Ventimiglia 43.79,7.608`,
+  spain:`Tui 42.047,-8.644; Bera 43.282,-1.686; Irun 43.338,-1.789; LaLínea 36.168,-5.348; Portbou 42.427,3.159; Puigcerdà 42.432,1.928; Ayamonte 37.213,-7.404; Badajoz 38.879,-6.97; Verín 41.94,-7.44`,
+  greece:`Kastanies 41.647,26.476; Orestiada 41.504,26.532; Kipoi 40.955,26.33; Kos 36.893,27.288; Symi 36.615,27.837; Kerkyra 39.62,19.92; Florina 40.782,21.41`,
   none:`Zgorzelec 51.15,15.01; Kreuzlingen 47.65,9.175; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747;
     Basel 47.557,7.59; Schaffhausen 47.696,8.635; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Gmünd 48.77,14.985; Retz 48.757,15.952;
     Kudowa 50.443,16.243; Żary 51.64,15.14; Racibórz 50.092,18.22; Szczecin 53.425,14.55; Reutte 47.488,10.718; Padborg 54.82,9.36; Stein 47.66,8.86;
-    Świnoujście 53.91,14.247; Oberndorf 47.943,12.943; Skalica 48.845,17.226`,
-}))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),([\d.]+)/g))
+    Świnoujście 53.91,14.247; Oberndorf 47.943,12.943; Skalica 48.845,17.226;
+    Chiasso 45.832,9.031; Stabio 45.85,8.937; Mendrisio 45.87,8.98; Lugano 46.005,8.95; Valença 42.029,-8.645; Hendaye 43.359,-1.774; Sare 43.312,-1.58; Gibraltar 36.14,-5.353; Elvas 38.881,-7.163; Chaves 41.74,-7.471;
+    LePerthus 42.464,2.864; Cerbère 42.442,3.165; AndorraLaVella 42.507,1.522; Ivaylovgrad 41.527,26.125; Edirne 41.677,26.556; İpsala 40.921,26.383; Bodrum 37.035,27.43; Çeşme 38.323,26.305; Datça 36.725,27.685; Sarandë 39.875,20.005; Bitola 41.03,21.335`,
+}))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),(-?[\d.]+)/g))
   assert.equal(at(...middleOf(+lat,+lon))||'none',id,name);
 
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
