@@ -17,24 +17,40 @@ const lines=['explicitCoast','closeCoast'].map(name=>{
 });
 const pages=list=>list.reduce((a,[n,w,support])=>lines.map((f,i)=>f({w},n,support,a[i])),[0,0]);
 
-const rule=/float strength=(.*);\n\s*if\((.*)\) \{\n\s*float filled=(.*);/.exec(source);
-assert.ok(rule,'fills the land under a picture of water');
-const run=new Function('coverage','shore','explicitCoast','closeCoast','image','land',
-  'const strength='+rule[1]+';return '+rule[2]+'?'+rule[3]+':0;');
-const filled=(shore,list,{wet=1,land=1,coverage=1}={})=>run(coverage,shore,...pages(list),{a:1-wet},land);
+// The block up to the alpha it leaves, by day and by night.
+const at=source.indexOf('float land=uNight>.5'),end=source.indexOf('image.a=mix(image.a,1.,strength);',at);
+assert.ok(at>0&&end>at&&end<source.indexOf('streetLights=features.rgb*',at),'fills before the lamps and the streets are drawn');
+const pick=(name,from=at)=>new RegExp(name+'=(.*);').exec(source.slice(from,end))[1].replace(/([\d.]+)\.(?=[-)*,;\s>])/g,'$1');
+const test=/float strength=.*;\n\s*if\((.*)\) \{/.exec(source.slice(at,end));
+assert.ok(test,'fills the land under a picture of water');
+const smoothstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
+const run=new Function('mix','smoothstep','abs','floor','coverage','slot','explicitCoast','closeCoast','image','features','uNight','vSfWorld',
+  'const shore='+(/shore=(floor\()uCoverSlots\[.*\]\.w\)/.test(source)?'floor(slot)':'slot')+',land='+pick('float land')+
+  ',strength='+pick('float strength')+';return '+test[1]+'?mix(image.a,1,strength):image.a;').bind(null,mix,smoothstep,Math.abs,Math.floor);
+for(const name of ['explicitCoast','closeCoast'])assert.ok(photoSamples.includes('float '+name+'=0.;'),name+' starts without a page');
+// How much of the wet ground is land afterwards.
+const filled=(slot,list,{wet=1,land=1,coverage=1,height=60}={})=>{
+  const [day,night]=[0,1].map(uNight=>run(coverage,slot,...pages(list),{a:1-wet},
+    uNight?{a:land,b:.3}:{a:1-land,b:1-land},uNight,{y:height}));
+  assert.equal(day,night,'the same at night');
+  return day-(1-wet);
+};
 
 const atlas=[],degree=[1,2,1],quarter=[4,2,1],fine=[20,2,1],finest=[50,2,1];
-// Inland: the globe and the atlas, one degree and a quarter of a degree.
-for(const list of [atlas,[degree],[degree,quarter]])assert.equal(filled(0,list),1,'dry land of the survey is land');
-assert.equal(filled(0,[degree,[20,2,.5]]),.5,'fades with the fine page');
-for(const list of [[fine],[degree,quarter,fine],[finest]])assert.equal(filled(0,list),0,'a fine picture knows its banks better');
+// Inland: the globe, the atlas and one degree.
+for(const list of [atlas,[degree]])assert.equal(filled(0,list),1,'dry land of the survey is land');
+assert.equal(filled(0,[degree,[4,2,.5]]),.5,'fades with the finer page');
+for(const list of [[quarter],[fine],[degree,quarter,fine],[finest]])assert.equal(filled(0,list),0,'a finer picture shows water the survey lacks');
 assert.equal(filled(0,[[20,1,1]]),1,'one without a land mask does not');
 assert.equal(filled(0,atlas,{land:0}),0,'a mapped lake stays water');
 assert.equal(filled(0,atlas,{coverage:0}),0,'nothing without a survey');
 assert.equal(filled(0,atlas,{wet:0}),0,'a dry picture is left alone');
+assert.equal(filled(0,atlas,{height:0}),0,'nor is a lagoon at sea level changed');
+assert.equal(filled(0,atlas,{height:-20}),1,'below the sea it is');
+assert.equal(filled(.25,[degree]),1,'a pier is no ocean');
 // At the sea nothing changes: any page with a land mask has the last word.
-for(const shore of [1,2]) {
-  assert.equal(filled(shore,atlas),1);
-  for(const list of [[degree],[quarter],[fine]])assert.equal(filled(shore,list),0);
+for(const slot of [1,1.25,2]) {
+  assert.equal(filled(slot,atlas,{height:0}),1);
+  for(const list of [[degree],[quarter],[fine]])assert.equal(filled(slot,list),0);
 }
-console.log('PASS lake shores of the survey, fine pictures, sea coasts and missing pages');
+console.log('PASS lake shores of the survey, finer pictures, sea level, night, sea coasts and missing pages');
