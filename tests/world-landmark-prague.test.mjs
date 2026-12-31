@@ -4,7 +4,7 @@ import { checkLandmarks, checkRoofs, checkWalls } from './world-landmark-central
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
-  'st-vitus':[96.6,.1],'charles-bridge':[57,1.5],'tyn-church':[80.4,.1],'prague-town-hall':[69.5,.1],'zizkov-tower':[216,.1],
+  'st-vitus':[96.6,.1],'charles-bridge':[63,1.5],'tyn-church':[80.4,.1],'prague-town-hall':[69.5,.1],'zizkov-tower':[216,.1],
 });
 
 checkRoofs('st-vitus',[[0,30,52.6],[0,56,52.6],[0,-20,52.6],[-15,20,16],[20,0,51.6]]);

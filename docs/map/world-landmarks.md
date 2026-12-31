@@ -289,7 +289,8 @@ ve süslemeler görsel yaklaşımdır.
   ([Deník](https://prazsky.denik.cz/zpravy-region/chram20090626/), [ESTAV](https://www.estav.cz/cz/8028)).
   Yan şapeller çizimde eksenden 18 m, OSM'de yaklaşık 21,9 m uzanır.
 - **Karl Köprüsü**: 515,76 m, genişlik 9,5 m, 16 kemer ([Structurae](https://structurae.net/en/structures/charles-bridge)).
-  Kule yükseklikleri OSM'den, tabliyenin nehirden yüksekliği tahmindir.
+  Kule yükseklikleri OSM'den, tabliyenin nehirden yüksekliği tahmindir. Oyunun arazisi Kampa'dan sonra gerçek
+  kıyıdan daha yükseğe, nehrin 15 m üstüne çıkar: batı ucunda tabliye ve kapı kuleleri onunla birlikte yükselir.
 - **Týn Kilisesi**: iki kule 80 m ([Vikipedi](https://en.wikipedia.org/wiki/Church_of_Our_Lady_before_T%C3%BDn)).
   **Eski Şehir Belediye Sarayı**: kule 69,5 m ([Vikipedi](https://cs.wikipedia.org/wiki/Starom%C4%9Bstsk%C3%A1_radnice)).
 - **Žižkov kulesi**: 216 m, tüpler 134 m, çapları 6,4 ve 4,8 m, kabinler 66 ve 93 m
