@@ -33,12 +33,13 @@ process.stdin.on('end', () => setTimeout(() => {
 const mine = (pid) => `${NAME} ${pid} `;
 /** Takes the lock: null, or the words of whoever holds it. */
 export function takeLock(dir = LOCK, pid = process.pid) {
-  const note = path.join(dir, 'sahip');
+  const note = path.join(dir, 'sahip'), words = `${mine(pid)}${new Date().toLocaleString('tr-TR')}\n`;
   try { fs.mkdirSync(dir); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    try { return fs.readFileSync(note, 'utf8').trim() || 'adı yazılmamış bir iş'; } catch { return 'adı yazılmamış bir iş'; }
+    // (others name their note as they like)
+    try { return fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), 'utf8').trim().slice(0, 200) || 'adı yazılmamış bir iş'; } catch { return 'adı yazılmamış bir iş'; }
   }
-  try { fs.writeFileSync(note, `${mine(pid)}${new Date().toLocaleString('tr-TR')}\n`); } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
+  try { fs.writeFileSync(note, words); } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
   return null;
 }
 /** Gives it back, if it is this process's own. */
@@ -55,13 +56,6 @@ async function main() {
   const argv = process.argv.slice(2), option = (name, or) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : or);
   const ref = option('--ref', 'origin/main'), first = Number(option('--port', 5173));
   const repo = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-  const who = takeLock();
-  if (who && !argv.includes('--force')) {
-    console.log(`Bu bilgisayarda şu an bir test ya da ölçüm koşuyor (${who}). Oda onu bozabilir.`);
-    if (!process.stdin.isTTY) { console.log('Biraz sonra yeniden dene; hemen açmak için sonuna --force ekle.'); process.exit(1); }
-    console.log('Vazgeçmek için Enter\'a bas. Yine de açmak için a yazıp Enter\'a bas.');
-    if (await answer() !== 'a') process.exit(1);
-  }
   const children = new Set();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'irtifa-oda-'));
   let ending = false, open = false;
@@ -78,16 +72,26 @@ async function main() {
     await Promise.race([Promise.all(gone), new Promise((yes) => setTimeout(yes, 3000))]);
     for (const c of children) c.kill('SIGKILL');
     freeLock();
-    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); console.log('Oda kapandı, geçici dosyalar silindi.'); } catch (e) { console.log(`Oda kapandı, ama geçici klasör silinemedi: ${e.message}`); }
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); if (open) console.log('Oda kapandı, geçici dosyalar silindi.'); } catch (e) { console.log(`Geçici klasör silinemedi: ${e.message}`); }
     process.exit(code);
   }
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => end('Kapatılıyor…'));
+  // (a window that is gone takes the output with it: the rest still has to be tidied up)
+  for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
+
+  // Only now, with everything in place that gives it back.
+  const who = takeLock();
+  if (who?.startsWith(`${NAME} `)) return end('Oda zaten açık: öbür pencereye bak.', 1);
+  if (who && !argv.includes('--force')) {
+    console.log(`Bu bilgisayarda şu an bir test ya da ölçüm koşuyor (${who}). Oda onu bozabilir.`);
+    if (!process.stdin.isTTY) return end('Biraz sonra yeniden dene; hemen açmak için sonuna --force ekle.', 1);
+    console.log('Vazgeçmek için Enter\'a bas. Yine de açmak için a yazıp Enter\'a bas.');
+    if (await answer() !== 'a') return end('Açılmadı.', 1);
+  }
   // (over ssh without a terminal the input is a pipe or a socket; /dev/null, which ends at once, is neither)
   let typed = process.stdin.isTTY;
   try { const at = fs.fstatSync(0); typed ||= at.isFIFO() || at.isSocket(); } catch { /* no input at all */ }
   if (typed) process.stdin.on('error', () => {}).on('data', () => { if (open) end('Kapatılıyor…'); }).on('end', () => end('Kapatılıyor…')).resume();
-  // (a window that is gone takes the output with it: the rest still has to be tidied up)
-  for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
 
   try {
     console.log('Oyunun son hâli hazırlanıyor…');
