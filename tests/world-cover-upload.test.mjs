@@ -80,6 +80,18 @@ for(const compact of [false,true]) {
   for(let i=0;i<300;i++){f.p.lon+=cell/20;await f.frame();}
   f.p.altitudeM=600;
   assert.ok((await f.settle()).max<=limit);
+  f.p.lat=20;
+  assert.equal((await f.settle()).min,f.whole,'north is a jump too');
+  // At 20 frames per second a tile still takes one frame. One long frame
+  // alone changes nothing.
+  for(let i=0;i<200;i++)await f.frame(.05);
+  let slow=0;
+  for(let i=0;i<120;i++){f.p.lon+=cell/20;slow=Math.max(slow,await f.frame(.05));}
+  assert.equal(slow,f.whole);
+  for(let i=0;i<300;i++)await f.frame();
+  slow=0;
+  for(let i=0;i<120;i++){f.p.lon+=cell/20;slow=Math.max(slow,await f.frame(i%10===9?.3:1/60));}
+  assert.ok(slow<=limit,'hitch');
   f.p.lon=179.999;await f.settle();
   f.p.lon=-179.999;
   assert.ok((await f.settle()).max<=limit,'the date line is no jump');
@@ -91,6 +103,16 @@ for(const compact of [false,true]) {
   f.p.lon+=cell;await f.settle();f.p.lon+=cell;
   assert.equal((await f.settle()).min,f.whole);
   f.layer.dispose();
+}
+{
+  // A tile that a corridor puts back is not kept half sent.
+  let closed=0;
+  const parts=streamTiles(async()=>({close(){closed++;}}),(t,image)=>{image.sent=1;return false;},()=>{},()=>false);
+  const t={slot:0,n:14,key:'a',score:0};
+  parts.plan([t]);await new Promise(setImmediate);parts.tick(.016);
+  parts.plan([{slot:1,n:14,key:'b',score:0}],[t]);
+  assert.equal(closed,1);
+  parts.dispose();
 }
 {
   // The new plan is back at the old tile when half of it is overwritten.

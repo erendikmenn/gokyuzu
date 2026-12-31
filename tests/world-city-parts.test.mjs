@@ -151,6 +151,25 @@ try {
     assert.equal(s.draw(true).made,0);
     s.city.dispose();
   }
+  // Settling costs CPU time, so many short lists wait behind the index limit.
+  // The equipment must follow the list, not the buildings already sampled.
+  for(const [speed,night] of [[250,false],[400,true]]) {
+    const s=scene({night,scale:1.25,ground:()=>{now+=.0008;return 30;}});
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)if(Math.max(Math.abs(i),Math.abs(j))===2) {
+      const slot=s.entries.length;
+      s.entries.push(s.city.install({x:X+i,y:Y+j,key:'t'+slot,slot},structuredClone(plan)));
+    }
+    let behind=0;
+    for(let f=0;f<6000/speed*30;f++) {
+      s.city.update(at(-3500+f*speed/30,300),1/30);s.draw();
+      for(const e of s.entries)if(e.roof?.visible&&e.mesh.visible) {
+        if(e.held<Math.min(e.ready,e.target))behind++;
+        assert.equal(e.roofN,e.held);
+      }
+    }
+    assert.ok(behind>0,'a list was behind the sampled buildings');
+    s.city.dispose();
+  }
   // WebGPU never reports an upload. Everything can be culled all the same.
   {
     const s=scene();

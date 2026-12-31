@@ -7,7 +7,8 @@ import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
 
 const n=16384,maxLead=.94,trail=.25;
-// Rows of one upload in flight: a whole tile of 768 rows is 2.4 MB.
+// Rows of one upload in flight: a whole tile of 768 rows is 2.4 MB. A slow
+// device sends more rows per frame, to keep up in accelerated flight.
 const strip=256;
 const mod=(a,b)=>((a%b)+b)%b;
 
@@ -182,9 +183,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     });
   }
   const offset=new T.Vector3(), features=new Map();
-  let arriving=true,eastward,southward;
+  let arriving=true,eastward,southward,pace=1/60;
   const stream=streamTiles(async(t,signal)=>request(t,signal),(t,image)=>{
-    const from=image.sent||0,rows=!arriving?Math.min(strip,size-from):size-from;
+    const from=image.sent||0,rows=!arriving?Math.min(strip*Math.max(1,Math.min(3,Math.round(pace*60))),size-from):size-from;
     const src=new T.DataTexture(image.pixels.subarray(from*size*4,(from+rows)*size*4),size,rows,T.RGBAFormat);
     src.flipY=false;
     // Hide the slot before its first new row, and publish it with the last.
@@ -298,6 +299,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       stream.plan(coverPlan(point,side,allowed,shift,lead));
       lastX=col;lastY=row;age=0;
     }
+    pace+=(Math.min(dt,.05)-pace)*.05;
     stream.tick(dt);
     if(ctx?.playable&&stream.stats.loaded===14&&!stream.stats.pending)arriving=false;
     stats.cover=stream.stats.loaded===14;

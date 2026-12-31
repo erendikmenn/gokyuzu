@@ -32,7 +32,8 @@ export function streamTiles(read, install, progress, local=null) {
   const ahead = new Map();
   let future;
   function hold(key,image) {
-    if(ahead.size<3)ahead.set(key,image);
+    // Half of it may be in a slot that another tile takes first.
+    if(ahead.size<3&&!image.sent)ahead.set(key,image);
     else image.close();
   }
   function full() {
