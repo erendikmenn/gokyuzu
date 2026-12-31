@@ -538,7 +538,7 @@ export function openCredits(container, map = null) {
     ]),
     [$t('Havalimanı verisi'), $t('OurAirports (kamu malı); DHMİ AIP Türkiye. Gerçek uçuşlarda seyrüsefer amacıyla kullanılamaz.')],
     [$t('Uçak çizimleri'), $t('Airbus havalimanı planlama belgeleri; F-16 üç görünüş: Marek Cel (CC0); F-22: ABD Hava Kuvvetleri (kamu malı)')],
-    [$t('Uçak boyaları ve fotoğraflar'), $t('Fotoğrafların adı, çekeni ve lisansı'), 'kaynaklar.html'],   // tools/make_credits.mjs
+    [$t('Uçak boyaları ve fotoğraflar'), $t('Fotoğrafların adı, çekeni ve lisansı'), LANG === 'tr' ? 'kaynaklar.html' : 'sources.html'],   // tools/make_credits.mjs
     [$t('Yazılım'), $t('Three.js (MIT) · Draco ve Basis Universal (Apache-2.0) · meshoptimizer, fflate, ktx-parse, zstddec (MIT)')],
     [$t('Yazı tipi'), 'B612 font (OFL)'],
     [$t('Simgeler'), 'Material Icons (Apache-2.0), Feather Icons (MIT)'],
