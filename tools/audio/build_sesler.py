@@ -24,7 +24,7 @@ RES = os.path.join(HERE, 'research')
 CAND = os.path.join(OUT, 'candidates')
 
 L_GPL = ('GPL-2.0', 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html')
-L_EL = ('ElevenLabs (projenin ücretli lisansı)', 'https://elevenlabs.io/terms-of-use')
+L_EL = ('ElevenLabs (hibe planı)', 'https://elevenlabs.io/terms-of-use')
 L_OWN = ('Proje sentezi (tools/audio)', None)
 L_BYSA = ('CC BY-SA 3.0', 'https://creativecommons.org/licenses/by-sa/3.0/')
 L_BY = ('CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/')
@@ -330,15 +330,15 @@ def rows():
               'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_cockpit_words.py', L_EL,
               'Eskiden stall\'da çalıyordu (gerçekte yok). Kelime bir kez kaydedilip aynen tekrarlanıyor (VMS gibi). Gerçek kayıt yok.', research='warning'),
         sound('caution', '"CAUTION CAUTION"', 'VMS', 'Uyarı paneli ışığı yandıktan 7 s sonra.', 'FWD/AFT FUEL LOW (≈ 650 lb) ışığından 7 s sonra bir kez.',
-              old(F, 'v_caution'), files(f'{F}/v_caution'), 'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_voices.py', L_EL,
+              old(F, 'v_caution'), files(f'{F}/v_caution'), 'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_cockpit_words.py', L_EL,
               'Eskiden aşırı hızda çalıyordu; F-16\'da aşırı hız sesli uyarısı yok.', research='caution'),
         sound('pullup', '"PULLUP PULLUP PULLUP PULLUP"', 'VMS', 'Otomatik fly-up / TF arızası / yer-kaçınma tavsiyesi (GAAF).', 'Uçuş modelinin arazi tahmini → sürekli.',
-              old(F, 'v_pullup'), files(f'{F}/v_pullup'), 'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_voices.py', L_EL, 'Dash-1 yazımıyla 4 kez.', research='pullup'),
+              old(F, 'v_pullup'), files(f'{F}/v_pullup'), 'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_cockpit_words.py', L_EL, 'Dash-1 yazımıyla 4 kez.', research='pullup'),
         sound('altitude', '"ALTITUDE ALTITUDE"', 'VMS', 'Radar altimetre CARA ALOW altına inince (takım yukarı); kalkıştan sonra ALOW üstüne çıkınca kurulur.',
               'ALOW 500 ft (pilot girer; tek bulunan varsayılan), takım yukarı, geçişte bir kez.', old(F, 'v_altitude'), files(f'{F}/v_altitude'),
-              'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_voices.py', L_EL, 'Eskiden takım inikken alçalma hızına bağlıydı.', research='altitude'),
+              'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_cockpit_words.py', L_EL, 'Eskiden takım inikken alçalma hızına bağlıydı.', research='altitude'),
         sound('bingo', '"BINGO BINGO"', 'VMS', 'Girilen bingo yakıtına inince bir kez.', 'Bingo 1500 lb (680 kg), bir kez.', old(F, 'v_bingo'), files(f'{F}/v_bingo'),
-              'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_voices.py', L_EL, 'Eşik gerçek varsayılana (pilot girer) yaklaştırıldı.', research='bingo'),
+              'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_cockpit_words.py', L_EL, 'Eşik gerçek varsayılana (pilot girer) yaklaştırıldı.', research='bingo'),
         sound('gear_horn', 'İniş takımı uyarı kornası (ton)', 'F-16 ses sistemi', 'DTIC AD-A145469: 250 ± 50 Hz, 5 ± 1 Hz kesikli; takım inik değil, < 190 kt, < 10 000 ft, > 250 fpm alçalma.',
               'Aynı koşullar (0,5 s teyit); VMS konuşurken ve düşük hız tonu varken susar.', old(F, 'v_gear'), files((f'{F}/lg_horn', 'korna 5 Hz', True)),
               'sentez (gerçek F-16 tonunun spektrumuyla)', 'gen_alerts.py', L_OWN,
@@ -361,7 +361,7 @@ def rows():
               old(G, 'v_warning', 'v_gear'), files(f'{G}/v_gear', f'{G}/v_engfail_l', f'{G}/v_engfail_r'), 'üretilmiş ses (ElevenLabs, ayrı kadın sesi) + sentez ton',
               'gen_cockpit_words.py', L_EL, 'F-16 VMS kopyası yerine ayrı set; kelimeler varsayım (ICAW adları), ses F-16\'dan farklı (Matilda).', research='warning'),
         sound('pullup', '"PULL UP, PULL UP"', 'ICAWS', 'Doğrulanamadı (Auto-GCAS/LAWS ailesi varsayımı).', 'Arazi tahmini → sürekli.', old(G, 'v_pullup'),
-              files(f'{G}/v_pullup'), 'üretilmiş ses (ElevenLabs)', 'gen_voices.py', L_EL, 'Varsayım (L).', research='pullup'),
+              files(f'{G}/v_pullup'), 'üretilmiş ses (ElevenLabs)', 'gen_cockpit_words.py', L_EL, 'Varsayım (L).', research='pullup'),
         sound('altitude', '"ALTITUDE"', '—', 'LAWS pilot tarafından ayarlanır, varsayılan kapalı (2010 kaza raporu).', 'Kaldırıldı.', old(G, 'v_altitude'), [], '—', '—', ('—', None),
               'Varsayılan kapalı olduğu için oyunda yok.', research='altitude', removed=True),
         sound('lowspeed', 'Düşük hız / stall', '—', 'Kaynak yok.', 'Kaldırıldı.', old(G, 'v_lowspeed'), [], '—', '—', ('—', None), 'Kaynak yok → kaldırıldı.', research='lowspeed', removed=True),
@@ -412,7 +412,7 @@ SYSTEMS = {
                 ('Honeywell EGPWS (mod 1–5)', 'SINK RATE, PULL UP, TERRAIN…, TOO LOW…, DON\'T SINK, GLIDE SLOPE (BANK ANGLE yok)', 'Adam (Amerikan erkek, F0 129 Hz)')],
     'b737': [('Honeywell MK V EGPWS (mod 1–6)', 'Tüm sesli anons ve uyarılar', 'Adam (F0 129 Hz; P-8A kaydı 124 Hz)'),
              ('Boeing aural uyarı modülü', 'Kornalar, clacker, stick shaker, irtifa tonu, wailer', 'ses yok (tonlar)')],
-    'f16': [('VMS (sesli mesaj sistemi)', 'WARNING, CAUTION, ALTITUDE, BINGO, PULLUP', 'Sarah (kadın; kulaklık)'),
+    'f16': [('VMS (sesli mesaj sistemi)', 'WARNING, CAUTION, ALTITUDE, BINGO, PULLUP', 'Voice Design (kurgusal kadın sesi; kulaklık)'),
             ('Ses tonları', 'LG uyarı kornası (250 Hz, 5 Hz), düşük hız tonu (250 Hz sabit)', '—')],
     'f22': [('ICAWS', 'Caution tonu; uyarı tonu + ses (LANDING GEAR, ENGINE FAIL); PULL UP', 'Matilda (F-16\'dan farklı kadın sesi)')],
     'uh60': [('Sesli uyarı sistemi (MH-60K VWS biçimi, UH-60M için vekil)', 'ENGINE 1/2 OUT, LOW ROTOR (2 s sabit 250 Hz ton + mesaj ×2); '
