@@ -80,6 +80,7 @@ export const names = {
   Suriye: 'Syria', 'Lübnan': 'Lebanon', Romanya: 'Romania', Rusya: 'Russia',
   Marmara: 'Marmara', Ege: 'Aegean', 'İç Anadolu': 'Central Anatolia', 'Doğu Anadolu': 'Eastern Anatolia', 'Güneydoğu Anadolu': 'Southeastern Anatolia', 'Kuzey Kıbrıs': 'Northern Cyprus', 'Güney Kıbrıs': 'Southern Cyprus',
   Limasol: 'Limassol', Larnaka: 'Larnaca', Baf: 'Paphos', Poli: 'Polis',
+  'Nevşehir Kapadokya': 'Nevşehir Cappadocia',
   // ---- landmarks one can hit (blender/landmarks*, data/*/landmarks*.json; src/i18n/crash.js) ----
   'San Mateo Köprüsü': 'San Mateo Bridge',
   'Grace Katedrali': 'Grace Cathedral',
