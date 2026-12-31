@@ -315,7 +315,7 @@ export const regions=[{
     flats:['singapore_housing','singapore_condominium','singapore_housing','singapore_housing','singapore_condominium'],tints:bright},
   age:.05,
   rise:[8,12],
-  tiled:[.3,.05,.88],
+  tiled:[.04,0,.88],
   deck:'roof_concrete',
   pitched:[320,13],
 },{
