@@ -20,13 +20,17 @@ async function loadPixels(url, size) {
   return g.getImageData(0, 0, size, size).data;
 }
 
-function toArrayTexture(pixels, meta, srgb, anisotropy) {
+/** The atlas cells in the order of the array's layers: each once, then the ones to repeat behind them (state.spare: layers
+ *  whose content a map replaces later, src/maps/world/city-regional.js). */
+const cellOrder = (meta, spare = []) => [...meta.layers.keys(), ...spare];
+
+function toArrayTexture(pixels, meta, srgb, anisotropy, spare) {
   const { grid, cell, size } = meta;
-  const n = meta.layers.length;
+  const order = cellOrder(meta, spare), n = order.length;
   const data = new Uint8Array(cell * cell * 4 * n);
   const rowBytes = cell * 4;
   for (let l = 0; l < n; l++) {
-    const gx = l % grid, gy = Math.floor(l / grid);
+    const gx = order[l] % grid, gy = Math.floor(order[l] / grid);
     for (let r = 0; r < cell; r++) {
       const src = ((gy * cell + r) * size + gx * cell) * 4;
       data.set(pixels.subarray(src, src + rowBytes), (l * cell + r) * rowBytes);
@@ -100,10 +104,10 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
  * memory. Six channels are used (BC names; phones and tablets: ASTC / EAC): albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
  * the normal's x and y (BC5). null: not possible, the caller slices the pictures as before.
  */
-async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = false) {
-  const { grid, cell, size, layers } = meta, n = layers.length, levels = Math.log2(cell) + 1;
+async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = false, spare = []) {
+  const { grid, cell, size } = meta, order = cellOrder(meta, spare), n = order.length, levels = Math.log2(cell) + 1;
   if (!Number.isInteger(levels) || size > renderer.capabilities.maxTextureSize || (cell / 4) * n > renderer.capabilities.maxTextureSize) return null;
-  const at = layers.map((_, l) => [(l % grid) * cell, Math.floor(l / grid) * cell]);
+  const at = order.map((l) => [(l % grid) * cell, Math.floor(l / grid) * cell]);
   const load = (k) => assetData(base + meta.images[k], 'blob').then((b) => decodePicture(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   const pictures = ['albedo', 'mat', 'nrm'].map(load);
   for (const p of pictures) p.catch(() => {});
@@ -158,14 +162,15 @@ export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: fal
 /** The global stream can load an atlas beside a regional one. Give each
  * request its own window settings before any asynchronous texture work. */
 export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null, encoderP = null, state = cityMaterialState) {
-  const { nightWin, litSpread, winGain, streetBounce = false, gentleUpload = false } = state;
+  const { nightWin, litSpread, winGain, streetBounce = false, gentleUpload = false, spare = [] } = state;
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
-  const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
-  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso, gentleUpload).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
+  const ktx2 = ktx2Wanted() && !spare.length;   // (a finished KTX2 array has no spare layers)
+  const encoder = !ktx2 && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js textureEncoder)
+  const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso, gentleUpload, spare).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
   const slices = (from, m, a) => Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
     const url = from + m.images[k], srgb = k === 'albedo';
-    return (await loadArrayKTX2(url, m, srgb, a, ktx2Loader)) || toArrayTexture(await loadPixels(url, m.size), m, srgb, a);
+    return (ktx2 && await loadArrayKTX2(url, m, srgb, a, ktx2Loader)) || toArrayTexture(await loadPixels(url, m.size), m, srgb, a, spare);
   }));
   const textures = packed || await slices(base, meta, aniso);
   const layers = cityMaterialLayers(textures, { nightWin, litSpread, winGain, streetBounce }, !!packed);
@@ -173,7 +178,7 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
   const swap = async (from) => {
     const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
-    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true) : await slices(from, m, a);
+    const next = packed ? await blockArrays(renderer, encoder, from, m, a, true, spare) : await slices(from, m, a);
     if (!next) return;
     if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
     const old = textures.splice(0, 3, ...next);

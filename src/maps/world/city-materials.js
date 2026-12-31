@@ -2,7 +2,8 @@ import { cityPrograms } from './city-programs.js';
 import { twilightSun, twilightSky } from './twilight.js';
 import { cityPreview } from './city-preview.js';
 import { applyCityDaylight } from './city-daylight.js';
-import { ktx2Wanted } from '../../core/ktx2-textures.js';
+import { fillRegion,spareLayers } from './city-regional.js';
+import { regionAt } from './city-regions.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { isNetworkError,retryDelay } from '../../core/assets.js';
 import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_material.js';
@@ -10,6 +11,7 @@ import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_mate
 const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
 function release(atlas) {
   if(!atlas)return;
+  atlas.released=true;
   for(const t of atlas.textures)t.dispose();
   for(const m of [atlas.material,atlas.materialFar,atlas.materialFarBatch])m.dispose();
 }
@@ -23,10 +25,14 @@ export function cityMaterials(ctx,night,stats,holder) {
   // The full atlas may finish decoding after the loading screen is gone.
   // Pace those uploads, including on first departure from a native region.
   const state={nightWin:night,litSpread:true,winGain:1.38,streetBounce:night,
-    gentleUpload:()=>!!ctx.playable};
+    gentleUpload:()=>!!ctx.playable,spare:spareLayers};
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
+  // The country whose set belongs in the spare layers, and since when.
+  // Someone circling over a border must not exchange it on every lap.
+  let region,regionSince=-Infinity,regionBusy,regionRetry=0,regionFailures=0;
+  let blockEncoder=null;
   const dusk=twilightSun(ctx);
   function lighting(next) {
     next.uniforms.uCityNight.value=night ? (dusk?.value.w??1) : 0;
@@ -58,6 +64,27 @@ export function cityMaterials(ctx,night,stats,holder) {
     try { Promise.resolve(ctx.precompile(mesh,false)).catch(()=>{}); }
     catch {} // The ordinary first draw still works.
   }
+  function visit(lat,lon) {
+    const next=regionAt(lat,lon)?.id;
+    if(next&&next!==region&&performance.now()-regionSince>20000) {
+      region=next;regionSince=performance.now();
+      regionRetry=regionFailures=0;
+    }
+    if(atlas&&region&&atlas.region!==region&&!regionBusy&&performance.now()>=regionRetry&&
+       globalThis.navigator?.onLine!==false)dress(atlas);
+  }
+  // The stand-ins from the shared atlas stay up until the whole set is
+  // ready, and for good where it cannot be loaded.
+  function dress(target) {
+    if(!renderer.isWebGLRenderer)return;
+    const id=region,live=()=>!closed&&!target.released&&region===id;
+    return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live}).then(done=>{
+      if(done){target.region=id;stats.cityRegion=id;regionFailures=0;}
+    },error=>{
+      regionRetry=isNetworkError(error)?performance.now()+retryDelay(++regionFailures):Infinity;
+      if(regionRetry===Infinity)console.warn('[city] no building set for',id,error);
+    }).finally(()=>{regionBusy=null;});
+  }
   stats.cityAtlas='idle';
   function load() {
     if(closed||!renderer)return;
@@ -75,7 +102,8 @@ export function cityMaterials(ctx,night,stats,holder) {
     if(!atlas)stats.cityAtlas='loading';
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
-    packed=!!encoder&&!ktx2Wanted();
+    blockEncoder=encoder;
+    packed=!!encoder;
     // The same small mip as the disconnected preview keeps the linked
     // variants alive across atlas upgrades. No full-resolution dependency.
     if(!programs&&renderer.isWebGLRenderer&&ctx.precompile){
@@ -96,6 +124,13 @@ export function cityMaterials(ctx,night,stats,holder) {
         const next=await createCityMaterial(renderer,url,quality?.anisotropy,loader?.ktx2,encoder,state);
         if(closed){release(next);return;}
         lighting(next);
+        // Behind the loading screen wait for the country's set as well.
+        // In flight the city comes first.
+        if(region&&!ctx.playable){
+          await regionBusy;
+          await dress(next);
+          if(closed){release(next);return;}
+        }
         // Follow the native city's startup path. Submit each texture in
         // its own task while the loading screen is covering the scene.
         if(!ctx.playable&&renderer.initTexture)for(const texture of next.textures) {
@@ -121,6 +156,7 @@ export function cityMaterials(ctx,night,stats,holder) {
   }
   return {
     load,
+    visit,
     select,
     hidden,
     dispose(){

@@ -1,4 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
+import { regionAt,regionalStyle } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -127,6 +128,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   const clay=lat>30&&lat<46&&lon>-11&&lon<45 || lat<13&&lat>-36&&lon>-81&&lon<-35;
   const shape=tags['roof:shape'];
   let wall,ground,roof,tower,paint=plaster;
+  const region=height<38?regionAt(lat,lon):null;
   if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
@@ -138,8 +140,12 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
       tower=towerFinish(tags,kind,height,key,wall.name);
       wall=named[tower.wall];
     }
-  } else if(industrial||(!civic&&area>1700&&height<=12)) {
+  } else if(industrial||(!civic&&area>1700&&height<=(region?7.5:12))) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
+  } else if(region) {
+    ({wall,ground,roof}=regionalStyle(region,{area,height,key},{civic,commercial}));
+    paint=wall.tints;
+    if(shape==='flat')roof=undefined;
   } else if(civic) {
     wall=named.civic_stone;
   } else if(commercial) {
@@ -157,20 +163,22 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
     wall=pick(low,key>>>3);ground=named.gf_storefront;
   }
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
+  if(region&&roof===named.roof_tile)roof=region.roof;
+  const [most,highest]=region?.pitched||[450,16];
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
   // A source shape and a measured roof rise take priority over inference.
   const stated=shape==='gabled'||shape==='hipped'||shape==='pyramidal';
-  const pitched=!base && height>=2.8 && height<=16 && area>=25 &&
-    (stated?area<=700:!shape&&area<=450&&(roof===named.roof_tile||roof===named.roof_shingle));
+  const pitched=!base && height>=2.8 && height<=highest && area>=25 &&
+    (stated?area<=700:!shape&&area<=most&&(roof===named.roof_tile||roof===named.roof_shingle||roof.regional));
   const gable=pitched&&(shape==='gabled'||!shape&&!!(key&128));
   const rise=pitched?Number(tags['roof:height']):0;
-  const side=wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
+  const side=wall.regional?named[wall.side]:wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
     ?named.blank_brick:named.blank_stucco;
-  const rear=tower?null:wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
+  const rear=tower?null:wall.regional?(region.old.includes(wall)&&wall!==region.rear?region.rear:null):wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
   const style={wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
     rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||pick(paint,key>>>13),
-    roofTint:pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
+    roofTint:pick(roof.regional?roof.tints:roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
       roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
   if(tower)style.tower=tower;

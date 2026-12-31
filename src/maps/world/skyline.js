@@ -1,4 +1,5 @@
 import { cells } from './city-styles.js';
+import { regionalSkyline } from './city-regions.js';
 import { DataUtils,ShapeUtils,Vector2 } from 'three';
 import { extrudeCity } from './city-extrusion.js';
 
@@ -77,7 +78,7 @@ export async function readSkyline(t,signal) {
 const tint=c=>[Math.round((c>>11)*255/31),Math.round(((c>>5)&63)*255/63),Math.round((c&31)*255/31)];
 export function skylineMesh({x,y,data,count},length=count) {
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
-  const span=pageSpan(lat)/8;
+  const lon=(x+.5)*360/16384-180,span=pageSpan(lat)/8;
   const plans=[],ranks=new Uint16Array(length);
   let i=0,last=-1;
   for(let n=0;n<length;n++) {
@@ -103,7 +104,7 @@ export function skylineMesh({x,y,data,count},length=count) {
     }
     ring.push(ring[0]);
     const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
-    const style={wall,side:wall,roof,tint:col,roofTint};
+    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{height,seed});
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area:(x1-x0)*(y1-y0)*(span/1024)**2,rings:[ring]});
   }
   if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');
