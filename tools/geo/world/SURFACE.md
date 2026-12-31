@@ -67,13 +67,15 @@ mixed-resolution joins and opposite flight headings before release.
 
 ## Water of lakes
 
-In a vector cell without sea, the overview and the pages of one degree
-(200 m to 1 km between two pixels) cannot put water on dry land of the
-survey, except at sea level. Pages of 4, 20 and 50 per degree with a land
-mask can: they show water which the survey lacks. Known limits: a lake that
-is missing in the survey and has a coarse picture only is drawn as land,
-beyond the vector window (3 to 4 km) the coarse picture decides, and where
-the lake's outline reaches onto the 90 m relief its water climbs with it.
+The overview and the pages of one degree (200 m to 1 km between two
+pixels) cannot put water on dry land of the survey more than 4 m above or
+below the sea. At sea level they can. In a vector cell with sea only those
+with a land mask can there. Pages of 4, 20 and 50 per degree with a land mask
+always can: they show water which the survey lacks. Known limits: a lake that
+is missing or intermittent in the survey and has a coarse picture only is
+drawn as land, beyond the vector window (2 to 5 km, 1 to 2 km on phones) the
+coarse picture decides, and where the lake's outline reaches onto the 90 m
+relief its water climbs with it.
 
 ## Data credits
 
