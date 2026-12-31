@@ -241,7 +241,7 @@ Hilal, izler ve rozetler geometrik, temsilî çizimlerdir. Pilot adı ve imza ku
   | masaüstü | 256 | 9 m | 26 s |
   | telefon (`quality.deviceClass === 'phone'`) | 96 | 16 m | 14 s |
 
-- **Kullanım:** dumanlı uçakta N (gamepad: L3, dokunmatik: DUMAN düğmesi) dumanı açar ve renkler arasında döner (NF-5: beyaz → kırmızı → kapalı). Bu uçakların ters itkisi olmadığı için tuş çakışması yok. Yerde ve kazadan sonra duman çıkmaz. Duman simülasyon saatiyle yaşlanır; duraklatınca durur.
+- **Kullanım:** dumanlı uçakta N (gamepad: L3, dokunmatik: DUMAN düğmesi) dumanı açar ve renkler arasında döner (NF-5: beyaz → kırmızı → kapalı). Bu uçakların ters itkisi olmadığı için tuş çakışması yok. Yerde ve kazadan sonra duman çıkmaz. Dünya haritasında kutsal yerlerin 3 km çevresinde de çıkmaz ([Arabistan](../map/world-landmarks.md#arabistan)). Duman simülasyon saatiyle yaşlanır; duraklatınca durur.
 - **Duman tanımı:** `model.smoke` (uçağın kendi dumanı) ya da kaplama indeksindeki `smoke`, `{ color | colors, points }` biçiminde. F-16 SoloTürk'te kanat ucu podlarından, NF-5A'da iki lüleden çıkar.
 - **NF-5 incelemesinden sonra:** lülenin hemen arkasında kısa bir boşluk ve yumuşak belirme (keskin başlangıç kenarı yok); yarı genişlik `0,15 + 0,9·√yaş`, en çok 4 m, ±%12 dalga; kameraya yakın solma 10 m'den başlar (takip kamerası eksendeki izin içinde kalmasın); kırmızı lineer RGB'de tanımlı, ekranda yaklaşık sRGB (200, 30, 40), somon değil.
 - **Telefon maliyeti:** §7'deki ölçüme bakın.

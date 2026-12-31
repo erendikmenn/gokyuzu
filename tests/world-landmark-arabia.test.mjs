@@ -169,9 +169,9 @@ for(const detail of [false,true]) {
   facing(w,'tornado-tower');w.dispose();
 }
 
-// Holy places take no part in the game. The mark is only data, for whoever
-// places weapons or effects. That no mission or target names them today is
-// what is checked here. The Clock Tower is a hotel, marked for where it stands.
+// Holy places take no part in the game. Flares and display smoke read the mark
+// (holy-places.test.mjs). That no mission or target names them today is what is
+// checked here. The Clock Tower is a hotel, marked for where it stands.
 const holy=landmarkSites.filter(s=>s.sacred).map(s=>s.id);
 assert.deepEqual(holy.sort(),['makkah-clock','masjid-al-haram','masjid-an-nabawi','senso-ji','sheikh-zayed-mosque','zojo-ji']);
 const root=new URL('../src/',import.meta.url);
