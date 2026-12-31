@@ -1,0 +1,118 @@
+// One other player's path as it is drawn: the records that have arrived, read a moment behind the newest one.
+//
+//   track.push(state, now)      a record (protocol.js readState) and when it came, s
+//   track.sample(now, out)      out.pos, out.vel, out.quat at the moment being shown → false while nothing is known
+//   track.link                  'live' | 'weak' (nothing for a second) | 'lost' (two seconds)
+//
+// The moment shown is the sender's own flight clock less an allowance that follows the connection: one record's interval plus
+// what nearly all of them (98 %) are late by, 60 ms to 300 ms. It is changed by running the clock a little faster or slower,
+// never by a jump. Between two records the path is a cubic through both places with both speeds; past the last one the
+// aircraft goes on turning as it did, and when the next record says otherwise the difference fades out over a few frames.
+import * as THREE from 'three';
+import { FLAG, SEND_HZ } from './protocol.js';
+
+export const DELAY_MIN = 0.06, DELAY_MAX = 0.3;
+const WINDOW = SEND_HZ * 3, KEEP = 64;     // records the lateness is judged by (3 s), records kept to draw from
+const TURN_MAX = 1, GUESS_MAX = 3;         // s past the last record: turning on, and flying on at all
+const FADE = 0.12, SNAP = 250;             // s (time constant), m
+const EXTRA = 0.012;                       // s: the frame the record waits for
+
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), axis = new THREE.Vector3(), pose = () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }), before = pose(), after = pose();
+const IDENTITY = new THREE.Quaternion();
+
+export function createTrack() {
+  const list = [], late = [], sorted = [];
+  const spin = new THREE.Vector3();            // rad/s about the world's axes, between the last two records
+  const errP = new THREE.Vector3(), errQ = new THREE.Quaternion();
+  let epoch = -1, offset = null, target = 0, last = 0, heard = 0;
+
+  function clock(now) {
+    if (offset === null) return 0;
+    const dt = Math.max(0, now - last), d = target - offset;
+    last = Math.max(last, now);
+    if (Math.abs(d) > 0.5) offset = target;                               // (a stall: catch up at once)
+    else offset += THREE.MathUtils.clamp(d, -0.06 * dt, 0.12 * dt);       // (falling behind shows sooner than being early)
+    return now - offset;
+  }
+  function judge(transit) {
+    late.push(transit); if (late.length > WINDOW) late.shift();
+    sorted.length = 0; for (const v of late) sorted.push(v);
+    sorted.sort((a, b) => a - b);
+    const base = sorted[0], most = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))] - base;
+    track.delay = THREE.MathUtils.clamp(1 / SEND_HZ + most + EXTRA, DELAY_MIN, DELAY_MAX);
+    target = base + track.delay;
+  }
+  /** Where the records say it is at `t` (no fading). */
+  function at(t, out) {
+    let i = list.length - 1;
+    const end = list[i];
+    if (t >= end.t) {
+      const h = end.flags & (FLAG.away | FLAG.crashed) ? 0 : Math.min(t - end.t, GUESS_MAX), turn = Math.min(h, TURN_MAX), w = spin.length();
+      out.vel.copy(end.vel); out.quat.copy(end.quat); out.pos.copy(end.pos);
+      if (h > 0 && w > 1e-3) {
+        // the speed turns with the nose: its mean over the turn is the one at half of it
+        axis.copy(spin).divideScalar(w);
+        out.quat.premultiply(qa.setFromAxisAngle(axis, w * turn));
+        out.pos.addScaledVector(out.vel.applyQuaternion(qa.setFromAxisAngle(axis, w * turn / 2)), turn * chord(w * turn / 2));
+        out.vel.copy(end.vel).applyQuaternion(qa.setFromAxisAngle(axis, w * turn));
+        out.pos.addScaledVector(out.vel, h - turn);
+      } else out.pos.addScaledVector(out.vel, h);
+      return h;
+    }
+    while (i > 0 && list[i - 1].t > t) i--;
+    if (i === 0) { const a = list[0]; out.pos.copy(a.pos); out.vel.copy(a.vel); out.quat.copy(a.quat); return 0; }
+    const a = list[i - 1], b = list[i], dt = b.t - a.t, u = (t - a.t) / dt, u2 = u * u, u3 = u2 * u;
+    out.pos.set(0, 0, 0).addScaledVector(a.pos, 2 * u3 - 3 * u2 + 1).addScaledVector(a.vel, (u3 - 2 * u2 + u) * dt)
+      .addScaledVector(b.pos, 3 * u2 - 2 * u3).addScaledVector(b.vel, (u3 - u2) * dt);
+    out.vel.lerpVectors(a.vel, b.vel, u);
+    out.quat.slerpQuaternions(a.quat, b.quat, u);
+    return 0;
+  }
+  /** `before` was on the screen, `next` is true: the difference is taken along and fades. Too far: it is there at once. */
+  function blend(next) {
+    errP.add(before.pos).sub(next.pos);
+    errQ.premultiply(before.quat.multiply(qb.copy(next.quat).invert()));
+    if (errP.length() > SNAP) { errP.set(0, 0, 0); errQ.identity(); }
+  }
+  const chord = (half) => (half > 1e-3 ? Math.sin(half) / half : 1);
+
+  const track = {
+    delay: DELAY_MIN, link: 'live', newest: null, guess: 0,
+    push(s, now) {
+      heard = now;
+      const fresh = s.epoch !== epoch, end = list.at(-1);
+      if (!fresh && s.t <= end.t) return;
+      const drawn = fresh && !!end;                                       // (a new clock: from where it is drawn now to where it is)
+      if (drawn) { at(Math.max(now, last) - offset, before); before.pos.add(errP); before.quat.premultiply(errQ); }
+      if (fresh) { epoch = s.epoch; list.length = late.length = 0; offset = null; spin.set(0, 0, 0); errP.set(0, 0, 0); errQ.identity(); }
+      const r = { t: s.t, flags: s.flags, pos: new THREE.Vector3().copy(s.pos), vel: new THREE.Vector3().copy(s.vel), quat: new THREE.Quaternion().copy(s.quat) };
+      track.newest = s;
+      judge(now - s.t);
+      if (fresh) {
+        offset = target; last = now; list.push(r);
+        if (drawn) blend(r);
+        return;
+      }
+      const t = Math.max(now, last) - offset, guessed = t > end.t;        // (drawn past the last record: this one changes the picture)
+      if (guessed) at(t, before);
+      const dt = r.t - end.t;
+      qa.copy(r.quat).multiply(qb.copy(end.quat).invert()); if (qa.w < 0) qa.set(-qa.x, -qa.y, -qa.z, -qa.w);
+      const sin = Math.hypot(qa.x, qa.y, qa.z);
+      if (dt < 0.5 && sin > 1e-6) spin.set(qa.x, qa.y, qa.z).multiplyScalar(2 * Math.atan2(sin, qa.w) / sin / dt); else spin.set(0, 0, 0);
+      list.push(r); if (list.length > KEEP) list.shift();
+      if (guessed) { at(t, after); blend(after); }
+    },
+    sample(now, out) {
+      if (!list.length) return false;
+      const dt = Math.max(0, now - last), t = clock(now);
+      track.guess = at(t, out);
+      const k = Math.exp(-dt / FADE);
+      out.pos.add(errP.multiplyScalar(k));
+      out.quat.premultiply(errQ.slerp(IDENTITY, 1 - k));
+      const quiet = list.at(-1).flags & FLAG.away ? 0 : now - heard;
+      track.link = quiet > 2 ? 'lost' : quiet > 1 ? 'weak' : 'live';
+      return true;
+    },
+  };
+  return track;
+}
