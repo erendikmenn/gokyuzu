@@ -11,6 +11,7 @@ async function start() {
       const en = await loadCode(() => import('../i18n/en.js'), { waits: [500, 1500] });
       setEnglish(en);
       document.documentElement.lang = 'en';      // (also what the style sheets' text-transform goes by: "i" → "I")
+      document.querySelector('link[rel=manifest]')?.setAttribute('href', 'manifest.en.json');      // (the name of the installed game)
       document.title = en.texts[document.title] || document.title;
     } catch (e) { console.warn('[lang] English texts', e); }      // (Turkish is better than no game)
   }

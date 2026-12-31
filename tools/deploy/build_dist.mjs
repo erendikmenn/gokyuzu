@@ -83,7 +83,7 @@ fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 
 // pages (index.html and ada.html are written by the JavaScript bundle step below)
-for (const f of ['favicon.ico', 'favicon.svg', 'favicon-180.png', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'manifest.json', 'robots.txt']) addFile(f);   // site icons (iOS probes the root apple-touch-icon names), web app manifest, crawler rules
+for (const f of ['favicon.ico', 'favicon.svg', 'favicon-180.png', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'manifest.json', 'manifest.en.json', 'robots.txt']) addFile(f);   // site icons (iOS probes the root apple-touch-icon names), web app manifest, crawler rules
 // the sources of the aircraft paints and photographs (their licences ask for it; linked from the credits window): the page
 // must hold what ASSETS-LICENSE.md holds today
 for (const [lang, file] of Object.entries(PAGE_FILES)) if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== creditsPage(fs.readFileSync(LICENCE_FILE, 'utf8'), lang)) throw new Error(`${path.basename(file)} is older than ASSETS-LICENSE.md: run node tools/make_credits.mjs`);
