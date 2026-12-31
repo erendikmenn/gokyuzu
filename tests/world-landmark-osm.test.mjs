@@ -156,7 +156,7 @@ async function unpack(key) {
   try { packed.set(key,Buffer.from(await planet.bytes(key))); }
   catch(e) { if(e.message!=='missing blob')throw e; } // not in this copy
 }
-const cache=new Map();
+const cache=new Map(),audited=new Set();
 function readTile(key) {
   if(packed.has(key)){const b=packed.get(key);return b[0]===31?gunzipSync(b):b;}
   if(!manifest[key]) {
@@ -300,6 +300,8 @@ function audit(site,moving,angle=0) {
   const absent=process.env.LANDMARK_OSM ? !readTile(key) :
     america.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
   if(absent) {
+    // An archive of one American city has the tiles of all.
+    assert.ok(!process.env.LANDMARK_OSM||!america.includes(site.id)||!america.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
@@ -354,6 +356,7 @@ function audit(site,moving,angle=0) {
     checkSkirt(site,grid,angle);
   }
   else if(adjoining[site.id]&&!moving)console.log('SKIP',site.id,'skirt without its relief page');
+  audited.add(site.id);
   if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
 }
 const sites=landmarkSites.filter(s=>s.detailM);

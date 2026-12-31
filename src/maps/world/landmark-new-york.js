@@ -133,6 +133,10 @@ export function hudsonYards(m) {
   const ring=y=>mass(-44,X(y),-26.5,14.2),at=(i,y)=>{const [x,z]=ring(y)[i];return [x,y,z];};
   m.skin(ring(24).map(([x,z])=>[x,24,z]),ring(140).map(([x,z])=>[x,140,z]),s.wall,false);
   m.skin(ring(140).map(([x,z])=>[x,140,z]),ring(low).map(([x,z])=>[x,low,z]),s.wall,false);
+  // Beside the lower mass a strip of both shows down to the lobby.
+  block(m,rect(21.4,33.8,-26.2,-19.2),24,140,s,14);
+  curtain(m,wall(-41.1,14.2,0,1),5.8,24,311,s,15);
+  curtain(m,slant([X(140),-19.4],[X(140),-26.5],[X(311),-19.4],[X(311),-26.5],140,311),7.1,140,311,s,16);
   for(let i=0;i<4;i++) {
     const j=(i+1)%4,wide=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     // The two walls behind the lower mass come out above its roof.

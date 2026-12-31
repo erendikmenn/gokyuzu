@@ -36,8 +36,8 @@ Plan halkalarını OpenFreeMap 20261220 paketinde ölçtüm. Ana yükseklikler v
 
 | Geometri | Yakın üçgen | Uzak üçgen | Yakına geçiş |
 | --- | ---: | ---: | ---: |
-| Empire State Building | 1.834 | 820 | 3.600 m |
-| Chrysler Building | 1.921 | 861 | 3.100 m |
+| Empire State Building | 1.830 | 818 | 3.600 m |
+| Chrysler Building | 1.921 | 859 | 3.100 m |
 
 One WTC, Özgürlük Heykeli ve aşağıdaki dört yeni simgeyle bütün Manhattan yakında en fazla 28.207, uzakta 15.076 üçgendir.
 
