@@ -1,6 +1,7 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
 import { styleFor,repeats,storeys,tooNarrow,named } from './city-styles.js';
+import { regionAt } from './city-regions.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
 import { terraceFrames,terraceWalls } from './city-terraces.js';
@@ -8,6 +9,9 @@ import { towerFronts } from './city-facade-parts.js';
 import { surveyFronts,surveyPlan,surveyWall } from './city-survey-front.js';
 import { facadeBudget,crestCost } from './city-facade-budget.js';
 import { facadePlan,facadeWall,opaquePanel } from './city-facade.js';
+
+// Shops of a country's own set stand up to 26 m from the middle of a main road.
+const boulevard=26;
 
 function flatten(rings,scale,half) {
   const flat=[],holes=[];
@@ -24,7 +28,7 @@ const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
 export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,cityProfile},span,extent,ranks=null) {
   if(!buildings.length)return null;
   const scale=span/extent,lon=(x+.5)*360/16384-180;
-  const {capacity,extra,protectedHeight,held}=facadeBudget(buildings,zones,scale,extent/2,size<=512,cityProfile,!!ranks);
+  const {capacity,extra,protectedHeight,held}=facadeBudget(buildings,zones,scale,extent/2,size<=512,cityProfile,!!ranks,regionAt(lat,lon)?boulevard:0);
   const frames=terraceFrames(buildings,scale,extent/2,extra-held,x,y);
   let allowance=extra-held-(frames?.cost||0);
   // Two signed-byte normal channels would require a different shader.
@@ -175,7 +179,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
         const band=style.ground,narrow=tooNarrow(style.wall,length);
         const shop=!base&&band&&space>=4&&top>band.height+2&&length>=.55*band.width;
         const street=r===0&&(shop||!narrow&&style.rear)
-          ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length,style.wall.regional?26:0):0;
+          ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length,style.wall.regional?boulevard:0):0;
         const party=front?.party?.[i]||0;
         const lobby=shop&&(street===2||street===1&&top<9);
         if(facade&&!r) {

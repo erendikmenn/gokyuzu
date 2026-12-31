@@ -131,7 +131,7 @@ export const regions=[{
   quarters:[[50.66,3.1,14000,['france_brick','france_brick','france_old_plaster','france_brick','france_haussmann']]],
   places:[[48.8462,2.3459,40,'stone'],[48.872,2.3316,40,'stone'],[48.87,2.3245,25,'stone'],   // Panthéon, Opéra, Madeleine
     [48.8511,2.3348,60,'stone'],[48.8634,2.3452,32,'stone'],[48.8661,2.3125,60,'stone'],       // Saint-Sulpice, Saint-Eustache, Grand Palais
-    [48.8405,2.342,50,'stone'],[48.8762,2.3188,36,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
+    [48.8405,2.342,50,'stone'],[48.8762,2.3188,43,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
     [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone'],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
     [48.8543,2.3471,80,'stone'],[48.8557,2.3468,62,'stone'],[48.861,2.3352,135,'palace']],                                     // the police headquarters, the Commercial Court, the Louvre
   palaces:[[48.86148,2.33517,25,21]],
@@ -435,9 +435,10 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
 /** The tiles say 5 m where nobody has measured a building: four of five
  * in Rome. A block of an old town gets the usual height instead. The
  * skyline archive is packed from source heights and has nothing below 7 m.
- * The low parts of a monument rise too. A ruin stays as it is. */
-export function regionalHeight({area,height,base,seed,zone,cx,cz},lat,lon) {
-  if(height!==5||base||area<60||/^(industrial|railway|parking)$/.test(zone))return height;
+ * The low parts of a monument rise too. A ruin stays as it is, and so does
+ * anything long and thin: a city wall, a greenhouse. */
+export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
+  if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
@@ -483,6 +484,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
 /** The far layer stores only cells of the base atlas. Give its ordinary
  * walls and roofs the same set as the buildings that replace them. */
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
+const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
 const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
 export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
@@ -494,7 +496,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
     return style;
   }
   if(!r||height>=38)return style;
-  const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone';
+  const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
   // The archive took a wide block of unknown height for a factory.
   const hall=core(r)&&area>1700&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {

@@ -228,6 +228,61 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 [OSM 8759-6088](https://www.openstreetmap.org/#map=19/41.898555/12.4768342) göz merkezinden 27,7 m gövde ve 29,1 m saçak yarıçapı, 29–36 m arasında yedi basamak ve 44 m tepe verir. Eksen 356,5°. [İç çap ve yükseklik 43,3 m](https://en.wikipedia.org/wiki/Pantheon,_Rome). Göz için kaynaklar 7,8 ile 9 m arasında değişir, model 8,8 m açıklığı gerçek bir kuyu olarak bırakır. Önde 8, arkada iki sırada dörder olmak üzere [16 granit sütun](https://en.wikipedia.org/wiki/Pantheon,_Rome) vardır. Tuğla kemer izleri ve frizdeki harf çizgileri görsel yaklaşımdır.
 
+## Berlin, Amsterdam, Brüksel ve Prag
+
+Eksenler, OpenFreeMap 20261227 paketindeki OSM duvarlarına oturtuldu. Konum, eksen ve maske değerleri
+`game-landmark-sites.js` içindedir. `tests/world-landmark-central-europe.test.mjs` on dokuz simgenin yüksekliğini,
+açık geçitlerini, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler. Aşağıda kaynağı yazılmayan ara kot
+ve süslemeler görsel yaklaşımdır.
+
+### Berlin
+
+- **Brandenburg Kapısı**: 12 sütun (çap 1,73 m, boy 13,5 m), orta geçit 5,65 m, yan geçitler 3,8 m, kapı 20,3 m, atlı
+  arabayla 26 m. Bu ölçüler [ysimonx/3dmr-landmarks](https://github.com/ysimonx/3dmr-landmarks) deposundaki CC0
+  betikten okundu, betiğin kendisi kullanılmadı. Atlı araba kente, doğuya bakar.
+- **Reichstag**: OSM dış izi 103,8 × 137,6 m, cam kubbe yarıçapı 18,7 m ve kotu 25–48 m, dört köşe kulesi 42 m.
+- **Televizyon kulesi**: 368,03 m, küre çapı 32 m, küre ortası 212 m, seyir katı 203,78 m, kafe 207,53 m, gövde 250 m,
+  anten 118 m ([Structurae](https://structurae.net/de/bauwerke/berliner-fernsehturm),
+  [Telekom](https://www.telekom.com/de/blog/netz/artikel/5g-fuer-fernsehturm-berlin-628720)). OSM küreyi 205–235 m
+  arasında gösterir, yayımlanan ölçü esas alındı. Ayaktaki pavyonlar haritadan gelir.
+- **Berlin Katedrali**: haça kadar 98 m. Kasnak, küçük kubbe ve ön kule kotları fotoğraf oranıdır.
+- **Zafer Sütunu**: 67 m, heykel 8,3 m, kaide OSM'de 25,3 m. Heykel batıya bakar
+  ([visitBerlin](https://www.visitberlin.de/de/siegessaeule),
+  [Bundestag](https://webarchiv.bundestag.de/archive/2013/0118/dokumente/analysen/2011/Siegessaeule.pdf)).
+
+### Amsterdam
+
+- **Rijksmuseum**, **Kraliyet Sarayı**: planlar ve ana kotlar OSM parçalarından alındı.
+- **Westerkerk**: kule 87 m çizildi. Bu yükseklik için birincil kaynak doğrulanmadı.
+- **Centraal**: cephe OSM'de yaklaşık 306 m. Doğu kulesinde saat, batı kulesinde rüzgâr gülü vardır
+  ([A View On Cities](https://aviewoncities.com/amsterdam/central-station)). Peron çatılarının 21–25 m yüksekliği
+  tahmindir.
+
+### Brüksel
+
+- **Atomium**: dokuz küre (çap 18 m), 3,3 m tüpler, küreler arasında 29 m, toplam 102 m, alt pavyon 26 m
+  ([Atomium](https://atomium.be/the_atomium_in_figures)). Merkezler köşesi üstünde duran 47 m kenarlı bir küpe
+  oturur. Tepedeki direk 104 m'ye çıkar.
+- **Belediye Sarayı**: kule Aziz Mikail heykeliyle 96 m. Kule cephenin ortasında değildir.
+- **Cinquantenaire**: 45 m ([Structurae](https://structurae.net/en/structures/arcades-du-cinquantenaire)). OSM planı
+  40,4 m, kaynaklar yaklaşık 30 m genişlik verir, OSM kullanıldı. Atlı arabanın kente bakması çıkarımdır, yazılı
+  kaynak bulunmadı.
+- **Koekelberg Bazilikası**: 89 m, kubbe çapı 31–33 m. Uzunluk kaynaklarda 167 m, OSM'de 155 m, OSM kullanıldı
+  ([bazilika](https://www.basilicakoekelberg.be/history/?lang=en)). Haç çizimde 92 m'ye çıkar.
+- **Adalet Sarayı**: yaklaşık 160 × 150 m, kubbe 104 m
+  ([Brüksel miras kurumu](https://patrimoine.brussels/liens/publications-numeriques/e-books/bvah/31-palais-de-justice)).
+  OSM haçla 116 m yazar, çizimde en üst nokta 109 m'dir.
+
+### Prag
+
+- **Aziz Vitus**: uzunluk 124 m, çapraz kol 60 m, büyük kule 96,6 m, batı kuleleri 82 m
+  ([Deník](https://prazsky.denik.cz/zpravy-region/chram20090626/), [ESTAV](https://www.estav.cz/cz/8028)).
+- **Karl Köprüsü**: 515,76 m, genişlik 9,5 m, 16 kemer ([Structurae](https://structurae.net/en/structures/charles-bridge)).
+  Kule yükseklikleri OSM'den, tabliyenin nehirden yüksekliği tahmindir.
+- **Týn Kilisesi**: iki kule 80 m. **Eski Belediye Sarayı**: kule 69,5 m, birincil kaynak doğrulanmadı.
+- **Žižkov kulesi**: 216 m, tüpler 134 m, çapları 6,4 ve 4,8 m, kabinler 66 ve 93 m
+  ([Prague.eu](https://prague.eu/cs/objevujte/prague-tv-tower-zizkov-television-tower/)).
+
 ## Dubai
 
 Üç yapının tepe, teras, boşluk ve cephe kesitleri `tests/world-landmark-dubai.test.mjs` ile denetlenir.

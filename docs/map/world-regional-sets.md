@@ -2,7 +2,7 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Üç set vardır:
+sürdürür. Yedi set vardır:
 
 - **İtalya** (Roma).
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -10,6 +10,18 @@ sürdürür. Üç set vardır:
   Bordeaux, Nice) bilerek sınırın dışında kalır, orada ortak dokular sürer. Güney için ayrı bir set gerekir.
 - **Birleşik Krallık** (Londra ve ülkenin tamamı): sarı tuğlalı Georgian sıra ev, beyaz sıvalı teras, cumbalı Victoria
   dönemi kırmızı tuğla, belediye bloğu, ikiz banliyö evi, Portland taşı kamu binası, ahşap dükkân katı, arduvaz çatı.
+- **Almanya**: Gründerzeit sıvalı cephesi, her kentte görülen düz sıvalı ev, kuzeyin tuğlası, doğunun panel bloğu, eski
+  kentlerin ahşap karkaslı evi, kumtaşı kamu binası, dükkân katı, düz kiremit çatı.
+- **Hollanda**: tuğla kanal evi, boyalı ev, Amsterdam Okulu tuğlası, galerili blok, banliyö sıra evi, taş kuşaklı
+  tuğla kamu binası, ahşap dükkân cephesi, oluklu kiremit.
+- **Belçika ve Lüksemburg**: Brüksel'in beyaz konak cephesi, sıvalı ev, taş kuşaklı tuğla (1880–1914), 1960'ların
+  apartmanı, iki savaş arası tuğla evi, taş kamu binası, dükkân katı, küçük koyu kiremit.
+- **Çekya**: barok kent evi, düz sıvalı ev, 1890–1914 süslü apartmanı, yenilenmiş panel blok, iki savaş arası düz
+  cephe, kumtaşı kamu binası, kemerli sokak katı, kırmızı düz kiremit.
+
+Bu dört ülkenin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
+ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Kerkrade ve Echternach gibi tam çizginin üstündeki kasabalar
+komşu ülkenin setini giyebilir.
 
 ## Nasıl çalışır
 
@@ -22,7 +34,7 @@ sürdürür. Üç set vardır:
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,3–0,55 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
-  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
+  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. 430 m²'den büyük ama 4,5 m'den ince tabanlar (sur, sera) da yükselmez. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
 - `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
   Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
@@ -67,3 +79,10 @@ Kolezyum, San Pietro ve Pantheon için Sketchfab'ın indirilebilir modelleri tar
 1.509.784), Pantheon (CMBC, 1.488.152; 3dfovea, 668.640). "Vatican and St. Peter Basilica" (gnaz, 109.803) Google
 Maps'ten çıkarılmıştır, içeriği yeniden dağıtılamaz. CGTrader ve TurboSquid sonuçları ücretlidir veya dosyanın açık depoda
 yayımlanmasına izin vermez. Bu yüzden anıtlar koddan kurulur, Poly Haven'ın CC0 sıva ve kiremit fotoğrafları kullanılır.
+
+Berlin, Amsterdam, Brüksel ve Prag için de aynı arama yapıldı. Üçgen sayıları: Brandenburg Kapısı 14.016 (CC BY, atlı
+araba yok), 37.942, 390.218, 997.483; Reichstag 1.952 (CC BY, çok kaba) ve 1.033.133; Berlin televizyon kulesi
+672–4.368 (CC BY, çok kaba); Berlin Katedrali 263.189–2.000.536; Atomium 61.208 ve 499.949; Prag Kalesi 1.517.663; Aziz
+Vitus 512.839; Rijksmuseum 716.727; Amsterdam Centraal 1.130.377. Týn Kilisesi, Karl Köprüsü ve Brüksel Belediye Sarayı
+için uygun model çıkmadı. Bütçeye sığanlar oyundaki öteki anıtlardan belirgin biçimde kaba olduğundan on dokuz simge de
+koddan kuruldu.
