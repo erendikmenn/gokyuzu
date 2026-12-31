@@ -75,6 +75,38 @@ pages. Run with `--cached` for an offline rebuild of available pages. For a
 second pass, merge the first delta into BASE, select a fresh output directory,
 and set `--cache "$D"` to reuse the directory and vector cache.
 
+## Whole cities on top of a nested archive
+
+Since `compact22` most vector pages are not rows of map.json. They sit behind its
+`survey52` and `planet53` records. Counting `osm/` rows therefore understates the
+coverage. A direct row also wins over both in the reader, so a supplement must
+never repeat their pages. Pass the archive folder (the one with `map/`) and the
+builder skips everything the game can already read. The archive is only read.
+
+`metro_plan.py` lists the tiles of a true circle around each city, plus 6 km around
+the chosen airports and both 20 km finals of each located runway.
+
+```sh
+ARCHIVE=/path/to/compact22
+echo '[{"name":"Paris","lat":48.8566,"lon":2.3522,"km":30,"airports":["LFPG","LFPO"]}]' > "$D/areas.json"
+python3 tools/geo/world/metro_plan.py "$D/areas.json" .cache/world-airports "$D/plan.json"
+python3 tools/geo/world/city_packages.py 20261220_080001_pt "$ARCHIVE/map.json" "$D/plan.json" "$D/out" \
+  --cache "$D" --archive "$ARCHIVE" --limit 1000000000
+node tools/geo/world/check-city-packages.mjs "$ARCHIVE/map.json" "$D/out" "$ARCHIVE"
+python3 tools/geo/world/test_metro_plan.py
+```
+
+`out/map.json` is the base index plus the new rows. No existing row changes. The
+check confirms this, and asks the live reader that no new page was already served.
+Per area, `coverage.json` counts tiles that were `already` served, `added`, `absent`
+from the source, `empty` (no layer the game draws, such as open desert) and
+`skipped` by the byte limit. An area is complete when `skipped` is 0. Add
+`--cached` before the first download to see the size without fetching payloads.
+
+`planet53` of `compact22` ends at z14 Hilbert address 226996306. The rest, roughly
+north of 42° N and east of 0.5° E, has pages only where a supplement or `survey52`
+adds them.
+
 ## Verification and scope
 
 Only the layers used by the day, night, city and airport builders are retained.
