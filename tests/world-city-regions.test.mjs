@@ -211,14 +211,14 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.ok(packed.length>100&&packed.every(b=>b.height===5||b.height>=9&&b.height<=15));
   assert.ok(shown.filter((b,i)=>b.height>packed[i].height).length>60,'raised');
   assert.deepEqual(shown.map(b=>[b.key,b.score]),packed.map(b=>[b.key,b.score]));
-  // A kiosk in a park has no neighbour and stays low, a wide hall needs more room.
+  // A kiosk in a park has no neighbour and stays low, a palace there does not.
   const lone=(w,gap)=>{
     const all=Array.from({length:16},(_,i)=>[box(100+i%4*450,100+(i/4|0)*450,w),box(100+i%4*450+w+gap,100+(i/4|0)*450,w)]);
     const l={extent:2048,length:32,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[all[i>>1][i&1]]})};
     return footprints(l,span,x,y,cityZones({},span)).filter(b=>b.height>5).length;
   };
-  assert.deepEqual([lone(16,16),lone(40,26)],[0,0]);
-  assert.ok(lone(16,10)>20&&lone(40,16)>20);
+  assert.equal(lone(16,16),0);
+  assert.ok(lone(16,10)>20&&lone(40,26)>20);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
   assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));
@@ -387,13 +387,13 @@ try {
   // Low parts of the palace go with its outline, tall ones stand on it.
   const parts=[[...buildings.at(-2)],[square(...palace,60),{render_height:19}],[square(...palace,50),{render_height:30}],[square(...other,40),{render_height:19}]];
   assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);
-  // A pool in the court of a building does not sink it.
+  // A palace may stand alone. A pool in its court does not sink it.
   const court=[square(3000,1000,120),square(3000,1000,60).reverse()],pool=cityZones({water:layer([[square(3000,1000,40),{class:'lake'}]])},span);
-  const ring={length:2,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>i?[square(3000,1190,60)]:court})};
+  const ring={length:1,extent:4096,feature:()=>({type:3,properties:{render_height:5},loadGeometry:()=>court})};
   let high=0;
   for(let i=0;i<5;i++) {
     if(i)for(const r of court)for(const p of r)p.x+=8;
-    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span)).find(p=>p.rings.length>1).height>5;
+    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span))[0].height>5;
   }
   assert.ok(pool.submerged(3000*pool.width/4096,1000*pool.width/4096)&&high>2,'courtyard '+high);
   assert.equal(footprints(layer(buildings),span,x,y,zones,false).filter(p=>p.tags.hide_3d).length,0);
