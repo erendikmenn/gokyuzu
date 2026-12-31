@@ -340,8 +340,6 @@ def ding_dong():
 VOICE_ID = {
     'fwc': ('WrWxGio5YUgz9Ahdti5R', 'FWC DesignB'),     # ElevenLabs Voice Design (text description, not a clone)
     'egpws': ('pNInz6obpgDQGcFmaJgB', 'Adam'),
-    'vms': ('EXAVITQu4vr4xnSDxMaL', 'Sarah'),
-    'icaws': ('XrExE9yKIg1WjnnlVkGX', 'Matilda'),
     'uh60': ('hpp4J3VqNfWAUOO0d1Us', 'Bella'),
 }
 EGPWS_PAUSE = 0.75           # Honeywell standard pause between paired phrases ([SPEC] 6.4.4 via FlightGear mk_viii)
@@ -486,53 +484,8 @@ def gen_egpws(rng, aid, target, boeing):
         write_wav(f'{aid}/{k}.wav', speaker_chain(y, rng, target, drive=1.5))
 
 
-# ---- F-16 VMS (female voice, headset) -------------------------------------------------------------------------
-def gen_vms(rng):
-    print('[voices] F-16 VMS')
-    w = {k: words('vms', t, 175) for k, t in {'warning': 'Warning', 'caution': 'Caution', 'altitude': 'Altitude',
-                                              'bingo': 'Bingo', 'pullup': 'Pull up'}.items()}
-    g = 0.12                            # the VMS replays one stored word: identical intonation, short gap
-    out = {
-        'v_warning': seq(w['warning'], g, w['warning'], 0.45, w['warning'], g, w['warning']),   # WARNING-WARNING pause WARNING-WARNING
-        'v_caution': seq(w['caution'], g, w['caution']),
-        'v_altitude': seq(w['altitude'], g, w['altitude']),
-        'v_bingo': seq(w['bingo'], g, w['bingo']),
-        'v_pullup': seq(w['pullup'], g, w['pullup'], g, w['pullup'], g, w['pullup']),
-    }
-    for k, y in out.items():
-        write_wav(f'f16/{k}.wav', headset_chain(y, rng, drive=1.8, hiss_db=-38))
-    gen_vms_counter(rng)
 
-
-def gen_vms_counter(rng):
-    """F-16 VMS countermeasure messages (display flares, limited mode): COUNTER at the bingo quantity, CHAFF FLARE
-    when the dispensers are empty. --only vmscounter renders just these two (no other voice is re-rendered)."""
-    print('[voices] F-16 VMS countermeasures')
-    w = {k: words('vms', t, 175) for k, t in {'counter': 'Counter', 'chaffflare': 'Chaff, flare'}.items()}
-    g = 0.12
-    out = {'v_counter': seq(w['counter'], g, w['counter']), 'v_chaffflare': seq(w['chaffflare'], g, w['chaffflare'])}
-    for k, y in out.items():
-        write_wav(f'f16/{k}.wav', headset_chain(y, rng, drive=1.8, hiss_db=-38))
-
-
-# ---- F-22A ICAWS (no public word list: cautions are an aural tone (DoD IG 2013, 2010 AIB); warnings reach the
-#      headset and the jet has voice synthesis (AGARD AR-349, Avionics Handbook) — the words below are assumptions,
-#      kept few; a different female voice than the F-16 VMS) ------------------------------------------------------
-def gen_icaws(rng):
-    print('[voices] F-22 ICAWS')
-    w = {k: words('icaws', t, 180) for k, t in {'pullup': 'Pull up', 'gear': 'Landing gear', 'engfail_l': 'Left engine fail',
-                                               'engfail_r': 'Right engine fail'}.items()}
-    out = {'v_pullup': seq(w['pullup'], 0.15, w['pullup']), 'v_gear': w['gear'], 'v_engfail_l': w['engfail_l'],
-           'v_engfail_r': w['engfail_r']}
-    from gen_alerts import f22_warning, headset as tone_headset
-    tone = tone_headset(f22_warning())
-    for k, y in out.items():
-        y = headset_chain(y, rng, drive=1.3, hiss_db=None, pitch=1.0)
-        if k != 'v_pullup':                      # warnings: ICAW warning tone, then the voice
-            tt = tone * undb(-19.0 - speech_level_db(tone)) * undb(-2)
-            y = limit_peaks(np.concatenate([tt, silence(0.15), y]), -1.0, 0.6)
-        write_wav(f'f22/{k}.wav', y)
-
+# ---- F-16 VMS, F-22 ICAWS: tools/audio/gen_cockpit_words.py
 
 # ---- UH-60M voice warning system -------------------------------------------------------------------------------
 # The UH-60M operator's manual (TM 1-1520-280-10) is not public. The closest documented Army H-60 voice warning
@@ -568,18 +521,12 @@ def main_voices(systems=None):
     R = _refs() or {'systems': {}}
     fwc_t = R['systems'].get('airbus_fwc', {}).get('ltas')
     egp_t = R['systems'].get('honeywell_egpws', {}).get('ltas')
-    todo = systems or ['fwc', 'egpws', 'vms', 'icaws', 'uh60']
-    if 'vmscounter' in todo and 'vms' not in todo:
-        gen_vms_counter(np.random.default_rng(98))
+    todo = systems or ['fwc', 'egpws', 'uh60']
     if 'fwc' in todo:
         gen_fwc(rng, fwc_t)
     if 'egpws' in todo:
         gen_egpws(rng, 'a320neo', fwc_t, boeing=False)        # plays through the A320 loudspeakers
         gen_egpws(rng, 'b737', egp_t, boeing=True)
-    if 'vms' in todo:
-        gen_vms(rng)
-    if 'icaws' in todo and 'gen_icaws' in globals():
-        globals()['gen_icaws'](rng)
     if 'uh60' in todo and 'gen_uh60' in globals():
         globals()['gen_uh60'](rng)
 

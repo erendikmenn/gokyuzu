@@ -303,7 +303,9 @@ Airfield, runway, stand and direction fragments are assembled locally at play ti
 The messages are for this simulation and have no operational use.
 
 Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
-warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`) use ElevenLabs' premade stock voices, İstanbul's
+the F-16's spoken warnings (`src/audio/voices/f16`, `f35`; the F-4 and the NF-5 borrow them) use a fictional voice made with ElevenLabs
+Voice Design from a written description (`tools/audio/gen_cockpit_words.py`), the other
+warning voices (the F-22's and KAAN's: `src/audio/voices/f22`) and San Francisco's ATC radio (`assets/audio/radio_sf/`) use ElevenLabs' premade stock voices, İstanbul's
 (`assets/audio/radio_ist/`: Turkish controllers and pilots speaking English with a Turkish accent) fictional voices made
 with ElevenLabs Voice Design from a written description (`tools/audio/design_voices.py`), not from anyone's recording; no
 real recording is copied or imitated. The radio uses the spoken radio call signs of real airlines (TURKISH, SUNTURK,

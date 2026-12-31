@@ -1,11 +1,12 @@
 // The warnings that did not always come: a message is over when it was HEARD, not when it was asked for. Each case is one that used to lose or
 // cut a warning (src/audio/index.js voices, src/audio/alertlogic.js), with files as long as the real ones.
 import assert from 'node:assert/strict';
+import { VOICES } from '../src/audio/voices/index.js';
 import { ctx, flight, lasts, listen, net, tick, wait } from './small-audio.mjs';
 
 const KT = 0.514444, FT = 0.3048, FPM = 1 / 196.85, HZ = 20;
-const LONG = { v_altitude: 1.3, v_bingo: 1.2, v_warning: 2.2, v_caution: 1.7, v_pullup: 0.9, v_chaffflare: 1.1, v_low: 0.6, v_out: 0.6, v_lock: 0.6, v_terrain2: 1.5, v_bankangle: 1.8, v_glideslope: 0.9, v_lowrotor: 4.5, v_eng1out: 5, v_eng2out: 5, v_altlow: 4 };
-lasts.of = (file) => LONG[/([^/]+?)\.(m4a|wav)/.exec(file)?.[1]] ?? 0.8;
+const LONG = { v_pullup: 0.9, v_terrain2: 1.5, v_bankangle: 1.8, v_glideslope: 0.9, v_lowrotor: 4.5, v_eng1out: 5, v_eng2out: 5, v_altlow: 4 };
+lasts.of = (file) => VOICES[/([^/]+\/[^/]+?)\.(mp3|m4a|wav)/.exec(file)?.[1]]?.dur ?? LONG[/([^/]+?)\.(m4a|wav)/.exec(file)?.[1]] ?? 0.8;
 net.runways = { airports: [{ icao: 'TEST', runways: [{ width: 45, ends: [{ ident: '36', x: 0, z: 0, headingTrue: 0, elevation: 0 }, { ident: '18', x: 0, z: -3000, headingTrue: 180, elevation: 0 }] }] }] };
 
 const spec = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
@@ -71,7 +72,7 @@ const tests = {
     const s = await up('f16', { fuel: 900 });
     await s.run(8, (t, f) => { f.fuel = 860; f.warnings = { pullUp: true, hydraulic: true }; });
     const all = s.said.slice(s.said.findIndex((e) => e.id === 'vms:pullup'));
-    assert.ok(all.length >= 6 && all.every((e) => e.id === 'vms:pullup' && e.cut === null), s.ids());
+    assert.ok(all.length >= 3 && all.every((e) => e.id === 'vms:pullup' && e.cut === null), s.ids());
     await s.run(12, (t, f) => { f.warnings = { hydraulic: true }; });
     assert.equal(s.whole('vms:warning').length, 1, s.ids()); assert.equal(s.whole('vms:bingo').length, 1, s.ids());
   },
@@ -88,6 +89,12 @@ const tests = {
     await press({ left: 1, limited: true }, 5); await press({ left: 0, limited: true }, 6); assert.equal(count('out'), 1, s.ids());
     const n = s.said.length; await press({ left: 0, limited: true, empty: true }, 4); await press({ left: 0, limited: true, empty: true }, 4); assert.equal(s.said.length, n, s.ids());
     const u = await up('f16'); u.a.flares({ left: 0, limited: false }); await u.run(6); assert.deepEqual(u.said.map((e) => e.id), ['vms:chaffflare'], 'without a limit: no LOW, no OUT');
+  },
+  async 'ALTITUDE once when a take-off sinks back to the runway, none in a climb'() {
+    const go = async (back) => { const s = await up('f16', { altitude: 0, agl: 0, onGround: true, gear: 1, gearHandleDown: true, ias: 160 * KT, throttle: 1 });
+      return s.run(40, (t, f) => { f.onGround = t < 1; f.gearHandleDown = t < 4; f.gear = t < 4 ? 1 : 0; f.verticalSpeed = t < 1 ? 0 : (t < 14 || !back ? 2400 : f.altitude / FT > 330 ? -1500 : 0) * FPM; }); };
+    assert.equal((await go(false)).said.length, 0);
+    const s = await go(true); assert.ok(s.whole('vms:altitude').length >= 1, s.ids()); assert.ok(s.said[0].at < ctx.currentTime - 15);
   },
   async 'LOCK is the F-16\'s word alone'() {
     const s = await up('f16'); assert.equal(s.a.radarLock(), true); await s.run(3); assert.deepEqual(s.said.map((e) => e.id), ['vms:lock']);

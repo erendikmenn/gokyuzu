@@ -481,10 +481,10 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
   const word = (tag, o) => once('vms:' + tag, v('v_' + tag), P[tag], { system: 'vms', wait: P[tag] < 80, ...o });
   const pullRep = repeater('vms:pullup', v('v_pullup'), P.pullup, 0.1, { system: 'vms' });
   const LIGHTS = ['toldg', 'engine', 'canopy', 'fire', 'hyd'];
-  const says = { altitude: word('altitude'), fuelLow: word('caution', { rearm: 5 }), bingo: word('bingo'), chaffflare: word('chaffflare'), low: word('low'), out: word('out'), lock: word('lock') };
+  const says = { altitude: word('altitude'), sinkBack: word('altitude'), fuelLow: word('caution', { rearm: 5 }), bingo: word('bingo'), chaffflare: word('chaffflare'), low: word('low'), out: word('out'), lock: word('lock') };
   for (const k of LIGHTS) says[k] = word('warning', { rearm: 5 });
   let S;
-  const reset = () => { S = { since: {}, rang: {}, sink: false, altArmed: false, alt: false, bingo: false, fuel: Infinity, hornT: null, flares: null, programT: -99, salvoT: -99, lowT: -99, outT: -99 }; pullRep.reset(); for (const k in says) says[k].reset(); };
+  const reset = () => { S = { since: {}, rang: {}, sink: false, altArmed: false, alt: false, offT: null, field: 0, top: 0, back: false, bingo: false, fuel: Infinity, hornT: null, flares: null, programT: -99, salvoT: -99, lowT: -99, outT: -99 }; pullRep.reset(); for (const k in says) says[k].reset(); };
   reset();
   /** A light that has been on for `sec`: its word, or its tone once. */
   function light(io, k, on, sec, tone) {
@@ -515,6 +515,15 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
         if (s.ft >= alowFt || !air) S.alt = false; else if (S.altArmed) { S.altArmed = false; S.alt = true; }
       } else S.altArmed = S.alt = false;
       says.altitude.update(io, S.alt);
+      // … and once within three minutes of a take-off: 300 ft gained, wheels up, and now sinking back to the runway's height within 30 s
+      if (!air) { S.offT = now; S.field = S.top = s.altFt; S.back = false; }
+      else if (S.offT !== null) {
+        S.top = Math.max(S.top, s.altFt);
+        if (now - S.offT > 180) S.offT = null;
+        else if (!S.back && S.top > S.field + 300 && s.gear <= 0.02 && !s.gearHandle && s.fpm < -100 && (s.altFt - S.field) * 60 < -30 * s.fpm) S.back = true;
+      }
+      if (S.back && s.fpm > 0) { S.back = false; S.offT = null; }
+      says.sinkBack.update(io, S.back && !S.alt);
       // BINGO once, and again after refuelling (well above it: no repeats while the tank fills, or when home comes nearer)
       says.bingo.update(io, bingoFuel(s, S, recovery, burn) && air);
       // dispenser (audio.flares): CHAFF FLARE as a programme starts, LOW at the set number, OUT with the last one

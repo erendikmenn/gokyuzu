@@ -17,9 +17,9 @@ The receiver has no beep of its own for a radar. It plays the radar's pulses, so
 
 | Seconds | What | Measured |
 |---|---|---|
-| 206.61-208.9, 219.54-223.1 | radar A: three bursts, then steady | burst 0.268 s, period 0.526 s; lines at multiples of 938 Hz: −15, −0.8, −13, 0, −10, −6, −21, −27 dB (938 … 7504 Hz); between them noise, a third of the energy; the pitch trembles by about 0.5 % |
+| 206.61-208.9, 219.54-223.1 | radar A: three bursts, then steady | burst 0.264 s, period 0.526 s; lines at multiples of 938 Hz: −22, −1.3, −15.3, 0, −10.6, −5.6, −21.8, −27.2 dB (938 … 7504 Hz); the noise between them, a third of the energy, is a crackle of single pulses, four of five downwards; nothing above 5.6 kHz but the lines. The tremble of the pitch is the film's own recorder: it is not in the game |
 | 254.0-255.3, 255.6-256.6 | radar B: three bursts, then in slices | lines at 1785 × 1 … 4 Hz: −25, 0, −20, −24 dB; in the bursts slices of 19 ms every 39 ms, afterwards 10 ms every 39 ms (25.6 a second) |
-| 186.9, 194.7, 281, 321.5, 335.8 | missile guidance: launch | 1040 Hz square wave (3rd −7 … −14 dB, 5th −11 … −18, even ones below −15), 100 ms on, 100 ms off, seven beeps; the radar's sound stops for it and goes on afterwards |
+| 186.9, 194.7, 281, 321.5, 335.8 | missile guidance: launch | 1040 Hz square wave (2nd … 7th: −17.5, −8, −29, −11, −32.5, −34.5 dB, mean of five), 100 ms on, 100 ms off, seven beeps; the radar's sound stops for it and goes on afterwards |
 
 The steady lines at 400, 800, 1200, 2000, 2800, 3600 Hz are the aircraft's 400 Hz supply in the intercom, not a threat.
 
@@ -31,7 +31,7 @@ AD-A145469 (USAF 1984, tables 4-6 and 9) says the same in words: F-4D "3 beeps i
 | Seconds | What | Measured |
 |---|---|---|
 | 128.5-133.7 | on the target | lines exactly 125 Hz apart (reticle), strongest 1375, 1500, 1625 Hz (−3.5, 0, −4.4 dB), a second hump at 2000-2250 Hz (−16); these lines explain 85-97 % of each 64 ms slice; strength steady within 12 % |
-| 137.0-138.4 | after the hit, the target gone | the same beat, the tone inside jumps about, noise below 1000 Hz; strength wavers by 25 % |
+| 137.0-138.4 | the target breaking up | the same lines, each flaring up and dying by itself. **No film has the seeker without any target: `seeker-search` is an estimate from this slice** |
 
 AD-A145469: F-16 weapon tone 400-2000 Hz, F-4D AIM-9 400-1200 Hz, F-15 "buzzy growl".
 
@@ -43,7 +43,7 @@ AD-A145469: F-16 weapon tone 400-2000 Hz, F-4D AIM-9 400-1200 Hz, F-15 "buzzy gr
 | | ALTITUDE ×2 | below the ALOW height, wheels up, once per descent through it | " |
 | | WARNING ×2, pause, ×2 | 1.5 s after a red light on the glareshield | " |
 | | JAMMER | jammer asks for consent | word: T.O.; meaning: simulator manuals |
-| | COUNTER | the dispenser found a threat and asks for consent (SEMI mode) | " |
+| | COUNTER | the dispenser found a threat and asks for consent (SEMI mode) | T.O. |
 | | CHAFF FLARE | a dispensing programme starts (feedback on) | " |
 | | LOW / OUT | flares or chaff at the pilot's bingo quantity / none left | " |
 | | LOCK ×2 | the radar has locked on (Block 50/52 text: "Advises that radar has locked on to target"; other blocks: ground test only) | T.O. text; disputed in flight |
@@ -53,27 +53,44 @@ AD-A145469: F-16 weapon tone 400-2000 Hz, F-4D AIM-9 400-1200 Hz, F-15 "buzzy gr
 | | 250 Hz steady / 5 Hz | low speed / landing gear; voices silence both | T.O., AD-A145469 |
 | F-15 | words | ENGINE FIRE, AMAD FIRE, FTIT, OVER G, FUEL LOW, BINGO FUEL; 900 Hz at 85 % and 92 % of the g limit | AD-A145469 |
 | F-4D | words | CANOPY ×2, ALTITUDE ×2; AoA tones | AD-A145469 |
-| F-22, F-35, KAAN | not published | the game lets the F-16's receiver and its words stand in | |
+| F-4E | no sound for forgotten wheels; AoA tones | | AD-A145469, p. 55 |
+| F-5E | horn for the wheels | lever up, below 9,500 ft and 210 kt, a throttle below about 96 % rpm, whatever the sink rate; no low-speed tone | T.O. 1F-5E-1 |
+| F-35 | PULL-UP ×2 · a tone for low speed · a tone for failures | | AFMAN 11-2F-35AV3; USAF safety centre 2019 |
+| F-22, KAAN, F-4E 2020, NF-5 2000 | words not published | other aircraft's words stand in | |
 
 Order (T.O.): PULLUP, ALTITUDE, WARNING, JAMMER, COUNTER, CHAFF FLARE, LOW, OUT, LOCK, CAUTION, BINGO, DATA, IFF. No voice with weight on wheels.
 
-## 3. Proposal for the game (for the judges)
+## 3. What the game does, and why
 
-1. **Tones are synthesised** from section 1, not cut from the films: on the films voices, breath and hum lie over them, and the pilots' voices must not
-   go into the game. One module, no download, the same on every device.
-2. **Radar warning**: a new radar, or one that goes from search to track: three bursts of its own sound. While it *tracks*: its sound steadily, quieter.
-   A radar that only searches is silent after its bursts (the receiver's normal mode). Several radars: only the most dangerous one sounds.
-3. **Launch** (radar-guided only): the 1040 Hz tone once, in place of the radar's sound, which then goes on; again for each new missile.
-   A heat seeker's launch gives no sound.
-4. **Heat missile selected**: `seeker-search`, crossing over to `seeker-lock` with the lock's quality; louder as the target grows hotter in it.
-5. **Lost warnings** (the cause of "sometimes they do not work"): a system marks a message as said when it *asks* for it. The queue drops it
-   after 1.5 s behind a longer message, when a more urgent one cuts it, or while its file is still being decoded, and nobody asks again. New
-   rule: a message counts as said only when it was *heard to its end*; until then it waits as long as its cause lasts, and goes when the cause goes.
-6. **BINGO** in every fighter. Level: what the way home needs plus a reserve is what a pilot sets; the game takes the larger of a fixed floor and 25 % of
-   the flight's fuel. With unlimited fuel there is no BINGO. F-22, F-35 and KAAN take the F-16's word (their own are not published).
-7. **Order** as in the T.O. (COUNTER, CHAFF FLARE above CAUTION and BINGO; today they are below everything).
-8. **COUNTER / CHAFF FLARE are used for the wrong things today**: COUNTER sounds when two flares are left, CHAFF FLARE when none are. The real ones:
-   LOW (few left), OUT (none left), CHAFF FLARE (a programme starts), COUNTER (threat found, press the button). New words needed: LOW, OUT, LOCK, JAMMER.
-9. **Voices**: a voice of our own of the same character (calm, clear, unhurried; urgent only for PULLUP), generated, never a copy of a real person's;
-   then the headset: 300-3400 Hz (measured on S3: the intercom passes up to about 6 kHz), light compression, a little of the aircraft's hum. The rest of
-   the words is spoken again by the same voice, so that all of them sound alike.
+Four independent reviewers (tones, real aircraft, code, mix) agreed on this.
+
+1. **Tones are synthesised** from section 1, not cut from the films: voices, breath and hum lie over them there, and the pilots' voices must not go
+   into the game. `rwr-fighter` has no film: the receiver's sound at another pulse rate, an estimate.
+2. **Radar warning**: a new radar, or one that begins to track: three bursts of its own sound. While it tracks: that sound without a break, 4 dB lower once
+   it is known (3 s, then within 4 s). Several radars: only the most dangerous one sounds.
+3. **Launch** (radar-guided only): seven beeps once for each missile, in place of the radar's sound. A missile with a radar of its own gives a new radar's
+   bursts when that comes on, no launch tone. Ready in `combat-tones.js`; nothing in the game fires yet.
+4. **A message is over when it was heard**, not when it was asked for. It used to be lost behind a longer one, when cut by a more urgent one, during a
+   pause, or while its file was still coming. Now it waits as long as its cause lasts, and goes when the cause goes (`once()` in `alertlogic.js`).
+5. **BINGO** once each time the fuel falls below: what one arrives with + the way to the nearest runway (60 nm at least) × fuel per mile. Not repeated;
+   again after refuelling. Never with unlimited fuel.
+
+   | | F-16 | F-4 | F-35 | F-22, KAAN | NF-5 |
+   |---|---|---|---|---|---|
+   | to arrive with, kg | 544 | 907 | 907 | 1134 (KAAN assumed) | 363 (T-38's) |
+   | kg a nautical mile (estimated) | 5.7 | 11.3 | 6.8 | 11.3 | 4.1 |
+
+6. **Dispenser**: CHAFF FLARE once a programme, LOW at two left, OUT with the last one, nothing for an empty press. COUNTER needs a threat and a consent
+   the game does not have: not said. JAMMER likewise. LOCK: the F-16 alone, for a lock in a dogfight mode.
+7. **Voice**: made from a description, nobody's voice copied; every word by the same one. Median pitch about 200 Hz, falling; PULLUP two semitones
+   higher and quicker. Headset 300-5000 Hz (S3: the intercom passes up to about 5.6 kHz), no hiss. A machine that writes down speech understood each word.
+8. **Levels** (LUFS while it sounds, before the alerts' volume): voices −19, bursts −25, a radar's steady sound −28 and later −32. A voice takes the tones
+   down 6 dB, engine and wind 4 dB; it silences only the horn and the low-speed tone.
+
+Sources: [HAF F-16C Dash-1](https://info.publicintelligence.net/HAF-F16.pdf), MLU pilot's guides [M1](https://falcon.blu3wolf.com/Docs/MLU_M1.pdf) and
+[M3](https://falcon.blu3wolf.com/Docs/MLU_M3.pdf), [AD-A145469](https://archive.org/details/DTIC_ADA145469),
+[AFMAN 11-2F-16V3](https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2f-16v3/afman11-2f-16v3.pdf),
+[AFMAN 11-2F-35AV3](https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2f-35av3/afman11-2f-35av3.pdf),
+[AFMAN 11-2T-38V3](https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2t-38v3/afman11-2t-38v3.pdf),
+[F-35 warning tone](https://www.safety.af.mil/News/Article-Display/Article/1940959/keeping-cool-over-salt-lake/),
+[T.O. 1F-5E-1](https://pdfcoffee.com/northrop-f-5ef-flight-manual-pdf-free.html).

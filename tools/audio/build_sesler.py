@@ -327,7 +327,7 @@ def rows():
         sound('warning', '"WARNING WARNING … WARNING WARNING"', 'VMS', 'Dash-1: herhangi bir gösterge paneli uyarı ışığı yandıktan 1,5 s sonra; yerde (WOW) VMS çalışmaz.',
               'Uyarı ışıkları: TO/LDG CONFIG (10 000 ft altı, < 190 kt, > 250 fpm alçalma, takım kilitli değil), ENGINE (devir < %55), '
               'CANOPY (havada kanopi açık), ENG FIRE (uçuş modeli bildirirse) → 1,5 s sonra bir kez.', old(F, 'v_warning'), files(f'{F}/v_warning'),
-              'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_voices.py (gen_vms)', L_EL,
+              'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_cockpit_words.py', L_EL,
               'Eskiden stall\'da çalıyordu (gerçekte yok). Kelime bir kez kaydedilip aynen tekrarlanıyor (VMS gibi). Gerçek kayıt yok.', research='warning'),
         sound('caution', '"CAUTION CAUTION"', 'VMS', 'Uyarı paneli ışığı yandıktan 7 s sonra.', 'FWD/AFT FUEL LOW (≈ 650 lb) ışığından 7 s sonra bir kez.',
               old(F, 'v_caution'), files(f'{F}/v_caution'), 'üretilmiş ses (ElevenLabs, VMS sesi)', 'gen_voices.py', L_EL,
@@ -359,7 +359,7 @@ def rows():
               'AGARD AR-349: uyarılar kulaklığa da gelir; CNI\'da ses sentezi var. Kelime listesi yayımlanmamış.',
               'Takım yukarı + < 10 000 ft + < 200 kt + alçalma → ton + "LANDING GEAR" (4 s arayla); motor < %55 → ton + "LEFT/RIGHT ENGINE FAIL".',
               old(G, 'v_warning', 'v_gear'), files(f'{G}/v_gear', f'{G}/v_engfail_l', f'{G}/v_engfail_r'), 'üretilmiş ses (ElevenLabs, ayrı kadın sesi) + sentez ton',
-              'gen_voices.py (gen_icaws)', L_EL, 'F-16 VMS kopyası yerine ayrı set; kelimeler varsayım (ICAW adları), ses F-16\'dan farklı (Matilda).', research='warning'),
+              'gen_cockpit_words.py', L_EL, 'F-16 VMS kopyası yerine ayrı set; kelimeler varsayım (ICAW adları), ses F-16\'dan farklı (Matilda).', research='warning'),
         sound('pullup', '"PULL UP, PULL UP"', 'ICAWS', 'Doğrulanamadı (Auto-GCAS/LAWS ailesi varsayımı).', 'Arazi tahmini → sürekli.', old(G, 'v_pullup'),
               files(f'{G}/v_pullup'), 'üretilmiş ses (ElevenLabs)', 'gen_voices.py', L_EL, 'Varsayım (L).', research='pullup'),
         sound('altitude', '"ALTITUDE"', '—', 'LAWS pilot tarafından ayarlanır, varsayılan kapalı (2010 kaza raporu).', 'Kaldırıldı.', old(G, 'v_altitude'), [], '—', '—', ('—', None),

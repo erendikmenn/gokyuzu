@@ -335,7 +335,8 @@ export function createPlayer({ audio, category = 'fighter', phone = false }) {
       ear.x = ex; ear.y = ey; ear.z = ez; ear.seen = true;
       if (m) { ear.rx = m[0]; ear.ry = m[1]; ear.rz = m[2]; }
       own = q ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) : 0;
-      to(bus, 'h', bus.head.gain, vol.head * (1 - hush) * (inside ? 1 : 0.85), 0.1); to(bus, 'm', bus.mask.gain, inside && !talks ? vol.world * (1 - hush) * air.bed : 0, talks ? 0.03 : 0.15);
+      to(bus, 'h', bus.head.gain, vol.head * (1 - hush) * (inside ? 1 : 0.85) * (audio.speaking ? 0.5 : 1), 0.05);      // (a spoken warning: the tones 6 dB down)
+      to(bus, 'm', bus.mask.gain, inside && !talks ? vol.world * (1 - hush) * air.bed : 0, talks ? 0.03 : 0.15);
       // (somebody speaks: the rest makes room for him, and comes back when the exchange is over, not between two sentences)
       const bed = air.hold > 0 ? BED : 1; if (air.hold < 1e8) air.hold -= step;
       if (bed !== air.bed) { air.bed = bed; if (audio.hush) audio.hush.bed = bed; }

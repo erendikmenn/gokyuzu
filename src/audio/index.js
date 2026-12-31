@@ -30,10 +30,12 @@ import { isNetworkError, retryIn, withRetry } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
 import { createApronMix } from './apron.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed, voiceClass } from './alert-prefs.js';
+import { VOICES } from './voices/index.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
 
 const ASSET_BASE = new URL('../../assets/audio/', import.meta.url).href;
+const VOICE_BASE = new URL('./voices/', import.meta.url).href;      // the spoken warnings that come with the code (voices/index.js)
 const C_SOUND = 343;
 const MAX_DELAY = 12;          // s of propagation delay (≈4 km); farther sources are inaudible anyway
 const FT = 3.28084;
@@ -426,6 +428,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   async function loadBuffer(rel, job) {
+    if (VOICES[rel]) return fetchDecode(`${VOICE_BASE}${rel}.mp3?v=${VOICES[rel].h}`, job);
     const m = (await loadManifest())[rel];
     // The publish build writes a separate content hash for each format.
     const url = ext => ASSET_BASE + rel + '.' + ext + (m?.h?.[ext] ? `?v=${m.h[ext]}` : '');
@@ -612,7 +615,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function buildInstance(id, profile) {
     const I = {
       id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], ruleState: {}, co: {},
-      voice: null, queue: [], alertSeq: 0, effectSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
+      voice: null, room: 1, queue: [], alertSeq: 0, effectSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
       gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
@@ -1312,7 +1315,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       tone(rel, o = {}) {
         if (!alertPrefs.chimes || !hush.info || alertsHeld() || unavailable(rel)) return;
         playFile(I, rel, { bus: G.alert, gain: db(o.gainDb ?? 0), maxLate: 3 }); traceAdd('tone', o.tag || rel, { rel });
-        I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (manifest?.[rel]?.dur ?? 1.5));
+        I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (VOICES[rel]?.dur ?? manifest?.[rel]?.dur ?? 1.5));
       },
     };
     return io;
@@ -1721,12 +1724,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       }
     } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
+    // a fighter's headset: engine and wind make room for a voice, 4 dB, quickly there and slowly back
+    const room = I.voice && s.cockpit && I.profile.category === 'fighter' ? 0.63 : 1;
+    I.room += (room - I.room) * (1 - Math.exp(-dt / (room < I.room ? 0.06 : 0.35)));
     for (const L of I.layers) {
       const def = L.def;
       const e = L.ei >= 0 ? s.eng[L.ei] : s.eng[0];
       let g = 0;
       try { g = Math.max(0, num(def.gain(s, e))); } catch { g = 0; }
-      const gain = g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * (hush.layers[def.id] ?? 1);
+      const gain = g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * I.room * (hush.layers[def.id] ?? 1);
       // An active mechanism can pass background downloads, including on a phone.
       if (!L.src && gain > 0) {
         if (L.retryAt && performance.now() >= L.retryAt) {
@@ -1881,6 +1887,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     get analyser() { return G ? G.analyser : null; },
     trace,                                              // alert trace: { t, kind: voice|voice-|tone|loop+|loop-|apd|apd-, id, rel, why }
     /** true while any aural alert sounds (voice playing / queued, alert loop, A/P-disconnect alert, alert tone) */
+    get speaking() { return !!(ctx && inst?.voice && !userPaused); },
     get alertActive() {
       const I = inst;
       if (!I || !ctx || userPaused) return false;

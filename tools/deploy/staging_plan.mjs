@@ -10,7 +10,7 @@ const DAY = 'public, max-age=86400, stale-while-revalidate=2592000', INDEX = 'pu
 const TYPES = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm', json: 'application/json', html: 'text/html; charset=utf-8',
   css: 'text/css', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ico: 'image/x-icon',
   txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf', glb: 'model/gltf-binary',
-  m4a: 'audio/mp4', wav: 'audio/wav', bin: 'application/octet-stream',
+  m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', bin: 'application/octet-stream',
   ktx2: 'image/ktx2', gz: 'application/octet-stream' };   // (.bin.gz: the game unpacks it itself, no Content-Encoding)
 // build inputs beside the game's files (build_dist.mjs SKIP_DIRS, SKIP_UNDER)
 const INPUT = /^(assets|renders)\/(.+\/)?(_[^/]*|bake|build|render|cache|raw|src_img|before|fidelity|ref|candidates)\/|^assets\/(online|audio\/radio_(ist|sf)|aircraft\/(.+\/)?(tex|src)|\w+\/terrain\/h)\//;
