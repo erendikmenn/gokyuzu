@@ -44,8 +44,10 @@ const pebble=paint([[236,232,222],[222,212,190],[240,236,228],[206,196,176],[228
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
  * places   [lat, lon, metres, kind]: single monuments which are no house.
- *          'stone' has the civic wall and a flat roof, 'ruin' bare masonry
+ *          'stone' has the civic wall and a flat roof, 'brick' the wall
+ *          named by brick, 'ruin' bare masonry
  * age      the share of old buildings everywhere else
+ * brick    the wall of brick monuments
  * rear     the wall in the courtyards of the other old buildings
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
@@ -108,6 +110,7 @@ export const regions=[{
   houses:['france_old_plaster','france_thirties','france_old_plaster','france_brick'],
   commerce:['france_haussmann','france_haussmann','france_thirties','france_civic'],
   civic:['france_civic'],
+  brick:'france_brick',
   rear:'france_old_plaster',
   cores:[[48.865,2.335,4.6],[48.803,2.128,1.4],[50.6372,3.0634,1.5],[48.5819,7.7508,1.5],[49.4414,1.0935,1.4],[49.2554,4.0325,1.4],
     [47.2158,-1.5556,1.6],[48.1115,-1.68,1.3],[47.3222,5.0415,1.3],[47.3946,.6848,1.3],[47.902,1.906,1.2],[48.6925,6.1836,1.4]],
@@ -141,14 +144,15 @@ export const regions=[{
   houses:['uk_semi','uk_semi','uk_victorian','uk_semi'],
   commerce:['uk_portland','uk_victorian','uk_stucco','uk_georgian'],
   civic:['uk_portland'],
+  brick:'uk_victorian',
   rear:'uk_georgian',
   // Unmeasured blocks are raised inside a core. London's terraces are
   // lower than that from some 4 km on.
   cores:[[51.513,-.133,2.8],[55.9505,-3.1935,1.7],[55.861,-4.257,1.4],[51.3829,-2.3601,1.3],[53.4794,-2.2446,1.1],[53.4048,-2.9816,1.2],
     [52.4797,-1.9026,1],[51.4551,-2.5966,1.1],[54.9714,-1.6132,1],[53.9593,-1.0815,.9],[51.752,-1.2577,.9],[54.5968,-5.9301,1]],
-  places:[[51.4993,-.1273,60,'stone'],[51.4962,-.1395,14,'stone'],[51.5081,-.0761,80,'stone'],   // Westminster Abbey, the cathedral's tower, the Tower
+  places:[[51.4993,-.1273,60,'stone'],[51.496,-.1397,40,'brick'],[51.5081,-.0761,80,'stone'],   // Westminster Abbey and Cathedral, the Tower
     [51.4963,-.1764,45,'stone'],[51.4966,-.1719,50,'stone'],[51.5135,-.1133,86,'stone'],         // the museums of South Kensington, Law Courts
-    [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'stone'],                                     // Southwark Cathedral, Albert Hall
+    [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'brick'],                                     // Southwark Cathedral, Albert Hall
     [51.5025,-.1288,95,'stone'],[51.5042,-.1247,85,'stone'],[51.514,-.0885,58,'stone'],          // Whitehall, the Bank of England
     [51.511,-.1171,66,'stone'],[51.5089,-.1283,60,'stone'],[51.5193,-.1268,84,'stone']],          // Somerset House, National Gallery, British Museum
   age:.3,
@@ -165,6 +169,7 @@ for(const r of regions) {
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   r.rear=r.named[r.rear];
+  r.brick=r.named[r.brick];
   [r.ground,r.roof]=r.cells.slice(6);
   r.boxes=r.lands.map(ring=>[0,1].map(i=>ring.map(p=>p[i])).map(a=>[Math.min(...a),Math.max(...a)]));
 }
@@ -203,7 +208,7 @@ function oldShare(r,lat,lon) {
   return share;
 }
 
-/** 'stone' or 'ruin' for a monument cx, cz metres east and south of the
+/** 'stone', 'brick' or 'ruin' for a monument cx, cz metres east and south of the
  * centre of a cell. A church among ruins is none of them. */
 function placeAt(r,lat,lon,{cx=0,cz=0,height}) {
   if(!r?.places.length)return;
@@ -232,7 +237,8 @@ export function regionalHeight({area,height,base,seed,zone,cx,cz},lat,lon) {
 /** A monument, or a wide low block of an old town, which is no factory. */
 export function regionalPlace(r,plan,lat,lon) {
   const kind=placeAt(r,lat,lon,plan);
-  return kind==='stone'?{wall:r.civic[0],roof:'roof_membrane'}:kind==='ruin'?{wall:'blank_brick',roof:'roof_gravel'}:null;
+  return kind==='stone'?{wall:r.civic[0],roof:'roof_membrane'}:
+    kind==='brick'?{wall:r.brick||'blank_brick',roof:'roof_membrane'}:kind==='ruin'?{wall:'blank_brick',roof:'roof_gravel'}:null;
 }
 export const noFactory=core;
 

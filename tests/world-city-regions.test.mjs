@@ -120,7 +120,7 @@ for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'fra
     assert.ok(new Set([...middle,...suburb,...semis].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
   for(const s of middle.slice(0,300))assert.ok(s.wall.height>5&&!s.tower);
 }
-for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_portland']]) {
+for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
 }
