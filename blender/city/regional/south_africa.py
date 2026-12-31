@@ -21,27 +21,20 @@ def paint(name='white', value=(240, 238, 230), **kw):
 
 def bokaap():
     """Cape Town, 1780-1870: one or two floors behind a straight parapet, thick bright plaster, tall sashes with small
-    panes, teak shutters, a moulded cornice."""
+    panes, green shutters, a moulded cornice. No door: the cell repeats up the wall."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, trim = photo.plaster('wall', (240, 236, 226), dirt=0.12), paint('trim', (243, 241, 234), tint=0.1)
-    white, green, teak = paint(), m_plain('green', (44, 70, 56), rough=0.5, noise=0.06), m_plain('teak', (110, 66, 40), rough=0.5, noise=0.12)
+    white, green = paint(), m_plain('green', (44, 70, 56), rough=0.5, noise=0.06)
     gl = glass(241)
 
     def b(ox, oz):
         rnd = random.Random(241)
         for f in range(2):
             z = oz + f * fh
-            holes = [(ox + 0.6, ox + 1.65, z + 0.65, z + 2.35), (ox + 2.5, ox + 3.5, z + (0.08 if f == 0 else 0.65), z + 2.45), (ox + 4.55, ox + 5.6, z + 0.65, z + 2.35), (ox + 6.4, ox + 7.45, z + 0.65, z + 2.35)]
+            holes = [(ox + 0.6, ox + 1.65, z + 0.65, z + 2.35), (ox + 2.5, ox + 3.5, z + 0.65, z + 2.45), (ox + 4.55, ox + 5.6, z + 0.65, z + 2.35), (ox + 6.4, ox + 7.45, z + 0.65, z + 2.35)]
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 reveal(*h, 0.2, wall)
-                if i == 1 and f == 0:
-                    quad((h[0], 0.18, h[2]), (h[1], 0.18, h[2]), (h[1], 0.18, h[3] - 0.45), (h[0], 0.18, h[3] - 0.45), teak)
-                    window(h[0], h[1], h[3] - 0.42, h[3], pick(gl, rnd), white, depth=0.18, mullions=(4, 1), fw=0.045)
-                    for k in range(2):
-                        for q in (0.15, 1.0):
-                            box(h[0] + 0.1 + k * 0.42, h[0] + 0.44 + k * 0.42, 0.15, 0.18, h[2] + q, h[2] + q + 0.7, teak)
-                    continue
                 sash(*h, pick(gl, rnd), white, depth=0.2, panes=(3, 3))
                 box(h[0] - 0.07, h[1] + 0.07, -0.08, 0.0, h[2] - 0.09, h[2], trim)
                 if (i + f) % 3 != 1:
@@ -51,8 +44,7 @@ def bokaap():
         for lo, hi, out in ((0.5, 0.4, 0.09), (0.4, 0.3, 0.17), (0.3, 0.2, 0.24)):
             box(ox, ox + W, -out, 0.0, oz + H - lo, oz + H - hi, trim)
         box(ox + 4.05, ox + 4.17, -0.06, 0.0, oz, oz + H - 0.5, trim)
-        for a, c in ((0.0, 2.5), (3.5, W)):   # the door cuts the plinth
-            box(ox + a, ox + c, -0.03, 0.0, oz, oz + 0.36, trim)
+        box(ox, ox + W, -0.03, 0.0, oz, oz + 0.36, trim)
     periodic(b)
 
 
@@ -171,32 +163,24 @@ def streamline():
 
 def suburb():
     """The house of every suburb from Bellville to Harare: plaster over a brick plinth, wide windows behind burglar
-    bars, a stoep on square pillars, a garage door."""
+    bars, a stoep on square pillars. No door: the cell repeats up the wall."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, base = photo.plaster('wall', (236, 228, 208), dirt=0.16), m_brick('base', (170, 112, 88), mortar=(0.56, 0.5, 0.44), tint=0.1, brick=(0.222, 0.075), var=0.25)
-    white, metal, wood = paint(), paint('metal', (226, 224, 216)), m_plain('wood', (124, 76, 48), rough=0.55, noise=0.14)
+    white, metal = paint(), paint('metal', (226, 224, 216))
     gl = glass(245)
 
     def b(ox, oz):
         rnd = random.Random(245)
         for f in range(2):
             z = oz + f * fh
-            last = (ox + 4.9, ox + 7.4, z + 0.04, z + 2.15) if f == 0 else (ox + 5.3, ox + 7.0, z + 0.9, z + 2.1)
-            holes = [(ox + 0.6, ox + 2.2, z + 0.9, z + 2.1), (ox + 2.75, ox + 3.6, z + (0.05 if f == 0 else 0.9), z + 2.1), last]
+            holes = [(ox + 0.6, ox + 2.2, z + 0.9, z + 2.1), (ox + 2.75, ox + 3.6, z + 0.9, z + 2.1), (ox + 5.3, ox + 7.0, z + 0.9, z + 2.1)]
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 reveal(*h, 0.16, white)
-                if f == 0 and i:
-                    quad((h[0], 0.14, h[2]), (h[1], 0.14, h[2]), (h[1], 0.14, h[3]), (h[0], 0.14, h[3]), wood if i == 1 else white)
-                    for k in range(1, 5 if i == 2 else 4):
-                        q = h[2] + k * (h[3] - h[2]) / (5 if i == 2 else 4)
-                        box(h[0], h[1], 0.115, 0.138, q - 0.018, q + 0.018, wood if i == 1 else metal)
-                    continue
                 window(*h, pick(gl, rnd), white, depth=0.15, mullions=(1 if i == 1 else 3, 1), transom=0.74, fw=0.05)
                 grille(*h, 0.03, metal, step=0.2, bars=3)
                 box(h[0] - 0.08, h[1] + 0.08, -0.09, 0.0, h[2] - 0.09, h[2], base)
-        for a, c in ((0.0, 2.72), (3.63, 4.87), (7.43, W)):   # the plinth, cut by the door and the garage
-            box(ox + a, ox + c, -0.04, 0.0, oz, oz + 0.56, base)
+        box(ox, ox + W, -0.04, 0.0, oz, oz + 0.56, base)
         for x in (ox + 0.25, ox + 3.62):
             box(x, x + 0.34, -1.05, -0.71, oz, oz + 0.8, base)
             box(x + 0.06, x + 0.28, -0.99, -0.77, oz + 0.8, oz + fh - 0.16, white)

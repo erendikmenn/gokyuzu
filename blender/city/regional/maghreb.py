@@ -55,7 +55,7 @@ def front():
 
 def medina():
     """The old towns from Rabat to Tripoli: thick white limewash that rounds every edge, few and small openings with
-    bellied blue grilles, studded shutters in a stone arch, a jettied room on struts."""
+    bellied blue grilles, a horseshoe window in a stone arch, a jettied room on struts."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, stone = photo.plaster('wall', (240, 237, 228), dirt=0.22), m_plain('stone', (206, 184, 146), rough=0.9, noise=0.14, tint=0.1)
     blue, dark, metal = m_plain('blue', (44, 104, 150), rough=0.6, noise=0.12), m_plain('dark', (46, 38, 34), rough=0.9), iron((48, 96, 138))
@@ -77,14 +77,10 @@ def medina():
                     c = (h[0] + h[1]) / 2
                     horseshoe(c, 0.62, h[2], h[3] - 0.8, 0.8, wall, 0.2)
                     horseshoe_ring(c, h[3] - 0.8, 0.8, stone, w=0.2, other=dark)
-                    for a in (h[0] - 0.2, h[1]):
+                    for a in (c - 0.82, c + 0.62):
                         box(a, a + 0.2, -0.04, 0.0, h[2], h[3] - 1.2, stone)
-                    quad((h[0], 0.2, h[2]), (h[1], 0.2, h[2]), (h[1], 0.2, h[3]), (h[0], 0.2, h[3]), blue)
-                    for k in range(6):
-                        for j in range(7):
-                            x, q = h[0] + 0.24 + k * 0.224, h[2] + 0.18 + j * 0.23
-                            box(x - 0.022, x + 0.022, 0.175, 0.2, q - 0.022, q + 0.022, dark)
-                    box(c - 0.012, c + 0.012, 0.17, 0.198, h[2], h[3], dark)
+                    window(*h, pick(gl, rnd), blue, depth=0.24, mullions=(4, 4), fw=0.07)
+                    grille(c - 0.62, c + 0.62, h[2], h[2] + 0.75, 0.06, metal, step=0.12, bars=2)
                     box(h[0] - 0.2, h[1] + 0.2, -0.09, 0.0, h[2] - 0.12, h[2], stone)
                     continue
                 reveal(*h, 0.32, wall)
@@ -267,6 +263,7 @@ def moorish():
                 horseshoe(m, 0.36, p[2], p[3] - 0.45, 0.45, wall, 0.3)
                 horseshoe_ring(m, p[3] - 0.45, 0.45, white, w=0.13, out=0.05, steps=9, other=red)
                 window(*p, pick(gl, rnd), wood, depth=0.32, mullions=(2, 4), fw=0.05)
+            box(c - 0.03, c + 0.03, 0.0, 0.1, oz + 5.1, oz + 7.0, wall)
             box(c - 0.085, c + 0.085, -0.1, 0.0, oz + 5.0, oz + 6.5, white)
             box(c - 1.3, c + 1.3, -0.13, 0.0, oz + 4.86, oz + 5.0, stone)
             for k in range(8):

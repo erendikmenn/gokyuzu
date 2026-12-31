@@ -1199,7 +1199,7 @@ export const regions=[{
   // seafront flats, Hillbrow, the centre of Johannesburg, Maputo.
   quarters:[[-33.9205,18.4153,340,['south_africa_bokaap'],[4,7.5]],
     ...[[-33.9255,18.4165,430],[-34.193,18.433,700]].map(at=>[...at,['south_africa_lace','south_africa_lace','south_africa_streamline','south_africa_sandstone'],[7,11]]),
-    [-33.937,18.468,1500,['south_africa_lace','south_africa_bokaap','south_africa_suburb','south_africa_bokaap'],[4,7.5]],
+    [-33.937,18.468,1500,['south_africa_lace','south_africa_bokaap'],[4,7.5]],
     [-33.937,18.86,1100,['south_africa_bokaap','south_africa_lace','south_africa_bokaap'],[4.5,7.5]],
     ...[[-33.914,18.388,1100],[-26.189,28.05,1100],[-29.852,31.036,1000],[-25.755,28.21,900]].map(at=>[...at,['south_africa_facebrick','south_africa_streamline','south_africa_facebrick'],[12,32]]),
     ...[[-26.2045,28.043,900],[-33.922,18.4225,600],[-25.967,32.577,2300]].map(at=>[...at,['south_africa_streamline','south_africa_sandstone','south_africa_streamline','south_africa_facebrick','south_africa_streamline'],[9,27]])],

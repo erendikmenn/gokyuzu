@@ -166,7 +166,7 @@ def shades():
 
 def bungalow():
     """Karen, Kololo, Oyster Bay, Kigali's hills: stone to the sill and pale render above, steel casements with bars, a
-    verandah, a chimney breast."""
+    verandah, a chimney breast. No door: the cell repeats up the wall."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, base = photo.plaster('wall', (236, 226, 202), dirt=0.2), m_stone('base', (166, 158, 144), tint=0.1, block=(0.45, 0.225), rough=0.95, var=0.22, joint=0.014)
     white, metal, wood = m_plain('white', (238, 235, 226), rough=0.7, noise=0.06), iron((72, 68, 62)), m_plain('wood', (112, 70, 46), rough=0.65, noise=0.12)
@@ -176,22 +176,14 @@ def bungalow():
         rnd = random.Random(235)
         for f in range(2):
             z = oz + f * fh
-            holes = [(ox + 0.65, ox + 2.25, z + 0.95, z + 2.15), (ox + 2.75, ox + 3.6, z + (0.05 if f == 0 else 0.95), z + 2.15), (ox + 5.6, ox + 7.3, z + 0.95, z + 2.15)]
+            holes = [(ox + 0.65, ox + 2.25, z + 0.95, z + 2.15), (ox + 2.75, ox + 3.6, z + 0.95, z + 2.15), (ox + 5.6, ox + 7.3, z + 0.95, z + 2.15)]
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 reveal(*h, 0.16, white)
-                if i == 1 and f == 0:
-                    quad((h[0], 0.14, h[2]), (h[1], 0.14, h[2]), (h[1], 0.14, h[3]), (h[0], 0.14, h[3]), wood)
-                    for k in range(3):
-                        box(h[0] + 0.12, h[1] - 0.12, 0.11, 0.14, h[2] + 0.18 + k * 0.62, h[2] + 0.64 + k * 0.62, wood)
-                    continue
                 window(*h, pick(gl, rnd), white, depth=0.15, mullions=(1 if i == 1 else 3, 2), fw=0.04)
                 grille(*h, 0.03, metal, step=0.19, bars=2)
                 box(h[0] - 0.08, h[1] + 0.08, -0.1, 0.0, h[2] - 0.09, h[2], white)
-            box(ox, ox + 2.72, -0.05, 0.0, z, z + 0.84, base)
-            box(ox + 3.63, ox + W, -0.05, 0.0, z, z + 0.84, base)
-            if f:
-                box(ox + 2.72, ox + 3.63, -0.05, 0.0, z, z + 0.84, base)
+            box(ox, ox + W, -0.05, 0.0, z, z + 0.84, base)
         box(ox + 4.35, ox + 5.15, -0.32, 0.0, oz, oz + H - 0.02, base)
         for x in (ox + 0.3, ox + 3.68):
             box(x, x + 0.16, -1.0, -0.84, oz, oz + fh - 0.16, white)
