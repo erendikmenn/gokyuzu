@@ -55,7 +55,7 @@ AD-A145469: F-16 weapon tone 400-2000 Hz, F-4D AIM-9 400-1200 Hz, F-15 "buzzy gr
 | F-4D | words | CANOPY ×2, ALTITUDE ×2; AoA tones | AD-A145469 |
 | F-4E | no sound for forgotten wheels; AoA tones | | AD-A145469, p. 55 |
 | F-5E | horn for the wheels | lever up, below 9,500 ft and 210 kt, a throttle below about 96 % rpm, whatever the sink rate; no low-speed tone | T.O. 1F-5E-1 |
-| F-35 | PULL-UP ×2 · a tone for low speed · a tone for failures | | AFMAN 11-2F-35AV3; USAF safety centre 2019 |
+| F-35 | PULL-UP ×2 · a tone for low speed · a tone for failures | | PULL-UP: AFMAN 11-2F-35AV3 (2022), 3.14.3.1; low speed: AFI 11-2F-35AV3 (2012), 3.13.2; failures: USAF safety centre 2019 |
 | F-22, KAAN, F-4E 2020, NF-5 2000 | words not published | other aircraft's words stand in | |
 
 Order (T.O.): PULLUP, ALTITUDE, WARNING, JAMMER, COUNTER, CHAFF FLARE, LOW, OUT, LOCK, CAUTION, BINGO, DATA, IFF. No voice with weight on wheels.
@@ -77,7 +77,9 @@ Four independent reviewers (tones, real aircraft, code, mix) agreed on this.
 4. **A message is over when it was heard**, not when it was asked for. It used to be lost behind a longer one, when cut by a more urgent one, during a
    pause, or while its file was still coming. Now it waits as long as its cause lasts, and goes when the cause goes (`once()` in `alertlogic.js`).
 5. **BINGO** once each time the fuel falls below: what one arrives with + the way to the nearest runway (60 nm at least) × fuel per mile. Not repeated;
-   again after refuelling, not after a bounce. Never with unlimited fuel. The 60 nm are assumed.
+   again after refuelling, not after a bounce. Never with unlimited fuel. The 60 nm are assumed. To arrive with: F-4
+   [AFI 11-2F/QF-4V3](https://www.simpits.org/fileproc/dload.php?file=F-4.pdf), 3.21.1; F-22 AFMAN 11-2F-22AV3 (2018), 3.19.3
+   ([copy](https://pdfcoffee.com/lockheed-martin-f-22a-raptor-manual-pdf-free.html)); F-35 AFMAN 11-2F-35AV3 (2022), 3.17.1.
 
    | | F-16 | F-4 | F-35 | F-22, KAAN | NF-5 |
    |---|---|---|---|---|---|
@@ -91,10 +93,13 @@ Four independent reviewers (tones, real aircraft, code, mix) agreed on this.
 8. **Levels** (LUFS while it sounds, before the alerts' volume): voices −19, bursts −25, a radar's steady sound −28 and later −32. A voice takes the tones
    down 6 dB, engine and wind 4 dB; it silences only the horn and the low-speed tone.
 
+Assumed for the F-35, taken from the F-16: the gear horn and its limits (190 kt, 10,000 ft, 250 ft/min), the pitch and limits of the low-speed tone, and
+the words ALTITUDE and BINGO. Published is only that a low-speed tone, a warning tone and PULL-UP exist.
+
 Sources: [HAF F-16C Dash-1](https://info.publicintelligence.net/HAF-F16.pdf), MLU pilot's guides [M1](https://falcon.blu3wolf.com/Docs/MLU_M1.pdf) and
 [M3](https://falcon.blu3wolf.com/Docs/MLU_M3.pdf), [AD-A145469](https://archive.org/details/DTIC_ADA145469),
 [AFMAN 11-2F-16V3](https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2f-16v3/afman11-2f-16v3.pdf),
 [AFMAN 11-2F-35AV3](https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2f-35av3/afman11-2f-35av3.pdf),
 [AFMAN 11-2T-38V3](https://static.e-publishing.af.mil/production/1/af_a3/publication/afman11-2t-38v3/afman11-2t-38v3.pdf),
-[F-35 warning tone](https://www.safety.af.mil/News/Article-Display/Article/1940959/keeping-cool-over-salt-lake/),
+[AFI 11-2F-35AV3, 2012](https://www.bits.de/NRANEU/others/END-Archive/afi11-2f-35av3%2812%29.pdf), [F-35 warning tone](https://www.safety.af.mil/News/Article-Display/Article/1940959/keeping-cool-over-salt-lake/),
 [T.O. 1F-5E-1](https://pdfcoffee.com/northrop-f-5ef-flight-manual-pdf-free.html).

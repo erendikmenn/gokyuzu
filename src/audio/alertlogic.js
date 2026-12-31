@@ -7,7 +7,8 @@
 //   s  derived state (src/audio/index.js deriveState): ft (radio altitude), kt, fpm, altFt, roll, pitch, aoa, gear,
 //      gearHandle, flapsIndex, landIdx, thr, rev, onGround, apOn, apMode, apAlt, fcuValid, athr, fuelKg, eng[], ...
 //   io { now, say(tag, rel, prio, {gainDb, maxAge, system}), speaking(tag|null), speakingSystem(name), endedAt(tag),
-//        stop(tag), loop(id, on, why?), tone(rel, {gainDb, tag}) → true when it was taken }
+//        stop(tag), loop(id, on, why?), tone(rel, {gainDb, tag, again}) → true when it was taken (again: the caller
+//        asks until it was, so it is not taken before its file is there) }
 //      (speaking: said now, or waiting with its file at hand; one whose file is still on the way does not count)
 //   f  the flight model (read-only)
 // Priorities share one voice channel (higher interrupts lower): EGPWS 50-100, FWC 55-110, VMS 40-100.
@@ -487,12 +488,13 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
   let S;
   const reset = () => { S = { since: {}, rang: {}, sink: false, altArmed: false, alt: false, offT: null, field: 0, top: 0, back: false, bingo: false, fuel: Infinity, hornT: null, flares: null, programT: -99, salvoT: -99, lowT: -99, outT: -99 }; pullRep.reset(); for (const k in says) says[k].reset(); };
   reset();
-  /** A light that has been on for `sec`: its word, or its tone once. */
-  function light(io, k, on, sec, tone) {
+  /** A light that has been on for `sec`: its word, or its tone once. Nothing is said on the ground, and nothing again after it: the light stayed on. */
+  function light(io, k, on, sec, tone, air = true) {
     if (!on) { S.since[k] = null; S.rang[k] = false; } else S.since[k] ??= io.now;
     const due = on && io.now - S.since[k] >= sec;
+    if (on && !air) return;
     if (!tone) says[k].update(io, due);
-    else if (due && !S.rang[k]) S.rang[k] = io.tone(tone, { tag: 'vms:' + k });      // (refused by a pause or a quiet scene: asked again)
+    else if (due && !S.rang[k]) S.rang[k] = io.tone(tone, { tag: 'vms:' + k, again: true });      // (refused by a pause or a quiet scene: asked again)
   }
   return {
     name: 'vms', files, loops, reset,
@@ -505,11 +507,11 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
       // glareshield warning lights → "WARNING WARNING" 1.5 s after a light comes on
       light(io, 'toldg', !!horn && wheels, 1.5, tones?.warning);                       // (the F-4: neither horn nor word)
       light(io, 'engine', air && s.n1min < 0.55, 1.5, tones?.warning);
-      light(io, 'canopy', air && s.canopy > 0.02, 1.5, tones?.warning);
-      light(io, 'fire', air && flag(s, 'fire'), 1.5, tones?.warning);                   // ENG FIRE
-      light(io, 'hyd', air && flag(s, 'hydraulic'), 1.5, tones?.warning);               // HYD/OIL PRESS (system A or B low)
+      light(io, 'canopy', s.canopy > 0.02, 1.5, tones?.warning, air);
+      light(io, 'fire', flag(s, 'fire'), 1.5, tones?.warning, air);                   // ENG FIRE
+      light(io, 'hyd', flag(s, 'hydraulic'), 1.5, tones?.warning, air);               // HYD/OIL PRESS (system A or B low)
       // caution lights → "CAUTION CAUTION" 7 s after (FWD/AFT FUEL LOW: reservoirs < 400 / 250 lb)
-      light(io, 'fuelLow', air && s.fuelKg > 0 && s.fuelKg < fuelLowKg, 7, tones?.caution);
+      light(io, 'fuelLow', s.fuelKg > 0 && s.fuelKg < fuelLowKg, 7, tones?.caution, air);
       // ALTITUDE: radar altitude below the CARA ALOW with the gear up; armed once above ALOW
       if (!s.gearHandle && s.gear <= 0.02) {
         if (s.ft > alowFt + 50) S.altArmed = true;
@@ -609,7 +611,7 @@ export function f22Icaws(dir, { fuelLowFrac = 0.12, recovery = 1134, burn = 11.3
       s.eng.forEach((e, i) => engine[i]?.update(io, air && e.n1 < 0.55));
       const home = bingoFuel(s, S, recovery, burn);
       if (air || !home) bingo.update(io, home);
-      const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag }); };
+      const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag, again: true }); };
       caution('fuelLow', s.fuelKg > 0 && s.fuelFrac < fuelLowFrac, 'icaw:fuel_low');
       // failures: engine fire / hydraulic low → ICAWS tone (the warning tone is not recorded: the caution tone stands in)
       caution('fire', flag(s, 'fire'), 'icaw:failure');

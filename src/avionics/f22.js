@@ -153,7 +153,7 @@ function f22Smfd(env) {
     text(g, String(tot), 370, 750, RC.green, 'right', font(30));
     text(g, '0', 370, 800, RC.green, 'right', font(30));
     text(g, '4000', 370, 870, RC.white, 'right', font(30));
-    text(g, '5500', 370, 920, RC.white, 'right', font(30));
+    text(g, '4500', 370, 920, RC.white, 'right', font(30));
     text(g, String(Math.round(st.ff / 10) * 10), 960, 740, RC.green, 'right', font(30));
     for (const [k, y] of [['A', 800], ['B', 850]]) { const low = S.hyd && S.hyd[k] === false; text(g, low ? '0' : '4000', 960, y, low ? RC.amber : RC.green, 'right', font(28)); }
     text(g, `${Math.round(40 + st.nh[0] * 0.1)}/${Math.round(40 + st.nh[1] * 0.1)}`, 960, 920, RC.green, 'right', font(28));

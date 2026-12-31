@@ -149,6 +149,12 @@ const tests = {
     s.a.setVolumes({ voice: 0 }); await s.run(4, burn); assert.equal(s.tones.length, 0); s.a.setVolumes({ voice: 1 }); await wait(10); await s.run(6, burn);
     assert.deepEqual(s.tones, ['vms:fire']);
   },
+  async 'a touch-and-go with a light still on: its warning is not given again'() {
+    for (const [id, got] of [['f35', (s) => s.tones.filter((x) => x === 'vms:hyd').length], ['f16', (s) => s.whole('vms:warning').length]]) {
+      const s = await up(id, { fuel: 4000, gear: 1, gearHandleDown: true, altitude: 100 * FT, ias: 160 * KT });
+      await s.run(40, (t, f) => { f.warnings = { hydraulic: true }; f.onGround = t > 8 && t < 18; }); assert.equal(got(s), 1, `${id} ${s.tones} ${s.ids()}`);
+    }
+  },
   async 'unlimited fuel: no BINGO, however far from home'() {
     const s = await up('f16', { fuel: 3200, position: { x: 480 * 1852, y: 2700, z: 0 }, _fuelUnlimited: true }); await s.run(8); assert.equal(s.said.length, 0, s.ids());
   },
