@@ -108,7 +108,7 @@ const TONES = {
       if (q >= 1) { q -= 1; p = 0.6 * r(); hz = 1500 + 130 * r(); f = 1 + 0.025 * r(); dep = 0.95 + 0.3 * r(); }
       low += (r() - low) * 0.09; const beat = Math.pow(Math.max(0, 1 - dep * Math.cos(TAU * q)), 1.5);
       g += ((0.75 + 0.45 * r()) - g) * 22 / rate;
-      x[i] = g * (beat * Math.sin(p + 1.3 * Math.sin(TAU * q)) + 1.5 * low * beat + 0.04 * h[i]);
+      x[i] = g * (beat * Math.sin(p - 1.3 * Math.sin(TAU * q)) + 1.5 * low * beat + 0.04 * h[i]);
     }
     return level(closed(x, n));
   } },
