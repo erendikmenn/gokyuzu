@@ -39,4 +39,3 @@ export const CARRIERS = [
 ];
 
 /** One store or carrier by its id, or null. */
-export const storeById = (id) => STORES.find((s) => s.id === id) || CARRIERS.find((c) => c.id === id) || null;
