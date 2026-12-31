@@ -1,0 +1,4 @@
+[
+ {"id": "chicago", "from": "KORD", "start": [41.88, -87.47], "lat": 41.88, "lon": -87.63, "hdg": 270},
+ {"id": "shenzhen", "from": "ZGSZ", "start": [22.46, 113.97], "lat": 22.54, "lon": 114.055, "hdg": 45}
+]
