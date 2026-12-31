@@ -1036,7 +1036,7 @@ export const regions=[{
   // The temples and mastabas of Giza, the Step Pyramid, the temples of Luxor,
   // Karnak and Hatshepsut, bare stone.
   places:[[30.0478,31.2336,45,'stone'],[30.0322,31.2563,15,'stone'],[30.0328,31.2571,15,'stone'],[30.0457,31.2627,15,'stone'],[30.0287,31.2496,30,'stone'],[30.0545,31.2638,20,'stone'],[30.0426,31.224,45,'stone'],[30.02934,31.25911,20,'low'],[29.9765,31.1315,620,'castle'],[29.9752,31.1382,75,'castle'],
-    [29.8712,31.2166,20,'arch'],[29.8706,31.217,430,'castle'],[29.7902,31.21049,20,'castle'],[25.7168,32.6556,75,'castle'],[25.6997,32.6391,90,'castle'],[25.7188,32.6573,190,'castle'],[25.7382,32.6065,120,'castle']],
+    [29.8712,31.2166,20,'arch'],[29.8706,31.217,430,'castle'],[29.7902,31.21049,20,'castle'],[25.7168,32.6556,75,'castle'],[25.6997,32.6391,90,'castle'],[25.7188,32.6573,190,'castle'],[25.7382,32.6065,120,'castle'],[25.73703,32.6077,110,'castle']],
   // The tower of the state television on the Corniche.
   palaces:[[30.05546,31.2299,15,120]],
   age:.12,
