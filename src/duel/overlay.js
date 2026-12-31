@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { injectCSS } from '../ui/styles.js';
 import { LIMIT, GOAL, DEG, AIRFRAMES, RANGE, RECOVERY, EXTRA, SHIELD_REST } from './rules.js';
 import { DUEL_CSS } from './style.js';
-import { $t } from '../i18n/index.js';
+import { $t, DECIMAL } from '../i18n/index.js';
 
 const stamp=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 const set=(element,value)=>{if (element.textContent!==value) element.textContent=value;};
@@ -169,7 +169,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
     const underStrip=deck && Math.abs(mx-w*.5)<222 && my<Math.min(h*.19,90)+50;
     const onScreen=!behind && !underStrip && mx>34 && mx<w-34 && my>(touch?66:56) && my<h-40;
     hide(marker,!onScreen);hide(edge,onScreen);
-    const dist=s.distance>999?(s.distance/1000).toFixed(1).replace('.',',')+' km':Math.round(s.distance)+' m';
+    const dist=s.distance>999?(s.distance/1000).toFixed(1).replace('.',DECIMAL)+' km':Math.round(s.distance)+' m';
     if(onScreen){
       marker.style.transform=cap(mx,my);
       const upper=touch?(h<570?145:186):171;
