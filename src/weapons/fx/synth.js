@@ -53,11 +53,11 @@ const MADE = {
   },
   far(rate) {
     const n = Math.round(rate * 5), roar = noise(n, rate, 31, 30, 240), rumble = noise(n, rate, 32, 14, 70), x = new Float32Array(n), r = seeded(33);
-    const back = Array.from({ length: 9 }, (_, i) => ({ at: 0.25 + i * 0.36 + r() * 0.3, a: 0.5 * Math.exp(-i * 0.33) * (0.6 + 0.7 * r()), w: 0.12 + 0.05 * i }));
+    const back = Array.from({ length: 9 }, (_, i) => ({ at: 0.25 + i * 0.36 + r() * 0.3, a: 0.2 * Math.exp(-i * 0.62) * (0.6 + 0.7 * r()), w: 0.12 + 0.05 * i }));
     for (let i = 0; i < n; i++) {
       const t = i / rate; let e = t < 0.012 ? t / 0.012 : Math.exp(-(t - 0.012) / 0.13);
       for (const b of back) { const u = (t - b.at) / b.w; if (u > -3 && u < 6) e += b.a * (u < 0 ? Math.exp(-u * u) : Math.exp(-u * 0.6)); }
-      x[i] = Math.tanh((1.5 * Math.sin(TAU * 34 * t) * Math.exp(-t / 0.07) + roar[i] * e * 0.8 + rumble[i] * e * 0.9) * 0.8) * Math.min(1, (5 - t) / 0.8);
+      x[i] = Math.tanh((1.5 * Math.sin(TAU * 34 * t) * Math.exp(-t / 0.07) + roar[i] * e * 1.1 + rumble[i] * e * 1.1) * 0.8) * Math.min(1, (5 - t) / 0.8);
     }
     return x;
   },
@@ -66,7 +66,7 @@ const MADE = {
     const shots = 40, gap = rate / 100, n = Math.round(shots * gap), x = new Float32Array(n), hiss = noise(n, rate, 41, 500, 4200), low = noise(n, rate, 42, 70, 300), r = seeded(43);
     for (let s = 0; s < shots; s++) {
       const at = Math.round((s + (r() - 0.5) * 0.05) * gap), a = 0.8 + 0.4 * r(), T = 0.0011 * (0.9 + 0.2 * r()), len = Math.round(rate * 0.028);
-      for (let i = 0; i < len; i++) { const t = i / rate, k = (((at + i) % n) + n) % n; x[k] += a * (2.2 * (1 - t / T) * Math.exp(-t / T * 0.7) + hiss[k] * 0.55 * Math.exp(-t / 0.0035) + low[k] * 0.7 * Math.exp(-t / 0.008)); }
+      for (let i = 0; i < len; i++) { const t = i / rate, k = (((at + i) % n) + n) % n; x[k] += a * (2.2 * (1 - t / T) * Math.exp(-t / T * 0.7) + hiss[k] * 0.55 * Math.exp(-t / 0.0035) + low[k] * 1.2 * Math.exp(-t / 0.008) - 0.9 * Math.sin(TAU * 100 * t) * Math.exp(-t / 0.006)); }
     }
     for (let i = 0; i < n; i++) x[i] = Math.tanh(x[i] * 0.7); return x;
   },

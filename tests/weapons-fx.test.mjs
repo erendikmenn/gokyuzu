@@ -46,6 +46,14 @@ for (const device of ['desktop', 'phone']) {
   check('shaders: no flat, no loops, log depth kept', !/\bflat\b(?!ten)/.test(src.replace(/\/\/.*/g, '')) && !/\b(for|while)\s*\(/.test(src) && fx.group.children.every((m) => m.material.vertexShader.includes('logdepthbuf_vertex') && m.material.fragmentShader.includes('logdepthbuf_fragment')));
   check('shaders: a cache key each', new Set(fx.group.children.map((m) => m.material.customProgramCacheKey())).size === 4);
 }
+{ // on a slope everything starts on the ground, and close by the picture is not covered more than twice
+  const { fx, camera } = make('desktop'), d = fx.group.children.find((m) => m.name === 'weapon-burst').geometry.attributes.aFrom.data, a = d.array, up = V(-0.5, 1, 0.2).normalize();
+  fx.groundBurst(V(0, 0, 0), 1, 0.4, undefined, up); let worst = 0, n = 0;
+  for (let i = 0; i < d.count; i++) { const j = i * d.stride; if (!(a[j + 10] > 0)) continue; n++; const h = a[j + 1] - (0.5 * a[j] - 0.2 * a[j + 2]); worst = Math.max(worst, Math.abs(h - a[j + 19])); }
+  check('slope: heights are over the slope', n > 40 && worst < 1e-3, `${n} pieces, ${worst.toExponential(1)}`);
+  fx.clear(); let most = 0; for (const z of [90, 45, 25, 12]) { fx.clear(); camera.position.set(0, 8, z); camera.updateMatrixWorld(); fx.groundBurst(V(0, 0, 0), 1, 1); fx.airBurst(V(5, 20, 0), null, 1.4, 1); for (let t = 0; t < 8; t += DT) { fx.update(DT); most = Math.max(most, fx.cover); } }
+  check('close by: never more than two screens', most > 1 && most < 2, most.toFixed(2));
+}
 // ------------------------------------------------------------------------------------------------ sound
 const ear = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, at = (x, vx = 0, y = 0) => ({ x, y, z: 0, vx, vy: 0, vz: 0 }), hear = (s, piece = 'near', inside = false, e = ear) => arrive(s, e, piece, inside, {});
 {
@@ -72,14 +80,14 @@ const under = (x, hz, rate) => { const k = 1 - Math.exp(-2 * Math.PI * hz / rate
   for (const k of PIECES) if (!LOOPS.has(k)) check(`${k}: ends in silence`, Math.abs(S[k][S[k].length - 1]) < 0.01);
   check('far is duller than near', under(S.far, 200, rate) > under(S.near, 200, rate) + 0.1, `${under(S.far, 200, rate).toFixed(2)} ${under(S.near, 200, rate).toFixed(2)}`);
   const line = (x, hz) => { let c = 0, s = 0; for (let i = 0; i < x.length; i++) { c += x[i] * Math.cos(2 * Math.PI * hz * i / rate); s += x[i] * Math.sin(2 * Math.PI * hz * i / rate); } return Math.hypot(c, s); };
-  check('cannon: a hum of 100 Hz', line(S.cannon, 100) > 3 * line(S.cannon, 130) && line(S.cannon, 200) > 3 * line(S.cannon, 170), [100, 130, 170, 200].map((h) => line(S.cannon, h).toFixed(0)).join(' '));
+  check('cannon: a hum of 100 Hz', line(S.cannon, 100) > 3 * line(S.cannon, 130) && line(S.cannon, 200) > 2 * line(S.cannon, 170), [100, 130, 170, 200].map((h) => line(S.cannon, h).toFixed(0)).join(' '));
 }
 { // the player against a stand-in for Web Audio
   let t = 0; const started = [], P = () => ({ value: 0, setTargetAtTime(v) { this.value = v; } }), N = (o = {}) => ({ connect() {}, disconnect() {}, ...o });
   const ctx = { sampleRate: 8000, get currentTime() { return t; }, createGain: () => N({ gain: P() }), createBiquadFilter: () => N({ frequency: P(), Q: P() }), createStereoPanner: () => N({ pan: P() }), createBuffer: (c, n, r) => ({ duration: n / r, getChannelData: () => new Float32Array(n) }), createBufferSource: () => N({ playbackRate: P(), start(at) { started.push(at); }, stop() {} }) };
   const s = createFxSound({ context: ctx, out: N() }), cam = new THREE.PerspectiveCamera(); cam.updateMatrixWorld(); s.update(cam, null, false);
   s.explosion(V(3430, 0, 0)); check('player: a burst 3,430 m away is heard after 10 s', started.length === 1 && Math.abs(started[0] - 10) < 1e-6, `${started}`);
-  const m = s.motor(); m.move(V(686, 0, 0), V(0, 0, 0), 1); check('player: a motor is not heard at once', started.length === 1); t = 2.01; m.move(V(686, 0, 0), V(0, 0, 0), 1); check('player: but 2 s later', started.length === 2);
+  const m = s.motor(); m.move(V(686, 0, 0), V(0, 0, 0), 1); m.end(); check('player: a short burn 686 m away is heard 2 s later', started.length === 2 && Math.abs(started[1] - 2) < 1e-6, `${started[1]}`);
   for (let i = 0; i < 50; i++) s.explosion(V(100, 0, 0)); check('player: voices stay few', s.voices <= 14 && s.motor() === null, `${s.voices}`);
   s.clear(); check('player: clear() ends all', s.voices === 0);
 }

@@ -35,15 +35,15 @@ export function createFxSound({ context: ctx, out, phone = false }) {
   const ear = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, side = { x: 1, y: 0, z: 0 }, src = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, a = { heard: false, gain: 0, top: 0, late: 0, rate: 1, far: 0, x: 0, y: 0, z: 0 };
   let inside = false; const live = new Set();
 
-  /** source → low-pass → level → side */
+  /** source (→ how strong it was when it was made) → low-pass → level → side */
   function voice(piece) {
     if (live.size >= LIVE) return null;
-    const v = { piece, s: ctx.createBufferSource(), lp: ctx.createBiquadFilter(), g: ctx.createGain(), pan: ctx.createStereoPanner ? ctx.createStereoPanner() : null, on: false, p: { x: 0, y: 0, z: 0 }, once: !LOOPS.has(piece) };
+    const v = { piece, s: ctx.createBufferSource(), lp: ctx.createBiquadFilter(), g: ctx.createGain(), pan: ctx.createStereoPanner ? ctx.createStereoPanner() : null, on: false, p: { x: 0, y: 0, z: 0 }, once: !LOOPS.has(piece), l: null, level: -1 };
     v.s.buffer = bank[piece]; v.s.loop = !v.once; v.lp.type = 'lowpass'; v.lp.Q.value = 0.4; v.g.gain.value = 0;
-    v.s.connect(v.lp); v.lp.connect(v.g); if (v.pan) { v.g.connect(v.pan); v.pan.connect(bus); } else v.g.connect(bus);
+    if (v.once) v.s.connect(v.lp); else { v.l = ctx.createGain(); v.l.gain.value = 0; v.s.connect(v.l); v.l.connect(v.lp); } v.lp.connect(v.g); if (v.pan) { v.g.connect(v.pan); v.pan.connect(bus); } else v.g.connect(bus);
     v.s.onended = () => drop(v); live.add(v); return v;
   }
-  function drop(v) { if (!live.delete(v)) return; v.s.onended = null; try { v.s.stop(); } catch { /* never begun */ } v.s.disconnect(); v.lp.disconnect(); v.g.disconnect(); v.pan?.disconnect(); }
+  function drop(v) { if (!live.delete(v)) return; v.s.onended = null; try { v.s.stop(); } catch { /* never begun */ } v.s.disconnect(); v.l?.disconnect(); v.lp.disconnect(); v.g.disconnect(); v.pan?.disconnect(); }
   const place = (p, w) => { src.x = p.x; src.y = p.y; src.z = p.z; src.vx = w ? w.x : 0; src.vy = w ? w.y : 0; src.vz = w ? w.z : 0; };
   const pan = (v, t) => { if (v.pan) v.pan.pan.setTargetAtTime(clamp(a.x * side.x + a.y * side.y + a.z * side.z, -1, 1) * (inside ? 0.45 : 0.8), t, 0.05); };
 
@@ -53,15 +53,16 @@ export function createFxSound({ context: ctx, out, phone = false }) {
       move(p, w, level = 1) {
         if (over || !live.has(v)) return;
         place(p, w); arrive(src, ear, piece, inside, a); const t = ctx.currentTime;
-        // nothing before its sound is here; from then on the pitch and the place are those of what arrives now
-        if (!v.on) { if (!a.heard || a.gain * level < SILENT) return; if (v.due === undefined) v.due = t + a.late; if (t < v.due) return; v.on = true; v.s.playbackRate.value = a.rate; v.lp.frequency.value = a.top; v.s.start(t, Math.random() * v.s.buffer.duration); }
-        v.g.gain.setTargetAtTime(a.gain * level, t, 0.04); v.lp.frequency.setTargetAtTime(a.top, t, 0.06); v.s.playbackRate.setTargetAtTime(a.rate, t, 0.05); pan(v, t);
-        v.late = a.late;
+        // what it does now is heard once it has come here; pitch, side and distance are those of what arrives now
+        if (!v.on) { if (!a.heard || a.gain * level < SILENT) return; v.on = true; v.s.playbackRate.value = a.rate; v.lp.frequency.value = a.top; v.g.gain.value = a.gain; v.s.start(t + a.late, Math.random() * v.s.buffer.duration); }
+        if (a.heard && Math.abs(level - v.level) > 0.01) { v.level = level; v.l.gain.setTargetAtTime(level, t + a.late, 0.02); }
+        v.g.gain.setTargetAtTime(a.gain, t, 0.04); v.lp.frequency.setTargetAtTime(a.top, t, 0.06); v.s.playbackRate.setTargetAtTime(a.rate, t, 0.05); pan(v, t);
+        if (a.heard) v.late = a.late;
       },
       /** It stops where it is; here it is heard until the last of it has arrived. */
       end() {
         if (over) return; over = true; if (!v.on) { drop(v); return; }
-        const t = ctx.currentTime + (v.late || 0); v.g.gain.setTargetAtTime(0, t, 0.05); try { v.s.stop(t + 0.4); } catch { /* */ }
+        const t = ctx.currentTime + (v.late || 0); v.l.gain.setTargetAtTime(0, t, 0.05); try { v.s.stop(t + 0.4); } catch { /* */ }
       },
     };
   }
