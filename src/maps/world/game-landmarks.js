@@ -560,12 +560,16 @@ function elizabeth({box,beam,face,night,arch,tower,floodlight}) {
 // Dimensions in metres. Group several courses into a single ledge for flight
 // distances, then split the risers into uneven lengths of weathered masonry.
 function giza({box,face,beam,night},site) {
-  const tones=[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
+  // The core of the Red Pyramid is a limestone stained by iron.
+  const tones=site.id==='red-pyramid'?[0xcf9f76,0xd4a67c,0xc99870,0xd9ae86,0xcda077,0xd6a981]:[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
   function courses(x,z,base,width,original,h,rows,casement=false,bend) {
     // bend: height and half width where a bent pyramid changes its slope.
     const radius=y=>!bend?width*.5*(1-y/original):y<bend[0]?width*.5-(width*.5-bend[1])*y/bend[0]:bend[1]*(original-y)/(original-bend[0]);
     const finish=casement?h*.77:h;
-    box(x,base-17,z,width+4,17,width+4,0xbda078,width,width);
+    // The relief holds a worn hill in place of the pyramid, and falls away
+    // below its foot. The slope goes on down to the sand.
+    const foot=width+34*(width*.5-radius(1));
+    box(x,base-17,z,foot,17,foot,0xbda078,width,width);
     for(let j=0;j<rows;j++) {
       const a=j*finish/rows, b=(j+1)*finish/rows;
       const r=radius(a), t=radius(b), count=Math.max(2,Math.ceil(r/6));
@@ -592,15 +596,16 @@ function giza({box,face,beam,night},site) {
   }
   const {width,original,top,queens=[],bend}=site;
   courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre',bend);
-  for(const [x,z,w,h,base] of queens) courses(x,z,base,w,w*.64,h,9);
+  for(const [x,z,w,h,base,original=w*.64] of queens) courses(x,z,base,w,original,h,9);
   // Menkaure's north face has a conspicuous scar. Khufu's chevron entrance
-  // sits slightly east of its centre axis.
+  // sits slightly east of its centre axis, the plain one of the Red Pyramid
+  // 28 m up.
   if(site.id!=='khafre'&&!bend) {
-    const scar=site.id==='menkaure', x=scar?0:7, y=scar?23:15;
+    const scar=site.id==='menkaure', plain=site.id==='red-pyramid', x=scar?0:plain?4:7, y=scar?23:plain?28:15;
     const p=(u,v)=>[x+u,v,-width*.5*(1-v/original)-.64];
-    const top=scar?44:20;
-    face(0x71543b,p(-2,y),p(2,y),p(3.1,top),p(-2.4,top));
-    if(!scar) for(const side of sides) beam(p(5*side,18),p(0,22),.89,limestone);
+    const top=scar?44:plain?30.5:20;
+    face(0x71543b,p(plain?-1.2:-2,y),p(plain?1.2:2,y),p(plain?1.2:3.1,top),p(plain?-1.2:-2.4,top));
+    if(!scar&&!plain) for(const side of sides) beam(p(5*side,18),p(0,22),.89,limestone);
   }
   if(night) for(const x of sides) for(const z of sides) box(x*width*.5,1,z*width*.5,1,1,1,amber);
 }

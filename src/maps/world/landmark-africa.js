@@ -170,8 +170,8 @@ export function capeTownStadium(m) {
     if(detail)m.beam(o(i,0),o(i,1),.5,0xeef0ef);
   }
   // Three tiers of seats and the pitch, level above the slope of the common.
-  const turf=10.3;
-  const tiers=[[47,69,11.4,64,86,17,0x8f9ba5],[66,88,18.6,84,106,25.6,0xa9b1b6],[86,108,27.2,110,120.5,36.6,0x97a2ab]];
+  const turf=11.7;
+  const tiers=[[47,69,12.8,64,86,17,0x8f9ba5],[66,88,18.6,84,106,25.6,0xa9b1b6],[86,108,27.2,110,120.5,36.6,0x97a2ab]];
   let last;
   for(const [a,b,y,A,B,Y,c] of tiers) {
     for(let i=0;i<n;i++) {

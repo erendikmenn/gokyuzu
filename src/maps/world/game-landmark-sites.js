@@ -167,19 +167,21 @@ export const landmarkSites = [
     parts: [[-13.7,2.6,4.3,7.35],[13.7,2.3,4.3,7.1]], detailM: 1200 },
   { id: 'hidirlik', lon: 30.7036519, lat: 36.8812536, bearing: 222, bounds: [8.7,8.7], detailM: 1100 },
   // Packed OpenStreetMap footprints. Satellite pyramids use local east, south,
-  // width, surviving height and a plateau offset. See egymonuments.gov.eg
+  // width, surviving height, a plateau offset and the height to a whole tip.
+  // The relief has a hill where each pyramid stands: sinkM takes the foot from
+  // its top down to the ground around. See egymonuments.gov.eg
   // /monuments/the-great-pyramid/ and /monuments/pyramid-complex-of-khafre-khefren/
-  { id: 'khufu', lon: 31.134211, lat: 29.979170, bearing: 0, bounds: [117,117],
-    width:230.3, original:146.5, top:138.5, queens:[[193,34,46,26,-6],[193,92,47,26,-6],[192,144,46,25,-6]] },
-  { id: 'khafre', lon: 31.130734, lat: 29.975989, bearing: 0, bounds: [110,110],
+  { id: 'khufu', lon: 31.134211, lat: 29.979170, bearing: 0, bounds: [117,117], sinkM: 13,
+    width:230.3, original:146.5, top:138.5, queens:[[193,34,46,26,-10],[193,92,47,26,-11],[192,144,46,25,-12.5]] },
+  { id: 'khafre', lon: 31.130734, lat: 29.975989, bearing: 0, bounds: [110,110], sinkM: 10,
     width:215.3, original:143.5, top:136.4 },
-  { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55],
-    width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-4],[-43,98,32,15,-4],[-89,99,29,12,-4]] },
+  { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55], sinkM: 5,
+    width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-6.5],[-43,98,32,15,-6],[-89,99,29,12,-6]] },
   // Dahshur, 26 km south of Cairo: the two pyramids of Sneferu.
-  { id: 'red-pyramid', lon: 31.206244, lat: 29.808553, bearing: 0, bounds: [108,108],
+  { id: 'red-pyramid', lon: 31.206244, lat: 29.808553, bearing: 0, bounds: [108,108], sinkM: 38,
     width:220, original:105, top:104 },
-  { id: 'bent-pyramid', lon: 31.209468, lat: 29.790237, bearing: 0, bounds: [94,94],
-    width:189.4, original:105, top:104.4, bend:[47,60.9], queens:[[0,175.7,52,26,-3]] },
+  { id: 'bent-pyramid', lon: 31.209468, lat: 29.790237, bearing: 0, bounds: [94,94], sinkM: 12,
+    width:189.4, original:105, top:104.4, bend:[47,60.9], queens:[[0,175.7,52,25,-4.5,26]] },
   // Cairo. The tower turns about its lattice, the mosque about its great dome.
   { id: 'sphinx', lon: 31.1376, lat: 29.9753, bearing: 0, bounds: [39,11,2], detailM: 1700 },
   { id: 'cairo-tower', lon: 31.224313, lat: 30.04603, bearing: 0, bounds: [13,14], detailM: 2300 },

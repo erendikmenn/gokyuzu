@@ -13,7 +13,8 @@ const probe=(id,check)=>{
 };
 // id: height, width east-west, length north-south, in the site's own axes.
 const sizes={
-  'red-pyramid':[104,224,224],'bent-pyramid':[104.4,193.4,302.4],
+  // Above the hill of the relief, and with the slope below the foot.
+  'red-pyramid':[104-38,255.6,255.6],'bent-pyramid':[104.4-12,213.9,325.6],
   sphinx:[20.2,74.9,],'cairo-tower':[187,,],'muhammad-ali':[82,56.3,111.7],
   'hassan-ii':[210,268.6,],zaytuna:[43,74.7,78.4],'djamaa-el-djazair':[265,,],'maqam-echahid':[96,,],
   'necom-house':[160,42.3,],'national-theatre':[31,,],kicc:[105,138,100.3],'hillbrow-tower':[269,,],'ponte-city':[173,,],
@@ -33,7 +34,14 @@ probe('sphinx',m=>{
 });
 probe('bent-pyramid',m=>{
   // 54 degrees below the bend, 43 above it.
-  close(m.roof(77.5,0),24,3,'steep foot');close(m.roof(60,0),47,4,'bend');close(m.roof(30,0),76.6,3,'flat top');
+  close(m.roof(77.5,0),24-12,3,'steep foot');close(m.roof(60,0),47-12,4,'bend');close(m.roof(30,0),76.6-12,3,'flat top');
+  // Its satellite rises at 44.5 degrees from the ground at 17 m below.
+  close(m.roof(13,175.7),13-16.5,2.5,'satellite');
+});
+// Lowest ground at the foot of each pyramid, from the relief: no daylight below.
+for(const [id,edge,ground] of [['red-pyramid',110,-46.3],['bent-pyramid',94.7,-16.5],['khufu',115,-23.3],['khafre',107.5,-17.9],['menkaure',52.3,-10.8]])probe(id,m=>{
+  for(const [x,z] of [[edge+2,0],[-edge-2,0],[0,-edge-2]])assert.ok(m.roof(x,z)<ground+12,id+' slope below the foot');
+  assert.ok(m.points.filter(p=>Math.abs(p.x)>edge&&Math.abs(p.z)>edge&&p.z<edge+30&&p.y<ground-2).length>=4,id+' reaches the sand');
 });
 probe('cairo-tower',m=>{
   const wide=y=>Math.max(...m.points.filter(p=>Math.abs(p.y-y)<15).map(p=>Math.hypot(p.x,p.z)));
@@ -83,7 +91,7 @@ probe('kicc',m=>{
 });
 probe('ponte-city',m=>assert.ok(m.roof(0,0)<3,'open core'));
 probe('cape-town-stadium',m=>{
-  close(m.roof(0,0),10.5,.4,'pitch above the slope');
+  close(m.roof(0,0),11.9,.4,'pitch above the slope');
   const side=m.roof(112,0),end=m.roof(0,-123);
   assert.ok(side-end>7&&side<52,'the roof is a saddle: '+side+' '+end);
 });
