@@ -6,6 +6,11 @@ import { styleFor } from '../../../src/maps/world/city-styles.js';
 const resolution=1024;
 const maxCorners=18, maxBlocks=256;
 const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+function touching(a,b,c,d) {
+  if(Math.max(a.x,b.x)<Math.min(c.x,d.x)||Math.max(c.x,d.x)<Math.min(a.x,b.x)||
+     Math.max(a.y,b.y)<Math.min(c.y,d.y)||Math.max(c.y,d.y)<Math.min(a.y,b.y))return false;
+  return cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0;
+}
 function area(p) {
   let a=0;
   for(let i=0,j=p.length-1;i<p.length;j=i++)a+=p[j].x*p[i].y-p[j].y*p[i].x;
@@ -53,14 +58,16 @@ function simplify(ring,factor,tolerance) {
     if(p.length<=maxCorners&&min>tolerance*tolerance)break;
     p.splice(index,1);
   }
-  // Reject collapsed and self-crossing rings after simplification.
+  // Reject collapsed and self-crossing rings after simplification. Two edges
+  // on one line only touch when their extents do: both sides of a recess in
+  // a straight facade are on such a line.
   if(area(p)<3)return null;
   for(let i=0;i<p.length;i++) {
     const a=p[i],b=p[(i+1)%p.length];
     for(let j=i+2;j<p.length;j++) {
       if(!i&&j===p.length-1)continue;
       const c=p[j],d=p[(j+1)%p.length];
-      if(cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0)return null;
+      if(touching(a,b,c,d))return null;
     }
   }
   return p;

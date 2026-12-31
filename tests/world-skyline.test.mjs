@@ -24,6 +24,12 @@ assert.equal(blocks[1].height,83,'abutting towers remain independent');
 assert.equal(blocks[2].height,18,'same-height-band neighbours become one block weighted by roof area');
 assert.equal(blocks[2].members,2);
 assert.equal(blocks[3].members,1,'preserve the street gap');
+// Both sides of a recess lie on one line without touching. A real crossing
+// and an edge that runs back over another one are still refused.
+const ring=points=>skylineBlocks([{...plan(400,400,90,60,120,7),rings:[[...points,points[0]].map(([x,y])=>({x,y}))]}],1024,1024,48,2).length;
+assert.equal(ring([[400,400],[430,400],[430,420],[460,420],[460,400],[490,400],[490,460],[400,460]]),1);
+assert.equal(ring([[400,400],[490,460],[490,400],[400,440]]),0);
+assert.equal(ring([[400,400],[460,400],[460,430],[430,430],[430,400],[490,400],[490,460],[400,460]]),0);
 const t={x:1024,y:1024,key:'skyline52/1024-1024'},cell=packCell(8192,8192,blocks);
 const bytes=packPage(t.x,t.y,[packCell(8193,8195,blocks),cell]);
 const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length);
