@@ -13,7 +13,6 @@ const NAMES = { hava: $t('Hava-hava'), yerli: $t('Gökdoğan ve Bozdoğan'), ic:
 const nameOf = (p) => NAMES[p.id] ?? p.name;
 const KIND = { tank370: $t('370 galonluk yakıt tankı'), tank600: $t('600 galonluk yakıt tankı') };
 const storeName = (id) => KIND[id] ?? storeOf(id)?.name ?? id;
-const PROBLEM = { 'no room beside': $t('yanındaki yükle çarpışıyor') };
 
 export function loadoutName(aircraftId, text) {
   const p = presetOf(aircraftId, text);
@@ -96,13 +95,13 @@ export function openLoadout({ aircraft, spec, text }) {
   function paint() {
     const now = writeLoad(load), bad = checkLoad(id, load), over = overweight(spec, id, load);
     for (const [b, t] of buttons) b.setAttribute('aria-pressed', String(t === now));
-    for (const [k, { row, pick }] of picks) { pick.value = load[k] || ''; row.classList.toggle('bad', bad.some((p) => p.station === k || p.other === k)); }
+    for (const [k, { row, pick }] of picks) { pick.value = load[k] || ''; row.classList.toggle('bad', bad.some((p) => p.station === k)); }
     sum.textContent = '';
     el('span', null, sum, $t`Yük: ${kg(loadMass(id, load))}`);
     if (loadFuel(id, load)) el('span', null, sum, $t`Tanklardaki yakıt: ${kg(loadFuel(id, load))}`);
     el('span', null, sum, $t`Kalkış: ${kg(spec.mass.typical + loadMass(id, load) + loadFuel(id, load))} / ${kg(spec.mass.mtow)}`);
     el('span', null, sum, $t`Sürükleme: +%${Math.round(100 * loadDrag(id, load) / (spec.wingArea * (spec.aero.CD0Mach ? spec.aero.CD0Mach.y[0] : spec.aero.CD0)))}`);
-    warn.textContent = over > 0 ? $t`${kg(over)} fazla: bu ağırlıkla kalkamaz` : bad.length ? $t`İstasyon ${bad[0].station}: ${PROBLEM[bad[0].problem] ?? $t('buraya takılmaz')}` : '';
+    warn.textContent = over > 0 ? $t`${kg(over)} fazla: bu ağırlıkla kalkamaz` : bad.length ? $t`İstasyon ${bad[0].station}: buraya takılmaz` : '';
     ok.disabled = over > 0 || bad.length > 0;
   }
   paint();
