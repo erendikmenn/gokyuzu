@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { assetData } from '../../core/assets.js';
 import { decodePicture } from '../../core/bitmap.js';
-import { uploadPicture } from '../../core/gpu-bc.js';
+import { uploadPicture,nextFrame } from '../../core/gpu-bc.js';
 import { regionalLayer,fallbacks,standIns } from './city-regions.js';
 import { named } from './city-styles.js';
 
@@ -25,8 +25,9 @@ export function sheetLayers(pixels,cell) {
 }
 
 /** Resolves true once all three maps are in place, false if the atlas went
- * away meanwhile. `live` is asked after every wait. */
-export async function fillRegion(renderer,encoder,atlas,id,{gentle=()=>false,live}) {
+ * away meanwhile. `live` is asked after every wait. Once the first cell is
+ * written only `open` counts: a set is finished, not left half exchanged. */
+export async function fillRegion(renderer,encoder,atlas,id,{gentle=()=>false,live,open=live}) {
   const {cell}=atlas.meta,folder=regionalFolder(id,cell);
   const blobs=await Promise.all(maps.map(k=>assetData(folder+k+'.webp','blob')));
   if(!live())return false;
@@ -42,15 +43,27 @@ export async function fillRegion(renderer,encoder,atlas,id,{gentle=()=>false,liv
           whole[i]=await uploadPicture(renderer,bitmaps[i],{colorSpace:i?T.NoColorSpace:T.SRGBColorSpace},gentle());
           if(!live())return false;
         }
-        const job=encoder.start(kind,from.map(i=>whole[i]),{w:cell,h:cell,levels:Math.log2(cell)+1,at,gentle:gentle()});
+        const levels=Math.log2(cell)+1,sheets=from.map(i=>whole[i]);
+        const job=gentle()?encoder.collect(kind,{w:cell,h:cell,levels,count:depth}):encoder.start(kind,sheets,{w:cell,h:cell,levels,at});
         jobs.push(job);
+        if(job.add) {
+          await job.add(sheets,at.map((p,i)=>[i,...p]));
+          if(!live())return false;
+          job.close();
+        }
         await job.done;
         if(!live())return false;
         // The colours are encoded. Do not hold all three sheets at once.
         if(kind==='bc7s')whole[0].dispose();
       }
-      // All three in one task. A wall never has another wall's relief.
-      jobs.forEach((job,i)=>job.copyTo(atlas.textures[i],regionalLayer));
+      // All three maps of a cell in one task. A wall never has another
+      // wall's relief. In flight one cell a frame: writing over a layer
+      // makes Direct3D wait for the card, 240 times for a set of 512s.
+      if(gentle())for(let l=0;l<depth;l++) {
+        await nextFrame();
+        if(!(l?open():live()))return false;
+        jobs.forEach((job,i)=>job.copyTo(atlas.textures[i],regionalLayer+l,{first:l,count:1}));
+      } else jobs.forEach((job,i)=>job.copyTo(atlas.textures[i],regionalLayer));
     } else {
       const canvas=new OffscreenCanvas(cell*columns,cell*depth/columns);
       const g=canvas.getContext('2d',{willReadFrequently:true});

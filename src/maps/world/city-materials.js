@@ -87,8 +87,8 @@ export function cityMaterials(ctx,night,stats,holder) {
   // at first, later the country that was visited before.
   function dress(target) {
     if(!renderer.isWebGLRenderer)return;
-    const id=region,live=()=>!closed&&!target.released&&region===id;
-    return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live}).then(done=>{
+    const id=region,open=()=>!closed&&!target.released,live=()=>open()&&region===id;
+    return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live,open}).then(done=>{
       if(done){target.region=id;stats.cityRegion=id;regionErrors={};}
     },error=>{
       if(region!==id)return;
