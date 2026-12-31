@@ -1,1 +1,5 @@
-[{"id":"londra","from":"EGLL","start":[51.4706,-0.4619],"lat":51.5055,"lon":-0.1180,"hdg":60},{"id":"paris","from":"LFPG","start":[49.0097,2.5479],"lat":48.8585,"lon":2.3210,"hdg":100}]
+[
+ {"id": "londra", "from": "EGLL", "start": [51.4706, -0.4619], "lat": 51.5055, "lon": -0.118, "hdg": 60},
+ {"id": "paris", "from": "LFPG", "start": [49.0097, 2.5479], "lat": 48.8585, "lon": 2.321, "hdg": 100},
+ {"id": "roma", "from": "LIRF", "start": [41.8003, 12.2389], "lat": 41.8955, "lon": 12.476, "hdg": 45, "compare": true}
+]
