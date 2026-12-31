@@ -191,12 +191,12 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
 
   // A teleport or a camera cut, not flight at 16x speed on a slow device.
   // Local coordinates can be replaced at any time, so compare the globe.
-  function jumped({lat,lon},dt) {
+  function jumped({lat,lon,altitudeM},dt) {
     const old=last;
-    last={lat,lon};
+    last={lat,lon,altitudeM};
     if(!old)return false;
     const east=(lon-old.lon+540)%360-180;
-    return 111195*Math.hypot(lat-old.lat,east*Math.cos(lat*Math.PI/180))>120+9600*dt;
+    return Math.hypot(111195*(lat-old.lat),111195*east*Math.cos(lat*Math.PI/180),altitudeM-old.altitudeM)>120+9600*dt;
   }
   function update(point,dt,uploads) {
     survey=uploads;
@@ -320,9 +320,9 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       else {buildings+=shown;cells++;triangles+=count/3;}
       if(e.near)near++;
     }
-    // The view is complete, or no tile is here yet: back to the limits of
-    // continuous flight. Tiles then arrive a few at a time anyway.
-    if(free&&visible.every(e=>e.distant||e.ready>=e.target))rush=Math.min(rush,0);
+    // The view is complete: back to the limits of continuous flight. After a
+    // long jump the tiles come later, so wait for the survey as well.
+    if(free&&!stats.coverRequests&&visible.every(e=>e.distant||e.ready>=e.target))rush=Math.min(rush,0);
     stats.cityDraws=draws;stats.cityUploadQueue=queue+budget.waiting;
     stats.roofUnits=units;stats.cityCulled=culled;stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
     stats.buildings=buildings;stats.buildingTiles=cells;

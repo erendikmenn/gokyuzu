@@ -159,14 +159,30 @@ try {
     s.city.dispose();
   }
   // The loading screen and a teleport have no upload limit.
-  for(const [start,from] of [['loading'],['jump',-60000],['new grid',-60000],['camera cut',-700]]) {
+  for(const [start,from] of [['loading'],['jump',-60000],['new grid',-60000],['camera cut',-700],['zoom',0]]) {
     const s=scene({playable:start!=='loading'});
     if(from)for(let f=0;f<300;f++)s.city.update(at(from,300),1/60);
+    if(start==='zoom')for(let f=0;f<300;f++)s.city.update(at(0,3000),1/60);
     if(start==='new grid'){shift=5e5;s.city.reproject();}
     s.city.update(at(0,300),1/60);
     assert.ok(s.entries.every(e=>e.loaded>=e.target&&e.ready>=e.target&&e.held===e.target),start);
     assert.equal(s.stats.cityUploadQueue,0);
     s.city.dispose();shift=0;
+  }
+  // The tiles of a distant place arrive after the jump, a few per frame.
+  {
+    const s=scene({scale:1.25});
+    for(let slot=0;slot<9;slot++)s.city.install({slot},null);
+    s.city.update(at(-60000,300),1/60);
+    s.stats.coverRequests=3;
+    s.city.update(at(0,300),1/60);
+    for(let slot=0;slot<9;slot++) {
+      const [i,j]=cells[slot],e=s.city.install({x:X+i,y:Y+j,key:'t'+slot,slot},structuredClone(plan));
+      s.stats.coverRequests=8-slot;
+      s.city.update(at(0,300),1/60);
+      assert.ok(e.held===e.target&&e.target>0,'complete in its first frame: '+slot);
+    }
+    s.city.dispose();
   }
   // Continuous flight at 16x is no jump, whatever the frame rate.
   for(const fps of [20,60]) {
@@ -211,7 +227,7 @@ try {
     let worst=0;
     for(let f=0;f<400;f++) {
       const dt=slow||f%50===49?.05:1/60;
-      s.city.update(at(0,f<150?4000:300),dt);
+      s.city.update(at(0,Math.max(300,4000-Math.max(0,f-150)*100)),dt);
       if(f>149)worst=Math.max(worst,s.draw().made);else s.draw();
     }
     if(slow)assert.ok(worst>growthBytes*1.5,'slow '+worst);
