@@ -668,6 +668,7 @@ export function createNavMap({ hud, route }) {
       groundAt: (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; },
       obstacleAt: world.getObstacleHeight ? (x, z) => world.getObstacleHeight(x, z) : null,
       bounds: activeMap().id === 'world' ? null : (world.region && world.region.local) || bounds,
+      terrain: world.runways?.relief,   // (World: the mountains around the two fields of the flight)
     };
   }
   /** Engage / switch the autopilot to the route (LNAV). */
@@ -707,12 +708,14 @@ export function createNavMap({ hud, route }) {
       const p = departure || flight.position;
       route.setPosition(p.x, p.z, departure ? departure.heading : track);
       route.setApproach(rw, cat, { ...route.env, flight });
-    } else route.setApproach(rw, cat, route.env);
+    } else route.setApproach(rw, cat, { ...route.env, flight });
     const code = airportInfo(rw.airport)?.code || rw.airport;
     sel = null; closePop();
     const cfg = category === 'airliner' ? $t(' · flap ve iniş takımı zamanında otomatik iner') : category === 'fighter' ? $t(' · iniş takımı zamanında otomatik iner') : '';
     if (flyRoute('app')) say($t`${code} ${rw.ident} yaklaşması: otopilot ${heli() ? $t('piste getirip askıda tutacak') : $t('ILS ile indirecek')}${cfg}`, 3400);
     else if (!airborne()) say($t`${code} ${rw.ident} yaklaşması hazır: kalkıştan sonra «Rotayı uç»`, 2400);
+    const hills = route.env?.terrain?.warn?.(route.approach);
+    if (hills) say(hills, 8500);
     const apt = route.approach;
     if (apt?.profile) fitRoute();
     else if (apt) {                                   // show the whole procedure
@@ -796,7 +799,7 @@ export function createNavMap({ hud, route }) {
       } else {
         h4.innerHTML = ICON.rwy;
         const rwN = w.rw ? w.rw.replace(/^(\w+)\s/, (m, a) => `${airportInfo(a)?.code || a} `) : '';
-        const what = { base: $t('Giriş noktası (45° ile son yaklaşmaya bağlanır)'), if: $t('IF · ara yaklaşma noktası'), faf: $t('FAF · süzülüş başlangıcı'), thr: $t('Pist eşiği'), hov: $t('Askıda kalma noktası') }[w.kind] || w.name;
+        const what = { base: $t('Giriş noktası (45° ile son yaklaşmaya bağlanır)'), if: $t('IF · ara yaklaşma noktası'), faf: $t('FAF · süzülüş başlangıcı'), thr: $t('Pist eşiği'), hov: $t('Askıda kalma noktası') }[w.kind] || tr(w.name);
         h4.append(w.kind === 'thr' ? $t`Pist ${w.name}` : tr(w.name));
         const rwEnd = route.approach && route.approach.rw;
         const dThr = rwEnd ? Math.hypot(w.x - rwEnd.x, w.z - rwEnd.z) : 0;
@@ -1014,16 +1017,22 @@ export function createNavMap({ hud, route }) {
     const r = cv.getBoundingClientRect(), x=e.clientX-r.left-W/2, z=e.clientY-r.top-H/2;
     return [W/2+frame.east(x,z), H/2+frame.south(x,z)];
   }
+  /** The dragged point stays here: now find the way over the mountains from it. */
+  function settle() {
+    const w = gesture?.mode === 'drag' && route.byId(gesture.hit.id);
+    if (w) route.move(w.id, w.x, w.z);
+  }
   mapEl.addEventListener('pointerdown', (e) => {
     if (e.target !== cv) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (e.isPrimary) pointers.clear();   // (the first finger down: whatever is still listed never said that it had gone)
+    if (e.isPrimary) { settle(); pointers.clear(); }   // (the first finger down: whatever is still listed never said that it had gone)
     if (pointers.size > 1) return;   // (a third finger or the palm while two of them zoom)
     try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already gone (iOS cancel) or synthetic: keep going without capture */ }
     const [px, py] = localXY(e);
     pointers.set(e.pointerId, { x: px, y: py });
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
+      settle();
       gesture = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, wx: wx((a.x + b.x) / 2), wz: wz((a.y + b.y) / 2) };
       return;
     }
@@ -1067,7 +1076,7 @@ export function createNavMap({ hud, route }) {
       } else { gesture.mode = 'pan'; mapEl.classList.add('pan'); follow = false; bFollow.classList.remove('on'); }
       closePop();
     }
-    if (gesture.mode === 'drag') { route.move(gesture.hit.id, wx(px), wz(py)); sel = { type: 'wpt', id: gesture.hit.id }; dirty = true; }
+    if (gesture.mode === 'drag') { route.move(gesture.hit.id, wx(px), wz(py), true); sel = { type: 'wpt', id: gesture.hit.id }; dirty = true; }
     else if (gesture.mode === 'pan') {
       view.cx = gesture.cx - (px - gesture.x0) / view.s; view.cz = gesture.cz - (py - gesture.y0) / view.s;
       clampView(); dirty = true;
@@ -1079,6 +1088,7 @@ export function createNavMap({ hud, route }) {
     if (gesture.mode === 'pinch') { if (pointers.size === 0) gesture = null; return; }
     if (e.pointerId !== gesture.id) return;
     const g = gesture;
+    settle();
     gesture = null;
     mapEl.classList.remove('pan');
     if (e.type === 'pointercancel') return;
@@ -1594,7 +1604,7 @@ export function createNavMap({ hud, route }) {
       pendingTiles = false; nextPaint = 0;
       shared.mapOpen = false;
       root.classList.remove('open');
-      closePop(); sel = null; hover = null; gesture = null; pointers.clear();
+      closePop(); settle(); sel = null; hover = null; gesture = null; pointers.clear();
       cur.classList.remove('on');
       // hand the keyboard back to the game (a focused button would swallow Space / keys)
       if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
