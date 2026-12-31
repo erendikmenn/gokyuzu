@@ -109,6 +109,27 @@ const manhattan=[[236,222,194],[222,204,172],[206,198,184],[240,236,226],[196,17
 const bright=[[248,247,242],[240,236,226],[226,232,234],[246,238,222],[214,224,228],[236,228,214],[232,232,228]];
 const smoked=[[178,176,170],[206,200,188],[150,156,160],[222,214,198],[190,198,204],[166,158,146],[232,228,218]];
 
+// East Asia. Glazed tiles from white to brown, boarded houses, dark timber,
+// kawara from silver to charcoal; washed render, mosaic and the rose tiles of
+// Hong Kong's towers, one strong colour a block on the estates; the pastels of
+// Singapore's shop houses and its orange tiles.
+const mansion=paint([[232,228,218],[214,198,170],[176,144,118],[142,114,98],[194,192,186],[190,142,112],[224,212,186]],[226,218,204]);
+const arcadeTiles=paint([[226,222,212],[196,192,186],[178,154,130],[212,200,176],[164,162,160],[206,212,212],[188,132,106]],[218,213,203]);
+const umeda=paint([[214,206,190],[186,178,166],[170,144,124],[222,218,208],[196,190,180],[156,138,124],[204,194,172]],[220,214,203]);
+const siding=paint([[236,232,222],[222,208,182],[204,190,168],[196,198,196],[178,154,130],[226,218,200],[156,148,140]],[236,231,220]);
+const timber=paint([[236,230,214],[216,200,168],[192,164,130],[226,214,190],[180,150,120],[206,188,158],[222,206,176]],[232,226,210]);
+const kawara=paint([[112,116,120],[92,96,102],[134,136,138],[104,102,100],[120,106,97],[146,148,148],[88,97,110]],[196,197,198]);
+const balconies=paint([[218,206,180],[196,200,186],[214,186,160],[188,180,164],[204,212,208],[222,196,150],[176,168,156]],[226,218,200]);
+const kowloon=paint([[214,208,196],[196,186,168],[206,178,154],[186,194,194],[222,212,186],[172,158,142],[198,206,190]],[222,214,200]);
+const blocks=paint([[226,170,150],[170,196,214],[232,206,140],[176,206,178],[214,190,210],[232,226,212],[200,180,160]],[232,228,220]);
+const rose=paint([[234,228,216],[222,190,174],[214,200,176],[196,206,206],[226,212,190],[206,172,152],[188,192,190]],[232,226,215]);
+const villageTiles=paint([[234,226,212],[224,190,170],[216,204,176],[232,218,186],[206,196,180],[228,206,196],[196,204,198]],[234,226,212]);
+const patched=[[244,242,236],[216,210,198],[206,160,138],[188,192,186],[228,224,214],[176,172,164],[192,206,192]];
+const peranakan=paint([[238,232,216],[234,202,130],[166,204,190],[230,168,148],[156,190,212],[238,224,188],[206,178,204]],[238,232,218]);
+const board=paint([[232,172,148],[158,192,216],[234,210,148],[176,208,180],[226,226,222],[206,186,214],[214,196,170]],[236,232,224]);
+const tropic=paint([[238,235,227],[230,224,210],[236,226,202],[214,212,206],[232,216,192],[222,226,224],[206,196,180]],[238,235,227]);
+const orange=paint([[190,104,70],[172,92,64],[198,122,88],[150,84,64],[180,110,80],[134,92,78],[204,134,96]],[208,198,190]);
+
 // The border of Canada from the Pacific to Lake Erie and on to the Bay of
 // Fundy. Both sides use these points: an outline that reached far into a
 // neighbour would keep its set over the neighbour's cities (leftRegion).
@@ -157,6 +178,8 @@ const lakes=[
  *          never shown, a narrow front stays blank
  * slim     cells whose last quarter holds one whole window, for the narrow
  *          sides of a bay
+ * most     {cell: metres}: the tallest building which wears a wall. A higher
+ *          one has a wall of the modern list, which holds none of these
  * house    a small building below this height in metres is a house (9)
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
@@ -176,6 +199,126 @@ const lakes=[
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
+  // From Hokkaido to Yonaguni. Tsushima belongs to it, Busan does not.
+  id:'japan',
+  lands:[[[129.1,34.75],[129.6,34.85],[131.2,35.2],[133,36.7],[136.4,37.9],[138,38.8],[139.2,41.2],[139.2,43.5],[141,45.4],[141.6,45.75],[142.3,45.7],[145.2,44.5],[145.35,43.75],[145.95,43.4],[145,42.7],[143.4,41.7],[142.6,39.5],[141.5,37],[141.3,35.4],[140.3,34.2],[137,33.8],[135.8,33.1],[133,32.4],[131,30.1],[129.6,30.1],[128.2,32.5],[128.9,34.1]],
+    [[122.7,24.2],[122.7,24.8],[127,27.2],[129.3,28.9],[130.4,28.6],[129,26.6],[127.8,25.8],[124.3,24]]],
+  cells:[
+    ['japan_mansion',8,5.8,2,mansion],
+    ['japan_zakkyo',8,6.4,2,arcadeTiles],
+    ['japan_office',8,6.8,2,umeda],
+    ['japan_house',8,5.6,2,siding],
+    ['japan_machiya',8,5.4,2,timber],
+    ['japan_civic',8,9,2,pale],
+    ['japan_shops',8,4.2,1],
+    ['japan_kawara',5.4,4.8,0,kawara],
+  ],
+  old:['japan_zakkyo','japan_mansion','japan_house','japan_zakkyo','japan_house','japan_office'],
+  modern:['japan_mansion','japan_zakkyo','japan_mansion','japan_office','japan_mansion'],
+  houses:['japan_house','japan_house','japan_house','japan_machiya','japan_house'],
+  commerce:['japan_zakkyo','japan_office','japan_zakkyo','japan_office'],
+  civic:['japan_civic'],
+  brick:'japan_office',
+  rear:'japan_mansion',
+  cores:[[35.69,139.76,5],[34.685,135.505,4],[35.01,135.762,3.4],[35.17,136.905,2.4],[33.59,130.4,1.8],[43.06,141.353,1.8],[34.395,132.457,1.6],[36.566,136.66,1.8],[34.682,135.83,1.2],[36.1425,137.2595,.8],[34.69,135.19,1.6],[35.444,139.64,1.6]],
+  // The timber streets of Kyoto, Nara, Kanazawa and Takayama; Yanaka and the
+  // lanes of Asakusa; the offices of Marunouchi and the shops of Ginza.
+  quarters:[...[[35.0037,135.7755,900],[36.5725,136.6672,350],[36.1425,137.2595,500],[34.677,135.8305,500]].map(at=>[...at,['japan_machiya'],[5.5,8],.95]),
+    [35.012,135.757,2600,['japan_machiya','japan_house','japan_house','japan_machiya','japan_zakkyo'],[5.5,8.5],.8],
+    [35.7265,139.766,600,['japan_house','japan_machiya','japan_house'],[5.5,8],.85],
+    [35.7135,139.7945,650,['japan_zakkyo','japan_machiya','japan_zakkyo'],[6,10],.6],
+    [35.681,139.763,480,['japan_office'],[12,24],0],
+    [35.6715,139.765,520,['japan_zakkyo','japan_office','japan_zakkyo'],[14,28],0]],
+  // The Diet, the National Museum, the Akasaka Palace, the Bank of Japan; the
+  // keeps of Osaka, Nagoya and Himeji.
+  places:[[35.6759,139.7448,105,'stone'],[35.7188,139.7765,62,'stone'],[35.6803,139.7286,62,'stone'],[35.6863,139.7714,55,'stone'],
+    [34.68733,135.52586,24,'castle'],[35.1856,136.8991,28,'castle'],[34.8394,134.6939,30,'castle']],
+  noHalls:true,
+  most:{japan_machiya:10.5,japan_house:12},
+  towers:{office:['glass_blue','japan_office','glass_dark','ribbon_light','glass_sky','japan_office','grid_precast','glass_green'],
+    flats:['japan_mansion','japan_mansion','glass_res','japan_mansion','highrise_res'],tints:bright},
+  age:.05,
+  rise:[6,11],
+  tiled:[.4,.03,.72],
+  deck:'roof_concrete',
+  pitched:[300,10],
+},{
+  // Hong Kong, Macau and the cities of the Pearl River up to Guangzhou.
+  id:'hongkong',
+  lands:[[[112.8,22.85],[112.95,23.35],[113.5,23.5],[114.1,23.2],[114.75,22.85],[114.75,22.3],[114.4,22],[113.5,21.9],[113.2,22.1]]],
+  cells:[
+    ['hongkong_tonglau',8,6.2,2,balconies],
+    ['hongkong_composite',8,5.8,2,kowloon],
+    ['hongkong_estate',8,5.5,2,blocks],
+    ['hongkong_tower',8,5.7,2,rose],
+    ['hongkong_village',8,5.5,2,villageTiles],
+    ['hongkong_colonial',8,9,2,pale],
+    ['hongkong_street',8,4.4,1],
+    ['hongkong_deck',5.6,5.6,0,patched],
+  ],
+  old:['hongkong_tonglau','hongkong_composite','hongkong_tonglau','hongkong_composite','hongkong_tonglau'],
+  modern:['hongkong_composite','hongkong_estate','hongkong_composite','hongkong_tower'],
+  houses:['hongkong_village','hongkong_village','hongkong_tonglau','hongkong_village'],
+  commerce:['hongkong_composite','hongkong_composite','hongkong_tonglau'],
+  civic:['hongkong_colonial'],
+  brick:'hongkong_composite',
+  rear:'hongkong_tonglau',
+  cores:[[22.283,114.155,2],[22.279,114.175,1.6],[22.29,114.2,1.3],[22.316,114.17,2.2],[22.331,114.162,1.4],[22.324,114.189,1.2],[22.195,113.543,1.4],[23.125,113.26,3]],
+  // Sham Shui Po, Yau Ma Tei; the squares of Macau.
+  quarters:[[22.3305,114.1625,650,['hongkong_tonglau'],[14,24]],[22.311,114.1705,600,['hongkong_tonglau','hongkong_tonglau','hongkong_composite'],[14,26]],
+    [22.194,113.5405,420,['hongkong_colonial','hongkong_tonglau','hongkong_tonglau'],[8,14]]],
+  // The old Supreme Court, the University, the Senate and the cathedral of Macau.
+  places:[[22.281,114.1602,36,'stone'],[22.2841,114.1378,40,'stone'],[22.1935,113.5398,24,'stone'],[22.1938,113.5418,20,'stone']],
+  noHalls:true,
+  most:{hongkong_village:13,hongkong_tonglau:30},
+  towers:{office:['glass_blue','hongkong_tower','glass_dark','hongkong_composite','glass_sky','hongkong_tower','ribbon_light','hongkong_estate','glass_blue'],
+    flats:['hongkong_tower','hongkong_estate','hongkong_tower','hongkong_composite','hongkong_estate','hongkong_tower'],tints:bright},
+  house:9.5,
+  age:.12,
+  rise:[12,24],
+  tiled:[.94,.9,.95],
+  deck:'roof_concrete',
+  pitched:[1,1],
+},{
+  // Singapore and Johor Bahru across the strait.
+  id:'singapore',
+  lands:[[[103.35,1.3],[103.45,1.7],[103.95,1.72],[104.15,1.45],[104.12,1.27],[103.85,1.18],[103.6,1.12]]],
+  cells:[
+    ['singapore_shophouse',8,6.8,2,peranakan],
+    ['singapore_housing',8,5.6,2,board],
+    ['singapore_condominium',8,6,2,tropic],
+    ['singapore_walkup',8,5.8,2,tropic],
+    ['singapore_terrace',8,6,2,tropic],
+    ['singapore_palladian',8,9,2,pale],
+    ['singapore_fivefoot',8,4.6,1],
+    ['singapore_tiles',5,4.8,0,orange],
+  ],
+  old:['singapore_shophouse','singapore_walkup','singapore_shophouse','singapore_shophouse'],
+  modern:['singapore_walkup','singapore_housing','singapore_walkup','singapore_condominium'],
+  houses:['singapore_terrace'],
+  commerce:['singapore_walkup','singapore_condominium','singapore_walkup'],
+  civic:['singapore_palladian'],
+  brick:'singapore_walkup',
+  rear:'singapore_walkup',
+  house:12.5,
+  cores:[[1.284,103.8465,1.1],[1.303,103.856,1.1],[1.311,103.902,1.1],[1.285,103.832,.6],[1.456,103.764,.5]],
+  // Chinatown, Boat Quay, Kampong Glam, Little India, Emerald Hill, Joo Chiat,
+  // old Johor Bahru; Tiong Bahru with its flats of the 1930s.
+  quarters:[...[[1.2815,103.8445,620],[1.2867,103.8495,190],[1.302,103.8592,420],[1.3068,103.8525,560],[1.3025,103.839,190],[1.3105,103.902,1000],[1.4565,103.7635,320]].map(at=>[...at,['singapore_shophouse'],[8,11.5],.94]),
+    [1.285,103.832,430,['singapore_walkup'],[10,14],.2]],
+  // The National Gallery, Raffles, the National Museum, the Victoria Theatre,
+  // the Fullerton, St Andrew's.
+  places:[[1.2903,103.8515,72,'stone'],[1.2949,103.8545,75,'stone'],[1.2968,103.8485,52,'stone'],[1.2885,103.8515,34,'stone'],[1.2862,103.8531,46,'stone'],[1.2924,103.8524,32,'stone']],
+  noHalls:true,
+  most:{singapore_shophouse:17,singapore_terrace:14},
+  towers:{office:['glass_blue','glass_dark','singapore_condominium','glass_sky','ribbon_light','glass_green','piers_light','glass_blue'],
+    flats:['singapore_housing','singapore_condominium','singapore_housing','singapore_housing','singapore_condominium'],tints:bright},
+  age:.05,
+  rise:[8,12],
+  tiled:[.3,.05,.88],
+  deck:'roof_concrete',
+  pitched:[320,13],
+},{
   // Kuwait, Bahrain, Qatar, the Emirates and Oman.
   id:'gulf',
   lands:[[[46.55,29.1],[47.1,29.96],[47.7,30.1],[47.93,29.99],[48.15,29.98],[48.4,29.8],[48.9,29],[48.6,28.54],[48.42,28.54],[47.7,28.53],[47.46,28.99]],
@@ -1137,7 +1280,8 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const old=draw(seed,1)/256<(district?Math.max(share,.88):share);
   const house=!civic&&!commercial&&area<380&&height<(r.house??9);
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
-  const wall=list[draw(seed,3)%list.length];
+  let wall=list[draw(seed,3)%list.length];
+  if(height>r.most?.[wall.name])wall=r.modern[draw(seed,3)%r.modern.length];
   // Tall post-war blocks end in a terrace. Where houses may be tall, a
   // small one in an old row has the roof of its row.
   const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:old?0:1];

@@ -230,6 +230,27 @@ for(const [name,lat,lon] of [['Aqaba',29.53,35],['Eilat',29.56,34.95],['Nuweiba'
   ['Bandar Abbas',27.18,56.28],['Qeshm',26.95,56.27],['Kish',26.55,53.98],['Port Sudan',19.62,37.22],['Massawa',15.61,39.45],['Assab',13.01,42.74],['Djibouti',11.59,43.15]])
   assert.equal(at(lat,lon),undefined,name);
 
+// East Asia: Japan without Busan and Vladivostok, the Pearl River, Singapore
+// without Batam. Tsushima lies fifty kilometres off Busan.
+for(const [id,list] of [
+  ['japan',[['Tokyo',35.68,139.76],['Osaka',34.69,135.5],['Kyoto',35.01,135.77],['Sapporo',43.06,141.35],['Wakkanai',45.41,141.68],['Nemuro',43.33,145.58],['Hakodate',41.77,140.73],['Aomori',40.82,140.74],['Sendai',38.27,140.87],['Choshi',35.73,140.83],['Niigata',37.92,139.04],['Sado',38.02,138.37],
+    ['Wajima',37.39,136.9],['Kanazawa',36.56,136.66],['Nagoya',35.17,136.9],['Hamamatsu',34.71,137.73],['Shimoda',34.68,138.94],['Shionomisaki',33.45,135.76],['Kochi',33.56,133.53],['Hiroshima',34.4,132.46],['Matsue',35.47,133.05],['Fukuoka',33.59,130.4],['Nagasaki',32.75,129.88],['Fukue',32.7,128.84],['Kagoshima',31.6,130.56],
+    ['Yakushima',30.38,130.66],['Tsushima',34.2,129.29],['Naze',28.38,129.49],['Naha',26.21,127.68],['Miyakojima',24.8,125.28],['Ishigaki',24.34,124.16],['Yonaguni',24.47,122.99]]],
+  ['hongkong',[['Hong Kong',22.28,114.16],['Kowloon',22.32,114.17],['Sai Kung',22.38,114.27],['Lantau',22.25,113.86],['Macau',22.19,113.54],['Zhuhai',22.27,113.57],['Shenzhen',22.54,114.06],['Dongguan',23.02,113.75],['Guangzhou',23.13,113.26],['Foshan',23.02,113.12]]],
+  ['singapore',[['Singapore',1.285,103.85],['Changi',1.36,103.99],['Tuas',1.3,103.64],['Sentosa',1.25,103.83],['Woodlands',1.44,103.79],['Johor Bahru',1.46,103.76]]]])
+  for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
+for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Vladivostok',43.12,131.89],['Korsakov',46.63,142.78],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
+  assert.equal(at(lat,lon),undefined,name);
+// Timber stops at three storeys: a taller block of the same street wears
+// a wall of the modern list, in the near city and in the far skyline alike.
+for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.7755,7,14],['japan','japan_house',35.75,139.63,8,15],
+  ['hongkong','hongkong_tonglau',22.3305,114.1625,20,34],['singapore','singapore_shophouse',1.2815,103.8445,10,20]]) {
+  const r=regions.find(q=>q.id===id),wears=h=>Array.from({length:400},(_,i)=>styleFor({area:200,height:h,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon).wall);
+  assert.ok(wears(low).some(w=>w.name===cell),cell);
+  assert.ok(wears(high).every(w=>w.name!==cell&&w.regional),cell+' on a tall block');
+  for(const name of Object.keys(r.most))assert.ok(r.cells.some(c=>c.name===name)&&!r.modern.some(c=>c.name===name),name);
+}
+
 // The outlines of Spain, Greece and Italy only touch those of their
 // neighbours: over each large city every other set has been left.
 for(const [name,lat,lon] of [['Madrid',40.42,-3.7],['Sevilla',37.39,-5.99],['Bilbao',43.26,-2.93],['Vigo',42.24,-8.72],['Badajoz',38.88,-6.97],['Girona',41.98,2.82],['Palma',39.57,2.65],['Barcelona',41.39,2.17],['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Faro',37.02,-7.93],['Tanger',35.77,-5.8],
@@ -265,7 +286,7 @@ assert.equal(styleFor({area:900,height:18,base:0,key:5,zone:'',tags:{'roof:mater
 const shared=s=>!s.wall.regional&&!s.roof.regional;
 for(const plan of [{height:80},{zone:'industrial'},{area:12,height:3}])
   assert.ok(town(41.9,12.48,plan).every(s=>!s.wall.regional),JSON.stringify(plan));
-for(const [lat,lon] of [[37.77,-122.42],[35.68,139.76],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
+for(const [lat,lon] of [[37.77,-122.42],[-1.29,36.82],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
 
 // Each wall of a list gets all its colours, and none loses its hue at the upper limit.
 for(const r of regions.filter(r=>r.id!=='italy')) {
