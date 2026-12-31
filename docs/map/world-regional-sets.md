@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Japonya, Hong Kong ve Singapur) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yirmi bir set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Japonya, Hong Kong, Singapur, Kore, Çin ve Tayland) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Yirmi dört set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -44,6 +44,14 @@ sürdürür. Yirmi bir set vardır:
   apartmanı, toplu konut kulesi, cumbalı özel konut kulesi, köy evi, sömürge dönemi kamu binası, tabelalı dükkân katı, düz dam.
 - **Singapur** (`singapore`: Johor Bahru ile): renkli shophouse, HDB konut bloğu, balkonlu site, asansörsüz eski apartman,
   sıra ev, sömürge dönemi kamu binası, revaklı dükkân katı, turuncu kiremit.
+- **Kore** (`korea`: Güney Kore, Busan ve Incheon ile): beyaz doğramalı kapalı balkonlu site, kırmızı tuğla villa, kat kat tabelalı iş
+  hanı, granit ofis, hanok, soluk granit kamu binası, dükkân katı, gri kiremit. Düz damların çoğu yeşil boyalıdır (`decks`).
+- **Çin** (`china`; İnci Nehri deltası Hong Kong setindedir): asansörsüz altı katlı blok, 1998 sonrası konut kulesi, beyaz karolu
+  ofis, Şanghay'ın lilong sokağı, Pekin'in hutong avlulu evi, Bund'un granit cephesi, dükkân katı, gri kiremit. Avlulu
+  ev 8,5 m'yi, lilong 16 m'yi geçen yapıya giydirilmez (`most`). Yasak Şehir kırmızı duvar ve sarı kiremit giyer (`court`).
+- **Tayland** (`thailand`: sınırdaki Vientiane ve Savannakhet ile): dar dükkân-ev (tuek thaeo), balkonlu kondominyum,
+  dikey kanatlı ofis, altı sıva üstü ahşap ev, Rattanakosin'in sarı sıvalı eski sırası, kraliyet dönemi kamu binası,
+  tenteli sokak katı, turuncu, yeşil ve gri sırlı kiremit. Damların bir kısmı paslı sac rengindedir.
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
@@ -103,9 +111,11 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 - Komşu iki ülkenin sınırları (`lands`) birbirine yalnız değmelidir. Kaba çizilip komşunun içine taşan bir sınır,
   komşunun kentlerinde önceki setin kalmasına yol açar. Kuzey Amerika bu yüzden Kanada sınırını üç ortak diziden
   (`lakes`, `seaway`, `alaska`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
+- `decks` (isteğe bağlı) haritada malzemesi yazılmamış düz damların renkleridir. Dam `deck` dokusunu giyer, renk yapının tohumundan
+  seçilir (`deckTint`). Malzemesi yazılı dam, anıt ve bu alanı olmayan ülke değişmez. Yakın ve uzak katman aynı rengi verir.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
-- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `keep` Japon kalesinin ana kulesi için (Sensō-ji çevresindeki dükkânlar ve revak da bunu giyer) evin en açık renkli duvarını ve kiremidi verir. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
+- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `keep` Japon kalesinin ana kulesi için (Sensō-ji çevresindeki dükkânlar ve revak da bunu giyer) evin en açık renkli duvarını ve kiremidi verir. `court` kaydın `court` alanındaki `[hücre, duvar renkleri, çatı renkleri]` üçlüsünü giydirir, yapıların yüksekliğine dokunmaz (Yasak Şehir). `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un ve Amsterdam'daki A'DAM kulesinin parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
 - Bilinen eksikler: 38 m'den yüksek ve `places` içinde olmayan taş yapılar ortak gökdelen dokularını giyer. İtalya'da düz çatıların bir
   kısmı siyah kalır (`deck` yok, eklemek Roma'yı da değiştirir). Kendi renkleri verilen cephelerin avlu yüzü ayrı çizilmez.
@@ -205,3 +215,12 @@ Tokyo, Hong Kong ve Singapur için de tarandı (Sketchfab). Üçgen sayıları:
 
 Bütçeye sığan dördü (Marina Bay Sands, Bank of China, ICC, Cocoon) Arabistan'daki gerekçeyle alınmadı: gece ışığı ve uzak hâli
 yok, OSM izine oturtmak için baştan işlenmesi gerekirdi. Hepsi koddan kuruldu.
+
+Seul, Pekin, Şanghay ve Bangkok için de tarandı (Sketchfab, indirilebilir modeller). Üçgen sayıları:
+
+- Doğu İncisi: Nancy.Z 9.700 ve Camellia Wang 6.800 (CC BY). Jin Mao: Void (CC BY) 13.900. Şanghay Dünya Finans Merkezi: NanoRay (CC BY) 7.000.
+- Şanghay Kulesi: Microsoft (CC BY) 26.900, NanoRay 121.300. Lotte World Kulesi: NanoRay (CC BY) 10.000, Void 60.400. N Seul Kulesi: s3818430 (CC BY) 1.900.
+- Gök Tapınağı: shane860 (CC BY) 2.000, Catipo 95.000. Yasak Şehir: Naffis Tang (CC BY) 167.300. Gyeongbokgung'dan yalnız eşyalar, Wat Arun'dan yalnız heykeller çıktı.
+- Tiananmen Kapısı, CCTV, CITIC Kulesi, Wat Phra Kaew ve MahaNakhon için model, Kuş Yuvası için uygun model çıkmadı. Opera binası, Meridyen Kapısı, 63 Binası ve Chakri Maha Prasat ayrıca aranmadı.
+
+Bütçeye sığanlar aynı gerekçeyle alınmadı, hepsi koddan kuruldu.

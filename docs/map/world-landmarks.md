@@ -441,7 +441,7 @@ Ada, yerel havaalanı test paketinin dışındadır. [OSM otel çizgisi](https:/
 
 ## Arabistan
 
-Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi, Şeyh Zayid Camii, Tokyo'da Sensō-ji ve Zōjō-ji. İşaretli yerlerin 3 km çevresinde ısı fişeği ve gösteri dumanı kapalıdır, tuşa basan oyuncu kısa bir açıklama görür (`holy-places.js`). İleride silah ya da hedef ekleyen kod da oraya sormalıdır. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 3 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
+Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi, Şeyh Zayid Camii, Tokyo'da Sensō-ji ve Zōjō-ji, Bangkok'ta Wat Arun ve Wat Phra Kaew. İşaretli yerlerin 3 km çevresinde ısı fişeği ve gösteri dumanı kapalıdır, tuşa basan oyuncu kısa bir açıklama görür (`holy-places.js`). İleride silah ya da hedef ekleyen kod da oraya sormalıdır. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 3 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
 
 ### Mescid-i Haram ve Kâbe
 
@@ -525,6 +525,42 @@ Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynakl
 - **Cam kubbeler**: Flower Dome 38 m, Cloud Forest 58 m, camın dışında güneyde sık, kuzeyde açılan beyaz kemerler, gece ışıklıdır ([WilkinsonEyre](https://wilkinsoneyre.com/projects/cooled-conservatories-gardens-by-the-bay), [yapı bildirisi](https://rpsonline.com.sg/proceedings/9789810771379/pdf/304.pdf)). Süper ağaçların üçü bu kayıttadır. 6.073 ve 1.391 üçgen.
 - **Esplanade**: iki kabuğun izi ve 35 m'si OSM'dendir, güneşliklerin sayısı azaltıldı. 5.762 ve 570 üçgen.
 - **Singapore Flyer**: 165 m, kabinlerle 150 m'lik teker, 28 kabin (Arup Journal 2/2008). Üç katlı terminal OSM'deki açık avlulu halkadır, teker avlunun içinde döner. Tekerin düzlemi OSM'deki kabinlerden ölçüldü. 3.317 ve 1.481 üçgen.
+
+## Şanghay
+
+Yerler, izler ve kademeler OSM'dendir. Ölçüleri `tests/world-landmark-eastasia-north.test.mjs` denetler: boy, temel derinliği, havada kalan kat, uzak modelin gece ışığı.
+
+- **Doğu İncisi Kulesi**, 468 m: 50, 45 ve 14 m'lik üç küre, 9 m'lik üç sütun, 60 derece yatık üç ayak ([Structurae](https://structurae.net/en/structures/oriental-pearl-radio-television-tower)). Nehrin kıyısındadır, temelleri 12 m iner. 11.564 ve 1.473 üçgen.
+- **Şanghay Kulesi**, 632 m: dış cam yukarı doğru 120 derece döner ve tabanın %55,86'sına küçülür ([Gensler](https://www.gensler.com/uploads/document/242/file/Shanghai_Tower_Facade_Design_Process_11_10_2011.pdf)). 7.916 ve 1.023 üçgen.
+- **Şanghay Dünya Finans Merkezi**, 492 m, tepesindeki yamuk açıklık gerçektir, içinden gökyüzü görünür. 3.008 ve 684 üçgen.
+- **Jin Mao**, 420,5 m, yukarı çıktıkça sıklaşan pagoda kademeleri ([Britannica](https://kids.britannica.com/scholars/article/Jin-Mao-Tower/571055)). Kademelerin aralığı yaklaşıktır. 9.579 ve 2.189 üçgen.
+
+## Seul
+
+- **N Seul Kulesi**: 135,7 m kule ve 101 m anten ([işletme](https://www.nseoultower.co.kr/eng/global/intro2.asp)). 2.446 ve 628 üçgen.
+- **Lotte World Kulesi**, 554,5 m, iki yanında boydan boya yarık. Yanındaki alışveriş merkezi şehirde kalır. 5.942 ve 512 üçgen.
+- **63 Binası**: yayımlanan boy 249,6 m, model çatıda 249 m, çatıdaki donanımla 254,6 m'dir. Altın cam. 5.038 ve 548 üçgen.
+- **Gyeongbokgung Sarayı**: Geunjeongjeon (30 × 21 m, 22,5 m, 2,72 m'lik iki kademeli taş set üstünde), avlusu ve revakları, Geunjeongmun, Heungnyemun, Sajeongjeon, göletteki 48 granit ayaklı Gyeonghoeru (34,4 × 28,5 m) ve Gwanghwamun. Çatıların tepesi modelde sırt süsleriyle birkaç metre daha yüksektir. Arkadaki iç saray şehirde kalır. 11.928 ve 2.304 üçgen.
+
+## Pekin
+
+- **Yasak Şehir**: 8,13 m'lik üç kademeli mermer set üstünde Taihedian (tepesi avludan 35 m), Zhonghedian ve Baohedian, iki yan köşk ve Taihemen ([Saray Müzesi](https://www.dpm.org.cn/explore/building/236465.html)). Yan kapılar, revaklar ve kuzeydeki iç saray şehirdendir. Setin üstündeki ejder başları ve buhurdanlar çizilmedi. 11.674 ve 1.805 üçgen.
+- **Meridyen Kapısı**: 12 m'lik U duvar, ana salon ve dört köşk. Kaynaklar 37,95 m verir, model 36,4 m'dir. 4.966 ve 1.056 üçgen.
+- **Tiananmen Kapısı**, 34,7 m. Orta kemerin üstündeki portre boş bir çerçevedir, yanlardaki levhalarda yazı yoktur. 3.352 ve 430 üçgen.
+- **Gök Tapınağı**: 90,3, 79,3 ve 68,2 m'lik üç yuvarlak set, 5,2 m, üç mavi çatılı salon ([Pekin belediyesi](https://english.beijing.gov.cn/specials/parktours/guidevisitors/templeofheaven/mustsee/202301/t20230112_2897330.html)). Kaynaklar toplam boy için 36,8 ve 38,2 m verir, 38,2 kullanıldı. 9.816 ve 1.776 üçgen.
+- **CCTV Merkezi**, 234 m: iki yöne 6 derece yatık iki kule, 161 m'den sonra havada birleşen köşe, çapraz örgülü cephe ([Arup](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2005-issue-2.pdf)). Örgünün sıklığı yaklaşıktır. 8.448 ve 558 üçgen.
+- **CITIC Kulesi** (China Zun), 528 m: tabanda 78, belde 54, tepede 69 m ([Arup](https://www.arup.com/en-us/projects/citic-tower-china-zun/), [KPF](https://www.kpf.com/project/citic-tower-china-zun)). 6.930 ve 1.026 üçgen.
+- **Kuş Yuvası**: 332 × 296 m, 40–69 m, 24 kolon ([Arup](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2008-issue-2.pdf)). Ara çeliklerin yeri rastgeledir. 9.876 ve 2.328 üçgen.
+- **Opera binası** (Ulusal Gösteri Sanatları Merkezi): göletin içinde 212 × 144 × 46 m titanyum kabuk ve ortasında açılan cam perde. 4.426 ve 724 üçgen.
+
+## Bangkok
+
+- **Wat Arun**: kaynaklar orta kule için 66,8 ve 81,85 m verir ([SAC](https://seaarts.sac.or.th/artwork/11?lang=en), [UNESCO](https://whc.unesco.org/en/tentativelists/6821/)), 81,85 kullanıldı. Dört köşe kulesi, dört köşk, dik merdivenler, porselen renginde kuşaklar. Küçük kulelerin boyu yaklaşıktır, heykeller çizilmedi. Setin temeli nehir kıyısı için 12 m iner. 10.118 ve 1.809 üçgen.
+- **Wat Phra Kaew**: Zümrüt Buda şapeli, altın chedi, kütüphane, haç planlı kraliyet panteonu, kuzeydeki salon ve sekiz renkli kule. Plan OSM'den, renkler fotoğraflardandır. Yükseklikler (en çok 41 m) yaklaşıktır. Çevredeki resimli revak şehirde kalır. 10.238 ve 2.350 üçgen.
+- **Büyük Saray, Chakri Maha Prasat**: üç katlı Avrupa cephesi ve üç Tay kulesi. Boyu yaklaşıktır. 6.252 ve 1.380 üçgen.
+- **MahaNakhon**, 314,2 m, 39,4 m kenarlı kule. Çevresinde dönen piksellerin yönü ve yüksekliği OSM'nin 4 m'lik kademelerinden, tek tek yerleri yaklaşıktır. 6.494 ve 1.452 üçgen.
+
+Wat Arun ile Wat Phra Kaew `sacred: true` taşır. Gök Tapınağı bugün park ve müzedir, işaretli değildir. Çatı ve teras parçaları `landmark-eaves.js` içindedir (`tiled`, `storey`, `doubleRoof`, `terrace`, `flight`, `doorway`).
 
 ## Ankara
 
