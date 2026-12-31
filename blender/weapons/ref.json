@@ -1,5 +1,5 @@
 {
- "note": "Where the numbers in stores.py and src/aircraft/f16/stores.js come from. Metres. 'photo' = scaled from a side view or read off a photograph, so an estimate.",
+ "note": "Where the numbers in stores.py and in src/weapons/catalog.js come from (the catalog's `source` is a key here). Metres and kg. 'photo' = scaled from a side view or read off a picture, so an estimate. Appearance and mounting only. 'aircraft' = evidence that a real aircraft carried it.",
  "aim9x": {
   "length": 3.02,
   "diameter": 0.127,
@@ -14,7 +14,12 @@
   ],
   "estimated": [
    "places of fins, bands, hangers and joints"
-  ]
+  ],
+  "massKg": 85,
+  "aircraft": {
+   "f16": "https://www.navair.navy.mil/product/AIM-9X-Sidewinder",
+   "f4": "none found"
+  }
  },
  "aim120c": {
   "length": 3.66,
@@ -31,14 +36,16 @@
   "estimated": [
    "radome length",
    "places of fins, bands, hangers and joints"
-  ]
+  ],
+  "massKg": 161
  },
  "mk82": {
   "length": 2.21,
   "diameter": 0.273,
   "source": [
    "https://en.wikipedia.org/wiki/Mark_82_bomb",
-   "https://mapsairmuseum.org/wp-content/uploads/2024/02/Mark-82-500-lb-Bomb.pdf"
+   "https://mapsairmuseum.org/wp-content/uploads/2024/02/Mark-82-500-lb-Bomb.pdf",
+   "https://mdsatechnology.com.tr/product/mk80-series-general-purpose-aircraft-bombs/"
   ],
   "photo": [
    "https://commons.wikimedia.org/wiki/File:Mk-82_profile_view_picture.jpg"
@@ -46,7 +53,13 @@
   "estimated": [
    "profile",
    "fins"
-  ]
+  ],
+  "finSpanTipToTip": 0.39,
+  "massKg": 241,
+  "aircraft": {
+   "f16": "standard store",
+   "f4": "https://www.final-approach.nl/specials/thk-f-4e-2020"
+  }
  },
  "gbu12": {
   "length": 3.33,
@@ -61,7 +74,12 @@
   "estimated": [
    "profile",
    "span of the forward fins and of the folded wings"
-  ]
+  ],
+  "massKg": 277,
+  "aircraft": {
+   "f16": "standard store",
+   "f4": "https://www.twz.com/air/f-4-phantoms-tear-through-turkey-to-mark-50-years-of-service"
+  }
  },
  "launcher": {
   "length": 2.692,
@@ -69,6 +87,318 @@
   "height": 0.154,
   "source": [
    "https://marvineng.com/product/lau-129/"
+  ]
+ },
+ "general estimates": [
+  "dragArea of every store (catalog.js): from frontal area and fins, no open source",
+  "all lettering: generic wording in the usual places, not copied from a real round",
+  "yellow and brown bands of the Turkish stores: display rounds wear blue ones, so NATO's colours were put in their place",
+  "hooks sink a few mm into rails and pylons so that no gap shows"
+ ],
+ "aim9m": {
+  "length": 2.85,
+  "diameter": 0.127,
+  "span": 0.63,
+  "massKg": 86,
+  "source": [
+   "https://www.designation-systems.net/dusrm/m-9.html"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:AIM-9_Sidewinder_profile_view_drawing_(right).jpg"
+  ],
+  "estimated": [
+   "places of canards, wings, bands, hangers and joints"
+  ],
+  "aircraft": {
+   "f4": "https://www.final-approach.nl/specials/thk-f-4e-2020 (AIM-9L/M on the F-4E 2020)"
+  }
+ },
+ "aim7": {
+  "length": 3.66,
+  "diameter": 0.203,
+  "wingSpan": 1.02,
+  "finSpan": 0.81,
+  "massKg": 197,
+  "source": [
+   "https://www.designation-systems.net/dusrm/m-7.html",
+   "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104575/aim-7-sparrow/"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:AIM_7_HAFB_Museum.jpg",
+   "https://commons.wikimedia.org/wiki/File:Raytheon_AIM-7_Sparrow_(50118496193).jpg"
+  ],
+  "estimated": [
+   "places of wings, fins, bands and joints"
+  ],
+  "aircraft": {
+   "f4": "https://en.wikipedia.org/wiki/List_of_equipment_of_the_Turkish_Air_Force (AIM-7E and F in service)"
+  },
+  "contradictions": [
+   "weight: E 197 kg, F 231 kg; the model is an E",
+   "on the modernised F-4E 2020: https://www.final-approach.nl/specials/thk-f-4e-2020 says yes, no second source"
+  ]
+ },
+ "bozdogan": {
+  "length": 3.3,
+  "diameter": 0.16,
+  "massKg": 140,
+  "source": [
+   "https://warsight.com/2026/06/04/turkish-missiles-enter-serial-production/",
+   "https://www.turkiyetoday.com/nation/turkiye-completes-live-warhead-tests-on-gokdogan-and-bozdogan-missiles-3220850"
+  ],
+  "photo": [
+   "https://www.sage.tubitak.gov.tr/en/air-air-missiles/bozdogan/",
+   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/bozdogan-g-img-2.png"
+  ],
+  "estimated": [
+   "span (box 0.355) and every place along the body: scaled from the maker's side view",
+   "weight: press figure"
+  ],
+  "contradictions": [
+   "the maker's page gives no sizes; length, diameter and weight are from the press only"
+  ],
+  "aircraft": {
+   "f16": "https://www.twz.com/40193/turkish-f-16-knocks-down-target-drone-with-new-indigenous-air-to-air-missile"
+  },
+  "planned": {
+   "kaan": "https://www.turdef.com/article/aams-and-som-j-under-integration-for-kaan-internal-bays"
+  }
+ },
+ "gokdogan": {
+  "length": 3.7,
+  "diameter": 0.178,
+  "massKg": 160,
+  "source": [
+   "https://defencearabia.com/en/gokdogan-air-to-air-missile-en/",
+   "https://defenseturkiye.com/turkish-air-to-air-missile-gokdogan-bozdogan/"
+  ],
+  "photo": [
+   "https://www.sage.tubitak.gov.tr/en/air-air-missiles/gokdogan/",
+   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/gokdogan-g-img-2.png"
+  ],
+  "estimated": [
+   "length, diameter, weight and span: nothing official is published; proportions scaled from the maker's picture"
+  ],
+  "aircraft": {
+   "f16": "https://www.sage.tubitak.gov.tr/en/last-1-step-for-our-indigenous-and-national-airborne-missiles-gokdogan-and-bozdogan/"
+  },
+  "planned": {
+   "kaan": "https://www.turdef.com/article/aams-and-som-j-under-integration-for-kaan-internal-bays"
+  }
+ },
+ "mk84": {
+  "length": 3.28,
+  "diameter": 0.458,
+  "finBox": 0.643,
+  "lugSpacing": 0.762,
+  "massKg": 925,
+  "source": [
+   "https://www.gulflink.osd.mil/al_muth/al_muth_refs/n58en077/mk84.htm",
+   "https://mapsairmuseum.org/wp-content/uploads/2024/02/Mark-84-Bomb.pdf",
+   "https://www.delfasco.com/conicalfins"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:Mk-84_xxl.jpg"
+  ],
+  "estimated": [
+   "profile and places of joints and panels"
+  ],
+  "contradictions": [
+   "the table of https://mdsatechnology.com.tr/product/mk80-series-general-purpose-aircraft-bombs/ adds up to 3.69 m; the photo, scaled by the 30 in between the lugs, gives 3.29 m, so 3.28 m is used"
+  ],
+  "aircraft": {
+   "f16": "standard store",
+   "f4": "https://www.final-approach.nl/specials/thk-f-4e-2020"
+  }
+ },
+ "lgk82": {
+  "length": 3.338,
+  "finTipToTip": 0.461,
+  "massKg": 280,
+  "source": [
+   "https://cdn.aselsan.com/aselsanweb-prod/documents/capabilities/products/brochure/lgk-82/lgk-82-eng.pdf",
+   "https://www.aselsan.com/en/defence/product/lgk-82"
+  ],
+  "photo": [
+   "https://cdn.aselsan.com/aselsanweb-prod/images/capabilities/products/product/lgk-82/lgk-82.png"
+  ],
+  "estimated": [
+   "every place along the body: as the GBU-12, which it resembles",
+   "the brochure's 'diameter' 461 mm is taken as fin tip to fin tip"
+  ],
+  "aircraft": {
+   "f16": "the maker's brochure",
+   "f4": "https://www.key.aero/article/turkish-testers"
+  }
+ },
+ "hgk82": {
+  "length": 2.587,
+  "massKg": 262,
+  "source": [
+   "https://wwwcdn.aselsan.com/api/file/HGK-82_ENG-(1).pdf",
+   "https://www.sage.tubitak.gov.tr/en/guidance-kits/hgk/"
+  ],
+  "photo": [
+   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/HGK-82-a-1.png"
+  ],
+  "estimated": [
+   "fin span (tip to tip 0.44) and every place along the body"
+  ],
+  "contradictions": [
+   "the Turkish brochure (https://wwwcdn.aselsan.com/api/file/HGK-82_TR-(1).pdf) gives 590 lb = 268 kg"
+  ],
+  "aircraft": {
+   "f16": "the maker's brochure",
+   "f4": "the maker's brochure; https://www.key.aero/article/turkish-testers"
+  },
+  "planned": {
+   "kaan": "https://www.turdef.com/article/internal-and-external-weapon-integrations-for-kaan (HGK family, size not named)"
+  }
+ },
+ "hgk84": {
+  "length": 3.816,
+  "finTipToTip": 0.655,
+  "massKg": 969,
+  "source": [
+   "https://cdn.aselsan.com/aselsanweb-prod/documents/capabilities/products/brochure/hgk-84/hgk-84-eng.pdf"
+  ],
+  "photo": [
+   "https://cdn.aselsan.com/aselsanweb-prod/images/capabilities/products/product/hgk-84/hgk-84.png",
+   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/HGK-84-1-img.png"
+  ],
+  "estimated": [
+   "the brochure's 'diameter' 655 mm is taken as fin tip to fin tip",
+   "shell, straps and tail: from the picture"
+  ],
+  "contradictions": [
+   "an older brochure (https://wwwcdn.aselsan.com/api/file/HGK-84_ENG.pdf) gives 3.81 m and 982 kg"
+  ],
+  "aircraft": {
+   "f16": "the maker's brochure",
+   "f4": "https://flight.com.gr/f-4e-terminator-2020-jdam/"
+  },
+  "planned": {
+   "kaan": "https://www.turdef.com/article/internal-and-external-weapon-integrations-for-kaan (HGK family, size not named)"
+  }
+ },
+ "kgk82": {
+  "length": 2.58,
+  "finTipToTip": 0.7,
+  "massKg": 345,
+  "source": [
+   "https://wwwcdn.aselsan.com/api/file/KGK_82_ENG.pdf",
+   "https://www.sage.tubitak.gov.tr/en/guidance-kits/kgk/"
+  ],
+  "photo": [
+   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/KGK-82-04-img-2.png"
+  ],
+  "estimated": [
+   "the brochure's 'diameter' 700 mm is taken as fin tip to fin tip",
+   "the cover on the back, the folded wings and the height of the lugs (0.285 above the axis)"
+  ],
+  "aircraft": {
+   "f16": "the maker's brochure and the photo above",
+   "f4": "https://www.key.aero/article/turkish-testers"
+  },
+  "planned": {
+   "kaan": "https://www.turdef.com/article/internal-and-external-weapon-integrations-for-kaan (KGK family, size not named)"
+  }
+ },
+ "teber82": {
+  "length": 2.7,
+  "massKg": 260,
+  "source": [
+   "https://roketsan.com.tr/en/solutions/products/air-systems/teber-pgk/",
+   "https://www.roketsan.com.tr/uploads/docs/kataloglar/TR/2024/1726595739_teber.pdf"
+  ],
+  "photo": [
+   "https://roketsan.com.tr/media/fgvfmoey/teber-0003.png"
+  ],
+  "estimated": [
+   "fin span (box 0.448) and every place along the body: scaled from the maker's side view"
+  ],
+  "contradictions": [
+   "the older page https://www.roketsan.com.tr/en/products/teber-guidance-kit gives 2.6 m and about 270 kg",
+   "the 820 mm of the catalogue belong to the version with fixed wings for drones"
+  ],
+  "aircraft": {
+   "f16": "https://en.otonomhaber.com/2020/08/Delivery-of-82-laser-gudum-kit-to-turk-armed-forces/ (Block 40)",
+   "f4": "the same page (F-4E 2020)"
+  }
+ },
+ "som": {
+  "length": 4.0,
+  "wingSpanOpen": 2.6,
+  "massKg": 620,
+  "source": [
+   "https://www.roketsan.com.tr/en/products/som-stand-missile",
+   "https://www.sage.tubitak.gov.tr/en/cruise-missiles/som/",
+   "https://en.wikipedia.org/wiki/SOM_(missile)"
+  ],
+  "photo": [
+   "https://roketsan.com.tr/media/pwonydl1/som.png",
+   "https://commons.wikimedia.org/wiki/File:SOM_cruise_missile_mockup_on_MSPO_2014.jpeg",
+   "https://commons.wikimedia.org/wiki/File:SOMJ&SOM.jpg"
+  ],
+  "estimated": [
+   "section of the body (about 0.42 x 0.44), fin span, lugs, intake: nothing is published"
+  ],
+  "contradictions": [
+   "weight: Roketsan about 600 kg, SAGE 620 kg",
+   "length: Roketsan about 4 m, Wikipedia 3.657 m"
+  ],
+  "aircraft": {
+   "f16": "the makers' pages",
+   "f4": "https://www.key.aero/article/turkish-testers"
+  },
+  "planned": {
+   "kaan": "https://www.turdef.com/article/internal-and-external-weapon-integrations-for-kaan"
+  }
+ },
+ "somj": {
+  "length": 3.9,
+  "massKg": 540,
+  "source": [
+   "https://roketsan.com.tr/en/solutions/products/air-systems/som-j/",
+   "https://www.turdef.com/programs/som-family"
+  ],
+  "photo": [
+   "https://roketsan.com.tr/media/pfddegrk/som-j.png",
+   "https://commons.wikimedia.org/wiki/File:SOMJ&SOM.jpg"
+  ],
+  "estimated": [
+   "section of the body, folded wings, fins, intakes, lugs: from the picture"
+  ],
+  "contradictions": [
+   "weight: Roketsan 540 kg, SAGE about 500 kg",
+   "made for the bays of the F-35, which it never flew in"
+  ],
+  "aircraft": {
+   "f16": "https://www.turdef.com/programs/som-family (test flights)"
+  },
+  "planned": {
+   "kaan": "https://www.turdef.com/article/aams-and-som-j-under-integration-for-kaan-internal-bays"
+  }
+ },
+ "kaan": {
+  "note": "Nothing carried yet was found. Inside: Gökdoğan, Bozdoğan, Gökhan, SOM-J; outside: HGK, KGK, SOM. All of it is announced or being integrated; the size of the bays is not published.",
+  "source": [
+   "https://www.turdef.com/article/internal-and-external-weapon-integrations-for-kaan",
+   "https://www.turdef.com/article/aams-and-som-j-under-integration-for-kaan-internal-bays",
+   "https://ssbulten.com.tr/gundem/detay/kaanin-dahili-silah-istasyonlarinda-gokdogan-bozdogan-gokhan-ve-som-j-entegrasyonu-suruyor--12053"
+  ]
+ },
+ "carriers": {
+  "source": [],
+  "estimated": [
+   "every size, weight and drag: by eye from photographs",
+   "fuel of the tank: 370 US gal of JP-8"
+  ],
+  "photo": [
+   "https://commons.wikimedia.org/wiki/File:AMU_Red_takes_quarterly_weapons_load_competition_141205-F-oc707-102.jpg",
+   "https://commons.wikimedia.org/wiki/File:Refueling_Fighting_Falcons_over_Afghanistan_131014-F-LU738-001.jpg",
+   "US National Archives 6643918, F-16C 92-3902, on Wikimedia Commons: the pylon's front edge runs from its foot up and back to the wing",
+   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/KGK-82-04-img-2.png"
   ]
  },
  "stations": {
@@ -82,16 +412,6 @@
   ],
   "estimated": [
    "1/9 is the rail of this game's own F-16 model"
-  ]
- },
- "adapter, pylon, ter, tank370": {
-  "source": [],
-  "estimated": [
-   "everything: by eye from photographs"
-  ],
-  "photo": [
-   "https://commons.wikimedia.org/wiki/File:AMU_Red_takes_quarterly_weapons_load_competition_141205-F-oc707-102.jpg",
-   "https://commons.wikimedia.org/wiki/File:Refueling_Fighting_Falcons_over_Afghanistan_131014-F-LU738-001.jpg"
   ]
  },
  "colours": {
