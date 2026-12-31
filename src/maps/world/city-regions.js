@@ -730,8 +730,8 @@ export const regions=[{
   // Toronto: Old City Hall, the Legislature, Casa Loma, Union Station, the
   // Museum. Ottawa: Parliament Hill, Château Laurier. Québec and
   // Montréal: Château Frontenac, Notre-Dame, City Hall, the Oratory.
-  places:[[43.6527,-79.3818,45,'stone'],[43.6626,-79.3916,60,'stone'],[43.6781,-79.4094,30,'stone'],[43.6447,-79.3804,90,'stone'],[43.6677,-79.3947,65,'stone'],
-    [45.4246,-75.6995,170,'stone'],[45.4256,-75.6952,50,'stone'],[46.8118,-71.2055,60,'brick'],[45.5044,-73.556,35,'stone'],[45.5088,-73.5541,30,'stone'],[45.492,-73.6169,55,'stone']],
+  places:[[43.6527,-79.3818,62,'stone'],[43.6626,-79.3916,74,'stone'],[43.6781,-79.4094,30,'stone'],[43.6447,-79.3804,90,'stone'],[43.6677,-79.3947,65,'stone'],
+    [45.4246,-75.6995,170,'stone'],[45.4256,-75.6952,64,'stone'],[46.8118,-71.2055,60,'brick'],[45.5044,-73.556,35,'stone'],[45.5088,-73.5541,30,'stone'],[45.492,-73.6169,55,'stone']],
   towers:{office:['glass_blue','glass_dark','glass_sky','piers_light','glass_blue','grid_precast','office_concrete','glass_green'],
     flats:['glass_res','canada_slab','glass_res','canada_slab','highrise_res','glass_res'],tints:smoked},
   age:.05,
@@ -846,13 +846,13 @@ export const regions=[{
     ...[[40.774,-73.961,1300],[40.787,-73.976,1300]].map(at=>[...at,['us_northeast_apartments','us_northeast_brownstone','us_northeast_apartments','us_northeast_limestone','us_northeast_apartments']])],
   // New York: St Patrick's, the Metropolitan, Grand Central, Natural History,
   // City Hall, the Municipal Building, the Farley Post Office.
-  places:[[40.7586,-73.9763,32,'stone'],[40.7794,-73.9634,130,'stone'],[40.7526,-73.9773,62,'stone'],[40.7811,-73.9742,105,'stone'],[40.7127,-74.006,30,'stone'],[40.713,-74.0038,42,'stone'],[40.7515,-73.9959,95,'stone'],
+  places:[[40.7586,-73.9763,48,'stone'],[40.7794,-73.9634,130,'stone'],[40.7526,-73.9773,62,'stone'],[40.7811,-73.9742,105,'stone'],[40.7127,-74.006,30,'stone'],[40.713,-74.0038,42,'stone'],[40.7515,-73.9959,95,'stone'],
     // Washington: White House, Lincoln, Supreme Court, Library of Congress,
     // National Gallery, Natural History, Union Station, the Cathedral.
     [38.8976,-77.0366,100,'stone'],[38.8893,-77.0502,30,'stone'],[38.8906,-77.0044,45,'stone'],[38.8887,-77.0046,60,'stone'],[38.8913,-77.0199,100,'stone'],[38.8913,-77.026,110,'stone'],[38.8976,-77.0062,75,'stone'],[38.9306,-77.0708,60,'stone'],
     // Philadelphia: City Hall, the Museum of Art. Boston: the State House,
     // Trinity Church, the Library.
-    [39.9524,-75.1636,65,'stone'],[39.9656,-75.1809,85,'stone'],[42.3586,-71.0637,60,'brick'],[42.3501,-71.0755,32,'stone'],[42.3493,-71.0783,60,'stone']],
+    [39.9524,-75.1636,65,'stone'],[39.9656,-75.1809,85,'stone'],[42.3586,-71.0637,60,'brick'],[42.3501,-71.0755,43,'stone'],[42.3493,-71.0783,60,'stone']],
   towers:{office:['deco_stone','glass_dark','office_stone','deco_stone','piers_light','glass_blue','office_granite','deco_stone','grid_precast','glass_sky','glass_dark'],
     flats:['us_northeast_apartments','us_northeast_housing','us_northeast_apartments','apartment_brick','glass_res','us_northeast_apartments'],tints:manhattan},
   age:.05,

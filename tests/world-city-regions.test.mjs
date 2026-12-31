@@ -358,7 +358,9 @@ for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.85627
   // Torre de Madrid, a corner tower of El Pilar, Córdoba, Plaza de España in Sevilla, the Clerecía, Valladolid, San Sebastián, Girona.
   [40.42444,-3.71227,142,'spain_granite'],[41.6574,-.87885,90,'spain_granite'],[37.87954,-4.78033,54,'spain_granite'],[37.37787,-5.98805,74,'spain_brick'],[40.96269,-5.66618,50,'spain_granite'],[41.65237,-4.72332,65,'spain_granite'],[43.31704,-1.98179,72,'spain_granite'],[41.9873,2.82615,41,'spain_granite'],
   // The town wall of Ávila has no windows, the civic tower of Como is stone.
-  [40.65679,-4.70473,12,'blank_stucco'],[45.81193,9.08294,40,'italy_travertine']]) {
+  [40.65679,-4.70473,12,'blank_stucco'],[45.81193,9.08294,40,'italy_travertine'],
+  // The clock tower of Old City Hall and a turret of the Legislature in Toronto, Château Laurier, the spires of St Patrick's, Trinity Church in Boston.
+  [43.65228,-79.38175,104,'canada_sandstone'],[43.66217,-79.39211,43,'canada_sandstone'],[45.42511,-75.69509,58,'canada_sandstone'],[40.75885,-73.97661,101,'us_northeast_limestone'],[40.75861,-73.97678,101,'us_northeast_limestone'],[42.34978,-71.07569,45,'us_northeast_limestone']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
 }
