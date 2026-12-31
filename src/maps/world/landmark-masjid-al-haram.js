@@ -1,9 +1,10 @@
 // The heart of the Great Mosque of Mecca: the Kaaba, the mataf around it, the
 // Ottoman arcade, the thirteen minarets and the domes of the northern
-// extension. The walls of the mosque stay with the city. The origin is the
+// extension. The walls of the mosque are buildings of the city. The origin is the
 // centre of the Kaaba on the marble of the mataf, -Z is geographic north.
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
+import { haramHalls, mosqueHall } from './landmark-mosque-halls.js';
 
 const marble=0xf0ece2, line=0xc4beb2, pale=0xe4ded1, shade=0xbcb4a6, dark=0x5b564e;
 const silk=0x202024, gold=0xc9a14a, silver=0xb9bdc0;
@@ -17,13 +18,13 @@ const others=[wall(-nx*short/2,-nz*short/2,-nx,-nz),wall(-nz*long/2,nx*long/2,-n
 
 function kaaba(m) {
   const corner=(u,v,y)=>[u*nz+v*nx,y,-u*nx+v*nz];
-  const plan=(y,out=0)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>corner(a*(long/2+out),b*(short/2+out),y));
+  const plan=(y,out=0)=>[[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b])=>corner(a*(long/2+out),b*(short/2+out),y));
   // The sloping marble of the foot, the black cloth, the parapet.
   m.skin(plan(0,.55),plan(.3,.02),marble,false);
   m.skin(plan(.3),plan(height),silk,false);
   m.skin(plan(height),plan(height,-.45),line,false);
   m.skin(plan(height,-.45),plan(height-.7,-.45),line,false);
-  m.face(marble,...plan(height-.7,-.45).reverse());
+  m.face(marble,...plan(height-.7,-.45));
   // The embroidered band two thirds up. It is a plain ribbon of gold.
   for(const [p,w] of [[front,long],[others[0],long],[north,short],[others[1],short]]) {
     panel(m,p,0,9.35,w,.95,.05,gold);
@@ -42,7 +43,7 @@ function kaaba(m) {
     m.box(x,y,z,.5,.35,.5,gold);
   }
   // The Hijr: a marble wall in a half circle, open at both ends.
-  const n=m.detail?14:6, at=(i,r,y)=>north(r*Math.cos(Math.PI*i/n),y,3+r*Math.sin(Math.PI*i/n));
+  const n=m.detail?14:6, at=(i,r,y)=>north(r*Math.cos(Math.PI*i/n),y,2.4+r*Math.sin(Math.PI*i/n));
   for(let i=0;i<n;i++) {
     m.face(marble,at(i,6.8,0),at(i+1,6.8,0),at(i+1,6.8,1.31),at(i,6.8,1.31));
     m.face(marble,at(i,5.3,0),at(i,5.3,1.31),at(i+1,5.3,1.31),at(i+1,5.3,0));
@@ -92,21 +93,26 @@ function mataf(m) {
   }
 }
 
-// Two generations of minarets. Heights above the mataf; the shafts go down to
-// the streets, which lie lower and higher on the hill.
-const old=[[14.7,-163.3],[48.8,-156.1],[-155.5,-50.8],[-163,-16.1],[-225.5,125.5],[-206.9,153.8],[-51.4,152.7],[-15.6,159.9],[110.5,100.5]];
-const late=[[-353.5,-120.3],[-226.6,-295.7],[-183.8,-324.1],[27.5,-373.7]];
+// Thirteen minarets, each with its height above the mataf up to the tip of the
+// crescent: the pairs of the Fath, Umrah and King Abdulaziz gates, the lower
+// ones of the King Fahd gate and Safa, and four of the northern extension. The
+// shafts go down to the streets, which lie lower and higher on the hill.
+const minarets=[[14.7,-163.3,137],[48.8,-156.1,137],[-155.5,-50.8,137],[-163,-16.1,137],[-51.4,152.7,137],[-15.6,159.9,137],
+  [-225.5,125.5,98],[-206.9,153.8,98],[110.5,100.5,98],
+  [-353.5,-120.3,135],[-226.6,-295.7,135],[-183.8,-324.1,135],[27.5,-373.7,135]];
 
-function minaret(m,x,z,tall) {
-  const {detail}=m, lamp=m.night?glow(0xe9d9a8):marble, k=tall?1.45:1;
-  const c=tall?[[-30,5],[46,5,pale],[49,7.2,shade],[52,7.2,pale],[52.1,3.8],[60,3.8,lamp],[61,4.6,pale],[63,4.6,pale],[63.1,3.8],
+function minaret(m,x,z,height) {
+  const {detail}=m, lamp=m.night?glow(0xe9d9a8):marble, tall=height>100, k=tall?1.45:1;
+  const shaft=tall?[[-30,5],[46,5,pale],[49,7.2,shade],[52,7.2,pale],[52.1,3.8],[60,3.8,lamp],[61,4.6,pale],[63,4.6,pale],[63.1,3.8],
       [92,3.8,pale],[95,5.2,shade],[98,5.2,pale],[98.1,2.7],[109,2.7,lamp],[111,3.1,pale],[113,2.2,pale],[118,2.2,lamp],[126,.15,pale]]:
     [[-30,3.7],[29,3.7,pale],[32,5.3,shade],[34.5,5.3,pale],[34.6,2.8],[39,2.8,lamp],[41,5.1,shade],[43.4,5.1,pale],[43.5,2.7],
       [62,2.7,pale],[64,3.7,shade],[66,3.7,pale],[66.1,2],[71,2,lamp],[78,.15,pale]];
+  // The drawing keeps its balconies and stretches the first shaft.
+  const lift=height-6.4-.81*k-shaft.at(-1)[0], c=shaft.map(([y,...s])=>[y>0?y+lift:y,...s]);
   const far=tall?[0,1,3,7,9,11,13,17]:[0,1,3,8,9,11,14];
   lathe(m,x,z,detail?c:far.map(i=>c[i]),detail?8:5,false);
   const top=c.at(-1)[0];
-  m.tower(x,top-.6,z,.3*k,6.2,.06,gold,detail?6:3);
+  m.tower(x,top-.6,z,.3*k,detail?6.2:7+.81*k,.06,gold,detail?6:3);
   if(!detail)return;
   // The crescent, and slim windows in the shaft.
   for(let i=0;i<5;i++) {
@@ -115,7 +121,7 @@ function minaret(m,x,z,tall) {
   }
   for(let i=0;i<4;i++)for(const y of tall?[68,76,84]:[46,51,56]) {
     const a=tau*(i+.25)/4,p=wall(x,z,Math.sin(a),Math.cos(a));
-    panel(m,p,0,y,.8,2.8,(tall?3.8:2.7)*.93,dark);
+    panel(m,p,0,y+lift,.8,2.8,(tall?3.8:2.7)+.05,dark);
   }
 }
 
@@ -130,8 +136,8 @@ export function masjidAlHaram(m) {
   m.floodlight(0xfff2d8,(code,x,y)=>code===silk?.03:.8*Math.max(.3,1-Math.max(0,y)/190));
   mataf(m);
   kaaba(m);
-  for(const [x,z] of old)minaret(m,x,z,false);
-  for(const [x,z] of late)minaret(m,x,z,true);
+  for(const hall of haramHalls)mosqueHall(m,hall,9);
+  for(const [x,z,h] of minarets)minaret(m,x,z,h);
   dome(m,-169.4,-255.7,37,16.5,14,m.detail?20:8);
   for(const [x,z] of [[-268.2,-140.3],[-245.5,-176.1],[-65.5,-295.7],[-22.5,-302.4]])dome(m,x,z,35,7.6,6.4,m.detail?12:6);
 }

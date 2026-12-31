@@ -22,7 +22,7 @@ export function makkahClock(m) {
     for(let i=0;i<n;i++) {
       const x=-w/2+d*(i+.5),middle=Math.abs(x)<w*.2;
       if(!detail) { if(i%2)panel(m,p,x,82,d,262,.3,pane); continue; }
-      for(let j=0;j<7;j++)panel(m,p,x,82+j*38,d*(middle?.7:.46),34,.3,night&&(i*5+j*3)%7<3?shade:pane);
+      for(let j=0;j<14;j++)panel(m,p,x,82+j*19,d*(middle?.7:.46),15.4,.3,night&&(i*5+j*3+i*j)%7<3?shade:pane);
     }
     if(detail)for(let j=0;j<8;j++)panel(m,p,0,78+j*38,w,2.4,.6,pale);
     for(const s of sides)panel(m,p,s*(w/2-2),80,4,276,.7,pale);
@@ -42,7 +42,7 @@ export function makkahClock(m) {
     panel(m,p,0,427,w,2.8,.4,rim);
     panel(m,p,0,468.4,w,2.8,.4,rim);
     panel(m,p,0,428,w,42,0,green);
-    dial(m,p,449,17.6,lit,rim,mark);
+    dial(m,p,449,w>40?17.6:16.2,lit,rim,mark);
     m.face(pale,p(-w/2,471),p(w/2,471),p(w*.3,486),p(0,497));
     m.face(pale,p(-w/2,471),p(0,497),p(-w*.3,486));
     if(detail) {
@@ -59,13 +59,13 @@ export function makkahClock(m) {
     box(X,417,Z,10.5,75,7.8,sand);
     if(detail)for(const y of [428,440,452,464,476])for(const s of sides)
       panel(m,wall(X,Z+s*3.9,0,s),0,y,3.4,8.5,.15,pane);
-    box(X,492,Z,12,3,9.6,pale);
-    lathe(m,X,Z,[[495,3.4],[500,3.4,pale],[502,4,gold],[514,.12,rim]],detail?8:4,false);
+    box(X,492,Z,12,3.4,9.6,pale);
+    lathe(m,X,Z,[[495.4,3.4],[500,3.4,pale],[502,4,gold],[514,.12,rim]],detail?8:4,false);
   }
   // Gallery, jewel and spire.
   const n=detail?16:8;
   lathe(m,0,0,[[493,19],[500,17.5,sand],[501,15,pale],[508,14.4,pane],[513,15.6,gold],[514,13,gold],[522,11,rim],[529,7.4,gold],
-    [532,7.4,pane],[545,6,gold],[559,4.6,gold],[561,6.6,rim],[564,6.6,pane],[566,4,rim],[577,1.4,gold]],n,false);
+    [532,7.4,pane],[545,6,gold],[559,4.6,gold],[561,6.6,rim],[564,6.6,pane],[566,4,rim],[580,1.2,gold]],n,false);
   if(detail)for(let i=0;i<8;i++) {
     const a=tau*(i+.5)/8,at=(r,y)=>[r*Math.sin(a),y,r*Math.cos(a)];
     beam(at(15.4,508),at(6.2,545),.5,gold);
@@ -75,8 +75,8 @@ export function makkahClock(m) {
   const k=detail?18:9;
   const at=(i,r,c,z)=>{ const a=2.12+i*(tau-1.1)/k; return [r*Math.cos(a),c+r*Math.sin(a),z]; };
   for(let i=0;i<k;i++)for(const z of sides) {
-    const O=j=>at(j,11.5,588.6,0),I=j=>at(j,8.7,590.2,0),M=j=>at(j,10.1,589.4,z*1.5);
-    m.face(rim,O(i),O(i+1),M(i+1),M(i));
-    m.face(rim,M(i),M(i+1),I(i+1),I(i));
+    const O=j=>at(j,11.5,591.2,0),I=j=>at(j,8.7,592.8,0),M=j=>at(j,10.1,592,z*1.5),[a,b]=z>0?[i,i+1]:[i+1,i];
+    m.face(rim,O(a),O(b),M(b),M(a));
+    m.face(rim,M(a),M(b),I(b),I(a));
   }
 }

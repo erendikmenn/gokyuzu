@@ -110,7 +110,7 @@ export const landmarkSites = [
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },
   { id: 'dubai-frame', lon: 55.3003666, lat: 25.235456, bearing: 21.55, bounds: [46.5,10], detailM: 1650 },
-  // sacred: no weapon, target or effect of the game belongs there.
+  // sacred: a mark for whoever places weapons, targets or effects. None belongs there.
   { id: 'masjid-al-haram', lon: 39.8261826, lat: 21.4225149, bearing: 0, bounds: [58,58], detailM: 2600, sinkM: -9, sacred: true,
     parts: [[14.7,-163.3,9,9],[48.8,-156.1,9,9],[-155.5,-50.8,9,9],[-163,-16.1,9,9],[-225.5,125.5,9,9],[-206.9,153.8,9,9],
       [-51.4,152.7,9,9],[-15.6,159.9,9,9],[110.5,100.5,9,9],[-353.5,-120.3,11,11],[-226.6,-295.7,11,11],[-183.8,-324.1,11,11],
@@ -125,12 +125,10 @@ export const landmarkSites = [
   { id: 'kingdom-centre', lon: 46.6744098, lat: 24.7113479, bearing: 333.75, bounds: [3,3], detailM: 2600,
     parts: [[-37,-.5,2,2],[37.3,.4,2,2]] },
   { id: 'al-faisaliah', lon: 46.6850083, lat: 24.6902, bearing: 24.2, bounds: [22,22], detailM: 2600 },
-  { id: 'emirates-office', lon: 55.283633, lat: 25.2176175, bearing: 0, bounds: [6,12], detailM: 2600 },
-  { id: 'emirates-hotel', lon: 55.2823735, lat: 25.2175826, bearing: 180, bounds: [1.5,1.5], detailM: 2600,
-    parts: [[.5,6.9,1.5,1.5],[4.2,7.5,1.5,1.5],[11.4,7.5,2.5,1.5],[-3.1,-2,1.5,1.5],[-16.8,-10.9,1.5,1.5],[-20.6,-11.7,1.5,1.5],[-15.5,.2,1.5,1.5]] },
-  { id: 'doha-tower', lon: 51.5273761, lat: 25.3183045, bearing: 0, bounds: [22,22], detailM: 2400,
-    // The survey gives the garden around the tower as a block of 38 metres.
-    parts: [[-61.9,3.6,3,3]] },
+  { id: 'emirates-office', lon: 55.283633, lat: 25.2176175, bearing: 119.3, bounds: [9,9], detailM: 2600 },
+  { id: 'emirates-hotel', lon: 55.2823735, lat: 25.2175826, bearing: 302.6, bounds: [1.6,24], detailM: 2600,
+    parts: [[4.8,-5.8,1.6,2.6],[8.5,12.9,1.5,1.5]] },
+  { id: 'doha-tower', lon: 51.528346, lat: 25.317431, bearing: 0, bounds: [22,22], detailM: 2400 },
   { id: 'tornado-tower', lon: 51.527976, lat: 25.319293, bearing: 0, bounds: [26,26], detailM: 2400 },
   { id: 'tokyo-tower', lon: 139.745444, lat: 35.65859, bearing: 33.55, bounds: [38,27], detailM: 3350,
     parts: [[-40.6,39.6,4,4],[-40.9,-40.5,4,4],[40.7,40.9,4,4],[43,-43.2,4,4]] },

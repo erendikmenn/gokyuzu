@@ -12,15 +12,18 @@ const podiums={
 };
 
 // Lots which a model rises out of: malls and podiums around the foot of a
-// tower, mosques under their own domes and minarets. Area in square metres.
+// tower, mosques under their own domes and minarets. Area in square metres and
+// height in metres: a lot which changes in either is looked at again.
 const through={
-  'masjid-al-haram':[51009,70538,68776,5466,21447],
-  'makkah-clock':[32293],
-  'masjid-an-nabawi':[98494],
-  'kingdom-centre':[41915],
-  'al-faisaliah':[11636],
-  'emirates-office':[19994,25514,568],
-  'emirates-hotel':[25514],
+  'masjid-al-haram':{51009:42,70538:36,68776:21,22605:30,4340:34,5466:25,21447:15.9,
+    // Domes and stair heads on the roofs, and the passages between the halls.
+    646:40,701:34,658:34,163:33,152:33,151:33,33:25,30:25,259:21,281:21,275:21,276:21},
+  'makkah-clock':{32293:80},
+  'masjid-an-nabawi':{98494:13,171:18.5,165:19},
+  'kingdom-centre':{41915:16},
+  'al-faisaliah':{11636:19},
+  'emirates-office':{19994:8,25514:8,568:5},
+  'emirates-hotel':{25514:8},
 };
 
 function clip(poly,y,sign) {
@@ -63,8 +66,9 @@ function clearOfWalls(poly,rings,support) {
 }
 
 export function checkClearance(site,neighbours) {
-  const podium=podiums[site.id],own=through[site.id]||[];
-  for(const area of own)assert.ok(neighbours.some(p=>p.area===area),site.id+' retained its '+area+' m² lot');
+  const podium=podiums[site.id],own=through[site.id]||{};
+  const mine=p=>Math.abs(own[p.area]-p.height)<.5;
+  for(const area in own)assert.ok(neighbours.some(p=>p.area===+area&&mine(p)),site.id+' retained its '+area+' m² lot of '+own[area]+' m, has '+neighbours.filter(p=>p.area===+area).map(p=>p.height));
   for(const detail of [false,true]) {
     const g=landmarkGeometry(site,0,detail),pos=g.attributes.position,idx=g.index.array;
     g.computeBoundingBox();
@@ -72,7 +76,7 @@ export function checkClearance(site,neighbours) {
     const points=Array.from({length:pos.count},(_,i)=>[pos.getX(i),pos.getY(i),pos.getZ(i)]);
     let seated=false;
     for(const {rings,area,height,base} of neighbours) {
-      if(own.includes(area))continue;
+      if(mine({area,height}))continue;
       const xs=rings[0].map(p=>p[0]),zs=rings[0].map(p=>p[2]);
       const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...zs),south=Math.max(...zs);
       if(max.x<=west||min.x>=east||max.z<=north||min.z>=south)continue;

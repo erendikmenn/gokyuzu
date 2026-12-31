@@ -117,7 +117,7 @@ const surveyed={
   'al-faisaliah':[1685],
   'emirates-office':[1271],
   'emirates-hotel':[42,60,89,95,477,568,1050,1170,1250,1647],
-  'doha-tower':[1285,10074],
+  'doha-tower':[1986,4819],
   'tornado-tower':[2389],
   'tokyo-tower':[46,48,49,49,117,134,150,160,181,381,577,819,1009,3653],
   'tokyo-skytree':[23,222,532,956,1875],

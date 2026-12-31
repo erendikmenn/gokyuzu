@@ -3,7 +3,7 @@ import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
 const alloy=0xc9ced1, pale=0xe4e6e4, shade=0x8b9499, gold=0xd9a441;
-const blue=[0x5b7f9b,0x6b90aa,0x4f718c,0x7699b0,0x587b95];
+const blue=[0x7894aa,0x7f9bb0,0x728ea5,0x849fb3,0x7690a7];
 const smoke=[0x5e6a70,0x6d7a80,0x536067,0x76838a];
 
 // A pointed oval, 76.8 by 37.8 metres. Above 205 metres it is cut open by an
@@ -11,27 +11,29 @@ const smoke=[0x5e6a70,0x6d7a80,0x536067,0x76838a];
 // axis of the oval.
 export function kingdomCentre(m) {
   const {detail,face,night}=m, half=38.4, top=302, floor=205, gap=28, n=detail?26:12;
+  // The same corners for the front and, the other way round, for the back.
+  const turned=(s,col,...q)=>face(col,...(s>0?q:q.reverse()));
   const depth=x=>18.9*Math.max(0,1-(x/half)**2)**.72;
   const crest=x=>Math.min(top,floor+(top-3-floor)*(Math.abs(x)/gap)**2.1);
   const xs=Array.from({length:n+1},(_,i)=>-half*Math.cos(Math.PI*i/n));
-  const step=detail?14:46;
+  const step=detail?14:23;
   for(let i=0;i<n;i++) {
     const a=xs[i],b=xs[i+1],A=crest(a),B=crest(b),low=Math.min(A,B);
     for(const s of sides) {
       const p=(x,y,d=0)=>[x,y,s*(depth(x)+d)];
-      const quad=(col,y0,ya,yb)=>s>0?face(col,p(a,y0),p(b,y0),p(b,yb),p(a,ya)):face(col,p(b,y0),p(a,y0),p(a,ya),p(b,yb));
+      const quad=(col,y0,y1,d=0)=>turned(s,col,p(a,y0,d),p(b,y0,d),p(b,y1,d),p(a,y1,d));
       let y=-8,j=0;
       while(y<low-.01) {
         const Y=y+step*1.5>low?low:y+step;
         const code=(i*7+j*5+i*j)%11;
-        quad(night&&code<4?glow(code%2?0xcfdbe6:0xe0b878):blue[(i*3+j)%5],y,Y,Y);
-        if(detail)quad(shade,Y-.8,Y,Y);
+        quad(night&&code<4?glow(detail?code%2?0xcfdbe6:0xe0b878:code%2?0x7f8a96:0x8f7a58):blue[(i*3+j)%5],y,Y);
+        if(detail)quad(shade,Y-.8,Y,.12);
         y=Y;j++;
       }
       // One end of the slope always starts at the straight wall.
       if(Math.max(A,B)-low>.01) {
         const tip=A>B?p(a,A):p(b,B);
-        if(s>0)face(blue[i%5],p(a,low),p(b,low),tip);else face(blue[i%5],p(b,low),p(a,low),tip);
+        turned(s,blue[i%5],p(a,low),p(b,low),tip);
       }
     }
     // Bright metal lines the inside of the arch.
@@ -41,7 +43,7 @@ export function kingdomCentre(m) {
   // The rim of the arch on both faces, and the bridge between the horns.
   if(detail)for(const s of sides)for(let i=0;i<20;i++) {
     const X=j=>gap*(j/10-1),q=(j,d)=>[X(j),Math.min(top,crest(X(j)))+d,s*(depth(X(j))+.6)];
-    face(alloy,q(i,-3),q(i+1,-3),q(i+1,0),q(i,0));
+    turned(s,alloy,q(i,-3),q(i+1,-3),q(i+1,0),q(i,0));
   }
   const k=detail?8:2;
   for(let i=0;i<k;i++) {
@@ -49,7 +51,7 @@ export function kingdomCentre(m) {
     const at=(j,y,z)=>[X(j),Y(j)+y,z];
     face(shade,at(i,0,-w),at(i+1,0,-w),at(i+1,0,w),at(i,0,w));
     face(pale,at(i,4,w),at(i+1,4,w),at(i+1,4,-w),at(i,4,-w));
-    for(const s of sides)face(night?glow(0xdfeaf5):blue[i%5],at(i,0,s*w),at(i+1,0,s*w),at(i+1,4,s*w),at(i,4,s*w));
+    for(const s of sides)turned(s,night?glow(0xdfeaf5):blue[i%5],at(i,0,s*w),at(i+1,0,s*w),at(i+1,4,s*w),at(i,4,s*w));
   }
 }
 
@@ -87,7 +89,7 @@ export function alFaisaliah(m) {
   }
   box(0,185,0,2*w(186),1.6,2*w(186),pale);
   // The globe: panes set at an angle to each other, 24 metres across.
-  const rows=detail?8:4,n=detail?16:8,R=11.4,c=199;
+  const rows=detail?8:4,n=detail?16:8,R=12,c=199;
   const at=(i,j)=>{ const e=Math.PI*(j/rows-.5),a=tau*(i+(j%2)/2)/n; return [R*Math.cos(e)*Math.sin(a),c+R*Math.sin(e),R*Math.cos(e)*Math.cos(a)]; };
   for(let j=0;j<rows;j++)for(let i=0;i<n;i++) {
     const s=j%2,g=q=>night?glow([0xffd27a,0xf2b954,0xe5a840][q%3]):[gold,0xe7ba5e,0xc48f33][q%3];

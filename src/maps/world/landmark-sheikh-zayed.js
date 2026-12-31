@@ -1,11 +1,12 @@
 // The Sheikh Zayed Grand Mosque. White marble throughout, gilded finials. The
 // domes stand where the survey has them. The drawing follows the walls: the
 // prayer hall is at -X, towards the qibla, the court at +X.
-import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
+import { glow, panel, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
-const white=0xf3f1ea, pale=0xe5e2d9, shade=0xbfbcb4, gold=0xd2a548, dark=0x6a6f72, water=0x2f7fa6, vine=0x8c9a7c, bloom=0xa9736c;
-const base=1.2, deck=17, hallTop=25;
+const white=0xf3f1ea, pale=0xe5e2d9, shade=0xbfbcb4, gold=0xd2a548, dark=0x6a6f72, water=0x3a6c80, vine=0x8c9a7c, bloom=0xa9736c;
+// The court lies above the hill which the survey still has under it.
+const base=4.6, deck=17, hallTop=25;
 const small=[[-43.2,-8.4],[73.5,121.9],[-74.6,120.5],[42.9,121.2],[-43.6,84.4],[-58.7,120.1],[74.5,-38.1],[89.9,7.1],[-112.9,-36.5],[-8.7,120.7],[-43.3,70],
   [60.7,-38.4],[59,121.2],[26.2,121],[44.1,-38.3],[90.4,68],[90.4,-7.9],[-113.5,120.2],[8.1,121.2],[-43.8,100.5],[90.4,-22.6],[-58.9,-37.9],[-25.3,-38],[90.1,98.6],
   [9.8,-38.4],[-7.8,-38.1],[-76,-37.8],[26.4,-38.1],[-24.4,121.2],[-43.1,7.5],[-42.8,-23],[90.1,84.6]];
@@ -35,7 +36,7 @@ function minaret(m,x,z) {
   for(let i=0;i<4;i++) {
     const a=tau*i/4,p=wall(x,z,Math.sin(a),Math.cos(a));
     for(const y of [20,25.4])panel(m,p,0,y,2.2,3.8,5.56,dark);
-    for(const y of [40,47,54])panel(m,p,0,y,1.3,4,4.45,dark);
+    for(const y of [40,47,54])panel(m,p,0,y,1.3,4,4.75,dark);
   }
 }
 
@@ -61,7 +62,7 @@ function block(m,x0,x1,z0,z1,top) {
 export function sheikhZayed(m) {
   const {detail,face}=m;
   // Cool white light that follows the moon, here without a phase.
-  m.floodlight(0xdfe9ff,(code,x,y)=>code===water?.25:.72*Math.max(.55,1-Math.max(0,y)/260));
+  m.floodlight(0xdfe9ff,(code,x,y)=>code===water?.1:.72*Math.max(.55,1-Math.max(0,y)/260));
   block(m,-123,-52,-44,129.7,hallTop);
   block(m,-52,-35.5,-44,129.7,deck+2);
   block(m,84,96.6,-44,129.7,deck);
@@ -85,7 +86,7 @@ export function sheikhZayed(m) {
         petal(x+10*k*Math.cos(a+.39),z+10*k*Math.sin(a+.39),a+1.1,9*k,1.1*k,vine);
       }
   }
-  for(const [x,z,u,v,w] of [[-35.5,41,1,0,136],[84,41,-1,0,136],[24,-32,0,1,112],[24,114.6,0,-1,112]])arcade(m,x,z,u,v,w,7,base,12);
+  for(const [x,z,u,v,w] of [[-35.5,41,1,0,136],[84,41,-1,0,136],[24,-32,0,1,112],[24,114.6,0,-1,112]])arcade(m,x,z,u,v,w,7,base,10.6);
   for(const [x,z,u,v,w] of [[96.6,-3,1,0,38],[96.6,85.5,1,0,43],[-2,-44.2,0,-1,158],[-2,129.7,0,1,158],[-123,-7,-1,0,70],[-123,90,-1,0,74]])arcade(m,x,z,u,v,w,7,-3,16);
   // The three gates: a tall arch in a block of its own.
   arcade(m,102.2,40,1,0,46,15.4,-3,20);

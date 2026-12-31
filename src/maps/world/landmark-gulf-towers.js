@@ -2,10 +2,11 @@
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
-const alloy=0xc3c9cb, pale=0xe2e5e3, shade=0x8d979b, copper=0xa9785a, silver=[0x7d929c,0x8a9fa8,0x71868f], dark=0x3f4d55;
+const alloy=0xc3c9cb, pale=0xe2e5e3, shade=0x8d979b, copper=0x8c7a6c, silver=[0x7d929c,0x8a9fa8,0x71868f], dark=0x3f4d55;
 
 // Two triangular towers. The roof rises to one corner, which ends in a needle
-// of 43.7 metres. The office tower points south, the hotel north.
+// of 43.7 metres. The needles of the two
+// towers look at each other across the gardens.
 export function emiratesTower(m,site) {
   const {detail,face,night,beam}=m, hotel=site.id.endsWith('hotel');
   const top=(hotel?309:354.6)-43.7, eaves=top-(hotel?42:46), R=31;
@@ -28,7 +29,7 @@ export function emiratesTower(m,site) {
       for(const u of sides)panel(m,p,u*L*.31,y,L*.24,h,.2,pane(u+2)??silver[(j+k)%3]);
       if(detail)panel(m,p,0,y+h,L*.92,.7,.32,pale);
     }
-    // A tall recess opens the foot of every face between the round legs.
+    // A tall recess opens the foot of every face between the legs.
     panel(m,p,0,0,L*.62,20,.25,night?glow(0xd9c39a):dark);
     if(hl!==hr) {
       const u=hl>hr?-1:1;

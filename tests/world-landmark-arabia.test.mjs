@@ -24,28 +24,43 @@ for(const detail of [false,true]) {
   const depth=(u,y)=>{ const p=probe(u,y); return p.x*n[0]+p.z*n[1]; };
   assert.ok(depth(3.15,5)>5.42&&depth(-3.15,5)<5.4,'the curtain hangs beside the eastern corner');
   const hijr=h.hit([-Math.cos(a)*30,.7,-Math.sin(a)*30],[Math.cos(a),0,Math.sin(a)]);
-  close(Math.hypot(hijr.x,hijr.z),15.8,.3,'the wall of the Hijr');
+  close(Math.hypot(hijr.x,hijr.z),15.2,.3,'the wall of the Hijr');
   close(h.roof(-Math.cos(a)*15,-Math.sin(a)*15),1.31,.02,'and its height');
-  close(top(h,near(14.7,-163.3,1)),84.4,.9,'an old minaret');
-  close(top(h,near(-353.5,-120.3,1)),132.6,1,'a new minaret');
-  assert.equal(h.roof(90,0),undefined,'the gallery of the sa’y stays with the city');
+  for(const [x,z,height] of [[14.7,-163.3,137],[48.8,-156.1,137],[-155.5,-50.8,137],[-163,-16.1,137],[-51.4,152.7,137],[-15.6,159.9,137],
+    [-225.5,125.5,98],[-206.9,153.8,98],[110.5,100.5,98],[-353.5,-120.3,135],[-226.6,-295.7,135],[-183.8,-324.1,135],[27.5,-373.7,135]])
+    close(top(h,near(x,z,1.6)),height,.1,'minaret at '+x+','+z);
+  // The marble lies on the roofs of the survey, 21, 30 and 36 m high.
+  for(const [x,z,height] of [[-120,60,21],[90,0,21],[125,0,30],[-250,-200,36]])close(h.roof(x,z),height+.35-9,.01,'roof at '+x+','+z);
+  // Each side of the Kaaba is drawn to be seen from outside, the roof from above.
+  for(const d of [55,145,235,325]) {
+    const t=d*Math.PI/180,u=Math.sin(t),v=-Math.cos(t);
+    assert.ok(h.face([u*30,12,v*30],[-u,0,-v])<0,'the cloth faces outwards at '+d);
+  }
+  assert.ok(h.face([.3,60,.4],[0,-1,0])<0,'and the roof upwards');
   facing(h,'masjid-al-haram');h.dispose();
   lifted('masjid-al-haram',detail,9);
 
   const c=measure('makkah-clock',detail);
-  close(c.max.y,601,3.5,'crescent');
-  for(const [x,z,w] of [[0,1,43],[1,0,37]]) {
-    const face=c.hit([x*200+z*8,449,z*200+x*8],[-x,0,-z]);
-    assert.ok(face,'a dial towards '+x+','+z);
-    close(top(c,p=>Math.abs(x?p.x-29.3:p.z-23)<.9&&p.y<470&&p.y>428)-429,41,3,'frame of '+w+' m');
+  close(c.max.y,601,.4,'crescent');
+  // The square frames are 43 m wide on the long sides and 37 on the short.
+  for(const [x,z,w,out] of [[0,1,43,22.6],[0,-1,43,22.6],[1,0,37,28.9],[-1,0,37,28.9]]) {
+    const at=q=>x?q.x*x:q.z*z,across=q=>Math.abs(x?q.z:q.x);
+    const frame=c.points.filter(q=>Math.abs(at(q)-out-.4)<.05&&q.y>426&&q.y<472).map(across);
+    close(2*Math.max(...frame),w,.05,'frame towards '+x+','+z);
+    const dial=c.points.filter(q=>at(q)-out>.6&&at(q)-out<5&&Math.abs(q.y-449)<19.8&&across(q)<w/2).map(across);
+    assert.ok(2*Math.max(...dial)>.95*Math.min(39.4,w-1)*.95&&2*Math.max(...dial)<w,'the dial fits its frame');
   }
+  for(const s of [1,-1])assert.ok(c.face([10.1,592,s*60],[0,0,-s])<0,'both sides of the crescent face outwards');
   assert.ok(c.min.y<80,'stands in the podium');
   facing(c,'makkah-clock');c.dispose();
 
   const p=measure('masjid-an-nabawi',detail);
   for(const [x,z] of [[-187.4,35.5],[-186.3,-159.1],[-26.7,-171.3],[38.1,-170.3],[199.1,-160.5],[199.1,37.4]])close(top(p,near(x,z,1)),103.9,.4,'great minaret');
-  for(const [x,z] of [[-40.3,-68.7],[48.7,-68.7],[-34.6,98.5],[45.2,97.4]])close(top(p,near(x,z,1)),70,.2,'older minaret');
+  for(const [x,z,height] of [[-40.3,-68.7,72],[48.7,-68.7,72],[-34.6,98.5,47.5],[45.2,97.4,60]])close(top(p,near(x,z,1)),height,.1,'older minaret');
   assert.ok(p.roof(34.9,81.6)>p.roof(12.9,92.5)+4,'the Green Dome over the silver one');
+  close(p.roof(0,-20),13.35,.01,'marble on the hall');
+  // The cornice follows the wall: none in the air before a recess.
+  assert.equal(p.roof(207,-85),undefined,'open sky in the eastern recess');
   facing(p,'masjid-an-nabawi');p.dispose();
 
   const z=measure('sheikh-zayed-mosque',detail);
@@ -54,31 +69,37 @@ for(const detail of [false,true]) {
   assert.ok(z.count(q=>q.y>106.9)>=4,'four of them');
   const drum=z.hit([200,52.8,40.4],[-1,0,0]).x-z.hit([-200,52.8,40.4],[1,0,0]).x;
   close(drum,32.6,1.4,'main dome is 32.6 m wide');
-  close(z.roof(24,60),1.2,.2,'open court');
+  close(z.roof(24,60),4.6,.2,'open court, above the hill of the survey');
   facing(z,'sheikh-zayed-mosque');z.dispose();
 
   const k=measure('kingdom-centre',detail);
   close(k.max.y,302,.1);close(k.max.x-k.min.x,76.8,.01);close(k.max.z-k.min.z,37.8,1.3);
   assert.equal(k.hit([0,260,100],[0,0,-1]),undefined,'open arch');
   assert.ok(k.hit([0,296,100],[0,0,-1])&&k.hit([0,190,100],[0,0,-1]),'under its bridge and over the offices');
+  for(const s of [1,-1])assert.ok(k.face([0,297,s*100],[0,0,-s])<0,'the bridge faces outwards on both sides');
   facing(k,'kingdom-centre');k.dispose();
 
   const f=measure('al-faisaliah',detail);
   close(f.max.y,267);
-  const ball=f.points.filter(q=>q.y>190&&q.y<211&&Math.hypot(q.x,q.z)<11.5);
+  const ball=f.points.filter(q=>q.y>186.8&&q.y<211.2&&Math.hypot(q.x,q.z)<12.1);
   assert.ok(ball.length>20,'the golden globe');
+  close(Math.max(...ball.map(q=>q.y))-Math.min(...ball.map(q=>q.y)),24,.2,'24 m high');
   assert.ok(f.hit([0,120,100],[0,0,-1]).z<f.hit([0,20,100],[0,0,-1]).z-2,'narrows upwards');
   facing(f,'al-faisaliah');f.dispose();
 
-  for(const [id,height,lon] of [['emirates-office',354.6,55.283633],['emirates-hotel',309,55.2823735]]) {
+  // A photograph from the south has the two needles on the sides which face
+  // each other: north-west on the office tower, south-east on the hotel.
+  for(const [id,height,lon,lat,east,south] of [['emirates-office',354.6,55.283633,25.2176175,-27.1,-15.2],['emirates-hotel',309,55.2823735,25.2175826,26.3,17.1]]) {
     const t=measure(id,detail);
-    close(t.site.lon,lon,.000002);close(t.max.y,height,.01,id);
-    close(t.points.reduce((m,q)=>q.y>m.y?q:m).z,28.8,.4,'needle over one corner');
+    close(t.site.lon,lon,.000002);close(t.site.lat,lat,.000002);close(t.max.y,height,.01,id);
+    const n=t.points.reduce((m,q)=>q.y>m.y?q:m),b=landmarkSites.find(s=>s.id===id).bearing*Math.PI/180;
+    close(n.x*Math.cos(b)-n.z*Math.sin(b),.93*east,1.2,id+' needle, east');
+    close(n.x*Math.sin(b)+n.z*Math.cos(b),.93*south,1.2,id+' needle, south');
     facing(t,id);t.dispose();
   }
-  assert.equal(landmarkSites.find(s=>s.id==='emirates-hotel').bearing,180,'the hotel turns its needle north');
 
   const d=measure('doha-tower',detail);
+  close(d.site.lat,25.317431,.000002);close(d.site.lon,51.528346,.000002);   // OSM way 153463305
   close(d.max.y,238.1,.1);close(d.max.x-d.min.x,45,.6);facing(d,'doha-tower');d.dispose();
   const w=measure('tornado-tower',detail);
   close(w.max.y,195,.7);
@@ -86,13 +107,15 @@ for(const detail of [false,true]) {
   facing(w,'tornado-tower');w.dispose();
 }
 
-// Holy places take no part in the game: they carry the mark which keeps the
-// weapons away, and no mission or target names them.
+// Holy places take no part in the game. The mark is only data, for whoever
+// places weapons or effects. That no mission or target names them today is
+// what is checked here. The Clock Tower is a hotel, marked for where it stands.
 const holy=landmarkSites.filter(s=>s.sacred).map(s=>s.id);
 assert.deepEqual(holy.sort(),['makkah-clock','masjid-al-haram','masjid-an-nabawi','sheikh-zayed-mosque']);
 const root=new URL('../src/',import.meta.url);
 for(const file of readdirSync(root,{recursive:true})) {
-  if(!/\.(js|json)$/.test(file)||/^maps[\\/]world[\\/]|^i18n[\\/]/.test(file))continue;
+  // The map itself draws and names them. Its photo tasks and lists do not.
+  if(!/\.(js|json)$/.test(file)||/^i18n[\\/]/.test(file)||/^maps[\\/]world[\\/](?!challenges|catalog)/.test(file))continue;
   const text=readFileSync(new URL(file.replaceAll('\\','/'),root),'utf8');
   for(const id of holy)assert.ok(!text.includes(id),file+' names '+id);
 }
