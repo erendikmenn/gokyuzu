@@ -122,10 +122,10 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5]])for(let i=1;
   assert.equal(far('industrial_metal','roof_metal',5,41.7,12.9,3,2600).wall,named.industrial_metal);
 }
 // Monuments: stone without a tower's glass, ruins without windows.
-for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8922,12.4862,6,'blank_brick']]) {
-  const near=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:20,cz:-20},lat,lon);
+for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8976,12.4985,75,'italy_travertine'],[41.893,12.4835,45,'italy_travertine'],[41.8912,12.489,41,'italy_travertine'],[41.8922,12.4862,6,'blank_brick']]) {
+  const near=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(near.wall.name,wall);assert.ok(!near.tower&&!near.ground&&!near.pitched&&near.roof.name!=='roof_tile');
-  const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:20,cz:-20});
+  const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:3,cz:-3});
   assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
 }
 assert.notEqual(styleFor({area:900,height:25,base:0,key:9,zone:'',tags:{building:'church'}},41.8922,12.4862).wall.name,'blank_brick','a church in the Forum');
