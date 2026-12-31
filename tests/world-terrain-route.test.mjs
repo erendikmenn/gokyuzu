@@ -431,8 +431,52 @@ for (const spec of [f16, uh60]) {
   r.setApproach(rw, spec.category, { ...r.env, flight: { onGround: false, altitude: 5500 } });
   assert.ok(r.approach.over <= 1500 || /Alçalmaya yer/.test(m.runways.relief.warn(r.approach)), spec.id);
   assert.ok(r.user.some(w => w.via) || r.approach.over > 1500, spec.id);
+  // the flight starts again from the runway: with the way down over the ridge, not the short one of the pick
+  r.setApproach(rw, spec.category, { ...r.env, flight: { onGround: false, altitude: 900 } });
+  assert.ok(!r.user.some(w => w.via));
+  const s = start(m); r.restart(s.x, s.z, s.heading);
+  assert.ok(r.active === 0 && r.user.some(w => w.via) && r.approach.rw === rw, spec.id);
+  const again = clearance(r.waypoints, { ...s, alt: 100 }, ridge(80000, 150000, 1500), { dive: true, skip: 4500,
+    up: () => spec === uh60 ? .075 : .11, near: (d, X, Z) => Math.min(d, Math.hypot(X - rw.x, Z - rw.z)) });
+  assert.ok(again.over <= 0, spec.id + ' lacks ' + again.over + ' after a reset');
+  // the tower's other runway plans the same route once more: one listener, not two
+  startWorldRoute(r, m.runways, s, 'BBBB', spec.category, {}, spec.id);
+  assert.equal(r._listeners.length, 1);
 }
-console.log('PASS an end picked near the field is flown from there');
+console.log('PASS an end picked near the field is flown from there, a reset flies the whole way again');
+
+// ---- another end picked in the cruise: the leg to it begins at the aircraft, as its way down was checked
+{
+  const m = worldAnchor(field('AAAA', 45, 10), field('BBBB', 45, 17.6)); useRelief(m.runways, { top: () => 60 });
+  const r = plan(m, f16), rw = r.approach.rw, other = runwayEnds(m.runways).find(e => e.airport === rw.airport && e.name !== rw.name);
+  while (!r.activeWaypoint.descent) r.sequence();
+  const at = { x: rw.x - 200000, z: rw.z + 9000 };
+  r.setPosition(at.x, at.z, Math.PI / 2);
+  r.setApproach(other, 'fighter', { ...r.env, flight: { onGround: false, altitude: 8000 } });
+  const from = r.legFrom();
+  assert.ok(r.user.some(w => w.via) && Math.hypot(from.x - at.x, from.z - at.z) < 1, 'from ' + from.x + ' ' + from.z);
+  console.log('PASS an end picked in the cruise is flown from the aircraft');
+}
+
+// ---- an airliner on its final picks that end again: what the way there lacked no longer counts
+{
+  const m = pair(), c = m.runways.airports[1].center;
+  useRelief(m.runways, { top: (x, z, r = 0) => { const d = Math.hypot(x - c.x, z - c.z); return d > 24000 - r && d < 60000 ? 6000 : 0; } });
+  const r = plan(m), rw = r.approach.rw, d = 12000;
+  assert.notEqual(routeWarning(m.runways, a320neo), '');
+  r.setPosition(rw.x - rw.dx * d, rw.z - rw.dz * d, rw.course);
+  r.setApproach(rw, 'airliner', { ...r.env, flight: { onGround: false, altitude: 100 + (d + 300) * rw.gsTan, agl: 600, ias: 80, groundSpeed: 80, airspeed: 80 } });
+  assert.equal(m.runways.relief.warn(r.approach), '');
+  console.log('PASS no warning on the final');
+}
+
+// ---- fields too near each other for steps down: no way around the ground, but the player is told
+for (const [spec, lon, hill] of [[f16, 11, [25000, 55000, 3000]], [uh60, 10.33, [10000, 16000, 1500]]]) {
+  const told = top => { const m = worldAnchor(field('AAAA', 45, 10), field('BBBB', 45, lon)); useRelief(m.runways, { top }); plan(m, spec); return routeWarning(m.runways, spec); };
+  assert.match(told(ridge(...hill)), /dağlık/, spec.id);
+  assert.equal(told(() => 60), '', spec.id);
+}
+console.log('PASS a short flight over a mountain is told');
 
 // ---- no relief under the ice of Greenland, so none for Iceland either: the player is told
 {

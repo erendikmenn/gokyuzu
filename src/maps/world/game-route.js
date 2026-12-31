@@ -94,7 +94,7 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   }
   const range=!unlimited && RANGE[aircraft.id]*1000, b=runways.airports[1].center;
   if(range && spawn && Math.hypot(b.x-spawn.x,b.z-spawn.z)>range)
-    warnings.push($t`Yakıt yetmeyebilir. ${aircraft.name||aircraft.id} tek depoyla güvenle yaklaşık ${RANGE[aircraft.id]} km uçar.`);
+    warnings.push($t`Yakıt yetmeyebilir. ${aircraft.name||aircraft.id} tek depoyla güvenle yaklaşık ${RANGE[aircraft.id].toLocaleString(LOCALE)} km uçar.`);
   return warnings.join(' ');
 }
 
@@ -257,6 +257,13 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
     route.addSteps(steps);
   }
   else route.add(target.center.x,target.center.z,{alt:target.elevation+rise});
+  // Too short for steps down: the way stays low, but the player is told of the ground in it.
+  if(top && !extended && !(end && airliner)) {
+    const air=spawn.airborne, at=end||target.center, way=route.waypoints.filter(p=>p.kind!=='thr'&&p.kind!=='hov');
+    const flown=clearance(way,{x:start.x,z:start.z,alt:spawn.altitude??origin.elevation},top,{skip:air?0:4500,dive:DIVE[category]||true,
+      near:(s,x,z)=>Math.min(air?s+4000:s,Math.hypot(x-at.x,z-at.z)),up:()=>CLIMB[category]});
+    lacks.arrival=flown.over; lacks.down=flown.least;
+  }
   // (m the best way still lacks, 0 where the ground is clear or unknown, and its smallest heights over ground out and down)
   if(terrain) {
     terrain.plan=lacks;
@@ -270,7 +277,14 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
       return near && near.over<=way.over ? near : way;
     };
     terrain.warn=approach=>approach?.rw.airport===target.icao ? arrivalWarning(runways,approach) : '';
-    if(route.env && !airliner)route.env={...route.env,terrain};
+    if(route.env && !airliner) {
+      route.env={...route.env,terrain};
+      // A reset flies from the runway again: a way down begun in the air no longer fits. (JS and WASM; planned again: once)
+      terrain.reset?.();
+      terrain.reset=route.on(kind=>{
+        if(kind==='restart' && route.approach && route.user.length && !route.user.some(w=>w.descent))route.setApproach(route.approach.rw,category);
+      });
+    }
   }
   return {id:target.icao,airport:target.icao,name:target.name};
 }

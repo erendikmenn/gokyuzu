@@ -288,7 +288,7 @@ export class Route {
     const planned = this.category !== 'airliner' && this.env?.terrain?.steps;
     if (planned && this.user.at(-1)?.descent) {   // (where the way down to the end before began)
       this.user.pop();
-      this.active = Math.min(this.active, this.user.length);
+      if (this.active >= this.user.length) { this.active = this.user.length; this._resetOrigin(); }   // (it was being flown: on from here)
       this._rebuildApproach(true, this.active >= this.user.length);
       this._compile();
     }
@@ -356,6 +356,7 @@ export class Route {
       const established = ahead > 2.5 * NM && Math.abs(side) < 250 && Math.abs(wrapPi(from.track - rw.course)) < 8 * DEG &&
         ahead < 23000 && f.altitude < gsAltAt(rw, ahead) + 60 &&
         f.ias <= (ahead > 14500 ? 230 : 195) * KT && !f.onGround;
+      A.over = A.ground = 0; A.least = Infinity;   // (on the final already: it alone counts)
       if (!established) {
         const fix = buildApproach(rw, A.category, { x: rw.x - 30000 * rw.dx, z: rw.z - 30000 * rw.dz, track: rw.course }, this.env)[0];
         const points = arrivalVectors({ ...from, ...f }, rw, fix, this.env);
