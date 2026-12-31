@@ -1,0 +1,37 @@
+// What the online lobby and the panel in flight both say.
+import { $t } from '../i18n/index.js';
+import { el } from '../ui/util.js';
+import { MODES } from './protocol.js';
+
+/** (Nothing is fired yet: "armed" shows the load and is named so, here and in the room.) */
+export const MODE_TEXT = {
+  unarmed: { short: () => $t('Silahsız'), long: () => $t('Silahsız uçuyorsun.') },
+  armed: { short: () => $t('Silahlı'), long: () => $t('Silahların takılı görünür. Ateş etme henüz yok, bu yüzden kimse vurulamaz.') },
+  ghost: { short: () => $t('Hayalet'), long: () => $t('Haritada ve radarda görünmezsin, sana kilitlenilmez, vurulmazsın. Yakınındakiler uçağını görür.') },
+};
+export function modeButtons(parent, className, pick) {
+  const group = el('div', className, parent); group.setAttribute('role', 'group'); group.setAttribute('aria-label', $t('Uçuş türü'));
+  const buttons = MODES.map((mode) => { const b = el('button', '', group, MODE_TEXT[mode].short()); b.type = 'button'; b.dataset.mode = mode; b.onclick = () => pick(mode); return b; });
+  return { buttons, show(mode) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); } };
+}
+export function whyText(why) {
+  switch (why) {
+    case 'version': return $t('Oyunun bu sürümü odayla uyuşmuyor. Sayfayı yenile.');
+    case 'gone': return $t('Bu oda artık yok.');
+    case 'full': return $t('Oda dolu: en çok 8 kişi uçabilir.');
+    case 'busy': return $t('Şu an yeni oda açılamıyor. Biraz sonra yeniden dene.');
+    case 'elsewhere': return $t('Bu odaya başka bir sekmeden girdin.');
+    case 'lost': case 'silent': return $t('Oda sunucusuna ulaşılamıyor.');
+    default: return why && why.startsWith('name') ? $t('Bu ismi kullanamazsın. En çok 16 harf; link, numara ve kaba söz olmaz.') : $t('Odaya girilemedi.');
+  }
+}
+/** Copies, also where the page has no clipboard of its own (plain http on the home network). */
+export async function copyText(text, near) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* the old way */ }
+  const t = el('textarea', '', near); t.value = text; t.readOnly = true; t.style.cssText = 'position:fixed;opacity:0';
+  t.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* shown instead */ }
+  t.remove();
+  if (!ok) { near.querySelector('.gko-link')?.remove(); const f = el('input', 'gko-link', near); f.value = text; f.readOnly = true; f.select(); }
+  return ok;
+}
