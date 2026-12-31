@@ -172,7 +172,7 @@ function arena(m) {
     if(oval(i+.5,r,0)[0]>18)continue;
     face(worn,oval(i,r,4.2),oval(i+1,r,4.2),oval(i+1,r+.9,4.2),oval(i,r+.9,4.2));
     face(brick,oval(i,r,1.2),oval(i+1,r,1.2),oval(i+1,r,4.2),oval(i,r,4.2));
-    if(detail)face(tuff,oval(i+1,r+.9,1.2),oval(i,r+.9,1.2),oval(i,r+.9,4.2),oval(i+1,r+.9,4.2));
+    face(tuff,oval(i+1,r+.9,1.2),oval(i,r+.9,1.2),oval(i,r+.9,4.2),oval(i+1,r+.9,4.2));
   }
   const edge=[];
   for(let j=-8;j<=8;j++) {

@@ -214,7 +214,7 @@ function colonnade(m,s) {
   band(85.4,17.6,75.2,20.6,tile);
   band(75.2,20.6,65,17.6,tile);
   for(const e of [0,n]) {
-    const [near,back]=(e>0)===(s>0)?[84.7,65.7]:[65.7,84.7];
+    const [near,back]=(e>0)===(s>0)?[85.4,65]:[65,85.4];
     for(const [y,Y,col] of [[-7,.7,ash],[13.4,17.6,travertine]])
       m.face(col,at(e,near,y),at(e,back,y),at(e,back,Y),at(e,near,Y));
     m.face(travertine,at(e,near,17.6),at(e,back,17.6),at(e,75.2,20.6));
@@ -228,7 +228,8 @@ function colonnade(m,s) {
   }
   if(detail)for(let i=0;i<=34;i++) {
     const a=(reach-.03)*(2*i/34-1);
-    saint(m,65.7*Math.sin(a),17.6,s*(centre+65.7*Math.cos(a)),3.2);
+    // Those over a porch stand on its attic.
+    saint(m,65.7*Math.sin(a),[0,1,16,17,18,33,34].includes(i)?20.8:17.6,s*(centre+65.7*Math.cos(a)),3.2);
   }
   // Porches at both ends and on the axis stand proud of the ring.
   for(const e of [-1,0,1])for(const [r,out] of [[64.9,-1],[85.5,1]]) {

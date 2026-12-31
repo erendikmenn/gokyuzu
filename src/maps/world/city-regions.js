@@ -34,7 +34,7 @@ const pale=[[250,250,250],[245,240,230],[238,230,216]];
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'ruin' bare masonry
  * age      the share of old buildings everywhere else
- * rear     the wall on the back of the other old buildings
+ * rear     the wall in the courtyards of the other old buildings
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
@@ -138,9 +138,10 @@ const draw=(seed,n)=>(Math.imul(seed+1,0x9e3779b1)^Math.imul(seed+7,0x5bd1e995+2
 export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cell.tints.length];
 
 /** The tiles say 5 m where nobody has measured a building: four of five
- * in Rome. A block of an old town gets the usual height instead. */
-export function regionalHeight({area,height,base,seed,cx,cz},lat,lon) {
-  if(height!==5||base||area<60)return height;
+ * in Rome. A block of an old town gets the usual height instead. The
+ * skyline archive is packed from source heights and has nothing below 7 m. */
+export function regionalHeight({area,height,base,seed,zone,cx,cz},lat,lon) {
+  if(height!==5||base||area<60||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||placeAt(r,lat,lon,{cx,cz,height}))return height;
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;

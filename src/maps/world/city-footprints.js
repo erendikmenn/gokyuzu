@@ -12,7 +12,8 @@ function signedArea(ring) {
   return sum*.5;
 }
 
-export function footprints(layer,span,x,y,zones) {
+// The packer of the skyline archive keeps the source heights (sets=false).
+export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
@@ -52,7 +53,7 @@ export function footprints(layer,span,x,y,zones) {
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
       // The score keeps the height of the source: its order is the rank in
       // the skyline archive.
-      const height=regionalHeight({area,...dims,seed:key>>>24,cx,cz},lat,lon);
+      const height=sets?regionalHeight({area,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
     }
   }

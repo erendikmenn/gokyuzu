@@ -1,5 +1,5 @@
 import { cells,named } from './city-styles.js';
-import { regionalHeight,regionalSkyline } from './city-regions.js';
+import { regionalSkyline } from './city-regions.js';
 import { DataUtils,ShapeUtils,Vector2 } from 'three';
 import { extrudeCity } from './city-extrusion.js';
 
@@ -83,8 +83,7 @@ export function skylineMesh({x,y,data,count},length=count) {
   let i=0,last=-1;
   for(let n=0;n<length;n++) {
     const corners=data.getUint8(i++),rank=data.getUint16(i,true);
-    let height=data.getUint16(i+2,true)*.1;
-    const base=data.getUint16(i+4,true)*.1;
+    const height=data.getUint16(i+2,true)*.1,base=data.getUint16(i+4,true)*.1;
     i+=6;
     const wall=cells[data.getUint8(i++)],roof=cells[data.getUint8(i++)],seed=data.getUint8(i++);
     const col=tint(data.getUint16(i,true)),roofTint=tint(data.getUint16(i+2,true));
@@ -106,8 +105,6 @@ export function skylineMesh({x,y,data,count},length=count) {
     ring.push(ring[0]);
     const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
     const area=(x1-x0)*(y1-y0)*(span/1024)**2;
-    // Rounded: 50*.1 is 5 as in the tiles.
-    height=regionalHeight({area,height:Math.round(height*10)/10,base,seed,cx,cz},lat,lon);
     const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named);
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring]});
   }

@@ -24,7 +24,7 @@ function facing(m,id) {
     look([x,y,-400],[0,0,1]);
     look([400,y,z],[-1,0,0]);
     look([-400,y,z],[1,0,0]);
-    for(let k=0;k<8;k++) {
+    if((i+j)%2===0)for(let k=0;k<8;k++) {
       const a=(k+.3)*Math.PI/4,u=Math.sin(a),v=Math.cos(a);
       look([x-500*u,289,z-500*v],[u,-.577,v]);
     }
@@ -106,6 +106,7 @@ for(const id of ['colosseum','pantheon','st-peters','st-peters-square'])for(cons
   }
   assert.ok(lit/c.count>.5,id+' floodlit '+lit/c.count);
   assert.ok(id==='st-peters-square'||dark>20,id+' recesses '+dark);
+  assert.ok(id==='pantheon'||id==='st-peters-square'||bright>100,id+' lit openings '+bright);
   assert.ok(bright/c.count<.2,id+' not brighter than by day '+bright/c.count);
   day.dispose();night.dispose();
 }

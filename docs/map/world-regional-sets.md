@@ -15,7 +15,7 @@ sürdürür. İlk set İtalya'nındır (Roma).
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,35 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
-  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Ölçülmüş yükseklik değişmez. Sıralama eski yükseklikle yapılır, çünkü
+  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar).
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
@@ -31,7 +31,7 @@ sürdürür. İlk set İtalya'nındır (Roma).
    `src/maps/world/regions/<id>/{512,256,128}/` altına yazar. Bu dosyalar git'e girer.
 3. `src/maps/world/city-regions.js`, `regions` dizisine bir kayıt eklenir: ülkenin kaba sınırı (`lands`, [boylam,
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
-   `houses`, `commerce`, `civic`), eski binaların arka yüzü (`rear`), eski kent merkezleri (`cores`), merkez
+   `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
    dışındaki eski bina payı (`age`, verilmezse 0,2), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
    (`pitched`, verilmezse 450 m² ve 16 m). Hücrenin ölçüsü aynı
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.
@@ -41,6 +41,8 @@ sürdürür. İlk set İtalya'nındır (Roma).
    yalnız CC0 dokular kullanılır (`photo.py` Poly Haven'dan alır). Atıf isteyen bir lisans için önce
    `tools/make_credits.mjs` genişletilmelidir, bugün fotoğraf bölümünü `kaynaklar.html` sayfasına aktarmaz.
 6. Dünya arşivleri (uzak ufuk) yeniden üretilmez: ortak dokuları saklar, ülkenin seti okunurken giydirilir.
+   Arşiv kaynaktaki yükseklikleri tutar ve 7 m'nin altını hiç almaz. Ölçülmemiş binalar bu yüzden uzakta görünmez,
+   eskiden olduğu gibi yaklaşınca (yoğun merkezde çoğu 1–2 km içinde) çizilir.
 
 ## Hazır model araştırması (31 Aralık 2026)
 

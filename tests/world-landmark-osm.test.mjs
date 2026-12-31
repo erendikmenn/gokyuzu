@@ -86,8 +86,8 @@ const extra={
   'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
   'osm/14554-6450':root+'ref/14554-6450.pbf',
 };
-// The committed test extract has no tile of Rome. A wrong coordinate must
-// not pass for a missing tile.
+// The usual test extract has no tile of Rome. A coordinate that is far off
+// must not pass for a missing tile.
 const rome={colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 const cache=new Map();
 function readTile(key) {

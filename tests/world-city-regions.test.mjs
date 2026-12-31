@@ -199,6 +199,19 @@ try {
     assert.equal(stats.cityRegion,'italy');
     m.dispose();
   }
+  // A line that never answers holds the start back for eight seconds only.
+  {
+    const answer=globalThis.fetch;
+    swap('fetch',async url=>String(url).includes('/regions/')?new Promise(()=>{}):answer(url));
+    const {m,stats}=await make(false);
+    m.visit(41.9,12.48);
+    const began=now;
+    await m.load();
+    assert.ok(now-began>=7900&&now-began<12000,'waited '+(now-began));
+    assert.ok(!stats.cityRegion);
+    m.dispose();
+    swap('fetch',answer);
+  }
   // A second country: exchanged only well past the border, never mixed.
   const other={...italy,id:'elsewhere',lands:[[[20,50],[24,50],[24,54],[20,54]]],boxes:[[[20,24],[50,54]]]};
   regions.push(other);
