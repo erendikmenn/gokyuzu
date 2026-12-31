@@ -2,6 +2,8 @@
 // flare, autobrake and motion. Never feed chart time or chart height to it.
 import { Vector3 } from 'three';
 import { approachGeometry, runwayEnds } from '../../flight/fixedwing-autopilot.js';
+import { $t } from '../../i18n/index.js';
+import { crashText } from '../../i18n/crash.js';
 
 export function createTrial(strip, flight, contacts, final) {
   const { world, heading, elevation, length } = strip;
@@ -39,15 +41,15 @@ export function createTrial(strip, flight, contacts, final) {
     if (result) return;
     flight.step(dt, input, world);
     const { x, y, z } = flight.position, along = strip.station(x, z);
-    if (flight.crashed) result = flight.crashReason || 'Kaza';
-    else if (offStrip()) result = 'Pist dışına çıktın';
+    if (flight.crashed) result = crashText(flight.crashReason) || $t('Kaza');
+    else if (offStrip()) result = $t('Pist dışına çıktın');
     else if ((!strip.inside(x, z) && y <= elevation + flight.gearHeight) ||
         Math.abs(strip.offset(x, z)) > 450 || along < -2100 || along > length + 300) {
-      result = 'Yerel deneme alanı bitti';
+      result = $t('Yerel deneme alanı bitti');
     } else if (!final && liftoff && !flight.onGround && y >= elevation + 35) {
-      result = 'Kalkış tamamlandı';
+      result = $t('Kalkış tamamlandı');
     } else if (final && touchdown && flight.onGround && flight.groundSpeed < .25) {
-      result = 'İniş tamamlandı';
+      result = $t('İniş tamamlandı');
     }
   }
 

@@ -3,6 +3,7 @@ import { isPavedSurface } from '../world-airports/runways.js';
 import { bearing, distanceM, R, RAD } from '../world-airports/geo.js';
 import { departureVectors } from '../../nav/arrival.js';
 import { landingEnds } from '../../flight/assist.js';
+import { $t, LOCALE } from '../../i18n/index.js';
 
 // Oblique spherical coordinates: the selected great circle is the equator.
 // The chart cut is opposite the leg midpoint. A trans-Pacific leg can cross
@@ -46,13 +47,13 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
   if(!candidates(runways,aircraft.category,aircraft.id).length)
-    warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
+    warnings.push($t('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.'));
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
   if(estimate?.rangeWarning) {
     const {payload,trip,reserve,fuel}=estimate;
-    const kg=n=>n.toLocaleString('tr-TR')+' kg';
-    const reason=trip>fuel?'Yakıt yetmeyebilir.':'Yedek yakıt eksik.';
-    warnings.push(`${reason} ${aircraft.name||aircraft.id} · ${kg(payload)} yükle tahmini uçuş yakıtı ${kg(trip)}, yedek ${kg(reserve)}. En fazla ${kg(fuel)} alınabilir.`);
+    const kg=n=>n.toLocaleString(LOCALE)+' kg';
+    const reason=trip>fuel?$t('Yakıt yetmeyebilir.'):$t('Yedek yakıt eksik.');
+    warnings.push($t`${reason} ${aircraft.name||aircraft.id} · ${kg(payload)} yükle tahmini uçuş yakıtı ${kg(trip)}, yedek ${kg(reserve)}. En fazla ${kg(fuel)} alınabilir.`);
   }
   return warnings.join(' ');
 }

@@ -6,6 +6,7 @@
 // mapHooks) instead of imports, so the San Francisco entry's modules stay in their chunks.
 import { createUtm } from './utm.js';
 import { sceneSVG, lineSVG } from './ist-art.js';
+import { $t, tr } from '../i18n/index.js';
 
 /** Projection of data/ist/region.json (src/geo.js setGeoRegion). */
 export const utm = createUtm('EPSG:32635');
@@ -18,18 +19,18 @@ const AIM = 300;   // m past the landing threshold: the aim point of runwayEnds(
 
 /** Runway spawns: the first ident found per entry (data/ist/runways.json names, e.g. "LTFM 35L"). */
 const RUNWAY_STARTS = [
-  ['LTFM', ['35L', '35R', '36', '34L', '34R'], 'İstanbul Havalimanı · Pist {rw} (kuzeye, Karadeniz)'],
-  ['LTFM', ['34L', '34R', '16R', '16L'], 'İstanbul Havalimanı · Pist {rw}'],
-  ['LTFJ', ['06L', '06R', '06', '24R', '24L'], 'Sabiha Gökçen · Pist {rw} (Anadolu yakası)'],
-  ['LTBA', ['05', '23', '35L', '35R'], 'Atatürk · Pist {rw} (Marmara kıyısı)'],
+  ['LTFM', ['35L', '35R', '36', '34L', '34R'], $t('İstanbul Havalimanı · Pist {rw} (kuzeye, Karadeniz)')],
+  ['LTFM', ['34L', '34R', '16R', '16L'], $t('İstanbul Havalimanı · Pist {rw}')],
+  ['LTFJ', ['06L', '06R', '06', '24R', '24L'], $t('Sabiha Gökçen · Pist {rw} (Anadolu yakası)')],
+  ['LTBA', ['05', '23', '35L', '35R'], $t('Atatürk · Pist {rw} (Marmara kıyısı)')],
 ];
 // final approaches: threshold from runways.json, else these OSM thresholds (x, z, true heading, elevation m)
 const FINALS = [
   // (35L is a backup runway without an ILS: the assisted approach would leave it for 35R)
   { id: 'IST-AIR-LTFM-FINAL', icao: 'LTFM', idents: ['35R', '36', '34L'], fb: { ident: '35R', x: -21237, z: -25802, h: 358.02, elev: 95 },
-    name: 'Havada · İstanbul Havalimanı {rw} son yaklaşma' },
+    name: $t('Havada · İstanbul Havalimanı {rw} son yaklaşma') },
   { id: 'IST-AIR-LTFJ-FINAL', icao: 'LTFJ', idents: ['06L', '06R', '06'], fb: { ident: '06L', x: 27211, z: 14100, h: 62.6, elev: 95 },
-    name: 'Havada · Sabiha Gökçen {rw} son yaklaşma (Marmara üstünden)' },
+    name: $t('Havada · Sabiha Gökçen {rw} son yaklaşma (Marmara üstünden)') },
 ];
 
 /** Start points (src/app/spawns.js format) from the map's runways.json ({ airports: [] } while it does not exist). */
@@ -48,9 +49,9 @@ export function buildSpawns(runways) {
     list.push({ id: `${icao}-${ident}`, name: name.replace('{rw}', ident), x: e.x + Math.sin(h) * back, z: e.z - Math.cos(h) * back, heading: h, airport: icao });
   }
   // airborne: over the Bosphorus toward 15 Temmuz Şehitler Köprüsü, Kız Kulesi and the old city, the Golden Horn
-  list.push({ id: 'IST-AIR-BOGAZ', name: 'Havada · Boğaz, 15 Temmuz Şehitler Köprüsü’ne doğru (300 m)', x: 1925, z: 225, heading: rad(50.4), altitude: 300, airborne: true });
-  list.push({ id: 'IST-AIR-KIZKULESI', name: 'Havada · Kız Kulesi ve Tarihi Yarımada (200 m)', x: 2700, z: 2800, heading: rad(340), altitude: 200, airborne: true });
-  list.push({ id: 'IST-AIR-HALIC', name: 'Havada · Haliç ve Galata üstü (350 m)', x: 1300, z: 1500, heading: rad(303), altitude: 350, airborne: true });
+  list.push({ id: 'IST-AIR-BOGAZ', name: $t('Havada · Boğaz, 15 Temmuz Şehitler Köprüsü’ne doğru (300 m)'), x: 1925, z: 225, heading: rad(50.4), altitude: 300, airborne: true });
+  list.push({ id: 'IST-AIR-KIZKULESI', name: $t('Havada · Kız Kulesi ve Tarihi Yarımada (200 m)'), x: 2700, z: 2800, heading: rad(340), altitude: 200, airborne: true });
+  list.push({ id: 'IST-AIR-HALIC', name: $t('Havada · Haliç ve Galata üstü (350 m)'), x: 1300, z: 1500, heading: rad(303), altitude: 350, airborne: true });
   for (const f of FINALS) {
     const ident = f.idents.find((i) => ends.has(`${f.icao} ${i}`));
     const e = ident ? ends.get(`${f.icao} ${ident}`) : null;
@@ -62,7 +63,7 @@ export function buildSpawns(runways) {
       altitude: Math.round(t.elev + (d + AIM) * Math.tan(rad(t.gs))), airborne: true, final: true });
   }
   // helicopters start in a hover (speed 0; fixed wing aircraft fly it at their airborne start speed)
-  list.push({ id: 'IST-HOVER-GALATA', name: 'Havada · Galata Kulesi önünde askıda (helikopter, 180 m)', x: -150, z: 750, heading: rad(10), altitude: 180, airborne: true, hover: true });
+  list.push({ id: 'IST-HOVER-GALATA', name: $t('Havada · Galata Kulesi önünde askıda (helikopter, 180 m)'), x: -150, z: 750, heading: rad(10), altitude: 180, airborne: true, hover: true });
   return list;
 }
 
@@ -74,7 +75,7 @@ const DISTRICTS = [
   ['Bağcılar', -11297, -1911], ['Bahçelievler', -10751, 1984], ['Esenler', -9080, -3893], ['Eyüpsultan', -8823, -15321],
   ['Sultangazi', -8753, -10375], ['Güngören', -7837, 780], ['Bayrampaşa', -6193, -2663], ['Gaziosmanpaşa', -5780, -5134],
   ['Zeytinburnu', -5379, 2381], ['Fatih', -1668, 1294], ['Beyoğlu', -300, -1300], ['Kâğıthane', 177, -6031], ['Şişli', 1133, -4570],
-  ['Sarıyer', 3848, -16315], ['Beşiktaş', 3000, -3600], ['Üsküdar', 5200, -800], ['Adalar', 11500, 17800], ['Kadıköy', 5600, 4200],
+  ['Sarıyer', 3848, -16315], ['Beşiktaş', 3000, -3600], ['Üsküdar', 5200, -800], [$t('Adalar'), 11500, 17800], ['Kadıköy', 5600, 4200],
   ['Ümraniye', 13729, -507], ['Ataşehir', 13878, 4258], ['Maltepe', 15474, 8698], ['Kartal', 19019, 11765], ['Beykoz', 17000, -12000],
   ['Çekmeköy', 24748, -5849], ['Sancaktepe', 25371, 2289], ['Sultanbeyli', 25739, 5732], ['Tuzla', 32479, 14069], ['Pendik', 32735, 6781],
 ];
@@ -93,17 +94,17 @@ function segDist(pts, x, z) {
 /** HUD place line ("Boğaz üzeri", "Kadıköy üzeri"). */
 function regionName(x, z, water) {
   if (water) {
-    if (segDist(HALIC, x, z) < 450) return 'Haliç üzeri';
+    if (segDist(HALIC, x, z) < 450) return $t('Haliç üzeri');
     // (north of the second bridge the strait bends away from the line, to Büyükdere and Beykoz: all the sea there is the Bosphorus)
-    if (segDist(BOGAZ, x, z) < 1300 || (x > 4800 && x < 12700 && z < -8000 && z > -20500)) return 'İstanbul Boğazı üzeri';
-    if (z < -20500 || (x > 35000 && z < -15500)) return 'Karadeniz üzeri';
-    if (x > -21500 && x < -16500 && z > -2800 && z < 5200) return 'Küçükçekmece Gölü üzeri';
-    if (x > -38300 && x < -32400 && z > -8000 && z < 700) return 'Büyükçekmece Gölü üzeri';
-    return (z > -1000 || x < -48000) && !(x > 26000 && z < 17500) ? 'Marmara Denizi üzeri' : 'Baraj gölü üzeri';   // (in the east the coast is farther south: Ömerli)
+    if (segDist(BOGAZ, x, z) < 1300 || (x > 4800 && x < 12700 && z < -8000 && z > -20500)) return $t('İstanbul Boğazı üzeri');
+    if (z < -20500 || (x > 35000 && z < -15500)) return $t('Karadeniz üzeri');
+    if (x > -21500 && x < -16500 && z > -2800 && z < 5200) return $t('Küçükçekmece Gölü üzeri');
+    if (x > -38300 && x < -32400 && z > -8000 && z < 700) return $t('Büyükçekmece Gölü üzeri');
+    return (z > -1000 || x < -48000) && !(x > 26000 && z < 17500) ? $t('Marmara Denizi üzeri') : $t('Baraj gölü üzeri');   // (in the east the coast is farther south: Ömerli)
   }
   let best = null, bd = Infinity;
   for (const d of DISTRICTS) { const e = (d[1] - x) ** 2 + (d[2] - z) ** 2; if (e < bd) { bd = e; best = d; } }
-  return bd < 12000 ** 2 ? `${best[0]} üzeri` : 'İstanbul üzeri';
+  return bd < 12000 ** 2 ? $t`${best[0]} üzeri` : $t('İstanbul üzeri');
 }
 
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif';
@@ -115,7 +116,7 @@ function drawPlaces(ctx, X, Y, label, zoom, big = false) {
   for (const l of MAP.labels) {
     if (l.min ? zoom * 0.012 < l.min : l.k !== 'water' && zoom < 1) continue;
     const w = l.k === 'water';
-    label(l.t, X(l.x), Y(l.z), w ? 'rgba(150,200,240,0.8)' : 'rgba(220,232,248,0.64)', `${w ? 'italic 650' : '700'} ${big ? (w ? 12 : 11) : (w ? 9.5 : 9)}px ${SANS}`);
+    label(tr(l.t), X(l.x), Y(l.z), w ? 'rgba(150,200,240,0.8)' : 'rgba(220,232,248,0.64)', `${w ? 'italic 650' : '700'} ${big ? (w ? 12 : 11) : (w ? 9.5 : 9)}px ${SANS}`);
   }
 }
 
@@ -126,17 +127,17 @@ export const MAP = {
   mapImage: 'ist-map',         // src/ui/assets/ist-map.jpg + .json (src/ui/tools/bake_ist_map.py)
   declination: 6.2,            // magnetic declination (° E), when runways.json has none
   defaultSpawns: { f16: 'LTBA-05', f22: 'LTBA-05', nf5: 'IST-AIR-BOGAZ', a320neo: 'LTFM-35L', b737: 'LTFM-34L', uh60: 'IST-HOVER-GALATA', kaan: 'LTBA-05', f35: 'LTBA-05', f4: 'LTBA-05' },
-  shareTitle: 'İstanbul uçuş simülatörü',
+  shareTitle: $t('İstanbul uçuş simülatörü'),
   // Künye rows (src/ui/panels.js openCredits); the Copernicus DEM and Sentinel notices are the licences' own wording
-  creditsLine: 'Harita verisi © OpenStreetMap katkıcıları (ODbL) · Overture Maps Foundation · Copernicus Sentinel verisi (2026) · Copernicus DEM © DLR e.V. / Airbus DS · EMODnet Batimetri (CC BY 4.0) · Three.js (MIT) · B612 font (OFL)',
+  creditsLine: $t('Harita verisi © OpenStreetMap katkıcıları (ODbL) · Overture Maps Foundation · Copernicus Sentinel verisi (2026) · Copernicus DEM © DLR e.V. / Airbus DS · EMODnet Batimetri (CC BY 4.0) · Three.js (MIT) · B612 font (OFL)'),
   credits: [
-    ['Harita verisi', '© OpenStreetMap katkıcıları (ODbL)'],
-    ['Bina verisi', 'OpenStreetMap, Overture Maps Foundation (Microsoft bina ayak izleri dahil; ODbL)'],
-    ['Uydu görüntüsü', 'Sentinel-2, Temmuz–Ağustos 2026: “Contains modified Copernicus Sentinel data 2026”'],
-    ['Yükseklik verisi', 'Copernicus DEM GLO-30: “produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved”'],
-    ['Batimetri', 'EMODnet Bathymetry Consortium (2024): EMODnet Digital Bathymetry (DTM 2024), CC BY 4.0; yeniden örneklendi ve su derinliği dokusuna dönüştürüldü'],
+    [$t('Harita verisi'), $t('© OpenStreetMap katkıcıları (ODbL)')],
+    [$t('Bina verisi'), $t('OpenStreetMap, Overture Maps Foundation (Microsoft bina ayak izleri dahil; ODbL)')],
+    [$t('Uydu görüntüsü'), $t('Sentinel-2, Temmuz–Ağustos 2026: “Contains modified Copernicus Sentinel data 2026”')],
+    [$t('Yükseklik verisi'), 'Copernicus DEM GLO-30: “produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved”'],
+    [$t('Batimetri'), $t('EMODnet Bathymetry Consortium (2024): EMODnet Digital Bathymetry (DTM 2024), CC BY 4.0; yeniden örneklendi ve su derinliği dokusuna dönüştürüldü')],
   ],
-  // labels on the menu map / minimap / navigation map (water bodies, districts); menu: shown on the menu's small map
+  // labels on the menu map / minimap / navigation map (water bodies, districts), in Turkish as data (translated where they are drawn); menu: shown on the menu's small map
   labels: [
     { t: 'Karadeniz', x: 4000, z: -29500, k: 'water', menu: true }, { t: 'Marmara Denizi', x: 6000, z: 12500, k: 'water', menu: true },
     { t: 'Boğaz', x: 7400, z: -5600, k: 'water', menu: true }, { t: 'Haliç', x: -2300, z: -1000, k: 'water' },
@@ -147,15 +148,15 @@ export const MAP = {
     { t: 'Başakşehir', x: -19400, z: -8300, k: 'city' }, { t: 'Arnavutköy', x: -27000, z: -20000, k: 'city' }, { t: 'Ataşehir', x: 13800, z: 4200, k: 'city' },
     { t: 'Tarihi Yarımada', x: 300, z: 1600, k: 'lm', min: 0.05 },
   ],
-  menuTitle: { x: -2600, z: 1800, t: 'İstanbul' },
+  menuTitle: { x: -2600, z: 1800, t: $t('İstanbul') },
   // bridge decks (OSM), drawn on the maps
   bridges: [
-    { name: '15 Temmuz Şehitler Köprüsü', a: [4512, -2924], b: [5502, -1726] },
-    { name: 'Fatih Sultan Mehmet Köprüsü', a: [7720, -7525], b: [6563, -7428] },
-    { name: 'Yavuz Sultan Selim Köprüsü', a: [10223, -20457], b: [11943, -19478] },
-    { name: 'Galata Köprüsü', a: [-166, 821], b: [46, 414] },
-    { name: 'Atatürk Köprüsü', a: [-544, 26], b: [-972, 302] },
-    { name: 'Haliç Köprüsü', a: [-3000, -1521], b: [-2493, -2374] },
+    { name: $t('15 Temmuz Şehitler Köprüsü'), a: [4512, -2924], b: [5502, -1726] },
+    { name: $t('Fatih Sultan Mehmet Köprüsü'), a: [7720, -7525], b: [6563, -7428] },
+    { name: $t('Yavuz Sultan Selim Köprüsü'), a: [10223, -20457], b: [11943, -19478] },
+    { name: $t('Galata Köprüsü'), a: [-166, 821], b: [46, 414] },
+    { name: $t('Atatürk Köprüsü'), a: [-544, 26], b: [-972, 302] },
+    { name: $t('Haliç Köprüsü'), a: [-3000, -1521], b: [-2493, -2374] },
   ],
   regionName,
   // terrain water shader (src/world-sf/terrain-material.js): open-sea colour and surf from water_depth.png's blue channel
@@ -166,13 +167,13 @@ export const MAP = {
 };
 
 const IST_TIPS = [
-  'İstanbul Boğazı Karadeniz’i Marmara Denizi’ne bağlar; üç asma köprü Avrupa ile Asya’yı birleştirir.',
-  '15 Temmuz Şehitler Köprüsü’nün tabliyesi denizden yaklaşık 64 metre yüksektedir.',
-  'Galata Kulesi Haliç’in kuzey kıyısında yaklaşık 67 metre yükselir; alçak uçarken dikkat.',
-  'Kız Kulesi, Üsküdar açıklarında küçük bir adacığın üzerinde durur.',
-  'Yavuz Sultan Selim Köprüsü’nün kuleleri 320 metreyi aşar; Boğaz’ın Karadeniz ağzına yakındır.',
-  'İstanbul Havalimanı şehrin kuzeyinde, Karadeniz kıyısına yakındır.',
-  'Sabiha Gökçen Havalimanı Anadolu yakasında, Pendik’in kuzeyindedir.',
+  $t('İstanbul Boğazı Karadeniz’i Marmara Denizi’ne bağlar; üç asma köprü Avrupa ile Asya’yı birleştirir.'),
+  $t('15 Temmuz Şehitler Köprüsü’nün tabliyesi denizden yaklaşık 64 metre yüksektedir.'),
+  $t('Galata Kulesi Haliç’in kuzey kıyısında yaklaşık 67 metre yükselir; alçak uçarken dikkat.'),
+  $t('Kız Kulesi, Üsküdar açıklarında küçük bir adacığın üzerinde durur.'),
+  $t('Yavuz Sultan Selim Köprüsü’nün kuleleri 320 metreyi aşar; Boğaz’ın Karadeniz ağzına yakındır.'),
+  $t('İstanbul Havalimanı şehrin kuzeyinde, Karadeniz kıyısına yakındır.'),
+  $t('Sabiha Gökçen Havalimanı Anadolu yakasında, Pendik’in kuzeyindedir.'),
 ];
 const SF_TIP = /Golden Gate|SFO|Alcatraz|Sutro|San Francisco/;
 
@@ -185,13 +186,13 @@ export function activate({ BRIDGES, TIPS, TOUCH_TIPS, TOWERS, setNavData }) {
   setNavData({
     origin: 'LTFM',
     landmarks: [
-      { id: '15TMZ', name: '15 TEMMUZ KPR', x: 5007, z: -2325 }, { id: 'FSM', name: 'FSM KOPRUSU', x: 7142, z: -7470 },
-      { id: 'YSS', name: 'YSS KOPRUSU', x: 11083, z: -19967 }, { id: 'GLT', name: 'GALATA', x: 0, z: 0 }, { id: 'KIZK', name: 'KIZ KULESI', x: 2526, z: 435 },
+      { id: '15TMZ', name: $t('15 TEMMUZ KPR'), x: 5007, z: -2325 }, { id: 'FSM', name: $t('FSM KOPRUSU'), x: 7142, z: -7470 },
+      { id: 'YSS', name: $t('YSS KOPRUSU'), x: 11083, z: -19967 }, { id: 'GLT', name: 'GALATA', x: 0, z: 0 }, { id: 'KIZK', name: $t('KIZ KULESI'), x: 2526, z: 435 },
     ],
     steerpoints: [
       { n: 1, name: 'ATATURK', x: -12500, z: 6200, elev: 50 }, { n: 2, name: 'GALATA', x: 0, z: 0, elev: 35 },
-      { n: 3, name: '15 TEMMUZ', x: 5007, z: -2325, elev: 64 }, { n: 4, name: 'YSS KOPRU', x: 11083, z: -19967, elev: 70 },
-      { n: 5, name: 'IST HVL', x: -21000, z: -27800, elev: 99 }, { n: 6, name: 'SABIHA', x: 29000, z: 13800, elev: 95 },
+      { n: 3, name: $t('15 TEMMUZ'), x: 5007, z: -2325, elev: 64 }, { n: 4, name: $t('YSS KOPRU'), x: 11083, z: -19967, elev: 70 },
+      { n: 5, name: $t('IST HVL'), x: -21000, z: -27800, elev: 99 }, { n: 6, name: 'SABIHA', x: 29000, z: 13800, elev: 95 },
     ],
     traffic: [
       { id: 'GKY7', cx: -21000, cz: -18000, r: 9000, v: 125, alt: 1500, ph: 0.3, dir: 1, kind: 'airliner' },
@@ -207,9 +208,9 @@ export function activate({ BRIDGES, TIPS, TOUCH_TIPS, TOWERS, setNavData }) {
 }
 
 export const IST_AIRPORTS = {
-  LTFM: { code: 'IST', name: 'İstanbul Havalimanı', short: 'İstanbul' },
-  LTFJ: { code: 'SAW', name: 'Sabiha Gökçen Havalimanı', short: 'Sabiha Gökçen' },
-  LTBA: { code: 'ISL', name: 'Atatürk Havalimanı', short: 'Atatürk' },
+  LTFM: { code: 'IST', name: $t('İstanbul Havalimanı'), short: $t('İstanbul') },
+  LTFJ: { code: 'SAW', name: $t('Sabiha Gökçen Havalimanı'), short: 'Sabiha Gökçen' },
+  LTBA: { code: 'ISL', name: $t('Atatürk Havalimanı'), short: 'Atatürk' },
 };
 
 /** Loaded (menu or flight): the airport labels join src/ui/data.js AIRPORTS (the menu groups the start points by airport). */

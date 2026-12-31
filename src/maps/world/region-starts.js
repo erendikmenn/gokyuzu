@@ -2,11 +2,12 @@
 // as its home map, including on a long route whose grid north is rotated.
 import { loadCode } from '../../core/load-code.js';
 import { buildSpawns as baySpawns } from '../../app/spawns.js';
+import { $t } from '../../i18n/index.js';
 
 const views = {
-  sf: [['AIR-CITY', 'CITY', 'San Francisco · Körfez'], ['AIR-GGB', 'BRIDGE', 'Golden Gate']],
-  ist: [['IST-AIR-HALIC', 'CITY', 'İstanbul · Haliç ve Galata'],
-    ['IST-AIR-BOGAZ', 'BRIDGE', 'Boğaz Köprüsü'], ['IST-AIR-KIZKULESI', 'KIZKULESI', 'Kız Kulesi ve Tarihi Yarımada']],
+  sf: [['AIR-CITY', 'CITY', $t('San Francisco · Körfez')], ['AIR-GGB', 'BRIDGE', 'Golden Gate']],
+  ist: [['IST-AIR-HALIC', 'CITY', $t('İstanbul · Haliç ve Galata')],
+    ['IST-AIR-BOGAZ', 'BRIDGE', $t('Boğaz Köprüsü')], ['IST-AIR-KIZKULESI', 'KIZKULESI', $t('Kız Kulesi ve Tarihi Yarımada')]],
 };
 
 export async function regionalViews(regions, field) {
@@ -19,7 +20,7 @@ export async function regionalViews(regions, field) {
   const scenic = views[id].map(([source, key, label]) => {
     const start = original.find(s => s.id === source);
     return { ...start, id: 'WORLD-' + key + '-' + field.id,
-      name: 'Havada · ' + label + ' (' + start.altitude + ' m)' };
+      name: $t('Havada · ') + label + ' (' + start.altitude + ' m)' };
   });
   // The local helicopter and approach choices belong to free flight.
   // Keep planned departures independent of this extra set.

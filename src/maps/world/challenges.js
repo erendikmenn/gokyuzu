@@ -1,16 +1,17 @@
 import { injectCSS } from '../../ui/styles.js';
 import { el, fmtDist, fmtInt, wrap180 } from '../../ui/util.js';
 import { greatCircle } from './geo.js';
+import { $t } from '../../i18n/index.js';
 
 // Ground fixes stay put even if the pilot leaves the route or uses direct-to.
 export const missions = {
-  istanbul: { name: 'Haliç', lat: 41.017, lon: 28.9736, altitudeM: 1100, headingDeg: 50 },
+  istanbul: { name: $t('Haliç'), lat: 41.017, lon: 28.9736, altitudeM: 1100, headingDeg: 50 },
   ankara: { name: 'Kızılay', lat: 39.92544, lon: 32.84952, altitudeM: 1810, headingDeg: 42 },
   izmir: { name: 'Alsancak', lat: 38.42956, lon: 27.14236, altitudeM: 1020, headingDeg: 49 },
   antalya: { name: 'Kaleiçi', lat: 36.88701, lon: 30.70366, altitudeM: 1130, headingDeg: 49 },
   lagoon: { name: 'Ovacık', lat: 36.596, lon: 29.11159, altitudeM: 1200, headingDeg: 5 },
   bay: { name: 'Oyster Point', lat: 37.64632, lon: -122.38539, altitudeM: 1290, headingDeg: 344 },
-  zurich: { name: 'Glatt Vadisi', lat: 47.49429, lon: 8.53988, altitudeM: 1570, headingDeg: 351 },
+  zurich: { name: $t('Glatt Vadisi'), lat: 47.49429, lon: 8.53988, altitudeM: 1570, headingDeg: 351 },
   ice: { name: 'Aletsch', lat: 46.54283, lon: 8.15445, altitudeM: 5180, headingDeg: 76 },
   alps: { name: 'Chamonix', lat: 45.94255, lon: 6.98157, altitudeM: 5500, headingDeg: 70 },
 };
@@ -63,13 +64,13 @@ export function photoAlbum(storage = () => localStorage) {
 }
 
 function hint({ stars, climbM, turnDeg, behind }, rate, paused) {
-  if (!stars && behind) return 'Hedef arkada · Geri dön';
-  if (rate > 1) return 'Zamanı 1× yap';
-  if (Math.abs(climbM) > heightTolerance) return fmtInt(Math.abs(climbM)) + ' m ' + (climbM > 0 ? 'yüksel' : 'alçal');
-  if (Math.abs(turnDeg) > courseTolerance) return fmtInt(Math.abs(turnDeg)) + '° ' + (turnDeg > 0 ? 'sağa dön' : 'sola dön');
-  if (stars === 3) return 'Tam kadraj · Şimdi çek!';
-  if (stars) return behind ? 'Uzaklaşıyorsun · Çek!' : 'Merkeze yaklaş';
-  return paused ? 'Yaklaşmak için devam et' : `${fmtInt(radius)} m içinde çek`;
+  if (!stars && behind) return $t('Hedef arkada · Geri dön');
+  if (rate > 1) return $t('Zamanı 1× yap');
+  if (Math.abs(climbM) > heightTolerance) return fmtInt(Math.abs(climbM)) + ' m ' + (climbM > 0 ? $t('yüksel') : $t('alçal'));
+  if (Math.abs(turnDeg) > courseTolerance) return fmtInt(Math.abs(turnDeg)) + '° ' + (turnDeg > 0 ? $t('sağa dön') : $t('sola dön'));
+  if (stars === 3) return $t('Tam kadraj · Şimdi çek!');
+  if (stars) return behind ? $t('Uzaklaşıyorsun · Çek!') : $t('Merkeze yaklaş');
+  return paused ? $t('Yaklaşmak için devam et') : $t`${fmtInt(radius)} m içinde çek`;
 }
 
 export function createChallenges(root) {
@@ -87,7 +88,7 @@ export function createChallenges(root) {
     @media(max-width:850px) { #challenge { margin-top:6px } }
   `);
   root.setAttribute('role', 'group');
-  root.setAttribute('aria-label', 'Fotoğraf görevi');
+  root.setAttribute('aria-label', $t('Fotoğraf görevi'));
   const header = el('div', 'pair', root);
   const name = el('strong', '', header), record = el('small', '', header);
   const goal = el('div', '', root);
@@ -96,9 +97,9 @@ export function createChallenges(root) {
   const distance = el('span', '', range), preview = el('span', '', range);
   preview.setAttribute('role', 'status');
   const actions = el('div', 'photo-actions', root);
-  const shoot = el('button', '', actions, 'Fotoğraf çek · F');
-  const retry = el('button', '', actions, 'Tekrar');
-  const next = el('button', '', actions, 'Sonraki →');
+  const shoot = el('button', '', actions, $t('Fotoğraf çek · F'));
+  const retry = el('button', '', actions, $t('Tekrar'));
+  const next = el('button', '', actions, $t('Sonraki →'));
   for (const button of [shoot, retry, next]) button.type = 'button';
   shoot.setAttribute('aria-keyshortcuts', 'F');
   const result = el('div', '', root);
@@ -112,10 +113,10 @@ export function createChallenges(root) {
   }
 
   function refreshAlbum(id) {
-    record.textContent = `En iyi ${album.best(id)}★ · Albüm ${album.total()}/${ids.length * 3}`;
+    record.textContent = $t`En iyi ${album.best(id)}★ · Albüm ${album.total()}/${ids.length * 3}`;
     nextId = album.next(id, Array.from(route.options, option => option.value));
     next.hidden = !nextId;
-    if (nextId) next.setAttribute('aria-label', `Sonraki görev · ${missions[nextId].name}`);
+    if (nextId) next.setAttribute('aria-label', $t`Sonraki görev · ${missions[nextId].name}`);
   }
   function update({ id, point, active, paused, rate, arrived, practice=false }) {
     rate = Number(rate);
@@ -129,7 +130,7 @@ export function createChallenges(root) {
     if (!current) {
       const target = missions[id];
       name.textContent = target.name;
-      goal.textContent = `3★ ≤${centre} m · İrtifa ${fmtInt(target.altitudeM)} m · Baş ${target.headingDeg}° · 1×`;
+      goal.textContent = $t`3★ ≤${centre} m · İrtifa ${fmtInt(target.altitudeM)} m · Baş ${target.headingDeg}° · 1×`;
       refreshAlbum(id);
     }
     current = { id, point, rate, arrived };
@@ -138,10 +139,10 @@ export function createChallenges(root) {
     // Announce changes in the possible score, never the 5 Hz distance feed.
     if (preview.textContent !== score) {
       preview.textContent = score;
-      preview.setAttribute('aria-label', score ? `Şimdi çekersen ${frame.stars} yıldız` : 'Kadraj dışında');
+      preview.setAttribute('aria-label', score ? $t`Şimdi çekersen ${frame.stars} yıldız` : $t('Kadraj dışında'));
     }
-    tip.textContent = arrived ? (tookPhoto ? 'Uçuş bitti' : 'Kareyi kaçırdın') : hint(frame, rate, paused);
-    if (practice) tip.textContent='Önizleme · Yıldız için tekrar uç';
+    tip.textContent = arrived ? (tookPhoto ? $t('Uçuş bitti') : $t('Kareyi kaçırdın')) : hint(frame, rate, paused);
+    if (practice) tip.textContent=$t('Önizleme · Yıldız için tekrar uç');
     shoot.disabled = practice || arrived || !frame.stars;
     retry.hidden = !practice && !arrived && !tookPhoto && (frame.stars > 0 || !frame.behind);
   }
@@ -155,8 +156,8 @@ export function createChallenges(root) {
     const previous = album.best(id);
     album.best(id, frame.stars);
     refreshAlbum(id);
-    const award = album.total() === ids.length * 3 ? ' · Albüm tamam!' : frame.stars > previous ? ' · Yeni rekor!' : '';
-    result.textContent = `Son kare · ${frame.stars} yıldız · ${fmtDist(frame.distanceM)}${award}`;
+    const award = album.total() === ids.length * 3 ? $t(' · Albüm tamam!') : frame.stars > previous ? $t(' · Yeni rekor!') : '';
+    result.textContent = $t`Son kare · ${frame.stars} yıldız · ${fmtDist(frame.distanceM)}${award}`;
     retry.hidden = false;
   };
   restart.addEventListener('click', resetAttempt);

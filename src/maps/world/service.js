@@ -4,10 +4,11 @@ import { createContinuous } from './continuous.js';
 import { chooseStrip } from './runway.js';
 import spec from '../../aircraft/a350/spec.js';
 import { worldLeg } from './leg.js';
+import { $t } from '../../i18n/index.js';
 
 export function pavementDescription(field) {
   const {strip,reason}=chooseStrip(field,spec);
-  return strip ? 'A350 · '+strip.ends[0].ident+' · '+Math.round(strip.length)+' m' : `A350 uygun değil · ${reason}`;
+  return strip ? 'A350 · '+strip.ends[0].ident+' · '+Math.round(strip.length)+' m' : $t`A350 uygun değil · ${reason}`;
 }
 export function nearestPavement(fields) {
   // 'nearby' is already in distance order. Ignore heliports, unreliable

@@ -2,8 +2,10 @@
 // The table is data/tr/runways.json; what a start needs to know of the ground (which end to use, how high to begin, the
 // sights nearby) was measured once: tr-starts.js (tools/geo/tr/starts.mjs).
 import { STARTS, SIGHTS } from './tr-starts.js';
+import { $t, LOCALE, tr } from '../i18n/index.js';
 
 const radians = deg => deg * Math.PI / 180;
+// the names in these tables are data, like those of runways.json: Turkish, translated (tr) where a text is put together
 // the three cities the map began with: their ids are in saved choices, links and duels
 const HUBS = {
   LTFM: { id: 'IST', name: 'İstanbul', ends: ['35L', '34L', '17R'] },
@@ -32,12 +34,12 @@ export function listFields(runways, hubs) {
     const longest = [...f.runways].sort((a, b) => b.length - a.length)[0].ends[0].ident;
     const runway = hub ? hub.ends[0] : FIRST[f.icao]?.[0] || (has(s.leave) ? s.leave : longest);
     const place = hub ? hubs.find(c => c.id === hub.id) : f.center;
-    return { id: hub?.id || f.icao, icao: f.icao, airport: f.icao, short, runway, x: place.x, z: place.z, ...(f.region && { region: f.region }), longest: Math.max(...f.runways.map(metres)),
-      name: hub?.name || (town === short ? town : town + ' · ' + short) + (military(f) ? ' (askerî)' : ''),
+    return { id: hub?.id || f.icao, icao: f.icao, airport: f.icao, short: tr(short), runway, x: place.x, z: place.z, ...(f.region && { region: f.region }), longest: Math.max(...f.runways.map(metres)),
+      name: tr(hub?.name || (town === short ? town : town + ' · ' + short)) + (military(f) ? $t(' (askerî)') : ''),
       ...(hub?.arrival && { arrival: hub.arrival }), ...(hub || has(s.final) ? { final: hub ? hub.ends[0] : s.final } : {}), ...(s.air && !hub && { air: s.air }), ...(!hub && { minor: true }) };
   });
   const order = Object.values(HUBS).map(h => h.id), rank = r => (order.indexOf(r.id) + 1 || 9);
-  return rows.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'tr'));
+  return rows.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, LOCALE));
 }
 
 /** Runway ends with a hill in the straight way down (measured: tr-starts.js) are for the take-off only: no approach, no ILS. */
@@ -54,20 +56,20 @@ export function startsOf(field, runways) {
     const e = ends.find(p => p.ident === ident);
     if (!e) continue;
     const heading = radians(e.headingTrue);
-    out.push({ id: 'TR-' + f.icao + '-' + ident, city: field.id, name: title + ' · Pist ' + ident + ' (' + metres(f.runways.find(r => r.ends.includes(e))).toLocaleString('tr') + ' m)', airport: f.icao,
+    out.push({ id: 'TR-' + f.icao + '-' + ident, city: field.id, name: tr(title) + $t(' · Pist ') + ident + ' (' + metres(f.runways.find(r => r.ends.includes(e))).toLocaleString(LOCALE) + ' m)', airport: f.icao,
       x: e.x + Math.sin(heading) * 55, z: e.z - Math.cos(heading) * 55, heading });
   }
   if (field.air) {
     const [x, z, deg, altitude] = field.air;
-    out.push({ id: 'TR-AIR-' + field.id, city: field.id, name: `Havada · ${title} yakınında`, x, z, heading: radians(deg), altitude, airborne: true });
+    out.push({ id: 'TR-AIR-' + field.id, city: field.id, name: $t`Havada · ${tr(title)} yakınında`, x, z, heading: radians(deg), altitude, airborne: true });
   }
   for (const [id, near, name, x, z, deg, altitude] of SIGHTS) {
-    if (near === f.icao) out.push({ id: 'TR-AIR-' + id, city: field.id, name: 'Havada · ' + name, x, z, heading: radians(deg), altitude, airborne: true });
+    if (near === f.icao) out.push({ id: 'TR-AIR-' + id, city: field.id, name: $t('Havada · ') + name, x, z, heading: radians(deg), altitude, airborne: true });
   }
   const e = ends.find(p => p.ident === field.final);
   if (e) {
     const heading = radians(e.headingTrue), d = 9000, offset = d - Math.max(0, e.displaced || 0);
-    out.push({ id: 'TR-FINAL-' + field.id, city: field.id, name: `Havada · ${hub?.name || title} ${e.ident} son yaklaşma`,
+    out.push({ id: 'TR-FINAL-' + field.id, city: field.id, name: $t`Havada · ${tr(hub?.name || title)} ${e.ident} son yaklaşma`,
       heading, x: e.x - Math.sin(heading) * offset, z: e.z + Math.cos(heading) * offset,
       altitude: Math.round((e.elevation ?? f.elevation) + (d + 300) * Math.tan(radians(e.glideslope || 3))), airborne: true, final: true });
   }
@@ -76,5 +78,5 @@ export function startsOf(field, runways) {
 
 /** The names the game shows for a field: { code, name, short }. */
 export function airportNames(f) {
-  return { code: STARTS[f.icao]?.code || f.icao, name: f.name + (military(f) ? ' (askerî)' : ' Havalimanı'), short: shortName(f) };
+  return { code: STARTS[f.icao]?.code || f.icao, name: tr(f.name) + (military(f) ? $t(' (askerî)') : $t(' Havalimanı')), short: tr(shortName(f)) };
 }
