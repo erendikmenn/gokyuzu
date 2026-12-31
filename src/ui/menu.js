@@ -903,11 +903,11 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const loadBtn = el('button', null, el('div', 'gkm-seg', loadRow));
     loadBtn.type = 'button'; loadBtn.setAttribute('aria-haspopup', 'dialog');
     let loadMod = null;
-    let askedStores = new URLSearchParams(location.search).get('stores');
-    const unfit = new Set();   // aircraft that cannot carry the link's load: their own stays
+    const askedStores = new URLSearchParams(location.search).get('stores');
+    const own = new Set();   // aircraft that keep their own load: chosen since, or the link's does not fit them
     const fitting = new Set();   // (asked already)
     const storesKey = (a) => `${STORE_KEY}.stores.${a.id}`;
-    const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? (!unfit.has(a.id) && askedStores) || storageGet(storesKey(a)) || 'sade' : '');
+    const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? (!own.has(a.id) && askedStores) || storageGet(storesKey(a)) || 'sade' : '');
     function paintStores() {
       const a = currentAircraft(), text = storesFor(a);
       loadRow.hidden = !a || !carriesStores(a.id);
@@ -919,7 +919,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (text !== 'sade' && !loadMod) openStores().then((m) => { if (m) paintStores(); });
       else if (askedStores && !fitting.has(a.id)) {   // (its weight limit is in the aircraft's own chunk)
         fitting.add(a.id);
-        loadAircraftDefinition(a.id).then((def) => { if (!loadMod.fits(a.id, askedStores || 'sade', def.spec)) { unfit.add(a.id); paintStores(); } }).catch(() => {});
+        loadAircraftDefinition(a.id).then((def) => { if (!loadMod.fits(a.id, askedStores || 'sade', def.spec)) { own.add(a.id); paintStores(); } }).catch(() => {});
       }
     }
     const openStores = () => loadCode(() => import('./loadout.js')).then((m) => (loadMod = m)).catch(() => null);
@@ -927,7 +927,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const a = currentAircraft(), [m, def] = await Promise.all([openStores(), loadAircraftDefinition(a.id).catch(() => null)]);
       if (!m || !def || currentAircraft() !== a) return;
       const text = await m.openLoadout({ aircraft: a, spec: def.spec, text: storesFor(a) });
-      if (text) { storageSet(storesKey(a), text); askedStores = null; }
+      if (text) { storageSet(storesKey(a), text); own.add(a.id); }
       paintStores();
     });
     const listBox = el('div', 'gkm-list', sideBody);
