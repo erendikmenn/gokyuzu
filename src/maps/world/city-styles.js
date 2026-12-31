@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,regionalTower } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,deckTint,regionalTower } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -176,6 +176,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   if(region&&!place&&roof===named.roof_tile)roof=region.roof;
   if(region?.deck&&roof===named.roof_tar&&!tags['roof:material'])roof=named[region.deck];
+  const painted=!place&&!tags['roof:material']&&deckTint(region,roof,key>>>24);
+  if(painted)roof=named[region.deck];
   const [most,highest]=region?.pitched||[450,16];
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
   // A source shape and a measured roof rise take priority over inference.
@@ -190,9 +192,9 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
   const style={wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
     rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||(wall.regional?regionalTint(wall,key>>>24):pick(paint,key>>>13)),
-    roofTint:roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
+    roofTint:painted||(roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
-      roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
+      roof===named.roof_metal?industrialPaint:concrete,key>>>17))};
   if(tower)style.tower=tower;
   return style;
 }

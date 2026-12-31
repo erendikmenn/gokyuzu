@@ -2,7 +2,7 @@
 
 Eight cells, in the order of the runtime's regional slots: apartment slabs behind glazed balconies, brick villas of the
 1980s, small shop buildings with a sign on every floor, granite offices, the hanok of the old quarters, granite public
-buildings, a street floor, and flat roofs in green waterproof paint.
+buildings, a street floor, and dark giwa tiles. The green waterproof paint of the flat roofs is a tint (`decks`).
 """
 import random
 
@@ -10,7 +10,7 @@ from facade_kit import (Cell, box, quad, wall_with_holes, reveal, periodic, m_pl
 import photo
 from america import lit_glass, shutter_steel
 from asia import mosaic, aircon, on_shelf, sliding, blinds_in, pipes, board
-from central import blinds, course, rails
+from central import blinds, clay, course, rails, sheet
 from italy import glass, pick, window
 
 
@@ -205,21 +205,6 @@ def shops():
     periodic(b)
 
 
-def deck():
-    """Waterproof paint on a flat roof: lanes of the roller, worn patches, seams between the slabs. Its green is a tint."""
-    W, H = Cell.W, Cell.H
-    lay = m_stucco('lay', (206, 206, 200), tint=1.0, rough=0.85, grain=0.12, dirt=0.35, bump=0.12)
-    seam, bare = m_plain('seam', (164, 164, 158), rough=0.9, noise=0.1, tint=0.7), m_plain('bare', (176, 174, 168), rough=0.95, noise=0.16, tint=0.45)
-    quad((-W, -H, 0), (2 * W, -H, 0), (2 * W, 2 * H, 0), (-W, 2 * H, 0), lay)
-    for k in range(-2, 5):
-        box(k * W / 2 - 0.025, k * W / 2 + 0.025, -H, 2 * H, 0, 0.006, seam)
-        box(-W, 2 * W, k * H / 2 - 0.025, k * H / 2 + 0.025, 0, 0.005, seam)
-    for i in range(-1, 2):
-        for j in range(-1, 2):
-            for x, y, w, h in ((0.5, 0.7, 1.1, 0.5), (3.6, 3.4, 0.7, 1.3), (1.7, 4.2, 0.9, 0.35)):
-                box(i * W + x, i * W + x + w, j * H + y, j * H + y + h, 0, 0.004, bare)
-
-
 # name, builder, kind, W, H, floors: the order is the slot order of src/maps/world/city-regions.js
 CELLS = [
     ('korea_apartment', apartment, 'facade', 8.0, 5.6, 2),
@@ -229,5 +214,5 @@ CELLS = [
     ('korea_hanok', hanok, 'facade', 8.0, 5.8, 2),
     ('korea_civic', civic, 'facade', 8.0, 9.0, 2),
     ('korea_shops', shops, 'ground', 8.0, 4.2, 1),
-    ('korea_deck', deck, 'roof', 5.6, 5.6, 0),
+    ('korea_giwa', lambda: sheet(clay('tiles', pan=0.3, course_=0.26, wave=1.0, moss=0.14, seed=168, colour=(194, 196, 198))), 'roof', 5.4, 5.2, 0),
 ]

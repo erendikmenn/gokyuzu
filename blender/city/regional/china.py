@@ -242,5 +242,5 @@ CELLS = [
     ('china_courtyard', courtyard, 'facade', 8.0, 5.6, 2),
     ('china_bank', bank, 'facade', 8.0, 9.0, 2),
     ('china_shops', shops, 'ground', 8.0, 4.2, 1),
-    ('china_tiles', lambda: sheet(clay('tiles', pan=0.22, course_=0.18, wave=1.0, moss=0.2, seed=178, colour=(196, 197, 197))), 'roof', 5.28, 5.04, 0),
+    ('china_wa', lambda: sheet(clay('tiles', pan=0.22, course_=0.18, wave=1.0, moss=0.2, seed=178, colour=(196, 197, 197))), 'roof', 5.28, 5.04, 0),
 ]
