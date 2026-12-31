@@ -49,7 +49,7 @@ def secession():
                 arch(x0, x1, z1 - r, wall, 0.17)
                 ring(x0, x1, z1 - r, green, w=0.14, out=0.05)
                 for q in (x0 - 0.14, x1):
-                    box(q, q + 0.14, -0.045, 0.0, z0 + 0.2, z1 - r, green)
+                    box(q, q + 0.14, -0.045, 0.0, z0 - 0.02, z1 - r, green)
                 for k in range(3):
                     box(c - 0.42 + k * 0.34, c - 0.26 + k * 0.34, -0.07, 0.0, z0 - 0.5, z0 - 0.34, gold)
             else:
