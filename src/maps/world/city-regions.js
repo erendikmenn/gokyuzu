@@ -322,7 +322,7 @@ export const regions=[{
     // The floating stage; the Sultan Mosque; the halls and shops of Marina Bay Sands.
     [1.288658,103.858942,20,'low'],[1.30224,103.85906,34,'stone'],[1.282381,103.858362,8,'glass'],[1.283925,103.859602,8,'glass'],[1.285062,103.860031,8,'glass'],[1.284019,103.858894,8,'glass'],[1.283113,103.860463,8,'glass'],[1.285263,103.861109,8,'glass'],
     // The stepped roofs on top of them.
-    [1.282829,103.858892,24,'glass'],[1.282316,103.858658,34,'glass'],[1.281813,103.858298,30,'glass'],[1.28157,103.858028,16,'glass'],[1.283548,103.85945,24,'glass'],[1.28389,103.859702,28,'glass'],[1.284358,103.859828,28,'glass'],[1.284834,103.85999,22,'glass'],[1.285149,103.860142,22,'glass'],[1.285509,103.86016,24,'glass']],
+    [1.282829,103.858892,27,'glass'],[1.282316,103.858658,34,'glass'],[1.281813,103.858298,30,'glass'],[1.28157,103.858028,16,'glass'],[1.283548,103.85945,24,'glass'],[1.28389,103.859702,28,'glass'],[1.284358,103.859828,28,'glass'],[1.284834,103.85999,22,'glass'],[1.285149,103.860142,22,'glass'],[1.285509,103.86016,24,'glass']],
   noHalls:true,
   most:{singapore_shophouse:17},
   towers:{office:['glass_blue','glass_dark','singapore_condominium','glass_sky','ribbon_light','glass_green','piers_light','glass_blue'],

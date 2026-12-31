@@ -43,8 +43,12 @@ export function icc(m) {
       if(k%2) { lean(w0,d0,w,d,y0,y,{...glass,lit:.02},k+i);for(const [p,q,r,s] of [[B,at(w0,y0,R-.5),at(w,y,R-.5),E],[at(-w0,y0,R-.5),A,C,at(-w,y,R-.5)]])face(steel,p,q,r,s); }
       else {
         face(col,C,E,B,A);
-        // The canopy has an underside, the tail has walls down to the podium.
-        if(k===0)face(0x7b8a92,at(-w0,y0-.6,d0),at(w0,y0-.6,d0),at(w,y-.6,d),at(-w,y-.6,d));
+        // The canopy has an underside and edges, the tail walls down to the podium.
+        if(k===0) {
+          const under=p=>[p[0],p[1]-.6,p[2]];
+          face(0x7b8a92,under(A),under(B),under(E),under(C));
+          for(const [p,q] of [[C,E],[E,B],[A,C]])face(steel,under(p),under(q),q,p);
+        }
         else for(const [p,q] of [[E,B],[A,C]])face(silver[1],[p[0],-3,p[2]],[q[0],-3,q[2]],q,p);
       }
     });

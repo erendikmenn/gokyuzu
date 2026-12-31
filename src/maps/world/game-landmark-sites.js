@@ -185,7 +185,7 @@ export const landmarkSites = [
     parts: [[-46.2,45.5,4,4],[-6.9,-47.3,4,4],[9.2,13,4,4]] },
   { id: 'singapore-flyer', lon: 103.863126, lat: 1.2894095, bearing: 321.7, bounds: [76,20], detailM: 2600 },
   { id: 'tokyo-government', lon: 139.6917133, lat: 35.689495, bearing: 349, bounds: [8,46], detailM: 2800,
-    parts: [[23.9,-1.2,2,2]] },
+    parts: [[23.9,-1.2,2,2],[-21.2,-.6,2,2]] },
   { id: 'cocoon-tower', lon: 139.696942, lat: 35.6915939, bearing: 0, bounds: [19,16], detailM: 2500,
     parts: [[37.3,-2.6,4,4]] },
   { id: 'senso-ji', lon: 139.79665, lat: 35.714, bearing: 5.65, bounds: [4,8,7.2], detailM: 1900,
