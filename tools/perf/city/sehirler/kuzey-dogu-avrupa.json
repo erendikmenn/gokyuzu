@@ -1,0 +1,10 @@
+[
+ {"id": "viyana", "from": "LOWW", "start": [48.1103, 16.5697], "lat": 48.2085, "lon": 16.3721, "hdg": 300},
+ {"id": "budapeste", "from": "LHBP", "start": [47.4369, 19.2556], "lat": 47.5000, "lon": 19.0430, "hdg": 330},
+ {"id": "varsova", "from": "EPWA", "start": [52.1657, 20.9671], "lat": 52.2400, "lon": 21.0100, "hdg": 20},
+ {"id": "kopenhag", "from": "EKCH", "start": [55.6181, 12.6560], "lat": 55.6790, "lon": 12.5830, "hdg": 330},
+ {"id": "stokholm", "from": "ESSA", "start": [59.6519, 17.9186], "lat": 59.3260, "lon": 18.0650, "hdg": 170},
+ {"id": "moskova", "from": "UUEE", "start": [55.9726, 37.4146], "lat": 55.7520, "lon": 37.6190, "hdg": 150},
+ {"id": "gecis-isvec", "from": "EKCH", "lat": 55.6250, "lon": 12.8300, "hdg": 105},
+ {"id": "gecis-almanya", "from": "LOWS", "start": [47.7933, 13.0043], "lat": 47.8280, "lon": 12.9950, "hdg": 315}
+]
