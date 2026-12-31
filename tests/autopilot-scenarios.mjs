@@ -177,7 +177,7 @@ export async function flySequence(id) {
  * returns the model. relief: height (m) of the ground `along` m before the threshold and `side` m beside the final; act: called
  * every frame with (t, f, input, events), for the pilot's part.
  */
-export async function flyApproach(id, { relief = null, act = null, from = null, high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null, seconds = 900, retry = false, keep = false } = {}) {
+export async function flyApproach(id, { relief = null, act = null, from = null, high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null, seconds = 900, retry = false, retryAt = Infinity, plain = false, over = null, keep = false } = {}) {
   const spec = await specOf(id), fighter = spec.category === 'fighter';
   const flat = WORLD, rw = findRunwayEnd(flat.runways, 'KSFO 28R'), end = runwayEnds(flat.runways).find((e) => e.name === 'KSFO 28R');
   const world = relief ? Object.create(flat, { getGroundHeight: { value: (x, z) => {
@@ -193,7 +193,9 @@ export async function flyApproach(id, { relief = null, act = null, from = null, 
   if (weather) f.setWeather(weather);
   f.setRoute(route);
   route.setPosition(at.x, at.z, at.heading);
-  route.setApproach(rw, spec.category, { groundAt: () => ELEV });
+  if (over) route.add(rw.x - over.at * rw.dx, rw.z - over.at * rw.dz, { alt: over.alt });   // (no runway: a route that ends `at` m before it)
+  else if (!plain) route.setApproach(rw, spec.category, { groundAt: () => ELEV });
+  else { if (!f.gearHandleDown) f.command('gear'); for (let i = 0; i < 6; i++) f.command('flapsDown'); }   // (no route: the ILS ahead, found with the gear and flaps down)
   // the lever starts where the reset put it (main.js: input.sync), so the engaged autothrust keeps the thrust
   const input = neutral(f.pendingThrottle ?? 0.5), rec = recorder(f, spec), log = [], geo = {};
   f.pendingThrottle = null;
@@ -202,7 +204,7 @@ export async function flyApproach(id, { relief = null, act = null, from = null, 
   const out = { id, name: 'approach', high, fast, nm, assist, manual, gate: null, touch: null, events: [], stop: null };
   let still = 0, t = 0, landed = null;
   f.on('autopilot', (e) => { if (!e.on) out.events.push(`off:${e.reason}`); });
-  let again = Infinity;
+  let again = retryAt;
   f.on('nav', (e) => { out.events.push(`nav:${e.type}`); if (retry && e.type === 'unstable') again = t + 30; });
   f.on('touchdown', (e) => {
     if (out.touch) return;

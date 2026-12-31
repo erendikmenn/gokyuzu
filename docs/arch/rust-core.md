@@ -431,7 +431,8 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       autopilot landing: fixedwing-autopilot.js + autopilot.rs, fixedwing.js + fixedwing.rs
       (`tests/autopilot-energy-*.test.mjs` run on both)
 - [x] the autopilot and the hills: a look at the ground ahead once a second on the way down and the final (`hillAhead`), a
-      go-around that climbs in a circle beside them where straight ahead is not clear (`goRound`, `holdAbove`), a circle
+      go-around that climbs in a circle beside them where straight ahead is not clear (`goRound`, `holdAbove`; also on a
+      route without a runway for the aircraft and after its end), a circle
       down onto a final entered too high (`circleDown`); nav events `hold` (`on`: a hill in the approach) and `down`:
       fixedwing-autopilot.js + autopilot.rs (`tests/autopilot-hills.test.mjs` runs on both)
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)

@@ -47,8 +47,8 @@ for (const id of ['f16', 'f4', 'a320neo', 'b737']) {
   const e = await flyApproach(id, { high: 1500, fast: 0, nm: 7, seconds: 300, relief: (along, side) => (along > 0 && Math.abs(side) > 1200 ? 1300 : 0) });
   assert.ok(at(e, 'down') < 0 && !e.crash, `${id}: no circle between the walls (${e.crash} ${e.events})`);
 
-  // a hill 12 m under the final is passed, and the flare waits for the runway
-  const g = await flyApproach(id, { high: 0, fast: 0, nm: 8, relief: ridge(2300, 2600 * TAN - 12, 250) });
+  // a hill close under the final is passed, and the flare waits for the runway
+  const g = await flyApproach(id, { high: 0, fast: 0, nm: 8, relief: ridge(2300, 2600 * TAN - (FIGHTERS.includes(id) ? 12 : 6), 250) });
   assert.ok(!g.events.some((x) => x.startsWith('nav:')) && g.touch?.onRunway && g.touch.past < 900 && g.touch.fpm < 400, `${id}: landed past the hill (${g.events} ${JSON.stringify(g.touch)})`);
 
   // a hill that comes with later terrain data, on the circle and higher than it: over it
@@ -62,28 +62,78 @@ for (const id of ['f16', 'f4', 'a320neo', 'b737']) {
     } });
   assert.ok(!l.crash && !off(l) && lowest(l, 465) > 150, `${id}: ${lowest(l, 465).toFixed(0)} m over the new hill (${l.crash})`);
 
-  // the circle ends when the pilot turns
-  let mode = 0, course = null;
-  const h = await flyApproach(id, { high: 0, fast: 0, nm: 12, seconds: 420, relief: ridge(9000, top), act: (t, f, input) => {
-    input.roll = t > 200 && t < 202 ? 0.5 : 0;
-    if (t > 203 && course === null) course = f.autopilot.heading;
-    if (t > 240 && Math.abs(f.autopilot.heading - course) < 0.01) mode++;
+  // the stick takes the aircraft out of the circle, as out of an approach: the pilot flies
+  const h = await flyApproach(id, { high: 0, fast: 0, nm: 12, seconds: 206, relief: ridge(9000, top), act: (t, f, input) => { input.roll = t > 200 && t < 202 ? 0.5 : 0; } });
+  assert.deepEqual(h.events, ['nav:hold', 'off:stick'], `${id}: the pilot takes over in the circle`);
+
+  // ground a few metres higher than the runway is no hill, however low the approach is broken off
+  const n = await flyApproach(id, { high: 0, fast: 0, nm: 4, seconds: 120, relief: () => 30, act: (t, f) => { if (f.gearHandleDown) f.command('gear'); } });
+  assert.deepEqual(n.events, ['nav:unstable'], `${id}: straight ahead over flat land`);
+
+  // a ridge on the way to the circle, between walls: over it
+  const w = await flyApproach(id, { high: 700, fast: 0, nm: 2.9, seconds: 300, relief: (along, side) =>
+    Math.max(along < 7000 && along > -3400 && Math.abs(side) > 900 ? 3.5 * Math.min(1000, Math.abs(side) - 900) : 0, 1200 * Math.exp(-(((along + 3000) / 500) ** 2))) });
+  assert.ok(!w.crash && at(w, 'hold') >= 0 && lowest(w, 20) > 150, `${id}: ${lowest(w, 20).toFixed(0)} m over the ridge on the way to the circle (${w.crash} ${w.events})`);
+
+  // in the circle down: a hill that comes with later terrain data is climbed away from …
+  let since = 0, alt = 0;
+  const u = await flyApproach(id, { high: 1500, fast: 0, nm: 7, seconds: 400,
+    relief: (along, side) => alt * Math.exp(-(((along - spot.distThreshold) ** 2 + (side - spot.lateral) ** 2) / 900 ** 2)) || 0,
+    act: (t, f, input, events) => {
+      if (!since && events.includes('nav:down')) { since = t; approachGeometry(END, f.position.x, f.position.z, spot); }
+      if (since && t > since + 15) alt = f.altitude > 0 && !alt ? 1150 : alt;
+    } });
+  assert.ok(!u.crash && at(u, 'hold') > at(u, 'down') && lowest(u) > 60, `${id}: up again from the circle down (${lowest(u).toFixed(0)} m, ${u.crash} ${u.events})`);
+
+  // … and on a plain ILS it ends with the gear and the flaps up: the heading selected is flown, past where the circle began
+  let from = 0, nose = 0;
+  const v = await flyApproach(id, { plain: true, high: FIGHTERS.includes(id) ? 1500 : 700, fast: 0, nm: 7, seconds: 420, act: (t, f, input, events) => {
+    if (!from && events.includes('nav:down')) from = t;
+    if (from && t > from + 40 && t < from + 50) { if (f.gearHandleDown) f.command('gear'); f.command('flapsUp'); }
+    if (from && t > from + 55) f.autopilot.heading = 90;
+    nose = f.heading;
   } });
-  assert.ok(at(h, 'hold') === 0 && mode > 100, `${id}: the heading is the pilot's again`);
+  assert.ok(!v.crash && from && Math.abs(nose - 90) < 2, `${id}: heading ${nose.toFixed(0)}° (${v.crash} ${v.events})`);
+  // a route without a runway to land on: the ridge before its end, and one after it
+  for (const [ahead, told] of [[9000, 'nav:hold'], [-9000, 'nav:end,nav:hold']]) {
+    const r = await flyApproach(id, { over: { at: 3000, alt: 900 }, high: 300, fast: 40, nm: 14, seconds: 700, relief: ridge(ahead, 1500) });
+    assert.ok(!r.crash && r.events.join() === told && lowest(r) > 60, `${id}: no runway, ridge at ${ahead} m: ${lowest(r).toFixed(0)} m (${r.crash} ${r.events})`);
+  }
   console.log('PASS', FDM, id, `ridge in the final ${lowest(a).toFixed(0)} m, go-around ${lowest(b, 60).toFixed(0)} m over the ground, circled down and landed`);
 }
 
-// a go-around in rough air: the nose stays well under the 30° at which the autopilot lets go
+// a slow go-around in rough air, the gear up: the nose stays well under the 30° at which the autopilot lets go
 for (const id of ['f22', 'f16']) for (const seed of [1, 8]) {
   let nose = 0;
-  const r = await flyApproach(id, { high: 120, fast: -40, nm: 2, seconds: 90, weather: { windFromDeg: 298, windKt: 25, turbulence: 'moderate', seed }, act: (t, f) => { if (t > 5) nose = Math.max(nose, f.pitch); } });
-  assert.ok(at(r, 'unstable') === 0 && !off(r) && nose < 25, `${id}: nose ${nose.toFixed(0)}° (${r.events})`);
+  const r = await flyApproach(id, { high: 220, fast: -40, nm: 4, seconds: 150, weather: { windFromDeg: 298, windKt: 25, turbulence: 'moderate', seed }, act: (t, f, input, events) => {
+    if (events.length) nose = Math.max(nose, f.pitch); else if (f.agl < 330 && f.gearHandleDown) f.command('gear');
+  } });
+  assert.ok(at(r, 'unstable') === 0 && !off(r) && nose > 5 && nose < 26, `${id}: nose ${nose.toFixed(0)}° (${r.events})`);
 }
 
-// the wind carries a fast turn wide of the legs, to a hill beside them
+// a hill beside the turn to the final, in wind
 {
   const r = await flyApproach('f16', { high: 100, fast: 120, nm: 6, seconds: 420, from: { side: 9000, turn: 180 }, weather: { windFromDeg: 208, windKt: 25 },
     relief: (along, side) => 822 * Math.exp(-(((along - 14429) ** 2 + (side - 5272) ** 2) / 350 ** 2)) });
   assert.ok(!r.crash && at(r, 'hold') === 0 && lowest(r) > 300, `f16: ${lowest(r).toFixed(0)} m over the hill beside the turn (${r.crash} ${r.events})`);
 }
-console.log('PASS', FDM, 'a go-around in rough air, a turn carried wide by the wind');
+
+// flat land: a fighter that already sinks fast as its circle down begins levels off in time
+{
+  let down = 0;
+  for (const nm of [5, 6]) for (const high of [500, 700]) for (const arm of [8, 16]) {
+    const r = await flyApproach('f4', { high, fast: -20, nm, seconds: 200, act: (t, f, input, events) => {
+      if (t < arm) { f.autopilot.lnav = false; f.autopilot.altitude = 300; if (f.gearHandleDown) f.command('gear'); } else if (!f.gearHandleDown && !f.onGround) { f.command('gear'); for (let i = 0; i < 6; i++) f.command('flapsDown'); }
+    } });
+    down += r.events.includes('nav:down');
+    assert.ok(!r.crash, `f4 ${nm} NM +${high} m, ${arm} s: ${r.crash} ${r.events}`);
+  }
+  assert.ok(down > 2, `${down} circles`);
+}
+
+// the runway chosen again while it circles: the way back to it looks at the hills too, on a climb and past the runway
+for (const id of ['f16', 'f4']) for (const retryAt of [130, 205, 310]) {
+  const r = await flyApproach(id, { high: 700, fast: 40, nm: 3, seconds: 700, relief: ridge(-14000, 1900, 3000), retryAt });
+  assert.ok(!r.crash && at(r, 'hold') > 0, `${id}: again after ${retryAt} s (${r.crash} ${r.events})`);
+}
+console.log('PASS', FDM, 'a go-around in rough air, a sinking turn, the runway chosen again');
