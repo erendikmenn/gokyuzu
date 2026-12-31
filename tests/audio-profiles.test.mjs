@@ -94,7 +94,8 @@ console.log('audio profiles: ok');
   // … and no layer that only the code's loops carry is without its file (the asset pack has none to fall back on)
   for (const id of ['f16', 'f22', 'f35', 'kaan', 'nf5', 'f4', 'a320neo', 'b737', 'a350']) {
     const p = (await import(`../src/audio/profiles/${id}.js`)).default;
-    for (const l of p.layers.filter((l) => l.id === 'cabin')) assert.ok(LOOPS[l.file]?.loopDur > 1 && LOOPS[l.file].mp3, l.file);
+    for (const l of p.layers.filter((l) => l.id === 'cabin')) assert.ok(LOOPS[l.file]?.loopDur > 1 && LOOPS[l.file].mp3 && l.ext === 0, l.file);
+    for (const k of ['roar_hi', 'ab']) if (p.category === 'fighter') { const e = { pow: 1, ab: 1 }, r = [k, k + '_2'].map((n) => p.layers.find((l) => l.id === n).rate({}, e)); assert.ok(r[1] / r[0] < 0.95, `${id}: ${k} twice at one speed`); }
     assert.ok(p.layers.some((l) => l.id === 'cabin'), id);
   }
 }

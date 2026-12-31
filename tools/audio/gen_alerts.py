@@ -143,7 +143,7 @@ def clacker(rng, L=2.0):
 def fire_bell(L=2.0):
     """Fire warning bell: fast-striking electric bell, continuous until BELL CUTOUT (FCOM 8.10). The five strongest partials (366 …
     2665 Hz) were measured on the 737-800YV FlightGear fire-bell.wav (GPL-2.0; a real bell of unstated origin, used as a measurement
-    only). Every partial of a real bell is a pair that beats; the higher ones, the tick of the clapper
+    only). Every partial of a real bell is a pair that beats; the higher ones and the tick of the clapper
     were picked by a model that listens. 15 strikes a second, as there."""
     n = N(L)
     rng = np.random.default_rng(12)          # (the level stays within 3 dB as the pairs beat)
