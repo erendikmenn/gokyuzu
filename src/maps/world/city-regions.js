@@ -61,8 +61,9 @@ const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,1
  *          may repeat to make it more common.
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
- * quarters [lat, lon, metres, walls]: districts whose old houses are mostly
- *          of one kind
+ * quarters [lat, lon, metres, walls, [least, most]]: districts whose old
+ *          houses are mostly of one kind. The optional last pair is the
+ *          height in metres of their unmeasured houses inside a core.
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
  *          named by brick, 'ruin' bare masonry
@@ -264,8 +265,9 @@ export const regions=[{
     [39.858,-4.0245,.8],[40.9635,-5.6645,.9],[40.9485,-4.119,.7],[41.652,-4.7265,1],[42.341,-3.7025,.8],[42.5985,-5.569,.8],[42.8795,-8.5445,.8],[43.319,-1.981,.9],[42.8165,-1.644,.9],[39.571,2.65,1.1],[36.531,-6.294,.9],[43.367,-8.4,1]],
   // Whitewash in Andalusia, Extremadura's south, Ibiza and Menorca. La
   // Latina, Lavapiés and Malasaña are older and plainer than the Ensanche.
-  quarters:[...[[37.3895,-5.9915,1700],[37.8825,-4.7785,1500],[37.181,-3.593,520],[36.531,-6.294,1100]]
+  quarters:[...[[37.3895,-5.9915,1700],[37.8825,-4.7785,1500],[36.531,-6.294,1100]]
     .map(at=>[...at,['spain_white','spain_old_plaster','spain_white','spain_old_plaster','spain_white']]),
+    [37.181,-3.593,520,['spain_white','spain_old_plaster','spain_white','spain_old_plaster','spain_white'],[5.5,10.5]],   // the Albaicín
     ...[[36.9,-5.2,115000],[38.95,1.4,45000],[39.95,4.05,32000]].map(at=>[...at,['spain_white','spain_white','spain_white','spain_old_plaster','spain_white']]),
     ...[[40.4105,-3.7065,680],[40.4265,-3.7045,420]].map(at=>[...at,['spain_old_plaster','spain_madrid','spain_old_plaster','spain_old_plaster','spain_madrid']]),
     ...[[42.8795,-8.5445,900],[40.9635,-5.6645,800],[40.9485,-4.119,700]].map(at=>[...at,['spain_granite','spain_old_plaster','spain_granite','spain_old_plaster','spain_granite']])],
@@ -342,7 +344,7 @@ export const regions=[{
   cores:[[37.985,23.734,4.2],[37.945,23.645,2.1],[40.633,22.947,2.2],[38.2455,21.735,1.3],[39.638,22.418,1.1],[39.363,22.945,1.1],[35.3385,25.133,1.2],[40.9385,24.411,.9],[39.665,20.852,1]],
   // Plaka and Anafiotika, Psyrri, and the old harbours.
   quarters:[[37.9728,23.7285,420],[37.9785,23.7235,260],[39.6245,19.9225,700],[37.566,22.797,650],[35.5165,24.018,650],[35.371,24.474,500],[36.4445,28.2265,600],[37.7435,23.428,600],[40.9355,24.4155,350]]
-    .map(at=>[...at,['greece_neoclassical','greece_house','greece_neoclassical','greece_house','greece_house']]),
+    .map(at=>[...at,['greece_neoclassical','greece_house','greece_neoclassical','greece_house','greece_house'],[5.5,11.5]]),
   // Bare walls of pale stone: 'ruin' is the brick of Rome.
   places:[[37.9753,23.7241,50,'stone'],[37.9756,23.7222,190,'castle'],[37.9715,23.7262,175,'castle'],   // the Stoa of Attalos, the Agora, the Acropolis
     [37.9693,23.7331,95,'castle'],[37.9703,23.7279,60,'castle'],[37.9708,23.7246,48,'castle'],             // Olympian Zeus, the theatre of Dionysos, the Odeon of Herodes
@@ -366,7 +368,7 @@ for(const r of regions) {
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
-  r.quarters=r.quarters.map(([lat,lon,d,walls])=>[lat,lon,d,walls.map(name=>r.named[name])]);
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low])=>[lat,lon,d,walls.map(name=>r.named[name]),low]);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
   [r.ground,r.roof]=r.cells.slice(6);
@@ -409,10 +411,10 @@ function oldShare(r,lat,lon) {
 
 // The entry of a list around a point cx, cz metres east and south of the
 // centre of a cell.
-function around(list,lat,lon,{cx=0,cz=0},fits) {
+function around(list,lat,lon,{cx=0,cz=0},fits,field=3) {
   if(!list.length)return;
   const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
-  return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[3];
+  return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[field];
 }
 /** The kind of a monument, a key of `finishes`. A church among ruins is none. */
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
@@ -434,6 +436,8 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
+  const low=around(r.quarters,lat,lon,{cx,cz},undefined,4);
+  if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }
 // Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the

@@ -196,7 +196,7 @@ assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_bl
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
 // The building which replaces a far block has its wall, roof and colours.
 for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33],
-  [40.42,-3.7],[37.18,-3.593],[41.3825,2.1765],[37.98,23.73],[36.417,25.432]])for(let i=1;i<=600;i++) {
+  [40.42,-3.7],[37.181,-3.593],[41.3825,2.1765],[37.98,23.73],[36.417,25.432]])for(let i=1;i<=600;i++) {
   const key=rnd(i),height=6+i%28,area=120+i%7*90,civic=i%9===0;
   const near=styleFor({area,height,base:0,zone:'residential',tags:civic?{building:'church'}:{},key},lat,lon);
   const b=far(civic?'civic_stone':'apartment_stucco','roof_gravel',height,lat,lon,key>>>24,area);
@@ -228,6 +228,19 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   // The Aurelian walls: 900 m² in a strip four metres wide.
   assert.equal(new Set(tall(41.8793,12.5007,{area:900,perimeter:450})).size,1);
   assert.ok(new Set(tall(41.8793,12.5007,{area:900,perimeter:150})).size>7);
+  // Plaka and the Albaicín keep two or three floors in the middle of a high
+  // town. A district without its own heights rises like the town around it.
+  for(const [lat,lon,most] of [[37.9728,23.7285,11.5],[37.181,-3.593,10.5]]) {
+    const blocks=tall(lat,lon).filter(h=>h!==5),small=tall(lat,lon,{area:90}).filter(h=>h!==5);
+    assert.ok(blocks.length>200&&blocks.every(h=>h>7&&h<=most)&&small.every(h=>h>=5.5&&h<9.2));
+    assert.ok(new Set(blocks.map(h=>Math.round(2*h))).size>5);
+    assert.ok(tall(lat,lon,{cx:900}).some(h=>h>most),'only inside the district');
+  }
+  assert.ok(regions.filter(r=>/^(italy|france|uk)$/.test(r.id)).every(r=>r.quarters.every(q=>q[4]===undefined)));
+  for(const [lat,lon] of [[51.4985,-.153],[41.8986,12.4768]])for(const area of [90,300]) {
+    const list=tall(lat,lon,{area}),up=list.filter(h=>h>5);
+    assert.ok(up.length>150&&up.every(h=>area<140?h>=8&&h<=13:h>=12&&h<=21.2),'unchanged at '+lat);
+  }
   // The unmeasured wing of a monument rises with the town around it.
   assert.ok(tall(51.5135,-.1133).filter(h=>h>=12).length>200);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
