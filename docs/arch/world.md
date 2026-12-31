@@ -19,7 +19,8 @@ weather, aircraft and [free-flight saves](../map/world-rota-kaydi.md).
 - `route-relief.js` reads the ground a planned route has to clear, before the world is built: the installed relief
   pages around both fields and along the route (for an airliner only under 1,000 km: a longer flight cruises above
   every summit), and the 90 m survey cells next to hilly fields. The start waits up to six seconds. The relief pages
-  alone serve on a slow line. With neither, the route is planned as over flat land and the player is told.
+  alone serve on a slow line. Where a page did not come or a field has none (Greenland, Iceland), the route is planned
+  as over flat land and the player is told.
   `game-route.js` picks the landing end, the cruise height and the warnings; that of the arrival comes again 180 km
   before a far field. `src/nav/arrival.js` searches the vectors with the clearances of `src/nav/terrain-path.js`,
   whose `climbOut` is the climb measured with the autopilot of each airliner, light and at its take-off limit, at 0

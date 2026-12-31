@@ -69,17 +69,60 @@ console.log('PASS level land keeps the route as it was');
   const broken = await routeRelief(m.runways, m.utm, { has, read: async () => { throw new Error('offline'); } });
   assert.equal(broken, null);
 
-  // a slow line: the relief pages alone serve when the time is up; with nothing at all the player is told
+  // with nothing at all the player is told
   hilly.fill(code);
-  const slow = pair(), late = pair(), never = () => new Promise(() => {});
-  await prepareRoute(slow.runways, slow.utm, { wait: 400 }, { has, read: k => k[0] === 'r' ? read(k) : never() });
-  assert.ok(slow.runways.relief.top(120000, 0, 1000) >= 1490);
+  const late = pair(), never = () => new Promise(() => {});
   await prepareRoute(late.runways, late.utm, { wait: 20 }, { has, read: never });
   assert.equal(late.runways.relief, undefined);
   assert.match(routeWarning(late.runways, a320neo), /Arazi verisi/);
   await prepareRoute(late.runways, late.utm, { wait: 20 }, { has: () => false, read: never });
+  // one page of several does not come: the rest serves, and the player is told
+  const part = pair();
+  await prepareRoute(part.runways, part.utm, {}, { has, read: async k => { if (k === 'relief42/38-9') throw new Error('Map 503'); return read(k); } });
+  assert.ok(part.runways.relief); assert.match(routeWarning(part.runways, a320neo), /Arazi verisi/);
 }
 console.log('PASS heights are block maxima, read only where they are needed');
+
+// ---- one summit: the right page, row and column; along a short way, along a long one only for `all`; packed cells; no clock
+{
+  const code = 147, high = 9000 * (code / 255) ** 2, empty = gzipSync(new Uint8Array(451 * 451));
+  const summit = (lat, lon) => {
+    const X = lon + 180, Y = 90 - lat, page = new Uint8Array(451 * 451);
+    page[Math.round((Y % 5) * 90) * 451 + Math.round((X % 5) * 90)] = code;
+    return { has: k => k.startsWith('relief42/'), read: async k => k === 'relief42/' + Math.floor(X / 5) + '-' + Math.floor(Y / 5) ? gzipSync(page) : empty };
+  };
+  const seen = async (m, lat, lon, all) => {
+    const [x, n] = m.utm.fwd(lon, lat);
+    return (await routeRelief(m.runways, m.utm, summit(lat, lon), undefined, undefined, all)).top(x, -n, 1500);
+  };
+  const near = worldAnchor(field('AAAA', 43.2, 6.3), field('BBBB', 46.1, 14.2)), far = worldAnchor(field('AAAA', 43.2, 6.3), field('BBBB', 47.2, 28.4));
+  for (const [lat, lon] of [[43.93, 7.12], [44.71, 10.37], [46.87, 14.64]]) assert.ok(await seen(near, lat, lon) >= high, lat + ' ' + lon);
+  assert.equal(await seen(far, 46.4, 17.1), -Infinity);
+  assert.ok(await seen(far, 46.4, 17.1, true) >= high, 'a fighter crosses the hills between the fields');
+  const west = worldAnchor(field('AAAA', 45.3, 179.1), field('BBBB', 45.3, -178.9));
+  assert.ok(await seen(west, 45.6, -179.4) >= high, 'over the date line');
+
+  // an h52 cell: half metres, differences across and down, low bytes before high bytes
+  const count = 1200 * 1200, packed = Buffer.alloc(count * 2), half = new Int16Array(count);
+  half[300 * 1200 + 900] = 2 * 1111;
+  for (let j = 0, i = 0; j < 1200; j++) for (let x = 0, last = 0; x < 1200; x++, i++) {
+    const down = half[i] - (j ? half[i - 1200] : 0), d = down - last, z = d << 1 ^ d >> 31;
+    last = down; packed[i] = z & 255; packed[i + count] = z >> 8 & 255;
+  }
+  const hills = gzipSync(new Uint8Array(451 * 451).fill(104)), m = pair(), survey = gzipSync(packed);
+  const source = { has: k => /^(relief42|h52)\//.test(k), read: async k => k[0] === 'r' ? hills : survey };
+  const [x, n] = m.utm.fwd(10 + 900.5 / 1200, 45 - 300.5 / 1200), { top } = await routeRelief(m.runways, m.utm, source);
+  assert.equal(top(x, -n, 100), 1111);
+
+  // the time is up while the cells still load: what is there serves, and the rest is no longer waited for
+  const clock = globalThis.setTimeout, slow = pair();
+  let limit, signal;
+  globalThis.setTimeout = f => { limit = f; };
+  try { await prepareRoute(slow.runways, slow.utm, {}, { ...source, read: (k, s) => { if (k[0] === 'r') return source.read(k); signal = s; limit(); return new Promise(() => {}); } }); }
+  finally { globalThis.setTimeout = clock; }
+  assert.ok(slow.runways.relief.top(120000, 0, 1000) >= 1490 && signal.aborted);
+  console.log('PASS relief pages and survey cells land where they belong');
+}
 
 const fly = (spec, m, top, limit = 7200) => {
   const strips = m.runways.airports.flatMap(a => a.runways), from = start(m), end = m.runways.airports[1];
@@ -390,3 +433,13 @@ for (const spec of [f16, uh60]) {
   assert.ok(r.user.some(w => w.via) || r.approach.over > 1500, spec.id);
 }
 console.log('PASS an end picked near the field is flown from there');
+
+// ---- no relief under the ice of Greenland, so none for Iceland either: the player is told
+{
+  const page = gzipSync(new Uint8Array(451 * 451).fill(20)), has = k => k.startsWith('relief42/');
+  const told = async m => { await prepareRoute(m.runways, m.utm, {}, { has, read: async () => page }); return /Arazi verisi/.test(routeWarning(m.runways, a320neo)); };
+  assert.equal(await told(pair()), false);
+  const north = field('BIAR', 65.66, -18.07); north.runways[0].a.lon -= .02; north.runways[0].b.lon += .02;
+  assert.equal(await told(worldAnchor(field('EGLL', 51.47, -.45), north)), true);
+  console.log('PASS a field without terrain data is told');
+}

@@ -98,7 +98,7 @@ const covered = (x, y) => y >= 5 && y < 150 && !(y < 31 && x >= 105 && x < 170);
 
 /**
  * Read what the plan between the two fields of `runways` needs. source: { has(key), read(key, signal) }, the installed
- * map's pages. → { top(x, z, r) } or null when the map has no relief. early(relief): the relief pages alone, a few
+ * map's pages. → { top(x, z, r), lost } or null when the map has no relief. early(relief): the relief pages alone, a few
  * hundred kB, while the survey cells still load. all: the whole way, however long it is.
  */
 export async function routeRelief(runways, utm, source, signal, early, all = false) {
@@ -111,17 +111,18 @@ export async function routeRelief(runways, utm, source, signal, early, all = fal
     around(utm, { x: a.x + (b.x - a.x) * s / length, z: a.z + (b.z - a.z) * s / length }, 40e3, wanted);
 
   const pages = new Map(), cells = new Map();
+  let lost = false;                              // an installed page that did not come: the hills there are unknown
   await Promise.all([...wanted].map(async key => {
     const [x, y] = key.split('-').map(Number), id = 'relief42/' + Math.floor(x / 5) + '-' + Math.floor(y / 5);
     if (!covered(x, y) || !source.has(id)) return;
     if (!pages.has(id)) pages.set(id, source.read(id, signal).then(bytes => bytes && gunzip(bytes, EDGE * EDGE)).then(d => d && new Uint8Array(d)));
     const page = await pages.get(id).catch(() => null);
-    if (page) cells.set(key, reliefBlocks(page, x, y));
+    if (page) cells.set(key, reliefBlocks(page, x, y)); else lost = true;
   }));
   signal?.throwIfAborted();
 
   // hills near a field: the exact heights
-  if (cells.size) early?.({ top: groundTop(utm, new Map(cells)) });
+  if (cells.size) early?.({ top: groundTop(utm, new Map(cells)), lost });
   const coarse = groundTop(utm, cells), exact = new Set();
   for (const f of fields) for (const key of around(utm, f.center, NEAR)) {
     const cell = cells.get(key), level = f.elevation + HILL;
@@ -134,7 +135,7 @@ export async function routeRelief(runways, utm, source, signal, early, all = fal
       if (bytes) cells.set(key, surveyBlocks(id === survey ? await decodeHeights(bytes) : await gunzip(bytes, SIDE * SIDE * 2)));
     } catch (error) { if (signal?.aborted) throw error; }     // (the relief of that cell stays)
   }));
-  return cells.size ? { top: groundTop(utm, cells) } : null;
+  return cells.size ? { top: groundTop(utm, cells), lost } : null;
 }
 
 const STEEPEST = 4.5;                            // degrees, the most runwayEnds() takes for an end's `glideslope`
@@ -160,8 +161,8 @@ export function clearSlopes(runways, top) {
 
 /**
  * Read the relief of a World route for at most `wait` ms and put to use what has come by then, before the world is built.
- * all: for a fighter or a helicopter, whose cruise is not above every summit. Without any of it the route is planned as
- * over flat land and the player is told (game-route.js routeWarning).
+ * all: for a fighter or a helicopter, whose cruise is not above every summit. Where some of it is missing the route is
+ * planned as over flat land and the player is told (game-route.js routeWarning).
  */
 export async function prepareRoute(runways, utm, { wait = 6000, all = false } = {}, source = { has: globalThis.irtifaHasAsset, read: globalThis.irtifaSurface }) {
   if (!source.has?.('relief42/0-1') || !source.read) return;
@@ -172,7 +173,8 @@ export async function prepareRoute(runways, utm, { wait = 6000, all = false } = 
   clearTimeout(timer);
   stop.abort();
   if (relief) useRelief(runways, relief);
-  else Object.defineProperty(runways, 'reliefLate', { value: true, configurable: true });
+  // (a page that did not come counts too, and a field without any, as in Iceland)
+  if (!relief || relief.lost || runways.airports.some(a => relief.top(a.center.x, a.center.z) === -Infinity)) Object.defineProperty(runways, 'reliefLate', { value: true, configurable: true });
 }
 export function useRelief(runways, relief) {
   clearSlopes(runways, relief.top);
