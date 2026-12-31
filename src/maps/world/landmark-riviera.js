@@ -274,7 +274,7 @@ export function velodrome(m) {
     const y=(v,q)=>typeof v==='function'?at(q,v):v;
     face(typeof colour==='function'?colour(i):colour,[u,y(y1,i),v],[w,y(y1,i+1),e],[c,y(y0,i+1),d],[a,y(y0,i),b]);
   }};
-  const mix=i=>i%8<2?seat:pale,mid=edge(66,86,3),high=edge(94,106,2.4),skin=edge(108,117,2.2),rim=t=>Math.min(34,under(t,high)-3);
+  const mix=i=>i%(n/12)<(detail?2:1)?seat:pale,mid=edge(66,86,3),high=edge(94,106,2.4),skin=edge(108,117,2.2),rim=t=>Math.min(34,under(t,high)-3);
   level(t=>field(t),mid,1.4,13,mix);
   level(mid,t=>mid(t).map(v=>v*1.01),13,17,concrete);
   level(t=>mid(t).map(v=>v*1.01),high,17,rim,mix);
