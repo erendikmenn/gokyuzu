@@ -248,11 +248,18 @@ function oldShare(r,lat,lon) {
 }
 
 // The entry of a list around a point cx, cz metres east and south of the
-// centre of a cell.
+// centre of a cell. The far cells are built between two frames, so only what
+// reaches into the cell is measured for each of its buildings.
+const halfCell=1250,reaching=new WeakMap();
 function around(list,lat,lon,{cx=0,cz=0},fits) {
-  if(!list.length)return;
-  const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
-  return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[3];
+  let cell=reaching.get(list);
+  if(cell?.lat!==lat||cell.lon!==lon) {
+    const k=Math.cos(lat*Math.PI/180)*111195;
+    cell={lat,lon,near:list.map(e=>[(e[1]-lon)*k,(lat-e[0])*111195,e])
+      .filter(([x,z,e])=>Math.max(Math.abs(x),Math.abs(z))<e[2]+halfCell)};
+    reaching.set(list,cell);
+  }
+  return cell.near.find(([x,z,e])=>Math.hypot(x-cx,z-cz)<e[2]&&(!fits||fits(e[3])))?.[2][3];
 }
 /** The kind of a monument, a key of `finishes`. A church among ruins is none. */
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
