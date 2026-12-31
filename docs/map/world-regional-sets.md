@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez ve Arabistan) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. On sekiz set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Japonya, Hong Kong ve Singapur) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Yirmi bir set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -37,6 +37,12 @@ sürdürür. On sekiz set vardır:
   çevresi ve Diriye kerpiçtir. San'a ve Şibam'ın yüksek kerpiç evleri aynı hücreyi daha koyu tonlarla giyer, San'a'nın
   alçı bezemeleri çizilmedi. Masmak'ta, Diriye'de ve Şibam'da dükkân yoktur (`quiet`), San'a'nın çarşısında vardır, damlar toprak rengidir. İki setin sınırı ülke sınırıdır, Kuveyt sınırındaki Hafr el-Batin ve Hafci'den Umman'a kadar komşu şehirler testtedir.
   İki sette de 38 m'den yüksek yapılar kendi cam ve kum taşı renklerini giyer (`towers`).
+- **Japonya** (`japan`, ülkenin tamamı): balkonlu apartman, dar kiracı binası, karo kaplı ofis, sıvalı ev, Kyoto'nun ahşap
+  kent evi (machiya), 1920'lerin tuğla ve taş kamu binası, dükkân katı, koyu kawara kiremidi. Osaka ve Kyoto da bu seti giyer.
+- **Hong Kong** (`hongkong`: Makao, Shenzhen ve Guangzhou ile): eski tong lau, demir kafesli apartman, kule blok, ofis, taş
+  kamu binası, dükkân katı, düz dam.
+- **Singapur** (`singapore`: Johor Bahru ile): renkli shophouse, HDB konut bloğu, siyah beyaz ev, ofis, sömürge dönemi kamu
+  binası, revaklı dükkân katı, kırmızı kiremit.
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
@@ -88,6 +94,8 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 - Dükkân katı 26 m içindeki ana yola bakar (`city-zones.js`, `road`). Araya giren kaldırım çizgisi yolu gizlemez.
 - `towers` (isteğe bağlı) 38 m'den yüksek yapıların cephesini seçer: `office` ve `flats` için ortak ya da bölgeye ait
   hücreler ile ortak hücrelerin renkleri. Haritada rengi ya da malzemesi yazılı kule kendi rengini korur. Verilmezse gökdelenler her yerdekiyle aynıdır.
+- `most` (isteğe bağlı) bir cepheyi giyebilecek en yüksek yapıyı metreyle verir: `{hücre: metre}`. Daha yüksek yapı cephesini `modern`
+  listesinden alır. Kyoto'nun iki katlı ahşap evi böylece 25 m'lik bir blokta tekrarlanmaz. Yakın ve uzak katman aynı kuralı okur.
 - Komşu iki ülkenin sınırları (`lands`) birbirine yalnız değmelidir. Kaba çizilip komşunun içine taşan bir sınır,
   komşunun kentlerinde önceki setin kalmasına yol açar. Kuzey Amerika bu yüzden Kanada sınırını üç ortak diziden
   (`lakes`, `seaway`, `alaska`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
@@ -182,3 +190,14 @@ Arabistan için de tarandı (Sketchfab). Üçgen sayıları:
 
 Çoğu bütçenin üstündedir. Bütçeye sığan Al Faisaliah ve Kingdom Centre modelleri de alınmadı: oyundaki yapı OSM izine
 metresine oturmalı, gece kendi pencereleri yanmalı ve uzak hâli olmalı, bunlar için model baştan işlenecekti. Bu yüzden hepsi koddan kuruldu.
+
+Tokyo, Hong Kong ve Singapur için de tarandı (Sketchfab). Üçgen sayıları:
+
+- Marina Bay Sands: [andytg](https://sketchfab.com/3d-models/marina-bay-sands-blender-model-f4aa4e389bb94549983f46f7c3670716) (CC BY) 3.200; keissc (CC BY, müzeyle) 80.000; karinkakravchenko (CC BY) 8,8 milyon; Anxingtech 58.500, indirilemez.
+- Süper ağaçlar: isrichards6 (CC BY), 511 köşe.
+- Bank of China: [Raise3D](https://sketchfab.com/3d-models/bank-of-china-tower-b99aa9bd3f574287bfb3e208705752de) (CC BY) 6.000; Patrick Kin Yu YOUNG, Hong Kong yönetiminin açık verisinden, 9.800. Aynı kişiden HSBC 28.200 (CC BY) ve ICC 1.100.
+- Cocoon: [Yuma The Builder](https://sketchfab.com/3d-models/mode-gakuen-cocoon-tower-0cc12539fcbc45a4bdca5a40fb7f1aff) (CC BY) 1.100.
+- Tokyo İstasyonu 106.900–1,1 milyon, Sensō-ji 298.600 (ticari olmayan lisans, yalnız su yapısı) ve 942.900.
+
+Bütçeye sığan dördü (Marina Bay Sands, Bank of China, ICC, Cocoon) Arabistan'daki gerekçeyle alınmadı: gece ışığı ve uzak hâli
+yok, OSM izine oturtmak için baştan işlenmesi gerekirdi. Hepsi koddan kuruldu.

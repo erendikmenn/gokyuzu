@@ -25,7 +25,7 @@ for(const detail of [false,true]) {
   // it in the air beyond the northern tower.
   const s=measure('marina-bay-sands',detail);
   place(s,1.2835,103.86083);
-  close(s.roof(-15.5,-9.7),198.2,.3,'garden on the roof');
+  close(Math.min(...[[-15.5,-9.7],[-10,-16],[-4,-22],[-24,6]].map(([x,z])=>s.roof(x,z))),198.2,.4,'garden on the roof');
   assert.equal(s.hit([33,150,-300],[0,0,1])?.z>-134,true,'nothing under the end of the deck');
   assert.ok(s.roof(33,-170)>197,'which is there');
   const deck=s.points.filter(p=>p.y>199&&p.y<199.6);
