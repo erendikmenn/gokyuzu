@@ -205,12 +205,20 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   // itself (sets=false) keeps the source heights.
   const lat=41.8986,lon=12.4768,x=Math.floor((lon+180)/360*16384),y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192);
   const box=(u,v,w)=>[{x:u,y:v},{x:u+w,y:v},{x:u+w,y:v+w},{x:u,y:v+w},{x:u,y:v}];
-  const blocks=Array.from({length:150},(_,i)=>({type:3,properties:{render_height:i%3?5:9+i%7},loadGeometry:()=>[box(40+i%15*130,40+(i/15|0)*190,14+i%6*3)]}));
+  const blocks=Array.from({length:150},(_,i)=>({type:3,properties:{render_height:i%3?5:9+i%7},loadGeometry:()=>[box(40+i%15*30,40+(i/15|0)*190,14+i%6*3)]}));
   const layer={extent:2048,length:blocks.length,feature:i=>blocks[i]},span=1820;
   const shown=footprints(layer,span,x,y,cityZones({},span)),packed=footprints(layer,span,x,y,cityZones({},span),false);
   assert.ok(packed.length>100&&packed.every(b=>b.height===5||b.height>=9&&b.height<=15));
   assert.ok(shown.filter((b,i)=>b.height>packed[i].height).length>60,'raised');
   assert.deepEqual(shown.map(b=>[b.key,b.score]),packed.map(b=>[b.key,b.score]));
+  // A kiosk in a park has no neighbour and stays low, a wide hall needs more room.
+  const lone=(w,gap)=>{
+    const all=Array.from({length:16},(_,i)=>[box(100+i%4*450,100+(i/4|0)*450,w),box(100+i%4*450+w+gap,100+(i/4|0)*450,w)]);
+    const l={extent:2048,length:32,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[all[i>>1][i&1]]})};
+    return footprints(l,span,x,y,cityZones({},span)).filter(b=>b.height>5).length;
+  };
+  assert.deepEqual([lone(16,16),lone(40,26)],[0,0]);
+  assert.ok(lone(16,10)>20&&lone(40,16)>20);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
   assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));
@@ -221,7 +229,7 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
 }
 // Monuments: stone without a tower's glass, ruins without windows.
 for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8976,12.4985,75,'italy_travertine'],[41.893,12.4835,45,'italy_travertine'],[41.8912,12.489,41,'italy_travertine'],[41.8922,12.4862,6,'blank_brick'],
-  [41.8898,12.4907,21,'italy_travertine'],[41.8906,12.4909,5,'blank_brick'],[41.8793,12.5007,5,'blank_brick'],[41.8825,12.4944,5,'blank_brick']]) {
+  [41.8898,12.4907,21,'blank_stucco'],[41.8906,12.4909,5,'blank_brick'],[41.8793,12.5007,5,'blank_brick'],[41.8825,12.4944,5,'blank_brick']]) {
   const near=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(near.wall.name,wall);assert.ok(!near.tower&&!near.ground&&!near.pitched&&near.roof.name!=='roof_tile');
   const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:3,cz:-3});
@@ -381,11 +389,11 @@ try {
   assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);
   // A pool in the court of a building does not sink it.
   const court=[square(3000,1000,120),square(3000,1000,60).reverse()],pool=cityZones({water:layer([[square(3000,1000,40),{class:'lake'}]])},span);
-  const ring={length:1,extent:4096,feature:()=>({type:3,properties:{render_height:5},loadGeometry:()=>court})};
+  const ring={length:2,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>i?[square(3000,1190,60)]:court})};
   let high=0;
   for(let i=0;i<5;i++) {
     if(i)for(const r of court)for(const p of r)p.x+=8;
-    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span))[0].height>5;
+    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span)).find(p=>p.rings.length>1).height>5;
   }
   assert.ok(pool.submerged(3000*pool.width/4096,1000*pool.width/4096)&&high>2,'courtyard '+high);
   assert.equal(footprints(layer(buildings),span,x,y,zones,false).filter(p=>p.tags.hide_3d).length,0);
