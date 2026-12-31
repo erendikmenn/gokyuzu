@@ -35,8 +35,8 @@ sürdürür. On sekiz set vardır:
 - **Arabistan** (`arabia`: Suudi Arabistan, Yemen ile birlikte): bej apartman, üçgen delikli Necid kerpici, Cidde'nin ahşap
   cumbalı (roşan) evi, Riyad kireç taşı, villa, iki renkli taş kemerli kamu binası, dükkân katı, şaplı dam. Masmak
   çevresi ve Diriye kerpiçtir. San'a ve Şibam'ın yüksek kerpiç evleri aynı hücreyi daha koyu tonlarla giyer, San'a'nın
-  alçı bezemeleri çizilmedi. Kerpiç semtlerde dükkân yoktur (`quiet`), damlar toprak rengidir. İki setin sınırı ülke sınırıdır, Kuveyt sınırındaki Hafr el-Batin ve Hafci'den Umman'a kadar komşu şehirler testtedir.
-  Körfez'de ve Riyad'da 38 m'den yüksek yapılar kendi cam ve kum taşı renklerini giyer (`towers`).
+  alçı bezemeleri çizilmedi. Masmak'ta, Diriye'de ve Şibam'da dükkân yoktur (`quiet`), San'a'nın çarşısında vardır, damlar toprak rengidir. İki setin sınırı ülke sınırıdır, Kuveyt sınırındaki Hafr el-Batin ve Hafci'den Umman'a kadar komşu şehirler testtedir.
+  İki sette de 38 m'den yüksek yapılar kendi cam ve kum taşı renklerini giyer (`towers`).
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
@@ -77,7 +77,8 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
   Bir cephe `[ad, renkler]` olarak da yazılabilir, Capri'nin badanası böyledir. İsteğe bağlı yedinci alan o semtte bölge
   çatısının renkleridir: Diriye ile Şibam'ın toprak damları.
 - `noHalls: true` (isteğe bağlı) 1.700 m²'den geniş alçak yapıları bütün sette fabrika saymaz. Yazılmazsa bu yalnız eski
-  kentlerde böyledir. Haritada sanayi alanı olan yer yine depodur.
+  kentlerde böyledir. Haritada sanayi alanı olan yer yakından yine
+  depodur. Uzak ufuk katmanı arazi kullanımını bilmez, orada böyle bir depo yaklaşana kadar kum rengi cephe giyer.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
   yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
   balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.
@@ -170,7 +171,7 @@ koddan kuruldu.
 
 Arabistan için de tarandı (Sketchfab). Üçgen sayıları:
 
-- Kâbe: "Kaaba" (_yuniarrr_, CC BY) 56.900; Mint, CC0, 18.608, yapay zekâ üretimi. Mescid-i Haram: 60.800–2,1 milyon.
+- Kâbe: "Kaaba" (_yuniarrr_, CC BY) 56.900; Mint (mint.gg, CC0) 18.608, yapay zekâ üretimi. Mescid-i Haram: 60.800–2,1 milyon.
 - Mescid-i Nebevi: mohamed, 37.600, lisans görünmüyor; aynı kişinin CC BY modeli 2 milyon, yapay zekâ üretimi.
 - Saat Kulesi: [T3DIOJGS2](https://sketchfab.com/3d-models/makkah-royal-clock-tower-8504bccd77b446dc93b2a77b12c6de1f) (CC BY) 323.400;
   [RAO UBAID 786](https://sketchfab.com/3d-models/makkah-tower-e6949ca73cc946fa944587d88f9f13e0) (CC BY) 322.500; 1Quad 1,7 milyon, ücretli.
