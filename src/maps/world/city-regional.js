@@ -1,6 +1,6 @@
 // Copy one country's eight cells over the spare layers of a loaded city
 // atlas. Same arrays, same shader and draw calls: the set costs a download
-// of a third of a megabyte and nothing per frame.
+// of up to half a megabyte and nothing per frame.
 import * as T from 'three';
 import { assetData } from '../../core/assets.js';
 import { decodePicture } from '../../core/bitmap.js';

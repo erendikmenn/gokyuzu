@@ -1,7 +1,8 @@
 // WGS84. Bearings clockwise from geographic north. Bounds are local half-width,
 // half-length and optional south offset, in metres. Separate parts are local
 // [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
-// near-model approach range. See docs/map/world-landmarks.md for surveys.
+// near-model approach range. sinkM lowers the finished model by that many
+// metres, for heights counted from below the ground around. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
@@ -22,7 +23,12 @@ export const landmarkSites = [
   { id: 'arc-de-triomphe', lon: 2.295019, lat: 48.873797, bearing: 116, bounds: [26, 15] },
   { id: 'notre-dame', lon: 2.349912, lat: 48.853004, bearing: 114.65, bounds: [25, 67], detailM: 1750 },
   { id: 'louvre-pyramid', lon: 2.3358551, lat: 48.8610129, bearing: 20.55, bounds: [19, 19], detailM: 1100,
-    parts: [[.4,-45.4,6,6],[.1,45.6,6,6],[46,.2,6,6]] },
+    parts: [[.4,-45.4,6,6],[.1,45.6,6,6],[46,.2,6,6],[-229.6,1.2,6,11]] },
+  // https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034
+  { id: 'montparnasse', lon: 2.3219805, lat: 48.8421113, bearing: 39.4, bounds: [19.5,31], detailM: 2750 },
+  { id: 'sacre-coeur', lon: 2.3430318, lat: 48.8866703, bearing: 355.5, bounds: [21,47,-12], detailM: 1900, sinkM: 10 },
+  { id: 'invalides', lon: 2.31254, lat: 48.855027, bearing: 4.4, bounds: [28,34], detailM: 2100,
+    parts: [[-.2,-69.5,17.5,35]] },
   { id: 'catedral-da-se', lon: -46.634364, lat: -23.551256, bearing: 203.7, bounds: [23,56,-3], detailM: 1700 },
   { id: 'masp', lon: -46.6559635, lat: -23.5614993, bearing: 44, bounds: [39,15], detailM: 1250 },
   { id: 'copan', lon: -46.6444673, lat: -23.5465969, bearing: 0, bounds: [14,14], detailM: 1950,
@@ -32,9 +38,20 @@ export const landmarkSites = [
   { id: 'edificio-italia', lon: -46.6435714, lat: -23.5455273, bearing: 15, bounds: [13,14], detailM: 1650 },
   { id: 'martinelli', lon: -46.6352222, lat: -23.5455273, bearing: 30, bounds: [25,15], detailM: 1350,
     parts: [[-31,-5,6,9],[29,0,4,14]] },
-  { id: 'elizabeth-tower', lon: -.1246, lat: 51.5007, bearing: 350, bounds: [10, 10] },
+  { id: 'elizabeth-tower', lon: -.1246, lat: 51.5007, bearing: 7.2, bounds: [10, 10] },
   { id: 'london-eye', lon: -.1196748, lat: 51.50334, bearing: 277.3, bounds: [67,7], detailM: 2350,
     parts: [[0,10,32,4],[-12.6,36,2,4],[12.6,36,2,4],[0,52,10,6]] },
+  { id: 'buckingham', lon: -.1419107, lat: 51.5013036, bearing: 236.55, bounds: [95,63,-50.4], detailM: 2100,
+    parts: [[0,109.5,20,10],[61.6,-115.5,8,16]] },
+  { id: 'westminster', lon: -.12456, lat: 51.49945, bearing: 7.2, bounds: [52,134,8], detailM: 2600, sinkM: 3,
+    parts: [[-68,-35,17,50],[-92,-73,14,12]] },
+  { id: 'westminster-abbey', lon: -.1273231, lat: 51.4994016, bearing: 95.1, bounds: [16,80,4], detailM: 2000,
+    parts: [[-24.5,0,11,15],[23.5,0,9.4,15],[40.5,-21.5,8,8],[-22,29,7,9],[-57.2,-38,10,20],[-69.4,-17.2,4,4],[-54.8,-14.6,3,2],[-45.1,-52,3,4]] },
+  { id: 'white-tower', lon: -.0760914, lat: 51.5080787, bearing: 6, bounds: [16.5,18], detailM: 1500,
+    parts: [[17,11,4,5]] },
+  { id: 'tower-bridge', lon: -.0753419, lat: 51.5055426, bearing: 22.65, bounds: [10.4,187,6], detailM: 2300,
+    span: 265, ends: [-181,192.4], halfWidth: 10,
+    parts: [[0,-37.9,29,11],[-.8,44.6,29,11],[0,142.3,14,4.5],[0,-134.8,14,4.5]] },
   { id: 'the-shard', lon: -.0865085, lat: 51.5044653, bearing: 0, bounds: [24,26], detailM: 3050 },
   { id: 'gherkin', lon: -.0803321, lat: 51.514475, bearing: 0, bounds: [25,25], detailM: 2400 },
   { id: 'st-pauls', lon: -.098311, lat: 51.5137871, bearing: 84, bounds: [27,78,8], detailM: 2000,

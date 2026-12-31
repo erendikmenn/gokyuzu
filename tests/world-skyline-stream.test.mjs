@@ -42,6 +42,12 @@ assert.equal(stats.buildings,2);
 assert.equal(stats.skylineBlocks,4);
 assert.ok(far.geometry.drawRange.start>0);
 assert.equal(far.geometry.drawRange.count+far.geometry.drawRange.start,total);
+// The outline of a palace in front and an added house behind are not in the archive. They take no far building away.
+layer.install(tile,makeCityMesh([{...plans[0],place:0},...plans.slice(0,2).map((p,i)=>({...p,place:i+1})),{...plans[5],height:6,inferred:true}],
+  {road:()=>0},{x:tile.x,lat,size:768},1024,1024));
+run();
+assert.equal(stats.buildings,4);
+assert.equal(stats.skylineBlocks,4,'far buildings behind a palace');
 layer.install(tile,detailed(6));
 run();
 assert.equal(stats.skylineBlocks,0);
