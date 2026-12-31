@@ -80,7 +80,7 @@ class CityPackages(unittest.TestCase):
                     writer.write_tile(tid, gzip.compress(layer(b'poi')+data))
                 writer.finalize({'tile_type':cp.TileType.MVT, 'tile_compression':cp.Compression.GZIP}, {})
             args = SimpleNamespace(source=str(p/'source.pmtiles'), base=p/'base.json',
-                                   plan=p/'plan.json', output=p/'out', limit=2000, cached=False, workers=1, cache=None)
+                                   plan=p/'plan.json', output=p/'out', limit=2000, archive=None, cached=False, workers=1, cache=None)
             cp.build(args)
             pages = args.output/'pages.json'
             initial = pages.read_bytes()
@@ -96,6 +96,17 @@ class CityPackages(unittest.TestCase):
             args.limit=0
             cp.build(args)
             self.assertEqual(json.loads(pages.read_bytes()), {})
+            # The base folder itself is never an output, whatever the base is called.
+            args.output = p
+            with self.assertRaisesRegex(ValueError, 'Choose an output'):
+                cp.build(args)
+            (p/'elsewhere').mkdir()
+            (p/'elsewhere/base.json').symlink_to(p/'base.json')
+            args.base = p/'elsewhere/base.json'
+            for output in (p, p/'elsewhere'):
+                args.output = output
+                with self.assertRaisesRegex(ValueError, 'Choose an output'):
+                    cp.build(args)
 
 
 if __name__ == '__main__':
