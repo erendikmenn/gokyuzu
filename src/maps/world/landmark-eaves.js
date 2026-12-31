@@ -114,3 +114,37 @@ export function flight(m,x,w,z0,y0,z1,y1,col,side=col) {
     } else m.box(x,low,(a+b)/2,w,y-low,Math.abs(b-a),i%2?col:side);
   }
 }
+
+/** A hall under two roofs. The lower one leans on the body of the upper. */
+export function doubleRoof(m,x,z,y,w,d,nx,nz,{h,low,neck,rise,over=3.4,knee=.5,ridge=.52,n,lift=1.1,ribs,colours,rooms}) {
+  storey(m,x,z,w,d,y,h,nx,nz,{...rooms,deep:m.detail?Math.min(3,w*.06):0});
+  const u=w-7,v=d-7,look={...colours,n:m.detail?n:0,lift};
+  tiled(m,x,z,y+h-.2,w+2*over,d+2*over,u,v,low,{...look,soffit:.3,ribs,crest:false});
+  m.box(x,y+h+low-1.6,z,u-.6,neck+2.2,v-.6,rooms.wall);
+  for(const s of sides)for(const [p,l] of [[wall(x,z+s*(v/2-.3),0,s),u],[wall(x+s*(u/2-.3),z,s,0),v]])panel(m,p,0,y+h+low+neck*.25,l*.98,neck*.7,.08,rooms.frieze[0]);
+  tiled(m,x,z,y+h+low+neck,u+2*over,v+2*over,(u+2*over)*ridge,0,rise,{...look,soffit:.32,ribs,knee,crest:true});
+}
+
+/** A round-headed opening, w wide and h high to the spring of the arch, at
+ * the distance d in front of the wall. */
+export function doorway(m,p,d,w,h,col,trim) {
+  const n=m.detail?8:3,arch=Array.from({length:n+1},(_,i)=>{ const a=Math.PI*i/n;return [-w/2*Math.cos(a),h+w/2*Math.sin(a)]; });
+  m.face(col,p(-w/2,0,d),p(w/2,0,d),p(w/2,h,d),p(-w/2,h,d));
+  for(let i=0;i<n;i++) {
+    const [a,b]=arch[i],[e,f]=arch[i+1];
+    m.face(col,p(0,h,d),p(e,f,d),p(a,b,d));
+    m.face(trim,p(a,b,d+.02),p(e,f,d+.02),p(e*1.18,h+(f-h)*1.18,d+.02),p(a*1.18,h+(b-h)*1.18,d+.02));
+  }
+}
+
+const through=(m,q,box,tower)=>({...m,face:(c,...p)=>m.face(c,...p.map(q)),skin:(a,b,c,cap)=>m.skin(a.map(q),b.map(q),c,cap),
+  beam:(a,b,r,c)=>m.beam(q(a),q(b),r,c),box,tower});
+/** Draw somewhere else. */
+export function moved(m,x,z,draw) {
+  draw(through(m,([u,y,v])=>[u+x,y,v+z],(u,y,v,...r)=>m.box(u+x,y,v+z,...r),(u,y,v,...r)=>m.tower(u+x,y,v+z,...r)));
+}
+/** Draw somewhere else with the plan turned by a quarter: what lay along x
+ * lies along z, and the front in the south looks east. */
+export function turned(m,x,z,draw) {
+  draw(through(m,([u,y,v])=>[x+v,y,z-u],(u,y,v,w,h,d,c,tw=w,td=d)=>m.box(x+v,y,z-u,d,h,w,c,td,tw),(u,y,v,...r)=>m.tower(x+v,y,z-u,...r)));
+}

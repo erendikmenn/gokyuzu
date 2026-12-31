@@ -123,7 +123,7 @@ export function facing(m,id) {
   for(let i=0;i<40;i++)for(let j=0;j<40;j++) {
     const x=m.min.x+(m.max.x-m.min.x)*(i+.5)/40,z=m.min.z+(m.max.z-m.min.z)*(j+.5)/40;
     const y=1+(m.max.y-1)*(j+.5)/40;
-    look([x,300,z],[0,-1,0]);
+    look([x,Math.max(300,m.max.y+10),z],[0,-1,0]);
     look([x,y,400],[0,0,-1]);
     look([x,y,-400],[0,0,1]);
     look([400,y,z],[-1,0,0]);

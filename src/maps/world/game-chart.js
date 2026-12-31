@@ -93,6 +93,7 @@ const names={
   'n-seoul-tower':$t('N Seul Kulesi'),'lotte-world-tower':$t('Lotte World Kulesi'),'building-63':$t('63 Binası'),
   'cctv-headquarters':$t('CCTV Merkezi'),'citic-tower':$t('CITIC Kulesi'),'birds-nest':$t('Kuş Yuvası Stadyumu'),'grand-theatre':$t('Pekin Opera Binası'),
   'forbidden-city':$t('Yasak Şehir'),'meridian-gate':$t('Meridyen Kapısı'),tiananmen:$t('Tiananmen Kapısı'),'temple-of-heaven':$t('Gök Tapınağı'),
+  gyeongbokgung:$t('Gyeongbokgung Sarayı'),'wat-arun':'Wat Arun','wat-phra-kaew':'Wat Phra Kaew','chakri-maha-prasat':$t('Bangkok Büyük Sarayı'),'maha-nakhon':'MahaNakhon',
   'tokyo-tower':$t('Tokyo Kulesi'),'tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
   anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:$t('Kocatepe Camii'),
   'izmir-clock':$t('İzmir Saat Kulesi'),'konak-yali':$t('Yalı Camii'),'konak-pier':'Konak Pier',

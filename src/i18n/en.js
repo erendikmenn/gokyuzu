@@ -941,6 +941,8 @@ export const texts = {
   'Lotte World Kulesi': 'Lotte World Tower',
   '63 Binası': '63 Building',
   'CCTV Merkezi': 'CCTV Headquarters',
+  'Gyeongbokgung Sarayı': 'Gyeongbokgung Palace',
+  'Bangkok Büyük Sarayı': 'Grand Palace, Bangkok',
   'Yasak Şehir': 'Forbidden City',
   'Meridyen Kapısı': 'Meridian Gate',
   'Tiananmen Kapısı': 'Tiananmen Gate',

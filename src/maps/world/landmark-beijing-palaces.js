@@ -2,7 +2,7 @@
 // published by the Palace Museum and the park, places from OpenStreetMap.
 import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { flight, storey, terrace, tiled } from './landmark-eaves.js';
+import { doorway, doubleRoof, flight, moved, storey, terrace, tiled, turned } from './landmark-eaves.js';
 import { edges, outwards } from './landmark-tower-kit.js';
 
 const yellow={tile:0xc08a35,seam:0xd6a44a,ridge:0xc9963d,trim:0x4f6f5c,gable:0x9c3b2c,under:0x3f5f58,glowing:0xe0a45a,lamp:0xf2c07a};
@@ -10,15 +10,7 @@ const red={wall:0x8e3529,post:0x9f3a2b,doors:[0x7c3325,0x8a3b2a],frieze:[0x355f7
 const marble={stone:0xc9c5b9,floor:0xa9a59b,rail:0xdedace}, wallRed=0x9b4234;
 
 const box=(x0,x1,z0,z1)=>[[x0,z1],[x1,z1],[x1,z0],[x0,z0]];
-// Two roofs over each other. The lower one leans on the body of the upper.
-function double(m,x,z,y,w,d,nx,nz,{h,low,neck,rise,over=3.4,knee=.5,ridge=.52,n,lift=1.1,ribs,colours=yellow,rooms=red}) {
-  storey(m,x,z,w,d,y,h,nx,nz,{...rooms,deep:m.detail?Math.min(3,w*.06):0});
-  const u=w-7,v=d-7,look={...colours,n:m.detail?n:0,lift};
-  tiled(m,x,z,y+h-.2,w+2*over,d+2*over,u,v,low,{...look,soffit:.3,ribs,crest:false});
-  m.box(x,y+h+low-1.6,z,u-.6,neck+2.2,v-.6,rooms.wall);
-  for(const s of sides)for(const [p,l] of [[wall(x,z+s*(v/2-.3),0,s),u],[wall(x+s*(u/2-.3),z,s,0),v]])panel(m,p,0,y+h+low+neck*.25,l*.98,neck*.7,.08,rooms.frieze[0]);
-  tiled(m,x,z,y+h+low+neck,u+2*over,v+2*over,(u+2*over)*ridge,0,rise,{...look,soffit:.32,ribs,knee,crest:true});
-}
+const double=(m,x,z,y,w,d,nx,nz,o)=>doubleRoof(m,x,z,y,w,d,nx,nz,{colours:yellow,rooms:red,...o});
 
 export function forbiddenCity(m) {
   const {detail}=m;
@@ -56,15 +48,6 @@ export function forbiddenCity(m) {
     for(const x of [-14,0,14])flight(m,x,6,245,0,235,3.4,0xd8d4c8,0xc2beb2);
     double(m,0,215,3.6,47,25,9,4,{h:6.2,low:3,neck:1.4,rise:8.4,n:8,ribs:18});
   },0,215);
-}
-// Draw with the plan turned by a quarter: along x becomes along z.
-function turned(m,x,z,draw) {
-  const q=([u,y,v])=>[x+v,y,z-u];
-  const kit={...m,face:(c,...p)=>m.face(c,...p.map(q)),skin:(a,b,c,cap)=>m.skin(a.map(q),b.map(q),c,cap),
-    beam:(a,b,r,c)=>m.beam(q(a),q(b),r,c),
-    box:(u,y,v,w,h,d,c,tw=w,td=d)=>m.box(x+v,y,z-u,d,h,w,c,td,tw),
-    tower:(u,y,v,...r)=>m.tower(x+v,y,z-u,...r)};
-  draw(kit);
 }
 // Southern gate of the palace: a red wall in a U, 12 metres high, and five
 // pavilions. Its origin is the main hall.
@@ -119,10 +102,8 @@ export function tiananmen(m) {
     face(marble.rail,p(-w/2,y+1.4),p(w/2,y+1.4),p(w/2,y+1.4,-.4),p(-w/2,y+1.4,-.4));
   });
   for(const s of sides)for(const x of [-24,-12,0,12,24]) {
-    const w=x?4.4:5.3,h=x?5:6.2,n=detail?8:3,p=wall(x,0,0,s),d=(v)=>20.45-1.2*(v-1.6)/11.4;
-    const arch=Array.from({length:n+1},(_,i)=>{ const a=Math.PI*i/n;return [-w/2*Math.cos(a),h+w/2*Math.sin(a)]; }),c=night?glow(0xcf9350):0x33211d;
-    face(c,p(-w/2,0,20.95),p(w/2,0,20.95),p(w/2,h,20.95),p(-w/2,h,20.95));
-    for(let i=0;i<n;i++) { const [a,b]=arch[i],[e,f]=arch[i+1];face(c,p(0,h,20.95),p(e,f,20.95),p(a,b,20.95));face(0xc9a35e,p(a,b,20.97),p(e,f,20.97),p(e*1.18,h+(f-h)*1.18,20.97),p(a*1.18,h+(b-h)*1.18,20.97)); }
+    const w=x?4.4:5.3,h=x?5:6.2,p=wall(x,0,0,s),d=(v)=>20.45-1.2*(v-1.6)/11.4;
+    doorway(m,p,20.95,w,h,night?glow(0xcf9350):0x33211d,0xc9a35e);
     if(s>0&&x===0) {
       // Framed picture over the middle passage, red boards on both sides.
       panel(m,p,0,9.4,5.4,3.5,d(9.4)+.5,0xb99a58);panel(m,p,0,9.7,4.7,2.9,d(9.4)+.6,0x8f9a99);
@@ -200,11 +181,6 @@ export function templeOfHeaven(m) {
   for(const [x,z,w,d,quarter] of [[-47.3,72.6,46,16,1],[58.2,68.2,46,16,1],[2,103.4,38,16,0]])m.footing(()=>{
     m.box(x,-5,z,quarter?d+3:w+3,6.4,quarter?w+3:d+3,stone.stone);
     const hall=p=>{ storey(p,0,0,w,d,1.4,4.6,9,3,{...red});tiled(p,0,0,5.8,w+5,d+5,(w+5)*.72,0,6.2,{...tiles,n:detail?8:0,lift:.9,ribs:18,knee:.5}); };
-    if(quarter)turned(m,x,z,hall);else hall({...m,...shifted(m,x,z)});
+    if(quarter)turned(m,x,z,hall);else moved(m,x,z,hall);
   },x,z);
 }
-const shifted=(m,x,z)=>{
-  const q=([u,y,v])=>[u+x,y,v+z];
-  return {face:(c,...p)=>m.face(c,...p.map(q)),skin:(a,b,c,cap)=>m.skin(a.map(q),b.map(q),c,cap),beam:(a,b,r,c)=>m.beam(q(a),q(b),r,c),
-    box:(u,y,v,...r)=>m.box(u+x,y,v+z,...r),tower:(u,y,v,...r)=>m.tower(u+x,y,v+z,...r)};
-};
