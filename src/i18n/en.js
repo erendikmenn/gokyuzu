@@ -3975,7 +3975,7 @@ export const texts = {
   '$0: her basış flapleri bir kademe toplar.': '$0: each press raises the flaps one step.',
   'Hız $0 kt’yi geçince $1. Hızlanmak için burnu biraz indir ($2).': 'Above $0 kt, $1. To speed up, lower the nose a little ($2).',
   '$0, flap göstergesi $1 olana kadar tek tek.': '$0 one step at a time, until the flap gauge shows $1.',
-  'Serbestsin, iyi uçuşlar!': 'You are free to go. Have a good flight!',
+  'Serbestsin, iyi uçuşlar!': 'The sky is yours. Enjoy!',
   '$0 hava freni, $1 otopilot, $2 kameralar, $3 tüm kontroller.': '$0 speedbrake, $1 autopilot, $2 cameras, $3 all controls.',
   'İnmek için $0 ile askıda kal, sonra $1 ile kolektifi azalt. $2 tüm kontroller.': 'To land, hover with $0, then lower the collective with $1. $2 all controls.',
   '$0 otopilot, $1 kameralar, $2 tüm kontroller.': '$0 autopilot, $1 cameras, $2 all controls.',
