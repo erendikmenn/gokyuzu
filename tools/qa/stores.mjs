@@ -20,9 +20,10 @@ async function open() {
   const p = await newSilentPage(ctx), W = { ctx, p, errors: [] };
   p.on('pageerror', (e) => W.errors.push(`[page] ${e.message}`)); p.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
   p.on('console', (m) => { if (m.type() === 'error' && !/net::ERR_|status of 404/.test(m.text())) W.errors.push(m.text().slice(0, 300)); });
-  p.on('response', (r) => { const u = new URL(r.url()).pathname; if (r.status() >= 400 && !/missions\/world\/catalog\.js$|^\/cdn-cgi\//.test(u)) W.errors.push(`${r.status()} ${u}`); });
+  p.on('response', (r) => { const u = new URL(r.url()).pathname; if (r.status() >= 400 && !/missions\/world\/catalog\.js$|^\/(cdn-cgi|renders)\/|^\/online$/.test(u)) W.errors.push(`${r.status()} ${u}`); });
+  // (the card with the news lies over the aircraft on a second visit: seen; the pictures of the aircraft and the online service are not on this server)
   await p.addInitScript(() => {   // what the displays write: every text of the last moments, by canvas
-    try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ tutorial: false, muted: true, radio: 'off', ...JSON.parse(localStorage.getItem(k) || '{}') })); } catch { /* blocked */ }
+    try { localStorage.setItem('gokyuzu.seen', '9999'); const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ tutorial: false, muted: true, radio: 'off', ...JSON.parse(localStorage.getItem(k) || '{}') })); } catch { /* blocked */ }
     window.__said = []; for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) if (C) { const f = C.prototype.fillText; C.prototype.fillText = function (s, ...a) { const l = window.__said; l.push([performance.now(), String(s)]); if (l.length > 6000) l.splice(0, 3000); return f.call(this, s, ...a); }; }
   });
   W.ready = () => p.waitForFunction(() => window.__game?.readyAt && window.__game.flight && !window.__game.standIn && !window.__game.upgrade, null, { timeout: 240000, polling: 200 });

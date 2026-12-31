@@ -22,7 +22,7 @@ async function open() {
   const b = await chromium.launch({ ...(WIN ? { channel: 'chrome', headless: false } : {}), args: [...GPU_ARGS, ...card] }), ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'tr-TR' }), p = await newSilentPage(ctx), errors = [];
   p.on('pageerror', (e) => errors.push(`[page] ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error' && !/net::ERR_|WebSocket connection/.test(m.text())) errors.push(m.text().slice(0, 240)); }); p.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   await p.addInitScript(() => {
-    try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ tutorial: false, muted: true, radio: 'off', ...JSON.parse(localStorage.getItem(k) || '{}') })); } catch { /* blocked */ }
+    try { localStorage.setItem('gokyuzu.seen', '9999'); const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ tutorial: false, muted: true, radio: 'off', ...JSON.parse(localStorage.getItem(k) || '{}') })); } catch { /* blocked */ }
     const W = window.WebSocket; window.__lines = []; window.WebSocket = class extends W { constructor(...a) { super(...a); window.__lines.push(this); } };   // (to cut it as a lost network does)
   });
   const G = { b, p, errors };
