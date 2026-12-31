@@ -95,20 +95,22 @@ and `aria-checked`, but have not been audited.
 
 **Done when:** axe reports no serious or critical issues on those screens and the walkthrough works without a mouse.
 
-## 6. English user interface: a string table, starting with the menu and panels
+## 6. A third language
 
 **Labels:** translation, good first issue
 
-Every player-facing text is Turkish and written inline. An English version needs a string table first.
+The game speaks Turkish and English. The Turkish sentence in the source is the key: `$t('Kalkış')` finds its English in
+`src/i18n/en.js`, and only visitors who need that table download it.
 
-- Add a small `src/ui/i18n.js`: `t(key)`, Turkish as the default, the English table loaded lazily with `import()` only
-  when needed; the language from `?lang=en`, then a setting, then `navigator.language`. No new dependency.
-- Convert `src/ui/panels.js` (Ayarlar, Künye) and the static labels of `src/ui/menu.js` first. Keep the
-  `lang` attribute of each root element (`root.setAttribute('lang', 'tr')`) in step with the language shown.
-- Add a Node test that every key exists in both tables.
+- Copy `src/i18n/en.js` and `src/i18n/en-names.js` to your language and translate the right-hand sides. The values (`$0`),
+  the buttons (`{X}`) and the spaces at the ends stay.
+- `src/i18n/index.js` knows two languages (`setEnglish`): let it take the table, the locale and the separators of any.
+- `src/i18n/language.js` picks the language and `src/ui/panels.js` has the switch: add yours to both.
+- `src/i18n/crash.js` builds the English crash sentences; yours may need its own.
+- Let `tests/i18n.test.mjs` check every table.
 
-**Done when:** `?lang=en` shows an English menu, Ayarlar and Künye; the Turkish UI is unchanged; the test passes.
-Later issues can convert the HUD, tutorials, hints and missions.
+**Done when:** `?lang=<yours>` shows the menu, a flight and a mission in your language, nothing is cut off on a phone
+(844 × 390), Turkish and English are unchanged, and the tests pass.
 
 ## 7. A new San Francisco mission
 
@@ -119,7 +121,7 @@ types (reach a point, gates, hover over a pad, go around, land on a runway with 
 existing ones: a 737 landing on Oakland 30 from a downwind start; a UH-60 low-level tour along the Embarcadero ending
 on a pad; an A320 go-around at SFO followed by a second approach and landing.
 
-- Add the entry to `src/missions/catalog.js` (Turkish briefing and result texts, with correct diacritics).
+- Add the entry to `src/missions/catalog.js` (briefing and result texts in Turkish inside `$t()`, their English in `src/i18n/en.js`).
 - Extend `tests/missions.test.mjs` so the real flight model flies it (the autopilot or a scripted pilot).
 - Regenerate the leaderboard's plausibility rules with `node infra/leaderboard/build_rules.mjs` (it writes
   `infra/leaderboard/lambda/rules.json` from the catalog; see its header).

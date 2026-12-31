@@ -16,11 +16,14 @@ function battlements(m,p,length,y,step=2.5) {
   }
 }
 
-function side(m,p,length,n,bays) {
-  const {detail}=m, step=length/n;
-  for(let i=0;i<n;i++) {
+// The clear wall between two turrets: flat buttresses and one window a bay.
+// The bay of the entrance has no window on the lowest floor.
+function side(m,p,length,bays,door) {
+  const {detail}=m, step=length/bays;
+  for(let i=0;i<bays;i++) {
     const u=(i+.5)*step-length/2;
-    for(const [y,w,h] of detail?[[5.2,1.5,2.6],[11.4,1.9,3.6],[18.2,1.9,3.6]]:[[11.4,2.2,3.8],[18.2,2.2,3.8]]) {
+    for(const [y,w,h] of [[5.2,1.5,2.6],[11.4,1.9,3.6],[18.2,1.9,3.6]]) {
+      if(i===door&&y<6)continue;
       if(!detail) {
         panel(m,p,u,y,w,h,.1,glass);
         continue;
@@ -30,9 +33,8 @@ function side(m,p,length,n,bays) {
       m.arch(at[0],at[1],at[2],Math.atan2(g[0]-f[0],g[2]-f[2]),w,h,glass,caen);
     }
   }
-  if(!detail)return;
-  for(let i=1;i<bays;i++)panel(m,p,i*length/bays-length/2,-4,1.3,top+3.4,.3,caen);
-  for(const y of [9.6,16.8,23.4])panel(m,p,0,y,length,.4,.36,ash);
+  for(let i=1;i<bays;i++)panel(m,p,i*step-length/2,-4,1.3,top+3.4,.3,caen);
+  for(const y of detail?[9.6,16.8,23.4]:[16.8])panel(m,p,0,y,length,.4,.36,ash);
 }
 
 export function whiteTower(m) {
@@ -42,11 +44,11 @@ export function whiteTower(m) {
   box(0,4,0,2*W,top-4,2*L,rag);
   // Two leaded roofs behind the parapet.
   for(const s of sides)gable(m,wall(s*7.6,L-1.2),14.6,2*L-2.4,top,2.1,lead,lead);
-  const faces=[[wall(0,L),2*W,5],[wall(0,-L,0,-1),2*W,5],[wall(-W,0,-1,0),2*L,5],[wall(W,-3.6,1,0),2*L-8,4]];
-  for(const [p,length,n] of faces) {
-    side(m,p,length-6,detail?n:3,4);
-    if(detail)battlements(m,p,length-7,top);
-    else panel(m,p,0,top,length,2,.02,caen);
+  // The round turret and the apse leave less of the north and the east wall.
+  const faces=[[wall(0,L),20.9,4,0],[wall(-.5,-L,0,-1),19.8,4],[wall(-W,0,-1,0),23.7,4],[wall(W,-2.6,1,0),16.2,3]];
+  for(const [p,length,bays,door] of faces) {
+    side(m,p,length,bays,door);
+    battlements(m,p,length,top);
   }
   // The apse of the chapel of St John.
   const k=detail?14:8, r=4.9, z=11;
@@ -87,9 +89,9 @@ export function whiteTower(m) {
   }
   // Stairs to the entrance on the first floor.
   if(detail) {
-    const p=wall(0,L), at=p(-6,5.2,.5);
+    const p=wall(0,L), at=p(-7.84,5.2,.5);
     m.arch(at[0],at[1],at[2],0,1.8,3,black,caen);
-    box(-6,-5,L+1.9,3,10,2.8,ash);
-    for(let i=0;i<7;i++)box(-3.9+i*1.2,-5,L+1.9,1.2,9.3-i*1.3,2.4,ash);
+    box(-7.84,-5,L+1.9,3,10,2.8,ash);
+    for(let i=0;i<7;i++)box(-5.74+i*1.2,-5,L+1.9,1.2,9.3-i*1.3,2.4,ash);
   }
 }

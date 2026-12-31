@@ -5,6 +5,7 @@
 // `turn` (−1 left, 1 right, 0) holds as long as the way ahead leaves the country: the strip's arrow shows it instead of the target,
 // which may lie beyond the border, and the marker at the edge of the screen goes (src/missions/runtime.js).
 import { abroad } from '../../../maps/tr-names.js';
+import { $t } from '../../../i18n/index.js';
 
 export const AHEAD = 3000, LEAD = 26, AGAIN = 12;
 const D = Math.PI / 180, wrap = (v) => ((v % 360) + 540) % 360 - 180;
@@ -32,7 +33,7 @@ export function create({ say, flight, mission }) {
       if (s.onGround || !v || v.x * v.x + v.z * v.z < 900) { turn = 0; return; }
       const w = way(s.x, s.z, Math.atan2(v.x, -v.z) / D, Math.max(AHEAD, Math.hypot(v.x, v.z) * LEAD), target);
       turn = w && (turn || w);                              // (the side once named stays: no change of mind in the middle of the turn)
-      if (w && wait <= 0) { wait = AGAIN; say(`Sınıra yaklaşıyorsun: ${turn < 0 ? 'sola' : 'sağa'} dön`, 'warn'); }
+      if (w && wait <= 0) { wait = AGAIN; say($t`Sınıra yaklaşıyorsun: ${turn < 0 ? $t('sola') : $t('sağa')} dön`, 'warn'); }
     },
   };
 }

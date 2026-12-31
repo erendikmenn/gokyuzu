@@ -25,6 +25,6 @@
 - [ ] New or changed behaviour has tests where it can be tested in Node (flight models, missions, navigation, UI logic).
 - [ ] Visual changes: screenshots above; the quality gate (`node tools/perf/refshots.mjs gate`) passes, or its heat maps are attached.
 - [ ] Phones still run well (touch controls, the phone profile of `tools/perf/matrix.mjs`, or a real phone).
-- [ ] Player-facing text is in Turkish with correct diacritics (ç ğ ı İ ö ş ü).
+- [ ] Player-facing text is in Turkish with correct diacritics (ç ğ ı İ ö ş ü) and has its English in `src/i18n/en.js`.
 - [ ] No personal data, secrets, local paths or third-party logos are committed; tools use a generic User-Agent.
 - [ ] New third-party code, data, fonts or sounds have a compatible licence and are listed in NOTICE (and the Künye, if shown in the game).

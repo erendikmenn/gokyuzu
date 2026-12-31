@@ -113,9 +113,10 @@ const extra={
   'osm/8840-6170':root+'ref/8840-6170.pbf',
   'osm/8605-5841':root+'ref/8605-5841.pbf',
 };
-// The usual test extract has no tile of Rome. A coordinate that is far off
-// must not pass for a missing tile.
-const rome={colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
+// Extracts differ: some have no tile of Rome, others none of Los Angeles. A
+// coordinate that is far off must not pass for a missing tile.
+const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542','crypto-arena':'osm/2809-6542',
+  colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 const cache=new Map();
 function readTile(key) {
   if(!manifest[key]) {
@@ -151,16 +152,47 @@ function anchors(x,y) {
 
 // The same 1° half-float page and interpolation as a fully resident flight
 // tile. A corner-only check misses changes of grade along 33rd/34th Street.
-function midtownRelief() {
-  const bytes=readTile('v1/dem/106/49.gz');
-  assert.equal(bytes?.byteLength,1200*1200*2,'Midtown relief page');
-  const tiles=[],cells=[],slot=106%3+3*(49%3);
+function reliefPage(x,y) {
+  const bytes=readTile('v1/dem/'+x+'/'+y+'.gz');
+  assert.equal(bytes?.byteLength,1200*1200*2,'relief page');
+  const tiles=[],cells=[],slot=x%3+3*(y%3);
   tiles[slot]=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);
-  cells[slot]={x:106,y:49,z:1};
+  cells[slot]={x,y,z:1};
   return reliefSampler({uRelief:{value:cells},uRegional:{value:new Uint8Array(9)},
     uHeadroom:{value:10000},uGlobalFade:{value:0},uPeakArea:{value:{w:0}}},{tiles});
 }
-const relief=manifest&&midtownRelief();
+const relief=manifest&&reliefPage(106,49);
+
+// The city seats the outline of the Louvre by the highest ground along its
+// walls. The slates of the model must lie on it, in plan and in height.
+function checkPalace(site,grid,rings) {
+  const ground=reliefPage(182,41),height=(x,z)=>ground(grid.inv(x,-z));
+  const root=new Group(),layer=gameLandmarks(root,grid,0,height),a=site.bearing*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const inside=(x,z)=>rings.reduce((hit,r)=>r.slice(1).reduce((h,q,i)=>{
+    const p=r[i];
+    return p[2]>z!==q[2]>z&&x<(q[0]-p[0])*(z-p[2])/(q[2]-p[2])+p[0]?!h:h;
+  },hit),false);
+  const xs=rings[0].map(p=>p[0]),zs=rings[0].map(p=>p[2]);
+  const mid=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2];
+  const level=Math.max(height(...mid),...rings.flat().map(p=>height(p[0],p[2])+1.65-21));
+  for(const altitudeM of [150,3000]) {
+    layer.update({x:0,z:0,altitudeM});
+    const mesh=root.getObjectByName('world-landmark-'+site.id),g=mesh.geometry,pos=g.attributes.position;
+    const seat=g.userData.footings.find(f=>f.walls);
+    assert.ok(Math.abs(mesh.position.y+seat.offset-level)<.4,'palace level '+(mesh.position.y+seat.offset)+' for '+level);
+    let out=0,all=0;
+    for(let i=seat.first/3;i<seat.end/3;i++) {
+      const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i)-seat.offset;
+      // Cornices project by .7 m, the walls of the far model stand back.
+      if(y<20.7&&altitudeM<1000)continue;
+      all++;
+      const near=[[0,0],[1.2,0],[-1.2,0],[0,1.2],[0,-1.2]].some(([u,v])=>inside(x+u,z+v));
+      if(!near)out++;
+    }
+    assert.ok(all>300&&out<all*.01,'slates beside the walls '+out+' of '+all);
+  }
+  layer.dispose();
+}
 
 function checkSkirt(site,grid,angle) {
   const height=(x,z)=>relief(grid.inv(x,-z));
@@ -229,8 +261,8 @@ function audit(site,moving,angle=0) {
   const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
-  if(rome[site.id])assert.equal(key,rome[site.id],site.id);
-  if(!manifest[key]&&(extra[key]?!existsSync(extra[key]):rome[site.id])) {
+  if(optional[site.id])assert.equal(key,optional[site.id],site.id);
+  if(!manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id])) {
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without optional tile',key);
     return;
@@ -277,6 +309,7 @@ function audit(site,moving,angle=0) {
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
+  if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
   if(adjoining[site.id]) {
     checkReplacement(site,replaced);

@@ -20,6 +20,7 @@ import { beginLinking, compileAll, inTime } from '../core/shadow-programs.js';
 import { casterProxy } from '../core/caster-batch.js';
 import { shadowProxy } from '../core/shadow-proxy.js';
 import { freeze } from './standing.js';
+import { $t } from '../i18n/index.js';
 
 /** Does the loading screen wait for the programs airports are drawn with? Where the flight begins within `r` of one. Everywhere else a field that
  *  comes links its own beside the flight before it joins the scene (airports.js), which takes a browser that can link beside the page: Firefox
@@ -69,7 +70,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // release the programs).
   let prewarmGroup = null, prewarmMake = null, prewarmTimer = 4;   // (s: not in the moment everything else begins with the flight)
   const prewarmLater = [], PREWARM_R = 15000;
-  onProgress(0.05, 'Gökyüzü ve ışık');
+  onProgress(0.05, $t('Gökyüzü ve ışık'));
   // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages. Started
   // here and awaited below, so the prewarm download still overlaps the environment; the stand-ins wait for it (the
   // bridge night materials need ctx.nightK).
@@ -149,7 +150,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const link = () => { if (lit) beginLinking(renderer, scene, camera, scene); };
   if (lights && renderer?.extensions?.has('KHR_parallel_shader_compile')) Promise.all([lights, environmentP, prewarmP]).then(() => { lit = true; link(); }, () => {});
   const environment = await environmentP;
-  onProgress(0.15, 'Arazi ve hava fotoğrafları');
+  onProgress(0.15, $t('Arazi ve hava fotoğrafları'));
   let terrain = world
     ? (await loadCode(() => import('../maps/world/game-terrain.js'))).createGameTerrain(ctx)
     : await createTerrain(ctx);
@@ -171,14 +172,14 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
 
   // the three layers are independent once the terrain exists: their index / manifest / atlas downloads run in parallel
   // (they used to wait for each other); scene and hit-test order stay airports, city, landmarks
-  const steps = world ? [] : [['Havalimanları', createAirports], ['Şehir', createCity], ['Simge yapılar', createLandmarks]];
+  const steps = world ? [] : [[$t('Havalimanları'), createAirports], [$t('Şehir'), createCity], [$t('Simge yapılar'), createLandmarks]];
   // map experiment G3 (?map=ist&mapexp=g3): Google Photorealistic 3D Tiles, alone (mapexp_g3.js)
   // (Google's terms: their content is never drawn together with another map, so G3 builds no other layer; the terrain
   // stays loaded but hidden for the ground height)
   if (G3 && map && map.id === 'ist') steps.splice(0, steps.length, ['Google 3D', (c) => import('./mapexp_g3.js').then((m) => m.createG3Tiles(c))]);
   let made = 0;
   const pendingLabel = () => (steps.find((st) => !st.done) || steps[steps.length - 1])[0];
-  onProgress(0.3, world ? 'Dünya yüzeyi ve pistler' : steps.map((st) => st[0]).join(', '));
+  onProgress(0.3, world ? $t('Dünya yüzeyi ve pistler') : steps.map((st) => st[0]).join(', '));
   const built = await Promise.all(steps.map(async (st) => {
     const [label, factory] = st;
     try {
@@ -207,14 +208,14 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   }
   for (const l of layers) if (l.hideOthers) l.hideOthers([terrain.object, ...layers.map((o) => o.object)]);
   // readiness of the start area: progress = parts done (terrain + each layer)
-  const parts = [['Arazi', terrain.ready], ...layers.map((l, k) => [steps[built.indexOf(l)][0], l.ready])];
+  const parts = [[$t('Arazi'), terrain.ready], ...layers.map((l, k) => [steps[built.indexOf(l)][0], l.ready])];
   let readyN = 0;
-  onProgress(0.6, 'Detaylar yükleniyor');
+  onProgress(0.6, $t('Detaylar yükleniyor'));
   await Promise.all(parts.map(([, p]) => Promise.resolve(p).catch((e) => { if (isNetworkError(e) || world) throw e; console.error(e); }).then(() => {
-    onProgress(0.6 + 0.35 * ++readyN / parts.length, 'Detaylar yükleniyor');
+    onProgress(0.6 + 0.35 * ++readyN / parts.length, $t('Detaylar yükleniyor'));
   })));
   if (prewarmP) await prewarmP;
-  onProgress(1, 'Hazır');
+  onProgress(1, $t('Hazır'));
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
   let updateTime = 0, sweepIn = 0;

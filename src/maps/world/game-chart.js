@@ -5,6 +5,7 @@ import { chartEarth } from './earth-source.js';
 import { routeBlocks, paintRoute, routeDetail } from './route-raster.js';
 import { chartTile } from '../../ui/map-tiles.js';
 import { chartWater, chartWorkerReady, gradeChartPixels, regionalInk } from '../../ui/chart-water.js';
+import { $t } from '../../i18n/index.js';
 
 // Preserve the old menu artwork, including its full extent. Both the clickable
 // spawn buttons and runway strokes are in the flight's grid, not the pack's.
@@ -61,27 +62,27 @@ export function airportChart(field,regions,utm,spawns) {
 }
 
 const names={
-  'sydney-opera':'Sydney Opera Binası',
-  'liberty':'Özgürlük Heykeli','one-wtc':'One World Trade Center',
+  'sydney-opera':$t('Sydney Opera Binası'),
+  'liberty':$t('Özgürlük Heykeli'),'one-wtc':'One World Trade Center',
   'empire-state':'Empire State Building',chrysler:'Chrysler Building',
   'us-bank-tower':'U.S. Bank Tower','wilshire-grand':'Wilshire Grand Center','crypto-arena':'Crypto.com Arena',
-  eiffel:'Eyfel Kulesi','arc-de-triomphe':'Zafer Takı','elizabeth-tower':'Big Ben',
-  'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',montparnasse:'Montparnasse Kulesi','sacre-coeur':'Sacré-Cœur Bazilikası',invalides:'Invalides Kubbesi',
-  'sagrada-familia':'Sagrada Família','palacio-real':'Madrid Kraliyet Sarayı',
-  'como-cathedral':'Como Katedrali',faraglioni:'Faraglioni kayalıkları',
-  parthenon:'Parthenon',erechtheion:'Erekhtheion',propylaia:'Propylaia ve Athena Nike Tapınağı',hephaisteion:'Hephaistos Tapınağı',
+  eiffel:$t('Eyfel Kulesi'),'arc-de-triomphe':$t('Zafer Takı'),'elizabeth-tower':'Big Ben',
+  'notre-dame':'Notre-Dame de Paris','louvre-pyramid':$t('Louvre Piramidi'),montparnasse:$t('Montparnasse Kulesi'),'sacre-coeur':$t('Sacré-Cœur Bazilikası'),invalides:$t('Invalides Kubbesi'),
+  'sagrada-familia':'Sagrada Família','palacio-real':$t('Madrid Kraliyet Sarayı'),
+  'como-cathedral':$t('Como Katedrali'),faraglioni:$t('Faraglioni kayalıkları'),
+  parthenon:'Parthenon',erechtheion:$t('Erekhtheion'),propylaia:$t('Propylaia ve Athena Nike Tapınağı'),hephaisteion:$t('Hephaistos Tapınağı'),
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
-  'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':'St Paul’s Katedrali','tower-bridge':'Tower Bridge','white-tower':'Londra Kulesi',buckingham:'Buckingham Sarayı',westminster:'Westminster Sarayı','westminster-abbey':'Westminster Abbey',
-  colosseum:'Kolezyum',pantheon:'Pantheon','st-peters':'San Pietro Bazilikası','st-peters-square':'San Pietro Meydanı',
+  'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':$t('St Paul’s Katedrali'),'tower-bridge':'Tower Bridge','white-tower':$t('Londra Kulesi'),buckingham:$t('Buckingham Sarayı'),westminster:$t('Westminster Sarayı'),'westminster-abbey':'Westminster Abbey',
+  colosseum:$t('Kolezyum'),pantheon:'Pantheon','st-peters':$t('San Pietro Bazilikası'),'st-peters-square':$t('San Pietro Meydanı'),
   'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame',
-  'tokyo-tower':'Tokyo Kulesi','tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
-  anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:'Kocatepe Camii',
-  'izmir-clock':'İzmir Saat Kulesi','konak-yali':'Yalı Camii','konak-pier':'Konak Pier',
-  'izmir-hilton':'Eski Hilton','folkart':'Folkart Towers',
-  'yivli-minare':'Yivli Minare','antalya-clock':'Antalya Saat Kulesi',
-  'hadrian-gate':'Hadrian Kapısı','hidirlik':'Hıdırlık Kulesi',
-  khufu:'Keops Piramidi',khafre:'Kefren Piramidi',menkaure:'Mikerinos Piramidi','sydney-harbour':'Sydney Liman Köprüsü'
+  'tokyo-tower':$t('Tokyo Kulesi'),'tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
+  anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:$t('Kocatepe Camii'),
+  'izmir-clock':$t('İzmir Saat Kulesi'),'konak-yali':$t('Yalı Camii'),'konak-pier':'Konak Pier',
+  'izmir-hilton':$t('Eski Hilton'),'folkart':'Folkart Towers',
+  'yivli-minare':'Yivli Minare','antalya-clock':$t('Antalya Saat Kulesi'),
+  'hadrian-gate':$t('Hadrian Kapısı'),'hidirlik':$t('Hıdırlık Kulesi'),
+  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'sydney-harbour':$t('Sydney Liman Köprüsü')
 };
 const places=[
   // An incomplete site must not turn into a literal “undefined” label

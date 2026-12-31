@@ -341,7 +341,7 @@ cf() { local p=$1; shift; curl -sS -H "Authorization: Bearer $CF_TOKEN" -H 'Cont
      Page Shield Read, Email Routing Rules Read; same zone; TTL 90 days.
 2. Put the purge token into `~/.config/cloudflare.env` (`CLOUDFLARE_API_TOKEN=…`, chmod 600). Keep the audit token in a
    separate file, never in the deploy file.
-3. Run a staging deploy, then a production deploy when one is due, and confirm the "Cloudflare önbelleği temizlendi" line.
+3. Run a staging upload (`tools/deploy/staging_add.mjs`), then a production deploy when one is due, and confirm the "Cloudflare önbelleği temizlendi" line.
 4. **Roll, then delete, the broad token.** For edits, create a narrow token when it is needed, with a TTL of hours.
 
 **A2: Cloudflare 2FA.** Each member enables 2FA under My Profile → Authentication, preferably with a security key. Then
@@ -365,7 +365,7 @@ MFA. After that, make `AWS_PROFILE_ADMIN` point to that profile instead of the r
 
 ```bash
 awsa iam create-access-key --user-name gokyuzu-deployer      # put the new pair into ~/.aws/credentials by hand
-tools/deploy/deploy.sh staging                                # proves the new key works
+node tools/deploy/staging_add.mjs snapshot "$(mktemp -d)/snap"  # the new key signs in and reads (writes nothing)
 awsa iam list-access-keys --user-name gokyuzu-deployer        # then deactivate and delete the old key id:
 awsa iam update-access-key --user-name gokyuzu-deployer --access-key-id <old> --status Inactive
 awsa iam delete-access-key --user-name gokyuzu-deployer --access-key-id <old>
@@ -535,7 +535,7 @@ PY
 done
 ```
 
-Afterwards, run a staging deploy, `node tools/deploy/live_check.mjs https://staging.fs.erenailab.com`, and
+Afterwards, run a staging upload (`tools/deploy/staging_add.mjs`), `node tools/deploy/live_check.mjs https://staging.fs.erenailab.com`, and
 `tools/analytics/report.py --days 1`.
 
 **S2: Account-level Block Public Access.**

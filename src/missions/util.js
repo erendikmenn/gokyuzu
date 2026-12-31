@@ -1,5 +1,6 @@
 // Small helpers shared by the mission modules (no DOM, no three.js: the catalog, the daily pick and the landing score
 // also run in Node for tests/missions.test.mjs).
+import { $t, DECIMAL, THOUSANDS } from '../i18n/index.js';
 
 export const DEG = Math.PI / 180;
 export const KT = 0.514444;        // m/s per knot
@@ -73,7 +74,7 @@ export function parseDay(s) {
   return `${m[1]}${m[2]}${m[3]}`;
 }
 /** '24 Eylül' from 'YYYYMMDD'. */
-const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const MONTHS = [$t('Ocak'), $t('Şubat'), $t('Mart'), $t('Nisan'), $t('Mayıs'), $t('Haziran'), $t('Temmuz'), $t('Ağustos'), $t('Eylül'), $t('Ekim'), $t('Kasım'), $t('Aralık')];
 export const dayLabel = (day) => (day && day.length === 8 ? `${+day.slice(6)} ${MONTHS[+day.slice(4, 6) - 1] || ''}` : '');
 
 /** 'm:ss' */
@@ -86,15 +87,15 @@ export function fmtClock(sec) {
   const s = Math.max(0, Math.floor(sec));
   return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
-/** Turkish thousands separator. */
-export const fmtInt = (v) => { const n = Math.round(v); const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return n < 0 ? `−${s}` : s; };
+/** With the thousands separator of the page's language. */
+export const fmtInt = (v) => { const n = Math.round(v); const s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS); return n < 0 ? `−${s}` : s; };
 /** A sentence whose numbers keep their units on the same line: '250 kt', '386 km', '3 dk' */
-export const unbroken = (s) => String(s ?? '').replace(/(\d) (?=(?:km|m|ft|kt|NM|dk|sn|saat|derece)(?![\p{L}\d]))/gu, '$1\u00a0');
+export const unbroken = (s) => String(s ?? '').replace(/(\d) (?=(?:km|m|ft|kt|NM|dk|sn|saat|derece|min|s|h|hours?|degrees)(?![\p{L}\d]))/gu, '$1\u00a0');
 /** '1,2 km' / '850 m' (no-break space: the number and its unit never stand on two lines) */
 export function fmtDist(m) {
   if (!Number.isFinite(m)) return '—';
   if (m >= 9950) return `${Math.round(m / 1000)}\u00a0km`;
-  if (m >= 1000) return `${(m / 1000).toFixed(1).replace('.', ',')}\u00a0km`;
+  if (m >= 1000) return `${(m / 1000).toFixed(1).replace('.', DECIMAL)}\u00a0km`;
   return `${Math.round(m / 10) * 10}\u00a0m`;
 }
 

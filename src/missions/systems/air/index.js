@@ -32,6 +32,7 @@ import { slotOf, takeoff, wing } from './pilots.js';
 import { createGaze } from './gaze.js';
 import { setContacts } from '../../../avionics/nav.js';
 import { DEG, FT, KT, bearing, dirOf } from '../../util.js';
+import { $t, LOCALE } from '../../../i18n/index.js';
 
 export { TYPES, objectives, objectiveMax };
 
@@ -172,7 +173,7 @@ export function createAlert(air, { mission, env, say = null }) {
         soon.splice(i--, 1); if (w.on && !w.on()) continue;
         if (w.text !== 'contact') { if (!air.radio(w.event, w.d) && w.text && say) say(w.text, 'info'); continue; }
         const at = w.d, brg = (bearing(p.pos.x, p.pos.z, at.x, at.z) + 360) % 360, km = Math.hypot(at.x - p.pos.x, at.z - p.pos.z) / 1000, ft = at.y / FT;
-        if (!air.radio(w.event, { brg, km, ft, liner: air.crafts.some((c) => c.pos === at && c.T.mass > 20000) }) && say) say(`BHM: tanımsız uçak, ${String(Math.round(brg / 10) * 10 || 360).padStart(3, '0')}°, ${Math.round(km)} km, ${(Math.round(ft / 1000) * 1000).toLocaleString('tr-TR')} ft`, 'info');
+        if (!air.radio(w.event, { brg, km, ft, liner: air.crafts.some((c) => c.pos === at && c.T.mass > 20000) }) && say) say($t`BHM: tanımsız uçak, ${String(Math.round(brg / 10) * 10 || 360).padStart(3, '0')}°, ${Math.round(km)} km, ${(Math.round(ft / 1000) * 1000).toLocaleString(LOCALE)} ft`, 'info');
       }
       for (const c of air.crafts) {
         if (!c.alive) continue;
@@ -187,7 +188,7 @@ export function createAlert(air, { mission, env, say = null }) {
   });
   function said(what, c, x) {
     if (what === 'answer') tones.play('answer', c.pos);
-    if (what === 'turn' && say) say(`Uçak ${x < 0 ? 'sola' : 'sağa'} dönüyor: onunla dön`, 'info');
+    if (what === 'turn' && say) say($t`Uçak ${x < 0 ? $t('sola') : $t('sağa')} dönüyor: onunla dön`, 'info');
   }
   /** The wingman: on the runway behind him, or already up. */
   function beside(o, st) {

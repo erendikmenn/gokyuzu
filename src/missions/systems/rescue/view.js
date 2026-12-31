@@ -9,6 +9,7 @@ import { BUCKET, HOOK, LENGTH, REACH } from './bucket.js';
 import { createVeil, snowLight } from './fx.js';
 import { clamp } from '../../util.js';
 import { loadCode } from '../../../core/load-code.js';
+import { $t } from '../../../i18n/index.js';
 
 export async function createRescueView(o) {
   const { sys, spec, scene, state, compile } = o, line = o.mission.air && o.mission.air.snowLine, mats = materials(!!line), parts = [];
@@ -75,8 +76,8 @@ export async function createRescueView(o) {
  *  mission needs one). */
 function waterButton(press) {
   const root = document.querySelector('.gkx') || document.body, b = document.createElement('button');
-  b.type = 'button'; b.className = 'gkx-btn gkx-glass hot'; b.setAttribute('aria-label', 'Suyu bırak'); b.style.display = 'none';
-  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.6 4.4 5.6 7.4 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 10.4 8.4 7.4 12 3z"/><path d="M12 16.2a2.8 2.8 0 0 0 2.8-2.8"/></svg><span>SU BIRAK</span>';
+  b.type = 'button'; b.className = 'gkx-btn gkx-glass hot'; b.setAttribute('aria-label', $t('Suyu bırak')); b.style.display = 'none';
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3.6 4.4 5.6 7.4 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 10.4 8.4 7.4 12 3z"/><path d="M12 16.2a2.8 2.8 0 0 0 2.8-2.8"/></svg><span>' + $t('SU BIRAK') + '</span>';
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); press(); });
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => b.classList.remove('down'));
   root.appendChild(b);

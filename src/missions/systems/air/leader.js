@@ -15,6 +15,7 @@ import { Vector3, Quaternion } from 'three';
 import { receiverFor } from '../../../refuel/receivers.js';
 import { G } from './craft.js';
 import { clamp } from '../../util.js';
+import { $t } from '../../../i18n/index.js';
 
 // metres from the middle of the boom's contact envelope, in the tanker's frame: +x right, +y up, +z aft
 const WAIT = new Vector3(-34, -4, 34);
@@ -58,11 +59,11 @@ export function createLeader(id, current) {
       } else if (state === 'off') {
         if (t >= HELLO) boom.disconnect('full');
         if (t >= HELLO + FREE) {
-          state = 'right'; T.unit.boom = boom; T.note = 'Sıra sende · Ön temas noktasına'; T.noteT = 4;
+          state = 'right'; T.unit.boom = boom; T.note = $t('Sıra sende · Ön temas noktasına'); T.noteT = 4;
           if (T.way.stage === 'join' && gone < 160 && T.port.z > boom.contact.z + 8) T.way.stage = 'pre';      // (from the waiting place straight to it)
         }
       }
-      if (l.waits && gone < 600) { T.note = state === 'off' ? 'Lider ayrılıyor · Yerinde kal' : 'Sıra liderde · Solunda bekle'; T.noteT = 0.5; }
+      if (l.waits && gone < 600) { T.note = state === 'off' ? $t('Lider ayrılıyor · Yerinde kal') : $t('Sıra liderde · Solunda bekle'); T.noteT = 0.5; }
       sit(T);
     },
   };

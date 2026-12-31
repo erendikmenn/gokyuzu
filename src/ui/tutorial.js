@@ -26,6 +26,7 @@ import { AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { loadSettings } from '../core/settings.js';
 import { trackEvent, setEventExtras } from '../core/telemetry.js';
+import { $t, LANG, LOCALE } from '../i18n/index.js';
 
 const DONE_KEY = 'gokyuzu.tutorial';          // { airliner: 'done' | 'skipped', fighter: …, helicopter: … }
 const KEYCARD_SECONDS = 10;
@@ -171,7 +172,7 @@ html.gk-touch .gkt .gkt-meter .gkt-bar { min-width: calc(36px * var(--ts)); }
 `;
 
 /** Sentences may start with a phrase ("sol çubuğu geri çek…", gamepad / touch labels): upper-case the first letter. */
-const capitalize = (t) => String(t ?? '').replace(/^(\s*)(\p{Ll})/u, (m, sp, ch) => sp + ch.toLocaleUpperCase('tr'));
+const capitalize = (t) => String(t ?? '').replace(/^(\s*)(\p{Ll})/u, (m, sp, ch) => sp + ch.toLocaleUpperCase(LOCALE));
 
 const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
@@ -179,7 +180,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
   injectCSS('base', BASE_CSS);
   injectCSS('onboarding', CSS);
   const root = el('div', 'gkt');
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   // below the HUD's toasts, help and pause overlays (they cover the cards), above the instruments
   if (hud && hud.mountLayer) hud.mountLayer(root); else (container || document.body).appendChild(root);
   const stack = el('div', 'gkt-stack', root);
@@ -218,11 +219,11 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     expandLesson(!card.classList.contains('gkt-expanded'));
   });
   const head = el('div', 'gkt-head', card);
-  el('span', 'gkt-tag', head, 'Eğitim');
+  el('span', 'gkt-tag', head, $t('Eğitim'));
   const stepLbl = el('span', 'gkt-step', head, '');
-  const optLbl = el('span', 'gkt-opt', head, 'isteğe bağlı');
+  const optLbl = el('span', 'gkt-opt', head, $t('isteğe bağlı'));
   const prog = el('span', 'gkt-prog', head);
-  const skipBtn = el('button', 'gkt-skip', head, 'Eğitimi geç');
+  const skipBtn = el('button', 'gkt-skip', head, $t('Eğitimi geç'));
   skipBtn.type = 'button';
   const body = el('div', 'gkt-body', card);
   const chipBox = el('div', 'gkt-chips', body);
@@ -242,9 +243,9 @@ export function createOnboarding(container, { input = null, hud = null, restart 
   const kc = el('div', 'gkt-kc gkt-glass', stack);
   kc.setAttribute('role', 'note');
   const kcHead = el('div', 'gkt-kc-head', kc);
-  const kcTitle = el('span', 'gkt-tag', kcHead, 'Temel kontroller');
+  const kcTitle = el('span', 'gkt-tag', kcHead, $t('Temel kontroller'));
   const kcF1 = el('span', 'gkt-kc-f1', kcHead);
-  richText(kcF1, '{F1} tüm kontroller');
+  richText(kcF1, $t('{F1} tüm kontroller'));
   const kcGrid = el('div', 'gkt-kc-grid', kc);
   el('i', 'gkt-kc-timer', kc);
   kc.addEventListener('click', () => shrinkKeyCard());
@@ -253,8 +254,8 @@ export function createOnboarding(container, { input = null, hud = null, restart 
   const f1 = el('button', 'gkt-f1 gkt-glass', root);
   f1.type = 'button';
   el('kbd', 'gk-kbd', f1, 'F1');
-  el('span', null, f1, 'Kontroller');
-  f1.title = 'Tüm kontroller';
+  el('span', null, f1, $t('Kontroller'));
+  f1.title = $t('Tüm kontroller');
   f1.addEventListener('click', () => { f1.blur(); pressKey('F1'); });
 
   // the HUD's status chip ("İniş takımı YUKARI") sits above this stack
@@ -331,13 +332,13 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const st = tut.steps[tut.i];
     const k = c.k;
     if (full) {
-      lessonNo.textContent = `Eğitim ${tut.i + 1}/${tut.steps.length}`;
-      stepLbl.textContent = `Adım ${tut.i + 1}/${tut.steps.length}`;
+      lessonNo.textContent = $t`Eğitim ${tut.i + 1}/${tut.steps.length}`;
+      stepLbl.textContent = $t`Adım ${tut.i + 1}/${tut.steps.length}`;
       toggle(optLbl, 'on', !!st.optional);
       for (let j = 0; j < prog.children.length; j++) {
         prog.children[j].className = j < tut.i ? 'done' : j === tut.i ? 'cur' : '';
       }
-      skipBtn.textContent = st.final ? 'Kapat' : 'Eğitimi geç';
+      skipBtn.textContent = st.final ? $t('Kapat') : $t('Eğitimi geç');
     }
     if (chipKeys) chipKeys.remove();
     chipKeys = keyChips(chipBox, st.keys(k, c));
@@ -419,14 +420,14 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     trackEvent('tut', { ac: def && def.id, sc: scenario.id, st: st.id, i: tut.i + 1, sec: c.stepT.toFixed(1), x: 'skip' });
     markTutorial(c.cat, tutorialStatus(c.cat) === 'done' ? 'done' : 'skipped');
     finishTutorial(false);
-    if (hud) hud.showMessage(device === 'touch' ? 'Eğitim kapatıldı.' : 'Eğitim kapatıldı. F1 ekranından istediğin zaman yeniden başlatabilirsin.', 3200);
+    if (hud) hud.showMessage(device === 'touch' ? $t('Eğitim kapatıldı.') : $t('Eğitim kapatıldı. F1 ekranından istediğin zaman yeniden başlatabilirsin.'), 3200);
   }
 
   // ---------- key card ----------
   function buildKeyCard() {
     const nm = def ? ((AIRCRAFT_INFO[def.id] && AIRCRAFT_INFO[def.id].short) || def.name || '') : '';
-    kcTitle.textContent = nm ? `${nm} · temel kontroller` : 'Temel kontroller';
-    richText(kcF1, `${c.k.chip('help')} tüm kontroller`);
+    kcTitle.textContent = nm ? $t`${nm} · temel kontroller` : $t('Temel kontroller');
+    richText(kcF1, $t`${c.k.chip('help')} tüm kontroller`);
     kcGrid.textContent = '';
     for (const [keys, label] of essentialKeys(c.cat, device)) {
       const cell = el('div', 'gkt-kc-cell', kcGrid);
@@ -586,7 +587,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
       const onFinal = sp?.altitude != null && c.cat === 'airliner' && !flight?.onGround && flight?.gearHandleDown;
       if (enabled && !tutorialStatus(c.cat)) { startTutorial(false); return true; }
       if (enabled) showKeyCard(); else setF1(true);
-      if (hud) hud.showMessage(onFinal ? `Takım ve flaplar iniş konumunda · ${c.k.label('autopilot')}: otomatik ILS inişi` : 'İyi uçuşlar!', onFinal ? 4000 : 2000);
+      if (hud) hud.showMessage(onFinal ? $t`Takım ve flaplar iniş konumunda · ${c.k.label('autopilot')}: otomatik ILS inişi` : $t('İyi uçuşlar!'), onFinal ? 4000 : 2000);
       return false;
     },
 

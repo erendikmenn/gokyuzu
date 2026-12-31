@@ -24,7 +24,7 @@ const check = (ok, name, detail = '') => {
 
 /** Open the game with `query`, wait for the flight and the end of the loading screen (state.readyAt). */
 async function open(page, query) {
-  const url = new URL(`index.html?${query}`, base).href;
+  const url = new URL(`index.html?lang=tr&${query}`, base).href;
   const t0 = Date.now();
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.__game.readyAt && window.__game.flight, null, { timeout: 120000, polling: 250 });
