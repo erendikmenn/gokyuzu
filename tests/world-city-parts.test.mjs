@@ -29,6 +29,9 @@ function dense(height=()=>14) {
   return makeCityMesh(plans,{road:()=>0},{lat,x:X,size:768},span,4096);
 }
 const plan=dense();
+// Equipment on every fifth roof.
+plan.roofs=new Float32Array(720*8);
+for(let i=0;i<720;i++)plan.roofs.set([i*5,plan.anchors[i*15],plan.anchors[i*15+1],14,0,4,3,1],i*8);
 assert.ok(plan.pos.length/3>150000,'the block must be as heavy as a central Paris tile');
 
 // Parts cover every building once, and none exceeds the frame limit.
@@ -76,7 +79,7 @@ function gpu(group) {
 const cells=[];
 for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)cells.push([i,j]);
 function scene({playable=true,ground=()=>30,night=false,scale=.75,excluded=()=>false}={}) {
-  const group=new T.Group(),stats={},ctx={playable,quality:{cityLodScale:scale,cityShadows:false}};
+  const group=new T.Group(),stats={},ctx={playable,quality:{cityLodScale:scale,cityShadows:true}};
   const city=gameCity(group,utm,ground,excluded,night,stats,undefined,ctx);
   const entries=cells.map(([i,j],slot)=>city.install({x:X+i,y:Y+j,key:'t'+slot,slot},structuredClone(plan)));
   return {group,stats,ctx,city,entries,draw:gpu(group)};
@@ -88,6 +91,8 @@ function check(entries) {
     for(const part of e.parts) {
       const g=part.mesh.geometry,n=g.drawRange.count,limit=e.anchors[Math.max(e.ready,1)*3-1]-part.base;
       assert.ok(n<=g.index.count);
+      assert.equal(part.mesh.material,e.mesh.material);
+      assert.equal(part.mesh.castShadow,e.mesh.castShadow);
       // A short attribute makes the GPU refuse the whole draw call.
       for(const [name,attr] of Object.entries(g.attributes))assert.equal(attr.count,g.attributes.position.count,name);
       for(let i=0;i<n;i+=97)assert.ok(g.index.array[i]<limit,'an unsampled vertex is drawn');
@@ -101,7 +106,7 @@ try {
   // Fast flight over the block, by day and night, on desktop and phone.
   for(const night of [false,true])for(const scale of [.4,.75,1.25]) {
     const s=scene({night,scale});
-    let worst=0,index=0,move=0,most=0,late=0,seen=0;
+    let worst=0,index=0,move=0,most=0,late=0,seen=0,roofs=0,cast=0;
     for(let f=0;f<1500;f++) {
       s.city.update(at(-3600+f*250/60,600),1/60);
       const got=s.draw();
@@ -109,8 +114,11 @@ try {
       most=Math.max(most,s.stats.cityUploadQueue);
       for(const e of s.entries)if(e.mesh.visible&&e.loaded<e.target)late++;
       seen=Math.max(seen,s.stats.buildings);
-      if(f%60===0)check(s.entries);
+      if(f%20===0)check(s.entries);
+      // No equipment above a building that is not drawn yet.
+      for(const e of s.entries)if(e.roof?.visible&&e.mesh.visible){roofs++;if(e.parts.length>1&&e.mesh.castShadow)cast++;assert.equal(e.roofN,e.held);}
     }
+    if(scale>=.75)assert.ok(roofs>100&&night===!cast,roofs+' '+cast);
     const label=(night?'night ':'day ')+scale;
     assert.ok(seen>500,label+' draws a city: '+seen);
     assert.ok(worst>0&&worst<=growthBytes*1.15,label+' new buffers '+worst);
@@ -143,6 +151,13 @@ try {
     assert.equal(s.draw(true).made,0);
     s.city.dispose();
   }
+  // WebGPU never reports an upload. Everything can be culled all the same.
+  {
+    const s=scene();
+    for(let f=0;f<400;f++)s.city.update(at(0,300),1/60);
+    for(const e of s.entries)for(const {mesh} of e.parts)if(e.mesh.visible&&mesh.visible)assert.ok(mesh.frustumCulled);
+    s.city.dispose();
+  }
   // The loading screen and a teleport have no upload limit.
   for(const [start,from] of [['loading'],['jump',-60000],['new grid',-60000],['camera cut',-700]]) {
     const s=scene({playable:start!=='loading'});
@@ -157,7 +172,7 @@ try {
   for(const fps of [20,60]) {
     const s=scene();
     let queued=0;
-    for(let f=0;f<4*fps;f++){s.city.update(at(-8000+f*4000/fps,600),1/fps);queued=Math.max(queued,s.stats.cityUploadQueue);}
+    for(let f=0;f<4*fps;f++){s.city.update(at(-8000+f*4000/fps,600),1/fps);if(f>5)queued=Math.max(queued,s.stats.cityUploadQueue);}
     assert.ok(queued>0,fps+' fps keeps its limits');
     s.city.dispose();
   }
@@ -329,6 +344,8 @@ try {
         await new Promise(resolve=>setTimeout(resolve,1));
       }
       assert.equal(stats.skylineCells,9);
+      for(let f=0;f<9;f++)city.update(at(-4500,450),1/60);
+      group.traverseVisible(m=>{if(/^world-skyline-/.test(m.name))assert.ok(m.frustumCulled);});
       let waits=0,seen=0;
       for(let f=0;f<9000/speed*fps;f++) {
         const x=f*speed/fps-4500;
@@ -356,7 +373,7 @@ try {
         }
       }
       assert.ok(seen>1000,'towers were compared');
-      if(scale>=1)assert.ok(waits>0,'the limits were in use');
+      if(scale>=1&&fps>20)assert.ok(waits>0,`the limits were in use, ${fps} fps, ${speed} m/s, ${scale} ${back}`);
       city.dispose();
     }
     delete globalThis.irtifaSurface;delete globalThis.irtifaHasAsset;

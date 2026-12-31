@@ -108,6 +108,21 @@ for(const [name,held] of [['world-city-part',true],['world-roof',false]]) {
   assert.equal(apt.cab,null);
   root.removeFromParent();
 }
+// The rays can also meet the wall partly in the tile and partly in a part.
+{
+  const wall=terminal(18,57,35),root=new Mesh(wall.geometry,wall.material),floorCut=3.8+1.4;
+  wall.removeFromParent();
+  root.name=wall.name;root.position.copy(wall.position);root.rotation.copy(wall.rotation);
+  const part=new Mesh(new BoxGeometry(35,16.5,10),root.material);
+  part.name='world-city-part';
+  root.geometry=new BoxGeometry(35,floorCut,10);root.geometry.translate(0,floorCut/2-9,0);
+  part.position.y=floorCut-9+8.25;
+  root.add(part);object.add(root);
+  site.install(tile,null);site.install(tile,plan);
+  site.update(gate);
+  assert.ok(apt.cab?.active(),'one wall in two meshes');
+  root.removeFromParent();
+}
 site.install(tile,null);
 site.update(gate);
 assert.ok(apt.cab.active());

@@ -305,7 +305,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
         // An empty part is still submitted once, to send its buffers.
         if(part.mesh!==e.mesh)part.mesh.visible=size>0||!part.sent;
         count+=size;shown+=part.shown;
-        if(part.mesh.visible&&!e.distant)drawn(part);
+        if(part.mesh.visible)drawn(part);
         if(size)draws++;
       }
       const skip=e.distant?0:n-shown;
@@ -320,7 +320,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       else {buildings+=shown;cells++;triangles+=count/3;}
       if(e.near)near++;
     }
-    // The view is complete again: back to the limits of continuous flight.
+    // The view is complete, or no tile is here yet: back to the limits of
+    // continuous flight. Tiles then arrive a few at a time anyway.
     if(free&&visible.every(e=>e.distant||e.ready>=e.target))rush=Math.min(rush,0);
     stats.cityDraws=draws;stats.cityUploadQueue=queue+budget.waiting;
     stats.roofUnits=units;stats.cityCulled=culled;stats.skylineBlocks=distant;stats.skylineTriangles=farTriangles;
