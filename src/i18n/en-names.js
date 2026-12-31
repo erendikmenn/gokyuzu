@@ -78,7 +78,8 @@ export const names = {
   'Ağrı Dağı': 'Mount Ararat', 'Küçük Ağrı Dağı': 'Little Ararat', 'Kaz Dağı': 'Mount Ida (Kaz Dağı)', 'Trodos Dağları': 'Troodos Mountains',
   'Sınır dışı': 'Abroad', Yunanistan: 'Greece', Bulgaristan: 'Bulgaria', 'Gürcistan': 'Georgia', Ermenistan: 'Armenia', Azerbaycan: 'Azerbaijan', 'İran': 'Iran', Irak: 'Iraq',
   Suriye: 'Syria', 'Lübnan': 'Lebanon', Romanya: 'Romania', Rusya: 'Russia',
-  Marmara: 'Marmara', Ege: 'Aegean', 'İç Anadolu': 'Central Anatolia', 'Doğu Anadolu': 'Eastern Anatolia', 'Güneydoğu Anadolu': 'Southeastern Anatolia', 'Kuzey Kıbrıs': 'Northern Cyprus',
+  Marmara: 'Marmara', Ege: 'Aegean', 'İç Anadolu': 'Central Anatolia', 'Doğu Anadolu': 'Eastern Anatolia', 'Güneydoğu Anadolu': 'Southeastern Anatolia', 'Kuzey Kıbrıs': 'Northern Cyprus', 'Güney Kıbrıs': 'Southern Cyprus',
+  Limasol: 'Limassol', Larnaka: 'Larnaca', Baf: 'Paphos', Poli: 'Polis',
   // ---- the paints of the aircraft (assets/aircraft/*/liveries.json, written by the asset build) ----
   'Ay yıldızlı kaplan': 'Crescent-star tiger',
   'SoloTürk, gri': 'SoloTürk, grey',
@@ -123,4 +124,7 @@ export const patterns = [
   ['$0 Kulesi', '$0 Tower'],
   ['$0 kulesi', '$0 tower'],
   ['$0, $1', '$0, $1'],
+  ['İstanbul $0', 'Istanbul $0'],
+  ['İzmir $0', 'Izmir $0'],
+  ['Lefkoşa $0', 'Nicosia $0'],
 ];

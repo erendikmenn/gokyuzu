@@ -35,7 +35,7 @@ export function listFields(runways, hubs) {
     const runway = hub ? hub.ends[0] : FIRST[f.icao]?.[0] || (has(s.leave) ? s.leave : longest);
     const place = hub ? hubs.find(c => c.id === hub.id) : f.center;
     return { id: hub?.id || f.icao, icao: f.icao, airport: f.icao, short: tr(short), runway, x: place.x, z: place.z, ...(f.region && { region: f.region }), longest: Math.max(...f.runways.map(metres)),
-      name: tr(hub?.name || (town === short ? town : town + ' · ' + short)) + (military(f) ? $t(' (askerî)') : ''),
+      name: (hub ? tr(hub.name) : town === short ? tr(town) : tr(town) + ' · ' + tr(short)) + (military(f) ? $t(' (askerî)') : ''),
       ...(hub?.arrival && { arrival: hub.arrival }), ...(hub || has(s.final) ? { final: hub ? hub.ends[0] : s.final } : {}), ...(s.air && !hub && { air: s.air }), ...(!hub && { minor: true }) };
   });
   const order = Object.values(HUBS).map(h => h.id), rank = r => (order.indexOf(r.id) + 1 || 9);

@@ -35,7 +35,7 @@ export const AIRCRAFT_INFO = {
       [$t('Menzil'), $t('4.220 km · feribot')],
       [$t('Motor'), $t('1 × GE F110‑GE‑129 · 131 kN (art yakıcılı)')],
     ],
-    extra: [[$t('Uzunluk'), '15,1 m'], [$t('Kanat açıklığı'), '9,96 m'], [$t('Mürettebat'), $t('1 pilot')]],
+    extra: [[$t('Uzunluk'), $t('15,1 m')], [$t('Kanat açıklığı'), $t('9,96 m')], [$t('Mürettebat'), $t('1 pilot')]],
     tags: [$t('Art yakıcı'), '9 G'],
   },
   f22: {
@@ -46,7 +46,7 @@ export const AIRCRAFT_INFO = {
       [$t('Menzil'), $t('2.960 km · feribot')],
       [$t('Motor'), '2 × P&W F119‑PW‑100 · 2 × 156 kN'],
     ],
-    extra: [[$t('Uzunluk'), '18,9 m'], [$t('Kanat açıklığı'), '13,6 m'], [$t('Mürettebat'), $t('1 pilot')]],
+    extra: [[$t('Uzunluk'), $t('18,9 m')], [$t('Kanat açıklığı'), $t('13,6 m')], [$t('Mürettebat'), $t('1 pilot')]],
     tags: [$t('İtki yönlendirme'), $t('Süper seyir')],
   },
   nf5: {
@@ -57,8 +57,8 @@ export const AIRCRAFT_INFO = {
       [$t('Tavan'), $t('15.240 m · 50.000 ft')],
       [$t('Motor'), $t('2 × J85‑CAN‑15 · 2 × 19,1 kN')],
     ],
-    extra: [[$t('Uzunluk'), '14,3 m'], [$t('Kanat açıklığı'), '7,87 m'], [$t('Mürettebat'), $t('1 pilot')]],
-    tags: [$t('Gösteri dumanı'), '+7,33 G'],
+    extra: [[$t('Uzunluk'), $t('14,3 m')], [$t('Kanat açıklığı'), $t('7,87 m')], [$t('Mürettebat'), $t('1 pilot')]],
+    tags: [$t('Gösteri dumanı'), $t('+7,33 G')],
   },
   f4: {
     short: 'F-4E 2020',
@@ -68,7 +68,7 @@ export const AIRCRAFT_INFO = {
       [$t('Menzil'), $t('3.185 km · feribot')],
       [$t('Motor'), $t('2 × GE J79‑GE‑17 · 2 × 79,6 kN (art yakıcılı)')],
     ],
-    extra: [[$t('Uzunluk'), '19,2 m'], [$t('Kanat açıklığı'), '11,7 m'], [$t('Mürettebat'), $t('2 kişi')]],
+    extra: [[$t('Uzunluk'), $t('19,2 m')], [$t('Kanat açıklığı'), $t('11,7 m')], [$t('Mürettebat'), $t('2 kişi')]],
     tags: [$t('Art yakıcı'), $t('2 kişilik')],
   },
   a350: {
@@ -76,10 +76,10 @@ export const AIRCRAFT_INFO = {
     blurb: $t('Uzun menzilli, geniş gövdeli yolcu uçağı. Türk Hava Yolları boyaması ve altı büyük kokpit ekranı.'),
     specs: [
       [$t('Seyir hızı'), $t('Mach 0,85')],
-      [$t('Kanat açıklığı'), '64,75 m'],
+      [$t('Kanat açıklığı'), $t('64,75 m')],
       [$t('Motor'), $t('2 × Trent XWB-84 · 2 × 374,5 kN')],
     ],
-    extra: [[$t('Uzunluk'), '66,8 m'], [$t('Yükseklik'), '17,26 m'], [$t('Azami kalkış ağırlığı'), '283 t']],
+    extra: [[$t('Uzunluk'), $t('66,8 m')], [$t('Yükseklik'), $t('17,26 m')], [$t('Azami kalkış ağırlığı'), '283 t']],
     tags: [$t('Otopilot'), 'CONF 1–FULL'],
   },
   a320neo: {
@@ -90,7 +90,7 @@ export const AIRCRAFT_INFO = {
       [$t('Menzil'), $t('6.300 km')],
       [$t('Motor'), '2 × CFM LEAP‑1A · 2 × 121 kN'],
     ],
-    extra: [[$t('Uzunluk'), '37,6 m'], [$t('Kanat açıklığı'), '35,8 m'], [$t('Yolcu'), '165–194']],
+    extra: [[$t('Uzunluk'), $t('37,6 m')], [$t('Kanat açıklığı'), $t('35,8 m')], [$t('Yolcu'), '165–194']],
     tags: [$t('Otopilot'), 'CONF 1–FULL'],
   },
   b737: {
@@ -101,7 +101,7 @@ export const AIRCRAFT_INFO = {
       [$t('Menzil'), $t('5.440 km')],
       [$t('Motor'), '2 × CFM56‑7B27 · 2 × 121 kN'],
     ],
-    extra: [[$t('Uzunluk'), '39,5 m'], [$t('Kanat açıklığı'), '35,8 m'], [$t('Yolcu'), '162–189']],
+    extra: [[$t('Uzunluk'), $t('39,5 m')], [$t('Kanat açıklığı'), $t('35,8 m')], [$t('Yolcu'), '162–189']],
     tags: [$t('Otopilot'), 'Flap 1–40'],
   },
   uh60: {
@@ -112,7 +112,7 @@ export const AIRCRAFT_INFO = {
       [$t('Menzil'), $t('590 km · iç yakıtla')],
       [$t('Motor'), $t('2 × GE T700‑GE‑701D · 2 × 1.490 kW')],
     ],
-    extra: [[$t('Uzunluk'), '19,8 m'], [$t('Rotor çapı'), '16,4 m'], [$t('Kabin'), $t('11 asker')]],
+    extra: [[$t('Uzunluk'), $t('19,8 m')], [$t('Rotor çapı'), $t('16,4 m')], [$t('Kabin'), $t('11 asker')]],
     tags: [$t('Havada asılı'), $t('Dikey iniş')],
   },
 };

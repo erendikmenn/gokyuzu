@@ -944,7 +944,7 @@ export function createNavMap({ hud, route }) {
       const leg = chartLeg(route, i, low);
       const li = el('li', `gkn-wp${w.kind !== 'wpt' ? ' app' : ''}${leg.active ? ' act' : ''}${i < act ? ' done' : ''}${sel && sel.id === w.id ? ' sel' : ''}`, list);
       const nEl = el('span', 'gkn-n', li);
-      el('span', null, nEl, vector ? '↗' : w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? 'G' : w.kind === 'if' ? 'IF' : 'F');
+      el('span', null, nEl, vector ? '↗' : w.kind === 'wpt' ? w.name : w.kind === 'thr' ? '▲' : w.kind === 'hov' ? 'H' : w.kind === 'base' ? $t('G', 'entry') : w.kind === 'if' ? 'IF' : 'F');
       const main = el('div', 'gkn-wm', li);
       const top = el('div', 'gkn-wt', main);
       const wl = el('span', 'gkn-wl', top);
