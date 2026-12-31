@@ -32,6 +32,8 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
     part(40,30,36,700),part(3,0,31,700)],1024,1024,48,2);
   assert.deepEqual(list.map(b=>[b.base,b.height]).slice(0,3),[[140,200],[0,141],[200,215]]);
   assert.ok(!list.some(b=>b.height===36));
+  assert.deepEqual(skylineBlocks([part(30,80,200),part(30,0,60)],1024,1024,48,2).map(b=>b.base),[80,0],'open terrace');
+  assert.deepEqual(skylineBlocks([part(30,80,200),part(30,0,40)],1024,1024,48,2).map(b=>b.base),[0]);
   assert.deepEqual(skylineBlocks([part(30,140,200),part(5,0,141)],1024,1024,48,2),[]);
 }
 // Both sides of a recess lie on one line without touching. A real crossing

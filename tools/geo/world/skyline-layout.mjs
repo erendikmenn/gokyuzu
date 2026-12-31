@@ -129,14 +129,16 @@ export function skylineBlocks(plans,extent,span,lat,lon) {
 
 // The podium below a tower can be too low for the silhouette, or come after
 // the last block. The tower would hang in the air. Extend a raised part down
-// through the parts that carry it in the source. Without such a part, or on
-// thin columns, it is a canopy or a bridge: leave it out.
+// through the parts that carry it in the source. Without such a part it can be
+// the slab above an open terrace, for which the game draws the columns. Else
+// it is a canopy or a bridge: leave it out.
+const terrace=25;
 function grounded(blocks,plans,gap) {
   const kept=new Set(blocks.filter(b=>!(b.base>4)));
   for(const b of blocks)if(!b.bounds)envelope(b);
-  const held=b=>{
+  const held=(b,open=4)=>{
     const u=b.bounds;
-    for(const {base,height,bounds:v} of kept)if(base<b.base&&height>=b.base-4&&
+    for(const {base,height,bounds:v} of kept)if(base<b.base&&height>=b.base-open&&
       Math.max(u.x-v.X,v.x-u.X,u.y-v.Y,v.y-u.Y)<=gap)return true;
   };
   for(const b of blocks.filter(b=>b.base>4).sort((a,b)=>a.base-b.base)) {
@@ -148,7 +150,7 @@ function grounded(blocks,plans,gap) {
       if(!below)break;
       b.base=below.base;
     }
-    if(b.base<=4||held(b))kept.add(b);
+    if(b.base<=4||held(b,terrace))kept.add(b);
   }
   return blocks.filter(b=>kept.has(b));
 }
