@@ -94,6 +94,12 @@ for(const [name,lat,lon] of [['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Vale
 
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
+// The outlines of Spain, Greece and Italy only touch those of their
+// neighbours: over each large city every other set has been left.
+for(const [name,lat,lon] of [['Madrid',40.42,-3.7],['Sevilla',37.39,-5.99],['Bilbao',43.26,-2.93],['Vigo',42.24,-8.72],['Badajoz',38.88,-6.97],['Girona',41.98,2.82],['Palma',39.57,2.65],['Barcelona',41.39,2.17],['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Faro',37.02,-7.93],['Tanger',35.77,-5.8],
+  ['Bordeaux',44.84,-.58],['Bayonne',43.49,-1.475],['Pau',43.3,-.37],['Perpignan',42.7,2.9],['Toulouse',43.6,1.44],['Marseille',43.3,5.37],['Nice',43.7,7.265],['Grenoble',45.19,5.72],['Ajaccio',41.92,8.74],['Torino',45.07,7.69],['Genova',44.41,8.93],['Cagliari',39.22,9.11],['Lecce',40.35,18.17],['Capri',40.551,14.243],['Como',45.81,9.085],
+  ['Αθήνα',37.98,23.73],['Θεσσαλονίκη',40.64,22.94],['Κέρκυρα',39.62,19.92],['Ρόδος',36.44,28.22],['Ηράκλειο',35.34,25.13],['Μύκονος',37.446,25.329],['Σαντορίνη',36.416,25.432],['İstanbul',41.01,28.98],['İzmir',38.42,27.14],['Marmaris',36.855,28.27],['Çanakkale',40.15,26.41],['Sofia',42.7,23.32],['Tirana',41.33,19.82]])
+  for(const r of regions)assert.equal(leftRegion(r.id,lat,lon),r.id!==at(lat,lon),r.id+' over '+name);
 // A set inside another: in at once, out well past its own border.
 assert.ok(leftRegion('spain',41.39,2.165)&&leftRegion('greece',36.417,25.432));
 assert.ok(!leftRegion('spain',40.42,-3.7)&&!leftRegion('greece',37.98,23.73));
