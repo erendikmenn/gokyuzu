@@ -10,6 +10,14 @@ node tools/serve.mjs 5173 --assets-from --online
 
 Open `http://<this computer's address in the home network>:5173`, pick an aircraft and a start, press **Online**, open the room and send the invite link from the panel at the top left. The published site has no rooms, so the button does not show there.
 
+Or with one command, from any branch: the version on GitHub's `main` in a folder of its own, which prints the address to open and is gone again with Enter, Ctrl+C or the window, or after half an hour without anybody (`tools/online/home.mjs`):
+
+```
+git fetch origin main && git show origin/main:tools/online/home.mjs > /tmp/home.mjs && node /tmp/home.mjs
+```
+
+A page opened through a private network that runs over the internet (Tailscale, a VPN) loads, but gets no rooms: see "Limits".
+
 ## What it does and does not do
 
 - **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load, so far on the F-16 alone (its missiles; the other small models have none): **nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
