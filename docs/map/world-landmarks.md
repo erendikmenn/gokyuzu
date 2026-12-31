@@ -303,7 +303,7 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 ### Büyük Sfenks
 
-[OSM 9609-6760](https://www.openstreetmap.org/#map=18/29.9753/31.1376) doğuya bakan gövdeyi üç parça hâlinde veriyor, hepsinin yüksekliği varsayılan 5 m. Toplam 73 m uzunluk ve 20 m yükseklik için [Vikipedi](https://en.wikipedia.org/wiki/Great_Sphinx_of_Giza) esas alındı. Yumuşak ve sert kireç taşı yatakları gövde boyunca kuşak kuşak işlendi. Üç büyük piramit önceden çizilmişti.
+[OSM 9609-6760](https://www.openstreetmap.org/#map=18/29.9753/31.1376) doğuya bakan gövdeyi üç parça hâlinde veriyor, yükseklikleri 11, 20 ve 4 m. Toplam 73 m uzunluk ve 20 m yükseklik için [Vikipedi](https://en.wikipedia.org/wiki/Great_Sphinx_of_Giza) esas alındı. Yumuşak ve sert kireç taşı yatakları gövde boyunca kuşak kuşak işlendi. Üç büyük piramit önceden çizilmişti.
 
 ### Kahire Kulesi
 
@@ -321,21 +321,21 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 [OSM 8654-6388](https://www.openstreetmap.org/#map=18/36.797415/10.171135) −35,7° eksende avlulu planı ve bitişik ek yapıyı veriyor. [Minare 43 m, 1894](https://en.wikipedia.org/wiki/Al-Zaytuna_Mosque). Harim, eksendeki iki dilimli kubbe, avlu revakları ve kuzey köşedeki minare ayrı çizildi. Medinanın geri kalanı şehir katmanından gelir.
 
-### Cezayir Büyük Camii ve Makam-ı Şehit
+### Cezayir Büyük Camii ve Şehitler Anıtı
 
-[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Makam-ı Şehit'in tabanını veriyor. 92 m yükseklik OSM kaydından.
+[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Şehitler Anıtı'nın (Makam Eş-Şehid) tabanını veriyor. [Üç palmiye yaprağı 92 m](https://en.wikipedia.org/wiki/Maqam_Echahid) yüksekliğinde, 47 m'de birleşip uçlarda çatallanıyor. Aradaki kubbeli kule ve 96 m'ye çıkan anten fotoğraflardan oranlandı.
 
 ### Lagos
 
-[OSM 8346-7898](https://www.openstreetmap.org/#map=18/6.446233/3.397592) 33° eksende blok ile bazayı veriyor. [NECOM House 160 m ve 32 kat](https://en.wikipedia.org/wiki/NECOM_House). Bazanın arka ucu 628 m² komşu parselden 60 cm geride. [OSM 8345-7896](https://www.openstreetmap.org/#map=18/6.47634/3.369483) Ulusal Tiyatro'nun kasnağını ve dört kollu podyumunu veriyor, [yükseklik 31 m](https://structurae.net/en/structures/national-arts-theatre). [Ön](https://commons.wikimedia.org/wiki/File:The_National_Arts_Theatre_in_Lagos_(7099736099).jpg), [yan](https://commons.wikimedia.org/wiki/File:National_arts_theatre_(14981772010).jpg) ve [akşam](https://commons.wikimedia.org/wiki/File:Sunset_view_of_the_National_Theater_in_Iganmu,_Lagos_State-Nigeria.jpg) fotoğraflarından dışa yatık beyaz kaburgalar ve dalgalanan çatı kenarı işlendi.
+[OSM 8346-7898](https://www.openstreetmap.org/#map=18/6.446233/3.397592) 33° eksende blok ile bazayı veriyor. [NECOM House 160 m ve 32 kat](https://en.wikipedia.org/wiki/NECOM_House). Bu yükseklik antenin ucudur: 109 m'lik bloğun önünde yuvarlak bir kule iki platformu ve kafes direği taşır. Blok ve platform kotları kat sayısı ile fotoğraflardan oranlandı. Bazanın arka ucu 628 m² komşu parselden 60 cm geride. [OSM 8345-7896](https://www.openstreetmap.org/#map=18/6.47634/3.369483) Ulusal Tiyatro'nun kasnağını ve dört yuvarlak kollu podyumunu veriyor, [yükseklik 31 m](https://structurae.net/en/structures/national-arts-theatre). [Ön](https://commons.wikimedia.org/wiki/File:The_National_Arts_Theatre_in_Lagos_(7099736099).jpg), [yan](https://commons.wikimedia.org/wiki/File:National_arts_theatre_(14981772010).jpg) ve [akşam](https://commons.wikimedia.org/wiki/File:Sunset_view_of_the_National_Theater_in_Iganmu,_Lagos_State-Nigeria.jpg) fotoğraflarından dışa yatık beyaz kaburgalar ve dalgalanan çatı kenarı işlendi.
 
 ### KICC, Nairobi
 
-[OSM 9867-8250](https://www.openstreetmap.org/#map=18/-1.288725/36.823052) −27° eksende kuleyi, amfitiyatroyu ve kongre salonlarını dört parçada veriyor. [Kule 105 m ve 28 kat](https://en.wikipedia.org/wiki/Kenyatta_International_Convention_Centre).
+[OSM 9867-8250](https://www.openstreetmap.org/#map=18/-1.288725/36.823052) −27° eksende kuleyi, amfitiyatroyu ve kongre salonlarını dört parçada veriyor. [Kule 105 m ve 28 kat](https://en.wikipedia.org/wiki/Kenyatta_International_Convention_Centre). Her kattaki beton çıkma ve tepedeki geniş, koyu döner restoran tablası fotoğraflardan işlendi.
 
 ### Johannesburg
 
-[OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.186989/28.049276) Hillbrow Kulesi'ni dokuz parçada veriyor. Ölçü olarak OSM'deki 269 m kullanıldı. [OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.190579/28.057164) Ponte City'nin ortası boş halkasını veriyor. 54 kat ve 173 m de OSM kaydından.
+[OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.186989/28.049276) Hillbrow Tower'ı dokuz parçada veriyor. Ölçü olarak OSM'deki 269 m kullanıldı. [OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.190579/28.057164) Ponte City'nin ortası boş halkasını ve onu yarım saran 27 m'lik çarşı ve otopark katlarını veriyor. 54 kat ve 173 m de OSM kaydından.
 
 ### Cape Town
 
@@ -343,7 +343,7 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 ### Yamoussoukro ve Dakar
 
-[OSM 7950-7881](https://www.openstreetmap.org/#map=18/6.811126/-5.297022) 31° eksende Barış Meryem Ana Bazilikası'nı ve sütunlu meydanı veriyor. 158 m yükseklik OSM kaydından. [Cephe](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_19.jpg) ve [meydan](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_(2).jpg) fotoğrafları kubbe kaburgalarına ve sütun sırasına temel oldu. Dakar'daki [Afrika Rönesansı Anıtı](https://en.wikipedia.org/wiki/African_Renaissance_Monument) yaklaşık 50 m boyunda bronz bir heykeldir, modelin tepesi tabandan 49 m yukarıda. Bina karosunda izi olmadığından hiçbir parça kaldırılmaz.
+[OSM 7950-7881](https://www.openstreetmap.org/#map=18/6.811126/-5.297022) 31° eksende Barış Meryem Ana Bazilikası'nı ve sütunlu meydanı veriyor. 158 m yükseklik OSM kaydından. Meydanı saran iki sütunlu kol ve dört köşe pavyonu OSM çizgilerinden çıkarıldı, şehir katmanındaki karşılıkları kaldırıldı. [Cephe](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_19.jpg) ve [meydan](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_(2).jpg) fotoğrafları kubbe kaburgalarına ve sütun sırasına temel oldu. Dakar'daki [Afrika Rönesansı Anıtı](https://en.wikipedia.org/wiki/African_Renaissance_Monument) yaklaşık 50 m boyunda bronz bir heykeldir, modelin tepesi tabandan 50 m yukarıda. Kayadan yükselen erkek, sol kolundaki çocuk ve geride kalan kadın sadeleştirilmiş gövdelerdir. Bina karosunda izi olmadığından hiçbir parça kaldırılmaz.
 
 ## Dubai
 

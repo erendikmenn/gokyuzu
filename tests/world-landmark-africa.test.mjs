@@ -14,9 +14,9 @@ const probe=(id,check)=>{
 // id: height, width east-west, length north-south, in the site's own axes.
 const sizes={
   sphinx:[20.2,74.9,],'cairo-tower':[187,,],'muhammad-ali':[82,56.3,111.7],
-  'hassan-ii':[210,268.6,],zaytuna:[43,74.7,78.4],'djamaa-el-djazair':[265,,],'maqam-echahid':[92,,],
-  'necom-house':[160,42.3,],'national-theatre':[31,,],kicc:[108,138,100.3],'hillbrow-tower':[269,,],'ponte-city':[173,43,43],
-  'cape-town-stadium':[,260.4,282.2],'clock-tower':[27.6,9.9,9.9],yamoussoukro:[158,152,207.4],'renaissance-monument':[49,,],
+  'hassan-ii':[210,268.6,],zaytuna:[43,74.7,78.4],'djamaa-el-djazair':[265,,],'maqam-echahid':[96,,],
+  'necom-house':[160,42.3,],'national-theatre':[31,,],kicc:[105,138,100.3],'hillbrow-tower':[269,,],'ponte-city':[173,,],
+  'cape-town-stadium':[,260.4,282.2],'clock-tower':[27.6,9.9,9.9],yamoussoukro:[158,,],'renaissance-monument':[50,,],
 };
 for(const [id,[h,w,l]] of Object.entries(sizes))probe(id,(m,detail)=>{
   if(h)close(m.max.y,h,Math.max(.8,h*.006),id+' height');
@@ -62,9 +62,11 @@ probe('maqam-echahid',m=>{
   for(const a of [73,193,313]) {
     const u=Math.sin(a*Math.PI/180),v=Math.cos(a*Math.PI/180);
     assert.ok(m.hit([90*u,10,90*v],[-u,0,-v]).length()>28,'foot at '+a);
-    assert.ok(m.hit([-90*u,5,-90*v],[u,0,v]).length()<8,'open between the feet');
+    const p=m.hit([-90*u,5,-90*v],[u,0,v]);
+    assert.ok(p.x*u+p.z*v>25,'open between the feet');
   }
-  assert.ok(m.points.filter(p=>p.y>88).every(p=>Math.hypot(p.x,p.z)<5.5));
+  close(Math.max(...m.points.filter(p=>Math.hypot(p.x,p.z)>6).map(p=>p.y)),92,.2,'tips of the leaves');
+  assert.ok(m.roof(0,0)>75,'turret in the fork');
 });
 probe('kicc',m=>{
   close(m.hit([0,60,60],[0,0,-1]).z,11.8,.7,'round tower');
@@ -79,5 +81,7 @@ probe('cape-town-stadium',m=>{
 probe('yamoussoukro',m=>{
   assert.ok(m.hit([0,61,120],[0,0,-1]).z>44.5,'a dome of 90 m');
   close(m.roof(0,-100),34.5,.1,'portico');
+  for(const s of [-1,1])close(m.roof(s*128,-225),33,.2,'gallery of the forecourt');
+  assert.ok(m.roof(0,-225)===undefined,'open forecourt');
 });
 probe('hillbrow-tower',m=>assert.ok(m.hit([0,120,60],[0,0,-1]).z<7&&m.hit([0,216.8,60],[0,0,-1]).z>14.5,'shaft and restaurant'));

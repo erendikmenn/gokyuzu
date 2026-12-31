@@ -123,7 +123,7 @@ const surveyed={
   'ponte-city':[760,2413],
   'cape-town-stadium':[45130],
   'clock-tower':[65],
-  'yamoussoukro':[81,7486,19837],
+  'yamoussoukro':[81,212,213,213,214,1518,2657,3090,7486,19837],
   'renaissance-monument':[],
 };
 // Area, base and roof (metres) of the adjoining lots closest to the
@@ -348,7 +348,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id])continue;
+        if(!adjoining[site.id]&&!africa.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -372,7 +372,7 @@ function audit(site,moving,angle=0) {
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||onPlanet.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||africa.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }

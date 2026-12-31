@@ -150,9 +150,10 @@ export const landmarkSites = [
     parts: [[-23,0,45,19],[52,-17,18,51]] },
   { id: 'hillbrow-tower', lon: 28.049276, lat: -26.186989, bearing: 0, bounds: [15,17,5], detailM: 2700 },
   { id: 'ponte-city', lon: 28.057164, lat: -26.190579, bearing: 0, bounds: [22,22], detailM: 2300 },
-  { id: 'cape-town-stadium', lon: 18.411147, lat: -33.90345, bearing: 0, bounds: [131,142], detailM: 2600 },
-  { id: 'clock-tower', lon: 18.422162, lat: -33.90648, bearing: 0, bounds: [5.4,5.4], detailM: 1100 },
-  { id: 'yamoussoukro', lon: -5.297022, lat: 6.811126, bearing: 31, bounds: [77,104,-20], detailM: 2700 },
+  { id: 'cape-town-stadium', lon: 18.411147, lat: -33.90345, bearing: 12.3, bounds: [131,142], detailM: 2600 },
+  { id: 'clock-tower', lon: 18.422162, lat: -33.90648, bearing: 19.1, bounds: [5.4,5.4], detailM: 1100 },
+  { id: 'yamoussoukro', lon: -5.297022, lat: 6.811126, bearing: 31, bounds: [77,104,-20], detailM: 2700,
+    parts: [[-96,-220,46,84],[88,-218,46,82]] },
   { id: 'renaissance-monument', lon: -17.494962, lat: 14.722146, bearing: -45, bounds: [30,30], detailM: 1900 },
   // Centre line from the north/south pylon footprints. Transport for NSW
   // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf

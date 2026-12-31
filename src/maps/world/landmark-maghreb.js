@@ -78,7 +78,10 @@ export function hassanII(m) {
       if(s>0&&Math.abs(u+2.3)<16)continue;
       ogive(m,p,u,1,w*1.25,20,.1,rose);ogive(m,p,u,1,w,17.4,.2,carved);
       ogive(m,p,u,1,w*.62,13.4,.3,j%2?dark:zellij);
-      if(detail)for(const e of sides)panel(m,p,u+e*200/c/2,-10,.9,36,.36,cream);
+    }
+    if(detail)for(let j=0;j<=c;j++) {
+      const u=(j-c/2)*200/c;
+      if(s<0||Math.abs(u+2.3)>=16)panel(m,p,u,-10,.9,36,.36,cream);
     }
     if(detail)panel(m,p,0,22.4,203,2.6,.24,zellij);
   }
@@ -89,7 +92,8 @@ export function hassanII(m) {
       ogive(m,p,u,1,98/c*.7,18,.1,rose);ogive(m,p,u,1,98/c*.42,14,.2,j%2?zellij:dark);
     }
   }
-  if(detail)box(-1.4,-12,-113,28,37,3,cream);
+  // Two stair turrets on the side of the ocean.
+  if(detail)for(const x of [-14.8,12.8])box(x,-12,-113,9.4,37,3,cream);
   // Lower green roofs, the clerestory and the great sliding roof.
   const step=(x0,x1,z0,z1,y,rise,w)=>{
     m.skin(rect(x0,x1,z0,z1).map(([x,z])=>[x,y,z]),rect(x0+w,x1-w,z0+w,z1-w).map(([x,z])=>[x,y+rise,z]),tile,false);
@@ -97,7 +101,7 @@ export function hassanII(m) {
   step(-90,92.6,-104.6,-21.8,28,8,6);
   const wing=(x0,x1,z0,z1,y,h,rise)=>{
     const ring=rect(x0,x1,z0,z1);
-    block(m,ring,y,y+h,{wall:cream,roof:cream,glass:[rose],floor:h,bay:5.4,open:.6,pier:cream,deep:.35,lit:night?.5:0,band:zellij,sill:.16,far:2});
+    block(m,ring,y,y+h,{wall:cream,roof:cream,glass:[rose],floor:h,bay:5.4,open:.6,pier:cream,deep:.35,lit:.5,band:zellij,sill:.16,far:2});
     hip(m,x0-1.2,x1+1.2,z0-1.2,z1+1.2,y+h,rise,tile);
   };
   box(1.3,28,-63.2,172,8.2,72,cream);
@@ -115,7 +119,7 @@ export function hassanII(m) {
   });
   for(const [x,z] of [[-57.5,26.5],[-.6,58],[55.5,23.5]]) {
     box(x,9.4,z,11,5.6,11,cream);
-    hip(m,x-6.2,x+6.2,z-6.2,z+6.2,15,3.6,tile);
+    box(x,15,z,12.4,3.6,12.4,tile,.2,.2);
   }
   // Rounded library range at the east end with its three pavilions.
   const east=[[104.3,-17],[104.3,-103],[127.5,-103.4],[135.6,-101.3],[144.3,-97.3],[151.6,-91.8],[157.4,-85.1],[161.8,-77.4],[164.3,-68.6],[167.8,-68.8],[168.3,-49.9],[163.9,-49.7],[160.8,-41.5],[153.5,-30.2],[140.1,-21],[125.4,-16.7]];
@@ -128,14 +132,14 @@ export function hassanII(m) {
   });
   for(const [x,z,r] of [[112.7,-27.1,7.4],[113.8,-60.1,9],[129,-59.2,6.2]]) {
     box(x,14.4,z,2*r,5.4,2*r,cream);
-    hip(m,x-r-.8,x+r+.8,z-r-.8,z+r+.8,19.8,r*.6,tile);
+    box(x,19.8,z,2*r+1.6,r*.6,2*r+1.6,tile,.2,.2);
   }
 }
 
 // Al-Zaytuna in the middle of the medina: prayer hall to the south-east
 // (+Z), its two ribbed domes on the axis and the minaret of 1894.
 export function zaytuna(m) {
-  const {detail,night,box}=m,lime=0xeee4cf,ochre=0xcfae7a,roof=0xe9e4d6,dark=night?glow(0xd9a556):0x54483a;
+  const {detail,night,box}=m,lime=0xeee4cf,ochre=0xcfae7a,buff=0xdccaa4,roof=0xe9e4d6,dark=night?glow(0xd9a556):0x54483a;
   m.floodlight(0xffdca4,(code,x,y)=>.42);
   const outer=[[35.2,42.2],[40.4,-16],[3.5,-22.7],[4,-26.4],[-2.3,-27.1],[-2.7,-23.8],[-19.4,-27.1],[-27.8,-27.4],[-28,-23.1],[-33.2,-22.4],[-34.3,-6.2],[-27.9,-5.6],[-30.3,51],[26,49.5],[39.5,49],[39.9,42.7]];
   const yard=[[-25,16.1],[22.4,16.1],[26.1,-15.9],[-19.5,-22.2],[-19.7,-17.8],[-23.3,-18]];
@@ -172,9 +176,12 @@ export function zaytuna(m) {
   };
   dome(18.6,3.5,12);dome(45,3.3,11.2);
   if(detail)for(let j=0;j<7;j++)for(let i=0;i<14;i++)if(Math.abs(i-6.5)>1||(j>0&&j<5))m.face(0xddd6c5,...m.rect(-24+i*4.3,7.43,19+j*4.6,.5,3.6));
-  // Minaret of 43 m: ochre stone under a net of white limestone.
+  // Small windows high in the walls on the souks.
+  if(detail)edges(outwards(outer),(p,w)=>{if(w>9)for(let j=0;j<Math.floor(w/5);j++)panel(m,p,(j-(Math.floor(w/5)-1)/2)*5,3.9,.9,1.3,.06,dark);});
+  // Minaret of 43 m: ochre fields under a net of white limestone.
   const x=-23.7,z=-22.7;
-  box(x,-5,z,8.2,38.6,8.2,ochre);
+  box(x,-5,z,8.2,38.6,8.2,buff);
+  if(detail)for(const s of [0,1,2,3]){const a=s*tau/4,p=wall(x+4.1*Math.sin(a),z+4.1*Math.cos(a),Math.sin(a),Math.cos(a));panel(m,p,0,12,6.4,17.4,.06,ochre);}
   for(let i=0;i<4;i++) {
     const a=i*tau/4,p=wall(x+4.1*Math.sin(a),z+4.1*Math.cos(a),Math.sin(a),Math.cos(a));
     panel(m,p,0,8,8.2,.8,.12,lime);panel(m,p,0,30.4,8.2,1.4,.14,lime);
@@ -183,7 +190,7 @@ export function zaytuna(m) {
     for(const u of [-1.6,1.6])ogive(m,p,u,8.9,1.4,2.8,.1,dark);
     if(detail)for(let k=0;k<6;k++)panel(m,p,(k-2.5)*1.36,33.6,.85,1.1,-.02,lime);
   }
-  box(x,33.6,z,4.6,5.2,4.6,ochre);
+  box(x,33.6,z,4.6,5.2,4.6,buff);
   for(let i=0;i<4;i++){const a=i*tau/4,p=wall(x+2.3*Math.sin(a),z+2.3*Math.cos(a),Math.sin(a),Math.cos(a));ogive(m,p,0,34.4,2.2,3.6,.08,dark);panel(m,p,0,38.2,4.6,.6,.1,lime);}
   m.box(x,38.8,z,4.6,2.1,4.6,zellij,.3,.3);
   jamur(m,x,z,40.8,2.2);
@@ -254,13 +261,14 @@ export function djamaa(m) {
   jamur(m,cx,cz,68.2,4.4);
 }
 
-// Maqam Echahid, 1982: three palm leaves of concrete, 92 m high.
+// Maqam Echahid, 1982: three palm leaves of concrete, 92 m high, that meet at
+// 47 m around a turret with a dome. The mast on it reaches 96 m.
 export function maqam(m) {
   const {detail,night,face}=m,pale=0xd5cfc2,inner=0xb3ac9e,trim=0xe4dfd3;
   m.floodlight(0xfff0d0,(code,x,y)=>.66-.003*y);
   // height, distance of the spine, half width, how far the edges fold in
-  const s=[[-5,43,3,1.6],[0,41,3.3,1.8],[6,36,4.2,2.6],[13,30,5.7,3.6],[21,24.4,7.4,4.8],[30,19.4,8.9,5.8],[40,15,9.6,6.4],[50,11.6,9.2,6],[60,9,8,5],[70,6.9,6.3,3.8],[80,5.3,4.4,2.6],[88,4.2,2.6,1.5],[92,3.6,1.2,.8]];
-  const rows=detail?s:s.filter((_,i)=>i%2===1||i===12||i===0);
+  const s=[[-10,46,4.6,2.8],[0,41,5.2,3.2],[6,35,5.7,3.6],[13,29,6.2,3.9],[21,23.4,6.8,4.3],[30,18,7.4,4.9],[40,13.4,8.2,5.6],[47,11.4,8.6,6],[56,10.4,8,5.6],[66,9.8,7.2,5],[76,9.6,6.6,4.8],[88,9.9,6.2,4.8]];
+  const rows=detail?s:s.filter((_,i)=>i%2===1||i===0);
   for(let k=0;k<3;k++) {
     const a=(73+k*120)*Math.PI/180,u=Math.sin(a),v=Math.cos(a);
     const at=(r,w,y)=>[r*u+w*v,y,r*v-w*u];
@@ -274,11 +282,22 @@ export function maqam(m) {
       }
       prev=next;
     }
-    face(trim,...prev.slice(0,4));face(trim,prev[0],prev[3],prev[4],prev[6]);
+    // The tip is forked: each edge runs up into a horn.
+    face(inner,prev[0],prev[1],prev[5],prev[6]);face(inner,prev[1],prev[2],prev[5]);face(inner,prev[2],prev[3],prev[4],prev[5]);
+    for(const [i,j,q] of [[0,1,6],[3,2,4]]) {
+      const tip=[prev[i][0]*1.02,92,prev[i][2]*1.02],ring=i?[prev[j],prev[i],prev[q]]:[prev[i],prev[j],prev[q]];
+      face(pale,ring[0],ring[1],tip);face(inner,ring[1],ring[2],tip);face(inner,ring[2],ring[0],tip);
+    }
   }
-  // Round shrine between the leaves with its ribbed cap.
-  lathe(m,0,0,[[12.6,3],[14,8.4,inner],[15.2,8.8,trim],[20.6,8.8,night?glow(0xf5cf86):0x55656c],[21.6,9.2,trim],[22.2,8,trim]],detail?24:10,false);
-  domeCap(m,0,22.2,0,8,6,detail?24:10,detail?5:2,pale,null,detail?2:0);
-  if(detail)for(let i=0;i<12;i++){const a=i*tau/12;m.beam([8.9*Math.sin(a),15,8.9*Math.cos(a)],[8.9*Math.sin(a),21,8.9*Math.cos(a)],.3,trim);}
-  lathe(m,0,0,[[-5,2.4],[12.8,2.4,inner]],8,false);
+  // The turret in the fork, an arcade under its dome, and the lattice mast.
+  const lamp=night?glow(0xf5cf86):0x55656c;
+  lathe(m,0,0,[[42,.4],[46,4.2,inner],[64,4.2,pale],[64,4.9,trim],[65,4.9,trim],[65,4.3,inner],[69,4.3,lamp],[69,5,trim],[70.4,5,trim]],detail?20:8,false);
+  if(detail)for(let i=0;i<10;i++){const a=i*tau/10;m.beam([4.6*Math.sin(a),65,4.6*Math.cos(a)],[4.6*Math.sin(a),69,4.6*Math.cos(a)],.26,trim);}
+  domeCap(m,0,70.4,0,4.9,5.4,detail?20:8,detail?5:2,0xe9e6dc,null,0);
+  const at=(k,y,q)=>{const a=k*tau/3;return [q*Math.sin(a),y,q*Math.cos(a)];};
+  for(let k=0;k<3;k++) {
+    m.beam(at(k,74.6,1.2),at(k,94,.4),detail?.16:.3,0x8d9190);
+    if(detail)for(let j=0;j<5;j++)m.beam(at(k,75+j*3.6,1.15-j*.15),at(k+1,78.6+j*3.6,1-j*.15),.1,0x8d9190);
+  }
+  lathe(m,0,0,[[94,.4],[96,.15,night?glow(0xff3a28):0xd8dad8]],5);
 }

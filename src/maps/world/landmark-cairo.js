@@ -38,7 +38,7 @@ export function sphinx(m) {
     // Forelegs rise from the paws into the chest.
     m.box(14.6,0,z,8,6.6,4.6,0xc4a06e,5,3.4);
   }
-  m.box(18.6,0,2.2,3.4,3.6,1.1,0xb88f73); // the Dream Stela
+  m.box(18.8,0,2.2,1.1,3.6,2.2,0xb88f73); // the Dream Stela
   // Head: the hood is widest below the ears and falls back to the crown, the
   // face stands out in front of it on the weathered neck.
   const head=(y,back,edge,front,wide,face)=>[[back,-wide*.5],[back+2.4,-wide*.93],[edge-.6,-wide],[edge,-face-.25],[front-1.1,-face],[front,-face*.45],
@@ -204,9 +204,9 @@ export function muhammadAli(m) {
     }
   }
   // Courtyard: arcades on four sides around the ablution fountain.
-  const wing=(x,z,w,d,h=9)=>{box(x,-8,z,w,8+h,d,alabaster);box(x,h,z,w+.4,.6,d+.4,trim);};
+  const wing=(x,z,w,d,h=9,lip=.4)=>{box(x,-15,z,w,15+h,d,alabaster);box(x,h,z,w+lip,.6,d+lip,trim);};
   wing(0,77.1,55,5.6);
-  for(const s of sides)wing(s*24.7,51.8,5,45.6);
+  for(const s of sides)wing(s*24.7,51.8,5,45.6,9,0);
   wing(0,26.5,45.4,5.6);
   const inner=[[0,29.3,0,1,45.4],[0,74.3,0,-1,44.6],[-22.2,52,1,0,45.2],[22.2,52,-1,0,45.2]];
   const outer=[[0,79.9,0,1,55],[27.2,52,1,0,45],[-27.2,52,-1,0,45]];
