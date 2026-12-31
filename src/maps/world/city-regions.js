@@ -53,6 +53,19 @@ const village=paint([[238,234,225],[236,228,206],[234,214,172],[232,200,168],[23
 const lime=paint([[240,239,234],[236,235,230],[238,236,226],[234,230,218],[231,231,228],[234,226,206],[238,234,220]],[240,239,234]);
 const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,178],[220,206,190],[212,212,208]];
 
+// The Gulf: cream and sand render, white villas. Najd and the Red Sea:
+// beige render and Riyadh limestone, mud from straw to brown, white coral.
+const khaleej=paint([[234,226,208],[226,212,186],[220,202,170],[236,230,218],[214,204,186],[230,214,192],[208,188,158]],[232,225,210]);
+const coral=paint([[226,214,190],[216,198,166],[230,222,204],[206,184,150],[222,206,180],[196,178,150],[232,218,188]],[226,214,190]);
+const cladding=[[250,248,242],[236,226,210],[220,214,206],[246,236,216],[206,198,186],[238,232,226],[226,208,184]];
+const pearl=paint([[238,234,226],[230,222,206],[236,228,212],[220,212,198],[238,232,220],[226,210,188],[216,212,206]],[238,234,225]);
+const olaya=paint([[228,216,194],[220,202,172],[228,214,184],[210,190,160],[224,212,196],[202,184,158],[228,206,176]],[228,216,194]);
+const mud=paint([[204,166,124],[192,150,108],[202,172,136],[178,138,102],[196,160,122],[184,152,118],[204,160,116]],[204,166,124]);
+const balad=paint([[236,229,214],[230,220,198],[234,226,208],[222,206,178],[234,214,190],[214,208,194],[226,214,186]],[236,229,214]);
+const compound=paint([[234,224,204],[228,214,188],[232,218,190],[220,202,174],[234,222,208],[212,196,170],[230,208,180]],[234,224,204]);
+const jurassic=[[250,248,242],[240,226,204],[226,210,186],[250,240,220],[214,200,178],[234,218,196],[222,214,204]];
+const dusty=[[250,250,250],[240,234,222],[230,220,204],[246,240,230],[220,212,198],[236,224,204],[212,204,192]];
+
 /* id       the folder under regions/ and the name in the statistics
  * within   the set whose outline surrounds this one. Its own comes first in
  *          the list and is loaded as soon as the flight enters
@@ -80,6 +93,83 @@ const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,1
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
+  // Kuwait, Bahrain, Qatar, the Emirates and Oman.
+  id:'gulf',
+  lands:[[[46.55,29.1],[47.1,29.96],[47.7,30.1],[47.93,29.99],[48.15,29.98],[48.4,29.8],[48.9,29],[48.6,28.54],[48.42,28.54],[47.7,28.53],[47.46,28.99]],
+    [[50.4,25.6],[50.33,26.1],[50.36,26.4],[50.9,26.4],[50.68,25.6]],
+    [[50.7,24.75],[51.1,24.6],[51.4,24.6],[51.7,24.5],[52.4,25],[52,26.2],[51,26.3],[50.7,25.6]],
+    [[51.4,24.4],[51.59,24.1],[52,23],[55,22.5],[55.67,22],[55,20],[52,19],[52.8,17.3],[53.1,16.6],[54,16.4],[57,18.4],[58.9,20.3],[60.1,22.5],[59,23.9],[57.2,24.5],[56.6,25.2],[56.65,26.5],[56.2,26.5],[55,25.7],[54.2,24.8],[53.5,24.7],[52.2,24.7]]],
+  cells:[
+    ['gulf_block',8,6.2,2,khaleej],
+    ['gulf_creek',7.6,6,2,coral],
+    ['gulf_strip',8,6.4,2,cladding],
+    ['gulf_marina',8,6.2,2,pearl],
+    ['gulf_villa',7.8,6.2,2,pearl],
+    ['gulf_majlis',8,9,2,pale],
+    ['gulf_souq',8,4.4,1],
+    ['gulf_screed',5.6,5.6,0,dusty],
+  ],
+  old:['gulf_block','gulf_block','gulf_strip','gulf_block','gulf_creek','gulf_block','gulf_block','gulf_strip'],
+  modern:['gulf_strip','gulf_marina','gulf_block','gulf_marina','gulf_block'],
+  houses:['gulf_villa','gulf_villa','gulf_block','gulf_villa','gulf_villa'],
+  commerce:['gulf_strip','gulf_marina','gulf_block'],
+  civic:['gulf_majlis'],
+  brick:'gulf_creek',
+  rear:'gulf_block',
+  cores:[[25.266,55.303,1.9],[25.357,55.389,1],[24.486,54.36,2.2],[25.288,51.533,1.3],[26.228,50.585,1.4],[26.2555,50.613,.9],[29.372,47.978,1.6],[23.6185,58.5655,.7],[23.6145,58.594,.5],[22.933,57.53,.7]],
+  // Al Fahidi and the souq of Deira, Sharjah's heart, Souq Waqif, Muharraq,
+  // Muttrah, old Muscat, Nizwa.
+  quarters:[[25.2637,55.2995,280],[25.2685,55.297,260],[25.3575,55.3835,300],[25.2874,51.5333,280],[26.2555,50.612,700],[23.6185,58.5655,500],[23.6145,58.594,400],[22.933,57.53,500]]
+    .map(at=>[...at,['gulf_creek','gulf_creek','gulf_block','gulf_creek','gulf_creek'],[5.5,8.5]]),
+  // Emirates Palace, Qasr Al Watan, the Louvre, the Museum of Islamic Art,
+  // Atlantis, the Sultan Qaboos Mosque, the Al Fateh Mosque.
+  places:[[24.4617,54.3173,210,'stone'],[24.4633,54.3045,190,'stone'],[24.5338,54.3984,90,'steel'],[25.29554,51.5394,60,'stone'],[25.1305,55.1171,60,'stone'],[23.5838,58.3893,110,'stone'],[26.2187,50.598,50,'stone']],
+  age:.18,
+  tiled:[.97,.93,.96],
+  deck:'roof_membrane',
+  pitched:[1,1],
+  // Read once towers can be chosen by a region.
+  towers:{office:['glass_blue','gulf_strip','glass_sky','ribbon_light','glass_green','glass_blue','glass_dark','piers_light'],
+    flats:['gulf_marina','gulf_marina','gulf_block','gulf_strip','gulf_marina'],
+    tints:[[250,250,250],[232,238,242],[246,238,224],[214,222,228],[238,232,220],[222,230,226],[240,226,206]]},
+},{
+  // Saudi Arabia, and Yemen in the same clothes.
+  id:'arabia',
+  lands:[[[34.96,29.36],[36.07,29.19],[36.5,29.5],[37.5,30],[37.67,30.34],[38,30.5],[37,31.5],[39,32],[39.2,32.15],[40.4,31.95],[42.07,31.08],[44.7,29.2],[46.55,29.1],[47.46,28.99],[47.7,28.53],[48.42,28.54],[49,28.2],[50,27.2],[50.36,26.7],[50.33,26.1],[50.4,25.6],[50.7,24.9],[50.7,24.75],[51.1,24.6],[51.4,24.6],[51.4,24.4],
+    [51.59,24.1],[52,23],[55,22.5],[55.67,22],[55,20],[52,19],[52.8,17.3],[53.1,16.6],[52.5,15.3],[49,13.7],[45,12.5],[43.5,12.5],[43.3,12.9],[42.5,14],[42.2,15.5],[41.5,16.6],[40.5,18.8],[38.8,21.3],[37,24.2],[35,27.6],[34.58,28.05],[34.65,28.5],[34.77,29],[34.87,29.34]]],
+  cells:[
+    ['arabia_flats',8,6.2,2,olaya],
+    ['arabia_najd',7.7,5.8,2,mud],
+    ['arabia_roshan',7.8,6.6,2,balad],
+    ['arabia_limestone',8,6.4,2,jurassic],
+    ['arabia_villa',7.8,6,2,compound],
+    ['arabia_ablaq',8,9,2,pale],
+    ['arabia_shops',8,4.4,1],
+    ['arabia_screed',5.6,5.6,0,dusty],
+  ],
+  old:['arabia_flats','arabia_flats','arabia_villa','arabia_flats','arabia_najd','arabia_flats','arabia_flats','arabia_limestone'],
+  modern:['arabia_limestone','arabia_flats','arabia_limestone','arabia_flats','arabia_villa'],
+  houses:['arabia_villa','arabia_villa','arabia_flats','arabia_villa','arabia_villa'],
+  commerce:['arabia_limestone','arabia_flats','arabia_limestone'],
+  civic:['arabia_ablaq'],
+  brick:'arabia_limestone',
+  rear:'arabia_flats',
+  cores:[[24.631,46.713,1.6],[24.7337,46.5755,.6],[21.484,39.187,1],[21.4215,39.828,1.8],[24.468,39.611,1.5],[25.379,49.587,.9],[15.355,44.214,1.2],[12.779,45.037,.9],[15.927,48.627,.4]],
+  // Mud around Masmak and in Diriyah, Shibam and Sana'a in brown towers,
+  // the teak bays of Jeddah.
+  quarters:[[24.6312,46.7133,350,['arabia_najd','arabia_najd','arabia_flats'],[5,8]],[24.7337,46.5755,600,['arabia_najd'],[5,9]],
+    [15.927,48.627,350,['arabia_najd'],[16,28]],[15.355,44.214,900,['arabia_najd','arabia_najd','arabia_flats'],[12,22]],
+    [21.484,39.187,650,['arabia_roshan','arabia_roshan','arabia_flats','arabia_roshan','arabia_roshan'],[9,20]]],
+  // The Masjid al-Haram and the towers in front of it, the Prophet's Mosque.
+  places:[[21.42367,39.82485,335,'stone'],[21.4183,39.8258,175,'brick'],[24.46865,39.61118,60,'stone']],
+  age:.2,
+  tiled:[.97,.93,.96],
+  deck:'roof_membrane',
+  pitched:[1,1],
+  towers:{office:['glass_blue','arabia_limestone','glass_dark','arabia_limestone','ribbon_light','glass_sky','arabia_limestone','office_stone'],
+    flats:['arabia_limestone','arabia_flats','arabia_limestone'],
+    tints:[[250,250,250],[240,232,218],[226,230,232],[246,234,210],[216,212,204],[236,222,198],[226,216,200]]},
+},{
   id:'italy',
   lands:[
     [[7.53,43.78],[7.7,44.12],[7.0,44.25],[6.62,45.08],[6.9,45.17],[6.8,45.85],[7.9,45.98],[8.4,46.45],[8.75,46.05],[8.93,45.84],[9.06,45.81],[9.3,46.45],[9.7,46.33],[10.1,46.25],[10.08,46.6],
