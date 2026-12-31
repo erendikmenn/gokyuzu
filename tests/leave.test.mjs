@@ -13,6 +13,7 @@ sessionStorage.setItem('gokyuzu.resume', '{}');
 goToMenu(); leaveBy(); assert.equal(asked, 1, 'the menu button is not'); assert.deepEqual(went, ['/oyun/']);
 goTo('/oyun/?mission=x'); assert.deepEqual(went, ['/oyun/', '/oyun/?mission=x']);
 const next = await import('../src/core/leave.js?next');      // (a page that nothing was asked of yet)
-next.guardUnload(() => true); leaveBy(); assert.equal(asked, 2);
-next.reloadGame(); leaveBy(); assert.equal(asked, 2, 'the button that reloads the page for another language is not asked about'); assert.equal(went.at(-1), 'reload');
+let ended = 0; next.guardUnload(() => true, () => { ended++; }); leaveBy(); assert.equal(asked, 2);
+next.reloadGame(); leaveBy(); assert.equal(asked, 2, 'the button that reloads the page for another language is not asked about'); assert.equal(went.at(-1), 'reload'); assert.equal(ended, 0, 'and keeps the save of a long flight');
+const last = await import('../src/core/leave.js?last'); last.guardUnload(() => true, () => { ended++; }); last.goToMenu(); leaveBy(); assert.deepEqual([asked, ended], [2, 1], 'the menu button ends it');
 console.log('leave: ok');

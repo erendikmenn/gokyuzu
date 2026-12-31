@@ -3,7 +3,7 @@
 import { clearResume } from './gpu-resume.js';
 import { activeMap, rememberMap } from '../maps/index.js';
 
-let intentional = false;
+let intentional = false, reloading = false;
 
 /**
  * Every page change of the game's own (menu, next mission, a challenge flown as a mission) puts the new page in the place of the old one.
@@ -21,11 +21,13 @@ export function goToMenu() {
   goTo(location.pathname);
 }
 
-/** The same page once more, because the player asked for it (the language, src/ui/panels.js). */
-export function reloadGame() { intentional = true; location.reload(); }
+/** The same page once more, because the player asked for it (the language, src/ui/panels.js). Not `onLeave`, which ends a long flight's record for good:
+ *  its save is written as the page closes, and the next page offers to fly on. */
+export function reloadGame() { reloading = true; location.reload(); }
 
 export function guardUnload(isFlying, onLeave) {
   window.addEventListener('beforeunload', (e) => {
+    if (reloading) return;
     if (intentional) { onLeave?.(); return; }
     if (!isFlying()) return;
     e.preventDefault();
