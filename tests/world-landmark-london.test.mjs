@@ -52,6 +52,21 @@ for(const detail of [false,true]) {
   pw.dispose();
   checkFacade('westminster',detail,8);
 
+  const wa=measure('westminster-abbey',detail);
+  close(wa.site.lon,-.1273231,.000002);
+  close(wa.site.lat,51.4994016,.000002);
+  // Published: towers 68 m, turrets of the Lady Chapel 30.9 m, 161.5 m over all.
+  for(const s of [-1,1])assert.ok(wa.count(p=>Math.abs(p.x-s*10.1)<5&&p.z>70&&Math.abs(p.y-68.6)<.1)>0,'west tower');
+  assert.ok(wa.count(p=>p.z<-40&&Math.abs(p.y-30.9)<.05)>0,'Lady Chapel turret');
+  close(wa.hit([0,8,120],[0,0,-1]).z-wa.hit([0,8,-120],[0,0,1]).z,154,3,'length');
+  close(wa.roof(.2,40),42.9,.5,'nave ridge');
+  close(wa.roof(9.6,40),23.2,.4,'aisle roof');
+  close(wa.roof(41,-21.2),35.4,1,'chapter house');
+  assert.equal(wa.roof(25,40),undefined,'open cloister');
+  facing(wa,'westminster-abbey');
+  wa.dispose();
+  checkFacade('westminster-abbey',detail,60);
+
   const bp=measure('buckingham',detail);
   close(bp.site.lon,-.1419107,.000002);
   close(bp.site.lat,51.5013036,.000002);

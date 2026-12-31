@@ -45,6 +45,8 @@ export const landmarkSites = [
     parts: [[0,109.5,20,10],[61.6,-115.5,8,16]] },
   { id: 'westminster', lon: -.12456, lat: 51.49945, bearing: 7.2, bounds: [52,134,8], detailM: 2600, sinkM: 3,
     parts: [[-68,-35,17,50],[-92,-73,14,12]] },
+  { id: 'westminster-abbey', lon: -.1273231, lat: 51.4994016, bearing: 95.1, bounds: [16,80,4], detailM: 2000,
+    parts: [[-24.5,0,11,15],[23.5,0,9.4,15],[40.5,-21.5,8,8],[-22,29,7,9]] },
   { id: 'tower-bridge', lon: -.0753419, lat: 51.5055426, bearing: 22.65, bounds: [10.4,187,6], detailM: 2300,
     span: 265, ends: [-181,192.4], halfWidth: 10,
     parts: [[0,-37.9,29,11],[-.8,44.6,29,11],[0,142.3,14,4.5],[0,-134.8,14,4.5]] },
