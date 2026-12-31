@@ -1,4 +1,4 @@
-// Published field elevations (m) where the OurAirports record has none or one hundreds of metres off its surroundings.
+// Published field elevations (m), for LBPG the terrain's own, where the OurAirports record has none or one far off its surroundings.
 // A runway there would lie in the air or under its own terrain. The game's own terrain at the field agrees within 12 m.
 export const FIELD_ELEVATIONS = {
   ZSTX: 134,    // Huangshan Tunxi, no record: https://en.wikipedia.org/wiki/Huangshan_Tunxi_International_Airport

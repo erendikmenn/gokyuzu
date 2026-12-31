@@ -9,8 +9,8 @@ The game uses the grid for forces and guidance and corrects the HUD heading.
 The first runway start is inset by up to 55 m. The final start uses the selected landing
 end and the game's glide slope, 9 km before the threshold. The practice-start check can
 shorten the approach or move the aircraft above an obstruction. In a planned flight a hill
-in the final raises that end's glide slope, in tenths of a degree up to 4.5. Published elevations in
-`data/world/field-elevations.js` replace missing or impossible catalog values. Approach and runway data are for simulation only.
+in the final raises that end's glide slope, in tenths of a degree up to 4.5. The elevations in
+`data/world/field-elevations.js`, published ones and one read from the terrain, replace missing or impossible catalog values. Approach and runway data are for simulation only.
 
 `src/world-sf/index.js` assembles the scene. `game-terrain.js` and `game-airfield.js`
 use the same projected airport records as the flight model. Nearby airports may stream
