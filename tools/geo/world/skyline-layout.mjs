@@ -128,7 +128,11 @@ export function skylineBlocks(plans,extent,span,lat,lon,outlines=()=>[]) {
   let best=[],limit=maxBlocks,more=maxBlocks,over=Infinity;
   for(;;) {
     const {blocks,full}=silhouettes(plans,extent,step,lat,lon,limit),
-      kept=grounded(blocks,plans,3/step,outlines,rank=>silhouette(plans[rank],rank,extent,step,lat,lon));
+      kept=grounded(blocks,plans,3/step,outlines,(rank,{x,y,X,Y})=>{
+        // Most of the tile is far from the part.
+        const v=plans[rank].rings[0][0],u=v.x*resolution/extent,w=v.y*resolution/extent,far=10/step;
+        return u>x-far&&u<X+far&&w>y-far&&w<Y+far?silhouette(plans[rank],rank,extent,step,lat,lon):null;
+      });
     if(kept.length>maxBlocks) {
       over=limit;limit-=more;
     } else {
@@ -219,8 +223,8 @@ function grounded(blocks,plans,gap,outlines,draw) {
     const legs=[];
     for(let rank=0;rank<plans.length&&rank<4096&&legs.length<shafts;rank++) {
       const p=plans[rank];
-      if(ranks.has(rank)||p.base>4||p.height<b.base-4||p.area<shaft||p.area>=b.weight)continue;
-      const leg=draw(rank);
+      if(ranks.has(rank)||p.base>4||p.height<b.base-4||p.area<shaft)continue;
+      const leg=draw(rank,b.bounds);
       if(leg&&leg.points.every(q=>near(q,b.points,gap))){envelope(leg);legs.push(leg);}
     }
     for(const {rank} of legs)ranks.add(rank);
