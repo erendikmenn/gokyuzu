@@ -42,6 +42,9 @@ import { hadrianGate } from './landmark-hadrian.js';
 import { hidirlik } from './landmark-hidirlik.js';
 import { kocatepe } from './landmark-kocatepe.js';
 import { flatiron, hudsonYards, rockefeller, unitedNations } from './landmark-new-york.js';
+import { fontainebleau, freedomTower } from './landmark-miami.js';
+import { capitolRecords, griffithObservatory, hollywoodSign, losAngelesCityHall } from './landmark-hollywood.js';
+import { gatewayArch, hancock, marinaCity, spaceNeedle, willis } from './landmark-chicago.js';
 import { cnTower, rogersCentre, torontoCityHall } from './landmark-toronto.js';
 import { usCapitol, washingtonMonument } from './landmark-washington.js';
 
@@ -770,6 +773,9 @@ const build = {
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
   rockefeller, 'united-nations': unitedNations, 'hudson-yards': hudsonYards, flatiron,
+  'freedom-tower': freedomTower, fontainebleau, 'los-angeles-city-hall': losAngelesCityHall, 'capitol-records': capitolRecords,
+  'griffith-observatory': griffithObservatory, 'hollywood-sign': hollywoodSign,
+  'willis-tower': willis, 'john-hancock': hancock, 'marina-city': marinaCity, 'gateway-arch': gatewayArch, 'space-needle': spaceNeedle,
   'cn-tower': cnTower, 'rogers-centre': rogersCentre, 'toronto-city-hall': torontoCityHall,
   'us-capitol': usCapitol, 'washington-monument': washingtonMonument,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
@@ -807,8 +813,9 @@ export function landmarkGeometry(site, nightK=0, detail=true, light) {
 // of the stream. Keep each site's own geometry, DEM and LOD lifetime.
 // The draw buffer uses the first tower's local metres, never flight coordinates
 // (which can be millions of metres from the origin).
+const manhattan=['one-wtc','empire-state','chrysler','rockefeller','united-nations','hudson-yards','flatiron'];
 function manhattanTowers(sites,group,material) {
-  const towers=sites.filter(s=>['one-wtc','empire-state','chrysler'].includes(s.site.id));
+  const towers=sites.filter(s=>manhattan.includes(s.site.id));
   const active=[];
   let slot,host,draw,parts;
   // The first visible Midtown mesh and the shared draw occupy the same
