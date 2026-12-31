@@ -1,0 +1,59 @@
+// The online room's messages: one module for both sides, like src/net/names.js (the page, and infra/online/ on the server).
+//
+// Everything that happens now and then (coming, going, names, choices) is a JSON text message. Where an aircraft is goes
+// 30 times a second as a fixed binary record of RECORD bytes, little endian:
+//   client → server   [ STATE, record ]
+//   server → client   [ STATES, count, record × count ]      the records that came in since the last tick, one per player
+//   both ways         [ PING, u32 ]                           the server sends it back as it is
+// A record's place is in centimetres of the map's own frame (every player of a room flies on the same map), its time in
+// tenths of a millisecond of the sender's flight clock: at 250 m/s one whole millisecond would already be 25 cm.
+export const VERSION = 1;
+export const MAX_PLAYERS = 8;
+export const SEND_HZ = 30;
+export const HOLD_MS = 30000;          // a lost connection's place is kept this long
+export const MODES = ['unarmed', 'armed', 'ghost'];
+export const ROOM_MAPS = ['sf', 'ist', 'tr'];   // (World's grid belongs to each flight: two players' x and z cannot be compared there)
+export const AIRCRAFT = ['a320neo', 'b737', 'f16', 'f22', 'uh60', 'nf5', 'kaan', 'f35', 'f4'];   // = src/sim/schema.js AIRCRAFT_IDS
+export const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;    // 128 random bits
+export const PATH = '/online';
+
+export const STATE = 1, STATES = 2, PING = 3;
+export const RECORD = 36;
+export const FLAG = { ground: 1, crashed: 2, away: 4, nav: 8, strobe: 16, landing: 32 };
+
+/** Can an aircraft be found by radar, on the map or by a lock? A ghost never: every such list must ask here. */
+export const isTarget = (player) => player.mode !== 'ghost';
+
+const clamp = (v, lo, hi) => (v > lo ? (v < hi ? v : hi) : lo);   // (NaN → lo)
+const i16 = (v) => Math.round(clamp(v, -32767, 32767));
+const LIM = 2147483647;
+
+/** s: { slot, epoch, flags, t (s), pos, vel, quat, gear, burner, throttle, rotor } */
+export function writeState(view, at, s) {
+  view.setUint8(at, s.slot); view.setUint8(at + 1, s.epoch & 255); view.setUint8(at + 2, s.flags);
+  view.setUint8(at + 3, Math.round(clamp(s.gear, 0, 1) * 255));
+  view.setUint32(at + 4, Math.round(s.t * 1e4) >>> 0, true);
+  view.setInt32(at + 8, Math.round(clamp(s.pos.x * 100, -LIM, LIM)), true);
+  view.setInt32(at + 12, Math.round(clamp(s.pos.y * 100, -LIM, LIM)), true);
+  view.setInt32(at + 16, Math.round(clamp(s.pos.z * 100, -LIM, LIM)), true);
+  view.setInt16(at + 20, i16(s.vel.x * 32), true); view.setInt16(at + 22, i16(s.vel.y * 32), true); view.setInt16(at + 24, i16(s.vel.z * 32), true);
+  view.setInt16(at + 26, i16(s.quat.x * 32767), true); view.setInt16(at + 28, i16(s.quat.y * 32767), true);
+  view.setInt16(at + 30, i16(s.quat.z * 32767), true); view.setInt16(at + 32, i16(s.quat.w * 32767), true);
+  view.setUint8(at + 34, Math.round(clamp(s.burner, 0, 1) * 15) << 4 | Math.round(clamp(s.throttle, 0, 1) * 15));
+  view.setUint8(at + 35, Math.round(clamp(s.rotor, 0, 1.2) * 200));
+}
+
+export function readState(view, at) {
+  const power = view.getUint8(at + 34);
+  const q = { x: view.getInt16(at + 26, true), y: view.getInt16(at + 28, true), z: view.getInt16(at + 30, true), w: view.getInt16(at + 32, true) };
+  const n = Math.hypot(q.x, q.y, q.z, q.w);
+  if (n > 0) { q.x /= n; q.y /= n; q.z /= n; q.w /= n; } else q.w = 1;
+  return {
+    slot: view.getUint8(at), epoch: view.getUint8(at + 1), flags: view.getUint8(at + 2), gear: view.getUint8(at + 3) / 255,
+    t: view.getUint32(at + 4, true) / 1e4,
+    pos: { x: view.getInt32(at + 8, true) / 100, y: view.getInt32(at + 12, true) / 100, z: view.getInt32(at + 16, true) / 100 },
+    vel: { x: view.getInt16(at + 20, true) / 32, y: view.getInt16(at + 22, true) / 32, z: view.getInt16(at + 24, true) / 32 },
+    quat: q,
+    burner: (power >> 4) / 15, throttle: (power & 15) / 15, rotor: view.getUint8(at + 35) / 200,
+  };
+}

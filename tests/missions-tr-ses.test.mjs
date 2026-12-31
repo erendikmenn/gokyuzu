@@ -43,22 +43,15 @@ check('every kind of aircraft the air system flies has a voice', Object.keys(TYP
 
 // ---- tones ---------------------------------------------------------------------------------------------------------------------------
 const SR = 48000;
-/** Bursts in a tone: [[start, length], …] in seconds. */
-function bursts(x) {
-  const k = 240, on = []; let a = -1;
-  for (let i = 0; i * k < x.length; i++) { let e = 0; for (let j = i * k; j < Math.min(x.length, (i + 1) * k); j++) e += x[j] * x[j]; const loud = Math.sqrt(e / k) > 0.03; if (loud && a < 0) a = i; if (!loud && a >= 0) { on.push([a * k / SR, (i - a) * k / SR]); a = -1; } }
-  if (a >= 0) on.push([a * k / SR, x.length / SR - a * k / SR]);
-  return on;
-}
 /** The strongest frequency (Hz) between 100 and 8000. */
 function pitch(x, from, sec) {
   const n = Math.round(sec * SR), o = Math.round(from * SR); let best = 0, at = 0;
   for (let f = 100; f < 8000; f += f < 1000 ? 5 : 20) { let c = 0, s = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / SR; c += x[o + i] * Math.cos(w); s += x[o + i] * Math.sin(w); } const p = c * c + s * s; if (p > best) { best = p; at = f; } }
   return at;
 }
-for (const [name, n, hz] of [['rwr-air', 3, 3000], ['rwr-ground', 3, 500]]) {
-  const x = samples(name), b = bursts(x), f = pitch(x, b[0][0] + 0.01, 0.06);
-  check(`${name}: ${n} bursts in 1.5 s at ${hz} Hz`, b.length === n && near(x.length / SR, 1.5, 1e-3) && near(f, hz, 20), `${b.length} × ${f} Hz`);
+for (const [name, lines] of [['rwr-new-fighter', 1340], ['rwr-new-sam-track', 938]]) {
+  const x = samples(name), p = RWR.sec * SR / 3, f = pitch(x, 0.01, 0.2), rms = (a, b) => { let e = 0; for (let i = Math.round(a); i < b; i++) e += x[i] * x[i]; return Math.sqrt(e / (b - a)); };
+  check(`${name}: three bursts in 1.6 s, silence between, on the lines of its radar`, near(x.length / SR, 1.578, 1e-3) && [0, 1, 2].every((k) => rms(k * p + 200, k * p + 0.26 * SR) > 0.07 && rms(k * p + 0.27 * SR, (k + 1) * p - 10) < 1e-4) && near(f / lines, Math.round(f / lines), 0.03), `${f} Hz`);
 }
 for (const [name, T] of Object.entries(TONES)) {
   const x = samples(name); let top = 0, e = 0; for (const v of x) { top = Math.max(top, Math.abs(v)); e += v * v; }
@@ -75,9 +68,13 @@ function keeper() {
 }
 const run = (p, sec, fn, dt = 1 / 60) => { for (let i = 0; i < Math.round(sec / dt); i++) { p.t += dt; fn(dt); } };
 { const p = keeper(), r = createRwr(p);
-  r.track(1); run(p, 3, r.step);
-  check('a lock out of nothing announces itself, then the thin buzz', p.of('rwr-new').length === 1 && p.k('rwr-buzz') === 1);
+  r.track(1); run(p, 1.5, r.step); const early = p.k('rwr-buzz'); run(p, 1.5, r.step);
+  check('a lock out of nothing announces itself, then the same sound without a break', p.of('rwr-new').length === 1 && early === 0 && p.k('rwr-buzz') === 1);
+  run(p, 8, r.step); check('a radar that stays is known: 4 dB down', near(p.k('rwr-buzz'), 0.63, 0.001));
   r.track(0); check('no radar: silence', p.k('rwr-buzz') === 0); }
+{ const p = keeper(), r = createRwr(p); check('two radars in the same moment: the bursts once', r.announced() && !r.announced()); run(p, 2, r.step); check('a later one has its own', r.announced()); }
+{ const p = keeper(), r = createRwr(p); let on = 0; r.announced(); r.scan(1); const at = []; run(p, 9.3, (dt) => { r.step(dt); const k = p.k('rwr-buzz') > 0; if (k && !on) at.push(1); on = k; });
+  check('a radar that only searches: a slice each time it passes', at.length === 3); r.scan(0); check('and none when it has gone', p.k('rwr-buzz') === 0); }
 { const p = keeper(), r = createRwr(p); r.announced(); run(p, 0.5, r.step); r.track(1); check('a lock right after the new radar\'s bursts does not repeat them', p.of('rwr-new').length === 0); }
 { const p = keeper(), t = createTicks(p, 'beep'); const rate = (k) => { p.shots.length = 0; t.set(k); run(p, 4, (dt) => t.step(dt)); return p.shots.length / 4; };
   const slow = rate(0.05), mid = rate(0.5), fast = rate(1); t.set(0); p.shots.length = 0; run(p, 1, (dt) => t.step(dt));

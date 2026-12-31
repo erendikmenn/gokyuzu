@@ -17,7 +17,7 @@ const GRACE = 120;     // s beyond the limit at most, while the last ones are on
 const HELP = 9000;     // m: from so far the leader is there in time (e)
 const REST = 25;       // s the leader stays away once he has been worn down himself (e)
 const CLEAR = 20;      // s they must stay outside before the ground calls the flight home (the owner's rule)
-const BINGO = 750;     // kg: the way home and one approach (e)
+const BINGO = 886;     // kg: as the F-16's own voice within 60 nm of a runway (src/audio/alertlogic.js)
 const G = { range: 0, off: 0, aspect: 0, closure: 0 };
 const FT = 0.3048;
 

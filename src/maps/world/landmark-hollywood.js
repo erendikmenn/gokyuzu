@@ -24,7 +24,7 @@ export function losAngelesCityHall(m) {
   const t={...s,floor:3.9,bay:2.6,open:.4,pier:trim,deep:.6,sill:.42,foot:43,cope:2.4,far:4};
   block(m,rect(-10.1,10.1,-15.8,15.6),42,98.5,t,2);
   block(m,rect(-15.6,15.8,-10.4,10.1),42,110,t,4);
-  for(const x of sides)for(const z of sides){box(x*12.4,98,z*9.4,2.2,14,1.6,trim);box(x*8.8,96,z*14.4,1.6,5.5,2,trim);}
+  for(const x of sides)for(const z of sides){box(x*12.4,98,z*9.5,2.2,14,2.6,trim);box(x*8.8,96,z*14.4,1.6,5.5,2,trim);}
   // The temple of the crown and its stepped pyramid.
   box(0,110,0,19.6,1.6,19.6,trim);
   box(0,111.6,0,15,8.2,15,night?glow(0xdcb67a):0x7f7a70);
@@ -83,12 +83,12 @@ export function griffithObservatory(m) {
   prism(m,[[17.8,-11.4],[17.8,8],[14.5,22],[7,29.6],[-7,29.6],[-14.5,22],[-19,8],[-19,-11.4]],-15,.8,wallc,terrace);
   if(detail)for(const x of sides)for(let i=0;i<4;i++)box(x*18.4,-14,-7+i*4.6,1.4,14.4,1.8,trim);
   block(m,rect(-31,31,-23.8,-11.2),-9,8.6,s,1);
-  block(m,rect(-16.6,17.8,-11.4,4),-12,10,s,3);
+  block(m,rect(-16.6,17.8,-11.4,4),-12,9.6,s,3);
   block(m,rect(17.8,29.9,-11.2,3.3),-12,4.4,{...s,floor:3.2},5);
   block(m,rect(-10.4,10.4,-26.9,-20),-4,10.8,{...s,floor:9,bay:6.9,open:.42},7);
   for(const x of [-1,0,1])panel(m,wall(x*3.1,-26.9,0,-1),0,.4,2,x?6:7,.45,night?glow(0xf3cf92):0x6b5a3d);
   // Octagonal copper roof over the pendulum hall.
-  lathe(m,0,-17.4,[[10,6.6],[13.4,6.6,green],[13.6,7,green],[16.2,.6,green],[17,.2,green]],8,true);
+  lathe(m,0,-17.4,[[8.5,6.6],[13.4,6.6,green],[13.6,7,green],[16.2,.6,green],[17,.2,green]],8,true);
   // Two round pavilions with their telescopes.
   for(const x of sides) {
     lathe(m,x*29.4,-17.3,[[-9,6.5],[8.6,6.5,wallc],[9.4,6.7,trim],[9.5,5.2,terrace],[11.6,5.1,trim]],detail?28:12,false);
@@ -116,7 +116,7 @@ export function griffithObservatory(m) {
   // Stairs climb both sides of the drum to the roof.
   for(const x of sides)for(let i=0;i<(detail?10:3);i++) {
     const q=detail?10:3,a=x*(.5+(i+.5)/q*1.1),r=16.9;
-    box(r*Math.sin(a),-3,11.8+r*Math.cos(a),2.6,3+9.4*(i+1)/q,2.6,trim);
+    box(r*Math.sin(a),-14,11.8+r*Math.cos(a),2.6,14+9.4*(i+1)/q,2.6,trim);
   }
 }
 

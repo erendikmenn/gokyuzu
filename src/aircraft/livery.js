@@ -72,7 +72,7 @@ export async function loadLivery(loader, def, id) {
  * object.userData.liveryVis: painting another rig of the same model, or restoring, starts from the standard paint.
  * bare: without its missiles (commemorative flights), in any paint; the empty launchers stay.
  */
-const MISSILES = ['missile', 'seeker_dome', 'band_yellow', 'band_brown'];
+export const MISSILES = ['missile', 'seeker_dome', 'band_yellow', 'band_brown'];
 export function applyLivery(rig, livery, { bare = false } = {}) {
   if (!rig) return 0;
   const spec = livery ? livery.spec : null;

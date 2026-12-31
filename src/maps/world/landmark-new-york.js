@@ -14,11 +14,12 @@ export function rockefeller(m) {
   // two kilometres away.
   const stone={wall:grey,roof,glass:m.detail?[0x59605f,0x626967]:[0x787a72,0x7e7f76],floor:3.95,sill:.42,band:0x8b8475,bay:2.75,open:.46,pier:grey,deep:.35,lit:.16,far:4};
   m.floodlight(0xffe2b4,(code,x,y)=>y<60?.08:.32-.0007*(y-60));
-  // The studios and the western annex on Sixth Avenue.
-  block(m,[[-94.8,19.7],[-95.2,15.3],[-114.8,15.3],[-114.5,-30.8],[-93.9,-30.9],[-94,-37.6],[46,-36.6],[46,-23.7],[48,-23.8],[47.7,8.4],[45.7,8.5],[45.8,20.8]],-9,10,{...stone,foot:1.2,open:.66,floor:4.4},1);
+  // The studios and the western annex on Sixth Avenue. They keep half a metre
+  // from the two corner houses, which stay on the map.
+  block(m,[[-94.3,19.7],[-94.7,14.9],[-114.8,14.9],[-114.5,-30],[-93.3,-30],[-93.2,-37.6],[46,-36.6],[46,-23.7],[48,-23.8],[47.7,8.4],[45.7,8.5],[45.8,20.8]],-9,10,{...stone,foot:1.2,open:.66,floor:4.4},1);
   const annex=[[-89.5,15.2],[-89.1,-32.5]];
   // Sixteen floors stand over the western end, 1250 Sixth Avenue.
-  block(m,[[-114.7,-30.6],[-94,-30.7],[-93.9,-32.3],[-89.2,-32.3],[-89.7,15.4],[-115,15.5]],10,70,stone,9);
+  block(m,[[-114.7,-30],[-93.4,-30],[-93.4,-32.3],[-89.2,-32.3],[-89.7,14.9],[-115,14.9]],10,70,stone,9);
   block(m,[...annex,[32.8,-32.4],[32.8,16.3]],10,20,stone,3);
   block(m,[...annex,[8.6,-32.4],[8.6,16.1]],20,40,stone,7);
   block(m,[...annex,[-17.1,-32.1],[-16.9,15.8]],40,43.5,stone,11);
@@ -38,7 +39,7 @@ export function rockefeller(m) {
   }
   m.box(31,260,-7.7,7,3,8,roof);
   // The entrance on the plaza: Wisdom above a screen of cast glass.
-  const front=wall(47.95,-7.7,1,0);
+  const front=wall(48.2,-7.7,1,0);
   panel(m,front,0,0,17,11.5,.3,pale);
   for(const x of [-5.4,0,5.4])panel(m,front,x,0,3.6,x?6.6:8.6,.42,m.night?glow(0xffd58a):0x54524a);
   panel(m,front,0,8.8,4.4,2.4,.5,0xc9a24e);
@@ -94,12 +95,16 @@ export function unitedNations(m) {
   block(m,[[39.4,5.6],[39.9,-113.8],[54.5,-113.8],[48.9,5.6]],-9,19.5,{...hall,foot:3},5);
   block(m,[[-19,-103],[-1,-102.5],[-1,-76.8],[-18.9,-76.7]],-9,18,{...hall,foot:1},8);
   assembly(m);
-  m.box(-80.8,-3,-88.4,25.2,7,15,marble); // visitors' pavilion
-  // The flags of the members along First Avenue.
+  // First Avenue lies seven metres above the river side. What stands
+  // there on its own keeps the level of its own ground.
+  m.footing(()=>m.box(-80.8,-3,-88.4,25.2,7,15,marble),-80.8,-88.4); // visitors' pavilion
+  // The flags of the members.
   if(m.detail)for(let i=0;i<30;i++) {
     const z=-172+i*6.6,x=-94,c=[0xb8323a,0x2f5fa8,0x2f8a4e,0xe8c23a,0xe9e6dc,0x1f2a44][(i*5)%6];
-    m.beam([x,-2,z],[x,13,z],.1,0xd6d8d6);
-    for(const s of sides)m.face(c,[x,10.6,z],[x+s*.01,10.6,z+2.6],[x+s*.01,12.6,z+2.6],[x,12.6,z]);
+    m.footing(()=>{
+      m.beam([x,-2,z],[x,13,z],.1,0xd6d8d6);
+      for(const s of sides)m.face(c,[x,10.6,z],[x+s*.01,10.6,z+2.6],[x+s*.01,12.6,z+2.6],[x,12.6,z]);
+    },x,z);
   }
 }
 
@@ -205,5 +210,6 @@ export function flatiron(m) {
   prism(m,grow(ring,.9),80.5,81.6,terra);
   prism(m,grow(ring,2.1),81.6,83.2,0xdccfb4,roof);
   prism(m,grow(ring,.5),83.2,86.9,terra,roof);
-  block(m,[[1.7,-22],[19.4,20.4],[-.6,20.6],[-.5,-21.3]],86.9,90,{...s,open:.5,lit:0},4);
+  // The penthouse of 1905 brought it from 285 to 307 feet.
+  block(m,[[1.7,-22],[19.4,20.4],[-.6,20.6],[-.5,-21.3]],86.9,93.6,{...s,open:.5,lit:0},4);
 }

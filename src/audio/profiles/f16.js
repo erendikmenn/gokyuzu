@@ -18,6 +18,6 @@ export default {
   ],
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'f16/ab_lightoff', abOut: 'f16/ab_out' },
   // voice message system (WARNING, CAUTION, ALTITUDE, BINGO, PULLUP) + LG warning horn + low-speed warning tone
-  alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 }, systems: [() => f16Vms('f16')] },
+  alerts: { style: 'betty', chime: null, apDisconnect: null, lock: 'f16/v_lock', systems: [() => f16Vms('f16')] },
   mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gate: 0.9, gearSteps: { open: 0.2, lock: 0.85 } },
 };

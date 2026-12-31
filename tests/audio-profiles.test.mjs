@@ -79,3 +79,9 @@ console.log('audio profiles: ok');
     assert.ok(l.abeam({}, { pow: 1, ab: 0 }) > 1.4);
   }
 }
+{ // the spoken warnings in git: each file is what the list says (its hash is its address), and none is there for nothing
+  const { createHash } = await import('node:crypto'), { readdirSync } = await import('node:fs'), { VOICES } = await import('../src/audio/voices/index.js');
+  const dir = new URL('../src/audio/voices/', import.meta.url), there = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)).sort();
+  assert.deepEqual(there, Object.keys(VOICES).sort());
+  for (const f of there) assert.equal(createHash('sha256').update(readFileSync(new URL(f + '.mp3', dir))).digest('hex').slice(0, 10), VOICES[f].h, `${f}: run tools/audio/gen_cockpit_words.py`);
+}

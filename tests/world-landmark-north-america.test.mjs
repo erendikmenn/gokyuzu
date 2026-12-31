@@ -2,14 +2,14 @@
 // Miami. Sources in docs/map/world-landmarks.md.
 import assert from 'node:assert/strict';
 import { Group } from 'three';
-import { close, facing, measure } from './world-landmark-measure.mjs';
+import { close, facing, lifted, measure } from './world-landmark-measure.mjs';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 
 const probe=(id,check)=>{
   for(const detail of [false,true]) {
-    const m=measure(id,detail);
+    const m=measure(id,detail,false);
     facing(m,id);
     check(m,detail);
     m.dispose();
@@ -35,6 +35,12 @@ probe('rockefeller',m=>{
   for(const x of [36,40,46])assert.ok(m.hit([x,15,60],[0,0,-1]),'no gap above the podium at '+x);
   close(m.roof(-102,-8),70,.2,'the western wing');
 });
+probe('united-nations',m=>{
+  // The Assembly sags to the dome in its middle; the pavilion lies beside it.
+  close(m.roof(-42,-126),32.4,.5,'dome');
+  close(m.roof(-42,-180),25,1.5,'north end');
+  close(m.roof(-81,-88),4,.1,'pavilion');
+});
 probe('hudson-yards',m=>{
   // The crown falls from the corner above the deck, which hangs on a wall.
   const [se,sw,ne,nw]=[[-9,13],[-43,13],[-5,-25],[-43,-25]].map(p=>m.roof(...p));
@@ -44,11 +50,30 @@ probe('hudson-yards',m=>{
   close(m.hit([-36,334,60],[0,0,-1]).z,14.2,.4,'wall behind the deck');
 });
 probe('flatiron',m=>{
-  close(m.max.y,87,3.5,'22 storeys');
+  close(m.max.y,93.6,.5,'22 storeys, 307 feet');
   const wide=z=>m.hit([60,40,z],[-1,0,0]).x-m.hit([-60,40,z],[1,0,0]).x;
   assert.ok(wide(-26)<10&&wide(20)>24,'the wedge');
 });
-probe('toronto-city-hall',m=>close(m.max.y,99.5,1.8,'the taller of two shells'));
+probe('cn-tower',m=>{
+  close(m.hit([60,346,0],[-1,0,0]).x,23,.6,'main deck');
+  close(m.hit([60,447,0],[-1,0,0]).x,10.8,.9,'upper deck');
+});
+probe('rogers-centre',m=>{
+  close(m.max.y,86,1.5,'282 feet');
+  for(const z of [-60,-20,15,60])assert.ok(m.roof(0,z)>65,'closed roof at '+z);
+});
+probe('toronto-city-hall',m=>{
+  close(m.max.y,99.5,1.8,'the taller of two shells');
+  for(const [x,z,y] of [[46,0,99.5],[-27,0,79.4]])close(m.roof(x,z),y,1.8,'shell at '+x);
+});
+probe('us-capitol',m=>{
+  // The colonnades of the wings stand on their basement, not in the air.
+  for(const s of [-1,1]) {
+    const z=s*90.3+(s>0?-.5:-1.6);
+    assert.ok(m.hit([0,4,s*150],[0,0,-s]).z*s>z*s+23,'basement at the end of the wing');
+    assert.ok(m.hit([-60,4,z],[1,0,0]).x<-41,'basement on the west side');
+  }
+});
 probe('willis-tower',m=>{
   // Nine tubes of 75 feet end at 50, 66, 90 and 108 floors.
   for(const [x,z,y] of [[-23,-23,203.6],[23,23,203.6],[23,-23,269],[-23,23,269],[0,-23,365.6],[23,0,365.6]])
@@ -99,6 +124,21 @@ probe('hollywood-sign',(m,detail)=>{
   for(let x=-54;x<54;x+=.5)rows.push(!!m.hit([x,2.9,40],[0,-.0,-1])||!!m.hit([x,14.1,40],[0,0,-1]));
   assert.ok(rows.filter((v,i)=>v&&!rows[i-1]).length>=9,'gaps between the letters');
 });
+
+// The audit against the map does not notice when one of these is turned: the
+// letters read from the south, the door of the observatory opens to the north,
+// two tubes of Willis Tower end first in the north-west and south-east, and the
+// long side of Los Angeles City Hall lies along Spring Street.
+for(const [id,bearing] of [['hollywood-sign',0],['griffith-observatory',0],['willis-tower',-1],['los-angeles-city-hall',37.7]])
+  close(landmarkSites.find(s=>s.id===id).bearing,bearing,.5,id+' bearing');
+// The lawn of the observatory lies higher than the centre of its plan.
+for(const detail of [false,true])lifted('griffith-observatory',detail,3.4);
+// The pavilion and the flags on First Avenue stand on their own ground.
+for(const detail of [false,true]) {
+  const g=landmarkGeometry(landmarkSites.find(s=>s.id==='united-nations'),0,detail);
+  assert.equal(g.userData.footings?.length,detail?31:1,'pavilion and flags');
+  g.dispose();
+}
 
 // Each letter follows the slope below it.
 {
