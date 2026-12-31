@@ -63,6 +63,9 @@ html:not(.gk-touch) .gka-col${guidance} { top:max(105px,124px * var(--ps),var(--
 `;
 const write=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
 
+/** The hint names the B key; brakeKey() says what brakes on this device. */
+export const brakeHint=(hint,brakeKey)=>hint?.replace(/^B(?= ile )/,()=>brakeKey()).replace(/(with )B(?=\.)/,(all,w)=>w+brakeKey());
+
 // Share one status region between the flight HUD and the open taxi panel.
 export function flightCaption(brakeKey) {
   const box=el('div','gk-flight-atc');
@@ -78,7 +81,7 @@ export function flightCaption(brakeKey) {
     write(role,row.role.toUpperCase());
     write(line,row.line);
     // Change the local key hint without altering the recorded radio call.
-    write(hint,brakeKey ? row.hint?.replace(/^B(?= ile )/,brakeKey).replace(/(with )B(?=\.)/,(all,w)=>w+brakeKey) : row.hint);
+    write(hint,brakeKey ? brakeHint(row.hint,brakeKey) : row.hint);
   }
   return {box,show};
 }

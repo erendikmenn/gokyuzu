@@ -7,6 +7,7 @@ import { $t, tr, setEnglish, LANG, LOCALE, DECIMAL, THOUSANDS } from '../src/i18
 import * as en from '../src/i18n/en.js';
 import { crashText } from '../src/i18n/crash.js';
 import { countryLanguage, browserLanguage, pickLanguage, chooseLanguage, reloadPage } from '../src/i18n/language.js';
+import { brakeHint } from '../src/ground/atc-panel.js';
 import { GROUPS, SPEAKERS } from '../src/missions/systems/sound/radio-lines.js';
 
 const SRC = new URL('../src/', import.meta.url);
@@ -158,6 +159,11 @@ setEnglish(null);
 assert.deepEqual([LANG, LOCALE, DECIMAL, THOUSANDS], ['tr', 'tr-TR', ',', '.']);
 assert.equal($t`Pist ${ident} · ${km} km`, 'Pist 35L · 3 km');
 assert.deepEqual([$t('Kalkış', 'departure'), $t('Kalkış'), $t`%${50}`, tr('Karadeniz'), crashText('Uçak suya düştü')], ['Kalkış', 'Kalkış', '%50', 'Karadeniz', 'Uçak suya düştü']);
+// The tower's hint after landing names what brakes on this device
+const slow = 'B ile yavaşla. İniş kartında kapı seçeneğini kontrol et.';
+assert.equal(brakeHint(slow, () => 'L2'), slow.replace('B', 'L2'));
+assert.equal(brakeHint(en.texts[slow], () => 'L2'), en.texts[slow].replace(' B.', ' L2.'));
+assert.match(brakeHint(en.texts[slow], () => 'L2'), /^Slow down with L2\./); assert.equal(brakeHint(undefined, () => 'L2'), undefined);
 console.log('PASS  $t(), tr() and crashText() in both languages');
 
 // ---- which language the page opens in
