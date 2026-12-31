@@ -18,6 +18,9 @@ import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano
 import { londonEye } from './landmark-london-eye.js';
 import { gherkin, theShard } from './landmark-london-towers.js';
 import { stPauls } from './landmark-st-pauls.js';
+import { colosseum } from './landmark-colosseum.js';
+import { stPeters, stPetersSquare } from './landmark-st-peters.js';
+import { pantheon } from './landmark-pantheon.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -761,6 +764,7 @@ const build = {
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
+  colosseum, pantheon, 'st-peters': stPeters, 'st-peters-square': stPetersSquare,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,

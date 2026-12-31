@@ -4,6 +4,7 @@
 import { heightSurvey,heightTags } from './city-height-survey.js';
 import { classifyRings } from '@mapbox/vector-tile';
 import { dimensions, featureSeed } from './city-styles.js';
+import { regionalHeight } from './city-regions.js';
 
 function signedArea(ring) {
   let sum=0;
@@ -11,9 +12,11 @@ function signedArea(ring) {
   return sum*.5;
 }
 
-export function footprints(layer,span,x,y,zones) {
+// The packer of the skyline archive keeps the source heights (sets=false).
+export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
+  const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
     if(f.type!==3||tags.hide_3d===true||tags.hide_3d===1)continue;
@@ -48,7 +51,10 @@ export function footprints(layer,span,x,y,zones) {
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
-      result.push({rings,tags,area,corners,cx,cz,key,zone,height:dims.height,base:dims.base,score});
+      // The score keeps the height of the source: its order is the rank in
+      // the skyline archive.
+      const height=sets?regionalHeight({area,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
     }
   }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);

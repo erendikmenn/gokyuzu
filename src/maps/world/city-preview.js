@@ -3,19 +3,22 @@
 import * as T from 'three';
 import { cityMaterialLayers } from '../../world-sf/city_material.js';
 import { pixels, side } from './city-preview-data.js';
+import { spareLayers } from './city-regional.js';
 
 export function cityPreview(state,packed=false) {
   const rgb=atob(pixels);
-  const count=rgb.length/9,depth=count/(side*side);
+  const own=rgb.length/9,cell=side*side,depth=own/cell+spareLayers.length,count=depth*cell;
   const channels=Array.from({length:3},()=>new Uint8Array(4*count));
   for(let i=0;i<count;i++)for(let c=0;c<3;c++) {
-    const texels=channels[c],p=9*i+3*c,q=4*i;
+    // A regional layer shows its stand-in from the shared atlas.
+    const from=i<own?i:spareLayers[(i-own)/cell|0]*cell+i%cell;
+    const texels=channels[c],p=9*from+3*c,q=4*i;
     texels[q]=rgb.charCodeAt(p);
     texels[q+1]=rgb.charCodeAt(p+1);
     texels[q+2]=rgb.charCodeAt(p+2);
     // The compressed material stores the metalness in alpha. Keep both
     // layouts available so the preview can reuse the final GPU program.
-    texels[q+3]=c===1?rgb.charCodeAt(9*i+8):255;
+    texels[q+3]=c===1?rgb.charCodeAt(9*from+8):255;
   }
   const textures=channels.map((texels,index)=>{
     const t=new T.DataArrayTexture(texels,side,side,depth);

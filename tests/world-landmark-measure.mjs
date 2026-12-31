@@ -76,8 +76,13 @@ export function measure(id,detail=true) {
     ray.set(new Vector3(...origin),new Vector3(...direction).normalize());
     return ray.intersectObject(mesh,false)[0]?.point;
   }
+  // Cosine between the ray and the drawn front of the first face it meets.
+  function face(origin,direction) {
+    ray.set(new Vector3(...origin),new Vector3(...direction).normalize());
+    return ray.intersectObject(mesh,false)[0]?.face.normal.dot(ray.ray.direction);
+  }
   const roof=(x,z)=>hit([x,max.y+10,z],[0,-1,0])?.y;
   const count=predicate=>points.filter(predicate).length;
   function dispose(){ g.dispose(); mesh.material.dispose(); }
-  return {site,min,max,points,hit,roof,count,dispose};
+  return {site,min,max,points,hit,face,roof,count,dispose};
 }

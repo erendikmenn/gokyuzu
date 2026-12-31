@@ -47,7 +47,7 @@ try {
     let released=0;
     for(const name of ['tCityAlbedo','tCityMat','tCityNrm']) {
       const t=interim.userData.uniforms[name].value;
-      assert.equal(t.image.depth,42);
+      assert.equal(t.image.depth,50,'42 shared cells and 8 regional ones');
       t.addEventListener('dispose',()=>released++);
     }
     assert.equal(reads-before,1,'preview did not request a second texture set');

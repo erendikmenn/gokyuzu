@@ -48,5 +48,7 @@ for (const item of ['assets/aircraft/a350/a350.glb','assets/aircraft/a350/a350_c
   fs.mkdirSync(path.dirname(path.join(dist,item)),{recursive:true});
   fs.copyFileSync(item,path.join(dist,item));
 }
+// Building sets of single countries (city-regional.js), loaded by URL.
+fs.cpSync('src/maps/world/regions',path.join(dist,'src/maps/world/regions'),{recursive:true});
 fs.writeFileSync('.cache/real/candidate',dist);
 console.log(stamp.version,r.entry, r.outputs.length,'chunks');

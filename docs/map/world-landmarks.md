@@ -204,6 +204,26 @@ Nehir cephesinde 13 + 12 + 13 pencere ekseni, iki ara kule ve ikişer kuleli uç
 
 [Katedral planı](https://www.stpauls.co.uk/explore-our-map), [Wren'in kubbe tasarım belgeleri](https://www.stpauls.co.uk/5-designs-for-dome-c-1685-1710) ve [batı cephesi incelemesi](https://www.stpauls.co.uk/3-upper-elevations-and-west-end-c-1685) üzerinden 32 sütunlu çevreyi, dört aralıkta bir payandayı ve çift sütun düzenini çizdim. [Saat bakım ekibi](https://smithofderby.com/wp-content/uploads/2024/07/St-Pauls-Cathedral-London.pdf#page=1) 5,4 m çaplı üç kadranı doğruluyor. [Güneyden görünüş](https://commons.wikimedia.org/wiki/File:St_Pauls_aerial_%28cropped%29.jpg), [batı kuleleri](https://commons.wikimedia.org/wiki/File:St_Pauls_Cathedral_from_West_-_Feb_2007.jpg) ve [giriş](https://commons.wikimedia.org/wiki/File:St_Pauls_Cathedral_West_Front.jpg) kemer, kurşun dilimler ve taş rengi için referans oldu.
 
+## Roma
+
+Üç yapının ve meydanın ölçüleri `tests/world-landmark-rome.test.mjs` ile denetlenir. Hazır üç boyutlu model aramasının sonucu [yöresel bina setleri belgesindedir](world-regional-sets.md). Uygun lisanslı ve oyunun üçgen bütçesine sığan bir model bulunamadığı için dördü de elle çizildi.
+
+### Kolezyum
+
+[OSM 8760-6088](https://www.openstreetmap.org/#map=18/41.8901877/12.4923191) içindeki 49 m'lik dış halkaya elips oturttum. Yarı eksenler 93,7 × 78,6 m, uzun eksen yatayla 21° yapıyor. [Yapının sayıları](https://the-colosseum.net/wp/en/numbers/) 188 × 156 m dış ölçü, 48,5 m yükseklik, her katta 80 kemer, 4,20 m kemer genişliği, zeminde 7,05 m ve üst katlarda 6,45 m kemer yüksekliği veriyor. Dış halkanın ayakta kalan 31 kemeri kuzeydedir. Doğudaki tuğla ve batıdaki kademeli destek duvarı bu parçayı kapatır. Güneyde ikinci halka görünür. Bu halkanın kırık üst kenarı, oturma sırası duvarları ve arenanın altındaki koridorlar görsel yaklaşımdır. Oyun zemini çukur açmadığı için bodrum tabanı gerçekte olduğu gibi aşağıda değil, arazinin 1,2 m üstündedir. Arena için kaynaklar 76 ile 87,5 m arasında uzunluk veriyor, model 84 × 52 m kullanır.
+
+### San Pietro Bazilikası
+
+[OSM 8758-6087 ve 8758-6088](https://www.openstreetmap.org/#map=18/41.9021555/12.4533726) planını kubbe eksenine göre bakışımlı çizdim. Batı apsisi 81 m geride, cephe 136 m ileridedir. [Vatikan'ın cephe sayfası](https://www.vatican.va/content/vatican/en/ra/facciata-basilica.html) 116 m genişlik ve heykelsiz 45,50 m yükseklik, [kubbe sayfası](https://www.vatican.va/content/vatican/en/ra/cupolone-lanterna.html) 58,90 m dış çap ve sokaktan haça 133,30 m verir. Yaygın kaynaklarda ve OSM'de tepe 136,6–137 m'dir. Model oyun zemininden 136,6 m'yi kullanır. İki küçük kubbenin 54 m üstündeki bölümü, kaburgalar, çatı pencereleri ve heykeller görsel yaklaşımdır. OSM batıda da iki kütle verir, bunlar alçak çatı olarak çizildi.
+
+### San Pietro Meydanı
+
+Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen bütçesini ve zeminini kullanır. [Vatikan'ın sütunlu yol sayfası](https://www.vatican.va/content/vatican/en/ra/colonnato-statue-santi.html) dört sırada 284 sütun, 88 ayak ve 140 heykel sayar. OSM halkalarından iki kol için 65 ve 85,4 m yarıçap, dikilitaştan 32,8 m kuzeyde ve güneyde merkez ölçtüm. Model her kolda 36 × 4 sütun taşır, 140 heykelin 90'ını çizer: 70'i kolların iç kenarında, 20'si koridorlarda. [Dikilitaş](https://www.openstreetmap.org/way/799694267), [Maderno](https://www.openstreetmap.org/way/244928138) ve [Bernini çeşmesi](https://www.openstreetmap.org/way/244928574) OSM konumlarındadır. [Çeşme sayfası](https://www.vatican.va/content/vatican/en/ra/fontana-destra.html) havuz için 30 m, üst tekne için 16 m çevre verir, yarıçaplar buna göre 5 ve 2,55 m'dir. Kaide ve haçla 41 m tepe, kolların beşik çatısı ve uç alınlıkları yaklaşıktır. Kollar açık meydanın kotuna oturur. Yükseklik verisi binaları ve ağaçları da içerdiği için arkada arazi yükselir: kuzey kolunda sütunların en çok 5,5 m'si iç sırada, 8,4 m'si dış sırada toprağın altında kalır, aynı kolun doğu ucu yaklaşık 3,5 m açıkta durur.
+
+### Pantheon
+
+[OSM 8759-6088](https://www.openstreetmap.org/#map=19/41.898555/12.4768342) göz merkezinden 27,7 m gövde ve 29,1 m saçak yarıçapı, 29–36 m arasında yedi basamak ve 44 m tepe verir. Eksen 356,5°. [İç çap ve yükseklik 43,3 m](https://en.wikipedia.org/wiki/Pantheon,_Rome). Göz için kaynaklar 7,8 ile 9 m arasında değişir, model 8,8 m açıklığı gerçek bir kuyu olarak bırakır. Önde 8, arkada iki sırada dörder olmak üzere [16 granit sütun](https://en.wikipedia.org/wiki/Pantheon,_Rome) vardır. Tuğla kemer izleri ve frizdeki harf çizgileri görsel yaklaşımdır.
+
 ## Dubai
 
 Üç yapının tepe, teras, boşluk ve cephe kesitleri `tests/world-landmark-dubai.test.mjs` ile denetlenir.

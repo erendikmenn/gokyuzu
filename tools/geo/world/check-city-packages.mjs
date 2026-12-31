@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {cityGeometry} from '../../../src/maps/world/city-geometry.js';
 import {airportGeometry} from '../../../src/maps/world/airport-geometry.js';
-import {cells} from '../../../src/maps/world/city-styles.js';
+import {cells,layerName} from '../../../src/maps/world/city-styles.js';
 import {vertexBudget} from '../../../src/maps/world/city-profile.js';
 
 const [base,dir] = process.argv.slice(2);
@@ -56,7 +56,7 @@ for(const [hash,entries] of byBlob) {
       assert.equal(city.uv.length,n*2,key);
       assert.equal(city.normal.length,n*3,key);
       assert.equal(city.tint.length,n*4,key);
-      for(let i=0;i<n;i++)report.layers[cells[city.layer[2*i]].name]++;
+      for(let i=0;i<n;i++)report.layers[layerName(city.layer[2*i])]++;
       report.renderedCityTiles++;
       report.triangles+=triangles;
       report.placements+=placed;
