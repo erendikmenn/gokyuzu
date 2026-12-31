@@ -184,6 +184,23 @@ assert.equal(map.field.id, 'XY-1', 'an abandoned selection cannot overwrite the 
 assert.equal(map.field.id, 'XY-1');
 assert.deepEqual(Object.keys(maps.mapHooks.AIRPORTS), ['XXXX']);
 
+// A flight between two fields reads the ground around both before it is planned, and all the way for a fighter or a helicopter.
+{
+  await map.selectAirport('XY-1', 'LTFM');
+  const read = async id => {
+    const pages = new Set();
+    globalThis.irtifaHasAsset = key => key.startsWith('relief42/');
+    globalThis.irtifaSurface = async key => { pages.add(key); return null; };
+    try { await map.module.prepareRoute(id); } finally { delete globalThis.irtifaHasAsset; delete globalThis.irtifaSurface; }
+    return pages.size;
+  };
+  const ends = await read('a320neo'), whole = await read('f16');
+  assert.ok(ends > 1 && ends < 9 && whole > ends + 20 && await read('uh60') === whole, ends + ' ' + whole);
+  assert.ok(map.runways.reliefLate, 'none of the pages came');
+  await map.selectAirport('XY-1');
+  assert.ok(!map.module.prepareRoute, 'free flight plans no route');
+}
+
 for (const search of ['', '?from=../bad', '?from=XY-1&from=ZZ-2', '?from=ZZ-404', '?from=ZZZZ', '?from=xy-1']) {
   location.search = search;
   const fresh = await import('../src/maps/index.js?case=' + encodeURIComponent(search));

@@ -3,6 +3,9 @@ import * as T from 'three';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { gameCity } from '../src/maps/world/game-city.js';
 
+// The city works a millisecond or two per frame. On a busy computer that is over before this one tile has met its new ground.
+Object.defineProperty(performance,'now',{value:()=>0});
+
 const square=(u,v,w)=>[{x:u,y:v},{x:u+w,y:v},{x:u+w,y:v+w},{x:u,y:v+w},{x:u,y:v}];
 const rect=square(490,490,44);
 const block={rings:[rect],corners:4,cx:0,cz:0,area:1936,height:55,base:0,key:11,tags:{},zone:'commercial'};

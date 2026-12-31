@@ -43,7 +43,7 @@ export const names = {
 
   // ---- the flap lever and the phases of a route (aircraft specs, src/nav) ----
   OTO: 'AUTO', 'İNİŞ': 'LDG', YUKARI: 'UP',
-  TIRMAN: 'CLIMB', 'DÖNÜŞ': 'TURN', 'ARA BACAK': 'BASE LEG', 'HİZALAN': 'LINE UP', 'ALÇAL': 'DESCEND', 'ÇIKIŞ': 'DEPART', 'GİRİŞ': 'ENTRY',
+  TIRMAN: 'CLIMB', 'DÖNÜŞ': 'TURN', 'ARA BACAK': 'BASE LEG', 'HİZALAN': 'LINE UP', 'ALÇAL': 'DESCEND', 'ÇIKIŞ': 'DEPART', BEKLE: 'HOLD', 'GİRİŞ': 'ENTRY',
 
   // ---- what stands in the way (src/world-sf/colliders.js, the airports' and landmarks' files) ----
   engel: 'obstacle', 'ikmal uçağı': 'tanker', bina: 'building', kule: 'tower', 'ağaç': 'tree', hangar: 'hangar', terminal: 'terminal', istasyon: 'station', otel: 'hotel', depo: 'warehouse',
