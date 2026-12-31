@@ -262,7 +262,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
     const air=spawn.airborne, at=end||target.center, way=route.waypoints.filter(p=>p.kind!=='thr'&&p.kind!=='hov');
     const flown=clearance(way,{x:start.x,z:start.z,alt:spawn.altitude??origin.elevation},top,{skip:air?0:4500,dive:DIVE[category]||true,
       near:(s,x,z)=>Math.min(air?s+4000:s,Math.hypot(x-at.x,z-at.z)),up:()=>CLIMB[category]});
-    lacks.arrival=flown.over; lacks.down=flown.least;
+    lacks.down=flown.least+CLOSE;   // (low on purpose: told where the ground beside the way is as high as the way)
   }
   // (m the best way still lacks, 0 where the ground is clear or unknown, and its smallest heights over ground out and down)
   if(terrain) {

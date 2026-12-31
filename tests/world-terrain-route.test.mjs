@@ -472,10 +472,11 @@ console.log('PASS an end picked near the field is flown from there, a reset flie
 }
 
 // ---- fields too near each other for steps down: no way around the ground, but the player is told
-for (const [spec, lon, hill] of [[f16, 11, [25000, 55000, 3000]], [uh60, 10.33, [10000, 16000, 1500]]]) {
+for (const [spec, lon, hill, low] of [[f16, 11, [25000, 55000, 3000], 300], [uh60, 10.33, [10000, 16000, 1500], 120]]) {
   const told = top => { const m = worldAnchor(field('AAAA', 45, 10), field('BBBB', 45, lon)); useRelief(m.runways, { top }); plan(m, spec); return routeWarning(m.runways, spec); };
   assert.match(told(ridge(...hill)), /dağlık/, spec.id);
   assert.equal(told(() => 60), '', spec.id);
+  assert.equal(told(ridge(hill[0], hill[1], low)), '', spec.id + ': a hill well under the way is none');
 }
 console.log('PASS a short flight over a mountain is told');
 
