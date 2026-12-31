@@ -463,5 +463,8 @@ console.log('PASS regional building sets: outlines, styles, files, stand-ins, on
   }
   assert.equal(near.tint,far.tint,'same stone near and far');
   assert.ok(!styleFor({...plan,zone:'industrial'},50.082,14.396).rampart);
+  const brick=styleFor(plan,41.8733,12.4992);
+  assert.equal(brick.wall,named.blank_brick,'the Aurelian Walls keep their brick');
+  assert.equal(brick.side,named.blank_brick,'and so do the sides of the towers');
   assert.ok(!styleFor({...plan,perimeter:200},50.082,14.396).rampart);
 }

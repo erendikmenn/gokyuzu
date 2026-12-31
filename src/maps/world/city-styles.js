@@ -185,7 +185,7 @@ export function styleFor({area,perimeter,rings,height,base,key,zone,tags,cx,cz},
     (stated?area<=700:!shape&&area<=most&&(roof===named.roof_tile||roof===named.roof_shingle||roof.regional));
   const gable=pitched&&(shape==='gabled'||!shape&&!!(key&128));
   const rise=pitched?Number(tags['roof:height']):0;
-  const side=wall.regional?named[wall.side]:wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
+  const side=wall.regional?named[wall.side]:wall===named.blank_brick||wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
     ?named.blank_brick:named.blank_stucco;
   const rear=tower?null:wall.regional?(!place&&region.old.includes(wall)&&wall!==region.rear?region.rear:null):wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
