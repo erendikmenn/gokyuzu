@@ -94,6 +94,12 @@ for(const [name,lat,lon] of [['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Vale
 
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
+// A set inside another: in at once, out well past its own border.
+assert.ok(leftRegion('spain',41.39,2.165)&&leftRegion('greece',36.417,25.432));
+assert.ok(!leftRegion('spain',40.42,-3.7)&&!leftRegion('greece',37.98,23.73));
+assert.ok(!leftRegion('barcelona',41.625,2.1)&&leftRegion('barcelona',41.65,-.88)&&leftRegion('aegean',37.98,23.73));
+for(const r of regions)if(r.within)
+  assert.ok(regions.indexOf(r)<regions.findIndex(q=>q.id===r.within),r.id+' comes before '+r.within);
 
 const rnd=n=>{n=Math.imul(n^(n>>>15),0x2c1b3c6d);n=Math.imul(n^(n>>>12),0x297a2d39);return (n^(n>>>15))>>>0;};
 function town(lat,lon,plan) {
@@ -368,6 +374,16 @@ try {
     m.visit(48.86,2.35);await settle();assert.equal(stats.cityRegion,'france');
     now+=1e6;m.visit(51.51,-.12);await settle();assert.equal(stats.cityRegion,'uk');
     assert.equal(asked.length,9);assert.equal(copies.length,9);
+    // Madrid to Barcelona and back, Athens to Santorini and back.
+    for(const [lat,lon,id] of [[40.42,-3.7,'spain'],[41.39,2.165,'barcelona'],[41.65,-.88,'spain'],[41.39,2.165,'barcelona'],
+      [37.98,23.73,'greece'],[36.417,25.432,'aegean'],[37.98,23.73,'greece'],[37.446,25.328,'aegean']]) {
+      now+=1e6;m.visit(lat,lon);await settle();assert.equal(stats.cityRegion,id);
+    }
+    // To and fro over the inner border, two kilometres either way: one exchange.
+    now+=1e6;m.visit(40.42,-3.7);await settle();
+    const before=asked.length;
+    for(let i=0;i<20;i++) { now+=1e6;m.visit(i%2?41.625:41.59,2.1);await settle(); }
+    assert.equal(asked.length,before+3);assert.equal(stats.cityRegion,'barcelona');
     m.dispose();
   }
   asked.length=copies.length=0;fail=503;

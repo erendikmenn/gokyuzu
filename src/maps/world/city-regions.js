@@ -54,6 +54,8 @@ const lime=paint([[240,239,234],[236,235,230],[238,236,226],[234,230,218],[231,2
 const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,178],[220,206,190],[212,212,208]];
 
 /* id       the folder under regions/ and the name in the statistics
+ * within   the set whose outline surrounds this one. Its own comes first in
+ *          the list and is loaded as soon as the flight enters
  * lands    rings of [lon,lat], a rough outline of the country
  * cells    [name, width, height, storeys, tints, side]: metres per
  *          repeat, colours, and the windowless wall (default stucco)
@@ -220,6 +222,7 @@ export const regions=[{
   // Before Spain, whose outline surrounds it: the city between Llobregat and
   // Besòs with its neighbours. Its roofs are flat terraces of red tile.
   id:'barcelona',
+  within:'spain',
   lands:[[[1.9,41.27],[2.06,41.24],[2.3,41.36],[2.52,41.52],[2.44,41.57],[2.1,41.61],[1.93,41.46]]],
   cells:[
     ['barcelona_eixample',8.8,7.4,2,eixample],
@@ -310,6 +313,7 @@ export const regions=[{
   // are measured, and two floors are the rule: age stays below the limit
   // from which a core lifts them.
   id:'aegean',
+  within:'greece',
   lands:[[[24.18,37.7],[24.5,37.8],[24.66,38.03],[25.3,37.8],[25.75,37.5],[26.15,37.1],[26.5,36.72],[26.5,36.45],[25.5,36.2],[24.2,36.5],[24.1,37.3]]],
   cells:[
     ['aegean_cubes',7.6,5.6,2,lime],
@@ -418,6 +422,8 @@ export function regionAt(lat,lon) {
 /** Some 15 km past the border of a country. A flight along the border does
  * not exchange the sets at every turn. */
 export function leftRegion(id,lat,lon) {
+  // The outline of Spain goes on under Barcelona: 15 km past it never come.
+  if(regions.some(e=>e.within===id&&covers(e,lat,lon)))return true;
   const r=regions.find(r=>r.id===id),x=.14/Math.cos(lat*Math.PI/180);
   return !r||[-1,0,1].every(i=>[-1,0,1].every(j=>!covers(r,lat+.14*i,lon+x*j)));
 }
