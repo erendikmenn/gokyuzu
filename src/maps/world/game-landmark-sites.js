@@ -2,7 +2,8 @@
 // half-length and optional south offset, in metres. Separate parts are local
 // [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
 // near-model approach range. sinkM lowers the finished model by that many
-// metres, for heights counted from below the ground around. See docs/map/world-landmarks.md for surveys.
+// metres, for heights counted from below the ground around. A negative value
+// raises it. skirtM is the depth of its foundations on a slope. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
@@ -94,19 +95,20 @@ export const landmarkSites = [
   { id: 'prague-town-hall', lon: 14.4206666, lat: 50.0870458, bearing: 65.1, bounds: [17,32,21], detailM: 1500 },
   { id: 'zizkov-tower', lon: 14.4511661, lat: 50.0810315, bearing: 79.05, bounds: [17,15], detailM: 2400 },
   // Vienna, Budapest, Warsaw, Copenhagen, Stockholm and Moscow.
-  { id: 'stephansdom', lon: 16.3729685, lat: 48.2085677, bearing: 124.98, bounds: [21,71], detailM: 2400,
+  { id: 'stephansdom', lon: 16.3729685, lat: 48.2085677, bearing: 124.98, bounds: [21,71], detailM: 2400, sinkM: -4, skirtM: 12,
     parts: [[-27,-20,8,19],[27,-22,8,22]] },
-  { id: 'schonbrunn', lon: 16.3122445, lat: 48.1848371, bearing: 19.95, bounds: [92,52,-14], detailM: 2200 },
-  { id: 'karlskirche', lon: 16.3718865, lat: 48.1982698, bearing: 333.08, bounds: [21,34], detailM: 1900,
+  { id: 'schonbrunn', lon: 16.3122445, lat: 48.1848371, bearing: 19.95, bounds: [92,52,-14], detailM: 2200, skirtM: 8 },
+  { id: 'karlskirche', lon: 16.3718865, lat: 48.1982698, bearing: 333.08, bounds: [21,34], detailM: 1900, skirtM: 6,
     parts: [[-27,-20.5,4,4],[27,-20.5,4,4]] },
-  { id: 'vienna-city-hall', lon: 16.3573118, lat: 48.2108406, bearing: 100.94, bounds: [80,78], detailM: 2300 },
+  { id: 'vienna-city-hall', lon: 16.3573118, lat: 48.2108406, bearing: 100.94, bounds: [80,78], detailM: 2300, skirtM: 13 },
   { id: 'riesenrad', lon: 16.3958917, lat: 48.2166468, bearing: 6.47, bounds: [9,33], detailM: 1800 },
-  { id: 'hungarian-parliament', lon: 19.0456360, lat: 47.5070930, bearing: 276.3, bounds: [134,42,0], detailM: 2700,
+  { id: 'hungarian-parliament', lon: 19.0456360, lat: 47.5070930, bearing: 276.3, bounds: [134,42,0], detailM: 2700, sinkM: 10, skirtM: 18,
     parts: [[0,60,42,18]] },
-  { id: 'buda-castle', lon: 19.0396839, lat: 47.4961901, bearing: 48.57, bounds: [160,60], detailM: 2700 },
+  { id: 'buda-castle', lon: 19.0396839, lat: 47.4961901, bearing: 48.57, bounds: [160,60], detailM: 2700, skirtM: 36 },
   { id: 'chain-bridge', lon: 19.0436548, lat: 47.4989756, bearing: 74.62, bounds: [17,110], detailM: 2300,
-    span: 375, ends: [-187.5,187.5], halfWidth: 8 },
-  { id: 'st-stephens-basilica', lon: 19.0539669, lat: 47.5008058, bearing: 261.58, bounds: [30,46], detailM: 2200 },
+    span: 375, ends: [-187.5,187.5], halfWidth: 8,
+    parts: [[0,-149,9,39],[0,149,9,39]] },
+  { id: 'st-stephens-basilica', lon: 19.0539669, lat: 47.5008058, bearing: 261.58, bounds: [30,46], detailM: 2200, skirtM: 6 },
   { id: 'matthias-church', lon: 19.0341630, lat: 47.5019626, bearing: 248.21, bounds: [21,42], detailM: 1900,
     parts: [[51,51,4,4],[-8,64.6,4,4],[-67.2,-7,3,3]] },
   { id: 'palace-of-culture', lon: 21.0061883, lat: 52.2317626, bearing: 340.32, bounds: [125,130,0], detailM: 3200 },
@@ -119,15 +121,15 @@ export const landmarkSites = [
   { id: 'stockholm-city-hall', lon: 18.0548595, lat: 59.3274655, bearing: 350.6, bounds: [68,42], detailM: 2400 },
   { id: 'stockholm-palace', lon: 18.0716805, lat: 59.3268076, bearing: 328.54, bounds: [106,82], detailM: 2200 },
   { id: 'riddarholmen-church', lon: 18.0646197, lat: 59.3246656, bearing: 346.49, bounds: [36,20], detailM: 1900 },
-  { id: 'stockholm-globe', lon: 18.0832125, lat: 59.2936091, bearing: 359.87, bounds: [68,70], detailM: 2300 },
+  { id: 'stockholm-globe', lon: 18.0832125, lat: 59.2936091, bearing: 359.87, bounds: [68,70], detailM: 2300, skirtM: 6 },
   { id: 'saint-basil', lon: 37.6230646, lat: 55.7524855, bearing: 334.41, bounds: [28,26], detailM: 1900 },
-  { id: 'kremlin-wall', lon: 37.6195571, lat: 55.7534967, bearing: 44.7, bounds: [272,16,-14], detailM: 2700,
+  { id: 'kremlin-wall', lon: 37.6195571, lat: 55.7534967, bearing: 44.7, bounds: [272,16,-14], detailM: 2700, skirtM: 10,
     parts: [[-207,6,10,4],[-89,3,8,4],[77.4,3,8,4],[-2,-32.5,5,4],[-11.7,5.2,3,3]] },
-  { id: 'kremlin-cathedrals', lon: 37.6173765, lat: 55.7506276, bearing: 341.7, bounds: [70,90], detailM: 2500 },
-  { id: 'christ-the-saviour', lon: 37.6054570, lat: 55.7445916, bearing: 33.96, bounds: [108,80], detailM: 2600,
+  { id: 'kremlin-cathedrals', lon: 37.6173765, lat: 55.7506276, bearing: 341.7, bounds: [70,90], detailM: 2500, skirtM: 12 },
+  { id: 'christ-the-saviour', lon: 37.6054570, lat: 55.7445916, bearing: 33.96, bounds: [108,80], detailM: 2600, skirtM: 8,
     parts: [[-24,86,4,5]] },
-  { id: 'bolshoi', lon: 37.6185596, lat: 55.7602459, bearing: 162.74, bounds: [38,62], detailM: 1900 },
-  { id: 'moscow-university', lon: 37.5307609, lat: 55.7029245, bearing: 45.05, bounds: [226,96], detailM: 3600,
+  { id: 'bolshoi', lon: 37.6185596, lat: 55.7602459, bearing: 162.74, bounds: [38,62], detailM: 1900, skirtM: 8 },
+  { id: 'moscow-university', lon: 37.5307609, lat: 55.7029245, bearing: 45.05, bounds: [226,96], detailM: 3600, skirtM: 8,
     parts: [[0,-112,12,16]] },
   { id: 'ostankino', lon: 37.6116556, lat: 55.8197298, bearing: 44.72, bounds: [32,32], detailM: 3200,
     parts: [[42.8,-5.8,4,4],[-15.8,53.7,4,4]] },

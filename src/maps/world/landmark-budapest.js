@@ -108,7 +108,7 @@ export function hungarianParliament(m) {
     hip(m,s*11.2,73,7.2,16.2,37,9,roof,3.4);
   }
   wing(0,43.5,17,34,29,8,'z',[]);
-  wing(0,67.6,78,15.6,29,6,'x',[0]);
+  wing(0,67,78,15.6,29,6,'x',[0]);
   block(m,0,72.6,17,15.8,-4,33,stone,{});
   ridged(m,0,72.6,16,17,33,7,'z',roof,{end:stone});
   const door=wall(0,80.5,0,1);
@@ -188,7 +188,7 @@ export function chainBridge(m) {
     const z=s*101,y=chainRoad(z);
     m.skin([[-9.6,-9,z+5.4],[9.6,-9,z+5.4],[16,-9,z],[9.6,-9,z-5.4],[-9.6,-9,z-5.4],[-16,-9,z]],[[-9.6,7,z+5.4],[9.6,7,z+5.4],[16,7,z],[9.6,7,z-5.4],[-9.6,7,z-5.4],[-16,7,z]],wet);
     for(const k of sides)box(k*6.75,7,z,6.1,27,8.6,stone);
-    box(0,24.4,z,19.6,10,8.6,stone);
+    box(0,24.4,z,7.4,7,8.6,stone);
     const n=detail?8:4;
     for(const f of sides) {
       const p=wall(0,z+f*4.3,0,f);

@@ -5,11 +5,14 @@ import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { close, facing, measure } from './world-landmark-measure.mjs';
 
+/** The model is lowered by sinkM; the heights in the tests are the building's own. */
+const sink=id=>landmarkSites.find(s=>s.id===id).sinkM??0;
+
 /** Main masses: height of the roof above each [x, z], with a tolerance. */
 export function checkRoofs(id,list) {
   for(const detail of [false,true]) {
     const m=measure(id,detail);
-    for(const [x,z,y,tolerance=.6] of list)close(m.roof(x,z)??-99,y,tolerance,id+(detail?' near':' far')+' roof at '+x+','+z);
+    for(const [x,z,y,tolerance=.6] of list)close((m.roof(x,z)??-99)+sink(id),y,tolerance,id+(detail?' near':' far')+' roof at '+x+','+z);
     m.dispose();
   }
 }
@@ -48,11 +51,12 @@ export function checkQuadriga(id,[x,y,z],[u,v],s) {
 export function checkLandmarks(tops) {
   for(const id of Object.keys(tops))for(const detail of [false,true]) {
     const m=measure(id,detail);
-    close(m.max.y,...tops[id],id+' top');
+    close(m.max.y+sink(id),...tops[id],id+' top');
+    const site=landmarkSites.find(s=>s.id===id);
     assert.ok(m.min.y<-2,id+' skirt below the ground');
+    if(site.skirtM)close(m.min.y,-site.skirtM-sink(id),.1,id+' foundations');
     facing(m,id);
     m.dispose();
-    const site=landmarkSites.find(s=>s.id===id);
     const [day,night]=[0,1].map(n=>landmarkGeometry({...site,bearing:0},n,detail));
     const triangles=day.index.count/3,c=night.attributes.color,d=day.attributes.color;
     assert.ok(triangles<(detail?12000:2400),id+(detail?' near ':' far ')+triangles+' triangles');

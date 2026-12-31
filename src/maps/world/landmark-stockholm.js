@@ -23,8 +23,8 @@ export function stockholmCityHall(m) {
   for(const [p,w] of walls(-39.8,-.9,31,49.6)){const n=detail?Math.round(w/2.6):4;for(let i=0;i<n;i++)panel(m,p,(i+.5)*(w-2)/n-(w-2)/2,26.4,(w-2)/n*.62,2.8,.1,pane(m,p,i,26));}
   ridged(m,-39.8,-.9,50.4,32,30.4,4,'z',roof,{a:12,b:12});
   // Four wings around the inner court.
-  wing(18.4,-30.8,87,13.4,25,6.6,'x',[0,2]);
-  wing(52.8,-7.6,18,60,25,6.6,'z',[1,3]);
+  wing(18.3,-30.8,86.6,13.4,25,6.6,'x',[0,2]);
+  wing(52.8,-7.6,18,59.6,25,6.6,'z',[1,3]);
   wing(-14.4,-1,19.4,50,26,6.4,'z',[1]);
   wing(11,25.6,83,17.6,25,6.8,'x',[2]);
   // South front: arcade on the water and the tall windows of the gallery.
@@ -116,7 +116,7 @@ export function stockholmPalace(m) {
   }
   // Ramps and terrace of the lions.
   box(0,-16,-68.4,96,16,16.4,granite);
-  box(0,-.2,-76.2,96.6,1.2,.8,edge);
+  box(0,-.2,-76.3,96.6,1.2,.8,edge);
   for(const s of sides){box(s*77,-16,-66.4,38,11.6,13.6,granite);box(s*51,-16,-68.8,14,20,18,granite,13,17);if(detail)figure(m,s*43,.9,-75,3,0x6d7a70);}
   // Clock on the court side and the flag mast on the north wing.
   const c=wall(0,-43.1,0,1);

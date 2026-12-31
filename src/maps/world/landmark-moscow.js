@@ -57,12 +57,12 @@ export function saintBasil(m) {
   prism(m,[[-19.8,-11],[-12,-16.2],[12.6,-16.2],[18.8,-11],[18.8,11.6],[12.8,16.8],[-12,16.8],[-19.8,11.6]].reverse(),-4,6.4,brick);
   box(0,6.4,.2,33,5,27,brick);
   hip(m,0,.2,34.6,28.6,11.4,1.8,tile,2.2);
-  for(const [p,w] of walls(0,.3,38,32.6)) {
+  for(const [p] of walls(-.5,.3,38.6,33)) {
     const n=detail?7:3;
     for(let i=0;i<n;i++) {
       const u=(i-(n-1)/2)*24/n;
-      if(detail){m.arch(...p(u,.2,Math.abs(w-32.6)<1?.8:-.1),angle(p),2.3,4.2,dark,white);}
-      else panel(m,p,u,.4,3.6,4,.9,dark);
+      if(detail){m.arch(...p(u,.2,.15),angle(p),2.3,4.2,dark,white);}
+      else panel(m,p,u,.4,3.6,4,.15,dark);
     }
   }
   if(detail)for(const [p,w] of walls(0,.2,33,27)){for(let i=0;i<9;i++)panel(m,p,(i-4)*w/9.4,7.4,w/16,2.6,.1,i%2?white:dark);panel(m,p,0,10.4,w,.7,.2,white);}
@@ -132,7 +132,7 @@ export function christSaviour(m) {
   // Raised terrace, corners from the survey.
   prism(m,[[-81,-42],[-81,42.4],[-66.4,60],[-52,79],[13,79],[62,78],[108,42.7],[108,25],[108,-29],[108,-43],[80,-43],[67.6,-80],[24,-80],[-23,-80],[-60.6,-80],[-67,-42]],-6,4,granite);
   // Arms with three arches each, smaller square corners.
-  const body=(x,z,w,d,h)=>{box(x,3,z,w,h-3,d,stone);box(x,h-1.4,z,w+1.2,1.4,d+1.2,edge);if(detail)box(x,14.6,z,w+.7,.7,d+.7,edge);box(x,3,z,w+1.4,2.6,d+1.4,granite);};
+  const body=(x,z,w,d,h)=>{box(x,3,z,w,h-3.4,d,stone);box(x,h-1.4,z,w+1.2,1.4,d+1.2,edge);if(detail)box(x,14.6,z,w+.7,.7,d+.7,edge);box(x,3,z,w+1.4,2.6,d+1.4,granite);};
   body(0,0,75.6,34,42);body(0,0,34,75.6,42);body(0,0,56,56,40);
   for(const s of sides)for(const k of sides) {
     const p=k>0?wall(0,s*37.8,0,s):wall(s*37.8,0,s,0);
@@ -150,7 +150,7 @@ export function christSaviour(m) {
       }
     }
     if(detail)for(const u of [-17,-5.8,5.8,17]){const q=p(u,0,.4);m.tower(q[0],5.4,q[2],.9,35,.85,edge,8);}
-    if(detail)for(let i=0;i<4;i++){const o=2+i*1.4;const a=p(0,0,o);k>0?box(a[0],3,a[2],34-i*2,3.4-i*.8,1.4,edge):box(a[0],3,a[2],1.4,3.4-i*.8,34-i*2,edge);}
+    if(detail)for(let i=0;i<3;i++){const o=2+i*1.4;const a=p(0,0,o);k>0?box(a[0],3,a[2],34-i*2,3.4-i*.8,1.4,edge):box(a[0],3,a[2],1.4,3.4-i*.8,34-i*2,edge);}
     for(const u of [-1,1]) {
       const c=k>0?wall(u*23,s*28,0,s):wall(s*28,u*23,s,0);
       if(detail){m.arch(...c(0,20,.15),angle(c),2.6,11,pane(m,c,u,20),edge);m.arch(...c(0,7,.15),angle(c),2.6,6,pane(m,c,u,7),edge);}
@@ -267,7 +267,7 @@ export function moscowUniversity(m) {
   // Side wings, each a spine with a cross block and two clock towers.
   for(const s of sides) {
     slab(s*59,0,54,16,-4,56,[0,2]);
-    slab(s*94,-2.6,16,117,-4,56,[1,3],6);
+    slab(s*94,-2.6,16,116.6,-4,56,[1,3],6);
     slab(s*109,-1.6,18,28,-4,60,[0,1,2]);
     slab(s*59,0,54,12,56,62,[0,2]);
     for(const k of sides) {

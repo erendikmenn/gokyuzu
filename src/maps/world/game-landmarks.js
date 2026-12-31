@@ -61,7 +61,9 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
 // The relief can stand above the surveyed ground. sink lowers the finished
 // model by that error, so that its rooftops keep their true elevation.
-function masonry(bearing, night, detail, limit, light, sink=0) {
+// skirt lengthens the foundations, everything drawn at -4 m or lower, down
+// to that depth where the relief falls away from the centre of the site.
+function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
   // At most three distinct vertices per triangle. Preallocate for just
   // one build, then copy only the used prefixes into the mesh. Retain full
   // precision until the terrain bindings and positions have been baked.
@@ -115,7 +117,7 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
       const p=j===0?a:j===1?b:j===2?c:d;
       const px=p[0],py=p[1],pz=p[2];
       vertices[cursor]=cs*px-sn*pz;
-      vertices[cursor+1]=py-sink;
+      vertices[cursor+1]=(py<=-4 ? Math.min(py,-skirt) : py)-sink;
       vertices[cursor+2]=sn*px+cs*pz;
       const light=wash&&!lit ? strength(code,px,py,pz)*(.79+.21*sun) : 0;
       if(light>0) {
@@ -813,7 +815,7 @@ const build = {
 export function landmarkGeometry(site, nightK=0, detail=true, light) {
   const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
   const limit=site.detailM&&!detail?2400:12000;
-  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null,site.sinkM);
+  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null,site.sinkM,site.skirtM);
   build[site.id](model,site);
   return model.finish();
 }

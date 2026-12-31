@@ -36,7 +36,7 @@ export function christiansborg(m) {
     hip(m,s*31,46,11.8,19.8,22,4,copper,4);
   }
   // Middle of the front below the tower.
-  block(m,0,-61,30,5,-4,29,stone,{...o,only:[2]});
+  block(m,0,-61.2,30,4.6,-4,29,stone,{...o,only:[2]});
   box(0,29,-60.4,30.8,1.2,6,edge);
   const p=wall(0,-63.5,0,-1);
   if(detail) {

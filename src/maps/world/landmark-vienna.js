@@ -267,7 +267,7 @@ export function viennaCityHall(m) {
     ridged(m,x,z,a==='x'?w+.6:d+.6,(a==='x'?d:w)+.6,h,37.4-h,a,roof,{end:stone});
   };
   const low={rows:[[2,4],[9,5],[17,3.6],[23,3]],bay:6,trim:undefined};
-  wing(0,55,154,14.6,29,[0],'x',low);
+  wing(0,54.6,154,14.6,29,[0],'x',low);
   for(const s of sides) {
     wing(s*70.2,0,14.2,96,29,[s>0?1:3],'z',low);
     wing(s*26,8,10,78,28,[],'z',low);
@@ -285,7 +285,7 @@ export function viennaCityHall(m) {
     }
     block(m,s*71.6,-.8,13.4,30,-4,33,stone,{...gothic,only:[s>0?1:3],bay:4.4});
     ridged(m,s*71.6,-.8,30.6,14,33,9,'z',roof,{end:stone});
-    for(const z of [-13,11.4]){block(m,s*71.8,z,14,7,-4,38,stone,{rows:[[9,6.6],[19,4.4],[27,6]],bay:3.4,shape:'pointed',trim:edge,only:[s>0?1:3]});hip(m,s*71.8,z,14.4,7.4,38,10,roof,3.5);}
+    for(const z of [-13,11.4]){block(m,s*72.1,z,14,7,-4,38,stone,{rows:[[9,6.6],[19,4.4],[27,6]],bay:3.4,shape:'pointed',trim:edge,only:[s>0?1:3]});hip(m,s*72.1,z,14.4,7.4,38,10,roof,3.5);}
     block(m,s*18.4,61,9,8.6,-4,37,stone,{rows:[[9,6.6],[19,4.4],[27,6]],bay:4,shape:'pointed',trim:edge,only:[0,1,3]});
     hip(m,s*18.4,61,9.4,9,37,10,roof,3.4);
   }
