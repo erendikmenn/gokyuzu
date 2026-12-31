@@ -228,8 +228,9 @@ vec4 worldPhoto() {
 #endif
     // Inland a picture with 200 m to 1 km between two pixels carries the
     // water of a lake up the slopes around it. The survey knows the shore
-    // better. A finer picture keeps the last word: it shows water which the
-    // survey lacks. So does any picture at sea level, like the wheel contact.
+    // better. A finer picture with a land mask keeps the last word: it shows
+    // water which the survey lacks. So does any picture at sea level, like
+    // the wheel contact.
     float strength=coverage*(shore>0. ? 1.-explicitCoast : (1.-closeCoast)*smoothstep(.5,4.,abs(vSfWorld.y)));
     if(strength>.001 && image.a<.995 && land>.003) {
       float filled=(1.-image.a)*land*strength;

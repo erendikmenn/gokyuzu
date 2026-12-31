@@ -65,6 +65,16 @@ overrides. It only replaces classified high ice and its bare margins.
 Rock is a subset of these counts. Check lake shores, low coastal ice,
 mixed-resolution joins and opposite flight headings before release.
 
+## Water of lakes
+
+In a vector cell without sea, the overview and the pages of one degree
+(200 m to 1 km between two pixels) cannot put water on dry land of the
+survey, except at sea level. Pages of 4, 20 and 50 per degree with a land
+mask can: they show water which the survey lacks. Known limits: a lake that
+is missing in the survey and has a coarse picture only is drawn as land,
+beyond the vector window (3 to 4 km) the coarse picture decides, and where
+the lake's outline reaches onto the 90 m relief its water climbs with it.
+
 ## Data credits
 
 - Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Resampled snow, ice and bare ground classes.
