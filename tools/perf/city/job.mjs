@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // One measurement of a city branch, the same on the Mac mini and on Windows (there win/agent.mjs starts it):
 //   node job.mjs <job.json>
-// job: { name, kind: survey | stutter | soak | crossings | scenarios | pilot, versions: { A: 'main', B: '<branch>' }, cities: [ { id, from, lat, lon, hdg } ],
+// job: { name, kind: survey | stutter | soak | crossings | scenarios | pilot | pair, versions: { A: 'main', B: '<branch>' }, cities: [ { id, from, lat, lon, hdg } ],
 //        quality, card: 'low' | 'high' | '', reps, minutes, seed, only, pin, stages: { A: 'stage', B: '<other data>' } }
 //        stages (folders of <base>, survey): the same code twice with different World data; a city's own `poses` replace the usual four
+//        pair: a whole flight from the first city's `from` to its `dest` (ICAO), gate to gate, job.rate × in the cruise; job.pick: runway picked on the map
 // versions are folders of <base>/surum (version.sh). Results: <base>/sonuc/<B>/<name>/ with log.txt, the tool's own files and job.json (exit code, missing
 // files, who else used the machine). Survey measures A and B in turn (A B B A …), everything else B alone.
 import { spawn, execFileSync } from 'node:child_process';
@@ -50,15 +51,16 @@ const T = {
   soak: () => ['tools/perf/soak.mjs', '--map', 'world', '--from', city.from, '--city', at(city), '--preset', job.quality, '--route', 'orbit', '--minutes', String(job.minutes || 10), '--base', URLS.B, '--tag', 'soak'],
   crossings: () => ['tools/perf/world-crossings.mjs', '--city', job.cities.map(at).join(';'), '--profiles', WIN ? (job.card === 'high' ? 'high' : 'low') : 'high'],
   scenarios: () => ['tools/qa/scenarios.mjs', '--from', city.from, '--city', at(city), '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'scenarios.jsonl'), ...(job.only ? ['--only', job.only] : [])],
+  pair: () => ['tools/qa/world-pair.mjs', city.from, city.dest, URLS.B],
   pilot: () => ['tools/qa/random-pilot.mjs', '--map', 'world', '--extra', `&live=0&from=${city.from}`, '--seed', String(job.seed || 1), '--minutes', String(job.minutes || 15), '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'pilot')],
 };
-const timed = ['survey', 'stutter', 'soak', 'crossings'].includes(job.kind), tries = !WIN && timed ? 3 : 1, meta = { job, started: new Date().toISOString(), versions: Object.fromEntries(Object.keys(V).map((k) => [k, JSON.parse(fs.readFileSync(path.join(root(k), '.world', 'version.json'), 'utf8'))])), stages: job.stages, runs: [] };
+const timed = ['survey', 'stutter', 'soak', 'crossings', 'pair'].includes(job.kind), tries = !WIN && timed ? 3 : 1, meta = { job, started: new Date().toISOString(), versions: Object.fromEntries(Object.keys(V).map((k) => [k, JSON.parse(fs.readFileSync(path.join(root(k), '.world', 'version.json'), 'utf8'))])), stages: job.stages, runs: [] };
 const servers = Object.entries(URLS).filter(([k]) => V[k] && (k === 'B' || job.kind === 'survey')).map(([k, u]) => { const s = worldServer(root(k), job.stages?.[k] ? path.join(base, job.stages[k]) : undefined); s.listen(+new URL(u).port, '127.0.0.1'); s.key = k; return s; });
 let code = 1;
 for (let i = 0; i < tries; i++) {
   if (!job.anyway) await quiet(); const t0 = Date.now(), args = T[job.kind](); if (i && job.kind === 'survey') args.push('--again');
   say(`${job.name} (${job.kind}), try ${i + 1}`); const fd = fs.openSync(logFile, 'a');
-  const c = spawn(process.execPath, args, { cwd: root('B'), stdio: ['ignore', fd, fd], windowsHide: true, env: { ...process.env, PERF_BASE: URLS.B, PERF_OUT: out, STAGE_DIR: '.cache/world-stage', ...(job.card ? { PERF_CARD: job.card } : {}) } });
+  const c = spawn(process.execPath, args, { cwd: root('B'), stdio: ['ignore', fd, fd], windowsHide: true, env: { ...process.env, PERF_BASE: URLS.B, PERF_OUT: out, STAGE_DIR: '.cache/world-stage', ...(job.kind === 'pair' ? { QA_OUT: out, QA_NOSHOTS: 'few', QA_RATE: String(job.rate || 16), QA_AIRCRAFT: job.aircraft || 'a350', QA_QUALITY: job.quality, QA_PICK: job.pick ? '1' : '' } : {}), ...(job.card ? { PERF_CARD: job.card } : {}) } });
   const seen = []; let left = false; const end = new Promise((r) => c.on('close', (x) => { left = true; r(x); })); (async () => { while (!left) { await sleep(3000); if (!left && !WIN) seen.push(others(c.pid)); } })();
   code = await end; fs.closeSync(fd); const cpu = seen.map((s) => s.cpu).sort((a, b) => a - b), med = cpu[cpu.length >> 1] || 0, p90 = cpu[Math.floor(cpu.length * 0.9)] || 0, busy = seen.filter((s) => s.busy.length).length / Math.max(1, seen.length);
   const disturbed = timed && (med > 200 || p90 > 400 || busy > 0.05); meta.runs.push({ secs: Math.round((Date.now() - t0) / 1000), code, othersCpu: Math.round(med), othersP90: Math.round(p90), busyShare: +busy.toFixed(2), disturbed });

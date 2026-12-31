@@ -2,7 +2,7 @@
 // blocks.mjs <archive dir> <cities.json> [--km 60] [--list <file>] [--have <dir>]: which blocks of the World archive (map.json + map/<hash>.bin) the tests of
 // these cities read: everything map.json names itself, and what the survey and planet directories name within --km of the city and of its start (vectors, fine
 // photos), and further out for the coarse layers. Prints the coverage; --list writes "map/<hash>.bin" lines for tar -T; --have: what a machine already holds.
-// Reads the archive only.
+// A city with `to: [lat, lon]` is a flight from its start: the great circle, a point every 25 km. Reads the archive only.
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSurveys } from '../../../src/maps/world/survey-index.js';
@@ -17,8 +17,12 @@ function* cells(lat, lon, r, n, row, step) {   // the cells of a grid within r k
   const dy = r / 111.2, dx = dy / Math.cos(lat * Math.PI / 180), x0 = Math.floor((lon - dx + 180) / 360 * n), x1 = Math.floor((lon + dx + 180) / 360 * n);
   for (let y = Math.floor(row(lat + dy)); y <= Math.floor(row(lat - dy)); y++) for (let x = x0; x <= x1; x++) yield [wrap(x, n), y];
 }
+function circle([a, b], [c, d]) {   // points on the great circle, both ends included
+  const v = (la, lo) => { la *= Math.PI / 180; lo *= Math.PI / 180; return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)]; }, p = v(a, b), q = v(c, d), w = Math.acos(p[0] * q[0] + p[1] * q[1] + p[2] * q[2]), n = Math.ceil(w * 6371 / 25);
+  return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, m = p.map((x, k) => (Math.sin((1 - t) * w) * x + Math.sin(t * w) * q[k]) / Math.sin(w)); return [Math.asin(m[2]) * 180 / Math.PI, Math.atan2(m[1], m[0]) * 180 / Math.PI]; });
+}
 const merc = (n) => (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n, flat = (n) => (lat) => (90 - lat) * n;
-for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) for (const [lat, lon] of [[c.lat, c.lon], ...(c.start ? [c.start] : [])]) {
+for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) for (const [lat, lon] of [[c.lat, c.lon], ...(c.start ? [c.start] : []), ...(c.to ? circle(c.start, c.to) : [])]) {
   const key = async (kind, id) => { const own = index[id], s = own ? null : surveys.range(id); if (s) used.add(s[0]); note(c.id, kind, !!(own || s)); return own || s; };
   for (const [x, y] of cells(lat, lon, km, 16384, merc(16384))) { const id = `osm/${x}-${y}`; if (index[id]) { note(c.id, 'vector', true); continue; } const s = surveys.range(id); if (s) { used.add(s[0]); note(c.id, 'vector', true); continue; } note(c.id, 'vector', !!(await planet.bytes(id))); }
   for (const [n, r] of [[50, km], [20, km], [4, 200], [1, 400]]) for (const [x, y] of cells(lat, lon, r, 360 * n, flat(n))) await key(`photo${n}`, `s2/${n}/${x}/${y}.webp`);

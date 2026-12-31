@@ -12,6 +12,9 @@
 // QA_SERVICE_KEYS=1 requires visible F7 job prompts and F9 request/readback controls.
 // QA_HANDOVER=1 interrupts a rolling automatic taxi and requests a fresh clearance after braking.
 // QA_STATIONS=1 checks named pilot recordings against the local banks for this build.
+// QA_NOSHOTS=few keeps five stills of the whole flight (each costs a few frames; correlateFrames knows when).
+// QA_PICK=1 picks the other end of the arrival runway on the big map 500 km out, then the first one again, and measures the frames around it.
+// Windows: the installed Chrome with a window at 1920×1080 on the card of PERF_CARD, once nobody is at the computer.
 // On short, low routes that cannot cruise at 16x use QA_RATE=1.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -26,6 +29,7 @@ import { trackPairRequests } from './pair-requests.mjs';
 import { radioTiming } from './radio-timing.mjs';
 import { newAudioProbePage } from './silent-page.mjs';
 import { acknowledgeDeparture } from '../../tests/ground-atc-browser.mjs';
+import { free } from '../perf/win/free.mjs';
 
 const [from = 'LTFM', to = 'LTFJ', base = 'http://localhost:5173/'] = process.argv.slice(2);
 const { QA_REV, QA_STREAM, QA_OUT, QA_TTS, QA_MIX, QA_NOSHOTS, QA_RATE = '16' } = process.env;
@@ -44,8 +48,14 @@ if (!QA_STREAM) mkdirSync(dir, { recursive: true });
 const report = { from, to, aircraft, rate, platform: process.platform, captures: [], screenshots: [], errors: [], responses: {}, steps: [] };
 const emit = (key, data) => console.log(key, JSON.stringify(data));
 const args = ['--mute-audio', '--disable-background-networking'];
-const browser = await chromium.launch({ headless: true, channel: 'chrome', args });
-const page = await newAudioProbePage(browser, { viewport: { width: 1440, height: 900 } });
+const windows = process.platform === 'win32', card = process.env.PERF_CARD;
+if (windows) {
+  args.push('--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required');
+  if (card) args.push(card === 'high' ? '--force_high_performance_gpu' : '--force_low_power_gpu');
+  await free();
+}
+const browser = await chromium.launch({ headless: !windows, channel: 'chrome', args });
+const page = await newAudioProbePage(browser, { viewport: windows ? { width: 1920, height: 1080 } : { width: 1440, height: 900 } });
 page.setDefaultTimeout(36000);
 const key = name => page.keyboard.press(name);
 const pause = ms => page.waitForTimeout(ms);
@@ -63,7 +73,7 @@ const press = async (op = 'next') => {
 };
 
 async function shot(label) {
-  if (QA_NOSHOTS === '1') return;
+  if (QA_NOSHOTS === '1' || (QA_NOSHOTS === 'few' && !/^(gate|airborne|speed1|approach|touchdown|parked|failure|pick)/.test(label))) return;
   const { wall: start, pose: before } = await page.evaluate(capturePose);
   const data = await page.screenshot({ type: 'jpeg', quality: 92, timeout: 12000 });
   const { wall: end, pose: after } = await page.evaluate(capturePose);
@@ -84,7 +94,7 @@ async function gpu() {
 
 async function openFlight() {
   const url = new URL(base);
-  for (const [k,v] of Object.entries({ telemetry: '0', probe: '1', quality: 'high' })) url.searchParams.set(k, v);
+  for (const [k,v] of Object.entries({ telemetry: '0', probe: '1', quality: process.env.QA_QUALITY || 'high' })) url.searchParams.set(k, v);
   await page.addInitScript(measure => {
     localStorage.setItem('gokyuzu.settings', JSON.stringify({ tutorial: false, assist: true, assistChosen: true }));
     const speak = window.SpeechSynthesis?.prototype?.speak;
@@ -106,6 +116,10 @@ async function openFlight() {
     };
   }, QA_TTS === 'local');
   await page.addInitScript(observeBuffers, QA_MIX === '1');
+  await page.addInitScript(() => {   // from the first script on: the route is planned while the game still loads
+    window.__tasks = [];
+    try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (window.__tasks.length < 3000) window.__tasks.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch { /* none here */ }
+  });
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   const cards = page.locator('.gkm-card');
   await cards.first().waitFor();
@@ -169,6 +183,7 @@ function monitor() {
   const seenAudio = new WeakSet();
   let airborne, previousLine;
   const clock = () => ({ wall: performance.now(), context: s.audio?.context?.currentTime });
+  let whole = 0; rec.parts = {};
   rec.transitions = [];
   rec.longFrames = [];
   rec.longFrameSupported = !!window.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame');
@@ -191,6 +206,10 @@ function monitor() {
     const phase = a?.phase || (f.onGround ? 'runway' : c.clock.rate > 1 ? 'fast' : ap.on ? 'navigation' : 'manual');
     if (dt > 0 && !s.paused && !s.navMap?.isOpen) {
       (rec.frames[phase] ??= []).push(dt);
+      // the managed flight at 1×: before or after the middle of the way
+      whole ||= !f.onGround && s.navRoute.remaining();
+      const part = phase === 'navigation' ? (s.navRoute.remaining() > whole / 2 ? 'climb' : 'descent') : phase === 'manual' || phase === 'runway' ? (s.navRoute.remaining() > whole / 2 || !whole ? 'takeoff' : 'landing') : null;
+      if (part) (rec.parts[part] ??= []).push(dt);
       if (dt >= 100) add(rec.stalls, { ...context, phase, t, start: round(now - dt), end: round(now), dt: round(dt), region: terrain.stats.region, rate: c.clock.rate });
     }
     if (phase === 'taxiOut' || phase === 'taxiIn') rec.peakTaxiKt = Math.max(rec.peakTaxiKt, f.groundSpeed * 1.94384);
@@ -454,7 +473,35 @@ async function verifySpeedLock(f) {
   }
 }
 
+// The big map is open and the clock runs at 1×. Every frame counts here, also the ones of the map.
+async function pickRunway() {
+  const rows = report.picks = [];
+  await key('p'); await pause(340);
+  const normal = page.getByRole('button', { name: '1×', exact: true });
+  if (await normal.count() && await normal.isEnabled()) await normal.click();
+  await key('p'); await pause(4000);
+  await page.evaluate(() => { let last = performance.now(); const g = window.__gaps = []; const tick = t => { if (window.__gaps !== g) return; g.push([Math.round(t), +(t - last).toFixed(1)]); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  await pause(5000); await key('j'); await pause(6000);
+  const first = await page.evaluate(() => { const r = window.__game.navRoute.approach?.rw; return r && { ident: r.ident, x: r.x, z: r.z, dx: r.dx, dz: r.dz, length: r.length }; });
+  assert.ok(first, 'No arrival runway before the choice');
+  for (const other of [true, false]) {
+    const at = await page.evaluate(([r, far]) => { const m = window.__game.navMap, x = r.x + (far ? r.dx * r.length : 0), z = r.z + (far ? r.dz * r.length : 0); m.lookAt(x, z, .12); return [x, z]; }, [first, other]);
+    await pause(3500);
+    const p = await page.evaluate(([x, z]) => window.__game.navMap.project(x, z), at);
+    const click = await page.evaluate(() => performance.now()); await page.mouse.click(p.x, p.y); await pause(900);
+    const land = page.getByRole('button', { name: /Bu piste yaklaş/ });
+    if (!await land.count()) { rows.push({ other, refused: true }); continue; }
+    const start = await page.evaluate(() => performance.now()); await land.first().click(); await pause(4000); await shot('pick' + rows.length);
+    rows.push(await page.evaluate(([other, click, start]) => { const s = window.__game, g = window.__gaps, worst = (a, b) => Math.max(0, ...g.filter(([t]) => t >= a && t < b).map(([, d]) => d));
+      return { other, now: s.navRoute.approach?.rw?.ident, openWorst: worst(click, start), pickWorst: worst(start, start + 4000), tasks: window.__tasks.filter(([t]) => t >= start - 50 && t < start + 4000), ap: s.view.autopilot.on, remaining: Math.round(s.navRoute.remaining()) }; }, [other, click, start]));
+  }
+  await key('j'); await pause(3000);
+  report.pickFrames = await page.evaluate(() => { const g = window.__gaps; window.__gaps = null; const a = g.map(([, d]) => d).sort((x, y) => x - y); return { frames: a.length, p50: a[a.length >> 1], p99: a[Math.floor(a.length * .99)], max: a.at(-1), over50: a.filter(d => d > 50).length, first: first5(g) }; function first5(l) { const b = l.slice(0, 280).map(([, d]) => d).sort((x, y) => x - y); return { p50: b[b.length >> 1], max: b.at(-1) }; } });
+  emit('picks', { rows, frames: report.pickFrames, first: first.ident });
+}
+
 async function navigate() {
+  let picked = process.env.QA_PICK !== '1';
   if (guards) report.speedGuards = {};
   const deadline = Date.now() + 2 * 3600 * 1000;
   let attempts = 0, retry = 0, lastMode, next = 0, final = false;
@@ -474,6 +521,7 @@ async function navigate() {
     if (f.ground) { await shot('touchdown'); return; }
     assert.ok(f.ap, 'Autopilot disconnected in flight');
     if (guards) await verifySpeedLock(f);
+    if (!picked && f.remaining < 500000) { picked = true; await pickRunway(); attempts = Math.min(attempts, 3); retry = 0; continue; }
     const label = routeShot(f.remaining);
     if (label) await shot(label);
     if (attempts < 5 && Date.now() > retry && rate > 1 && f.rate === 1 && !f.level) {
@@ -538,11 +586,11 @@ async function arrive() {
 function collect() {
   const m = window.__pair;
   if (!m) return null;
-  const performance = {};
-  for (const [name, times] of Object.entries(m.frames)) {
+  const performance = {}, parts = {};
+  for (const [name, times, out] of [...Object.entries(m.frames).map(e => [...e, performance]), ...Object.entries(m.parts).map(e => [...e, parts])]) {
     const a = [...times].sort((a,b) => a - b);
     const percentile = p => +a[Math.floor((a.length - 1) * p)].toFixed(2);
-    performance[name] = { frames: a.length, p50: percentile(.5), p95: percentile(.95), p99: percentile(.99),
+    out[name] = { mean: +(a.reduce((x,y) => x + y, 0) / a.length).toFixed(2), frames: a.length, p50: percentile(.5), p95: percentile(.95), p99: percentile(.99),
       max: percentile(1), over50: a.filter(t => t >= 50).length, over100: a.filter(t => t >= 100).length };
   }
   const voices = window.speechSynthesis?.getVoices().filter(v => v.localService && /^en\b/i.test(v.lang)).length;
@@ -555,7 +603,7 @@ function collect() {
     });
     return { ...a, clip };
   });
-  return { ...m, endResets: window.__game.view.resets, frames: performance, calls: window.__calls, voices, clips, audio, hud: document.body.innerText.slice(-800) };
+  return { ...m, parts, tasks: window.__tasks, endResets: window.__game.view.resets, frames: performance, calls: window.__calls, voices, clips, audio, hud: document.body.innerText.slice(-800) };
 }
 
 const issues = new Set();
