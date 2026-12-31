@@ -15,7 +15,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     dock: 0, carts: 0, tanker: 0, tug: 0, moved: 0, bags: 0, count: 0,
     path:null, alternate:null, towAngle:0, towSpeed:0, fuelTarget: 0, act, control, cancel,
   };
-  let elapsed = 0, zfw, fuel, stopped = false, towOpen, clearTime;
+  let elapsed = 0, zfw, fuel, stopped = false, towOpen, clearTime, pedal;
   const enter = (phase) => {
     if(phase!=='taxi')t.manualGuide=null;
     t.phase = phase; elapsed = t.progress = 0;
@@ -138,6 +138,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     if (action==='planIn' && t.phase==='taxi' && planInbound && f.groundSpeed<=5.5 &&
         f.throttle<.05 && !f.reverserCmd && !atStand()) {
       enter('brakeIn');
+      pedal=-1;
       return;
     }
     if (action==='manual' && (t.phase==='brakeIn' || t.lane?.inbound)) return releaseArrival('',true);
@@ -291,7 +292,10 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         releaseArrival('Dur ve tekrar dene.');
         return input;
       }
-      if (f.groundSpeed>=.09 || f.throttle>=.05) return {...idle,brake:1};
+      if (f.groundSpeed>=.09 || f.throttle>=.05) { pedal=elapsed; return {...idle,brake:1}; }
+      // Letting go of the pedals releases a parking brake that was already
+      // on, set by the landing assist at walking pace. Look only after that.
+      if (elapsed-pedal<.3) return {...idle};
       if (!f.parkingBrake) {
         if(cmd('brake',1)===false)releaseArrival('Park freni uygulanamadı.');
         return {...idle};
