@@ -47,7 +47,8 @@ export function clearance(points, start, top, { near, up = () => UP, skip = 0, d
 
 /**
  * Raise a way down until it clears the ground, `points` from high to low and then `fix` with its fixed height.
- * → what is left over (m): ground the first climb cannot clear, or height that cannot be lost before the fix.
+ * → { over, ground }: what is left over (m), ground the first climb cannot clear or height that cannot be lost before the
+ *   fix, and the first of the two alone.
  */
 export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false, down = DOWN, round = 30.48 } = {}) {
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), start.low ? s : Infinity);
@@ -74,5 +75,5 @@ export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false,
     h = p.alt >= h ? Math.min(p.alt, h + (up?.(s) ?? UP) * length) : p.alt;
     a = p;
   }
-  return Math.max(state.over, high * 1.5);
+  return { over: Math.max(state.over, high * 1.5), ground: state.over };
 }

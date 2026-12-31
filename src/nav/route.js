@@ -328,7 +328,7 @@ export class Route {
       if (!established) {
         const fix = buildApproach(rw, A.category, { x: rw.x - 30000 * rw.dx, z: rw.z - 30000 * rw.dz, track: rw.course }, this.env)[0];
         const points = arrivalVectors({ ...from, ...f }, rw, fix, this.env);
-        A.over = points.over || 0;
+        A.over = points.over || 0; A.ground = points.ground || 0;   // m missing over the terrain (arrival.js)
         // The arrival samples round to 100 ft and include level legs
         // before descent. A dispatched cruise may lie between steps.
         // Keep its actual altitude and speed across these first samples,

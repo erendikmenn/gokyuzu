@@ -155,12 +155,13 @@ function circles(b, radius, laps) {
   return points;
 }
 
-/** `points` where they clear the ground, else the best of the other ways. `points.over`: clearance (m) that is still missing. */
+/** `points` where they clear the ground, else the best of the other ways. `points.over`: clearance (m) that is still missing or height too much, `points.ground`: the clearance alone. */
 function clearArrival(points, ways, way, top) {
   const { from, rw, fix, low } = way;
   const start = { x: from.x, z: from.z, alt: from.altitude, low }, skip = low ? 4500 : 0, up = low ? climbOut(from.altitude) : undefined;
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), low ? s : Infinity);
   points.over = clearance([...points, fix], start, top, { near, skip, up }).over;
+  points.ground = points.over;
   if (points.over <= 0) return points;
   let best = points, least = Infinity;
   const tryWay = (pts, slow, cost, w, tried) => {
@@ -172,9 +173,9 @@ function clearArrival(points, ways, way, top) {
       fine[i].alt = Math.min(Math.max(from.cruise || 0, from.altitude), next.alt + distance(fine[i], next) * SLOPE);
       fine[i].alt = Math.round(fine[i].alt / STEP) * STEP; fine[i].spd = next.spd;
     }
-    const over = raise(fine, start, fix, top, rw, { skip, up });
+    const { over, ground } = raise(fine, start, fix, top, rw, { skip, up });
     tried?.push({ w, over });
-    if (cost + over * 1000 < least) { least = cost + over * 1000; best = fine; best.over = over; }
+    if (cost + over * 1000 < least) { least = cost + over * 1000; best = fine; best.over = over; best.ground = ground; }
     return over <= 0;
   };
   ways.sort((p, q) => p.score - q.score);

@@ -44,14 +44,16 @@ function candidates(runways,category,id) {
   return landingEnds(runways,min).filter(e=>e.airport===target.icao&&usable.has(e.ident));
 }
 
-const LACK=120;   // m missing of the 300 m asked for: the player is told
+// The player is told: m missing of the 300 m asked for, and height (m, by 1.5) left at the final that the autopilot no
+// longer loses with its brakes and its longer way.
+const LACK=120, HIGH=1500;
 export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
   if(!candidates(runways,aircraft.category,aircraft.id).length)
     warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
-  const {departure=0,arrival=0}=runways.relief?.plan||{};
-  if(arrival>LACK)warnings.push('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
+  const {departure=0,arrival=0,high=0}=runways.relief?.plan||{};
+  if(arrival>LACK||high>HIGH)warnings.push('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
   if(departure>LACK)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
   if(estimate?.rangeWarning) {
@@ -97,8 +99,10 @@ function wayDown(from,end,{category,gate,rise,heli,top}) {
   for(let d=gate-step;d>near+step*.8;d-=step)
     way.push({...back(d),alt:Math.min(alt,first.alt+(d-near)*slope),departure:'ALÇAL',hiddenFix:true});
   way.over=0;
-  if(top)way.over=Math.max(raise(way,from,first,top,end,{dive:true,down:slope*1.2,up:()=>heli?.075:.11}),
-    finalLack(top,{rw:end,points:[first]}));
+  if(top){
+    const {over,ground}=raise(way,from,first,top,end,{dive:true,down:slope*1.2,up:()=>heli?.075:.11}), last=finalLack(top,{rw:end,points:[first]});
+    way.over=Math.max(over,last); way.ground=Math.max(ground,last);
+  }
   return way;
 }
 
@@ -114,7 +118,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   const score=e=>(target.icao==='KSFO' && e.ident==='28R'?5:0)+Math.min(e.length,3300)/1500+
     (e.dx*dx+e.dz*dz)/Math.max(1,length)+(airliner && e.width>=45?1:0);
   ends.sort((a,b)=>score(b)-score(a));
-  let end=ends[0], climbLack=0, descentLack=0;
+  let end=ends[0], climbLack=0, descentLack=0, high=0;
   const terrain=runways.relief, top=terrain?.top;
 
   route.clear();
@@ -159,7 +163,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
         if(way.over<best.over){ best=way; end=e; }
         if(best.over<=0)break;
       }
-      descentLack=best.over;
+      descentLack=best.ground||0; high=best.over;
       for(const p of best)Object.assign(mark(p),{departure:p.departure,hiddenFix:p.hiddenFix});
     }
   }
@@ -174,20 +178,26 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
       agl:extended?Infinity:Math.max(0,altitude-origin.elevation), onGround:!extended&&!spawn.airborne,
       cruise:extended?cruise:Math.max(altitude,cruise)
     }});
-    const lack=e=>Math.max(approach(e)?.over||0,top?finalLack(top,route.approach):0);
+    let ground=0;
+    const lack=e=>{
+      const a=approach(e), last=top?finalLack(top,a):0;
+      ground=Math.max(a?.ground||0,last);
+      return Math.max(a?.over||0,last);
+    };
     // The best end whose whole way down clears the ground, else the one that comes closest to it.
     let least=lack(end);
+    descentLack=ground;
     for (const e of top&&least>0 ? ends.slice(1) : []) {
       const over=lack(e);
-      if(over<least){ least=over; end=e; }
+      if(over<least){ least=over; end=e; descentLack=ground; }
       if(over<=0)break;
     }
     if(top && route.approach.rw!==end)approach(end);
-    descentLack=least;
+    high=least;
   } else if(end) route.setApproach(end,category,{bounds:world?.region?.local});
   else route.add(target.center.x,target.center.z,{alt:target.elevation+rise});
-  // (m of clearance the best way still lacks, 0 where the ground is clear or unknown)
-  if(terrain)terrain.plan={departure:climbLack,arrival:descentLack};
+  // (what the best way still lacks, m, 0 where the ground is clear or unknown)
+  if(terrain)terrain.plan={departure:climbLack,arrival:descentLack,high};
   return {id:target.icao,airport:target.icao,name:target.name};
 }
 
