@@ -19,6 +19,7 @@ import { unbroken, fmtDist, fmtInt, fmtTime, fmtClock, bearing, wrap180, dayLabe
 import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
+import { $t, LANG } from '../i18n/index.js';
 
 const LONG = 5;   // characters of a status that always stands beside the step's text ("12/12", "%100"); a longer one may need a row of its own
 
@@ -174,7 +175,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   injectPartsCSS();
   injectCSS('missions-hud', CSS);
   const root = el('div', 'gkq');
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   if (hud && hud.mountLayer) hud.mountLayer(root); else document.body.appendChild(root);
   document.documentElement.classList.add('gk-mis');
 
@@ -182,7 +183,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
   const strip = el('div', 'gkq-strip gkq-glass', root);
   strip.setAttribute('role', 'status');
   const s1 = el('div', 'gkq-s1', strip);
-  const tag = el('span', 'gkq-tag', s1, 'Görev');
+  const tag = el('span', 'gkq-tag', s1, $t('Görev'));
   const title = el('span', 'gkq-title', s1, '');
   const time = el('span', 'gkq-time', s1, '0:00');
   const s2 = el('div', 'gkq-s2', strip);
@@ -276,31 +277,31 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
 
   function kicker(parent, m) {
     const k = el('div', 'gkq-kick', parent);
-    if (m.tribute) { el('b', null, k, 'Anma uçuşu'); if (m.day) el('span', null, k, `Günün görevi · ${dayLabel(m.day)}`); }   // (what it is comes first, also on its own day)
-    else if (m.day) { el('b', 'daily', k, 'Günün görevi'); el('span', null, k, dayLabel(m.day)); }
-    else el('b', null, k, `Görev ${missions.findIndex((x) => x.id === m.id) + 1}/${missions.length}`);
+    if (m.tribute) { el('b', null, k, $t('Anma uçuşu')); if (m.day) el('span', null, k, $t`Günün görevi · ${dayLabel(m.day)}`); }   // (what it is comes first, also on its own day)
+    else if (m.day) { el('b', 'daily', k, $t('Günün görevi')); el('span', null, k, dayLabel(m.day)); }
+    else el('b', null, k, $t`Görev ${missions.findIndex((x) => x.id === m.id) + 1}/${missions.length}`);
     el('span', null, k, AIRCRAFT_SHORT[m.aircraft] || m.aircraft);
-    el('span', null, k, `~${m.minutes} dk`);
+    el('span', null, k, $t`~${m.minutes} dk`);
     if (!m.tribute) el('span', null, k, LEVEL_LABEL[m.level] || '');
     return k;
   }
   function criteria(parent, m) {
     if (m.tribute) return;   // (nothing to win: no stars, no time limit)
     const c = el('div', 'gkq-crit', parent);
-    if (m.stars === 'landing') { const s = el('span', null, c); s.append(starRow(3)); s.append(' iniş puanın kadar yıldız'); }
-    else if (m.stars === 'ditch') { const s = el('span', null, c); s.append(starRow(3)); s.append(' suya iniş kalitesine göre'); }
+    if (m.stars === 'landing') { const s = el('span', null, c); s.append(starRow(3)); s.append($t(' iniş puanın kadar yıldız')); }
+    else if (m.stars === 'ditch') { const s = el('span', null, c); s.append(starRow(3)); s.append($t(' suya iniş kalitesine göre')); }
     else {
-      const labels = ['tamamla', `${fmtInt(m.stars[1])} puan`, `${fmtInt(m.stars[2])} puan`];
+      const labels = [$t('tamamla'), $t`${fmtInt(m.stars[1])} puan`, $t`${fmtInt(m.stars[2])} puan`];
       for (let i = 0; i < 3; i++) { const s = el('span', null, c); s.append(starRow(i + 1)); s.append(` ${labels[i]}`); }
     }
-    if (m.limit) el('span', null, c, `· süre sınırı ${fmtTime(m.limit)}`);
+    if (m.limit) el('span', null, c, $t`· süre sınırı ${fmtTime(m.limit)}`);
   }
 
   const api = {
     setMission(m) {
       mission = m;
       title.textContent = m.short || m.title;   // (short: a title too long for the strip)
-      tag.textContent = m.tribute ? 'Anma' : m.day ? 'Günün görevi' : 'Görev';
+      tag.textContent = m.tribute ? $t('Anma') : m.day ? $t('Günün görevi') : $t('Görev');
       document.documentElement.classList.toggle('gkq-tribute', !!m.tribute);
       root.classList.add('on');
     },
@@ -348,7 +349,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
      *  near: the last 3 km to a runway, where the number lay on the threshold; it stays in the strip. */
     pointer(camera, tg) { if (here || low) ptr.hide(); else ptr.update(camera, tg, near ? '' : dist); },
     flash(text, kind = 'info') {
-      if (!text || /^kaza/i.test(text)) return;          // the HUD's crash card already says it
+      if (!text || /^(kaza|crash)/i.test(text)) return;          // the HUD's crash card already says it
       if (hud && hud.showMessage) hud.showMessage(text, kind === 'warn' ? 3200 : 2200);
     },
     hideCard,
@@ -359,22 +360,22 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       el('h2', null, c, m.title);
       el('p', 'gkq-brief', c, unbroken(m.touchBrief && device() === 'touch' ? m.touchBrief : m.brief));
       const g = el('div', 'gkq-goal', c);
-      el('span', null, g, 'Hedef');
+      el('span', null, g, $t('Hedef'));
       g.append(unbroken(m.goal));
-      if (m.note) el('div', 'gkq-note', c, `Bugünün farkı: ${m.note}`);
+      if (m.note) el('div', 'gkq-note', c, $t`Bugünün farkı: ${m.note}`);
       if (m.conditions) el('div', 'gkq-note', c, m.conditions);   // night / wind (catalog buildMission)
       if (m.notice) el('div', 'gkq-note', c, m.notice);   // a versioned mission (new leaderboard)
       if (m.manual && storedSettings().assist) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
-      for (const [k, label] of essentialKeys(category, device(), { rudder: !!m.score?.xw })) { if (label === 'Otopilot' && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
+      for (const [k, label] of essentialKeys(category, device(), { rudder: !!m.score?.xw })) { if (label === $t('Otopilot') && (m.manual || m.autopilot === false)) continue; const d = el('div', null, keys); keyChips(d, k); el('span', null, d, label); }
       if (best && best.done && !m.tribute) {
-        const b = el('div', 'gkq-best', c, `En iyin: ${fmtInt(best.best)} puan · `);
+        const b = el('div', 'gkq-best', c, $t`En iyin: ${fmtInt(best.best)} puan · `);
         b.append(starRow(best.stars || 0));
       }
       const bs = el('div', 'gkq-btns', c);
-      const go = btn(bs, again ? 'Yeniden başla' : 'Başla', 'primary', start, 'Enter');
-      btn(bs, 'Menü', 'ghost', menu);
+      const go = btn(bs, again ? $t('Yeniden başla') : $t('Başla'), 'primary', start, 'Enter');
+      btn(bs, $t('Menü'), 'ghost', menu);
       onEnter = start;
       if (!touch) requestAnimationFrame(() => { try { go.focus({ preventScroll: true }); go.blur(); } catch { /* ignore */ } });
     },
@@ -387,10 +388,10 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       el('p', 'gkq-line', c, m.tribute.line);
       if (m.tribute.date) el('div', 'gkq-date', c, m.tribute.date);
       const bs = el('div', 'gkq-btns', c);
-      btn(bs, 'Yeniden uç', '', retry);
-      if (next) { const b = btn(bs, 'Sonraki görev', '', next); b.title = nextTitle; }
-      if (m.tribute.share) { const b = btn(bs, 'Paylaş', 'teal', () => share({ anchor: b })); }
-      btn(bs, 'Menü', 'ghost', menu);
+      btn(bs, $t('Yeniden uç'), '', retry);
+      if (next) { const b = btn(bs, $t('Sonraki görev'), '', next); b.title = nextTitle; }
+      if (m.tribute.share) { const b = btn(bs, $t('Paylaş'), 'teal', () => share({ anchor: b })); }
+      btn(bs, $t('Menü'), 'ghost', menu);
       const born = performance.now();
       onEnter = () => { if (performance.now() - born > 3500) (next || retry)(); };   // (a key still pressed from the flight does not wipe the sentence away)
     },
@@ -405,18 +406,18 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       if (m.tribute) return api.showTribute(r, { retry, next, nextTitle, menu, share });
       const c = openCard('result');
       const k = el('div', 'gkq-kick', c);
-      el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? 'Görev tamamlandı' : 'Görev başarısız');
-      if (r.ditched) el('span', null, k, 'Kontrollü suya iniş');
-      else if (r.runway) el('span', null, k, 'Uçuş tamamlandı');
-      if (m.day) el('span', null, k, `Günün görevi · ${dayLabel(m.day)}`);
+      el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? $t('Görev tamamlandı') : $t('Görev başarısız'));
+      if (r.ditched) el('span', null, k, $t('Kontrollü suya iniş'));
+      else if (r.runway) el('span', null, k, $t('Uçuş tamamlandı'));
+      if (m.day) el('span', null, k, $t`Günün görevi · ${dayLabel(m.day)}`);
       el('h2', null, c, m.title);
       const h = el('div', 'gkq-res-h', c);
       const big = el('div', 'gkq-big', h);
       big.innerHTML = STAR.repeat(3);
       for (let i = 0; i < 3; i++) setCls(big.children[i], 'on', r.ok && i < r.stars);
       const sc = el('div', 'gkq-score', h, r.ok ? fmtInt(r.score) : '—');
-      const sm = el('small', null, sc, `puan · ${fmtTime(r.time)}`);
-      if (r.ok && r.newBest && r.prevBest > 0) el('span', 'gkq-new', sm, 'Yeni rekor');
+      const sm = el('small', null, sc, $t`puan · ${fmtTime(r.time)}`);
+      if (r.ok && r.newBest && r.prevBest > 0) el('span', 'gkq-new', sm, $t('Yeni rekor'));
       if (!r.ok) el('div', 'gkq-reason', c, r.reason);
       if (r.ok && m.memory) {   // (a holiday's flight: what the day is; before the points, so that a phone shows it without scrolling)
         const y = el('div', 'gkq-memory', c);
@@ -431,19 +432,19 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
           el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `${pts > 0 ? '+' : ''}${fmtInt(pts)}` : '');   // (a penalty row: no '+')
         }
       }
-      if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, `En iyin: ${fmtInt(r.prevBest)} puan`);
+      if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, $t`En iyin: ${fmtInt(r.prevBest)} puan`);
       const bs = el('div', 'gkq-btns', c);
       const advance = r.ok && next && !r.ditched;
-      const again = btn(bs, r.ditched ? 'Yeniden başla' : 'Tekrar dene', advance ? '' : 'primary', retry, advance ? '' : 'Enter');
-      if (r.ditched) again.setAttribute('aria-label', 'Yeniden başla');
-      if (next) { const b = btn(bs, 'Sonraki görev', advance ? 'primary' : '', next, advance ? 'Enter' : ''); b.title = nextTitle; }
-      const shareBtn = btn(bs, 'Paylaş', 'teal', () => share({ anchor: shareBtn }));
-      btn(bs, r.ditched ? 'Ana menü' : 'Menü', 'ghost', menu);
+      const again = btn(bs, r.ditched ? $t('Yeniden başla') : $t('Tekrar dene'), advance ? '' : 'primary', retry, advance ? '' : 'Enter');
+      if (r.ditched) again.setAttribute('aria-label', $t('Yeniden başla'));
+      if (next) { const b = btn(bs, $t('Sonraki görev'), advance ? 'primary' : '', next, advance ? 'Enter' : ''); b.title = nextTitle; }
+      const shareBtn = btn(bs, $t('Paylaş'), 'teal', () => share({ anchor: shareBtn }));
+      btn(bs, r.ditched ? $t('Ana menü') : $t('Menü'), 'ghost', menu);
       onEnter = advance ? next : retry;
       // leaderboard (src/net/leaderboard.js): shown only when the service answers
       if (m.board === null) return;   // (no board for this mission yet)
       const lb = el('div', 'gkq-lb', c);
-      showLeaderboard(lb, { board: m.board || m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? 'Günün sıralaması' : 'Sıralama',
+      showLeaderboard(lb, { board: m.board || m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? $t('Günün sıralaması') : $t('Sıralama'),
         assisted: !!r.assisted }).catch(() => {});   // (r.assisted: src/retention/mission-hooks.js → the "Destekli" list)
     },
     debug() { return { strip: root.classList.contains('on') ? `${objEl.textContent} ${progEl.textContent} ${time.textContent}` : null, card: card ? card.className : null, pointer: ptr.state, dist }; },

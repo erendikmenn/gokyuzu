@@ -35,13 +35,14 @@ import { resetTutorials } from './tutorial.js';
 import { isTouchOnly, touchMode, inAppBrowser, mobileOS } from './touch-env.js';
 import { requestTiltSetting } from './touch.js';
 import { createMuteButton } from './settings-live.js';   // (also: warning display classes, settings telemetry)
+import { $t, LANG } from '../i18n/index.js';
 
 export { isTouchOnly };
 
 // The public source repository (NOTICE, README.md): the only place the game names it.
 export const SOURCE_REPO = 'github.com/erendikmenn/gokyuzu';
-export const CREDITS_LINE = 'Harita verisi © OpenStreetMap katkıcıları (ODbL) · Arazi ve hava fotoğrafları: USGS 3DEP, USDA NAIP · Batimetri: NOAA · Bina ve ağaç verisi: DataSF · Three.js (MIT) · B612 font (OFL)';
-export const DISCLAIMER = 'Bu ücretsiz ve resmî olmayan bir hayran projesidir. Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, Turkish Airlines, Turkish Technic, Star Alliance ile oyunda görünen bina ve şirket adları sahiplerinin ticari markalarıdır; yalnızca neyin gösterildiğini belirtmek için kullanılmıştır. Bu kuruluşların hiçbiri projeyle bağlantılı değildir ve projeyi desteklemez. ABD Hava Kuvvetleri ve ABD Kara Kuvvetleri işaretleri ile Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adları ve işaretleri, gösterildikleri yerde yalnızca gerçekçilik içindir. SoloTürk ve Türk Yıldızları boyaları resmî olmayan bir hayran tasviridir, sahiplerine aittir ve oyunun varlık lisansına dahil değildir; ABD Savunma Bakanlığı (DoD) görsellerinin yer alması DoD onayı anlamına gelmez.';
+export const CREDITS_LINE = $t('Harita verisi © OpenStreetMap katkıcıları (ODbL) · Arazi ve hava fotoğrafları: USGS 3DEP, USDA NAIP · Batimetri: NOAA · Bina ve ağaç verisi: DataSF · Three.js (MIT) · B612 font (OFL)');
+export const DISCLAIMER = $t('Bu ücretsiz ve resmî olmayan bir hayran projesidir. Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, Turkish Airlines, Turkish Technic, Star Alliance ile oyunda görünen bina ve şirket adları sahiplerinin ticari markalarıdır; yalnızca neyin gösterildiğini belirtmek için kullanılmıştır. Bu kuruluşların hiçbiri projeyle bağlantılı değildir ve projeyi desteklemez. ABD Hava Kuvvetleri ve ABD Kara Kuvvetleri işaretleri ile Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adları ve işaretleri, gösterildikleri yerde yalnızca gerçekçilik içindir. SoloTürk ve Türk Yıldızları boyaları resmî olmayan bir hayran tasviridir, sahiplerine aittir ve oyunun varlık lisansına dahil değildir; ABD Savunma Bakanlığı (DoD) görsellerinin yer alması DoD onayı anlamına gelmez.');
 
 // antialias is fixed when the renderer is created: remember the preset the page started with
 const STARTUP_QUALITY = safe(() => loadSettings().quality, 'high');
@@ -52,19 +53,19 @@ function safe(fn, d) { try { return fn(); } catch { return d; } }
 // volume sliders (settings.volumes, src/audio/index.js categories): master · engines and rotors · spoken alerts and
 // alert tones · wind, gear, wheels, switches
 const VOLUMES = [
-  ['master', 'Genel ses'],
-  ['engine', 'Motor'],
-  ['voice', 'Uyarılar'],
-  ['ambient', 'Ortam'],
+  ['master', $t('Genel ses')],
+  ['engine', $t('Motor')],
+  ['voice', $t('Uyarılar')],
+  ['ambient', $t('Ortam')],
 ];
 // spoken alerts (settings.alerts.voice, src/audio/alert-prefs.js)
-const VOICE_MODES = [['all', 'Hepsi'], ['critical', 'Sadece kritik'], ['off', 'Kapalı']];
+const VOICE_MODES = [['all', $t('Hepsi')], ['critical', $t('Sadece kritik')], ['off', $t('Kapalı')]];
 const VOICE_NOTES = {
-  all: 'İrtifa anonsları, MINIMUMS, RETARD, BANK ANGLE, SINK RATE, PULL UP, STALL: hepsi duyulur.',
-  critical: 'Yalnız hayati uyarılar: PULL UP / TERRAIN, SINK RATE, STALL, SPEED, motor ve yangın. İrtifa anonsları, MINIMUMS, RETARD ve BANK ANGLE susar.',
-  off: 'Hiçbir sesli uyarı duyulmaz. Uyarı çanları ve ekrandaki yazılar ayrı ayarlanır.',
+  all: $t('İrtifa anonsları, MINIMUMS, RETARD, BANK ANGLE, SINK RATE, PULL UP, STALL: hepsi duyulur.'),
+  critical: $t('Yalnız hayati uyarılar: PULL UP / TERRAIN, SINK RATE, STALL, SPEED, motor ve yangın. İrtifa anonsları, MINIMUMS, RETARD ve BANK ANGLE susar.'),
+  off: $t('Hiçbir sesli uyarı duyulmaz. Uyarı çanları ve ekrandaki yazılar ayrı ayarlanır.'),
 };
-const ON_OFF = [['on', 'Açık'], ['off', 'Kapalı']];
+const ON_OFF = [['on', $t('Açık')], ['off', $t('Kapalı')]];
 // sections added by other modules (registerSettingsSection)
 const extraSections = new Map();
 let extraSeq = 0;
@@ -77,13 +78,13 @@ export function registerSettingsSection(id, render, { order = 100 } = {}) {
   extraSections.set(key, entry);
   return () => { if (extraSections.get(key) === entry) extraSections.delete(key); };
 }
-const HUD_MODES = [['full', 'Tam'], ['compact', 'Sade'], ['off', 'Kapalı']];
+const HUD_MODES = [['full', $t('Tam')], ['compact', $t('Sade')], ['off', $t('Kapalı')]];
 // frame rate cap in flight (settings.fps, src/app/frame-pacing.js): null = auto | 30 | 60 | 0 = no limit
-const FPS_MODES = [['auto', 'Otomatik'], ['30', '30', 'Pil dostu'], ['60', '60'], ['0', 'Sınırsız']];
+const FPS_MODES = [['auto', $t('Otomatik')], ['30', '30', $t('Pil dostu')], ['60', '60'], ['0', $t('Sınırsız')]];
 const fpsId = (v) => (v === 30 || v === 60 || v === 0 ? String(v) : 'auto');
 const fpsValue = (id) => (id === 'auto' ? null : Number(id));
 // random failures in free flight (src/flight/failures.js RANDOM_RATES)
-const FAILURE_MODES = [['off', 'Kapalı'], ['rare', 'Nadir'], ['realistic', 'Gerçekçi']];
+const FAILURE_MODES = [['off', $t('Kapalı')], ['rare', $t('Nadir')], ['realistic', $t('Gerçekçi')]];
 
 const CSS = `
 .gkp { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px;
@@ -207,13 +208,13 @@ function modal(container, title, sub) {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', title);
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   const card = el('div', 'gkp-card', root);
   el('h2', null, card, title);
   if (sub) el('p', 'gkp-sub', card, sub);
   const x = el('button', 'gkp-x', card, '×');
   x.type = 'button';
-  x.setAttribute('aria-label', 'Kapat');
+  x.setAttribute('aria-label', $t('Kapat'));
   let resolveFn, closed = false;
   const done = new Promise((r) => { resolveFn = r; });
   const prevFocus = document.activeElement;
@@ -277,7 +278,7 @@ function choice(parent, label, hint, items, value, onPick) {
 
 /** Ayarlar panel. Resolves when closed. */
 export function openSettings(container) {
-  const m = modal(container, 'Ayarlar', 'Değişiklikler hemen uygulanır ve bu tarayıcıda saklanır.');
+  const m = modal(container, $t('Ayarlar'), $t('Değişiklikler hemen uygulanır ve bu tarayıcıda saklanır.'));
   let s = loadSettings();
   let saving = false;
   // Only what was changed is written. The whole of `s` wrote the quality of the device (detected, or lowered after a lost picture) as the player's
@@ -297,9 +298,9 @@ export function openSettings(container) {
 
   // graphics
   const g = el('div', 'gkp-sec', m.card);
-  el('div', 'gkp-h', g, 'Grafik kalitesi');
+  el('div', 'gkp-h', g, $t('Grafik kalitesi'));
   const auto = detected_();
-  const items = QUALITY_ORDER.filter((id) => QUALITY[id]).map((id) => [id, QUALITY[id].label || id, id === auto ? 'Otomatik' : '']);
+  const items = QUALITY_ORDER.filter((id) => QUALITY[id]).map((id) => [id, QUALITY[id].label || id, id === auto ? $t('Otomatik') : '']);
   let note = null;
   // antialiasing as this device runs each preset (device caps: phones and software renderers never use it, so there the
   // presets do not change it and the note leaves the restart sentence out)
@@ -308,10 +309,10 @@ export function openSettings(container) {
     && new Set(QUALITY_ORDER.filter((id) => QUALITY[id]).map(aaOf)).size > 1;
   const updateNote = () => {
     const aaChange = aaVaries && !!QUALITY[s.quality] && !!QUALITY[STARTUP_QUALITY] && aaOf(s.quality) !== aaOf(STARTUP_QUALITY);
-    note.textContent = `Bu ${touch ? 'cihaz' : 'bilgisayar'} için önerilen: ${QUALITY[auto] ? QUALITY[auto].label : auto}.${aaVaries ? ' Kenar yumuşatma değişikliği yeniden başlatınca geçerli.' : ''}`;
+    note.textContent = $t`Bu ${touch ? $t('cihaz') : $t('bilgisayar')} için önerilen: ${QUALITY[auto] ? QUALITY[auto].label : auto}.${aaVaries ? $t(' Kenar yumuşatma değişikliği yeniden başlatınca geçerli.') : ''}`;
     note.classList.toggle('hot', aaChange);
   };
-  const qs = segmented(g, items, s.quality, (id) => { commit({ quality: id }); updateNote(); }, 'Grafik kalitesi');
+  const qs = segmented(g, items, s.quality, (id) => { commit({ quality: id }); updateNote(); }, $t('Grafik kalitesi'));
   note = el('div', 'gkp-note', g, '');
   updateNote();
   refreshers.push(() => { qs.set(s.quality); updateNote(); });
@@ -326,7 +327,7 @@ export function openSettings(container) {
     n.append(sw.text);
     if (sw.steps && sw.steps.length) {
       const more = el('details', 'gkp-more', g);
-      el('summary', null, more, 'Ekran kartını açmak için');
+      el('summary', null, more, $t('Ekran kartını açmak için'));
       const ol = el('ol', 'gkp-steps', more);
       for (const st of sw.steps) el('li', null, ol, st);
     }
@@ -334,19 +335,19 @@ export function openSettings(container) {
 
   // frame rate (applies live: main.js hands it to the frame pacer)
   const fr = el('div', 'gkp-sec', m.card);
-  el('div', 'gkp-h', fr, 'Kare hızı');
-  const fps = segmented(fr, FPS_MODES, fpsId(s.fps), (id) => commit({ fps: fpsValue(id) }), 'Kare hızı');
+  el('div', 'gkp-h', fr, $t('Kare hızı'));
+  const fps = segmented(fr, FPS_MODES, fpsId(s.fps), (id) => commit({ fps: fpsValue(id) }), $t('Kare hızı'));
   el('div', 'gkp-note', fr, touch
-    ? 'Otomatik: telefonda 30 FPS, tablette 60 (tutturamazsa 30). 30 FPS cihazı daha az ısıtır ve pili daha uzun götürür.'
-    : 'Otomatik: ekranın yenileme hızı. 30 ya da 60 seçmek dizüstünde pili uzatır.');
+    ? $t('Otomatik: telefonda 30 FPS, tablette 60 (tutturamazsa 30). 30 FPS cihazı daha az ısıtır ve pili daha uzun götürür.')
+    : $t('Otomatik: ekranın yenileme hızı. 30 ya da 60 seçmek dizüstünde pili uzatır.'));
   refreshers.push(() => fps.set(fpsId(s.fps)));
 
   // sound: "Sesi kapat" keeps the levels (the audio suspends its context); moving a slider while muted turns sound on
   const a = el('div', 'gkp-sec', m.card);
-  el('div', 'gkp-h', a, 'Ses');
-  const muteHint = touch ? 'Bütün sesler susar, seviyeler korunur. Hızlı erişim: sağ üstteki hoparlör.' : 'Bütün sesler susar, seviyeler korunur. Oyunda M tuşu.';
+  el('div', 'gkp-h', a, $t('Ses'));
+  const muteHint = touch ? $t('Bütün sesler susar, seviyeler korunur. Hızlı erişim: sağ üstteki hoparlör.') : $t('Bütün sesler susar, seviyeler korunur. Oyunda M tuşu.');
   const vols = el('div', 'gkp-vols');
-  const muteSw = toggle(a, 'Sesi kapat', muteHint, s.muted, (v) => { commit({ muted: v }); vols.classList.toggle('muted', v); });
+  const muteSw = toggle(a, $t('Sesi kapat'), muteHint, s.muted, (v) => { commit({ muted: v }); vols.classList.toggle('muted', v); });
   a.appendChild(vols);
   vols.classList.toggle('muted', !!s.muted);
   const sliders = {};
@@ -360,7 +361,7 @@ export function openSettings(container) {
     r.type = 'range'; r.min = '0'; r.max = '100'; r.step = '1'; r.id = id;
     const out = el('output', null, row, '');
     out.htmlFor = id;
-    const show = () => { out.textContent = `%${r.value}`; r.setAttribute('aria-valuetext', `%${r.value}`); };   // (Turkish: %50)
+    const show = () => { out.textContent = $t`%${r.value}`; r.setAttribute('aria-valuetext', out.textContent); };   // (Turkish: %50)
     const read = () => { r.value = String(Math.round(clamp(Number(s.volumes[key] ?? 1), 0, 1) * 100)); show(); };
     read();
     r.addEventListener('input', () => {
@@ -371,21 +372,21 @@ export function openSettings(container) {
     });
     sliders[key] = { read };
   }
-  if (mobileOS() === 'ios') el('div', 'gkp-note', a, 'iPhone ve iPad’de sessiz mod açıkken (yan tuş ya da Denetim Merkezi) oyunun sesi duyulmaz.');
+  if (mobileOS() === 'ios') el('div', 'gkp-note', a, $t('iPhone ve iPad’de sessiz mod açıkken (yan tuş ya da Denetim Merkezi) oyunun sesi duyulmaz.'));
   refreshers.push(() => {
     muteSw.set(!!s.muted); vols.classList.toggle('muted', !!s.muted); for (const k in sliders) sliders[k].read();
   });
 
   // warnings: spoken alerts, alert tones, on-screen texts, flashing (src/audio/alert-prefs.js, src/ui/settings-live.js)
   const w = el('div', 'gkp-sec', m.card);
-  el('div', 'gkp-h', w, 'Uyarılar');
-  el('div', 'gkp-lab', w, 'Sesli uyarılar');
+  el('div', 'gkp-h', w, $t('Uyarılar'));
+  el('div', 'gkp-lab', w, $t('Sesli uyarılar'));
   let voiceNote = null;
-  const voice = segmented(w, VOICE_MODES, s.alerts.voice, (id) => { commit({ alerts: { voice: id } }); voiceNote.textContent = VOICE_NOTES[id]; }, 'Sesli uyarılar');
+  const voice = segmented(w, VOICE_MODES, s.alerts.voice, (id) => { commit({ alerts: { voice: id } }); voiceNote.textContent = VOICE_NOTES[id]; }, $t('Sesli uyarılar'));
   voiceNote = el('div', 'gkp-note', w, VOICE_NOTES[s.alerts.voice] || VOICE_NOTES.all);
-  const chimes = toggle(w, 'Uyarı sesleri (çan)', 'Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma', s.alerts.chimes, (v) => commit({ alerts: { chimes: v } }));
-  const texts = toggle(w, 'Ekrandaki uyarı yazıları', 'PULL UP, STALL, OVERSPEED gibi yazılar (kokpit ekranları değişmez)', s.alerts.hud, (v) => commit({ alerts: { hud: v } }));
-  const calm = toggle(w, 'Yanıp sönme efektlerini azalt', 'Uyarılar ve vurgular yanıp sönmez, sabit yanar', s.alerts.reduceFlash, (v) => commit({ alerts: { reduceFlash: v } }));
+  const chimes = toggle(w, $t('Uyarı sesleri (çan)'), $t('Uyarı çanları ve kornalar: master caution / warning, iniş takımı kornası, stall titreşimi, hız aşımı, otopilot ayrılma'), s.alerts.chimes, (v) => commit({ alerts: { chimes: v } }));
+  const texts = toggle(w, $t('Ekrandaki uyarı yazıları'), $t('PULL UP, STALL, OVERSPEED gibi yazılar (kokpit ekranları değişmez)'), s.alerts.hud, (v) => commit({ alerts: { hud: v } }));
+  const calm = toggle(w, $t('Yanıp sönme efektlerini azalt'), $t('Uyarılar ve vurgular yanıp sönmez, sabit yanar'), s.alerts.reduceFlash, (v) => commit({ alerts: { reduceFlash: v } }));
   refreshers.push(() => {
     voice.set(s.alerts.voice); voiceNote.textContent = VOICE_NOTES[s.alerts.voice] || VOICE_NOTES.all;
     chimes.set(s.alerts.chimes); texts.set(s.alerts.hud); calm.set(s.alerts.reduceFlash);
@@ -393,39 +394,39 @@ export function openSettings(container) {
 
   // controls
   const c = el('div', 'gkp-sec', m.card);
-  el('div', 'gkp-h', c, 'Kontroller');
+  el('div', 'gkp-h', c, $t('Kontroller'));
   // assisted flight (src/flight assist module reads settings.assist): off until the player turns it on
-  const assist = choice(c, 'Destekli uçuş', 'Yeni başlayanlar için kalkış, uçuş ve inişte yardım (varsayılan: kapalı)', ON_OFF, s.assist === true ? 'on' : 'off',
+  const assist = choice(c, $t('Destekli uçuş'), $t('Yeni başlayanlar için kalkış, uçuş ve inişte yardım (varsayılan: kapalı)'), ON_OFF, s.assist === true ? 'on' : 'off',
     (id) => commit({ assist: id === 'on' }));
-  const inv = toggle(c, 'Burun kontrolünü ters çevir', touch ? 'Çubuğu ileri itmek burnu kaldırır' : 'Yukarı ok / W burnu kaldırır', s.invertPitch, (v) => commit({ invertPitch: v }));
+  const inv = toggle(c, $t('Burun kontrolünü ters çevir'), touch ? $t('Çubuğu ileri itmek burnu kaldırır') : $t('Yukarı ok / W burnu kaldırır'), s.invertPitch, (v) => commit({ invertPitch: v }));
   // onboarding (src/ui/tutorial.js): first-flight tutorial per aircraft category, opening key card, contextual hints
-  const tut = toggle(c, 'Eğitim ve ipuçları', 'İlk uçuşta adım adım eğitim, tuş kartı ve durumsal ipuçları', s.tutorial !== false, (v) => commit({ tutorial: v }));
+  const tut = toggle(c, $t('Eğitim ve ipuçları'), $t('İlk uçuşta adım adım eğitim, tuş kartı ve durumsal ipuçları'), s.tutorial !== false, (v) => commit({ tutorial: v }));
   // touch hook (src/ui/touch.js, touch-tilt.js): tilt steering; iOS asks for the motion-sensor permission inside this tap
   let tiltSw = null;
   if (touch) {
     const tiltNote = el('div', 'gkp-note', null, '');
-    tiltSw = toggle(c, 'Eğimle kumanda', 'Telefonu direksiyon gibi çevir: yatış; üst kenarı öne / arkaya eğ: burun. Çubuk da çalışmaya devam eder.', !!s.tilt, (v) => {
+    tiltSw = toggle(c, $t('Eğimle kumanda'), $t('Telefonu direksiyon gibi çevir: yatış; üst kenarı öne / arkaya eğ: burun. Çubuk da çalışmaya devam eder.'), !!s.tilt, (v) => {
       if (!v) { commit({ tilt: false }); requestTiltSetting(false); tiltNote.textContent = ''; return; }
       requestTiltSetting(true).then((r) => {
-        if (r === 'granted') { commit({ tilt: true }); tiltNote.classList.remove('hot'); tiltNote.textContent = 'Açık: telefonu rahat tuttuğun açı ortadır. Ekrandaki «ORTALA» düğmesi yeniden ayarlar.'; return; }
+        if (r === 'granted') { commit({ tilt: true }); tiltNote.classList.remove('hot'); tiltNote.textContent = $t('Açık: telefonu rahat tuttuğun açı ortadır. Ekrandaki «ORTALA» düğmesi yeniden ayarlar.'); return; }
         tiltSw.set(false); commit({ tilt: false });
         tiltNote.classList.add('hot');
         const iab = inAppBrowser();
-        tiltNote.textContent = r === 'unsupported' ? 'Bu cihazda hareket sensörü yok.'
-          : iab ? `${iab.name} içindeki tarayıcı hareket sensörüne izin vermiyor: menüden «Tarayıcıda aç» ile ${iab.os === 'ios' ? 'Safari' : 'Chrome'}’de dene.`
-            : 'Hareket sensörü izni verilmedi. İzin için sayfayı yenileyip tekrar dene.';
+        tiltNote.textContent = r === 'unsupported' ? $t('Bu cihazda hareket sensörü yok.')
+          : iab ? $t`${iab.name} içindeki tarayıcı hareket sensörüne izin vermiyor: menüden «Tarayıcıda aç» ile ${iab.os === 'ios' ? 'Safari' : 'Chrome'}’de dene.`
+            : $t('Hareket sensörü izni verilmedi. İzin için sayfayı yenileyip tekrar dene.');
       });
     });
     c.appendChild(tiltNote);
   }
   // failures hook: random failures in free flight (never during the tutorial or the first 60 s; missions have their own)
-  el('div', 'gkp-lab', c, 'Rastgele arızalar');
-  const fails = segmented(c, FAILURE_MODES, s.failures || 'off', (id) => commit({ failures: id }), 'Rastgele arızalar');
-  el('div', 'gkp-note', c, 'Serbest uçuşta motor, yangın, hidrolik ve iniş takımı arızaları. Nadir: ortalama 30 dakikada bir. Gerçekçi: daha seyrek, çoğu kalkışta ve yaklaşmada. Acil durum tuşu: I (dokunmatik: ACİL).');
+  el('div', 'gkp-lab', c, $t('Rastgele arızalar'));
+  const fails = segmented(c, FAILURE_MODES, s.failures || 'off', (id) => commit({ failures: id }), $t('Rastgele arızalar'));
+  el('div', 'gkp-note', c, $t('Serbest uçuşta motor, yangın, hidrolik ve iniş takımı arızaları. Nadir: ortalama 30 dakikada bir. Gerçekçi: daha seyrek, çoğu kalkışta ve yaklaşmada. Acil durum tuşu: I (dokunmatik: ACİL).'));
   const tutNote = el('div', 'gkp-note', c);
-  const tutReset = el('button', 'gkp-link', tutNote, 'Tamamlanan eğitimleri sıfırla');
+  const tutReset = el('button', 'gkp-link', tutNote, $t('Tamamlanan eğitimleri sıfırla'));
   tutReset.type = 'button';
-  tutReset.addEventListener('click', () => { resetTutorials(); tutReset.textContent = 'Sıfırlandı: her uçak türünün eğitimi bir sonraki uçuşta yeniden başlar.'; tutReset.disabled = true; });
+  tutReset.addEventListener('click', () => { resetTutorials(); tutReset.textContent = $t('Sıfırlandı: her uçak türünün eğitimi bir sonraki uçuşta yeniden başlar.'); tutReset.disabled = true; });
   refreshers.push(() => {
     assist.set(s.assist === true ? 'on' : 'off'); inv.set(s.invertPitch); tut.set(s.tutorial !== false);
     fails.set(s.failures || 'off'); if (tiltSw) tiltSw.set(!!s.tilt);
@@ -433,9 +434,9 @@ export function openSettings(container) {
 
   // HUD
   const h = el('div', 'gkp-sec', m.card);
-  el('div', 'gkp-h', h, 'Göstergeler');
-  const hud = segmented(h, HUD_MODES, s.hudMode || 'compact', (id) => commit({ hudMode: id }), 'Göstergeler');
-  el('div', 'gkp-note', h, touch ? 'Telefonda «Sade» önerilir: göstergeler kumandaların arasına sığar.' : 'Oyunda H tuşu Tam → Sade → Kapalı arasında geçiş yapar.');
+  el('div', 'gkp-h', h, $t('Göstergeler'));
+  const hud = segmented(h, HUD_MODES, s.hudMode || 'compact', (id) => commit({ hudMode: id }), $t('Göstergeler'));
+  el('div', 'gkp-note', h, touch ? $t('Telefonda «Sade» önerilir: göstergeler kumandaların arasına sığar.') : $t('Oyunda H tuşu Tam → Sade → Kapalı arasında geçiş yapar.'));
   refreshers.push(() => hud.set(s.hudMode || 'compact'));
 
   // sections of other modules (registerSettingsSection)
@@ -477,9 +478,9 @@ export function openSettings(container) {
 
   // footer
   const f = el('div', 'gkp-foot', m.card);
-  const reset = el('button', 'gkp-btn', f, 'Varsayılanlara dön');
+  const reset = el('button', 'gkp-btn', f, $t('Varsayılanlara dön'));
   reset.type = 'button';
-  const okb = el('button', 'gkp-btn primary', f, 'Tamam');
+  const okb = el('button', 'gkp-btn primary', f, $t('Tamam'));
   okb.type = 'button';
   okb.addEventListener('click', m.close);
   reset.addEventListener('click', () => {
@@ -510,31 +511,31 @@ export function openSettings(container) {
 /** Künye (credits + disclaimer); map: another map's registry entry (src/maps/index.js: title, credits). Resolves when closed. */
 export function openCredits(container, map = null) {
   const own = map && map.credits;
-  const m = modal(container, 'Künye', own ? `İrtifa · ${map.title} uçuş simülatörü` : 'İrtifa · San Francisco Körfezi uçuş simülatörü');
+  const m = modal(container, $t('Künye'), own ? $t`İrtifa · ${map.title} uçuş simülatörü` : $t('İrtifa · San Francisco Körfezi uçuş simülatörü'));
   const box = el('div', 'gkp-credits', m.card);
   const ul = el('ul', null, box);
   const repo = `https://${SOURCE_REPO}`;
   // [label, text, link (optional: opens in a new tab)]
   const rows = [
     ...(own || [
-      ['Harita verisi', '© OpenStreetMap katkıcıları (ODbL)'],
-      ['Arazi ve hava fotoğrafları', 'USGS 3DEP, USDA NAIP (kamu malı)'],
-      ['Batimetri', 'NOAA NCEI (kamu malı)'],
-      ['Bina ve ağaç verisi', 'DataSF (ODC PDDL)'],
+      [$t('Harita verisi'), $t('© OpenStreetMap katkıcıları (ODbL)')],
+      [$t('Arazi ve hava fotoğrafları'), $t('USGS 3DEP, USDA NAIP (kamu malı)')],
+      [$t('Batimetri'), $t('NOAA NCEI (kamu malı)')],
+      [$t('Bina ve ağaç verisi'), 'DataSF (ODC PDDL)'],
     ]),
-    ['Havalimanı verisi', 'OurAirports (kamu malı); DHMİ AIP Türkiye. Gerçek uçuşlarda seyrüsefer amacıyla kullanılamaz.'],
-    ['Uçak çizimleri', 'Airbus havalimanı planlama belgeleri; F-16 üç görünüş: Marek Cel (CC0); F-22: ABD Hava Kuvvetleri (kamu malı)'],
-    ['Uçak boyaları ve fotoğraflar', 'Fotoğrafların adı, çekeni ve lisansı', 'kaynaklar.html'],   // tools/make_credits.mjs
-    ['Yazılım', 'Three.js (MIT) · Draco ve Basis Universal (Apache-2.0) · meshoptimizer, fflate, ktx-parse, zstddec (MIT)'],
-    ['Yazı tipi', 'B612 font (OFL)'],
-    ['Simgeler', 'Material Icons (Apache-2.0), Feather Icons (MIT)'],
-    ['Sesler', 'Motor, rotor, rüzgâr, sistem ve uyarı sesleri projenin kendi ses sentezi betikleriyle üretildi'],
-    ['Sesli uyarılar', 'Sesli uyarılar ve bazı ses efektleri ElevenLabs ile üretildi; gerçek bir kişinin sesi klonlanmadı'],
-    ['Otopilot ayırma sesleri', 'FlightGear A320-family (legoboyvdlp, Octal450 ve katkıda bulunanlar) ve Boeing 737-800YV (YV3399 ve katkıda bulunanlar) projelerinden türetilmiştir · GNU GPL-2.0 · A320 "cavalry charge" bir kayıt değil, Airbus dalga şemasından yeniden sentezlenmiştir'],
-    ['Ses referans kayıtları', 'Yalnız ölçüm için: Sygoletto (Air France A319, CC BY-SA 3.0) ve jan tisler (Adria Airways A319, CC BY 3.0), Wikimedia Commons; ABD Donanması (P-8A, DVIDS) ve ABD Hava Kuvvetleri (F-16), kamu malı'],
-    ['Lisans', 'Kod: Apache-2.0 · Görsel/ses paketi: CC BY-NC 4.0 (SoloTürk ve Türk Yıldızları boyaları hariç) · Harita verisi: ODbL · FlightGear sesleri: GPL-2.0'],
-    ['Açık kaynak', SOURCE_REPO, repo],
-    ['Katkıda bulunanlar', 'Mehmet Eren Dikmen ve GitHub’daki tüm katkıda bulunanlar', `${repo}/graphs/contributors`],
+    [$t('Havalimanı verisi'), $t('OurAirports (kamu malı); DHMİ AIP Türkiye. Gerçek uçuşlarda seyrüsefer amacıyla kullanılamaz.')],
+    [$t('Uçak çizimleri'), $t('Airbus havalimanı planlama belgeleri; F-16 üç görünüş: Marek Cel (CC0); F-22: ABD Hava Kuvvetleri (kamu malı)')],
+    [$t('Uçak boyaları ve fotoğraflar'), $t('Fotoğrafların adı, çekeni ve lisansı'), 'kaynaklar.html'],   // tools/make_credits.mjs
+    [$t('Yazılım'), $t('Three.js (MIT) · Draco ve Basis Universal (Apache-2.0) · meshoptimizer, fflate, ktx-parse, zstddec (MIT)')],
+    [$t('Yazı tipi'), 'B612 font (OFL)'],
+    [$t('Simgeler'), 'Material Icons (Apache-2.0), Feather Icons (MIT)'],
+    [$t('Sesler'), $t('Motor, rotor, rüzgâr, sistem ve uyarı sesleri projenin kendi ses sentezi betikleriyle üretildi')],
+    [$t('Sesli uyarılar'), $t('Sesli uyarılar ve bazı ses efektleri ElevenLabs ile üretildi; gerçek bir kişinin sesi klonlanmadı')],
+    [$t('Otopilot ayırma sesleri'), $t('FlightGear A320-family (legoboyvdlp, Octal450 ve katkıda bulunanlar) ve Boeing 737-800YV (YV3399 ve katkıda bulunanlar) projelerinden türetilmiştir · GNU GPL-2.0 · A320 "cavalry charge" bir kayıt değil, Airbus dalga şemasından yeniden sentezlenmiştir')],
+    [$t('Ses referans kayıtları'), $t('Yalnız ölçüm için: Sygoletto (Air France A319, CC BY-SA 3.0) ve jan tisler (Adria Airways A319, CC BY 3.0), Wikimedia Commons; ABD Donanması (P-8A, DVIDS) ve ABD Hava Kuvvetleri (F-16), kamu malı')],
+    [$t('Lisans'), $t('Kod: Apache-2.0 · Görsel/ses paketi: CC BY-NC 4.0 (SoloTürk ve Türk Yıldızları boyaları hariç) · Harita verisi: ODbL · FlightGear sesleri: GPL-2.0')],
+    [$t('Açık kaynak'), SOURCE_REPO, repo],
+    [$t('Katkıda bulunanlar'), $t('Mehmet Eren Dikmen ve GitHub’daki tüm katkıda bulunanlar'), `${repo}/graphs/contributors`],
   ];
   for (const [k, v, href] of rows) {
     const li = el('li', null, ul);
@@ -545,10 +546,10 @@ export function openCredits(container, map = null) {
   }
   el('p', 'gkp-disc', box, DISCLAIMER);
   // CONTRACTS-SF.md §11 (src/core/telemetry.js)
-  el('p', 'gkp-disc', box, 'Gizlilik: Oyunu geliştirmek için anonim kullanım istatistikleri toplanır (seçilen uçak, oynama süresi, kare hızı, ses ve uyarı gibi ayar tercihleri, hatalar, kalkış / iniş / kaza sayıları ve eğitim adımlarının süresi). Çerez kullanılmaz, kişisel bilgi toplanmaz, sunucu kayıtları 30 gün sonra silinir. Kaç kişinin geri döndüğünü saymak için tarayıcında yalnızca ilk ve son ziyaret günü ile kaç gün oynandığı tutulur (kimlik yok); istatistiğe bunların kaba aralıkları gider. Tarayıcında “Do Not Track” veya “Global Privacy Control” açıksa istatistik gönderilmez.');
+  el('p', 'gkp-disc', box, $t('Gizlilik: Oyunu geliştirmek için anonim kullanım istatistikleri toplanır (seçilen uçak, oynama süresi, kare hızı, ses ve uyarı gibi ayar tercihleri, hatalar, kalkış / iniş / kaza sayıları ve eğitim adımlarının süresi). Çerez kullanılmaz, kişisel bilgi toplanmaz, sunucu kayıtları 30 gün sonra silinir. Kaç kişinin geri döndüğünü saymak için tarayıcında yalnızca ilk ve son ziyaret günü ile kaç gün oynandığı tutulur (kimlik yok); istatistiğe bunların kaba aralıkları gider. Tarayıcında “Do Not Track” veya “Global Privacy Control” açıksa istatistik gönderilmez.'));
   const f = el('div', 'gkp-foot', m.card);
-  el('span', null, f, 'Ücretsiz · ticari olmayan hayran projesi');
-  const okb = el('button', 'gkp-btn primary', f, 'Kapat');
+  el('span', null, f, $t('Ücretsiz · ticari olmayan hayran projesi'));
+  const okb = el('button', 'gkp-btn primary', f, $t('Kapat'));
   okb.type = 'button';
   okb.addEventListener('click', m.close);
   return m.done;
@@ -568,8 +569,8 @@ export function qualityHintText(inFlight = false) {
   const q = shared.quality || QUALITY[safe(() => loadSettings().quality, 'high')];
   if (q && q.id === QUALITY_ORDER[0]) return null;
   // This is a one-time settings shortcut, never a frame-rate warning.
-  const label = q ? q.label : 'Otomatik';
-  return inFlight ? 'Grafik kalitesi · ' + label : 'Grafik kalitesini Ayarlar’dan değiştirebilirsin. Seçili ayar · ' + label;
+  const label = q ? q.label : $t('Otomatik');
+  return inFlight ? $t('Grafik kalitesi · ') + label : $t('Grafik kalitesini Ayarlar’dan değiştirebilirsin. Seçili ayar · ') + label;
 }
 /** Small callout with "Ayarlar" / "Tamam" buttons, shown once per browser. */
 export function showQualityHint(container, onSettings, extraClass = '') {
@@ -578,13 +579,13 @@ export function showQualityHint(container, onSettings, extraClass = '') {
   inject();
   const box = el('div', `gkp-hint ${extraClass}`.trim(), container || document.body);
   box.setAttribute('role', 'status');
-  box.setAttribute('lang', 'tr');
+  box.setAttribute('lang', LANG);
   const t = el('span', null, box);
-  el('b', null, t, 'İpucu: ');
+  el('b', null, t, $t('İpucu: '));
   t.append(text);
   const btns = el('div', 'gkp-btns', box);
-  const sb = el('button', 'gkp-btn', btns, 'Ayarlar');
-  const ok = el('button', 'gkp-btn primary', btns, 'Tamam');
+  const sb = el('button', 'gkp-btn', btns, $t('Ayarlar'));
+  const ok = el('button', 'gkp-btn primary', btns, $t('Tamam'));
   sb.type = 'button'; ok.type = 'button';
   const close = () => { markQualityHintSeen(); box.remove(); };
   ok.addEventListener('click', close);

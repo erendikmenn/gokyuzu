@@ -60,7 +60,7 @@ check('links open beside the game', [...page.matchAll(/<a [^>]*>/g)].every((m) =
 
 // ---- reachable: in the package, linked from the credits window
 check('the page goes into the published package', /addFile\('kaynaklar\.html'\)/.test(read('tools/deploy/build_dist.mjs')) && /'kaynaklar\.html'/.test(read('tools/deploy/check_dist.mjs')));
-check('the credits window has one row for it', (read('src/ui/panels.js').match(/'kaynaklar\.html'/g) || []).length === 1 && /\['Uçak boyaları ve fotoğraflar', '[^']+', 'kaynaklar\.html'\]/.test(read('src/ui/panels.js')));
+check('the credits window has one row for it', (read('src/ui/panels.js').match(/'kaynaklar\.html'/g) || []).length === 1 && /\[\$t\('Uçak boyaları ve fotoğraflar'\), \$t\('[^']+'\), 'kaynaklar\.html'\]/.test(read('src/ui/panels.js')));
 
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok || !r.detail ? '' : `  ${JSON.stringify(r.detail).slice(0, 1500)}`}`);
 const bad = results.filter((r) => !r.ok).length;

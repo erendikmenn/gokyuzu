@@ -13,6 +13,7 @@ import { fmtInt } from '../missions/util.js';
 import { acLabel } from '../missions/catalog.js';
 import { trackEvent } from '../core/telemetry.js';
 import { loadCode } from '../core/load-code.js';
+import { $t } from '../i18n/index.js';
 
 export const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.3l-5.8 3.1 1.2-6.5L2.6 9.4l6.5-.8z"/></svg>';
 export const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6.5 16L12 15.2 5.5 19z"/></svg>';
@@ -178,7 +179,7 @@ export function createPointer(root, { touch = false } = {}) {
  *   o = { board, day, ok, score, stars, sec, ac, title, showAc (aircraft next to each name: boards open to every aircraft), assisted }
  */
 const submitted = new Map();   // result key → Promise of the submission answer (one submission per finished run)
-const AS_NOTE = 'Destekli uçuş listesi · elle uçarak ana listeye girebilirsin';
+const AS_NOTE = $t('Destekli uçuş listesi · elle uçarak ana listeye girebilirsin');
 export async function showLeaderboard(lb, o) {
   if (/^(localhost|127\.|\[::1\])/.test(location.hostname) && new URLSearchParams(location.search).get('lb') !== '1') return;
   let mod, boards;
@@ -191,28 +192,28 @@ export async function showLeaderboard(lb, o) {
   const tops = {}, shown = new Set();
   lb.textContent = '';
   const head = el('div', 'gkq-lbh', lb);
-  el('h3', null, head, o.title || 'Sıralama');
+  el('h3', null, head, o.title || $t('Sıralama'));
   const seg = el('span', 'gkq-seg', head);
   seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'Liste');
+  seg.setAttribute('aria-label', $t('Liste'));
   const segBtn = (sd, label) => {
     const b = el('button', null, seg, label);
     b.type = 'button';
     b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); if (side !== sd) show(sd); });
     return b;
   };
-  const bM = segBtn('m', 'Elle'), bA = segBtn('as', 'Destekli');
+  const bM = segBtn('m', $t('Elle')), bA = segBtn('as', $t('Destekli'));
   const list = el('ol', null, lb);
   const asNote = el('small', 'gkq-asn', lb, AS_NOTE);
   const render = (top) => {   // undefined: asked for, no answer yet; null: no answer from the service
     bM.setAttribute('aria-pressed', String(side === 'm')); bA.setAttribute('aria-pressed', String(side === 'as'));
     asNote.style.display = side === 'as' ? '' : 'none';
     list.textContent = '';
-    if (!top || !top.entries || !top.entries.length) { el('small', null, list, top === undefined ? 'Sıralama yükleniyor…' : top === null ? 'Sıralama şu an ulaşılamıyor.' : 'Henüz skor yok: ilk sen ol!'); return; }
+    if (!top || !top.entries || !top.entries.length) { el('small', null, list, top === undefined ? $t('Sıralama yükleniyor…') : top === null ? $t('Sıralama şu an ulaşılamıyor.') : $t('Henüz skor yok: ilk sen ol!')); return; }
     for (const x of top.entries.slice(0, 10)) {
       const li = el('li', side === mine && x.rank === meRank ? 'me' : '', list);
       el('i', null, li, String(x.rank));
-      el('span', null, li, x.name || 'İsimsiz pilot');
+      el('span', null, li, x.name || $t('İsimsiz pilot'));
       if (o.showAc && x.ac) el('u', null, li, acLabel(x.ac, x.lv));
       el('b', null, li, fmtInt(x.score));
     }
@@ -243,7 +244,7 @@ export async function showLeaderboard(lb, o) {
   // a finished run is submitted at once (anonymous, or with the nickname saved on this device) to its list; the player can
   // add a nickname afterwards, which names the same entry. One submission per result, also when the card is shown again.
   const board = boardOf(mine), asF = mine === 'as' ? 1 : undefined;
-  const note = el('small', null, lb, 'Skorun gönderiliyor…');
+  const note = el('small', null, lb, $t('Skorun gönderiliyor…'));
   lb.insertBefore(note, asNote);
   lb.classList.add('on');
   render(undefined);
@@ -259,8 +260,8 @@ export async function showLeaderboard(lb, o) {
     submitted.delete(key);
     if (fresh) trackEvent('lb', { st: 'fail', b: board, d: day ? 1 : undefined, as: asF });
     if (!(await show(side))) { lb.classList.remove('on'); return; }
-    note.textContent = 'Skorun gönderilemedi.'; note.className = 'bad';
-    const again = el('button', 'gkq-btn teal', lb, 'Tekrar dene');
+    note.textContent = $t('Skorun gönderilemedi.'); note.className = 'bad';
+    const again = el('button', 'gkq-btn teal', lb, $t('Tekrar dene'));
     again.type = 'button';
     again.addEventListener('click', () => { showLeaderboard(lb, o).catch(() => {}); });
     return;
@@ -270,7 +271,7 @@ export async function showLeaderboard(lb, o) {
     trackEvent('lb', { st: 'submit', b: board, d: day ? 1 : undefined, r: res.rank ?? undefined, im: res.improved ? 1 : 0, nm: res.name ? 1 : 0, au: 1, as: asF });
     if (o.onSubmitted) o.onSubmitted(res);
   }
-  const rankText = (r) => (r.rank ? `Sıran${mine === 'as' ? ' (Destekli)' : ''}: ${r.rank}${r.improved ? '' : ' (en iyi skorun duruyor)'}` : 'Skorun kaydedildi.');
+  const rankText = (r) => (r.rank ? $t`Sıran${mine === 'as' ? $t(' (Destekli)') : ''}: ${r.rank}${r.improved ? '' : $t(' (en iyi skorun duruyor)')}` : $t('Skorun kaydedildi.'));
   note.textContent = rankText(res); note.className = '';
   meRank = res.rank;
   if (res.top && res.top.length) tops[mine] = { entries: res.top };   // (an answer without a list: asked for below, the score just taken is in it)
@@ -279,26 +280,26 @@ export async function showLeaderboard(lb, o) {
   // anonymous entry: offer the nickname
   const form = el('form', null, lb);
   const input = el('input', null, form);
-  input.type = 'text'; input.maxLength = mod.NAME_MAX || 16; input.placeholder = 'Takma adın (isteğe bağlı)'; input.autocomplete = 'off'; input.enterKeyHint = 'send';
+  input.type = 'text'; input.maxLength = mod.NAME_MAX || 16; input.placeholder = $t('Takma adın (isteğe bağlı)'); input.autocomplete = 'off'; input.enterKeyHint = 'send';
   input.addEventListener('keydown', (e) => e.stopPropagation());   // typing never flies the aircraft
   input.addEventListener('keyup', (e) => e.stopPropagation());
-  const send = el('button', 'gkq-btn teal', form, 'Adımı ekle');
+  const send = el('button', 'gkq-btn teal', form, $t('Adımı ekle'));
   send.type = 'submit';
-  const hint = el('small', null, lb, 'Listede "İsimsiz pilot" görünüyorsun. Takma ad dışında bir bilgi gönderilmez.');
+  const hint = el('small', null, lb, $t('Listede "İsimsiz pilot" görünüyorsun. Takma ad dışında bir bilgi gönderilmez.'));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     input.blur();
     const chk = mod.cleanName ? mod.cleanName(input.value.trim()) : { ok: true, name: input.value.trim() };
-    if (!chk.ok || !chk.name) { hint.textContent = 'Bu takma ad kullanılamıyor: harf, rakam, boşluk, _ ve - (en çok 16).'; hint.className = 'bad'; return; }
-    send.disabled = true; send.textContent = 'Kaydediliyor…';
+    if (!chk.ok || !chk.name) { hint.textContent = $t('Bu takma ad kullanılamıyor: harf, rakam, boşluk, _ ve - (en çok 16).'); hint.className = 'bad'; return; }
+    send.disabled = true; send.textContent = $t('Kaydediliyor…');
     const r2 = await mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, lv: o.lv, name: chk.name, sec });
-    if (!r2) { send.disabled = false; send.textContent = 'Tekrar dene'; hint.textContent = 'Sıralama şu an ulaşılamıyor.'; hint.className = 'bad'; return; }
+    if (!r2) { send.disabled = false; send.textContent = $t('Tekrar dene'); hint.textContent = $t('Sıralama şu an ulaşılamıyor.'); hint.className = 'bad'; return; }
     trackEvent('lb', { st: 'name', b: board, d: day ? 1 : undefined, ok: r2.name ? 1 : 0, as: asF });
     submitted.set(key, Promise.resolve(r2));
     form.remove();
     hint.className = r2.nameRejected ? 'bad' : '';
-    hint.textContent = r2.nameRejected ? 'Takma ad kabul edilmedi: skorun isimsiz duruyor.' : `Kaydedildi: ${r2.name}`;
-    note.textContent = r2.rank ? `Sıran${mine === 'as' ? ' (Destekli)' : ''}: ${r2.rank}` : 'Skorun kaydedildi.';
+    hint.textContent = r2.nameRejected ? $t('Takma ad kabul edilmedi: skorun isimsiz duruyor.') : $t`Kaydedildi: ${r2.name}`;
+    note.textContent = r2.rank ? $t`Sıran${mine === 'as' ? $t(' (Destekli)') : ''}: ${r2.rank}` : $t('Skorun kaydedildi.');
     meRank = r2.rank;
     if (r2.top) tops[mine] = { entries: r2.top };
     if (side === mine) render(tops[mine] || null);

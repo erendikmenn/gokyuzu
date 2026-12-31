@@ -25,6 +25,7 @@ import { STAR, injectPartsCSS, starRow, createPointer, showLeaderboard } from '.
 import { AIRCRAFT_SHORT } from '../missions/catalog.js';
 import { fmtInt, fmtTime } from '../missions/util.js';
 import { setResultOpen } from '../retention/result-flag.js';   // <html class="gk-result-open"> while a result is on screen
+import { $t, LANG } from '../i18n/index.js';
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
 
@@ -158,7 +159,7 @@ export function createChallengesPanel(hud, o = {}) {
   injectPartsCSS();
   injectCSS('challenges-panel', CSS);
   const root = el('div', 'gkf');
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   if (hud && hud.mountLayer) hud.mountLayer(root); else document.body.appendChild(root);
   const ptr = createPointer(root, { touch });   // (first: the tab, the panel and the card paint over it)
 
@@ -166,24 +167,24 @@ export function createChallengesPanel(hud, o = {}) {
   const tab = el('button', 'gkf-tab gkf-glass', root);
   tab.type = 'button';
   tab.innerHTML = ICON;
-  el('span', null, tab, touch ? 'GÖREV' : 'Görevler');
+  el('span', null, tab, touch ? $t('GÖREV') : $t('Görevler'));
   const tabCnt = el('b', null, tab, '');
   if (!touch && o.keyLabel) el('kbd', null, tab, o.keyLabel);
   el('i', null, tab);
-  tab.title = touch ? 'Serbest uçuş görevleri' : `Serbest uçuş görevleri (${o.keyLabel || 'Enter'})`;
+  tab.title = touch ? $t('Serbest uçuş görevleri') : $t`Serbest uçuş görevleri (${o.keyLabel || 'Enter'})`;
   tab.setAttribute('aria-expanded', 'false');
 
   // ---- panel ----
   const panel = el('div', 'gkf-panel gkf-glass', root);
   panel.setAttribute('role', 'region');
-  panel.setAttribute('aria-label', 'Serbest uçuş görevleri');
+  panel.setAttribute('aria-label', $t('Serbest uçuş görevleri'));
   const head = el('div', 'gkf-head', panel);
   head.insertAdjacentHTML('beforeend', ICON);
-  el('h2', null, head, 'Görevler');
+  el('h2', null, head, $t('Görevler'));
   const headCnt = el('b', null, head, '');
   if (!touch && o.keyLabel) el('kbd', null, head, o.keyLabel);
   const xBtn = el('button', 'gkf-x', head, '✕');
-  xBtn.type = 'button'; xBtn.title = 'Kapat';
+  xBtn.type = 'button'; xBtn.title = $t('Kapat');
   const body = el('div', 'gkf-body', panel);
   const listView = el('div', null, body);
   const resView = el('div', 'gkf-res', body);
@@ -282,11 +283,11 @@ export function createChallengesPanel(hud, o = {}) {
   function setEntries(views) {
     listView.textContent = '';
     rows = new Map();
-    el('p', 'gkf-intro', listView, touch ? 'Uçarken kendiliğinden algılanır. Takip için bir göreve dokun.'
-      : 'Uçarken kendiliğinden algılanır. Takip için bir göreve tıkla: hedef ekranda işaretlenir.');
+    el('p', 'gkf-intro', listView, touch ? $t('Uçarken kendiliğinden algılanır. Takip için bir göreve dokun.')
+      : $t('Uçarken kendiliğinden algılanır. Takip için bir göreve tıkla: hedef ekranda işaretlenir.'));
     let grp = null;
     for (const v of views) {
-      if (v.group === 'emergency' && grp !== 'emergency') { grp = 'emergency'; el('div', 'gkf-grp', listView, 'Acil durumlar'); }
+      if (v.group === 'emergency' && grp !== 'emergency') { grp = 'emergency'; el('div', 'gkf-grp', listView, $t('Acil durumlar')); }
       const item = el('div', 'gkf-item', listView);
       item.setAttribute('role', 'button');
       item.tabIndex = -1;
@@ -301,22 +302,22 @@ export function createChallengesPanel(hud, o = {}) {
       const acts = el('div', 'gkf-acts', more);
       let startBtn = null;
       if (v.emergency) {
-        startBtn = el('button', 'gkq-btn primary', acts, 'Başlat');
+        startBtn = el('button', 'gkq-btn primary', acts, $t('Başlat'));
         startBtn.type = 'button';
         startBtn.addEventListener('click', (e) => { e.stopPropagation(); startBtn.blur(); if (row.running) o.onCancel && o.onCancel(v.id); else o.onStart && o.onStart(v.id); });
       }
       if (v.final && o.onFinal) {
-        const fb = el('button', 'gkq-btn teal', acts, 'Son yaklaşmaya git');
+        const fb = el('button', 'gkq-btn teal', acts, $t('Son yaklaşmaya git'));
         fb.type = 'button';
-        fb.title = v.id.includes('daily') ? 'Bugünün pistinin son yaklaşmasına geç' : 'En yakın pistin son yaklaşmasına geç';
+        fb.title = v.id.includes('daily') ? $t('Bugünün pistinin son yaklaşmasına geç') : $t('En yakın pistin son yaklaşmasına geç');
         fb.addEventListener('click', (e) => { e.stopPropagation(); fb.blur(); o.onFinal(v.id); });
       }
-      const boardBtn = el('button', 'gkf-link', acts, 'Sıralama');
+      const boardBtn = el('button', 'gkf-link', acts, $t('Sıralama'));
       boardBtn.type = 'button';
       boardBtn.addEventListener('click', (e) => { e.stopPropagation(); if (o.onBoard) o.onBoard(v.id); });
-      const play = el('button', 'gkf-link play', acts, 'Görev olarak oyna ›');
+      const play = el('button', 'gkf-link play', acts, $t('Görev olarak oyna ›'));
       play.type = 'button';
-      play.title = 'Aynı görevi hazır başlangıçla, brifing ve görev sıralamasıyla oyna';
+      play.title = $t('Aynı görevi hazır başlangıçla, brifing ve görev sıralamasıyla oyna');
       play.addEventListener('click', (e) => { e.stopPropagation(); if (o.onPlay) o.onPlay(v.id); });
       item.addEventListener('click', () => {
         const was = selected === v.id;
@@ -347,7 +348,7 @@ export function createChallengesPanel(hud, o = {}) {
       if (v.stars !== r.st) { r.st = v.stars; for (let i = 0; i < 3; i++) r.stars.children[i].classList.toggle('off', i >= v.stars); r.stars.style.visibility = v.stars > 0 ? '' : 'hidden'; }
       if (r.startBtn) {
         r.running = v.status === 'run';
-        const txt = r.running ? 'Vazgeç' : 'Başlat';
+        const txt = r.running ? $t('Vazgeç') : $t('Başlat');
         if (txt !== r.startTxt) { r.startTxt = txt; r.startBtn.textContent = txt; r.startBtn.classList.toggle('primary', !r.running); }
         const dis = !r.running && !(v.canStart && v.canStart.ok);
         if (dis !== r.startDis) { r.startDis = dis; r.startBtn.disabled = dis; }
@@ -364,13 +365,13 @@ export function createChallengesPanel(hud, o = {}) {
     listView.style.display = 'none';
     resView.style.display = '';
     resView.textContent = '';
-    const back = el('button', 'gkf-back', resView, '‹ Tüm görevler');
+    const back = el('button', 'gkf-back', resView, $t('‹ Tüm görevler'));
     back.type = 'button';
     back.addEventListener('click', (e) => { e.stopPropagation(); showList(); });
     const k = el('div', 'gkf-kick', resView);
-    if (x.crash) { el('b', 'gkq-bad', k, 'Kaza'); el('span', null, k, r.ok ? 'son görev: tamamlandı' : 'son görev: başarısız'); }
-    else if (r.board && !r.noRun) el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? 'Tamamlandı' : 'Başarısız');
-    else el('b', null, k, 'Sıralama');
+    if (x.crash) { el('b', 'gkq-bad', k, $t('Kaza')); el('span', null, k, r.ok ? $t('son görev: tamamlandı') : $t('son görev: başarısız')); }
+    else if (r.board && !r.noRun) el('b', r.ok ? 'gkq-ok' : 'gkq-bad', k, r.ok ? $t('Tamamlandı') : $t('Başarısız'));
+    else el('b', null, k, $t('Sıralama'));
     el('span', null, k, AIRCRAFT_SHORT[r.ac] || r.ac || '');
     el('h3', null, resView, r.title);
     if (!r.noRun) {
@@ -379,8 +380,8 @@ export function createChallengesPanel(hud, o = {}) {
       big.innerHTML = STAR.repeat(3);
       for (let i = 0; i < 3; i++) big.children[i].classList.toggle('on', r.ok && i < r.stars);
       const sc = el('div', 'gkq-score', h, r.ok ? fmtInt(r.score) : '—');
-      const sm = el('small', null, sc, `puan${r.time != null ? ` · ${fmtTime(r.time)}` : ''}`);
-      if (r.ok && x.newBest && x.prevBest > 0) el('span', 'gkq-new', sm, 'Yeni rekor');
+      const sm = el('small', null, sc, $t`puan${r.time != null ? ` · ${fmtTime(r.time)}` : ''}`);
+      if (r.ok && x.newBest && x.prevBest > 0) el('span', 'gkq-new', sm, $t('Yeni rekor'));
       if (!r.ok && r.reason) el('div', 'gkf-reason', resView, r.reason);
       if (r.ok && r.rows && r.rows.length) {
         const rw = el('div', 'gkf-rows', resView);
@@ -391,40 +392,40 @@ export function createChallengesPanel(hud, o = {}) {
       }
     }
     if (x.best && x.best.done && !(r.ok && x.newBest)) {
-      const b = el('div', 'gkf-best', resView, `En iyin: ${fmtInt(x.best.best)} puan${x.best.ac ? ` (${AIRCRAFT_SHORT[x.best.ac] || x.best.ac})` : ''} · `);
+      const b = el('div', 'gkf-best', resView, $t`En iyin: ${fmtInt(x.best.best)} puan${x.best.ac ? ` (${AIRCRAFT_SHORT[x.best.ac] || x.best.ac})` : ''} · `);
       b.append(starRow(x.best.stars || 0));
     }
     if (x.notes && x.notes.length) {   // the same landing's other results, the streak, a new badge (no toasts over the result)
       const n = el('div', 'gkf-sess', resView);
-      el('h4', null, n, 'Bu inişte');
+      el('h4', null, n, $t('Bu inişte'));
       for (const t of x.notes.slice(0, 5)) el('div', null, n, t);
     }
     if (x.session && x.session.length) {
       const s = el('div', 'gkf-sess', resView);
-      el('h4', null, s, 'Bu uçuşta');
+      el('h4', null, s, $t('Bu uçuşta'));
       for (const it of x.session.slice(-6)) {
         const d = el('div', null, s);
         el('span', null, d, it.title);
-        el('b', it.ok ? '' : 'bad', d, it.ok ? `${fmtInt(it.score)} · ${'★'.repeat(it.stars)}` : 'başarısız');
+        el('b', it.ok ? '' : 'bad', d, it.ok ? `${fmtInt(it.score)} · ${'★'.repeat(it.stars)}` : $t('başarısız'));
       }
     }
     if (x.weekly && x.weekly.p) {   // this week's challenge (src/retention/weekly.js): the weekly rank
-      const w = el('div', 'gkf-wk', resView, 'Haftanın görevi: skorun haftalık sıralamaya gönderiliyor…');
+      const w = el('div', 'gkf-wk', resView, $t('Haftanın görevi: skorun haftalık sıralamaya gönderiliyor…'));
       x.weekly.p.then((res) => {
         if (!w.isConnected) return;
         if (!res) { w.remove(); return; }
-        const lead = res.rank === 1 ? ', lider sensin!' : res.top && res.top[0] ? ` · lider ${res.top[0].name || 'İsimsiz pilot'} ${fmtInt(res.top[0].score)}` : '';
-        const list = r.assisted ? ' (Destekli)' : '';
-        w.textContent = res.rank ? `Haftanın görevi${list}: bu hafta ${res.rank}. sıradasın${lead}` : `Haftanın görevi${list}: skorun kaydedildi${lead}`;
+        const lead = res.rank === 1 ? $t(', lider sensin!') : res.top && res.top[0] ? $t` · lider ${res.top[0].name || $t('İsimsiz pilot')} ${fmtInt(res.top[0].score)}` : '';
+        const list = r.assisted ? $t(' (Destekli)') : '';
+        w.textContent = res.rank ? $t`Haftanın görevi${list}: bu hafta ${res.rank}. sıradasın${lead}` : $t`Haftanın görevi${list}: skorun kaydedildi${lead}`;
       }).catch(() => w.remove());
     }
     const lb = el('div', 'gkq-lb', resView);
     const sub = x.submit || null;   // { score, stars, sec, ac } to submit (a finished run, or the personal best)
     showLeaderboard(lb, { board: r.board, day: r.day || '', ok: !!sub, score: sub ? sub.score : 0, stars: sub ? sub.stars : 0, sec: sub ? sub.sec : undefined, ac: sub ? sub.ac : r.ac, lv: sub ? sub.lv || null : null,
-      title: r.day ? 'Günün sıralaması' : 'Sıralama', showAc: true, onSubmitted: x.onSubmitted, assisted: !!(sub && sub.assisted) }).catch(() => {});
+      title: r.day ? $t('Günün sıralaması') : $t('Sıralama'), showAc: true, onSubmitted: x.onSubmitted, assisted: !!(sub && sub.assisted) }).catch(() => {});
     const acts = el('div', 'gkf-acts', resView);
     if (x.onPlay) {
-      const play = el('button', 'gkf-link play', acts, 'Görev olarak oyna ›');
+      const play = el('button', 'gkf-link play', acts, $t('Görev olarak oyna ›'));
       play.type = 'button';
       play.addEventListener('click', (e) => { e.stopPropagation(); x.onPlay(); });
     }
@@ -468,9 +469,9 @@ export function createChallengesPanel(hud, o = {}) {
       for (let i = 0; i < 3; i++) st.children[i].classList.toggle('off', !r.ok || i >= r.stars);
       note.append(st);
       const d = el('div', null, note);
-      el('b', null, d, r.ok ? r.title : `${r.title}: başarısız`);
-      el('small', null, d, r.ok ? `${fmtInt(r.score)} puan${r.time != null ? ` · ${fmtTime(r.time)}` : ''}` : (r.reason || ''));
-      el('em', null, note, 'Sıralama');
+      el('b', null, d, r.ok ? r.title : $t`${r.title}: başarısız`);
+      el('small', null, d, r.ok ? $t`${fmtInt(r.score)} puan${r.time != null ? ` · ${fmtTime(r.time)}` : ''}` : (r.reason || ''));
+      el('em', null, note, $t('Sıralama'));
       noteOpen = onOpen; unseen = onOpen;
       note.classList.add('on');
       flag();

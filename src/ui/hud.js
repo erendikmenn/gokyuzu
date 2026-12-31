@@ -22,6 +22,7 @@ import { activeMap } from '../maps/index.js';
 import { wantedRunways } from '../missions/wanted.js';
 import { createMuteButton } from './settings-live.js';   // pause-screen speaker (settings.muted, the M key's switch)
 import { detectDevice } from '../core/gpu-device.js';
+import { $t, DECIMAL, LANG, tr } from '../i18n/index.js';
 
 const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif';
@@ -44,22 +45,22 @@ const SYSTEM_ROWS = { n1:58, flap:20, value:38, fill:50, spoiler:72, bar:80, thr
 const SHORT_ROWS = { n1:44, flap:12, value:28, fill:38, spoiler:52, bar:60, thrust:78, fuel:94 };
 
 const WARNINGS = [
-  ['pullUp', 'PULL UP', 'Burnu kaldır!', 'red'],
-  ['stall', 'STALL', 'Hız kaybı', 'red'],
-  ['overspeed', 'OVERSPEED', 'Aşırı hız', 'red'],
-  ['sinkRate', 'SINK RATE', 'Alçalma hızı yüksek', 'amber'],
-  ['bank', 'BANK ANGLE', 'Yatış açısı fazla', 'amber'],
-  ['gear', 'GEAR', 'İniş takımı yukarıda', 'amber'],
+  ['pullUp', 'PULL UP', $t('Burnu kaldır!'), 'red'],
+  ['stall', 'STALL', $t('Hız kaybı'), 'red'],
+  ['overspeed', 'OVERSPEED', $t('Aşırı hız'), 'red'],
+  ['sinkRate', 'SINK RATE', $t('Alçalma hızı yüksek'), 'amber'],
+  ['bank', 'BANK ANGLE', $t('Yatış açısı fazla'), 'amber'],
+  ['gear', 'GEAR', $t('İniş takımı yukarıda'), 'amber'],
   // failures (src/flight/failures.js flags)
-  ['engineFire', 'ENG FIRE', 'Motor yangını', 'red'],
-  ['engineFail', 'ENG FAIL', 'Motor arızası', 'amber', 8],     // 5th: s shown after onset (the master caution acknowledged)
-  ['tailRotor', 'TAIL ROTOR', 'Kuyruk rotoru arızası', 'red'],
-  ['gearUnsafe', 'GEAR UNSAFE', 'Takım kilitlenmedi', 'red'],
-  ['hydraulic', 'HYD', 'Hidrolik basıncı düşük', 'amber', 8],
+  ['engineFire', 'ENG FIRE', $t('Motor yangını'), 'red'],
+  ['engineFail', 'ENG FAIL', $t('Motor arızası'), 'amber', 8],     // 5th: s shown after onset (the master caution acknowledged)
+  ['tailRotor', 'TAIL ROTOR', $t('Kuyruk rotoru arızası'), 'red'],
+  ['gearUnsafe', 'GEAR UNSAFE', $t('Takım kilitlenmedi'), 'red'],
+  ['hydraulic', 'HYD', $t('Hidrolik basıncı düşük'), 'amber', 8],
 ];
 
 // A helicopter is not stalled by flying slowly: its blades are overloaded, by a lever pulled fast or by speed, and what helps is the opposite.
-const STALL_TEXT = { helicopter: ['ROTOR ZORLANIYOR', 'Kolektifi azalt, yavaşla'], other: ['STALL', 'Hız kaybı'] };
+const STALL_TEXT = { helicopter: [$t('ROTOR ZORLANIYOR'), $t('Kolektifi azalt, yavaşla')], other: ['STALL', $t('Hız kaybı')] };
 const BLADES = 0.5, BLADES_SAID = 1;   // s: a pull of a moment overloads them and is over before anyone has read it; once said it can be read. Not said near the ground (SINK RATE, PULL UP), where the lever must stay up.
 
 const CSS = `
@@ -295,7 +296,7 @@ function numStr(v) {
   if (s === undefined) { s = String(v); if (NUM_STR.size > 4096) NUM_STR.clear(); NUM_STR.set(v, s); }
   return s;
 }
-const CARD = { 0: 'K', 90: 'D', 180: 'G', 270: 'B' };
+const CARD = { 0: $t('K', 'north'), 90: $t('D', 'east'), 180: $t('G', 'south'), 270: $t('B', 'west') };
 const DASH_NEG = [7, 6];
 const HDG_LAB = Array.from({ length: 36 }, (_, i) => String(i).padStart(2, '0'));   // heading tape labels per 10°
 const _q = new THREE.Quaternion(), _qc = new THREE.Quaternion();
@@ -337,7 +338,7 @@ export function hudRouteLeg(n, ground, offset, compact = false) {
     name = W[end].via || W[end].departure || name;
   }
   const d = distance / 1852;
-  return `${name && !compact ? name + ' ' : ''}${index}/${count} · ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} NM · ${hudHeading(hudCourse(n), offset)}°`;
+  return `${name && !compact ? tr(name) + ' ' : ''}${index}/${count} · ${d < 10 ? d.toFixed(1).replace('.', DECIMAL) : Math.round(d)} NM · ${hudHeading(hudCourse(n), offset)}°`;
 }
 
 function attitude(f, out) {
@@ -373,7 +374,7 @@ export function createHUD(container) {
   injectCSS('base', BASE_CSS);
   injectCSS('hud', CSS);
   const root = el('div', 'gkh', container);
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
 
   const gv = el('div', 'gkh-g', root);                 // g-induced vision loss (beneath every HUD element)
   // ---------- exterior layer ----------
@@ -391,7 +392,7 @@ export function createHUD(container) {
   const iLoc = el('div', 'gkh-i-loc', info, '');
   const iApt = el('div', 'gkh-i-apt', info, '');
   const iCam = el('div', 'gkh-i-cam', info);
-  el('span', null, iCam, 'KAMERA');
+  el('span', null, iCam, $t('KAMERA'));
   const iCamName = el('b', null, iCam, '');
   const fma = el('div', 'gkh-panel gkh-fma', center);
   const mapPanel = el('div', 'gkh-panel gkh-map', ext);
@@ -420,10 +421,10 @@ export function createHUD(container) {
   // ---------- warnings / effects ----------
   const crash = el('div', 'gkh-crash', root);
   const ccard = el('div', 'gkh-ccard', root);
-  el('b', null, ccard, 'KAZA');
+  el('b', null, ccard, $t('KAZA'));
   const ccReason = el('span', null, ccard, '');
   const ccTip = el('p', 'gkh-ctip', ccard, '');     // plain-Turkish cause + one tip (src/ui/hints.js explainCrash)
-  el('small', null, ccard, 'Yeniden başlatılıyor');
+  el('small', null, ccard, $t('Yeniden başlatılıyor'));
   el('i', null, ccard);
   const warnBox = el('div', 'gkh-warn', root);
   const warnEls = {};
@@ -433,7 +434,7 @@ export function createHUD(container) {
     el('small', null, w, sub);
     warnEls[key] = { w, on: false };
   }
-  const terrainCue = el('div', 'gkh-terrain', warnBox, 'ÖNDE ARAZİ · İRTİFA YETERSİZ');
+  const terrainCue = el('div', 'gkh-terrain', warnBox, $t('ÖNDE ARAZİ · İRTİFA YETERSİZ'));
   const terrainAdvisory = createTerrainAdvisory();
 
   // ---------- messages & overlays (not affected by setVisible) ----------
@@ -449,27 +450,27 @@ export function createHUD(container) {
   let helpBindings = null;
   let tutorialRestart = null;                          // "Eğitimi yeniden başlat" (src/ui/tutorial.js)
   const pause = el('div', 'gkh-pause', root);
-  el('div', 'gkh-pt', pause, 'DURAKLATILDI');
+  el('div', 'gkh-pt', pause, $t('DURAKLATILDI'));
   const ps = el('div', 'gkh-ps', pause);
   el('i', null, ps);
-  const psTxt = el('span', null, ps, 'Uçuş donduruldu');
+  const psTxt = el('span', null, ps, $t('Uçuş donduruldu'));
   el('i', null, ps);
   const pbtns = el('div', 'gkh-pbtns', pause);
   const resumeBtn = el('button', 'gkh-pbtn primary', pbtns);
-  resumeBtn.append('Devam et ');
+  resumeBtn.append($t('Devam et '));
   const resumeKbd = el('kbd', null, resumeBtn, 'P');
   const helpBtn = el('button', 'gkh-pbtn', pbtns);
-  helpBtn.append('Kontroller ');
+  helpBtn.append($t('Kontroller '));
   const helpKbd = el('kbd', null, helpBtn, 'F1');
   const setBtn = el('button', 'gkh-pbtn', pbtns);
-  setBtn.append('Ayarlar');
+  setBtn.append($t('Ayarlar'));
   pbtns.append(createMuteButton({ className: 'gkh-pbtn', text: true, key: 'M' }));
   const menuBtn = el('button', 'gkh-pbtn', pbtns);
-  menuBtn.append('Ana menü');
+  menuBtn.append($t('Ana menü'));
   // touch hook: no R key on a phone — restart from the pause screen (reset, then resume)
-  const restartBtn = el('button', 'gkh-pbtn', null, 'Yeniden başla');
+  const restartBtn = el('button', 'gkh-pbtn', null, $t('Yeniden başla'));
   restartBtn.addEventListener('click', () => { pressKey('KeyR'); setTimeout(() => pressKey(pauseCode), 80); });
-  const credLink = el('button', 'gkh-plink', pause, 'Künye');
+  const credLink = el('button', 'gkh-plink', pause, $t('Künye'));
   const pinfo = el('div', 'gkh-pinfo', pause);
   let pauseCode = 'KeyP', helpCode = 'F1';
   resumeBtn.addEventListener('click', () => pressKey(pauseCode));
@@ -487,7 +488,7 @@ export function createHUD(container) {
   let def = null, category = 'airliner', spec = {};
   const MODE_KEY = 'gokyuzu-sf.hudMode';
   const MODES = ['full', 'compact', 'off'];
-  const MODE_NAMES = { full: 'Tam', compact: 'Sade', off: 'Kapalı' };
+  const MODE_NAMES = { full: $t('Tam'), compact: $t('Sade'), off: $t('Kapalı') };
   const settingsMode = (() => { try { return loadSettings().hudMode; } catch { return null; } })();
   let hudMode = MODES.includes(settingsMode) ? settingsMode : MODES.includes(storageGet(MODE_KEY)) ? storageGet(MODE_KEY) : 'compact';
   let visible = hudMode !== 'off', view = 'exterior', paused = false, cinematic = false;
@@ -1017,7 +1018,7 @@ export function createHUD(container) {
     ctx.font = F(700, size, 1); ctx.textAlign = 'right';
     text(ctx, ktShown, bx1 - (taxi ? 3 : 6), 1, bad ? C.warn : C.fg, false);
     ctx.font = F(650, 11, 0);
-    ctx.textAlign = 'left'; text(ctx, taxi ? 'YER HIZI' : 'HIZ', x0 + 2, top - 13, C.dim);
+    ctx.textAlign = 'left'; text(ctx, taxi ? $t('YER HIZI') : $t('HIZ'), x0 + 2, top - 13, C.dim);
     ctx.textAlign = 'right'; text(ctx, 'KT', x1 - 2, top - 13, C.dim);
   }
 
@@ -1072,7 +1073,7 @@ export function createHUD(container) {
       text(ctx, String(Math.round(target * FT / 10) * 10), x1, top - 13, C.cyan);
     } else {
       ctx.font = F(650, 11, 0);
-      ctx.textAlign = 'left'; text(ctx, 'İRTİFA', x0 + 2, top - 13, C.dim);
+      ctx.textAlign = 'left'; text(ctx, $t('İRTİFA'), x0 + 2, top - 13, C.dim);
       ctx.textAlign = 'right'; text(ctx, 'FT', x1 - 2, top - 13, C.dim);
     }
     const bx0 = x0 + 12, bx1 = x1 - 3, bh = 18;
@@ -1197,13 +1198,13 @@ export function createHUD(container) {
       ro('M', mach.toFixed(2), sx0, sx1, y, mach > 1 ? C.ab : C.fg, true);
       ro('G', g.toFixed(1), sx0, sx1, y + 24, g > 8 || g < -2.5 ? C.warn : g > 6.5 ? C.caution : C.fg);
       ro('α', `${att.aoa.toFixed(1)}°`, sx0, sx1, y + 46, att.aoa > 20 ? C.caution : C.fg);
-      ro('MAKS G', maxG.toFixed(1), sx0, sx1, y + 68, C.dim);
-      ro('FT/DK', vsStr, ax0, ax1, y);
+      ro($t('MAKS G'), maxG.toFixed(1), sx0, sx1, y + 68, C.dim);
+      ro($t('FT/DK'), vsStr, ax0, ax1, y);
       if (agl != null && agl * FT < 2500 && !f.onGround) readout('RA', String(Math.round(agl * FT / 10) * 10), ax0, ax1, y + 24, agl < 60 ? C.caution : C.accent);
     } else if (category === 'helicopter') {
       ro('GS', String(Math.round(gs)), sx0, sx1, y);
       ro('TRQ', `${Math.round(torquePct(f))}%`, sx0, sx1, y + 24, torquePct(f) > 100 ? C.warn : C.fg);
-      ro('FT/DK', vsStr, ax0, ax1, y);
+      ro($t('FT/DK'), vsStr, ax0, ax1, y);
       if (agl != null && wantR) {
         const ra = Math.max(0, agl * FT);
         // radar altitude box, prominent
@@ -1218,7 +1219,7 @@ export function createHUD(container) {
       if (taxiKt != null) ro('IAS', String(Math.round(kt)), sx0, sx1, y);
       else ro('GS', String(Math.round(gs)), sx0, sx1, y);
       ro('M', (Number.isFinite(f.mach) ? f.mach : num(f.airspeed) / 340).toFixed(2), sx0, sx1, y + 24, C.dim);
-      ro('FT/DK', vsStr, ax0, ax1, y);
+      ro($t('FT/DK'), vsStr, ax0, ax1, y);
       if (agl != null && agl * FT < 2500 && !f.onGround) readout('RA', String(Math.round(agl * FT / 10) * 10), ax0, ax1, y + 24, agl < 60 ? C.caution : C.accent);
     }
   }
@@ -1283,7 +1284,7 @@ export function createHUD(container) {
     const handle = f.gearHandleDown !== undefined ? !!f.gearHandleDown : g > 0.5;
     const state = g > 0.99 ? 'down' : g < 0.01 ? 'up' : 'transit';
     c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.textBaseline = 'middle';
-    c.fillStyle = C.dim; c.fillText('TEKER', x, y + 6);
+    c.fillStyle = C.dim; c.fillText($t('TEKER'), x, y + 6);
     const bx = x + 42;
     for (let i = 0; i < 3; i++) {
       const cx = bx + i * 15, cy = y + (i === 1 ? 2 : 8);
@@ -1294,7 +1295,7 @@ export function createHUD(container) {
     }
     c.fillStyle = handle ? C.fg : C.dim;
     c.font = F(700, 10, 1);
-    c.fillText(state === 'up' ? 'YUKARI' : state === 'down' ? 'AŞAĞI' : 'HAREKET', bx + 44, y + 6);
+    c.fillText(state === 'up' ? $t('YUKARI') : state === 'down' ? $t('AŞAĞI') : $t('HAREKET'), bx + 44, y + 6);
   }
 
   function drawSystems(f) {
@@ -1311,7 +1312,7 @@ export function createHUD(container) {
     if (category === 'fighter') {
       const det = clamp(num(spec.abDetent, 0.9), 0.5, 1);
       const ab = eng.some((e) => num(e.afterburner) > 0.02) || thr > det + 0.005;
-      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText('GAZ', 14, 20);
+      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText($t('GAZ', 'short'), 14, 20);
       hbar(c, 48, 15, W - 116, 10, thr, ab ? C.ab : 'rgba(92,242,200,0.85)', [det]);
       c.fillStyle = 'rgba(255,138,61,0.28)'; c.fillRect(48 + det * (W - 116), 15, (1 - det) * (W - 116), 10);
       c.font = F(700, 14, 1); c.textAlign = 'right'; c.fillStyle = ab ? C.ab : C.fg;
@@ -1321,15 +1322,15 @@ export function createHUD(container) {
       c.font = F(700, 13, 1); c.fillStyle = C.fg;
       const rpms = (eng.length ? eng : [{ n1: thr }]).map((e) => `${Math.round(num(e.n1) * 100)}%`).join('  ');
       c.fillText(rpms, 48, 45);
-      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.textAlign = 'right'; c.fillText('YAKIT', W - 78, 45);
+      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.textAlign = 'right'; c.fillText($t('YAKIT'), W - 78, 45);
       c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(fuelStr, W - 14, 45);
       gearLights(c, 14, 62, f);
       let x = 14;
       const y = H - 30;
       x = pill(c, x, y, 'A/B', ab ? 3 : 0);
       x = pill(c, x, y, 'SPD BRK', num(f.speedbrake) > 0.05 ? 1 : 0);
-      x = pill(c, x, y, f.parkingBrake ? 'PARK' : 'FREN', brakes || f.parkingBrake ? 1 : 0);
-      if (f.flapsLabel) pill(c, x, y, `FLAP ${f.flapsLabel}`, num(f.flaps) > 0.05 ? 2 : 0);
+      x = pill(c, x, y, f.parkingBrake ? 'PARK' : $t('FREN'), brakes || f.parkingBrake ? 1 : 0);
+      if (f.flapsLabel) pill(c, x, y, `FLAP ${tr(f.flapsLabel)}`, num(f.flaps) > 0.05 ? 2 : 0);
       if (flarePill) {   // right of the gear lights (the pill row below is full)
         c.font = F(750, 9.5, 0);
         pill(c, W - 14 - (c.measureText(flarePill.text).width + 14), 60, flarePill.text, flarePill.state);
@@ -1340,9 +1341,9 @@ export function createHUD(container) {
       arcGauge(c, 138, 64, 36, nr, { min: 0, max: 120, green: [95, 101], red: 107, label: 'NR %', text: String(Math.round(nr)), big: true, fillColor: 'rgba(111,216,255,0.85)' });
       // collective
       const col = clamp(Number.isFinite(f.collective) ? f.collective : thr, 0, 1);
-      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText('KOLEKTİF', 14, H - 40);
+      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText($t('KOLEKTİF', 'short'), 14, H - 40);
       hbar(c, 72, H - 45, 104, 9, col, 'rgba(92,242,200,0.85)');
-      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('YAKIT', 14, H - 20);
+      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText($t('YAKIT'), 14, H - 20);
       c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(fuelStr, 72, H - 20);
       // hover drift display: ground velocity in the body frame (fwd = up), rim = 20 kt
       const hx = W - 62, hy = 70, hr = 44;
@@ -1364,7 +1365,7 @@ export function createHUD(container) {
         c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + vx, hy + vy); c.lineWidth = 2.4; c.strokeStyle = C.accent; c.lineCap = 'round'; c.stroke();
         c.beginPath(); c.arc(hx + vx, hy + vy, 3.5, 0, Math.PI * 2); c.fillStyle = C.accent; c.fill();
       }
-      c.font = F(650, 9, 0); c.textAlign = 'center'; c.fillStyle = C.dim; c.fillText('SÜRÜKLENME', hx, hy + hr + 12);
+      c.font = F(650, 9, 0); c.textAlign = 'center'; c.fillStyle = C.dim; c.fillText($t('SÜRÜKLENME'), hx, hy + hr + 12);
       c.font = F(700, 9, 0); c.fillStyle = C.faint; c.fillText('20 kt', hx + hr - 10, hy - hr + 4);
     } else {
       // airliner: N1 per engine (up to 2 shown), flaps, gear, spoilers
@@ -1379,20 +1380,20 @@ export function createHUD(container) {
       c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim;
       c.fillText('FLAP', x0, row.flap);
       c.font = F(750, 15, 1); c.fillStyle = num(f.flaps) > 0.02 ? C.cyan : C.fg;
-      c.fillText(String(f.flapsLabel ?? '—'), x0, row.value);
+      c.fillText(String(tr(f.flapsLabel) ?? '—'), x0, row.value);
       hbar(c, x0, row.fill, W - x0 - 14, 6, num(f.flaps), 'rgba(111,216,255,0.85)');
       c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('SPOILER', x0, row.spoiler);
       hbar(c, x0, row.bar, W - x0 - 14, 6, Math.max(num(f.spoilers), num(f.speedbrake)), 'rgba(255,176,32,0.9)');
       gearLights(c, 14, H - 58, f);
       let x = 14;
       const y = H - 30;
-      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText('GAZ', x0, row.thrust);
+      c.font = F(650, 9.5, 0); c.textAlign = 'left'; c.fillStyle = C.dim; c.fillText($t('GAZ', 'short'), x0, row.thrust);
       c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(`${Math.round(thr * 100)}%`, x0 + 32, row.thrust);
-      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText('YAKIT', x0, row.fuel);
+      c.font = F(650, 9.5, 0); c.fillStyle = C.dim; c.fillText($t('YAKIT'), x0, row.fuel);
       c.font = F(700, 12, 1); c.fillStyle = C.fg; c.fillText(fuelStr, x0 + 40, row.fuel);
       const ap = f.autopilot;
       x = pill(c, x, y, 'AP', ap && ap.on ? 2 : 0);
-      x = pill(c, x, y, f.parkingBrake ? 'PARK' : 'FREN', brakes || f.parkingBrake ? 1 : 0);
+      x = pill(c, x, y, f.parkingBrake ? 'PARK' : $t('FREN'), brakes || f.parkingBrake ? 1 : 0);
       x = pill(c, x, y, f.autobrake ? `A/BRK ${typeof f.autobrake === 'string' ? f.autobrake : ''}`.trim() : 'A/BRK', f.autobrake ? 2 : 0);
       x = pill(c, x, y, 'REV', rev > 0.02 ? (rev > 0.5 ? 2 : 1) : 0);
       pill(c, x, y, 'SPD BRK', num(f.speedbrake) > 0.05 ? 1 : 0);
@@ -1435,16 +1436,16 @@ export function createHUD(container) {
   }
   function updateInfo(f, world, shown = true) {
     const p = f.position;
-    if (shown) setText(iCamName, shared.cameraSub === 'spotter' ? 'Kule · gözcü' : CAMERA_NAMES[shared.cameraMode] || '');
+    if (shown) setText(iCamName, shared.cameraSub === 'spotter' ? $t('Kule · gözcü') : CAMERA_NAMES[shared.cameraMode] || '');
     if (groundOps) {
-      setText(iLoc, groundPlace || 'Yer hizmetleri');
+      setText(iLoc, groundPlace || $t('Yer hizmetleri'));
       setText(iApt, groundStep);
       return;
     }
     if (holdEnd) {
       const { icao, end } = holdEnd;
-      setText(iLoc, `${icao} · Pist ${end.ident} yakını · ${hudHeading(end.headingTrue, headingOffset)}°`);
-      setText(iApt, 'İzin yoksa çizgide dur');
+      setText(iLoc, $t`${icao} · Pist ${end.ident} yakını · ${hudHeading(end.headingTrue, headingOffset)}°`);
+      setText(iApt, $t('İzin yoksa çizgide dur'));
       return;
     }
     aptCache = nearestAirport(world, p, landingField(f));   // (also the heading tape's airport bug)
@@ -1463,11 +1464,11 @@ export function createHUD(container) {
     const water = world && typeof world.isWater === 'function' ? safeBool(() => world.isWater(p.x, p.z)) : false;
     let onRunway = null;
     if (world && typeof world.runwayAt === 'function') onRunway = safeVal(() => world.runwayAt(p.x, p.z));
-    if (onRunway && f.onGround) loc = `${airport(onRunway.airport)?.code || onRunway.airport} · Pist ${onRunway.id}`;
-    else if (aptCache && aptCache.dist < 2200) loc = airport(aptCache.icao)?.name || aptCache.name || aptCache.icao;
-    else if (lm && ld < 1800) loc = `${LANDMARK_NAMES[lm.id] || lm.name} yakını`;
+    if (onRunway && f.onGround) loc = $t`${airport(onRunway.airport)?.code || onRunway.airport} · Pist ${onRunway.id}`;
+    else if (aptCache && aptCache.dist < 2200) loc = tr(airport(aptCache.icao)?.name || aptCache.name || aptCache.icao);
+    else if (lm && ld < 1800) loc = $t`${tr(LANDMARK_NAMES[lm.id] || lm.name)} yakını`;
     else if (survey) loc = (survey.regionName || regionName)(survey.x, survey.z, water);
-    else if (activeMap().id==='world') loc = aptCache && aptCache.dist < 42000 ? (aptCache.name || aptCache.icao) + ' yakını' : 'Dünya';
+    else if (activeMap().id==='world') loc = aptCache && aptCache.dist < 42000 ? $t`${tr(aptCache.name || aptCache.icao)} yakını` : $t('Dünya');
     else loc = (activeMap().regionName || regionName)(p.x, p.z, water);   // maps hook: another map's place names
     setText(iLoc, loc);
     if (aptCache) {
@@ -1480,17 +1481,17 @@ export function createHUD(container) {
   // coarse Bay Area regions in the local frame (x east, z south; SFO at the origin)
   function regionName(x, z, water) {
     if (water) {
-      if (x < -10500 && z > -24000) return 'Pasifik kıyısı üzeri';
-      if (z < -22300 && x < -7000) return 'Golden Gate Boğazı üzeri';
-      return 'San Francisco Körfezi üzeri';
+      if (x < -10500 && z > -24000) return $t('Pasifik kıyısı üzeri');
+      if (z < -22300 && x < -7000) return $t('Golden Gate Boğazı üzeri');
+      return $t('San Francisco Körfezi üzeri');
     }
-    if (z < -22500 && x < -2500) return 'Marin tepeleri üzeri';
-    if (x < -1000 && z < -9800 && z >= -22500) return 'San Francisco üzeri';
-    if (x < 1500 && z >= -9800) return 'Yarımada üzeri';
-    if (x > 3200 && x < 8600 && z < -16900 && z > -20400) return 'Alameda üzeri';
-    if (x > 6000 && z < -8000) return 'Oakland üzeri';
-    if (x > 6000) return 'Doğu Körfez üzeri';
-    return 'Körfez kıyısı üzeri';
+    if (z < -22500 && x < -2500) return $t('Marin tepeleri üzeri');
+    if (x < -1000 && z < -9800 && z >= -22500) return $t('San Francisco üzeri');
+    if (x < 1500 && z >= -9800) return $t('Yarımada üzeri');
+    if (x > 3200 && x < 8600 && z < -16900 && z > -20400) return $t('Alameda üzeri');
+    if (x > 6000 && z < -8000) return $t('Oakland üzeri');
+    if (x > 6000) return $t('Doğu Körfez üzeri');
+    return $t('Körfez kıyısı üzeri');
   }
   function safeBool(fn) { try { return !!fn(); } catch { return false; } }
   function safeVal(fn) { try { return fn(); } catch { return null; } }
@@ -1499,10 +1500,10 @@ export function createHUD(container) {
   // APP is armed. Only glide-slope capture starts the automatic landing.
   function pilotTask(ap) {
     if (category !== 'airliner' || !ap?.on || groundFocus) return '';
-    if (ap.mode === 'ROLLOUT') return 'Otopilot yönü tutuyor';
-    if (/G\/S|LAND|FLARE/.test(ap.mode)) return 'Otomatik iniş etkin';
-    if (/APP/.test(ap.mode)) return 'Otopilot süzülüşü bekliyor';
-    return ap.lnav ? 'Otopilot rotayı izliyor' : 'Otopilot yönü tutuyor';
+    if (ap.mode === 'ROLLOUT') return $t('Otopilot yönü tutuyor');
+    if (/G\/S|LAND|FLARE/.test(ap.mode)) return $t('Otomatik iniş etkin');
+    if (/APP/.test(ap.mode)) return $t('Otopilot süzülüşü bekliyor');
+    return ap.lnav ? $t('Otopilot rotayı izliyor') : $t('Otopilot yönü tutuyor');
   }
   /** Navigation hook: active route leg, e.g. "LNAV → 2/4 · 3,2 NM · 287° · 250 kt" ('' without an active leg). */
   function navLine(f) {
@@ -1515,7 +1516,7 @@ export function createHUD(container) {
     // target speed: the leg's (Mach up high for fighters); on the ILS final the approach speed the autothrust flies
     const spd = ils && Number.isFinite(ap.speed) ? `${Math.round(ap.speed * KT)} kt` : Number.isFinite(n.spdMach) ? `M${n.spdMach.toFixed(2)}`
       : Number.isFinite(n.legSpeed) ? `${Math.round(n.legSpeed * KT)} kt` : '';
-    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : 'ROTA'} → ${leg}${spd ? ` · ${spd}` : ''}`;
+    return `${ils ? `ILS ${n.rw.ident}` : lnav ? 'LNAV' : $t('ROTA')} → ${leg}${spd ? ` · ${spd}` : ''}`;
   }
   function updateFMA(f) {
     const ap = f.autopilot;
@@ -1561,15 +1562,15 @@ export function createHUD(container) {
   function buildStrip() {
     stripBar.textContent = '';
     stripCells.clear();
-    stripCell('ias', 'HIZ KT');
+    stripCell('ias', $t('HIZ KT'));
     if (category === 'fighter') { stripCell('mach', 'MACH'); stripCell('g', 'G'); }
-    stripCell('alt', 'İRTİFA FT');
+    stripCell('alt', $t('İRTİFA FT'));
     if (category === 'helicopter') stripCell('ra', 'RAD ALT');
-    stripCell('vs', 'FT/DK');
-    stripCell('hdg', 'BAŞ');
+    stripCell('vs', $t('FT/DK'));
+    stripCell('hdg', $t('BAŞ'));
     if (category === 'helicopter') stripCell('trq', 'TRQ');
-    else stripCell('thr', 'GAZ');
-    stripCell('nav', 'ROTA');                            // navigation hook: active route leg (hidden without a route)
+    else stripCell('thr', $t('GAZ', 'short'));
+    stripCell('nav', $t('ROTA'));                            // navigation hook: active route leg (hidden without a route)
     stripCells.get('nav').c.classList.add('nav', 'gkh-hide');
   }
   function updateStrip(f, kt, ft) {
@@ -1578,12 +1579,12 @@ export function createHUD(container) {
       const task = pilotTask(f.autopilot);
       const leg = f.autopilot?.mode === 'ROLLOUT' ? '' : hudRouteLeg(f.nav, groundFocus, headingOffset, true);
       setCls(nc.c, 'gkh-hide', !leg && !task);
-      setText(nc.i, task || 'ROTA');
+      setText(nc.i, task || $t('ROTA'));
       setText(nc.b, leg || (task && f.autopilot.mode));
     }
     const set = (k, v, cls) => { const s2 = stripCells.get(k); if (!s2) return; setText(s2.b, v); setCls(s2.c, 'warn', cls === 'warn'); setCls(s2.c, 'hot', cls === 'hot'); };
     const taxi = taxiKt != null ? taxiReading(f) : null;
-    setText(stripCells.get('ias').i, taxi != null ? 'GS KT' : 'HIZ KT');
+    setText(stripCells.get('ias').i, taxi != null ? 'GS KT' : $t('HIZ KT'));
     set('ias', taxi ?? String(Math.round(kt)));
     set('alt', fmtInt(Math.round(ft / 10) * 10));
     const fpm = num(f.verticalSpeed) * FPM;
@@ -1643,20 +1644,20 @@ export function createHUD(container) {
   // ---------- transitions → chips ----------
   function detectChanges(f) {
     const gear = f.gearHandleDown !== undefined ? !!f.gearHandleDown : num(f.gear, 1) > 0.5;
-    if (prev.gear !== null && gear !== prev.gear && category !== 'helicopter') showChip('İniş takımı', gear ? 'AŞAĞI' : 'YUKARI');
+    if (prev.gear !== null && gear !== prev.gear && category !== 'helicopter') showChip($t('İniş takımı'), gear ? $t('AŞAĞI') : $t('YUKARI'));
     prev.gear = gear;
-    const fl = f.flapsLabel != null ? String(f.flapsLabel) : null;
-    if (prev.flaps !== null && fl !== null && fl !== prev.flaps) showChip('Flap', fl);
+    const fl = f.flapsLabel != null ? String(tr(f.flapsLabel)) : null;
+    if (prev.flaps !== null && fl !== null && fl !== prev.flaps) showChip($t('Flap'), fl);
     prev.flaps = fl;
     if (Number.isFinite(f.flapsIndex)) lastFlapIdx = f.flapsIndex;
     const ap = !!(f.autopilot && f.autopilot.on);
-    if (prev.ap !== null && ap !== prev.ap) showChip('Otopilot', ap ? 'AÇIK' : 'KAPALI');
+    if (prev.ap !== null && ap !== prev.ap) showChip($t('Otopilot'), ap ? $t('AÇIK') : $t('KAPALI'));
     prev.ap = ap;
     const sb = num(f.speedbrake) > 0.05;
-    if (prev.sb !== null && sb !== prev.sb) showChip('Hava freni', sb ? 'AÇIK' : 'KAPALI');
+    if (prev.sb !== null && sb !== prev.sb) showChip($t('Hava freni'), sb ? $t('AÇIK') : $t('KAPALI'));
     prev.sb = sb;
     const rv = num(f.reverser) > 0.05;
-    if (prev.rev !== null && rv !== prev.rev) showChip('Ters itki', rv ? 'AÇIK' : 'KAPALI');
+    if (prev.rev !== null && rv !== prev.rev) showChip($t('Ters itki'), rv ? $t('AÇIK') : $t('KAPALI'));
     prev.rev = rv;
     const cr = !!f.crashed;
     if (cr !== prev.crashed) {
@@ -1682,16 +1683,16 @@ export function createHUD(container) {
   // ---------- help ----------
   function buildHelp(bindings) {
     helpCard.textContent = '';
-    el('h2', null, helpCard, 'Kontroller');
+    el('h2', null, helpCard, $t('Kontroller'));
     const nm = def ? `${def.name || ''} · ${CATEGORY_LABEL[category] || ''}` : '';
-    el('p', 'gkh-sub', helpCard, nm || 'Uçuş kontrolleri ve kamera');
+    el('p', 'gkh-sub', helpCard, nm || $t('Uçuş kontrolleri ve kamera'));
     if (tutorialRestart) {                               // header action: replay the step-by-step flight tutorial
       const tr = el('div', 'gkh-help-tut', helpCard);
       const tb = el('button', 'gkh-pbtn', tr);
       tb.type = 'button';
       tb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></svg>';
-      tb.append('Eğitimi yeniden başlat');
-      el('span', null, tr, 'Uçak başlangıç noktasına döner');
+      tb.append($t('Eğitimi yeniden başlat'));
+      el('span', null, tr, $t('Uçak başlangıç noktasına döner'));
       tb.addEventListener('click', () => { tb.blur(); pressKey(helpCode); tutorialRestart(); });
     }
     const list = (Array.isArray(bindings) ? bindings : []).filter(Boolean);
@@ -1720,23 +1721,23 @@ export function createHUD(container) {
         el('span', 'gkh-hl', row, label);
       }
     }
-    el('div', 'gkh-help-sec', helpCard, 'Kameralar');
+    el('div', 'gkh-help-sec', helpCard, $t('Kameralar'));
     const cams = el('div', 'gkh-cams', helpCard);
     for (const [id, name] of Object.entries(CAMERA_NAMES)) el('span', id === shared.cameraMode ? 'on' : '', cams, name);
     const mouse = el('div', 'gkh-hrow gkh-hrow-wide', helpCard);
-    keyChips(mouse, touchInsets ? 'Dokunmatik' : 'Fare');
-    el('span', 'gkh-hl', mouse, touchInsets ? 'Ekranın ortasında sürükle: etrafa bak / döndür · İki parmak: yakınlaştır · Çift dokun: ortala'
-      : 'Sürükle: kokpitte etrafa bak, dış kamerada döndür · Tekerlek: yakınlaştır · Çift tık: ortala');
-    el('div', 'gkh-foot', helpCard, touchInsets ? 'Kapatmak için boş bir yere dokun' : 'Kapatmak için Esc veya F1');
+    keyChips(mouse, touchInsets ? $t('Dokunmatik') : $t('Fare'));
+    el('span', 'gkh-hl', mouse, touchInsets ? $t('Ekranın ortasında sürükle: etrafa bak / döndür · İki parmak: yakınlaştır · Çift dokun: ortala')
+      : $t('Sürükle: kokpitte etrafa bak, dış kamerada döndür · Tekerlek: yakınlaştır · Çift tık: ortala'));
+    el('div', 'gkh-foot', helpCard, touchInsets ? $t('Kapatmak için boş bir yere dokun') : $t('Kapatmak için Esc veya F1'));
     // mirror keys for the pause buttons
     const find = (re) => list.find((b) => re.test(String(b.label || '')));
-    const pb = find(/duraklat/i), hb = find(/yardım|kontrol/i);
+    const pb = find(/duraklat|^pause/i), hb = find(/yardım|kontrol|^help/i);
     if (pb) { const k = String(pb.keys).split(/[\s/·,]+/).filter(Boolean)[0]; const code = codeForKeyLabel(k); if (code) { pauseCode = code; resumeKbd.textContent = k; } }
     if (hb) { const k = String(hb.keys).split(/[\s/·,]+/).filter(Boolean)[0]; const code = codeForKeyLabel(k); if (code) { helpCode = code; helpKbd.textContent = k; } }
   }
   function buildPauseInfo() {
     pinfo.textContent = '';
-    const rows = [['Kamera', 'C'], ['Kokpit', 'T'], ['Yeniden başla', 'R'], ['Göstergeler', 'H'], ['Ses', 'M'], ['Yardım', 'F1']];
+    const rows = [[$t('Kamera'), 'C'], [$t('Kokpit'), 'T'], [$t('Yeniden başla'), 'R'], [$t('Göstergeler'), 'H'], [$t('Ses'), 'M'], [$t('Yardım'), 'F1']];
     for (const [l, k] of rows) { const s2 = el('span', null, pinfo, l); el('kbd', 'gk-kbd', s2, k); }
   }
   buildPauseInfo();
@@ -1747,7 +1748,7 @@ export function createHUD(container) {
     ccReason.textContent = x.text;
     const frag = richText(document.createDocumentFragment(), x.tip);
     ccTip.textContent = '';
-    ccTip.append(el('em', null, null, 'İpucu: '), frag);
+    ccTip.append(el('em', null, null, $t('İpucu: ')), frag);
   }
 
   // ---------- messages ----------
@@ -1806,7 +1807,7 @@ export function createHUD(container) {
           if (root.querySelector('.gkl-active:not([hidden])') ||
               (vw <= 760 && compact() && root.querySelector('.gka-chip.show.below'))) return;
           markQualityHintSeen();
-          hud.showMessage(`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
+          hud.showMessage($t`${text} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
           toast.classList.add('gkh-quality-tip');
         }, 7000);
       }
@@ -1997,7 +1998,7 @@ export function createHUD(container) {
     /** Cycle full → compact → off; returns the Turkish mode name and shows a small chip. */
     cycleMode() {
       setMode(MODES[(MODES.indexOf(hudMode) + 1) % MODES.length]);
-      showChip('Göstergeler', MODE_NAMES[hudMode], 1100);
+      showChip($t('Göstergeler'), MODE_NAMES[hudMode], 1100);
       return MODE_NAMES[hudMode];
     },
     setMode(m) { setMode(m); return hudMode; },
@@ -2009,7 +2010,7 @@ export function createHUD(container) {
     setPaused(p) {
       paused = !!p;
       pause.classList.toggle('show', paused);
-      setText(psTxt, def && def.name ? `${def.name} · uçuş donduruldu` : 'Uçuş donduruldu');
+      setText(psTxt, def && def.name ? $t`${def.name} · uçuş donduruldu` : $t('Uçuş donduruldu'));
       if (paused && !helpCard.firstChild) buildHelp(helpBindings || []);
     },
     get element() { return root; },
@@ -2025,7 +2026,7 @@ export function createHUD(container) {
       mapPanel.classList.toggle('gkh-map-nav', !!navHooks);
       if (!mapPanel.dataset.nav) {
         mapPanel.dataset.nav = '1';
-        mapPanel.title = 'Haritayı aç (J)';
+        mapPanel.title = $t('Haritayı aç (J)');
         const ic = el('div', 'gkh-map-open', mapPanel);
         ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
         el('b', null, ic, 'J');

@@ -9,6 +9,7 @@ import { spawnLabel } from './menu.js';
 import { AIRCRAFT } from '../aircraft/registry.js';
 import { touchMode } from './touch-env.js';
 import { activeMap } from '../maps/index.js';
+import { $t } from '../i18n/index.js';
 
 // The ornaments move in even steps, all of them on the same beat, not at the display's own rate. Each step has the browser put the whole page
 // together again, on the card that packs the game's textures at that moment: with a step for every one of a 165 Hz display's frames that took
@@ -133,7 +134,7 @@ const CSS = `
 `;
 
 /** Default text of showError(): the connection failed while downloading game files. */
-export const CONNECTION_ERROR_TEXT = 'Bağlantı sorunu: oyun dosyaları indirilemedi. İnternet bağlantını kontrol edip tekrar dene.';
+export const CONNECTION_ERROR_TEXT = $t('Bağlantı sorunu: oyun dosyaları indirilemedi. İnternet bağlantını kontrol edip tekrar dene.');
 const WARN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ff8a5c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 9.5v4.6"/><circle cx="12" cy="17" r=".6" fill="#ff8a5c"/></svg>';
 
 function describeChoice() {
@@ -150,15 +151,15 @@ function describeChoice() {
   let spawn = '';
   const start = (activeMap().spawns || []).find((s) => s.id === sp);   // maps hook: another map's start points
   if (start) spawn = spawnText(start.name);
-  else if (m && own(AIRPORTS, m[1])) spawn = `${AIRPORTS[m[1]].short} · Pist ${m[2]}`;
-  else if (/^AIR/.test(sp)) spawn = { 'AIR-GGB': 'Golden Gate yaklaşımı', 'AIR-SFO-FINAL': 'SFO 28L son yaklaşma', 'AIR-CITY': 'Şehir merkezi üstü' }[sp] || 'Havada başlangıç';
+  else if (m && own(AIRPORTS, m[1])) spawn = $t`${AIRPORTS[m[1]].short} · Pist ${m[2]}`;
+  else if (/^AIR/.test(sp)) spawn = { 'AIR-GGB': $t('Golden Gate yaklaşımı'), 'AIR-SFO-FINAL': $t('SFO 28L son yaklaşma'), 'AIR-CITY': $t('Şehir merkezi üstü') }[sp] || $t('Havada başlangıç');
   return { aircraft: entry ? entry.name : AIRCRAFT_INFO[id].short, spawn };
 }
 function spawnText(name) {
   const dot = name.indexOf('·');
   const apt = dot >= 0 ? name.slice(0, dot).trim() : '';
   const l = spawnLabel({ name });
-  return apt && apt !== 'Havada' ? `${apt} · ${l.title}` : l.title;
+  return apt && apt !== $t('Havada') ? `${apt} · ${l.title}` : l.title;
 }
 
 export function createLoadingScreen(container) {
@@ -187,12 +188,12 @@ export function createLoadingScreen(container) {
   }
   const prog = el('div', 'gkl-prog', main);
   const row = el('div', 'gkl-row', prog);
-  const step = el('div', 'gkl-step', row, 'Hazırlanıyor…');
+  const step = el('div', 'gkl-step', row, $t('Hazırlanıyor…'));
   const pct = el('div', 'gkl-pct', row, '0%');
   const track = el('div', 'gkl-track', prog);
   // (the bar alone: what is inside a progressbar is not read out, the error text and its button among it)
   track.setAttribute('role', 'progressbar');
-  track.setAttribute('aria-label', 'Yükleniyor');
+  track.setAttribute('aria-label', $t('Yükleniyor'));
   track.setAttribute('aria-valuemin', '0');
   track.setAttribute('aria-valuemax', '100');
   const fill = el('div', 'gkl-fill', track);
@@ -203,14 +204,14 @@ export function createLoadingScreen(container) {
   const errBox = el('div', 'gkl-err-box', err);
   errBox.insertAdjacentHTML('beforeend', WARN_ICON);
   const errMsg = el('div', 'gkl-err-msg', errBox, '');
-  const retryBtn = el('button', 'gkl-retry', err, 'Tekrar dene');
+  const retryBtn = el('button', 'gkl-retry', err, $t('Tekrar dene'));
   retryBtn.type = 'button';
   let failed = false, retryHandler = null;
   retryBtn.addEventListener('click', () => {
     if (!failed) return;
     failed = false;
     root.classList.remove('gkl-failed');
-    step.textContent = 'Yeniden deneniyor…';
+    step.textContent = $t('Yeniden deneniyor…');
     const h = retryHandler;
     retryHandler = null;
     h();
@@ -218,7 +219,7 @@ export function createLoadingScreen(container) {
 
   // tips
   const tipBox = el('div', 'gkl-tip', root);
-  el('div', 'gkl-tip-l', tipBox, 'İpucu');
+  el('div', 'gkl-tip-l', tipBox, $t('İpucu'));
   const tipText = el('div', 'gkl-tip-t', tipBox, '');
   const dots = el('div', 'gkl-dots', tipBox);
   const N_DOTS = 5;
@@ -229,7 +230,7 @@ export function createLoadingScreen(container) {
   const qid = new URLSearchParams(location.search).get('aircraft');
   const qEntry = qid ? AIRCRAFT.find((a) => a.id === qid) : null;
   const cat = (shared.choice && shared.choice.category) || (qEntry && qEntry.category);
-  const firstKey = cat === 'fighter' ? 'art yakıcı' : cat === 'helicopter' ? 'kolektif' : 'Kalkış';
+  const firstKey = cat === 'fighter' ? $t('art yakıcı') : cat === 'helicopter' ? $t('kolektif') : $t('Kalkış');
   const fi = order.findIndex((i) => TIPS[i].includes(firstKey));
   if (fi > 0) [order[0], order[fi]] = [order[fi], order[0]];
   let tipIdx = 0;
@@ -261,7 +262,7 @@ export function createLoadingScreen(container) {
   layout();
   window.addEventListener('resize', layout);
   // touch hook: phones held upright are asked to turn to landscape while the world loads
-  if (touchMode()) { root.classList.add('gkl-touch'); el('div', 'gkl-rot', main, 'Uçuş yatay ekranda: telefonu yan çevir'); }
+  if (touchMode()) { root.classList.add('gkl-touch'); el('div', 'gkl-rot', main, $t('Uçuş yatay ekranda: telefonu yan çevir')); }
 
   return {
     /**
@@ -282,7 +283,7 @@ export function createLoadingScreen(container) {
       if (hidden) return;
       const v = clamp(Number.isFinite(p) ? p : 0, 0, 1);
       target = Math.max(target, v);
-      if (text) { const t = String(text).replace(/[.…]+$/, ''); step.textContent = /^hazır$/i.test(t) ? t : `${t}…`; }
+      if (text) { const t = String(text).replace(/[.…]+$/, ''); step.textContent = /^(hazır|ready)$/i.test(t) ? t : `${t}…`; }
       if (!raf) raf = setTimeout(tick, 0);
     },
     /** From here on the browser paints what lies under the loading screen (page-rehearsal.js). */
@@ -292,7 +293,7 @@ export function createLoadingScreen(container) {
       hidden = true;
       target = 1; shown = 1;
       if (raf) { clearTimeout(raf); raf = 0; }
-      step.textContent = 'Hazır';
+      step.textContent = $t('Hazır');
       fill.style.transition = 'transform .35s ease-out';
       fill.style.transform = 'scaleX(1)';
       pct.textContent = '100%';

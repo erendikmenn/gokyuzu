@@ -1,6 +1,7 @@
 // Canvas drawing shared by the navigation map (src/ui/map.js) and the HUD minimap overlay: the route (legs,
 // waypoints, approach points), the aircraft symbol and its track trail. Coordinates go through projection closures
 // X(x,z) / Y(z,x) (the second argument turns the chart, local meters → CSS px), so both maps keep their own view. No allocations per call.
+import { tr, THOUSANDS } from '../i18n/index.js';
 
 export const ROUTE_COLOR = '#ff6ee7';          // magenta: the route (HUD / avionics convention)
 export const ROUTE_DIM = 'rgba(255,110,231,0.34)';
@@ -20,7 +21,7 @@ const HELI = typeof Path2D !== 'undefined'
 /** Turkish thousands separator (4.500). */
 export function fmtFt(m) {
   const n = Math.round((m / 0.3048) / 10) * 10;
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
 }
 
 // label placement among the route's own labels (right, left, below, above the point); rects reused across calls
@@ -197,7 +198,7 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     if (sel) { ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke(); }
     // label: name (approach fixes) + altitude
     const alt = w.kind === 'thr' ? null : route.altFor(w);
-    const name = w.fixedAlt && w.kind === 'wpt' ? w.name : w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : w.name;
+    const name = w.fixedAlt && w.kind === 'wpt' ? w.name : w.kind === 'wpt' ? '' : w.kind === 'thr' ? '' : tr(w.name);
     const spdStr = opts.speedText ? opts.speedText(w) : '';
     let altStr = alt != null ? `${fmtFt(alt)} ft${spdStr ? ` · ${spdStr}` : ''}` : spdStr;
     if (!name && !altStr) continue;

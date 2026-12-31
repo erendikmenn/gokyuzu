@@ -13,7 +13,8 @@ const { createFixedWingModel } = await import('../src/flight/fixedwing.js'), { c
 
 assert.match(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), /if \(settings\.invertPitch\) \{ inp = Object\.assign\(invertedInput, input\.state\); inp\.pitch = -inp\.pitch; \}/);
 const world = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
-const rotate = new Function(`return ${readFileSync(new URL('../src/ui/assist-hud.js', import.meta.url), 'utf8').match(/\n  rotate: (\(k\) => .+),\n/)[1]}`)();
+const { $t } = await import('../src/i18n/index.js');
+const rotate = new Function('$t', `return ${readFileSync(new URL('../src/ui/assist-hud.js', import.meta.url), 'utf8').match(/\n  rotate: (\(k\) => .+),\n/)[1]}`)($t);
 let count = 0;
 const plain = {};   // the texts with the setting off: they are what they always were
 for (const turned of [false, true, false]) {

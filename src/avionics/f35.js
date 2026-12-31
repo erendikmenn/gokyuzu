@@ -6,6 +6,7 @@ import { DEG, NM, clamp, circle, font, line, num, pad, poly, stroke, text, wrap3
 import { LocalRelief, MapView, bearingTo, distTo, ilsFor, nearestAirport, routeIdent } from './nav.js';
 import { detectDevice } from '../core/gpu-device.js';
 import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
+import { $t } from '../i18n/index.js';
 
 const ink = '#05090f', slab = '#0d1520', edge = '#2f4352', faint = '#9db3bf';
 const white = '#eef4f6', cyan = '#6fdcf5', green = '#7df59a', amber = '#ffc860', red = '#ff6a3d', violet = '#f08cf0';
@@ -24,9 +25,9 @@ function strip(g, s, small) {
   fill(g, 0, 0, VW, TOP, slab);
   const size = small ? 31 : 26, y = 35;
   const engine = s.engines[0] || {}, n1 = num(engine.n1);
-  say(g, 'MOT', 20, y, size - 4, cyan, 'left');
+  say(g, $t('MOT'), 20, y, size - 4, cyan, 'left');
   say(g, n1.toFixed(0) + '%', small ? 158 : 142, y, size, n1 > 101 || engine.running === false ? red : engine.ab > .02 ? amber : green, 'right');
-  say(g, 'YAKIT', small ? 176 : 166, y, size - 4, cyan, 'left');
+  say(g, $t('YAKIT'), small ? 176 : 166, y, size - 4, cyan, 'left');
   say(g, Math.round(s.fuel), small ? 354 : 318, y, size, s.warn.lowFuel ? red : white, 'right');
   // Three wheels: hollow when up, amber on the way, green when locked.
   const x = small ? 392 : 366;
@@ -34,14 +35,14 @@ function strip(g, s, small) {
     circle(g, x + dx, dy, 7);
     if (s.gearUp) { stroke(g, faint, 2.5); g.stroke(); } else { g.fillStyle = s.gearDown ? green : amber; g.fill(); }
   }
-  const alarm = s.warn.pullUp ? 'YÜKSEL' : s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ SINIRI' : s.warn.gear ? 'TAKIM'
-    : s.warn.lowFuel ? 'YAKIT AZ' : '';
+  const alarm = s.warn.pullUp ? $t('YÜKSEL') : s.warn.stall ? 'STALL' : s.warn.overspeed ? $t('HIZ SINIRI') : s.warn.gear ? $t('TAKIM')
+    : s.warn.lowFuel ? $t('YAKIT AZ') : '';
   fill(g, 470, 5, 392, 40, alarm ? '#b3261c' : '#0a121b');
   stroke(g, alarm ? '#ff9b86' : edge, 1.5); g.strokeRect(470, 5, 392, 40);
-  say(g, alarm || (s.ap.on ? 'OTOPİLOT' : s.onGround ? 'YERDE' : 'UYARI YOK'), 666, 35, size, alarm ? white : s.ap.on ? cyan : green);
+  say(g, alarm || (s.ap.on ? $t('OTOPİLOT') : s.onGround ? $t('YERDE') : $t('UYARI YOK')), 666, 35, size, alarm ? white : s.ap.on ? cyan : green);
   say(g, 'M ' + s.mach.toFixed(2), small ? 890 : 884, y, size, white, 'left');
   say(g, s.g.toFixed(1) + ' G', small ? 1130 : 1096, y, size, white, 'right');
-  const mode = s.brakes > .5 || s.parkingBrake ? 'FREN' : s.speedbrake > .05 ? 'HAVA F.' : '';
+  const mode = s.brakes > .5 || s.parkingBrake ? $t('FREN') : s.speedbrake > .05 ? $t('HAVA F.') : '';
   if (mode) say(g, mode, 1238, y, size - 3, amber, 'right');
 }
 
@@ -148,14 +149,14 @@ function aircraft(g, s, flight, small) {
   const lever = from + clamp(s.throttle, 0, 1) * sweep;
   stroke(g, white, 5); line(g, ex + 50 * Math.cos(lever), ey + 50 * Math.sin(lever), ex + 68 * Math.cos(lever), ey + 68 * Math.sin(lever));
   say(g, n1.toFixed(0), ex, ey + 14, 40);
-  say(g, ab > .02 ? 'ART YAKICI' : 'N1 %', ex, ey + 60, ab > .02 ? 19 : 22, ab > .02 ? amber : cyan);
+  say(g, ab > .02 ? $t('ART YAKICI') : 'N1 %', ex, ey + 60, ab > .02 ? 19 : 22, ab > .02 ? amber : cyan);
   // Fuel as a column of the tanks' capacity.
   const full = num(s.spec?.mass?.fuelCapacity, 0), part = full ? clamp(s.fuel / full, 0, 1) : 0;
   fill(g, x0 + 248, 218, 128, 26, '#1a2732');
   fill(g, x0 + 251, 221, 122 * part, 20, s.warn.lowFuel ? red : green);
   say(g, Math.round(s.fuel) + ' KG', x0 + 312, 276, 28, s.warn.lowFuel ? red : white);
-  say(g, Math.round(num(e.ff)) + ' KG/SA', x0 + 312, 310, small ? 25 : 22, faint);
-  say(g, 'GAZ ' + Math.round(s.throttle * 100) + '%', x0 + 312, 352, 27, cyan);
+  say(g, Math.round(num(e.ff)) + $t(' KG/SA'), x0 + 312, 310, small ? 25 : 22, faint);
+  say(g, $t('GAZ ') + Math.round(s.throttle * 100) + '%', x0 + 312, 352, 27, cyan);
 }
 
 /** Attitude page between the other two: horizon, speed, height and heading. */
@@ -214,14 +215,14 @@ function feet(g, s, nav, small) {
   const goal = s.route?.waypoints[s.route.active], ap = goal || nearestAirport(nav, s.x, s.z);
   if (ap) {
     const d = distTo(s.x, s.z, ap.x, ap.z) / NM, b = Math.round(bearingTo(s.x, s.z, ap.x, ap.z)) % 360;
-    cell(0, 250, goal ? 'ROTA' : 'EN YAKIN', goal ? String(routeIdent(s.route, goal)).slice(0, 9) : ap.icao, pad(b, 3) + '°  ' + (d < 100 ? d.toFixed(1) : d.toFixed(0)) + ' NM', goal ? violet : green);
-  } else cell(0, 250, 'EN YAKIN', '—');
-  cell(250, 220, 'YER HIZI', Math.round(s.gs), `İZ ${pad(Math.round(s.track) % 360, 3)}°`);
+    cell(0, 250, goal ? $t('ROTA') : $t('EN YAKIN'), goal ? String(routeIdent(s.route, goal)).slice(0, 9) : ap.icao, pad(b, 3) + '°  ' + (d < 100 ? d.toFixed(1) : d.toFixed(0)) + ' NM', goal ? violet : green);
+  } else cell(0, 250, $t('EN YAKIN'), '—');
+  cell(250, 220, $t('YER HIZI', 'short'), Math.round(s.gs), $t`İZ ${pad(Math.round(s.track) % 360, 3)}°`);
   const climb = Math.round(s.vs / 50) * 50;
-  cell(470, 196, 'TIRMANMA', (climb > 0 ? '+' : '') + climb, 'FT/DK', climb < -4000 && s.agl < 3000 ? amber : white);
-  cell(666, 196, 'YERDEN', Math.round(s.agl < 1000 ? s.agl : Math.round(s.agl / 10) * 10), 'FT');
-  cell(862, 194, 'HÜCUM', s.aoa.toFixed(0) + '°', 'EN ÇOK 50°', s.aoa > 40 ? amber : white);
-  cell(1056, 194, 'FLAP', Math.round(s.flaps * 100) + '%', s.gearDown ? 'TAKIM AÇIK' : s.gearUp ? 'TAKIM KAPALI' : 'TAKIM...', s.flaps > .02 ? green : white);
+  cell(470, 196, $t('TIRMANMA'), (climb > 0 ? '+' : '') + climb, $t('FT/DK'), climb < -4000 && s.agl < 3000 ? amber : white);
+  cell(666, 196, $t('YERDEN'), Math.round(s.agl < 1000 ? s.agl : Math.round(s.agl / 10) * 10), 'FT');
+  cell(862, 194, $t('HÜCUM'), s.aoa.toFixed(0) + '°', $t('EN ÇOK 50°'), s.aoa > 40 ? amber : white);
+  cell(1056, 194, 'FLAP', Math.round(s.flaps * 100) + '%', s.gearDown ? $t('TAKIM AÇIK') : s.gearUp ? $t('TAKIM KAPALI') : $t('TAKIM...'), s.flaps > .02 ? green : white);
 }
 
 function createPanorama(env) {
@@ -347,7 +348,7 @@ function createHelmet(env) {
     const climb = Math.round(s.vs / 50) * 50;
     label(g, (climb > 0 ? '+' : '') + climb, HW - side, y + 54 + step, minor, 'right');
     if (s.agl < 5000) label(g, 'Y ' + Math.round(s.agl), HW - side, y + 54 + step * 2, minor, 'right');
-    const alarm = s.warn.pullUp ? 'YÜKSEL' : s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ SINIRI' : s.warn.gear ? 'TAKIM' : '';
+    const alarm = s.warn.pullUp ? $t('YÜKSEL') : s.warn.stall ? 'STALL' : s.warn.overspeed ? $t('HIZ SINIRI') : s.warn.gear ? $t('TAKIM') : '';
     if (alarm) {
       const size = Math.min(small ? 130 : 92, 600 / alarm.length / .7), w = alarm.length * size * .7;     // (clear of both boxes)
       fill(g, cx - w / 2, 340 - size * .62, w, size * 1.24, '#2b1503d8');
