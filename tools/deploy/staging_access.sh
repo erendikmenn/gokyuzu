@@ -2,7 +2,10 @@
 # Staging (SITE_STAGING in the deploy config, tools/deploy/deploy.env.example) is only reachable from allow-listed IPv4 addresses.
 # The lists live outside the repo: ~/.config/gokyuzu/staging_ips (one IP per line, added by hand) and staging_home_ip (the home's
 # address of today, kept by --home).
-# Usage: tools/deploy/staging_access.sh             → adds your current public IP and republishes the CloudFront Function
+# Usage: tools/deploy/staging_access.sh             → lets this computer's current public IP in, in place of the one it added before
+#                                                     (kept in ~/.config/gokyuzu/staging_my_ip); no other address changes. Since 27
+#                                                     December 2026 the published function also carries the private bridge: only its
+#                                                     ALLOW line is edited, and the function before is kept in ~/.config/gokyuzu/backups.
 #        tools/deploy/staging_access.sh --list      → shows the allow list
 #        tools/deploy/staging_access.sh --page      → publish only the winter 403 and keep it for subsequent IP updates
 #        tools/deploy/staging_access.sh --plain     → restore the text 403; neither option adds the current IP
@@ -16,7 +19,7 @@ set -euo pipefail
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 . "$(dirname "$0")/config.sh"
 cfg_profile AWS_PROFILE AWS_PROFILE_DEPLOY gokyuzu-deploy; export AWS_PROFILE   # least-privilege IAM user (not root)
-DIR=~/.config/gokyuzu; LIST=$DIR/staging_ips; HOME_IP=$DIR/staging_home_ip
+DIR=~/.config/gokyuzu; LIST=$DIR/staging_ips; HOME_IP=$DIR/staging_home_ip; MY_IP=$DIR/staging_my_ip
 FN=gokyuzu-staging-ip-allow
 PAGE_FILE=$DIR/staging-page.js
 HOME_HOST="${STAGING_HOME_HOST:-mehmet-mac-mini}"
@@ -33,8 +36,60 @@ public_ip() {
 
 all_ips() { { cat "$LIST" "$1" 2>/dev/null || true; } | { grep -E '^[0-9.]+$' || true; } | sort -u; }
 
+live_policy() { aws cloudfront describe-function --name "$FN" --stage LIVE --query FunctionSummary.FunctionConfig.Comment --output text 2>/dev/null; }
+is_bridge() { [ "$1" = 'Irtifa staging tailnet bridge only' ] || [ "$1" = 'Irtifa staging tailnet bridge and explicit public IP' ]; }
+
+# swap_mine <new ip> <old ip or empty>: in the published function's ALLOW line, the new address in, the old one out. The rest of
+# the function stays byte for byte. Prints what the new address is: `mine` (this command added it, now or before) or `listed` (it was
+# there already, so it is never taken out later). Tried on the development stage first: the new address passes, an unknown one gets 403.
+swap_mine() (
+  set -e; umask 077
+  W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+  etag=$(aws cloudfront describe-function --name "$FN" --stage DEVELOPMENT --query ETag --output text)
+  aws cloudfront get-function --name "$FN" --stage DEVELOPMENT "$W/dev.js" >/dev/null
+  aws cloudfront get-function --name "$FN" --stage LIVE "$W/live.js" >/dev/null
+  cmp -s "$W/dev.js" "$W/live.js" || { echo "Kapının yayımlanmamış bir değişikliği var, dokunulmadı." >&2; exit 1; }
+  aws cloudfront describe-function --name "$FN" --stage LIVE --query FunctionSummary.FunctionConfig --output json > "$W/config.json"
+  python3 -I - "$W" "$1" "$2" <<'PY'
+import json, re, sys
+d, new, old = sys.argv[1:]
+code = open(d + '/live.js', newline='').read()
+lines = re.findall(r'^var ALLOW = (\[[^\]\n]*\]);', code, re.M)
+if len(lines) != 1: sys.exit('Kapıda tek bir ALLOW satırı bulunamadı, dokunulmadı.')
+allow = json.loads(lines[0])
+after = [ip for ip in allow if ip == new or ip != old]
+if new not in after: after.append(new)
+open(d + '/owner', 'w').write('mine' if new == old or new not in allow else 'listed')
+code = code.replace('var ALLOW = ' + lines[0] + ';', 'var ALLOW = ' + json.dumps(after) + ';')
+open(d + '/next.js', 'w', newline='').write(code)
+if len(code.encode()) > 10240: sys.exit('CloudFront Function 10 KB sınırını aşıyor, yayımlanmadı.')
+for name, ip in (('mine', new), ('other', '203.0.113.9')):
+    json.dump({'version': '1.0', 'context': {'eventType': 'viewer-request'}, 'viewer': {'ip': ip}, 'request': {'method': 'GET',
+      'uri': '/build.json', 'querystring': {}, 'headers': {}, 'cookies': {}}}, open(d + '/' + name + '.json', 'w'))
+PY
+  if cmp -s "$W/live.js" "$W/next.js"; then cat "$W/owner"; exit 0; fi
+  mkdir -p "$DIR/backups"; stamp=$(date +%Y%m%dT%H%M%S)
+  cp "$W/live.js" "$DIR/backups/staging-ip-allow-$stamp.js"; cp "$W/config.json" "$DIR/backups/staging-ip-allow-$stamp.config.json"
+  etag=$(aws cloudfront update-function --name "$FN" --if-match "$etag" --function-config "file://$W/config.json" --function-code "fileb://$W/next.js" --query ETag --output text)
+  try() { aws cloudfront test-function --name "$FN" --if-match "$etag" --stage DEVELOPMENT --event-object "fileb://$W/$1.json" --query TestResult.FunctionOutput --output text; }
+  mine=$(try mine); other=$(try other)
+  if [[ "$mine" != *'"uri":"/build.json"'* || "$other" != *'"statusCode":403'* ]]; then
+    aws cloudfront update-function --name "$FN" --if-match "$etag" --function-config "file://$W/config.json" --function-code "fileb://$W/live.js" >/dev/null
+    echo "Deneme tutmadı, yayımlanmadı." >&2; exit 1
+  fi
+  aws cloudfront publish-function --name "$FN" --if-match "$etag" >/dev/null
+  cat "$W/owner"
+)
+
 # publish <home file> [page file]: never put the IP list in the public files.
 publish() {
+  # Keep the private bridge and its explicit viewer exceptions when the legacy home IP changes.
+  local policy
+  policy=$(live_policy) || return 1
+  if is_bridge "$policy"; then
+    echo 'Tailscale staging etkin. IP listesi yayımlanmadı.' >&2
+    return 1
+  fi
   local ips code etag page=${2:-$PAGE_FILE}
   ips=$(all_ips "$1" | sed "s/.*/'&'/" | paste -sd, -)
   [ -n "$ips" ] || return 1   # (never publish an empty list)
@@ -151,6 +206,15 @@ esac
 
 ME=$(curl -s -4 https://checkip.amazonaws.com | tr -d '[:space:]')
 public_ip "$ME" || { echo "Genel IP öğrenilemedi, liste değişmedi." >&2; exit 1; }
+POLICY=$(live_policy) || { echo "Staging kapısı okunamadı, liste değişmedi." >&2; exit 1; }
+if is_bridge "$POLICY"; then
+  lock_gate || { echo "Staging listesi güncelleniyor, tekrar deneyin." >&2; exit 1; }
+  OLD=""; [ ! -s "$MY_IP" ] || OLD=$(tr -d '[:space:]' < "$MY_IP")
+  OWNER=$(swap_mine "$ME" "$OLD") || exit 1
+  if [ "$OWNER" = mine ]; then (umask 077; echo "$ME" > "$MY_IP.new"); mv "$MY_IP.new" "$MY_IP"; else rm -f "$MY_IP"; fi
+  echo "Staging bu bilgisayara açık: $ME (yeni bir adresse bir dakika içinde geçerli olur)"
+  exit 0
+fi
 grep -qx "$ME" "$LIST" || echo "$ME" >> "$LIST"
 publish "$HOME_IP"
 echo "Staging erişimi güncellendi: $(all_ips "$HOME_IP" | wc -l | tr -d ' ') IP izinli (sizinki: $ME)"

@@ -14,7 +14,7 @@ const calls = () => { const n = read(at('calls')).split('\n').filter(Boolean).le
 const hand = '198.51.100.7'; fs.writeFileSync(path.join(conf, 'staging_ips'), hand + '\n');
 
 says('203.0.113.5\n'); let r = run('--home');
-assert.equal(r.status, 0, r.stderr); assert.deepEqual(allowed(), [hand, '203.0.113.5']); assert.equal(home(), '203.0.113.5'); assert.equal(calls(), 3);
+assert.equal(r.status, 0, r.stderr); assert.deepEqual(allowed(), [hand, '203.0.113.5']); assert.equal(home(), '203.0.113.5'); assert.equal(calls(), 4);
 assert.ok(!r.stdout.includes('203.0.113.5'), 'the log holds no address');
 run('--home'); assert.equal(calls(), 0, 'the same address: AWS is not asked');
 says('203.0.113.99'); run('--home'); assert.deepEqual(allowed(), [hand, '203.0.113.99'], 'the new address takes the old one\'s place, the ones added by hand stay'); calls();
@@ -42,7 +42,7 @@ fs.writeFileSync(at('here'), '198.51.100.66');
 r = run('--page');
 assert.equal(r.status, 0, r.stderr);
 assert.deepEqual(allowed(), [hand, '203.0.113.200'], 'a page update never adds the publishing machine');
-assert.equal(read(at('calls')), 'cp\ncp\ncp\ncp\ndescribe-function\nupdate-function\npublish-function\n');
+assert.equal(read(at('calls')), 'cp\ncp\ncp\ncp\ndescribe-function\ndescribe-function\nupdate-function\npublish-function\n');
 calls();
 const gate = handler();
 const user = { viewer: { ip: hand }, request: { uri: '/api/game', method: 'POST' } };
@@ -65,7 +65,7 @@ for (const event of [guest('/'), guest('/js/game.js'), guest('/api/'), guest('/a
 assert.equal(gate(guest('/', 'HEAD')).body, undefined);
 says('203.0.113.8'); assert.equal(run('--home').status, 0);
 assert.equal(handler()(guest('/')).body.data, html, 'the home refresh keeps the 403');
-assert.equal(calls(), 3, 'an address change does not rebuild or upload anything');
+assert.equal(calls(), 4, 'an address change does not rebuild or upload anything');
 fs.writeFileSync(at('down'), '');
 assert.notEqual(run('--plain').status, 0);
 assert.equal(read(path.join(conf, 'staging-page.js')), read(at('page')), 'failed rollback preserves the page');
@@ -73,5 +73,31 @@ fs.rmSync(at('down'));
 assert.equal(run('--plain').status, 0);
 assert.equal(handler()(guest(art[0])).statusCode, 403, 'rollback also closes the art paths');
 assert.match(handler()(guest('/')).headers['content-type'].value, /^text\/plain/);
+
+// The published function that also carries the private bridge: a run by hand edits its ALLOW line only, and takes out no
+// address but the one it put in itself.
+const other = '198.51.100.20', bridge = `// bridge\nvar ALLOW = ["${other}"];\nvar key = 'test-key';\nfunction handler(event) { return ALLOW.indexOf(event.viewer.ip) !== -1 ? event.request : { statusCode: 403 }; }\n`;
+const live = at('live.js'), dev = at('dev.js'), mine = path.join(conf, 'staging_my_ip'), backups = path.join(conf, 'backups');
+fs.writeFileSync(live, bridge); fs.writeFileSync(dev, bridge); calls();
+put('aws', `echo "$2" >> "${at('calls')}"; a="$*"; last="\${@: -1}"; file=$(printf '%s\\n' "$@" | sed -n 's/^fileb:\\/\\///p')
+case "$2" in
+  describe-function) case "$a" in *ETag*) echo E1;; *Comment*) echo 'Irtifa staging tailnet bridge and explicit public IP';; *) echo '{"Comment":"kept"}';; esac;;
+  get-function) for x in "$@"; do case "$x" in /*) out=$x;; esac; done; case "$a" in *LIVE*) cp "${live}" "$out";; *) cp "${dev}" "$out";; esac;;
+  update-function) cp "$file" "${dev}"; echo E2;;
+  test-function) [ -e "${at('broken')}" ] && { echo '{}'; exit; }; ip=$(sed 's/.*"ip": "\\([^"]*\\)".*/\\1/' "$file"); if grep '^var ALLOW' "${dev}" | grep -qF "\\"$ip\\""; then echo '{"request":{"uri":"/build.json"}}'; else echo '{"response":{"statusCode":403}}'; fi;;
+  publish-function) cp "${dev}" "${live}";;
+esac`);
+const here = (ip) => { fs.writeFileSync(at('here'), ip); return run(); }, inLive = () => JSON.parse(/ALLOW = (\[.*\]);/.exec(read(live))[1]), body = (t) => t.replace(/^var ALLOW.*$/m, '');
+r = here('198.51.100.31'); assert.equal(r.status, 0, r.stderr); assert.deepEqual(inLive(), [other, '198.51.100.31']); assert.equal(read(mine).trim(), '198.51.100.31');
+assert.equal(body(read(live)), body(bridge), 'the bridge stays byte for byte'); assert.equal(fs.readdirSync(backups).filter((f) => f.endsWith('.js')).length, 1, 'the function before is kept');
+calls(); assert.equal(here('198.51.100.31').status, 0); assert.ok(!read(at('calls')).includes('update-function'), 'the same address publishes nothing');
+here('198.51.100.32'); assert.deepEqual(inLive(), [other, '198.51.100.32'], 'the new address takes the place of the one before');
+here(other); assert.deepEqual(inLive(), [other]); assert.equal(read(mine), '', 'an address that was already listed is not this command\'s');
+here('198.51.100.33'); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'so it is not taken out later');
+fs.writeFileSync(at('broken'), ''); assert.equal(here('198.51.100.34').status, 1); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'a failed try is not published'); assert.equal(read(dev), read(live), 'and is taken back'); fs.rmSync(at('broken'));
+assert.equal(read(mine).trim(), '198.51.100.33');
+fs.appendFileSync(dev, '// someone is editing\n'); assert.equal(here('198.51.100.35').status, 1, 'an unpublished edit of someone else stops it'); assert.deepEqual(inLive(), [other, '198.51.100.33']);
+const kept = read(live); says('203.0.113.77'); assert.equal(run('--home').status, 1); assert.notEqual(run('--plain').status, 0); assert.equal(read(live), kept, 'the other options never overwrite the bridge');
+
 assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.lock')), 'no lock left behind');
-fs.rmSync(dir, { recursive: true }); console.log('PASS staging access: the home address is followed over Tailscale, nothing else opens the gate');
+fs.rmSync(dir, { recursive: true }); console.log('PASS staging access: the home address is followed over Tailscale, nothing else opens the gate, the private bridge is kept');
