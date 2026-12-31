@@ -158,7 +158,7 @@ const surveyed={
   'hadrian-gate':[116,123,185],
   'hidirlik':[297],
   'sphinx':[57,193,838],
-  'cairo-tower':[320,576],
+  'cairo-tower':[42,106,253,320,388,451,576,649],
   'muhammad-ali':[12,12,13,14,54,55,56,57,107,122,163,188,323,324,324,325,330,452,609,1706,2255],
   'hassan-ii':[63,194,226,239,271,285,307,339,623,2247,3899,4533,11663,15065,20952],
   'zaytuna':[80,3226],
@@ -423,8 +423,8 @@ function audit(site,moving,angle=0) {
   for(const [area,base,height] of adjoining[site.id]||[])
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
-    // The mosque of Hassan II stands alone on its platform in the sea, as do the rocks off Capri.
-    assert.equal(kept.length>0,!['hassan-ii','faraglioni'].includes(site.id),site.id+' neighbouring buildings');
+  // The mosque of Hassan II stands alone on its platform in the sea, as do the rocks off Capri.
+  assert.equal(kept.length>0,!['hassan-ii','faraglioni'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);

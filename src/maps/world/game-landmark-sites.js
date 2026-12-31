@@ -209,7 +209,8 @@ export const landmarkSites = [
     width:189.4, original:105, top:104.4, bend:[47,60.9], queens:[[0,175.7,52,25,-4.5,26]] },
   // Cairo. The tower turns about its lattice, the mosque about its great dome.
   { id: 'sphinx', lon: 31.1376, lat: 29.9753, bearing: 0, bounds: [39,11,2], detailM: 1700 },
-  { id: 'cairo-tower', lon: 31.224313, lat: 30.04603, bearing: 0, bounds: [13,14], detailM: 2300 },
+  { id: 'cairo-tower', lon: 31.224313, lat: 30.04603, bearing: 0, bounds: [13,14], detailM: 2300,
+    parts: [[-26,2.4,3,3],[0,30,5,12],[20.5,-18,3,3],[26.7,-48,2,3],[16,1.6,4,2]] },
   { id: 'muhammad-ali', lon: 31.259831, lat: 30.028898, bearing: 133, bounds: [28,56,24.5], detailM: 2300 },
   // Casablanca, Tunis and Algiers.
   { id: 'hassan-ii', lon: -7.632794, lat: 33.608001, bearing: 3.2, bounds: [18,18], detailM: 3200,

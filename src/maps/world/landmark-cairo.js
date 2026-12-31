@@ -64,13 +64,20 @@ export function cairoTower(m) {
   const {detail,night,beam}=m,concrete=0xd9cdb8,shade=night?glow(0x7d5a34):0x8d8270,pane=night?glow(0xf3cf8f):0x46545c;
   m.floodlight(0xffd9a0,(code,x,y)=>.62-.0012*y);
   const R=y=>y<96?6.9+2.9*Math.pow(1-y/96,1.7):6.9+2.6*Math.pow((y-96)/46,2.1);
-  // Entrance hall with its canopy and the granite steps.
-  prism(m,[[-11.4,-12],[11.1,-12],[11.1,12],[-11.4,12]],-6,1.4,0xb08d7c,0xc7b8a4);
-  lathe(m,0,0,[[1.4,10.2],[7.6,10.2,pane],[7.6,11.3,concrete],[8.6,11.3,concrete],[9,9.6,0xb9ad99]],detail?32:12);
-  if(detail)for(let i=0;i<16;i++) {
-    const a=(i+.5)*tau/16;
-    m.box(10.4*Math.sin(a),1.4,10.4*Math.cos(a),.6,6.2,.6,concrete);
-  }
+  // Entrance block of pink granite, 20 m high in the survey. The steps and
+  // the portal with the eagle are to the north.
+  m.box(0,-6,0,23.4,26,24.6,0xb5917f,21.4,22.6);
+  m.box(0,-6,-12.1,15,22.4,1.4,0xc6a591);
+  const front=wall(0,-12.8,0,-1);
+  panel(m,front,0,0,12.4,14.6,.1,pane);
+  if(detail){panel(m,front,0,0,.8,14.6,.2,0xc6a591);panel(m,front,0,6.4,12.4,.6,.2,0xc6a591);}
+  m.box(0,7.2,-13.1,4.2,6,.6,0x9c7360);
+  // Low ranges of its garden, which touch the block. The map gives them no
+  // height, so the city would raise blocks of flats against the tower.
+  for(const ring of [[[-32,-28],[-31.5,-4.8],[-28.4,-1.2],[-25.3,-.2],[-11.7,-.2],[-11.7,7.5],[-31,8],[-30.5,26.6],[-33.1,32.7],[-38.8,29.7],[-40.3,-27.5]],
+    [[2.6,43],[3.7,41.5],[9.9,44.1],[29,43.5],[29,51.3],[7.8,51.3],[-16.5,41.5],[-33.1,32.7],[-30.5,26.6],[-15.5,34.8],[0,40.5],[-.5,42]],[[-11.3,12.3],[11.9,12.1],[12.5,28.6],[-11.3,29.1]],
+    [[29.5,-6.4],[28,-3.8],[24.9,-1.2],[20.7,-1],[20.7,3.9],[11.7,3.9],[11.4,-4.3],[13,-4.8],[13,-6.4],[22.3,-6.9],[23.8,-5.9],[22.8,-31.6],[24.4,-31.6],[24.4,-60.4],[28.5,-61]]])
+    prism(m,ring,-6,5,0xc9b698,0xb9ac96);
   // The core shows through the lattice.
   const k=detail?12:5,core=[[1.4,5.2]];
   for(let j=1;j<=k;j++)core.push([142*j/k,R(142*j/k)-1.15,shade]);

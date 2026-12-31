@@ -1,12 +1,16 @@
 // Published heights and surveyed plans of the landmarks of Africa. Sources in
 // docs/map/world-landmarks.md.
 import assert from 'node:assert/strict';
+import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { close, facing, measure } from './world-landmark-measure.mjs';
 
+// Thousands of rays look for faces turned inside out: once for a model.
+const faced=new Set();
 const probe=(id,check)=>{
   for(const detail of [false,true]) {
-    const m=measure(id,detail);
-    facing(m,id);
+    const m=measure(id,detail),key=id+(m.site.detailM?detail:'');
+    if(!faced.has(key))facing(m,id);
+    faced.add(key);
     check(m,detail);
     m.dispose();
   }
@@ -43,7 +47,32 @@ for(const [id,edge,ground] of [['red-pyramid',110,-46.3],['bent-pyramid',94.7,-1
   for(const [x,z] of [[edge+2,0],[-edge-2,0],[0,-edge-2]])assert.ok(m.roof(x,z)<ground+12,id+' slope below the foot');
   assert.ok(m.points.filter(p=>Math.abs(p.x)>edge&&Math.abs(p.z)>edge&&p.z<edge+30&&p.y<ground-2).length>=4,id+' reaches the sand');
 });
+// measure() turns every model to the axes of its drawing. Here it stands on
+// the map: compass bearing, from the site, of the middle of a part, as the
+// footprints of OpenStreetMap have it (it has none for the Renaissance).
+const degrees=180/Math.PI;
+for(const [id,bearing,part] of [
+  ['sphinx',99,(r,y)=>y>15],                        // the head, to the sunrise
+  ['muhammad-ali',312,(r,y)=>y>60],                 // minarets on the courtyard, away from Mecca
+  ['hassan-ii',5,(r,y)=>y>41&&y<61&&r>30],          // the hall, over the sea
+  ['zaytuna',278,(r,y)=>y>25],                      // minaret at the west corner
+  ['djamaa-el-djazair',114,(r,y)=>y>50&&y<68&&r>100],// the dome, east of its minaret
+  ['necom-house',30,(r,y)=>y>5&&y<9&&r>30],         // the podium, away from the lagoon
+  ['kicc',243,(r,y)=>y>18&&r>35&&r<66],             // the amphitheatre
+  ['yamoussoukro',31,(r,y)=>y>35&&r>140],           // the forecourt
+  ['renaissance-monument',241,(r,y)=>y>46],         // the child, on the arm to the Atlantic
+])for(const detail of [false,true]) {
+  const g=landmarkGeometry(measure(id,detail).site,0,detail),p=g.attributes.position;
+  let east=0,south=0,n=0;
+  for(let i=0;i<p.count;i++)if(part(Math.hypot(p.getX(i),p.getZ(i)),p.getY(i))) {east+=p.getX(i);south+=p.getZ(i);n++;}
+  assert.ok(n>3,id+' part');
+  const off=((Math.atan2(east,-south)*degrees-bearing+540)%360+360)%360-180;
+  assert.ok(Math.abs(off)<8,id+' stands '+off.toFixed(1)+' degrees off its bearing');
+  g.dispose();
+}
 probe('cairo-tower',m=>{
+  close(m.roof(-10.4,10),20,.1,'entrance block');close(m.roof(-36,0),5,.1,'low range of the garden');
+  assert.ok(m.points.filter(p=>Math.abs(p.y-80)<8&&Math.hypot(p.x,p.z)>7.2).length>=8,'lattice around the core');
   const wide=y=>Math.max(...m.points.filter(p=>Math.abs(p.y-y)<15).map(p=>Math.hypot(p.x,p.z)));
   assert.ok(wide(16)>8&&wide(90)<8.4&&wide(150)>10.5,'a stem that narrows below its flower');
 });
@@ -60,7 +89,7 @@ probe('hassan-ii',m=>{
   assert.ok(m.roof(0,30)===undefined,'open square');
 });
 probe('zaytuna',m=>{
-  assert.ok(m.roof(-23.7,-22.7)>42,'minaret at the north corner of the court');
+  assert.ok(m.roof(-23.7,-22.7)>42,'minaret at the west corner of the court');
   assert.ok(m.roof(0,-2)===undefined,'court');
   for(const z of [18.6,45])assert.ok(m.roof(0,z)>14.5,'dome on the axis');
 });
@@ -80,6 +109,11 @@ probe('maqam-echahid',m=>{
   }
   close(Math.max(...m.points.filter(p=>Math.hypot(p.x,p.z)>6).map(p=>p.y)),92,.2,'tips of the leaves');
   assert.ok(m.roof(0,0)>75,'turret in the fork');
+  for(const a of [73,193,313]) {
+    // 22 m broad where the survey has the belly of the leaf.
+    const u=Math.sin(a*Math.PI/180),v=Math.cos(a*Math.PI/180),at=w=>m.roof(20*u+w*v,20*v-w*u);
+    assert.ok(at(9.5)>8&&at(-9.5)>8&&at(13)===undefined,'belly of the leaf at '+a);
+  }
   for(const y of [55,62,67])for(const a of [13,133,253].map(d=>d*Math.PI/180)) {
     const u=Math.sin(a),v=Math.cos(a),p=m.hit([90*u,y,90*v],[-u,0,-v]);
     assert.ok(Math.hypot(p.x,p.z)<5.2,'turret between the leaves at '+y);
@@ -94,6 +128,7 @@ probe('cape-town-stadium',m=>{
   close(m.roof(0,0),11.9,.4,'pitch above the slope');
   const side=m.roof(112,0),end=m.roof(0,-123);
   assert.ok(side-end>7&&side<52,'the roof is a saddle: '+side+' '+end);
+  assert.ok(m.hit([0,24,0],[1,0,0]).x<90,'stands under the roof');
 });
 probe('yamoussoukro',m=>{
   assert.ok(m.hit([0,61,120],[0,0,-1]).z>44.5,'a dome of 90 m');
@@ -101,4 +136,6 @@ probe('yamoussoukro',m=>{
   for(const s of [-1,1])close(m.roof(s*128,-225),33,.2,'gallery of the forecourt');
   assert.ok(m.roof(0,-225)===undefined,'open forecourt');
 });
+probe('necom-house',m=>close(m.roof(12,0),109,.2,'slab'));
+probe('renaissance-monument',m=>close(m.hit([0,32,-60],[0,0,1]).z,-3.5,1,'chest of the man'));
 probe('hillbrow-tower',m=>assert.ok(m.hit([0,120,60],[0,0,-1]).z<7&&m.hit([0,216.8,60],[0,0,-1]).z>14.5,'shaft and restaurant'));

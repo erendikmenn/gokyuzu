@@ -423,13 +423,13 @@ ve süslemeler görsel yaklaşımdır.
 
 ### Dahşur: Kızıl Piramit ve Eğik Piramit
 
-OSM iki piramidi 104 ve 102 m'lik düz bloklar olarak veriyor. [Kızıl Piramit](https://en.wikipedia.org/wiki/Red_Pyramid) 220 m tabanlı ve 105 m, [Eğik Piramit](https://en.wikipedia.org/wiki/Bent_Pyramid) 189,4 m tabanlı ve yaklaşık 105 m. Eğik Piramit'in yüzleri 47 m'de 54°'den 43°'ye kırılıyor, güneyindeki 26 m'lik uydu piramit ile birlikte çizildi. Uydunun eğimi 44,5°. Giza'nın taş sıraları kullanıldı.
+OSM iki piramidi 104 ve 102 m'lik düz bloklar olarak veriyor. [Kızıl Piramit](https://en.wikipedia.org/wiki/Red_Pyramid) 220 m tabanlı ve 105 m, [Eğik Piramit](https://en.wikipedia.org/wiki/Bent_Pyramid) 189,4 m tabanlı ve yaklaşık 105 m. Eğik Piramit'in yüzleri 47 m'de 54°'den 43°'ye kırılıyor, güneyindeki 26 m'lik uydu piramit ile birlikte çizildi. Uydunun eğimi 44,5°. Giza'nın taş sıraları kullanıldı, kaplamasının çoğu duran Eğik Piramit'te düz ve tek renge yakın.
 
-Arazi verisi her piramidin yerinde aşınmış bir tepe taşıyor. Model tepenin doruğuna oturursa eteği havada kalır: Kızıl Piramit'te çevre 29–46 m aşağıdadır. `sinkM` tabanı eteğin kotuna indirir, `giza()` da eğimi 17 m daha aşağı sürdürür. Kenarlarda kum taş sıralarının üstüne çıkar: Kızıl Piramit'te en çok 9 m, öbürlerinde en çok 2 m. Aynı düzeltme Keops, Kefren ve Mikerinos'a da uygulandı.
+Arazi verisi her piramidin yerinde aşınmış bir tepe taşıyor. Model tepenin doruğuna oturursa eteği havada kalır: Kızıl Piramit'te çevre 29–46 m aşağıdadır. `sinkM` tabanı eteğin kotuna indirir, `giza()` da eğimi 17 m daha aşağı sürdürür. Kenarlarda kum taş sıralarının üstüne çıkar: taban kenarında Kızıl Piramit'te en çok 10 m, Eğik Piramit'te 5 m, Keops ve Kefren'de 4 m. Aynı düzeltme Keops, Kefren ve Mikerinos'a da uygulandı.
 
 ### Kahire Kulesi
 
-[OSM 9613-6757](https://www.openstreetmap.org/#map=18/30.04603/31.224313) 0° eksende kulenin iki parçasını veriyor. [Kahire Valiliği](https://cairo.gov.eg/en/culture/cairo-history/modern-landmarks/cairo-tower/) yüksekliği 187 m olarak bildiriyor. Yukarı doğru daralan kafes gövde, lotus biçimli açılma, seyir katları ve anten çizildi. Kaide, doğudaki 42 ve 253 m² komşu parsellere değmeden bitiyor.
+[OSM 9613-6757](https://www.openstreetmap.org/#map=18/30.04603/31.224313) 0° eksende kulenin iki parçasını veriyor. [Kahire Valiliği](https://cairo.gov.eg/en/culture/cairo-history/modern-landmarks/cairo-tower/) yüksekliği 187 m olarak bildiriyor. Yukarı doğru daralan kafes gövde, lotus biçimli açılma, seyir katları ve anten çizildi. OSM'deki 20 m'lik giriş bloğu kuzeydeki kapısıyla çizildi. Bloğa değen altı alçak bahçe yapısının OSM'de yüksekliği yok: şehir katmanı onları 11–19 m'lik apartman yapıyordu, modelde 5 m'dir.
 
 ### Mehmed Ali Paşa Camii
 
@@ -437,15 +437,15 @@ Arazi verisi her piramidin yerinde aşınmış bir tepe taşıyor. Model tepenin
 
 ### II. Hasan Camii
 
-[OSM 7844-6566](https://www.openstreetmap.org/#map=18/33.608001/-7.632794) 3,2° eksende harimi, minareyi, meydan revaklarını ve doğudaki yuvarlak kanadı 15 parça hâlinde veriyor. [Minare 210 m](https://en.wikipedia.org/wiki/Hassan_II_Mosque). Harim kotları [Leiden Üniversitesi'ndeki çalışmadan](https://scholarlypublications.universiteitleiden.nl/access/item%3A2715805/download), 60 m'deki açılır çatı [yüklenicinin tanıtımından](https://www.bouygues-construction.com/en/activities/sports-tourism-and-leisure/places-of-worship/hassan-ii-mosque) alındı. Yapı denizdeki platformunda tek başına durduğundan denetimde komşu bina aranmaz.
+[OSM 7844-6566](https://www.openstreetmap.org/#map=18/33.608001/-7.632794) 3,2° eksende harimi, minareyi, meydan revaklarını ve doğudaki yuvarlak kanadı 15 parça hâlinde veriyor. [Minare 210 m](https://en.wikipedia.org/wiki/Hassan_II_Mosque), tepesinde dilimli beyaz kubbe ve üç altın küre var. Harim kotları [Leiden Üniversitesi'ndeki çalışmadan](https://scholarlypublications.universiteitleiden.nl/access/item%3A2715805/download), 60 m'deki açılır çatı [yüklenicinin tanıtımından](https://www.bouygues-construction.com/en/activities/sports-tourism-and-leisure/places-of-worship/hassan-ii-mosque) alındı. Yapı denizdeki platformunda tek başına durduğundan denetimde komşu bina aranmaz.
 
 ### Zeytune Camii
 
-[OSM 8654-6388](https://www.openstreetmap.org/#map=18/36.797415/10.171135) −35,7° eksende avlulu planı ve bitişik ek yapıyı veriyor. [Minare 43 m, 1894](https://en.wikipedia.org/wiki/Al-Zaytuna_Mosque). Harim, eksendeki iki dilimli kubbe, avlu revakları ve kuzey köşedeki minare ayrı çizildi. Medinanın geri kalanı şehir katmanından gelir.
+[OSM 8654-6388](https://www.openstreetmap.org/#map=18/36.797415/10.171135) −35,7° eksende avlulu planı ve bitişik ek yapıyı veriyor. [Minare 43 m, 1894](https://en.wikipedia.org/wiki/Al-Zaytuna_Mosque). Harim, eksendeki iki dilimli kubbe, avlu revakları ve batı köşedeki minare ayrı çizildi. Medinanın geri kalanı şehir katmanından gelir.
 
 ### Cezayir Büyük Camii ve Şehitler Anıtı
 
-[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Şehitler Anıtı'nın (Makam Eş-Şehid) tabanını veriyor. [Üç palmiye yaprağı 92 m yüksekliğinde ve 47 m'de birleşiyor](https://fr.wikipedia.org/wiki/M%C3%A9morial_du_Martyr), [bütün yükseklik 96 m](https://en.wikipedia.org/wiki/Maqam_Echahid). Aradaki kubbeli kule ve anten fotoğraflardan oranlandı.
+[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Şehitler Anıtı'nın (Makam Eş-Şehid) tabanını veriyor. [Üç palmiye yaprağı 92 m yüksekliğinde ve 47 m'de birleşiyor](https://fr.wikipedia.org/wiki/M%C3%A9morial_du_Martyr), [bütün yükseklik 96 m](https://en.wikipedia.org/wiki/Maqam_Echahid). Yaprakların eni OSM çizgisinden: ayakta 6 m, en geniş yerde 22 m. Aradaki kubbeli kule ve anten fotoğraflardan oranlandı.
 
 ### Lagos
 

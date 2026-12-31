@@ -31,7 +31,7 @@ function sebka(m,p,x,y,w,h,cols,rows,d,col,r=.12) {
   }
 }
 
-const cream=0xe5dac2,rose=0xd3bd9c,zellij=0x2f8068,tile=0x2c6f58,carved=0xc4ae8a;
+const cream=0xe5dac2,rose=0xd3bd9c,zellij=0x2f8068,faience=0x5d998f,tile=0x2c6f58,carved=0xc4ae8a;
 
 // Hassan II, 1993. The minaret turns its corner to the esplanade (+Z), the
 // hall runs across behind it over the sea.
@@ -52,21 +52,24 @@ export function hassanII(m) {
       else ogive(m,p,0,y+2,12,h-4,.24,carved);
       if(detail)panel(m,p,0,y+h,21.5,1,.28,zellij);
     }
-    panel(m,p,0,126.4,20.4,34,.14,zellij);
-    if(detail)sebka(m,p,0,126.4,20.4,31,5,5,.3,cream,.3);
-    panel(m,p,0,160.4,w,2.2,.3,cream);panel(m,p,0,162.6,w,3.6,.22,zellij);
-    if(detail)for(const s of sides)panel(m,p,s*11.3,3,1.4,157,.26,rose);
+    // Pale net over carved stone, then 20 m of blue-green faience.
+    panel(m,p,0,126.4,20.4,20,.14,rose);
+    if(detail)sebka(m,p,0,126.4,20.4,20,5,3,.3,faience,.3);
+    panel(m,p,0,146.4,w,1.4,.3,cream);panel(m,p,0,147.8,w,18.4,.22,faience);
+    if(detail)sebka(m,p,0,147.8,w-1.4,18.4,6,3,.3,cream,.3);
+    if(detail)for(const s of sides)panel(m,p,s*11.3,3,1.4,143,.26,rose);
     const c=detail?9:4;
     for(let k=0;k<c;k++)m.face(cream,p((k+.1)*w/c-w/2,168,0),p((k+.9)*w/c-w/2,168,0),p((k+.5)*w/c-w/2,171.6,0));
   });
-  // Lantern under the pyramid, lit by the laser that points to Mecca.
+  // Lantern under its ribbed white dome, 9 m across in the survey.
   const top=outwards(square(8.6));
   low(168,190,top,cream);
   edges(top,(p,w)=>{
     ogive(m,p,0,171,6.6,14,.12,zellij);ogive(m,p,0,171,4,10.6,.22,dark);
     panel(m,p,0,186.6,w,2.2,.2,zellij);
   });
-  m.skin(top.map(([x,z])=>[x,190,z]),top.map(([x,z])=>[x*.06,197,z*.06]),tile);
+  lathe(m,0,0,[[190,5],[191.4,5,cream]],detail?16:8,false);
+  domeCap(m,0,191.4,0,4.8,5.4,detail?16:8,detail?4:2,cream,null,detail?1:0);
   jamur(m,0,0,196.6,13.4);
   // Hall: a cream base above the water, then the roofs in three steps.
   box(2.3,-12,-59.8,204,39,103.2,cream);
@@ -267,7 +270,9 @@ export function maqam(m) {
   const {detail,night,face}=m,pale=0xd5cfc2,inner=0xb3ac9e,trim=0xe4dfd3;
   m.floodlight(0xfff0d0,(code,x,y)=>.66-.003*y);
   // height, distance of the spine, half width, how far the edges fold in
-  const s=[[-10,46,4.6,2.8],[0,41,5.2,3.2],[6,35,5.7,3.6],[13,29,6.2,3.9],[21,23.4,6.8,4.3],[30,18,7.4,4.9],[40,13.4,8.2,5.6],[47,11.4,8.2,5.6],[56,10.4,6.6,4.2],[66,9.8,5.3,3],[76,9.7,5,2.6],[88,10.2,5.1,2.6]];
+  // Its plan is that of the surveyed outline: 6 m at the foot, 22 m where a
+  // leaf is broadest, and edges that meet the next leaf below the turret.
+  const s=[[-10,46,2.8,1.8],[0,41,3.2,2.4],[6,35,6.8,4],[13,29,10.4,6],[21,23.4,11.2,7],[30,18,10.4,7],[40,13.4,8.8,6.6],[47,11.4,8.3,5.8],[56,10.4,6.8,4.4],[66,9.8,5.4,3],[76,9.7,4.6,2.4],[88,10.2,4.2,2.2]];
   const rows=detail?s:s.filter((_,i)=>i%2===1||i===0);
   for(let k=0;k<3;k++) {
     const a=(73+k*120)*Math.PI/180,u=Math.sin(a),v=Math.cos(a);

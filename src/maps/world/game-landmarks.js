@@ -567,11 +567,12 @@ function elizabeth({box,beam,face,night,arch,tower,floodlight}) {
 // distances, then split the risers into uneven lengths of weathered masonry.
 function giza({box,face,beam,night},site) {
   // The core of the Red Pyramid is a limestone stained by iron.
-  const tones=site.id==='red-pyramid'?[0xcf9f76,0xd4a67c,0xc99870,0xd9ae86,0xcda077,0xd6a981]:[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
+  // The Bent Pyramid has kept most of its smooth casing.
+  const tones=site.id==='red-pyramid'?[0xcf9f76,0xd4a67c,0xc99870,0xd9ae86,0xcda077,0xd6a981]:site.bend?[0xd0b088,0xd2b28a,0xcfae86,0xd3b48d,0xd1b189,0xceae87]:[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
   function courses(x,z,base,width,original,h,rows,casement=false,bend) {
     // bend: height and half width where a bent pyramid changes its slope.
     const radius=y=>!bend?width*.5*(1-y/original):y<bend[0]?width*.5-(width*.5-bend[1])*y/bend[0]:bend[1]*(original-y)/(original-bend[0]);
-    const finish=casement?h*.77:h;
+    const finish=casement?h*.77:h,lip=bend?.08:.46;
     // The relief holds a worn hill in place of the pyramid, and falls away
     // below its foot. The slope goes on down to the sand.
     const foot=width+34*(width*.5-radius(1));
@@ -586,9 +587,9 @@ function giza({box,face,beam,night},site) {
         for(let i=0;i<count;i++) {
           const colour=tones[(i*13+j*j+side*7+Math.floor(i*j*.43))%tones.length];
           const granite=site.id==='menkaure' && a<9;
-          face(granite?0xba876b:colour,edge(i,a,r),edge(i+1,a,r),edge(i+1,b,t+.46),edge(i,b,t+.46));
+          face(granite?0xba876b:colour,edge(i,a,r),edge(i+1,a,r),edge(i+1,b,t+lip),edge(i,b,t+lip));
         }
-        face(0xe0c495,pt(-t-.46,b,t+.46),pt(t+.46,b,t+.46),pt(t,b,t),pt(-t,b,t));
+        face(0xe0c495,pt(-t-lip,b,t+lip),pt(t+lip,b,t+lip),pt(t,b,t),pt(-t,b,t));
       }
     }
     if(casement) {
