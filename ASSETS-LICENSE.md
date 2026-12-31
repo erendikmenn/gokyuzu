@@ -31,7 +31,7 @@ node tools/assets/fetch_pack.mjs     # downloads the pack from GitHub Releases a
 The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps),
 `src/maps/world/regions/**/*.webp` (building facades and roofs of single countries on the world map, with the CC0
 photographs [below](#photographed-surfaces)), `src/audio/voices/**/*.mp3` (spoken warnings of the fighters, the 737 and the UH-60,
-[below](#elevenlabs-sounds)), `src/audio/loops/**/*.m4a` (engine, rotor, wind, warning and weather sounds, synthesised by `tools/audio/`) and `docs/screenshots/*.webp` (README screenshots).
+[below](#elevenlabs-sounds)), `src/audio/loops/**/*.{m4a,mp3}` (engine, rotor, wind, warning and weather sounds, synthesised by `tools/audio/`) and `docs/screenshots/*.webp` (README screenshots).
 
 **Files from the live site.** For a fast start, `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches
 the files the game asks for from the live site. Those files are not the asset pack and are not licensed by this file:

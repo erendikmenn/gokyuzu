@@ -87,10 +87,14 @@ console.log('audio profiles: ok');
     assert.deepEqual(there, Object.keys(list).sort());
     for (const f of there) assert.equal(createHash('sha256').update(readFileSync(new URL(f + ext, dir))).digest('hex').slice(0, 10), list[f].h, `${f}: run tools/audio/${tool}`);
   }
+  // … nor an MP3 beside them, for a browser without AAC
+  const dir = new URL('../src/audio/loops/', import.meta.url), mp3 = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)).sort();
+  assert.deepEqual(mp3, Object.keys(LOOPS).filter((f) => LOOPS[f].mp3).sort());
+  for (const f of mp3) assert.equal(createHash('sha256').update(readFileSync(new URL(f + '.mp3', dir))).digest('hex').slice(0, 10), LOOPS[f].mp3, `${f}: run tools/audio/loops_in_code.py`);
   // … and no layer that only the code's loops carry is without its file (the asset pack has none to fall back on)
   for (const id of ['f16', 'f22', 'f35', 'kaan', 'nf5', 'f4', 'a320neo', 'b737', 'a350']) {
     const p = (await import(`../src/audio/profiles/${id}.js`)).default;
-    for (const l of p.layers.filter((l) => l.id === 'cabin')) assert.ok(LOOPS[l.file]?.loopDur > 1, l.file);
+    for (const l of p.layers.filter((l) => l.id === 'cabin')) assert.ok(LOOPS[l.file]?.loopDur > 1 && LOOPS[l.file].mp3, l.file);
     assert.ok(p.layers.some((l) => l.id === 'cabin'), id);
   }
 }

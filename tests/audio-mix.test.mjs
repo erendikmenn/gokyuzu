@@ -64,6 +64,20 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   assert.ok(!net.asked.some((u) => u.includes(`assets/audio/${cabin}`)), 'the pack is not asked for what it does not have');
   assert.ok(LOOPS[key] && LOOPS[cabin]); net.gone = null; globalThis.fetch = real;
 }
+{ // ---- a browser that cannot play AAC, or fails at it: the cabin, which the asset pack lacks, comes as MP3, with its loop and its level
+  const file = 'loops/f16/cabin', decode = AudioContext.prototype.decodeAudioData;
+  for (const can of ['', 'probably']) {
+    globalThis.Audio = class { canPlayType() { return can; } };
+    AudioContext.prototype.decodeAudioData = function (d) { return /\.m4a/.test(d.file) ? Promise.reject(new Error('no AAC')) : decode.call(this, d); };
+    sources.length = net.asked.length = 0;
+    const a = await listen('f16'), f = flight(await spec('f16')); await wait(200); for (let i = 0; i < 20; i++) tick(a, f);
+    const own = sources.filter((s) => s.loop && s.started !== undefined && s.buffer?.file?.includes(file));
+    assert.ok(own.length === 1 && own[0].buffer.file.endsWith(`${file}.mp3?v=${LOOPS['f16/cabin'].mp3}`), JSON.stringify(net.asked.filter((u) => u.includes('cabin'))));
+    assert.ok(own[0].loopStart === 0.1 && Math.abs(own[0].loopEnd - 6.1) < 1e-6 && layer(a, 'cabin').g > 0.05);
+    assert.equal(net.asked.some((u) => u.includes(`${file}.m4a`)), !!can);
+  }
+  AudioContext.prototype.decodeAudioData = decode; globalThis.Audio = class { canPlayType() { return 'probably'; } };
+}
 { // ---- the gusts of a jet at full power: heard, but no wah-wah
   const camera = new PerspectiveCamera(), world = { getGroundHeight: () => -200, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } };
   let seed = 7; const still = Math.random; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
