@@ -102,12 +102,13 @@ World flight map (staging)
   Copernicus GLO-90 notice applies to the World relief. USGS 3DEP one arc-second elevation supplements selected
   urban regions, with resampling and blending at their edges. Courtesy of the U.S. Geological Survey.
 
-Landmark dimensions (World map: Sacré-Cœur, Invalides)
+Landmark dimensions (World map: Sacré-Cœur, Invalides, Tower Bridge)
   Heights and radii of the domes and the bell tower of Sacré-Cœur are taken from the modelling script france/sc_modele.py in
   https://github.com/ysimonx/3dmr-landmarks by Yannick Simon, released under CC0 1.0 (read on 31 December 2026). The
   script was checked by its author against IGN LiDAR HD. Roof heights of both were measured for this project on the same
   open survey: © IGN, LiDAR HD, Licence Ouverte / Open Licence 2.0, https://geoservices.ign.fr/lidarhd. No model,
   texture or point cloud is included. The geometry is written for this project.
+  The low joint of the Tower Bridge chains comes from world/tbr_modele.py in the same CC0 repository.
 
 Overture Maps Foundation (İstanbul and Türkiye buildings)
   Contains data from Overture Maps Foundation (https://overturemaps.org), releases 2026-09-23.0 (İstanbul) and

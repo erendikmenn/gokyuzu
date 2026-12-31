@@ -168,6 +168,14 @@ Yeni çizimlerin kesitleri `tests/world-landmark-london.test.mjs` ile doğrulan�
 
 [Victoria Anıtı](https://www.royalparks.org.uk/visit/parks/st-jamess-park/monuments) 25 m. Mermer kaide, dört yüzdeki oturan figürler ve altın kaplama Zafer heykeli sadeleştirilmiş kütlelerdir. Arazi bu yönde alçaldığı için anıt kendi zemin yüksekliğini ayrıca izler.
 
+### Tower Bridge
+
+[OSM](https://www.openstreetmap.org/#map=18/51.50554/-0.07534) ekseni 22,65°. İki ana kule, ırmak ayakları, kıyı kuleleri, kapaklar ve yaya geçitleri 27 parçadan tek modele döner. Ölçü noktası nehrin ortasındadır ve sıfır kotu su yüzeyidir. Kendi yolu olduğu için genel köprü üreticisi bu geçişte çalışmaz. Yol iki uçta ışıklı kavşaklara kadar iner ve arazideki yola bağlanır.
+
+[Köprünün kendi sitesi](https://www.towerbridge.org.uk/stories/top-facts-of-tower-bridge) altın tepelikleri yol üstünden yaklaşık 63 m, [yaya geçitlerini](https://www.towerbridge.org.uk/explore-inside) nehirden 42-43,5 m ve yoldan 33,5 m yüksekte veriyor. Yaygın olarak yazılan 65 m kule boyu ile OSM kotu bununla çelişiyor. [Yandan çekilmiş fotoğraflardaki](https://commons.wikimedia.org/wiki/File:Puente_de_la_Torre,_Londres,_Inglaterra,_2014-08-11,_DD_092.JPG) oran 63 m'yi desteklediği için sudan 71,8 m'yi kullandım. Plan ölçülerini OSM ve CC0 lisanslı [3dmr-landmarks](https://github.com/ysimonx/3dmr-landmarks) betiğiyle karşılaştırdım. Zincirin alt mafsalı da bu betikten.
+
+[Kıyı kulesi ve zincir mafsalı](https://commons.wikimedia.org/wiki/File:London,_Tower_Bridge_--_2016_--_4772.jpg), [yol tarafı](https://commons.wikimedia.org/wiki/File:Approaching_the_Tower_Bridge.jpg) ve [ayaklar](https://commons.wikimedia.org/wiki/File:London_MMB_K2_Tower_Bridge.jpg) fotoğraflarını izledim. Askı ve kafes sayısı azaltıldı, ince elemanlar uzaktan okunması için kalınlaştırıldı. Kapaklar kapalı ve sabittir.
+
 ### Westminster Sarayı
 
 [OSM 7,2° eksenindeki](https://www.openstreetmap.org/#map=18/51.49945/-0.12456) 141 parça tek modelde birleşir. Elizabeth Tower ayrı modeldir ve yerinde kalır. Model, saat kulesiyle aynı zemine oturması için ölçü noktasındaki araziden 3 m aşağıdadır. Parlamentonun sitesi [Victoria Tower için 98,5 m](https://www.parliament.uk/about/living-heritage/building/palace/architecture/palacestructure/victoria-tower/), [Central Tower için 91,4 m](https://www.parliament.uk/about/living-heritage/building/palace/architecture/palacestructure/towers-of-parliament/) ve [yaklaşık 300 m uzunluk](https://www.parliament.uk/about/living-heritage/building/palace/architecture/the-palace-today/) veriyor. OSM'deki 89 ve 78 m kule kotları yerine bu yükseklikleri kullandım. İki uç cephe arası 266 m'dir. 300 m'ye saat kulesiyle ulaşılır.

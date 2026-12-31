@@ -2,6 +2,32 @@ import assert from 'node:assert/strict';
 import { checkFacade, close, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
+  const tb=measure('tower-bridge',detail);
+  close(tb.site.lon,-.0753419,.000002);
+  close(tb.site.lat,51.5055426,.000002);
+  close(tb.site.bearing,22.65,.1);
+  for(const z of [-37.9,44.6]) {
+    assert.ok(tb.count(p=>Math.hypot(p.x,p.z-z)<.2&&Math.abs(p.y-71.8)<.05)>0,'crest 63 m above the road');
+    // Traffic passes through both towers.
+    assert.ok((tb.hit([2,12,z-20],[0,0,1])?.z??999)>z+20,'open carriageway arch');
+    assert.ok(tb.hit([0,30,z-20],[0,0,1]).z<z,'solid upper tower');
+    assert.ok(tb.roof(24,z)<14&&tb.roof(24,z)>7,'river pier');
+  }
+  for(const z of [-134.8,142.3]) {
+    assert.ok(tb.roof(0,z)>27&&tb.roof(0,z)<31,'shore tower');
+    close(tb.hit([3,12,z],[0,-1,0]).y,8.6,.4,'road through the shore tower');
+  }
+  for(const s of [-1,1]) {
+    close(tb.hit([s*7.1,30,3],[0,1,0]).y,42,.1,'walkway floor');
+    close(tb.roof(s*7.1,12),46.85,.1,'walkway roof');
+  }
+  close(tb.roof(1.5,3.35),9.6,.05,'closed bascules');
+  close(tb.roof(2,-181+.5),4.8,.15,'north road joint');
+  close(tb.roof(2,192.4-.5),5.5,.15,'south road joint');
+  assert.ok(tb.hit([4,-2,3.35],[0,1,0]).y>6.5,'navigation opening');
+  tb.dispose();
+  checkFacade('tower-bridge',detail,8);
+
   const pw=measure('westminster',detail), low=3;
   close(pw.site.lon,-.12456,.000002);
   close(pw.site.lat,51.49945,.000002);
@@ -110,4 +136,4 @@ for(const detail of [false,true]) {
   assert.ok(sp.count(p=>p.z>83.6&&Math.abs(Math.hypot(p.x-20.28,p.y-36.48)-2.7)<.01)>=12,'5.4 m clock');
   sp.dispose();
 }
-console.log('PASS Westminster and Buckingham palaces, London Eye pods and truss, Shard crown, Gherkin spiral, St Paul’s galleries and clock');
+console.log('PASS Tower Bridge crossing, Westminster and Buckingham palaces, London Eye pods and truss, Shard crown, Gherkin spiral, St Paul’s galleries and clock');
