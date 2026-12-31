@@ -1,6 +1,7 @@
 // Every aircraft has an engine sound of its own, every loop a seamless window, and every tone one line through the crossfades.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { LOOPS } from '../src/audio/loops/index.js';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { receiverFor } from '../src/refuel/receivers.js';
 
@@ -17,11 +18,11 @@ for (const id of AIRCRAFT_IDS) {
   assert.equal(p.engines, spec.engines ?? 1, id + ' engine count');
   const loops = [...p.layers.map((l) => l.file), ...(p.alerts.systems || []).flatMap((mk) => Object.values(mk().loops || {}).map((l) => l.file))];
   if (built) for (const file of loops) {
-    const m = manifest[file];
-    assert.ok(m?.m4a, `${id}: ${file} is not in the manifest`);
+    const m = LOOPS[file] || manifest[file];
+    assert.ok(LOOPS[file] || m?.m4a, `${id}: ${file} is not in the manifest`);
     assert.ok(m.loopStart > 0 && m.loopDur > 0.2, `${id}: ${file} has no loop window and would click at its seam`);
   }
-  if (built) for (const file of Object.values(p.shots)) assert.ok(manifest[file]?.m4a, `${id}: ${file} is not in the manifest`);
+  if (built) for (const file of Object.values(p.shots)) assert.ok(LOOPS[file] || manifest[file]?.m4a, `${id}: ${file} is not in the manifest`);
   assert.equal(new Set(p.layers.map((l) => l.id)).size, p.layers.length, id + ' layer names');
 
   const boom = [p.shots.refuelLatch, p.shots.refuelRelease, p.layers.find((l) => l.id === 'refuel_flow')].filter(Boolean).length;
@@ -31,11 +32,11 @@ for (const id of AIRCRAFT_IDS) {
   const roar = p.layers.find((l) => l.id === 'roar_hi').file, burner = p.layers.find((l) => l.id === 'ab').file;
   assert.ok(!jets.has(roar) && !jets.has(burner), `${id} borrows the jet of ${jets.get(roar)}`);
   jets.set(roar, id); jets.set(burner, id);
-  // the loops of one shaft: at any speed the audible ones play the same tone
+  // the loops of one shaft: at any speed the audible ones play the same tone (in units of the first loop's own)
   const whine = ['lo', 'mid', 'hi'].map((k) => p.layers.find((l) => l.id === 'whine_' + k));
-  const ref = whine.map((l) => { let a = 0.2, b = 1.2; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (l.rate({}, engine(0, m, 0.5)) < 1) a = m; else b = m; } return a; });
+  const slow = engine(0, p.idleRef, 0), own = whine.map((l) => whine[0].rate({}, slow) / l.rate({}, slow));
   for (let x = p.idleRef; x <= 1; x += 0.05) {
-    const e = engine(0, x, (x - p.idleRef) / (1 - p.idleRef)), heard = whine.map((l, i) => (l.gain({}, e) > 0.05 ? l.rate({}, e) * ref[i] : null)).filter(Boolean);
+    const e = engine(0, x, (x - p.idleRef) / (1 - p.idleRef)), heard = whine.map((l, i) => (l.gain({}, e) > 0.05 ? l.rate({}, e) * own[i] : null)).filter(Boolean);
     assert.ok(heard.length && Math.max(...heard) / Math.min(...heard) < 1.01, `${id}: two pitches at ${x.toFixed(2)}`);
   }
   // no flame, no jet; the compressor goes on turning
@@ -79,9 +80,18 @@ console.log('audio profiles: ok');
     assert.ok(l.abeam({}, { pow: 1, ab: 0 }) > 1.4);
   }
 }
-{ // the spoken warnings in git: each file is what the list says (its hash is its address), and none is there for nothing
+{ // the spoken warnings and the engine loops in git: each file is what the list says (its hash is its address), and none is there for nothing
   const { createHash } = await import('node:crypto'), { readdirSync } = await import('node:fs'), { VOICES } = await import('../src/audio/voices/index.js');
-  const dir = new URL('../src/audio/voices/', import.meta.url), there = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)).sort();
-  assert.deepEqual(there, Object.keys(VOICES).sort());
-  for (const f of there) assert.equal(createHash('sha256').update(readFileSync(new URL(f + '.mp3', dir))).digest('hex').slice(0, 10), VOICES[f].h, `${f}: run tools/audio/gen_cockpit_words.py`);
+  for (const [where, list, ext, tool] of [['voices', VOICES, '.mp3', 'gen_cockpit_words.py'], ['loops', LOOPS, '.m4a', 'loops_in_code.py']]) {
+    const dir = new URL(`../src/audio/${where}/`, import.meta.url), there = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(ext)).map((f) => f.slice(0, -4)).sort();
+    assert.deepEqual(there, Object.keys(list).sort());
+    for (const f of there) assert.equal(createHash('sha256').update(readFileSync(new URL(f + ext, dir))).digest('hex').slice(0, 10), list[f].h, `${f}: run tools/audio/${tool}`);
+  }
+  // … and no layer that only the code's loops carry is without its file (the asset pack has none to fall back on)
+  for (const id of ['f16', 'f22', 'f35', 'kaan', 'nf5', 'f4', 'a320neo', 'b737', 'a350']) {
+    const p = (await import(`../src/audio/profiles/${id}.js`)).default;
+    for (const l of p.layers.filter((l) => l.id === 'cabin')) assert.ok(LOOPS[l.file]?.loopDur > 1 && l.ext === 0, l.file);
+    for (const k of ['roar_hi', 'ab']) if (p.category === 'fighter') { const e = { pow: 1, ab: 1 }, r = [k, k + '_2'].map((n) => p.layers.find((l) => l.id === n).rate({}, e)); assert.ok(r[1] / r[0] < 0.95, `${id}: ${k} twice at one speed`); }
+    assert.ok(p.layers.some((l) => l.id === 'cabin'), id);
+  }
 }

@@ -8,7 +8,7 @@
 //        + alert inputs: ft, kt, fpm, altFt, roll, aoa, gearHandle, apMode, apAlt, fcuValid, athr, fuelKg, gsDots… }
 //   e: { n1, n1s (sound scale), pow, ab, rev, on (turning), lit (burning), i }
 // Layer: { id, file, emitter, perEngine, dir: 'front'|'rear'|'omni'|{front,side,rear}, ext, int, intPath:
-//          'eng'|'direct', abeam(s,e)? (extra gain towards 90°), gain(s,e), rate(s,e)?, lp(s,e)?, lpQ?, tau? }
+//          'eng'|'direct', abeam(s,e)? (extra gain towards 90°), ahead? (jet noise: louder ahead of a moving aircraft), gain(s,e), rate(s,e)?, lp(s,e)?, lpQ?, tau? }
 //   ext / int: send levels (number or function(s,e)); gain: state level (linear); files are loudness-normalised.
 import { band, clamp, db, lin, sstep } from '../util.js';
 
@@ -37,13 +37,13 @@ export function airframeLayers(o = {}) {
       gain: (s) => (s.dead ? 0 : Math.max(s.w.stall ? 0.55 : 0, s.stalled ? 1 : 0,
         (o.transonicBuffet ?? 0.5) * band(s.mach, 0.86, 0.95, 1.0, 1.06),
         0.9 * (s.buffet || 0), (o.gBuffet ?? 0) * sstep(4.5, 8.5, s.g) * clamp(s.qn * 1.5, 0, 1),
-        0.7 * (s.brakePanel ?? s.speedbrake) * clamp(s.qn * 1.3, 0, 1.2))) },
+        (s.cockpit ? 1.3 : 2) * (s.brakePanel ?? s.speedbrake) * clamp(s.qn * 1.3, 0, 1.2))) },
   ];
   if (o.gear !== false) {
     L.push(
-      { id: 'gear_drag', file: 'common/gear_drag', emitter: 'air', dir: 'omni', ext: db(-6), int: db(o.gearDragDb ?? -12),
+      { id: 'gear_drag', file: 'common/gear_drag', emitter: 'air', dir: 'omni', ext: db(-3), int: db(o.gearDragDb ?? -12),
         // (legs and open bays; a speedbrake tears the flow in the same way)
-        intPath: 'direct', gain: (s) => (s.dead ? 0 : Math.max(gear(s.gear) * clamp(s.qn * 2.4, 0, 1.4), 0.7 * (s.brakePanel ?? s.speedbrake) * clamp(s.qn * 1.3, 0, 1.6)) * (1 - s.onGround)) },
+        intPath: 'direct', gain: (s) => (s.dead ? 0 : Math.max(gear(s.gear) * clamp(s.qn * 2.4, 0, 1.4), (s.cockpit ? 0.7 : 1.1) * (s.brakePanel ?? s.speedbrake) * clamp(s.qn * 1.3, 0, 1.6)) * (1 - s.onGround)) },
       { id: 'gear_motor', file: 'common/gear_motor', onDemand: true, emitter: 'air', ext: db(-12), int: db(o.gearMotorDb ?? -10),
         intPath: 'direct', gain: (s) => s.dead ? 0 : s.gearMoving, rate: (s) => (o.gearMotorRate ?? 1) * (0.97 + 0.06 * s.gear), tau: 0.12 },
     );

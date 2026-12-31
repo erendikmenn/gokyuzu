@@ -155,13 +155,29 @@ def flash(r, dist, L, dur, lead=0.03, branches=6, cloud=0.0, side=1.0, strokes=(
     return out
 
 
+def echoes(x, r, count=9, last=3.6):
+    """Single walls and slopes that throw the clap back: each at its own time, in its own colour, smeared over a few hundredths."""
+    y = np.zeros(len(x))
+    for d in np.sort(r.uniform(0.25, last, count)):
+        m = N(r.uniform(0.02, 0.09))
+        z = signal.fftconvolve(x, r.standard_normal(m) * np.hanning(m) / np.sqrt(m))[:len(x)]
+        lo = r.uniform(60, 350)
+        z = signal.sosfilt(signal.butter(1, [lo, lo * r.uniform(6, 16)], 'band', fs=SR, output='sos'), z)
+        y[N(d):] += z[:len(x) - N(d)] * r.uniform(0.5, 1.2) * np.exp(-d / 2.2)
+    return y
+
+
 def thunder_near(s=264):
-    """330 to 420 m away: the air tears for a moment, the crack, a heavy boom; then the channel that runs on overhead rolls away."""
+    """230 to 320 m away: the air tears for a moment, the crack, a heavy boom; then the channel that runs on overhead rolls away, and
+    what stands around answers one after the other. (Next to field recordings its first take, 330 m and no echoes, was dull and even.)"""
     r = R(s)
-    y = flash(r, r.uniform(330, 420), 5600, 7.8, near=14, branches=7, cloud=0.6, side=-1, strokes=((0, 1), (0.041, 0.55), (0.093, 0.42), (0.171, 0.25)), air=2.0, in_cloud=1.3)
+    y = flash(r, r.uniform(230, 320), 5600, 7.8, near=26, branches=9, cloud=0.6, side=-1, strokes=((0, 1), (0.041, 0.55), (0.093, 0.42), (0.171, 0.25)),
+              T=0.0022, T_branch=0.0007, rise=0.00004, air=1.2, in_cloud=1.3)
     y = y / np.max(np.abs(y))
-    y = y + scattered(y, r, 0.9, -7, 700)
-    return ready(y, 26, 1.8)
+    y = y + 1.2 * signal.sosfilt(signal.butter(1, 900, 'high', fs=SR, output='sos'), y)
+    y = np.tanh(1.6 * y / np.max(np.abs(y)))                # (so close it overloads the ear as well as a microphone)
+    y = y + 0.8 * echoes(y, r) + scattered(y, r, 0.9, -9, 900)
+    return ready(y, 32, 1.8)
 
 
 def thunder_mid(s=276):
@@ -250,14 +266,14 @@ def rain_outside(L=9.6, s=241):
 
 
 def snow_glass(L=7.4, s=251):
-    """Thousands of dry grains a second: too light to ring the pane, only their own short tick is left; they come in veils."""
+    """Dry flakes on the canopy: soft little touches, most of them too light to ring the pane, in passing veils, and hardly any air."""
     n, r = loop_len(L), R(s)
-    grain = [ring(r, [(r.uniform(4200, 9800), r.uniform(0.00012, 0.00035), 1)], 0.004, 0.05, 0.5) for _ in range(24)]
-    veil = 1 + 0.06 * slow_noise(n, 0.9, r) + 0.07 * slow_noise(n, 7, r)
-    y = drops(n, r, 5200, grain, 5.0, 9.0)
-    air = textured_noise(n, lambda f: bump(f, 6200, 0.95) * hp(f, 1400, 2), r, fields=((0.05, 0.5, 2.0), (0.6, 1.0, 1.5)))
-    y = (y / np.std(y) + 0.55 * air) * np.clip(veil, 0.3, 2)
-    return circ_filter(y, lambda f: hp(f, 1500, 2) * lp(f, 13500, 3))
+    flake = [ring(r, [(r.uniform(900, 3600), r.uniform(0.0006, 0.0018), 1), (r.uniform(260, 520), r.uniform(0.002, 0.004), 0.5)], 0.012, 0.5, 0.15) for _ in range(24)]
+    veil = 1 + 0.085 * slow_noise(n, 0.7, r) + 0.07 * slow_noise(n, 4, r)
+    y = drops(n, r, 1500, flake, 4.0, 9.0)
+    air = textured_noise(n, lambda f: bump(f, 1500, 1.3) * hp(f, 250, 2), r, fields=((0.05, 0.5, 2.0), (0.6, 1.0, 1.5)))
+    y = (y / np.std(y) + 0.15 * air) * np.clip(veil, 0.3, 2)
+    return circ_filter(y, lambda f: hp(f, 230, 2) * lp(f, 6000, 2))
 
 
 # (the takes of one kind differ in the shape of the lightning, nothing else)
