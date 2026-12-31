@@ -37,6 +37,21 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   assert.deepEqual(all([part(30,140,200),part(5,0,141)]),[]);
   assert.deepEqual(all([part(30,24,189)]),[[0,189]],'the podium is missing');
   assert.deepEqual(all([part(30,30,45),part(12,45,100)]),[[0,45],[45,100]],'the stack counts, not the part');
+  assert.deepEqual(all([part(30,120,170),part(20,170,238)]),[[0,170],[170,238]],'4 m short of twice the gap');
+  // Only what stands on the part counts: no tower beside it and none above
+  // an open gap.
+  for(const other of [part(30,45,140,700),part(12,60,140)])
+    assert.ok(!all([part(30,30,45),other]).some(b=>b[1]===45));
+  // A landmark that the map hides behind its parts carries them.
+  const hidden=height=>skylineBlocks([part(30,40,60)],1024,1024,48,2,()=>[part(34,0,height)]).map(b=>[b.base,b.height]);
+  assert.deepEqual([hidden(60),hidden(30)],[[[0,60]],[]]);
+  // A canopy left out makes room for the next building. A podium that is
+  // past the last block still carries its tower.
+  const small=Array.from({length:255},(_,i)=>plan(20+i%16*20,20+Math.floor(i/16)*20,8,8,40,9));
+  const fill=all([part(30,40,45,800,800),...small,plan(900,900,10,10,39,9),plan(930,930,10,10,38,9)]);
+  assert.deepEqual([fill.length,fill.at(-1)],[256,[0,39]]);
+  const high=all([part(30,106,169,800,800),...small,part(40,18,96,800,800)]);
+  assert.equal(high.length,256);assert.ok(high.some(b=>b[1]===169));
   assert.deepEqual(all([{...plan(300,390,200,20,60,9)},{...plan(390,300,20,200,140,9),base:60}]).sort((a,b)=>a[0]-b[0]),[[0,60],[60,140]],'outlines cross');
   // What carries the part is in the source, but not in the silhouette.
   const lost={...part(30,0,40),area:400,rings:[[[385,385],[415,415],[415,385],[385,400],[385,385]].map(([x,y])=>({x,y}))]};
