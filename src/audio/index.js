@@ -351,7 +351,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // Delivery format: AAC/M4A (≈8× smaller; decodeAudioData in Safari/Chrome/Firefox trims the encoder priming) when
   // the browser can play it and the manifest lists it, else the WAV master. Loops are encoded with 0.1 s of
   // wrap-around guard material and played through loopStart/loopEnd, which keeps them gapless.
-  const packOnly = new Set(); // a loop of the code that cannot be had or decoded: the asset pack's file of the same name plays
+  const packOnly = new Set(); // a loop or a word of the code that the server does not have: the asset pack's file of the same name plays
   const wavOnly = new Set(); // a refused AAC stays on WAV even if that download needs another attempt
   let m4aOK = null;
   function canM4A() {
@@ -431,11 +431,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   async function loadBuffer(rel, job) {
-    if (VOICES[rel]) return fetchDecode(`${VOICE_BASE}${rel}.mp3?v=${VOICES[rel].h}`, job);
-    const own = LOOPS[rel];
-    if (own && canM4A() && !packOnly.has(rel)) {
+    const word = VOICES[rel], own = word || LOOPS[rel];
+    if (own && (word || canM4A()) && !packOnly.has(rel)) {
       try {
-        const buf = await fetchDecode(`${LOOP_BASE}${rel}.m4a?v=${own.h}`, job);
+        const buf = await fetchDecode(word ? `${VOICE_BASE}${rel}.mp3?v=${own.h}` : `${LOOP_BASE}${rel}.m4a?v=${own.h}`, job);
         if (own.loopDur) buf.__loop = { start: own.loopStart, dur: own.loopDur };
         return buf;
       } catch (e) {

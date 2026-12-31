@@ -33,7 +33,9 @@ export function createWeatherSound({ audio, fetcher = (...a) => fetch(...a) }) {
     const rel = takeOf(all, key, take), m = rel && all[rel]; if (!m) return null;
     if (!buffers.has(rel)) {
       const url = (ext) => BASE + rel + '.' + ext + (m.h && m.h[ext] ? `?v=${m.h[ext]}` : ''), get = (ext, from = url(ext)) => fetcher(from).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b));
-      buffers.set(rel, ((ours) => (LOOPS[rel] ? get('m4a', `${CODE}${rel}.m4a?v=${LOOPS[rel].h}`).catch(ours) : ours()))(() => (m.m4a ? get('m4a').catch(() => get('wav')) : get('wav'))).then((buffer) => ({ buffer, start: m.loopStart, dur: m.loopDur })).catch(() => null));
+      // (each file with its own loop window)
+      const own = LOOPS[rel], pack = () => (m.m4a ? get('m4a').catch(() => get('wav')) : get('wav')).then((buffer) => ({ buffer, start: m.loopStart, dur: m.loopDur }));
+      buffers.set(rel, (own ? get('m4a', `${CODE}${rel}.m4a?v=${own.h}`).then((buffer) => ({ buffer, start: own.loopStart, dur: own.loopDur })).catch(pack) : pack()).catch(() => null));
     }
     return buffers.get(rel);
   });

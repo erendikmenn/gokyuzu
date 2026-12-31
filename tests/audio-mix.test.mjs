@@ -26,10 +26,14 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   f.warnings = { stall: true };
   for (let i = 0; i < 20; i++) tick(a, f);
   assert.ok(a.debug().alerts.loops.length, 'the shaker runs');
-  assert.ok(cabin() < 0.7 * quiet, `${cabin()} of ${quiet}`);
+  assert.ok(cabin() < 0.7 * quiet && cabin() > 0.55 * quiet, `${cabin()} of ${quiet}`);
   f.warnings = {};
   for (let i = 0; i < 80; i++) tick(a, f);
   assert.ok(Math.abs(cabin() / quiet - 1) < 0.03);
+  a.play('v_minimums'); await wait(5);
+  for (let i = 0; i < 12; i++) tick(a, f);
+  assert.ok(cabin() < 0.7 * quiet, 'and for a word');
+  for (let i = 0; i < 80; i++) tick(a, f);
   for (let i = 0; i < 60; i++) tick(a, f, 'exterior');
   const out = cabin(); f.warnings = { stall: true };
   for (let i = 0; i < 20; i++) tick(a, f, 'exterior');
@@ -58,11 +62,34 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   const playing = () => sources.filter((x) => x.loop && x.started !== undefined && x.buffer?.file?.includes(key));
   sources.length = net.asked.length = 0; net.gone = new RegExp(`${file}|loops/${cabin}`);
   globalThis.Audio = class { canPlayType() { return 'probably'; } };
-  await listen('f16'); await wait(200);
-  assert.equal(net.asked.filter((u) => u.includes(file)).length, 1, 'asked for once');
+  const a = await listen('f16'); await wait(200);
   assert.ok(playing().length === 2 && playing()[0].buffer.file.includes(`assets/audio/${key}.wav`), JSON.stringify(net.asked.filter((u) => u.includes(key))));
   assert.ok(!net.asked.some((u) => u.includes(`assets/audio/${cabin}`)), 'the pack is not asked for what it does not have');
+  await a.loadAircraft('uh60'); await a.loadAircraft('f16'); await wait(200);
+  assert.equal(net.asked.filter((u) => u.includes(file)).length, 1, 'asked for once, also after a change of aircraft');
   assert.ok(LOOPS[key] && LOOPS[cabin]); net.gone = null; globalThis.fetch = real;
+}
+{ // ---- … and a word of the code that is gone: the pack's
+  const key = 'b737/v_pullup', real = globalThis.fetch;
+  globalThis.fetch = async (url) => (/audio\/manifest\.json/.test(url) ? { ok: true, json: async () => ({ [key]: { m4a: true } }) } : real(url));
+  net.asked.length = 0; net.gone = /src\/audio\/voices\/b737\/v_pullup/;
+  await listen('b737'); await wait(200);
+  assert.deepEqual(net.asked.filter((u) => u.includes(key)).map((u) => u.replace(/^.*\/(src|assets)\//, '$1/').replace(/\?.*/, '')), [`src/audio/voices/${key}.mp3`, `assets/audio/${key}.m4a`]);
+  net.gone = null; globalThis.fetch = real;
+}
+{ // ---- every loop of the code plays the window between its guards, and what is silent sleeps
+  sources.length = 0; const a = await listen('f22'), f = flight(await spec('f22')); await wait(200);
+  const own = sources.filter((x) => x.loop && x.buffer?.file?.includes('/src/audio/loops/'));
+  assert.ok(own.length > 20);
+  for (const x of own) { const l = LOOPS[x.buffer.file.replace(/^.*\/loops\/|\.m4a.*$/g, '')]; assert.ok(x.loopStart === l.loopStart && Math.abs(x.loopEnd - l.loopStart - l.loopDur) < 1e-6, x.buffer.file); }
+  for (let i = 0; i < 60; i++) tick(a, f, 'exterior');
+  for (const l of a.debug().layers.filter((l) => /^ab/.test(l.id))) assert.ok(l.asleep, l.id);
+}
+{ // ---- a jet that comes closer is louder ahead of it, by 6 dB at most
+  const camera = new PerspectiveCamera(), world = { getGroundHeight: () => -200, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } }, s = await spec('f16');
+  const ahead = async (mach) => { const a = await listen('f16'), f = flight(s, { throttle: 0.9, mach, velocity: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 0, z: 400 }, engines: [{ n1: 1 }] }); for (let i = 0; i < 20; i++) { ctx.currentTime += 0.05; a.update(0.05, f, { view: 'exterior', camera, world }); } return layer(a, 'roar_hi').ext; };
+  const still = await ahead(0), fast = await ahead(0.9);
+  assert.ok(fast / still > 1.9 && fast / still < 2.05, `${(fast / still).toFixed(2)} times`);
 }
 { // ---- the gusts of a jet at full power: heard, but no wah-wah
   const camera = new PerspectiveCamera(), world = { getGroundHeight: () => -200, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } };

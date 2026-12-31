@@ -22,7 +22,7 @@ assert.ok(siteFile('manifest.en.json') && siteFile('src/maps/world/regions/italy
 assert.equal(rule('assets/ist/airports/shared/tex/a.ktx2').type, 'image/ktx2'); assert.equal(rule('assets/sf/city/o/a.bin.gz').type, 'application/octet-stream');
 assert.equal(rule('sources.html').cache, 'no-cache');
 for (const k of Object.keys(VOICES)) assert.equal(rule(`src/audio/voices/${k}.mp3`).type, 'audio/mpeg');
-for (const k of Object.keys(LOOPS)) assert.equal(rule(`src/audio/loops/${k}.m4a`).type, 'audio/mp4');
+for (const k of Object.keys(LOOPS)) assert.ok(rule(`src/audio/loops/${k}.m4a`).type === 'audio/mp4' && siteFile(`src/audio/loops/${k}.m4a`), k);      // (siteFile: the build takes it along)
 for (const k of ['src/audio/voices/f16/v_pullup.mp3', 'src/audio/loops/f16/ab.m4a']) assert.match(rule(k).cache, /max-age=86400/);
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-add-test-')), P = (...a) => path.join(T, ...a);
