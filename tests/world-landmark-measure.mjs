@@ -83,6 +83,12 @@ export function measure(id,detail=true,raised=true) {
     ray.set(new Vector3(...origin),new Vector3(...direction).normalize());
     return ray.intersectObject(mesh,false)[0]?.face.normal.dot(ray.ray.direction);
   }
+  // Colour of the first face a ray meets, linear.
+  function colour(origin,direction) {
+    ray.set(new Vector3(...origin),new Vector3(...direction).normalize());
+    const first=ray.intersectObject(mesh,false)[0]?.face.a,c=g.attributes.color;
+    return first===undefined?undefined:[c.getX(first),c.getY(first),c.getZ(first)];
+  }
   const roof=(x,z)=>hit([x,max.y+10,z],[0,-1,0])?.y;
   const count=predicate=>points.filter(predicate).length;
   function empty() {
@@ -92,7 +98,7 @@ export function measure(id,detail=true,raised=true) {
     return n;
   }
   function dispose(){ g.dispose(); mesh.material.dispose(); }
-  return {site,min,max,points,hit,face,roof,count,empty,dispose};
+  return {site,min,max,points,hit,face,colour,roof,count,empty,dispose};
 }
 
 // sinkM below zero lifts the whole model by just that much.

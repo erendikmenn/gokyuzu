@@ -101,7 +101,7 @@ export function kremlinWall(m) {
 // The square of the cathedrals lies in the middle, the bell tower at +X.
 export function kremlinCathedrals(m) {
   const {box,detail}=m, gold=gilt(m), white=0xe6e1d4, trim=0xf0ebdf, roof=0x5f7a6c, silver=0xb9bfc2;
-  wash(m,[dark,roof],.72,0xffe6be,.0014);
+  wash(m,[dark,roof,0x7a8a80],.72,0xffe6be,.0014);
   const drum=(x,z,r,y0,y1,h,col,k=1.18,c=2.4)=>{
     if(!detail&&r<2){m.box(x,y0,z,r*1.5,y1-y0,r*1.5,white);onion(m,x,z,y1,r*k,h,[col],{n:4});return;}
     lathe(m,x,z,[[y0,r],[y1,r,white],[y1+.4,r*1.12,trim],[y1+.9,r*1.05,trim]],detail?r>2?12:6:5,detail);

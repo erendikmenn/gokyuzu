@@ -232,7 +232,7 @@ export function karlskirche(m) {
     box(x,8,z,5.4,1.4,5.2,ivory);
     lathe(m,x,z,[[9.4,2.5],[10.2,2.2,white],[37.4,2,ivory],[38.2,2.7,white],[39.4,2.9,white]],detail?16:8);
     if(detail)for(let i=0;i<84;i++) {
-      const at=(k,o)=>{const a=k*tau/12;return [x+(2.2-.006*k+.1)*Math.sin(a),11.4+k*.29+o,z+(2.2-.006*k+.1)*Math.cos(a)];};
+      const at=(k,o)=>{const a=k*tau/12;return [x+(2.36-.0021*k)*Math.sin(a),11.4+k*.29+o,z+(2.36-.0021*k)*Math.cos(a)];};
       face(i%3?0xd6ccb4:0xc3b89e,at(i,0),at(i+1,0),at(i+1,1.7),at(i,1.7));
     }
     box(x,39.4,z,4,1.4,4,white);

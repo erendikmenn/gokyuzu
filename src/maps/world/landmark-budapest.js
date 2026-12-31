@@ -208,12 +208,13 @@ export function chainBridge(m) {
     box(0,32.6,z,20.4,2.6,9.4,stone);
     box(0,35.2,z,21.6,1,10.6,edge);
     if(detail)for(const f of sides)for(let i=-8;i<=8;i++)box(i*1.25,30.4,z+f*4.7,.5,1,.7,edge);
-    // Abutment with its two pairs of lions.
+    // Abutment. Its two lions lie at the end of the bridge.
     const e=s*187.5,o=chainRoad(e);
     box(0,-9,s*181,16.6,9+o-.6,13,stone);
     for(const k of sides)for(const q of [177,186.4]) {
       const x=k*7.6,w=s*q;
       box(x,-4,w,2.4,4+o+2,4.6,edge);
+      if(q<180)continue;
       if(detail) {
         box(x,o+2,w+s*.2,1.2,1.3,3.6,stone);
         box(x,o+2.6,w+s*1.7,1.5,1.9,1.4,stone,1,1);
@@ -330,9 +331,9 @@ export function matthiasChurch(m) {
   // Nave and aisles under one patterned roof, choir at +Z.
   box(0,-6,5,27,23,49,stone);
   box(0,-6,34,15,27,10,stone);
-  const main=ridged(m,0,4,52,27.6,16.6,14.4,'z',roof,{end:stone});
+  const main=ridged(m,0,5.2,49.6,27.6,16.6,14.4,'z',roof,{end:stone});
   const bands=[[.06,.07,red],[.24,.06,green],[.4,.07,brown],[.56,.06,red],[.72,.07,green]];
-  zigzag(m,main,-24,25,detail?20:6,detail?bands:[[.1,.12,red],[.42,.12,green],[.74,.1,brown]],.06);
+  zigzag(m,main,-24,24,detail?20:6,detail?bands:[[.1,.12,red],[.42,.12,green],[.74,.1,brown]],.06);
   lathe(m,0,34,[[-6,7.6],[21,7.6,stone],[21.6,8.2,edge],[31,.5,roof],[31.6,.3,gold]],8);
   for(const s of sides) {
     const p=wall(s*13.5,0,s,0);
@@ -351,6 +352,7 @@ export function matthiasChurch(m) {
   const f=wall(0,-21.15,0,-1);
   box(0,-6,-20.4,14,25,1.4,stone);
   face(stone,f(-7,19,.15),f(7,19,.15),f(0,31.6,.15));
+  ridged(m,0,-20.3,1.8,14,19,12.4,'z',roof);
   if(detail){rose(m,f,14.6,3.2,edge,18);lancet(m,f,0,.1,3.6,7.6,dark,edge,.6,3);for(const s of sides)beam(f(s*7,19,.3),f(0,31.6,.3),.35,edge);}
   else {panel(m,f,0,11.4,5.4,6,.3,dark);panel(m,f,0,.1,3.6,7,.3,dark);}
   box(9.6,-6,-15.2,9.4,28,9.6,stone);
