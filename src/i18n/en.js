@@ -1631,7 +1631,7 @@ export const texts = {
   '"Askıda tut"a bas ($0): mürettebat seni üstüne getirir': 'Press "Hover hold" ($0): the crew will bring you over it',
   '"Askıda tut" açık: mürettebat ince ayar yapıyor': '"HOVER" is on: the crew is fine-tuning',
   '"Askıda tut" açık ($0): mürettebat ince ayar yapıyor': '"Hover hold" is on ($0): the crew is fine-tuning',
-  '"Askıda tut" kapalı: uçuş sende': '"Hover hold" is off: you have control',
+  '"Askıda tut" kapalı: uçuş sende': 'Hover hold is off: you have control',
   'Hat boyunca geç: SU BIRAK\'a bas': 'Fly along the line: press DROP WATER',
   'Hat boyunca geç: suyu $0 bırakır': 'Fly along the line: $0 drops the water',
   'Işıklı halkalardan geç: ateş hattı boyunca': 'Fly through the lit rings, along the fire line',
