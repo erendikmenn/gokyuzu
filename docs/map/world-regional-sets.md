@@ -44,6 +44,23 @@ sürdürür. İlk set İtalya'nındır (Roma).
    Arşiv kaynaktaki yükseklikleri tutar ve 7 m'nin altını hiç almaz. Ölçülmemiş binalar bu yüzden uzakta görünmez,
    eskiden olduğu gibi yaklaşınca (yoğun merkezde çoğu 1–2 km içinde) çizilir.
 
+## Hız (31 Aralık 2026)
+
+Windows, 1080p, orta kalite, oyunun kullandığı ters derinlikle. Roma'da aynı kamera, bir karenin ortanca süresi (ms,
+kartın bitirmesi dahil), ikişer ölçüm:
+
+| Radeon tümleşik kart | merkez | sokak | Kolezyum | Pantheon | San Pietro | banliyö |
+|---|---|---|---|---|---|---|
+| önce | 15,8 · 15,9 | 10,0 · 10,1 | 15,0 · 15,1 | 10,9 · 10,9 | 14,8 · 14,9 | 12,0 · 12,0 |
+| sonra | 15,3 · 15,4 | 10,5 · 10,5 | 14,2 · 14,2 | 10,9 · 11,0 | 14,3 · 14,2 | 11,9 · 11,9 |
+
+- Sokaktaki 0,5 ms setten değil, 5 m'lik ölçülmemiş binaların gerçek yüksekliğe çıkmasından gelir. Aynı açıdan
+  Paris 11,2, Barselona 11,0, Viyana 9,0, New York 13,3 ms.
+- Logaritmik derinlikle ölçüm yanıltır: kart arkada kalan duvarları da boyar, sokak 27'den 32 ms'ye çıkmış görünür. Oyun
+  Direct3D 11 kartlarında ters derinlik kullanır (`preferReversedDepth`), ölçüm sayfası da onu kullanmalıdır.
+- Alçak uçuşta 33 ms'yi aşan kare yok. Roma üzerinde yedi dakikalık turda kare süreleri aynı, bellek artmıyor.
+- İlk anıtın çizim programı 30 km kala bağlanır. Önceden anıtın ilk göründüğü kare 45–59 ms sürüyordu.
+
 ## Hazır model araştırması (31 Aralık 2026)
 
 Kolezyum, San Pietro ve Pantheon için Sketchfab'ın indirilebilir modelleri tarandı. Bir anıtın bütçesi yakında 12.000
