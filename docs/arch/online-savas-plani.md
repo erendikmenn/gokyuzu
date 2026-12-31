@@ -184,7 +184,7 @@ Kalan açıklar: sınırlar içinde uçan ama nişanı bilgisayara aldıran biri
 | [Gepard uçaksavar, S1Priv](https://sketchfab.com/3d-models/43d276c929184ad6822d9b868e1dbd26) | CC BY | 20.660 | Kutulu, piksel tarzı. Oyunun görünümüne uymaz. |
 | [MiG-29A, mgg8](https://sketchfab.com/3d-models/e0d827805fcc4502985a22ef0fcc05c9) | CC0 | 117.927 | Yapay zekâ yardımıyla yapılmış, ayrıntıları yaklaşık. Çok ağır. |
 
-**Elenenler:** War Thunder adını veya görsellerini kaynak gösterenler, “benim modelim değil” yazanlar, kendi yaptığını söylemeyen NETRUNNER\_pl füze seti ve nereden geldiğini hiç yazmayan Su-27 ile MiG-29 yüklemeleri.
+**Elenenler:** War Thunder adını veya görsellerini kaynak gösterenler, “benim modelim değil” yazanlar, kendi yaptığını söylemeyen bir füze seti ve nereden geldiğini hiç yazmayan Su-27 ile MiG-29 yüklemeleri.
 
 Her yer aracı için hedef: yakında en çok 8.000, uzakta 800 üçgen.
 

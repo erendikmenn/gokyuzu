@@ -1572,7 +1572,7 @@ function updateFlares(rig, fv, dt) {
       if (fv.velocity) flareVel.copy(fv.velocity); else flareVel.set(0, 0, 0);
       flareFx.salvo(rig.object, flareVel, F.points);
       audio.play('flare');
-      if (audio.flares) audio.flares({ left: L.count, limited: L.mode === 'limited' });   // F-16 VMS: COUNTER / CHAFF FLARE
+      if (audio.flares) audio.flares({ left: L.count, limited: L.mode === 'limited' });   // the fighters' CHAFF FLARE, LOW, OUT
     }
     if (L.empty) { hud.showMessage($t`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read; in a mission also for its first words
