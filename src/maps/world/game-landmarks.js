@@ -23,6 +23,10 @@ import { stPauls } from './landmark-st-pauls.js';
 import { colosseum } from './landmark-colosseum.js';
 import { stPeters, stPetersSquare } from './landmark-st-peters.js';
 import { pantheon } from './landmark-pantheon.js';
+import { berlinerDom, brandenburg, reichstag, televisionTower, victoryColumn } from './landmark-berlin.js';
+import { amsterdamCentraal, rijksmuseum, royalPalace, westerkerk } from './landmark-amsterdam.js';
+import { atomium, brusselsTownHall, cinquantenaire, justicePalace, koekelberg } from './landmark-brussels.js';
+import { charlesBridge, oldTownHall, stVitus, tynChurch, zizkovTower } from './landmark-prague.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -774,6 +778,10 @@ const build = {
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
   colosseum, pantheon, 'st-peters': stPeters, 'st-peters-square': stPetersSquare,
+  brandenburg, reichstag, 'berlin-tv-tower': televisionTower, 'berliner-dom': berlinerDom, 'victory-column': victoryColumn,
+  rijksmuseum, 'dam-palace': royalPalace, westerkerk, 'amsterdam-centraal': amsterdamCentraal,
+  atomium, 'brussels-town-hall': brusselsTownHall, cinquantenaire, koekelberg, 'justice-palace': justicePalace,
+  'st-vitus': stVitus, 'charles-bridge': charlesBridge, 'tyn-church': tynChurch, 'prague-town-hall': oldTownHall, 'zizkov-tower': zizkovTower,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
