@@ -3,6 +3,7 @@
 // (deploy.sh staging is not for this site: it deletes what the local disk does not hold, and its build has no world map.)
 //   node tools/deploy/staging_add.mjs snapshot <snap>                        what staging serves now → <snap> (reads only)
 //   node tools/build/private-world.mjs --base <snap>/index.html              the build (may run on another machine)
+//     (needs a clean checkout, npm ci, the WASM core as in deploy.sh, and assets/ist and assets/tr on disk or linked)
 //   node tools/deploy/staging_add.mjs add <snap> <build> [--extra <dir>]     dry run: aws --dryrun, nothing is changed
 //   node tools/deploy/staging_add.mjs add <snap> <build> [--extra <dir>] --publish
 //   node tools/deploy/staging_add.mjs rollback <snap> [--publish]            puts the replaced files back, the pages last
