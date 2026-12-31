@@ -14,7 +14,7 @@ checkLandmarks({
 });
 
 // Main roofs, the same in both levels of detail.
-checkRoofs('hungarian-parliament',[[-123.7,-25.8,31.9],[103.1,-6.5,34],[-41.2,-6.5,26.2],[0,62,31.3],[-30,55,27.7]]);
+checkRoofs('hungarian-parliament',[[-123.7,-25.8,31.9],[103.1,-6.5,34],[-41.2,-6.5,26.2],[63,16,32],[-63,16,32],[0,62,31.3],[-30,55,27.7]]);
 checkRoofs('buda-castle',[[24.6,18.5,28.2],[-147.7,0,33.6],[49.2,-27.7,26]]);
 checkRoofs('st-stephens-basilica',[[4.6,28.3,36.5],[-27.7,-14.2,33.2],[23.1,-28.3,64.2],[0,51.2,20.4]]);
 checkRoofs('matthias-church',[[-9.7,-6.5,21],[3.2,-19.4,27.8],[0,6.5,31]]);

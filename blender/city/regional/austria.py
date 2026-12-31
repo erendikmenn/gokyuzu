@@ -10,7 +10,7 @@ import random
 import photo
 from italy import glass, louvres, pick, shutters, surround, window
 from central import clay, course, sheet
-from north import awning, blooms, civic, flats, front, hood, shopfront
+from north import awning, blooms, civic, flats, front, shopfront
 
 
 def zinshaus():

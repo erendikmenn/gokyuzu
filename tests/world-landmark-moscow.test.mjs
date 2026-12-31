@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict';
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
-import { measure } from './world-landmark-measure.mjs';
+import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
   'saint-basil':[65,.1],
@@ -17,8 +16,9 @@ checkRoofs('saint-basil',[[-4.3,12,13.2],[4.3,-4,35.9]]);
 // Its eight domes at the points of the compass, the four large ones higher.
 for(const detail of [false,true]) {
   const m=measure('saint-basil',detail);
-  for(const [x,z] of [[0,-13.6],[0,14.2],[14.4,0],[-15,.8]])assert.ok(m.roof(x,z)>37&&m.roof(x,z)<51,'large dome at '+x+','+z);
-  for(const [x,z] of [[-8.6,-7.3],[8.4,-7.6],[8.8,7.2],[-8.2,7.7]])assert.ok(m.roof(x,z)>28&&m.roof(x,z)<38,'small dome at '+x+','+z);
+  // Beside the axis. In the middle only the cross and the drum are hit.
+  for(const [x,z] of [[0,-13.6],[0,14.2],[14.4,0],[-15,.8]])close(m.roof(x+2,z),43.2,1.8,'large dome at '+x+','+z);
+  for(const [x,z] of [[-8.6,-7.3],[8.4,-7.6],[8.8,7.2],[-8.2,7.7]])close(m.roof(x+1.4,z),32.7,1.3,'small dome at '+x+','+z);
   m.dispose();
 }
 checkRoofs('kremlin-wall',[[-209.2,.8,12.1],[0,-28.8,6.4],[-264,1.6,60.2]]);

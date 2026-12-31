@@ -6,8 +6,7 @@ window boards, stone for public buildings, a street floor and a roof of painted 
 """
 from facade_kit import Cell, box, m_brick, m_corrugated, m_plain, m_siding, m_stone, prism
 import photo
-from italy import arch
-from central import blinds, course, sheet
+from central import blinds, sheet
 from north import civic, flats, front, seams, shopfront
 
 
