@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cutParts } from '../aircraft/cut-parts.js';
+import { openShade } from '../aircraft/open-shade.js';
 import { piecesOf, BAKED } from './mounts.js';
 
 export { flightLoad, overweight, readLoad, writeLoad } from './carry.js';
@@ -17,13 +18,18 @@ export { flightLoad, overweight, readLoad, writeLoad } from './carry.js';
 export const STORES_URL = new URL('./models/stores.glb', import.meta.url).href;
 const FAR = 90;      // m from the eye: the coarse copy (a missile is 2 px thick there at 1080p)
 
+const D = Math.PI / 180, turn = new THREE.Matrix4();
+/** Where a piece of piecesOf stands: rolled about its own axis, then its nose up or down. */
+export const placeOf = ({ x, y, z, roll, pitch }) => new THREE.Matrix4().makeTranslation(x, y, z).multiply(turn.makeRotationX(pitch * D)).multiply(turn.makeRotationZ(roll * D));
+
 /** All pieces in one geometry; coarse: each model's _lod where it has one. A model the file does not have is left out. */
 export function mergePieces(pieces, scene, coarse = false) {
-  const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), parts = [];
-  for (const { model, x, y, z, roll } of pieces) {
+  const parts = [];
+  for (const piece of pieces) {
+    const { model } = piece;
     const mesh = (coarse && scene.getObjectByName(model + '_lod')) || scene.getObjectByName(model);
     if (!mesh) { console.warn(`[stores] no model ${model}`); continue; }
-    parts.push(mesh.geometry.clone().applyMatrix4(at.makeTranslation(x, y, z).multiply(turn.makeRotationZ(roll * Math.PI / 180))));
+    parts.push(mesh.geometry.clone().applyMatrix4(placeOf(piece)));
   }
   if (!parts.length) return null;
   const g = mergeGeometries(parts);
@@ -34,16 +40,18 @@ export function mergePieces(pieces, scene, coarse = false) {
 
 /** The stores of the aircraft's own model: those of the load stay, the others go; no load: all as built. */
 export function clearBaked(rig, aircraftId, load) {
-  const cuts = new Map();
-  for (const { station, store, unless, nodes, cut } of BAKED[aircraftId] ?? []) {
+  const cuts = new Map(), shades = [];
+  for (const { station, store, unless, nodes, cut, shade } of BAKED[aircraftId] ?? []) {
     const gone = !!load && (unless ? load[station] === unless : load[station] !== store);
     for (const n of nodes) { if (!cuts.has(n)) cuts.set(n, []); if (gone) cuts.get(n).push(cut); }
+    if (gone && shade) shades.push(shade);
   }
   if (!cuts.size) return;
   // (a mesh of several materials is a group: its parts carry the materials; in flight the stand-in's meshes are unnamed copies)
   const found = [];
   rig.object.traverse((o) => { const list = cuts.get([o.name, ...o.userData.lodOf ?? []].find((n) => cuts.has(n))); if (list) found.push([o, list]); });
   for (const [node, list] of found) node.traverse((o) => { if (o.isMesh && !o.userData.shadowProxy) cutParts(o, list); });
+  openShade(rig.object, /^skin$/, shades);
 }
 
 let last = { key: '', scene: null, near: null, far: null };

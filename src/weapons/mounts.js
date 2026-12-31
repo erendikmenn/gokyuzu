@@ -6,7 +6,7 @@
 //   checkLoad('f16', load)               → what is wrong with it, [] when it fits: [{ station, store, problem }]
 //   loadMass, loadFuel, loadDrag         → kg without the fuel, kg of fuel in full drop tanks, m² of drag area (CD × area)
 //   loadList('f16', load)                → [{ station, x, name, count, bay }] for the cockpit's page of stores
-//   piecesOf('f16', load)                → every model to draw: [{ model, x, y, z, roll, station, carrier? }]
+//   piecesOf('f16', load)                → every model to draw: [{ model, x, y, z, roll, pitch, station, carrier? }]
 //
 // How many of a store a station holds, and on what, follows from the two together (countOf): an Mk 82 on the F-16's station 3 is
 // two of them on a triple rack, a GBU-12 there is one on the pylon. Metres in the aircraft's own frame (x right, y up, nose −z).
@@ -24,7 +24,7 @@ const D = Math.PI / 180;
 const AIR = ['aim9x', 'aim9m', 'aim120c', 'bozdogan', 'gokdogan'];
 const LIGHT = ['mk82', 'gbu12', 'lgk82', 'hgk82', 'kgk82', 'teber82'], HEAVY = ['mk84', 'hgk84', 'som', 'somj'];
 /** The carriers' own sizes (blender/weapons/stores.py): from the wing to the pylon's foot, the rack's ejectors, the rails. */
-const PYLON = 0.42, ADAPTER = 0.20, RAIL = 0.154, TER = { foot: 0.095, arm: 0.175 }, TANK_R = 0.33;
+const PYLON = 0.42, ADAPTER = 0.20, RAIL = 0.154, TER = { foot: 0.095, arm: 0.175 }, TANK_R = 0.31;      // (the tank: 2 cm into the pylon, whose foot is longer than the tank's straight part)
 const SINK = 0.005;      // m a hook goes into what holds it: they touch, no gap is to be seen between them
 
 /** Both wings from the right one: the left station gets the mirrored x and its own number. */
@@ -32,20 +32,27 @@ const pair = (left, right, at) => [{ ...at, id: left, label: left, x: -at.x, sid
 
 // F-16C. x: 4.678 / 3.988 / 3.048 / 1.803 m, NASA drawings (blender/weapons/ref.json, `stations`); stations 1 and 9 are the
 // wingtip rail of this model. z: estimates, so that the top of a pylon or adapter starts behind the hinge of the leading-edge flap, which
-// droops 25° past it (National Archives photo 6643918, F-16C 92-3902: the pylon's front edge leans back to there).
+// droops 25° past it (National Archives photo 6643918, F-16C 92-3902: the pylon's front edge leans back to there). The tanks' noses
+// and the missiles of 2 and 8 (`rail`: ahead of their adapter): Wikimedia Commons, F-16 5167369839, 25854671626 and 5095776957, ±0.2 m.
+// NOSE: everything under the wing hangs 3° nose down there (±1). The wingtip missiles do too, but this model's wingtip rail is
+// level (its axis is at y 0 from end to end), and a missile turned on it would leave it by 6 cm: they stay level.
+// Three Mk 82 on 3 and 7 beside 370 gal tanks: the same 25854671626. No station 5: Turkish F-16s are seen with a 300 gal tank
+// or an ALQ-211 pod there (f-16.net, Turkish Air Force album: 07-1019, 94-0108), and neither is among the models.
+const NOSE = -3;
 const F16 = [
   ...pair('1', '9', { x: 4.678, y: 0, z: 0.73, takes: AIR, carrier: ['rail'], tip: 0.068 }),
-  ...pair('2', '8', { x: 3.988, y: -0.025, z: 1.26, takes: AIR, carrier: ['adapter', 'launcher'] }),
-  ...pair('3', '7', { x: 3.048, y: -0.02, z: 0.62, takes: [...AIR, ...LIGHT, ...HEAVY], carrier: ['pylon', 'ter', 'adapter', 'launcher'], ter: [0, 60] }),
-  ...pair('4', '6', { x: 1.803, y: -0.03, z: 0.22, takes: ['tank370', ...LIGHT, 'mk84', 'hgk84'], carrier: ['pylon'], ahead: -0.10 }),
+  ...pair('2', '8', { x: 3.988, y: -0.025, z: 1.26, takes: AIR, carrier: ['adapter', 'launcher'], rail: -0.45, pitch: NOSE }),
+  ...pair('3', '7', { x: 3.048, y: -0.02, z: 0.62, takes: [...AIR, ...LIGHT, ...HEAVY], carrier: ['pylon', 'ter', 'adapter', 'launcher'], ter: [0, 60, -60], pitch: NOSE }),
+  ...pair('4', '6', { x: 1.803, y: -0.03, z: 0.22, takes: ['tank370', ...LIGHT, 'mk84', 'hgk84'], carrier: ['pylon'], ahead: -1.05, pitch: NOSE }),
 ];
 
 // F-4E 2020. x: the model's own pylons, 2.06 and 3.34 m; the published wind-tunnel drawing of the F-4C (AEDC-TR-71-228, fig. 3,
 // released to the public in 1976) has 2.07 and 3.37. The inner pylons, the wing tanks with their pylons and the centreline tank
 // are part of the model (BAKED): `own` names what a station wears without anything being hung. Wells: 4 and 6 in front, 3 and 7 behind
 // (cybermodeler.com, F-4E loadouts); the model's belly has no recesses, so a missile goes half into the skin (`well`), and
-// the wells' places are estimates from photographs, made to clear the open doors: 3 and 7 between the auxiliary air doors and the
-// main wheels'. Sidewinders: on rails at both sides of the inner pylons, 2A 2B and 8A 8B from left to right (Wikimedia Commons, F-4J
+// the wells' places are read from photographs (±0.2 m): 3 and 7 with their tails at the nozzles and turned with the belly, which
+// slopes down to the rear there (Wikimedia Commons, "F-4E Phantom II armed with missiles in 1985"; soyuyo.main.jp/f4/f4e-2.html, the
+// view from below). Their real x is about 1.10, but there a fin cuts this model's speedbrake: 0.90. Sidewinders: on rails at both sides of the inner pylons, 2A 2B and 8A 8B from left to right (Wikimedia Commons, F-4J
 // "Showtime 100" AIM-9 pair: rail on a short standoff, the missile outboard of it; phantomphacts.blogspot.com, "The F-4 inboard
 // pylons": the USAF pylon takes them beside a bomb or a triple rack). How far ahead: before the chaff boxes. Long stores hang farther forward on the inner pylons (`long`): the main wheels swing in behind them.
 const FLANK = { pylon: 2.06, half: 0.063, stand: 0.10 };       // (the pylon's middle and half width; the standoff between pylon and rail)
@@ -55,23 +62,23 @@ const F4 = [
   ...pair('1', '9', { x: 3.34, y: -0.47, z: 1.0, takes: ['tank370', 'mk82', 'gbu12', 'lgk82', 'hgk82', 'teber82'], carrier: ['pylon'], own: 'tank370' }),
   ...pair('2', '8', { x: 2.06, y: -0.94, z: -1.4, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: ['ter'], foot: 0, long: -0.3, ter: [0, 60, -60] }),
   ...rails('21', '82', 'A', 'B', 1), ...rails('22', '81', 'B', 'A', -1),
-  ...pair('3', '7', { x: 0.95, y: -0.575, z: 0.3, takes: ['aim7'], carrier: ['well'], well: true }),
+  ...pair('3', '7', { x: 0.90, y: -0.62, z: 1.65, takes: ['aim7'], carrier: ['well'], well: true, pitch: 2.3 }),
   ...pair('4', '6', { x: 0.49, y: -0.53, z: -3.6, takes: ['aim7'], carrier: ['well'], well: true }),
   { id: '5', label: '5', x: 0, y: -0.55, z: -0.1, side: 0, takes: ['tank600'], carrier: ['pylon'], own: 'tank600' },
 ];
 
 // KAAN. Only this is public: bays inside for missiles of the size of Gökdoğan and Bozdoğan and for SOM-J, stations under the wings
 // for HGK, KGK and SOM (TÜBİTAK's report for 2025, turdef.com 31 March 2026), eight inside and six outside (armyrecognition.com,
-// 17 February 2026). Every place here is an ESTIMATE, made to fit the model. The model has no bays that open: what is inside is
-// weighed and listed, not drawn (`bay`), and it adds no drag.
+// 17 February 2026), Teber too (the same, 13 February 2026; no size named). Every place here is an ESTIMATE, made to fit the model. The model has no bays that open: what is inside is
+// weighed and listed, not drawn (`bay`), and it adds no drag. The places in a bay are as far apart as the widest that may lie side by side.
 const inside = (id, label, x, z, takes) => ({ id, label, x, y: -0.45, z, side: Math.sign(x), takes, carrier: ['bay'], bay: true });
-const SMALL = ['gokdogan', 'bozdogan'], BIG = [...SMALL, 'somj'];
+const KIT = ['hgk82', 'kgk82', 'teber82'], SMALL = ['gokdogan', 'bozdogan'], BIG = [...SMALL, 'somj'];
 const KAAN = [
-  ...pair('1', '14', { x: 4.9, y: -0.07, z: 1.85, takes: LIGHT.slice(2), carrier: ['pylon'] }),
-  ...pair('2', '13', { x: 3.9, y: -0.09, z: 1.3, takes: [...LIGHT.slice(2), 'hgk84'], carrier: ['pylon'] }),
-  ...pair('3', '12', { x: 2.9, y: -0.11, z: 0.8, takes: [...LIGHT.slice(2), 'hgk84', 'som'], carrier: ['pylon'] }),
-  inside('4', 'B1', -0.75, -2.6, SMALL), inside('5', 'B2', -0.25, -2.6, BIG), inside('6', 'B3', 0.25, -2.6, BIG), inside('7', 'B4', 0.75, -2.6, SMALL),
-  inside('8', 'B5', -0.75, 1.6, SMALL), inside('9', 'B6', -0.25, 1.6, BIG), inside('10', 'B7', 0.25, 1.6, BIG), inside('11', 'B8', 0.75, 1.6, SMALL),
+  ...pair('1', '14', { x: 4.9, y: -0.07, z: 1.85, takes: KIT, carrier: ['pylon'] }),
+  ...pair('2', '13', { x: 3.9, y: -0.09, z: 1.3, takes: [...KIT, 'hgk84'], carrier: ['pylon'] }),
+  ...pair('3', '12', { x: 2.9, y: -0.11, z: 0.8, takes: [...KIT, 'hgk84', 'som'], carrier: ['pylon'] }),
+  inside('4', 'B1', -0.85, -2.6, SMALL), inside('5', 'B2', -0.31, -2.6, BIG), inside('6', 'B3', 0.31, -2.6, BIG), inside('7', 'B4', 0.85, -2.6, SMALL),
+  inside('8', 'B5', -0.85, 1.6, SMALL), inside('9', 'B6', -0.31, 1.6, BIG), inside('10', 'B7', 0.31, 1.6, BIG), inside('11', 'B8', 0.85, 1.6, SMALL),
 ];
 
 const inOrder = (list) => list.map((s) => ({ order: Number(s.id), ...s })).sort((a, b) => a.order - b.order);
@@ -86,12 +93,13 @@ const counted = (aircraftId, load, what) => COUNTED[aircraftId]?.[what] ?? 0;
 /** Stores that are part of an aircraft's model: hang.js takes out those the load does not have. node: the mesh by its name; the box
  *  (../aircraft/cut-parts.js) finds the part in a mesh shared with others, also in the stand-in for afar, which has tanks and airframe
  *  in one. unless: the part goes when the station carries this store, not when it is without `store`. */
+// shade: what it leaves in the skin's occlusion map (../aircraft/open-shade.js).
 const TANK = (s) => ({ box: [[s > 0 ? 2.98 : -3.72, -1.4, -2.75], [s > 0 ? 3.72 : -2.98, -0.4, 3.45]], below: -0.7 });
 export const BAKED = {
   f4: [
-    { station: '1', store: 'tank370', nodes: ['stores', 'f4_lod'], cut: TANK(-1) },
-    { station: '9', store: 'tank370', nodes: ['stores', 'f4_lod'], cut: TANK(1) },
-    { station: '5', store: 'tank600', nodes: ['centre_tank'], cut: { box: null } },
+    { station: '1', store: 'tank370', nodes: ['stores', 'f4_lod'], cut: TANK(-1), shade: { x: -3.35, half: 0.95, z: [-2.4, 2.6], y: 0 } },
+    { station: '9', store: 'tank370', nodes: ['stores', 'f4_lod'], cut: TANK(1), shade: { x: 3.35, half: 0.95, z: [-2.4, 2.6], y: 0 } },
+    { station: '5', store: 'tank600', nodes: ['centre_tank'], cut: { box: null }, shade: { x: 0, half: 0.95, z: [-3, 3.2], y: -0.5 } },
     { station: '4', unless: 'aim7', nodes: ['pod'], cut: { box: null } },
   ],
 };
@@ -105,10 +113,14 @@ const armsOf = (station, storeId) => (storeId === 'mk82' && station.ter ? statio
 /** How many of a store this station holds. */
 export const countOf = (station, storeId) => armsOf(station, storeId)?.length ?? 1;
 
-/** The models of one station with its store. Order: from the wing down. */
+/** The models of one station with its store. Order: from the wing down. The whole station turns about where it meets the skin (`pitch`). */
 function hung(s, storeId) {
+  const out = level(s, storeId), p = (s.pitch ?? 0) * D, c = Math.cos(p), n = Math.sin(p);
+  return p ? out.map((o) => ({ ...o, pitch: s.pitch, y: s.y + (o.y - s.y) * c - (o.z - s.z) * n, z: s.z + (o.y - s.y) * n + (o.z - s.z) * c })) : out;
+}
+function level(s, storeId) {
   const store = storeOf(storeId), out = [], side = s.side || 1;
-  const put = (model, y, z, extra) => out.push({ model, x: s.x, y, z, roll: 0, station: s.id, ...extra });
+  const put = (model, y, z, extra) => out.push({ model, x: s.x, y, z, roll: 0, pitch: 0, station: s.id, ...extra });
   if (s.bay || !store || s.own === storeId) return out;
   const hooked = (y, z) => put(storeId, y - store.hookY + SINK, z - store.hookZ + (HEAVY.includes(storeId) ? s.long ?? 0 : 0));
   if (s.tip != null) {                                                  // beside the wingtip rail, its hangers towards the wing
@@ -122,8 +134,9 @@ function hung(s, storeId) {
     put(storeId, s.y, s.z - store.hookZ);
   } else if (AIR.includes(storeId)) {
     put('adapter', s.y - ADAPTER, s.z, { carrier: true });
-    put('launcher', s.y - ADAPTER - RAIL, s.z, { carrier: true });
-    hooked(s.y - ADAPTER - RAIL, s.z + store.hookZ);
+    const z = s.z + (s.rail ?? 0);
+    put('launcher', s.y - ADAPTER - RAIL, z, { carrier: true });
+    hooked(s.y - ADAPTER - RAIL, z + store.hookZ);
   } else {
     let foot = s.y;
     if (s.foot === undefined) { foot -= PYLON; put('pylon', foot, s.z, { carrier: true }); }
@@ -142,7 +155,8 @@ function hung(s, storeId) {
 const entries = (aircraftId, load) => stationsOf(aircraftId).filter((s) => load?.[s.id]).map((s) => [s, load[s.id]]);
 
 /** Every model of a load and its place: hang.js draws them, tools/visual/stores-fit.mjs measures them. roll: degrees about the
- *  store's own axis as three.js turns about z (its hooks lean left for a plus). */
+ *  store's own axis as three.js turns about z (its hooks lean left for a plus);
+ *  pitch: degrees about x after that, plus: nose up. */
 export const piecesOf = (aircraftId, load) => entries(aircraftId, load).flatMap(([s, id]) => hung(s, id));
 
 /** What is wrong with a load: 'no such station', 'no such store', 'does not fit here' */

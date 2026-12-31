@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { PRESETS, stationsOf, stationOf, storeOf, piecesOf, checkLoad, loadMass, loadFuel, loadDrag, loadList, countOf } from '../src/weapons/mounts.js';
+import { openShade } from '../src/aircraft/open-shade.js';
 import { cutParts } from '../src/aircraft/cut-parts.js';
 import { clearBaked, hang } from '../src/weapons/hang.js';
 import { applyLivery } from '../src/aircraft/livery.js';
@@ -40,8 +41,8 @@ test('loads: presets fit, wrong ones are named', () => {
 
 test('weight and drag: the sum of the parts, less what the clean aircraft counts already', () => {
   const kg = (id) => storeOf(id).massKg;
-  assert.equal(countOf(stationOf('f16', '3'), 'mk82'), 2);
-  assert.equal(loadMass('f16', { 3: 'mk82', 4: 'tank370' }), 2 * kg('mk82') + kg('ter') + 2 * kg('pylon') + kg('tank370') - 170);
+  assert.equal(countOf(stationOf('f16', '3'), 'mk82'), 3);
+  assert.equal(loadMass('f16', { 3: 'mk82', 4: 'tank370' }), 3 * kg('mk82') + kg('ter') + 2 * kg('pylon') + kg('tank370') - 170);
   assert.equal(loadFuel('f16', { 4: 'tank370', 6: 'tank370' }), 2 * storeOf('tank370').fuelKg);
   for (const f of [loadMass, loadFuel, loadDrag]) for (const load of [null, {}, { 3: null }]) assert.equal(f('f16', load), 0);
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`), tank = storeOf('tank600').dragArea;
@@ -59,6 +60,32 @@ test('cutParts takes out whole parts and gives them back', () => {
   assert.equal(mesh.geometry.index.count, 3);
   cutParts(mesh, null);
   assert.equal(mesh.geometry, g);
+});
+
+test('what lies side by side in a bay has room', () => {
+  const all = stationsOf('kaan').filter((s) => s.bay);
+  for (const a of all) for (const b of all) if (a.x < b.x && a.z === b.z) for (const p of a.takes) for (const q of b.takes) assert.ok(b.x - a.x > (storeOf(p).width + storeOf(q).width) / 2, `${p} in ${a.label} against ${q} in ${b.label}`);
+});
+
+test('a station turns as a whole: nose down on the F-16, but not on the level wingtip rail', () => {
+  const [rack, first] = piecesOf('f16', { 7: 'mk82' }).slice(1), pylon = piecesOf('f16', { 7: 'mk82' })[0], s = stationOf('f16', '7');
+  assert.ok([rack, first, pylon].every((p) => p.pitch === s.pitch) && s.pitch < 0);
+  assert.ok(Math.abs(Math.hypot(pylon.y - s.y, pylon.z - s.z) - 0.42) < 1e-9 && pylon.z > s.z, 'the pylon keeps its length, its foot goes aft');
+  assert.equal(piecesOf('f16', { 9: 'aim9x' })[0].pitch, 0);
+});
+
+test('the shade of a tank goes and comes back with it', () => {
+  const m = new THREE.MeshStandardMaterial({ name: 'skin', aoMap: new THREE.Texture() }), root = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), m)), key = m.customProgramCacheKey();
+  openShade(root, /^skin$/, [{ x: 0, half: 1, z: [-1, 1], y: 0 }]);
+  const sh = { uniforms: {}, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  m.onBeforeCompile(sh);
+  assert.ok(sh.uniforms.uOpenView && sh.fragmentShader.includes('openP.x') && m.customProgramCacheKey() !== key);
+  openShade(root, /^skin$/, []);
+  assert.equal(m.onBeforeCompile, THREE.Material.prototype.onBeforeCompile);
+  assert.equal(m.customProgramCacheKey(), key);
+  const night = m.onBeforeCompile = () => {};
+  openShade(root, /^skin$/, [{ x: 0, half: 1, z: [-1, 1], y: 0 }]);
+  assert.equal(m.onBeforeCompile, night, "another's patch stays");
 });
 
 const measured = new Map(), rowsOf = (id) => {

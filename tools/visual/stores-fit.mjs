@@ -13,11 +13,11 @@ import * as THREE from 'three';
 import { REPO, readRig, readScene, pose, shapeOf } from './rig-meshes.mjs';
 import { gap, treeOf } from './gap.mjs';
 import { stationsOf, piecesOf, storeOf } from '../../src/weapons/mounts.js';
-import { clearBaked } from '../../src/weapons/hang.js';
+import { clearBaked, placeOf } from '../../src/weapons/hang.js';
 import { applyLivery } from '../../src/aircraft/livery.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const LIMIT = 0.4, M = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3();
+const LIMIT = 0.4, V = new THREE.Vector3();
 
 /** In place of a model that is not there: body, a crossed pair of plates from the first fins to the tail, the hanger on top. */
 function standIn({ id, diameter: d, width: w, height: h, length: l, noseZ, hookY, hookZ }) {
@@ -45,7 +45,7 @@ export async function storeModels() {
 }
 /** The pieces of a load with their triangles, in the aircraft's frame. */
 export const solids = (models, aircraftId, load) => piecesOf(aircraftId, load).map((p) => {
-  const tris = triangles(models(p.model), M.makeTranslation(p.x, p.y, p.z).multiply(T.makeRotationZ(p.roll * Math.PI / 180)));
+  const tris = triangles(models(p.model), placeOf(p));
   return { ...p, tris, tree: treeOf(tris) };
 });
 
