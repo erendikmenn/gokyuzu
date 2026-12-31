@@ -1,0 +1,8 @@
+[
+ {"id": "mekke", "from": "OEJN", "start": [21.6796, 39.1565], "lat": 21.4225, "lon": 39.8262, "hdg": 90},
+ {"id": "medine", "from": "OEMA", "start": [24.5534, 39.7051], "lat": 24.4683, "lon": 39.6111, "hdg": 90},
+ {"id": "dubai", "from": "OMDB", "start": [25.2528, 55.3644], "lat": 25.2050, "lon": 55.2720, "hdg": 215},
+ {"id": "marina", "from": "OMDB", "start": [25.2528, 55.3644], "lat": 25.0790, "lon": 55.1370, "hdg": 215},
+ {"id": "doha", "from": "OTHH", "start": [25.2731, 51.6081], "lat": 25.3190, "lon": 51.5290, "hdg": 330},
+ {"id": "riyad", "from": "OERK", "start": [24.9576, 46.6988], "lat": 24.6990, "lon": 46.6800, "hdg": 155}
+]
