@@ -1,5 +1,7 @@
 // Tiled roofs of East Asian halls, with eaves that rise to the corners.
-import { glow, sides, wall } from './landmark-architecture.js';
+import { glow, panel, prism, sides, wall } from './landmark-architecture.js';
+import { lathe } from './landmark-classical.js';
+import { edges } from './landmark-tower-kit.js';
 
 /** A tiled roof with rising corners. w and d at the eaves, tw and td at the
  * top. With a knee below 1 the ends stop there and carry on as gables.
@@ -18,9 +20,12 @@ export function tiled(m,x,z,y,w,d,tw,td,h,{lift=1,knee=1,ribs=0,soffit=.3,sag=.5
       return p(u*(end?b:a),y+rise(t)+lift*(1-t)**2*Math.abs(u)**5+off,end?a:b);
     };
     const last=end?levels.filter(t=>t<=knee):levels;
+    // The end of a hipped roof runs out to a point at the ridge.
+    const point=end&&knee===1&&!td;
+    const strip=(col,u,v,j,off=0)=>face(col,at(u,last[j-1],off),at(v,last[j-1],off),at(v,last[j],off),...(point&&j===last.length-1?[]:[at(u,last[j],off)]));
     for(let i=0;i<cuts;i++) {
       const u=2*i/cuts-1,v=2*(i+1)/cuts-1;
-      for(let j=1;j<last.length;j++)face(tile,at(u,last[j-1]),at(v,last[j-1]),at(v,last[j]),at(u,last[j]));
+      for(let j=1;j<last.length;j++)strip(tile,u,v,j);
       face(m.night?glow(glowing):under,at(v,0,-.5),at(u,0,-.5),at(u,soffit,-.9),at(v,soffit,-.9));
       face(m.night?glow(lamp):trim,at(u,0,-.5),at(v,0,-.5),at(v,0),at(u,0));
     }
@@ -35,11 +40,77 @@ export function tiled(m,x,z,y,w,d,tw,td,h,{lift=1,knee=1,ribs=0,soffit=.3,sag=.5
     }
     if(detail)for(let i=1;i<ribs;i++) {
       const u=2*i/ribs-1,e=.16/(end?d:w);
-      for(let j=1;j<last.length;j++)face(seam,at(u-e,last[j-1],.07),at(u+e,last[j-1],.07),at(u+e,last[j],.07),at(u-e,last[j],.07));
+      for(let j=1;j<last.length;j++)strip(seam,u-e,u+e,j,.07);
     }
   }
   if(crest) {
     m.box(x,y+h-.3,z,tw+.8,1.1,1.1,seam);
     for(const s of sides)m.box(x+s*(tw/2+.1),y+h+.5,z,.9,1.7,1.2,ridge,.3,.5);
+  }
+}
+
+/** One storey of a timber hall: round posts in front of a wall, doors between
+ * them and painted beams above.
+ * nx, nz   bays along x and z; deep is the depth of the gallery
+ * wall, post, doors, frieze    colours; lamp lights the doors after dark */
+export function storey(m,x,z,w,d,y,h,nx,nz,{wall:back,post,doors,frieze,lamp=0xf0b060,deep=0}) {
+  const {detail,night}=m, r=Math.min(.55,h*.07);
+  m.box(x,y,z,w-2*deep,h,d-2*deep,back);
+  for(const s of sides)for(const end of [false,true]) {
+    const n=end?nz:nx,l=end?d:w,L=l-2*deep,bay=L/n;
+    const face=o=>end?wall(x+s*(w/2-o),z,s,0):wall(x,z+s*(d/2-o),0,s), inner=face(deep),outer=face(0);
+    if(!detail)panel(m,inner,0,y+.1,L*.94,h*.7,.12,night?glow(lamp):doors[0]);
+    else for(let i=0;i<n;i++) {
+      const c=(i+.5)*bay-L/2;
+      panel(m,inner,c,y+.1,bay*.82,h*.7,.12,night?glow(lamp):doors[(i+n)%doors.length]);
+      panel(m,inner,c,y+h*.3,bay*.82,h*.05,.2,post);
+    }
+    // Painted beams run round the outside of the gallery.
+    panel(m,outer,0,y+h*.76,l,h*.24,.05,frieze[0]);
+    if(detail)for(let i=0;i<n;i++)panel(m,outer,(i+.5)*l/n-l/2,y+h*.8,l/n*.62,h*.13,.12,frieze[1+i%(frieze.length-1)]);
+    for(let i=0;i<=n;i++)if(detail||i%4===0||i===n) {
+      const u=i*l/n-l/2+(i===0?r:i===n?-r:0);
+      if(deep) { const q=outer(u,y,-r);lathe(m,q[0],q[2],[[y,r],[y+h*.78,r,post]],5,false); }
+      else panel(m,outer,u,y,r*2,h*.78,.25,post);
+    }
+  }
+}
+
+/** A stone terrace over a ring from outwards(), with a balustrade.
+ * gates   [x,z,half width] of openings in it, on the edge */
+export function terrace(m,ring,bottom,top,{stone,floor,rail,high=1.1},gates=[]) {
+  prism(m,ring,bottom,top,stone,floor);
+  edges(ring,(p,w)=>{
+    const [o,,q]=p(0,0),[a,,b]=p(1,0),[c,,d]=p(0,0,1);
+    const cuts=gates.map(([x,z,r])=>[(x-o)*(a-o)+(z-q)*(b-q),(x-o)*(c-o)+(z-q)*(d-q),r]).filter(([u,off])=>Math.abs(off)<1&&Math.abs(u)<w/2).sort((e,f)=>e[0]-f[0]);
+    let from=-w/2;
+    for(const [u,,r] of [...cuts,[w/2,0,0]]) {
+      const to=u-r,l=to-from,at=(from+to)/2;
+      m.face(rail,p(from,top),p(to,top),p(to,top+high),p(from,top+high));
+      m.face(rail,p(to,top,-.3),p(from,top,-.3),p(from,top+high,-.3),p(to,top+high,-.3));
+      if(m.detail) {
+        m.face(rail,p(from,top+high),p(to,top+high),p(to,top+high,-.3),p(from,top+high,-.3));
+        // Posts of the balustrade.
+        const n=Math.min(12,Math.round(l/6));
+        for(let i=0;i<n;i++)panel(m,p,at+(i+.5)*l/n-l/2,top,.35,high+.35,.12,rail);
+      }
+      from=u+r;
+    }
+    // Shadow line of the plinth.
+    if(m.detail)panel(m,p,0,top-.55,w,.4,.25,rail);
+  });
+}
+
+/** A flight of steps from z0 at y0 down or up to z1 at y1. */
+export function flight(m,x,w,z0,y0,z1,y1,col,side=col) {
+  const n=m.detail?Math.max(4,Math.min(9,Math.round(Math.abs(y1-y0)/.6))):1, s=Math.sign(z1-z0);
+  const low=Math.min(y0,y1)-3;
+  for(let i=0;i<n;i++) {
+    const a=z0+(z1-z0)*i/n,b=z0+(z1-z0)*(i+1)/n,y=y0+(y1-y0)*(n===1?.5:(i+.5)/n);
+    if(n===1) {
+      const q=[[x-w/2,y0,z0],[x+w/2,y0,z0],[x+w/2,y1,z1],[x-w/2,y1,z1]];
+      if(s>0)m.face(col,q[3],q[2],q[1],q[0]);else m.face(col,...q);
+      for(const k of sides) { const u=x+k*w/2,r=[[u,low,Math.max(z0,z1)],[u,low,Math.min(z0,z1)],[u,z0<z1?y0:y1,Math.min(z0,z1)],[u,z0<z1?y1:y0,Math.max(z0,z1)]];if(k>0)m.face(side,...r);else m.face(side,r[1],r[0],r[3],r[2]); }
+    } else m.box(x,low,(a+b)/2,w,y-low,Math.abs(b-a),i%2?col:side);
   }
 }

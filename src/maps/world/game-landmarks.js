@@ -49,6 +49,7 @@ import { dubaiFrame } from './landmark-dubai-frame.js';
 import { orientalPearl, shanghaiTower, shanghaiWfc, jinMao } from './landmark-shanghai.js';
 import { nSeoulTower, lotteWorldTower, building63 } from './landmark-seoul.js';
 import { cctvHeadquarters, citicTower, birdsNest, grandTheatre } from './landmark-beijing.js';
+import { forbiddenCity, meridianGate, tiananmen, templeOfHeaven } from './landmark-beijing-palaces.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
 import { tokyoSkytree } from './landmark-tokyo-skytree.js';
 import { zojoji } from './landmark-zojoji.js';
@@ -826,6 +827,7 @@ const build = {
   'oriental-pearl': orientalPearl, 'shanghai-tower': shanghaiTower, 'shanghai-wfc': shanghaiWfc, 'jin-mao': jinMao,
   'n-seoul-tower': nSeoulTower, 'lotte-world-tower': lotteWorldTower, 'building-63': building63,
   'cctv-headquarters': cctvHeadquarters, 'citic-tower': citicTower, 'birds-nest': birdsNest, 'grand-theatre': grandTheatre,
+  'forbidden-city': forbiddenCity, 'meridian-gate': meridianGate, tiananmen, 'temple-of-heaven': templeOfHeaven,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,
