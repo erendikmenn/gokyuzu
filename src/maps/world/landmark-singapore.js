@@ -47,7 +47,7 @@ export function marinaBaySands(m) {
       face([0x67808e,0x718b98,0x5d7684][(j+k)%3],q(0,west(y),y),q(L,west(y),y),q(L,west(Z),Z),q(0,west(Z),Z));
       // Garden side: terraces with planting.
       face(0x93a297,q(L,east(y),y),q(0,east(y),y),q(0,east(Z),Z),q(L,east(Z),Z));
-      if(detail)for(const f of [.02,.5]) {
+      if(detail)for(const f of j?[.02,.5]:[.5]) {
         const a=Math.max(1,y+(Z-y)*f),b=a+1.05;
         face(white,q(L,east(a)+.35,a),q(0,east(a)+.35,a),q(0,east(b)+.35,b),q(L,east(b)+.35,b));
       }
