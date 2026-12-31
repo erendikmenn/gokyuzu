@@ -30,7 +30,7 @@ export const landmarkSites = [
   { id: 'sacre-coeur', lon: 2.3430318, lat: 48.8866703, bearing: 355.5, bounds: [21,47,-12], detailM: 1900, sinkM: 10 },
   { id: 'sagrada-familia', lon: 2.1743474, lat: 41.4035886, bearing: 315, bounds: [45,58], detailM: 2300,
     parts: [[-46.5,-47,4,4]] },
-  { id: 'palacio-real', lon: -3.7142379, lat: 40.4185228, bearing: 4.6, bounds: [66,68,6], detailM: 2400, sinkM: -2.5,
+  { id: 'palacio-real', lon: -3.7142379, lat: 40.4185228, bearing: 4.6, bounds: [66,68,6], detailM: 2400, sinkM: -3.4,
     parts: [[70,143,14.5,75],[-68,143,15,75]] },
   { id: 'faraglioni', lon: 14.2527757, lat: 40.5408336, bearing: 0, bounds: [102,192,-52], detailM: 2200 },
   { id: 'como-cathedral', lon: 9.0839031, lat: 45.811877, bearing: 55, bounds: [22,44,18], detailM: 1700 },
