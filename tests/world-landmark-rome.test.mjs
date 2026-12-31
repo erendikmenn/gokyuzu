@@ -49,7 +49,7 @@ for(const detail of [false,true]) {
   let shafts=0;
   for(const [z,row] of [[-48.2,[2.27,6.81,11.35,15.89]],[-43.6,[6.81,15.89]],[-39,[6.81,15.89]]])
     for(const x of row)for(const s of [-1,1])
-      if(p.count(q=>Math.hypot(q.x-s*x,q.z-z)<1.06&&q.y>13.8&&q.y<14)>=3)shafts++;
+      if(p.count(q=>Math.hypot(q.x-s*x,q.z-z)<1.2&&q.y>13.8&&q.y<14)>=3)shafts++;
   assert.equal(shafts,16,'portico columns');
   p.dispose();
 

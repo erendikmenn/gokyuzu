@@ -73,7 +73,7 @@ function outer(m) {
     strip(m,a,b,2,[-.75,y],[-.75,y-.6],pale);
     if(!detail)continue;
     strip(m,a,b,2,[-.75,y-.6],[0,y-1.5],worn);
-    strip(m,a,b,2,[0,y+.05],[-.75,y],pale);
+    strip(m,a,b,2,[0,y<48?y+.05:y],[-.75,y],pale);
   }
   // Stern's brick spur in the east and Valadier's stepped arches in the west.
   for(const s of [-1,1]) {
