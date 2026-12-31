@@ -2,7 +2,8 @@
 
 Main rotor: 4 blades, 258 rpm (Nr 100 %) -> 4.3 Hz shaft, 17.2 Hz blade passage. Loops that carry the main
 rotor rhythm are exactly 34 revolutions long (7.907 s) so the rhythm wraps seamlessly.
-Tail rotor: 4 blades in a 'scissors' arrangement (unequal spacing), ~1190 rpm -> 79 Hz blade passage family.
+Tail rotor: 4 blades, two paddles crossed at 90 deg, ~1190 rpm -> 79 Hz blade passage family (beside a hovering one the lines at 119
+and 198 Hz, which unequal spacing would raise, are 17 and 13 dB below 79 Hz).
 Runtime: rate = rotorRPM (0..1, 1 = 100 % Nr) for rotor/tail/gearbox layers.
 """
 import numpy as np
@@ -88,7 +89,7 @@ def tail_rotor(seed=62, L=4.0):
     rng = np.random.default_rng(seed)
     f_rev = 1190.0 / 60.0
     revs = round(f_rev * L)
-    spacing = [0.0, 0.5, 80 / 360, 260 / 360]  # scissors: pairs 80 deg apart
+    spacing = [0.0, 0.5, 88 / 360, 268 / 360]  # two paddles crossed at 90 deg (as the model); a little off, as every rotor is
     times, bl = blade_times(n, revs, 4, rng, jitter=0.0002, spacing=sorted(spacing))
     Lk = N(0.012)
     tt = (np.arange(Lk) - Lk / 2) / SR

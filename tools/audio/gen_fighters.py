@@ -37,8 +37,8 @@ ENGINES = {
         growl=(290, 520, 930),
         fan_max=125.0, fan_blades=32, hp_max=240.0, n2_idle=0.62, idle_tones=((665, -15), (809, -18), (926, -20), (2657, -20), (82, -10), (94, -11)), fan_idle=0.463,
         cabin_shaft=105.5, cabin=((111, -3), (211, -1), (401, -3), (560, -8), (690, -9), (850, -12), (1374, -25), (1787, -7), (1808, -12), (2092, -30), (2705, -31), (3574, -26), (3606, -24)),
-        bb_centre=1.5, buzz_db=-11, orders_db=-30, side_db=-17, seed=16,
-        roar_lo=dict(fpeak=420, rise=12, fall=13, rough=0.08, air=(3000, 1)), roar_hi=dict(fpeak=230, rise=12, fall=11, rough=0.12, shock=0.03, air=(1900, 1.9), tear=0.8, burst=(4, 0)),
+        bb_centre=1.5, buzz_db=-11, orders_db=-30, side_db=-17, seed=16, roar_seed=186,
+        roar_lo=dict(fpeak=420, rise=12, fall=13, rough=0.08, air=(3000, 1)), roar_hi=dict(fpeak=230, rise=12, fall=11, rough=0.12, shock=0.03, air=(1900, 1.9), tear=0.8, burst=(3.2, 0)),
         ab=dict(fpeak=180, rise=9, fall=13, shock=0.08, air=(2000, 1.7), tear=0.8, burst=(4, 0), pops_rate=7, pops_db=-20, lf=48),
         rumble_f0=52,
     ),
@@ -63,8 +63,8 @@ ENGINES = {
         growl=(190, 420, 820),
         fan_max=100.0, fan_blades=28, hp_max=205.0, n2_idle=0.62, idle_tones=((120, 0), (249, -8), (302, -7), (334, -11), (694, -18), (1110, -14), (1389, -13), (1480, -10), (1913, -17), (2291, -17), (3305, -17), (3489, -17), (4450, -17)), fan_idle=0.42,
         cabin_shaft=69.0, cabin=((82, -4), (126, -3), (138, -4), (205, -6), (278, -7), (349, -9), (557, -7), (697, -10), (832, -7), (1114, -13), (1910, -11), (2868, -7), (3943, -13), (5675, -10), (6003, -11)),
-        bb_centre=1.2, buzz_db=-14, orders_db=-22, side_db=-12, seed=35,
-        roar_lo=dict(fpeak=210, rise=12, fall=13, rough=0.08, air=(3000, 1)), roar_hi=dict(fpeak=230, rise=13, fall=14, rough=0.14, shock=0.05, air=(2800, 1.4), tear=0.8, burst=(4, 0)),
+        bb_centre=1.2, buzz_db=-14, orders_db=-22, side_db=-12, seed=35, roar_seed=359,
+        roar_lo=dict(fpeak=210, rise=12, fall=13, rough=0.08, air=(3000, 1)), roar_hi=dict(fpeak=230, rise=13, fall=14, rough=0.14, shock=0.05, air=(2800, 1.4), tear=0.8, burst=(3.2, 0)),
         ab=dict(fpeak=105, rise=8.5, fall=12.5, shock=0.12, air=(2600, 1.4), tear=0.8, burst=(4, 0), pops_rate=13, pops_db=-17, lf=34),
         rumble_f0=36,
     ),
@@ -311,7 +311,7 @@ def gen(aid):
     if 'howl' in eng:
         write_wav(f'{aid}/howl.wav', howl(eng['howl'][0], 4.0, s * 10 + 2), target_lufs=-20, loop=True)
     write_wav(f'{aid}/roar_lo.wav', roar(eng['roar_lo'], 5.0, s * 10 + 3), target_lufs=-20, loop=True)
-    write_wav(f'{aid}/roar_hi.wav', roar(eng['roar_hi'], 6.0, s * 10 + 4, eng['growl']), target_lufs=-20, loop=True)
+    write_wav(f'{aid}/roar_hi.wav', roar(eng['roar_hi'], 6.0, eng.get('roar_seed', s * 10 + 4), eng['growl']), target_lufs=-20, loop=True)
     write_wav(f'{aid}/ab.wav', afterburner(eng['ab'], 6.0, s * 10 + 5), target_lufs=-20, loop=True)
     write_wav(f'{aid}/ab_lightoff.wav', ab_lightoff(eng['ab'], s * 10 + 6), target_lufs=-16)
     write_wav(f'{aid}/ab_out.wav', ab_out(eng['ab'], s * 10 + 7), target_lufs=-22)

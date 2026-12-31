@@ -98,8 +98,8 @@ def knocks(rng, L, hz, jitter, turn=((0, 1.0), (0.42, 0.55)), spread=0.35):
 
 def stick_shaker(rng, L=2.0, hz=26, body=((140, 0.022, 1), (210, 0.02, 0.8), (330, 0.013, 0.8)),
                  metal=((870, 0.007, 0.7), (1730, 0.005, 0.8), (2650, 0.0035, 0.5), (4100, 0.002, 0.3)), jitter=0.035, hum=0.1, rasp=0.45):
-    """Stick shaker: eccentric-weight motor on the column (b737.org.uk). ~26 turns a second (estimate) that knock on the column twice
-    each, the loose links that chatter after them and the rasp of the clamp under every knock. No recording: picked by ear (engines.md)."""
+    """Stick shaker: eccentric-weight motor on the column (b737.org.uk). 26 turns a second (measured on a Dash 8's in an NTSB sound study: 25.4-27; FlightGear's 737-800YV has 19) that knock on the column twice
+    each, the loose links that chatter after them and the rasp of the clamp under every knock. No recording of a 737's: picked by a model that listens (engines.md)."""
     n = N(L)
     f = round(hz * L) / L
     blows, links = knocks(rng, L, hz, jitter), knocks(rng, L, hz, 0.09, ((0.12, 0.8), (0.3, 0.5), (0.62, 0.6), (0.8, 0.35)), 0.6)
@@ -143,12 +143,12 @@ def clacker(rng, L=2.0):
 def fire_bell(L=2.0):
     """Fire warning bell: fast-striking electric bell, continuous until BELL CUTOUT (FCOM 8.10). The five strongest partials (366 …
     2665 Hz) were measured on the 737-800YV FlightGear fire-bell.wav (GPL-2.0; a real bell of unstated origin, used as a measurement
-    only). Every partial of a real bell is a pair that beats; the higher ones, the tick of the clapper and 20 strikes a second (there: 15)
-    were picked by ear."""
+    only). Every partial of a real bell is a pair that beats; the higher ones, the tick of the clapper
+    were picked by a model that listens. 15 strikes a second, as there."""
     n = N(L)
     rng = np.random.default_rng(7)
     e = np.zeros(n)
-    cnt = round(20 * L)
+    cnt = round(15 * L)
     for i in range(cnt):
         e[int(i * n / cnt + rng.normal(0, 0.0012 * SR)) % n] += 1 - 0.25 * (i % 2) + 0.12 * rng.standard_normal()
     parts = []
@@ -318,7 +318,7 @@ def main():
     write_wav('b737/alt_alert.wav', speaker(alt_alert_737()), target_lufs=-19)
     write_wav('b737/shaker.wav', stick_shaker(np.random.default_rng(3)), target_lufs=-17, loop=True)
     write_wav('b737/clacker.wav', clacker(np.random.default_rng(1)), target_lufs=-18, loop=True)
-    # fire bell: plays when the flight model reports a fire (alertlogic FLAGS.fire; none of the flight models has one yet)
+    # fire bell: plays when the flight model reports a fire (alertlogic FLAGS.fire; failures.js)
     write_wav('b737/fire_bell.wav', circ_speaker(fire_bell(), hi=8500), target_lufs=-17, loop=True, soft_limit=False)
     # Airbus A320 FWC
     write_wav('a320neo/single_chime.wav', speaker(single_chime()), target_lufs=-18)
