@@ -105,7 +105,8 @@ World flight map (staging)
 Landmark dimensions (World map: Sacré-Cœur)
   Heights and radii of the domes and the bell tower are taken from the modelling script france/sc_modele.py in
   https://github.com/ysimonx/3dmr-landmarks by Yannick Simon, released under CC0 1.0 (read on 31 December 2026). The
-  script was checked by its author against IGN LiDAR HD (© IGN, Licence Ouverte / Open Licence 2.0). No model,
+  script was checked by its author against IGN LiDAR HD. Roof heights were measured for this project on the same
+  open survey: © IGN, LiDAR HD, Licence Ouverte / Open Licence 2.0, https://geoservices.ign.fr/lidarhd. No model,
   texture or point cloud is included. The geometry is written for this project.
 
 Overture Maps Foundation (İstanbul and Türkiye buildings)

@@ -25,7 +25,7 @@ export const landmarkSites = [
     parts: [[.4,-45.4,6,6],[.1,45.6,6,6],[46,.2,6,6]] },
   // https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034
   { id: 'montparnasse', lon: 2.3219805, lat: 48.8421113, bearing: 39.4, bounds: [19.5,31], detailM: 2750 },
-  { id: 'sacre-coeur', lon: 2.3430318, lat: 48.8866703, bearing: 355.5, bounds: [21,47,-12], detailM: 1900 },
+  { id: 'sacre-coeur', lon: 2.3430318, lat: 48.8866703, bearing: 355.5, bounds: [21,47,-12], detailM: 1900, sinkM: 10 },
   { id: 'catedral-da-se', lon: -46.634364, lat: -23.551256, bearing: 203.7, bounds: [23,56,-3], detailM: 1700 },
   { id: 'masp', lon: -46.6559635, lat: -23.5614993, bearing: 44, bounds: [39,15], detailM: 1250 },
   { id: 'copan', lon: -46.6444673, lat: -23.5465969, bearing: 0, bounds: [14,14], detailM: 1950,

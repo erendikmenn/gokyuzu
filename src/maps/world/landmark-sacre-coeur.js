@@ -1,5 +1,6 @@
 // Sacré-Cœur on Montmartre. +Z is the southern flight of steps. The origin
 // lies under the main dome, with the bell tower beyond the northern apse.
+// Heights start at the moat around the crypt. The forecourt is 6.4 m higher.
 import { gable, glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
@@ -64,7 +65,7 @@ function lantern(m,x,z,y,r,h,cross,n) {
 }
 
 function mainDome(m) {
-  const {detail}=m, n=detail?28:16;
+  const {detail}=m, n=detail?27:16;
   lathe(m,0,0,detail?[[30,11.35],[34,11.35,stone],[34.5,11.7,pale],[35,11.1,ash],
     [44.4,11.1,stone],[45.2,11.9,ash],[46.1,12.3,pale],[46.7,12.3,stone],[47.5,11.4,course],
     [48.6,11.4,pale],[49,10.75,ash],[52.9,10.75,stone],[53.7,11.5,pale],[54.5,11.5,stone],
@@ -121,7 +122,7 @@ function cornerDome(m,x,z) {
   }
   ovoid(m,x,z,detail?[[32.4,5.95],[34.2,6.05],[36,5.88],[37.8,5.5],[39.5,5],[41.1,4.42],
     [42.6,3.75],[43.9,3.05],[45.1,2.35],[46.3,1.75]]:
-    [[32.4,5.95],[36,5.88],[39.5,5],[43.4,3.3],[46.3,1.75]],detail?14:8);
+    [[32.4,5.95],[36,5.88],[39.5,5],[43.4,3.3],[46.3,1.75]],detail?12:8);
   lantern(m,x,z,46.2,1.38,8.1,56.4,8);
 }
 
@@ -149,101 +150,103 @@ function rider(m,x,z,y,s) {
 
 function south(m) {
   const {box,face,beam,detail,night}=m;
-  const f=wall(0,28.3), arch=night?glow(0xd0a468):dark;
+  const f=wall(0,32.7), arch=night?glow(0xd0a468):dark;
   // Three deep arches carry the terrace in front of the nave.
-  box(0,-16,29.2,21,16,8.6,ash);
-  box(0,0,28.7,20.6,11.1,1,stone);
-  const q=wall(0,33.3);
-  for(const x of [-7.9,-2.65,2.65,7.9])box(x,0,31.2,1.25,8.3,4.2,stone);
-  box(0,8.2,31.1,17.1,2.9,4.4,stone);
+  box(0,-16,34,21,22.4,10.6,ash);
+  box(0,6.4,33.1,20.6,11.1,1,stone);
+  const q=wall(0,39.2);
+  for(const x of [-7.9,-2.65,2.65,7.9])box(x,6.4,36.3,1.25,8.3,5.8,stone);
+  box(0,14.6,36.2,17.1,2.9,6,stone);
   for(const u of [-5.28,0,5.28]) {
-    opening(m,f,u,.05,3.4,6.8,1.02,arch);
+    opening(m,f,u,6.45,3.4,6.8,1.02,arch);
     // Spandrels turn the square voids between the piers into arches.
     for(const s of sides) {
       const r=2.02, n=detail?4:2;
       for(let i=0;i<n;i++) {
         const a=i*tau/4/n,b=(i+1)*tau/4/n;
-        face(stone,q(u+s*r*Math.cos(a),6.2+r*Math.sin(a),-.05),q(u+s*r*Math.cos(b),6.2+r*Math.sin(b),-.05),
-          q(u+s*r*Math.cos(b),8.25,-.05),q(u+s*r*Math.cos(a),8.25,-.05));
+        face(stone,q(u+s*r*Math.cos(a),12.6+r*Math.sin(a),-.05),q(u+s*r*Math.cos(b),12.6+r*Math.sin(b),-.05),
+          q(u+s*r*Math.cos(b),14.65,-.05),q(u+s*r*Math.cos(a),14.65,-.05));
       }
       if(detail)for(let i=0;i<4;i++) {
         const a=i*tau/16,b=(i+1)*tau/16,o=2.5;
-        face(pale,q(u+s*r*Math.cos(a),6.2+r*Math.sin(a),.09),q(u+s*o*Math.cos(a),6.2+o*Math.sin(a),.09),
-          q(u+s*o*Math.cos(b),6.2+o*Math.sin(b),.09),q(u+s*r*Math.cos(b),6.2+r*Math.sin(b),.09));
+        face(pale,q(u+s*r*Math.cos(a),12.6+r*Math.sin(a),.09),q(u+s*o*Math.cos(a),12.6+o*Math.sin(a),.09),
+          q(u+s*o*Math.cos(b),12.6+o*Math.sin(b),.09),q(u+s*r*Math.cos(b),12.6+r*Math.sin(b),.09));
       }
     }
   }
-  panel(m,q,0,9.4,17.1,.5,.16,ash);
-  panel(m,q,0,10.5,17.3,.62,.24,pale);
-  box(0,11.1,33,17,1,.4,stone);
-  if(detail)for(let i=0;i<24;i++)panel(m,q,(i-11.5)*.7,9.9,.3,.5,.2,black);
+  panel(m,q,0,15.8,17.1,.5,.16,ash);
+  panel(m,q,0,16.9,17.3,.62,.24,pale);
+  box(0,17.5,38.9,17,1,.4,stone);
+  if(detail)for(let i=0;i<24;i++)panel(m,q,(i-11.5)*.7,16.3,.3,.5,.2,black);
   for(const s of sides) {
     // Copper-stained pedestals under the two riders.
-    box(s*9.35,0,31.3,2.35,11.9,4.6,stone);
-    box(s*9.35,11.9,31.3,2.6,.65,4.8,0xa9c0b1);
-    rider(m,s*9.35,31,14,s);
+    box(s*9.35,6.4,36.6,2.35,11.9,5.8,stone);
+    box(s*9.35,18.3,37.2,2.6,.65,4.8,0xa9c0b1);
+    rider(m,s*9.35,36.9,20.4,s);
   }
   // West front of the nave, turned south.
-  box(0,-8,24,20.4,30.4,8.8,stone);
+  box(0,-8,26.2,20.4,36.4,13,stone);
   for(const u of [-5.7,0,5.7]) {
     const tall=u===0;
-    if(detail)recess(m,f,u,12.6,tall?3.6:3.2,tall?8.7:8,tall?.5:.4);
-    else opening(m,f,u,13.3,1.9,6.6,.15,dark);
+    if(detail)recess(m,f,u,18.6,tall?3.6:3.2,tall?8.7:8,tall?.5:.4);
+    else opening(m,f,u,19.3,1.9,6.6,.15,dark);
   }
-  panel(m,f,0,21.3,16.6,.65,.22,ash);
-  panel(m,f,0,22,16.8,.55,.36,pale);
-  gable(m,wall(0,28.4),20.4,17.5,22.4,8.6,scale,stone);
-  if(detail)for(const s of sides)beam([s*8.5,23.95,28.5],[s*2.8,28.75,28.5],.3,pale);
+  panel(m,f,0,27.3,16.6,.65,.22,ash);
+  panel(m,f,0,28,16.8,.55,.36,pale);
+  gable(m,wall(0,32.8),20.4,22,28.4,8.6,scale,stone);
+  if(detail)for(const s of sides)beam([s*8.5,29.95,32.9],[s*2.8,34.75,32.9],.3,pale);
   // Aedicule with the figure of Christ.
-  box(0,21.8,28.3,5.2,8.6,1.7,stone);
-  const c=wall(0,29.15);
-  face(pale,c(-2.9,30.3,.12),c(2.9,30.3,.12),c(0,33.6,.12));
-  gable(m,wall(0,29.2),5.8,3,30.3,3.3,scale,stone);
-  opening(m,c,0,23.6,2.7,6.1,.06,dark);
+  box(0,27.8,32.7,5.2,8.6,1.7,stone);
+  const c=wall(0,33.55);
+  face(pale,c(-2.9,36.3,.12),c(2.9,36.3,.12),c(0,39.6,.12));
+  gable(m,wall(0,33.6),5.8,3,36.3,3.3,scale,stone);
+  opening(m,c,0,29.6,2.7,6.1,.06,dark);
   const [x,,z]=c(0,0,.32);
-  lathe(m,x,z,[[23.6,.72],[27.4,.55,pale],[28.1,.62,pale],[28.6,.25,stone],[29.25,.18,pale]],6);
+  lathe(m,x,z,[[29.6,.72],[33.4,.55,pale],[34.1,.62,pale],[34.6,.25,stone],[35.25,.18,pale]],6);
   if(detail)for(const s of sides)for(const u of [1.75,2.25]) {
     const [a,,b]=c(s*u,0,.2);
-    lathe(m,a,b,[[23.7,.18],[27.7,.17,pale],[28.1,.3,ash]],5,false);
+    lathe(m,a,b,[[29.7,.18],[33.7,.17,pale],[34.1,.3,ash]],5,false);
   }
   for(const s of sides) {
-    box(s*9.35,-8,27.2,2.5,31,3.2,stone);
-    turret(m,s*9.35,27.2,22.6,9.6,1.45);
+    box(s*9.35,-8,31.6,2.5,37,3.2,stone);
+    turret(m,s*9.35,31.6,28.6,9.6,1.45);
   }
 }
 
 function sideAisle(m,s) {
   const {box,detail}=m;
   // Transept block with its low battlemented end, and the lower side ranges.
-  box(s*17.3,-16,-.4,14.4,43.6,19.4,stone);
-  gable(m,wall(s*24.5,-.4,s,0),18.6,14.6,27.6,5,scale,stone);
-  box(s*12.3,-16,-.2,24.2,32.2,40.9,stone,23.4,40);
-  box(s*9.9,-16,23,19.4,30.4,4.6,stone,19,4.2);
+  box(s*17.3,-16,-.4,14.4,47.8,19.4,stone);
+  gable(m,wall(s*24.5,-.4,s,0),18.6,14.6,31.8,5,scale,stone);
+  box(s*12.3,-16,-.2,24.2,37.7,40.9,stone,23.4,40);
+  box(s*14.4,-16,22.7,18,38.2,5.4,stone,17.6,5);
   const p=wall(s*24.52,-.4,s,0);
   for(const u of [-5.4,0,5.4]) {
-    if(detail)recess(m,p,u,17.8,3.1,7.4,.5);
-    else panel(m,p,u,18.4,1.9,6,.12,dark);
+    if(detail)recess(m,p,u,22,3.1,7.4,.5);
+    else panel(m,p,u,22.6,1.9,6,.12,dark);
   }
   if(detail) {
-    panel(m,p,0,26.7,18.8,.75,.22,pale);
-    for(let i=-4;i<=4;i++)box(s*24.3,27.5,-.4+i*2.1,.55,.95,1.2,stone);
+    panel(m,p,0,30.9,18.8,.75,.22,pale);
+    for(let i=-4;i<=4;i++)box(s*24.3,31.7,-.4+i*2.1,.55,.95,1.2,stone);
   }
   const low=wall(s*24.54,-.2,s,0);
   for(const u of detail?[-17.5,-13.2,-8.9,-4.5,0,4.5,8.9,13.2,17.5]:[-15.3,-7.6,0,7.6,15.3])
-    opening(m,low,u,3.2,detail?2:3,8.4,.06,glass);
-  if(detail)panel(m,low,0,13.6,40.4,.6,.1,pale);
+    opening(m,low,u,8.4,detail?2:3,8.4,.06,glass);
+  if(detail)panel(m,low,0,19,40.4,.6,.1,pale);
   // Great round windows below the corner towers, facing the steps.
-  const front=wall(s*14.2,20.35,0,1);
+  const front=wall(s*14.2,25.45,0,1);
   if(detail) {
-    opening(m,front,s*.8,13.8,8.2,9.6,.12,ash,pale);
+    opening(m,front,s*.8,12,8.2,9.4,.12,ash,pale);
     for(let i=0;i<12;i++) {
-      const at=(k,r)=>front(s*.8+r*Math.cos(k*tau/12),18.4+r*Math.sin(k*tau/12),.2);
-      m.face(black,front(s*.8,18.4,.2),at(i-.5,1.9),at(i,2.3),at(i+.5,1.9));
+      const at=(k,r)=>front(s*.8+r*Math.cos(k*tau/12),16.7+r*Math.sin(k*tau/12),.2);
+      m.face(black,front(s*.8,16.7,.2),at(i-.5,1.9),at(i,2.3),at(i+.5,1.9));
     }
-  } else m.face(dark,...[0,1,2,3].map(i=>front(s*.8+2.2*Math.cos(i*tau/4),18.4+2.2*Math.sin(i*tau/4),.12)));
-  for(const u of [-3,.3,3.4])opening(m,wall(s*14.2,25.35),s*u-s*1.5,2.6,1.1,6,.05,glass);
-  box(s*21.8,-10,20.2,3,27,1.2,stone);
-  turret(m,s*21.8,20.2,16.9,8.8,1.3);
+  } else m.face(dark,...[0,1,2,3].map(i=>front(s*.8+2.2*Math.cos(i*tau/4),16.7+2.2*Math.sin(i*tau/4),.12)));
+  for(const u of [-3,.3,3.4])opening(m,wall(s*14.2,25.45),s*u-s*1.5,7,1.1,3.8,.08,glass);
+  for(const [z,x] of detail?[[20.2,21.8],[-26,20.6]]:[[20.2,21.8]]) {
+    box(s*x,-10,z,3,31.8,1.6,stone);
+    turret(m,s*x,z,21.7,8.4,1.3);
+  }
 }
 
 // Ring of low chapels under stone half-domes, below the raised choir.
@@ -251,30 +254,31 @@ function apse(m) {
   const {box,detail}=m, n=detail?20:10;
   m.tower(0,-16,-30.2,17.4,38,17.2,stone,n);
   m.tower(0,22,-30.2,17.7,.9,17.7,pale,n);
-  m.tower(0,22.9,-30.2,17.3,4.8,9.9,scale,n);
-  m.tower(0,20,-32,10,9.9,10,stone,n);
-  lathe(m,0,-32,detail?[[29.9,10.3],[30.7,10.3,pale],[32.2,7.6,scale],[33.6,4,course],[34.4,.4,scale]]:
-    [[29.9,10.3],[32.2,7.6,scale],[34.4,.4,scale]],n,false);
-  box(0,-6,-21,20.6,35.2,20,stone);
-  gable(m,wall(0,-31,0,-1),20.6,21,29.2,4.3,scale);
+  m.tower(0,22.9,-30.2,17.3,3,9.9,scale,n);
+  m.tower(0,20,-30.4,9.6,8,9.6,stone,n);
+  lathe(m,0,-30.4,detail?[[28,9.9],[28.7,9.9,pale],[29.9,7.4,scale],[31,4,course],[31.5,.4,scale]]:
+    [[28,9.9],[29.9,7.4,scale],[31.5,.4,scale]],n,false);
+  box(0,-6,-19,20.6,36.4,16,stone);
+  gable(m,wall(0,-27,0,-1),20.6,17,30.4,4.8,scale);
+  box(0,35,-26.5,1,3.6,1,pale,.3,.3);
   for(let i=0;i<(detail?13:7);i++) {
     const a=Math.PI+((i+.5)/(detail?13:7)-.5)*3.5,s=Math.sin(a),c=Math.cos(a);
     const p=wall(17.1*s,-30.2+17.1*c,s,c);
     if(detail) {
       for(const u of [-1.1,0,1.1])opening(m,p,u,19,.72,2.4,.1,black);
-      if(i>1&&i<11)opening(m,wall(9.95*s,-32+9.95*c,s,c),0,24.6,1.35,4,.12,glass);
+      if(i>1&&i<11)opening(m,wall(9.52*s,-30.4+9.52*c,s,c),0,24.9,1.35,2.8,.12,glass);
     } else panel(m,p,0,19,4.5,2.1,.16,dark);
   }
   for(const s of sides)for(const [x,z,r,turn] of [[19.1,-33.4,4.7,1.62],[15.5,-41.7,4.8,2.28],[9.7,-46.9,4.2,2.72]]) {
     const k=detail?12:7;
-    if(!detail)lathe(m,s*x,z,[[-16,r],[15.9,r,stone],[19.2,.2,scale]],k,false);
-    else lathe(m,s*x,z,[[-16,r],[14.8,r,stone],[15.7,r+.3,pale],[17.6,r*.72,scale],
-      [18.7,r*.36,course],[19.2,.2,scale]],k,false);
+    if(!detail)lathe(m,s*x,z,[[-16,r],[19.9,r,stone],[23,.2,scale]],k,false);
+    else lathe(m,s*x,z,[[-16,r],[18.8,r,stone],[19.7,r+.3,pale],[21.5,r*.72,scale],
+      [22.6,r*.36,course],[23,.2,scale]],k,false);
     for(const o of detail?[-.72,0,.72]:[0]) {
       const a=s*(turn+o),u=Math.sin(a),v=Math.cos(a),p=wall(s*x+r*.968*u,z+r*.968*v,u,v);
-      if(detail)recess(m,p,0,4.6,1.9,7,.62,[1]);
-      else opening(m,p,0,4.6,1.7,6.6,.15,dark);
-      if(detail)for(const e of [-.6,.6])opening(m,p,e,12.6,.6,1.7,.1,black);
+      if(detail)recess(m,p,0,7,1.9,8.2,.62,[1]);
+      else opening(m,p,0,7,1.7,7.8,.15,dark);
+      if(detail)for(const e of [-.6,.6])opening(m,p,e,16.6,.6,1.7,.1,black);
     }
   }
 }
@@ -326,7 +330,7 @@ export function sacreCoeur(m) {
   m.floodlight(0xfff0d8,(code,x,y,z)=>{
     if(code===dark||code===black)return 0;
     const front=Math.min(1,Math.max(0,(z+34)/52));
-    const high=Math.min(1,Math.max(.25,(y+4)/30));
+    const high=Math.min(1,Math.max(.25,(y-2)/30));
     return (code===course||code===ash?.6:.86)*(.2+.62*front*high+(y>44?.16:0));
   });
   const {box,detail}=m;
@@ -340,6 +344,6 @@ export function sacreCoeur(m) {
   campanile(m);
   south(m);
   // The hill falls away to the south. A broad flight follows it down.
-  const n=detail?9:3;
-  for(let i=0;i<n;i++)box(0,-20,33.4+(i+.5)*13/n,18.4,20-(i+.6)*9.6/n,13/n,ash);
+  const n=detail?7:2;
+  for(let i=0;i<n;i++)box(0,-10,39.2+(i+.5)*7/n,18.4,16.4-(i+.6)*4.4/n,7/n,ash);
 }

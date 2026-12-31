@@ -91,27 +91,36 @@ for(const detail of [false,true]) {
   assert.ok(tm.count(p=>p.y===15*3.5)>8 && tm.count(p=>p.y===203)>40,'storeys to the crown');
   tm.dispose();
 
-  const sc=measure('sacre-coeur',detail);
+  // Heights are above the crypt moat, which lies 10 m below the relief.
+  const sc=measure('sacre-coeur',detail), moat=-10;
   close(sc.site.lon,2.3430318,.000002);
   close(sc.site.lat,48.8866703,.000002);
-  close(sc.max.y,90.2,.05,'bell tower cross');
+  assert.equal(sc.site.sinkM,-moat);
+  close(sc.max.y,moat+90.2,.05,'bell tower cross');
   close(sc.max.x-sc.min.x,49.7,.8,'transepts');
-  assert.ok(sc.count(p=>Math.hypot(p.x,p.z)<1&&Math.abs(p.y-89)<.05)>2,'main dome cross');
-  close(sc.roof(0,10.2),60.5,1.2,'ovoid dome');
+  assert.ok(sc.count(p=>Math.hypot(p.x,p.z)<1&&Math.abs(p.y-moat-89)<.05)>2,'main dome cross');
+  // Medians of the IGN LiDAR HD surface, in metres above the same moat.
+  close(sc.roof(0,10.2),moat+60.5,1.2,'ovoid dome');
+  close(sc.roof(0,24),moat+37,1.2,'nave ridge');
+  close(sc.roof(7,24),moat+31,1.2,'nave eaves');
+  close(sc.roof(20,0),moat+36,1.2,'transept ridge');
+  close(sc.roof(16,23),moat+22,1.2,'south aisle');
+  close(sc.roof(0,36),moat+18,1.2,'portico terrace');
+  close(sc.roof(0,-34),moat+31,1.2,'choir dome');
   for(const s of [-1,1])for(const z of [-13.9,13.7]) {
-    assert.ok(sc.roof(s*14.2,z)>55,'corner lantern');
-    close(sc.roof(s*18.6,z),39.4,2.2,'corner dome');
+    assert.ok(sc.roof(s*14.2,z)>moat+55,'corner lantern');
+    close(sc.roof(s*18.6,z),moat+39.4,2.2,'corner dome');
   }
-  close(sc.roof(3.4,-49.4),66.3,.2,'square bell tower');
-  assert.ok(sc.roof(0,-54.9)>89,'bell tower lantern');
+  close(sc.roof(3.4,-49.4),moat+66.3,.2,'square bell tower');
+  assert.ok(sc.roof(0,-54.9)>moat+89,'bell tower lantern');
   for(const x of [-5.28,0,5.28]) {
-    assert.ok(sc.hit([x,2.5,60],[0,0,-1]).z<29.6,'open portico arch');
-    assert.ok(sc.hit([x+2.65,2.5,60],[0,0,-1]).z>33,'portico pier');
+    assert.ok(sc.hit([x,moat+9,60],[0,0,-1]).z<34.2,'open portico arch');
+    assert.ok(sc.hit([x+2.65,moat+9,60],[0,0,-1]).z>38.9,'portico pier');
   }
-  for(const s of [-1,1])assert.ok(sc.roof(s*9.35,31)>14.5,'bronze rider');
-  assert.ok(sc.roof(0,45)<-8,'steps down the hill');
+  for(const s of [-1,1])assert.ok(sc.roof(s*9.35,36.9)>moat+20.5,'bronze rider');
+  assert.ok(sc.roof(0,45.5)<moat+6.4,'steps down the hill');
   sc.dispose();
-  checkFacade('sacre-coeur',detail,20);
+  checkFacade('sacre-coeur',detail,15);
 }
 checkThresholds('notre-dame',[[-14,62,8.3],[0,62,10.7],[13.7,62,8.3]]);
 console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins, Montparnasse plan and terrace, Sacré-Cœur domes and portico');
