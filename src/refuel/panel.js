@@ -75,7 +75,7 @@ function shell(keys) {
       <button type="button" class="rf-main" data-qa="refuel">${svg(PUMP)}<span><span class="rf-title"></span><span class="rf-detail" hidden></span></span>
         <kbd>${keys.call}</kbd><span aria-hidden="true" class="rf-hit">×</span><span aria-hidden="true" class="rf-meter" hidden><i></i></span></button>
       <div class="rf-side"><button type="button" class="rf-more" data-qa="refuel-pilot" hidden>${svg(STICK)}<span></span><kbd>${keys.pilot}</kbd></button>
-      <button type="button" class="rf-more" data-qa="refuel-cine" hidden>${svg(FILM)}<span>Sinematik</span><kbd>${keys.film}</kbd></button></div>
+      <button type="button" class="rf-more" data-qa="refuel-cine" hidden>${svg(FILM)}<span>${'Sinematik'}</span><kbd>${keys.film}</kbd></button></div>
     </div>
     <div class="rf-guide" hidden><span></span><span></span><span></span><span></span></div>
     <div class="rf-pin" hidden><i class="rf-arrow"></i><span class="rf-marker"></span></div>`;
@@ -92,7 +92,7 @@ export function panelSample() {
   for (const e of [card, ...card.querySelectorAll('[hidden]')]) e.hidden = false;
   set(card, '.rf-title', 'GÖK-01 · 14,5 km'); set(card, '.rf-detail', 'Arkasına geç · 310 kt koru'); set(card, '[data-qa="refuel-pilot"] span', 'Otomatik'); set(card, '.rf-marker', 'GÖK-01 · 14,5 km');
   card.querySelector('.rf-meter i').style.transform = 'scaleX(.4)';
-  for (const [k, e] of [...card.querySelector('.rf-guide').children].entries()) { e.className = ['want', 'good', 'bad', 'want'][k]; e.innerHTML = '<small>YÜKSEKLİK</small><b>▲ Yukarı 12 m</b>'; }
+  for (const [k, e] of [...card.querySelector('.rf-guide').children].entries()) { e.className = ['want', 'good', 'bad', 'want'][k]; e.innerHTML = `<small>${'YÜKSEKLİK'}</small><b>${'▲ Yukarı 12 m'}</b>`; }
   const pin = card.querySelector('.rf-pin'), rim = pin.cloneNode(true);
   pin.style.transform = 'translate3d(300px,300px,0)';
   rim.className = 'rf-pin lost'; rim.style.transform = 'translate3d(90px,400px,0)'; rim.firstChild.style.transform = 'rotate(.6rad)';

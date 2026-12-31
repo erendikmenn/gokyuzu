@@ -216,7 +216,7 @@ function feet(g, s, nav, small) {
     const d = distTo(s.x, s.z, ap.x, ap.z) / NM, b = Math.round(bearingTo(s.x, s.z, ap.x, ap.z)) % 360;
     cell(0, 250, goal ? 'ROTA' : 'EN YAKIN', goal ? String(routeIdent(s.route, goal)).slice(0, 9) : ap.icao, pad(b, 3) + '°  ' + (d < 100 ? d.toFixed(1) : d.toFixed(0)) + ' NM', goal ? violet : green);
   } else cell(0, 250, 'EN YAKIN', '—');
-  cell(250, 220, 'YER HIZI', Math.round(s.gs), 'İZ ' + pad(Math.round(s.track) % 360, 3) + '°');
+  cell(250, 220, 'YER HIZI', Math.round(s.gs), `İZ ${pad(Math.round(s.track) % 360, 3)}°`);
   const climb = Math.round(s.vs / 50) * 50;
   cell(470, 196, 'TIRMANMA', (climb > 0 ? '+' : '') + climb, 'FT/DK', climb < -4000 && s.agl < 3000 ? amber : white);
   cell(666, 196, 'YERDEN', Math.round(s.agl < 1000 ? s.agl : Math.round(s.agl / 10) * 10), 'FT');

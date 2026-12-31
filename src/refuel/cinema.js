@@ -35,7 +35,7 @@ export function createCinema(hud, close, hotkey) {
   document.head.appendChild(style);
   const root = document.createElement('div');
   root.className = 'gkrf-cine'; root.hidden = true;
-  root.innerHTML = `<i></i><i></i><p><b></b><span></span></p><button type="button" data-qa="refuel-cine-close">Sinematikten çık<kbd>${hotkey}</kbd></button>`;
+  root.innerHTML = `<i></i><i></i><p><b></b><span></span></p><button type="button" data-qa="refuel-cine-close">${'Sinematikten çık'}<kbd>${hotkey}</kbd></button>`;
   hud.mountLayer(root);
   const title = root.querySelector('b'), text = root.querySelector('span'), button = root.querySelector('button');
   button.addEventListener('pointerdown', (e) => e.stopPropagation());

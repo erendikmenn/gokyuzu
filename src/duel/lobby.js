@@ -55,16 +55,16 @@ export function chooseMatch({map,city,aircraft,night,touch}) {
       <g transform="translate(231 33) rotate(40)"><path fill="#71eddf" d="M0-25L4-6L23 6V10L5 6L4 14L11 20H-11L-4 14L-5 6L-23 10V6L-4-6Z"/></g>
       <g transform="translate(104 85) rotate(164) scale(.78)"><path fill="#ff9264" d="M0-25L4-6L23 6V10L5 6L4 14L11 20H-11L-4 14L-5 6L-23 10V6L-4-6Z"/></g>
     </svg>
-    <small>1 × 1 · BİLGİSAYARA KARŞI</small><h2 id="gkd-title">Dogfight</h2>
-    <p>Havada ışık düellosu. İlk ${GOAL} puanı alan kazanır.</p>
-    <button type="button" class="gkd-close" aria-label="Kapat">×</button>
+    <small>${'1 × 1 · BİLGİSAYARA KARŞI'}</small><h2 id="gkd-title">${'Dogfight'}</h2>
+    <p>${`Havada ışık düellosu. İlk ${GOAL} puanı alan kazanır.`}</p>
+    <button type="button" class="gkd-close" aria-label="${'Kapat'}">×</button>
   </div>
   <div class="gkd-body">
-    <fieldset class="gkd-planes"><legend>UÇAĞIN</legend><div class="gkd-options" data-group="jet"></div></fieldset>
-    <fieldset><legend>UÇUŞ BÖLGESİ</legend><div class="gkd-options" data-group="area"></div></fieldset>
-    <fieldset><legend>RAKİP PİLOT</legend><div class="gkd-options" data-group="level"></div></fieldset>
-    <p class="gkd-help">${touch?'Oto ışık açık.':'Boşluk tuşunu basılı tut.'} Rakibi çemberde tutarak puan kazan. Turuncu çubuk dolmadan ${touch?'kalkanı aç.':'Enter ile kalkanı aç.'}</p>
-    <button type="button" class="gkd-submit">Düelloya başla <span>${LIMIT/60}:00 &nbsp; →</span></button>
+    <fieldset class="gkd-planes"><legend>${'UÇAĞIN'}</legend><div class="gkd-options" data-group="jet"></div></fieldset>
+    <fieldset><legend>${'UÇUŞ BÖLGESİ'}</legend><div class="gkd-options" data-group="area"></div></fieldset>
+    <fieldset><legend>${'RAKİP PİLOT'}</legend><div class="gkd-options" data-group="level"></div></fieldset>
+    <p class="gkd-help">${`${touch?'Oto ışık açık.':'Boşluk tuşunu basılı tut.'} Rakibi çemberde tutarak puan kazan. Turuncu çubuk dolmadan ${touch?'kalkanı aç.':'Enter ile kalkanı aç.'}`}</p>
+    <button type="button" class="gkd-submit">${'Düelloya başla'} <span>${LIMIT/60}:00 &nbsp; →</span></button>
   </div>`;
   function options(key,choices,value,change) {
     const group=dialog.querySelector('[data-group='+key+']');

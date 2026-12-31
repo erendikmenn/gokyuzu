@@ -99,7 +99,7 @@ function approachExchange(f,{kind,strip,from=0}) {
   const runway='runway '+strip.ident;
   const address=tower+', '+call+', ';
   const hint=kind==='missed' ? 'Pas geçildi. Yeni yaklaşma için tekrar izin alınır.' :
-    strip.name+' · Son yaklaşma. Hızı ve süzülüşü izle.';
+    `${strip.name} · Son yaklaşma. Hızı ve süzülüşü izle.`;
   const rows=kind==='missed' ? [
     {role:'Pilot',line:address+'going around.',hint},
     {role:'Tower',line:call+', roger.',hint},
@@ -149,7 +149,7 @@ export function createGroundATC(state,radio=createATCRadio(state),caption=()=>{}
         !strips.some(r=>r.ident===strip.ident && r.px===strip.px && r.pz===strip.pz))return;
     const call=aircraft[f.spec.id]||'Irtifa 1',station=airports[trip.icao]||trip.icao;
     const ref=trip.stop.ref;
-    const hint=ref+' park yeri ayrıldı. Çizgileri elle izle. Pistlere girmeden dur.';
+    const hint=`${ref} park yeri ayrıldı. Çizgileri elle izle. Pistlere girmeden dur.`;
     const rows=[
       {role:'Pilot',line:station+' Ground, '+call+', clear of runway '+strip.ident+'.',hint},
       {role:'Ground',line:call+', parking position '+ref+' assigned. Hold short of all runways.',hint},

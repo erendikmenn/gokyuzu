@@ -69,7 +69,7 @@ function hint({ stars, climbM, turnDeg, behind }, rate, paused) {
   if (Math.abs(turnDeg) > courseTolerance) return fmtInt(Math.abs(turnDeg)) + '° ' + (turnDeg > 0 ? 'sağa dön' : 'sola dön');
   if (stars === 3) return 'Tam kadraj · Şimdi çek!';
   if (stars) return behind ? 'Uzaklaşıyorsun · Çek!' : 'Merkeze yaklaş';
-  return paused ? 'Yaklaşmak için devam et' : fmtInt(radius) + ' m içinde çek';
+  return paused ? 'Yaklaşmak için devam et' : `${fmtInt(radius)} m içinde çek`;
 }
 
 export function createChallenges(root) {
@@ -115,7 +115,7 @@ export function createChallenges(root) {
     record.textContent = `En iyi ${album.best(id)}★ · Albüm ${album.total()}/${ids.length * 3}`;
     nextId = album.next(id, Array.from(route.options, option => option.value));
     next.hidden = !nextId;
-    if (nextId) next.setAttribute('aria-label', 'Sonraki görev · ' + missions[nextId].name);
+    if (nextId) next.setAttribute('aria-label', `Sonraki görev · ${missions[nextId].name}`);
   }
   function update({ id, point, active, paused, rate, arrived, practice=false }) {
     rate = Number(rate);

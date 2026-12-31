@@ -7,7 +7,7 @@ import { worldLeg } from './leg.js';
 
 export function pavementDescription(field) {
   const {strip,reason}=chooseStrip(field,spec);
-  return strip ? 'A350 · '+strip.ends[0].ident+' · '+Math.round(strip.length)+' m' : 'A350 uygun değil · '+reason;
+  return strip ? 'A350 · '+strip.ends[0].ident+' · '+Math.round(strip.length)+' m' : `A350 uygun değil · ${reason}`;
 }
 export function nearestPavement(fields) {
   // 'nearby' is already in distance order. Ignore heliports, unreliable

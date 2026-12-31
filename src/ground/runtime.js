@@ -98,7 +98,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const keys = controls(), brake = keys.kb ? 'B' : keys.label('brake');
     const rolling=!f.parkingBrake && f.groundSpeed>.25;
     const status = f.parkingBrake ? 'Park freni çekili.' :
-      rolling ? 'Uçak ilerliyor. ' + brake + ' ile dur.' : 'Park freni bırakıldı.';
+      rolling ? `Uçak ilerliyor. ${brake} ile dur.` : 'Park freni bırakıldı.';
     manualNotice('Kontrol sende. ' + status + (warning ? ' ' + warning : ''), rolling && !warning);
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
@@ -202,8 +202,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(!suspended || trip || !checkReturn())return;
     const keys=controls(),brake=keys.kb?'B':keys.label('brake');
     if(needsStop())
-      return manualNotice('Gazı kes. '+brake+' ile dur. '+(keys.kb ?
-        SERVICE_KEY+' ile taksiye dön, '+ATC_KEY+' ile izin iste.' : 'Otomatik taksiye dön ve izin iste.'),true);
+      return manualNotice(`Gazı kes. ${brake} ile dur. ${keys.kb ? `${SERVICE_KEY} ile taksiye dön, ${ATC_KEY} ile izin iste.` : 'Otomatik taksiye dön ve izin iste.'}`,true);
     if(f.engines.some(e=>e.fire || e.failed || e.out))
       return manualNotice('Taksiye dönmeden iki motoru da kontrol et.');
     if(!f.parkingBrake && f.command('ground',{op:'brake',value:1})===false)
@@ -406,7 +405,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const freeTaxi = action === 'next' && trip.phase === 'route';
     if (action === 'route' && trip.phase === 'route' && destination) {
       planNext(state, destination);
-      tell(destination.name + ' rotası hazır. Taksi kontrolü sende. J ile haritayı aç.');
+      tell(`${destination.name} rotası hazır. Taksi kontrolü sende. J ile haritayı aç.`);
       action = 'next';
     }
     if (atc.intercept(trip,action)) { panel.update(trip,f);return; }
@@ -426,7 +425,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(action==='manual' || freeTaxi) handover([warning,hint].filter(Boolean).join(' '));
       if(action==='depart') {
         const keys = controls();
-        tell('Kalkış iznin var. Kontrol sende. ' + (keys.touch ? 'Gazı artırınca' : keys.label('thrUp') + ' ile gaz verince') + ' park freni çözülür.');
+        tell(`Kalkış iznin var. Kontrol sende. ${keys.touch ? 'Gazı artırınca' : keys.label('thrUp') + ' ile gaz verince'} park freni çözülür.`);
       }
     }
     else {

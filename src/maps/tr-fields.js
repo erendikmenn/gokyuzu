@@ -59,7 +59,7 @@ export function startsOf(field, runways) {
   }
   if (field.air) {
     const [x, z, deg, altitude] = field.air;
-    out.push({ id: 'TR-AIR-' + field.id, city: field.id, name: 'Havada · ' + title + ' yakınında', x, z, heading: radians(deg), altitude, airborne: true });
+    out.push({ id: 'TR-AIR-' + field.id, city: field.id, name: `Havada · ${title} yakınında`, x, z, heading: radians(deg), altitude, airborne: true });
   }
   for (const [id, near, name, x, z, deg, altitude] of SIGHTS) {
     if (near === f.icao) out.push({ id: 'TR-AIR-' + id, city: field.id, name: 'Havada · ' + name, x, z, heading: radians(deg), altitude, airborne: true });
@@ -67,7 +67,7 @@ export function startsOf(field, runways) {
   const e = ends.find(p => p.ident === field.final);
   if (e) {
     const heading = radians(e.headingTrue), d = 9000, offset = d - Math.max(0, e.displaced || 0);
-    out.push({ id: 'TR-FINAL-' + field.id, city: field.id, name: 'Havada · ' + (hub?.name || title) + ' ' + e.ident + ' son yaklaşma',
+    out.push({ id: 'TR-FINAL-' + field.id, city: field.id, name: `Havada · ${hub?.name || title} ${e.ident} son yaklaşma`,
       heading, x: e.x - Math.sin(heading) * offset, z: e.z + Math.cos(heading) * offset,
       altitude: Math.round((e.elevation ?? f.elevation) + (d + 300) * Math.tan(radians(e.glideslope || 3))), airborne: true, final: true });
   }

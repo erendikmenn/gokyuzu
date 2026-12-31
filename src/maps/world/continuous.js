@@ -64,10 +64,10 @@ export function createContinuous(fields, mode = 'full', restore = null) {
   if (!validPoint(from) || !validPoint(to) || (from.id && from.id === to.id) ||
       !['full', 'arrival'].includes(mode)) return { error: 'Geçerli iki farklı meydan ve uçuş modu seçin.' };
   const landing = chooseStrip(to, spec);
-  if (!landing.strip) return { error: 'Varış pisti uygun değil. ' + landing.reason };
+  if (!landing.strip) return { error: `Varış pisti uygun değil. ${landing.reason}` };
   const destination = landing.strip;
   const departure = mode === 'full' ? chooseStrip(from, spec) : null;
-  if (departure && !departure.strip) return { error: 'Kalkış pisti uygun değil. ' + departure.reason };
+  if (departure && !departure.strip) return { error: `Kalkış pisti uygun değil. ${departure.reason}` };
   const reverse = greatCircle(destination.origin, departure?.strip.origin ?? from);
   if (reverse.distanceM < (departure ? 12000 : 1)) return { error: 'Bu uçuş için meydanlar birbirine çok yakın.' };
 

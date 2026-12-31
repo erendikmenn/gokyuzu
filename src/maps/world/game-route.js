@@ -52,8 +52,7 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
     const {payload,trip,reserve,fuel}=estimate;
     const kg=n=>n.toLocaleString('tr-TR')+' kg';
     const reason=trip>fuel?'Yakıt yetmeyebilir.':'Yedek yakıt eksik.';
-    warnings.push(reason+' '+(aircraft.name||aircraft.id)+' · '+kg(payload)+' yükle tahmini uçuş yakıtı '+
-      kg(trip)+', yedek '+kg(reserve)+'. En fazla '+kg(fuel)+' alınabilir.');
+    warnings.push(`${reason} ${aircraft.name||aircraft.id} · ${kg(payload)} yükle tahmini uçuş yakıtı ${kg(trip)}, yedek ${kg(reserve)}. En fazla ${kg(fuel)} alınabilir.`);
   }
   return warnings.join(' ');
 }

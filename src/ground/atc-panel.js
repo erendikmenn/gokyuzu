@@ -119,7 +119,7 @@ export function createATCStrip(card,act) {
     const pilot=stage==='calling'||stage==='reading'||a.cleared;
     const caption=stage==='standby'?'Ground crew on interphone.':
       stage==='idle'||stage==='calling'?a.request:pilot?a.readback:a.instruction;
-    write(role,pilot?'PİLOT':stage==='idle'?'PİLOT → '+station:stage==='standby'?'YER EKİBİ':station);
+    write(role,pilot?'PİLOT':stage==='idle'?`PİLOT → ${station}`:stage==='standby'?'YER EKİBİ':station);
     role.className=pilot?'':'air';
     write(text,caption);
     send.hidden=a.cleared;

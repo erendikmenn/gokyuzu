@@ -23,14 +23,14 @@ const REACH = { hub: 14000, city: 9000, peak: 5000 };
 
 export function overName(x, z, wet, labels) {
   const cell = at(x, z);
-  if (wet) return waterNames[cells.water[cell]] + ' üzeri';
+  if (wet) return `${waterNames[cells.water[cell]]} üzeri`;
   let best = 1, name = '';
   for (const l of labels) {
     const reach = l.reach || (REACH[l.k] || 0) * (l.major ? 1 : 0.7);
     const d = reach ? Math.hypot(l.x - x, l.z - z) / reach : 1;
     if (d < best) { best = d; name = l.t; }
   }
-  if (name) return name.replace(/ [\d.]+ m$/, '') + ' üzeri';
+  if (name) return `${name.replace(/ [\d.]+ m$/, '')} üzeri`;
   const p = landNames[cells.land[cell]];
   return regions[p] ? `${p}, ${regions[p]}` : p;
 }

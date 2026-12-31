@@ -28,12 +28,12 @@ export function departureReturn(t, f, world) {
     // or, after reversing, behind the monotonic travel counter.
     const at=sampleLane(lane.points,s);
     if (!(offset<=9 && s-last<=24 && Math.hypot(at.x-p.x,at.z-p.z)<=9))
-      return 'Pist '+id+' taksi çizgisinden ayrıldın. Dur ve J ile rotayı kontrol et.';
+      return `Pist ${id} taksi çizgisinden ayrıldın. Dur ve J ile rotayı kontrol et.`;
     if (goal-s<3 || world.isOnRunway?.(f.position.x,f.position.z) ||
         protectedStrips.some(r=>occupies(r,f.position,f.spec))) return 'Pist sınırına geldin. Dur. Yeni bir geçiş iznin yok.';
     const a=sampleLane(lane.points,Math.max(0,s-4)), b=sampleLane(lane.points,Math.min(goal,s+7));
     const heading=Math.atan2(b.x-a.x,a.z-b.z);
-    if (!(Math.cos(heading-f.heading*Math.PI/180)>.7)) return 'Taksi yönün pist '+id+' hattıyla uyuşmuyor. Dur ve yönünü kontrol et.';
+    if (!(Math.cos(heading-f.heading*Math.PI/180)>.7)) return `Taksi yönün pist ${id} hattıyla uyuşmuyor. Dur ve yönünü kontrol et.`;
     last=s;
     return '';
   }

@@ -61,7 +61,7 @@ function starts(field, data, utm, views, freeFlight) {
   }
   if(!plannedDeparture(data.airports[0],'a350'))out.push(orbit);
   const gate=worldGate(data.airports[0],utm);
-  if (gate) out.push({id:'WORLD-GATE-'+field.id,name:name+' · '+gate.label+' (Parkta başla)',
+  if (gate) out.push({id:'WORLD-GATE-'+field.id,name:`${name} · ${gate.label} (Parkta başla)`,
     airport:icao,gate:true,x:gate.x,z:gate.z,heading:gate.heading});
   const city = new Map([
     ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
@@ -94,8 +94,8 @@ function starts(field, data, utm, views, freeFlight) {
     if (e !== ends[0] && !match) continue;
     const pose = match ? local : { heading: e.course, x, z,
       altitude: e.elevation + Math.hypot(e.aimX - x, e.aimZ - z) * e.gsTan };
-    const label = match ? (field.iata || icao) + ' ' + e.ident + ' son yaklaşma (özgün)' :
-      name + ' ' + e.ident + ' son yaklaşma';
+    const label = match ? `${field.iata || icao} ${e.ident} son yaklaşma (özgün)` :
+      `${name} ${e.ident} son yaklaşma`;
     out.push({ ...pose, id: 'WORLD-FINAL-' + field.id + (e === ends[0] ? '' : '-' + e.ident),
       name: 'Havada · ' + label, airborne: true, final: true, runwayEnd: e.ident,
       finalAxis:{dx:e.dx,dz:e.dz,slope:e.gsTan} });
@@ -229,7 +229,7 @@ export async function selectSavedFields(map, store, options = {}) {
 async function prepare() {
   // The data bootstrap ships only with the staged game. Keep normal builds independent of it.
   const { prepareWorldData } = await loadCode(() => import('./game-data.js').catch(cause => {
-    throw new TypeError('Dünya verisi modülü yüklenemedi. ' + cause.message, { cause });
+    throw new TypeError(`Dünya verisi modülü yüklenemedi. ${cause.message}`, { cause });
   }));
   await prepareWorldData();
 }

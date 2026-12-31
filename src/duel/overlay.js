@@ -15,28 +15,28 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
   root.className='gd'+(touch?' gd-touch':'');
   root.innerHTML=`
   <div class="gd-flight">
-    <div class="gd-score" aria-label="Skor">
-      <div class="gd-side"><strong>SEN</strong><span class="gd-me">0</span></div>
-      <div class="gd-time"><small>DOGFIGHT</small><b>02:00</b></div>
+    <div class="gd-score" aria-label="${'Skor'}">
+      <div class="gd-side"><strong>${'SEN'}</strong><span class="gd-me">0</span></div>
+      <div class="gd-time"><small>${'DOGFIGHT'}</small><b>02:00</b></div>
       <div class="gd-side gd-foe"><span class="gd-them">0</span><strong></strong></div>
     </div>
     <div class="gd-gate"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="none" stroke="currentColor" stroke-width=".7" stroke-dasharray="3 4"/><path fill="none" stroke="currentColor" stroke-width="1" d="M43 1.5Q50 .6 57 1.5M43 98.5Q50 99.4 57 98.5M1.5 43Q.6 50 1.5 57M98.5 43Q99.4 50 98.5 57"/></svg></div>
     <div class="gd-mark"><i></i><span></span></div>
     <div class="gd-edge"><b>➤</b><span></span></div>
-    <div class="gd-threat"><b>TAKİP ALTINDASIN</b><i></i></div>
+    <div class="gd-threat"><b>${'TAKİP ALTINDASIN'}</b><i></i></div>
     <div class="gd-pulse"></div>
     <div class="gd-hit"></div>
     <div class="gd-event" role="status" aria-live="polite" aria-atomic="true"></div>
-    <button type="button" class="gd-auto" aria-label="Otomatik ışık" aria-pressed="false">Oto ışık</button>
+    <button type="button" class="gd-auto" aria-label="${'Otomatik ışık'}" aria-pressed="false">${'Oto ışık'}</button>
     <div class="gd-dock">
       <div class="gd-status"><strong></strong><div><i></i></div><small></small></div>
-      <button type="button" class="gd-light" aria-label="Işık" hidden>Işık</button>
-      <button type="button" class="gd-guard" aria-label="Kalkan">
+      <button type="button" class="gd-light" aria-label="${'Işık'}" hidden>${'Işık'}</button>
+      <button type="button" class="gd-guard" aria-label="${'Kalkan'}">
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 2 3.5 5v6q0 6.5 8.5 11Q20.5 17.5 20.5 11V5Z" fill="none" stroke="currentColor" stroke-width="2"/>
           <path d="M8.5 11.5 11 14l4.5-5" fill="none" stroke="currentColor" stroke-width="2"/>
         </svg>
-        <span>Kalkan</span><i></i>
+        <span>${'Kalkan'}</span><i></i>
       </button>
     </div>
     <div class="gd-aura"></div>
@@ -45,14 +45,14 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
   <div class="gd-count"></div>
   <div class="gd-cover">
     <section class="gd-card" role="dialog" aria-modal="true" aria-labelledby="gd-title">
-      <div class="gd-kicker">DOGFIGHT &nbsp; / &nbsp; 1 × 1 <span></span></div>
+      <div class="gd-kicker">${'DOGFIGHT &nbsp; / &nbsp; 1 × 1'} <span></span></div>
       <h1 id="gd-title"></h1><p></p>
       <div class="gd-match"><span></span><b></b><span></span></div>
       <div class="gd-brief"></div>
       <div class="gd-buttons">
-        <button type="button" class="gd-exit">Menü</button>
+        <button type="button" class="gd-exit">${'Menü'}</button>
         <button type="button" class="gd-option" aria-pressed="false"></button>
-        <button type="button" class="gd-new" hidden>Yeni tur</button>
+        <button type="button" class="gd-new" hidden>${'Yeni tur'}</button>
         <button type="button" class="gd-play"></button>
       </div>
     </section>
@@ -96,7 +96,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
     option.hidden=!!result;newRound.hidden=!result;
     set(el('.gd-kicker span'),'TUR '+String(s.seed).padStart(4,'0'));
     set(el('.gd-foe strong'),s.pilot.name);
-    set(el('#gd-title'),!result?'Hava düellosu':result.winner==='you'?'Düelloyu kazandın':result.winner==='draw'?'Berabere':s.pilot.name+' kazandı');
+    set(el('#gd-title'),!result?'Hava düellosu':result.winner==='you'?'Düelloyu kazandın':result.winner==='draw'?'Berabere':`${s.pilot.name} kazandı`);
     const why={crash:'Uçak düştü',points:'Beş puan tamamlandı',time:'Süre doldu',golden:'Altın puan',tie:'Uzatma bitti'};
     set(el('.gd-card p'),!result?state.spawn.name+' · '+AIRFRAMES[state.def.id]+' · '+s.pilot.level:why[result.reason]+' · '+stamp(Math.floor(result.seconds+1e-6))+' · En iyi seri '+result.bestCombo);
     const row=el('.gd-match');
@@ -104,15 +104,15 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
     const note=el('.gd-brief');
     if (!result) {
       note.innerHTML=`<div><b>${touch?'Işık':'Boşluk'}</b><span class="gd-how"></span></div>
-        <div><b>${touch?'Kalkan':'Enter'}</b><span>Turuncu çubuk dolmadan kalkanı aç.</span></div>
-        <div><b>${touch?'Çubuk':'A D · W S'}</b><span>Yön değiştirerek takipten kurtul.</span></div>
-        <div><b>${stamp(LIMIT)}</b><span>İlk ${GOAL} puan veya süre sonunda üstünlük kazandırır. Düşersen kaybedersin.</span></div>`;
+        <div><b>${touch?'Kalkan':'Enter'}</b><span>${'Turuncu çubuk dolmadan kalkanı aç.'}</span></div>
+        <div><b>${touch?'Çubuk':'A D · W S'}</b><span>${'Yön değiştirerek takipten kurtul.'}</span></div>
+        <div><b>${stamp(LIMIT)}</b><span>${`İlk ${GOAL} puan veya süre sonunda üstünlük kazandırır. Düşersen kaybedersin.`}</span></div>`;
       setAuto(auto);
     } else {
-      note.innerHTML='<div><b>Bu tur</b><span></span></div><div><b></b><span></span></div>';
-      set(note.querySelector('span'),s.evades+' kaçış · '+s.saves+' kalkan kurtarışı');
+      note.innerHTML=`<div><b>${'Bu tur'}</b><span></span></div><div><b></b><span></span></div>`;
+      set(note.querySelector('span'),`${s.evades} kaçış · ${s.saves} kalkan kurtarışı`);
       set(note.lastChild.firstChild,s.pilot.name);
-      set(note.lastChild.lastChild,record.played+' maç · '+record.wins+' galibiyet · En iyi seri '+record.best);
+      set(note.lastChild.lastChild,`${record.played} maç · ${record.wins} galibiyet · En iyi seri ${record.best}`);
       if(awards.length) {
         const row=document.createElement('div');
         row.className='gd-awards';
