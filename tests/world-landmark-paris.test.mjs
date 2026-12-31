@@ -74,6 +74,22 @@ for(const detail of [false,true]) {
   assert.ok(lp.count(p=>p.y>3 && p.y<19 && Math.abs(p.z)<18 && Math.abs(p.x)<18)>(detail?2000:340),'diamond glazing and steel ribs');
   close(lp.roof(-18.15,0),4.25,.25,'west entry canopy');
   lp.dispose();
+
+  const tm=measure('montparnasse',detail);
+  close(tm.max.y,210,.1);
+  close(tm.max.x-tm.min.x,39,1.2,'bowed long sides');
+  close(tm.max.z-tm.min.z,61.7,1.2);
+  for(const s of [-1,1]) {
+    // Both long curtain walls bow outwards. Each end folds into a slot.
+    const at=z=>Math.abs(tm.hit([s*30,100.6,z],[-s,0,0]).x);
+    assert.ok(at(1)>at(12.6)+.6 && at(12.6)>at(20)+.9,'convex curtain wall');
+    const end=x=>Math.abs(tm.hit([x,100.6,s*40],[0,0,-s]).z);
+    assert.ok(end(11)>end(5)+1.8 && end(5)>end(0)+1.3,'folded end wall and slot');
+    close(end(0),26.1,.05);
+  }
+  close(tm.roof(16,3),206.3,.01,'viewing terrace');
+  assert.ok(tm.count(p=>p.y===15*3.5)>8 && tm.count(p=>p.y===203)>40,'storeys to the crown');
+  tm.dispose();
 }
 checkThresholds('notre-dame',[[-14,62,8.3],[0,62,10.7],[13.7,62,8.3]]);
-console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins');
+console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins, Montparnasse plan and terrace');

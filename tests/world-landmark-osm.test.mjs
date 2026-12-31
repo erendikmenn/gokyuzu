@@ -27,6 +27,7 @@ const surveyed={
   'crypto-arena':[13952],
   'notre-dame':[12,12,24,84,84,100,151,192,205,512,658,1344,2427,2912,6248],
   'louvre-pyramid':[63,63,67,1342],
+  montparnasse:[2020],
   'catedral-da-se':[144,144,519,666,2507],
   masp:[180,207,2138],
   copan:[2648,2904],

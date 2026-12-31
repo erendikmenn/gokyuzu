@@ -6,6 +6,7 @@ import { empireState, chrysler } from './landmark-midtown.js';
 import { usBankTower, wilshireGrand, cryptoArena } from './landmark-los-angeles.js';
 import { notreDame } from './landmark-notre-dame.js';
 import { louvrePyramid } from './landmark-louvre.js';
+import { montparnasse } from './landmark-montparnasse.js';
 import { catedralDaSe } from './landmark-se.js';
 import { copan, masp } from './landmark-paulista.js';
 import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano.js';
@@ -745,7 +746,7 @@ const build = {
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
-  'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid,
+  'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,

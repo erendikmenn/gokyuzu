@@ -23,6 +23,8 @@ export const landmarkSites = [
   { id: 'notre-dame', lon: 2.349912, lat: 48.853004, bearing: 114.65, bounds: [25, 67], detailM: 1750 },
   { id: 'louvre-pyramid', lon: 2.3358551, lat: 48.8610129, bearing: 20.55, bounds: [19, 19], detailM: 1100,
     parts: [[.4,-45.4,6,6],[.1,45.6,6,6],[46,.2,6,6]] },
+  // https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034
+  { id: 'montparnasse', lon: 2.3219805, lat: 48.8421113, bearing: 39.4, bounds: [19.5,31], detailM: 2750 },
   { id: 'catedral-da-se', lon: -46.634364, lat: -23.551256, bearing: 203.7, bounds: [23,56,-3], detailM: 1700 },
   { id: 'masp', lon: -46.6559635, lat: -23.5614993, bearing: 44, bounds: [39,15], detailM: 1250 },
   { id: 'copan', lon: -46.6444673, lat: -23.5465969, bearing: 0, bounds: [14,14], detailM: 1950,

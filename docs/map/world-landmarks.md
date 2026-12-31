@@ -70,7 +70,7 @@ Her üç yapının çevresini yerel arşivde düz zeminle, hem kalkış hem hare
 
 ## Paris
 
-Her iki yapının da bina parçaları 8298-5636 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
+Notre-Dame ve Louvre parçaları 8298-5636, Montparnasse Kulesi 8297-5637 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
 
 ### Notre-Dame de Paris
 
@@ -91,6 +91,12 @@ Görsel karşılaştırma için [güney görünüşü](https://commons.wikimedia
 Oyunun kaba yükseklik ızgarası avlunun iki köşesini merkezden yaklaşık −2,8 ve +6,3 m farklı gösteriyor. Camın alt sıraları zemine gömülmesin diye dört taban köşesini ayrı örnekledim. Her yüz, sabit tepe ve iki komşu köşe arasında düz kalır. Bu, eğimli arazi için ±7 m ile sınırlı bir çizim uyarlamasıdır. Bağımsız modelde ve düz arazide cam taban yataydır.
 
 [Louvre'un avlu anlatımındaki](https://www.louvre.fr/decouvrir/le-palais/une-pyramide-pour-symbole) 35 m cam tabanı ve [müze mağazasının](https://boutique.louvre.fr/fr/products/400748-pyramide-du-louvre/) 21,65 m tepe kotunu kullandım. [Müze basın dosyası](https://presse.louvre.fr/le-musee-du-louvre-en-bref/?lang=fr) ana piramit için 603 eşkenar dörtgen ve 70 üçgen bildirir. Yüz başına 18 bölümlü ızgarada girişe ayrılan dokuz tam ve iki yarım göz çıkarıldığında bu sayılar elde edilir. Küçük piramitler dörder bölümlüdür. [Louvre fotoğrafındaki](https://api-www.louvre.fr/sites/default/files/2021-02/vue-de-la-pyramide-du-louvre-1.jpg) yansımalar ve içeriden gelen ışık, saydamlık sıralaması gerektirmeyen renkli yüzeylerle temsil edildi.
+
+### Montparnasse Kulesi
+
+[OSM izi](https://www.openstreetmap.org/#map=19/48.842111/2.321981) 2.020 m², 39,4° eksende yaklaşık 39 × 62 m ve 210 m yüksekliğindedir. İki uzun yüzü dışa bombeli, kısa uçları ise ortadaki dar oluğa doğru kırık çizdim. [Paris Belediyesi](https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034) 210 m, 59 kat ve 196 m'deki 56. katı veriyor. Kat aralığını buradan 3,5 m aldım. Kuzey ucundaki 15 m'lik giriş yapısı ile batıdaki 4 m'lik dar kütle paketteki hâliyle korunur. Kule cephesini bu ortak duvarlardan 0,1–0,4 m içeride tuttum, dış kolonları bu iki çatının üstünden başlattım.
+
+[Yakın cephe](https://commons.wikimedia.org/wiki/File:Tour_Montparnasse_@_Paris_(23379718584).jpg), [taban](https://commons.wikimedia.org/wiki/File:Tour_Montparnasse_@_Paris_(23379715554).jpg), [Rennes Sokağı](https://commons.wikimedia.org/wiki/File:Rue_de_Renne_with_the_Tower_in_Montparnasse,_Paris.JPG) ve [gece](https://commons.wikimedia.org/wiki/File:Avenue_du_Maine_et_Tour_Montparnasse_la_nuit.jpg) fotoğrafları açık renkli yuvarlak kolonları, ince bronz dikmeleri, kat bantlarını ve olukların mavi ışığını gösterir. Kolon aralığı, teknik katın yeri, teras donanımı ve ışıklı ofislerin dağılımı yaklaşık. Model kulenin 1973'teki cephesidir. [Çevre kurulunun 2026 görüşüne göre](https://evaluation-environnementale.ecologie.gouv.fr/documents/286226/2026-03-11-paris-15-75-projet-eitmm-delegue.pdf) cephe 2030'a kadar süren yenilemede tümüyle değişecek.
 
 ## São Paulo
 
