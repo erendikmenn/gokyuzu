@@ -42,6 +42,8 @@ const surveyed={
     338,338,347,351,368,388,394,397,398,398,399,399,411,423,438,528,630,664,689,794,1676],
   buckingham:[23,25,75,107,126,152,170,184,235,307,366,390,399,525,750,924,1092,1625,1849,2287],
   'sacre-coeur':[24,70,82,82,82,85,94,96,97,99,105,126,128,128,130,166,335,489,598,1053,1063,1175,3646],
+  faraglioni:[],
+  'como-cathedral':[3928],
   'palacio-real':[21,21,22,26,28,30,34,35,39,41,42,43,55,57,59,60,60,65,69,71,80,83,98,100,101,104,107,109,109,
     123,127,139,171,171,172,174,177,185,189,193,203,236,240,278,283,291,304,463,515,559,655,669,702,831,839,1015,1022,
     1028,1035,1076,1103,1217,1339,1458],
@@ -108,6 +110,8 @@ const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.
 const extra={
   'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
   'osm/14554-6450':root+'ref/14554-6450.pbf',
+  'osm/8840-6170':root+'ref/8840-6170.pbf',
+  'osm/8605-5841':root+'ref/8605-5841.pbf',
 };
 // The usual test extract has no tile of Rome. A coordinate that is far off
 // must not pass for a missing tile.
@@ -268,7 +272,8 @@ function audit(site,moving,angle=0) {
   for(const [area,base,height] of adjoining[site.id]||[])
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
-  assert.ok(kept.length>0,site.id+' neighbouring buildings');
+  // The rocks off Capri stand in the open sea.
+  assert.equal(kept.length>0,site.id!=='faraglioni',site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);

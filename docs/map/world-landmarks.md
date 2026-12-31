@@ -160,6 +160,22 @@ OSM izi 347°. Batıda ve doğuda altışar Dor sütunu, beş kapılı duvar, ku
 
 [Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Temple+of+Hephaistos&object=Building) 6 × 13 sütun, 5,71 m boy, 1,02 m çap ve 2,58 m aralık veriyor. Oradaki 38,24 m uzunluk sütun aralığıyla uyuşmuyor. Uzunluğu [31,78 m](https://en.wikipedia.org/wiki/Temple_of_Hephaestus) aldım, OSM'deki 32 m'lik alt basamak da bunu doğruluyor. Çatısı bugün de duruyor.
 
+## Capri ve Como
+
+Denetimler `tests/world-landmark-italy-shores.test.mjs` içindedir.
+
+### Faraglioni
+
+Üç kayanın kıyı çizgileri OSM'den geldi. [Yükseklikler](https://it.wikipedia.org/wiki/Faraglioni_di_Capri) Terra 111 m, Mezzo 81 m, Fuori 104 m. Mezzo'nun içinden 58 m uzun, ortalama 13 m yüksek tünel geçer, modelde de açıktır. Yamaçların kıvrımı, taşın renk kuşakları ve bitki örtüsü yaklaşıktır. Kayaların tabanı deniz yüzeyinin altına iner.
+
+Hazır model (31 Aralık 2026): 3D Warehouse'daki "Faraglioni" 1.742 çokgendir, kaba kalıyor ve lisansı o sitenin kendi koşullarıdır. Çizilen kayalar yakında 7.692, uzakta 708 üçgen.
+
+### Como Katedrali
+
+OSM izi 55° eksende 3.928 m²'dir. Merkez kubbenin ekseni (45,811877, 9,0839031), +Z meydandaki batı cephesi, −Z apsistir. Nef, üç eş apsis ve payandalar bu izden geldi, kuzeydeki Broletto ve belediye kulesi OSM'deki yerinde duruyor. [Kaynaklar](https://it.wikipedia.org/wiki/Duomo_di_Como) uzunluğu 87 m, kubbeyi 75 m veriyor, [cephedeki sivri tepelik](https://www.comoeilsuolago.it/) 45 m. Pencerelerin ve heykel nişlerinin sayısı, nefin saçak ve mahya yüksekliği yaklaşıktır.
+
+Hazır model (31 Aralık 2026): CGTrader'da cs3design'ın 3.372 çokgenlik modeli ücretlidir. Yeniden dağıtılabilen ücretsiz bir model bulamadım. Çizilen yapı yakında 4.514, uzakta 1.603 üçgen.
+
 ## São Paulo
 
 MASP 6068-9295, diğer beş yapı 6069-9295 karesindedir. Yakın yapıların 240 m denetim çemberleri çakışırsa her değişen parçayı en yakın yapıya saydım. Altı yapının yerleşim, kesit ve boşluk testleri `tests/world-landmark-sao-paulo.test.mjs` içindedir.

@@ -31,6 +31,8 @@ export const landmarkSites = [
     parts: [[-46.5,-47,4,4]] },
   { id: 'palacio-real', lon: -3.7142379, lat: 40.4185228, bearing: 4.6, bounds: [66,68,6], detailM: 2400,
     parts: [[70,143,14.5,75],[-68,143,15,75]] },
+  { id: 'faraglioni', lon: 14.2527757, lat: 40.5408336, bearing: 0, bounds: [102,192,-52], detailM: 2200 },
+  { id: 'como-cathedral', lon: 9.0839031, lat: 45.811877, bearing: 55, bounds: [22,44,18], detailM: 1700 },
   { id: 'parthenon', lon: 23.7266177, lat: 37.9715039, bearing: 257, bounds: [18,37.5], detailM: 1700 },
   { id: 'erechtheion', lon: 23.72648, lat: 37.97211, bearing: 355.4, bounds: [16,13], detailM: 1100 },
   { id: 'propylaia', lon: 23.72512, lat: 37.97178, bearing: 347, bounds: [27.5,29], detailM: 1300 },

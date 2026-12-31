@@ -15,6 +15,8 @@ import { whiteTower } from './landmark-white-tower.js';
 import { invalides } from './landmark-invalides.js';
 import { sacreCoeur } from './landmark-sacre-coeur.js';
 import { sagradaFamilia } from './landmark-sagrada-familia.js';
+import { comoCathedral } from './landmark-como.js';
+import { faraglioni } from './landmark-faraglioni.js';
 import { palacioReal } from './landmark-palacio-real.js';
 import { erechtheion, hephaisteion, parthenon, propylaia } from './landmark-acropolis.js';
 import { catedralDaSe } from './landmark-se.js';
@@ -765,7 +767,7 @@ const build = {
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham, westminster,
   'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower, 'sagrada-familia': sagradaFamilia, 'palacio-real': palacioReal,
-  parthenon, erechtheion, propylaia, hephaisteion,
+  parthenon, erechtheion, propylaia, hephaisteion, faraglioni, 'como-cathedral': comoCathedral,
   'tower-bridge': towerBridge,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,

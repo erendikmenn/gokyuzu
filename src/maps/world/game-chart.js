@@ -68,6 +68,7 @@ const names={
   eiffel:'Eyfel Kulesi','arc-de-triomphe':'Zafer Takı','elizabeth-tower':'Big Ben',
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',montparnasse:'Montparnasse Kulesi','sacre-coeur':'Sacré-Cœur Bazilikası',invalides:'Invalides Kubbesi',
   'sagrada-familia':'Sagrada Família','palacio-real':'Madrid Kraliyet Sarayı',
+  'como-cathedral':'Como Katedrali',faraglioni:'Faraglioni kayalıkları',
   parthenon:'Parthenon',erechtheion:'Erekhtheion',propylaia:'Propylaia ve Athena Nike Tapınağı',hephaisteion:'Hephaistos Tapınağı',
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
