@@ -125,7 +125,7 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
-for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-900,cz:1660},'uk_stucco',.7,.9],
+for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9],[51.4992,-.1535,{},'uk_stucco',.9,1],[51.4945,-.178,{},'uk_stucco',.6,.9],[48.8556,2.3655,{},'france_brick',.6,.8],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-760,cz:1890},'uk_stucco',.7,.9],
   [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05],
   [52.3715,4.8915,{},'netherlands_canal',.7,.9],[52.3465,4.884,{},'netherlands_school',.5,.75],[50.0885,14.4015,{},'czechia_baroque',.5,.75],[49.377,10.179,{},'germany_fachwerk',.6,.9]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);
@@ -135,6 +135,9 @@ for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9
   // Half a front fits a narrow house. A shared cell keeps its exact scale.
   const front=by('uk').named.uk_georgian;
   assert.equal(repeats(front,4.4),.5);assert.equal(repeats(front,9),1);
+  // The middle of this one is a window.
+  const flats=by('italy').named.italy_old_flats;
+  assert.ok(tooNarrow(flats,4)&&!tooNarrow(by('italy').named.italy_palazzo,4)&&!tooNarrow(flats,4.3));
   assert.ok(tooNarrow(front,2.3)&&!tooNarrow(front,2.6)&&tooNarrow(named.apartment_stucco,4));
 }
 {
@@ -144,6 +147,9 @@ for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9
     return cityZones({transportation:{length:1,extent:4096,feature:()=>({type:2,properties:{class:kind},loadGeometry:()=>[line]})}},1500);
   };
   assert.equal(road('primary').road(10,-20,0,1,26),2);assert.equal(road('primary').road(10,-20,0,1),0);
+  // Its own pavement does not hide it, and a front on a lane keeps its rank.
+  const pair=cityZones({transportation:{length:2,extent:4096,feature:i=>({type:2,properties:{class:i?'path':'primary'},loadGeometry:()=>[[[0,2048-i*33],[4096,2048-i*33]].map(([x,y])=>({x,y}))]})}},1500);
+  assert.equal(pair.road(10,-20,0,1,26),2);assert.equal(pair.road(10,-20,0,1),1);
   assert.equal(road('minor').road(10,-20,0,1,26),0);assert.equal(road('minor').road(10,-9,0,1,26),1);
 }
 
@@ -207,11 +213,30 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
   for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[40.42,-3.7],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
-  // The Aurelian walls: 900 m² in a strip four metres wide.
-  assert.equal(new Set(tall(41.8793,12.5007,{area:900,perimeter:450})).size,1);
-  assert.ok(new Set(tall(41.8793,12.5007,{area:900,perimeter:150})).size>7);
+  // A town wall: 900 m² in a strip four metres wide.
+  assert.equal(new Set(tall(41.8986,12.4768,{area:900,perimeter:450})).size,1);
+  assert.ok(new Set(tall(41.8986,12.4768,{area:900,perimeter:150})).size>7);
   // The unmeasured wing of a monument rises with the town around it.
   assert.ok(tall(51.5135,-.1133).filter(h=>h>=12).length>200);
+  // The rank of a block comes from the height in the source, or the detailed
+  // city would replace others than the ones the archive holds. The archive
+  // itself (sets=false) keeps the source heights.
+  const lat=41.8986,lon=12.4768,x=Math.floor((lon+180)/360*16384),y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192);
+  const box=(u,v,w)=>[{x:u,y:v},{x:u+w,y:v},{x:u+w,y:v+w},{x:u,y:v+w},{x:u,y:v}];
+  const blocks=Array.from({length:150},(_,i)=>({type:3,properties:{render_height:i%3?5:9+i%7},loadGeometry:()=>[box(40+i%15*30,40+(i/15|0)*190,14+i%6*3)]}));
+  const layer={extent:2048,length:blocks.length,feature:i=>blocks[i]},span=1820;
+  const shown=footprints(layer,span,x,y,cityZones({},span)),packed=footprints(layer,span,x,y,cityZones({},span),false);
+  assert.ok(packed.length>100&&packed.every(b=>b.height===5||b.height>=9&&b.height<=15));
+  assert.ok(shown.filter((b,i)=>b.height>packed[i].height).length>60,'raised');
+  assert.deepEqual(shown.map(b=>[b.key,b.score]),packed.map(b=>[b.key,b.score]));
+  // A kiosk in a park has no neighbour and stays low, a wide hall needs more room.
+  const lone=(w,gap)=>{
+    const all=Array.from({length:16},(_,i)=>[box(100+i%4*450,100+(i/4|0)*450,w),box(100+i%4*450+w+gap,100+(i/4|0)*450,w)]);
+    const l={extent:2048,length:32,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[all[i>>1][i&1]]})};
+    return footprints(l,span,x,y,cityZones({},span)).filter(b=>b.height>5).length;
+  };
+  assert.deepEqual([lone(16,16),lone(40,26)],[0,0]);
+  assert.ok(lone(16,10)>20&&lone(40,16)>20);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
   assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));
@@ -221,7 +246,8 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.equal(far('industrial_metal','roof_metal',5,41.7,12.9,3,2600).wall,named.industrial_metal);
 }
 // Monuments: stone without a tower's glass, ruins without windows.
-for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8976,12.4985,75,'italy_travertine'],[41.893,12.4835,45,'italy_travertine'],[41.8912,12.489,41,'italy_travertine'],[41.8922,12.4862,6,'blank_brick']]) {
+for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8976,12.4985,75,'italy_travertine'],[41.893,12.4835,45,'italy_travertine'],[41.8912,12.489,41,'italy_travertine'],[41.8922,12.4862,6,'blank_brick'],
+  [41.8898,12.4907,21,'blank_stucco'],[41.8906,12.4909,5,'blank_brick'],[41.8793,12.5007,5,'blank_brick'],[41.8825,12.4944,5,'blank_brick']]) {
   const near=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(near.wall.name,wall);assert.ok(!near.tower&&!near.ground&&!near.pitched&&near.roof.name!=='roof_tile');
   const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:3,cz:-3});
@@ -381,11 +407,11 @@ try {
   assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);
   // A pool in the court of a building does not sink it.
   const court=[square(3000,1000,120),square(3000,1000,60).reverse()],pool=cityZones({water:layer([[square(3000,1000,40),{class:'lake'}]])},span);
-  const ring={length:1,extent:4096,feature:()=>({type:3,properties:{render_height:5},loadGeometry:()=>court})};
+  const ring={length:2,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>i?[square(3000,1190,60)]:court})};
   let high=0;
   for(let i=0;i<5;i++) {
     if(i)for(const r of court)for(const p of r)p.x+=8;
-    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span))[0].height>5;
+    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span)).find(p=>p.rings.length>1).height>5;
   }
   assert.ok(pool.submerged(3000*pool.width/4096,1000*pool.width/4096)&&high>2,'courtyard '+high);
   assert.equal(footprints(layer(buildings),span,x,y,zones,false).filter(p=>p.tags.hide_3d).length,0);

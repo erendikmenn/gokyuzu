@@ -55,6 +55,8 @@ const clayDark=paint([[148,86,68],[106,96,92],[126,82,70],[164,98,74],[92,88,88]
  *          building is old, at twice the radius nearly none.
  * quarters [lat, lon, metres, walls]: districts whose old houses are mostly
  *          of one kind
+ * whole    cells whose middle cuts a window or a balcony. Half of one is
+ *          never shown, a narrow front stays blank
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
  *          named by brick, 'ruin' bare masonry
@@ -85,6 +87,7 @@ export const regions=[{
     ['italy_shops',8,4.4,1],
     ['italy_coppi',5,5,0,[[250,250,250],[238,226,214],[250,236,212],[226,206,196],[214,204,200]]],
   ],
+  whole:['italy_old_flats','italy_balcony_flats'],
   old:['italy_palazzo','italy_old_flats','italy_old_flats','italy_umbertino','italy_palazzo'],
   modern:['italy_balcony_flats','italy_balcony_flats','italy_brick_flats','italy_umbertino','italy_balcony_flats'],
   houses:['italy_old_flats','italy_old_flats','italy_balcony_flats'],
@@ -97,7 +100,12 @@ export const regions=[{
     [41.8976,12.4985,55,'stone'],[41.893,12.4835,10,'stone'],             // Santa Maria Maggiore, the Capitol's tower
     [41.8912,12.489,8,'stone'],[41.8923,12.4868,10,'stone'],              // Santa Francesca Romana, San Lorenzo in Miranda
     [41.8922,12.4862,300,'ruin'],[41.8886,12.4873,290,'ruin'],            // the Forums, the Palatine
-    [41.879,12.4925,190,'ruin'],[41.8899,12.4945,60,'ruin']],             // Caracalla, Ludus Magnus
+    [41.879,12.4925,190,'ruin'],[41.8899,12.4945,60,'ruin'],              // Caracalla, Ludus Magnus
+    [41.8898,12.4907,12,'arch'],[41.8906,12.4909,48,'ruin'],             // Arch of Constantine, Meta Sudans and the base of the Colossus
+    [41.8793,12.5007,12,'ruin'],[41.8825,12.4944,40,'ruin'],              // the Aurelian Walls, the greenhouses of San Sisto
+    [41.8744,12.4939,12,'ruin'],[41.8734,12.4992,12,'ruin'],[41.8737,12.5022,10,'ruin'],[41.875,12.5028,12,'ruin'],     // the walls from Porta Ardeatina to Porta Latina,
+    [41.8824,12.4992,10,'ruin'],[41.8883,12.5172,10,'ruin'],[41.8895,12.5181,10,'ruin'],[41.8902,12.5163,10,'ruin'],    // by Porta Metronia, around Santa Croce
+    [41.8951,12.5127,10,'ruin'],[41.897,12.5107,10,'ruin']],              // and up to Porta Tiburtina
   age:.22,
   tiled:[.86,.24,.93],
   pitched:[650,21],
@@ -305,12 +313,15 @@ export const regions=[{
   cores:[[48.865,2.335,4.6],[48.803,2.128,1.4],[50.6372,3.0634,1.5],[48.5819,7.7508,1.5],[49.4414,1.0935,1.4],[49.2554,4.0325,1.4],
     [47.2158,-1.5556,1.6],[48.1115,-1.68,1.3],[47.3222,5.0415,1.3],[47.3946,.6848,1.3],[47.902,1.906,1.2],[48.6925,6.1836,1.4]],
   // Flemish brick in Lille and its neighbours.
-  quarters:[[50.66,3.1,14000,['france_brick','france_brick','france_old_plaster','france_brick','france_haussmann']]],
+  quarters:[[48.8556,2.3655,115,['france_brick','france_brick','france_brick','france_old_plaster']],                         // Place des Vosges, Lille
+    [50.66,3.1,14000,['france_brick','france_brick','france_old_plaster','france_brick','france_haussmann']]],
   places:[[48.8462,2.3459,40,'stone'],[48.872,2.3316,40,'stone'],[48.87,2.3245,25,'stone'],   // Panthéon, Opéra, Madeleine
     [48.8511,2.3348,60,'stone'],[48.8634,2.3452,32,'stone'],[48.8661,2.3125,60,'stone'],       // Saint-Sulpice, Saint-Eustache, Grand Palais
     [48.8405,2.342,50,'stone'],[48.8762,2.3188,43,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
     [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone'],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
-    [48.8543,2.3471,80,'stone'],[48.8557,2.3468,62,'stone'],[48.861,2.3352,135,'palace']],                                     // the police headquarters, the Commercial Court, the Louvre
+    [48.8543,2.3471,80,'stone'],[48.8557,2.3468,62,'stone'],[48.861,2.3352,135,'palace'],[48.86154,2.33748,14,'palace'],[48.86173,2.33684,14,'palace'],   // the police headquarters, the Commercial Court, the Louvre
+    [48.86,2.3265,22,'palace'],[48.85402,2.33385,24,'stone'],                                    // Musée d'Orsay, Saint-Germain-des-Prés
+    [48.86917,2.3556,14,'arch']],                                                                // Porte Saint-Martin
   palaces:[[48.86148,2.33517,25,21]],
   age:.3,
   tiled:[.85,.22,.94],
@@ -348,11 +359,14 @@ export const regions=[{
   // White stucco in Belgravia and Pimlico, South Kensington, Bayswater and
   // Notting Hill, Primrose Hill. Pale stone in Bath, Edinburgh and
   // Glasgow, along Regent Street and around the Bank.
-  quarters:[...[[51.4925,-.141,1000],[51.4985,-.153,620],[51.4945,-.178,900],[51.5135,-.187,1000],[51.539,-.156,600]]
+  quarters:[[51.4992,-.1535,190,['uk_stucco']],...[[51.4925,-.141,1000],[51.4985,-.153,620],[51.4945,-.178,900],[51.5135,-.187,1000],[51.539,-.156,600]]
     .map(at=>[...at,['uk_stucco','uk_stucco','uk_georgian','uk_stucco','uk_stucco']]),
     ...[[51.3829,-2.3601,3500],[55.9505,-3.1935,4500],[55.861,-4.257,5000]].map(at=>[...at,['uk_portland','uk_stucco','uk_portland','uk_portland','uk_georgian']]),
     ...[[51.5105,-.1385,210],[51.5135,-.1405,150],[51.516,-.1417,170],[51.5131,-.0905,330]].map(at=>[...at,['uk_portland','uk_portland','uk_stucco','uk_portland']])],
-  places:[[51.4993,-.1273,75,'stone'],[51.49997,-.12675,36,'stone'],[51.496,-.1397,40,'brick'],[51.508,-.0759,128,'castle'],   // Westminster Abbey and Cathedral, the Tower
+  places:[[51.49885,-.12801,50,'castle'],                                                       // the Deanery and Dean's Yard, low and unmeasured
+    [51.5086,-.07602,12,'stone'],[51.50892,-.07717,14,'castle'],[51.50781,-.07782,22,'castle'],  // the Waterloo Block, Legge's Mount and the western gate
+    [51.51315,-.15893,14,'arch'],[51.50256,-.15083,14,'arch'],                                   // Marble Arch, Wellington Arch
+    [51.4993,-.1273,75,'stone'],[51.49997,-.12675,36,'stone'],[51.496,-.1397,40,'brick'],[51.508,-.0759,128,'castle'],   // Westminster Abbey and Cathedral, the Tower
     [51.4963,-.1764,45,'stone'],[51.4966,-.1719,50,'stone'],[51.5135,-.1133,86,'stone'],         // the museums of South Kensington, Law Courts
     [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'brick'],                                     // Southwark Cathedral, Albert Hall
     [51.5025,-.1288,95,'stone'],[51.5042,-.1247,85,'stone'],[51.514,-.0885,58,'stone'],          // Whitehall, the Bank of England
@@ -373,7 +387,7 @@ for(const r of regions) {
   r.quarters??=[];
   r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
-    r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true});
+    r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   r.quarters=r.quarters.map(([lat,lon,d,walls])=>[lat,lon,d,walls.map(name=>r.named[name])]);
   r.rear=r.named[r.rear];
@@ -449,7 +463,7 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
 // region's own.
 const finishes={
   stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],
-  ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],
+  arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],
   concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
 };
 /** A monument, or a wide low block of an old town, which is no factory. */
@@ -472,9 +486,10 @@ export const noFactory=core;
  * regionAt() has just found for this place. roof undefined: a flat deck. */
 export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const seed=key>>>24;
-  const old=draw(seed,1)/256<share;
+  const district=around(r.quarters,lastLat,lastLon,{cx,cz});
+  const old=draw(seed,1)/256<(district?Math.max(share,.88):share);
   const house=!civic&&!commercial&&area<380&&height<9;
-  const list=civic?r.civic:commercial?r.commerce:old?around(r.quarters,lastLat,lastLon,{cx,cz})||r.old:house?r.houses:r.modern;
+  const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   const wall=list[draw(seed,3)%list.length];
   // Tall post-war blocks end in a terrace.
   const tiled=!old&&height>22?0:r.tiled[house?2:old?0:1];

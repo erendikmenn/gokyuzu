@@ -296,7 +296,7 @@ export function tynChurch(m) {
       } else if(free)panel(m,p,u,3.6,2.6,8.6,.12,pane(m,p,u,4));
     }
     // Tower with eight turrets around its slate spire.
-    const x=s*10.1,z=23.2;
+    const x=s*10.1,z=23;
     box(x,-4,z,9.4,59,9.4,stone);
     for(const [q] of walls(x,z,9.4,9.4)) {
       for(const [y,h] of [[24,6],[34,7],[45,6.4]])if(detail)for(const k of sides)lancet(m,q,k*1.6,y,1.9,h,dark,pale,.25,2);

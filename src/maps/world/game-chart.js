@@ -69,7 +69,7 @@ const names={
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',montparnasse:'Montparnasse Kulesi','sacre-coeur':'Sacré-Cœur Bazilikası',invalides:'Invalides Kubbesi',
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
-  'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':'St Paul’s Katedrali','tower-bridge':'Tower Bridge',buckingham:'Buckingham Sarayı',westminster:'Westminster Sarayı','westminster-abbey':'Westminster Abbey',
+  'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':'St Paul’s Katedrali','tower-bridge':'Tower Bridge','white-tower':'Londra Kulesi',buckingham:'Buckingham Sarayı',westminster:'Westminster Sarayı','westminster-abbey':'Westminster Abbey',
   colosseum:'Kolezyum',pantheon:'Pantheon','st-peters':'San Pietro Bazilikası','st-peters-square':'San Pietro Meydanı',
   brandenburg:'Brandenburg Kapısı',reichstag:'Reichstag','berlin-tv-tower':'Berlin Televizyon Kulesi','berliner-dom':'Berlin Katedrali','victory-column':'Berlin Zafer Sütunu',
   rijksmuseum:'Rijksmuseum','dam-palace':'Amsterdam Kraliyet Sarayı',westerkerk:'Westerkerk','amsterdam-centraal':'Amsterdam Centraal',

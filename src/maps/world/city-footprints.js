@@ -26,7 +26,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
-  const palaces=[];
+  const palaces=[],boxes=[],raised=[];
   const wet=(a,b)=>zones.submerged?.(a/zones.step+zones.width/2,b/zones.step+zones.width/2);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
@@ -41,6 +41,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
       const u=(x0+x1)/2,v=(z0+z1)/2;
+      if(!hidden)boxes.push([x0,z0,x1,z1]);
       // A palace of which the map has only a few parts keeps its outline.
       const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
       if(hidden&&!whole)continue;
@@ -74,7 +75,14 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // with a pool belongs to no boat.
       const height=sets&&!whole&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
+      if(height>dims.height)raised.push([result.at(-1),dims.height,boxes.at(-1)]);
     }
+  }
+  // A town house has neighbours. What stands alone is a kiosk, a park lodge
+  // or a pavilion, and nobody measured it because it is low.
+  for(const [p,height,b] of raised) {
+    const gap=(p.area<400?12:20)/scale;
+    if(!boxes.some(q=>q!==b&&q[0]<b[2]+gap&&q[2]>b[0]-gap&&q[1]<b[3]+gap&&q[3]>b[1]-gap))p.height=height;
   }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
   // The lower parts of a palace share the walls of its outline.

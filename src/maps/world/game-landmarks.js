@@ -11,6 +11,7 @@ import { buckingham } from './landmark-buckingham.js';
 import { towerBridge } from './landmark-tower-bridge.js';
 import { westminster } from './landmark-westminster.js';
 import { westminsterAbbey } from './landmark-westminster-abbey.js';
+import { whiteTower } from './landmark-white-tower.js';
 import { invalides } from './landmark-invalides.js';
 import { sacreCoeur } from './landmark-sacre-coeur.js';
 import { catedralDaSe } from './landmark-se.js';
@@ -764,7 +765,7 @@ const build = {
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham, westminster,
-  'westminster-abbey': westminsterAbbey,
+  'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower,
   'tower-bridge': towerBridge,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
@@ -977,12 +978,17 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
   // screen. Link its program some seconds ahead, or that frame waits for it.
   let linked=false;
   function link() {
+    // Behind the loading screen the first mesh is linked with the scene.
+    // One which is still too far away then is linked right after it.
+    if(ctx&&!ctx.playable)return;
     linked=true;
-    if(!ctx?.playable||!ctx.precompile||!ctx.renderer?.isWebGLRenderer)return;
+    if(!ctx?.precompile||!ctx.renderer?.isWebGLRenderer)return;
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));
     g.setAttribute('color',new T.BufferAttribute(new Uint8Array(9),3,true));
-    try {Promise.resolve(ctx.precompile(new T.Mesh(g,material),false)).catch(()=>{});}
+    const stand=new T.Mesh(g,material);
+    stand.castShadow=shadows;
+    try {Promise.resolve(ctx.precompile(stand,false)).catch(()=>{});}
     catch {} // The first draw links it, as before.
   }
   function stream(point) {
