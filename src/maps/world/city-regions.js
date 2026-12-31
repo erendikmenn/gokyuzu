@@ -101,7 +101,7 @@ const sandblown=[[236,226,206],[222,208,182],[214,206,192],[240,234,220],[204,18
 const screed=[[250,248,242],[236,226,210],[226,214,196],[244,238,226],[214,202,184],[232,220,200],[206,196,180]];
 // Alger la blanche, medina lime, the ochre earth of Marrakesh.
 const blanche=paint([[236,232,222],[230,224,208],[238,235,228],[226,216,194],[232,228,220],[220,212,196],[234,226,204]],[239,235,225]);
-const limewash=paint([[240,237,228],[234,229,215],[238,235,228],[230,220,196],[236,233,226],[226,214,190],[214,222,226]],[240,237,228]);
+const limewash=paint([[240,237,228],[234,229,215],[228,232,230],[230,220,196],[236,233,226],[226,214,190],[214,222,226]],[240,237,228]);
 const render70=paint([[230,220,198],[222,208,180],[226,212,190],[214,196,168],[230,224,210],[218,202,182],[206,190,166]],[232,224,206]);
 const pise=paint([[204,146,110],[192,132,98],[212,160,126],[198,142,112],[184,124,94],[216,172,138],[206,152,116]],[218,170,136]);
 // Oil paint and stained render on the Gulf of Guinea, the coloured fronts of
@@ -576,10 +576,9 @@ export const regions=[{
   houses:['egypt_redbrick','egypt_village','egypt_redbrick','egypt_village','egypt_newcity'],
   commerce:['egypt_flats','egypt_downtown','egypt_newcity','egypt_flats'],
   civic:['egypt_mamluk'],
-  brick:'egypt_redbrick',
   rear:'egypt_redbrick',
   cores:[[30.048,31.247,3.4],[30.009,31.208,2.6],[30.083,31.245,2.2],[30.078,31.207,1.9],[31.198,29.905,2.6],[31.262,32.305,1.2],[29.968,32.548,1],[30.786,31,1.2],[31.04,31.38,1.2],
-    [27.181,31.184,1],[25.697,32.642,1],[24.089,32.899,1],[15.6,32.53,1.6],[15.645,32.482,1.9],[19.616,37.217,.9]],
+    [27.181,31.184,1],[25.697,32.642,1],[24.089,32.899,1],[15.6,32.53,1.6],[15.645,32.482,1.9],[19.616,37.217,.9],[30.091,31.323,1.4]],
   // The Khedive's Cairo, Zamalek, Heliopolis, the seafront of Alexandria and
   // Port Said; the walls and barracks of the Citadel; the old city between the
   // gates; the south of Gezira; the new towns in the desert.
@@ -589,10 +588,11 @@ export const regions=[{
       [30.048,31.2625,850,['egypt_redbrick','egypt_downtown','egypt_redbrick','egypt_mamluk','egypt_flats'],[8,16]],
       ...[[30.02,31.46,9500],[29.955,30.93,10000],[30.03,31.02,6500]].map(at=>[...at,['egypt_newcity','egypt_newcity','egypt_flats','egypt_newcity']]),
       [30.056,31.345,4000,['egypt_flats','egypt_flats','egypt_newcity','egypt_flats']],
-      ...[[25.697,32.642,2500],[24.089,32.899,4000],[15.6,32.53,2600],[15.645,32.482,4200]].map(at=>[...at,['egypt_village','egypt_flats','egypt_village','egypt_redbrick','egypt_village'],[4,10]])]),
+      ...[[25.697,32.642,2500],[24.089,32.899,4000],[15.6,32.53,2600],[15.645,32.482,4200]].map(at=>[...at,['egypt_village','egypt_flats','egypt_village','egypt_redbrick','egypt_village'],[4,7.2]])]),
   // The Museum, Sultan Hassan and ar-Rifa'i, al-Azhar, Ibn Tulun, al-Hakim,
-  // the Opera.
-  places:[[30.0478,31.2336,45,'stone'],[30.0322,31.2563,15,'stone'],[30.0328,31.2571,15,'stone'],[30.0457,31.2627,15,'stone'],[30.0287,31.2496,30,'stone'],[30.0545,31.2638,20,'stone'],[30.0426,31.224,45,'stone']],
+  // the Opera; the low court of the palace beside the mosque of the Citadel.
+  // The temples and mastabas of Giza, bare stone.
+  places:[[30.0478,31.2336,45,'stone'],[30.0322,31.2563,15,'stone'],[30.0328,31.2571,15,'stone'],[30.0457,31.2627,15,'stone'],[30.0287,31.2496,30,'stone'],[30.0545,31.2638,20,'stone'],[30.0426,31.224,45,'stone'],[30.02934,31.25911,20,'low'],[29.9765,31.1315,620,'castle'],[29.9752,31.1382,75,'castle']],
   age:.12,
   rise:[10,24],
   tiled:[.97,.93,.97],
@@ -623,16 +623,17 @@ export const regions=[{
   commerce:['maghreb_deco','maghreb_flats','maghreb_front','maghreb_flats'],
   civic:['maghreb_moorish'],
   rear:'maghreb_flats',
-  cores:[[33.593,-7.615,2.6],[34.022,-6.837,1.5],[34.04,-6.818,.8],[34.063,-4.975,1.5],[33.893,-5.563,1.1],[31.627,-7.987,1.9],[35.783,-5.81,1.4],[31.513,-9.77,.6],[35.169,-5.263,.5],[36.773,3.058,2.4],[35.703,-.649,1.7],[36.365,6.613,1.2],[36.9,7.766,1],[32.49,3.673,.8],
+  cores:[[33.593,-7.615,2.6],[30.92,-6.91,1.2],[34.022,-6.837,1.5],[34.04,-6.818,.8],[34.063,-4.975,1.5],[33.893,-5.563,1.1],[31.627,-7.987,1.9],[35.783,-5.81,1.4],[31.513,-9.77,.6],[35.169,-5.263,.5],[36.773,3.058,2.4],[35.703,-.649,1.7],[36.365,6.613,1.2],[36.9,7.766,1],[32.49,3.673,.8],
     [36.799,10.177,2],[36.87,10.342,.6],[35.826,10.637,.9],[34.735,10.762,1],[35.678,10.1,.8],[32.893,13.183,1.7],[32.118,20.067,1.3]],
   // Medinas; the red towns; Casablanca's boulevards; the French centres.
   quarters:[...[[33.6005,-7.6185,480],[34.0645,-4.975,1000],[34.027,-6.836,480],[34.04,-6.818,600],[33.8935,-5.566,600],[35.787,-5.811,350],[31.513,-9.77,500],[35.169,-5.263,600],[36.785,3.0605,400],[36.7985,10.1705,600],[36.87,10.342,700],[35.8265,10.638,380],[35.6785,10.101,550],[34.735,10.7615,330],[32.897,13.175,420]]
-      .map(at=>[...at,['maghreb_medina'],[5,10]]),
+      .map(at=>[...at,['maghreb_medina'],[5,7.4]]),
     ...[[31.63,-7.99,8000],[32.49,3.673,3000],[30.92,-6.91,4000]].map(at=>[...at,['maghreb_earth','maghreb_earth','maghreb_earth','maghreb_flats','maghreb_earth'],[4.5,10]]),
     [33.592,-7.614,1300,['maghreb_deco','maghreb_deco','maghreb_front','maghreb_deco'],[14,27]],
     ...[[36.768,3.056,1500],[35.702,-.648,1200],[36.8,10.1815,650],[36.366,6.611,500]].map(at=>[...at,['maghreb_front','maghreb_front','maghreb_deco','maghreb_front'],[13,25]])],
-  // Casablanca's prefecture, the cathedral of Tunis, the Bardo.
-  places:[[33.5903,-7.619,20,'stone'],[36.8008,10.18,20,'stone'],[36.8093,10.1343,40,'stone']],
+  // Casablanca's prefecture, the cathedral of Tunis, the Bardo; the minarets
+  // of the Koutoubia, of Hassan in Rabat and of the Zaytuna.
+  places:[[33.5903,-7.619,20,'stone'],[36.8008,10.18,20,'stone'],[36.8093,10.1343,40,'stone'],[31.62409,-7.99328,14,'arch'],[34.02414,-6.82279,14,'arch'],[36.79746,10.17077,12,'arch']],
   age:.15,
   rise:[8,18],
   tiled:[.97,.93,.97],
@@ -645,7 +646,8 @@ export const regions=[{
   id:'west_africa',
   lands:[[...zambezi,[11.55,-17.25],[11.4,-16],[11.9,-14.5],[12.9,-12.6],[13.3,-11],[12.9,-9.2],[12.2,-6.8],[11.6,-5],[9.6,-2.9],[8.5,-.9],[6.3,-.3],[6.3,.6],[7,1.9],[8.1,3.3],[7,4],[5.5,4],[4.7,5.6],[3.4,6.15],[1.2,5.7],[-.2,5.2],[-2,4.4],[-4,4.9],[-5.8,4.7],[-7.6,4.1],
       [-9.2,4.7],[-11.2,6.2],[-13.6,8.2],[-14,9.4],[-15.3,10.5],[-16.7,11],[-17,11.8],[-17.2,13.3],[-17.8,14.7],[-16.9,15.8],[-16.8,18.5],[-16.8,19.4],[-17,20.7],...sahara,...back(darfur),...rift],
-    [[-25.6,17.3],[-24,17.4],[-22.4,16.9],[-22.4,15.8],[-23.4,14.6],[-24.9,14.6],[-25.6,16.8]]],
+    [[-25.6,17.3],[-24,17.4],[-22.4,16.9],[-22.4,15.8],[-23.4,14.6],[-24.9,14.6],[-25.6,16.8]],
+    [[5.5,-1.55],[5.75,-1.55],[5.75,-1.3],[5.5,-1.3]]],
   cells:[
     ['west_africa_screen',8,6.2,2,stained],
     ['west_africa_bungalow',8,5.8,2,harmattan],
@@ -656,23 +658,25 @@ export const regions=[{
     ['west_africa_shops',8,4.4,1],
     ['west_africa_sheets',5,5,0,rusty],
   ],
-  old:['west_africa_tenement','west_africa_screen','west_africa_tenement','west_africa_brazilian','west_africa_tenement','west_africa_bungalow'],
+  old:['west_africa_tenement','west_africa_screen','west_africa_tenement','west_africa_screen','west_africa_tenement'],
   modern:['west_africa_screen','west_africa_tenement','west_africa_screen','west_africa_tropical','west_africa_tenement'],
   houses:['west_africa_bungalow','west_africa_bungalow','west_africa_tenement','west_africa_bungalow'],
   commerce:['west_africa_tropical','west_africa_screen','west_africa_tropical','west_africa_tenement'],
   civic:['west_africa_public'],
   rear:'west_africa_tenement',
   cores:[[6.455,3.393,1.8],[6.495,3.38,2.4],[6.53,3.355,2.6],[6.6,3.345,2],[7.383,3.897,2.5],[9.058,7.489,1.4],[11.995,8.52,1.8],[5.548,-.207,2.2],[6.69,-1.622,1.6],[5.323,-4.02,1.2],[5.303,-4.008,1.6],[14.67,-17.437,1.9],[14.684,-17.449,1.5],[16.025,-16.504,.6],[12.645,-7.995,1.6],[18.087,-15.978,1.3],
-    [6.365,2.43,1.5],[6.13,1.222,1.3],[12.367,-1.523,1.5],[13.513,2.112,1.2],[9.51,-13.71,1.3],[8.485,-13.234,1.3],[6.31,-10.8,1.1],[4.045,9.695,1.6],[3.864,11.516,1.5],[12.11,15.045,1.2],[4.363,18.556,1.1],[.392,9.454,1.2],[-4.27,15.285,1.4],[-4.305,15.31,2],[-8.815,13.232,2.2]],
+    [6.365,2.43,1.5],[6.13,1.222,1.3],[12.367,-1.523,1.5],[13.513,2.112,1.2],[9.51,-13.71,1.3],[8.485,-13.234,1.3],[6.31,-10.8,1.1],[4.045,9.695,1.6],[3.864,11.516,1.5],[12.11,15.045,1.2],[4.363,18.556,1.1],[.392,9.454,1.2],[-4.27,15.285,1.4],[-4.305,15.31,2],[-8.815,13.232,2.2],
+    [6.475,2.617,1.1],[6.362,2.087,1],[5.195,-3.735,.8]],
   // The Brazilian quarter of Lagos, Saint-Louis, Grand-Bassam, Porto-Novo and
-  // Ouidah; Marina and the two Plateaux, Luanda's bay.
+  // Ouidah; Marina and the two Plateaux, Luanda's bay; Ebute Metta and Yaba.
   quarters:[[6.4555,3.3985,480],[16.025,-16.504,650],[5.195,-3.735,900],[6.475,2.617,1200],[6.362,2.087,1200]]
     .map(at=>[...at,['west_africa_brazilian','west_africa_brazilian','west_africa_tenement','west_africa_brazilian'],[5.5,10.5]])
     .concat([[6.452,3.389,650],[5.323,-4.02,1000],[14.669,-17.434,1100],[-8.813,13.235,900],[-4.302,15.313,1100]]
-      .map(at=>[...at,['west_africa_tropical','west_africa_screen','west_africa_tropical','west_africa_brazilian'],[11,27]])),
+      .map(at=>[...at,['west_africa_tropical','west_africa_screen','west_africa_tropical','west_africa_brazilian'],[11,27]]))
+    .concat([[6.49,3.375,2500,['west_africa_tenement','west_africa_screen','west_africa_brazilian','west_africa_tenement','west_africa_bungalow'],[4.5,11]]]),
   age:.1,
   rise:[4.5,11],
-  tiled:[.8,.35,.97],
+  tiled:[.8,.35,.97,.1],
   deck:'roof_concrete',
   pitched:[700,12],
   towers:{office:['west_africa_tropical','glass_blue','office_concrete','west_africa_screen','ribbon_light','glass_dark','west_africa_tropical','grid_precast'],
@@ -684,7 +688,8 @@ export const regions=[{
     [[42.8,-22],[43.8,-17],[44.2,-15.8],[47.5,-14],[49.3,-11.7],[50.8,-15.2],[49.9,-18.5],[47.4,-25.4],[45,-25.9],[43.3,-24.9]],
     [[43,-11.2],[44.6,-11.9],[45.5,-12.6],[45.3,-13.2],[44,-12.7],[43,-12]],
     [[55,-20.7],[55.9,-20.7],[57.2,-19.8],[58,-19.9],[57.9,-20.7],[56,-21.6],[55.1,-21.4]],
-    [[55.2,-4.1],[56.1,-4.1],[56.1,-5],[55.2,-5]]],
+    [[55.2,-4.1],[56.1,-4.1],[56.1,-5],[55.2,-5]],
+    [[63.2,-19.55],[63.6,-19.55],[63.6,-19.85],[63.2,-19.85]]],
   cells:[
     ['east_africa_shades',8,6.2,2,uhuru],
     ['east_africa_bungalow',8,5.8,2,harmattan],
@@ -695,7 +700,7 @@ export const regions=[{
     ['east_africa_shops',8,4.4,1],
     ['east_africa_sheets',5,5,0,mabati],
   ],
-  old:['east_africa_tenement','east_africa_shades','east_africa_bluestone','east_africa_tenement','east_africa_swahili','east_africa_tenement'],
+  old:['east_africa_tenement','east_africa_shades','east_africa_bluestone','east_africa_tenement','east_africa_shades'],
   modern:['east_africa_tenement','east_africa_shades','east_africa_tenement','east_africa_bluestone'],
   houses:['east_africa_bungalow','east_africa_bungalow','east_africa_bluestone','east_africa_bungalow'],
   commerce:['east_africa_shades','east_africa_bluestone','east_africa_shades','east_africa_tenement'],
@@ -705,15 +710,15 @@ export const regions=[{
     [-1.945,30.06,1.2],[-3.38,29.36,1.1],[4.85,31.6,1],[-18.91,47.527,1.8],[-20.162,57.503,1.2],[-20.88,55.45,1]],
   // Stone Town, the old towns of Mombasa and Lamu; the centre of Nairobi; the
   // tenements of Eastleigh, Pipeline and Githurai; Kariakoo.
-  quarters:[...[[-6.1625,39.1895,700],[-4.0625,39.679,450],[-2.27,40.902,500]].map(at=>[...at,['east_africa_swahili'],[6,12]]),
-    [-1.285,36.8215,850,['east_africa_shades','east_africa_bluestone','east_africa_shades','east_africa_swahili'],[11,28]],
+  quarters:[...[[-6.1625,39.1895,700],[-4.0625,39.679,450],[-2.27,40.902,500]].map(at=>[...at,['east_africa_swahili'],[6,8.2]]),
+    [-1.285,36.8215,850,['east_africa_shades','east_africa_bluestone','east_africa_shades'],[11,28]],
     ...[[-1.275,36.85,1500],[-1.315,36.895,1500],[-1.21,36.89,2000]].map(at=>[...at,['east_africa_tenement','east_africa_tenement','east_africa_tenement','east_africa_bluestone'],[11,24]]),
     [-6.82,39.273,900,['east_africa_tenement','east_africa_shades','east_africa_tenement','east_africa_swahili'],[7,24]]],
   // Nairobi: Parliament, the Holy Family.
   places:[[-1.2899,36.8198,70,'stone'],[-1.2872,36.8207,20,'stone']],
   age:.1,
   rise:[4.5,13],
-  tiled:[.7,.3,.98],
+  tiled:[.7,.3,.98,.1],
   deck:'roof_concrete',
   pitched:[700,11],
   towers:{office:['glass_blue','east_africa_shades','office_concrete','ribbon_light','glass_green','east_africa_shades','glass_dark','grid_precast'],
@@ -737,24 +742,25 @@ export const regions=[{
   houses:['south_africa_suburb','south_africa_suburb','south_africa_facebrick','south_africa_suburb'],
   commerce:['south_africa_streamline','south_africa_facebrick','south_africa_sandstone','south_africa_streamline'],
   civic:['south_africa_sandstone'],
-  brick:'south_africa_facebrick',
   rear:'south_africa_facebrick',
   cores:[[-33.923,18.42,1.8],[-33.917,18.388,1],[-33.935,18.462,1.5],[-33.937,18.86,.8],[-34.193,18.433,.6],[-26.203,28.045,1.9],[-26.19,28.05,1.3],[-25.747,28.19,1.7],[-29.858,31.025,1.9],[-33.96,25.617,1.1],[-33.015,27.905,1],[-29.117,26.217,1],[-29.601,30.38,1],[-28.741,24.763,.8],
     [-22.565,17.083,1],[-22.678,14.527,.8],[-26.648,15.155,.6],[-17.829,31.05,1.3],[-20.155,28.583,1.2],[-15.416,28.283,1.1],[-15.786,35.005,.9],[-24.655,25.91,.8],[-25.967,32.577,2.1],[-19.835,34.838,1]],
   // The Bo-Kaap, Long Street, Observatory, Simon's Town, Stellenbosch; the
   // seafront flats, Hillbrow, the centre of Johannesburg, Maputo.
   quarters:[[-33.9205,18.4153,340,['south_africa_bokaap'],[4,7.5]],
-    ...[[-33.9255,18.4165,430],[-34.193,18.433,700]].map(at=>[...at,['south_africa_lace','south_africa_lace','south_africa_streamline','south_africa_bokaap'],[7,11]]),
+    ...[[-33.9255,18.4165,430],[-34.193,18.433,700]].map(at=>[...at,['south_africa_lace','south_africa_lace','south_africa_streamline','south_africa_sandstone'],[7,11]]),
     [-33.937,18.468,1500,['south_africa_lace','south_africa_bokaap','south_africa_suburb','south_africa_bokaap'],[4,7.5]],
-    [-33.937,18.86,1100,['south_africa_bokaap','south_africa_lace','south_africa_bokaap'],[4.5,9]],
+    [-33.937,18.86,1100,['south_africa_bokaap','south_africa_lace','south_africa_bokaap'],[4.5,7.5]],
     ...[[-33.914,18.388,1100],[-26.189,28.05,1100],[-29.852,31.036,1000],[-25.755,28.21,900]].map(at=>[...at,['south_africa_facebrick','south_africa_streamline','south_africa_facebrick'],[12,32]]),
     ...[[-26.2045,28.043,900],[-33.922,18.4225,600],[-25.967,32.577,2300]].map(at=>[...at,['south_africa_streamline','south_africa_sandstone','south_africa_streamline','south_africa_facebrick','south_africa_streamline'],[9,27]])],
+  // Homes without shops: the Bo-Kaap, Observatory.
+  quiet:[[-33.9205,18.4153,340,true],[-33.937,18.468,1500,true]],
   // Cape Town: the Castle, City Hall, Parliament, the Museum, the Rhodes
   // Memorial, the University, the Convention Centre.
   places:[[-33.9259,18.4276,80,'castle'],[-33.9254,18.4237,30,'stone'],[-33.9262,18.4201,85,'stone'],[-33.9289,18.4149,20,'stone'],[-33.95236,18.45898,12,'stone'],[-33.9575,18.461,90,'stone'],[-33.9159,18.4268,80,'glass']],
   age:.08,
   rise:[4.5,14],
-  tiled:[.55,.15,.97],
+  tiled:[.55,.15,.97,.05],
   deck:'roof_concrete',
   pitched:[700,11],
   towers:{office:['glass_blue','south_africa_streamline','office_concrete','ribbon_light','glass_dark','south_africa_facebrick','grid_precast','glass_sky'],
@@ -884,8 +890,8 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   const wall=list[draw(seed,3)%list.length];
   // Tall post-war blocks end in a terrace. Where houses may be tall, a
-  // small one in an old row has the roof of its row.
-  const tiled=!old&&height>22?0:r.tiled[house&&!(old&&r.house)?2:old?0:1];
+  // small one in an old row has the roof of its row. A fourth share is for the old blocks higher than a gable.
+  const tiled=!old&&height>22?0:r.tiled[house&&!(old&&r.house)?2:!old?1:r.tiled[3]!==undefined&&height>r.pitched[1]?3:0];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
     roof:draw(seed,6)/256<tiled?r.roof:undefined};

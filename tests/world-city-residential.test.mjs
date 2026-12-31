@@ -138,7 +138,7 @@ const planted=vacantGardens(suburban);
 const dryHome={...prior[50],zone:'residential',base:0,height:7.5,tags:{building:'yes'}};
 const roofNames=new Set();
 for(let key=0;key<50000;key+=793) {
-  const style=styleFor({...dryHome,key},30,31);
+  const style=styleFor({...dryHome,key},31,54);
   assert.ok(!style.pitched);
   roofNames.add(style.roof.name);
   assert.ok(!style.wall.name.includes('siding'));
