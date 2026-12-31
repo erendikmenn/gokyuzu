@@ -1,0 +1,62 @@
+# Engine, rotor and cockpit sounds against recordings
+
+Measured and listened to on 31 December 2026. Nothing of a recording is in the game: the loops are synthesised (`gen_fighters.py`, `gen_airliners.py`,
+`gen_a350.py`, `gen_uh60.py`, `gen_common.py`) and set beside the recordings.
+
+## 1. The recordings
+
+US military films from [DVIDS](https://www.dvidshub.net) (public domain) and [Freesound](https://freesound.org).
+
+| Aircraft | Outside, passing | Outside, idling or hovering | Cockpit |
+|---|---|---|---|
+| F-16 | [276296](https://freesound.org/s/276296/) (CC0) | [DVIDS 870884](https://www.dvidshub.net/video/870884), 1-10 s | [DVIDS 818343](https://www.dvidshub.net/video/818343), 45-54 s |
+| F-22 | [DVIDS 887337](https://www.dvidshub.net/video/887337), 9-37 s | [DVIDS 481165](https://www.dvidshub.net/video/481165), 45-54 s | [DVIDS 992946](https://www.dvidshub.net/video/992946), 49-58 s |
+| F-35 | [431473](https://freesound.org/s/431473/) (CC BY 3.0) | [DVIDS 959855](https://www.dvidshub.net/video/959855), 271-280 s | [DVIDS 782272](https://www.dvidshub.net/video/782272), 150-155 s |
+| NF-5 | F-5: [183627](https://freesound.org/s/183627/) (CC BY 3.0) | T-38: [DVIDS 997699](https://www.dvidshub.net/video/997699), 77-85 s | none |
+| KAAN | none; two F-15: [221668](https://freesound.org/s/221668/) (CC BY 4.0) | none | none |
+| F-4 | [DVIDS 502800](https://www.dvidshub.net/video/502800), 5-14 s, with music over it: a weak reference | none | none |
+| UH-60 | [DVIDS 863502](https://www.dvidshub.net/video/863502), 2-16 s | [DVIDS 641245](https://www.dvidshub.net/video/641245), 11-20 s | [DVIDS 843895](https://www.dvidshub.net/video/843895), 12-20 s |
+| 737 | MAX: [763040](https://freesound.org/s/763040/) (CC BY-NC 4.0) | none | P-8A: [DVIDS 910648](https://www.dvidshub.net/video/910648), 5-10 s |
+| A320 | an unnamed airliner: [868157](https://freesound.org/s/868157/) (CC BY 4.0) | none | none that may be used freely |
+| A350 | none | none | passenger cabin: [787790](https://freesound.org/s/787790/) (CC0) |
+
+A film was left out when its rotor turned at the wrong rate for its caption (a UH-60 beats 17.2 times a second).
+
+## 2. What the recordings do
+
+- **Engines hold their level.** Slices of 0.1 s of 60-250 Hz vary by 0.9-1.2 dB and of 250-1000 Hz by 0.6-0.8 dB, hardly more than plain Gaussian
+  noise. The old loops swelled by two to three times that and were heard as breathing.
+- **Passing jets are uneven**, but slowly: 1.3-1.7 dB between 1 and 4 Hz above 300 Hz. Hence `torn()`: gusts of 0.6-7 Hz.
+- **No narrow resonance.** Three bands of 5 % width in the roar sang like a vowel when they swept down with the Doppler shift; that howl gave every jet
+  away. They are 16 % wide now (`growl()`).
+- **Cockpits carry lines, not wind.** The P-8A stands on the orders of its 79 Hz fan shaft, the F-16 on 111, 211, 401 and 1787 Hz. Hence the `cabin`
+  loops, whose orders keep one phase (`order_set()`).
+- **The rotor strikes.** Beside a hovering UH-60 300-4000 Hz pulse as deeply as the lows, and one strike is not as strong as the next.
+- **The high notes go first with distance**, and a jet that comes closer is louder than one that goes: the angle is that of the place the sound left
+  (`em.cos` in `src/audio/index.js`), not of where the aircraft is now.
+
+## 3. Blind listening
+
+One listener, a model that takes audio as input, heard the recording and then the sound before and the sound after in random order, not told which was
+which. Likeness and realism out of 10. The same pair differs by about a point between rounds, so half points mean nothing.
+
+| | before | after | kept |
+|---|---|---|---|
+| F-16 passing / idling / cockpit | 5.5 / 4 / 2 | 7.5 / 9 / 9 | after |
+| F-22 passing / idling / cockpit | 7 / 4 / 2 | 6.5 / 8 / 8 | after; passing: before in one round, after in the other |
+| F-35 passing / idling / cockpit | 5.5 / 3 / 2 | 8 / 8 / 7 | after |
+| NF-5 passing / idling | 5 / 6 | 8.5 / 8 | after |
+| KAAN passing | 6 | 8 | after |
+| F-4 passing | 5.5 | 7 | after (weak reference) |
+| UH-60 passing / hovering / cockpit | 7 / 5 / 5 | 7.5 / 8 / 9 | after |
+| 737 passing / cockpit | 7.5 / 2 | 7 / 8 | passing: before; cockpit: after |
+| A320 passing / cockpit | 8 / 3 | 6.5 / 6 | passing: before, though the later one is the more realistic (8 to 7.5); cockpit: after |
+| A350 cabin | 3 | 7 | after |
+
+Asked in pairs which one is synthetic, the listener still names the game's sound nearly every time (not for the F-22 and the F-35 idling and the F-22's
+cockpit), and likeness is then lower, 4-8. What it misses most: every strike of the rotor alike, a coarser rasp in the 737's cockpit, and jets
+that pass too evenly.
+
+## 4. Where the loops live
+
+`src/audio/loops/` in git, in place of the asset pack's files of the same name (`loops_in_code.py`).
