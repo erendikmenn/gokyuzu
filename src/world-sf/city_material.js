@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
-import { compressedTexture, nextUpload, uploadPart, uploadPicture } from '../core/gpu-bc.js';
+import { compressedTexture, nextWrite, uploadPart, uploadPicture } from '../core/gpu-bc.js';
 import { decodePicture } from '../core/bitmap.js';
 import { detectDevice, hardwareD3D11 } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -159,7 +159,7 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
       for (const b of images) b.close();
       const out = [];
       for (const [k, [kind]] of kinds.entries()) {
-        await nextUpload();   // (the read is 17 MB: not in the frame of the last array's large level)
+        await nextWrite();   // (the read is 17 MB: not in the frame of the last array's large level)
         jobs[k].close();
         await jobs[k].done;
         const t = array(kind);

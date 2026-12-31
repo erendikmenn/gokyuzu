@@ -40,8 +40,12 @@ const warn=console.warn;console.warn=()=>{}; // (its self test finds no pixels h
 await encoder.ready;
 console.warn=warn;
 for(const kind of ['bc7s','bc7two','bc5'])encoder.has(kind);
+// A card that draws every third turn of the 16 ms queue.
 const timer=globalThis.setTimeout;
-globalThis.setTimeout=(f,ms)=>timer(()=>{if(ms===16)frame++;f();},0);
+let turns=0,drawn=[];
+globalThis.requestAnimationFrame=f=>{drawn.push(f);};
+globalThis.setTimeout=(f,ms)=>ms===250?0:timer(f,0);
+const beat=setInterval(()=>{if(++turns%3)return;frame++;const now=drawn;drawn=[];for(const f of now)f();},1);
 const start=()=>{calls=[];return new Set(alive);};
 const writes=()=>calls.filter(c=>c[0]==='compressedTexSubImage3D').map(([,,level,x,y,layer,w,h,count,,bytes,at,f])=>({level,x,y,layer,w,h,count,bytes,at,f}));
 const size={w:512,h:512,levels:10},{parts}=chainLayout(512,512,10,8);
@@ -50,12 +54,12 @@ try {
     const before=start(),job=encoder.collect('bc7s',{...size,count:8});
     await job.add([{}],[0,1,2,3].map(i=>[i,512*i,0]));
     await job.add([{}],[4,5,6,7].map(i=>[i,512*(i-4),0]));
-    // Every block of every picture is drawn, a bounded part of them a frame.
+    // Every block of every picture is drawn, a bounded part of them a turn.
     const areas=new Map();
-    let total=0;
-    for(const [,,,w,h,f] of calls.filter(c=>c[0]==='viewport')){total+=w*h;areas.set(f,(areas.get(f)||0)+w*h);}
+    let total=0,task=0;
+    for(const [k,,,w,h] of calls)if(k==='viewport'){total+=w*h;areas.set(task,(areas.get(task)||0)+w*h);}else if(k==='flush')task++;
     assert.equal(total,parts.reduce((n,p)=>n+p.bytes/16,0));
-    assert.ok(areas.size>1&&Math.max(...areas.values())<=64*1024,'a frame draws '+Math.max(...areas.values()));
+    assert.ok(areas.size>1&&Math.max(...areas.values())<=64*1024,'a turn draws '+Math.max(...areas.values()));
     assert.equal(calls.filter(c=>c[0]==='readPixels').length,0);
     job.close();
     assert.equal(calls.filter(c=>c[0]==='readPixels').length,1,'read once');
@@ -69,7 +73,8 @@ try {
     for(const c of all)assert.deepEqual([c.layer,c.count,c.bytes,c.at],[0,8,parts[c.level].bytes,parts[c.level].at]);
     const large=all.find(c=>c.level===0).f;
     assert.equal(all.filter(c=>c.f===large).length,1,'the largest level alone');
-    assert.ok(new Set(all.map(c=>c.f)).size>=4);
+    assert.ok(frame>large,'and nothing after it in its frame');
+    assert.equal(new Set(all.map(c=>c.f)).size,4,'a drawn frame for each step');
 
     // One picture of it into one layer.
     calls=[];
@@ -97,5 +102,5 @@ try {
     job.close();await job.done;job.free();
     lost=false;
   }
-} finally {globalThis.setTimeout=timer;}
+} finally {clearInterval(beat);globalThis.setTimeout=timer;delete globalThis.requestAnimationFrame;}
 console.log('PASS an array comes row by row, goes up level by level and leaves nothing behind');

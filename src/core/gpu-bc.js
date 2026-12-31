@@ -20,6 +20,7 @@
 // Nothing here is trusted blindly: a test picture goes through the whole path first (selfTest); a driver that gets it
 // wrong, or one without the formats (FAMILIES), leaves encoder.ok false and every caller on
 // its uncompressed path.
+import { nextFrame } from './slices.js';
 import * as THREE from 'three';
 import { detectDevice } from './gpu-device.js';
 import { switchedOff } from './switches.js';
@@ -571,7 +572,9 @@ async function uploadBands(renderer, image, t, signal, top = 0, h = image.height
 const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
 let frames = Promise.resolve();
-export const nextUpload = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
+const nextUpload = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
+/** The turn of a large write or read: in the queue as well, and at most one in a drawn frame. Weak cards draw 30 a second, two timers each. */
+export const nextWrite = async () => { await nextUpload(); await nextFrame(); };
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else
@@ -807,7 +810,8 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     };
   }
   async function paced(copy, parts, texture) {
-    for (const part of framesOf(parts)) { await nextUpload(); copy(texture, 0, part); }
+    for (const part of framesOf(parts)) { await nextWrite(); copy(texture, 0, part); }
+    await nextFrame();   // (what follows is not in the frame of the largest level)
   }
   function collect(kind, { w, h, levels, count }) {
     const { parts, bytes: used } = chainLayout(w, h, levels, count), line = LINE[1];
