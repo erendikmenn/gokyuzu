@@ -84,7 +84,6 @@ import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 import { $t } from '../i18n/index.js';
-import { crashText } from '../i18n/crash.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -1413,7 +1412,7 @@ function bindFlightEvents(flight) {
   flight.on('crash', () => {
     if (state.mission && state.mission.claimCrash(flight)) return;   // missions hook: a rated ditching is not a crash
     if (ffc && ffc.onCrash(flight)) return;   // free-flight challenges hook: running runs fail, the flight's results show
-    audio.play('crash'); hud.showMessage(flight.crashReason ? $t`Kaza! ${crashText(flight.crashReason)}` : $t('Kaza!'), 3500);
+    audio.play('crash'); hud.showCrash(flight.crashReason);
     state.crashTimer = state.mission ? 0 : 4;   // missions hook: the results screen instead of the automatic reset
   });
   flight.on('touchdown', (i) => {

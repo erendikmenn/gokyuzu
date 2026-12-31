@@ -1972,14 +1972,13 @@ export function createHUD(container) {
       toastAt = 0;
       positionTopStack(true);
     },
+    /** The crash card; `reason` as the flight model says it (flight.crashReason). */
+    showCrash(reason) {
+      if (reason || !ccReason.textContent) setCrashText(reason);
+      if (!prev.crashed) { crash.classList.add('on'); ccard.classList.add('on'); prev.crashed = true; }
+    },
     showMessage(textStr, ms = 1500) {
       const str = String(textStr ?? '');
-      const km = str.match(/^kaza!?\s*(.*)$/i);
-      if (km) {                                            // crash → the crash card instead of a toast
-        if (km[1] || !ccReason.textContent) setCrashText(km[1]);
-        if (!prev.crashed) { crash.classList.add('on'); ccard.classList.add('on'); prev.crashed = true; }
-        return;
-      }
       // short status messages ("Kamera: Takip") go to the small chip, the rest to the big toast
       const m = str.match(/^([^:]{2,18}):\s*(.{1,24})$/);
       if (ms <= 1200 && m) { showChip(m[1], m[2], Math.max(900, ms)); return; }
