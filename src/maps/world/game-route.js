@@ -50,20 +50,25 @@ function candidates(runways,category,id) {
 const CLIMB={airliner:.05,fighter:.16,helicopter:.1}, DIVE={fighter:.32,helicopter:.107};
 const LACK=90, CLOSE=60, HIGH=1500;
 const HILLY='İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.';
-const hillyArrival=({relief})=>{
-  const {arrival=0,high=0,down=Infinity}=relief?.plan||{};
+const hillyArrival=({relief},approach)=>{
+  const plan=relief?.plan||{};
+  // (another end picked on the chart has its own way down)
+  const {arrival=0,high=0,down=Infinity}=plan.end && approach?.least!=null && approach.rw!==plan.end
+    ? {arrival:approach.ground,high:approach.over,down:approach.least} : plan;
   return arrival>LACK||down<CLOSE||high>HIGH;
 };
-/** The warning of the arrival once more, 180 km before it: on a long flight the first one is hours old. f: the flight, each frame. */
+/** The warning of the arrival once more, 180 km before it: on a long flight the first one is hours old. f: the flight, each frame, and its approach. */
 export function arrivalReminder(runways) {
   const [a,b]=runways?.airports||[], far=p=>Math.hypot(p.x-b.center.x,p.z-b.center.z);
   let told=!b||far(a.center)<400000;
-  return f=>{
+  return (f,approach)=>{
     if(told||far(f.position)>180000)return '';
     told=true;
-    return hillyArrival(runways)?HILLY:'';
+    return hillyArrival(runways,approach)?HILLY:'';
   };
 }
+// km on the standard fuel, 85 % of what the autopilot flies level at 9000 m (helicopter 900-5000 m) until the tanks are dry.
+const RANGE={f16:1850,f22:2150,f35:1500,kaan:2400,f4:1650,nf5:1300,uh60:450};
 export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
@@ -72,7 +77,7 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   const {departure=0,out=Infinity}=runways.relief?.plan||{};
   if(hillyArrival(runways))warnings.push(HILLY);
   if(departure>LACK||departure>0&&out<CLOSE+20)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
-  if(runways.reliefLate)warnings.push('Arazi verisi zamanında yüklenemedi. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.');
+  if(runways.reliefLate)warnings.push('Arazi verisi alınamadı. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.');
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
   if(estimate?.rangeWarning) {
     const {payload,trip,reserve,fuel}=estimate;
@@ -81,6 +86,9 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
     warnings.push(reason+' '+(aircraft.name||aircraft.id)+' · '+kg(payload)+' yükle tahmini uçuş yakıtı '+
       kg(trip)+', yedek '+kg(reserve)+'. En fazla '+kg(fuel)+' alınabilir.');
   }
+  const range=!unlimited && RANGE[aircraft.id]*1000, b=runways.airports[1].center;
+  if(range && spawn && Math.hypot(b.x-spawn.x,b.z-spawn.z)>range)
+    warnings.push('Yakıt yetmeyebilir. '+(aircraft.name||aircraft.id)+' tek depoyla güvenle yaklaşık '+RANGE[aircraft.id]+' km uçar.');
   return warnings.join(' ');
 }
 
@@ -229,7 +237,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   }
   else route.add(target.center.x,target.center.z,{alt:target.elevation+rise});
   // (m the best way still lacks, 0 where the ground is clear or unknown, and its smallest heights over ground out and down)
-  if(terrain)terrain.plan=lacks;
+  if(terrain)terrain.plan={...lacks,end};
   return {id:target.icao,airport:target.icao,name:target.name};
 }
 

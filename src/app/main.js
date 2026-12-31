@@ -1944,7 +1944,7 @@ function simulate(dt, t0) {
     }
     const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
     state.longHaul?.update(t0);
-    const reminder = state.view && state.remindArrival?.(state.view);
+    const reminder = state.view && state.remindArrival?.(state.view, state.navRoute?.approach);
     if (reminder) hud.showMessage(reminder, 8500);
     perf.lap(0);
     // (statistics off — Do Not Track, GPC, ?telemetry=0, localhost — nothing is measured; a reset of the view starts a new

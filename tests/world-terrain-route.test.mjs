@@ -302,3 +302,31 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
   }
   console.log('PASS what cannot be cleared does not lift the way');
 }
+
+// ---- the limits of the two warnings
+{
+  const text = plan => routeWarning({ airports: pair().runways.airports, relief: { plan } }, a320neo, undefined, true);
+  for (const [plan, out, down] of [[{}, 0, 0], [{ departure: 91 }, 1, 0], [{ departure: 89 }, 0, 0], [{ departure: 20, out: 70 }, 1, 0],
+    [{ departure: 0, out: 40 }, 0, 0], [{ departure: 20, out: 90 }, 0, 0], [{ arrival: 91 }, 0, 1], [{ arrival: 89, high: 1400 }, 0, 0],
+    [{ down: 50 }, 0, 1], [{ down: 70 }, 0, 0], [{ high: 1600 }, 0, 1]]) {
+    const said = text(plan), name = JSON.stringify(plan);
+    assert.equal(/Kalkış yolunda dağ/.test(said), !!out, name); assert.equal(/çevresi dağlık/.test(said), !!down, name);
+  }
+  console.log('PASS the limits of the warnings');
+}
+
+// ---- fighters and the helicopter are told of a trip beyond their fuel; another end picked on the chart is judged by its own way
+{
+  const spawn = { x: 0, z: 0 }, trip = km => ({ airports: [{ center: spawn }, { ...pair().runways.airports[1], center: { x: km * 1000, z: 0 } }] });
+  for (const [id, category, near, far] of [['f16', 'fighter', 1500, 2200], ['uh60', 'helicopter', 400, 600]]) {
+    assert.doesNotMatch(routeWarning(trip(near), { id, category }, spawn), /Yakıt/, id);
+    assert.match(routeWarning(trip(far), { id, category }, spawn), /Yakıt/, id);
+    assert.doesNotMatch(routeWarning(trip(far), { id, category }, spawn, true), /Yakıt/, id);
+  }
+  const end = {}, runways = plan => ({ airports: [{ center: { x: 0, z: 0 } }, { center: { x: 9e5, z: 0 } }], relief: { plan: { ...plan, end } } });
+  const said = (plan, approach) => arrivalReminder(runways(plan))({ position: { x: 8e5, z: 0 } }, approach);
+  assert.match(said({ arrival: 200 }, { rw: end, ground: 200, over: 200, least: 9 }), /dağlık/);
+  assert.equal(said({ arrival: 200 }, { rw: {}, ground: 0, over: 0, least: 304 }), '');
+  assert.match(said({ arrival: 0 }, { rw: {}, ground: 200, over: 200, least: 100 }), /dağlık/);
+  console.log('PASS range of fighters and the helicopter, reminder of the end flown to');
+}
