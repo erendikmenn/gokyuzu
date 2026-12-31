@@ -12,24 +12,25 @@
 //   fx.update(dt, anchor)                                   once per frame, last; anchor: the player's place
 //   fx.clear()  fx.dispose()
 //
-// Four draws in all (trails, bursts, streaks, motors), none while nothing burns. Pools of fixed size: when one is full the oldest
+// Five draws in all (trails behind the bursts, bursts, trails, streaks, motors), none while nothing burns. Pools of fixed size: when one is full the oldest
 // piece goes, or motor() says null. No light is added to the scene: one more would compile every material anew.
 import * as THREE from 'three';
-import { createLight, tooFar } from './pool.js';
+import { createLight, tooFar, VEILS } from './pool.js';
 import { createTrails, TRAIL } from './trail.js';
 import { createMotors } from './motors.js';
 import { createStreaks } from './streaks.js';
 import { createBursts } from './bursts.js';
 
-export const POOLS = { desktop: { bursts: 256, streaks: 64, motors: 16 }, phone: { bursts: 96, streaks: 32, motors: 8 } };
+// bursts: two thirds of the rows at most stay lit (256, phones 96); the rest is there so that the oldest burst can fade out while a new one begins
+export const POOLS = { desktop: { bursts: 384, streaks: 64, motors: 16 }, phone: { bursts: 144, streaks: 32, motors: 8 } };
 const START = 1, LONG = 600;                       // s: the clock begins here (0 marks an empty row), and begins again after this long, when nothing is in the air
 const EARTH = [0.30, 0.235, 0.165];
 
 export function createFx(scene, { quality = {}, camera }) {
-  const preset = quality.deviceClass === 'phone' ? 'phone' : 'desktop', P = POOLS[preset], light = createLight(), wind = { value: new THREE.Vector3() };
+  const preset = quality.deviceClass === 'phone' ? 'phone' : 'desktop', P = POOLS[preset], light = createLight(), wind = { value: new THREE.Vector3() }, veil = { value: Array.from({ length: VEILS }, () => new THREE.Vector4()) };
   const group = new THREE.Group(); group.name = 'weapon_fx'; scene.add(group);
-  const trails = createTrails({ slots: P.motors, preset, light, wind }), motors = createMotors({ slots: P.motors, light }), streaks = createStreaks({ n: P.streaks, light });
-  const bursts = createBursts({ n: P.bursts, light, wind, streaks, camera, small: preset === 'phone' });
+  const trails = createTrails({ slots: P.motors, preset, light, wind, veil }), motors = createMotors({ slots: P.motors, light, veil }), streaks = createStreaks({ n: P.streaks, light });
+  const bursts = createBursts({ n: P.bursts, light, wind, veil, streaks, camera, small: preset === 'phone' });
   const all = [trails, bursts, streaks, motors], home = trails.pool.mesh.position;
   for (const f of all) group.add(f.pool.mesh);
   let now = START;
@@ -62,7 +63,7 @@ export function createFx(scene, { quality = {}, camera }) {
     get cover() { return bursts.cover; },
     async prepare(renderer) {
       // compiled, then drawn once with nothing in it (no pixel: empty rows have no width): programs, pictures and buffers are on the card before the first use
-      const was = all.map((f) => f.pool.mesh.visible); for (const f of all) f.pool.mesh.visible = true;
+      const was = all.map((f) => f.pool.mesh.visible); for (const f of all) f.pool.mesh.visible = true; trails.back.visible = true;
       try { if (renderer.compileAsync) await renderer.compileAsync(group, camera, scene); if (renderer.initTexture) for (const t of new Set(all.flatMap((f) => [f.pool.uniforms.tNoise, f.pool.uniforms.tLobes]))) if (t) renderer.initTexture(t.value);
         if (renderer.isWebGLRenderer) {
           const alone = new THREE.Scene(), auto = renderer.autoClear, shadow = renderer.shadowMap.autoUpdate; alone.fog = scene.fog; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; alone.add(group);
@@ -72,7 +73,7 @@ export function createFx(scene, { quality = {}, camera }) {
       finally { all.forEach((f, i) => { f.pool.mesh.visible = was[i]; }); }
     },
     /** For the frame behind the loading screen that draws everything once. */
-    show(on) { for (const f of all) f.pool.mesh.visible = on; },
+    show(on) { for (const f of all) f.pool.mesh.visible = on; trails.back.visible = on; },
     setWind(v) { wind.value.copy(v); },
     setLight(o) { light.set(o); },
     motor({ radius = 0.09, length = 3.2, smoke = 1, dark = 0, wide = 1 } = {}) { const h = take(0); if (h) { h.radius = radius; h.length = length; h.smoke = smoke; h.dark = dark; h.wide = wide; } return h; },
@@ -87,9 +88,9 @@ export function createFx(scene, { quality = {}, camera }) {
       if (dt > 0) now += dt;
       const a = trails.alive(now), b = bursts.alive(now), c = streaks.alive(now), d = motors.lit > 0;
       if (anchor && tooFar(anchor, home)) { const x = Math.round(anchor.x), y = Math.round(anchor.y), z = Math.round(anchor.z); for (let i = 0; i < 4; i++) all[i].pool.move(x, y, z, a || b || c || d); }
-      trails.pool.mesh.visible = a; bursts.pool.mesh.visible = b; streaks.pool.mesh.visible = c; motors.pool.mesh.visible = d;
+      trails.pool.mesh.visible = a; trails.back.visible = a && b; bursts.pool.mesh.visible = b; streaks.pool.mesh.visible = c; motors.pool.mesh.visible = d;
       if (!(a || b || c || d)) { if (now > LONG && !slots.some((h) => h.used)) { now = START; for (const f of all) f.rewind?.(); } return; }
-      light.read(); if (b) bursts.budget(now, dt);
+      light.read(); bursts.budget(now, dt);
       for (let i = 0; i < 4; i++) { all[i].pool.uniforms.uTime.value = now; all[i].pool.flush(); }
     },
     clear() { for (const h of slots) h.used = false; for (const f of all) f.clear(); now = START; },

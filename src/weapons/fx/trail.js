@@ -5,15 +5,16 @@
 //
 // Pictures it is measured against: a solid motor's trail is a dense white rope with round lumps about as long as it is wide, sharp
 // on the sunny side and blue-grey on the other; after a few seconds it bends, tears into beads and thins out.
-import { createPool, VS_HEAD, VS_TAIL, FS_OUT } from './pool.js';
+import * as THREE from 'three';
+import { createPool, PREMULTIPLIED, VS_VEIL, VS_HEAD, VS_TAIL, FS_OUT } from './pool.js';
 import { noiseTexture } from './textures.js';
 
 export const TRAIL = { desktop: { segments: 128, length: 40, life: 5 }, phone: { segments: 64, length: 80, life: 5 } };
 
-const VS = /* glsl */`${VS_HEAD}
+const VS = /* glsl */`${VS_HEAD}${VS_VEIL}
   attribute vec4 aP0, aP1, aD0, aD1;       // ends (from the mesh) and when they were left; the way there and how far along the trail (m)
   attribute vec4 aLook;                    // how thick at either end, how dark (0 white .. 1 soot), how wide
-  uniform float uLife; uniform vec3 uWind, uSun, uAmb, uSunDir;
+  uniform float uLife, uBack; uniform vec3 uWind, uSun, uAmb, uSunDir;
   varying vec3 vP; varying vec4 vL; varying vec3 vK; varying vec3 vC; varying float vAlong;
   void main() {
     float x = position.x, L = distance(aP0.xyz, aP1.xyz), x2 = x * x, x3 = x2 * x;
@@ -29,6 +30,7 @@ const VS = /* glsl */`${VS_HEAD}
     float on = step(1e-4, aLook.x + aLook.y) * step(age, uLife) * smoothstep(4.0, mix(80.0, 22.0, smoothstep(0.1, 0.6, sl)), d);
     // the same smoke over a wider rope; seen along the rope there is more of it in the way
     float tau = thick * 5.0 / (0.55 + r) * pow(1.0 - min(k, 1.0), 1.4) / max(sl, 0.18) * min(r / least, 1.0);
+    float behind = fxBehind(p, fxEye()); tau *= mix(1.0 - behind, behind, uBack);      // (drawn twice: what lies behind a burst before it, the rest after)
     p += side * position.y * max(r, least) * 1.25 * on * step(0.01, tau);
     vAlong = clamp(dot(way, eye) / max(sl, 0.05), -5.0, 5.0) * r;
     vP = vec3(s, position.y * 1.25, max(r, least));
@@ -69,13 +71,17 @@ const STEPS = 5, shape = { position: [], index: [] };
 for (let i = 0; i <= STEPS; i++) shape.position.push(i / STEPS, -1, 0, i / STEPS, 1, 0);
 for (let i = 0; i < STEPS; i++) { const k = i * 2; shape.index.push(k, k + 2, k + 3, k, k + 3, k + 1); }
 
-export function createTrails({ slots, preset, light, wind }) {
+export function createTrails({ slots, preset, light, wind, veil }) {
   const P = TRAIL[preset], n = P.segments;
   const pool = createPool({
     name: 'weapon-trail', n: slots * n, parts: slots, order: 8, places: [0, 4], shape, vs: VS, fs: FS,
     layout: [['aP0', 4], ['aP1', 4], ['aD0', 4], ['aD1', 4], ['aLook', 4]],
-    uniforms: { ...light.U, uWind: wind, uLife: { value: P.life }, tNoise: { value: noiseTexture() } },
+    uniforms: { ...light.U, uWind: wind, uLife: { value: P.life }, uBack: { value: 0 }, uVeil: veil, tNoise: { value: noiseTexture() } },
   });
+  // the same rows and the same program once more, under the bursts; everything but uBack is shared
+  const back = new THREE.Mesh(pool.mesh.geometry, new THREE.ShaderMaterial({ name: 'weapon-trail', uniforms: { ...pool.uniforms, uBack: { value: 1 } }, vertexShader: VS, fragmentShader: FS, fog: true, ...PREMULTIPLIED }));
+  back.name = 'weapon-trail-back'; back.material.customProgramCacheKey = pool.material.customProgramCacheKey; back.frustumCulled = false; back.renderOrder = 6; back.castShadow = back.receiveShadow = false; back.visible = false;
+  back.onBeforeRender = pool.mesh.onBeforeRender; back.onAfterRender = pool.mesh.onAfterRender; pool.mesh.add(back);
   const { data, stride } = pool, o = pool.mesh.position;
   const S = Array.from({ length: slots }, () => ({ next: 0, on: false, ended: -1e9, s: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, t: 0, thick: 0 }));
   let last = -1e9;
@@ -91,7 +97,7 @@ export function createTrails({ slots, preset, light, wind }) {
   }
   const keep = (T, p, d, now, thick) => { T.x = p.x; T.y = p.y; T.z = p.z; T.dx = d.x; T.dy = d.y; T.dz = d.z; T.t = now; T.thick = thick; };
   return {
-    pool, preset: P,
+    pool, back, preset: P,
     /** Where the smoke leaves now (p) and which way its source goes (d, unit); once per frame. */
     emit(k, p, d, now, thick, dark = 0, wide = 1) {
       const T = S[k]; last = now;

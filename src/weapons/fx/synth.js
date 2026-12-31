@@ -87,7 +87,7 @@ const MADE = {
       for (let i = 0; i < len; i++) { const t = i / rate, k = (((at + i) % n) + n) % n; x[k] += a * (2.2 * (1 - t / T) * Math.exp(-t / T * 0.7) + hiss[k] * 0.55 * Math.exp(-t / 0.0035) + low[k] * 1.2 * Math.exp(-t / 0.008) - 0.9 * Math.sin(TAU * 100 * t) * Math.exp(-t / 0.006)); }
       if (s % 4 === 3) yield;
     }
-    for (let i = 0; i < n; i++) x[i] = Math.tanh(x[i] * 0.7); return x;
+    for (let i = 0; i < n; i++) { x[i] = Math.tanh(x[i] * 0.7); if (cut(i)) yield; } return x;
   },
   *clunk(rate) {
     const n = Math.round(rate * 0.9), thump = yield* noise(n, rate, 51, 40, 260), hit = yield* noise(n, rate, 52, 700, 4200), x = new Float32Array(n);
@@ -99,7 +99,7 @@ const MADE = {
         for (const [hz, g, fall] of rings) v += a * g * Math.sin(TAU * hz * u) * Math.exp(-u / fall) * on;
         v += a * on * (thump[i] * 0.8 * Math.exp(-u / 0.05) + hit[i] * 0.5 * Math.exp(-u / 0.008));
       }
-      x[i] = Math.tanh(v * 0.7) * Math.min(1, (0.9 - t) / 0.1); if (cut(i)) yield;
+      x[i] = Math.tanh(v * 0.7) * Math.min(1, (0.9 - t) / 0.1); if (i % 256 === 255) yield;
     }
     return x;
   },

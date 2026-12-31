@@ -1,10 +1,10 @@
 // What glows at a nozzle or a muzzle: the flame of a solid motor (it leaves the nozzle narrow and nearly white, the shocks stand in
 // it as a row of bright knots, the tail is torn and orange) and the flash of a gun, each with a round glare that stays a point of light far away. Two quads a
 // source, one draw for all; the rows are written each frame from the places the caller gives.
-import { createPool, VS_HEAD, VS_TAIL, QUAD } from './pool.js';
+import { createPool, VS_HEAD, VS_VEIL, VS_TAIL, QUAD } from './pool.js';
 import { noiseTexture } from './textures.js';
 
-const VS = /* glsl */`${VS_HEAD}
+const VS = /* glsl */`${VS_HEAD}${VS_VEIL}
   attribute vec4 aAt, aWay, aHow;         // nozzle, how bright; way of the flame, its radius (m); kind (0 motor, 1 gun), part (0 flame, 1 glare), length (m), a number of its own
   varying vec2 vUv; varying vec4 vHow; varying float vI, vFar;
   void main() {
@@ -18,7 +18,7 @@ const VS = /* glsl */`${VS_HEAD}
     vFar = smoothstep(0.35, 1.3, fxPixel(d) * 1.5 / aWay.w);                       // (0: the flame itself can be seen, 1: only its light)
     vUv = vec2(position.x, position.y * mix(0.5, 1.0, aHow.y) + 0.5 - 0.5 * aHow.y); vHow = aHow;
     // seen from the end the flame is all core; the flame's quad has no width there and the glare takes over
-    vI = aAt.w * mix(smoothstep(0.03, 0.25, sl), 0.75 + 0.6 * smoothstep(0.5, 0.05, sl), aHow.y) * smoothstep(0.6, 2.5, d);
+    vI = aAt.w * mix(smoothstep(0.03, 0.25, sl), 0.75 + 0.6 * smoothstep(0.5, 0.05, sl), aHow.y) * smoothstep(0.6, 2.5, d) * (1.0 - 0.94 * fxBehind(aAt.xyz, fxEye()));      // (smoke in front of it)
 ${VS_TAIL.replace('#include <fog_vertex>', '')}
   }`;
 const FS = /* glsl */`
@@ -49,10 +49,10 @@ const FS = /* glsl */`
     gl_FragColor.a = clamp(h * vI, 0.0, 1.0) * 0.75 * (1.0 - vHow.y);        // (the flame hides what is behind it, the glare does not)
   }`;
 
-export function createMotors({ slots, light }) {
+export function createMotors({ slots, light, veil }) {
   const pool = createPool({
     name: 'weapon-motor', n: slots * 2, order: 10, places: [0], shape: QUAD, vs: VS, fs: FS, fog: false,
-    layout: [['aAt', 4], ['aWay', 4], ['aHow', 4]], uniforms: { uSun: light.U.uSun, tNoise: { value: noiseTexture() } },
+    layout: [['aAt', 4], ['aWay', 4], ['aHow', 4]], uniforms: { uSun: light.U.uSun, uVeil: veil, tNoise: { value: noiseTexture() } },
   });
   const { data, stride } = pool, o = pool.mesh.position;
   let lit = 0; const on = new Uint8Array(slots);

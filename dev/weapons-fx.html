@@ -114,6 +114,13 @@ window.cost = (n = 60) => {
   const gl = renderer.getContext(), px = new Uint8Array(4), run = () => { const a = performance.now(); for (let i = 0; i < n; i++) renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - a) / n; };
   run(); const on = run(), calls = renderer.info.render.calls; fx.group.visible = false; run(); const off = run(), rest = renderer.info.render.calls; fx.group.visible = true; const a = performance.now(); for (let i = 0; i < 1000; i++) fx.update(1e-6, camera.position); return { with: on, without: off, calls: calls - rest, update: (performance.now() - a) / 1000 };
 };
+/** How many layers the card really shades, in screens: every fragment of the effects adds one step, seen or not. The page is spent afterwards. */
+window.layers = () => {
+  const W = 480, H = Math.round(480 / camera.aspect), rt = new THREE.WebGLRenderTarget(W, H), px = new Uint8Array(W * H * 4), was = renderer.getClearAlpha(); let n = 0;
+  fx.group.traverse((m) => { if (m.isMesh && m.material.blendDst !== THREE.OneFactor) { m.material.fragmentShader = 'void main() { gl_FragColor = vec4(1.0 / 255.0); }'; m.material.blendDst = THREE.OneFactor; const k = m.material.customProgramCacheKey(); m.material.customProgramCacheKey = () => k + '-layers'; m.material.needsUpdate = true; } });
+  const alone = new THREE.Scene(); alone.fog = scene.fog; alone.add(fx.group); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(alone, camera); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); renderer.setRenderTarget(null); renderer.setClearAlpha(was); scene.add(fx.group); rt.dispose();
+  for (let i = 0; i < px.length; i += 4) n += px[i]; return n / (W * H);
+};
 window.fx = fx;
 if (still) { window.last = window.still(name, num('t', 0)); window.ready = true; }
 else {

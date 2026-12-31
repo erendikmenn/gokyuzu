@@ -9,7 +9,7 @@ const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
 const V = (x, y, z) => new THREE.Vector3(x, y, z), DT = 1 / 60;
 const make = (deviceClass) => { const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 1e5); camera.position.set(0, 20, 200); camera.updateMatrixWorld(); return { scene, camera, fx: createFx(scene, { quality: { deviceClass }, camera }) }; };
-const shown = (fx) => fx.group.children.filter((m) => m.visible).length;
+const shown = (fx) => { let n = 0; fx.group.traverseVisible((o) => { if (o.isMesh) n++; }); return n; };
 const alive = (fx) => fx.group.children.reduce((n, m) => { const d = m.geometry.attributes[Object.keys(m.geometry.attributes)[1]].data.array; return n + d.reduce((k, x) => k + (x !== 0), 0); }, 0);
 const run = (fx, s, at = null) => { for (let t = 0; t < s; t += DT) fx.update(DT, at); };
 
@@ -24,7 +24,7 @@ for (const device of ['desktop', 'phone']) {
   for (let k = 0; k < 600; k++) { for (let i = 0; i < got.length; i++) got[i].move(V(k * 12, 100 + i, 0), V(1, 0, 0), 1); fx.update(DT); }
   check(`${device}: the pools did not grow`, fx.group.children.every((m, i) => m.geometry.instanceCount === size[i][0] && Object.values(m.geometry.attributes)[1].data.array === size[i][1]));
   check(`${device}: numbers all finite`, size.every(([, a]) => a.every(Number.isFinite)));
-  check(`${device}: all four drawn at most`, shown(fx) > 0 && shown(fx) <= 4, `${shown(fx)}`);
+  check(`${device}: five draws at most`, shown(fx) > 0 && shown(fx) <= 5, `${shown(fx)}`);
   for (const m of got) m.end();
   run(fx, 12); check(`${device}: idle draws nothing`, shown(fx) === 0 && !fx.active);
   check(`${device}: motors free again`, fx.motor() !== null);
@@ -58,8 +58,39 @@ for (const device of ['desktop', 'phone']) {
   fx.groundBurst(V(0, 0, 0), 1, 0.4, undefined, up); let worst = 0, n = 0;
   for (let i = 0; i < d.count; i++) { const j = i * d.stride; if (!(a[j + 10] > 0)) continue; n++; const h = a[j + 1] - (0.5 * a[j] - 0.2 * a[j + 2]); worst = Math.max(worst, Math.abs(h - a[j + 19])); }
   check('slope: heights are over the slope', n > 40 && worst < 1e-3, `${n} pieces, ${worst.toExponential(1)}`);
-  fx.clear(); let most = 0; for (const z of [90, 45, 25, 12]) { fx.clear(); camera.position.set(0, 8, z); camera.updateMatrixWorld(); fx.groundBurst(V(0, 0, 0), 1, 1); fx.airBurst(V(5, 20, 0), null, 1.4, 1); for (let t = 0; t < 8; t += DT) { fx.update(DT); most = Math.max(most, fx.cover); } }
-  check('close by: never more than two screens', most > 1 && most < 2, most.toFixed(2));
+  // counted apart from the limiter: every row's quad where the vertex shader puts it, over a grid of points on the picture, near plane and all (dev/weapons-fx.html: layers() counts the same on the card)
+  const U = fx.group.children.find((m) => m.name === 'weapon-burst').material.uniforms, home = fx.group.children[0].position, W = 48, H = 30, M = new THREE.Matrix4(), q = new THREE.Vector4(), fract = (x) => x - Math.floor(x), smooth = (l, h, x) => { const t = Math.min(1, Math.max(0, (x - l) / (h - l))); return t * t * (3 - 2 * t); };
+  const layers = () => {
+    M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const E = camera.position, e = camera.matrixWorld.elements, right = V(e[0], e[1], e[2]), high = V(e[4], e[5], e[6]), t = fx.time, keep = U.uKeep.value; let n = 0;
+    for (let i = 0; i < d.count; i++) {
+      const r = a.subarray(i * d.stride, (i + 1) * d.stride), T = t - r[3], K = T / r[10], kind = r[11]; if (!(r[10] > 0) || T < 0 || K > 1) continue;
+      const k = Math.max(r[7], 1e-3), c = (1 - Math.exp(-k * T)) / k, climb = r[10] * 0.45, p = V(r[0] + r[4] * c, r[1] + r[5] * c + (r[17] > 0 ? r[17] * climb * (1 - Math.exp(-T / climb)) * smooth(0, 0.8, T) : r[17] * (T - c)), r[2] + r[6] * c).add(home);
+      let s = r[8] + (r[9] - r[8]) * (kind === 0 ? 0.62 * (1 - Math.exp(-T * 5)) + 0.38 * Math.sqrt(K) : kind === 2 ? 1 - Math.exp(-3.2 * K) : K ** 0.45); const land = r[1] - r[19] + home.y; if (kind === 0) p.y = Math.max(p.y, land + s * 0.12);
+      const D = p.distanceTo(E), on = smooth(keep + 0.08, keep - 0.08, r[22]) * smooth(s * 0.3 + 2, s * 1.1 + 6, D) * (kind > 1 ? 1 - K : 1 - smooth(0.12 + 0.48 * r[23], 1, K)); if (on < 0.004) continue; if (kind === 3) s = Math.min(s, D * 0.45);
+      const own = r[16], w = own * 6.28 + T * 0.35 * (fract(own * 13.7) - 0.5), cs = Math.cos(w), sn = Math.sin(w), foot = V(r[0], r[1], r[2]).add(home), axis = p.clone().setY(Math.max(p.y, land)).sub(foot), across = axis.clone().cross(E.clone().sub(p)).normalize(), P = [];
+      for (let v = 0; v < 8; v++) {
+        const g = (v + 0.5) * Math.PI / 4, x = Math.cos(g) * 1.0824, y = Math.sin(g) * 1.0824, bx = x * (0.8 + 0.45 * fract(own * 53)), by = y * (0.8 + 0.45 * fract(own * 71));
+        const o = kind === 1 ? foot.clone().addScaledVector(axis, y * 0.54 + 0.5).addScaledVector(across, x * s) : kind === 2 ? V(p.x + x * s, land + 0.25, p.z + y * s) : p.clone().addScaledVector(right, (cs * bx - sn * by) * s).addScaledVector(high, (sn * bx + cs * by) * s); q.set(o.x, o.y, o.z, 1).applyMatrix4(M); P.push([q.x, q.y, q.w]);
+      }
+      // inside an outline that may reach behind the eye: the edge functions in homogeneous coordinates (Olano and Greer), all of one sign
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = (x + 0.5) / W * 2 - 1, Y = (y + 0.5) / H * 2 - 1; for (let v = 1; v < 7; v++) { const A = P[0], B = P[v], C = P[v + 1], f = (A, B) => X * (A[1] * B[2] - A[2] * B[1]) + Y * (A[2] * B[0] - A[0] * B[2]) + A[0] * B[1] - A[1] * B[0], det = A[0] * (B[1] * C[2] - B[2] * C[1]) - A[1] * (B[0] * C[2] - B[2] * C[0]) + A[2] * (B[0] * C[1] - B[1] * C[0]), g = Math.sign(det); if (g && f(A, B) * g > 0 && f(B, C) * g > 0 && f(C, A) * g > 0) { n++; break; } } }
+    }
+    return n / (W * H);
+  };
+  for (const z of [90, 45, 25, 12]) {
+    fx.clear(); camera.position.set(0, 8, z); camera.updateMatrixWorld(); fx.groundBurst(V(0, 0, 0), 1, 1); fx.airBurst(V(5, 20, 0), null, 1.4, 1); let most = 0;
+    for (let i = 0; i < 360; i++) { fx.update(DT); if (i % 10 === 0) most = Math.max(most, layers()); }
+    check(`${z} m from two bursts: about two screens at most, counted`, most > 1 && most < 2.05, most.toFixed(2));
+  }
+}
+{ // the draw order: a far burst that comes later goes under a near one; and the oldest fades before its rows are taken
+  const { fx, camera } = make('desktop'), pool = fx.group.children.find((m) => m.name === 'weapon-burst'), d = pool.geometry.attributes.aFrom.data, a = d.array, zs = () => { const o = []; for (let i = 0; i < d.count; i++) if (a[i * d.stride + 10] > 0) o.push(a[i * d.stride + 2] < -60 ? 'far' : 'near'); return o; };
+  fx.airBurst(V(0, 0, 0)); run(fx, 0.5); fx.airBurst(V(0, 0, -160)); fx.update(DT); let o = zs(); check('order: the later, farther burst is drawn first', o.lastIndexOf('far') < o.indexOf('near') && o.includes('far'));
+  camera.position.set(0, 20, -400); camera.updateMatrixWorld(); run(fx, 0.4); o = zs(); check('order: and last when the camera stands on the other side', o.lastIndexOf('near') < o.indexOf('far'));
+  fx.clear(); let worst = 0, gone = 0; const lit = () => { let k = 0; for (let i = 0; i < d.count; i++) { const j = i * d.stride, age = fx.time - a[j + 3]; if (!(a[j + 10] > 0) || age > a[j + 10] || a[j] > -190) continue; k += a[j + 26] ? Math.max(0, Math.min(1, (a[j + 26] - fx.time) / 0.9)) : 1; } return k; };
+  fx.groundBurst(V(-200, 0, 0)); run(fx, 1.5); const all = lit(); let was = all; for (let i = 0; i < 360; i++) { if (i < 180 && i % 20 === 0) fx.groundBurst(V(i, 0, 0)); fx.update(DT); const l = lit(); worst = Math.max(worst, was - l); gone = Math.max(gone, all - l); was = l; }
+  check('order: nine more bursts in three seconds: the first one fades, no frame takes more than a tenth of it', gone > all * 0.95 && worst < all * 0.1, `${all} rows, at most ${worst.toFixed(1)} a frame`);
+  check('order: a trail is drawn under and over the bursts', fx.group.children.some((m) => m.children.some((c) => c.name === 'weapon-trail-back' && c.renderOrder < pool.renderOrder && c.geometry === m.geometry)));
 }
 // ------------------------------------------------------------------------------------------------ sound
 const ear = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, at = (x, vx = 0, y = 0) => ({ x, y, z: 0, vx, vy: 0, vz: 0 }), hear = (s, piece = 'near', inside = false, e = ear) => arrive(s, e, piece, inside, {});

@@ -40,6 +40,20 @@ export const VS_TAIL = /* glsl */`
     #include <logdepthbuf_vertex>
     #include <fog_vertex>
 `;
+/** How many bursts the other effects know of, and in GLSL how much p lies behind one of them, seen from e (0 .. 1). uVeil: where, how wide (0: none). */
+export const VEILS = 6;
+export const VS_VEIL = /* glsl */`
+  uniform vec4 uVeil[${VEILS}];
+  float fxVeil(vec4 v, vec3 e, vec3 ray, float d) {
+    vec3 to = v.xyz - e; float D = length(to), off = length(cross(to, ray));
+    return step(1e-3, v.w) * step(0.0, dot(to, ray)) * smoothstep(v.w * 1.25, v.w, off) * smoothstep(-0.25, 0.25, (d - D) / max(v.w, 1.0));
+  }
+  float fxBehind(vec3 p, vec3 e) {
+    vec3 ray = p - e; float d = max(length(ray), 1e-3), w = 0.0; ray /= d;
+    ${Array.from({ length: VEILS }, (_, i) => `w = max(w, fxVeil(uVeil[${i}], e, ray, d));`).join(' ')}
+    return w;
+  }
+`;
 /** Straight colour through the scene's tone and air, then times what it covers: col, a (cover) and add (0 covers, 1 only adds light). */
 export const FS_OUT = /* glsl */`
     gl_FragColor = vec4(col, 1.0);
