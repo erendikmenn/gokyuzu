@@ -256,6 +256,7 @@ def shops():
         for i, (a, c, t) in enumerate(arcs):
             r, back = (c - a) / 2, 1.3 if i == 0 else 0.35
             reveal(a, c, oz + 0.02, t, back, shade)
+            quad((a, back, oz), (c, back, oz), (c, back, t), (a, back, t), shade)
             arch(a, c, t - r, wall, back)
             ring(a, c, t - r, stone, w=0.24, out=0.07)
             for x in (a - 0.24, c):

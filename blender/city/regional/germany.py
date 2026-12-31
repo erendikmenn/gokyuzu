@@ -35,7 +35,7 @@ def altbau():
             c, w = (x0 + x1) / 2, 0.17
             surround(x0, x1, z0, z1, trim, w=w, out=0.09, sill=i != 3)
             top = z1 + w
-            if i in (0, 2, 5, 7):
+            if i in (0, 2, 5):
                 box(x0 - 0.34, x1 + 0.34, -0.27, 0.0, top + 0.06, top + 0.16, trim)
                 prism([(x0 - 0.34, top + 0.16), (x1 + 0.34, top + 0.16), (c, top + 0.44)], -0.25, 0.0, trim)
             else:
@@ -46,7 +46,7 @@ def altbau():
         x0, x1, z = ox + 5.95, ox + 8.3, oz + 0.1
         box(x0, x1, -1.1, 0.0, z - 0.2, z, trim)
         for x in (x0 + 0.15, x1 - 0.4):
-            prism([(x, z - 0.2), (x + 0.25, z - 0.2), (x + 0.25, z - 0.65), (x, z - 0.65)], -0.45, 0.0, trim)
+            prism([(x, z - 0.2), (x + 0.25, z - 0.2), (x + 0.25, z - 0.42), (x, z - 0.42)], -0.45, 0.0, trim)
         rails(x0 + 0.05, x1 - 0.05, z, -1.06, iron, h=0.98)
         box(x0 + 0.3, x1 - 0.3, -1.22, -1.09, z + 0.72, z + 0.98, leaf)
         for f in range(2):
