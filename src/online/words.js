@@ -14,10 +14,12 @@ export const keepMode = (m) => { try { localStorage.setItem(MODE, m); } catch { 
 
 /** Said to everybody, whatever they choose: nothing is fired yet. */
 export const noFire = () => $t('Bu sürümde kimse ateş edemez, kimse vurulamaz.');
+/** Where the invitation works: a friend in another house cannot open it, and only this side can say so. */
+export const homeOnly = () => $t('Davet linki yalnız aynı ev ağında (aynı Wi-Fi’de) çalışır, internetten çalışmaz.');
 export const MODE_TEXT = {
   unarmed: { short: () => $t('Silahsız'), long: () => $t('Silahsız uçuyorsun.') },
-  armed: { short: () => $t('Silahlı'), long: () => $t('Uçağın yüklü görünür: menüde seçtiğin mühimmat takılıdır.') },
-  ghost: { short: () => $t('Hayalet'), long: () => $t('Haritada görünmezsin. Silahlar gelince de sana kilitlenilemez, vurulamazsın. Yakınındakiler uçağını görür.') },
+  armed: { short: () => $t('Silahlı'), long: () => $t('Uçuşa silahlı başlarsan menüde seçtiğin mühimmat takılı görünür. Yalnız F-16, F-4 ve KAAN’da var.') },
+  ghost: { short: () => $t('Hayalet'), long: () => $t('Haritada görünmezsin. Yakınındakiler uçağını ve ismini görür.') },
 };
 export function modeButtons(parent, className, pick) {
   const group = el('div', className, parent); group.setAttribute('role', 'group'); group.setAttribute('aria-label', $t('Uçuş türü'));
@@ -31,8 +33,9 @@ export function whyText(why) {
     case 'full': return $t('Oda dolu: en çok 8 kişi uçabilir.');
     case 'busy': return $t('Şu an yeni oda açılamıyor: çok sayıda oda açık. Birkaç dakika sonra yeniden dene.');
     case 'elsewhere': return $t('Bu odaya başka bir sekmeden girdin.');
-    case 'lost': case 'silent': return $t('Oda sunucusuna ulaşılamıyor.');
-    default: return why && why.startsWith('name') ? $t('Bu ismi kullanamazsın. En çok 16 harf; link, numara ve kaba söz olmaz.') : $t('Odaya girilemedi.');
+    case 'outside': return $t('Bu odaya yalnız aynı ev ağından girilir. Aynı Wi-Fi’ye bağlan, VPN açıksa kapat.');
+    case 'lost': case 'silent': return $t('Oda sunucusuna ulaşılamıyor. Aynı Wi-Fi’de olduğundan emin ol, VPN açıksa kapat.');
+    default: return why && why.startsWith('name') ? $t('Bu ismi kullanamazsın. En çok 16 harf, rakam, boşluk, _ veya -. Link, telefon numarası ve kaba söz olmaz.') : $t('Odaya girilemedi.');
   }
 }
 /** Copies, also where the page has no clipboard of its own (plain http on the home network). */
