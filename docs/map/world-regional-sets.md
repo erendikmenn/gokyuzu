@@ -37,7 +37,8 @@ sürdürür. İlk set İtalya'nındır (Roma).
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.
 4. `node tests/world-city-regions.test.mjs` dosyaları, ölçüleri, renkleri ve sınırları denetler. Teste ülkenin
    birkaç kenti ile sınırın dışında kalması gereken komşu kentler eklenir.
-5. Dışarıdan alınan her doku için kaynak ve lisans `ASSETS-LICENSE.md` dosyasına yazılır. Depo herkese açık olduğundan
+5. Dışarıdan alınan her doku için kaynak ve lisans `ASSETS-LICENSE.md` ve `NOTICE` (3. bölüm) dosyalarına, haritanın
+   künyesine (`src/maps/index.js`, `credits`) yazılır. Depo herkese açık olduğundan
    yalnız CC0 dokular kullanılır (`photo.py` Poly Haven'dan alır). Atıf isteyen bir lisans için önce
    `tools/make_credits.mjs` genişletilmelidir, bugün fotoğraf bölümünü `kaynaklar.html` sayfasına aktarmaz.
 6. Dünya arşivleri (uzak ufuk) yeniden üretilmez: ortak dokuları saklar, ülkenin seti okunurken giydirilir.
