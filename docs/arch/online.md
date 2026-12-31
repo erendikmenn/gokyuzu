@@ -10,10 +10,10 @@ node tools/serve.mjs 5173 --assets-from --online
 
 Open `http://<this computer's address in the home network>:5173`, pick an aircraft and a start, press **Online**, open the room and send the invite link from the panel at the top left. The published site has no rooms, so the button does not show there.
 
-Or with one command, from any branch: the version on GitHub's `main` in a folder of its own, which prints the address to open and is gone again with Enter, Ctrl+C or the window, or after half an hour without anybody (`tools/online/home.mjs`):
+Or with one command, from any branch: the version on GitHub's `main` in a folder of its own, which prints the address to open and is gone again with Enter, Ctrl+C or the window, or after half an hour without anybody and four hours in any case (`tools/online/home.mjs`):
 
 ```
-git fetch origin main && git show origin/main:tools/online/home.mjs > /tmp/home.mjs && node /tmp/home.mjs
+f=$(mktemp -d)/home.mjs; git fetch origin main && git show origin/main:tools/online/home.mjs > $f && node $f
 ```
 
 A page opened through a private network that runs over the internet (Tailscale, a VPN) loads, but gets no rooms: see "Limits".
