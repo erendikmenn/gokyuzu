@@ -1,7 +1,11 @@
 // What the online lobby and the panel in flight both say.
 import { $t } from '../i18n/index.js';
 import { el } from '../ui/util.js';
+import { AIRCRAFT } from '../aircraft/registry.js';
 import { MODES } from './protocol.js';
+
+/** F-16C, A320neo, KAAN. */
+export const shortName = (id) => (AIRCRAFT.find((a) => a.id === id)?.name || id).replace(/^(Airbus|Boeing|TUSAŞ) /, '').replace(/ (Fighting Falcon|Raptor|Black Hawk|Lightning II|2020 Terminator|2000)$/, '');
 
 /** (Nothing is fired yet: "armed" shows the load and is named so, here and in the room.) */
 export const MODE_TEXT = {

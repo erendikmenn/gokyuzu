@@ -11,7 +11,6 @@
 // The others move on the frame's clock like everything else in the picture: read by performance.now() inside the frame, an
 // aircraft in formation would shake by what each frame's own work differs (2 ms are half a metre at 250 m/s).
 import * as THREE from 'three';
-import { AIRCRAFT } from '../aircraft/registry.js';
 import { $t, DECIMAL } from '../i18n/index.js';
 import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
@@ -19,7 +18,7 @@ import { createCrafts } from './crafts.js';
 import { createTrack } from './track.js';
 import { inviteUrl } from './where.js';
 import { FLAG, MAX_PLAYERS, SEND_HZ, isTarget } from './protocol.js';
-import { MODE_TEXT, copyText, modeButtons, whyText } from './words.js';
+import { MODE_TEXT, copyText, modeButtons, shortName, whyText } from './words.js';
 
 const CSS = `
 .gko{position:absolute;inset:0;pointer-events:none;font:600 12px/1.25 var(--gk-sans);color:#f1f6fb}
@@ -34,8 +33,8 @@ const CSS = `
 .gko-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#4be37a}
 .gko[data-link=off] .gko-pill::before{background:#ffb648}.gko[data-link=over] .gko-pill::before{background:#ff6259}
 .gko-pill small{color:#a9bccd;font:600 11px var(--gk-mono)}
-.gko-panel{margin-top:6px;padding:10px 11px;border-radius:12px;background:rgba(9,18,31,.9);border:1px solid rgba(255,255,255,.14);display:grid;gap:9px}
-.gko-panel[hidden]{display:none}
+.gko-panel{margin-top:6px;padding:10px 11px;border-radius:12px;background:rgba(9,18,31,.9);border:1px solid rgba(255,255,255,.14);display:grid;gap:9px;max-height:calc(100dvh - 190px*var(--ps,1));overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.gko-panel[hidden],.gko.gko-under{display:none}
 .gko-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center}
 .gko-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gko-row small{grid-column:2;color:#a9bccd;font-weight:550}
@@ -51,13 +50,12 @@ const CSS = `
 const LABEL_FAR = 60000, GHOST_NEAR = 5000;      // m: a ghost's name shows only to those who see it anyway
 const v = new THREE.Vector3(), ZERO = new THREE.Vector3();
 const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', DECIMAL)} km`);
-const nameOf = (id) => { const a = AIRCRAFT.find((x) => x.id === id); return a ? a.name.replace(/^(Airbus|Boeing) /, '') : id; };
 
 export function createOnline({ client, state, scene, camera, canvas, loader, compile, hud, navMap, quality, night, place, dress }) {
   const crafts = createCrafts({ scene, loader, compile, phone: quality.deviceClass === 'phone', night });
   const others = new Map();       // slot → { player, track, pose, tag, … }
   const mine = { slot: 0, epoch: Math.floor(Date.now() / 1000) & 255, flags: 0, t: 0, pos: null, vel: null, quat: null, gear: 1, burner: 0, throttle: 0, rotor: 0 };
-  let flying = false, sentAt = -1, panelAt = -1, open = false, saidLink = client.link;
+  let flying = false, sentAt = -1, panelAt = -1, open = false, under = false, saidLink = client.link;
 
   // ---- the panel and the names over the aircraft
   injectCSS('online', CSS);
@@ -97,7 +95,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         crafts.want(p.aircraft);
       }
       o.player = p; o.tag.dataset.mode = p.mode;
-      o.who.textContent = `${p.name} · ${nameOf(p.aircraft)}`;
+      o.who.textContent = `${p.name} · ${shortName(p.aircraft)}`;
     }
     for (const slot of [...others.keys()]) if (!here.has(slot)) drop(slot);
     const me = self();
@@ -216,6 +214,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         if (up !== o.up) { o.up = up; o.tag.style.display = up ? '' : 'none'; }
       }
       crafts.update(dt, list, camera, own, H);
+      if (under !== navMap.isOpen) root.classList.toggle('gko-under', under = navMap.isOpen);      // (the big map lies over the flight)
       if (at - panelAt > 0.25 || at < panelAt) {
         panelAt = at; panelNow();
         for (const o of others.values()) if (o.up) { const t = far(o.d); if (o.tagText !== t) o.tagFar.textContent = o.tagText = t; }

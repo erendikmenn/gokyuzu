@@ -14,7 +14,7 @@ import { $t } from '../i18n/index.js';
 import { createClient, lastEntry } from './client.js';
 import { AIRCRAFT as ALLOWED, MAX_PLAYERS, PATH, ROOM_MAPS, ROOM_RE } from './protocol.js';
 import { socketUrl } from './where.js';
-import { MODE_TEXT, modeButtons, whyText } from './words.js';
+import { MODE_TEXT, modeButtons, shortName, whyText } from './words.js';
 
 const CSS = `
 .gkol{position:fixed;width:min(560px,94vw);max-height:94dvh;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;color:#f3f7fb;background:#0b1420;border:1px solid #526177;border-radius:20px;box-shadow:0 24px 90px #000b;font:500 15px/1.4 var(--gk-sans);color-scheme:dark}
@@ -32,21 +32,21 @@ const CSS = `
 .gkol legend{color:#acbed3;padding:0;margin:0 0 7px}
 .gkol input{width:100%;font:650 17px var(--gk-sans);color:inherit;background:#142232;border:1px solid #2d4054;border-radius:10px;padding:11px 12px}
 .gkol-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.gkol-jets{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.gkol-jets{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px}
 .gkol-modes button,.gkol-jets button{border:1px solid #2d4054;background:#142232;border-radius:10px;font-weight:680;padding:10px 4px;overflow:hidden}
-.gkol-jets button{padding:0 0 6px;font-size:12.5px}
-.gkol-jets img{display:block;width:100%;aspect-ratio:2.2;object-fit:cover;margin-bottom:5px}
+.gkol-jets button{padding:0 0 6px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.gkol-jets img{display:block;width:100%;aspect-ratio:2.2;object-fit:cover}
 .gkol button[aria-pressed=true]{color:#ffbe99;border-color:#ff9568;background:#38251f}
 .gkol .gkol-say{margin-top:8px}
 .gkol .gkol-bad{color:#ffb1a8;min-height:1.4em}
-.gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800}
+.gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800;position:sticky;bottom:12px}
 .gkol .gkol-go:disabled{filter:grayscale(.8);opacity:.6;cursor:default}
 @media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol-wide{grid-column:1/-1}}
 `;
 const NAME = 'gokyuzu.online.name', MODE = 'gokyuzu.online.mode';
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked again next time */ } };
-const shortName = (id) => (AIRCRAFT.find((a) => a.id === id)?.name || id).replace(/^(Airbus|Boeing) /, '');
+
 
 function show({ title, intro, go, blocked, jets, name, mode, enter }) {
   injectCSS('online-lobby', CSS);
