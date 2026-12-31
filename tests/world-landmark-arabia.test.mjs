@@ -183,7 +183,7 @@ const texts=readdirSync(root,{recursive:true}).filter(f=>/\.(js|json)$/.test(f)&
 // 2 km from Zōjō-ji. It is where the player starts, not a target.
 const start=[35.645,139.733];
 const clear=(lat,lon,what)=>{
-  if(lat===start[0]&&lon===start[1])return;
+  if(/^maps[\\/]world[\\/]game-map\.js /.test(what)&&lat===start[0]&&lon===start[1])return;
   for(const s of landmarkSites)if(s.sacred)
     assert.ok(Math.hypot(lat-s.lat,(lon-s.lon)*Math.cos(s.lat*Math.PI/180))*111.2>3,what+' is within 3 km of '+s.id);
 };
