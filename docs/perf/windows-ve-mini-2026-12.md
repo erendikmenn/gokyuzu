@@ -225,6 +225,25 @@ draw had brought `flat` values, which Direct3D 11 serves through an extra stage 
 takes the values from the corner Direct3D wants, so that the stage is not needed.
 Two rounds, at most 1 fps apart. No Intel card was at hand; most of the players' integrated cards are Intel.
 
+### 18. The full facades arrive in flight without a long frame (Windows, Radeon)
+
+On a slow line the cities start with small facades and take the full ones a few seconds into the flight. Each arrival had three long frames: 90 to
+97 ms after one array of 16.6 MB, 75 to 104 ms after two more in one frame, 66 to 69 ms after the country's set (8 layers of three arrays).
+
+`3f24dc1c`, `b756b480`. The pictures go to the card by rows of cells, are encoded and let go; an array is written level by level, each level whole; a
+country's set is exchanged one cell a frame. Paris on a simulated slow line, high, three flights each, `f889799b` against `c8e2ba2b`:
+
+| | before | after |
+|---|---|---|
+| frames over 50 ms while the facades change, a flight | at least 3 (55 to 103 ms) | 0 |
+| frames over 50 ms, all three flights | 25 | 7 |
+| longest frame | 105 ms | 72 ms |
+| allocated on the card, peak | 760 MB | 608 MB |
+| full facades there after | 9.8 to 11.2 s | 10.3 to 12.4 s |
+
+The largest single write is 13.1 MB (level 0 of 50 layers) and no frame over 44 ms followed one. The seven frames that are left come at the same places in both
+versions and have other causes. On an M4 Max the upload alone peaks at 75 instead of 249 MB; the blocks are the same.
+
 ### Direct3D 11: what writing one layer of a texture array costs
 
 Read in ANGLE's source (`TextureD3D.cpp`, `d3d11/Image11.cpp`, `d3d11/TextureStorage11.cpp`, December 2026) and measured:
@@ -233,7 +252,8 @@ Read in ANGLE's source (`TextureD3D.cpp`, `d3d11/Image11.cpp`, `d3d11/TextureSto
   and level: 54 to 65 ms for 128 layers of 512² with ten levels.
 - The first and the second write into such a layer read its old content back from the card first, and that waits for everything the card has
   been given: ten waits for the ten levels of a terrain tile. From the third write on the staging texture stays and nothing waits.
-- A 2D texture, or an array written whole in one call, does not wait.
+- A 2D texture, or an array written whole in one call, does not wait. This holds for a single level, too. The first write of only a part of
+  a level (some of its layers) clears all of that level first (read in the source, not measured).
 
 One tile, card idle: first and second write 3.6 to 4.6 ms on the Radeon (1.5 to 2.1 on the RTX), later ones 1.2 to 1.5 (0.7 to 1.0), its own
 2D texture 1.6 to 1.9 (0.9 to 1.3). In a low flight over San Francisco (75 s) a tile held the graphics process for 14 ms on average on the
