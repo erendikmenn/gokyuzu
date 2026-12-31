@@ -9,7 +9,8 @@ import { assetUrl } from '../core/assets.js';
 import { MAPS, loadMap } from '../maps/index.js';
 import { NAME_MAX, cleanName } from '../net/names.js';
 import { injectCSS } from '../ui/styles.js';
-import { el } from '../ui/util.js';
+import { storesKey } from '../aircraft/display-options.js';
+import { el, storageGet } from '../ui/util.js';
 import { $t } from '../i18n/index.js';
 import { createClient, lastEntry } from './client.js';
 import { AIRCRAFT as ALLOWED, MAX_PLAYERS, PATH, ROOM_MAPS, ROOM_RE } from './protocol.js';
@@ -135,7 +136,7 @@ export async function enterRoom({ room, aircraftId, loader }) {
     title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room },
     intro: !info ? $t('Davet linkinin odası açılamadı.') : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
-  return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, online: r.client };
+  return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, stores: storageGet(storesKey(r.aircraftId)) || '', online: r.client };
 }
 
 /** Where the room starts: San Francisco, KSFO Pist 28R. */

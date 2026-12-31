@@ -52,6 +52,15 @@ b3.link.closed(); t += HOLD_MS + 1; rooms.tick();
 assert.equal(a.last('players').players.length, 7);
 assert.equal(player('10.0.0.9').enter({ room }).me.slot, 1);
 
+// ---- what hangs under the wings: only what fits that aircraft, told to everybody, kept by whoever comes back
+{
+  const p = player('10.0.2.1').enter({ create, aircraft: 'f16', mode: 'armed', stores: '9:aim120c,1:aim120c' }), of = (q, slot = 0) => q.last('players').players.find((x) => x.slot === slot).stores;
+  assert.equal(of(p), '1:aim120c,9:aim120c'); const q = player('10.0.2.2').enter({ room: p.me.room, aircraft: 'a320neo', stores: '1:aim120c' });
+  assert.equal(q.me.players[0].stores, '1:aim120c,9:aim120c', 'whoever comes later sees it too'); assert.equal(of(q, 1), '', 'an airliner carries nothing');
+  for (const bad of ['5:mk82', '1:nuke', '99:mk82', '<b>', 'x'.repeat(201), 7, null, { toString: 1 }, ['1:aim120c'], undefined]) { t += 3000; p.say({ type: 'stores', stores: bad }); assert.equal(of(q), '', JSON.stringify(bad)); p.say({ type: 'stores', stores: '1:aim120c' }); assert.equal(of(q), '1:aim120c'); }
+  const n = q.texts.length; t += 3000; p.say({ type: 'stores', stores: '1:aim120c' }); assert.equal(q.texts.length, n, 'the same again: nobody is told');
+  assert.equal(p.closed, null); p.link.closed(); player('10.0.2.1').enter({ room: p.me.room, token: p.me.token, stores: '2:aim9x' }); assert.equal(of(q), '2:aim9x');
+}
 // ---- choices, names and nonsense
 a.say({ type: 'mode', mode: 'armed' }); assert.equal(a.last('players').players[0].mode, 'armed');
 a.say({ type: 'mode', mode: 'ghost' }); assert.equal(a.last('no').why, 'wait');
@@ -78,7 +87,7 @@ const second = player('10.0.1.6').enter({ room: lost, token: 'old', reopen }); a
 
 // ---- what the others learn, and what is not believed
 const c1 = player('10.9.9.1').enter({ create }), c2 = player('10.9.9.2').enter({ room: c1.me.room });
-assert.deepEqual(Object.keys(c2.me.players[0]).sort(), ['aircraft', 'here', 'mode', 'name', 'slot'], 'no address, no token');
+assert.deepEqual(Object.keys(c2.me.players[0]).sort(), ['aircraft', 'here', 'mode', 'name', 'slot', 'stores'], 'no address, no token');
 assert.deepEqual(Object.keys(rooms.info(c1.me.room).players[0]).sort(), ['aircraft', 'mode', 'name']);
 assert.ok(!JSON.stringify([c2.texts, rooms.info(c1.me.room)]).includes('10.9.9.'));
 const got = () => { const n = c2.states.length; rooms.tick(); return c2.states.length - n; };

@@ -18,7 +18,7 @@ export const noFire = () => $t('Bu sürümde kimse ateş edemez, kimse vurulamaz
 export const homeOnly = () => $t('Davet linki yalnız aynı ev ağında (aynı Wi-Fi’de) çalışır, internetten çalışmaz.');
 export const MODE_TEXT = {
   unarmed: { short: () => $t('Silahsız'), long: () => $t('Silahsız uçuyorsun.') },
-  armed: { short: () => $t('Silahlı'), long: () => $t('Uçağın yüklü görünür. Şimdilik yalnız F-16’da takılı füzeler var.') },
+  armed: { short: () => $t('Silahlı'), long: () => $t('Uçuşa silahlı başlarsan menüde seçtiğin mühimmat takılı görünür. Yalnız F-16, F-4 ve KAAN’da var.') },
   ghost: { short: () => $t('Hayalet'), long: () => $t('Haritada görünmezsin. Yakınındakiler uçağını ve ismini görür.') },
 };
 export function modeButtons(parent, className, pick) {
