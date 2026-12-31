@@ -53,9 +53,13 @@ export function whiteTower(m) {
   // The apse of the chapel of St John.
   const k=detail?14:8, r=4.9, z=11;
   lathe(m,W,z,[[-5,r+.5],[4,r+.2,rag],[top,r,rag],[top+1.6,r,caen],[top+1.7,r-1,lead]],k,true);
-  if(detail)for(let i=0;i<4;i++) {
-    const a=(i+.4)*tau/8, q=r*Math.cos(Math.PI/k)+.12;
-    for(const y of [11.4,18.2])m.arch(W+q*Math.sin(a),y,z+q*Math.cos(a),a,1.3,3.4,glass,caen);
+  // One window to a facet of the round. The wall leans in by .2 m.
+  if(detail)for(const i of [1,2,4,5]) {
+    const a=(i+.5)*tau/k;
+    for(const y of [11.4,18.2]) {
+      const q=(r+.2*(top-y)/(top-4))*Math.cos(Math.PI/k)+.12;
+      m.arch(W+q*Math.sin(a),y,z+q*Math.cos(a),a,1.3,3.4,glass,caen);
+    }
   }
   // Corner turrets under ogee caps with gilt vanes. The north-east one is round.
   for(const s of sides)for(const t of sides) {

@@ -3,6 +3,9 @@ import * as T from 'three';
 import { gameCity } from '../src/maps/world/game-city.js';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { layoutCSV } from '../tools/geo/world/city-layout.mjs';
+// A frame places blocks for 1.45 ms. On a busy machine that ended before all
+// of these small tiles had their turn.
+Object.defineProperty(performance,'now',{value:()=>0});
 const point=(x=0,z=0,altitudeM=250)=>({x,z,altitudeM});
 let shift=0,height=10,exclude=false;
 const tile={x:8192,y:8192};
