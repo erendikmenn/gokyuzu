@@ -2,7 +2,7 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yedi set vardır:
+sürdürür. On dört set vardır:
 
 - **İtalya** (Roma).
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -18,12 +18,25 @@ sürdürür. Yedi set vardır:
   apartmanı, iki savaş arası tuğla evi, taş kamu binası, dükkân katı, küçük koyu kiremit.
 - **Çekya**: barok kent evi, düz sıvalı ev, 1890–1914 süslü apartmanı, yenilenmiş panel blok, iki savaş arası düz
   cephe, kumtaşı kamu binası, kemerli sokak katı, kırmızı düz kiremit.
+- **Avusturya**: Gründerzeit apartmanı, barok kent evi, düz sıvalı ev, belediye bloğu, ahşap balkonlu dağ evi,
+  Ringstrasse taşı, sokak katı, düz kiremit.
+- **Macaristan**: eklektik apartman, sezesyon cephesi, düz sıvalı ev, panel blok, 1930'ların düz cephesi, taş kamu
+  binası, sokak katı, düz kiremit.
+- **Polonya**: eklektik apartman, boyalı meydan evi, düz sıvalı ev, yalıtılıp boyanmış panel blok, tuğla fabrika ve
+  işçi evi, 1950'lerin kireçtaşı, sokak katı, oluklu kiremit.
+- **Danimarka**: tuğla konut bloğu, boyalı liman evi, sarı ve kırmızı tuğla villa, balkonlu blok, ahşap karkas,
+  kumtaşı kamu binası, dükkân katı, oluklu kiremit.
+- **İskandinavya** (İsveç, Norveç, Finlandiya): aşı boyalı sıva, ağır 1900 apartmanı, ahşap kaplama, düz sıvalı blok,
+  tuğla, granit, sokak katı, kenetli sac çatı.
+- **Baltık ülkeleri**: Art Nouveau apartman, kireç sıvalı eski kent evi, ahşap ev, panel blok, silikat tuğla, dolomit,
+  sokak katı, oluklu kiremit.
+- **Rusya**: klasik sıva, Stalin dönemi, beş katlı Kruşçev bloğu, panel, kütük ev, taş kamu binası, sokak katı, sac çatı.
 
-Bu dört ülkenin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
+Almanya ve ondan sonraki setlerin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
-karesinin ortasına bakar, bu yüzden çizgi 185 sınır kasabasında kare ortasına göre ayarlandı
-(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin ve
-Słubice komşunun setini, České Velenice ortak dokuları giyer.
+karesinin ortasına bakar, bu yüzden çizgi 400'den çok sınır kasabasında kare ortasına göre ayarlandı
+(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin ve České Velenice
+komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 
 ## Nasıl çalışır
 
@@ -120,3 +133,11 @@ araba yok), 37.942, 390.218, 997.483; Reichstag 1.952 (CC BY, çok kaba) ve 1.03
 Vitus 512.839; Rijksmuseum 716.727; Amsterdam Centraal 1.130.377. Týn Kilisesi, Karl Köprüsü ve Brüksel Belediye Sarayı
 için uygun model çıkmadı. Bütçeye sığanlar oyundaki öteki anıtlardan belirgin biçimde kaba olduğundan on dokuz simge de
 koddan kuruldu.
+
+Viyana, Budapeşte, Varşova, Kopenhag, Stockholm ve Moskova için Sketchfab'da indirilebilir modellerin üçgen sayıları ve
+lisansları: Stephansdom 315.794 (CC BY), Karlskirche 13.786 (CC BY-NC-SA), Macaristan Parlamentosu 36.801 ve 61.146, Buda
+Kalesi 1.464.585, Aziz İstvan 35.652 ve 259.247, Rosenborg 5.700.664 (hepsi CC BY), Stockholm Belediye Sarayı 461.271
+(CC BY-NC), 17. yüzyılın Stockholm Sarayı 688.530, Aziz Vasil 44.442–164.402 (CC BY), Spasskaya 482.512 (CC BY-NC-SA),
+Büyük İvan 13.200 (CC BY) ve 27.572 (CC BY-NC-SA), Bolşoy 1.581 (CC BY-SA, çok kaba), Moskova Üniversitesi 4.945 (CC BY-SA,
+kaba), 52.312 ve 2.054.282, Ostankino 254.379 (CC BY). Ötekiler için model çıkmadı. Uygun lisanslı olanlar bütçeyi aşar ya da
+çok kabadır, yirmi sekiz simge de koddan kuruldu.

@@ -296,6 +296,58 @@ ve süslemeler görsel yaklaşımdır.
 - **Žižkov kulesi**: 216 m, tüpler 134 m, çapları 6,4 ve 4,8 m, kabinler 66 ve 93 m
   ([Prague.eu](https://prague.eu/cs/objevujte/prague-tv-tower-zizkov-television-tower/)).
 
+## Viyana, Budapeşte, Varşova, Kopenhag, Stockholm ve Moskova
+
+Yöntem yukarıdakiyle aynıdır: eksen ve planlar OpenFreeMap 20261227 paketindeki OSM duvarlarından ölçüldü, konum ve
+maske değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{vienna,budapest,warsaw,copenhagen,stockholm,moscow}.test.mjs`
+yirmi sekiz simgenin yüksekliğini, ana çatı kotlarını, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler.
+Kaynağı yazılmayan ölçü OSM'den, süslemeler fotoğraf oranıdır.
+
+### Viyana
+
+- **Stephansdom**: güney kulesi 136,4 m ([austria.info](https://www.austria.info/en-gb/locations/stephansdom/)).
+- **Schönbrunn**: ana yapı 175 m geniş, yan kanatlar haritadan gelir.
+- **Karlskirche**: haça kadar 72 m, yaygın değerdir, resmî kaynağı bulunamadı.
+- **Belediye Sarayı**: kule 97,9 m, Rathausmann ile 104,3 m ([Viyana Belediyesi](https://www.wien.gv.at/en/administration/city-hall-rathausmann)). Çizimin tepesi 103 m'dir.
+- **Riesenrad**: 64,75 m ([wien.info](https://www.wien.info/en/sightseeing/sights/giant-ferris-wheel-fun-facts-347044)).
+
+### Budapeşte
+
+- **Parlamento**: 268 × 123 m, kubbe 96 m ([Parlamento](https://konyvtar.parlament.hu/web/visitors/house-of-parliament)).
+- **Buda Kalesi**: kubbe 62 m, kaynaksız yaygın değerdir.
+- **Zincirli Köprü**: 375 m ([Structurae](https://structurae.net/en/structures/szechenyi-chain-bridge), [Budavár](https://budavar.btk.mta.hu/en/streets-squares-buildings/chain-brigde.html)). Tabliyenin nehirden yüksekliği tahmindir.
+- **Aziz İstvan Bazilikası**: 96 m ([We Love Budapest](https://welovebudapest.com/en/toplist/2015/11/02/the-top-10-tallest-buildings-of-budapest)).
+- **Matthias Kilisesi**: kaynaklar 78,16 m ([Daily News Hungary](https://dailynewshungary.com/matthias-church-bell-tower-opens-to-public/)) ile seksen metre ([Hungaricana](https://library.hungaricana.hu/en/view/VaroshazaKiado_0004/?pg=45)) arasında değişir, çizim 80 m'dir.
+
+### Varşova
+
+- **Kültür ve Bilim Sarayı**: 237 m ([saray](https://pkin.pl/en/trivia/), [Vikipedi](https://en.wikipedia.org/wiki/Palace_of_Culture_and_Science)).
+- **Kraliyet Şatosu**: saat kulesi 60 m, batı kanadı 90 m ([Vikipedi](https://en.wikipedia.org/wiki/Royal_Castle,_Warsaw)).
+- **Ulusal Stadyum**: çatı açıklığı 240 × 270 m, iğne sahadan 100 m yukarıda ([StadiumDB](https://stadiumdb.com/stadiums/pol/stadion_narodowy)).
+
+### Kopenhag
+
+- **Christiansborg**: kule 106 m ([Folketing](https://www.thedanishparliament.dk/en/the-tower/the-history)).
+- **Mermer Kilise**: 79 m ([Lex](https://lex.dk/Frederikskirken)), kubbe açıklığı 31 m ([kilise](https://www.marmorkirken.dk/history)). TV2 Kosmopol 76 m yazar.
+- **Kurtarıcımız Kilisesi**: 90 m, dıştaki merdiven dört tur döner ([Vikipedi](https://en.wikipedia.org/wiki/Church_of_Our_Saviour,_Copenhagen)).
+- **Rosenborg**: büyük kule 47 m, fotoğraftan tahmindir.
+
+### Stockholm
+
+- **Belediye Sarayı**: kule 106 m ([Visit Stockholm](https://www.visitstockholm.com/see--do/attractions/the-city-hall/)).
+- **Kraliyet Sarayı**: avlulu ana kütle 115 × 120 m ([Kungliga slotten](https://www.kungligaslotten.se/english/articles-movies-360/the-royal-palace/2019-09-05-why-is-the-palace-so-big.html)).
+- **Riddarholmen Kilisesi**: 86,6 m ([Skyscraper Center](https://www.skyscrapercenter.com/building/riddarholmen-church/46002)).
+- **Avicii Arena**: küre çapı 110 m, yükseklik 85 m ([Lex](https://lex.dk/Stockholms_arkitektur_og_museer), [Manchester History](https://manchesterhistory.net/architecture/1980/globe.html)). Tepedeki fener çizimi 86,2 m'ye çıkarır.
+
+### Moskova
+
+- **Aziz Vasil Katedrali**: kaynaklar 47,5 m ([Structurae](https://structurae.net/en/structures/saint-basil-s-cathedral)), OSM 65–67 m verir. Çizim OSM'ye uyar, 65 m'dir.
+- **Kremlin duvarı**: Kızıl Meydan yüzü, [Kremlin müzesinin yapı listesi](https://kremlin-architectural-ensemble.kreml.ru/en-Us/architecture). Spasskaya kulesi 71 m ([Vikipedi](https://en.wikipedia.org/wiki/Spasskaya_Tower)); Nikolskaya (70,4 m), Senato (34,3 m) ve Köşe Cephaneliği (60,2 m) kotları doğrulanmadı.
+- **Kremlin katedralleri**: Büyük İvan çan kulesi 81 m ([Fodor's](https://fodors.fodors.com/world/europe/russia/moscow/things-to-do/sights/reviews/ivan-the-great-bell-tower-154646) seksen metre der).
+- **Kurtarıcı İsa Katedrali**: 103,4 m ([Vikipedi](https://en.wikipedia.org/wiki/Cathedral_of_Christ_the_Saviour)).
+- **Bolşoy**: 1825'te 37 m, sonraki onarımda yaklaşık 4 m yükseldi ([tiyatro](https://bolshoi.ru/en/about/building)). Çizimde atlı araba 39,4 m'ye çıkar.
+- **Moskova Üniversitesi**: 240 m, **Ostankino**: 540 m ([Skyscraper Center](https://www.skyscrapercenter.com/moscow/ostankino-tower/9387/)).
+
 ## Dubai
 
 Üç yapının tepe, teras, boşluk ve cephe kesitleri `tests/world-landmark-dubai.test.mjs` ile denetlenir.

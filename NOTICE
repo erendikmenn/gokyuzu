@@ -97,6 +97,8 @@ World flight map (staging)
   Roads, waterways, land use, structures and airfields include edited OpenFreeMap extracts from the 20 December
   2026 archive (https://openfreemap.org/). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0. The offline
   processors in tools/geo/world preserve the attribution of the source databases.
+  Churches, town halls, palaces and gate towers in src/maps/world/city-regions.js: positions from
+  © OpenStreetMap contributors (ODbL 1.0), via OpenFreeMap / © OpenMapTiles tiles, planet 20261227.
   Additional building outlines are derived from Microsoft Global ML Building Footprints
   (https://github.com/microsoft/GlobalMLBuildingFootprints). The data is supplied under CDLA-Permissive-2.0.
   See data/world/CDLA-Permissive-2.0.txt and the copy next to the staged map at
