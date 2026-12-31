@@ -12,6 +12,7 @@
 // aircraft in formation would shake by what each frame's own work differs (2 ms are half a metre at 250 m/s).
 import * as THREE from 'three';
 import { $t, DECIMAL } from '../i18n/index.js';
+import { beforeGoing } from '../core/leave.js';
 import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
 import { createCrafts } from './crafts.js';
@@ -116,7 +117,9 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     const { pos, vel, quat } = o.pose, ahead = v.set(0, 0, -1).applyQuaternion(quat), h = Math.atan2(ahead.x, -ahead.z), own = state.def.spec.spawnSpeed;
     const side = 60 + 25 * client.slot, back = 120 + 40 * client.slot;
     const x = pos.x + Math.cos(h) * side - Math.sin(h) * back, z = pos.z + Math.sin(h) * side + Math.cos(h) * back;
-    place({ x, z, heading: h, altitude: Math.max(pos.y, state.world.getGroundHeight(x, z) + 300), speed: THREE.MathUtils.clamp(Math.hypot(vel.x, vel.z), own * 0.85, own * 1.4) });
+    // no higher than this aircraft flies well, and as fast as the thin air there asks for
+    const liner = state.def.spec.category === 'airliner', y = Math.max(Math.min(pos.y, liner ? 11000 : 14000), state.world.getGroundHeight(x, z) + 300), need = own * Math.exp(y / 18000);
+    place({ x, z, heading: h, altitude: y, speed: Math.min(THREE.MathUtils.clamp(Math.hypot(vel.x, vel.z), need * 0.9, need * 1.4), liner ? 240 : 400) });
     if (open) toggle();      // (it lies over the stick on a phone)
     hud.showMessage($t`${o.player.name} yakınındasın`, 2000);
   }
@@ -161,7 +164,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const onHide = () => { if (document.hidden && flying) send(performance.now() / 1000, true); };
   document.addEventListener('visibilitychange', onHide);
   const onLeave = () => client.leave();
-  window.addEventListener('gokyuzu:menu', onLeave);
+  beforeGoing.add(onLeave);
   people_();
 
   function panelNow() {
@@ -191,7 +194,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     },
     restarted() { mine.epoch = (mine.epoch + 1) & 255; sentAt = -1; },
     fly(at) {
-      if (!flying || at - sentAt < 1 / SEND_HZ - 0.004) return;
+      if (!flying || state.simHost.resetting || at - sentAt < 1 / SEND_HZ - 0.004) return;
       sentAt = at;
       send(at, state.paused || state.halted);
     },
@@ -216,14 +219,15 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         if (up !== o.up) { o.up = up; o.tag.style.display = up ? '' : 'none'; }
       }
       crafts.update(dt, list, camera, own, H);
-      if (under !== navMap.isOpen) root.classList.toggle('gko-under', under = navMap.isOpen);      // (the big map lies over the flight)
+      const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)
+      if (under !== away) root.classList.toggle('gko-under', under = away);
       if (at - panelAt > 0.25 || at < panelAt) {
         panelAt = at; panelNow();
         for (const o of others.values()) if (o.up) { const t = far(o.d); if (o.tagText !== t) o.tagFar.textContent = o.tagText = t; }
       }
     },
     dispose() {
-      document.removeEventListener('visibilitychange', onHide); window.removeEventListener('gokyuzu:menu', onLeave);
+      document.removeEventListener('visibilitychange', onHide); beforeGoing.delete(onLeave);
       client.leave(); navMap.setOthers(null); root.remove(); crafts.dispose();
     },
   };

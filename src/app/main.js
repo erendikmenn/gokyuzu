@@ -478,12 +478,14 @@ async function start() {
     plan = await planMissionFor(choice.mission, runways, mapId);
     if (plan) choice = { ...choice, aircraftId: plan.aircraft, spawnId: plan.spawn.id }; else delete choice.mission;
   }
-  const roomClient = choice.online || (room && resumed && !savedCruise ? await loadCode(() => import('../online/lobby.js')).then((m) => m.rejoin(room)) : null);
+  const back = room && resumed && !savedCruise && !choice.online ? await loadCode(() => import('../online/lobby.js')).then((m) => m.rejoin(room)) : null;
+  const roomClient = choice.online || back?.client;
   delete choice.online;   // (state.choice is saved as text)
   audio.start();
   // night (environment.js): a night mission, the menu's "Gece" (free flight), a resumed night flight; ?night=1 links too.
   // Every map has a ground light map (assets/<map>/terrain/night_lights.png).
   state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1';
+  if (roomClient) history.replaceState(history.state, '', inviteUrl({ room: roomClient.room, map: mapId, night: state.night }));   // (a page loaded again, also from a loading error, finds its room)
   // fuel (the menu's "Yakıt"): "Sınırsız" holds the fuel (and mass) where the flight starts; free flight only (a mission
   // flies with real fuel), a resumed flight keeps it, ?fuel=unlimited links too (src/sim/view.js setUnlimitedFuel)
   state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
@@ -565,7 +567,6 @@ async function start() {
     state.online = createOnline({ client: roomClient, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night,
       place: (s) => { placeAt = s; try { resetFlight(); } finally { placeAt = null; } },
       dress: (armed) => { if (state.bare === !armed) return; state.bare = !armed; for (const r of [state.rig, state.upgrade?.rig]) applyLivery(r, state.livery, { bare: state.bare }); } });
-    history.replaceState(history.state, '', inviteUrl({ room: roomClient.room, map: mapId, night: state.night }));   // (a page loaded again finds its room)
   }
   controlOwner = state.mission;
   if (state.mission?.prepare) await state.mission.prepare();   // missions hook: the models and programs of its systems
@@ -662,6 +663,7 @@ async function start() {
   if (gateStart) state.groundOps?.beginGate();
   else if (groundEnabled) prepareGround();
   state.online?.begin();
+  if (back?.lost) hud.showMessage(back.lost, 6000);
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
@@ -1612,7 +1614,6 @@ function resetFlight() {
   state.longHaul?.recorder.end();
   state.cruise?.stop();
   const s = placeAt ? { ...state.spawn, gate: undefined, hover: false, ...placeAt } : state.online ? state.online.start(state.spawn) : state.spawn;
-  state.online?.restarted();
   if (state.readyAt) state.world?.terrain?.resetOrigin?.();
   state.refuel?.reset(); state.refuelSoon?.forget();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
@@ -1628,6 +1629,7 @@ function resetFlight() {
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
+    state.online?.restarted();
     state.groundOps?.reset();
     if (!state.mission) legMetrics?.start();
     if(load) state.groundOps?.beginGate();

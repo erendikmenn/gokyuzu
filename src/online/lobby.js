@@ -3,7 +3,7 @@
 //
 //   openRoom({ map, spawnId, spawnName, aircraftId, aircraftName, night })   from the menu → the client, or null (closed)
 //   enterRoom({ room, aircraftId })                          → { aircraftId, spawnId, map, night, online: client }, or null
-//   rejoin(room)                                             the same flight on a page loaded again → the client, or null
+//   rejoin(room)                                             the same flight on a page loaded again → { client }, or { lost: why, in words }
 import { AIRCRAFT } from '../aircraft/registry.js';
 import { assetUrl } from '../core/assets.js';
 import { MAPS } from '../maps/index.js';
@@ -126,7 +126,7 @@ export async function enterRoom({ room, aircraftId }) {
 
 export async function rejoin(room) {
   const last = lastEntry(room);
-  if (!last) return null;
+  if (!last) return {};
   const client = createClient({ url: socketUrl() });
-  try { await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode }); return client; } catch (e) { console.warn('[online]', e.message); client.leave(); return null; }
+  try { await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode }); return { client }; } catch (e) { client.leave(); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
 }

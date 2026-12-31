@@ -11,14 +11,15 @@ let intentional = false, reloading = false;
  * the next flight (Istanbul, tablet, low: the second flight's peak 2115 MB after 1418, tools/perf/page-change.mjs). iPads close the page or take
  * its picture for less. "Back" from the menu leaves the game, as it does before the first flight.
  */
-export function goTo(url) { intentional = true; location.replace(url); }
+export function goTo(url) { intentional = true; for (const f of beforeGoing) f(); location.replace(url); }
+/** What has to be said before the page goes (an online room is left, not dropped: src/online/runtime.js). */
+export const beforeGoing = new Set();
 
 export function goToMenu() {
   clearResume();   // an intentional exit is never resumed as if the tab had crashed (src/core/gpu-resume.js)
   // the menu opens on the map just flown: a deep link (?mission=ist-…, a challenge link) chooses the map without the
   // menu's stored choice, and "Menü" used to come back to the San Francisco menu
   try { rememberMap(activeMap().id); } catch { /* ignore */ }
-  window.dispatchEvent(new Event('gokyuzu:menu'));   // (an online room is left, not dropped: src/online/runtime.js)
   goTo(location.pathname);
 }
 

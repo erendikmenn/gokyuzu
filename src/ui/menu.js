@@ -675,16 +675,15 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       duelBtn.after(b);
       b.addEventListener('click', async () => {
         if (closed || shared.modalOpen || wanted) return;
-        const a = currentAircraft(), s = currentSpawn();
-        if (!a || !s) return;
         shared.modalOpen = true;
         let client = null;
         try {
           const { openRoom } = await loadCode(() => import('../online/lobby.js'));
+          const a = currentAircraft(), s = currentSpawn();      // (as they are now: the menu went on while the code came)
+          if (!a || !s || closed || wanted) return;
           client = await openRoom({ map: mapId, spawnId: s.id, spawnName: s.name, aircraftId: a.id, aircraftName: a.name, night });
-        } catch (e) { console.warn('[online] menu', e); }
-        shared.modalOpen = false;
-        if (client) fly(client); else if (!closed) b.focus({ preventScroll: true });
+        } catch (e) { console.warn('[online] menu', e); } finally { shared.modalOpen = false; }
+        if (client) { fly(client); if (!closed) client.leave(); } else if (!closed) b.focus({ preventScroll: true });
       });
     });
     const ctrlBtn = el('button', 'gkm-ctrl-btn', topR);
@@ -1333,7 +1332,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     let switching = 0;
     function switchMap(id) {
-      if (closed || !maps || id === (wanted || mapId)) return;
+      if (closed || shared.modalOpen || !maps || id === (wanted || mapId)) return;
       const n = ++switching;
       wanted = id === mapId ? '' : id; flyThen = false; flyText.textContent = $t('Uç');
       refreshMaps();
