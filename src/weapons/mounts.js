@@ -3,7 +3,7 @@
 //
 //   stationsOf('f16')                    → [{ id, label, x, y, z, side, takes, carrier, bay }], left wing first
 //   PRESETS.f16                          → [{ id, name, load }]; a load is { stationId: storeId }
-//   checkLoad('f16', load)               → what is wrong with it, [] when it fits: [{ station, store, problem, other? }]
+//   checkLoad('f16', load)               → what is wrong with it, [] when it fits: [{ station, store, problem }]
 //   loadMass, loadFuel, loadDrag         → kg without the fuel, kg of fuel in full drop tanks, m² of drag area (CD × area)
 //   loadList('f16', load)                → [{ station, x, name, count, bay }] for the cockpit's page of stores
 //   piecesOf('f16', load)                → every model to draw: [{ model, x, y, z, roll, station, carrier? }]
@@ -49,8 +49,8 @@ const F16 = [
 const F4 = [
   ...pair('1', '9', { x: 3.34, y: -0.47, z: 1.0, takes: ['tank370', 'mk82', 'gbu12', 'lgk82', 'hgk82', 'teber82'], carrier: ['pylon'], own: 'tank370' }),
   ...pair('2', '8', { x: 2.06, y: -0.94, z: -1.4, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: [], foot: 0, long: -0.3 }),
-  ...pair('3', '7', { x: 0.95, y: -0.575, z: 0.5, takes: ['aim7'], carrier: ['well'], well: true }),
-  ...pair('4', '6', { x: 0.49, y: -0.53, z: -3.4, takes: ['aim7'], carrier: ['well'], well: true }),
+  ...pair('3', '7', { x: 0.95, y: -0.575, z: 0.3, takes: ['aim7'], carrier: ['well'], well: true }),
+  ...pair('4', '6', { x: 0.49, y: -0.53, z: -3.6, takes: ['aim7'], carrier: ['well'], well: true }),
   { id: '5', label: '5', x: 0, y: -0.55, z: -0.1, side: 0, takes: ['tank600'], carrier: ['pylon'], own: 'tank600' },
 ];
 
@@ -132,11 +132,7 @@ const entries = (aircraftId, load) => stationsOf(aircraftId).filter((s) => load?
  *  store's own axis as three.js turns about z (its hooks lean left for a plus). */
 export const piecesOf = (aircraftId, load) => entries(aircraftId, load).flatMap(([s, id]) => hung(s, id));
 
-/** Stores that do not hang side by side: [station, its stores, other station, its stores], measured by tools/visual/stores-fit.mjs. */
-// (F-4: the tail fins of a missile in a front well reach into the model's centreline tank, which sits close under the belly)
-const CLASH = { f4: [['4', ['aim7'], '5', ['tank600']], ['6', ['aim7'], '5', ['tank600']]] };
-
-/** What is wrong with a load: 'no such station', 'no such store', 'does not fit here', 'no room beside' (other: that station). */
+/** What is wrong with a load: 'no such station', 'no such store', 'does not fit here' */
 export function checkLoad(aircraftId, load) {
   const out = [];
   for (const [id, store] of Object.entries(load ?? {})) {
@@ -145,9 +141,6 @@ export function checkLoad(aircraftId, load) {
     if (!s) out.push({ station: id, store, problem: 'no such station' });
     else if (!storeOf(store)) out.push({ station: id, store, problem: 'no such store' });
     else if (!s.takes.includes(store)) out.push({ station: id, store, problem: 'does not fit here' });
-  }
-  for (const [a, A, b, B] of CLASH[aircraftId] ?? NONE) {
-    if (A.includes(load?.[a]) && B.includes(load?.[b])) out.push({ station: a, store: load[a], problem: 'no room beside', other: b });
   }
   return out;
 }
@@ -192,7 +185,7 @@ export const PRESETS = {
     { id: 'som', name: 'SOM', load: f16({ 1: 'aim120c', 2: 'aim9x', 3: 'som', 4: 'tank370' }) },
   ],
   f4: [
-    { id: 'hava', name: 'Hava-hava', load: f4({ 1: 'tank370', 3: 'aim7', 4: 'aim7' }) },
+    { id: 'hava', name: 'Hava-hava', load: f4({ 1: 'tank370', 3: 'aim7', 4: 'aim7' }, { 5: 'tank600' }) },
     { id: 'mk82', name: 'Mk 82', load: f4({ 1: 'tank370', 2: 'mk82' }, { 5: 'tank600' }) },
     { id: 'hgk84', name: 'HGK-84', load: f4({ 1: 'tank370', 2: 'hgk84' }, { 5: 'tank600' }) },
     { id: 'lgk82', name: 'LGK-82', load: f4({ 1: 'tank370', 2: 'lgk82' }, { 5: 'tank600' }) },

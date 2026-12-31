@@ -35,7 +35,6 @@ test('loads: presets fit, wrong ones are named', () => {
   assert.equal(checkLoad('f16', { 1: 'mk82' })[0].problem, 'does not fit here');
   assert.equal(checkLoad('f16', { 12: 'mk82' })[0].problem, 'no such station');
   assert.equal(checkLoad('f16', { 1: 'nothing' })[0].problem, 'no such store');
-  assert.equal(checkLoad('f4', { 4: 'aim7', 5: 'tank600' })[0].problem, 'no room beside');
 });
 
 test('weight and drag: the sum of the parts, less what the clean aircraft counts already', () => {
@@ -58,17 +57,26 @@ test('cutParts takes out whole parts and gives them back', () => {
   assert.equal(mesh.geometry, g);
 });
 
-for (const id of IDS) test(`${id}: everything fits on the real model`, { skip: !fs.existsSync(modelFile(id)) && 'no model here' }, async () => {
-  const rows = [...await fit(id), ...(await Promise.all(PRESETS[id].map((p) => measure(id, [p.load])))).flat()];
-  assert.ok(rows.length);
-  for (const e of rows) {
-    const s = stationOf(id, e.p.station), what = `${id} station ${s.id}, ${e.load[s.id]}: ${e.p.model}`;
-    assert.ok(e.near.d >= 0.005, `${what} cuts ${e.near.to} (${e.near.when})`);
-    assert.ok(e.ground > 0.2 && e.tail > 0.1, `${what} is ${e.ground.toFixed(2)} m above the ground, ${e.tail.toFixed(2)} m with the nose up`);
-    // a rail hangs on its adapter, a bomb on its pylon or rack: that is arithmetic (below); the rest must meet the aircraft
-    if (['pylon', 'adapter'].includes(e.p.model) || s.tip != null || s.well || s.foot === 0) assert.ok(e.wing.d < 0.003, `${what} hangs ${Math.round(e.wing.d * 1000)} mm off the aircraft`);
-  }
-});
+const measured = new Map(), rowsOf = (id) => {
+  if (!measured.has(id)) measured.set(id, Promise.all([fit(id), ...PRESETS[id].map((p) => measure(id, [p.load]))]).then((r) => r.flat()));
+  return measured.get(id);
+};
+for (const id of IDS) {
+  const skip = !fs.existsSync(modelFile(id)) && 'no model here';
+  test(`${id}: everything fits on the real model`, { skip }, async () => {
+    const wrong = new Set(), rows = await rowsOf(id);
+    assert.ok(rows.length);
+    for (const e of rows) {
+      const s = stationOf(id, e.p.station), what = `station ${s.id}, ${e.load[s.id]}: ${e.p.model}`;
+      const cut = Object.entries(e.parts).filter(([part, d]) => d < 0.005);
+      for (const [part] of cut) wrong.add(`${what} cuts ${part}`);
+      if (e.ground < 0.2 || e.tail < 0.1) wrong.add(`${what} is ${e.ground.toFixed(2)} m above the ground, ${e.tail.toFixed(2)} m with the nose up`);
+      // a rail hangs on its adapter, a bomb on its pylon or rack: that is measured below; the rest must meet the aircraft
+      if ((['pylon', 'adapter'].includes(e.p.model) || s.tip != null || s.well || s.foot === 0) && e.wing.d > 0.003) wrong.add(`${what} hangs ${Math.round(e.wing.d * 1000)} mm off the aircraft`);
+    }
+    assert.deepEqual([...wrong], []);
+  });
+}
 
 test('a store touches what holds it, and leaves its neighbours alone', async () => {
   const models = await storeModels();
