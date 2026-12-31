@@ -32,7 +32,7 @@ export function usCapitol(m) {
     // Porticoes to the east and colonnades on the other three sides.
     const front=wall(40.8,z,1,0);
     order(m,front,34,8.4,12.6,detail?10:6,5.2);
-    if(s)gable(m,wall(46.8,z,1,0),35.4,8,23.1,5.4,roof,trim);
+    gable(m,wall(46.8,z,1,0),35.4,8,23.1,5.4,roof,trim);
     order(m,wall(0,z+s*21,0,s),50,8.4,12.6,detail?14:7,3.2);
     order(m,wall(-39.2,z,-1,0),30,8.4,12.6,detail?9:5,2.6);
     for(let i=0;i<(detail?9:3);i++) {

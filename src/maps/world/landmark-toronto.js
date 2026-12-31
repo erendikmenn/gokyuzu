@@ -52,6 +52,9 @@ export function rogersCentre(m) {
   const plan=[[-107.5,51.1],[-107.7,-5.3],[-101.2,-5.2],[-99.9,-91.9],[-66,-107.3],[-46.9,-100.1],[-39.1,-103.6],[-9.7,-110.9],[13.1,-110.2],[36.3,-104.9],[51.2,-103.5],[69.2,-98.4],[97.8,-106.9],[107.5,-91.3],
     [107.5,-2.8],[109.7,7.8],[108.3,59.7],[86.7,59.5],[69.4,79],[46.2,94.5],[19.8,102.6],[-7.8,104.2],[-34.5,98.7],[-59.1,86.2],[-79.9,68.6],[-91.4,56]];
   block(m,plan,-8,33,{wall:concrete,roof:0x9b9a94,glass:[0x4b5a62,0x55656d],floor:7.6,sill:.5,band:concrete,bay:6.4,open:.72,pier:0xb5b2a9,deep:.7,lit:.35,far:2,foot:1},1);
+  // The hotel over the northern stands.
+  block(m,[[-46.9,-100.1],[-39.1,-103.6],[-9.7,-110.9],[13.1,-110.2],[36.3,-104.9],[49,-103.6],[49,-91],[-47,-91]],33,53,
+    {wall:concrete,roof:0x9b9a94,glass:[0x4b5a62,0x55656d],floor:3.3,sill:.45,band:concrete,bay:4.4,open:.7,pier:0xb5b2a9,lit:.4,far:3},3);
   if(detail)edges(outwards(plan),(p,w)=>{if(w>9)panel(m,p,0,30.6,w,2.6,.9,0x3f6ea5);});
   const R=97,Z=[-93,-38,-3,33,92];
   // Radius along the arch for a place on the long axis, and the panel's rise.

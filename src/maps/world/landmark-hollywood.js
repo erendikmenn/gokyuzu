@@ -6,7 +6,7 @@ import { block, edges, outwards, rect } from './landmark-tower-kit.js';
 
 // Parkinson, Austin and Martin, 1928. +Z runs along Spring Street.
 export function losAngelesCityHall(m) {
-  const {detail,night,box}=m,stone=0xe4ddd0,trim=0xf0ebe0,granite=0xb9b2a6,pane=0x4a4f53,tile=0x7c4e3f;
+  const {detail,night,box}=m,stone=0xd3cbbc,trim=0xdcd5c7,granite=0xb0a99d,pane=0x5a5f61,tile=0x7c4e3f;
   m.floodlight(0xfff0d4,(code,x,y)=>code===pane?.04:y>47?.84:.34);
   const s={wall:stone,roof:0x9f9892,glass:[pane,0x555b5e],floor:4,sill:.34,band:0xcdc6b9,bay:3.4,open:.42,pier:stone,deep:.4,lit:.22,foot:5,cope:1.8,far:3};
   const plan=[[38.4,65.2],[-38.7,64.8],[-37.5,17],[-41.4,16.9],[-41.4,-18],[-38.4,-18],[-38.4,-65.8],[38.6,-65.5],[37.9,-13],[38.5,-13],[38.5,12.7],[37.9,12.7]];
@@ -86,7 +86,7 @@ export function griffithObservatory(m) {
   block(m,rect(-16.6,17.8,-11.4,4),-12,10,s,3);
   block(m,rect(17.8,29.9,-11.2,3.3),-12,4.4,{...s,floor:3.2},5);
   block(m,rect(-10.4,10.4,-26.9,-20),-4,10.8,{...s,floor:9,bay:6.9,open:.42},7);
-  for(const x of [-1,0,1])panel(m,wall(x*3.1,-26.9,0,-1),0,.4,2,x?6:7,.3,night?glow(0xf3cf92):0x6b5a3d);
+  for(const x of [-1,0,1])panel(m,wall(x*3.1,-26.9,0,-1),0,.4,2,x?6:7,.45,night?glow(0xf3cf92):0x6b5a3d);
   // Octagonal copper roof over the pendulum hall.
   lathe(m,0,-17.4,[[10,6.6],[13.4,6.6,green],[13.6,7,green],[16.2,.6,green],[17,.2,green]],8,true);
   // Two round pavilions with their telescopes.
@@ -136,7 +136,7 @@ const glyphs={
 export function hollywoodSign(m) {
   const {detail,face}=m,white=0xf4f3ee,side=0xcfcdc6,steel=0x8b8d8c,h=13.7,t=1.15;
   // Not lit after dark; the glow of the city reaches the hill.
-  m.floodlight(0xc9c4b8,()=>.42);
+  m.floodlight(0xc9c4b8,()=>.12);
   for(const [id,x,z,X,Z] of letters) {
     const w=Math.hypot(X-x,Z-z),cx=(x+X)/2-5,cz=(z+Z)/2-4,p=wall(cx,cz,-(Z-z)/w,(X-x)/w),y0=1.6;
     m.footing(()=>{

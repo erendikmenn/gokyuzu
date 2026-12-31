@@ -59,7 +59,7 @@ export const landmarkSites = [
   // New York along its street grid. Setbacks and roofs are OpenStreetMap
   // building parts, the heights those of the owners.
   { id: 'rockefeller', lon: -73.97935, lat: 40.75895, bearing: 29, bounds: [46,29.5,-8],
-    parts: [[-70,-8,46,29.5]], detailM: 3000 },
+    parts: [[-70,-8,46,29.5]], detailM: 1700 },
   { id: 'united-nations', lon: -73.968, lat: 40.7489, bearing: 29, bounds: [21,46,1],
     parts: [[27,-55,28.5,62],[-40,-125.5,36.5,61],[-80.6,-88.3,4,4]], detailM: 2600 },
   { id: 'hudson-yards', lon: -74.0007, lat: 40.754, bearing: 29, bounds: [71,31,1],
@@ -70,7 +70,9 @@ export const landmarkSites = [
   { id: 'rogers-centre', lon: -79.389142, lat: 43.641519, bearing: 343, bounds: [111,112], detailM: 2400 },
   { id: 'toronto-city-hall', lon: -79.38405, lat: 43.65345, bearing: 343, bounds: [67,64,8], detailM: 2100 },
   // Washington. The plan turns about the dome of the Capitol.
-  { id: 'us-capitol', lon: -77.009072, lat: 38.889803, bearing: 0, bounds: [66,130], detailM: 2300 },
+  // The visitor centre is below ground, its skylights in the plaza are no houses.
+  { id: 'us-capitol', lon: -77.009072, lat: 38.889803, bearing: 0, bounds: [66,130], detailM: 2300,
+    parts: [[99.3,22.8,16,10],[99.3,-26.1,16,10],[148,17.5,3,4.5],[148,-19.5,3,4.5]] },
   { id: 'washington-monument', lon: -77.035242, lat: 38.889476, bearing: 0, bounds: [10,10], detailM: 2100, parts: [[13.7,.1,4,4]] },
   // Chicago on its north-south grid, Saint Louis, Seattle, Miami and Los
   // Angeles, all fitted to the OpenStreetMap footprints.
@@ -81,7 +83,7 @@ export const landmarkSites = [
   { id: 'space-needle', lon: -122.349305, lat: 47.620505, bearing: 0, bounds: [20,20], detailM: 2000 },
   { id: 'freedom-tower', lon: -80.189512, lat: 25.780298, bearing: 0, bounds: [9,9], detailM: 1700, parts: [[-20,0.5,28,19]] },
   { id: 'fontainebleau', lon: -80.122242, lat: 25.817793, bearing: 0, bounds: [20,20], detailM: 2000, parts: [[19.8,-30.9,6,6],[44.5,-83.8,6,6]] },
-  { id: 'los-angeles-city-hall', lon: -118.24277, lat: 34.05369, bearing: 37.7, bounds: [41,66], detailM: 2400 },
+  { id: 'los-angeles-city-hall', lon: -118.24277, lat: 34.05369, bearing: 37.7, bounds: [41,66], detailM: 1700 },
   { id: 'capitol-records', lon: -118.32637, lat: 34.103155, bearing: 0, bounds: [16,33], detailM: 1500 },
   { id: 'griffith-observatory', lon: -118.300371, lat: 34.118214, bearing: 0, bounds: [37,28], detailM: 1900 },
   { id: 'hollywood-sign', lon: -118.321646, lat: 34.134064, bearing: 0, bounds: [56,10], detailM: 2200 },

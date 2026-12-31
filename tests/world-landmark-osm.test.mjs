@@ -69,7 +69,7 @@ const surveyed={
   'cn-tower':[13,38,92,143,146,149,149,276,280,366,412,868,1143,1397,1672],
   'rogers-centre':[136,145,260,261,269,272,311,706,724,805,806,818,885,1101,1727,32316],
   'toronto-city-hall':[26,52,55,149,193,523,586,804,1749],
-  'us-capitol':[25,26,27,36,36,36,36,38,38,81,350,356,374,413,546,554,560,668,819,1096,1515,3654,3655,
+  'us-capitol':[19,20,25,26,27,36,36,36,36,38,38,81,350,356,374,413,524,538,546,554,560,668,819,1096,1515,3654,3655,
     7535,10437],
   'washington-monument':[99,279],
   'willis-tower':[15,16,54,56,56,57,299,533,539,539,544,544,554,570,1077,4910],
@@ -153,7 +153,8 @@ const planet=manifest?.planet53&&await readPlanet(range(manifest.planet53),async
 const packed=new Map();
 async function unpack(key) {
   if(manifest[key]||packed.has(key)||!planet?.has(key))return;
-  try { packed.set(key,Buffer.from(await planet.bytes(key))); } catch {} // not in this copy
+  try { packed.set(key,Buffer.from(await planet.bytes(key))); }
+  catch(e) { if(e.message!=='missing blob')throw e; } // not in this copy
 }
 const cache=new Map();
 function readTile(key) {
@@ -303,7 +304,7 @@ function audit(site,moving,angle=0) {
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
   }
-  assert.ok(manifest[key]||extra[key],site.id+': the map in '+root+' has no tile '+key+
+  assert.ok(manifest[key]||extra[key]||packed.has(key),site.id+': the map in '+root+' has no tile '+key+
     '. Use the full test extract, or move map.json away to skip this test');
   // Include both distant entrance towers at the end of the Road of Lions.
   const radius=Math.max(240,...(site.parts||[]).map(([x,z,w,d])=>Math.hypot(Math.abs(x)+w,Math.abs(z)+d)));
@@ -348,10 +349,11 @@ function audit(site,moving,angle=0) {
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id])checkReplacement(site,replaced);
+  if(adjoining[site.id]||america.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }
+  else if(adjoining[site.id]&&!moving)console.log('SKIP',site.id,'skirt without its relief page');
   if(!moving)console.log('PASS',site.id,masked.length,'OSM parts replaced,',kept.length,'neighbours retained');
 }
 const sites=landmarkSites.filter(s=>s.detailM);

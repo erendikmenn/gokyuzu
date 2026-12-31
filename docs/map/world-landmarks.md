@@ -39,6 +39,8 @@ Plan halkalarını OpenFreeMap 20261220 paketinde ölçtüm. Ana yükseklikler v
 | Empire State Building | 1.834 | 820 | 3.600 m |
 | Chrysler Building | 1.921 | 861 | 3.100 m |
 
+One WTC, Özgürlük Heykeli ve aşağıdaki dört yeni simgeyle bütün Manhattan yakında en fazla 28.207, uzakta 15.076 üçgendir.
+
 Kuleler ayrı zemin ve ayrıntı düzeylerini korur. Birden çok kule görünürse akış katmanı konumlarını ilk kulenin yerel eksenine taşıyarak tek indeksli tamponda çizer. One WTC’nin kaynak geometrisi korunur. Özgürlük Heykeli bağımsız kalır. Bütün Manhattan simgeleri birlikteyken sahne ağacında en fazla iki çizilebilir nesne vardır.
 
 `node tests/world-landmark-midtown.test.mjs` gündüz ve gece geometrisini, terası, kartalları, dört yönden görünen taç açıklıklarını, giriş kotlarını, harita etiketlerini ve ortak çizimin geçişlerini sınar. `node tests/world-landmark-osm.test.mjs` yerel arşivde başlangıç ve hareketli izdüşümleri, ayrıca 1,21 radyan dönmüş haritayı kontrol eder. Her iki ayrıntı düzeyinde de 53 parçanın her birinin içinden alınan en az bir örnekte yeni model o parçanın taban kotunu aşar. 240 m içindeki 231 ve 390 komşu parça korunur. Test, temel eteğinin iki kenarını da en çok birer metre aralıkla `v1/dem/106/49.gz` sayfasına karşı sınar. Bunlar CPU kontrolleridir. Uçuş görüntüsündeki uzak ışık okunurluğu ve GPU süresi ayrıca değerlendirilmelidir.
@@ -73,12 +75,12 @@ New York, Toronto, Washington, Chicago, St. Louis, Seattle, Miami ve Los Angeles
 
 | Geometri | Yakın üçgen | Uzak üçgen |
 | --- | ---: | ---: |
-| Rockefeller Center | 5.836 | 2.312 |
+| Rockefeller Center | 6.378 | 2.226 |
 | Birleşmiş Milletler | 2.510 | 766 |
-| 30 Hudson Yards ve Vessel | 4.412 | 1.210 |
+| 30 Hudson Yards ve Vessel | 5.281 | 1.491 |
 | Flatiron | 2.043 | 672 |
 | CN Kulesi | 2.914 | 928 |
-| Rogers Centre | 4.340 | 692 |
+| Rogers Centre | 4.698 | 834 |
 | Toronto Belediye Binası | 3.217 | 1.171 |
 | ABD Kongre Binası | 6.437 | 2.155 |
 | Washington Anıtı | 890 | 94 |
@@ -96,18 +98,18 @@ New York, Toronto, Washington, Chicago, St. Louis, Seattle, Miami ve Los Angeles
 
 ### New York
 
-- **Rockefeller Center**: [30 Rockefeller Plaza](https://en.wikipedia.org/wiki/30_Rockefeller_Plaza) çatısı 260 m. Kademeler OSM parçalarının 125–260 m kotlarındadır. Çatıdaki radar küresi görsel yaklaşımdır.
+- **Rockefeller Center**: [30 Rockefeller Plaza](https://en.wikipedia.org/wiki/30_Rockefeller_Plaza) çatısı 260 m. Kademeler OSM parçalarının 125–260 m kotlarındadır, batıdaki 16 katlı kanat 70 m'dir. Çatıdaki radar küresi görsel yaklaşımdır.
 - **Birleşmiş Milletler**: [Sekreterlik](https://en.wikipedia.org/wiki/Headquarters_of_the_United_Nations) 155,3 m, 22 × 87 m. Genel Kurul'un içbükey çatısı ve bayrakların sırası görsel yaklaşımdır.
-- **30 Hudson Yards**: [387 m](https://en.wikipedia.org/wiki/30_Hudson_Yards), 335 m'de Edge terası. Yanında bakır renkli Vessel durur. Arkadaki alışveriş merkezi şehrin kendi binasıdır, kulenin tabanı ona değmesin diye yarım metre içeridedir.
+- **30 Hudson Yards**: [387 m](https://en.wikipedia.org/wiki/30_Hudson_Yards), 335 m'de Edge terası. Taç güneydoğu köşesinden aşağı eğimlidir ve teras o köşenin altından dışarı çıkar; eğimin kotları fotoğraflardan okundu ([Pier 66](https://commons.wikimedia.org/wiki/File:Pier_66_and_Hudson_Yards_(01473)p.jpg)). Yanında bakır renkli Vessel durur. Arkadaki alışveriş merkezi şehrin kendi binasıdır, kulenin tabanı ona değmesin diye yarım metre içeridedir.
 - **Flatiron**: plan OSM'den, 22 kat.
 
 ### Toronto
 
-[CN Kulesi](https://en.wikipedia.org/wiki/CN_Tower) 553,3 m, halkaları 342, 346 ve 446,5 m'de. [Rogers Centre](https://en.wikipedia.org/wiki/Rogers_Centre) kapalı çatıyla çizildi. [Belediye Binası](https://en.wikipedia.org/wiki/Toronto_City_Hall) 99,5 ve 79,4 m'lik iki kabuktur.
+[CN Kulesi](https://en.wikipedia.org/wiki/CN_Tower) 553,3 m, halkaları 342, 346 ve 446,5 m'de. [Rogers Centre](https://en.wikipedia.org/wiki/Rogers_Centre) kapalı çatıyla çizildi, kuzeyindeki otel 53 m. [Belediye Binası](https://en.wikipedia.org/wiki/Toronto_City_Hall) 99,5 ve 79,4 m'lik iki kabuktur.
 
 ### Washington
 
-[Kongre Binası](https://en.wikipedia.org/wiki/United_States_Capitol) 88 m. Kubbe eksenine göre yerleşir, merdivenleri doğudadır. Washington Anıtı 169,3 m; 1854'te duran inşaatın 46 m'deki renk değişimi, 50 bayrak ve doğu kapısındaki giriş yapısı vardır.
+[Kongre Binası](https://en.wikipedia.org/wiki/United_States_Capitol) 88 m. Kubbe eksenine göre yerleşir, merdivenleri doğudadır. Doğudaki yer altı ziyaretçi merkezinin tavan pencereleri bina sayılmaz, gizlenir. Washington Anıtı 169,3 m; 1854'te duran inşaatın 46 m'deki renk değişimi, 50 bayrak ve doğu kapısındaki giriş yapısı vardır.
 
 ### Chicago, St. Louis ve Seattle
 

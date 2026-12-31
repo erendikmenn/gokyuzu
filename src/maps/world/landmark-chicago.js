@@ -2,7 +2,7 @@
 // in the same years. The street grids run due north (-Z).
 import { glow, panel, pipe, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { block, curtain, edges, outwards, rect, slant, taper } from './landmark-tower-kit.js';
+import { block, edges, outwards, rect, slant, taper } from './landmark-tower-kit.js';
 
 const black=0x3a3e43, frame=0x4a4f55, bronze=[0x455059,0x505b65,0x3d4850], roof=0x55575a, white=0xe6e7e3;
 
@@ -79,7 +79,8 @@ export function marinaCity(m,{twin=[54,-27.8]}) {
     return [x+q*Math.sin(a),y,z+q*Math.cos(a)];
   });
   for(const [x,z] of [[0,0],twin]) {
-    lathe(m,x,z,[[-8,11],[62,11,0x4d4c48],[62,13.2,under],[172,13.2,0x46505a]],n,false);
+    // Afar a third of the slabs is left: the core takes the shade of the rest.
+    lathe(m,x,z,[[-8,11],[62,11,detail?0x4d4c48:0x7d7a73],[62,13.2,under],[172,13.2,detail?0x46505a:0x92918b]],n,false);
     const step=detail?1:3;
     // Parking: open decks behind a kerb. Flats: glass behind curved balconies.
     for(let j=0;j<60;j+=step) {
