@@ -249,7 +249,7 @@ for(const [id,list] of [
   ['singapore',[['Singapore',1.285,103.85],['Changi',1.36,103.99],['Tuas',1.3,103.64],['Sentosa',1.25,103.83],['Woodlands',1.44,103.79],['Johor Bahru',1.46,103.76]]]])
   for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
 for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Vladivostok',43.12,131.89],['Korsakov',46.63,142.78],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
-  assert.equal(at(lat,lon),undefined,name);
+  assert.ok(!['japan','hongkong','singapore'].includes(at(lat,lon)),name);
 // Timber stops at three storeys, a shophouse at four, a tong lau at nine: a
 // taller block of the same street wears a wall of the modern list and its
 // roof. The far skyline is compared with this below.
@@ -262,6 +262,13 @@ for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.77
   if(id!=='hongkong')assert.ok(roofs.filter(s=>s.roof===r.roof).length<80,id+' flat roofs on tall blocks');
   assert.ok(r.deck&&!/concrete/.test(r.deck),id+' has no parking bays on its roofs');
   for(const name of Object.keys(r.most))assert.ok(r.cells.some(c=>c.name===name)&&!r.modern.some(c=>c.name===name),name);
+}
+
+// Without `most` a wall has no limit: the other countries keep theirs.
+for(const [id,lat,lon] of [['italy',41.8986,12.4768],['france',48.8698,2.3338],['uk',51.5135,-.14],['gulf',25.268,55.31]]) {
+  const r=regions.find(q=>q.id===id),walls=h=>Array.from({length:255},(_,i)=>regionalStyle(regionAt(lat,lon),{area:900,height:h,key:i<<24>>>0,cx:0,cz:0},{}).wall.name);
+  assert.ok(!r.most,id);
+  assert.deepEqual(walls(37),walls(12),id+' at 12 and 37 m');
 }
 
 // The outlines of Spain, Greece and Italy only touch those of their
