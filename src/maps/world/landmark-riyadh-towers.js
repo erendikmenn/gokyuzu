@@ -3,7 +3,7 @@ import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
 const alloy=0xc9ced1, pale=0xe4e6e4, shade=0x8b9499, gold=0xd9a441;
-const blue=[0x7894aa,0x7f9bb0,0x728ea5,0x849fb3,0x7690a7];
+const blue=[0x8b9fae,0x90a4b2,0x8699a9,0x93a7b5,0x899dac];
 const smoke=[0x5e6a70,0x6d7a80,0x536067,0x76838a];
 
 // A pointed oval, 76.8 by 37.8 metres. Above 205 metres it is cut open by an

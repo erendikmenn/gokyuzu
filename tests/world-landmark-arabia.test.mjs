@@ -29,8 +29,8 @@ for(const detail of [false,true]) {
   for(const [x,z,height] of [[14.7,-163.3,137],[48.8,-156.1,137],[-155.5,-50.8,137],[-163,-16.1,137],[-51.4,152.7,137],[-15.6,159.9,137],
     [-225.5,125.5,98],[-206.9,153.8,98],[110.5,100.5,98],[-353.5,-120.3,135],[-226.6,-295.7,135],[-183.8,-324.1,135],[27.5,-373.7,135]])
     close(top(h,near(x,z,1.6)),height,.1,'minaret at '+x+','+z);
-  // The marble lies on the roofs of the survey, 21, 30 and 36 m high.
-  for(const [x,z,height] of [[-120,60,21],[90,0,21],[125,0,30],[-250,-200,36]])close(h.roof(x,z),height+.35-9,.01,'roof at '+x+','+z);
+  // The marble lies on the roofs of the survey, 21, 30 and 42 m high.
+  for(const [x,z,height] of [[-120,60,21],[90,0,21],[125,0,30],[-250,-200,42]])close(h.roof(x,z),height+.35-9,.01,'roof at '+x+','+z);
   // Each side of the Kaaba is drawn to be seen from outside, the roof from above.
   for(const d of [55,145,235,325]) {
     const t=d*Math.PI/180,u=Math.sin(t),v=-Math.cos(t);

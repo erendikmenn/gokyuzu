@@ -4,7 +4,7 @@
 // survey of the hall, -Z is geographic north.
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { mosqueHall, nabawiHall } from './landmark-mosque-halls.js';
+import { deck, mosqueHall, nabawiHall } from './landmark-mosque-halls.js';
 
 const stone=0xddd3c3, pale=0xeee8dc, shade=0xb5aa99, dark=0x5d564d, gold=0xc9a14a, green=0x4a9068, silver=0xb4bbbf, fabric=0xf0ebdf;
 const roof=14;
@@ -70,7 +70,7 @@ function umbrella(m,x,z,cloth) {
 
 export function masjidAnNabawi(m) {
   const {detail,box}=m;
-  m.floodlight(0xffedcc,(code,x,y)=>code===green?.3:code===fabric?.34:.62*Math.max(.35,1-Math.max(0,y)/160));
+  m.floodlight(0xffedcc,(code,x,y)=>code===green?.3:code===fabric?.34:code===deck?.26:.62*Math.max(.35,1-Math.max(0,y)/160));
   // The walls, the roof and what stands on it share the ground of the hall.
   mosqueHall(m,nabawiHall[0]);
   m.footing(()=>{

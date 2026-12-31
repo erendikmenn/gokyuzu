@@ -2,7 +2,7 @@
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
-const alloy=0xc3c9cb, pale=0xe2e5e3, shade=0x8d979b, copper=0x8c7a6c, silver=[0x7d929c,0x8a9fa8,0x71868f], dark=0x3f4d55;
+const alloy=0xc3c9cb, pale=0xe2e5e3, shade=0x8d979b, copper=0x857b74, silver=[0x7d929c,0x8a9fa8,0x71868f], dark=0x3f4d55;
 
 // Two triangular towers. The roof rises to one corner, which ends in a needle
 // of 43.7 metres. The needles of the two

@@ -4,7 +4,7 @@
 // centre of the Kaaba on the marble of the mataf, -Z is geographic north.
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { haramHalls, mosqueHall } from './landmark-mosque-halls.js';
+import { deck, haramHalls, mosqueHall } from './landmark-mosque-halls.js';
 
 const marble=0xf0ece2, line=0xc4beb2, pale=0xe4ded1, shade=0xbcb4a6, dark=0x5b564e;
 const silk=0x202024, gold=0xc9a14a, silver=0xb9bdc0;
@@ -133,7 +133,7 @@ function dome(m,x,z,y,r,h,n) {
 
 export function masjidAlHaram(m) {
   // The mosque is lit bright white all night.
-  m.floodlight(0xfff2d8,(code,x,y)=>code===silk?.03:.8*Math.max(.3,1-Math.max(0,y)/190));
+  m.floodlight(0xfff2d8,(code,x,y)=>code===silk?.03:code===deck?.3:.8*Math.max(.3,1-Math.max(0,y)/190));
   mataf(m);
   kaaba(m);
   for(const hall of haramHalls)mosqueHall(m,hall,9);
