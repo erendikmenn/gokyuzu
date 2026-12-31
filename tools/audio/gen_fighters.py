@@ -47,22 +47,22 @@ ENGINES = {
         fan_max=108.0, fan_blades=28, hp_max=228.0, n2_idle=0.60, idle_tones=((129, -5), (404, 0), (1093, -16), (2795, -6), (2822, -9), (3516, -14), (3560, -14)), fan_idle=0.40,
         cabin_shaft=103.0, cabin=((103, -4), (206, -5), (231, -6), (278, -8), (299, -9), (412, -9), (562, -13), (618, -13), (812, -15), (1213, -16), (1582, -16), (1980, -9), (1992, -11), (2259, -15), (3878, -14), (4286, -16), (4374, -14), (4722, -13), (5057, -15), (5200, -15), (6070, -16)),
         bb_centre=1.35, buzz_db=-8, orders_db=-26, side_db=-15, seed=22,
-        roar_lo=dict(fpeak=340, rise=11, fall=16, rough=0.08, air=(2600, 1)), roar_hi=dict(fpeak=200, rise=12, fall=10, rough=0.12, shock=0.045, air=(3400, 1.5), tear=0.8, burst=(3, 2.5)),
-        ab=dict(fpeak=150, rise=9, fall=13.5, shock=0.10, burst=(3, 2.5), pops_rate=9, pops_db=-20, lf=42),
+        roar_lo=dict(fpeak=340, rise=11, fall=16, rough=0.08, air=(2600, 1)), roar_hi=dict(fpeak=200, rise=12, fall=10, rough=0.12, shock=0.045, air=(3400, 1.5), tear=0.8, burst=(1, 2.5)),
+        ab=dict(fpeak=150, rise=9, fall=13.5, shock=0.10, burst=(1.5, 2.5), pops_rate=9, pops_db=-20, lf=42),
         rumble_f0=43,
     ),
     'kaan': dict(  # two F110-GE-129 side by side: the F-16's engine, one wide plume
         growl=(180, 480, 1050),
         whine=False, seed=57,
-        roar_lo=dict(fpeak=340, rise=12, fall=13, rough=0.08, air=(2800, 1)), roar_hi=dict(fpeak=170, rise=12, fall=13, rough=0.12, shock=0.035, air=(2100, 1.6), tear=0.8, burst=(3, 1)),
+        roar_lo=dict(fpeak=340, rise=12, fall=13, rough=0.08, air=(2800, 1)), roar_hi=dict(fpeak=170, rise=12, fall=13, rough=0.12, shock=0.035, air=(2100, 1.6), tear=0.8, burst=(1, 1)),
         cabin_shaft=103.0, cabin=((108, -3), (205, -2), (390, -6), (826, -13), (1336, -20), (1738, -7), (1758, -12), (2036, -26), (3476, -24)),
-        ab=dict(fpeak=128, rise=9, fall=13, shock=0.10, burst=(3, 1), pops_rate=11, pops_db=-19, lf=40),
+        ab=dict(fpeak=128, rise=9, fall=13, shock=0.10, burst=(1.5, 1), pops_rate=11, pops_db=-19, lf=40),
         rumble_f0=46,
     ),
     'f35': dict(  # F135-PW-100: the largest and most powerful fighter engine, one deep jet with the strongest crackle
         growl=(190, 420, 820),
         fan_max=100.0, fan_blades=28, hp_max=205.0, n2_idle=0.62, idle_tones=((120, 0), (249, -8), (302, -7), (334, -11), (694, -18), (1110, -14), (1389, -13), (1480, -10), (1913, -17), (2291, -17), (3305, -17), (3489, -17), (4450, -17)), fan_idle=0.42,
-        cabin_shaft=69.0, cabin=((82, -4), (126, -3), (138, -4), (205, -6), (278, -7), (349, -9), (557, -7), (697, -10), (832, -7), (1114, -13), (1910, -11), (2868, -7), (3943, -13), (5675, -10), (6003, -11)),
+        cabin_shaft=87.6, cabin=((88, -4), (175, -5), (196, -6), (236, -8), (254, -9), (350, -9), (478, -13), (526, -13), (691, -15), (1032, -16), (1345, -16), (1684, -9), (1694, -11), (1921, -15), (3298, -14), (3645, -16), (3720, -14), (4016, -13), (4301, -15), (4423, -15), (5162, -16)),   # no recording: the F-22's lines on this fan's slower shaft
         bb_centre=1.2, buzz_db=-14, orders_db=-22, side_db=-12, seed=35, roar_seed=359,
         roar_lo=dict(fpeak=210, rise=12, fall=13, rough=0.08, air=(3000, 1)), roar_hi=dict(fpeak=230, rise=13, fall=14, rough=0.14, shock=0.05, air=(2800, 1.4), tear=0.8, burst=(3.2, 0)),
         ab=dict(fpeak=105, rise=8.5, fall=12.5, shock=0.12, air=(2600, 1.4), tear=0.8, burst=(4, 0), pops_rate=13, pops_db=-17, lf=34),
@@ -81,9 +81,9 @@ ENGINES = {
         growl=(250, 390, 780),
         shaft=128.1, blades=(21, 34, 46), refs=(0.65, 0.82, 1.0), stage_db=(0, -4, -9), side_db=-14, orders_db=-22, bb_centre=1.3, bb_db=-6,
         buzz_db=-7, seed=79, howl=(455, 1.0),
-        roar_lo=dict(fpeak=380, rise=12, fall=12, rough=0.1, air=(3000, 1)), roar_hi=dict(fpeak=260, rise=12, fall=11, rough=0.15, shock=0.05, air=(1900, 1.7), tear=0.8, burst=(4, 0)),
+        roar_lo=dict(fpeak=380, rise=12, fall=12, rough=0.1, air=(3000, 1)), roar_hi=dict(fpeak=260, rise=12, fall=11, rough=0.15, shock=0.05, air=(1900, 1.7), tear=0.8, burst=(1, 0)),
         cabin_shaft=116.0, cabin=((58, -9), (116, -2), (232, -3), (348, -7), (464, -9), (696, -14), (1508, -15), (2436, -8), (3944, -17), (5336, -22)),
-        ab=dict(fpeak=170, rise=9, fall=11.5, shock=0.1, air=(2000, 1.6), tear=0.8, burst=(4, 0), pops_rate=10, pops_db=-18, lf=46),
+        ab=dict(fpeak=170, rise=9, fall=11.5, shock=0.1, air=(2000, 1.6), tear=0.8, burst=(1.5, 0), pops_rate=10, pops_db=-18, lf=46),
         rumble_f0=50,
     ),
 }
@@ -127,7 +127,7 @@ def core(eng, L=4.0, seed=0):
     """HP compressor whistle (stages 1 + 2) and accessory gearbox: prominent at idle, masked at high power."""
     n = N(L)
     rng = np.random.default_rng(seed)
-    # the lines recorded beside idling engines, written at the speed of the reference
+    # the lines recorded beside idling engines (F-35: in flight, from the aircraft beside it), written at the speed of the reference
     k = (eng['n2_idle'] + (1 - eng['n2_idle']) * CORE_REF) / (eng['n2_idle'] + (1 - eng['n2_idle']) * SCALE_IDLE)
     y = order_set(n, rng, [(f * k, d) for f, d in eng['idle_tones']], wander=0.0015, fc=0.9)
     hum = eng['idle_tones'][0][0] * k
@@ -184,7 +184,7 @@ def growl(y, rng, p, at):
     Narrow ones (5 %) sang like a vowel: that howl gave every jet away in blind listening."""
     if p.get('burst'):
         for f in at:
-            y = y + undb(-3) * haystack(len(y), f, 0.16, rng) * bursts(len(y), rng, 2.0)
+            y = y + undb(-3) * haystack(len(y), f, 0.16, rng) * bursts(len(y), rng, 2.0 if p['burst'][0] > 2 else 0.8)
     return y
 
 

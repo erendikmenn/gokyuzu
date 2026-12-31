@@ -7,6 +7,7 @@ import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 
 const spec = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
 const profile = async (id) => (await import(`../src/audio/profiles/${id}.js`)).default;
+Math.random = () => 0.5;      // (no gusts)
 const layer = (a, id) => a.debug().layers.find((l) => l.id.split('#')[0] === id);
 
 for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop of an engine follows the engines' slider
@@ -33,6 +34,9 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   const out = cabin(); f.warnings = { stall: true };
   for (let i = 0; i < 20; i++) tick(a, f, 'exterior');
   assert.equal(cabin(), out, 'outside nothing gives way');
+  a.setVolumes({ voice: 0 });
+  for (let i = 0; i < 80; i++) tick(a, f);
+  assert.ok(Math.abs(cabin() / quiet - 1) < 0.03, 'nor for a warning turned down to nothing');
 }
 
 { // ---- the gain that follows the angle is the one of the place where the sound leaves: the delay line carries it from there
@@ -48,13 +52,27 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
 }
 
 { // ---- a loop of the code that is gone: the asset pack's file of the same name plays
-  const key = 'f16/roar_hi', file = `loops/${key}.m4a`;
+  const key = 'f16/roar_hi', cabin = 'f16/cabin', real = globalThis.fetch;
+  globalThis.fetch = async (url) => (/audio\/manifest\.json/.test(url) ? { ok: true, json: async () => ({ [key]: { lufs: -20 } }) } : real(url));
+  const file = `loops/${key}.m4a`;
   const playing = () => sources.filter((x) => x.loop && x.started !== undefined && x.buffer?.file?.includes(key));
-  sources.length = net.asked.length = 0; net.gone = new RegExp(file);
+  sources.length = net.asked.length = 0; net.gone = new RegExp(`${file}|loops/${cabin}`);
   globalThis.Audio = class { canPlayType() { return 'probably'; } };
   await listen('f16'); await wait(200);
   assert.equal(net.asked.filter((u) => u.includes(file)).length, 1, 'asked for once');
-  assert.ok(playing().length === 1 && playing()[0].buffer.file.includes(`assets/audio/${key}.wav`), JSON.stringify(net.asked.filter((u) => u.includes(key))));
-  assert.ok(LOOPS[key]); net.gone = null;
+  assert.ok(playing().length === 2 && playing()[0].buffer.file.includes(`assets/audio/${key}.wav`), JSON.stringify(net.asked.filter((u) => u.includes(key))));
+  assert.ok(!net.asked.some((u) => u.includes(`assets/audio/${cabin}`)), 'the pack is not asked for what it does not have');
+  assert.ok(LOOPS[key] && LOOPS[cabin]); net.gone = null; globalThis.fetch = real;
+}
+{ // ---- from outside into the cockpit: the delay line stays where it is until the outside has faded
+  const camera = new PerspectiveCamera(), world = { getGroundHeight: () => -200, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } };
+  const delays = [], make = AudioContext.prototype.createDelay;
+  AudioContext.prototype.createDelay = function () { const d = make.call(this), p = d.delayTime, set = p.setValueAtTime; p.setValueAtTime = function (x) { delays.push(ctx.currentTime); return set.call(this, x); }; return d; };
+  const a = await listen('f16'), f = flight(await spec('f16'), { velocity: { x: 0, y: 0, z: 0 }, position: { x: 60, y: 0, z: 0 } });
+  const go = (view, n) => { for (let i = 0; i < n; i++) { ctx.currentTime += 0.05; a.update(0.05, f, { view, camera, world }); } };
+  go('exterior', 40); camera.position.set(60, 1, 0); camera.updateMatrixWorld(); delays.length = 0;
+  const at = ctx.currentTime; go('cockpit', 30);
+  assert.ok(delays.every((t) => t > at + 0.35), `delay lines moved ${delays.map((t) => (t - at).toFixed(2))} s after the switch`);
+  AudioContext.prototype.createDelay = make;
 }
 console.log('PASS engine slider, room for warnings, angle of a passing jet, pack behind the code');

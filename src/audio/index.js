@@ -440,7 +440,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         return buf;
       } catch (e) {
         if (job.controller.signal.aborted || e?.name === 'AbortError' || isNetworkError(e)) throw e;
-        packOnly.add(rel);
+        if (!(await loadManifest())[rel]) throw e;      // (the pack has no such file: ask for ours again later)
+        if (e?.response?.status) packOnly.add(rel);
       }
     }
     const m = (await loadManifest())[rel];
@@ -618,7 +619,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     em.reflLP = ctx.createBiquadFilter(); em.reflLP.type = 'lowpass'; em.reflLP.frequency.value = 800; em.reflLP.Q.value = 0.5;
     em.reflG = gainNode(0);
     em.post.connect(em.refl).connect(em.reflLP).connect(em.reflG).connect(em.cone);
-    em.turb = 0; em.turbTarget = 0; em.turbNext = 0;
+    em.turb = 0; em.turbTarget = 0; em.turbNext = 0; em.gust = 0; em.slow = 0; em.gustTarget = 0; em.gustNext = 0; em.puff = 0; em.puffTarget = 0; em.puffNext = 0;
     if (ctx.createStereoPanner && d.intPan) {
       em.intPan = ctx.createStereoPanner(); em.intPan.pan.value = d.intPan;
       em.intIn.connect(em.intPan).connect(G.intEng);
@@ -1625,6 +1626,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       alertPrefs.voice === 'all', api.alertActive, flight);
     const ip = I.profile.interior || {};
     const tauView = 0.06;
+    if (cockpit !== I.wasIn) { I.wasIn = cockpit; I.viewAt = now; }
     setP(I, 'ext', G.ext.gain, cockpit ? 0 : 1, tauView);
     setP(I, 'int', G.int.gain, cockpit ? 1 : 0, tauView);
     parkBus(G.int, !cockpit, now);                   // the whole interior path sleeps in the exterior views
@@ -1661,6 +1663,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       // only a little: at eight times this depth every aircraft that flew away went wah-wah
       if (now >= em.turbNext) { em.turbTarget = Math.random() * 2 - 1; em.turbNext = now + 0.15 + Math.random() * 0.45; }
       em.turb += (em.turbTarget - em.turb) * Math.min(1, dt * 4);
+      // gusts of the jet (slow ones and quick ones, 0.5-7 Hz), made here because a loop that carries them is recognised when it comes round again
+      if (now >= em.gustNext) { em.gustTarget = Math.random() * 2 - 1; em.gustNext = now + 0.12 + Math.random() * 0.4; }
+      if (now >= em.puffNext) { em.puffTarget = Math.random() * 2 - 1; em.puffNext = now + 0.05 + Math.random() * 0.15; }
+      em.slow += (em.gustTarget - em.slow) * Math.min(1, dt * 9);
+      em.puff += (em.puffTarget - em.puff) * Math.min(1, dt * 28);
+      em.gust = 0.7 * em.slow + 0.5 * em.puff;
       // retarded time: tau = |P(t - tau) - L(t)| / c on the position history
       const tau = solveTau(I, em.tau, now, vA, mach);
       histAt(I, now - tau, vC);
@@ -1689,8 +1697,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         inside = cosBack > Math.cos(Math.asin(1 / mach));
       }
       if (cockpit || !inside || em.inside === false) {
-        // cockpit view or ahead of the Mach cone: the chain is muted, park the delay on the target (no doppler sweep)
-        if (Math.abs(em.delayCur - tau) > 0.02) { em.delayCur = tau; em.delay.delayTime.cancelScheduledValues(now); em.delay.delayTime.setValueAtTime(tau, now); }
+        // cockpit view or ahead of the Mach cone: the chain is muted, park the delay on the target (no doppler sweep);
+        // after a switch to the cockpit only once the outside has faded, or the step is heard as a click
+        if (!(cockpit && now - I.viewAt < 0.4) && Math.abs(em.delayCur - tau) > 0.02) { em.delayCur = tau; em.delay.delayTime.cancelScheduledValues(now); em.delay.delayTime.setValueAtTime(tau, now); }
       } else if (jump || Math.abs(tau - em.delayCur) > 1.5) {
         // camera cut / aircraft reset: dip, jump the delay, restore (no pitch sweep)
         em.delayCur = tau;
@@ -1754,7 +1763,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // engine and wind make room in the cockpit, 4 dB, quickly there and slowly back: in a fighter (the pilot wears a headset) for a voice,
     // in an airliner for a voice and for a horn, clacker, shaker or chime that goes on
     const jet = I.profile.category === 'fighter', talk = I.voice || ctx.currentTime < I.holdUntil;
-    const room = s.cockpit && (jet ? talk : I.profile.category === 'airliner' && (talk || looping(I))) ? 0.63 : 1;
+    const room = s.cockpit && vol.voice > 0 && (jet ? talk : I.profile.category === 'airliner' && (talk || looping(I))) ? 0.63 : 1;
     I.room += (room - I.room) * (1 - Math.exp(-dt / (room < I.room ? 0.06 : 0.35)));
     for (const L of I.layers) {
       const def = L.def;
@@ -1788,7 +1797,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (L.ext && !extParked) setP(L, 'ext', L.ext.gain, num(val(def.ext, s, e)) * directivity(typeof def.dir === 'function' ? def.dir(s, e) : def.dir, L.em)
         * (def.abeam && L.em ? 1 + (def.abeam(s, e) - 1) * (1 - L.em.cos * L.em.cos) ** 2 : 1)
         // convective amplification (Lighthill): a jet that comes closer is heard louder ahead of it, up to 6 dB
-        * (def.ahead && L.em?.cos > 0 ? Math.min(2, (1 - Math.min(0.9, mach) * L.em.cos) ** -2) : 1), 0.05);
+        * (def.ahead && L.em?.cos > 0 ? Math.min(2, (1 - Math.min(0.9, mach) * L.em.cos) ** -2) : 1)
+        * (def.gust && L.em ? db(L.em.gust * (def.gust[0] + (def.gust[1] - def.gust[0]) * sstep(60, 300, L.em.d))) : 1), def.gust ? 0.025 : 0.05);
       if (L.int) setP(L, 'int', L.int.gain, num(val(def.int, s, e)), 0.05);
     }
 

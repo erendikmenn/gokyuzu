@@ -146,7 +146,7 @@ def fire_bell(L=2.0):
     only). Every partial of a real bell is a pair that beats; the higher ones, the tick of the clapper
     were picked by a model that listens. 15 strikes a second, as there."""
     n = N(L)
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(12)          # (the level stays within 3 dB as the pairs beat)
     e = np.zeros(n)
     cnt = round(15 * L)
     for i in range(cnt):

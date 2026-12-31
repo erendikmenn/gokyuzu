@@ -101,7 +101,7 @@ CABIN_REF = 0.88              # N1 of the cabin loop
 
 def cabin(eng, L=6.0, seed=0):
     """The engines on the flight deck: the orders of the fan shaft come through the pylons and the floor as a steady, throaty
-    drone (P-8A at 79 Hz: orders 2 and 3 strongest, lines up to the blade passage at 24), slowly beating."""
+    drone (a P-8A's cabin, at 79 Hz: orders 2 and 3 strongest, lines up to the blade passage at 24), slowly beating."""
     n = N(L)
     rng = np.random.default_rng(seed)
     f0, orders = eng['cabin']

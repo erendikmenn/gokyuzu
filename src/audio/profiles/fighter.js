@@ -4,6 +4,7 @@ import { band, clamp, db, lin, linDb, xfade } from '../util.js';
 
 export const WHINE_REFS = [0.30, 0.62, 0.95];   // fan speed (sound scale) at which whine_lo/mid/hi were synthesised
 const ROAR_REFS = [0, 0.93];                    // power of roar_lo / roar_hi
+const GUST = [2, 3.5];                           // uneven roar at full power (dB, close by and from 300 m on; index.js em.gust)
 const CORE_REF = 0.7;
 const CABIN_REF = 0.85;                         // … and of cabin, the engine's lines in the airframe
 // the scale idles at 0.30, a turbofan's fan does not turn that slowly (gen_fighters.py fan_speed)
@@ -45,11 +46,12 @@ export function fighterEngineLayers(dir, o = {}) {
     { id: 'roar_lo', file: `${dir}/roar_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, abeam: jet(abeam), ext: out(0), int: at(o.roarIntDb ?? -12),
       gain: (s, e) => e.on * e.lit * xfade(e.pow, ROAR_REFS, 0) * linDb(e.pow, 0, 0.8, o.roarIdleDb ?? -10, -3),
       rate: (s, e) => 0.94 + 0.12 * e.pow, lp: (s, e) => 2500 + 12000 * e.pow },
-    { id: 'roar_hi', file: `${dir}/roar_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, abeam: jet(abeam), ext: db(2.5), int: at(o.roarIntDb ?? -12),
+    // twice the same file, one slower than the other: their swells never meet the same way, so the loop is not recognised every 6 s
+    ...[1, 0.87].map((k, i) => ({ id: i ? 'roar_hi_2' : 'roar_hi', file: `${dir}/roar_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, gust: GUST, abeam: jet(abeam), ext: db(-0.5), int: at((o.roarIntDb ?? -12) - 3),
       gain: (s, e) => e.on * e.lit * xfade(e.pow, ROAR_REFS, 1) * linDb(e.pow, 0.2, 1, -10, mil) * (1 + 0.2 * e.ab),
-      rate: (s, e) => 0.9 + 0.1 * e.pow + 0.03 * e.ab },
-    { id: 'ab', file: `${dir}/ab`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: at(o.abIntDb ?? -9),
-      gain: (s, e) => (e.ab > 0.01 ? e.on * e.lit * linDb(e.ab, 0, 1, ab - 10, ab) : 0), rate: (s, e) => 0.95 + 0.07 * e.ab, tau: 0.12 },
+      rate: (s, e) => k * (0.9 + 0.1 * e.pow + 0.03 * e.ab) })),
+    ...[1, 0.87].map((k, i) => ({ id: i ? 'ab_2' : 'ab', file: `${dir}/ab`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, gust: GUST, ext: db(-3), int: at((o.abIntDb ?? -9) - 3),
+      gain: (s, e) => (e.ab > 0.01 ? e.on * e.lit * linDb(e.ab, 0, 1, ab - 10, ab) : 0), rate: (s, e) => k * (0.95 + 0.07 * e.ab), tau: 0.12 })),
     { id: 'rumble', file: `${dir}/rumble`, emitter: 'eng', perEngine: true, dir: 'rear', ext: db(-13), int: at(o.rumbleIntDb ?? -9),
       intPath: 'direct', gain: (s, e) => e.on * (0.15 + 0.85 * e.lit) * lin(e.pow, 0, 1, 0.15, 1) * (1 + 0.8 * e.ab) },
     { id: 'cabin', file: `${dir}/cabin`, emitter: 'eng', perEngine: true, ext: 0, int: at(o.cabinDb ?? -6), intPath: 'direct',
