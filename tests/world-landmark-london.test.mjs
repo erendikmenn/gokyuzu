@@ -1,7 +1,26 @@
 import assert from 'node:assert/strict';
-import { close, measure } from './world-landmark-measure.mjs';
+import { checkFacade, close, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
+  const bp=measure('buckingham',detail);
+  close(bp.site.lon,-.1419107,.000002);
+  close(bp.site.lat,51.5013036,.000002);
+  // Published size of the palace: 108 m of front, 120 m deep, 24 m high.
+  close(bp.hit([80,15,0],[-1,0,0]).x+bp.hit([-80,15,0],[1,0,0]).x*-1,107.5,1.2,'east front');
+  close(bp.hit([0,15,60],[0,0,-1]).z-bp.hit([0,15,-160],[0,0,1]).z,127.5,2,'depth over the garden bow');
+  close(bp.hit([25,23.6,60],[0,0,-1]).z,9.8,.3,'parapet');
+  assert.ok(bp.roof(25,4)<24,'leads behind the parapet');
+  assert.equal(bp.roof(20,-40),undefined,'open quadrangle');
+  assert.equal(bp.roof(-20,-40),undefined,'open quadrangle');
+  assert.ok(bp.roof(0,-68)>22,'quadrangle portico');
+  assert.ok(bp.hit([0,13,-30],[0,0,-1]).z<-72,'open upper portico');
+  close(bp.roof(0,-112),25.4,.9,'garden bow');
+  assert.ok(bp.count(p=>Math.hypot(p.x,p.z-4.5)<1&&p.y>39)>0,'flagstaff');
+  assert.ok(bp.count(p=>p.z>100&&p.y>24.8&&p.y<25.4)>0,'25 m Victoria Memorial');
+  assert.equal(bp.roof(0,60),undefined,'open forecourt');
+  bp.dispose();
+  checkFacade('buckingham',detail,8);
+
   const eye=measure('london-eye',detail);
   close(eye.site.bearing,277.3,.05);
   close(eye.site.lat,51.50334,.000002);

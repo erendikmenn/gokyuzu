@@ -160,6 +160,14 @@ Sé'nin meydanı arazi paketinde katedral merkezinden yaklaşık 5 m aşağıda.
 
 Yeni çizimlerin kesitleri `tests/world-landmark-london.test.mjs` ile doğrulanır. Mevcut Elizabeth Tower modeli aynı konumda korunur.
 
+### Buckingham Sarayı ve Victoria Anıtı
+
+[OSM izinde](https://www.openstreetmap.org/#map=18/51.50130/-0.14191) saray 14 ana parçadan oluşur, anıtla birlikte 18 parça tek modelde birleşir. The Mall'a bakan cephenin ekseni 56,55°. Ölçü noktası doğu kanadının ortasıdır. [Kraliyet Ailesi'nin sitesi](https://www.royal.uk/royal-residences-buckingham-palace) sarayı 108 m cephe, iç avluyla birlikte 120 m derinlik ve 24 m yükseklik olarak veriyor. Korkuluk üstünü 24,4 m, ortadaki alınlık bloğunu 27 m yaptım.
+
+Ön cephede 3 + 7 + 3 + 7 + 3 pencere ekseni, balkon, köşe ve orta alınlıklar var. [Ön cephe](https://commons.wikimedia.org/wiki/File:06_2023_East_Front_of_Buckingham_Palace_IMG_7525.jpg), [avlu ve çatılar](https://commons.wikimedia.org/wiki/File:Aerial_View_of_Buckingham_Palace_structure_2016.jpg) ve [bahçe cephesi](https://commons.wikimedia.org/wiki/File:Buckingham_Palace_-_51369627778.jpg) fotoğraflarını izledim. Açık gri Portland taşı ön kanadı, bal rengi Bath taşı eski kanatları ayırır. Avlu ve yan kanatların pencere sayısı, bacalar ve alçak ek yapılar yaklaşık. Bayrak direği boştur.
+
+[Victoria Anıtı](https://www.royalparks.org.uk/visit/parks/st-jamess-park/monuments) 25 m. Mermer kaide, dört yüzdeki oturan figürler ve altın kaplama Zafer heykeli sadeleştirilmiş kütlelerdir. Arazi bu yönde alçaldığı için anıt kendi zemin yüksekliğini ayrıca izler.
+
 ### London Eye
 
 [OSM 8186-5448](https://www.openstreetmap.org/#map=19/51.50334/-0.1196748) içinde eksen 277,3°. Nehre doğru çıkan yatay milin kotu 69 m. Çemberin iki dış çelik hattı yaklaşık 7,7 m aralıklı, iç hattının yarıçapı 54,8 m. Kabinler yaklaşık 8,2 × 4 m. A ayakları (±12,6, 36,5) m, gergi ankrajları (±6, 52) m çevresinde. 204 ayrı bina parçası tek modelde birleşir. Bitişik satış yapısı ve yaya yolu aynı yerde kalır.

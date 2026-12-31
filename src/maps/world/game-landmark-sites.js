@@ -40,6 +40,8 @@ export const landmarkSites = [
   { id: 'elizabeth-tower', lon: -.1246, lat: 51.5007, bearing: 350, bounds: [10, 10] },
   { id: 'london-eye', lon: -.1196748, lat: 51.50334, bearing: 277.3, bounds: [67,7], detailM: 2350,
     parts: [[0,10,32,4],[-12.6,36,2,4],[12.6,36,2,4],[0,52,10,6]] },
+  { id: 'buckingham', lon: -.1419107, lat: 51.5013036, bearing: 236.55, bounds: [95,63,-50.4], detailM: 2100,
+    parts: [[0,109.5,20,10]] },
   { id: 'the-shard', lon: -.0865085, lat: 51.5044653, bearing: 0, bounds: [24,26], detailM: 3050 },
   { id: 'gherkin', lon: -.0803321, lat: 51.514475, bearing: 0, bounds: [25,25], detailM: 2400 },
   { id: 'st-pauls', lon: -.098311, lat: 51.5137871, bearing: 84, bounds: [27,78,8], detailM: 2000,

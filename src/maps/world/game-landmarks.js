@@ -7,6 +7,7 @@ import { usBankTower, wilshireGrand, cryptoArena } from './landmark-los-angeles.
 import { notreDame } from './landmark-notre-dame.js';
 import { louvrePyramid } from './landmark-louvre.js';
 import { montparnasse } from './landmark-montparnasse.js';
+import { buckingham } from './landmark-buckingham.js';
 import { invalides } from './landmark-invalides.js';
 import { sacreCoeur } from './landmark-sacre-coeur.js';
 import { catedralDaSe } from './landmark-se.js';
@@ -174,8 +175,11 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
   // For an entrance against a fixed wall the threshold follows the square.
   // Fade just its jambs back to the measured elevation at the first gallery.
   function footing(draw,x,z,threshold,gallery) {
-    const first=cursor;
+    const first=cursor,lowered=sink;
+    // A free-standing part finds its own ground, so it is not lowered.
+    if(gallery===undefined)sink=0;
     draw();
+    sink=lowered;
     const range={x:cs*x-sn*z,z:sn*x+cs*z,first,end:cursor};
     if(gallery!==undefined) {
       const span=gallery-threshold;
@@ -750,7 +754,7 @@ const build = {
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
-  'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides,
+  'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
