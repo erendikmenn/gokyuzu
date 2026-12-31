@@ -441,6 +441,17 @@ for(const [name,lat,lon,wall,low,high,mud] of [['Al Fahidi',25.2637,55.2995,'gul
     assert.ok(far.roof===near.roof&&String(far.roofTint)===String(near.roofTint),'roof from afar '+seed);
   }
 }
+// The halls of the Forbidden City which are no landmark: red walls under
+// yellow tiles, near and far, as high as the source says.
+{
+  const at=[39.9185,116.3905],r=by('china'),plan={cx:0,cz:0,height:6,area:200},{wall,roof}=regionalPlace(r,plan,...at);
+  assert.equal(wall.name,'china_courtyard');assert.equal(roof.name,'china_wa');
+  assert.ok(wall.tints.every(t=>t[0]>5*t[1])&&roof.tints.every(t=>t[0]>5*t[2]&&t[1]>5*t[2]),'imperial colours');
+  assert.ok(r.roof.tints.every(t=>t[0]<1.3*t[2])&&r.named.china_courtyard.tints.every(t=>t[0]<1.3*t[2]),'grey hutongs stay grey');
+  const far=regionalSkyline({wall:named.apartment_brick,side:named.apartment_brick,roof:named.roof_gravel,tint:[1,2,3],roofTint:[4,5,6]},...at,{...plan,seed:9},named);
+  assert.ok(far.wall===wall&&far.roof===roof,'palace from afar');
+  for(let seed=0;seed<256;seed++)assert.equal(regionalHeight({area:200,perimeter:60,height:5,base:0,seed,zone:'',cx:0,cz:0},...at),5,'height of the source');
+}
 // Glass and cream balconies over Dubai, limestone and glass over Riyadh.
 for(const [id,at,flat,office] of [['japan',[35.69,139.7],'japan_mansion','japan_office'],['hongkong',[22.3,114.17],'hongkong_tower','hongkong_tower'],['singapore',[1.35,103.85],'singapore_housing','singapore_condominium'],
   ['korea',[37.5,127.06],'korea_apartment','korea_office'],['china',[39.98,116.45],'china_tower','china_office'],['thailand',[13.73,100.58],'thailand_condominium','thailand_office'],
