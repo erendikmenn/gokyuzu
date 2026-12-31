@@ -1,5 +1,5 @@
 // Usage: node tools/geo/world/skyline-fill.mjs STAGE OUTPUT_DIR [--with SUPPLEMENT_DIR ...]
-//        [--min-bytes 10000] [--blocks 100] [--tower 80] [--rebuild]
+//        [--min-bytes 4000] [--blocks 100] [--tower 80] [--rebuild]
 // Add missing skyline cells to a staged archive. Unlike skyline-pack.mjs this
 // also finds the building tiles inside "survey52" and "planet53", and keeps
 // every published cell byte for byte. The stage is only read. With --rebuild
@@ -44,7 +44,7 @@ export function mergeCells(published,added) {
 const cellOf=(page,slot)=>[(page%2048)*8+slot%8,(page>>11)*8+(slot>>3)];
 const real=path=>existsSync(path)?realpathSync.native(path):join(real(dirname(resolve(path))),basename(path));
 
-export function fillSkyline(stage,output,{supplements=[],minBytes=10000,blocks:least=100,tower=80,rebuild=false,log=()=>{}}={}) {
+export function fillSkyline(stage,output,{supplements=[],minBytes=4000,blocks:least=100,tower=80,rebuild=false,log=()=>{}}={}) {
   if((real(output)+sep).startsWith(real(stage)+sep))throw Error('Choose an output folder outside the stage');
   mkdirSync(output,{recursive:true});
   if(readdirSync(output).length)throw Error('Output folder is not empty');
@@ -145,7 +145,7 @@ export function fillSkyline(stage,output,{supplements=[],minBytes=10000,blocks:l
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href) {
   const {values,positionals}=parseArgs({allowPositionals:true,options:{with:{type:'string',multiple:true},rebuild:{type:'boolean'},
-    'min-bytes':{type:'string',default:'10000'},blocks:{type:'string',default:'100'},tower:{type:'string',default:'80'}}});
+    'min-bytes':{type:'string',default:'4000'},blocks:{type:'string',default:'100'},tower:{type:'string',default:'80'}}});
   if(positionals.length!==2)throw Error('Expected STAGE OUTPUT_DIR [--with SUPPLEMENT_DIR ...]');
   const limits=['min-bytes','blocks','tower'].map(k=>values[k]);
   if(!limits.every(v=>/^\d+(\.\d+)?$/.test(v)))throw Error('Limits must be numbers');

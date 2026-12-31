@@ -156,9 +156,10 @@ with the stage and stops if one differs. It also stops if a supplement loses a p
 cell, or brings another tile under one, because the ranks in a cell belong to one tile.
 
 It packs all tiles of a supplement's `pages.json`, and other tiles of at least
-`--min-bytes` (10,000) that have `--blocks` (100) silhouettes or a silhouette of
-`--tower` (80) metres. Smaller tiles are not opened. A limit of 40,000 still left gaps
-in Shenzhen, Dubai and Nanjing. A much lower one can exceed the memory of Node.
+`--min-bytes` (4,000) that have `--blocks` (100) silhouettes or a silhouette of
+`--tower` (80) metres. Smaller tiles are not opened. A limit of
+40,000 left gaps in Shenzhen, Dubai and Nanjing, 10,000 still missed skyscrapers in
+new districts of Nanjing and Tianjin.
 
 `--rebuild` packs all published cells again from their current tiles and adds the missing
 ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
