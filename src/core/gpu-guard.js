@@ -24,7 +24,7 @@ import { writeChoice, underWay } from './start-url.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
 import { createLossContext, createProcessWitness, lossDevice, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
-import { $t } from '../i18n/index.js';
+import { $t, LANG } from '../i18n/index.js';
 
 const LOSS_KEY = 'gokyuzu.gpuLosses';
 const BEHIND_KEY = 'gokyuzu.gpuBehind';   // losses in the background or with nothing loaded, counted apart
@@ -44,7 +44,7 @@ export function shortGpuName(renderer, backend = null) {
   try { return gpuLabel(rendererString(backend ? backend.gl() : renderer.getContext())) || gpuLabel(detectDevice().gpu); } catch { return gpuLabel(detectDevice().gpu); }
 }
 
-// ---- notice (Turkish, over everything; the canvas behind it may be empty) ----
+// ---- notice (over everything; the canvas behind it may be empty) ----
 let noticeEl = null;
 /** Full-screen notice card: `text`, optional `buttons` [[label, fn]], opts { title, steps: [text] (a numbered list) }. */
 export function showGpuNotice(text, buttons = [], { title = '', steps = [] } = {}) {
@@ -52,7 +52,7 @@ export function showGpuNotice(text, buttons = [], { title = '', steps = [] } = {
   if (!noticeEl) {
     noticeEl = document.createElement('div');
     noticeEl.setAttribute('role', 'alertdialog');
-    noticeEl.setAttribute('lang', 'tr');
+    noticeEl.setAttribute('lang', LANG);
     noticeEl.style.cssText = 'position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(6,12,20,.72);pointer-events:auto;font:500 16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e8eef5';
     document.body.append(noticeEl);
   }
