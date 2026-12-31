@@ -153,6 +153,18 @@ try {
     city.dispose();
   }
   {
+    // Little memory, and the line fails during the start: up to the small one.
+    const {ctx,stats,city,fly}=start({deviceClass:'entry'});
+    net.down.add(SMALL);
+    await fly(1);
+    assert.equal(stats.cityAtlas,'sf-128');
+    net.down.clear();ctx.playable=true;
+    await fly(90);
+    assert.equal(stats.cityAtlas,'sf-256');
+    assert.ok(!asked.includes(FULL));
+    city.dispose();
+  }
+  {
     // Low after a lost connection: no second try before the player leaves it.
     const {ctx,city,fly}=start(),high=ctx.quality;
     await fly(2);
@@ -167,14 +179,14 @@ try {
     assert.deepEqual(asked,[SMALL,FULL,FULL]);
     city.dispose();
   }
-  {
-    // The browser saves data.
+  // The browser saves data, or the computer has little memory for two atlases.
+  for(const [says,files] of [[{connection:{saveData:true}},[SMALL]],[{deviceMemory:4},[SMALL]],[{deviceMemory:8},[SMALL,FULL]]]) {
     const saved=Object.getOwnPropertyDescriptor(globalThis,'navigator');
-    Object.defineProperty(globalThis,'navigator',{value:{onLine:true,connection:{saveData:true}},configurable:true});
+    Object.defineProperty(globalThis,'navigator',{value:{onLine:true,...says},configurable:true});
     try {
       const {ctx,city,fly}=start();
       await fly(2);ctx.playable=true;await fly(30);
-      assert.deepEqual(asked,[SMALL]);
+      assert.deepEqual(asked,files,JSON.stringify(says));
       city.dispose();
     } finally {
       if(saved)Object.defineProperty(globalThis,'navigator',saved);
@@ -221,7 +233,7 @@ try {
     assert.deepEqual([...seen],['italy']);
     city.dispose();
   }
-  for(const [options,only] of [[{slowLine:false},FULL],[{id:'low'},SMALL],[{deviceClass:'tablet'},SMALL],[{deviceClass:'phone'},TINY]]) {
+  for(const [options,only] of [[{slowLine:false},FULL],[{id:'low'},SMALL],[{deviceClass:'tablet'},SMALL],[{deviceClass:'phone'},TINY],[{deviceClass:'entry'},SMALL],[{deviceClass:'software'},SMALL],[{slowLine:false,deviceClass:'entry'},FULL]]) {
     const {ctx,city,fly}=start(options);
     await fly(2);ctx.playable=true;await fly(30);
     assert.deepEqual(asked,[only],JSON.stringify(options));

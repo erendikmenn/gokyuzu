@@ -33,6 +33,9 @@ export function cityMaterials(ctx,night,stats,holder) {
   // seconds into the flight, as in the native city (world-sf/city.js).
   let slow=!!ctx.slowLine,upgradeAt=0;
   const SETTLE=6000;
+  // Both are in memory while one replaces the other, up to 190 MB more for
+  // a moment. The small one stays where that could be too much.
+  const tight=['entry','software'].includes(quality?.deviceClass)||globalThis.navigator?.deviceMemory<=4;
   // The country whose set belongs in the spare layers, and the one below.
   let region,below,regionBusy,regionRetry=0,regionErrors={};
   let blockEncoder=null;
@@ -182,7 +185,7 @@ export function cityMaterials(ctx,night,stats,holder) {
     }
     if(!atlas)stats.cityAtlas='offline';
     // Counted from the first load() in flight.
-    else if(base!==best)upgradeAt=Infinity;
+    else if(base!==best&&!tight)upgradeAt=Infinity;
     // assetData already retried each download. Keep a working small
     // atlas or the local mip while the normal streaming backoff elapses.
     if(reconnect) {
