@@ -85,6 +85,8 @@ const smoked=[[178,176,170],[206,200,188],[150,156,160],[222,214,198],[190,198,2
  * towers   {office, flats, tints}: walls above 38 m, by the use of the
  *          building, shared cells or the region's own, and the colours of
  *          the shared ones. Without it the towers are those of everywhere
+ * rise     [least, most]: the same height range for the unmeasured houses
+ *          of every core
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
@@ -490,7 +492,7 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
-  const low=around(r.quarters,lat,lon,{cx,cz},undefined,4);
+  const low=around(r.quarters,lat,lon,{cx,cz},undefined,4)||r.rise;
   if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }

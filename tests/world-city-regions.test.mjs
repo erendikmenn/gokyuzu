@@ -264,6 +264,12 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
     const blocks=tall(41.8986,12.4768).filter(h=>h!==5),small=tall(41.8986,12.4768,{area:90}).filter(h=>h!==5);
     assert.ok(blocks.length>200&&blocks.every(h=>h>7&&h<=11.5)&&small.every(h=>h>=5.5&&h<9.2));
     assert.ok(tall(41.8986,12.4768,{cx:900}).some(h=>h>11.5),'only inside the district');
+    // The range of the whole country gives way to that of the district.
+    italy.rise=[6,16];
+    assert.ok(tall(41.8986,12.4768).every(h=>h<=11.5));
+    const wide=tall(41.8986,12.4768,{cx:900}).filter(h=>h!==5);
+    assert.ok(wide.length>200&&wide.every(h=>h>=10&&h<=16)&&wide.some(h=>h>14));
+    delete italy.rise;
     italy.quarters.pop();
     assert.deepEqual(tall(41.8986,12.4768),rome);
   }
