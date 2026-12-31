@@ -1,0 +1,73 @@
+// The online rooms' rules (infra/online/room.mjs), by hand and without sockets.   Run: node tests/online-room.test.mjs
+import assert from 'node:assert/strict';
+import { createRooms, LIMITS } from '../infra/online/room.mjs';
+import { HOLD_MS, PING, RECORD, STATE, STATES, VERSION, readState, writeState } from '../src/online/protocol.js';
+
+let t = 0;
+const rooms = createRooms({ now: () => t });
+function player(ip = '10.0.0.2') {
+  const p = { texts: [], states: [], closed: null, owes: 0 };
+  p.link = rooms.open({ ip, waiting: () => p.owes, close: (code) => { p.closed = code; }, send: (d) => { if (typeof d === 'string') p.texts.push(JSON.parse(d)); else if (d[0] === STATES) { const v = new DataView(d.buffer); for (let i = 0; i < d[1]; i++) p.states.push(readState(v, 2 + i * RECORD)); } else p.pong = d; } });
+  p.say = (m) => p.link.message(Buffer.from(typeof m === 'string' ? m : JSON.stringify(m)), false);
+  p.enter = (o) => { p.say({ type: 'enter', version: VERSION, name: 'Ada', aircraft: 'f16', mode: 'unarmed', ...o }); p.me = p.texts.findLast((m) => m.type === 'welcome'); return p; };
+  p.fly = (x, o = {}) => { const b = Buffer.alloc(1 + RECORD); b[0] = STATE; writeState(new DataView(b.buffer, b.byteOffset), 1, { slot: 7, epoch: 1, flags: 0, t: t / 1000, pos: { x, y: 500, z: 0 }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0, rotor: 0, ...o }); p.link.message(b, true); };
+  p.last = (type) => p.texts.findLast((m) => m.type === type);
+  return p;
+}
+const create = { map: 'ist', night: true, spawn: 'LTFM-35L' };
+
+const a = player().enter({ create });
+assert.ok(a.me && a.me.slot === 0 && a.me.map === 'ist' && a.me.night === true);
+const room = a.me.room;
+assert.equal(room.length, 22);
+const b = player('10.0.0.3').enter({ room, name: '  Işık  ', aircraft: 'uh60', mode: 'ghost' });
+assert.deepEqual(a.last('players').players.map((p) => [p.slot, p.name, p.mode, p.here]), [[0, 'Ada', 'unarmed', true], [1, 'Işık', 'ghost', true]]);
+assert.ok(!JSON.stringify(a.texts).includes(b.me.token), 'a place\'s token is its player\'s alone');
+assert.ok(!JSON.stringify(rooms.info(room)).includes(a.me.token) && rooms.info(room).free === 6);
+
+// ---- places are passed on to the others only, under the sender's own number
+a.fly(100); rooms.tick();
+assert.equal(a.states.length, 0); assert.equal(b.states.length, 1); assert.equal(b.states[0].slot, 0); assert.equal(b.states[0].pos.x, 100);
+rooms.tick(); assert.equal(b.states.length, 1, 'once');
+t += 33; a.fly(5000); rooms.tick(); assert.equal(b.states.length, 1, 'nobody flies 5 km in 33 ms');
+t += 1200; a.fly(5000, { epoch: 2 }); rooms.tick(); assert.equal(b.states.length, 2, 'a new start may be anywhere');
+b.owes = LIMITS.waiting + 1; t += 33; a.fly(5001, { epoch: 2 }); rooms.tick(); assert.equal(b.states.length, 2, 'a line that is behind is spared'); b.owes = 0;
+
+// ---- who comes later sees where the others are at once; eight, and no ninth
+const more = Array.from({ length: 6 }, (_, i) => player('10.0.0.4').enter({ room, name: '' }));
+assert.equal(more[0].states.length, 1); assert.equal(more[5].me.slot, 7); assert.equal(more[0].last('players').players[2].name, 'Pilot 3');
+assert.equal(player().enter({ room }).last('no').why, 'full');
+
+// ---- the connection drops: the place waits, only its own player gets it, then it is free
+b.link.closed();
+assert.equal(a.last('players').players[1].here, false);
+assert.equal(player().enter({ room, token: 'x'.repeat(22) }).last('no').why, 'full');
+const b2 = player('10.0.0.3').enter({ room, name: 'Işık', aircraft: 'uh60', mode: 'ghost', token: b.me.token });
+assert.equal(b2.me.slot, 1);
+const b3 = player('10.0.0.3').enter({ room, token: b.me.token });
+assert.equal(b2.closed, 4001, 'the older tab is told'); assert.equal(b3.me.slot, 1);
+b2.link.closed(); assert.equal(a.last('players').players[1].here, true, 'the older line\'s end does not take the newer one\'s place');
+b3.link.closed(); t += HOLD_MS + 1; rooms.tick();
+assert.equal(a.last('players').players.length, 7);
+assert.equal(player('10.0.0.9').enter({ room }).me.slot, 1);
+
+// ---- choices, names and nonsense
+a.say({ type: 'mode', mode: 'armed' }); assert.equal(a.last('players').players[0].mode, 'armed');
+a.say({ type: 'mode', mode: 'ghost' }); assert.equal(a.last('no').why, 'wait');
+for (const [o, why] of [[{ name: 'x'.repeat(17) }, 'name-long'], [{ name: '<b>hey</b>' }, 'name-chars'], [{ aircraft: 'ufo' }, 'bad'], [{ mode: 'god' }, 'bad'], [{ version: 0 }, 'version'], [{ room: 'nope', create: undefined }, 'gone'], [{ create: { map: 'world', spawn: 'x' } }, 'bad'], [{ create: { map: 'sf', spawn: '../x' } }, 'bad']]) {
+  const p = player('10.0.1.1').enter({ create, ...o }); assert.equal(p.last('no')?.why, why, JSON.stringify(o)); assert.ok(!p.me);
+}
+const noisy = player('10.0.1.2').enter({ room: undefined, create });
+for (const junk of ['{', 'null', '5', '{"type":"mode","mode":"x"}', 'x'.repeat(2000)]) noisy.say(junk);
+assert.equal(noisy.closed, null);
+for (let i = 0; i < LIMITS.strikes + LIMITS.stateBurst; i++) noisy.fly(i % 5);
+assert.equal(noisy.closed, 1008, 'a flood is cut off');
+const pinger = player('10.0.1.3'); pinger.link.message(Buffer.from([PING, 1, 2, 3, 4]), true); assert.deepEqual([...pinger.pong], [PING, 1, 2, 3, 4]);
+
+// ---- rooms run out, and nobody makes them without end
+for (let i = 0; i < LIMITS.roomsPerIp; i++) assert.ok(player('10.0.2.1').enter({ create }).me);
+assert.equal(player('10.0.2.1').enter({ create }).last('no').why, 'busy');
+const alone = player('10.0.3.1').enter({ create }), id = alone.me.room;
+alone.say({ type: 'leave' }); assert.equal(alone.closed, 1000);
+t += LIMITS.emptyMs - 10; rooms.tick(); assert.ok(rooms.info(id)); t += 20; rooms.tick(); assert.equal(rooms.info(id), null);
+console.log('online-room ok');
