@@ -115,6 +115,7 @@ assert.equal($t('toString'), 'toString');
 assert.equal(tr('Karadeniz'), 'Black Sea');
 assert.equal(tr('Kalkan'), 'Kalkan', 'the town, not the shield');
 assert.equal(tr('Kadıköy'), 'Kadıköy');
+assert.equal(tr('Ay yıldızlı kaplan'), 'Crescent-star tiger', 'a paint of the asset build');
 assert.deepEqual([tr(undefined), tr(''), tr(7)], [undefined, '', 7]);
 assert.match(crashText("Galata Kulesi'ne çarptı"), /^The aircraft hit Galata Tower$/);
 assert.equal(crashText('Uçak suya düştü'), 'The aircraft went into the water');
@@ -127,7 +128,7 @@ console.log('PASS  $t(), tr() and crashText() in both languages');
 
 // ---- which language the page opens in
 assert.deepEqual(['h=x\nloc=TR\ntls=TLSv1.3\n', 'loc=DE\n', 'loc=XX\n', 'loc=T1\n', 'colo=IST\n', '<!doctype html>', '', null].map(countryLanguage), ['tr', 'en', null, null, null, null, null, null]);
-assert.deepEqual([{ languages: ['tr-TR', 'en'] }, { languages: ['en-US', 'tr'] }, { language: 'tr' }, {}, undefined].map(browserLanguage), ['tr', 'en', 'tr', 'en', 'en']);
+assert.deepEqual([{ languages: ['tr-TR', 'en'] }, { languages: ['en-US', 'tr'] }, { language: 'tr' }, {}, null].map((n) => browserLanguage(n)), ['tr', 'en', 'tr', 'en', 'en']);
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); } };
 const asked = [];
