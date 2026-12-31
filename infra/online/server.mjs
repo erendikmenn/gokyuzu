@@ -1,0 +1,74 @@
+// The online rooms on a web server's own port (docs/arch/online.md): `node tools/serve.mjs --online`, for players in the same
+// home network. Nobody else is let in: the address a connection comes from has to be a private one, and so has the one the page
+// was opened at (a page of the internet cannot reach the room through a visitor's browser, nor by a name that points here).
+//
+//   attachOnline(httpServer)  →  { handle(req, res) → true when it was a request for the rooms, rooms, close() }
+import net from 'node:net';
+import { WebSocketServer } from 'ws';
+import { PATH } from '../../src/online/protocol.js';
+import { createRooms } from './room.mjs';
+
+export const TICK_HZ = 60;
+const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000;
+
+const local = new net.BlockList();
+for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);
+local.addAddress('::1', 'ipv6'); local.addSubnet('fc00::', 7, 'ipv6'); local.addSubnet('fe80::', 10, 'ipv6');
+export function isLocal(address) {
+  const a = String(address || '').replace(/^\[|\]$/g, '').replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, ''), kind = net.isIP(a);
+  return kind > 0 && local.check(a, kind === 6 ? 'ipv6' : 'ipv4');
+}
+/** The host a browser asked for: a private address, localhost or a name of the home network. */
+export function localHost(host) {
+  const name = String(host || '').replace(/:\d+$/, '').toLowerCase();
+  return name === 'localhost' || /^[a-z0-9-]+\.local$/.test(name) || isLocal(name);
+}
+export function admitted(req) {
+  if (!isLocal(req.socket.remoteAddress) || !localHost(req.headers.host)) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;                         // (not a browser: the measuring tools)
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+}
+
+export function attachOnline(server, options) {
+  const rooms = createRooms(options), perIp = new Map();
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false, clientTracking: true });
+  server.on('upgrade', (req, socket, head) => {
+    const ip = req.socket.remoteAddress;
+    socket.on('error', () => {});
+    if (req.url.split('?')[0] !== PATH || !admitted(req) || wss.clients.size >= CONNECTIONS || (perIp.get(ip) || 0) >= PER_IP) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      socket.setNoDelay(true);
+      perIp.set(ip, (perIp.get(ip) || 0) + 1);
+      let spoke = false, alive = true;
+      const link = rooms.open({ ip, send: (data) => { if (ws.readyState === ws.OPEN) ws.send(data); }, close: (code) => ws.close(code), waiting: () => ws.bufferedAmount });
+      const hello = setTimeout(() => { if (!spoke) ws.terminate(); }, HELLO_MS);
+      // (the browser answers this one by itself, also in a tab at the back whose timers sleep)
+      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, BEAT_MS);
+      ws.on('pong', () => { alive = true; });
+      ws.on('error', () => {});
+      ws.on('message', (data, binary) => { alive = spoke = true; link.message(data, binary); });
+      ws.on('close', () => {
+        clearTimeout(hello); clearInterval(beat); link.closed();
+        const n = perIp.get(ip) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip);
+      });
+    });
+  });
+  const clock = setInterval(() => rooms.tick(), 1000 / TICK_HZ);
+  return {
+    rooms,
+    handle(req, res) {
+      const path = req.url.split('?')[0];
+      if (path !== PATH && !path.startsWith(`${PATH}/`)) return false;
+      const send = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+      if (!admitted(req)) send(403, {});
+      else if (path === PATH) send(200, { online: true });
+      else { const info = rooms.info(path.slice(PATH.length + 1)); send(info ? 200 : 404, info || {}); }
+      return true;
+    },
+    close() { clearInterval(clock); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+  };
+}
