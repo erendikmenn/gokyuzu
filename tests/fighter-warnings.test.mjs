@@ -186,6 +186,14 @@ const tests = {
     net.runways = { airports: [at('FAR', 250 * 1852)] }; nearbyRunways(net.runways, [at('NEAR', 9e4)]);
     try { const s = await up('f16', { fuel: 1500 }); await s.run(8); assert.equal(s.whole('vms:bingo').length, 0, s.ids()); } finally { net.runways = old; }
   },
+  async 'UH-60: ALTITUDE LOW whose file cannot be had does not silence ENGINE OUT'() {
+    net.gone = /v_altlow/;
+    try {
+      const s = await up('uh60', { altitude: 200 * FT, ias: 20, rotorRPM: 1, engines: [{ n1: 0.95 }, { n1: 0.95 }], fuel: 900 });
+      await s.run(40, (t, f) => { f.engines[0].n1 = 0.1; f.verticalSpeed = f.altitude / FT > 40 ? -600 * FPM : 0; });
+      assert.ok(s.whole('vws:eng1').length >= 6, s.ids());
+    } finally { net.gone = null; }
+  },
   async 'UH-60: a slow rotor is said first, even over ALTITUDE LOW, and that is said afterwards'() {
     const s = await up('uh60', { altitude: 300 * FT, ias: 40, rotorRPM: 1, engines: [{ n1: 0.95 }, { n1: 0.95 }], fuel: 900 });
     await s.run(28, (t, f) => { f.verticalSpeed = f.altitude / FT > 20 ? -900 * FPM : 0; f.rotorRPM = f.altitude / FT < 40 && t < 26 && (f.low = (f.low || 0) + 1) < 8 * HZ ? 0.88 : 1; });

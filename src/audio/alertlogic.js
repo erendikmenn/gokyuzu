@@ -674,7 +674,7 @@ export function uh60Vws(dir, { lowBugFt = 50, lowBugSinkFpm = 300 } = {}) {
       const active = MSG.filter((m) => S.cond[m.id]);
       if (!active.length) return;
       if (S.last && !cuts && now - io.endedAt(tag(S.last)) < 1.0) return;         // 1 s gap between cycles
-      let pick = active.find((m) => m.id === 'lowrotor' && S.pending.has(m.id)) || active.find((m) => S.pending.has(m.id));   // (a slow rotor kills first)
+      let pick = active.find((m) => m.id === 'lowrotor' && S.pending.has(m.id)) || active.find((m) => S.pending.has(m.id) && !(m.once && m === S.last));   // (a slow rotor kills first; ALTITUDE LOW without its file: the others go on)
       if (!pick) {                                                        // round robin in priority order
         const i = S.last ? active.findIndex((m) => m.prio < S.last.prio) : 0;
         pick = active[i >= 0 ? i : 0];
