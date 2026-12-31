@@ -6,11 +6,14 @@ for(const detail of [false,true]) {
   // Terra, Mezzo with its tunnel, and Fuori, from north to south.
   const f=measure('faraglioni',detail);
   close(f.site.lat,40.5408336,.000002);
-  close(f.max.y,111,1.5,'Terra');
-  const heights=[f.max.y];
-  assert.ok(f.points.some(p=>Math.abs(p.y-104)<1.5),'Fuori');
-  assert.ok(f.points.some(p=>Math.abs(p.y-81)<1.5),'Mezzo');
-  assert.ok(heights.length&&f.min.y<-2,'the rocks stand in the sea, not on it');
+  const rock=(z0,z1)=>top(f,p=>p.z>z0&&p.z<z1);
+  close(rock(-245,-130),111,.5,'Terra');
+  close(rock(-30,45),81,.5,'Mezzo');
+  close(rock(48,118),104,.5,'Fuori');
+  assert.ok(f.min.y<-2,'the rocks stand in the sea, not on it');
+  // Boats pass under the middle one from east to west, not beside the mouth.
+  assert.equal(f.hit([-80,6,0],[1,0,0]),undefined,'open tunnel');
+  assert.ok(f.hit([-80,6,12],[1,0,0])&&f.hit([-80,40,0],[1,0,0]),'rock around it');
   facing(f,'faraglioni');
   f.dispose();
 
@@ -18,6 +21,7 @@ for(const detail of [false,true]) {
   const c=measure('como-cathedral',detail);
   close(c.site.lon,9.0839031,.000002);
   close(c.site.lat,45.811877,.000002);
+  close(c.site.bearing,55,.01,'the front looks south-west over the square');
   close(c.max.y,75,.2,'cross of the dome');
   close(top(c,p=>Math.abs(p.x+1)<1.5&&p.z>57),45,.3,'spire over the front');
   close(c.max.z-c.min.z,88.6,2,'front to choir');

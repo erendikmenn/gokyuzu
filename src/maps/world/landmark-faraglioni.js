@@ -13,6 +13,13 @@ const fuori=[[52,113],[59,97],[71,86],[88,80],[97,74],[97,70],[73,63],[66,51],[4
 // A repeatable value in 0..1 for one facet of one stack.
 const rough=(i,j,k)=>{ const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453; return v-Math.floor(v); };
 
+// The same, smooth between the corners of a coarse grid. Wraps after n columns.
+function broad(i,j,n,step,seed) {
+  const cols=Math.max(3,Math.round(n/step)),x=(i%n+n)%n*cols/n,a=Math.floor(x),b=Math.floor(j),u=x-a,v=j-b;
+  const at=(p,q)=>rough(p%cols,q,seed);
+  return (at(a,b)*(1-u)+at(a+1,b)*u)*(1-v)+(at(a,b+1)*(1-u)+at(a+1,b+1)*u)*v;
+}
+
 function contour(outline,n) {
   const c=[0,1].map(k=>outline.reduce((s,p)=>s+p[k],0)/outline.length);
   const reach=a=>{
@@ -29,8 +36,10 @@ function contour(outline,n) {
   return {c,r:Array.from({length:n},(_,i)=>reach(i*2*Math.PI/n))};
 }
 
-/** Cliffs over a surveyed shoreline, up to a crest at the given height. */
-function stack(m,outline,height,seed,crest,tunnel) {
+/** Cliffs over a surveyed shoreline, up to a crest at the given height.
+ * top is the share of the width left under the crest, sheer how long the
+ * walls stay upright, jag how unevenly the rim breaks off. */
+function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
   const n=m.detail?72:18, {c,r}=contour(outline,n);
   const levels=m.detail?[-12,0,3,.08,.14,.21,.28,.35,.42,.49,.56,.63,.7,.77,.84,.9,.95,1]:[-12,3,.22,.5,.75,.92,1];
   const heights=levels.map((v,i)=>v>1||v<=0||i<2?v:v*height);
@@ -40,19 +49,28 @@ function stack(m,outline,height,seed,crest,tunnel) {
   // Steep below, breaking back to a narrow crest that leans off the centre.
   const at=(i,j)=>{
     const k=i%n, y=steps[j], t=Math.max(0,y/height), a=k*2*Math.PI/n;
-    const lean=t*t, f=t<.74?1-.52*t:.615*Math.max(.02,1-((t-.74)/.26)**1.25);
-    const bump=j&&j<steps.length-1?1+(rough(k,j>>1,seed)-.5)*.09+(rough(k>>2,j>>3,seed+5)-.5)*.2+(rough(k>>1,j,seed+6)-.5)*.06:1;
+    const lean=t*t, f=1-.06*t-(.94-top)*t**sheer, wide=m.detail?6:3;
+    const bump=j?1+(broad(k,t*5,n,wide,seed)-.5)*.42*Math.min(1,3*t)+(broad(k,t*11,n,wide/2,seed+5)-.5)*.16+(rough(k,j,seed+6)-.5)*.05:1;
     return [c[0]+crest[0]*lean+r[k]*f*bump*Math.sin(a),
-      y+(j>1&&j<steps.length-1?(rough(k,j,seed+9)-.5)*height*.03-rough(k>>3,1,seed)*height*.13*lean*t:0),c[1]+crest[1]*lean+r[k]*f*bump*Math.cos(a)];
+      y+(j>1?(rough(k,j,seed+9)-.5)*height*.02-(.03+jag*broad(k,0,n,wide*1.5,seed+7))*height*lean*t:0),c[1]+crest[1]*lean+r[k]*f*bump*Math.cos(a)];
   };
   const code=(i,j)=>{
-    const t=steps[j+1]/height,v=rough(i,j,seed+2);
+    const t=steps[j+1]/height,v=rough(i,j,seed+2),wide=m.detail?7:3;
     if(steps[j+1]<=3.1)return wet;
-    const w=.6*rough(i>>2,j>>2,seed+3)+.4*v;
-    if(t>.78&&w>.4)return v>.55?scrub:moss;
-    if(t>.35&&v>.93)return moss;
-    return w<.3?ochre:w<.48?grey:w<.7?stone:pale;
+    const w=.85*broad(i,t*7,n,wide,seed+3)+.15*v;
+    if(t>.8&&w>.45)return w>.62?scrub:moss;
+    return w<.34?ochre:w<.47?grey:w<.63?stone:pale;
   };
+  // A broken top: an uneven shelf inside the rim, the highest point off its centre.
+  const last=steps.length-1, X=c[0]+crest[0], Z=c[1]+crest[1];
+  const shelf=i=>{ const [x,y,z]=at(i,last),k=i%n;
+    return [X+(x-X)*.55,Math.min(height-.5,y+(height-y)*(.35+.6*broad(k,2,n,m.detail?5:2,seed+4))),Z+(z-Z)*.55]; };
+  const summit=[X+crest[0]*.3,height,Z+crest[1]*.3];
+  for(let i=0;i<n;i++) {
+    const col=broad(i,3,n,m.detail?7:3,seed+3)>.5?scrub:moss, [a,b,d,e]=[at(i,last),at(i+1,last),shelf(i+1),shelf(i)];
+    m.face(col,a,b,d); m.face(col,a,d,e);
+    m.face(col,e,d,summit);
+  }
   const gap=y=>tunnel&&y<tunnel?6.4*Math.sqrt(Math.max(0,1-(Math.max(0,y)/tunnel)**2)):0;
   for(let j=0;j+1<steps.length;j++) {
     const open=gap(steps[j])>0;
@@ -94,7 +112,7 @@ function stack(m,outline,height,seed,crest,tunnel) {
 
 export function faraglioni(m) {
   m.floodlight(0xffd9a8,(code,x,y)=>.075*(1-Math.max(0,y)/130));
-  stack(m,terra,111,1,[4,6]);
-  stack(m,mezzo,81,2,[-3,4],21);
-  stack(m,fuori,104,3,[-6,2]);
+  stack(m,terra,111,1,[9,-14],{top:.25,sheer:.8,jag:.36});
+  stack(m,mezzo,81,2,[-3,4],{top:.52,sheer:2.6,jag:.13,tunnel:21});
+  stack(m,fuori,104,3,[-5,3],{top:.68,sheer:4,jag:.09});
 }

@@ -87,11 +87,12 @@ function facade(m) {
   }
 }
 
-// One of the three equal apses: five sides of pilasters, then a tiled cone.
+// One of the three equal apses: five sides of pilasters under a copper half dome.
 function apse(m,x,z,a) {
   const {detail}=m, n=detail?16:8, r=8.6;
   lathe(m,x,z,[[-6,r],[10.6,r,marble],[11,r+.5,pale],[11.6,r+.5,pale],[11.7,r-.1,marble],[21.4,r-.1,marble],
-    [21.8,r+.7,pale],[22.8,r+.7,pale],[27.4,1.4,roof]],n);
+    [21.8,r+.7,pale],[22.8,r+.7,pale],[23,r-.2,pale],[25.6,r-.9,copper],[27.7,r-2.6,copper],[29.2,r-5.2,copper],[29.9,.3,copper]],n);
+  if(detail)m.tower(x,29.7,z,.5,2,.05,gold,6);
   for(let i=-2;i<=2;i++) {
     const t=a+i*.6,p=wall(x+(r-.05)*Math.cos(Math.PI/n)*Math.sin(t),z+(r-.05)*Math.cos(Math.PI/n)*Math.cos(t),Math.sin(t),Math.cos(t));
     panel(m,p,0,13.2,1.6,5.8,.2,window(m));
@@ -108,6 +109,13 @@ function dome(m) {
   box(0,-6,-3.8,43,28.6,26.8,marble);
   box(0,22.6,-3.8,44,.9,27.8,pale);
   box(0,23.5,-3.8,43,3.8,26.8,roof,26,14);
+  // The corners between the apses: two rows of windows, pilasters.
+  for(const [x,z,nx,nz] of [[-14.8,-17.2,0,-1],[14.8,-17.2,0,-1],[-21.5,-12.6,-1,0],[21.5,-12.6,1,0]]) {
+    const p=wall(x,z,nx,nz);
+    for(const y of [3.4,13.2])panel(m,p,0,y,1.6,5.5,.2,window(m));
+    if(detail)for(const u of [-2.9,2.9])panel(m,p,u,-1,1,23.4,.3,pale);
+    if(detail)panel(m,p,0,10.6,8,.8,.3,pale);
+  }
   box(0,22,0,19.4,11.4,19.4,marble);
   box(0,33.4,0,20.4,.8,20.4,pale);
   apse(m,0,-16.7,Math.PI); apse(m,-23.2,.1,-Math.PI/2); apse(m,20.9,.6,Math.PI/2);
