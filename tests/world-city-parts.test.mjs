@@ -190,6 +190,19 @@ try {
     }
     s.city.dispose();
   }
+  // A slow device gets larger steps, but one long frame alone does not.
+  for(const slow of [false,true]) {
+    const s=scene({scale:1.25});
+    let worst=0;
+    for(let f=0;f<400;f++) {
+      const dt=slow||f%50===49?.05:1/60;
+      s.city.update(at(0,f<150?4000:300),dt);
+      if(f>149)worst=Math.max(worst,s.draw().made);else s.draw();
+    }
+    if(slow)assert.ok(worst>growthBytes*1.5,'slow '+worst);
+    else assert.ok(worst<=growthBytes*1.3,'hitch '+worst);
+    s.city.dispose();
+  }
   // A jump lifts the limits only until the view is complete.
   {
     const s=scene({scale:1.25});

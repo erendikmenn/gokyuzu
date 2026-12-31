@@ -70,7 +70,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   const device=detectDevice(),canopy=gameCanopy(group,utm,getHeight,(x,z)=>excluded(x,z,true),stats,ctx);
   const skyline=gameSkyline(install,remove,stats),covered=new Map();
   const roofs=gameRoofs(device),grade={height:0,extend:0};
-  let closed=false,clock=0,surface=0,survey,last=null,rush=0;
+  let closed=false,clock=0,surface=0,survey,last=null,rush=0,pace=1/60;
   function remove(slot) {
     const entry=tiles.get(slot);
     if(!entry)return;
@@ -209,8 +209,10 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     if(jumped(point,dt))rush=3;
     const free=!ctx.playable||rush>0;
     rush-=dt;
-    // The limits are rates. A slow device gets the same bytes per second.
-    const share=Math.min(3,Math.max(1,dt*60)),growth=growthBytes*share;
+    // The limits are rates. A slow device gets the same bytes per second, but
+    // a single long frame must not make the next upload larger as well.
+    pace+=(Math.min(dt,.05)-pace)*.05;
+    const share=Math.max(1,pace*60),growth=growthBytes*share;
     const scale=Math.max(.4,ctx.quality?.cityLodScale??1);
     canopy.update(agl,dt);
     const visible=[],unpaid=[];
