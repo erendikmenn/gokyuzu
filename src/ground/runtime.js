@@ -536,7 +536,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     e.preventDefault();
     if (trip) panel.toggle(); else call();
   });
-  f.on('nav', e => { if(e.type==='unstable')atc.goAround(); });
+  f.on('nav', e => { if(e.type==='unstable'||e.type==='hold')atc.goAround(); });
   f.on('assist', e => { if(e.type==='goAround')atc.goAround(); });
   f.on('takeoff', info => { finish(false); atc.announce(false,info); });
   f.on('crash', () => finish(false));
