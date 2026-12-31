@@ -49,13 +49,13 @@ export function qutubMinar(m) {
   }
   // Firuz Shah rebuilt the top in marble with bands of sandstone.
   lathe(m,0,0,[[57.6,2.75],[59.4,2.62,pale],[59.4,2.66,red[0]],[60.3,2.6,red[0]],[62.6,2.45,pale],[63,3.5,pale],[63.9,3.5,pale],[63.9,2.2,pale],
-    [66,2.05,pale],[67,2,red[0]],[69.2,1.8,pale],[70,1.76,red[0]],[71.6,1.62,pale],[72.5,1.62,red[1]]],detail?20:8);
+    [66,2.05,pale],[67,2,red[0]],[69.2,1.8,pale],[70,1.76,red[0]],[70.7,1.62,pale],[71.6,1.62,red[1]]],detail?20:8);
   if(!detail)return;
   const p=wall(0,7,0,1);
   ogive(m,p,0,0,2.1,4.3,.25,0xd9c3a2);ogive(m,p,0,0,1.4,3.4,.3,0x2f2621);
   for(let i=0;i<12;i++) {
     const a=i*tau/12;
-    m.beam([1.5*Math.sin(a),72.5,1.5*Math.cos(a)],[1.5*Math.sin(a),73.4,1.5*Math.cos(a)],.05,0x6e6a62);
+    m.beam([1.5*Math.sin(a),71.6,1.5*Math.cos(a)],[1.5*Math.sin(a),72.5,1.5*Math.cos(a)],.05,0x6e6a62);
   }
 }
 

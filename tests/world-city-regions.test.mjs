@@ -479,6 +479,15 @@ for(const [id,inner,outer,old,house,flat] of [['us_northeast',[40.727,-74],[40.9
     assert.ok(plan.bands.some(b=>b.role==='crown')&&plan.bands.every(b=>!/crown|transfer/.test(b.role)||b.cell===s.wall),id+' crown of '+s.wall.name);
   }
 }
+// Old towns of the Maghreb lie in the belt whose shared style has red tiles.
+// Whatever a house is tagged, near or far, they keep level roofs.
+for(const [lat,lon] of [[34.0645,-4.975],[31.63,-7.985],[33.8935,-5.566],[34.027,-6.836],[34.04,-6.818],[35.169,-5.263],[35.787,-5.811],[31.513,-9.77],[33.6005,-7.6185],[36.785,3.0605],[36.7985,10.1705]])
+  for(const tags of [{},{building:'house'},{building:'house','roof:shape':'flat'},{building:'house','roof:shape':'gabled'},{'roof:material':'tiles'}])for(let i=0;i<256;i++) {
+    const o={area:40+i,height:4+i%14,cx:0,cz:0},s=styleFor({...o,base:0,key:i*2**24+i*7919,zone:'residential',tags},lat,lon);
+    assert.ok(!s.pitched&&!/^roof_(tile|shingle)$/.test(s.roof.name),lat+','+lon+' '+s.roof.name);
+    const far=regionalSkyline({wall:named.victorian,side:named.victorian,roof:named.roof_tile,tint:[255,255,255],roofTint:[255,255,255]},lat,lon,{...o,seed:i},named);
+    assert.ok(!/^roof_(tile|shingle)$/.test(far.roof.name),lat+','+lon+' far '+far.roof.name);
+  }
 // Flat roofs of screed in the north of Africa, sheets and tiles in the south.
 for(const [id,inner,outer,house,flat] of [['egypt',[30.075,31.247],[30.3,31.5],'egypt_redbrick',1],['maghreb',[33.58,-7.63],[33.45,-7.5],'maghreb_medina',1],['west_africa',[6.53,3.355],[6.75,3.6],'west_africa_bungalow',0],
   ['east_africa',[-1.285,36.835],[-1.35,36.6],'east_africa_bungalow',0],['south_africa',[-33.93,18.43],[-33.9,18.65],'south_africa_suburb',0]]) {
