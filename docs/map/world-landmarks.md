@@ -530,7 +530,7 @@ Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynakl
 
 Yerler, izler ve kademeler OSM'dendir. Ölçüleri `tests/world-landmark-eastasia-north.test.mjs` denetler: boy, temel derinliği, havada kalan kat, uzak modelin gece ışığı.
 
-- **Doğu İncisi Kulesi**, 468 m: 50, 45 ve 14 m'lik üç küre, 9 m'lik üç sütun, 60 derece yatık üç ayak ([Structurae](https://structurae.net/en/structures/oriental-pearl-radio-television-tower)). Nehrin kıyısındadır, temelleri 12 m iner. 11.564 ve 1.473 üçgen.
+- **Doğu İncisi Kulesi**, 468 m: 50, 45 ve 14 m'lik üç küre, 9 m'lik üç sütun, 60 derece yatık üç ayak ([Structurae](https://structurae.net/en/structures/oriental-pearl-radio-television-tower)). Nehrin kıyısındadır, temelleri 12 m iner. 11.492 ve 1.473 üçgen.
 - **Şanghay Kulesi**, 632 m: dış cam yukarı doğru 120 derece döner ve tabanın %55,86'sına küçülür ([Gensler](https://www.gensler.com/uploads/document/242/file/Shanghai_Tower_Facade_Design_Process_11_10_2011.pdf)). 7.916 ve 1.023 üçgen.
 - **Şanghay Dünya Finans Merkezi**, 492 m, tepesindeki yamuk açıklık gerçektir, içinden gökyüzü görünür. 3.008 ve 684 üçgen.
 - **Jin Mao**, 420,5 m, yukarı çıktıkça sıklaşan pagoda kademeleri ([Britannica](https://kids.britannica.com/scholars/article/Jin-Mao-Tower/571055)). Kademelerin aralığı yaklaşıktır. 9.579 ve 2.189 üçgen.
@@ -540,13 +540,13 @@ Yerler, izler ve kademeler OSM'dendir. Ölçüleri `tests/world-landmark-eastasi
 - **N Seul Kulesi**: 135,7 m kule ve 101 m anten ([işletme](https://www.nseoultower.co.kr/eng/global/intro2.asp)). 2.446 ve 628 üçgen.
 - **Lotte World Kulesi**, 554,5 m, iki yanında boydan boya yarık. Yanındaki alışveriş merkezi şehirde kalır. 5.942 ve 512 üçgen.
 - **63 Binası**: yayımlanan boy 249,6 m, model çatıda 249 m, çatıdaki donanımla 254,6 m'dir. Altın cam. 5.038 ve 548 üçgen.
-- **Gyeongbokgung Sarayı**: Geunjeongjeon (30 × 21 m, 22,5 m, 2,72 m'lik iki kademeli taş set üstünde), avlusu ve revakları, Geunjeongmun, Heungnyemun, Sajeongjeon, göletteki 48 granit ayaklı Gyeonghoeru (34,4 × 28,5 m) ve Gwanghwamun. Çatıların tepesi modelde sırt süsleriyle birkaç metre daha yüksektir. Arkadaki iç saray şehirde kalır. 11.928 ve 2.304 üçgen.
+- **Gyeongbokgung Sarayı**: Geunjeongjeon (30 × 21 m, 22,5 m, 2,72 m'lik iki kademeli taş set üstünde), avlusu ve revakları, Geunjeongmun, Heungnyemun, Sajeongjeon, göletteki 48 granit ayaklı Gyeonghoeru (34,4 × 28,5 m) ve Gwanghwamun. Çatıların tepesi modelde sırt süsleriyle birkaç metre daha yüksektir. Arkadaki iç saray şehirde kalır. 11.728 ve 2.264 üçgen.
 
 ## Pekin
 
-- **Yasak Şehir**: 8,13 m'lik üç kademeli mermer set üstünde Taihedian (tepesi avludan 35 m), Zhonghedian ve Baohedian, iki yan köşk ve Taihemen ([Saray Müzesi](https://www.dpm.org.cn/explore/building/236465.html)). Yan kapılar, revaklar ve kuzeydeki iç saray şehirdendir. Setin üstündeki ejder başları ve buhurdanlar çizilmedi. 11.674 ve 1.805 üçgen.
-- **Meridyen Kapısı**: 12 m'lik U duvar, ana salon ve dört köşk. Kaynaklar 37,95 m verir, model 36,4 m'dir. 4.966 ve 1.056 üçgen.
-- **Tiananmen Kapısı**, 34,7 m. Orta kemerin üstündeki portre boş bir çerçevedir, yanlardaki levhalarda yazı yoktur. 3.352 ve 430 üçgen.
+- **Yasak Şehir**: 8,13 m'lik üç kademeli mermer set üstünde Taihedian (tepesi avludan 35 m), Zhonghedian ve Baohedian, iki yan köşk ve Taihemen ([Saray Müzesi](https://www.dpm.org.cn/explore/building/236465.html)). Yan kapılar, revaklar ve kuzeydeki iç saray şehirdendir. Setin üstündeki ejder başları ve buhurdanlar çizilmedi. 11.434 ve 1.805 üçgen.
+- **Meridyen Kapısı**: 12 m'lik U duvar, ana salon ve dört köşk. Kaynaklar 37,95 m verir, model 36,4 m'dir. 4.926 ve 1.056 üçgen.
+- **Tiananmen Kapısı**, 34,7 m. Orta kemerin üstündeki portre boş bir çerçevedir, yanlardaki levhalarda yazı yoktur. 3.312 ve 430 üçgen.
 - **Gök Tapınağı**: 90,3, 79,3 ve 68,2 m'lik üç yuvarlak set, 5,2 m, üç mavi çatılı salon ([Pekin belediyesi](https://english.beijing.gov.cn/specials/parktours/guidevisitors/templeofheaven/mustsee/202301/t20230112_2897330.html)). Kaynaklar toplam boy için 36,8 ve 38,2 m verir, 38,2 kullanıldı. 9.816 ve 1.776 üçgen.
 - **CCTV Merkezi**, 234 m: iki yöne 6 derece yatık iki kule, 161 m'den sonra havada birleşen köşe, çapraz örgülü cephe ([Arup](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2005-issue-2.pdf)). Örgünün sıklığı yaklaşıktır. 8.448 ve 558 üçgen.
 - **CITIC Kulesi** (China Zun), 528 m: tabanda 78, belde 54, tepede 69 m ([Arup](https://www.arup.com/en-us/projects/citic-tower-china-zun/), [KPF](https://www.kpf.com/project/citic-tower-china-zun)). 6.930 ve 1.026 üçgen.

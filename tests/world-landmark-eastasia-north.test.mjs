@@ -92,7 +92,7 @@ for(const detail of [false,true]) {
   // Temple of Heaven: terraces 90.3, 79.3 and 68.2 metres across, 5.2 high.
   const h=measure('temple-of-heaven',detail);
   close(h.roof(25,12),5.2,.1,'upper terrace');close(h.roof(25,28),3.5,.2,'middle terrace');
-  for(const [y,d] of [[1,90.3],[2.9,79.3],[4.6,68.2]]) { const a=.9,s=Math.sin(a),k=Math.cos(a),q=h.hit([200*s,y,200*k],[-s,0,-k]);close(2*Math.hypot(q.x,q.z),d,2,'terrace at '+y); }
+  for(const [y,d] of [[1,90.3],[2.9,79.3],[4.6,68.2]]) { const a=2.3,s=Math.sin(a),k=Math.cos(a),q=h.hit([200*s,y,200*k],[-s,0,-k]);close(2*Math.hypot(q.x,q.z),d,2,'terrace at '+y); }
   h.dispose();
 
   // Throne hall in Seoul: two tiers of 1.36 metres; the banquet hall is open below.

@@ -57,7 +57,7 @@ export function orientalPearl(m) {
   lathe(m,0,0,[[292,8.5],[298,7.6,0xc7c8c6],[299,4.7,0xc7c8c6],[343,4.4,concrete]],detail?14:7);
   sphere(349,7,0,0,detail?14:8,detail?8:5);
   lathe(m,0,0,[[355,3],[358,2.6,0xc7c8c6],[388,2.2,0xd0d2d3],[389,1.6,0xb0402f],[418,1.3,0xe2e3e2],[419,.9,0xb0402f],[446,.6,0xe2e3e2],[468,.12,0xb0402f]],detail?8:4);
-  if(detail)for(const y of [366,374,382,396,404,412])for(const s of sides) { beam([-3*s,y,0],[3*s,y,0],.12,0x8c8f90);beam([0,y,-3*s],[0,y,3*s],.12,0x8c8f90); }
+  if(detail)for(const y of [366,374,382,396,404,412]){ beam([-3,y,0],[3,y,0],.12,0x8c8f90);beam([0,y,-3],[0,y,3],.12,0x8c8f90); }
 }
 
 // A rounded triangle turns by 120 degrees on its way up and shrinks to 56

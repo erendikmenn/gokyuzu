@@ -68,7 +68,8 @@ export function storey(m,x,z,w,d,y,h,nx,nz,{wall:back,post,doors,frieze,lamp=0xf
     // Painted beams run round the outside of the gallery.
     panel(m,outer,0,y+h*.76,l,h*.24,.05,frieze[0]);
     if(detail)for(let i=0;i<n;i++)panel(m,outer,(i+.5)*l/n-l/2,y+h*.8,l/n*.62,h*.13,.12,frieze[1+i%(frieze.length-1)]);
-    for(let i=0;i<=n;i++)if(detail||i%4===0||i===n) {
+    // Free columns at the corners stand once, for both sides.
+    for(let i=0;i<=n;i++)if((detail||i%4===0||i===n)&&!(deep&&end&&(i===0||i===n))) {
       const u=i*l/n-l/2+(i===0?r:i===n?-r:0);
       if(deep) { const q=outer(u,y,-r);lathe(m,q[0],q[2],[[y,r],[y+h*.78,r,post]],5,false); }
       else panel(m,outer,u,y,r*2,h*.78,.25,post);
