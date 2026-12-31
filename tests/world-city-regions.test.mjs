@@ -39,7 +39,7 @@ for(const r of regions) {
   // The red of a tiled roof is either in its picture or in its tints. A red
   // tint over red tiles is as wrong as slate over them.
   const roof=r.cells[7],neutral=roof.tints.every(t=>t[0]<1.5*t[2]);
-  assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|clay)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
+  assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|clay|telha|canal)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
   for(const use of ['old','modern','houses','commerce','civic'])
     assert.ok(r[use].length&&r[use].every(c=>c&&c.index<cells.length+6),r.id+' '+use);
   assert.ok(r.age>=0&&r.age<=1&&r.rear?.index>=cells.length&&r.pitched.every(v=>v>0),r.id+' complete');
@@ -74,9 +74,18 @@ for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Bright
   ['Belfast',54.6,-5.93],['Derry',55,-7.32],['Enniskillen',54.34,-7.64],['Newry',54.18,-6.34],['Armagh',54.35,-6.65],['Strabane',54.827,-7.465],['Aughnacloy',54.41,-6.97],['Newtownbutler',54.18,-7.36],['Belleek',54.48,-8.09],
   ['Castlederg',54.71,-7.59],['Crossmaglen',54.077,-6.61],['Warrenpoint',54.1,-6.25],['Kilkeel',54.06,-6]])
   assert.equal(at(lat,lon),'uk',name);
-// The clay roofs of the south are no part of the northern French set.
+// The clay roofs of the south have a set of their own.
+for(const [id,towns] of Object.entries({
+  midi:[['Marseille',43.3,5.37],['Nice',43.7,7.26],['Cannes',43.55,7.015],['Monaco',43.74,7.42],['Menton',43.775,7.5],['Saint-Tropez',43.272,6.64],['Toulon',43.12,5.93],['Avignon',43.95,4.81],['Montpellier',43.61,3.88],['Perpignan',42.7,2.89],['Toulouse',43.6,1.44],['Bordeaux',44.84,-.58],
+    ['Arcachon',44.66,-1.17],['La Rochelle',46.16,-1.15],['Limoges',45.83,1.26],['Clermont-Ferrand',45.78,3.08],['Lyon',45.76,4.84],['Grenoble',45.19,5.72],['Annecy',45.9,6.13],['Chamonix',45.923,6.87],['Briançon',44.9,6.64],['Ajaccio',41.92,8.74],['Bastia',42.7,9.45],['Bonifacio',41.387,9.16]],
+  portugal:[['Lisboa',38.71,-9.14],['Almada',38.68,-9.16],['Cascais',38.697,-9.42],['Porto',41.15,-8.61],['Coimbra',40.21,-8.43],['Braga',41.55,-8.42],['Évora',38.57,-7.91],['Faro',37.016,-7.935],['Sagres',37.01,-8.94],['Bragança',41.806,-6.757],['Funchal',32.65,-16.91],['Porto Santo',33.06,-16.34],
+    ['Ponta Delgada',37.74,-25.67],['Angra',38.655,-27.22],['Horta',38.535,-28.63],['Santa Cruz das Flores',39.455,-31.13],['Corvo',39.67,-31.11],['Santa Maria',36.95,-25.1]],
+}))for(const [name,lat,lon] of towns) {
+  assert.equal(at(lat,lon),id,name);
+  if(!['Menton','Briançon','Bragança'].includes(name))for(const r of regions)assert.ok(r.id===id||leftRegion(r.id,lat,lon),name+' keeps the set of '+r.id);
+}
 for(const [name,lat,lon] of [['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
-  ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],['Marseille',43.3,5.37],['Nice',43.7,7.26],['Bordeaux',44.84,-.58],['Toulouse',43.6,1.44],['Lyon',45.76,4.84],
+  ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],
   ['Dublin',53.35,-6.26],['Dundalk',54.0,-6.4],['Letterkenny',54.95,-7.73],['Sligo',54.27,-8.47],['Monaghan',54.25,-6.97],['Emyvale',54.34,-6.96],['Clones',54.18,-7.23],['Castleblayney',54.12,-6.74],
   ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075]])
   assert.equal(at(lat,lon),undefined,name);
@@ -178,6 +187,11 @@ for(const [id,towns] of Object.entries({
     Magadan 59.56,150.8; Anadyr 64.735,177.51; Provideniya 64.42,-173.23; Norilsk 69.35,88.2`,
   italy:`Cernobbio 45.843,9.072; Porlezza 46.037,9.129; PortoCeresio 45.913,8.897; Viggiù 45.871,8.909; Como 45.81,9.085; Luino 46,8.745; Tirano 46.216,10.169; Ventimiglia 43.79,7.608`,
   spain:`Tui 42.047,-8.644; Bera 43.282,-1.686; Irun 43.338,-1.789; LaLínea 36.168,-5.348; Portbou 42.427,3.159; Puigcerdà 42.432,1.928; Ayamonte 37.213,-7.404; Badajoz 38.879,-6.97; Verín 41.94,-7.44`,
+  portugal:`Valença 42.029,-8.645; Caminha 41.875,-8.838; Monção 42.077,-8.481; Melgaço 42.114,-8.259; Chaves 41.74,-7.471; MirandaDoDouro 41.496,-6.273; VilarFormoso 40.612,-6.835; Elvas 38.881,-7.163; CampoMaior 39.013,-7.069;
+    Mourão 38.384,-7.344; Barrancos 38.13,-6.976; Mértola 37.641,-7.662; CastroMarim 37.218,-7.443; VilaRealDeSantoAntónio 37.194,-7.416`,
+  midi:`Hendaye 43.359,-1.774; Sare 43.312,-1.58; SaintJeanPiedDePort 43.163,-1.237; LePerthus 42.464,2.864; Cerbère 42.442,3.165; PratsDeMollo 42.405,2.479; AxLesThermes 42.72,1.838; Luchon 42.79,.594;
+    Menton 43.775,7.5; BeausoleilMonaco 43.743,7.424; Tende 44.088,7.594; Sospel 43.878,7.449; Isola2000 44.187,7.156; Modane 45.202,6.665; Chamonix 45.923,6.87; Vallorcine 46.034,6.932;
+    Annemasse 46.193,6.236; SaintJulien 46.144,6.082; FerneyVoltaire 46.256,6.109; Gex 46.333,6.058; Divonne 46.357,6.136; ThononLesBains 46.372,6.479; Évian 46.401,6.589; Châtel 46.266,6.841; Bellegarde 46.108,5.827; Oyonnax 46.257,5.655`,
   greece:`Kastanies 41.647,26.476; Orestiada 41.504,26.532; Kipoi 40.955,26.33; Kos 36.893,27.288; Symi 36.615,27.837; Kerkyra 39.62,19.92; Florina 40.782,21.41`,
   canada:`Windsor 42.3,-83.017; NiagaraOnTheLake 43.255,-79.072; FortErie 42.9,-78.933; SaultSteMarie 46.517,-84.333; FortFrances 48.617,-93.4; Edmundston 47.374,-68.325; Clair 47.254,-68.606; StStephen 45.18,-67.295;
     Stanstead 45.007,-72.096; SaintLéonard 47.163,-67.925; Douglas 49.002,-122.733; Sarnia 42.978,-82.405; Cornwall 45.018,-74.728; Prescott 44.713,-75.518`,
@@ -191,8 +205,8 @@ for(const [id,towns] of Object.entries({
     Grodno 53.68,23.83; Lviv 49.84,24.03; Chop 48.43,22.2; Kharkiv 49.99,36.23; Minsk 53.9,27.56; Orsha 54.51,30.42; Vitebsk 55.19,30.2; Mariupol 47.1,37.55;
     Sukhumi 43.0,41.02; Heihe 50.245,127.49; Hunchun 42.86,130.36; Uralsk 51.23,51.37; Petropavl 54.87,69.15; Poprad 49.056,20.298; Ruzomberok 49.08,19.3;
     Uzhhorod 48.62,22.29; Osijek 45.555,18.695; Gagra 43.28,40.27;
-    Chiasso 45.832,9.031; Stabio 45.85,8.937; Mendrisio 45.87,8.98; Lugano 46.005,8.95; Valença 42.029,-8.645; Hendaye 43.359,-1.774; Sare 43.312,-1.58; Gibraltar 36.14,-5.353; Elvas 38.881,-7.163; Chaves 41.74,-7.471;
-    LePerthus 42.464,2.864; Cerbère 42.442,3.165; AndorraLaVella 42.507,1.522; Ivaylovgrad 41.527,26.125; Edirne 41.677,26.556; İpsala 40.921,26.383; Bodrum 37.035,27.43; Çeşme 38.323,26.305; Datça 36.725,27.685; Sarandë 39.875,20.005; Bitola 41.03,21.335;
+    Chiasso 45.832,9.031; Stabio 45.85,8.937; Mendrisio 45.87,8.98; Lugano 46.005,8.95; Gibraltar 36.14,-5.353; Genève 46.204,6.143; Meyrin 46.234,6.08; Carouge 46.182,6.139; Nyon 46.383,6.24; Versoix 46.284,6.166; Martigny 46.103,7.073; Montreux 46.433,6.911; Monthey 46.254,6.955;
+    AndorraLaVella 42.507,1.522; PasDeLaCase 42.543,1.733; Ivaylovgrad 41.527,26.125; Edirne 41.677,26.556; İpsala 40.921,26.383; Bodrum 37.035,27.43; Çeşme 38.323,26.305; Datça 36.725,27.685; Sarandë 39.875,20.005; Bitola 41.03,21.335;
     Tijuana 32.532,-117.038; Tecate 32.566,-116.632; Mexicali 32.652,-115.468; LosAlgodones 32.716,-114.729; SanLuisRíoColorado 32.456,-114.772; Sonoyta 31.861,-112.854; HeroicaNogales 31.319,-110.946; AguaPrieta 31.324,-109.549;
     CiudadJuárez 31.72,-106.461; Ojinaga 29.564,-104.416; Jiménez 29.07,-100.679; PiedrasNegras 28.7,-100.523; NuevoLaredo 27.476,-99.516; CiudadMiguelAlemán 26.398,-99.029; Reynosa 26.081,-98.288; Matamoros 25.88,-97.504`,
 }))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),(-?[\d.]+)/g))
@@ -216,7 +230,8 @@ for(const [id,...places] of [
     ['Saint-Pierre',46.78,-56.18],['Nuuk',64.18,-51.72],['Qaanaaq',77.47,-69.23]]])
   for(const [name,lat,lon] of places)assert.equal(at(lat,lon),id,name);
 
-assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
+assert.ok(!leftRegion('italy',43.86,7.54)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
+assert.ok(leftRegion('italy',43.775,7.5),'the old town of Menton does not wait for its set');
 // The outlines of neighbours only touch: after a flight the set of the last
 // country does not stay over the cities of the next.
 for(const [name,lat,lon] of [['Toronto',43.65,-79.38],['Ottawa',45.42,-75.7],['Montréal',45.5,-73.57],['Vancouver',49.28,-123.12],['Winnipeg',49.9,-97.14],['New York',40.75,-73.99],['Boston',42.36,-71.06],['Washington',38.9,-77.03],['Philadelphia',39.95,-75.16],
@@ -253,7 +268,9 @@ assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegi
   assert.ok(flight(...zigzag([51.85,6.72],[52.1,6.75],10,.036)).length<=2,'along the Dutch border');
   // The Channel and the borders of Italy.
   assert.deepEqual(flight([51.13,1.31],[50.95,1.85]),['uk','france']);
-  assert.deepEqual(flight([41.9,12.48],[43.79,7.61],[43.7,7.26]),['italy']);
+  assert.deepEqual(flight([41.9,12.48],[43.9,10],[44.4,8.93],[43.79,7.61],[43.7,7.26]),['italy','midi']);
+  assert.deepEqual(flight([48.86,2.35],[45.76,4.84],[43.3,5.37]),['france','midi']);
+  assert.deepEqual(flight([40.42,-3.7],[38.72,-9.14]),['spain','portugal']);
   assert.ok(leftRegion('uk',50.95,1.86)&&leftRegion('france',51.13,1.31)&&!leftRegion('uk',51.13,1.31));
 }
 for(const [id,list] of [
@@ -268,8 +285,10 @@ for(const [id,list] of [
     ['Vathy',37.755,26.975],['Pythagoreio',37.69,26.94],['Patmos',37.32,26.545],['Kos',36.893,27.288],['Rodos',36.44,28.225],['Symi',36.615,27.837],['Kastellorizo',36.148,29.59],['Karpathos',35.51,27.21],['Irakleio',35.34,25.13],['Chania',35.515,24.02],
     ['Kythira',36.15,23],['Kalamata',37.04,22.11],['Zakynthos',37.79,20.9],['Argostoli',38.175,20.49],['Karystos',38.015,24.42],['Hydra',37.35,23.465],['Lavrio',37.71,24.055]]]])
   for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
-for(const [name,lat,lon] of [['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Valença',42.025,-8.645],['Chaves',41.74,-7.47],['Bragança',41.81,-6.76],['Miranda do Douro',41.495,-6.275],['Guarda',40.54,-7.27],['Castelo Branco',39.82,-7.49],['Elvas',38.88,-7.165],
-  ['Vila Real de Santo António',37.19,-7.425],['Andorra la Vella',42.507,1.52],['Hendaye',43.36,-1.77],['Biarritz',43.48,-1.56],['Perpignan',42.7,2.9],['Cerbère',42.442,3.165],['Le Perthus',42.465,2.865],['Gibraltar',36.135,-5.35],['Tanger',35.77,-5.8],['Tétouan',35.57,-5.37],['Nador',35.17,-2.93],
+for(const [id,list] of [['portugal',[['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Valença',42.025,-8.645],['Chaves',41.74,-7.47],['Bragança',41.81,-6.76],['Miranda do Douro',41.495,-6.275],['Guarda',40.54,-7.27],['Castelo Branco',39.82,-7.49],['Elvas',38.88,-7.165],['Vila Real de Santo António',37.19,-7.425]]],
+  ['midi',[['Hendaye',43.36,-1.77],['Biarritz',43.48,-1.56],['Perpignan',42.7,2.9],['Cerbère',42.442,3.165],['Le Perthus',42.465,2.865]]]])
+  for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
+for(const [name,lat,lon] of [['Andorra la Vella',42.507,1.52],['Gibraltar',36.135,-5.35],['Tanger',35.77,-5.8],['Tétouan',35.57,-5.37],['Nador',35.17,-2.93],
   ['Çeşme',38.323,26.305],['Kuşadası',37.86,27.26],['Bodrum',37.035,27.43],['Turgutreis',37.005,27.26],['Datça',36.725,27.685],['Marmaris',36.85,28.27],['Kaş',36.2,29.64],['Ayvalık',39.32,26.69],['Dikili',39.07,26.89],['Karaburun',38.64,26.51],['Didim',37.37,27.27],
   ['İzmir',38.42,27.14],['Bozcaada',39.835,26.07],['Gökçeada',40.2,25.9],['Edirne',41.677,26.56],['İpsala',40.92,26.38],['Uzunköprü',41.27,26.69],['Svilengrad',41.77,26.2],['Zlatograd',41.38,25.1],['Kulata',41.39,23.365],['Gevgelija',41.14,22.505],['Bitola',41.03,21.335],
   ['Sarandë',39.875,20.005],['Ksamil',39.77,20.005],['Gjirokastër',40.075,20.14],['Lefkoşa',35.18,33.36]])
@@ -523,10 +542,10 @@ for(const [lat,lon] of [[41.8986,12.4768],[48.8698,2.3338],[51.5135,-.14]])for(l
   assert.ok(raised.length>230&&raised.every(h=>h>=12&&h<=21.2));
   assert.ok(new Set(raised.map(Math.round)).size>7,'no flat top over the town');
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
-  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[38.72,-9.14],[41.8922,12.4862]])
+  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[46.05,14.5],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
   // Outside its old towns a country keeps its low villages, barns and halls.
-  for(const [lat,lon] of [[41.7,12.9],[47.6,2.2],[52.7,-2.7],[52.9,12.2],[52.55,5.6],[50.2,5.3],[49.4,15.3]]) {
+  for(const [lat,lon] of [[41.7,12.9],[47.6,2.2],[52.7,-2.7],[52.9,12.2],[52.55,5.6],[50.2,5.3],[49.4,15.3],[40.3,-7.9],[44.4,2.2]]) {
     assert.ok(at(lat,lon),lat+' has a set');
     assert.ok(tall(lat,lon).every(h=>h===5),at(lat,lon)+': a village keeps its heights');
     assert.ok(town(lat,lon,{area:2600,height:5}).every(s=>!s.wall.regional),at(lat,lon)+': a hall is a hall');
@@ -729,7 +748,7 @@ try {
   const settle=async()=>{for(let i=0;i<60;i++)await new Promise(setImmediate);};
   {
     const {m,stats}=await make(true);
-    m.visit(38.72,-9.14);await m.load();await settle();
+    m.visit(46.05,14.5);await m.load();await settle();
     assert.equal(asked.length,0,'no set over Lisbon yet');
     m.visit(41.9,12.48);await settle();
     assert.deepEqual(asked.sort(),['italy/128/albedo.webp','italy/128/mat.webp','italy/128/nrm.webp']);
@@ -737,7 +756,7 @@ try {
     assert.equal(copies.length,3);
     assert.ok(copies.every(([w,d,z])=>w===128&&d===8&&z===cells.length));
     for(let i=0;i<50;i++)m.visit(41.9,12.48);
-    m.visit(38.72,-9.14);now+=1e6;m.visit(45.46,9.19);await settle();
+    m.visit(46.05,14.5);now+=1e6;m.visit(45.46,9.19);await settle();
     assert.equal(asked.length,3,'still resident after an excursion');
     // Across the Channel one set replaces the other.
     m.visit(48.86,2.35);await settle();assert.equal(stats.cityRegion,'france');
