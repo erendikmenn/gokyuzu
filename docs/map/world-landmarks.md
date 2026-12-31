@@ -136,7 +136,7 @@ Hazır modeller (31 Aralık 2026): Sketchfab'da CC BY lisanslı üç aday 42.700
 
 ### Madrid Kraliyet Sarayı
 
-OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Doğudaki San Gil kanadı sarayın pilastrlarını ve saçağını sürdürür. Çatılar gri kurşun ve arduvaz, meydan düzdür. Arazi verisi avlunun merkezinden 3,4 m'ye kadar yükseldiği için yapı o kadar yukarı alındı (`sinkM`), zemin meydanı delmez. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.876, uzakta 2.381 üçgen.
+OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Doğudaki San Gil kanadı sarayın pilastrlarını ve saçağını sürdürür. Çatılar gri kurşun ve arduvaz, meydan düzdür. Arazi verisi avlunun merkezinden 3,4 m'ye kadar yükseldiği için yapı o kadar yukarı alındı (`sinkM`), zemin meydanı delmez. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.876, uzakta 2.375 üçgen.
 
 ## Atina
 
@@ -168,7 +168,7 @@ Denetimler `tests/world-landmark-italy-shores.test.mjs` içindedir.
 
 Üç kayanın kıyı çizgileri OSM'den geldi. [Yükseklikler](https://it.wikipedia.org/wiki/Faraglioni_di_Capri) Terra 111 m, Mezzo 81 m, Fuori 104 m. Mezzo'nun içinden 58 m uzun, ortalama 13 m yüksek tünel geçer, modelde de açıktır, ama kayanın dış çizgisi yüzünden 66 m uzun, tepesi 21 m'dedir. Yamaçların kıvrımı, taşın renk kuşakları ve bitki örtüsü yaklaşıktır. Kayaların tabanı deniz yüzeyinin altına iner.
 
-Hazır model (31 Aralık 2026): 3D Warehouse'daki "Faraglioni" 1.742 çokgendir, kaba kalıyor ve lisansı o sitenin kendi koşullarıdır. Çizilen kayalar yakında 8.336, uzakta 870 üçgen.
+Hazır model (31 Aralık 2026): 3D Warehouse'daki "Faraglioni" 1.742 çokgendir, kaba kalıyor ve lisansı o sitenin kendi koşullarıdır. Çizilen kayalar yakında 8.317, uzakta 868 üçgen.
 
 ### Como Katedrali
 
