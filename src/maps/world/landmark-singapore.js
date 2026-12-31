@@ -54,6 +54,7 @@ export function marinaBaySands(m) {
       }
       for(let c=0;c<cols;c++) {
         const u=(c+.12)*L/cols,U=(c+.88)*L/cols,a=Math.max(1,y+(Z-y)*.2),b=y+(Z-y)*.46;
+        if(b<=a)continue;
         if(used(c)||detail&&(c+j)%3===0)face(night&&used(c)?glow(c%2?0xf0cd90:0xdfe5e2):0x8aa0aa,q(u,west(a)-.12,a),q(U,west(a)-.12,a),q(U,west(b)-.12,b),q(u,west(b)-.12,b));
         if(used(c+3)||detail&&(c*3+j)%4===0)face(night&&used(c+3)?glow(0xefc98b):green[(c+j)%3],q(U,east(a)+.2,a),q(u,east(a)+.2,a),q(u,east(b)+.2,b),q(U,east(b)+.2,b));
       }
@@ -229,6 +230,9 @@ function conservatory(m,ring,A,B,H,peak,lean,ribs) {
     const a=P(i,j),b=P(i+1,j),c=P(i+1,j+1),d=P(i,j+1);
     face(pane(i,j),a,d,c,b);
   }
+  // Stone footing down the slope to the bay.
+  const base=outwards(ring);
+  m.skin(at(base,-12),at(base,-1),0xa9a493,false);
   // Both ends are cut upright.
   for(const [i,front] of [[0,1],[cols,0]])for(let j=1;j<rows-1;j++) {
     const t=[P(i,0),P(i,j),P(i,j+1)];
@@ -236,8 +240,8 @@ function conservatory(m,ring,A,B,H,peak,lean,ribs) {
   }
   for(let i=0;i<=ribs;i++) {
     const N=detail?rows:4,out=detail?2.2:1.5;
-    const at=j=>{ const south=(1-Math.cos(j/N*Math.PI))/2; return P(cols*(.5+(i/ribs-.5)*(.95-.45*south)),j*rows/N,out); };
-    for(let j=0;j<N;j++)beam(at(j),at(j+1),detail?.62:1.05,night?glow(0xdfe6e2):white);
+    const rib=j=>{ const south=(1-Math.cos(j/N*Math.PI))/2; return P(cols*(.5+(i/ribs-.5)*(.95-.45*south)),j*rows/N,out); };
+    for(let j=0;j<N;j++)beam(rib(j),rib(j+1),detail?.62:1.05,night?glow(0xdfe6e2):white);
   }
 }
 export function cooledConservatories(m) {
@@ -254,7 +258,7 @@ const foyer=[[85.8,61.9],[59.6,59.5],[52.5,48.1],[59,38],[57.8,32.6],[52.5,27.3]
 // Two glass shells under pointed aluminium shades, on a low sandstone foyer.
 export function esplanade(m) {
   const {detail,face,night}=m;
-  prism(m,foyer,-4,13,0xb9a184,0x9f978a);
+  prism(m,foyer,-12,13,0xb9a184,0x9f978a);
   const plan=outwards(foyer);
   plan.forEach(([x,z],i)=>{
     const [u,v]=plan[(i+1)%plan.length],w=Math.hypot(u-x,v-z);
@@ -270,7 +274,7 @@ export function esplanade(m) {
     const round=Array.from({length:N},(_,i)=>{ let d=total*i/N,j=0; while(d>lengths[j]) { d-=lengths[j]; j++; } return mix(ring[j],ring[(j+1)%ring.length],d/lengths[j]); });
     const P=(i,j)=>{
       const p=round[(i%N+N)%N],k=j/rows*Math.PI/2,r=Math.cos(k)**.78,bulge=1+.045*Math.sin(2*k);
-      return [c[0]+(p[0]-c[0])*r*bulge,j===0?-4:3+(H-3)*Math.sin(k)**.9,c[1]+(p[1]-c[1])*r*bulge];
+      return [c[0]+(p[0]-c[0])*r*bulge,j===0?-12:3+(H-3)*Math.sin(k)**.9,c[1]+(p[1]-c[1])*r*bulge];
     };
     for(let j=0;j<rows;j++)for(let i=0;i<N;i++) {
       const a=P(i,j),b=P(i+1,j),d=P(i,j+1),e=P(i+1,j+1),lit=night&&(i*3+j*5+twist)%7<4;
@@ -315,7 +319,7 @@ export function singaporeFlyer(m) {
     for(const x of sides) {
       // Upright column, and stays to the ground.
       const b=[0,hub-.5,z*13.5];
-      if(x<0)m.tower(0,-3,z*13.5,2.3,hub+3,1.6,white,detail?10:6);
+      if(x<0)m.tower(0,-3,z*13.5,1.43,hub+3,1.43,white,detail?10:6);
       beam([x*42,-2,z*31],b,.4,steel);
       if(detail)beam([x*21.6,-2,z*32.3],b,.3,steel);
     }

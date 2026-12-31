@@ -1,11 +1,21 @@
 // Landmarks of Tokyo, Hong Kong and Singapore against their published sizes.
 import assert from 'node:assert/strict';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
+import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { close, facing, measure } from './world-landmark-measure.mjs';
 
 const top=(m,x,z,r)=>Math.max(...m.points.filter(p=>Math.hypot(p.x-x,p.z-z)<r).map(p=>p.y));
 const place=(m,lat,lon)=>{ close(m.site.lat,lat,.000002);close(m.site.lon,lon,.000002); };
 const across=(m,y,x=0,z=0)=>[m.hit([x+400,y,z],[-1,0,0]).x-m.hit([x-400,y,z],[1,0,0]).x,m.hit([x,y,z+400],[0,0,-1]).z-m.hit([x,y,z-400],[0,0,1]).z];
+// Where each stands on the map and which way it is turned: the models themselves
+// are measured with their front to the north.
+for(const [id,lat,lon,bearing] of [['icc',22.3033789,114.1602256,42.3],['bank-of-china',22.279268,114.1615684,16.2],['ifc-two',22.2853,114.1592758,31.4],
+  ['central-plaza',22.2800001,114.1736507,0],['hsbc-main',22.2802856,114.1595121,14.6],['marina-bay-sands',1.2835,103.86083,0],['artscience-museum',1.28627,103.85926,0],
+  ['supertree-grove',1.28195,103.8639,0],['cooled-conservatories',1.28438,103.86478,0],['esplanade',1.28978,103.8556,0],['singapore-flyer',1.2894095,103.863126,321.7],
+  ['tokyo-government',35.689495,139.6917133,349],['cocoon-tower',35.6915939,139.696942,0],['senso-ji',35.714,139.79665,5.65],['tokyo-station',35.68124,139.76612,17.26]]) {
+  const site=landmarkSites.find(s=>s.id===id);
+  place({site},lat,lon);close(site.bearing,bearing,.05,id+' bearing');
+}
 for(const detail of [false,true]) {
   // Heights: the owners, and the Council on Tall Buildings for Hong Kong.
   for(const [id,height] of [['icc',484],['bank-of-china',367.4],['ifc-two',412],['central-plaza',374],['hsbc-main',178.8],
@@ -28,6 +38,12 @@ for(const detail of [false,true]) {
   close(i.roof(0,-45),44.5,2.5,'hall');close(i.roof(0,-62),34.6,1.5,'its middle');close(i.roof(0,-80),19,4,'its end');
   close(i.roof(0,37),45.7,1,'canopy');assert.equal(i.roof(0,44),undefined,'the ring road is free');
   i.dispose();
+
+  // HSBC: the storeys between the trusses are closed, near and far.
+  const h=measure('hsbc-main',detail);
+  for(const y of [44,79,112])assert.ok(h.hit([200,y,0],[-1,0,0]),'floor behind the truss at '+y);
+  assert.ok(h.max.x-h.min.x>62,'with its stair towers');
+  close(h.roof(5,-19),135,1.5,'northern slab');close(h.roof(5,20),108,1.5,'southern slab');h.dispose();
 
   // Marina Bay Sands: 191 m to the deck, 340 m long and 38 m wide, 58 m of
   // it in the air beyond the northern tower.
@@ -70,11 +86,13 @@ for(const detail of [false,true]) {
   // Flower Dome 38 m, Cloud Forest 58 m.
   const c=measure('cooled-conservatories',detail);
   close(top(c,0,-15,90),38,3,'Flower Dome');close(top(c,140,56,60),58,3,'Cloud Forest');
+  // The shore falls away 9 m below the middle of the two domes.
+  assert.ok(c.min.y<-11,'footing of the domes');
   facing(c,'cooled-conservatories');c.dispose();
 
   const e=measure('esplanade',detail);
   close(e.roof(-46.2,45.5),35,1.5,'concert hall');close(e.roof(-6.9,-47.3),35,1.5,'theatre');
-  close(e.roof(75,20),13,.1,'foyer');e.dispose();
+  close(e.roof(75,20),13,.1,'foyer');assert.ok(e.min.y<-11,'footing on the bay');e.dispose();
 
   // Singapore Flyer: 165 m high, a wheel of 150 m, 28 cabins.
   const f=measure('singapore-flyer',detail);
@@ -82,8 +100,11 @@ for(const detail of [false,true]) {
   const cabins=f.points.filter(p=>Math.abs(p.z)>3.5&&Math.abs(p.z)<3.7&&Math.abs(Math.hypot(p.x,p.y-90)-72.9)<2.3);
   close(Math.max(...cabins.map(p=>Math.hypot(p.x,p.y-90))),75,.4,'radius over the cabins');
   assert.equal(new Set(cabins.map(p=>Math.floor((Math.atan2(p.x,p.y-90)/(2*Math.PI)+1)*28)%28)).size,28,'cabins');
+  assert.ok(cabins.every(p=>Math.abs((Math.atan2(p.x,p.y-90)/(2*Math.PI)+1)*28%1-.5)<.2),'evenly spaced');
   // The wheel turns in an open court: nothing between the lowest cabin and the ground.
   assert.equal(f.hit([-12,12,0],[0,-1,0]),undefined,'court under the wheel');
+  // Two columns of 2.85 m.
+  close(f.hit([30,28,13.5],[-1,0,0]).x-f.hit([-30,28,13.5],[1,0,0]).x,2.85,.5,'column');
   close(f.roof(0,35),21,.1,'terminal');
   for(const [x,z] of [[42,31],[-42,31],[42,-31],[-42,-31]])assert.ok(f.points.some(p=>Math.hypot(p.x-x,p.z-z)<1&&p.y<0),'stay in the ground at '+x);
   assert.equal(f.hit([20,150,100],[0,0,-1])===undefined||f.hit([20,150,100],[0,0,-1]).z<4,true,'open wheel');
@@ -115,6 +136,8 @@ for(const detail of [false,true]) {
   place(j,35.714,139.79665);
   close(j.roof(.9,-82.4),29.4,.15,'hall');close(j.roof(1.2,7.2),21.7,.15,'gate');
   close(top(j,-56.5,-5.9,3),53.32,.05,'pagoda');
+  // Nothing of the red attic comes through the grey tiles.
+  for(const x of [16.6,16.9,17.2])for(const q of [-1,1]) { const [r,,b]=j.colour([.9+q*x,60,-82.4],[0,-1,0]);assert.ok(b>=r,'tiles at '+q*x); }
   close(across(j,13.3,.9,-82.4)[0],47.6,1.2,'eaves of the hall');
   assert.ok(j.hit([1.2,1.8,60],[0,0,-1]).z<0,'open passage through the gate');
   assert.equal(j.roof(-30,-40),undefined,'open court');
@@ -134,6 +157,17 @@ for(const detail of [false,true]) {
   close(w.roof(-12,-13.3),29.3,.3,'roof of the centre');
   for(const [x,z] of [[-15.5,123],[-17.4,-145.2]])close(top(w,x,z,1),27.8,.3,'end tower at '+z);
   w.dispose();
+}
+
+// The walkway between the Supertrees comes with the model, the footbridges
+// around the grove stay the map's. Points of OpenStreetMap, as lat and lon.
+{
+  const job={x:12918,y:8133},span=40030228.88/16384;
+  const at=([lat,lon])=>({x:((180+lon)*16384/360-job.x-.5)*span,z:(8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)-job.y-.5)*span});
+  const walk=(...points)=>({kind:'walk',level:1,width:2.7,points:points.map(at),length:100,start:{},end:{}});
+  const others=[walk([1.282558,103.862008],[1.282397,103.862802]),walk([1.28221,103.862925],[1.28192,103.862957]),
+    walk([1.282805,103.864309],[1.282944,103.864309]),walk([1.28103,103.863054],[1.280928,103.863102])];
+  assert.deepEqual(unclaimed([walk([1.281657,103.863655],[1.28195,103.8635],[1.28236,103.864062]),...others],job,span),others,'only the walkway goes');
 }
 
 // The centre of the wheel lies between its cabins on the map.
