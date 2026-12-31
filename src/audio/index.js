@@ -21,7 +21,7 @@
 // context is created and resumed inside a user gesture and unlocked with a silent buffer.
 import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
-import { approachGeometry, keepApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
+import { approachGeometry, keepApproach, glideslopeDots, runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
 import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
@@ -903,7 +903,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   /** nautical miles to the nearest runway of the map */
   function homeward(R, at) {
     let d = Infinity;
-    for (const a of R.airports || []) for (const r of a.runways || []) for (const e of r.ends || []) d = Math.min(d, Math.hypot(e.x - at.x, e.z - at.z));
+    for (const e of runwayEnds(R)) d = Math.min(d, Math.hypot(e.x - at.x, e.z - at.z));      // (the world map's list grows with the fields it streams)
     return Number.isFinite(d) ? d / 1852 : 0;
   }
 

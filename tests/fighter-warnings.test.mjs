@@ -2,6 +2,7 @@
 // cut a warning (src/audio/index.js voices, src/audio/alertlogic.js), with files as long as the real ones.
 import assert from 'node:assert/strict';
 import { VOICES } from '../src/audio/voices/index.js';
+import { nearbyRunways } from '../src/flight/fixedwing-autopilot.js';
 import { ctx, flight, lasts, listen, net, tick, wait } from './small-audio.mjs';
 
 const KT = 0.514444, FT = 0.3048, FPM = 1 / 196.85, HZ = 20;
@@ -179,6 +180,11 @@ const tests = {
     s = await up('uh60', { altitude: 1500 * FT, ias: 40, rotorRPM: 1, fuel: 900 });
     await s.run(5, (t, f) => { f.engines = [{ n1: 0 }, { n1: 0 }]; f.rotorRPM = t > 1.5 ? 0.85 : 1; });
     assert.deepEqual(s.said.slice(0, 2).map((e) => e.id), ['vws:eng1', 'vws:lowrotor'], s.ids()); assert.ok(s.said[1].at - s.said[0].at < 2, s.ids());
+  },
+  async 'BINGO counts the way to a runway the world map streamed in'() {
+    const old = net.runways, at = (icao, x) => ({ icao, runways: [{ width: 45, ends: [{ ident: '36', x, z: 0, headingTrue: 0, elevation: 0 }, { ident: '18', x, z: -3000, headingTrue: 180, elevation: 0 }] }] });
+    net.runways = { airports: [at('FAR', 250 * 1852)] }; nearbyRunways(net.runways, [at('NEAR', 9e4)]);
+    try { const s = await up('f16', { fuel: 1500 }); await s.run(8); assert.equal(s.whole('vms:bingo').length, 0, s.ids()); } finally { net.runways = old; }
   },
   async 'UH-60: a slow rotor is said first, even over ALTITUDE LOW, and that is said afterwards'() {
     const s = await up('uh60', { altitude: 300 * FT, ias: 40, rotorRPM: 1, engines: [{ n1: 0.95 }, { n1: 0.95 }], fuel: 900 });
