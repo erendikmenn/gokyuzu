@@ -1,7 +1,6 @@
 // The Prophet's Mosque in Medina: its ten minarets, the Green Dome, the sliding
 // domes over the prayer hall and the rows of umbrellas next to the walls. The
-// hall itself is a building of the city. The origin is the middle of the
-// survey of the hall, -Z is geographic north.
+// origin is the middle of the survey of the hall, -Z is geographic north.
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 import { deck, mosqueHall, nabawiHall } from './landmark-mosque-halls.js';
@@ -44,7 +43,7 @@ function great(m,x,z) {
 
 function lesser(m,x,z,height) {
   const k=height/70, north=height>70, lamp=m.night?glow(0xf0dba8):pale;
-  if(north)m.box(x,-14,z,5.4,38,5.4,stone);
+  if(north)m.box(x,-14,z,5.4,14+24*k,5.4,stone);
   const s=[[north?24:-14,2.6],[29,2.6,stone],[31.4,3.9,shade],[32.8,3.9,pale],[32.9,2.2],[46,2.2,stone],[48.2,3.4,shade],[49.4,3.4,pale],[49.5,1.6],[56,1.6,lamp],[58,2.1,pale],[65.6,.1,north?pale:silver]].map(([y,...q])=>[y>0?y*k:y,...q]);
   lathe(m,x,z,m.detail?s:[0,1,3,5,7,9,11].map(i=>s[i]),m.detail?8:5,false);
   m.tower(x,65.6*k-.6,z,.28,height-65.6*k+.6-(m.detail?.49:0),.05,gold,m.detail?6:3);

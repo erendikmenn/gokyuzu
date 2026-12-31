@@ -26,11 +26,13 @@ for(const detail of [false,true]) {
   const hijr=h.hit([-Math.cos(a)*30,.7,-Math.sin(a)*30],[Math.cos(a),0,Math.sin(a)]);
   close(Math.hypot(hijr.x,hijr.z),15.2,.3,'the wall of the Hijr');
   close(h.roof(-Math.cos(a)*15,-Math.sin(a)*15),1.31,.02,'and its height');
+  assert.ok(h.face([-Math.cos(a)*30,.7,-Math.sin(a)*30],[Math.cos(a),0,Math.sin(a)])<0,'seen from outside');
   for(const [x,z,height] of [[14.7,-163.3,137],[48.8,-156.1,137],[-155.5,-50.8,137],[-163,-16.1,137],[-51.4,152.7,137],[-15.6,159.9,137],
     [-225.5,125.5,98],[-206.9,153.8,98],[110.5,100.5,98],[-353.5,-120.3,135],[-226.6,-295.7,135],[-183.8,-324.1,135],[27.5,-373.7,135]])
     close(top(h,near(x,z,1.6)),height,.1,'minaret at '+x+','+z);
-  // The marble lies on the roofs of the survey, 21, 30 and 42 m high.
-  for(const [x,z,height] of [[-120,60,21],[90,0,21],[125,0,30],[-250,-200,42]])close(h.roof(x,z),height+.35-9,.01,'roof at '+x+','+z);
+  // The roofs of the halls, 21, 30 and 42 m high,
+  // the lower one with the extension of King Fahd.
+  for(const [x,z,height] of [[-120,60,21],[90,0,21],[125,0,30],[-250,-200,42],[-200,60,21]])close(h.roof(x,z),height+.35-9,.01,'roof at '+x+','+z);
   // Each side of the Kaaba is drawn to be seen from outside, the roof from above.
   for(const d of [55,145,235,325]) {
     const t=d*Math.PI/180,u=Math.sin(t),v=-Math.cos(t);
@@ -57,6 +59,8 @@ for(const detail of [false,true]) {
   const p=measure('masjid-an-nabawi',detail);
   for(const [x,z] of [[-187.4,35.5],[-186.3,-159.1],[-26.7,-171.3],[38.1,-170.3],[199.1,-160.5],[199.1,37.4]])close(top(p,near(x,z,1)),103.9,.4,'great minaret');
   for(const [x,z,height] of [[-40.3,-68.7,72],[48.7,-68.7,72],[-34.6,98.5,47.5],[45.2,97.4,60]])close(top(p,near(x,z,1)),height,.1,'older minaret');
+  // Base and shaft of the northern pair meet.
+  for(const x of [-40.3,48.7])for(const y of [23.5,24.1,24.4,24.8])assert.ok(p.hit([x,y,-90],[0,0,1])?.z<-60,'no gap at '+y);
   assert.ok(p.roof(34.9,81.6)>p.roof(12.9,92.5)+4,'the Green Dome over the silver one');
   close(p.roof(0,-20),13.35,.01,'marble on the hall');
   // The cornice follows the wall: none in the air before a recess.
@@ -118,5 +122,8 @@ for(const file of readdirSync(root,{recursive:true})) {
   if(!/\.(js|json)$/.test(file)||/^i18n[\\/]/.test(file)||/^maps[\\/]world[\\/](?!challenges|catalog)/.test(file))continue;
   const text=readFileSync(new URL(file.replaceAll('\\','/'),root),'utf8');
   for(const id of holy)assert.ok(!text.includes(id),file+' names '+id);
+  // Nor is anything put there by its coordinates.
+  for(const [,lat,lon] of text.matchAll(/\blat"?:\s*(-?[\d.]+),\s*"?lon"?:\s*(-?[\d.]+)/g))for(const s of landmarkSites)
+    if(s.sacred)assert.ok(Math.hypot(lat-s.lat,(lon-s.lon)*Math.cos(s.lat*Math.PI/180))*111.2>1,file+' places something at '+s.id);
 }
 console.log('PASS landmarks of Arabia: the Kaaba and the mosques, clock tower, towers of Riyadh, Dubai and Doha');

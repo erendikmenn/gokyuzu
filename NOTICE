@@ -98,7 +98,8 @@ World flight map (staging)
   2026 archive (https://openfreemap.org/). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0. The offline
   processors in tools/geo/world preserve the attribution of the source databases.
   The positions of the churches, town halls and gate towers listed in src/maps/world/city-regions.js and the border
-  lines through the towns of North America come from OpenFreeMap tiles as well (archive of 27 December 2026).
+  lines through the towns of North America come from OpenFreeMap tiles as well (archive of 27 December 2026), and so
+  do the outlines of the mosques of Mecca and Medina in src/maps/world/landmark-mosque-halls.js.
   © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0.
   Additional building outlines are derived from Microsoft Global ML Building Footprints
   (https://github.com/microsoft/GlobalMLBuildingFootprints). The data is supplied under CDLA-Permissive-2.0.

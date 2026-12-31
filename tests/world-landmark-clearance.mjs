@@ -12,14 +12,13 @@ const podiums={
 };
 
 // Lots which a model rises out of: malls and podiums around the foot of a
-// tower, mosques under their own domes and minarets. Area in square metres and
+// tower, passages between the halls of a mosque. Area in square metres and
 // height in metres: a lot which changes in either is looked at again.
 const through={
-  'masjid-al-haram':{51009:42,70538:36,68776:21,22605:30,4340:34,5466:25,21447:15.9,
-    // Domes and stair heads on the roofs, and the passages between the halls.
-    428:46,430:46,431:46,434:46,435:46,439:46,441:46,646:40,701:34,658:34,163:33,152:33,151:33,33:25,30:25,259:21,281:21,275:21,276:21},
+  // The passages between the halls and the entrances before them.
+  'masjid-al-haram':{1347:15,353:25,313:25,33:25,30:25,259:21,281:21,275:21,276:21},
   'makkah-clock':{32293:80},
-  'masjid-an-nabawi':{98494:13,171:18.5,165:19},
+  'masjid-an-nabawi':{171:18.5,165:19},
   'kingdom-centre':{41915:16},
   'al-faisaliah':{11636:19},
   'emirates-office':{19994:8,25514:8,568:5},

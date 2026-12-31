@@ -1,10 +1,9 @@
 // The heart of the Great Mosque of Mecca: the Kaaba, the mataf around it, the
-// Ottoman arcade, the thirteen minarets and the domes of the northern
-// extension. The walls of the mosque are buildings of the city. The origin is the
-// centre of the Kaaba on the marble of the mataf, -Z is geographic north.
+// Ottoman arcade, the halls with their domes and the thirteen minarets. The
+// origin is the centre of the Kaaba on the marble of the mataf, -Z is north.
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { deck, haramHalls, mosqueHall } from './landmark-mosque-halls.js';
+import { deck, haramHalls, haramStairs, mosqueHall, mosqueStairs } from './landmark-mosque-halls.js';
 
 const marble=0xf0ece2, line=0xc4beb2, pale=0xe4ded1, shade=0xbcb4a6, dark=0x5b564e;
 const silk=0x202024, gold=0xc9a14a, silver=0xb9bdc0;
@@ -45,8 +44,8 @@ function kaaba(m) {
   // The Hijr: a marble wall in a half circle, open at both ends.
   const n=m.detail?14:6, at=(i,r,y)=>north(r*Math.cos(Math.PI*i/n),y,2.4+r*Math.sin(Math.PI*i/n));
   for(let i=0;i<n;i++) {
-    m.face(marble,at(i,6.8,0),at(i+1,6.8,0),at(i+1,6.8,1.31),at(i,6.8,1.31));
-    m.face(marble,at(i,5.3,0),at(i,5.3,1.31),at(i+1,5.3,1.31),at(i+1,5.3,0));
+    m.face(marble,at(i,6.8,0),at(i,6.8,1.31),at(i+1,6.8,1.31),at(i+1,6.8,0));
+    m.face(marble,at(i,5.3,0),at(i+1,5.3,0),at(i+1,5.3,1.31),at(i,5.3,1.31));
     m.face(line,at(i+1,5.3,1.31),at(i+1,6.8,1.31),at(i,6.8,1.31),at(i,5.3,1.31));
   }
   for(const i of [0,n])m.face(marble,at(i,5.3,0),at(i,6.8,0),at(i,6.8,1.31),at(i,5.3,1.31));
@@ -63,11 +62,19 @@ const riwaq=[[37.5,-71.1],[-8.1,-81.1],[-70.3,-39.5],[-78.6,5],[-38.1,68.3],[5.8
 const mid=[-14,-1], outward=([x,z],k)=>[mid[0]+(x-mid[0])*k,mid[1]+(z-mid[1])*k];
 
 function mataf(m) {
-  const {detail}=m, edge=[...riwaq.map(p=>outward(p,1.24)),[72,40],[66,-40]].map(([x,z])=>[x,0,z]);
-  for(let i=0;i<edge.length;i++)m.face(marble,[0,0,0],edge[i],edge[(i+1)%edge.length]);
+  // Level around the Kaaba. Behind the arcade the floor rises to the halls,
+  // most in the south-east, where the hill of Safa is higher than the court.
+  const {detail}=m, level=[...riwaq,[58,30],[56,-40]].map(([x,z])=>[x,0,z]);
+  const edge=[...riwaq.map(p=>outward(p,1.34)),[74,40],[70,-40]].map(([x,z])=>[x,z>0?5:.6,z]);
+  for(let i=0;i<level.length;i++) {
+    const k=(i+1)%level.length;
+    m.face(marble,[0,0,0],level[i],level[k]);
+    m.face(marble,level[i],edge[i],edge[k]);
+    m.face(marble,level[i],edge[k],level[k]);
+  }
   if(detail)for(const r of [16,24,32,40,48]) {
-    const at=(i,q)=>[q*Math.sin(tau*i/40),.12,q*Math.cos(tau*i/40)];
-    for(let i=0;i<40;i++)m.face(line,at(i,r+.5),at(i+1,r+.5),at(i+1,r),at(i,r));
+    const at=(i,q)=>[q*Math.sin(tau*i/30),.12,q*Math.cos(tau*i/30)];
+    for(let i=0;i<30;i++)m.face(line,at(i,r+.5),at(i+1,r+.5),at(i+1,r),at(i,r));
   }
   for(let k=1;k<riwaq.length;k++) {
     const a=riwaq[k-1],b=riwaq[k],A=outward(a,1.22),B=outward(b,1.22);
@@ -88,7 +95,7 @@ function mataf(m) {
       m.face(lit,p(x-1.85,3.8,.1),p(x+1.85,3.8,.1),p(x+1.2,5.1,.1),p(x,5.8,.1));
       m.face(lit,p(x-1.85,3.8,.1),p(x,5.8,.1),p(x-1.2,5.1,.1));
       const [cx,,cz]=p(x,0,-4.4);
-      lathe(m,cx,cz,[[7.6,2.35],[8.5,2.3,pale],[10,1.7,marble],[10.9,.1,marble]],8,false);
+      lathe(m,cx,cz,[[7.6,2.35],[8.5,2.3,pale],[10,1.7,marble],[10.9,.1,marble]],6,false);
     }
   }
 }
@@ -128,7 +135,7 @@ function minaret(m,x,z,height) {
 function dome(m,x,z,y,r,h,n) {
   const rows=m.detail?[.26,.5,.71,.87,.97]:[.5,.87];
   lathe(m,x,z,[[y-6,r],[y,r,pale],...rows.map(s=>[y+h*s,r*Math.sqrt(1-s*s),marble]),[y+h,.05,marble]],n,false);
-  m.tower(x,y+h-.2,z,r*.03,h*.3,.04,gold,4);
+  if(m.detail||r>12)m.tower(x,y+h-.2,z,r*.03,h*.3,.04,gold,4);
 }
 
 export function masjidAlHaram(m) {
@@ -136,8 +143,13 @@ export function masjidAlHaram(m) {
   m.floodlight(0xfff2d8,(code,x,y)=>code===silk?.03:code===deck?.3:.8*Math.max(.3,1-Math.max(0,y)/190));
   mataf(m);
   kaaba(m);
+  // From afar the low steps on the roofs are left out.
   for(const hall of haramHalls)mosqueHall(m,hall,9);
+  if(m.detail)for(const stairs of haramStairs)mosqueStairs(m,stairs,9);
   for(const [x,z,h] of minarets)minaret(m,x,z,h);
-  dome(m,-169.4,-255.7,37,16.5,14,m.detail?20:8);
-  for(const [x,z] of [[-268.2,-140.3],[-245.5,-176.1],[-65.5,-295.7],[-22.5,-302.4]])dome(m,x,z,35,7.6,6.4,m.detail?12:6);
+  // Domes stand on the ground of their hall, as the roof does: the northern
+  // extension, the King Fahd extension, and the one over Safa.
+  for(const [hall,y,domes] of [[haramHalls[0],35,[[-169.4,-255.7,16.5,14],[-268.2,-140.3,7.6,6.4],[-245.5,-176.1,7.6,6.4],[-65.5,-295.7,7.6,6.4],[-22.5,-302.4,7.6,6.4]]],
+    [haramHalls[1],13,[[-154.9,75.8,7.2,10],[-143.6,92.7,7.2,10],[-132.7,109.4,7.2,10]]],[haramHalls[2],22,[[136.9,75.5,13,8]]]])
+    m.footing(()=>{for(const [x,z,r,h] of domes)dome(m,x,z,y,r,h,m.detail?r>12?16:10:r>12?8:5);},...hall.at);
 }
