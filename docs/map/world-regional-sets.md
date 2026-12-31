@@ -2,7 +2,7 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Üç set vardır:
+sürdürür. Yedi set vardır:
 
 - **İtalya** (Roma).
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -10,6 +10,17 @@ sürdürür. Üç set vardır:
   Bordeaux, Nice) bilerek sınırın dışında kalır, orada ortak dokular sürer. Güney için ayrı bir set gerekir.
 - **Birleşik Krallık** (Londra ve ülkenin tamamı): sarı tuğlalı Georgian sıra ev, beyaz sıvalı teras, cumbalı Victoria
   dönemi kırmızı tuğla, belediye bloğu, ikiz banliyö evi, Portland taşı kamu binası, ahşap dükkân katı, arduvaz çatı.
+- **Barselona** (Llobregat ile Besòs arası ve komşuları, `barcelona`): Eixample'ın taş balkonlu cephesi, kapalı cumbalı
+  modernist ev, panjurlu Gotik mahalle evi, tuğla ve seramik kaplı bloklar, Montjuïc taşı kamu binası, kırmızı karo
+  döşeli düz teras çatı. İspanya'nın içinde kaldığı için kayıtta ondan önce gelir.
+- **İspanya** (Balear ve Kanarya adaları, Ceuta ve Melilla ile): Madrid'in demir balkonlu sıvalı cephesi, eski sıvalı ev,
+  çıplak tuğla blok, 1960'lar bloğu, güneyin badanalı evi, granit kamu binası, dükkân katı, kiremit çatı.
+- **Yunanistan** (`greece`): boydan boya balkonlu ve tenteli apartman, 1930-55 cumbalı apartman, mermer söveli
+  neoklasik ev, 1985 sonrası blok, boyalı panjurlu ev, mermer kamu binası, stoalı dükkân katı, kiremit. Atina'nın çatıları
+  çoğunlukla düz betondur.
+- **Kiklad adaları** (`aegean`): badanalı küp ev, tonozlu Santorini evi, kaptan evi, kemerli veranda, şist taş ev, kilise,
+  çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır, bu yüzden `age` 0,35'in altındadır ve `cores` yalnız
+  Ermoupoli'yi içerir. Yoksa ölçülmemiş evler apartman boyuna çıkardı.
 
 ## Nasıl çalışır
 
@@ -47,7 +58,7 @@ sürdürür. Üç set vardır:
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
    `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
    dışındaki eski bina payı (`age`, verilmezse 0,2), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
-   (`pitched`, verilmezse 450 m² ve 16 m). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
+   (`pitched`, verilmezse 450 m² ve 16 m; bütün çatıları düz olan yerde `[1,1]`). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
    (son setlerde renkler yedişer), yoksa bir cephe renklerinin yalnız bir kısmını alır. `paint` için verilen `ground`
    değeri en açık renkten koyu olmamalı, yoksa açık renkler tek beyaza düşer. Hücrenin ölçüsü aynı
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.

@@ -73,6 +73,25 @@ for(const [name,lat,lon] of [['Bruxelles',50.85,4.35],['Tournai',50.605,3.39],['
   ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075],['Esch-sur-Alzette',49.495,5.98],['Dudelange',49.48,6.09],['Amsterdam',52.37,4.9],['Bergen',60.39,5.32]])
   assert.equal(at(lat,lon),undefined,name);
 
+for(const [id,list] of [
+  ['barcelona',[['Barcelona',41.39,2.165],['Badalona',41.45,2.247],["L'Hospitalet",41.36,2.1],['Sabadell',41.548,2.107],['El Prat',41.325,2.095]]],
+  ['spain',[['Madrid',40.42,-3.7],['Sevilla',37.39,-5.99],['Valencia',39.47,-.376],['Bilbao',43.26,-2.93],['A Coruña',43.37,-8.4],['Vigo',42.23,-8.72],['Tui',42.055,-8.63],['Verín',41.94,-7.44],['Zamora',41.5,-5.75],['Ciudad Rodrigo',40.6,-6.53],
+    ['Badajoz',38.88,-6.97],['Ayamonte',37.215,-7.4],['Huelva',37.26,-6.95],['Cádiz',36.53,-6.29],['Tarifa',36.02,-5.6],['Algeciras',36.13,-5.45],['La Línea',36.175,-5.345],['Málaga',36.72,-4.42],['Almería',36.84,-2.46],['Cartagena',37.6,-.98],
+    ['Alicante',38.34,-.48],['Dénia',38.84,.11],['Tarragona',41.12,1.25],['Girona',41.98,2.82],['Cadaqués',42.29,3.28],['Portbou',42.425,3.155],['Puigcerdà',42.43,1.925],["La Seu d'Urgell",42.357,1.46],['Vielha',42.7,.795],['Jaca',42.57,-.55],['Pamplona',42.82,-1.64],
+    ['Irun',43.335,-1.79],['San Sebastián',43.32,-1.98],['Palma',39.57,2.65],['Maó',39.89,4.26],['Eivissa',38.91,1.43],['Las Palmas',28.12,-15.43],['Santa Cruz',28.47,-16.25],['Arrecife',28.96,-13.55],['Ceuta',35.89,-5.31],['Melilla',35.29,-2.94]]],
+  ['aegean',[['Fira',36.417,25.432],['Mykonos',37.446,25.328],['Naxos',37.105,25.376],['Paros',37.085,25.15],['Ermoupoli',37.444,24.942],['Milos',36.745,24.43],['Andros',37.84,24.94],['Kea',37.64,24.34],['Amorgos',36.83,25.9],['Astypalea',36.545,26.355]]],
+  ['greece',[['Athina',37.98,23.73],['Pireas',37.945,23.645],['Thessaloniki',40.63,22.94],['Patra',38.25,21.73],['Kerkyra',39.62,19.92],['Kassiopi',39.785,19.92],['Igoumenitsa',39.5,20.265],['Ioannina',39.665,20.85],['Florina',40.78,21.41],['Kilkis',40.99,22.87],['Serres',41.09,23.55],
+    ['Xanthi',41.14,24.88],['Komotini',41.12,25.4],['Alexandroupoli',40.85,25.87],['Orestiada',41.5,26.53],['Didymoteicho',41.35,26.5],['Samothraki',40.47,25.52],['Myrina',39.875,25.06],['Mytilini',39.105,26.555],['Molyvos',39.37,26.17],['Chios',38.37,26.135],
+    ['Vathy',37.755,26.975],['Pythagoreio',37.69,26.94],['Patmos',37.32,26.545],['Kos',36.893,27.288],['Rodos',36.44,28.225],['Symi',36.615,27.837],['Kastellorizo',36.148,29.59],['Karpathos',35.51,27.21],['Irakleio',35.34,25.13],['Chania',35.515,24.02],
+    ['Kythira',36.15,23],['Kalamata',37.04,22.11],['Zakynthos',37.79,20.9],['Argostoli',38.175,20.49],['Karystos',38.015,24.42],['Hydra',37.35,23.465],['Lavrio',37.71,24.055]]]])
+  for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
+for(const [name,lat,lon] of [['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Valença',42.025,-8.645],['Chaves',41.74,-7.47],['Bragança',41.81,-6.76],['Miranda do Douro',41.495,-6.275],['Guarda',40.54,-7.27],['Castelo Branco',39.82,-7.49],['Elvas',38.88,-7.165],
+  ['Vila Real de Santo António',37.19,-7.425],['Andorra la Vella',42.507,1.52],['Hendaye',43.36,-1.77],['Biarritz',43.48,-1.56],['Perpignan',42.7,2.9],['Cerbère',42.442,3.165],['Le Perthus',42.465,2.865],['Gibraltar',36.135,-5.35],['Tanger',35.77,-5.8],['Tétouan',35.57,-5.37],['Nador',35.17,-2.93],
+  ['Çeşme',38.323,26.305],['Kuşadası',37.86,27.26],['Bodrum',37.035,27.43],['Turgutreis',37.005,27.26],['Datça',36.725,27.685],['Marmaris',36.85,28.27],['Kaş',36.2,29.64],['Ayvalık',39.32,26.69],['Dikili',39.07,26.89],['Karaburun',38.64,26.51],['Didim',37.37,27.27],
+  ['İzmir',38.42,27.14],['Bozcaada',39.835,26.07],['Gökçeada',40.2,25.9],['Edirne',41.677,26.56],['İpsala',40.92,26.38],['Uzunköprü',41.27,26.69],['Svilengrad',41.77,26.2],['Zlatograd',41.38,25.1],['Kulata',41.39,23.365],['Gevgelija',41.14,22.505],['Bitola',41.03,21.335],
+  ['Sarandë',39.875,20.005],['Ksamil',39.77,20.005],['Gjirokastër',40.075,20.14],['Lefkoşa',35.18,33.36]])
+  assert.equal(at(lat,lon),undefined,name);
+
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
 
@@ -143,6 +162,20 @@ for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'fra
     assert.ok(new Set([...middle,...suburb,...semis].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
   for(const s of middle.slice(0,300))assert.ok(s.wall.height>5&&!s.tower);
 }
+// Spain and Greece: brown brick around Madrid, tile only on old roofs in
+// Athens, flat terraces in Barcelona, white cubes of two floors in Oia.
+for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],'spain_madrid',[.7,.95]],['barcelona',[41.392,2.158],[41.54,2.2],'barcelona_eixample',[.7,.9]],
+  ['greece',[37.987,23.737],[38.06,23.85],'greece_polykatoikia',[.04,.2]],['aegean',[36.46,25.376],[36.4,25.45],'aegean_cubes',[.9,1]]]) {
+  const r=by(id),middle=town(...inner),suburb=town(...outer),small=town(...outer,{area:90,height:6}),all=[...middle,...suburb,...small];
+  for(const s of all)assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
+  assert.ok(part(middle,s=>s.wall===r.named[wall])>.3,id+' centre');
+  assert.ok(part(suburb,s=>r.modern.includes(s.wall))>.6&&part(small,s=>r.houses.includes(s.wall))>.6,id+' suburb');
+  const share=part(middle,s=>s.roof===r.roof);
+  assert.ok(share>tiles[0]&&share<=tiles[1],id+' roofs '+share);
+  if(/^(barcelona|aegean)$/.test(id))assert.ok(all.every(s=>!s.pitched),id+' has terraces');
+  for(const w of new Set([...r.old,...r.modern,...r.houses]))
+    assert.ok(new Set(all.filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
+}
 for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
@@ -162,7 +195,8 @@ assert.equal(far('house_siding','roof_tile',12,41.9,12.48).roof,italy.roof);
 assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_blue);
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
 // The building which replaces a far block has its wall, roof and colours.
-for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33]])for(let i=1;i<=600;i++) {
+for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33],
+  [40.42,-3.7],[37.18,-3.593],[41.3825,2.1765],[37.98,23.73],[36.417,25.432]])for(let i=1;i<=600;i++) {
   const key=rnd(i),height=6+i%28,area=120+i%7*90,civic=i%9===0;
   const near=styleFor({area,height,base:0,zone:'residential',tags:civic?{building:'church'}:{},key},lat,lon);
   const b=far(civic?'civic_stone':'apartment_stucco','roof_gravel',height,lat,lon,key>>>24,area);
@@ -179,8 +213,10 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.33
   assert.ok(raised.length>230&&raised.every(h=>h>=12&&h<=21.2));
   assert.ok(new Set(raised.map(Math.round)).size>7,'no flat top over the town');
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
-  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[40.42,-3.7],[41.8922,12.4862]])
+  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[38.72,-9.14],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
+  // The low blocks of central Athens rise, the cubes of Santorini do not.
+  assert.ok(tall(37.985,23.734).filter(h=>h>=12).length>230&&tall(36.417,25.432).every(h=>h===5));
   // The unmeasured wing of a monument rises with the town around it.
   assert.ok(tall(51.5135,-.1133).filter(h=>h>=12).length>200);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
@@ -256,15 +292,15 @@ try {
   const settle=async()=>{for(let i=0;i<60;i++)await new Promise(setImmediate);};
   {
     const {m,stats}=await make(true);
-    m.visit(40.42,-3.7);await m.load();await settle();
-    assert.equal(asked.length,0,'no set over Madrid yet');
+    m.visit(38.72,-9.14);await m.load();await settle();
+    assert.equal(asked.length,0,'no set over Lisbon yet');
     m.visit(41.9,12.48);await settle();
     assert.deepEqual(asked.sort(),['italy/128/albedo.webp','italy/128/mat.webp','italy/128/nrm.webp']);
     assert.equal(stats.cityRegion,'italy');
     assert.equal(copies.length,3);
     assert.ok(copies.every(([w,d,z])=>w===128&&d===8&&z===cells.length));
     for(let i=0;i<50;i++)m.visit(41.9,12.48);
-    m.visit(40.42,-3.7);now+=1e6;m.visit(45.46,9.19);await settle();
+    m.visit(38.72,-9.14);now+=1e6;m.visit(45.46,9.19);await settle();
     assert.equal(asked.length,3,'still resident after an excursion');
     // Across the Channel one set replaces the other.
     m.visit(48.86,2.35);await settle();assert.equal(stats.cityRegion,'france');
