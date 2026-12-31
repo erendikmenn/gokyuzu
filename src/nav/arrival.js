@@ -234,10 +234,13 @@ export function clearDeparture(start, climb, elevation, top, load, airborne = fa
   const from = { x: start.x, z: start.z, alt: elevation, low: true }, spd = 250 * KT;
   const near = (s) => airborne ? s + 4000 : s;
   // (what lies before 4.5 km no turn avoids; behind the vectors the autopilot first accelerates, level: LEVEL m)
-  const check = points => {
+  // In the air it first gains speed, level: to the climb speed on the plain way (longer in thin air), to 250 kt on the others.
+  const level = 10000 + 4 * Math.max(0, elevation - 2000);
+  const check = (points, plain) => {
     let s = 0, a = start;
     for (const p of points) { s += distance(a, p); a = p; }
-    return clearance([...points, climb], from, top, { near, up: airborne ? () => .06 : climbOut(elevation, [s, s + LEVEL], load), skip: airborne ? 0 : 4500 });
+    const air = d => d < (plain ? level : 3000) || !plain && d >= s && d < s + LEVEL ? 0 : .06;
+    return clearance([...points, climb], from, top, { near, up: airborne ? air : climbOut(elevation, [s, s + LEVEL], load), skip: airborne ? 0 : 4500 });
   };
   const tas = tasFromCas(spd, elevation + 1500), radius = Math.max(5000, tas * tas / (9.81 * Math.tan(20 * DEG)));
   const build = (run, side, sweep, leg) => {
@@ -273,7 +276,7 @@ export function clearDeparture(start, climb, elevation, top, load, airborne = fa
   };
   // (in the air the plain way has no point of its own: a turn at once to the climb fix)
   const usual = airborne ? [] : departureVectors(start, climb, elevation), flown = airborne && build(500, 1, 0, 0) || usual;
-  Object.assign(usual, check(flown));
+  Object.assign(usual, check(flown, airborne));
   if (usual.over <= 0) return usual;
   let best = usual, least = Infinity;
   const tryWay = (...way) => {
