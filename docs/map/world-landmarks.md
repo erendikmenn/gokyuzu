@@ -70,7 +70,7 @@ Her üç yapının çevresini yerel arşivde düz zeminle, hem kalkış hem hare
 
 ## Paris
 
-Notre-Dame ve Louvre parçaları 8298-5636, Montparnasse Kulesi 8297-5637 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
+Notre-Dame ve Louvre parçaları 8298-5636, Montparnasse Kulesi 8297-5637, Sacré-Cœur 8298-5634 karesindedir. Boyut ve kesit denetimleri `tests/world-landmark-paris.test.mjs` içindedir. Paketin arazi verisi katedralin batı cephesi önünde merkezden yaklaşık 3–7 m alçakta kalıyor. Her portal kendi eşik noktasından yükseklik alır. Düzeltme 14,6 m kotuna doğru sıfıra iner. Galeri, çatı ve kuleler sabit kalır. Uzak çizimde de gül pencerelerin taş kolları, sivri pencere çiftleri, kral galerisi ve cam piramidin çaprazları korunur.
 
 ### Notre-Dame de Paris
 
@@ -97,6 +97,14 @@ Oyunun kaba yükseklik ızgarası avlunun iki köşesini merkezden yaklaşık �
 [OSM izi](https://www.openstreetmap.org/#map=19/48.842111/2.321981) 2.020 m², 39,4° eksende yaklaşık 39 × 62 m ve 210 m yüksekliğindedir. İki uzun yüzü dışa bombeli, kısa uçları ise ortadaki dar oluğa doğru kırık çizdim. [Paris Belediyesi](https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034) 210 m, 59 kat ve 196 m'deki 56. katı veriyor. Kat aralığını buradan 3,5 m aldım. Kuzey ucundaki 15 m'lik giriş yapısı ile batıdaki 4 m'lik dar kütle paketteki hâliyle korunur. Kule cephesini bu ortak duvarlardan 0,1–0,4 m içeride tuttum, dış kolonları bu iki çatının üstünden başlattım.
 
 [Yakın cephe](https://commons.wikimedia.org/wiki/File:Tour_Montparnasse_@_Paris_(23379718584).jpg), [taban](https://commons.wikimedia.org/wiki/File:Tour_Montparnasse_@_Paris_(23379715554).jpg), [Rennes Sokağı](https://commons.wikimedia.org/wiki/File:Rue_de_Renne_with_the_Tower_in_Montparnasse,_Paris.JPG) ve [gece](https://commons.wikimedia.org/wiki/File:Avenue_du_Maine_et_Tour_Montparnasse_la_nuit.jpg) fotoğrafları açık renkli yuvarlak kolonları, ince bronz dikmeleri, kat bantlarını ve olukların mavi ışığını gösterir. Kolon aralığı, teknik katın yeri, teras donanımı ve ışıklı ofislerin dağılımı yaklaşık. Model kulenin 1973'teki cephesidir. [Çevre kurulunun 2026 görüşüne göre](https://evaluation-environnementale.ecologie.gouv.fr/documents/286226/2026-03-11-paris-15-75-projet-eitmm-delegue.pdf) cephe 2030'a kadar süren yenilemede tümüyle değişecek.
+
+### Sacré-Cœur
+
+[OSM izinde](https://www.openstreetmap.org/#map=19/48.88667/2.34303) 23 parça var. Eksen 355,5°, ana gövde yaklaşık 50 × 87 m. Merkez ana kubbenin altındadır. Dört köşe kubbesi (±14,2, ±13,8) m, çan kulesi (0, −54,9) m'dedir. Apsisi çevreleyen altı şapelin yerini ana gövdenin girintili çevresinden çıkardım.
+
+Kubbe ve kule kesitlerini ysimonx'in CC0 ile yayımladığı [modelin üretim betiğinden](https://github.com/ysimonx/3dmr-landmarks/blob/main/france/sc_modele.py) aldım (31 Aralık 2026). O betik IGN'nin açık LiDAR HD verisine göre ayarlanmış. Ana kubbe kabuğu 57–72,7 m, haç 89 m, küçük kubbelerin tepesi 56,4 m, çan kulesinin haçı 90,2 m. Betiğin [hazır modeli](https://3dmr.eu/model/86) 19.348 üçgen, üç ayrı malzeme kullanır ve cepheleri boştur. Bu nedenle modeli değil yalnızca ölçüleri kullandım.
+
+[Güney cephesi](https://commons.wikimedia.org/wiki/File:Basilique_du_Sacré-Cœur_de_Montmartre_-_Paris_-_GT-01_-_2024.jpg), [giriş kemerleri](https://commons.wikimedia.org/wiki/File:Basílica_del_Sagrado_Corazón,_París,_Francia,_2022-10-30,_DD_16.jpg), [çan kulesi](https://commons.wikimedia.org/wiki/File:Montmartre_Paris_Aug_2006_014.jpg), [apsis](https://commons.wikimedia.org/wiki/File:Paris_Basilique_Sacré-Coeur_Glockenturm_1.jpg) ve [gece](https://commons.wikimedia.org/wiki/File:1008_Basilica_of_the_Sacred_Heart_of_Montmartre_in_Paris_at_night_Photo_by_Giles_Laurent.jpg) fotoğraflarından üç kemerli girişi, iki yeşil bronz atlıyı, üçgen alınlıktaki İsa heykelini, yuvarlak pencereleri, kasnak galerisini ve kuledeki üçlü uzun açıklıkları çizdim. Bu ayrıntıların boyutları ve yan cephelerdeki pencere ritmi yaklaşık. Paketin arazi verisi güney girişinde merkezden yaklaşık 6 m, merdivenlerin ucunda 9 m aşağıda. Duvar etekleri ve geniş merdiven bu eğimi karşılar.
 
 ## São Paulo
 
