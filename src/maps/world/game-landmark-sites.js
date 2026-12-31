@@ -209,7 +209,7 @@ export const landmarkSites = [
   { id: 'chakri-maha-prasat', lon: 100.4912779, lat: 13.7500333, bearing: 357, bounds: [45,18], detailM: 2200 },
   { id: 'maha-nakhon', lon: 100.5282242, lat: 13.7233555, bearing: 340.1, bounds: [20,20], detailM: 2800 },
   { id: 'tokyo-government', lon: 139.6917133, lat: 35.689495, bearing: 349, bounds: [8,46], detailM: 2800,
-    parts: [[23.9,-1.2,2,2]] },
+    parts: [[23.9,-1.2,2,2],[-21.2,-.6,2,2]] },
   { id: 'cocoon-tower', lon: 139.696942, lat: 35.6915939, bearing: 0, bounds: [19,16], detailM: 2500,
     parts: [[37.3,-2.6,4,4]] },
   { id: 'senso-ji', lon: 139.79665, lat: 35.714, bearing: 5.65, bounds: [4,8,7.2], detailM: 1900,

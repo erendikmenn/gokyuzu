@@ -43,8 +43,9 @@ export function curtain(m,p,w,y,top,s,seed=0) {
   panel(m,p,0,y,w,h,.05,glass[seed%glass.length]);
   if(band!==undefined)for(let j=0;j<rows;j++)panel(m,p,0,y+j*rise,w,rise*sill,.12,band);
   // Rooms: a pane or two each, lit after dark and a paler blind by day.
+  // Of large blocks fewer, so that a tower is no brighter from a distance.
   const real=Math.max(1,Math.round(w/bay)),storeys=Math.max(1,Math.round(h/floor));
-  const count=Math.round(real*storeys*lit/(m.detail?2:9));
+  const count=Math.round(real*storeys*lit/(m.detail?2:k>3?2*k*k:9));
   const used=new Set();
   let key=(seed+3)*7919+Math.round(y);
   for(let i=0;i<count;i++) {
