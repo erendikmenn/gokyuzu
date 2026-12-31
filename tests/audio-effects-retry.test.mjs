@@ -61,7 +61,7 @@ async function load(...args) {
   return audio;
 }
 
-const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
+const flap = 'a350/flap_lever', tyre = 'a350/nose_touch';
 {
   const file = compressed(flap);
   const audio = await load('a350', { [flap]: aac }, missOnce(file));
@@ -93,7 +93,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   assert.equal(audio.buffer(tyre), pending, 'same promise through backoff');
   await advance(1500);
   assert.equal(await pending, null);
-  for (let i = 0; i < 60; i++) { audio.play('touchdown'); await flush(); }
+  for (let i = 0; i < 60; i++) { audio.play('noseTouch'); await flush(); }
   assert.deepEqual(attempts(tyre), [file, file, file]);
   assert.equal(cancelled, 3);
   assert.equal(warnings.filter(w => w.includes(tyre)).length, 1);
@@ -101,7 +101,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   await advance(60000);
   assert.equal(attempts(tyre).length, 3);
   assert.equal(starts(tyre).length, 0);
-  audio.play('touchdown');
+  audio.play('noseTouch');
   await flush();
   assert.equal(attempts(tyre).length, 4);
   assert.equal(starts(tyre).length, 1);
@@ -115,7 +115,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   });
   await advance(500);
   audio.play('flapLever');
-  audio.play('touchdown');
+  audio.play('noseTouch');
   await flush();
   assert.equal(starts(flap).length, 1);
   assert.equal(starts(tyre).length, 0);
@@ -135,7 +135,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   assert.equal(held.length, 3);
   audio.play('flapLever');
   audio.play('flapLever');
-  audio.play('touchdown');
+  audio.play('noseTouch');
   await flush();
   assert.equal(held.length, 4);
   assert.deepEqual(attempts(flap), [flap + '.wav']);
