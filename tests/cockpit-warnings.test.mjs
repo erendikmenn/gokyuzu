@@ -151,17 +151,17 @@ const tests = {
     assert.equal(r.count('vms:warning'), 1); assert.equal(r.count('vms:altitude'), 1); assert.ok(Math.abs(r.has('vms:altitude').ft - 500) < 10); assert.ok(r.loops['vms:lgHorn']?.length, 'the horn');
     r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 1500 * FT, ias: 150 * KT, aoa: 11, gear: 1, gearHandleDown: true, flapsIndex: 1, fuel: 2500, position: { x: 9e4 } }, descend(), 95);
     assert.deepEqual([...r.ids, ...Object.keys(r.loops)], [], 'wheels out: silence');
-    r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: 720 }, (t, f) => { f.fuel = 720 - t * 8; }, 70);
+    r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: 960 }, (t, f) => { f.fuel = 960 - t * 11; }, 78);
     assert.equal(r.count('vms:bingo'), 1); assert.equal(r.count('vms:caution'), 1); assert.ok(r.has('vms:bingo').t < r.has('vms:caution').t);
-    // refuelled in the air (720 → 2300 kg) and down there again: BINGO a second time, none while the tank fills
-    r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: 720 }, (t, f) => { f.fuel = t < 20 ? 720 - t * 8 : t < 60 ? 560 + (t - 20) * 43.5 : 2300 - (t - 60) * 50; }, 100);
-    assert.equal(r.count('vms:bingo'), 2, r.ids.join(' ')); assert.ok(r.said.filter((e) => e.id === 'vms:bingo')[1].t > 90);
-    for (const [id, kg] of [['nf5', 430], ['f4', 1380], ['f35', 1300]]) {   // BINGO with about a quarter of the flight's fuel left, CAUTION at about a tenth of the tanks
-      const { fuelTypical, fuelCapacity } = (await import(`../src/aircraft/${id}/spec.js`)).default.mass, left = (t) => kg - t * kg / 60;
-      r = await hear(id, { engines: [{ n1: 0.75 }, { n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: kg }, (t, f) => { f.fuel = Math.max(1, left(t)); }, 58);
-      const b = left(r.has('vms:bingo').t) / fuelTypical, c = left(r.has('vms:caution').t - 7) / fuelCapacity;
-      assert.ok(b > 0.2 && b < 0.25, `${id}: BINGO with ${(100 * b).toFixed(1)} % of the flight's fuel left`);
-      assert.ok(c > 0.09 && c < 0.12, `${id}: CAUTION at ${(100 * c).toFixed(1)} % of the tanks`);
+    // refuelled in the air (960 → 2300 kg) and down there again: BINGO a second time, none while the tank fills
+    r = await hear('f16', { engines: [{ n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: 960 }, (t, f) => { f.fuel = t < 20 ? 960 - t * 8 : t < 60 ? 800 + (t - 20) * 37.5 : 2300 - (t - 60) * 50; }, 100);
+    assert.equal(r.count('vms:bingo'), 2, r.ids.join(' ')); assert.ok(r.said.filter((e) => e.id === 'vms:bingo')[1].t > 85);
+    // BINGO: what one arrives with and the way home (60 nm at least), whatever the aircraft; CAUTION at about a tenth of the tanks, a tone in the F-35
+    for (const [id, bingo, low] of [['nf5', 609, 180], ['f4', 1585, 580], ['f35', 1315, 828], ['f22', 1812, 984], ['kaan', 1812, 984]]) {
+      const left = (t) => bingo * 1.1 - t * bingo / 60, tag = /f22|kaan/.test(id) ? 'icaw' : 'vms', second = { f35: 'vms:fuelLow', f22: 'icaw:fuel_low', kaan: 'icaw:fuel_low' }[id] || 'vms:caution';
+      r = await hear(id, { engines: [{ n1: 0.75 }, { n1: 0.75 }], altitude: 9000 * FT, ias: 300 * KT, fuel: left(0) }, (t, f) => { f.fuel = Math.max(1, left(t)); }, 62);
+      assert.ok(Math.abs(left(r.has(tag + ':bingo').t) - bingo) < 0.04 * bingo, `${id}: BINGO at ${left(r.has(tag + ':bingo').t)} kg`); assert.equal(r.count(tag + ':bingo'), 1);
+      assert.ok(Math.abs(left(r.has(second).t - (tag === 'vms' ? 7 : 0)) - low) < 0.03 * bingo, `${id}: ${second} at ${left(r.has(second).t)} kg`);
     }
     r = await hear('f22', { altitude: 1500 * FT, ias: 170 * KT, fuel: 7000, engines: [{ n1: 0.75 }, { n1: 0.75 }], position: { x: 9e4 } }, descend((t) => (t > 45 ? { engines: [{ n1: 0.75 }, { n1: 0 }] } : {})), 60);
     assert.ok(r.count('icaw:gear') >= 2, r.ids.join(' ')); assert.equal(r.count('icaw:eng1'), 1); assert.equal(r.count('icaw:eng0'), 0); assert.ok(!r.ids.some((x) => /vms/.test(x)));
@@ -172,7 +172,7 @@ const tests = {
     const eng = r.said.filter((e) => e.id === 'vws:eng1'), rotor = r.said.filter((e) => e.id === 'vws:lowrotor');
     assert.ok(eng.length > 3 && rotor.length > 1 && !r.has('vws:eng2'), r.ids.join(' '));
     assert.ok(eng.every((e) => e.t > 5 && e.t < 31) && rotor.every((e) => e.t > 9 && e.t < 19.5));
-    assert.ok(r.said.every((e, i) => !i || e.t - r.said[i - 1].t >= 1.75), `a word (0.8 s) and a second of quiet: ${r.said.map((e) => e.t.toFixed(1)).join(' ')}`);
+    assert.ok(r.said.every((e, i) => !i || e.t - r.said[i - 1].t >= 1.75 || (e.id === 'vws:lowrotor' && r.said.slice(0, i).every((x) => x.id === 'vws:eng1'))), `a word (0.8 s) and a second of quiet, but the first LOW ROTOR at once: ${r.said.map((e) => e.t.toFixed(1)).join(' ')}`);
     const both = r.said.filter((e) => e.t > 11 && e.t < 18).map((e) => e.id); assert.ok(both.every((id, i) => !i || id !== both[i - 1]), `in turns: ${both.join(' ')}`);
     assert.equal(r.count('vws:altlow'), 1); assert.ok(r.has('vws:altlow').ft < 51);
   },

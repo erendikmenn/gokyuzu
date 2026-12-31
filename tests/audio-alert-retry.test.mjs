@@ -4,6 +4,7 @@ import { mock } from 'node:test';
 import { flight, sources, tick } from './small-audio.mjs';
 import { SCENARIOS } from './audio-fleet-calls.mjs';
 import { createAudioSystem } from '../src/audio/index.js';
+import { VOICES } from '../src/audio/voices/index.js';
 import a350 from '../src/aircraft/a350/spec.js';
 
 mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -15,16 +16,17 @@ async function advance(ms) {
   await flush();
 }
 
-const base = new URL('../assets/audio/', import.meta.url).href;
+const base = new URL('../assets/audio/', import.meta.url).href, voices = new URL('../src/audio/voices/', import.meta.url).href;
+const short = url => url.slice((url.startsWith(voices) ? voices : base).length);
 const requests = [], decoded = [], warnings = [];
 const decode = AudioContext.prototype.decodeAudioData;
 AudioContext.prototype.decodeAudioData = function (data) {
-  decoded.push(data.file.slice(base.length));
+  decoded.push(short(data.file));
   return decode.call(this, data);
 };
 console.warn = (...args) => warnings.push(args.join(' '));
 const started = () => sources.filter(s => s.started !== undefined && s.buffer?.file && !s.loop)
-  .map(s => s.buffer.file.slice(base.length));
+  .map(s => short(s.buffer.file));
 
 async function load(id, manifest, respond, { muted = false, slow = false, aac = true } = {}) {
   requests.length = decoded.length = sources.length = warnings.length = 0;
@@ -32,7 +34,7 @@ async function load(id, manifest, respond, { muted = false, slow = false, aac = 
   globalThis.fetch = async (url, init) => {
     if (url.endsWith('/runways.json')) return Response.json({ airports: [] });
     if (url === base + 'manifest.json') return Response.json(manifest);
-    const file = url.slice(base.length);
+    const file = short(url);
     requests.push(file);
     const failure = await respond(file, init);
     if (failure) return failure;
@@ -243,7 +245,7 @@ for (const hold of ['aircraft', 'mute', 'alternate', 'live']) {
   assert.equal(held.length, 3);
   await audio.loadAircraft('f4');
   await flush();
-  assert.ok(decoded.includes('f16/v_pullup.wav'), 'the F-4 uses the F-16 warning bank');
+  assert.ok(decoded.includes(`f16/v_pullup.mp3?v=${VOICES['f16/v_pullup'].h}`), 'the F-4 uses the F-16 warning bank');
   held.forEach(resolve => resolve());
   await flush();
   assert.equal(requests.filter(f => f.startsWith('a350/v_')).length, 3);
@@ -346,14 +348,14 @@ for (const control of ['mute', 'pause', 'master', 'voice']) {
 { // Real flight inputs and each profile's bank, including the fighters that share a warning system.
   const fleet = {
     a320neo: 'a320neo/v_500', a350: 'a350/v_500', b737: 'b737/v_500', uh60: 'uh60/v_lowrotor',
-    f16: 'f16/v_pullup', f4: 'f16/v_pullup', nf5: 'f16/v_pullup', f35: 'f16/v_pullup',
+    f16: 'f16/v_pullup', f4: 'f16/v_pullup', nf5: 'f16/v_pullup', f35: 'f35/v_pullup',
     f22: 'f22/v_pullup', kaan: 'f22/v_pullup',
   };
   const camera = { position: { set() {} }, updateMatrixWorld() {} };
   for (const [id, key] of Object.entries(fleet)) {
     const { default: spec } = await import(`../src/aircraft/${id}/spec.js`);
     for (const aac of [true, false]) {
-      const file = key + (aac ? '.m4a?v=compressed' : '.wav?v=master');
+      const file = key + (VOICES[key] ? `.mp3?v=${VOICES[key].h}` : aac ? '.m4a?v=compressed' : '.wav?v=master');
       const map = { [key]: { m4a: 10, h: { m4a: 'compressed', wav: 'master' } } };
       const audio = await load(id, map, missOnce(file), { aac });
       await advance(500);

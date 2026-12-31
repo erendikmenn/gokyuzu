@@ -16,10 +16,10 @@ const tone = (name, db, o = {}) => ({ parts: [{ tone: name }], db, bus: 'head', 
 const lerp = (a, b, k) => a + (b - a) * k;
 
 export const SOUNDS = {
-  // ---- threat warning receiver, own weapons (cues.js puts the rwr-* loops together) ----
-  'rwr-new': tone('rwr-air', -6), 'rwr-ground': tone('rwr-ground', 0),
+  // ---- threat warning receiver, own weapons (cues.js puts the rwr-* loops together). Bursts −25 LUFS, the steady sound −28, a voice −19 ----
+  'rwr-new': tone('rwr-new-fighter', -8), 'rwr-ground': tone('rwr-new-sam-track', -8),
   'rwr-clear': tone('clear', 2),
-  'rwr-buzz': tone('rwr-track', -21, { loop: true, tau: 0.03 }), 'rwr-search': tone('rwr-search', 5, { loop: true, tau: 0.05 }),
+  'rwr-buzz': tone('rwr-fighter', -11, { loop: true, tau: 0.004 }), 'rwr-search': tone('rwr-sam-search', -7, { loop: true, tau: 0.004 }),
   'radar-lock': tone('lock', -4), 'radar-lost': tone('lost', -2), beep: tone('beep', -6), rasp: tone('rasp', 0),
   'lock-won': tone('won', -2), 'hit-self': tone('hit', -1), 'hit-other': tone('score', -2), regen: tone('regen', 1), 'job-done': tone('done', -3),
   'step-done': tone('step', 0), 'rock-ok': tone('nod', 1), answer: tone('answer', 1), 'false-alarm': tone('off', 2), tick: tone('tick', 6), low: tone('low', -4),
@@ -59,7 +59,7 @@ for (const kind of ['calm', 'work', 'hard']) for (const way of ['in', 'out']) fo
 // Names that are played in several steps (cues.js) → the sounds they are made of. Everything else in SOUNDS plays by its own name.
 const BREATHS = Object.keys(SOUNDS).filter((k) => /^(calm|work|hard)_/.test(k));
 export const CUES = {
-  'rwr-track': ['rwr-new', 'rwr-buzz'],
+  'rwr-track': ['rwr-new', 'rwr-buzz'], 'rwr-scan': ['rwr-buzz'],
   'lock-hold': ['beep'], 'lock-held': ['rasp'],
   scan: ['tick'], 'too-close': ['low'], scramble: ['siren', 'bell'], 'alarm-siren': ['siren'], 'alarm-bell': ['bell'], 'siren-0905': ['siren-far', 'horns-far'], breath: BREATHS,
 };
@@ -95,7 +95,8 @@ export function filesOf(names, crafts = []) {
 export const tonesOf = (names) => [...new Set(names.flatMap((n) => CUES[n] || [n]).flatMap((id) => (SOUNDS[id]?.parts || []).map((p) => p.tone)).filter(Boolean))];
 
 const CALM = ['step-done', 'scan', 'rock-ok', 'answer', 'too-close', 'false-alarm', 'wake'];
-const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
+// ('rwr-ground' and 'rwr-search' join when a mission has a radar on the ground: until then nothing plays them)
+const COMBAT = ['rwr-new', 'rwr-scan', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
 const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'bucket-fill', 'tank-drop', 'job-done'];
 const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], ABOARD = ['door-in', 'job-done'];
 const SCENE = { forest: [], sea: ['sea', 'whistle', 'smoke-hiss'], peak: ['mountain-wind'], village: ['snow-steps', 'stretcher-in'], plain: ['run-steps', 'stretcher-in', 'chute-flap', 'smoke-hiss'] };

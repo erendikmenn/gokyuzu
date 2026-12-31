@@ -12,6 +12,7 @@ globalThis.fetch = async (url, options) => {
   const { origin, pathname } = new URL(url.url || url, document.baseURI);
   if (origin === location.origin && pathname.startsWith('/js/dunya-2712-v1/'))
     return directory.respond(pathname, options?.headers?.Range, intercept);
+  if (origin === location.origin && pathname === '/online') return new Response(null, { status: 404 });      // (does this home server have rooms? it has none)
   if (origin !== 'null' || !/\/(build\.json$|(?:assets|renders)\/aircraft\/)/.test(pathname)) unexpected.push(pathname);
   return new Response(null, { status: 404 });
 };
