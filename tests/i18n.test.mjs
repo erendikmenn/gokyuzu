@@ -117,7 +117,8 @@ for (const e of news) assert.ok(e.en && e.en.title && e.en.items.length === e.it
 // The world's landmarks: a Turkish name without a Turkish letter (Kolezyum) looks like any other, so each name without $t() is listed.
 const OWN = new Set(['Golden Gate', 'San Francisco', 'Oakland', 'One World Trade Center', 'Empire State Building', 'Chrysler Building', 'U.S. Bank Tower', 'Wilshire Grand Center', 'Crypto.com Arena',
   'Big Ben', 'Notre-Dame de Paris', 'Catedral da Sé', 'MASP', 'Edifício Copan', 'Altino Arantes', 'Edifício Itália', 'Edifício Martinelli', 'London Eye', 'The Shard', 'The Gherkin', 'Tower Bridge', 'Westminster Abbey', 'Pantheon', 'Burj Khalifa',
-  'Burj Al Arab', 'Dubai Frame', 'Tokyo Skytree', 'Zōjō-ji', 'Anıtkabir', 'Atakule', 'Konak Pier', 'Folkart Towers', 'Yivli Minare', 'Paris', 'Seine', 'Manhattan', 'Hudson', 'Empty local chart']);
+  'Burj Al Arab', 'Dubai Frame', 'Tokyo Skytree', 'Zōjō-ji', 'Anıtkabir', 'Atakule', 'Konak Pier', 'Folkart Towers', 'Yivli Minare', 'Paris', 'Seine', 'Manhattan', 'Hudson', 'Empty local chart',
+  'Rockefeller Center', 'Hudson Yards', 'Flatiron Building', 'Rogers Centre', 'Willis Tower', 'John Hancock Center', 'Marina City', 'Gateway Arch', 'Space Needle', 'Freedom Tower', 'Capitol Records']);
 assert.deepEqual(unwrapped.filter(([f, text]) => f === 'maps/world/game-chart.js' && /^\p{Lu}[\p{L}\d.’' -]{2,}$/u.test(text) && !OWN.has(text)).map(([, text]) => text), [], 'names of src/maps/world/game-chart.js: in $t(), or in this list when English says the same');
 // What the flight models say about a crash
 const reasons = new Set(), VERB = /(çarptı|düştü|kırıldı|çöktü|vurdu|inildi|çakıldı|döndü|devrilme\)|hata)$/;
