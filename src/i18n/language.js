@@ -53,9 +53,10 @@ export function chooseLanguage(l) {
   picked = write(CHOICE, l) ? null : l;
   clearAddress();
 }
-/** Loads the page again in the chosen language. */
-export function reloadPage() {
+/** Loads the page again in the chosen language. `load`: src/core/leave.js reloadGame, which a flight does not hold back (not imported here: its
+ *  modules keep texts in their constants, and this one runs before the language is known). */
+export function reloadPage(load = () => location.reload()) {
   visit(null);
   clearAddress();
-  location.reload();
+  load();
 }

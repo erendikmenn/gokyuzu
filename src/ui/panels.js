@@ -37,6 +37,7 @@ import { requestTiltSetting } from './touch.js';
 import { createMuteButton } from './settings-live.js';   // (also: warning display classes, settings telemetry)
 import { $t, LANG } from '../i18n/index.js';
 import { chooseLanguage, reloadPage } from '../i18n/language.js';
+import { reloadGame } from '../core/leave.js';
 
 export { isTouchOnly };
 
@@ -307,7 +308,7 @@ export function openSettings(container) {
   segmented(l, [['tr', 'Türkçe'], ['en', 'English']], LANG, (id) => {
     chooseLanguage(id);
     lNote.textContent = id === LANG ? '' : id === 'en' ? 'The language changes when the page reloads; a flight in progress ends. ' : 'Dil, sayfa yeniden yüklenince değişir; süren uçuş sona erer. ';
-    if (id !== LANG) { const b = el('button', 'gkp-link', lNote, id === 'en' ? 'Reload now' : 'Şimdi yenile'); b.type = 'button'; b.addEventListener('click', reloadPage); }
+    if (id !== LANG) { const b = el('button', 'gkp-link', lNote, id === 'en' ? 'Reload now' : 'Şimdi yenile'); b.type = 'button'; b.addEventListener('click', () => reloadPage(reloadGame)); }
   }, 'Dil · Language');
   l.appendChild(lNote);
 

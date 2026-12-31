@@ -21,6 +21,9 @@ export function goToMenu() {
   goTo(location.pathname);
 }
 
+/** The same page once more, because the player asked for it (the language, src/ui/panels.js). */
+export function reloadGame() { intentional = true; location.reload(); }
+
 export function guardUnload(isFlying, onLeave) {
   window.addEventListener('beforeunload', (e) => {
     if (intentional) { onLeave?.(); return; }
