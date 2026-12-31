@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { close, facing, measure } from './world-landmark-measure.mjs';
+
+for(const detail of [false,true]) {
+  // Fourteen of eighteen towers, at the heights the basilica publishes.
+  const sf=measure('sagrada-familia',detail);
+  close(sf.site.lon,2.1743474,.000002);
+  close(sf.site.lat,41.4035886,.000002);
+  close(sf.max.y,172.5,.05,'cross of the tower of Jesus Christ');
+  assert.ok(sf.count(p=>Math.hypot(p.x,p.z)<8&&p.y>172)>3,'the cross stands on the crossing');
+  close(Math.max(...sf.points.filter(p=>p.y>160&&p.y<168).map(p=>p.x)),6.75,.01,'arms 13.5 m across');
+  close(Math.max(...sf.points.filter(p=>Math.hypot(p.x,p.z+23.3)<5).map(p=>p.y)),138,1.1,'star of the Virgin Mary');
+  for(const [x,z] of [[-11,-11.1],[-11.1,10.6],[10.9,10.7],[11.2,-11.1]])
+    close(Math.max(...sf.points.filter(p=>Math.hypot(p.x-x,p.z-z)<1.5).map(p=>p.y)),135,.1,'evangelist');
+  for(const [x,z,h] of [[34.2,-15.2,98],[34.2,-7.4,107],[34.2,7.7,107],[34.2,15.2,98],[-36.2,-13.9,107],[-36.2,-6.8,112],[-36.2,7.3,112],[-36.2,14.5,107]])
+    close(Math.max(...sf.points.filter(p=>Math.hypot(p.x-x,p.z-z)<1.5).map(p=>p.y)),h,.1,'bell tower');
+  assert.ok(sf.points.every(p=>p.z<46||p.y<57),'no tower over the Glory front yet');
+  close(sf.roof(0,40),45.5,.6,'roof of the nave');
+  assert.ok(sf.roof(-31,-43.2)>36,'west sacristy');
+  // The leaning porch of the Passion is open, the Nativity front is deep.
+  assert.ok(sf.hit([-80,9,0],[1,0,0]).x>-38,'between the leaning columns');
+  assert.ok(sf.hit([80,20,0],[-1,0,0]).x<37,'porch of Charity');
+  facing(sf,'sagrada-familia');
+  sf.dispose();
+}
+console.log('PASS landmarks of Spain: towers, fronts and roofs');

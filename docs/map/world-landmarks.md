@@ -120,6 +120,18 @@ Haç için kaynaklar ayrılıyor. Musée de l'Armée'nin ziyaretçi föyü "101 
 
 Kasnakta 12 pencere ve 12 çift sütun, 8 çıkıntılı payanda var. Payandaların yeri OSM ve LiDAR'da aynı. [Giriş cephesi](https://commons.wikimedia.org/wiki/File:Cúpula_de_los_Inválidos,_París,_Francia,_2022-10-30,_DD_134-136_HDR.jpg), [kasnak ve kubbe](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_(July_2022)_01.jpg), [doğu cephesi](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_Est.jpg) ve 18. yüzyıldan [ölçekli çizim](https://commons.wikimedia.org/wiki/File:Coupe_invalides.png) fotoğraf ve çizim kaynağı. Altın kaburgaların arasındaki silah kabartmaları, heykeller ve askerler kilisesinin pencere ritmi sadeleştirilmiş. Gece yalnızca kasnak, kubbe ve fener aydınlanır, alt kısım loştur.
 
+## İspanya
+
+Barselona karesi 8290-6118 ve komşularıdır, denetimler `tests/world-landmark-spain.test.mjs` içindedir.
+
+### Sagrada Família
+
+Yapı 2026 sonundaki hâliyle çizildi. [Bazilika](https://blog.sagradafamilia.org/en/phases-construction-jesus-tower/) İsa kulesinin haçını 20 Şubat 2026'da tamamladı, en yüksek nokta 172,5 m. [Vatican News](https://www.vaticannews.va/en/church/news/2026-02/basilica-sagrada-familia-cross-completed-tower-of-jesus-christ.html) haçı 17 m yüksek ve 13,5 m geniş, uç bölümü 29 m, taş panelleri 142,5 m'ye kadar veriyor, kulenin planı on iki kenarlıdır. [Bazilikanın kitapçığı](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_04_20260227_digital_AF.pdf/6887364b-2f83-e9ae-006f-b3d08fba4428) Meryem kulesine 138 m, dört İncil yazarına 135 m yazıyor. On sekiz kuleden on dördü var: Zafer cephesinin dört kulesi henüz yapılmadığı için çizilmedi, o cephe düz ve yarım durur.
+
+[OSM izinde](https://www.openstreetmap.org/relation/9194723) eksen 315°'dir. Merkez İsa kulesinin ekseninde, −Z apsis, +X Doğuş, −X Çile cephesidir. Kulelerin yeri ve cephe kulelerinin yüksekliği (98, 107 ve 112 m) OSM parçalarından geldi. Kesitler, açıklıkların sayısı ve ritmi, alınlıklar, meyve tepelikleri, Hayat Ağacı, batı sakristisinin kubbesi (yaklaşık 42 m) ve Çile cephesinin eğik kolonları yaklaşıktır.
+
+Hazır modeller (31 Aralık 2026): Sketchfab'da CC BY lisanslı üç aday 42.700 (wareFLO), 57.100 (032zolotarev) ve 276.400 (ishan.bs2015) üçgendir, yakın bütçe 12.000. İlk ve üçüncüsü İsa kulesinin haçından önce yayımlandı. Bu yüzden yapı koddan kuruldu: yakında 11.322, uzakta 1.517 üçgen.
+
 ## São Paulo
 
 MASP 6068-9295, diğer beş yapı 6069-9295 karesindedir. Yakın yapıların 240 m denetim çemberleri çakışırsa her değişen parçayı en yakın yapıya saydım. Altı yapının yerleşim, kesit ve boşluk testleri `tests/world-landmark-sao-paulo.test.mjs` içindedir.

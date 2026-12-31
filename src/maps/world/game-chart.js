@@ -67,6 +67,7 @@ const names={
   'us-bank-tower':'U.S. Bank Tower','wilshire-grand':'Wilshire Grand Center','crypto-arena':'Crypto.com Arena',
   eiffel:'Eyfel Kulesi','arc-de-triomphe':'Zafer Takı','elizabeth-tower':'Big Ben',
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':'Louvre Piramidi',montparnasse:'Montparnasse Kulesi','sacre-coeur':'Sacré-Cœur Bazilikası',invalides:'Invalides Kubbesi',
+  'sagrada-familia':'Sagrada Família',
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
   'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':'St Paul’s Katedrali','tower-bridge':'Tower Bridge',buckingham:'Buckingham Sarayı',westminster:'Westminster Sarayı','westminster-abbey':'Westminster Abbey',
