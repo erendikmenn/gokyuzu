@@ -107,11 +107,12 @@ export async function routeRelief(runways, utm, source, signal, early, all = fal
   const [a, b] = fields.map(f => f.center), length = Math.hypot(b.x - a.x, b.z - a.z);
   const wanted = new Set();
   for (const p of [a, b]) around(utm, p, AROUND, wanted);
+  // hills nobody knows: no relief around a field (Iceland, where survey cells reach 42 km at most), or a page that did not come
+  let lost = [...wanted].some(key => !covered(...key.split('-').map(Number)));
   if (all || length < SHORT) for (let s = 100e3; s < length; s += 50e3)
     around(utm, { x: a.x + (b.x - a.x) * s / length, z: a.z + (b.z - a.z) * s / length }, 40e3, wanted);
 
   const pages = new Map(), cells = new Map();
-  let lost = false;                              // an installed page that did not come: the hills there are unknown
   await Promise.all([...wanted].map(async key => {
     const [x, y] = key.split('-').map(Number), id = 'relief42/' + Math.floor(x / 5) + '-' + Math.floor(y / 5);
     if (!covered(x, y) || !source.has(id)) return;
@@ -173,7 +174,7 @@ export async function prepareRoute(runways, utm, { wait = 6000, all = false } = 
   clearTimeout(timer);
   stop.abort();
   if (relief) useRelief(runways, relief);
-  // (a page that did not come counts too, and a field without any, as in Iceland)
+  // (a page that did not come counts too, and a field without all of its pages)
   if (!relief || relief.lost || runways.airports.some(a => relief.top(a.center.x, a.center.z) === -Infinity)) Object.defineProperty(runways, 'reliefLate', { value: true, configurable: true });
 }
 export function useRelief(runways, relief) {

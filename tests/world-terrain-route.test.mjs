@@ -482,8 +482,9 @@ console.log('PASS a short flight over a mountain is told');
 
 // ---- no relief under the ice of Greenland, so none for Iceland either: the player is told
 {
-  const page = gzipSync(new Uint8Array(451 * 451).fill(20)), has = k => k.startsWith('relief42/');
-  const told = async m => { await prepareRoute(m.runways, m.utm, {}, { has, read: async () => page }); return /Arazi verisi/.test(routeWarning(m.runways, a320neo)); };
+  // (the installed map has the 90 m cell of the field itself there: that alone is not enough)
+  const page = gzipSync(new Uint8Array(451 * 451).fill(20)), cell = gzipSync(new Uint8Array(1200 * 1200 * 2)), has = k => k.startsWith('relief42/') || k === 'v1/dem/161/24.gz';
+  const told = async m => { await prepareRoute(m.runways, m.utm, {}, { has, read: async k => k[0] === 'r' ? page : cell }); return /Arazi verisi/.test(routeWarning(m.runways, a320neo)); };
   assert.equal(await told(pair()), false);
   const north = field('BIAR', 65.66, -18.07); north.runways[0].a.lon -= .02; north.runways[0].b.lon += .02;
   assert.equal(await told(worldAnchor(field('EGLL', 51.47, -.45), north)), true);
