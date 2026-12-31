@@ -11,8 +11,10 @@
 //                phase 'launched' → 'guided' → 'active' (its own radar on) → 'lost' | 'hit' | 'miss'; since: of this phase
 //   S.bombs      { id, by, type, target, phase: 'falling' | 'hit', x y z vx vy vz, since }
 //   S.bursts     { by, on, since, left }                  one gun: is it firing, since when, rounds left
-//   S.warnings   { owner, kind: WARNINGS, from: 'air' | 'ground', source, bearing (deg, grid), radar, priority, since }
-//                a missile on its way to me: 'launch' | 'missile-radar' | 'flame' (seen) | 'help' (told to a beginner)
+//   S.warnings   { owner, kind: WARNINGS, from: 'air' | 'ground', source, bearing (deg, grid), radar,
+//                  emitter: 'fighter' | 'sam-search' | 'sam-track' | 'missile' | '' (not told: go by from), priority, since }
+//                a missile on its way to me: 'launch' | 'missile-radar' (radar guided ones only) | 'flame' (its smoke was seen) |
+//                'help' (told to a beginner); a heat seeker makes only the last two
 //   S.counters   { owner, kind: 'flare' | 'chaff', at, left }
 //   S.arms       { id, type, stores: { <weapon>: left }, selected, seeker: 'off' | 'search' | 'lock', quality 0..1, flares, chaff,
 //                  damage 0..1, hits, alive }             one aircraft's or target's own; seeker: of its selected heat missile
@@ -48,7 +50,7 @@ export function createState({ fighters = 8, targets = 16, missiles = 16, bombs =
     missiles: pool(missiles, () => ({ id: 0, by: '', target: '', type: '', guide: 'heat', phase: 'launched', ...moving(), since: 0 })),
     bombs: pool(bombs, () => ({ id: 0, by: '', type: '', target: '', phase: 'falling', ...moving(), since: 0 })),
     bursts: pool(fighters, () => ({ by: '', on: false, since: 0, left: 0 })),
-    warnings: pool(warnings, () => ({ owner: '', kind: 'search', from: 'air', source: '', bearing: 0, radar: '', priority: 0, since: 0 })),
+    warnings: pool(warnings, () => ({ owner: '', kind: 'search', from: 'air', source: '', bearing: 0, radar: '', emitter: '', priority: 0, since: 0 })),
     counters: pool(counters, () => ({ owner: '', kind: 'flare', at: 0, left: 0 })),
     arms: pool(fighters + targets, () => ({ id: '', type: '', stores: {}, selected: '', seeker: 'off', quality: 0, flares: 0, chaff: 0, damage: 0, hits: 0, alive: true })),
     get seq() { return seq; },
@@ -64,11 +66,11 @@ export function createState({ fighters = 8, targets = 16, missiles = 16, bombs =
       for (let k = Math.max(last, seq - ring.length); k < seq; k++) fn(ring[k % ring.length]);
       return seq;
     },
-    warn(owner, kind, source, from, bearing, radar = '') {
+    warn(owner, kind, source, from, bearing, radar = '', emitter = '') {
       let w = S.warnings.find((r) => r.owner === owner && r.kind === kind && r.source === source);
       if (!w) {
         w = S.warnings.take(); if (!w) return null;
-        w.owner = owner; w.kind = kind; w.source = source; w.from = from; w.radar = radar; w.priority = WARNINGS.indexOf(kind); w.since = S.t;
+        w.owner = owner; w.kind = kind; w.source = source; w.from = from; w.radar = radar; w.emitter = emitter; w.priority = WARNINGS.indexOf(kind); w.since = S.t;
       }
       w.bearing = bearing;
       return w;

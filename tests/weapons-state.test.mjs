@@ -31,6 +31,12 @@ const mine = missileFor(a, 'player'), his = missileFor(a, 'bot-1');
 check('the target of a missile is told neither its target nor its kind', mine.target === '' && mine.guide === '' && mine.type === '' && mine.by === '' && mine.phase === 'guided');
 check('its shooter is', his.target === 'player' && his.guide === 'heat' && his.phase === 'active');
 check('a heat seeker\'s lock is the shooter\'s secret', !lockSeenBy({ by: 'bot-1', target: 'player', sensor: 'heat', phase: 'lock' }, 'player') && lockSeenBy({ by: 'bot-1', target: 'player', sensor: 'heat', phase: 'lock' }, 'bot-1'));
+{
+  const T = createState();
+  T.warn('p', 'track', 'sam', 'ground', 90, '', 'sam-track');
+  T.calm('p', 'track', 'sam');
+  check('a warning says what sends, and a used record does not keep it', T.warnings.all[0].emitter === 'sam-track' && T.warn('p', 'search', 'b', 'air', 10).emitter === '');
+}
 check('a tracking radar is heard, a searching one is no lock', lockSeenBy({ by: 'b', target: 'p', sensor: 'radar', phase: 'track' }, 'p') && !lockSeenBy({ by: 'b', target: 'p', sensor: 'radar', phase: 'search' }, 'p'));
 S.clear();
 check('clear() empties the lists and keeps the readers\' place', S.missiles.count === 0 && S.t === 0 && S.since(S.seq, () => { fail++; }) === S.seq);
