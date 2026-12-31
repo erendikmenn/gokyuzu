@@ -50,6 +50,12 @@ const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array
   const ground = skeleton(), g = graftLod(ground, lodScene(false));
   check('ground start: one mesh, no legs of its own', g.legs.length === 0 && parts(ground).length === 1);
   check('a LOD with its own gear nodes is left to the rig', graftLod(skeleton(), lodScene(true), { airborne: true }).legs.length === 0);
+  // (an online player's aircraft: the bay doors hang on the skeleton's own, to be shut; a rod of the legs outside every leg is still a leg)
+  const bay = (name) => { const r = skeleton(); r.children[0].name = name; return r; };
+  const door = bay('gear_door_nose'), d = graftLod(door, lodScene(false), { airborne: true, doors: true });
+  check('doors: they hang on their own node, not with the legs', d.legs.length === 0 && door.children[0].children.some((m) => m.userData.lod && height(m) === -2), d.legs.length);
+  check('a player\'s own aircraft: they go with the legs', graftLod(bay('gear_door_nose'), lodScene(false), { airborne: true }).legs.length === 1);
+  check('the rods between the legs are legs', graftLod(bay('link_main_L'), lodScene(false), { airborne: true }).legs.length === 1);
   check('the legs follow the gear', /for \(const m of legs\) m\.visible = v\.gear > /.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
 }
 

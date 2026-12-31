@@ -50,6 +50,12 @@ import { antalyaClock } from './landmark-antalya-clock.js';
 import { hadrianGate } from './landmark-hadrian.js';
 import { hidirlik } from './landmark-hidirlik.js';
 import { kocatepe } from './landmark-kocatepe.js';
+import { flatiron, hudsonYards, rockefeller, unitedNations } from './landmark-new-york.js';
+import { fontainebleau, freedomTower } from './landmark-miami.js';
+import { capitolRecords, griffithObservatory, hollywoodSign, losAngelesCityHall } from './landmark-hollywood.js';
+import { gatewayArch, hancock, marinaCity, spaceNeedle, willis } from './landmark-chicago.js';
+import { cnTower, rogersCentre, torontoCityHall } from './landmark-toronto.js';
+import { usCapitol, washingtonMonument } from './landmark-washington.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -775,6 +781,12 @@ const build = {
   liberty, 'one-wtc': worldTrade,
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
+  rockefeller, 'united-nations': unitedNations, 'hudson-yards': hudsonYards, flatiron,
+  'freedom-tower': freedomTower, fontainebleau, 'los-angeles-city-hall': losAngelesCityHall, 'capitol-records': capitolRecords,
+  'griffith-observatory': griffithObservatory, 'hollywood-sign': hollywoodSign,
+  'willis-tower': willis, 'john-hancock': hancock, 'marina-city': marinaCity, 'gateway-arch': gatewayArch, 'space-needle': spaceNeedle,
+  'cn-tower': cnTower, 'rogers-centre': rogersCentre, 'toronto-city-hall': torontoCityHall,
+  'us-capitol': usCapitol, 'washington-monument': washingtonMonument,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham, westminster,
   'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower, 'sagrada-familia': sagradaFamilia, 'palacio-real': palacioReal,
@@ -815,8 +827,9 @@ export function landmarkGeometry(site, nightK=0, detail=true, light) {
 // of the stream. Keep each site's own geometry, DEM and LOD lifetime.
 // The draw buffer uses the first tower's local metres, never flight coordinates
 // (which can be millions of metres from the origin).
+const manhattan=['one-wtc','empire-state','chrysler','rockefeller','united-nations','hudson-yards','flatiron'];
 function manhattanTowers(sites,group,material) {
-  const towers=sites.filter(s=>['one-wtc','empire-state','chrysler'].includes(s.site.id));
+  const towers=sites.filter(s=>manhattan.includes(s.site.id));
   const active=[];
   let slot,host,draw,parts;
   // The first visible Midtown mesh and the shared draw occupy the same
@@ -847,7 +860,7 @@ function manhattanTowers(sites,group,material) {
       indices+=source.index.count;
       return part;
     });
-    const colors=new Uint8Array(3*vertices),index=new Uint16Array(indices);
+    const colors=new Uint8Array(3*vertices),index=new (vertices>65535?Uint32Array:Uint16Array)(indices);
     for(const {source,first,start} of parts) {
       colors.set(source.attributes.color.array,3*first);
       for(let i=0;i<source.index.count;i++)index[start+i]=source.index.array[i]+first;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { skylineUpdates, skylineParent } from '../tools/geo/world/skyline-updates.mjs';
 import { gzipSync } from 'node:zlib';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
+import { styleFor } from '../src/maps/world/city-styles.js';
 import { skylineRanks,skylinePage,skylineMesh,skylineStart,skylinePlan,readSkyline,pageSpan } from '../src/maps/world/skyline.js';
 
 function plan(x,y,w,h,height,key) {
@@ -77,3 +78,19 @@ for(const key of ['osm/0-16384','osm/16384-0','osm/00-0','osm/0-0/','osm/-1-0'])
   assert.throws(()=>skylineParent(key),/Bad footprint/);
 }
 console.log('PASS skyline preservation, partial replacement, height grouping, exact coverage handoff, date line, cancellation, gzip and corrupt ranges');
+{
+  // The towers of Miami keep their balconies from afar: the archive holds a
+  // shared cell, the far layer has to find the wall of the detailed building.
+  const x=4542,y=6978,lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
+  const towers=Array.from({length:48},(_,i)=>plan(30+i%8*120,40+(i>>3)*160,24,24,60+i,Math.imul(i+1,0x9e3779b1)>>>0));
+  const cell=packCell(x,y,skylineBlocks(towers,1024,1024,lat,lon));
+  const far=skylineMesh({x,y,count:cell.readUInt16LE(1),data:new DataView(cell.buffer,cell.byteOffset+5,cell.length-5)});
+  let own=0;
+  towers.forEach((p,i)=>{
+    const {wall}=styleFor(p,lat,lon),used=new Set();
+    for(let v=i?far.anchors[3*i-1]:0;v<far.anchors[3*i+2];v++)used.add(far.layer[2*v]);
+    assert.ok(used.has(wall.index),'tower '+i+' in '+wall.name);
+    if(wall.regional)own++;
+  });
+  assert.ok(own>12,own+' towers with balconies');
+}

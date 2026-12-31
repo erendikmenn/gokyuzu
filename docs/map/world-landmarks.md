@@ -36,11 +36,12 @@ Plan halkalarını OpenFreeMap 20261220 paketinde ölçtüm. Ana yükseklikler v
 
 | Geometri | Yakın üçgen | Uzak üçgen | Yakına geçiş |
 | --- | ---: | ---: | ---: |
-| Empire State Building | 1.834 | 820 | 3.600 m |
-| Chrysler Building | 1.921 | 861 | 3.100 m |
-| One WTC ve Özgürlük Heykeli dahil toplam | 11.999 | 9.925 | |
+| Empire State Building | 1.830 | 818 | 3.600 m |
+| Chrysler Building | 1.921 | 859 | 3.100 m |
 
-Kuleler ayrı zemin ve ayrıntı düzeylerini korur. Birden çok kule görünürse akış katmanı konumlarını ilk kulenin yerel eksenine taşıyarak tek indeksli tamponda çizer. One WTC’nin kaynak geometrisi korunur. Özgürlük Heykeli bağımsız kalır. Dört simge birlikteyken sahne ağacında en fazla iki çizilebilir nesne vardır.
+One WTC, Özgürlük Heykeli ve aşağıdaki dört yeni simgeyle bütün Manhattan yakında en fazla 28.789, uzakta 15.250 üçgendir.
+
+Kuleler ayrı zemin ve ayrıntı düzeylerini korur. Birden çok kule görünürse akış katmanı konumlarını ilk kulenin yerel eksenine taşıyarak tek indeksli tamponda çizer. One WTC’nin kaynak geometrisi korunur. Özgürlük Heykeli bağımsız kalır. Bütün Manhattan simgeleri birlikteyken sahne ağacında en fazla iki çizilebilir nesne vardır.
 
 `node tests/world-landmark-midtown.test.mjs` gündüz ve gece geometrisini, terası, kartalları, dört yönden görünen taç açıklıklarını, giriş kotlarını, harita etiketlerini ve ortak çizimin geçişlerini sınar. `node tests/world-landmark-osm.test.mjs` yerel arşivde başlangıç ve hareketli izdüşümleri, ayrıca 1,21 radyan dönmüş haritayı kontrol eder. Her iki ayrıntı düzeyinde de 53 parçanın her birinin içinden alınan en az bir örnekte yeni model o parçanın taban kotunu aşar. 240 m içindeki 231 ve 390 komşu parça korunur. Test, temel eteğinin iki kenarını da en çok birer metre aralıkla `v1/dem/106/49.gz` sayfasına karşı sınar. Bunlar CPU kontrolleridir. Uçuş görüntüsündeki uzak ışık okunurluğu ve GPU süresi ayrıca değerlendirilmelidir.
 
@@ -67,6 +68,68 @@ Yerleşim ölçüleri yerel z14 paketinden, mimari ölçüler proje için sağla
 [İşletmenin ölçülerinden](https://www.cryptoarena.com/arena-info/vital-stats) ana makas açıklığını 153,01 m, ofis ucundan arkaya toplam boyu 232,8672 m aldım. OSM halkası alt gövdeyi belirler. Ana makas X ekseninde, ofis ve servis saçakları Z = −146 ve +86,8672 m’dedir. Saha ile harita zeminini aynı kotta varsayarak ortadaki kaburga tepesini 45,72 m’ye koydum. Ofis ve servis kanatlarının ayrı planları pakette bulunmuyor. Uçların dağılımı, kat kotları, 33,2 m saçak, oluklu çatının eğrisi, bakım yolları, giriş destekleri ve aydınlatma yaklaşık.
 
 Her üç yapının çevresini yerel arşivde düz zeminle, hem kalkış hem hareketli harita izdüşümünde denetledim. Kuleler ve arena sırasıyla 12, 4 ve 1 bina parçasının yerini alır. Üçgen sınırı üçü birlikte yakında 12.000, uzakta 2.400’dür. Eğim değiştiğinde beton etekler çevreden yeni yükseklik örnekleri alır. Gerçek arazi üzerindeki tüm görüş açıları bu çevrimdışı testin kapsamı dışındadır.
+
+## Kuzey Amerika
+
+New York, Toronto, Washington, Chicago, St. Louis, Seattle, Miami ve Los Angeles'ta 20 yapı. Yükseklikleri, planları, Hollywood harflerinin yamaca oturması ve gece ışığı `tests/world-landmark-north-america.test.mjs` ile denetlenir. Yerleşim ve taban çizgileri oyunun kullandığı karolardaki OpenStreetMap parçalarından ölçüldü. Bu karolar eski arşivlerde olmadığı ya da başka tarihli olduğu için `world-landmark-osm.test.mjs` bu yapıları yalnız `LANDMARK_OSM=<arşiv>/` verildiğinde denetler, yoksa atlar. Kule cepheleri `landmark-tower-kit.js` içindeki ortak cam, kat bandı ve ayak çizimini kullanır.
+
+| Geometri | Yakın üçgen | Uzak üçgen |
+| --- | ---: | ---: |
+| Rockefeller Center | 6.372 | 2.224 |
+| Birleşmiş Milletler | 2.510 | 766 |
+| 30 Hudson Yards ve Vessel | 5.861 | 1.667 |
+| Flatiron | 2.051 | 672 |
+| CN Kulesi | 2.914 | 928 |
+| Rogers Centre | 4.698 | 834 |
+| Toronto Belediye Binası | 3.217 | 1.171 |
+| ABD Kongre Binası | 6.477 | 2.195 |
+| Washington Anıtı | 890 | 94 |
+| Willis Tower | 4.226 | 1.642 |
+| John Hancock Center | 2.546 | 992 |
+| Marina City | 11.024 | 2.232 |
+| Gateway Arch | 744 | 180 |
+| Space Needle | 3.382 | 1.056 |
+| Freedom Tower | 1.330 | 581 |
+| Fontainebleau | 3.011 | 825 |
+| Los Angeles Belediye Binası | 2.210 | 988 |
+| Capitol Records | 6.012 | 2.350 |
+| Griffith Gözlemevi | 4.644 | 1.270 |
+| Hollywood yazısı | 1.446 | 636 |
+
+### New York
+
+- **Rockefeller Center**: [30 Rockefeller Plaza](https://en.wikipedia.org/wiki/30_Rockefeller_Plaza) çatısı 260 m. Kademeler OSM parçalarının 125–260 m kotlarındadır, batıdaki 16 katlı kanat 70 m'dir. Çatıdaki radar küresi görsel yaklaşımdır.
+- **Birleşmiş Milletler**: [Sekreterlik](https://en.wikipedia.org/wiki/Headquarters_of_the_United_Nations) 155,3 m, 22 × 87 m. Genel Kurul'un içbükey çatısı ve bayrakların sırası görsel yaklaşımdır.
+- **30 Hudson Yards**: [387 m](https://en.wikipedia.org/wiki/30_Hudson_Yards), 335 m'de Edge terası. Taç güneydoğu köşesinden aşağı eğimlidir ve teras o köşenin altından dışarı çıkar; eğimin kotları fotoğraflardan okundu ([Pier 66](https://commons.wikimedia.org/wiki/File:Pier_66_and_Hudson_Yards_(01473)p.jpg)). Yanında bakır renkli Vessel durur. Arkadaki alışveriş merkezi şehrin kendi binasıdır, kulenin tabanı ona değmesin diye yarım metre içeridedir.
+- **Flatiron**: plan OSM'den, 22 kat. 1905'te eklenen çatı katıyla [93,6 m](https://www.skyscrapercenter.com/new-york-city/flatiron-building/9014).
+
+### Toronto
+
+[CN Kulesi](https://en.wikipedia.org/wiki/CN_Tower) 553,3 m, halkaları 342, 346 ve 446,5 m'de. [Rogers Centre](https://en.wikipedia.org/wiki/Rogers_Centre) kapalı çatıyla çizildi, kuzeyindeki otel 53 m. [Belediye Binası](https://en.wikipedia.org/wiki/Toronto_City_Hall) 99,5 ve 79,4 m'lik iki kabuktur.
+
+### Washington
+
+[Kongre Binası](https://en.wikipedia.org/wiki/United_States_Capitol) 88 m. Kubbe eksenine göre yerleşir, merdivenleri doğudadır. Doğudaki yer altı ziyaretçi merkezinin tavan pencereleri bina sayılmaz, gizlenir. Washington Anıtı 169,3 m; 1854'te duran inşaatın 46 m'deki renk değişimi, 50 bayrak ve doğu kapısındaki giriş yapısı vardır.
+
+### Chicago, St. Louis ve Seattle
+
+- **[Willis Tower](https://en.wikipedia.org/wiki/Willis_Tower)**: 442,1 m, antenle 527 m. Dokuz adet 22,86 m'lik tüp; ikisi 50., ikisi 66., üçü 90. katta biter.
+- **[John Hancock Center](https://en.wikipedia.org/wiki/875_North_Michigan_Avenue)**: 344 m, antenle 457 m. Taban 80,8 × 50,2 m, tepe 48,8 × 30,4 m. Çaprazlar uzaktan seçilsin diye gövdeden açık renktedir.
+- **[Marina City](https://en.wikipedia.org/wiki/Marina_City)**: 179 m'lik iki kule, alttaki 19 kat açık otopark.
+- **[Gateway Arch](https://en.wikipedia.org/wiki/Gateway_Arch)**: 192 × 192 m. Eğri ve kesit, yapının yayımlanmış ağırlıklı zincir eğrisi formülünden hesaplanır.
+- **[Space Needle](https://en.wikipedia.org/wiki/Space_Needle)**: 184,4 m, tabla 42 m. 30 m'deki kat OSM'deki gibi üç kanatlıdır.
+
+### Miami
+
+- **[Freedom Tower](https://en.wikipedia.org/wiki/Freedom_Tower_(Miami))**: 78 m, OSM'de 83 m. Kademeler 48, 58, 75 ve 78 m'deki OSM parçalarına göredir, ince uç 80,6 m'de biter.
+- **Fontainebleau**: [Ulusal Tarihi Yerler kaydı](https://npgallery.nps.gov/GetAsset/ba895a1a-3110-4396-b7cb-f4dec3dee3f7) 150 ft yükseklik, kaide üzerinde 11 kat, 29 açıklık, mavi-yeşil cam ve beyaz bant verir. Bahçedeki havuz ile kabinler görsel yaklaşımdır.
+
+### Los Angeles'ın eski simgeleri
+
+- **[Belediye Binası](https://en.wikipedia.org/wiki/Los_Angeles_City_Hall)**: 138 m. Kademeler OSM'nin 98,5, 110 ve 121,6 m'lik parçalarıdır.
+- **[Capitol Records](https://en.wikipedia.org/wiki/Capitol_Records_Building)**: 13 kat, 150 ft. Üstündeki 27 m'lik direk görsel yaklaşımdır. Tepedeki ışık yanıp sönmez.
+- **Griffith Gözlemevi**: [kurumun ölçüleri](https://griffithobservatory.lacity.gov/about/fun-facts/) genişlik 236 ft, ana kubbe çimden 77 ft, teleskop kubbeleri 55 ft. [Ana kubbe 84 ft çapındadır](https://westernartandarchitecture.com/departments/wanderings/wanderings-angels-in-the-architecture). Güneyde yamaç düştüğü için duvarlar 15 m aşağı iner. Planın merkezi kuzeydeki çimden 3,5 m aşağıda kaldığı için model 3,4 m yükseltilir.
+- **[Hollywood yazısı](https://en.wikipedia.org/wiki/Hollywood_Sign)**: 13,7 m'lik dokuz harf. Her harfin çizgisi [OSM'dekidir](https://www.openstreetmap.org/way/125433363) ve her harf yamaçta kendi zeminine oturur. Yazı gece aydınlatılmaz, yalnız şehrin ışığını alır.
 
 ## Paris
 

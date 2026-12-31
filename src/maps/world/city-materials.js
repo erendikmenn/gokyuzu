@@ -2,8 +2,8 @@ import { cityPrograms } from './city-programs.js';
 import { twilightSun, twilightSky } from './twilight.js';
 import { cityPreview } from './city-preview.js';
 import { applyCityDaylight } from './city-daylight.js';
-import { fillRegion,spareLayers } from './city-regional.js';
-import { leftRegion,regionAt } from './city-regions.js';
+import { fillRegion,spareFor } from './city-regional.js';
+import { leftRegion,regionAt,regions } from './city-regions.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { isNetworkError,retryDelay,retryIn } from '../../core/assets.js';
 import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_material.js';
@@ -25,7 +25,7 @@ export function cityMaterials(ctx,night,stats,holder) {
   // The full atlas may finish decoding after the loading screen is gone.
   // Pace those uploads, including on first departure from a native region.
   const state={nightWin:night,litSpread:true,winGain:1.38,streetBounce:night,
-    gentleUpload:()=>!!ctx.playable,spare:spareLayers};
+    gentleUpload:()=>!!ctx.playable,get spare(){return spareFor(regions.find(r=>r.id===region));}};
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
