@@ -6,9 +6,10 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
-import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,standIns,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
+import {spareLayers,spareFor,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
+import {pixels,side} from '../src/maps/world/city-preview-data.js';
 
 assert.equal(regionalLayer,cells.length,'regional cells follow the shared atlas');
 assert.equal(spareLayers.length,8);
@@ -20,18 +21,30 @@ function webp(path) {
   assert.equal(b.toString('latin1',0,4)+b.toString('latin1',8,16),'RIFFWEBPVP8 ',path);
   return [b.readUInt16LE(26)&0x3fff,b.readUInt16LE(28)&0x3fff];
 }
+// The mean colour of a shared cell in the preview.
+const rgb=Buffer.from(pixels,'base64');
+const preview=name=>[0,1,2].map(c=>{
+  let n=0;
+  for(let i=0;i<side*side;i++)n+=rgb[9*(named[name].index*side*side+i)+c];
+  return n/(side*side);
+});
 for(const r of regions) {
   assert.equal(r.cells.length,8,r.id);
   for(const [i,c] of r.cells.entries()) {
     assert.equal(c.index,cells.length+i);
     assert.ok(named[c.side],c.name+' has a windowless side');
     // The stand-in shows for a moment with the same coordinates.
-    const f=named[fallbacks[i]];
-    assert.ok(Math.abs(c.width/f.width-1)<.3&&Math.abs(c.height/f.height-1)<.35,c.name+' repeats like '+f.name);
+    const f=named[standIns(r)[i]];
+    // Gravel has no joints, so its size does not show.
+    assert.ok(f.name==='roof_gravel'||Math.abs(c.width/f.width-1)<.3&&Math.abs(c.height/f.height-1)<.35,c.name+' repeats like '+f.name);
     assert.equal(c.floors,f.floors,c.name);
     // Pure white on layer 43 is the flag of a native map.
     for(const t of c.tints)assert.ok(t.length===3&&t.every(v=>Number.isInteger(v)&&v>=0&&v<=250),c.name);
   }
+  assert.equal(!!r.clay,/_(tiles|pantiles|coppi|teja|terrat|clay)$/.test(r.cells[7].name),r.id+' says whether its roof is of red tiles');
+  // Slate over red tiles is a bright red roof. Only red tiles may start red.
+  const red=t=>{const [a,,b]=preview(standIns(r)[7]);return a*t[0]>2*b*t[2];};
+  assert.ok(r.cells[7].tints.every(t=>red(t)===!!r.clay),r.id+' starts with a roof of its own colour');
   for(const use of ['old','modern','houses','commerce','civic'])
     assert.ok(r[use].length&&r[use].every(c=>c&&c.index<cells.length+6),r.id+' '+use);
   assert.ok(r.age>=0&&r.age<=1&&r.rear?.index>=cells.length&&r.pitched.every(v=>v>0),r.id+' complete');
@@ -309,7 +322,7 @@ for(let i=1;i<300;i++) {
   const s=styleFor({area:240,height:15,base:0,zone:'residential',tags:{},key:rnd(i)},41.9,12.48,false);
   assert.ok(shared(s),'no regional layer in an archive');
 }
-assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_tile']);
+assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_gravel']);
 
 // The far layer carries indices of the shared atlas only.
 const far=(wall,roof,height,lat,lon,seed=77,area=240,at={})=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area,...at},named);
@@ -563,6 +576,15 @@ try {
     m.visit(48.584,7.745);m.visit(48.573,7.815);await m.load();await settle();
     m.visit(48.573,7.815);await settle();assert.equal(stats.cityRegion,'germany','a set that never came is not kept');
     now+=1e6;m.visit(48.58,7.785);await settle();assert.equal(stats.cityRegion,'germany','one that is there is');
+    m.dispose();
+  }
+  // What a new atlas shows in the place of the roof until the set arrives.
+  for(const [lat,lon,name] of [[48.86,2.35,'roof_gravel'],[51.51,-.12,'roof_gravel'],[41.9,12.48,'roof_tile'],[40.42,-3.7,'roof_tile'],[36.417,25.432,'roof_gravel'],[40,-35,'roof_gravel']]) {
+    const {m}=await make(true);
+    m.visit(lat,lon);
+    const t=m.select(true).userData.uniforms,shown=Object.values(t).map(u=>u.value).find(v=>v?.isDataArrayTexture&&v.colorSpace==='srgb');
+    const n=side*side*4,at=i=>[...shown.image.data.subarray(i*n,(i+1)*n)];
+    assert.deepEqual(at(cells.length+7),at(named[name].index),'roof at '+lat);
     m.dispose();
   }
   asked.length=copies.length=0;fail=503;

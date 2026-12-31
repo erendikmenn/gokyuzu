@@ -8,7 +8,10 @@ export const regionalLayer=42;   // the first spare layer: cells.length in city-
 // What a slot shows until the country's own picture is there. The repeat
 // lengths of the replacement should be close to these.
 export const fallbacks=['apartment_stucco','rear_stucco','apartment_brick','modern_midrise',
-  'apartment_brick','civic_stone','gf_storefront','roof_tile'];
+  'apartment_brick','civic_stone','gf_storefront','roof_gravel'];
+/** The same for one region. Red tiles stand in for red tiles only: a tint of
+ * slate or zinc over them gives a bright red roof. */
+export const standIns=r=>r?.clay?[...fallbacks.slice(0,7),'roof_tile']:fallbacks;
 
 // aTint multiplies the linear albedo. Never 255 in all three channels:
 // the shared shader takes pure white on layer 43 for a flag.
@@ -91,6 +94,8 @@ const churches=(kind,list)=>list.map(at=>[...at,kind]);
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
  * tiled    share of tiled roofs: [old, modern, houses]
+ * clay     true: the roof is of red tiles. Until its picture is there the
+ *          roof is red too, otherwise grey
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
   id:'italy',
@@ -142,6 +147,7 @@ export const regions=[{
     [41.8824,12.4992,10,'ruin'],[41.8883,12.5172,10,'ruin'],[41.8895,12.5181,10,'ruin'],[41.8902,12.5163,10,'ruin'],    // by Porta Metronia, around Santa Croce
     [41.8951,12.5127,10,'ruin'],[41.897,12.5107,10,'ruin']],              // and up to Porta Tiburtina
   age:.22,
+  clay:true,
   tiled:[.86,.24,.93],
   pitched:[650,21],
 },{
@@ -221,6 +227,7 @@ export const regions=[{
       [53.8659,10.6829,20],[53.8663,10.6797,30],[53.8709,10.6886,20],[53.8639,10.6894,20],[53.8677,10.6848,60],[52.5345,13.4039,20],[52.5262,13.4281,16],[52.4948,13.4056,20],[48.1352,11.5816,16],[52.3718,9.7352,42],[52.373,9.7268,20],[52.3734,9.7324,20],[52.3855,9.7276,20],[52.3694,9.739,20],[52.3694,9.7473,20],[52.3812,9.7259,20] // Lübeck, Hanover
     ])],
   age:.24,
+  clay:true,
   tiled:[.7,.2,.94],
   deck:'roof_gravel',
   pitched:[620,19],
@@ -262,6 +269,7 @@ export const regions=[{
     ])],
   palaces:[[52.38385,4.9021,6,65]],   // A'DAM Toren: the map hides its shaft and draws the crown only
   age:.26,
+  clay:true,
   tiled:[.74,.2,.95],
   deck:'roof_gravel',
   pitched:[420,18],
@@ -307,6 +315,7 @@ export const regions=[{
       [50.4645,4.86,20],[50.4731,4.8586,20],[50.4638,4.8671,20],[50.4541,3.95,20],[50.6066,3.389,28],[50.6056,3.3992,20],[50.6063,3.389,40],[50.608,3.3948,26],[50.6064,3.3886,20] // Namur, Mons, Tournai
     ])],
   age:.34,   // above .35 the whole country would be an old town, see core()
+  clay:true,
   tiled:[.8,.2,.95],
   deck:'roof_gravel',
   pitched:[480,18],
@@ -354,6 +363,7 @@ export const regions=[{
       [49.836,18.2888,30],[49.8417,18.2916,20] // Ostrava
     ])],
   age:.24,
+  clay:true,
   tiled:[.9,.16,.96],
   deck:'roof_gravel',
   pitched:[760,21],
@@ -488,6 +498,7 @@ export const regions=[{
   age:.34,
   tiled:[.8,.5,.72],
   deck:'roof_gravel',
+  clay:true,
   pitched:[1,1],
 },{
   id:'spain',
@@ -556,6 +567,7 @@ export const regions=[{
   age:.26,
   tiled:[.84,.42,.92],
   deck:'roof_gravel',
+  clay:true,
   pitched:[700,22],
 },{
   // The Cyclades. Before Greece, whose outline surrounds them. Few houses
@@ -636,6 +648,7 @@ export const regions=[{
   age:.24,
   tiled:[.1,.14,.86],
   deck:'roof_gravel',
+  clay:true,
   pitched:[420,13],
 }];
 
