@@ -8,7 +8,8 @@
 //   noseZ              z of the nose tip. A store's zero is the middle of its length; mk82 and gbu12 have it between their lugs
 //   hookY              from the axis to the top of the hangers (missiles: what slides in the rail) or lugs (bombs)
 //   hookZ              middle between the lugs of a bomb; of a missile, its middle hanger
-//   pads               height over the axis where a pylon's front and aft sway braces press on it, 10 cm to each side (measured on the model)
+//   pads               height over the axis where a pylon's front and aft sway braces press on it, 10 cm to each side (measured on the model);
+//                      [left, right] where the sides differ; flat: where the back is level, front and aft, and the pads too
 //   dragArea           m², CD × area at low speed. No open source gives these: all are estimates from frontal area and fins
 //   aircraft           ids of src/aircraft/registry.js whose real aircraft carried it; planned: announced, not yet carried
 export const STORES = [
@@ -24,10 +25,10 @@ export const STORES = [
   { id: 'lgk82', name: 'LGK-82', length: 3.338, diameter: 0.273, width: 0.322, height: 0.332, massKg: 280, dragArea: 0.025, noseZ: -1.669, hookY: 0.171, hookZ: 0.309, pads: [0.089, 0.086], aircraft: ['f16', 'f4'], planned: [], source: 'lgk82' },
   { id: 'hgk82', name: 'HGK-82', length: 2.587, diameter: 0.273, width: 0.312, height: 0.327, massKg: 262, dragArea: 0.018, noseZ: -1.2935, hookY: 0.171, hookZ: -0.2605, pads: [0.089, 0.086], aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'hgk82' },
   { id: 'hgk84', name: 'HGK-84', length: 3.816, diameter: 0.458, width: 0.505, height: 0.511, massKg: 969, dragArea: 0.036, noseZ: -1.908, hookY: 0.276, hookZ: -0.237, pads: [0.208, 0.212], aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'hgk84' },
-  { id: 'kgk82', name: 'KGK-82', length: 2.58, diameter: 0.273, width: 0.496, height: 0.533, massKg: 345, dragArea: 0.035, noseZ: -1.29, hookY: 0.285, hookZ: -0.092, pads: [0.209, 0.213], aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'kgk82' },
+  { id: 'kgk82', name: 'KGK-82', length: 2.58, diameter: 0.273, width: 0.496, height: 0.533, massKg: 345, dragArea: 0.035, noseZ: -1.29, hookY: 0.285, hookZ: -0.092, pads: [0.209, [0.213, 0.237]], flat: [false, true], aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'kgk82' },
   { id: 'teber82', name: 'TEBER-82', length: 2.7, diameter: 0.273, width: 0.448, height: 0.448, massKg: 260, dragArea: 0.019, noseZ: -1.35, hookY: 0.171, hookZ: -0.302, pads: [0.084, 0.089], aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'teber82' },
   { id: 'som', name: 'SOM', length: 4.0, diameter: 0.4, width: 0.632, height: 0.62, massKg: 620, dragArea: 0.035, noseZ: -2.0, hookY: 0.318, hookZ: 0.001, pads: [0.261, 0.263], aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'som' },
-  { id: 'somj', name: 'SOM-J', length: 3.9, diameter: 0.4, width: 0.588, height: 0.517, massKg: 540, dragArea: 0.032, noseZ: -1.95, hookY: 0.245, hookZ: 0.051, pads: [0.191, 0.213], aircraft: ['f16'], planned: ['kaan'], source: 'somj' },
+  { id: 'somj', name: 'SOM-J', length: 3.9, diameter: 0.4, width: 0.588, height: 0.517, massKg: 540, dragArea: 0.032, noseZ: -1.95, hookY: 0.245, hookZ: 0.051, pads: [0.191, 0.193], flat: [true, true], aircraft: ['f16'], planned: ['kaan'], source: 'somj' },
 ];
 
 /** What carries them: weight and drag are estimates throughout (ref.json: 'carriers'); empty tanks, their fuel in `fuelKg`. */

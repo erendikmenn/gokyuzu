@@ -115,7 +115,7 @@ test('a store touches what holds it, and leaves its neighbours alone', async () 
     const right = stationsOf(id).filter((s) => s.side >= 0 && !s.bay), hung = new Map(right.map((s) => [s, s.takes.map((t) => solids(models, id, { [s.id]: t }))]));
     for (const [s, list] of hung) for (const [i, all] of list.entries()) {
       for (let k = 1; k < all.length; k++) assert.ok(Math.min(...all.slice(0, k).map((p) => between([p], [all[k]]))) < 0.003, `${id} station ${s.id}, ${s.takes[i]}: ${all[k].model} touches nothing`);
-      for (const pad of all.filter((p) => p.model === 'brace')) assert.ok(['pylon', s.takes[i]].every((m) => between([pad], all.filter((p) => p.model === m)) < 0.003), `${id} station ${s.id}, ${s.takes[i]}: a sway brace does not reach`);
+      for (const pad of all.filter((p) => p.model.startsWith('brace'))) assert.ok(['pylon', s.takes[i]].every((m) => between([pad], all.filter((p) => p.model === m)) < 0.003), `${id} station ${s.id}, ${s.takes[i]}: a sway brace does not reach`);
     }
     for (const [a, A] of hung) for (const [b, B] of hung) {
       if (Number(b.id) <= Number(a.id) || (a.flank && b.flank)) continue;   // (the two rails of a pylon: their standoffs meet inside it)

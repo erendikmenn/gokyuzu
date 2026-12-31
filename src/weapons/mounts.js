@@ -148,7 +148,10 @@ function level(s, storeId) {
     else if (!arms) {
       hooked(foot, s.z);
       // (screws as long as the store is thin; under a rack or a tank there are none: the rack is narrower than they are apart, the tank reaches up to the foot)
-      if (s.foot === undefined && store.pads) BRACES.forEach((z, i) => put('brace', foot - store.hookY + SINK + store.pads[i] - 0.002, s.z + z));
+      if (s.foot === undefined && store.pads) BRACES.forEach((z, i) => [-1, 1].forEach((k) => {
+        const up = [store.pads[i]].flat();
+        put(store.flat?.[i] ? 'brace_flat' : k < 0 ? 'brace_l' : 'brace_r', foot - store.hookY + SINK + (k > 0 ? up.at(-1) : up[0]) - 0.002, s.z + z, { x: s.x + k * 0.1 });
+      }));
     } else {
       put(s.rack ?? 'ter', foot, s.z, { carrier: true });
       const r = TER.arm + store.hookY - SINK;

@@ -639,6 +639,12 @@ def _hull(o, A, k, q, rows, rake, name):
     o.grid([(at(0.001), f(0.93), C['glass']), (at(0.004), f(0.90), C['glass'])])
 
 
+def nozzle(o, s0, s1, w, z0, z1):
+    """The tail pipe from afar: grey sides, a dark end."""
+    p = [(-w, z0), (w, z0), (w, z1), (-w, z1)]
+    o._add([(x, s, z) for s in (s0, s1) for x, z in p], [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)] + [(4, 5, 6, 7)], [C['som']] * 4 + [C['black']])
+
+
 def som(q, A, k):
     o, g = Shape(), C['som']
     rows = [(0.0, 0.150, 0.125, -0.125, 0.060, 0.030), (0.10, 0.172, 0.146, -0.160, 0.098, 0.040), (0.36, 0.200, 0.168, -0.190, 0.155, 0.050), (0.80, 0.210, 0.178, -0.200, 0.186, 0.050),
@@ -647,7 +653,7 @@ def som(q, A, k):
     if q:
         o.revolve([(3.94, 0.070, g), (4.0, 0.064, C['steel']), (4.0, 0.052, C['soot']), (3.92, 0.044, C['black']), (3.92, 0, C['black'])], 16, z=0.040)
     else:
-        o.box(3.955, 4.0, -0.06, 0.06, -0.02, 0.10, C['black'])
+        nozzle(o, 3.955, 4.0, 0.06, -0.02, 0.10)
     # the back with the folded wings under its edges
     n = 4 if q else 2
     def hump(s, w, top, base=0.17):
@@ -682,9 +688,9 @@ def somj(q, A, k):
     if q:
         o.revolve([(3.84, 0.074, g), (3.90, 0.068, C['steel']), (3.90, 0.054, C['soot']), (3.82, 0.046, C['black']), (3.82, 0, C['black'])], 16, z=0.026)
     else:
-        o.box(3.86, 3.90, -0.06, 0.06, -0.03, 0.08, C['black'])
+        nozzle(o, 3.86, 3.90, 0.06, -0.03, 0.08)
     for x in (-1, 1):                                                                                                     # the wings lie folded over the shoulders, their tips at the tail's fins
-        o.blade(90 * x, [(1.98, 0.09), (2.10, 0.205), (2.40, 0.232), (3.28, 0.226), (3.46, 0.182), (3.40, 0.10)], 0.018, g, 0.014, 0.011, FIN['folded'], z=0.204, coarse=not q)
+        o.blade(90 * x, [(2.00, 0.125), (2.10, 0.205), (2.40, 0.232), (3.28, 0.226), (3.46, 0.182), (3.40, 0.125)], 0.018, g, 0.014, 0.011, FIN['folded'], z=0.204, coarse=not q)
         if q:                                                                                                             # the blister under the wing's root
             o.revolve([(1.96, 0, g), (1.99, 0.018, g), (2.06, 0.032, g), (2.18, 0.038, g), (2.36, 0.031, g), (2.54, 0.015, g), (2.66, 0, g)], 12, x=x * 0.196, z=0.162)
         # an air intake on each flank: its mouth slants back outwards and down, and stands off the skin
@@ -859,18 +865,18 @@ def ter_f4(q, A, k):
     return ter(q, A, k, True)
 
 
-def brace(q, A, k):
-    """A pair of sway-brace screws with their pads; z = 0: where the pads lie on the store, 10 cm out from its middle (mounts.js says how deep)."""
-    o = Shape()
-    for x in (-1, 1):
+def brace(lean):
+    """A sway-brace screw with its pad, leaning with a round body on the right (1) or left (-1), or level for a flat back (0);
+    z = 0: where the pad's middle lies on the store (mounts.js puts it there)."""
+    def make(q, A, k):
+        o = Shape()
         if not q:
-            o.box(-0.010, 0.010, x * 0.100 - 0.010, x * 0.100 + 0.010, 0.0, 0.10, C['bare'])
-            continue
-        o.tube([(x * 0.100, 0, 0.008), (x * 0.100, 0, 0.105)], 0.008, C['bare'], 6)
-        o.box(-0.012, 0.012, x * 0.100 - 0.012, x * 0.100 + 0.012, 0.030, 0.040, C['steel'])                                  # lock nut
-        lie = [(x * (0.100 + a), z - a * 0.65) for a, z in ((-0.017, 0.0), (0.017, 0.0), (0.017, 0.010), (-0.017, 0.010))]     # the pad leans with the round body
-        o.grid([(s, lie, C['black']) for s in (-0.021, 0.021)])
-    return o
+            return o.box(-0.010, 0.010, -0.010, 0.010, 0.0, 0.10, C['bare'])
+        o.tube([(0, 0, 0.008), (0, 0, 0.105)], 0.008, C['bare'], 6)
+        o.box(-0.012, 0.012, -0.012, 0.012, 0.030, 0.040, C['steel'])                                                       # lock nut
+        lie = [(a, z - a * 0.65 * lean) for a, z in ((-0.017, 0.0), (0.017, 0.0), (0.017, 0.010), (-0.017, 0.010))]
+        return o.grid([(s, lie, C['black']) for s in (-0.021, 0.021)])
+    return make
 
 
 def paint_tank370(k):
@@ -913,5 +919,5 @@ STORES = {
     'mk82': (mk82, paint_mk82, 2.21, 0.925), 'mk84': (mk84, paint_mk84, 3.28, 1.64), 'gbu12': (gbu12, paint_gbu12, 3.33, 1.978), 'lgk82': (lgk82, paint_lgk82, 3.338, 1.669),
     'hgk82': (hgk82, paint_hgk82, 2.587, 1.2935), 'hgk84': (hgk84, paint_hgk84, 3.816, 1.908), 'kgk82': (kgk82, paint_kgk82, 2.58, 1.29), 'teber82': (teber82, paint_teber82, 2.70, 1.35),
     'som': (som, paint_som, 4.0, 2.0), 'somj': (somj, paint_somj, 3.9, 1.95),
-    'launcher': (launcher, paint_launcher, 2.692, 1.346), 'adapter': (adapter, paint_adapter, 0.87, 0.44), 'pylon': (pylon, paint_pylon, 2.17, 1.12), 'ter': (ter, paint_ter, 1.60, 0.80), 'ter_f4': (ter_f4, 'ter', 1.60, 0.80), 'brace': (brace, 'ter', 1.60, 0.0), 'tank370': (tank370, paint_tank370, 5.30, 2.50),
+    'launcher': (launcher, paint_launcher, 2.692, 1.346), 'adapter': (adapter, paint_adapter, 0.87, 0.44), 'pylon': (pylon, paint_pylon, 2.17, 1.12), 'ter': (ter, paint_ter, 1.60, 0.80), 'ter_f4': (ter_f4, 'ter', 1.60, 0.80), 'brace_l': (brace(-1), 'ter', 1.60, 0.0), 'brace_r': (brace(1), 'ter', 1.60, 0.0), 'brace_flat': (brace(0), 'ter', 1.60, 0.0), 'tank370': (tank370, paint_tank370, 5.30, 2.50),
 }
