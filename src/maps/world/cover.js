@@ -185,7 +185,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   const offset=new T.Vector3(), features=new Map();
   let arriving=true,eastward,southward,pace=1/60;
   const stream=streamTiles(async(t,signal)=>request(t,signal),(t,image)=>{
-    const from=image.sent||0,rows=!arriving?Math.min(strip*Math.max(1,Math.min(3,Math.round(pace*60))),size-from):size-from;
+    const from=image.sent||0,rows=!arriving?Math.min(strip*Math.max(1,Math.ceil(pace*60-.2)),size-from):size-from;
     const src=new T.DataTexture(image.pixels.subarray(from*size*4,(from+rows)*size*4),size,rows,T.RGBAFormat);
     src.flipY=false;
     // Hide the slot before its first new row, and publish it with the last.

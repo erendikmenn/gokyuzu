@@ -90,11 +90,28 @@ for(const compact of [false,true]) {
   assert.equal(slow,f.whole);
   for(let i=0;i<300;i++)await f.frame();
   slow=0;
-  for(let i=0;i<120;i++){f.p.lon+=cell/20;slow=Math.max(slow,await f.frame(i%10===9?.3:1/60));}
+  for(let i=0;i<900;i++){f.p.lon+=cell/20;slow=Math.max(slow,await f.frame(i%37===36?.3:1/60));}
   assert.ok(slow<=limit,'hitch');
   f.p.lon=179.999;await f.settle();
   f.p.lon=-179.999;
   assert.ok((await f.settle()).max<=limit,'the date line is no jump');
+  f.layer.dispose();
+}
+for(const fps of [20,25,30,40,60]) {
+  // Accelerated flight, 4 km/s at an angle: at any supported frame rate the
+  // cell under the aircraft and its neighbours are there.
+  const f=await flight({playable:true}),step=4000/fps/40075017*360*.707;
+  await f.settle();
+  for(let i=0;i<4*fps;i++)await f.frame(1/fps);
+  let whole=0;const count=8*fps;
+  for(let i=0;i<count;i++) {
+    f.p.lon+=step;f.p.lat+=step;await f.frame(1/fps);
+    const x=Math.floor((f.p.lon+180)/cell),y=Math.floor((1-Math.asinh(Math.tan(f.p.lat*Math.PI/180))/Math.PI)*8192);
+    const near=f.shared.uCoverSlots.value.slice(0,25).filter(c=>c.x>=0&&Math.abs(c.x-x)<2&&Math.abs(c.y-y)<2);
+    if(near.length===9)whole++;
+    assert.ok(f.stats.cover);
+  }
+  assert.ok(whole>count*.98,`${fps} fps: ${whole} of ${count}`);
   f.layer.dispose();
 }
 {
