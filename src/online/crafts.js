@@ -19,6 +19,7 @@ import { FLAG, MAX_PLAYERS } from './protocol.js';
 
 const OTHERS = MAX_PLAYERS - 1;
 const LEGS = /^(gear|wheel|leg|brace|link)_/, DOORS = /^gear_(door_|slots)/;
+const LEG_PAINT = /^(gear_(strut|piston)|tire|wheel_hub|f22_(gear|tire|hub|chrome))$/;      // (rods and struts that reach past the boxes of the legs)
 const STANDING = { gear: 1, gearCompression: [0.35, 0.35, 0.35], wheelSpeed: 0, airspeed: 0, canopy: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {}, rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 } };
 const FLAMES = { f16: 1, f4: 1, f22: 0.95, f35: 1, kaan: 1.1, nf5: 0.62 };        // size against FLAME (fighters only)
 const COLOR = { red: [1, 0.08, 0.04], green: [0.06, 1, 0.3], white: [1, 0.97, 0.9] };
@@ -57,7 +58,7 @@ async function readKit(loader, id, night) {
   const heaps = new Map();
   const read = (shut) => root.traverse((o) => {
     if (!o.isMesh || !o.userData.lod) return;
-    let kind = MISSILES.includes(o.material.name) ? 'arms' : legs.includes(o) ? 'legs' : 'body', frame = root, rotor = -1;
+    let kind = MISSILES.includes(o.material.name) ? 'arms' : legs.includes(o) || LEG_PAINT.test(o.material.name) ? 'legs' : 'body', frame = root, rotor = -1;
     for (let a = o; a; a = a.parent) {
       if (kind === 'body') kind = DOORS.test(a.name) ? 'doors' : LEGS.test(a.name) ? 'legs' : kind;
       const r = rotors.findIndex((x) => x.node === a);

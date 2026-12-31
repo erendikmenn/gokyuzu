@@ -3,8 +3,7 @@
 //
 //   online = createOnline({ client, state, … })
 //   online.begin()            the flight shows: from now on the others see it
-//   online.fly(dt, gone, at)  after the aircraft was moved by dt of the `gone` seconds since the last time; at = the frame's own
-//                             time, s (requestAnimationFrame's clock)
+//   online.fly(dt, at)        after the aircraft was moved by dt; at = the frame's own time, s (requestAnimationFrame's clock)
 //   online.show(at, dt)       after the camera was moved
 //   online.start(spawn)       the spawn, moved aside for this player's place in the room
 //   online.restarted()        the aircraft was put somewhere else
@@ -17,7 +16,7 @@ import { beforeGoing } from '../core/leave.js';
 import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
 import { createCrafts } from './crafts.js';
-import { createTrack } from './track.js';
+import { createSendClock, createTrack } from './track.js';
 import { inviteUrl, reachable } from './where.js';
 import { FLAG, MAX_PLAYERS, SEND_HZ, isTarget } from './protocol.js';
 import { MODE_TEXT, copyText, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
@@ -144,6 +143,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     if (open) toggle();      // (it lies over the stick on a phone)
     hud.showMessage($t`${o.player.name} ile yan yanasın`, 2000);
   }
+  const clock = createSendClock(), nextEpoch = () => { mine.epoch = (mine.epoch + 1) & 255; sentAt = -1; };
   const airborne = (o) => o.track.newest && !(o.track.newest.flags & (FLAG.ground | FLAG.crashed));
 
   /** On the small and the big map: everybody who can be found, never a ghost. */
@@ -253,12 +253,10 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       const ahead = air ? -40 * k : 60 * k, side = air ? (k % 2 ? 1 : -1) * 70 * Math.ceil(k / 2) : 0;       // (on a runway: in a row down the line)
       return { ...s, x: s.x + sin * ahead + cos * side, z: s.z - cos * ahead + sin * side };
     },
-    restarted() { mine.epoch = (mine.epoch + 1) & 255; sentAt = -1; jumpedAt = panelAt; },
-    fly(dt, gone, at) {
-      // the record's clock is the flight's: a frame that took longer than the flight may move in one would be seen flying backwards
-      const still = state.paused || state.halted || state.view.crashed;
-      mine.t += still ? gone : dt;
-      if (!still && gone - dt > 0.15) online.restarted();
+    restarted() { nextEpoch(); jumpedAt = panelAt; },
+    fly(dt, at) {
+      if (clock.step(dt, at, state.paused || state.halted || state.view.crashed)) nextEpoch();
+      mine.t = clock.t;
       if (!flying || state.simHost.resetting || at - sentAt < 1 / SEND_HZ - 0.004) return;
       sentAt = at;
       send(state.paused || state.halted);

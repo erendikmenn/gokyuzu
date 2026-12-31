@@ -80,4 +80,25 @@ t2.push(rec(2, 3.03, 9000, FLAG.away), 1.13); t2.sample(60, pose); assert.equal(
 const t3 = createTrack();
 for (let i = 0; i < 30 * 70; i++) { const t = i / 30, late = t > 5 ? 0.03 : 0; t3.push({ ...rec(1, t, 200 * t), vel: { x: 200, y: 0, z: 0 } }, t + late); if (t < 5) t3.sample(t + 0.01, pose); }
 t3.sample(70, pose); assert.ok(70 - pose.pos.x / 200 > 0.05 && 70 - pose.pos.x / 200 < 0.12, `${70 - pose.pos.x / 200} s behind`);
+
+// ---- the sender's page was hidden for eight seconds, or its frames hitch: seen where it is, never far ahead or flying back
+const { createSendClock } = await import('../src/online/track.js');
+function sender(frames) {
+  const clock = createSendClock(), track = createTrack(); let x = 0, epoch = 0, sent = -1, worst = 0, back = 0, was = null; const packets = [];
+  let now = 0;
+  for (const passed of frames) {
+    const dt = Math.min(passed, 0.1);
+    if (passed > 1) track.push({ ...rec(epoch, clock.t + 0.001, x, FLAG.away) }, now + 0.02);      // (the page's last word)
+    for (let k = 1; k < passed * 60; k++) { track.sample(now + k / 60, pose); if (was !== null) back = Math.min(back, pose.pos.x - was); was = pose.pos.x; worst = Math.max(worst, pose.pos.x - x); }
+    now += passed; x += 250 * dt;
+    if (clock.step(dt, now, false)) { epoch++; sent = -1; }
+    if (now - sent > 0.029) { sent = now; track.push({ ...rec(epoch, clock.t, x), vel: { x: 250, y: 0, z: 0 } }, now + 0.001); }
+    track.sample(now + 0.002, pose); if (was !== null) back = Math.min(back, pose.pos.x - was); was = pose.pos.x; worst = Math.max(worst, pose.pos.x - x);
+  }
+  return { worst, back };
+}
+const even = Array(600).fill(1 / 60), away = sender([...even, 8, ...even]), hitches = sender([...even, ...Array.from({ length: 12 }, () => [0.2, ...Array(40).fill(1 / 60)]).flat(), ...even]);
+assert.ok(away.worst < 5 && away.back > -5, `hidden for 8 s: ${away.worst.toFixed(1)} m ahead, ${away.back.toFixed(1)} m back`);
+assert.ok(hitches.worst < 50 && hitches.back > -5, `twelve hitches: ${hitches.worst.toFixed(1)} m ahead, ${hitches.back.toFixed(1)} m back`);
+console.log('sender:', JSON.stringify({ away, hitches }));
 console.log('online-track ok');

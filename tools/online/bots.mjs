@@ -15,7 +15,7 @@ import { AIRCRAFT, FLAG, MODES, SEND_HZ } from '../../src/online/protocol.js';
 const UP = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), side = new THREE.Vector3();
 /** Turns to one side and the other along a wide circle, with a slow rise and fall; k tells the bots apart. */
 export function path(k, { x = 0, y = 1500, z = 0, radius = 1500, speed = 200 } = {}) {
-  const R = radius + 90 * k, w = speed / R, a0 = k * 0.12, WEAVE = 120, W = 0.8;      // (120 m to each side at 0.8 rad/s: about 8 g at the ends)
+  const R = radius + 90 * k, w = speed / R, a0 = k * 0.12, WEAVE = 120, W = 0.8;      // (120 m to each side at 0.8 rad/s: about 11 g at the ends)
   const r = (t) => R + WEAVE * Math.sin(W * t);
   return (t, out = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }) => {
     const a = a0 + w * t;

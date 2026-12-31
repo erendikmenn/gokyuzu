@@ -8,6 +8,8 @@
 // what nearly all of them (98 %) are late by, 60 ms to 300 ms. It is changed by running the clock a little faster or slower,
 // never by a jump. Between two records the path is a cubic through both places with both speeds; past the last one the
 // aircraft goes on turning as it did, and when the next record says otherwise the difference fades out over a few frames.
+//   const clock = createSendClock()                       the other end of it: what a player's own records are stamped with
+//   clock.step(dt, at, still)   the flight moved by `dt` in the frame at `at` s, or stood still → true: it lost time, start a new epoch
 import * as THREE from 'three';
 import { FLAG, SEND_HZ } from './protocol.js';
 
@@ -20,6 +22,28 @@ const EXTRA = 0.012;                       // s: the frame the record waits for
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), axis = new THREE.Vector3(), pose = () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }), before = pose(), after = pose();
 const IDENTITY = new THREE.Quaternion();
+
+const LOST = 0.1;                          // s
+
+/**
+ * The flight's own clock. A frame that took longer than the flight may move in one, a row of them, or a page that was hidden:
+ * the flight has fallen behind the time by then, and records stamped with either clock would be seen flying backwards or ahead.
+ */
+export function createSendClock() {
+  let last = -1, lost = 0;
+  const clock = {
+    t: 0,
+    step(dt, at, still) {
+      const passed = last < 0 ? dt : Math.max(0, at - last);
+      last = at;
+      if (still) { clock.t += passed; lost = 0; return false; }
+      clock.t += dt; lost += passed - dt;
+      if (lost < LOST) return false;
+      lost = 0; return true;
+    },
+  };
+  return clock;
+}
 
 export function createTrack() {
   const list = [], late = [], sorted = [];

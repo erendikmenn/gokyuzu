@@ -205,10 +205,7 @@ function airlinerGear(skeleton, named, lodScene) {
 // boxes of the full model's legs, wheels and open doors become parts of their own, shown while the gear is down (a start
 // on final approach) and left out otherwise, until the full model comes.
 const STOWED = {};
-function stowedGear(skeleton, lodScene, doors) {
-  let moves = false;   // (F-35, KAAN, NF-5, UH-60: the LOD's own gear nodes, which the rig folds)
-  lodScene.traverse((o) => { if (/^gear_/.test(o.name)) moves = true; });
-  if (moves) return null;
+function gearBoxes(skeleton, doors) {
   const boxes = [];
   skeleton.traverse((m) => {
     if (!m.userData.placeholder || !m.geometry?.boundingBox) return;
@@ -218,7 +215,14 @@ function stowedGear(skeleton, lodScene, doors) {
     const box = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), size = box.getSize(new THREE.Vector3());
     boxes.push({ box, target: doors && node.name.startsWith('gear_door_') ? node : STOWED, volume: size.x * size.y * size.z });
   });
-  boxes.sort((a, b) => a.volume - b.volume);   // (a door's box can hold a piece of the leg next to it, not the other way round)
+  return boxes;
+}
+function stowedGear(skeleton, lodScene, doors) {
+  let moves = false;   // (F-35, KAAN, NF-5, UH-60: the LOD's own gear nodes, which the rig folds)
+  lodScene.traverse((o) => { if (/^gear_/.test(o.name)) moves = true; });
+  if (moves) return null;
+  // (a door's box can hold a piece of the leg next to it, not the other way round: the small ones first)
+  const boxes = gearBoxes(skeleton, doors).sort((a, b) => a.volume - b.volume);
   return boxes.length ? boxes : null;
 }
 
