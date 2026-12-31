@@ -31,6 +31,17 @@ for(const [id,[h,w,l]] of Object.entries(sizes))probe(id,m=>{
 probe('rockefeller',m=>{
   assert.ok(m.max.y>260&&m.max.y<267,'70 floors and the radar on the roof');
   close(m.hit([-10,200,60],[0,0,-1]).z-m.hit([-10,200,-60],[0,0,1]).z,31,1.5,'a slab');
+  // It stands on the ground, and sixteen floors close the west end.
+  for(const x of [36,40,46])assert.ok(m.hit([x,15,60],[0,0,-1]),'no gap above the podium at '+x);
+  close(m.roof(-102,-8),70,.2,'the western wing');
+});
+probe('hudson-yards',m=>{
+  // The crown falls from the corner above the deck, which hangs on a wall.
+  const [se,sw,ne,nw]=[[-9,13],[-43,13],[-5,-25],[-43,-25]].map(p=>m.roof(...p));
+  assert.ok(se>383&&Math.max(sw,ne,nw)<360,'high in the south-east');
+  close(m.roof(-30,25),310,.2,'the lower mass');
+  close(m.roof(12,28),335,.2,'the Edge');
+  close(m.hit([-36,334,60],[0,0,-1]).z,14.2,.4,'wall behind the deck');
 });
 probe('flatiron',m=>{
   close(m.max.y,87,3.5,'22 storeys');
@@ -70,7 +81,7 @@ probe('freedom-tower',m=>{
 });
 probe('fontainebleau',m=>{
   assert.ok(m.max.y>45.7&&m.max.y<52.2,'150 feet and the lift houses');
-  // Convex to the city in the south-west, open to the garden and the ocean.
+  // Convex to the city in the north-west, open to the garden and the ocean.
   close(m.roof(-21.8,-10),45.7,.1,'crescent');
   assert.ok(m.roof(20,-1)<8&&m.roof(10,-12)<8,'garden in the hollow');
 });

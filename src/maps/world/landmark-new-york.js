@@ -2,26 +2,31 @@
 // and -Z uptown. The setbacks are those of the OpenStreetMap building parts.
 import { glow, panel, pipe, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { block, curtain, edges, outwards, rect, slant } from './landmark-tower-kit.js';
+import { block, curtain, edges, outwards, rect, slant, taper } from './landmark-tower-kit.js';
 
-const limestone=0xd8cfbc, pale=0xe4dccb, shade=0xb3aa99, dark=0x3b4146, roof=0x77746d;
+const limestone=0xd8cfbc, pale=0xe4dccb, shade=0xb3aa99, roof=0x77746d;
 
 // 30 Rockefeller Plaza. Thin slab of Indiana limestone; the ends step back
 // where the banks of lifts stop.
 export function rockefeller(m) {
-  const stone={wall:limestone,roof,glass:[0x414a50,0x4a545b],floor:3.95,sill:.42,band:0x8a867c,bay:2.75,open:.46,pier:limestone,deep:.35,lit:.16};
+  const grey=0xbcae95;
+  // Little between pier and glass: the bays are narrower than a pixel from
+  // two kilometres away.
+  const stone={wall:grey,roof,glass:[0x59605f,0x626967],floor:3.95,sill:.42,band:0x8b8475,bay:2.75,open:.46,pier:grey,deep:.35,lit:.16,far:4};
   m.floodlight(0xffe2b4,(code,x,y)=>y<60?.1:.34+.0011*y);
   // The studios and the western annex on Sixth Avenue.
-  block(m,[[-94.8,19.7],[-95.2,15.3],[-114.8,15.3],[-114.5,-30.8],[-93.9,-30.9],[-94,-37.6],[46,-36.6],[46,-23.7],[48,-23.8],[47.7,8.4],[45.7,8.5],[45.8,20.8]],-9,10,{...stone,foot:1.2,open:.66,floor:4.4,far:4},1);
+  block(m,[[-94.8,19.7],[-95.2,15.3],[-114.8,15.3],[-114.5,-30.8],[-93.9,-30.9],[-94,-37.6],[46,-36.6],[46,-23.7],[48,-23.8],[47.7,8.4],[45.7,8.5],[45.8,20.8]],-9,10,{...stone,foot:1.2,open:.66,floor:4.4},1);
   const annex=[[-89.5,15.2],[-89.1,-32.5]];
+  // Sixteen floors stand over the western end, 1250 Sixth Avenue.
+  block(m,[[-114.7,-30.6],[-94,-30.7],[-93.9,-32.3],[-89.2,-32.3],[-89.7,15.4],[-115,15.5]],10,70,stone,9);
   block(m,[...annex,[32.8,-32.4],[32.8,16.3]],10,20,stone,3);
   block(m,[...annex,[8.6,-32.4],[8.6,16.1]],20,40,stone,7);
   block(m,[...annex,[-17.1,-32.1],[-16.9,15.8]],40,43.5,stone,11);
   // [top, east end of the wide part, east end of the narrow one]
   const back=[[-35.2,7.9],[-34.9,2],[-52.5,1.9],[-52.3,-17.3],[-35.1,-17],[-34.9,-23.3]];
-  let y=20;
+  let y=10;
   for(const [top,wide,narrow] of [[125,38.4,47.9],[133,32.6,47.9],[175,32.6,45.3],[190,25.6,45.3],[220,25.6,43],[235,17.4,43],[245,17.4,38.5]]) {
-    block(m,[...back,[wide,-23.2],[wide,-17.4],[narrow,-17.4],[narrow,2],[wide,2],[wide,8]],y,top,stone,Math.round(y));
+    block(m,[...back,[wide,-23.2],[wide,-17.4],[narrow,-17.4],[narrow,2],[wide,2],[wide,8]],y,top,{...stone,foot:Math.max(y,12)},Math.round(y));
     y=top;
   }
   block(m,rect(-31.9,38.5,-17.3,2),245,257,{...stone,lit:0,floor:6},5);
@@ -98,59 +103,73 @@ export function unitedNations(m) {
   }
 }
 
-// 30 Hudson Yards with the Edge, 10 Hudson Yards and the Vessel.
-function shingled(m,low,high,y,tops,s,seed) {
-  // A crown cut along a slope: every corner has its own height.
-  const {face}=m;
-  const at=(r,h)=>r.map(([x,z],i)=>[x,Array.isArray(h)?h[i]:h,z]);
-  const a=at(low,y),b=at(high,tops);
-  m.skin(a,b,s.wall);
-  const least=Math.min(...tops);
-  low.forEach((p,i)=>{
-    const j=(i+1)%low.length,q=low[j],w=Math.hypot(q[0]-p[0],q[1]-p[1]);
-    // Up to the lowest corner in full, above it in courses.
-    const t=(least-y)/(tops[i]-y),u=(least-y)/(tops[j]-y);
-    const mid=(p,h,t)=>[p[0]+(h[0]-p[0])*t,p[1]+(h[1]-p[1])*t],A=mid(p,high[i],t),B=mid(q,high[j],u);
-    curtain(m,slant(p,q,A,B,y,least),w,y,least,s,seed+i);
-    const n=m.detail?9:3,nx=(p[1]-q[1])/w*.1,nz=(q[0]-p[0])/w*.1;
-    for(let k=0;k<n;k++) {
-      const l=(f,e)=>{
-        const g=f?j:i,[c,d]=f?[B,high[j]]:[A,high[i]],v=(k+e)/n,h=tops[g]-1.5;
-        return [c[0]+(d[0]-c[0])*v+nx,least+(h-least)*v,c[1]+(d[1]-c[1])*v+nz];
-      };
-      if(tops[i]-least<2&&tops[j]-least<2)break;
-      face(s.glass[(k+seed)%s.glass.length],l(0,.08),l(1,.08),l(1,.94),l(0,.94));
-    }
-  });
+// The part of a wall between two heights, for walls that end in a slope.
+function course(wall,y,Y) {
+  for(const [h,s] of [[y,1],[Y,-1]]) {
+    const cut=[];
+    wall.forEach((p,i)=>{
+      const q=wall[(i+1)%wall.length],a=s*(p[1]-h),b=s*(q[1]-h);
+      if(a>=0)cut.push(p);
+      if(a*b<0)cut.push(p.map((v,k)=>v+(q[k]-v)*a/(a-b)));
+    });
+    wall=cut.filter((p,i)=>{const q=cut[(i+1)%cut.length];return Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>.02;});
+  }
+  return wall;
 }
+// 30 Hudson Yards with the Edge, and the Vessel. A lower mass in the south
+// and east, and behind it the shaft whose crown is cut from its south-east
+// corner down. The heights of the cut are read off photographs.
 export function hudsonYards(m) {
   const {detail,night,face}=m;
   const s={wall:0x6d7f8a,roof:0x6d7f8a,glass:[0x4b6373,0x587384,0x415765,0x64808f],floor:4.1,sill:.2,band:0x7f939e,bay:4.6,open:.95,pier:0x9fb0b8,deep:.22,lit:.17,far:4};
-  // Lobby and the low eastern shoulder.
+  // Lobby and the eastern wing, whose far wall leans back.
   block(m,[[-45.2,13.8],[-45.2,17.2],[-38.2,16.9],[-38.2,29.2],[60.4,28.8],[60.5,12.5],[65.9,12.4],[65.8,-11.7],[64.3,-13.8],[63.4,-26.7],[-41.8,-27.3],[-44.3,-24.4]],-9,24,{...s,wall:0x808b90,foot:1.5,floor:5.5},1);
-  shingled(m,[[28,28.9],[60.4,28.8],[60.6,-26],[28,-26]],[[28,28.9],[58,27],[58,-24],[28,-24]],24,[128,118,136,150],s,3);
-  shingled(m,[[-38.2,29.2],[28,28.9],[28,-27],[-39.8,-27]],[[-30,20],[23,20],[20,-25],[-34,-25]],24,[318,308,372,387],s,8);
-  // Seams of the glass on the sloping crown.
-  if(detail)for(let i=1;i<12;i++) {
-    const t=i/12,q=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+.12,a[2]+(b[2]-a[2])*t];
-    m.beam(q([23,308,20],[20,372,-25]),q([-30,318,20],[-34,387,-25]),.16,0x9fb0b8);
+  const mass=(x,X,z,Z)=>[[x,Z],[X,Z],[X,z],[x,z]];
+  taper(m,mass(28,60.4,-26,28.8),mass(28,51,-26,28.8),24,130,s,3);
+  taper(m,mass(-38.2,28.5,-19.4,29.1),mass(-38.2,28.5,-19.4,29.1),24,130,s,8);
+  taper(m,mass(-38.2,28.5,-19.4,29.1),mass(-38.2,10.6,-19.4,29.1),130,310,{...s,cope:0},9);
+  // The shaft. Its east wall leans, the others stand upright.
+  const X=y=>y<140?21.5:21.5-.119*(y-140),low=345,tops=[low,387,352,357];
+  const ring=y=>mass(-44,X(y),-26.5,14.2),at=(i,y)=>{const [x,z]=ring(y)[i];return [x,y,z];};
+  m.skin(ring(24).map(([x,z])=>[x,24,z]),ring(140).map(([x,z])=>[x,140,z]),s.wall,false);
+  m.skin(ring(140).map(([x,z])=>[x,140,z]),ring(low).map(([x,z])=>[x,low,z]),s.wall,false);
+  for(let i=0;i<4;i++) {
+    const j=(i+1)%4,wide=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    // The two walls behind the lower mass come out above its roof.
+    for(const [y,Y] of i<2?[[311,low]]:[[24,140],[140,low]]) {
+      const a=ring(y),b=ring(Y);
+      curtain(m,slant(a[i],a[j],b[i],b[j],y,Y),wide(a[i],a[j]),y,Y,s,20+i);
+    }
+    const crown=[at(i,low),at(j,low),at(j,tops[j]),at(i,tops[i])],[a,b]=crown,w=Math.hypot(b[0]-a[0],b[2]-a[2]);
+    const out=([x,y,z])=>[x+(a[2]-b[2])/w*.12,y,z+(b[0]-a[0])/w*.12];
+    const fan=(c,p)=>{for(let k=2;k<p.length;k++)face(c,p[0],p[k-1],p[k]);};
+    fan(0x46535c,course(crown,low,400));
+    // Glass between open louvres, level all the way up to the cut.
+    const step=detail?6:14;
+    for(let y=low,k=0;y<Math.max(tops[i],tops[j])-2;y+=step,k++)fan(s.glass[1+k%3],course(crown,y+step*.12,y+step*.82).map(out));
+    m.beam(at(i,tops[i]),at(j,tops[j]),.55,0xdfe3e4);
   }
-  // The Edge hangs 24 m out from the hundredth floor, 335 m up.
-  const deck=[[-32,335,14],[17,335,14],[-6,335,38]],low=[[-29,328,15],[14,328,15],[-7,331,26]];
+  // Two slopes meet over the line between the high corner and the far one.
+  const [sw,se,ne,nw]=tops.map((y,i)=>at(i,y));
+  face(0x5d6d77,sw,se,nw);
+  face(0x5d6d77,se,ne,nw);
+  // The Edge, 335 m up: a triangle around the south-east corner, whose point
+  // reaches 80 feet out. The soffit runs back to the corner below.
+  const deck=[[-33,335,14],[16,335,32],[X(335)-.2,335,-17]],foot=[X(312),312,14.2];
   face(0x9aa5aa,...deck);
-  m.skin([low[0],low[2],low[1]],[deck[0],deck[2],deck[1]],0x74838b,false);
-  face(0x74838b,low[0],low[1],low[2]);
-  for(const [a,b] of [[0,2],[2,1]])
-    face(0x9fb9c4,deck[a],deck[b],[deck[b][0],338,deck[b][2]+.8],[deck[a][0],338,deck[a][2]+.8]);
-  if(night)for(const [a,b] of [[0,2],[2,1]])pipe(m,deck[a],deck[b],.35,glow(0xdfe9f2),4);
-  else for(const [a,b] of [[0,2],[2,1]])pipe(m,deck[a],deck[b],.35,0xc3ccd0,4);
+  face(0x74838b,deck[0],foot,deck[1]);
+  face(0x74838b,deck[1],foot,deck[2]);
+  for(const [a,b,x,z] of [[deck[0],deck[1],-.3,.7],[deck[1],deck[2],.7,-.3]]) {
+    face(0x9fb9c4,a,b,[b[0]+x,338,b[2]+z],[a[0]+x,338,a[2]+z]);
+    pipe(m,a,b,.35,night?glow(0xdfe9f2):0xc3ccd0,4);
+  }
   // The Vessel: sixteen sides, eight storeys of crossing stairs in copper.
   const x=-97,z=78.4,n=detail?16:8,rows=detail?8:4,copper=0xb4714a,shine=0xd69468;
-  const at=(i,j,d=0)=>{const a=tau*i/n,r=8.5+14.2*Math.pow(j/rows,.85)-d;return [x+r*Math.sin(a),j*46/rows,z+r*Math.cos(a)];};
+  const knot=(i,j,d=0)=>{const a=tau*i/n,r=8.5+14.2*Math.pow(j/rows,.85)-d;return [x+r*Math.sin(a),j*46/rows,z+r*Math.cos(a)];};
   for(let j=0;j<rows;j++)for(let i=0;i<n;i++) {
-    const up=(i+j)%2,a=at(i,j+(up?0:1)),b=at(i+1,j+(up?1:0));
+    const up=(i+j)%2,a=knot(i,j+(up?0:1)),b=knot(i+1,j+(up?1:0));
     pipe(m,a,b,detail?.95:1.3,i%2?copper:shine,4);
-    const c=at(i,j+1),d=at(i+1,j+1),e=at(i+1,j+1,2.6),f=at(i,j+1,2.6);
+    const c=knot(i,j+1),d=knot(i+1,j+1),e=knot(i+1,j+1,2.6),f=knot(i,j+1,2.6);
     face(shine,c,d,e,f);
     face(copper,[c[0],c[1]-1.3,c[2]],[d[0],d[1]-1.3,d[2]],d,c);
   }

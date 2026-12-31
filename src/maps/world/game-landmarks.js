@@ -846,7 +846,7 @@ function manhattanTowers(sites,group,material) {
       indices+=source.index.count;
       return part;
     });
-    const colors=new Uint8Array(3*vertices),index=new Uint16Array(indices);
+    const colors=new Uint8Array(3*vertices),index=new (vertices>65535?Uint32Array:Uint16Array)(indices);
     for(const {source,first,start} of parts) {
       colors.set(source.attributes.color.array,3*first);
       for(let i=0;i<source.index.count;i++)index[start+i]=source.index.array[i]+first;
