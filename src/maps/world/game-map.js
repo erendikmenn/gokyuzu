@@ -1,3 +1,4 @@
+import { FIELD_ELEVATIONS } from '../../../data/world/field-elevations.js';
 import { applyRunwayUse } from '../../../data/world/runway-use.js';
 import { freeGrid } from './free-grid.js';
 import { practiceStart } from './approach-clearance.js';
@@ -116,8 +117,8 @@ export function airportRecord(record,utm) {
     strips.splice(strips.indexOf(runway), 1);
     strips.unshift(runway);
   }
-  const elevation = Number.isFinite(field.elevationM) ? field.elevationM :
-    Number.isFinite(runway?.elevationM) ? runway.elevationM : 0;
+  const elevation = FIELD_ELEVATIONS[field.icao] ?? (Number.isFinite(field.elevationM) ? field.elevationM :
+    Number.isFinite(runway?.elevationM) ? runway.elevationM : 0);
   const icao = field.icao || field.id, name = field.name || icao;
   const [x,n]=utm.fwd(lon,lat);
   const airport = { icao, name, lat, lon, elevation, center: {x,z:-n},
