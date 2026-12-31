@@ -42,7 +42,7 @@ const URLS = { A: 'http://127.0.0.1:5511/', B: 'http://127.0.0.1:5512/' };
 function surveyPlan() {
   const pages = [], poses = (c) => { const h = c.hdg ?? 45, p = { lat: c.lat, lon: c.lon }; return [
     { id: 'alcak', ...p, hdg: h, back: 1200, agl: 130, v: 120, ms: 15000 }, { id: 'orta', ...p, hdg: h + 90, back: 2500, agl: 450, v: 160, ms: 15000 },
-    { id: 'yaklasma', ...p, hdg: h, back: 16000, agl: 600, v: 250, ms: 30000 }, { id: 'duran', ...p, hdg: h, back: 700, agl: 90, v: 0, ms: 8000 }]; };
+    { id: 'hizli', ...p, hdg: h, back: 10000, agl: 600, v: 250, ms: 40000 }, { id: 'duran', ...p, hdg: h, back: 700, agl: 90, v: 0, ms: 8000 }]; };
   const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 ? ['B', 'A'] : ['A', 'B'])).flat(), n = {};
   for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: 'f16', ...(job.phone ? { quality: 'auto', w: 844, h: 390, dpr: 3, touch: true, cpu: 4 } : { quality: job.quality, w: 1920, h: 1080, dpr: 1 }), extra: `&live=0&from=${c.from}${job.phone ? '&device=phone&touch=1' : ''}`, timeout: 240000, settle: 45000, ...(job.pin ? { pr: job.pin } : {}), poses: c.poses ? c.poses.map((p) => ({ lat: c.lat, lon: c.lon, hdg: c.hdg, ...p })) : poses(c) }); }
   return { base: URLS.B, label: '', gpu: job.card || 'default', browser: {}, pages };

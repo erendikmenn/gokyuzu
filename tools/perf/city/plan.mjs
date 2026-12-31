@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// plan.mjs <branch version> <cities.json> <win | mini> [--main <version>] [--out <dir>]: the jobs of one city branch, in the order they are to run (short ones that find faults
-// first). cities.json: [ { id, from: ICAO of the start, lat, lon, hdg } ]. queue.sh hands them out.
+// plan.mjs <branch version> <cities.json> <win | mini> [--main <version>] [--out <dir>]: the jobs of one city branch, in the order they are to run (what decides about a merge
+// first: the survey against main). cities.json: [ { id, from: ICAO of the start, lat, lon, hdg } ]. queue.sh hands them out.
 import fs from 'node:fs';
 import path from 'node:path';
 const [B, file, where] = process.argv.slice(2), i = process.argv.indexOf('--out'), opt = (n, d) => { const k = process.argv.indexOf(n); return k > 0 ? process.argv[k + 1] : d; }, dir = i > 0 ? process.argv[i + 1] : path.join(process.env.KUYRUK || path.join(process.env.HOME, 'isler/sehir-kuyrugu'), 'is', where);
@@ -10,9 +10,9 @@ if (!/^(win|mini)$/.test(where) || !every.every((c) => /^[a-z-]+$/.test(c.id) &&
 const add = (kind, list, o) => jobs.push({ kind, versions, cities: list, ...o });
 // Windows: the AMD card inside the processor with "low" and "medium", the NVIDIA one with "high". Mac mini: "high".
 const cards = where === 'win' ? [['low', 'low'], ['low', 'medium'], ['high', 'high']] : [['', 'high']], [card, quality] = where === 'win' ? cards[1] : cards[0];
+for (const [card, quality] of [...cards].reverse()) add('survey', quality === 'low' ? cities : every, { card, quality, reps: quality === 'low' ? 1 : 2 });
 for (const c of cities) add('scenarios', [c], { card, quality });
 for (const k of where === 'win' ? ['low', 'high'] : ['']) add('crossings', cities, { card: k, quality: 'high' });
-for (const [card, quality] of [...cards].reverse()) add('survey', quality === 'low' ? cities : every, { card, quality, reps: quality === 'low' ? 1 : 2 });
 if (where === 'win') { add('survey', cities, { card: 'low', quality: 'phone', phone: true, reps: 1 }); add('refshots', cities, { card: 'low', quality: 'high' }); add('matrix', cities, { card: 'low', quality: 'phone' }); }
 for (const c of cities) for (const v of [versions, { B: versions.A }]) add('stutter', [c], { card, quality, versions: v });
 for (const c of cities) add('soak', [c], { card, quality, minutes: 10 });
