@@ -22,6 +22,13 @@ const D = Math.PI / 180, turn = new THREE.Matrix4();
 /** Where a piece of piecesOf stands: rolled about its own axis, then its nose up or down. */
 export const placeOf = ({ x, y, z, roll, pitch }) => new THREE.Matrix4().makeTranslation(x, y, z).multiply(turn.makeRotationX(pitch * D)).multiply(turn.makeRotationZ(roll * D));
 
+/** A store half in the skin: without the triangles that reach more than `top` metres over its own axis. */
+function under(g, top) {
+  const P = g.attributes.position, I = g.index, keep = [];
+  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.every((v) => P.getY(v) <= top)) keep.push(...t); }
+  return g.setIndex(keep);
+}
+
 /** All pieces in one geometry; coarse: each model's _lod where it has one. A model the file does not have is left out. */
 export function mergePieces(pieces, scene, coarse = false) {
   const parts = [];
@@ -29,7 +36,8 @@ export function mergePieces(pieces, scene, coarse = false) {
     const { model } = piece;
     const mesh = (coarse && scene.getObjectByName(model + '_lod')) || scene.getObjectByName(model);
     if (!mesh) { console.warn(`[stores] no model ${model}`); continue; }
-    parts.push(mesh.geometry.clone().applyMatrix4(placeOf(piece)));
+    const g = mesh.geometry.clone();
+    parts.push((piece.sunk ? under(g, piece.sunk) : g).applyMatrix4(placeOf(piece)));
   }
   if (!parts.length) return null;
   const g = mergeGeometries(parts);

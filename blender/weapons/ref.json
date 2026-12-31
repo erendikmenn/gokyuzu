@@ -350,7 +350,7 @@
   "massKg": 260,
   "source": [
    "https://roketsan.com.tr/en/solutions/products/air-systems/teber-pgk/",
-   "https://www.roketsan.com.tr/uploads/docs/kataloglar/TR/2024/1726595739_teber.pdf"
+   "https://www.roketsan.com.tr/uploads/docs/kataloglar/TR/2024/1726595739_teber.pdf (since taken down)"
   ],
   "photo": [
    "https://roketsan.com.tr/media/fgvfmoey/teber-0003.png"
@@ -361,7 +361,7 @@
    "cut-outs of the collar: three beside each upper rib, two beside each lower one, sizes by eye"
   ],
   "contradictions": [
-   "the older page https://www.roketsan.com.tr/en/products/teber-guidance-kit gives 2.6 m and about 270 kg",
+   "the older page https://www.roketsan.com.tr/en/products/teber-guidance-kit (since taken down) gives 2.6 m and about 270 kg",
    "the 820 mm of the catalogue belong to the version with fixed wings for drones"
   ],
   "aircraft": {
@@ -380,7 +380,7 @@
   "wingSpanOpen": 2.6,
   "massKg": 620,
   "source": [
-   "https://www.roketsan.com.tr/en/products/som-stand-missile",
+   "https://www.roketsan.com.tr/en/products/som-stand-missile (since taken down)",
    "https://www.sage.tubitak.gov.tr/en/cruise-missiles/som/",
    "https://en.wikipedia.org/wiki/SOM_(missile)"
   ],
@@ -397,7 +397,7 @@
    "length: Roketsan about 4 m, Wikipedia 3.657 m"
   ],
   "aircraft": {
-   "f16": "https://www.roketsan.com.tr/en/products/som-stand-missile",
+   "f16": "https://www.roketsan.com.tr/en/products/som-stand-missile (since taken down)",
    "f4": "https://www.key.aero/article/turkish-testers"
   },
   "planned": {
@@ -446,9 +446,13 @@
   ]
  },
  "carriers": {
-  "source": [],
+  "source": [
+   "https://marvineng.com/product/lau-129/ (rail: 87 lb)",
+   "https://marvineng.com/wp-content/uploads/sites/5/2018/01/TER-9A.pdf (triple rack: 105 lb, 67 x 15 x 16 in)",
+   "https://ntrs.nasa.gov/api/citations/19870000632/downloads/19870000632.pdf (weapon pylon with its rack: about 262 lb)"
+  ],
   "estimated": [
-   "every size, weight and drag: by eye from photographs",
+   "every size and drag, and the weights of tank and adapter: by eye from photographs",
    "fuel of the tank: 370 US gal of JP-8",
    "pylon: rear edge 0.12 m further aft at the foot than at the wing",
    "triple rack: fairing 0.65 m long, its point 5 cm ahead of the pylon's nose",

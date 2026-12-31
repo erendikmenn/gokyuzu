@@ -31,12 +31,12 @@ export const STORES = [
   { id: 'somj', name: 'SOM-J', length: 3.9, diameter: 0.4, width: 0.588, height: 0.517, massKg: 540, dragArea: 0.032, noseZ: -1.95, hookY: 0.245, hookZ: 0.051, pads: [0.191, 0.193], flat: [true, true], aircraft: ['f16'], planned: ['kaan'], source: 'somj' },
 ];
 
-/** What carries them: weight and drag are estimates throughout (ref.json: 'carriers'); empty tanks, their fuel in `fuelKg`. */
+/** What carries them: weight and drag are estimates but for the weights of rail, rack and pylon (ref.json: 'carriers'); empty tanks, their fuel in `fuelKg`. */
 export const CARRIERS = [
   { id: 'launcher', name: 'LAU-129 rail', massKg: 39, dragArea: 0.008 },
   { id: 'adapter', name: 'Wing adapter', massKg: 20, dragArea: 0.004 },
   { id: 'pylon', name: 'Weapon pylon', massKg: 120, dragArea: 0.012 },
-  { id: 'ter', name: 'Triple ejector rack', massKg: 95, dragArea: 0.03 },
-  { id: 'ter_f4', name: 'Triple ejector rack', massKg: 95, dragArea: 0.03 },      // (the same with a blunt end, no fairing)
+  { id: 'ter', name: 'Triple ejector rack', massKg: 48, dragArea: 0.03 },
+  { id: 'ter_f4', name: 'Triple ejector rack', massKg: 48, dragArea: 0.03 },      // (the same with a blunt end, no fairing)
   { id: 'tank370', name: '370 gal tank', massKg: 200, dragArea: 0.04, fuelKg: 1125 },
 ];

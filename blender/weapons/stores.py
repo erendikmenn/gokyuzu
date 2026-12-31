@@ -133,7 +133,7 @@ def aim9m(q, A, k):
     g = C['glass']
     if q:
         d = say(A, k, seg, R, 1.42, 1.72, 5, [('AIM-9M', 0.030, 0.03), ('GUIDED MISSILE  AIR INTERCEPT', 0.0085, 0.03), ('ROCKET MOTOR  HANDLE WITH CARE', 0.0085, 0.03)])
-        d += say(A, k, seg, R, 0.49, 0.60, 3, [('GUIDANCE SECTION', 0.0075, 0.06), ('HANDLE WITH CARE', 0.0065, 0.06), ('NO HAND HOLD', 0.0065, 0.06)], '#d6d6cc')
+        d += say(A, k, seg, R, 0.49, 0.60, 3, [('GUIDANCE SECTION', 0.0065, 0.06), ('HANDLE WITH CARE', 0.0065, 0.06), ('NO HAND HOLD', 0.0065, 0.06)], '#d6d6cc')
         o.revolve([(0, 0, g), (0.003, 0.012, g), (0.010, 0.021, g), (0.020, 0.0275, g), (0.030, 0.031, C['bare']), (0.062, 0.0375, C['bare']), (0.070, 0.039, None), (0.155, 0.0525, None), (0.26, 0.0605, None), (0.34, R, None),
                    (2.795, R, None), (2.80, 0.0655, C['steel']), (2.85, 0.0655, C['steel']), (2.85, 0.052, C['soot']), (2.79, 0.024, C['black']), (2.75, 0.036, C['black']), (2.75, 0, C['black'])], seg, k, d)
     else:
@@ -823,8 +823,8 @@ def paint_ter(k):
 
 
 def ter(q, A, k, cap=False):
-    """Triple ejector rack: beam with three ejector units (down, and a shoulder on each side). cap: as on the F-4, no fairing but a
-    blunt round end."""
+    """Triple ejector rack: beam with three ejector units (down, and a shoulder on each side), as long as keeps the fins of three
+    Mk 82 apart (mounts.js: TER.arm). cap: as on the F-4, no fairing but a blunt round end."""
     o, j2 = Shape(), C['jet2']
     rows = [(0.24, 0.066, -0.178, -0.012), (0.26, 0.068, -0.180, -0.010), (1.42, 0.068, -0.180, -0.010), (1.54, 0.045, -0.150, -0.030), (1.60, 0.018, -0.120, -0.060)]
     if cap:
@@ -833,20 +833,20 @@ def ter(q, A, k, cap=False):
     # the fairing: its point ahead of the pylon's nose, a ridge along the middle, down and back into the lower ejector
     nose = lambda w, top, ridge, low, keel: [(w * 0.62, top), (w, ridge), (keel, low), (-keel, low), (-w, ridge), (-w * 0.62, top)]
     if not cap:
-        o.grid([(s, nose(*p), C['jet']) for s, *p in ((-0.20, 0.004, -0.050, -0.058, -0.066, 0.002), (-0.05, 0.036, -0.022, -0.075, -0.128, 0.012), (0.12, 0.060, -0.013, -0.095, -0.200, 0.022), (0.28, 0.0705, -0.012, -0.110, -0.262, 0.030), (0.45, 0.0705, -0.012, -0.120, -0.268, 0.032))])
+        o.grid([(s, nose(*p), C['jet']) for s, *p in ((-0.20, 0.004, -0.050, -0.058, -0.066, 0.002), (-0.05, 0.036, -0.022, -0.075, -0.128, 0.012), (0.12, 0.060, -0.013, -0.095, -0.220, 0.022), (0.28, 0.0705, -0.012, -0.110, -0.296, 0.030), (0.45, 0.0705, -0.012, -0.120, -0.313, 0.032))])
     for roll in (0, 60, 300):
         if not q:
-            o.add(Shape().box(0.38, 1.24, -0.034, 0.034, -0.170, -0.06, j2), z=-0.095, roll=roll)
+            o.add(Shape().box(0.38, 1.24, -0.034, 0.034, -0.215, -0.06, j2), z=-0.095, roll=roll)
             continue
-        u = Shape().loft([(s, _round(w, -z, -0.06, 0.008)) for s, w, z in ((0.36, 0.020, 0.13), (0.42, 0.034, 0.170), (1.20, 0.034, 0.170), (1.26, 0.020, 0.13))], j2)
+        u = Shape().loft([(s, _round(w, -z, -0.06, 0.008)) for s, w, z in ((0.36, 0.020, 0.16), (0.42, 0.034, 0.215), (1.20, 0.034, 0.215), (1.26, 0.020, 0.16))], j2)
         if q:
             for s in (0.44, 1.12):
                 for x in (-1, 1):
-                    u.grid([(e, [(x * 0.030, -0.150), (x * 0.090, -0.172), (x * 0.090, -0.184), (x * 0.030, -0.168)], C['steel']) for e in (s, s + 0.035)])
-                    u.tube([(x * 0.086, s + 0.018, -0.158), (x * 0.080, s + 0.018, -0.196)], 0.007, C['bare'], 5)
+                    u.grid([(e, [(x * 0.030, -0.195), (x * 0.090, -0.217), (x * 0.090, -0.229), (x * 0.030, -0.213)], C['steel']) for e in (s, s + 0.035)])
+                    u.tube([(x * 0.086, s + 0.018, -0.203), (x * 0.080, s + 0.018, -0.241)], 0.007, C['bare'], 5)
             for s in (0.622, 0.978):
-                u.box(s - 0.035, s + 0.035, -0.012, 0.012, -0.1725, -0.16, C['black'])
-            u.stub(180, 0.80, 0.16, 0.185, 0.016, C['bare'], 8)                                                             # foot of the ejector
+                u.box(s - 0.035, s + 0.035, -0.012, 0.012, -0.2175, -0.205, C['black'])
+            u.stub(180, 0.80, 0.205, 0.230, 0.016, C['bare'], 8)                                                             # foot of the ejector
         o.add(u, z=-0.095, roll=roll)
     if q:
         for x in (-1, 1):                                                                                                 # plates with the instructions, a knob, the cable to the aft units

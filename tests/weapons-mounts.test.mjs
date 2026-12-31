@@ -3,11 +3,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { PRESETS, stationsOf, stationOf, storeOf, piecesOf, checkLoad, loadMass, loadFuel, loadDrag, loadList, countOf } from '../src/weapons/mounts.js';
 import { openShade } from '../src/aircraft/open-shade.js';
 import { cutParts } from '../src/aircraft/cut-parts.js';
-import { clearBaked, hang } from '../src/weapons/hang.js';
+import { clearBaked, hang, mergePieces } from '../src/weapons/hang.js';
 import { applyLivery } from '../src/aircraft/livery.js';
 import { graftLod } from '../src/app/aircraft-lod.js';
 import { modelFile, readRig, readScene } from '../tools/visual/rig-meshes.mjs';
@@ -117,10 +118,23 @@ test('a store touches what holds it, and leaves its neighbours alone', async () 
       for (let k = 1; k < all.length; k++) assert.ok(Math.min(...all.slice(0, k).map((p) => between([p], [all[k]]))) < 0.003, `${id} station ${s.id}, ${s.takes[i]}: ${all[k].model} touches nothing`);
       for (const pad of all.filter((p) => p.model.startsWith('brace'))) assert.ok(['pylon', s.takes[i]].every((m) => between([pad], all.filter((p) => p.model === m)) < 0.003), `${id} station ${s.id}, ${s.takes[i]}: a sway brace does not reach`);
     }
+    // three on one rack: each hangs clear of the other two
+    for (const [s, list] of hung) for (const [i, all] of list.entries()) {
+      const same = all.filter((p) => !p.carrier && p.model === s.takes[i]);
+      for (let k = 1; k < same.length; k++) for (let j = 0; j < k; j++) assert.ok(between([same[j]], [same[k]]) > 0.01, `${id} station ${s.id}: two ${s.takes[i]} on one rack cut into each other`);
+    }
     for (const [a, A] of hung) for (const [b, B] of hung) {
       if (Number(b.id) <= Number(a.id) || (a.flank && b.flank)) continue;   // (the two rails of a pylon: their standoffs meet inside it)
       for (const [i, p] of A.entries()) for (const [j, q] of B.entries()) assert.ok(between(p, q) > 0.02, `${id}: ${a.takes[i]} on ${a.id} against ${b.takes[j]} on ${b.id}`);
     }
+  }
+});
+
+test('a missile in its well leaves its upper wings out: their tips came through the body above the wing', async () => {
+  const scene = await readScene(fileURLToPath(new URL('../src/weapons/models/stores.glb', import.meta.url))), y = stationOf('f4', '7').y;
+  for (const coarse of [false, true]) {
+    const g = mergePieces(piecesOf('f4', { 7: 'aim7' }), scene, coarse), P = g.attributes.position, seen = [...g.index.array].map((i) => P.getY(i));
+    assert.ok(Math.max(...seen) < y + 0.2 && Math.min(...seen) < y - 0.3, `${coarse ? 'far' : 'near'}: ${Math.max(...seen)}`);
   }
 });
 

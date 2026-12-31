@@ -6,10 +6,10 @@
 //   checkLoad('f16', load)               → what is wrong with it, [] when it fits: [{ station, store, problem }]
 //   loadMass, loadFuel, loadDrag         → kg without the fuel, kg of fuel in full drop tanks, m² of drag area (CD × area)
 //   loadList('f16', load)                → [{ station, x, name, count, bay }] for the cockpit's page of stores
-//   piecesOf('f16', load)                → every model to draw: [{ model, x, y, z, roll, pitch, station, carrier? }]
+//   piecesOf('f16', load)                → every model to draw: [{ model, x, y, z, roll, pitch, station, carrier?, sunk? }]
 //
 // How many of a store a station holds, and on what, follows from the two together (countOf): an Mk 82 on the F-16's station 3 is
-// two of them on a triple rack, a GBU-12 there is one on the pylon. Metres in the aircraft's own frame (x right, y up, nose −z).
+// three of them on a triple rack, a GBU-12 there is one on the pylon. Metres in the aircraft's own frame (x right, y up, nose −z).
 // A station's x, y, z: where its pylon or rail meets the skin, z between the hooks. y was measured on the models and is
 // checked again by tests/weapons-mounts.test.mjs (tools/visual/stores-fit.mjs); x and what is an estimate: at each aircraft.
 import { STORES, CARRIERS } from './catalog.js';
@@ -24,7 +24,7 @@ const D = Math.PI / 180;
 const AIR = ['aim9x', 'aim9m', 'aim120c', 'bozdogan', 'gokdogan'];
 const LIGHT = ['mk82', 'gbu12', 'lgk82', 'hgk82', 'kgk82', 'teber82'], HEAVY = ['mk84', 'hgk84', 'som', 'somj'];
 /** The carriers' own sizes (blender/weapons/stores.py): from the wing to the pylon's foot, the rack's ejectors, the rails. */
-const PYLON = 0.42, ADAPTER = 0.20, RAIL = 0.154, TER = { foot: 0.095, arm: 0.175 }, TANK_R = 0.31;      // (the tank: 2 cm into the pylon, whose foot is longer than the tank's straight part)
+const PYLON = 0.42, ADAPTER = 0.20, RAIL = 0.154, TER = { foot: 0.095, arm: 0.22 }, TANK_R = 0.31;      // (the tank: 2 cm into the pylon, whose foot is longer than the tank's straight part)
 const BRACES = [-0.198, 0.242];      // the pylon's sway braces, before and behind its hooks
 const SINK = 0.005;      // m a hook goes into what holds it: they touch, no gap is to be seen between them
 
@@ -79,7 +79,7 @@ const KIT = ['hgk82', 'kgk82', 'teber82'], SMALL = ['gokdogan', 'bozdogan'], BIG
 const KAAN = [
   ...pair('1', '14', { x: 4.9, y: -0.07, z: 1.85, takes: KIT, carrier: ['pylon'] }),
   ...pair('2', '13', { x: 3.9, y: -0.09, z: 1.3, takes: [...KIT, 'hgk84'], carrier: ['pylon'] }),
-  ...pair('3', '12', { x: 2.9, y: -0.11, z: 0.8, takes: [...KIT, 'hgk84', 'som'], carrier: ['pylon'] }),
+  ...pair('3', '12', { x: 2.9, y: -0.095, z: 0.8, takes: [...KIT, 'hgk84', 'som'], carrier: ['pylon'] }),
   inside('4', 'B1', -0.85, -2.6, SMALL), inside('5', 'B2', -0.31, -2.6, BIG), inside('6', 'B3', 0.31, -2.6, BIG), inside('7', 'B4', 0.85, -2.6, SMALL),
   inside('8', 'B5', -0.85, 1.6, SMALL), inside('9', 'B6', -0.31, 1.6, BIG), inside('10', 'B7', 0.31, 1.6, BIG), inside('11', 'B8', 0.85, 1.6, SMALL),
 ];
@@ -134,7 +134,7 @@ function level(s, storeId) {
     put('launcher', s.y, s.z, { x: at(FLANK.stand + RAIL), roll, carrier: true });
     put(storeId, s.y, s.z, { x: at(FLANK.stand + RAIL + store.hookY - SINK), roll });
   } else if (s.well) {
-    put(storeId, s.y, s.z - store.hookZ);
+    put(storeId, s.y, s.z - store.hookZ, { sunk: 0.11 });      // (its upper wings and fins are inside the body: left out, or their tips come through the side; hang.js)
   } else if (AIR.includes(storeId)) {
     put('adapter', s.y - ADAPTER, s.z, { carrier: true });
     const z = s.z + (s.rail ?? 0);
