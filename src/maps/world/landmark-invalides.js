@@ -165,14 +165,17 @@ function drum(m) {
       if(detail) {
         pier(m,a,13,17.6,4.6,43.6,45.4,stone,false);
         pier(m,a,13,18.2,5.4,45.4,46.3,pale);
-        pier(m,a,14.6,17.7,4.7,46.3,48,pale);
-      } else pier(m,a,13,17.9,4.9,43.6,48,pale);
+        pier(m,a,14.6,17.7,4.7,46.3,48.05,pale);
+      } else pier(m,a,13,17.9,4.9,43.6,48.05,pale);
       const s=ray(a,0), w=.62;
       const line=[[16.7,48],[16.4,49.5],[14.9,50.6],[14.3,53],[14.2,54.4]];
       if(detail)for(let j=1;j<line.length;j++) {
         const [r,y]=line[j-1],[R,Y]=line[j];
         m.face(ash,s(-w,y,r),s(w,y,r),s(w,Y,R),s(-w,Y,R));
-        for(const e of sides)m.face(stone,s(e*w,y,13),s(e*w,y,r),s(e*w,Y,R),s(e*w,Y,13));
+        for(const e of sides) {
+          const q=[s(e*w,y,13),s(e*w,y,r),s(e*w,Y,R),s(e*w,Y,13)];
+          m.face(stone,...(e<0?q:q.reverse()));
+        }
       }
       for(const u of sides) {
         const [x,,z]=s(u*1.55,0,16.9);
@@ -311,7 +314,7 @@ function soldiers(m) {
   const {box,detail}=m, x=-.2;
   // Steep slate roof, hipped where it meets the sanctuary.
   box(x,-6,-71.5,15.2,30.6,63,stone);
-  if(detail)box(x,24.1,-71.5,16,.6,63,pale);
+  if(detail)box(x,24.1,-71.5,16,.6,63.2,pale);
   const e=8.1,y=24.7,h=35;
   m.face(slate,[x-e,y,-103],[x-e,y,-40],[x,h,-46.5],[x,h,-103]);
   m.face(slate,[x+e,y,-40],[x+e,y,-103],[x,h,-103],[x,h,-46.5]);

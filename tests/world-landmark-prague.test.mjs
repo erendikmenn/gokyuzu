@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { unclaimed } from '../src/maps/world/bridge-sites.js';
+import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { charlesRoad } from '../src/maps/world/landmark-prague.js';
 import { checkLandmarks, checkRoofs, checkWalls } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
-  'st-vitus':[96.6,.1],'charles-bridge':[57,1.5],'tyn-church':[80.4,.1],'prague-town-hall':[69.5,.1],'zizkov-tower':[216,.1],
+  'st-vitus':[96.6,.1],'charles-bridge':[63,1.5],'tyn-church':[80.4,.1],'prague-town-hall':[69.5,.1],'zizkov-tower':[216,.1],
 });
 
 checkRoofs('st-vitus',[[0,30,52.6],[0,56,52.6],[0,-20,52.6],[-15,20,16],[20,0,51.6]]);
@@ -18,6 +20,8 @@ checkWalls('st-vitus',[[[40,42,-46.8],[-1,0,0],'x',4.8],[[-40,42,-46.8],[1,0,0],
 for(const detail of [false,true]) {
   const vitus=measure('st-vitus',detail);
   assert.ok(vitus.count(p=>Math.abs(p.y-82)<1.2&&Math.abs(Math.abs(p.x)-10.6)<.3)>0,'western spires');
+  // The ground falls 5.7 m below the centre on the side of the Stag Moat.
+  assert.equal(vitus.count(p=>p.y<0&&p.y>-7.9),0,'skirts reach the slope');
   assert.ok(vitus.count(p=>p.y>90&&Math.hypot(p.x-16.9,p.z-16.8)>1.5)===0,'great tower south of the crossing');
   vitus.dispose();
 
@@ -44,5 +48,13 @@ for(const detail of [false,true]) {
     assert.ok(city.face([x,45,z],[0,1,0])<0,'floor faces down');
   }
   city.dispose();
+}
+{
+  // The model carries the way over the river, the map draws no second one.
+  const site=landmarkSites.find(s=>s.id==='charles-bridge'),job={x:8847,y:5550};
+  const span=40030228.88/16384/Math.cosh(Math.PI*(1-(job.y+.5)/8192)),a=site.bearing*Math.PI/180;
+  const x=((180+site.lon)*16384/360-job.x-.5)*span,z=(8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI)-job.y-.5)*span;
+  const at=d=>({x:x-d*Math.sin(a),z:z+d*Math.cos(a)});
+  assert.equal(unclaimed([{kind:'walk',level:1,width:5,points:[-242,-156,30,74,228].map(at),length:470,start:{},end:{}}],job,span).length,0,'one bridge');
 }
 console.log('PASS Prague: cathedral, bridge arches and towers');

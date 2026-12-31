@@ -120,7 +120,6 @@ export function reichstag(m) {
     windows(m,wall(-43.9,0,-1,0),{w:27.5,n:5,rows:[[3.2,6.4],[11.6,4]],size:.5,trim:pale});
   }
   figure(m,-51.6,27.2,0,2.6,shade);
-  windows(m,wall(43.9,0,1,0),{w:80,n:15,rows,size:.4,trim:pale,shape:'round'});
   // Glass dome with its two ramps around the mirrored cone.
   const r=19.2,y=24.4,h=23.5,N=detail?20:12,R=detail?14:6;
   lathe(m,0,0,[[23.6,21.4],[24.6,21.4,0xc9ccca],[24.6,r,0x7c8387]],N,false);
@@ -197,6 +196,7 @@ export function berlinerDom(m) {
     // Shallow side domes behind the front.
     lathe(m,s*24.4,-3.6,[[26,6.6],[30.6,6.6,stone],[31,7,light],[31,6.3,light]],16,false);
     shell(m,s*24.4,-3.6,31,6.3,5.4,verdigris,{n:detail?16:8,rows:4,rib:patina});
+    lathe(m,s*24.4,-3.6,[[36.2,.8],[38.4,.1,gold]],detail?6:3);
   }
   box(0,26.4,1,60,1.2,55,light);
   box(0,27.4,1,58,1,53,roof);

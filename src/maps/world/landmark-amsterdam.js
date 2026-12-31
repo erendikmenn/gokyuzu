@@ -313,7 +313,9 @@ export function amsterdamCentraal(m) {
   box(0,-3,68.6,300,10,19.4,0x8f9496);
   if(detail) {
     // Red letters on the roof towards the IJ.
-    const q=wall(33,164.4,0,1);
-    for(let i=0;i<9;i++)panel(m,q,(i-4)*13,12.6,8.6,6,.2,night?glow(0xe04a3c):0xc8372d);
+    for(let i=0;i<9;i++)for(let k=1;k<4;k++) {
+      const at=(s,j)=>[33+(i-4)*13+s*4.3,8.2+13.4*Math.cos(j*Math.PI/10),142.8+24.2*Math.sin(j*Math.PI/10)];
+      face(night?glow(0xe04a3c):0xc8372d,at(-1,k+1),at(1,k+1),at(1,k),at(-1,k));
+    }
   }
 }

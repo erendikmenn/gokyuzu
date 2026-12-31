@@ -160,13 +160,15 @@ function south(m) {
       const r=2.02, n=detail?4:2;
       for(let i=0;i<n;i++) {
         const a=i*tau/4/n,b=(i+1)*tau/4/n;
-        face(stone,q(u+s*r*Math.cos(a),12.6+r*Math.sin(a),-.05),q(u+s*r*Math.cos(b),12.6+r*Math.sin(b),-.05),
-          q(u+s*r*Math.cos(b),14.65,-.05),q(u+s*r*Math.cos(a),14.65,-.05));
+        const p=[q(u+s*r*Math.cos(a),12.6+r*Math.sin(a),-.05),q(u+s*r*Math.cos(b),12.6+r*Math.sin(b),-.05),
+          q(u+s*r*Math.cos(b),14.65,-.05),q(u+s*r*Math.cos(a),14.65,-.05)];
+        face(stone,...(s<0?p:p.reverse()));
       }
       if(detail)for(let i=0;i<4;i++) {
         const a=i*tau/16,b=(i+1)*tau/16,o=2.5;
-        face(pale,q(u+s*r*Math.cos(a),12.6+r*Math.sin(a),.09),q(u+s*o*Math.cos(a),12.6+o*Math.sin(a),.09),
-          q(u+s*o*Math.cos(b),12.6+o*Math.sin(b),.09),q(u+s*r*Math.cos(b),12.6+r*Math.sin(b),.09));
+        const p=[q(u+s*r*Math.cos(a),12.6+r*Math.sin(a),.09),q(u+s*o*Math.cos(a),12.6+o*Math.sin(a),.09),
+          q(u+s*o*Math.cos(b),12.6+o*Math.sin(b),.09),q(u+s*r*Math.cos(b),12.6+r*Math.sin(b),.09)];
+        face(pale,...(s>0?p:p.reverse()));
       }
     }
   }

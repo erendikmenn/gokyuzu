@@ -210,7 +210,7 @@ export function cinquantenaire(m) {
   box(0,36.8,0,10.8,.6,12.8,light);
   quadriga(m,[-.5,37.4,0],-Math.PI/2,1.4,bronze);
   // Museum halls behind the colonnades.
-  for(const hall of [museum.map(([x,z])=>[x-52.2,z-67.5]),autoworld])lot(m,hall,-4,15,euville,slate,{rows:[[2,8]],trim:light,lip:.4,size:.4,bay:5.4,shape:'round'});
+  for(const hall of [museum.map(([x,z])=>[x-52.2,z-67.5]),autoworld])lot(m,hall,-8,15,euville,slate,{rows:[[2,8]],trim:light,lip:.4,size:.4,bay:5.4,shape:'round'});
   // Quarter circles of columns towards the city, closed by the halls.
   for(const s of sides) {
     const cz=s*15.4,r0=48.6,r1=59.8,k=detail?16:6,x0=-52.2;
@@ -250,7 +250,7 @@ export function koekelberg(m) {
   block(m,27,0,70,24,-6,30,brick,{...style,rows:[[19,8.4]],cornice:buff,only:[0,2]});
   saddle(m,27,0,70,24,30,7.4,'x',copper,stone);
   block(m,-38,0,56,24,-6,30,brick,{...style,rows:[[19,8.4]],cornice:buff,only:[0,2]});
-  saddle(m,-38,0,56,24,30,7.4,'x',copper,brick);
+  saddle(m,-38,0,56,24,30,7.4,'x',copper,copper);
   for(const s of sides) {
     block(m,31,s*15.4,42,7.6,-6,16,brick,{...style,rows:[[4,8]],cornice:buff,only:[s>0?0:2]});
     block(m,-45,s*15.4,30,7.6,-6,16,brick,{...style,rows:[[4,8]],cornice:buff,only:[s>0?0:2]});

@@ -960,6 +960,11 @@ export const texts = {
   'Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.': 'No suitable runway could be confirmed for this aircraft. The route ends over the airfield.',
   'Yakıt yetmeyebilir.': 'The fuel may not be enough.',
   'Yedek yakıt eksik.': 'There is not enough reserve fuel.',
+  'İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.': 'There are mountains around the destination. The autopilot’s descent path does not clear them safely: fly the descent by hand.',
+  'Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.': 'There is not enough room to descend. The autopilot would reach the runway too high: fly the descent by hand.',
+  'Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.': 'There is a mountain in the departure path. Climb and get clear of the mountains before you turn on the autopilot.',
+  'Arazi verisi alınamadı. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.': 'The terrain data could not be loaded. The route does not allow for mountains: watch your altitude yourself.',
+  'Yakıt yetmeyebilir. $0 tek depoyla güvenle yaklaşık $1 km uçar.': 'You may run out of fuel. The $0 flies about $1 km safely on one tank.',
   '$0 $1 · $2 yükle tahmini uçuş yakıtı $3, yedek $4. En fazla $5 alınabilir.': '$0 $1 · with a payload of $2: trip fuel about $3, reserve $4. At most $5 can be loaded.',
   // ---- src/maps/world/region-starts.js ----
   'San Francisco · Körfez': 'San Francisco · Bay',

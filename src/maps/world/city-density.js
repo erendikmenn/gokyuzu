@@ -11,6 +11,10 @@ export function cityPrefix(total,range) {
   return Math.min(total,Math.max(keep,Math.ceil(total*Math.pow(inner/range,power))));
 }
 
+// How many buildings of the skyline archive the first n of a tile stand for.
+// The two lists differ only in a tile with a palace (city-footprints.js).
+export const archived=({places},n)=>places&&n?places[n-1]:n;
+
 // Keep all three indices of each visible triangle adjacent in draw order.
 // Rebuild only from the first changed building. The prefix never references
 // unsampled terrain, and shadows see the same compact list as the camera.
@@ -32,12 +36,13 @@ export function radialCoverage(entry,count,agl,scale) {
     return old.rejected;
   }
   const mask=old?.mask||new Uint8Array(entry.capacity),step=bins/ends.length;
-  const faces=source.faces;
+  const {faces,places}=source;
   const h2=agl*agl,s2=scale*scale,stable=old?.n??count;
   let first=Infinity,write=filter?0:ends[keep-1],rejected=0,run=-1;
   for(let j=filter?0:keep;j<count;j++) {
     const dx=anchors[j*3]-x,dz=anchors[j*3+1]-z;
-    const tower=ranks&&j<4096&&(ranks[j>>>3]&(1<<(j&7)));
+    const rank=!places?j:places[j]>(j?places[j-1]:0)?places[j]-1:4096;
+    const tower=ranks&&rank<4096&&(ranks[rank>>>3]&(1<<(rank&7)));
     const distant=j>=keep&&!tower&&dx*dx+dz*dz+h2>cut[(j*step)|0]*s2;
     const off=(distant||(filter&&entry.hidden.has(j)))?1:0;
     if(j>=stable||mask[j]!==off) {

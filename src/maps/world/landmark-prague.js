@@ -15,7 +15,7 @@ export function stVitus(m) {
   // High vessel: nave, choir with its seven-sided end, transept.
   const wing=(z0,z1,n)=>{
     const L=z1-z0,mid=(z0+z1)/2;
-    box(0,-4,mid,13.4,42,L,sand);
+    box(0,-8,mid,13.4,46,L,sand);
     for(const s of sides) {
       const p=wall(s*6.7,mid,s,0);
       for(let i=0;i<n;i++) {
@@ -29,7 +29,7 @@ export function stVitus(m) {
         const b=z-L/n/2*(p(1,0)[2]>p(0,0)[2]?1:-1);
         // Double flyers from the outer piers of the chapels.
         for(const [y0,y1] of detail?[[19,27],[26,34]]:[[24,33]])beam([s*17.4,y0,b],[s*6.7,y1,b],detail?.62:.8,pale);
-        box(s*17.6,-4,b,2.6,33,1.5,sand,1.9,1.2);
+        box(s*17.6,-8,b,2.6,37,1.5,sand,1.9,1.2);
         if(detail){spire(m,s*17.6,b,29,1.1,7.6,pale,4,pale);box(s*7,37.6,b,.9,1.6,.9,pale);}
       }
     }
@@ -44,7 +44,7 @@ export function stVitus(m) {
   // Chevet, chapels around it.
   const end=[];
   for(let i=0;i<=5;i++){const a=(i-2.5)*Math.PI/5.6;end.push([6.7*Math.sin(a),-46-7.6*Math.cos(a)]);}
-  prism(m,[...end,[6.7,-45],[-6.7,-45]],-4,38,sand);
+  prism(m,[...end,[6.7,-45],[-6.7,-45]],-8,38,sand);
   // Between the choir roof and the seven sides.
   for(const s of sides) {
     const [x,z]=end[s>0?5:0],q=[[x,38,z],[s*6.7,38,-46],[0,52.6,-46]];
@@ -56,24 +56,24 @@ export function stVitus(m) {
     panel(m,p,0,19,w*.6,15.6,.12,pane(m,p,0,19,0x343b45));
     const r=Math.atan2(nx,nz),q=k=>[k*Math.sin(r),-46+k*Math.cos(r)];
     const [u,v]=q(16.6);
-    lathe(m,u,v,[[-4,4.6],[14.6,4.6,sand],[15,5,pale],[15.4,5,pale],[19.6,.4,slate]],6);
+    lathe(m,u,v,[[-8,4.6],[14.6,4.6,sand],[15,5,pale],[15.4,5,pale],[19.6,.4,slate]],6);
     if(detail) {
       const o=wall(...q(20.7),nx,nz);
       lancet(m,o,0,4,2.4,8.6,pane(m,o,0,4,0x343b45),pale,.25,2);
     }
     const t=r+Math.PI/11.2,[x,z]=[17.4*Math.sin(t),-46+17.4*Math.cos(t)];
     if(i<4) {
-      box(x,-4,z,1.9,33,1.9,sand,1.4,1.4);
+      box(x,-8,z,1.9,37,1.9,sand,1.4,1.4);
       if(detail)spire(m,x,z,29,1.1,7.6,pale,4,pale);
       beam([x,25,z],[7*Math.sin(t),33.6,-46+7*Math.cos(t)],.62,pale);
     }
   }
-  prism(m,Array.from({length:7},(_,i)=>{const a=Math.PI+(i-3)*Math.PI/6.4;return [15*Math.sin(a),-46+15*Math.cos(a)];}).concat([[15,-44],[-15,-44]]),-4,16,sand,slate);
+  prism(m,Array.from({length:7},(_,i)=>{const a=Math.PI+(i-3)*Math.PI/6.4;return [15*Math.sin(a),-46+15*Math.cos(a)];}).concat([[15,-44],[-15,-44]]),-8,16,sand,slate);
   // Aisles and chapels with lean-to roofs.
   for(const s of sides)for(const [z0,z1] of [[-45,-6.5],[6.5,46]]) {
     const L=z1-z0,mid=(z0+z1)/2,w=11.2;
-    if(s>0&&z0>0){box(s*13,-4,(28+z1)/2,w,20,z1-28,sand);hip(m,s*13,(28+z1)/2,w,z1-28,16,2.4,slate,5);continue;}
-    box(s*12.4,-4,mid,w,19,L,sand);
+    if(s>0&&z0>0){box(s*13,-8,(28+z1)/2,w,24,z1-28,sand);hip(m,s*13,(28+z1)/2,w,z1-28,16,2.4,slate,5);continue;}
+    box(s*12.4,-8,mid,w,23,L,sand);
     ridge(s>0,0,slate,[s*6.7,18.4,z0],[s*6.7,18.4,z1],[s*18,15.1,z1],[s*18,15.1,z0]);
     const p=wall(s*18,mid,s,0),n=Math.round(L/6.8);
     for(let i=0;i<n;i++) {
@@ -84,7 +84,7 @@ export function stVitus(m) {
     if(detail)box(s*18,14.8,mid,.6,1.4,L,pale);
   }
   // Transept. The south arm carries the great window and the Golden Gate.
-  box(4,-4,0,54,42,12.4,sand);
+  box(4,-8,0,54,46,12.4,sand);
   saddle(m,4,0,54,12.4,38,13.6,'x',slate,sand);
   for(const s of sides) {
     const p=wall(4+s*27,0,s,0);
@@ -98,9 +98,9 @@ export function stVitus(m) {
   // Great south tower: Gothic to the gallery, a Renaissance and Baroque
   // helmet of copper above it.
   const x=16.9,z=16.8;
-  box(x,-4,z,13.6,59,13.6,sand);
+  box(x,-8,z,13.6,63,13.6,sand);
   for(const a of sides)for(const b of sides) {
-    box(x+a*7,-4,z+b*7,3.4,54,3.4,sand,2.2,2.2);
+    box(x+a*7,-8,z+b*7,3.4,58,3.4,sand,2.2,2.2);
     if(detail)spire(m,x+a*7,z+b*7,50,1.2,6,pale,4,pale);
   }
   const faces=walls(x,z,13.6,13.6);
@@ -128,7 +128,7 @@ export function stVitus(m) {
   beam([x,94.2,z],[x,96.6,z],.1,gold);
   // West front: portals, rose and two pierced spires.
   const front=wall(0,59.6,0,1);
-  box(0,-4,55.7,14,42,7.8,pale);
+  box(0,-8,55.7,14,46,7.8,pale);
   if(detail) {
     rose(m,front,26,5.2,pale,20);
     for(const u of [-5.4,0,5.4])lancet(m,front,u,.1,u?3.4:4,u?7.6:9.4,dark,sand,.6,3);
@@ -138,9 +138,9 @@ export function stVitus(m) {
   } else {panel(m,front,0,21.6,8,8.6,.12,dark);m.face(pale,front(-6.6,38,.1),front(6.6,38,.1),front(0,51,.1));}
   for(const s of sides) {
     const u=s*10.6,v=55.3;
-    box(u,-4,v,9.6,48,9.6,pale);
+    box(u,-8,v,9.6,52,9.6,pale);
     for(const a of sides)for(const b of sides) {
-      box(u+a*4.7,-4,v+b*4.7,1.9,46,1.9,pale,1.2,1.2);
+      box(u+a*4.7,-8,v+b*4.7,1.9,50,1.9,pale,1.2,1.2);
       spire(m,u+a*4.7,v+b*4.7,42,.9,7,pale,4,pale);
     }
     for(const [p] of walls(u,v,9.6,9.6))for(const [y,h] of [[14,10],[28,13]])if(detail)for(const k of sides)lancet(m,p,k*1.7,y,1.9,h,dark,sand,.25,2);
@@ -162,8 +162,10 @@ export function stVitus(m) {
   spire(m,0,0,50,1.3,15,slate,8,gold);
 }
 
-// Old Town is at -Z, the Lesser Town at +Z. Zero is the river.
-const path=[[-256,-.4,7.6],[-241.7,-.8,8.2],[-155.9,-2.3,10.4],[-60,1.8,11.2],[29.8,5.6,11],[73.9,4.9,10.4],[106.9,2.9,9.8],[182.6,-2.5,8.4],[205.5,-4.8,7.8],[227.5,-8.2,7.2],[256,-10.4,6.8]];
+// Old Town is at -Z, the Lesser Town at +Z. Zero is the river. The relief of
+// the game climbs to 15 m from Kampa on, higher than the real bank: the deck
+// follows it, or the last arches and both gate towers would stand in the ground.
+const path=[[-256,-.4,9.2],[-241.7,-.8,8.4],[-155.9,-2.3,10.4],[-60,1.8,11.2],[29.8,5.6,11],[73.9,4.9,10.9],[106.9,2.9,11.2],[182.6,-2.5,13.2],[205.5,-4.8,14.4],[227.5,-8.2,15.6],[256,-10.4,17.4]];
 export function charlesRoad(z) {
   let i=1;
   while(i<path.length-1&&z>path[i][0])i++;
@@ -242,7 +244,7 @@ export function charlesBridge(m) {
   tower(m,0,-247,11.4,31,49,true);
   tower(m,-18,250.5,11.8,28,46,false);
   // Low Judith tower and the crenellated gate between the two.
-  const y=6.8;
+  const y=charlesRoad(247)[1];
   block(m,0,247,9.6,10.6,-8,y+19,0xa89a80,{rows:[[y+9,2.4],[y+14,2.2]],size:.3,bay:4,day:dark});
   hip(m,0,247,10.4,11.4,y+19,9,0x8a4b38,4.9);
   spire(m,0,247,y+27.6,.7,3,slate,4);

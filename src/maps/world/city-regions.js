@@ -131,7 +131,7 @@ export const regions=[{
       [5.99,50.75],[6,50.76],[6.019,50.775],[5.97,50.79],[6.06,50.85],[6.06,50.91],[6,50.93],[6,50.97],[5.87,50.97],[5.889,50.994],[5.85,51.04],[5.94,51.03],[6.15,51.15],[6.13,51.18],[6.06,51.17],[6.06,51.21],[6.19,51.34],[6.21,51.46],
       [6.09,51.6],[6.1,51.64],[6.01,51.68],[6.01,51.72],[5.94,51.73],[5.96,51.78],[5.93,51.82],[6.08,51.85],[6.16,51.84],[6.09,51.89],[6.13,51.9],[6.34,51.82],[6.38,51.86],[6.46,51.85],[6.72,51.9],[6.81,51.96],
       [6.67,52.05],[7.03,52.23],[7.05,52.37],[6.97,52.45],[6.9,52.43],[6.71,52.46],[6.67,52.54],[6.74,52.56],[6.7,52.58],[6.74,52.63],[7.02,52.63],[7.04,52.65],[7.06,52.82],[7.19,53],[7.19,53.25],[7.02,53.33],
-      [6.9,53.46],[6.6,53.56],[6.6,53.68],[7.6,54.35],[8.15,55.1],[8.5,54.95],[8.66,54.9],[8.9,54.9],[9.19,54.85],[9.24,54.8],[9.44,54.81],[9.9,54.85],[10.3,54.75],[10.9,54.62],[11.3,54.57],[11.8,54.42],
+      [6.9,53.46],[6.6,53.56],[6.6,53.68],[7.6,54.35],[8.15,55.1],[8.47,55.075],[8.52,54.98],[8.66,54.9],[8.9,54.9],[9.19,54.85],[9.24,54.8],[9.44,54.81],[9.9,54.85],[10.3,54.75],[10.9,54.62],[11.3,54.57],[11.8,54.42],
       [12.5,54.62],[13.2,54.8],[13.8,54.65],[14.25,54.1],[14.21,53.92],[14.26,53.7],[14.3,53.51],[14.44,53.25],[14.38,53.19],[14.34,53.05],[14.14,52.96],[14.16,52.9],[14.12,52.85],[14.64,52.58],[14.55,52.38],
       [14.58,52.29],[14.71,52.24],[14.69,52.12],[14.76,52.08],[14.722,51.949],[14.69,51.91],[14.59,51.8],[14.73,51.66],[14.71,51.53],[14.95,51.45],[14.96,51.33],[15.02,51.27],[15.007,51.158],[14.96,51.06],[14.81,50.88],[14.81,50.86],
       [14.79,50.83],[14.74,50.81],[14.61,50.85],[14.63,50.92],[14.55,50.91],[14.57,50.98],[14.48,51.04],[14.4,51.01],[14.29,51.04],[14.24,50.98],[14.38,50.92],[14.35,50.88],[14.23,50.88],[14.03,50.8],
@@ -264,7 +264,7 @@ export const regions=[{
   civic:['belgium_civic'],
   brick:'belgium_interwar',
   rear:'belgium_rendered',
-  cores:[[50.8445,4.36,3.6],[51.2185,4.409,2.6],[51.0535,3.724,1.8],[51.2085,3.2255,1.4],[50.643,5.572,1.6],[50.879,4.7005,1.1],[51.028,4.4795,1],[50.4635,4.866,1],[50.454,3.952,.9],[50.605,3.388,.9],[49.6105,6.131,1.1]],
+  cores:[[50.8445,4.36,3.6],[51.2185,4.409,2.6],[51.0535,3.724,1.8],[51.2085,3.2255,1.4],[50.643,5.572,1.6],[50.879,4.7005,1.1],[51.028,4.4795,1],[50.4635,4.866,1],[50.454,3.952,.9],[50.605,3.388,.9],[49.6105,6.131,1.1],[49.4955,5.981,.8]],
   // The guild houses around the Grand-Place, the brick of Bruges and Ghent.
   quarters:[[50.8467,4.3524,170,['belgium_civic','belgium_eclectic','belgium_maitre','belgium_civic','belgium_eclectic']],
     ...[[51.2085,3.2255,1300],[51.0535,3.724,900]].map(at=>[...at,['belgium_eclectic','belgium_rendered','belgium_eclectic','belgium_interwar','belgium_eclectic']])],
@@ -276,7 +276,7 @@ export const regions=[{
       [51.2239,4.4014,39],[51.053,3.7273,37],[51.054,3.7229,35],[51.0537,3.7248,20],[51.2048,3.2243,20],[51.2082,3.2248,20],[51.2054,3.221,20],[50.8795,4.7012,51],[51.0288,4.4783,20], // Antwerp, Ghent, Bruges, Leuven, Mechelen
       [50.4645,4.86,20],[50.4731,4.8586,20],[50.4638,4.8671,20],[50.4541,3.95,20],[50.6066,3.389,28],[50.6056,3.3992,20],[50.6063,3.389,40],[50.608,3.3948,26],[50.6064,3.3886,20] // Namur, Mons, Tournai
     ])],
-  age:.36,
+  age:.34,   // above .35 the whole country would be an old town, see core()
   tiled:[.8,.2,.95],
   deck:'roof_gravel',
   pitched:[480,18],
@@ -329,11 +329,13 @@ export const regions=[{
   pitched:[760,21],
 },{
   // Paris and the north, down to Poitiers and Bourges. Farther south and in
-  // the Rhône valley roofs are red clay and walls plaster: another set.
+  // the Rhône valley roofs are red clay and walls plaster: another set. The
+  // eastern line runs a few km into the countries before it, so that no town
+  // on the border is left without a set.
   id:'france',
   lands:[[[-5.3,48.7],[-5.3,47.7],[-3.2,46.9],[-2.4,46.6],[-.5,46.7],[1.5,46.4],[3,46.3],[4.6,46.5],[5.9,46.5],[6.1,46.6],[6.45,46.95],[7.04,47.33],[6.88,47.37],[6.99,47.5],[7.17,47.49],[7.2,47.435],[7.4,47.44],[7.5,47.53],[7.585,47.577],
-    [7.6,47.66],[7.6,48.12],[7.79,48.55],[8.2,48.97],[7.4,49.17],[7.05,49.12],[6.94,49.21],[6.83,49.16],[6.75,49.17],[6.55,49.42],[6.37,49.46],[5.97,49.465],[5.8,49.54],[5.45,49.5],[4.86,49.79],[4.84,50.15],[4.2,49.97],[4.1,50.3],
-    [3.65,50.4],[3.27,50.53],[3.2,50.74],[2.65,50.83],[2.56,51.1],[1.75,51.05],[1.45,50.85],[.6,50.2],[-.5,49.95],[-1.8,49.85],[-2,49.75],[-1.98,49.6],[-1.75,48.95],[-2.3,48.85],[-3.5,49]]],
+    [7.6,47.66],[7.68,47.72],[7.68,48.1],[7.88,48.5],[8.28,48.96],[7.4,49.26],[6.6,49.3],[6.5,49.53],[5.97,49.58],[5.4,49.62],[4.96,49.86],[4.95,50.2],[4.3,50.15],[4.2,50.36],
+    [3.7,50.5],[3.36,50.6],[3.3,50.8],[2.75,50.88],[2.62,51.1],[2.56,51.1],[1.75,51.05],[1.45,50.85],[.6,50.2],[-.5,49.95],[-1.8,49.85],[-2,49.75],[-1.98,49.6],[-1.75,48.95],[-2.3,48.85],[-3.5,49]]],
   cells:[
     ['france_haussmann',9.6,6.8,2,lutetian],
     ['france_old_plaster',8.8,6,2,render],
@@ -479,11 +481,18 @@ function oldShare(r,lat,lon) {
 }
 
 // The entry of a list around a point cx, cz metres east and south of the
-// centre of a cell.
+// centre of a cell. The far cells are built between two frames, so only what
+// reaches into the cell is measured for each of its buildings.
+const halfCell=1250,reaching=new WeakMap();
 function around(list,lat,lon,{cx=0,cz=0},fits) {
-  if(!list.length)return;
-  const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
-  return list.find(e=>Math.abs(e[0]*111195-north)<e[2]&&Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[3];
+  let cell=reaching.get(list);
+  if(cell?.lat!==lat||cell.lon!==lon) {
+    const k=Math.cos(lat*Math.PI/180)*111195;
+    cell={lat,lon,near:list.map(e=>[(e[1]-lon)*k,(lat-e[0])*111195,e])
+      .filter(([x,z,e])=>Math.max(Math.abs(x),Math.abs(z))<e[2]+halfCell)};
+    reaching.set(list,cell);
+  }
+  return cell.near.find(([x,z,e])=>Math.hypot(x-cx,z-cz)<e[2]&&(!fits||fits(e[3])))?.[2][3];
 }
 /** The kind of a monument, a key of `finishes`. A church among ruins is none. */
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
@@ -551,7 +560,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
 const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
-const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
+const deck=/^roof_(gravel|tar|membrane|concrete|shingle|tile)$/;
 export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
   if(place) {
@@ -562,12 +571,14 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   }
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
-  // The archive took a wide block of unknown height for a factory.
-  const hall=core(r)&&area>1700&&factory.test(style.wall.name);
+  // The archive took a wide low block for a factory. A higher one is a
+  // station or a works by its land use, near and far.
+  const hall=core(r)&&area>1700&&height<=12&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {
     const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24,cx,cz},{civic,commercial});
     style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
     if(roof&&(hall||deck.test(style.roof.name)))style.roof=roof;
+    else if(!roof&&/^roof_(shingle|tile)$/.test(style.roof.name))style.roof=named.roof_gravel;
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
   if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
