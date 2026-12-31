@@ -223,8 +223,9 @@ the height corrections since the `--rebuild`, run that again first: the tool com
 pages, not the tiles below them. Then copy the `.bin` files of OUTPUT and INDEX to `map/`
 and replace `map.json` by INDEX/map.json. Publish them as described
 [above](#whole-cities-on-top-of-a-nested-archive), in one upload with the game code of the
-same height corrections. Until both are out, one building per changed correction can be
-missing or drawn twice where the near and the far city meet.
+same height corrections. A changed correction can shift the ranks of a whole cell. Until
+both are out, many of its buildings can be missing or drawn twice where the near and the
+far city meet.
 Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
 direct rows and would drop the other cells of the page.
 
