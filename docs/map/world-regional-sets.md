@@ -24,6 +24,11 @@ sürdürür. Üç set vardır:
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
   8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
+- `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
+  Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
+- Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
+  yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir.
+- Dükkân katı ana yolların iki yanında 26 m'ye kadar aranır (`city-zones.js`, `road`).
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar).
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
   ile yaklaşınca yerine gelen bina bu yüzden aynı renktedir. WebGPU denemesinde set yüklenmez, benzer dokular kalır.

@@ -151,7 +151,7 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   } else if(industrial||(!civic&&area>1700&&height<=(region?7.5:12)&&!noFactory(region))) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
   } else if(region) {
-    ({wall,ground,roof}=regionalStyle(region,{area,height,key},{civic,commercial}));
+    ({wall,ground,roof}=regionalStyle(region,{area,height,key,cx,cz},{civic,commercial}));
     if(shape==='flat')roof=undefined;
   } else if(civic) {
     wall=named.civic_stone;
@@ -194,5 +194,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
 
 // Port of tools/geo/city_mesh.py wall_u and wall_v. Narrow edges retain
 // their true width and windows end at whole storeys instead of being cut.
-export const repeats=(cell,length)=>length<.55*cell.width ? length/cell.width : Math.max(1,Math.round(length/cell.width));
+// Half a repeat of a regional front is complete in itself: a house with one
+// or two windows. Only narrower walls stay blank.
+export const tooNarrow=(cell,length)=>length<(cell.regional&&cell.floors?.27:.55)*cell.width;
+export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:.5 : Math.max(1,Math.round(length/cell.width));
 export const storeys=(cell,height)=>cell.floors>0 ? Math.max(1,Math.round(height*cell.floors/cell.height))/cell.floors : height/cell.height;

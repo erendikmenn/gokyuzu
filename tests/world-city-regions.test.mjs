@@ -2,7 +2,8 @@
 // and that the set of only one country is copied, whole or not at all.
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
-import {cells,named,styleFor,layerName} from '../src/maps/world/city-styles.js';
+import {cityZones} from '../src/maps/world/city-zones.js';
+import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
 import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
@@ -100,13 +101,33 @@ for(const [lat,lon] of [[37.77,-122.42],[35.68,139.76],[-33.87,151.2]])assert.ok
 // Each wall of a list gets all its colours, and none loses its hue at the upper limit.
 for(const r of regions.filter(r=>r.id!=='italy')) {
   const common=(a,b)=>b?common(b,a%b):a;
-  for(const c of r.cells.filter(c=>c.floors))for(const list of [r.old,r.modern,r.houses,r.commerce])
+  for(const c of r.cells.filter(c=>c.floors))for(const list of [r.old,r.modern,r.houses,r.commerce,...r.quarters.map(q=>q[3])])
     if(list.includes(c)&&new Set(list).size>1&&c.tints.length>3)assert.equal(common(list.length,c.tints.length),1,c.name);
   for(const c of r.cells)assert.ok(c.tints.filter(t=>Math.max(...t)>=250&&Math.min(...t)<190).length<=1,c.name+' has a palette brighter than its ground');
 }
 // Every core and monument lies in its own country.
-for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places])assert.equal(at(lat,lon),r.id,lat+','+lon);
-assert.ok(town(55.9505,-3.1935).filter(s=>by('uk').old.includes(s.wall)).length>1100,'the old town of Edinburgh');
+for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
+// Districts of one kind, also for a building away from the centre of its cell.
+for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-900,cz:1660},'uk_stucco',.7,.9],
+  [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05]]) {
+  const p=part(town(lat,lon,plan),s=>s.wall.name===name);
+  assert.ok(p>=least&&p<=most,name+' at '+lat+': '+p);
+}
+{
+  // Half a front fits a narrow house. A shared cell keeps its exact scale.
+  const front=by('uk').named.uk_georgian;
+  assert.equal(repeats(front,4.4),.5);assert.equal(repeats(front,9),1);
+  assert.ok(tooNarrow(front,2.3)&&!tooNarrow(front,2.6)&&tooNarrow(named.apartment_stucco,4));
+}
+{
+  // Shops line a boulevard whose middle is 20 m away, a lane does not reach.
+  const road=kind=>{
+    const line=[[0,2048],[4096,2048]].map(([x,y])=>({x,y}));
+    return cityZones({transportation:{length:1,extent:4096,feature:()=>({type:2,properties:{class:kind},loadGeometry:()=>[line]})}},1500);
+  };
+  assert.equal(road('primary').road(10,-20,0,1,26),2);assert.equal(road('primary').road(10,-20,0,1),0);
+  assert.equal(road('minor').road(10,-20,0,1,26),0);assert.equal(road('minor').road(10,-9,0,1,26),1);
+}
 
 // London and Paris: brick and stucco here, limestone and zinc there.
 for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'france_haussmann'],['uk',[51.5135,-.15],[51.6,-.33],'uk_georgian']]) {

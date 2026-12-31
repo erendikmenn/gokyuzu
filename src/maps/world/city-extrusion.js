@@ -1,6 +1,6 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
-import { styleFor,repeats,storeys,named } from './city-styles.js';
+import { styleFor,repeats,storeys,tooNarrow,named } from './city-styles.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
 import { terraceFrames,terraceWalls } from './city-terraces.js';
@@ -172,10 +172,10 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
           continue;
         }
         let lower=base,bottom=skirt;
-        const band=style.ground,narrow=length<.55*style.wall.width;
+        const band=style.ground,narrow=tooNarrow(style.wall,length);
         const shop=!base&&band&&space>=4&&top>band.height+2&&length>=.55*band.width;
         const street=r===0&&(shop||!narrow&&style.rear)
-          ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length):0;
+          ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length,style.wall.regional?26:0):0;
         const party=front?.party?.[i]||0;
         const lobby=shop&&(street===2||street===1&&top<9);
         if(facade&&!r) {

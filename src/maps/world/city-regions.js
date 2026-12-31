@@ -43,6 +43,8 @@ const pebble=paint([[236,232,222],[222,212,190],[240,236,228],[206,196,176],[228
  *          may repeat to make it more common.
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
+ * quarters [lat, lon, metres, walls]: districts whose old houses are mostly
+ *          of one kind
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
  *          named by brick, 'ruin' bare masonry
@@ -105,7 +107,7 @@ export const regions=[{
     ['france_shops',8,4.4,1],
     ['france_zinc',5,5,0,[[224,227,231],[200,204,210],[242,243,244],[182,186,194],[214,214,211],[152,157,167],[212,170,146]]],
   ],
-  old:['france_haussmann','france_haussmann','france_old_plaster','france_haussmann','france_old_plaster','france_thirties','france_haussmann','france_brick'],
+  old:['france_haussmann','france_haussmann','france_old_plaster','france_haussmann','france_old_plaster','france_thirties','france_haussmann','france_old_plaster'],
   modern:['france_slab','france_brick','france_thirties','france_slab','france_old_plaster'],
   houses:['france_old_plaster','france_thirties','france_old_plaster','france_brick'],
   commerce:['france_haussmann','france_haussmann','france_thirties','france_civic'],
@@ -114,6 +116,8 @@ export const regions=[{
   rear:'france_old_plaster',
   cores:[[48.865,2.335,4.6],[48.803,2.128,1.4],[50.6372,3.0634,1.5],[48.5819,7.7508,1.5],[49.4414,1.0935,1.4],[49.2554,4.0325,1.4],
     [47.2158,-1.5556,1.6],[48.1115,-1.68,1.3],[47.3222,5.0415,1.3],[47.3946,.6848,1.3],[47.902,1.906,1.2],[48.6925,6.1836,1.4]],
+  // Flemish brick in Lille and its neighbours.
+  quarters:[[50.66,3.1,14000,['france_brick','france_brick','france_old_plaster','france_brick','france_haussmann']]],
   places:[[48.8462,2.3459,40,'stone'],[48.872,2.3316,40,'stone'],[48.87,2.3245,25,'stone'],   // Panthéon, Opéra, Madeleine
     [48.8511,2.3348,60,'stone'],[48.8634,2.3452,32,'stone'],[48.8661,2.3125,60,'stone'],       // Saint-Sulpice, Saint-Eustache, Grand Palais
     [48.8405,2.342,50,'stone'],[48.8762,2.3188,36,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
@@ -137,7 +141,7 @@ export const regions=[{
     ['uk_semi',8.4,5.6,2,pebble],
     ['uk_portland',8,9,2,pale],
     ['uk_shops',8,4.4,1],
-    ['uk_slate',5,5,0,[[206,212,222],[180,186,197],[230,231,232],[240,178,146],[214,152,124],[156,162,173],[222,196,172]]],
+    ['uk_slate',5,5,0,[[206,212,222],[180,186,197],[230,231,232],[198,200,204],[208,160,136],[156,162,173],[216,212,206]]],
   ],
   old:['uk_georgian','uk_stucco','uk_georgian','uk_victorian','uk_stucco','uk_georgian'],
   modern:['uk_council','uk_council','uk_victorian','uk_georgian'],
@@ -150,6 +154,13 @@ export const regions=[{
   // lower than that from some 4 km on.
   cores:[[51.513,-.133,2.8],[55.9505,-3.1935,1.7],[55.861,-4.257,1.4],[51.3829,-2.3601,1.3],[53.4794,-2.2446,1.1],[53.4048,-2.9816,1.2],
     [52.4797,-1.9026,1],[51.4551,-2.5966,1.1],[54.9714,-1.6132,1],[53.9593,-1.0815,.9],[51.752,-1.2577,.9],[54.5968,-5.9301,1]],
+  // White stucco in Belgravia and Pimlico, South Kensington, Bayswater and
+  // Notting Hill, Primrose Hill. Pale stone in Bath, Edinburgh and
+  // Glasgow, along Regent Street and around the Bank.
+  quarters:[...[[51.4925,-.141,1000],[51.4985,-.153,620],[51.4945,-.178,900],[51.5135,-.187,1000],[51.539,-.156,600]]
+    .map(at=>[...at,['uk_stucco','uk_stucco','uk_georgian','uk_stucco','uk_stucco']]),
+    ...[[51.3829,-2.3601,3500],[55.9505,-3.1935,4500],[55.861,-4.257,5000]].map(at=>[...at,['uk_portland','uk_stucco','uk_portland','uk_portland','uk_georgian']]),
+    ...[[51.5105,-.1385,210],[51.5135,-.1405,150],[51.516,-.1417,170],[51.5131,-.0905,330]].map(at=>[...at,['uk_portland','uk_portland','uk_stucco','uk_portland']])],
   places:[[51.4993,-.1273,60,'stone'],[51.496,-.1397,40,'brick'],[51.5081,-.0761,80,'stone'],   // Westminster Abbey and Cathedral, the Tower
     [51.4963,-.1764,45,'stone'],[51.4966,-.1719,50,'stone'],[51.5135,-.1133,86,'stone'],         // the museums of South Kensington, Law Courts
     [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'brick'],                                     // Southwark Cathedral, Albert Hall
@@ -164,10 +175,12 @@ for(const r of regions) {
   r.named={};
   r.age??=.2;
   r.places??=[];
+  r.quarters??=[];
   r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
+  r.quarters=r.quarters.map(([lat,lon,d,walls])=>[lat,lon,d,walls.map(name=>r.named[name])]);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
   [r.ground,r.roof]=r.cells.slice(6);
@@ -208,13 +221,15 @@ function oldShare(r,lat,lon) {
   return share;
 }
 
-/** 'stone', 'brick' or 'ruin' for a monument cx, cz metres east and south of the
- * centre of a cell. A church among ruins is none of them. */
-function placeAt(r,lat,lon,{cx=0,cz=0,height}) {
-  if(!r?.places.length)return;
+// The entry of a list around a point cx, cz metres east and south of the
+// centre of a cell.
+function around(list,lat,lon,{cx=0,cz=0},fits) {
+  if(!list.length)return;
   const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
-  return r.places.find(([y,x,d,kind])=>Math.hypot(y*111195-north,x*k-east)<d&&(kind!=='ruin'||height<12))?.[3];
+  return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[3];
 }
+/** 'stone', 'brick' or 'ruin' for a monument. A church among ruins is none. */
+const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
 // Inside an old town, and not only on its outskirts.
 const core=r=>r&&share>.35;
 
@@ -244,11 +259,11 @@ export const noFactory=core;
 
 /** Wall, street floor and roof of an ordinary building in region r, which
  * regionAt() has just found for this place. roof undefined: a flat deck. */
-export function regionalStyle(r,{area,height,key},{civic,commercial}) {
+export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const seed=key>>>24;
   const old=draw(seed,1)/256<share;
   const house=!civic&&!commercial&&area<380&&height<9;
-  const list=civic?r.civic:commercial?r.commerce:old?r.old:house?r.houses:r.modern;
+  const list=civic?r.civic:commercial?r.commerce:old?around(r.quarters,lastLat,lastLon,{cx,cz})||r.old:house?r.houses:r.modern;
   const wall=list[draw(seed,3)%list.length];
   // Tall post-war blocks end in a terrace.
   const tiled=!old&&height>22?0:r.tiled[house?2:old?0:1];
@@ -274,7 +289,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   // The archive took a wide block of unknown height for a factory.
   const hall=core(r)&&area>1700&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {
-    const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24},{civic,commercial});
+    const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24,cx,cz},{civic,commercial});
     style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
     if(roof&&(hall||deck.test(style.roof.name)))style.roof=roof;
   }
