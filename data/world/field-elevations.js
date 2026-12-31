@@ -5,5 +5,5 @@ export const FIELD_ELEVATIONS = {
   ZGOW: 16,     // Jieyang Chaoshan, no record: http://www.gcmap.com/airport/SWA
   ZGDY: 217,    // Zhangjiajie Hehua, record 2600 m: https://skyvector.com/airport/ZGDY/Zhangjiajie-Hehua-Airport
   SLUY: 3665,   // Uyuni Joya Andina, record 3394 m: AIP Bolivia, SLUY AD 2.2
-  LBPG: 199,    // Graf Ignatievo, record 58 m (190 taken as feet): https://www.openaip.net/data/airports/6261469656f327852431b1e7
+  LBPG: 197,    // Graf Ignatievo, record 58 m (190 m taken as feet): the game's own terrain there
 };
