@@ -1,6 +1,7 @@
 // The monuments of the Arabian peninsula against their published sizes.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { missions } from '../src/maps/world/challenges.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { close, facing, lifted, measure } from './world-landmark-measure.mjs';
 
@@ -122,13 +123,21 @@ for(const detail of [false,true]) {
 const holy=landmarkSites.filter(s=>s.sacred).map(s=>s.id);
 assert.deepEqual(holy.sort(),['makkah-clock','masjid-al-haram','masjid-an-nabawi','sheikh-zayed-mosque']);
 const root=new URL('../src/',import.meta.url);
-for(const file of readdirSync(root,{recursive:true})) {
-  // The map itself draws and names them. Its photo tasks and lists do not.
-  if(!/\.(js|json)$/.test(file)||/^i18n[\\/]/.test(file)||/^maps[\\/]world[\\/](?!challenges|catalog)/.test(file))continue;
-  const text=readFileSync(new URL(file.replaceAll('\\','/'),root),'utf8');
+// The map itself draws and names them, in these files and nowhere else.
+const own=/^maps[\\/]world[\\/](city-regions|game-chart|game-landmarks|game-landmark-sites)\.js$/;
+const texts=readdirSync(root,{recursive:true}).filter(f=>/\.(js|json)$/.test(f)&&!/^i18n[\\/]/.test(f)&&!own.test(f))
+  .map(file=>[file,readFileSync(new URL(file.replaceAll('\\','/'),root),'utf8')]);
+const clear=(lat,lon,what)=>{
+  for(const s of landmarkSites)if(s.sacred)
+    assert.ok(Math.hypot(lat-s.lat,(lon-s.lon)*Math.cos(s.lat*Math.PI/180))*111.2>3,what+' is within 3 km of '+s.id);
+};
+for(const [file,text] of texts) {
   for(const id of holy)assert.ok(!text.includes(id),file+' names '+id);
-  // Nor is anything put there by its coordinates.
-  for(const [,lat,lon] of text.matchAll(/\blat"?:\s*(-?[\d.]+),\s*"?lon"?:\s*(-?[\d.]+)/g))for(const s of landmarkSites)
-    if(s.sacred)assert.ok(Math.hypot(lat-s.lat,(lon-s.lon)*Math.cos(s.lat*Math.PI/180))*111.2>1,file+' places something at '+s.id);
+  // Nor is anything put there by its coordinates, written as lat and lon in
+  // either order or as a pair.
+  for(const [all,a,b] of text.matchAll(/(-?\d{1,3}\.\d+)\s*,\s*(?:["']?[a-z]+["']?\s*:\s*)?(?=(-?\d{1,3}\.\d+))/gi)) {
+    clear(+a,+b,file+' '+all+b);clear(+b,+a,file+' '+all+b);
+  }
 }
+for(const [id,{lat,lon}] of Object.entries(missions))clear(lat,lon,'photo task '+id);
 console.log('PASS landmarks of Arabia: the Kaaba and the mosques, clock tower, towers of Riyadh, Dubai and Doha');
