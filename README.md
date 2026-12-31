@@ -46,7 +46,8 @@ This branch also contains a [staging preview](docs/flight/staging-ucuslari.md) w
   steering).
 - **Runs on phones:** quality presets per device class, adaptive resolution, frame pacing, streaming budgets, and a
   first-flight tutorial for each kind of aircraft.
-- **Language:** the game's text is Turkish. An English interface is a [starter task](docs/good-first-issues.md).
+- **Languages:** Turkish and English. Visitors from Türkiye start in Turkish, everyone else in English; the first row of
+  the settings switches (`?lang=tr` or `?lang=en` does it for one visit).
 
 ## Tech stack
 

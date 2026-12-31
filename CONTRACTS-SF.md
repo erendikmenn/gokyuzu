@@ -1,12 +1,12 @@
 # Gökyüzü SF: contracts for the San Francisco Bay flight simulator
 
 This is the **source of truth** for every agent. Read it fully before writing code. The old island game lives in
-`src/ada/` + `ada.html` (read-only reference; do not edit it). The new game is `index.html` → `src/app/main.js`.
+`src/ada/` + `ada.html` (read-only reference; do not edit it). The new game is `index.html` → `src/app/start.js` (the visitor's language) → `src/app/main.js`.
 
 Stack: browser, Three.js r186 (`import * as THREE from 'three'`, addons via `three/addons/...`), plain ES modules, no build
 step, import map in the HTML. Assets are produced offline by **Blender 5.2** scripts (headless) and Python pipelines and
 loaded as glTF (GLB), images and binary tiles. Target: 60 fps in Safari on an Apple M4 Max at 1440p–5K.
-Player-facing text is **Turkish**; code, identifiers and comments are English.
+Player-facing text is **Turkish in the source, inside `$t()`**, with its English in `src/i18n/en.js` (rules: the head of `src/i18n/index.js`); code, identifiers and comments are English.
 
 ## 1. Coordinates and units (everyone)
 
@@ -626,7 +626,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
 
 The owner's rules: no visual/art work. Gameplay markers (rings, gates, pad outlines) and UI panels are allowed but kept plain
 and cheap (instanced, no new heavy assets). Everything must stay optimized: no per-frame allocations, lazy-loaded code
-(missions are their own chunk in the production bundle), touch/mobile and desktop both supported, Turkish player text.
+(missions are their own chunk in the production bundle), touch/mobile and desktop both supported, player text in both languages.
 
 - **Failures (flight models)**: `flight.failures` = `{ inject(kind, opts?), clear(kind?), active /* Map kind → opts */ }`
   and `flight.on('failure', { kind, on })`. Kinds: `engine` (`{ index }`, 0-based; fixed wing and UH-60), `engineAll`,
