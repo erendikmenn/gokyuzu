@@ -24,6 +24,8 @@ export function slant(a,b,A,B,y,Y) {
     return [at(0)+nx*d,h,at(1)+nz*d];
   };
 }
+/** An even scatter between 0 and 1, to pick lit rooms without a pattern. */
+export const chance=(i,j,k=0)=>{ let h=(i+1)*374761393+(j+1)*668265263+(k+1)*974711;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296; };
 const tones=[0xefc38d,0xf6dca8,0xc4d0d2,0xe0b27c,0xf0e2c4,0xaebfc6];
 /** Glass between piers and spandrels.
  * glass   colours of the panes, by wall

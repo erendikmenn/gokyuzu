@@ -46,6 +46,9 @@ import { marinaBaySands, artScience, supertreeGrove, cooledConservatories, espla
 import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
 import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
+import { orientalPearl, shanghaiTower, shanghaiWfc, jinMao } from './landmark-shanghai.js';
+import { nSeoulTower, lotteWorldTower, building63 } from './landmark-seoul.js';
+import { cctvHeadquarters, citicTower, birdsNest, grandTheatre } from './landmark-beijing.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
 import { tokyoSkytree } from './landmark-tokyo-skytree.js';
 import { zojoji } from './landmark-zojoji.js';
@@ -820,6 +823,9 @@ const build = {
   'marina-bay-sands': marinaBaySands, 'artscience-museum': artScience, 'supertree-grove': supertreeGrove,
   'cooled-conservatories': cooledConservatories, esplanade, 'singapore-flyer': singaporeFlyer,
   'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
+  'oriental-pearl': orientalPearl, 'shanghai-tower': shanghaiTower, 'shanghai-wfc': shanghaiWfc, 'jin-mao': jinMao,
+  'n-seoul-tower': nSeoulTower, 'lotte-world-tower': lotteWorldTower, 'building-63': building63,
+  'cctv-headquarters': cctvHeadquarters, 'citic-tower': citicTower, 'birds-nest': birdsNest, 'grand-theatre': grandTheatre,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,
