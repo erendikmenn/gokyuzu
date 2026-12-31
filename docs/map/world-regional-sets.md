@@ -2,7 +2,7 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yedi set vardır:
+sürdürür. On bir set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -10,6 +10,14 @@ sürdürür. Yedi set vardır:
   Bordeaux, Nice) bilerek sınırın dışında kalır, orada ortak dokular sürer. Güney için ayrı bir set gerekir.
 - **Birleşik Krallık** (Londra ve ülkenin tamamı): sarı tuğlalı Georgian sıra ev, beyaz sıvalı teras, cumbalı Victoria
   dönemi kırmızı tuğla, belediye bloğu, ikiz banliyö evi, Portland taşı kamu binası, ahşap dükkân katı, arduvaz çatı.
+- **Almanya**: Gründerzeit sıvalı cephesi, her kentte görülen düz sıvalı ev, kuzeyin tuğlası, doğunun panel bloğu, eski
+  kentlerin ahşap karkaslı evi, kumtaşı kamu binası, dükkân katı, düz kiremit çatı.
+- **Hollanda**: tuğla kanal evi, boyalı ev, Amsterdam Okulu tuğlası, galerili blok, banliyö sıra evi, taş kuşaklı
+  tuğla kamu binası, ahşap dükkân cephesi, oluklu kiremit.
+- **Belçika ve Lüksemburg**: Brüksel'in beyaz konak cephesi, sıvalı ev, taş kuşaklı tuğla (1880–1914), 1960'ların
+  apartmanı, iki savaş arası tuğla evi, taş kamu binası, dükkân katı, küçük koyu kiremit.
+- **Çekya**: barok kent evi, düz sıvalı ev, 1890–1914 süslü apartmanı, yenilenmiş panel blok, iki savaş arası düz
+  cephe, kumtaşı kamu binası, kemerli sokak katı, kırmızı düz kiremit.
 - **Barselona** (Llobregat ile Besòs arası ve komşuları, `barcelona`): Eixample'ın taş balkonlu cephesi, kapalı cumbalı
   modernist ev, panjurlu Gotik mahalle evi, tuğla ve seramik kaplı bloklar, Montjuïc taşı kamu binası, kırmızı karo
   döşeli düz teras çatı. İspanya'nın içinde kaldığı için kayıtta ondan önce gelir.
@@ -22,16 +30,24 @@ sürdürür. Yedi set vardır:
   çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır. `age` 0,35'in üstündedir ki geniş alçak yapılar
   fabrika sayılmasın, ölçülmemiş evleri de bütün adaları kaplayan `[5, 5]` m'lik `quarters` satırı alçak tutar. Yalnız Ermoupoli 5,5–11,5 m'ye çıkar.
 
+Almanya, Hollanda, Belçika-Lüksemburg ve Çekya'nın sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
+ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
+karesinin ortasına bakar, bu yüzden çizgi 185 sınır kasabasında kare ortasına göre ayarlandı
+(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin ve
+Słubice komşunun setini, České Velenice ortak dokuları giyer.
+
 ## Nasıl çalışır
 
 - Bir set sekiz dokudur: **altı cephe, bir sokak katı, bir çatı.** Sıraları sabittir (`city-regions.js`, `fallbacks`).
 - Ortak doku dizisinin sonunda (42 katman) sekiz yedek katman durur. İlk set gelene kadar yedek katmanlar benzer San
   Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez.
 - **Yalnız üzerinde uçulan ülkenin seti iner** (`city-regional.js`) ve yedek katmanların üstüne yazılır. Başka ülkenin
-  setine geçilince aynı yere o yazılır. Bunun için sınırın yeterince ötesine geçmek gerekir (`leftRegion`), Barselona ve Kiklad adaları gibi başka bir setin içindeki bölgeye (`within`) girince ise hemen değişir, sınır boyunca uçan biri
-  setleri değiştirip durmaz. Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
+  setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 3 km ötesine geçmek ya da komşunun eski bir kentine
+  (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Barselona ve Kiklad adaları gibi
+  başka bir setin içindeki bölgeye (`within`) girince set hemen değişir. Kehl'den Strazburg'a uçarken değişim
+  hiçbir kareyi uzatmaz: en uzun kare 21,7 ms, değişimsiz uçuşta 21,3 ms (Mac, 16 saniyelik uçuş, ikişer tur). Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
-  yaklaşık 0,2–0,45 MB indirme.
+  yaklaşık 0,2–0,55 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
   8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. 400 m²'den küçük ve en yakın komşusu 12 m'den uzak olan yapı büfe ya da park köşkü sayılır ve alçak kalır (`city-footprints.js`). Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. 430 m²'den büyük ama 4,5 m'den ince tabanlar (sur, sera) da yükselmez. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
@@ -49,7 +65,7 @@ sürdürür. Yedi set vardır:
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
-- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
+- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un ve Amsterdam'daki A'DAM kulesinin parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
 - Bilinen eksikler: 38 m'den yüksek ve `places` içinde olmayan taş yapılar ortak gökdelen dokularını giyer. İtalya'da düz çatıların bir
   kısmı siyah kalır (`deck` yok, eklemek Roma'yı da değiştirir). Kendi renkleri verilen cephelerin avlu yüzü ayrı çizilmez.
 - Suyun üstündeki iskele ve tekneler yükselmez.
@@ -67,7 +83,7 @@ sürdürür. Yedi set vardır:
 3. `src/maps/world/city-regions.js`, `regions` dizisine bir kayıt eklenir: ülkenin kaba sınırı (`lands`, [boylam,
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
    `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
-   dışındaki eski bina payı (`age`, verilmezse 0,2), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
+   dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
    (`pitched`, verilmezse 450 m² ve 16 m; bütün çatıları düz olan yerde `[1,1]`). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
    (son setlerde renkler yedişer), yoksa bir cephe renklerinin yalnız bir kısmını alır. `paint` için verilen `ground`
    değeri en açık renkten koyu olmamalı, yoksa açık renkler tek beyaza düşer. Hücrenin ölçüsü aynı
@@ -116,3 +132,10 @@ Kolezyum, San Pietro ve Pantheon için Sketchfab'ın indirilebilir modelleri tar
 1.509.784), Pantheon (CMBC, 1.488.152; 3dfovea, 668.640). "Vatican and St. Peter Basilica" (gnaz, 109.803) Google
 Maps'ten çıkarılmıştır, içeriği yeniden dağıtılamaz. CGTrader ve TurboSquid sonuçları ücretlidir veya dosyanın açık depoda
 yayımlanmasına izin vermez. Bu yüzden anıtlar koddan kurulur, Poly Haven'ın CC0 sıva ve kiremit fotoğrafları kullanılır.
+
+Berlin, Amsterdam, Brüksel ve Prag için de aynı arama yapıldı. Üçgen sayıları: Brandenburg Kapısı 14.016 (CC BY, atlı
+araba yok), 37.942, 390.218, 997.483; Reichstag 1.952 (CC BY, çok kaba) ve 1.033.133; Berlin televizyon kulesi
+672–4.368 (CC BY, çok kaba); Berlin Katedrali 263.189–2.000.536; Atomium 61.208 ve 499.949; Prag Kalesi 1.517.663; Aziz
+Vitus 512.839; Rijksmuseum 716.727; Amsterdam Centraal 1.130.377. Týn Kilisesi, Karl Köprüsü ve Brüksel Belediye Sarayı
+için uygun model çıkmadı. Bütçeye sığanlar oyundaki öteki anıtlardan belirgin biçimde kaba olduğundan on dokuz simge de
+koddan kuruldu.

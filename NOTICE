@@ -97,6 +97,8 @@ World flight map (staging)
   Roads, waterways, land use, structures and airfields include edited OpenFreeMap extracts from the 20 December
   2026 archive (https://openfreemap.org/). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0. The offline
   processors in tools/geo/world preserve the attribution of the source databases.
+  The positions of the churches, town halls and gate towers listed in src/maps/world/city-regions.js come from
+  OpenFreeMap tiles as well (archive of 27 December 2026). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0.
   Additional building outlines are derived from Microsoft Global ML Building Footprints
   (https://github.com/microsoft/GlobalMLBuildingFootprints). The data is supplied under CDLA-Permissive-2.0.
   See data/world/CDLA-Permissive-2.0.txt and the copy next to the staged map at
@@ -105,13 +107,14 @@ World flight map (staging)
   Copernicus GLO-90 notice applies to the World relief. USGS 3DEP one arc-second elevation supplements selected
   urban regions, with resampling and blending at their edges. Courtesy of the U.S. Geological Survey.
 
-Landmark dimensions (World map: Sacré-Cœur, Invalides, Tower Bridge)
+Landmark dimensions (World map: Sacré-Cœur, Invalides, Tower Bridge, Brandenburg Gate)
   Heights and radii of the domes and the bell tower of Sacré-Cœur are taken from the modelling script france/sc_modele.py in
   https://github.com/ysimonx/3dmr-landmarks by Yannick Simon, released under CC0 1.0 (read on 31 December 2026). The
   script was checked by its author against IGN LiDAR HD. Roof heights of Sacré-Cœur and Les Invalides were measured for this project on the same
   open survey: © IGN, LiDAR HD, Licence Ouverte / Open Licence 2.0, https://geoservices.ign.fr/lidarhd. No model,
   texture or point cloud is included. The geometry is written for this project.
-  The low joint of the Tower Bridge chains comes from world/tbr_modele.py in the same CC0 repository.
+  The low joint of the Tower Bridge chains comes from world/tbr_modele.py in the same CC0 repository, the columns,
+  passages and heights of the Brandenburg Gate from world/bg_modele.py.
 
 Overture Maps Foundation (İstanbul and Türkiye buildings)
   Contains data from Overture Maps Foundation (https://overturemaps.org), releases 2026-09-23.0 (İstanbul) and
@@ -135,7 +138,7 @@ Copernicus DEM GLO-90 (Türkiye regional terrain)
 SRTM (Türkiye terrain along the Armenian border, where GLO-30 publishes no tiles)
   NASA Shuttle Radar Topography Mission. Public domain. Courtesy of NASA and the U.S. Geological Survey.
 
-Natural Earth (names and outlines of Türkiye's neighbours)
+Natural Earth (names and outlines of Türkiye's neighbours; borders of the building sets of the world map)
   https://www.naturalearthdata.com. Public domain.
 
 World Magnetic Model 2025 (compass variation across Türkiye and Northern Cyprus)
