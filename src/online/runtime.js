@@ -20,14 +20,15 @@ import { createCrafts } from './crafts.js';
 import { createSendClock, createTrack } from './track.js';
 import { inviteUrl, reachable } from './where.js';
 import { FLAG, MAX_PLAYERS, SEND_HZ, isTarget } from './protocol.js';
-import { MODE_TEXT, copyText, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
+import { MODE_TEXT, copyText, homeOnly, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
 
 const CSS = `
 .gko{position:absolute;inset:0;pointer-events:none;font:600 12px/1.25 var(--gk-sans);color:#f1f6fb}
 .gko button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 .gko button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .gkh-touch .gko-tag{font-size:10.5px;padding:1px 5px}
-.gko-tag{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 7px;border-radius:7px;background:rgba(6,14,24,.62);will-change:transform}
+.gkh-touch .gko button{min-height:44px;min-width:44px}
+.gko-tag{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 7px;border-radius:7px;background:rgba(6,14,24,.8);will-change:transform}
 .gko-tag b{font-weight:750}.gko-tag i{font-style:normal;color:#b9cadb;margin-left:5px}
 .gko-tag[data-mode=ghost]{color:#cfd6ff}.gko-tag[data-mode=armed]{color:#ffd2b3}
 .gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(300px,80vw)}
@@ -107,7 +108,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         others.set(p.slot, o = { player: p, track: createTrack(), pose: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }, seen: false, d: 0 });
         o.tag = el('div', 'gko-tag', tags); o.tag.style.display = 'none'; el('b', '', o.tag, p.name); o.tagFar = el('i', '', o.tag);
         o.row = el('div', 'gko-row', people); o.arrow = el('em', '', o.row); o.who = el('span', '', o.row); o.what = el('small', '', o.row);
-        o.go = el('button', '', o.row, $t('Yanına git')); o.go.type = 'button'; o.go.onclick = () => { o.go.blur(); join(o); };
+        o.go = el('button', '', o.row, $t('Yanına git')); o.go.type = 'button'; o.go.setAttribute('aria-label', `${$t('Yanına git')}: ${p.name}`); o.go.onclick = () => { o.go.blur(); join(o); };
         crafts.want(p.aircraft);
       }
       o.player = p; o.tag.dataset.mode = p.mode;
@@ -204,7 +205,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     modes.group.hidden = invite.hidden = over; back.hidden = !over || told === 'gone' || told === 'version';
     fire.hidden = over;
     if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
-    const more = over ? '' : [!reachable() && $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
+    const more = over ? '' : [!reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : n < 2 && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
     if (warn.textContent !== more) warn.textContent = more;
     seat();
     if (!open) return;
