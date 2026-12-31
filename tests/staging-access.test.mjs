@@ -80,18 +80,20 @@ const other = '198.51.100.20', bridge = `// bridge\nvar ALLOW = ["${other}"];\nv
 const live = at('live.js'), dev = at('dev.js'), mine = path.join(conf, 'staging_my_ip'), backups = path.join(conf, 'backups');
 fs.writeFileSync(live, bridge); fs.writeFileSync(dev, bridge); calls();
 put('aws', `echo "$2" >> "${at('calls')}"; a="$*"; file=$(printf '%s\\n' "$@" | sed -n 's/^fileb:\\/\\///p'); fails=$(cat "${at('fails')}" 2>/dev/null)
+tag=E$(cat "${at('tag')}"); case "$2" in update-function|test-function|publish-function) case "$a " in *"--if-match $tag "*) ;; *) exit 254;; esac;; esac
 [ "$fails" = "$2" ] && exit 254; [ "$fails" = "$2 INT" ] && { kill -INT $PPID; exit 0; }
 case "$2" in
-  describe-function) case "$a" in *ETag*) echo E1;; *Comment*) cat "${at('comment')}";; *) echo '{"Comment":"kept"}';; esac;;
+  describe-function) case "$a" in *ETag*) echo "$tag";; *Comment*) cat "${at('comment')}";; *) echo '{"Comment":"kept"}';; esac;;
   get-function) for x in "$@"; do case "$x" in /*) out=$x;; esac; done; case "$a" in *LIVE*) cp "${live}" "$out";; *) cp "${dev}" "$out";; esac;;
-  update-function) cp "$file" "${dev}"; echo E2;;
-  test-function) [ -e "${at('broken')}" ] && { echo '{}'; exit; }; [ "$fails" = 'opens for all' ] && { echo '{"request":{"uri":"/build.json"}}'; exit; }; ip=$(sed 's/.*"ip": "\\([^"]*\\)".*/\\1/' "$file"); if grep '^var ALLOW' "${dev}" | grep -qF "\\"$ip\\""; then echo '{"request":{"uri":"/build.json"}}'; else echo '{"response":{"statusCode":403}}'; fi;;
+  update-function) printf '%s\\n' "$@" | grep -qx "file://.*" || exit 254; cp "$(printf '%s\\n' "$@" | sed -n 's/^file:\\/\\///p')" "${at('config')}"; cp "$file" "${dev}"; echo $((\${tag#E} + 1)) > "${at('tag')}"; echo "E$(cat "${at('tag')}")";;
+  test-function) case "$a" in *LIVE*) exit 254;; esac; [ -e "${at('broken')}" ] && { echo '{}'; exit; }; [ "$fails" = 'closes for all' ] && { echo '{"response":{"statusCode":403}}'; exit; }; [ "$fails" = 'opens for all' ] && { echo '{"request":{"uri":"/build.json"}}'; exit; }; ip=$(sed 's/.*"ip": "\\([^"]*\\)".*/\\1/' "$file"); if grep '^var ALLOW' "${dev}" | grep -qF "\\"$ip\\""; then echo '{"request":{"uri":"/build.json"}}'; else echo '{"response":{"statusCode":403}}'; fi;;
   publish-function) cp "${dev}" "${live}"; case "$fails" in 'answer lost') exit 254;; 'closed after') kill -HUP $PPID;; killed) kill -KILL $PPID;; esac;;
 esac`);
-fs.writeFileSync(at('comment'), 'someone else wrote this\n');
+fs.writeFileSync(at('comment'), 'someone else wrote this\n'); fs.writeFileSync(at('tag'), '1\n');
 const here = (ip) => { fs.writeFileSync(at('here'), ip); return run(); }, inLive = () => JSON.parse(/ALLOW = (\[.*\]);/.exec(read(live))[1]), body = (t) => t.replace(/^var ALLOW.*$/m, '');
 r = here('198.51.100.31'); assert.equal(r.status, 0, r.stderr); assert.deepEqual(inLive(), [other, '198.51.100.31']); assert.equal(read(mine).trim(), '198.51.100.31');
-assert.equal(body(read(live)), body(bridge), 'the bridge stays byte for byte'); assert.equal(fs.readdirSync(backups).filter((f) => f.endsWith('.js')).length, 1, 'the function before is kept');
+assert.equal(body(read(live)), body(bridge), 'the bridge stays byte for byte'); assert.deepEqual(fs.readdirSync(backups).filter((f) => f.endsWith('.js')).map((f) => read(path.join(backups, f))), [bridge], 'the function before is kept');
+assert.equal(read(at('config')).trim(), '{"Comment":"kept"}', 'and so are its description and its key-value store');
 calls(); assert.equal(here('198.51.100.31').status, 0); assert.ok(!read(at('calls')).includes('update-function'), 'the same address publishes nothing');
 here('198.51.100.32'); assert.deepEqual(inLive(), [other, '198.51.100.32'], 'the new address takes the place of the one before');
 here(other); assert.deepEqual(inLive(), [other]); assert.equal(read(mine), '', 'an address that was already listed is not this command\'s');
@@ -99,16 +101,21 @@ here('198.51.100.33'); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'so 
 fs.writeFileSync(at('broken'), ''); assert.equal(here('198.51.100.34').status, 1); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'a failed try is not published'); assert.equal(read(dev), read(live), 'and is taken back'); fs.rmSync(at('broken'));
 assert.equal(read(mine).trim(), '198.51.100.33');
 const stops = (how, ip) => { fs.writeFileSync(at('fails'), how); r = here(ip); fs.rmSync(at('fails')); assert.equal(read(dev), read(live), `no draft is left behind: ${how}`); return r.status; };
-for (const how of ['update-function', 'test-function', 'opens for all', 'publish-function', 'publish-function INT']) {
+for (const how of ['update-function', 'test-function', 'opens for all', 'closes for all', 'publish-function', 'publish-function INT']) {
   assert.notEqual(stops(how, '198.51.100.34'), 0); assert.deepEqual(inLive(), [other, '198.51.100.33']); assert.equal(read(mine), '198.51.100.33\n');
 }
 // AWS published, but this computer never heard of it: the address is noted all the same, so the next run takes it out.
 assert.equal(stops('answer lost', '198.51.100.35'), 0, r.stderr); assert.deepEqual(inLive(), [other, '198.51.100.35']); assert.equal(read(mine), '198.51.100.35\n');
 assert.notEqual(stops('closed after', '198.51.100.36'), 0); assert.deepEqual(inLive(), [other, '198.51.100.36']); assert.equal(read(mine), '198.51.100.36\n');
 assert.notEqual(stops('killed', '198.51.100.33'), 0); assert.equal(read(mine), '198.51.100.33\n198.51.100.36\n', 'both are noted before AWS is asked');
-fs.readdirSync(conf).filter((f) => f.startsWith('.gate')).forEach((f) => fs.rmSync(path.join(conf, f), { recursive: true }));
 fs.writeFileSync(live, read(live).replace('"198.51.100.33"', '"198.51.100.36", "198.51.100.33"')); fs.writeFileSync(dev, read(live)); here('198.51.100.33'); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'every address of a run that was killed goes'); assert.equal(read(mine), '198.51.100.33\n');
 fs.appendFileSync(dev, '// someone is editing\n'); assert.equal(here('198.51.100.35').status, 1, 'an unpublished edit of someone else stops it'); assert.deepEqual(inLive(), [other, '198.51.100.33']);
+for (const [odd, why] of [[read(live) + 'var ALLOW = ["198.51.100.1"];\n', 'two lists'], [read(live).replace(/ALLOW = .*;/, "ALLOW = ['198.51.100.1'];"), 'a list it cannot read'], [read(live) + '//' + 'x'.repeat(10240), 'no room left']]) {
+  const good = read(live); fs.writeFileSync(live, odd); fs.writeFileSync(dev, odd); calls();
+  assert.notEqual(here('198.51.100.37').status, 0, why); assert.equal(read(live), odd); assert.ok(!read(at('calls')).includes('update-function'), why); fs.writeFileSync(live, good); fs.writeFileSync(dev, good);
+}
+const lock = path.join(dir, 'com.gokyuzu.staging-home-ip.lock'); fs.mkdirSync(lock); calls(); assert.notEqual(here('198.51.100.37').status, 0, 'one run at a time'); assert.ok(!read(at('calls')).includes('get-function')); fs.rmdirSync(lock);
+put('curl', 'exit 7'); r = run(); assert.notEqual(r.status, 0); assert.match(r.stderr, /Genel IP/, 'no network: it says so'); put('curl', `cat "${at('here')}"`);
 const kept = read(live).replace('", "', '","'); fs.writeFileSync(live, kept); fs.writeFileSync(dev, kept); says('203.0.113.77');
 for (const comment of ['someone else wrote this', 'a description of tomorrow', '']) {
   fs.writeFileSync(at('comment'), comment + '\n'); calls();
@@ -117,7 +124,7 @@ for (const comment of ['someone else wrote this', 'a description of tomorrow', '
 }
 
 // No function yet (a new account): the first run writes it.
-put('aws', `echo "$2" >> "${at('calls')}"; case "$2" in describe-function) [ -e "${at('down')}" ] || echo 'An error occurred (NoSuchFunctionExists)' >&2; exit 254;; list-functions) exit 0;; create-function) for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo E1;; esac`);
+put('aws', `echo "$2" >> "${at('calls')}"; case "$2" in describe-function) [ -e "${at('down')}" ] || echo 'An error occurred (NoSuchFunctionExists)' >&2; exit 254;; list-functions) echo None;; create-function) for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo E1;; esac`);
 fs.rmSync(at('code')); calls(); fs.writeFileSync(at('down'), ''); assert.notEqual(here('198.51.100.36').status, 0, 'no answer is not an empty account'); assert.ok(!read(at('calls')).includes('create'));
 fs.rmSync(at('down')); r = here('198.51.100.36'); assert.equal(r.status, 0, r.stderr); assert.ok(allowed().includes('198.51.100.36')); assert.match(read(at('calls')), /create-function\npublish-function\n$/);
 

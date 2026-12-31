@@ -63,6 +63,7 @@ plain_gate() {
 # the development stage first: the new address passes, an unknown one gets 403.
 swap_mine() (
   set -e; umask 077
+  rm -rf "$DIR"/.gate.*   # (a killed run; this one holds the lock)
   W=$(mktemp -d "$DIR/.gate.XXXXXXXX"); draft=; old=$(grep -E '^[0-9.]+$' "$MY_IP" 2>/dev/null || true)
   fetch() { aws cloudfront get-function --name "$FN" --stage "$1" "$W/$2" >/dev/null; }
   draft_tag() { aws cloudfront describe-function --name "$FN" --stage DEVELOPMENT --query ETag --output text; }
@@ -77,11 +78,11 @@ swap_mine() (
   }
   leave() {
     local code=$?
-    trap '' INT TERM HUP
+    set +e; trap '' INT TERM HUP PIPE   # (a closed terminal takes no more words)
     if [ -n "$draft" ]; then settle || echo "Kapının taslağı geri alınamamış olabilir. Önceki kapı: $DIR/backups/staging-ip-allow-$stamp.js" >&2; fi
     rm -rf "$W"; exit $code
   }
-  trap leave EXIT; trap 'exit 130' INT TERM HUP
+  trap leave EXIT; trap 'exit 130' INT TERM HUP PIPE
   etag=$(draft_tag); fetch DEVELOPMENT dev.js; fetch LIVE live.js
   cmp -s "$W/dev.js" "$W/live.js" || { echo "Kapının yayımlanmamış bir değişikliği var, dokunulmadı." >&2; exit 1; }
   aws cloudfront describe-function --name "$FN" --stage LIVE --query FunctionSummary.FunctionConfig --output json > "$W/config.json"
@@ -158,7 +159,7 @@ JS
   fi
   if etag=$(aws cloudfront describe-function --name $FN --query ETag --output text 2>/dev/null); then
     etag=$(aws cloudfront update-function --name $FN --if-match "$etag" --function-config "Comment=$OURS,Runtime=cloudfront-js-2.0" --function-code "fileb://$code" --query ETag --output text) || { rm -f "$code"; return 1; }
-  elif aws cloudfront list-functions --query "FunctionList.Items[?Name=='$FN'].Name" --output text 2>/dev/null | grep -q .; then
+  elif aws cloudfront list-functions --query "FunctionList.Items[?Name=='$FN'].Name" --output text 2>/dev/null | grep -qx "$FN"; then
     rm -f "$code"; return 1
   else
     etag=$(aws cloudfront create-function --name $FN --function-config "Comment=$OURS,Runtime=cloudfront-js-2.0" --function-code "fileb://$code" --query ETag --output text) || { rm -f "$code"; return 1; }
@@ -234,7 +235,7 @@ XML
   *) echo "Bilinmeyen seçenek: $1" >&2; exit 2 ;;
 esac
 
-ME=$(curl -s -4 https://checkip.amazonaws.com | tr -d '[:space:]')
+ME=$(curl -s -4 https://checkip.amazonaws.com | tr -d '[:space:]') || true
 public_ip "$ME" || { echo "Genel IP öğrenilemedi, liste değişmedi." >&2; exit 1; }
 POLICY=$(live_policy) || { echo "Staging kapısı okunamadı, liste değişmedi." >&2; exit 1; }
 if is_bridge "$POLICY"; then
