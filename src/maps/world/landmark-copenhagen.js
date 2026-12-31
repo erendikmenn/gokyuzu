@@ -123,7 +123,7 @@ export function marbleChurch(m) {
   // Ribbed copper dome with round windows, gilded rays, lantern and spire.
   shell(m,0,0,46.6,16.6,14.6,copper,{n:detail?48:20,rows:detail?8:4,rib:detail?0:trim,ribs:99,top:.8});
   if(detail)for(let i=0;i<12;i++) {
-    const a=i*tau/12,q=t=>{const w=t*Math.PI/2*.8,r=16.6*Math.cos(w)+.12,[x,z]=at(r,a);return [x,46.6+14.6*Math.sin(w)/Math.sin(Math.PI/2)+.05,z];};
+    const a=i*tau/12,q=t=>{const w=t*Math.PI/2*.8,r=16.6*Math.cos(w)+.12,[x,z]=at(r,a);return [x,46.6+14.6*Math.sin(w)/Math.sin(.8*Math.PI/2)+.05,z];};
     for(let j=0;j<6;j++)beam(q(j/6),q((j+1)/6),.42,trim);
     const c=(i+.5)*tau/12,[x,z]=at(15.4,c),p=wall(x,z,Math.sin(c),Math.cos(c));
     box(x,50,z,2,2.4,2,trim,1.4,1.4);panel(m,p,0,50.4,1.2,1.5,1.05,dark);

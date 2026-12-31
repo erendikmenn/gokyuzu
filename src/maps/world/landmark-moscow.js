@@ -121,7 +121,8 @@ export function saintBasil(m) {
   for(const s of sides) {
     box(-15.6,-4,s*21,6.4,9,9,brick);
     for(const a of sides)for(const b of sides)box(-15.6+a*2.6,5,s*23.4+b*2.4,.9,4,.9,white);
-    lathe(m,-15.6,s*23.4,[[9,4.4],[9.6,4.6,white],[15.6,.5,green],[16,.7,gold],[17.4,.08,gold]],4);
+    box(-15.6,9,s*23.4,6.8,.6,6.4,white);box(-15.6,9.6,s*23.4,6.6,6,6.2,green,.7,.7);
+    lathe(m,-15.6,s*23.4,[[15.6,.5],[16,.7,gold],[17.4,.08,gold]],8);
   }
 }
 
