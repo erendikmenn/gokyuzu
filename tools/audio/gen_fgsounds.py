@@ -89,10 +89,11 @@ CREDITS = '''Gökyüzü SF — audio credits
    The derived files are distributed under GPL-2.0 as well. Unmodified originals, the licence text and SHA-256 sums are in
    tools/audio/third_party/flightgear/ of the source repository.
 
-2. Voice warnings — generated with ElevenLabs text-to-speech under the project's ElevenLabs licence; no voice of a real
+2. Voice warnings — generated with ElevenLabs text-to-speech on the project's ElevenLabs grant plan; no voice of a real
    person was cloned. A320 FWC voice: an ElevenLabs Voice Design voice made from a text description ("deep British RP
-   male, flat automated cockpit announcement"); Honeywell EGPWS voice (A320, 737): "Adam"; F-16 VMS: "Sarah"; F-22 ICAWS:
-   "Matilda". The voices were chosen and equalised by measuring real cockpit recordings (3.).
+   male, flat automated cockpit announcement"); Honeywell EGPWS voice (A320, 737): "Adam"; F-16 VMS: another
+   Voice Design voice made from a text description; F-22 ICAWS: "Matilda". The voices were chosen and equalised by
+   measuring real cockpit recordings (3.).
 
 3. Real cockpit recordings used as references (measured; cleaned excerpts are only on the local listening page
    dev/sesler.html and are not distributed with the game):
@@ -108,6 +109,9 @@ CREDITS = '''Gökyüzü SF — audio credits
      and re-synthesised for b737/horn_int and b737/horn.
    * "Auto-GCAS Saves Unconscious F-16 Pilot — Declassified USAF Footage" — U.S. Air Force, via Wikimedia Commons (public
      domain). The spectrum of its 241 Hz square-wave tone shaped f16/lg_horn and f16/low_speed.
+   * "USAF F-16 dodging 6 Iraqi SAM launches on January 19, 1991" (U.S. Air Force) and "Gulf of Sidra Incident" (F-14A,
+     4 January 1989, U.S. Navy), Wikimedia Commons (public domain): analysis only. The radar, launch and seeker tones of
+     src/audio/combat-tones.js are synthesised from the measurements (tools/audio/research/combat_tones.md).
    * Transaero 737NG Irkutsk landing (2015, YouTube channel Vnebelaynery, Internet Archive mirror; licence not verified):
      analysis only — the frequencies and length of its altitude-alert chord (503.9 / 629.9 / 755.9 Hz, 1.13 s) were
      measured for b737/alt_alert; no audio from it is used anywhere.

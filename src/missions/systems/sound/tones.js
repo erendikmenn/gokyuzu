@@ -2,30 +2,23 @@
 // lock tones, the small signs. samples(name, rate) → Float32Array, one channel, about −20 dB rms while it sounds; TONES[name].loop:
 // it closes on itself. No DOM.
 //
-// Threat warning receiver (ALR-56M / ALR-69 as the F-16's weapon manual describes them; the tone frequencies: published
-// measurements used by flight simulators):
-//   a new emitter, or one that goes from search to track   3 bursts in 1.5 s: 3 kHz an aircraft's radar, 500 Hz one on the ground
-//   the emitter that matters most                          its own pulses made audible: a chirp each time its beam sweeps over (search),
-//                                                          a steady thin buzz (track)
+// Threat warning receiver: src/audio/combat-tones.js, measured on cockpit films. A new emitter, or one that begins to track: three bursts
+// of its own sound; the emitter that matters most: that sound without a break.
+import { COMBAT_TONES, NEW_GUY, combatSamples } from '../../../audio/combat-tones.js';
+
 const TAU = Math.PI * 2;
-export const RWR = { bursts: 3, sec: 1.5, air: 3000, ground: 500 };
+export const RWR = { bursts: NEW_GUY.bursts, sec: NEW_GUY.sec };
 
 /** 0 .. 1 .. 0 with soft edges (no click): t in a tone of d seconds. */
 const edge = (t, d, e = 0.004) => (t <= 0 || t >= d ? 0 : Math.min(1, t / e, (d - t) / e));
-/** Pulses `hz` times a second in a receiver's audio band: the harmonics to `top` Hz, all alike. */
-function pulses(t, hz, top) { let v = 0; const n = Math.max(1, Math.floor(top / hz)); for (let k = 1; k <= n; k++) v += Math.cos(TAU * hz * k * t); return v / Math.sqrt(n / 2); }
 const sine = (t, hz) => Math.sin(TAU * hz * t) * Math.SQRT2;
 /** An audio oscillator's square wave, rounded. */
 const square = (t, hz) => (sine(t, hz) + sine(t, 3 * hz) / 3.4) * 0.96;
 
-const repeat = (n, on, hz) => (t) => { const p = RWR.sec / n, u = t % p; return t < RWR.sec ? square(t, hz) * edge(u, p * on) : 0; };
 const notes = (list) => (t) => { let v = 0; for (const [at, d, hz, a = 1, fall = 0] of list) { const u = t - at; if (u > 0 && u < d) v += a * (fall ? Math.exp(-u / fall) : 1) * edge(u, d, 0.008) * (sine(u, hz) + 0.18 * sine(u, 2 * hz)); } return v; };
 
 export const TONES = {
-  'rwr-air': { sec: 1.5, at: repeat(RWR.bursts, 0.5, RWR.air) },
-  'rwr-ground': { sec: 1.5, at: repeat(RWR.bursts, 0.5, RWR.ground) },
-  'rwr-search': { sec: 2.4, loop: true, at: (t) => pulses(t, 750, 4500) * (edge(t, 0.09, 0.03) + 0.7 * edge(t - 1.2, 0.09, 0.03)) },   // (the beam comes over twice in a sweep)
-  'rwr-track': { sec: 1, loop: true, at: (t) => pulses(t, 1200, 5000) * (0.9 + 0.1 * Math.sin(TAU * 6 * t)) },
+  ...Object.fromEntries(['rwr-new-fighter', 'rwr-new-sam-track', 'rwr-fighter', 'rwr-sam-search'].map((name) => [name, COMBAT_TONES[name]])),
   // the game's own small signs
   clear: { sec: 0.42, at: notes([[0, 0.4, 392, 0.9, 0.16]]) },
   lock: { sec: 0.16, at: notes([[0, 0.15, 1320, 0.9]]) },
@@ -48,6 +41,7 @@ export const TONES = {
 /** One tone's samples. */
 export function samples(name, rate = 48000) {
   const T = TONES[name];
+  if (T.make) return combatSamples(name, rate);
   const x = new Float32Array(Math.round(T.sec * rate));
   for (let i = 0; i < x.length; i++) x[i] = 0.1 * T.at(i / rate);
   return x;
