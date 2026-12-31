@@ -307,7 +307,7 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 
 ### Dahşur: Kızıl Piramit ve Eğik Piramit
 
-OSM iki piramidi 104 ve 102 m'lik düz bloklar olarak veriyor. [Kızıl Piramit](https://en.wikipedia.org/wiki/Red_Pyramid) 220 m tabanlı ve 105 m, [Eğik Piramit](https://en.wikipedia.org/wiki/Bent_Pyramid) 189,4 m tabanlı ve yaklaşık 105 m. Eğik Piramit'in yüzleri 47 m'de 54°'den 43°'ye kırılıyor. Giza'nın taş sıraları kullanıldı.
+OSM iki piramidi 104 ve 102 m'lik düz bloklar olarak veriyor. [Kızıl Piramit](https://en.wikipedia.org/wiki/Red_Pyramid) 220 m tabanlı ve 105 m, [Eğik Piramit](https://en.wikipedia.org/wiki/Bent_Pyramid) 189,4 m tabanlı ve yaklaşık 105 m. Eğik Piramit'in yüzleri 47 m'de 54°'den 43°'ye kırılıyor, güneyindeki 26 m'lik uydu piramit ile birlikte çizildi. Giza'nın taş sıraları kullanıldı.
 
 ### Kahire Kulesi
 

@@ -13,7 +13,7 @@ const probe=(id,check)=>{
 };
 // id: height, width east-west, length north-south, in the site's own axes.
 const sizes={
-  'red-pyramid':[104,224,224],'bent-pyramid':[104.4,193.4,193.4],
+  'red-pyramid':[104,224,224],'bent-pyramid':[104.4,193.4,302.4],
   sphinx:[20.2,74.9,],'cairo-tower':[187,,],'muhammad-ali':[82,56.3,111.7],
   'hassan-ii':[210,268.6,],zaytuna:[43,74.7,78.4],'djamaa-el-djazair':[265,,],'maqam-echahid':[96,,],
   'necom-house':[160,42.3,],'national-theatre':[31,,],kicc:[105,138,100.3],'hillbrow-tower':[269,,],'ponte-city':[173,,],

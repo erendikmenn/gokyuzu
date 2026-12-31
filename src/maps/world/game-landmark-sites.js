@@ -136,7 +136,7 @@ export const landmarkSites = [
   { id: 'red-pyramid', lon: 31.206244, lat: 29.808553, bearing: 0, bounds: [108,108],
     width:220, original:105, top:104 },
   { id: 'bent-pyramid', lon: 31.209468, lat: 29.790237, bearing: 0, bounds: [94,94],
-    width:189.4, original:105, top:104.4, bend:[47,60.9] },
+    width:189.4, original:105, top:104.4, bend:[47,60.9], queens:[[0,175.7,52,26,-3]] },
   // Cairo. The tower turns about its lattice, the mosque about its great dome.
   { id: 'sphinx', lon: 31.1376, lat: 29.9753, bearing: 0, bounds: [39,11,2], detailM: 1700 },
   { id: 'cairo-tower', lon: 31.224313, lat: 30.04603, bearing: 0, bounds: [13,14], detailM: 2300 },
