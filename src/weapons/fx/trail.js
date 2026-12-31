@@ -14,7 +14,7 @@ const VS = /* glsl */`${VS_HEAD}
   attribute vec4 aP0, aP1, aD0, aD1;       // ends (from the mesh) and when they were left; the way there and how far along the trail (m)
   attribute vec4 aLook;                    // how thick at either end, how dark (0 white .. 1 soot), how wide
   uniform float uLife; uniform vec3 uWind, uSun, uAmb, uSunDir;
-  varying vec3 vP; varying vec4 vL; varying vec3 vK; varying vec3 vC;
+  varying vec3 vP; varying vec4 vL; varying vec3 vK; varying vec3 vC; varying float vAlong;
   void main() {
     float x = position.x, L = distance(aP0.xyz, aP1.xyz), x2 = x * x, x3 = x2 * x;
     float age = max(uTime - mix(aP0.w, aP1.w, x), 0.0), s = mix(aD0.w, aD1.w, x), k = age / uLife;
@@ -25,10 +25,12 @@ const VS = /* glsl */`${VS_HEAD}
     vec3 eye = fxEye() - p; float d = length(eye); eye /= max(d, 1e-3);
     vec3 side = cross(way, eye); float sl = length(side); side = sl > 1e-3 ? side / sl : normalize(cross(way, vec3(0.31, 0.9, 0.2)));
     float r = aLook.w * (0.28 + 1.5 * sqrt(age)) * (1.0 + 0.16 * sin(s * 0.11) * sin(s * 0.047 + 1.0)), least = fxPixel(d) * 0.8;
-    float thick = mix(aLook.x, aLook.y, x), on = step(1e-4, aLook.x + aLook.y) * step(age, uLife) * smoothstep(3.0, 26.0, d);
+    float thick = mix(aLook.x, aLook.y, x); thick *= smoothstep(0.0, 0.7, thick);      // (it begins thin, not with a cut)
+    float on = step(1e-4, aLook.x + aLook.y) * step(age, uLife) * smoothstep(4.0, mix(80.0, 22.0, smoothstep(0.1, 0.6, sl)), d);
     // the same smoke over a wider rope; seen along the rope there is more of it in the way
     float tau = thick * 5.0 / (0.55 + r) * pow(1.0 - min(k, 1.0), 1.4) / max(sl, 0.18) * min(r / least, 1.0);
     p += side * position.y * max(r, least) * 1.25 * on * step(0.01, tau);
+    vAlong = clamp(dot(way, eye) / max(sl, 0.05), -5.0, 5.0) * r;
     vP = vec3(s, position.y * 1.25, max(r, least));
     vL = vec4(dot(side, uSunDir), dot(eye, uSunDir), side.y, eye.y);
     vK = vec3(tau, k, exp(-age * 22.0) * thick * (1.0 - aLook.z));
@@ -40,18 +42,20 @@ const FS = /* glsl */`
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
   uniform sampler2D tNoise; uniform vec3 uSun, uAmb;
-  varying vec3 vP; varying vec4 vL; varying vec3 vK; varying vec3 vC;
+  varying vec3 vP; varying vec4 vL; varying vec3 vK; varying vec3 vC; varying float vAlong;
   void main() {
     #include <logdepthbuf_fragment>
     // lumps about as long as the rope is wide: two sizes in metres, the small one leaves as it widens
-    vec2 q = vec2(vP.x, vP.y * vP.z);
+    // where the look meets the round of the rope: from behind, a ring of lumps shows as a ring and not as a comb
+    float round = sqrt(max(1.0 - vP.y * vP.y, 0.0)), slant = smoothstep(0.5, 2.5, abs(vAlong) / vP.z);
+    vec2 q = vec2(vP.x + vAlong * round, vP.y * vP.z);
     vec3 big = texture2D(tNoise, q * vec2(0.016, 0.034) + 0.13).rgb - 0.5, fine = texture2D(tNoise, q * vec2(0.050, 0.083)).rgb - 0.5;
-    float soft = smoothstep(0.05, 0.75, vK.y), n = big.g * 1.1 + fine.g * 0.75 + fine.b * 0.18;
-    float y = vP.y, e = 1.0 - y * y + n * mix(0.75, 1.9, soft) - 0.10 * soft;
+    float soft = smoothstep(0.05, 0.75, vK.y), n = big.g * 1.1 * (1.0 - 0.5 * slant) + (fine.g * 0.75 + fine.b * 0.18) * (1.0 - 0.85 * slant);
+    float y = vP.y, e = 1.0 - y * y + n * mix(0.75, 1.9, soft) * (1.0 - 0.55 * slant) - 0.10 * soft;
     float body = smoothstep(0.0, mix(0.35, 1.1, soft), e), a = body * (1.0 - exp(-vK.x * max(e, 0.0)));
     a *= smoothstep(1.25, 1.02, abs(y));
     if (a < 0.006) discard;
-    float up = clamp(y + big.r * 0.9 + fine.r * 0.7, -1.0, 1.0), to = sqrt(1.0 - up * up);
+    float up = clamp(y + (big.r * 0.9 + fine.r * 0.7) * (1.0 - 0.6 * slant), -1.0, 1.0), to = sqrt(1.0 - up * up);
     float lit = clamp((up * vL.x + to * vL.y) * 0.62 + 0.50 + n * 0.35, 0.06, 1.0), sky = 0.86 + 0.22 * (up * vL.z + to * vL.w);
     float through = pow(max(-vL.y, 0.0), 3.0) * (1.0 - a) * 0.35;             // (the sun behind it: thin edges light up)
     vec3 col = vC * (uSun * (0.33 * lit * lit + 0.02 + through) + uAmb * sky);

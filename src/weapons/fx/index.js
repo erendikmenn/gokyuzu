@@ -8,7 +8,7 @@
 //     m.end()                                               the flame is out; the trail stays until it has thinned away
 //   fx.trail({ wide })  the same without a flame, dark: something that burns      fx.gun({ radius })  g.move(p, dir, on)  g.end()
 //   fx.tracer(from, to, seconds)                            a line of light from one place to the other
-//   fx.airBurst(p, v, size, fuel)   fx.groundBurst(p, size, fuel, colour)   fx.waterBurst(p, size)   fx.debris(p, v, size, over)
+//   fx.airBurst(p, v, size, fuel)   fx.groundBurst(p, size, fuel, colour, normal)   fx.waterBurst(p, size)   fx.debris(p, v, size, over)
 //   fx.update(dt, anchor)                                   once per frame, last; anchor: the player's place
 //   fx.clear()  fx.dispose()
 //
@@ -75,7 +75,7 @@ export function createFx(scene, { quality = {}, camera }) {
     gun({ radius = 0.13, length = 1.5 } = {}) { const h = take(1); if (h) { h.radius = radius; h.length = length; } return h; },
     tracer(a, b, seconds = 1, wide = 0.07) { streaks.add(a.x, a.y, a.z, (b.x - a.x) / seconds, (b.y - a.y) / seconds, (b.z - a.z) / seconds, now, 0.001, seconds, wide, 0.018, 0, 9, 3.4, 0.9, 0); },
     airBurst(p, v = null, size = 1, fuel = 0.2) { bursts.air(p, v, now, size, fuel); },
-    groundBurst(p, size = 1, fuel = 0.4, colour = EARTH) { bursts.ground(p, now, size, colour[0], colour[1], colour[2], fuel); },
+    groundBurst(p, size = 1, fuel = 0.4, colour = EARTH, normal = null) { bursts.ground(p, now, size, colour[0], colour[1], colour[2], fuel, normal); },
     waterBurst(p, size = 1) { bursts.water(p, now, size); },
     debris(p, v = null, size = 1, over = undefined) { bursts.debris(p, v, now, size, over); },
     update(dt, anchor = null) {
