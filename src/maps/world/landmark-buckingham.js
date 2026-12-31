@@ -133,9 +133,10 @@ function wings(m) {
     parapet(m,g,0,span,18.6,1.35,garden);
     windows(m,wall(end,-89.4,s,0),-8.4,8.4,4,three,garden);
     // Low corner pavilions of the garden front.
-    range(m,end-s*3.4,-104,6,10.8,20.3,garden);
-    windows(m,wall(end-s*3.4,-109.4,0,-1),-1.6,1.6,1,three,garden);
-    windows(m,wall(end-s*.4,-104,s,0),-3.6,3.6,2,three,garden);
+    const e=end-s*(s>0?2.8:3.4);
+    range(m,e,-104,6,10.8,20.3,garden);
+    windows(m,wall(e,-109.4,0,-1),-1.6,1.6,1,three,garden);
+    if(s>0)windows(m,wall(e+3,-104,s,0),-3.6,3.6,2,three,garden);
   }
   // Service court and ballroom, on the southern side.
   range(m,-65,-67.4,36.6,14.8,17.2,garden);
@@ -293,8 +294,12 @@ function memorial(m) {
   for(const s of sides) {
     body(s*1.35,z+.5,[[19.4,.6],[20.5,.42],[21,.16],[21.4,.2],[21.6,.04]],6);
     const wing=[[s*.3,up(22.7),z-.3],[s*1.7,up(24.1),z-1.2],[s*2.7,up(23.6),z-1.1],[s*1.7,up(21.4),z-.6]];
-    m.face(gold,...(s>0?wing:wing.toReversed()));
-    if(detail)m.face(gold,...(s>0?wing.toReversed():wing).map(([x,y,v])=>[x,y,v-.12]));
+    // Front and back share the diagonal: the four points lie in no plane.
+    for(const [i,j,k] of [[0,1,2],[0,2,3]]) {
+      const q=[wing[i],wing[j],wing[k]];
+      m.face(gold,...(s>0?q:q.toReversed()));
+      if(detail)m.face(gold,...(s>0?q.toReversed():q).map(([x,y,v])=>[x,y,v-.12]));
+    }
   }
   body(0,z,[[20.3,.75],[21.2,.5],[22,.38],[22.6,.46],[23.1,.4],[23.3,.15],[23.7,.21],[24,.05]],7);
   beam([.5,up(22.9),z],[1.05,up(25),z+.35],.18,gold);

@@ -11,6 +11,7 @@ import { buckingham } from './landmark-buckingham.js';
 import { towerBridge } from './landmark-tower-bridge.js';
 import { westminster } from './landmark-westminster.js';
 import { westminsterAbbey } from './landmark-westminster-abbey.js';
+import { whiteTower } from './landmark-white-tower.js';
 import { invalides } from './landmark-invalides.js';
 import { sacreCoeur } from './landmark-sacre-coeur.js';
 import { catedralDaSe } from './landmark-se.js';
@@ -760,7 +761,7 @@ const build = {
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham, westminster,
-  'westminster-abbey': westminsterAbbey,
+  'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower,
   'tower-bridge': towerBridge,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,

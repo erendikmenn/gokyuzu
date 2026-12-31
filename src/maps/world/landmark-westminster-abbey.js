@@ -1,10 +1,10 @@
 // Westminster Abbey. The origin lies under the crossing, +Z is the west
 // front and +X the south side with the cloister and the chapter house.
-import { gable, glow, panel, sides, tau, wall } from './landmark-architecture.js';
-import { lathe } from './landmark-classical.js';
+import { gable, glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
+import { dial, lathe } from './landmark-classical.js';
 
 const stone=0xcfc7b4, pale=0xe2dccb, ash=0xaca48f, lead=0x868d93, slate=0x6c7278;
-const glass=0x39414a, black=0x25231f, blue=0x2b4a80, gold=0xd9a83a;
+const glass=0x39414a, black=0x25231f, gold=0xd9a83a;
 const lit=(m,i)=>m.night&&i%5<2?glow(0xffcf8c):glass;
 const ray=(x,z,a,r)=>wall(x+r*Math.sin(a),z+r*Math.cos(a),Math.sin(a),Math.cos(a));
 
@@ -21,7 +21,7 @@ function lancet(m,p,u,y,w,h,col,d=.12) {
 function rose(m,p,y,r) {
   const n=m.detail?16:8, at=(i,r,d)=>p(r*Math.cos(i*tau/n),y+r*Math.sin(i*tau/n),d);
   for(let i=0;i<n;i++) {
-    m.face(lit(m,0),p(0,y,.16),at(i,r,.16),at(i+1,r,.16));
+    m.face(glass,p(0,y,.16),at(i,r,.16),at(i+1,r,.16));
     if(!m.detail)continue;
     m.face(pale,at(i,r,.3),at(i,r*1.13,.3),at(i+1,r*1.13,.3),at(i+1,r,.3));
     m.face(pale,at(i-.12,r*.2,.26),at(i-.03,r,.26),at(i+.03,r,.26),at(i+.12,r*.2,.26));
@@ -180,7 +180,10 @@ function ladyChapel(m) {
   }
   for(let i=0;i<5;i++) {
     const a=Math.PI+(i-2)*.62;
-    panel(m,ray(0,-64.6,a,9.55),0,1.6,3,9.2,.12,lit(m,i+2));
+    const bay=ray(0,-64.6,a,9.55);
+    panel(m,bay,0,1.6,3,9.2,.12,lit(m,i+2));
+    if(m.detail)for(const k of [-.75,0,.75])panel(m,bay,k,1.6,.18,9.2,.2,pale);
+    if(m.detail)for(const y of [4.6,7.7])panel(m,bay,0,y,3,.2,.2,pale);
     lancet(m,ray(0,-65.4,a,6),0,14.6,2.4,9.6,lit(m,i+4));
     if(i<4) {
       const b=a+.31;
@@ -206,13 +209,19 @@ function westFront(m) {
   const {box,detail}=m, front=wall(0,78.6);
   box(0,-5,73.8,11.4,37.6,9.6,stone);
   gable(m,front,11,10,32.6,8.6,lead,stone);
-  lancet(m,front,0,11.4,7.6,18.6,m.night?glow(0xffcf8c):glass,.16);
+  lancet(m,front,0,11.4,7.6,18.6,glass,.16);
   if(detail) {
     for(const u of [-2.4,2.4])panel(m,front,u,11.4,.24,14,.3,pale);
     for(const y of [15.6,20])panel(m,front,0,y,7.4,.3,.3,pale);
   }
   lancet(m,front,0,0,4.2,7.6,black,.2);
   panel(m,front,0,9.2,9,1,.3,pale);
+  // The row of statues over the door.
+  if(detail)for(let i=0;i<8;i++) {
+    const u=(i-3.5)*1.1;
+    panel(m,front,u,7.8,.8,1.5,.34,ash);
+    box(u,7.8,79.1,.42,1.3,.4,pale,.2,.2);
+  }
   for(const s of sides) {
     const x=s*10.1, z=75.8;
     box(x,-5,z,8.8,66,8.8,stone);
@@ -225,8 +234,10 @@ function westFront(m) {
         lancet(m,p,0,24,2.6,7.4,glass);
       }
       // The clock is on the north tower and faces west.
-      if(nz>0&&s<0)panel(m,p,0,39.4,2.9,2.9,.3,m.night?glow(0xffe9b8):blue);
+      if(nz>0)dial(m,p,40,1.75,s<0?black:pale,s<0?gold:ash,s<0?gold:0);
       if(detail)panel(m,p,0,34.6,5.4,1.2,.2,ash);
+      // Blind panelling beside the windows.
+      if(detail&&free)for(const [y,h] of [[11.4,9.8],[23.4,8.4],[35.8,8],[45.9,13]])for(const u of sides)panel(m,p,u*2.6,y,.3,h,.16,pale);
       lancet(m,p,0,46.4,3.3,12,black);
       if(detail)for(const y of [49,52,55])panel(m,p,0,y,3.1,.35,.3,ash);
     }
@@ -236,10 +247,63 @@ function westFront(m) {
       box(x+a*4.3,61.6,z+b*4.3,1.5,7,1.5,pale,.1,.1);
       if(detail)box(x+a*4.3,61.4,z+b*4.3,1.8,1.1,1.8,pale);
     }
+    // Stepped buttresses on the front, a heavy cornice under the belfry.
+    for(const a of sides) {
+      box(x+a*4.1,-5,z+5,2.1,26,2.2,stone);
+      box(x+a*4.1,21,z+5,2.1,2.2,2.2,pale,2.1,.4);
+      if(detail)box(x+a*4.1,21,z+4.7,1.9,22.6,1.5,stone);
+      if(detail)box(x+a*4.1,43.6,z+4.75,1.9,2,1.3,pale,1.9,.2);
+    }
+    box(x,43.6,z,10.6,1,10.6,stone);
     if(detail)for(const [a,b] of [[0,1],[1,0],[0,-1],[-1,0]]) {
       panel(m,wall(x+a*4.4,z+b*4.4,a,b),0,61,7,1.3,0,pale);
       pinnacle(m,x+a*4.3,61.4,z+b*4.3,1,3.4);
     }
+  }
+}
+
+// St Margaret's, the parish church on the north side. Its axis is turned by
+// five degrees. u runs along the west front, w to the east.
+function parishChurch(m) {
+  const n=[.097,.995], at=(u,w)=>[-55.15+n[1]*u-n[0]*w,-16.7-n[0]*u-n[1]*w];
+  const face=(u,w,a,b)=>wall(...at(u,w),a*n[1]+b*n[0],b*n[1]-a*n[0]);
+  const block=(u,w,W,L,h,col,roof)=>prism(m,[[-1,0],[1,0],[1,1],[-1,1]].map(([i,j])=>at(u+i*W/2,w+j*L)),-5,h,col,roof);
+  block(0,0,20.6,41,9.6,pale,lead);
+  block(0,.2,8.6,42.6,14.6,pale,lead);
+  gable(m,face(0,.2,0,1),8.8,42.6,14.6,1.6,lead,pale);
+  const k=m.detail?8:4;
+  for(const s of sides) {
+    const p=face(s*10.3,20.5,s,0), high=face(s*4.3,20.5,s,0);
+    for(let i=0;i<k;i++) {
+      const u=(i+.5)*40/k-20;
+      lancet(m,p,u,2.4,m.detail?2.7:3.4,5.6,lit(m,i*3));
+      panel(m,high,u,11,m.detail?2.6:3.4,2.5,.12,lit(m,i*3+1));
+      if(m.detail)panel(m,p,u-20/k,-2,.7,12,.35,stone);
+    }
+    if(m.detail)panel(m,p,0,9.4,40.6,.9,.2,stone);
+  }
+  lancet(m,face(0,42.8,0,-1),0,3,5,10,lit(m,0));
+  if(m.detail)for(const u of [-7.2,7.2])lancet(m,face(u,41,0,-1),0,2.6,3.2,5.6,lit(m,3));
+  lancet(m,face(0,0,0,1),0,5,4.2,8,glass,.35);
+  // The vestry and the low western porch.
+  block(13,29.6,5.6,9.6,4.6,pale,lead);
+  block(0,-3.7,8,3.8,3.8,pale,lead);
+  lancet(m,face(0,-3.7,0,1),0,0,2.2,3.2,black);
+  // The tower stands at the north-west corner.
+  const u=-14.2, w=-3.6;
+  block(u,w,8,8,28.6,pale,lead);
+  for(const [a,b] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+    const p=face(u+a*4,w+4-b*4,a,b);
+    lancet(m,p,0,20.4,3,6.2,black);
+    if(m.detail) {
+      lancet(m,p,0,11.6,1.8,4.6,glass);
+      for(const y of [9.6,18.8,27.6])panel(m,p,0,y,8.2,.6,.16,stone);
+    }
+  }
+  if(m.detail)lancet(m,face(u,w,0,1),0,0,2.4,5,black);
+  for(const i of sides)for(const j of sides) {
+    const c=at(u+i*3.6,w+4+j*3.6);
+    lathe(m,c[0],c[1],[[-5,.95],[28.6,.85,stone],[29.4,.7,pale],[33,.05,pale]],m.detail?6:4,false);
   }
 }
 
@@ -256,4 +320,5 @@ export function westminsterAbbey(m) {
   ladyChapel(m);
   chapterHouse(m);
   westFront(m);
+  parishChurch(m);
 }

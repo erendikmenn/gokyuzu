@@ -58,7 +58,7 @@ for(const detail of [false,true]) {
   close(lp.site.lon,2.3358551,.000002);
   close(lp.site.lat,48.8610129,.000002);
   close(lp.site.bearing,20.55,.1);
-  close(lp.max.y,21.65);
+  close(lp.max.y,45.7,.01,'Pavillon de l’Horloge');
   close(lp.roof(0,0),21.65,.01,'glass apex');
   for(const s of [-1,1]) {
     close(lp.roof(s*8.75,0),11,.2,'35 m glass base');
@@ -70,6 +70,11 @@ for(const detail of [false,true]) {
   }
   for(const [x,z] of [[28,0],[0,26],[0,-26],[27,29],[27,-29],[-21,31],[-21,-31]])
     close(lp.roof(x,z),.46,.01,'triangular basin');
+  // The roofs stand on the walls of the city, which end at 21 m.
+  for(const [x,z,y] of [[-290,-153,28.9],[50,-73,28.7],[282,20,28.4],[0,75,42.7],[138,0,45.7],[-363,137,43.7]])close(lp.roof(x,z),y,.1,'palace '+x);
+  assert.equal(lp.hit([50,10,0],[0,0,-1])===undefined,detail,'walls only until the city draws them');
+  assert.equal(lp.roof(205,0),undefined,'Cour Carrée');
+  assert.equal(lp.hit([-260,3,1.2],[1,0,0]).x>-200,true,'open middle arch of the Carrousel');
   assert.equal(lp.roof(-32,0),undefined,'approach kept clear');
   assert.ok(lp.count(p=>p.y>3 && p.y<19 && Math.abs(p.z)<18 && Math.abs(p.x)<18)>(detail?2000:340),'diamond glazing and steel ribs');
   close(lp.roof(-18.15,0),4.25,.25,'west entry canopy');

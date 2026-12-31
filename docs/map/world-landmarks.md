@@ -92,6 +92,8 @@ Oyunun kaba yükseklik ızgarası avlunun iki köşesini merkezden yaklaşık �
 
 [Louvre'un avlu anlatımındaki](https://www.louvre.fr/decouvrir/le-palais/une-pyramide-pour-symbole) 35 m cam tabanı ve [müze mağazasının](https://boutique.louvre.fr/fr/products/400748-pyramide-du-louvre/) 21,65 m tepe kotunu kullandım. [Müze basın dosyası](https://presse.louvre.fr/le-musee-du-louvre-en-bref/?lang=fr) ana piramit için 603 eşkenar dörtgen ve 70 üçgen bildirir. Yüz başına 18 bölümlü ızgarada girişe ayrılan dokuz tam ve iki yarım göz çıkarıldığında bu sayılar elde edilir. Küçük piramitler dörder bölümlüdür. [Louvre fotoğrafındaki](https://api-www.louvre.fr/sites/default/files/2021-02/vue-de-la-pyramide-du-louvre-1.jpg) yansımalar ve içeriden gelen ışık, saydamlık sıralaması gerektirmeyen renkli yüzeylerle temsil edildi.
 
+Sarayın duvarlarını şehir katmanı çizer (`palaces`). Model bunların üstüne 21 m'den başlayan arduvaz çatıları ve on dört yükseltilmiş pavyonu koyar. Kanatların ekseni ve genişliği OSM'deki dış hattan ölçüldü. Çatı kotları (28–46 m) ile pencere ve baca sayısı yaklaşıktır. Şehir duvarları uzaktan görünmediğinde boşta kalmasın diye uzak model yalın duvarları da taşır. Batıdaki Carrousel Takı yedi OSM parçasının yerini alır: üç açık kemer, sekiz sütun ve dört atlı araba, toplam 19,6 m.
+
 ### Montparnasse Kulesi
 
 [OSM izi](https://www.openstreetmap.org/#map=19/48.842111/2.321981) 2.020 m², 39,4° eksende yaklaşık 39 × 62 m ve 210 m yüksekliğindedir. İki uzun yüzü dışa bombeli, kısa uçları ise ortadaki dar oluğa doğru kırık çizdim. [Paris Belediyesi](https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034) 210 m, 59 kat ve 196 m'deki 56. katı veriyor. Kat aralığını buradan 3,5 m aldım. Kuzey ucundaki 15 m'lik giriş yapısı ile batıdaki 4 m'lik dar kütle paketteki hâliyle korunur. Kule cephesini bu ortak duvarlardan 0,1–0,4 m içeride tuttum, dış kolonları bu iki çatının üstünden başlattım.
@@ -184,7 +186,11 @@ Nehir cephesinde 13 + 12 + 13 pencere ekseni, iki ara kule ve ikişer kuleli uç
 
 ### Westminster Abbey
 
-OSM'nin 59 parçası tek modelde birleşir, eksen 95,1°. Kilisenin [ölçü listesi](https://www.westminster-abbey.org/media/lnbl3alq/abbey-dimensions-for-web.pdf) batı kuleleri için 68 m, Lady Chapel kuleleri için 30,9 m, dıştan toplam uzunluk için 161,5 m verir. Çatı kotları OSM'dendir. Tek akrepli saat [kuzeybatı kulesindedir](https://www.westminster-abbey.org/history/explore-our-history/architecture). Avlu, Deanery ve St Margaret's OSM kütlesi olarak kalır. Pencere bölmeleri, uçan payanda sayısı ve kapı süsleri sadeleştirilmiştir.
+OSM'nin 65 parçası tek modelde birleşir, eksen 95,1°. Bunların altısı kuzeydeki St Margaret's kilisesidir: planı, 16 m nefi ve 32 m kulesi OSM'den, sivri pencereleri ve kule külahları sadeleştirilmiş çizimdir. Kilisenin [ölçü listesi](https://www.westminster-abbey.org/media/lnbl3alq/abbey-dimensions-for-web.pdf) batı kuleleri için 68 m, Lady Chapel kuleleri için 30,9 m, dıştan toplam uzunluk için 161,5 m verir. Çatı kotları OSM'dendir. Tek akrepli saat [kuzeybatı kulesindedir](https://www.westminster-abbey.org/history/explore-our-history/architecture). Avlu ve Deanery OSM kütlesi olarak kalır. Pencere bölmeleri, uçan payanda sayısı ve kapı süsleri sadeleştirilmiştir.
+
+### White Tower
+
+Londra Kulesi'nin ana kulesi [OSM](https://www.openstreetmap.org/#map=19/51.50808/-0.07609) eksenine göre 6° döner, 11 parçanın yerini alır. [Historic Royal Palaces](https://www.hrp.org.uk/tower-of-london/history-and-stories/the-white-tower/) 27 m yükseklik verir. Köşe kuleleri 33,4 m, rüzgâr gülleri 42,9 m'dir ve bu iki ölçü yaklaşıktır. Kuzeydoğu kulesi yuvarlak, öteki üçü karedir. Güneydoğuda St John şapelinin apsisi taşar. Yuvarlak kemerli pencereler, düz payandalar, mazgallar ve kurşun külahlar sadeleştirilmiştir. Surlar ile Waterloo Block ülke setinin `castle` ve `stone` kayıtlarıyla OSM kütlesi olarak kalır.
 
 ### London Eye
 

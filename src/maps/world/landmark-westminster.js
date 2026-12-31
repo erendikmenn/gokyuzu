@@ -8,7 +8,7 @@ const slate=0x747b80, iron=0x8a8f8f, glass=0x3b4148, black=0x24231f, gold=0xd9a8
 
 const lit=(m,i,j)=>m.night&&(i*5+j*7)%13<4?glow(0xffd391):glass;
 // One pane stands for two bays and all their storeys: some are half bright.
-const far=(m,i,n)=>m.night&&(i*5+n)%5<3?glow(0x70603f):glass;
+const far=(m,i,n)=>m.night&&(i*7+n*3)%5<3?glow(0xc9a25c):glass;
 
 // Outward wall frame from its left end to its right end, seen from outside.
 function facade(a,b) {
