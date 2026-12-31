@@ -118,6 +118,7 @@ assert.equal(tr('Kadıköy'), 'Kadıköy');
 assert.equal(tr('Ay yıldızlı kaplan'), 'Crescent-star tiger', 'a paint of the asset build');
 assert.deepEqual([tr(undefined), tr(''), tr(7)], [undefined, '', 7]);
 assert.match(crashText("Galata Kulesi'ne çarptı"), /^The aircraft hit Galata Tower$/);
+assert.match(crashText("Galata Köprüsü'ne çarptı"), /^The aircraft hit the Galata Bridge$/);
 assert.equal(crashText('Uçak suya düştü'), 'The aircraft went into the water');
 assert.doesNotMatch(crashText('Hız çok düştü (stall), uçak yere çakıldı'), LETTERS);
 setEnglish(null);

@@ -15,9 +15,9 @@ function thing(dative) {
   const proper = /^(.+)['’]\S{1,3}$/.exec(name);                         // Folkart Towers'a
   return proper ? proper[1] + note : 'an obstacle';
 }
-/** 'tree' → 'a tree', 'Galata Bridge' → 'the Galata Bridge'; 'Galata Tower' stays. */
-const THE = /(Bridge|Mosque|Palace|Fortress|Pyramid|Elevator|skyscrapers|towers|Maiden’s Tower)$/;
-const article = (s) => (THE.test(s) ? `the ${s}` : /^[a-z]/.test(s) && !/^(an?|the) /.test(s) ? `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}` : s);
+/** 'tree' → 'a tree', 'Galata Bridge' → 'the Galata Bridge', 'Çiğli hangar' → 'the Çiğli hangar'; 'Galata Tower' and 'Topkapı Palace' stay. */
+const THE = /(Bridge|Mosque|Fortress|Pyramid|Elevator|skyscrapers|towers|Maiden’s Tower|Eiffel Tower|Clock Tower|Ferry Building|Painted Ladies|Fine Arts)$|^[^a-z].* (tower|hangar|crane)( \d+)?$/;
+const article = (s) => (/^(an?|the) /i.test(s) ? s : THE.test(s) ? `the ${s}` : /^[a-z]/.test(s) ? `${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}` : s);
 
 /** `reason`: flight.crashReason. */
 export function crashText(reason) {
