@@ -39,7 +39,7 @@ Plan halkalarını OpenFreeMap 20261220 paketinde ölçtüm. Ana yükseklikler v
 | Empire State Building | 1.830 | 818 | 3.600 m |
 | Chrysler Building | 1.921 | 859 | 3.100 m |
 
-One WTC, Özgürlük Heykeli ve aşağıdaki dört yeni simgeyle bütün Manhattan yakında en fazla 28.787, uzakta 15.252 üçgendir.
+One WTC, Özgürlük Heykeli ve aşağıdaki dört yeni simgeyle bütün Manhattan yakında en fazla 28.789, uzakta 15.250 üçgendir.
 
 Kuleler ayrı zemin ve ayrıntı düzeylerini korur. Birden çok kule görünürse akış katmanı konumlarını ilk kulenin yerel eksenine taşıyarak tek indeksli tamponda çizer. One WTC’nin kaynak geometrisi korunur. Özgürlük Heykeli bağımsız kalır. Bütün Manhattan simgeleri birlikteyken sahne ağacında en fazla iki çizilebilir nesne vardır.
 
@@ -75,14 +75,14 @@ New York, Toronto, Washington, Chicago, St. Louis, Seattle, Miami ve Los Angeles
 
 | Geometri | Yakın üçgen | Uzak üçgen |
 | --- | ---: | ---: |
-| Rockefeller Center | 6.378 | 2.226 |
+| Rockefeller Center | 6.372 | 2.224 |
 | Birleşmiş Milletler | 2.510 | 766 |
 | 30 Hudson Yards ve Vessel | 5.861 | 1.667 |
-| Flatiron | 2.043 | 672 |
+| Flatiron | 2.051 | 672 |
 | CN Kulesi | 2.914 | 928 |
 | Rogers Centre | 4.698 | 834 |
 | Toronto Belediye Binası | 3.217 | 1.171 |
-| ABD Kongre Binası | 6.437 | 2.155 |
+| ABD Kongre Binası | 6.477 | 2.195 |
 | Washington Anıtı | 890 | 94 |
 | Willis Tower | 4.226 | 1.642 |
 | John Hancock Center | 2.546 | 992 |
@@ -101,7 +101,7 @@ New York, Toronto, Washington, Chicago, St. Louis, Seattle, Miami ve Los Angeles
 - **Rockefeller Center**: [30 Rockefeller Plaza](https://en.wikipedia.org/wiki/30_Rockefeller_Plaza) çatısı 260 m. Kademeler OSM parçalarının 125–260 m kotlarındadır, batıdaki 16 katlı kanat 70 m'dir. Çatıdaki radar küresi görsel yaklaşımdır.
 - **Birleşmiş Milletler**: [Sekreterlik](https://en.wikipedia.org/wiki/Headquarters_of_the_United_Nations) 155,3 m, 22 × 87 m. Genel Kurul'un içbükey çatısı ve bayrakların sırası görsel yaklaşımdır.
 - **30 Hudson Yards**: [387 m](https://en.wikipedia.org/wiki/30_Hudson_Yards), 335 m'de Edge terası. Taç güneydoğu köşesinden aşağı eğimlidir ve teras o köşenin altından dışarı çıkar; eğimin kotları fotoğraflardan okundu ([Pier 66](https://commons.wikimedia.org/wiki/File:Pier_66_and_Hudson_Yards_(01473)p.jpg)). Yanında bakır renkli Vessel durur. Arkadaki alışveriş merkezi şehrin kendi binasıdır, kulenin tabanı ona değmesin diye yarım metre içeridedir.
-- **Flatiron**: plan OSM'den, 22 kat.
+- **Flatiron**: plan OSM'den, 22 kat. 1905'te eklenen çatı katıyla [93,6 m](https://www.skyscrapercenter.com/new-york-city/flatiron-building/9014).
 
 ### Toronto
 
@@ -128,7 +128,7 @@ New York, Toronto, Washington, Chicago, St. Louis, Seattle, Miami ve Los Angeles
 
 - **[Belediye Binası](https://en.wikipedia.org/wiki/Los_Angeles_City_Hall)**: 138 m. Kademeler OSM'nin 98,5, 110 ve 121,6 m'lik parçalarıdır.
 - **[Capitol Records](https://en.wikipedia.org/wiki/Capitol_Records_Building)**: 13 kat, 150 ft. Üstündeki 27 m'lik direk görsel yaklaşımdır. Tepedeki ışık yanıp sönmez.
-- **Griffith Gözlemevi**: [kurumun ölçüleri](https://griffithobservatory.lacity.gov/about/fun-facts/) genişlik 236 ft, ana kubbe çimden 77 ft, teleskop kubbeleri 55 ft. [Ana kubbe 84 ft çapındadır](https://westernartandarchitecture.com/departments/wanderings/wanderings-angels-in-the-architecture). Güneyde yamaç düştüğü için duvarlar 15 m aşağı iner.
+- **Griffith Gözlemevi**: [kurumun ölçüleri](https://griffithobservatory.lacity.gov/about/fun-facts/) genişlik 236 ft, ana kubbe çimden 77 ft, teleskop kubbeleri 55 ft. [Ana kubbe 84 ft çapındadır](https://westernartandarchitecture.com/departments/wanderings/wanderings-angels-in-the-architecture). Güneyde yamaç düştüğü için duvarlar 15 m aşağı iner. Planın merkezi kuzeydeki çimden 3,5 m aşağıda kaldığı için model 3,4 m yükseltilir.
 - **[Hollywood yazısı](https://en.wikipedia.org/wiki/Hollywood_Sign)**: 13,7 m'lik dokuz harf. Her harfin çizgisi [OSM'dekidir](https://www.openstreetmap.org/way/125433363) ve her harf yamaçta kendi zeminine oturur. Yazı gece aydınlatılmaz, yalnız şehrin ışığını alır.
 
 ## Paris

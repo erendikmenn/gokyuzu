@@ -84,7 +84,7 @@ export function rogersCentre(m) {
     const a=ring(z,low),b=ring(z,high);
     for(let i=0;i<seg;i++)face(0x6f787c,...(s>0?[a[i],a[i+1],b[i+1],b[i]]:[a[i+1],a[i],b[i],b[i+1]]).map(p=>[p[0],p[1],z+s*.05]));
   }
-  for(const s of sides)m.box(s*100.5,33,15,5,4,96,steel);
+  for(const s of sides)m.box(s*100.5,33,9,5,4,84,steel);
 }
 
 // City Hall, Viljo Revell 1965: two curved slabs, blank and ribbed outside,
@@ -94,7 +94,7 @@ const east=[[12.7,-45.3],[27.9,-38.9],[39.9,-30.7],[46.6,-23.3],[49.8,-16],[50.4
 export function torontoCityHall(m) {
   const {detail}=m,cast=0xcfcbc0;
   m.floodlight(0xf4ead2,(code,x,y)=>code===cast||code===concrete?.4-.0015*y:.05);
-  block(m,[[66.1,-60.6],[65,30.2],[63,72],[53,59],[39.1,49.8],[28.4,47.9],[-9.3,47.2],[-49.1,37.3],[-48,-60.8]],-7,8,{wall:0xb7b4aa,roof:0xa7a59b,glass:[0x4d5c64],floor:3.8,sill:.2,band:steel,bay:3.2,open:.86,pier:steel,lit:.4,foot:.4},1);
+  block(m,[[66.1,-60.6],[65,30.2],[63,72],[53,59],[39.1,49.8],[28.4,47.9],[-9.3,47.2],[-49.1,37.3],[-48,-60.8]],-9,8,{wall:0xb7b4aa,roof:0xa7a59b,glass:[0x4d5c64],floor:3.8,sill:.2,band:steel,bay:3.2,open:.86,pier:steel,lit:.4,foot:.4},1);
   // Index of the first and last corner of the glazed side.
   for(const [ring,top,from,to,mid] of [[west,79.4,11,19,[2,-5]],[east,99.5,11,20,[8,-3]]]) {
     prism(m,ring,8,top,cast,roof);

@@ -72,7 +72,8 @@ export const landmarkSites = [
   // New York along its street grid. Setbacks and roofs are OpenStreetMap
   // building parts, the heights those of the owners.
   { id: 'rockefeller', lon: -73.97935, lat: 40.75895, bearing: 29, bounds: [46,29.5,-8],
-    parts: [[-70,-8,46,29.5]], detailM: 1700 },
+    // Two small houses keep their corners on Sixth Avenue, outside the mask.
+    parts: [[-70,-8,46,24]], detailM: 1700 },
   { id: 'united-nations', lon: -73.968, lat: 40.7489, bearing: 29, bounds: [21,46,1],
     parts: [[27,-55,28.5,62],[-40,-125.5,36.5,61],[-80.6,-88.3,4,4]], detailM: 2600 },
   { id: 'hudson-yards', lon: -74.0007, lat: 40.754, bearing: 29, bounds: [71,31,1],
@@ -98,7 +99,8 @@ export const landmarkSites = [
   { id: 'fontainebleau', lon: -80.122242, lat: 25.817793, bearing: 0, bounds: [20,20], detailM: 2000, parts: [[19.8,-30.9,6,6],[44.5,-83.8,6,6]] },
   { id: 'los-angeles-city-hall', lon: -118.24277, lat: 34.05369, bearing: 37.7, bounds: [41,66], detailM: 1700 },
   { id: 'capitol-records', lon: -118.32637, lat: 34.103155, bearing: 0, bounds: [16,33], detailM: 1500 },
-  { id: 'griffith-observatory', lon: -118.300371, lat: 34.118214, bearing: 0, bounds: [37,28], detailM: 1900 },
+  // The centre lies where the hill begins to fall, 3.5 m below the lawn.
+  { id: 'griffith-observatory', lon: -118.300371, lat: 34.118214, bearing: 0, bounds: [37,28], detailM: 1900, sinkM: -3.4 },
   { id: 'hollywood-sign', lon: -118.321646, lat: 34.134064, bearing: 0, bounds: [56,10], detailM: 2200 },
   // Rome. The Colosseum's axes and the dome of St Peter's are fitted to the
   // OpenStreetMap footprints. The square turns about the Vatican obelisk.

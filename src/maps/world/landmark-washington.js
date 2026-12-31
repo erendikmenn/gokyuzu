@@ -5,8 +5,9 @@ import { block, edges, outwards, rect } from './landmark-tower-kit.js';
 
 const marble=0xe8e5da, trim=0xf2efe6, shadow=0xb9b6ab, glass=0x4b545b, roof=0x9aa09f, dome=0xefeee8, bronze=0x57655c;
 
-// A row of columns with its entablature in front of a wall.
-function order(m,p,w,y,h,n,out) {
+// A row of columns with its entablature in front of a wall. foot: where the
+// projecting basement under it starts, if nothing else carries the columns.
+function order(m,p,w,y,h,n,out,foot) {
   const {detail}=m;
   for(let i=0;i<n;i++) {
     const u=((i+.5)/n-.5)*w,[x,,z]=p(u,0,out);
@@ -14,7 +15,9 @@ function order(m,p,w,y,h,n,out) {
     else panel(m,p,u,y,1.2,h,out,trim);
   }
   const a=p(0,0,out/2),turned=Math.abs(p(1,0)[0]-p(0,0)[0])<.5;
-  m.box(a[0],y+h,a[2],turned?out+1.6:w+.6,2.1,turned?w+.6:out+1.6,trim);
+  const size=turned?[out+1.6,w+.6]:[w+.6,out+1.6];
+  m.box(a[0],y+h,a[2],size[0],2.1,size[1],trim);
+  if(foot!==undefined)m.box(a[0],foot,a[2],size[0],y-foot,size[1],marble);
 }
 
 export function usCapitol(m) {
@@ -33,13 +36,13 @@ export function usCapitol(m) {
     const front=wall(40.8,z,1,0);
     order(m,front,34,8.4,12.6,detail?10:6,5.2);
     gable(m,wall(46.8,z,1,0),35.4,8,23.1,5.4,roof,trim);
-    order(m,wall(0,z+s*21,0,s),50,8.4,12.6,detail?14:7,3.2);
-    order(m,wall(-39.2,z,-1,0),30,8.4,12.6,detail?9:5,2.6);
+    order(m,wall(0,z+s*21,0,s),50,8.4,12.6,detail?14:7,3.2,-9);
+    order(m,wall(-39.2,z,-1,0),30,8.4,12.6,detail?9:5,2.6,1);
     for(let i=0;i<(detail?9:3);i++) {
       const k=detail?9:3,h=8.4*(1-i/k);
-      box(48+(i+.5)*14/k,-3,z,14/k,3+h,31,shadow);
+      box(48+(i+.5)*14/k,-5,z,14/k,5+h,31,shadow);
     }
-    box(43.8,-3,z,6.4,11.4,36,marble);
+    box(43.8,-5,z,6.4,13.4,36,marble);
     // Low domes of the old chambers.
     const r=s<0?10.4:11.3,Z=s<0?-39.7:37.8;
     lathe(m,0,Z,[[22,r+1.4],[23.2,r+1.2,marble],[23.3,r,marble],[26.2,r*.78,bronze],[28,r*.4,bronze],[28.6,2.2,bronze],[30.4,2,glass],[31.4,.2,bronze]],detail?20:9,true);
