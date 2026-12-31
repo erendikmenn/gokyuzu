@@ -78,8 +78,9 @@ const inOrder = (list) => list.map((s) => ({ order: Number(s.id), ...s })).sort(
 const STATIONS = { f16: inOrder(F16), f4: inOrder(F4), kaan: inOrder(KAAN) };
 
 /** What the flight model's numbers for the clean aircraft already hold (src/aircraft/<id>/spec.js): a load takes its place.
- *  F-16: two AIM-9X at the wingtips; F-4: a pod in a well (0.001 of its CD0). */
-const COUNTED = { f16: { mass: 170, drag: 0.018 }, f4: { mass: 0, drag: 0.049 } };
+ *  F-16: two AIM-9X at the wingtips, gone with any load; F-4: a pod in the left front well (0.001 of its CD0), gone when that well has a missile. */
+const COUNTED = { f16: { mass: 170, drag: 0.018 }, f4: { mass: 0, drag: 0.049, when: (load) => load['4'] === 'aim7' } };
+const counted = (aircraftId, load, what) => { const c = COUNTED[aircraftId]; return c && (!c.when || c.when(load)) ? c[what] : 0; };
 
 /** Stores that are part of an aircraft's model: hang.js takes out those the load does not have. node: the mesh by its name; the box
  *  (../aircraft/cut-parts.js) finds the part in a mesh shared with others, also in the stand-in for afar, which has tanks and airframe
@@ -165,11 +166,11 @@ function sum(aircraftId, load, of) {
 const any = (aircraftId, load) => entries(aircraftId, load).length > 0;
 
 /** kg of stores, racks, rails, pylons and empty tanks, less what the clean aircraft's own weight already holds. */
-export const loadMass = (aircraftId, load) => (any(aircraftId, load) ? Math.max(0, sum(aircraftId, load, (s, e, n, c) => (e?.massKg ?? 0) * n + c.reduce((m, p) => m + storeOf(p.model).massKg, 0)) - (COUNTED[aircraftId]?.mass ?? 0)) : 0);
+export const loadMass = (aircraftId, load) => (any(aircraftId, load) ? Math.max(0, sum(aircraftId, load, (s, e, n, c) => (e?.massKg ?? 0) * n + c.reduce((m, p) => m + storeOf(p.model).massKg, 0)) - counted(aircraftId, load, 'mass')) : 0);
 /** kg of fuel in the drop tanks, full. */
 export const loadFuel = (aircraftId, load) => sum(aircraftId, load, (s, e, n) => (e?.fuelKg ?? 0) * n);
 /** m² of drag area; what is inside a bay adds none. */
-export const loadDrag = (aircraftId, load) => (any(aircraftId, load) ? Math.max(0, sum(aircraftId, load, (s, e, n, c) => (s.bay ? 0 : (e?.dragArea ?? 0) * n + c.reduce((m, p) => m + storeOf(p.model).dragArea, 0))) - (COUNTED[aircraftId]?.drag ?? 0)) : 0);
+export const loadDrag = (aircraftId, load) => (any(aircraftId, load) ? Math.max(0, sum(aircraftId, load, (s, e, n, c) => (s.bay ? 0 : (e?.dragArea ?? 0) * n + c.reduce((m, p) => m + storeOf(p.model).dragArea, 0))) - counted(aircraftId, load, 'drag')) : 0);
 /** For the displays: what hangs where, left to right. */
 export const loadList = (aircraftId, load) => entries(aircraftId, load).map(([s, id]) => ({ station: s.label, x: s.x, name: storeOf(id)?.name ?? id, count: countOf(s, id), bay: !!s.bay }));
 

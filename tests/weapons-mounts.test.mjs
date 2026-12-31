@@ -44,6 +44,9 @@ test('weight and drag: the sum of the parts, less what the clean aircraft counts
   assert.equal(loadMass('f16', { 3: 'mk82', 4: 'tank370' }), 2 * kg('mk82') + kg('ter') + 2 * kg('pylon') + kg('tank370') - 170);
   assert.equal(loadFuel('f16', { 4: 'tank370', 6: 'tank370' }), 2 * storeOf('tank370').fuelKg);
   for (const f of [loadMass, loadFuel, loadDrag]) for (const load of [null, {}, { 3: null }]) assert.equal(f('f16', load), 0);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`), tank = storeOf('tank600').dragArea;
+  near(loadDrag('f4', { 5: 'tank600' }), tank);          // (the pod in the well is still there)
+  near(loadDrag('f4', { 4: 'aim7', 5: 'tank600' }), tank + storeOf('aim7').dragArea - 0.049);
   assert.equal(loadDrag('kaan', PRESETS.kaan[0].load), 0, 'what is in a bay is out of the wind');
   assert.deepEqual(piecesOf('kaan', PRESETS.kaan[0].load), [], 'the model has no bay to look into');
 });
