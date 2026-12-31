@@ -151,7 +151,7 @@ export function riddarholmenChurch(m) {
   }
   // Burial chapels: square or eight-sided with copper domes.
   const chapel=(x,z,r,h,top,col,n=8)=>{
-    lathe(m,x,z,[[-4,r],[h,r,col],[h+.5,r*1.08,edge],[h+1,r*1.05,edge],[h+r*.55,r*.72,roof],[h+r*.85,r*.36,roof],[h+r*.9,r*.26,edge],[h+r*1.4,r*.24,edge],[h+r*1.45,r*.32,roof],[top-1,.12,iron],[top,.04,gold]],n);
+    lathe(m,x,z,[[-4,r],[h,r,col],[h+.5,r*1.08,edge],[h+1,r*1.05,edge],[h+r*.55,r*.72,roof],[h+r*.85,r*.36,roof],[h+r*.9,r*.26,edge],[h+r*1.4,r*.24,edge],[h+r*1.45,r*.32,roof],[top-1,.12,col===pale?gold:iron],[top,.04,gold]],n);
     if(detail)for(let i=0;i<8;i+=1){const a=(i+.5)*tau/8,k=r*.92,p=wall(x+k*Math.sin(a),z+k*Math.cos(a),Math.sin(a),Math.cos(a));m.arch(...p(0,2.4,.14),angle(p),r*.3,h*.52,pane(m,p,0,2),edge);panel(m,p,0,h-1.6,r*.7,.4,.12,edge);}
   };
   chapel(18.9,-12.2,6.6,13,30,pale);
@@ -199,7 +199,7 @@ export function stockholmGlobe(m) {
     const on=(i,j,du,dv)=>{const [x,y,z]=at(i,j),l=Math.hypot(x,z)||1,k=1+.12/R,b=lo+(Math.PI/2-lo)*j/rows,t=Math.sin(b)*dv;return [x*k+z/l*du-x/l*t,cy+(y-cy)*k+Math.cos(b)*dv,z*k-x/l*du-z/l*t];};
     for(let i=0;i<n;i+=4)for(let j=0;j<rows-2;j++)face(seam,on(i,j,-.2,0),on(i,j,.2,0),on(i,j+1,.2,0),on(i,j+1,-.2,0));
     for(let j=4;j<rows-2;j+=4)for(let i=0;i<n;i++)face(seam,on(i,j,0,-.2),on(i+1,j,0,-.2),on(i+1,j,0,.2),on(i,j,0,.2));
-    for(const j of [10.5,12.5,14.5])for(let i=0;i<n;i++) {
+    for(const j of [8.6,9.25,9.9])for(let i=0;i<n;i++) {
       const q=k=>on(i+.5,j,.75*Math.cos(k*tau/6),.75*Math.sin(k*tau/6));
       face(glass,q(0),q(1),q(2),q(3));face(glass,q(3),q(4),q(5),q(0));
     }

@@ -129,7 +129,7 @@ export const landmarkSites = [
     parts: [[-207,5.5,10,3.4],[-89,3,8,4],[77.4,3,8,4],[-2,-27.5,5,9],[-11.7,5.2,3,3],[-264,3.8,6,6]] },
   { id: 'kremlin-cathedrals', lon: 37.6173765, lat: 55.7506276, bearing: 341.7, bounds: [33,90], detailM: 2500, skirtM: 12,
     parts: [[-46,-3,18,14],[-51,53,16,16],[51.5,0,18.5,90]] },
-  { id: 'christ-the-saviour', lon: 37.6054570, lat: 55.7445916, bearing: 33.96, bounds: [75,80], detailM: 2600, skirtM: 8,
+  { id: 'christ-the-saviour', lon: 37.6054570, lat: 55.7445916, bearing: 33.96, bounds: [79,80], detailM: 2600, skirtM: 8,
     parts: [[91.5,0,16.5,80],[-24,86,4,5]] },
   { id: 'bolshoi', lon: 37.6185596, lat: 55.7602459, bearing: 162.74, bounds: [38,62], detailM: 1900, skirtM: 8 },
   { id: 'moscow-university', lon: 37.5307609, lat: 55.7029245, bearing: 45.05, bounds: [226,96], detailM: 3600, skirtM: 8,

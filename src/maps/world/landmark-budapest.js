@@ -302,13 +302,14 @@ export function stephenBasilica(m) {
   box(0,-4,-34,38,37,12.8,stone);
   ridged(m,0,-34.4,13.6,38.6,33,7.6,'z',roof,{end:edge});
   const p=wall(0,-40.4,0,-1);
-  box(0,31.8,-34.4,39,1.4,14,edge);
+  box(0,31.8,-34.8,39,1.4,14.8,edge);
   if(detail) {
     m.arch(...p(0,1,.25),angle(p),12.6,26,0x8b7d63,edge);
     m.arch(...p(0,1,.4),angle(p),4.6,10,dark,edge);
     panel(m,p,0,13,8,1.4,.5,edge);
     m.arch(...p(0,15,.4),angle(p),7,9,pane(m,p,0,15),edge);
-    for(const s of sides)for(const u of [8.4,11.6]){const q=p(s*u,0,1);column(m,q[0],2,q[2],.9,29.8,edge,edge,8);}
+    for(const s of sides)for(const u of [8.4,11.6]){const q=p(s*u,0,.3);column(m,q[0],2,q[2],.9,29.8,edge,edge,8);}
+    box(0,-4,-40.9,26,6,1,edge);
     for(let i=0;i<5;i++)box(0,-4,-42-i*1.2,26-i*.6,6-i*.9,1.2,edge);
     for(let i=-2;i<=2;i++)figure(m,i*5,34.4+(2-Math.abs(i))*1.4,-41.4,2.4,edge);
   } else {panel(m,p,0,1,11,24,.2,0x8b7d63);panel(m,p,0,1,4.6,9,.4,dark);panel(m,p,0,15,6,8,.4,pane(m,p,0,15));}
