@@ -10,6 +10,7 @@ for (const f of files) {
   assert.ok(!/^audio[\\/]radio|radio-caption/.test(f), `src/${f}: removed module`);
   const s = fs.readFileSync(path.join(root, 'src', f), 'utf8');
   assert.doesNotMatch(s, /['"][^'"]*(audio\/radio|radio-caption|radio-logic)[^'"]*['"]/, `src/${f}: imports a removed module`);
+  assert.doesNotMatch(s, /(from|import\() *['"](ws|[^'"\n]*\/infra\/[^'"\n]*)['"]|['"`]wss?:\/\/[^$'"`]/, `src/${f}: the page has no room server of its own, and no address of one`);
   assert.doesNotMatch(s, /Çevrimiçi|Telsiz \(ATC\)|__GK_MP_ORIGIN__/, `src/${f}: removed control`);
 }
 

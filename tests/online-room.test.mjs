@@ -76,10 +76,33 @@ assert.equal(player('10.0.1.5').enter({ room: lost }).last('no').why, 'gone');
 assert.equal(player('10.0.1.5').enter({ room: lost, token: 'old', reopen }).me.room, lost);
 const second = player('10.0.1.6').enter({ room: lost, token: 'old', reopen }); assert.equal(second.me.slot, 1); assert.equal(second.me.map, 'tr');
 
+// ---- what the others learn, and what is not believed
+const c1 = player('10.9.9.1').enter({ create }), c2 = player('10.9.9.2').enter({ room: c1.me.room });
+assert.deepEqual(Object.keys(c2.me.players[0]).sort(), ['aircraft', 'here', 'mode', 'name', 'slot'], 'no address, no token');
+assert.deepEqual(Object.keys(rooms.info(c1.me.room).players[0]).sort(), ['aircraft', 'mode', 'name']);
+assert.ok(!JSON.stringify([c2.texts, rooms.info(c1.me.room)]).includes('10.9.9.'));
+const got = () => { const n = c2.states.length; rooms.tick(); return c2.states.length - n; };
+c1.fly(1, { flags: 255 }); assert.equal(got(), 1); assert.equal(c2.states.at(-1).flags, 63, 'only the flags there are');
+for (const pos of [{ x: 3e6, y: 500, z: 0 }, { x: 0, y: 500, z: -3e6 }, { x: 0, y: 50000, z: 0 }, { x: 0, y: -600, z: 0 }]) { const p = player('10.9.9.3').enter({ room: c1.me.room }); p.fly(0, { pos }); assert.equal(got(), 0, JSON.stringify(pos)); p.say({ type: 'leave' }); }
+t += 2000; c1.fly(90000, { epoch: 2 }); assert.equal(got(), 1); t += 500; c1.fly(1, { epoch: 3 }); assert.equal(got(), 0, 'one new start a second');
+const talker = player('10.9.9.4').enter({ room: c1.me.room }), before = talker.texts.length;
+talker.say(`{"type":"mode","mode":"ghost","x":"${'x'.repeat(LIMITS.textBytes)}"}`); assert.equal(talker.texts.length, before, 'too long to be read');
+for (let i = 0; i < 50; i++) talker.link.message(Buffer.from([PING, i, 0, 0, 0]), true);
+assert.ok(talker.pong[1] < LIMITS.textBurst, 'pings have a limit');
+const asker = player('10.9.9.4'); for (let i = 0; i < 50; i++) asker.say({ type: 'enter', version: 0 });
+assert.equal(asker.texts.length, LIMITS.textBurst, 'and so have texts');
+
+// ---- nobody comes and goes without end
+let inside = 0;
+for (let i = 0; i < 200; i++) { const p = player('10.9.9.5').enter({ room: c1.me.room }); if (p.me) { inside++; p.say({ type: 'leave' }); } else assert.equal(p.last('no').why, 'busy'); }
+assert.equal(inside, LIMITS.entryBurst); t += 1100; assert.ok(player('10.9.9.5').enter({ room: c1.me.room }).me);
+
 // ---- rooms run out, and nobody makes them without end
 for (let i = 0; i < LIMITS.roomsPerIp; i++) assert.ok(player('10.0.2.1').enter({ create }).me);
 assert.equal(player('10.0.2.1').enter({ create }).last('no').why, 'busy');
 const alone = player('10.0.3.1').enter({ create }), id = alone.me.room;
 alone.say({ type: 'leave' }); assert.equal(alone.closed, 1000);
 t += LIMITS.emptyMs - 10; rooms.tick(); assert.ok(rooms.info(id)); t += 20; rooms.tick(); assert.equal(rooms.info(id), null);
+for (let i = 0; i < 2 * LIMITS.rooms; i++) player(`10.8.0.${i}`).enter({ create });
+assert.equal(rooms.size, LIMITS.rooms, 'and not from many addresses either');
 console.log('online-room ok');

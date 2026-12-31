@@ -10,7 +10,7 @@ import { PATH } from '../../src/online/protocol.js';
 import { createRooms } from './room.mjs';
 
 export const TICK_HZ = 60;
-const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, OWED = 1 << 20;
+const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, OWED = 1 << 20, GOING_MS = 2000;
 
 const local = new net.BlockList();
 for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);
@@ -18,16 +18,22 @@ local.addAddress('::1', 'ipv6'); local.addSubnet('fc00::', 7, 'ipv6'); local.add
 const overlay = new net.BlockList(); overlay.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
 const bare = (address) => String(address || '').replace(/^\[|\]$/g, '').replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
 const TUNNEL = /^(utun|tun|tap|wg|zt|feth|ppp|ipsec|cscotun|nord|nebula|proton|gpd|mesh)|tailscale|zerotier|wireguard|openvpn|vpn|warp|outline/i, VIRTUAL = /^(docker|veth|br-|bridge|vmnet|vmenet|virbr|vbox|podman|lxc|vmbr|awdl|llw)|vEthernet|virtualbox|vmware|hyper-v/i;
+// A tunnel may have any name (WireGuard takes that of its file), but it has no hardware address.
+const NO_MAC = '00:00:00:00:00:00';
+const tunnel = (name, x) => TUNNEL.test(name) || (!x.internal && x.mac === NO_MAC);
+// A proxy or a public tunnel on this computer comes from 127.0.0.1, whoever is behind it.
+const FORWARDED = ['forwarded', 'x-forwarded-for', 'x-real-ip', 'cf-connecting-ip', 'via'];
 /** Did it come in by a network card of the home? A private network that runs over the internet has private addresses too. */
 export function byHome(localAddress, cards = networkInterfaces()) {
   const a = bare(localAddress);
-  return Object.entries(cards).some(([name, list]) => !TUNNEL.test(name) && list.some((x) => bare(x.address) === a));
+  return Object.entries(cards).some(([name, list]) => list.some((x) => !tunnel(name, x) && bare(x.address) === a));
 }
 /** Does it come from this computer or from the network of one of those cards? (A tunnel's guest can ask for a home address as well.) */
 export function fromHome(remoteAddress, cards = networkInterfaces()) {
   const a = bare(remoteAddress), kind = net.isIP(a), type = kind === 6 ? 'ipv6' : 'ipv4';
   if (!kind) return false;
-  return Object.entries(cards).some(([name, list]) => !TUNNEL.test(name) && list.some((x) => {
+  return Object.entries(cards).some(([name, list]) => list.some((x) => {
+    if (tunnel(name, x)) return false;
     const at = bare(x.address), bits = Number(String(x.cidr || '').split('/')[1]);
     if (at === a) return true;
     if (net.isIP(at) !== kind || !bits) return false;
@@ -37,7 +43,7 @@ export function fromHome(remoteAddress, cards = networkInterfaces()) {
 }
 /** What the others in the home network call this computer: its first private address on a card of the home. */
 export function homeAddress(cards = networkInterfaces()) {
-  for (const [name, list] of Object.entries(cards)) if (!TUNNEL.test(name) && !VIRTUAL.test(name)) for (const x of list) if (!x.internal && net.isIPv4(x.address) && !x.address.startsWith('169.254.') && isLocal(x.address)) return x.address;
+  for (const [name, list] of Object.entries(cards)) if (!VIRTUAL.test(name)) for (const x of list) if (!tunnel(name, x) && !x.internal && net.isIPv4(x.address) && !x.address.startsWith('169.254.') && isLocal(x.address)) return x.address;
   return null;
 }
 export function isLocal(address) {
@@ -50,6 +56,7 @@ export function localHost(host) {
   return name === 'localhost' || /^[a-z0-9-]+\.local$/.test(name) || isLocal(name);
 }
 export function admitted(req, cards) {
+  if (FORWARDED.some((h) => h in req.headers)) return false;
   if (!isLocal(req.socket.remoteAddress) || !byHome(req.socket.localAddress, cards) || !fromHome(req.socket.remoteAddress, cards) || !localHost(req.headers.host)) return false;
   const origin = req.headers.origin;
   if (!origin) return true;                         // (not a browser: the measuring tools)
@@ -58,7 +65,7 @@ export function admitted(req, cards) {
 
 const isLoopback = (a) => a === '::1' || String(a).startsWith('127.');
 
-export function attachOnline(server, options) {
+export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, ...options } = {}) {
   const rooms = createRooms(options), perIp = new Map();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false, clientTracking: true });
   server.on('upgrade', (req, socket, head) => {
@@ -73,13 +80,14 @@ export function attachOnline(server, options) {
       socket.setNoDelay(true);
       perIp.set(ip, (perIp.get(ip) || 0) + 1);
       let alive = true;
-      const link = rooms.open({ ip, send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else ws.send(data); }, close: (code) => ws.close(code), waiting: () => ws.bufferedAmount });
-      const hello = setTimeout(() => { if (!link.inside) ws.terminate(); }, HELLO_MS);
+      const link = rooms.open({ ip, send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else ws.send(data); }, close: (code) => { ws.close(code); if (code === 1008) setTimeout(() => ws.terminate(), GOING_MS).unref(); }, waiting: () => ws.bufferedAmount });
+      const hello = setTimeout(() => { if (!link.inside) ws.terminate(); }, helloMs);
       // (the browser answers this one by itself, also in a tab at the back whose timers sleep)
-      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, BEAT_MS);
+      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, beatMs);
       ws.on('pong', () => { alive = true; });
       ws.on('error', () => {});
       ws.on('message', (data, binary) => {
+        if (ws.readyState !== ws.OPEN) return;      // (told to go: it has no say while its line closes)
         alive = true;
         try { link.message(data, binary); } catch (e) { console.error('[online]', e); ws.close(1011); }      // (one player's nonsense never ends the others' flight)
       });

@@ -13,6 +13,7 @@ import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, STA
 
 export const LIMITS = {
   rooms: 100, roomsPerIp: 10, roomsPerIpMs: 600000,   // rooms at once; made from one address in ten minutes
+  entriesPerSec: 1, entryBurst: 60,                    // coming in, from one address
   statesPerSec: 40, stateBurst: 40, textsPerSec: 2, textBurst: 12, strikes: 300,   // (a connection that goes on over its limits is closed)
   strikeFade: 1,                    // strikes forgotten in a second: a line that stalls now and then is no flood
   textBytes: 1024, emptyMs: 300000, modeMs: 3000,
@@ -31,12 +32,16 @@ function bucket(rate, burst, now) {
 }
 
 export function createRooms({ now = () => performance.now(), limits: L = LIMITS } = {}) {
-  const rooms = new Map(), made = new Map();     // id → room; ip → times rooms were made
+  const rooms = new Map(), made = new Map(), entries = new Map();     // id → room; ip → times rooms were made; ip → its entries' bucket
 
   const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, here: !!p.conn }] : []));
   const tell = (room, message) => { const text = JSON.stringify(message); for (const p of room.places) if (p?.conn) p.conn.send(text); };
   const everyone = (room) => tell(room, { type: 'players', players: listOf(room) });
 
+  function mayEnter(ip) {
+    if (!entries.has(ip)) { if (entries.size >= 1000) entries.clear(); entries.set(ip, bucket(L.entriesPerSec, L.entryBurst, now)); }
+    return entries.get(ip)();
+  }
   function mayMake(ip) {
     const t = now(), mine = (made.get(ip) || []).filter((x) => t - x < L.roomsPerIpMs);
     if (rooms.size >= L.rooms || mine.length >= L.roomsPerIp) return false;
@@ -59,6 +64,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
     function enter(m) {
       if (me) return;
       if (m.version !== VERSION) return no('version');
+      if (!mayEnter(conn.ip)) return no('busy');
       const name = cleanName(m.name);
       if (!name.ok) return no(`name-${name.reason}`);
       if (!AIRCRAFT.includes(m.aircraft) || !MODES.includes(m.mode)) return no('bad');

@@ -16,7 +16,7 @@ import { createLine } from './line.mjs';
 
 const at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : NaN; };
 if (process.argv[2] === '--server') {
-  const server = http.createServer((q, r) => { if (!online.handle(q, r)) r.writeHead(404).end(); }), online = attachOnline(server, { limits: { ...LIMITS, roomsPerIp: 1000 } }), steps = [], tick = online.rooms.tick;
+  const server = http.createServer((q, r) => { if (!online.handle(q, r)) r.writeHead(404).end(); }), online = attachOnline(server, { limits: { ...LIMITS, roomsPerIp: 1000, entryBurst: 1000 } }), steps = [], tick = online.rooms.tick;
   online.rooms.tick = () => { const t = performance.now(); tick(); steps.push(performance.now() - t); };
   let cpu = process.cpuUsage(), since = performance.now();
   process.on('message', () => { const c = process.cpuUsage(cpu), n = performance.now(); process.send({ step95: at(steps, 0.95), stepMax: Math.max(...steps), cpu: (c.user + c.system) / 10 / (n - since) }); steps.length = 0; cpu = process.cpuUsage(); since = n; });

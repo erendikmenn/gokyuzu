@@ -20,6 +20,12 @@ assert.equal(homeAddress({ docker0: [{ address: '172.17.0.1' }], 'vEthernet (WSL
 assert.equal(homeAddress({ utun4: [{ address: '10.8.0.2' }] }), null);
 const req = (o) => ({ socket: { remoteAddress: '192.168.1.9', localAddress: '192.168.1.4' }, headers: { host: '192.168.1.4:5173', ...o } });
 assert.ok(admitted(req({ origin: 'http://192.168.1.4:5173' }), cards) && !admitted(req({ origin: 'https://evil.example' }), cards) && !admitted(req({ origin: 'null' }), cards) && !admitted(req({ host: 'evil.example' }), cards) && !admitted({ ...req(), socket: { remoteAddress: '10.8.0.3', localAddress: '192.168.1.4' } }, cards), 'a tunnel guest at a home address');
+assert.ok(!admitted({ ...req(), socket: { remoteAddress: '10.8.0.2', localAddress: '10.8.0.2' } }, cards) && !admitted({ ...req(), socket: { remoteAddress: '192.168.1.9', localAddress: '10.8.0.2' } }, cards), 'by the tunnel\'s card');
+const wide = { en0: [...cards.en0, { address: '2a00:1:2:3::4', cidr: '2a00:1:2:3::4/64' }] };
+assert.ok(!admitted({ ...req(), socket: { remoteAddress: '2a00:1:2:3::9', localAddress: '2a00:1:2:3::4' } }, wide), 'a public address, also of this network');
+for (const h of ['forwarded', 'x-forwarded-for', 'x-real-ip', 'cf-connecting-ip', 'via']) assert.ok(!admitted(req({ [h]: '203.0.113.7' }), cards), `through a proxy: ${h}`);
+const office = { office: [{ address: '10.5.0.2', cidr: '10.5.0.2/16', mac: '00:00:00:00:00:00', internal: false }], lo: [{ address: '127.0.0.1', cidr: '127.0.0.1/8', mac: '00:00:00:00:00:00', internal: true }] };
+assert.ok(!byHome('10.5.0.2', office) && !fromHome('10.5.0.7', office) && homeAddress(office) === null && byHome('127.0.0.1', office) && fromHome('127.0.0.1', office), 'a tunnel with a name of its own');
 assert.ok(onlineHere('localhost') && onlineHere('192.168.1.4') && !onlineHere('irtifa.example') && !onlineHere('10.evil.example') && !onlineHere('100.64.0.9'));
 
 const server = http.createServer((q, r) => { if (!online.handle(q, r)) r.writeHead(404).end(); });
@@ -72,6 +78,38 @@ c.leave(); mid.close();
 // ---- what would have ended the server ends one line at most
 const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: 1, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
 assert.equal(JSON.parse((await once(bad, 'message'))[0]).why, 'gone'); bad.close();
+
+// ---- frames: size, compression, a line that was told to go, silent ones, too many from one address
+const line = async (at = url, o) => { const s = new WebSocket(at, o); s.on('error', () => {}); s.on('message', (d, binary) => { if (!binary) (s.texts ||= []).push(JSON.parse(d)); else (s.bins ||= []).push(d); }); await once(s, 'open'); return s; };
+const entry = (o) => JSON.stringify({ type: 'enter', version: 1, name: 'Ada', aircraft: 'f16', mode: 'unarmed', ...o });
+const big = await line(); assert.equal(big.extensions, '', 'no compression'); big.send(Buffer.alloc(3000)); assert.equal((await once(big, 'close'))[0], 1009, 'over 2 KB');
+const watch = await line(); watch.send(entry({ create: { map: 'sf', night: false, spawn: 'x' } })); await until(() => watch.texts?.[0], 'in');
+const loud = await line(); loud.send(entry({ room: watch.texts[0].room })); await until(() => loud.texts?.[0], 'in');
+const record = Buffer.alloc(37); record[0] = 1; loud._receiver.removeAllListeners('conclude');      // (one that does not answer the close)
+const t0 = performance.now(); for (let i = 0; i < 400; i++) loud.send(record);
+await new Promise((r) => setTimeout(r, 300)); const n0 = watch.bins.length; for (let i = 0; i < 20; i++) { if (loud.readyState === 1) loud.send(record); await new Promise((r) => setTimeout(r, 30)); }
+assert.equal(watch.bins.length, n0, 'told to go: flies on for nobody');
+await until(() => loud.readyState === 3, 'and is put out'); assert.ok(performance.now() - t0 < 5000);
+watch.close();
+const lines = []; let refused = 0; for (let i = 0; i < 30; i++) await line().then((s) => lines.push(s), () => refused++);
+assert.ok(refused >= 6 && lines.length <= 24, `from one address: ${lines.length}`); for (const s of lines) s.terminate();
+
+const quick = http.createServer((q, r) => { rooms2.handle(q, r); }), rooms2 = attachOnline(quick, { helloMs: 150, beatMs: 100 });
+quick.listen(0, '127.0.0.1'); await once(quick, 'listening'); const at2 = `127.0.0.1:${quick.address().port}`;
+const idle = await line(`ws://${at2}/online`); await until(() => idle.readyState === 3, 'one that never enters is put out');
+const mute = await line(`ws://${at2}/online`, { autoPong: false }); mute.send(entry({ create: { map: 'sf', night: false, spawn: 'x' } })); await until(() => mute.texts, 'in'); await until(() => mute.readyState === 3, 'one that gives no sign is put out');
+assert.equal((await fetch(`http://${at2}/online`, { headers: { Origin: 'https://evil.example' } })).status, 403);
+let steps = 0; const step = rooms2.rooms.tick; rooms2.rooms.tick = () => { steps++; step(); };
+await until(() => steps > 2, 'the clock runs'); rooms2.close(); const n1 = steps; await new Promise((r) => setTimeout(r, 80)); assert.equal(steps, n1, 'and stops'); quick.close();
+
+// ---- the development server has rooms only when it is asked to
+const { spawn } = await import('node:child_process'), { fileURLToPath } = await import('node:url'), free = createServer(); free.listen(0, '127.0.0.1'); await once(free, 'listening'); const port3 = free.address().port; free.close(); await once(free, 'close');
+const plain = spawn(process.execPath, [fileURLToPath(new URL('../tools/serve.mjs', import.meta.url)), String(port3), '--loopback'], { stdio: 'ignore' });
+process.on('exit', () => plain.kill());
+let answer = null; await (async () => { for (let i = 0; i < 100 && !answer; i++) { answer = await fetch(`http://127.0.0.1:${port3}/online`).then((r) => r.json(), () => null); if (!answer) await new Promise((r) => setTimeout(r, 100)); } })();
+assert.deepEqual(answer, { online: false });
+for (const f of ['.git/config', '.GIT/config', '.claude/settings.json', '.env', '.env.local', 'tools/x.env']) assert.equal((await fetch(`http://127.0.0.1:${port3}/${f}`)).status, 403, `not for guests: ${f}`);
+await assert.rejects(line(`ws://127.0.0.1:${port3}/online`), 'no rooms without --online'); plain.kill();
 
 const evil = new WebSocket(url, { origin: 'https://evil.example' }); const [err] = await once(evil, 'error'); assert.match(err.message, /403/);
 b.leave(); await until(() => a.players.length === 1, 'b left');

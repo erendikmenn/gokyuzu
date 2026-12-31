@@ -12,7 +12,7 @@ Open `http://<this computer's address in the home network>:5173`, pick an aircra
 
 ## What it does and does not do
 
-- **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load, so far on the F-16 alone (its missiles; the other small models have none): **nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
+- **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load, so far on the F-16 alone (its missiles; the other small models have none): **nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
 - **No chat.** Names go through the leaderboard's filter (`src/net/names.js`), on both sides.
 - **Not yet:** the World map (its grid is laid out per flight, so two players' coordinates cannot be compared), collisions between players, the others' engine sound and paint, smoke, flares and the tanker. A pause shows as "paused" to the others; that has to change with combat.
 
@@ -43,9 +43,9 @@ The WebGPU trial page (`gpu.html`) draws the others without flames and lamps.
 
 ## Limits
 
-Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 40 records and 2 texts a second for a player, texts of at most 1 KB. A connection that goes on over them is closed. A room without players is gone after five minutes.
+Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 60 entries at once and then one a second from an address, 40 records and 2 texts a second for a player, texts of at most 1 KB. A connection that goes on over them is closed, within two seconds. A room without players is gone after five minutes.
 
-Only private addresses are let in, only through a network card of the home and from that card's own network (not a VPN's), and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. A device in another routed part of the home, or one that comes by a public IPv6 address, is turned away: open the numeric address of the invitation. Do not forward the port: this is a development server.
+Only private addresses are let in, only through a network card of the home and from that card's own network (not a VPN's: known by its name, or by having no hardware address), never through a proxy or a public tunnel that says so in its headers, and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. A device in another routed part of the home, or one that comes by a public IPv6 address, is turned away: open the numeric address of the invitation. Do not forward the port: this is a development server.
 
 ## Measured
 
