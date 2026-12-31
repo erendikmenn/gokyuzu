@@ -496,8 +496,11 @@ async function start() {
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
   // Build an intercontinental chart while the aircraft and region stream.
   const routeBackdrop = map.routeChart?.();
+  // The mountains along the way, before the world reads the runway ends (it waits a few seconds at most).
+  const reliefP = !spawn.final && !plan && !choice.duel && map.module?.prepareRoute?.(choice.aircraftId);
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
+  await reliefP;
   if (!state.world) {
     // A cruise save can be hundreds of kilometres from any airport.
     // Prime its own relief before the restore validates ground clearance.
@@ -522,6 +525,7 @@ async function start() {
   if (spawn.final && map.module?.practiceStart && !resumed && !plan && !choice.duel) {
     state.spawn = spawn = map.module.practiceStart(spawn,state.world.terrain);
   }
+  let warnRoute = () => {}, routeWarned = '';
   if (map.module?.startRoute && !resumed && !plan && !choice.duel) {
     const destination = choice.destination || (direct && params.get('to'));
     const planRoute = () => map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world, state.def.id);
@@ -531,7 +535,7 @@ async function start() {
     const target = planRoute();
     if (target) {
       state.choice.destination = target.id;
-      if (atGate) map.module.followDeparture(state, assigned, planRoute);
+      if (atGate) map.module.followDeparture(state, assigned, () => { planRoute(); warnRoute(); });
     }
   }
   state.dispatch=map.module?.routeLoad?.(state.def.spec,runways,spawn);
@@ -622,11 +626,13 @@ async function start() {
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
   decoders?.flying();   // phones and tablets: one decoder worker of each kind from here on
-  const runwayWarning=map.module?.routeWarning?.(runways,state.def);
-  if (runwayWarning && state.choice.destination && !resumed) hud.showMessage(runwayWarning,8500);
-  if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
-    hud.showMessage($t('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.'),8500);
-  }
+  warnRoute = () => {   // (again when the tower's runway changes the route)
+    const fuel = state.dispatch?.rangeWarning && !state.fuelUnlimited && $t('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.');
+    const text = [map.module?.routeWarning?.(runways, state.def), fuel].filter(Boolean).join(' ');   // (one line on the HUD)
+    if (text && text !== routeWarned && state.choice.destination && !resumed) hud.showMessage(text, Math.max(8500, text.length * 55));
+    routeWarned = text;
+  };
+  state.remindArrival = state.choice.destination && !resumed ? map.module?.arrivalReminder?.(runways) : null;
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -687,6 +693,7 @@ async function start() {
   // onboarding hook: tutorial on the first flight of the category, otherwise the key card + start message
   // A gate departure starts with engines off and service instructions.
   if (!gateStart) onboarding.begin({ flight: state.view, def: state.def, spawn });   // (sim split: tutorial + assist HUD on the view; setAssist / approach → commands)
+  warnRoute();   // (after the start message: the HUD shows only the last one)
   loadChallenges();   // free-flight challenges hook
 }
 
@@ -1936,6 +1943,8 @@ function simulate(dt, t0) {
     }
     const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
     state.longHaul?.update(t0);
+    const reminder = state.view && state.remindArrival?.(state.view, state.navRoute?.approach);
+    if (reminder) hud.showMessage(reminder, 8500);
     perf.lap(0);
     // (statistics off — Do Not Track, GPC, ?telemetry=0, localhost — nothing is measured; a reset of the view starts a new
     // crash-context segment, and the worker's answer to it is waited for)

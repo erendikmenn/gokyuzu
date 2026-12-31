@@ -29,7 +29,7 @@ function validSelection(a) {
 
 // Keep the guidance and chart characteristics of generated samples across a
 // resume. Only known procedure identifiers can appear on the map.
-const vectors = ['TIRMAN','DÖNÜŞ','ARA BACAK','HİZALAN','ALÇAL','ÇIKIŞ'];
+const vectors = ['TIRMAN','DÖNÜŞ','ARA BACAK','HİZALAN','ALÇAL','ÇIKIŞ','BEKLE'];
 const validVector = p => (p.via === undefined || vectors.includes(p.via)) &&
   (p.departure === undefined || vectors.includes(p.departure)) &&
   (p.hiddenFix === undefined || flag(p.hiddenFix)) && (p.dispatch === undefined || flag(p.dispatch));
@@ -139,7 +139,7 @@ export function checkpoint(state) {
   return validCheckpoint(s) && onMap(s, MAPS[s.map]) ? s : null;
 }
 
-function restoreRoute(route, r, world, category) {
+export function restoreRoute(route, r, world, category) {
   route.setDefaultAlt(r.alt);
   route.setDefaultSpeed({ ias: r.spd, mach: r.mach });
   for (const p of r.user) {
@@ -157,7 +157,7 @@ function restoreRoute(route, r, world, category) {
     const w = route.user[i];
     if (p.dispatch) w.dispatch = true;
     if (p.via || p.departure) Object.assign(w, { via:p.via, departure:p.departure, hiddenFix:!!p.hiddenFix,
-      fixedAlt:true, fixedSpd:true, name:p.via || p.departure });
+      fixedAlt:true, fixedSpd:category==='airliner', name:p.via || p.departure });
   }
   if (r.active > route.length || (route.length && (r.active === route.length) !== r.finished)) throw new Error('route');
   for (let i = 0; i < r.active; i++) route.sequence();

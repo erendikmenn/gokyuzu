@@ -70,9 +70,9 @@ for(const detail of [false,true]) {
   }
   for(const [x,z] of [[28,0],[0,26],[0,-26],[27,29],[27,-29],[-21,31],[-21,-31]])
     close(lp.roof(x,z),.46,.01,'triangular basin');
-  // The roofs stand on the walls of the city, which end at 21 m.
+  // The walls of the city end at 21 m and may arrive late.
   for(const [x,z,y] of [[-290,-153,28.9],[50,-73,28.7],[282,20,28.4],[0,75,42.7],[138,0,45.7],[-363,137,42.7]])close(lp.roof(x,z),y,.1,'palace '+x);
-  assert.equal(lp.hit([50,10,0],[0,0,-1])===undefined,detail,'walls only until the city draws them');
+  assert.ok(lp.hit([50,10,0],[0,0,-1]),'walls until the city draws them');
   assert.equal(lp.roof(205,0),undefined,'Cour Carrée');
   assert.equal(lp.hit([-260,3,1.2],[1,0,0]).x>-200,true,'open middle arch of the Carrousel');
   assert.equal(lp.roof(-32,0),undefined,'approach kept clear');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { BufferAttribute, BufferGeometry } from 'three';
-import { cityPrefix, radialCoverage } from '../src/maps/world/city-density.js';
+import { archived, cityPrefix, radialCoverage } from '../src/maps/world/city-density.js';
 
 const n=800;
 const anchors=new Float32Array(n*3),ends=new Uint32Array(n),faces=new Uint16Array(n*3);
@@ -34,6 +34,16 @@ entry.skylineRanks[798>>>3]|=1<<(798&7);
 assert.equal(radialCoverage(entry,n,250,1),skipped-1,'an arriving skyline restores its members in the close draw');
 assert.deepEqual([...index.array.subarray(geometry.drawRange.count-6,geometry.drawRange.count)],
   [2394,2395,2396,2397,2398,2399]);
+// A palace in front of the list is not in the archive, and three of its parts (behind building 9) are missing here.
+entry.source.places=Uint32Array.from({length:n},(_,i)=>i<10?i:i+3);
+entry.skylineRanks=new Uint8Array(512);
+entry.skylineRanks[800>>>3]|=1<<(800&7);
+assert.equal(radialCoverage(entry,n,250,1),skipped-1);
+assert.deepEqual([...index.array.subarray(geometry.drawRange.count-6,geometry.drawRange.count)],
+  [2394,2395,2396,2397,2398,2399]);
+assert.deepEqual([0,1,10,11,n].map(k=>archived(entry.source,k)),[0,0,9,13,n+2]);
+assert.equal(archived({},5),5);
+delete entry.source.places;
 entry.skylineRanks=null;
 assert.equal(radialCoverage(entry,n,250,1),skipped);
 entry.cameraX=-1050;
