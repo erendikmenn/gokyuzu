@@ -569,7 +569,7 @@ function giza({box,face,beam,night},site) {
     // The relief holds a worn hill in place of the pyramid, and falls away
     // below its foot. The slope goes on down to the sand.
     const foot=width+34*(width*.5-radius(1));
-    box(x,base-17,z,foot,17,foot,0xbda078,width,width);
+    box(x,base-17,z,foot,17,foot,site.id==='red-pyramid'?0xb98d68:0xbda078,width,width);
     for(let j=0;j<rows;j++) {
       const a=j*finish/rows, b=(j+1)*finish/rows;
       const r=radius(a), t=radius(b), count=Math.max(2,Math.ceil(r/6));
