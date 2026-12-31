@@ -116,6 +116,20 @@ export function royalPalace(m) {
     box(s*22,top,0,13.2,1.4,81,light);
     box(0,top,s*33.8,57.2,1.4,13.4,light);
   }
+  // Galleries round the two courts.
+  for(const s of sides) {
+    const z=s*18.55;
+    for(const t of sides) {
+      box(t*13.1,-4,z,5.8,27,18.3,ashlar);
+      hip(m,t*13.1,z,5.8,18.3,23,1.2,roof,2);
+      box(0,-4,z+t*7.6,20.4,27,3.1,ashlar);
+      hip(m,0,z+t*7.6,20.4,3.1,23,.8,roof,1);
+      if(detail) {
+        windows(m,wall(t*10.2,z,-t,0),{w:12,n:3,rows:rows.slice(0,4),size:.42});
+        windows(m,wall(0,z+t*6.05,0,-t),{w:20,n:5,rows:rows.slice(0,4),size:.42});
+      }
+    }
+  }
   // Citizens' Hall between the two courts, higher than the ranges.
   block(m,0,0,56,18.8,-4,28,ashlar,{rows:[[19,4.4]],size:.42,bay:4.4,trim:light,only:[0,2]});
   box(0,28,0,56.8,1,19.6,light);
@@ -130,7 +144,7 @@ export function royalPalace(m) {
       for(let i=-4;i<=4;i++)figure(m,...p(i*2.3,top+1.6,.2),4.4-Math.abs(i)*.85,marble);
       for(const k of sides)beam(p(k*13.7,top+1.5,.3),p(0,top+7.5,.3),.35,light);
       for(let i=-3;i<=3;i++)for(const y of [5,15])panel(m,p,i*3.62+1.81,y,.75,9.2,.24,light);
-      for(let i=-3;i<=3;i++)panel(m,p,i*3.4,-1,1.7,3.4,.2,dark);
+      for(let i=-3;i<=3;i++)panel(m,p,i*3.4,-1,1.7,2.4,.2,dark);
     }
     figure(m,s*32,top+7.2,0,4,0x6f9583);
     for(const t of sides)figure(m,s*32,top+1.6,t*12.6,3.6,0x6f9583);
@@ -189,7 +203,7 @@ export function westerkerk(m) {
   box(x,39,0,13.4,1.3,13.4,sand);
   if(detail)for(const a of sides)for(const b of sides)spire(m,x+a*6,b*6,40.3,.6,3,sand,6,gold);
   block(m,x,0,9.2,9.2,40.3,51.4,sand,{rows:[[42,7]],size:.42,bay:8,shape:'round',trim:stone,day:dark});
-  for(const [p] of walls(x,0,9.2,9.2))dial(m,p,49.7,1.7,night?glow(0xe9dcb8):0x24364e,gold,detail?gold:undefined);
+  for(const [p] of walls(x,0,9.2,9.2))dial(m,p,49.2,1.5,night?glow(0xe9dcb8):0x24364e,gold,detail?gold:undefined);
   box(x,51.4,0,10.6,1.1,10.6,stone);
   block(m,x,0,7,7,52.5,62.6,0xb9c1bf,{rows:[[54,6.4]],size:.5,bay:6,shape:'round',trim:stone,day:dark});
   for(const a of sides)for(const b of sides)column(m,x+a*4.1,52.5,b*4.1,.42,9.6,stone,stone,8);
@@ -211,7 +225,7 @@ export function westerkerk(m) {
 // The front faces the city, -Z. The halls over the tracks lie behind it.
 export function amsterdamCentraal(m) {
   const {box,beam,face,detail,night}=m, gold=gilt(m), steel=0xd9dedf;
-  wash(m,[dark,slate],.55,0xffd9aa);
+  wash(m,[dark,slate,0x8a8f91,0x9ea3a4],.55,0xffd9aa);
   const rows=[[1.4,4.6],[8,4.6],[14.6,3.2]],style={rows,trim:stone,lip:.32,size:.46,bay:4.4,cornice:stone,out:.5,shape:'round'};
   for(const s of sides) {
     block(m,s*48,0,48,23,-3,19,brick,{...style,only:[2]});
@@ -252,7 +266,13 @@ export function amsterdamCentraal(m) {
     const x=s*19,z=-12;
     block(m,x,z,8.2,8.2,-3,30.6,brick,{...style,rows:[[1.4,5],[9,5.4],[17,4]],size:.34,bay:7});
     // Clock on the east tower, wind rose on the west tower.
-    for(const [q] of walls(x,z,8.2,8.2))dial(m,q,25.8,2.5,night?glow(0xf2e6c4):s>0?0xf3ecda:0x27405f,gold,detail||s>0?(s>0?0x23272c:gold):undefined);
+    for(const [q] of walls(x,z,8.2,8.2)) {
+      dial(m,q,25.8,2.5,night?glow(0xf2e6c4):0xefe6d2,gold,s<0?0x23272c:undefined);
+      const at=(a,k,d)=>q(k*Math.sin(a),25.8+k*Math.cos(a),d),n=detail?16:8;
+      for(let i=0;i<n;i++)m.face(0xa8463a,q(0,25.8,.27),at((i+1)*tau/n,1.2,.27),at(i*tau/n,1.2,.27));
+      // Eight directions and one pointer instead of the hours.
+      if(detail&&s>0)for(let i=0;i<8;i++){const a=i*tau/8;m.face(i===3?0x23272c:0xa8463a,at(a+tau/4,.24,.3),at(a-tau/4,.24,.3),at(a,i===3?2.3:i%2?1.7:2.1,.3));}
+    }
     box(x,30.4,z,9.4,.9,9.4,stone);
     hip(m,x,z,8.6,8.6,31.3,11,slate,3.6);
     box(x,42.3,z,2.2,1.6,2.2,stone);

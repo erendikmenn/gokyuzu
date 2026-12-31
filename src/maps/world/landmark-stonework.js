@@ -129,7 +129,8 @@ export function lot(m,outline,y,top,col,roof=col,{bay=4.4,rows=[],shortest=5,...
   });
 }
 
-/** Four horses abreast, a chariot and its driver with a standard. a: the
+/** Four horses abreast, a chariot and its driver, a standard in the
+ * right hand. a: the
  * heading they face, s: metres per unit, about six units high. */
 export function quadriga(m,[x,y,z],a,s,col) {
   const f=[Math.sin(a),Math.cos(a)],r=[f[1],-f[0]];
@@ -149,7 +150,7 @@ export function quadriga(m,[x,y,z],a,s,col) {
   const car=(v,k)=>[[-k,-2.7],[k,-2.7],[k,-1],[-k,-1]].map(([u,w])=>at(u,v,w));
   m.skin(car(.35,1),car(1.7,1.2),col);
   figure(m,...at(0,1,-1.8),3.3*s,col);
-  m.beam(at(.9,1.2,-1.2),at(.9,5.4,-1.2),.1*s,col);
+  m.beam(at(-.9,1.2,-1.2),at(-.9,5.4,-1.2),.1*s,col);
   if(!m.detail)return;
   for(const k of sides) {
     const h=at(k*1.1,.7,-1.9),q=at(k*1.35,.7,-1.9);
@@ -158,7 +159,7 @@ export function quadriga(m,[x,y,z],a,s,col) {
     m.face(col,...wing.map(p=>at(...p)));
     m.face(col,...wing.toReversed().map(([u,v,w])=>at(u,v,w-.06)));
   }
-  m.beam(at(.3,3.3,-1.7),at(.9,3.2,-1.2),.12*s,col);
+  m.beam(at(-.3,3.3,-1.7),at(-.9,3.2,-1.2),.12*s,col);
 }
 
 export { sides, tau, wall, panel, pipe, prism, glow, lathe, lancet, angle };

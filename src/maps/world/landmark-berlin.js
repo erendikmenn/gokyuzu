@@ -7,8 +7,8 @@ const verdigris=0x7fae9d, patina=0x9cc4b4, bronze=0x5f8577;
 
 // -Z is Pariser Platz. The quadriga drives into the city.
 export function brandenburg(m) {
-  const {box,detail}=m;
-  wash(m,[dark,bronze],.72,0xffdfae,.002);
+  const {box,detail}=m, sand=0xb8a98d, pale=0xc9bb9f, shade=0x9c8f76;
+  wash(m,[dark,bronze,0x8c9488],.8,0xffdfae,.002);
   box(0,-6,0,34.6,6.5,13.6,slab);
   // Six cross walls with a column at either end carry the beams.
   const line=[3.69,9.22,14.75];
@@ -41,11 +41,15 @@ export function brandenburg(m) {
   // Quadriga: four horses, the chariot and Victoria with her staff.
   box(0,20.45,.4,6,.7,6,shade);
   quadriga(m,[0,21.1,-.4],Math.PI,.9,bronze);
-  // The two lodges stand forward, each like a small temple.
+  // The two lodges stand forward, each like a small temple. Behind them an
+  // open hall of columns joins the gate.
   for(const s of sides) {
     const x=s*25.6;
-    box(s*24.9,-5,-.2,15.8,17,10.6,sand);
-    box(s*24.9,11.2,-.2,16.4,.9,11.2,pale);
+    box(s*24.9,-5,-.2,15.8,5.5,10.6,slab);
+    box(s*24.9,9.4,-.2,15.8,1.8,10.6,sand);
+    box(s*24.9,11.2,-.2,16.4,.5,11.2,pale);
+    hip(m,s*24.9,-.2,15.8,10.6,11.7,.9,0x8c9488,4);
+    for(const t of sides)for(let i=0;i<5;i++)if(detail||i%2===0)column(m,s*(18.3+i*3.3),.5,-.2+t*4.5,.55,8.9,sand,pale,8);
     box(x,-5,-14.6,12.2,5.5,17.8,slab);
     box(x,.5,-14.2,7.8,9.6,13.4,shade);
     box(x,9.4,-14.6,11.6,1.7,17.2,sand);
@@ -55,7 +59,6 @@ export function brandenburg(m) {
     for(const t of sides)for(let i=1;i<5;i++)if(detail||i%2)column(m,x+t*5.1,.5,-22.4+i*3.9,.55,8.9,sand,pale,8);
     const p=wall(x,-20.9,0,-1);
     panel(m,p,0,.6,1.9,4.6,.05,pane(m,p,0,2,dark));
-    windows(m,wall(s*24.9,5.1,0,1),{w:14,n:4,rows:[[3,3.4]],trim:pale});
   }
 }
 
@@ -70,8 +73,15 @@ export function reichstag(m) {
     block(m,s*35.4,0,17,97,-6,21.5,sand,{...style,only:[s>0?1:3]});
     block(m,0,s*57,86,16.6,-6,21.5,sand,{...style,only:[s>0?0:2]});
     // The walls of the courtyards are plain.
-    windows(m,wall(s*26.9,0,-s,0),{w:80,n:15,rows,size:.4});
-    windows(m,wall(0,s*48.7,0,-s),{w:52,n:10,rows,size:.4});
+    const z=s*33.5;
+    for(const t of sides) {
+      box(t*20.5,-6,z,13,30,30.4,sand);
+      hip(m,t*20.5,z,13,30.4,24,1.6,grey,4);
+      windows(m,wall(t*14,z,-t,0),{w:15,n:3,rows,size:.4});
+      box(0,-6,z+t*11.5,28,30,7.4,sand);
+      hip(m,0,z+t*11.5,28,7.4,24,1.2,grey,2);
+      windows(m,wall(0,z+t*7.8,0,-t),{w:27,n:5,rows,size:.4});
+    }
     box(s*35.4,21.5,0,16,2.4,96,sand);
     box(0,21.5,s*57,85,2.4,15.6,sand);
     hip(m,s*35.4,0,12,96,23.9,1.6,grey,4);
@@ -90,7 +100,8 @@ export function reichstag(m) {
       box(x+a*6.3,39.8,z+b*6.3,2,2.4,2,pale,.7,.7);
       if(detail&&(a===s||b===t))figure(m,x+a*8.6,27.8,z+b*8.6,3.1,shade);
     }
-    flag(m,x,49,z,s*t>0?[0x242424,0xc8322e,0xe8bb3a]:[0x242424,0xc8322e,0xe8bb3a]);
+    // The flag of the European Union flies over the south-east tower.
+    flag(m,x,47,z,s>0&&t>0?[0x1f3f94]:[0x242424,0xc8322e,0xe8bb3a],7,4.6);
     beam([x,41,z],[x,49,z],.1,0xd8dadb);
   }
   // Portico: six columns, inscription and pediment above the wide steps.
@@ -267,15 +278,21 @@ export function victoryColumn(m) {
   // Round hall of sixteen columns in front of the mosaic.
   lathe(m,0,0,[[9.4,8.9],[10.2,8.9,granite],[10.2,5.6,0x9c6450],[15.2,5.6,0x9a7d50],[15.2,8.7,shade],[17,8.7,granite],[17.5,9.1,grey],[18,9.1,grey],[18,3.8,slab],[20.6,3.7,grey]],n,false);
   for(let i=0;i<16;i++)if(detail||i%2)column(m,8*Math.sin(i*tau/16),10.2,8*Math.cos(i*tau/16),.42,5,granite,grey,8);
-  // Four drums. Gilded gun barrels stand in the flutes of the lower three.
+  // Four drums. Gilded gun barrels stand in the flutes of the lower three,
+  // festoons hang round the top one.
   const cuts=[20.6,30.6,38,45.2,53],R=[3,2.75,2.6,2.5];
   for(let k=0;k<4;k++) {
     const a=cuts[k],b=cuts[k+1],r=R[k];
     lathe(m,0,0,[[a,r+.35],[a+.9,r+.35,grey],[a+.9,r,grey],[b-.9,r*.96,grey],[b-.6,r+.4,k<3?gold:grey],[b,r+.4,k<3?gold:grey]],detail?20:8,false);
-    const count=detail?20:0;
+    const count=detail&&k<3?20:0;
     for(let i=0;i<count;i++) {
       const t=i*tau/count,s=Math.sin(t)*(r+.12),c=Math.cos(t)*(r+.12);
       beam([s,a+1.4,c],[s*.97,b-1.6,c*.97],.13,gold);
+    }
+    if(detail&&k===3)for(let i=0;i<24;i++) {
+      // Eight swags, each of three straight pieces.
+      const at=j=>{const t=j*tau/24;return [Math.sin(t)*(r+.1),[50.9,49.7,49.7][j%3],Math.cos(t)*(r+.1)];};
+      beam(at(i),at(i+1),.16,gold);
     }
   }
   lathe(m,0,0,[[53,3],[53.6,3.7,grey],[54,3.7,grey],[54,1.9,shade],[56.6,1.6,grey],[58.7,1.3,gold]],detail?16:8);
@@ -284,13 +301,14 @@ export function victoryColumn(m) {
   lathe(m,0,0,[[58.7,1.5],[60.6,1.2,gold],[62.6,.8,gold],[63.6,1,gold],[64.4,.5,gold],[65,.5,gold],[65.8,.2,gold]],detail?10:6);
   for(const s of sides) {
     const q=[[s*.3,64.2,-.5],[s*3,65.2,-1.9],[s*2.5,62.6,-1.7],[s*.5,61.4,-.8]];
+    if(s>0)q.reverse();
     m.face(gold,...q);
     m.face(gold,...q.toReversed().map(([x,y,z])=>[x,y,z-.12]));
   }
-  beam([.6,63.8,.4],[1.6,66.4,1.1],.2,gold);
+  beam([-.6,63.8,.4],[-1.6,66.4,1.1],.2,gold);
   if(detail)for(let i=0;i<8;i++) {
-    const at=k=>[1.6+.5*Math.cos(k*tau/8),66.6+.4*Math.sin(k*tau/8),1.15];
+    const at=k=>[-1.6+.5*Math.cos(k*tau/8),66.6+.4*Math.sin(k*tau/8),1.15];
     beam(at(i),at(i+1),.09,gold);
   }
-  beam([-1.3,60.4,1],[-1.3,66.4,1],.11,gold);
+  beam([1.3,60.4,1],[1.3,66.4,1],.11,gold);
 }

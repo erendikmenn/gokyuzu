@@ -1,6 +1,6 @@
 // Brussels: Atomium, Town Hall, Cinquantenaire, basilica of Koekelberg,
 // Palace of Justice. Axes and heights: docs/map/world-landmarks.md.
-import { angle, block, column, figure, flag, gilt, glow, hip, lathe, lot, pane, panel, pipe, quadriga, saddle, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
+import { angle, block, column, figure, flag, gilt, glow, hip, lathe, lot, pane, panel, pipe, prism, quadriga, saddle, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
 
 const euville=0xd3c7ae, light=0xe4dbc6, grey=0xb3aa9a, slate=0x5a636c, dark=0x34363a, blue=0x7c8287, verdigris=0x82ad97, patina=0xa1c6b2, bronze=0x5c7a6b;
 
@@ -66,7 +66,8 @@ const hall={
   front:[[-32.2,-1.9],[-29.4,-15.6],[28.8,-15.6],[31.2,-15.6],[29.2,8],[28.4,18.8],[9,18.6],[11,-1.9]],
   rear:[[-37.4,25],[-32.4,-1.2],[-22.6,-1.4],[-25,14.6],[-20,17.4],[8.7,21.6],[9,19.2],[28,19.4],[26.8,34.6]],
 };
-// The front on the Grand-Place is -Z. The tower stands left of its middle.
+// The front on the Grand-Place is -Z. Seen from there
+// ten bays stand left of the tower and six wider ones on the right.
 export function brusselsTownHall(m) {
   const {box,beam,detail}=m, stone=0xc9c0ae, pale=0xe2dac8, roof=0x565f69, gold=gilt(m);
   wash(m,[dark,roof],.7,0xffe4bb,.002);
@@ -75,17 +76,16 @@ export function brusselsTownHall(m) {
   // Gothic front: arcade, two rows of windows, parapet and steep roof.
   box(1,-4,-8.8,59.6,23.6,13.4,stone);
   box(20,-4,6,19,23.6,25.6,stone);
-  const p=wall(0,-15.5,0,-1),bays=17,pitch=3.4;
-  for(let i=0;i<bays;i++) {
-    const u=-28+i*pitch+(i>8?1.2:0);
-    if(Math.abs(u-.4)<4.6)continue;
-    if(!detail){if(i%2)for(const [y,h] of [[.4,5],[8,3.6],[13.6,4.2]])panel(m,p,u,y,3.8,h,.12,y<1?dark:pane(m,p,u,y));continue;}
-    m.arch(...p(u,.1,.08),angle(p),2.6,5.4,dark,pale);
-    panel(m,p,u,6.6,3.4,1.1,.3,pale);
+  const p=wall(0,-15.5,0,-1);
+  for(let i=0;i<16;i++) {
+    const left=i<10,pitch=left?2.46:3.76,u=left?-29.2+(i+.5)*pitch:5.4+(i-9.5)*pitch;
+    if(!detail){if(i%2)for(const [y,h] of [[.4,5],[8,3.6],[13.6,4.2]])panel(m,p,u,y,pitch*1.12,h,.12,y<1?dark:pane(m,p,u,y));continue;}
+    m.arch(...p(u,.1,.08),angle(p),pitch*.76,5.4,dark,pale);
+    panel(m,p,u,6.6,pitch,1.1,.3,pale);
     for(const [y,h] of [[8.2,3.8],[13.6,4.6]]) {
-      panel(m,p,u,y,2,h,.1,pane(m,p,u,y));
+      panel(m,p,u,y,pitch*.6,h,.1,pane(m,p,u,y));
       panel(m,p,u,y,.2,h,.2,pale);
-      panel(m,p,u,y+h*.55,2,.2,.2,pale);
+      panel(m,p,u,y+h*.55,pitch*.6,.2,.2,pale);
     }
     panel(m,p,u+pitch/2,6.8,.5,12.6,.35,pale);
     if(i%2)figure(m,...p(u+pitch/2,11.8,.7),1.8,pale);
@@ -160,17 +160,19 @@ export function brusselsTownHall(m) {
   for(const s of sides)m.face(gold,...(s>0?[[x,93.6,z+.3],[x+1.5,94.4,z+.5],[x+.5,92.2,z+.4]]:[[x,93.6,z+.3],[x-.5,92.2,z+.4],[x-1.5,94.4,z+.5]]));
 }
 
-// Half a metre inside the surveyed walls: the hall behind shares them.
+// The north hall half a metre inside the surveyed walls: the hall behind
+// shares them. The south hall, Autoworld, ends the other quarter circle.
 const museum=[[57.7,32.4],[78.3,14.2],[85.6,14.3],[85.6,-9.1],[66.7,-7.5],[58.3,-15.9],[42.8,-26],[42.4,-35.2],[6.6,-35.5],[6.9,-44.5],[-16.5,-46.7],[-17.8,-43.3],[-69.5,-43.3],[-69.5,-46.5],[-84.2,-46.5],
   [-86,-36.4],[-81.1,-35.2],[-80.8,-5.4],[-85.5,-3.9],[-85.6,4.4],[-70.3,6.1],[-69,2.8],[-16.7,2.5],[-5.5,9.9],[-2.2,9.7],[-0.4,-9],[20.9,-5.3],[39.3,5.2],[50,17.1],[57.4,31.2]];
+const autoworld=[[-52,62],[-69,61],[-69,64],[-120,65],[-120,62],[-136,62],[-136,75],[-140,76],[-139,101],[-136,102],[-136,116],[-121,115],[-120,112],[-68,113],[-68,115],[-54,115]];
 // Three passages between the city, -X, and the Avenue de Tervueren, +X.
 export function cinquantenaire(m) {
   const {box,beam,face,detail}=m;
   wash(m,[dark,slate,bronze],.62,0xffe2b4,.003);
-  const top=25,half=20.2,open=4.3,centres=[-12.6,0,12.6];
+  const half=20.2,open=4.3,centres=[-12.6,0,12.6];
   for(const z of [-18.6,-6.3,6.3,18.6]) {
     const w=Math.abs(z)>9?3.4:4;
-    box(0,-4,z,14,top+4,w,euville);
+    box(0,-4,z,14,29,w,euville);
     for(const s of sides)for(const k of sides) {
       const u=z+k*(w/2-.85)*(Math.abs(z)>9?1:1.02);
       box(s*7.8,-4,u,2.2,6.4,1.7,light);
@@ -184,8 +186,9 @@ export function cinquantenaire(m) {
   for(const z of centres)for(let i=0;i<n;i++) {
     const at=(j,s,x=7)=>[s*x,spring+open*1.02*Math.sin(j*Math.PI/n),z+open*1.02*Math.cos(j*Math.PI/n)];
     for(const s of sides) {
-      const a=at(i,s),b=at(i+1,s),q=[a,b,[b[0],top,b[2]],[a[0],top,a[2]]];
-      face(euville,...(s>0?q.reverse():q));
+      // The beam above hides the upper edge.
+      const a=at(i,s),b=at(i+1,s),q=[a,b,[b[0],21,b[2]],[a[0],21,a[2]]];
+      face(euville,...(s>0?q:q.reverse()));
       if(detail)beam(at(i,s,7.15),at(i+1,s,7.15),.42,light);
     }
     face(grey,at(i,-1),at(i+1,-1),at(i+1,1),at(i,1));
@@ -206,9 +209,9 @@ export function cinquantenaire(m) {
   box(0,34.2,0,10,2.6,12,euville);
   box(0,36.8,0,10.8,.6,12.8,light);
   quadriga(m,[-.5,37.4,0],-Math.PI/2,1.4,bronze);
-  // Museum hall behind the northern colonnade.
-  lot(m,museum.map(([x,z])=>[x-52.2,z-67.5]),-4,15,euville,slate,{rows:[[2,8]],trim:light,lip:.4,size:.4,bay:5.4,shape:'round'});
-  // Quarter circles of columns towards the city, closed by the museum.
+  // Museum halls behind the colonnades.
+  for(const hall of [museum.map(([x,z])=>[x-52.2,z-67.5]),autoworld])lot(m,hall,-4,15,euville,slate,{rows:[[2,8]],trim:light,lip:.4,size:.4,bay:5.4,shape:'round'});
+  // Quarter circles of columns towards the city, closed by the halls.
   for(const s of sides) {
     const cz=s*15.4,r0=48.6,r1=59.8,k=detail?16:6,x0=-52.2;
     const at=(i,r,y)=>{const a=Math.PI/2-(i/k)*1.27-.29;return [x0+r*Math.sin(a),y,cz+s*r*Math.cos(a)];};
@@ -226,6 +229,8 @@ export function cinquantenaire(m) {
       turn(light,at(j,r0-.3,1.2),at(i,r0-.3,1.2),at(i,54,1.2),at(j,54,1.2));
       if(detail)for(const [r,v] of [[r0,14.6],[r0,11.3],[r1,14.6]])beam(at(i,r,v),at(j,r,v),.3,light);
     }
+    put(euville,at(0,r1,11.4),at(0,r0,11.4),at(0,r0,15),at(0,r1,15));
+    turn(euville,at(k,r1,11.4),at(k,r0,11.4),at(k,r0,15),at(k,r1,15));
     for(let i=0;i<=k;i+=detail?.5:1) {
       const [x,,z]=at(i,r0+1.2,0);
       column(m,x,1.2,z,.62,10.2,euville,light,detail?6:4);
@@ -237,13 +242,13 @@ export function cinquantenaire(m) {
 
 // The entrance is at +X, towards the Parc Elisabeth.
 export function koekelberg(m) {
-  const {box,beam,face,detail}=m, brick=0x9c6a50, buff=0xc9b48e, stone=0xd8cdb4, copper=0x7fb39b, trim=0xa7cdb9;
+  const {box,beam,face,detail}=m, brick=0x8a6a50, buff=0xc9b48e, stone=0xd8cdb4, copper=0x7fb39b, trim=0xa7cdb9;
   wash(m,[dark],.6,0xffdcae,.002);
   const cx=-9.6;
   const style={trim:buff,lip:.4,size:.42,bay:6,rows:[[4,7],[15,8]]};
   // Nave and choir with lower aisles.
   block(m,27,0,70,24,-6,30,brick,{...style,rows:[[19,8.4]],cornice:buff,only:[0,2]});
-  saddle(m,27,0,70,24,30,7.4,'x',copper,brick);
+  saddle(m,27,0,70,24,30,7.4,'x',copper,stone);
   block(m,-38,0,56,24,-6,30,brick,{...style,rows:[[19,8.4]],cornice:buff,only:[0,2]});
   saddle(m,-38,0,56,24,30,7.4,'x',copper,brick);
   for(const s of sides) {
@@ -273,32 +278,34 @@ export function koekelberg(m) {
     for(const k of sides)apse(cx+k*13.4,s*42,5.4,15,2.6);
     // Slim towers beside the entrance.
     const x=56.2,z=s*14.6;
-    block(m,x,z,10.4,10.4,-6,46,brick,{rows:[[6,7],[18,8],[31,9]],size:.34,trim:buff,bay:8.4});
-    for(const a of sides)for(const b of sides)box(x+a*4.9,-6,z+b*4.9,1.6,53,1.6,buff,1.2,1.2);
-    box(x,46,z,11.4,1.2,11.4,stone);
-    block(m,x,z,8,8,47.2,57,buff,{rows:[[48.4,7.2]],size:.62,bay:2.3,day:dark});
-    box(x,57,z,9.2,1,9.2,stone);
-    shell(m,x,z,58,4.4,5.2,copper,{n:detail?16:8,rows:4,rib:trim});
-    lathe(m,x,z,[[63,.7],[65,.1,gilt(m)]],6);
+    block(m,x,z,10.4,10.4,-6,40,brick,{rows:[[6,7],[18,8],[31,9]],size:.34,trim:buff,bay:8.4});
+    for(const a of sides)for(const b of sides)box(x+a*4.9,-6,z+b*4.9,1.6,47,1.6,buff,1.2,1.2);
+    // White lantern in three steps below a small copper cap.
+    box(x,40,z,11.4,1,11.4,stone);
+    block(m,x,z,8.6,8.6,41,48.6,stone,{rows:[[42,5.4]],size:.6,bay:2.6,day:dark});
+    box(x,48.6,z,9.2,.6,9.2,buff);
+    block(m,x,z,7,7,49.2,55.4,stone,{rows:[[50,4.4]],size:.6,bay:2.2,day:dark});
+    box(x,55.4,z,7.6,.6,7.6,buff);
+    box(x,56,z,5.4,4,5.4,stone);
+    shell(m,x,z,60,3,3.4,copper,{n:8,rows:3,rib:trim});
+    lathe(m,x,z,[[63.2,.5],[65,.1,gilt(m)]],6);
   }
-  // Entrance front: a deep porch of tall arches under a stepped gable.
-  block(m,66,0,20,20,-6,26,brick,{rows:[],cornice:buff});
-  box(63,26,0,12,6,15,brick);
-  box(63,32,0,12.6,1,15.6,buff);
-  const p=wall(76,0,1,0);
-  for(const u of [-6,0,6])if(detail)m.arch(...p(u,.2,.1),angle(p),4,u?12:15,dark,stone);else panel(m,p,u,.2,4,12,.12,dark);
-  panel(m,p,0,17,15,5.6,.15,stone);
-  if(detail) {
-    for(let i=-3;i<=3;i++)figure(m,...p(i*2.1,17.2,.6),i?3.4:5,bronze);
-    for(const s of sides)figure(m,...p(s*9,26,-.6),4,bronze);
+  // Entrance front: a stone gable with one great window, and before it a
+  // low porch on half an octagon with three wide arches.
+  const p=wall(62,0,1,0);
+  box(61.4,-6,0,2,36,18.8,stone);
+  if(detail)m.arch(...wall(62.4,0,1,0)(0,17,.1),angle(p),9,12.4,pane(m,p,0,18),buff);
+  else panel(m,wall(62.4,0,1,0),0,17,8.4,11.6,.12,pane(m,p,0,18));
+  prism(m,[[62,-10.5],[71,-10.5],[77.4,-4.6],[77.4,4.6],[71,10.5],[62,10.5]],-6,15,stone);
+  prism(m,[[62,-11],[71.2,-11],[78,-4.8],[78,4.8],[71.2,11],[62,11]],15,16.2,buff,copper);
+  for(const [x,z,nx,nz] of [[77.4,0,1,0],[74.2,7.55,.678,.735],[74.2,-7.55,.678,-.735]]) {
+    const q=wall(x,z,nx,nz);
+    if(detail)m.arch(...q(0,.2,.1),angle(q),6,12,dark,buff);else panel(m,q,0,.2,5.6,11,.12,dark);
   }
-  for(let i=0;i<4;i++)box(77+i*.9,-6,0,.9,7.4-i*.4,20,stone);
-  // Crossing: square base, eight corner turrets, drum and copper dome.
+  if(detail)for(const s of sides)for(const [x,z] of [[76.4,4.4],[70.6,9.8]])figure(m,x,16.2,s*z,4,bronze);
+  for(let i=0;i<4;i++)box(77.9+i*.9,-6,0,.9,7.4-i*.4,18,stone);
+  // Crossing: square base, drum and copper dome.
   block(m,cx,0,40,40,-6,38,brick,{rows:[[32,4]],size:.5,bay:4,trim:buff,cornice:stone});
-  for(const a of sides)for(const b of sides) {
-    lathe(m,cx+a*17,b*17,[[38,4],[46,3.8,brick],[46.6,4.3,buff],[47.4,4.3,buff]],8);
-    shell(m,cx+a*17,b*17,47.4,3.9,3.6,copper,{n:8,rows:3});
-  }
   const n=detail?32:16;
   lathe(m,cx,0,[[38,18.4],[43,18.4,brick],[43.8,19,stone],[43.8,16.8,stone],[57,16.6,brick],[57.8,17.8,stone],[59,17.8,buff],[59,16.4,stone]],n,false);
   for(let i=0;i<16;i++) {
@@ -318,13 +325,22 @@ export function koekelberg(m) {
 const court=[[-65.6,-47.6],[-65.6,-92.9],[-36.7,-92.9],[-36.4,-67.1],[44.8,-67.1],[44.8,-92.3],[73.8,-92.3],[73.8,-46.5],[75.9,-46.5],[75.9,-25],[83,-24.6],[83,14.8],[76.3,15],[76.3,36.7],[74.6,36.8],[74.6,76.8],[50.6,76.8],[50.6,91.6],[-33.1,91.4],[-41.9,86],[-41,76.1],[-50.6,76.1],[-65,59.8],[-65,36],[-69.8,36],[-69.8,15],[-82.8,14],[-82.8,-25.4],[-70,-26.9],[-70,-47.6]];
 // The portico on the Place Poelaert looks along -Z.
 export function justicePalace(m) {
-  const {box,beam,detail}=m, stone=0xb9ae9b, pale=0xd2c8b4, gold=m.night?glow(0xf2c060):0xd8a83c, roof=0x6b7278;
-  wash(m,[dark,roof],.6,0xffe0b2,.002);
+  const {box,beam,detail}=m, stone=0xb9ae9b, pale=0xd2c8b4, gold=m.night?glow(0xf2c060):0xd8a83c, roof=0x6b7278, tin=0x98a3aa;
+  wash(m,[dark,roof,tin],.6,0xffe0b2,.002);
   const rows=[[1.4,5],[9.4,6.4]];
   lot(m,court,-16,19,stone,roof,{rows,trim:pale,lip:.35,size:.34,bay:6,shortest:7});
   // Upper storeys, set back all round.
   block(m,4.3,6,132,60,19,27,stone,{rows:[[20.6,4.4]],trim:pale,size:.36,bay:5.4,cornice:pale});
   block(m,4.3,2,72,120,19,29,stone,{rows:[[21,5]],trim:pale,size:.36,bay:5.4,cornice:pale});
+  // Low metal roofs round the tower, and the shafts of the inner courts.
+  for(const s of sides) {
+    hip(m,4.3+s*51,6,29,58,27,3.6,tin,13.6);
+    hip(m,4.3+s*29.6,-7.5,11.6,45,29,2.6,tin,5.4);
+    hip(m,4.3+s*20.4,39,30,44,29,3.6,tin,14);
+    box(4.3+s*20.4,29,-34.6,18,.12,6,dark);
+  }
+  hip(m,4.3,-47.6,70,19,29,3,tin,9);
+  box(4.3,29,39,7,.12,34,dark);
   for(const s of sides)for(const z of [-79.8,64]) {
     const x=4.3+s*(z<0?55:46);
     block(m,x,z,z<0?26:20,z<0?24:20,19,28,stone,{rows:[[20.8,4.8]],trim:pale,size:.4,bay:5,cornice:pale});
@@ -363,14 +379,14 @@ export function justicePalace(m) {
     for(let i=0;i<7;i++)if(detail)panel(m,q,(i-3)*4,45,1.8,9.6,.1,dark);
     box(...q(0,57.6,.5),q(1,0)[0]-q(0,0)[0]?35:3.4,1.6,q(1,0)[0]-q(0,0)[0]?3.4:35,pale);
   }
-  const n=detail?24:12;
-  lathe(m,x,z,[[60,14.4],[64,14.4,stone],[64.8,15,pale],[64.8,10.4,pale],[80,10.4,0x8f8678],[80,13.4,pale],[82,13.4,pale],[83,14,pale],[84,14,pale],[84,10.6,pale],[88.6,10.4,stone],[89.2,11,pale]],n);
+  const n=detail?24:12, umber=0x40342e;
+  lathe(m,x,z,[[60,14.4],[66.2,14.4,stone],[67,15,pale],[67,10.4,pale],[75.5,10.4,0x8f8678],[75.5,13.4,pale],[77.2,13.4,pale],[77.7,14,pale],[78.2,14,pale],[78.2,10.8,pale],[79.4,10.8,gold],[79.4,10.5,umber],[81.8,10.4,umber],[82.9,10.8,gold]],n);
   for(let i=0;i<16;i++) {
     const a=i*tau/16;
-    if(detail||i%2)column(m,x+12.4*Math.sin(a),64.8,z+12.4*Math.cos(a),.7,15.2,stone,pale,detail?8:4);
-    if(detail&&i%4===2)figure(m,x+12.6*Math.sin(a),84,z+12.6*Math.cos(a),4.6,bronze);
+    if(detail||i%2)column(m,x+12.4*Math.sin(a),67,z+12.4*Math.cos(a),.7,8.5,stone,pale,detail?8:4);
+    if(detail&&i%4===2)figure(m,x+12.6*Math.sin(a),78.2,z+12.6*Math.cos(a),4.6,bronze);
   }
-  const top=shell(m,x,z,89.2,10.4,8,0x7e868c,{n,rows:detail?6:3,rib:gold,ribs:2,top:.78});
-  lathe(m,x,z,[[97.2,top],[98,3.9,gold],[98.6,2.4,gold],[101.6,2.1,gold],[102.2,3,gold],[103.4,1.7,gold],[104.6,.7,gold],[105,.3,gold]],detail?12:8);
-  beam([x,104.8,z],[x,109,z],.2,gold);
+  const top=shell(m,x,z,82.9,10.4,10.4,umber,{n,rows:detail?6:3,rib:gold,ribs:1,top:.8});
+  lathe(m,x,z,[[93.2,top],[94,3.7,gold],[94.6,2.3,gold],[98,2.1,gold],[98.6,2.9,gold],[100,1.6,gold],[101.4,.6,gold],[101.8,.3,gold]],detail?12:8);
+  beam([x,101.6,z],[x,105,z],.2,gold);
 }

@@ -65,7 +65,7 @@ export function stVitus(m) {
   // Aisles and chapels with lean-to roofs.
   for(const s of sides)for(const [z0,z1] of [[-45,-6.5],[6.5,46]]) {
     const L=z1-z0,mid=(z0+z1)/2,w=11.2;
-    if(s>0&&z0>0){box(s*13,-4,(28+z1)/2,w,20,z1-28,sand);continue;}
+    if(s>0&&z0>0){box(s*13,-4,(28+z1)/2,w,20,z1-28,sand);hip(m,s*13,(28+z1)/2,w,z1-28,16,2.4,slate,5);continue;}
     box(s*12.4,-4,mid,w,19,L,sand);
     ridge(s>0,0,slate,[s*6.7,18.4,z0],[s*6.7,18.4,z1],[s*18,15.1,z1],[s*18,15.1,z0]);
     const p=wall(s*18,mid,s,0),n=Math.round(L/6.8);
@@ -105,6 +105,7 @@ export function stVitus(m) {
   // Gilded window grille and the two dials on the south face.
   if(detail)panel(m,faces[1][0],0,23,5.6,7,.4,0xb48c3c);
   dial(m,faces[1][0],36,2.3,night?glow(0xeadfb6):0x23303f,gold,detail?gold:undefined);
+  dial(m,faces[1][0],31.7,1.4,night?glow(0xeadfb6):0x23303f,gold,detail?gold:undefined);
   box(x,55,z,16,1.3,16,pale);
   lathe(m,x,z,[[56.3,6.9],[63.6,6.7,sand],[64.4,7.6,pale],[65.2,7.6,pale]],8);
   for(const [p] of faces)if(detail)m.arch(...p(0,57.4,-.45),angle(p),2.6,5,dark,pale);
@@ -119,8 +120,8 @@ export function stVitus(m) {
   }
   beam([x,94.2,z],[x,96.6,z],.1,gold);
   // West front: portals, rose and two pierced spires.
-  const front=wall(0,60.2,0,1);
-  box(0,-4,56,14,42,8.4,pale);
+  const front=wall(0,59.6,0,1);
+  box(0,-4,55.7,14,42,7.8,pale);
   if(detail) {
     rose(m,front,26,5.2,pale,20);
     for(const u of [-5.4,0,5.4])lancet(m,front,u,.1,u?3.4:4,u?7.6:9.4,dark,sand,.6,3);
@@ -199,7 +200,7 @@ export function charlesBridge(m) {
     if(k)for(const s of sides) {
       const [x,y]=charlesRoad(a),u=x+s*(w+.5),group=(k*3+(s>0?1:0))%3;
       if(detail)box(u,y-1,a,2.2,3.4,group?2.8:2,stone,1.9,group?2.5:1.8);
-      if(k===8&&s<0) {
+      if(k===3&&s<0) {
         // Calvary with its gilded letters.
         beam([u,y+2.4,a],[u,y+8,a],.2,statue);
         beam([u,y+6.6,a-1.5],[u,y+6.6,a+1.5],.2,statue);
@@ -317,8 +318,8 @@ export function tynChurch(m) {
     }
   }
   // Gable between the towers with the gilded Virgin and her halo.
-  const p=wall(0,27.6,0,1);
-  box(0,-4,23.6,11,38,8,stone);
+  const p=wall(0,26.8,0,1);
+  box(0,-4,23.2,11,38,7.2,stone);
   face(stone,p(-5.4,34),p(5.4,34),p(0,50.4));
   face(stone,p(5.4,34,-1),p(-5.4,34,-1),p(0,50.4,-1));
   if(detail) {
