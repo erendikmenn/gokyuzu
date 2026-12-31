@@ -6,6 +6,7 @@
 // it packs the published cells again as well, from their current tiles.
 // Run it whenever tiles or planet leaves are added, and pass those with --with.
 // Merge OUTPUT_DIR/pages.json into map.json. A direct row wins over survey52.
+// After --rebuild run skyline_index.py instead. See CITY_PACKAGES.md.
 // Tiles from a supplement's pages.json are always packed. All others need
 // --blocks silhouettes or a silhouette of --tower metres.
 import { writeFileSync,mkdirSync,readFileSync,readdirSync,realpathSync,existsSync } from 'node:fs';

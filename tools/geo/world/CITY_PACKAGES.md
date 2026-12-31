@@ -150,8 +150,9 @@ python3 tools/geo/world/native_dem.py "$D/h52" "$D/degrees.json" --index "$ARCHI
 ```
 
 Copy the `.bin` files of each `h52/pack-*` folder to `map/` and add the rows of its
-`pages.json` to `map.json`. The distant skyline of the region stays empty until its cells
-are added. `skyline-pack.mjs` cannot do that: it reads only direct `osm/` rows.
+`pages.json` to `map.json`. The distant skyline of the region stays empty until
+`skyline-fill.mjs` has added its cells. Run it on the joined archive, or on the old one
+with `--with "$D/europe"`. See [Distant silhouettes](#distant-silhouettes).
 
 To publish, start from the `map.json` that staging serves, not from an older local one.
 Put it and the new `.bin` files under `js/dunya-2712-v1/` in an `--extra` folder of
@@ -216,8 +217,14 @@ in place of all old ones, and a `map.json` without direct skyline rows:
 python3 tools/geo/world/skyline_index.py STAGE/map.json STAGE/map OUTPUT INDEX
 ```
 
-Start from the `map.json` that is served at that moment, with the tiles of the
-supplements merged in. Then copy the `.bin` files of OUTPUT and INDEX to `map/`.
+Start from the `map.json` that is served at that moment, with the rows of the
+supplements merged in (`pages.json` and `planet.json`). If somebody has changed tiles or
+the height corrections since the `--rebuild`, run that again first: the tool compares the
+pages, not the tiles below them. Then copy the `.bin` files of OUTPUT and INDEX to `map/`
+and replace `map.json` by INDEX/map.json. Publish them as described
+[above](#whole-cities-on-top-of-a-nested-archive), in one upload with the game code of the
+same height corrections. Until both are out, one building per changed correction can be
+missing or drawn twice where the near and the far city meet.
 Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
 direct rows and would drop the other cells of the page.
 

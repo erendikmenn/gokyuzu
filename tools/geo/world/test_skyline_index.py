@@ -28,6 +28,8 @@ class SkylineIndex(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     replace(p/'map.json', p, p, p/'out')
             (p/'source.json').write_text(json.dumps({'removed': ['skyline52/2-2'], 'rebuild': True}))
+            with self.assertRaisesRegex(ValueError, 'outside the archive'):
+                replace(p/'map.json', p, p, p)
             self.assertEqual(replace(p/'map.json', p, p, p/'out')['removed'], 1)
             index = json.loads((p/'out/map.json').read_bytes())
             self.assertEqual(index.keys(), {'osm/5-5', 'survey52'})

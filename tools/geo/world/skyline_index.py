@@ -34,6 +34,8 @@ def unpack(blob):
 
 
 def replace(index, archive, package, out):
+    if out.resolve() in (index.parent.resolve(), archive.resolve()):
+        raise ValueError('Choose an output folder outside the archive')
     index = json.loads(index.read_bytes())
     pages = json.loads((package/'pages.json').read_bytes())
     info = json.loads((package/'source.json').read_bytes())
