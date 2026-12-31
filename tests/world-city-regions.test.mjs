@@ -7,7 +7,7 @@ import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
 import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,standIns,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
-import {spareLayers,spareFor,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
+import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
 import {side} from '../src/maps/world/city-preview-data.js';
 
