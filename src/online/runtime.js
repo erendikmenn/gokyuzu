@@ -28,7 +28,7 @@ const CSS = `
 .gko-tag b{font-weight:750}.gko-tag i{font-style:normal;color:#b9cadb;margin-left:5px}
 .gko-tag[data-mode=ghost]{color:#cfd6ff}.gko-tag[data-mode=armed]{color:#ffd2b3}
 .gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(300px,80vw)}
-.gkh-touch .gko-box{left:calc(env(safe-area-inset-left,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 64px)}
+.gkh-touch .gko-box{left:calc(env(safe-area-inset-left,0px) + 52px);top:calc(env(safe-area-inset-top,0px) + 64px)}
 .gko-pill{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;background:rgba(10,20,34,.78)!important;border:1px solid rgba(255,255,255,.16)!important}
 .gko-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#4be37a}
 .gko[data-link=off] .gko-pill::before{background:#ffb648}.gko[data-link=over] .gko-pill::before{background:#ff6259}
@@ -73,7 +73,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     invite.textContent = ok ? $t('Link kopyalandı') : $t('Linki seçip kopyala');
     setTimeout(() => { invite.textContent = $t('Davet linkini kopyala'); }, 2500);
   };
-  pill.onclick = () => { open = !open; panel.hidden = !open; pill.setAttribute('aria-expanded', String(open)); panelAt = -1; pill.blur(); };
+  const toggle = () => { open = !open; panel.hidden = !open; pill.setAttribute('aria-expanded', String(open)); panelAt = -1; pill.blur(); };
+  pill.onclick = toggle;
   // (a click here is no click on the picture, and a key pressed over the panel still flies)
   for (const t of ['pointerdown', 'mousedown', 'touchstart', 'wheel']) box.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
   for (const b of [invite, ...modes.buttons]) b.addEventListener('click', () => b.blur());
@@ -116,6 +117,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     const side = 60 + 25 * client.slot, back = 120 + 40 * client.slot;
     const x = pos.x + Math.cos(h) * side - Math.sin(h) * back, z = pos.z + Math.sin(h) * side + Math.cos(h) * back;
     place({ x, z, heading: h, altitude: Math.max(pos.y, state.world.getGroundHeight(x, z) + 300), speed: THREE.MathUtils.clamp(Math.hypot(vel.x, vel.z), own * 0.85, own * 1.4) });
+    if (open) toggle();      // (it lies over the stick on a phone)
     hud.showMessage($t`${o.player.name} yakınındasın`, 2000);
   }
   const airborne = (o) => o.track.newest && !(o.track.newest.flags & (FLAG.ground | FLAG.crashed));
