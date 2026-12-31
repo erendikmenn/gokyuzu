@@ -109,7 +109,8 @@ for(const [id,towns] of Object.entries({
     Zweibrücken 49.248,7.361; Pirmasens 49.2,7.605; Emmerich 51.834,6.245; Kleve 51.789,6.138; Gronau 52.21,7.02; Bentheim 52.303,7.16; Nordhorn 52.433,7.07;
     Emden 53.367,7.206; Herzogenrath 50.87,6.095; Heinsberg 51.063,6.096; Furth 49.309,12.842; Waldsassen 50.003,12.305; Klingenthal 50.36,12.465; Oberwiesenthal 50.42,12.97;
     Zittau 50.896,14.807; Sebnitz 50.97,14.275; BadSchandau 50.917,14.155; Füssen 47.571,10.701; Garmisch 47.492,11.095; Mittenwald 47.442,11.262; Berchtesgaden 47.63,13.002;
-    Monschau 50.554,6.24; Goch 51.678,6.16; Selb 50.17,12.13`,
+    Monschau 50.554,6.24; Goch 51.678,6.16; Selb 50.17,12.13; BadSäckingen 47.554,7.946; Albbruck 47.591,8.12; Glücksburg 54.835,9.552; Kiefersfelden 47.614,12.191; Obernzell 48.555,13.637;
+    Rothenburg 51.334,14.969; Ostritz 51.015,14.931; Hirschfelde 50.944,14.885`,
   netherlands:`Vaals 50.7705,6.017; Maastricht 50.849,5.689; Kerkrade 50.866,6.062; Heerlen 50.888,5.98; Venlo 51.37,6.17; Roermond 51.194,5.987; Sittard 50.999,5.87;
     Nijmegen 51.847,5.863; Enschede 52.221,6.896; Oldenzaal 52.313,6.929; Winschoten 53.144,7.037; Coevorden 52.661,6.741; Terneuzen 51.335,3.828; Sluis 51.309,3.386;
     Breda 51.589,4.776; Roosendaal 51.531,4.465; BaarleNassau 51.446,4.932; Weert 51.252,5.707; Dinxperlo 51.865,6.488; Winterswijk 51.972,6.719; SasvanGent 51.227,3.799;
