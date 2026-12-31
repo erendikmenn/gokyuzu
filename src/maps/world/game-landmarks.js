@@ -480,8 +480,10 @@ function triumph({box,face,beam,tower,night}) {
   }
 }
 
-function elizabeth({box,beam,face,night,arch,tower}) {
+function elizabeth({box,beam,face,night,arch,tower,floodlight}) {
   const sandstone=0xd6b581, roof=0x4d586a, navy=0x172f52;
+  // The same warm wash as on the palace beside it.
+  floodlight(0xffe6c6,(code,x,y)=>code===shadow||code===navy?0:code===roof?.12:.62-.0015*y);
   box(0,-8,0,12,73,12,sandstone);
   for (const y of [13,24,35,46,50,62,65,71,78]) box(0,y,0,y>=71?9:13,.69,y>=71?9:13,limestone);
   for(let j=0;j<4;j++) {

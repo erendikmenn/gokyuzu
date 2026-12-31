@@ -73,7 +73,7 @@ function panes(m,a,b,n,rows) {
 function range(m,x0,x1,z0,z1,h,ridge=0,col=stone) {
   const x=(x0+x1)/2, z=(z0+z1)/2, w=x1-x0, d=z1-z0;
   m.box(x,-8,z,w,h+8,d,col);
-  if(m.detail&&h>12)m.box(x,h,z,w,.9,d,pale,w-.4,d-.4);
+  if(m.detail&&h>=12)m.box(x,h,z,w,.9,d,pale,w-.4,d-.4);
   if(!ridge)return;
   const in_=Math.min(w,d)-1.6;
   m.box(x,h+(m.detail?.6:0),z,w-.9,ridge-h-.6,d-.9,slate,w-in_,d-in_);
@@ -236,6 +236,13 @@ function interior(m) {
     [-23.4,-18.6,-72,-34,9.6],[-2.2,2,-72,-36,9.6],[-21.6,-18.2,52,95,9.6],[-2.4,1,52,96,9.6],
     [-49.6,-25.6,-35.6,-2.4,9.6],[-45,-36.4,-72,-41,16.6,20],[-28.6,-20.6,-35.6,-20,20],
     [-93,-75,-77.4,-65,12,15.4],[-104,-97.2,-83.4,-66.4,6.6]])range(m,x0,x1,z0,z1,h,ridge);
+  // Windows of the two buildings beside the hall.
+  for(const [x0,x1,z0,z1,n,k,rows] of [[-93,-75,-77.4,-65,5,3,[[1.6,3.6],[7,3.4]]],[-104,-97.2,-83.4,-66.4,2,5,[[1.6,3.2]]]]) {
+    if(!m.detail)break;
+    panes(m,[x1,z0],[x0,z0],n,rows);
+    panes(m,[x0,z0],[x0,z1],k,rows);
+    panes(m,[x0,z1],[x1,z1],n,rows);
+  }
 }
 
 // Square ventilation turrets and the smaller octagons above the roofs.

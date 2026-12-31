@@ -241,7 +241,8 @@ function dome(m) {
           const Y=y+v, r=radius(Y)+.24;
           return at(b+u/r,Y+.1,r);
         };
-        face(gold,q(s*.2,-.35*e),q(s*.75,e*.2),q(s*1.75,e*1.45));
+        const flag=[q(s*.2,-.35*e),q(s*.75,e*.2),q(s*1.75,e*1.45)];
+        face(gold,...(s*e>0?flag:flag.reverse()));
       }
     } else patch(63.4,6.4,1.3,gold,.3);
   }
