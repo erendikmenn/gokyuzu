@@ -11,7 +11,7 @@
 // tanks (docs/aircraft/f4-veri.md, section 4) and used for every aircraft: no open source gives a curve per store. Their weight is taken at the centre of gravity, and what they add to the inertia
 // is what the model's own scaling with mass gives; a load on one wing only does not roll the aircraft.
 
-const RISE = { from: 0.8, to: 1.1, by: 1.8 };
+const RISE = { from: 0.8, to: 1.1, by: 2.0 };
 const rise = (mach) => 1 + (RISE.by - 1) * Math.max(0, Math.min(1, (mach - RISE.from) / (RISE.to - RISE.from)));
 
 export function loadedSpec(spec, load) {

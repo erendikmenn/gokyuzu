@@ -23,10 +23,10 @@ Drag through the speed of sound is fitted to the F-4E's published top Mach at 36
 
 | Load | Published | Here |
 |---|---|---|
-| four AIM-7 | 2.04 | 1.96 |
-| and the centre tank | 1.87 | 1.78 |
-| and two wing tanks | 1.78 | 1.72 |
-| and three tanks | 1.50 | 1.58 |
+| four AIM-7 | 2.04 | 2.03 |
+| and the centre tank | 1.87 | 1.85 |
+| and two wing tanks | 1.78 | 1.78 |
+| and three tanks | 1.50 | 1.61 |
 
 ## If the effects are ever used in a flight
 
