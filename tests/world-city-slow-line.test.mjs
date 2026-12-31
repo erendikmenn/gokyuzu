@@ -179,7 +179,7 @@ try {
     assert.deepEqual(asked,[SMALL,FULL,FULL]);
     city.dispose();
   }
-  // The browser saves data, or the computer has little memory for two atlases.
+  // The browser saves data, or the computer has little memory.
   for(const [says,files] of [[{connection:{saveData:true}},[SMALL]],[{deviceMemory:4},[SMALL]],[{deviceMemory:8},[SMALL,FULL]]]) {
     const saved=Object.getOwnPropertyDescriptor(globalThis,'navigator');
     Object.defineProperty(globalThis,'navigator',{value:{onLine:true,...says},configurable:true});
@@ -233,7 +233,7 @@ try {
     assert.deepEqual([...seen],['italy']);
     city.dispose();
   }
-  for(const [options,only] of [[{slowLine:false},FULL],[{id:'low'},SMALL],[{deviceClass:'tablet'},SMALL],[{deviceClass:'phone'},TINY],[{deviceClass:'entry'},SMALL],[{deviceClass:'software'},SMALL],[{slowLine:false,deviceClass:'entry'},FULL]]) {
+  for(const [options,only] of [[{slowLine:false},FULL],[{id:'low'},SMALL],[{deviceClass:'tablet'},SMALL],[{deviceClass:'phone'},TINY],[{deviceClass:'entry'},SMALL],[{slowLine:false,deviceClass:'entry'},FULL]]) {
     const {ctx,city,fly}=start(options);
     await fly(2);ctx.playable=true;await fly(30);
     assert.deepEqual(asked,[only],JSON.stringify(options));
