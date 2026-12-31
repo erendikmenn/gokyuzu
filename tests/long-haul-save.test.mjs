@@ -5,7 +5,7 @@ import { createFixedWingModel, FDM } from './fdm.mjs';
 import spec from '../src/aircraft/a320neo/spec.js';
 import { createInThreadHost } from '../src/sim/host.js';
 import { createRoute, findRunwayEnd } from '../src/nav/route.js';
-import { checkpoint, validCheckpoint, restoreCheckpoint, onMap } from '../src/flight/long-haul-save.js';
+import { checkpoint, restoreRoute, validCheckpoint, restoreCheckpoint, onMap } from '../src/flight/long-haul-save.js';
 import { MAPS } from '../src/maps/index.js';
 
 const runways = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url)));
@@ -75,6 +75,14 @@ for (const nav of [true, false]) {
 
 const s = saved(true);
 assert.ok(validCheckpoint(s));
+// Only an airliner's autopilot flies the speed of a saved vector: a fighter's steps down come back without one.
+for (const category of ['airliner', 'fighter']) {
+  const route = createRoute();
+  restoreRoute(route, { alt: 3000, spd: null, mach: null, approach: null, active: 0, finished: false, origin: null,
+    user: [{ x: 0, z: -9000, alt: 1500, spd: null, mach: null, via: 'ALÇAL' }, { x: 0, z: -20000, alt: 900, spd: null, mach: null }] }, world, category);
+  assert.ok(route.user[0].fixedAlt && !route.user[1].fixedAlt);
+  assert.equal(route.user[0].fixedSpd, category === 'airliner');
+}
 for (const via of ['BEKLE', 'ALÇAL', 'DÖNÜŞ', 'ARA BACAK']) assert.ok(validCheckpoint({ ...s, route: { ...s.route, user: s.route.user.map((p) => ({ ...p, via })) } }), via);
 const weather = { ...s.weather, clouds: { ...s.weather.clouds, keepClear: [{ x: 3000001, z: 0, y: 0, r: 14000 }] } };
 assert.equal(validCheckpoint({ ...s, weather }), false, 'the regional cloud keep-out still uses the local bounds');

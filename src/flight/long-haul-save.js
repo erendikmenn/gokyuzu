@@ -139,7 +139,7 @@ export function checkpoint(state) {
   return validCheckpoint(s) && onMap(s, MAPS[s.map]) ? s : null;
 }
 
-function restoreRoute(route, r, world, category) {
+export function restoreRoute(route, r, world, category) {
   route.setDefaultAlt(r.alt);
   route.setDefaultSpeed({ ias: r.spd, mach: r.mach });
   for (const p of r.user) {
