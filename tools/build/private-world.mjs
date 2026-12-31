@@ -7,13 +7,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { siteFile } from '../deploy/staging_plan.mjs';
 
 const root = process.cwd();
-const base = fs.readFileSync('.cache/real/original.html','utf8');
+// --base <page>: the page staging serves now (tools/deploy/staging_add.mjs snapshot). Only code and site files are built
+// then; assets stay as they are on staging.
+const baseArg = process.argv.indexOf('--base');
+const basePage = baseArg > 0 ? process.argv[baseArg+1] : null;
+const base = fs.readFileSync(basePage || '.cache/real/original.html','utf8');
 const prior = JSON.parse(base.match(/id="gk-build">([^<]+)/)[1]);
-if (prior.target !== 'staging' || !prior.versionMap || prior.commit !== 'e21128e6') throw Error('Review the base staging build');
+if (prior.target !== 'staging' || !prior.versionMap || (!basePage && prior.commit !== 'e21128e6')) throw Error('Review the base staging build');
 const git = (...args) => execFileSync('git',args,{encoding:'utf8'}).trim();
 const commit = git('rev-parse','--short','HEAD');
+if (basePage && git('status','--porcelain','--untracked-files=no')) throw Error('Commit the changes first: the build is named after its commit');
+fs.mkdirSync('.cache/real',{recursive:true});
 const dist = fs.mkdtempSync(path.resolve('.cache/real/'+commit+'-'));
 const js = path.join(dist,'js');
 fs.mkdirSync(js);
@@ -44,7 +51,11 @@ const file = path.join(dist,'index.html');
 const inline = JSON.stringify({...stamp,versionMap:prior.versionMap}).replace(/</g,'\\u003c');
 fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('</head>','<script type="application/json" id="gk-build">'+inline+'</script>\n</head>'));
 fs.writeFileSync(path.join(dist,'build.json'),JSON.stringify(stamp));
-for (const item of ['assets/aircraft/a350/a350.glb','assets/aircraft/a350/a350_cockpit.glb','assets/aircraft/a350/a350_lod.glb','renders/aircraft/a350/thumb.jpg']) {
+if (basePage) for (const item of git('ls-files').split('\n').filter(siteFile)) {
+  fs.mkdirSync(path.dirname(path.join(dist,item)),{recursive:true});
+  fs.copyFileSync(item,path.join(dist,item));
+}
+else for (const item of ['assets/aircraft/a350/a350.glb','assets/aircraft/a350/a350_cockpit.glb','assets/aircraft/a350/a350_lod.glb','renders/aircraft/a350/thumb.jpg']) {
   fs.mkdirSync(path.dirname(path.join(dist,item)),{recursive:true});
   fs.copyFileSync(item,path.join(dist,item));
 }
