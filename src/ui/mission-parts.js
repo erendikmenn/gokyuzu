@@ -285,7 +285,7 @@ export async function showLeaderboard(lb, o) {
   input.addEventListener('keyup', (e) => e.stopPropagation());
   const send = el('button', 'gkq-btn teal', form, $t('Adımı ekle'));
   send.type = 'submit';
-  const hint = el('small', null, lb, $t('Listede "İsimsiz pilot" görünüyorsun. Yalnızca takma adın, sonucun ve rastgele, anonim bir anahtar gönderilir.'));
+  const hint = el('small', null, lb, $t('Listede "İsimsiz pilot" görünüyorsun. Takma adın, sonucun, oyunun sürümü ve rastgele, anonim bir anahtar gönderilir.'));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     input.blur();
