@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkLandmarks, checkQuadriga, checkRoofs } from './world-landmark-central-europe.mjs';
+import { checkLandmarks, checkQuadriga, checkRoofs, checkWalls } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
@@ -9,6 +9,8 @@ checkLandmarks({
 checkRoofs('brandenburg',[[25,-14.6,13.6],[-25,-14.6,13.6],[25,0,12.6],[0,5,20.5]]);
 checkRoofs('reichstag',[[0,50,23.9],[0,-50,23.9],[-40,0,27.4],[35,0,25.5]]);
 checkRoofs('berliner-dom',[[9,-3,70.6],[33.2,27.5,59.6],[24.4,-3.6,38.4],[-24.4,-3.6,38.4],[8.7,35.5,24.2]]);
+// Cupolas of the front towers and drums of the side domes.
+checkWalls('berliner-dom',[[[70,46,27.5],[-1,0,0],'x',39.2],[[-70,46,27.5],[1,0,0],'x',-39.2],[[60,29,-3.6],[-1,0,0],'x',30.9]]);
 checkRoofs('victory-column',[[7.5,0,18],[10.2,10.2,9.5]]);
 // Into the city, over Pariser Platz.
 checkQuadriga('brandenburg',[0,21.1,-.4],[0,-1],.9);
