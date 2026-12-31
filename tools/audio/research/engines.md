@@ -11,14 +11,17 @@ US military films from [DVIDS](https://www.dvidshub.net) (public domain) and [Fr
 |---|---|---|---|
 | F-16 | [276296](https://freesound.org/s/276296/) (CC0) | [DVIDS 870884](https://www.dvidshub.net/video/870884), 1-10 s | [DVIDS 818343](https://www.dvidshub.net/video/818343), 45-54 s |
 | F-22 | [DVIDS 887337](https://www.dvidshub.net/video/887337), 9-37 s | [DVIDS 481165](https://www.dvidshub.net/video/481165), 45-54 s | [DVIDS 992946](https://www.dvidshub.net/video/992946), 49-58 s |
-| F-35 | [431473](https://freesound.org/s/431473/) (CC BY 3.0) | [DVIDS 959855](https://www.dvidshub.net/video/959855), 271-280 s | [DVIDS 782272](https://www.dvidshub.net/video/782272), 150-155 s |
+| F-35 | [431473](https://freesound.org/s/431473/) (CC BY 3.0) | [DVIDS 959855](https://www.dvidshub.net/video/959855), 271-280 s: in flight, filmed from another aircraft | none |
 | NF-5 | F-5: [183627](https://freesound.org/s/183627/) (CC BY 3.0) | T-38: [DVIDS 997699](https://www.dvidshub.net/video/997699), 77-85 s | none |
 | KAAN | none; two F-15: [221668](https://freesound.org/s/221668/) (CC BY 4.0) | none | none |
 | F-4 | [DVIDS 502800](https://www.dvidshub.net/video/502800), 5-14 s, with music over it: a weak reference | none | none |
-| UH-60 | [DVIDS 863502](https://www.dvidshub.net/video/863502), 2-16 s | [DVIDS 641245](https://www.dvidshub.net/video/641245), 11-20 s | [DVIDS 843895](https://www.dvidshub.net/video/843895), 12-20 s |
-| 737 | MAX: [763040](https://freesound.org/s/763040/) (CC BY-NC 4.0) | none | P-8A: [DVIDS 910648](https://www.dvidshub.net/video/910648), 5-10 s |
+| UH-60 | [DVIDS 863502](https://www.dvidshub.net/video/863502), 2-16 s | [DVIDS 641245](https://www.dvidshub.net/video/641245), 11-20 s; [DVIDS 843895](https://www.dvidshub.net/video/843895), 12-20 s | none |
+| 737 | MAX: [763040](https://freesound.org/s/763040/) (CC BY-NC 4.0) | none | cabin of a P-8A, at a window: [DVIDS 910648](https://www.dvidshub.net/video/910648), 5-10 s |
 | A320 | an unnamed airliner: [868157](https://freesound.org/s/868157/) (CC BY 4.0) | none | none that may be used freely |
 | A350 | none | none | passenger cabin: [787790](https://freesound.org/s/787790/) (CC0) |
+
+One film that was used at first is no reference: the F-35's cockpit in [DVIDS 782272](https://www.dvidshub.net/video/782272) (150-155 s) is the end of its music. The
+F-35's cockpit loop now has the F-22's lines on the F135's slower fan shaft, an estimate.
 
 A film was left out when its rotor turned at the wrong rate for its caption (a UH-60 beats 17.2 times a second).
 
@@ -42,26 +45,31 @@ which. Likeness and realism out of 10. The same pair differs by about a point be
 
 | | before | after | kept |
 |---|---|---|---|
-| F-16 passing / idling / cockpit | 6 / 5 / 3 | 8 / 9 / 7.5 | after |
-| F-22 passing / idling / cockpit | 8 / 4 / 2.5 | 6 / 8 / 8 | after; passing: before |
-| F-35 passing / idling / cockpit | 6 / 4 / 3 | 7.5 / 8 / 7.5 | after |
-| NF-5 passing / idling | 5 / 6 | 8 / 9 | after |
-| KAAN passing | 6 | 8 | after |
-| F-4 passing | 4.5 | 6 | after (weak reference) |
-| UH-60 passing / hovering / cockpit | 6.5 / 6 / 5.5 | 8 / 8 / 8.5 | after |
-| 737 passing / cockpit | 7 / 4 | 6.5 / 6.5 | passing: before in three of five; cockpit: after |
-| A320 passing / cockpit | 8.5 / 3.5 | 6.5 / 7 | passing: before in all five; cockpit: after |
-| A350 cabin | 3 | 7 | after |
+| F-16 passing / idling / cockpit | 6.3 / 4 / 2 | 7.8 / 9 / 8.3 | after |
+| F-22 passing / idling / cockpit | 7 / 4 / 1.3 | 6.8 / 8 / 9 | after; passing: before with full power, after with the burner |
+| F-35 passing / in flight | 6.3 / 3 | 7 / 8 | after; passing: before with full power, after with the burner |
+| NF-5 passing / idling | 5.5 / 5.5 | 8.5 / 8.5 | after |
+| KAAN passing | 6.3 | 7.8 | after |
+| F-4 passing | 5.5 | 6.8 | after (weak reference) |
+| UH-60 passing / hovering / second film of a hover, against the cockpit | 7.3 / 5 / 5 | 8.3 / 8 / 8.8 | after |
+| 737 passing / cockpit against the P-8A's cabin | 7.5 / 3 | 6.5 / 6.8 | passing: before; cockpit: after |
+| A320 passing / cockpit | 8.3 / 2.5 | 6.5 / 7.3 | passing: before; cockpit: after |
+| A350 cabin | 2.8 | 6.8 | after |
 
-**The fly-by of the airliners and the F-22.** The old fan and jet loops were often nearer to the recordings when they passed (metallic, uneven), but beside an
-engine at steady full power they surge: the airliners' got 3-5 of 10 there and the new ones 8, the F-22's 4 and the new ones 6-7. One loop serves both, so
-the new ones stay. A texture that comes in only with distance is the way to have both.
+Likeness, the mean of the last two rounds: one with full power, one with the burner (the airliners': half power).
+
+**The fly-by of the airliners.** The old fan and jet loops are nearer to the recordings when they pass (metallic, uneven), but beside an engine at steady
+full power they surge: 3-5 of 10 there, and the new ones 8. One loop serves both, so the new ones stay. The F-22's old loops did the same (4, the new ones 6-7).
+
+**No loop that is recognised.** Engines at steady full power gave themselves away by the same swell every six seconds. A calmer loop was not recognised, but it
+passed too smoothly. So the roar and the burner play their file twice, one 13 % slower than the other, and the gusts that never repeat are made while it plays
+(`GUST` in `profiles/fighter.js`, `em.gust` in `index.js`). "Clear" repetition became none or faint, naturalness 5 to 7-9.
 
 Asked in pairs which one is synthetic, the listener still names the game's sound nearly every time (not for the F-22 and the F-35 idling and the F-22's
 cockpit), and likeness is then lower, 4-8. What it misses most: every strike of the rotor alike, a coarser rasp in the 737's cockpit, and jets
 that pass too evenly.
 
-The same listener then heard 30 events (gear, brakes, landing, power up, a failed engine) before and after, without a recording to go by: after was kept in
+The same listener then heard some 30 events (gear, brakes, landing, power up, a failed engine) before and after, without a recording to go by: after was kept in
 25. The brake panels hissed like compressed air before; now the air rumbles round them as long as they are out. Most cockpits stay within some 3 dB (A-weighted) of
 the loudness they had; full power is 3-5 dB louder on the take-off run, which used to be hardly louder than idle. In an airliner engine and wind give
 way by 4 dB while a voice or a horn sounds, as they do in the fighters for a voice. Not compared at all: the A350 from outside, for want of a recording.
