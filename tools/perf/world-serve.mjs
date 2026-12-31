@@ -12,7 +12,8 @@ const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'te
   ico: 'image/x-icon', ttf: 'font/ttf', woff2: 'font/woff2', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', webm: 'audio/webm' };
 const DATA = '/js/dunya-2712-v1/';
 
-export function worldServer(root, stage = path.join(root, '.cache', 'world-stage')) {
+// log: an array that gets [time, path, first byte, bytes] of every answer (which tile was on its way in a long frame).
+export function worldServer(root, stage = path.join(root, '.cache', 'world-stage'), log = null) {
   root = path.resolve(root); const missing = new Map(), inside = (dir, p) => { const f = path.resolve(dir, '.' + path.posix.normalize('/' + p)); return f.startsWith(dir + path.sep) ? f : null; };
   const server = http.createServer((q, s) => {
     let p; try { p = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { s.writeHead(400).end(); return; }
@@ -29,7 +30,7 @@ export function worldServer(root, stage = path.join(root, '.cache', 'world-stage
     const head = { 'Content-Type': MIME[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache', 'Last-Modified': st.mtime.toUTCString() };
     const r = /^bytes=(\d+)-(\d*)$/.exec(q.headers.range || ''); let a = 0, b = st.size - 1, code = 200;
     if (r) { a = +r[1]; b = r[2] ? Math.min(+r[2], b) : b; if (a > b) { s.writeHead(416, { 'Content-Range': `bytes */${st.size}` }).end(); return; } code = 206; head['Content-Range'] = `bytes ${a}-${b}/${st.size}`; }
-    head['Content-Length'] = st.size ? b - a + 1 : 0; s.writeHead(code, head); if (q.method === 'HEAD' || !st.size) { s.end(); return; }
+    log?.push([Date.now(), p, a, b - a + 1]); head['Content-Length'] = st.size ? b - a + 1 : 0; s.writeHead(code, head); if (q.method === 'HEAD' || !st.size) { s.end(); return; }
     const d = fs.createReadStream(f, { start: a, end: b }); d.on('error', () => s.destroy()); s.on('close', () => d.destroy()); d.pipe(s);
   });
   server.missing = missing; return server;
