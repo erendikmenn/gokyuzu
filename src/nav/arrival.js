@@ -132,7 +132,7 @@ function descend(points, { from, rw, fix, a, initial, low }, slow = Infinity) {
 }
 
 // ---- hills under the way down (env.terrain, a planned World flight): longer finals, other sides and circles before the final
-const LEVEL = 11000, OUT = 50000, FINE = 6000, FURTHER = 6, CIRCLES = 3, HOLDS = 8, GAIN = 25, MUCH = 200, TURN = 1500;
+const LEVEL = 11000, OUT = 50000, FINE = 6000, FURTHER = 6, CIRCLES = 3, HOLDS = 8, SMALL = 90, SAFE = 200, GAIN = 25, MUCH = 200, TURN = 1500;
 const LAP = 36, MOST = 165, FIRST = 80;       // points: of a circle, of a way down, of a way out (a saved flight holds 256)
 
 /** Legs of at most FINE m on the last 130 km: a height raised over a hill is given up again right behind it. */
@@ -165,6 +165,8 @@ function clearArrival(points, ways, way, top) {
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), low ? s : Infinity);
   ({ over: points.over, least: points.least } = clearance([...points, { ...fix, dive: DIVE }], start, top, { near, skip, up }));
   points.ground = points.over;
+  // (a little less than the 300 m asked for is no reason for a way twice as long)
+  if (points.over <= SMALL && points.least >= SAFE) points.over = 0;
   if (points.over <= 0) return points;
   let best = points, least = Infinity;
   const tryWay = (pts, slow, cost, w, tried) => {
@@ -303,6 +305,6 @@ export function clearDeparture(start, climb, elevation, top, load, airborne = fa
   };
   search(on, Infinity, 0);
   if (best !== usual && best.over > 0 && best.over >= usual.over - GAIN) best = usual;
-  if (!airborne && best.over > MUCH) search(up, on, MUCH);
+  if (!airborne && best.over > MUCH) search(up, on, best.least < 0 ? GAIN : MUCH);
   return best;
 }

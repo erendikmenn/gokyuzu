@@ -350,3 +350,18 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
   assert.ok(way.length > 0 && way.over <= 0, 'over ' + way.over);
   console.log('PASS a start in the air stays level until it has its speed');
 }
+
+// ---- a hill that leaves a few metres less than the 300 m asked for does not make the arrival longer
+{
+  const long = r => r.waypoints.reduce((sum, w, i, all) => i ? sum + Math.hypot(w.x - all[i - 1].x, w.z - all[i - 1].z) : 0, 0);
+  const usual = long(plan(pair())), x = pair().runways.airports[1].center.x;
+  let small = 0, much = 0;
+  for (let h = 300; h < 3000; h += 25) {
+    const m = pair(); useRelief(m.runways, { top: ridge(x - 34000, x - 30000, h) });
+    const r = plan(m), { arrival } = m.runways.relief.plan;
+    if (arrival > 0 && arrival <= 90) { small++; assert.ok(Math.abs(long(r) - usual) < 3000, h + ' m: ' + (long(r) - usual)); }
+    if (long(r) > usual + 10000) much++;
+  }
+  assert.ok(small > 0 && much > 0, small + ' ' + much);
+  console.log('PASS a few metres less make no detour');
+}
