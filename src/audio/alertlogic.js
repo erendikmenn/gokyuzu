@@ -494,7 +494,7 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
     const due = on && io.now - S.since[k] >= sec;
     if (on && !air) return;
     if (!tone) says[k].update(io, due);
-    else if (due && !S.rang[k]) S.rang[k] = io.tone(tone, { tag: 'vms:' + k, again: true });      // (refused by a pause or a quiet scene: asked again)
+    else if (due && !S.rang[k]) S.rang[k] = io.tone(tone, { tag: 'vms:' + k, again: true, word: tone === tones.caution ? 'vms:caution' : 'vms:warning' });      // (refused by a pause or a quiet scene: asked again)
   }
   return {
     name: 'vms', files, loops, reset,
@@ -611,7 +611,8 @@ export function f22Icaws(dir, { fuelLowFrac = 0.12, recovery = 1134, burn = 11.3
       s.eng.forEach((e, i) => { const out = e.n1 < 0.55; if (air || !out) engine[i]?.update(io, out); });
       const home = bingoFuel(s, S, recovery, burn);
       if (air || !home) bingo.update(io, home);
-      const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag, again: true }); };
+      // (word: this tone is all the aircraft has for the light, so with the chimes off it follows the setting of the voices: alert-prefs.js)
+      const caution = (k, on, tag) => { if (!on) S[k] = false; else if (air && !S[k]) S[k] = io.tone(v('caution'), { tag, again: true, word: tag }); };
       caution('fuelLow', s.fuelKg > 0 && s.fuelFrac < fuelLowFrac, 'icaw:fuel_low');
       // failures: engine fire / hydraulic low → ICAWS tone (the warning tone is not recorded: the caution tone stands in)
       caution('fire', flag(s, 'fire'), 'icaw:failure');

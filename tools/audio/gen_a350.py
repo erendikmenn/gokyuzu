@@ -15,8 +15,9 @@ from synth import Family, broadband, comp_tone, rumble, thump
 XWB = dict(fan_max=2700 / 60, fan_blades=22, hp_max=12600 / 60, n2_idle=.59,
            hpc_blades=(), lpt_blades=(132, 151), side_db=-17, orders_db=-25,
            buzz=dict(irregular=.48, lp_hz=1450), core_hump=285,
+           cabin=(39.5, ((1, -9), (2, 0), (3, -1), (4, -4), (5, -6), (7, -10), (11, -17), (22, -17), (23, -21), (44, -26))),
            apu=dict(shaft=697, whine=(4880, 7630), exhaust=870))
-LOOPS = {'fan_lo', 'fan_mid', 'fan_hi', 'ip', 'hp', 'buzzsaw', 'jet_lo', 'jet_hi',
+LOOPS = {'fan_lo', 'fan_mid', 'fan_hi', 'ip', 'hp', 'buzzsaw', 'jet_lo', 'jet_hi', 'cabin',
          'reverse', 'apu', 'gear_motor', 'flap_motor', 'roll', 'squeal',
          'brake_moan', 'crc', 'c_chord_loop', 'cavalry_loop', 'avionics', 'wind_deck'}
 
@@ -29,7 +30,7 @@ def emit(name, x, level=-20):
 def shaft(rpm, order, seed):
     n, rng = N(4), np.random.default_rng(seed)
     rotor = Family(n, rng, rpm / 60, wander=.0013, fc=.75)
-    y = broadband(n, rng, lambda f: bump(f, rotor.f * order, .65), -5, .18, 3)
+    y = broadband(n, rng, lambda f: bump(f, rotor.f * order, .65), -5, .06, 3)
     for k, level in [(1, -10), (2, -12), (order, -3), (order + 1, -12), (2 * order, -15)]:
         y += comp_tone(n, rng, rotor.order_phase(k), level, hay=.43, hay_f=rotor.f*k, hay_bw=.009)
     return y
@@ -45,10 +46,11 @@ def gen():
     for i, (name, n1) in enumerate(jets.FAN_REFS.items()):
         emit('fan_' + name, jets.fan(XWB, n1, 4, 3500+i))
     emit('buzzsaw', jets.buzz(XWB, seed=3503))
+    emit('cabin', jets.cabin(XWB, seed=3522))
     emit('ip', shaft(8200, 13, 3504))
     emit('hp', shaft(12600, 19, 3505))
     for i, (band, peak, level) in enumerate([('lo', 345, -4), ('hi', 146, -8)]):
-        shape = dict(fpeak=peak, rise=11, fall=16, rough=.16+.12*i)
+        shape = dict(fpeak=peak, rise=11, fall=16, rough=.06+.03*i)
         emit('jet_'+band, jets.jet(shape, XWB, seed=3506+i, core_db=level))
     rng = np.random.default_rng(3508)
     rev = jets.reverse(XWB, seed=3509)

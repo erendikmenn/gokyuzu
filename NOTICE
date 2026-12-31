@@ -79,7 +79,8 @@ Python packages the asset pipeline uses.
 - The Gökyüzü names and logo: not licensed (section 1).
 - Images committed to this repository (src/ui/assets/*.jpg minimaps, docs/screenshots/*.webp screenshots): game
   renders under CC BY-NC 4.0, like the asset pack (ASSETS-LICENSE.md), with the data attributions of section 4.
-- src/audio/voices/**/*.mp3 (the fighters' spoken warnings): CC BY-NC 4.0, like the asset pack. See section 5.
+- src/audio/voices/**/*.mp3 (spoken warnings of the fighters, the 737 and the UH-60) and src/audio/loops/**/*.{m4a,mp3}
+  (synthesised engine, rotor, wind, warning and weather sounds): CC BY-NC 4.0, like the asset pack. See section 5.
 - src/maps/world/regions/** (building sets of the World map): game renders under CC BY-NC 4.0 as well. They use these
   photographs of Poly Haven (https://polyhaven.com/license), CC0 1.0: Clay Roof Tiles 02 by Amal Kumar, Yellow Plaster
   and Grey Roof 01 by Rob Tuytel.
@@ -102,7 +103,8 @@ World flight map (staging)
   2026 archive (https://openfreemap.org/). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0. The offline
   processors in tools/geo/world preserve the attribution of the source databases.
   The positions of the churches, town halls and gate towers listed in src/maps/world/city-regions.js and the border
-  lines through the towns of North America come from OpenFreeMap tiles as well (archive of 27 December 2026).
+  lines through the towns of North America come from OpenFreeMap tiles as well (archive of 27 December 2026), and so
+  do the outlines of the mosques of Mecca and Medina in src/maps/world/landmark-mosque-halls.js.
   © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0.
   Additional building outlines are derived from Microsoft Global ML Building Footprints
   (https://github.com/microsoft/GlobalMLBuildingFootprints). The data is supplied under CDLA-Permissive-2.0.
@@ -200,17 +202,18 @@ FlightGear-derived sounds (GNU General Public License v2.0)
 
 ElevenLabs
   Some voices and sound effects were generated with ElevenLabs, elevenlabs.io (grant plan). No real person's voice was
-  cloned. They are included in the asset pack, the fighters' spoken warnings in src/audio/voices/ of this repository,
-  all under CC BY-NC 4.0 (ASSETS-LICENSE.md, "ElevenLabs sounds").
+  cloned. They are included in the asset pack, the spoken warnings of the fighters, the 737 and the UH-60 in
+  src/audio/voices/ of this repository, all under CC BY-NC 4.0 (ASSETS-LICENSE.md, "ElevenLabs sounds").
 
 Synthesised sounds
   The other sounds (engines, rotor, wind, systems, chimes, warning tones) are synthesised by the project's own scripts
-  in tools/audio/.
+  in tools/audio/. Those that come with the code (src/audio/loops/) are under CC BY-NC 4.0 as well.
 
 Reference recordings (not distributed)
-  Some recordings were used only to measure levels and spectra; none of their audio is in the game. They are listed
-  in tools/audio/third_party/CREDITS.txt (Wikimedia Commons, CC BY-SA 3.0 / CC BY 3.0; U.S. Navy and U.S. Air Force
-  footage, public domain).
+  Some recordings were used only to measure and to compare; none of their audio is in the game. They are listed in
+  tools/audio/third_party/CREDITS.txt (Wikimedia Commons, CC BY-SA 3.0 / CC BY 3.0; U.S. Navy and U.S. Air Force
+  footage, public domain) and in tools/audio/research/engines.md (DVIDS films, public domain; Freesound, CC0, CC BY 3.0,
+  CC BY 4.0 and CC BY-NC 4.0).
 
 
 6. Aircraft drawings
@@ -228,9 +231,10 @@ reference only and are not distributed.
 Airline, aircraft manufacturer, military and company names, logos, liveries and insignia shown or named in this
 project belong to their owners, including Airbus, A320neo, Boeing, 737, Lockheed Martin, F-16 Fighting Falcon, F-22
 Raptor, General Dynamics, Sikorsky, Black Hawk, Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo,
-Star Alliance, the U.S. Air Force, the U.S. Army, the Turkish Air Force / Türk Hava Kuvvetleri, SoloTürk, Türk
-Yıldızları (Turkish Stars), X, the Hollywood Sign (Hollywood Chamber of Commerce), and the names of buildings, bridges
-and companies in the world.
+Star Alliance, RTX / Raytheon (Sidewinder, AMRAAM, Sparrow, Paveway), TÜBİTAK SAGE (Bozdoğan, Gökdoğan, SOM, HGK,
+KGK), ASELSAN (LGK, HGK, KGK), Roketsan (TEBER, SOM, SOM-J), Turkish Aerospace / TUSAŞ (KAAN), the U.S. Air Force,
+the U.S. Army, the Turkish Air Force / Türk Hava Kuvvetleri, SoloTürk, Türk Yıldızları (Turkish Stars), X, the
+Hollywood Sign (Hollywood Chamber of Commerce), and the names of buildings, bridges and companies in the world.
 They are used only to identify what is depicted. Gökyüzü is an unofficial fan project: none of these organisations
 is affiliated with it, sponsors it or endorses it. The licences in this repository and in the asset pack grant no
 right to use any of these names, trademarks, logos, liveries or insignia. Apart from the SoloTürk (F-16C) and Türk
