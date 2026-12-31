@@ -37,6 +37,7 @@ export function rule(key) {
   if (key === 'assets/versions.json') return r(2, MINUTES);
   if (key.startsWith(WORLD)) return r(1, MINUTES);
   if (/^(assets|renders)\//.test(key)) return r(1, key.endsWith('.json') ? INDEX : DAY);
+  if (/^src\/audio\/(loops|voices)\/.+\.(m4a|mp3)$/.test(key)) return r(1, DAY);      // (asked for with the hash of their content)
   if (siteFile(key)) return key.endsWith('.html') ? r(2, PAGE) : r(1, MINUTES);
   throw new Error(`outside the published site: ${key}`);
 }

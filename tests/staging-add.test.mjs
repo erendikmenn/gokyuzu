@@ -23,6 +23,7 @@ assert.equal(rule('assets/ist/airports/shared/tex/a.ktx2').type, 'image/ktx2'); 
 assert.equal(rule('sources.html').cache, 'no-cache');
 for (const k of Object.keys(VOICES)) assert.equal(rule(`src/audio/voices/${k}.mp3`).type, 'audio/mpeg');
 for (const k of Object.keys(LOOPS)) assert.equal(rule(`src/audio/loops/${k}.m4a`).type, 'audio/mp4');
+for (const k of ['src/audio/voices/f16/v_pullup.mp3', 'src/audio/loops/f16/ab.m4a']) assert.match(rule(k).cache, /max-age=86400/);
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-add-test-')), P = (...a) => path.join(T, ...a);
 const write = (dir, files) => { for (const [k, v] of Object.entries(files)) { fs.mkdirSync(path.dirname(P(dir, k)), { recursive: true }); fs.writeFileSync(P(dir, k), v); } };
