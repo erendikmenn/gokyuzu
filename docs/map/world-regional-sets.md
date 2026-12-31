@@ -27,7 +27,9 @@ sürdürür. Üç set vardır:
 - `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
   Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
-  yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir.
+  yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
+  balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.
+- Dükkân katı 26 m içindeki ana yola bakar. Araya giren kaldırım çizgisi yolu gizlemez.
 - Dükkân katı ana yolların iki yanında 26 m'ye kadar aranır (`city-zones.js`, `road`).
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.

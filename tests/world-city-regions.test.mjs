@@ -110,7 +110,7 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
-for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-900,cz:1660},'uk_stucco',.7,.9],
+for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9],[51.4992,-.1535,{},'uk_stucco',.9,1],[51.4945,-.178,{},'uk_stucco',.6,.9],[48.8556,2.3655,{},'france_brick',.6,.8],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-760,cz:1890},'uk_stucco',.7,.9],
   [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);
   assert.ok(p>=least&&p<=most,name+' at '+lat+': '+p);
@@ -119,6 +119,9 @@ for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9
   // Half a front fits a narrow house. A shared cell keeps its exact scale.
   const front=by('uk').named.uk_georgian;
   assert.equal(repeats(front,4.4),.5);assert.equal(repeats(front,9),1);
+  // The middle of this one is a window.
+  const flats=by('italy').named.italy_old_flats;
+  assert.ok(tooNarrow(flats,4)&&!tooNarrow(by('italy').named.italy_palazzo,4)&&!tooNarrow(flats,4.3));
   assert.ok(tooNarrow(front,2.3)&&!tooNarrow(front,2.6)&&tooNarrow(named.apartment_stucco,4));
 }
 {
@@ -128,6 +131,9 @@ for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9
     return cityZones({transportation:{length:1,extent:4096,feature:()=>({type:2,properties:{class:kind},loadGeometry:()=>[line]})}},1500);
   };
   assert.equal(road('primary').road(10,-20,0,1,26),2);assert.equal(road('primary').road(10,-20,0,1),0);
+  // Its own pavement does not hide it, and a front on a lane keeps its rank.
+  const pair=cityZones({transportation:{length:2,extent:4096,feature:i=>({type:2,properties:{class:i?'path':'primary'},loadGeometry:()=>[[[0,2048-i*33],[4096,2048-i*33]].map(([x,y])=>({x,y}))]})}},1500);
+  assert.equal(pair.road(10,-20,0,1,26),2);assert.equal(pair.road(10,-20,0,1),1);
   assert.equal(road('minor').road(10,-20,0,1,26),0);assert.equal(road('minor').road(10,-9,0,1,26),1);
 }
 
