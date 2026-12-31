@@ -156,8 +156,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
   }
 
   function info(id) {
-    const room = ROOM_RE.test(id) ? rooms.get(id) : null;
-    return room && { map: room.map, night: room.night, spawn: room.spawn, free: room.places.filter((p) => !p).length, players: listOf(room).map(({ name, aircraft, mode }) => ({ name, aircraft, mode })) };
+    const room = ROOM_RE.test(id) && rooms.get(id);
+    return !room ? null : { map: room.map, night: room.night, spawn: room.spawn, free: room.places.filter((p) => !p).length, players: listOf(room).map(({ name, aircraft, mode }) => ({ name, aircraft, mode })) };
   }
   return { open, tick, info, get size() { return rooms.size; } };
 }

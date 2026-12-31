@@ -12,8 +12,9 @@ import * as THREE from 'three';
 import { FLAG, SEND_HZ } from './protocol.js';
 
 export const DELAY_MIN = 0.06, DELAY_MAX = 0.3;
-const WINDOW = SEND_HZ * 3, KEEP = 64;     // records the lateness is judged by (3 s), records kept to draw from
+const WINDOW = SEND_HZ * 8, KEEP = 64;     // records the lateness is judged by (8 s), records kept to draw from
 const TURN_MAX = 1, GUESS_MAX = 3;         // s past the last record: turning on, and flying on at all
+const EASE = 0.4;                          // s: how gently that clock changes its pace
 const FADE = 0.12, SNAP = 250;             // s (time constant), m
 const EXTRA = 0.012;                       // s: the frame the record waits for
 
@@ -24,14 +25,18 @@ export function createTrack() {
   const list = [], late = [], sorted = [];
   const spin = new THREE.Vector3();            // rad/s about the world's axes, between the last two records
   const errP = new THREE.Vector3(), errQ = new THREE.Quaternion();
-  let epoch = -1, offset = null, target = 0, last = 0, heard = 0;
+  let epoch = -1, offset = null, target = 0, rate = 0, last = 0, heard = 0;
 
   function clock(now) {
     if (offset === null) return 0;
     const dt = Math.max(0, now - last), d = target - offset;
     last = Math.max(last, now);
-    if (Math.abs(d) > 0.5) offset = target;                               // (a stall: catch up at once)
-    else offset += THREE.MathUtils.clamp(d, -0.06 * dt, 0.12 * dt);       // (falling behind shows sooner than being early)
+    if (Math.abs(d) > 0.5) rate = 0, offset = target;                     // (a stall: catch up at once)
+    else {
+      // (falling behind shows sooner than being early; eased in and out, or an aircraft in formation would jerk by a step of speed)
+      rate += (THREE.MathUtils.clamp(d, -0.04, 0.08) - rate) * (1 - Math.exp(-dt / EASE));
+      offset += rate * dt;
+    }
     return now - offset;
   }
   function judge(transit) {
@@ -89,7 +94,7 @@ export function createTrack() {
       track.newest = s;
       judge(now - s.t);
       if (fresh) {
-        offset = target; last = now; list.push(r);
+        offset = target; rate = 0; last = now; list.push(r);
         if (drawn) blend(r);
         return;
       }

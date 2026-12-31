@@ -65,7 +65,7 @@ console.log('track:', Object.entries({ good, far, bad, tcp }).map(([k, x]) => `$
 const cut = fly({ lag: 0.02, jitter: 0, loss: 0, secs: 12, gap: [8, 100] });
 assert.equal(cut.track.link, 'lost'); assert.ok(Number.isFinite(cut.out.pos.x));
 const back = fly({ lag: 0.02, jitter: 0, loss: 0, secs: 20, gap: [8, 14] });
-assert.equal(back.track.link, 'live'); assert.ok(back.p99 >= 0 && truth(20 - back.behind).pos.distanceTo(back.out.pos) < 1);
+assert.equal(back.track.link, 'live'); assert.ok(back.p99 >= 0 && truth(20 - 1 / 60 - back.behind).pos.distanceTo(back.out.pos) < 1);
 
 // ---- a new start somewhere else is there at once; a page loaded again (its clock starts over) is taken as new
 const t2 = createTrack(), pose = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() };

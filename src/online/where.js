@@ -2,7 +2,7 @@
 // none, and asks for none. Small: the menu loads it.
 import { PATH } from './protocol.js';
 
-export const onlineHere = (host = location.hostname) => host === 'localhost' || /^(127|10)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^[a-z0-9-]+\.local$/i.test(host);
+export const onlineHere = (host = location.hostname) => host === 'localhost' || /^(127\.\d+|10\.\d+|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(host) || /^[a-z0-9-]+\.local$/i.test(host);
 /** Does this page's server have rooms? */
 export async function onlineReady() {
   if (!onlineHere()) return false;
