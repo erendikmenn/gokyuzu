@@ -327,7 +327,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
 const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
-const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
+const deck=/^roof_(gravel|tar|membrane|concrete|shingle|tile)$/;
 export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
   if(place) {
@@ -338,12 +338,14 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   }
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
-  // The archive took a wide block of unknown height for a factory.
-  const hall=core(r)&&area>1700&&factory.test(style.wall.name);
+  // The archive took a wide low block for a factory. A higher one is a
+  // station or a works by its land use, near and far.
+  const hall=core(r)&&area>1700&&height<=12&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {
     const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24,cx,cz},{civic,commercial});
     style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
     if(roof&&(hall||deck.test(style.roof.name)))style.roof=roof;
+    else if(!roof&&/^roof_(shingle|tile)$/.test(style.roof.name))style.roof=named.roof_gravel;
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
   if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
