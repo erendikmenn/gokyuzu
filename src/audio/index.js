@@ -1750,8 +1750,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         setP(em, 'px', pn.positionX, vC.x, 0.02); setP(em, 'py', pn.positionY, vC.y, 0.02); setP(em, 'pz', pn.positionZ, vC.z, 0.02);
       } else pn.setPosition(vC.x, vC.y, vC.z);
       // the cone has swept over the listener: a boom. Only for a camera that stands, in this frame and in the one before: one that
-      // rides along, is turned round the aircraft or put elsewhere goes through the cone by itself
-      if (em.name === 'air' && inside && em.ahead && I.stands && now - I.boomT > 4) { I.boomT = now; playBoom(I, em); }
+      // rides along, is turned round the aircraft or put elsewhere goes through the cone by itself. One that slows down to Mach 1 has no cone left to sweep over anybody
+      if (em.name === 'air' && mach > 1 && inside && em.ahead && I.stands && now - I.boomT > 4) { I.boomT = now; playBoom(I, em); }
       em.inside = inside; em.ahead = I.stands && !inside;
       setP(em, 'cone', em.cone.gain, inside ? 1 : 0, inside ? 0.01 : 0.05);
     }
@@ -1764,6 +1764,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       for (const e of s.eng) e.lit = e.burning ? 1 : 0;      // (after a crash: the engines run, they do not catch)
     }
     if (I.teleport || I.held || !I.P || s.dead) {
+      if (s.mach >= 1) I.slow = false;                       // (broken while nothing was heard)
       if (I.teleport || I.held || !I.P || (s.dead && !I.P.dead)) {
         clearMechanics(I);
         // The host may already have started the crash sound for this frame.

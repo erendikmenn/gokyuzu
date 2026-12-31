@@ -36,7 +36,7 @@ A film was left out when its rotor turned at the wrong rate for its caption (a U
   loops, whose orders keep one phase (`order_set()`).
 - **The rotor strikes.** Beside a hovering UH-60 300-4000 Hz pulse as deeply as the lows, and one strike is not as strong as the next. The hiss of the tail rotor
   swells with each of its four blades, 79 times a second (it did so with every other one, 39.5). At full torque the strikes outside peak up to 3.5 dB higher than
-  the old ones and go into the limiter for 0.2 % of the time, as an F-16's burner does; the loudness is the old one, so the level stayed.
+  the old ones and go into the limiter for about 0.5 % of the time 30 m beside it, as an F-16's burner does; the loudness is the old one within 1 dB, so the level stayed.
 - **The high notes go first with distance**, and a jet that comes closer is louder than one that goes: what is heard is the
   angle of the place the sound left. `em.cos` in `src/audio/index.js` is the angle of now, and the delay line behind those gains brings it with the sound.
 
