@@ -8,6 +8,7 @@ import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
 import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
+import {mineral} from '../src/maps/world/city-facade-palette.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
 
 assert.equal(regionalLayer,cells.length,'regional cells follow the shared atlas');
@@ -184,6 +185,36 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   const near=styleFor(plan,lat,lon),kept=styleFor(plan,lat,lon,false);
   const b=far(kept.wall.name,kept.roof.name,plan.height,lat,lon,plan.key>>>24,plan.area);
   assert.equal(b.wall.name,near.wall.name,[lat,plan.area,plan.height,kept.wall.name].join());
+}
+// A region may name its own walls for towers. Italy borrows a list here.
+{
+  const tower=(key,o={},lat=41.9,lon=12.48,sets)=>styleFor({area:900,height:90,base:0,zone:'',tags:{},key,...o},lat,lon,sets);
+  const look=s=>JSON.stringify([s.wall.name,s.side.name,s.roof.name,s.tint,s.ground?.name]);
+  const uses=[{},{tags:{building:'apartments'}},{tags:{building:'office'},height:40}];
+  const special=[{tags:{building:'apartments',colour:'#884422'}},{tags:{'building:material':'glass'}},{tags:{building:'tower'}},{zone:'industrial'}];
+  const all=[...uses,...special],keys=Array.from({length:400},(_,i)=>rnd(i+1));
+  const before=all.map(o=>keys.map(k=>look(tower(k,o)))),elsewhere=keys.map(k=>look(tower(k,{},37.79,-122.27)));
+  const packed=uses.map(o=>keys.map(k=>tower(k,o,41.9,12.48,false)));
+  const read=(s,k,height=90)=>regionalSkyline({wall:s.wall,side:s.wall,roof:s.roof,tint:s.tint.map((v,i)=>i===1?Math.round(Math.round(v*63/255)*255/63):Math.round(Math.round(v*31/255)*255/31)),roofTint:s.roofTint},
+    41.9,12.48,{height,seed:k>>>24,area:900},named,mineral);
+  packed[0].slice(0,50).forEach((s,i)=>assert.equal(read(s,keys[i]).wall,s.wall,'no list, no change'));
+  italy.towers={office:['deco_stone','glass_dark',italy.named.italy_umbertino],flats:[italy.named.italy_brick_flats,'glass_res'],tints:[[200,180,160],[90,90,90]]};
+  uses.forEach((o,n)=>keys.forEach((k,i)=>{
+    const s=tower(k,o),far=read(packed[n][i],k,o.height);
+    const flats=!/^(glass_(?!res)|office|piers|grid|ribbon|deco)/.test(packed[n][i].wall.name);
+    assert.ok(italy.towers[flats?'flats':'office'].some(w=>(w.name||w)===s.wall.name),s.wall.name);
+    assert.equal(far.wall,s.wall);assert.deepEqual(far.tint,s.tint);
+    assert.equal(!!far.tower.home,!!s.tower.home);
+  }));
+  assert.ok(new Set(keys.map(k=>tower(k).wall.name)).size>2);
+  // A recorded colour or material, a chimney or a hall keep their own.
+  special.forEach((o,n)=>keys.forEach((k,i)=>{
+    assert.equal(look(tower(k,o)),before[uses.length+n][i]);
+    if(!o.tags?.['building:material']){const far=tower(k,o,41.9,12.48,false);assert.equal(read(far,k).wall,far.wall);}
+  }));
+  assert.deepEqual(keys.map(k=>look(tower(k,{},37.79,-122.27))),elsewhere);
+  delete italy.towers;
+  assert.deepEqual(all.map(o=>keys.map(k=>look(tower(k,o)))),before);
 }
 // Unmeasured blocks (5 m in the tiles) of an old town get its usual height,
 // near and far alike. Measured ones, villages and other countries stay.

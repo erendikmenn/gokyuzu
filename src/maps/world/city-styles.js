@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,regionalTower } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -146,7 +146,9 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
     ground=named.gf_lobby;paint=neutral;
     if(!industrial&&!special.test(kind)&&!special.test(tags['building:part'])) {
       tower=towerFinish(tags,kind,height,key,wall.name);
-      wall=named[tower.wall];
+      const own=!tower.painted&&!tower.material&&regionalTower(country,named[tower.wall],key>>>24);
+      if(own)Object.assign(tower,own);
+      wall=named[tower.wall]||tower.wall;
     }
   } else if(industrial||(!civic&&area>1700&&height<=12&&!noFactory(region))) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;

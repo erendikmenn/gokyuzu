@@ -54,6 +54,9 @@ const pebble=paint([[236,232,222],[222,212,190],[240,236,228],[206,196,176],[228
  * brick    the wall of brick monuments
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
+ * towers   {office, flats, tints}: walls above 38 m, by the use of the
+ *          building, shared cells or the region's own, and the colours of
+ *          the shared ones. Without it the towers are those of everywhere
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
@@ -203,6 +206,7 @@ for(const r of regions) {
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   r.quarters=r.quarters.map(([lat,lon,d,walls])=>[lat,lon,d,walls.map(name=>r.named[name])]);
+  if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
   [r.ground,r.roof]=r.cells.slice(6);
@@ -311,19 +315,37 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
     roof:draw(seed,6)/256<tiled?r.roof:undefined};
 }
 
+const homes=/^(highrise_res|glass_res|modern_midrise|apartment_)/;
+/** The wall of a tower whose colour and material nobody has recorded, in
+ * place of the shared one. Null where the region has no towers of its own. */
+export function regionalTower(r,wall,seed) {
+  if(!r?.towers||wall.regional)return null;
+  const {tints,...uses}=r.towers,list=uses[homes.test(wall.name)?'flats':'office'];
+  const cell=list[draw(seed,9)%list.length];
+  return {wall:cell,tint:cell.regional?regionalTint(cell,seed):tints[draw(seed,10)%tints.length],home:!!cell.regional};
+}
+// The archive keeps 16 bits of a colour. A tower which has one of its own
+// in the source is none of these, nor is a chimney or a hall.
+const packed=(v,i)=>Math.round(v*(i===1?63:31)/255);
+const sameColour=(a,b)=>a.every((v,i)=>packed(v,i)===packed(b[i],i));
+
 /** The far layer stores only cells of the base atlas. Give its ordinary
  * walls and roofs the same set as the buildings that replace them. */
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
 const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
 const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
-export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
+export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,plainTints=[]) {
   const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
   if(place) {
     style.wall=style.side=named[place.wall]||place.wall;style.roof=named[place.roof]||place.roof;
     if(style.wall.regional)style.tint=regionalTint(style.wall,seed);
     if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
     return style;
+  }
+  if(r?.towers&&height>=38&&plainTints.some(t=>sameColour(style.tint,t))) {
+    const {wall,tint,home}=regionalTower(r,style.wall,seed);
+    style.wall=style.side=named[wall]||wall;style.tint=tint;style.tower={home};
   }
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
