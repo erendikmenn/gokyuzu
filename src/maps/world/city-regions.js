@@ -69,6 +69,22 @@ const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,1
 // known monument gets the front of an office tower.
 const churches=(kind,list)=>list.map(at=>[...at,kind]);
 
+// The Gulf: cream and sand render, white villas. Najd and the Red Sea:
+// beige render and Riyadh limestone, mud from straw to brown, white coral.
+const khaleej=paint([[234,226,208],[226,212,186],[220,202,170],[236,230,218],[214,204,186],[230,214,192],[208,188,158]],[236,230,218]);
+const coral=paint([[226,214,190],[216,198,166],[230,222,204],[206,184,150],[222,206,180],[196,178,150],[232,218,188]],[232,222,204]);
+const cladding=[[250,248,242],[236,226,210],[220,214,206],[246,236,216],[206,198,186],[238,232,226],[226,208,184]];
+const pearl=paint([[238,234,226],[230,222,206],[236,228,212],[220,212,198],[238,232,220],[226,210,188],[216,212,206]],[238,234,225]);
+const olaya=paint([[228,216,194],[220,202,172],[228,214,184],[210,190,160],[224,212,196],[202,184,158],[228,206,176]],[228,216,194]);
+const mud=paint([[204,166,124],[192,150,108],[202,172,136],[178,138,102],[196,160,122],[184,152,118],[204,160,116]],[206,172,136]);
+// The towers of Shibam and San'a, and the mud plaster on flat roofs.
+const brown=paint([[178,142,108],[164,128,96],[188,154,120],[156,120,90],[172,138,108]],[206,172,136]);
+const earth=[[222,190,152],[210,176,138],[230,200,166],[200,166,130],[216,186,154]];
+const balad=paint([[236,229,214],[230,220,198],[234,226,208],[222,206,178],[234,214,190],[214,208,194],[226,214,186]],[236,229,214]);
+const compound=paint([[234,224,204],[228,214,188],[232,218,190],[220,202,174],[234,222,208],[212,196,170],[230,208,180]],[234,224,208]);
+const jurassic=[[250,248,242],[240,226,204],[226,210,186],[250,240,220],[214,200,178],[234,218,196],[222,214,204]];
+const dusty=[[250,250,250],[240,234,222],[230,220,204],[246,240,230],[220,212,198],[236,224,204],[212,204,192]];
+
 // North America. Brown sandstone; bricks from buff to oxblood; boarded walls
 // in white, sage and barn red; the pastels of South Beach; asphalt shingles.
 const brownstone=paint([[128,94,74],[112,82,66],[142,108,86],[158,134,110],[178,166,146],[134,78,62],[104,88,80]],[205,200,190]);
@@ -134,11 +150,12 @@ const lakes=[
  *          may repeat to make it more common.
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
- * quarters [lat, lon, metres, walls, [least, most], tiles]: districts whose old
+ * quarters [lat, lon, metres, walls, [least, most], tiles, roofs]: districts whose old
  *          houses are mostly of one kind. A wall may be [name, tints], in
  *          colours of its own. The optional pair is the
  *          height in metres of their unmeasured houses inside a core,
- *          the optional tiles the share of tiled roofs in place of `tiled`
+ *          the optional tiles the share of tiled roofs in place of `tiled`,
+ *          the optional roofs colours for the regional roof
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
  * slim     cells whose last quarter holds one whole window, for the narrow
@@ -151,6 +168,9 @@ const lakes=[
  * brick    the wall of brick monuments
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
+ * noHalls  true: wide low blocks are shops, halls of worship and villas, not
+ *          the brick warehouses of San Francisco. Works by land use stay so near by,
+ *          the far layer does not know the use
  * towers   {office, flats, tints}: walls above 38 m, by the use of the
  *          building, shared cells or the region's own, and the colours of
  *          the shared ones. Without it the towers are those of everywhere
@@ -162,6 +182,87 @@ const lakes=[
  *          grey gravel, which takes the red of a tint as well as that of slate
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
+  // Kuwait, Bahrain, Qatar, the Emirates and Oman.
+  id:'gulf',
+  lands:[[[46.55,29.1],[47.1,29.96],[47.7,30.1],[47.93,29.99],[48.15,29.98],[48.4,29.8],[48.9,29],[48.6,28.54],[48.42,28.54],[47.7,28.53],[47.46,28.99]],
+    [[50.4,25.6],[50.33,26.1],[50.36,26.4],[50.9,26.4],[50.68,25.6]],
+    [[50.7,24.75],[51.1,24.6],[51.4,24.6],[51.7,24.5],[52.4,25],[52,26.2],[51,26.3],[50.7,25.6]],
+    [[51.4,24.4],[51.59,24.1],[52,23],[55,22.5],[55.67,22],[55,20],[52,19],[52.8,17.3],[53.1,16.6],[54,16.4],[57,18.4],[58.9,20.3],[60.1,22.5],[59,23.9],[57.2,24.5],[56.6,25.2],[56.65,26.5],[56.2,26.5],[55,25.7],[54.2,24.8],[53.5,24.7],[52.2,24.7]]],
+  cells:[
+    ['gulf_block',8,6.2,2,khaleej],
+    ['gulf_creek',7.6,6,2,coral],
+    ['gulf_strip',8,6.4,2,cladding],
+    ['gulf_marina',8,6.2,2,pearl],
+    ['gulf_villa',7.8,6.2,2,pearl],
+    ['gulf_majlis',8,9,2,pale],
+    ['gulf_souq',8,4.4,1],
+    ['gulf_screed',5.6,5.6,0,dusty],
+  ],
+  old:['gulf_block','gulf_block','gulf_strip','gulf_block','gulf_creek','gulf_block','gulf_block','gulf_strip'],
+  modern:['gulf_strip','gulf_marina','gulf_block','gulf_marina','gulf_block'],
+  houses:['gulf_villa','gulf_villa','gulf_block','gulf_villa','gulf_villa'],
+  commerce:['gulf_strip','gulf_marina','gulf_block'],
+  civic:['gulf_majlis'],
+  brick:'gulf_creek',
+  rear:'gulf_block',
+  cores:[[25.266,55.303,1.9],[25.357,55.389,1],[24.486,54.36,2.2],[25.288,51.533,1.3],[26.228,50.585,1.4],[26.2555,50.613,.9],[29.372,47.978,1.6],[23.6185,58.5655,.7],[23.6145,58.594,.5],[22.933,57.53,.7]],
+  // Al Fahidi and the souq of Deira, Sharjah's heart, Souq Waqif, Muharraq,
+  // Muttrah, old Muscat, Nizwa.
+  quarters:[[25.2637,55.2995,280],[25.2685,55.297,260],[25.3575,55.3835,300],[25.2874,51.5333,280],[26.2555,50.612,700],[23.6185,58.5655,500],[23.6145,58.594,400],[22.933,57.53,500]]
+    .map(at=>[...at,['gulf_creek','gulf_creek','gulf_block','gulf_creek','gulf_creek'],[5.5,8.5]]),
+  // Emirates Palace, Qasr Al Watan, the Louvre, the Museum of Islamic Art,
+  // Atlantis, the Sultan Qaboos Mosque, the Al Fateh Mosque.
+  places:[[24.4617,54.3173,210,'stone'],[24.4633,54.3045,190,'stone'],[24.5338,54.3984,90,'steel'],[25.29554,51.5394,60,'stone'],[25.1305,55.1171,60,'stone'],[23.5838,58.3893,110,'stone'],[26.2187,50.598,50,'stone']],
+  age:.18,
+  noHalls:true,
+  tiled:[.97,.93,.96],
+  deck:'roof_membrane',
+  pitched:[1,1],
+  towers:{office:['glass_blue','gulf_strip','glass_sky','ribbon_light','glass_green','glass_blue','glass_dark','piers_light'],
+    flats:['gulf_marina','gulf_marina','gulf_block','gulf_strip','gulf_marina'],
+    tints:[[250,250,250],[232,238,242],[246,238,224],[214,222,228],[238,232,220],[222,230,226],[240,226,206]]},
+},{
+  // Saudi Arabia, and Yemen in the same clothes.
+  id:'arabia',
+  lands:[[[34.96,29.36],[36.07,29.19],[36.5,29.5],[37.5,30],[37.67,30.34],[38,30.5],[37,31.5],[39,32],[39.2,32.15],[40.4,31.95],[42.07,31.08],[44.7,29.2],[46.55,29.1],[47.46,28.99],[47.7,28.53],[48.42,28.54],[49,28.2],[50,27.2],[50.36,26.7],[50.33,26.1],[50.4,25.6],[50.7,24.9],[50.7,24.75],[51.1,24.6],[51.4,24.6],[51.4,24.4],
+    [51.59,24.1],[52,23],[55,22.5],[55.67,22],[55,20],[52,19],[52.8,17.3],[53.1,16.6],[52.5,15.3],[49,13.7],[45,12.5],[43.5,12.5],[43.3,12.9],[42.5,14],[42.2,15.5],[41.5,16.6],[40.5,18.8],[38.8,21.3],[37,24.2],[35,27.6],[34.58,28.05],[34.65,28.5],[34.77,29],[34.87,29.34]]],
+  cells:[
+    ['arabia_flats',8,6.2,2,olaya],
+    ['arabia_najd',7.7,5.8,2,mud],
+    ['arabia_roshan',7.8,6.6,2,balad],
+    ['arabia_limestone',8,6.4,2,jurassic],
+    ['arabia_villa',7.8,6,2,compound],
+    ['arabia_ablaq',8,9,2,pale],
+    ['arabia_shops',8,4.4,1],
+    ['arabia_screed',5.6,5.6,0,dusty],
+  ],
+  old:['arabia_flats','arabia_flats','arabia_villa','arabia_flats','arabia_limestone','arabia_flats','arabia_flats','arabia_limestone'],
+  modern:['arabia_limestone','arabia_flats','arabia_limestone','arabia_flats','arabia_villa'],
+  houses:['arabia_villa','arabia_villa','arabia_flats','arabia_villa','arabia_villa'],
+  commerce:['arabia_limestone','arabia_flats','arabia_limestone'],
+  civic:['arabia_ablaq'],
+  brick:'arabia_limestone',
+  rear:'arabia_flats',
+  cores:[[24.631,46.713,1.6],[24.7337,46.5755,.6],[21.484,39.187,1],[21.4215,39.828,1.8],[24.468,39.611,1.5],[25.379,49.587,.9],[15.355,44.214,1.2],[12.779,45.037,.9],[15.927,48.627,1.1]],
+  // Mud around Masmak and in Diriyah, Shibam and Sana'a in brown towers,
+  // the teak bays of Jeddah.
+  quarters:[[24.6312,46.7133,350,['arabia_najd','arabia_najd','arabia_flats'],[5,8],undefined,earth],[24.7337,46.5755,600,['arabia_najd'],[5,9],undefined,earth],
+    [15.927,48.627,350,[['arabia_najd',brown]],[16,28],undefined,earth],[15.355,44.214,900,[['arabia_najd',brown],['arabia_najd',brown],'arabia_flats'],[12,22],undefined,earth],
+    [21.484,39.187,650,['arabia_roshan','arabia_roshan','arabia_flats','arabia_roshan','arabia_roshan'],[9,20]]],
+  // The Masjid al-Haram and the towers in front of it, the Prophet's Mosque.
+  places:[[21.42367,39.82485,335,'stone'],[21.4183,39.8258,175,'brick'],[24.46865,39.61118,60,'stone']],
+  age:.2,
+  noHalls:true,
+  // No shops in the mud quarters: around Masmak, in Diriyah and Shibam.
+  // The souqs of Sana'a keep theirs.
+  quiet:[[24.6312,46.7133,200,true],[24.7337,46.5755,600,true],[15.927,48.627,350,true]],
+  tiled:[.97,.93,.96],
+  deck:'roof_membrane',
+  pitched:[1,1],
+  towers:{office:['glass_blue','arabia_limestone','glass_dark','arabia_limestone','ribbon_light','glass_sky','arabia_limestone','office_stone'],
+    flats:['arabia_limestone','arabia_flats','arabia_limestone'],
+    tints:[[250,250,250],[240,232,218],[226,230,232],[246,234,210],[216,212,204],[236,222,198],[226,216,200]]},
+},{
   id:'italy',
   lands:[
     [[7.53,43.78],[7.7,44.12],[7.0,44.25],[6.62,45.08],[6.9,45.17],[6.8,45.85],[7.9,45.98],[8.4,46.45],[8.6,46.12],[8.75,46.08],[8.8,46],[8.87,45.96],[8.93,45.875],[8.92,45.845],[9,45.825],[9.05,45.825],[9.045,45.93],[9,45.96],[9.03,46],[9.07,46.05],[9.25,46.2],[9.3,46.45],[9.7,46.33],[10.1,46.25],[10.08,46.6],
@@ -925,11 +1026,11 @@ for(const r of regions) {
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name),slim:!!r.slim?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
-  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles]);
+  [r.ground,r.roof]=r.cells.slice(6);
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles,roofs&&{...r.roof,tints:roofs}]);
   if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
-  [r.ground,r.roof]=r.cells.slice(6);
   r.boxes=r.lands.map(ring=>[0,1].map(i=>ring.map(p=>p[i])).map(a=>[Math.min(...a),Math.max(...a)]));
 }
 
@@ -993,6 +1094,8 @@ function around(list,lat,lon,{cx=0,cz=0},fits,field=3) {
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
 // Inside an old town, and not only on its outskirts.
 const core=r=>r&&share>.35;
+// Where a wide low block is no factory: in an old town, or in the whole set.
+const noHall=r=>core(r)||r?.noHalls;
 
 // The far layer stores the top 8 bits of a building's key. Near and far
 // draw every choice from these alone, so that a block keeps its colours
@@ -1034,7 +1137,7 @@ export const wholePalace=(plan,lat,lon)=>{
   const r=regionAt(lat,lon);
   return r&&around(r.palaces,lat,lon,plan);
 };
-export const noFactory=core;
+export const noFactory=noHall;
 
 /** Wall, street floor and roof of an ordinary building in region r, which
  * regionAt() has just found for this place. roof undefined: a flat deck. */
@@ -1050,7 +1153,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:old?0:1];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
-    roof:draw(seed,6)/256<tiled?r.roof:undefined};
+    roof:draw(seed,6)/256<tiled?around(r.quarters,lastLat,lastLon,{cx,cz},undefined,6)||r.roof:undefined};
 }
 
 const homes=/^(highrise_res|glass_res|modern_midrise|apartment_)/;
@@ -1089,7 +1192,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
   // The archive took a wide low block for a factory. A higher one is a
   // station or a works by its land use, near and far.
-  const hall=core(r)&&area>1700&&height<=12&&factory.test(style.wall.name);
+  const hall=noHall(r)&&area>1700&&height<=12&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {
     const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24,cx,cz},{civic,commercial});
     style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
@@ -1098,6 +1201,6 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
   if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
-  if(style.roof===r.roof)style.roofTint=regionalTint(r.roof,seed);
+  if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
   return style;
 }

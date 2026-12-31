@@ -34,6 +34,12 @@ import { atomium, brusselsTownHall, cinquantenaire, justicePalace, koekelberg } 
 import { charlesBridge, oldTownHall, stVitus, tynChurch, zizkovTower } from './landmark-prague.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
+import { makkahClock } from './landmark-makkah-clock.js';
+import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
+import { sheikhZayed } from './landmark-sheikh-zayed.js';
+import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
+import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
+import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
 import { tokyoSkytree } from './landmark-tokyo-skytree.js';
@@ -802,6 +808,9 @@ const build = {
   'st-vitus': stVitus, 'charles-bridge': charlesBridge, 'tyn-church': tynChurch, 'prague-town-hall': oldTownHall, 'zizkov-tower': zizkovTower,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
+  'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,
+  'kingdom-centre': kingdomCentre, 'al-faisaliah': alFaisaliah,
+  'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,

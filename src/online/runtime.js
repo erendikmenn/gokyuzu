@@ -19,6 +19,7 @@ import { el } from '../ui/util.js';
 import { createCrafts } from './crafts.js';
 import { createSendClock, createTrack } from './track.js';
 import { inviteUrl, reachable } from './where.js';
+import { sharedLoad } from '../weapons/carry.js';
 import { FLAG, MAX_PLAYERS, SEND_HZ, isTarget } from './protocol.js';
 import { MODE_TEXT, copyText, homeOnly, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
 
@@ -112,6 +113,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         crafts.want(p.aircraft);
       }
       o.player = p; o.tag.dataset.mode = p.mode;
+      if (o.told !== p.stores) { o.told = p.stores; o.stores = sharedLoad(p.aircraft, p.stores); }
       o.who.textContent = `${p.name} · ${shortName(p.aircraft)}`;
     }
     for (const slot of [...others.keys()]) if (!here.has(slot)) drop(slot);
@@ -195,6 +197,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   document.addEventListener('visibilitychange', onHide);
   const onLeave = () => client.leave();
   beforeGoing.add(onLeave);
+  client.setStores(state.stores?.text || '');
   people_();
 
   function panelNow() {
@@ -226,7 +229,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     if (inside) {
       const at = box.getBoundingClientRect(), top0 = hud.element.getBoundingClientRect().top;
       let low = at.top;
-      for (const e of hud.element.querySelectorAll('.gkt-card, .gkt-kc, .gkt-hint')) { const r = e.getBoundingClientRect(); if (r.height && r.left < at.right && r.right > at.left && r.top < low + at.height && r.bottom > low && getComputedStyle(e).visibility !== 'hidden') low = r.bottom + 8; }
+      const cards = [...hud.element.querySelectorAll('.gkt-card, .gkt-kc, .gkt-hint')].map((e) => [e, e.getBoundingClientRect()]).sort((a, b) => a[1].top - b[1].top);   // (from the top down: clear of the lesson card it may lie on the hint below)
+      for (const [e, r] of cards) if (r.height && r.left < at.right && r.right > at.left && r.top < low + at.height && r.bottom > low && getComputedStyle(e).visibility !== 'hidden') low = r.bottom + 8;
       if (low > at.top) box.style.top = `${Math.round(low - top0)}px`;
     }
     const strip = inside && hud.element.querySelector('.gkh-strip'), s = strip && strip.getBoundingClientRect();
@@ -281,7 +285,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       for (const [slot, o] of others) {
         const s = o.track.newest;
         o.seen = !!s && o.track.sample(at, o.pose) && o.track.link !== 'lost' && o.player.here;
-        if (o.seen) { o.d = o.pose.pos.distanceTo(own); online.moving ||= o.d < WATCHED && !(s.flags & (FLAG.away | FLAG.crashed)) && (o.pose.vel.lengthSq() > 0.25 || s.rotor > 0.05); list.push({ aircraft: o.player.aircraft, slot, pos: o.pose.pos, quat: o.pose.quat, armed: o.player.mode === 'armed', flags: s.flags, gear: s.gear, burner: s.burner, throttle: s.throttle, rotor: s.rotor }); }
+        if (o.seen) { o.d = o.pose.pos.distanceTo(own); online.moving ||= o.d < WATCHED && !(s.flags & (FLAG.away | FLAG.crashed)) && (o.pose.vel.lengthSq() > 0.25 || s.rotor > 0.05); list.push({ aircraft: o.player.aircraft, slot, pos: o.pose.pos, quat: o.pose.quat, armed: o.player.mode === 'armed', stores: o.stores, flags: s.flags, gear: s.gear, burner: s.burner, throttle: s.throttle, rotor: s.rotor }); }
         let up = false;
         if (o.seen && o.d < (isTarget(o.player) ? LABEL_FAR : GHOST_NEAR)) {
           const kit = crafts.kits.get(o.player.aircraft);

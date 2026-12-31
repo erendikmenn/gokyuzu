@@ -10,9 +10,24 @@ node tools/serve.mjs 5173 --assets-from --online
 
 Open `http://<this computer's address in the home network>:5173`, pick an aircraft and a start, press **Online**, open the room and send the invite link from the panel at the top left. The published site has no rooms, so the button does not show there.
 
+Or with one command, from any branch: the version on GitHub's `main` in a folder of its own, which prints the address to open and is gone again with Enter, Ctrl+C or the window, or after half an hour without anybody and four hours in any case (`tools/online/home.mjs`):
+
+```
+d=$(mktemp -d); git fetch origin main && git show origin/main:tools/online/home.mjs > "$d/home.mjs" && node "$d/home.mjs"; rm -rf "$d"
+```
+
+A page opened through a private network that runs over the internet (Tailscale, a VPN) loads, but gets no rooms: see "Limits".
+
+### When the link does not open
+
+- Both devices have to be in the same home network. A guest Wi-Fi is another network, and so is mobile data.
+- Turn off a VPN on either device.
+- The first time, the computer with the server asks whether Node may accept connections. Say yes, or allow it in the firewall's settings.
+- Send the link from the panel, not the address bar's `localhost`: that one means the device it is opened on.
+
 ## What it does and does not do
 
-- **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load, so far on the F-16 alone (its missiles; the other small models have none): **nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
+- **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load: the stores chosen in the menu (`docs/flight/weapons.md`; F-16, F-4, KAAN), or the F-16's own wingtip missiles where none were chosen. Unarmed and ghost aircraft start without them. Put away in flight, a load is no longer seen but its weight stays until the next flight. **Nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
 - **No chat.** Names go through the leaderboard's filter (`src/net/names.js`), on both sides.
 - **Not yet:** the World map (its grid is laid out per flight, so two players' coordinates cannot be compared), collisions between players, the others' engine sound and paint, smoke, flares and the tanker. A pause shows as "paused" to the others; that has to change with combat.
 
@@ -34,6 +49,8 @@ Open `http://<this computer's address in the home network>:5173`, pick an aircra
 **The others are drawn a little in the past.** Records are stamped with the flight's own clock, and start anew where a slow frame or a hidden page made the flight fall behind the time. The server passes records on 60 times a second. Each page shows a player one record interval plus the line's own unevenness behind the newest record, 60 to 300 ms, and moves between records on a cubic through both places and speeds. Past the newest record the aircraft goes on turning for a second, flies straight for two more, then is hidden until something comes.
 
 **Drawing.** Everybody who flies the same type shares its small model (0.2 to 1.5 MB): one instanced draw per material, however many they are, and none for a type that is a speck. Somebody moving within 3 km keeps the picture at its full rate and the shadows going while the own aircraft stands. No light is added to the scene. Other players never ask for a piece of the map; the world streams around the own aircraft only, also after "Fly there".
+
+**What they carry.** The load travels as text (`src/weapons/carry.js`, at most 200 characters), once after the flight is made and again with every entry, never with the places. The server and every page that draws it keep it only where it fits that aircraft's stations (`sharedLoad`); anything else is nothing. One more instanced draw for each different load, and its file (2.4 MB) when the first player with one is in the room; a phone draws the copies for afar.
 
 **Coming back.** A lost line is opened again behind the flight, from 0.3 s to every 5 s, 64 times: five minutes where each try fails at once, up to a quarter of an hour where nobody answers. The place in the room is kept for 30 s. A page loaded again gets its place back with a token kept in that tab. Rooms live in the server's memory; when it is started again, the players still flying bring their room back under its old link. A room nobody was in is gone then.
 
