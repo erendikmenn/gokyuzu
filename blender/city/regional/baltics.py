@@ -36,7 +36,7 @@ def nouveau():
             for f in range(2):
                 box(ox + x - 0.2, ox + x + 0.2, -0.12, 0.0, oz + f * fh + 2.5, oz + f * fh + 2.86, trim)
     front(161, wall, trim, frame, [(0.75, 1.1), (2.55, 1.1), (4.95, 1.1), (6.75, 1.1)], 0.9, 2.9, depth=0.18, lights=(3, 1), w=0.1, out=0.06,
-          strings=((-0.12, 0.12, 0.2), (0.02, 0.08, 0.1)), extra=more)
+          strings=((-0.12, 0.12, 0.2), (0.02, 0.08, 0.1)), extra=more, arched=(4, 5, 6, 7))
 
 
 def lime():

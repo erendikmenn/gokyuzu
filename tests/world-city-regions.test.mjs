@@ -109,7 +109,7 @@ const middleOf=(lat,lon)=>{
   return [Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/n)))*180/Math.PI,(x+.5)/n*360-180];
 };
 for(const [id,towns] of Object.entries({
-  germany:`Aachen 50.776,6.084; Kehl 48.573,7.81; Breisach 48.029,7.58; Neuenburg 47.815,7.565; Weil 47.594,7.62; Rheinfelden 47.561,7.792; Waldshut 47.623,8.215; Konstanz 47.6603,9.1755;
+  germany:`Kiefersfelden 47.613,12.19; Glücksburg 54.834,9.55; Aachen 50.776,6.084; Kehl 48.573,7.81; Breisach 48.029,7.58; Neuenburg 47.815,7.565; Weil 47.594,7.62; Rheinfelden 47.561,7.792; Waldshut 47.623,8.215; Konstanz 47.6603,9.1755;
     Meersburg 47.694,9.271; Lindau 47.546,9.684; Freilassing 47.837,12.98; Laufen 47.94,12.93; Burghausen 48.16,12.83; Passau 48.574,13.465; Simbach 48.266,13.023;
     Görlitz 51.156,14.988; BadMuskau 51.545,14.72; Guben 51.95,14.715; Frankfurt/O 52.343,14.552; Forst 51.735,14.64; Schwedt 53.06,14.283; Flensburg 54.785,9.435; List 55.018,8.43;
     Trier 49.756,6.641; Perl 49.473,6.387; Saarbrücken 49.234,6.996; Kleinblittersdorf 49.158,7.037; Bitburg 49.97,6.525; Wörth 49.05,8.27; BadBergzabern 49.103,7.999;
@@ -151,9 +151,9 @@ for(const [id,towns] of Object.entries({
     Paczków 50.464,17.007; Zakopane 49.299,19.95; KrynicaZdrój 49.422,20.959; Przemyśl 49.784,22.767; Hrubieszów 50.805,23.892; Terespol 52.075,23.615;
     Białowieża 52.7,23.868; Sejny 54.108,23.347; Suwałki 54.1,22.93; Gołdap 54.306,22.304; Braniewo 54.38,19.82; Krynicamorska 54.38,19.444; Bartoszyce 54.253,20.808;
     Hel 54.608,18.801; Łęknica 51.54,14.74; Kłodzko 50.435,16.654; Jastrzębie 49.95,18.6; Chełmek 50.1,19.25; Władysławowo 54.79,18.41; Kuźnica 53.51,23.65`,
-  denmark:`Padborg 54.82,9.36; Tønder 54.933,8.867; Kruså 54.85,9.4; Sønderborg 54.91,9.79; Helsingør 56.036,12.6135; København 55.68,12.57; Dragør 55.593,12.674;
+  denmark:`Padborg 54.82,9.36; Tønder 54.933,8.867; Broager 54.89,9.67; Kruså 54.85,9.4; Sønderborg 54.91,9.79; Helsingør 56.036,12.6135; København 55.68,12.57; Dragør 55.593,12.674;
     Skagen 57.725,10.585; Gedser 54.575,11.927; Rønne 55.1,14.7; Nexø 55.06,15.13; Rømø 55.13,8.54; Thisted 56.955,8.694; Læsø 57.27,11.0; Anholt 56.71,11.52`,
-  scandinavia:`Helsingborg 56.0465,12.6955; Landskrona 55.87,12.83; Malmö 55.605,13.0; Trelleborg 55.375,13.157; Falsterbo 55.4,12.83; Ystad 55.43,13.82; Strömstad 58.936,11.17;
+  scandinavia:`Helsingborg 56.0465,12.6955; Landskrona 55.87,12.83; Ven 55.906,12.69; Malmö 55.605,13.0; Trelleborg 55.375,13.157; Falsterbo 55.4,12.83; Ystad 55.43,13.82; Strömstad 58.936,11.17;
     Haparanda 65.835,24.137; Tornio 65.848,24.147; Kirkenes 69.727,30.045; Lappeenranta 61.058,28.189; Imatra 61.193,28.77; Hamina 60.57,27.198; Vaalimaa 60.602,27.87;
     Joensuu 62.601,29.763; Ivalo 68.658,27.54; Vardø 70.37,31.11; Hammerfest 70.663,23.682; Bodø 67.283,14.405; Svolvær 68.234,14.568; Bergen 60.393,5.324;
     Kristiansund 63.11,7.728; Hanko 59.823,22.97; Mariehamn 60.1,19.94; Visby 57.64,18.294; Kuusamo 65.965,29.188; Halden 59.133,11.388; Grebbestad 58.69,11.26`,
@@ -161,7 +161,7 @@ for(const [id,towns] of Object.entries({
     Rēzekne 56.51,27.34; Daugavpils 55.871,26.515; Kapčiamiestis 54.0,23.65; Druskininkai 54.02,23.975; Marijampolė 54.56,23.35; Kybartai 54.64,22.76;
     Jurbarkas 55.077,22.77; Šilutė 55.35,21.48; Nida 55.303,21.0; Pagėgiai 55.135,21.91; Panemunė 55.09,21.9; Vilnius 54.682,25.282; Visaginas 55.6,26.43;
     Šalčininkai 54.31,25.387; Ventspils 57.39,21.56; Tallinn 59.437,24.745`,
-  russia:`Ivangorod 59.373,28.22; Pskov 57.817,28.334; Pechory 57.815,27.61; Sovetsk 55.078,21.888; Kaliningrad 54.71,20.51; Zelenogradsk 54.96,20.48; Baltiysk 54.65,19.89;
+  russia:`Ivangorod 59.373,28.22; Pskov 57.817,28.334; Pechory 57.815,27.61; Sovetsk 55.078,21.888; Kaliningrad 54.71,20.51; Bagrationovsk 54.387,20.64; Zelenogradsk 54.96,20.48; Baltiysk 54.65,19.89;
     Chernyakhovsk 54.63,21.82; Vyborg 60.714,28.734; Svetogorsk 61.108,28.86; Nikel 69.413,30.23; Murmansk 68.97,33.075; SaintPetersburg 59.934,30.325;
     Smolensk 54.78,32.045; Bryansk 53.24,34.37; Belgorod 50.6,36.58; Kursk 51.73,36.19; Taganrog 47.21,38.93; Rostov 47.222,39.718; Sochi 43.585,39.72; Adler 43.43,39.92;
     Vladikavkaz 43.025,44.68; Derbent 42.06,48.29; Astrakhan 46.35,48.04; Orenburg 51.77,55.1; Orsk 51.23,58.47; Omsk 54.985,73.37; Kyakhta 50.355,106.45;
@@ -169,7 +169,7 @@ for(const [id,towns] of Object.entries({
     Magadan 59.56,150.8; Anadyr 64.735,177.51; Provideniya 64.42,-173.23; Norilsk 69.35,88.2`,
   none:`Kreuzlingen 47.65,9.175; Basel 47.557,7.59; Schaffhausen 47.696,8.635; Stein 47.66,8.86; Skalica 48.845,17.226; Bratislava 48.145,17.11; Petržalka 48.12,17.11;
     Vaduz 47.141,9.521; StMargrethen 47.452,9.638; Maribor 46.558,15.646; Šentilj 46.681,15.655; Dravograd 46.588,15.02; KranjskaGora 46.485,13.785; Komárno 47.763,18.128;
-    Štúrovo 47.799,18.718; Šahy 48.073,18.95; Oradea 47.05,21.93; Arad 46.18,21.32; Subotica 46.1,19.665; Čakovec 46.384,16.434; Lendava 46.563,16.451; Brest 52.095,23.7;
+    Štúrovo 47.799,18.718; Suifenhe 44.4,131.15; Manzhouli 49.6,117.44; Diepoldsau 47.386,9.656; Šahy 48.073,18.95; Oradea 47.05,21.93; Arad 46.18,21.32; Subotica 46.1,19.665; Čakovec 46.384,16.434; Lendava 46.563,16.451; Brest 52.095,23.7;
     Grodno 53.68,23.83; Lviv 49.84,24.03; Chop 48.43,22.2; Kharkiv 49.99,36.23; Minsk 53.9,27.56; Orsha 54.51,30.42; Vitebsk 55.19,30.2; Mariupol 47.1,37.55;
     Sukhumi 43.0,41.02; Heihe 50.245,127.49; Hunchun 42.86,130.36; Uralsk 51.23,51.37; Petropavl 54.87,69.15; Poprad 49.056,20.298; Ruzomberok 49.08,19.3;
     Uzhhorod 48.62,22.29; Osijek 45.555,18.695; Gagra 43.28,40.27`,
@@ -607,6 +607,21 @@ try {
   const plan={area:300,height:16,key:7<<24,cx:0,cz:0},plain={civic:false,commercial:false};
   const ground=(...at)=>regionalStyle(regionAt(...at),plan,plain).ground;
   assert.ok(ground(51.5154,-.1415)&&!ground(51.4992,-.1535));
+  // The towers beside a listed church, the wall of the Kremlin at any height,
+  // and brick monuments with windows.
+  for(const [lat,lon,height,wall] of [[54.3499,18.6524,78,'poland_brick'],[56.9475,24.1088,90,'apartment_brick'],[47.7979,13.046,69,'austria_ring'],[60.4524,22.2778,85,'scandinavia_brick'],
+    [55.75042,37.62273,8,'blank_brick'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.7735,37.6563,20,'apartment_brick'],[47.4866,19.0589,20,'apartment_brick']]) {
+    const w=regionalPlace(regionAt(lat,lon),{height,cx:0,cz:0},lat,lon)?.wall;
+    assert.equal(w?.name||w,wall,lat+','+lon);
+  }
+  // Wooden houses have one to three storeys, whatever the map says, and a
+  // small town does not grow like a capital.
+  for(const [lat,lon,wood] of [[52.279,104.297,'russia_logs'],[60.397,5.3235,'scandinavia_boards'],[55.3285,8.763,'denmark_timber'],[59.4445,24.7345,'baltics_wood'],[47.17,11.87,'austria_alpine']]) {
+    const r=regionAt(lat,lon),walls=height=>new Set(Array.from({length:256},(_,k)=>regionalStyle(r,{area:200,height,key:k<<24,cx:0,cz:0},{}).wall.name));
+    assert.ok(walls(8).has(wood),wood);assert.ok(!walls(14).has(wood),wood+' at 14 m');
+  }
+  for(const at of [[52.279,104.297],[56.4195,40.449],[47.6675,19.0765]])
+    for(let seed=0;seed<256;seed++)assert.ok(regionalHeight({area:300,height:5,base:0,seed,cx:0,cz:0},...at)<10,'low town '+at);
   assert.equal(regionalPlace(regionAt(48.86604,2.31497),{height:13,cx:0,cz:0},48.86604,2.31497)?.wall.name,'france_civic');
   const low=(...at)=>regionalHeight({area:820,perimeter:120,height:5,base:0,seed:7,zone:'',cx:0,cz:0},...at);
   assert.equal(low(51.5046,-.16955),5);assert.ok(low(51.5046,-.1665)>5);

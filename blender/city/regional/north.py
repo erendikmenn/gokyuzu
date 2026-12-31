@@ -39,9 +39,9 @@ def balcony(x0, x1, z, iron, slab, out=0.85, h=1.0, step=0.12, brackets=True):
 
 
 def front(seed, wall, trim, frame, bays, sill, head, *, depth=0.18, lights=(2, 1), transom=0.7, fw=0.06, w=0.16, out=0.08,
-          hoods=('none',), aprons=(), doors=(), strings=((-0.12, 0.12, 0.17), (0.02, 0.1, 0.09)), extra=None):
+          hoods=('none',), aprons=(), doors=(), arched=(), strings=((-0.12, 0.12, 0.17), (0.02, 0.1, 0.09)), extra=None):
     """Two storeys of windows. Per window, the lower storey first: `hoods` (repeated), `aprons` and `doors` (those
-    which reach the floor); lights: panes across and up, or a list with one entry per bay. strings: (height above the floor, thickness, projection)."""
+    which reach the floor), `arched` (those with a round head, which the set draws itself); lights: panes across and up, or a list with one entry per bay. strings: (height above the floor, thickness, projection)."""
     fh = Cell.H / 2
     panes = glass(seed)
 
@@ -55,7 +55,12 @@ def front(seed, wall, trim, frame, bays, sill, head, *, depth=0.18, lights=(2, 1
             x0, x1, z0, z1 = h
             reveal(*h, depth, trim)
             window(*h, pick(panes, rnd), frame, depth=depth, mullions=lights[i % len(bays)] if isinstance(lights, list) else lights, transom=transom, fw=fw)
-            surround(x0, x1, z0, z1, trim, w=w, out=out, sill=i not in doors)
+            if i in arched:                       # the frame stops where the arch springs
+                for q in (x0 - w, x1):
+                    box(q, q + w, -out, 0.0, z0, z1 - (x1 - x0) / 2, trim)
+                box(x0 - w - 0.05, x1 + w + 0.05, -0.17, 0.0, z0 - 0.13, z0, trim)
+            else:
+                surround(x0, x1, z0, z1, trim, w=w, out=out, sill=i not in doors)
             hood(hoods[i % len(hoods)], x0, x1, z1 + w, trim)
             if i in aprons and i not in doors:
                 box(x0 - 0.06, x1 + 0.06, 0.02 - out, 0.0, z0 - 0.62, z0 - 0.2, trim)
@@ -169,7 +174,7 @@ def seams(name, bay=0.62, colour=(204, 204, 202), seed=71):
     little differently. Neutral: green, oxide red, grey and black come from the tint."""
     m = Mat(name, tint=1.0, rough=0.55)
     nt = m.nt
-    n = max(1, round(Cell.W / bay))
+    n = 2 * max(1, round(Cell.W / bay / 2))       # even: every other sheet is shifted
     u = stripes(nt, Cell.W / n, 'u')
     odd = band(nt, stripes(nt, 2 * Cell.W / n, 'u'), 0.5, 1.0)
     seam = _math(nt, 'SUBTRACT', 1.0, band(nt, u, 0.05, 0.95))

@@ -24,7 +24,7 @@ sürdürür. On dört set vardır:
   binası, sokak katı, düz kiremit.
 - **Polonya**: eklektik apartman, boyalı meydan evi, düz sıvalı ev, yalıtılıp boyanmış panel blok, tuğla fabrika ve
   işçi evi, 1950'lerin kireçtaşı, sokak katı, oluklu kiremit.
-- **Danimarka**: tuğla konut bloğu, boyalı liman evi, sarı ve kırmızı tuğla villa, balkonlu blok, ahşap karkas,
+- **Danimarka**: tuğla konut bloğu, boyalı liman evi, sarı tuğla villa, balkonlu blok, ahşap karkas,
   kumtaşı kamu binası, dükkân katı, oluklu kiremit.
 - **İskandinavya** (İsveç, Norveç, Finlandiya): aşı boyalı sıva, ağır 1900 apartmanı, ahşap kaplama, düz sıvalı blok,
   tuğla, granit, sokak katı, kenetli sac çatı.
@@ -35,8 +35,10 @@ sürdürür. On dört set vardır:
 Almanya ve ondan sonraki setlerin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
 karesinin ortasına bakar, bu yüzden çizgi 400'den çok sınır kasabasında kare ortasına göre ayarlandı
-(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin ve České Velenice
+(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf ve České Velenice
 komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
+
+İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer.
 
 ## Nasıl çalışır
 
@@ -60,8 +62,11 @@ komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın hen
 - Dükkân katı 26 m içindeki ana yola bakar (`city-zones.js`, `road`). Araya giren kaldırım çizgisi yolu gizlemez.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
-- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
+- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `rampart` her yükseklikte penceresiz kırmızı tuğladır (Kremlin surları). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un ve Amsterdam'daki A'DAM kulesinin parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
+- 38 m ve üstü ofis kulesi sayılır. Kilisenin kulesi `places` dairesinin dışında kalıyorsa ayrı bir kayıt ister.
+- `cores` kaydının dördüncü sayısı küçük kasabayı işaretler: ölçülmemiş ev orada 5–9 m olur. `low` ahşap cepheleri
+  listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–9 m kalır.
 - Suyun üstündeki iskele ve tekneler yükselmez.
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
   ile yaklaşınca yerine gelen bina bu yüzden aynı renktedir. WebGPU denemesinde set yüklenmez, benzer dokular kalır.

@@ -18,7 +18,7 @@ def ochre():
     iron, pipe = m_plain('iron', (50, 48, 46), rough=0.6, noise=0.0), m_plain('pipe', (110, 118, 112), rough=0.5, metal=0.3, noise=0.05)
 
     def more(ox, oz, fh, holes):
-        for k in range(4):                        # wall ties shaped like an X or a bar
+        for k in range(4):                        # iron wall ties
             x, z = ox + (2.16, 6.36)[k % 2], oz + fh * (k // 2) + fh - 0.42
             box(x - 0.03, x + 0.03, -0.04, 0.0, z - 0.26, z + 0.26, iron)
         box(ox + 4.02, ox + 4.12, -0.15, -0.05, oz, oz + Cell.H, pipe)
@@ -42,14 +42,14 @@ def heavy():
                 box(x0 - 0.16, x1 + 0.16, -0.09, 0.0, z1 + 0.08, z1 + 0.24, stone)
             for k in range(1, 3):                 # glazing bars of the upper light only
                 x = x0 + k * (x1 - x0) / 3
-                box(x - 0.018, x + 0.018, 0.15, 0.19, z0 + 0.7 * (z1 - z0), z1, frame)
+                box(x - 0.018, x + 0.018, 0.152, 0.19, z0 + 0.7 * (z1 - z0), z1 - 0.06, frame)
         for x in (ox, ox + Cell.W / 2):
             for k in range(5):
                 w = 0.36 if k % 2 else 0.26
                 box(x - w, x + w, -0.07 - 0.01 * (k % 2), 0.0, oz + 0.12 + k * 0.62, oz + 0.7 + k * 0.62, granite)
         course(ox, oz + fh - 0.42, 0.24, 0.1, granite)
     front(152, wall, stone, frame, [(0.8, 1.15), (2.5, 1.15), (5.0, 1.15), (6.7, 1.15)], 0.85, 2.86, depth=0.2, transom=0.7, w=0.07, out=0.04,
-          strings=((-0.12, 0.12, 0.17),), extra=more)
+          strings=((-0.12, 0.12, 0.17),), extra=more, arched=(0, 1, 2, 3))
 
 
 def boards():

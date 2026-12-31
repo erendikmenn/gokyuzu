@@ -64,7 +64,7 @@ def secession():
         for x in (ox, ox + Cell.W / 2):
             box(x - 0.16, x + 0.16, -0.12, 0.0, oz + 0.1, oz + fh - 0.36, trim)
     front(122, wall, trim, frame, [(0.75, 1.1), (2.5, 1.1), (4.95, 1.1), (6.7, 1.1)], 0.9, 2.8, depth=0.17, lights=(3, 1), w=0.08, out=0.035,
-          strings=((-0.1, 0.12, 0.16),), extra=more)
+          strings=((-0.1, 0.12, 0.16),), extra=more, arched=(4, 5, 6, 7))
 
 
 def plain():

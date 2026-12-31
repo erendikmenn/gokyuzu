@@ -108,7 +108,7 @@ def alpine():
 
     def b(ox, oz):
         rnd = random.Random(115)
-        low = [(ox + x, ox + x + 0.95, oz + 0.92, oz + 2.12) for x in (0.95, 2.6, 5.0, 6.55)]
+        low = [(ox + x, ox + x + 0.95, oz + 0.92, oz + 2.12) for x in (0.95, 2.6, 5.0, 6.45)]
         up = [(ox + x, ox + x + w, oz + fh + s, oz + fh + 2.15) for x, w, s in ((0.7, 0.85, 0.9), (2.35, 0.9, 0.1), (4.85, 0.9, 0.1), (6.6, 0.85, 0.9))]
         wall_with_holes(ox, ox + W, oz, oz + fh, low, wall)
         wall_with_holes(ox, ox + W, oz + fh, oz + H, up, logs)

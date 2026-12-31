@@ -61,7 +61,7 @@ def stalin():
             for r, o in ((0.17, 0.05), (0.09, 0.09)):
                 box(x - r, x + r, -o, 0.0, oz + Cell.H - 0.34 - r, oz + Cell.H - 0.34 + r, trim)
     front(172, wall, trim, frame, [(0.6, 1.25), (2.5, 1.1), (4.75, 1.25), (6.6, 1.25)], 0.84, 2.76, depth=0.2, lights=(2, 1), transom=0.68, w=0.16, out=0.09,
-          hoods=('none', 'flat', 'flat', 'none', 'none', 'none', 'none', 'none'), doors=(1, 5), strings=((-0.12, 0.14, 0.26), (0.03, 0.1, 0.13)), extra=more)
+          hoods=('none', 'none', 'flat', 'none', 'none', 'none', 'none', 'none'), doors=(1, 5), strings=((-0.12, 0.14, 0.26), (0.03, 0.1, 0.13)), extra=more)
 
 
 def khrushchev():
@@ -139,5 +139,5 @@ CELLS = [
     ('russia_logs', logs, 'facade', 8.0, 5.5, 2),
     ('russia_stone', stone, 'facade', 8.0, 9.0, 2),
     ('russia_shops', shops, 'ground', 8.0, 4.4, 1),
-    ('russia_sheet', lambda: sheet(seams('sheet', bay=0.7, seed=178)), 'roof', 5.0, 5.0, 0),
+    ('russia_sheet', lambda: sheet(seams('sheet', bay=0.83, seed=178)), 'roof', 5.0, 5.0, 0),
 ]

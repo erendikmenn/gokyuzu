@@ -41,7 +41,7 @@ def harbour():
 
     def more(ox, oz, fh, holes):
         for i, (x0, x1, z0, z1) in enumerate(holes):
-            z = z0 + (z1 - z0) * 0.62                # the heavy cross bar of the Danish window
+            z = z0 + (z1 - z0) * 2 / 3                # the heavy cross bar of the Danish window
             box(x0, x1, 0.0, 0.05, z - 0.05, z + 0.05, frame)
             if i > 3:
                 box(x0 - 0.04, x1 + 0.04, -0.03, 0.0, z0 - 0.5, z0 - 0.18, white)
@@ -49,7 +49,7 @@ def harbour():
             x = ox + (k + 0.5) * Cell.W / 24
             box(x - 0.06, x + 0.06, -0.12, 0.0, oz + fh - 0.23, oz + fh - 0.12, white)
         box(ox + 4.05, ox + 4.13, -0.15, -0.05, oz, oz + Cell.H, pipe)
-    front(142, wall, white, frame, [(0.6, 1.0), (2.45, 1.0), (4.7, 1.0), (6.5, 1.0)], 0.84, 2.42, depth=0.06, lights=(2, 4), transom=None, fw=0.055, w=0.1, out=0.035,
+    front(142, wall, white, frame, [(0.6, 1.0), (2.45, 1.0), (4.7, 1.0), (6.5, 1.0)], 0.84, 2.42, depth=0.06, lights=(2, 3), transom=None, fw=0.055, w=0.1, out=0.035,
           strings=((-0.12, 0.12, 0.17),), extra=more)
 
 
