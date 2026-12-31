@@ -1401,6 +1401,8 @@ export const texts = {
   '· Eşikten': '· From the threshold',
   '· Zıplama': '· Bounces',
   'halka': 'ring',
+  '$0 halka': 'Rings: $0',
+  '$0 kapı': 'Gates: $0',
   'ortalama isabet %$0': 'average accuracy $0%',
   'ortalama sapma $0 kt': 'average deviation $0 kt',
   'ortalama $0 ft sapma': 'average deviation $0 ft',

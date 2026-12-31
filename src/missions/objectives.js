@@ -191,7 +191,7 @@ class Gates extends Objective {
       const n = this.gates.length;
       for (const x of this.gates) pts += (sc.gate ?? 200) + (sc.gateAcc ?? 100) * x.acc;
       const avg = this.gates.reduce((a, x) => a + x.acc, 0) / n;
-      this.parts = [[`${n} ${this.def.shape === 'ring' ? $t('halka') : $t('kapı')}`, $t`ortalama isabet %${Math.round(avg * 100)}`, Math.round(pts)]];
+      this.parts = [[this.def.shape === 'ring' ? $t`${n} halka` : $t`${n} kapı`, $t`ortalama isabet %${Math.round(avg * 100)}`, Math.round(pts)]];
       if (this.spd) {
         let sp = 0, dev = 0, m = 0;
         for (const x of this.gates) {
