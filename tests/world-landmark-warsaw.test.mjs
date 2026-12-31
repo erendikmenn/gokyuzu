@@ -1,9 +1,9 @@
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 
 checkLandmarks({
-  'palace-of-culture':[237,.1],
+  'palace-of-culture':[237,.1,8,9],
   'warsaw-royal-castle':[60,.1],
-  'national-stadium-warsaw':[100,.1],
+  'national-stadium-warsaw':[100,.1,0,12],
 });
 
 // Main roofs, the same in both levels of detail.

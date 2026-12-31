@@ -418,11 +418,12 @@ ve süslemeler görsel yaklaşımdır.
 Yöntem yukarıdakiyle aynıdır: eksen ve planlar OpenFreeMap 20261227 paketindeki OSM duvarlarından ölçüldü, konum ve
 maske değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{vienna,budapest,warsaw,copenhagen,stockholm,moscow}.test.mjs`
 yirmi sekiz simgenin yüksekliğini, ana çatı kotlarını, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler.
+`tests/world-landmark-towers.test.mjs` kulelerin enlem ve boylamını OSM parçalarıyla karşılaştırır.
 Kaynağı yazılmayan ölçü OSM'den, süslemeler fotoğraf oranıdır.
 
 Oyunun yükseklik verisi büyük binaları tümsek olarak içerir, bu yüzden arazi simgenin altında düz değildir. Yirmi
 sekiz simgenin çevresindeki arazi oyunda ölçüldü. `skirtM` yazan kayıtlarda çizimin −4 m ve altındaki temelleri bu
-derinliğe iner ve yamaçta açık kalmaz. Budapeşte Parlamentosu altındaki tümsek kadar indirilir (`sinkM: 10`),
+derinliğe iner ve yamaçta açık kalmaz. Budapeşte Parlamentosu altındaki tümsek kadar indirilir (`sinkM: 10`), Varşova'daki Kültür ve Bilim Sarayı da 8 m,
 Stephansdom kapısı gömülmesin diye 4 m yükseltilir. Testler yükseklikleri binanın kendi zemininden sayar.
 
 ### Viyana
