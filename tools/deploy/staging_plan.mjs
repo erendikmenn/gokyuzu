@@ -18,7 +18,7 @@ const INPUT = /^(assets|renders)\/(.+\/)?(_[^/]*|bake|build|render|cache|raw|src
 /** Files of the repository the game or the browser loads by URL (the rest of the code is in the bundle). */
 export const siteFile = (rel) => /^(favicon[\w-]*\.(ico|svg|png)|apple-touch-icon[\w-]*\.png|manifest(\.\w+)?\.json|robots\.txt|kaynaklar\.html|sources\.html)$/.test(rel)
   || /^data\/(sf|ist|tr)\/[^/]+\.json$/.test(rel)
-  || (/^src\/.+\.(css|json|svg|png|jpe?g|webp|woff2?|ttf|otf|mp3)$/.test(rel) && !/\/tools\//.test(rel));
+  || (/^src\/.+\.(css|json|svg|png|jpe?g|webp|woff2?|ttf|otf|mp3|glb)$/.test(rel) && !/\/tools\//.test(rel));
 
 /** Named after its content: never replaced, only added. */
 export const immutable = (key) => /^js\/[^/]+\.(js|wasm)$/.test(key) || (key.startsWith(`${WORLD}map/`) && key.endsWith('.bin'));

@@ -18,6 +18,7 @@ for (const bad of [['s3', 'sync', 'a', 's3://st/', '--delete'], ['s3', 'sync', '
   ['s3api', 'list-objects-v2', '--bucket', 'st', '--bucket', 'live'], ['s3api', 'list-objects-v2', '--bucket', 'st', '--bucket=live']]) assert.throws(() => guard(bad, t), /refused/, bad.join(' '));
 for (const k of ['js/a.js.map', '.env', 'src/app/main.js', 'tools/x.json', 'assets/.x/a.png', 'assets/a.blend', 'assets/aircraft/x/ref/a.jpg', 'assets/aircraft/x/tex/a.png', 'assets/ist/_exp/a.png', 'assets/audio/candidates/a.wav']) assert.throws(() => rule(k), undefined, k);
 assert.ok(siteFile('manifest.en.json') && siteFile('src/maps/world/regions/italy/128/nrm.webp') && !siteFile('package.json') && !siteFile('src/README.md'));
+assert.ok(siteFile('src/weapons/models/stores.glb') && rule('src/weapons/models/stores.glb').type === 'model/gltf-binary', 'what the fighters carry comes along');
 assert.equal(rule('assets/ist/airports/shared/tex/a.ktx2').type, 'image/ktx2'); assert.equal(rule('assets/sf/city/o/a.bin.gz').type, 'application/octet-stream');
 assert.equal(rule('sources.html').cache, 'no-cache');
 for (const k of Object.keys(VOICES)) assert.equal(rule(`src/audio/voices/${k}.mp3`).type, 'audio/mpeg');
