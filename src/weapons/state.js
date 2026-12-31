@@ -4,14 +4,18 @@
 //   const S = createState()          S.t seconds of the fight; every time below is on this clock, so whoever hears of something
 //                                    late goes on where it is instead of from its beginning
 //   S.contacts   { id, kind: 'air' | 'ground', source: 'radar' | 'ir' | 'eye', x y z vx vy vz, seen }
-//   S.locks      { by, target, sensor: 'radar' | 'heat', phase: 'search' | 'track' (radar), 'search' | 'lock' (heat), since }
+//   S.locks      { by, target, sensor: 'radar' | 'heat', phase: 'search' | 'track' | 'guide' (radar), 'search' | 'lock' (heat),
+//                  quality 0..1, from: 'air' | 'ground', radar: which set ('apg68', …), since }
+//                what a contact's radar does to me: the lock with by: contact.id, target: me ('guide': it steers a missile)
 //   S.missiles   { id, by, target, type, guide: 'heat' | 'semi' | 'active', phase, x y z vx vy vz, since }
 //                phase 'launched' → 'guided' → 'active' (its own radar on) → 'lost' | 'hit' | 'miss'; since: of this phase
 //   S.bombs      { id, by, type, target, phase: 'falling' | 'hit', x y z vx vy vz, since }
 //   S.bursts     { by, on, since, left }                  one gun: is it firing, since when, rounds left
-//   S.warnings   { owner, kind: WARNINGS, from: 'air' | 'ground', source, bearing (deg, grid), priority, since }
+//   S.warnings   { owner, kind: WARNINGS, from: 'air' | 'ground', source, bearing (deg, grid), radar, priority, since }
+//                a missile on its way to me: 'launch' | 'missile-radar' | 'flame' (seen) | 'help' (told to a beginner)
 //   S.counters   { owner, kind: 'flare' | 'chaff', at, left }
-//   S.arms       { id, type, stores: { <weapon>: left }, selected, damage 0..1, hits, alive }      one aircraft's or target's own
+//   S.arms       { id, type, stores: { <weapon>: left }, selected, seeker: 'off' | 'search' | 'lock', quality 0..1, flares, chaff,
+//                  damage 0..1, hits, alive }             one aircraft's or target's own; seeker: of its selected heat missile
 //   S.events     what happened, for whoever shows or plays it once: S.tell(type, { … }), read with S.since(seq, fn)
 //
 // A heat seeker sends nothing out: a lock with sensor 'heat' makes no warning, and lockSeenBy() keeps it from its target.
@@ -40,13 +44,13 @@ export function createState({ fighters = 8, targets = 16, missiles = 16, bombs =
   const S = {
     t: 0,
     contacts: pool(fighters + targets, () => ({ id: '', kind: 'air', source: 'radar', ...moving(), seen: 0 })),
-    locks: pool(fighters * 2, () => ({ by: '', target: '', sensor: 'radar', phase: 'search', since: 0 })),
+    locks: pool(fighters * 2, () => ({ by: '', target: '', sensor: 'radar', phase: 'search', quality: 0, from: 'air', radar: '', since: 0 })),
     missiles: pool(missiles, () => ({ id: 0, by: '', target: '', type: '', guide: 'heat', phase: 'launched', ...moving(), since: 0 })),
     bombs: pool(bombs, () => ({ id: 0, by: '', type: '', target: '', phase: 'falling', ...moving(), since: 0 })),
     bursts: pool(fighters, () => ({ by: '', on: false, since: 0, left: 0 })),
-    warnings: pool(warnings, () => ({ owner: '', kind: 'search', from: 'air', source: '', bearing: 0, priority: 0, since: 0 })),
+    warnings: pool(warnings, () => ({ owner: '', kind: 'search', from: 'air', source: '', bearing: 0, radar: '', priority: 0, since: 0 })),
     counters: pool(counters, () => ({ owner: '', kind: 'flare', at: 0, left: 0 })),
-    arms: pool(fighters + targets, () => ({ id: '', type: '', stores: {}, selected: '', damage: 0, hits: 0, alive: true })),
+    arms: pool(fighters + targets, () => ({ id: '', type: '', stores: {}, selected: '', seeker: 'off', quality: 0, flares: 0, chaff: 0, damage: 0, hits: 0, alive: true })),
     get seq() { return seq; },
     nextId: () => ++made,
     tell(type, o) {
@@ -60,11 +64,11 @@ export function createState({ fighters = 8, targets = 16, missiles = 16, bombs =
       for (let k = Math.max(last, seq - ring.length); k < seq; k++) fn(ring[k % ring.length]);
       return seq;
     },
-    warn(owner, kind, source, from, bearing) {
+    warn(owner, kind, source, from, bearing, radar = '') {
       let w = S.warnings.find((r) => r.owner === owner && r.kind === kind && r.source === source);
       if (!w) {
         w = S.warnings.take(); if (!w) return null;
-        w.owner = owner; w.kind = kind; w.source = source; w.from = from; w.priority = WARNINGS.indexOf(kind); w.since = S.t;
+        w.owner = owner; w.kind = kind; w.source = source; w.from = from; w.radar = radar; w.priority = WARNINGS.indexOf(kind); w.since = S.t;
       }
       w.bearing = bearing;
       return w;
@@ -85,4 +89,4 @@ export function missileFor(m, id) {
     x: m.x, y: m.y, z: m.z, vx: m.vx, vy: m.vy, vz: m.vz };
 }
 /** Is this lock known to `id`? The shooter sees his own; the target hears a radar that tracks it, never a heat seeker. */
-export const lockSeenBy = (l, id) => l.by === id || (l.target === id && l.sensor === 'radar' && l.phase === 'track');
+export const lockSeenBy = (l, id) => l.by === id || (l.target === id && l.sensor === 'radar' && l.phase !== 'search');
