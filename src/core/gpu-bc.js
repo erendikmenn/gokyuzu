@@ -812,7 +812,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
   function collect(kind, { w, h, levels, count }) {
     const { parts, bytes: used } = chainLayout(w, h, levels, count), line = LINE[1];
     const [all] = bandsOf(parts, count, line, Infinity), bytes = all.rows * line * BLOCK;
-    if (all.rows > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('too many blocks for one drawing');
+    if (all.rows > renderer.capabilities.maxTextureSize) throw new Error('too many blocks for one drawing');
     let rt = target(line, all.rows), buf = null, fence = null;
     renderer.resetState();
     stats.jobs++; stats.bytes += used;

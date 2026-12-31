@@ -57,8 +57,9 @@ export async function fillRegion(renderer,encoder,atlas,id,{gentle=()=>false,liv
         if(kind==='bc7s')whole[0].dispose();
       }
       // All three maps of a cell in one task. A wall never has another
-      // wall's relief. In flight one cell a frame: writing over a layer
-      // makes Direct3D wait for the card, 240 times for a set of 512s.
+      // wall's relief. In flight one cell a frame: the first two writes over
+      // a layer make Direct3D wait for the card, level by level, 240 times
+      // for a set of 512s.
       if(gentle())for(let l=0;l<depth;l++) {
         await nextUpload();
         if(!(l?open():live()))return false;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { fillRegion } from '../src/maps/world/city-regional.js';
 import { regionalLayer } from '../src/maps/world/city-regions.js';
 
@@ -85,6 +86,62 @@ try {
     assert.equal(r.done,false);
     assert.equal(whole(r).length,3);
     assert.equal(r.freed,3);
+  }
+  {
+    // The same through the city's own materials: from Rome to Paris and back
+    // while the cells change, and an atlas that goes away meanwhile.
+    const texture=()=>({isCompressedArrayTexture:true,cells:Array(8).fill('none'),gone:false,dispose(){this.gone=true;}});
+    let asked,late=0;
+    const job=()=>({async add(){},close(){},done:Promise.resolve(),free(){},
+      copyTo(t,layer,part){late+=t.gone;const f=part?.first??0;for(let i=f;i<f+(part?.count??8);i++)t.cells[i]=this.id;steps?.();}});
+    let steps;
+    const fake={encoder:{family:'bc',collect(){return Object.assign(job(),{id:asked});},start(){return Object.assign(job(),{id:asked});}},made:[]};
+    globalThis.__exchange=fake;
+    globalThis.fetch=async url=>{asked=String(url).match(/regions\/(\w+)\//)?.[1];return new Response(new Uint8Array(8));};
+    fake.atlas=()=>{
+      const part=()=>({color:{setRGB(){}},defines:{},onBeforeCompile(){},customProgramCacheKey:()=>'',dispose(){}});
+      const a={meta:{cell:128},textures:[texture(),texture(),texture()],uniforms:{uCityNight:{value:0}},material:part(),materialFar:part(),materialFarBatch:part()};
+      fake.made.push(a);return a;
+    };
+    const swaps={
+      'gpu-bc.js':'export const textureEncoder=async()=>globalThis.__exchange.encoder;',
+      'city_material.js':'export const createCityMaterial=async()=>globalThis.__exchange.atlas();'
+    };
+    const hooks=registerHooks({resolve(name,context,next){
+      const code=swaps[name.split('/').pop()];
+      if(!code||!context.parentURL?.endsWith('/city-materials.js'))return next(name,context);
+      return {url:'data:text/javascript,'+encodeURIComponent(`export * from '${next(name,context).url}';`+code),shortCircuit:true};
+    }});
+    const {cityMaterials}=await import('../src/maps/world/city-materials.js');
+    hooks.deregister();
+    const rome=[41.9,12.48],paris=[48.857,2.352],wait=async f=>{for(let i=0;i<400&&!f();i++)await new Promise(r=>setTimeout(r,5));assert.ok(f());};
+    const make=async()=>{
+      const stats={},city=cityMaterials({playable:true,quality:{id:'high',deviceClass:'desktop'},renderer:{...renderer,isWebGLRenderer:true}},false,stats);
+      city.visit(...rome);await city.load();
+      return {stats,city,atlas:fake.made.at(-1)};
+    };
+    {
+      const {stats,city,atlas}=await make();
+      let written=0;
+      steps=()=>{if(++written===9)city.visit(...paris);};   // after the third cell
+      city.visit(...rome);
+      await wait(()=>stats.cityRegion==='italy');
+      for(const t of atlas.textures)assert.deepEqual(t.cells,Array(8).fill('italy'),'the set is finished first');
+      steps=null;
+      city.visit(...paris);
+      await wait(()=>stats.cityRegion==='france');
+      for(const t of atlas.textures)assert.deepEqual(t.cells,Array(8).fill('france'));
+      city.dispose();
+    }
+    {
+      const {stats,city}=await make();
+      let written=0;
+      steps=()=>{if(++written===9)city.dispose();};
+      city.visit(...rome);
+      await wait(()=>written===9);
+      await new Promise(r=>setTimeout(r,60));
+      assert.equal(late,0,'written into a released texture');assert.equal(stats.cityRegion,undefined);
+    }
   }
 } finally {
   globalThis.fetch=saved.fetch;
