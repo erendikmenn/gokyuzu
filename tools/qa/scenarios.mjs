@@ -41,7 +41,7 @@ async function world(o = {}) {
     const p = await newSilentPage(ctx); W.p = W.p || p;
     p.on('pageerror', (e) => W.errors.push(`[page] ${e.message}`));
     p.on('console', (m) => { if (m.type() === 'error' && !/net::ERR_(ABORTED|FAILED|INTERNET_DISCONNECTED|NETWORK_CHANGED)/.test(m.text())) W.errors.push(m.text().slice(0, 300)); });
-    p.on('response', (r) => { if (r.status() >= 400 && !(CITY_AT && NO_MISSIONS.test(r.url()))) W.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+    p.on('response', (r) => { if (r.status() >= 400 && !(CITY_AT && NO_MISSIONS.test(new URL(r.url()).pathname))) W.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     p.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));
     await p.addInitScript((s) => { try { const k = 'gokyuzu.settings'; localStorage.setItem(k, JSON.stringify({ ...s, ...JSON.parse(localStorage.getItem(k) || '{}') })); } catch { /* blocked */ } addEventListener('webglcontextlost', () => { window.__lost = (window.__lost || 0) + 1; }, true); }, W.settings);
     if (o.init) await p.addInitScript(o.init);

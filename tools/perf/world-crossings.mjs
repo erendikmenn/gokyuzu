@@ -54,7 +54,8 @@ for (const profile of arg('--profiles','high,low').split(',')) {
         const game = window.game;
         const fly = surveyFlight(game,a,b,ends?700:local?1250:10668);
         fly(0);
-        await game.settle(s=>s.loaded && s.dem);
+        // A city without fine photos keeps the coarse page: ready once nothing is on its way.
+        await game.settle((s,ms)=>s.dem && (s.loaded || (ends && ms>3000 && !s.pending && s.resident>0)),ends?40000:20000);
         const stats = ()=>({...game.floor.stats});
         const frames=[], boundary=[], samples=[], hitches=[];
         const start=await new Promise(requestAnimationFrame);
