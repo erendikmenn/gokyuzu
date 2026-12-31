@@ -98,9 +98,9 @@ def tail_rotor(seed=62, L=4.0):
     y = place_events(n, times - Lk // 2, k, 1 + 0.05 * rng.standard_normal(len(times)))
     y = circ_filter(y, lambda f: hp(f, 50, 2) * lp(f, 2500, 2))
     y /= np.std(y)
-    ph = (np.arange(n) * (revs * 2) / n) % 1.0
-    env = 0.4 + np.exp(-0.5 * (np.minimum(ph, 1 - ph) / 0.12) ** 2)
-    y += 0.5 * spectral_noise(n, lambda f: bump(f, 1500, 1.1), rng) * env
+    ph = (np.arange(n) * revs / n) % 1.0                # the hiss swells with every blade that passes, 79 times a second
+    env = 0.4 + sum(np.exp(-0.5 * (np.minimum((ph - a) % 1, (a - ph) % 1) / 0.06) ** 2) for a in spacing)
+    y += 0.35 * spectral_noise(n, lambda f: bump(f, 1500, 1.1), rng) * env
     y *= am_env(n, rng, 0.12, 1.5)
     return y
 
