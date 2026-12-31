@@ -74,6 +74,24 @@ for(const [name,lat,lon] of [['Bruxelles',50.85,4.35],['Tournai',50.605,3.39],['
   ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075],['Esch-sur-Alzette',49.495,5.98],['Dudelange',49.48,6.09],['Amsterdam',52.37,4.9],['Bergen',60.39,5.32]])
   assert.equal(at(lat,lon),undefined,name);
 
+// North America: one set for Canada, four for the United States.
+for(const [id,...places] of [
+  ['canada',['Toronto',43.65,-79.38],['Montréal',45.5,-73.57],['Québec',46.81,-71.21],['Ottawa',45.42,-75.7],['Vancouver',49.28,-123.12],['White Rock',49.02,-122.8],['Victoria',48.43,-123.37],['Calgary',51.05,-114.07],['Winnipeg',49.9,-97.14],['Halifax',44.65,-63.58],["St. John's",47.56,-52.71],
+    ['Windsor',42.312,-83.035],['Amherstburg',42.1,-83.1],['Sarnia',42.975,-82.395],['Niagara Falls',43.09,-79.085],['Fort Erie',42.905,-78.915],['Kingston',44.23,-76.49],['Brockville',44.59,-75.685],['Cornwall',45.02,-74.73],['Sault Ste. Marie',46.52,-84.345],['Thunder Bay',48.38,-89.25],['Fort Frances',48.614,-93.395],
+    ['Edmundston',47.375,-68.325],['St. Stephen',45.195,-67.275],['Yarmouth',43.84,-66.12],['Prince Rupert',54.31,-130.32],['Stewart',55.94,-129.99],['Whitehorse',60.72,-135.05],['Iqaluit',63.75,-68.52],['Tofino',49.15,-125.9]],
+  ['us_northeast',['New York',40.75,-73.99],['Newark',40.735,-74.17],['Montauk',41.04,-71.95],['Boston',42.36,-71.06],['Provincetown',42.05,-70.19],['Portland',43.66,-70.26],['Bangor',44.8,-68.77],['Eastport',44.905,-66.99],['Calais',45.183,-67.279],['Philadelphia',39.95,-75.16],['Baltimore',39.29,-76.61],['Washington',38.9,-77.04],['Norfolk',36.85,-76.29],
+    ['Pittsburgh',40.44,-80],['Buffalo',42.89,-78.878],['Niagara Falls NY',43.095,-79.05],['Rochester',43.16,-77.61],['Ogdensburg',44.695,-75.487],['Plattsburgh',44.7,-73.45],['Madawaska',47.352,-68.33]],
+  ['us_florida',['Miami',25.77,-80.19],['Miami Beach',25.79,-80.13],['Key West',24.556,-81.78],['Tampa',27.95,-82.46],['Orlando',28.54,-81.38],['Jacksonville',30.33,-81.66],['Tallahassee',30.44,-84.28],['Pensacola',30.42,-87.22]],
+  ['us_southwest',['Los Angeles',34.05,-118.25],['Avalon',33.34,-118.33],['San Diego',32.72,-117.16],['San Ysidro',32.552,-117.043],['Calexico',32.679,-115.499],['Yuma',32.69,-114.62],['Nogales AZ',31.345,-110.935],['Tucson',32.22,-110.97],['Phoenix',33.45,-112.07],['Las Vegas',36.17,-115.14],['Reno',39.53,-119.81],['Santa Fe',35.69,-105.94],['Albuquerque',35.08,-106.65],['Sacramento',38.58,-121.49],
+    ['Fresno',36.74,-119.79],['Monterey',36.6,-121.89],['Eureka',40.8,-124.16],['Honolulu',21.31,-157.86],['Hilo',19.72,-155.08]],
+  ['us_central',['Chicago',41.88,-87.63],['Detroit',42.331,-83.048],['Port Huron',42.975,-82.43],['Sault Ste. Marie MI',46.49,-84.345],['Cleveland',41.5,-81.69],['Atlanta',33.75,-84.39],['Charleston',32.78,-79.93],['New Orleans',29.95,-90.07],['Houston',29.76,-95.37],['Dallas',32.78,-96.8],['El Paso',31.765,-106.485],['Laredo',27.51,-99.507],['Brownsville',25.905,-97.495],['Denver',39.74,-104.99],
+    ['Salt Lake City',40.76,-111.89],['Minneapolis',44.98,-93.27],['International Falls',48.6,-93.405],['Seattle',47.61,-122.33],['Blaine',48.99,-122.745],['Port Angeles',48.118,-123.43],['Portland OR',45.52,-122.68],['Anchorage',61.22,-149.9],['Juneau',58.3,-134.42],['Ketchikan',55.34,-131.65],['Nome',64.5,-165.41],['Kodiak',57.79,-152.41]],
+  // San Francisco Bay keeps the walls it lends to the world.
+  [undefined,['San Francisco',37.77,-122.42],['Oakland',37.8,-122.27],['San Jose',37.34,-121.89],['Palo Alto',37.44,-122.14],['Half Moon Bay',37.46,-122.43],['San Rafael',37.97,-122.53],['Vallejo',38.1,-122.26],['Concord',37.98,-122.03],
+    ['Tijuana',32.525,-117.02],['Mexicali',32.65,-115.47],['Nogales',31.31,-110.945],['Ciudad Juárez',31.735,-106.485],['Nuevo Laredo',27.485,-99.515],['Matamoros',25.87,-97.505],['La Habana',23.13,-82.38],['Nassau',25.05,-77.35],['Bimini',25.73,-79.3],['Freeport',26.53,-78.7],['Hamilton BM',32.29,-64.78],
+    ['Saint-Pierre',46.78,-56.18],['Nuuk',64.18,-51.72],['Qaanaaq',77.47,-69.23],['Провидения',64.42,-173.23]]])
+  for(const [name,lat,lon] of places)assert.equal(at(lat,lon),id,name);
+
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
 
@@ -112,6 +130,8 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
 for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9],[51.4992,-.1535,{},'uk_stucco',.9,1],[51.4945,-.178,{},'uk_stucco',.6,.9],[48.8556,2.3655,{},'france_brick',.6,.8],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-760,cz:1890},'uk_stucco',.7,.9],
+  [40.692,-73.995,{},'us_northeast_brownstone',.6,.8],[40.721,-73.986,{},'us_northeast_tenement',.6,.8],[25.781,-80.132,{},'us_florida_deco',.6,.8],[25.787,-80.1335,{},'us_florida_mediterranean',.85,1],[25.75,-80.263,{},'us_florida_mediterranean',.6,.8],
+  [34.0465,-118.25,{},'us_southwest_loft',.6,.8],[41.8815,-87.63,{},'us_central_loop',.6,.8],[41.92,-87.65,{},'us_central_greystone',.6,.8],[43.656,-79.4,{},'canada_bay_and_gable',.6,.8],[45.525,-73.59,{},'canada_plex',.65,.85],
   [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);
   assert.ok(p>=least&&p<=most,name+' at '+lat+': '+p);
@@ -150,6 +170,17 @@ for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'fra
     assert.ok(new Set([...middle,...suburb,...semis].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
   for(const s of middle.slice(0,300))assert.ok(s.wall.height>5&&!s.tower);
 }
+// The cities of North America, their suburbs and their towers.
+for(const [id,inner,outer,old,house,flat] of [['us_northeast',[40.727,-74],[40.9,-73.4],'us_northeast_tenement','us_northeast_frame','us_northeast_apartments'],['us_florida',[25.775,-80.195],[25.95,-80.3],'us_florida_deco','us_florida_block','us_florida_condominium'],
+  ['us_southwest',[34.06,-118.28],[34.2,-118.5],'us_southwest_flats','us_southwest_ranch','glass_res'],['us_central',[41.905,-87.63],[41.75,-88.1],'us_central_brick','us_central_frame','us_central_international'],['canada',[43.65,-79.38],[43.8,-79.6],'canada_bay_and_gable','canada_house','glass_res']]) {
+  const r=by(id),middle=town(...inner),suburb=town(...outer),homes=town(...outer,{area:120,height:6}),flats=town(...inner,{area:700,height:95,tags:{building:'apartments'}}),offices=town(...inner,{area:900,height:120,tags:{building:'office'}});
+  for(const s of [...middle,...suburb,...homes])assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
+  assert.ok(part(middle,s=>s.wall.name===old)>.35,id+' old town');
+  assert.ok(part(homes,s=>s.wall.name===house)>.6&&part(homes,s=>s.roof===r.roof)>.8,id+' houses');
+  assert.ok(part(flats,s=>s.wall.name===flat)>.3,id+' flats '+part(flats,s=>s.wall.name===flat));
+  assert.ok(new Set(offices.map(s=>s.wall.name)).size>4&&offices.every(s=>s.tower&&s.ground===named.gf_lobby),id+' offices');
+  for(const s of [...flats,...offices])assert.ok(s.wall.height>5&&s.tint.length===3);
+}
 for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
@@ -169,7 +200,7 @@ assert.equal(far('house_siding','roof_tile',12,41.9,12.48).roof,italy.roof);
 assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_blue);
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
 // The building which replaces a far block has its wall, roof and colours.
-for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33]])for(let i=1;i<=600;i++) {
+for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33],[40.75,-73.98],[40.9,-73.4],[25.785,-80.134],[34.05,-118.25],[34.2,-118.5],[41.88,-87.63],[43.65,-79.38],[45.525,-73.59]])for(let i=1;i<=600;i++) {
   const key=rnd(i),height=6+i%28,area=120+i%7*90,civic=i%9===0;
   const near=styleFor({area,height,base:0,zone:'residential',tags:civic?{building:'church'}:{},key},lat,lon);
   const b=far(civic?'civic_stone':'apartment_stucco','roof_gravel',height,lat,lon,key>>>24,area);
@@ -180,7 +211,7 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.33
 }
 // The same through the archive, which knows the shared style only: shops,
 // offices and wide low halls, in the old town and outside.
-for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.49],[51.5135,-.14],[51.6,-.33]])for(let i=1;i<=900;i++) {
+for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.49],[51.5135,-.14],[51.6,-.33],[40.75,-73.98],[40.9,-73.4],[25.785,-80.134],[34.2,-118.5],[41.88,-87.63],[43.8,-79.6]])for(let i=1;i<=900;i++) {
   const plan={area:[240,900,2600][i%3],height:7+i%30,base:0,key:rnd(i),zone:'',tags:i%2?{building:i%4===1?'commercial':'retail'}:{}};
   const near=styleFor(plan,lat,lon),kept=styleFor(plan,lat,lon,false);
   const b=far(kept.wall.name,kept.roof.name,plan.height,lat,lon,plan.key>>>24,plan.area);
