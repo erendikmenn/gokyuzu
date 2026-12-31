@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint, cityWall, rampart } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -124,7 +124,7 @@ export function dimensions(tags,area,key,zone) {
 // labels. Use their own land-use polygons, footprint area and building tags.
 // Archives keep only shared cells (sets=false). Countries are dressed when
 // the archive is read, so a new set does not need a new archive.
-export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=true) {
+export function styleFor({area,perimeter,rings,height,base,key,zone,tags,cx,cz},lat,lon,sets=true) {
   const kind=tags.building&&tags.building!=='yes'?tags.building:zone;
   const industrial=/^(industrial|warehouse|hangar|railway|port|service|manufacture|storage_tank)$/.test(kind);
   const commercial=/^(commercial|office|hotel|retail|supermarket|mixed_use)$/.test(kind);
@@ -135,8 +135,11 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   let wall,ground,roof,tower,paint=plaster;
   const country=sets?regionAt(lat,lon):null,region=height<38?country:null;
   const place=regionalPlace(country,{cx,cz,height},lat,lon);
+  const old=sets&&!industrial&&cityWall({area,perimeter,height,base,rings,tags});
   if(place) {
     wall=named[place.wall]||place.wall;roof=named[place.roof]||place.roof;
+  } else if(old) {
+    wall=named.blank_stucco;roof=named.roof_gravel;paint=[rampart[(key>>>24)%rampart.length]];
   } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
@@ -191,6 +194,7 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
     roofTint:roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
       roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
+  if(old&&!place){style.roofTint=style.tint;style.rampart=true;}
   if(tower)style.tower=tower;
   return style;
 }

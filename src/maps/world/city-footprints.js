@@ -74,7 +74,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // A pontoon or a boat on a river stays as low as it is. A courtyard
       // with a pool belongs to no boat.
       const height=sets&&!whole&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
-      result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
+      result.push({rings,tags,area,perimeter,corners,cx,cz,key,zone,height,base:dims.base,score});
       if(height>dims.height&&area<400)raised.push([result.at(-1),dims.height,boxes.at(-1)]);
     }
   }

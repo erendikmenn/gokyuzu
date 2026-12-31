@@ -32,6 +32,7 @@ sürdürür. Üç set vardır:
 - Dükkân katı 26 m içindeki ana yola bakar (`city-zones.js`, `road`). Araya giren kaldırım çizgisi yolu gizlemez.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
+- Karolarda sur etiketi yoktur. `cityWall` suru tabanından tanır: 35 m'den uzun ve 2 m'den ince, 45 m'den uzun ve 2,6 m'den ince, 150 m'den uzun ve 4 m'den ince ya da 300 m'den uzun ve 4,6 m'den ince. 14 m'den yüksek, rengi yazılı, avlulu (300 m altı) ve sanayi alanındaki yapılar sur sayılmaz. Sur bütün dünyada penceresiz taş olur ve tepesi yamacı izler (`followGrade`). `places` kaydı olan yerde o kaydın cephesi kalır.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
 - Suyun üstündeki iskele ve tekneler yükselmez.

@@ -6,7 +6,7 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace} from '../src/maps/world/city-regions.js';
+import {cityWall,rampart,regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
 
@@ -437,3 +437,31 @@ try {
   assert.equal(low(51.5046,-.16955),5);assert.ok(low(51.5046,-.1665)>5);
 }
 console.log('PASS regional building sets: outlines, styles, files, stand-ins, one resident set, retry and disposal');
+
+// The tiles do not name a town wall. Its plan is thinner than any house.
+{
+  const wall=(width,length,o)=>cityWall({area:width*length,perimeter:2*length,height:5,...o});
+  assert.ok(wall(1.8,706,{height:10}),'Hunger Wall, Prague');
+  assert.ok(wall(1.98,40,{height:10}),'short end of the Hunger Wall');
+  assert.ok(wall(4.3,730),'Aurelian Walls, Rome');
+  assert.ok(!wall(4.4,278),'long shed at Waterloo');
+  assert.ok(!wall(4.2,106),'terrace in London');
+  assert.ok(!wall(8.2,244),'row of houses on Capri');
+  assert.ok(!wall(2.2,40),'canopy');
+  assert.ok(!wall(1.8,20),'shed');
+  assert.ok(!wall(2,60,{height:19}),'edge of a tower');
+  assert.ok(!wall(2,60,{base:4}),'raised part');
+  assert.ok(!wall(2.3,124,{rings:[[],[]]}),'courtyard');
+  assert.ok(!wall(2.2,156,{tags:{colour:'#dfd8bf'}}),'mapped colour');
+  const plan={area:1270,perimeter:1412,height:10,base:0,key:77<<24,zone:'',tags:{},cx:0,cz:0,rings:[[]]};
+  const near=styleFor(plan,50.082,14.396),far=regionalSkyline({wall:named.apartment_stucco,roof:named.roof_tar},50.082,14.396,
+    {area:1270,height:10,seed:77,cx:0,cz:0,wall:true},named);
+  for(const s of [near,far]) {
+    assert.equal(s.wall,named.blank_stucco);
+    assert.equal(s.side,named.blank_stucco);
+    assert.ok(s.rampart&&rampart.includes(s.tint));
+  }
+  assert.equal(near.tint,far.tint,'same stone near and far');
+  assert.ok(!styleFor({...plan,zone:'industrial'},50.082,14.396).rampart);
+  assert.ok(!styleFor({...plan,perimeter:200},50.082,14.396).rampart);
+}
