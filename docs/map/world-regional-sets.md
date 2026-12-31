@@ -55,7 +55,8 @@ sürdürür. Üç set vardır:
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.
 4. `node tests/world-city-regions.test.mjs` dosyaları, ölçüleri, renkleri ve sınırları denetler. Teste ülkenin
    birkaç kenti ile sınırın dışında kalması gereken komşu kentler eklenir.
-5. Dışarıdan alınan her doku için kaynak ve lisans `ASSETS-LICENSE.md` dosyasına yazılır. Depo herkese açık olduğundan
+5. Dışarıdan alınan her doku için kaynak ve lisans `ASSETS-LICENSE.md` ve `NOTICE` (3. bölüm) dosyalarına, haritanın
+   künyesine (`src/maps/index.js`, `credits`) yazılır. Depo herkese açık olduğundan
    yalnız CC0 dokular kullanılır (`photo.py` Poly Haven'dan alır). Atıf isteyen bir lisans için önce
    `tools/make_credits.mjs` genişletilmelidir, bugün fotoğraf bölümünü `kaynaklar.html` sayfasına aktarmaz.
 6. Dünya arşivleri (uzak ufuk) yeniden üretilmez: ortak dokuları saklar, ülkenin seti okunurken giydirilir.
@@ -72,6 +73,16 @@ kartın bitirmesi dahil), ikişer ölçüm:
 | önce | 15,8 · 15,9 | 10,0 · 10,1 | 15,0 · 15,1 | 10,9 · 10,9 | 14,8 · 14,9 | 12,0 · 12,0 |
 | sonra | 15,3 · 15,4 | 10,5 · 10,5 | 14,2 · 14,2 | 10,9 · 11,0 | 14,3 · 14,2 | 11,9 · 11,9 |
 
+Mac mini, 1080p, yüksek kalite, eski ve yeni sürüm dönüşümlü, üçer turun ortancası (ms). Arka planda başka işler
+sürdüğü için turlar arasında çoğu noktada 1 ms'ye, San Pietro'da 3,6 ms'ye varan fark var, küçük farklar anlam taşımaz:
+
+| Mac mini | merkez | sokak | Kolezyum | Pantheon | San Pietro | banliyö |
+|---|---|---|---|---|---|---|
+| önce | 9,8 | 9,7 | 9,4 | 10,2 | 9,1 | 10,6 |
+| sonra | 9,2 | 9,7 | 9,0 | 9,7 | 9,0 | 10,4 |
+
+- Ölçüm yerelde bulunan harita verisiyle yapıldı: Roma çevresindeki 81 karenin yalnız 17'sinde bina ve yol var. Eski ve
+  yeni aynı veriyi kullanır, fark geçerlidir. Mutlak süreler oyundakinden düşük çıkabilir.
 - Sokaktaki 0,5 ms setten değil, 5 m'lik ölçülmemiş binaların gerçek yüksekliğe çıkmasından gelir. Aynı açıdan
   Paris 11,2, Barselona 11,0, Viyana 9,0, New York 13,3 ms.
 - Logaritmik derinlikle ölçüm yanıltır: kart arkada kalan duvarları da boyar, sokak 27'den 32 ms'ye çıkmış görünür. Oyun
