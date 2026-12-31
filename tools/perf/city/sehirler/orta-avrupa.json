@@ -1,0 +1,7 @@
+[
+ {"id": "berlin", "from": "EDDB", "start": [52.3667, 13.5033], "lat": 52.5163, "lon": 13.3850, "hdg": 90},
+ {"id": "amsterdam", "from": "EHAM", "start": [52.3086, 4.7639], "lat": 52.3731, "lon": 4.8926, "hdg": 60},
+ {"id": "bruksel", "from": "EBBR", "start": [50.9014, 4.4844], "lat": 50.8467, "lon": 4.3525, "hdg": 45},
+ {"id": "prag", "from": "LKPR", "start": [50.1008, 14.2600], "lat": 50.0875, "lon": 14.4213, "hdg": 100},
+ {"id": "kehl", "from": "LFST", "start": [48.5383, 7.6282], "lat": 48.5800, "lon": 7.7300, "hdg": 270}
+]
