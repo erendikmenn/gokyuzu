@@ -22,7 +22,8 @@ function rgb(value) {
 // glazing alone. A glass colour must select the glass itself (mask zero).
 const shade=Uint8Array.from({length:256},(_,v)=>Math.min(255,Math.round(38+207*(v/220)**1.8)));
 const tint=([r,g,b])=>[shade[r],shade[g],shade[b]];
-const mineral=[[232,224,208],[208,215,219],[190,182,167],[246,243,231],
+// The colours of a tower of unknown finish.
+export const mineral=[[232,224,208],[208,215,219],[190,182,167],[246,243,231],
   [166,165,159],[212,193,171],[186,201,211],[233,233,226]];
 const glass=['glass_blue','glass_sky','glass_dark','glass_green'];
 const lattice=['piers_light','grid_precast','ribbon_light'];

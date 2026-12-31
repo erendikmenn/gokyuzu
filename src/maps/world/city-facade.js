@@ -18,12 +18,12 @@ const curtain=new Set([M.glass_dark,M.glass_blue,M.glass_sky,M.glass_green]);
 const stone=new Set([M.deco_stone,M.office_stone,M.office_granite,M.apartment_brick]);
 
 function finishes(style,seed) {
-  const wall=style.wall,home=residential.has(wall),glass=curtain.has(wall);
+  const wall=style.wall,home=residential.has(wall)||!!style.tower?.home,glass=curtain.has(wall);
   const dark=wall===M.glass_dark||wall===M.office_granite;
   const pier=wall===M.piers_light?M.ribbon_light:M.piers_light;
   let reveal=dark?M.glass_blue:M.glass_dark,upper,podium;
   if(home) {
-    upper=wall===M.glass_res?M.highrise_res:M.glass_res;
+    upper=wall===M.glass_res?M.highrise_res:wall.regional?wall:M.glass_res;
     podium=seed&16?M.office_concrete:M.grid_precast;
   } else if(glass) {
     upper=seed&16?pier:wall===M.glass_blue?M.glass_sky:M.glass_blue;
@@ -96,7 +96,7 @@ export function facadePlan(b,front,style,flat,count,axis,spare,distant) {
   // Offices divide into lift zones. Keep residential stacks longer
   // and use an upper arcade instead of a vent belt on stone towers.
   // The primary use sets these floors across contrasting wings too.
-  const housing=residential.has(primary),arcade=!housing&&stone.has(primary);
+  const housing=residential.has(primary)||!!(group.finish||style).tower?.home,arcade=!housing&&stone.has(primary);
   const skyLobby=arcade?floors>=28:seed%5===2&&floors>=38;
   const service=detailed&&spare>=8*count&&floors>=(housing?36:23)&&(skyLobby||!arcade&&seed%5!==2);
   const stops=!skyLobby&&floors>=(housing?70:51)?2:1;
