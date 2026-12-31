@@ -261,15 +261,10 @@ def market_street():
 
 
 def lime_roof():
-    """A flat roof of packed earth and lime: white, streaked, with the low curbs which lead rain to the cistern."""
+    """A flat roof of packed earth and lime: white and streaked."""
     W, H = Cell.W, Cell.H
     lay = m_stucco('lay', (232, 230, 222), tint=0.6, rough=0.95, grain=0.1, dirt=0.26, bump=0.15)
-    curb = m_plain('curb', (244, 243, 238), rough=0.9, noise=0.05, tint=0.3)
-    for ox in (-W, 0.0, W):
-        for oy in (-H, 0.0, H):
-            quad((ox, oy, 0), (ox + W, oy, 0), (ox + W, oy + H, 0), (ox, oy + H, 0), lay)
-            box(ox, ox + W, oy - 0.09, oy + 0.09, 0, 0.05, curb)
-            box(ox - 0.09, ox + 0.09, oy + 0.09, oy + H - 0.09, 0, 0.045, curb)
+    quad((-W, -H, 0), (2 * W, -H, 0), (2 * W, 2 * H, 0), (-W, 2 * H, 0), lay)
 
 
 # name, builder, kind, W, H, floors: the order is the slot order of src/maps/world/city-regions.js

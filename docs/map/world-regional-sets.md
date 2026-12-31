@@ -4,7 +4,7 @@ Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti va
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
 sürdürür. Yedi set vardır:
 
-- **İtalya** (Roma).
+- **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
   blok, 1930'lar, taş kamu binası, kafeli sokak katı, çinko çatı. Güneyin kiremit çatılı kentleri (Lyon, Marsilya,
   Bordeaux, Nice) bilerek sınırın dışında kalır, orada ortak dokular sürer. Güney için ayrı bir set gerekir.
@@ -19,8 +19,8 @@ sürdürür. Yedi set vardır:
   neoklasik ev, 1985 sonrası blok, boyalı panjurlu ev, mermer kamu binası, stoalı dükkân katı, kiremit. Atina'nın çatıları
   çoğunlukla düz betondur.
 - **Kiklad adaları** (`aegean`): badanalı küp ev, tonozlu Santorini evi, kaptan evi, kemerli veranda, şist taş ev, kilise,
-  çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır, bu yüzden `age` 0,35'in altındadır ve `cores` yalnız
-  Ermoupoli'yi içerir. Yoksa ölçülmemiş evler apartman boyuna çıkardı.
+  çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır. `age` 0,35'in üstündedir ki geniş alçak yapılar
+  fabrika sayılmasın, ölçülmemiş evleri de bütün adaları kaplayan `[5, 5]` m'lik `quarters` satırı alçak tutar.
 
 ## Nasıl çalışır
 
@@ -28,10 +28,10 @@ sürdürür. Yedi set vardır:
 - Ortak doku dizisinin sonunda (42 katman) sekiz yedek katman durur. İlk set gelene kadar yedek katmanlar benzer San
   Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez.
 - **Yalnız üzerinde uçulan ülkenin seti iner** (`city-regional.js`) ve yedek katmanların üstüne yazılır. Başka ülkenin
-  setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 15 km ötesine geçmek gerekir, sınır boyunca uçan biri
+  setine geçilince aynı yere o yazılır. Bunun için sınırın yeterince ötesine geçmek gerekir (`leftRegion`), Barselona ve Kiklad adaları gibi başka bir setin içindeki bölgeye (`within`) girince ise hemen değişir, sınır boyunca uçan biri
   setleri değiştirip durmaz. Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
-  yaklaşık 0,3–0,55 MB indirme.
+  yaklaşık 0,2–0,45 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
   8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. En yakın komşusu 12 m'den (400 m² üstünde 20 m'den) uzak olan yapı büfe ya da park köşkü sayılır ve alçak kalır (`city-footprints.js`). Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. 430 m²'den büyük ama 4,5 m'den ince tabanlar (sur, sera) da yükselmez. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.

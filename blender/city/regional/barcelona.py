@@ -261,14 +261,10 @@ def shops():
 
 
 def terrace():
-    """Terrat: thin red floor tiles in panels, whitewashed kerbs between the lots."""
+    """Terrat: thin red floor tiles. No kerb: once per repeat it would rule lines over every roof."""
     W, H = Cell.W, Cell.H
     m = m_brick('rasilla', (186, 124, 96), mortar=(0.33, 0.2, 0.145), tint=0.85, brick=(0.28, 0.14), var=0.16)
-    kerb = m_plain('kerb', (214, 206, 194), rough=0.9, noise=0.08, tint=0.5)
-    for ox in (-W, 0.0, W):
-        for oy in (-H, 0.0, H):
-            quad((ox, oy, 0), (ox + W, oy, 0), (ox + W, oy + H, 0), (ox, oy + H, 0), m)
-            box(ox + 0.0, ox + W, oy + 0.0, oy + 0.09, 0.0, 0.05, kerb)
+    quad((-W, -H, 0), (2 * W, -H, 0), (2 * W, 2 * H, 0), (-W, 2 * H, 0), m)
 
 
 # name, builder, kind, W, H, floors: the order is the slot order of src/maps/world/city-regions.js
