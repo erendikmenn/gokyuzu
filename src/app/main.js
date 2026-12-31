@@ -1529,10 +1529,10 @@ function sendFailureHost() {
 
 // near a holy place of the World map display smoke and flares rest (src/maps/world/holy-places.js), and a press says so
 let holy = false, holyWait = 0;
-const holyText = () => hud.showMessage($t('Kutsal yerlerin yakınında ısı fişeği ve gösteri dumanı kapalı.'), 2500);
+const holyText = () => hud.showMessage($t('Kutsal yerlerin yakınında ısı fişeği ve gösteri dumanı kapalı.'), 3500);
 function checkHoly(fv, dt) {
   if (!state.smoke && !state.flares || (holyWait -= dt) > 0) return;
-  holyWait = 0.5;
+  holyWait = dt > 0 ? 0.5 : 0;   // (held: at every step, a resumed flight is put elsewhere meanwhile)
   holy = !!activeMap().module?.holy?.(fv.position.x, fv.position.z);
   if (holy && state.smoke?.on >= 0) { state.smoke.on = -1; holyText(); }
 }
@@ -1642,9 +1642,9 @@ function updateFlares(rig, fv, dt) {
   const L = F.logic;
   F.ran = state.mission?.phase === 'run' ? F.ran + dt : 0;   // (s since "Başla")
   if (dt > 0) {
-    const pressed = airborne && input.state.flare, n = L.update(dt, pressed && !holy);
-    if (holy) { if (pressed && !F.pressed) holyText(); L.release(); }   // (a key held on the way out fires nothing)
-    F.pressed = pressed;
+    const held = airborne && input.state.flare;
+    if (!held) F.holy = false; else if (holy && !F.holy) { F.holy = true; holyText(); }   // (told once a press, also one held on the way in; held on the way out it fires nothing until it is let go)
+    const n = L.update(dt, held && !F.holy);
     input.flareTaken();
     if (n) {
       flightStats.flare(n);
@@ -1655,7 +1655,7 @@ function updateFlares(rig, fv, dt) {
     }
     if (L.empty) { hud.showMessage($t`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read; in a mission also for its first words
-    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0 && !holy && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage($t`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : $t('Boşluk')}: ısı fişeği${L.mode === 'unlimited' ? $t(' (basılı tut)') : ''}`, 2500); }
+    if (!F.hinted && airborne && !holy && (F.hintWait -= dt) <= 0 && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage($t`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : $t('Boşluk')}: ısı fişeği${L.mode === 'unlimited' ? $t(' (basılı tut)') : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);
@@ -1682,7 +1682,7 @@ function checkDisplayTip(fv, dt) {
   const covered = state.paused || state.helpVisible || navMap.isOpen;   // (help / map / pause screen up: the card waits out of sight)
   if (displayTip) displayTip.update(dt, covered, onboarding.hintActive);
   const lv = state.liveryName;
-  if (!lv || dt <= 0 || !state.readyAt || fv.onGround || fv.crashed || state.mission || settings.tutorial === false) return;
+  if (!lv || dt <= 0 || !state.readyAt || fv.onGround || fv.crashed || holy || state.mission || settings.tutorial === false) return;
   if (onboarding.tutorialActive || onboarding.keyCardActive || onboarding.hintActive || covered) return;   // (not under another card)
   if (!displayTip) displayTip = createDisplayTip(hud.element);
   if (displayTip.seen(lv)) return;
