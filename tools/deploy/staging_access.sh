@@ -36,8 +36,19 @@ public_ip() {
 
 all_ips() { { cat "$LIST" "$1" 2>/dev/null || true; } | { grep -E '^[0-9.]+$' || true; } | sort -u; }
 
-live_policy() { aws cloudfront describe-function --name "$FN" --stage LIVE --query FunctionSummary.FunctionConfig.Comment --output text 2>/dev/null; }
-is_bridge() { [ "$1" = 'Irtifa staging tailnet bridge only' ] || [ "$1" = 'Irtifa staging tailnet bridge and explicit public IP' ]; }
+# The published function's own description, or the draft's when nothing is published. No function at all: this script may write one.
+OURS='Gokyuzu staging IP allow-list'
+live_policy() {
+  local stage names
+  for stage in LIVE DEVELOPMENT; do
+    ! aws cloudfront describe-function --name "$FN" --stage $stage --query FunctionSummary.FunctionConfig.Comment --output text 2>/dev/null || return 0
+  done
+  names=$(aws cloudfront list-functions --query "FunctionList.Items[?Name=='$FN'].Name" --output text 2>/dev/null) || return 1
+  [ -z "$names" ] || [ "$names" = None ] || return 1
+  echo "$OURS"
+}
+# Whatever this script did not write itself is taken for the bridge, so a new description of it can never open the way to replacing it.
+is_bridge() { [ "$1" != "$OURS" ]; }
 
 # swap_mine <new ip> <old ip or empty>: in the published function's ALLOW line, the new address in, the old one out. The rest of
 # the function stays byte for byte. Prints what the new address is: `mine` (this command added it, now or before) or `listed` (it was
@@ -56,7 +67,8 @@ d, new, old = sys.argv[1:]
 code = open(d + '/live.js', newline='').read()
 lines = re.findall(r'^var ALLOW = (\[[^\]\n]*\]);', code, re.M)
 if len(lines) != 1: sys.exit('Kapıda tek bir ALLOW satırı bulunamadı, dokunulmadı.')
-allow = json.loads(lines[0])
+try: allow = json.loads(lines[0])
+except ValueError: sys.exit('Kapının ALLOW satırı okunamadı, dokunulmadı.')
 after = [ip for ip in allow if ip == new or ip != old]
 if new not in after: after.append(new)
 open(d + '/owner', 'w').write('mine' if new == old or new not in allow else 'listed')
@@ -72,12 +84,13 @@ PY
   cp "$W/live.js" "$DIR/backups/staging-ip-allow-$stamp.js"; cp "$W/config.json" "$DIR/backups/staging-ip-allow-$stamp.config.json"
   etag=$(aws cloudfront update-function --name "$FN" --if-match "$etag" --function-config "file://$W/config.json" --function-code "fileb://$W/next.js" --query ETag --output text)
   try() { aws cloudfront test-function --name "$FN" --if-match "$etag" --stage DEVELOPMENT --event-object "fileb://$W/$1.json" --query TestResult.FunctionOutput --output text; }
-  mine=$(try mine); other=$(try other)
-  if [[ "$mine" != *'"uri":"/build.json"'* || "$other" != *'"statusCode":403'* ]]; then
-    aws cloudfront update-function --name "$FN" --if-match "$etag" --function-config "file://$W/config.json" --function-code "fileb://$W/live.js" >/dev/null
+  passes() { local mine other; mine=$(try mine) && other=$(try other) && [[ "$mine" == *'"uri":"/build.json"'* && "$other" == *'"statusCode":403'* ]]; }
+  if ! passes || ! aws cloudfront publish-function --name "$FN" --if-match "$etag" >/dev/null; then
+    # a draft left behind would stop every later run
+    aws cloudfront update-function --name "$FN" --if-match "$etag" --function-config "file://$W/config.json" --function-code "fileb://$W/live.js" >/dev/null ||
+      echo "Taslak da geri alınamadı; önceki kapı: $DIR/backups/staging-ip-allow-$stamp.js" >&2
     echo "Deneme tutmadı, yayımlanmadı." >&2; exit 1
   fi
-  aws cloudfront publish-function --name "$FN" --if-match "$etag" >/dev/null
   cat "$W/owner"
 )
 
@@ -87,7 +100,7 @@ publish() {
   local policy
   policy=$(live_policy) || return 1
   if is_bridge "$policy"; then
-    echo 'Tailscale staging etkin. IP listesi yayımlanmadı.' >&2
+    echo 'Kapıda özel adresin köprüsü var. IP listesi yayımlanmadı.' >&2
     return 1
   fi
   local ips code etag page=${2:-$PAGE_FILE}
@@ -128,11 +141,11 @@ JS
     rm -f "$code"; return 1
   fi
   if etag=$(aws cloudfront describe-function --name $FN --query ETag --output text 2>/dev/null); then
-    etag=$(aws cloudfront update-function --name $FN --if-match "$etag" --function-config "Comment=Gokyuzu staging IP allow-list,Runtime=cloudfront-js-2.0" --function-code "fileb://$code" --query ETag --output text) || { rm -f "$code"; return 1; }
+    etag=$(aws cloudfront update-function --name $FN --if-match "$etag" --function-config "Comment=$OURS,Runtime=cloudfront-js-2.0" --function-code "fileb://$code" --query ETag --output text) || { rm -f "$code"; return 1; }
   elif aws cloudfront list-functions --query "FunctionList.Items[?Name=='$FN'].Name" --output text 2>/dev/null | grep -q .; then
     rm -f "$code"; return 1
   else
-    etag=$(aws cloudfront create-function --name $FN --function-config "Comment=Gokyuzu staging IP allow-list,Runtime=cloudfront-js-2.0" --function-code "fileb://$code" --query ETag --output text) || { rm -f "$code"; return 1; }
+    etag=$(aws cloudfront create-function --name $FN --function-config "Comment=$OURS,Runtime=cloudfront-js-2.0" --function-code "fileb://$code" --query ETag --output text) || { rm -f "$code"; return 1; }
   fi
   rm -f "$code"
   aws cloudfront publish-function --name $FN --if-match "$etag" >/dev/null

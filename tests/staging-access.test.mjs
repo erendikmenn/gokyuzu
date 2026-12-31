@@ -7,7 +7,7 @@ fs.mkdirSync(bin); fs.mkdirSync(conf, { recursive: true });
 const put = (name, text) => fs.writeFileSync(path.join(bin, name), '#!/bin/bash\n' + text, { mode: 0o755 }), at = (n) => path.join(dir, n), read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
 put('ssh', `[ -s "${at('home')}" ] || exit 255; cat "${at('home')}"`);
 put('curl', `cat "${at('here')}"`);
-put('aws', `echo "$2" >> "${at('calls')}"; [ -e "${at('down')}" ] && exit 1; for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo ETAG`);
+put('aws', `echo "$2" >> "${at('calls')}"; [ -e "${at('down')}" ] && exit 1; case "$*" in *FunctionConfig.Comment*) echo 'Gokyuzu staging IP allow-list'; exit;; esac; for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo ETAG`);
 const run = (...args) => spawnSync('/bin/bash', [script, ...args], { env: { HOME: dir, TMPDIR: dir, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
 const says = (ip) => fs.writeFileSync(at('home'), ip), allowed = () => JSON.parse((/ALLOW = (\[.*\])/.exec(read(at('code'))) || [, '[]'])[1].replaceAll("'", '"')).sort();
 const calls = () => { const n = read(at('calls')).split('\n').filter(Boolean).length; fs.rmSync(at('calls'), { force: true }); return n; }, home = () => read(path.join(conf, 'staging_home_ip')).trim();
@@ -79,14 +79,15 @@ assert.match(handler()(guest('/')).headers['content-type'].value, /^text\/plain/
 const other = '198.51.100.20', bridge = `// bridge\nvar ALLOW = ["${other}"];\nvar key = 'test-key';\nfunction handler(event) { return ALLOW.indexOf(event.viewer.ip) !== -1 ? event.request : { statusCode: 403 }; }\n`;
 const live = at('live.js'), dev = at('dev.js'), mine = path.join(conf, 'staging_my_ip'), backups = path.join(conf, 'backups');
 fs.writeFileSync(live, bridge); fs.writeFileSync(dev, bridge); calls();
-put('aws', `echo "$2" >> "${at('calls')}"; a="$*"; last="\${@: -1}"; file=$(printf '%s\\n' "$@" | sed -n 's/^fileb:\\/\\///p')
+put('aws', `echo "$2" >> "${at('calls')}"; a="$*"; file=$(printf '%s\\n' "$@" | sed -n 's/^fileb:\\/\\///p'); [ "$(cat "${at('fails')}" 2>/dev/null)" = "$2" ] && exit 254
 case "$2" in
-  describe-function) case "$a" in *ETag*) echo E1;; *Comment*) echo 'Irtifa staging tailnet bridge and explicit public IP';; *) echo '{"Comment":"kept"}';; esac;;
+  describe-function) case "$a" in *ETag*) echo E1;; *Comment*) cat "${at('comment')}";; *) echo '{"Comment":"kept"}';; esac;;
   get-function) for x in "$@"; do case "$x" in /*) out=$x;; esac; done; case "$a" in *LIVE*) cp "${live}" "$out";; *) cp "${dev}" "$out";; esac;;
   update-function) cp "$file" "${dev}"; echo E2;;
   test-function) [ -e "${at('broken')}" ] && { echo '{}'; exit; }; ip=$(sed 's/.*"ip": "\\([^"]*\\)".*/\\1/' "$file"); if grep '^var ALLOW' "${dev}" | grep -qF "\\"$ip\\""; then echo '{"request":{"uri":"/build.json"}}'; else echo '{"response":{"statusCode":403}}'; fi;;
   publish-function) cp "${dev}" "${live}";;
 esac`);
+fs.writeFileSync(at('comment'), 'Irtifa staging tailnet bridge and explicit public IP\n');
 const here = (ip) => { fs.writeFileSync(at('here'), ip); return run(); }, inLive = () => JSON.parse(/ALLOW = (\[.*\]);/.exec(read(live))[1]), body = (t) => t.replace(/^var ALLOW.*$/m, '');
 r = here('198.51.100.31'); assert.equal(r.status, 0, r.stderr); assert.deepEqual(inLive(), [other, '198.51.100.31']); assert.equal(read(mine).trim(), '198.51.100.31');
 assert.equal(body(read(live)), body(bridge), 'the bridge stays byte for byte'); assert.equal(fs.readdirSync(backups).filter((f) => f.endsWith('.js')).length, 1, 'the function before is kept');
@@ -96,8 +97,21 @@ here(other); assert.deepEqual(inLive(), [other]); assert.equal(read(mine), '', '
 here('198.51.100.33'); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'so it is not taken out later');
 fs.writeFileSync(at('broken'), ''); assert.equal(here('198.51.100.34').status, 1); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'a failed try is not published'); assert.equal(read(dev), read(live), 'and is taken back'); fs.rmSync(at('broken'));
 assert.equal(read(mine).trim(), '198.51.100.33');
+for (const call of ['test-function', 'publish-function']) {
+  fs.writeFileSync(at('fails'), call); assert.equal(here('198.51.100.34').status, 1); fs.rmSync(at('fails'));
+  assert.deepEqual(inLive(), [other, '198.51.100.33']); assert.equal(read(dev), read(live), `no draft is left behind when AWS refuses ${call}`);
+}
 fs.appendFileSync(dev, '// someone is editing\n'); assert.equal(here('198.51.100.35').status, 1, 'an unpublished edit of someone else stops it'); assert.deepEqual(inLive(), [other, '198.51.100.33']);
-const kept = read(live); says('203.0.113.77'); assert.equal(run('--home').status, 1); assert.notEqual(run('--plain').status, 0); assert.equal(read(live), kept, 'the other options never overwrite the bridge');
+const kept = read(live); fs.writeFileSync(dev, kept); says('203.0.113.77');
+for (const comment of ['Irtifa staging tailnet bridge only', 'a description of tomorrow', '']) {
+  fs.writeFileSync(at('comment'), comment + '\n'); calls();
+  for (const option of ['--home', '--plain', '--page']) { assert.notEqual(run(option).status, 0); assert.equal(read(live), kept, `${option} never overwrites the bridge ("${comment}")`); }
+  assert.ok(!/update|publish|create/.test(read(at('calls')))); assert.equal(here('198.51.100.33').status, 0); assert.equal(read(live), kept, 'a function this script did not write is only edited');
+}
+
+// No function yet (a new account): the first run writes it.
+put('aws', `echo "$2" >> "${at('calls')}"; case "$2" in describe-function) exit 254;; list-functions) exit 0;; create-function) for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo E1;; esac`);
+fs.rmSync(at('code')); calls(); r = here('198.51.100.36'); assert.equal(r.status, 0, r.stderr); assert.ok(allowed().includes('198.51.100.36')); assert.match(read(at('calls')), /create-function\npublish-function\n$/);
 
 assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.lock')), 'no lock left behind');
 fs.rmSync(dir, { recursive: true }); console.log('PASS staging access: the home address is followed over Tailscale, nothing else opens the gate, the private bridge is kept');
