@@ -75,6 +75,8 @@ function check(entries) {
     for(const part of e.parts) {
       const g=part.mesh.geometry,n=g.drawRange.count,limit=e.anchors[Math.max(e.ready,1)*3-1]-part.base;
       assert.ok(n<=g.index.count);
+      // A short attribute makes the GPU refuse the whole draw call.
+      for(const [name,attr] of Object.entries(g.attributes))assert.equal(attr.count,g.attributes.position.count,name);
       for(let i=0;i<n;i+=97)assert.ok(g.index.array[i]<limit,'an unsampled vertex is drawn');
     }
   }

@@ -31,7 +31,7 @@ function geometry(city,device,from,to,index) {
   g.setAttribute('uv',facade);
   // The same half-float workaround as native city tiles on ANGLE/D3D11.
   const layer=city.layer.subarray(from*2,to*2);
-  g.setAttribute('uv2',attr(hardwareD3D11(device)?new Uint16Array(layer):layer,2));
+  g.setAttribute('uv2',new T.BufferAttribute(hardwareD3D11(device)?new Uint16Array(layer):layer,2));
   g.setAttribute('color',attr(city.tint,4,true));
   prepareCityGeometry(g,device);
   g.setIndex(new T.BufferAttribute(index,1).setUsage(city.ranks?T.StaticDrawUsage:T.DynamicDrawUsage));
