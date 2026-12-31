@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 import { flight, sources, tick } from './small-audio.mjs';
 import { createAudioSystem } from '../src/audio/index.js';
+import { LOOPS } from '../src/audio/loops/index.js';
 import a350 from '../src/aircraft/a350/spec.js';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 
@@ -15,13 +16,14 @@ async function advance(ms) {
   await flush();
 }
 
-const base = new URL('../assets/audio/', import.meta.url).href;
+const base = new URL('../assets/audio/', import.meta.url).href, code = new URL('../src/audio/loops/', import.meta.url).href;   // (the engine loops come with the code)
+const short = url => url.slice((url.startsWith(code) ? code : base).length);
 const requests = [], decoded = [], warnings = [];
 const attempts = key => requests.filter(file => file.startsWith(key + '.'));
-const starts = key => sources.filter(s => s.started !== undefined && s.buffer?.file?.startsWith(base + key + '.'));
+const starts = key => sources.filter(s => s.started !== undefined && (s.buffer?.file?.startsWith(base + key + '.') || s.buffer?.file?.startsWith(code + key + '.')));
 const decode = AudioContext.prototype.decodeAudioData;
 AudioContext.prototype.decodeAudioData = function (data) {
-  decoded.push(data.file.slice(base.length));
+  decoded.push(short(data.file));
   return decode.call(this, data);
 };
 console.warn = (...args) => warnings.push(args.join(' '));
@@ -40,7 +42,7 @@ async function begin(id, manifest, respond, { slow = false } = {}) {
   globalThis.fetch = async (url, init) => {
     if (url.endsWith('/runways.json')) return Response.json({ airports: [] });
     if (url === base + 'manifest.json') return Response.json(manifest);
-    const file = url.slice(base.length);
+    const file = short(url);
     requests.push(file);
     return await respond(file, init) || {
       ok: true, status: 200, arrayBuffer: async () => Object.assign(new ArrayBuffer(4), { file: url }),
@@ -59,7 +61,7 @@ async function load(...args) {
   return audio;
 }
 
-const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
+const flap = 'a350/flap_lever', tyre = 'a350/nose_touch';
 {
   const file = compressed(flap);
   const audio = await load('a350', { [flap]: aac }, missOnce(file));
@@ -91,7 +93,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   assert.equal(audio.buffer(tyre), pending, 'same promise through backoff');
   await advance(1500);
   assert.equal(await pending, null);
-  for (let i = 0; i < 60; i++) { audio.play('touchdown'); await flush(); }
+  for (let i = 0; i < 60; i++) { audio.play('noseTouch'); await flush(); }
   assert.deepEqual(attempts(tyre), [file, file, file]);
   assert.equal(cancelled, 3);
   assert.equal(warnings.filter(w => w.includes(tyre)).length, 1);
@@ -99,7 +101,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   await advance(60000);
   assert.equal(attempts(tyre).length, 3);
   assert.equal(starts(tyre).length, 0);
-  audio.play('touchdown');
+  audio.play('noseTouch');
   await flush();
   assert.equal(attempts(tyre).length, 4);
   assert.equal(starts(tyre).length, 1);
@@ -113,7 +115,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   });
   await advance(500);
   audio.play('flapLever');
-  audio.play('touchdown');
+  audio.play('noseTouch');
   await flush();
   assert.equal(starts(flap).length, 1);
   assert.equal(starts(tyre).length, 0);
@@ -133,7 +135,7 @@ const flap = 'a350/flap_lever', tyre = 'a350/touchdown_light';
   assert.equal(held.length, 3);
   audio.play('flapLever');
   audio.play('flapLever');
-  audio.play('touchdown');
+  audio.play('noseTouch');
   await flush();
   assert.equal(held.length, 4);
   assert.deepEqual(attempts(flap), [flap + '.wav']);
@@ -294,7 +296,7 @@ for (const reset of ['late', 'suspended clock', 'worker', 'flight', 'pause', 'mu
   const fan = 'a350/fan_lo';
   let signal;
   const { audio, ready } = await begin('a350', {}, (file, init) => {
-    if (file === fan + '.wav' && !signal) {
+    if (file === `${fan}.m4a?v=${LOOPS[fan].h}` && !signal) {
       signal = init.signal;
       return { ok: true, async arrayBuffer() { throw new TypeError('Error in body stream'); } };
     }
@@ -307,7 +309,7 @@ for (const reset of ['late', 'suspended clock', 'worker', 'flight', 'pause', 'mu
   await audio.loadAircraft('a350');
   await advance(10000);
   assert.equal(attempts(fan).length, 2);
-  assert.equal(decoded.filter(f => f === fan + '.wav').length, 1);
+  assert.equal(decoded.filter(f => f.startsWith(fan + '.m4a')).length, 1);
   assert.equal(starts(fan).length, 2);
   assert.deepEqual(warnings, []);
 }
@@ -362,7 +364,7 @@ for (const id of fleet) {
   const keys = [engine.file, roll.file, p.shots[shot]];
   for (const m4a of [true, false]) {
     const manifest = m4a ? Object.fromEntries(keys.map(k => [k, aac])) : {};
-    const files = keys.map(k => m4a ? compressed(k) : k + '.wav');
+    const files = keys.map(k => LOOPS[k] ? `${k}.m4a?v=${LOOPS[k].h}` : m4a ? compressed(k) : k + '.wav');
     const { audio, ready } = await begin(id, manifest, missOnce(...files));
     for (const [i, key] of keys.entries()) assert.deepEqual(attempts(key), [files[i]], id + ' preloads ' + key);
     const pending = audio.buffer(engine.file);

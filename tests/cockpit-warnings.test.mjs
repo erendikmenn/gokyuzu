@@ -176,6 +176,22 @@ const tests = {
     const both = r.said.filter((e) => e.t > 11 && e.t < 18).map((e) => e.id); assert.ok(both.every((id, i) => !i || id !== both[i - 1]), `in turns: ${both.join(' ')}`);
     assert.equal(r.count('vws:altlow'), 1); assert.ok(r.has('vws:altlow').ft < 51);
   },
+  async 'the F-35 with its horns and chimes switched off: the tone that stands for a word sounds as long as that word would'() {
+    const fly = async (prefs) => { const r = await hear('f35', { engines: [{ n1: 0.75 }], altitude: 1500 * FT, ias: 170 * KT, fuel: 2500, position: { x: 9e4 } }, (t, f) => { f.verticalSpeed = f.altitude / FT > 300 ? -900 * FPM : 0; if (t > 60) f.fuel = 700; }, 90, { prefs }); return [r.count('vms:toldg'), r.count('vms:fuelLow'), r.count('vms:altitude')]; };
+    assert.deepEqual(await fly(null), [1, 1, 1]);
+    assert.deepEqual(await fly({ voice: 'all', chimes: false }), [1, 1, 1]);
+    assert.deepEqual(await fly({ voice: 'critical', chimes: false }), [1, 0, 1]);
+    assert.deepEqual(await fly({ voice: 'off', chimes: false }), [0, 0, 0]);
+  },
+  async 'the F-22 and KAAN with the chimes switched off: fire and low fuel, for which they have only the tone'() {
+    for (const id of ['f22', 'kaan']) {
+      const fly = async (prefs) => { const r = await hear(id, { engines: [{ n1: 0.75 }, { n1: 0.75 }], altitude: 9000 * FT, ias: 250 * KT, fuel: 5000, position: { x: 9e4 } }, (t, f) => { f.warnings = { fire: t > 10 }; if (t > 30) f.fuel = 700; }, 50, { prefs }); return [r.count('icaw:failure'), r.count('icaw:fuel_low')]; };
+      assert.deepEqual(await fly(null), [1, 1], id);
+      assert.deepEqual(await fly({ voice: 'all', chimes: false }), [1, 1], id);
+      assert.deepEqual(await fly({ voice: 'critical', chimes: false }), [1, 0], id);
+      assert.deepEqual(await fly({ voice: 'off', chimes: false }), [0, 0], id);
+    }
+  },
   async 'the choice in the settings: only what is vital, or nothing'() {
     const dive = (prefs) => hear('b737', { altitude: 2600 * FT, ias: 160 * KT, gear: 1, gearHandleDown: true, flapsIndex: 7, vSpeeds: { vls: 60 } }, (t, f) => { f.verticalSpeed = f.altitude / FT > 500 && !f.saved ? -4200 * FPM : (f.saved = 8); f.throttle = 0.1; }, 40, { prefs });
     const all = await dive(null), some = await dive({ voice: 'critical', chimes: true }), none = await dive({ voice: 'off', chimes: false });
