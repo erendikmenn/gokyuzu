@@ -131,6 +131,31 @@ for(const [id,towns] of Object.entries({
 
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
+{
+  // The sets a flight along these points would load, as the game asks.
+  const flight=(...points)=>{
+    let id=null;const seen=[];
+    for(let i=1;i<points.length;i++)for(let [a,b]=[points[i-1],points[i]],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.0006),k=0;k<=n;k++) {
+      const lat=a[0]+(b[0]-a[0])*k/n,lon=a[1]+(b[1]-a[1])*k/n,next=at(lat,lon);
+      if(next&&next!==id&&(!id||leftRegion(id,lat,lon)))seen.push(id=next);
+    }
+    return seen;
+  };
+  const zigzag=(a,b,n,w)=>Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n+(i%2?w:-w)]);
+  // An old town next to the border gets its own set at once,
+  assert.deepEqual(flight([52.21,7.1],[52.221,6.896]),['germany','netherlands']);
+  assert.deepEqual(flight([50.776,6.084],[50.849,5.689],[50.643,5.573]),['germany','netherlands','belgium']);
+  assert.deepEqual(flight([48.573,7.84],[48.583,7.746]),['germany','france']);
+  // and keeps it on short trips across the river.
+  assert.equal(flight(...Array.from({length:10},(_,i)=>i%2?[48.583,7.746]:[48.573,7.84])).length,2,'Strasbourg and Kehl');
+  // Turns of 2.5 km to both sides of the Rhine and of the Dutch border.
+  assert.equal(flight(...zigzag([48.65,7.85],[48.86,8.13],12,.034)).length,1,'along the Rhine');
+  assert.ok(flight(...zigzag([51.85,6.72],[52.1,6.75],10,.036)).length<=2,'along the Dutch border');
+  // The Channel and the borders of Italy.
+  assert.deepEqual(flight([51.13,1.31],[50.95,1.85]),['uk','france']);
+  assert.deepEqual(flight([41.9,12.48],[43.79,7.61],[43.7,7.26]),['italy']);
+  assert.ok(leftRegion('uk',50.95,1.86)&&leftRegion('france',51.13,1.31)&&!leftRegion('uk',51.13,1.31));
+}
 
 const rnd=n=>{n=Math.imul(n^(n>>>15),0x2c1b3c6d);n=Math.imul(n^(n>>>12),0x297a2d39);return (n^(n>>>15))>>>0;};
 function town(lat,lon,plan) {

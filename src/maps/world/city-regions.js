@@ -452,11 +452,13 @@ export function regionAt(lat,lon) {
   share=last?oldShare(last,lat,lon):0;
   return last;
 }
-/** Some 15 km past the border of a country. A flight along the border does
- * not exchange the sets at every turn. */
+/** Some 3 km past the border of a country, or in an old town of the next
+ * one. A flight along the border does not exchange the sets at every turn. */
 export function leftRegion(id,lat,lon) {
-  const r=regions.find(r=>r.id===id),x=.14/Math.cos(lat*Math.PI/180);
-  return !r||[-1,0,1].every(i=>[-1,0,1].every(j=>!covers(r,lat+.14*i,lon+x*j)));
+  const r=regions.find(r=>r.id===id),y=.03,x=y/Math.cos(lat*Math.PI/180);
+  if(!r)return true;
+  const next=regionAt(lat,lon);
+  return next!==r&&core(next)||[-1,0,1].every(i=>[-1,0,1].every(j=>!covers(r,lat+y*i,lon+x*j)));
 }
 function oldShare(r,lat,lon) {
   let share=r.age;
