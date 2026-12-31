@@ -131,9 +131,10 @@ function palace(m) {
   });
   for(const [x,z,X,Z,w,rise] of ranges) {
     const a=Math.atan2(X-x,Z-z),L=Math.hypot(X-x,Z-z),at=(k,y)=>ring((x+X)/2,(z+Z)/2,w-k,L-k,a,y);
-    // The skyline archive leaves the palace out, so that beyond some 3.5 km
-    // the city has no walls here. These stand inside its own.
-    if(!detail)skin(at(3,-20),at(3,eaves),chantilly,false);
+    // The city has no walls here until its tile arrives, nor beyond some
+    // 3.5 km, as the skyline archive leaves the palace out. These stand
+    // inside its own.
+    skin(at(3,-20),at(3,eaves),chantilly,false);
     skin(at(0,eaves-1),at(rise*.95,eaves+rise),slate,false);
     skin(at(rise*.95,eaves+rise),at(rise*.95+2.5,eaves+rise+.7),leads);
   }
