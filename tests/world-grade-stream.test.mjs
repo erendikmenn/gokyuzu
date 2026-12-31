@@ -6,6 +6,9 @@ import { gameCity } from '../src/maps/world/game-city.js';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { settledSurface } from '../src/maps/world/building-grade.js';
 
+// The city settles within half a millisecond of each frame. On a busy machine
+// that can pass before the first lot: here the clock stands.
+Object.defineProperty(performance,'now',{value:()=>0});
 const uniforms={
   uGlobalFade:{value:1},uPeakArea:{value:{w:0}},
   uRelief:{value:[{x:183,z:1},{x:-1,z:0}]},
