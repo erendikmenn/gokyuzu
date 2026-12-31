@@ -264,6 +264,10 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   const tiled=(lat,lon,o)=>part(town(lat,lon,o),s=>s.roof===regionAt(lat,lon).roof);
   for(const [lat,lon] of [[39.6245,19.9225],[37.9728,23.7285],[37.566,22.797]])assert.ok(tiled(lat,lon)>.65,'tiles at '+lat);
   assert.ok(tiled(37.987,23.737)<.2);
+  // The far layer draws the same share.
+  const distant=(lat,lon)=>part(Array.from({length:256},(_,seed)=>far('house_siding','roof_tar',12,lat,lon,seed)),s=>s.roof===regionAt(lat,lon).roof);
+  for(const [lat,lon] of [[39.6245,19.9225],[37.9728,23.7285],[37.566,22.797],[37.987,23.737]])
+    assert.ok(Math.abs(distant(lat,lon)-tiled(lat,lon))<.12,'far tiles at '+lat+' '+distant(lat,lon)+' '+tiled(lat,lon));
   {
     const {quarters}=regionAt(39.6245,19.9225),q=quarters[0],[low,share]=q.slice(4),walls=town(39.6245,19.9225).map(s=>s.wall.name);
     q[4]=undefined;assert.ok(tiled(39.6245,19.9225)>.65,'a share without heights');
