@@ -127,19 +127,33 @@ export function skylineBlocks(plans,extent,span,lat,lon) {
   return grounded(blocks,plans,3/step);
 }
 
-// The podium below a tower can be too low for the silhouette, or come after
-// the last block. The tower would hang in the air. Extend a raised part down
-// through the parts that carry it in the source. Without such a part it can be
-// the slab above an open terrace, for which the game draws the columns. Else
-// it is a canopy or a bridge: leave it out.
-const terrace=25;
+// Does a point lie in a ring, or at most `gap` from its edge?
+function near({x,y},ring,gap) {
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++) {
+    const a=ring[i],b=ring[j],dx=b.x-a.x,dy=b.y-a.y;
+    if((a.y>y)!==(b.y>y)&&x<a.x+(y-a.y)*dx/dy)inside=!inside;
+    const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));
+    if(Math.hypot(a.x+t*dx-x,a.y+t*dy-y)<=gap)return true;
+  }
+  return inside;
+}
+const adjoin=(a,b,gap)=>a.some(p=>near(p,b,gap))||b.some(p=>near(p,a,gap));
+
+// The podium below a tower can be too low for the silhouette, come after the
+// last block, or be missing from the source. The tower would hang in the air.
+// Extend a raised part down through the parts that carry it in the source,
+// else to the ground where it is taller than the gap below it. The slab above
+// a high open terrace stays: the game draws its columns. What is left is a
+// canopy, a bridge or a crown without its tower: leave it out.
+const terrace=25,columns=35;
 function grounded(blocks,plans,gap) {
   const kept=new Set(blocks.filter(b=>!(b.base>4)));
   for(const b of blocks)if(!b.bounds)envelope(b);
   const held=(b,open=4)=>{
     const u=b.bounds;
-    for(const {base,height,bounds:v} of kept)if(base<b.base&&height>=b.base-open&&
-      Math.max(u.x-v.X,v.x-u.X,u.y-v.Y,v.y-u.Y)<=gap)return true;
+    for(const {base,height,bounds:v,points} of kept)if(base<b.base&&height>=b.base-open&&
+      Math.max(u.x-v.X,v.x-u.X,u.y-v.Y,v.y-u.Y)<=gap&&adjoin(points,b.points,gap))return true;
   };
   for(const b of blocks.filter(b=>b.base>4).sort((a,b)=>a.base-b.base)) {
     const {cx,cz,area}=plans[b.rank];
@@ -150,7 +164,11 @@ function grounded(blocks,plans,gap) {
       if(!below)break;
       b.base=below.base;
     }
-    if(b.base<=4||held(b,terrace))kept.add(b);
+    if(b.base>4&&!held(b)&&!(b.base>=columns&&held(b,terrace))) {
+      if(b.height<2*b.base)continue;
+      b.base=0;
+    }
+    kept.add(b);
   }
   return blocks.filter(b=>kept.has(b));
 }

@@ -24,22 +24,27 @@ assert.equal(blocks[1].height,83,'abutting towers remain independent');
 assert.equal(blocks[2].height,18,'same-height-band neighbours become one block weighted by roof area');
 assert.equal(blocks[2].members,2);
 assert.equal(blocks[3].members,1,'preserve the street gap');
-// A tower on a low podium reaches the ground, a crown keeps its place on the
-// tower, and a canopy on columns is left out.
+// A tower on a low podium, or without one, reaches the ground. A crown keeps
+// its place on the tower. A canopy and a crown without its tower are left out.
 {
-  const part=(w,base,height,x=400)=>({...plan(x-w/2,400-w/2,w,w,height,9),base});
-  const list=skylineBlocks([part(30,140,200),part(30,6,141),part(20,200,215),part(60,0,6.5),
-    part(40,30,36,700),part(3,0,31,700)],1024,1024,48,2);
-  assert.deepEqual(list.map(b=>[b.base,b.height]).slice(0,3),[[140,200],[0,141],[200,215]]);
-  assert.ok(!list.some(b=>b.height===36));
-  assert.deepEqual(skylineBlocks([part(30,80,200),part(30,0,60)],1024,1024,48,2).map(b=>b.base),[80,0],'open terrace');
-  assert.deepEqual(skylineBlocks([part(30,80,200),part(30,0,40)],1024,1024,48,2).map(b=>b.base),[0]);
-  assert.deepEqual(skylineBlocks([part(30,140,200),part(5,0,141)],1024,1024,48,2),[]);
+  const part=(w,base,height,x=400,y=400)=>({...plan(x-w/2,y-w/2,w,w,height,9),base});
+  const all=list=>skylineBlocks(list,1024,1024,48,2).map(b=>[b.base,b.height]);
+  assert.deepEqual(all([part(30,140,200),part(30,6,141),part(20,200,215),part(60,0,6.5),
+    part(40,30,36,700),part(3,0,31,700)]),[[140,200],[0,141],[200,215]]);
+  assert.deepEqual(all([part(30,80,200),part(30,0,60)]),[[80,200],[0,60]],'open terrace');
+  assert.deepEqual(all([part(30,30,200),part(30,0,10)]),[[0,200],[0,10]],'too low for drawn columns');
+  assert.deepEqual(all([part(30,80,200),part(30,0,40)]),[[0,200],[0,40]]);
+  assert.deepEqual(all([part(30,140,200),part(5,0,141)]),[]);
+  assert.deepEqual(all([part(30,24,189)]),[[0,189]],'the podium is missing');
+  // A bent podium around the tower does not touch it, only its bounds do.
+  const bend=[[300,300],[500,300],[500,320],[320,320],[320,500],[300,500],[300,300]].map(([x,y])=>({x,y}));
+  assert.deepEqual(all([part(30,60,140),{...plan(300,300,200,200,60,8),rings:[bend],area:7600}]),[[0,140],[0,60]]);
 }
 // Both sides of a recess lie on one line without touching. A real crossing
 // and an edge that runs back over another one are still refused.
 const ring=points=>skylineBlocks([{...plan(400,400,90,60,120,7),rings:[[...points,points[0]].map(([x,y])=>({x,y}))]}],1024,1024,48,2).length;
 assert.equal(ring([[400,400],[430,400],[430,420],[460,420],[460,400],[490,400],[490,460],[400,460]]),1);
+assert.equal(ring([[400,400],[460,400],[460,430],[440,430],[440,450],[460,450],[460,490],[400,490]]),1,'upright facade');
 assert.equal(ring([[400,400],[490,460],[490,400],[400,440]]),0);
 assert.equal(ring([[400,400],[460,400],[460,430],[430,430],[430,400],[490,400],[490,460],[400,460]]),0);
 const t={x:1024,y:1024,key:'skyline52/1024-1024'},cell=packCell(8192,8192,blocks);

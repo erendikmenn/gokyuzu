@@ -73,10 +73,10 @@ try {
     });
     return store(gzipSync(Buffer.concat([Buffer.from('P53D'),u32(top.length),...top])));
   };
-  const codes=[[4206*16384+6089,cityRow],[6*2**29+525*16384+761,page]];
-  const names=[cityRow,page].sort((a,b)=>a[0]<b[0]?-1:1);
-  const survey=store(gzipSync(Buffer.concat([Buffer.from('IWS2'),u32(2,2),...names.map(hex),
-    u32(codes[0][0],codes[1][0]-codes[0][0],...codes.map(([,r])=>names.indexOf(r)),...codes.map(([,r])=>r[1]),...codes.map(([,r])=>r[2]))])));
+  const codes=[[4206*16384+6089,cityRow],[4207*16384+6089,lowRow],[6*2**29+525*16384+761,page]];
+  const names=[block,page[0]].sort();
+  const survey=store(gzipSync(Buffer.concat([Buffer.from('IWS2'),u32(codes.length,2),...names.map(f=>Buffer.from(f,'hex')),
+    u32(...codes.map(([c],i)=>c-(codes[i-1]?.[0]??0)),...codes.map(([,r])=>names.indexOf(r[0])),...codes.map(([,r])=>r[1]),...codes.map(([,r])=>r[2]))])));
   const map={planet53:planetRecord(planet.slice(0,-1),planet.slice(-1)),survey52:survey,'osm/4207-6089':cityRow};
   writeFileSync(join(stage,'map.json'),JSON.stringify(map));
   writeFileSync(join(extra,'pages.json'),JSON.stringify({'osm/4201-6088':store(small,extra)}));
@@ -103,7 +103,8 @@ try {
   const cells=await read('skyline52/525-761');
   assert.deepEqual(cells.map(c=>c[0]),[0,1,11,13,14,15],'cell order. The low tile 4204-6089 stays out');
   assert.ok(cells[0].equals(old),'a published cell keeps its bytes');
-  // 4206 and 4207 are also small planet tiles. The survey and the direct row win.
+  // 4206 and 4207 are also small planet tiles, 4207 a small survey tile too. The
+  // survey wins over the planet, the direct row over both.
   assert.equal(cells[4].readUInt16LE(1),40);assert.equal(cells[5].readUInt16LE(1),40);
   assert.equal((await read('skyline52/1024-1024')).length,1);
 
@@ -140,9 +141,19 @@ try {
   for(const files of [{'pages.json':{'osm/4200-6088':taller}},{'planet.json':{planet53:planetRecord(swap)}},
     {'planet.json':{planet53:planetRecord(planet.filter(([id])=>id!==planetId('osm/4200-6088')))}}])
     assert.throws(()=>fill(files),/another tile now.*4200-6088/);
-  const again=fill({'planet.json':{planet53:planetRecord(swap)}},{rebuild:true,minBytes:1e6});
+  const again=fill({'planet.json':{planet53:planetRecord(swap)}},{rebuild:true,minBytes:1e6,blocks:50});
   assert.equal(again.stats.rebuilt,1);assert.equal(again.stats.added,0);
   assert.ok(again.page('skyline52/525-761')[0].equals(packCell(4200,6088,tileBlocks(tile(40,60),4200,6088).blocks)));
+  assert.deepEqual(again.source.removed,[]);
+  // A supplement page that lacks a published cell, or a tile without buildings.
+  const back=fill({'pages.json':{'osm/4201-6088':store(small),'skyline52/525-761':pageRow([second])}},{rebuild:true,minBytes:1e6});
+  assert.deepEqual(back.page('skyline52/525-761').map(c=>c[0]),[0,1]);
+  assert.throws(()=>fill({'pages.json':{'skyline52/525-761':pageRow([second])}},{rebuild:true}),/no tile: 4201-6088/);
+  const changed=Buffer.from(old);changed[10]^=1;
+  assert.throws(()=>fill({'pages.json':{'skyline52/525-761':pageRow([changed])}}),/loses or changes a published cell/);
+  const bare=fill({'pages.json':{'osm/4200-6088':store(tile(1,5))}},{rebuild:true,minBytes:1e6});
+  assert.deepEqual(bare.source.removed,['skyline52/525-761']);
+  assert.equal(bare.stats.emptied,1);assert.deepEqual(bare.refs,{});
   assert.throws(()=>fill({'pages.json':{'osm/16390-6088':cityRow}}),/Invalid archive key/);
   // Credits cover the cells that a rewritten page already had.
   const credited=store(tile(40,30,'Microsoft Global ML Building Footprints'));
@@ -156,6 +167,8 @@ try {
 
   assert.throws(()=>fillSkyline(stage,out,{minBytes:1}),/not empty/);
   assert.throws(()=>fillSkyline(stage,join(stage,'new')),/outside the stage/);
+  assert.throws(()=>fillSkyline(stage,join(stage,'a','b')),/outside the stage/);
+  assert.ok(!readdirSync(stage).includes('a'));
   symlinkSync(stage,join(root,'link'));
   assert.throws(()=>fillSkyline(stage,join(root,'link','new')),/outside the stage/);
   assert.throws(()=>fillSkyline(stage,join(root,'none'),{supplements:[root]}),/No pages.json/);

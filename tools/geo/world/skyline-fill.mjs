@@ -42,10 +42,9 @@ export function mergeCells(published,added) {
 }
 
 const cellOf=(page,slot)=>[(page%2048)*8+slot%8,(page>>11)*8+(slot>>3)];
-const real=path=>existsSync(path)?realpathSync.native(path):join(realpathSync.native(dirname(resolve(path))),basename(path));
+const real=path=>existsSync(path)?realpathSync.native(path):join(real(dirname(resolve(path))),basename(path));
 
 export function fillSkyline(stage,output,{supplements=[],minBytes=10000,blocks:least=100,tower=80,rebuild=false,log=()=>{}}={}) {
-  mkdirSync(dirname(resolve(output)),{recursive:true});
   if((real(output)+sep).startsWith(real(stage)+sep))throw Error('Choose an output folder outside the stage');
   mkdirSync(output,{recursive:true});
   if(readdirSync(output).length)throw Error('Output folder is not empty');
@@ -61,6 +60,7 @@ export function fillSkyline(stage,output,{supplements=[],minBytes=10000,blocks:l
     const cells=new Map(open(id,row).map(c=>[c[0],c])),old=before.get(id);
     if(old&&slots(old)!==slots(row)&&!rebuild)for(const c of open(id,old))
       if(!cells.get(c[0])?.equals(c))throw Error('A supplement loses or changes a published cell of skyline52/'+id%2048+'-'+(id>>11));
+    if(old&&rebuild)for(const c of open(id,old))if(!cells.has(c[0]))cells.set(c[0],c);
     for(const slot of cells.keys())present.set(cellId(...cellOf(id,slot)),id*64+slot);
   }
 
@@ -76,7 +76,11 @@ export function fillSkyline(stage,output,{supplements=[],minBytes=10000,blocks:l
     if(stale.length)throw Error(stale.length+' published cells have another tile now. Use --rebuild: '+stale.slice(0,6).join(', '));
   }
 
-  const fresh=new Map(),stats={tiles:0,added:0,rebuilt:0,kept:0,urban:0,blocks:0,pages:0,extended:0,archives:0,bytes:0,maxPage:0};
+  if(rebuild) {
+    const lost=[...present.keys()].filter(id=>!tiles.has(id));
+    if(lost.length)throw Error(lost.length+' published cells have no tile: '+lost.slice(0,6).map(id=>Math.floor(id/16384)+'-'+id%16384).join(', '));
+  }
+  const fresh=new Map(),stats={tiles:0,added:0,rebuilt:0,kept:0,emptied:0,urban:0,blocks:0,pages:0,extended:0,archives:0,bytes:0,maxPage:0};
   let supplemented=false;
   const wanted=[...tiles].filter(([id,row])=>present.has(id)?rebuild:own.has(id)||row[2]>=minBytes)
     .sort((a,b)=>a[1][0]<b[1][0]?-1:a[1][0]>b[1][0]?1:a[1][1]-b[1][1]);
@@ -85,14 +89,15 @@ export function fillSkyline(stage,output,{supplements=[],minBytes=10000,blocks:l
     if(++stats.tiles%2000===0)log('z14 '+stats.tiles+' / '+wanted.length);
     if(!again&&!own.has(id)&&blocks.length<least&&!blocks.some(b=>b.height>=tower))continue;
     const cell=packCell(x,y,blocks);
-    if(!cell)continue;
+    if(!cell) {stats.emptied+=again;continue;}
     supplemented||=extra;
     const page=pageId(x>>3,y>>3);
     if(!fresh.has(page))fresh.set(page,[]);
     fresh.get(page).push(cell);
     stats[again?'rebuilt':'added']++;
   }
-  if(rebuild)for(const id of pages.keys())if(!fresh.has(id))throw Error('Nothing left on skyline52/'+id%2048+'-'+(id>>11));
+  // The game refuses an empty page. Its row has to leave map.json.
+  const removed=rebuild?[...pages.keys()].filter(id=>!fresh.has(id)).map(id=>'skyline52/'+id%2048+'-'+(id>>11)):[];
   const refs={};
   let parts=[],size=0;
   function flush() {
@@ -132,7 +137,7 @@ export function fillSkyline(stage,output,{supplements=[],minBytes=10000,blocks:l
     licence:'https://www.openstreetmap.org/copyright',sourceIndex:digest(readFileSync(join(stage,'map.json'))),
     supplements:supplements.map(dir=>Object.fromEntries(['pages.json','planet.json'].filter(f=>existsSync(join(dir,f)))
       .map(f=>[f,digest(readFileSync(join(dir,f)))]))),
-    limits:{minBytes,blocks:least,tower},rebuild,stats};
+    limits:{minBytes,blocks:least,tower},rebuild,removed,stats};
   if(supplemented)metadata.additional=[{source:supplier,licence:'CDLA-Permissive-2.0'}];
   writeFileSync(join(output,'source.json'),JSON.stringify(metadata,null,2));
   return stats;

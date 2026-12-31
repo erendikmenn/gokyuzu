@@ -162,6 +162,8 @@ in Shenzhen, Dubai and Nanjing. A much lower one can exceed the memory of Node.
 
 `--rebuild` packs all published cells again from their current tiles and adds the missing
 ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
+A page on which nothing is left is listed under `removed` in `source.json`: delete its
+row from `map.json`, the game refuses an empty page.
 Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
 direct rows and would drop the other cells of the page.
 
