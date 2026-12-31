@@ -30,8 +30,8 @@ AD-A145469 (USAF 1984, tables 4-6 and 9) says the same in words: F-4D "3 beeps i
 
 | Seconds | What | Measured |
 |---|---|---|
-| 128.5-133.7 | on the target | lines exactly 125 Hz apart (reticle), strongest 1375, 1500, 1625 Hz (−3.5, 0, −4.4 dB), a second hump at 2000-2250 Hz (−16); these lines explain 85-97 % of each 64 ms slice; strength steady within 12 % |
-| 137.0-138.4 | the target breaking up | the same lines, each flaring up and dying by itself. **No film has the seeker without any target: `seeker-search` is an estimate from this slice** |
+| 128.5-133.7 (without 129.77-131.42: another tone at 980 Hz lies over it) | on the target | lines exactly 125 Hz apart (reticle), strongest 1375, 1500, 1625 Hz (−3.5, 0, −4.4 dB), a second hump at 2000-2250 Hz (−16); these lines explain 85-97 % of each 64 ms slice; strength steady within 12 % |
+| 137.0-138.4 | the target breaking up | the same lines, each flaring up and dying by itself (on the target they do so too, by 2-6 dB). **No film has the seeker without any target: `seeker-search` is an estimate from this slice** |
 
 AD-A145469: F-16 weapon tone 400-2000 Hz, F-4D AIM-9 400-1200 Hz, F-15 "buzzy growl".
 

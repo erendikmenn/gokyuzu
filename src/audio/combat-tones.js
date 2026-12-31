@@ -23,7 +23,7 @@ export const EMITTERS = {
   'sam-track': { hz: 938, db: [-22, -1.3, -15.3, 0, -10.6, -5.6, -21.8, -27.2], ragged: 0.78 },                             // [S3] 206.6 s, 219.5 s
   'sam-search': { hz: 1785, db: [-25, 0, -20, -23.7], ragged: 0.2, gate: [0.0084, 0.0305], gateNew: [0.018, 0.0209] },     // [S3] 254.0 s, 255.6 s
   // (no film of a fighter's radar: the receiver's own sound at another rate, inside the 1600 … 5000 Hz of AD-A145469; estimated)
-  fighter: { hz: 1340, db: [-22, 0, -15.3, -2, -14, -12], ragged: 0.78 },
+  fighter: { hz: 1340, db: [-22, 0, -15.3, -2, -22, -32], ragged: 0.78 },
 };
 /** Three bursts, a fourth begins the steady sound. */
 export const NEW_GUY = { bursts: 3, sec: 1.578, on: 0.264 };
@@ -83,6 +83,13 @@ function closed(x, n) {
   return y;
 }
 
+/** Noise that closes on itself; under: Hz, darker above it, a seventh of the rest stays. */
+function around(n, rate, seed, under = 0) {
+  const x = crackle(n + Math.round(0.05 * rate), rate, seed, LOOP, 0);
+  if (under) { const low = low8(x.slice(), rate, under); for (let i = 0; i < x.length; i++) x[i] = low[i] + 0.14 * x[i]; }
+  return closed(x, n);
+}
+
 /** A radar's pulses as the receiver plays them, `sec` long; pitch and strength waver a little, as they do on the film. */
 function radar(name, sec, rate, gate) {
   const E = EMITTERS[name], n = Math.round(sec * rate), x = new Float32Array(n), over = Math.round(0.05 * rate), h = closed(crackle(n + over, rate, 71 + E.hz, sec), n), a = E.db.map(amp);
@@ -110,13 +117,16 @@ const TONES = {
     }
     return level(x, 0.1, (i) => (i / rate) % cyc < LAUNCH.on);
   } },
-  // the seeker on its target: the measured tones, a little unsteady in pitch (0.6 %) and strength (12 %), with the noise that lies close around them
+  // the seeker on its target: the measured tones, a little unsteady in pitch (0.6 %) and strength (12 %), each flaring a little
+  // by itself (the middle one least), with the noise that lies close around them
   'seeker-lock': { sec: LOOP, loop: true, make(rate, n) {
-    const x = new Float32Array(n), a = SEEKER.db.map(amp), h = crackle(n, rate, 9, LOOP, 0), r = noise(77), pitch = wander(LOOP, [[2, 0.5, 2], [5, 0.4, 0.4], [17, 0.3, 3]]), force = wander(LOOP, [[3, 0.6, 0], [10, 0.35, 2], [19, 0.3, 4]]);
+    const x = new Float32Array(n), a = SEEKER.db.map(amp), h = around(n, rate, 9), r = noise(77), rr = noise(4711), steps = Math.round(LOOP / 0.06), pitch = wander(LOOP, [[2, 0.5, 2], [5, 0.4, 0.4], [17, 0.3, 3]]), force = wander(LOOP, [[3, 0.6, 0], [10, 0.35, 2], [19, 0.3, 4]]);
+    const each = a.map((_, k) => Array.from({ length: steps }, () => amp((k === 7 ? 1.2 : 4) * (rr() + rr()))));
     let p = 0, u = 0, w = 0;
     for (let i = 0; i < n; i++) {
       const t = i / rate, slow = TAU * 1500 * t; p += TAU * SEEKER.hz * (1 + 0.006 * pitch(t)) / rate;
-      let v = 0; for (let k = 0; k < a.length; k++) v += a[k] * Math.cos((SEEKER.first + k) * p + phaseOf(k));
+      const s = t / LOOP * steps, k0 = Math.floor(s) % steps, k1 = (k0 + 1) % steps, m = s % 1;
+      let v = 0; for (let k = 0; k < a.length; k++) v += a[k] * (each[k][k0] * (1 - m) + each[k][k1] * m) * Math.cos((SEEKER.first + k) * p + phaseOf(k));
       u += 0.06 * (r() - u); w += 0.06 * (r() - w);
       x[i] = v * (1 + 0.14 * force(t)) + 0.1 * h[i] + 2.5 * (u * Math.cos(slow) + w * Math.sin(slow));
     }
@@ -124,7 +134,7 @@ const TONES = {
   } },
   // … and looking for one (estimated): the reticle still beats, each tone flares up and fades by itself 13 times a second, noise beats with them
   'seeker-search': { sec: LOOP, loop: true, make(rate, n) {
-    const x = new Float32Array(n), h = crackle(n, rate, 5, LOOP, 0), r = noise(20260), a = SEEKER.off.map(amp), pitch = wander(LOOP, [[2, 0.4, 0], [7, 0.4, 2], [31, 0.3, 4]]), steps = Math.round(LOOP / 0.075);
+    const x = new Float32Array(n), h = around(n, rate, 5, 2500), r = noise(20260), a = SEEKER.off.map(amp), pitch = wander(LOOP, [[2, 0.4, 0], [7, 0.4, 2], [31, 0.3, 4]]), steps = Math.round(LOOP / 0.075);
     const row = (db) => Array.from({ length: steps }, () => amp(db * (r() + r()))), each = a.map(() => row(6)), all = row(1.2), from = 0.45 * Math.sqrt(a.reduce((e, v) => e + v * v / 2, 0) / power(h));
     let p = 0;
     for (let i = 0; i < n; i++) {

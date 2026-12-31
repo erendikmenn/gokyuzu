@@ -19,7 +19,7 @@ export const SOUNDS = {
   // ---- threat warning receiver, own weapons (cues.js puts the rwr-* loops together). Bursts −25 LUFS, the steady sound −28, a voice −19 ----
   'rwr-new': tone('rwr-new-fighter', -8), 'rwr-ground': tone('rwr-new-sam-track', -8),
   'rwr-clear': tone('clear', 2),
-  'rwr-buzz': tone('rwr-fighter', -11, { loop: true, tau: 0.03 }), 'rwr-search': tone('rwr-sam-search', -7, { loop: true, tau: 0.03 }),
+  'rwr-buzz': tone('rwr-fighter', -11, { loop: true, tau: 0.004 }), 'rwr-search': tone('rwr-sam-search', -7, { loop: true, tau: 0.004 }),
   'radar-lock': tone('lock', -4), 'radar-lost': tone('lost', -2), beep: tone('beep', -6), rasp: tone('rasp', 0),
   'lock-won': tone('won', -2), 'hit-self': tone('hit', -1), 'hit-other': tone('score', -2), regen: tone('regen', 1), 'job-done': tone('done', -3),
   'step-done': tone('step', 0), 'rock-ok': tone('nod', 1), answer: tone('answer', 1), 'false-alarm': tone('off', 2), tick: tone('tick', 6), low: tone('low', -4),
