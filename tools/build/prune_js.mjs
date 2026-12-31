@@ -6,6 +6,8 @@
 // it started with.
 //  - every deploy records its chunk list in js/_deploys/<UTC time>.json (chunks = every .js and .wasm in dist/js: the
 //    page chunks, the worker entry, the WASM flight core)
+//  - only files directly under js/ are chunks (dist/js is flat). Directories under js/ are never touched: js/dunya-2712-v1/
+//    holds the world map (thousands of files, uploaded on their own; no deploy lists them)
 //  - kept: the chunks of the current deploy, of the one before it, and of every deploy replaced less than RETAIN_DAYS ago
 //  - the unbundled modules of the last deploy before the bundle (src/**/*.js, node_modules/three/build/, the rest of
 //    node_modules/three/examples/jsm/ except the Draco/Basis decoders; deploy.sh's syncs leave them alone) count as
@@ -25,6 +27,9 @@ const stampOf = (ms) => new Date(ms).toISOString().replace(/[-:.]/g, '');   // 2
 export const isLegacy = (key) => (/^src\/.*\.m?js$/.test(key) || /^node_modules\/three\/(build|examples\/jsm)\//.test(key))
   && !/^node_modules\/three\/examples\/jsm\/libs\/(draco|basis)\//.test(key);
 
+/** A chunk of some build: directly under js/. Anything in a directory there (world map, deploy records) is not. */
+export const isChunk = (key) => /^js\/[^/]+$/.test(key);
+
 /**
  * What to write and delete. now: ms; current: chunk file names of this deploy; markers: [{ key, at (ms), chunks, legacy }]
  * already in the bucket; jsKeys: every key under js/; legacyKeys: keys for which isLegacy() holds.
@@ -38,7 +43,7 @@ export function plan({ now, current, markers, jsKeys, legacyKeys, retainDays = R
   const dropped = gens.filter((g) => !kept.includes(g));
   const keepChunks = new Set(kept.flatMap((g) => g.chunks.map((c) => `js/${c}`)));
   const del = [
-    ...jsKeys.filter((k) => !k.startsWith(MARKERS) && !keepChunks.has(k)),
+    ...jsKeys.filter((k) => isChunk(k) && !keepChunks.has(k)),
     ...(dropped.some((g) => g.legacy) ? legacyKeys : []),
     ...dropped.filter((g) => !write.includes(g)).map((g) => g.key),
   ];
