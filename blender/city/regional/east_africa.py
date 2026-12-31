@@ -50,8 +50,8 @@ def tenement():
 
 
 def swahili():
-    """Stone Town, Mombasa, Lamu, Bagamoyo, and the Indian streets inland: coral rag under lime grey with rain, fretted
-    balconies of teak, a carved door, pointed and round heads."""
+    """Stone Town, Mombasa, Lamu, Bagamoyo: coral rag under lime grey with rain, fretted
+    balconies of teak, studded shutters under a carved lintel, pointed and round heads."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, trim = photo.plaster('wall', (232, 224, 204), dirt=0.34), m_plain('trim', (236, 230, 214), rough=0.92, noise=0.12, tint=0.4)
     teak, light, dark = m_plain('teak', (106, 72, 48), rough=0.75, noise=0.12), m_plain('light', (134, 98, 66), rough=0.75, noise=0.1), m_plain('dark', (50, 36, 28), rough=0.8)
@@ -63,7 +63,7 @@ def swahili():
         for f in range(2):
             z = oz + f * fh
             wins = [(ox + 4.75, ox + 5.65, z + 0.7, z + 2.5), (ox + 6.45, ox + 7.35, z + 0.7, z + 2.5)]
-            other = (ox + 1.15, ox + 2.85, z + 0.03, z + 2.75) if f == 0 else (ox + 1.4, ox + 2.6, z + 0.12, z + 2.3)
+            other = (ox + 1.15, ox + 2.85, z + 0.75, z + 2.75) if f == 0 else (ox + 1.4, ox + 2.6, z + 0.12, z + 2.3)
             wall_with_holes(ox, ox + W, z, z + fh, [other, *wins], wall)
             for i, h in enumerate(wins):
                 reveal(*h, 0.3, wall)
@@ -72,7 +72,7 @@ def swahili():
                 for a in ((h[0] + 0.02,) if (i + f) % 2 else (h[0] + 0.02, (h[0] + h[1]) / 2 + 0.01)):
                     box(a, a + 0.42, 0.08, 0.13, h[2] + 0.03, h[3] - 0.5, leaf)
                 box(h[0] - 0.1, h[1] + 0.1, -0.09, 0.0, h[2] - 0.12, h[2], trim)
-            if f == 0:   # the door: a heavy frame, a carved lintel, brass studs
+            if f == 0:   # a heavy frame, a carved lintel, brass studs on closed leaves
                 h = other
                 reveal(*h, 0.2, trim)
                 box(h[0], h[0] + 0.24, -0.04, 0.2, h[2], h[3], teak)
@@ -83,9 +83,10 @@ def swahili():
                     prism([(q - 0.09, h[3] - 0.25), (q, h[3] - 0.4), (q + 0.09, h[3] - 0.25), (q, h[3] - 0.1)], -0.075, -0.05, dark)
                 quad((h[0], 0.18, h[2]), (h[1], 0.18, h[2]), (h[1], 0.18, h[3]), (h[0], 0.18, h[3]), dark)
                 for k in range(5):
-                    for j in range(7):
+                    for j in range(5):
                         x, q = h[0] + 0.38 + k * 0.235, h[2] + 0.2 + j * 0.31
                         box(x - 0.03, x + 0.03, 0.13, 0.18, q - 0.03, q + 0.03, brass)
+                box(h[0] - 0.1, h[1] + 0.1, -0.12, 0.0, h[2] - 0.13, h[2], trim)
             else:
                 reveal(*other, 0.2, trim)
                 window(*other, pick(gl, rnd), teak, depth=0.2, mullions=(2, 3), fw=0.07)

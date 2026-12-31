@@ -124,7 +124,7 @@ def facebrick():
                 grille(*h, 0.03, white, step=0.24, bars=3)
                 blind(*h, (0.35, 0.0, 0.0, 0.5)[2 * f + i], roll, y=0.09)
                 box(h[0] - 0.05, h[1] + 0.05, -0.08, 0.0, h[2] - 0.08, h[2], slab)
-            box(ox + 4.0, ox + W, -0.03, 0.0, z - 0.08, z + 0.1, slab)
+            box(ox + 3.72, ox + W, -0.03, 0.0, z - 0.08, z + 0.1, slab)
         box(ox + 7.75, ox + 7.84, -0.09, 0.0, oz + 0.1, oz + H - 0.08, white)
     periodic(b)
 
@@ -141,12 +141,12 @@ def streamline():
         rnd = random.Random(244)
         for f in range(2):
             z = oz + f * fh
-            holes = [(ox + 0.4, ox + 2.8, z + 0.95, z + 2.4), (ox + 4.7, ox + 5.3, z + 0.6, z + 2.6), (ox + 6.3, ox + 7.7, z + 0.95, z + 2.4)]
+            holes = [(ox + 0.4, ox + 2.8, z + 0.95, z + 2.4), (ox + 4.7, ox + 5.3, z + 0.6, z + 2.6), (ox + 6.3, ox + 7.7, z + 0.1, z + 2.4)]
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 reveal(*h, 0.14, trim)
-                window(*h, pick(gl, rnd), steel, depth=0.14, mullions=((5, 2, 3)[i], (4, 6, 4)[i]), fw=0.03)
-                if i != 1:
+                window(*h, pick(gl, rnd), steel, depth=0.14, mullions=((5, 2, 4)[i], (4, 6, 5)[i]), fw=0.03)
+                if i == 0:
                     box(h[0] - 0.06, h[1] + 0.06, -0.1, 0.0, h[2] - 0.08, h[2], trim)
             box(ox - 0.1, ox + 3.55, -0.46, 0.0, z + 2.5, z + 2.6, trim)
             for k in range(3):
@@ -157,7 +157,11 @@ def streamline():
                 pts = [(a, 0.0), (a + 0.08, y * 0.62), (a + 0.36, y * 0.94), (a + 0.62, y), (c - 0.62, y), (c - 0.36, y * 0.94), (c - 0.08, y * 0.62), (c, 0.0)]
                 for (p, q), (r, s) in zip(pts, pts[1:]):
                     quad((p, q - g, z + lo), (r, s - g, z + lo), (r, s - g, z + hi), (p, q - g, z + hi), m)
+            box(a + 0.12, c - 0.12, y * 0.6, 0.0, z + 0.0, z + 0.08, trim)
             box(a + 0.3, c - 0.3, y + 0.06, y + 0.085, z + 0.84, z + 0.87, metal)
+            for k in range(4):
+                q = a + 0.34 + k * (c - a - 0.72) / 3
+                box(q, q + 0.04, y + 0.062, y + 0.084, z + 0.66, z + 0.84, metal)
         for k in range(3):
             x = ox + (3.85, 4.4, 5.45)[k]
             box(x, x + 0.16, -0.16, 0.0, oz + 0.2, oz + H - 0.12, trim)
@@ -228,7 +232,7 @@ def sandstone():
             sash(*up, pick(gl, rnd), white, depth=0.35, panes=(3, 2))
             surround(*up, light, w=0.18, out=0.08)
             m = (up[0] + up[1]) / 2
-            prism([(m - 1.05, up[3] + 0.24), (m + 1.05, up[3] + 0.24), (m, up[3] + 0.6)], -0.17, 0.0, light)
+            prism([(m - 1.05, up[3] + 0.24), (m + 1.05, up[3] + 0.24), (m, up[3] + 0.48)], -0.17, 0.0, light)
             for s in (-0.48, 0.16):
                 a = x + s
                 box(a - 0.03, a + 0.35, -0.44, 0.0, oz + 4.5, oz + 4.78, light)

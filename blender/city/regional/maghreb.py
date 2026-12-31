@@ -55,7 +55,7 @@ def front():
 
 def medina():
     """The old towns from Rabat to Tripoli: thick white limewash that rounds every edge, few and small openings with
-    bellied blue grilles, a studded door in a stone arch, a jettied room on struts."""
+    bellied blue grilles, studded shutters in a stone arch, a jettied room on struts."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, stone = photo.plaster('wall', (240, 237, 228), dirt=0.22), m_plain('stone', (206, 184, 146), rough=0.9, noise=0.14, tint=0.1)
     blue, dark, metal = m_plain('blue', (44, 104, 150), rough=0.6, noise=0.12), m_plain('dark', (46, 38, 34), rough=0.9), iron((48, 96, 138))
@@ -68,23 +68,24 @@ def medina():
             z = oz + f * fh
             holes = [(ox + 5.0, ox + 5.7, z + 1.15, z + 2.15), (ox + 6.6, ox + 7.1, z + 1.5, z + 2.1)]
             if f == 0:
-                holes.append((ox + 1.05, ox + 2.65, z + 0.03, z + 2.45))
+                holes.append((ox + 1.05, ox + 2.65, z + 0.85, z + 2.72))
             else:
                 holes.append((ox + 1.4, ox + 2.35, z + 1.0, z + 2.2))
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 if i == 2 and f == 0:
                     c = (h[0] + h[1]) / 2
-                    horseshoe(c, 0.62, h[2], h[3] - 0.8, 0.8, stone, 0.2)
+                    horseshoe(c, 0.62, h[2], h[3] - 0.8, 0.8, wall, 0.2)
                     horseshoe_ring(c, h[3] - 0.8, 0.8, stone, w=0.2, other=dark)
                     for a in (h[0] - 0.2, h[1]):
                         box(a, a + 0.2, -0.04, 0.0, h[2], h[3] - 1.2, stone)
                     quad((h[0], 0.2, h[2]), (h[1], 0.2, h[2]), (h[1], 0.2, h[3]), (h[0], 0.2, h[3]), blue)
                     for k in range(6):
-                        for j in range(9):
+                        for j in range(7):
                             x, q = h[0] + 0.24 + k * 0.224, h[2] + 0.18 + j * 0.23
                             box(x - 0.022, x + 0.022, 0.175, 0.2, q - 0.022, q + 0.022, dark)
                     box(c - 0.012, c + 0.012, 0.17, 0.198, h[2], h[3], dark)
+                    box(h[0] - 0.2, h[1] + 0.2, -0.09, 0.0, h[2] - 0.12, h[2], stone)
                     continue
                 reveal(*h, 0.32, wall)
                 window(*h, pick(gl, rnd), blue, depth=0.3, mullions=(2 if i != 1 else 1, 2), fw=0.06)
@@ -107,8 +108,6 @@ def medina():
         for k in range(6):
             x = a + 0.05 + k * 0.52
             box(x, x + 0.13, -0.68, 0.0, z - 0.03, z + 0.12, wood)
-        for a, c in ((0.0, 1.22), (2.48, W)):   # the door cuts it
-            box(ox + a, ox + c, -0.02, 0.0, oz, oz + 0.62, stone)
     periodic(b)
 
 
@@ -190,7 +189,7 @@ def flats():
             for i, h in enumerate(small):
                 reveal(*h, 0.16, trim)
                 window(*h, pick(gl, rnd), frame, depth=0.16, mullions=(2 - i, 1), fw=0.055)
-                blind(*h, (0.4, 0.0, 1.0, 0.0)[2 * f + i], roll)
+                blind(*h, (0.4, 0.0, 0.25, 0.0)[2 * f + i], roll)
                 box(h[0] - 0.12, h[1] + 0.12, -0.1, 0.0, h[2] - 0.1, h[2], trim)
             grille(small[0][0] - 0.04, small[0][1] + 0.04, small[0][2], small[0][3], -0.08, metal, step=0.16, bars=3)
             box(ox, ox + W, -0.04, 0.0, z + fh - 0.16, z + fh - 0.05, trim)
@@ -256,7 +255,7 @@ def moorish():
             low = (c - r, c + r, oz + 0.35, oz + 4.3)
             pair = [(c - 1.0, c - 0.1, oz + 5.1, oz + 7.2), (c + 0.1, c + 1.0, oz + 5.1, oz + 7.2)]
             wall_with_holes(x, x + W / 2, oz, oz + H, [low, *pair], wall)
-            horseshoe(c, 0.92, low[2], low[3] - r, r, stone, 0.5)
+            horseshoe(c, 0.92, low[2], low[3] - r, r, wall, 0.5)
             horseshoe_ring(c, low[3] - r, r, white, w=0.34, out=0.06, steps=15, other=red)
             window(*low, pick(gl, rnd), wood, depth=0.55, mullions=(4, 4), fw=0.07)
             for k in range(11):
@@ -265,7 +264,7 @@ def moorish():
                     box(a, a + 0.19, 0.4, 0.5, q, q + 0.19, tile[(k * 3 + j * 2 + k * j) % 4])
             for p in pair:
                 m = (p[0] + p[1]) / 2
-                horseshoe(m, 0.36, p[2], p[3] - 0.45, 0.45, stone, 0.3)
+                horseshoe(m, 0.36, p[2], p[3] - 0.45, 0.45, wall, 0.3)
                 horseshoe_ring(m, p[3] - 0.45, 0.45, white, w=0.13, out=0.05, steps=9, other=red)
                 window(*p, pick(gl, rnd), wood, depth=0.32, mullions=(2, 4), fw=0.05)
             box(c - 0.085, c + 0.085, -0.1, 0.0, oz + 5.0, oz + 6.5, white)
@@ -320,7 +319,7 @@ def shops():
 
 
 def roof():
-    deck_roof((226, 220, 206), (190, 180, 162), patch=(204, 196, 180), seed=218)
+    deck_roof((226, 220, 206), (190, 180, 162), patch=(219, 212, 197), seed=218)
 
 
 # name, builder, kind, W, H, floors: the order is the slot order of src/maps/world/city-regions.js

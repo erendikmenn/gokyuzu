@@ -163,7 +163,7 @@ def deck_roof(value, seam_value, patch=None, seed=0, joints=2):
         box(-W, 2 * W, k * H / joints - 0.025, k * H / joints + 0.025, 0, 0.005, seam)
     if patch:
         mat = m_plain('patch', patch, rough=0.95, noise=0.14, tint=0.3)
-        for i, (x, y, w, h) in enumerate(((0.5, 0.7, 1.3, 0.8), (3.4, 2.1, 0.7, 1.5), (1.9, 3.9, 1.6, 0.6), (4.2, 4.6, 0.8, 0.5))):
+        for i, (x, y, w, h) in enumerate(((0.5, 0.7, 1.3, 0.8), (3.4, 3.1, 0.7, 1.5))):
             for ox in (-W, 0.0, W):
                 for oy in (-H, 0.0, H):
                     box(ox + x, ox + x + w, oy + y, oy + y + h, 0, 0.008 + 0.001 * i, mat)

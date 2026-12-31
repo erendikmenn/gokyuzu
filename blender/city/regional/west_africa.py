@@ -89,7 +89,7 @@ def brazilian():
             for f in range(2):
                 box(x - 0.27, x + 0.27, -0.14, 0.0, oz + f * fh + fh - 0.52, oz + f * fh + fh - 0.36, trim)
         for i in range(2):
-            a, c, z = ox + 0.6 + i * W / 2, ox + 2.4 + i * W / 2, oz + fh
+            a, c, z = ox + 0.36 + i * W / 2, ox + 2.64 + i * W / 2, oz + fh
             box(a, c, -0.55, -0.0, z - 0.06, z + 0.1, trim)
             rail(a, c, z + 0.1, -0.52, metal, h=0.85, step=0.12)
     periodic(b)
@@ -176,11 +176,11 @@ def bungalow():
         rnd = random.Random(225)
         for f in range(2):
             z = oz + f * fh
-            holes = [(ox + 0.75, ox + 1.95, z + 0.9, z + 2.1), (ox + 2.55, ox + 3.5, z + (0.05 if f == 0 else 0.9), z + 2.1), (ox + 5.2, ox + 6.7, z + 0.9, z + 2.1)]
+            holes = [(ox + 0.75, ox + 1.95, z + 0.9, z + 2.1), (ox + 2.55, ox + 3.5, z + (0.12 if f else 0.9), z + 2.1), (ox + 5.2, ox + 6.7, z + 0.9, z + 2.1)]
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 reveal(*h, 0.15, trim)
-                if i == 1 and f == 0:
+                if i == 1 and f:   # onto the verandah
                     quad((h[0], 0.13, h[2]), (h[1], 0.13, h[2]), (h[1], 0.13, h[3]), (h[0], 0.13, h[3]), steel)
                     for k in range(3):
                         prism([(h[0] + 0.2, h[2] + 0.45 + k * 0.6), (h[0] + 0.47, h[2] + 0.2 + k * 0.6), (h[1] - 0.2, h[2] + 0.45 + k * 0.6), (h[0] + 0.47, h[2] + 0.7 + k * 0.6)], 0.1, 0.13, frame)
@@ -188,7 +188,7 @@ def bungalow():
                 glass_louvres(*h, pick(gl, rnd), frame, depth=0.14, leaves=1 if i == 1 else 3 if i == 2 else 2)
                 grille(*h, -0.01, metal, step=0.17, bars=2)
                 box(h[0] - 0.1, h[1] + 0.1, -0.09, 0.0, h[2] - 0.09, h[2], trim)
-            for a, c in ((0.0, 2.55), (3.5, W)) if f == 0 else ((0.0, W),):   # the door cuts it
+            for a, c in ((0.0, 2.55), (3.5, W)) if f else ((0.0, W),):   # the door cuts it
                 box(ox + a, ox + c, -0.012, 0.0, z, z + 0.7, plinth)
             claustra(ox + 5.3, ox + 6.6, z + 2.3, z + 2.58, -0.1, block, size=0.26, kind='cross', thick=0.04)
         # The verandah of one house, on posts through both floors.

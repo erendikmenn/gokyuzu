@@ -123,7 +123,7 @@ def flats():
                 blind(ox + 0.32, ox + 2.05, z + 1.0, log[3], 0.45, roll, y=0.03)
             else:
                 washing(ox + 0.5, ox + 3.5, z + 2.3, -0.3, line, rnd)
-            box(ox + 0.18, ox + 3.87, -0.14, -0.0, z + 0.16, z + 0.98, wall)
+            box(ox + 0.18, ox + 3.87, -0.14, -0.0, z + 0.0, z + 0.98, wall)
             box(ox + 0.14, ox + 3.91, -0.18, 0.02, z + 0.98, z + 1.06, slab)
             for i, h in enumerate(small):
                 reveal(*h, 0.16, slab)
@@ -183,7 +183,7 @@ def village():
     under the ceiling, a painted band, pierced screens."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, white = photo.plaster('wall', (230, 212, 178), dirt=0.24), m_plain('white', (240, 236, 224), rough=0.95, noise=0.08, tint=0.15)
-    paint_, frame, mud = m_plain('paint', (66, 128, 158), rough=0.7, noise=0.12), m_plain('frame', (58, 106, 128), rough=0.7, noise=0.1), m_plain('mud', (150, 116, 84), rough=0.95, noise=0.16)
+    paint_, frame = m_plain('paint', (66, 128, 158), rough=0.7, noise=0.12), m_plain('frame', (58, 106, 128), rough=0.7, noise=0.1)
     dark = m_plain('dark', (52, 42, 34), rough=0.95)
     gl = glass(205)
 
@@ -191,30 +191,27 @@ def village():
         rnd = random.Random(205)
         for f in range(2):
             z = oz + f * fh
-            door = (ox + 1.25, ox + 2.3, z + 0.04, z + 2.05) if f == 0 else (ox + 1.25, ox + 2.2, z + 0.85, z + 1.95)
+            door = (ox + 1.25, ox + 2.2, z + 0.85, z + 1.95)
             holes = [door, (ox + 4.7, ox + 5.45, z + 1.0, z + 2.05), (ox + 6.4, ox + 7.15, z + 1.0, z + 2.05)]
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 reveal(*h, 0.3, white)
                 if i == 0 and f == 0:
                     quad((h[0], 0.28, h[2]), (h[1], 0.28, h[2]), (h[1], 0.28, h[3]), (h[0], 0.28, h[3]), paint_)
-                    for k in range(1, 4):
-                        x = h[0] + k * (h[1] - h[0]) / 4
+                    for k in range(1, 6):   # closed plank shutters
+                        x = h[0] + k * (h[1] - h[0]) / 6
                         box(x - 0.012, x + 0.012, 0.255, 0.28, h[2], h[3], dark)
                 else:
                     window(*h, pick(gl, rnd), frame, depth=0.28, mullions=(2, 2), fw=0.07)
                     if (i + f) % 2:
                         box(h[0] + 0.03, (h[0] + h[1]) / 2, 0.08, 0.13, h[2] + 0.02, h[3] - 0.02, paint_)
                 for a, c in ((h[0] - 0.14, h[0]), (h[1], h[1] + 0.14)):
-                    box(a, c, -0.02, 0.0, h[2] - 0.12 * (i > 0 or f > 0), h[3] + 0.14, white)
+                    box(a, c, -0.02, 0.0, h[2] - 0.12, h[3] + 0.14, white)
                 box(h[0], h[1], -0.02, 0.0, h[3], h[3] + 0.14, white)
             # Triangular vents, stepped like the ones of Nubia.
             for x in (ox + 3.0, ox + 3.42, ox + 5.75):
                 for k in range(3):
                     prism([(x + k * 0.0, z + 2.24 + k * 0.17), (x + 0.24, z + 2.24 + k * 0.17), (x + 0.12, z + 2.38 + k * 0.17)], -0.005, 0.0, dark)
-        for a, c in ((0.0, 1.11), (2.44, W)):   # the door cuts the mud plinth
-            box(ox + a, ox + c, -0.03, 0.0, oz, oz + 0.55, mud)
-            box(ox + a, ox + c, -0.012, 0.0, oz + 0.55, oz + 0.64, paint_)
         box(ox, ox + W, -0.05, 0.0, oz + H - 0.16, oz + H - 0.02, white)
     periodic(b)
 
@@ -297,6 +294,8 @@ def shops():
         for a in (4.6, 5.6, 6.7):
             box(ox + a, ox + a + 0.4, -0.55, -0.15, oz + 0.38, oz + 0.44, dark)
             box(ox + a + 0.03, ox + a + 0.37, -0.2, -0.16, oz + 0.44, oz + 0.85, dark)
+            for q in (0.03, 0.33):
+                box(ox + a + q, ox + a + q + 0.04, -0.52, -0.48, oz, oz + 0.38, dark)
         box(ox + 3.86, ox + 4.2, -0.04, 0.0, oz, oz + 3.0, tile)
         for i, (a, c, m, t, h) in enumerate(((0.2, 2.5, 0, 3, 0.74), (2.62, 3.9, 2, 4, 0.62), (4.2, 7.8, 1, 2, 0.8))):
             box(ox + a, ox + c, -0.16 - 0.03 * i, 0.0, oz + 3.08, oz + 3.08 + h, signs[m])
@@ -307,7 +306,7 @@ def shops():
 
 
 def roof():
-    deck_roof((204, 190, 166), (156, 142, 120), patch=(176, 160, 136), seed=208)
+    deck_roof((204, 190, 166), (156, 142, 120), patch=(195, 180, 155), seed=208)
 
 
 # name, builder, kind, W, H, floors: the order is the slot order of src/maps/world/city-regions.js
