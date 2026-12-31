@@ -799,7 +799,7 @@ export function createNavMap({ hud, route }) {
       } else {
         h4.innerHTML = ICON.rwy;
         const rwN = w.rw ? w.rw.replace(/^(\w+)\s/, (m, a) => `${airportInfo(a)?.code || a} `) : '';
-        const what = { base: $t('Giriş noktası (45° ile son yaklaşmaya bağlanır)'), if: $t('IF · ara yaklaşma noktası'), faf: $t('FAF · süzülüş başlangıcı'), thr: $t('Pist eşiği'), hov: $t('Askıda kalma noktası') }[w.kind] || w.name;
+        const what = { base: $t('Giriş noktası (45° ile son yaklaşmaya bağlanır)'), if: $t('IF · ara yaklaşma noktası'), faf: $t('FAF · süzülüş başlangıcı'), thr: $t('Pist eşiği'), hov: $t('Askıda kalma noktası') }[w.kind] || tr(w.name);
         h4.append(w.kind === 'thr' ? $t`Pist ${w.name}` : tr(w.name));
         const rwEnd = route.approach && route.approach.rw;
         const dThr = rwEnd ? Math.hypot(w.x - rwEnd.x, w.z - rwEnd.z) : 0;
