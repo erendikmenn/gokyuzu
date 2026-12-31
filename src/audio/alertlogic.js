@@ -494,7 +494,7 @@ export function f16Vms(dir, { alowFt = 500, recovery = 544, burn = 5.7, fuelLowK
     const due = on && io.now - S.since[k] >= sec;
     if (on && !air) return;
     if (!tone) says[k].update(io, due);
-    else if (due && !S.rang[k]) S.rang[k] = io.tone(tone, { tag: 'vms:' + k, again: true });      // (refused by a pause or a quiet scene: asked again)
+    else if (due && !S.rang[k]) S.rang[k] = io.tone(tone, { tag: 'vms:' + k, again: true, word: tone === tones.caution ? 'vms:caution' : 'vms:warning' });      // (refused by a pause or a quiet scene: asked again)
   }
   return {
     name: 'vms', files, loops, reset,

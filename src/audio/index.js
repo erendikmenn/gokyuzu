@@ -1321,8 +1321,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         I.queue = I.queue.filter((q) => q.tag !== tag);
         if (I.voice && I.voice.tag === tag) cutVoice(I);
       },
+      // word: the spoken alert this tone stands in for (F-35): with the alert tones off it follows the setting of the voices
       tone(rel, o = {}) {
-        if (!alertPrefs.chimes || !hush.info || alertsHeld() || unavailable(rel)) return false;
+        if (!(alertPrefs.chimes || (o.word && voiceAllowed(o.word, alertPrefs.voice))) || !hush.info || alertsHeld() || unavailable(rel)) return false;
         if (o.again && (!ready(rel) || ctx.currentTime < (I.toneUntil || 0))) { getBuffer(rel); return false; }      // (one after the other)
         playFile(I, rel, { bus: G.alert, gain: db(o.gainDb ?? 0), maxLate: 3 }); traceAdd('tone', o.tag || rel, { rel });
         I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (VOICES[rel]?.dur ?? manifest?.[rel]?.dur ?? 1.5));

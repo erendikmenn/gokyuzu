@@ -76,6 +76,28 @@ Without a recording, judged from memory only, so these say what sounds right and
 (7.5, before 5.5) and fire bell (8, before 6), the F-4's pedal shaker (7, before 5) and snow on the canopy (6, before 4) were redrawn. The chimes of the Airbuses,
 the F-22's and F-35's tones, the F-4's angle-of-attack tones, the altitude alert, the wailer, rain and far thunder were kept (7-9).
 
-## 5. Where the loops live
+The missions' radio lines and the tower: nine lines beside two stretches of the F-16 film "Stroke 3" (combat_tones.md); two of ours were taken for real radio, the
+others got 7-8. Unchanged. The tower's sentences got 7-8, their joins 6-8.
+
+## 5. What is still missing
+
+What the listener asked for and the game does not have, checked against the code. None of it is needed for what the game simulates today unless it says so.
+
+| | Missing | Needs first |
+|---|---|---|
+| All jets | engine start and shut-down (F-16's jet fuel starter, F-35's power package, the airliners' air start, the UH-60's T700) | a cold start in the flight model: engines run from the first second |
+| F-16 | emergency power unit | an engine failure that starts it |
+| UH-60 | a rotor that is engaged and coasts down; a turbine of its own for each engine (both share one loop, so a failed one is only quieter); the stabilator's beeping | the first and the last: states in the flight model. The second: nothing, a second loop |
+| 737, A320, A350 | hydraulic and fuel pumps, air conditioning packs one by one | nothing: they would be faint loops in the cockpit |
+| 737, A320, A350 | windshear warnings; TCAS | wind shear; other traffic that can come close |
+| A320, A350 | triple click when the flight director changes its mode by itself | a flight director mode the audio can see |
+| Tower | phrases recorded with a rising end, so that a sentence does not sound put together | new recordings |
+
+The radar receiver, the seeker and the PULL UP came with the pull request before this one. The guns belong to the work on weapons.
+
+**The F-35 with "horns and chimes" switched off** had nothing left for its warning and caution lights, because it has tones where the F-16 speaks. They now
+follow the setting of the voices in that case: both with all voices, only the warning with the critical ones, none with voices off.
+
+## 6. Where the loops live
 
 `src/audio/loops/` in git, in place of the asset pack's files of the same name (`loops_in_code.py`).

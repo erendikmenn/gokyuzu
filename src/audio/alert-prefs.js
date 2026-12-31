@@ -11,7 +11,8 @@
 //                     LOW / OUT / LOCK.
 //         'off'       no spoken alert (sounds the game plays on purpose through audio.play() still do)
 //   chimes false      no alert tone or loop: master warning (CRC) / caution chimes, C-chord, altitude alert, gear and
-//                     take-off-config horns, clacker, stick shaker, fire bell, F-16 tones, F-22 caution, A/P disconnect
+//                     take-off-config horns, clacker, stick shaker, fire bell, F-16 tones, F-22 caution, A/P disconnect. The F-35's
+//                     warning and caution tones stand where the F-16 speaks: they stay as long as `voice` would let that word sound
 
 // voice tags are '<system>:<id>' (src/audio/alertlogic.js); anything not listed here counts as critical, so a new alert
 // is never lost silently by the 'critical' setting
