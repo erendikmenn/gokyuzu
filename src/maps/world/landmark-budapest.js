@@ -239,7 +239,7 @@ export function chainBridge(m) {
   const top=30.6;
   const chain=(z,o)=>{
     const d=Math.abs(z),y=chainRoad(z);
-    if(d<=101)return y+1.8+o+(top-13.8-1.8)*(z/101)**2*1.0+(1-(z/101)**2)*.4;
+    if(d<=101)return y+1.8+o+(top-13.8-1.8)*(z/101)**2+(1-(z/101)**2)*.4;
     const t=(d-101)/86.5;
     return top-.6+o-(top-.6-(chainRoad(187.5)+.6))*(t*1.34-.34*t*t);
   };
@@ -272,6 +272,8 @@ export function stephenBasilica(m) {
   // Round choir with a colonnade.
   const n=detail?24:12;
   lathe(m,0,27,[[-4,21.6],[19,21.6,stone],[19.8,22.4,edge],[21,22.2,edge],[25,13,roof]],n);
+  lathe(m,0,27,[[-4,24.8],[1,24.8,edge],[1,21.5,edge]],n);
+  lathe(m,0,27,[[18.4,21.5],[18.4,24.5,edge],[20.2,24.7,edge],[21,22.2,edge]],n);
   lathe(m,0,27,[[22,11.4],[31,11.4,stone],[31.8,12,edge],[32.8,11.8,edge],[37.4,3,roof],[37.8,.2,roof]],n);
   for(let i=-5;i<=5;i++) {
     const a=i*Math.PI/11,p=wall(21.5*Math.sin(a),27+21.5*Math.cos(a),Math.sin(a),Math.cos(a));
@@ -306,7 +308,7 @@ export function stephenBasilica(m) {
     m.arch(...p(0,1,.4),angle(p),4.6,10,dark,edge);
     panel(m,p,0,13,8,1.4,.5,edge);
     m.arch(...p(0,15,.4),angle(p),7,9,pane(m,p,0,15),edge);
-    for(const s of sides)for(const u of [8.4,11.6]){const q=p(s*u,0,1);column(m,q[0],3,q[2],.9,27,edge,edge,8);}
+    for(const s of sides)for(const u of [8.4,11.6]){const q=p(s*u,0,1);column(m,q[0],2,q[2],.9,29.8,edge,edge,8);}
     for(let i=0;i<5;i++)box(0,-4,-42-i*1.2,26-i*.6,6-i*.9,1.2,edge);
     for(let i=-2;i<=2;i++)figure(m,i*5,34.4+(2-Math.abs(i))*1.4,-41.4,2.4,edge);
   } else {panel(m,p,0,1,11,24,.2,0x8b7d63);panel(m,p,0,1,4.6,9,.4,dark);panel(m,p,0,15,6,8,.4,pane(m,p,0,15));}
@@ -414,7 +416,7 @@ function bastion(m,stone,edge) {
   turret([78,-90.6],5.6,9.4,10);
   turret([45.6,-97],3.4,7.4,7);
   // Saint Stephen on horseback.
-  const [x,z]=at(-6.7,59.8);
+  const [x,z]=at(48.6,25.9);
   box(x,-5,z,4.4,9.6,6.4,edge,3.4,5.2);
   box(x,5.6,z,.9,1.2,2.8,0x56665c);beam([x,4.6,z-1],[x,5.8,z-1],.2,0x56665c);beam([x,4.6,z+1],[x,5.8,z+1],.2,0x56665c);
   figure(m,x,6.6,z,2.2,0x56665c);

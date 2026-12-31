@@ -8,7 +8,7 @@ import random
 
 from facade_kit import Cell, box, m_brick, m_corrugated, m_plain, m_stone, periodic, prism, reveal, wall_with_holes
 import photo
-from italy import glass, pick, surround, window
+from italy import glass, pick, window
 from central import clay, course, holes_of, sheet
 from north import awning, civic, flats, front, shopfront
 

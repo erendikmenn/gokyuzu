@@ -32,8 +32,8 @@ export function christiansborg(m) {
     // Corner projections of the front and the stair towers of the court.
     block(m,s*47,-61.4,20,4,-4,27,stone,{...o,only:[2]});
     ridged(m,s*47,-59,8.6,20.8,27,6,'z',copper,{end:edge});
-    block(m,s*31,46,11,19,-4,22,stone,{...o,only:[0,1,2,3]});
-    hip(m,s*31,46,11.8,19.8,22,4,copper,4);
+    block(m,s*27.9,36.2,16.8,19,-4,22,stone,{...o,only:[0,1,2,3]});
+    hip(m,s*27.9,36.2,17.6,19.8,22,4,copper,4);
   }
   // Middle of the front below the tower.
   block(m,0,-61.2,30,4.6,-4,29,stone,{...o,only:[2]});
@@ -224,7 +224,7 @@ export function rosenborg(m) {
   tower(-12.4,-7.6,6.8,5.6,25,14,high);
   tower(11.8,-7.6,6.8,5.6,25,14,high);
   tower(.3,8.5,7,6.6,29,18,[...high,[24.4,2.6]]);
-  lathe(m,.3,-8.8,[[-4,2.7],[13.6,2.7,brick],[14.2,3.1,edge],[14.8,3,edge],[17,1.8,copper],[19,.9,copper],[23,.06,gold]],8);
+  lathe(m,.3,-8.8,[[-4,2.7],[13.6,2.7,brick],[14.2,3.1,edge],[14.8,3,edge],[17,1.8,copper],[19,.9,copper],[22.2,.14,copper],[23,.06,gold]],8);
   if(detail) {
     for(let i=0;i<3;i++){const p=wall(.3,-11.4,0,-1);panel(m,p,0,2+i*4,1,2,.1,dark);}
     const p=wall(.3,11.8,0,1);m.arch(...p(0,0,.12),angle(p),1.9,3.2,dark,edge);

@@ -60,7 +60,8 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
 // The relief can stand above the surveyed ground. sink lowers the finished
-// model by that error, so that its rooftops keep their true elevation.
+// model by that error, so that its rooftops keep their true elevation. A
+// negative value raises it.
 // skirt lengthens the foundations, everything drawn at -4 m or lower, down
 // to that depth where the relief falls away from the centre of the site.
 function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {

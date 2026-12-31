@@ -47,17 +47,29 @@ export function checkQuadriga(id,[x,y,z],[u,v],s) {
   }
 }
 
-/** tops: height of the highest point above the ground, and the tolerance. */
+/** tops: height of the highest point above the ground, the tolerance, and
+ * how deep the site is lowered and its foundations go. */
 export function checkLandmarks(tops) {
   for(const id of Object.keys(tops))for(const detail of [false,true]) {
     const m=measure(id,detail);
-    close(m.max.y+sink(id),...tops[id],id+' top');
-    const site=landmarkSites.find(s=>s.id===id);
+    const site=landmarkSites.find(s=>s.id===id),[top,tolerance,lowered=0,skirt=0]=tops[id];
+    close(m.max.y+lowered,top,tolerance,id+' top');
+    assert.deepEqual([site.sinkM??0,site.skirtM??0],[lowered,skirt],id+' seat on the terrain');
     assert.ok(m.min.y<-2,id+' skirt below the ground');
-    if(site.skirtM)close(m.min.y,-site.skirtM-sink(id),.1,id+' foundations');
+    if(skirt)close(m.min.y,-skirt-lowered,.1,id+' foundations');
     facing(m,id);
     m.dispose();
     const [day,night]=[0,1].map(n=>landmarkGeometry({...site,bearing:0},n,detail));
+    if(skirt) {
+      // Only what is drawn at -4 m or lower goes down. Steps and doors stay.
+      const plain=landmarkGeometry({...site,bearing:0,sinkM:0,skirtM:0},0,detail),a=plain.attributes.position,b=day.attributes.position;
+      assert.equal(a.count,b.count);
+      for(let i=0;i<a.count;i++) {
+        const y=a.getY(i);
+        close(b.getY(i),(y<-3.999?Math.min(y,-skirt):y)-lowered,.001,id+' foundation at '+y);
+      }
+      plain.dispose();
+    }
     const triangles=day.index.count/3,c=night.attributes.color,d=day.attributes.color;
     assert.ok(triangles<(detail?12000:2400),id+(detail?' near ':' far ')+triangles+' triangles');
     let lit=0,bright=0;

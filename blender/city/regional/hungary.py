@@ -7,8 +7,8 @@ buildings, an arched street floor and plain red-brown tiles.
 from facade_kit import Cell, box, m_brick, m_concrete, m_corrugated, m_plain, m_stone, prism
 import photo
 from italy import arch, ring
-from central import blinds, clay, course, rails, sheet
-from north import awning, balcony, civic, flats, front, hood, shopfront
+from central import blinds, clay, course, sheet
+from north import balcony, civic, flats, front, shopfront
 
 
 def eclectic():

@@ -134,7 +134,7 @@ for(const [id,towns] of Object.entries({
     SaintLouis 47.59,7.56; Lille 50.637,3.063; Roubaix 50.69,3.174; Wattrelos 50.701,3.215; Roncq 50.754,3.12; Willems 50.632,3.238; CondéSurLEscaut 50.45,3.589; Cousolre 50.246,4.15; Rodemack 49.471,6.239; Apach 49.46,6.373; Spicheren 49.193,6.97; Rhinau 48.321,7.704; Tourcoing 50.723,3.161; Dunkerque 51.034,2.377; BrayDunes 51.078,2.524; Hondschoote 50.98,2.585;
     Maubeuge 50.278,3.972; Valenciennes 50.358,3.523; Givet 50.138,4.824; Sedan 49.702,4.94; Longwy 49.52,5.765; Thionville 49.358,6.168; Armentières 50.687,2.881;
     Bitche 49.053,7.43; Sierck 49.44,6.36; Fumay 49.99,4.706; Seltz 48.895,8.107; Bavay 50.298,3.794`,
-  austria:`Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747; Gmünd 48.77,14.985; Retz 48.757,15.952;
+  austria:`Heiligenkreuz 46.989,16.261; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747; Gmünd 48.77,14.985; Retz 48.757,15.952;
     Reutte 47.488,10.718; Oberndorf 47.943,12.943; Hallein 47.683,13.095; Seefeld 47.33,11.188; Scharnitz 47.388,11.265; Dornbirn 47.413,9.742; Feldkirch 47.237,9.598;
     Lustenau 47.427,9.66; Nauders 46.888,10.503; Gries 47.038,11.482; Sillian 46.75,12.42; Lienz 46.829,12.769; Villach 46.614,13.849; Arnoldstein 46.548,13.71;
     Bleiburg 46.59,14.8; BadRadkersburg 46.688,15.988; Spielfeld 46.706,15.637; Jennersdorf 46.938,16.142; Güssing 47.058,16.324; Oberwart 47.289,16.206;
@@ -146,7 +146,7 @@ for(const [id,towns] of Object.entries({
     Nyíregyháza 47.956,21.717; Debrecen 47.531,21.625; Biharkeresztes 47.13,21.72; Gyula 46.645,21.275; Makó 46.215,20.479; Szeged 46.253,20.148; Baja 46.18,18.955;
     Mohács 45.993,18.683; Siklós 45.855,18.298; Barcs 45.96,17.46; Nagykanizsa 46.453,16.99; Letenye 46.432,16.725; Lenti 46.622,16.54; Fertőd 47.62,16.87;
     Zemplénagárd 48.36,22.07; Kelebia 46.197,19.617`,
-  poland:`Zgorzelec 51.15,15.01; Słubice 52.35,14.56; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Kudowa 50.443,16.243; Żary 51.64,15.14;
+  poland:`Medyka 49.806,22.93; Zgorzelec 51.15,15.01; Słubice 52.35,14.56; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Kudowa 50.443,16.243; Żary 51.64,15.14;
     Racibórz 50.092,18.22; Szczecin 53.425,14.55; Świnoujście 53.91,14.247; Kostrzyn 52.588,14.65; Gryfino 53.253,14.488; Lubawka 50.704,16.0; Głuchołazy 50.313,17.383;
     Paczków 50.464,17.007; Zakopane 49.299,19.95; KrynicaZdrój 49.422,20.959; Przemyśl 49.784,22.767; Hrubieszów 50.805,23.892; Terespol 52.075,23.615;
     Białowieża 52.7,23.868; Sejny 54.108,23.347; Suwałki 54.1,22.93; Gołdap 54.306,22.304; Braniewo 54.38,19.82; Krynicamorska 54.38,19.444; Bartoszyce 54.253,20.808;
@@ -250,7 +250,9 @@ for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quart
 // Districts of one kind, also for a building away from the centre of its cell.
 for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9],[51.4992,-.1535,{},'uk_stucco',.9,1],[51.4945,-.178,{},'uk_stucco',.6,.9],[48.8556,2.3655,{},'france_brick',.6,.8],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-760,cz:1890},'uk_stucco',.7,.9],
   [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05],
-  [52.3715,4.8915,{},'netherlands_canal',.7,.9],[52.3465,4.884,{},'netherlands_school',.5,.75],[50.0885,14.4015,{},'czechia_baroque',.5,.75],[49.377,10.179,{},'germany_fachwerk',.6,.9]]) {
+  [52.3715,4.8915,{},'netherlands_canal',.7,.9],[52.3465,4.884,{},'netherlands_school',.5,.75],[50.0885,14.4015,{},'czechia_baroque',.5,.75],[49.377,10.179,{},'germany_fachwerk',.6,.9],
+  [48.2085,16.3725,{},'austria_baroque',.5,.8],[46.2535,20.148,{},'hungary_secession',.3,.5],[54.3485,18.6535,{},'poland_painted',.6,.85],[50.2437,19.0815,{},'poland_brick',.5,.8],
+  [55.6798,12.5905,{},'denmark_harbour',.9,1],[59.325,18.0707,{},'scandinavia_ochre',.9,1],[56.9495,24.1055,{},'baltics_lime',.9,1],[56.959,24.109,{},'baltics_nouveau',.9,1],[59.437,24.745,{},'baltics_dolomite',.9,1],[59.935,30.325,{},'russia_classic',.6,.85]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);
   assert.ok(p>=least&&p<=most,name+' at '+lat+': '+p);
 }
@@ -295,8 +297,9 @@ for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2
   [52.5172,13.4016,32,'germany_sandstone'],[52.5186,13.4083,74,'germany_klinker'],[52.375,4.8963,40,'netherlands_school'],[50.8478,4.3601,64,'belgium_civic'],[50.0902,14.4003,25,'czechia_civic'],
   // Churches: St Mary's in Lübeck, Leipzig, Delft, Ghent, Pilsen.
   [53.8677,10.6848,60,'germany_klinker'],[51.3393,12.3727,60,'germany_sandstone'],[52.0121,4.3602,60,'netherlands_school'],[51.053,3.7273,60,'belgium_civic'],[49.7476,13.3774,60,'czechia_civic'],
-  // Votive Church, Szeged, Gdańsk, Aarhus, St Peter in Riga, a tower of Stalin's Moscow.
-  [48.2154,16.3593,60,'austria_ring'],[47.5029,19.0583,50,'hungary_stone'],[54.3498,18.6532,60,'poland_brick'],[56.157,10.21,60,'denmark_blocks'],[59.3258,18.0704,60,'scandinavia_granite'],[60.1704,24.9522,55,'scandinavia_granite'],[55.7471,37.6428,110,'russia_stone']]) {
+  // Votive Church, opera of Budapest, Gdańsk, Aarhus, Storkyrkan, cathedral of Helsinki,
+  // a tower of Stalin's Moscow, St Peter in Riga.
+  [48.2154,16.3593,60,'austria_ring'],[47.5029,19.0583,50,'hungary_stone'],[54.3498,18.6532,60,'poland_brick'],[56.157,10.21,60,'denmark_blocks'],[59.3258,18.0704,60,'scandinavia_granite'],[60.1704,24.9522,55,'scandinavia_granite'],[55.7471,37.6428,110,'russia_stone'],[56.9475,24.1093,60,'apartment_brick']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
 }

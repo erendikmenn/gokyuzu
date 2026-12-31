@@ -1,10 +1,10 @@
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 
 checkLandmarks({
-  'stephansdom':[136.4,.1],
-  'schonbrunn':[30.4,.1],
-  'karlskirche':[72,.1],
-  'vienna-city-hall':[103,.1],
+  'stephansdom':[136.4,.1,-4,12],
+  'schonbrunn':[30.4,.1,0,8],
+  'karlskirche':[72,.1,0,6],
+  'vienna-city-hall':[104.3,.1,0,13],
   'riesenrad':[64.8,.1],
 });
 

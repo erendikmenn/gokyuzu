@@ -8,12 +8,12 @@ const bulb=[[0,.6],[.05,.78],[.13,.94],[.23,1],[.34,.94],[.46,.76],[.58,.52],[.7
 
 /** Onion dome on a neck of radius .6 r. colours run round the dome, twist:
  * how many of them a stripe moves on per ring. alt 'net' sets them in a
- * chequer of lozenges. Returns the height of its tip. */
+ * chequer of lozenges, 'zigzag' in jagged bands. Returns the height of its tip. */
 export function onion(m,x,z,y,r,h,colours,{twist=0,n=m.detail?16:6,alt}={}) {
   const rows=m.detail?bulb:[bulb[0],bulb[3],bulb[5],bulb[7],bulb[9]],step=i=>twist*i;
-  const at=(i,j)=>{const a=(i+step(j))*tau/n;return [x+rows[j][1]*r*Math.sin(a),y+rows[j][0]*h,z+rows[j][1]*r*Math.cos(a)];};
+  const at=(i,j)=>{const a=(i+step(j))*tau/n;return [x+rows[j][1]*r*Math.sin(a),y+(rows[j][0]+(alt==='zigzag'&&j&&j<rows.length-1?(i%2?.025:-.025):0))*h,z+rows[j][1]*r*Math.cos(a)];};
   for(let j=0;j<rows.length-1;j++)for(let i=0;i<n;i++)
-    m.face(colours[(alt==='net'?i+j:i)%colours.length],at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1));
+    m.face(colours[(alt==='zigzag'?j:alt==='net'?i+j:i)%colours.length],at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1));
   return y+h;
 }
 
@@ -79,19 +79,19 @@ export function saintBasil(m) {
       kokoshniks(m,x,z,r*.94,y1+1,r*.72,r*.62,8,brick,white,.5);
       kokoshniks(m,x,z,r*.76,y1+1+r*.42,r*.58,r*.55,8,brick,white);
     }
-    lathe(m,x,z,[[y1+1,r*.93],[y1+1+r*.4,r*.75,green],[y1+1+r*.8,r*.55,green],[top-h-.5,r*.52,white],[top-h,r*.6,gold]],detail?12:6);
+    lathe(m,x,z,[[y1+1,r*.93],[y1+1+r*.4,r*.75,detail?green:brick],[y1+1+r*.8,r*.55,detail?green:brick],[top-h-.5,r*.52,white],[top-h,r*.6,gold]],detail?12:6);
     if(detail)for(let i=0;i<6;i++){const a=i*tau/6,p=wall(x+r*.52*Math.sin(a),z+r*.52*Math.cos(a),Math.sin(a),Math.cos(a));panel(m,p,0,y1+1.2+r*.8,r*.16,top-h-2.2-y1-r*.8,.06,dark);}
     onion(m,x,z,top-h,r*(o.wide||.86),h,colours,o);
     cross(m,x,top-.3,z,3.4);
   };
-  pillar(0,-13.6,4.7,6,29,46,8.6,[red,ivory,red,ivory],{twist:.8});
-  pillar(0,14.2,4.7,6,29,46,8.6,[green,yellow],{twist:.9});
-  pillar(14.4,0,4.7,6,29,47,9,[teal,ivory,blue,ivory],{alt:'net'});
-  pillar(-15,.8,4.7,6,30,48,9.4,[blue,ivory],{twist:0});
-  pillar(-8.6,-7.3,3.2,10,20,35,6.6,[red,lime],{alt:'net'});
-  pillar(8.4,-7.6,3.2,10,20,35,6.6,[yellow,green],{alt:'net'});
-  pillar(8.8,7.2,3.2,10,20,35,6.6,[red,green],{twist:-.7});
-  pillar(-8.2,7.7,3.2,10,20,35,6.6,[ivory,green],{twist:-.8});
+  pillar(0,-13.6,4.7,6,29,46,8.6,[blue,ivory],{twist:0});
+  pillar(0,14.2,4.7,6,29,46,8.6,[red,ivory],{alt:'zigzag'});
+  pillar(14.4,0,4.7,6,29,47,9,[green,0xc9d3a4],{twist:.9});
+  pillar(-15,.8,4.7,6,30,48,9.4,[red,green],{alt:'net'});
+  pillar(-8.6,-7.3,3.2,10,20,35,6.6,[yellow,green],{alt:'net'});
+  pillar(8.4,-7.6,3.2,10,20,35,6.6,[teal,0x7c2f33],{alt:'net'});
+  pillar(8.8,7.2,3.2,10,20,35,6.6,[0x27463a,0x1b2b26],{twist:-.7});
+  pillar(-8.2,7.7,3.2,10,20,35,6.6,[0xc08a3c,lime],{alt:'net'});
   // Chapel over the grave of Basil.
   lathe(m,16.5,-8.2,[[-4,3.6],[10,3.6,brick],[10.6,4,white],[13.4,2,green],[15.4,1.7,white],[15.8,2,gold]],8);
   onion(m,16.5,-8.2,15.8,2.5,5.4,[yellow,green],{twist:1});cross(m,16.5,21,-8.2,2.4);

@@ -163,11 +163,11 @@ export function schonbrunn(m) {
     hip(m,s*69,-16.5,34.4,58.2,24.6,1.8,roof,5);
     for(const z of [-26,-10])block(m,s*69,z,14,7,26,28.6,stone,{rows:[]});
     // Low wings of the forecourt.
-    block(m,s*85.5,-61.2,8.2,30.4,-4,6.4,yellow,{rows:[[1.4,3.2]],bay:3.8,size:.5,trim:stone,cornice:stone,out:.3,shape:'round'});
+    block(m,s*85.5,-61.2,8.2,30.4,-4,6.4,yellow,{rows:[[1.4,3.2]],bay:3.8,size:.5,trim:stone,cornice:stone,out:.1,shape:'round'});
     hip(m,s*85.5,-61.2,8.8,30.6,6.6,2.6,roof,3.6);
   }
   if(detail) {
-    for(const [x,z,w,ax] of [[0,12.1,36,'x'],[0,-10.9,22,'x'],[60,12.9,17,'x'],[-60,12.9,17,'x'],[60,-46,17,'x'],[-60,-46,17,'x'],[0,8.6,68,'x'],[0,-10.6,68,'x']]) {
+    for(const [x,z,w] of [[0,12.1,36],[0,-10.9,22],[60,12.9,17],[-60,12.9,17],[60,-46,17],[-60,-46,17],[0,8.6,68],[0,-10.6,68]]) {
       if(w===68)for(const s of sides)box(s*26.6,24.8,z,16,1,.4,stone);
       else box(x,24.8,z,w,1,.4,stone);
       for(let i=-3;i<=3;i++)figure(m,x+i*w/6.4,25.8,z,w===68?1.8:2.4,stone);
@@ -192,7 +192,7 @@ export function karlskirche(m) {
   oval(m,0,0,15.4,16.6,[[-4,1],[25,1,ivory],[25.6,1.05,white],[26.6,1.05,white],[29.4,.93,roof]],detail?32:16);
   box(0,-4,-1,39,25,15,ivory);
   hip(m,0,-1,39.6,15.6,21,2.8,roof,5);
-  for(const s of sides)for(const k of [0])if(detail)windows(m,wall(s*19.5,-1,s,0),{w:9,n:1,rows:[[8,8]],shape:'round',trim:white,size:.4});
+  if(detail)for(const s of sides)windows(m,wall(s*19.5,-1,s,0),{w:9,n:1,rows:[[8,8]],shape:'round',trim:white,size:.4});
   // Drum with pairs of columns and tall windows.
   const drum=[13.6,14.7],n=detail?32:16;
   oval(m,0,0,...drum,[[28,1],[41,1,ivory],[41.6,1.08,white],[42.8,1.08,white]],n);
@@ -334,7 +334,7 @@ export function viennaCityHall(m) {
     for(let j=0;j<5;j++)m.tower((3.9-j*.72)*Math.sin(i*tau/8),79.6+j*3,z+(3.9-j*.72)*Math.cos(i*tau/8),.3,.9,.05,edge,4);
   }
   figure(m,0,97.6,z,3.5,0x4c5a52);
-  beam([.7,97.6,z-.4],[.7,103,z-.4],.08,0x4c5a52);
+  beam([.7,97.6,z-.4],[.7,104.3,z-.4],.08,0x4c5a52);
   if(detail)for(const s of sides)flag(m,s*30,48,-51.4,[0xc8362e,0xf0efe9],4,2.6);
 }
 

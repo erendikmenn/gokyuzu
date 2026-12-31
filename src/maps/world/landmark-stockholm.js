@@ -111,7 +111,7 @@ export function stockholmPalace(m) {
   // Two quarter circles close the outer court.
   const k=detail?9:4;
   for(const s of sides)for(let i=0;i<k;i++) {
-    const at=t=>{const a=t*1.28;return [-76.4-44.6*Math.sin(a),s*(-7.6+7.6)+s*(38.4-32*(1-Math.cos(a)))];},a=at(i/k),b=at((i+1)/k);
+    const at=t=>{const a=t*1.28;return [-76.4-44.6*Math.sin(a),s*(38.4-32*(1-Math.cos(a)))];},a=at(i/k),b=at((i+1)/k);
     range(m,s>0?a:b,s>0?b:a,8.4,-8,10.6,1.6,wallc,roof,{hips:[0,0],ends:i===0||i===k-1,cornice:edge,out:.3,rows:[[1.6,4],[7,2]],bay:4.6,size:.4});
   }
   // Ramps and terrace of the lions.
@@ -135,7 +135,10 @@ export function riddarholmenChurch(m) {
   const c=[[25.4,5.3],[29.6,2.2],[29.6,-2.4],[25.4,-5.5]];
   prism(m,c,-4,15,brick);
   for(let i=0;i<3;i++)face(roof,[c[i][0],15,c[i][1]],[c[i+1][0],15,c[i+1][1]],[25.4,24.4,-.1]);
-  // Aisles.
+  // Aisles. Triangles close the ends of their lean-to roofs.
+  const end=(x,s,low,high)=>{const a=[x,9,low],b=[x,14,high],c=[x,9,high];face(brick,a,...((high-low)*s>0?[b,c]:[c,b]));};
+  for(const [x,s] of [[-23.2,-1],[6.4,1]])end(x,s,-10.9,-5.5);
+  for(const [x,s] of [[-33.2,-1],[12.8,1]])end(x,s,10.4,5.3);
   box(-8.4,-4,-8.2,29.6,13,5.4,brick);
   m.face(roof,[-23.2,9,-10.9],[-23.2,14,-5.5],[6.4,14,-5.5],[6.4,9,-10.9]);
   box(-10.2,-4,7.8,46,13,5.2,brick);
@@ -148,7 +151,7 @@ export function riddarholmenChurch(m) {
   }
   // Burial chapels: square or eight-sided with copper domes.
   const chapel=(x,z,r,h,top,col,n=8)=>{
-    lathe(m,x,z,[[-4,r],[h,r,col],[h+.5,r*1.08,edge],[h+1,r*1.05,edge],[h+r*.55,r*.72,roof],[h+r*.85,r*.36,roof],[h+r*.9,r*.26,edge],[h+r*1.4,r*.24,edge],[h+r*1.45,r*.32,roof],[top-1,.1,gold],[top,.04,gold]],n);
+    lathe(m,x,z,[[-4,r],[h,r,col],[h+.5,r*1.08,edge],[h+1,r*1.05,edge],[h+r*.55,r*.72,roof],[h+r*.85,r*.36,roof],[h+r*.9,r*.26,edge],[h+r*1.4,r*.24,edge],[h+r*1.45,r*.32,roof],[top-1,.12,iron],[top,.04,gold]],n);
     if(detail)for(let i=0;i<8;i+=1){const a=(i+.5)*tau/8,k=r*.92,p=wall(x+k*Math.sin(a),z+k*Math.cos(a),Math.sin(a),Math.cos(a));m.arch(...p(0,2.4,.14),angle(p),r*.3,h*.52,pane(m,p,0,2),edge);panel(m,p,0,h-1.6,r*.7,.4,.12,edge);}
   };
   chapel(18.9,-12.2,6.6,13,30,pale);
@@ -189,8 +192,17 @@ export function stockholmGlobe(m) {
   const n=detail?64:24,rows=detail?24:9,lo=-Math.asin((cy+4)/R);
   const at=(i,j)=>{const b=lo+(Math.PI/2-lo)*j/rows,a=i*tau/n;return [R*Math.cos(b)*Math.sin(a),cy+R*Math.sin(b),R*Math.cos(b)*Math.cos(a)];};
   for(let j=0;j<rows;j++)for(let i=0;i<n;i++) {
-    const y=at(i,j+.5)[1],lit=y>31&&y<35;
-    face(detail?(lit?glass:(i%4===0||j%6===0)?seam:white):((i+j)%5?white:seam),...(j===rows-1?[at(i,j),at(i+1,j),at(i,rows)]:[at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)]));
+    face(white,...(j===rows-1?[at(i,j),at(i+1,j),at(i,rows)]:[at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)]));
+  }
+  if(detail) {
+    // Fine joints between the panels and rows of small round windows.
+    const on=(i,j,du,dv)=>{const [x,y,z]=at(i,j),l=Math.hypot(x,z)||1,k=1+.12/R,b=lo+(Math.PI/2-lo)*j/rows,t=Math.sin(b)*dv;return [x*k+z/l*du-x/l*t,cy+(y-cy)*k+Math.cos(b)*dv,z*k-x/l*du-z/l*t];};
+    for(let i=0;i<n;i+=4)for(let j=0;j<rows-2;j++)face(seam,on(i,j,-.2,0),on(i,j,.2,0),on(i,j+1,.2,0),on(i,j+1,-.2,0));
+    for(let j=4;j<rows-2;j+=4)for(let i=0;i<n;i++)face(seam,on(i,j,0,-.2),on(i+1,j,0,-.2),on(i+1,j,0,.2),on(i,j,0,.2));
+    for(const j of [10.5,12.5,14.5])for(let i=0;i<n;i++) {
+      const q=k=>on(i+.5,j,.75*Math.cos(k*tau/6),.75*Math.sin(k*tau/6));
+      face(glass,q(0),q(1),q(2),q(3));face(glass,q(3),q(4),q(5),q(0));
+    }
   }
   // Entrance storeys round the foot.
   const k=22,ring=(r,y)=>Array.from({length:k},(_,i)=>{const a=(i+.5)*tau/k;return [r*Math.sin(a)*.95,y,r*Math.cos(a)*1.02];});
@@ -199,12 +211,13 @@ export function stockholmGlobe(m) {
   m.skin(ring(66,13),ring(66.6,14),seam,false);
   m.skin(ring(66.6,14),ring(50,16),0x8f9599,false);
   if(detail)for(let i=0;i<k;i++){const a=i*tau/k,p=wall(65.4*.95*Math.sin(a),65.4*1.02*Math.cos(a),Math.sin(a),Math.cos(a));panel(m,p,0,0,8,4,.15,i%3?glass:dark);}
-  // Track and cabins of the outside lift on the south side.
+  // Track and cabins of the outside lift on the west-south-west side.
+  const g=256*Math.PI/180,to=(u,y,r)=>[r*Math.sin(g)-u*Math.cos(g),y,-r*Math.cos(g)-u*Math.sin(g)];
   for(const s of sides)for(let j=0;j<(detail?16:5);j++) {
-    const q=t=>{const b=-.2+(Math.PI/2+.2)*t,r=R+1;return [s*2.2,cy+r*Math.sin(b),r*Math.cos(b)];},c=detail?16:5;
+    const q=t=>{const b=-.2+(Math.PI/2+.2)*t,r=R+1;return to(s*2.2,cy+r*Math.sin(b),r*Math.cos(b));},c=detail?16:5;
     beam(q(j/c),q((j+1)/c),.35,seam);
   }
   for(const b of [.5,1.2])lathe(m,s0(b)[0],s0(b)[2],[[s0(b)[1]-2,.6],[s0(b)[1]-1.4,1.7,seam],[s0(b)[1]+1.2,1.8,glass],[s0(b)[1]+2,.6,white]],detail?12:6);
-  function s0(b){return [0,cy+(R+3)*Math.sin(b)-(b>1?1:0),(R+3)*Math.cos(b)];}
+  function s0(b){return to(0,cy+(R+3)*Math.sin(b)-(b>1?1:0),(R+3)*Math.cos(b));}
   lathe(m,0,0,[[84.6,3],[85.2,2.6,seam]],detail?12:6);
 }

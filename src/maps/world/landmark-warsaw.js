@@ -152,7 +152,7 @@ export function warsawRoyalCastle(m) {
 export function nationalStadium(m) {
   const {beam,face,detail,night}=m, red=night?glow(0xd8262c):0xb8333a, silver=night?glow(0xd9dde2):0xb9bec4, mast=0xc8ccd0, seat=0x9aa1a8, pitch=0x4f7f45, cloth=0xdfe3e4, concrete=0x8f9294;
   wash(m,[dark],.5,0xdfe8ff,.003);
-  const X=132.5,Z=152.5,n=detail?72:24;
+  const X=132.5,Z=152.5,n=detail?72:24, rows=i=>detail?i%4?seat:red:0xa18188;
   // A rounded rectangle between an ellipse and a box.
   const at=(i,k,y,dx=0)=>{const a=i*tau/n,s=Math.sin(a),c=Math.cos(a),f=(Math.abs(s)**2.5+Math.abs(c)**2.5)**(-1/2.5);return [(X*k+dx)*s*f,y,(Z*k+dx)*c*f];};
   const strip=(i,A,B,col)=>face(col,at(i,...A),at(i+1,...A),at(i+1,...B),at(i,...B));
@@ -162,7 +162,7 @@ export function nationalStadium(m) {
     strip(i,[1.03,5],[.9,5.1],0x85888a);
     strip(i,[.9,5],[.92,15],detail&&i%2?dark:0x5d6368);
     strip(i,[.92,15],[.95,15.1],concrete);
-    const wave=(i%6<3)!==(Math.floor(i/(n/8))%2===0);
+    const k=detail?i:i*3,wave=(k%6<3)!==(Math.floor(k/9)%2===0);
     strip(i,[.95,15],[.975,25],wave?red:silver);
     strip(i,[.975,25],[1,37],wave?silver:red);
     face(silver,at(i,1,37),at(i+1,1,37),at(i+1,.985,37.2),at(i,.985,37.2));
@@ -173,12 +173,12 @@ export function nationalStadium(m) {
     face(0x9aa3a8,at(i+1,.985,40.8),at(i,.985,40.8),at(i,.45,44.8),at(i+1,.45,44.8));
     face(0xc6cbce,at(i+1,.45,44.8),at(i,.45,44.8),at(i,.45,45.6),at(i+1,.45,45.6));
     // Two tiers of seats.
-    face(i%4?seat:red,at(i+1,.95,38),at(i+1,.66,20),at(i,.66,20),at(i,.95,38));
+    face(rows(i),at(i+1,.95,38),at(i+1,.66,20),at(i,.66,20),at(i,.95,38));
     face(concrete,at(i+1,.66,20),at(i+1,.66,17),at(i,.66,17),at(i,.66,20));
-    face(i%4?seat:red,at(i+1,.68,17),at(i+1,.44,3),at(i,.44,3),at(i,.68,17));
+    face(rows(i),at(i+1,.68,17),at(i+1,.44,3),at(i,.44,3),at(i,.68,17));
   }
   for(let i=0;i<n;i++)face(pitch,[0,2.9,0],at(i,.45,2.9),at(i+1,.45,2.9));
-  // Seventy-two leaning masts, the cable wheel and the hanging needle.
+  // Leaning masts, the cable wheel and the hanging needle.
   const masts=detail?36:12;
   for(let i=0;i<masts;i++) {
     const k=i*n/masts,foot=at(k,.99,5),top=at(k,1.055,49),low=at(k,.985,41);

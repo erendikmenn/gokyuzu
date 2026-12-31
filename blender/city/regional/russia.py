@@ -6,9 +6,9 @@ window boards, stone for public buildings, a street floor and a roof of painted 
 """
 from facade_kit import Cell, box, m_brick, m_corrugated, m_plain, m_siding, m_stone, prism
 import photo
-from italy import arch, ring
+from italy import arch
 from central import blinds, course, sheet
-from north import awning, civic, flats, front, hood, seams, shopfront
+from north import civic, flats, front, seams, shopfront
 
 
 def classic():

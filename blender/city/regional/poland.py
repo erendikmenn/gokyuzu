@@ -6,9 +6,8 @@ the limestone of the 1950s, a street floor and red pantiles.
 """
 from facade_kit import Cell, box, m_brick, m_concrete, m_corrugated, m_plain, m_stone, prism
 import photo
-from italy import surround
 from central import blinds, clay, course, sheet
-from north import awning, balcony, civic, flats, front, hood, shopfront
+from north import awning, balcony, civic, flats, front, shopfront
 
 
 def tenement():

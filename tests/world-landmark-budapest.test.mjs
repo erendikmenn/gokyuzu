@@ -6,17 +6,17 @@ import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs'
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
-  'hungarian-parliament':[96,.1],
-  'buda-castle':[62,.1],
+  'hungarian-parliament':[96,.1,10,18],
+  'buda-castle':[62,.1,0,36],
   'chain-bridge':[36.2,.1],
-  'st-stephens-basilica':[96,.1],
+  'st-stephens-basilica':[96,.1,0,6],
   'matthias-church':[80,.1],
 });
 
 // Main roofs, the same in both levels of detail.
-checkRoofs('hungarian-parliament',[[-123.7,-25.8,31.9],[103.1,-6.5,34],[-41.2,-6.5,26.2]]);
+checkRoofs('hungarian-parliament',[[-123.7,-25.8,31.9],[103.1,-6.5,34],[-41.2,-6.5,26.2],[0,62,31.3],[-30,55,27.7]]);
 checkRoofs('buda-castle',[[24.6,18.5,28.2],[-147.7,0,33.6],[49.2,-27.7,26]]);
-checkRoofs('st-stephens-basilica',[[4.6,28.3,36.5],[-27.7,-14.2,33.2],[23.1,-28.3,64.2]]);
+checkRoofs('st-stephens-basilica',[[4.6,28.3,36.5],[-27.7,-14.2,33.2],[23.1,-28.3,64.2],[0,51.2,20.4]]);
 checkRoofs('matthias-church',[[-9.7,-6.5,21],[3.2,-19.4,27.8],[0,6.5,31]]);
 
 for(const detail of [false,true]) {

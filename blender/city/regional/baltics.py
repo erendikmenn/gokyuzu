@@ -8,7 +8,7 @@ from facade_kit import Cell, box, m_brick, m_concrete, m_corrugated, m_plain, m_
 import photo
 from italy import arch, ring
 from central import blinds, clay, course, sheet
-from north import awning, civic, flats, front, hood, shopfront
+from north import awning, civic, flats, front, shopfront
 
 
 def nouveau():

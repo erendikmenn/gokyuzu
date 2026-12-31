@@ -95,7 +95,7 @@ export function kremlinWall(m) {
   box(x,10.5,z,9.4,1,7.4,granite,8,6);
   const g=wall(x,z-12,0,-1);panel(m,g,0,-.4,3,2.4,.12,black);if(detail)panel(m,g,0,2.05,7,.5,.42,night?glow(0xc83a30):0xa8473c);
   // Firs in front of the wall.
-  if(detail)for(const s of sides)for(let i=0;i<9;i++){const u=x+s*(20+i*9);m.tower(u,-1,-9.4,2,7.6,.1,0x39564a,6);}
+  if(detail)for(const s of sides)for(let i=0;i<9;i++){const u=x+s*(20+i*9);box(u,-4,-9.4,.7,3.4,.7,0x4c3f35);m.tower(u,-1,-9.4,2,7.6,.1,0x39564a,6);}
 }
 
 // The square of the cathedrals lies in the middle, the bell tower at +X.
@@ -162,12 +162,12 @@ export function kremlinCathedrals(m) {
   drum(-51,53,2.3,20.6,28.4,5.4,gold,1.25,2.2);
   for(const a of sides)for(const b of sides){drum(-51+a*4.4,53+b*4.4,1.6,19.6,24.6,4,gold,1.25,1.6);drum(-51+a*8,53+b*8,1.3,11.6,17,3.4,gold,1.25,1.4);}
   // Palace of Facets and the rest of the west side.
-  block(m,-45.6,-3,35,28,-4,20,white,{rows:[[2,3],[9,4.4],[15.4,2]],bay:5,size:.34,trim:0xc9a56a,cornice:trim});
-  hip(m,-45.6,-3,36,29,20.2,4.6,0x7a8a80,12);
+  block(m,-44.1,-3,31.2,28,-4,20,white,{rows:[[2,3],[9,4.4],[15.4,2]],bay:5,size:.34,trim:0xc9a56a,cornice:trim});
+  hip(m,-44.1,-3,31.8,28.6,20.2,4.6,0x7a8a80,12);
   // Patriarch's palace and the church of the Twelve Apostles.
-  range(m,[-36,-65.5],[3.6,-69.4],17,-4,13.6,3.4,white,roof,{hips:[5,0],rows:[[2,3],[8,3]],bay:4.6,size:.32,trim,cornice:trim});
+  range(m,[-32.3,-65.86],[3.6,-69.4],17,-4,13.6,3.4,white,roof,{hips:[5,0],rows:[[2,3],[8,3]],bay:4.6,size:.32,trim,cornice:trim});
   range(m,[3.6,-69.4],[18.6,-71],22,-4,18,4,white,roof,{hips:[4,0],rows:[[2,3],[8,3],[13.6,2.4]],bay:4.6,size:.32,trim,cornice:trim,ends:false});
   box(28,-4,-76.6,17,24,15.4,white);zakomary(28,-76.6,17,15.4,20,3,3);hip(m,28,-76.6,16,14.4,20,2.6,roof,4);
-  drum(28,-76.6,2.5,21,28,5.4,gold,1.2,2);
-  for(const a of sides)for(const b of sides)drum(28+a*4.8,-76.6+b*4.4,1.8,20.6,25.6,4.2,gold,1.2,1.6);
+  drum(28,-76.6,2.5,21,28,5.4,silver,1.2,2);
+  for(const a of sides)for(const b of sides)drum(28+a*4.8,-76.6+b*4.4,1.8,20.6,25.6,4.2,silver,1.2,1.6);
 }

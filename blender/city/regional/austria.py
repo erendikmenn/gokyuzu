@@ -4,12 +4,12 @@ Eight cells, in the order of the runtime's regional slots: the apartment house o
 front of around 1800, the rendered house of the country, the council block of the 1920s, the farmhouse of the Alps with
 its wooden upper floor, limestone for the public buildings of the Ringstrasse, a street floor and red-brown tiles.
 """
-from facade_kit import Cell, box, m_plain, m_siding, m_stone, periodic, quad, reveal, wall_with_holes
+from facade_kit import Cell, box, m_plain, m_siding, m_stone, periodic, reveal, wall_with_holes
 import random
 
 import photo
 from italy import glass, louvres, pick, shutters, surround, window
-from central import clay, course, holes_of, sheet
+from central import clay, course, sheet
 from north import awning, blooms, civic, flats, front, hood, shopfront
 
 
