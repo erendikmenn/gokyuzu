@@ -62,8 +62,10 @@ for (const id of ['f16', 'f4', 'a320neo', 'b737']) {
     } });
   assert.ok(!l.crash && !off(l) && lowest(l, 465) > 150, `${id}: ${lowest(l, 465).toFixed(0)} m over the new hill (${l.crash})`);
 
+  let saved = 0;
   // the stick takes the aircraft out of the circle, as out of an approach: the pilot flies
-  const h = await flyApproach(id, { high: 0, fast: 0, nm: 12, seconds: 206, relief: ridge(9000, top), act: (t, f, input) => { input.roll = t > 200 && t < 202 ? 0.5 : 0; } });
+  const h = await flyApproach(id, { high: 0, fast: 0, nm: 12, seconds: 206, relief: ridge(9000, top), act: (t, f, input) => { input.roll = t > 200 && t < 202 ? 0.5 : 0; if (t > 199 && t < 199.1) saved = f.navTargets(); } });
+  assert.equal(saved, null, `${id}: no saved flight in the circle, which would be lost`);
   assert.deepEqual(h.events, ['nav:hold', 'off:stick'], `${id}: the pilot takes over in the circle`);
 
   // ground a few metres higher than the runway is no hill, however low the approach is broken off

@@ -563,7 +563,7 @@ pub unsafe extern "C" fn gk_fw_nav_target_state(h: *mut FwHandle, out: *mut f64)
     let st = &model.ap;
     let request = if st.speed_selected || !model.autopilot.lnav { st.speed_request.unwrap_or(f64::NAN) } else { f64::NAN };
     let v = [st.nav_id.map_or(-1.0, f64::from), st.nav_seq, st.nav_ver, st.nav_alt,
-        st.nav_speed, st.nav_mach, st.nav_auto as u8 as f64, request];
+        st.nav_speed, st.nav_mach, if st.hold != 0.0 { 2.0 } else { st.nav_auto as u8 as f64 }, request];
     core::ptr::copy_nonoverlapping(v.as_ptr(), out, v.len());
 }
 

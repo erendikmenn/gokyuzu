@@ -222,7 +222,7 @@ function holdSpeedForSave(m, raw) {
 // A paused chart edit or NAV engagement can precede the first tick that applies its plan.
 // Resolve the pending targets on save without stepping the model or persisting waypoint ids.
 export function navTargetsForSave(m, st) {
-  if (!st) return null;
+  if (!st || st.hold) return null;   // (nor in a circle, which would be lost)
   const { autopilot: A, route } = m;
   if (!A.lnav) return { altitude: A.altitude, request: null, holdSpeed: holdSpeedForSave(m, st.speedRequest) };
   const w = route?.activeWaypoint;

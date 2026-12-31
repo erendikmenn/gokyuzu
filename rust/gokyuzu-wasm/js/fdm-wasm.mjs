@@ -579,7 +579,7 @@ export async function loadFdmWasm(source) {
         this._f.nav_target_state(this.h, p);
         const s = mem().subarray(p >> 3, (p >> 3) + 8);
         return { navId: s[0], navSeq: s[1], navVer: s[2], navAlt: s[3], navSpeed: s[4], navMach: s[5],
-          navAuto: s[6] === 1, speedSelected: !Number.isNaN(s[7]), speedRequest: s[7] };
+          navAuto: s[6] === 1, hold: s[6] === 2, speedSelected: !Number.isNaN(s[7]), speedRequest: s[7] };
       } finally { ex.gk_free(p, 64); }
     }
     restoreNavTargets(altitude, speed, request, lever) {
