@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { guard, plan, rule, sameContent, siteFile } from '../tools/deploy/staging_plan.mjs';
+import { VOICES } from '../src/audio/voices/index.js';
 
 const t = { bucket: 'st', dist: 'EST' };
 for (const ok of [['s3', 'cp', 'a', 's3://st/a'], ['s3api', 'list-objects-v2', '--bucket', 'st'], ['cloudfront', 'create-invalidation', '--distribution-id', 'EST']]) assert.equal(guard(ok, t), ok);
@@ -19,6 +20,7 @@ for (const k of ['js/a.js.map', '.env', 'src/app/main.js', 'tools/x.json', 'asse
 assert.ok(siteFile('manifest.en.json') && siteFile('src/maps/world/regions/italy/128/nrm.webp') && !siteFile('package.json') && !siteFile('src/README.md'));
 assert.equal(rule('assets/ist/airports/shared/tex/a.ktx2').type, 'image/ktx2'); assert.equal(rule('assets/sf/city/o/a.bin.gz').type, 'application/octet-stream');
 assert.equal(rule('sources.html').cache, 'no-cache');
+for (const k of Object.keys(VOICES)) assert.equal(rule(`src/audio/voices/${k}.mp3`).type, 'audio/mpeg');
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-add-test-')), P = (...a) => path.join(T, ...a);
 const write = (dir, files) => { for (const [k, v] of Object.entries(files)) { fs.mkdirSync(path.dirname(P(dir, k)), { recursive: true }); fs.writeFileSync(P(dir, k), v); } };
