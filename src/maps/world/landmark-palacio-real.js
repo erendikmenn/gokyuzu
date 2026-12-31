@@ -39,7 +39,7 @@ function bay(m,p,u,w,i,gate) {
 
 // One straight front: rustic ground floor, giant order, cornice, balustrade.
 function front(m,x,z,nx,nz,width,columns=false) {
-  const {detail}=m, p=wall(x,z,nx,nz), bays=Math.max(1,Math.round(width/5.3)), w=width/bays, h=width/2;
+  const {detail}=m, p=wall(x,z,nx,nz), bays=z===67.6?17:Math.max(1,Math.round(width/5.3)), w=width/bays, h=width/2;
   for(let i=0;i<bays;i++)bay(m,p,-h+w*(i+.5),w,i,z===67.6&&gates.includes(i-(bays-1)/2));
   if(!detail)return;
   for(const y of [2.7,5.4])panel(m,p,0,y,width,.16,.04,seam);
@@ -143,7 +143,7 @@ function block(m) {
   const clock=wall(0,68.3);
   dial(m,clock,eaves+4.4,1.9,m.night?glow(0xfff0cc):trim,seam,iron);
   if(detail)for(const s of sides)panel(m,clock,s*4.6,eaves+1.8,2.6,4.4,.1,trim);
-  for(const u of gates.map(i=>.25+i*82.9/16)) {
+  for(const u of gates.map(i=>.25+i*82.9/17)) {
     if(detail)m.arch(...south(u,0,.3),0,3.4,7.4,door,trim);
     else panel(m,south,u,0,3.4,7.2,.3,door);
   }
