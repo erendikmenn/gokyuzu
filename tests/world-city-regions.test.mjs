@@ -9,6 +9,7 @@ import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/worl
 import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {mineral} from '../src/maps/world/city-facade-palette.js';
+import {facadePlan} from '../src/maps/world/city-facade.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
 
 assert.equal(regionalLayer,cells.length,'regional cells follow the shared atlas');
@@ -340,7 +341,20 @@ for(const [id,inner,outer,old,house,flat] of [['us_northeast',[40.727,-74],[40.9
   assert.ok(part(flats,s=>s.wall.name===flat)>.3,id+' flats '+part(flats,s=>s.wall.name===flat));
   assert.ok(new Set(offices.map(s=>s.wall.name)).size>4&&offices.every(s=>s.tower&&s.ground===named.gf_lobby),id+' offices');
   for(const s of [...flats,...offices])assert.ok(s.wall.height>5&&s.tint.length===3);
+  // A shared cell takes the colours of the towers of this country. A front of
+  // the country runs up to the roof, with the floors of a block of flats.
+  for(const s of [...flats,...offices])if(!s.wall.regional)assert.ok(r.towers.tints.includes(s.tint),id+' tower in the colour of everywhere');
+  for(const s of [...flats,...offices].filter(s=>s.wall.regional).slice(0,60)) {
+    const plan=facadePlan({height:120,base:0,area:900,key:0x5a000000,tags:{}},null,s,[0,0,30,0,30,30,0,30],4,{length:30},4000,false);
+    assert.ok(plan.bands.some(b=>b.role==='crown')&&plan.bands.every(b=>!/crown|transfer/.test(b.role)||b.cell===s.wall),id+' crown of '+s.wall.name);
+  }
 }
+// Districts of their own, and a monument in each country.
+for(const [lat,lon,name,least] of [[40.6714,-73.979,'us_northeast_brownstone',.6],[40.721,-73.986,'us_northeast_tenement',.6],[38.8935,-77.0275,'us_northeast_limestone',.6],[25.784,-80.132,'us_florida_deco',.7],[25.753,-80.263,'us_florida_mediterranean',.6],
+  [34.0465,-118.25,'us_southwest_loft',.6],[34.079,-118.411,'us_southwest_spanish',.6],[41.8845,-87.63,'us_central_loop',.6],[41.923,-87.65,'us_central_greystone',.6],[45.525,-73.59,'canada_plex',.65],[43.656,-79.4,'canada_bay_and_gable',.6]])
+  assert.ok(part(town(lat,lon),s=>s.wall.name===name)>least,name+' '+part(town(lat,lon),s=>s.wall.name===name));
+for(const [lat,lon,wall] of [[38.8976,-77.0366,'us_northeast_limestone'],[25.7444,-80.2105,'us_florida_keystone'],[34.0503,-118.255,'us_southwest_moderne'],[41.8796,-87.6226,'us_central_courthouse'],[45.4246,-75.6995,'canada_sandstone']])
+  assert.equal(styleFor({area:900,height:60,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon).wall.name,wall);
 {
   // Ten metres are a house in the suburbs of New York, with its shingles. An
   // old row of that height keeps its flat roofs, other countries their 9 m.
