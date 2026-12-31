@@ -21,15 +21,25 @@ if (target.bucket === need('S3_BUCKET_PRODUCTION') || target.dist === need('CF_D
   throw new Error('Deploy config: the staging target is not a staging site of its own');
 }
 const env = { ...process.env, AWS_PROFILE: profile('AWS_PROFILE_DEPLOY'), AWS_PAGER: '' };
-const aws = (...args) => execFileSync('aws', guard(args, target), { env, encoding: 'utf8', maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'inherit'] });
+for (const k of ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN']) delete env[k];   // (they would win over the profile)
+const aws = (...args) => {
+  guard(args, target);
+  try { return execFileSync('aws', args, { env, encoding: 'utf8', maxBuffer: 1 << 29, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
+    // (the CLI names the bucket and the account; the values of deploy.env are never printed: config.mjs)
+    const why = String(e.stderr || e.code || `exit ${e.status}`).replaceAll(target.bucket, '<staging>').replaceAll(target.dist, '<distribution>').replace(/\b\d{12}\b/g, '<account>');
+    throw new Error(`aws ${args[0]} ${args[1]}: ${why.trim().slice(-600)}`);
+  }
+};
 const url = (key) => `s3://${target.bucket}/${key}`;
 const get = (key, file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); aws('s3', 'cp', url(key), file, '--only-show-errors'); };
 const list = (prefix) => Object.fromEntries((JSON.parse(aws('s3api', 'list-objects-v2', '--bucket', target.bucket, ...(prefix ? ['--prefix', prefix] : []),
   '--query', 'Contents[].[Key,ETag]', '--output', 'json') || 'null') || []).map(([k, e]) => [k, e.replaceAll('"', '')]));
+const WAIT = 'done; wait two minutes before opening the site (CloudFront is dropping its old copies)';
 const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-add-'));
-const live = () => { const f = path.join(tmp, 'live.json'); get('build.json', f); return json(f); };
 const isStaging = (b) => { if (b.target !== 'staging') throw new Error(`the bucket holds a "${b.target}" build, not a staging one`); return b; };
+// (checked before every upload too: the config of this machine may differ from the snapshot's)
+const live = () => { const f = path.join(tmp, 'live.json'); get('build.json', f); return isStaging(json(f)); };
 
 function snapshot(snap) {
   if (fs.existsSync(snap) && fs.readdirSync(snap).length) throw new Error(`${snap} is not empty`);
@@ -40,6 +50,7 @@ function snapshot(snap) {
   if (readStamp(fs.readFileSync(page, 'utf8')).commit !== build.commit) throw new Error('the page and build.json on staging are of two builds');
   fs.copyFileSync(page, path.join(snap, 'index.html'));
   const keys = list('');
+  if (!keys['index.html'] || !keys['build.json']) throw new Error('the listing of the bucket is incomplete');
   fs.writeFileSync(path.join(snap, 'files.json'), JSON.stringify(keys));
   console.log(`staging: ${build.version}, ${Object.keys(keys).length} files → ${snap}`);
 }
@@ -72,7 +83,7 @@ function upload(uploads, dry) {
       }
     }
   }
-  const stale = uploads.filter((u) => u.replaces && !immutable(u.key)).map((u) => `/${encodeURI(u.key)}`);
+  const stale = uploads.filter((u) => u.replaces && !immutable(u.key)).map((u) => `/${u.key.split('/').map(encodeURIComponent).join('/')}`);
   if (stale.includes('/index.html')) stale.push('/');
   if (!dry && stale.length) aws('cloudfront', 'create-invalidation', '--distribution-id', target.dist, '--paths', ...(stale.length > 200 ? ['/*'] : stale), '--query', 'Invalidation.Id', '--output', 'text');
 }
@@ -85,11 +96,14 @@ function report(uploads, dry) {
 }
 
 function add(snap, build, extra, dry) {
-  if (fs.existsSync(path.join(snap, 'published.json'))) throw new Error('this snapshot was already used: take a new one');
+  const used = path.join(snap, 'published.json');
+  if (fs.existsSync(used)) throw new Error(json(used).complete ? 'this snapshot was already used: take a new one'
+    : `the publish with this snapshot did not finish: run "rollback ${snap} --publish", then take a new one`);
   const remote = json(path.join(snap, 'files.json')), before = isStaging(json(path.join(snap, 'before/build.json')));
   const next = isStaging(json(path.join(build, 'build.json')));
   const files = Object.fromEntries(filesIn(build).map((k) => [k, path.join(build, k)]));
   if (!files['index.html'] || !Object.keys(files).some((k) => /^js\/[^/]+\.js$/.test(k))) throw new Error(`${build}: not a build`);
+  if (extra && !filesIn(extra).length) throw new Error(`--extra ${extra}: no files`);
   for (const k of extra ? filesIn(extra) : []) {
     if (!/^(assets|renders|js\/dunya-2712-v1)\//.test(k) || k === 'assets/versions.json') throw new Error(`--extra: ${k} does not belong there`);
     files[k] = path.join(extra, k);
@@ -97,7 +111,9 @@ function add(snap, build, extra, dry) {
   // the page and versions.json name the new version of every directory that changes
   const own = path.join(tmp, 'own'), put = (k, text) => { files[k] = path.join(own, k); fs.mkdirSync(path.dirname(files[k]), { recursive: true }); fs.writeFileSync(files[k], text); };
   const changed = plan(Object.fromEntries(Object.entries(files).filter(([k]) => /^(assets|renders)\//.test(k))), remote);
+  if (changed.some((u) => u.key.startsWith('assets/audio/'))) throw new Error('--extra: sounds need the manifest with the hashes build_dist.mjs writes');
   const html = fs.readFileSync(files['index.html'], 'utf8'), stamp = readStamp(html);
+  for (const [, k] of html.matchAll(/"(?:\.\/|\/)?(js\/[\w.-]+\.js)"/g)) if (!files[k] && !(k in remote)) throw new Error(`${build}: ${k} is missing, the page names it`);
   if (stamp.commit !== next.commit) throw new Error('the page and build.json of the build differ');
   const page = readStamp(fs.readFileSync(path.join(snap, 'before/index.html'), 'utf8'));
   put('index.html', writeStamp(html, { ...stamp, versionMap: bumpVersions(page.versionMap, changed) }));
@@ -108,27 +124,34 @@ function add(snap, build, extra, dry) {
 
   const uploads = plan(files, remote);
   for (const u of uploads) if (u.replaces && !fs.existsSync(path.join(snap, 'before', u.key))) get(u.key, path.join(snap, 'before', u.key));
-  if (live().commit !== before.commit) throw new Error('staging changed since the snapshot: take a new one');
+  if (live().commit !== before.commit || JSON.stringify(list('')) !== JSON.stringify(remote)) throw new Error('staging changed since the snapshot: take a new one');
   console.log(`${before.version} → ${next.version}`);
   report(uploads, dry);
-  if (!dry) fs.writeFileSync(path.join(snap, 'published.json'), JSON.stringify({ commit: next.commit, replaced: uploads.filter((u) => u.replaces).map((u) => u.key) }));
-  upload(uploads, dry);
+  const done = { commit: next.commit, replaced: uploads.filter((u) => u.replaces).map((u) => u.key) };
+  if (!dry) { fs.copyFileSync(files['index.html'], path.join(snap, 'published.html')); fs.writeFileSync(used, JSON.stringify(done)); }
+  try { upload(uploads, dry); } catch (e) { if (!dry) e.message += `\nhalf published: run "rollback ${snap} --publish", then take a new snapshot`; throw e; }
+  if (!dry) { fs.writeFileSync(used, JSON.stringify({ ...done, complete: true })); console.log(WAIT); }
 }
 
 function rollback(snap, dry) {
   const done = json(path.join(snap, 'published.json')), before = json(path.join(snap, 'before/build.json')), now = live().commit;
-  if (now !== done.commit && now !== before.commit) throw new Error('staging has a later build than this snapshot: not rolled back');
+  // the page is one object: the old one or the published one, unless somebody published since
+  const served = list('index.html')['index.html'] || '';
+  if (!['before/index.html', 'published.html'].some((f) => sameContent(path.join(snap, f), served))) throw new Error('staging has a later build than this snapshot: not rolled back');
   const uploads = done.replaced.map((key) => ({ key, file: path.join(snap, 'before', key), replaces: true, ...rule(key) }));
-  console.log(`${now} → ${before.version} (files added since stay; no page names them)`);
+  console.log(`${now} → ${before.version} (files added since stay)`);
   report(uploads, dry);
   upload(uploads, dry);
+  if (!dry) { fs.writeFileSync(path.join(snap, 'published.json'), JSON.stringify({ ...done, complete: true })); console.log(WAIT); }
 }
 
 const args = process.argv.slice(2), dry = !args.includes('--publish');
-const x = args.indexOf('--extra'), extra = x > 0 ? args.splice(x, 2)[1] : null;
-const [cmd, snap, build] = args.filter((a) => a !== '--publish');
+const x = args.indexOf('--extra'), extra = x >= 0 ? args.splice(x, 2)[1] : null;
+const [cmd, snap, build, ...rest] = args.filter((a) => a !== '--publish');
+const wrong = rest.length || args.some((a) => a.startsWith('-') && a !== '--publish') || (x >= 0 && (cmd !== 'add' || !extra || extra.startsWith('-')));
 try {
-  if (cmd === 'snapshot' && snap) snapshot(snap);
+  if (wrong) { console.error('staging_add: unknown or incomplete option'); process.exitCode = 2; }
+  else if (cmd === 'snapshot' && snap) snapshot(snap);
   else if (cmd === 'add' && snap && build) add(snap, build, extra, dry);
   else if (cmd === 'rollback' && snap) rollback(snap, dry);
   else { console.error('usage: staging_add.mjs snapshot <snap> | add <snap> <build> [--extra <dir>] [--publish] | rollback <snap> [--publish]'); process.exitCode = 2; }

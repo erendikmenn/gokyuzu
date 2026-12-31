@@ -10,7 +10,10 @@ const DAY = 'public, max-age=86400, stale-while-revalidate=2592000', INDEX = 'pu
 const TYPES = { js: 'text/javascript; charset=utf-8', wasm: 'application/wasm', json: 'application/json', html: 'text/html; charset=utf-8',
   css: 'text/css', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ico: 'image/x-icon',
   txt: 'text/plain; charset=utf-8', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf', glb: 'model/gltf-binary',
-  m4a: 'audio/mp4', wav: 'audio/wav', bin: 'application/octet-stream' };
+  m4a: 'audio/mp4', wav: 'audio/wav', bin: 'application/octet-stream',
+  ktx2: 'image/ktx2', gz: 'application/octet-stream' };   // (.bin.gz: the game unpacks it itself, no Content-Encoding)
+// build inputs beside the game's files (build_dist.mjs SKIP_DIRS, SKIP_UNDER)
+const INPUT = /^(assets|renders)\/(.+\/)?(_[^/]*|bake|build|render|cache|raw|src_img|before|fidelity|ref|candidates)\/|^assets\/(online|audio\/radio_(ist|sf)|aircraft\/(.+\/)?(tex|src)|\w+\/terrain\/h)\//;
 
 /** Files of the repository the game or the browser loads by URL (the rest of the code is in the bundle). */
 export const siteFile = (rel) => /^(favicon[\w-]*\.(ico|svg|png)|apple-touch-icon[\w-]*\.png|manifest(\.\w+)?\.json|robots\.txt|kaynaklar\.html|sources\.html)$/.test(rel)
@@ -23,6 +26,7 @@ export const immutable = (key) => /^js\/[^/]+\.(js|wasm)$/.test(key) || (key.sta
 /** Upload rule of a key; throws for a key this tool must not write. phase: 0 new names, 1 files, 2 indexes, 3 the pages. */
 export function rule(key) {
   if (key.split('/').some((p) => !p || p.startsWith('.')) || /\.map$/.test(key)) throw new Error(`not published: ${key}`);
+  if (INPUT.test(key)) throw new Error(`a build input, not published: ${key}`);
   const type = TYPES[key.split('.').pop().toLowerCase()];
   if (!type) throw new Error(`unknown file type: ${key}`);
   const r = (phase, cache) => ({ phase, cache, type });
@@ -33,7 +37,7 @@ export function rule(key) {
   if (key === 'assets/versions.json') return r(2, MINUTES);
   if (key.startsWith(WORLD)) return r(1, MINUTES);
   if (/^(assets|renders)\//.test(key)) return r(1, key.endsWith('.json') ? INDEX : DAY);
-  if (siteFile(key)) return r(1, MINUTES);
+  if (siteFile(key)) return key.endsWith('.html') ? r(2, PAGE) : r(1, MINUTES);
   throw new Error(`outside the published site: ${key}`);
 }
 
@@ -86,13 +90,15 @@ export function readStamp(html) {
 }
 export const writeStamp = (html, stamp) => html.replace(STAMP, (_, a, b, c) => a + JSON.stringify(stamp).replace(/</g, '\\u003c') + c);
 
+const OPTIONS = ['--bucket', '--prefix', '--query', '--output', '--only-show-errors', '--recursive', '--cache-control', '--content-type', '--dryrun', '--distribution-id', '--paths'];
 /** Throws unless this AWS CLI call only reads, adds or replaces, and only in the staging bucket / distribution. */
 export function guard(args, { bucket, dist }) {
   const no = (why) => { throw new Error(`refused AWS call (${why}): ${args.slice(0, 2).join(' ')}`); };
   if (!bucket || !dist) no('no staging target');
   const cmd = args.slice(0, 2).join(' ');
   const after = (f) => args[args.indexOf(f) + 1];
-  if (args.some((a) => /^--(delete|profile|endpoint-url)/.test(a))) no('option');
+  const options = args.filter((a) => a.startsWith('--'));   // (the CLI takes the last of a repeated option, and --name=value)
+  if (options.some((a) => !OPTIONS.includes(a)) || new Set(options).size !== options.length) no('option');
   for (const a of args) if (a.startsWith('s3://') && !a.startsWith(`s3://${bucket}/`)) no('another bucket');
   if (cmd === 's3 cp') { if (!args.slice(2, 4).some((a) => a.startsWith(`s3://${bucket}/`))) no('no staging path'); }
   else if (cmd === 's3api list-objects-v2') { if (!args.includes('--bucket') || after('--bucket') !== bucket) no('another bucket'); }
