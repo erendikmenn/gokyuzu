@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { DataUtils, ShaderLib } from 'three';
 import { cityMaterialLayers } from '../src/world-sf/city_material.js';
 import { applyCityFoundation } from '../src/maps/world/city-foundation.js';
-import { extendWalls } from '../src/maps/world/building-grade.js';
+import { extendWalls, fitToGrade, markWalls } from '../src/maps/world/building-grade.js';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 import { cells, layerName, named } from '../src/maps/world/city-styles.js';
 
 const half=DataUtils.fromHalfFloat;
 const ring=[[502,507],[522,507],[522,517],[502,517],[502,507]].map(([x,y])=>({x,y}));
-const house=(tags,height,zone='residential',road=0,base=0,lat=37)=>makeCityMesh([{rings:[ring],corners:4,cx:0,cz:0,height,base,
-  area:200,key:0,zone,tags}],{road:()=>road},{lat,size:768},1024,1024);
+const house=(tags,height,zone='residential',road=0,base=0,lat=37,k=.8)=>makeCityMesh([{rings:[ring.map(({x,y})=>({x:512+k*(x-512),y:512+k*(y-512)}))],corners:4,cx:0,cz:0,height,base,
+  area:200*k*k,key:0,zone,tags}],{road:()=>road},{lat,size:768},1024,1024);
 // Every wall quad: [bottom, top, V at the bottom, V at the top, alpha, layer].
 function walls({pos,uv,normal,tint,layer}) {
   const out=[];
@@ -33,11 +33,11 @@ for(const [tags,height,zone,road,base] of [[{building:'house'},6],[{building:'ap
     if(alpha===255)continue;
     marked++;
     assert.ok(bottom<0&&top>0&&lo<0,'stands on its foundation');
-    assert.ok(alpha>=128&&alpha<=130,'windows until the slope is known');
-    if(alpha===128)shops++;
+    assert.ok(alpha<=2,'masonry under a small plan');
+    if(alpha===0)shops++;
     if(index<cells.length) {
       assert.ok(cells[index].floors,'no windows on '+layerName(index));
-      if(alpha>128)assert.equal(alpha-128,2/cells[index].floors,'one floor of '+layerName(index));
+      if(alpha)assert.equal(alpha,2/cells[index].floors,'one floor of '+layerName(index));
     }
   }
   if(base)assert.ok(list.every(wall=>wall[4]===255),'a raised part has none');
@@ -49,12 +49,11 @@ assert.ok(marked>20&&shops>0,'houses and shops');
 const source=house({building:'apartments'},15),{pos,uv}=source,before=walls(source),roof=[...uv];
 const end=pos.length/3;
 for(const extend of [6.5,.4,11]) {
-  assert.equal(extendWalls(source,0,end,0,extend),extend===6.5,'the mark changes once');
+  extendWalls(pos,uv,0,end,0,extend);
   for(let i=1;i<pos.length;i+=3)if(pos[i]<-.1)pos[i]-=extend;
 }
-for(const [i,[bottom,top,lo,hi,alpha]] of walls(source).entries()) {
-  const [y,Y,v,V,was]=before[i];
-  assert.equal(alpha,was===255?255:was-128,'steep');
+for(const [i,[bottom,top,lo,hi]] of walls(source).entries()) {
+  const [y,Y,v,V]=before[i];
   assert.equal(top,Y);assert.equal(hi,V);
   if(y>=0) {assert.equal(bottom,y);assert.equal(lo,v);continue;}
   assert.ok(Math.abs(bottom-y+17.9)<1e-4);
@@ -62,19 +61,25 @@ for(const [i,[bottom,top,lo,hi,alpha]] of walls(source).entries()) {
 }
 for(let i=0;i<end;i++)if(source.normal[i*3+1])assert.equal(uv[i*2+1],roof[i*2+1],'the roof keeps its picture');
 
-// A long building over the same drop is on no steep slope. It takes the mark
-// back when better relief arrives.
+// Under a large plan the windows go on until its ground is known to be steep,
+// and return when better relief says otherwise.
 {
-  const long=house({building:'apartments'},15),n=long.pos.length/3;
-  for(let i=0;i<n;i++)long.pos[i*3]*=8;
-  const marks=[...long.tint];
-  assert.equal(extendWalls(long,0,n,0,2),false);
-  assert.deepEqual([...long.tint],marks);
-  assert.equal(extendWalls(long,0,n,0,40),true);
-  assert.ok(walls(long).some(wall=>wall[4]<3));
-  for(let i=1;i<long.pos.length;i+=3)if(long.pos[i]>=0)long.pos[i]-=3;
-  assert.equal(extendWalls(long,0,n,0,.1),true);
-  assert.deepEqual([...long.tint],marks);
+  const large=house({building:'apartments'},15,'residential',0,0,48.8,3),n=large.pos.length/3;
+  const marks=[...large.tint],entry={source:large,axes:[1,0,0,1],mesh:{position:{x:0,z:0}}},grade={};
+  const flat=walls(large).map(wall=>wall[4]);
+  assert.ok(flat.some(alpha=>alpha>=128&&alpha<=130)&&flat.every(alpha=>alpha>=128));
+  const steep=slope=>{
+    fitToGrade(grade,entry,0,n,0,0,x=>slope*(x-large.anchors[0]));
+    return grade.steep;
+  };
+  assert.equal(steep(.1),false,'a low hill');
+  assert.equal(steep(.6),true);
+  markWalls(large.pos,large.tint,0,n,0,true);
+  assert.deepEqual(walls(large).map(wall=>wall[4]),flat.map(alpha=>alpha===255?255:alpha-128));
+  for(let i=0;i<n;i++)assert.equal(large.tint[i*4+3],marks[i*4+3]===255?255:marks[i*4+3]-128,'all four corners');
+  assert.equal(steep(.1),false);
+  markWalls(large.pos,large.tint,0,n,0,false);
+  assert.deepEqual([...large.tint],marks);
 }
 
 // The shader: read the two rules and run them.

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { archived,cityPrefix,radialCoverage } from './city-density.js';
 import { gradeBounds } from './grade-bounds.js';
-import { extendWalls, fitToGrade, settledSurface } from './building-grade.js';
+import { extendWalls, fitToGrade, markWalls, settledSurface } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
 import { gameCanopy } from './game-canopy.js';
 import { gameSkyline } from './game-skyline.js';
@@ -106,7 +106,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const i=j*3,u=anchors[i],v=anchors[i+1],end=anchors[i+2];
       const X=x+a*u+k*v,Z=z+b*u+d*v;
       let skip=excluded(X,Z);
-      let h=skip?-12000:getHeight(X,Z),extend=0;
+      let h=skip?-12000:getHeight(X,Z),extend=0,steep=entry.steep.has(j);
       const previous=levels[j];
       if(!skip&&!entry.distant&&(j>=checked||Math.abs(h-previous)>.12)) {
         // Inferred houses are optional. Omit steep lots and keep the
@@ -114,18 +114,22 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
         const extra=j>=(entry.source.inferred?.[0]??Infinity);
         const rise=fitToGrade(grade,entry,start,end,previous,h,getHeight,extra);
         if(extra && rise>3.5) {skip=true;h=-12000;}
-        else {h=grade.height;extend=grade.extend;}
+        else {h=grade.height;extend=grade.extend;steep=grade.steep;}
       }
       if(!!skip!==hidden.has(j)) {
         if(skip)hidden.add(j);else hidden.delete(j);
         entry.exclusionRevision++;
       }
+      if(steep!==entry.steep.has(j)) {
+        markWalls(pos,paint.array,start,end,previous,steep);
+        if(steep)entry.steep.add(j);else entry.steep.delete(j);
+        touched.add(paint);changed=true;
+      }
       const dh=h-previous;
       if(Number.isFinite(h)&&(Math.abs(dh)>.12||extend>.05)) {
         if(extend>.05) {
-          const marked=extendWalls({pos,uv:facade.array,tint:paint.array},start,end,previous,extend);
+          extendWalls(pos,facade.array,start,end,previous,extend);
           touched.add(facade);
-          if(marked)touched.add(paint);
         }
         for(let i=start*3+1;i<end*3;i+=3)pos[i]+=dh-(extend&&pos[i]<previous-.1?extend:0);
         levels[j]=h;changed=true;
@@ -180,7 +184,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     const {anchors,ends}=city;
     const planBytes=Object.values(city).reduce((sum,array)=>sum+array.byteLength,0);
     const entry={mesh,source:city,key:t.key,groundVersion:0,surface:0,fitted:0,bounds:null,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
-      levels:new Float32Array(ends.length),hidden:new Set(),exclusionRevision:0,lo:Infinity,hi:-Infinity,
+      levels:new Float32Array(ends.length),hidden:new Set(),steep:new Set(),exclusionRevision:0,lo:Infinity,hi:-Infinity,
       ready:distant?0:Math.min(64,ends.length),refresh:0,next:clock+.4};
     project(entry,utm);
     // A terminal must be raycastable when the gate bridge next updates.

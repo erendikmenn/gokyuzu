@@ -8,6 +8,7 @@ import { terraceFrames,terraceWalls } from './city-terraces.js';
 import { towerFronts } from './city-facade-parts.js';
 import { surveyFronts,surveyPlan,surveyWall } from './city-survey-front.js';
 import { facadeBudget,crestCost } from './city-facade-budget.js';
+import { smallPlan } from './city-foundation.js';
 import { facadePlan,facadeWall,opaquePanel } from './city-facade.js';
 
 // Shops of a country's own set stand up to 26 m from the middle of a main road.
@@ -21,6 +22,15 @@ function flatten(rings,scale,half) {
     for(let j=0;j<r.length-1;j++)flat.push((r[j].x-half)*scale,(r[j].y-half)*scale);
   }
   return {flat,holes};
+}
+
+function planSize(flat) {
+  let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity;
+  for(let i=0;i<flat.length;i+=2) {
+    left=Math.min(left,flat[i]);right=Math.max(right,flat[i]);
+    back=Math.min(back,flat[i+1]);front=Math.max(front,flat[i+1]);
+  }
+  return Math.hypot(right-left,front-back);
 }
 
 const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
@@ -42,7 +52,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   const roofLimit=ranks||size<=512||cityProfile==='software'||cityProfile==='low'?0:cityProfile==='medium'?230:640;
   const places=buildings.some(b=>b.place>=0)?new Uint32Array(buildings.length):null;
   const roofs=[];
-  let n=0,f=0,count=0,seed=0,inferred=-1,alpha=255;
+  let n=0,f=0,count=0,seed=0,inferred=-1,alpha=255,gentle=0;
   // The most that the outlines still to come can need, as in facadeBudget. A
   // plinth never takes the place of a building.
   const most=b=>9*b.corners+(b.corners===4&&b.height<=16?14:0);
@@ -81,9 +91,9 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     const i=n;
     // Windows which start at the ground: V is negative on their foundation
     // and nowhere else. The alpha is the floor below the entrance that keeps
-    // its windows, in halves of a repeat. A shop front has none there. The
-    // 128 is taken off on a steep slope, see extendWalls.
-    if(bottom<0&&lo<0&&cell.floors)alpha=128+(ground?0:cell.floors>1?1:2);
+    // its windows, in halves of a repeat. A shop front has none there. A
+    // large plan has 128 more until its ground is known, see markWalls.
+    if(bottom<0&&lo<0&&cell.floors)alpha=gentle+(ground?0:cell.floors>1?1:2);
     vertex(X,bottom,Z,nx,0,nz,-U,lo,cell,low);
     vertex(x,bottom,z,nx,0,nz,u?-u:0,lo,cell,low);
     vertex(x,top,z,nx,0,nz,u?-u:0,hi,cell,high);
@@ -119,6 +129,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     const front=height>=38&&fronts?.get(b);
     const style=b.style||front?.style||styleFor(b,lat,lon);
     const {flat,holes}=flatten(rings,scale,extent/2);
+    gentle=planSize(flat)>smallPlan?128:0;
     const peak=style.pitched&&!holes.length&&n+corners*5+14<=capacity&&roofPitch(flat,height,style);
     const top=peak?peak.eave:height;
     seed=key>>>24;

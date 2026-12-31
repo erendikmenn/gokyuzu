@@ -112,5 +112,8 @@ refresh();
 assert.equal(queries,5,'an independent survey supplies no revision');
 assert.ok(shifted>0);
 assert.ok(feet.every(i=>aTint.getW(i)<.1),'a steep lot stands on masonry');
+incline=0;
+refresh();
+assert.ok(feet.every(i=>aTint.getW(i)>.5),'and has its windows back on level ground');
 city.dispose();
 console.log('PASS streamed hillside lots across elevation, summit, airfield, exclusion, projection and surface changes');

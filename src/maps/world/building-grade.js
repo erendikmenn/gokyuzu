@@ -1,5 +1,6 @@
 import { DataUtils } from 'three';
 import { clearOfSlope } from './grade-bounds.js';
+import { smallPlan,steepShare } from './city-foundation.js';
 
 // A native hillside can rise past a one-storey roof within a single
 // footprint. Keep the roof level, expose the uphill eave and extend only
@@ -8,6 +9,7 @@ import { clearOfSlope } from './grade-bounds.js';
 export function fitToGrade(out,entry,start,end,previous,height,getHeight,checkLot=false) {
   out.height=height;
   out.extend=0;
+  out.steep=false;
   const {pos,normal}=entry.source,axes=entry.axes,origin=entry.mesh.position;
   // A vertical triangle can belong to a gable. The first wall quad
   // starts at the foundation below the anchor. Raised decks have none.
@@ -18,16 +20,21 @@ export function fitToGrade(out,entry,start,end,previous,height,getHeight,checkLo
   // inside a raised band is not a foundation.
   if(wall===stop||wall===first||(stop-wall)%12)return;
   const skirt=pos[wall+1]-previous;
-  if(!checkLot&&entry.bounds&&clearOfSlope(entry.bounds,pos,first,wall,previous,height,skirt))return;
+  // No large plan is steep, either, where the ground falls by less than this.
+  const shallow=Math.max(skirt,-steepShare*smallPlan);
+  if(!checkLot&&entry.bounds&&clearOfSlope(entry.bounds,pos,first,wall,previous,height,shallow))return;
   // Pitched roofs repeat the same corner for each face. Sample each
   // geometric point once. Never use a quadratic search on a long outline.
   const pitched=wall-first<=54&&normal[first+1]!==127;
   let lowest=height,highest=height,level=height;
+  let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity;
   vertex: for(let k=first;k<wall;k+=3) {
     const u=pos[k],v=pos[k+2];
     if(pitched)for(let p=first;p<k;p+=3) {
       if(pos[p]===u&&pos[p+2]===v&&pos[p+1]===pos[k+1])continue vertex;
     }
+    left=Math.min(left,u);right=Math.max(right,u);
+    back=Math.min(back,v);front=Math.max(front,v);
     const ground=getHeight(origin.x+axes[0]*u+axes[2]*v,origin.z+axes[1]*u+axes[3]*v);
     if(!Number.isFinite(ground))continue;
     const roof=pos[k+1]-previous;
@@ -37,6 +44,8 @@ export function fitToGrade(out,entry,start,end,previous,height,getHeight,checkLo
   }
   out.height=level;
   out.extend=Math.max(0,level+skirt-lowest+.25);
+  const plan=Math.hypot(right-left,front-back);
+  out.steep=plan>smallPlan&&level-lowest>steepShare*plan;
   return highest-lowest;
 }
 
@@ -52,36 +61,30 @@ export function settledSurface(uniforms,revision) {
   return revision*4+fade*2+peak;
 }
 
-// Lower the foundation of a building without pulling its windows long.
-// The picture on each wall keeps its scale and runs on down the slope. Where
-// that is steep for the size of the house the wall is marked as plain masonry.
-// The relief holds large buildings as low hills, and those keep their windows.
-// Returns whether a mark changed.
-export function extendWalls({pos,uv,tint},start,end,previous,extend) {
-  let foot=previous,left=Infinity,right=-Infinity,back=Infinity,front=-Infinity,changed=false;
-  function walls(visit) {
-    for(let i=start;i+3<end;i++) {
-      if(pos[i*3+1]>=previous-.1)continue;
-      visit(i);
-      i+=3;
-    }
+function walls(pos,start,end,previous,visit) {
+  for(let i=start;i+3<end;i++) {
+    if(pos[i*3+1]>=previous-.1)continue;
+    visit(i);
+    i+=3;
   }
-  walls(i=>{
-    const x=pos[i*3],z=pos[i*3+2],y=pos[i*3+1];
-    foot=Math.min(foot,y);
-    left=Math.min(left,x);right=Math.max(right,x);
-    back=Math.min(back,z);front=Math.max(front,z);
+}
+
+// Lower the foundation of a building without pulling its windows long.
+// The picture on each wall keeps its scale and runs on down the slope.
+export function extendWalls(pos,uv,start,end,previous,extend) {
+  walls(pos,start,end,previous,i=>{
     // Two vertices at the foot of a wall, then the two above them.
     const v=DataUtils.fromHalfFloat(uv[i*2+1]);
-    const rate=(DataUtils.fromHalfFloat(uv[i*2+5])-v)/(pos[i*3+7]-y);
+    const rate=(DataUtils.fromHalfFloat(uv[i*2+5])-v)/(pos[i*3+7]-pos[i*3+1]);
     uv[i*2+1]=uv[i*2+3]=DataUtils.toHalfFloat(v-extend*rate);
   });
-  const steep=previous-foot+extend>.15*Math.hypot(right-left,front-back);
-  walls(i=>{
-    const old=tint[i*4+3],mark=steep?old&127:old|128;
-    if(old===255||mark===old)return;
-    for(let k=0;k<4;k++)tint[(i+k)*4+3]=mark;
-    changed=true;
+}
+
+// Plain masonry below a large building, or windows again. See city-foundation.js.
+export function markWalls(pos,tint,start,end,previous,steep) {
+  walls(pos,start,end,previous,i=>{
+    const old=tint[i*4+3];
+    if(old===255)return;
+    for(let k=0;k<4;k++)tint[(i+k)*4+3]=steep?old&127:old|128;
   });
-  return changed;
 }
