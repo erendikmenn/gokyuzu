@@ -2,9 +2,11 @@
 // Static check of the sound profiles: every referenced file exists, every layer function returns finite values
 // over a sweep of flight states. Usage: node tools/audio/check_profiles.mjs
 import fs from 'node:fs';
-const ids = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60', 'kaan', 'f35', 'f4'];
+import { LOOPS } from '../../src/audio/loops/index.js';
+import { VOICES } from '../../src/audio/voices/index.js';
+const ids = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'a350', 'uh60', 'kaan', 'f35', 'f4'];
 let bad = 0;
-const exists = (rel) => fs.existsSync(new URL(`../../assets/audio/${rel}.wav`, import.meta.url));
+const exists = (rel) => !!(LOOPS[rel] || VOICES[rel]) || fs.existsSync(new URL(`../../assets/audio/${rel}.wav`, import.meta.url));
 for (const id of ids) {
   const p = (await import(`../../src/audio/profiles/${id}.js`)).default;
   const files = new Set();
@@ -22,7 +24,7 @@ for (const id of ids) {
     const heard = new Set();
     let now = 0, voice = null;
     const io = { now: 0, say: (tag, rel) => { heard.add(rel); voice = { tag, end: now + 1 }; }, speaking: (t) => !!voice && (t == null || voice.tag === t),
-      speakingSystem: () => !!voice, endedAt: () => -99, stop: (t) => { if (voice && voice.tag === t) voice = null; },
+      speakingSystem: () => !!voice, endedAt: () => -99, heardAt: () => -99, stop: (t) => { if (voice && voice.tag === t) voice = null; },
       loop: (id, on) => { if (on) { if (!sys.loops[id]) throw new Error(`undeclared loop ${id}`); heard.add(sys.loops[id].file); } }, tone: (rel) => heard.add(rel) };
     let threw = false;
     for (const onGround of [0, 1]) for (const ft of [3000, 2400, 1200, 900, 600, 350, 250, 150, 60, 35, 15, 4]) for (const kt of [60, 140, 230, 400])

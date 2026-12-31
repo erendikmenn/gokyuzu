@@ -238,7 +238,7 @@ The older island prototype (a Cessna over a small island) is still in `ada.html`
 | What | Licence |
 |---|---|
 | Code (everything in this repository unless listed below) | [Apache License 2.0](LICENSE) |
-| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps, screenshots and fighter voices (`src/audio/voices/**/*.mp3`) | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
+| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps, screenshots and spoken warnings (`src/audio/voices/**/*.mp3`) and engine, warning and weather sounds (`src/audio/loops/**/*.m4a`) | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
 | Map data in `data/` and `blender/landmarks*/layout.json`; OSM-derived data inside the assets | [ODbL 1.0](data/README.md) |
 | FlightGear-derived sounds (`tools/audio/third_party/flightgear/` and the sounds made from them) | GPL-2.0 |
 | B612 fonts (`src/avionics/fonts/`) | SIL OFL 1.1 |
@@ -267,8 +267,8 @@ and the pipelines were written with AI coding assistants; the commits say so.
 - **Sounds:** most sounds (engines, rotor, wind, systems, chimes, warning tones) are synthesised by the project's own
   scripts in `tools/audio/`. Some voices and sound effects were generated with ElevenLabs (grant plan); no real
   person's voice was cloned. The autopilot-disconnect sounds are derived from the FlightGear A320-family and
-  737-800YV aircraft (GPL-2.0, see `tools/audio/third_party/`). Real cockpit recordings were used only to measure
-  levels and spectra; none of their audio is in the game.
+  737-800YV aircraft (GPL-2.0, see `tools/audio/third_party/`). Real recordings were used only to measure and to
+  compare; none of their audio is in the game.
 - **Aircraft drawings:** Airbus airport-planning documents; an F-16 three-view by Marek Cel (CC0); a U.S. Air Force
   F-22 three-view (public domain). Reference photos are listed in `blender/**/ref/SOURCES*` and not redistributed.
 

@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. On bir set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada ve ABD) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. On altı set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -29,18 +29,30 @@ sürdürür. On bir set vardır:
 - **Kiklad adaları** (`aegean`): badanalı küp ev, tonozlu Santorini evi, kaptan evi, kemerli veranda, şist taş ev, kilise,
   çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır. `age` 0,35'in üstündedir ki geniş alçak yapılar
   fabrika sayılmasın, ölçülmemiş evleri de bütün adaları kaplayan `[5, 5]` m'lik `quarters` satırı alçak tutar. Yalnız Ermoupoli 5,5–11,5 m'ye çıkar.
+- **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
+  kumtaşı kamu binası.
+- **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
+  konut, ahşap ev, kireçtaşı kamu binası.
+- **ABD Florida**: Art Deco otel, Akdeniz üslubu, açık koridorlu apartman, balkonlu kıyı kulesi, briket ev, mercan taşı.
+- **ABD güneybatı** (Los Angeles, San Diego, Arizona, Nevada, Hawaii): İspanyol üslubu, sıvalı apartman, tuğla atölye,
+  dingbat, tek katlı ev, moderne kamu binası. San Francisco Körfezi bilerek dışarıdadır, kendi görünümünü korur.
+- **ABD orta** (Chicago ve geri kalan her yer, Alaska dahil): greystone, tuğla apartman, Loop'un pişmiş toprak cephesi,
+  uluslararası üslup, ahşap ev, adliye taşı.
 
-Almanya, Hollanda, Belçika-Lüksemburg ve Çekya'nın sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
+Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Kanada ve ABD'nin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
-karesinin ortasına bakar, bu yüzden çizgi 185 sınır kasabasında kare ortasına göre ayarlandı
-(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin ve
-Słubice komşunun setini, České Velenice ortak dokuları giyer.
+karesinin ortasına bakar, bu yüzden çizgi sınır kasabalarında kare ortasına göre ayarlandı (312 kasaba,
+`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Słubice, Madawaska ve Calais
+komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 
 ## Nasıl çalışır
 
 - Bir set sekiz dokudur: **altı cephe, bir sokak katı, bir çatı.** Sıraları sabittir (`city-regions.js`, `fallbacks`).
 - Ortak doku dizisinin sonunda (42 katman) sekiz yedek katman durur. İlk set gelene kadar yedek katmanlar benzer San
-  Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez.
+  Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez. Çatının yerinde,
+  resmi kırmızı olan sette (`clay:true`) kırmızı kiremit, ötekilerde gri çakıl durur; arduvaz ve çinkonun rengi kırmızı
+  resimle çarpılıp parlak kırmızıya dönmez. Hangisinin duracağı şehir dokusu kurulurken üzerinde bulunulan yere göre
+  seçilir: seti inmeden sınır geçilirse önceki yerin çatısı kalır.
 - **Yalnız üzerinde uçulan ülkenin seti iner** (`city-regional.js`) ve yedek katmanların üstüne yazılır. Başka ülkenin
   setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 3 km ötesine geçmek ya da komşunun eski bir kentine
   (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Barselona ve Kiklad adaları gibi
@@ -54,14 +66,22 @@ Słubice komşunun setini, České Velenice ortak dokuları giyer.
 - `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
   Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
   İsteğe bağlı beşinci alan `[en az, en çok]`, `cores` içindeki ölçülmemiş evlerin o semtteki yüksekliğidir (metre).
-  Plaka ve Albaicín böyle iki üç katlı kalır. İsteğe bağlı altıncı alan o semtin kiremitli çatı payıdır (0–1) ve `tiled` yerine
+  Plaka ve Albaicín böyle iki üç katlı kalır. Kayıttaki `rise` aynı aralığı ülkenin bütün merkezlerine verir. İsteğe bağlı altıncı alan o semtin kiremitli çatı payıdır (0–1) ve `tiled` yerine
   geçer: Yunanistan'da eski binaların onda biri kiremitliyken Korfu'da beşte dördüdür. 0 hiç kiremit yok demektir. Yalnız
-  altıncı gerekiyorsa beşinci `undefined` yazılır. Alan yoksa yukarıdaki genel değerler ve kaydın `tiled` payı geçerlidir.
+  altıncı gerekiyorsa beşinci `undefined` yazılır. Hiçbiri yoksa yukarıdaki genel değerler ve kaydın `tiled` payı geçerlidir.
   Bir cephe `[ad, renkler]` olarak da yazılabilir, Capri'nin badanası böyledir.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
   yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
   balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.
+- `slim` (isteğe bağlı) son (en sağdaki) çeyreğinde tam bir pencere olan hücreleri sayar. Cumbanın 1,2–2,5 m'lik yan yüzleri bu çeyreği
+  giyer, yoksa penceresiz kalır. `house` (isteğe bağlı) küçük bir yapının ev sayıldığı en büyük yüksekliktir, 9 m yerine geçer. Ev
+  cephesini, ev çatısının payını ve dükkân katının seyrekliğini birlikte belirler, eski sıra evler kendi çatısında kalır.
 - Dükkân katı 26 m içindeki ana yola bakar (`city-zones.js`, `road`). Araya giren kaldırım çizgisi yolu gizlemez.
+- `towers` (isteğe bağlı) 38 m'den yüksek yapıların cephesini seçer: `office` ve `flats` için ortak ya da bölgeye ait
+  hücreler ile ortak hücrelerin renkleri. Haritada rengi ya da malzemesi yazılı kule kendi rengini korur. Verilmezse gökdelenler her yerdekiyle aynıdır.
+- Komşu iki ülkenin sınırları (`lands`) birbirine yalnız değmelidir. Kaba çizilip komşunun içine taşan bir sınır,
+  komşunun kentlerinde önceki setin kalmasına yol açar. Kuzey Amerika bu yüzden Kanada sınırını üç ortak diziden
+  (`lakes`, `seaway`, `alaska`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
@@ -83,7 +103,7 @@ Słubice komşunun setini, České Velenice ortak dokuları giyer.
 3. `src/maps/world/city-regions.js`, `regions` dizisine bir kayıt eklenir: ülkenin kaba sınırı (`lands`, [boylam,
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
    `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
-   dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
+   dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatı resminin kendisi kırmızıysa `clay:true` (kırmızıyı renk listesi veriyorsa yazılmaz), çatısı eğimli çizilecek en büyük yapı
    (`pitched`, verilmezse 450 m² ve 16 m; bütün çatıları düz olan yerde `[1,1]`). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
    (son setlerde renkler yedişer), yoksa bir cephe renklerinin yalnız bir kısmını alır. `paint` için verilen `ground`
    değeri en açık renkten koyu olmamalı, yoksa açık renkler tek beyaza düşer. Hücrenin ölçüsü aynı

@@ -33,26 +33,26 @@ def put(y, x, t, a=1.0):
 def wind_ext(L=8.0, seed=1):
     """Airframe / passing-air noise: textured broadband (gusts reshape the spectrum) with a little flutter."""
     n = loop_len(L); rng = R(seed)
-    y = textured_noise(n, lambda f: (bump(f, 260, 1.6) + 0.35 * bump(f, 2500, 1.3)) * hp(f, 25, 2), rng,
-                       fields=((0.25, 1.0, 4.0), (1.5, 2.0, 3.0)))
-    y *= am_env(n, rng, 0.2, 0.5) * band_am(n, rng, 0.1, 4, 18)
+    y = textured_noise(n, lambda f: (bump(f, 190, 1.1) + 0.03 * bump(f, 2200, 1.0)) * hp(f, 25, 2), rng,
+                       fields=((0.25, 1.0, 1.6), (1.5, 2.0, 1.2)))
+    y *= am_env(n, rng, 0.08, 0.5) * band_am(n, rng, 0.05, 4, 18)
     return y
 
 
 def wind_canopy(L=6.0, seed=2):
     """Bubble canopy boundary-layer noise: bright hiss + low rumble, with a little buffeting."""
     n = loop_len(L); rng = R(seed)
-    y = textured_noise(n, lambda f: (bump(f, 1600, 1.4) + 0.6 * bump(f, 180, 1.0)) * hp(f, 30, 2), rng,
-                       fields=((0.12, 0.8, 3.0), (1.0, 1.5, 2.0)))
-    y *= am_env(n, rng, 0.1, 0.7) * band_am(n, rng, 0.1, 6, 30)
+    y = textured_noise(n, lambda f: (bump(f, 1600, 1.4) + 0.6 * bump(f, 240, 1.0)) * hp(f, 60, 2), rng,
+                       fields=((0.12, 1.0, 0.8), (1.0, 1.5, 0.5)))
+    y *= am_env(n, rng, 0.03, 0.7)
     return y
 
 
 def wind_deck(L=6.0, seed=3):
     """Airliner flight deck airflow (windshield/nose boundary layer): dark broadband roar."""
     n = loop_len(L); rng = R(seed)
-    y = textured_noise(n, lambda f: (bump(f, 480, 1.5) + 0.22 * bump(f, 4200, 1.2)) * hp(f, 35, 2), rng,
-                       fields=((0.3, 1.0, 2.5), (1.5, 2.0, 2.0)))
+    y = textured_noise(n, lambda f: (bump(f, 480, 1.4) + 0.16 * bump(f, 4200, 1.2)) * hp(f, 110, 2), rng,
+                       fields=((0.3, 1.0, 0.8), (1.5, 2.0, 0.5)))
     return y
 
 
@@ -72,9 +72,9 @@ def buffet(L=5.0, seed=4):
 def gear_drag(L=5.0, seed=5):
     """Turbulent airflow around extended gear legs and open bays: rumbly, rattly roar."""
     n = N(L); rng = R(seed)
-    y = broadband(n, rng, lambda f: bump(f, 220, 1.3) * hp(f, 30, 2), 0, 0.0)
-    y *= band_am(n, rng, 0.35, 3, 20)
-    y += 0.6 * rumble(n, rng, 60, 0.8, 0.5, 6)
+    y = broadband(n, rng, lambda f: bump(f, 240, 1.2) * hp(f, 80, 2), 0, 0.0)
+    y *= band_am(n, rng, 0.14, 3, 20)
+    y += 0.25 * rumble(n, rng, 75, 0.7, 0.2, 6)
     return y
 
 
@@ -205,21 +205,24 @@ def flap_lever(seed=23):
     return fade(y, 0.0005, 0.1)
 
 
-def hyd_actuation(seed, dur=1.2, hiss=3200, clunk_t=0.8):
+def speedbrake(seed=40):
+    """A brake panel in flight: the hydraulic valve and its actuator knock through the structure, the air rumbles up round the edges."""
     rng = R(seed)
-    y = np.zeros(N(dur))
-    put(y, noise_burst(dur, rng, lambda f: bump(f, hiss, 1.0), attack=0.03, decay=0.3), 0.0, 0.5)
-    put(y, metal_clunk(rng, 0.4, [(180, 0.06, 1), (400, 0.04, 0.6), (900, 0.02, 0.4)], strike_ms=3), clunk_t, 0.8)
-    return fade(y, 0.002, 0.1)
+    y = np.zeros(N(1.5))
+    put(y, metal_clunk(rng, 0.3, [(210, 0.05, 1), (470, 0.03, 0.5)], strike_ms=4), 0.0, 0.35)
+    put(y, noise_burst(1.4, rng, lambda f: bump(f, 170, 1.4) * hp(f, 40, 2), attack=0.35, decay=0.4, hold=0.1), 0.0, 0.8)
+    put(y, metal_clunk(rng, 0.4, [(150, 0.06, 1), (340, 0.04, 0.5)], strike_ms=5), 0.8, 0.45)
+    return fade(y, 0.002, 0.3)
 
 
 def spoiler_deploy(seed=24):
+    """The panels rise into the stream: a dull knock of the actuators, then torn air that grows with the panels (no hiss: nothing pneumatic there)."""
     rng = R(seed)
-    y = np.zeros(N(1.6))
-    put(y, thump(0.5, 30, 0.1, rng, 0.2), 0.0, 1.0)
-    put(y, noise_burst(1.5, rng, lambda f: bump(f, 200, 1.4), attack=0.08, decay=0.5), 0.02, 0.6)
-    put(y, metal_clunk(rng, 0.4, [(150, 0.07, 1), (330, 0.05, 0.6)], strike_ms=4), 0.05, 0.5)
-    return fade(y, 0.001, 0.3)
+    y = np.zeros(N(1.8))
+    put(y, thump(0.5, 34, 0.09, rng), 0.0, 0.7)
+    put(y, metal_clunk(rng, 0.4, [(130, 0.07, 1), (290, 0.05, 0.6)], strike_ms=6), 0.04, 0.3)
+    put(y, noise_burst(1.7, rng, lambda f: bump(f, 130, 1.5) * hp(f, 35, 2), attack=0.3, decay=0.5, hold=0.2), 0.02, 0.8)
+    return fade(y, 0.001, 0.4)
 
 
 def reverser_unlock(seed=25):
@@ -252,7 +255,7 @@ def canopy_unlock(seed=27):
 
 def canopy_seal(seed=28):
     rng = R(seed)
-    y = noise_burst(1.8, rng, lambda f: bump(f, 2600, 1.2) * hp(f, 400, 2), attack=0.12, decay=0.5, hold=0.4)
+    y = noise_burst(1.1, rng, lambda f: bump(f, 1500, 1.3) * hp(f, 300, 2), attack=0.1, decay=0.22, hold=0.1)
     return fade(y, 0.002, 0.3)
 
 
@@ -289,12 +292,12 @@ def touchdown(seed, heavy=False):
     dur = 1.6 if heavy else 1.0
     y = np.zeros(N(dur))
     ch = tyre_chirp(rng, 0.45 if heavy else 0.24, 640 if heavy else 760, 0.3, 0.7 if heavy else 0.45)
-    put(y, norm(ch), 0.0, 1.0)
+    put(y, norm(ch), 0.0, 0.55)
     ch2 = tyre_chirp(rng, 0.32 if heavy else 0.18, 820, 0.3, 0.5)
-    put(y, norm(ch2), 0.045, 0.7)  # other main gear
-    put(y, norm(thump(0.6, 30 if heavy else 40, 0.12 if heavy else 0.07, rng, 0.2)), 0.01, 0.9 if heavy else 0.5)
-    put(y, norm(metal_clunk(rng, 0.6, [(85, 0.12, 1), (160, 0.08, 0.7), (320, 0.05, 0.4)], strike_ms=6)), 0.02,
-        0.6 if heavy else 0.3)
+    put(y, norm(ch2), 0.07, 0.4)  # other main gear
+    put(y, norm(noise_burst(0.7, rng, lambda f: bump(f, 48, 0.9), attack=0.02, decay=0.16 if heavy else 0.11)), 0.01, 0.9 if heavy else 0.55)   # the legs give way
+    put(y, norm(metal_clunk(rng, 0.6, [(85, 0.12, 1), (160, 0.08, 0.7), (320, 0.05, 0.4)], strike_ms=9)), 0.03,
+        0.35 if heavy else 0.15)
     put(y, noise_burst(dur - 0.05, rng, lambda f: bump(f, 250, 1.3), attack=0.03, decay=0.25), 0.02, 0.25)
     return fade(y, 0.0005, 0.2)
 
@@ -378,7 +381,7 @@ def main():
     for k, v in loops.items():
         write_wav(f'common/{k}.wav', v, target_lufs=-20, loop=True)
     shots = {'gear_unlock': gear_unlock(), 'gear_lock_down': gear_lock_down(), 'gear_lock_up': gear_lock_up(),
-             'flap_lever': flap_lever(), 'speedbrake': hyd_actuation(40, 1.2, 3000, 0.75),
+             'flap_lever': flap_lever(), 'speedbrake': speedbrake(),
              'spoiler_deploy': spoiler_deploy(), 'reverser_unlock': reverser_unlock(),
              'canopy_lock': canopy_lock(), 'canopy_unlock': canopy_unlock(), 'canopy_seal': canopy_seal(),
              'click': click(29), 'click_soft': click(30, True), 'touchdown_light': touchdown(31),

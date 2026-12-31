@@ -33,9 +33,9 @@ LOOPS = {f'common/{n}' for n in ('wind_ext', 'wind_canopy', 'wind_deck', 'buffet
                                  'avionics', 'canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow',
                                  'stab_motor')}
 LOOPS |= {f'{a}/{n}' for a in ('f16', 'f22', 'kaan', 'f35', 'nf5', 'f4') for n in ('whine_lo', 'whine_mid', 'whine_hi', 'core', 'howl',
-                                                                                   'roar_lo', 'roar_hi', 'ab', 'rumble', 'ecs', 'breath')}
+                                                                                   'roar_lo', 'roar_hi', 'ab', 'rumble', 'cabin', 'ecs', 'breath')}
 LOOPS |= {f'{a}/{n}' for a in ('a320neo', 'b737') for n in ('fan_lo', 'fan_mid', 'fan_hi', 'buzzsaw', 'jet_lo', 'jet_hi',
-                                                           'reverse', 'apu')}
+                                                           'reverse', 'apu', 'cabin')}
 LOOPS |= {f'a350/{name}' for name in A350_LOOPS}
 LOOPS |= {f'f4/{n}' for n in ('aoa_fast1', 'aoa_fast2', 'aoa_fast3', 'aoa_on', 'aoa_slow1', 'aoa_slow2', 'aoa_stall', 'pedal_shaker', 'chute_flutter')}
 LOOPS |= {'weather/rain_glass', 'weather/rain_outside', 'weather/snow_glass'}

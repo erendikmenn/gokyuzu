@@ -3,10 +3,11 @@
 import * as T from 'three';
 import { cityMaterialLayers } from '../../world-sf/city_material.js';
 import { pixels, side } from './city-preview-data.js';
-import { spareLayers } from './city-regional.js';
+import { spareLayers as plain } from './city-regional.js';
 
 export function cityPreview(state,packed=false) {
   const rgb=atob(pixels);
+  const spareLayers=state.spare||plain;
   const own=rgb.length/9,cell=side*side,depth=own/cell+spareLayers.length,count=depth*cell;
   const channels=Array.from({length:3},()=>new Uint8Array(4*count));
   for(let i=0;i<count;i++)for(let c=0;c<3;c++) {

@@ -113,6 +113,50 @@ the `bytes` value. Always build into a clean folder outside the archive.
 66.5° N and further east above that. Most of 33.75° to 45° E up to about 55.8° N is
 present. Elsewhere in it, pages exist only where a supplement or `survey52` adds them.
 
+`planet_rest.py` appends that rest, one region at a time. It copies no old block:
+the output holds new blocks and a new directory that lists the old leaves too. A
+stopped run continues. `--plan` reads the source directory (about 98 MB, kept in the
+output) and prints the download size. The two runs below store 9.5 GB. For a second
+region in the same output pass every finished one as `--done`, because whole z6 squares
+are packed. When the archive has a region already, start the next one in a new output
+folder without `--done`. OpenFreeMap keeps a version for about four weeks. With a later
+version use a new output folder and add its date to [NOTICE](../../../NOTICE).
+
+```sh
+python3 tools/geo/world/planet_rest.py "$ARCHIVE" "$D/europe" --source 20261220_080001_pt \
+  --region=0,40,20,56 --pause .3
+python3 tools/geo/world/planet_rest.py "$ARCHIVE" "$D/europe" --source 20261220_080001_pt \
+  --region=-12,35,45,72 --done=0,40,20,56 --pause .3
+```
+
+Copy `europe/map/*.bin` to `map/` of the archive and `europe/planet.json` to its folder.
+Keep a copy of the old `map.json` and replace its `planet53` row by the one in
+`planet.json`. The end address above no longer holds then. The joined archive can be the
+input for the next region: the tool finds the gaps between its leaves. Check it with
+
+```sh
+node tools/geo/world/check-planet-packages.mjs "$ARCHIVE"
+```
+
+The new towns also need height pages. This step needs numpy, scipy and rasterio too. The
+list holds the centre of each degree of the region.
+
+```sh
+curl -fL https://copernicus-dem-90m.s3.amazonaws.com/tileList.txt -o "$D/tiles.txt"
+python3 -c 'import json; print(json.dumps([{"lon": x+.5, "lat": y+.5}
+  for x in range(-12, 45) for y in range(35, 72)]))' > "$D/degrees.json"
+python3 tools/geo/world/native_dem.py "$D/h52" "$D/degrees.json" --index "$ARCHIVE/map.json" \
+  --archive "$ARCHIVE" --tiles "$D/tiles.txt"
+```
+
+Copy the `.bin` files of each `h52/pack-*` folder to `map/` and add the rows of its
+`pages.json` to `map.json`. The distant skyline of the region stays empty until its cells
+are added. `skyline-pack.mjs` cannot do that: it reads only direct `osm/` rows.
+
+To publish, start from the `map.json` that staging serves, not from an older local one.
+Put it and the new `.bin` files under `js/dunya-2712-v1/` in an `--extra` folder of
+`tools/deploy/staging_add.mjs`. It uploads the blocks before the index and deletes nothing.
+
 ## Verification and scope
 
 Only the layers used by the day, night, city and airport builders are retained.
