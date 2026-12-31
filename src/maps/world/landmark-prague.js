@@ -34,7 +34,8 @@ export function stVitus(m) {
       }
     }
     if(detail)for(const s of sides)box(s*6.7,37.6,mid,.5,1.3,L,pale);
-    saddle(m,0,mid,13,L,38,14.6,'z',slate,sand);
+    const lap=z1?0:.3;
+    saddle(m,0,mid+lap,13,L+2*lap,38,14.6,'z',slate,sand);
   };
   wing(0,52,7);
   wing(-46,0,6);
@@ -44,7 +45,7 @@ export function stVitus(m) {
   prism(m,[...end,[6.7,-45],[-6.7,-45]],-4,38,sand);
   for(let i=0;i<5;i++) {
     const [a,b]=end[i],[c,d]=end[i+1],w=Math.hypot(c-a,d-b),nx=(b-d)/-w,nz=(c-a)/-w,p=wall((a+c)/2,(b+d)/2,nx,nz);
-    face(slate,p(w/2,38),p(-w/2,38),[0,52.6,-46]);
+    face(slate,p(-w/2,38),p(w/2,38),[0,52.6,-46]);
     panel(m,p,0,19,w*.6,15.6,.12,pane(m,p,0,19,0x343b45));
     const r=Math.atan2(nx,nz),q=k=>[k*Math.sin(r),-46+k*Math.cos(r)];
     const [u,v]=q(16.6);
@@ -191,12 +192,13 @@ export function charlesBridge(m) {
     }
     if(k) {
       const [x,y]=charlesRoad(a);
-      for(const s of sides)prism(m,[[x+s*w,a-pier],[x+s*w,a+pier],[x+s*(w+5.6),a]],-9,y-3.4,stone,pale);
+      // A house of Kampa stands against one of the piers.
+      for(const s of sides)if(k!==11||s<0)prism(m,[[x+s*w,a-pier],[x+s*w,a+pier],[x+s*(w+5.6),a]],-9,y-3.4,stone,pale);
     }
     // Statues on both parapets above the piers, groups and single figures.
     if(k)for(const s of sides) {
       const [x,y]=charlesRoad(a),u=x+s*(w+.5),group=(k*3+(s>0?1:0))%3;
-      box(u,y-1,a,2.2,3.4,group?2.8:2,stone,1.9,group?2.5:1.8);
+      if(detail)box(u,y-1,a,2.2,3.4,group?2.8:2,stone,1.9,group?2.5:1.8);
       if(k===8&&s<0) {
         // Calvary with its gilded letters.
         beam([u,y+2.4,a],[u,y+8,a],.2,statue);
@@ -210,6 +212,8 @@ export function charlesBridge(m) {
     }
   }
   const cuts=detail?48:12,z0=-256,z1=243;
+  face(stone,at(w,z0,-14),at(-w,z0,-14),at(-w,z0),at(w,z0));
+  face(stone,at(-w,z1,-14),at(w,z1,-14),at(w,z1),at(-w,z1));
   for(let i=0;i<cuts;i++) {
     const a=z0+(z1-z0)*i/cuts,b=z0+(z1-z0)*(i+1)/cuts,up=(x,z,h)=>{const p=at(x,z);return [p[0],p[1]+h,z];};
     face(paving,up(-w+.5,b,.02),up(w-.5,b,.02),up(w-.5,a,.02),up(-w+.5,a,.02));
@@ -277,17 +281,19 @@ export function tynChurch(m) {
   saddle(m,0,-2,11.4,52,30,17.6,'z',0x5b4a42,stone);
   prism(m,Array.from({length:6},(_,i)=>{const a=Math.PI+(i-2.5)*Math.PI/5;return [5.9*Math.sin(a),-27+3*Math.cos(a)];}),-4,30,stone,slate);
   for(const s of sides) {
-    box(s*12.4,-4,-1,14.4,20,47,stone);
-    const q=[[s*5.9,24,-24],[s*5.9,24,18],[s*19.8,16.2,18],[s*19.8,16.2,-24]];
+    box(s*10.1,-4,-1,8.4,20,47,stone);
+    const q=[[s*5.9,24,-24.5],[s*5.9,24,18.6],[s*14.45,16,18.6],[s*14.45,16,-24.5]];
     face(0x6b5247,...(s>0?q:q.reverse()));
-    const p=wall(s*19.6,-1,s,0),v=wall(s*5.9,-2,s,0);
+    const p=wall(s*14.3,-1,s,0),v=wall(s*5.9,-2,s,0);
     for(let i=0;i<6;i++) {
-      const u=(i-2.5)*7.4;
+      const u=(i-2.5)*7.4,free=s<0||i===1||i>2;
+      // Houses lean on the south wall.
       if(detail) {
-        lancet(m,p,u,3.6,2.6,9.6,pane(m,p,u,4),pale,.3,2);
-        box(s*20.2,-4,p(u+3.7,0)[2],1.8,18,1.2,stone,.9,1.2);
+        if(free)lancet(m,p,u,3.6,2.6,9.6,pane(m,p,u,4),pale,.3,2);
+        const b=p(u+3.7,0)[2];
+        if(s<0||i>2)box(s*14.9,-4,b,1.4,18,1.2,stone,.8,1.2);
         if(i<5)lancet(m,v,u,23.4,1.8,5.4,pane(m,v,u,4),pale,.2,2);
-      } else panel(m,p,u,3.6,2.6,8.6,.12,pane(m,p,u,4));
+      } else if(free)panel(m,p,u,3.6,2.6,8.6,.12,pane(m,p,u,4));
     }
     // Tower with eight turrets around its slate spire.
     const x=s*10.1,z=23.2;
@@ -410,7 +416,7 @@ export function zizkovTower(m) {
   for(let i=1;i<mast.length;i++) {
     const [a]=mast[i-1],[b,r]=mast[i];
     lathe(m,-.5,7.9,[[a,r],[b,r,i<4?white:i%2?white:red]],detail?12:6);
-    if(night&&i%2)lathe(m,-.5,7.9,[[b-.4,r+.5],[b+.4,r+.5,glow(0xff3721)]],6);
+    if(i%2)lathe(m,-.5,7.9,[[b-.4,r+.5],[b+.4,r+.5,night?glow(0xff3721):0x8c2f28]],6);
   }
   // Ten crawling babies by David Černý.
   if(detail)[[0,24,.6],[0,46,2.4],[0,84,-1.2],[1,18,-2],[1,52,-2.6],[1,80,-1.4],[1,118,-2.2],[2,34,2],[2,74,1.6],[2,120,2.4]].forEach(([k,y,a])=>{

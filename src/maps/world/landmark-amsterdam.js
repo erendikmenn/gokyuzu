@@ -225,10 +225,10 @@ export function amsterdamCentraal(m) {
     for(const k of sides)spire(m,s*81.6+k*9,-14.6,21.4,1.2,8,slate,6,gold);
   }
   // Long low wings beside the tracks.
-  block(m,-150,7,109,15.6,-3,15,brick,{...style,rows:rows.slice(0,2),only:[2,3]});
+  block(m,-150,7,109,15.6,-3,15,brick,{...style,rows:rows.slice(0,2),only:[2,3],shape:undefined});
   mansard(m,-150,7,109,15.6,15.4,5,slate,stone);
-  block(m,115,8.6,38,12.4,-3,8.6,brick,{...style,rows:rows.slice(0,1),only:[1,2]});
-  hip(m,115,8.6,38,12.4,9,3.6,slate,5.6);
+  block(m,124.5,8.6,57,12.4,-3,8.6,brick,{...style,rows:rows.slice(0,1),only:[1,2]});
+  hip(m,124.5,8.6,57,12.4,9,3.6,slate,5.6);
   // Royal gateway between two towers.
   block(m,0,-2.4,32,25,-3,25,brick,{...style,rows:[],only:[]});
   saddle(m,0,-2.4,30,25,25.4,7.6,'z',slate,brick);
@@ -242,7 +242,7 @@ export function amsterdamCentraal(m) {
   }
   panel(m,p,0,22.4,28,2.4,.25,0xd0b98c);
   if(detail) {
-    for(let i=-7;i<=7;i++)figure(m,...p(i*1.85,22.5,.4),2.2,stone);
+    for(let i=-4;i<=4;i++)figure(m,...p(i*3,22.5,.4),2.2,stone);
     panel(m,p,0,26.4,7,4.4,.15,stone);
     panel(m,p,0,27,3.2,3.2,.3,0xb5413a);
     for(const s of sides)beam(p(s*15,25.3,.2),p(0,33.1,.2),.4,stone);
@@ -263,18 +263,18 @@ export function amsterdamCentraal(m) {
   // Two arched halls over the platforms and the glass bus station beyond.
   const glass=night?[glow(0xd9c89c),glow(0xb9ac8a)]:[0x91a7b0,0xa9bcc4],roof=[0x8a8f91,0x9ea3a4];
   function hall(x0,x1,z,r,foot,rise,clear) {
-    const n=detail?12:6,k=detail?Math.round((x1-x0)/16):2;
+    const n=detail?10:6,k=detail?Math.round((x1-x0)/20):2;
     const at=(i,x)=>{const a=Math.PI*(i/n-.5);return [x,foot+rise*Math.cos(a),z+r*Math.sin(a)];};
     for(let j=0;j<k;j++)for(let i=0;i<n;i++) {
       const a=x0+(x1-x0)*j/k,b=x0+(x1-x0)*(j+1)/k,mid=Math.abs(i+.5-n/2)<n*(clear?.6:.2);
       face((mid?glass:roof)[j%2],at(i,b),at(i,a),at(i+1,a),at(i+1,b));
-      if(detail&&i<n)beam(at(i,a),at(i+1,a),.2,steel);
+      if(detail&&j%2)beam(at(i,a),at(i+1,a),.2,steel);
     }
     for(const s of sides) {
       const x=s<0?x0:x1;
       for(let i=0;i<n;i++) {
         const a=at(i,x),b=at(i+1,x),c=[x,foot,z];
-        face(clear?glass[0]:0x6d7f88,...(s>0?[c,b,a]:[c,a,b]));
+        face(clear?glass[0]:0x6d7f88,...(s>0?[c,a,b]:[c,b,a]));
         beam(a,b,.35,steel);
       }
       const q=wall((x0+x1)/2,z+s*r,0,s);

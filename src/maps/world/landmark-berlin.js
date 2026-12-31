@@ -67,8 +67,11 @@ export function reichstag(m) {
   const grey=0x8d9296,rows=[[3,3.6],[10,6.2]],style={rows,trim:pale,lip:.35,size:.4,bay:5.4,shape:'round',cornice:pale,out:.8};
   // Four ranges around two courtyards and the plenary hall between them.
   for(const s of sides) {
-    block(m,s*35.4,0,17,97,-6,21.5,sand,{...style,only:[1,3]});
-    block(m,0,s*57,86,16.6,-6,21.5,sand,{...style,only:[0,2]});
+    block(m,s*35.4,0,17,97,-6,21.5,sand,{...style,only:[s>0?1:3]});
+    block(m,0,s*57,86,16.6,-6,21.5,sand,{...style,only:[s>0?0:2]});
+    // The walls of the courtyards are plain.
+    windows(m,wall(s*26.9,0,-s,0),{w:80,n:15,rows,size:.4});
+    windows(m,wall(0,s*48.7,0,-s),{w:52,n:10,rows,size:.4});
     box(s*35.4,21.5,0,16,2.4,96,sand);
     box(0,21.5,s*57,85,2.4,15.6,sand);
     hip(m,s*35.4,0,12,96,23.9,1.6,grey,4);
@@ -79,13 +82,13 @@ export function reichstag(m) {
   // Corner towers, once with statues, now with the flags.
   for(const s of sides)for(const t of sides) {
     const x=s*35,z=t*57;
-    block(m,x,z,19.6,19.8,-6,27.5,sand,{rows:[[3,3.6],[10,6.4]],trim:pale,size:.36,bay:6,shape:'round'});
+    block(m,x,z,19.6,19.8,-6,27.5,sand,{rows:[[3,3.6],[10,6.4]],trim:pale,size:.36,bay:6,shape:'round',only:[t>0?0:2,s>0?1:3]});
     box(x,26.6,z,21,1.2,21.2,pale);
     block(m,x,z,14.6,14.6,27.8,39.6,sand,{rows:[[30.4,5.6]],trim:pale,size:.5,bay:4.4,cornice:pale,out:.6});
     box(x,39.8,z,12.8,1.8,12.8,shade);
     for(const a of sides)for(const b of sides) {
       box(x+a*6.3,39.8,z+b*6.3,2,2.4,2,pale,.7,.7);
-      if(detail)figure(m,x+a*8.6,27.8,z+b*8.6,3.1,shade);
+      if(detail&&(a===s||b===t))figure(m,x+a*8.6,27.8,z+b*8.6,3.1,shade);
     }
     flag(m,x,49,z,s*t>0?[0x242424,0xc8322e,0xe8bb3a]:[0x242424,0xc8322e,0xe8bb3a]);
     beam([x,41,z],[x,49,z],.1,0xd8dadb);
@@ -108,7 +111,7 @@ export function reichstag(m) {
   figure(m,-51.6,27.2,0,2.6,shade);
   windows(m,wall(43.9,0,1,0),{w:80,n:15,rows,size:.4,trim:pale,shape:'round'});
   // Glass dome with its two ramps around the mirrored cone.
-  const r=19.2,y=24.4,h=23.5,N=detail?24:12,R=detail?17:6;
+  const r=19.2,y=24.4,h=23.5,N=detail?20:12,R=detail?14:6;
   lathe(m,0,0,[[23.6,21.4],[24.6,21.4,0xc9ccca],[24.6,r,0x7c8387]],N,false);
   const at=(i,j)=>{
     const t=j/R*1.42;
@@ -166,9 +169,9 @@ export function televisionTower(m) {
   for(let i=1;i<mast.length;i++) {
     const [a,r]=mast[i-1],[b,s]=mast[i],k=detail?3:2;
     for(let j=0;j<k;j++)m.tower(0,a+(b-a)*j/k,0,r,(b-a)/k,j===k-1?s:r,(i*k+j)%2?red:white,detail?10:5);
-    if(night)lathe(m,0,0,[[b-.5,s+.5],[b+.5,s+.5,glow(0xff3721)]],6);
+    if(b<368)lathe(m,0,0,[[b-.5,s+.5],[b+.5,s+.5,night?glow(0xff3721):0x8c2f28]],6);
   }
-  if(night)for(let i=0;i<4;i++)box(6.8*Math.sin(i*tau/4),235.3,6.8*Math.cos(i*tau/4),.9,.9,.9,glow(0xff3721));
+  for(let i=0;i<4;i++)box(6.8*Math.sin(i*tau/4),235.3,6.8*Math.cos(i*tau/4),.9,.9,.9,night?glow(0xff3721):0x8c2f28);
 }
 
 // +Z is the front on the Lustgarten.

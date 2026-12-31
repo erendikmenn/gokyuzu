@@ -125,7 +125,7 @@ export function lot(m,outline,y,top,col,roof=col,{bay=4.4,rows=[],shortest=5,...
     if(w<shortest)return;
     const p=wall((x+u)/2,(z+v)/2,(z-v)/w,(u-x)/w);
     windows(m,p,{w:w-1,n:Math.max(1,Math.round((w-1)/bay)),rows,...style});
-    if(m.detail&&style.trim)panel(m,p,0,top-.9,w,.9,.25,style.trim);
+    if(m.detail&&style.trim)panel(m,p,0,top-.9,w-.6,.9,.25,style.trim);
   });
 }
 

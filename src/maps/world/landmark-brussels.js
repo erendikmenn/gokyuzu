@@ -20,21 +20,23 @@ export function atomium(m) {
   c.forEach(([x,y,z],k)=>{
     const at=(i,j,o=0)=>{const t=Math.PI*(j/rows-.5),a=i*tau/n;return [x+(r+o)*Math.cos(t)*Math.sin(a),y+(r+o)*Math.sin(t),z+(r+o)*Math.cos(t)*Math.cos(a)];};
     for(let j=0;j<rows;j++)for(let i=0;i<n;i++) {
-      const col=mirror[Math.min(6,Math.floor(j/rows*7+((i*5+j*3+k)%4===0?.6:0)))];
+      // Far away the lamps are spots of the shell itself.
+      const col=night&&!detail&&(i+2*j)%4===0?glow(0x9ba4b4):mirror[Math.min(6,Math.floor(j/rows*7+((i*5+j*3+k)%4===0?.6:0)))];
       if(j===0)face(col,at(i,0),at(i+1,1),at(i,1));
       else if(j===rows-1)face(col,at(i,j),at(i+1,j),at(0,rows));
       else face(col,at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1));
     }
-    if(night) {
-      const lamps=detail?12:6;
-      for(let g=0;g<3;g++)for(let i=0;i<lamps*2;i++) {
-        const t=i*tau/(lamps*2),b=g*Math.PI/3,o=r+.25;
-        const p=[x+o*Math.cos(t)*Math.sin(b),y+o*Math.sin(t),z+o*Math.cos(t)*Math.cos(b)];
-        box(p[0],p[1]-.25,p[2],.5,.5,.5,glow(0xf3f7ff));
-      }
-    } else if(detail)for(let i=0;i<n;i+=2) {
+    if(!detail)return;
+    for(let i=0;i<n;i+=2) {
       const q=(u,v)=>at(i+u,rows/2+v,.06);
-      face(0x3a474f,q(.25,-.3),q(.75,-.3),q(.75,.3),q(.25,.3));
+      face(night&&i%4?glow(0xffd9a0):0x3a474f,q(.25,-.3),q(.75,-.3),q(.75,.3),q(.25,.3));
+    }
+    // Lamps along three great circles, flat on the shell.
+    for(let g=0;g<3;g++)for(let i=0;i<24;i++) {
+      const t=i*tau/24,b=g*Math.PI/3,out=[Math.cos(t)*Math.sin(b),Math.sin(t),Math.cos(t)*Math.cos(b)];
+      const up=[-Math.sin(t)*Math.sin(b),Math.cos(t),-Math.sin(t)*Math.cos(b)],side=[Math.cos(b),0,-Math.sin(b)];
+      const q=(u,v)=>[x,y,z].map((o,k)=>o+(r+.12)*out[k]+.3*(u*side[k]+v*up[k]));
+      face(night?glow(0xf3f7ff):0xe6ebee,q(-1,-1),q(1,-1),q(1,1),q(-1,1));
     }
   });
   // Twelve edges of the cube, and eight tubes from the middle sphere.
@@ -158,8 +160,9 @@ export function brusselsTownHall(m) {
   for(const s of sides)m.face(gold,...(s>0?[[x,93.6,z+.3],[x+1.5,94.4,z+.5],[x+.5,92.2,z+.4]]:[[x,93.6,z+.3],[x-.5,92.2,z+.4],[x-1.5,94.4,z+.5]]));
 }
 
-const museum=[[57.4,33.3],[78.5,14.7],[86.5,14.8],[87,-9.6],[66.9,-8],[58.6,-16.3],[43.3,-26.3],[42.9,-35.7],[7.1,-36],[7.4,-45.7],[-16.8,-47.9],[-18.2,-43.8],
-  [-69,-43.8],[-69,-47],[-85,-47],[-87,-36],[-82,-34.8],[-81.7,-5.8],[-86.4,-4.3],[-86.5,4.9],[-70,6.6],[-68.7,3.3],[-16.8,3],[-5.6,10.4],[-1.7,10.2],[0,-8.4],[20.7,-4.8],[39,5.6],[49.6,17.4],[56.9,31.4]];
+// Half a metre inside the surveyed walls: the hall behind shares them.
+const museum=[[57.7,32.4],[78.3,14.2],[85.6,14.3],[85.6,-9.1],[66.7,-7.5],[58.3,-15.9],[42.8,-26],[42.4,-35.2],[6.6,-35.5],[6.9,-44.5],[-16.5,-46.7],[-17.8,-43.3],[-69.5,-43.3],[-69.5,-46.5],[-84.6,-46.5],
+  [-86.4,-36.4],[-81.5,-35.2],[-81.2,-5.4],[-85.9,-3.9],[-86,4.4],[-70.3,6.1],[-69,2.8],[-16.7,2.5],[-5.5,9.9],[-2.2,9.7],[-0.4,-9],[20.9,-5.3],[39.3,5.2],[50,17.1],[57.4,31.2]];
 // Three passages between the city, -X, and the Avenue de Tervueren, +X.
 export function cinquantenaire(m) {
   const {box,beam,face,detail}=m;
@@ -209,18 +212,18 @@ export function cinquantenaire(m) {
   for(const s of sides) {
     const cz=s*15.4,r0=48.6,r1=59.8,k=detail?16:6,x0=-52.2;
     const at=(i,r,y)=>{const a=Math.PI/2-(i/k)*1.27-.29;return [x0+r*Math.sin(a),y,cz+s*r*Math.cos(a)];};
-    const put=(col,...q)=>face(col,...(s>0?q:q.reverse()));
+    const put=(col,...q)=>face(col,...(s>0?q:q.reverse())),turn=(col,...q)=>put(col,...q.reverse());
     for(let i=0;i<k;i++) {
       const j=i+1;
       put(slate,at(i,r0,15),at(j,r0,15),at(j,r1,15),at(i,r1,15));
-      put(euville,at(j,r0,11.4),at(i,r0,11.4),at(i,r0,15),at(j,r0,15));
-      put(euville,at(i,r1,11.4),at(j,r1,11.4),at(j,r1,15),at(i,r1,15));
-      put(grey,at(i,r1,11.4),at(i,r0,11.4),at(j,r0,11.4),at(j,r1,11.4));
+      turn(euville,at(j,r0,11.4),at(i,r0,11.4),at(i,r0,15),at(j,r0,15));
+      turn(euville,at(i,r1,11.4),at(j,r1,11.4),at(j,r1,15),at(i,r1,15));
+      turn(grey,at(i,r1,11.4),at(i,r0,11.4),at(j,r0,11.4),at(j,r1,11.4));
       // Wall in the middle of the double colonnade.
-      put(grey,at(j,54,-3),at(i,54,-3),at(i,54,11.4),at(j,54,11.4));
-      put(grey,at(i,54.6,-3),at(j,54.6,-3),at(j,54.6,11.4),at(i,54.6,11.4));
-      put(light,at(j,r0-.3,-3),at(i,r0-.3,-3),at(i,r0-.3,1.2),at(j,r0-.3,1.2));
-      put(light,at(j,r0-.3,1.2),at(i,r0-.3,1.2),at(i,54,1.2),at(j,54,1.2));
+      turn(grey,at(j,54,-3),at(i,54,-3),at(i,54,11.4),at(j,54,11.4));
+      turn(grey,at(i,54.6,-3),at(j,54.6,-3),at(j,54.6,11.4),at(i,54.6,11.4));
+      turn(light,at(j,r0-.3,-3),at(i,r0-.3,-3),at(i,r0-.3,1.2),at(j,r0-.3,1.2));
+      turn(light,at(j,r0-.3,1.2),at(i,r0-.3,1.2),at(i,54,1.2),at(j,54,1.2));
       if(detail)for(const [r,v] of [[r0,14.6],[r0,11.3],[r1,14.6]])beam(at(i,r,v),at(j,r,v),.3,light);
     }
     for(let i=0;i<=k;i+=detail?.5:1) {
@@ -253,9 +256,9 @@ export function koekelberg(m) {
   }
   // Round apse, transept ends and the ring of chapels.
   const apse=(x,z,r,top,h)=>{
-    const n=detail?20:10;
-    lathe(m,x,z,[[-6,r],[top-1.4,r,brick],[top-1.4,r+.5,buff],[top,r+.5,buff]],n);
-    shell(m,x,z,top,r,h,copper,{n,rows:detail?5:3,rib:trim});
+    const n=detail?20:8;
+    lathe(m,x,z,detail?[[-6,r],[top-1.4,r,brick],[top-1.4,r+.5,buff],[top,r+.5,buff]]:[[-6,r],[top,r,brick]],n);
+    shell(m,x,z,top,r,h,copper,{n,rows:detail?5:2,rib:trim});
     for(let i=0;i<n;i++) {
       const a=(i+.5)*tau/n,s=Math.sin(a),c=Math.cos(a),q=wall(x+r*Math.cos(Math.PI/n)*s,z+r*Math.cos(Math.PI/n)*c,s,c);
       panel(m,q,0,top*.42,r*.13,top*.42,.12,pane(m,q,0,4));
