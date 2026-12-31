@@ -60,6 +60,7 @@ export const texts = {
   'DUMAN': 'SMOKE',
   'Flare kalmadı · $0 sonra dolar': 'No flares left · refilled in $0',
   '$0: ısı fişeği$1': '$0: release flares$1',
+  'Kutsal yerlerin yakınında ısı fişeği ve gösteri dumanı kapalı.': 'Flares and display smoke are off near the holy places.',
   ' (basılı tut)': ' (hold)',
   'Grafik belleği sınırda: kalite $0 yapıldı': 'Graphics memory is almost full: quality set to $0',
   'Kamera: $0': 'Camera: $0',

@@ -1444,6 +1444,16 @@ function sendFailureHost() {
   simHost.setFailureHost(mode, hold);
 }
 
+// near a holy place of the World map display smoke and flares rest (src/maps/world/holy-places.js), and a press says so
+let holy = false, holyWait = 0;
+const holyText = () => hud.showMessage($t('Kutsal yerlerin yakınında ısı fişeği ve gösteri dumanı kapalı.'), 2500);
+function checkHoly(fv, dt) {
+  if (!state.smoke && !state.flares || (holyWait -= dt) > 0) return;
+  holyWait = 0.5;
+  holy = !!activeMap().module?.holy?.(fv.position.x, fv.position.z);
+  if (holy && state.smoke?.on >= 0) { state.smoke.on = -1; holyText(); }
+}
+
 // ---- display smoke (src/app/smoke.js): the livery's or the model's smoke points; N cycles the colours, then off
 function setupSmoke(def) {
   const spec = (state.livery && state.livery.spec.smoke) || def.model.smoke || null;
@@ -1460,6 +1470,7 @@ let smokeSys = null, smokeLit = false, smokeT = 0;   // (smoke ages with the sim
 const smokeP = new THREE.Vector3();
 function cycleSmoke() {
   const s = state.smoke;
+  if (holy) { holyText(); return; }
   s.on = s.on + 1 >= s.colors.length ? -1 : s.on + 1;
   if (s.on >= 0) flightStats.smoke();
   audio.play('switch');
@@ -1476,7 +1487,7 @@ function updateSmoke(rig, fv, dt) {
     smokeLit = true;
   }
   s.ran = state.mission?.phase === 'run' ? s.ran + dt : 0;   // (s since "Başla")
-  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && keyHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
+  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && !holy && keyHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
     s.hinted = true;
     hud.showMessage($t`${touchUI.active ? $t('DUMAN') : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
@@ -1548,7 +1559,9 @@ function updateFlares(rig, fv, dt) {
   const L = F.logic;
   F.ran = state.mission?.phase === 'run' ? F.ran + dt : 0;   // (s since "Başla")
   if (dt > 0) {
-    const n = L.update(dt, airborne && input.state.flare);
+    const pressed = airborne && input.state.flare, n = L.update(dt, pressed && !holy);
+    if (holy) { if (pressed && !F.pressed) holyText(); L.release(); }   // (a key held on the way out fires nothing)
+    F.pressed = pressed;
     input.flareTaken();
     if (n) {
       flightStats.flare(n);
@@ -1559,7 +1572,7 @@ function updateFlares(rig, fv, dt) {
     }
     if (L.empty) { hud.showMessage($t`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read; in a mission also for its first words
-    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0 && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage($t`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : $t('Boşluk')}: ısı fişeği${L.mode === 'unlimited' ? $t(' (basılı tut)') : ''}`, 2500); }
+    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0 && !holy && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage($t`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : $t('Boşluk')}: ısı fişeği${L.mode === 'unlimited' ? $t(' (basılı tut)') : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);
@@ -1605,6 +1618,7 @@ function resetFlight() {
   if (state.readyAt) state.world?.terrain?.resetOrigin?.();
   state.refuel?.reset(); state.refuelSoon?.forget();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
+  holyWait = 0;
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   state.engineSmoke?.clear();
   const load=s.gate && state.gateLoad;
@@ -1957,6 +1971,7 @@ function simulate(dt, t0) {
     rig.wash?.(state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt, world, quality.deviceClass === 'phone', quality.id === 'low' || quality.id === 'medium');   // (the helicopter's dust and spray near the ground)
     checkDisplayTip(fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
     const effectDt = state.warming || state.paused || state.halted || state.mission?.hold ? 0 : simDt;
+    checkHoly(fv, effectDt);
     updateSmoke(rig, fv, effectDt);
     state.engineSmoke?.update(rig, fv, effectDt, aerialParams);
     updateFlares(rig, fv, effectDt);
