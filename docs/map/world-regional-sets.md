@@ -87,14 +87,6 @@ kartın bitirmesi dahil), ikişer ölçüm:
 | önce | 15,8 · 15,9 | 10,0 · 10,1 | 15,0 · 15,1 | 10,9 · 10,9 | 14,8 · 14,9 | 12,0 · 12,0 |
 | sonra | 15,3 · 15,4 | 10,5 · 10,5 | 14,2 · 14,2 | 10,9 · 11,0 | 14,3 · 14,2 | 11,9 · 11,9 |
 
-Mac mini, 1080p, yüksek kalite, eski ve yeni sürüm dönüşümlü, üçer turun ortancası (ms). Arka planda başka işler
-sürdüğü için turlar arasında çoğu noktada 1 ms'ye, San Pietro'da 3,6 ms'ye varan fark var, küçük farklar anlam taşımaz:
-
-| Mac mini | merkez | sokak | Kolezyum | Pantheon | San Pietro | banliyö |
-|---|---|---|---|---|---|---|
-| önce | 9,8 | 9,7 | 9,4 | 10,2 | 9,1 | 10,6 |
-| sonra | 9,2 | 9,7 | 9,0 | 9,7 | 9,0 | 10,4 |
-
 - Ölçüm yerelde bulunan harita verisiyle yapıldı: Roma çevresindeki 81 karenin yalnız 17'sinde bina ve yol var. Eski ve
   yeni aynı veriyi kullanır, fark geçerlidir. Mutlak süreler oyundakinden düşük çıkabilir.
 - Sokaktaki 0,5 ms setten değil, 5 m'lik ölçülmemiş binaların gerçek yüksekliğe çıkmasından gelir. Aynı açıdan
@@ -103,6 +95,14 @@ sürdüğü için turlar arasında çoğu noktada 1 ms'ye, San Pietro'da 3,6 ms'
   Direct3D 11 kartlarında ters derinlik kullanır (`preferReversedDepth`), ölçüm sayfası da onu kullanmalıdır.
 - Alçak uçuşta 33 ms'yi aşan kare yok. Roma üzerinde yedi dakikalık turda kare süreleri aynı, bellek artmıyor.
 - İlk anıtın çizim programı 30 km kala bağlanır. Önceden anıtın ilk göründüğü kare 45–59 ms sürüyordu.
+
+Mac mini, 1080p, yüksek kalite, eski ve yeni sürüm dönüşümlü, üçer turun ortancası (ms). Arka planda başka işler
+sürdüğü için turlar arasında çoğu noktada 1 ms'ye, San Pietro'da 3,6 ms'ye varan fark var, küçük farklar anlam taşımaz:
+
+| Mac mini | merkez | sokak | Kolezyum | Pantheon | San Pietro | banliyö |
+|---|---|---|---|---|---|---|
+| önce | 9,8 | 9,7 | 9,4 | 10,2 | 9,1 | 10,6 |
+| sonra | 9,2 | 9,7 | 9,0 | 9,7 | 9,0 | 10,4 |
 
 ## Hazır model araştırması (31 Aralık 2026)
 
