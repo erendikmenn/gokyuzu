@@ -319,9 +319,11 @@ function checkSkirt(site,grid,angle) {
   layer.dispose();
 }
 
-// Skylights of the visitor centre and unmeasured blocks of the plaza (5 m by
-// default): nothing stands there above the ground.
-const bare={'us-capitol':[19,20,36,36,36,36,524,538]};
+// Parts that a model leaves out, by area: the skylights of the Capitol's
+// visitor centre lie in the pavement. The thin rim around the crown of the
+// Chrysler Building and the last sections of the CN Tower's mast are drawn
+// more slender than their outlines.
+const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92]};
 function checkReplacement(site,parts) {
   // A close neighbour of the site may be the one that stands on a part.
   const grid=freeGrid(site);
@@ -332,8 +334,15 @@ function checkReplacement(site,parts) {
     const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
     const faces=ShapeUtils.triangulateShape(outer,holes);
     const vertices=[outer,...holes].flat();
-    const points=faces.map(([a,b,c])=>vertices[a].clone().add(vertices[b]).add(vertices[c]).multiplyScalar(1/3));
-    return {area,base,points};
+    // Weigh every triangle by its area, at the centres of its four quarters.
+    const points=[];
+    for(const face of faces) {
+      const [a,b,c]=face.map(i=>vertices[i]);
+      const weight=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))/2;
+      for(const [u,v,w] of [[1/3,1/3,1/3],[2/3,1/6,1/6],[1/6,2/3,1/6],[1/6,1/6,2/3]])
+        points.push([a.x*u+b.x*v+c.x*w,a.y*u+b.y*v+c.y*w,weight]);
+    }
+    return {area,base,points,total:points.reduce((sum,p)=>sum+p[2],0)};
   });
   const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
@@ -344,12 +353,13 @@ function checkReplacement(site,parts) {
       mesh.updateMatrixWorld();
       return mesh;
     });
-    for(const {area,base,points} of samples) {
-      const overlap=points.some(p=>{
-        ray.ray.origin.set(p.x,900,p.y);
-        return ray.intersectObjects(models,false)[0]?.point.y>base;
-      });
-      assert.ok(overlap,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
+    for(const {area,base,points,total} of samples) {
+      let covered=0;
+      for(const [x,z,weight] of points) {
+        ray.ray.origin.set(x,900,z);
+        if(ray.intersectObjects(models,false)[0]?.point.y>base+.2)covered+=weight;
+      }
+      assert.ok(covered>=total*.35,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
     for(const mesh of models)mesh.geometry.dispose();
   }
