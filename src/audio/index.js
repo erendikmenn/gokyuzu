@@ -1741,8 +1741,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (pn.positionX) {
         setP(em, 'px', pn.positionX, vC.x, 0.02); setP(em, 'py', pn.positionY, vC.y, 0.02); setP(em, 'pz', pn.positionZ, vC.z, 0.02);
       } else pn.setPosition(vC.x, vC.y, vC.z);
-      if (em.name === 'air' && inside && em.inside === false && !cockpit && now - I.boomT > 4) { I.boomT = now; playBoom(I, em); }
-      em.inside = inside;
+      // the cone has swept over the listener: a boom. Not when it is the camera that went through it (a cut, or one that rides with the aircraft),
+      // and what held in the cockpit does not count outside
+      if (em.name === 'air' && inside && em.inside === false && vCamVel.lengthSq() < 0.25 * vVel.lengthSq() && now - I.boomT > 4) { I.boomT = now; playBoom(I, em); }
+      em.inside = cockpit ? null : inside;
       setP(em, 'cone', em.cone.gain, inside ? 1 : 0, inside ? 0.01 : 0.05);
     }
 

@@ -1,6 +1,7 @@
 // What the player hears in special moments (src/audio/index.js): a refused autopilot, a pause on final, the volume settings, a
 // connection that was away while the sounds were asked for.
 import assert from 'node:assert/strict';
+import { PerspectiveCamera } from 'three';
 import { ctx, flight, listen, net, sources, tick, wait } from './small-audio.mjs';
 
 const spec = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
@@ -86,6 +87,23 @@ const FT = 0.3048, voices = (a) => a.trace.filter((e) => e.kind === 'voice').map
   assert.ok(all > 10 && loaded() >= all - 4, `${loaded()} of ${all} layers play after the connection came back`);
   assert.ok(no.length > 0 && Math.max(...times.values()) === 1, 'refused: asked for once');
   console.log(`connection back: ${loaded()} of ${all} layers, ${net.asked.length} requests`);
+}
+{ // ---- the boom of a jet that passes: once, and not for a camera that changes its place
+  const camera = new PerspectiveCamera(), world = { getGroundHeight: () => -2000, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } };
+  const scene = async () => {
+    const a = await listen('f16'), f = flight(await spec('f16'), { engines: [{ n1: 1 }], agl: 2000 }), from = sources.length; let z = 3000;
+    const go = async (view, mach, n, at) => { for (let i = 0; i < n; i++) {
+      z -= mach * 340 * 0.05; f.mach = mach; f.airspeed = mach * 340; f.velocity = { x: 0, y: 0, z: -mach * 340 }; f.position = { x: 0, y: 0, z };
+      camera.position.set(...at(z)); ctx.currentTime += 0.05; a.update(0.05, f, { view, camera, world }); if (i % 10 === 0) await wait(1);
+    } await wait(2); };
+    return { go, booms: () => sources.slice(from).filter((s) => /sonic_boom/.test(s.buffer?.file || '')).length };
+  };
+  const seat = (z) => [0, 1, z - 4], tail = (z) => [0, 5, z + 40], nose = (z) => [0, 5, z - 40];
+  let s = await scene(); await s.go('exterior', 1.3, 300, () => [300, 0, 0]); assert.equal(s.booms(), 1, 'a jet passes a camera that stands');
+  s = await scene(); await s.go('cockpit', 1.3, 100, seat); await s.go('cockpit', 0.9, 100, seat); await s.go('exterior', 0.9, 40, tail); assert.equal(s.booms(), 0, 'out of the cockpit after slowing down');
+  s = await scene(); await s.go('cockpit', 1.3, 100, seat); await s.go('exterior', 1.3, 40, tail); assert.equal(s.booms(), 0, 'out of the cockpit, still faster than sound');
+  s = await scene(); await s.go('exterior', 1.3, 100, nose); await s.go('exterior', 1.3, 40, tail); assert.equal(s.booms(), 0, 'from the nose to the tail');
+  s = await scene(); await s.go('exterior', 1.3, 100, nose); await s.go('exterior', 0.95, 40, nose); assert.equal(s.booms(), 0, 'slowing down with the camera in front');
 }
 console.log('PASS refused autopilot is silent, calls survive a pause, volumes hold for boom and flares, sounds are decoded in turn and asked for again');
 process.exit(0);
