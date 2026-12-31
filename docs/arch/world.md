@@ -16,6 +16,13 @@ weather, aircraft and [free-flight saves](../map/world-rota-kaydi.md).
 - `game-map.js` projects the selected records into the game's runway and spawn format.
   Free flight uses `free-grid.js`. A pair uses `game-route.js`. The menu and in-flight
   charts in `game-chart.js` share the flight grid, including the original regional artwork.
+- `route-relief.js` reads the ground a planned route has to clear, before the world is built: the installed relief
+  pages around both fields and along the route (for an airliner only under 1,000 km: a longer flight cruises above
+  every summit), and the 90 m survey cells next to hilly fields. The
+  start waits up to six seconds. The relief pages alone serve on a slow line. With neither, the route is planned as
+  over flat land and the player is told. `game-route.js` picks the landing end, the cruise height and the warnings.
+  `src/nav/arrival.js` searches the vectors with the clearances of `src/nav/terrain-path.js`, whose `climbOut` is
+  the climb measured with the autopilot of each airliner, light and at its take-off limit, at 0 to 3,300 m.
 - `game-terrain.js` assembles the streamed survey and airports. `survey-terrain.js`
   uses the SF terrain material. `region-stream.js` brings the original regional layers
   into the flight. The main-thread flight model queries the same ground.
@@ -62,6 +69,7 @@ for suite in entry game-map game-menu route-entry catalog game-flight game-terra
   geo journey cells journey-airports flight-pose chart; do
   node "tests/world-$suite.test.mjs" || exit 1
 done
+node tests/world-terrain-route.test.mjs
 node tests/maps.test.mjs
 node tests/menu-choice.test.mjs
 ```

@@ -10,7 +10,7 @@ const M = 111195, RAD = Math.PI / 180;
 const EDGE = 451, NODES = 90;                    // relief42: a 5° page, 90 intervals a degree
 const SIDE = 1200, BLOCK = 3, FINE = SIDE / BLOCK; // survey cell: 1°, block maxima of about 280 m
 const AROUND = 130e3, NEAR = 42e3, HILL = 220;   // m around a field: relief, survey cells; the relief that asks for them
-const SHORT = 1000e3;                            // a longer flight cruises above every summit
+const SHORT = 1000e3;                            // an airliner's longer flight cruises above every summit
 const metres = Float32Array.from({ length: 256 }, (_, i) => 9000 * (i / 255) ** 2);
 
 const half = h => {
@@ -97,15 +97,16 @@ const covered = (x, y) => y >= 5 && y < 150 && !(y < 31 && x >= 105 && x < 170);
 
 /**
  * Read what the plan between the two fields of `runways` needs. source: { has(key), read(key, signal) }, the installed
- * map's pages. → { top(x, z, r) } or null when the map has no relief.
+ * map's pages. → { top(x, z, r) } or null when the map has no relief. early(relief): the relief pages alone, a few
+ * hundred kB, while the survey cells still load. all: the whole way, however long it is.
  */
-export async function routeRelief(runways, utm, source, signal) {
+export async function routeRelief(runways, utm, source, signal, early, all = false) {
   const fields = runways.airports.slice(0, 2);
   if (fields.length < 2 || !source?.has?.('relief42/0-1')) return null;
   const [a, b] = fields.map(f => f.center), length = Math.hypot(b.x - a.x, b.z - a.z);
   const wanted = new Set();
   for (const p of [a, b]) around(utm, p, AROUND, wanted);
-  if (length < SHORT) for (let s = 100e3; s < length; s += 50e3)
+  if (all || length < SHORT) for (let s = 100e3; s < length; s += 50e3)
     around(utm, { x: a.x + (b.x - a.x) * s / length, z: a.z + (b.z - a.z) * s / length }, 40e3, wanted);
 
   const pages = new Map(), cells = new Map();
@@ -119,6 +120,7 @@ export async function routeRelief(runways, utm, source, signal) {
   signal?.throwIfAborted();
 
   // hills near a field: the exact heights
+  if (cells.size) early?.({ top: groundTop(utm, new Map(cells)) });
   const coarse = groundTop(utm, cells), exact = new Set();
   for (const f of fields) for (const key of around(utm, f.center, NEAR)) {
     const cell = cells.get(key), level = f.elevation + HILL;
@@ -155,11 +157,21 @@ export function clearSlopes(runways, top) {
   }
 }
 
-/** Read the relief of a World route. → a function that puts it to use, before the world is built, or null. */
-export async function prepareRoute(runways, utm, signal) {
-  const has = globalThis.irtifaHasAsset, read = globalThis.irtifaSurface;
-  const relief = has && read && await routeRelief(runways, utm, { has, read }, signal);
-  return relief ? () => useRelief(runways, relief) : null;
+/**
+ * Read the relief of a World route for at most `wait` ms and put to use what has come by then, before the world is built.
+ * all: for a fighter or a helicopter, whose cruise is not above every summit. Without any of it the route is planned as
+ * over flat land and the player is told (game-route.js routeWarning).
+ */
+export async function prepareRoute(runways, utm, { wait = 6000, all = false } = {}, source = { has: globalThis.irtifaHasAsset, read: globalThis.irtifaSurface }) {
+  if (!source.has?.('relief42/0-1') || !source.read) return;
+  const stop = new AbortController();
+  let relief = null, timer;
+  const read = routeRelief(runways, utm, source, stop.signal, early => { relief = early; }, all).then(r => { relief = r || relief; }, () => {});
+  await Promise.race([read, new Promise(done => { timer = setTimeout(done, wait); })]);
+  clearTimeout(timer);
+  stop.abort();
+  if (relief) useRelief(runways, relief);
+  else Object.defineProperty(runways, 'reliefLate', { value: true, configurable: true });
 }
 export function useRelief(runways, relief) {
   clearSlopes(runways, relief.top);

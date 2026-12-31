@@ -44,17 +44,18 @@ function candidates(runways,category,id) {
   return landingEnds(runways,min).filter(e=>e.airport===target.icao&&usable.has(e.ident));
 }
 
-// The player is told: m missing of the 300 m asked for, and height (m, by 1.5) left at the final that the autopilot no
-// longer loses with its brakes and its longer way.
-const LACK=90, HIGH=1500;
+// The player is told: m missing of the 300 m asked for far from the runway, less than CLOSE m over the ground anywhere,
+// and height (m, by 1.5) left at the final that the autopilot no longer loses with its brakes and its longer way.
+const LACK=90, CLOSE=60, HIGH=1500;
 export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
   if(!candidates(runways,aircraft.category,aircraft.id).length)
     warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
-  const {departure=0,arrival=0,high=0}=runways.relief?.plan||{};
-  if(arrival>LACK||high>HIGH)warnings.push('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
-  if(departure>LACK)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
+  const {departure=0,arrival=0,high=0,out=Infinity,down=Infinity}=runways.relief?.plan||{};
+  if(arrival>LACK||down<CLOSE||high>HIGH)warnings.push('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
+  if(departure>LACK||out<CLOSE)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
+  if(runways.reliefLate)warnings.push('Arazi verisi zamanında yüklenemedi. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.');
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
   if(estimate?.rangeWarning) {
     const {payload,trip,reserve,fuel}=estimate;
@@ -72,42 +73,44 @@ function highest(top,start,dx,dz,length) {
   for(let s=40e3;s<length-40e3;s+=2000)h=Math.max(h,top(start.x+dx*s/length,start.z+dz*s/length,2000));
   return h;
 }
-/** Clearance (m) missing under the final: level from its first fix, then on the glide path. The last 3 km belong to the runway. */
+/** Clearance missing under the final (over, m) and the smallest there is (least; 25 m do on the glide path): level from its first fix, then on the glide path. The last 3 km belong to the runway. */
 function finalLack(top,{rw,points}) {
   const first=points[0], far=Math.hypot(first.x-rw.x,first.z-rw.z);
-  let over=0;
+  let over=0, least=Infinity;
   for(let s=3000;s<=far;s+=300) {
     const h=Math.min(first.alt,rw.elevation+(s+300)*rw.gsTan);
-    over=Math.max(over,top(rw.x-rw.dx*s,rw.z-rw.dz*s,300)+Math.min(100,margin(s)*.6)-h);
+    const ground=top(rw.x-rw.dx*s,rw.z-rw.dz*s,300);
+    over=Math.max(over,ground+Math.min(100,margin(s)*.6)-h);
+    least=Math.min(least,h-ground+CLOSE-25);
   }
-  return over;
+  return {over,least};
 }
 
 /**
  * A fighter's or a helicopter's way from the end of its climb to the final. Its autopilot goes down to a point's height at
  * once and flies the rest of the leg level: short steps, begun as near as its slope allows, not one long leg low.
+ * Without a landing end (any aircraft) the steps lead over the middle of the field `at`. The first point ends the cruise.
  */
-function wayDown(from,end,{category,gate,rise,heli,top}) {
-  const back=d=>({x:end.x-end.dx*d,z:end.z-end.dz*d}), g=back(gate);
-  const first=buildApproach(end,category,{...g,track:end.course},null)[0], near=Math.hypot(first.x-end.x,first.z-end.z);
-  const alt=end.elevation+rise, dx=g.x-from.x, dz=g.z-from.z, length=Math.hypot(dx,dz);
-  const slope=heli?.06:.07, step=heli?3000:6000, way=[];
+function wayDown(from,end,at,{category,gate,rise,most,top}) {
+  const heli=category==='helicopter', slope=heli?.06:category==='airliner'?.045:.07, step=!end?20000:heli?3000:6000, way=[];
+  const back=d=>({x:end.x-end.dx*d,z:end.z-end.dz*d}), g=end?back(gate):at, alt=(end||at).elevation+rise;
+  const first=end?buildApproach(end,category,{...g,track:end.course},null)[0]:{x:at.x,z:at.z,alt};
+  const near=end&&Math.hypot(first.x-end.x,first.z-end.z), dx=g.x-from.x, dz=g.z-from.z, length=Math.hypot(dx,dz);
   const n=Math.floor(Math.min(length*.9,Math.max(0,from.alt-alt)/slope)/step);
-  for(let k=n;k>0;k--)way.push({x:g.x-dx*k*step/length,z:g.z-dz*k*step/length,
-    alt:Math.min(from.alt,alt+k*step*slope),departure:'ALÇAL',hiddenFix:k<n});
-  way.push({...g,alt});
-  for(let d=gate-step;d>near+step*.8;d-=step)
-    way.push({...back(d),alt:Math.min(alt,first.alt+(d-near)*slope),departure:'ALÇAL',hiddenFix:true});
-  way.over=0;
+  for(let k=n;k>0;k--)way.push({x:g.x-dx*k*step/length,z:g.z-dz*k*step/length,alt:Math.min(from.alt,alt+k*step*slope)});
+  if(end||!n)way.push({...g,alt});
+  if(end)for(let d=gate-step;d>near+step*.8;d-=step)way.push({...back(d),alt:Math.min(alt,first.alt+(d-near)*slope)});
+  way.over=way.ground=0; way.least=Infinity;
   if(top){
-    const {over,ground}=raise(way,from,first,top,end,{dive:true,down:slope*1.2,up:()=>heli?.075:.11}), last=finalLack(top,{rw:end,points:[first]});
-    way.over=Math.max(over,last); way.ground=Math.max(ground,last);
+    const down=raise(way,from,first,top,end||at,{dive:true,down:slope*1.2,most,up:()=>heli?.075:category==='airliner'?.05:.11});
+    const last=end?finalLack(top,{rw:end,points:[first]}):{over:0,least:Infinity};
+    way.over=Math.max(down.over,last.over); way.ground=Math.max(down.ground,last.over); way.least=Math.min(down.least,last.least);
   }
   return way;
 }
 
-// A game flight plan, not published procedures. The ground stream is local:
-// do not run an expensive obstacle scan over the entire intercontinental leg.
+// A game flight plan, not published procedures. The ground stream is local.
+// Heights come from the relief read before the start (route-relief.js), without it the route is as over flat land.
 export function startWorldRoute(route,runways,spawn,destination,category,world,aircraftId) {
   const [origin,target]=runways.airports;
   if (!target || spawn?.final || !spawn || !destination) return null;
@@ -118,7 +121,8 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   const score=e=>(target.icao==='KSFO' && e.ident==='28R'?5:0)+Math.min(e.length,3300)/1500+
     (e.dx*dx+e.dz*dz)/Math.max(1,length)+(airliner && e.width>=45?1:0);
   ends.sort((a,b)=>score(b)-score(a));
-  let end=ends[0], climbLack=0, descentLack=0, high=0;
+  let end=ends[0], steps=[];
+  const lacks={departure:0,arrival:0,high:0,out:Infinity,down:Infinity};
   const terrain=runways.relief, top=terrain?.top;
 
   route.clear();
@@ -129,7 +133,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
     Math.max(origin.elevation,target.elevation)+Math.min(heli?2900:airliner?10700:8000,length*.021));
   // A short flight cruises low. Keep it above the mountains between the fields.
   if(top)cruise=Math.min(ceiling,Math.max(cruise,highest(top,start,dx,dz,length)+600));
-  const extended = length > gate * 2;
+  const extended = length > gate * 2, load=airliner&&loadOf(aircraftId,runways,spawn);
   if (extended) {
     const climb = Math.min(285000, length * .35);
     const point = (d,alt) => ({ x:start.x+dx*d/length, z:start.z+dz*d/length, alt });
@@ -137,8 +141,8 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
     if (!spawn.airborne && (!spawn.gate || start !== spawn)) {
       if (airliner) {
         const fix=point(climb,cruise);
-        const out=top ? clearDeparture(start,fix,origin.elevation,top) : departureVectors(start,fix,origin.elevation);
-        climbLack=out.over||0;
+        const out=top ? clearDeparture(start,fix,origin.elevation,top,load) : departureVectors(start,fix,origin.elevation);
+        if(top){ lacks.departure=out.over; lacks.out=out.least; }
         for (const p of out) {
           Object.assign(mark(p),p,{fixedSpd:true,fixedAlt:true});
         }
@@ -147,24 +151,33 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
         const out={x:start.x+Math.sin(start.heading)*runway,z:start.z-Math.cos(start.heading)*runway,alt:origin.elevation+rise*.56};
         if(top) {
           const from={x:start.x,z:start.z,alt:origin.elevation}, limit={near:s=>s,up:()=>heli?.075:.11,skip:4500};
-          const lack=()=>climbLack=clearance([out,point(climb,cruise)],from,top,limit).over;
+          const lack=()=>({over:lacks.departure,least:lacks.out}=clearance([out,point(climb,cruise)],from,top,limit)).over;
           if(lack()>0){ out.alt=Math.min(cruise,out.alt+runway*.06); lack(); }
         }
         mark(out);
       }
+    } else if(top && spawn.airborne) {
+      // A start in the air can lie below the mountains around it: climb in circles first where they are in the way.
+      const from={x:start.x,z:start.z,alt:spawn.altitude}, fix=point(climb,cruise);
+      const way=airliner ? clearDeparture(start,fix,spawn.altitude,top,load,true) :
+        clearance([fix],from,top,{near:s=>s+4000,up:()=>heli?.075:.11});
+      if(airliner)for(const p of way)Object.assign(mark(p),p,{fixedSpd:true,fixedAlt:true});
+      lacks.departure=way.over; lacks.out=way.least;
     }
     mark(point(climb,cruise));
-    if(airliner && length>climb*2+gate) mark(point(length-climb-gate,cruise));
-    if(end && !airliner) {
-      const from={...point(climb,cruise)}, down=e=>wayDown(from,e,{category,gate,rise,heli,top});
+    if(airliner && (end||!top) && length>climb*2+gate) mark(point(length-climb-gate,cruise));
+    if(!airliner || !end && top) {
+      const from=point(climb,cruise), at={...target.center,elevation:target.elevation};
+      const down=e=>wayDown(from,e,at,{category,gate,rise,top,most:ceiling});
       let best=down(end);
       for(const e of top&&best.over>0 ? ends.slice(1) : []) {
         const way=down(e);
         if(way.over<best.over){ best=way; end=e; }
         if(best.over<=0)break;
       }
-      descentLack=best.ground||0; high=best.over;
-      for(const p of best)Object.assign(mark(p),{departure:p.departure,hiddenFix:p.hiddenFix});
+      lacks.arrival=best.ground; lacks.high=best.over; lacks.down=best.least;
+      // The end of the cruise is the pilot's, like the points before it. The steps below it go with the approach.
+      if(end){ mark(best[0]); steps=best.slice(1); } else if(best.length>1 || best[0].x!==at.x) best.forEach(mark);
     }
   }
   if (end && airliner) {
@@ -178,26 +191,28 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
       agl:extended?Infinity:Math.max(0,altitude-origin.elevation), onGround:!extended&&!spawn.airborne,
       cruise:extended?cruise:Math.max(altitude,cruise)
     }});
-    let ground=0;
+    let state;
     const lack=e=>{
-      const a=approach(e), last=top?finalLack(top,a):0;
-      ground=Math.max(a?.ground||0,last);
-      return Math.max(a?.over||0,last);
+      const a=approach(e), last=top?finalLack(top,a):{over:0,least:Infinity};
+      state={arrival:Math.max(a?.ground||0,last.over),down:Math.min(a?.least??Infinity,last.least),high:Math.max(a?.over||0,last.over)};
+      return state.high;
     };
     // The best end whose whole way down clears the ground, else the one that comes closest to it.
     let least=lack(end);
-    descentLack=ground;
+    Object.assign(lacks,state);
     for (const e of top&&least>0 ? ends.slice(1) : []) {
       const over=lack(e);
-      if(over<least){ least=over; end=e; descentLack=ground; }
+      if(over<least){ least=over; end=e; Object.assign(lacks,state); }
       if(over<=0)break;
     }
     if(top && route.approach.rw!==end)approach(end);
-    high=least;
-  } else if(end) route.setApproach(end,category,{bounds:world?.region?.local});
+  } else if(end) {
+    route.setApproach(end,category,{bounds:world?.region?.local});
+    route.addSteps(steps);
+  }
   else route.add(target.center.x,target.center.z,{alt:target.elevation+rise});
-  // (what the best way still lacks, m, 0 where the ground is clear or unknown)
-  if(terrain)terrain.plan={departure:climbLack,arrival:descentLack,high};
+  // (m the best way still lacks, 0 where the ground is clear or unknown, and its smallest heights over ground out and down)
+  if(terrain)terrain.plan=lacks;
   return {id:target.icao,airport:target.icao,name:target.name};
 }
 
@@ -218,6 +233,11 @@ function fuelEstimate(spec,runways,spawn) {
   const dry=m.typical-m.fuelTypical, required=trip+reserve;
   const fuel=Math.min(Math.max(required,m.fuelTypical),m.mtow-dry,m.fuelCapacity);
   return {fuel,mass:dry+fuel,rangeWarning:fuel<required,trip,reserve,payload:dry-m.empty};
+}
+/** How a heavy airliner climbs (terrain-path.js climbOut). */
+function loadOf(id,runways,spawn) {
+  const m=AIRLINER_MASS[id], mass=m && fuelEstimate({id},runways,spawn)?.mass, light={a350:205000,a320neo:65000,b737:65000}[id];
+  return mass ? {big:id==='a350',heavy:Math.max(0,Math.min(1,(mass-light)/(m.mtow-light)))} : undefined;
 }
 export function routeLoad(spec,runways,spawn) {
   const estimate=fuelEstimate(spec,runways,spawn);

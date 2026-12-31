@@ -1014,6 +1014,11 @@ export function createNavMap({ hud, route }) {
     const r = cv.getBoundingClientRect(), x=e.clientX-r.left-W/2, z=e.clientY-r.top-H/2;
     return [W/2+frame.east(x,z), H/2+frame.south(x,z)];
   }
+  /** The dragged point stays here: now find the way over the mountains from it. */
+  function settle() {
+    const w = gesture?.mode === 'drag' && route.byId(gesture.hit.id);
+    if (w) route.move(w.id, w.x, w.z);
+  }
   mapEl.addEventListener('pointerdown', (e) => {
     if (e.target !== cv) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -1024,6 +1029,7 @@ export function createNavMap({ hud, route }) {
     pointers.set(e.pointerId, { x: px, y: py });
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
+      settle();
       gesture = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, wx: wx((a.x + b.x) / 2), wz: wz((a.y + b.y) / 2) };
       return;
     }
@@ -1067,7 +1073,7 @@ export function createNavMap({ hud, route }) {
       } else { gesture.mode = 'pan'; mapEl.classList.add('pan'); follow = false; bFollow.classList.remove('on'); }
       closePop();
     }
-    if (gesture.mode === 'drag') { route.move(gesture.hit.id, wx(px), wz(py)); sel = { type: 'wpt', id: gesture.hit.id }; dirty = true; }
+    if (gesture.mode === 'drag') { route.move(gesture.hit.id, wx(px), wz(py), true); sel = { type: 'wpt', id: gesture.hit.id }; dirty = true; }
     else if (gesture.mode === 'pan') {
       view.cx = gesture.cx - (px - gesture.x0) / view.s; view.cz = gesture.cz - (py - gesture.y0) / view.s;
       clampView(); dirty = true;
@@ -1079,6 +1085,7 @@ export function createNavMap({ hud, route }) {
     if (gesture.mode === 'pinch') { if (pointers.size === 0) gesture = null; return; }
     if (e.pointerId !== gesture.id) return;
     const g = gesture;
+    settle();
     gesture = null;
     mapEl.classList.remove('pan');
     if (e.type === 'pointercancel') return;
@@ -1593,7 +1600,7 @@ export function createNavMap({ hud, route }) {
       pendingTiles = false; nextPaint = 0;
       shared.mapOpen = false;
       root.classList.remove('open');
-      closePop(); sel = null; hover = null; gesture = null; pointers.clear();
+      closePop(); settle(); sel = null; hover = null; gesture = null; pointers.clear();
       cur.classList.remove('on');
       // hand the keyboard back to the game (a focused button would swallow Space / keys)
       if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();

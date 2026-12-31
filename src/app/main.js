@@ -495,14 +495,11 @@ async function start() {
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
   // Build an intercontinental chart while the aircraft and region stream.
   const routeBackdrop = map.routeChart?.();
-  // The mountains along the way, before the world reads the runway ends. Without them in time the route is planned as over flat land.
-  const reliefStop = new AbortController(), reliefP = map.module?.prepareRoute?.(reliefStop.signal).catch(() => null);
+  // The mountains along the way, before the world reads the runway ends (it waits a few seconds at most).
+  const reliefP = !spawn.final && !plan && !choice.duel && map.module?.prepareRoute?.(choice.aircraftId);
   const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)) });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
-  if (reliefP) {
-    const use = await inTime(reliefP, 6000);
-    if (use) use(); else reliefStop.abort();
-  }
+  await reliefP;
   if (!state.world) {
     // A cruise save can be hundreds of kilometres from any airport.
     // Prime its own relief before the restore validates ground clearance.
@@ -527,6 +524,7 @@ async function start() {
   if (spawn.final && map.module?.practiceStart && !resumed && !plan && !choice.duel) {
     state.spawn = spawn = map.module.practiceStart(spawn,state.world.terrain);
   }
+  let warnRoute = () => {}, routeWarned = '';
   if (map.module?.startRoute && !resumed && !plan && !choice.duel) {
     const destination = choice.destination || (direct && params.get('to'));
     const planRoute = () => map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world, state.def.id);
@@ -536,7 +534,7 @@ async function start() {
     const target = planRoute();
     if (target) {
       state.choice.destination = target.id;
-      if (atGate) map.module.followDeparture(state, assigned, planRoute);
+      if (atGate) map.module.followDeparture(state, assigned, () => { planRoute(); warnRoute(); });
     }
   }
   state.dispatch=map.module?.routeLoad?.(state.def.spec,runways,spawn);
@@ -627,8 +625,12 @@ async function start() {
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
   decoders?.flying();   // phones and tablets: one decoder worker of each kind from here on
-  const runwayWarning=map.module?.routeWarning?.(runways,state.def);
-  if (runwayWarning && state.choice.destination && !resumed) hud.showMessage(runwayWarning,8500);
+  warnRoute = () => {   // (again when the tower's runway changes the route)
+    const text = map.module?.routeWarning?.(runways, state.def) || '';
+    if (text && text !== routeWarned && state.choice.destination && !resumed) hud.showMessage(text, 8500);
+    routeWarned = text;
+  };
+  warnRoute();
   if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
     hud.showMessage('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.',8500);
   }

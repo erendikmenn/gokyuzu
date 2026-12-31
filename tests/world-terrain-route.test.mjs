@@ -2,13 +2,16 @@
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { createFixedWingModel } from './fdm.mjs';
+import uh60 from '../src/aircraft/uh60/spec.js';
+import { clearDeparture, departureVectors } from '../src/nav/arrival.js';
+import { climbOut } from '../src/nav/terrain-path.js';
 import a320neo from '../src/aircraft/a320neo/spec.js';
 import f16 from '../src/aircraft/f16/spec.js';
 import { createRoute } from '../src/nav/route.js';
 import { clearance } from '../src/nav/terrain-path.js';
 import { plannedDeparture } from '../src/maps/world/plan-gate.js';
 import { routeLoad, routeWarning, startWorldRoute } from '../src/maps/world/game-route.js';
-import { clearSlopes, groundTop, reliefBlocks, routeRelief, surveyBlocks, useRelief } from '../src/maps/world/route-relief.js';
+import { clearSlopes, groundTop, prepareRoute, reliefBlocks, routeRelief, surveyBlocks, useRelief } from '../src/maps/world/route-relief.js';
 globalThis.window = globalThis;
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null }, configurable: true });
 const { worldAnchor } = await import('../src/maps/world/game-map.js');
@@ -64,6 +67,16 @@ console.log('PASS level land keeps the route as it was');
   assert.ok(asked.length && asked.every(k => k.startsWith('relief42/')));
   const broken = await routeRelief(m.runways, m.utm, { has, read: async () => { throw new Error('offline'); } });
   assert.equal(broken, null);
+
+  // a slow line: the relief pages alone serve when the time is up; with nothing at all the player is told
+  hilly.fill(code);
+  const slow = pair(), late = pair(), never = () => new Promise(() => {});
+  await prepareRoute(slow.runways, slow.utm, { wait: 400 }, { has, read: k => k[0] === 'r' ? read(k) : never() });
+  assert.ok(slow.runways.relief.top(120000, 0, 1000) >= 1490);
+  await prepareRoute(late.runways, late.utm, { wait: 20 }, { has, read: never });
+  assert.equal(late.runways.relief, undefined);
+  assert.match(routeWarning(late.runways, a320neo), /Arazi verisi/);
+  await prepareRoute(late.runways, late.utm, { wait: 20 }, { has: () => false, read: never });
 }
 console.log('PASS heights are block maxima, read only where they are needed');
 
@@ -146,4 +159,129 @@ console.log('PASS open landing end, steeper glide path, warning in a closed vall
   const high = fly(f16, m, ridge(60000, 175000, 3600));
   assert.ok(high.least > 200, 'F-16 with a relief: ' + high.least + ' m');
   console.log('PASS F-16 descends near the field,', least, 'and', high.least, 'm above the hills');
+}
+
+// ---- the search itself: what the plain way lacks, the other way has
+{
+  const lack = (m, route, top) => clearance(route.waypoints, { ...start(m), alt: 100 }, top, { skip: 4500, up: climbOut(100),
+    near: (s, x, z) => Math.min(s, Math.hypot(x - route.approach.rw.x, z - route.approach.rw.z)) }).over;
+  // hills behind both landing ends: neither end is open the plain way
+  const m = pair(), c = m.runways.airports[1].center.x, plainWay = plan(m);
+  const top = highest(ridge(c - 36000, c - 27000, 1900), ridge(c + 27000, c + 36000, 1900));
+  assert.ok(lack(m, plainWay, top) > 150);
+  useRelief(m.runways, { top });
+  const over = plan(m);
+  assert.ok(lack(m, over, top) < 90 && over.approach.ground < 90, [lack(m, over, top), over.approach.over, over.approach.ground].join());
+  assert.equal(routeWarning(m.runways, a320neo), '');
+
+  // a high plateau all the way to a ring of summits: height goes in circles
+  const pit = pair(), ring = (x, z, r = 0) => { const d = Math.hypot(x - c, z); return d > 60000 - r && d < 110000 ? 3200 : 0; };
+  useRelief(pit.runways, { top: ring });
+  const round = plan(pit);
+  assert.ok(round.user.some(p => p.via === 'BEKLE') && round.user.length <= 250, 'circles inside the ring');
+
+  // a short flight cruises above what lies between the fields
+  const high = pair();
+  useRelief(high.runways, { top: ridge(100000, 130000, 6000) });
+  assert.ok(Math.max(...plan(high).user.map(p => p.alt)) >= 6600);
+  const near = pair(), wall = ridge(70000, 85000, 5000);
+  useRelief(near.runways, { top: wall });
+  assert.ok(lack(near, plan(near), wall) < 90);
+
+  // a closed valley at the departure: told; a few metres are no reason for an early turn low over the ground
+  const shut = pair();
+  useRelief(shut.runways, { top: (x, z, r = 0) => { const d = Math.hypot(x, z); return d > 9000 - r && d < 30000 ? 4500 : 0; } });
+  plan(shut);
+  assert.match(routeWarning(shut.runways, a320neo), /Kalkış yolunda dağ/);
+  const from = { x: 0, z: 0, heading: Math.PI / 2 }, climb = { x: 80000, z: 0, alt: 6000 }, usual = departureVectors(from, climb, 100);
+  let kept = 0;
+  for (let h = 300; h < 2600; h += 50) for (const reach of [4000, 12000, 1e9]) {
+    const hill = ridge(9000, 12000, h, reach), out = clearDeparture(from, climb, 100, hill);
+    const least = clearDeparture(from, climb, 100, hill).over;
+    if (out.length === usual.length && out.every((p, i) => p.x === usual[i].x && p.z === usual[i].z)) { if (out.over > 0) kept++; continue; }
+    const s = 80000, bare = clearance([...usual, climb], { x: 0, z: 0, alt: 100, low: true }, hill, { near: d => d, skip: 4500,
+      up: climbOut(100, [14500, 14500 + 11000]) }).over;
+    assert.ok(least <= 0 || least < bare - 25 + 1e-6, 'an early turn gains ' + (bare - least) + ' of ' + s);
+  }
+  console.log('PASS arrival, cruise and departure searches,', kept, 'plain ways kept');
+}
+
+// ---- the map while a point is dragged; the steps of a fighter and a helicopter
+{
+  let asked = 0;
+  const m = pair(), c = m.runways.airports[1].center.x, hills = highest(ridge(c - 36000, c - 27000, 1900), ridge(c + 27000, c + 36000, 1900));
+  useRelief(m.runways, { top: (...a) => { asked++; return hills(...a); } });
+  const route = plan(m), p = route.user.find(w => !w.via && !w.departure);
+  asked = 0;
+  assert.ok(route.move(p.id, p.x + 2000, p.z + 2000, true) && asked === 0, 'no search under the finger');
+  const { x, z } = p;
+  assert.ok(route.move(p.id, x, z) && asked > 0 && route.approach.ground < 90);
+
+  for (const spec of [f16, uh60]) {
+    const n = pair(), b = n.runways.airports[1], first = plan(pair(), spec).approach.rw.ident;
+    const shut = first === '09' ? ridge(b.center.x - 11000, b.center.x - 7000, 1500) : ridge(b.center.x + 7000, b.center.x + 11000, 1500);
+    useRelief(n.runways, { top: highest(ridge(80000, 150000, 2500), shut) });
+    const r = plan(n, spec), steps = r.user.filter(w => w.via).length;
+    if (spec === f16) assert.notEqual(r.approach.rw.ident, first);
+    assert.ok(steps > 0);
+    const over = clearance(r.waypoints, { ...start(n), alt: 100 }, ridge(80000, 150000, 2500), { dive: true, skip: 4500,
+      up: () => spec === uh60 ? .075 : .11, near: (s, X, Z) => Math.min(s, Math.hypot(X - r.approach.rw.x, Z - r.approach.rw.z)) }).over;
+    assert.ok(over <= 0, spec.id + ' lacks ' + over);
+    // a point put into the cruise stays before the steps; another landing end takes the old steps away
+    const added = r.add(60000, 9000, { alt: 5000 });
+    assert.ok(r.user.indexOf(added) < r.user.findIndex(w => w.via));
+    const [i, j] = [r.user.findIndex(w => w.via), r.user.findLastIndex(w => w.via)];
+    assert.equal(j - i + 1, steps);
+    r.setApproach(r.approach.rw, spec.category);
+    assert.ok(!r.user.some(w => w.via) && r.user.includes(added));
+  }
+  console.log('PASS dragging stays cheap, fighter and helicopter steps belong to the approach');
+}
+
+// ---- records without or with an impossible field elevation
+assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30, 120)).runways.airports[0].runways[0].ends[0].elevation, 134);
+
+// ---- no runway to land on: high all the way to the field; the ceiling; a start in the air; a heavy airliner's climb
+{
+  const small = field('BBBB', 45, 13), over = ridge(60000, 175000, 3600);
+  small.runways[0].lengthM = 1500; small.runways[0].a.lon = 12.991; small.runways[0].b.lon = 13.009;
+  for (const spec of [f16, uh60]) {
+    const m = worldAnchor(field('AAAA', 45, 10), small);
+    useRelief(m.runways, { top: over });
+    const route = plan(m, spec), c = m.runways.airports[1].center;
+    if (spec === f16) assert.ok(!route.approach, 'no landing end');
+    const way = clearance(route.waypoints.map(p => ({ x: p.x, z: p.z, alt: route.altFor(p) })), { ...start(m), alt: 100 }, over,
+      { near: s => s, skip: 20000, dive: true, up: () => spec === f16 ? .11 : .075 });
+    assert.ok(way.least > 100, spec.id + ' ' + way.least + ' m over the ridge');
+    assert.doesNotMatch(routeWarning(m.runways, spec), /dağ/);
+    const last = route.waypoints.at(-1);
+    assert.ok(Math.hypot(last.x - c.x, last.z - c.z) < 20000);
+
+    const tall = worldAnchor(field('AAAA', 45, 10), small);
+    useRelief(tall.runways, { top: ridge(60000, 175000, 15000) });
+    const most = Math.max(...plan(tall, spec).waypoints.map(p => p.alt || 0));
+    assert.ok(most <= spec.serviceCeiling, spec.id + ' is sent to ' + most + ' m');
+    assert.match(routeWarning(tall.runways, spec), /dağlık/);
+  }
+
+  const strip = field('AAAA', 45, 10);
+  strip.runways[0].lengthM = 1500; strip.runways[0].a.lon = 9.991; strip.runways[0].b.lon = 10.009;
+  const world = () => worldAnchor(strip, field('BBBB', 45, 13)), m = world(), air = m.spawns.find(s => s.id === 'WORLD-AIR-AAAA'), east = Math.sin(air.heading);
+  assert.ok(Math.abs(Math.abs(east) - 1) < .001, 'it flies along the runway');
+  useRelief(m.runways, { top: ridge(14000, 20000, 3000) });
+  const route = createRoute();
+  startWorldRoute(route, m.runways, air, 'BBBB', 'airliner', {}, 'a320neo');
+  const out = route.waypoints.filter(p => p.departure === 'ÇIKIŞ');
+  assert.ok(out.length > 6, 'it climbs in a circle first');
+  assert.equal(routeWarning(m.runways, a320neo, air, true), '');
+  const free = world(), direct = createRoute();
+  useRelief(free.runways, { top: () => 60 });
+  startWorldRoute(direct, free.runways, free.spawns.find(s => s.id === air.id), 'BBBB', 'airliner', {}, 'a320neo');
+  assert.ok(!direct.waypoints.some(p => p.departure), 'and flies straight on over level land');
+
+  const height = (e, load, to) => { const up = climbOut(e, null, load); let h = 0; for (let s = 0; s < to; s += 100) h += up(s) * 100; return h; };
+  for (const [e, load, at, flown] of [[0, { big: true, heavy: 1 }, 9000, 438], [2600, { big: true, heavy: 1 }, 10000, 178],
+    [3300, { big: true, heavy: 1 }, 12000, 180], [3300, { heavy: 1 }, 10000, 213], [0, { heavy: 0 }, 8000, 533]])
+    assert.ok(height(e, load, at) < flown + 25 && height(e, load, at) > flown * .55, [e, at, height(e, load, at), flown].join(' '));
+  console.log('PASS no landing end, ceilings, starts in the air, heavy climbs');
 }

@@ -6,25 +6,35 @@ const legOf = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 
 /** Clearance (m) asked for `d` m from the runway along the path: little beside it, 300 m from about 20 km on. */
 export const margin = d => Math.max(35, Math.min(300, (d - 4000) * .02));
-const width = d => d < 12000 ? 500 : d < 30000 ? 800 : 1200;
+const width = d => d < 8000 ? 250 : d < 12000 ? 500 : d < 30000 ? 800 : 1200;
 
 /**
- * Climb slope `s` m after the start of the take-off roll, heavy and accelerating to 250 kt first. Thin air asks for a
- * longer roll and a flatter first climb. pause: [from, to] (m) where the next leg's higher speed is flown up to, level.
+ * Climb slope `s` m after the start of the take-off roll, as measured with the autopilot at 0–3300 m elevation: up to
+ * about 165 m, level while the flaps come in and the speed builds up, then on at 250 kt. Thin air and load put the
+ * level part further out and flatten what follows. load: { big: A350, heavy: 0 (light) … 1 (at the take-off limit) }.
+ * The function's `up` and `on`: where (m) the first 165 m are reached, and where the climb goes on after them.
+ * pause: [from, to] (m) where the next leg's higher speed is flown up to, level.
  */
-export function climbOut(elevation, pause = null) {
-  const thin = Math.max(0, Math.min(1, elevation / 3300)), roll = 1500 * (1 - thin), first = .065 - .032 * thin;
-  return s => s < roll || pause && s >= pause[0] && s < pause[1] ? 0 : s < 11500 ? first : .065;
+export function climbOut(elevation, pause = null, { big = false, heavy = .5 } = {}) {
+  const thin = Math.max(0, Math.min(1, elevation / 3300)), mix = (light, full) => light + (full - light) * heavy;
+  const up = big ? mix(3000 + 1000 * thin, 4000 + 2000 * thin) : mix(3000 + 1000 * thin, 3300 + 1700 * thin);
+  const on = big ? mix(3800 + 4000 * thin, 5900 + 6000 * thin) : mix(3900 + 3800 * thin, 4800 + 4200 * thin);
+  const slope = mix(.087 - .015 * thin, .085 - .045 * thin), far = mix(.06, .06 - .022 * thin);
+  const slopeAt = s => s < up - 1300 || s >= up && s < on || pause && s >= pause[0] && s < pause[1] ? 0 :
+    s < up ? 165 / 1300 : pause && s >= pause[1] ? far : s < 14000 ? slope : Math.min(slope, .065);
+  return Object.assign(slopeAt, { up, on });
 }
 
 /**
  * Fly `points` ({ x, z, alt }) from `start` ({ x, z, alt }).
  * near(s, x, z): distance (m) from the runway that sets the margin; skip: metres flown before the first check;
- * up(s): climb slope after s metres; dive: every descent is flown at once at the leg's start (fighters, helicopters).
- * → { over: how far (m) the worst place lacks its clearance, legs: the same per leg (0: clear) }.
+ * up(s): climb slope after s metres; dive: every descent is flown at once at the leg's start (fighters, helicopters; for
+ * one point: an airliner's leg to the first fix of its approach).
+ * → { over: how far (m) the worst place lacks its clearance, legs: the same per leg (0: clear), least: the smallest
+ *   height (m) over known ground }.
  */
 export function clearance(points, start, top, { near, up = () => UP, skip = 0, dive = false }) {
-  let h = start.alt, a = start, s = 0, over = 0;
+  let h = start.alt, a = start, s = 0, over = 0, least = Infinity;
   const legs = [];
   for (const b of points) {
     const length = legOf(a, b), from = h, close = Math.min(near(s, a.x, a.z), near(s + length, b.x, b.z));
@@ -33,32 +43,37 @@ export function clearance(points, start, top, { near, up = () => UP, skip = 0, d
     for (let k = 1; k <= count; k++) {
       s += step;
       if (b.alt >= from) h = Math.min(b.alt, h + up(s) * step);
-      else h = dive || length < 3000 ? b.alt : from + (b.alt - from) * k / count;
+      else h = dive || b.dive || length < 3000 ? b.alt : from + (b.alt - from) * k / count;
       if (s < skip) continue;
-      const x = a.x + (b.x - a.x) * k / count, z = a.z + (b.z - a.z) * k / count, m = near(s, x, z);
-      lack = Math.max(lack, top(x, z, width(m)) + margin(m) - h);
+      const x = a.x + (b.x - a.x) * k / count, z = a.z + (b.z - a.z) * k / count, m = near(s, x, z), ground = top(x, z, width(m));
+      lack = Math.max(lack, ground + margin(m) - h);
+      least = Math.min(least, h - ground);
     }
     a = b;
     legs.push(lack);
     if (lack > over) over = lack;
   }
-  return { over, legs };
+  return { over, legs, least };
 }
 
 /**
  * Raise a way down until it clears the ground, `points` from high to low and then `fix` with its fixed height.
- * → { over, ground }: what is left over (m), ground the first climb cannot clear or height that cannot be lost before the
- *   fix, and the first of the two alone.
+ * most: the highest it can fly (m).
+ * → { over, ground, least }: what is left over (m), ground the first climb cannot clear or height that cannot be lost before the
+ *   fix, the first of the two alone, and the smallest height over known ground.
  */
-export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false, down = DOWN, round = 30.48 } = {}) {
+export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false, down = DOWN, round = 30.48, most = 12000 } = {}) {
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), start.low ? s : Infinity);
-  const way = [...points, fix], limit = { near, up, skip, dive };
+  const last = { ...fix, dive: true }, way = [...points, last], limit = { near, up, skip, dive };
   let state = clearance(way, start, top, limit);
   for (let pass = 0; pass < 6 && state.over > 0; pass++) {
     let moved = false;
     for (let i = 0; i < points.length; i++) {
       const lack = Math.max(state.legs[i], state.legs[i + 1]);
-      if (lack > 0) { points[i].alt = Math.ceil((points[i].alt + lack) / round) * round; moved = true; }
+      if (lack > 0) {
+        const alt = Math.max(points[i].alt, Math.min(most, Math.ceil((points[i].alt + lack) / round) * round));
+        if (alt > points[i].alt) { points[i].alt = alt; moved = true; }
+      }
     }
     if (!moved) break;
     // no climb in the middle of a way down; from the ground the first point stays as low as its climb asks
@@ -70,10 +85,10 @@ export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false,
   for (const p of way) {
     const length = legOf(a, p), least = h - down * length;
     s += length;
-    if (p === fix) high = Math.max(0, least - fix.alt);
+    if (p === last) high = Math.max(0, least - fix.alt);
     else if (least > p.alt) p.alt = Math.ceil(least / round) * round;
     h = p.alt >= h ? Math.min(p.alt, h + (up?.(s) ?? UP) * length) : p.alt;
     a = p;
   }
-  return { over: Math.max(state.over, high * 1.5), ground: state.over };
+  return { over: Math.max(state.over, high * 1.5), ground: state.over, least: state.least };
 }

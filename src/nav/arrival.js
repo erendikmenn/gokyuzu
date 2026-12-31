@@ -1,6 +1,6 @@
 // Game-only arrival vectors. Local x east, z south; clockwise track from north.
 // The route, map, JS and WASM all consume the same short chords. Geometry and speed
-// targets are compiled once, never on the simulation or draw loop.
+// targets are compiled when the route changes, never on the simulation or draw loop.
 import { tasFromCas } from '../flight/fixedwing-atmosphere.js';
 import { clearance, climbOut, raise } from './terrain-path.js';
 
@@ -132,8 +132,8 @@ function descend(points, { from, rw, fix, a, initial, low }, slow = Infinity) {
 }
 
 // ---- hills under the way down (env.terrain, a planned World flight): longer finals, other sides and circles before the final
-const LEVEL = 11000, OUT = 50000, FINE = 6000, FURTHER = 6, CIRCLES = 3, HOLDS = 8;
-const LAP = 36, MOST = 170, FIRST = 85;       // points: of a circle, of a way down, of a way out (a saved flight holds 256)
+const LEVEL = 11000, OUT = 50000, FINE = 6000, FURTHER = 6, CIRCLES = 3, HOLDS = 8, GAIN = 25, MUCH = 200, TURN = 1500;
+const LAP = 36, MOST = 165, FIRST = 80;       // points: of a circle, of a way down, of a way out (a saved flight holds 256)
 
 /** Legs of at most FINE m on the last 130 km: a height raised over a hill is given up again right behind it. */
 function split(points, from, fix) {
@@ -145,6 +145,9 @@ function split(points, from, fix) {
     out.push(p);
     a = p;
   }
+  // the leg to the first fix of the approach is not flown as a spread descent: leave it short
+  for (let i = 1, n = Math.ceil(distance(a, fix) / FINE); i < n; i++)
+    out.push({ x: a.x + (fix.x - a.x) * i / n, z: a.z + (fix.z - a.z) * i / n, via: 'ALÇAL', hiddenFix: true });
   return out;
 }
 
@@ -155,12 +158,12 @@ function circles(b, radius, laps) {
   return points;
 }
 
-/** `points` where they clear the ground, else the best of the other ways. `points.over`: clearance (m) that is still missing or height too much, `points.ground`: the clearance alone. */
+/** `points` where they clear the ground, else the best of the other ways. `points.over`: clearance (m) that is still missing or height too much, `points.ground`: the clearance alone, `points.least`: the smallest height over ground. */
 function clearArrival(points, ways, way, top) {
   const { from, rw, fix, low } = way;
   const start = { x: from.x, z: from.z, alt: from.altitude, low }, skip = low ? 4500 : 0, up = low ? climbOut(from.altitude) : undefined;
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), low ? s : Infinity);
-  points.over = clearance([...points, fix], start, top, { near, skip, up }).over;
+  ({ over: points.over, least: points.least } = clearance([...points, { ...fix, dive: true }], start, top, { near, skip, up }));
   points.ground = points.over;
   if (points.over <= 0) return points;
   let best = points, least = Infinity;
@@ -173,9 +176,9 @@ function clearArrival(points, ways, way, top) {
       fine[i].alt = Math.min(Math.max(from.cruise || 0, from.altitude), next.alt + distance(fine[i], next) * SLOPE);
       fine[i].alt = Math.round(fine[i].alt / STEP) * STEP; fine[i].spd = next.spd;
     }
-    const { over, ground } = raise(fine, start, fix, top, rw, { skip, up });
+    const { over, ground, least: close } = raise(fine, start, fix, top, rw, { skip, up });
     tried?.push({ w, over });
-    if (cost + over * 1000 < least) { least = cost + over * 1000; best = fine; best.over = over; best.ground = ground; }
+    if (cost + over * 1000 < least) { least = cost + over * 1000; best = fine; best.over = over; best.ground = ground; best.least = close; }
     return over <= 0;
   };
   ways.sort((p, q) => p.score - q.score);
@@ -224,21 +227,18 @@ export function departureVectors(start, climb, elevation) {
 
 /**
  * The same out of a valley: `points` of departureVectors where they clear the ground, else an earlier turn, a turn to an
- * open side first, or circles over it until the way to `climb` is clear. `points.over`: clearance (m) that is missing.
+ * open side first, or up to two circles until the way to `climb` is clear. `points.over`: clearance (m) that is missing,
+ * `points.least`: the smallest height over ground. load: see climbOut. airborne: from a start in the air.
  */
-export function clearDeparture(start, climb, elevation, top) {
+export function clearDeparture(start, climb, elevation, top, load, airborne = false) {
   const from = { x: start.x, z: start.z, alt: elevation, low: true }, spd = 250 * KT;
-  const near = (s) => s;
+  const near = (s) => airborne ? s + 4000 : s;
   // (what lies before 4.5 km no turn avoids; behind the vectors the autopilot first accelerates, level: LEVEL m)
   const check = points => {
     let s = 0, a = start;
     for (const p of points) { s += distance(a, p); a = p; }
-    return clearance([...points, climb], from, top, { near, up: climbOut(elevation, [s, s + LEVEL]), skip: 4500 }).over;
+    return clearance([...points, climb], from, top, { near, up: airborne ? () => .06 : climbOut(elevation, [s, s + LEVEL], load), skip: airborne ? 0 : 4500 });
   };
-  const usual = departureVectors(start, climb, elevation);
-  usual.over = check(usual);
-  if (usual.over <= 0) return usual;
-  let best = usual, least = Infinity;
   const tas = tasFromCas(spd, elevation + 1500), radius = Math.max(5000, tas * tas / (9.81 * Math.tan(20 * DEG)));
   const build = (run, side, sweep, leg) => {
     const p = forward(start, start.heading, run), points = [{ ...p, departure: 'TIRMAN' }];
@@ -271,18 +271,35 @@ export function clearDeparture(start, climb, elevation, top) {
     points.way = s + distance(a, climb);
     return points;
   };
+  // (in the air the plain way has no point of its own: a turn at once to the climb fix)
+  const usual = airborne ? [] : departureVectors(start, climb, elevation), flown = airborne && build(500, 1, 0, 0) || usual;
+  Object.assign(usual, check(flown));
+  if (usual.over <= 0) return usual;
+  let best = usual, least = Infinity;
   const tryWay = (...way) => {
     const points = build(...way);
     if (!points || points.way >= least || points.length > FIRST) return;
-    const over = check(points), cost = points.way + over * 1000;
-    if (cost < least) { least = cost; best = points; best.over = over; }
+    const state = check(points), cost = points.way + state.over * 1000;
+    if (cost < least) { least = cost; best = Object.assign(points, state); }
   };
-  for (const laps of [0, 1, 2, 3]) {
-    for (const run of [14500, 11000, 8000, 5500]) {
-      if (!laps) tryWay(run, 1, 0, 0);
-      for (const side of [-1, 1]) for (let k = laps ? 0 : 1; k < 12; k++) for (const leg of [0, 15000, 30000]) tryWay(run, side, (k / 12 + laps) * TAU, leg);
+  // No turn (begun up to TURN m before its point) while the wings are near the ground. During the level part, low over
+  // the hills beside the runway, only for a way that is much better.
+  const { up, on } = climbOut(elevation, null, load), runs = airborne ? [5500, 2500, 500] : [14500, 11000, 8000, 5500];
+  const search = (from, to, gain) => {
+    const before = best;
+    least = Infinity;
+    for (const laps of [0, 1, 2]) {
+      for (const run of runs) {
+        if (!airborne && (run < from + TURN || run >= to + TURN)) continue;
+        if (!laps) tryWay(run, 1, 0, 0);
+        for (const side of [-1, 1]) for (let k = laps ? 0 : 1; k < 12; k++) for (const leg of [0, 15000, 30000]) tryWay(run, side, (k / 12 + laps) * TAU, leg);
+      }
+      if (best.over <= 0) break;
     }
-    if (best.over <= 0) break;
-  }
+    if (before.over - Math.max(0, best.over) <= gain) best = before;
+  };
+  search(on, Infinity, 0);
+  if (best !== usual && best.over > 0 && best.over >= usual.over - GAIN) best = usual;
+  if (!airborne && best.over > MUCH) search(up, on, MUCH);
   return best;
 }
