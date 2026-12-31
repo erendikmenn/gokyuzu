@@ -310,6 +310,38 @@ Ada, yerel havaalanı test paketinin dışındadır. [OSM otel çizgisi](https:/
 
 [Dubai Belediyesi proje sayfası](https://www.dm.gov.ae/projects/dubai-frame/) ve [belediye ölçüleri](https://www.dm.gov.ae/dubai-municipality-launches-new-vip-ticket-package-for-visiting-frame-dubai/) 150 × 93 m verir. [İşletmenin sayfasındaki](https://dubaiframe.ae/en/about-us) 95 m yerine paketle uyumlu 93 m kullanıldı. [Resmî yakın görünüşteki](https://dubaiframe.ae/uploads/images/banner/inside_pages/bg-top-aboutus.jpg) altın halkalar metal tabandan önde, üç yarıçapta geometrik bir örüntü olarak çizildi.
 
+### Emirates Kuleleri
+
+[OSM](https://www.openstreetmap.org/#map=18/25.2176/55.2830) ofis kulesini tek üçgen, oteli on parça verir. İki üçgenin kenarı yaklaşık 54 m, ofisin sivri köşesi güneye, otelinki kuzeye bakar. [Yükseklikler](https://en.wikipedia.org/wiki/Emirates_Towers) 354,6 ve 309 m, ikisinde de 43,7 m iğne vardır. Bakır rengi orta bantlar ve gümüş kenarlar fotoğraflara göre, pencere düzeni yaklaşıktır. 8 m'lik ortak podyum şehre bırakılır.
+
+## Arabistan
+
+Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi ve Şeyh Zayid Camii. Bu işaret bugün davranış değiştirmez, silahları yazan kod okusun diye konmuştur. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve oyunun harita dışındaki hiçbir dosyasının (görevler, hedefler) bu yapıların adını anmadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
+
+### Mescid-i Haram ve Kâbe
+
+Orta nokta Kâbe'nin merkezi, eksenler gerçek kuzeydir. Kaynaklar Kâbe için az farklı sayılar verir: [TDV](https://islamansiklopedisi.org.tr/kabe) 10,70 × 12 m ve 15 m, [Wikipedia](https://en.wikipedia.org/wiki/Kaaba) 12,86 × 11,03 m ve 13,1 m. Model 12 × 10,7 m ve kisvenin boyu olan 14 m'yi kullanır. Kapı kuzeydoğu duvarında, Hacerülesved'in bulunduğu doğu köşesinin yanındadır: eşik 2 m, kapı 1,71 × 3,18 m, perde 3,30 × 6,35 m. Kuşak 0,95 m ve üçte iki yüksekliktedir. Hicr'in duvarı 1,31 m yüksek ve 1,5 m kalındır. Makam-ı İbrahim, metaf, avlunun Osmanlı revakı, dokuz eski ve dört yeni minare ve kuzey genişletmesinin kubbeleri modeldedir. Caminin duvarları ve çatısı şehre bırakılır. Minarelerin kat aralıkları, revakın kemer sayısı ve minarelerin yamaçta zemine girme payı yaklaşıktır.
+
+### Mekke Saat Kulesi
+
+Kule 80 m'lik podyumdan hilalin ucuna çizilir: [toplam 601 m](https://en.wikipedia.org/wiki/The_Clock_Towers), kadranlar 43 ve 37 m genişlikte ve yaklaşık 450 m'de, [hilal 23 m](https://www.sl-rasch.com/). Kadranlar gündüz beyaz, gece yeşildir. Podyum ve çevredeki altı otel şehre bırakılır. Alınlıklardaki yazının yeri boş altın levhadır.
+
+### Mescid-i Nebevi
+
+Minarelerin, Yeşil Kubbe'nin ve gümüş kubbenin yerleri OSM'dendir. [On minarenin altısı 104 m](https://en.wikipedia.org/wiki/Prophet%27s_Mosque), ötekiler 70 m çizildi. 27 kayar kubbe gerçek sayıdadır, dizilişleri şematiktir. 250 şemsiyenin duvarlara en yakın 138'i vardır. Harim binası şehre bırakılır, şemsiyelerin altında kalan dört küçük yapı gizlenir.
+
+### Şeyh Zayid Camii
+
+Bütün yapı modeldir. OSM ekseni 347,6°, kubbe yerleri OSM'dendir. [Cami yönetimi](https://www.szgmc.gov.ae/) ana kubbe için 32,6 m çap ve 84–85 m, dört minare için yaklaşık 107 m verir. 82 kubbenin 40'ı çizilir. Küçük kubbelerin yüksekliği, avlu mozaiğinin çiçekleri ve havuzların kenarları yaklaşıktır.
+
+### Riyad: Kingdom Centre ve Al Faisaliah
+
+[Kingdom Centre](https://www.arup.com/projects/kingdom-centre/) 302 m, planı 76,8 × 37,8 m sivri oval, köprüsü 56 m'dir. OSM uç parçalarından ekseni 333,75° ölçüldü. [Al Faisaliah](https://www.fosterandpartners.com/projects/al-faisaliah-complex) 267 m, cam küresi yaklaşık 200 m'dedir. Kare plan OSM'de 41 m'dir. İki kulenin alışveriş merkezleri şehirde kalır, kuleler onların içinden yükselir.
+
+### Doha: Doha Kulesi ve Tornado Tower
+
+[Doha Kulesi](https://www.jeannouvel.com/en/projects/doha-9-high-rise-office-tower/) 45 m çapında, kubbesiyle 231,5, iğnesiyle [238,1 m](https://www.skyscrapercenter.com/building/doha-tower/1083) yüksekliktedir. OSM kulenin yanına 38 m'lik bir blok koyar. Mimarın ve [Ağa Han ödülünün](https://the.akdn/akdn/en/how-we-work/our-agencies/aga-khan-trust-culture/akaa/doha-tower) sayfaları orada lobiye inen bir bahçe anlatır, bu yüzden blok gizlenir. Cephe kafesi tek katmanlı baklava olarak sadeleştirildi. Tornado Tower 195 m'dir, beli dar, çevresi çapraz çelik ağdır.
+
 ## Tokyo
 
 İki kulenin ve tapınağın kotları, kesitleri, temel ve açıklıkları `tests/world-landmark-tokyo.test.mjs` içinde ölçülür.

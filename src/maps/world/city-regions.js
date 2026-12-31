@@ -147,7 +147,7 @@ export const regions=[{
     ['arabia_shops',8,4.4,1],
     ['arabia_screed',5.6,5.6,0,dusty],
   ],
-  old:['arabia_flats','arabia_flats','arabia_villa','arabia_flats','arabia_najd','arabia_flats','arabia_flats','arabia_limestone'],
+  old:['arabia_flats','arabia_flats','arabia_villa','arabia_flats','arabia_limestone','arabia_flats','arabia_flats','arabia_limestone'],
   modern:['arabia_limestone','arabia_flats','arabia_limestone','arabia_flats','arabia_villa'],
   houses:['arabia_villa','arabia_villa','arabia_flats','arabia_villa','arabia_villa'],
   commerce:['arabia_limestone','arabia_flats','arabia_limestone'],

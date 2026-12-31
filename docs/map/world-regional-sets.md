@@ -2,7 +2,7 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yedi set vardır:
+sürdürür. Dokuz set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -21,6 +21,15 @@ sürdürür. Yedi set vardır:
 - **Kiklad adaları** (`aegean`): badanalı küp ev, tonozlu Santorini evi, kaptan evi, kemerli veranda, şist taş ev, kilise,
   çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır. `age` 0,35'in üstündedir ki geniş alçak yapılar
   fabrika sayılmasın, ölçülmemiş evleri de bütün adaları kaplayan `[5, 5]` m'lik `quarters` satırı alçak tutar. Yalnız Ermoupoli 5,5–11,5 m'ye çıkar.
+- **Körfez** (`gulf`: Birleşik Arap Emirlikleri, Katar, Bahreyn, Kuveyt, Umman): kum rengi balkonlu blok, mercan taşı ve
+  rüzgâr kuleli eski liman evi, taş kaplı ofis, beyaz sahil bloğu, bahçe duvarlı villa, revaklı kamu binası, çarşı katı,
+  şaplı dam. Al Fahidi, Şarja, Souq Waqif, Muharrak, Matrah, eski Maskat ve Nizva alçak kalır.
+- **Arabistan** (`arabia`: Suudi Arabistan, Yemen ile birlikte): bej apartman, üçgen delikli Necid kerpici, Cidde'nin ahşap
+  cumbalı (roşan) evi, Riyad kireç taşı, villa, iki renkli taş kemerli kamu binası, dükkân katı, şaplı dam. Masmak
+  çevresi ve Diriye kerpiçtir. San'a ve Şibam'ın yüksek kerpiç evleri aynı hücrenin koyu tonlarını giyer, San'a'nın
+  alçı bezemeleri çizilmedi. İki setin sınırı ülke sınırıdır, Hafr el-Batin'den Halid körfezine kadar komşu şehirler testtedir.
+- İki kayıttaki `towers` alanı **henüz okunmaz.** 38 m'nin üstündeki yapılar ortak gökdelen dokularını giyer. Alanı okuyan kod
+  Kuzey Amerika dalındadır, o dal birleşince Körfez ve Riyad kuleleri kendi renklerini alır.
 
 ## Nasıl çalışır
 
@@ -116,3 +125,8 @@ Kolezyum, San Pietro ve Pantheon için Sketchfab'ın indirilebilir modelleri tar
 1.509.784), Pantheon (CMBC, 1.488.152; 3dfovea, 668.640). "Vatican and St. Peter Basilica" (gnaz, 109.803) Google
 Maps'ten çıkarılmıştır, içeriği yeniden dağıtılamaz. CGTrader ve TurboSquid sonuçları ücretlidir veya dosyanın açık depoda
 yayımlanmasına izin vermez. Bu yüzden anıtlar koddan kurulur, Poly Haven'ın CC0 sıva ve kiremit fotoğrafları kullanılır.
+
+Arabistan için de tarandı. "Kaaba" (_yuniarrr_, CC BY) 56.900, "The Prophet's Mosque" (mohamed) 37.600 üçgendir ve sonuncusunun
+arama sonucunda lisans görünmez. Aynı kişinin CC BY lisanslı 2 milyon üçgenlik modeli ve Mint'in CC0 Kâbe'si (18.608 üçgen)
+yapay zekâ üretimidir, ölçülere uymaları beklenemez. Mescid-i Haram modelleri 60.800 ile 2,1 milyon üçgen arasındadır. Hepsi
+bütçenin üstündedir ve kutsal yapılarda ölçü önemlidir, bu yüzden bunlar da koddan kuruldu.
