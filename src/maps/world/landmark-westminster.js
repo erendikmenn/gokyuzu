@@ -305,7 +305,7 @@ function centralTower(m) {
 function victoriaTower(m) {
   const {box,detail}=m, x=-39.5, z=131, r=9.7, H=80;
   box(x,-8,z,2*r,H+8,2*r,stone);
-  box(x,H-1,z,2*r+.7,1,2*r+.7,pale);
+  box(x,H-1,z,2*r+.7,1.05,2*r+.7,pale);
   // Iron roof behind the pierced parapet, with the flagstaff.
   box(x,H,z,17,8,17,slate,6,6);
   m.beam([x,87,z],[x,119,z],.22,iron);
