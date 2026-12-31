@@ -7,6 +7,7 @@ Localhost follows the same rules. The first visit still defaults to San Francisc
 
 In a World-enabled build, `?map=world&from=LTFM&to=KJFK` selects an airport pair.
 Use the **Kalkış** and **Varış** fields in the game menu for code or name searches.
+A city is found by its Turkish or English name (`src/maps/world-airports/cities.js`), its main airport first.
 The departure can stand alone. An unusable arrival leaves the valid departure available.
 The game uses its own [runway starts](world-runway.md), flight model, navigation chart,
 weather, aircraft and [free-flight saves](../map/world-rota-kaydi.md).
