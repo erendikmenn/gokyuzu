@@ -9,6 +9,7 @@
 //   rooms.info(id)                          what an invitation shows before its room is entered, or null
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { cleanName } from '../../src/net/names.js';
+import { sharedLoad } from '../../src/weapons/carry.js';
 import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, STATE, STATES, PING, RECORD, FLAG } from '../../src/online/protocol.js';
 
 export const LIMITS = {
@@ -34,7 +35,7 @@ function bucket(rate, burst, now) {
 export function createRooms({ now = () => performance.now(), limits: L = LIMITS } = {}) {
   const rooms = new Map(), made = new Map(), entries = new Map();     // id → room; ip → times rooms were made; ip → its entries' bucket
 
-  const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, here: !!p.conn }] : []));
+  const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn }] : []));
   const tell = (room, message) => { const text = JSON.stringify(message); for (const p of room.places) if (p?.conn) p.conn.send(text); };
   const everyone = (room) => tell(room, { type: 'players', players: listOf(room) });
 
@@ -86,7 +87,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
         if (slot < 0) return no('full');
         place = target.places[slot] = { slot, token: newId(), pending: [], last: null, at: 0, epochAt: -1e9 };
       }
-      Object.assign(place, { name: name.name || `Pilot ${place.slot + 1}`, aircraft: m.aircraft, mode: m.mode, modeAt: now(), conn, pending: [], leftAt: 0 });
+      Object.assign(place, { name: name.name || `Pilot ${place.slot + 1}`, aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, pending: [], leftAt: 0 });
       room = target; me = place;
       conn.send(JSON.stringify({ type: 'welcome', room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room) }));
       const seen = room.places.filter((p) => p && p !== me && p.last).map((p) => p.last);
@@ -131,6 +132,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
           if (m.mode === me.mode) return;
           if (now() - me.modeAt < L.modeMs) return no('wait');
           me.mode = m.mode; me.modeAt = now(); everyone(room);
+        } else if (m.type === 'stores') {      // (what hangs under the wings, told once the flight is made; what does not fit is nothing)
+          const stores = sharedLoad(me.aircraft, m.stores);
+          if (stores !== me.stores) { me.stores = stores; everyone(room); }
         } else if (m.type === 'leave') { const r = room; r.places[me.slot] = null; me = room = null; everyone(r); conn.close(1000); }
         else strike();
       },
