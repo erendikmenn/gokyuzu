@@ -177,7 +177,7 @@ export async function flySequence(id) {
  * returns the model. relief: height (m) of the ground `along` m before the threshold and `side` m beside the final; act: called
  * every frame with (t, f, input, events), for the pilot's part.
  */
-export async function flyApproach(id, { relief = null, act = null, high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null, seconds = 900, retry = false, keep = false } = {}) {
+export async function flyApproach(id, { relief = null, act = null, from = null, high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null, seconds = 900, retry = false, keep = false } = {}) {
   const spec = await specOf(id), fighter = spec.category === 'fighter';
   const flat = WORLD, rw = findRunwayEnd(flat.runways, 'KSFO 28R'), end = runwayEnds(flat.runways).find((e) => e.name === 'KSFO 28R');
   const world = relief ? Object.create(flat, { getGroundHeight: { value: (x, z) => {
@@ -187,6 +187,7 @@ export async function flyApproach(id, { relief = null, act = null, high = 600, f
   const f = createFixedWingModel(spec, {}), route = createRoute();
   const d = nm * NM, at = { x: rw.x - d * rw.dx, z: rw.z - d * rw.dz, heading: rw.course };
   at.altitude = rw.elevation + (d + 300) * rw.gsTan + high;
+  if (from) { at.x -= rw.dz * from.side; at.z += rw.dx * from.side; at.heading += from.turn * Math.PI / 180; }   // (beside the final, m to its right, and turned from it: vectors first)
   resetAtIas(f, at, (fighter ? 200 : 180) + fast, { verticalSpeed: 0 });
   if (assist) f.setAssist(true);
   if (weather) f.setWeather(weather);

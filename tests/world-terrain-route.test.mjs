@@ -367,6 +367,9 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
     assert.equal(/Kalkış yolunda dağ/.test(said), !!out, name); assert.equal(/çevresi dağlık/.test(said), !!down, name);
   }
   assert.match(text({ high: 1600 }), /Alçalmaya yer/); assert.doesNotMatch(text({ high: 1400 }), /Alçalmaya yer/);
+  // (only the fixed-wing autopilot circles away from the hills)
+  assert.match(text({ arrival: 91, category: 'airliner' }), /daire çizerek bekler/); assert.match(text({ high: 1600, category: 'fighter' }), /daire çizerek alçalıp/);
+  assert.match(text({ arrival: 91, category: 'helicopter' }), /alçalmayı elle uç/); assert.match(text({ high: 1600, category: 'helicopter' }), /alçalmayı elle uç/);
   console.log('PASS the limits of the warnings');
 }
 
