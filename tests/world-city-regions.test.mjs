@@ -166,7 +166,7 @@ for(const [id,towns] of Object.entries({
     Haparanda 65.835,24.137; Tornio 65.848,24.147; Kirkenes 69.727,30.045; Lappeenranta 61.058,28.189; Imatra 61.193,28.77; Hamina 60.57,27.198; Vaalimaa 60.602,27.87;
     Joensuu 62.601,29.763; Ivalo 68.658,27.54; Vardø 70.37,31.11; Hammerfest 70.663,23.682; Bodø 67.283,14.405; Svolvær 68.234,14.568; Bergen 60.393,5.324;
     Kristiansund 63.11,7.728; Hanko 59.823,22.97; Mariehamn 60.1,19.94; Visby 57.64,18.294; Kuusamo 65.965,29.188; Halden 59.133,11.388; Grebbestad 58.69,11.26`,
-  baltics:`Narva 59.377,28.19; Valga 58.777,26.047; Valka 58.775,26.01; Võru 57.834,27.019; Tartu 58.38,26.72; Kuressaare 58.253,22.485; Kärdla 59.0,22.75; Zilupe 56.386,28.12;
+  baltics:`Narva 59.377,28.19; NarvaOldTown 59.3795,28.1994; NarvaNorth 59.3928,28.1899; Valga 57.777,26.047; Valka 57.775,26.01; Võru 57.834,27.019; Tartu 58.38,26.72; Kuressaare 58.253,22.485; Kärdla 59.0,22.75; Zilupe 56.386,28.12;
     Rēzekne 56.51,27.34; Daugavpils 55.871,26.515; Kapčiamiestis 54.0,23.65; Druskininkai 54.02,23.975; Marijampolė 54.56,23.35; Kybartai 54.64,22.76;
     Jurbarkas 55.077,22.77; Šilutė 55.35,21.48; Nida 55.303,21.0; Pagėgiai 55.135,21.91; Panemunė 55.09,21.9; Vilnius 54.682,25.282; Visaginas 55.6,26.43;
     Šalčininkai 54.31,25.387; Ventspils 57.39,21.56; Tallinn 59.437,24.745`,
@@ -916,10 +916,15 @@ try {
   // The towers beside a listed church, the wall of the Kremlin at any height,
   // and brick monuments with windows.
   for(const [lat,lon,height,wall] of [[54.3499,18.6524,78,'poland_brick'],[56.9475,24.1088,90,'brick_warehouse'],[47.7979,13.046,69,'austria_ring'],[60.4524,22.2778,85,'scandinavia_brick'],
-    [55.75042,37.62273,8,'blank_brick'],[52.21933,21.01787,76,'poland_limestone'],[48.23247,16.37116,55,'brick_warehouse'],[55.77415,37.65499,75,'brick_warehouse'],[48.19317,16.3378,51,'brick_warehouse'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.75317,37.61524,12,'blank_brick'],[55.75376,37.61573,24,'russia_stone'],[56.4167,40.4429,22,'russia_stone'],[55.7735,37.6563,20,'brick_warehouse'],[47.4866,19.0589,20,'brick_warehouse']]) {
+    [55.75042,37.62273,8,'blank_brick'],[52.21933,21.01787,76,'poland_limestone'],[48.23247,16.37116,55,'brick_warehouse'],[55.77415,37.65499,75,'brick_warehouse'],[48.19317,16.3378,51,'brick_warehouse'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.75317,37.61524,12,'blank_brick'],[55.75376,37.61573,24,'russia_stone'],[56.4167,40.4429,22,'russia_stone'],[55.75224,37.62155,16,'blank_brick'],[55.75236,37.63288,10,'blank_brick'],[52.2506,21.0102,12,'blank_brick'],[59.9405,30.3138,22,'russia_stone'],[55.7735,37.6563,20,'brick_warehouse'],[47.4866,19.0589,20,'brick_warehouse']]) {
     const w=regionalPlace(regionAt(lat,lon),{height,cx:0,cz:0},lat,lon)?.wall;
     assert.equal(w?.name||w,wall,lat+','+lon);
   }
+  // A low piece of the wall stays as low as the map draws it.
+  for(let seed=0;seed<256;seed++)assert.equal(regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},55.75042,37.62273),5);
+  // Unmeasured houses rise in the old towns of the big cities.
+  for(const at of [[59.935,30.325],[59.9127,10.7461]])
+    assert.ok(Array.from({length:256},(_,seed)=>regionalHeight({area:300,height:5,base:0,seed,cx:0,cz:0},...at)).filter(h=>h>11).length>230,'old town '+at);
   // Wooden houses have one to three storeys, whatever the map says, and a
   // small town does not grow like a capital.
   for(const [lat,lon,wood] of [[52.279,104.297,'russia_logs'],[60.397,5.3235,'scandinavia_boards'],[55.3285,8.763,'denmark_timber'],[59.4445,24.7345,'baltics_wood'],[47.17,11.87,'austria_alpine']]) {
