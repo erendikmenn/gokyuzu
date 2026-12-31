@@ -23,7 +23,8 @@
   "type": "module",
   "private": "true",
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",

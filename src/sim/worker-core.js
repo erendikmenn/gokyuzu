@@ -29,6 +29,7 @@ import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
 import { createRoute } from '../nav/route.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
+import { loadedSpec } from '../weapons/loaded-spec.js';
 
 /** Plain copy of an event's info (numbers, strings, booleans, plain objects / arrays; vectors as { x, y, z }). */
 export function plain(v, depth = 0) {
@@ -173,7 +174,7 @@ export function createSimWorker(post, { loadSpec, loadWorld = null, loadFdm = nu
       case 'route': applyRoute(msg.data); return;
       case 'sub': if (!subscribed.has(msg.type)) { subscribed.add(msg.type); subscribe(msg.type); } return;
       case 'create': {
-        const spec = await loadSpec(msg.aircraft);
+        const spec = loadedSpec(await loadSpec(msg.aircraft), msg.load);   // (stores under the wings: src/weapons/loaded-spec.js)
         const heli = spec.category === 'helicopter';
         const make = fdm ? (heli ? fdm.helicopter : fdm.fixedWing) : heli ? createHelicopterModel : createFixedWingModel;
         const old = model;

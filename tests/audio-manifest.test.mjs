@@ -24,6 +24,7 @@ async function load(first) {
       requests.push(init.cache);
       return requests.length===1 ? new Response(null,{status:first}) : Response.json({});
     }
+    if(/\/src\/audio\/(voices|loops)\/.*\.mp3/.test(url)) return new Response(new Uint8Array(4));      // (they come with the code)
     if(url.includes('/assets/audio/')){
       files.push(url);
       return new Response(new Uint8Array(4));

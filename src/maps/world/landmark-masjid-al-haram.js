@@ -64,7 +64,8 @@ const mid=[-14,-1], outward=([x,z],k)=>[mid[0]+(x-mid[0])*k,mid[1]+(z-mid[1])*k]
 function mataf(m) {
   // Level around the Kaaba. Behind the arcade the floor rises to the halls,
   // most in the southern half, where the hill of Safa is higher than the court.
-  const {detail}=m, level=[...riwaq,[58,30],[56,-40]].map(([x,z])=>[x,0,z]);
+  // It touches the foot of the arcade at its southern corner.
+  const {detail}=m, level=[...riwaq,[58,30],[56,-40]].map(([x,z])=>[x,z>75?.15:0,z]);
   const edge=[...riwaq.map(p=>outward(p,1.4)),[74,40],[70,-40]].map(([x,z])=>[x,z>0?5:.6,z]);
   for(let i=0;i<level.length;i++) {
     const k=(i+1)%level.length;

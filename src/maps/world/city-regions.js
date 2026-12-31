@@ -8,7 +8,10 @@ export const regionalLayer=42;   // the first spare layer: cells.length in city-
 // What a slot shows until the country's own picture is there. The repeat
 // lengths of the replacement should be close to these.
 export const fallbacks=['apartment_stucco','rear_stucco','apartment_brick','modern_midrise',
-  'apartment_brick','civic_stone','gf_storefront','roof_tile'];
+  'apartment_brick','civic_stone','gf_storefront','roof_gravel'];
+/** The same for one region. Red tiles stand in for a red picture only: any
+ * other tint over them, slate or brick red, gives a bright red roof. */
+export const standIns=r=>r?.clay?[...fallbacks.slice(0,7),'roof_tile']:fallbacks;
 
 // aTint multiplies the linear albedo. Never 255 in all three channels:
 // the shared shader takes pure white on layer 43 for a flag.
@@ -197,6 +200,9 @@ const lakes=[
  * rise     [least, most]: the same height range for the unmeasured houses
  *          of every core
  * tiled    share of tiled roofs: [old, modern, houses]
+ * clay     true: the roof's picture itself is red and its tints are nearly
+ *          neutral. Until it is there the roof is of red tiles, otherwise of
+ *          grey gravel, which takes the red of a tint as well as that of slate
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
   // From Hokkaido to Yonaguni. Tsushima belongs to it, Busan does not.
@@ -457,6 +463,7 @@ export const regions=[{
     [41.8824,12.4992,10,'ruin'],[41.8883,12.5172,10,'ruin'],[41.8895,12.5181,10,'ruin'],[41.8902,12.5163,10,'ruin'],    // by Porta Metronia, around Santa Croce
     [41.8951,12.5127,10,'ruin'],[41.897,12.5107,10,'ruin']],              // and up to Porta Tiburtina
   age:.22,
+  clay:true,
   tiled:[.86,.24,.93],
   pitched:[650,21],
 },{
@@ -803,6 +810,7 @@ export const regions=[{
   age:.34,
   tiled:[.8,.5,.72],
   deck:'roof_gravel',
+  clay:true,
   pitched:[1,1],
 },{
   id:'spain',
@@ -871,6 +879,7 @@ export const regions=[{
   age:.26,
   tiled:[.84,.42,.92],
   deck:'roof_gravel',
+  clay:true,
   pitched:[700,22],
 },{
   // The Cyclades. Before Greece, whose outline surrounds them. Few houses
@@ -951,6 +960,7 @@ export const regions=[{
   age:.24,
   tiled:[.1,.14,.86],
   deck:'roof_gravel',
+  clay:true,
   pitched:[420,13],
 },{
   id:'canada',

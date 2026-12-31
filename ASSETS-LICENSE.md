@@ -20,8 +20,8 @@ The original assets made for Gökyüzü by Mehmet Eren Dikmen:
   with ElevenLabs (see [below](#elevenlabs-sounds));
 - map tiles: terrain, water, city, tree and airport tiles, with the ODbL parts described [below](#what-is-not-covered).
 
-These files are not in git. They are built by the scripts in `tools/` and `blender/` and published as a separate
-**asset pack** on the repository's GitHub Releases. The pack carries no third-party trademarks except the two
+Apart from the few named below, these files are not in git. They are built by the scripts in `tools/` and `blender/`
+and published as a separate **asset pack** on the repository's GitHub Releases. The pack carries no third-party trademarks except the two
 display-team liveries described [below](#display-team-liveries), which are not under this licence. To get it:
 
 ```sh
@@ -30,7 +30,9 @@ node tools/assets/fetch_pack.mjs     # downloads the pack from GitHub Releases a
 
 The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps),
 `src/maps/world/regions/**/*.webp` (building facades and roofs of single countries on the world map, with the CC0
-photographs [below](#photographed-surfaces)) and `docs/screenshots/*.webp` (README screenshots).
+photographs [below](#photographed-surfaces)), `src/audio/voices/**/*.mp3` (spoken warnings of the fighters, the 737 and the UH-60,
+[below](#elevenlabs-sounds)), `src/audio/loops/**/*.{m4a,mp3}` (engine, rotor, wind, warning and weather sounds, synthesised by `tools/audio/`),
+`src/weapons/models/stores.glb` (what the fighters carry, built by `blender/weapons/`) and `docs/screenshots/*.webp` (README screenshots).
 
 **Files from the live site.** For a fast start, `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches
 the files the game asks for from the live site. Those files are not the asset pack and are not licensed by this file:
@@ -69,10 +71,12 @@ terms:
 1. **Third-party trademarks.** Apart from the two display-team liveries ([below](#display-team-liveries)), the asset
    pack contains no real airline, manufacturer or military marks (no logos, liveries, company lettering, national or
    unit insignia, or real registrations and serials). The airliners wear the fictional Gökyüzü livery. Aircraft type names (A320neo, 737-800, F-16C, F-22A,
-   UH-60M) and the names of places and buildings are used only to describe what is depicted. No licence in this
+   UH-60M), the names of the stores under their wings, also where the models carry them as lettering (AIM-9X, Gökdoğan,
+   HGK-82), and the names of places and buildings are used only to describe what is depicted. No licence in this
    repository or the asset pack grants any right to use trade names, trademarks, service marks, logos, liveries or
    insignia of third parties, including Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo, Star
-   Alliance, Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, the U.S. Air Force, the U.S. Army, X, or the
+   Alliance, Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, RTX / Raytheon, TÜBİTAK SAGE, ASELSAN,
+   Roketsan, Turkish Aerospace / TUSAŞ, the U.S. Air Force, the U.S. Army, X, or the
    owners of depicted buildings. They remain the property of their owners. Gökyüzü is an unofficial fan project, not
    affiliated with, sponsored or endorsed by any of them. The appearance of U.S. Department of Defense (DoD) visual
    information does not imply or constitute DoD endorsement.
@@ -304,21 +308,26 @@ Airfield, runway, stand and direction fragments are assembled locally at play ti
 The messages are for this simulation and have no operational use.
 
 Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
-warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`) use ElevenLabs' premade stock voices, İstanbul's
+F-16's spoken warnings (`src/audio/voices/f16`, `f35/v_pullup.mp3`; the F-35, the F-4 and the NF-5 borrow them) and the
+A320's callouts use fictional voices made with ElevenLabs Voice Design from a written description, the F-22's and
+KAAN's (`src/audio/voices/f22`), the 737's (`b737`, "Adam"), the UH-60's (`uh60`, "Bella"), the other warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`)
+ElevenLabs' premade stock voices. The tone in `f35/warning.mp3` and before the F-22's and the UH-60's words is synthesised
+(`tools/audio/gen_alerts.py`). İstanbul's radio uses
 (`assets/audio/radio_ist/`: Turkish controllers and pilots speaking English with a Turkish accent) fictional voices made
 with ElevenLabs Voice Design from a written description (`tools/audio/design_voices.py`), not from anyone's recording; no
 real recording is copied or imitated. The radio uses the spoken radio call signs of real airlines (TURKISH, SUNTURK,
 ANATOLIA, UNITED, ALASKA, SOUTHWEST and a few others in the background traffic) as spoken words only: no logo, livery,
 trademark artwork or branding, and no affiliation with or endorsement by those airlines. Their flight numbers are
 invented and do not stand for real scheduled flights. The fighters', helicopters' and display-team call signs are
-fictional ("Yıldız Lider") or the team's public name (SOLOTÜRK), and every frequency is fictional. The files are included in the asset pack under its
-licence, CC BY-NC 4.0. Generated audio is not unique: similar sounds may exist elsewhere, and this licence covers only
-the files of the asset pack.
+fictional ("Yıldız Lider") or the team's public name (SOLOTÜRK), and every frequency is fictional.
+The files are included in the asset pack, those of `src/audio/voices/` in this repository instead, all under
+CC BY-NC 4.0 (not under the Apache License of the code around them). Generated audio is not unique: similar sounds may
+exist elsewhere, and this licence covers only these files.
 
 The account generating them is on an ElevenLabs grant plan. ElevenLabs grants a commercial licence on paid plans; whether a
-grant plan counts as one is not stated in their terms, and the free plan requires the attribution "elevenlabs.io". The
-pack is non-commercial in any case, and this section is that attribution: voices and sounds partly generated with
-elevenlabs.io.
+grant plan counts as one is not stated in their terms, and the free plan is for non-commercial use only
+and requires the attribution "elevenlabs.io" in the title. The files are offered for non-commercial use in any case, and
+this section is that attribution: voices and sounds partly generated with elevenlabs.io.
 
 ## Contributions
 
