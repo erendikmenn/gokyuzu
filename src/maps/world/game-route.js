@@ -50,13 +50,17 @@ function candidates(runways,category,id) {
 // Slopes measured with the autopilots at 0-6000 m: the least of a climb, the steepest of a descent.
 const CLIMB={airliner:.05,fighter:.16,helicopter:.1}, DIVE={fighter:.32,helicopter:.107};
 const LACK=90, CLOSE=60, HIGH=1500;
-const HILLY=$t('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
-const TOO_HIGH=$t('Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.');
+const HILLY=$t('İniş meydanının çevresi dağlık, otopilotun yaklaşma yolu dağları güvenle aşmıyor. Dağa yaklaşırsa tırmanıp daire çizerek bekler: o zaman elle in.');
+const TOO_HIGH=$t('Alçalmaya yer dar, otopilot piste yüksek gelir. Yer varsa daire çizerek alçalıp iner, yoksa pas geçer: o zaman elle in.');
+// (the helicopter's AFCS does not look at the ground ahead)
+const HILLY_HELI=$t('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
+const TOO_HIGH_HELI=$t('Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.');
 const arrivalWarning=({relief},approach)=>{
   const plan=relief?.plan||{};
   // (an end picked on the chart has its own way down, from where it was picked)
   const {arrival=0,high=0,down=Infinity}=approach?.least!=null ? lackOf(approach,relief?.top) : plan;
-  return arrival>LACK||down<CLOSE ? HILLY : high>HIGH ? TOO_HIGH : '';
+  const heli=plan.category==='helicopter';
+  return arrival>LACK||down<CLOSE ? (heli?HILLY_HELI:HILLY) : high>HIGH ? (heli?TOO_HIGH_HELI:TOO_HIGH) : '';
 };
 /** What the way down to an approach lacks, its final included. */
 function lackOf(a,top) {
@@ -266,7 +270,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   }
   // (m the best way still lacks, 0 where the ground is clear or unknown, and its smallest heights over ground out and down)
   if(terrain) {
-    terrain.plan=lacks;
+    terrain.plan={...lacks,category};
     // Another end picked on the chart (nav/route.js, ui/map.js).
     terrain.steps=(e,from)=>{
       if(!top || e.airport!==target.icao)return null;

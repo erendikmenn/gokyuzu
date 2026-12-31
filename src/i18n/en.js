@@ -920,6 +920,8 @@ export const texts = {
   'Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.': 'No suitable runway could be confirmed for this aircraft. The route ends over the airfield.',
   'Yakıt yetmeyebilir.': 'The fuel may not be enough.',
   'Yedek yakıt eksik.': 'There is not enough reserve fuel.',
+  'İniş meydanının çevresi dağlık, otopilotun yaklaşma yolu dağları güvenle aşmıyor. Dağa yaklaşırsa tırmanıp daire çizerek bekler: o zaman elle in.': 'There are mountains around the destination, and the autopilot’s descent path does not clear them safely. Near one it climbs and waits in a circle: land by hand then.',
+  'Alçalmaya yer dar, otopilot piste yüksek gelir. Yer varsa daire çizerek alçalıp iner, yoksa pas geçer: o zaman elle in.': 'There is little room to descend, and the autopilot reaches the runway high. Where there is room it circles down and lands, otherwise it goes around: land by hand then.',
   'İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.': 'There are mountains around the destination. The autopilot’s descent path does not clear them safely: fly the descent by hand.',
   'Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.': 'There is not enough room to descend. The autopilot would reach the runway too high: fly the descent by hand.',
   'Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.': 'There is a mountain in the departure path. Climb and get clear of the mountains before you turn on the autopilot.',
