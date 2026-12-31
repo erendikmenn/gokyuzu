@@ -75,6 +75,9 @@ function mataf(m) {
     const u=[(a[0]-b[0])/w,(a[1]-b[1])/w],p=wall((a[0]+b[0])/2,(a[1]+b[1])/2,-u[1],u[0]);
     const lit=m.night?glow(0xd8b277):dark;
     m.face(pale,[A[0],7.6,A[1]],[B[0],7.6,B[1]],[b[0],7.6,b[1]],[a[0],7.6,a[1]]);
+    m.face(pale,[A[0],0,A[1]],[B[0],0,B[1]],[B[0],7.6,B[1]],[A[0],7.6,A[1]]);
+    if(k===1)m.face(pale,[a[0],0,a[1]],[A[0],0,A[1]],[A[0],7.6,A[1]],[a[0],7.6,a[1]]);
+    if(k===riwaq.length-1)m.face(pale,[B[0],0,B[1]],[b[0],0,b[1]],[b[0],7.6,b[1]],[B[0],7.6,B[1]]);
     panel(m,p,0,0,w,7.6,0,pale);
     if(detail)panel(m,p,0,7.6,w,.7,.02,marble);
     for(let i=0;i<n;i++) {

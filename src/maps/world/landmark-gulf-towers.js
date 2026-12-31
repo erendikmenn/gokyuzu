@@ -32,13 +32,13 @@ export function emiratesTower(m,site) {
     panel(m,p,0,0,L*.62,20,.25,night?glow(0xd9c39a):dark);
     if(hl!==hr) {
       const u=hl>hr?-1:1;
-      face(shade,p(-u*L*.36,eaves-3,.2),p(u*L*.44,eaves-3,.2),p(u*L*.44,top-9,.2));
+      const [a,b,c]=[p(-u*L*.36,eaves-3,.2),p(u*L*.44,eaves-3,.2),p(u*L*.44,top-9,.2)];
+      if(u>0)face(shade,a,b,c);else face(shade,b,a,c);
     }
     const [x,z]=plan[k];
     lathe(m,x*.93,z*.93,[[-8,3.9],[high[k]-1,3.9,pale],[high[k]+(k?1:3),k?3.2:1.2,pale]],detail?12:6);
   }
   const roof=plan.map(([x,z],i)=>[x,high[i],z]);
-  face(pale,roof[0],roof[2],roof[1]);
   face(pale,roof[0],roof[1],roof[2]);
   const [x,z]=plan[0].map(v=>v*.93);
   beam([x,top,z],[x,top+14,z],1,alloy);

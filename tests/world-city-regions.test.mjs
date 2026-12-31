@@ -92,6 +92,17 @@ for(const [name,lat,lon] of [['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Vale
   ['Sarandë',39.875,20.005],['Ksamil',39.77,20.005],['Gjirokastër',40.075,20.14],['Lefkoşa',35.18,33.36]])
   assert.equal(at(lat,lon),undefined,name);
 
+// The peninsula: the line between the two sets, and the shores across.
+for(const [id,list] of [
+  ['gulf',[['Dubai',25.2,55.27],['Palm Jumeirah',25.13,55.117],['Sharjah',25.36,55.39],['Ras Al Khaimah',25.79,55.94],['Fujairah',25.12,56.33],['Khasab',26.18,56.25],['Abu Dhabi',24.47,54.36],['Al Ain',24.2,55.75],['Buraimi',24.25,55.79],['Liwa',23.13,53.77],
+    ['Doha',25.29,51.53],['Dukhan',25.43,50.78],['Al Wakrah',25.17,51.6],['Manama',26.23,50.585],['Kuwait',29.37,47.98],['Al Jahra',29.34,47.66],['Muscat',23.6,58.55],['Sur',22.57,59.53],['Nizwa',22.93,57.53],['Salalah',17.02,54.09]]],
+  ['arabia',[['Riyadh',24.69,46.69],['Mecca',21.42,39.83],['Medina',24.47,39.61],['Jeddah',21.49,39.19],['Dammam',26.43,50.1],['Al Khobar',26.28,50.21],['Hofuf',25.38,49.59],['Jubail',27,49.66],['Khafji',28.43,48.49],['Hafar Al-Batin',28.43,45.97],['Arar',30.98,41.02],
+    ['Tabuk',28.38,36.57],['Haql',29.28,34.945],['Yanbu',24.09,38.06],['Al Wajh',26.23,36.47],['Abha',18.22,42.5],['Jizan',16.89,42.55],['Najran',17.49,44.13],["Sana'a",15.355,44.21],['Aden',12.79,45.03],['Hodeidah',14.8,42.95],['Mukalla',14.54,49.13]]]])
+  for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
+for(const [name,lat,lon] of [['Aqaba',29.53,35],['Eilat',29.56,34.95],['Nuweiba',29.03,34.66],['Dahab',28.5,34.52],['Sharm El Sheikh',27.91,34.33],['Hurghada',27.26,33.81],["Ma'an",30.19,35.73],['Basra',30.51,47.78],['Umm Qasr',30.036,47.92],['Abadan',30.34,48.3],['Bushehr',28.97,50.84],
+  ['Bandar Abbas',27.18,56.28],['Qeshm',26.95,56.27],['Kish',26.55,53.98],['Port Sudan',19.62,37.22],['Massawa',15.61,39.45],['Assab',13.01,42.74],['Djibouti',11.59,43.15]])
+  assert.equal(at(lat,lon),undefined,name);
+
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
 // The outlines of Spain, Greece and Italy only touch those of their
@@ -180,10 +191,17 @@ for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'fra
     assert.ok(new Set([...middle,...suburb,...semis].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
   for(const s of middle.slice(0,300))assert.ok(s.wall.height>5&&!s.tower);
 }
+// The great mosques wear their striped stone in the near and the far layer.
+for(const [lat,lon] of [[21.42367,39.82485],[24.46865,39.61118]])
+  assert.equal(styleFor({area:9000,height:21,base:0,key:5,zone:'',tags:{},cx:0,cz:0},lat,lon).wall.name,'arabia_ablaq');
+// The walls of the towers are written down for the field which reads them.
+for(const id of ['gulf','arabia'])for(const use of ['office','flats'])
+  assert.ok(by(id).towers[use].every(n=>typeof n!=='string'||named[n]||by(id).named[n]),id+' '+use+' towers');
 // Spain and Greece: brown brick around Madrid, tile only on old roofs in
 // Athens, flat terraces in Barcelona, white cubes of two floors in Oia.
 for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],'spain_madrid',[.7,.95]],['barcelona',[41.392,2.158],[41.54,2.2],'barcelona_eixample',[.7,.9]],
-  ['greece',[37.987,23.737],[38.06,23.85],'greece_polykatoikia',[.04,.2]],['aegean',[36.46,25.376],[36.4,25.45],'aegean_cubes',[.9,1]]]) {
+  ['greece',[37.987,23.737],[38.06,23.85],'greece_polykatoikia',[.04,.2]],['aegean',[36.46,25.376],[36.4,25.45],'aegean_cubes',[.9,1]],
+  ['gulf',[25.268,55.31],[25.1,55.2],'gulf_block',[.9,1]],['arabia',[24.64,46.712],[24.8,46.75],'arabia_flats',[.9,1]]]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),small=town(...outer,{area:90,height:6}),all=[...middle,...suburb,...small];
   for(const s of all)assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
   assert.ok(part(middle,s=>s.wall===r.named[wall])>.3,id+' centre');

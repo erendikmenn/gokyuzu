@@ -11,6 +11,18 @@ const podiums={
   kocatepe:{area:22249,height:4},
 };
 
+// Lots which a model rises out of: malls and podiums around the foot of a
+// tower, mosques under their own domes and minarets. Area in square metres.
+const through={
+  'masjid-al-haram':[51009,70538,68776,5466,21447],
+  'makkah-clock':[32293],
+  'masjid-an-nabawi':[98494],
+  'kingdom-centre':[41915],
+  'al-faisaliah':[11636],
+  'emirates-office':[19994,25514,568],
+  'emirates-hotel':[25514],
+};
+
 function clip(poly,y,sign) {
   const result=[];
   for(let i=0;i<poly.length;i++) {
@@ -51,7 +63,8 @@ function clearOfWalls(poly,rings,support) {
 }
 
 export function checkClearance(site,neighbours) {
-  const podium=podiums[site.id];
+  const podium=podiums[site.id],own=through[site.id]||[];
+  for(const area of own)assert.ok(neighbours.some(p=>p.area===area),site.id+' retained its '+area+' m² lot');
   for(const detail of [false,true]) {
     const g=landmarkGeometry(site,0,detail),pos=g.attributes.position,idx=g.index.array;
     g.computeBoundingBox();
@@ -59,6 +72,7 @@ export function checkClearance(site,neighbours) {
     const points=Array.from({length:pos.count},(_,i)=>[pos.getX(i),pos.getY(i),pos.getZ(i)]);
     let seated=false;
     for(const {rings,area,height,base} of neighbours) {
+      if(own.includes(area))continue;
       const xs=rings[0].map(p=>p[0]),zs=rings[0].map(p=>p[2]);
       const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...zs),south=Math.max(...zs);
       if(max.x<=west||min.x>=east||max.z<=north||min.z>=south)continue;

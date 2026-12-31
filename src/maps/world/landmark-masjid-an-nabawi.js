@@ -79,8 +79,11 @@ export function masjidAnNabawi(m) {
   // The cornice of the hall, and its tall doorways.
   if(detail)for(const [x,z,u,v,w] of [[7,-185,0,-1,400],[-201,-62,-1,0,226],[216,-62,1,0,226]]) {
     const p=wall(x,z,u,v),n=Math.round(w/12);
-    panel(m,p,0,13,w,1.5,.4,pale);
-    for(let i=0;i<n;i++)panel(m,p,(i+.5-n/2)*w/n,12.9,w/n*.34,3.2,.5,stone);
+    box(x,13,z,u?.8:w,1.5,u?w:.8,pale);
+    for(let i=0;i<n;i++) {
+      const [X,,Z]=p((i+.5-n/2)*w/n,0);
+      box(X,12.9,Z,u?1.2:4,3.2,u?4:1.2,stone);
+    }
   }
   // The old hall: grey cupolas, the silver dome and the Green Dome over the
   // chamber in the south-eastern corner.

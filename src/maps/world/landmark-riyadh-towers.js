@@ -28,7 +28,11 @@ export function kingdomCentre(m) {
         if(detail)quad(shade,Y-.8,Y,Y);
         y=Y;j++;
       }
-      if(Math.max(A,B)-low>.01)quad(blue[i%5],low,A,B);
+      // One end of the slope always starts at the straight wall.
+      if(Math.max(A,B)-low>.01) {
+        const tip=A>B?p(a,A):p(b,B);
+        if(s>0)face(blue[i%5],p(a,low),p(b,low),tip);else face(blue[i%5],p(b,low),p(a,low),tip);
+      }
     }
     // Bright metal lines the inside of the arch.
     const q=(x,s)=>[x,crest(x)+.05,s*(depth(x)+.5)];
@@ -41,7 +45,7 @@ export function kingdomCentre(m) {
   }
   const k=detail?8:2;
   for(let i=0;i<k;i++) {
-    const X=j=>-gap+2*gap*j/k,Y=j=>top-6+1.6*(2*j/k-1)**2,w=4;
+    const X=j=>-gap+2*gap*j/k,Y=j=>top-7.7+1.6*(2*j/k-1)**2,w=4;
     const at=(j,y,z)=>[X(j),Y(j)+y,z];
     face(shade,at(i,0,-w),at(i+1,0,-w),at(i+1,0,w),at(i,0,w));
     face(pale,at(i,4,w),at(i+1,4,w),at(i+1,4,-w),at(i,4,-w));
