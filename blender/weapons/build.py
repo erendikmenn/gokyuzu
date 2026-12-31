@@ -1,8 +1,8 @@
 """Weapon models -> src/weapons/models/stores.glb (one material, one texture) and test renders in renders/weapons/ (not in git).
 
-    /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/weapons/build.py -- [--renders [name,name,...]] [--atlas]
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/weapons/build.py -- [--renders [name,name,...]]
 
---renders: every store large, from the side and at three quarters (or only the named ones); --atlas: the texture as a picture.
+--renders: every store large, from the side, the front and behind (or only the named ones), and the texture as atlas.png.
 """
 import math
 import os

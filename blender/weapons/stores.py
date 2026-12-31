@@ -831,7 +831,7 @@ def tank370(q, A, k):
     return o
 
 
-# name -> (maker, painter, length of its strip, where its zero is, rows of its strip)
+# name -> (maker, painter, length of its strip, where its zero is)
 STORES = {
     'aim9x': (aim9x, paint_aim9x, 3.02, 1.51), 'aim9m': (aim9m, paint_aim9m, 2.85, 1.425), 'aim120c': (aim120c, paint_aim120c, 3.66, 1.83), 'aim7': (aim7, paint_aim7, 3.66, 1.83),
     'bozdogan': (bozdogan, paint_bozdogan, 3.30, 1.65), 'gokdogan': (gokdogan, paint_gokdogan, 3.70, 1.85),
