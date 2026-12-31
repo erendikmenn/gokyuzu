@@ -24,22 +24,22 @@ export function loadoutName(aircraftId, text) {
 }
 
 const CSS = `
-.gkl { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 18px 20px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px;
+.gkld { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 18px 20px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px;
   background: #0d141f; color: #e8f0fc; font: 500 14px/1.4 var(--gk-font, system-ui, sans-serif); overflow: auto; }
-.gkl::backdrop { background: rgba(4, 8, 14, .66); }
-.gkl h2 { margin: 0 0 2px; font-size: 19px; }
-.gkl p { margin: 0; color: #a9b8cb; font-size: 12.5px; }
+.gkld::backdrop { background: rgba(4, 8, 14, .66); }
+.gkld h2 { margin: 0 0 2px; font-size: 19px; }
+.gkld p { margin: 0; color: #a9b8cb; font-size: 12.5px; }
 .gkld-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
-.gkl button { font: inherit; color: inherit; cursor: pointer; border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; background: rgba(255, 255, 255, .05); padding: 7px 12px; min-height: 36px; }
-.gkl button[aria-pressed=true] { border-color: #ff8250; background: rgba(255, 107, 61, .16); color: #ffe2d2; }
-.gkl button:focus-visible, .gkl select:focus-visible, .gkl input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.gkld button { font: inherit; color: inherit; cursor: pointer; border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; background: rgba(255, 255, 255, .05); padding: 7px 12px; min-height: 36px; }
+.gkld button[aria-pressed=true] { border-color: #ff8250; background: rgba(255, 107, 61, .16); color: #ffe2d2; }
+.gkld button:focus-visible, .gkld select:focus-visible, .gkld input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .gkld-wings { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
 .gkld-wings > div { display: grid; gap: 6px; align-content: start; }
 .gkld-mid { grid-column: 1 / -1; }
-.gkl label.st { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px; }
-.gkl label.st b { text-align: center; padding: 6px 0; border-radius: 8px; background: rgba(255, 255, 255, .07); font-size: 13px; }
-.gkl select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: #162131; color: inherit; font: inherit; }
-.gkl label.bad select { border-color: #ff6b5e; }
+.gkld label.st { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px; }
+.gkld label.st b { text-align: center; padding: 6px 0; border-radius: 8px; background: rgba(255, 255, 255, .07); font-size: 13px; }
+.gkld select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: #162131; color: inherit; font: inherit; }
+.gkld label.bad select { border-color: #ff6b5e; }
 .gkld-same { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
 .gkld-same input { width: 18px; height: 18px; }
 .gkld-sum { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; }
@@ -47,12 +47,12 @@ const CSS = `
 .gkld-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gkld-end .go { background: #ff6b3d; border-color: #ff6b3d; color: #1a0b04; font-weight: 700; }
 .gkld-end .go:disabled { opacity: .45; cursor: default; }
-@media (max-width: 520px) { .gkl { padding: 14px 12px; } .gkld-wings { gap: 6px 8px; } .gkl label.st { grid-template-columns: 26px minmax(0, 1fr); gap: 5px; } .gkl select { font-size: 12.5px; padding: 6px 4px; } }
+@media (max-width: 520px) { .gkld { padding: 14px 12px; } .gkld-wings { gap: 6px 8px; } .gkld label.st { grid-template-columns: 26px minmax(0, 1fr); gap: 5px; } .gkld select { font-size: 12.5px; padding: 6px 4px; } }
 `;
 
 export function openLoadout({ aircraft, spec, text }) {
   injectCSS('gk-loadout', CSS);
-  const id = aircraft.id, stations = stationsOf(id), box = el('dialog', 'gkl', document.body), back = document.activeElement;
+  const id = aircraft.id, stations = stationsOf(id), box = el('dialog', 'gkld', document.body), back = document.activeElement;
   let load = { ...readLoad(id, text) }, same = stations.every((s) => !s.side || load[s.id] === load[twin(s)?.id]);
   function twin(s) { return stations.find((t) => t.side === -s.side && t.side && Math.abs(t.x + s.x) < 1e-6 && t.z === s.z); }
   const h = el('h2', null, box, $t`Mühimmat · ${aircraft.name}`);
