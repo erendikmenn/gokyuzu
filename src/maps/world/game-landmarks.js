@@ -46,6 +46,9 @@ import { fontainebleau, freedomTower } from './landmark-miami.js';
 import { capitolRecords, griffithObservatory, hollywoodSign, losAngelesCityHall } from './landmark-hollywood.js';
 import { gatewayArch, hancock, marinaCity, spaceNeedle, willis } from './landmark-chicago.js';
 import { cnTower, rogersCentre, torontoCityHall } from './landmark-toronto.js';
+import { cairoTower, muhammadAli, sphinx } from './landmark-cairo.js';
+import { djamaa, hassanII, maqam, zaytuna } from './landmark-maghreb.js';
+import { capeTownStadium, clockTower, hillbrow, kicc, nationalTheatre, necom, ponte, renaissance, yamoussoukro } from './landmark-africa.js';
 import { usCapitol, washingtonMonument } from './landmark-washington.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
@@ -768,7 +771,10 @@ function opera({box,skin,beam,face,night}) {
 const build = {
   'sydney-opera':opera,
   'sydney-harbour':harbour,
-  khufu:giza, khafre:giza, menkaure:giza,
+  khufu:giza, khafre:giza, menkaure:giza, sphinx,
+  'cairo-tower': cairoTower, 'muhammad-ali': muhammadAli, 'hassan-ii': hassanII, zaytuna, 'djamaa-el-djazair': djamaa, 'maqam-echahid': maqam,
+  'necom-house': necom, 'national-theatre': nationalTheatre, kicc, 'hillbrow-tower': hillbrow, 'ponte-city': ponte,
+  'cape-town-stadium': capeTownStadium, 'clock-tower': clockTower, yamoussoukro, 'renaissance-monument': renaissance,
   liberty, 'one-wtc': worldTrade,
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,

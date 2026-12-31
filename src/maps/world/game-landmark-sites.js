@@ -132,6 +132,28 @@ export const landmarkSites = [
     width:215.3, original:143.5, top:136.4 },
   { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55],
     width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-4],[-43,98,32,15,-4],[-89,99,29,12,-4]] },
+  // Cairo. The tower turns about its lattice, the mosque about its great dome.
+  { id: 'sphinx', lon: 31.1376, lat: 29.9753, bearing: 0, bounds: [39,11,2], detailM: 1700 },
+  { id: 'cairo-tower', lon: 31.224313, lat: 30.04603, bearing: 0, bounds: [13,14], detailM: 2300 },
+  { id: 'muhammad-ali', lon: 31.259831, lat: 30.028898, bearing: 133, bounds: [28,56,24.5], detailM: 2300 },
+  // Casablanca, Tunis and Algiers.
+  { id: 'hassan-ii', lon: -7.632794, lat: 33.608001, bearing: 3.2, bounds: [18,18], detailM: 3200,
+    parts: [[2.3,-59.8,103,54],[0,29,64,38],[136,-60,33,44]] },
+  { id: 'zaytuna', lon: 10.171135, lat: 36.797415, bearing: -35.7, bounds: [35,39,12], detailM: 1700 },
+  { id: 'djamaa-el-djazair', lon: 3.13799, lat: 36.735802, bearing: 15.7, bounds: [14,14], detailM: 3600,
+    parts: [[60,28,76,79],[214.5,32.5,75,76]] },
+  { id: 'maqam-echahid', lon: 3.069733, lat: 36.745705, bearing: 0, bounds: [42,42], detailM: 2300 },
+  // Lagos, Nairobi, Johannesburg, Cape Town, Yamoussoukro and Dakar.
+  { id: 'necom-house', lon: 3.397592, lat: 6.446233, bearing: 33, bounds: [21.5,9.6], detailM: 2300, parts: [[0,-31,21,23]] },
+  { id: 'national-theatre', lon: 3.369483, lat: 6.47634, bearing: 0, bounds: [66,66], detailM: 2000 },
+  { id: 'kicc', lon: 36.823052, lat: -1.288725, bearing: -27, bounds: [16.5,16.5], detailM: 2300,
+    parts: [[-23,0,45,19],[52,-17,18,51]] },
+  { id: 'hillbrow-tower', lon: 28.049276, lat: -26.186989, bearing: 0, bounds: [15,17,5], detailM: 2700 },
+  { id: 'ponte-city', lon: 28.057164, lat: -26.190579, bearing: 0, bounds: [22,22], detailM: 2300 },
+  { id: 'cape-town-stadium', lon: 18.411147, lat: -33.90345, bearing: 0, bounds: [131,142], detailM: 2600 },
+  { id: 'clock-tower', lon: 18.422162, lat: -33.90648, bearing: 0, bounds: [5.4,5.4], detailM: 1100 },
+  { id: 'yamoussoukro', lon: -5.297022, lat: 6.811126, bearing: 31, bounds: [77,104,-20], detailM: 2700 },
+  { id: 'renaissance-monument', lon: -17.494962, lat: 14.722146, bearing: -45, bounds: [30,30], detailM: 1900 },
   // Centre line from the north/south pylon footprints. Transport for NSW
   // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf
   { id: 'sydney-harbour', lon:151.210675, lat:-33.852282, bearing:27.56, bounds:[31,310],
