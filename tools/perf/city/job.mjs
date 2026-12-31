@@ -61,7 +61,7 @@ const T = {
   pair: () => ['tools/qa/world-pair.mjs', city.from, city.dest, URLS.B],
   pilot: () => ['tools/qa/random-pilot.mjs', '--map', 'world', '--extra', `&live=0&from=${city.from}`, '--seed', String(job.seed || 1), '--minutes', String(job.minutes || 15), '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'pilot')],
 };
-const timed = ['survey', 'stutter', 'soak', 'crossings', 'pair'].includes(job.kind), tries = !WIN && timed ? 3 : 1, meta = { job, started: new Date().toISOString(), versions: Object.fromEntries(Object.keys(V).map((k) => [k, JSON.parse(fs.readFileSync(path.join(root(k), '.world', 'version.json'), 'utf8'))])), stages: job.stages, runs: [] };
+const timed = ['survey', 'stutter', 'soak', 'crossings', 'pair'].includes(job.kind), tries = job.tries || (!WIN && timed ? 3 : 1), meta = { job, started: new Date().toISOString(), versions: Object.fromEntries(Object.keys(V).map((k) => [k, JSON.parse(fs.readFileSync(path.join(root(k), '.world', 'version.json'), 'utf8'))])), stages: job.stages, runs: [] };
 const servers = Object.entries(URLS).filter(([k]) => V[k] && (k === 'B' || ['survey', 'refshots', 'matrix'].includes(job.kind))).map(([k, u]) => { const log = job.trace ? [] : null, s = worldServer(root(k), job.stages?.[k] ? path.join(base, job.stages[k]) : undefined, log); s.log = log; s.listen(+new URL(u).port, '127.0.0.1'); s.key = k; return s; });
 let code = 1;
 for (let i = 0; i < tries; i++) {
