@@ -218,7 +218,7 @@ function body(m) {
         const b=low(u+3.85,0,.9);
         box(b[0],-5,b[2],1.7,35,1.5,pale,.8,.8);
       } else {
-        panel(m,low,u,8,3.6,17,.15,pane);panel(m,high,u,31,3.2,12,.15,pane);
+        panel(m,low,u,8,3.6,17,.15,lit);panel(m,high,u,31,3.2,12,.15,lit);
       }
     }
     for(const z of [-12,12]) {
@@ -226,7 +226,7 @@ function body(m) {
       if(detail)m.arch(...q(0,34,.15),angle(q),3.2,9,lit,pale);
     }
   }
-  // Glory front: the bare back of the narthex, four stumps for the towers.
+  // Glory front: the bare back of the narthex.
   box(0,-5,54.4,50,34,5.4,buff);
   const g=wall(0,57.1);
   for(let i=0;i<(detail?7:3);i++)panel(m,g,(i-(detail?3:1))*(detail?6.7:15),2,3.7,22,.12,i%2?dark:grey);
@@ -236,7 +236,7 @@ function body(m) {
   for(let i=0;i<9;i++) {
     const a=Math.PI*(i+.5)/9+Math.PI/2,s=Math.sin(a),c=Math.cos(a);
     const q=wall(20.6*s,-21.5+20.6*c,s,c),r=wall(16*s,-21.5+16*c,s,c);
-    if(!detail){panel(m,q,0,4,3,16,.15,pane);continue;}
+    if(!detail){panel(m,q,0,4,3,16,.15,lit);continue;}
     m.arch(...q(0,4.5,.12),angle(q),3.3,15.5,lit,pale);
     panel(m,r,0,27,2.2,7,.25,lit);
     const e=a+Math.PI/18,x=21.2*Math.sin(e),z=-21.5+21.2*Math.cos(e);
