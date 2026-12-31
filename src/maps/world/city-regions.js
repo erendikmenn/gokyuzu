@@ -581,10 +581,12 @@ export const regions=[{
   cores:[[30.048,31.247,3.4],[30.009,31.208,2.6],[30.083,31.245,2.2],[30.078,31.207,1.9],[31.198,29.905,2.6],[31.262,32.305,1.2],[29.968,32.548,1],[30.786,31,1.2],[31.04,31.38,1.2],
     [27.181,31.184,1],[25.697,32.642,1],[24.089,32.899,1],[15.6,32.53,1.6],[15.645,32.482,1.9],[19.616,37.217,.9]],
   // The Khedive's Cairo, Zamalek, Heliopolis, the seafront of Alexandria and
-  // Port Said; the old city between the gates; the new towns in the desert.
+  // Port Said; the walls and barracks of the Citadel; the old city between the
+  // gates; the south of Gezira; the new towns in the desert.
   quarters:[[30.0485,31.2395,1050],[30.0615,31.2205,900],[30.091,31.323,1500],[31.1995,29.899,1500],[31.264,32.307,700]]
     .map(at=>[...at,['egypt_downtown','egypt_downtown','egypt_flats','egypt_downtown'],[13,26]])
-    .concat([[30.048,31.2625,850,['egypt_redbrick','egypt_downtown','egypt_redbrick','egypt_mamluk','egypt_flats'],[8,16]],
+    .concat([[30.0297,31.2612,360,['egypt_mamluk'],[7,13]],[30.0465,31.2243,850,['egypt_flats','egypt_downtown','egypt_flats','egypt_newcity'],[10,20]],
+      [30.048,31.2625,850,['egypt_redbrick','egypt_downtown','egypt_redbrick','egypt_mamluk','egypt_flats'],[8,16]],
       ...[[30.02,31.46,9500],[29.955,30.93,10000],[30.03,31.02,6500]].map(at=>[...at,['egypt_newcity','egypt_newcity','egypt_flats','egypt_newcity']]),
       [30.056,31.345,4000,['egypt_flats','egypt_flats','egypt_newcity','egypt_flats']],
       ...[[25.697,32.642,2500],[24.089,32.899,4000],[15.6,32.53,2600],[15.645,32.482,4200]].map(at=>[...at,['egypt_village','egypt_flats','egypt_village','egypt_redbrick','egypt_village'],[4,10]])]),
