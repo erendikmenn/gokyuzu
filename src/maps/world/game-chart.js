@@ -71,6 +71,7 @@ const names={
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
   'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':$t('St Paul’s Katedrali'),
+  colosseum:$t('Kolezyum'),pantheon:'Pantheon','st-peters':$t('San Pietro Bazilikası'),'st-peters-square':$t('San Pietro Meydanı'),
   'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame',
   'tokyo-tower':$t('Tokyo Kulesi'),'tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
   anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:$t('Kocatepe Camii'),

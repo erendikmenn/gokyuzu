@@ -28,8 +28,9 @@ display-team liveries described [below](#display-team-liveries), which are not u
 node tools/assets/fetch_pack.mjs     # downloads the pack from GitHub Releases and verifies its checksums
 ```
 
-The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps) and
-`docs/screenshots/*.webp` (README screenshots).
+The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps),
+`src/maps/world/regions/**/*.webp` (building facades and roofs of single countries on the world map, with the CC0
+photographs [below](#photographed-surfaces)) and `docs/screenshots/*.webp` (README screenshots).
 
 **Files from the live site.** For a fast start, `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches
 the files the game asks for from the live site. Those files are not the asset pack and are not licensed by this file:
@@ -93,6 +94,15 @@ terms:
    project's own processing. Public-domain inputs stay public domain, and the notices in [NOTICE](NOTICE) must be
    kept.
 6. **Code.** Scripts, shaders and JavaScript are under the Apache License 2.0, not under this licence.
+
+## Photographed surfaces
+
+The country building sets of the world map (`src/maps/world/regions/`, rendered by `blender/city/regional_facades.py`)
+use these photographs of [Poly Haven](https://polyhaven.com/license), which are **CC0** (public domain dedication, no
+attribution required). They may be reused under CC0 whatever this file says about the finished cells:
+
+- roof tiles of `italy_coppi`: [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02), Amal Kumar;
+- brightness and relief of the plaster walls: [Yellow Plaster](https://polyhaven.com/a/yellow_plaster), Rob Tuytel.
 
 ## Display-team liveries
 

@@ -28,7 +28,7 @@ export function roofAxis(out,flat,corners=flat.length/2) {
 
 export function roofPlan(out,flat,b,style,index,limit,axis) {
   if(out.length>=limit*8||b.base||b.height<=8||b.area<250||b.area>32000||
-    flat.length>96||style.wall.name==='parking'||style.roof.name==='roof_tile'||
+    flat.length>96||style.wall.name==='parking'||style.roof.name==='roof_tile'||style.roof.regional||
     style.roof.name==='roof_shingle'||b.tags?.['roof:shape']&&b.tags['roof:shape']!=='flat')return;
   const {ux,uz,length}=axis,yaw=Math.atan2(uz,ux);
   const {key,height,cx,cz}=b;

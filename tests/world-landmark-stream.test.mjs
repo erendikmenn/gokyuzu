@@ -44,6 +44,28 @@ function checkGeometry(site,detail) {
   return count;
 }
 
+// A flight links the shared program once, before the first mesh appears.
+{
+  const site=landmarkSites.find(s=>s.id==='colosseum'),group=new Group(),linked=[];
+  const ctx={playable:true,renderer:{isWebGLRenderer:true},precompile:async mesh=>{linked.push(mesh);}};
+  const layer=gameLandmarks(group,freeGrid(site),0,()=>0,ctx);
+  layer.update({x:-45000,z:0,altitudeM:900});
+  assert.equal(linked.length,0);
+  for(const x of [-29000,-26000,-15000,0])layer.update({x,z:0,altitudeM:900});
+  assert.equal(linked.length,1);
+  assert.ok(group.children.length&&group.children.every(m=>m.material===linked[0].material));
+  layer.dispose();
+  // A start with no landmark within 18 km: nothing to link behind the loading screen, then once.
+  ctx.playable=false;linked.length=0;
+  const away=new Group(),start=gameLandmarks(away,freeGrid(site),0,()=>0,ctx),none=away.children.length;
+  for(let i=0;i<3;i++)start.update({x:-24000,z:0,altitudeM:5});
+  assert.equal(linked.length,0);assert.equal(away.children.length,none,'nothing near enough to build');
+  ctx.playable=true;
+  for(let i=0;i<3;i++)start.update({x:-24000,z:0,altitudeM:5});
+  assert.equal(linked.length,1);
+  start.dispose();
+}
+
 const surveys=landmarkSites.filter(s=>s.detailM);
 assert.ok(surveys.length>=2);
 for(const site of surveys) {

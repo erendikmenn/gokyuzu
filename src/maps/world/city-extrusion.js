@@ -191,7 +191,9 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
           opaquePanel(panel,x,z,X,Z,nx,nz,length,base,height,style.tint);
           continue;
         }
-        const cell=narrow||party>=top?style.side:!street&&style.rear?style.rear:style.wall;
+        // A piazza is no road. Old towns show their fronts there too, and the
+        // rear in the courtyard only.
+        const cell=narrow||party>=top?style.side:!street&&style.rear&&(r||!style.wall.regional)?style.rear:style.wall;
         if(lobby) {
           wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,party?style.side:band,style.tint,!party);
           lower=bottom=band.height;

@@ -46,6 +46,12 @@ const surveyed={
   'gherkin':[1930,2113,2298,2426,2497,2509],
   'st-pauls':[12,12,12,26,30,31,31,37,38,39,41,50,86,87,92,94,96,100,102,134,149,159,166,169,172,
     173,173,174,253,298,319,332,333,575,787,854,1190,1297,1332,1922,2230,5521],
+  colosseum:[13,15,16,16,17,17,18,20,20,22,23,24,26,28,29,31,37,50,54,56,59,62,64,67,74,75,76,118,173,333,499,
+    701,917,2250,2571,3184,3201,6631],
+  pantheon:[57,85,89,409,412,435,435,459,817,817,852,1004,1018,1171,1331,1501,1694,1873,2313,2597,2631,2631,2631],
+  'st-peters':[61,61,63,63,65,94,119,189,298,299,315,334,459,672,1015,2932,3544,5009,13021,17512],
+  'st-peters-square':[29,34,89,100,116,117,156,157,160,171,178,179,182,182,183,185,186,186,188,189,189,190,191,191,
+    194,198,199,200,208,219,220,222,225,231,247,1175,1405,3917,4071],
   'burj-khalifa':[42,43,48,71,72,83,94,98,103,143,149,156,159,170,174,176,179,181,183,217,218,222,240,240,241,
     405,406,408,850,874,968],
   'burj-al-arab':[1261,4439],
@@ -80,6 +86,9 @@ const extra={
   'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
   'osm/14554-6450':root+'ref/14554-6450.pbf',
 };
+// The usual test extract has no tile of Rome. A coordinate that is far off
+// must not pass for a missing tile.
+const rome={colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 const cache=new Map();
 function readTile(key) {
   if(!manifest[key]) {
@@ -193,11 +202,14 @@ function audit(site,moving,angle=0) {
   const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
-  if(extra[key]&&!manifest[key]&&!existsSync(extra[key])) {
+  if(rome[site.id])assert.equal(key,rome[site.id],site.id);
+  if(!manifest[key]&&(extra[key]?!existsSync(extra[key]):rome[site.id])) {
     layer.dispose();
-    if(!moving)console.log('SKIP',site.id,'without optional reference tile',key);
+    if(!moving)console.log('SKIP',site.id,'without optional tile',key);
     return;
   }
+  assert.ok(manifest[key]||extra[key],site.id+': the map in '+root+' has no tile '+key+
+    '. Use the full test extract, or move map.json away to skip this test');
   // Include both distant entrance towers at the end of the Road of Lions.
   const radius=Math.max(240,...(site.parts||[]).map(([x,z,w,d])=>Math.hypot(Math.abs(x)+w,Math.abs(z)+d)));
   const margin=(radius+60)*16384/(40030228.88*Math.cos(site.lat*Math.PI/180));

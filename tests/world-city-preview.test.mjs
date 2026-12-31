@@ -3,6 +3,9 @@ import {SRGBColorSpace,NoColorSpace,RepeatWrapping,LinearMipmapLinearFilter} fro
 import {cityPreview} from '../src/maps/world/city-preview.js';
 import {side} from '../src/maps/world/city-preview-data.js';
 import {cells} from '../src/maps/world/city-styles.js';
+import {spareLayers} from '../src/maps/world/city-regional.js';
+
+const depth=cells.length+spareLayers.length;
 
 for(const packed of [false,true])for(const nightWin of [true,false]) {
   const b=cityPreview({nightWin,winGain:1.02,litSpread:true,streetBounce:nightWin},packed);
@@ -12,9 +15,9 @@ for(const packed of [false,true])for(const nightWin of [true,false]) {
   for(const [i,t] of textures.entries()) {
     assert.equal(t.image.width,side);
     assert.equal(t.image.height,side);
-    assert.equal(t.image.depth,cells.length);
+    assert.equal(t.image.depth,depth);
     assert.equal(t.colorSpace,i?NoColorSpace:SRGBColorSpace);
-    assert.equal(t.image.data.length,side*side*cells.length*4);
+    assert.equal(t.image.data.length,side*side*depth*4);
     assert.equal(t.wrapS,RepeatWrapping);
     assert.equal(t.wrapT,RepeatWrapping);
     assert.equal(t.minFilter,LinearMipmapLinearFilter);
@@ -40,6 +43,10 @@ for(const packed of [false,true])for(const nightWin of [true,false]) {
   assert.ok(mean(mat,'glass_sky',2)>80,'office window mask survives');
   assert.ok(mean(mat,'roof_gravel',2)<8,'roof stays dark at night');
   assert.ok(mean(mat,'roof_tile',0)>240,'paint mask survives');
+  // A country's own cells show their stand-in before its set arrives.
+  const layer=(bytes,i)=>[...bytes.subarray(i*side*side*4,(i+1)*side*side*4)];
+  for(const bytes of [albedo,mat,norm])for(const [slot,from] of spareLayers.entries())
+    assert.deepEqual(layer(bytes,cells.length+slot),layer(bytes,from));
   for(const x of [...textures,material,materialFar,b.materialFarBatch])x.dispose();
 }
 console.log('PASS embedded 42-layer native city mip preserves colour, masks, night, tiling and compressed layouts');
