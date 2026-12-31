@@ -18,7 +18,7 @@ const INPUT = /^(assets|renders)\/(.+\/)?(_[^/]*|bake|build|render|cache|raw|src
 /** Files of the repository the game or the browser loads by URL (the rest of the code is in the bundle). */
 export const siteFile = (rel) => /^(favicon[\w-]*\.(ico|svg|png)|apple-touch-icon[\w-]*\.png|manifest(\.\w+)?\.json|robots\.txt|kaynaklar\.html|sources\.html)$/.test(rel)
   || /^data\/(sf|ist|tr)\/[^/]+\.json$/.test(rel)
-  || (/^src\/.+\.(css|json|svg|png|jpe?g|webp|woff2?|ttf|otf|mp3)$/.test(rel) && !/\/tools\//.test(rel));
+  || (/^src\/.+\.(css|json|svg|png|jpe?g|webp|woff2?|ttf|otf|mp3|m4a)$/.test(rel) && !/\/tools\//.test(rel));
 
 /** Named after its content: never replaced, only added. */
 export const immutable = (key) => /^js\/[^/]+\.(js|wasm)$/.test(key) || (key.startsWith(`${WORLD}map/`) && key.endsWith('.bin'));
@@ -37,6 +37,7 @@ export function rule(key) {
   if (key === 'assets/versions.json') return r(2, MINUTES);
   if (key.startsWith(WORLD)) return r(1, MINUTES);
   if (/^(assets|renders)\//.test(key)) return r(1, key.endsWith('.json') ? INDEX : DAY);
+  if (/^src\/audio\/(loops|voices)\/.+\.(m4a|mp3)$/.test(key)) return r(1, DAY);      // (asked for with the hash of their content)
   if (siteFile(key)) return key.endsWith('.html') ? r(2, PAGE) : r(1, MINUTES);
   throw new Error(`outside the published site: ${key}`);
 }
