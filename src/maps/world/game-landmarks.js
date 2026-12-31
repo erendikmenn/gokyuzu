@@ -6,6 +6,14 @@ import { empireState, chrysler } from './landmark-midtown.js';
 import { usBankTower, wilshireGrand, cryptoArena } from './landmark-los-angeles.js';
 import { notreDame } from './landmark-notre-dame.js';
 import { louvrePyramid } from './landmark-louvre.js';
+import { montparnasse } from './landmark-montparnasse.js';
+import { buckingham } from './landmark-buckingham.js';
+import { towerBridge } from './landmark-tower-bridge.js';
+import { westminster } from './landmark-westminster.js';
+import { westminsterAbbey } from './landmark-westminster-abbey.js';
+import { whiteTower } from './landmark-white-tower.js';
+import { invalides } from './landmark-invalides.js';
+import { sacreCoeur } from './landmark-sacre-coeur.js';
 import { catedralDaSe } from './landmark-se.js';
 import { copan, masp } from './landmark-paulista.js';
 import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano.js';
@@ -15,6 +23,10 @@ import { stPauls } from './landmark-st-pauls.js';
 import { colosseum } from './landmark-colosseum.js';
 import { stPeters, stPetersSquare } from './landmark-st-peters.js';
 import { pantheon } from './landmark-pantheon.js';
+import { berlinerDom, brandenburg, reichstag, televisionTower, victoryColumn } from './landmark-berlin.js';
+import { amsterdamCentraal, rijksmuseum, royalPalace, westerkerk } from './landmark-amsterdam.js';
+import { atomium, brusselsTownHall, cinquantenaire, justicePalace, koekelberg } from './landmark-brussels.js';
+import { charlesBridge, oldTownHall, stVitus, tynChurch, zizkovTower } from './landmark-prague.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -40,7 +52,9 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
-function masonry(bearing, night, detail, limit, light) {
+// The relief can stand above the surveyed ground. sink lowers the finished
+// model by that error, so that its rooftops keep their true elevation.
+function masonry(bearing, night, detail, limit, light, sink=0) {
   // At most three distinct vertices per triangle. Preallocate for just
   // one build, then copy only the used prefixes into the mesh. Retain full
   // precision until the terrain bindings and positions have been baked.
@@ -94,7 +108,7 @@ function masonry(bearing, night, detail, limit, light) {
       const p=j===0?a:j===1?b:j===2?c:d;
       const px=p[0],py=p[1],pz=p[2];
       vertices[cursor]=cs*px-sn*pz;
-      vertices[cursor+1]=py;
+      vertices[cursor+1]=py-sink;
       vertices[cursor+2]=sn*px+cs*pz;
       const light=wash&&!lit ? strength(code,px,py,pz)*(.79+.21*sun) : 0;
       if(light>0) {
@@ -184,6 +198,13 @@ function masonry(bearing, night, detail, limit, light) {
     }
     footings.push(range);
   }
+  // What stands on a building of the city has its level: that of the ground
+  // at the building's centre, raised where the ground along the walls
+  // lies more than -clear metres above that level. See fitToGrade.
+  function seat(draw,x,z,walls,clear) {
+    footing(draw,x,z);
+    Object.assign(footings.at(-1),{clear,walls:walls.map(([u,v])=>[cs*u-sn*v,sn*u+cs*v])});
+  }
   function drape(draw,corners,maxRise) {
     const first=cursor;
     draw();
@@ -216,7 +237,7 @@ function masonry(bearing, night, detail, limit, light) {
     geometry.computeBoundingSphere();
     return geometry;
   }
-  return { face, skin, rect, box, tower, dome, arch, beam, footing, drape, floodlight, finish, detail, night: night > .5 };
+  return { face, skin, rect, box, tower, dome, arch, beam, footing, seat, drape, floodlight, finish, detail, night: night > .5 };
 }
 
 function worldTrade({box,beam,face,tower,rect,night}) {
@@ -472,8 +493,10 @@ function triumph({box,face,beam,tower,night}) {
   }
 }
 
-function elizabeth({box,beam,face,night,arch,tower}) {
+function elizabeth({box,beam,face,night,arch,tower,floodlight}) {
   const sandstone=0xd6b581, roof=0x4d586a, navy=0x172f52;
+  // The same warm wash as on the palace beside it.
+  floodlight(0xffe6c6,(code,x,y)=>code===shadow||code===navy?0:code===roof?.12:.62-.0015*y);
   box(0,-8,0,12,73,12,sandstone);
   for (const y of [13,24,35,46,50,62,65,71,78]) box(0,y,0,y>=71?9:13,.69,y>=71?9:13,limestone);
   for(let j=0;j<4;j++) {
@@ -748,11 +771,17 @@ const build = {
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
-  'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid,
+  'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham, westminster,
+  'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower,
+  'tower-bridge': towerBridge,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
   colosseum, pantheon, 'st-peters': stPeters, 'st-peters-square': stPetersSquare,
+  brandenburg, reichstag, 'berlin-tv-tower': televisionTower, 'berliner-dom': berlinerDom, 'victory-column': victoryColumn,
+  rijksmuseum, 'dam-palace': royalPalace, westerkerk, 'amsterdam-centraal': amsterdamCentraal,
+  atomium, 'brussels-town-hall': brusselsTownHall, cinquantenaire, koekelberg, 'justice-palace': justicePalace,
+  'st-vitus': stVitus, 'charles-bridge': charlesBridge, 'tyn-church': tynChurch, 'prague-town-hall': oldTownHall, 'zizkov-tower': zizkovTower,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
@@ -771,7 +800,7 @@ const build = {
 export function landmarkGeometry(site, nightK=0, detail=true, light) {
   const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
   const limit=site.detailM&&!detail?2400:12000;
-  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null);
+  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null,site.sinkM);
   build[site.id](model,site);
   return model.finish();
 }
@@ -931,7 +960,9 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
     const pos=g.attributes.position;
     let changed=false;
     for(const b of bases) {
-      const sample=getHeight(s.x+cs*b.x+sn*b.z,s.z-sn*b.x+cs*b.z)-height;
+      const ground=(x,z)=>getHeight(s.x+cs*x+sn*z,s.z-sn*x+cs*z)-height;
+      let sample=ground(b.x,b.z);
+      if(b.walls)for(const [x,z] of b.walls)sample=Math.max(sample,ground(x,z)+b.clear);
       const h=b.dx!==undefined ? T.MathUtils.clamp(sample,-b.maxRise,b.maxRise) :
         b.weights ? Math.min(b.maxRise,sample) : sample;
       const delta=h-(b.offset||0);

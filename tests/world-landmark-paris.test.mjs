@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { close, measure, checkThresholds, checkFacade } from './world-landmark-measure.mjs';
+import { close, facing, measure, checkThresholds, checkFacade } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   const nd=measure('notre-dame',detail);
@@ -58,7 +58,7 @@ for(const detail of [false,true]) {
   close(lp.site.lon,2.3358551,.000002);
   close(lp.site.lat,48.8610129,.000002);
   close(lp.site.bearing,20.55,.1);
-  close(lp.max.y,21.65);
+  close(lp.max.y,45.7,.01,'Pavillon de l’Horloge');
   close(lp.roof(0,0),21.65,.01,'glass apex');
   for(const s of [-1,1]) {
     close(lp.roof(s*8.75,0),11,.2,'35 m glass base');
@@ -70,10 +70,91 @@ for(const detail of [false,true]) {
   }
   for(const [x,z] of [[28,0],[0,26],[0,-26],[27,29],[27,-29],[-21,31],[-21,-31]])
     close(lp.roof(x,z),.46,.01,'triangular basin');
+  // The walls of the city end at 21 m and may arrive late.
+  for(const [x,z,y] of [[-290,-153,28.9],[50,-73,28.7],[282,20,28.4],[0,75,42.7],[138,0,45.7],[-363,137,42.7]])close(lp.roof(x,z),y,.1,'palace '+x);
+  assert.ok(lp.hit([50,10,0],[0,0,-1]),'walls until the city draws them');
+  assert.equal(lp.roof(205,0),undefined,'Cour Carrée');
+  assert.equal(lp.hit([-260,3,1.2],[1,0,0]).x>-200,true,'open middle arch of the Carrousel');
   assert.equal(lp.roof(-32,0),undefined,'approach kept clear');
   assert.ok(lp.count(p=>p.y>3 && p.y<19 && Math.abs(p.z)<18 && Math.abs(p.x)<18)>(detail?2000:340),'diamond glazing and steel ribs');
   close(lp.roof(-18.15,0),4.25,.25,'west entry canopy');
   lp.dispose();
+
+  const tm=measure('montparnasse',detail);
+  close(tm.max.y,210,.1);
+  close(tm.max.x-tm.min.x,39,1.2,'bowed long sides');
+  close(tm.max.z-tm.min.z,61.7,1.2);
+  for(const s of [-1,1]) {
+    // Both long curtain walls bow outwards. Each end folds into a slot.
+    const at=z=>Math.abs(tm.hit([s*30,100.6,z],[-s,0,0]).x);
+    assert.ok(at(1)>at(12.6)+.6 && at(12.6)>at(20)+.9,'convex curtain wall');
+    const end=x=>Math.abs(tm.hit([x,100.6,s*40],[0,0,-s]).z);
+    assert.ok(end(11)>end(5)+1.8 && end(5)>end(0)+1.3,'folded end wall and slot');
+    close(end(0),26.1,.05);
+  }
+  close(tm.roof(16,3),206.3,.01,'viewing terrace');
+  assert.ok(tm.count(p=>p.y===15*3.5)>8 && tm.count(p=>p.y===203)>40,'storeys to the crown');
+  facing(tm,'montparnasse');
+  tm.dispose();
+
+  // Heights are above the crypt moat, which lies 10 m below the relief.
+  const sc=measure('sacre-coeur',detail), moat=-10;
+  close(sc.site.lon,2.3430318,.000002);
+  close(sc.site.lat,48.8866703,.000002);
+  assert.equal(sc.site.sinkM,-moat);
+  close(sc.max.y,moat+90.2,.05,'bell tower cross');
+  close(sc.max.x-sc.min.x,49.7,.8,'transepts');
+  assert.ok(sc.count(p=>Math.hypot(p.x,p.z)<1&&Math.abs(p.y-moat-89)<.05)>2,'main dome cross');
+  // Medians of the IGN LiDAR HD surface, in metres above the same moat.
+  close(sc.roof(0,10.2),moat+60.5,1.2,'ovoid dome');
+  close(sc.roof(0,24),moat+37,1.2,'nave ridge');
+  close(sc.roof(7,24),moat+31,1.2,'nave eaves');
+  close(sc.roof(20,0),moat+36,1.2,'transept ridge');
+  close(sc.roof(16,23),moat+22,1.2,'south aisle');
+  close(sc.roof(0,36),moat+18,1.2,'portico terrace');
+  close(sc.roof(0,-34),moat+31,1.2,'choir dome');
+  for(const s of [-1,1])for(const z of [-13.9,13.7]) {
+    assert.ok(sc.roof(s*14.2,z)>moat+55,'corner lantern');
+    close(sc.roof(s*18.6,z),moat+39.4,2.2,'corner dome');
+  }
+  close(sc.roof(3.4,-49.4),moat+66.3,.2,'square bell tower');
+  assert.ok(sc.roof(0,-54.9)>moat+89,'bell tower lantern');
+  for(const x of [-5.28,0,5.28]) {
+    assert.ok(sc.hit([x,moat+9,60],[0,0,-1]).z<34.2,'open portico arch');
+    assert.ok(sc.hit([x+2.65,moat+9,60],[0,0,-1]).z>38.9,'portico pier');
+  }
+  for(const s of [-1,1])assert.ok(sc.roof(s*9.35,36.9)>moat+20.5,'bronze rider');
+  assert.ok(sc.roof(0,45.5)<moat+6.4,'steps down the hill');
+  facing(sc,'sacre-coeur');
+  sc.dispose();
+  checkFacade('sacre-coeur',detail,15);
+
+  const iv=measure('invalides',detail);
+  close(iv.site.lon,2.31254,.000002);
+  close(iv.site.lat,48.855027,.000002);
+  close(iv.max.y,107,.05,'dome cross');
+  close(iv.max.z-iv.min.z,139,2,'both churches');
+  // Medians of the IGN LiDAR HD height above ground.
+  for(const [r,y] of [[7,69.4],[10,66.1],[12,62.5]])close(iv.roof(r*Math.sin(.26),r*Math.cos(.26)),y,.9,'dome shell');
+  close(iv.roof(17,.2),28,5.5,'drum foot');
+  close(iv.roof(20,16),27,.8,'church terrace');
+  close(iv.roof(0,31.9),31.5,.8,'entrance pediment');
+  close(iv.roof(0,-28.4),32,.8,'sanctuary dome');
+  close(iv.roof(-.2,-75),34.8,.6,"soldiers' church ridge");
+  close(iv.roof(7,-75),26,.8,"soldiers' church eaves");
+  assert.ok(iv.roof(10.5,-70)<17,'low aisles');
+  for(const s of [-1,1])close(iv.roof(s*12.2,-37.5),15.2,.6,'side chapel');
+  // Eight buttresses stand forward of the twelve paired columns.
+  for(let i=0;i<12;i++) {
+    const a=i*Math.PI/6, r=17.3, y=iv.roof(r*Math.sin(a),r*Math.cos(a));
+    assert.ok(i%3?y>46:y<34,'drum buttress '+i);
+  }
+  assert.ok(iv.hit([0,20,60],[0,0,-1]).z<29.7,'open upper portico');
+  assert.ok(iv.hit([2.95,20,60],[0,0,-1]).z>31.5,'portico column');
+  if(detail)assert.equal(iv.hit([.65,77,60],[0,0,-1]),undefined,'open lantern arches');
+  facing(iv,'invalides');
+  iv.dispose();
+  checkFacade('invalides',detail,5);
 }
 checkThresholds('notre-dame',[[-14,62,8.3],[0,62,10.7],[13.7,62,8.3]]);
-console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins');
+console.log('PASS Paris cathedral dimensions, openings, roses and roofs, Louvre glazing, entrance and seven basins, Montparnasse plan and terrace, Sacré-Cœur domes and portico, Invalides dome, drum and churches');

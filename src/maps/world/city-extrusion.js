@@ -1,6 +1,7 @@
 // Streaming counterpart of tools/geo/city_mesh.py. One indexed draw per
 // z14 cell with the attributes consumed by world-sf/city_material.js.
-import { styleFor,repeats,storeys,named } from './city-styles.js';
+import { styleFor,repeats,storeys,tooNarrow,named } from './city-styles.js';
+import { regionAt } from './city-regions.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
 import { terraceFrames,terraceWalls } from './city-terraces.js';
@@ -8,6 +9,9 @@ import { towerFronts } from './city-facade-parts.js';
 import { surveyFronts,surveyPlan,surveyWall } from './city-survey-front.js';
 import { facadeBudget,crestCost } from './city-facade-budget.js';
 import { facadePlan,facadeWall,opaquePanel } from './city-facade.js';
+
+// Shops of a country's own set stand up to 26 m from the middle of a main road.
+const boulevard=26;
 
 function flatten(rings,scale,half) {
   const flat=[],holes=[];
@@ -24,7 +28,7 @@ const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
 export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,cityProfile},span,extent,ranks=null) {
   if(!buildings.length)return null;
   const scale=span/extent,lon=(x+.5)*360/16384-180;
-  const {capacity,extra,protectedHeight,held}=facadeBudget(buildings,zones,scale,extent/2,size<=512,cityProfile,!!ranks);
+  const {capacity,extra,protectedHeight,held}=facadeBudget(buildings,zones,scale,extent/2,size<=512,cityProfile,!!ranks,regionAt(lat,lon)?boulevard:0);
   const frames=terraceFrames(buildings,scale,extent/2,extra-held,x,y);
   let allowance=extra-held-(frames?.cost||0);
   // Two signed-byte normal channels would require a different shader.
@@ -36,8 +40,14 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   const Index=capacity>65535?Uint32Array:Uint16Array;
   const faces=new Index(3*capacity),anchors=new Float32Array(3*buildings.length),ends=new Uint32Array(buildings.length);
   const roofLimit=ranks||size<=512||cityProfile==='software'||cityProfile==='low'?0:cityProfile==='medium'?230:640;
+  const places=buildings.some(b=>b.place>=0)?new Uint32Array(buildings.length):null;
   const roofs=[];
   let n=0,f=0,count=0,seed=0,inferred=-1;
+  // The most that the outlines still to come can need, as in facadeBudget. A
+  // plinth never takes the place of a building.
+  const most=b=>9*b.corners+(b.corners===4&&b.height<=16?14:0);
+  let rest=0;
+  for(const b of buildings)rest+=most(b);
 
   function vertex(x,y,z,nx,ny,nz,u,v,cell,col) {
     pos[n*3]=x;pos[n*3+1]=y;pos[n*3+2]=z;
@@ -98,6 +108,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   for(const b of buildings) {
     if(capacity-n<15)break;
     const {rings,base,height,cx,cz,key,corners}=b;
+    rest-=most(b);
     if(n+corners*5>capacity)continue;
     const front=height>=38&&fronts?.get(b);
     const style=b.style||front?.style||styleFor(b,lat,lon);
@@ -172,10 +183,10 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
           continue;
         }
         let lower=base,bottom=skirt;
-        const band=style.ground,narrow=length<.55*style.wall.width;
+        const band=style.ground,narrow=tooNarrow(style.wall,length);
         const shop=!base&&band&&space>=4&&top>band.height+2&&length>=.55*band.width;
         const street=r===0&&(shop||!narrow&&style.rear)
-          ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length):0;
+          ?zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length,style.wall.regional?boulevard:0):0;
         const party=front?.party?.[i]||0;
         const lobby=shop&&(street===2||street===1&&top<9);
         if(facade&&!r) {
@@ -195,6 +206,12 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
         // rear in the courtyard only.
         const cell=narrow||party>=top?style.side:!street&&style.rear&&(r||!style.wall.regional)?style.rear:style.wall;
         if(lobby) {
+          // Down a slope the shops would repeat below their own floor.
+          if(style.wall.regional&&space>=8&&capacity-n-4*corners-8>=rest+allowance) {
+            opaquePanel(panel,x,z,X,Z,nx,nz,length,bottom,0,style.tint);
+            bottom=0;
+            space-=4;
+          }
           wall(x,z,X,Z,nx,nz,length,bottom,base,band.height,party?style.side:band,style.tint,!party);
           lower=bottom=band.height;
           space-=4;
@@ -208,6 +225,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     if(roofLimit&&!peak&&!holes.length)roofPlan(roofs,flat,b,style,count,roofLimit,axis);
     anchors[count*3]=cx;anchors[count*3+1]=cz;anchors[count*3+2]=n;
     if(b.inferred&&inferred<0)inferred=count;
+    if(places)places[count]=b.place??(count?places[count-1]:0);
     if(ranks)ranks[count]=b.rank;
     ends[count++]=f;
   }
@@ -215,6 +233,6 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   const trim=(array,len)=>array.length===len?array:array.slice(0,len);
   return {pos:trim(pos,n*3),normal:trim(normal,n*3),uv:trim(uv,n*2),layer:trim(layer,n*2),
     tint:trim(tint,n*4),faces:n<=65535&&Index===Uint32Array?new Uint16Array(faces.subarray(0,f)):trim(faces,f),
-    ...(inferred>=0?{inferred:Uint32Array.of(inferred)}:{}),
+    ...(inferred>=0?{inferred:Uint32Array.of(inferred)}:{}),...(places?{places:trim(places,count)}:{}),
     anchors:trim(anchors,3*count),ends:trim(ends,count),...(roofs.length?{roofs:new Float32Array(roofs)}:{})};
 }

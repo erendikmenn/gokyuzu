@@ -1,37 +1,9 @@
 import assert from 'node:assert/strict';
 import { Group } from 'three';
-import { close, measure } from './world-landmark-measure.mjs';
+import { close, facing, measure } from './world-landmark-measure.mjs';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
-
-// A face lit from behind looks black in daylight. Seen from above and from
-// all sides, level and from an aircraft, the surveyed models must turn
-// their front to the viewer.
-function facing(m,id) {
-  let seen=0,back=0;
-  const look=(origin,direction)=>{
-    const p=m.face(origin,direction);
-    if(p===undefined)return;
-    seen++;
-    if(p>.02)back++;
-  };
-  for(let i=0;i<40;i++)for(let j=0;j<40;j++) {
-    const x=m.min.x+(m.max.x-m.min.x)*(i+.5)/40,z=m.min.z+(m.max.z-m.min.z)*(j+.5)/40;
-    const y=1+(m.max.y-1)*(j+.5)/40;
-    look([x,300,z],[0,-1,0]);
-    look([x,y,400],[0,0,-1]);
-    look([x,y,-400],[0,0,1]);
-    look([400,y,z],[-1,0,0]);
-    look([-400,y,z],[1,0,0]);
-    if((i+j)%2===0)for(let k=0;k<8;k++) {
-      const a=(k+.3)*Math.PI/4,u=Math.sin(a),v=Math.cos(a);
-      look([x-500*u,289,z-500*v],[u,-.577,v]);
-    }
-  }
-  assert.ok(seen>2000,id+' probes '+seen);
-  assert.ok(back/seen<.01,id+' faces turned inside out '+back+'/'+seen);
-}
 
 for(const detail of [false,true]) {
   const c=measure('colosseum',detail);
