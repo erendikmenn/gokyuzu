@@ -31,11 +31,13 @@ import { loadCode } from '../core/load-code.js';
 import { createApronMix } from './apron.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed, voiceClass } from './alert-prefs.js';
 import { VOICES } from './voices/index.js';
+import { LOOPS } from './loops/index.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
 
 const ASSET_BASE = new URL('../../assets/audio/', import.meta.url).href;
 const VOICE_BASE = new URL('./voices/', import.meta.url).href;      // the spoken warnings that come with the code (voices/index.js)
+const LOOP_BASE = new URL('./loops/', import.meta.url).href;        // … and the engine and wind loops (loops/index.js)
 const C_SOUND = 343;
 const MAX_DELAY = 12;          // s of propagation delay (≈4 km); farther sources are inaudible anyway
 const FT = 3.28084;
@@ -429,6 +431,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   async function loadBuffer(rel, job) {
     if (VOICES[rel]) return fetchDecode(`${VOICE_BASE}${rel}.mp3?v=${VOICES[rel].h}`, job);
+    const own = LOOPS[rel];
+    if (own && canM4A()) {
+      const buf = await fetchDecode(`${LOOP_BASE}${rel}.m4a?v=${own.h}`, job);
+      if (own.loopDur) buf.__loop = { start: own.loopStart, dur: own.loopDur };
+      return buf;
+    }
     const m = (await loadManifest())[rel];
     // The publish build writes a separate content hash for each format.
     const url = ext => ASSET_BASE + rel + '.' + ext + (m?.h?.[ext] ? `?v=${m.h[ext]}` : '');
@@ -505,7 +513,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   function normFor(rel, loop) {
-    const m = manifest && manifest[rel];
+    const m = (canM4A() && LOOPS[rel]) || (manifest && manifest[rel]);
     if (!m || !loop || typeof m.lufs !== 'number') return 1;
     return db(clamp(TARGET_LUFS - m.lufs, -6, 6));
   }
@@ -601,7 +609,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     em.ei = +(/^eng(\d)$/.exec(name)?.[1] ?? 0) - 1;
     // ground reflection (image source): a second, slightly later arrival → the sweeping comb 'flanger' of a flyby
     em.refl = ctx.createDelay(0.25); em.refl.delayTime.value = 0.01;
-    em.reflLP = ctx.createBiquadFilter(); em.reflLP.type = 'lowpass'; em.reflLP.frequency.value = 1800; em.reflLP.Q.value = 0.5;
+    em.reflLP = ctx.createBiquadFilter(); em.reflLP.type = 'lowpass'; em.reflLP.frequency.value = 800; em.reflLP.Q.value = 0.5;
     em.reflG = gainNode(0);
     em.post.connect(em.refl).connect(em.reflLP).connect(em.reflG).connect(em.cone);
     em.turb = 0; em.turbTarget = 0; em.turbNext = 0;
@@ -970,7 +978,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     L.last.rate = undefined; L.last.lp = undefined; L.last.ext = undefined; L.last.int = undefined;   // re-sent next update
   }
 
-  const REAR_PTS = [[0, 0.28], [60, 0.34], [90, 0.5], [120, 0.8], [145, 1], [165, 0.95], [180, 0.85]];
+  const REAR_PTS = [[0, 0.5], [60, 0.58], [90, 0.7], [120, 0.88], [145, 1], [165, 0.95], [180, 0.85]];
   function directivity(dir, em) {
     if (!dir || dir === 'omni' || !em) return 1;
     const c = em.cos;
@@ -1634,10 +1642,17 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       vC.copy(vCam).sub(em.world);
       const d = Math.max(0.5, vC.length());
       em.d = d;
-      em.cos = vC.dot(vFwd) / d;
-      // atmospheric turbulence: at a distance the high frequencies 'swish' (random scintillation of the absorption)
+      // atmospheric turbulence: at a distance the high frequencies 'swish' (random scintillation of the absorption);
+      // only a little: at eight times this depth every aircraft that flew away went wah-wah
       if (now >= em.turbNext) { em.turbTarget = Math.random() * 2 - 1; em.turbNext = now + 0.15 + Math.random() * 0.45; }
       em.turb += (em.turbTarget - em.turb) * Math.min(1, dt * 4);
+      // retarded time: tau = |P(t - tau) - L(t)| / c on the position history
+      const tau = solveTau(I, em.tau, now, vA, mach);
+      histAt(I, now - tau, vC);
+      em.retarded.copy(vC).add(vA);
+      // the angle under which the sound that arrives now left the aircraft: at Mach 0.6 it has long passed when its approach is heard
+      vC.copy(vCam).sub(em.retarded);
+      em.cos = vC.dot(vFwd) / Math.max(0.5, vC.length());
       // jet mixing noise is darkest near the jet axis (large-scale structures), brighter to the side/front; the shock fronts
       // of a fighter's full power and burner keep their edge there (crackle)
       if (em.def.aftDb) {
@@ -1645,16 +1660,12 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         const e = em.ei >= 0 && I.profile.category === 'fighter' ? s.eng[em.ei] : null;
         setP(em, 'aft', em.aft.gain, -em.def.aftDb * aftT * (e ? 1 - Math.max(0.75 * e.ab, 0.4 * sstep(0.7, 1, e.pow)) : 1), 0.08);
       }
-      // retarded time: tau = |P(t - tau) - L(t)| / c on the position history
-      const tau = solveTau(I, em.tau, now, vA, mach);
-      histAt(I, now - tau, vC);
-      em.retarded.copy(vC).add(vA);
       // the path of the sound that arrives now. A little gentler than 1 / r: loudspeakers cannot give the 100 dB between a
       // burner next to the listener and an aircraft on the horizon
       const heard = Math.max(0.5, em.retarded.distanceTo(vCam)), far = sstep(150, 1500, heard);
-      const gd = Math.pow(Math.min(1, em.ref / heard), 0.72) * extDb * (1 + 0.18 * sstep(300, 3000, heard) * em.turb);
+      const gd = Math.pow(Math.min(1, em.ref / heard), 0.84) * extDb * (1 + 0.05 * sstep(300, 3000, heard) * em.turb);
       setP(em, 'dist', em.dist.gain, heard > 15000 ? 0 : gd, 0.05);
-      setP(em, 'lp', em.lp.frequency, clamp(24000 * Math.pow(80 / Math.max(heard, 80), 0.75) * (1 + 0.4 * far * em.turb), 400, 22000), 0.08);
+      setP(em, 'lp', em.lp.frequency, clamp(24000 * Math.pow(80 / Math.max(heard, 80), 0.95) * (1 + 0.08 * far * em.turb), 400, 22000), 0.08);
       const jump = em.rejump || Math.abs(tau - em.tau) > Math.max(0.15, 4 * dt);
       em.rejump = false;
       em.tau = tau;
@@ -1689,7 +1700,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         const R2 = dx * dx + dz * dz;
         const r1 = Math.sqrt(R2 + (hs - hl) * (hs - hl)), r2 = Math.sqrt(R2 + (hs + hl) * (hs + hl));
         const dly = (r2 - r1) / C_SOUND;
-        const rg = dly < 0.2 ? 0.55 * (r1 / r2) * (1 - sstep(0.08, 0.2, dly)) : 0;
+        const rg = dly < 0.2 ? 0.2 * (r1 / r2) * (1 - sstep(0.08, 0.2, dly)) : 0;
         const dNow = clamp(dly, 0.00005, 0.2);
         if (em.last.reflD !== undefined && Math.abs(dNow - em.last.reflD) > Math.max(0.004, 0.25 * dt)) {
           // geometry jump (camera cut / reset): hide the delay step instead of sweeping through it
@@ -1761,7 +1772,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         setP(L, 'lp', L.f.frequency, hz, 0.08);
       }
       if (L.ext && !extParked) setP(L, 'ext', L.ext.gain, num(val(def.ext, s, e)) * directivity(typeof def.dir === 'function' ? def.dir(s, e) : def.dir, L.em)
-        * (def.abeam && L.em ? 1 + (def.abeam(s, e) - 1) * (1 - L.em.cos * L.em.cos) ** 2 : 1), 0.05);
+        * (def.abeam && L.em ? 1 + (def.abeam(s, e) - 1) * (1 - L.em.cos * L.em.cos) ** 2 : 1)
+        // convective amplification (Lighthill): a jet that comes closer is heard louder ahead of it, up to 6 dB
+        * (def.ahead && L.em?.cos > 0 ? Math.min(2, (1 - Math.min(0.9, mach) * L.em.cos) ** -2) : 1), 0.05);
       if (L.int) setP(L, 'int', L.int.gain, num(val(def.int, s, e)), 0.05);
     }
 

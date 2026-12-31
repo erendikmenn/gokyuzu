@@ -33,26 +33,26 @@ def put(y, x, t, a=1.0):
 def wind_ext(L=8.0, seed=1):
     """Airframe / passing-air noise: textured broadband (gusts reshape the spectrum) with a little flutter."""
     n = loop_len(L); rng = R(seed)
-    y = textured_noise(n, lambda f: (bump(f, 260, 1.6) + 0.35 * bump(f, 2500, 1.3)) * hp(f, 25, 2), rng,
-                       fields=((0.25, 1.0, 4.0), (1.5, 2.0, 3.0)))
-    y *= am_env(n, rng, 0.2, 0.5) * band_am(n, rng, 0.1, 4, 18)
+    y = textured_noise(n, lambda f: (bump(f, 190, 1.1) + 0.03 * bump(f, 2200, 1.0)) * hp(f, 25, 2), rng,
+                       fields=((0.25, 1.0, 1.6), (1.5, 2.0, 1.2)))
+    y *= am_env(n, rng, 0.08, 0.5) * band_am(n, rng, 0.05, 4, 18)
     return y
 
 
 def wind_canopy(L=6.0, seed=2):
     """Bubble canopy boundary-layer noise: bright hiss + low rumble, with a little buffeting."""
     n = loop_len(L); rng = R(seed)
-    y = textured_noise(n, lambda f: (bump(f, 1600, 1.4) + 0.6 * bump(f, 180, 1.0)) * hp(f, 30, 2), rng,
-                       fields=((0.12, 0.8, 3.0), (1.0, 1.5, 2.0)))
-    y *= am_env(n, rng, 0.1, 0.7) * band_am(n, rng, 0.1, 6, 30)
+    y = textured_noise(n, lambda f: (bump(f, 1600, 1.4) + 0.6 * bump(f, 240, 1.0)) * hp(f, 60, 2), rng,
+                       fields=((0.12, 1.0, 0.8), (1.0, 1.5, 0.5)))
+    y *= am_env(n, rng, 0.03, 0.7)
     return y
 
 
 def wind_deck(L=6.0, seed=3):
     """Airliner flight deck airflow (windshield/nose boundary layer): dark broadband roar."""
     n = loop_len(L); rng = R(seed)
-    y = textured_noise(n, lambda f: (bump(f, 480, 1.5) + 0.22 * bump(f, 4200, 1.2)) * hp(f, 35, 2), rng,
-                       fields=((0.3, 1.0, 2.5), (1.5, 2.0, 2.0)))
+    y = textured_noise(n, lambda f: (bump(f, 480, 1.4) + 0.16 * bump(f, 4200, 1.2)) * hp(f, 110, 2), rng,
+                       fields=((0.3, 1.0, 0.8), (1.5, 2.0, 0.5)))
     return y
 
 
@@ -72,9 +72,9 @@ def buffet(L=5.0, seed=4):
 def gear_drag(L=5.0, seed=5):
     """Turbulent airflow around extended gear legs and open bays: rumbly, rattly roar."""
     n = N(L); rng = R(seed)
-    y = broadband(n, rng, lambda f: bump(f, 220, 1.3) * hp(f, 30, 2), 0, 0.0)
-    y *= band_am(n, rng, 0.35, 3, 20)
-    y += 0.6 * rumble(n, rng, 60, 0.8, 0.5, 6)
+    y = broadband(n, rng, lambda f: bump(f, 240, 1.2) * hp(f, 80, 2), 0, 0.0)
+    y *= band_am(n, rng, 0.14, 3, 20)
+    y += 0.25 * rumble(n, rng, 75, 0.7, 0.2, 6)
     return y
 
 

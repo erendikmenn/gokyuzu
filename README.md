@@ -238,7 +238,7 @@ The older island prototype (a Cessna over a small island) is still in `ada.html`
 | What | Licence |
 |---|---|
 | Code (everything in this repository unless listed below) | [Apache License 2.0](LICENSE) |
-| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps, screenshots and fighter voices (`src/audio/voices/**/*.mp3`) | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
+| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps, screenshots and fighter voices (`src/audio/voices/**/*.mp3`) and engine loops (`src/audio/loops/**/*.m4a`) | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
 | Map data in `data/` and `blender/landmarks*/layout.json`; OSM-derived data inside the assets | [ODbL 1.0](data/README.md) |
 | FlightGear-derived sounds (`tools/audio/third_party/flightgear/` and the sounds made from them) | GPL-2.0 |
 | B612 fonts (`src/avionics/fonts/`) | SIL OFL 1.1 |

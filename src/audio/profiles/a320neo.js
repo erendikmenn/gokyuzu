@@ -21,12 +21,14 @@ export function airlinerEngineLayers(dir, o = {}) {
     { id: 'buzzsaw', file: `${dir}/buzzsaw`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.4, rear: 0.1 },
       ext: db(o.buzzDb ?? -3), int: db(o.buzzIntDb ?? -25),
       gain: (s, e) => e.on * sstep(...(o.buzzFrom ?? [0.8, 0.93]), e.n1s), rate: (s, e) => e.n1s / 0.95 },
-    { id: 'jet_lo', file: `${dir}/jet_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ext: 1, int: db(o.jetIntDb ?? -13),
+    { id: 'jet_lo', file: `${dir}/jet_lo`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: db(o.jetIntDb ?? -17),
       gain: (s, e) => e.on * e.lit * xfade(e.n1s, JET_REFS, 0) * linDb(e.pow, 0, 0.8, -16, -5),
       rate: (s, e) => 0.92 + 0.14 * e.pow, lp: (s, e) => 2200 + 9000 * e.pow },
-    { id: 'jet_hi', file: `${dir}/jet_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ext: 1, int: db(o.jetIntDb ?? -13),
+    { id: 'jet_hi', file: `${dir}/jet_hi`, emitter: 'eng', perEngine: true, dir: 'rear', ahead: true, ext: 1, int: db(o.jetIntDb ?? -17),
       gain: (s, e) => e.on * e.lit * xfade(e.n1s, JET_REFS, 1) * linDb(e.pow, 0.2, 1, -10, 0),
       rate: (s, e) => 0.9 + 0.12 * e.pow },
+    { id: 'cabin', file: `${dir}/cabin`, emitter: 'eng', perEngine: true, ext: 0, int: db(o.cabinDb ?? -3), intPath: 'direct',
+      gain: (s, e) => e.on * linDb(e.pow, 0, 1, -8, 0), rate: (s, e) => clamp(e.n1s / 0.88, 0.2, 1.3) },
     { id: 'reverse', file: `${dir}/reverse`, emitter: 'eng', perEngine: true, dir: { front: 1, side: 0.9, rear: 0.6 },
       ext: db(o.revDb ?? 0), int: db(-15),
       gain: (s, e) => e.on * e.lit * e.rev * (0.3 + 0.7 * sstep(0.1, 0.7, e.pow)), rate: (s, e) => 0.92 + 0.12 * e.pow },
@@ -56,8 +58,8 @@ export default {
   exteriorDb: -2.5,
   layers: [
     // LEAP-1A: 18 broad composite blades, a quiet, wide rush; the buzz-saw only close to take-off thrust
-    ...narrowbodyEngineLayers('a320neo', { fanDb: -2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
-    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -4, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
+    ...narrowbodyEngineLayers('a320neo', { fanDb: 0.5, cabinDb: 2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
+    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -9, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
       flapMotorDb: -17, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
       gearDragDb: -3, buffetDb: -4, gearNoise }),
     // the power transfer unit under the cabin floor: the 'barking dog'

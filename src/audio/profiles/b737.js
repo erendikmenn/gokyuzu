@@ -15,10 +15,10 @@ export default {
   interior: { lp: 750, q: 0.5, engineDb: 1 },
   exteriorDb: -2.5,
   layers: [
-    ...narrowbodyEngineLayers('b737', { fanDb: 0, buzzDb: -2 }),
-    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -3, windLp: 1000, windLpSlope: 20, flapMotor: 'flap_boeing',
+    ...narrowbodyEngineLayers('b737', { fanDb: 2, cabinDb: 7, buzzDb: -2 }),
+    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -13, windLp: 1000, windLpSlope: 20, flapMotor: 'flap_boeing',
       flapMotorDb: -16, flapMotorExtDb: -7, avionicsDb: -14, transonicBuffet: 0.3, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -15, rollDb: -12,
-      gearDragDb: -3, buffetDb: -3 }),
+      gearDragDb: -8, buffetDb: -3 }),
     { id: 'trim_wheel', file: 'b737/trim_wheel', onDemand: true, int: db(-10), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.trimMoving || 0), tau: 0.03 },
   ],
   shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow', gearLockDown: 'b737/leg_locks', brakeLever: 'b737/brake_lever' },

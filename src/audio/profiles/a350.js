@@ -18,7 +18,7 @@ const fanBank = airlinerEngineLayers('a350', {
 for (const l of fanBank) if (l.id === 'fan_lo') l.rate = (s, e) => clamp(e.n1s / .25, .3, 2.32);
 const gearNoise = g => sstep(.16, .87, g) + .28 * sstep(0, .16, g) * (1 - sstep(.87, 1, g));
 const airframe = airframeLayers({
-  cockpitWind: 'wind_deck', windIntDb: -5, windLp: 1030, windLpSlope: 18, flapMotor: 'flap_motor',
+  cockpitWind: 'wind_deck', windIntDb: -7, windLp: 1030, windLpSlope: 18, flapMotor: 'flap_motor',
   flapMotorDb: -14, flapMotorExtDb: -8, avionicsDb: -17, transonicBuffet: .32, airframeNoise: 1.1,
   gearMotorRate: .94, brakeMoanDb: -12, gearMotorDb: -15, rollDb: -15, gearDragDb: -4, buffetDb: -5, gearNoise,
 });
