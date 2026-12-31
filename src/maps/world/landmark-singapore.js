@@ -29,7 +29,7 @@ const at=(ring,y)=>ring.map(([x,z])=>[x,y,z]);
 const deck=[[16.7,-155.8],[20.9,-170.7],[23.9,-176.7],[28,-182],[34,-184.4],[40.6,-180.8],[44.7,-171.9],[47.7,-150.4],[44.7,-129.6],[40.6,-106.3],[35.2,-84.8],[28.6,-61.6],[19.1,-33.5],[4.8,-1.3],[-10.1,29.7],[-47.1,90.5],[-82.3,134.6],[-96.6,130.5],[-106.1,122.1],[-112.1,110.8],[-95.4,90.5],[-67.4,50.5],[-55.5,31.5],[-37,-3.1],[-23.2,-34.1],[-9.5,-69.3],[1.8,-104.5],[9.5,-133.7]];
 // Three towers of two slabs each. The western slab stands almost upright, the
 // eastern one curves out to its foot, with a glass hall between them. One deck
-// of 340 metres lies over all three and runs 66 metres beyond the last.
+// of 340 metres lies over all three and runs almost 60 metres beyond the last.
 export function marinaBaySands(m) {
   const {detail,face,night,beam}=m, H=193, leg=11;
   // North-western and south-western ends of the bay side, depth at the foot, top of the slope.

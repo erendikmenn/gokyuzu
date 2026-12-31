@@ -234,7 +234,7 @@ export const regions=[{
   places:[[35.6759,139.7448,105,'stone'],[35.7188,139.7765,62,'stone'],[35.6803,139.7286,62,'stone'],[35.6863,139.7714,55,'stone'],
     [34.68733,135.52586,24,'keep'],[35.1856,136.8991,28,'keep'],[34.8394,134.6939,30,'keep'],
     // Platform roofs and canopies of Tokyo Station; stalls and cloister of Sensō-ji.
-    [35.680725,139.767761,10,'low'],[35.681284,139.767064,62,'low'],[35.682113,139.765851,12,'low'],[35.680953,139.76543,16,'low'],[35.680633,139.765297,9,'low'],[35.680673,139.764693,16,'low'],[35.682085,139.765377,12,'low'],[35.714268,139.796694,24,'keep'],[35.714059,139.796117,6,'keep']],
+    [35.680416,139.767834,12,'low'],[35.681467,139.768244,12,'low'],[35.682673,139.766754,8,'low'],[35.680725,139.767761,10,'low'],[35.681284,139.767064,62,'low'],[35.682113,139.765851,12,'low'],[35.680953,139.76543,16,'low'],[35.680633,139.765297,9,'low'],[35.680673,139.764693,16,'low'],[35.682085,139.765377,12,'low'],[35.714268,139.796694,24,'keep'],[35.714059,139.796117,6,'keep']],
   noHalls:true,
   most:{japan_machiya:10.5,japan_house:12},
   towers:{office:['glass_blue','japan_office','glass_dark','ribbon_light','glass_sky','japan_office','grid_precast','glass_green'],
@@ -313,8 +313,8 @@ export const regions=[{
   // The National Gallery, Raffles, the National Museum, the Victoria Theatre,
   // the Fullerton, St Andrew's.
   places:[[1.2903,103.8515,72,'stone'],[1.2949,103.8545,75,'stone'],[1.2968,103.8485,52,'stone'],[1.2885,103.8515,34,'stone'],[1.2862,103.8531,46,'stone'],[1.2924,103.8524,32,'stone'],
-    // The Sultan Mosque; the halls and shops of Marina Bay Sands.
-    [1.30224,103.85906,28,'stone'],[1.282381,103.858362,8,'glass'],[1.283925,103.859602,8,'glass'],[1.285062,103.860031,8,'glass'],[1.284019,103.858894,8,'glass'],[1.283113,103.860463,8,'glass'],[1.285263,103.861109,8,'glass']],
+    // The floating stage; the Sultan Mosque; the halls and shops of Marina Bay Sands.
+    [1.288658,103.858942,20,'low'],[1.30224,103.85906,28,'stone'],[1.282381,103.858362,8,'glass'],[1.283925,103.859602,8,'glass'],[1.285062,103.860031,8,'glass'],[1.284019,103.858894,8,'glass'],[1.283113,103.860463,8,'glass'],[1.285263,103.861109,8,'glass']],
   noHalls:true,
   most:{singapore_shophouse:17},
   towers:{office:['glass_blue','glass_dark','singapore_condominium','glass_sky','ribbon_light','glass_green','piers_light','glass_blue'],
@@ -1255,8 +1255,8 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
   if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }
-// Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the
-// region's own.
+// Wall and roof of each kind of place. 'civic', 'brick', 'house' and 'roof'
+// are the region's own, the house in its lightest colour.
 const finishes={
   stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],
   low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],keep:['house','roof'],
@@ -1268,7 +1268,7 @@ export function regionalPlace(r,plan,lat,lon) {
   // The keep has windows, the walls around it have none.
   if(kind==='castle'&&plan.height>21)kind='stone';
   if(!kind)return null;
-  const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:r.houses[0],roof:r.roof},[wall,roof]=finishes[kind];
+  const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:{...r.houses[0],tints:r.houses[0].tints.slice(0,1)},roof:r.roof},[wall,roof]=finishes[kind];
   return {wall:own[wall]||wall,roof:own[roof]||roof};
 }
 /** The height of a palace whose outline is drawn although the map hides it. */

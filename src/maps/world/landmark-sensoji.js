@@ -89,6 +89,8 @@ function hall(m,x,z) {
   }
   box(x,11.8,back+20.4,31,.9,1,red);
   lantern(m,x,back+18.6,6.6,1.9,4.9);
+  // Closes the attic between the walls and the soffit.
+  box(x,13,back+1.5,33.9,2.6,32.1,dark);
   eaves(m,x,z,13.1,47.6,46.4,22.6,0,15.5,{lift:1.7,knee:.5,ribs:26,soffit:.31});
 }
 function gate(m,x,z) {
@@ -106,12 +108,13 @@ function gate(m,x,z) {
     box(x,6.3,z+s*4.15,21.9,.9,.9,red);
     for(const i of sides)if(detail)lathe(m,x+i*4.2,z+s*3.6,[[3.4,.6],[3.8,.85,gold],[5.8,.85,gold],[6.1,.5,gold]],8);
   }
-  box(x,6.8,z,21,.5,8.4,dark);
+  box(x,6.8,z,21,1.3,8.4,dark);
   lantern(m,x,z+3.2,2.9,1.5,3.7);
   eaves(m,x,z,7.7,30.4,17.4,20.6,8.4,2.5,{lift:.9,ribs:20,soffit:.55});
   box(x,9.4,z,19.6,5.2,7.4,plaster);
   box(x,10.2,z,22,.35,9.8,red);railing(m,x,z,21.6,9.4,10.5);
   bays(m,x,z,20,7.8,10.5,4.1,5,2,[plaster,0x6a372b]);
+  box(x,14.5,z,19.6,2,7.4,dark);
   eaves(m,x,z,14.7,30.8,17.8,18.4,0,6.2,{lift:1.1,knee:.5,ribs:20,soffit:.57});
   // A pair of straw sandals hangs on the north side.
   if(detail)for(const s of sides)box(x+s*8.4,1.7,z-4.6,1.5,4.5,.35,0xb79a5e);
@@ -132,8 +135,8 @@ function pagoda(m,x,z) {
       if(detail)for(const k of sides)panel(m,p,k*w*.335,y+.8,w*.22,h-2,.14,green);
     }
     // Bracket course below the eaves.
-    box(x,y+h-.7,z,w+.4,.9,w+.4,dark,w+3.4,w+3.4);
-    eaves(m,x,z,y+h+.2,e,e,i===4?.9:6.95-i*.55,i===4?.9:6.95-i*.55,roof-.2,{lift:.75,ribs:detail?6:0,soffit:.45});
+    box(x,y+h-.7,z,w+.4,1.25,w+.4,dark,w+3.4,w+3.4);
+    eaves(m,x,z,y+h+.2,e,e,i===4?.9:6.95-i*.55,i===4?.9:6.95-i*.55,roof-.2,{lift:.75,ribs:detail?6:0,soffit:.64});
     y+=h+roof;
   }
   // Bronze spire of nine rings.

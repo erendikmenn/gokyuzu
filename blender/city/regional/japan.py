@@ -71,8 +71,8 @@ def zakkyo():
             box(ox + 0.25, ox + 3.1, -0.1, 0.0, z + 0.62, z + 0.93, band_)
             on_shelf(ox + 4.45, z + 0.3, unit, frame)
             # A sign on brackets, end on to the street, one box per tenant.
-            board(ox + 3.3, ox + 3.86, z + 0.35, z + 2.75, 0.55 - 0.03 * f, faces[1 + (f * 2) % 4], faces[0], 4, True)
-            board(ox + 5.7, ox + 7.6, z + 0.06, z + 0.45, 0.12, faces[(f + 3) % 5], faces[0 if f else 2], 5)
+            board(ox + 3.3, ox + 3.86, z + 0.35, z + 2.75, 0.55 - 0.03 * f, faces[1 + (f * 2) % 4], faces[0], 4, True, seed=f)
+            board(ox + 5.7, ox + 7.6, z + 0.06, z + 0.45, 0.12, faces[(f + 3) % 5], faces[0 if f else 2], 5, seed=f)
         box(ox + 7.86, ox + 8.0, -0.18, 0.0, oz, oz + H, band_)
         pipes([ox + 4.06], oz, oz + H, frame)
     periodic(b)

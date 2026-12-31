@@ -249,7 +249,7 @@ for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.77
   const r=regions.find(q=>q.id===id),wears=h=>Array.from({length:400},(_,i)=>styleFor({area:200,height:h,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon).wall);
   assert.ok(wears(low).some(w=>w.name===cell),cell);
   assert.ok(wears(high).every(w=>w.name!==cell&&w.regional),cell+' on a tall block');
-  const roofs=Array.from({length:400},(_,i)=>styleFor({area:200,height:24,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon));
+  const roofs=Array.from({length:400},(_,i)=>styleFor({area:200,height:high,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon));
   if(id!=='hongkong')assert.ok(roofs.filter(s=>s.roof===r.roof).length<80,id+' flat roofs on tall blocks');
   assert.ok(r.deck&&!/concrete/.test(r.deck),id+' has no parking bays on its roofs');
   for(const name of Object.keys(r.most))assert.ok(r.cells.some(c=>c.name===name)&&!r.modern.some(c=>c.name===name),name);
@@ -462,6 +462,15 @@ assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apart
 for(const [lat,lon] of [[34.68733,135.52586],[35.1856,136.8991],[34.8394,134.6939]]) {
   const s=styleFor({area:700,height:46,base:0,key:9,zone:'',tags:{},cx:0,cz:0},lat,lon);
   assert.ok(s.wall.name==='japan_house'&&s.roof===by('japan').roof,'keep at '+lat);
+  assert.deepEqual(s.tint,by('japan').houses[0].tints[0],'light keep at '+lat);
+}
+// Platform roofs, canopies, stalls and a floating stage keep their one storey.
+for(const [lat,lon] of [[35.681041,139.76665],[35.681267,139.76725],[35.681198,139.767624],[35.682113,139.765851],[35.680985,139.765561],[35.680928,139.765309],[35.680633,139.765296],[35.680673,139.764693],[35.680418,139.767836],[35.681466,139.768246],[35.714167,139.796793],[35.714355,139.796809],[35.714364,139.7966],[35.714185,139.796572],[35.714059,139.796117],[1.288658,103.858942]])
+  assert.equal(regionalHeight({area:300,perimeter:80,height:5,base:0,seed:9,zone:'',cx:0,cz:0},lat,lon),5,'low at '+lat);
+// Every kind of place and every wall of a tower exists.
+for(const r of regions) {
+  for(const [lat,lon,,kind] of r.places||[])assert.ok(regionalPlace(r,{cx:0,cz:0,height:9,area:300},lat,lon)?.wall,r.id+' '+kind+' at '+lat);
+  for(const w of [...(r.towers?.office||[]),...(r.towers?.flats||[])])assert.ok(w?.name,r.id+' tower');
 }
 // The far layer carries indices of the shared atlas only.
 const far=(wall,roof,height,lat,lon,seed=77,area=240,at={})=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area,...at},named);

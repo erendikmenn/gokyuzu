@@ -34,7 +34,7 @@ export function icc(m) {
     // Foot, then the shaft in three zones with mechanical floors between.
     lean(W,R,W,R,-2,46,{...glass,lit:.02},k);
     // Sheets hung in front of the face: [half width, distance, height].
-    const sheet=[[[21.3,33.8,47],[19.4,42,43.5],[17.6,50.5,40]],[[20,R+4.4,-2],[21.4,R+3.6,40],[22,R+2,80],[W,R+.1,110]],
+    const sheet=[[[21.3,33.8,47],[20.2,39,45]],[[20,R+4.4,-2],[21.4,R+3.6,40],[22,R+2,80],[W,R+.1,110]],
       [[21.7,33.3,60],[19.5,41.3,47.5],[17.5,50,40],[15.5,58.3,35.5],[13.3,66.7,33],[5,100,-2]]][k===3?1:k];
     sheet.slice(1).forEach(([w,d,y],i)=>{
       const [w0,d0,y0]=sheet[i],[A,B]=ring(w0,d0,y0),[C,E]=ring(w,d,y),col=night?glow(0x6f8796):silver[i%3];
@@ -46,7 +46,6 @@ export function icc(m) {
         else for(const [p,q] of [[E,B],[A,C]])face(silver[1],[p[0],-3,p[2]],[q[0],-3,q[2]],q,p);
       }
     });
-    if(k===0)for(const s of sides)m.beam(at(s*15,18,44),at(s*15,42,44),.6,steel);
     if(k===2)face(silver[1],...ring(21.7,33.3,60).map(p=>[p[0],60,p[2]]),at(W,66,R),at(-W,66,R));
     const inset=y=>R-1.9*Math.max(0,(y-46)/(H-46))**1.6;
     const zones=[46,171,178,297,304,402,409,H];

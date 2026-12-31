@@ -23,6 +23,12 @@ for(const detail of [false,true]) {
   for(const [x,z,units] of [[0,-18,1],[-18,0,2],[18,0,3],[0,18,5]])close(b.roof(x,z),20+52.4*units+peak,1.5,'prism of '+units);
   b.dispose();
 
+  // ICC: the hall runs out to the north, falling like a tail. The south has none.
+  const i=measure('icc',detail);
+  close(i.roof(0,-45),44.5,2.5,'hall');close(i.roof(0,-62),34.6,1.5,'its middle');close(i.roof(0,-80),19,4,'its end');
+  assert.equal(i.roof(0,60),undefined,'the ring road is free');
+  i.dispose();
+
   // Marina Bay Sands: 191 m to the deck, 340 m long and 38 m wide, 66.5 m of
   // it in the air beyond the northern tower.
   const s=measure('marina-bay-sands',detail);
@@ -48,6 +54,9 @@ for(const detail of [false,true]) {
   const a=measure('artscience-museum',detail);
   place(a,1.28627,103.85926);
   close(Math.max(...a.points.filter(p=>p.z<-8&&p.x>-9).map(p=>p.y)),60,.1,'northern finger');assert.ok(Math.max(...a.points.filter(p=>p.x<-36).map(p=>p.y))<37,'low fingers in the west');
+  // The fingers touch and close to a bowl.
+  const bowl=Array.from({length:72},(_,k)=>a.roof(-9+20*Math.sin(k*Math.PI/36),20+20*Math.cos(k*Math.PI/36))>8);
+  assert.ok(bowl.filter(Boolean).length>62,'one bowl, '+bowl.filter(Boolean).length+' of 72');
   a.dispose();
 
   // Trees of 25 to 50 metres, and a walkway 22 metres up between two of them.
@@ -122,6 +131,8 @@ for(const detail of [false,true]) {
   }
   assert.ok(w.max.z-w.min.z>300,'a front of more than 300 m');
   close(w.hit([-200,10,10],[1,0,0]).x,-20.2,.4,'front to the square');
+  close(w.roof(-12,-13.3),29.3,.3,'roof of the centre');
+  for(const [x,z] of [[-15,123],[-17.4,-145.2]])close(top(w,x,z,1),27.8,.3,'end tower at '+z);
   w.dispose();
 }
 
