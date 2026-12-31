@@ -25,7 +25,8 @@ function within(rings,x,y) {
 // and is thin apart from its towers. The front of a house leans on the house,
 // a school with long wings has a thick part, a canopy covers a platform. The
 // front of a high house can stand a few metres off in the map, and a wing of
-// three storeys has a building at its end.
+// three storeys has a building at its end. No house is 300 m long: a wall like
+// that of Ávila may have more towers, and more houses that lean on it.
 function standsFree(rings,near,scale,barred,height) {
   const reach=height>7?[1,3,6]:[1];
   let all=0,open=0,deep=0,bar=0,joined=0;
@@ -46,7 +47,8 @@ function standsFree(rings,near,scale,barred,height) {
       if(barred(x,y))bar+=share;
     }
   }
-  return open>=.65*all&&(height<=10||joined<.12*all)&&deep<.15*all&&bar<.3*all;
+  const long=all*scale>=600;
+  return open>=.65*all&&(height<=10||joined<(long?.25:.12)*all)&&deep<(long?.2:.15)*all&&bar<.3*all;
 }
 
 const touches=(rings,near,scale)=>near.length>0&&rings[0].some(a=>near.some(q=>q[4][0].some((b,i,r)=>{
