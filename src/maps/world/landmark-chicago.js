@@ -9,7 +9,7 @@ const black=0x3a3e43, frame=0x4a4f55, bronze=[0x455059,0x505b65,0x3d4850], roof=
 // Willis Tower: nine square tubes of 75 feet, seven of which stop below the top.
 export function willis(m) {
   const {detail,night}=m,t=22.86;
-  const s={wall:black,roof,glass:bronze,floor:3.92,sill:.4,band:frame,bay:4.57,open:.72,pier:black,deep:.3,lit:.24,far:3,cope:0};
+  const s={wall:black,roof,glass:bronze,floor:3.92,sill:.4,band:frame,bay:4.57,open:.72,pier:black,deep:.3,lit:.24,blind:0x5b666f,far:3,cope:0};
   const plant=[[116,130],[255,263.5],[348,356.5],[424,442.1]];
   // Runs of tubes with the same height share their walls.
   const tiers=[[-8,203.6,[[-1.5,1.5,-1.5,1.5]]],
@@ -45,7 +45,7 @@ export function hancock(m) {
   const {detail,night,face}=m;
   const at=(k,y)=>{const t=Math.max(0,y)/344;return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([x,z])=>[x*(k[0]+(k[2]-k[0])*t),z*(k[1]+(k[3]-k[1])*t)]);};
   const K=[40.4,25.1,24.4,15.2],ring=y=>at(K,y);
-  const s={wall:black,roof,glass:bronze,floor:3.44,sill:.42,band:frame,bay:6,open:.8,pier:black,deep:.25,lit:.26,far:3};
+  const s={wall:black,roof,glass:bronze,floor:3.44,sill:.42,band:frame,bay:6,open:.8,pier:black,deep:.25,lit:.26,blind:0x5b666f,far:3};
   m.skin(ring(0).map(([x,z])=>[x,-8,z]),ring(0).map(([x,z])=>[x,0,z]),black,false);
   const levels=[0,61.5,123,184.5,246,307.5,336];
   for(let j=0;j<6;j++)taper(m,ring(levels[j]),ring(levels[j+1]),levels[j],levels[j+1],j===5?{...s,glass:[0x222529],lit:0,band:undefined}:s,j*3+1);

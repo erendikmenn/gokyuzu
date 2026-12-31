@@ -30,10 +30,10 @@ const tones=[0xefc38d,0xf6dca8,0xc4d0d2,0xe0b27c,0xf0e2c4,0xaebfc6];
  * floor, sill, band    storey height, share and colour of its spandrel
  * bay, open, pier      window pitch, share of glass and colour of the pier
  * deep    how far the piers stand out
- * lit     share of rooms with light after dark
+ * lit     share of rooms with light after dark; blind is their colour by day
  * far     bays and storeys drawn as one from a distance */
 export function curtain(m,p,w,y,top,s,seed=0) {
-  const {glass,floor=3.9,sill=.35,band,bay=3,open=.6,pier,deep=.3,lit=.12,far=3,blank=1.6}=s;
+  const {glass,floor=3.9,sill=.35,band,bay=3,open=.6,pier,deep=.3,lit=.12,far=3,blank=1.6,blind=0x8b98a0}=s;
   const h=top-y;
   if(w<blank||h<floor*.8)return;
   const k=m.detail?1:far,rows=Math.max(1,Math.round(h/floor/k)),cols=Math.max(1,Math.round(w/bay/k));
@@ -52,7 +52,7 @@ export function curtain(m,p,w,y,top,s,seed=0) {
     used.add(c+cols*r);
     const wide=pitch*(pier===undefined?.94:open),foot=band===undefined?.12:sill;
     panel(m,p,(c+.5)*pitch-w/2,y+(r+foot)*rise,wide,rise*(1-foot)*.96,.09,
-      m.night?glow(tone):key&64?0x8b98a0:glass[(seed+1)%glass.length]);
+      m.night?glow(tone):key&64?blind:glass[(seed+1)%glass.length]);
   }
   if(pier!==undefined)for(let i=0;i<=cols;i++) {
     const end=i===0||i===cols,wide=pitch*(1-open)*(end?.5:1);
