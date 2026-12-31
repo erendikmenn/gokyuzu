@@ -28,7 +28,7 @@ function others(own) {
   const F = P.filter((p) => !mine.has(p.pid) && !/WindowServer|claude/.test(p.name)), cmd = execFileSync('ps', ['-Ao', 'pid=,command='], { encoding: 'utf8', maxBuffer: 1 << 24 }).split('\n');
   // a film encoder or another browser shares the graphics card; another session's measuring script waits for a free machine: it goes first
   const busy = F.filter((p) => p.cpu > 10 && /ffmpeg|headless|Chrome for Testing|VTEncoder/.test(p.name)).map((p) => path.basename(p.name));
-  if (cmd.some((l) => /Python.* quiet\.py|^\s*\d+\s+node (\S*\/)?shoot\.mjs/.test(l))) busy.push('another measurement');
+  if (cmd.some((l) => /Python.* quiet\.py|^\s*\d+\s+node (\S*\/)?(shoot|replay|run)\d*\.mjs/.test(l))) busy.push('another measurement');
   return { cpu: F.reduce((a, p) => a + p.cpu, 0), busy: [...new Set(busy)] };
 }
 async function quiet() { let told = '', ok = 0; while (ok < 4) { const o = others(), why = o.busy.length ? o.busy.join(', ') : o.cpu > 170 ? 'processor' : ''; if (why) { ok = 0; if (why !== told) say(`waiting: ${why}`); told = why; await sleep(15000); } else { ok++; await sleep(4000); } } }
