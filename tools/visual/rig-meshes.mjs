@@ -73,6 +73,11 @@ export async function readScene(file) {
   return scene;
 }
 
+// the F-4's rig joins its flaps, slats and doors into one draw and leaves their own meshes empty (../../src/aircraft/cockpit-parts.js)
+const built = new WeakMap();
+/** A mesh's triangles, also when its rig has emptied it. */
+export const shapeOf = (o) => (o.geometry.attributes.position ? o.geometry : built.get(o)) ?? null;
+
 /** The game's rig on the full model; null when the asset is not here. */
 export async function readRig(id) {
   const file = modelFile(id);
@@ -81,7 +86,9 @@ export async function readRig(id) {
   const ink = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
   globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ink }), createElementNS: () => ({ style: {} }) };
   const [{ createRig }, { default: spec }] = await Promise.all([import(`../../src/aircraft/${id}/model.js`), import(`../../src/aircraft/${id}/spec.js`)]);
-  return { rig: createRig(await readScene(file)), spec };
+  const scene = await readScene(file);
+  scene.traverse((o) => { if (o.isMesh) built.set(o, o.geometry); });
+  return { rig: createRig(scene), spec };
 }
 
 /** What the rig needs to stand still; gear, flaps ... on top. */

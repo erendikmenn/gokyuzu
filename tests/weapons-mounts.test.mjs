@@ -1,0 +1,97 @@
+// What hangs where (src/weapons/mounts.js): the lists are whole, the sums are right, and on the real models everything fits, touches
+// what holds it and stays clear of the rest. The models' part is skipped where assets/aircraft/ is not there (it is not in git).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { PRESETS, stationsOf, stationOf, storeOf, piecesOf, checkLoad, loadMass, loadFuel, loadDrag, loadList, countOf } from '../src/weapons/mounts.js';
+import { cutParts } from '../src/aircraft/cut-parts.js';
+import { hang } from '../src/weapons/hang.js';
+import { applyLivery } from '../src/aircraft/livery.js';
+import { modelFile, readRig } from '../tools/visual/rig-meshes.mjs';
+import { between, fit, measure, solids, storeModels } from '../tools/visual/stores-fit.mjs';
+
+const IDS = ['f16', 'f4', 'kaan'];
+
+test('stations: left is negative, both wings alike, every store known', () => {
+  for (const id of IDS) {
+    const all = stationsOf(id);
+    assert.equal(new Set(all.map((s) => s.id)).size, all.length);
+    for (const s of all) {
+      assert.equal(s.side, Math.sign(s.x), `${id} ${s.id}`);
+      assert.ok(s.label && s.takes.length && s.takes.every(storeOf), `${id} ${s.id}`);
+      if (s.side) assert.ok(all.some((t) => t.x === -s.x && t.y === s.y && t.z === s.z && t.takes.join() === s.takes.join()), `${id} ${s.id} has no twin`);
+    }
+  }
+  assert.deepEqual(['9', '8', '7', '6'].map((s) => stationOf('f16', s).x), [4.678, 3.988, 3.048, 1.803]);
+});
+
+test('loads: presets fit, wrong ones are named', () => {
+  for (const id of IDS) for (const p of PRESETS[id]) {
+    assert.deepEqual(checkLoad(id, p.load), [], `${id} ${p.id}`);
+    assert.ok(loadMass(id, p.load) > 0 && loadDrag(id, p.load) >= 0, `${id} ${p.id}`);
+    assert.equal(loadList(id, p.load).length, Object.keys(p.load).length);
+  }
+  assert.equal(checkLoad('f16', { 1: 'mk82' })[0].problem, 'does not fit here');
+  assert.equal(checkLoad('f16', { 12: 'mk82' })[0].problem, 'no such station');
+  assert.equal(checkLoad('f16', { 1: 'nothing' })[0].problem, 'no such store');
+  assert.equal(checkLoad('f4', { 4: 'aim7', 5: 'tank600' })[0].problem, 'no room beside');
+});
+
+test('weight and drag: the sum of the parts, less what the clean aircraft counts already', () => {
+  const kg = (id) => storeOf(id).massKg;
+  assert.equal(countOf(stationOf('f16', '3'), 'mk82'), 2);
+  assert.equal(loadMass('f16', { 3: 'mk82', 4: 'tank370' }), 2 * kg('mk82') + kg('ter') + 2 * kg('pylon') + kg('tank370') - 170);
+  assert.equal(loadFuel('f16', { 4: 'tank370', 6: 'tank370' }), 2 * storeOf('tank370').fuelKg);
+  for (const f of [loadMass, loadFuel, loadDrag]) for (const load of [null, {}, { 3: null }]) assert.equal(f('f16', load), 0);
+  assert.equal(loadDrag('kaan', PRESETS.kaan[0].load), 0, 'what is in a bay is out of the wind');
+  assert.deepEqual(piecesOf('kaan', PRESETS.kaan[0].load), [], 'the model has no bay to look into');
+});
+
+test('cutParts takes out whole parts and gives them back', () => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 6, 0, 0, 5, 1, 0], 3)).setIndex([0, 1, 2, 3, 4, 5]);
+  const mesh = new THREE.Mesh(g);
+  cutParts(mesh, [{ box: [[4, -1, -1], [7, 2, 1]] }]);
+  assert.equal(mesh.geometry.index.count, 3);
+  cutParts(mesh, null);
+  assert.equal(mesh.geometry, g);
+});
+
+for (const id of IDS) test(`${id}: everything fits on the real model`, { skip: !fs.existsSync(modelFile(id)) && 'no model here' }, async () => {
+  const rows = [...await fit(id), ...(await Promise.all(PRESETS[id].map((p) => measure(id, [p.load])))).flat()];
+  assert.ok(rows.length);
+  for (const e of rows) {
+    const s = stationOf(id, e.p.station), what = `${id} station ${s.id}, ${e.load[s.id]}: ${e.p.model}`;
+    assert.ok(e.near.d >= 0.005, `${what} cuts ${e.near.to} (${e.near.when})`);
+    assert.ok(e.ground > 0.2 && e.tail > 0.1, `${what} is ${e.ground.toFixed(2)} m above the ground, ${e.tail.toFixed(2)} m with the nose up`);
+    // a rail hangs on its adapter, a bomb on its pylon or rack: that is arithmetic (below); the rest must meet the aircraft
+    if (['pylon', 'adapter'].includes(e.p.model) || s.tip != null || s.well || s.foot === 0) assert.ok(e.wing.d < 0.003, `${what} hangs ${Math.round(e.wing.d * 1000)} mm off the aircraft`);
+  }
+});
+
+test('a store touches what holds it, and leaves its neighbours alone', async () => {
+  const models = await storeModels();
+  for (const id of IDS) {
+    const right = stationsOf(id).filter((s) => s.side >= 0 && !s.bay), hung = new Map(right.map((s) => [s, s.takes.map((t) => solids(models, id, { [s.id]: t }))]));
+    for (const [s, list] of hung) for (const [i, all] of list.entries()) {
+      for (let k = 1; k < all.length; k++) assert.ok(Math.min(...all.slice(0, k).map((p) => between([p], [all[k]]))) < 0.003, `${id} station ${s.id}, ${s.takes[i]}: ${all[k].model} touches nothing`);
+    }
+    for (const [a, A] of hung) for (const [b, B] of hung) {
+      if (Number(b.id) <= Number(a.id)) continue;
+      for (const [i, p] of A.entries()) for (const [j, q] of B.entries()) assert.ok(between(p, q) > 0.05, `${id}: ${a.takes[i]} on ${a.id} against ${b.takes[j]} on ${b.id}`);
+    }
+  }
+});
+
+test('stores that are part of the model make room', { skip: IDS.some((id) => !fs.existsSync(modelFile(id))) && 'no models here' }, async () => {
+  const size = (rig, name) => { let n = 0; rig.object.getObjectByName(name).traverse((o) => { n += o.geometry?.index?.count ?? 0; }); return n; };
+  const { rig: f16 } = await readRig('f16'), trim = size(f16, 'trim_body');
+  applyLivery(f16, null, { bare: true });
+  assert.ok(size(f16, 'trim_body') < trim, 'the nozzles of the wingtip missiles are still there');
+  const { rig: f4 } = await readRig('f4'), tanks = size(f4, 'stores');
+  hang(f4, 'f4', { 2: 'mk82' }, null);
+  assert.ok(size(f4, 'stores') < tanks && size(f4, 'centre_tank') === 0, 'the tanks are still there');
+  hang(f4, 'f4', { 1: 'tank370', 9: 'tank370', 5: 'tank600' }, null);
+  assert.ok(size(f4, 'stores') === tanks && size(f4, 'centre_tank') > 0, 'the tanks are gone');
+});

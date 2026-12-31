@@ -5,17 +5,27 @@
 //
 //   node tools/visual/stores-fit.mjs [f16 f4 kaan] [--all]      a table: the smallest gap of each, what it is to and when
 //
-// tests/weapons-mounts.test.mjs runs it. A model that stores.glb does not have yet is measured as a box of its size.
+// tests/weapons-mounts.test.mjs runs it. A model that stores.glb does not have yet is measured as its round
+// body with four fins corner to corner, from the catalogue's sizes.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
-import { REPO, readRig, readScene, pose } from './rig-meshes.mjs';
+import { REPO, readRig, readScene, pose, shapeOf } from './rig-meshes.mjs';
 import { gap, treeOf } from './gap.mjs';
-import { stationsOf, piecesOf, storeOf, PRESETS } from '../../src/weapons/mounts.js';
+import { stationsOf, piecesOf, storeOf } from '../../src/weapons/mounts.js';
 import { clearBaked } from '../../src/weapons/hang.js';
 import { applyLivery } from '../../src/aircraft/livery.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const LIMIT = 0.4, M = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3();
+
+/** In place of a model that is not there: body, a crossed pair of plates from the first fins to the tail, the hanger on top. */
+function standIn({ id, diameter: d, width: w, height: h, length: l, noseZ, hookY, hookZ }) {
+  // (AIM-7: wings in the middle, fins at the tail, nothing between)
+  const r = Math.hypot(w, h) / 2, fins = id === 'aim7' ? [[.40, .54], [.89, 1]] : [[.35, 1]];
+  const plates = fins.flatMap(([a, b]) => [45, -45].map((t) => new THREE.BoxGeometry(2 * r, 0.01, l * (b - a)).rotateZ(t * Math.PI / 180).translate(0, 0, noseZ + l * (a + b) / 2)));
+  return mergeGeometries([new THREE.CylinderGeometry(d / 2, d / 2, l, 24).rotateX(Math.PI / 2).translate(0, 0, noseZ + l / 2), ...plates, new THREE.BoxGeometry(0.03, hookY, 0.5).translate(0, hookY / 2, hookZ)]);
+}
 
 /** World triangles of a mesh, 9 numbers each. */
 function triangles(geometry, matrix) {
@@ -29,7 +39,7 @@ export async function storeModels() {
   return (id) => {
     const o = scene.getObjectByName(id);
     if (o) return o.geometry;
-    if (!boxes.has(id)) { const s = storeOf(id); boxes.set(id, new THREE.BoxGeometry(s.width, s.height, s.length).translate(0, 0, s.noseZ + s.length / 2)); }
+    if (!boxes.has(id)) boxes.set(id, standIn(storeOf(id)));
     return boxes.get(id);
   };
 }
@@ -63,20 +73,18 @@ const partName = (o) => { let n = o; while (n && !n.name) n = n.parent; return n
  * All that hangs on an aircraft in one go: [{ station, store, model, carrier, gaps: { skin, moving, ground, tail }, … }].
  * loads: a list of { station: store } (each alone in space, so that one pass of the poses measures them all).
  */
-export async function measure(aircraftId, loads, { poses = POSES } = {}) {
+export async function measure(aircraftId, loads, { poses = POSES, models: given } = {}) {
   const got = await readRig(aircraftId);
   if (!got) return null;
-  const { rig, spec } = got, models = await storeModels(), sets = loads.map((load) => ({ load, pieces: solids(models, aircraftId, load) }));
+  const { rig, spec } = got, models = given ?? await storeModels(), sets = loads.map((load) => ({ load, pieces: solids(models, aircraftId, load) }));
   applyLivery(rig, null, { bare: true });
-  // each load clears its own part of the baked stores: measured in groups with the same rest
-  const out = sets.flatMap(({ load, pieces }) => pieces.map((p) => ({ load, p, near: { d: LIMIT, to: '', when: '' }, wing: { d: LIMIT, to: '' } })));
+  const out = sets.flatMap(({ load, pieces }) => pieces.map((p) => ({ load, p, near: { d: LIMIT, to: '', when: '' }, parts: {}, wing: { d: LIMIT, to: '' } })));
   const still = new Map();
-  let first = true;
   for (const { name, v } of poses) {
     pose(rig, v);
     const meshes = [];
     rig.object.traverseVisible((o) => {
-      if (!o.isMesh || !o.geometry.attributes.position || o.isInstancedMesh || o.isBatchedMesh || o.name.includes('shadow')) return;
+      if (!o.isMesh || !shapeOf(o) || o.isInstancedMesh || o.isBatchedMesh || o.name.includes('shadow')) return;
       for (let a = o; a; a = a.parent) if (SKIP.test(a.name)) return;
       if ([].concat(o.material).some((m) => m.transparent)) return;
       meshes.push(o);
@@ -86,21 +94,22 @@ export async function measure(aircraftId, loads, { poses = POSES } = {}) {
       if (was === now) continue;            // it has not moved since it was measured
       still.set(o.uuid, now);
       const name0 = partName(o);
-      o.geometry.computeBoundingBox();
-      const box = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+      const shape = shapeOf(o);
+      if (!shape.boundingBox) shape.computeBoundingBox();
+      const box = shape.boundingBox.clone().applyMatrix4(o.matrixWorld);
       let tris = null;
       for (const e of out) {
         const b = e.p.tree.root.box;
         if (b[0] > box.max.x + LIMIT || b[3] < box.min.x - LIMIT || b[1] > box.max.y + LIMIT || b[4] < box.min.y - LIMIT || b[2] > box.max.z + LIMIT || b[5] < box.min.z - LIMIT) continue;
         let use = null;
         const cuts = bakedFor(rig, aircraftId, e.load, o);
-        if (cuts) use = triangles(cuts, o.matrixWorld); else use = tris ??= triangles(o.geometry, o.matrixWorld);
-        const holds = holder(e, name0);
-        const slot = holds ? e.wing : e.near, g = gap(e.p.tree, use, slot.d || 1e-9);
+        if (cuts) use = triangles(cuts, o.matrixWorld); else use = tris ??= triangles(shape, o.matrixWorld);
+        const holds = holder(aircraftId, e, name0);
+        const slot = holds ? e.wing : e.near, g = gap(e.p.tree, use, (holds ? slot.d : e.parts[name0] ?? LIMIT) || 1e-9);
+        if (!holds && g.d < (e.parts[name0] ?? LIMIT)) e.parts[name0] = g.d;
         if (g.d < slot.d) Object.assign(slot, { d: g.d, to: name0, when: name, at: g.at });
       }
     }
-    first = false;
   }
   // the ground under the standing wheels, and with the nose up as far as the tail allows
   const y0 = Math.min(...rig.contacts.map((c) => c.position.y)), main = rig.contacts.find((c) => c.kind === 'main').position, up = (spec.structure?.tail?.strikeDeg ?? 12) * Math.PI / 180;
@@ -127,20 +136,18 @@ function bakedFor(rig, aircraftId, load, o) {
 }
 
 /** May (and must) this piece touch that part? A pylon the wing, a bomb the pylon that is part of the model, a missile its rail or well. */
-function holder({ p, load }, part) {
-  const s = stationsOf(p.aircraftId ?? aircraftOf(load)).find((k) => k.id === p.station);
+function holder(aircraftId, { p }, part) {
+  const s = stationsOf(aircraftId).find((k) => k.id === p.station);
   if (p.carrier) return /^(airframe|static_skin|static_skin_plain|fuselage|moving)/.test(part) || (part === 'stores' && s.foot === 0);
   if (s.tip != null) return /^static_skin/.test(part) || part === 'trim_body';
   if (s.well) return part === 'airframe';
   return part === 'stores' && s.foot === 0;
 }
-let current = '';
-const aircraftOf = () => current;
 
 /** Every store of every right-hand station (and the middle), each alone. */
 export const singles = (id) => stationsOf(id).filter((s) => s.side >= 0 && !s.bay).flatMap((s) => s.takes.filter((t) => t !== s.own).map((t) => ({ [s.id]: t })));
 
-export async function fit(id, options) { current = id; return measure(id, singles(id), options); }
+export const fit = (id, options) => measure(id, singles(id), options);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const ids = process.argv.slice(2).filter((a) => !a.startsWith('--')), all = process.argv.includes('--all');

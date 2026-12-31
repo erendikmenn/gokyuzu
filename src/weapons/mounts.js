@@ -31,11 +31,12 @@ const SINK = 0.005;      // m a hook goes into what holds it: they touch, no gap
 const pair = (left, right, at) => [{ ...at, id: left, label: left, x: -at.x, side: -1 }, { ...at, id: right, label: right, side: 1 }];
 
 // F-16C. x: 4.678 / 3.988 / 3.048 / 1.803 m, NASA drawings (blender/weapons/ref.json, `stations`); stations 1 and 9 are the
-// wingtip rail of this model. z: estimates from photographs.
+// wingtip rail of this model. z: estimates, so that the top of a pylon or adapter starts behind the hinge of the leading-edge flap, which
+// droops 25° past it (National Archives photo 6643918, F-16C 92-3902: the pylon's front edge leans back to there).
 const F16 = [
   ...pair('1', '9', { x: 4.678, y: 0, z: 0.73, takes: AIR, carrier: ['rail'], tip: 0.068 }),
-  ...pair('2', '8', { x: 3.988, y: -0.025, z: 0.86, takes: AIR, carrier: ['adapter', 'launcher'] }),
-  ...pair('3', '7', { x: 3.048, y: -0.03, z: 0.37, takes: [...AIR, ...LIGHT, ...HEAVY], carrier: ['pylon', 'ter', 'adapter', 'launcher'], ter: [0, 60] }),
+  ...pair('2', '8', { x: 3.988, y: -0.025, z: 1.26, takes: AIR, carrier: ['adapter', 'launcher'] }),
+  ...pair('3', '7', { x: 3.048, y: -0.02, z: 0.62, takes: [...AIR, ...LIGHT, ...HEAVY], carrier: ['pylon', 'ter', 'adapter', 'launcher'], ter: [0, 60] }),
   ...pair('4', '6', { x: 1.803, y: -0.03, z: 0.22, takes: ['tank370', ...LIGHT, 'mk84', 'hgk84'], carrier: ['pylon'], ahead: -0.10 }),
 ];
 
@@ -43,11 +44,12 @@ const F16 = [
 // released to the public in 1976) has 2.07 and 3.37. The inner pylons, the wing tanks with their pylons and the centreline tank
 // are part of the model (BAKED): `own` names what a station wears without anything being hung. Wells: 4 and 6 in front, 3 and 7 behind
 // (cybermodeler.com, F-4E loadouts); the model's belly has no recesses, so a missile goes half into the skin (`well`), and
-// the wells' places are estimates from photographs.
+// the wells' places are estimates from photographs, made to clear the open doors: 3 and 7 between the auxiliary air doors and the
+// main wheels'. Long stores hang farther forward on the inner pylons (`long`): the main wheels swing in behind them.
 const F4 = [
   ...pair('1', '9', { x: 3.34, y: -0.47, z: 1.0, takes: ['tank370', 'mk82', 'gbu12', 'lgk82', 'hgk82', 'teber82'], carrier: ['pylon'], own: 'tank370' }),
-  ...pair('2', '8', { x: 2.06, y: -0.95, z: -1.15, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: ['ter'], foot: 0 }),
-  ...pair('3', '7', { x: 0.95, y: -0.575, z: 0.6, takes: ['aim7'], carrier: ['well'], well: true }),
+  ...pair('2', '8', { x: 2.06, y: -0.94, z: -1.4, takes: [...LIGHT, ...HEAVY.slice(0, 3)], carrier: [], foot: 0, long: -0.3 }),
+  ...pair('3', '7', { x: 0.95, y: -0.575, z: 0.5, takes: ['aim7'], carrier: ['well'], well: true }),
   ...pair('4', '6', { x: 0.49, y: -0.53, z: -3.4, takes: ['aim7'], carrier: ['well'], well: true }),
   { id: '5', label: '5', x: 0, y: -0.55, z: -0.1, side: 0, takes: ['tank600'], carrier: ['pylon'], own: 'tank600' },
 ];
@@ -59,9 +61,9 @@ const F4 = [
 const inside = (id, label, x, z, takes) => ({ id, label, x, y: -0.45, z, side: Math.sign(x), takes, carrier: ['bay'], bay: true });
 const SMALL = ['gokdogan', 'bozdogan'], BIG = [...SMALL, 'somj'];
 const KAAN = [
-  ...pair('1', '14', { x: 4.9, y: -0.07, z: 2.1, takes: LIGHT.slice(2), carrier: ['pylon'] }),
-  ...pair('2', '13', { x: 3.9, y: -0.09, z: 1.7, takes: [...LIGHT.slice(2), 'hgk84'], carrier: ['pylon'] }),
-  ...pair('3', '12', { x: 2.9, y: -0.11, z: 1.3, takes: [...LIGHT.slice(2), 'hgk84', 'som'], carrier: ['pylon'] }),
+  ...pair('1', '14', { x: 4.9, y: -0.07, z: 1.85, takes: LIGHT.slice(2), carrier: ['pylon'] }),
+  ...pair('2', '13', { x: 3.9, y: -0.09, z: 1.3, takes: [...LIGHT.slice(2), 'hgk84'], carrier: ['pylon'] }),
+  ...pair('3', '12', { x: 2.9, y: -0.11, z: 0.8, takes: [...LIGHT.slice(2), 'hgk84', 'som'], carrier: ['pylon'] }),
   inside('4', 'B1', -0.75, -2.6, SMALL), inside('5', 'B2', -0.25, -2.6, BIG), inside('6', 'B3', 0.25, -2.6, BIG), inside('7', 'B4', 0.75, -2.6, SMALL),
   inside('8', 'B5', -0.75, 1.6, SMALL), inside('9', 'B6', -0.25, 1.6, BIG), inside('10', 'B7', 0.25, 1.6, BIG), inside('11', 'B8', 0.75, 1.6, SMALL),
 ];
@@ -100,7 +102,7 @@ function hung(s, storeId) {
   const store = storeOf(storeId), out = [], side = s.side || 1;
   const put = (model, y, z, extra) => out.push({ model, x: s.x, y, z, roll: 0, station: s.id, ...extra });
   if (s.bay || !store || s.own === storeId) return out;
-  const hooked = (y, z) => put(storeId, y - store.hookY + SINK, z - store.hookZ);
+  const hooked = (y, z) => put(storeId, y - store.hookY + SINK, z - store.hookZ + (HEAVY.includes(storeId) ? s.long ?? 0 : 0));
   if (s.tip != null) {                                                  // beside the wingtip rail, its hangers towards the wing
     put(storeId, s.y, s.z, { x: s.x + side * (s.tip + store.hookY - SINK), roll: 90 * side });
   } else if (s.well) {
@@ -131,7 +133,8 @@ const entries = (aircraftId, load) => stationsOf(aircraftId).filter((s) => load?
 export const piecesOf = (aircraftId, load) => entries(aircraftId, load).flatMap(([s, id]) => hung(s, id));
 
 /** Stores that do not hang side by side: [station, its stores, other station, its stores], measured by tools/visual/stores-fit.mjs. */
-const CLASH = {};
+// (F-4: the tail fins of a missile in a front well reach into the model's centreline tank, which sits close under the belly)
+const CLASH = { f4: [['4', ['aim7'], '5', ['tank600']], ['6', ['aim7'], '5', ['tank600']]] };
 
 /** What is wrong with a load: 'no such station', 'no such store', 'does not fit here', 'no room beside' (other: that station). */
 export function checkLoad(aircraftId, load) {
@@ -189,7 +192,7 @@ export const PRESETS = {
     { id: 'som', name: 'SOM', load: f16({ 1: 'aim120c', 2: 'aim9x', 3: 'som', 4: 'tank370' }) },
   ],
   f4: [
-    { id: 'hava', name: 'Hava-hava', load: f4({ 1: 'tank370', 3: 'aim7', 4: 'aim7' }, { 5: 'tank600' }) },
+    { id: 'hava', name: 'Hava-hava', load: f4({ 1: 'tank370', 3: 'aim7', 4: 'aim7' }) },
     { id: 'mk82', name: 'Mk 82', load: f4({ 1: 'tank370', 2: 'mk82' }, { 5: 'tank600' }) },
     { id: 'hgk84', name: 'HGK-84', load: f4({ 1: 'tank370', 2: 'hgk84' }, { 5: 'tank600' }) },
     { id: 'lgk82', name: 'LGK-82', load: f4({ 1: 'tank370', 2: 'lgk82' }, { 5: 'tank600' }) },
