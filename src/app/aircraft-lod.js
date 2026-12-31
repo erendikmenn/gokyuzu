@@ -327,8 +327,7 @@ export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
     copy.renderOrder = m.renderOrder;
     copy.frustumCulled = m.frustumCulled;
     copy.userData.lod = true;
-    // (the node it comes from, a mesh of several materials is a group; not as its name, which the skeleton may have too; for ../weapons/hang.js)
-    copy.userData.lodOf = m.parent?.isGroup && m.parent !== lodScene ? m.parent.name : m.name;
+    copy.userData.lodOf = [m.name, m.parent?.name];   // (its node, or the group of a node with several materials; not as its name, which the skeleton has too: ../weapons/hang.js)
     target.add(copy);
     return copy;
   }

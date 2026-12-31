@@ -42,7 +42,7 @@ export function clearBaked(rig, aircraftId, load) {
   if (!cuts.size) return;
   // (a mesh of several materials is a group: its parts carry the materials; in flight the stand-in's meshes are unnamed copies)
   const found = [];
-  rig.object.traverse((o) => { const list = cuts.get(o.name) ?? cuts.get(o.userData.lodOf); if (list) found.push([o, list]); });
+  rig.object.traverse((o) => { const list = cuts.get([o.name, ...o.userData.lodOf ?? []].find((n) => cuts.has(n))); if (list) found.push([o, list]); });
   for (const [node, list] of found) node.traverse((o) => { if (o.isMesh && !o.userData.shadowProxy) cutParts(o, list); });
 }
 
