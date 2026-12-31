@@ -24,7 +24,7 @@ export const STORES = [
   { id: 'hgk82', name: 'HGK-82', length: 2.587, diameter: 0.273, width: 0.312, height: 0.327, massKg: 262, dragArea: 0.018, noseZ: -1.2935, hookY: 0.171, hookZ: -0.2605, aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'hgk82' },
   { id: 'hgk84', name: 'HGK-84', length: 3.816, diameter: 0.458, width: 0.505, height: 0.511, massKg: 969, dragArea: 0.036, noseZ: -1.908, hookY: 0.276, hookZ: -0.237, aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'hgk84' },
   { id: 'kgk82', name: 'KGK-82', length: 2.58, diameter: 0.273, width: 0.496, height: 0.533, massKg: 345, dragArea: 0.035, noseZ: -1.29, hookY: 0.285, hookZ: -0.092, aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'kgk82' },
-  { id: 'teber82', name: 'TEBER-82', length: 2.7, diameter: 0.273, width: 0.448, height: 0.448, massKg: 260, dragArea: 0.019, noseZ: -1.35, hookY: 0.171, hookZ: -0.302, aircraft: ['f16', 'f4'], planned: [], source: 'teber82' },
+  { id: 'teber82', name: 'TEBER-82', length: 2.7, diameter: 0.273, width: 0.448, height: 0.448, massKg: 260, dragArea: 0.019, noseZ: -1.35, hookY: 0.171, hookZ: -0.302, aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'teber82' },
   { id: 'som', name: 'SOM', length: 4.0, diameter: 0.4, width: 0.632, height: 0.62, massKg: 620, dragArea: 0.035, noseZ: -2.0, hookY: 0.318, hookZ: 0.001, aircraft: ['f16', 'f4'], planned: ['kaan'], source: 'som' },
   { id: 'somj', name: 'SOM-J', length: 3.9, diameter: 0.4, width: 0.588, height: 0.517, massKg: 540, dragArea: 0.032, noseZ: -1.95, hookY: 0.245, hookZ: 0.051, aircraft: ['f16'], planned: ['kaan'], source: 'somj' },
 ];
