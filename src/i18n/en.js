@@ -2658,7 +2658,7 @@ export const texts = {
   'Odaya yeniden bağlandın': 'Back in the room',
   'Odayla bağlantı koptu, yeniden bağlanılıyor. Uçuşun sürüyor.': 'Lost the room, connecting again. Your flight goes on.',
   'Oyunun bu sürümü odayla uyuşmuyor. Sayfayı yenile.': 'This version of the game does not match the room. Reload the page.',
-  'Silahların takılı görünür. Ateş etme henüz yok, bu yüzden kimse vurulamaz.': 'Your weapons are shown attached. They cannot be fired yet, so nobody can be hit.',
+  'Ateş etme henüz yok, kimse vurulamaz. Şimdilik yalnız F-16’da takılı füzeler görünür.': 'Nothing can be fired yet and nobody can be hit. For now only the F-16 shows its missiles.',
   'Silahlı': 'Armed',
   'Silahsız uçuyorsun.': 'You fly without weapons.',
   'Silahsız': 'Unarmed',

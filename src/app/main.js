@@ -1962,7 +1962,7 @@ function simulate(dt, t0) {
     // crash-context segment, and the worker's answer to it is waited for)
     if (telemetryOn && state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view, simHost.resetting, cameraRig.mode, input.state);
     syncRig();
-    state.online?.fly(frameAt);
+    state.online?.fly(dt, elapsed, frameAt);
     state.refuel?.fly();   // the tanker, its boom and the contact, on the view's clock
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     state.groundOps?.frame(vis, state.paused || state.halted ? 0 : rdt);

@@ -10,7 +10,7 @@ export const shortName = (id) => (AIRCRAFT.find((a) => a.id === id)?.name || id)
 /** (Nothing is fired yet: "armed" shows the load and is named so, here and in the room.) */
 export const MODE_TEXT = {
   unarmed: { short: () => $t('Silahsız'), long: () => $t('Silahsız uçuyorsun.') },
-  armed: { short: () => $t('Silahlı'), long: () => $t('Silahların takılı görünür. Ateş etme henüz yok, bu yüzden kimse vurulamaz.') },
+  armed: { short: () => $t('Silahlı'), long: () => $t('Ateş etme henüz yok, kimse vurulamaz. Şimdilik yalnız F-16’da takılı füzeler görünür.') },
   ghost: { short: () => $t('Hayalet'), long: () => $t('Haritada ve radarda görünmezsin, sana kilitlenilmez, vurulmazsın. Yakınındakiler uçağını görür.') },
 };
 export function modeButtons(parent, className, pick) {

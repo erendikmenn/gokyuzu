@@ -95,11 +95,13 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS 
       r[0] = me.slot; r[2] &= FLAGS;
       const x = v.getInt32(8, true) / 100, y = v.getInt32(12, true) / 100, z = v.getInt32(16, true) / 100;
       if (Math.abs(x) > L.reach || Math.abs(z) > L.reach || y < L.floor || y > L.roof) return strike();
-      if (me.last && me.last[1] === r[1]) {                        // the same flight goes on: no further than an aircraft gets
+      if (me.last) {
         const o = new DataView(me.last.buffer), d = Math.hypot(x - o.getInt32(8, true) / 100, y - o.getInt32(12, true) / 100, z - o.getInt32(16, true) / 100);
-        if (d > L.slack + L.speed * (t - me.at) / 1000) return strike();
-      } else if (t - me.epochAt < 1000 && me.last) return strike();     // a new start: once a second
-      else me.epochAt = t;
+        if (d > L.slack + L.speed * (t - me.at) / 1000) {          // further than an aircraft gets: a new start, once a second
+          if (me.last[1] === r[1] || t - me.epochAt < 1000) return strike();
+          me.epochAt = t;
+        }
+      }
       me.last = r; me.at = t;
       me.pending.push(r); if (me.pending.length > L.perTick) me.pending.shift();
     }

@@ -58,7 +58,7 @@ assert.ok(far.p99 < 0.3 && far.behind < 0.2, `100 ms there and back, 2 % lost: $
 const bad = fly({ lag: 0.05, jitter: 0.03, loss: 0.05 });
 assert.ok(bad.p99 < 0.3, `5 % lost: ${bad.p99.toFixed(3)} m off`);
 const tcp = fly({ lag: 0.05, jitter: 0.01, loss: 0.02, ordered: true });
-assert.ok(tcp.delay <= DELAY_MAX && tcp.worst < 15, `a line that stops and catches up: ${tcp.worst.toFixed(1)} m at worst in a frame, delay ${tcp.delay.toFixed(2)}`);
+assert.ok(tcp.delay <= DELAY_MAX && tcp.worst < 1, `a line that stops and catches up: ${tcp.worst.toFixed(1)} m at worst in a frame, delay ${tcp.delay.toFixed(2)}`);
 console.log('track:', Object.entries({ good, far, bad, tcp }).map(([k, x]) => `${k} ${x.p99.toFixed(2)} m off, ${Math.round(x.behind * 1000)} ms behind, step ${x.step99.toFixed(2)}/${x.worst.toFixed(2)} m`).join(' | '));
 
 // ---- nothing comes any more: weak, lost, and there again
@@ -72,6 +72,12 @@ const t2 = createTrack(), pose = { pos: new THREE.Vector3(), vel: new THREE.Vect
 const rec = (epoch, t, x, flags = 0) => ({ slot: 0, epoch, flags, t, pos: { x, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 } });
 t2.push(rec(1, 100, 0), 1); t2.push(rec(1, 100.03, 0), 1.03);
 t2.push(rec(2, 100.06, 5000), 1.06); t2.sample(1.07, pose); assert.equal(pose.pos.x, 5000);
+t2.push(rec(1, 100.09, 1), 1.07); t2.sample(1.08, pose); assert.equal(pose.pos.x, 5000, 'a late record of the start before');
 t2.push(rec(2, 3, 9000), 1.1); t2.sample(1.12, pose); assert.equal(pose.pos.x, 9000);
 t2.push(rec(2, 3.03, 9000, FLAG.away), 1.13); t2.sample(60, pose); assert.equal(t2.link, 'live', 'a paused player is not a lost one');
+
+// ---- this page was hidden for a minute while records went on coming, a little later than before: right again at the first frame
+const t3 = createTrack();
+for (let i = 0; i < 30 * 70; i++) { const t = i / 30, late = t > 5 ? 0.03 : 0; t3.push({ ...rec(1, t, 200 * t), vel: { x: 200, y: 0, z: 0 } }, t + late); if (t < 5) t3.sample(t + 0.01, pose); }
+t3.sample(70, pose); assert.ok(70 - pose.pos.x / 200 > 0.05 && 70 - pose.pos.x / 200 < 0.12, `${70 - pose.pos.x / 200} s behind`);
 console.log('online-track ok');

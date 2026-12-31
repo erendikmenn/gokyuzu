@@ -27,17 +27,19 @@ export function createTrack() {
   const errP = new THREE.Vector3(), errQ = new THREE.Quaternion();
   let epoch = -1, offset = null, target = 0, rate = 0, last = 0, heard = 0;
 
+  /** Is `e` a later start than the one flown, or an earlier one whose record comes late? */
+  const older = (e) => epoch >= 0 && ((e - epoch) & 255) >= 128;
   function clock(now) {
     if (offset === null) return 0;
     const dt = Math.max(0, now - last), d = target - offset;
     last = Math.max(last, now);
-    if (Math.abs(d) > 0.5) rate = 0, offset = target;                     // (a stall: catch up at once)
+    if (Math.abs(d) > 0.5 || dt > 0.5) rate = 0, offset = target;                     // (a stall, or this page was hidden: catch up at once)
     else {
       // (falling behind shows sooner than being early; eased in and out, or an aircraft in formation would jerk by a step of speed)
       rate += (THREE.MathUtils.clamp(d, -0.04, 0.08) - rate) * (1 - Math.exp(-dt / EASE));
-      offset += rate * dt;
+      offset += Math.abs(rate * dt) > Math.abs(d) ? d : rate * dt;
     }
-    return now - offset;
+    return track.shown = now - offset;
   }
   function judge(transit) {
     late.push(transit); if (late.length > WINDOW) late.shift();
@@ -76,14 +78,15 @@ export function createTrack() {
   /** `before` was on the screen, `next` is true: the difference is taken along and fades. Too far: it is there at once. */
   function blend(next) {
     errP.add(before.pos).sub(next.pos);
-    errQ.premultiply(before.quat.multiply(qb.copy(next.quat).invert()));
+    errQ.multiply(before.quat.multiply(qb.copy(next.quat).invert()));
     if (errP.length() > SNAP) { errP.set(0, 0, 0); errQ.identity(); }
   }
   const chord = (half) => (half > 1e-3 ? Math.sin(half) / half : 1);
 
   const track = {
-    delay: DELAY_MIN, link: 'live', newest: null, guess: 0,
+    delay: DELAY_MIN, link: 'live', newest: null, guess: 0, shown: 0,
     push(s, now) {
+      if (older(s.epoch) && now - heard < 1) return;                      // (long after: a page loaded again, its count starts anywhere)
       heard = now;
       const end = list.at(-1), fresh = s.epoch !== epoch || s.t < end.t - 2;      // (a page loaded again starts its clock over)
       if (!fresh && s.t <= end.t) return;

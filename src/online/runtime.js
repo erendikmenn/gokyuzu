@@ -3,7 +3,8 @@
 //
 //   online = createOnline({ client, state, … })
 //   online.begin()            the flight shows: from now on the others see it
-//   online.fly(at)            after the aircraft was moved; at = the frame's own time, s (requestAnimationFrame's clock)
+//   online.fly(dt, gone, at)  after the aircraft was moved by dt of the `gone` seconds since the last time; at = the frame's own
+//                             time, s (requestAnimationFrame's clock)
 //   online.show(at, dt)       after the camera was moved
 //   online.start(spawn)       the spawn, moved aside for this player's place in the room
 //   online.restarted()        the aircraft was put somewhere else
@@ -153,15 +154,15 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   });
   root.dataset.link = client.link;
 
-  function send(at, away) {
+  function send(away) {
     const f = state.view, vis = f.visual, e = vis.engines && vis.engines[0], l = vis.lights || {};
-    mine.slot = client.slot; mine.t = at; mine.pos = f.position; mine.quat = f.quaternion; mine.vel = away || f.crashed ? ZERO : f.velocity;
+    mine.slot = client.slot; mine.pos = f.position; mine.quat = f.quaternion; mine.vel = away || f.crashed ? ZERO : f.velocity;
     mine.flags = (f.onGround && FLAG.ground) | (f.crashed && FLAG.crashed) | (away && FLAG.away) | (l.nav && FLAG.nav) | (l.strobe && FLAG.strobe) | (l.landing && FLAG.landing);
     mine.gear = vis.gear ?? 1; mine.burner = (e && e.afterburner) || 0; mine.throttle = (e && e.throttle) || 0; mine.rotor = (vis.rotor && vis.rotor.rpm) || 0;
     client.send(mine);
   }
   // (a hidden page draws no more frames: the last word before that)
-  const onHide = () => { if (document.hidden && flying) send(performance.now() / 1000, true); };
+  const onHide = () => { if (document.hidden && flying) { mine.t += 0.001; send(true); } };
   document.addEventListener('visibilitychange', onHide);
   const onLeave = () => client.leave();
   beforeGoing.add(onLeave);
@@ -193,10 +194,14 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       return { ...s, x: s.x + sin * ahead + cos * side, z: s.z - cos * ahead + sin * side };
     },
     restarted() { mine.epoch = (mine.epoch + 1) & 255; sentAt = -1; },
-    fly(at) {
+    fly(dt, gone, at) {
+      // the record's clock is the flight's: a frame that took longer than the flight may move in one would be seen flying backwards
+      const still = state.paused || state.halted || state.view.crashed;
+      mine.t += still ? gone : dt;
+      if (!still && gone - dt > 0.15) online.restarted();
       if (!flying || state.simHost.resetting || at - sentAt < 1 / SEND_HZ - 0.004) return;
       sentAt = at;
-      send(at, state.paused || state.halted);
+      send(state.paused || state.halted);
     },
     show(at, dt) {
       const own = state.view.position, W = canvas.clientWidth, H = canvas.clientHeight, list = [];
