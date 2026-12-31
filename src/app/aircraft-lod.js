@@ -205,7 +205,7 @@ function airlinerGear(skeleton, named, lodScene) {
 // boxes of the full model's legs, wheels and open doors become parts of their own, shown while the gear is down (a start
 // on final approach) and left out otherwise, until the full model comes.
 const STOWED = {};
-function stowedGear(skeleton, lodScene) {
+function stowedGear(skeleton, lodScene, doors) {
   let moves = false;   // (F-35, KAAN, NF-5, UH-60: the LOD's own gear nodes, which the rig folds)
   lodScene.traverse((o) => { if (/^gear_/.test(o.name)) moves = true; });
   if (moves) return null;
@@ -213,9 +213,12 @@ function stowedGear(skeleton, lodScene) {
   skeleton.traverse((m) => {
     if (!m.userData.placeholder || !m.geometry?.boundingBox) return;
     let node = m;
-    while (node && !/^(gear|wheel|leg|brace)_/.test(node.name)) node = node.parent;
-    if (node) boxes.push({ box: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), target: STOWED });
+    while (node && !/^(gear|wheel|leg|brace|link)_/.test(node.name)) node = node.parent;
+    if (!node) return;
+    const box = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), size = box.getSize(new THREE.Vector3());
+    boxes.push({ box, target: doors && node.name.startsWith('gear_door_') ? node : STOWED, volume: size.x * size.y * size.z });
   });
+  boxes.sort((a, b) => a.volume - b.volume);   // (a door's box can hold a piece of the leg next to it, not the other way round)
   return boxes.length ? boxes : null;
 }
 
@@ -305,9 +308,10 @@ function splitGear(mesh, candidates, root) {
  * The LOD file is shared with the airports' parked aircraft (same cached load): the stand-in gets its own copies of the
  * materials (rigs change lens / light materials by name). Textures and unchanged geometries stay shared.
  * airborne: the flight starts in the air: the legs of a LOD without moving gear are parts of their own (stowedGear).
+ * doors: their bay doors hang on the skeleton's own (to be shut), not with the legs. The skeleton stands with its gear down.
  * Returns the copied materials, the temporary gear geometries to dispose after the swap, and those legs.
  */
-export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
+export function graftLod(skeleton, lodScene, { airborne = false, doors = false } = {}) {
   skeleton.updateMatrixWorld(true);
   lodScene.updateMatrixWorld(true);
   const named = new Map();
@@ -318,7 +322,7 @@ export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
   const copies = new Map();
   const own = (mat) => { if (!mat) return mat; let c = copies.get(mat); if (!c) { c = mat.clone(); copies.set(mat, c); } return c; };
   const gear = airlinerGear(skeleton, named, lodScene), geometries = [];
-  const stowed = airborne && !gear ? stowedGear(skeleton, lodScene) : null;
+  const stowed = airborne && !gear ? stowedGear(skeleton, lodScene, doors) : null;
   const legs = [];
   function attach(m, geometry, anchor, target) {
     const copy = new THREE.Mesh(geometry, Array.isArray(m.material) ? m.material.map(own) : own(m.material));
@@ -345,12 +349,15 @@ export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
     let anchor = m, target = null;
     for (; anchor && anchor !== lodScene; anchor = anchor.parent) if (anchor.name && named.has(anchor.name)) { target = named.get(anchor.name); break; }
     if (!target) { anchor = lodScene; target = skeleton; }
-    if (groups?.has(STOWED)) {
-      const leg = indexedPart(m.geometry, groups.get(STOWED));
-      geometries.push(leg);
-      legs.push(attach(m, leg, anchor, target));
+    if (groups) {
+      for (const [part, faces] of groups) {
+        if (part === skeleton) continue;
+        const piece = indexedPart(m.geometry, faces);
+        geometries.push(piece);
+        if (part === STOWED) legs.push(attach(m, piece, anchor, target)); else attach(m, piece, part, part);
+      }
       if (!groups.has(skeleton)) continue;
-      geometries.push(geometry = indexedPart(m.geometry, groups.get(skeleton)));
+      if (groups.size > 1) geometries.push(geometry = indexedPart(m.geometry, groups.get(skeleton)));
     }
     attach(m, geometry, anchor, target);
   }

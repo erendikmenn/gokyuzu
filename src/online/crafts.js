@@ -18,7 +18,8 @@ import { FLAME, LIGHT_FS, LIGHT_VS, instancedFlame } from '../missions/systems/a
 import { FLAG, MAX_PLAYERS } from './protocol.js';
 
 const OTHERS = MAX_PLAYERS - 1;
-const LEGS = /^(gear|wheel|leg|brace)_/, DOORS = /^gear_door_/;      // (these doors rest closed: there with the gear up, away with it down)
+const LEGS = /^(gear|wheel|leg|brace|link)_/, DOORS = /^gear_(door_|slots)/;
+const STANDING = { gear: 1, gearCompression: [0.35, 0.35, 0.35], wheelSpeed: 0, airspeed: 0, canopy: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {}, rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 } };
 const FLAMES = { f16: 1, f4: 1, f22: 0.95, f35: 1, kaan: 1.1, nf5: 0.62 };        // size against FLAME (fighters only)
 const COLOR = { red: [1, 0.08, 0.04], green: [0.06, 1, 0.3], white: [1, 0.97, 0.9] };
 const LAMPS = [['light_nav_L', 'red', 'nav'], ['light_nav_R', 'green', 'nav'], ['light_tail', 'white', 'nav'],
@@ -46,12 +47,15 @@ async function readKit(loader, id, night) {
   const def = await loadAircraftDefinition(id);
   const [json, lod] = await Promise.all([loadGlbJson(def.model.url), loader.loadGLTF(def.model.lodUrl)]);
   const root = await parseSkeleton(json, loader.draco);
-  const { legs } = graftLod(root, lod.scene, { airborne: true });
+  // The type's own rig knows how its legs and doors stand: read once with the gear down, the doors once more with it up.
+  const rig = def.createRig(root), stand = (gear) => { for (let i = 0; i < 4; i++) rig.update(1, { ...STANDING, gear }); root.updateMatrixWorld(true); };
+  stand(1);
+  const { legs } = graftLod(root, lod.scene, { airborne: true, doors: true });
   root.updateMatrixWorld(true);
   const node = (name) => root.getObjectByName(name), at = (name) => node(name)?.getWorldPosition(new THREE.Vector3());
   const rotors = [['rotor_main', 'y', 1], ['rotor_tail', 'x', 4.6]].flatMap(([name, axis, gear]) => (node(name) ? [{ node: node(name), axis, gear }] : []));
   const heaps = new Map();
-  root.traverse((o) => {
+  const read = (shut) => root.traverse((o) => {
     if (!o.isMesh || !o.userData.lod) return;
     let kind = MISSILES.includes(o.material.name) ? 'arms' : legs.includes(o) ? 'legs' : 'body', frame = root, rotor = -1;
     for (let a = o; a; a = a.parent) {
@@ -60,18 +64,23 @@ async function readKit(loader, id, night) {
       if (r >= 0) { rotor = r; frame = a; kind = 'rotor'; }
       if (/_blur$/.test(a.name)) kind = 'skip';
     }
-    if (kind === 'skip') return;
+    if (kind === 'skip' || (shut && kind !== 'doors')) return;
+    if (shut) kind = 'shut';
     const key = `${kind} ${rotor} ${o.material.uuid}`;
     if (!heaps.has(key)) heaps.set(key, { kind, rotor, material: o.material, list: [] });
     heaps.get(key).list.push(flat(o, frame));
   });
+  read(false);
+  const rotorAt = rotors.map((r) => r.node.matrixWorld.clone());
+  const lamps = LAMPS.flatMap(([name, color, kind]) => { const q = at(name); return q ? [{ at: q, color: COLOR[color], kind }] : []; });
+  const flames = FLAMES[id] ? ['nozzle_1', 'nozzle_2'].map(at).filter(Boolean) : [];
+  if ([...heaps.values()].some((h) => h.kind === 'doors')) { stand(0); read(true); }
   const parts = [...heaps.values()].map(({ list, ...h }) => ({ ...h, geometry: list.length > 1 ? mergeGeometries(list) : list[0] }));
   if (night) for (const m of new Set(parts.map((x) => x.material))) nightCoat(m);      // (the air's own light: without it they are black holes in the night)
   const box = new THREE.Box3();
   for (const x of parts) if (x.kind === 'body') { x.geometry.computeBoundingBox(); box.union(x.geometry.boundingBox); }
-  const lamps = LAMPS.flatMap(([name, color, kind]) => { const q = at(name); return q ? [{ at: q, color: COLOR[color], kind }] : []; });
-  return { id, span: box.max.x - box.min.x, top: box.max.y, parts, lamps, rotors: rotors.map((r) => ({ matrix: r.node.matrixWorld.clone(), axis: r.axis, gear: r.gear })),
-    flames: FLAMES[id] ? ['nozzle_1', 'nozzle_2'].map(at).filter(Boolean) : [], size: FLAMES[id] || 1, fixedGear: def.category === 'helicopter' };
+  return { id, span: box.max.x - box.min.x, top: box.max.y, parts, lamps, rotors: rotors.map((r, i) => ({ matrix: rotorAt[i], axis: r.axis, gear: r.gear })),
+    flames, size: FLAMES[id] || 1, fixedGear: def.category === 'helicopter' };
 }
 
 export function createCrafts({ scene, loader, compile = async () => {}, phone = false, night = false }) {
@@ -141,7 +150,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
         m4.compose(p.subVectors(c.pos, anchor), c.quat, one.setScalar(size));
         blades[c.slot] = (blades[c.slot] + dt * 27 * c.rotor) % (2 * Math.PI);
         for (const x of kit.parts) {
-          if (x.mesh.count >= OTHERS || (x.kind === 'arms' && !c.armed) || (x.kind === 'legs' && !kit.fixedGear && c.gear < 0.02) || (x.kind === 'doors' && c.gear > 0.02)) continue;
+          if (x.mesh.count >= OTHERS || (x.kind === 'arms' && !c.armed) || ((x.kind === 'legs' || x.kind === 'doors') && !kit.fixedGear && c.gear < 0.02) || (x.kind === 'shut' && c.gear >= 0.02)) continue;
           if (x.kind !== 'rotor') { put(x.mesh, m4); continue; }
           const r = kit.rotors[x.rotor], a = blades[c.slot] * r.gear;
           put(x.mesh, part.multiplyMatrices(m4, r.matrix).multiply(r.axis === 'y' ? turn.makeRotationY(a) : turn.makeRotationX(a)));
