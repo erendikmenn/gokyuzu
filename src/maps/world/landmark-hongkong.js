@@ -76,7 +76,7 @@ export function bankOfChina(m) {
   const corner=[[-h,-h],[h,-h],[h,h],[-h,h]], O=[0,0], base=20;
   // Eaves of the shafts: the low north, the east, the high south, the west.
   const eaves=[1,3,5,2].map(n=>base+unit*n), rise=33;
-  const glass={glass:[0x7f9db3,0x8eacc0,0x6f8ea6],floor:4,sill:.12,band:0x9db4c2,bay:3.2,open:1,lit:.12,far:8};
+  const glass={glass:[0x7f9db3,0x8eacc0,0x6f8ea6],floor:4,sill:.12,band:0x9db4c2,bay:3.2,open:1,lit:.12,far:4};
   const line=(a,b,r=.95)=>beam(a,b,detail?r:r*1.5,night?glow(0xdfeaf5):white);
   // Granite foot of the whole square.
   block(m,rect(-h-.6,h+.6,-h-.6,h+.6),-8,base,{wall:0xa9aaa6,glass:[0x53626c],floor:5,bay:5.2,open:.55,pier:0xb3b4b0,sill:.3,band:0xb3b4b0,foot:0,lit:.1,far:2});

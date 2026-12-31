@@ -1,5 +1,7 @@
 // Landmarks of Tokyo, Hong Kong and Singapore against their published sizes.
 import assert from 'node:assert/strict';
+import { Triangle, Vector3 } from 'three';
+import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { close, facing, measure } from './world-landmark-measure.mjs';
@@ -157,6 +159,23 @@ for(const detail of [false,true]) {
   close(w.roof(-12,-13.3),29.3,.3,'roof of the centre');
   for(const [x,z] of [[-15.5,123],[-17.4,-145.2]])close(top(w,x,z,1),27.8,.3,'end tower at '+z);
   w.dispose();
+}
+
+// After dark a tower is about as bright from a distance as from nearby.
+for(const id of ['icc','bank-of-china','ifc-two','central-plaza','hsbc-main','tokyo-government','cocoon-tower','hudson-yards','rockefeller']) {
+  const site=landmarkSites.find(s=>s.id===id);
+  const [far,near]=[false,true].map(detail=>{
+    const day=landmarkGeometry(site,0,detail),night=landmarkGeometry(site,1,detail),p=night.attributes.position,index=night.index.array;
+    const bright=(g,i)=>{const c=g.attributes.color;return .21*c.getX(i)+.72*c.getY(i)+.07*c.getZ(i);};
+    let light=0;
+    for(let i=0;i<index.length;i+=3) {
+      const v=bright(night,index[i]);
+      if(v>.15&&v>=bright(day,index[i]))light+=v*new Triangle(...[0,1,2].map(k=>new Vector3().fromBufferAttribute(p,index[i+k]))).getArea();
+    }
+    day.dispose();night.dispose();
+    return light;
+  });
+  assert.ok(far/near>.6&&far/near<1.5,id+' far and near '+(far/near).toFixed(2));
 }
 
 // The walkway between the Supertrees comes with the model, the footbridges
