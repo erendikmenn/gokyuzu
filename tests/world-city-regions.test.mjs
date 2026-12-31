@@ -2,8 +2,8 @@
 // and that the set of only one country is copied, whole or not at all.
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
-import {cells,named,styleFor} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
+import {cells,named,styleFor,layerName} from '../src/maps/world/city-styles.js';
+import {regions,regionAt,leftRegion,regionalLayer,fallbacks,regionalSkyline} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
 
@@ -31,6 +31,7 @@ for(const r of regions) {
   }
   for(const use of ['old','modern','houses','commerce','civic'])
     assert.ok(r[use].length&&r[use].every(c=>c&&c.index<cells.length+6),r.id+' '+use);
+  assert.ok(r.age>=0&&r.age<=1&&r.rear?.index>=cells.length&&r.pitched.every(v=>v>0),r.id+' complete');
   let bytes=0;
   for(const cell of [512,256,128])for(const k of ['albedo','mat','nrm']) {
     const path=new URL('../'+regionalFolder(r.id,cell)+k+'.webp',import.meta.url);
@@ -45,11 +46,17 @@ for(const r of regions) {
 const italy=regions.find(r=>r.id==='italy');
 const at=(lat,lon)=>regionAt(lat,lon)?.id;
 for(const [name,lat,lon] of [['Roma',41.9,12.48],['Milano',45.46,9.19],['Napoli',40.85,14.26],['Palermo',38.12,13.36],
-  ['Cagliari',39.22,9.12],['Venezia',45.44,12.33],['Torino',45.07,7.69],['Bari',41.12,16.87],['Trieste',45.65,13.77],['Bolzano',46.5,11.35],['Reggio',38.11,15.65],['Catania',37.5,15.09],['Lecce',40.35,18.17],['Genova',44.41,8.93]])
+  ['Cagliari',39.22,9.12],['Venezia',45.44,12.33],['Torino',45.07,7.69],['Bari',41.12,16.87],['Trieste',45.65,13.77],['Bolzano',46.5,11.35],['Reggio',38.11,15.65],['Catania',37.5,15.09],['Lecce',40.35,18.17],['Genova',44.41,8.93],
+  ['Ventimiglia',43.79,7.61],['Sanremo',43.82,7.78],['Imperia',43.88,8.03],['Savona',44.31,8.48],['Cuneo',44.39,7.54],['Bardonecchia',45.08,6.7],['Aosta',45.74,7.32],['Como',45.805,9.085],
+  ['La Maddalena',41.21,9.41],['Ponza',40.9,12.97],['Ustica',38.71,13.19],['Lipari',38.47,14.95],['Pantelleria',36.83,11.95],['Lampedusa',35.5,12.61]])
   assert.equal(at(lat,lon),'italy',name);
 for(const [name,lat,lon] of [['Nice',43.7,7.26],['Ajaccio',41.93,8.74],['Zürich',47.37,8.54],['Ljubljana',46.05,14.5],['Innsbruck',47.27,11.4],
-  ['Genève',46.2,6.14],['Tunis',36.8,10.18],['Valletta',35.9,14.51],['Split',43.51,16.44],['Tiranë',41.33,19.82],['Pula',44.87,13.85],['İstanbul',41.01,28.97]])
+  ['Genève',46.2,6.14],['Tunis',36.8,10.18],['Valletta',35.9,14.51],['Split',43.51,16.44],['Tiranë',41.33,19.82],['Pula',44.87,13.85],
+  ['Menton',43.775,7.5],['Monaco',43.74,7.42],['Briançon',44.9,6.64],['Bonifacio',41.39,9.16],['Chiasso',45.835,9.025],['Mendrisio',45.87,8.98],['Lugano',46.005,8.95],['St. Moritz',46.5,9.84],['Poschiavo',46.32,10.06],['İstanbul',41.01,28.97]])
   assert.notEqual(at(lat,lon),'italy',name);
+
+assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
+assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
 
 const rnd=n=>{n=Math.imul(n^(n>>>15),0x2c1b3c6d);n=Math.imul(n^(n>>>12),0x297a2d39);return (n^(n>>>15))>>>0;};
 function town(lat,lon,plan) {
@@ -74,12 +81,31 @@ for(const plan of [{height:80},{zone:'industrial'},{area:12,height:3}])
   assert.ok(town(41.9,12.48,plan).every(s=>!s.wall.regional),JSON.stringify(plan));
 for(const [lat,lon] of [[37.77,-122.42],[35.68,139.76],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
 
+// Archives and reports know the shared cells only.
+for(let i=1;i<300;i++) {
+  const s=styleFor({area:240,height:15,base:0,zone:'residential',tags:{},key:rnd(i)},41.9,12.48,false);
+  assert.ok(shared(s),'no regional layer in an archive');
+}
+assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_tile']);
+
 // The far layer carries indices of the shared atlas only.
-const far=(wall,roof,height,lat,lon)=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed:77});
+const far=(wall,roof,height,lat,lon,seed=77,area=240)=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area});
 assert.ok(far('house_siding','roof_tile',12,41.9,12.48).wall.regional);
 assert.equal(far('house_siding','roof_tile',12,41.9,12.48).roof,italy.roof);
 assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_blue);
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
+// The building which replaces a far block has its wall, roof and colours.
+for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5]])for(let i=1;i<=600;i++) {
+  const key=rnd(i),height=6+i%28,area=120+i%7*90,civic=i%9===0;
+  const near=styleFor({area,height,base:0,zone:'residential',tags:civic?{building:'church'}:{},key},lat,lon);
+  const b=far(civic?'civic_stone':'apartment_stucco','roof_gravel',height,lat,lon,key>>>24,area);
+  assert.equal(b.wall,near.wall);assert.deepEqual(b.tint,near.tint);
+  assert.equal(b.roof===italy.roof,near.roof===italy.roof);
+  if(b.roof===italy.roof)assert.deepEqual(b.roofTint,near.roofTint);
+}
+// Eight bits are enough to use every wall in every colour.
+for(const w of [...new Set([...italy.old,...italy.modern])])
+  assert.ok(new Set([...centre,...edge].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
 
 // The sheet has four cells in a row, the array one after the other.
 {
@@ -113,7 +139,8 @@ try {
     return fail?new Response(null,{status:fail}):new Response(new Uint8Array(8));
   });
   const renderer={isWebGLRenderer:true,capabilities:{maxTextureSize:4096},getContext:()=>({}),initTexture(){},
-    copyTextureToTexture(from,to,box,p){copies.push([from.image.width,from.image.depth,p.z,to]);}};
+    copyTextureToTexture(from,to,box,p){
+      assert.ok(from.isDataTexture||from.isData3DTexture,'three uploads no other source');copies.push([from.image.width,from.image.depth,p.z,to]);}};
   const make=async playable=>{
     const stats={},m=cityMaterials({quality:{deviceClass:'software'},renderer,playable},false,stats);
     return {stats,m};
@@ -145,6 +172,25 @@ try {
     assert.equal(stats.cityRegion,'italy');
     m.dispose();
   }
+  // A second country: exchanged only well past the border, never mixed.
+  const other={...italy,id:'elsewhere',lands:[[[20,50],[24,50],[24,54],[20,54]]],boxes:[[[20,24],[50,54]]]};
+  regions.push(other);
+  asked.length=copies.length=0;
+  try {
+    const {m,stats}=await make(true);
+    m.visit(41.9,12.48);await m.load();
+    m.visit(41.9,12.48);m.visit(52,22);          // gone while the set is on its way
+    await settle();
+    assert.notEqual(stats.cityRegion,'italy','a late set is dropped');
+    assert.equal(copies.length,0);
+    m.visit(52,22);await settle();
+    assert.equal(stats.cityRegion,'elsewhere');assert.equal(copies.length,3);
+    asked.length=0;fail=404;now+=1e6;
+    for(let i=0;i<12;i++){m.visit(41.9,12.48);await settle();now+=1e6;}
+    assert.ok(asked.length>=3&&asked.length<=12,'gives up on a missing file: '+asked.length);
+    assert.equal(stats.cityRegion,'elsewhere');
+    m.dispose();
+  } finally {regions.splice(regions.indexOf(other),1);fail=0;}
   asked.length=copies.length=0;
   {
     const {m,stats}=await make(false);

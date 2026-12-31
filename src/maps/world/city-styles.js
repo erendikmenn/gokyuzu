@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { regionAt,regionalStyle } from './city-regions.js';
+import { fallbacks,regionalLayer,regionAt,regionalStyle,regionalTint } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -49,6 +49,9 @@ export const cells = [
   ['pier_shed',9,9,0],
 ].map(([name,width,height,floors],index)=>({name,width,height,floors,index}));
 export const named=Object.fromEntries(cells.map(c=>[c.name,c]));
+// Reports which cover several countries name a regional layer after the
+// shared cell it stands in for.
+export const layerName=i=>i<regionalLayer?cells[i].name:fallbacks[i-regionalLayer];
 const choices=(...names)=>names.map(name=>named[name]);
 const office=choices('glass_blue','glass_blue','glass_dark','glass_green','office_stone','office_concrete',
                      'office_granite','glass_sky','piers_light','grid_precast','ribbon_light');
@@ -119,7 +122,9 @@ export function dimensions(tags,area,key,zone) {
 
 // World tiles do not include San Francisco's neighbourhood names or LiDAR
 // labels. Use their own land-use polygons, footprint area and building tags.
-export function styleFor({area,height,base,key,zone,tags},lat,lon) {
+// Archives keep only shared cells (sets=false). Countries are dressed when
+// the archive is read, so a new set does not need a new archive.
+export function styleFor({area,height,base,key,zone,tags},lat,lon,sets=true) {
   const kind=tags.building&&tags.building!=='yes'?tags.building:zone;
   const industrial=/^(industrial|warehouse|hangar|railway|port|service|manufacture|storage_tank)$/.test(kind);
   const commercial=/^(commercial|office|hotel|retail|supermarket|mixed_use)$/.test(kind);
@@ -128,7 +133,7 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   const clay=lat>30&&lat<46&&lon>-11&&lon<45 || lat<13&&lat>-36&&lon>-81&&lon<-35;
   const shape=tags['roof:shape'];
   let wall,ground,roof,tower,paint=plaster;
-  const region=height<38?regionAt(lat,lon):null;
+  const region=sets&&height<38?regionAt(lat,lon):null;
   if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
@@ -144,7 +149,6 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
   } else if(region) {
     ({wall,ground,roof}=regionalStyle(region,{area,height,key},{civic,commercial}));
-    paint=wall.tints;
     if(shape==='flat')roof=undefined;
   } else if(civic) {
     wall=named.civic_stone;
@@ -177,8 +181,8 @@ export function styleFor({area,height,base,key,zone,tags},lat,lon) {
   const rear=tower?null:wall.regional?(region.old.includes(wall)&&wall!==region.rear?region.rear:null):wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
   const style={wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
-    rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||pick(paint,key>>>13),
-    roofTint:pick(roof.regional?roof.tints:roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
+    rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||(wall.regional?regionalTint(wall,key>>>24):pick(paint,key>>>13)),
+    roofTint:roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
       roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
   if(tower)style.tower=tower;

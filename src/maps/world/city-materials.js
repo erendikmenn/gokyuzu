@@ -3,9 +3,9 @@ import { twilightSun, twilightSky } from './twilight.js';
 import { cityPreview } from './city-preview.js';
 import { applyCityDaylight } from './city-daylight.js';
 import { fillRegion,spareLayers } from './city-regional.js';
-import { regionAt } from './city-regions.js';
+import { leftRegion,regionAt } from './city-regions.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
-import { isNetworkError,retryDelay } from '../../core/assets.js';
+import { isNetworkError,retryDelay,retryIn } from '../../core/assets.js';
 import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_material.js';
 
 const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
@@ -29,9 +29,8 @@ export function cityMaterials(ctx,night,stats,holder) {
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
-  // The country whose set belongs in the spare layers, and since when.
-  // Someone circling over a border must not exchange it on every lap.
-  let region,regionSince=-Infinity,regionBusy,regionRetry=0,regionFailures=0;
+  // The country whose set belongs in the spare layers, and the one below.
+  let region,below,regionBusy,regionRetry=0,regionErrors={};
   let blockEncoder=null;
   const dusk=twilightSun(ctx);
   function lighting(next) {
@@ -65,23 +64,25 @@ export function cityMaterials(ctx,night,stats,holder) {
     catch {} // The ordinary first draw still works.
   }
   function visit(lat,lon) {
-    const next=regionAt(lat,lon)?.id;
-    if(next&&next!==region&&performance.now()-regionSince>20000) {
-      region=next;regionSince=performance.now();
-      regionRetry=regionFailures=0;
+    below=regionAt(lat,lon)?.id;
+    if(below&&below!==region&&(!region||leftRegion(region,lat,lon))) {
+      region=below;
+      regionRetry=0;regionErrors={};
     }
-    if(atlas&&region&&atlas.region!==region&&!regionBusy&&performance.now()>=regionRetry&&
+    if(atlas&&below&&below===region&&atlas.region!==region&&!regionBusy&&performance.now()>=regionRetry&&
        globalThis.navigator?.onLine!==false)dress(atlas);
   }
-  // The stand-ins from the shared atlas stay up until the whole set is
-  // ready, and for good where it cannot be loaded.
+  // What the spare layers show stays up until the whole set is ready, and
+  // for good where it cannot be loaded: the stand-ins from the shared atlas
+  // at first, later the country that was visited before.
   function dress(target) {
     if(!renderer.isWebGLRenderer)return;
     const id=region,live=()=>!closed&&!target.released&&region===id;
     return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live}).then(done=>{
-      if(done){target.region=id;stats.cityRegion=id;regionFailures=0;}
+      if(done){target.region=id;stats.cityRegion=id;regionErrors={};}
     },error=>{
-      regionRetry=isNetworkError(error)?performance.now()+retryDelay(++regionFailures):Infinity;
+      if(region!==id)return;
+      regionRetry=performance.now()+(retryIn(regionErrors,error)??Infinity);
       if(regionRetry===Infinity)console.warn('[city] no building set for',id,error);
     }).finally(()=>{regionBusy=null;});
   }
@@ -124,11 +125,16 @@ export function cityMaterials(ctx,night,stats,holder) {
         const next=await createCityMaterial(renderer,url,quality?.anisotropy,loader?.ktx2,encoder,state);
         if(closed){release(next);return;}
         lighting(next);
-        // Behind the loading screen wait for the country's set as well.
-        // In flight the city comes first.
-        if(region&&!ctx.playable){
-          await regionBusy;
-          await dress(next);
+        // Behind the loading screen wait for the country's set as well, and
+        // before a better atlas replaces one which shows it already. In
+        // flight the city comes first.
+        const dressed=!!atlas?.region;
+        if(below&&below===region&&(dressed||!ctx.playable)){
+          let waiting=true;
+          (async()=>{await regionBusy;await dress(next);})().finally(()=>{waiting=false;});
+          // A stalled line must not hold the city back.
+          const limit=performance.now()+8000;
+          while(waiting&&!closed&&(dressed||!ctx.playable)&&performance.now()<limit)await new Promise(resolve=>setTimeout(resolve,20));
           if(closed){release(next);return;}
         }
         // Follow the native city's startup path. Submit each texture in

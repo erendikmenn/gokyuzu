@@ -32,16 +32,19 @@ const pale=[[250,250,250],[245,240,230],[238,230,216]];
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
  * age      the share of old buildings everywhere else
+ * rear     the wall on the back of the other old buildings
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
   id:'italy',
   lands:[
-    [[7.5,43.77],[7.0,44.25],[6.85,45.1],[6.8,45.85],[7.9,45.98],[8.4,46.45],[8.8,46.05],[9.05,45.83],[9.3,46.5],[10.1,46.6],
+    [[7.53,43.78],[7.7,44.12],[7.0,44.25],[6.62,45.08],[6.9,45.17],[6.8,45.85],[7.9,45.98],[8.4,46.45],[8.75,46.05],[8.93,45.84],[9.06,45.81],[9.3,46.45],[9.7,46.33],[10.1,46.25],[10.08,46.6],
       [10.5,46.87],[12.1,47.09],[12.4,46.75],[13.7,46.53],[13.4,46.2],[13.62,45.95],[13.92,45.62],[13.6,45.55],[12.9,45.3],[12.7,44.6],[13.9,43.6],[14.5,42.5],
-      [16.3,42.0],[18.6,40.5],[18.6,39.7],[17.3,40.1],[17.4,38.7],[16.0,37.8],[15.55,37.95],[15.6,39.8],[14.0,40.5],[12.1,41.6],[10.9,42.2],[9.9,42.5],[10.2,43.8],[8.8,44.3]],
-    [[12.2,38.2],[13.3,38.35],[15.7,38.35],[15.3,36.5],[12.3,37.5]],
-    [[8.0,40.9],[9.15,41.28],[9.9,41.0],[9.8,39.0],[8.3,38.7]],
+      [16.3,42.0],[18.6,40.5],[18.6,39.7],[17.3,40.1],[17.4,38.7],[16.0,37.8],[15.55,37.95],[15.6,39.8],[14.0,40.5],[12.8,40.7],[12.1,41.6],[10.9,42.2],[9.9,42.5],[10.2,43.8],[8.9,44.2],[8.3,43.8],[7.6,43.7]],
+    [[12.2,38.2],[13.0,38.8],[13.4,38.8],[14.4,38.7],[15.3,38.9],[15.7,38.35],[15.3,36.5],[12.3,37.5]],
+    [[8.0,40.9],[9.15,41.28],[9.5,41.32],[9.9,41.0],[9.8,39.0],[8.3,38.7]],
+    [[11.8,36.9],[12.1,36.9],[12.1,36.7],[11.8,36.7]],
+    [[12.3,35.9],[12.95,35.9],[12.95,35.45],[12.3,35.45]],
   ],
   cells:[
     ['italy_palazzo',7.2,7.6,2,ochre],
@@ -68,6 +71,8 @@ export const regions=[{
 
 for(const r of regions) {
   r.named={};
+  r.age??=.2;
+  r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
@@ -86,13 +91,20 @@ function inside(ring,lon,lat) {
 }
 // Every building of a z14 cell asks with the same centre.
 let lastLat=NaN,lastLon=NaN,last=null,share=0;
+const covers=(r,lat,lon)=>r.boxes.some(([[w,e],[s,n]],i)=>
+  lon>=w&&lon<=e&&lat>=s&&lat<=n&&inside(r.lands[i],lon,lat));
 export function regionAt(lat,lon) {
   if(lat===lastLat&&lon===lastLon)return last;
-  lastLat=lat;lastLon=lon;last=null;
-  for(const r of regions)for(const [i,[[w,e],[s,n]]] of r.boxes.entries())
-    if(lon>=w&&lon<=e&&lat>=s&&lat<=n&&inside(r.lands[i],lon,lat))last=r;
+  lastLat=lat;lastLon=lon;
+  last=regions.find(r=>covers(r,lat,lon))||null;
   share=last?oldShare(last,lat,lon):0;
   return last;
+}
+/** Some 15 km past the border of a country. A flight along the border does
+ * not exchange the sets at every turn. */
+export function leftRegion(id,lat,lon) {
+  const r=regions.find(r=>r.id===id),x=.14/Math.cos(lat*Math.PI/180);
+  return !r||[-1,0,1].every(i=>[-1,0,1].every(j=>!covers(r,lat+.14*i,lon+x*j)));
 }
 function oldShare(r,lat,lon) {
   let share=r.age;
@@ -103,30 +115,41 @@ function oldShare(r,lat,lon) {
   return share;
 }
 
+// The far layer stores the top 8 bits of a building's key. Near and far
+// draw every choice from these alone, so that a block keeps its colours
+// while the detailed building replaces it.
+const draw=(seed,n)=>(Math.imul(seed+1,0x9e3779b1)^Math.imul(seed+7,0x5bd1e995+2*n)>>>5)>>>(24-n)&255;
+export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cell.tints.length];
+
 /** Wall, street floor and roof of an ordinary building in region r, which
  * regionAt() has just found for this place. roof undefined: a flat deck. */
 export function regionalStyle(r,{area,height,key},{civic,commercial}) {
-  const old=((key>>>20)&255)/256<share;
+  const seed=key>>>24;
+  const old=draw(seed,1)/256<share;
   const house=!civic&&!commercial&&area<380&&height<9;
   const list=civic?r.civic:commercial?r.commerce:old?r.old:house?r.houses:r.modern;
-  const wall=list[(key>>>4)%list.length];
+  const wall=list[draw(seed,3)%list.length];
   // Tall post-war blocks end in a terrace.
   const tiled=!old&&height>22?0:r.tiled[house?2:old?0:1];
   return {wall,
     ground:civic||house&&key%4?undefined:r.ground,
-    roof:((key>>>8)&255)/256<tiled?r.roof:undefined};
+    roof:draw(seed,6)/256<tiled?r.roof:undefined};
 }
 
 /** The far layer stores only cells of the base atlas. Give its ordinary
  * walls and roofs the same set as the buildings that replace them. */
 const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stucco|modern_midrise)/;
-export function regionalSkyline(style,lat,lon,{height,seed}) {
+const deck=/^roof_(gravel|tar|membrane|shingle|tile)$/;
+export function regionalSkyline(style,lat,lon,{area,height,seed}) {
   const r=height<38&&regionAt(lat,lon);
   if(!r)return style;
-  const pick=list=>list[seed%list.length];
-  if(style.roof.name==='roof_tile'){style.roof=r.roof;style.roofTint=pick(r.roof.tints);}
-  const wall=style.wall.name==='civic_stone'?pick(r.civic):
-    plain.test(style.wall.name)?pick(((seed*37)&255)/256<share?r.old:r.modern):null;
-  if(wall){style.wall=style.side=wall;style.tint=wall.tints[(seed>>>3)%wall.tints.length];}
+  const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone';
+  if(civic||commercial||plain.test(style.wall.name)) {
+    const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24},{civic,commercial});
+    style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
+    if(roof&&deck.test(style.roof.name))style.roof=roof;
+  }
+  if(style.roof.name==='roof_tile')style.roof=r.roof;
+  if(style.roof===r.roof)style.roofTint=regionalTint(r.roof,seed);
   return style;
 }

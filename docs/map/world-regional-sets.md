@@ -7,29 +7,36 @@ sürdürür. İlk set İtalya'nındır (Roma).
 ## Nasıl çalışır
 
 - Bir set sekiz dokudur: **altı cephe, bir sokak katı, bir çatı.** Sıraları sabittir (`city-regions.js`, `fallbacks`).
-- Ortak doku dizisinin sonunda (42 katman) sekiz yedek katman durur. Set gelene kadar yedek katmanlar benzer San
-  Francisco dokularını gösterir, yani hiçbir an boş duvar görünmez.
+- Ortak doku dizisinin sonunda (42 katman) sekiz yedek katman durur. İlk set gelene kadar yedek katmanlar benzer San
+  Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez.
 - **Yalnız üzerinde uçulan ülkenin seti iner** (`city-regional.js`) ve yedek katmanların üstüne yazılır. Başka ülkenin
-  setine geçilince aynı yere o yazılır. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
-- Bedeli: 512'lik kalitede yaklaşık 11 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 3 MB) ve set başına
+  setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 15 km ötesine geçmek gerekir, sınır boyunca uçan biri
+  setleri değiştirip durmaz. Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
+- Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,35 MB indirme.
-- Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. WebGPU denemesinde set yüklenmez, benzer dokular kalır.
+- Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
+  ile yaklaşınca yerine gelen bina bu yüzden aynı renktedir. WebGPU denemesinde set yüklenmez, benzer dokular kalır.
 
 ## Yeni bir ülke eklemek
 
 1. `blender/city/regional/<id>.py`: `italy.py` örnek alınarak sekiz hücre çizilir, `CELLS` listesine **slot sırasıyla**
    (altı cephe, sokak katı, çatı) yazılır. Boyayla renk değiştirecek yüzeylerde `tint=1.0` ve açık renk kullanılır.
    Modül adı ülke kimliğidir. İki kutunun ön yüzü aynı düzlemde olmamalı, siyah kare çıkar.
+   Bir tekrarın iki yarısı gece ayrı oda gibi yanar: hiçbir pencere x = 0 ya da W / 2 çizgisinin üstüne gelmemelidir.
 2. `blender -b -P blender/city/regional_facades.py -- <id>` dokuları çizer (Mac mini'de bir buçuk dakika) ve
    `src/maps/world/regions/<id>/{512,256,128}/` altına yazar. Bu dosyalar git'e girer.
 3. `src/maps/world/city-regions.js`, `regions` dizisine bir kayıt eklenir: ülkenin kaba sınırı (`lands`, [boylam,
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
-   `houses`, `commerce`, `civic`), eski kent merkezleri (`cores`), kiremit oranı (`tiled`). Hücrenin ölçüsü aynı
+   `houses`, `commerce`, `civic`), eski binaların arka yüzü (`rear`), eski kent merkezleri (`cores`), merkez
+   dışındaki eski bina payı (`age`, verilmezse 0,2), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
+   (`pitched`, verilmezse 450 m² ve 16 m). Hücrenin ölçüsü aynı
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.
 4. `node tests/world-city-regions.test.mjs` dosyaları, ölçüleri, renkleri ve sınırları denetler. Teste ülkenin
    birkaç kenti ile sınırın dışında kalması gereken komşu kentler eklenir.
 5. Dışarıdan alınan her doku için kaynak ve lisans `ASSETS-LICENSE.md` dosyasına yazılır. Depo herkese açık olduğundan
-   yalnız yeniden dağıtıma izin veren lisanslar kullanılır (`photo.py` Poly Haven'dan CC0 fotoğraf alır).
+   yalnız CC0 dokular kullanılır (`photo.py` Poly Haven'dan alır). Atıf isteyen bir lisans için önce
+   `tools/make_credits.mjs` genişletilmelidir, bugün fotoğraf bölümünü `kaynaklar.html` sayfasına aktarmaz.
+6. Dünya arşivleri (uzak ufuk) yeniden üretilmez: ortak dokuları saklar, ülkenin seti okunurken giydirilir.
 
 ## Hazır model araştırması (31 Aralık 2026)
 

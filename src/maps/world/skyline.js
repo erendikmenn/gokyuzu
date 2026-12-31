@@ -104,8 +104,9 @@ export function skylineMesh({x,y,data,count},length=count) {
     }
     ring.push(ring[0]);
     const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
-    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{height,seed});
-    plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area:(x1-x0)*(y1-y0)*(span/1024)**2,rings:[ring]});
+    const area=(x1-x0)*(y1-y0)*(span/1024)**2;
+    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed});
+    plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring]});
   }
   if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');
   const city=extrudeCity(algorithms,plans,null,{lat,x,y,size:512},span,1024,ranks);
