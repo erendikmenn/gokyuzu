@@ -66,11 +66,26 @@ for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Bright
   ['Castlederg',54.71,-7.59],['Crossmaglen',54.077,-6.61],['Warrenpoint',54.1,-6.25],['Kilkeel',54.06,-6]])
   assert.equal(at(lat,lon),'uk',name);
 // The clay roofs of the south are no part of the northern French set.
-for(const [name,lat,lon] of [['Bruxelles',50.85,4.35],['Tournai',50.605,3.39],['Brugge',51.21,3.22],['Luxembourg',49.61,6.13],['Saarbrücken',49.235,7],['Freiburg',47.99,7.85],['Karlsruhe',49.01,8.4],['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
+for(const [name,lat,lon] of [['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
   ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],['Marseille',43.3,5.37],['Nice',43.7,7.26],['Bordeaux',44.84,-.58],['Toulouse',43.6,1.44],['Lyon',45.76,4.84],
   ['Dublin',53.35,-6.26],['Dundalk',54.0,-6.4],['Letterkenny',54.95,-7.73],['Sligo',54.27,-8.47],['Monaghan',54.25,-6.97],['Emyvale',54.34,-6.96],['Clones',54.18,-7.23],['Castleblayney',54.12,-6.74],
-  ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075],['Esch-sur-Alzette',49.495,5.98],['Dudelange',49.48,6.09],['Amsterdam',52.37,4.9],['Bergen',60.39,5.32]])
+  ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075],['Bergen',60.39,5.32]])
   assert.equal(at(lat,lon),undefined,name);
+
+// The middle of Europe. No two of the outlines may claim the same town.
+for(const [id,towns] of Object.entries({
+  germany:[['Berlin',52.52,13.4],['Hamburg',53.55,9.99],['München',48.14,11.58],['Köln',50.94,6.96],['Aachen',50.776,6.084],['Saarbrücken',49.235,7],['Freiburg',47.99,7.85],['Karlsruhe',49.01,8.4],['Konstanz',47.663,9.175],['Lindau',47.546,9.684],['Passau',48.574,13.46],
+    ['Görlitz',51.155,14.985],['Frankfurt (Oder)',52.343,14.553],['Rostock',54.09,12.13],['Binz',54.4,13.61],['Westerland',54.91,8.31],['Flensburg',54.785,9.435],['Emden',53.367,7.206],['Borkum',53.588,6.67],['Kehl',48.572,7.81],['Trier',49.756,6.64],['Garmisch',47.49,11.09],
+    ['Weil am Rhein',47.593,7.62],['Fehmarn',54.44,11.19],['Usedom',53.95,14.16],['Kleve',51.787,6.14],['Bad Schandau',50.918,14.155]],
+  netherlands:[['Amsterdam',52.37,4.9],['Rotterdam',51.92,4.48],['Maastricht',50.849,5.69],['Groningen',53.22,6.57],['Vlissingen',51.443,3.573],['Texel',53.055,4.8],['Schiermonnikoog',53.48,6.16],['Delfzijl',53.33,6.92],['Enschede',52.22,6.89],['Venlo',51.37,6.17],
+    ['Heerlen',50.888,5.98],['Sluis',51.308,3.386],['Terneuzen',51.335,3.828],['Den Haag',52.08,4.31],['Roosendaal',51.53,4.465]],
+  belgium:[['Bruxelles',50.85,4.35],['Antwerpen',51.22,4.4],['Brugge',51.21,3.22],['Oostende',51.23,2.92],['Knokke',51.35,3.287],['Tournai',50.605,3.39],['De Panne',51.1,2.59],['Liège',50.64,5.57],['Eupen',50.63,6.03],['Arlon',49.683,5.815],['Luxembourg',49.61,6.13],
+    ['Esch-sur-Alzette',49.495,5.98],['Dudelange',49.48,6.09],['Clervaux',50.055,6.03],['Mons',50.454,3.952],['Kortrijk',50.828,3.265],['Bouillon',49.795,5.067]],
+  czechia:[['Praha',50.0875,14.42],['Brno',49.195,16.61],['Ostrava',49.835,18.29],['Cheb',50.08,12.37],['Děčín',50.78,14.21],['Znojmo',48.855,16.05],['Břeclav',48.759,16.88],['Český Krumlov',48.81,14.315],['Karlovy Vary',50.23,12.87],['Liberec',50.767,15.056],['Náchod',50.417,16.163],['Aš',50.224,12.195],['Mikulov',48.806,16.638]],
+}))for(const [name,lat,lon] of towns)assert.equal(at(lat,lon),id,name);
+for(const [name,lat,lon] of [['Wrocław',51.11,17.03],['Szczecin',53.43,14.55],['Świnoujście',53.91,14.25],['Zgorzelec',51.15,15.01],['Słubice',52.35,14.565],['Tønder',54.94,8.86],['Sønderborg',54.91,9.79],['Gedser',54.575,11.93],['Rødbyhavn',54.655,11.35],
+  ['Kreuzlingen',47.645,9.17],['Schaffhausen',47.697,8.634],['Bregenz',47.503,9.747],['Salzburg',47.8,13.045],['Braunau',48.257,13.035],['Schärding',48.457,13.43],['Kufstein',47.583,12.17],['Wien',48.21,16.37],['Bratislava',48.144,17.11],['Gmünd',48.768,14.985],['Cieszyn',49.75,18.635],['Kudowa',50.443,16.243],['Skalica',48.845,17.226]])
+  assert.ok(!/^(germany|netherlands|belgium|czechia)$/.test(at(lat,lon)),name);
 
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
@@ -110,7 +125,8 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
 for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-900,cz:1660},'uk_stucco',.7,.9],
-  [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05]]) {
+  [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05],
+  [52.3715,4.8915,{},'netherlands_canal',.7,.9],[52.3465,4.884,{},'netherlands_school',.5,.75],[50.0885,14.4015,{},'czechia_baroque',.5,.75],[49.377,10.179,{},'germany_fachwerk',.6,.9]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);
   assert.ok(p>=least&&p<=most,name+' at '+lat+': '+p);
 }
@@ -131,7 +147,8 @@ for(const [lat,lon,plan,name,least,most] of [[51.4985,-.153,{},'uk_stucco',.7,.9
 }
 
 // London and Paris: brick and stucco here, limestone and zinc there.
-for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'france_haussmann'],['uk',[51.5135,-.15],[51.6,-.33],'uk_georgian']]) {
+for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'france_haussmann'],['uk',[51.5135,-.15],[51.6,-.33],'uk_georgian'],
+  ['germany',[52.496,13.42],[52.45,13.62],'germany_altbau'],['belgium',[50.832,4.36],[50.93,4.43],'belgium_maitre'],['czechia',[50.0755,14.443],[50.03,14.53],'czechia_tenement']]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),semis=town(...outer,{area:90,height:6});
   for(const s of [...middle,...suburb,...semis])assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
   assert.ok(part(middle,s=>r.old.includes(s.wall))>.95&&part(middle,s=>s.wall===r.named[wall])>.4,id+' old town');
@@ -142,7 +159,8 @@ for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'fra
     assert.ok(new Set([...middle,...suburb,...semis].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
   for(const s of middle.slice(0,300))assert.ok(s.wall.height>5&&!s.tower);
 }
-for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian']]) {
+for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian'],
+  [52.5172,13.4016,32,'germany_sandstone'],[52.5186,13.4083,74,'germany_klinker'],[52.375,4.8963,40,'netherlands_school'],[50.8478,4.3601,64,'belgium_civic'],[50.0902,14.4003,25,'czechia_civic']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
 }
@@ -161,7 +179,7 @@ assert.equal(far('house_siding','roof_tile',12,41.9,12.48).roof,italy.roof);
 assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_blue);
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
 // The building which replaces a far block has its wall, roof and colours.
-for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.6,-.33]])for(let i=1;i<=600;i++) {
+for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.6,-.33],[52.496,13.42],[52.45,13.62],[52.3715,4.8915],[52.3,4.85],[50.832,4.36],[50.93,4.43],[50.0865,14.4185],[50.03,14.53]])for(let i=1;i<=600;i++) {
   const key=rnd(i),height=6+i%28,area=120+i%7*90,civic=i%9===0;
   const near=styleFor({area,height,base:0,zone:'residential',tags:civic?{building:'church'}:{},key},lat,lon);
   const b=far(civic?'civic_stone':'apartment_stucco','roof_gravel',height,lat,lon,key>>>24,area);
