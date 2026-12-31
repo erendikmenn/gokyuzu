@@ -20,7 +20,7 @@ sürdürür. Üç set vardır:
   setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 15 km ötesine geçmek gerekir, sınır boyunca uçan biri
   setleri değiştirip durmaz. Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
-  yaklaşık 0,35 MB indirme.
+  yaklaşık 0,3–0,55 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
   8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
