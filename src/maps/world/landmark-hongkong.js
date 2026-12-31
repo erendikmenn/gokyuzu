@@ -36,6 +36,8 @@ export function icc(m) {
     // Sheets hung in front of the face: [half width, distance, height].
     const sheet=[[[21.3,33.8,47],[20.2,39,45]],[[20,R+4.4,-2],[21.4,R+3.6,40],[22,R+2,80],[W,R+.1,110]],
       [[21.7,33.3,60],[19.5,41.3,47.5],[17.5,50,40],[15.5,58.3,35.5],[13.3,66.7,33],[5,100,-2]]][k===3?1:k];
+    // To the west a ring road passes close by: a flatter sheet there.
+    if(k===3)sheet.forEach((s,i)=>s[1]=R+[1.6,1.3,.8,.1][i]);
     sheet.slice(1).forEach(([w,d,y],i)=>{
       const [w0,d0,y0]=sheet[i],[A,B]=ring(w0,d0,y0),[C,E]=ring(w,d,y),col=night?glow(0x6f8796):silver[i%3];
       if(k%2) { lean(w0,d0,w,d,y0,y,{...glass,lit:.02},k+i);for(const [p,q,r,s] of [[B,at(w0,y0,R-.5),at(w,y,R-.5),E],[at(-w0,y0,R-.5),A,C,at(-w,y,R-.5)]])face(steel,p,q,r,s); }

@@ -109,6 +109,7 @@ export function tokyoStation(m) {
   hip(m,outwards([[-19.6,118.3],[-13.9,130.2],[13.1,156.8],[27.1,142.9],[11.6,125.8],[1.5,117]]),E,5,6);
   // Dormers and chimneys along both slopes.
   if(detail)for(let z=-88;z<66;z+=11) {
+    if(z===-33)continue;
     for(const s of sides) {
       const x=-9.45+s*9.1;
       box(x,E+.3,z,2.6,2.5,2.2,stone);box(x,E+2.8,z,3,1,2.6,copper,3,.2);
@@ -132,7 +133,7 @@ export function tokyoStation(m) {
   // Porch of the emperor's entrance: a stone front with three doors.
   box(-24.4,-3,-13.3,5,8.2,10,stone);box(-24.4,5.2,-13.3,5.8,.6,10.8,0xbdb5a7);
   for(const u of [-3.1,0,3.1])panel(m,wall(-26.9,-13.3,-1,0),u,0,2.1,4.2,.08,m.night?glow(0xf2cb86):0x51402f);
-  cap(m,-17.4,-145.2);cap(m,-15,123);
+  cap(m,-17.4,-145.2);cap(m,-15.5,123);
   // Block towards the platforms.
   box(14.4,-5,-13.3,22.1,27,27,brickOf(m));box(14.4,22,-13.3,22.6,.7,27.5,stone);
   brickwork(m,wall(25.45,-13.3,1,0),27,21,2);

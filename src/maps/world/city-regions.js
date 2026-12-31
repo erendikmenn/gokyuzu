@@ -234,7 +234,7 @@ export const regions=[{
   places:[[35.6759,139.7448,105,'stone'],[35.7188,139.7765,62,'stone'],[35.6803,139.7286,62,'stone'],[35.6863,139.7714,55,'stone'],
     [34.68733,135.52586,24,'keep'],[35.1856,136.8991,28,'keep'],[34.8394,134.6939,30,'keep'],
     // Platform roofs and canopies of Tokyo Station; stalls and cloister of Sensō-ji.
-    [35.680416,139.767834,12,'low'],[35.681467,139.768244,12,'low'],[35.682673,139.766754,8,'low'],[35.680725,139.767761,10,'low'],[35.681284,139.767064,62,'low'],[35.682113,139.765851,12,'low'],[35.680953,139.76543,16,'low'],[35.680633,139.765297,9,'low'],[35.680673,139.764693,16,'low'],[35.682085,139.765377,12,'low'],[35.714268,139.796694,24,'keep'],[35.714059,139.796117,6,'keep']],
+    [35.680416,139.767834,12,'low'],[35.681467,139.768244,12,'low'],[35.682673,139.766754,8,'low'],[35.681222,139.76834,5,'low'],[35.680725,139.767761,10,'low'],[35.681284,139.767064,62,'low'],[35.682113,139.765851,12,'low'],[35.680953,139.76543,16,'low'],[35.680633,139.765297,9,'low'],[35.680673,139.764693,16,'low'],[35.714268,139.796694,24,'keep'],[35.714059,139.796117,6,'keep']],
   noHalls:true,
   most:{japan_machiya:10.5,japan_house:12},
   towers:{office:['glass_blue','japan_office','glass_dark','ribbon_light','glass_sky','japan_office','grid_precast','glass_green'],
@@ -271,8 +271,8 @@ export const regions=[{
     [22.194,113.5405,420,['hongkong_colonial','hongkong_tonglau','hongkong_tonglau'],[8,14]]],
   // The old Supreme Court, the University, the Senate and the cathedral of Macau.
   places:[[22.281,114.1602,36,'stone'],[22.2841,114.1378,40,'stone'],[22.1935,113.5398,24,'stone'],[22.1938,113.5418,20,'stone'],
-    // The malls below ICC, and the Convention Centre.
-    [22.304912,114.16166,12,'glass'],[22.304667,114.160993,8,'glass'],[22.281115,114.172921,12,'glass'],[22.282122,114.173063,12,'glass'],[22.283478,114.173003,12,'glass']],
+    // The malls below ICC, West Kowloon station, and the Convention Centre.
+    [22.301532,114.163849,10,'glass'],[22.304215,114.165172,8,'glass'],[22.304957,114.164791,10,'glass'],[22.283495,114.17369,8,'glass'],[22.304912,114.16166,12,'glass'],[22.304667,114.160993,8,'glass'],[22.281115,114.172921,12,'glass'],[22.282122,114.173063,12,'glass'],[22.283478,114.173003,12,'glass']],
   noHalls:true,
   most:{hongkong_tonglau:30,hongkong_colonial:20},
   towers:{office:['glass_blue','hongkong_tower','glass_dark','hongkong_composite','glass_sky','hongkong_tower','ribbon_light','hongkong_estate','glass_blue'],
@@ -314,7 +314,9 @@ export const regions=[{
   // the Fullerton, St Andrew's.
   places:[[1.2903,103.8515,72,'stone'],[1.2949,103.8545,75,'stone'],[1.2968,103.8485,52,'stone'],[1.2885,103.8515,34,'stone'],[1.2862,103.8531,46,'stone'],[1.2924,103.8524,32,'stone'],
     // The floating stage; the Sultan Mosque; the halls and shops of Marina Bay Sands.
-    [1.288658,103.858942,20,'low'],[1.30224,103.85906,28,'stone'],[1.282381,103.858362,8,'glass'],[1.283925,103.859602,8,'glass'],[1.285062,103.860031,8,'glass'],[1.284019,103.858894,8,'glass'],[1.283113,103.860463,8,'glass'],[1.285263,103.861109,8,'glass']],
+    [1.288658,103.858942,20,'low'],[1.30224,103.85906,34,'stone'],[1.282381,103.858362,8,'glass'],[1.283925,103.859602,8,'glass'],[1.285062,103.860031,8,'glass'],[1.284019,103.858894,8,'glass'],[1.283113,103.860463,8,'glass'],[1.285263,103.861109,8,'glass'],
+    // The stepped roofs on top of them.
+    [1.282829,103.858892,24,'glass'],[1.282316,103.858658,34,'glass'],[1.281813,103.858298,30,'glass'],[1.28157,103.858028,16,'glass'],[1.283548,103.85945,24,'glass'],[1.28389,103.859702,28,'glass'],[1.284358,103.859828,28,'glass'],[1.284834,103.85999,22,'glass'],[1.285149,103.860142,22,'glass'],[1.285509,103.86016,24,'glass']],
   noHalls:true,
   most:{singapore_shophouse:17},
   towers:{office:['glass_blue','glass_dark','singapore_condominium','glass_sky','ribbon_light','glass_green','piers_light','glass_blue'],

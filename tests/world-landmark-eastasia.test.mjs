@@ -26,10 +26,10 @@ for(const detail of [false,true]) {
   // ICC: the hall runs out to the north, falling like a tail. The south has none.
   const i=measure('icc',detail);
   close(i.roof(0,-45),44.5,2.5,'hall');close(i.roof(0,-62),34.6,1.5,'its middle');close(i.roof(0,-80),19,4,'its end');
-  assert.equal(i.roof(0,60),undefined,'the ring road is free');
+  close(i.roof(0,37),45.7,1,'canopy');assert.equal(i.roof(0,44),undefined,'the ring road is free');
   i.dispose();
 
-  // Marina Bay Sands: 191 m to the deck, 340 m long and 38 m wide, 66.5 m of
+  // Marina Bay Sands: 191 m to the deck, 340 m long and 38 m wide, 58 m of
   // it in the air beyond the northern tower.
   const s=measure('marina-bay-sands',detail);
   place(s,1.2835,103.86083);
@@ -132,7 +132,7 @@ for(const detail of [false,true]) {
   assert.ok(w.max.z-w.min.z>300,'a front of more than 300 m');
   close(w.hit([-200,10,10],[1,0,0]).x,-20.2,.4,'front to the square');
   close(w.roof(-12,-13.3),29.3,.3,'roof of the centre');
-  for(const [x,z] of [[-15,123],[-17.4,-145.2]])close(top(w,x,z,1),27.8,.3,'end tower at '+z);
+  for(const [x,z] of [[-15.5,123],[-17.4,-145.2]])close(top(w,x,z,1),27.8,.3,'end tower at '+z);
   w.dispose();
 }
 
