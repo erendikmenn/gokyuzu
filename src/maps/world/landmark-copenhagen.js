@@ -9,7 +9,7 @@ const dark=0x2d3035, copper=0x7aa892, trim=0xa3c8b8;
 export function christiansborg(m) {
   const {box,detail,night}=m, gold=gilt(m), stone=0xa7a093, edge=0xbcb5a6, base=0x7d776d;
   wash(m,[dark,copper],.62,0xffe0b4,.002);
-  const o={rows:[[2,3.4],[8,5.6],[15.6,4],[21,2]],bay:4.4,size:.38,trim:edge,lip:.3,cornice:edge,out:.7};
+  const o={rows:detail?[[2,3.4],[8,5.6],[15.6,4],[21,2]]:[[2,3.4],[8,11]],bay:4.4,size:.38,trim:edge,lip:.3,cornice:edge,out:.7};
   const wing=(x,z,w,d,only,axis,a,b)=>{
     block(m,x,z,w,d,-4,25,stone,{...o,only,base:6});
     const len=axis==='x'?w:d,wide=axis==='x'?d:w;
@@ -135,7 +135,7 @@ export function marbleChurch(m) {
 
 // The tower with its winding stair is at +Z.
 export function ourSaviour(m) {
-  const {box,beam,face,detail,night}=m, gold=gilt(m), brick=0x8d5b48, edge=0xbfb29c, roof=0x3d3f42, black=0x34393a;
+  const {box,beam,face,detail,night}=m, gold=gilt(m), brick=0x8d5b48, edge=0xbfb29c, roof=0x3d3f42, black=0x34393a, rail=0xe2b03c;
   wash(m,[dark,roof,black],.6,0xffdcb0,.003);
   const parts=[[17.8,49],[48,17.6],[32.8,32.4]];
   for(const [w,d] of parts) {
@@ -186,8 +186,8 @@ export function ourSaviour(m) {
     const a=i/N,b=(i+1)/N,ca=core(a)-.1,cb=core(b)-.1,oa=out(a),ob=out(b);
     face(edge,pt(a,ca,.5),pt(a,oa,.5),pt(b,ob,.5),pt(b,cb,.5));
     face(black,pt(b,cb,-.1),pt(b,ob,-.1),pt(a,oa,-.1),pt(a,ca,-.1));
-    face(gold,pt(a,oa,-.1),pt(b,ob,-.1),pt(b,ob,1.45),pt(a,oa,1.45));
-    face(gold,pt(b,ob-.06,.5),pt(a,oa-.06,.5),pt(a,oa-.06,1.45),pt(b,ob-.06,1.45));
+    face(rail,pt(a,oa,-.1),pt(b,ob,-.1),pt(b,ob,1.45),pt(a,oa,1.45));
+    face(rail,pt(b,ob-.06,.5),pt(a,oa-.06,.5),pt(a,oa-.06,1.45),pt(b,ob-.06,1.45));
   }
   lathe(m,0,z,[[85.4,1],[86,1.1,gold],[87.2,.9,gold],[87.8,.2,gold]],8);
   figure(m,0,87.4,z,2.6,gold);
