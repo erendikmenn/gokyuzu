@@ -250,7 +250,7 @@ export function koekelberg(m) {
   block(m,27,0,70,24,-6,30,brick,{...style,rows:[[19,8.4]],cornice:buff,only:[0,2]});
   saddle(m,27,0,70,24,30,7.4,'x',copper,stone);
   block(m,-38,0,56,24,-6,30,brick,{...style,rows:[[19,8.4]],cornice:buff,only:[0,2]});
-  saddle(m,-38,0,56,24,30,7.4,'x',copper,brick);
+  saddle(m,-38,0,56,24,30,7.4,'x',copper,copper);
   for(const s of sides) {
     block(m,31,s*15.4,42,7.6,-6,16,brick,{...style,rows:[[4,8]],cornice:buff,only:[s>0?0:2]});
     block(m,-45,s*15.4,30,7.6,-6,16,brick,{...style,rows:[[4,8]],cornice:buff,only:[s>0?0:2]});
