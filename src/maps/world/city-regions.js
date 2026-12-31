@@ -228,7 +228,7 @@ export const regions=[{
   // Besòs with its neighbours. Its roofs are flat terraces of red tile.
   id:'barcelona',
   within:'spain',
-  lands:[[[1.9,41.27],[2.06,41.24],[2.3,41.36],[2.52,41.52],[2.44,41.57],[2.1,41.61],[1.93,41.46]]],
+  lands:[[[1.9,41.27],[2.06,41.24],[2.3,41.36],[2.52,41.52],[2.44,41.57],[2.3,41.64],[2.1,41.61],[1.98,41.6],[1.93,41.46]]],
   cells:[
     ['barcelona_eixample',8.8,7.4,2,eixample],
     ['barcelona_gothic',7.7,6.2,2,gothic],
@@ -253,7 +253,7 @@ export const regions=[{
   places:[[41.384,2.1762,46,'stone'],[41.3838,2.182,32,'stone'],[41.3685,2.1535,78,'stone'],   // the cathedral, Santa Maria del Mar, the national museum
     [41.3827,2.1771,42,'stone'],[41.3803,2.1737,34,'stone'],[41.3858,2.1838,20,'brick'],       // Generalitat and city hall, Liceu, El Born
     [41.3754,2.1758,70,'brick'],[41.4128,2.1745,150,'brick'],[41.3634,2.166,150,'castle'],     // Drassanes, Sant Pau, Montjuïc castle
-    [41.4219,2.1187,38,'stone'],[41.391,2.18065,16,'brick']],                                    // Tibidabo, the triumphal arch
+    [41.4219,2.1187,38,'stone'],[41.391,2.18065,16,'arch']],                                    // Tibidabo, the triumphal arch
   age:.34,
   tiled:[.8,.5,.72],
   deck:'roof_gravel',
@@ -263,8 +263,8 @@ export const regions=[{
   lands:[
     // The Portuguese border along the Minho, the Douro and the Guadiana, the
     // strait without Gibraltar, the Pyrenees without Andorra.
-    [[-8.95,41.86],[-8.75,41.96],[-8.66,42.04],[-8.5,42.075],[-8.3,42.11],[-8.2,42.13],[-8.17,41.92],[-8.05,41.82],[-7.9,41.88],[-7.6,41.84],[-7.44,41.81],[-7.2,41.88],[-6.98,41.95],[-6.6,41.95],[-6.53,41.68],[-6.2,41.58],[-6.31,41.42],
-      [-6.68,41.22],[-6.92,41.03],[-6.81,40.85],[-6.82,40.4],[-6.87,40.26],[-7.02,40.19],[-6.87,40.02],[-7,39.68],[-7.53,39.66],[-7.3,39.46],[-7.24,39.2],[-6.98,39.06],[-7.04,38.9],[-7.2,38.75],[-7.31,38.45],[-7.11,38.17],[-6.95,38.2],[-7,38.03],[-7.25,37.98],[-7.51,37.55],[-7.415,37.2],[-7.39,37.1],
+    [[-8.95,41.86],[-8.86,41.875],[-8.75,41.96],[-8.66,42.04],[-8.5,42.075],[-8.3,42.11],[-8.2,42.13],[-8.17,41.92],[-8.05,41.82],[-7.9,41.88],[-7.6,41.84],[-7.44,41.81],[-7.2,41.88],[-6.98,41.95],[-6.6,41.95],[-6.53,41.68],[-6.2,41.58],[-6.31,41.42],
+      [-6.68,41.22],[-6.76,41.1],[-6.92,41.03],[-6.81,40.85],[-6.82,40.4],[-6.87,40.26],[-7.02,40.19],[-6.87,40.02],[-7,39.68],[-7.53,39.66],[-7.3,39.46],[-7.24,39.2],[-6.98,39.06],[-7.04,38.9],[-7.2,38.75],[-7.31,38.45],[-7.11,38.17],[-6.95,38.2],[-7,38.03],[-7.25,37.98],[-7.51,37.55],[-7.415,37.2],[-7.39,37.1],
       [-6.5,36.6],[-6.1,36],[-5.6,35.95],[-5.42,36.02],[-5.38,36.155],[-5.34,36.157],[-5.2,36.2],[-4,36.5],[-2,36.6],[-1.5,37.2],[-.6,37.5],[.4,38.7],[.1,39.5],[.9,40.5],[2.2,41.1],[3.4,41.8],[3.35,42.434],
       [3.17,42.433],[3.05,42.47],[2.87,42.456],[2.67,42.39],[2.5,42.34],[2.25,42.43],[1.98,42.44],[1.93,42.438],[1.73,42.49],[1.5,42.43],[1.42,42.5],[1.44,42.6],[1.17,42.71],[.86,42.83],[.66,42.84],[.66,42.69],[0,42.69],[-.3,42.84],[-.55,42.79],[-.75,42.96],
       [-1.35,43.09],[-1.3,43.12],[-1.4,43.26],[-1.6,43.26],[-1.73,43.3],[-1.783,43.35],[-1.79,43.4],[-3.5,43.6],[-5.8,43.75],[-8,43.9],[-9.5,43.2]],
@@ -291,7 +291,7 @@ export const regions=[{
   brick:'spain_brick',
   rear:'spain_old_plaster',
   cores:[[40.4225,-3.6995,2.8],[37.3895,-5.9915,1.6],[39.473,-.377,1.6],[41.6535,-.8785,1.3],[43.261,-2.932,1.3],[37.176,-3.598,1.2],[37.8825,-4.7785,1.1],[36.7205,-4.4215,1],
-    [39.858,-4.0245,.8],[40.9635,-5.6645,.9],[40.9485,-4.119,.7],[41.652,-4.7265,1],[42.341,-3.7025,.8],[42.5985,-5.569,.8],[42.8795,-8.5445,.8],[43.319,-1.981,.9],[42.8165,-1.644,.9],[39.571,2.65,1.1],[36.531,-6.294,.9],[43.367,-8.4,1]],
+    [39.858,-4.0245,1.1],[40.9635,-5.6645,.9],[40.9485,-4.119,.7],[41.652,-4.7265,1],[42.341,-3.7025,.8],[42.5985,-5.569,.8],[42.8795,-8.5445,.8],[43.319,-1.981,.9],[42.8165,-1.644,.9],[39.571,2.65,1.1],[36.531,-6.294,.9],[43.367,-8.4,1]],
   // Whitewash in the old towns of the south, Ibiza and Menorca. La
   // Latina, Lavapiés and Malasaña are older and plainer than the Ensanche.
   quarters:[...[[37.3895,-5.9915,1700],[37.8825,-4.7785,1500],[36.531,-6.294,1100]]
@@ -302,16 +302,22 @@ export const regions=[{
       [36.935,-5.267,700],[36.8635,-5.181,500],[36.7585,-5.366,500],[37.471,-5.641,900],[37.2375,-5.103,900],[37.5415,-5.0825,900],   // Olvera, Setenil, Grazalema, Carmona, Osuna, Écija
       [36.0135,-5.604,600],[38.4255,-6.417,700],[36.8405,-2.4675,600],[38.9067,1.436,500],[39.889,4.264,700],[40.0015,3.8385,700]].map(at=>[...at,['spain_white','spain_white','spain_white','spain_old_plaster','spain_white']]),
     ...[[40.4105,-3.7065,680],[40.4265,-3.7045,420]].map(at=>[...at,['spain_old_plaster','spain_madrid','spain_old_plaster','spain_old_plaster','spain_madrid']]),
-    ...[[42.8795,-8.5445,900],[40.9635,-5.6645,800],[40.9485,-4.119,700]].map(at=>[...at,['spain_granite','spain_old_plaster','spain_granite','spain_old_plaster','spain_granite']])],
+    ...[[42.8795,-8.5445,900],[40.9485,-4.119,700]].map(at=>[...at,['spain_granite','spain_old_plaster','spain_granite','spain_old_plaster','spain_granite']]),
+    [40.9635,-5.6645,800,[['spain_granite',gothic],'spain_old_plaster',['spain_granite',gothic],'spain_old_plaster',['spain_granite',gothic]]]],   // Salamanca, of golden stone
   places:[[40.418,-3.7143,82,'stone'],[40.4157,-3.7146,52,'stone'],[40.4189,-3.6921,55,'stone'],   // the Royal Palace, the Almudena, Cibeles
-    [40.4138,-3.6921,95,'brick'],[40.4079,-3.6947,75,'stone'],[40.41634,-3.70377,26,'brick'],          // Prado, Reina Sofía, Puerta del Sol
-    [40.4154,-3.7074,66,'brick'],[40.4066,-3.6892,70,'brick'],[40.4321,-3.6633,55,'brick'],          // Plaza Mayor, Atocha, the bullring of Las Ventas
+    [40.4138,-3.6921,95,'stone'],[40.4079,-3.6947,75,'stone'],[40.41634,-3.70377,26,'stone'],          // Prado, Reina Sofía, Puerta del Sol
+    [40.4066,-3.6892,70,'stone'],[40.4321,-3.6633,55,'brick'],                                       // Atocha, the bullring of Las Ventas
     [40.5891,-4.1477,112,'stone'],                                                                   // El Escorial
-    [37.1768,-3.5899,36,'stone'],[37.1772,-3.5899,190,'castle'],[37.1765,-3.5991,48,'stone'],       // Charles V's palace, the Alhambra, Granada cathedral
+    [37.1768,-3.5899,36,'stone'],[37.1772,-3.5899,190,'castle'],[37.1771,-3.5924,75,'castle'],[37.1765,-3.5991,48,'stone'],       // Charles V's palace, the Alhambra, Granada cathedral
     [37.3858,-5.9931,68,'stone'],[37.3772,-5.9869,95,'brick'],[37.8789,-4.7794,92,'stone'],         // Sevilla cathedral, Plaza de España, the mosque of Córdoba
-    [39.8571,-4.0236,58,'stone'],[39.8581,-4.0206,38,'stone'],[40.9526,-4.1325,45,'castle'],        // Toledo: cathedral, Alcázar; Segovia: Alcázar
+    [39.8572,-4.0239,72,'stone'],[39.858,-4.0205,62,'stone'],[40.9526,-4.1325,45,'castle'],        // Toledo: cathedral, Alcázar; Segovia: Alcázar
     [42.8806,-8.5446,60,'stone'],[42.3407,-3.7044,55,'stone'],[42.5994,-5.5668,48,'stone'],         // Santiago, Burgos, León
-    [41.6565,-.8785,62,'brick'],[39.5674,2.6483,58,'stone'],[43.2687,-2.934,75,'steel']],            // El Pilar, Palma, Guggenheim
+    [40.95,-4.1256,62,'stone'],[40.9607,-5.6664,62,'stone'],[40.6558,-4.6973,52,'stone'],           // the cathedrals of Segovia, Salamanca, Ávila,
+    [36.7202,-4.4194,85,'stone'],[39.4755,-.3753,50,'stone'],[36.5291,-6.2952,50,'stone'],[43.3625,-5.8433,50,'stone'],   // Málaga, Valencia, Cádiz and Oviedo
+    [37.3824,-5.9963,20,'arch'],                                                                    // Torre del Oro
+    [40.42026,-3.70194,30,'stone'],[40.4241,-3.711,60,'brick'],[40.42444,-3.71227,30,'concrete'],   // Gran Vía: Telefónica, Edificio España, Torre de Madrid,
+    ...[[40.4204,-3.7024,60],[40.4206,-3.7041,60],[40.4205,-3.7053,65],[40.4208,-3.7062,55],[40.4213,-3.7082,55],[40.422,-3.7091,60],[40.423,-3.7097,50]].map(at=>[...at,'stone']),   // and its stone fronts
+    [41.6565,-.8785,62,'stone'],[39.5674,2.6483,58,'stone'],[43.2687,-2.934,75,'steel']],            // El Pilar, Palma, Guggenheim
   age:.26,
   tiled:[.84,.42,.92],
   deck:'roof_gravel',
@@ -342,8 +348,9 @@ export const regions=[{
   brick:'aegean_schist',
   rear:'aegean_cubes',
   cores:[[37.4435,24.942,.8]],
-  quarters:[[37.4435,24.942,1100,['aegean_captain','aegean_captain','aegean_cubes','aegean_captain','aegean_captain']],
-    [37.1,25.3,140000,['aegean_cubes','aegean_vaults','aegean_cubes','aegean_captain','aegean_cubes','aegean_vaults','aegean_schist','aegean_cubes'],[5,5]]],
+  quarters:[[37.4435,24.942,1100,['aegean_captain','aegean_captain','aegean_cubes','aegean_captain','aegean_captain'],[5.5,11.5]],
+    [37.4455,25.328,900,['aegean_cubes','aegean_vaults','aegean_cubes'],[5,5]],   // Mykonos is all white
+    [37.1,25.3,140000,['aegean_cubes','aegean_vaults','aegean_cubes','aegean_captain','aegean_cubes','aegean_vaults','aegean_schist','aegean_verandas','aegean_cubes'],[5,5]]],
   places:[[37.4005,25.2675,520,'castle'],[37.44511,24.94278,26,'stone']],   // Delos, the town hall of Ermoupoli
   age:.36,
   tiled:[.96,.94,.97],
@@ -377,7 +384,7 @@ export const regions=[{
   brick:'greece_neoclassical',
   rear:'greece_interwar',
   cores:[[37.985,23.734,4.2],[37.945,23.645,2.1],[40.633,22.947,2.2],[38.2455,21.735,1.3],[39.638,22.418,1.1],[39.363,22.945,1.1],[35.3385,25.133,1.2],[40.9385,24.411,.9],[39.665,20.852,1],
-    [39.6245,19.9225,.8],[37.566,22.797,.6],[35.5165,24.018,.8],[35.371,24.474,.8],[36.4445,28.2265,.8]],   // Corfu, Nafplio, Chania, Rethymno, Rhodes
+    [39.6245,19.9225,.8],[37.566,22.797,.6],[35.5165,24.018,1.2],[35.371,24.474,1.1],[36.4445,28.2265,.8]],   // Corfu, Nafplio, Chania, Rethymno, Rhodes
   // Plaka and Anafiotika, Psyrri, and the old harbours.
   quarters:[[39.6245,19.9225,750,['greece_neoclassical','greece_house','greece_neoclassical','greece_house','greece_house'],[9,17]],   // Corfu is Venetian: four to six floors
     ...[[37.9728,23.7285,420],[37.9785,23.7235,260],[37.566,22.797,2300],[35.5165,24.018,650],[35.371,24.474,500],[36.4445,28.2265,600],[40.9355,24.4155,350]]
@@ -387,7 +394,9 @@ export const regions=[{
     [37.9693,23.7331,95,'castle'],[37.9703,23.7279,60,'castle'],[37.9708,23.7246,48,'castle'],             // Olympian Zeus, the theatre of Dionysos, the Odeon of Herodes
     [37.9753,23.7369,62,'stone'],[37.9804,23.7335,115,'stone'],[37.9713,23.7363,62,'stone'],         // Parliament, the Academy and its neighbours, the Zappeion
     [37.989,23.7322,85,'stone'],[37.9684,23.7285,60,'concrete'],                                     // the National Museum, the Acropolis Museum
-    [40.6264,22.9484,22,'castle'],[36.4457,28.2242,52,'castle'],[35.298,25.1631,130,'castle'],       // the White Tower, the palace of Rhodes, Knossos
+    [40.6264,22.9484,22,'arch'],[36.4457,28.2242,52,'castle'],[35.298,25.1631,130,'castle'],       // the White Tower, the palace of Rhodes, Knossos
+    [37.98195,23.7434,45,'low'],[37.98403,23.74707,60,'castle'],[37.5616,22.8038,130,'castle'],      // the chapel and the theatre of Lykavittos, Palamidi
+    [36.4467,28.2268,30,'castle'],[36.4464,28.2285,35,'castle'],                                     // the harbour wall of Rhodes
     [38.4824,22.5012,240,'castle'],[37.6385,21.63,260,'castle']],                                        // Delphi, Olympia
   age:.24,
   tiled:[.1,.14,.86],

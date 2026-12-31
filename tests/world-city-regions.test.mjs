@@ -194,7 +194,10 @@ for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],
   for(const w of new Set([...r.old,...r.modern,...r.houses]))
     assert.ok(new Set(all.filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
 }
-for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian']]) {
+for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],
+  // Telefónica and the Gran Vía, cathedral towers of Toledo, Segovia, Salamanca and Málaga.
+  [40.42026,-3.70194,89,'spain_granite'],[40.42046,-3.70206,53,'spain_granite'],[40.42137,-3.70825,44,'spain_granite'],[40.42406,-3.71108,117,'spain_brick'],[39.85728,-4.02438,90,'spain_granite'],[40.95021,-4.12609,88,'spain_granite'],[40.96067,-5.66687,57,'spain_granite'],[36.72034,-4.41997,84,'spain_granite'],
+  [48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
 }
@@ -254,6 +257,8 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
     assert.ok(new Set(blocks.map(h=>Math.round(2*h))).size>5);
     assert.ok(tall(lat,lon,{cx:900}).some(h=>h>most),'only inside the district');
   }
+  // The chapel and the theatre of Lykavittos stay low in the middle of Athens.
+  for(const [lat,lon] of [[37.98195,23.7434],[37.98403,23.74707],[37.5616,22.8038],[36.4464,28.2285]])assert.ok(tall(lat,lon).every(h=>h===5),lat+' is no block of flats');
   // In Italy only Capri and the small towns on Lake Como are low.
   assert.ok(regions.filter(r=>/^(italy|france|uk)$/.test(r.id)).every(r=>r.quarters.every(q=>q[4]===undefined||r.id==='italy'&&(q[0]<40.6||q[0]>45.9))));
   // The archive asks with the centre of a z14 tile: all of these are inside.
@@ -262,6 +267,11 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
     const la=Math.atan(Math.sinh(Math.PI*(1-(y+.5)/8192)))*180/Math.PI,lo=(x+.5)*360/16384-180,k=111195;
     return [la,lo,{cx:(lon-lo)*k*Math.cos(la*Math.PI/180),cz:(la-lat)*k}];
   };
+  // The cores of Chania, Rethymno and Toledo reach over the borders of the tiles.
+  for(const [name,lat,lon] of [['Χανιά',35.5165,24.018],['Ρέθυμνο',35.371,24.474],['Toledo',39.858,-4.0245]])for(const u of [-450,0,450])for(const v of [-350,0,350]) {
+    const [la,lo,at]=centre(lat+v/111195,lon+u/(111195*Math.cos(lat*Math.PI/180)));
+    assert.ok(tall(la,lo,at).filter(h=>h>5).length>90,name+' '+u+' '+v);
+  }
   for(const [name,lat,lon,least,most] of [['Capri',40.5508,14.2428,5.5,9.5],['Anacapri',40.5556,14.2165,5.5,9.5],
     ['Bellagio',45.9862,9.2612,7,13],['Varenna',46.0104,9.2838,7,13],['Menaggio',46.0208,9.2385,7,13],['Como',45.8108,9.0838,12,21.2]]) {
     const [la,lo,at]=centre(lat,lon),up=tall(la,lo,at).filter(h=>h!==5);

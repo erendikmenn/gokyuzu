@@ -893,7 +893,7 @@ export const texts = {
   'Como Katedrali': 'Como Cathedral',
   'Faraglioni kayalıkları': 'Faraglioni sea stacks',
   'Erekhtheion': 'Erechtheion',
-  'Propylaia ve Athena Nike Tapınağı': 'Propylaia and Temple of Athena Nike',
+  'Propylaia ve Athena Nike Tapınağı': 'Propylaea and Temple of Athena Nike',
   'Hephaistos Tapınağı': 'Temple of Hephaestus',
   'Tokyo Kulesi': 'Tokyo Tower',
   'Kocatepe Camii': 'Kocatepe Mosque',
