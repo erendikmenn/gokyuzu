@@ -7,12 +7,13 @@
 //   upload bytes per frame (textures, arrays, buffers) with the object they were for, programs linked in flight,
 //   bytes allocated per frame, main-thread work per frame and per part of the game loop.
 //   node tools/perf/stutter.mjs --map sf|ist|tr [--preset high] [--legs start,takeoff,city,cameras,approach] [--speed 250]
+//   World map: --map world --from <ICAO> --city <lat,lon> (the lines over the city lie around that point)
 //        [--agl 220] [--trace city] [--size 1600x900] [--extra '&x=y'] [--tag name] [--profile phone-cpu4]
 // --alloc <leg>: which lines allocate during that leg (V8's heap sampling, objects already collected included), without this tool's own
 //   records of every upload: their stack traces are most of the bytes it reports otherwise.
 // --quiet: without those records (frame times and collections as a player has them).
 // --trace <leg>: a Chrome trace of that leg with the V8 profiler: the functions and collections inside its long tasks.
-import { launch, openGame, attach, settle, sleep, arg, save, BASE } from './lib.mjs';
+import { launch, openGame, attach, settle, sleep, arg, save, worldXZ, around, BASE } from './lib.mjs';
 import { PROFILES } from './matrix.mjs';
 
 const map = arg('--map', 'sf'), prof = arg('--profile', '') ? PROFILES[arg('--profile')] : null;
@@ -27,6 +28,7 @@ const MAP = {
   ist: { spawn: 'LTFM-35L', extra: '&map=ist', city: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500]],
     tour: [[-13300, -1911], [-4000, 500], [700, 2300], [4690, -2090], [3300, -6500], [9000, -2000], [14000, 3500], [20000, 9000], [26000, 14000], [18000, 16000], [9000, 9000], [0, 8000], [-9000, 9000], [-20000, 6000]] },
   tr: { spawn: 'TR-LTAC-03R', extra: '&map=tr', city: 'ANK' },
+  world: { spawn: '', extra: `&map=world&live=0&from=${arg('--from', 'LIRF')}`, city: null },
 }[map];
 
 const { browser, page, cdp, log } = await launch({ width, height, dpr: prof ? prof.dpr : 1, gl: 'light', heap: true, cpuThrottle: prof ? prof.cpu : 1, hasTouch: prof && prof.touch, isMobile: prof && prof.mobile });
@@ -95,6 +97,11 @@ await page.evaluate((quiet) => {
 const sp = await page.evaluate(() => { const s = window.__game.spawn, p = window.__game.flight.position; return { x: p.x, y: p.y, z: p.z, h: s.heading }; });
 const along = (d) => [sp.x + Math.sin(sp.h) * d, sp.z - Math.cos(sp.h) * d];
 let city = MAP.city;
+if (map === 'world') {
+  const at = arg('--city').split(',').map(Number);
+  city = await worldXZ(page, around(at, [[-9, -5], [-2, -0.6], [0, 0], [1.5, 2.5], [4, -0.5], [0.5, -3], [-4, 1], [-12, 3]]));
+  MAP.tour = await worldXZ(page, around(at, [[-9, -5], [0, 0], [4, 3], [9, 8], [16, 4], [14, -8], [4, -14], [-6, -10], [-1, -1], [2, 5], [-6, 12], [-16, 8], [-18, -4], [-8, -14], [6, -20], [20, -12], [24, 6], [10, 20], [-8, 22]]));
+}
 if (typeof city === 'string') {   // Ankara: across the city from the south-west to the north-east and back over Çankaya
   const c = await page.evaluate(async () => { const m = await import('/src/maps/tr.js').catch(() => null), k = m ? m.cities.find((x) => x.id === 'ANK') : { x: 334369, z: 108051 }; return [k.x, k.z]; });   // (a publish build has no src)
   city = [[c[0] - 9000, c[1] + 5000], [c[0] - 1500, c[1] + 500], [c[0] + 1500, c[1] - 3500], [c[0] + 4000, c[1] + 1500], [c[0], c[1] + 5000], [c[0] - 8000, c[1] + 1500], [c[0] - 14000, c[1] - 2000]];

@@ -6,6 +6,7 @@
 // page: { id, base (another version than the plan's), map, spawn, aircraft, quality ('auto': the game's own choice), w, h, dpr, pr (pins the pixel ratio), extra: '&night=1', cpu, touch, init (a page script, for an experiment; its window.__note() is kept), poses: [ pose ] }
 // pose: { id, x, z, hdg, agl | alt (none: on the ground), v (m/s), cam, ms, burst (frames), gpu (ms), layers (frames), profile (ms), shot }
 // Per condition: the aircraft flies straight along the same line (its model's step is replaced, everything else is the game), and
+//   (World map: `lat`, `lon` instead of x, z; `back`: metres before that point where the line starts, so that it leads over it)
 //   play   frames as they are drawn in play (the game's pacing, vertical sync): rate, percentiles, slow frames with their causes, processor share per process
 //   gpu    card time per frame from timer queries, in a window of its own (compare it only between versions with the same draw calls)
 //   layers (asked for) the burst without each part of the scene in turn: what it costs where a hidden fragment costs as much as a visible one
@@ -122,7 +123,7 @@ function inPage() {
       for (const k in out) out[k].cost = sum - out[k].ms; return { base: sum, bases: base, parts: out };
     } finally { r.render = R; hide = null; frozen = false; S.v = v; }
   };
-  S.facts = () => { const d = gl.getExtension('WEBGL_debug_renderer_info'), a = gl.getContextAttributes(), q = g.quality, m = g.gpu?.meter; return { adapter: gl.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : gl.RENDERER), quality: q.id, cls: q.deviceClass, aa: a.antialias, samples: gl.getParameter(gl.SAMPLES), size: [gl.drawingBufferWidth, gl.drawingBufferHeight], pr: r.getPixelRatio(), lighter: !!g.lighter, locked30: !!g.pacing?.locked30, cap: g.pacing?.cap, vsync: g.pacing?.vsync,
+  S.facts = () => { const d = gl.getExtension('WEBGL_debug_renderer_info'), a = gl.getContextAttributes(), q = g.quality, m = g.gpu?.meter; return { adapter: gl.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : gl.RENDERER), quality: q.id, cls: q.deviceClass, aa: a.antialias, samples: gl.getParameter(gl.SAMPLES), size: [gl.drawingBufferWidth, gl.drawingBufferHeight], pr: r.getPixelRatio(), depth: r.capabilities.reversedDepthBuffer ? 'reversed' : r.capabilities.logarithmicDepthBuffer ? 'log' : 'plain', region: g.world?.terrain?.stats?.cityRegion ?? null, buildings: g.world?.terrain?.stats?.buildings ?? null, lighter: !!g.lighter, locked30: !!g.pacing?.locked30, cap: g.pacing?.cap, vsync: g.pacing?.vsync,
     programs: r.info.programs?.length, textures: r.info.memory.textures, geometries: r.info.memory.geometries, meterMB: m?.snapshot?.() || (m ? { gpu: Math.round(m.bytes / 1048576) } : null), heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, bptc: !!gl.getExtension('EXT_texture_compression_bptc'), parallel: !!gl.getExtension('KHR_parallel_shader_compile'), multi: !!gl.getExtension('WEBGL_multi_draw'), build: g.build?.commit, lost: gl.isContextLost(), isolated: !!window.crossOriginIsolated }; };
 }
 const round = (o) => (typeof o === 'number' ? r2(o) : Array.isArray(o) ? o.map(round) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)])) : o);
@@ -139,6 +140,10 @@ for (const pg of plan.pages) {
     await page.waitForFunction(() => window.__game?.readyAt && window.__game.flight, null, { timeout: pg.timeout || 180000, polling: 100 }); const loadMs = Date.now() - tl;
     const readyAt = await page.evaluate(() => window.__game.readyAt); await page.waitForFunction(() => !window.__game.standIn && !window.__game.upgrade, null, { timeout: 60000, polling: 200 }).catch(() => {}); await page.evaluate(inPage);
     const load = await page.evaluate((rd) => { const e = performance.getEntriesByType('resource'), b = e.filter((x) => x.responseEnd <= rd); return { readyMs: Math.round(rd), requests: b.length, MB: +(b.reduce((a, x) => a + (x.transferSize || x.encodedBodySize || 0), 0) / 1048576).toFixed(1), links: window.__perf.links.filter((l) => l.t <= rd).length, compileMs: Math.round(window.__perf.frames.filter((f) => f.t <= rd).reduce((a, f) => a + f.compileMs, 0)) }; }, readyAt);
+    for (const p of poses) if (p.lat != null) {   // World map: where that is in this flight's metres
+      const [x, z] = await page.evaluate(async ([lat, lon]) => { const { activeMap } = await import('/src/maps/index.js'), [x, n] = activeMap().module.utm.fwd(lon, lat); return [x, -n]; }, [p.lat, p.lon]), h = p.hdg * Math.PI / 180, d = p.back || 0;
+      p.x = x - Math.sin(h) * d; p.z = z + Math.cos(h) * d;
+    }
     for (const p of poses) {
       const key = `${pg.id}/${p.id}`, ts = Date.now(); await page.evaluate((x) => window.__sv.go(x), p); await sleep(1200); await page.evaluate((x) => window.__sv.go(x), p);
       let quiet = Date.now(), sig = ''; const max = p.settle || pg.settle || 30000, min = p.min || 3500; while (Date.now() - ts < max) { const s = await page.evaluate(() => window.__sv.quiet()); if (s.busy || s.sig !== sig) { sig = s.sig; quiet = Date.now(); } if (Date.now() - ts > min && Date.now() - quiet > 1200) break; await sleep(250); }

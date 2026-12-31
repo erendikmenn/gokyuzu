@@ -27,7 +27,7 @@
 //          [--orbit x,z,r] [--cam chase|cockpit|tower|…] [--throttle 7] [--gc-every n (a forced full GC before every n-th sample)]
 //          [--heap-snapshot (WebKit: JavaScriptCore heap snapshot at the end)] [--init <page script> (diagnostics; a
 //          window.__allocStats() it defines is recorded with every sample)]
-import { launch, openGame, attach, save, arg, flag, sleep, OUT, BASE } from './lib.mjs';
+import { launch, openGame, attach, save, arg, flag, sleep, worldXZ, around, OUT, BASE } from './lib.mjs';
 import { PROFILES } from './matrix.mjs';
 import { execSync } from 'node:child_process';
 
@@ -51,11 +51,13 @@ const MAP = {
   ist: { spawn: 'IST-AIR-BOGAZ', extra: '&map=ist', legs: [20, 300, 230, 140, 90, 350], alt: 700, line: [-19000, -3000, 14000, 3500], orbit: [600, 2600, 3500] },
   // over Ankara (850 m above the sea) and the steppe around it
   tr: { spawn: 'TR-AIR-ANK', extra: '&map=tr', legs: [20, 300, 230, 140, 90, 350], alt: 1700, line: [318000, 104000, 350000, 112000], orbit: [334571, 109823, 3500] },
+  // (World: --from <ICAO> --city <lat,lon>; line and orbit lie over that point)
+  world: { spawn: '', extra: `&map=world&live=0&from=${arg('--from', 'LIRF')}`, legs: [20, 300, 230, 140, 90, 350], alt: 700 },
 }[map];
 const route = arg('--route', 'tour');
 if (!['tour', 'line', 'orbit'].includes(route)) throw new Error(`unknown route ${route}`);
-const LINE = arg('--line', '') ? arg('--line').split(',').map(Number) : MAP.line;
-const ORBIT = arg('--orbit', '') ? arg('--orbit').split(',').map(Number) : MAP.orbit;
+let LINE = arg('--line', '') ? arg('--line').split(',').map(Number) : MAP.line;
+let ORBIT = arg('--orbit', '') ? arg('--orbit').split(',').map(Number) : MAP.orbit;
 
 // ---- WebKit process footprint (the processes of this browser only: XPC services started by our launch)
 const XPC = /^\s*(\d+)\s+.*ms-playwright\/webkit-[^/]+\/com\.apple\.WebKit\.(WebContent|GPU|Networking)\.xpc/;
@@ -105,11 +107,16 @@ if (pidsBefore) {
   out.pids = Object.fromEntries(ourPids);
   console.log(`WebKit processes: ${JSON.stringify(out.pids)}${nWC !== 1 ? `  WARNING: ${nWC} WebContent processes (another WebKit started meanwhile?)` : ''}`);
 }
+if (map === 'world') {
+  const at = arg('--city').split(',').map(Number), [c, p, q] = await worldXZ(page, [at, ...around(at, [[-14, -10], [14, 10]])]);
+  LINE = [...p, ...q]; ORBIT = [...c, 3500];
+  if (route === 'tour') MAP.start = p;
+}
 const alt = Number(arg('--alt', MAP.alt || (route === 'tour' ? 0 : 700)));
 const bearing = (x, z, tx, tz) => ((Math.atan2(tx - x, -(tz - z)) * 180 / Math.PI) + 360) % 360;   // heading 0 = north (-Z), 90 = east (+X)
 if (route === 'line') await page.evaluate(([x, z, h, alt]) => { const g = window.__game; g.flight.reset({ x, z, heading: h * Math.PI / 180, altitude: alt, speed: g.def.spec.spawnSpeed }, g.world); }, [LINE[0], LINE[1], bearing(LINE[0], LINE[1], LINE[2], LINE[3]), alt]);
 else if (route === 'orbit') await page.evaluate(([x, z, alt]) => { const g = window.__game; g.flight.reset({ x, z, heading: Math.PI / 2, altitude: alt, speed: g.def.spec.spawnSpeed }, g.world); }, [ORBIT[0], ORBIT[1] - ORBIT[2], alt]);
-else if (alt) await page.evaluate((alt) => { const g = window.__game, s = g.spawn; g.flight.reset({ x: s.x, z: s.z, heading: s.heading, altitude: alt, speed: g.def.spec.spawnSpeed }, g.world); }, alt);
+else if (alt) await page.evaluate(([alt, at]) => { const g = window.__game, s = at ? { x: at[0], z: at[1], heading: 0.95 } : g.spawn; g.flight.reset({ x: s.x, z: s.z, heading: s.heading, altitude: alt, speed: g.def.spec.spawnSpeed }, g.world); }, [alt, MAP.start]);
 
 const tap = async (code) => { await page.keyboard.down(code); await sleep(60); await page.keyboard.up(code); };
 // camera chase, autopilot on (heading hold); steer the AP heading with A/D like a player

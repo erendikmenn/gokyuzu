@@ -110,6 +110,11 @@ export async function openGame(page, { aircraft = 'f16', spawn = 'KSFO-28R', qua
   return (Date.now() - t0) / 1000;
 }
 
+/** World map: geographic points [lat, lon] in the flight's own metres [x, z] (a page served from source: tools/perf/world-serve.mjs). */
+export const worldXZ = (page, points) => page.evaluate(async (ps) => { const { activeMap } = await import('/src/maps/index.js'), u = activeMap().module.utm; return ps.map(([lat, lon]) => { const [x, n] = u.fwd(lon, lat); return [x, -n]; }); }, points);
+/** Metres east and north of a point: the usual measuring lines over a city (km). */
+export const around = ([lat, lon], km) => km.map(([e, n]) => [lat + n / 111.2, lon + e / (111.32 * Math.cos(lat * Math.PI / 180))]);
+
 /** Attach the per-frame probes (CPU breakdown + GPU timer queries). */
 export async function attach(page, opts = {}) { return page.evaluate((o) => window.__perf.attach(o), opts); }
 
