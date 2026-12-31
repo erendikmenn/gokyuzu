@@ -91,18 +91,23 @@ export function washingtonMonument(m) {
     const p=wall(0,0,nx,nz);
     for(const s of sides) {
       m.face(0x30343a,p(s*1.7-.5,153.2,5.05),p(s*1.7+.5,153.2,5.05),p(s*1.7+.5,154,4.82),p(s*1.7-.5,154,4.82));
-      if(night)m.face(glow(0xff3020),p(s*2.6-.2,154.3,4.75),p(s*2.6+.2,154.3,4.75),p(s*2.6+.2,154.8,4.6),p(s*2.6-.2,154.8,4.6));
+      m.face(night?glow(0xff3020):0x7c2a22,p(s*2.6-.2,154.3,4.75),p(s*2.6+.2,154.3,4.75),p(s*2.6+.2,154.8,4.6),p(s*2.6-.2,154.8,4.6));
     }
-    if(!night)for(const s of sides)m.face(0x7c2a22,p(s*2.6-.2,154.3,4.75),p(s*2.6+.2,154.3,4.75),p(s*2.6+.2,154.8,4.6),p(s*2.6-.2,154.8,4.6));
     if(detail)for(let y=12;y<150;y+=12)panel(m,p,0,y,w(y)-.05,.1,w(y)/2+.03,0xbdb6a6);
   }
   panel(m,wall(0,0,1,0),0,0,2.6,4.6,8.5,0x4a4d4f);
+  // The lodge of steel and glass at the east door.
+  box(13.7,-2,.1,10.6,6,9.2,glass);
+  box(13.7,4,.1,11.4,.4,10,trim);
   // Fifty flags on a circle 80 m wide.
   const k=detail?50:0;
   for(let i=0;i<k;i++) {
     const a=i*tau/k,x=39.6*Math.sin(a),z=39.6*Math.cos(a);
     m.beam([x,-1.5,z],[x,7.6,z],.07,0xd9dcdc);
-    m.face(0xb23a3e,[x,6,z],[x+2,6,z],[x+2,6.8,z],[x,6.8,z]);
-    m.face(0xe8e6e0,[x,6.8,z],[x+2,6.8,z],[x+2,7.4,z],[x,7.4,z]);
+    for(const s of sides) {
+      const p=wall(x+1,z,0,s);
+      panel(m,p,0,6,2,.8,.01,0xb23a3e);
+      panel(m,p,0,6.8,2,.6,.01,0xe8e6e0);
+    }
   }
 }

@@ -43,10 +43,13 @@ export function curtain(m,p,w,y,top,s,seed=0) {
   // Rooms: a pane or two each, lit after dark and a paler blind by day.
   const real=Math.max(1,Math.round(w/bay)),storeys=Math.max(1,Math.round(h/floor));
   const count=Math.round(real*storeys*lit/(m.detail?2:9));
+  const used=new Set();
   let key=(seed+3)*7919+Math.round(y);
   for(let i=0;i<count;i++) {
     key=key*48271%2147483647;
     const c=key%cols,r=(key>>8)%rows,tone=tones[(key>>5)%tones.length];
+    if(used.has(c+cols*r))continue;
+    used.add(c+cols*r);
     const wide=pitch*(pier===undefined?.94:open),foot=band===undefined?.12:sill;
     panel(m,p,(c+.5)*pitch-w/2,y+(r+foot)*rise,wide,rise*(1-foot)*.96,.09,
       m.night?glow(tone):key&64?0x8b98a0:glass[(seed+1)%glass.length]);

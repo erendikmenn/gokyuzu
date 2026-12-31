@@ -58,7 +58,7 @@ export function rogersCentre(m) {
   const lift=[0,1.6,3.2,1.6];
   const ring=(z,part)=>{
     const e=part===0?(z-Z[1])/(Z[1]-Z[0]):part===3?(z-Z[3])/(Z[4]-Z[3]):0;
-    const f=Math.sqrt(Math.max(0,1-e*e)),r=f*(R+lift[part]);
+    const f=Math.max(.02,Math.sqrt(Math.max(0,1-e*e))),r=f*(R+lift[part]);
     return Array.from({length:seg+1},(_,i)=>{
       const a=Math.PI*(1-i/seg);
       return [r*Math.cos(a)+.4,eaves+(top-eaves-3.2+lift[part])*f*Math.pow(Math.sin(a),.82),z];

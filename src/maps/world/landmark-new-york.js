@@ -29,7 +29,7 @@ export function rockefeller(m) {
   // Top of the Rock: glass screens on the terraces and a white radar ball.
   if(m.detail) {
     for(const s of sides)panel(m,wall(3.3,-7.7+s*9.4,0,s),0,257,68,2,.02,0x8fa3ab);
-    m.dome(-24,260,-7.7,3.2,5.6);
+    lathe(m,-24,-7.7,[[259.9,2.2],[261.4,3.2,pale],[263.2,3,pale],[264.8,1.8,pale],[265.5,.2,pale]],10,true);
   }
   m.box(31,260,-7.7,7,3,8,roof);
   // The entrance on the plaza: Wisdom above a screen of cast glass.
@@ -69,10 +69,10 @@ function assembly(m) {
 // two blank walls of Vermont marble.
 export function unitedNations(m) {
   const marble=0xe6e4dc;
-  const plan=rect(-19.2,2.1,-43.1,45.4);
+  const plan=rect(-19.2,1.7,-43.1,45.4);
   prism(m,plan,-9,155.3,marble,roof);
   for(const s of sides) {
-    const p=wall(s>0?2.1:-19.2,1.15,s,0),plant=[[0,6],[24,27.5],[60.5,64],[108,111.5],[145,155.3]];
+    const p=wall(s>0?1.7:-19.2,1.15,s,0),plant=[[0,6],[24,27.5],[60.5,64],[108,111.5],[145,155.3]];
     let y=6;
     const s1={glass:[0x4c6a6c,0x436064],floor:3.66,sill:.34,band:0x68827f,bay:1.22*3,open:.94,pier:0xb8c4c2,deep:.28,lit:.2,far:3};
     for(const [a,b] of plant) {
@@ -89,6 +89,7 @@ export function unitedNations(m) {
   block(m,[[39.4,5.6],[39.9,-113.8],[54.5,-113.8],[48.9,5.6]],-9,19.5,{...hall,foot:3},5);
   block(m,[[-19,-103],[-1,-102.5],[-1,-76.8],[-18.9,-76.7]],-9,18,{...hall,foot:1},8);
   assembly(m);
+  m.box(-80.8,-3,-88.4,25.2,7,15,marble); // visitors' pavilion
   // The flags of the members along First Avenue.
   if(m.detail)for(let i=0;i<30;i++) {
     const z=-172+i*6.6,x=-94,c=[0xb8323a,0x2f5fa8,0x2f8a4e,0xe8c23a,0xe9e6dc,0x1f2a44][(i*5)%6];
@@ -126,9 +127,9 @@ export function hudsonYards(m) {
   const {detail,night,face}=m;
   const s={wall:0x6d7f8a,roof:0x6d7f8a,glass:[0x4b6373,0x587384,0x415765,0x64808f],floor:4.1,sill:.2,band:0x7f939e,bay:4.6,open:.95,pier:0x9fb0b8,deep:.22,lit:.17,far:4};
   // Lobby and the low eastern shoulder.
-  block(m,[[-45.7,14],[-45.8,17.8],[-39,17.5],[-39,30],[61,29.4],[61,16],[66.2,13],[66,-11.7],[64.3,-13.8],[63.4,-26.7],[-41.8,-27.3],[-44.3,-24.4]],-9,24,{...s,wall:0x808b90,foot:1.5,floor:5.5},1);
-  shingled(m,[[28,29.6],[66,29],[66,-26],[28,-26]],[[28,29.6],[60,27],[58,-24],[28,-24]],24,[128,118,136,150],s,3);
-  shingled(m,[[-39,30],[28,30],[28,-27],[-44,-27]],[[-30,20],[23,20],[20,-25],[-34,-25]],24,[318,308,372,387],s,8);
+  block(m,[[-45.2,13.8],[-45.2,17.2],[-38.2,16.9],[-38.2,29.2],[60.4,28.8],[60.5,12.5],[65.9,12.4],[65.8,-11.7],[64.3,-13.8],[63.4,-26.7],[-41.8,-27.3],[-44.3,-24.4]],-9,24,{...s,wall:0x808b90,foot:1.5,floor:5.5},1);
+  shingled(m,[[28,28.9],[60.4,28.8],[60.6,-26],[28,-26]],[[28,28.9],[58,27],[58,-24],[28,-24]],24,[128,118,136,150],s,3);
+  shingled(m,[[-38.2,29.2],[28,28.9],[28,-27],[-39.8,-27]],[[-30,20],[23,20],[20,-25],[-34,-25]],24,[318,308,372,387],s,8);
   // Seams of the glass on the sloping crown.
   if(detail)for(let i=1;i<12;i++) {
     const t=i/12,q=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+.12,a[2]+(b[2]-a[2])*t];
