@@ -132,7 +132,7 @@ function palace(m) {
     skin(at(rise*.95,eaves+rise),at(rise*.95+2.5,eaves+rise+.7),leads);
   }
   for(const [x,z,w,d,h,rise,a=0] of pavilions) {
-    skin(ring(x,z,w,d,a,eaves-2),ring(x,z,w,d,a,h),chantilly,false);
+    skin(ring(x,z,w,d,a,eaves-.4),ring(x,z,w,d,a,h),chantilly,false);
     skin(ring(x,z,w+1.4,d+1.4,a,h),ring(x,z,w+1.4,d+1.4,a,h+.8),course);
     const k=.36*Math.min(w,d);
     skin(ring(x,z,w,d,a,h+.8),ring(x,z,w-k,d-k,a,h+rise),slate,false);

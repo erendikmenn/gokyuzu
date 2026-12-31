@@ -190,7 +190,7 @@ OSM'nin 65 parçası tek modelde birleşir, eksen 95,1°. Bunların altısı kuz
 
 ### White Tower
 
-Londra Kulesi'nin ana kulesi [OSM](https://www.openstreetmap.org/#map=19/51.50808/-0.07609) eksenine göre 6° döner, 11 parçanın yerini alır. [Historic Royal Palaces](https://www.hrp.org.uk/tower-of-london/history-and-stories/the-white-tower/) 27 m yükseklik verir. Köşe kuleleri 33,4 m, rüzgâr gülleri 42,9 m'dir ve bu iki ölçü yaklaşıktır. Kuzeydoğu kulesi yuvarlak, öteki üçü karedir. Güneydoğuda St John şapelinin apsisi taşar. Yuvarlak kemerli pencereler, düz payandalar, mazgallar ve kurşun külahlar sadeleştirilmiştir. Surlar ile Waterloo Block ülke setinin `castle` ve `stone` kayıtlarıyla OSM kütlesi olarak kalır.
+Londra Kulesi'nin ana kulesi [OSM](https://www.openstreetmap.org/#map=19/51.50808/-0.07609) eksenine göre 6° döner, 11 parçanın yerini alır. [Historic England](https://historicengland.org.uk/listing/the-list/list-entry/1002061) planı 36 × 32,5 m, [ICOMOS raporu](https://whc.unesco.org/document/153569) yüksekliği 27 m'nin biraz üstünde verir. Köşe kuleleri 33,4 m, rüzgâr gülleri 42,9 m'dir ve bu iki ölçü yaklaşıktır. Kuzeydoğu kulesi yuvarlak, öteki üçü karedir. Güneydoğuda St John şapelinin apsisi taşar. Yuvarlak kemerli pencereler, düz payandalar, mazgallar ve kurşun külahlar sadeleştirilmiştir. Surlar ile Waterloo Block ülke setinin `castle` ve `stone` kayıtlarıyla OSM kütlesi olarak kalır.
 
 ### London Eye
 
