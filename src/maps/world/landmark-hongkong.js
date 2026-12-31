@@ -195,7 +195,7 @@ export function centralPlaza(m) {
   m.tower(0,303,0,2,10,1.6,white,detail?8:4);
   mast(m,0,0,312,374,1.5);
   // Blue and gold neon up the cut corners after dark, metal by day.
-  if(detail)for(const [x,z] of [[-37.4,22.2],[-13.4,-25.2],[18.2,18.6]])
+  if(detail)for(const [x,z] of [[-34.95,22.35],[-12.3,-24.65],[17.35,18.1]])
     beam([x-c[0],34,z-c[1]],[x-c[0],262,z-c[1]],.35,night?glow(0x8fb6ff):0xd2d2cc);
 }
 
@@ -214,7 +214,7 @@ export function hsbc(m) {
       if(Y>top+1)continue;
       block(m,rect(x0,x1,z-d,z+d),y,Y,{...s,roof:0x8b9496},k*9+y);
       // Double-height truss floor above, set back in shadow.
-      if(detail&&Y<Math.min(top,160))block(m,rect(x0+3,x1-3,z-d+2.2,z+d-2.2),Y,Y+8,{wall:dark,glass:[0x4b5b64],lit:.1,floor:8,bay:4,open:1,far:2});
+      if(Y<Math.min(top,160))block(m,rect(x0+3,x1-3,z-d+2.2,z+d-2.2),Y,Y+8,{wall:dark,glass:[0x4b5b64],lit:.1,floor:8,bay:4,open:1,far:2});
     }
     // Masts: ladders of four tubes, one at each end of the bay.
     const height=k===1?172:top;
@@ -240,7 +240,7 @@ export function hsbc(m) {
     beam([x-5,176.8,0],[x+8,178.4,0],.45,grey);
   }
   // Stair towers and service modules at the ends of the slabs.
-  if(detail)for(const [x,X,top] of [[28.6,34.4,172],[-29.4,-23.6,160]])for(const [z,low] of [[-9,0],[8,0],[-22,135],[22,108]])
+  for(const [x,X,top] of [[28.6,34.4,172],[-29.4,-23.6,160]])for(const [z,low] of [[-9,0],[8,0],[-22,135],[22,108]])
     block(m,rect(x,X,z-3.3,z+3.3),-8,low||top,{wall:0x8d989d,glass:[0x7e929d],floor:7.8,sill:.1,band:grey,bay:2.9,open:1,lit:.2,far:2,foot:4});
   // The open plaza under the first floor, with its lit glass belly.
   face(night?glow(0xe9dcb2):0x7f8d92,[-26,9.8,-26],[26,9.8,-26],[26,9.8,26],[-26,9.8,26]);

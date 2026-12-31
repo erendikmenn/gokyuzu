@@ -89,8 +89,8 @@ function hall(m,x,z) {
   }
   box(x,11.8,back+20.4,31,.9,1,red);
   lantern(m,x,back+18.6,6.6,1.9,4.9);
-  // Closes the attic between the walls and the soffit.
-  box(x,13,back+1.5,33.9,3.1,32.1,dark);
+  // Closes the attic between the walls and the soffit, below the tiles above it.
+  box(x,13,back+1.5,33.9,2.5,32.1,dark);
   eaves(m,x,z,13.1,47.6,46.4,22.6,0,15.5,{lift:1.7,knee:.5,ribs:26,soffit:.31});
 }
 function gate(m,x,z) {
