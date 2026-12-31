@@ -20,10 +20,10 @@ const TAU = Math.PI * 2, amp = (db) => Math.pow(10, db / 20);
  * gateNew: the same in the three bursts. The film does not name its radars: the names are the game's.
  */
 export const EMITTERS = {
-  'sam-track': { hz: 938, db: [-22, -1.3, -15.3, 0, -10.6, -5.6, -21.8, -27.2], ragged: 0.78 },                             // [S3] 206.6 s, 219.5 s
+  'sam-track': { hz: 938, db: [-22, -1.3, -15.3, 0, -10.6, -5.6, -21.8, -27.2], ragged: 0.8 },                             // [S3] 206.6 s, 219.5 s
   'sam-search': { hz: 1785, db: [-25, 0, -20, -23.7], ragged: 0.2, gate: [0.0084, 0.0305], gateNew: [0.018, 0.0209] },     // [S3] 254.0 s, 255.6 s
   // (no film of a fighter's radar: the receiver's own sound at another rate, inside the 1600 … 5000 Hz of AD-A145469; estimated)
-  fighter: { hz: 1340, db: [-22, 0, -15.3, -2, -22, -32], ragged: 0.78 },
+  fighter: { hz: 1340, db: [-22, 0, -15.3, -2, -22, -32], ragged: 0.8 },
 };
 /** Three bursts, a fourth begins the steady sound. */
 export const NEW_GUY = { bursts: 3, sec: 1.578, on: 0.264 };
@@ -68,6 +68,12 @@ function crackle(n, rate, seed, sec, pulses = 1500) {
   }
   return low8(x, rate).slice(pre);
 }
+/** The crackle weighs more below 1.5 kHz than hiss does: on the film a fifth of all energy lies between the first two lines. */
+function darker(x, rate) {
+  const k = 1 - Math.exp(-TAU * 900 / rate); let y = 0;
+  for (let i = 0; i < x.length; i++) { y += k * (x[i] - y); x[i] = 0.35 * x[i] + 1.9 * y; }
+  return x;
+}
 const power = (x) => { let e = 0; for (const v of x) e += v * v; return e / x.length; };
 function level(x, rms = 0.1, sounding = () => true) {
   let e = 0, n = 0;
@@ -90,19 +96,30 @@ function around(n, rate, seed, under = 0) {
   return closed(x, n);
 }
 
-/** A radar's pulses as the receiver plays them, `sec` long; pitch and strength waver a little, as they do on the film. */
+/** Uneven strength: a factor for every `step` seconds, `db` wide at most, that closes on itself after `sec`. */
+function flicker(rnd, sec, step, db) {
+  const n = Math.max(1, Math.round(sec / step)), g = Array.from({ length: n }, () => amp(db / 2 * (rnd() + rnd())));
+  return (t) => { const s = t / sec * n, k = Math.floor(s) % n, m = s % 1; return g[k] * (1 - m) + g[(k + 1) % n] * m; };
+}
+
+/**
+ * A radar's pulses as the receiver plays them, `sec` long. Pitch and strength waver, each line flares by itself and the slices
+ * differ a little: the lines by 3 to 4 dB from one 2 ms to the next, as on the film (tools/audio/research/combat_tones.md).
+ */
 function radar(name, sec, rate, gate) {
-  const E = EMITTERS[name], n = Math.round(sec * rate), x = new Float32Array(n), over = Math.round(0.05 * rate), h = closed(crackle(n + over, rate, 71 + E.hz, sec), n), a = E.db.map(amp);
+  const E = EMITTERS[name], n = Math.round(sec * rate), x = new Float32Array(n), over = Math.round(0.05 * rate), h = closed(darker(crackle(n + over, rate, 71 + E.hz, sec), rate), n), a = E.db.map(amp);
   let e = 0; for (const v of a) e += v * v / 2;
   const dirt = E.ragged * Math.sqrt(e / power(h));
-  const pitch = wander(sec, [[1, 0.4, 0.3], [5, 0.4, 1.9], [Math.round(13 * sec), 0.5, 4], [Math.round(29 * sec), 0.4, 2]]), force = wander(sec, [[2, 0.5, 1], [5, 0.4, 2.6], [11, 0.3, 5]]);
-  const turns = Math.round(E.hz * sec) / sec, cyc = gate ? sec / Math.round(sec / (gate[0] + gate[1])) : 0;       // (whole periods: the loop closes)
+  const pitch = wander(sec, [[1, 0.4, 0.3], [5, 0.4, 1.9], [Math.round(13 * sec), 0.5, 4], [Math.round(29 * sec), 0.4, 2]]), force = wander(sec, [[2, 0.5, 1], [5, 0.4, 2.6], [11, 0.3, 5]]), r = noise(E.hz * 7 + 3);
+  const each = a.map(() => flicker(r, sec, 0.011, 9)), slow = flicker(r, sec, 0.09, 4);
+  const turns = Math.round(E.hz * sec) / sec, slices = gate ? Math.round(sec / (gate[0] + gate[1])) : 0, cyc = sec / slices;       // (whole periods: the loop closes)
+  const slice = gate && Array.from({ length: slices + 1 }, () => [gate[0] * (1 + 0.06 * r()), amp(1.2 * r())]);
   for (let i = 0, p = 0; i < n; i++) {
     const t = i / rate;
     p += TAU * turns * (1 + 0.003 * pitch(t)) / rate;
-    let v = 0; for (let k = 0; k < a.length; k++) v += a[k] * Math.sin((k + 1) * p + 0.7 * k * k);
-    x[i] = v * (1 + 0.1 * force(t)) + dirt * h[i];
-    if (gate) x[i] *= edge(t % cyc, gate[0], 0.0003);
+    let v = 0; for (let k = 0; k < a.length; k++) v += a[k] * each[k](t) * Math.sin((k + 1) * p + 0.7 * k * k);
+    x[i] = (v * (1 + 0.1 * force(t)) + dirt * h[i]) * slow(t);
+    if (gate) { const s = slice[Math.floor(t / cyc)]; x[i] *= s[1] * edge(t % cyc, s[0], 0.0016); }
   }
   return x;
 }
@@ -150,7 +167,7 @@ for (const name of Object.keys(EMITTERS)) {
   TONES[`rwr-${name}`] = { sec: LOOP, loop: true, make: (rate) => level(radar(name, LOOP, rate, EMITTERS[name].gate), EMITTERS[name].gate ? 0.06 : 0.1) };
   TONES[`rwr-new-${name}`] = { sec: NEW_GUY.sec, make(rate, n) {
     const E = EMITTERS[name], x = radar(name, NEW_GUY.sec, rate, E.gateNew), p = NEW_GUY.sec / NEW_GUY.bursts;
-    for (let i = 0; i < n; i++) x[i] *= edge((i / rate) % p, NEW_GUY.on, 0.0005);
+    for (let i = 0; i < n; i++) x[i] *= edge((i / rate) % p, NEW_GUY.on, 0.003);
     return level(x, E.gate ? 0.075 : 0.1, (i) => (i / rate) % p < NEW_GUY.on);
   } };
 }

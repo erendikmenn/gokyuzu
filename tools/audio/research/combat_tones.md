@@ -66,6 +66,9 @@ Four independent reviewers (tones, real aircraft, code, mix) agreed on this.
 
 1. **Tones are synthesised** from section 1, not cut from the films: voices, breath and hum lie over them there, and the pilots' voices must not go
    into the game. `rwr-fighter` has no film: the receiver's sound at another pulse rate, an estimate.
+   The lines are not steady: on the film their strength varies by 4.3 dB (1.9 kHz) and 3.4 dB (3.8 kHz) between slices of 2 ms, in the game by 3.9 and
+   3.4 dB. Heard in blind pairs with the film by a model that can listen (31 December 2026; likeness out of 10, one listener, ± 1 between rounds):
+   radar A 8.6-9.0, radar B 8.3, launch 9.0; it still told the film from the game in most pairs. For comparison: film against film 9.4, an invented beep 2.
 2. **Radar warning**: a new radar, or one that begins to track: three bursts of its own sound. While it tracks: that sound without a break, 4 dB lower once
    it is known (3 s, then within 4 s; assumed, for the ear's sake). One that only searches: a slice of its sound at each pass of its beam, every 3 s
    (assumed), softer after 10 s; the real tone follows the first threat on the list, tracking or not (AD-A145469, tables 5-6). Several radars: only
