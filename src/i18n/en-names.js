@@ -79,6 +79,21 @@ export const names = {
   'Sınır dışı': 'Abroad', Yunanistan: 'Greece', Bulgaristan: 'Bulgaria', 'Gürcistan': 'Georgia', Ermenistan: 'Armenia', Azerbaycan: 'Azerbaijan', 'İran': 'Iran', Irak: 'Iraq',
   Suriye: 'Syria', 'Lübnan': 'Lebanon', Romanya: 'Romania', Rusya: 'Russia',
   Marmara: 'Marmara', Ege: 'Aegean', 'İç Anadolu': 'Central Anatolia', 'Doğu Anadolu': 'Eastern Anatolia', 'Güneydoğu Anadolu': 'Southeastern Anatolia', 'Kuzey Kıbrıs': 'Northern Cyprus',
+  // ---- the paints of the aircraft (assets/aircraft/*/liveries.json, written by the asset build) ----
+  'Ay yıldızlı kaplan': 'Crescent-star tiger',
+  'SoloTürk, gri': 'SoloTürk, grey',
+  '192 Filo gri': '192 Sqn grey',
+  'Kaplan 2016': 'Tiger 2016',
+  'Kaplan 2014, kırmızı': 'Tiger 2014, red',
+  'Kaplan 2014, mavi': 'Tiger 2014, blue',
+  'Atmaca, 182 Filo': 'Hawk, 182 Sqn',
+  'Panterler': 'Panthers',
+  'Panter': 'Panther',
+  '50. Yıl': '50th Anniversary',
+  '60. Yıl': '60th Anniversary',
+  'Kamuflaj': 'Camouflage',
+  'Türk Yıldızları': 'Turkish Stars',
+  'Kara Kuvvetleri': 'Land Forces',
 };
 
 /** Tried in this order. $0, $1: whatever stands there, looked up in turn; #1: a number. */

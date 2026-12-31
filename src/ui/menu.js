@@ -586,7 +586,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           for (const [id, e] of Object.entries(j || {})) {
             if (!e || !/^[a-z0-9_-]+$/i.test(id) || typeof e.name !== 'string') continue;
             const sw = Array.isArray(e.swatch) && e.swatch.length === 2 && e.swatch.every((c) => COLOR.test(c)) ? e.swatch : ['#202226', '#8a9096'];
-            out.push({ id, name: e.name.slice(0, 24), swatch: sw, default: e.default === true });
+            out.push({ id, name: tr(e.name).slice(0, 24), swatch: sw, default: e.default === true });
           }
           liveryLists.set(a.id, out);
           if (!closed) { const i = list.indexOf(a); if (i >= 0) cardThumb(i); }
