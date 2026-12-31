@@ -37,11 +37,29 @@ function checkLimit(limit) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Invalid result limit');
 }
 
-const fold = text => text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/ı/g, 'i');
+const PLAIN = { ı: 'i', ø: 'o', đ: 'd', ð: 'd', ł: 'l', æ: 'ae', œ: 'oe', ß: 'ss', ə: 'e' };   // letters that do not decompose
+const fold = text => text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[ıøđðłæœßə]/g, c => PLAIN[c]);
 const words = text => fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 function nameRank(label, needle) {
   const pos = label.indexOf(needle);
   return pos < 0 ? 4 : label === needle ? 0 : pos === 0 ? 1 : label[pos - 1] === ' ' ? 2 : 3;
+}
+
+// The idents of the cities (cities.js) a search names, in buckets like the names: whole name, its start, the start of a word in it.
+// Several cities take turns, so each one's main airport is seen. 'roma fiumicino': [ident, 'fiumicino'], for that airport only.
+let cities;
+async function cityIdents(needle) {
+  cities ??= (await loadCode(() => import('./cities.js'))).CITIES.map(c => ({ ids: c.ids, names: c.names.map(words) }));
+  const found = [[], [], []], buckets = [[], [], []];
+  for (const { ids, names } of cities) {
+    const rank = Math.min(...names.map(name => nameRank(name, needle)));
+    const own = names.filter(name => needle.startsWith(name + ' ')).sort((a, b) => b.length - a.length)[0];
+    if (rank < 3) found[rank].push(ids.map(id => [id]));
+    else if (own) found[0].push(ids.map(id => [id, needle.slice(own.length + 1)]));
+  }
+  for (const [rank, lists] of found.entries())
+    for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (l[i]) buckets[rank].push(l[i]);
+  return buckets;
 }
 
 /** A reader pins a single revision. The loader takes a URL and returns parsed JSON as in loadMap. */
@@ -118,7 +136,10 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     return found;
   }
 
-  /** Exact IATA, ICAO or ident first. A miss falls through to a name substring search unless by is specified. */
+  /**
+   * Exact IATA, ICAO or ident first. A miss falls through to the names of cities and airports unless by is specified.
+   * A code that is also a city's whole name (Goa, Kos) gives the city's airports first, then the code's.
+   */
   async function search(query, { country, limit = 10, by = 'auto', signal } = {}) {
     const iso = countryCode(country);
     checkLimit(limit);
@@ -128,14 +149,17 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     const code = fold(query.trim()).toUpperCase(), letter = code[0];
     const data = await manifest(signal);
     if (iso && !data.countries[iso]) return [];
+    const named = by === 'auto' || by === 'name' ? await cityIdents(needle) : null;
+    let coded = [];
     const includeTR = (!iso || iso === 'TR') && data.countries.TR;
     if (by !== 'name' && /^[A-Z0-9-]+$/.test(code) && data.codes.includes(letter)) {
       const rows = await read(`${data.revision}/codes/${letter}.json`, undefined, signal);
       const hits = rows.filter(([label, id, c]) => label === code && (!iso || c === iso) && (by !== 'id' || id === code));
-      if (hits.length) return resolve(hits.sort((a, b) => a[4] - b[4]), limit, signal);
+      coded = hits.sort((a, b) => a[4] - b[4]);
+      if (coded.length && !named?.[0].length) return resolve(coded, limit, signal);
       // Keşan has a separate stable ident. Resolve that same row and
       // require the tile's ownership checks to have accepted its ICAO.
-      if (includeTR && by !== 'id' && /^LT[A-Z]{2}$/.test(code)) {
+      if (!coded.length && includeTR && by !== 'id' && /^LT[A-Z]{2}$/.test(code)) {
         const id = (await loadCode(() => import('./turkiye.js'))).localIdent(code, data.revision);
         const field = id && await get(id, { signal });
         if (field?.provenance?.aipOwner?.icao === code) return [field];
@@ -143,10 +167,13 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     }
     if (by === 'id' || by === 'code') return [];
 
-    const names = await read(`${data.revision}/names.json`, rows => rows.map(([name, id, c, key]) => [words(name), id, c, key]), signal);
+    const names = await read(`${data.revision}/names.json`, rows => {
+      const list = rows.map(([name, id, c, key]) => [words(name), id, c, key]);
+      return { list, byId: new Map(list.map(row => [row[1], row])) };
+    }, signal);
     const local = includeTR ? await loadCode(() => import('./turkiye.js')) : null;
     const buckets = [[], [], [], []];
-    for (const row of names) {
+    for (const row of names.list) {
       if (iso && row[2] !== iso) continue;
       let rank = nameRank(row[0], needle);
       const f = row[2] === 'TR' && local?.localAirport(row[1], data.revision);
@@ -154,9 +181,16 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
       if (rank === 4) continue;
       if (buckets[rank].length < limit) buckets[rank].push(row);
     }
+    const city = named.map(list => list.flatMap(([id, rest]) => {
+      const row = names.byId.get(id);
+      return row && (!iso || row[2] === iso) && (!rest || nameRank(row[0], rest) < 3) ? [row] : [];
+    }));
+    const cityRows = new Set(city.flat()), rows = new Map();
+    for (const row of [city[0], coded, buckets[0], city[1], city[2], buckets[1], buckets[2], buckets[3]].flat())
+      if (!rows.has(row[1])) rows.set(row[1], row);
     // A local-only name must pass the very same tile join as its runway.
-    return resolve(buckets.flat(), limit, signal, (field, row) =>
-      row[2] !== 'TR' || field.provenance?.aipOwner || nameRank(row[0], needle) < 4);
+    return resolve([...rows.values()], limit, signal, (field, row) =>
+      cityRows.has(row) || coded.includes(row) || row[2] !== 'TR' || field.provenance?.aipOwner || nameRank(row[0], needle) < 4);
   }
 
   async function get(id, { signal } = {}) {
