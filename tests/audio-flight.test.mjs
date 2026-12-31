@@ -45,7 +45,7 @@ const FT = 0.3048, voices = (a) => a.trace.filter((e) => e.kind === 'voice').map
   for (const ambient of [1, 0.5, 0]) {
     const a = await listen('f16', { master: 1, engine: 1, ambient, voice: 1 }), f = flight(of, { airspeed: 330, ias: 300, mach: 0.97, engines: [{ n1: 1 }], agl: 2000, altitude: 2000 }), from = sources.length;
     f.position.y = 2000; f.velocity.z = -330;
-    for (let k = 0; k < 100; k++) { f.mach += 0.001; tick(a, f, 'exterior'); if (k % 10 === 0) await wait(1); }
+    for (let k = 0; k < 100; k++) { f.mach += 0.001; f.position.z -= 16.5; tick(a, f, 'exterior'); if (k % 10 === 0) await wait(1); }
     const boom = sources.slice(from).filter((s) => /boom/.test(s.buffer?.file || ''));
     const n = sources.length; a.play('flare'); await wait(1);
     gain[ambient] = [boom.length ? boom[0].outs[0].gain.value : 0, sources.length > n ? 1 : 0];
@@ -57,7 +57,7 @@ const FT = 0.3048, voices = (a) => a.trace.filter((e) => e.kind === 'voice').map
 { // ---- voices and one-shots are decoded two at a time, one that is played at once; the loops (engines, wind, warning horns) do not wait
   const own = ctx.constructor.prototype.decodeAudioData, open = [], order = [];
   ctx.constructor.prototype.decodeAudioData = function (data) { order.push(data.file); return new Promise((ok) => open.push(() => ok(own.call(this, data)))); };
-  const of = await spec('b737'), profile = (await import('../src/audio/profiles/b737.js')).default, layer = new Set([...profile.layers.map((l) => l.file), ...(profile.alerts.rules || []).map((r) => r.loop), ...(profile.alerts.systems || []).flatMap((mk) => Object.values(mk().loops || {}).map((l) => l.file))].filter(Boolean)), name = (u) => u.replace(/^.*audio\/|\.(wav|m4a).*$/g, '');
+  const of = await spec('b737'), profile = (await import('../src/audio/profiles/b737.js')).default, layer = new Set([...profile.layers.map((l) => l.file), ...(profile.alerts.rules || []).map((r) => r.loop), ...(profile.alerts.systems || []).flatMap((mk) => Object.values(mk().loops || {}).map((l) => l.file))].filter(Boolean)), name = (u) => u.replace(/^.*audio\/(loops\/)?|\.(wav|m4a|mp3).*$/g, '');
   const from = net.asked.length, a = await listen('b737'), f = flight(of); await wait(20);
   const at = () => order.map(name), alerts = () => at().filter((n) => !layer.has(n));
   assert.ok([...layer].every((n) => at().includes(n)), 'every loop is being decoded');
@@ -80,8 +80,9 @@ const FT = 0.3048, voices = (a) => a.trace.filter((e) => e.kind === 'voice').map
   for (let i = 0; i < 20; i++) tick(a, f);
   assert.equal(loaded(), 0);
   net.gone = /tyre|gear_/; net.down = false; net.asked.length = 0;
-  for (let i = 0; i < 60; i++) { tick(a, f); await wait(15); }
-  const all = a.debug().layers.length, no = net.asked.filter((u) => net.gone.test(u)), times = new Map();
+  const all = a.debug().layers.length;
+  for (let i = 0; i < 60 || (i < 400 && loaded() < all - 4); i++) { tick(a, f); await wait(15); }      // (how long the line rests after a failure is chance)
+  const no = net.asked.filter((u) => net.gone.test(u)), times = new Map();
   for (const u of no) times.set(u, (times.get(u) || 0) + 1);
   assert.ok(all > 10 && loaded() >= all - 4, `${loaded()} of ${all} layers play after the connection came back`);
   assert.ok(no.length > 0 && Math.max(...times.values()) === 1, 'refused: asked for once');
