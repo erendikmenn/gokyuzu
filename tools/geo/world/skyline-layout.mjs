@@ -100,7 +100,7 @@ export function skylineBlocks(plans,extent,span,lat,lon) {
     if(blocks.length>=maxBlocks)break;
     const points=simplify(p.rings[0],resolution/extent,(h>=35?1.5:3)/step);
     if(!points)continue;
-    const block={points,height:h,base:p.base,rank,seed:p.key>>>24,style:styleFor(p,lat,lon),
+    const block={points,height:h,base:p.base,rank,seed:p.key>>>24,style:styleFor(p,lat,lon,false),
       band:h<12?0:h<22?1:2,weight:p.area,dominant:p.area,members:1};
     if(h<35&&!p.base&&p.rings.length===1&&p.area<3000) {
       envelope(block);

@@ -76,6 +76,9 @@ Python packages the asset pipeline uses.
 - The Gökyüzü names and logo: not licensed (section 1).
 - Images committed to this repository (src/ui/assets/*.jpg minimaps, docs/screenshots/*.webp screenshots): game
   renders under CC BY-NC 4.0, like the asset pack (ASSETS-LICENSE.md), with the data attributions of section 4.
+- src/maps/world/regions/** (building sets of the World map): game renders under CC BY-NC 4.0 as well. They use these
+  photographs of Poly Haven (https://polyhaven.com/license), CC0 1.0: Clay Roof Tiles 02 by Amal Kumar, Yellow Plaster
+  by Rob Tuytel.
 
 
 4. Map, elevation and imagery data

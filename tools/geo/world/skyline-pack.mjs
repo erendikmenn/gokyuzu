@@ -61,7 +61,7 @@ for(const [hash,entries] of sources) {
     if(!layers.building)continue;
     const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
     const lon=(x+.5)*360/16384-180,span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
-    const plans=footprints(layers.building,span,x,y,cityZones(layers,span));
+    const plans=footprints(layers.building,span,x,y,cityZones(layers,span),false);
     if(!supplemented) supplemented=plans.some(p=>p.tags.source===supplier);
     const blocks=skylineBlocks(plans,layers.building.extent,span,lat,lon);
     const cell=packCell(x,y,blocks);

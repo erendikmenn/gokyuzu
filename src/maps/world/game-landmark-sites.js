@@ -39,6 +39,15 @@ export const landmarkSites = [
   { id: 'gherkin', lon: -.0803321, lat: 51.514475, bearing: 0, bounds: [25,25], detailM: 2400 },
   { id: 'st-pauls', lon: -.098311, lat: 51.5137871, bearing: 84, bounds: [27,78,8], detailM: 2000,
     parts: [[-32,0,10,18],[32,0,10,18]] },
+  // Rome. The Colosseum's axes and the dome of St Peter's are fitted to the
+  // OpenStreetMap footprints. The square turns about the Vatican obelisk.
+  { id: 'colosseum', lon: 12.4923191, lat: 41.8901877, bearing: 21, bounds: [95,80], detailM: 2200 },
+  { id: 'pantheon', lon: 12.4768342, lat: 41.898555, bearing: 356.5, bounds: [29.5,43,-8], detailM: 1500 },
+  { id: 'st-peters', lon: 12.4533726, lat: 41.9021555, bearing: 0, bounds: [81,79],
+    parts: [[127,0,10,60]], detailM: 2400 },
+  { id: 'st-peters-square', lon: 12.4572597, lat: 41.9022292, bearing: 0, bounds: [84,74],
+    parts: [[0,-88,67,14],[0,88,67,14],[0,-105,35,8],[0,105,35,8],[-142,-55,60,8],[-141,65.5,60,8],
+      [-149,3,6,6]], detailM: 1900 },
   { id: 'burj-khalifa', lon: 55.2741614, lat: 25.197209, bearing: 6.8, bounds: [33,31], detailM: 4600,
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },

@@ -12,6 +12,9 @@ import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano
 import { londonEye } from './landmark-london-eye.js';
 import { gherkin, theShard } from './landmark-london-towers.js';
 import { stPauls } from './landmark-st-pauls.js';
+import { colosseum } from './landmark-colosseum.js';
+import { stPeters, stPetersSquare } from './landmark-st-peters.js';
+import { pantheon } from './landmark-pantheon.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -749,6 +752,7 @@ const build = {
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
+  colosseum, pantheon, 'st-peters': stPeters, 'st-peters-square': stPetersSquare,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
@@ -948,10 +952,28 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
       g.computeBoundingSphere();
     }
   }
+  // The first landmark of a flight can appear hours after the loading
+  // screen. Link its program some seconds ahead, or that frame waits for it.
+  let linked=false;
+  function link() {
+    // Behind the loading screen the first mesh is linked with the scene.
+    // One which is still too far away then is linked right after it.
+    if(ctx&&!ctx.playable)return;
+    linked=true;
+    if(!ctx?.precompile||!ctx.renderer?.isWebGLRenderer)return;
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));
+    g.setAttribute('color',new T.BufferAttribute(new Uint8Array(9),3,true));
+    const stand=new T.Mesh(g,material);
+    stand.castShadow=shadows;
+    try {Promise.resolve(ctx.precompile(stand,false)).catch(()=>{});}
+    catch {} // The first draw links it, as before.
+  }
   function stream(point) {
     let next, detail, closest=Infinity;
     for(const s of sites) {
       const d=(point.x-s.x)**2+(point.z-s.z)**2;
+      if(!linked&&d<30000**2)link();
       if(s.mesh) {
         if(d>24000**2) { remove(s); continue; }
         s.mesh.visible=d<20000**2;
