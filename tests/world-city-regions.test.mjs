@@ -231,7 +231,8 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
 }
 // Monuments: stone without a tower's glass, ruins without windows.
 for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.9031,12.4663,45,'italy_travertine'],[41.8976,12.4985,75,'italy_travertine'],[41.893,12.4835,45,'italy_travertine'],[41.8912,12.489,41,'italy_travertine'],[41.8922,12.4862,6,'blank_brick'],
-  [41.8898,12.4907,21,'blank_stucco'],[41.8906,12.4909,5,'blank_brick'],[41.8793,12.5007,5,'blank_brick'],[41.8825,12.4944,5,'blank_brick']]) {
+  [41.8898,12.4907,21,'blank_stucco'],[41.8906,12.4909,5,'blank_brick'],[41.8793,12.5007,5,'blank_brick'],[41.8825,12.4944,5,'blank_brick'],
+  [41.89142,12.49513,5,'blank_brick'],[41.89117,12.49662,5,'blank_brick'],[41.89254,12.49394,5,'blank_brick'],[41.88768,12.49065,5,'blank_brick']]) {
   const near=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(near.wall.name,wall);assert.ok(!near.tower&&!near.ground&&!near.pitched&&near.roof.name!=='roof_tile');
   const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:3,cz:-3});

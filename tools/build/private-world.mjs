@@ -52,17 +52,14 @@ const file = path.join(dist,'index.html');
 const inline = JSON.stringify({...stamp,versionMap:prior.versionMap}).replace(/</g,'\\u003c');
 fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('</head>','<script type="application/json" id="gk-build">'+inline+'</script>\n</head>'));
 fs.writeFileSync(path.join(dist,'build.json'),JSON.stringify(stamp));
-if (basePage) for (const item of git('ls-files').split('\n').filter(siteFile)) {
+// --base: every site file in git. Without it: what the old base build lacks (A350, the English sources page and manifest
+// of src/app/start.js, building sets of single countries).
+const items = basePage ? git('ls-files').split('\n').filter(siteFile)
+  : ['assets/aircraft/a350/a350.glb','assets/aircraft/a350/a350_cockpit.glb','assets/aircraft/a350/a350_lod.glb','renders/aircraft/a350/thumb.jpg',
+    'kaynaklar.html','sources.html','manifest.json','manifest.en.json',...git('ls-files','src/maps/world/regions').split('\n').filter(siteFile)];
+for (const item of items) {
   fs.mkdirSync(path.dirname(path.join(dist,item)),{recursive:true});
   fs.copyFileSync(item,path.join(dist,item));
 }
-else for (const item of ['assets/aircraft/a350/a350.glb','assets/aircraft/a350/a350_cockpit.glb','assets/aircraft/a350/a350_lod.glb','renders/aircraft/a350/thumb.jpg']) {
-  fs.mkdirSync(path.dirname(path.join(dist,item)),{recursive:true});
-  fs.copyFileSync(item,path.join(dist,item));
-}
-// The base build is older than the English page of sources and the English name of the installed game (src/app/start.js).
-for (const item of ['kaynaklar.html','sources.html','manifest.json','manifest.en.json']) fs.copyFileSync(item,path.join(dist,item));
-// Building sets of single countries (city-regional.js), loaded by URL.
-fs.cpSync('src/maps/world/regions',path.join(dist,'src/maps/world/regions'),{recursive:true});
 fs.writeFileSync('.cache/real/candidate',dist);
 console.log(stamp.version,r.entry, r.outputs.length,'chunks');
