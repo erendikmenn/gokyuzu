@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,regionalTower } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -146,7 +146,9 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
     ground=named.gf_lobby;paint=neutral;
     if(!industrial&&!special.test(kind)&&!special.test(tags['building:part'])) {
       tower=towerFinish(tags,kind,height,key,wall.name);
-      wall=named[tower.wall];
+      const own=!tower.painted&&!tower.material&&regionalTower(country,named[tower.wall],key>>>24);
+      if(own)Object.assign(tower,own);
+      wall=named[tower.wall]||tower.wall;
     }
   } else if(industrial||(!civic&&area>1700&&height<=12&&!noFactory(region))) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
@@ -199,6 +201,6 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
 // their true width and windows end at whole storeys instead of being cut.
 // Half a repeat of a regional front is complete in itself: a house with one
 // or two windows. Only narrower walls stay blank.
-export const tooNarrow=(cell,length)=>length<(cell.regional&&cell.floors&&!cell.whole?.27:.55)*cell.width;
-export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:.5 : Math.max(1,Math.round(length/cell.width));
+export const tooNarrow=(cell,length)=>length<(cell.slim?.13:cell.regional&&cell.floors&&!cell.whole?.27:.55)*cell.width;
+export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:length<.27*cell.width?.25:.5 : Math.max(1,Math.round(length/cell.width));
 export const storeys=(cell,height)=>cell.floors>0 ? Math.max(1,Math.round(height*cell.floors/cell.height))/cell.floors : height/cell.height;
