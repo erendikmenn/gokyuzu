@@ -49,23 +49,41 @@ Only private addresses are let in, only through a network card of the home and f
 
 ## Measured
 
-On a Mac mini (M4), everything on the one machine, 31 December 2026.
+On a Mac mini (M4), everything on the one machine, other work running beside it, 31 December 2026. A graphics card of a real phone or an old laptop has not been measured.
 
-**A frame**, 1920 × 1080, high quality, over the Bosphorus at 60 frames a second, alone and with seven different aircraft 60 to 200 m ahead (`tools/online/frames.mjs`, three turns of 15 s each): the time between frames was 16.7 ms at p50 and 16.8 ms or less at the worst in both. The page's work per frame went from 2.3 to 2.7 ms at p50 and was not higher at p95 (4.6 alone, 3.5 with them: the alone turns come first and load more of the city); the online part took 0.3 ms at p95. About 120 more draw calls.
+**A frame** over the Bosphorus at 60 frames a second, alone and with seven different aircraft 60 to 200 m ahead (`tools/online/frames.mjs`, three turns of 15 s each, each kind first in turn). "Joining" is the ten seconds in which all seven come at once:
 
-**The line** (`tools/online/measure.mjs`, eight players, 20 s each, loss made as TCP shows it, in both directions):
+| | Time between frames, p50 / p99 / worst | Page's work, p50 / p95 | Of that online, p95 | Card, p50 / p95 |
+| --- | --- | --- | --- | --- |
+| High, 1920 × 1080: alone | 16.7 / 16.8 / 16.8 ms | 2.0 / 2.9 ms | 0.3 ms | 6.0 / 7.9 ms |
+| joining | 16.7 / 16.8 / 16.8 ms | 2.7 / 3.6 ms | 0.4 ms | 5.7 / 7.9 ms |
+| with seven | 16.7 / 16.8 / 16.8 ms | 2.8 / 4.2 ms | 0.4 ms | 6.3 / 9.3 ms |
+| Low, 1920 × 1080: alone | 16.7 / 16.8 / 16.8 ms | 2.7 / 4.1 ms | 0.4 ms | 6.5 / 12.7 ms |
+| joining | 16.7 / 16.8 / 16.8 ms | 3.1 / 4.7 ms | 0.7 ms | 7.7 / 10.8 ms |
+| with seven | 16.7 / 16.8 / 16.8 ms | 3.4 / 5.2 ms | 0.6 ms | 9.1 / 13.9 ms |
+| A phone's screen and settings: alone | 16.7 / 16.8 / 16.8 ms | 2.5 / 4.5 ms | 0.5 ms | 7.0 / 11.4 ms |
+| joining | 16.7 / 16.8 / 33.3 ms | 4.5 / 8.0 ms | 0.9 ms | 7.3 / 13.2 ms |
+| with seven | 16.7 / 16.8 / 16.8 ms | 3.3 / 5.5 ms | 0.6 ms | 6.2 / 11.3 ms |
 
-| Delay there and back | Loss | Others shown behind, p50 / p95 | Off the true path, p99 |
-| --- | --- | --- | --- |
-| 0 ms | 0 % | 67 / 71 ms | 0.01 m |
-| 50 ms | 0 % | 120 / 122 ms | 0.01 m |
-| 100 ms | 0 % | 177 / 179 ms | 0.01 m |
-| 200 ms | 0 % | 295 / 310 ms | 0.01 m |
-| 50 ms | 2 % | 308 / 521 ms | 0.01 m |
-| 100 ms | 2 % | 354 / 570 ms | 0.01 m |
-| 100 ms | 5 % | 400 / 570 ms | 0.01 m |
-| 200 ms | 5 % | 495 / 698 ms | 0.01 m |
+About 110 to 200 more draw calls. The card's times come from a browser that lowers its clock when there is little to do: compare within a row's kind only. One of several earlier looks, with other programs busy, had a single wait of 0.2 s while seven came in at once at night.
 
-A player receives 7 to 8 KB/s and sends 1.1 KB/s (target: under 20). The server's step took 0.2 ms at p95 (target: under 4), 2 % of one core for a full room.
+**The line** (`tools/online/measure.mjs`, eight players weaving at up to 11 g, 20 s for each line, one run, loss made as TCP shows it, in both directions). Off the path and attitude are against the moment that was meant to be shown:
 
-With loss the others stay on their path but are shown up to 0.7 s late, over the plan's 200 ms: on a WebSocket every lost piece holds up all that follow it. That is what the plan's second stage (WebTransport) is for. On a home network it does not matter.
+| Delay there and back | Loss | Shown behind, p50 / p95 | Off the path, p99 | Attitude off, p99 |
+| --- | --- | --- | --- | --- |
+| 0 ms | 0 % | 67 / 67 ms | 0.01 m | 0.2° |
+| 50 ms | 0 % | 120 / 124 ms | 0.01 m | 0.2° |
+| 100 ms | 0 % | 176 / 178 ms | 0.01 m | 0.2° |
+| 200 ms | 0 % | 295 / 300 ms | 0.01 m | 0.2° |
+| 0 ms | 2 % | 217 / 249 ms | 0.07 m | 1.6° |
+| 50 ms | 2 % | 296 / 350 ms | 0.10 m | 2.0° |
+| 100 ms | 2 % | 353 / 371 ms | 0.04 m | 0.8° |
+| 200 ms | 2 % | 456 / 483 ms | 0.04 m | 2.2° |
+| 0 ms | 5 % | 251 / 302 ms | 0.12 m | 3.1° |
+| 50 ms | 5 % | 347 / 352 ms | 0.24 m | 5.8° |
+| 100 ms | 5 % | 391 / 404 ms | 0.18 m | 4.5° |
+| 200 ms | 5 % | 479 / 507 ms | 0.18 m | 2.7° |
+
+A player receives about 7 KB/s and sends 1.1 KB/s (target: under 20). The server's step took 0.4 ms at p95 and 7 ms at the worst (target: p95 under 4), 1.5 to 3 % of one core for a full room. With loss the numbers change from run to run by up to a third.
+
+With loss the others stay on their path but are shown up to 0.5 s late, over the plan's 200 ms: on a WebSocket every lost piece holds up all that follow it. That is what the plan's second stage (WebTransport) is for. On a home network it does not matter.
