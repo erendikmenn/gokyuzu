@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
+import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { checkFacade, close, facing, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
@@ -67,6 +69,9 @@ for(const detail of [false,true]) {
   assert.ok(bp.count(p=>p.z>100&&p.y>24.8&&p.y<25.4)>0,'25 m Victoria Memorial');
   assert.equal(bp.roof(0,60),undefined,'open forecourt');
   facing(bp,'buckingham');
+  // The memorial stands on its own ground in front of the palace.
+  const [own]=landmarkGeometry({...bp.site,bearing:0},0,detail).userData.footings;
+  close(own.x,0,.01);close(own.z,109.5,.01);
   bp.dispose();
   checkFacade('buckingham',detail,8);
 
@@ -138,5 +143,19 @@ for(const detail of [false,true]) {
   for(const s of [-1,1])close(sp.roof(s*20.28,77.22),65.96,.01,'west tower');
   assert.ok(sp.count(p=>p.z>83.6&&Math.abs(Math.hypot(p.x-20.28,p.y-36.48)-2.7)<.01)>=12,'5.4 m clock');
   sp.dispose();
+}
+{
+  // The model carries the road. No second one is generated through it, and
+  // the streets on both shores stay.
+  const job={x:8188,y:5448},span=40030228.88*Math.cos(51.5055*Math.PI/180)/16384;
+  const lon=-.0753419,lat=51.5055426,a=22.65*Math.PI/180;
+  const x=((180+lon)*16384/360-job.x-.5)*span;
+  const z=(8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)-job.y-.5)*span;
+  const along=(d,side=0)=>({x:x-d*Math.sin(a)+side*Math.cos(a),z:z+d*Math.cos(a)+side*Math.sin(a)});
+  const road=(...points)=>({kind:'road',level:1,width:18,points,length:900,start:{},end:{}});
+  const left=unclaimed([road(along(-400),along(0),along(500))],job,span);
+  assert.equal(left.length,2,'an approach on each shore');
+  close(left.reduce((n,r)=>n+r.length,0),900-373.4,1);
+  assert.equal(unclaimed([road(along(-400,90),along(500,90))],job,span)[0].length,900,'the next street');
 }
 console.log('PASS Tower Bridge crossing, Westminster and Buckingham palaces, London Eye pods and truss, Shard crown, Gherkin spiral, St Paul’s galleries and clock');
