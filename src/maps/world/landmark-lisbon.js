@@ -396,7 +396,7 @@ export function santaJusta(m) {
   box(0,top+6.9,0,8.7,.6,15.1,iron);
   const rail=(x,z,w,d,y)=>{for(const [p,l] of walls(x,z,w,d)) {
     beam(p(-l/2,y+1.2),p(l/2,y+1.2),.09,light);
-    if(detail)for(let i=0;i<=Math.round(l/1.1);i++){const u=Math.min(l/2,i*1.1-l/2);beam(p(u,y),p(u,y+1.2),.05,iron);}
+    if(detail)for(let i=1;i<=Math.round(l/1.1);i++){const u=Math.min(l/2,i*1.1-l/2);beam(p(u,y),p(u,y+1.2),.05,iron);}
   }};
   rail(0,0,8.5,14.9,top+7.5);rail(0,0,8.5,14.9,top+.7);
   box(0,top+7.5,0,3.4,3.6,4.6,iron);
@@ -448,7 +448,7 @@ export function cristoRei(m) {
   }
   box(0,75.9,0,15.2,2.6,15.2,stone,16.4,16.4);
   box(0,78.5,0,17.4,1,17.4,pale);
-  for(const [p,l] of walls(0,0,17,17)){beam(p(-l/2,80.7),p(l/2,80.7),.1,pale);if(detail)for(let i=0;i<=10;i++)beam(p(i*l/10-l/2,79.5),p(i*l/10-l/2,80.7),.06,pale);}
+  for(const [p,l] of walls(0,0,17,17)){beam(p(-l/2,80.7),p(l/2,80.7),.1,pale);if(detail)for(let i=1;i<=10;i++)beam(p(i*l/10-l/2,79.5),p(i*l/10-l/2,80.7),.06,pale);}
   box(0,79.5,0,7,2.5,7,pale,5,5);
   // Chapel between the piers, a fifth of the pedestal high.
   box(0,-4,0,16.4,20,16.4,pale);
