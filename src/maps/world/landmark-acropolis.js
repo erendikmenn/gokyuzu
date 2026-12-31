@@ -134,7 +134,7 @@ export function parthenon(m) {
     box(s*6.6,floor,-23,8.2,top-floor,2,marble);
     entablature(m,wall(s*10.7,-25.6,s,0),-3,3,top,2.5,1.3);
   }
-  box(0,top,-23,21.4,2.5,2,marble);
+  box(0,top,-23,21.4,2.45,2,marble);
   if(detail)for(const s of sides)box(s*2.8,floor,-23,.5,top-floor,2.3,pale);
   // [side, from, to, height]: the walls step down away from the west.
   for(const [x,a,b,h] of [[-10.3,-22,-13,6],[-10.3,-13,-8,4.4],[-10.3,-8,-2.6,2],
@@ -212,7 +212,7 @@ export function propylaia(m) {
     box(5.5,y+h,mid+(a+b)/2,1.3,8.6-h,b-a,marble);
   // Picture gallery to the north west, the smaller wing opposite.
   box(-10.4,-20,-12.6,12.4,21.4,16,worn);
-  box(-10.4,y,-15,11.6,7.4,10.6,marble);
+  box(-10.4,y,-15,11.6,7.34,10.6,marble);
   box(-10.4,y,-9.3,11.6,.3,1,pale);
   for(const x of [-15.8,-5])box(x,y,-7.4,.9,5.9,4.6,marble);
   for(const x of [-13,-10.4,-7.8])doric(m,x,-5.6,y,5.9,.53);
