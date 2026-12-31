@@ -2,7 +2,8 @@
 // One measurement of a city branch, the same on the Mac mini and on Windows (there win/agent.mjs starts it):
 //   node job.mjs <job.json>
 // job: { name, kind: survey | stutter | soak | crossings | scenarios | pilot, versions: { A: 'main', B: '<branch>' }, cities: [ { id, from, lat, lon, hdg } ],
-//        quality, card: 'low' | 'high' | '', reps, minutes, seed, only }
+//        quality, card: 'low' | 'high' | '', reps, minutes, seed, only, pin, stages: { A: 'stage', B: '<other data>' } }
+//        stages (folders of <base>, survey): the same code twice with different World data; a city's own `poses` replace the usual four
 // versions are folders of <base>/surum (version.sh). Results: <base>/sonuc/<B>/<name>/ with log.txt, the tool's own files and job.json (exit code, missing
 // files, who else used the machine). Survey measures A and B in turn (A B B A …), everything else B alone.
 import { spawn, execFileSync } from 'node:child_process';
@@ -40,7 +41,7 @@ function surveyPlan() {
     { id: 'alcak', ...p, hdg: h, back: 1200, agl: 130, v: 120, ms: 15000 }, { id: 'orta', ...p, hdg: h + 90, back: 2500, agl: 450, v: 160, ms: 15000 },
     { id: 'yaklasma', ...p, hdg: h, back: 16000, agl: 600, v: 250, ms: 30000 }, { id: 'duran', ...p, hdg: h, back: 700, agl: 90, v: 0, ms: 8000 }]; };
   const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 ? ['B', 'A'] : ['A', 'B'])).flat(), n = {};
-  for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: 'f16', quality: job.quality, w: 1920, h: 1080, dpr: 1, extra: `&live=0&from=${c.from}`, timeout: 240000, settle: 45000, poses: poses(c) }); }
+  for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: 'f16', quality: job.quality, w: 1920, h: 1080, dpr: 1, extra: `&live=0&from=${c.from}`, timeout: 240000, settle: 45000, ...(job.pin ? { pin: job.pin } : {}), poses: c.poses ? c.poses.map((p) => ({ lat: c.lat, lon: c.lon, hdg: c.hdg, ...p })) : poses(c) }); }
   return { base: URLS.B, label: '', gpu: job.card || 'default', browser: {}, pages };
 }
 const T = {
@@ -51,8 +52,8 @@ const T = {
   scenarios: () => ['tools/qa/scenarios.mjs', '--from', city.from, '--city', at(city), '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'scenarios.jsonl'), ...(job.only ? ['--only', job.only] : [])],
   pilot: () => ['tools/qa/random-pilot.mjs', '--map', 'world', '--extra', `&live=0&from=${city.from}`, '--seed', String(job.seed || 1), '--minutes', String(job.minutes || 15), '--quality', job.quality, '--base', URLS.B, '--out', path.join(out, 'pilot')],
 };
-const timed = ['survey', 'stutter', 'soak', 'crossings'].includes(job.kind), tries = !WIN && timed ? 3 : 1, meta = { job, started: new Date().toISOString(), versions: Object.fromEntries(Object.keys(V).map((k) => [k, JSON.parse(fs.readFileSync(path.join(root(k), '.world', 'version.json'), 'utf8'))])), runs: [] };
-const servers = Object.entries(URLS).filter(([k]) => V[k] && (k === 'B' || job.kind === 'survey')).map(([k, u]) => { const s = worldServer(root(k)); s.listen(+new URL(u).port, '127.0.0.1'); s.key = k; return s; });
+const timed = ['survey', 'stutter', 'soak', 'crossings'].includes(job.kind), tries = !WIN && timed ? 3 : 1, meta = { job, started: new Date().toISOString(), versions: Object.fromEntries(Object.keys(V).map((k) => [k, JSON.parse(fs.readFileSync(path.join(root(k), '.world', 'version.json'), 'utf8'))])), stages: job.stages, runs: [] };
+const servers = Object.entries(URLS).filter(([k]) => V[k] && (k === 'B' || job.kind === 'survey')).map(([k, u]) => { const s = worldServer(root(k), job.stages?.[k] ? path.join(base, job.stages[k]) : undefined); s.listen(+new URL(u).port, '127.0.0.1'); s.key = k; return s; });
 let code = 1;
 for (let i = 0; i < tries; i++) {
   if (!job.anyway) await quiet(); const t0 = Date.now(), args = T[job.kind](); if (i && job.kind === 'survey') args.push('--again');
