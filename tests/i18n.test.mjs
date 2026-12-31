@@ -70,13 +70,15 @@ for (const f of files) {
 }
 assert.deepEqual(unreadable, [], '$t() takes a text written there, not a variable: use tr() for a text that comes from somewhere else');
 assert.ok(used.size > 3000, `${used.size} texts found`);
-for (const by of Object.values(GROUPS)) for (const lines of Object.values(by)) for (const l of lines) used.set(l, 'radio-lines.js');
-for (const v of [...Object.values(SPEAKERS), 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz', 'on', 'on bir', 'on iki']) used.set(v, 'radio-lines.js');
+for (const by of Object.values(GROUPS)) for (const lines of Object.values(by)) for (const l of lines) if (!used.has(l)) used.set(l, 'radio-lines.js');
+for (const v of [...Object.values(SPEAKERS), 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz', 'on', 'on bir', 'on iki']) if (!used.has(v)) used.set(v, 'radio-lines.js');
 used.set(/<title>(.*?)<\/title>/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'))[1], 'index.html');
 
 setEnglish(en);
 assert.deepEqual([LANG, LOCALE, DECIMAL, THOUSANDS], ['en', 'en-GB', '.', ',']);
-const missing = [...used].filter(([k]) => !Object.hasOwn(en.texts, k) && tr(k) === k).map(([k, f]) => `${f}: ${k}`);
+// ($t() looks in the table only: a name or a pattern of en-names.js that fits does not help it. The radio lines are shown with tr().)
+const missing = [...used].filter(([k, f]) => !Object.hasOwn(en.texts, k) && (f !== 'radio-lines.js' || tr(k) === k))
+  .map(([k, f]) => `${f}: ${k}`);
 assert.deepEqual(missing, [], 'texts without an English entry in src/i18n/en.js');
 assert.deepEqual(Object.keys(en.texts).filter((k) => !used.has(k)), [], 'entries of src/i18n/en.js that nothing shows any more');
 console.log(`PASS  each of the ${used.size} texts of the source has its English, and the table holds nothing else`);
