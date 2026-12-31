@@ -707,12 +707,14 @@ export function createNavMap({ hud, route }) {
       const p = departure || flight.position;
       route.setPosition(p.x, p.z, departure ? departure.heading : track);
       route.setApproach(rw, cat, { ...route.env, flight });
-    } else route.setApproach(rw, cat, route.env);
+    } else route.setApproach(rw, cat, { ...route.env, flight });
     const code = airportInfo(rw.airport)?.code || rw.airport;
     sel = null; closePop();
     const cfg = category === 'airliner' ? ' · flap ve iniş takımı zamanında otomatik iner' : category === 'fighter' ? ' · iniş takımı zamanında otomatik iner' : '';
     if (flyRoute('app')) say(`${code} ${rw.ident} yaklaşması: otopilot ${heli() ? 'piste getirip askıda tutacak' : 'ILS ile indirecek'}${cfg}`, 3400);
     else if (!airborne()) say(`${code} ${rw.ident} yaklaşması hazır: kalkıştan sonra «Rotayı uç»`, 2400);
+    const hills = route.env?.terrain?.warn?.(route.approach);
+    if (hills) say(hills, 8500);
     const apt = route.approach;
     if (apt?.profile) fitRoute();
     else if (apt) {                                   // show the whole procedure

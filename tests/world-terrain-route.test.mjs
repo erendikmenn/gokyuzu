@@ -10,6 +10,7 @@ import f16 from '../src/aircraft/f16/spec.js';
 import { createRoute } from '../src/nav/route.js';
 import { clearance, raise } from '../src/nav/terrain-path.js';
 import { plannedDeparture } from '../src/maps/world/plan-gate.js';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { arrivalReminder, routeLoad, routeWarning, startWorldRoute } from '../src/maps/world/game-route.js';
 import { clearSlopes, groundTop, prepareRoute, reliefBlocks, routeRelief, surveyBlocks, useRelief } from '../src/maps/world/route-relief.js';
 globalThis.window = globalThis;
@@ -236,8 +237,17 @@ console.log('PASS open landing end, steeper glide path, warning in a closed vall
     assert.ok(r.user.indexOf(added) < r.user.findIndex(w => w.via));
     const [i, j] = [r.user.findIndex(w => w.via), r.user.findLastIndex(w => w.via)];
     assert.equal(j - i + 1, steps);
-    r.setApproach(r.approach.rw, spec.category);
-    assert.ok(!r.user.some(w => w.via) && r.user.includes(added));
+    // picked on the chart: the way down to the other end is planned anew, the warning goes by it
+    const old = r.approach.rw, other = runwayEnds(n.runways).find(e => e.airport === old.airport && e.name !== old.name);
+    const ids = new Set(r.user.filter(w => w.via).map(w => w.id));
+    r.setApproach(other, spec.category);
+    assert.ok(r.user.includes(added) && r.user.filter(w => w.via).length > 0 && !r.user.some(w => ids.has(w.id)));
+    assert.equal(r.approach.rw, other);
+    assert.ok(Math.abs(r.user.at(-1).x - other.x) < 60000 && r.approach.least > 60 === !n.runways.relief.warn(r.approach), spec.id + ' ' + r.approach.least);
+    r.setApproach(old, spec.category);
+    assert.equal(n.runways.relief.warn(r.approach), '');
+    r.setApproach({ ...other, airport: 'XXXX' }, spec.category);
+    assert.ok(!r.user.some(w => w.via) && r.user.includes(added), 'another airport: no steps of this one');
   }
   console.log('PASS dragging stays cheap, fighter and helicopter steps belong to the approach');
 }
@@ -323,10 +333,20 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
     assert.match(routeWarning(trip(far), { id, category }, spawn), /Yakıt/, id);
     assert.doesNotMatch(routeWarning(trip(far), { id, category }, spawn, true), /Yakıt/, id);
   }
-  const end = {}, runways = plan => ({ airports: [{ center: { x: 0, z: 0 } }, { center: { x: 9e5, z: 0 } }], relief: { plan: { ...plan, end } } });
+  const end = { name: 'A' }, other = { name: 'B' }, runways = plan => ({ airports: [{ center: { x: 0, z: 0 } }, { center: { x: 9e5, z: 0 } }], relief: { plan: { ...plan, end: end.name } } });
   const said = (plan, approach) => arrivalReminder(runways(plan))({ position: { x: 8e5, z: 0 } }, approach);
   assert.match(said({ arrival: 200 }, { rw: end, ground: 200, over: 200, least: 9 }), /dağlık/);
-  assert.equal(said({ arrival: 200 }, { rw: {}, ground: 0, over: 0, least: 304 }), '');
-  assert.match(said({ arrival: 0 }, { rw: {}, ground: 200, over: 200, least: 100 }), /dağlık/);
+  assert.equal(said({ arrival: 200 }, { rw: other, ground: 0, over: 0, least: 304 }), '');
+  assert.match(said({ arrival: 0 }, { rw: other, ground: 200, over: 200, least: 100 }), /dağlık/);
   console.log('PASS range of fighters and the helicopter, reminder of the end flown to');
+}
+
+// ---- a start in the air first gains speed, level: a ridge a steady climb would just clear asks for a turn
+{
+  const start = { x: 0, z: 0, heading: 0 }, climb = { x: 0, z: -200000, alt: 9000 };
+  const wall = h => (x, z, r) => z - r < -8000 && z + r > -9500 && Math.abs(x) - r < 6000 ? h : 0;
+  assert.equal(clearDeparture(start, climb, 3000, wall(2200), undefined, true).length, 0);
+  const way = clearDeparture(start, climb, 3000, wall(2990), undefined, true);
+  assert.ok(way.length > 0 && way.over <= 0, 'over ' + way.over);
+  console.log('PASS a start in the air stays level until it has its speed');
 }

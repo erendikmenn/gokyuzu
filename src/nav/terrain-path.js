@@ -67,7 +67,7 @@ export function clearance(points, start, top, { near, up = () => UP, skip = 0, d
  */
 export function raise(points, start, fix, top, rw, { up, skip = 0, dive = false, down = DOWN, round = 30.48, most = 12000 } = {}) {
   const near = (s, x, z) => Math.min(Math.hypot(x - rw.x, z - rw.z), start.low ? s : Infinity);
-  const last = { ...fix, dive: DIVE }, way = [...points, last], limit = { near, up, skip, dive };
+  const last = { ...fix, dive: dive > DIVE ? dive : DIVE }, way = [...points, last], limit = { near, up, skip, dive };
   const missing = state => state.legs.slice(0, -1).reduce((sum, lack) => sum + lack, 0);
   let state = clearance(way, start, top, limit);
   for (let pass = 0; pass < 6 && state.over > 0; pass++) {

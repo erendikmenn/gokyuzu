@@ -53,10 +53,14 @@ const HILLY='İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu da
 const hillyArrival=({relief},approach)=>{
   const plan=relief?.plan||{};
   // (another end picked on the chart has its own way down)
-  const {arrival=0,high=0,down=Infinity}=plan.end && approach?.least!=null && approach.rw!==plan.end
-    ? {arrival:approach.ground,high:approach.over,down:approach.least} : plan;
+  const {arrival=0,high=0,down=Infinity}=approach?.least!=null && approach.rw?.name!==plan.end ? lackOf(approach,relief.top) : plan;
   return arrival>LACK||down<CLOSE||high>HIGH;
 };
+/** What the way down to an approach lacks, its final included. */
+function lackOf(a,top) {
+  const last=top&&a?finalLack(top,a):{over:0,least:Infinity};
+  return {arrival:Math.max(a?.ground||0,last.over),down:Math.min(a?.least??Infinity,last.least),high:Math.max(a?.over||0,last.over)};
+}
 /** The warning of the arrival once more, 180 km before it: on a long flight the first one is hours old. f: the flight, each frame, and its approach. */
 export function arrivalReminder(runways) {
   const [a,b]=runways?.airports||[], far=p=>Math.hypot(p.x-b.center.x,p.z-b.center.z);
@@ -218,8 +222,7 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
     }});
     let state;
     const lack=e=>{
-      const a=approach(e), last=top?finalLack(top,a):{over:0,least:Infinity};
-      state={arrival:Math.max(a?.ground||0,last.over),down:Math.min(a?.least??Infinity,last.least),high:Math.max(a?.over||0,last.over)};
+      state=lackOf(approach(e),top);
       return state.high;
     };
     // The best end whose whole way down clears the ground, else the one that comes closest to it.
@@ -237,7 +240,13 @@ export function startWorldRoute(route,runways,spawn,destination,category,world,a
   }
   else route.add(target.center.x,target.center.z,{alt:target.elevation+rise});
   // (m the best way still lacks, 0 where the ground is clear or unknown, and its smallest heights over ground out and down)
-  if(terrain)terrain.plan={...lacks,end};
+  if(terrain) {
+    terrain.plan={...lacks,end:end?.name};
+    // Another end picked on the chart (nav/route.js, ui/map.js).
+    terrain.steps=(e,from)=>top && e.airport===target.icao ? wayDown(from,e,null,{category,gate,rise,top,most:ceiling}) : null;
+    terrain.warn=approach=>approach?.rw.airport===target.icao && hillyArrival(runways,approach) ? HILLY : '';
+    if(route.env && !airliner)route.env={...route.env,terrain};
+  }
   return {id:target.icao,airport:target.icao,name:target.name};
 }
 

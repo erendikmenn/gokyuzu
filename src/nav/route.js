@@ -282,6 +282,14 @@ export class Route {
       ias: f.ias, onGround: f.onGround, cruise: f.cruise };
     this._rebuildApproach(true, restart);
     this._compile();
+    // World, fighter or helicopter: the steps down over the mountains to this end, from the last point still ahead or from here
+    const last = this.active < this.user.length ? this.user.at(-1) : null, here = env?.flight;
+    const from = last ? { x: last.x, z: last.z, alt: this.altFor(last) } : here && !here.onGround && this.pValid ? { x: this.px, z: this.pz, alt: here.altitude } : null;
+    const steps = this.category !== 'airliner' && Number.isFinite(from?.alt) && this.env?.terrain?.steps?.(rw, from);
+    if (steps) {
+      this.approach.over = steps.over; this.approach.ground = steps.ground; this.approach.least = steps.least;
+      this.addSteps(steps);
+    }
     this._changed('approach');
     return this.approach;
   }
