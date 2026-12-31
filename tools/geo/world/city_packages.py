@@ -221,14 +221,17 @@ def coalesce(wanted, pointers, gap=48000):
 
 
 def build(args):
-    out = args.output
+    out = args.output.resolve()
+    cache = (args.cache or out).resolve()
     # samefile also sees links and, on macOS, a different letter case.
     def same(a, b):
         return a.exists() and b.exists() and a.samefile(b)
-    real = out.resolve()
-    inside = args.archive and any(same(p, args.archive) for p in (real, *real.parents))
-    if inside or same(real, args.base.resolve().parent):
-        raise ValueError('Choose an output folder outside the archive and the base folder')
+    if args.archive and not (args.archive/'map').is_dir():
+        raise ValueError('--archive has no map folder')
+    # Neither the output nor the cache goes into the archive. The base can be a link: both of its folders count.
+    inside = args.archive and any(same(p, args.archive) for d in (out, cache) for p in (d, *d.parents))
+    if inside or same(out, args.base.parent) or same(out, args.base.resolve().parent):
+        raise ValueError('Choose an output and a cache folder outside the archive and the base folder')
     source = args.base.read_bytes()
     existing = json.loads(source)
     if args.archive is None and any(k in existing for k in ('survey52', 'planet53')):
@@ -240,7 +243,7 @@ def build(args):
     read = archive_read(args.source)
     stamp = hashlib.sha256((args.source if re.fullmatch(r'\d{8}_\d{6}_pt', args.source)
                            else str(Path(args.source).resolve())+str(Path(args.source).stat().st_mtime_ns)).encode()).hexdigest()[:16]
-    cache = (args.cache or out) / ('cache-'+stamp)
+    cache = cache / ('cache-'+stamp)
     cache.mkdir(exist_ok=True, parents=True)
     if args.cached:
         def read(start, n):

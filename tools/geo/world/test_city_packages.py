@@ -98,13 +98,15 @@ class CityPackages(unittest.TestCase):
             self.assertEqual(json.loads(pages.read_bytes()), {})
             # The base folder itself is never an output, whatever the base is called.
             args.output = p
-            with self.assertRaisesRegex(ValueError, 'Choose an output folder'):
+            with self.assertRaisesRegex(ValueError, 'Choose an output'):
                 cp.build(args)
             (p/'elsewhere').mkdir()
             (p/'elsewhere/base.json').symlink_to(p/'base.json')
             args.base = p/'elsewhere/base.json'
-            with self.assertRaisesRegex(ValueError, 'Choose an output folder'):
-                cp.build(args)
+            for output in (p, p/'elsewhere'):
+                args.output = output
+                with self.assertRaisesRegex(ValueError, 'Choose an output'):
+                    cp.build(args)
 
 
 if __name__ == '__main__':

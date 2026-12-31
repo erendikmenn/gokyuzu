@@ -171,10 +171,11 @@ class Resident(unittest.TestCase):
                         writer.write_tile(t, gzip.compress(layer(b'poi' if t == empty else b'building')))
                 writer.finalize({'tile_type': cp.TileType.MVT, 'tile_compression': cp.Compression.GZIP}, {})
             (root/'link').symlink_to(root/'archive')
+            (root/'deep').symlink_to(root/'archive/map')
             args = SimpleNamespace(source=str(root/'source.pmtiles'), base=base, plan=root/'plan.json',
                                    output=root/'out', archive=root/'archive', limit=9000, cached=False,
                                    workers=1, cache=None)
-            before = base.read_bytes()
+            before, held = base.read_bytes(), set((root/'archive').rglob('*'))
             cp.build(args)
             pages = json.loads((root/'out/pages.json').read_bytes())
             self.assertEqual(set(pages), {near[new]})
@@ -189,10 +190,26 @@ class Resident(unittest.TestCase):
             report = json.loads((root/'none/coverage.json').read_bytes())['areas']['a']
             self.assertEqual((report['added'], report['skipped']), (0, 2))
             for output in (root/'archive', root/'archive/map', root/'archive/new',
-                           root/'archive/missing/..', root/'link/new'):
+                           root/'archive/missing/..', root/'link/new', root/'deep/new'):
                 args.output = output
                 with self.assertRaises(ValueError):
                     cp.build(args)
+            args.output = root/'late'
+            for cache in (root/'archive', root/'archive/map/new', root/'link'):
+                args.cache = cache
+                with self.assertRaises(ValueError):
+                    cp.build(args)
+            args.cache = None
+            # A mistyped archive stops before anything is written: its guard would see nothing.
+            for archive, output in ((root/'archiv', root/'archive/x'), (root/'archive/map', root/'archive/x')):
+                args.archive, args.output = archive, output
+                with self.assertRaisesRegex(ValueError, 'no map folder'):
+                    cp.build(args)
+            # The output is made where it was checked, without the folders of the way there.
+            args.archive, args.output = root/'archive', root/'archive/gone/../../way'
+            cp.build(args)
+            self.assertTrue((root/'way/map.json').is_file())
+            self.assertEqual(set((root/'archive').rglob('*')), held)
             args.output, args.archive = root/'late', None
             with self.assertRaises(ValueError):
                 cp.build(args)
