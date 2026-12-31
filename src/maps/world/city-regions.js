@@ -63,10 +63,11 @@ const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,1
  *          may repeat to make it more common.
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
- * quarters [lat, lon, metres, walls, [least, most]]: districts whose old
+ * quarters [lat, lon, metres, walls, [least, most], tiles]: districts whose old
  *          houses are mostly of one kind. A wall may be [name, tints], in
- *          colours of its own. The optional last pair is the
- *          height in metres of their unmeasured houses inside a core.
+ *          colours of its own. The optional pair is the
+ *          height in metres of their unmeasured houses inside a core,
+ *          the optional tiles the share of tiled roofs in place of `tiled`
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
  * places   [lat, lon, metres, kind]: single monuments which are no house.
@@ -386,9 +387,9 @@ export const regions=[{
   cores:[[37.985,23.734,4.2],[37.945,23.645,2.1],[40.633,22.947,2.2],[38.2455,21.735,1.3],[39.638,22.418,1.1],[39.363,22.945,1.1],[35.3385,25.133,1.2],[40.9385,24.411,.9],[39.665,20.852,1],
     [39.6245,19.9225,.8],[37.566,22.797,.6],[35.5165,24.018,1.2],[35.371,24.474,1.1],[36.4445,28.2265,.8]],   // Corfu, Nafplio, Chania, Rethymno, Rhodes
   // Plaka and Anafiotika, Psyrri, and the old harbours.
-  quarters:[[39.6245,19.9225,750,['greece_neoclassical','greece_house','greece_neoclassical','greece_house','greece_house'],[9,17]],   // Corfu is Venetian: four to six floors
-    ...[[37.9728,23.7285,420],[37.9785,23.7235,260],[37.566,22.797,2300],[35.5165,24.018,650],[35.371,24.474,500],[36.4445,28.2265,600],[40.9355,24.4155,350]]
-    .map(at=>[...at,['greece_neoclassical','greece_house','greece_neoclassical','greece_house','greece_house'],[5.5,11.5]])],
+  quarters:[[39.6245,19.9225,750,['greece_neoclassical','greece_house','greece_neoclassical','greece_house','greece_house'],[9,17],.8],   // Corfu is Venetian: four to six floors
+    ...[[37.9728,23.7285,420,.8],[37.9785,23.7235,260,.4],[37.566,22.797,2300,.85],[35.5165,24.018,650,.7],[35.371,24.474,500,.7],[36.4445,28.2265,600,.4],[40.9355,24.4155,350,.85]]
+    .map(([lat,lon,d,tiles])=>[lat,lon,d,['greece_neoclassical','greece_house','greece_neoclassical','greece_house','greece_house'],[5.5,11.5],tiles])],
   // Bare walls of pale stone: 'ruin' is the brick of Rome.
   places:[[37.9753,23.7241,50,'stone'],[37.9748,23.7224,150,'castle'],[37.9715,23.7262,175,'castle'],   // the Stoa of Attalos, the Agora, the Acropolis
     [37.9693,23.7331,95,'castle'],[37.9703,23.7279,60,'castle'],[37.9708,23.7246,48,'castle'],             // Olympian Zeus, the theatre of Dionysos, the Odeon of Herodes
@@ -414,7 +415,7 @@ for(const r of regions) {
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
-  r.quarters=r.quarters.map(([lat,lon,d,walls,low])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low]);
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles]);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
   [r.ground,r.roof]=r.cells.slice(6);
@@ -521,7 +522,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   const wall=list[draw(seed,3)%list.length];
   // Tall post-war blocks end in a terrace.
-  const tiled=!old&&height>22?0:r.tiled[house?2:old?0:1];
+  const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house?2:old?0:1];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
     roof:draw(seed,6)/256<tiled?r.roof:undefined};

@@ -38,7 +38,9 @@ sürdürür. Yedi set vardır:
 - `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
   Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
   İsteğe bağlı beşinci alan `[en az, en çok]`, `cores` içindeki ölçülmemiş evlerin o semtteki yüksekliğidir (metre).
-  Plaka ve Albaicín böyle iki üç katlı kalır. Alan yoksa yukarıdaki genel değerler geçerlidir.
+  Plaka ve Albaicín böyle iki üç katlı kalır. İsteğe bağlı altıncı alan o semtin kiremitli çatı payıdır (0–1) ve `tiled` yerine
+  geçer: Yunanistan'da eski binaların onda biri kiremitliyken Korfu'da beşte dördüdür. 0 hiç kiremit yok demektir. Yalnız
+  altıncı gerekiyorsa beşinci `undefined` yazılır. Alan yoksa yukarıdaki genel değerler ve kaydın `tiled` payı geçerlidir.
   Bir cephe `[ad, renkler]` olarak da yazılabilir, Capri'nin badanası böyledir.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
   yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da

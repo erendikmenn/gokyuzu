@@ -259,6 +259,19 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   }
   // The chapel and the theatre of Lykavittos stay low in the middle of Athens.
   for(const [lat,lon] of [[37.98195,23.7434],[37.98403,23.74707],[37.5616,22.8038],[36.4464,28.2285]])assert.ok(tall(lat,lon).every(h=>h===5),lat+' is no block of flats');
+  // The old towns of Corfu, Plaka and Nafplio are tiled in a country of
+  // terraces. A share without heights counts, and none is not 'no share'.
+  const tiled=(lat,lon,o)=>part(town(lat,lon,o),s=>s.roof===regionAt(lat,lon).roof);
+  for(const [lat,lon] of [[39.6245,19.9225],[37.9728,23.7285],[37.566,22.797]])assert.ok(tiled(lat,lon)>.65,'tiles at '+lat);
+  assert.ok(tiled(37.987,23.737)<.2);
+  {
+    const {quarters}=regionAt(39.6245,19.9225),q=quarters[0],[low,share]=q.slice(4),walls=town(39.6245,19.9225).map(s=>s.wall.name);
+    q[4]=undefined;assert.ok(tiled(39.6245,19.9225)>.65,'a share without heights');
+    q[5]=0;assert.equal(tiled(39.6245,19.9225),0,'no tile at all');
+    q[5]=undefined;assert.ok(tiled(39.6245,19.9225)<.2,'the share of the country');
+    q[4]=low;q[5]=share;
+    assert.deepEqual(town(39.6245,19.9225).map(s=>s.wall.name),walls);
+  }
   // In Italy only Capri and the small towns on Lake Como are low.
   assert.ok(regions.filter(r=>/^(italy|france|uk)$/.test(r.id)).every(r=>r.quarters.every(q=>q[4]===undefined||r.id==='italy'&&(q[0]<40.6||q[0]>45.9))));
   // The archive asks with the centre of a z14 tile: all of these are inside.
