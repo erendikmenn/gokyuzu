@@ -328,9 +328,32 @@ for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'fra
     assert.ok(new Set([...middle,...suburb,...semis].filter(s=>s.wall===w).map(s=>s.tint.join())).size>=w.tints.length-1,w.name);
   for(const s of middle.slice(0,300))assert.ok(s.wall.height>5&&!s.tower);
 }
-// The great mosques wear their striped stone in the near and the far layer.
+// The great mosques are places of striped stone.
 for(const [lat,lon] of [[21.42367,39.82485],[24.46865,39.61118]])
   assert.equal(styleFor({area:9000,height:21,base:0,key:5,zone:'',tags:{},cx:0,cz:0},lat,lon).wall.name,'arabia_ablaq');
+// Mud quarters: brown towers in Shibam, earth on the flat roofs near and far,
+// no shops on the main road. Elsewhere in the set all three are different.
+{
+  const r=by('arabia'),shibam=[15.927,48.627],plain=[24.8,46.8],o={area:240,height:20,cx:0,cz:0};
+  const tall=at=>Array.from({length:200},(_,seed)=>regionalHeight({area:300,height:5,base:0,seed,zone:'',cx:0,cz:0},...at));
+  // A share of the houses keeps the 5 m of the source.
+  const risen=tall(shibam).filter(h=>h!==5);
+  assert.ok(risen.length>100&&Math.min(...risen)>=16&&Math.max(...risen)>24,'towers of mud');
+  const mud=town(...shibam,o),away=town(...plain,o);
+  assert.ok(part(mud,s=>s.wall.name==='arabia_najd'&&!r.named.arabia_najd.tints.includes(s.tint))>.9,'browner than Najd');
+  const earth=mud.find(s=>s.roof.regional).roof.tints;
+  assert.ok(earth!==r.roof.tints&&part(mud,s=>earth.includes(s.roofTint))>.9&&away.every(s=>!earth.includes(s.roofTint)),'roofs of earth');
+  const distant=regionalSkyline({wall:named.house_siding,side:named.house_siding,roof:named.roof_gravel,tint:[1,2,3],roofTint:[4,5,6]},...shibam,{area:240,height:20,seed:9,cx:0,cz:0},named);
+  assert.ok(earth.includes(distant.roofTint),'and from afar');
+  for(const at of [shibam,[24.6312,46.7133],[24.7337,46.5755]])assert.ok(town(...at,o).every(s=>s.ground!==r.ground),'no shops at '+at);
+  assert.ok(part(away,s=>s.ground===r.ground)>.4,'shops in the streets of Riyadh');
+  // A wide low block is a warehouse only where the map says industry.
+  for(const at of [[25.08,55.2],plain]) {
+    const id=regionAt(...at).id,wide=zone=>town(...at,{area:4000,height:9,zone});
+    assert.ok(wide('').every(s=>s.wall.name.startsWith(id+'_')),id+' has no brick halls');
+    assert.ok(part(wide('industrial'),s=>!s.wall.regional)>.9,id+' keeps its works');
+  }
+}
 // Glass and cream balconies over Dubai, limestone and glass over Riyadh.
 for(const [id,at,flat,office] of [['gulf',[25.08,55.14],'gulf_marina','gulf_strip'],['arabia',[24.7,46.68],'arabia_limestone','arabia_limestone']]) {
   const r=by(id),flats=town(...at,{area:700,height:95,tags:{building:'apartments'}}),offices=town(...at,{area:900,height:120,tags:{building:'office'}});

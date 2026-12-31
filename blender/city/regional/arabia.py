@@ -67,12 +67,12 @@ def najd():
                 if (i + f) % 2:
                     box(h[0] + 0.03, h[0] + 0.37, 0.1, 0.15, h[2] + 0.03, h[3] - 0.03, wood)
                 box(h[0] - 0.1, h[1] + 0.1, -0.04, 0.0, h[3], h[3] + 0.1, wood)
-            # Vents: three over three, set back so far that they are always black.
+            # A row of triangular vents, set back so far that they are always black.
             for k in range(7):
                 a = ox + 0.25 + k * 1.08
                 prism([(a, z + 2.3), (a + 0.36, z + 2.3), (a + 0.18, z + 2.62)], -0.004, 0.0, dark)
             box(ox, ox + W, -0.05, 0.0, z + 2.14, z + 2.2, edge)
-        # Stepped crenels are drawn as a relief under the parapet.
+        # Pointed crenels are drawn as a relief under the parapet.
         for k in range(8):
             a = ox + 0.1 + k * W / 8
             prism([(a, oz + H - 0.28), (a + 0.72, oz + H - 0.28), (a + 0.36, oz + H - 0.03)], -0.05, 0.0, edge)
@@ -221,7 +221,7 @@ def ablaq():
 
 
 def shops():
-    """The street floor: stone piers, wide shop fronts, green and gold sign boxes, half of the roller doors down."""
+    """The street floor: stone piers, wide shop fronts, sign boxes, half of the roller doors down."""
     W, H = Cell.W, Cell.H
     wall = m_stone('wall', (208, 190, 160), tint=0.0, block=(0.8, 0.44), rough=0.75, var=0.08)
     alu, dark = m_plain('alu', (170, 166, 154), rough=0.35, metal=0.5, noise=0.0), m_plain('dark', (54, 46, 38), rough=0.5, noise=0.05)

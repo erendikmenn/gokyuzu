@@ -166,7 +166,8 @@ const lakes=[
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
  * noHalls  true: wide low blocks are shops, halls of worship and villas, not
- *          the brick warehouses of San Francisco. Works by land use stay so
+ *          the brick warehouses of San Francisco. Works by land use stay so near by,
+ *          the far layer does not know the use
  * towers   {office, flats, tints}: walls above 38 m, by the use of the
  *          building, shared cells or the region's own, and the colours of
  *          the shared ones. Without it the towers are those of everywhere
@@ -247,6 +248,7 @@ export const regions=[{
   age:.2,
   noHalls:true,
   // No shops in the mud quarters: around Masmak, in Diriyah and Shibam.
+  // The souqs of Sana'a keep theirs.
   quiet:[[24.6312,46.7133,200,true],[24.7337,46.5755,600,true],[15.927,48.627,350,true]],
   tiled:[.97,.93,.96],
   deck:'roof_membrane',
