@@ -1,0 +1,166 @@
+// The two languages (src/i18n/): every text the game shows has its English, nothing Turkish is shown without going through the table, and the
+// page opens in the right one of the two.   Run: node tests/i18n.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { transform } from 'esbuild';
+import { $t, tr, setEnglish, LANG, LOCALE, DECIMAL, THOUSANDS } from '../src/i18n/index.js';
+import * as en from '../src/i18n/en.js';
+import { crashText } from '../src/i18n/crash.js';
+import { countryLanguage, browserLanguage, pickLanguage, chooseLanguage, reloadPage } from '../src/i18n/language.js';
+import { GROUPS, SPEAKERS } from '../src/missions/systems/sound/radio-lines.js';
+
+const SRC = new URL('../src/', import.meta.url);
+const files = readdirSync(SRC, { recursive: true }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.js') && !f.startsWith('i18n/'));
+
+// ---- the texts in the source: $t('…'), $t('…', 'context') and $t`…${…}…`, and every other string, also those inside a template's values
+const plainText = (raw) => raw.replace(/\\(u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|n|.)/gs,
+  (all, c, h1, h2, h3) => (h1 || h2 || h3 ? String.fromCodePoint(parseInt(h1 || h2 || h3, 16)) : c === 'n' ? '\n' : c));
+const BEFORE_REGEX = /(^|[(,=:[!&|?{};+\-*%~^<>\n]|\breturn|\btypeof|\bcase)$/;
+/** Reads code (without comments) from s[i] to its end, or to the } that closes a template's value; say(kind, text, end) for each string. */
+function readCode(s, i, say) {
+  for (let deep = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' || c === "'") {
+      const from = i;
+      for (i++; s[i] !== c; i++) if (s[i] === '\\') i++;
+      say(s.slice(from - 3, from) === '$t(' ? 'text' : 'string', plainText(s.slice(from + 1, i)), i + 1);
+    } else if (c === '`') {
+      const mine = s.slice(i - 2, i) === '$t', given = s.slice(i - 3, i) === '$t(';      // (a text with a line break comes out like this)
+      let key = '', n = 0;
+      for (i++; s[i] !== '`'; i++) {
+        if (s[i] === '\\') { key += s[i] + s[++i]; continue; }
+        if (s[i] !== '$' || s[i + 1] !== '{') { key += s[i]; continue; }
+        key += `$${n++}`;
+        i = readCode(s, i + 2, say);
+      }
+      say(mine ? 'template' : given && !n ? 'text' : 'string', plainText(key), i + 1);
+    } else if (c === '/' && BEFORE_REGEX.test(s.slice(Math.max(0, i - 8), i).trimEnd())) {
+      for (let set = false; ;) {
+        const r = s[++i];
+        if (r === '\\') i++;
+        else if (r === '[') set = true;
+        else if (r === ']') set = false;
+        else if (r === '/' && !set) break;
+      }
+    } else if (c === '{') deep++;
+    else if (c === '}' && !deep--) return i;
+  }
+  return i;
+}
+const used = new Map(), unwrapped = [], unreadable = [];
+for (const f of files) {
+  const source = readFileSync(new URL(f, SRC), 'utf8');
+  if (!/\$t|[çğışöüÇĞİŞÖÜ]/.test(source)) continue;
+  const { code } = await transform(source, { charset: 'utf8', legalComments: 'none', minifyWhitespace: true });      // (without the comments)
+  let calls = 0;
+  readCode(code, 0, (kind, text, end) => {
+    if (kind === 'string') { unwrapped.push([f, text]); return; }
+    if (kind === 'text') {
+      calls++;
+      const context = /^,\s*["']([^"']*)["']\)/.exec(code.slice(end, end + 40));
+      if (context) text += `|${context[1]}`;
+    }
+    if (!used.has(text)) used.set(text, f);
+  });
+  if (calls !== (code.match(/(?<![\w$])\$t\(/g) || []).length) unreadable.push(f);
+}
+assert.deepEqual(unreadable, [], '$t() takes a text written there, not a variable: use tr() for a text that comes from somewhere else');
+assert.ok(used.size > 3000, `${used.size} texts found`);
+for (const by of Object.values(GROUPS)) for (const lines of Object.values(by)) for (const l of lines) used.set(l, 'radio-lines.js');
+for (const v of [...Object.values(SPEAKERS), 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz', 'on', 'on bir', 'on iki']) used.set(v, 'radio-lines.js');
+used.set(/<title>(.*?)<\/title>/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'))[1], 'index.html');
+
+setEnglish(en);
+assert.deepEqual([LANG, LOCALE, DECIMAL, THOUSANDS], ['en', 'en-GB', '.', ',']);
+const missing = [...used].filter(([k]) => !Object.hasOwn(en.texts, k) && tr(k) === k).map(([k, f]) => `${f}: ${k}`);
+assert.deepEqual(missing, [], 'texts without an English entry in src/i18n/en.js');
+assert.deepEqual(Object.keys(en.texts).filter((k) => !used.has(k)), [], 'entries of src/i18n/en.js that nothing shows any more');
+console.log(`PASS  each of the ${used.size} texts of the source has its English, and the table holds nothing else`);
+
+// ---- an entry says the same things as its key: the values and the buttons
+const marks = (s, re) => [...new Set(s.match(re) || [])].sort().join(' '), count = (s, c) => s.split(c).length;
+const uneven = Object.entries(en.texts).filter(([k, v]) => marks(k, /\$\d/g) !== marks(v, /\$\d/g) || marks(k, /\{[a-z]\w*\}/g) !== marks(v, /\{[a-z]\w*\}/g)
+  || count(k, '{') !== count(v, '{') || !v.trim() !== !k.trim());
+assert.deepEqual(uneven, [], 'the values ($0) and buttons ({X}) of an entry are those of its key');
+const spaces = Object.entries(en.texts).filter(([k, v]) => (/^\s/.test(k) && !/^[\s,.;:]/.test(v)) || (/\s$/.test(k) && !/\s$/.test(v)));
+assert.deepEqual(spaces, [], 'a text that is joined to another keeps its space');
+console.log('PASS  values, buttons and spaces are the same on both sides');
+
+// ---- Turkish in a string that does not go through $t()
+const LETTERS = /[çğışöüÇĞİŞÖÜ]/;
+// Data (names of places, texts of the flight model: tr() translates them where they are shown), and files the game does not show.
+const DATA = /^(flight\/(?!input)|sim\/|nav\/|ada\/|world-sf\/|maps\/(ist|tr|tr-fields|tr-starts|tr-places)\.js|maps\/world\/(chart-cities-data|widths)\.js|maps\/world-airports\/|aircraft\/|missions\/systems\/sound\/radio-lines\.js)/;
+const NAMES = new Set([
+  'İrtifa', 'İRTİFA', 'SoloTürk', 'GÖK-01', 'GÖK-01 · $0', 'registration TC-KUŞ', 'registration TC-GÖK', 'ACİL SAĞLIK',        // the game, call signs, the ambulance's paint
+  'Türkçe', 'Dil, sayfa yeniden yüklenince değişir; süren uçuş sona erer. ', 'Şimdi yenile',                     // the language switch speaks both
+  'Marmara Adası', 'Sabiha Gökçen', 'Sabiha Gökçen 06L', 'Sabiha Gökçen 06R', 'Atatürk', 'Atatürk 05', 'Anıtkabir', 'Kızılay', 'Kaleiçi', 'Ovacık', 'Göreme', 'Çavuşin',
+  'Balıkesir', 'Çorlu', 'Çiğli', 'Eskişehir', 'Sarıkamış', 'Yenikapı', 'Kısıklı', 'Çamlıca', 'Dolmabahçe', 'Süleymaniye',        // places without another name
+  'off Kadıköy', 'Türkiye missions: runway $0 not loaded', 'Antalya · Kaleiçi', 'Ankara · Kızılay', 'Ölüdeniz · Belcekız',
+  'Kapı ', 'ikmal uçağı', 'çarptın', 'boşluk',                                                                 // compared with data, not shown
+]);
+// (the İstanbul missions also carry an English text of their own, which nothing shows)
+const plain = unwrapped.map(([f, text]) => [f, text.replace(/\/\*.*?\*\/|^ *\/\/.*$/gms, '')])      // (style sheets and shaders keep their comments)
+  .filter(([f, text]) => LETTERS.test(text) && !DATA.test(f) && !NAMES.has(text) && !(f === 'missions/ist/catalog.js' && /[a-z] (the|of|off|at|landing|ILS)\b/.test(text)))
+  .map(([f, text]) => `${f}: ${text}`);
+assert.deepEqual(plain, [], 'Turkish that an English visitor would see: wrap it in $t(), or list the name here');
+console.log('PASS  no Turkish text is left outside $t()');
+
+// ---- the two functions
+const [ident, km] = ['35L', 3];
+assert.equal($t('Kalkış', 'departure'), en.texts['Kalkış|departure']);
+assert.notEqual($t('Kalkış', 'departure'), $t('Kalkış'));
+assert.equal($t('Kalkış', 'a context without an entry'), $t('Kalkış'));
+assert.equal($t`%${50}`, '50%');
+assert.equal($t('toString'), 'toString');
+assert.equal(tr('Karadeniz'), 'Black Sea');
+assert.equal(tr('Kalkan'), 'Kalkan', 'the town, not the shield');
+assert.equal(tr('Kadıköy'), 'Kadıköy');
+assert.deepEqual([tr(undefined), tr(''), tr(7)], [undefined, '', 7]);
+assert.match(crashText("Galata Kulesi'ne çarptı"), /^The aircraft hit Galata Tower$/);
+assert.equal(crashText('Uçak suya düştü'), 'The aircraft went into the water');
+assert.doesNotMatch(crashText('Hız çok düştü (stall), uçak yere çakıldı'), LETTERS);
+setEnglish(null);
+assert.deepEqual([LANG, LOCALE, DECIMAL, THOUSANDS], ['tr', 'tr-TR', ',', '.']);
+assert.equal($t`Pist ${ident} · ${km} km`, 'Pist 35L · 3 km');
+assert.deepEqual([$t('Kalkış', 'departure'), $t('Kalkış'), $t`%${50}`, tr('Karadeniz'), crashText('Uçak suya düştü')], ['Kalkış', 'Kalkış', '%50', 'Karadeniz', 'Uçak suya düştü']);
+console.log('PASS  $t(), tr() and crashText() in both languages');
+
+// ---- which language the page opens in
+assert.deepEqual(['h=x\nloc=TR\ntls=TLSv1.3\n', 'loc=DE\n', 'loc=XX\n', 'loc=T1\n', 'colo=IST\n', '<!doctype html>', '', null].map(countryLanguage), ['tr', 'en', null, null, null, null, null, null]);
+assert.deepEqual([{ languages: ['tr-TR', 'en'] }, { languages: ['en-US', 'tr'] }, { language: 'tr' }, {}, undefined].map(browserLanguage), ['tr', 'en', 'tr', 'en', 'en']);
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); } };
+const asked = [];
+const from = (country) => async (url, o) => { asked.push([url, o.credentials]); return { ok: true, text: async () => `ip=192.0.2.1\nloc=${country}\n` }; };
+const down = async () => { throw new TypeError('Failed to fetch'); }, slow = (url, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+const EN = { languages: ['en-US'] }, TR = { languages: ['tr-TR'] };
+const open = (fetcher, nav, search = '') => pickLanguage({ fetcher, nav, search, wait: 20 });
+const visit = async (...a) => { const l = await open(...a); await new Promise((r) => setTimeout(r, 1)); return l; };
+assert.equal(await visit(from('TR'), EN), 'tr', 'Türkiye with an English browser');
+assert.equal(store.get('gokyuzu.langSeen'), 'tr');
+assert.ok(![...store.values()].some((v) => v.includes('192.0.2.1')), 'no address is kept');
+assert.deepEqual(asked, [['/cdn-cgi/trace', 'omit']]);
+assert.equal(await visit(from('DE'), TR), 'tr', 'the last answer opens the page at once');
+assert.equal(await visit(from('DE'), TR), 'en', 'and the visit after a move is right');
+assert.equal(await visit(down, TR), 'en', 'without a network: as last time');
+store.clear();
+assert.equal(await visit(from('DE'), TR), 'en', 'abroad with a Turkish browser');
+for (const f of [down, slow, from('XX'), async () => ({ ok: false }), async () => ({ ok: true, text: async () => '<!doctype html>' })]) {
+  store.clear();
+  assert.deepEqual([await visit(f, TR), await visit(f, EN)], ['tr', 'en'], 'no country: the browser decides');
+  assert.equal(store.size, 0);
+}
+chooseLanguage('xx'); assert.equal(store.size, 0);
+chooseLanguage('en'); asked.length = 0;
+assert.equal(await visit(from('TR'), TR), 'en', 'the choice of the settings wins');
+assert.equal(asked.length, 0, 'and nothing is asked');
+assert.deepEqual([await visit(from('TR'), TR, '?lang=tr'), await visit(from('TR'), TR, '?lang=de')], ['tr', 'en'], 'the address wins over the choice, for this visit');
+assert.equal(store.get('gokyuzu.lang'), 'en');
+globalThis.localStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+assert.deepEqual([await visit(from('TR'), EN), await visit(from('DE'), TR)], ['tr', 'en'], 'without storage: by country');
+const seen = [];
+globalThis.location = { href: 'https://example.org/?map=ist&lang=tr#x', reload: () => seen.push('reload') };
+globalThis.history = { replaceState: (a, b, u) => seen.push(String(u)) };
+reloadPage();
+assert.deepEqual(seen, ['https://example.org/?map=ist#x', 'reload']);
+console.log('PASS  Türkiye opens in Turkish, elsewhere in English; the player’s choice stays');
