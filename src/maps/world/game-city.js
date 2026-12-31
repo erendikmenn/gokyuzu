@@ -120,7 +120,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
         if(skip)hidden.add(j);else hidden.delete(j);
         entry.exclusionRevision++;
       }
-      if(steep!==entry.steep.has(j)) {
+      if(Number.isFinite(h)&&steep!==entry.steep.has(j)) {
         markWalls(pos,paint.array,start,end,previous,steep);
         if(steep)entry.steep.add(j);else entry.steep.delete(j);
         touched.add(paint);changed=true;
