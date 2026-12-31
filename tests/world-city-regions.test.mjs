@@ -557,6 +557,14 @@ try {
     assert.equal(asked.length,before+3);assert.equal(stats.cityRegion,'barcelona');
     m.dispose();
   }
+  // Over Strasbourg before anything is loaded, then to Kehl across the Rhine, inside the strip that keeps a set which is there.
+  {
+    const {m,stats}=await make(true);
+    m.visit(48.584,7.745);m.visit(48.573,7.815);await m.load();await settle();
+    m.visit(48.573,7.815);await settle();assert.equal(stats.cityRegion,'germany','a set that never came is not kept');
+    now+=1e6;m.visit(48.58,7.785);await settle();assert.equal(stats.cityRegion,'germany','one that is there is');
+    m.dispose();
+  }
   asked.length=copies.length=0;fail=503;
   {
     const {m,stats}=await make(true);
