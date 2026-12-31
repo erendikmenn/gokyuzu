@@ -28,7 +28,7 @@
 // Names: once — rwr-new rwr-clear radar-lock radar-lost lock-won hit-self hit-other regen chaff · scramble alarm-bell
 //   siren-0905 ship-horn · step-done rock-ok answer false-alarm job-done wake · fire-flare fire-hiss tank-drop hoist-stop hook-on
 //   door-in stretcher-in whistle
-//   loops — rwr-search rwr-track lock-hold lock-held scan too-close · alarm-siren · fire-roar bucket-fill hoist sea
+//   loops — rwr-search rwr-scan rwr-track lock-hold lock-held scan too-close · alarm-siren · fire-roar bucket-fill hoist sea
 //   smoke-hiss mountain-wind snow-steps run-steps chute-flap · breath
 import { SOUNDS, CUES, CRAFT, filesOf, tonesOf, soundsOf } from './catalogue.js';
 import { createPlayer } from './player.js';
@@ -74,7 +74,7 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
   }
 
   function stopThreats() {
-    rwr.track(0); player.loop('rwr-search', 0);
+    rwr.track(0); rwr.scan(0); player.loop('rwr-search', 0);
     for (const k in ticks) ticks[k].reset();
     locked = held = aiming = locks[0] = locks[1] = 0;
   }
@@ -108,7 +108,8 @@ export function create({ mission, env, state, camera, audio, touch, flight, hud,
     },
     loop(id, k, o) {
       k = Math.min(1, Math.max(0, Number(k) || 0));
-      if (id === 'rwr-track') { rwr.track(k); locked = k > 0 ? 0.45 : 0; }
+      if (id === 'rwr-scan') rwr.scan(k);
+      else if (id === 'rwr-track') { rwr.track(k); locked = k > 0 ? 0.45 : 0; }
       else if (ticks[id]) { ticks[id].set(k); if (id === 'lock-held') { held = k > 0 ? 0.5 + 0.4 * k : 0; locks[0] = k; } else if (id === 'lock-hold') { aiming = k > 0 ? 0.3 : 0; locks[1] = k; } }
       else if (id === 'alarm-siren') sirens.alarm(k, mast(o));
       else if (id === 'breath') own = k;

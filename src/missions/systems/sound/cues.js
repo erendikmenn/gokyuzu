@@ -7,10 +7,14 @@ const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const HERE = null;
 const beside = (at) => ({ x: at.x - 45, y: at.y + 1, z: at.z + 30 });
 
-/** The warning receiver: what the loop 'rwr-track' (0 / 1) sounds like. After FRESH s the steady sound sinks by 4 dB within FADE s: it is known now. */
+/**
+ * The warning receiver: what the loops 'rwr-track' and 'rwr-scan' (0 / 1) sound like. A radar that tracks: its sound without a break; after FRESH s
+ * it sinks by 4 dB within FADE s, it is known now. One that only searches: a slice of it each time its beam passes, softer after a while (e).
+ */
 const FRESH = 3, FADE = 4, KNOWN = 0.63;
+const SWEEP = 3, SLICE = 0.2, FAINT = 0.4;
 export function createRwr(p) {
-  let track = false, quiet = 9, hum = 0, age = 0;
+  let track = false, scan = false, seen = 0, quiet = 9, hum = 0, age = 0;
   const strength = () => 1 - (1 - KNOWN) * Math.round(20 * clamp((age - FRESH) / FADE)) / 20;
   const buzz = (k) => { if (k !== hum) { hum = k; p.loop('rwr-buzz', k, HERE); } };
   return {
@@ -22,9 +26,14 @@ export function createRwr(p) {
       if (on && !track) age = -RWR.sec;
       track = on; if (!on) buzz(0);
     },
+    scan(k) { const on = k > 0; if (on && !scan) seen = 0; scan = on; if (!on && !track) buzz(0); },
     /** still: something more urgent speaks */
-    step(dt, still = false) { quiet += dt; age += dt; buzz(track && !still && quiet >= RWR.sec ? strength() : 0); },
-    reset() { track = false; quiet = 9; hum = age = 0; },
+    step(dt, still = false) {
+      quiet += dt; age += dt; seen += dt;
+      const sweep = scan && seen % SWEEP >= SWEEP - SLICE ? (seen < 10 ? KNOWN : FAINT) : 0;
+      buzz(still || quiet < RWR.sec ? 0 : track ? strength() : sweep);
+    },
+    reset() { track = scan = false; seen = 0; quiet = 9; hum = age = 0; },
   };
 }
 

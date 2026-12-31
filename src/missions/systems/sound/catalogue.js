@@ -59,7 +59,7 @@ for (const kind of ['calm', 'work', 'hard']) for (const way of ['in', 'out']) fo
 // Names that are played in several steps (cues.js) → the sounds they are made of. Everything else in SOUNDS plays by its own name.
 const BREATHS = Object.keys(SOUNDS).filter((k) => /^(calm|work|hard)_/.test(k));
 export const CUES = {
-  'rwr-track': ['rwr-new', 'rwr-buzz'],
+  'rwr-track': ['rwr-new', 'rwr-buzz'], 'rwr-scan': ['rwr-buzz'],
   'lock-hold': ['beep'], 'lock-held': ['rasp'],
   scan: ['tick'], 'too-close': ['low'], scramble: ['siren', 'bell'], 'alarm-siren': ['siren'], 'alarm-bell': ['bell'], 'siren-0905': ['siren-far', 'horns-far'], breath: BREATHS,
 };
@@ -95,7 +95,7 @@ export function filesOf(names, crafts = []) {
 export const tonesOf = (names) => [...new Set(names.flatMap((n) => CUES[n] || [n]).flatMap((id) => (SOUNDS[id]?.parts || []).map((p) => p.tone)).filter(Boolean))];
 
 const CALM = ['step-done', 'scan', 'rock-ok', 'answer', 'too-close', 'false-alarm', 'wake'];
-const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
+const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-scan', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
 const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'bucket-fill', 'tank-drop', 'job-done'];
 const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], ABOARD = ['door-in', 'job-done'];
 const SCENE = { forest: [], sea: ['sea', 'whistle', 'smoke-hiss'], peak: ['mountain-wind'], village: ['snow-steps', 'stretcher-in'], plain: ['run-steps', 'stretcher-in', 'chute-flap', 'smoke-hiss'] };
