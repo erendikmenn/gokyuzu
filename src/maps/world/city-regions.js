@@ -123,7 +123,7 @@ export const regions=[{
     [48.8511,2.3348,60,'stone'],[48.8634,2.3452,32,'stone'],[48.8661,2.3125,60,'stone'],       // Saint-Sulpice, Saint-Eustache, Grand Palais
     [48.8405,2.342,50,'stone'],[48.8762,2.3188,36,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
     [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone'],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
-    [48.8543,2.3471,80,'stone'],[48.861,2.3352,135,'palace']],                                     // the police headquarters, the Louvre
+    [48.8543,2.3471,80,'stone'],[48.8557,2.3468,62,'stone'],[48.861,2.3352,135,'palace']],                                     // the police headquarters, the Commercial Court, the Louvre
   palaces:[[48.86148,2.33517,25,21]],
   age:.3,
   tiled:[.85,.22,.94],
