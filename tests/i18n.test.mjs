@@ -100,6 +100,7 @@ console.log('PASS  values, buttons and spaces are the same on both sides');
 const DATA = /^(flight\/(?!input)|sim\/|nav\/|ada\/|world-sf\/|maps\/(ist|tr|tr-fields|tr-starts|tr-places)\.js|maps\/world\/(chart-cities-data|widths)\.js|maps\/world-airports\/|aircraft\/|missions\/systems\/sound\/radio-lines\.js)/;
 const NAMES = new Set([
   'İrtifa', 'İRTİFA', 'SoloTürk', 'GÖK-01', 'GÖK-01 · $0', 'registration TC-KUŞ', 'registration TC-GÖK', 'ACİL SAĞLIK',        // the game, call signs, the ambulance's paint
+  'Bozdoğan', 'Gökdoğan', 'Gökdoğan ve Bozdoğan', 'İç yuvalar',                                                 // missiles; two presets the menu names itself (ui/loadout.js)
   'Türkçe', 'Dil, sayfa yeniden yüklenince değişir; süren uçuş sona erer. ', 'Şimdi yenile',                     // the language switch speaks both
   'Marmara Adası', 'Sabiha Gökçen', 'Sabiha Gökçen 06L', 'Sabiha Gökçen 06R', 'Atatürk', 'Atatürk 05', 'Anıtkabir', 'Kızılay', 'Kaleiçi', 'Ovacık', 'Göreme', 'Çavuşin',
   'Balıkesir', 'Çorlu', 'Çiğli', 'Eskişehir', 'Sarıkamış', 'Yenikapı', 'Kısıklı', 'Çamlıca', 'Dolmabahçe', 'Süleymaniye',        // places without another name

@@ -1,0 +1,106 @@
+# Online rooms
+
+Up to eight players fly in one room, each in their own aircraft, on San Francisco, Istanbul or Türkiye. The plan behind it, with the stages to come, is `online-savas-plani.md` (Turkish).
+
+## Try it
+
+```
+node tools/serve.mjs 5173 --assets-from --online
+```
+
+Open `http://<this computer's address in the home network>:5173`, pick an aircraft and a start, press **Online**, open the room and send the invite link from the panel at the top left. The published site has no rooms, so the button does not show there.
+
+Or with one command, from any branch: the version on GitHub's `main` in a folder of its own, which prints the address to open and is gone again with Enter, Ctrl+C or the window, or after half an hour without anybody and four hours in any case (`tools/online/home.mjs`):
+
+```
+d=$(mktemp -d); git fetch origin main && git show origin/main:tools/online/home.mjs > "$d/home.mjs" && node "$d/home.mjs"; rm -rf "$d"
+```
+
+A page opened through a private network that runs over the internet (Tailscale, a VPN) loads, but gets no rooms: see "Limits".
+
+### When the link does not open
+
+- Both devices have to be in the same home network. A guest Wi-Fi is another network, and so is mobile data.
+- Turn off a VPN on either device.
+- The first time, the computer with the server asks whether Node may accept connections. Say yes, or allow it in the firewall's settings.
+- Send the link from the panel, not the address bar's `localhost`: that one means the device it is opened on.
+
+## What it does and does not do
+
+- **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load: the stores chosen in the menu (`docs/flight/weapons.md`; F-16, F-4, KAAN), or the F-16's own wingtip missiles where none were chosen. Unarmed and ghost aircraft start without them. Put away in flight, a load is no longer seen but its weight stays until the next flight. **Nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
+- **No chat.** Names go through the leaderboard's filter (`src/net/names.js`), on both sides.
+- **Not yet:** the World map (its grid is laid out per flight, so two players' coordinates cannot be compared), collisions between players, the others' engine sound and paint, smoke, flares and the tanker. A pause shows as "paused" to the others; that has to change with combat.
+
+## How it works
+
+| Part | File |
+| --- | --- |
+| Messages, the 36 byte record | `src/online/protocol.js` |
+| Rooms, limits, passing on | `infra/online/room.mjs` |
+| Socket, who is let in | `infra/online/server.mjs` |
+| Connection, coming back | `src/online/client.js` |
+| Smooth path of another player | `src/online/track.js` |
+| Drawing them | `src/online/crafts.js` |
+| Panel, names, map marks, sending | `src/online/runtime.js` |
+| Window before the flight | `src/online/lobby.js` |
+
+**The own aircraft never waits.** It flies on the same local model as alone; 30 times a second its place, speed, attitude and a few settings are handed to the socket. If the line cannot take them they are left out.
+
+**The others are drawn a little in the past.** Records are stamped with the flight's own clock, and start anew where a slow frame or a hidden page made the flight fall behind the time. The server passes records on 60 times a second. Each page shows a player one record interval plus the line's own unevenness behind the newest record, 60 to 300 ms, and moves between records on a cubic through both places and speeds. Past the newest record the aircraft goes on turning for a second, flies straight for two more, then is hidden until something comes.
+
+**Drawing.** Everybody who flies the same type shares its small model (0.2 to 1.5 MB): one instanced draw per material, however many they are, and none for a type that is a speck. Somebody moving within 3 km keeps the picture at its full rate and the shadows going while the own aircraft stands. No light is added to the scene. Other players never ask for a piece of the map; the world streams around the own aircraft only, also after "Fly there".
+
+**What they carry.** The load travels as text (`src/weapons/carry.js`, at most 200 characters), once after the flight is made and again with every entry, never with the places. The server and every page that draws it keep it only where it fits that aircraft's stations (`sharedLoad`); anything else is nothing. One more instanced draw for each different load, and its file (2.4 MB) when the first player with one is in the room; a phone draws the copies for afar.
+
+**Coming back.** A lost line is opened again behind the flight, from 0.3 s to every 5 s, 64 times: five minutes where each try fails at once, up to a quarter of an hour where nobody answers. The place in the room is kept for 30 s. A page loaded again gets its place back with a token kept in that tab. Rooms live in the server's memory; when it is started again, the players still flying bring their room back under its old link. A room nobody was in is gone then.
+
+The WebGPU trial page (`gpu.html`) draws the others without flames and lamps.
+
+**The server believes the players** about where they are, within the reach of an aircraft (1,200 m/s). That is enough for flying together among friends and not for combat: hits will have to be decided on the server.
+
+## Limits
+
+Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 60 entries at once and then one a second from an address, 40 records and 2 texts a second for a player, texts of at most 1 KB. A connection that goes on over them is closed, within two seconds. A room without players is gone after five minutes.
+
+Only private addresses are let in, only through a network card of the home and from that card's own network (not a VPN's: known by its name, or by having no hardware address), never through a proxy or a public tunnel that says so in its headers, and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. A device in another routed part of the home, or one that comes by a public IPv6 address, is turned away: open the numeric address of the invitation. Do not forward the port: this is a development server.
+
+## Measured
+
+On a Mac mini (M4), everything on the one machine, other work running beside it, 31 December 2026. A graphics card of a real phone or an old laptop has not been measured.
+
+**A frame** over the Bosphorus at 60 frames a second, alone and with seven different aircraft 60 to 200 m ahead (`tools/online/frames.mjs`, three turns of 15 s each, each kind first in turn). "Joining" is the ten seconds in which all seven come at once:
+
+| | Time between frames, p50 / p99 / worst | Page's work, p50 / p95 | Of that online, p95 | Card, p50 / p95 |
+| --- | --- | --- | --- | --- |
+| High, 1920 × 1080: alone | 16.7 / 16.8 / 16.8 ms | 2.0 / 2.9 ms | 0.3 ms | 6.0 / 7.9 ms |
+| joining | 16.7 / 16.8 / 16.8 ms | 2.7 / 3.6 ms | 0.4 ms | 5.7 / 7.9 ms |
+| with seven | 16.7 / 16.8 / 16.8 ms | 2.8 / 4.2 ms | 0.4 ms | 6.3 / 9.3 ms |
+| Low, 1920 × 1080: alone | 16.7 / 16.8 / 16.8 ms | 2.7 / 4.1 ms | 0.4 ms | 6.5 / 12.7 ms |
+| joining | 16.7 / 16.8 / 16.8 ms | 3.1 / 4.7 ms | 0.7 ms | 7.7 / 10.8 ms |
+| with seven | 16.7 / 16.8 / 16.8 ms | 3.4 / 5.2 ms | 0.6 ms | 9.1 / 13.9 ms |
+| A phone's screen and settings: alone | 16.7 / 16.8 / 16.8 ms | 2.5 / 4.5 ms | 0.5 ms | 7.0 / 11.4 ms |
+| joining | 16.7 / 16.8 / 33.3 ms | 4.5 / 8.0 ms | 0.9 ms | 7.3 / 13.2 ms |
+| with seven | 16.7 / 16.8 / 16.8 ms | 3.3 / 5.5 ms | 0.6 ms | 6.2 / 11.3 ms |
+
+About 110 to 200 more draw calls. The card's times come from a browser that lowers its clock when there is little to do: compare within a row's kind only. One of several earlier looks, with other programs busy, had a single wait of 0.2 s while seven came in at once at night.
+
+**The line** (`tools/online/measure.mjs`, eight players weaving at up to 11 g, 20 s for each line, one run, loss made as TCP shows it, in both directions). Off the path and attitude are against the moment that was meant to be shown:
+
+| Delay there and back | Loss | Shown behind, p50 / p95 | Off the path, p99 | Attitude off, p99 |
+| --- | --- | --- | --- | --- |
+| 0 ms | 0 % | 67 / 67 ms | 0.01 m | 0.2° |
+| 50 ms | 0 % | 120 / 124 ms | 0.01 m | 0.2° |
+| 100 ms | 0 % | 176 / 178 ms | 0.01 m | 0.2° |
+| 200 ms | 0 % | 295 / 300 ms | 0.01 m | 0.2° |
+| 0 ms | 2 % | 217 / 249 ms | 0.07 m | 1.6° |
+| 50 ms | 2 % | 296 / 350 ms | 0.10 m | 2.0° |
+| 100 ms | 2 % | 353 / 371 ms | 0.04 m | 0.8° |
+| 200 ms | 2 % | 456 / 483 ms | 0.04 m | 2.2° |
+| 0 ms | 5 % | 251 / 302 ms | 0.12 m | 3.1° |
+| 50 ms | 5 % | 347 / 352 ms | 0.24 m | 5.8° |
+| 100 ms | 5 % | 391 / 404 ms | 0.18 m | 4.5° |
+| 200 ms | 5 % | 479 / 507 ms | 0.18 m | 2.7° |
+
+A player receives about 7 KB/s and sends 1.1 KB/s (target: under 20). The server's step took 0.4 ms at p95 and 7 ms at the worst (target: p95 under 4), 1.5 to 3 % of one core for a full room. With loss the numbers change from run to run by up to a third.
+
+With loss the others stay on their path but are shown up to 0.5 s late, over the plan's 200 ms: on a WebSocket every lost piece holds up all that follow it. That is what the plan's second stage (WebTransport) is for. On a home network it does not matter.

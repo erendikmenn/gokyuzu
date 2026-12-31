@@ -46,7 +46,7 @@ export const MENU_TOUCH_CSS = `
   .gkm.gkm-touch .gkm-strip .gkmm-eb { flex: 0 0 auto; max-width: min(240px, 70vw); }
   .gkm.gkm-touch .gkm-side { border-radius: 14px; }
   .gkm.gkm-touch .gkm-side-top { padding: 8px 10px 0; }
-  .gkm.gkm-touch .gkm-side-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 6px; padding: 8px 10px 0; }
+  .gkm.gkm-touch .gkm-side-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(96px, 1fr); gap: 6px; padding: 8px 10px 0; overflow-y: auto; }
   .gkm.gkm-touch .gkm-side-map { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   .gkm.gkm-touch .gkm-sets { flex: 1 1 100%; gap: 6px; }
   .gkm.gkm-touch .gkm-set { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }

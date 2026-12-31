@@ -2,7 +2,8 @@
 // green threat ring, and the round dials with live needles. The first three are the F-16's painters in one colour.
 import { circle, clamp, DEG, line } from './core.js';
 import { createHud } from './hud.js';
-import { f16Hsd, f16Rwr } from './f16.js';
+import { drawOsb, f16Hsd, f16Rwr } from './f16.js';
+import { createStoresPage, withStores } from './stores-page.js';
 import { attitude, compass, face, graduatedDial, ink, label, needle } from './nf5.js';
 import { atlas, cells, gutter, hudView } from '../aircraft/f4/instruments.js';
 
@@ -80,11 +81,17 @@ function drawInstruments(g, S, ctx) {
 // The keys' real legends are not known (no free photo of the display lit): only the page and its scale are written
 const mapPage = { colors: mono, title: 'NAV', labels: { top: [], bottom: ['', '', 'NAV', '', ''], left: ['▲', '', '▼'], right: [] } };
 
+const STORES_LABELS = { top: [], bottom: ['', '', 'STORES', '', ''], left: [], right: [] };
+function f4Mfd(env) {
+  const frame = env.layer((g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 1000, 1000); drawOsb(g, STORES_LABELS, 'STORES', mono.green); });
+  return withStores(f16Hsd(env, mapPage), createStoresPage(env, { colors: mono, frame, title: 'STORES' }));
+}
+
 export const F4 = {
   // (fovDeg here: the glass carries its own layout in degrees, nothing is left to calibrate)
   'f4.hud': { vw: 1140, vh: 1000, size: 1024, transparent: true, fovDeg: hudView.height,
     create: (env) => createHud({ ...env, opts: { ...env.opts, fovDeg: hudView.height, boresight: hudView.top / hudView.height } }, 'f16', { onSpeed: onSpeedDeg }) },
-  'f4.mfd': { vw: 1000, vh: 1000, size: 512, hz: 10, create: (env) => f16Hsd(env, mapPage) },
+  'f4.mfd': { vw: 1000, vh: 1000, size: 512, hz: 10, create: f4Mfd },
   'f4.rwr': { vw: 1000, vh: 1000, size: 256, hz: 10, create: (env) => f16Rwr(env, { colors: mono, legends: false }) },
   'f4.instruments': { vw: atlas, vh: atlas, size: 512, hz: 10, transparent: true, alphaTest: 0.45, create: () => drawInstruments },
 };

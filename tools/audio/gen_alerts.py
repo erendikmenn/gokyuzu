@@ -23,7 +23,7 @@ from scipy import signal
 
 sys.path.insert(0, os.path.dirname(__file__))
 warnings.filterwarnings('ignore')
-from dsp import N, SR, butter, bq, fade, limit_peaks, modal, spectral_noise, bump, tvec, undb, write_wav  # noqa: E402
+from dsp import N, SR, bump, butter, bq, circ_filter, fade, hp, limit_peaks, lp, modal, process_periodic, spectral_noise, tvec, undb, write_wav  # noqa: E402
 
 TAU = 2 * np.pi
 
@@ -85,54 +85,79 @@ def alt_alert_737():
     return y * env
 
 
-def stick_shaker(rng, L=2.0, hz=26, modes=((180, 0.02, 1), (420, 0.012, 0.9), (960, 0.008, 0.7), (2100, 0.004, 0.5), (3600, 0.002, 0.3))):
-    """Stick shaker: eccentric-weight motor on the column (b737.org.uk). ~26 Hz rotation, rattling column + floor."""
+def knocks(rng, L, hz, jitter, turn=((0, 1.0), (0.42, 0.55)), spread=0.35):
+    """The blows of a turning weight, `turn`: [(where in the turn, how hard)], on a loop of L seconds."""
+    n = N(L)
+    turns = round(hz * L)
+    x = np.zeros(n)
+    for i in range(turns):
+        for at, a in turn:
+            x[int((i + at + rng.normal(0, jitter)) * n / turns) % n] += a * max(0.1, 1 + spread * rng.standard_normal())
+    return x
+
+
+def stick_shaker(rng, L=2.0, hz=26, body=((140, 0.022, 1), (210, 0.02, 0.8), (330, 0.013, 0.8)),
+                 metal=((870, 0.007, 0.7), (1730, 0.005, 0.8), (2650, 0.0035, 0.5), (4100, 0.002, 0.3)), jitter=0.035, hum=0.1, rasp=0.45):
+    """Stick shaker: eccentric-weight motor on the column (b737.org.uk). 26 turns a second (measured on a Dash 8's in an NTSB sound study: 25.4-27; FlightGear's 737-800YV has 19) that knock on the column twice
+    each, the loose links that chatter after them and the rasp of the clamp under every knock. No recording of a 737's: picked by a model that listens (engines.md)."""
     n = N(L)
     f = round(hz * L) / L
-    exc = np.zeros(n)
-    per = SR / f
-    for i in range(int(round(f * L))):
-        j = int(i * per + rng.normal(0, 0.0006 * SR)) % n
-        exc[j] += 1 + 0.25 * rng.standard_normal()
-    from dsp import process_periodic
-    y = process_periodic(exc, lambda z: modal(z, list(modes)))
+    blows, links = knocks(rng, L, hz, jitter), knocks(rng, L, hz, 0.09, ((0.12, 0.8), (0.3, 0.5), (0.62, 0.6), (0.8, 0.35)), 0.6)
+    y = process_periodic(blows, lambda z: modal(z, list(body)))
+    m = process_periodic(blows + 0.8 * links, lambda z: modal(z, list(metal)))
     t = tvec(n)
-    hum = sum(np.sin(TAU * f * k * t) / k for k in range(1, 6))
-    y = y / np.max(np.abs(y)) + 0.35 * hum / np.max(np.abs(hum))
-    y += 0.2 * spectral_noise(n, lambda fr: bump(fr, 1200, 1.0), rng)
+    h = sum(np.sin(TAU * f * k * t) / k for k in range(2, 6))
+    y = y / np.max(np.abs(y)) + 0.9 * m / np.max(np.abs(m)) + hum * h / np.max(np.abs(h))
+    if rasp:
+        y /= np.max(np.abs(y))
+        under = np.convolve(np.tile(blows, 3), np.exp(-np.arange(N(0.04)) / (0.012 * SR)))[n:2 * n]
+        z = under * spectral_noise(n, lambda fr: bump(fr, 1500, 1.2), np.random.default_rng(9))
+        y = y + rasp * z / np.max(np.abs(z))
     return y
+
+
+def contact(rng, e, tau, length):
+    """The short broadband tick of metal on metal at every blow of e."""
+    n = len(e)
+    y = np.convolve(np.tile(e, 3), np.exp(-np.arange(N(length)) / (tau * SR)))[n:2 * n] * rng.standard_normal(n)
+    return y / np.max(np.abs(y))
 
 
 def clacker(rng, L=2.0):
-    """Overspeed clacker: electromechanical clacking, ~8.5 per second."""
+    """Overspeed clacker: electromechanical clacking, ~8.5 per second (estimate): the tongue strikes, bounces and falls back, every
+    second stroke a little duller."""
     n = N(L)
-    exc = np.zeros(n)
+    strokes = [np.zeros(n), np.zeros(n)]
     cnt = 17
     for i in range(cnt):
-        exc[int((i + 0.5) * n / cnt)] = 1.0
-    from dsp import process_periodic
-    y = process_periodic(exc, lambda z: modal(z, [(1850, 0.006, 1), (3400, 0.004, 0.8), (5200, 0.002, 0.6),
-                                                   (720, 0.01, 0.5)]))
-    y += process_periodic(exc, lambda z: modal(z, [(260, 0.012, 1)])) * 0.3
-    return y
+        j, g = (i + 0.5) * n / cnt + rng.normal(0, 0.0015 * SR), 1 + 0.08 * rng.standard_normal()
+        for late, a in ((0, 1), (0.0021, 0.4), (0.022 * (1 + 0.1 * rng.standard_normal()), -0.55)):
+            strokes[i % 2][int(j + late * SR) % n] += a * g
+    y = sum(process_periodic(e, lambda z: modal(z, [(980 * k, 0.003, 0.45), (2150 * k, 0.0038, 1), (3370 * k, 0.003, 0.9), (4890, 0.0022, 0.7), (7100, 0.0013, 0.5)]))
+            for e, k in zip(strokes, (1, 0.93)))
+    e = np.abs(strokes[0]) + np.abs(strokes[1])
+    w = process_periodic(e, lambda z: modal(z, [(310, 0.012, 1)]))
+    return y / np.max(np.abs(y)) + 0.5 * contact(rng, e, 0.0011, 0.006) + 0.22 * w / np.max(np.abs(w))
 
 
 def fire_bell(L=2.0):
-    """Fire warning bell: fast-striking electric bell, continuous until BELL CUTOUT (FCOM 8.10). Partials and strike rate
-    measured on the 737-800YV FlightGear fire-bell.wav (GPL-2.0; a real bell recording of unstated origin, used as a
-    measurement only): strongest partials 1333 / 2266 Hz, then 2665 / 596 / 366 Hz, clapper strikes at 15 per second."""
+    """Fire warning bell: fast-striking electric bell, continuous until BELL CUTOUT (FCOM 8.10). The five strongest partials (366 …
+    2665 Hz) were measured on the 737-800YV FlightGear fire-bell.wav (GPL-2.0; a real bell of unstated origin, used as a measurement
+    only). Every partial of a real bell is a pair that beats; the higher ones and the tick of the clapper
+    were picked by a model that listens. 15 strikes a second, as there."""
     n = N(L)
-    rate = 15
-    exc = np.zeros(n)
-    rng = np.random.default_rng(7)
-    for i in range(int(rate * L)):
-        exc[int(i * n / (rate * L))] = 1.0 - 0.15 * (i % 2) + 0.05 * rng.standard_normal()
-    from dsp import process_periodic
-    # (Hz, decay s, level) — levels from the measured spectrum (0 / -1 / -5 / -7 / -8 dB re strongest)
-    parts = [(2266, 0.22, 1.0), (1333, 0.3, 0.9), (2665, 0.16, 0.56), (596, 0.35, 0.45), (366, 0.4, 0.4),
-             (3520, 0.08, 0.2)]
-    y = process_periodic(exc, lambda z: modal(z, parts))
-    return y / (np.max(np.abs(y)) + 1e-12)
+    rng = np.random.default_rng(12)          # (the level stays within 3 dB as the pairs beat)
+    e = np.zeros(n)
+    cnt = round(15 * L)
+    for i in range(cnt):
+        e[int(i * n / cnt + rng.normal(0, 0.0012 * SR)) % n] += 1 - 0.25 * (i % 2) + 0.12 * rng.standard_normal()
+    parts = []
+    for f, d, g in ((366, 0.75, 0.35), (596, 0.68, 0.45), (1333, 0.63, 0.9), (2266, 0.51, 1.0), (2665, 0.45, 0.6), (3520, 0.33, 0.34), (4390, 0.24, 0.3),
+                    (5480, 0.16, 0.24), (6900, 0.1, 0.17)):
+        parts += [(f, d, 0.7 * g), (f * (1 + rng.uniform(0.0018, 0.0045)), 0.9 * d, 0.5 * g)]
+    y = process_periodic(e, lambda z: modal(z, parts))
+    tick = circ_filter(contact(rng, e, 0.0006, 0.003), lambda f: hp(f, 2500, 2))
+    return y / np.max(np.abs(y)) + 0.42 * tick / np.max(np.abs(tick))
 
 
 # ------------------------------------------------------------------------------------------------ Airbus FWC
@@ -258,7 +283,8 @@ def gen_f4():
                           ('slow2', 1600, 6.5), ('stall', 1600, 20)):
         write_wav(f'f4/aoa_{name}.wav', circ_speaker(aoa_tone(f0, pps), 250, 5000), target_lufs=-20, loop=True, soft_limit=False)
     # rudder pedal shaker: the same kind of motor on a pedal, heard through the boots and the floor
-    write_wav('f4/pedal_shaker.wav', stick_shaker(np.random.default_rng(4), hz=22, modes=((95, 0.03, 1), (210, 0.018, 0.9), (520, 0.01, 0.5), (1300, 0.004, 0.25))),
+    write_wav('f4/pedal_shaker.wav', stick_shaker(np.random.default_rng(3), hz=22, body=((95, 0.03, 1), (210, 0.018, 0.9)),
+                                                metal=((520, 0.01, 0.8), (1100, 0.006, 0.6), (1900, 0.004, 0.35)), jitter=0.03, hum=0.12, rasp=0),
               target_lufs=-19, loop=True)
 
 
@@ -269,7 +295,6 @@ def headset(y):
 
 def circ_speaker(y, lo=160, hi=6500):
     """speaker() for periodic (loop) signals: circular filtering keeps the loop seamless."""
-    from dsp import circ_filter, hp, lp
     y = circ_filter(y, lambda f: hp(f, lo, 2) * lp(f, hi, 2))
     return bq(y, 'peak', 2300, 1.2, 2.0)
 
@@ -291,10 +316,10 @@ def main():
     write_wav('b737/horn_int.wav', speaker(horn_intermittent()), target_lufs=-17, loop=True, soft_limit=False)
     write_wav('b737/horn.wav', speaker(horn_steady()), target_lufs=-17, loop=True, soft_limit=False)
     write_wav('b737/alt_alert.wav', speaker(alt_alert_737()), target_lufs=-19)
-    write_wav('b737/shaker.wav', stick_shaker(rng), target_lufs=-17, loop=True)
-    write_wav('b737/clacker.wav', clacker(rng), target_lufs=-18, loop=True)
-    # fire bell: plays when the flight model reports a fire (alertlogic FLAGS.fire; none of the flight models has one yet)
-    write_wav('b737/fire_bell.wav', circ_speaker(fire_bell()), target_lufs=-17, loop=True, soft_limit=False)
+    write_wav('b737/shaker.wav', stick_shaker(np.random.default_rng(3)), target_lufs=-17, loop=True)
+    write_wav('b737/clacker.wav', clacker(np.random.default_rng(1)), target_lufs=-18, loop=True)
+    # fire bell: plays when the flight model reports a fire (alertlogic FLAGS.fire; failures.js)
+    write_wav('b737/fire_bell.wav', circ_speaker(fire_bell(), hi=8500), target_lufs=-17, loop=True, soft_limit=False)
     # Airbus A320 FWC
     write_wav('a320neo/single_chime.wav', speaker(single_chime()), target_lufs=-18)
     write_wav('a320neo/crc.wav', speaker(crc()), target_lufs=-18, loop=True, soft_limit=False)
