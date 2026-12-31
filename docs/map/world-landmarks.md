@@ -132,6 +132,10 @@ Yapı 2026 sonundaki hâliyle çizildi. [Bazilika](https://blog.sagradafamilia.o
 
 Hazır modeller (31 Aralık 2026): Sketchfab'da CC BY lisanslı üç aday 42.700 (wareFLO), 57.100 (032zolotarev) ve 276.400 (ishan.bs2015) üçgendir, yakın bütçe 12.000. İlk ve üçüncüsü İsa kulesinin haçından önce yayımlandı. Bu yüzden yapı koddan kuruldu: yakında 11.322, uzakta 1.517 üçgen.
 
+### Madrid Kraliyet Sarayı
+
+OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.238, uzakta 2.239 üçgen.
+
 ## Atina
 
 Dört yapının denetimleri `tests/world-landmark-athens.test.mjs` içindedir. Hepsi bugünkü yıkık hâliyle çizildi, bir onarım çizimi değildir. Dor ve İyon sütunları, saçaklık ve basamaklar ortak parçalardan kurulur.

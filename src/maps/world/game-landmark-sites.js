@@ -29,6 +29,8 @@ export const landmarkSites = [
   { id: 'sacre-coeur', lon: 2.3430318, lat: 48.8866703, bearing: 355.5, bounds: [21,47,-12], detailM: 1900, sinkM: 10 },
   { id: 'sagrada-familia', lon: 2.1743474, lat: 41.4035886, bearing: 315, bounds: [45,58], detailM: 2300,
     parts: [[-46.5,-47,4,4]] },
+  { id: 'palacio-real', lon: -3.7142379, lat: 40.4185228, bearing: 4.6, bounds: [66,68,6], detailM: 2400,
+    parts: [[70,143,14.5,75],[-68,143,15,75]] },
   { id: 'parthenon', lon: 23.7266177, lat: 37.9715039, bearing: 257, bounds: [18,37.5], detailM: 1700 },
   { id: 'erechtheion', lon: 23.72648, lat: 37.97211, bearing: 355.4, bounds: [16,13], detailM: 1100 },
   { id: 'propylaia', lon: 23.72512, lat: 37.97178, bearing: 347, bounds: [27.5,29], detailM: 1300 },

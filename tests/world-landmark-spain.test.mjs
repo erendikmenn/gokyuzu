@@ -22,5 +22,21 @@ for(const detail of [false,true]) {
   assert.ok(sf.hit([80,20,0],[-1,0,0]).x<37,'porch of Charity');
   facing(sf,'sagrada-familia');
   sf.dispose();
+
+  // Four ranges of 130 m around a square court, 33 m to the balustrade.
+  const pr=measure('palacio-real',detail);
+  close(pr.site.lon,-3.7142379,.000002);
+  close(pr.site.lat,40.4185228,.000002);
+  close(pr.roof(-64.4,60),33,.05,'balustrade');
+  close(pr.hit([0,20,100],[0,0,-1]).z,67.6,.9,'parade front');
+  close(pr.hit([-100,20,0],[1,0,0]).x,-57.8,.9,'garden front');
+  close(pr.hit([0,16,0],[1,0,0]).x,25.3,.3,'court');
+  close(pr.roof(5,5),.3,.01,'open court');
+  close(pr.roof(0,-47.5),29.4+17.6,.05,'lantern of the chapel');
+  assert.ok(pr.roof(0,140)===undefined,'open parade ground');
+  close(pr.roof(-57.6,140),9.4,.05,'terrace over the western arcade');
+  close(pr.roof(70,90),detail?23.35:23,.05,'eastern wing');
+  facing(pr,'palacio-real');
+  pr.dispose();
 }
 console.log('PASS landmarks of Spain: towers, fronts and roofs');
