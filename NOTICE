@@ -76,6 +76,7 @@ Python packages the asset pipeline uses.
 - The Gökyüzü names and logo: not licensed (section 1).
 - Images committed to this repository (src/ui/assets/*.jpg minimaps, docs/screenshots/*.webp screenshots): game
   renders under CC BY-NC 4.0, like the asset pack (ASSETS-LICENSE.md), with the data attributions of section 4.
+- src/audio/voices/**/*.mp3 (the fighters' spoken warnings): CC BY-NC 4.0, like the asset pack. See section 5.
 - src/maps/world/regions/** (building sets of the World map): game renders under CC BY-NC 4.0 as well. They use these
   photographs of Poly Haven (https://polyhaven.com/license), CC0 1.0: Clay Roof Tiles 02 by Amal Kumar, Yellow Plaster
   by Rob Tuytel.
@@ -183,8 +184,9 @@ FlightGear-derived sounds (GNU General Public License v2.0)
   NOTICE.md) and tools/audio/third_party/CREDITS.txt.
 
 ElevenLabs
-  Some voices and sound effects were generated with ElevenLabs (paid plan). No real person's voice was cloned. They
-  are included in the asset pack under its licence, CC BY-NC 4.0 (ASSETS-LICENSE.md).
+  Some voices and sound effects were generated with ElevenLabs, elevenlabs.io (grant plan). No real person's voice was
+  cloned. They are included in the asset pack, the fighters' spoken warnings in src/audio/voices/ of this repository,
+  all under CC BY-NC 4.0 (ASSETS-LICENSE.md, "ElevenLabs sounds").
 
 Synthesised sounds
   The other sounds (engines, rotor, wind, systems, chimes, warning tones) are synthesised by the project's own scripts
