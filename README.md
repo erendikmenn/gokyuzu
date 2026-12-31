@@ -291,7 +291,9 @@ nothing is sent under Do Not Track or Global Privacy Control, or on `localhost`.
 identifier, the browser keeps only the day of its first visit, the day of its last visit and how many days it has
 played (`localStorage`), and the page-open beacon carries coarse buckets of them (days since the first visit, number of
 visit days); under Do Not Track / Global Privacy Control this record is neither written nor read. The leaderboard
-stores a salted hash of a random browser key and an optional nickname, never an IP address. A fork of this repository sends nothing to the original site:
+stores a salted hash of a random browser key and an optional nickname, never an IP address. The language is chosen from
+the country Cloudflare reports for the visitor (`/cdn-cgi/trace` of the site itself); the country is not kept, only the
+language, in the browser. A fork of this repository sends nothing to the original site:
 beacons and leaderboard requests go to the page's own origin.
 
 ## Contributing
