@@ -59,6 +59,7 @@ function show({ title, intro, go, blocked, again, jets, name, mode, enter }) {
   const form = el('form', '', dialog); form.noValidate = true;
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
   const nameIn = el('input', '', field($t('İSMİN'))); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = $t('Boş bırakırsan Pilot'); nameIn.value = name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
+  nameIn.oninput = () => { if (!blocked) bad.textContent = ''; };
   let jet = jets, kind = MODE_TEXT[mode] ? mode : lastMode();
   const modeField = field($t('NASIL UÇACAKSIN')), modes = modeButtons(modeField, 'gkol-modes', (m) => { kind = m; modes.show(m); say.textContent = MODE_TEXT[m].long(); });
   const say = el('p', 'gkol-say', modeField, MODE_TEXT[kind].long()); modes.show(kind);

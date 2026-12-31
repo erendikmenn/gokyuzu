@@ -2636,6 +2636,7 @@ export const texts = {
   'Kasım': 'November',
   'Aralık': 'December',
   // ---- src/online/ ----
+  'Davet et': 'Invite',
   'Haritada görünmezsin. Silahlar gelince de sana kilitlenilemez, vurulamazsın. Yakınındakiler uçağını görür.': 'You are not on the map. Once weapons come, nobody will be able to lock on to you or hit you. Those nearby still see your aircraft.',
   'Uçağın yüklü görünür. Şimdilik yalnız F-16’da takılı füzeler var.': 'Your aircraft is shown with its load. For now only the F-16 has missiles to show.',
   'Bu sürümde kimse ateş edemez, kimse vurulamaz.': 'In this version nobody can fire and nobody can be hit.',

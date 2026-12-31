@@ -35,6 +35,7 @@ const CSS = `
 .gko-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#4be37a}
 .gko[data-link=off] .gko-pill::before{background:#ffb648}.gko[data-link=over] .gko-pill::before{background:#ff6259}
 .gko-pill small{color:#a9bccd;font:600 11px var(--gk-mono)}
+.gko-panel,.gko-link{box-sizing:border-box}
 .gko-panel{position:relative;margin-top:6px;padding:10px 11px;border-radius:12px;background:rgba(9,18,31,.9);border:1px solid rgba(255,255,255,.14);display:grid;gap:9px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 .gko-panel[hidden],.gko.gko-under{display:none}
 .gko-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center}
@@ -52,7 +53,7 @@ const CSS = `
 .gko-invite{padding:9px;border-radius:9px;background:linear-gradient(105deg,#ff7143,#ffae57)!important;color:#111924!important;font-weight:750!important}
 `;
 const LABEL_FAR = 60000, GHOST_NEAR = 1200;      // m: a ghost's name shows only to those who see it anyway, and never how far
-const ROW = 24, ROWS = 4;                        // names over each other: px a step, steps up before the farther one is left out
+const ROWS = 4;                                  // names over each other: steps up before the farther one is left out
 const v = new THREE.Vector3(), ZERO = new THREE.Vector3();
 const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', DECIMAL)} km`);
 
@@ -60,7 +61,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const crafts = createCrafts({ scene, loader, compile, phone: quality.deviceClass === 'phone', night });
   const others = new Map();       // slot → { player, track, pose, tag, … }
   const mine = { slot: 0, epoch: Math.floor(Date.now() / 1000) & 255, flags: 0, t: 0, pos: null, vel: null, quat: null, gear: 1, burner: 0, throttle: 0, rotor: 0 };
-  let known = null, order = [], told = '', jumpedAt = 0;
+  let known = null, order = [], told = '', jumpedAt = 0, roof = 0;
+  const touch = () => document.documentElement.classList.contains('gk-touch');
   let flying = false, sentAt = -1, panelAt = -1, open = false, under = false, saidLink = client.link;
 
   // ---- the panel and the names over the aircraft
@@ -73,16 +75,16 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const note = el('div', 'gko-note', panel); const fire = el('b', '', note, noFire()), noteText = el('span', '', note);
   const invite = el('button', 'gko-invite', panel, $t('Davet linkini kopyala')); invite.type = 'button';
   const back = el('button', 'gko-invite', panel, $t('Odaya dön')); back.type = 'button'; back.hidden = true; back.onclick = async () => {      // (under the running flight)
-    back.blur(); back.disabled = true;
+    back.blur(); back.disabled = true; back.textContent = $t('Bağlanıyor…');
     try { await client.again(); } catch (e) { told = e.why; panelAt = -1; }
-    back.disabled = false;
+    back.disabled = false; back.textContent = $t('Odaya dön');
   };
   const warn = el('div', 'gko-note', panel), people = el('div', 'gko-people', panel);
   invite.onclick = async () => {
     const url = inviteUrl({ room: client.room, map: state.choice.map, night }, undefined, true);
     const ok = await copyText(url, panel);
     invite.textContent = ok ? $t('Link kopyalandı') : $t('Linki seçip kopyala');
-    setTimeout(() => { invite.textContent = $t('Davet linkini kopyala'); }, 2500);
+    setTimeout(() => { invite.textContent = $t('Davet linkini kopyala'); if (ok && open && touch()) toggle(); }, ok && touch() ? 900 : 2500);      // (it lies over the stick there)
   };
   const toggle = () => { open = !open; panel.hidden = !open; pill.setAttribute('aria-expanded', String(open)); panelAt = -1; pill.blur(); };
   pill.onclick = toggle;
@@ -137,7 +139,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     // Clear of the ground and of what stands on it, also a little further on. Whoever flies lower than that is seen from
     // further back: a picture shows about twelve degrees below its middle for sure.
     const spot = (back) => ({ x: pos.x + Math.cos(h) * side - Math.sin(h) * back, z: pos.z + Math.sin(h) * side + Math.cos(h) * back });
-    const clearAt = ({ x, z }) => { let y = -Infinity; for (let on = 0; on <= 900; on += 150) { const a = x + Math.sin(h) * on, b = z - Math.cos(h) * on; y = Math.max(y, state.world.getGroundHeight(a, b) + 90, (state.world.getObstacleHeight?.(a, b) ?? -Infinity) + 50); } return y; };
+    const clearAt = ({ x, z }) => { let y = -Infinity; for (let on = 0; on <= 900; on += 30) { const a = x + Math.sin(h) * on, b = z - Math.cos(h) * on; y = Math.max(y, state.world.getGroundHeight(a, b) + 90, (state.world.getObstacleHeight?.(a, b) ?? -Infinity) + 50); } return y; };
     let at = spot(behind), low = clearAt(at);
     for (let i = 0; i < 3 && low > pos.y; i++) { at = spot(Math.max(behind, (low - pos.y) * 5)); low = clearAt(at); }
     const { x, z } = at;
@@ -194,7 +196,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   function panelNow() {
     const n = client.players.length;
-    pillText.textContent = client.link === 'on' ? $t`Online ${n}/${MAX_PLAYERS}` : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
+    pillText.textContent = client.link === 'on' ? $t`Online ${n}/${MAX_PLAYERS}` + (n < 2 && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
     pillPing.textContent = client.link === 'on' && client.rtt !== null ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
     modes.group.hidden = invite.hidden = over; back.hidden = !over || told === 'gone' || told === 'version';
@@ -224,24 +226,28 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       for (const e of hud.element.querySelectorAll('.gkt-card, .gkt-kc, .gkt-hint')) { const r = e.getBoundingClientRect(); if (r.height && r.left < at.right && r.right > at.left && r.top < low + at.height && r.bottom > low && getComputedStyle(e).visibility !== 'hidden') low = r.bottom + 8; }
       if (low > at.top) box.style.top = `${Math.round(low - top0)}px`;
     }
+    const strip = inside && hud.element.querySelector('.gkh-strip'), s = strip && strip.getBoundingClientRect();
+    roof = s && s.height ? s.bottom - hud.element.getBoundingClientRect().top + 4 : 0;
     if (!open) return;
     const p = pill.getBoundingClientRect(), H = innerHeight;
     let left = p.left;
-    // (what it would cover: the scale and the small map; it stands to their right then)
-    const height = Math.min(panel.scrollHeight + 2, H - p.bottom - 14);
+    // (what it would cover: it ends above the small map where that leaves it room, and stands to the right of the scale)
+    let height = Math.min(panel.scrollHeight + 2, H - p.bottom - 14);
+    const map = !inside && hud.element.querySelector('.gkh-map')?.getBoundingClientRect(), most = map && map.width ? map.top - p.bottom - 14 : 0;
+    if (most > 240) height = Math.min(height, most);
     if (!inside) for (const e of hud.element.querySelectorAll('.gkh-tape, .gkh-map')) { const q = e.getBoundingClientRect(); if (q.width && q.left < p.left + 60 && q.top < p.bottom + 6 + height) left = Math.max(left, q.right + 8); }
-    panel.style.left = `${Math.round(left - p.left)}px`; panel.style.maxHeight = `${Math.round(H - p.bottom - 14)}px`;
+    panel.style.left = `${Math.round(left - p.left)}px`; panel.style.maxHeight = `${Math.round(most > 240 ? most : H - p.bottom - 14)}px`;
   }
   /** The nearest names keep their place; one that would lie on another steps up, and is left out when there is no room. */
-  function stack(dt) {
-    const taken = [];
+  function stack(dt, H) {
+    const taken = [], ROW = touch() ? 18 : 24;
     for (const o of order) {
       if (!o.up) { o.lift = null; continue; }
       let row = 0;
-      const hit = () => taken.some((q) => Math.abs(q.x - o.x) < (q.w + o.w) / 2 && Math.abs(q.y - (o.y - row * ROW)) < ROW - 2);
+      const hit = () => taken.some((q) => Math.abs(q.x - o.x) < (q.w + o.w) / 2 && (Math.abs(q.y - (o.y - row * ROW)) < ROW - 2 || (o.y - row * ROW > q.y && o.y - row * ROW < q.y + q.tall)));      // (nor on the nearer aircraft itself)
       while (row < ROWS && hit()) row++;
-      if (row === ROWS) { o.up = false; o.lift = null; continue; }
-      taken.push({ x: o.x, y: o.y - row * ROW, w: o.w });
+      if (row === ROWS || o.y - row * ROW - ROW < roof) { o.up = false; o.lift = null; continue; }
+      taken.push({ x: o.x, y: o.y - row * ROW, w: o.w, tall: Math.min(60, 4.5 * H / o.d) });
       o.lift = o.lift == null ? row * ROW : o.lift + (row * ROW - o.lift) * Math.min(1, dt * 9);
       o.tag.style.transform = `translate(${o.x.toFixed(1)}px,${(o.y - o.lift).toFixed(1)}px) translate(-50%,-100%)`;
     }
@@ -250,7 +256,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   const online = {
     client, crafts, others, root,
-    begin() { flying = true; if (client.players.length < 2 && !open) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
+    begin() { flying = true; if (client.players.length < 2 && !open && !touch()) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
     start(s) {
       const k = client.slot;
       if (k <= 0 || s.gate) return s;
@@ -293,9 +299,9 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
           if (near && o.was > 4000 && at - jumpedAt > 3) say($t`${o.player.name} yanına geldi`);
           if (o.seen) o.was = o.d;
         }
-        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; o.w = 20 + 7.4 * (o.player.name.length + t.length); } }
+        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; o.w = touch() ? 14 + 5.9 * (o.player.name.length + t.length) : 20 + 7.4 * (o.player.name.length + t.length); } }
       }
-      stack(dt);
+      stack(dt, H);
       crafts.update(dt, list, camera, own, H);
       const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)
       if (under !== away) { under = away; for (const e of [root, tags]) e.classList.toggle('gko-under', away); }
