@@ -26,6 +26,8 @@ sürdürür. Üç set vardır:
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
 - `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
   Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
+  İsteğe bağlı beşinci alan `[en az, en çok]`, `cores` içindeki ölçülmemiş evlerin o semtteki yüksekliğidir (metre).
+  Alan yoksa yukarıdaki genel değerler geçerlidir.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
   yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
   balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.

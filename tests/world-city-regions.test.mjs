@@ -257,6 +257,16 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
   for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[40.42,-3.7],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
+  // A district with a height range of its own, and only that district.
+  {
+    const italy=regionAt(41.8986,12.4768),q=[41.8986,12.4768,400,[italy.old[0]],[5.5,11.5]];
+    italy.quarters.push(q);
+    const blocks=tall(41.8986,12.4768).filter(h=>h!==5),small=tall(41.8986,12.4768,{area:90}).filter(h=>h!==5);
+    assert.ok(blocks.length>200&&blocks.every(h=>h>7&&h<=11.5)&&small.every(h=>h>=5.5&&h<9.2));
+    assert.ok(tall(41.8986,12.4768,{cx:900}).some(h=>h>11.5),'only inside the district');
+    italy.quarters.pop();
+    assert.deepEqual(tall(41.8986,12.4768),rome);
+  }
   // A town wall: 900 m² in a strip four metres wide.
   assert.equal(new Set(tall(41.8986,12.4768,{area:900,perimeter:450})).size,1);
   assert.ok(new Set(tall(41.8986,12.4768,{area:900,perimeter:150})).size>7);

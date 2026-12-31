@@ -70,8 +70,9 @@ const smoked=[[178,176,170],[206,200,188],[150,156,160],[222,214,198],[190,198,2
  *          may repeat to make it more common.
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
- * quarters [lat, lon, metres, walls]: districts whose old houses are mostly
- *          of one kind
+ * quarters [lat, lon, metres, walls, [least, most]]: districts whose old
+ *          houses are mostly of one kind. The optional last pair is the
+ *          height in metres of their unmeasured houses inside a core.
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
  * places   [lat, lon, metres, kind]: single monuments which are no house.
@@ -420,7 +421,7 @@ for(const r of regions) {
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
-  r.quarters=r.quarters.map(([lat,lon,d,walls])=>[lat,lon,d,walls.map(name=>r.named[name])]);
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low])=>[lat,lon,d,walls.map(name=>r.named[name]),low]);
   if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
@@ -464,10 +465,10 @@ function oldShare(r,lat,lon) {
 
 // The entry of a list around a point cx, cz metres east and south of the
 // centre of a cell.
-function around(list,lat,lon,{cx=0,cz=0},fits) {
+function around(list,lat,lon,{cx=0,cz=0},fits,field=3) {
   if(!list.length)return;
   const north=lat*111195-cz,k=Math.cos(lat*Math.PI/180)*111195,east=lon*k+cx;
-  return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[3];
+  return list.find(e=>Math.hypot(e[0]*111195-north,e[1]*k-east)<e[2]&&(!fits||fits(e[3])))?.[field];
 }
 /** The kind of a monument, a key of `finishes`. A church among ruins is none. */
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
@@ -489,6 +490,8 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
+  const low=around(r.quarters,lat,lon,{cx,cz},undefined,4);
+  if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }
 // Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the
