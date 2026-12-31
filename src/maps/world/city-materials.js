@@ -103,7 +103,8 @@ export function cityMaterials(ctx,night,stats,holder) {
       pending=null;
       retryAt=0;
     }
-    if(upgradeAt && ctx.playable && ctx.quality?.id!=='low' && globalThis.navigator?.onLine!==false) {
+    if(upgradeAt && ctx.playable && ctx.quality?.id!=='low' && globalThis.navigator?.onLine!==false &&
+       !globalThis.navigator?.connection?.saveData) {
       const now=performance.now();
       if(upgradeAt===Infinity)upgradeAt=now+SETTLE;
       else if(now>=upgradeAt) {
@@ -150,10 +151,16 @@ export function cityMaterials(ctx,night,stats,holder) {
         if(below&&below===region&&(dressed||!ctx.playable)){
           let waiting=true;
           (async()=>{await regionBusy;await dress(next);})().finally(()=>{waiting=false;});
-          // A stalled line must not hold the city back.
+          // A stalled line must not hold the start back. In flight the walls
+          // of the country are there already and stay for as long as it takes.
           const limit=performance.now()+8000;
-          while(waiting&&!closed&&(dressed||!ctx.playable)&&performance.now()<limit)await new Promise(resolve=>setTimeout(resolve,20));
+          while(waiting&&!closed&&(ctx.playable?dressed:performance.now()<limit))await new Promise(resolve=>setTimeout(resolve,20));
           if(closed){release(next);return;}
+          if(dressed&&ctx.playable&&atlas.region===region&&next.region!==region&&regionRetry!==Infinity) {
+            release(next);
+            reconnect=true;
+            break;
+          }
         }
         // Follow the native city's startup path. Submit each texture in
         // its own task while the loading screen is covering the scene.
@@ -178,7 +185,12 @@ export function cityMaterials(ctx,night,stats,holder) {
     else if(base!==best)upgradeAt=Infinity;
     // assetData already retried each download. Keep a working small
     // atlas or the local mip while the normal streaming backoff elapses.
-    if(reconnect)retryAt=performance.now()+retryDelay(++failures);
+    if(reconnect) {
+      const at=performance.now()+retryDelay(++failures);
+      // The step up from the small atlas keeps its own conditions.
+      if(ctx.slowLine&&atlas&&base===full)upgradeAt=at;
+      else retryAt=at;
+    }
   }
   return {
     load,

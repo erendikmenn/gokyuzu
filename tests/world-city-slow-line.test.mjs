@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 // take the full one in flight. Only the files that are asked for matter
 // here: the encoder, the atlas loader and the country sets are stand-ins.
 const asked=[],regions=[],released=[];
-const net={down:new Set(),missing:new Set()};
+const net={down:new Set(),missing:new Set(),set:null};
 globalThis.__slowLine={
   encoder:{family:'bc'},
   async atlas(url){
@@ -16,7 +16,7 @@ globalThis.__slowLine={
     return {meta:{cell:/256/.test(url)?256:/128/.test(url)?128:512},textures:[],uniforms:{uCityNight:{value:0}},
       material:part('near'),materialFar:part('far'),materialFarBatch:part('batch')};
   },
-  async fill(atlas,id){regions.push(id+'/'+atlas.meta.cell);return true;}
+  async fill(atlas,id){regions.push(id+'/'+atlas.meta.cell);if(atlas.meta.cell===512)await net.set?.();return true;}
 };
 const swap={
   'gpu-bc.js':['textureEncoder','export const textureEncoder=async()=>globalThis.__slowLine.encoder;'],
@@ -42,7 +42,7 @@ globalThis.setTimeout=f=>setImmediate(f); // (the wait for a country's set)
 const settle=async()=>{for(let i=0;i<20;i++)await new Promise(setImmediate);};
 function start({slowLine=true,id='high',deviceClass='desktop',playable=false}={}) {
   asked.length=regions.length=released.length=0;
-  net.down.clear();net.missing.clear();
+  net.down.clear();net.missing.clear();net.set=null;
   const ctx={slowLine,playable,quality:{id,deviceClass},renderer:{isWebGLRenderer:true}},stats={};
   const city=cityMaterials(ctx,false,stats);
   // As the game does: every frame says where it is and asks for the atlas.
@@ -114,6 +114,65 @@ try {
     await fly(10);
     assert.deepEqual(asked,[SMALL,FULL]);
     city.dispose();
+  }
+  {
+    // The country's set takes long: its small one stays up until then.
+    const {ctx,stats,city,fly}=start();
+    let there;
+    net.set=()=>new Promise(done=>{there=done;});
+    await fly(2);
+    ctx.playable=true;
+    await fly(40);
+    assert.deepEqual(regions,['france/256','france/512']);
+    assert.equal(stats.cityAtlas,'sf-256','no walls of San Francisco in Paris');
+    there();
+    await fly(1);
+    assert.equal(stats.cityAtlas,'sf-512');
+    city.dispose();
+  }
+  {
+    // It does not come at all: the same, and both are tried again.
+    const {ctx,stats,city,fly}=start();
+    net.set=()=>{throw new TypeError('Failed to fetch');};
+    await fly(2);
+    ctx.playable=true;
+    await fly(9);
+    assert.equal(stats.cityAtlas,'sf-256');
+    assert.equal(released.filter(x=>x.startsWith(FULL)).length,3,'the bare one is given back');
+    net.set=null;
+    await fly(90);
+    assert.equal(stats.cityAtlas,'sf-512');
+    assert.equal(regions.at(-1),'france/512');
+    city.dispose();
+  }
+  {
+    // Low after a lost connection: no second try before the player leaves it.
+    const {ctx,city,fly}=start(),high=ctx.quality;
+    await fly(2);
+    ctx.playable=true;net.down.add(FULL);
+    await fly(8);
+    assert.deepEqual(asked,[SMALL,FULL]);
+    net.down.clear();ctx.quality={...high,id:'low'};
+    await fly(90);
+    assert.deepEqual(asked,[SMALL,FULL]);
+    ctx.quality=high;
+    await fly(2);
+    assert.deepEqual(asked,[SMALL,FULL,FULL]);
+    city.dispose();
+  }
+  {
+    // The browser saves data.
+    const saved=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+    Object.defineProperty(globalThis,'navigator',{value:{onLine:true,connection:{saveData:true}},configurable:true});
+    try {
+      const {ctx,city,fly}=start();
+      await fly(2);ctx.playable=true;await fly(30);
+      assert.deepEqual(asked,[SMALL]);
+      city.dispose();
+    } finally {
+      if(saved)Object.defineProperty(globalThis,'navigator',saved);
+      else delete globalThis.navigator;
+    }
   }
   for(const [options,only] of [[{slowLine:false},FULL],[{id:'low'},SMALL],[{deviceClass:'tablet'},SMALL],[{deviceClass:'phone'},TINY]]) {
     const {ctx,city,fly}=start(options);
