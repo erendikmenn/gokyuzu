@@ -46,7 +46,7 @@ function candidates(runways,category,id) {
 
 // The player is told: m missing of the 300 m asked for, and height (m, by 1.5) left at the final that the autopilot no
 // longer loses with its brakes and its longer way.
-const LACK=120, HIGH=1500;
+const LACK=90, HIGH=1500;
 export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
