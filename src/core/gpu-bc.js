@@ -572,9 +572,9 @@ async function uploadBands(renderer, image, t, signal, top = 0, h = image.height
 const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
 let frames = Promise.resolve();
-const nextUpload = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
-/** The turn of a large write or read: in the queue as well, and at most one in a drawn frame. Weak cards draw 30 a second, two timers each. */
-export const nextWrite = async () => { await nextUpload(); await nextFrame(); };
+const nextUpload = (then) => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))).then(then));
+/** The turn of a large write or read: at most one in a drawn frame, whoever asks. Weak cards draw 30 a second, two timers each. */
+export const nextWrite = () => nextUpload(nextFrame);
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else

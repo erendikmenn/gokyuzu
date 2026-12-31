@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { blockEncoder,chainLayout,compressedTexture } from '../src/core/gpu-bc.js';
+import { blockEncoder,chainLayout,compressedTexture,nextWrite } from '../src/core/gpu-bc.js';
 
 // The real encoder on a context that only writes down what it is asked for:
 // an array that comes row by row, its way into a texture, and that nothing
@@ -84,6 +84,20 @@ try {
     for(const c of one)assert.deepEqual([c.layer,c.count,c.bytes,c.at],[47,1,parts[c.level].bytes/8,parts[c.level].at+5*parts[c.level].bytes/8]);
     job.free();job.free();
     assert.deepEqual([...alive].filter(o=>!before.has(o)),[],'nothing is left');
+  }
+  {
+    // Two arrays and an exchanged cell at once still take turns.
+    start();
+    const pair=['bc7two','bc5'].map(k=>encoder.collect(k,{...size,count:8}));
+    for(const j of pair)j.close();
+    const seen=[];
+    await Promise.all([...pair.map(j=>j.copyPaced(compressedTexture('bc5',512,512,10,8))),nextWrite().then(()=>seen.push(frame))]);
+    const levels=writes().filter(c=>c.level===0||c.level===1||c.level===4||c.level===7);
+    assert.equal(levels.length,8);
+    // (levels 1 to 3 share a step, so 1, 4, 7 and 0 stand for one each)
+    const at=[...levels.map(c=>c.f),...seen];
+    assert.equal(new Set(at).size,at.length,'one write in a drawn frame: '+at);
+    for(const j of pair)j.free();
   }
   {
     // Given up halfway.

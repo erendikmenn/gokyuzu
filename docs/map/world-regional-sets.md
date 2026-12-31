@@ -66,7 +66,7 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
   (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Barselona ve Kiklad adaları gibi
   başka bir setin içindeki bölgeye (`within`) girince set hemen değişir. Kehl'den Strazburg'a uçarken değişim
   hiçbir kareyi uzatmaz: en uzun kare 21,7 ms, değişimsiz uçuşta 21,3 ms (Mac, 16 saniyelik uçuş, ikişer tur). Uçuşta her çizilen karede bir doku hücresi üç
-  haritasıyla birlikte değişir, sekiz hücre sekiz kare sürer; Direct3D dolu katmana ilk yazışlarda ekran kartını bekler. Başlayan değişim,
+  haritasıyla birlikte değişir, değişim yaklaşık çeyrek saniye sürer; Direct3D dolu katmana ilk yazışlarda ekran kartını bekler. Başlayan değişim,
   sınır geri geçilse de bitirilir. Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,2–0,55 MB indirme.
