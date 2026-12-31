@@ -33,14 +33,27 @@ function contour(outline,n) {
     });
     return far;
   };
-  return {c,r:Array.from({length:n},(_,i)=>reach(i*2*Math.PI/n))};
+  // Columns as far apart along the shore as around the middle: a headland
+  // far from the centre would be one flat slab.
+  const fine=720,edge=[],way=[0];
+  for(let i=0;i<=fine;i++) {
+    const a=i*2*Math.PI/fine,r=reach(a);
+    edge.push([r*Math.sin(a),r*Math.cos(a)]);
+    if(i)way.push(way[i-1]+Math.hypot(edge[i][0]-edge[i-1][0],edge[i][1]-edge[i-1][1]));
+  }
+  const share=way.map((d,i)=>(d/way[fine]+i/fine)/2);
+  const a=Array.from({length:n},(_,k)=>{
+    const i=share.findIndex(v=>v>k/n)-1;
+    return (i+(k/n-share[i])/(share[i+1]-share[i]))*2*Math.PI/fine;
+  });
+  return {c,a,r:a.map(reach)};
 }
 
 /** Cliffs over a surveyed shoreline, up to a crest at the given height.
  * top is the share of the width left under the crest, sheer how long the
  * walls stay upright, jag how unevenly the rim breaks off. */
 function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
-  const n=m.detail?72:36, {c,r}=contour(outline,n);
+  const n=m.detail?72:36, {c,r,a:turn}=contour(outline,n);
   const levels=m.detail?[-12,0,3,.08,.14,.21,.28,.35,.42,.49,.56,.63,.7,.77,.84,.9,.95,1]:[-12,3,.22,.5,.75,.92,1];
   const heights=levels.map((v,i)=>v>1||v<=0||i<2?v:v*height);
   if(tunnel)heights.splice(heights.findIndex(y=>y>=tunnel),0,...(m.detail?[tunnel*.6,tunnel*.85,tunnel]:[tunnel]));
@@ -48,7 +61,7 @@ function stack(m,outline,height,seed,crest,{top,sheer,jag,tunnel}) {
   const steps=heights.filter((y,i)=>!i||y-heights[i-1]>1.2);
   // Steep below, breaking back to a narrow crest that leans off the centre.
   const spot=(k,j)=>{
-    const y=steps[j], t=Math.max(0,y/height), a=k*2*Math.PI/n;
+    const y=steps[j], t=Math.max(0,y/height), a=turn[k];
     const lean=t*t, f=1-.06*t-(.94-top)*t**sheer, wide=m.detail?6:3;
     const bump=j?1+(broad(k,t*5,n,wide,seed)-.5)*.42*Math.min(1,3*t)+(broad(k,t*11,n,wide/2,seed+5)-.5)*.16+(rough(k,j,seed+6)-.5)*.05:1;
     return [c[0]+crest[0]*lean+r[k]*f*bump*Math.sin(a),
