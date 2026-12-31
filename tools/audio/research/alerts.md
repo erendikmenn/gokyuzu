@@ -38,7 +38,8 @@ Score = |ΔF0| (semitones) + 6·|log2 duration ratio| + 4 if the accent differs.
   Honeywell unit), equalised to each cockpit (A320: A319 spectrum; 737: P-8A spectrum).
 * Loudspeaker chain: matched EQ (85 % of the third-octave difference to the real long-term spectrum, ±15 dB), 250–4000 Hz,
   syllable compressor, light tanh saturation, small flight-deck room, −19 dBFS. Military voices: headset chain.
-* F-16 VMS: Sarah (female; no real VMS recording is redistributable). F-22: Matilda (a different female voice).
+* F-16 VMS: a voice made from a description (it was Sarah until December 2026; no real VMS recording is redistributable), see combat_tones.md, 3.7.
+  F-22: Matilda (a different female voice).
 * UH-60M VWS: Bella (female, headset chain; no H-60 VWS recording exists publicly).
 
 ## What each aircraft does now

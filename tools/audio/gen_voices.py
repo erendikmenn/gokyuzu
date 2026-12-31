@@ -3,11 +3,11 @@ through a cockpit chain matched to real recordings.
 
   A320 FWC        ElevenLabs Voice Design "FWC DesignB" (British RP male, no clone) → A320 loudspeaker EQ (A319 videos)
   EGPWS           "Adam" (Honeywell voice; A320: A320 loudspeaker EQ, 737: P-8A loudspeaker EQ)
-  F-16 VMS        "Sarah" (female, headset);  F-22 ICAWS "Matilda" (female, headset)
+  F-16 VMS, F-22 ICAWS: gen_cockpit_words.py
 Voice choice: tools/audio/voicematch.py; references: tools/audio/real_clips.py; decisions: research/alerts.md.
 Real voice-warning systems replay one recorded word, so repeated warnings ("sink rate … sink rate") are one rendering
 played twice with a fixed gap (Honeywell standard pause 0.75 s). Each file ends at -19 dBFS active speech level.
-Usage: .venv/bin/python tools/audio/gen_voices.py [--only fwc,egpws,vms,icaws,uh60] [--provider say]
+Usage: .venv/bin/python tools/audio/gen_voices.py [--only fwc,egpws,uh60] [--provider say]
 The alert tones are in gen_alerts.py; the old tone functions below are kept for gen_apdisc.py (audition candidates).
 """
 import warnings

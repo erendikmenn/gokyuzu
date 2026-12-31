@@ -90,6 +90,15 @@ Four independent reviewers (tones, real aircraft, code, mix) agreed on this.
    the game does not have: not said. JAMMER likewise. LOCK: the F-16 alone, for a lock in a dogfight mode.
 7. **Voice**: made from a description, nobody's voice copied; every word by the same one. Median pitch about 200 Hz, falling; PULLUP two semitones
    higher and quicker. Headset 300-5000 Hz (S3: the intercom passes up to about 5.6 kHz), no hiss. A machine that writes down speech understood each word.
+
+   The description given to ElevenLabs Voice Design, in full (model `eleven_multilingual_ttv_v2`, guidance scale 4, seed 77, second preview, "a1"):
+
+   > A woman in her mid thirties, American, low alto voice, recorded in a dry studio for the voice warning unit of a military jet. Firm, clipped,
+   > completely level delivery, no smile, no emotion, crisp consonants, falling intonation on every word. Perfect audio quality.
+
+   The F-22's and KAAN's words are ElevenLabs' stock voice "Matilda". ElevenLabs [retires its stock voices](https://elevenlabs.io/docs/capabilities/voices)
+   on 31 December 2026: from then on `gen_cockpit_words.py` can build these words only from the raw downloads it keeps in `data/sf/raw/elevenlabs/`
+   (not in git), and a new word needs another voice.
 8. **Levels** (LUFS while it sounds, before the alerts' volume): voices −19, bursts −25, a radar's steady sound −28 and later −32. A voice takes the tones
    down 6 dB, engine and wind 4 dB, through the pause before it is repeated too; it silences only the horn and the low-speed tone. Measured in the mix
    of a fight at full burner: new radar 21 dB above what the engine covers, steady 18 and 12, BINGO 21, PULLUP 17 (15-25 is usual for warnings).
