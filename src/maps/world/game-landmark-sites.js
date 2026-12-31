@@ -28,6 +28,18 @@ export const landmarkSites = [
   // https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034
   { id: 'montparnasse', lon: 2.3219805, lat: 48.8421113, bearing: 39.4, bounds: [19.5,31], detailM: 2750 },
   { id: 'sacre-coeur', lon: 2.3430318, lat: 48.8866703, bearing: 355.5, bounds: [21,47,-12], detailM: 1900, sinkM: 10 },
+  { id: 'sagrada-familia', lon: 2.1743474, lat: 41.4035886, bearing: 315, bounds: [45,58], detailM: 2300,
+    parts: [[-46.5,-47,4,4]] },
+  { id: 'palacio-real', lon: -3.7142379, lat: 40.4185228, bearing: 4.6, bounds: [66,68,6], detailM: 2400, sinkM: -3.4,
+    parts: [[70,143,14.5,75],[-68,143,15,75]] },
+  { id: 'faraglioni', lon: 14.2527757, lat: 40.5408336, bearing: 0, bounds: [102,192,-52], detailM: 2200 },
+  { id: 'como-cathedral', lon: 9.0839031, lat: 45.811877, bearing: 55, bounds: [22,44,18], detailM: 1700 },
+  { id: 'parthenon', lon: 23.7266177, lat: 37.9715039, bearing: 257, bounds: [18,37.5], detailM: 1700, sinkM: -5.5 },
+  { id: 'erechtheion', lon: 23.72648, lat: 37.97211, bearing: 355.4, bounds: [16,13], detailM: 1100, sinkM: -2.5,
+    // The low foundations of the Old Temple are no building.
+    parts: [[-13.9,20.5,2,2]] },
+  { id: 'propylaia', lon: 23.72512, lat: 37.97178, bearing: 347, bounds: [27.5,29], detailM: 1300, sinkM: -6 },
+  { id: 'hephaisteion', lon: 23.7214111, lat: 37.9756039, bearing: 280, bounds: [8.5,17], detailM: 1100 },
   { id: 'invalides', lon: 2.31254, lat: 48.855027, bearing: 4.4, bounds: [28,34], detailM: 2100,
     parts: [[-.2,-69.5,17.5,35]] },
   { id: 'catedral-da-se', lon: -46.634364, lat: -23.551256, bearing: 203.7, bounds: [23,56,-3], detailM: 1700 },

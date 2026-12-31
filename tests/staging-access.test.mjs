@@ -7,14 +7,14 @@ fs.mkdirSync(bin); fs.mkdirSync(conf, { recursive: true });
 const put = (name, text) => fs.writeFileSync(path.join(bin, name), '#!/bin/bash\n' + text, { mode: 0o755 }), at = (n) => path.join(dir, n), read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
 put('ssh', `[ -s "${at('home')}" ] || exit 255; cat "${at('home')}"`);
 put('curl', `cat "${at('here')}"`);
-put('aws', `echo "$2" >> "${at('calls')}"; [ -e "${at('down')}" ] && exit 1; for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo ETAG`);
+put('aws', `echo "$2" >> "${at('calls')}"; [ -e "${at('down')}" ] && exit 1; case "$*" in *FunctionConfig.Comment*) echo 'Gokyuzu staging IP allow-list'; exit;; esac; for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo ETAG`);
 const run = (...args) => spawnSync('/bin/bash', [script, ...args], { env: { HOME: dir, TMPDIR: dir, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
 const says = (ip) => fs.writeFileSync(at('home'), ip), allowed = () => JSON.parse((/ALLOW = (\[.*\])/.exec(read(at('code'))) || [, '[]'])[1].replaceAll("'", '"')).sort();
 const calls = () => { const n = read(at('calls')).split('\n').filter(Boolean).length; fs.rmSync(at('calls'), { force: true }); return n; }, home = () => read(path.join(conf, 'staging_home_ip')).trim();
 const hand = '198.51.100.7'; fs.writeFileSync(path.join(conf, 'staging_ips'), hand + '\n');
 
 says('203.0.113.5\n'); let r = run('--home');
-assert.equal(r.status, 0, r.stderr); assert.deepEqual(allowed(), [hand, '203.0.113.5']); assert.equal(home(), '203.0.113.5'); assert.equal(calls(), 3);
+assert.equal(r.status, 0, r.stderr); assert.deepEqual(allowed(), [hand, '203.0.113.5']); assert.equal(home(), '203.0.113.5'); assert.equal(calls(), 4);
 assert.ok(!r.stdout.includes('203.0.113.5'), 'the log holds no address');
 run('--home'); assert.equal(calls(), 0, 'the same address: AWS is not asked');
 says('203.0.113.99'); run('--home'); assert.deepEqual(allowed(), [hand, '203.0.113.99'], 'the new address takes the old one\'s place, the ones added by hand stay'); calls();
@@ -42,7 +42,7 @@ fs.writeFileSync(at('here'), '198.51.100.66');
 r = run('--page');
 assert.equal(r.status, 0, r.stderr);
 assert.deepEqual(allowed(), [hand, '203.0.113.200'], 'a page update never adds the publishing machine');
-assert.equal(read(at('calls')), 'cp\ncp\ncp\ncp\ndescribe-function\nupdate-function\npublish-function\n');
+assert.equal(read(at('calls')), 'describe-function\ncp\ncp\ncp\ncp\ndescribe-function\ndescribe-function\nupdate-function\npublish-function\n');
 calls();
 const gate = handler();
 const user = { viewer: { ip: hand }, request: { uri: '/api/game', method: 'POST' } };
@@ -65,7 +65,7 @@ for (const event of [guest('/'), guest('/js/game.js'), guest('/api/'), guest('/a
 assert.equal(gate(guest('/', 'HEAD')).body, undefined);
 says('203.0.113.8'); assert.equal(run('--home').status, 0);
 assert.equal(handler()(guest('/')).body.data, html, 'the home refresh keeps the 403');
-assert.equal(calls(), 3, 'an address change does not rebuild or upload anything');
+assert.equal(calls(), 4, 'an address change does not rebuild or upload anything');
 fs.writeFileSync(at('down'), '');
 assert.notEqual(run('--plain').status, 0);
 assert.equal(read(path.join(conf, 'staging-page.js')), read(at('page')), 'failed rollback preserves the page');
@@ -73,5 +73,60 @@ fs.rmSync(at('down'));
 assert.equal(run('--plain').status, 0);
 assert.equal(handler()(guest(art[0])).statusCode, 403, 'rollback also closes the art paths');
 assert.match(handler()(guest('/')).headers['content-type'].value, /^text\/plain/);
-assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.lock')), 'no lock left behind');
-fs.rmSync(dir, { recursive: true }); console.log('PASS staging access: the home address is followed over Tailscale, nothing else opens the gate');
+
+// The published function that also carries the private bridge: a run by hand edits its ALLOW line only, and takes out no
+// address but the one it put in itself.
+const other = '198.51.100.20', bridge = `// bridge\nvar ALLOW = ["${other}"];\nvar key = 'test-key';\nfunction handler(event) { return ALLOW.indexOf(event.viewer.ip) !== -1 ? event.request : { statusCode: 403 }; }\n`;
+const live = at('live.js'), dev = at('dev.js'), mine = path.join(conf, 'staging_my_ip'), backups = path.join(conf, 'backups');
+fs.writeFileSync(live, bridge); fs.writeFileSync(dev, bridge); calls();
+put('aws', `echo "$2" >> "${at('calls')}"; a="$*"; file=$(printf '%s\\n' "$@" | sed -n 's/^fileb:\\/\\///p'); fails=$(cat "${at('fails')}" 2>/dev/null)
+tag=E$(cat "${at('tag')}"); case "$2" in update-function|test-function|publish-function) case "$a " in *"--if-match $tag "*) ;; *) exit 254;; esac;; esac
+[ "$fails" = "$2" ] && exit 254; [ "$fails" = "$2 INT" ] && { kill -INT $PPID; exit 0; }
+case "$2" in
+  describe-function) case "$a" in *ETag*) echo "$tag";; *Comment*) cat "${at('comment')}";; *) echo '{"Comment":"kept"}';; esac;;
+  get-function) for x in "$@"; do case "$x" in /*) out=$x;; esac; done; case "$a" in *LIVE*) cp "${live}" "$out";; *) cp "${dev}" "$out";; esac;;
+  update-function) printf '%s\\n' "$@" | grep -qx "file://.*" || exit 254; cp "$(printf '%s\\n' "$@" | sed -n 's/^file:\\/\\///p')" "${at('config')}"; cp "$file" "${dev}"; echo $((\${tag#E} + 1)) > "${at('tag')}"; echo "E$(cat "${at('tag')}")";;
+  test-function) case "$a" in *LIVE*) exit 254;; esac; [ -e "${at('broken')}" ] && { echo '{}'; exit; }; [ "$fails" = 'closes for all' ] && { echo '{"response":{"statusCode":403}}'; exit; }; [ "$fails" = 'opens for all' ] && { echo '{"request":{"uri":"/build.json"}}'; exit; }; ip=$(sed 's/.*"ip": "\\([^"]*\\)".*/\\1/' "$file"); if grep '^var ALLOW' "${dev}" | grep -qF "\\"$ip\\""; then echo '{"request":{"uri":"/build.json"}}'; else echo '{"response":{"statusCode":403}}'; fi;;
+  publish-function) cp "${dev}" "${live}"; case "$fails" in 'answer lost') exit 254;; 'closed after') kill -HUP $PPID;; killed) kill -KILL $PPID;; esac;;
+esac`);
+fs.writeFileSync(at('comment'), 'someone else wrote this\n'); fs.writeFileSync(at('tag'), '1\n');
+const here = (ip) => { fs.writeFileSync(at('here'), ip); return run(); }, inLive = () => JSON.parse(/ALLOW = (\[.*\]);/.exec(read(live))[1]), body = (t) => t.replace(/^var ALLOW.*$/m, '');
+r = here('198.51.100.31'); assert.equal(r.status, 0, r.stderr); assert.deepEqual(inLive(), [other, '198.51.100.31']); assert.equal(read(mine).trim(), '198.51.100.31');
+assert.equal(body(read(live)), body(bridge), 'the bridge stays byte for byte'); assert.deepEqual(fs.readdirSync(backups).filter((f) => f.endsWith('.js')).map((f) => read(path.join(backups, f))), [bridge], 'the function before is kept');
+assert.equal(read(at('config')).trim(), '{"Comment":"kept"}', 'and so are its description and its key-value store');
+calls(); assert.equal(here('198.51.100.31').status, 0); assert.ok(!read(at('calls')).includes('update-function'), 'the same address publishes nothing');
+here('198.51.100.32'); assert.deepEqual(inLive(), [other, '198.51.100.32'], 'the new address takes the place of the one before');
+here(other); assert.deepEqual(inLive(), [other]); assert.equal(read(mine), '', 'an address that was already listed is not this command\'s');
+here('198.51.100.33'); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'so it is not taken out later');
+fs.writeFileSync(at('broken'), ''); assert.equal(here('198.51.100.34').status, 1); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'a failed try is not published'); assert.equal(read(dev), read(live), 'and is taken back'); fs.rmSync(at('broken'));
+assert.equal(read(mine).trim(), '198.51.100.33');
+const stops = (how, ip) => { fs.writeFileSync(at('fails'), how); r = here(ip); fs.rmSync(at('fails')); assert.equal(read(dev), read(live), `no draft is left behind: ${how}`); return r.status; };
+for (const how of ['update-function', 'test-function', 'opens for all', 'closes for all', 'publish-function', 'publish-function INT']) {
+  assert.notEqual(stops(how, '198.51.100.34'), 0); assert.deepEqual(inLive(), [other, '198.51.100.33']); assert.equal(read(mine), '198.51.100.33\n');
+}
+// AWS published, but this computer never heard of it: the address is noted all the same, so the next run takes it out.
+assert.equal(stops('answer lost', '198.51.100.35'), 0, r.stderr); assert.deepEqual(inLive(), [other, '198.51.100.35']); assert.equal(read(mine), '198.51.100.35\n');
+assert.notEqual(stops('closed after', '198.51.100.36'), 0); assert.deepEqual(inLive(), [other, '198.51.100.36']); assert.equal(read(mine), '198.51.100.36\n');
+assert.notEqual(stops('killed', '198.51.100.33'), 0); assert.equal(read(mine), '198.51.100.33\n198.51.100.36\n', 'both are noted before AWS is asked');
+fs.writeFileSync(live, read(live).replace('"198.51.100.33"', '"198.51.100.36", "198.51.100.33"')); fs.writeFileSync(dev, read(live)); here('198.51.100.33'); assert.deepEqual(inLive(), [other, '198.51.100.33'], 'every address of a run that was killed goes'); assert.equal(read(mine), '198.51.100.33\n');
+fs.appendFileSync(dev, '// someone is editing\n'); assert.equal(here('198.51.100.35').status, 1, 'an unpublished edit of someone else stops it'); assert.deepEqual(inLive(), [other, '198.51.100.33']);
+for (const [odd, why] of [[read(live) + 'var ALLOW = ["198.51.100.1"];\n', 'two lists'], [read(live).replace(/ALLOW = .*;/, "ALLOW = ['198.51.100.1'];"), 'a list it cannot read'], [read(live) + '//' + 'x'.repeat(10240), 'no room left']]) {
+  const good = read(live); fs.writeFileSync(live, odd); fs.writeFileSync(dev, odd); calls();
+  assert.notEqual(here('198.51.100.37').status, 0, why); assert.equal(read(live), odd); assert.ok(!read(at('calls')).includes('update-function'), why); fs.writeFileSync(live, good); fs.writeFileSync(dev, good);
+}
+const lock = path.join(dir, 'com.gokyuzu.staging-home-ip.lock'); fs.mkdirSync(lock); calls(); assert.notEqual(here('198.51.100.37').status, 0, 'one run at a time'); assert.ok(!read(at('calls')).includes('get-function')); fs.rmdirSync(lock);
+put('curl', 'exit 7'); r = run(); assert.notEqual(r.status, 0); assert.match(r.stderr, /Genel IP/, 'no network: it says so'); put('curl', `cat "${at('here')}"`);
+const kept = read(live).replace('", "', '","'); fs.writeFileSync(live, kept); fs.writeFileSync(dev, kept); says('203.0.113.77');
+for (const comment of ['someone else wrote this', 'a description of tomorrow', '']) {
+  fs.writeFileSync(at('comment'), comment + '\n'); calls();
+  for (const option of ['--home', '--plain', '--page']) { assert.notEqual(run(option).status, 0); assert.equal(read(live), kept, `${option} never overwrites the bridge ("${comment}")`); }
+  assert.ok(!/^cp$|update|publish|create/m.test(read(at('calls')))); assert.equal(here('198.51.100.33').status, 0); assert.equal(read(live), kept, 'a function this script did not write is only edited');
+}
+
+// No function yet (a new account): the first run writes it.
+put('aws', `echo "$2" >> "${at('calls')}"; case "$2" in describe-function) [ -e "${at('down')}" ] || echo 'An error occurred (NoSuchFunctionExists)' >&2; exit 254;; list-functions) echo None;; create-function) for a in "$@"; do case "$a" in fileb://*) cp "\${a#fileb://}" "${at('code')}";; esac; done; echo E1;; esac`);
+fs.rmSync(at('code')); calls(); fs.writeFileSync(at('down'), ''); assert.notEqual(here('198.51.100.36').status, 0, 'no answer is not an empty account'); assert.ok(!read(at('calls')).includes('create'));
+fs.rmSync(at('down')); r = here('198.51.100.36'); assert.equal(r.status, 0, r.stderr); assert.ok(allowed().includes('198.51.100.36')); assert.match(read(at('calls')), /create-function\npublish-function\n$/);
+
+assert.ok(![...fs.readdirSync(dir), ...fs.readdirSync(conf)].some((f) => /\.lock$|^\.gate/.test(f)), 'no lock and no copy of the gate left behind');
+fs.rmSync(dir, { recursive: true }); console.log('PASS staging access: the home address is followed over Tailscale, nothing else opens the gate, the private bridge is kept');

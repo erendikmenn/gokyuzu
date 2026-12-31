@@ -1,6 +1,6 @@
 // Local geometry probes independent of the renderer, map archive and GPU.
 import assert from 'node:assert/strict';
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
@@ -63,10 +63,12 @@ export function checkThresholds(id,locations) {
   layer.dispose();
 }
 
-export function measure(id,detail=true) {
+// raised false measures from the platform of the model itself, before
+// sinkM lifts it out of a slope.
+export function measure(id,detail=true,raised=true) {
   const site=landmarkSites.find(s=>s.id===id);
   assert.ok(site,id);
-  const g=landmarkGeometry({...site,bearing:0},0,detail);
+  const g=landmarkGeometry({...site,bearing:0,...(raised?{}:{sinkM:0})},0,detail);
   g.computeBoundingBox();
   const {min,max}=g.boundingBox, pos=g.attributes.position;
   const points=Array.from({length:pos.count},(_,i)=>new Vector3().fromBufferAttribute(pos,i));
@@ -83,8 +85,22 @@ export function measure(id,detail=true) {
   }
   const roof=(x,z)=>hit([x,max.y+10,z],[0,-1,0])?.y;
   const count=predicate=>points.filter(predicate).length;
+  function empty() {
+    const at=i=>points[g.index.getX(i)];
+    let n=0;
+    for(let i=0;i<g.index.count;i+=3)if(new Triangle(at(i),at(i+1),at(i+2)).getArea()<1e-6)n++;
+    return n;
+  }
   function dispose(){ g.dispose(); mesh.material.dispose(); }
-  return {site,min,max,points,hit,face,roof,count,dispose};
+  return {site,min,max,points,hit,face,roof,count,empty,dispose};
+}
+
+// sinkM below zero lifts the whole model by just that much.
+export function lifted(id,detail,metres) {
+  const site=measure(id,detail),own=measure(id,detail,false);
+  close(site.max.y-own.max.y,metres,.001,id+' roof over the slope');
+  close(site.min.y-own.min.y,metres,.001,id+' foot over the slope');
+  site.dispose();own.dispose();
 }
 
 // A face lit from behind looks black in daylight. Seen from above and from

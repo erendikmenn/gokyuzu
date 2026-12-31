@@ -2,9 +2,9 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. On dört set vardır:
+sürdürür. On sekiz set vardır:
 
-- **İtalya** (Roma).
+- **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
   blok, 1930'lar, taş kamu binası, kafeli sokak katı, çinko çatı. Güneyin kiremit çatılı kentleri (Lyon, Marsilya,
   Bordeaux, Nice) bilerek sınırın dışında kalır, orada ortak dokular sürer. Güney için ayrı bir set gerekir.
@@ -31,8 +31,19 @@ sürdürür. On dört set vardır:
 - **Baltık ülkeleri**: Art Nouveau apartman, kireç sıvalı eski kent evi, ahşap ev, panel blok, silikat tuğla, dolomit,
   sokak katı, oluklu kiremit.
 - **Rusya**: klasik sıva, Stalin dönemi, beş katlı Kruşçev bloğu, panel, kütük ev, taş kamu binası, sokak katı, sac çatı.
+- **Barselona** (Llobregat ile Besòs arası ve komşuları, `barcelona`): Eixample'ın taş balkonlu cephesi, kapalı cumbalı
+  modernist ev, panjurlu Gotik mahalle evi, tuğla ve seramik kaplı bloklar, Montjuïc taşı kamu binası, kırmızı karo
+  döşeli düz teras çatı. İspanya'nın içinde kaldığı için kayıtta ondan önce gelir.
+- **İspanya** (Balear ve Kanarya adaları, Ceuta ve Melilla ile): Madrid'in demir balkonlu sıvalı cephesi, eski sıvalı ev,
+  çıplak tuğla blok, 1960'lar bloğu, güneyin badanalı evi, granit kamu binası, dükkân katı, kiremit çatı.
+- **Yunanistan** (`greece`): boydan boya balkonlu ve tenteli apartman, 1930-55 cumbalı apartman, mermer söveli
+  neoklasik ev, 1985 sonrası blok, boyalı panjurlu ev, mermer kamu binası, stoalı dükkân katı, kiremit. Atina'nın çatıları
+  çoğunlukla düz betondur.
+- **Kiklad adaları** (`aegean`): badanalı küp ev, tonozlu Santorini evi, kaptan evi, kemerli veranda, şist taş ev, kilise,
+  çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır. `age` 0,35'in üstündedir ki geniş alçak yapılar
+  fabrika sayılmasın, ölçülmemiş evleri de bütün adaları kaplayan `[5, 5]` m'lik `quarters` satırı alçak tutar. Yalnız Ermoupoli 5,5–11,5 m'ye çıkar.
 
-Almanya ve ondan sonraki setlerin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
+Almanya, Hollanda, Belçika-Lüksemburg, Çekya ve Avusturya'dan Rusya'ya kadarki yedi setin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
 karesinin ortasına bakar, bu yüzden çizgi 400'den çok sınır kasabasında kare ortasına göre ayarlandı
 (`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf ve České Velenice
@@ -47,7 +58,8 @@ komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın hen
   Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez.
 - **Yalnız üzerinde uçulan ülkenin seti iner** (`city-regional.js`) ve yedek katmanların üstüne yazılır. Başka ülkenin
   setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 3 km ötesine geçmek ya da komşunun eski bir kentine
-  (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Kehl'den Strazburg'a uçarken değişim
+  (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Barselona ve Kiklad adaları gibi
+  başka bir setin içindeki bölgeye (`within`) girince set hemen değişir. Kehl'den Strazburg'a uçarken değişim
   hiçbir kareyi uzatmaz: en uzun kare 21,7 ms, değişimsiz uçuşta 21,3 ms (Mac, 16 saniyelik uçuş, ikişer tur). Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,2–0,55 MB indirme.
@@ -56,6 +68,11 @@ komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın hen
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
 - `quarters` bir semtin eski evlerine kendi cephe karışımını verir: Belgravia ve Pimlico beyaz sıva, Lille tuğla, Bath ve
   Edinburgh taştır. Yarıçapı metre cinsindendir ve binanın kendi yerine bakılır.
+  İsteğe bağlı beşinci alan `[en az, en çok]`, `cores` içindeki ölçülmemiş evlerin o semtteki yüksekliğidir (metre).
+  Plaka ve Albaicín böyle iki üç katlı kalır. İsteğe bağlı altıncı alan o semtin kiremitli çatı payıdır (0–1) ve `tiled` yerine
+  geçer: Yunanistan'da eski binaların onda biri kiremitliyken Korfu'da beşte dördüdür. 0 hiç kiremit yok demektir. Yalnız
+  altıncı gerekiyorsa beşinci `undefined` yazılır. Alan yoksa yukarıdaki genel değerler ve kaydın `tiled` payı geçerlidir.
+  Bir cephe `[ad, renkler]` olarak da yazılabilir, Capri'nin badanası böyledir.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
   yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
   balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.
@@ -67,6 +84,8 @@ komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın hen
 - 38 m ve üstü ofis kulesi sayılır. Kilisenin kulesi `places` dairesinin dışında kalıyorsa ayrı bir kayıt ister.
 - `cores` kaydının dördüncü sayısı küçük kasabayı işaretler: ölçülmemiş ev orada 5–9 m olur. `low` ahşap cepheleri
   listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–7,6 m kalır.
+- Bilinen eksikler: 38 m'den yüksek ve `places` içinde olmayan taş yapılar ortak gökdelen dokularını giyer. İtalya'da düz çatıların bir
+  kısmı siyah kalır (`deck` yok, eklemek Roma'yı da değiştirir). Kendi renkleri verilen cephelerin avlu yüzü ayrı çizilmez.
 - Suyun üstündeki iskele ve tekneler yükselmez.
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
   ile yaklaşınca yerine gelen bina bu yüzden aynı renktedir. WebGPU denemesinde set yüklenmez, benzer dokular kalır.
@@ -83,7 +102,7 @@ komşunun setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın hen
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
    `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
    dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
-   (`pitched`, verilmezse 450 m² ve 16 m). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
+   (`pitched`, verilmezse 450 m² ve 16 m; bütün çatıları düz olan yerde `[1,1]`). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
    (son setlerde renkler yedişer), yoksa bir cephe renklerinin yalnız bir kısmını alır. `paint` için verilen `ground`
    değeri en açık renkten koyu olmamalı, yoksa açık renkler tek beyaza düşer. Hücrenin ölçüsü aynı
    slottaki yedek dokunun ölçüsüne yakın olmalı (en fazla yaklaşık %30 fark), kat sayısı aynı olmalı.
