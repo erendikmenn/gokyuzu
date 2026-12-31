@@ -158,6 +158,8 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.33
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
   for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[40.42,-3.7],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
+  // The unmeasured wing of a monument rises with the town around it.
+  assert.ok(tall(51.5135,-.1133).filter(h=>h>=12).length>200);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
   const wide={area:2600,height:5};
   assert.ok(town(41.8986,12.4768,wide).every(s=>s.wall.regional));

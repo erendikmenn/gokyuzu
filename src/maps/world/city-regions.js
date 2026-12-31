@@ -221,11 +221,12 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
 
 /** The tiles say 5 m where nobody has measured a building: four of five
  * in Rome. A block of an old town gets the usual height instead. The
- * skyline archive is packed from source heights and has nothing below 7 m. */
+ * skyline archive is packed from source heights and has nothing below 7 m.
+ * The low parts of a monument rise too. A ruin stays as it is. */
 export function regionalHeight({area,height,base,seed,zone,cx,cz},lat,lon) {
   if(height!==5||base||area<60||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
-  if(!core(r)||draw(seed,1)/256>=share||placeAt(r,lat,lon,{cx,cz,height}))return height;
+  if(!core(r)||draw(seed,1)/256>=share||placeAt(r,lat,lon,{cx,cz,height})==='ruin')return height;
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }
 /** A monument, or a wide low block of an old town, which is no factory. */

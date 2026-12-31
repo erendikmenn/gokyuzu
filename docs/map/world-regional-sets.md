@@ -22,7 +22,7 @@ sürdürür. Üç set vardır:
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,3–0,55 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar
-  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
+  8–13 m (140 m² altı) ya da 12–21 m yüksekliğe çıkar. Taş anıtların ölçülmemiş parçaları da yükselir, kalıntılar (`ruin`) olduğu gibi kalır. Ölçülmüş yükseklik ile sanayi, demiryolu ve otopark alanları değişmez. Sıralama eski yükseklikle yapılır, çünkü
   ufuk arşivi o sırayı kullanır. Aynı bölgede geniş ve alçak bloklar fabrika sayılmaz.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar).
 - Uzak ufuk katmanı (`skyline.js`) aynı setle boyanır. Her seçim bina anahtarının üst 8 bitinden yapılır, uzaktaki kütle
