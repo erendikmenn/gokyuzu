@@ -6,7 +6,7 @@ import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {makeCityMesh} from '../src/maps/world/city-mesh.js';
 import {named,styleFor} from '../src/maps/world/city-styles.js';
-import {rampart} from '../src/maps/world/city-regions.js';
+import {rampart,wallShape} from '../src/maps/world/city-regions.js';
 import {gameCity} from '../src/maps/world/game-city.js';
 import {freeGrid} from '../src/maps/world/free-grid.js';
 
@@ -29,6 +29,23 @@ for(let x=230;x<700;x+=30)towers.push([x,300],[x,296.5],[x+7,296.5],[x+7,300]);
 towers.push([720,300],[720,303.6],[200,303.6]);
 assert.equal(walls([[ring(towers)]]).length,1,'towers do not make it a building');
 
+// Length, width and height at the limits, alone and for a piece that touches a wall.
+for(const [length,width,height,alone,joined] of [[36,1.9,5,1,1],[34,1.9,5,0,1],[36,2.1,5,0,1],[46,2.5,5,1,1],[46,2.7,5,0,1],[101,3.9,5,1,1],
+  [101,4.1,5,0,1],[301,4.5,5,1,1],[301,4.7,5,0,0],[21,4.5,5,0,1],[19,1.9,5,0,0],[101,3,14,1,1],[101,3,14.1,0,0]]) {
+  const shape={area:length*width,perimeter:2*length,height};
+  assert.deepEqual([wallShape(shape),wallShape(shape,true)],[!!alone,!!joined],[length,width,height].join(' x '));
+}
+
+// Ávila: a high wall with a tower every 30 m, and houses that lean on it.
+const fort=n=>{
+  const outline=[[200,300]];
+  for(let i=0;i<n;i++)outline.push([211+30*i,300],[211+30*i,293],[218+30*i,293],[218+30*i,300]);
+  outline.push([200+30*n,300],[200+30*n,303],[200,303]);
+  return [[ring(outline),12],...Array.from({length:n-1},(_,i)=>[box(222+30*i,303,14,12),8])];
+};
+assert.equal(walls(fort(12)).length,1,'many towers and houses at a wall of 360 m');
+assert.equal(walls(fort(6)).length,0,'the same on 180 m may be a building');
+
 // The map cuts a wall into pieces. A short or wide one goes on from a wall,
 // whichever comes first, but does not make a wall on its own.
 const bend=box(400,302,2.8,40),stub=box(402.8,338,25,4);
@@ -39,6 +56,8 @@ assert.equal(walls([[box(200,300,202.8,2)],[box(300,302,40,12)]]).length,1,'a ho
 const no=(message,...args)=>assert.equal(walls(...args).length,0,message);
 no('the front of a block',[[box(300,300,80,2),11],[box(300,302,80,13),11]]);
 no('a strip between two blocks',[[box(300,300,80,2),11],[box(300,302,80,13),11],[box(300,287,80,13),11]]);
+assert.equal(walls([[box(300,300,100,2)],[box(300,302,60,12)]]).length,1,'a house along a third of the outline');
+no('a house along more than a third',[[box(300,300,100,2)],[box(300,302,80,12)]]);
 no('a terrace',[[box(300,300,106,4.2)]]);
 no('a row of houses',[[box(300,300,244,8.2)]]);
 no('a shed',[[box(300,300,20,1.8)]]);
@@ -65,6 +84,7 @@ no('a platform roof',[[box(300,300,157,2.4)]],undefined,area('transportation',{c
   assert.equal(walls([[box(300,300,157,2.4)]],undefined,path({layer:-1})).length,1,'a platform below the ground');
 }
 no('a jetty',[[box(300,300,157,2.4)]],undefined,area('water',{class:'lake'}));
+no('a station',[[box(300,300,157,2.4)]],undefined,area('landuse',{class:'railway'}));
 no('a works',[[box(300,300,157,2.4)]],undefined,area('landuse',{class:'industrial'}));
 no('the packer of the archive',[[box(300,300,700,1.8),10]],undefined,{},false);
 
@@ -99,10 +119,10 @@ assert.deepEqual([...source.ramparts],[1]);
 const first=source.anchors[2],end=source.anchors[5],authored=source.pos.slice();
 // Also far from the origin of the leg, where the cell is turned.
 for(const away of [0,25]) {
-  let slope=[.2,-.1,200],hidden=false;
-  const ground=(X,Z)=>slope[2]+slope[0]*(X-X0)+slope[1]*(Z+N0);
+  let slope=[.2,-.1,200],hidden=false,bump=null;
+  const ground=(X,Z)=>slope[2]+slope[0]*(X-X0)+slope[1]*(Z+N0)+(bump&&Math.hypot(X-bump[0],Z-bump[1])<60?20:0);
   const grid=freeGrid({lon:lon-away,lat}),[X0,N0]=grid.fwd(lon,lat);
-  const city=gameCity(new Group(),grid,ground,()=>hidden,false,{},{uGlobalFade:{value:1},uPeakArea:{value:{w:0}},uRelief:{value:[]},uRegional:{value:[]}});
+  const city=gameCity(new Group(),grid,ground,(X,Z)=>hidden&&Math.hypot(X-hidden[0],Z-hidden[1])<5,false,{},{uGlobalFade:{value:1},uPeakArea:{value:{w:0}},uRelief:{value:[]},uRegional:{value:[]}});
   const cell=structuredClone(source);
   const entry=city.install({x,y,slot:0,key:'wall'},cell);
   if(away)assert.ok(Math.abs(entry.axes[1])>.2,'turned cell');
@@ -123,9 +143,22 @@ for(const away of [0,25]) {
   const p=entry.mesh.position,[a,b,c,d]=entry.axes,mx=p.x+a*source.anchors[3]+c*source.anchors[4]-X0,mz=p.z+b*source.anchors[3]+d*source.anchors[4]+N0;
   slope=[.1,.05,260-.15*mx+.25*mz-.1*mx-.05*mz];
   run();follows('turned about its middle');
-  hidden=true;run();
-  assert.ok(cell.pos[3*first+1]<-5000,'hidden with an airport');
+  // Nothing but the wall is hidden.
+  hidden=[X0+mx,mz-N0];run();
+  assert.ok(cell.pos[3*first+1]<-5000&&entry.hidden.has(at),'hidden with an airport');
+  const mask=entry.exclusionRevision;
   slope=[.1,.1,90];hidden=false;run();follows('back again');
+  assert.ok(!entry.hidden.has(at)&&entry.exclusionRevision>mask,'drawn again');
+  // Only one end of the wall moves: the new corners must reach the GPU.
+  const {version}=entry.mesh.geometry.attributes.position,settled=entry.groundVersion;
+  bump=[p.x+a*cell.pos[3*first]+c*cell.pos[3*first+2],p.z+b*cell.pos[3*first]+d*cell.pos[3*first+2]];
+  run();follows('a bump at one end');
+  assert.ok(entry.mesh.geometry.attributes.position.version>version&&entry.groundVersion>settled,'uploaded');
+  // A cell that holds nothing but a wall is not culled in the mountains.
+  bump=null;slope=[.1,.1,4000];
+  const only=makeCityMesh(plans([[ring(towers),10]]),cityZones({},span),{lat,x,y,size:768},span,extent);
+  const {boundingSphere:sphere}=city.install({x,y,slot:1,key:'alone'},only).mesh.geometry;
+  assert.ok(Math.abs(only.pos[1]-sphere.center.y)<sphere.radius,'bounds of a wall alone');
   city.dispose();
 }
 console.log('PASS town walls: which plans, stone and brick, old towns, slope, new relief, hidden and back');
