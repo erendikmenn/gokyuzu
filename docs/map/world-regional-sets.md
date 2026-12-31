@@ -63,7 +63,7 @@ sürdürür. On üç set vardır:
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
 - `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
-- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
+- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un parçaları eksik olduğundan sarayın hattı `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik. Hat her zaman yerden başlar. Afrika'da aynı yol gövdesi eksik kuleleri yere indirir: Kahire'de Maspero, Lagos, Abuja, Mombasa ve Johannesburg'daki kule ve kaideler.
 - `tiled` üç oran taşır: eski binalar, yeni binalar, evler. İsteğe bağlı dördüncü oran, `pitched` yüksekliğini aşan eski
   binalar içindir. Batı, Doğu ve Güney Afrika'da yüksek eski bloklar böylece sac çatı yerine teras alır.
 - `[en az, en çok]` yüksekliği verilen her semtin z14 karosunun merkezi de bir `cores` dairesinin

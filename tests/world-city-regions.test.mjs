@@ -6,7 +6,7 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace} from '../src/maps/world/city-regions.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {mineral} from '../src/maps/world/city-facade-palette.js';
 import {cityMaterials} from '../src/maps/world/city-materials.js';
@@ -163,6 +163,12 @@ for(const [id,lat,lon] of [['west_africa',14.669,-17.434],['east_africa',-1.285,
 assert.ok(town(-33.9205,18.4153).every(s=>!s.ground),'homes of the Bo-Kaap');
 assert.ok(town(29.9765,31.1315,{height:5}).every(s=>s.wall.name==='blank_stucco'),'tombs of Giza');
 assert.equal(part(town(-1.285,36.8215),s=>s.wall.name==='east_africa_swahili'),0);
+assert.equal(part(town(.314,32.58),s=>s.wall.name==='east_africa_swahili'),0,'Kampala');
+for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[25.7168,32.6556],[25.6997,32.6391],[25.7382,32.6065]])
+  assert.ok(town(lat,lon,{height:5}).every(s=>/^blank/.test(s.wall.name)&&!s.ground),'monument at '+lat+','+lon);
+// Towers and podiums whose outline the map hides stand at their own height.
+for(const [lat,lon,height] of [[30.05546,31.2299,120],[6.4373,3.42779,20],[6.43617,3.42779,60],[6.43415,3.42565,6],[6.43648,3.44002,50],[6.42369,3.46437,15],[9.0411,7.47679,16],[-4.05584,39.67293,8],[-26.17616,28.0464,12]])
+  assert.equal(wholePalace({cx:0,cz:0},lat,lon),height,'outline at '+lat+','+lon);
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
@@ -539,10 +545,11 @@ try {
   const zones=cityZones({water:layer([[square(1000,3000,300),{class:'river'}]])},span);
   const buildings=[];
   for(let i=0;i<8;i++)for(const v of [2800,2300])buildings.push([square(760+i*60,v,18),{render_height:5}]);
-  buildings.push([square(...palace,200),{render_height:11,hide_3d:true}],[square(...other,100),{render_height:19,hide_3d:true}]);
+  buildings.push([square(...palace,200),{render_height:11,render_min_height:4,hide_3d:true}],[square(...other,100),{render_height:19,hide_3d:true}]);
   const plans=footprints(layer(buildings),span,x,y,zones);
   assert.equal(plans.filter(p=>p.tags.hide_3d).length,1);
   assert.equal(plans.find(p=>p.tags.hide_3d).height,21);
+  assert.equal(plans.find(p=>p.tags.hide_3d).base,0);
   const wet=plans.filter(p=>p.area<2000&&zones.submerged(p.cx/zones.step+zones.width/2,p.cz/zones.step+zones.width/2)),dry=plans.filter(p=>p.area<2000&&!wet.includes(p));
   assert.ok(wet.length===8&&wet.every(p=>p.height===5),'boats '+wet.map(p=>p.height));
   assert.ok(dry.length===8&&dry.filter(p=>p.height>5).length>4,'bank '+dry.map(p=>p.height));

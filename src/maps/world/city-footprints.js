@@ -65,7 +65,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       const zone=zones.landUse(cx,cz);
       const dims=dimensions(heights?heightTags(tags,heights.get(key)):tags,area,key,zone);
       if(!dims)continue;
-      if(whole){dims.height=whole;palaces.push({rings,height:whole});}
+      if(whole){dims.height=whole;dims.base=0;palaces.push({rings,height:whole});}
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
