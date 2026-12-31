@@ -2,48 +2,13 @@
 // from the temple's own description, places from OpenStreetMap.
 import { glow, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
+import { tiled } from './landmark-eaves.js';
 
 const red=0x9c4030, dark=0x6b2c23, plaster=0xe9e2d4, titanium=0x8f9698, seam=0xaab0b1;
 const stone=0xb4afa5, gold=0x9a8250, shade=0x40302a, green=0x4d6b57;
 
-/** A tiled roof with rising corners. w and d at the eaves, tw and td at the
- * top. With a knee below 1 the ends stop there and carry on as gables. */
-function eaves(m,x,z,y,w,d,tw,td,h,{lift=1,knee=1,ribs=0,under=dark,soffit=.3}) {
-  const {detail,face,beam}=m, n=detail?10:2;
-  const levels=knee<1?(detail?[0,knee/2,knee,(1+knee)/2,1]:[0,knee,1]):detail?[0,.5,1]:[0,1];
-  const rise=t=>h*(.5*t+.5*t*t);
-  for(const s of sides)for(const end of [false,true]) {
-    const p=end?wall(x,z,s,0):wall(x,z,0,s);
-    const at=(u,t,off=0)=>{
-      const a=(w+(tw-w)*Math.min(1,t/knee))/2,b=(d+(td-d)*t)/2;
-      return p(u*(end?b:a),y+rise(t)+lift*(1-t)**2*Math.abs(u)**5+off,end?a:b);
-    };
-    const last=end?levels.filter(t=>t<=knee):levels;
-    for(let i=0;i<n;i++) {
-      const u=2*i/n-1,v=2*(i+1)/n-1;
-      for(let j=1;j<last.length;j++)face(titanium,at(u,last[j-1]),at(v,last[j-1]),at(v,last[j]),at(u,last[j]));
-      face(m.night?glow(0xd98a4c):under,at(v,0,-.5),at(u,0,-.5),at(u,soffit,-.9),at(v,soffit,-.9));
-      face(m.night?glow(0xe9a763):red,at(u,0,-.5),at(v,0,-.5),at(v,0),at(u,0));
-    }
-    if(!end&&detail)for(const k of sides)for(let j=1;j<last.length;j++)beam(at(k,last[j-1],.1),at(k,last[j],.1),.3,seam);
-    if(end&&knee<1) {
-      const a=at(-1,knee),b=at(1,knee),c=at(0,1);
-      face(plaster,a,b,c);
-      for(const [e,f] of detail?[[a,c],[b,c],[a,b]]:[[a,c],[b,c]])beam(e,f,.42,red);
-      if(detail)for(const k of [-.5,0,.5]) {
-        const foot=at(k,knee);beam(foot,[c[0]+(foot[0]-c[0])*Math.abs(k*2)*.5,foot[1]+(c[1]-foot[1])*(1-Math.abs(k)),c[2]+(foot[2]-c[2])*Math.abs(k*2)*.5],.26,red);
-      }
-    }
-    if(detail)for(let i=1;i<ribs;i++) {
-      const u=2*i/ribs-1,e=.16/(end?d:w);
-      for(let j=1;j<last.length;j++)face(seam,at(u-e,last[j-1],.07),at(u+e,last[j-1],.07),at(u+e,last[j],.07),at(u-e,last[j],.07));
-    }
-  }
-  if(knee<1) {
-    m.box(x,y+h-.3,z,tw+.8,1.1,1.1,seam);
-    for(const s of sides)m.box(x+s*(tw/2+.1),y+h+.5,z,.9,1.7,1.2,titanium,.3,.5);
-  }
-}
+const roofing={tile:titanium,seam,trim:red,gable:plaster,ridge:titanium,under:dark};
+const eaves=(m,x,z,y,w,d,tw,td,h,shape)=>tiled(m,x,z,y,w,d,tw,td,h,{...roofing,...shape});
 // Posts and white panels between a floor and an eaves beam.
 function bays(m,x,z,w,d,y,h,nx,nz,fill) {
   const {detail,night}=m;
