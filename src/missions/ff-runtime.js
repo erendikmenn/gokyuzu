@@ -44,6 +44,8 @@ import { createMarkers } from '../world-sf/markers.js';
 import { createChallengesPanel } from '../ui/challenges-panel.js';
 import { shared } from '../ui/shared.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
+import { crashText } from '../i18n/crash.js';
 
 const TELE_ID = { bridge: 'bridge', 'low-pass': 'lowpass', 'bay-tour': 'baytour', climb: 'climb', alcatraz: 'alcatraz', landing: 'land', eng: 'eng', flameout: 'flameout', ditch: 'ditch', autorot: 'autorot',
   'land-series': 'lseries', 'daily-land': 'dland', 'ist-land-series': 'lseries', 'ist-daily-land': 'dland' };   // (other maps: `mp` tells them apart)
@@ -61,7 +63,7 @@ export function createFreeFlightChallenges(ctx) {
   // leaderboard (they are flown with real fuel; scored entries from the menu force it: src/ui/menu.js startFree). The
   // streak still counts the flight.
   const scoring = () => !state.longHaulUsed && !state.fuelUnlimited && !state.refuelUsed && !state.refuel?.practice;
-  const noScore = () => state.longHaulUsed ? 'Uzun uçuşta skor kaydedilmez' : state.fuelUnlimited ? 'Sınırsız yakıt: skor kaydedilmez' : 'İkmal uçuşunda skor kaydedilmez';
+  const noScore = () => state.longHaulUsed ? $t('Uzun uçuşta skor kaydedilmez') : state.fuelUnlimited ? $t('Sınırsız yakıt: skor kaydedilmez') : $t('İkmal uçuşunda skor kaydedilmez');
   // ...but a pass under a Boğaz / Golden Gate bridge is still celebrated on screen (points and stars, nothing recorded or
   // sent): unlimited fuel is a remembered menu choice, and a player flying under a bridge got no word at all
   const CHEER = new Set(['bridge']);
@@ -274,8 +276,8 @@ export function createFreeFlightChallenges(ctx) {
   function goFinal(id) {
     const e = byId[id];
     if (!e || !f.reset) return;
-    if (f.crashed || f.ditched) { if (hud) hud.showMessage('Önce yeniden başla (R)', 2000); return; }
-    if (entries.some((x) => x.def.kind === 'emergency' && x.status === 'run')) { if (hud) hud.showMessage('Önce süren acil durumu bitir', 2000); return; }
+    if (f.crashed || f.ditched) { if (hud) hud.showMessage($t('Önce yeniden başla (R)'), 2000); return; }
+    if (entries.some((x) => x.def.kind === 'emergency' && x.status === 'run')) { if (hud) hud.showMessage($t('Önce süren acil durumu bitir'), 2000); return; }
     const heli = cat === 'helicopter';
     let end = e.targetEnd || null, dist = end ? finalDist(end, heli) : 0;
     if (!end) {   // İniş serisi: the nearest runway whose final is clear of the terrain
@@ -288,7 +290,7 @@ export function createFreeFlightChallenges(ctx) {
         if (fd) { best = d; end = x; dist = fd; }
       }
     }
-    if (!end || !dist) { if (hud) hud.showMessage('Bu pistin son yaklaşması arazi yüzünden kapalı', 2400); return; }
+    if (!end || !dist) { if (hud) hud.showMessage($t('Bu pistin son yaklaşması arazi yüzünden kapalı'), 2400); return; }
     let st;
     try { st = resolveStart({ final: end.name, dist }, ends); } catch { return; }
     tracker.onReset();   // (timed runs end; the landing series goes on)
@@ -301,7 +303,7 @@ export function createFreeFlightChallenges(ctx) {
     trackEvent('ffp', { st: 'final', id: TELE_ID[id] || id });
     ctx.onFinal?.(end.airport);
     if (touch) panel.close();
-    if (hud) hud.showMessage(`${e.def.title}: ${endLabel(end.name)} son yaklaşması${heli ? '' : ' · takım ve flaplar açık'}`, 2600);
+    if (hud) hud.showMessage($t`${e.def.title}: ${endLabel(end.name)} son yaklaşması${heli ? '' : $t(' · takım ve flaplar açık')}`, 2600);
     dirty = true;
   }
 
@@ -330,7 +332,7 @@ export function createFreeFlightChallenges(ctx) {
       if (data === 'cancel') trackEvent('ffc', { id: TELE_ID[e.id] || e.id, st: 'cancel', ac, sec });
       else if (data === 'time' || data === 'gap' || data === 'far' || data === 'landed') trackEvent('ffc', { id: TELE_ID[e.id] || e.id, st: 'drop', why: data, ac, sec });
       else if (data === 'broken') trackEvent('ffc', { id: TELE_ID[e.id] || e.id, st: 'drop', why: 'broken', ac });
-      if (hud && tracked === e.id && (data === 'time' || data === 'gap' || data === 'far')) hud.showMessage(`${e.def.title}: ${data === 'time' ? 'süre doldu' : 'yarıda kaldı'}`, 2200);
+      if (hud && tracked === e.id && (data === 'time' || data === 'gap' || data === 'far')) hud.showMessage(`${e.def.title}: ${data === 'time' ? $t('süre doldu') : $t('yarıda kaldı')}`, 2200);
       if (tracked === e.id) syncMarkers(true);
       updateCount();
       return;
@@ -338,7 +340,7 @@ export function createFreeFlightChallenges(ctx) {
     // done / fail
     const r = data;
     if (!scoring()) {   // practice: the toast alone, no progress, board, streak or telemetry
-      if (r.ok && hud && !crashing) hud.showMessage(`✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)} · ${noScore()}`, 3600);
+      if (r.ok && hud && !crashing) hud.showMessage($t`✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)} · ${noScore()}`, 3600);
       return;
     }
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
@@ -382,7 +384,7 @@ export function createFreeFlightChallenges(ctx) {
     const primary = together ? null : first;
     const lines = [...list.filter((x) => x !== primary).map((x) => {
       // The card already has the landing's own points and stars. Name its challenge separately.
-      if (together && x.e.def.kind === 'landing') return `${x.r.title} · ${fmtInt(x.r.score)} puan${x.prog.newBest && x.prog.prevBest > 0 ? ' · yeni rekor!' : ''}`;
+      if (together && x.e.def.kind === 'landing') return $t`${x.r.title} · ${fmtInt(x.r.score)} puan${x.prog.newBest && x.prog.prevBest > 0 ? $t(' · yeni rekor!') : ''}`;
       return toastText(x);
     }), ...notes].filter(Boolean);
     // (a result still open from an earlier landing goes back to the list: this landing's card must not hide behind it)
@@ -413,9 +415,9 @@ export function createFreeFlightChallenges(ctx) {
     }
   }
   function toastText({ e, r, prog }) {
-    if (!r.ok) return `${r.title}: ${r.reason || 'başarısız'}`;
-    const best = e.def.daily ? 'bugünkü en iyin' : 'en iyin';
-    return `${e.def.kind === 'landing' ? 'İniş' : r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : prog.prevBest > 0 && !prog.newBest ? ` · ${best} ${fmtInt(prog.prevBest)}` : ''}`;
+    if (!r.ok) return `${r.title}: ${r.reason || $t('başarısız')}`;
+    const best = e.def.daily ? $t('bugünkü en iyin') : $t('en iyin');
+    return $t`${e.def.kind === 'landing' ? $t('İniş') : r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? $t(' · yeni rekor!') : prog.prevBest > 0 && !prog.newBest ? ` · ${best} ${fmtInt(prog.prevBest)}` : ''}`;
   }
   function streakToast(st) {
     if (batchNotes) { batchNotes.push(streakLine(st)); return; }   // (a landing: folded into its result)
@@ -427,7 +429,7 @@ export function createFreeFlightChallenges(ctx) {
     // touch: the compact card at the top centre says it (a tap opens the result + top 10); desktop: a toast, then the
     // panel opens beside the view with the result
     if (touch) { panel.notify(r, () => panel.showResult(r, x)); return; }
-    if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
+    if (hud) hud.showMessage(r.ok ? $t`✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? $t(' · yeni rekor!') : ''}` : `${r.title}: ${r.reason || $t('başarısız')}`, 2600);
     afterDelay(() => panel.showResult(r, x), r.ok ? 1200 : 600);
   }
 
@@ -445,7 +447,7 @@ export function createFreeFlightChallenges(ctx) {
         const lr = noteLanding(!!(card && card.onRunway && card.stars >= 1));
         const st = noteActivity('landing');
         if (st && st.newDay) streakToast(st);
-        for (const b of (lr && lr.unlocked) || []) notes.push(`Yeni rozet: ${b.title}`);
+        for (const b of (lr && lr.unlocked) || []) notes.push($t`Yeni rozet: ${b.title}`);
       } finally { batch = null; batchNotes = null; }
       flushBatch(list, notes);
       // phones: after a good landing, the home-screen suggestion once the landing card has faded and no result is open
@@ -503,9 +505,9 @@ export function createFreeFlightChallenges(ctx) {
       crashing = true;
       const d = { ...ditchSample(), survived: 'ditched' in flight ? false : undefined };
       let claimed = false;
-      try { claimed = tracker.onCrash(flight.crashReason ? `Kaza: ${flight.crashReason}` : 'Kaza', d); } finally { crashing = false; }
+      try { claimed = tracker.onCrash(flight.crashReason ? $t`Kaza: ${crashText(flight.crashReason)}` : $t('Kaza'), d); } finally { crashing = false; }
       if (claimed) {
-        if (hud) hud.showMessage('Suya iniş başarılı!', 2600);
+        if (hud) hud.showMessage($t('Suya iniş başarılı!'), 2600);
         const r = session[session.length - 1];
         if (r) { const x = resultExtras(byId[r.id], r); if (touch) panel.notify(r, () => panel.showResult(r, x)); else panel.showResult(r, x); }
         return true;
@@ -580,19 +582,19 @@ export function createFreeFlightChallenges(ctx) {
       v.status = e.status; v.done = !!(pr && pr.done); v.stars = pr ? pr.stars || 0 : 0;
       v.subWarn = false;
       if (!scoring()) {
-        v.sub = state.fuelUnlimited && CHEER.has(e.def.kind) ? 'Sınırsız yakıt: geçiş kutlanır, skor kaydedilmez' : noScore();
+        v.sub = state.fuelUnlimited && CHEER.has(e.def.kind) ? $t('Sınırsız yakıt: geçiş kutlanır, skor kaydedilmez') : noScore();
         v.subWarn = true;
         if (v.emergency) v.canStart = { ok: false, reason: noScore() };
         continue;
       }
       if (v.emergency) v.canStart = tracker.canStart(e.id, s, f);
-      if (e.status === 'run' || e.status === 'armed') v.sub = e.progress(s) || 'Sürüyor';
-      else if (v.emergency) { const c = v.canStart; v.sub = c.ok ? (pr && pr.done ? `Hazır · en iyin ${fmtInt(pr.best)}` : 'Hazır: Başlat ile arızayı şimdi başlat') : c.reason; v.subWarn = !c.ok; }
-      else if (v.tracked && distLabel) v.sub = `Hedef ${distLabel}${e.progress(s) ? ` · ${e.progress(s)}` : ''}`;
-      else if (e.def.kind === 'daily-land') v.sub = `${e.progress(s)}${pr && pr.done ? ` · en iyin ${fmtInt(pr.best)}` : ''}`;
+      if (e.status === 'run' || e.status === 'armed') v.sub = e.progress(s) || $t('Sürüyor');
+      else if (v.emergency) { const c = v.canStart; v.sub = c.ok ? (pr && pr.done ? $t`Hazır · en iyin ${fmtInt(pr.best)}` : $t('Hazır: Başlat ile arızayı şimdi başlat')) : c.reason; v.subWarn = !c.ok; }
+      else if (v.tracked && distLabel) v.sub = $t`Hedef ${distLabel}${e.progress(s) ? ` · ${e.progress(s)}` : ''}`;
+      else if (e.def.kind === 'daily-land') v.sub = `${e.progress(s)}${pr && pr.done ? $t` · en iyin ${fmtInt(pr.best)}` : ''}`;
       else if (e.progress(s)) v.sub = e.progress(s);
-      else if (pr && pr.done) v.sub = `En iyin ${fmtInt(pr.best)} puan`;
-      else v.sub = v.trackable ? (touch ? 'Henüz yok · takip için dokun' : 'Henüz yok · takip için tıkla') : 'Henüz yok';
+      else if (pr && pr.done) v.sub = $t`En iyin ${fmtInt(pr.best)} puan`;
+      else v.sub = v.trackable ? (touch ? $t('Henüz yok · takip için dokun') : $t('Henüz yok · takip için tıkla')) : $t('Henüz yok');
     }
     panel.render(views);
     for (const v of views) v.autoSelect = false;
@@ -607,7 +609,7 @@ export function createFreeFlightChallenges(ctx) {
     if (v && v.trackable) setTracked(ie.id);
     panel.select(ie.id);
     if (intent.final) goFinal(ie.id);
-    else if (hud) hud.showMessage(`${ie.def.title}: ${touch ? 'GÖREV' : 'Enter'} ile ayrıntılar`, 2600);
+    else if (hud) hud.showMessage($t`${ie.def.title}: ${touch ? $t('GÖREV') : 'Enter'} ile ayrıntılar`, 2600);
     if (!touch) panel.open();
     dirty = true;
   }
