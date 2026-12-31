@@ -210,7 +210,7 @@ export function cinquantenaire(m) {
   box(0,36.8,0,10.8,.6,12.8,light);
   quadriga(m,[-.5,37.4,0],-Math.PI/2,1.4,bronze);
   // Museum halls behind the colonnades.
-  for(const hall of [museum.map(([x,z])=>[x-52.2,z-67.5]),autoworld])lot(m,hall,-4,15,euville,slate,{rows:[[2,8]],trim:light,lip:.4,size:.4,bay:5.4,shape:'round'});
+  for(const hall of [museum.map(([x,z])=>[x-52.2,z-67.5]),autoworld])lot(m,hall,-8,15,euville,slate,{rows:[[2,8]],trim:light,lip:.4,size:.4,bay:5.4,shape:'round'});
   // Quarter circles of columns towards the city, closed by the halls.
   for(const s of sides) {
     const cz=s*15.4,r0=48.6,r1=59.8,k=detail?16:6,x0=-52.2;

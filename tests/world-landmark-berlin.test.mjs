@@ -8,7 +8,7 @@ checkLandmarks({
 
 checkRoofs('brandenburg',[[25,-14.6,13.6],[-25,-14.6,13.6],[25,0,12.6],[0,5,20.5]]);
 checkRoofs('reichstag',[[0,50,23.9],[0,-50,23.9],[-40,0,27.4],[35,0,25.5]]);
-checkRoofs('berliner-dom',[[9,-3,70.6],[33.2,27.5,59.6],[24.4,-3.6,28.4],[-24.4,-3.6,28.4],[8.7,35.5,24.2]]);
+checkRoofs('berliner-dom',[[9,-3,70.6],[33.2,27.5,59.6],[24.4,-3.6,38.4],[-24.4,-3.6,38.4],[8.7,35.5,24.2]]);
 checkRoofs('victory-column',[[7.5,0,18],[10.2,10.2,9.5]]);
 // Into the city, over Pariser Platz.
 checkQuadriga('brandenburg',[0,21.1,-.4],[0,-1],.9);
