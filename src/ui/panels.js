@@ -5,7 +5,7 @@
 // quality + volumes + fps live, the audio muted + alerts, the HUD hudMode, src/ui/settings-live.js the warning display
 // classes and the `set` telemetry).
 //
-// Ayarlar sections: Grafik kalitesi · Kare hızı · Ses (Sesi kapat, Genel ses, Motor, Uyarılar, Ortam) · Uyarılar
+// Ayarlar sections: Dil · Grafik kalitesi · Kare hızı · Ses (Sesi kapat, Genel ses, Motor, Uyarılar, Ortam) · Uyarılar
 // (Sesli uyarılar Hepsi / Sadece kritik / Kapalı, Uyarı sesleri (çan), Ekrandaki uyarı yazıları, Yanıp sönme efektlerini
 // azalt) · Kontroller (Destekli uçuş, …) · Göstergeler · sections added by other modules. A speaker button next to × mutes
 // everything (= M key).
@@ -36,6 +36,7 @@ import { isTouchOnly, touchMode, inAppBrowser, mobileOS } from './touch-env.js';
 import { requestTiltSetting } from './touch.js';
 import { createMuteButton } from './settings-live.js';   // (also: warning display classes, settings telemetry)
 import { $t, LANG } from '../i18n/index.js';
+import { chooseLanguage, reloadPage } from '../i18n/language.js';
 
 export { isTouchOnly };
 
@@ -295,6 +296,18 @@ export function openSettings(container) {
   m.card.classList.add('gkp-snd-card');
   const snd = createMuteButton({ className: 'gkp-snd', key: touch ? '' : 'M' });
   m.card.insertBefore(snd, m.card.querySelector('.gkp-x'));
+
+  // language: the texts are read as the modules load, so another one needs the page anew. A flight would end with it: only on the button.
+  // (Its words are in the language picked, for whoever cannot read the other; "Dil" is not hidden behind a word they do not know either.)
+  const l = el('div', 'gkp-sec', m.card);
+  el('div', 'gkp-h', l, 'Dil · Language');
+  const lNote = el('div', 'gkp-note', null, '');
+  segmented(l, [['tr', 'Türkçe'], ['en', 'English']], LANG, (id) => {
+    chooseLanguage(id);
+    lNote.textContent = id === LANG ? '' : id === 'en' ? 'The language changes when the page reloads; a flight in progress ends. ' : 'Dil, sayfa yeniden yüklenince değişir; süren uçuş sona erer. ';
+    if (id !== LANG) { const b = el('button', 'gkp-link', lNote, id === 'en' ? 'Reload now' : 'Şimdi yenile'); b.type = 'button'; b.addEventListener('click', reloadPage); }
+  }, 'Dil · Language');
+  l.appendChild(lNote);
 
   // graphics
   const g = el('div', 'gkp-sec', m.card);
