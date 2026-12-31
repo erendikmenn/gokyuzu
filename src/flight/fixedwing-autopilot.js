@@ -71,6 +71,7 @@ const HIGH_APP = 100;           // m above the glide path of the route's approac
 const MISSED_H = 900;           // m above the runway: level-off of a broken-off approach
 // Hills (m): height over them on the way to a circle and around it, over those ahead of a level go-around; how far ahead that looks
 const HOLD_CLEAR = 150, HOLD_OVER = 300, STRAIGHT = 20000, STRAIGHT_ON = 12000;
+const CLIMB_SPARE = 25 * KT;    // over VLS: a fighter's go-around
 const HOLD_LEADS = [0, 1500, 3000, 5000, 8000, 12000];   // m flown on before the circle begins
 const SETTLE_H = 200;           // m, height of the glide path where the approach speed should be reached (airliners)
 
@@ -364,7 +365,8 @@ export function createAutopilot(m) {
     st.phase = ''; st.gate = 0;
     A.lnav = false; A.heading = wrap360(course / DEG);
     A.altitude = Math.ceil(Math.max(m.altitude, rw.elevation + MISSED_H) / (100 * FT)) * 100 * FT;
-    A.speed = clampFixedWing(m, A.speed); st.speedRequest = A.speed;
+    // (a fighter climbs with the speed it has to spare, and nose-high near its slowest the autopilot would let go)
+    A.speed = clampFixedWing(m, fighter ? Math.max(A.speed, (m.vSpeeds.vls || 0) + CLIMB_SPARE) : A.speed); st.speedRequest = A.speed;
     disarmApproach();
     st.inhibitSearch = true;
     st.missed = true; st.lookT = 5; st.hold = 0; st.down = false;
@@ -372,11 +374,13 @@ export function createAutopilot(m) {
     if (hill || !straightClear(world, course, STRAIGHT)) goRound(world, course, hill);
   }
 
+  function windSpeed() { const w = m._wx; return w ? Math.hypot(w.wx || 0, w.wz || 0) : 0; }
+
   function groundTop(world, x, z) { const g = world.getGroundHeight(x, z); return Number.isFinite(g) ? g : 0; }
 
-  /** Height (m) of a go-around `s` m after its start, as measured with gear and flaps down: 10 s level, then less the higher it is. */
+  /** Height (m) of a go-around `s` m after its start, as measured with gear and flaps down: 10 s level, then less the higher it is; less over the ground with the wind behind. */
   function climbed(s, V) {
-    const slope = m.engines.some((e) => e.failed) ? 0.02 : clamp(0.11 - 0.00001 * m.altitude, 0.05, 0.11);
+    const slope = (m.engines.some((e) => e.failed) ? 0.02 : clamp(0.11 - 0.00001 * m.altitude, 0.05, 0.11)) * (V / (V + windSpeed()));
     return m.altitude + Math.max(0, s - 10 * V) * slope;
   }
 
@@ -396,7 +400,7 @@ export function createAutopilot(m) {
    * ground by HOLD_CLEAR, else the one that clears it best. It ends HOLD_OVER above the highest ground around the circle.
    */
   function goRound(world, course, hill) {
-    const w = m._wx, V = Math.max(m.ad.V, 50), fast = 1.15 * V + (w ? Math.hypot(w.wx || 0, w.wz || 0) : 0);
+    const V = Math.max(m.ad.V, 50), fast = 1.15 * V + windSpeed();
     const R = (fast * fast) / (G0 * Math.tan((fighter ? 35 : 22) * DEG));
     const dx = Math.sin(course), dz = -Math.cos(course), x = m._pos.x, z = m._pos.z;
     let best = -Infinity, bestTop = 0;
@@ -408,8 +412,8 @@ export function createAutopilot(m) {
       for (let side = -1; side <= 1; side += 2) {
         const cx = x + dx * lead - dz * side * R, cz = z + dz * lead + dx * side * R;
         let clear = way, top = -Infinity;
-        for (let i = 1; i <= 36; i++) {
-          const a = (i / 36) * 2 * Math.PI, along = Math.sin(a), out = -side * Math.cos(a);   // (from the centre: ahead, to the right)
+        for (let i = 1; i <= 72; i++) {
+          const a = (i / 72) * 2 * Math.PI, along = Math.sin(a), out = -side * Math.cos(a);   // (from the centre: ahead, to the right)
           let g = -Infinity;
           for (let k = 0.8; k < 1.3; k += 0.2) g = Math.max(g, groundTop(world, cx + (dx * along - dz * out) * R * k, cz + (dz * along + dx * out) * R * k));
           clear = Math.min(clear, climbed(lead + a * R, V) - g);
@@ -425,6 +429,18 @@ export function createAutopilot(m) {
     m._emit('nav', { type: 'hold', on: hill });
   }
 
+  /** In the circle: the next 90 s of it, as it is flown (the wind widens it), HOLD_OVER over the ground. */
+  function holdAbove(world) {
+    const dx = m._pos.x - st.holdX, dz = m._pos.z - st.holdZ, d = Math.max(Math.hypot(dx, dz), 0.5 * st.holdR), from = Math.atan2(dx, -dz);
+    let top = -Infinity;
+    for (let s = 0, far = 90 * Math.max(m.groundSpeed, 50); s <= far; s += 300) {
+      const a = from + (st.hold * s) / d;
+      for (let k = 0.9; k < 1.15; k += 0.1) top = Math.max(top, groundTop(world, st.holdX + Math.sin(a) * d * k, st.holdZ - Math.cos(a) * d * k));
+    }
+    const alt = Math.ceil((top + HOLD_OVER) / (100 * FT)) * 100 * FT;
+    if (alt > A.altitude) A.altitude = Math.min(alt, spec.serviceCeiling ?? 12500);
+  }
+
   /**
    * On the final and too high to come down to the glide path on what is left of it: lose the height in a circle that comes back
    * to this very place, where there is room for one above the ground and no hill in the glide path from here on. Looked for
@@ -436,7 +452,7 @@ export function createAutopilot(m) {
     // (what the way to the 300 m gate takes off at the most, as measured: no circle for less; and what is surely left to it)
     const left = Math.max(0, g.along - 300 / tan), spare = left * (fighter ? 0.064 : 0.024);
     if (dev < left * (fighter ? 0.125 : 0.05)) return;
-    const w = m._wx, fast = Math.max(m.ad.V, 50) + (w ? Math.hypot(w.wx || 0, w.wz || 0) : 0);
+    const fast = Math.max(m.ad.V, 50) + windSpeed();
     const R = (fast * fast) / (G0 * Math.tan((fighter ? 41 : 23) * DEG)), x = m._pos.x, z = m._pos.z;
     for (let s = 1000 + AIM_DIST; s <= g.along; s += 200) if (rw.elevation + s * tan - groundTop(world, rw.aimX - rw.dx * s, rw.aimZ - rw.dz * s) < 20) return;
     let side = 0, low = g.gsAlt + spare - HOLD_CLEAR;
@@ -453,8 +469,8 @@ export function createAutopilot(m) {
   /** Highest ground (m) under a circle and a little beside it. */
   function ringTop(world, cx, cz, R) {
     let top = -Infinity;
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * 2 * Math.PI, e = Math.sin(a) * R, n = Math.cos(a) * R;
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * 2 * Math.PI, e = Math.sin(a) * R, n = Math.cos(a) * R;
       for (let k = 0.8; k < 1.3; k += 0.2) top = Math.max(top, groundTop(world, cx + e * k, cz + n * k));
     }
     return top;
@@ -493,6 +509,16 @@ export function createAutopilot(m) {
       return false;
     }
     if (!navOk) return false;
+    // the turn as it is flown: a fast aircraft swings wide of the legs
+    const vx = m.velocity.x, vz = m.velocity.z, sink = Math.min(m.velocity.y, 0), rate = (G0 * Math.tan(Math.min(Math.abs(m.ad.phi), 60 * DEG))) / gs;
+    let track = Math.atan2(vx, -vz), left = wrap180((m.nav.trackCmd - track) / DEG) * DEG, px = x, pz = z;
+    const turning = Math.abs(left) > 10 * DEG;
+    for (let t = 1; t <= 14 && turning; t++) {
+      const turn = clamp(left, -rate, rate);
+      track += turn; left -= turn;
+      px += Math.sin(track) * gs; pz -= Math.cos(track) * gs;
+      if (Math.max(Math.min(h, A.altitude), h + sink * t) - groundTop(world, px, pz) < 20) return true;
+    }
     const W = m.route.waypoints;
     let s = 0;
     for (let i = m.nav.index; i < W.length && s < far; i++) {
@@ -727,7 +753,9 @@ export function createAutopilot(m) {
           // (not on a climb: the way out over the hills is the plan's)
           if ((st.phase || A.altitude < m.altitude + 60) && hillAhead(world, navOk)) { breakOff(world, true); navOk = false; }
           else if (st.app) circleDown(world);
-        } else if (st.missed && !st.hold) {
+        } else if (st.hold) {
+          if (st.holdLead <= 0) holdAbove(world);
+        } else if (st.missed) {
           st.lookT = 5;
           if (!straightClear(world, A.heading * DEG, STRAIGHT_ON)) goRound(world, A.heading * DEG, false);
         }
