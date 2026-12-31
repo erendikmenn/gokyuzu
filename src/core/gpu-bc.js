@@ -408,6 +408,7 @@ const formatOf = (kind, family) => FAMILIES[family][KINDS[kind].two ? 'two' : 'c
 /** The GL name of a kind's format. */
 export const glFormat = (kind, family = 'bc') => formatOf(kind, family)[KINDS[kind].srgb ? 'srgb' : 'gl'];
 const BLOCK = 16;   // bytes, all formats
+const LUMP = 2e6, STEPS = 3;   // bytes and levels written in one frame (copyPaced: small levels share one)
 const LINE = [256, 1024], KEEP = 128;   // blocks in a row of the drawing: of a small job (KEEP rows: one drawing, kept), of a large one …
 const ROWS = 1024, BAND = 64;           // … and the rows it has at most (16 MB), or a gentle job draws in one frame (1024 x 1024 texels)
 const side = (n, l) => Math.max(1, n >> l), blocks = (n) => Math.ceil(n / 4);
@@ -424,6 +425,17 @@ export function chainLayout(w, h, levels, count = 1) {
   return { parts, bytes: at };
 }
 
+/** The levels copyPaced writes in each frame. The small ones first: they also bring the blocks out of the pixel buffer. */
+export function framesOf(parts) {
+  const frames = [];
+  for (let to = parts.length; to > 0;) {
+    let from = to - 1, bytes = parts[from].bytes;
+    while (from && to - from < STEPS && bytes + parts[from - 1].bytes <= LUMP) bytes += parts[--from].bytes;
+    frames.push({ from, to });
+    to = from;
+  }
+  return frames;
+}
 /**
  * How a job is drawn: its blocks lie in the drawing as they do in the buffer, one after the other, `line` to a row, `rows` rows at a time.
  * Returns [{ top, rows, draws }]: the band's first row, its rows, and rectangles [part, picture, x, y, width, height, first]
@@ -471,6 +483,13 @@ const made = new WeakMap();
  *                    picture in bands over several frames (its sources stay until job.done)
  *   job.ready()      may its blocks be copied without waiting? · job.done: the same as a promise
  *   job.copyTo(texture, layer = 0)   a compressedTexture of the same size and levels · job.free()
+ *                    { from, to }: these levels only · { first, count }: these pictures only
+ *   job.copyPaced(texture)           the same into a new array in flight, over several frames. Direct3D 11 clears a level of a new
+ *                    array when a part of it is written, and reads a layer back on its next two writes, waiting for the card each
+ *                    time (docs/perf/windows-ve-mini-2026-12.md). So a level is written whole, the large one in a frame of its own.
+ *   collect(kind, { w, h, levels, count })   → a job whose sources come one after the other, drawn over several frames and read
+ *                    once: await job.add(sources, [[picture, x, y], …]), then these sources may go; job.close() after the last,
+ *                    from there on it is a job as above
  */
 export function blockEncoder(renderer, family = 'bc') {
   if (!renderer || off || renderer.isWebGPURenderer || !renderer.getContext || switchedOff('bc', detectDevice())) return NONE;
@@ -507,8 +526,25 @@ export async function uploadPicture(renderer, image, like = {}, gentle = false, 
   }
 }
 
-async function uploadBands(renderer, image, t, signal) {
-  const { width: w, height: h } = image;
+/** Rows `top` to `top + h` of a decoded picture (left open) as a texture of their own with a mip chain, in strips over several frames.
+ *  For a picture that would be too much memory at once: 4096² with its mips is 85 MB. */
+export async function uploadPart(renderer, image, like, top, h) {
+  const t = new THREE.Texture(image);
+  t.colorSpace = like.colorSpace || THREE.NoColorSpace;
+  t.flipY = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  try {
+    await uploadBands(renderer, image, t, undefined, top, h);
+    return t;
+  } catch (error) {
+    t.dispose();
+    throw error;
+  }
+}
+
+async function uploadBands(renderer, image, t, signal, top = 0, h = image.height) {
+  const { width: w } = image;
   const gl = renderer.getContext(), rows = Math.max(4, Math.floor(STRIP / w) & ~3);
   t.image = { width: w, height: h };
   t.source.dataReady = false;   // (storage only)
@@ -516,7 +552,7 @@ async function uploadBands(renderer, image, t, signal) {
   const bind = () => { renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(t).__webglTexture); };
   for (let y = 0; y < h; y += rows) {
     signal?.throwIfAborted();
-    const strip = await createImageBitmap(image, 0, y, w, Math.min(rows, h - y), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const strip = await createImageBitmap(image, 0, top + y, w, Math.min(rows, h - y), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     try {
       signal?.throwIfAborted();
       bind();
@@ -535,7 +571,7 @@ async function uploadBands(renderer, image, t, signal) {
 const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
 let frames = Promise.resolve();
-const nextFrame = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
+export const nextFrame = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else
@@ -680,7 +716,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     if (!x.u && !x.broken && compiled(x)) x.broken = !linked(x);
     return !!x.u;
   }
-  /** Draws a band of a job (bandsOf) and reads it into its buffer. */
+  /** Draws a band of a job (bandsOf) and reads it into its buffer (without one: only draws). */
   function draw(kind, sources, band, { at, base, layer, buf, rt, line }) {
     const prog = programs[kind];
     gl.bindVertexArray(vao);
@@ -696,7 +732,6 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     gl.colorMask(true, true, true, true);
     for (const p of [gl.PACK_ROW_LENGTH, gl.PACK_SKIP_ROWS, gl.PACK_SKIP_PIXELS]) gl.pixelStorei(p, 0);
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
     gl.uniform1i(prog.u.uLine, line);
     let level = -1;
     for (const [p, i, x, y, w, h, first] of band.draws) {
@@ -706,8 +741,11 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
       gl.uniform4i(prog.u.uRect, at[i][0] >> p.level, at[i][1] >> p.level, p.w, p.h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    gl.readPixels(0, 0, line, band.rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, band.top * line * BLOCK);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    if (buf) {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.readPixels(0, 0, line, band.rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, band.top * line * BLOCK);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    }
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
     sources.forEach((s, i) => gl.bindSampler(i, null));
     renderer.resetState();
@@ -737,26 +775,80 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
       kind, bytes,
       ready() { if (fence && fenceDone(fence)) { gl.deleteSync(fence); fence = null; } return !fence && (!bands.length || gl.isContextLost()); },
       get done() { return new Promise((r) => { const look = () => (job.ready() ? r() : setTimeout(look, 4)); look(); }); },
-      copyTo(texture, layer = 0) {
-        const t1 = performance.now(), n = at.length;
-        renderer.initTexture(texture);
-        const arr = !!texture.isCompressedArrayTexture, T = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
-        const fmt = glFormat(kind, family);
-        renderer.state.activeTexture(gl.TEXTURE0);
-        renderer.state.bindTexture(T, glTexture(texture));
-        gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
-        for (const p of parts) {
-          if (arr) gl.compressedTexSubImage3D(T, p.level, 0, 0, layer, p.w, p.h, n, fmt, p.bytes, p.at);
-          else gl.compressedTexSubImage2D(T, p.level, 0, 0, p.w, p.h, fmt, p.bytes, p.at);
-        }
-        gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
-        stats.ms += performance.now() - t1;
-      },
+      copyTo(texture, layer = 0, part) { copy(texture, layer, part); },
+      copyPaced(texture) { return paced(copy, parts, texture); },
       free() {
         open = false;
         if (fence) { gl.deleteSync(fence); fence = null; }
         if (how.rt !== small) { gl.deleteTexture(how.rt); how.rt = small; }
         giveBack(buf, bytes);
+      },
+    };
+    const copy = copier(kind, parts, at.length, buf);
+    return job;
+  }
+  /** Writes a job's blocks from its buffer into a texture. */
+  function copier(kind, parts, n, buf) {
+    return (texture, layer = 0, { from = 0, to = parts.length, first = 0, count = n } = {}) => {
+      const t1 = performance.now();
+      renderer.initTexture(texture);
+      const arr = !!texture.isCompressedArrayTexture, T = arr ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+      const fmt = glFormat(kind, family);
+      renderer.state.activeTexture(gl.TEXTURE0);
+      renderer.state.bindTexture(T, glTexture(texture));
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buf);
+      for (const p of parts.slice(from, to)) {
+        const one = p.bytes / n;
+        if (arr) gl.compressedTexSubImage3D(T, p.level, 0, 0, layer, p.w, p.h, count, fmt, one * count, p.at + one * first);
+        else gl.compressedTexSubImage2D(T, p.level, 0, 0, p.w, p.h, fmt, p.bytes, p.at);
+      }
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+      stats.ms += performance.now() - t1;
+    };
+  }
+  async function paced(copy, parts, texture) {
+    for (const part of framesOf(parts)) { await nextFrame(); copy(texture, 0, part); }
+  }
+  function collect(kind, { w, h, levels, count }) {
+    const { parts, bytes: used } = chainLayout(w, h, levels, count), line = LINE[1];
+    const [all] = bandsOf(parts, count, line, Infinity), bytes = all.rows * line * BLOCK;
+    if (all.rows > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('too many blocks for one drawing');
+    let rt = target(line, all.rows), buf = null, fence = null;
+    renderer.resetState();
+    stats.jobs++; stats.bytes += used;
+    const job = {
+      kind, bytes,
+      async add(sources, pictures) {
+        const at = [];
+        for (const [i, x, y] of pictures) at[i] = [x, y];
+        const mine = all.draws.filter((d) => at[d[1]]);
+        while (mine.length) {
+          const draws = [];
+          for (let n = 0; mine.length && (!n || n + mine[0][4] * mine[0][5] <= BAND * line);) { n += mine[0][4] * mine[0][5]; draws.push(mine.shift()); }
+          await nextFrame();
+          if (!rt) return;
+          const t1 = performance.now();
+          draw(kind, sources, { draws }, { at, base: 0, layer: 0, rt, line });
+          gl.flush();
+          stats.ms += performance.now() - t1;
+        }
+      },
+      close() {
+        buf = buffer(bytes);
+        draw(kind, [], { top: 0, rows: all.rows, draws: [] }, { rt, line, buf });
+        gl.deleteTexture(rt); rt = null;
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+      },
+      ready() { if (fence && fenceDone(fence)) { gl.deleteSync(fence); fence = null; } return !fence && (!!buf || gl.isContextLost()); },
+      get done() { return new Promise((r) => { const look = () => (job.ready() ? r() : setTimeout(look, 4)); look(); }); },
+      copyTo(texture, layer = 0, part) { copier(kind, parts, count, buf)(texture, layer, part); },
+      copyPaced(texture) { return paced(copier(kind, parts, count, buf), parts, texture); },
+      free() {
+        if (rt) gl.deleteTexture(rt);
+        if (fence) gl.deleteSync(fence);
+        if (buf) giveBack(buf, bytes);
+        rt = buf = fence = null;
       },
     };
     return job;
@@ -839,7 +931,7 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     return err === gl.NO_ERROR && got.every(([kind, worst, mean]) => worst <= 40 && mean <= (kind === 'array' ? 6 : 4));
   }
 
-  const enc = { ok: false, ready: null, family, start, has, stats };
+  const enc = { ok: false, ready: null, family, start, collect, has, stats };
   enc.ready = (async () => {
     const all = [...Object.values(programs), checker, layerChecker];
     while (!all.every(compiled) && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 5));

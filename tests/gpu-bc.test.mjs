@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { depthTextures } from '../src/world-sf/terrain-depth.js';
 import * as THREE from 'three';
-import { chainLayout, bandsOf, compressedTexture, blockEncoder, textureEncoder, compressInto, uploadPicture, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
+import { chainLayout, bandsOf, framesOf, compressedTexture, blockEncoder, textureEncoder, compressInto, uploadPicture, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
 import { setAnisotropy } from '../src/world-sf/city_material.js';
 
 let bad = 0;
@@ -22,7 +22,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
 // further read into a buffer waits for the card). The shader finds its block as below (gpu-bc.js load).
 {
   const SHAPES = [['a terrain tile', 512, 512, 10, 1, 256, 1024], ['its small copy', 256, 256, 9, 1, 256, 1024], ['off the grid', 260, 132, 5, 3, 256, 1024], ['the self test', 16, 16, 3, 1, 256, 1024],
-    ['the atlas', 512, 512, 10, 44, 1024, 1024], ['a large picture in flight', 2048, 1024, 12, 1, 1024, 64], ['a wide one in flight', 4096, 516, 13, 1, 1024, 64]];
+    ['the atlas', 512, 512, 10, 44, 1024, 1024], ['the atlas read once', 512, 512, 10, 50, 1024, Infinity], ['a large picture in flight', 2048, 1024, 12, 1, 1024, 64], ['a wide one in flight', 4096, 516, 13, 1, 1024, 64]];
   for (const [name, w, h, levels, count, line, rows] of SHAPES) {
     const { parts, bytes } = chainLayout(w, h, levels, count), bands = bandsOf(parts, count, line, rows), seen = new Uint8Array(bytes / 16);
     let wrong = 0, twice = 0, outside = 0, row = 0;
@@ -40,6 +40,11 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
     }
     check(`${name}: every block once and in its place (${bands.length} read${bands.length > 1 ? 's' : ''})`, !wrong && !twice && !outside && seen.every(Boolean) && row * line * 16 >= bytes, JSON.stringify({ wrong, twice, outside, row }));
   }
+  // an array in flight: every level once and whole, the facades' largest one alone in its frame
+  const parts = chainLayout(512, 512, 10, 50).parts, frames = framesOf(parts);
+  check('a level is written once', frames.flatMap(({ from, to }) => parts.slice(from, to)).map((p) => p.level).sort((a, b) => a - b).join() === '0,1,2,3,4,5,6,7,8,9');
+  check('the large levels have a frame each', JSON.stringify(frames.slice(-2)) === '[{"from":1,"to":2},{"from":0,"to":1}]', JSON.stringify(frames));
+  check('the small ones share theirs, three at most', frames.length === 5 && frames.every(({ from, to }) => to - from <= 3));
   check('a terrain tile is one read', bandsOf(chainLayout(512, 512, 10).parts, 1, 256, 1024).length === 1);
 }
 // 2. textures: storage only
