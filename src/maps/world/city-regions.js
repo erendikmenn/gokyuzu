@@ -79,6 +79,61 @@ const tin=paint([[96,130,106],[138,142,142],[126,68,54],[112,116,118],[88,118,98
 // known monument gets the front of an office tower.
 const churches=(kind,list)=>list.map(at=>[...at,kind]);
 
+// North America. Brown sandstone; bricks from buff to oxblood; boarded walls
+// in white, sage and barn red; the pastels of South Beach; asphalt shingles.
+const brownstone=paint([[128,94,74],[112,82,66],[142,108,86],[158,134,110],[178,166,146],[134,78,62],[104,88,80]],[205,200,190]);
+const pressed=paint([[164,104,80],[138,84,68],[182,136,104],[120,80,66],[172,120,92],[150,112,88],[194,160,126]],[194,150,124]);
+const buff=paint([[196,176,140],[176,150,116],[206,196,176],[160,112,82],[148,92,72],[186,160,124],[132,104,84]],[212,198,176]);
+const postwar=paint([[168,108,84],[150,92,72],[186,160,132],[206,190,168],[134,96,80],[176,128,98],[158,120,100]],[206,178,154]);
+const boards=paint([[238,236,230],[206,212,214],[222,214,190],[176,188,172],[196,180,154],[160,172,184],[166,92,76]],[240,238,232]);
+const shingles=paint([[96,96,98],[118,110,102],[84,86,90],[132,126,120],[110,96,84],[92,104,98],[146,144,142]],[180,179,177]);
+const southBeach=paint([[244,238,224],[240,186,172],[242,218,142],[160,220,202],[160,200,228],[240,182,138],[210,190,226]],[247,246,241]);
+const boom=paint([[230,218,190],[226,200,164],[218,178,150],[234,228,212],[212,190,150],[222,208,178],[204,160,132]],[236,230,218]);
+const seaside=paint([[240,239,234],[230,228,220],[236,226,208],[220,226,228],[240,232,222],[212,208,200],[228,214,194]],[242,241,236]);
+const barrel=paint([[184,180,172],[178,104,74],[170,122,94],[150,148,144],[186,142,118],[142,92,72],[172,164,150]],[190,186,180]);
+const mission=paint([[240,234,222],[232,220,196],[222,200,166],[236,228,216],[212,184,150],[226,206,186],[206,196,178]],[242,236,226]);
+const tract=paint([[238,232,218],[222,206,178],[206,190,164],[232,216,190],[196,186,170],[214,192,170],[186,196,190]],[240,236,226]);
+const spring=paint([[190,160,126],[170,116,88],[204,188,158],[150,98,78],[194,176,146],[178,140,104],[134,112,94]],[206,190,162]);
+const clay=paint([[176,104,74],[160,92,66],[186,122,88],[142,100,80],[150,140,128],[186,136,104],[124,110,100]],[190,186,180]);
+const bedford=paint([[186,180,166],[168,162,150],[196,188,168],[150,146,138],[178,160,134],[156,110,88],[202,196,180]],[208,204,194]);
+const common=paint([[150,92,70],[128,80,64],[172,128,96],[182,146,112],[140,104,82],[160,84,64],[118,92,80]],[190,148,122]);
+const glazedBrick=paint([[234,226,206],[222,210,184],[240,236,226],[206,192,166],[196,204,190],[214,196,168],[186,176,160]],[240,236,226]);
+const frame=paint([[222,218,208],[200,196,188],[176,172,164],[214,204,184],[230,228,222],[188,176,158],[156,154,150]],[232,229,222]);
+const montreal=paint([[186,184,176],[166,164,158],[198,194,182],[148,146,142],[176,164,146],[158,108,88],[204,202,196]],[210,208,200]);
+const walkUp=paint([[168,124,92],[150,98,74],[188,158,118],[136,92,74],[176,140,104],[160,110,84],[196,174,140]],[204,178,146]);
+// Towers of an unknown colour.
+const manhattan=[[236,222,194],[222,204,172],[206,198,184],[240,236,226],[196,170,138],[178,176,170],[214,190,156]];
+const bright=[[248,247,242],[240,236,226],[226,232,234],[246,238,222],[214,224,228],[236,228,214],[232,232,228]];
+const smoked=[[178,176,170],[206,200,188],[150,156,160],[222,214,198],[190,198,204],[166,158,146],[232,228,218]];
+
+// The border of Canada from the Pacific to Lake Erie and on to the Bay of
+// Fundy. Both sides use these points: an outline that reached far into a
+// neighbour would keep its set over the neighbour's cities (leftRegion).
+// Thinned from Natural Earth 1:10m, moved to the middle of the river where
+// a city stands on both banks.
+const lakes=[
+  [-124.76,48.49],[-123.585,48.213],[-123.273,48.267],[-123.119,48.415],[-123.26,48.683],[-123.003,48.785],[-123.313,49],[-123.07,49],[-123.058,49.003],[-123.045,49],[-122.873,49],[-122.28,49],[-122.27,49.003],[-122.24,49.003],[-122.23,49],[-95.177,49],[-95.161,49.369],
+  [-94.839,49.309],[-94.711,48.808],[-94.593,48.726],[-93.6,48.526],[-93.492,48.542],[-93.46,48.557],[-93.451,48.597],[-93.384,48.604],[-93.384,48.616],[-93.258,48.63],[-93.132,48.625],[-92.649,48.536],
+  [-92.719,48.46],[-92.491,48.433],[-92.372,48.223],[-92.07,48.347],[-91.428,48.036],[-90.874,48.234],[-90.75,48.084],[-90.12,48.115],[-89.92,47.987],[-89.364,47.98],[-88.347,48.299],
+  [-84.879,46.898],[-84.694,46.565],[-84.567,46.461],[-84.492,46.457],[-84.423,46.512],[-84.332,46.513],[-84.33,46.503],[-84.305,46.502],[-84.197,46.546],[-84.11,46.526],[-84.159,46.433],[-84.105,46.348],
+  [-84.119,46.314],[-83.965,46.063],[-83.614,46.116],[-83.474,46.023],[-83.637,45.774],[-82.548,45.335],[-82.145,43.601],[-82.411,43.051],[-82.415,42.983],[-82.465,42.884],[-82.483,42.719],
+  [-82.526,42.62],[-82.576,42.572],[-82.644,42.558],[-82.8,42.418],[-82.924,42.352],[-82.959,42.339],[-83.019,42.329],[-83.052,42.321],[-83.06,42.319],[-83.074,42.319],[-83.079,42.309],[-83.129,42.24],[-83.127,42.116],[-83.141,42.112],[-83.159,42.046],[-83.157,42],
+  [-83.097,41.876],[-82.711,41.68],[-82.425,41.677],[-81.277,42.209],[-80.247,42.365]],
+  seaway=[
+  [-78.963,42.84],[-78.904,42.889],[-78.909,42.93],[-78.915,42.948],[-78.984,42.976],[-79.032,43.013],[-79.023,43.062],[-79.045,43.069],[-79.0755,43.0765],[-79.0677,43.0902],[-79.0583,43.109],[-79.066,43.119],[-79.046,43.155],[-79.049,43.171],[-79.057,43.26],[-79.075,43.264],[-79.092,43.343],[-79.174,43.465],
+  [-78.688,43.632],[-76.842,43.626],[-76.455,44.084],[-76.317,44.185],[-76.186,44.226],[-76.169,44.242],[-76.179,44.279],[-76.15,44.305],[-75.87,44.409],[-75.74,44.525],[-75.67,44.578],
+  [-75.56,44.655],[-75.51,44.697],[-75.2,44.868],[-75.015,44.966],[-74.868,45.01],[-74.696,44.998],[-72.185,45.01],[-72.18,44.998],[-72.048,44.998],[-72.043,45.011],[-72.003,45.011],[-71.803,45.012],[-71.504,45.014],[-71.334,45.289],[-71.16,45.246],[-70.993,45.348],[-70.892,45.235],
+  [-70.813,45.423],[-70.654,45.395],[-70.73,45.508],[-70.263,45.923],[-70.281,46.212],[-70.074,46.42],[-70.008,46.704],[-69.251,47.453],[-69.07,47.432],[-69.057,47.269],[-68.906,47.19],
+  [-68.626,47.255],[-68.6,47.2555],[-68.592,47.275],[-68.467,47.306],[-68.435,47.291],[-68.386,47.302],[-68.382,47.328],[-68.36,47.354],[-68.25,47.354],[-68.184,47.333],[-68.039,47.245],[-67.942,47.186],[-67.94,47.166],[-67.809,47.075],
+  [-67.807,45.713],[-67.431,45.598],[-67.429,45.387],[-67.475,45.282],[-67.428,45.237],[-67.356,45.166],[-67.319,45.154],[-67.303,45.155],[-67.302,45.166],[-67.281,45.167],[-67.28,45.186],[-67.25,45.186],[-67.176,45.179],
+  [-66.998,44.92],[-66.975,44.917],[-66.968,44.875],[-66.95,44.85]],
+  // From the Beaufort Sea to the Dixon Entrance.
+  alaska=[
+  [-141,70],[-141.01,69.65],[-140.995,60.304],[-140.016,60.187],[-139.68,60.327],[-139.079,60.341],[-139.182,60.073],
+  [-137.611,59.239],[-137.487,58.9],[-136.569,59.172],[-136.468,59.462],[-136.275,59.486],[-136.35,59.592],[-136.258,59.622],[-135.483,59.792],[-135.088,59.607],[-135.016,59.543],
+  [-135.096,59.419],[-134.958,59.281],[-134.692,59.235],[-134.222,58.843],[-133.831,58.718],[-133.392,58.404],[-132.231,57.197],[-132.341,57.08],[-132.032,57.028],[-132.107,56.859],
+  [-131.872,56.793],[-131.826,56.593],[-131.56,56.594],[-130.76,56.345],[-130.404,56.122],[-130.072,56.084],[-130.017,55.919],[-130.144,55.724],[-129.978,55.273],[-130.621,54.708],
+  [-131.5,54.65],[-133.6,54.45]];
 /* id       the folder under regions/ and the name in the statistics
  * within   the set whose outline surrounds this one. Its own comes first in
  *          the list and is loaded as soon as the flight enters
@@ -97,6 +152,9 @@ const churches=(kind,list)=>list.map(at=>[...at,kind]);
  *          the optional tiles the share of tiled roofs in place of `tiled`
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
+ * slim     cells whose last quarter holds one whole window, for the narrow
+ *          sides of a bay
+ * house    a small building below this height in metres is a house (9)
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
  *          named by brick, 'ruin' bare masonry, 'rampart' bare red brick
@@ -107,6 +165,11 @@ const churches=(kind,list)=>list.map(at=>[...at,kind]);
  *          an unmeasured one in a district of these stays low
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
+ * towers   {office, flats, tints}: walls above 38 m, by the use of the
+ *          building, shared cells or the region's own, and the colours of
+ *          the shared ones. Without it the towers are those of everywhere
+ * rise     [least, most]: the same height range for the unmeasured houses
+ *          of every core
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
@@ -1187,6 +1250,209 @@ export const regions=[{
   tiled:[.1,.14,.86],
   deck:'roof_gravel',
   pitched:[420,13],
+},{
+  id:'canada',
+  lands:[[...lakes,...seaway,
+      [-66.85,44.45],[-66.3,43.1],[-60,44.9],[-59.4,46.2],[-59.6,47.4],[-57.4,47.35],[-56.6,47],[-56,46.88],[-55.4,46.6],[-52.4,46.4],[-52,49],[-55.3,53.5],[-60,58],[-60.5,66],[-74,76.5],
+      [-74,78.5],[-61,82.4],[-65,83.5],[-95,82],[-126,76],[-126,71.5],...alaska,[-131.5,51.5],[-128.8,50.2],[-125.6,48.4]]],
+  cells:[
+    ['canada_bay_and_gable',8.8,6.7,2,pressed,'blank_brick'],
+    ['canada_plex',8.8,6.2,2,montreal,'blank_brick'],
+    ['canada_walk_up',8.2,5.9,2,walkUp,'blank_brick'],
+    ['canada_slab',8,5.7,2,frame],
+    ['canada_house',8.4,5.6,2,boards],
+    ['canada_sandstone',8,8.8,2,pale],
+    ['canada_shops',8,4.4,1],
+    ['canada_shingle',5,5,0,shingles],
+  ],
+  old:['canada_walk_up','canada_bay_and_gable','canada_walk_up','canada_walk_up','canada_bay_and_gable'],
+  modern:['canada_slab','canada_walk_up','canada_slab'],
+  houses:['canada_house','canada_house','canada_walk_up','canada_house'],
+  commerce:['canada_walk_up','canada_slab','canada_sandstone','canada_slab'],
+  civic:['canada_sandstone'],
+  brick:'canada_walk_up',
+  rear:'canada_walk_up',
+  cores:[[43.655,-79.395,4.4],[45.515,-73.575,5],[46.812,-71.212,1.6],[45.42,-75.695,1.8],[49.28,-123.115,1.6],[44.648,-63.575,1.2],
+    [49.898,-97.139,1.3],[43.256,-79.87,1.3],[48.427,-123.365,1],[51.047,-114.07,.9],[53.543,-113.49,.9]],
+  // Outside stairs in Montréal and Québec, bay windows and gables in Toronto.
+  quarters:[[45.525,-73.59,7500,['canada_plex','canada_plex','canada_walk_up','canada_plex','canada_plex']],[46.812,-71.212,4000,['canada_plex','canada_sandstone','canada_plex','canada_walk_up']],
+    [43.656,-79.4,6000,['canada_bay_and_gable','canada_bay_and_gable','canada_walk_up','canada_bay_and_gable']]],
+  // Toronto: Old City Hall, the Legislature, Casa Loma, Union Station, the
+  // Museum. Ottawa: Parliament Hill, Château Laurier. Québec and
+  // Montréal: Château Frontenac, Notre-Dame, City Hall, the Oratory.
+  places:[[43.6527,-79.3818,62,'stone'],[43.6626,-79.3916,74,'stone'],[43.6781,-79.4094,30,'stone'],[43.6447,-79.3804,90,'stone'],[43.6677,-79.3947,65,'stone'],
+    [45.4246,-75.6995,170,'stone'],[45.4256,-75.6952,64,'stone'],[46.8118,-71.2055,60,'brick'],[45.5044,-73.556,35,'stone'],[45.5088,-73.5541,30,'stone'],[45.492,-73.6169,55,'stone']],
+  towers:{office:['glass_blue','glass_dark','glass_sky','piers_light','glass_blue','grid_precast','office_concrete','glass_green'],
+    flats:['glass_res','canada_slab','glass_res','canada_slab','highrise_res','glass_res'],tints:smoked},
+  age:.05,
+  rise:[5.5,13],
+  tiled:[.3,.05,.96],
+  pitched:[520,12],
+},{
+  id:'us_florida',
+  lands:[[[-87.75,30.1],[-87.45,30.45],[-87.6,31],[-85,31],[-84.86,30.7],[-82.21,30.57],[-82.05,30.36],[-82.02,30.75],[-81.2,30.72],[-79.85,27.5],[-79.85,25.2],[-81.6,24.3],[-83.1,24.4],[-83.3,28],[-84.2,29.6],[-85.4,29.4]]],
+  cells:[
+    ['us_florida_deco',8.4,6.2,2,southBeach],
+    ['us_florida_mediterranean',8,6.4,2,boom],
+    ['us_florida_gallery',8,5.8,2,southBeach],
+    ['us_florida_condominium',8,6.2,2,seaside],
+    ['us_florida_block',8.4,5.6,2,southBeach],
+    ['us_florida_keystone',8,9,2,pale],
+    ['us_florida_shops',8,4.5,1],
+    ['us_florida_barrel',5,5,0,barrel],
+  ],
+  old:['us_florida_deco','us_florida_mediterranean','us_florida_deco','us_florida_gallery','us_florida_deco'],
+  modern:['us_florida_gallery','us_florida_condominium','us_florida_gallery','us_florida_condominium','us_florida_block'],
+  houses:['us_florida_block','us_florida_block','us_florida_mediterranean','us_florida_block'],
+  commerce:['us_florida_gallery','us_florida_keystone','us_florida_condominium','us_florida_deco'],
+  civic:['us_florida_keystone'],
+  rear:'us_florida_block',
+  cores:[[25.785,-80.134,2.4],[25.775,-80.195,1.1],[25.766,-80.22,1.6],[25.75,-80.263,1.8],[26.705,-80.038,1.4],[27.95,-82.457,1.1],[28.541,-81.379,.9],[29.894,-81.313,1],[24.556,-81.8,1.2]],
+  // Española Way, Coral Gables, Palm Beach, Saint Augustine; Ocean Drive.
+  quarters:[[25.787,-80.1335,150,['us_florida_mediterranean']],
+    ...[[25.75,-80.263,4200],[26.705,-80.038,4000],[29.894,-81.313,2000]].map(at=>[...at,['us_florida_mediterranean','us_florida_mediterranean','us_florida_block','us_florida_mediterranean'],[4.5,7]]),
+    [25.781,-80.132,1500,['us_florida_deco','us_florida_deco','us_florida_deco','us_florida_gallery']]],
+  // Vizcaya, the Dade County Courthouse.
+  places:[[25.7444,-80.2105,28,'stone'],[25.7746,-80.1951,24,'stone']],
+  // Nobody has recorded the use of most towers: they draw from the offices,
+  // but Brickell and the beach are balconies.
+  towers:{office:['glass_blue','us_florida_condominium','glass_sky','us_florida_condominium','ribbon_light','glass_blue','us_florida_condominium','glass_green'],
+    flats:['us_florida_condominium','us_florida_condominium','glass_res','us_florida_condominium','highrise_res'],tints:bright},
+  age:.06,
+  rise:[5,10.5],
+  tiled:[.06,.05,.92],
+  deck:'roof_gravel',
+  pitched:[620,10],
+},{
+  // California but for San Francisco Bay, which keeps the shared cells,
+  // Nevada, Arizona and New Mexico; Hawaii.
+  id:'us_southwest',
+  lands:[[[-124.9,42],[-114.05,42],[-114.05,37],[-103,37],[-103.06,32],[-106.62,31.99],[-106.517,31.774],[-106.53,31.783],[-108.215,31.783],[-108.215,31.327],[-109.411,31.327],[-111.006,31.327],[-111.067,31.334],[-112.795,31.871],[-112.8,31.891],[-112.86,31.892],[-114.74,32.474],[-114.805,32.476],[-114.809,32.511],
+      [-114.796,32.552],[-114.803,32.594],[-114.719,32.713],[-114.72,32.727],[-114.741,32.727],[-114.745,32.712],[-115.353,32.665],[-116.64,32.578],[-117.13,32.53],[-118.9,32.6],[-121,33.7],[-122.5,36.4],[-122.6,37.1],[-121.65,37.1],[-121.65,38.2],[-122.3,38.35],[-123.4,38.3],[-124.9,40.4]],
+    [[-160.6,21.6],[-159.6,22.5],[-155.8,20.8],[-154.6,19.5],[-155.7,18.7],[-158.3,20.9]]],
+  cells:[
+    ['us_southwest_spanish',8,6.2,2,mission],
+    ['us_southwest_flats',8.2,6,2,mission],
+    ['us_southwest_loft',8,7.2,2,spring,'blank_brick'],
+    ['us_southwest_dingbat',8,5.6,2,tract],
+    ['us_southwest_ranch',8.4,5.6,2,tract],
+    ['us_southwest_moderne',8,9,2,pale],
+    ['us_southwest_shops',8,4.4,1],
+    ['us_southwest_clay',5,5,0,clay],
+  ],
+  old:['us_southwest_flats','us_southwest_spanish','us_southwest_flats','us_southwest_loft','us_southwest_spanish'],
+  modern:['us_southwest_dingbat','us_southwest_flats','us_southwest_dingbat','us_southwest_dingbat'],
+  houses:['us_southwest_ranch','us_southwest_ranch','us_southwest_spanish','us_southwest_ranch'],
+  commerce:['us_southwest_loft','us_southwest_moderne','us_southwest_dingbat','us_southwest_loft'],
+  civic:['us_southwest_moderne'],
+  brick:'us_southwest_loft',
+  rear:'us_southwest_flats',
+  cores:[[34.055,-118.262,3],[34.1,-118.325,2.2],[32.72,-117.16,1.4],[34.146,-118.146,1.2],[34.016,-118.492,1.2],[33.77,-118.19,1.3],[34.421,-119.7,1.6],[38.581,-121.493,1.2],[35.687,-105.938,1.4],[21.309,-157.862,.9]],
+  // The brick lofts of Broadway, Spring and Main Street; Santa Barbara and
+  // Santa Fe in white and earth, the villas of Beverly Hills.
+  quarters:[[34.0465,-118.25,950,['us_southwest_loft','us_southwest_loft','us_southwest_loft','us_southwest_flats']],
+    ...[[34.421,-119.7,5000],[35.687,-105.938,5000],[34.079,-118.411,1900]].map(at=>[...at,['us_southwest_spanish','us_southwest_spanish','us_southwest_flats','us_southwest_spanish']])],
+  // Los Angeles Library, the Capitol of California.
+  places:[[34.0503,-118.255,60,'stone'],[38.5766,-121.4936,40,'stone']],
+  towers:{office:['glass_dark','glass_blue','glass_dark','ribbon_light','office_granite','glass_sky','piers_light','glass_dark'],
+    flats:['glass_res','highrise_res','modern_midrise','glass_res','us_southwest_loft'],tints:smoked},
+  age:.1,
+  rise:[5.5,12],
+  tiled:[.15,.06,.93],
+  deck:'roof_gravel',
+  pitched:[620,10],
+},{
+  // From Maine to Virginia.
+  id:'us_northeast',
+  lands:[[...lakes.slice(-1),...seaway,[-66.6,44.3],[-69,43],[-69.4,41],[-73,40.2],[-75.6,36.5],[-80.5,36.5],[-80.5,42.33]]],
+  cells:[
+    ['us_northeast_brownstone',9.4,7,2,brownstone,'blank_brick'],
+    ['us_northeast_tenement',8.9,6.2,2,pressed,'blank_brick'],
+    ['us_northeast_apartments',8.4,6.2,2,buff,'blank_brick'],
+    ['us_northeast_housing',8.4,5.8,2,postwar,'blank_brick'],
+    ['us_northeast_frame',8.4,5.6,2,boards],
+    ['us_northeast_limestone',8,9,2,pale],
+    ['us_northeast_shops',8,4.5,1],
+    ['us_northeast_shingle',5,5,0,shingles],
+  ],
+  old:['us_northeast_tenement','us_northeast_apartments','us_northeast_tenement','us_northeast_brownstone','us_northeast_apartments','us_northeast_tenement'],
+  modern:['us_northeast_housing','us_northeast_apartments','us_northeast_housing'],
+  houses:['us_northeast_frame','us_northeast_frame','us_northeast_housing','us_northeast_frame'],
+  commerce:['us_northeast_apartments','us_northeast_limestone','us_northeast_housing','us_northeast_apartments'],
+  civic:['us_northeast_limestone'],
+  slim:['us_northeast_brownstone','us_northeast_tenement'],
+  house:11,
+  brick:'us_northeast_apartments',
+  rear:'us_northeast_tenement',
+  cores:[[40.76,-73.978,6],[40.683,-73.965,4.2],[40.83,-73.92,3.6],[40.738,-74.035,1.8],[42.353,-71.07,2.4],[39.95,-75.163,2.8],[39.294,-76.615,2.2],[38.91,-77.03,2.6],
+    [40.441,-79.996,1.3],[41.824,-71.413,1.2],[42.652,-73.757,1.1],[42.886,-78.876,1.2],[41.308,-72.928,1],[37.541,-77.436,1.3]],
+  // Rows of brownstone in Brooklyn, Harlem and Boston's Back Bay; the
+  // tenements of the Lower East Side; apartment houses beside the park.
+  quarters:[...[[40.692,-73.995,1000],[40.671,-73.979,1200],[40.687,-73.968,900],[40.683,-73.938,1900],[40.809,-73.946,1100],[42.352,-71.078,1000]]
+    .map(at=>[...at,['us_northeast_brownstone','us_northeast_brownstone','us_northeast_tenement','us_northeast_brownstone']]),
+    // The ministries of Washington between the White House and the Capitol.
+    ...[[38.8935,-77.0275,700],[38.8868,-77.018,900]].map(at=>[...at,['us_northeast_limestone','us_northeast_limestone','us_northeast_housing','us_northeast_limestone']]),
+    [40.721,-73.986,1400,['us_northeast_tenement','us_northeast_tenement','us_northeast_tenement','us_northeast_apartments']],
+    ...[[40.774,-73.961,1300],[40.787,-73.976,1300]].map(at=>[...at,['us_northeast_apartments','us_northeast_brownstone','us_northeast_apartments','us_northeast_limestone','us_northeast_apartments']])],
+  // New York: St Patrick's, the Metropolitan, Grand Central, Natural History,
+  // City Hall, the Municipal Building, the Farley Post Office.
+  places:[[40.7586,-73.9763,48,'stone'],[40.7794,-73.9634,130,'stone'],[40.7526,-73.9773,62,'stone'],[40.7811,-73.9742,105,'stone'],[40.7127,-74.006,30,'stone'],[40.713,-74.0038,42,'stone'],[40.7515,-73.9959,95,'stone'],
+    // Washington: White House, Lincoln, Supreme Court, Library of Congress,
+    // National Gallery, Natural History, Union Station, the Cathedral.
+    [38.8976,-77.0366,100,'stone'],[38.8893,-77.0502,30,'stone'],[38.8906,-77.0044,45,'stone'],[38.8887,-77.0046,60,'stone'],[38.8913,-77.0199,100,'stone'],[38.8913,-77.026,110,'stone'],[38.8976,-77.0062,75,'stone'],[38.9306,-77.0708,60,'stone'],
+    // Philadelphia: City Hall, the Museum of Art. Boston: the State House,
+    // Trinity Church, the Library.
+    [39.9524,-75.1636,65,'stone'],[39.9656,-75.1809,85,'stone'],[42.3586,-71.0637,60,'brick'],[42.3501,-71.0755,43,'stone'],[42.3493,-71.0783,60,'stone']],
+  towers:{office:['deco_stone','glass_dark','office_stone','deco_stone','piers_light','glass_blue','office_granite','deco_stone','grid_precast','glass_sky','glass_dark'],
+    flats:['us_northeast_apartments','us_northeast_housing','us_northeast_apartments','apartment_brick','glass_res','us_northeast_apartments'],tints:manhattan},
+  age:.05,
+  rise:[6,16],
+  tiled:[.04,.04,.94],
+  pitched:[460,11],
+},{
+  // The rest of the United States; Alaska.
+  id:'us_central',
+  lands:[[...lakes,[-80.5,42.33],[-80.5,36.5],[-75.6,36.5],[-75,35],[-80.6,31.4],[-81.2,30.72],[-82.02,30.75],[-82.05,30.36],[-82.21,30.57],[-84.86,30.7],[-85,31],[-87.6,31],[-87.45,30.45],[-87.75,30.1],[-89,28.7],[-94,29.2],[-96.9,27.5],[-97,26],[-97.139,25.966],[-97.266,25.961],[-97.351,25.918],[-97.346,25.852],
+      [-97.376,25.847],[-97.39,25.866],[-97.404,25.851],[-97.425,25.855],[-97.45,25.88],[-97.49,25.88],[-97.495,25.9],[-97.538,25.902],[-97.605,25.98],[-97.66,26.028],[-97.878,26.064],[-98.065,26.042],[-98.083,26.071],[-98.103,26.075],[-98.15,26.064],
+      [-98.223,26.075],[-98.3,26.111],[-98.377,26.164],[-98.392,26.178],[-98.392,26.198],[-98.702,26.272],[-98.701,26.299],[-98.836,26.372],[-98.851,26.364],[-98.87,26.372],[-98.893,26.368],[-98.93,26.392],[-98.945,26.378],[-98.963,26.396],
+      [-99.006,26.394],[-99.012,26.411],[-99.085,26.411],[-99.106,26.423],[-99.091,26.484],[-99.165,26.54],[-99.178,26.614],[-99.462,27.057],[-99.452,27.261],[-99.521,27.311],[-99.485,27.392],[-99.473,27.427],[-99.473,27.468],
+      [-99.48,27.491],[-99.51,27.5],[-99.535,27.508],[-99.535,27.526],[-99.515,27.532],[-99.507,27.574],[-99.515,27.589],[-99.555,27.614],[-99.706,27.663],[-100.356,28.478],[-100.323,28.51],[-100.384,28.537],[-100.43,28.59],[-100.46,28.597],[-100.465,28.635],[-100.503,28.652],[-100.503,28.709],
+      [-100.525,28.711],[-100.525,28.805],[-100.624,28.925],[-100.683,29.067],[-100.796,29.258],[-100.864,29.291],[-100.915,29.337],[-100.998,29.372],[-101.026,29.414],[-101.038,29.46],[-101.164,29.501],[-101.405,29.778],[-102.321,29.894],[-102.406,29.777],
+      [-102.691,29.737],[-102.859,29.229],[-103.123,28.996],[-103.387,29.029],[-104.345,29.535],[-104.395,29.562],[-104.517,29.654],[-104.934,30.611],[-106.275,31.563],[-106.331,31.682],[-106.358,31.718],[-106.392,31.746],[-106.429,31.758],[-106.473,31.754],
+      [-106.48,31.748],[-106.521,31.75],[-106.517,31.774],[-106.62,31.99],[-103.06,32],[-103,37],[-114.05,37],[-114.05,42],[-124.9,42]],
+    [...alaska,[-137,57],[-147,59],[-155,55.5],[-165,53],[-168,53],[-168.4,65.5],[-166.8,68.6],[-156.5,71.6]]],
+  cells:[
+    ['us_central_greystone',9.4,6.8,2,bedford,'blank_brick'],
+    ['us_central_brick',8.4,6.2,2,common,'blank_brick'],
+    ['us_central_loop',8,7.4,2,glazedBrick,'blank_brick'],
+    ['us_central_international',8,6,2,frame],
+    ['us_central_frame',8.6,5.7,2,boards],
+    ['us_central_courthouse',8,9,2,pale],
+    ['us_central_shops',8,4.5,1],
+    ['us_central_shingle',5,5,0,shingles],
+  ],
+  old:['us_central_brick','us_central_greystone','us_central_brick','us_central_loop','us_central_brick'],
+  modern:['us_central_international','us_central_brick','us_central_international'],
+  houses:['us_central_frame','us_central_frame','us_central_brick','us_central_frame'],
+  commerce:['us_central_loop','us_central_international','us_central_loop','us_central_brick'],
+  civic:['us_central_courthouse'],
+  brick:'us_central_brick',
+  rear:'us_central_brick',
+  cores:[[41.885,-87.635,2.6],[41.94,-87.66,3],[41.912,-87.692,3],[41.8,-87.6,2],[38.627,-90.2,1.5],[42.332,-83.048,1.3],[41.499,-81.692,1.2],[39.103,-84.512,1.3],[43.04,-87.912,1.3],[44.977,-93.266,1.1],
+    [29.957,-90.066,1.5],[47.604,-122.332,1.2],[45.521,-122.675,1.2],[39.75,-104.996,1.1],[33.755,-84.39,.9],[32.782,-96.8,.8],[29.761,-95.364,.8],[39.099,-94.581,1.1],[40.76,-111.89,1]],
+  // The Loop in terracotta, greystones on the boulevards and in Lincoln Park.
+  quarters:[[41.8815,-87.63,1200,['us_central_loop','us_central_loop','us_central_brick','us_central_loop']],
+    ...[[41.92,-87.65,1300],[41.86,-87.705,1500],[41.815,-87.615,1300]].map(at=>[...at,['us_central_greystone','us_central_greystone','us_central_brick','us_central_greystone']])],
+  // Chicago: Field Museum, Art Institute, Union Station, Water Tower, Science
+  // and Industry. The Capitol of Colorado, the Alamo, the Old Courthouse.
+  places:[[41.8662,-87.6169,105,'stone'],[41.8796,-87.6226,100,'stone'],[41.8787,-87.6404,45,'stone'],[41.8972,-87.6244,12,'stone'],[41.7908,-87.5829,140,'stone'],
+    [39.7392,-104.9848,50,'stone'],[29.4257,-98.4861,14,'stone'],[38.6257,-90.1893,34,'stone']],
+  towers:{office:['glass_dark','glass_blue','deco_stone','glass_dark','piers_light','us_central_loop','grid_precast','glass_green','glass_dark','ribbon_light'],
+    flats:['us_central_international','glass_res','us_central_brick','us_central_international','highrise_res','glass_res'],tints:smoked},
+  age:.06,
+  rise:[5.5,14],
+  tiled:[.05,.04,.95],
+  pitched:[560,11],
 }];
 
 for(const r of regions) {
@@ -1197,9 +1463,10 @@ for(const r of regions) {
   r.quarters??=[];
   r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
-    r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name)});
+    r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name),slim:!!r.slim?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles]);
+  if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick]||r.brick;
   r.low=r.low?.map(name=>r.named[name]);
@@ -1284,7 +1551,7 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|rampart|castle|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
-  const low=around(r.quarters,lat,lon,{cx,cz},undefined,4);
+  const low=around(r.quarters,lat,lon,{cx,cz},undefined,4)||r.rise;
   if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   // One or two storeys, under a wooden roof mostly one.
   if(r.low?.includes(around(r.quarters,lat,lon,{cx,cz})?.[0]))return 5+draw(seed,8)/100;
@@ -1320,16 +1587,31 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const seed=key>>>24;
   const district=around(r.quarters,lastLat,lastLon,{cx,cz});
   const old=draw(seed,1)/256<(district?Math.max(share,.88):share);
-  const house=!civic&&!commercial&&area<380&&height<9;
+  const house=!civic&&!commercial&&area<380&&height<(r.house??9);
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   let wall=list[draw(seed,3)%list.length];
   if(height>10&&r.low?.includes(wall))wall=r.rear;
-  // Tall post-war blocks end in a terrace.
-  const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house?2:old?0:1];
+  // Tall post-war blocks end in a terrace. Where houses may be tall, a
+  // small one in an old row has the roof of its row.
+  const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:old?0:1];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
     roof:draw(seed,6)/256<tiled?r.roof:undefined};
 }
+
+const homes=/^(highrise_res|glass_res|modern_midrise|apartment_)/;
+/** The wall of a tower whose colour and material nobody has recorded, in
+ * place of the shared one. Null where the region has no towers of its own. */
+export function regionalTower(r,wall,seed) {
+  if(!r?.towers||wall.regional)return null;
+  const {tints,...uses}=r.towers,list=uses[homes.test(wall.name)?'flats':'office'];
+  const cell=list[draw(seed,9)%list.length];
+  return {wall:cell,tint:cell.regional?regionalTint(cell,seed):tints[draw(seed,10)%tints.length],home:!!cell.regional};
+}
+// The archive keeps 16 bits of a colour. A tower which has one of its own
+// in the source is none of these, nor is a chimney or a hall.
+const packed=(v,i)=>Math.round(v*(i===1?63:31)/255);
+const sameColour=(a,b)=>a.every((v,i)=>packed(v,i)===packed(b[i],i));
 
 /** The far layer stores only cells of the base atlas. Give its ordinary
  * walls and roofs the same set as the buildings that replace them. */
@@ -1337,13 +1619,17 @@ const plain=/^(apartment_|house_siding|sunset_house|victorian|edwardian|rear_stu
 const office=/^(glass_|office_|piers_light|grid_precast|ribbon_light)/;
 const factory=/^(brick_warehouse|industrial_|pier_shed)/;
 const deck=/^roof_(gravel|tar|membrane|concrete|shingle|tile)$/;
-export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
+export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,plainTints=[]) {
   const r=regionAt(lat,lon),place=regionalPlace(r,{cx,cz,height},lat,lon);
   if(place) {
     style.wall=style.side=named[place.wall]||place.wall;style.roof=named[place.roof]||place.roof;
     if(style.wall.regional)style.tint=regionalTint(style.wall,seed);
     if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
     return style;
+  }
+  if(r?.towers&&height>=38&&plainTints.some(t=>sameColour(style.tint,t))) {
+    const {wall,tint,home}=regionalTower(r,style.wall,seed);
+    style.wall=style.side=named[wall]||wall;style.tint=tint;style.tower={home};
   }
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);

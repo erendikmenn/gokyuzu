@@ -204,7 +204,9 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
         }
         // A piazza is no road. Old towns show their fronts there too, and the
         // rear in the courtyard only.
-        const cell=narrow||party>=top?style.side:!street&&style.rear&&(r||!style.wall.regional)?style.rear:style.wall;
+        const court=!street&&style.rear&&(r||!style.wall.regional);
+        // A front with windows on the sides of its bays may have a rear without.
+        const cell=narrow||party>=top||court&&style.wall.slim&&tooNarrow(style.rear,length)?style.side:court?style.rear:style.wall;
         if(lobby) {
           // Down a slope the shops would repeat below their own floor.
           if(style.wall.regional&&space>=8&&capacity-n-4*corners-8>=rest+allowance) {

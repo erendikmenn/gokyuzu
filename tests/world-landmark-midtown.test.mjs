@@ -311,7 +311,7 @@ for(const detail of [false,true]) {
 // LOD swaps, partial visibility, eviction and re-entry. Compare every element
 // with the local meshes, including the original Lower Manhattan geometry.
 function checkFlight(night,angle) {
-  const ids=['one-wtc','empire-state','chrysler','liberty'];
+  const ids=['one-wtc','empire-state','chrysler','rockefeller','united-nations','hudson-yards','flatiron','liberty'];
   const sites=ids.map(id=>landmarkSites.find(s=>s.id===id));
   const origin=sites[1],grid=freeGrid(origin),root=new Group();
   const base={...origin,x:370900.3,z:-842500.2,angle};
@@ -321,7 +321,8 @@ function checkFlight(night,angle) {
     return new Vector3(x,0,-n);
   });
   const heading=centers[2].clone().sub(centers[1]).normalize();
-  let grade=0,revision=0;
+  const towers=ids.length-1;
+  let grade=0,revision=0,from;
   function height(x,z) {
     for(const [i,p] of centers.entries()) {
       if(Math.hypot(x-p.x,z-p.z)<100)
@@ -332,8 +333,9 @@ function checkFlight(night,angle) {
   const layer=gameLandmarks(root,grid,night,height);
   const get=id=>root.getObjectByName('world-landmark-'+id);
   const buffers=new Set(),released=new Set();
-  function step(distance,altitudeM=150,frames=6) {
+  function step(distance,altitudeM=150,frames=12) {
     const p=centers[1].clone().addScaledVector(heading,distance);
+    from=p;
     for(let k=0;k<frames;k++) {
       layer.update({x:p.x,z:p.z,altitudeM});
       root.traverse(m=>{
@@ -353,18 +355,21 @@ function checkFlight(night,angle) {
         calls++;
         tris+=m.geometry.index.count/3;
       });
-      assert.ok(calls<=2&&tris<12000,'visible Manhattan calls '+calls+' triangles '+tris);
+      assert.ok(calls<=2&&tris<30000,'visible Manhattan calls '+calls+' triangles '+tris);
       assert.ok(calls-(get('liberty')?.visible?1:0)<=1,'one pass for all visible towers');
       for(const id of ['liberty','one-wtc'])if(get(id))
         assert.ok(get(id).parent===root,'original scene placement of '+id);
     }
     root.updateMatrixWorld(true);
   }
-  function compare(count,first=0) {
+  // Every tower within 20 km is in the shared pass, in the order of the sites.
+  function compare(count) {
     const draw=get('manhattan'),g=draw.geometry;
     const a=new Vector3(),b=new Vector3();
     let offset=0,start=0;
-    for(let k=first;k<first+count;k++) {
+    const seen=ids.slice(0,towers).map((id,k)=>k).filter(k=>from.distanceTo(centers[k])<20000);
+    assert.equal(seen.length,count);
+    for(const k of seen) {
       const mesh=get(ids[k]),src=mesh.geometry;
       assert.ok(!mesh.visible&&draw.visible&&mesh.material===draw.material,'only one tower pass');
       close(mesh.position.y,height(centers[k].x,centers[k].z),.001,'site datum');
@@ -385,8 +390,8 @@ function checkFlight(night,angle) {
   }
 
   step(0);
-  const full=compare(3),version=full.attributes.position.version;
-  for(const i of [0,3]) {
+  const full=compare(towers),version=full.attributes.position.version;
+  for(const i of [0,towers]) {
     const reference=landmarkGeometry(sites[i],night);
     const model=get(ids[i]).geometry;
     assert.deepEqual(model.index.array,reference.index.array);
@@ -397,25 +402,25 @@ function checkFlight(night,angle) {
   assert.equal(full.attributes.position.version,version,'no upload on steady frames');
   grade=1;
   step(0,150,61);
-  assert.ok(compare(3)===full&&full.attributes.position.version>version,'late street samples');
+  assert.ok(compare(towers)===full&&full.attributes.position.version>version,'late street samples');
   revision=3;
   step(0);
-  assert.ok(compare(3)===full,'change tower datums in place');
+  assert.ok(compare(towers)===full,'change tower datums in place');
   step(0,6100);
-  const far=compare(3);
+  const far=compare(towers);
   assert.ok(released.has(full)&&far.index.count<full.index.count,'replace close buffers');
   step(-19500);
-  compare(2);
+  compare(4);
   assert.ok(!get('chrysler').visible&&released.has(far));
   step(-21500);
   assert.ok(!get('manhattan')&&get('one-wtc').visible&&get('liberty').visible);
   step(16500);
   assert.ok(!get('one-wtc').visible&&!get('liberty')?.visible);
-  compare(2,1);
+  compare(towers-1);
   step(41000);
   assert.equal(root.children.length,0);
   step(0);
-  compare(3);
+  compare(towers);
   layer.dispose();
   assert.equal(root.children.length,0);
   assert.equal(buffers.size,released.size,'all local and shared buffers disposed');
@@ -436,15 +441,17 @@ checkFlight(1,1.36);
   const grid=freeGrid(landmarkSites.find(s=>s.id==='empire-state'));
   const root=new Group(),layer=gameLandmarks(root,grid);
   for(const p of [{x:-14400,z:-9650},{x:-18200,z:-5340}])
-    for(let i=0;i<4;i++)layer.update(p);
+    for(let i=0;i<12;i++)layer.update(p);
   const draws=[];
   root.traverseVisible(m=>{if(m.isMesh)draws.push(m);});
   assert.ok(!root.getObjectByName('world-landmark-one-wtc'));
   assert.equal(draws.length,2,'cold western arrival');
   assert.ok(draws.some(m=>m.name==='world-landmark-liberty'));
   const pair=root.getObjectByName('world-landmark-manhattan');
-  assert.equal(pair.geometry.index.count,['empire-state','chrysler'].reduce((sum,id)=>
-    sum+root.getObjectByName('world-landmark-'+id).geometry.index.count,0));
+  const loaded=['empire-state','chrysler','rockefeller','united-nations','hudson-yards','flatiron']
+    .map(id=>root.getObjectByName('world-landmark-'+id)).filter(m=>m&&m.position.distanceTo(new Vector3(-18200,m.position.y,-5340))<20000);
+  assert.ok(loaded.length>=2);
+  assert.equal(pair.geometry.index.count,loaded.reduce((sum,m)=>sum+m.geometry.index.count,0));
   layer.dispose();
   assert.equal(root.children.length,0);
 }
