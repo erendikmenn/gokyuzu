@@ -90,7 +90,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
   function settle(entry,from,to) {
     const {mesh,anchors,levels,hidden,axes:[a,b,k,d]}=entry;
     const {x,z}=mesh.position;
-    const {position:attr,aFacade:facade}=mesh.geometry.attributes, pos=attr.array;
+    const {position:attr,aFacade:facade,aTint:paint}=mesh.geometry.attributes, pos=attr.array;
     const first=from?anchors[3*from-1]:0;
     // Remember the contiguous prefix checked against this survey. No
     // per-house cache. On a slope the adjusted roof level differs from
@@ -100,7 +100,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     const checked=surface&&surface===entry.surface?entry.fitted:0;
     entry.surface=surface;
     entry.fitted=from<=checked?Math.max(checked,to):checked;
-    let start=first,changed=false,stretched=false;
+    let start=first,changed=false;
+    const touched=new Set([attr]);
     for(let j=from;j<to;j++) {
       const i=j*3,u=anchors[i],v=anchors[i+1],end=anchors[i+2];
       const X=x+a*u+k*v,Z=z+b*u+d*v;
@@ -122,8 +123,9 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const dh=h-previous;
       if(Number.isFinite(h)&&(Math.abs(dh)>.12||extend>.05)) {
         if(extend>.05) {
-          extendWalls(pos,facade.array,start,end,previous,extend);
-          stretched=true;
+          const marked=extendWalls({pos,uv:facade.array,tint:paint.array},start,end,previous,extend);
+          touched.add(facade);
+          if(marked)touched.add(paint);
         }
         for(let i=start*3+1;i<end*3;i+=3)pos[i]+=dh-(extend&&pos[i]<previous-.1?extend:0);
         levels[j]=h;changed=true;
@@ -138,7 +140,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       entry.groundVersion++;
       // Three clears these on upload. Coalesce in case a cell spends
       // several updates outside the camera frustum before its first draw.
-      for(const a of stretched?[attr,facade]:[attr]) {
+      for(const a of touched) {
         const old=a.updateRanges[0],size=a.itemSize;
         const lo=Math.min(first*size,old?.start??Infinity),hi=Math.max(start*size,old?old.start+old.count:0);
         a.clearUpdateRanges();a.addUpdateRange(lo,hi-lo);a.needsUpdate=true;

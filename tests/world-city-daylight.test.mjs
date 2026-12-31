@@ -58,7 +58,8 @@ for(const ctx of [{nightK:1},{nightK:.75},{nightK:.501},{nightK:.5},{nightK:.25}
   const night=ctx.nightK>0;
   const city=cityMaterials(ctx,night,{}),original=cityMaterialLayers([],state(night));
   for(const [i,m] of pair(original).entries()) {
-    applyCityFoundation(m);
+    // The node materials know the native key only.
+    if(!ctx.renderer)applyCityFoundation(m);
     const actual=compile(city.select(i===0)),reference=compile(m);
     if(night) {
       assert.equal(reference.defines.CITY_WIN_GAIN,'1.020');

@@ -81,8 +81,9 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     const i=n;
     // Windows which start at the ground: V is negative on their foundation
     // and nowhere else. The alpha is the floor below the entrance that keeps
-    // its windows, in halves of a repeat. A shop front has none there.
-    if(bottom<0&&lo<0&&cell.floors)alpha=ground?0:cell.floors>1?1:2;
+    // its windows, in halves of a repeat. A shop front has none there. The
+    // 128 is taken off on a steep slope, see extendWalls.
+    if(bottom<0&&lo<0&&cell.floors)alpha=128+(ground?0:cell.floors>1?1:2);
     vertex(X,bottom,Z,nx,0,nz,-U,lo,cell,low);
     vertex(x,bottom,z,nx,0,nz,u?-u:0,lo,cell,low);
     vertex(x,top,z,nx,0,nz,u?-u:0,hi,cell,high);

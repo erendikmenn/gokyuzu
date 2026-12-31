@@ -43,14 +43,14 @@ const mesh=group.getObjectByName('world-city-lot');
 const point={x:0,z:0,altitudeM:150};
 // The windows on the four walls keep their size however far down they go,
 // and what changes in them is sent to the card.
-const {position,aFacade}=mesh.geometry.attributes;
+const {position,aFacade,aTint}=mesh.geometry.attributes;
 const feet=[];
 for(let i=4;i<position.count;i+=4)feet.push(i,i+1);
 const size=i=>{
   const top=i%4?i+1:i+3,v=k=>DataUtils.fromHalfFloat(aFacade.array[2*k+1]);
   return (v(top)-v(i))/(position.getY(top)-position.getY(i));
 };
-const sizes=feet.map(size),card=aFacade.array.slice();
+const sizes=feet.map(size),card=aFacade.array.slice(),paint=aTint.array.slice();
 let shifted=0;
 function windows() {
   for(const [j,i] of feet.entries())assert.ok(Math.abs(size(i)/sizes[j]-1)<.01,'stretched windows');
@@ -61,6 +61,9 @@ function windows() {
   shifted+=aFacade.updateRanges.length;
   aFacade.clearUpdateRanges();
   assert.deepEqual(card,aFacade.array,'uploaded');
+  for(const {start,count} of aTint.updateRanges)paint.set(aTint.array.subarray(start,start+count),start);
+  aTint.clearUpdateRanges();
+  assert.deepEqual(paint,aTint.array,'the masonry is uploaded');
 }
 function refresh(version) {
   queries=0;city.update(point,1,version?{revision:version}:undefined);
@@ -108,5 +111,6 @@ incline=.59;
 refresh();
 assert.equal(queries,5,'an independent survey supplies no revision');
 assert.ok(shifted>0);
+assert.ok(feet.every(i=>aTint.getW(i)<.1),'a steep lot stands on masonry');
 city.dispose();
 console.log('PASS streamed hillside lots across elevation, summit, airfield, exclusion, projection and surface changes');

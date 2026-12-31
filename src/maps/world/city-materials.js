@@ -41,7 +41,7 @@ export function cityMaterials(ctx,night,stats,holder) {
         m.color.setRGB(.83,.9,1.02);
         m.envMapIntensity=.88;
       }
-      applyCityFoundation(m);
+      if(!renderer?.isWebGPURenderer)applyCityFoundation(m);
       if(day)applyCityDaylight(m);
       if(dusk)applyTwilightFill(m,dusk);
     }

@@ -53,16 +53,35 @@ export function settledSurface(uniforms,revision) {
 }
 
 // Lower the foundation of a building without pulling its windows long.
-// The picture on each wall keeps its scale and runs on down the slope.
-export function extendWalls(pos,uv,start,end,previous,extend) {
-  for(let i=start;i+3<end;i++) {
-    const y=pos[i*3+1];
-    if(y>=previous-.1)continue;
-    // Two vertices at the foot of a wall, then the two above them.
-    const top=pos[i*3+7],foot=DataUtils.fromHalfFloat(uv[i*2+1]);
-    const rate=(DataUtils.fromHalfFloat(uv[i*2+5])-foot)/(top-y);
-    const v=DataUtils.toHalfFloat(foot-extend*rate);
-    uv[i*2+1]=uv[i*2+3]=v;
-    i+=3;
+// The picture on each wall keeps its scale and runs on down the slope. Where
+// that is steep for the size of the house the wall is marked as plain masonry.
+// The relief holds large buildings as low hills, and those keep their windows.
+// Returns whether a mark changed.
+export function extendWalls({pos,uv,tint},start,end,previous,extend) {
+  let foot=previous,left=Infinity,right=-Infinity,back=Infinity,front=-Infinity,changed=false;
+  function walls(visit) {
+    for(let i=start;i+3<end;i++) {
+      if(pos[i*3+1]>=previous-.1)continue;
+      visit(i);
+      i+=3;
+    }
   }
+  walls(i=>{
+    const x=pos[i*3],z=pos[i*3+2],y=pos[i*3+1];
+    foot=Math.min(foot,y);
+    left=Math.min(left,x);right=Math.max(right,x);
+    back=Math.min(back,z);front=Math.max(front,z);
+    // Two vertices at the foot of a wall, then the two above them.
+    const v=DataUtils.fromHalfFloat(uv[i*2+1]);
+    const rate=(DataUtils.fromHalfFloat(uv[i*2+5])-v)/(pos[i*3+7]-y);
+    uv[i*2+1]=uv[i*2+3]=DataUtils.toHalfFloat(v-extend*rate);
+  });
+  const steep=previous-foot+extend>.15*Math.hypot(right-left,front-back);
+  walls(i=>{
+    const old=tint[i*4+3],mark=steep?old&127:old|128;
+    if(old===255||mark===old)return;
+    for(let k=0;k<4;k++)tint[(i+k)*4+3]=mark;
+    changed=true;
+  });
+  return changed;
 }

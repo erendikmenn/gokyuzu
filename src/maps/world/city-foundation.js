@@ -4,6 +4,7 @@ import { named } from './city-styles.js';
 // fitToGrade. Keep the windows of one floor there, as houses on a slope have,
 // and draw the rest as plain masonry. The extrusion marks walls whose V is
 // zero at the entrance: their alpha is the last V with windows, in halves.
+// It is over .5 for every other wall and wherever the slope is not steep.
 export function applyCityFoundation(material) {
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
   material.onBeforeCompile=function(shader,renderer) {

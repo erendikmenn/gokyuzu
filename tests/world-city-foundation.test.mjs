@@ -33,11 +33,11 @@ for(const [tags,height,zone,road,base] of [[{building:'house'},6],[{building:'ap
     if(alpha===255)continue;
     marked++;
     assert.ok(bottom<0&&top>0&&lo<0,'stands on its foundation');
-    assert.ok(alpha<=2);
-    if(alpha===0)shops++;
+    assert.ok(alpha>=128&&alpha<=130,'windows until the slope is known');
+    if(alpha===128)shops++;
     if(index<cells.length) {
       assert.ok(cells[index].floors,'no windows on '+layerName(index));
-      if(alpha)assert.equal(alpha,2/cells[index].floors,'one floor of '+layerName(index));
+      if(alpha>128)assert.equal(alpha-128,2/cells[index].floors,'one floor of '+layerName(index));
     }
   }
   if(base)assert.ok(list.every(wall=>wall[4]===255),'a raised part has none');
@@ -49,17 +49,33 @@ assert.ok(marked>20&&shops>0,'houses and shops');
 const source=house({building:'apartments'},15),{pos,uv}=source,before=walls(source),roof=[...uv];
 const end=pos.length/3;
 for(const extend of [6.5,.4,11]) {
-  extendWalls(pos,uv,0,end,0,extend);
+  assert.equal(extendWalls(source,0,end,0,extend),extend===6.5,'the mark changes once');
   for(let i=1;i<pos.length;i+=3)if(pos[i]<-.1)pos[i]-=extend;
 }
-for(const [i,[bottom,top,lo,hi]] of walls(source).entries()) {
-  const [y,Y,v,V]=before[i];
+for(const [i,[bottom,top,lo,hi,alpha]] of walls(source).entries()) {
+  const [y,Y,v,V,was]=before[i];
+  assert.equal(alpha,was===255?255:was-128,'steep');
   assert.equal(top,Y);assert.equal(hi,V);
   if(y>=0) {assert.equal(bottom,y);assert.equal(lo,v);continue;}
   assert.ok(Math.abs(bottom-y+17.9)<1e-4);
   assert.ok(Math.abs((hi-lo)/(top-bottom)-(V-v)/(Y-y))<2e-4,'the scale of the picture');
 }
 for(let i=0;i<end;i++)if(source.normal[i*3+1])assert.equal(uv[i*2+1],roof[i*2+1],'the roof keeps its picture');
+
+// A long building over the same drop is on no steep slope. It takes the mark
+// back when better relief arrives.
+{
+  const long=house({building:'apartments'},15),n=long.pos.length/3;
+  for(let i=0;i<n;i++)long.pos[i*3]*=8;
+  const marks=[...long.tint];
+  assert.equal(extendWalls(long,0,n,0,2),false);
+  assert.deepEqual([...long.tint],marks);
+  assert.equal(extendWalls(long,0,n,0,40),true);
+  assert.ok(walls(long).some(wall=>wall[4]<3));
+  for(let i=1;i<long.pos.length;i+=3)if(long.pos[i]>=0)long.pos[i]-=3;
+  assert.equal(extendWalls(long,0,n,0,.1),true);
+  assert.deepEqual([...long.tint],marks);
+}
 
 // The shader: read the two rules and run them.
 const layers=cityMaterialLayers([],{nightWin:true,litSpread:true,winGain:1,streetBounce:true},true);
@@ -72,7 +88,7 @@ for(const m of [layers.material,layers.materialFar]) {
   const limit=new Function('aTint','return '+/vFooting = (.*);/.exec(s.vertexShader)[1]);
   const plain=new Function('vFooting','vFacade','return '+/bool footing=(.*);/.exec(s.fragmentShader)[1]);
   const stone=(alpha,y)=>plain(limit({a:alpha/255}),{y});
-  assert.ok(!stone(255,-9),'an unmarked wall is left alone');
+  for(const alpha of [255,128,129,130])assert.ok(!stone(alpha,-9),'an unmarked wall and no steep slope');
   assert.ok(!stone(0,.01)&&stone(0,-.01),'below a shop');
   assert.ok(!stone(1,-.49)&&stone(1,-.51),'one of two floors keeps its windows');
   assert.ok(!stone(2,-.99)&&stone(2,-1.01),'a picture of one floor');
