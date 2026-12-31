@@ -103,7 +103,7 @@ const lakes=[
  *          height in metres of their unmeasured houses inside a core.
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
- * slim     cells whose quarters each hold a whole window, for the narrow
+ * slim     cells whose last quarter holds one whole window, for the narrow
  *          sides of a bay
  * house    a small building below this height in metres is a house (9)
  * places   [lat, lon, metres, kind]: single monuments which are no house.
@@ -357,9 +357,9 @@ export const regions=[{
   rear:'us_southwest_flats',
   cores:[[34.055,-118.262,3],[34.1,-118.325,2.2],[32.72,-117.16,1.4],[34.146,-118.146,1.2],[34.016,-118.492,1.2],[33.77,-118.19,1.3],[34.421,-119.7,1.6],[38.581,-121.493,1.2],[35.687,-105.938,1.4],[21.309,-157.862,.9]],
   // The brick lofts of Broadway, Spring and Main Street; Santa Barbara and
-  // Santa Fe in white and earth.
+  // Santa Fe in white and earth, the villas of Beverly Hills.
   quarters:[[34.0465,-118.25,950,['us_southwest_loft','us_southwest_loft','us_southwest_loft','us_southwest_flats']],
-    ...[[34.421,-119.7,5000],[35.687,-105.938,5000]].map(at=>[...at,['us_southwest_spanish','us_southwest_spanish','us_southwest_flats','us_southwest_spanish']])],
+    ...[[34.421,-119.7,5000],[35.687,-105.938,5000],[34.079,-118.411,1900]].map(at=>[...at,['us_southwest_spanish','us_southwest_spanish','us_southwest_flats','us_southwest_spanish']])],
   // Los Angeles Library, the Capitol of California.
   places:[[34.0503,-118.255,60,'stone'],[38.5766,-121.4936,40,'stone']],
   towers:{office:['glass_dark','glass_blue','glass_dark','ribbon_light','office_granite','glass_sky','piers_light','glass_dark'],
@@ -388,7 +388,7 @@ export const regions=[{
   houses:['us_northeast_frame','us_northeast_frame','us_northeast_housing','us_northeast_frame'],
   commerce:['us_northeast_apartments','us_northeast_limestone','us_northeast_housing','us_northeast_apartments'],
   civic:['us_northeast_limestone'],
-  slim:['us_northeast_brownstone'],
+  slim:['us_northeast_brownstone','us_northeast_tenement'],
   house:11,
   brick:'us_northeast_apartments',
   rear:'us_northeast_tenement',

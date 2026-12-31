@@ -12,8 +12,8 @@ export function rockefeller(m) {
   const grey=0xbcae95;
   // Little between pier and glass: the bays are narrower than a pixel from
   // two kilometres away.
-  const stone={wall:grey,roof,glass:[0x59605f,0x626967],floor:3.95,sill:.42,band:0x8b8475,bay:2.75,open:.46,pier:grey,deep:.35,lit:.16,far:4};
-  m.floodlight(0xffe2b4,(code,x,y)=>y<60?.1:.34+.0011*y);
+  const stone={wall:grey,roof,glass:m.detail?[0x59605f,0x626967]:[0x787a72,0x7e7f76],floor:3.95,sill:.42,band:0x8b8475,bay:2.75,open:.46,pier:grey,deep:.35,lit:.16,far:4};
+  m.floodlight(0xffe2b4,(code,x,y)=>y<60?.08:.32-.0007*(y-60));
   // The studios and the western annex on Sixth Avenue.
   block(m,[[-94.8,19.7],[-95.2,15.3],[-114.8,15.3],[-114.5,-30.8],[-93.9,-30.9],[-94,-37.6],[46,-36.6],[46,-23.7],[48,-23.8],[47.7,8.4],[45.7,8.5],[45.8,20.8]],-9,10,{...stone,foot:1.2,open:.66,floor:4.4},1);
   const annex=[[-89.5,15.2],[-89.1,-32.5]];

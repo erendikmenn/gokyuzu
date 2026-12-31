@@ -153,7 +153,7 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
   assert.ok(tooNarrow(front,2.3)&&!tooNarrow(front,2.6)&&tooNarrow(named.apartment_stucco,4));
   // The sides of a bay in Brooklyn show one window each.
   const slim=by('us_northeast').named.us_northeast_brownstone;
-  assert.ok(tooNarrow(slim,1.1)&&!tooNarrow(slim,1.3)&&tooNarrow(by('us_northeast').named.us_northeast_tenement,2.3));
+  assert.ok(tooNarrow(slim,1.1)&&!tooNarrow(slim,1.3)&&!tooNarrow(by('us_northeast').named.us_northeast_tenement,1.3));
   assert.deepEqual([1.3,2.5,2.6,5,9].map(l=>repeats(slim,l)),[.25,.25,.5,.5,1]);
 }
 {

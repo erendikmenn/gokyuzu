@@ -40,7 +40,7 @@ sürdürür. Sekiz set vardır:
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
   yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
   balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.
-- `slim` (isteğe bağlı) her çeyreğinde tam bir pencere olan hücreleri sayar. Cumbanın 1,2–2,5 m'lik yan yüzleri bu çeyreği
+- `slim` (isteğe bağlı) son (en sağdaki) çeyreğinde tam bir pencere olan hücreleri sayar. Cumbanın 1,2–2,5 m'lik yan yüzleri bu çeyreği
   giyer, yoksa penceresiz kalır. `house` (isteğe bağlı) küçük bir yapının ev sayıldığı en büyük yüksekliktir, 9 m yerine geçer. Ev
   cephesini, ev çatısının payını ve dükkân katının seyrekliğini birlikte belirler, eski sıra evler kendi çatısında kalır.
 - Dükkân katı 26 m içindeki ana yola bakar (`city-zones.js`, `road`). Araya giren kaldırım çizgisi yolu gizlemez.

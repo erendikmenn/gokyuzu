@@ -39,7 +39,7 @@ Plan halkalarını OpenFreeMap 20261220 paketinde ölçtüm. Ana yükseklikler v
 | Empire State Building | 1.830 | 818 | 3.600 m |
 | Chrysler Building | 1.921 | 859 | 3.100 m |
 
-One WTC, Özgürlük Heykeli ve aşağıdaki dört yeni simgeyle bütün Manhattan yakında en fazla 28.207, uzakta 15.076 üçgendir.
+One WTC, Özgürlük Heykeli ve aşağıdaki dört yeni simgeyle bütün Manhattan yakında en fazla 28.787, uzakta 15.252 üçgendir.
 
 Kuleler ayrı zemin ve ayrıntı düzeylerini korur. Birden çok kule görünürse akış katmanı konumlarını ilk kulenin yerel eksenine taşıyarak tek indeksli tamponda çizer. One WTC’nin kaynak geometrisi korunur. Özgürlük Heykeli bağımsız kalır. Bütün Manhattan simgeleri birlikteyken sahne ağacında en fazla iki çizilebilir nesne vardır.
 
@@ -77,7 +77,7 @@ New York, Toronto, Washington, Chicago, St. Louis, Seattle, Miami ve Los Angeles
 | --- | ---: | ---: |
 | Rockefeller Center | 6.378 | 2.226 |
 | Birleşmiş Milletler | 2.510 | 766 |
-| 30 Hudson Yards ve Vessel | 5.281 | 1.491 |
+| 30 Hudson Yards ve Vessel | 5.861 | 1.667 |
 | Flatiron | 2.043 | 672 |
 | CN Kulesi | 2.914 | 928 |
 | Rogers Centre | 4.698 | 834 |
