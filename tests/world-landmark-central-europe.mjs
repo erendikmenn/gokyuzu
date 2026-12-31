@@ -14,6 +14,18 @@ export function checkRoofs(id,list) {
   }
 }
 
+/** Walls: [origin, direction, axis, position of the first wall it meets]. */
+export function checkWalls(id,list) {
+  for(const detail of [false,true]) {
+    const m=measure(id,detail);
+    for(const [origin,direction,axis,at] of list) {
+      close(m.hit(origin,direction)?.[axis]??1e3,at,.5,id+(detail?' near':' far')+' wall from '+origin);
+      assert.ok(m.face(origin,direction)<0,id+' wall from '+origin+' faces out');
+    }
+    m.dispose();
+  }
+}
+
 /** The horses of a quadriga stand on the side of its heading and the
  * chariot turns its fronts up, back and forward. */
 export function checkQuadriga(id,[x,y,z],[u,v],s) {
@@ -23,6 +35,11 @@ export function checkQuadriga(id,[x,y,z],[u,v],s) {
     assert.ok(mass(1)>1.3*mass(-1),id+' horses ahead of the chariot '+mass(1)+' '+mass(-1));
     const back=[x-u*9*s,y+1.1*s,z-v*9*s];
     assert.ok(m.face(back,[u,0,v])<0,id+' back of the chariot');
+    // Both wings of the driver, from ahead and from behind.
+    if(detail)for(const k of [-1,1])for(const e of [-1,1]) {
+      const w=(2.43-e*.3)*s,origin=[x+k*.78*s*v-w*u,y+3.07*s,z-k*.78*s*u-w*v];
+      assert.ok(m.face(origin,[-e*u,0,-e*v])<0,id+' wing '+k+' '+e);
+    }
     m.dispose();
   }
 }

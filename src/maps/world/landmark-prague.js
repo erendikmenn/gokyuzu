@@ -45,6 +45,11 @@ export function stVitus(m) {
   const end=[];
   for(let i=0;i<=5;i++){const a=(i-2.5)*Math.PI/5.6;end.push([6.7*Math.sin(a),-46-7.6*Math.cos(a)]);}
   prism(m,[...end,[6.7,-45],[-6.7,-45]],-4,38,sand);
+  // Between the choir roof and the seven sides.
+  for(const s of sides) {
+    const [x,z]=end[s>0?5:0],q=[[x,38,z],[s*6.7,38,-46],[0,52.6,-46]];
+    face(slate,...(s>0?q.reverse():q));
+  }
   for(let i=0;i<5;i++) {
     const [a,b]=end[i],[c,d]=end[i+1],w=Math.hypot(c-a,d-b),nx=(b-d)/-w,nz=(c-a)/-w,p=wall((a+c)/2,(b+d)/2,nx,nz);
     face(slate,p(-w/2,38),p(w/2,38),[0,52.6,-46]);

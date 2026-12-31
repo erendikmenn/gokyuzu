@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
+import { checkLandmarks, checkRoofs, checkWalls } from './world-landmark-central-europe.mjs';
 import { measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
@@ -10,6 +10,9 @@ checkRoofs('rijksmuseum',[[31.7,.5,27.4],[-31.7,.5,27.4],[0,-22,31.4],[55.8,-15,
 checkRoofs('dam-palace',[[22,15,31.8],[-22,-15,31.8],[0,33.8,31.8],[13.1,18.5,24.2]]);
 checkRoofs('westerkerk',[[0,0,34],[15,0,34],[-20,10,16.9],[-14,-18,5]]);
 checkRoofs('amsterdam-centraal',[[48,0,24.8],[-48,0,24.8],[0,0,33],[-150,7,20.4],[124,8.6,12.6]]);
+checkWalls('westerkerk',[[[0,21,60],[0,0,-1],'z',6.9],[[0,8,-60],[0,0,1],'z',-14.8]]);
+checkWalls('amsterdam-centraal',[[[50,12.6,-60],[0,0,1],'z',-11.5],[[-50,12.6,-60],[0,0,1],'z',-11.5]]);
+checkWalls('dam-palace',[[[70,14.4,20],[-1,0,0],'x',28],[[-70,14.4,20],[1,0,0],'x',-28]]);
 
 for(const detail of [false,true]) {
   const rijks=measure('rijksmuseum',detail);

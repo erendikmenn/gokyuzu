@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { charlesRoad } from '../src/maps/world/landmark-prague.js';
-import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
+import { checkLandmarks, checkRoofs, checkWalls } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
@@ -11,6 +11,9 @@ checkRoofs('st-vitus',[[0,30,52.6],[0,56,52.6],[0,-20,52.6],[-15,20,16],[20,0,51
 checkRoofs('tyn-church',[[0,-10,47.6],[0,10,47.6]]);
 checkRoofs('prague-town-hall',[[-4.9,7.3,20.2],[-4.3,24.2,20.6],[-3.8,39.4,23]]);
 checkRoofs('zizkov-tower',[[5,8,112]]);
+checkWalls('tyn-church',[[[60,14,5],[-1,0,0],'x',14.3],[[-60,14,5],[1,0,0],'x',-14.3],[[60,26,5],[-1,0,0],'x',5.9]]);
+// Choir roof and chevet meet without a slit.
+checkWalls('st-vitus',[[[40,42,-46.8],[-1,0,0],'x',4.8],[[-40,42,-46.8],[1,0,0],'x',-4.8]]);
 
 for(const detail of [false,true]) {
   const vitus=measure('st-vitus',detail);

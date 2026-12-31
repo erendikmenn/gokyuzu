@@ -30,7 +30,7 @@ function mansard(m,x,z,w,d,y,h,col,trim) {
 
 // -Z is the front on the Stadhouderskade, +Z the Museumplein.
 export function rijksmuseum(m) {
-  const {box,beam,face,detail,night}=m, gold=gilt(m);
+  const {box,beam,detail,night}=m, gold=gilt(m);
   wash(m,[dark,slate],.55,0xffd9a8);
   const rows=[[2.6,4],[9.4,6],[17.6,2.6]],style={rows,trim:stone,lip:.35,size:.44,bay:4.2,cornice:stone,out:.5,shape:'round'};
   // Ranges around the two covered courts and the passage between them.

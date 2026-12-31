@@ -156,7 +156,7 @@ export function quadriga(m,[x,y,z],a,s,col) {
     const h=at(k*1.1,.7,-1.9),q=at(k*1.35,.7,-1.9);
     pipe(m,h,q,.7*s,col,8);
     const wing=[[k*.25,3.2,-2.1],[k*1.7,4.2,-2.8],[k*.4,1.8,-2.4]];
-    if(k<0)wing.reverse();
+    if(k>0)wing.reverse();
     m.face(col,...wing.map(p=>at(...p)));
     m.face(col,...wing.toReversed().map(([u,v,w])=>at(u,v,w-.06)));
   }
