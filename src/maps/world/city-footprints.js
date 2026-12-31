@@ -12,11 +12,21 @@ function signedArea(ring) {
   return sum*.5;
 }
 
+function within(rings,x,y) {
+  let hit=false;
+  for(const r of rings)for(let i=1;i<r.length;i++) {
+    const a=r[i-1],b=r[i];
+    if(a.y>y!==b.y>y&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)hit=!hit;
+  }
+  return hit;
+}
+
 // The packer of the skyline archive keeps the source heights (sets=false).
 export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
+  const palaces=[];
   const wet=(a,b)=>zones.submerged?.(a/zones.step+zones.width/2,b/zones.step+zones.width/2);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
@@ -53,17 +63,20 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       const zone=zones.landUse(cx,cz);
       const dims=dimensions(heights?heightTags(tags,heights.get(key)):tags,area,key,zone);
       if(!dims)continue;
-      if(whole)dims.height=whole;
+      if(whole){dims.height=whole;palaces.push({rings,height:whole});}
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
       // The score keeps the height of the source: its order is the rank in
       // the skyline archive.
-      // A pontoon or a boat on a river stays as low as it is.
-      const height=sets&&!whole&&!wet(cx,cz)?regionalHeight({area,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      // A pontoon or a boat on a river stays as low as it is. A courtyard
+      // with a pool belongs to no boat.
+      const height=sets&&!whole&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
     }
   }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
-  return result;
+  // The lower parts of a palace share the walls of its outline.
+  return palaces.length?result.filter(p=>p.tags.hide_3d||!palaces.some(q=>p.height<=q.height&&
+    within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2))):result;
 }

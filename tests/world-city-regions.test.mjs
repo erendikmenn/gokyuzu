@@ -2,6 +2,7 @@
 // and that the set of only one country is copied, whole or not at all.
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
+import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
@@ -161,7 +162,7 @@ assert.equal(far('house_siding','roof_tile',12,41.9,12.48).roof,italy.roof);
 assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_blue);
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
 // The building which replaces a far block has its wall, roof and colours.
-for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.6,-.33]])for(let i=1;i<=600;i++) {
+for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33]])for(let i=1;i<=600;i++) {
   const key=rnd(i),height=6+i%28,area=120+i%7*90,civic=i%9===0;
   const near=styleFor({area,height,base:0,zone:'residential',tags:civic?{building:'church'}:{},key},lat,lon);
   const b=far(civic?'civic_stone':'apartment_stucco','roof_gravel',height,lat,lon,key>>>24,area);
@@ -196,6 +197,17 @@ for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.
   assert.equal(near.wall.name,wall);assert.ok(!near.tower&&!near.ground&&!near.pitched&&near.roof.name!=='roof_tile');
   const b=far('glass_blue','roof_tile',height,lat,lon,0,900,{cx:3,cz:-3});
   assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
+}
+for(const [lat,lon,height,wall,roof] of [[51.508,-.0759,5,'blank_stucco','roof_gravel'],[51.508,-.0759,27,'uk_portland','roof_membrane'],[48.861,2.3352,21,'france_civic','france_zinc'],
+  [51.5066,-.0813,8,'industrial_metal','roof_metal'],[51.5048,-.0787,30,'glass_blue','roof_membrane'],[51.5072,-.1139,22,'industrial_concrete','roof_concrete']]) {
+  const near=styleFor({area:900,height,base:0,key:9<<24,zone:'',tags:{},cx:3,cz:-3},lat,lon),b=far('glass_blue','roof_tile',height,lat,lon,9,900,{cx:3,cz:-3});
+  assert.equal(near.wall.name,wall);assert.equal(near.roof.name,roof);assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
+  if(b.roof.regional)assert.deepEqual(b.roofTint,near.roofTint);
+}
+// No black tar over London and Paris. Rome keeps its few.
+for(const [lat,lon,tar] of [[51.5135,-.14,false],[48.8698,2.3338,false],[41.8986,12.4768,true]]) {
+  assert.equal(town(lat,lon).some(s=>s.roof===named.roof_tar),tar,lat+' tar');
+  assert.equal(far('glass_blue','roof_tar',30,lat,lon).roof===named.roof_tar,tar);
 }
 assert.notEqual(styleFor({area:900,height:25,base:0,key:9,zone:'',tags:{building:'church'}},41.8922,12.4862).wall.name,'blank_brick','a church in the Forum');
 assert.notEqual(styleFor({area:900,height:60,base:0,key:9,zone:'',tags:{},cx:150,cz:0},41.8946,12.4831).wall.name,'italy_travertine');
@@ -335,6 +347,35 @@ try {
   const wet=plans.filter(p=>p.area<2000&&zones.submerged(p.cx/zones.step+zones.width/2,p.cz/zones.step+zones.width/2)),dry=plans.filter(p=>p.area<2000&&!wet.includes(p));
   assert.ok(wet.length===8&&wet.every(p=>p.height===5),'boats '+wet.map(p=>p.height));
   assert.ok(dry.length===8&&dry.filter(p=>p.height>5).length>4,'bank '+dry.map(p=>p.height));
+  // Low parts of the palace go with its outline, tall ones stand on it.
+  const parts=[[...buildings.at(-2)],[square(...palace,60),{render_height:19}],[square(...palace,50),{render_height:30}],[square(...other,40),{render_height:19}]];
+  assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);
+  // A pool in the court of a building does not sink it.
+  const court=[square(3000,1000,120),square(3000,1000,60).reverse()],pool=cityZones({water:layer([[square(3000,1000,40),{class:'lake'}]])},span);
+  const ring={length:1,extent:4096,feature:()=>({type:3,properties:{render_height:5},loadGeometry:()=>court})};
+  let high=0;
+  for(let i=0;i<5;i++) {
+    if(i)for(const r of court)for(const p of r)p.x+=8;
+    high+=footprints(ring,span,x,y,cityZones({water:layer([[square(3000+i*8,1000,40),{class:'lake'}]])},span))[0].height>5;
+  }
+  assert.ok(pool.submerged(3000*pool.width/4096,1000*pool.width/4096)&&high>2,'courtyard '+high);
   assert.equal(footprints(layer(buildings),span,x,y,zones,false).filter(p=>p.tags.hide_3d).length,0);
+}
+{
+  // The built walls: a narrow London house has windows, a boulevard shops.
+  const span=1500,scale=span/4096,lat=51.5135,y=5447,x=8185;
+  const house=(w,z)=>{
+    const u=2048,v=2048+z/scale,q=w/scale,d=14/scale,ring=[[u,v],[u+q,v],[u+q,v+d],[u,v+d],[u,v]].map(([x,y])=>({x,y}));
+    return {rings:[ring],tags:{},area:w*14,corners:4,cx:w/2,cz:z+7,key:7<<24,zone:'residential',height:14,base:0,score:1};
+  };
+  const line=[[0,2048],[4096,2048]].map(([x,y])=>({x,y})),zones=cityZones({transportation:{length:1,extent:4096,feature:()=>({type:2,properties:{class:'primary'},loadGeometry:()=>[line]})}},span);
+  const layers=(w,z)=>{
+    const m=extrudeCity({toHalfFloat:v=>v,cut:()=>[]},[house(w,z)],zones,{lat,x,y,size:1024,cityProfile:'high'},span,4096);
+    return new Set(Array.from(m.layer).filter((_,i)=>i%2===0));
+  };
+  const uk=by('uk'),walls=uk.cells.filter(c=>uk.old.includes(c)).map(c=>c.index);
+  assert.ok(walls.some(i=>layers(4.4,60).has(i)),'narrow front with windows');
+  assert.ok(layers(20,21).has(uk.ground.index),'shops on a wide road');
+  assert.ok(!layers(20,60).has(uk.ground.index),'no shops far from it');
 }
 console.log('PASS regional building sets: outlines, styles, files, stand-ins, one resident set, retry and disposal');
