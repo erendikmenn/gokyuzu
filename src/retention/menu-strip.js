@@ -160,7 +160,7 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
     };
     row(null);
     for (const b of BADGES) row(b);
-    el('div', 'gkr-foot', pop, $t('Seri ve rozetler yalnızca bu cihazda tutulur; hiçbir yere gönderilmez.'));
+    el('div', 'gkr-foot', pop, $t('Seri ve rozetler bu cihazda tutulur; anonim istatistiğe yalnızca serinin kaba aralığı ile kazanılan ve seçilen rozetler gider.'));
   }
   function place() {
     const narrow = touch || innerWidth < 640 || innerHeight < 520;
