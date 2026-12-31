@@ -88,6 +88,47 @@ for(const [name,lat,lon] of [['Wrocław',51.11,17.03],['Szczecin',53.43,14.55],[
   ['Kreuzlingen',47.645,9.17],['Schaffhausen',47.697,8.634],['Bregenz',47.503,9.747],['Salzburg',47.8,13.045],['Braunau',48.257,13.035],['Schärding',48.457,13.43],['Kufstein',47.583,12.17],['Wien',48.21,16.37],['Bratislava',48.144,17.11],['Gmünd',48.768,14.985],['Cieszyn',49.75,18.635],['Kudowa',50.443,16.243],['Skalica',48.845,17.226]])
   assert.ok(!/^(germany|netherlands|belgium|czechia)$/.test(at(lat,lon)),name);
 
+// The game asks with the middle of a map cell of up to 1.7 km, so a border
+// town needs the outline to pass on the right side of its cell. Left out:
+// Echternacherbrück, České Velenice, Halluin and Słubice, which share a cell
+// with the town across the border.
+const middleOf=(lat,lon)=>{
+  const n=16384,x=Math.floor((lon+180)/360*n),y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
+  return [Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/n)))*180/Math.PI,(x+.5)/n*360-180];
+};
+for(const [id,towns] of Object.entries({
+  germany:`Aachen 50.776,6.084; Kehl 48.573,7.81; Breisach 48.029,7.58; Weil 47.594,7.62; Rheinfelden 47.561,7.792; Waldshut 47.623,8.215; Konstanz 47.6603,9.1755;
+    Meersburg 47.694,9.271; Lindau 47.546,9.684; Freilassing 47.837,12.98; Laufen 47.94,12.93; Burghausen 48.16,12.83; Passau 48.574,13.465; Simbach 48.266,13.023;
+    Görlitz 51.156,14.988; BadMuskau 51.545,14.72; Guben 51.95,14.715; Frankfurt/O 52.343,14.552; Forst 51.735,14.64; Schwedt 53.06,14.283; Flensburg 54.785,9.435;
+    Trier 49.756,6.641; Perl 49.473,6.387; Saarbrücken 49.234,6.996; Kleinblittersdorf 49.158,7.037; Bitburg 49.97,6.525; Wörth 49.05,8.27; BadBergzabern 49.103,7.999;
+    Zweibrücken 49.248,7.361; Pirmasens 49.2,7.605; Emmerich 51.834,6.245; Kleve 51.789,6.138; Gronau 52.21,7.02; Bentheim 52.303,7.16; Nordhorn 52.433,7.07;
+    Emden 53.367,7.206; Herzogenrath 50.87,6.095; Heinsberg 51.063,6.096; Furth 49.309,12.842; Waldsassen 50.003,12.305; Klingenthal 50.36,12.465; Oberwiesenthal 50.42,12.97;
+    Zittau 50.896,14.807; Sebnitz 50.97,14.275; BadSchandau 50.917,14.155; Füssen 47.571,10.701; Garmisch 47.492,11.095; Mittenwald 47.442,11.262; Berchtesgaden 47.63,13.002;
+    Monschau 50.554,6.24; Goch 51.678,6.16; Selb 50.17,12.13`,
+  netherlands:`Vaals 50.7705,6.017; Maastricht 50.849,5.689; Kerkrade 50.866,6.062; Heerlen 50.888,5.98; Venlo 51.37,6.17; Roermond 51.194,5.987; Sittard 50.999,5.87;
+    Nijmegen 51.847,5.863; Enschede 52.221,6.896; Oldenzaal 52.313,6.929; Winschoten 53.144,7.037; Coevorden 52.661,6.741; Terneuzen 51.335,3.828; Sluis 51.309,3.386;
+    Breda 51.589,4.776; Roosendaal 51.531,4.465; BaarleNassau 51.446,4.932; Weert 51.252,5.707; Dinxperlo 51.865,6.488; Winterswijk 51.972,6.719; SasvanGent 51.227,3.799;
+    Hulst 51.28,4.053; Putte 51.361,4.394; Valkenburg 50.865,5.832`,
+  belgium:`Antwerp 51.22,4.401; Liège 50.643,5.573; Lanaken 50.893,5.648; Visé 50.735,5.696; Eupen 50.628,6.036; Kelmis 50.712,6.01; SanktVith 50.281,6.127; Arlon 49.683,5.816;
+    Bastogne 50.003,5.715; Mouscron 50.745,3.216; Tournai 50.606,3.389; Kortrijk 50.828,3.265; DePanne 51.098,2.594; Poperinge 50.855,2.726; Menen 50.796,3.121;
+    Ieper 50.851,2.886; Mons 50.454,3.952; Chimay 50.048,4.317; Couvin 50.052,4.496; Bouillon 49.794,5.067; Essen 51.468,4.468; Turnhout 51.322,4.948; Knokke 51.348,3.288;
+    Maaseik 51.097,5.785; Virton 49.568,5.533; Luxembourg 49.611,6.13; Esch 49.495,5.981; Echternach 49.812,6.421; Remich 49.545,6.367; Schengen 49.47,6.363;
+    Vianden 49.935,6.208; Grevenmacher 49.68,6.441; Clervaux 50.055,6.03; Dudelange 49.48,6.087; Wasserbillig 49.714,6.5; Quiévrain 50.407,3.684; Comines 50.768,3.0`,
+  czechia:`Cheb 50.08,12.371; Aš 50.224,12.195; Děčín 50.777,14.21; Varnsdorf 50.912,14.618; Hrádek 50.853,14.845; Náchod 50.417,16.163; ČeskýTěšín 49.746,18.617;
+    Bohumín 49.904,18.357; Ostrava 49.835,18.29; Krnov 50.09,17.703; Mikulov 48.806,16.637; Břeclav 48.759,16.882; Znojmo 48.855,16.049; ČeskýKrumlov 48.811,14.315;
+    Domažlice 49.44,12.93; ŽeleznáRuda 49.137,13.235; Hodonín 48.849,17.132; Jeseník 50.229,17.205; Harrachov 50.772,15.431; Frýdlant 50.921,15.08; Hřensko 50.875,14.243;
+    Vejprty 50.491,13.03`,
+  france:`Strasbourg 48.583,7.746; Wissembourg 49.037,7.945; Lauterbourg 48.974,8.178; Sarreguemines 49.11,7.067; Forbach 49.188,6.9; Colmar 48.077,7.356; NeufBrisach 48.017,7.529;
+    SaintLouis 47.59,7.56; Lille 50.637,3.063; Roubaix 50.69,3.174; Tourcoing 50.723,3.161; Dunkerque 51.034,2.377; BrayDunes 51.078,2.524; Hondschoote 50.98,2.585;
+    Maubeuge 50.278,3.972; Valenciennes 50.358,3.523; Givet 50.138,4.824; Sedan 49.702,4.94; Longwy 49.52,5.765; Thionville 49.358,6.168; Armentières 50.687,2.881;
+    Bitche 49.053,7.43; Sierck 49.44,6.36; Fumay 49.99,4.706; Seltz 48.895,8.107; Bavay 50.298,3.794`,
+  none:`Zgorzelec 51.15,15.01; Kreuzlingen 47.65,9.175; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747;
+    Basel 47.557,7.59; Schaffhausen 47.696,8.635; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Gmünd 48.77,14.985; Retz 48.757,15.952;
+    Kudowa 50.443,16.243; Żary 51.64,15.14; Racibórz 50.092,18.22; Szczecin 53.425,14.55; Reutte 47.488,10.718; Padborg 54.82,9.36; Stein 47.66,8.86;
+    Świnoujście 53.91,14.247; Oberndorf 47.943,12.943; Skalica 48.845,17.226`,
+}))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),([\d.]+)/g))
+  assert.equal(at(...middleOf(+lat,+lon))||'none',id,name);
+
 assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
 assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegion('nowhere',41.9,12.48));
 
