@@ -1,17 +1,19 @@
 // The sound of the weather: thunder that comes after its light, rain on the glass and around the aircraft, snow that hisses past. The files
 // are made elsewhere and may not be there yet: only what the sounds' list (assets/audio/manifest.json) names is ever asked for, so a missing
-// one is silence, not an error. It all goes into the game's own mix, so its limiter, volumes, mute and pause hold for these too.
+// one is silence, not an error. Those that src/audio/loops has come from there (the pack's own stand in if that fails). It all goes into the game's own mix, so its limiter, volumes, mute and pause hold for these too.
+import { LOOPS } from '../audio/loops/index.js';
+
 export const SOUNDS = {
   near: 'weather/thunder_near', mid: 'weather/thunder_mid', far: 'weather/thunder_far',   // one-shots; more takes of one: _2, _3
   glass: 'weather/rain_glass', outside: 'weather/rain_outside', snow: 'weather/snow_glass',   // loops
 };
-const BASE = new URL('../../assets/audio/', import.meta.url).href, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const BASE = new URL('../../assets/audio/', import.meta.url).href, CODE = new URL('../audio/loops/', import.meta.url).href, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /**
  * Which thunder a discharge `far` metres away makes, how loud and how dull it arrives. level: how loud the aircraft is just now (rms of the
  * mix, dB): over a rotor or an afterburner a clap is played up to LIFT dB louder than beside a quiet cockpit, or nobody would hear it.
  */
-const LIFT = 10, TRIM = { near: 1, mid: 1.15, far: 0.62 };   // measured in the game's own sound, nine states of five aircraft (docs/visual/hava.md)
+const LIFT = 10, TRIM = { near: 1.15, mid: 1.15, far: 0.62 };   // measured in the game's own sound, nine states of five aircraft (docs/visual/hava.md)
 export function thunderOf(far, power = 1, level = -60) {
   const name = far < 2600 ? 'near' : far < 9000 ? 'mid' : 'far', lift = 10 ** (clamp((level + 30) * 0.75, 0, LIFT) / 20);
   return { name, gain: (0.55 + 0.45 * power) / (1 + far / (name === 'far' ? 16000 : 9000)) * TRIM[name] * lift, dull: clamp(15000 * Math.exp(-far / 4200), 260, 15000) };
@@ -30,8 +32,8 @@ export function createWeatherSound({ audio, fetcher = (...a) => fetch(...a) }) {
   const load = (key, take) => listed().then((all) => {
     const rel = takeOf(all, key, take), m = rel && all[rel]; if (!m) return null;
     if (!buffers.has(rel)) {
-      const url = (ext) => BASE + rel + '.' + ext + (m.h && m.h[ext] ? `?v=${m.h[ext]}` : ''), get = (ext) => fetcher(url(ext)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b));
-      buffers.set(rel, (m.m4a ? get('m4a').catch(() => get('wav')) : get('wav')).then((buffer) => ({ buffer, start: m.loopStart, dur: m.loopDur })).catch(() => null));
+      const url = (ext) => BASE + rel + '.' + ext + (m.h && m.h[ext] ? `?v=${m.h[ext]}` : ''), get = (ext, from = url(ext)) => fetcher(from).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b));
+      buffers.set(rel, ((ours) => (LOOPS[rel] ? get('m4a', `${CODE}${rel}.m4a?v=${LOOPS[rel].h}`).catch(ours) : ours()))(() => (m.m4a ? get('m4a').catch(() => get('wav')) : get('wav'))).then((buffer) => ({ buffer, start: m.loopStart, dur: m.loopDur })).catch(() => null));
     }
     return buffers.get(rel);
   });

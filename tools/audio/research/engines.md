@@ -61,6 +61,21 @@ The same listener then heard 30 events (gear, brakes, landing, power up, a faile
 25. The brake panels hissed like compressed air before; now the air rumbles round them as long as they are out. The cockpits stay within some 3 dB of the
 loudness they had, full power on the 737's and the A320's excepted, which used to be hardly louder than idle.
 
-## 4. Where the loops live
+## 4. Warnings, words and weather
+
+The same listener, the same way. Next to a recording:
+
+| | |
+|---|---|
+| 737 ground proximity words, P-8A film | 50 … 10: the new takes 7.5, the old ones 6. "Five hundred, approaching minimums": it took the old ones for the recording |
+| A320 callouts, two A319 cockpit films on Commons | 7-8; "hundred above, minimum" were taken for the recording. Unchanged |
+| A320 autopilot disconnect, the same film; 737 configuration horn, P-8A film | 8 and 8.5. Unchanged |
+| Near thunder, [616992](https://freesound.org/s/616992/), [567945](https://freesound.org/s/567945/), [717907](https://freesound.org/s/717907/) | 4-5.5 before, 7-9 after (closer, brighter, single echoes); once the new one was taken for the recording |
+
+Without a recording, judged from memory only, so these say what sounds right and not what is proven: the 737's stick shaker (9 of 10, before 4-5), clacker
+(7.5, before 5.5) and fire bell (8, before 6), the F-4's pedal shaker (7, before 5) and snow on the canopy (6, before 4) were redrawn. The chimes of the Airbuses,
+the F-22's and F-35's tones, the F-4's angle-of-attack tones, the altitude alert, the wailer, rain and far thunder were kept (7-9).
+
+## 5. Where the loops live
 
 `src/audio/loops/` in git, in place of the asset pack's files of the same name (`loops_in_code.py`).
