@@ -44,17 +44,34 @@ function glowing(site,detail) {
   day.dispose();night.dispose();
   return light;
 }
-// Nothing hangs in the air: from the ground up some part of the model fills
-// every storey, near and far.
+// Nothing hangs in the air: from the ground every part is reached over parts
+// which touch, near and far. And no part ends at the ground: what stands on
+// it goes down four metres or lies between parts
+// which do, for the ground may fall away.
 function floating(site) {
+  const deep=-3.9;
   for(const detail of [false,true]) {
-    const g=landmarkGeometry(site,0,detail),p=g.attributes.position,index=g.index.array,spans=[];
+    const label=site.id+(detail?' near':' far'),g=landmarkGeometry(site,0,detail),p=g.attributes.position,index=g.index.array,boxes=[];
     for(let i=0;i<index.length;i+=3) {
-      const y=[0,1,2].map(k=>p.getY(index[i+k]));spans.push([Math.min(...y),Math.max(...y)]);
+      const q=[0,1,2].map(k=>[p.getX(index[i+k]),p.getY(index[i+k]),p.getZ(index[i+k])]);
+      const low=q.sort((a,b)=>a[1]-b[1]).filter(v=>v[1]<q[0][1]+.05);
+      boxes.push([...[0,1,2].flatMap(a=>[Math.min(...q.map(v=>v[a])),Math.max(...q.map(v=>v[a]))]),...[0,2].map(a=>low.reduce((n,v)=>n+v[a]/low.length,0))]);
     }
-    spans.sort((a,b)=>a[0]-b[0]);
-    let top=0;
-    for(const [low,high] of spans) { assert.ok(low<top+.35,site.id+(detail?' near':' far')+' has a gap at '+top.toFixed(1)+' m');top=Math.max(top,high); }
+    const near=(a,b,r)=>a[0]<b[1]+r&&b[0]<a[1]+r&&a[2]<b[3]+r&&b[2]<a[3]+r&&a[4]<b[5]+r&&b[4]<a[5]+r;
+    const reached=boxes.filter(b=>b[2]<=deep);
+    let rest=boxes.filter(b=>b[2]>deep);
+    const feet=reached.slice();
+    for(let i=0;i<reached.length&&rest.length;i++) {
+      const next=[];
+      for(const b of rest)(near(reached[i],b,.45)?reached:next).push(b);
+      rest=next;
+    }
+    assert.equal(rest.length,0,label+' has loose parts, at '+rest.slice(0,2).map(b=>b.map(v=>v.toFixed(1))).join(' | '));
+    for(const b of boxes)if(b[2]>deep&&b[2]<.3&&b[3]>b[2]+.3) {
+      const [,,,,,,x,z]=b;
+      const between=(p,q,u,v)=>feet.some(f=>f[q]<v+.3&&f[q+1]>v-.3&&f[p]<u+.3)&&feet.some(f=>f[q]<v+.3&&f[q+1]>v-.3&&f[p+1]>u-.3);
+      assert.ok(feet.some(f=>x>f[0]-.6&&x<f[1]+.6&&z>f[4]-.6&&z<f[5]+.6)||between(0,4,x,z)&&between(4,0,z,x),label+' ends at the ground at '+b.map(v=>v.toFixed(1)));
+    }
     g.dispose();
   }
 }

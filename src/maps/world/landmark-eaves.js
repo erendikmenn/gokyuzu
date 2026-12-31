@@ -109,15 +109,16 @@ export function flight(m,x,w,z0,y0,z1,y1,col,side=col) {
   const p=wall(x,a,0,-dir),run=Math.abs(b-a),n=m.detail?Math.max(4,Math.min(12,Math.round((high-low)/.6))):1;
   for(let i=0;i<n;i++) {
     const c=-run*i/n,d=-run*(i+1)/n,y=low+(high-low)*i/n,Y=low+(high-low)*(i+1)/n;
-    if(n===1) { m.face(col,p(-w/2,y,c),p(w/2,y,c),p(w/2,Y,d),p(-w/2,Y,d));continue; }
-    m.face(side,p(-w/2,y-.1,c),p(w/2,y-.1,c),p(w/2,Y,c),p(-w/2,Y,c));
+    if(n===1) { m.face(col,p(-w/2,y,c),p(w/2,y,c),p(w/2,Y,d),p(-w/2,Y,d));m.face(side,p(-w/2,low-5.2,c),p(w/2,low-5.2,c),p(w/2,y,c),p(-w/2,y,c));continue; }
+    const foot=i?y-.1:low-5.2;
+    m.face(side,p(-w/2,foot,c),p(w/2,foot,c),p(w/2,Y,c),p(-w/2,Y,c));
     m.face(col,p(-w/2,Y,c),p(w/2,Y,c),p(w/2,Y,d),p(-w/2,Y,d));
   }
   // Cheeks down into the ground.
   const lip=m.detail?.5:0;
   for(const s of sides) {
     const e=wall(x+s*w/2,a,s,0),k=v=>dir*v*(e(1,0)[2]>a?1:-1);
-    const q=[e(k(0),low-3),e(k(run),low-3),e(k(run),high),e(k(0),low+lip)];
+    const q=[e(k(0),low-5.2),e(k(run),low-5.2),e(k(run),high),e(k(0),low+lip)];
     if(k(1)<0)q.reverse();
     m.face(side,...q);
   }

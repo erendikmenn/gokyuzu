@@ -168,6 +168,7 @@ export function watPhraKaew(m) {
   },1,-13.5);
   // Second hall in the north and the row of eight coloured towers.
   m.footing(()=>{
+    m.box(26.4,-6,-54.5,25.4,3.2,12.4,0xb9a67c);
     hall(m,26.4,-54.5,-3,24,11,12,5,2);
     thai(m,26.4,-54.5,8.2,30,15.5,11,{...orange,levels:detail?undefined:[[1,0],[.74,.16]]});
   },26.4,-54.5);

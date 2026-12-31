@@ -78,7 +78,7 @@ export function lotteWorldTower(m) {
       const parts=detail?14:5;
       for(let j=0;j<parts;j++) {
         const o=q=>{ const p=q[i],r=Math.hypot(p[0],p[2]);return [p[0]*(1+.25/r),p[1],p[2]*(1+.25/r)]; };
-        beam(o(shell(body*j/parts,k)),o(shell(body*(j+1)/parts,k)),i===0||i===half-1?.5:.22,night&&(i===0||i===half-1)?glow(0xdbe8f2):frame);
+        beam(o(shell(j?body*j/parts:-6,k)),o(shell(body*(j+1)/parts,k)),i===0||i===half-1?.5:.22,night&&(i===0||i===half-1)?glow(0xdbe8f2):frame);
       }
     }
     // The shells run on past the roof as an open lattice crown.

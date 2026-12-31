@@ -93,7 +93,7 @@ export function citicTower(m) {
   for(let i=0;i<n;i++)face(0x8f9a9c,[0,crown,0],low[i],low[(i+1)%n]);
   m.box(0,crown,0,30,9,30,0x9aa5a8);
   // The skin lifts over the entrances like a curtain.
-  for(const [x,z,w,d] of [[0,40,34,5],[0,-40,34,5],[40,0,5,34],[-40,0,5,34]])m.box(x,-4,z,w,12.5,d,night?glow(0xe9cf97):0x9fb0b8,w*.9,d*.6);
+  for(const [x,z,w,d] of [[0,40,34,5],[0,-40,34,5],[40,0,5,34],[-40,0,5,34]])m.box(x,-6,z,w,14.5,d,night?glow(0xe9cf97):0x9fb0b8,w*.9,d*.6);
 }
 
 // Saddle-shaped steel nest, 332 by 296 metres, round a red bowl.

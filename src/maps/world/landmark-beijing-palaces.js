@@ -36,6 +36,7 @@ export function forbiddenCity(m) {
   tiled(m,0,c,top+6.8,29.4,29.4,1.6,1.6,9.6,{...yellow,n:detail?8:0,lift:1.2,ribs:14,crest:false});
   lathe(m,0,c,[[top+16,1.1],[top+17,1.3,0xd2a541],[top+17.8,.7,0xd2a541],[top+18.6,1.1,0xe0b550],[top+19.6,.1,0xe0b550]],detail?10:5);
   // Hall of Preserving Harmony: nine bays, hip and gable.
+  m.box(0,top-.3,-123.5,50,.7,28,marble.rail);
   double(m,0,-123.5,top+.4,46.5,24.5,9,5,{h:6.4,low:3.1,neck:1.4,rise:8.6,n:10,ribs:20});
   // Side halls of the great court and the gate opposite.
   for(const s of sides) {
@@ -49,6 +50,7 @@ export function forbiddenCity(m) {
     terrace(m,outwards(box(-28,24,200,231)),-5,3.4,marble,[[-10,231,2],[-2,231,3],[6,231,2],[-2,200,3]]);
     for(const x of [-10,-2,6])flight(m,x,x===-2?6:4,241,0,230.6,3.4,0xd8d4c8,0xc2beb2);
     flight(m,-2,6,190,0,200.4,3.4,0xd8d4c8,0xc2beb2);
+    m.box(-2,3.1,215.5,45,.5,22,marble.rail);
     double(m,-2,215.5,3.6,42,19,9,4,{h:6.2,low:3,neck:1.4,rise:8.4,n:8,ribs:18});
   },-2,215);
 }
@@ -70,6 +72,7 @@ export function meridianGate(m) {
     panel(m,p,0,0,x?5:6.2,x?6.4:7.4,.45,night?glow(0xc98b4a):0x3a2420);
     panel(m,p,0,x?6.4:7.4,x?6.4:7.8,.7,.5,marble.rail);
   }
+  m.box(0,y-.3,0,58,.9,25,marble.rail);
   double(m,0,0,y+.6,54,21,9,5,{h:6,low:3.2,neck:1.8,rise:10.6,knee:1,ridge:.56,n:10,lift:1.4,ribs:20});
   // Square pavilions at the elbows and at the ends of the arms, and the
   // galleries between them.
@@ -139,11 +142,12 @@ export function templeOfHeaven(m) {
         const u=r+3.6,foot=a+.05,steps=detail?4:1;
         for(let s=0;s<steps;s++) {
           const q=u-3.6*s/steps,Q=u-3.6*(s+1)/steps,y=foot+(b-foot)*s/steps,Y=foot+(b-foot)*(s+1)/steps;
+          if(!i&&!s)strip(j,q,-5.2,q,y,0xb9b5a9);
           if(steps===1) { strip(j,q,y,Q,Y,0xd4d0c4);continue; }
           strip(j,q,y-.1,q,Y,0xb9b5a9);strip(j,q,Y,Q,Y,0xd8d4c8);
         }
         for(const [e,s] of [[j,-1],[j+1,1]]) {
-          const c=[on(e,u,foot-1),on(e,r,foot-1),on(e,r,b),on(e,u,foot+(detail?.4:0))];
+          const deep=i?foot-1:-5.2,c=[on(e,u,deep),on(e,r,deep),on(e,r,b),on(e,u,foot+(detail?.4:0))];
           if(s>0)face(0xb9b5a9,...c);else face(0xb9b5a9,c[1],c[0],c[3],c[2]);
         }
       } else {
