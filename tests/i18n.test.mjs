@@ -100,6 +100,7 @@ console.log('PASS  values, buttons and spaces are the same on both sides');
 const DATA = /^(flight\/(?!input)|sim\/|nav\/|ada\/|world-sf\/|maps\/(ist|tr|tr-fields|tr-starts|tr-places)\.js|maps\/world\/(chart-cities-data|widths)\.js|maps\/world-airports\/|aircraft\/|missions\/systems\/sound\/radio-lines\.js)/;
 const NAMES = new Set([
   'İrtifa', 'İRTİFA', 'SoloTürk', 'GÖK-01', 'GÖK-01 · $0', 'registration TC-KUŞ', 'registration TC-GÖK', 'ACİL SAĞLIK',        // the game, call signs, the ambulance's paint
+  'Bozdoğan', 'Gökdoğan', 'Gökdoğan ve Bozdoğan', 'İç yuvalar',                                                 // missiles; two presets the menu names itself (ui/loadout.js)
   'Türkçe', 'Dil, sayfa yeniden yüklenince değişir; süren uçuş sona erer. ', 'Şimdi yenile',                     // the language switch speaks both
   'Marmara Adası', 'Sabiha Gökçen', 'Sabiha Gökçen 06L', 'Sabiha Gökçen 06R', 'Atatürk', 'Atatürk 05', 'Anıtkabir', 'Kızılay', 'Kaleiçi', 'Ovacık', 'Göreme', 'Çavuşin',
   'Balıkesir', 'Çorlu', 'Çiğli', 'Eskişehir', 'Sarıkamış', 'Yenikapı', 'Kısıklı', 'Çamlıca', 'Dolmabahçe', 'Süleymaniye',        // places without another name
@@ -117,7 +118,7 @@ for (const e of news) assert.ok(e.en && e.en.title && e.en.items.length === e.it
 // The world's landmarks: a Turkish name without a Turkish letter (Kolezyum) looks like any other, so each name without $t() is listed.
 const OWN = new Set(['Golden Gate', 'San Francisco', 'Oakland', 'One World Trade Center', 'Empire State Building', 'Chrysler Building', 'U.S. Bank Tower', 'Wilshire Grand Center', 'Crypto.com Arena',
   'Big Ben', 'Notre-Dame de Paris', 'Catedral da Sé', 'MASP', 'Edifício Copan', 'Altino Arantes', 'Edifício Itália', 'Edifício Martinelli', 'London Eye', 'The Shard', 'The Gherkin', 'Tower Bridge', 'Westminster Abbey', 'Pantheon', 'Reichstag', 'Rijksmuseum', 'Westerkerk', 'Amsterdam Centraal', 'Atomium', 'Burj Khalifa',
-  'Burj Al Arab', 'Dubai Frame', 'Tokyo Skytree', 'Zōjō-ji', 'Anıtkabir', 'Atakule', 'Konak Pier', 'Folkart Towers', 'Yivli Minare', 'Sagrada Família', 'Parthenon', 'Paris', 'Seine', 'Manhattan', 'Hudson', 'Empty local chart',
+  'Burj Al Arab', 'Dubai Frame', 'Emirates Office Tower', 'Jumeirah Emirates Towers', 'Tornado Tower', 'Kingdom Centre', 'Al Faisaliah', 'Tokyo Skytree', 'Zōjō-ji', 'Anıtkabir', 'Atakule', 'Konak Pier', 'Folkart Towers', 'Yivli Minare', 'Sagrada Família', 'Parthenon', 'Paris', 'Seine', 'Manhattan', 'Hudson', 'Empty local chart',
   'Rockefeller Center', 'Hudson Yards', 'Flatiron Building', 'Rogers Centre', 'Willis Tower', 'John Hancock Center', 'Marina City', 'Gateway Arch', 'Space Needle', 'Freedom Tower', 'Capitol Records', 'NECOM House', 'KICC', 'Hillbrow Tower', 'Ponte City']);
 assert.deepEqual(unwrapped.filter(([f, text]) => f === 'maps/world/game-chart.js' && /^\p{Lu}[\p{L}\d.’' -]{2,}$/u.test(text) && !OWN.has(text)).map(([, text]) => text), [], 'names of src/maps/world/game-chart.js: in $t(), or in this list when English says the same');
 // What the flight models say about a crash

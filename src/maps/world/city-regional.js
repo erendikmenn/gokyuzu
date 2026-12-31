@@ -5,12 +5,13 @@ import * as T from 'three';
 import { assetData } from '../../core/assets.js';
 import { decodePicture } from '../../core/bitmap.js';
 import { uploadPicture } from '../../core/gpu-bc.js';
-import { regionalLayer,fallbacks } from './city-regions.js';
+import { regionalLayer,fallbacks,standIns } from './city-regions.js';
 import { named } from './city-styles.js';
 
 const maps=['albedo','mat','nrm'],columns=4,depth=fallbacks.length;
 /** The atlas layers repeated behind the last one while no set is there. */
 export const spareLayers=fallbacks.map(name=>named[name].index);
+export const spareFor=region=>standIns(region).map(name=>named[name].index);
 export const regionalFolder=(id,cell)=>'src/maps/world/regions/'+id+'/'+cell+'/';
 
 /** The layers of a sheet of cells one behind the other, as a texture array wants them. */

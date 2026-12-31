@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD ve Afrika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yirmi bir set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan ve Afrika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Yirmi üç set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -29,6 +29,14 @@ sürdürür. Yirmi bir set vardır:
 - **Kiklad adaları** (`aegean`): badanalı küp ev, tonozlu Santorini evi, kaptan evi, kemerli veranda, şist taş ev, kilise,
   çarşı katı, badanalı düz çatı. Adalarda evler iki katlıdır. `age` 0,35'in üstündedir ki geniş alçak yapılar
   fabrika sayılmasın, ölçülmemiş evleri de bütün adaları kaplayan `[5, 5]` m'lik `quarters` satırı alçak tutar. Yalnız Ermoupoli 5,5–11,5 m'ye çıkar.
+- **Körfez** (`gulf`: Birleşik Arap Emirlikleri, Katar, Bahreyn, Kuveyt, Umman): kum rengi balkonlu blok, mercan taşı
+  eski liman evi, taş kaplı ofis, beyaz sahil bloğu, villa, revaklı kamu binası, çarşı katı,
+  şaplı dam. Al Fahidi, Şarja, Souq Waqif, Muharrak, Matrah, eski Maskat ve Nizva alçak kalır.
+- **Arabistan** (`arabia`: Suudi Arabistan, Yemen ile birlikte): bej apartman, üçgen delikli Necid kerpici, Cidde'nin ahşap
+  cumbalı (roşan) evi, Riyad kireç taşı, villa, iki renkli taş kemerli kamu binası, dükkân katı, şaplı dam. Masmak
+  çevresi ve Diriye kerpiçtir. San'a ve Şibam'ın yüksek kerpiç evleri aynı hücreyi daha koyu tonlarla giyer, San'a'nın
+  alçı bezemeleri çizilmedi. Masmak'ta, Diriye'de ve Şibam'da dükkân yoktur (`quiet`), San'a'nın çarşısında vardır, damlar toprak rengidir. İki setin sınırı ülke sınırıdır, Kuveyt sınırındaki Hafr el-Batin ve Hafci'den Umman'a kadar komşu şehirler testtedir.
+  İki sette de 38 m'den yüksek yapılar kendi cam ve kum taşı renklerini giyer (`towers`).
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
@@ -59,7 +67,10 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 
 - Bir set sekiz dokudur: **altı cephe, bir sokak katı, bir çatı.** Sıraları sabittir (`city-regions.js`, `fallbacks`).
 - Ortak doku dizisinin sonunda (42 katman) sekiz yedek katman durur. İlk set gelene kadar yedek katmanlar benzer San
-  Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez.
+  Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez. Çatının yerinde,
+  resmi kırmızı olan sette (`clay:true`) kırmızı kiremit, ötekilerde gri çakıl durur; arduvaz ve çinkonun rengi kırmızı
+  resimle çarpılıp parlak kırmızıya dönmez. Hangisinin duracağı şehir dokusu kurulurken üzerinde bulunulan yere göre
+  seçilir: seti inmeden sınır geçilirse önceki yerin çatısı kalır.
 - **Yalnız üzerinde uçulan ülkenin seti iner** (`city-regional.js`) ve yedek katmanların üstüne yazılır. Başka ülkenin
   setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 3 km ötesine geçmek ya da komşunun eski bir kentine
   (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Barselona ve Kiklad adaları gibi
@@ -76,7 +87,11 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
   Plaka ve Albaicín böyle iki üç katlı kalır. Kayıttaki `rise` aynı aralığı ülkenin bütün merkezlerine verir. İsteğe bağlı altıncı alan o semtin kiremitli çatı payıdır (0–1) ve `tiled` yerine
   geçer: Yunanistan'da eski binaların onda biri kiremitliyken Korfu'da beşte dördüdür. 0 hiç kiremit yok demektir. Yalnız
   altıncı gerekiyorsa beşinci `undefined` yazılır. Hiçbiri yoksa yukarıdaki genel değerler ve kaydın `tiled` payı geçerlidir.
-  Bir cephe `[ad, renkler]` olarak da yazılabilir, Capri'nin badanası böyledir.
+  Bir cephe `[ad, renkler]` olarak da yazılabilir, Capri'nin badanası böyledir. İsteğe bağlı yedinci alan o semtte bölge
+  çatısının renkleridir: Diriye ile Şibam'ın toprak damları.
+- `noHalls: true` (isteğe bağlı) 1.700 m²'den geniş alçak yapıları bütün sette fabrika saymaz. Yazılmazsa bu yalnız eski
+  kentlerde böyledir. Haritada sanayi alanı olan yer yakından yine
+  depodur. Uzak ufuk katmanı arazi kullanımını bilmez, orada böyle bir depo yaklaşana kadar kum rengi cephe giyer.
 - Bölge cephesinin yarım tekrarı tek başına bir ev cephesidir. Hücre genişliğinin 0,27 ile 0,55'i arasındaki dar duvarlar bu
   yarımı giyer, daha darı penceresizdir. Bu yüzden hiçbir pencere hücrenin ortasından geçmemelidir. Ortası pencere ya da
   balkon kesen hücre `whole` listesine yazılır, dar duvarları eskisi gibi boş kalır.
@@ -117,7 +132,7 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
 3. `src/maps/world/city-regions.js`, `regions` dizisine bir kayıt eklenir: ülkenin kaba sınırı (`lands`, [boylam,
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
    `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
-   dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatısı eğimli çizilecek en büyük yapı
+   dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatı resminin kendisi kırmızıysa `clay:true` (kırmızıyı renk listesi veriyorsa yazılmaz), çatısı eğimli çizilecek en büyük yapı
    (`pitched`, verilmezse 450 m² ve 16 m; bütün çatıları düz olan yerde `[1,1]`). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
    (son setlerde renkler yedişer), yoksa bir cephe renklerinin yalnız bir kısmını alır. `paint` için verilen `ground`
    değeri en açık renkten koyu olmamalı, yoksa açık renkler tek beyaza düşer. Hücrenin ölçüsü aynı
@@ -173,3 +188,17 @@ araba yok), 37.942, 390.218, 997.483; Reichstag 1.952 (CC BY, çok kaba) ve 1.03
 Vitus 512.839; Rijksmuseum 716.727; Amsterdam Centraal 1.130.377. Týn Kilisesi, Karl Köprüsü ve Brüksel Belediye Sarayı
 için uygun model çıkmadı. Bütçeye sığanlar oyundaki öteki anıtlardan belirgin biçimde kaba olduğundan on dokuz simge de
 koddan kuruldu.
+
+Arabistan için de tarandı (Sketchfab). Üçgen sayıları:
+
+- Kâbe: "Kaaba" (_yuniarrr_, CC BY) 56.900; Mint (mint.gg, CC0) 18.608, yapay zekâ üretimi. Mescid-i Haram: 60.800–2,1 milyon.
+- Mescid-i Nebevi: mohamed, 37.600, lisans görünmüyor; aynı kişinin CC BY modeli 2 milyon, yapay zekâ üretimi.
+- Saat Kulesi: [T3DIOJGS2](https://sketchfab.com/3d-models/makkah-royal-clock-tower-8504bccd77b446dc93b2a77b12c6de1f) (CC BY) 323.400;
+  [RAO UBAID 786](https://sketchfab.com/3d-models/makkah-tower-e6949ca73cc946fa944587d88f9f13e0) (CC BY) 322.500; 1Quad 1,7 milyon, ücretli.
+- Al Faisaliah: [Marco Zakaria](https://sketchfab.com/3d-models/al-faisaliyah-center-tower-3d4909bebcab408ab10c2f697589f2ac) (CC BY) 7.900; 1Quad 57.800, ücretli; Osama Nehad 13.800 ve
+  mohamed 2.900, lisans görünmüyor.
+- Kingdom Centre: [mohamed](https://sketchfab.com/3d-models/kingdom-tower-f34ad2a7da1a439f8970cefc12132101) (CC BY) 4.800, yapay zekâ üretimi; [albraaldamadi](https://sketchfab.com/3d-models/saudi-tower-67fcfc5515e04913989a1c8a2e5b1074) (CC BY), 147 köşe.
+- Şeyh Zayid Camii, Emirates Kuleleri, Doha Kulesi ve Tornado için uygun model çıkmadı.
+
+Çoğu bütçenin üstündedir. Bütçeye sığan Al Faisaliah ve Kingdom Centre modelleri de alınmadı: oyundaki yapı OSM izine
+metresine oturmalı, gece kendi pencereleri yanmalı ve uzak hâli olmalı, bunlar için model baştan işlenecekti. Bu yüzden hepsi koddan kuruldu.

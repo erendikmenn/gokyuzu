@@ -4,13 +4,20 @@
 //
 //   crafts = createCrafts({ scene, loader, compile, phone, night })
 //   crafts.want(id)                                  a type somebody flies: starts loading it
-//   crafts.update(dt, list, camera, anchor, height)  list: { aircraft, pos, quat, gear, burner, throttle, rotor, flags, armed, slot }
+//   crafts.update(dt, list, camera, anchor, height)  list: { aircraft, pos, quat, gear, burner, throttle, rotor, flags, armed, stores, slot }
+//
+// What hangs under the wings (`stores`, checked text: src/weapons/carry.js) is one more instanced draw for each different load, near by its
+// models, else and on a phone their copies for afar. Its file is asked for when the first armed player with a load is in the room.
 //
 // Places are kept relative to `anchor` (the player's aircraft): a card counts in 32 bits, 3 cm a step 500 km from the origin.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadAircraftDefinition } from '../aircraft/registry.js';
 import { MISSILES } from '../aircraft/livery.js';
+import { cutParts } from '../aircraft/cut-parts.js';
+import { readLoad } from '../weapons/carry.js';
+import { BAKED, piecesOf } from '../weapons/mounts.js';
+import { loadCode } from '../core/load-code.js';
 import { nightCoat } from '../aircraft/night-skin.js';
 import { flameGeometry } from '../aircraft/airshow-rig.js';
 import { loadGlbJson, parseSkeleton, graftLod } from '../app/aircraft-lod.js';
@@ -27,6 +34,7 @@ const LAMPS = [['light_nav_L', 'red', 'nav'], ['light_nav_R', 'green', 'nav'], [
   ['light_strobe', 'white', 'strobe'], ['light_strobe_L', 'white', 'strobe'], ['light_strobe_R', 'white', 'strobe'],
   ['light_landing', 'white', 'landing'], ['light_landing_L', 'white', 'landing'], ['light_landing_R', 'white', 'landing']];
 const LAMPS_MAX = 9 * OTHERS;
+const NEAR = 90, LOADS = OTHERS + 1;     // m: nearer than this the stores' own models (as the player's own); loads kept ready
 const SPECK = 0.7, SHADOWS = 4000;      // px: thinner than this nothing of it is drawn; m: farther than this nobody casts a shadow
 /** Between the steps of making a type ready the flight gets its frames. */
 const breath = () => new Promise((go) => setTimeout(go, 0));
@@ -46,6 +54,22 @@ function flat(mesh, root) {
   g.setIndex(src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, i) => i));
   return g.applyMatrix4(part.copy(root.matrixWorld).invert().multiply(mesh.matrixWorld));
 }
+
+/** What `cut` takes out of a mesh (cut-parts.js), as one of its own in the same place. */
+function taken(o, cut) {
+  const left = new THREE.Mesh(o.geometry, o.material); cutParts(left, [cut]);
+  const I = o.geometry.index, K = left.geometry.index, out = []; let k = 0;
+  for (let t = 0; t < I.count; t += 3) {      // (the rest is in its old order)
+    if (k < K.count && K.getX(k) === I.getX(t) && K.getX(k + 1) === I.getX(t + 1) && K.getX(k + 2) === I.getX(t + 2)) k += 3;
+    else out.push(I.getX(t), I.getX(t + 1), I.getX(t + 2));
+  }
+  const g = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(o.geometry.attributes)) g.setAttribute(name, a);
+  g.setIndex(out);
+  const m = new THREE.Mesh(g, o.material); m.matrixWorld.copy(o.matrixWorld);
+  return m;
+}
+/** Is a store of the aircraft's own model there with this load? (null: as built) */
+const stays = (b, load) => !load || (b.unless ? load[b.station] !== b.unless : load[b.station] === b.store);
 
 async function readKit(loader, id, night) {
   const def = await loadAircraftDefinition(id);
@@ -73,9 +97,20 @@ async function readKit(loader, id, night) {
     }
     if (kind === 'skip' || (shut && kind !== 'doors')) return;
     if (shut) kind = 'shut';
-    const key = `${kind} ${rotor} ${o.material.uuid}`;
-    if (!heaps.has(key)) heaps.set(key, { kind, rotor, material: o.material, list: [] });
-    heaps.get(key).list.push(flat(o, frame));
+    const add = (mesh, kind, baked) => {
+      const key = `${kind} ${rotor} ${o.material.uuid}`;
+      if (!heaps.has(key)) heaps.set(key, { kind, rotor, baked, material: o.material, list: [] });
+      heaps.get(key).list.push(flat(mesh, frame));
+    };
+    // (the F-4's tanks and pod are part of its model: parts of their own, there or not as the load says)
+    const own = kind === 'body' ? (BAKED[id] || []).filter((b) => b.nodes.some((n) => o.name === n || o.userData.lodOf?.includes(n))) : [];
+    let rest = o;
+    for (const b of own) {
+      const m = taken(o, b.cut); if (m.geometry.index.count) add(m, `baked ${b.station}`, b);
+      if (rest === o) { rest = new THREE.Mesh(o.geometry, o.material); rest.matrixWorld.copy(o.matrixWorld); }
+    }
+    if (own.length) cutParts(rest, own.map((b) => b.cut));
+    if (!rest.geometry.index || rest.geometry.index.count) add(rest, kind);
   });
   read(false);
   await breath();
@@ -114,6 +149,44 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
   // the program all the same, and the frame waits for it.) One type after the other, or they would link in each other's way.
   let queue = Promise.all([compile(flames), compile(lamps)]).catch(() => {});
 
+  // ---- what they carry
+  const loads = new Map();        // `f16 1:aim120c,…` → { load, near, far, group, ready, used }
+  let stock = null;               // the models, the first time somebody carries one
+  const models = () => (stock ||= loadCode(() => import('../weapons/hang.js')).then(async (hang) => {
+    const { scene: from } = await loader.loadGLTF(hang.STORES_URL), material = hang.storesMaterial(from).clone();      // (its own: the player's is drawn without instances)
+    if (night) nightCoat(material, material.userData.nightLook);
+    return { from, material, merge: hang.mergePieces };
+  }).catch((e) => { stock = null; throw e; }));
+  function drop(key) { const l = loads.get(key); loads.delete(key); l.gone = true; if (l.group) { root.remove(l.group); for (const m of [l.near, l.far]) { m?.geometry.dispose(); m?.dispose(); } } }
+  async function hangUp(l) {
+    if (l.gone) return;
+    const pieces = piecesOf(l.id, l.load);
+    if (!pieces.length) return;      // (inside KAAN's body: nothing to see)
+    const { from, material, merge } = await models(), group = new THREE.Group(); group.matrixAutoUpdate = false; group.visible = false;
+    for (const k of phone ? ['far'] : ['far', 'near']) {
+      await breath();
+      const g = merge(pieces, from, k === 'far'); if (!g) return;
+      const m = l[k] = instanced(g, material, OTHERS); m.visible = true; m.receiveShadow = !phone;
+      group.add(m);
+    }
+    l.group = group;
+    if (l.gone) { for (const m of [l.near, l.far]) { m?.geometry.dispose(); m?.dispose(); } return; }
+    root.add(group);
+    try { await compile(group); } catch { /* the first draw links them */ }
+    group.visible = true; l.ready = true;
+  }
+  /** What somebody carries, from its text; asked for once. */
+  function carried(id, text) {
+    const key = `${id} ${text}`;
+    let l = loads.get(key);
+    if (l && (!l.failed || performance.now() - l.failed < 10000)) return l;
+    loads.delete(key);
+    if (loads.size >= LOADS) { const [old, x] = [...loads].reduce((a, b) => (b[1].used < a[1].used ? b : a)); if (x.used < time) drop(old); else return null; }
+    loads.set(key, l = { id, load: readLoad(id, text), ready: false, used: time });
+    if (l.load) { const mine = l; queue = queue.then(() => hangUp(mine)).catch((e) => { mine.failed = performance.now(); console.warn('[online] stores', key, e && e.message); }); }
+    return l;
+  }
+
   async function load(kit) {
     const read = await readKit(loader, kit.id, night);
     if (kit.gone) return;
@@ -148,6 +221,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
       camera.getWorldPosition(eye);
       const px = height / (2 * Math.tan(camera.fov * Math.PI / 360)) * (camera.zoom || 1);
       for (const kit of kits.values()) if (kit.ready) { kit.near = Infinity; for (const x of kit.parts) x.mesh.count = 0; }
+      for (const l of loads.values()) if (l.ready) for (const m of [l.near, l.far]) if (m) { m.count = 0; m.castShadow = false; }
       flames.count = 0;
       const level = flameGeo.attributes.aLevel.array, P = lampGeo.attributes.position.array, A = lampGeo.attributes.aGlow.array;
       let nl = 0;
@@ -160,8 +234,12 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
         m4.compose(p.subVectors(c.pos, anchor), c.quat, one.setScalar(size));
         blades[c.slot] = (blades[c.slot] + dt * 27 * c.rotor) % (2 * Math.PI);
         kit.near = Math.min(kit.near, d);
-        if (px * kit.span * size > SPECK * d) for (const x of kit.parts) {
-          if (x.mesh.count >= OTHERS || (x.kind === 'arms' && !c.armed) || ((x.kind === 'legs' || x.kind === 'doors') && !kit.fixedGear && c.gear < 0.02) || (x.kind === 'shut' && c.gear >= 0.02)) continue;
+        const l = c.stores ? carried(c.aircraft, c.stores) : null, seen = px * kit.span * size > SPECK * d;
+        if (l) l.used = time;
+        if (l?.ready && c.armed && seen) { const m = l.near && d < NEAR ? l.near : l.far; if (m.count < OTHERS) put(m, m4); m.castShadow ||= !phone && d < SHADOWS; }
+        if (seen) for (const x of kit.parts) {
+          if (x.baked && !stays(x.baked, l?.load)) continue;
+          if (x.mesh.count >= OTHERS || (x.kind === 'arms' && (!c.armed || l?.load)) || ((x.kind === 'legs' || x.kind === 'doors') && !kit.fixedGear && c.gear < 0.02) || (x.kind === 'shut' && c.gear >= 0.02)) continue;
           if (x.kind !== 'rotor') { put(x.mesh, m4); continue; }
           const r = kit.rotors[x.rotor], a = blades[c.slot] * r.gear;
           put(x.mesh, part.multiplyMatrices(m4, r.matrix).multiply(r.axis === 'y' ? turn.makeRotationY(a) : turn.makeRotationX(a)));
@@ -184,6 +262,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
         }
       }
       for (const kit of kits.values()) if (kit.ready) for (const x of kit.parts) { close(x.mesh); x.mesh.castShadow = x.casts && kit.near < SHADOWS; }
+      for (const l of loads.values()) if (l.ready) for (const m of [l.near, l.far]) if (m) close(m);
       close(flames);
       if (flames.count) { flames.material.uniforms.uTime.value = time; flameGeo.attributes.aLevel.needsUpdate = true; }
       lamps.visible = nl > 0; lampGeo.setDrawRange(0, nl);
@@ -191,6 +270,8 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     },
     dispose() {
       scene.remove(root);
+      for (const key of [...loads.keys()]) drop(key);
+      stock?.then((s) => s.material.dispose(), () => {});
       for (const kit of kits.values()) { kit.gone = true; for (const x of kit.parts || []) { x.mesh?.dispose(); x.geometry.dispose(); x.material.dispose(); } }
       flames.dispose(); flameGeo.dispose(); flames.material.dispose(); lampGeo.dispose(); lamps.material.dispose();
     },

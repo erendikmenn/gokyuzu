@@ -2,7 +2,8 @@
 
 Main rotor: 4 blades, 258 rpm (Nr 100 %) -> 4.3 Hz shaft, 17.2 Hz blade passage. Loops that carry the main
 rotor rhythm are exactly 34 revolutions long (7.907 s) so the rhythm wraps seamlessly.
-Tail rotor: 4 blades in a 'scissors' arrangement (unequal spacing), ~1190 rpm -> 79 Hz blade passage family.
+Tail rotor: 4 blades, two paddles crossed at 90 deg, ~1190 rpm -> 79 Hz blade passage family (beside a hovering one the lines at 119
+and 198 Hz, which unequal spacing would raise, are 17 and 13 dB below 79 Hz).
 Runtime: rate = rotorRPM (0..1, 1 = 100 % Nr) for rotor/tail/gearbox layers.
 """
 import numpy as np
@@ -36,19 +37,28 @@ def main_rotor(seed=60):
     # loading/thickness pulse: smooth bipolar pulse ~12 ms (content 17-250 Hz)
     L = N(0.06)
     tt = (np.arange(L) - L / 2) / SR
-    w = 0.0055
-    pulse = -tt / w * np.exp(-0.5 * (tt / w) ** 2)
-    amps = track[bl] * (1 + 0.08 * rng.standard_normal(len(times)))
+    # a soft push (content round 45 Hz) and the strike on it (150 Hz): beside a hovering UH-60 125-250 Hz lead, 40 Hz is 15 dB below
+    pulse = sum(a * -tt / w * np.exp(-0.5 * (tt / w) ** 2) for w, a in ((0.0032, 0.5), (0.00125, 0.75)))
+    # gusts and the load on the disc change from turn to turn, not only from blade to blade
+    load = undb(2.2 * circ_filter(np.repeat(rng.standard_normal(REVS), 4), lambda f: 1.0 * (f < SR / 14)) + 1.3 * rng.standard_normal(len(times)))
+    amps = track[bl] * load
     thumps = place_events(n, times - L // 2, pulse, amps)
     thumps /= np.std(thumps)
     # blade swish: broadband modulated at the blade rate (peaks as each advancing blade passes)
     ph = (np.arange(n) * (REVS * 4) / n) % 1.0
-    env = np.exp(-0.5 * (np.minimum(ph, 1 - ph) / 0.09) ** 2)
-    swish = spectral_noise(n, lambda f: bump(f, 700, 1.2) * hp(f, 150, 2), rng) * (0.25 + env)
-    swish *= am_env(n, rng, 0.2, 1.0)
+    env = np.exp(-0.5 * (np.minimum(ph, 1 - ph) / 0.1) ** 2)
+    swish = spectral_noise(n, lambda f: bump(f, 620, 1.2) * hp(f, 200, 2), rng) * (1.0 + 0.6 * env)
+    swish *= am_env(n, rng, 0.1, 1.0)
     # rotor wake / low roar
-    wake = spectral_noise(n, lambda f: bump(f, 90, 1.0) * hp(f, 20, 2), rng) * am_env(n, rng, 0.3, 2.0)
-    y = thumps + 0.45 * swish / np.std(swish) + 0.35 * wake
+    wake = spectral_noise(n, lambda f: bump(f, 170, 1.2) * hp(f, 20, 2), rng) * am_env(n, rng, 0.12, 2.0)
+    # the snap of each strike, a few milliseconds of torn air (beside a hovering one 300-4000 Hz pulse as deeply as the lows)
+    snap = np.zeros(n)
+    for t0, a in zip(times, amps):
+        ls = N(0.03)
+        e = np.minimum(np.arange(ls) / N(0.0015), 1) * np.exp(-np.arange(ls) / N(0.0055))
+        snap[(int(t0) + np.arange(ls)) % n] += a * undb(np.clip(1.6 * rng.standard_normal(), -4, 4)) * e * rng.standard_normal(ls)
+    snap = circ_filter(snap, lambda f: bump(f, 750, 1.3) * hp(f, 250, 2))
+    y = thumps + 0.3 * snap / np.std(snap) + 0.35 * swish / np.std(swish) + 0.35 * wake / np.std(wake)
     return y
 
 
@@ -79,7 +89,7 @@ def tail_rotor(seed=62, L=4.0):
     rng = np.random.default_rng(seed)
     f_rev = 1190.0 / 60.0
     revs = round(f_rev * L)
-    spacing = [0.0, 0.5, 80 / 360, 260 / 360]  # scissors: pairs 80 deg apart
+    spacing = [0.0, 0.5, 88 / 360, 268 / 360]  # two paddles crossed at 90 deg (as the model); a little off, as every rotor is
     times, bl = blade_times(n, revs, 4, rng, jitter=0.0002, spacing=sorted(spacing))
     Lk = N(0.012)
     tt = (np.arange(Lk) - Lk / 2) / SR
@@ -88,9 +98,9 @@ def tail_rotor(seed=62, L=4.0):
     y = place_events(n, times - Lk // 2, k, 1 + 0.05 * rng.standard_normal(len(times)))
     y = circ_filter(y, lambda f: hp(f, 50, 2) * lp(f, 2500, 2))
     y /= np.std(y)
-    ph = (np.arange(n) * (revs * 2) / n) % 1.0
-    env = 0.4 + np.exp(-0.5 * (np.minimum(ph, 1 - ph) / 0.12) ** 2)
-    y += 0.5 * spectral_noise(n, lambda f: bump(f, 1500, 1.1), rng) * env
+    ph = (np.arange(n) * revs / n) % 1.0                # the hiss swells with every blade that passes, 79 times a second
+    env = 0.4 + sum(np.exp(-0.5 * (np.minimum((ph - a) % 1, (a - ph) % 1) / 0.06) ** 2) for a in spacing)
+    y += 0.35 * spectral_noise(n, lambda f: bump(f, 1500, 1.1), rng) * env
     y *= am_env(n, rng, 0.12, 1.5)
     return y
 
@@ -102,7 +112,7 @@ def turbines(seed=63, L=4.0):
     y = np.zeros(n)
     for e, ng in enumerate((745.0, 745.0 * 1.0022)):
         f = Family(n, rng, ng, wander=0.0008, fc=0.6)
-        for k, d in ((1, -26), (2, -20), (9, -3), (12.7, -9), (18, -14)):
+        for k, d in ((1, -20), (2, -14), (9, -9), (12.7, -14), (18, -20)):
             ph = f.order_phase(k)
             y += comp_tone(n, rng, ph, d, hay=0.3, hay_f=f.f * k, hay_bw=0.004)
         y += broadband(n, rng, lambda fr: bump(fr, 2600, 1.3), -10, 0.1)
@@ -116,17 +126,17 @@ def gearbox(seed=64):
     rng = np.random.default_rng(seed)
     y = np.zeros(n)
     rot = Family(n, rng, NR * 1.0, wander=0.0)
-    for fm, d in ((1012.0, 0), (2024.0, -6), (3130.0, -5), (623.0, -9), (4480.0, -14)):
+    for fm, d in ((993.0, 0), (2010.0, -5), (2947.0, -13), (700.0, -13), (349.0, -10), (3970.0, -16)):
         k = round(fm / rot.f)
         y += comp_tone(n, rng, rot.order_phase(k), d, hay=0.15, hay_f=rot.f * k, hay_bw=0.002, am_depth=0.1)
         for m, dd in ((1, -12), (4, -14)):
             for s in (-1, 1):
                 y += comp_tone(n, rng, rot.order_phase(k + s * m), d + dd + rng.uniform(-3, 3), hay=0.0)
-    y += broadband(n, rng, lambda f: bump(f, 2200, 1.2), -9, 0.1)
+    y += broadband(n, rng, lambda f: bump(f, 520, 1.4) * hp(f, 150, 2), -1, 0.04)
     # structure-borne rotor thump inside the cabin
     ph = (np.arange(n) * (REVS * 4) / n) % 1.0
     env = np.exp(-0.5 * (np.minimum(ph, 1 - ph) / 0.08) ** 2)
-    y += 0.8 * np.std(y) * spectral_noise(n, lambda f: bump(f, 45, 0.6), rng) * env / 0.5
+    y += 0.35 * np.std(y) * spectral_noise(n, lambda f: bump(f, 45, 0.6), rng) * env / 0.5
     return y
 
 
@@ -138,10 +148,10 @@ def wash(seed=65):
     # instead texture a periodic noise by FFT-domain field modulation on the exact rotor loop length.
     base = spectral_noise(n, lambda f: (bump(f, 160, 1.4) + 0.3 * bump(f, 2000, 1.3)) * hp(f, 20, 2), rng)
     lo = circ_filter(base, lambda f: lp(f, 400, 2))
-    y = lo * am_env(n, rng, 0.45, 1.2) + (base - lo) * am_env(n, rng, 0.45, 2.5)
+    y = lo * am_env(n, rng, 0.2, 1.2) + (base - lo) * am_env(n, rng, 0.2, 2.5)
     ph = (np.arange(n) * (REVS * 4) / n) % 1.0
     beat = 1 + 0.35 * np.cos(TAU * ph)
-    y *= am_env(n, rng, 0.4, 0.6) * band_am(n, rng, 0.2, 3, 12) * beat
+    y *= am_env(n, rng, 0.2, 0.6) * band_am(n, rng, 0.1, 3, 12) * beat
     return y
 
 

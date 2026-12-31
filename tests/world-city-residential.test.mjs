@@ -144,10 +144,10 @@ for(let key=0;key<50000;key+=793) {
   assert.ok(!style.wall.name.includes('siding'));
 }
 assert.deepEqual(roofNames,new Set(['roof_membrane','roof_gravel']));
-const tiled=styleFor({...dryHome,tags:{'roof:material':'tiles','roof:shape':'gabled','roof:height':2}},25,55);
+const tiled=styleFor({...dryHome,tags:{'roof:material':'tiles','roof:shape':'gabled','roof:height':2}},31,54);
 assert.equal(tiled.roof.name,'roof_tile');
 assert.ok(tiled.pitched && tiled.gable && tiled.rise===2);
-assert.equal(styleFor({...dryHome,tags:{'roof:material':'metal'}},25,55).roof.name,'roof_metal');
+assert.equal(styleFor({...dryHome,tags:{'roof:material':'metal'}},31,54).roof.name,'roof_metal');
 assert.ok(styleFor(dryHome,-33,151).pitched);
 assert.ok(styleFor({...dryHome,zone:'industrial'},25,55).ground.name.includes('warehouse'));
 assert.ok(planted.length>600 && planted.length<=2100,planted.length);

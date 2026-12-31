@@ -132,9 +132,13 @@ def lf_pops(n, rng, rate, f_lo=35, f_hi=80, alpha=2.5, cycles=1.5):
     return y / (np.sqrt(np.mean(y * y)) + 1e-12)
 
 
-def jet_noise(n, rng, fpeak, rise=10, fall=16, rough=0.25, rough_band=(4, 40), split_hz=500, slow=0.12,
-              lf_hp=18, texture=((0.08, 0.7, 5.0), (0.8, 1.5, 2.5)), return_env=False):
-    """Broadband jet mixing noise: textured (eddy 'bursts' reshape the spectrum), fast roughness on the upper band."""
+def jet_noise(n, rng, fpeak, rise=10, fall=16, rough=0.25, rough_band=(4, 40), split_hz=500, slow=0.04,
+              lf_hp=18, texture=((0.08, 0.9, 1.6), (0.8, 1.5, 0.8)), return_env=False):
+    """Broadband jet mixing noise: lightly textured (eddies reshape the spectrum), a little fast roughness on the upper band.
+
+    Recorded engines hold their level: 0.1 s slices of 60-250 Hz vary by 0.9-1.2 dB, of 250-1000 Hz by 0.6-0.8 dB, hardly more
+    than plain Gaussian noise (tools/audio/research/engines.md). Deeper textures are heard as breathing.
+    """
     shape = lambda f: jet_spectrum(f, fpeak, rise, fall) * hp(f, lf_hp, 3)  # noqa: E731
     env = None
     if n % 1024 == 0 and texture:
@@ -151,7 +155,7 @@ def jet_noise(n, rng, fpeak, rise=10, fall=16, rough=0.25, rough_band=(4, 40), s
     return y
 
 
-def rumble(n, rng, f0=45, width=0.8, am_depth=0.3, am_fc=3.0):
+def rumble(n, rng, f0=45, width=0.8, am_depth=0.1, am_fc=3.0):
     y = spectral_noise(n, lambda f: bump(f, f0, width) * hp(f, 14, 3), rng)
     return y * am_env(n, rng, am_depth, am_fc)
 
@@ -278,6 +282,28 @@ def steepen(x, ms, steps=16):
         y = np.interp(np.arange(n), tt + 1e-7 * np.arange(len(tt)), z)
         y = y - np.mean(y)
     return y / (np.std(y) + 1e-12)
+
+
+def bursts(n, rng, sigma_db, f_lo=0.6, f_hi=7.0):
+    """Uneven gusts of 0.1-1 s (log-normal, sigma in dB). Passing jets swell and thin out at 1-4 Hz (1.3-1.7 dB above 300 Hz);
+    faster than 8 Hz they are little rougher than plain noise, and more of it is heard as chopping."""
+    m = spectral_noise(n, lambda f: ((f >= f_lo) & (f <= f_hi)) / np.sqrt(np.maximum(f, 1)), rng)
+    g = undb(sigma_db * np.clip(m, -2.2, 2.6))
+    return g / np.sqrt(np.mean(g * g))
+
+
+def order_set(n, rng, partials, wander=0.0004, fc=0.5, haze=0.25, haze_bw=0.01, shaft=None):
+    """Persistent pitched partials [(Hz, dB)] of one shaft train as they come through a structure: all on one speed line, a
+    line in a little haze. Given a shaft (Hz), its orders keep one phase, so that they add up to the beat of the turning machine."""
+    dev = wander * slow_noise(n, fc, rng) + 0.5 * wander * slow_noise(n, 9, rng)
+    base = fm_phase(n, shaft, dev) if shaft else None
+    y = np.zeros(n)
+    for f, d in partials:
+        k = f / shaft if shaft else 0
+        ph = base * round(k) + 0.2 * rng.standard_normal() if shaft and abs(k - round(k)) < 0.02 else fm_phase(n, f, dev) + rng.uniform(0, TAU)
+        y += undb(d) * (np.sqrt(1 - haze) * np.sqrt(2) * np.sin(ph)
+                        + np.sqrt(haze) * haystack(n, f, max(haze_bw, 6 / f), rng))
+    return y
 
 
 def dskew(x):
