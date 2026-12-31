@@ -1166,7 +1166,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function cutVoice(I, now = ctx.currentTime) {
     const v = I.voice;
     if (!v) return;
-    try { v.src && v.src.stop(); } catch { /* */ }
+    try { if (v.src) { v.gain.setTargetAtTime(0, now, 0.004); v.src.stop(now + 0.03); } } catch { /* */ }      // (not in the middle of a wave: a click)
     I.voice = null;
     I.ended[v.tag] = now; heard(I, v, now);
     traceAdd('voice-', v.tag, { cut: true });
@@ -1200,7 +1200,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       src.connect(gn).connect(G.alert);
       src.start();
       src.onended = () => { try { gn.disconnect(); } catch { /* */ } };
-      v.src = src;
+      v.src = src; v.gain = gn.gain;
       v.from = ctx.currentTime;
       v.end = v.from + buf.duration;
     });
