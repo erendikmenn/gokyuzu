@@ -70,8 +70,9 @@ function mainTower(m,z) {
     face(stone,q(-r,H-3),q(r,H-3),q(r,H+4.6),q(-r,H+4.6));
     face(stone,q(-r,H+4.6),q(r,H+4.6),q(0,H+10.2));
     for(const s of sides) {
-      face(stone,q(s*r,H),q(s*r,H,back),q(s*r,H+4.6,back),q(s*r,H+4.6));
-      face(slate,q(s*r,H+4.6),q(s*r,H+4.6,back),q(0,H+10.2,back),q(0,H+10.2));
+      const turn=list=>s>0?list:list.reverse();
+      face(stone,...turn([q(s*r,H),q(s*r,H,back),q(s*r,H+4.6,back),q(s*r,H+4.6)]));
+      face(slate,...turn([q(s*r,H+4.6),q(s*r,H+4.6,back),q(0,H+10.2,back),q(0,H+10.2)]));
     }
     windowGroup(m,q,H-.2,4.2,detail?[-.85,.85]:[0],detail?1.1:2);
     if(!detail)continue;
@@ -132,6 +133,8 @@ function deck(m) {
       };
       side(shore?-9:-1.7,shore?-.1:.1,shore?stone:navy);
       side(.1,1.35,shore?pale:navy);
+      const inner=[p(b,.1),p(a,.1),p(a,1.35),p(b,1.35)];
+      face(shore?pale:navy,...(s>0?inner.reverse():inner).map(([x,y,z])=>[x-s*.15,y,z]));
       if(!detail)continue;
       if(!shore)side(.35,1.05,white,.06);
       beam([s*w,road(a)+1.42,a],[s*w,road(b)+1.42,b],.13,shore?pale:blue);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkFacade, close, measure } from './world-landmark-measure.mjs';
+import { checkFacade, close, facing, measure } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   const tb=measure('tower-bridge',detail);
@@ -25,6 +25,7 @@ for(const detail of [false,true]) {
   close(tb.roof(2,-181+.5),4.8,.15,'north road joint');
   close(tb.roof(2,192.4-.5),5.5,.15,'south road joint');
   assert.ok(tb.hit([4,-2,3.35],[0,1,0]).y>6.5,'navigation opening');
+  facing(tb,'tower-bridge');
   tb.dispose();
   checkFacade('tower-bridge',detail,8);
 
@@ -45,6 +46,7 @@ for(const detail of [false,true]) {
   for(const [x,z] of [[5,-100],[8,-55],[7,70],[-28,65]])assert.equal(pw.roof(x,z),undefined,'open court '+x);
   // The clock tower keeps its own model and ground.
   assert.equal(pw.roof(-18.3,-138),undefined,'Elizabeth Tower footprint');
+  facing(pw,'westminster');
   pw.dispose();
   checkFacade('westminster',detail,8);
 
@@ -64,6 +66,7 @@ for(const detail of [false,true]) {
   assert.ok(bp.count(p=>Math.hypot(p.x,p.z-4.5)<1&&p.y>39)>0,'flagstaff');
   assert.ok(bp.count(p=>p.z>100&&p.y>24.8&&p.y<25.4)>0,'25 m Victoria Memorial');
   assert.equal(bp.roof(0,60),undefined,'open forecourt');
+  facing(bp,'buckingham');
   bp.dispose();
   checkFacade('buckingham',detail,8);
 

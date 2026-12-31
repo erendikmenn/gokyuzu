@@ -341,7 +341,10 @@ function soldiers(m) {
       // Buttress walls cross the aisle roofs between the lights.
       if(detail&&i<n-1) {
         const v=u+2.92,t=.35;
-        for(const k of sides)m.face(stone,p(v+k*t,13.8),p(v+k*t,16.3),q(v+k*t,20.6),q(v+k*t,14));
+        for(const k of sides) {
+          const web=[p(v+k*t,13.8),p(v+k*t,16.3),q(v+k*t,20.6),q(v+k*t,14)];
+          m.face(stone,...(k<0?web:web.reverse()));
+        }
         m.face(ash,p(v-t,16.3),p(v+t,16.3),q(v+t,20.6),q(v-t,20.6));
         panel(m,p,v,13.8,2*t,2.5,.02,ash);
       }

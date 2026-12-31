@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { close, measure, checkThresholds, checkFacade } from './world-landmark-measure.mjs';
+import { close, facing, measure, checkThresholds, checkFacade } from './world-landmark-measure.mjs';
 
 for(const detail of [false,true]) {
   const nd=measure('notre-dame',detail);
@@ -89,6 +89,7 @@ for(const detail of [false,true]) {
   }
   close(tm.roof(16,3),206.3,.01,'viewing terrace');
   assert.ok(tm.count(p=>p.y===15*3.5)>8 && tm.count(p=>p.y===203)>40,'storeys to the crown');
+  facing(tm,'montparnasse');
   tm.dispose();
 
   // Heights are above the crypt moat, which lies 10 m below the relief.
@@ -119,6 +120,7 @@ for(const detail of [false,true]) {
   }
   for(const s of [-1,1])assert.ok(sc.roof(s*9.35,36.9)>moat+20.5,'bronze rider');
   assert.ok(sc.roof(0,45.5)<moat+6.4,'steps down the hill');
+  facing(sc,'sacre-coeur');
   sc.dispose();
   checkFacade('sacre-coeur',detail,15);
 
@@ -145,6 +147,7 @@ for(const detail of [false,true]) {
   assert.ok(iv.hit([0,20,60],[0,0,-1]).z<29.7,'open upper portico');
   assert.ok(iv.hit([2.95,20,60],[0,0,-1]).z>31.5,'portico column');
   if(detail)assert.equal(iv.hit([.65,77,60],[0,0,-1]),undefined,'open lantern arches');
+  facing(iv,'invalides');
   iv.dispose();
   checkFacade('invalides',detail,5);
 }
