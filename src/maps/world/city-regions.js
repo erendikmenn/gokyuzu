@@ -1116,6 +1116,18 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
   if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
 }
+// Weathered stone of a town wall.
+export const rampart=[[196,184,160],[186,174,152],[204,192,168]];
+/** The shape of a town wall, which the map does not name: a plan too thin for
+ * a house. A building with a courtyard or a colour of its own is no wall, and
+ * a high thin plan is the edge of a tower. `footprints` also asks that it
+ * stands free, because many a strip like this is the front of a house.
+ * joined: for a piece that touches a wall, which may be shorter or wider. */
+export function wallShape({area,perimeter=0,height,base=0,rings,tags},joined=false) {
+  const length=perimeter/2,width=area/length;
+  return !base&&height<=14&&length>=(joined?20:35)&&!tags?.colour&&!(rings?.length>1)&&
+    width<(joined||length>=300?4.6:length>=100?4:length>=45?2.6:2);
+}
 // Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the
 // region's own.
 const finishes={

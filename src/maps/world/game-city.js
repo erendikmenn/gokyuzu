@@ -2,7 +2,7 @@ import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { archived,cityPrefix,radialCoverage } from './city-density.js';
 import { gradeBounds } from './grade-bounds.js';
-import { extendWalls, fitToGrade, markWalls, settledSurface } from './building-grade.js';
+import { extendWalls, fitToGrade, followGrade, markWalls, settledSurface } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
 import { gameCanopy } from './game-canopy.js';
 import { gameSkyline } from './game-skyline.js';
@@ -107,7 +107,19 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const X=x+a*u+k*v,Z=z+b*u+d*v;
       let skip=excluded(X,Z);
       let h=skip?-12000:getHeight(X,Z),extend=0,steep=entry.steep.has(j);
-      const previous=levels[j];
+      const previous=levels[j],rampart=entry.ramparts?.get(j);
+      if(rampart&&!skip&&Number.isFinite(h)) {
+        if(hidden.delete(j))entry.exclusionRevision++;
+        if(j>=checked||Math.abs(h-previous)>.12) {
+          if(followGrade(entry,start,end,rampart,getHeight))changed=true;
+          levels[j]=h;
+        }
+        for(let i=start*3+1;i<end*3;i+=3) {
+          entry.lo=Math.min(entry.lo,pos[i]);entry.hi=Math.max(entry.hi,pos[i]);
+        }
+        start=end;
+        continue;
+      }
       if(!skip&&!entry.distant&&(j>=checked||Math.abs(h-previous)>.12)) {
         // Inferred houses are optional. Omit steep lots and keep the
         // original terrain-fitting behaviour for measured buildings.
@@ -132,6 +144,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
           touched.add(facade);
         }
         for(let i=start*3+1;i<end*3;i+=3)pos[i]+=dh-(extend&&pos[i]<previous-.1?extend:0);
+        // A hidden wall moves as one piece and settles again when it returns.
+        if(rampart)for(let i=0;i<rampart.length;i++)rampart[i]+=dh;
         levels[j]=h;changed=true;
       }
       if(!skip&&Number.isFinite(h)) {
@@ -186,6 +200,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     const entry={mesh,source:city,key:t.key,groundVersion:0,surface:0,fitted:0,bounds:null,distant,capacity,planBytes,shrinkAfter:clock+8,anchors,ends,lon,lat,half:20015114.44*Math.cos(lat*Math.PI/180)/16384,
       levels:new Float32Array(ends.length),hidden:new Set(),steep:new Set(),exclusionRevision:0,lo:Infinity,hi:-Infinity,
       ready:distant?0:Math.min(64,ends.length),refresh:0,next:clock+.4};
+    if(city.ramparts)entry.ramparts=new Map(Array.from(city.ramparts,j=>
+      [j,new Float32Array(anchors[3*j+2]-(j?anchors[3*j-1]:0))]));
     project(entry,utm);
     // A terminal must be raycastable when the gate bridge next updates.
     if(!distant) {

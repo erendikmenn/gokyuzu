@@ -30,6 +30,13 @@ export function cityMaterials(ctx,night,stats,holder) {
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
+  // A slow line starts with the small atlas. The full one follows some
+  // seconds into the flight, as in the native city (world-sf/city.js).
+  let slow=!!ctx.slowLine,upgradeAt=0;
+  const SETTLE=6000;
+  // The full atlas is on the card uncompressed first, up to 190 MB more for
+  // a moment. The small one stays where that could be too much.
+  const tight=quality?.deviceClass==='entry'||globalThis.navigator?.deviceMemory<=4;
   // The country whose set belongs in the spare layers, and the one below.
   let region,below,regionBusy,regionRetry=0,regionErrors={};
   let blockEncoder=null;
@@ -101,10 +108,21 @@ export function cityMaterials(ctx,night,stats,holder) {
       pending=null;
       retryAt=0;
     }
+    if(upgradeAt && ctx.playable && ctx.quality?.id!=='low' && globalThis.navigator?.onLine!==false &&
+       !globalThis.navigator?.connection?.saveData) {
+      const now=performance.now();
+      if(upgradeAt===Infinity)upgradeAt=now+SETTLE;
+      else if(now>=upgradeAt) {
+        pending=null;
+        upgradeAt=retryAt=0;
+        slow=false;
+      }
+    }
     return pending??=prepare();
   }
   async function prepare() {
     const started=performance.now();
+    upgradeAt=0;
     if(!atlas)stats.cityAtlas='loading';
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
@@ -122,7 +140,8 @@ export function cityMaterials(ctx,night,stats,holder) {
       programs=cityPrograms(ctx,holder,layout||preview,night);
     }
     const cls=quality?.deviceClass;
-    const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
+    const best=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder?small:full;
+    const base=slow&&best===full?small:best;
     let reconnect=false;
     for(const url of new Set([base,tiny])) {
       if(unavailable.has(url)||atlas&&url===tiny)continue;
@@ -137,10 +156,16 @@ export function cityMaterials(ctx,night,stats,holder) {
         if(below&&below===region&&(dressed||!ctx.playable)){
           let waiting=true;
           (async()=>{await regionBusy;await dress(next);})().finally(()=>{waiting=false;});
-          // A stalled line must not hold the city back.
+          // A stalled line must not hold the start back. In flight the walls
+          // of the country are there already and stay for as long as it takes.
           const limit=performance.now()+8000;
-          while(waiting&&!closed&&(dressed||!ctx.playable)&&performance.now()<limit)await new Promise(resolve=>setTimeout(resolve,20));
+          while(waiting&&!closed&&(ctx.playable?dressed:performance.now()<limit))await new Promise(resolve=>setTimeout(resolve,20));
           if(closed){release(next);return;}
+          if(dressed&&ctx.playable&&atlas.region===region&&next.region!==region&&regionRetry!==Infinity) {
+            release(next);
+            reconnect=true;
+            break;
+          }
         }
         // Follow the native city's startup path. Submit each texture in
         // its own task while the loading screen is covering the scene.
@@ -161,9 +186,16 @@ export function cityMaterials(ctx,night,stats,holder) {
       }
     }
     if(!atlas)stats.cityAtlas='offline';
+    // Counted from the first load() in flight.
+    else if(base!==best&&!tight)upgradeAt=Infinity;
     // assetData already retried each download. Keep a working small
     // atlas or the local mip while the normal streaming backoff elapses.
-    if(reconnect)retryAt=performance.now()+retryDelay(++failures);
+    if(reconnect) {
+      const at=performance.now()+retryDelay(++failures);
+      // The step up from the small atlas keeps its own conditions.
+      if(ctx.slowLine&&atlas&&base===full)upgradeAt=at;
+      else retryAt=at;
+    }
   }
   return {
     load,
