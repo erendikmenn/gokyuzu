@@ -725,7 +725,9 @@ export const regions=[{
       .map(at=>[...at,['poland_painted','poland_painted','poland_tenement','poland_painted','poland_painted']]),
     ...[[50.2437,19.0815,420],[51.7535,19.4795,650],[54.3595,18.6455,520]].map(at=>[...at,['poland_brick','poland_brick','poland_tenement','poland_brick','poland_brick']]),
     ...[[52.2235,21.0155,480],[50.0725,20.0375,900],[52.2375,21.0165,260]].map(at=>[...at,['poland_limestone','poland_plain','poland_limestone','poland_tenement']])],
-  places:[[50.0546,19.9354,40,'stone'],[50.0544,19.9367,45,'palace'],[50.0617,19.9373,55,'palace'],[50.0615,19.9364,14,'brick'], // Wawel Cathedral, Wawel Castle, Cloth Hall, Town Hall tower Krakow
+  // First the gates and kiosks around the National Stadium in Warsaw.
+  places:[[52.2395,21.0457,240,'low'],
+    [50.0546,19.9354,40,'stone'],[50.0544,19.9367,45,'palace'],[50.0617,19.9373,55,'palace'],[50.0615,19.9364,14,'brick'], // Wawel Cathedral, Wawel Castle, Cloth Hall, Town Hall tower Krakow
     [54.0399,19.0278,110,'castle'],[52.1651,21.09,45,'palace'],[52.2151,21.0358,25,'palace'],[52.2434,21.0106,60,'stone'], // Malbork, Wilanow, Lazienki, Grand Theatre
     [52.2393,21.0115,20,'stone'],[52.2316,21.0248,60,'stone'],[52.408,16.9189,40,'stone'],[52.4085,16.9341,24,'stone'], // Zacheta, National Museum, Imperial Castle of Poznan, Town Hall Poznan
     [51.1096,17.032,28,'brick'],[51.1069,17.0773,65,'concrete'],[54.3489,18.6527,18,'brick'],[51.2471,22.5681,18,'stone'], // Town Hall Wroclaw, Centennial Hall, Main Town Hall Gdansk, Trinitarian Tower

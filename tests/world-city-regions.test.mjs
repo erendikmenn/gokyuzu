@@ -337,6 +337,9 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
 }
 // The map draws only the crown of the A'DAM tower.
 assert.equal(wholePalace({cx:0,cz:0},52.38385,4.9021),65);
+// The gates around the National Stadium in Warsaw stay low, the houses beyond do not.
+for(const [lat,lon,low] of [[52.23943,21.04323,true],[52.23886,21.04827,true],[52.2365,21.0385,false]])
+  assert.equal(Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon)).every(h=>h===5),low,lat+','+lon);
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
