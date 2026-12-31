@@ -69,10 +69,11 @@ export const regions=[{
   places:[[41.8946,12.4831,95,'stone'],[41.9031,12.4663,115,'stone'],   // Vittoriano, Castel Sant'Angelo
     [41.8976,12.4985,55,'stone'],[41.893,12.4835,10,'stone'],             // Santa Maria Maggiore, the Capitol's tower
     [41.8912,12.489,8,'stone'],[41.8923,12.4868,10,'stone'],              // Santa Francesca Romana, San Lorenzo in Miranda
-    [41.8922,12.4862,300,'ruin'],[41.8886,12.4873,290,'ruin'],            // the Forums, the Palatine
+    [41.8922,12.4862,300,'ruin'],[41.8886,12.4873,300,'ruin'],            // the Forums, the Palatine
     [41.879,12.4925,190,'ruin'],[41.8899,12.4945,60,'ruin'],              // Caracalla, Ludus Magnus
     [41.8898,12.4907,12,'stone'],[41.8906,12.4909,48,'ruin'],             // Arch of Constantine, Meta Sudans and the base of the Colossus
-    [41.8793,12.5007,12,'ruin'],[41.8825,12.4944,40,'ruin']],             // the Aurelian Walls, the greenhouses of San Sisto
+    [41.8793,12.5007,12,'ruin'],[41.8825,12.4944,40,'ruin'],              // the Aurelian Walls, the greenhouses of San Sisto
+    [41.8914,12.4951,15,'ruin'],[41.8912,12.4966,15,'ruin'],[41.8925,12.4939,15,'ruin']],   // the Baths of Trajan
   age:.22,
   tiled:[.86,.24,.93],
   pitched:[650,21],
