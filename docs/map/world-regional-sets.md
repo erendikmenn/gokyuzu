@@ -6,7 +6,7 @@ sürdürür. Yirmi yedi set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
-  blok, 1930'lar, taş kamu binası, kafeli sokak katı, çinko çatı. Poitiers ve Bourges'un güneyi `midi` setini giyer.
+  blok, 1930'lar, taş kamu binası, kafeli sokak katı, çinko çatı. Poitiers, Montluçon ve Moulins'in güneyi `midi` setini giyer.
 - **Güney Fransa** (`midi`: Marsilya, Nice, Cannes, Monako, Lyon, Toulouse, Bordeaux, Korsika): panjurlu boyalı Nice evi, kaba
   sıvalı Provence evi, açık taşlı Marsilya cephesi, boydan boya teraslı kıyı bloğu, 1900'lerin sahil oteli, kireçtaşı
   kamu binası, tenteli dükkân katı, oluklu kiremit. Toulouse, Albi ve Montauban'da aynı cepheler tuğla pembesidir.
@@ -68,7 +68,7 @@ Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Avusturya'dan Rusya'ya kadarki 
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
 karesinin ortasına bakar, bu yüzden çizgi 450'den çok sınır kasabasında kare ortasına göre ayarlandı
 (`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf, České Velenice, Madawaska ve Calais
-komşunun setini, Teksas'taki Roma ortak dokuları giyer. Alcoutim ile Bourg-Madame İspanya'nın, Montgenèvre İtalya'nın setindedir. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
+komşunun setini, Teksas'taki Roma ortak dokuları giyer. Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorry İspanya'nın; Montgenèvre, Val-d'Isère, Tignes, Sainte-Foy-Tarentaise ve Montvalezan İtalya'nın; Llívia, Airole ve Olivetta San Michele `midi` setindedir. Gaillard karesini Thônex ile paylaşır ve ortak dokuları giyer, Soral ve Chancy `midi` setini giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 
 İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer.
 

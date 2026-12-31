@@ -3,7 +3,7 @@
 // Axes and heights: docs/map/world-landmarks.md.
 import { angle, figure, gilt, glow, inset, lathe, oval, pane, panel, prism, range, ridged, shell, sides, spire, tau, wall, walls, wash, windows } from './landmark-stonework.js';
 
-const dark=0x2c2f33, white=0xddd6c6, green=0x6d7a70, blend=0xaeac9f, trim=0xe8e2d3, lead=0x8d979b;
+const dark=0x2c2f33, white=0xddd6c6, green=0x6d7a70, blend=0xaeac9f, trim=0xe8e2d3, lead=0x8d979b, copper=0x7fae9c;
 
 // A block in alternating courses of white and green stone. From afar the
 // courses merge into one tone.
@@ -295,12 +295,12 @@ export function velodrome(m) {
 }
 
 // A grand hotel: rows of balconied windows below a mansard roof.
-function hotel(m,outline,{top,ridge,wallColour,trimColour,roof,rows,balcony,bay=3.6,deep=2.6}) {
+function hotel(m,outline,{top,ridge,wallColour,trimColour,roof,crest=0xa9a59c,rows,balcony,bay=3.6,deep=2.6}) {
   const area=outline.reduce((s,[x,z],i)=>{const [u,v]=outline[(i+1)%outline.length];return s+x*v-u*z;},0),plan=area>0?outline.toReversed():outline;
   prism(m,plan,-5,top,wallColour,roof);
   const inner=inset(plan,deep),up=(q,y)=>q.map(([x,z])=>[x,y,z]);
   m.skin(up(plan,top),up(inner,ridge),roof,false);
-  prism(m,inner,ridge-.4,ridge,roof,0xa9a59c);
+  prism(m,inner,ridge-.4,ridge+(crest===copper?.35:0),crest===copper?copper:roof,0xa9a59c);
   plan.forEach(([x,z],i)=>{
     const [u,v]=plan[(i+1)%plan.length],w=Math.hypot(u-x,v-z);
     if(w<2.4)return;
@@ -328,39 +328,33 @@ function hotel(m,outline,{top,ridge,wallColour,trimColour,roof,rows,balcony,bay=
 
 // The Promenade des Anglais is at -Z, the pink dome at the eastern corner.
 export function negresco(m) {
-  const {box,beam,detail}=m, ivory=0xece6da, edge=0xf7f3ea, slate=0x7e888c, pink=0xd98f8c, gold=gilt(m);
-  wash(m,[dark,slate],.95,0xffe6c4,.003);
+  const {box,beam,detail}=m, ivory=0xf3f0e8, edge=0xfaf8f2, tiles=0xd08f88, pink=0xd98f8c, gold=gilt(m);
+  wash(m,[dark,tiles,copper],.95,0xffe6c4,.003);
   hotel(m,[[-29,-21.8],[-26.4,-21.4],[-27.4,-25.8],[-25.5,-30.4],[-22.4,-32.8],[-19.4,-33.4],[-16,-32.3],[-12.9,-31.5],[-12.9,-33.4],[33.9,-33.5],[37.8,-31.4],[39.8,-27.7],[40.2,-24.4],[25.3,25.2],[26.8,29.2],[25.2,33.2],[21.4,35.2],[16.1,30.9],[-36,31.9],[-41.4,29.9],[-42.9,24.5]],
-    {top:20.6,ridge:26,wallColour:ivory,trimColour:edge,roof:slate,rows:[[.6,3.6],[5.4,2.8],[9.4,2.6],[13.2,2.5],[16.9,2.3]],balcony:[5.2,9.2,13]});
+    {top:20.6,ridge:25.6,wallColour:ivory,trimColour:edge,roof:tiles,crest:copper,rows:[[.6,3.6],[5.4,2.8],[9.4,2.6],[13.2,2.5],[16.9,2.3]],balcony:[5.2,9.2,13]});
   // Oval glass roof of the Salon Royal in the court.
   box(-.6,26,-2.2,29,.05,23,0x4a4c4e);
   oval(m,-.6,-2.2,12.2,9.4,[[26.05,1],[27.4,.98,edge],[29.6,.72,m.night?glow(0xd8c690):0x8fa6a8],[31,.3,m.night?glow(0xd8c690):0x9db3b4],[31.3,.02,edge]],detail?20:10);
-  // Middle of the front with its curved gable and flags.
+  // Middle of the front below its own tall mansard.
   box(7.6,-4,-33.2,13.6,26,3,ivory);
   const p=wall(7.6,-34.7,0,-1);
   windows(m,p,{w:12.6,n:3,rows:detail?[[.6,3.6],[5.4,2.8],[9.4,2.6],[13.2,2.5],[16.9,2.3]]:[[1,18]],size:.42,trim:edge});
   box(7.6,21.4,-33.2,14.2,.8,3.6,edge);
   if(detail) {
     for(const y of [5.2,9.2,13]){box(7.6,y-.3,-35.2,12.8,.3,1.1,edge);beam([1.3,y+1,-35.7],[13.9,y+1,-35.7],.07,0x3b4442);}
-    m.arch(...p(0,22.2,-.1),angle(p),8,6.4,ivory,edge);
-    for(const s of sides){const q=p(s*2,17,.4);figure(m,q[0],22.2,q[2]-.2,2.6,edge);}
+    for(const u of [-3.4,0,3.4]){const q=p(u,22.2,-.9);box(q[0],22.2,q[2],1.9,3.2,1.8,edge);panel(m,p,u,22.8,1.1,2,.02,pane(m,p,u,22));}
     // Canopy over the entrance.
     box(7.6,3.8,-37,7,.3,4.4,0x4d6c86);for(const s of sides)beam([7.6+s*3.2,-4,-39],[7.6+s*3.2,3.8,-39],.09,gold);
-  } else box(7.6,22.2,-33.4,7.6,3.6,2.4,edge,3,2);
-  for(const x of [-6,2,13.4,21])beam([x,26,-31],[x,32,-31],.07,edge);
+  }
+  box(7.6,22.2,-30.6,13,7,8,tiles,9,4.4);box(7.6,29.2,-30.6,9.5,.9,4.9,copper);
+  for(const x of [-8,23])beam([x,26,-31],[x,32,-31],.07,edge);
   // Corner rotunda and its rose-coloured dome.
   const [x,z]=[-19.8,-26.2],n=detail?24:12;
   lathe(m,x,z,[[19,6.9],[22.4,6.7,ivory],[23,7.2,edge],[23.5,6.7,edge]],n);
   around(x,z,6.62,8,(q,i)=>{if(detail)m.arch(...q(0,19.6,.1),angle(q),1.7,2.6,pane(m,q,i,20),edge);});
-  lathe(m,x,z,[[23.5,6.5],[25.6,6.45,pink],[27.4,5.9,pink],[29,4.9,pink],[30.4,3.4,pink],[31.2,1.8,pink],[31.6,1.5,edge],[33.4,1.3,edge],[33.8,1.7,edge],[35,.3,pink],[36.4,.06,gold]],n);
-  if(detail)around(x,z,6.3,8,(q,i,a)=>{
-    const rib=[[23.6,6.55],[25.6,6.5],[27.4,5.95],[29,4.95],[30.4,3.45],[31.2,1.85]].map(([y,r])=>[x+r*Math.sin(a),y,z+r*Math.cos(a)]);
-    for(let j=1;j<rib.length;j++)beam(rib[j-1],rib[j],.13,edge);
-    const b=a+Math.PI/8,o=wall(x+6.3*Math.sin(b),z+6.3*Math.cos(b),Math.sin(b),Math.cos(b));
-    panel(m,o,0,24.4,1.1,1.4,.2,dark);
-  });
-  // The smaller rotunda at the western corner.
-  lathe(m,34.6,-28.6,[[20,4.6],[22,4.4,ivory],[22.5,4.8,edge],[26,3.2,slate],[27.6,1.2,slate],[29.6,.08,gold]],detail?14:8);
+  lathe(m,x,z,[[23.5,6.5],[25.6,6.45,pink],[27.4,5.9,pink],[29,4.9,pink],[30.4,3.4,pink],[31.2,1.8,pink],[31.3,2.1,copper],[31.8,1.5,copper],[33.4,1.3,copper],[33.8,1.7,copper],[35,.3,copper],[36.4,.06,gold]],n);
+  // Round lights in copper frames at the foot of the dome.
+  if(detail)around(x,z,6.4,8,q=>{m.arch(...q(0,24,.12),angle(q),1.2,1.8,dark,copper);panel(m,q,0,23.6,1.7,.4,.3,copper);});
 }
 
 // The Croisette is at -Z. A dark dome stands at each end of the front.

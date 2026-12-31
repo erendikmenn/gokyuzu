@@ -123,11 +123,23 @@ export function jeronimos(m) {
     pins([x-w/2,-47],[x+w/2,-47],n,14);
     windows(m,wall(x,-36,0,1),{w,n:Math.round(w/6),rows:[[2,3],[7.4,3]],size:.3});
   }
-  // Pavilions in the middle and at the western end.
-  for(const [x,w,z,d,h] of [[66.2,21.4,-36.5,30.4,17.5],[156.3,11.4,-41,15.8,16.6]]) {
+  // Pavilion in the middle, and the western end below its two towers.
+  for(const [x,w,z,d,h] of [[66.2,21.4,-36.5,30.4,17.5],[156.3,11.4,-41,15.8,14.4]]) {
     block(m,x,z,w,d,-4,h,lioz,{cornice:edge,out:.5,bay:5.4,rows:[[2,4.4],[9.6,4.6]],size:.36,trim:edge,shape:'round'});
-    hip(m,x,z,w+.6,d+.6,h+.2,5,roof,Math.min(w,d)/2-1.4);
-    for(const a of sides)for(const b of sides)bartizan(m,x+a*w/2,z+b*d/2,h-3,1.2,4.4);
+    hip(m,x,z,w+.6,d+.6,h+.2,h>15?5:3,roof,Math.min(w,d)/2-1.4);
+    if(h>15)for(const a of sides)for(const b of sides)bartizan(m,x+a*w/2,z+b*d/2,h-3,1.2,4.4);
+  }
+  // Eight-sided towers with openwork spires.
+  for(const z of [-47.8,-34.2]) {
+    const x=161;
+    lathe(m,x,z,[[-4,2.1],[8,2.05,lioz],[8.4,2.3,edge],[8.8,1.95,edge],[14.8,1.9,lioz],[15.2,2.2,edge],[15.6,1.8,edge],[21.6,1.75,lioz],[22,2.1,edge],[22.4,1.3,edge],[25,.85,lioz],[25.3,1.05,edge],[31,.06,edge]],detail?8:6);
+    if(!detail)continue;
+    for(let i=0;i<8;i++) {
+      const a=(i+.5)*tau/8,at=r=>[x+r*Math.sin(a),z+r*Math.cos(a)];
+      const p=wall(...at(1.7),Math.sin(a),Math.cos(a));
+      panel(m,p,0,16.4,.55,4,.06,dark);panel(m,p,0,10,.4,3,.2,dark);
+      spire(m,...at(1.75),22,.24,3.4,edge,4,edge);
+    }
   }
   // Museum wings behind, around two yards.
   const plain={bay:5.6,rows:[[1.4,3],[6.6,2.8]],size:.3};
@@ -225,6 +237,7 @@ export function comercio(m) {
       if(w<7)return;
       const p=wall((x+u)/2,(z+v)/2,(z-v)/w,(u-x)/w),mid=p(0,0,1),square=mid[0]>-102&&mid[0]<95.5&&mid[2]<71&&mid[2]>-78&&w>20;
       panel(m,p,0,15.7,w,1.1,.35,stone);
+      if(w>20)range(m,[x,z],[u,v],.4,16.4,17.5,0,stone,stone);
       if(square) {
         const n=Math.round(w/5.2);
         if(!detail){panel(m,p,0,0,w-2,5.4,.06,dark);windows(m,p,{w:w-2,n,rows:[[8,6]],size:.4});return;}
@@ -238,25 +251,29 @@ export function comercio(m) {
   };
   // A low hipped ridge over each long wing.
   const crown=(x,z,len,w,axis)=>ridged(m,x,z,len,w,16.4,3.2,axis,roof,{a:w/2,b:w/2});
-  // River pavilion at the end of each wing.
+  // River pavilion at the end of each wing: bare stone, two storeys of
+  // pedimented windows over a rusticated ground floor.
   const pavilion=(x,z)=>{
     block(m,x,z,22.2,22.8,-4,24.4,stone,{cornice:stone,out:.8});
-    walls(x,z,22.2,22.8).forEach(([p,l])=>{
-      panel(m,p,0,8,l-2.6,15,.15,yellow);
-      if(detail) {
-        for(const u of [-7.2,-2.4,2.4,7.2]) {
-          m.arch(...p(u,0,.12),angle(p),3.2,6.2,dark,stone);
-          m.arch(...p(u,9.4,.3),angle(p),2,5,pane(m,p,u,9),stone);
-          panel(m,p,u,17,2,2.8,.3,pane(m,p,u,17));
+    walls(x,z,22.2,22.8).forEach(([p,l],side)=>{
+      if(!detail){windows(m,p,{w:l-2.4,n:5,rows:[[8.8,4.2],[16.6,3.8]],size:.36});windows(m,p,{w:l-2.4,n:5,rows:[[1.6,2.8]],size:.3});return;}
+      for(const y of [1.2,2.8,4.4,6])panel(m,p,0,y,l,.12,.04,worn);
+      panel(m,p,0,7.2,l,.7,.6,stone);panel(m,p,0,15,l,.6,.4,stone);
+      for(let i=0;i<5;i++) {
+        const u=(i-2)*(l-3)/5,door=i===2&&(side===1||side===3);
+        panel(m,p,u,door?0:1.7,door?2.4:1.7,door?4.8:2.6,.12,door?dark:pane(m,p,u,1));
+        for(const [y,h] of [[8.8,4.2],[16.6,3.8]]) {
+          panel(m,p,u,y-.4,2.7,h+.9,.14,edge);panel(m,p,u,y,1.7,h,.2,pane(m,p,u,y));
+          face(edge,p(u-1.7,y+h+.5,.5),p(u+1.7,y+h+.5,.5),p(u,y+h+1.5,.5));
         }
-        for(const s of sides)for(const u of [10.6,9.2])pilaster(m,p,s*u,7.6,.9,16,.6,stone);
-        panel(m,p,0,7,l,.7,.6,stone);
-      } else {panel(m,p,0,0,16,5.6,.2,dark);for(const u of [-6,0,6])panel(m,p,u,9.4,2.6,9,.3,pane(m,p,u,9));}
+      }
+      for(const s of sides)pilaster(m,p,s*(l/2-.8),7.9,1.2,15.6,.3,stone);
     });
-    if(detail)for(const [p,l] of walls(x,z,22.8,23.4))for(let i=0;i<12;i++)panel(m,p,(i+.5)*l/12-l/2,25.2,.7,1.2,0,stone);
-    box(x,24.8,z,21.8,3.2,22.4,roof,12,12.6);
-    box(x,28,z,12,1.4,12.6,roof,4,4.6);
-    for(const a of sides)for(const b of sides){box(x+a*10.8,25,z+b*11.1,1.6,1.8,1.6,stone);figure(m,x+a*10.8,26.6,z+b*11.1,2.2,stone);}
+    if(detail)for(const [p,l] of walls(x,z,22.8,23.4))for(let i=0;i<12;i++)panel(m,p,(i+.5)*l/12-l/2,24.6,.7,1.2,0,stone);
+    for(const s of sides){box(x+s*11.1,24.5,z,.5,1.5,22.4,stone);box(x,24.5,z+s*11.4,21.6,1.5,.5,stone);}
+    box(x,24.4,z,21.6,2.4,22.2,0xb9b8b0,9,9.6);
+    // Trophies of arms on the four corners.
+    for(const a of sides)for(const b of sides){box(x+a*10.8,24.5,z+b*11.1,1.9,2.2,1.9,stone);lathe(m,x+a*10.8,z+b*11.1,[[26.7,.9],[27.8,1.15,edge],[28.8,.8,edge],[29.6,.15,edge]],detail?8:5);}
   };
   // The relief falls towards the river and each block stands on its own ground.
   m.footing(()=>{
