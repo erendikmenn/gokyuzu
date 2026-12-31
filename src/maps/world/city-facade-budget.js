@@ -11,7 +11,7 @@ export const crestCost=(b,threshold)=>b.height>=threshold&&b.height-b.base>=35&&
 // buffer limit. Count possible shop fronts without triangulating twice.
 // Any overestimate leaves room unused. A hip can replace four roof
 // vertices with eighteen and its eaves can be below the street threshold.
-function reserve(buildings,zones,scale,half,minimum,limit) {
+function reserve(buildings,zones,scale,half,minimum,limit,reach) {
   let n=minimum;
   for(const b of buildings) {
     if(b.base)continue;
@@ -26,7 +26,7 @@ function reserve(buildings,zones,scale,half,minimum,limit) {
       const length=Math.hypot(dx,dz);
       // The narrowest ground module is six metres (gf_lobby).
       if(length<.55*6)continue;
-      const street=zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length);
+      const street=zones.road((x+X)*.5,(z+Z)*.5,dz/length,-dx/length,reach);
       if(street===2||street===1&&(pitch||b.height<9))n+=4;
       if(n>=limit)return n;
     }
@@ -37,7 +37,7 @@ function reserve(buildings,zones,scale,half,minimum,limit) {
 // Buy extra *whole* sets of facade quads only from spare vertices. No
 // change to the existing profile limit, the ranked prefix, or the index
 // width of a tile that still fits 16-bit indices.
-export function facadeBudget(buildings,zones,scale,half,compact,profile,distant) {
+export function facadeBudget(buildings,zones,scale,half,compact,profile,distant,reach=0) {
   const limit=vertexBudget(compact,profile);
   const crests=new Uint32Array(heights.length);
   let minimum=0,original=0,ceiling=0,tall=false,raised=0;
@@ -60,7 +60,7 @@ export function facadeBudget(buildings,zones,scale,half,compact,profile,distant)
     // Protect up to 96 vertices within the existing 512 vertex cap.
     const floor=distant?32+32*Math.min(3,raised):192;
     const wanted=Math.min(max,Math.max(floor,Math.floor(minimum*rate)));
-    const held=distant?minimum:ceiling+wanted<=stop?ceiling:reserve(buildings,zones,scale,half,minimum,stop);
+    const held=distant?minimum:ceiling+wanted<=stop?ceiling:reserve(buildings,zones,scale,half,minimum,stop,reach);
     extra=Math.max(0,Math.min(wanted,stop-held));
   }
   const tier=crests.findIndex(cost=>cost<=extra*.5);

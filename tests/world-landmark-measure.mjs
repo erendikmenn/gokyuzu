@@ -1,6 +1,6 @@
 // Local geometry probes independent of the renderer, map archive and GPU.
 import assert from 'node:assert/strict';
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
@@ -63,10 +63,12 @@ export function checkThresholds(id,locations) {
   layer.dispose();
 }
 
-export function measure(id,detail=true) {
+// raised false measures from the platform of the model itself, before
+// sinkM lifts it out of a slope.
+export function measure(id,detail=true,raised=true) {
   const site=landmarkSites.find(s=>s.id===id);
   assert.ok(site,id);
-  const g=landmarkGeometry({...site,bearing:0},0,detail);
+  const g=landmarkGeometry({...site,bearing:0,...(raised?{}:{sinkM:0})},0,detail);
   g.computeBoundingBox();
   const {min,max}=g.boundingBox, pos=g.attributes.position;
   const points=Array.from({length:pos.count},(_,i)=>new Vector3().fromBufferAttribute(pos,i));
@@ -83,6 +85,48 @@ export function measure(id,detail=true) {
   }
   const roof=(x,z)=>hit([x,max.y+10,z],[0,-1,0])?.y;
   const count=predicate=>points.filter(predicate).length;
+  function empty() {
+    const at=i=>points[g.index.getX(i)];
+    let n=0;
+    for(let i=0;i<g.index.count;i+=3)if(new Triangle(at(i),at(i+1),at(i+2)).getArea()<1e-6)n++;
+    return n;
+  }
   function dispose(){ g.dispose(); mesh.material.dispose(); }
-  return {site,min,max,points,hit,face,roof,count,dispose};
+  return {site,min,max,points,hit,face,roof,count,empty,dispose};
+}
+
+// sinkM below zero lifts the whole model by just that much.
+export function lifted(id,detail,metres) {
+  const site=measure(id,detail),own=measure(id,detail,false);
+  close(site.max.y-own.max.y,metres,.001,id+' roof over the slope');
+  close(site.min.y-own.min.y,metres,.001,id+' foot over the slope');
+  site.dispose();own.dispose();
+}
+
+// A face lit from behind looks black in daylight. Seen from above and from
+// all sides, level and from an aircraft, the surveyed models must turn
+// their front to the viewer.
+export function facing(m,id) {
+  let seen=0,back=0;
+  const look=(origin,direction)=>{
+    const p=m.face(origin,direction);
+    if(p===undefined)return;
+    seen++;
+    if(p>.02)back++;
+  };
+  for(let i=0;i<40;i++)for(let j=0;j<40;j++) {
+    const x=m.min.x+(m.max.x-m.min.x)*(i+.5)/40,z=m.min.z+(m.max.z-m.min.z)*(j+.5)/40;
+    const y=1+(m.max.y-1)*(j+.5)/40;
+    look([x,300,z],[0,-1,0]);
+    look([x,y,400],[0,0,-1]);
+    look([x,y,-400],[0,0,1]);
+    look([400,y,z],[-1,0,0]);
+    look([-400,y,z],[1,0,0]);
+    if((i+j)%2===0)for(let k=0;k<8;k++) {
+      const a=(k+.3)*Math.PI/4,u=Math.sin(a),v=Math.cos(a);
+      look([x-500*u,289,z-500*v],[u,-.577,v]);
+    }
+  }
+  assert.ok(seen>2000,id+' probes '+seen);
+  assert.ok(back/seen<.01,id+' faces turned inside out '+back+'/'+seen);
 }

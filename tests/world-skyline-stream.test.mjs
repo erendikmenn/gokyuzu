@@ -6,6 +6,10 @@ import { skylineCount } from '../src/maps/world/game-skyline.js';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 
+// The layer leaves work for the next frame once a frame has used its share of
+// real time. A busy machine must not decide which frame this test looks at.
+performance.now=()=>0;
+
 const plans=Array.from({length:6},(_,k)=>{
   const u=500+25*k,v=511;
   const ring=[[u,v],[u+15,v],[u+15,v+12],[u,v+12],[u,v]].map(([x,y])=>({x,y}));
@@ -42,6 +46,12 @@ assert.equal(stats.buildings,2);
 assert.equal(stats.skylineBlocks,4);
 assert.ok(far.geometry.drawRange.start>0);
 assert.equal(far.geometry.drawRange.count+far.geometry.drawRange.start,total);
+// The outline of a palace in front and an added house behind are not in the archive. They take no far building away.
+layer.install(tile,makeCityMesh([{...plans[0],place:0},...plans.slice(0,2).map((p,i)=>({...p,place:i+1})),{...plans[5],height:6,inferred:true}],
+  {road:()=>0},{x:tile.x,lat,size:768},1024,1024));
+run();
+assert.equal(stats.buildings,4);
+assert.equal(stats.skylineBlocks,4,'far buildings behind a palace');
 layer.install(tile,detailed(6));
 run();
 assert.equal(stats.skylineBlocks,0);

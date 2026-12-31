@@ -26,7 +26,32 @@ const surveyed={
   'wilshire-grand':[528,541,679,6455],
   'crypto-arena':[13952],
   'notre-dame':[12,12,24,84,84,100,151,192,205,512,658,1344,2427,2912,6248],
-  'louvre-pyramid':[63,63,67,1342],
+  'louvre-pyramid':[27,30,31,56,63,63,67,114,129,129,150,1342],
+  montparnasse:[2020],
+  invalides:[14,14,14,14,15,15,15,17,17,22,22,28,32,33,46,49,51,61,61,63,149,149,150,156,201,236,263,
+    311,318,621,711,792,809,982,1475,2930],
+  'white-tower':[14,18,19,19,25,25,34,59,355,432,1130],
+  'tower-bridge':[13,14,18,22,31,31,41,44,54,54,79,81,138,138,139,147,158,207,211,283,299,570,581,1024,1036,2492,2501],
+  'westminster-abbey':[13,15,17,19,20,21,22,26,27,27,28,30,31,32,32,34,34,34,34,35,35,36,36,36,36,36,37,38,38,40,48,48,48,48,50,55,56,60,61,67,68,75,77,142,149,155,164,178,180,181,225,267,298,305,311,355,361,388,394,468,697,766,876,921],
+  westminster:[
+    13,13,14,14,14,14,14,14,14,16,16,16,16,17,19,19,20,21,22,23,24,25,25,25,26,28,
+    32,32,34,35,36,36,36,38,40,41,42,42,43,44,48,48,49,50,52,54,55,59,59,61,62,62,
+    62,64,66,66,69,70,71,71,72,75,81,81,82,82,88,89,89,91,91,93,94,97,98,100,104,104,
+    105,105,108,113,113,119,125,127,128,136,140,146,161,162,163,164,165,166,167,177,180,
+    183,183,183,185,196,199,207,212,219,236,255,264,264,290,300,309,309,313,329,330,332,
+    338,338,347,351,368,388,394,397,398,398,399,399,411,423,438,528,630,664,689,794,1676],
+  buckingham:[23,25,75,107,126,152,170,184,307,366,390,399,525,750,924,1092,1625,1849,2287],
+  'sacre-coeur':[24,70,82,82,82,85,94,96,97,99,105,126,128,128,130,166,335,489,598,1053,1063,1175,3646],
+  faraglioni:[],
+  'como-cathedral':[3928],
+  'palacio-real':[21,21,22,26,28,30,34,35,39,41,42,43,55,57,59,60,60,65,69,71,80,83,98,100,101,104,107,109,109,
+    123,127,139,171,171,172,174,177,185,189,193,203,236,240,278,283,291,304,463,515,559,655,669,702,831,839,1015,1022,
+    1028,1035,1076,1103,1217,1339,1458],
+  parthenon:[13,15,19,20,21,22,27,28,39,56,72,286,328,335,359,1272,1346,2179,2291,2427,2460],
+  erechtheion:[216,431],
+  propylaia:[29,32,319,343],
+  hephaisteion:[12,15,16,139,160,403,403,422,436,475,475],
+  'sagrada-familia':[36,36,36,36,37,37,40,41,49,50,51,51,57,58,77,107,176,192,232,240,274,312,409,509,845,1055,1230,6099],
   'catedral-da-se':[144,144,519,666,2507],
   masp:[180,207,2138],
   copan:[2648,2904],
@@ -52,6 +77,34 @@ const surveyed={
   'st-peters':[61,61,63,63,65,94,119,189,298,299,315,334,459,672,1015,2932,3544,5009,13021,17512],
   'st-peters-square':[29,34,89,100,116,117,156,157,160,171,178,179,182,182,183,185,186,186,188,189,189,190,191,191,
     194,198,199,200,208,219,220,222,225,231,247,1175,1405,3917,4071],
+  'brandenburg':[16,19,72,78,107,109,110,173,174,195,204,389,433],
+  'reichstag':[75,77,77,77,208,208,211,211,1091,11312],
+  'berlin-tv-tower':[24,95,127,148,151,705],
+  'berliner-dom':[17,17,18,21,21,23,24,27,37,38,38,59,69,73,75,88,101,108,171,174,219,221,267,1154,1433,
+    4465],
+  'victory-column':[18,18,18,18,21,21,21,21,21,21,27,32,35,45,230,231,621,1512,1579,1653,1730,2746],
+  'rijksmuseum':[15,19,29,31,45,45,47,54,58,97,100,104,113,133,143,149,151,161,204,215,250,265,341,352,364,
+    365,377,424,432,469,787,861,1190,1210],
+  'dam-palace':[82,153,156,158,158,201,207,258,271,335,345,533,533,539,541,566,780,794],
+  'westerkerk':[22,53,77,85,100,124,287,292,305,692,1441],
+  'amsterdam-centraal':[12,14,15,15,16,16,19,22,23,23,23,23,24,26,26,28,29,32,38,38,39,41,43,45,49,49,49,50,51,52,52,53,53,53,60,63,68,71,73,82,89,93,94,102,109,112,160,192,209,275,307,406,414,429,451,591,740,812,1183,1646,1881,2878,3267,3553,4365,6064,6165,6197,9212,9822,12214],
+  'atomium':[12,12,12,12,12,12,12,12,12,12,12,12,12,12,13,13,13,13,18,19,21,27,27,27,27,27,27,27,27,27,27,
+    28,28,28,28,29,29,29,29,46,46,46,46,46,46,47,47,47,47,48,48,48,48,49,49,49,49,75,75,75,75,75,75,75,75,
+    75,75,75,75,76,76,76,76,76,76,104,104,111,111,111,111,111,111,111,111,111,111,111,111,111,111,112,112,
+    112,112,143,143,143,143,143,143,145,145,145,145,145,145,145,145,145,145,146,146,178,178,178,178,178,
+    178,178,178,178,178,180,180,180,180,180,180,181,181,210,210,210,210,210,210,210,210,211,211,211,211,
+    211,211,212,212,212,212,240,240,241,241,241,241,241,241,242,242,243,243,243,243,243,243,244,244,273,
+    273,273,273,273,273,275,275,276,387,487],
+  'brussels-town-hall':[33,35,56,58,63,79,1060,1327],
+  'cinquantenaire':[30,30,32,33,201,705,811,8126],
+  'koekelberg':[7713],
+  'justice-palace':[349,1670,5213,24153],
+  'st-vitus':[12,12,12,12,12,12,12,13,15,18,18,39,44,44,59,61,62,62,63,63,66,67,67,70,72,72,73,74,74,74,76,
+    76,76,76,76,83,90,90,96,110,112,144,196,307,446,600,606,661,701,1779],
+  'charles-bridge':[14,17,17,23,24,39,50,79,86,90,91,98,122,123,140],
+  'tyn-church':[17,43,44,86,91,95,103,618,1716],
+  'prague-town-hall':[16,30,43,47,88,90,141,252,263,334],
+  'zizkov-tower':[17,17,28,30,38,102,102,375,380,407],
   'burj-khalifa':[42,43,48,71,72,83,94,98,103,143,149,156,159,170,174,176,179,181,183,217,218,222,240,240,241,
     405,406,408,850,874,968],
   'burj-al-arab':[1261,4439],
@@ -85,10 +138,19 @@ const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.
 const extra={
   'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
   'osm/14554-6450':root+'ref/14554-6450.pbf',
+  'osm/8840-6170':root+'ref/8840-6170.pbf',
+  'osm/8605-5841':root+'ref/8605-5841.pbf',
+  'osm/8799-5373':root+'ref/8799-5373.pbf',
+  'osm/8389-5492':root+'ref/8389-5492.pbf',
+  'osm/8391-5496':root+'ref/8391-5496.pbf',
+  'osm/8388-5494':root+'ref/8388-5494.pbf',
+  'osm/8847-5550':root+'ref/8847-5550.pbf',
+  'osm/8848-5550':root+'ref/8848-5550.pbf',
 };
-// The usual test extract has no tile of Rome. A coordinate that is far off
-// must not pass for a missing tile.
-const rome={colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
+// Extracts differ: some have no tile of Rome, others none of Los Angeles. A
+// coordinate that is far off must not pass for a missing tile.
+const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542','crypto-arena':'osm/2809-6542',
+  colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 const cache=new Map();
 function readTile(key) {
   if(!manifest[key]) {
@@ -124,16 +186,47 @@ function anchors(x,y) {
 
 // The same 1° half-float page and interpolation as a fully resident flight
 // tile. A corner-only check misses changes of grade along 33rd/34th Street.
-function midtownRelief() {
-  const bytes=readTile('v1/dem/106/49.gz');
-  assert.equal(bytes?.byteLength,1200*1200*2,'Midtown relief page');
-  const tiles=[],cells=[],slot=106%3+3*(49%3);
+function reliefPage(x,y) {
+  const bytes=readTile('v1/dem/'+x+'/'+y+'.gz');
+  assert.equal(bytes?.byteLength,1200*1200*2,'relief page');
+  const tiles=[],cells=[],slot=x%3+3*(y%3);
   tiles[slot]=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);
-  cells[slot]={x:106,y:49,z:1};
+  cells[slot]={x,y,z:1};
   return reliefSampler({uRelief:{value:cells},uRegional:{value:new Uint8Array(9)},
     uHeadroom:{value:10000},uGlobalFade:{value:0},uPeakArea:{value:{w:0}}},{tiles});
 }
-const relief=manifest&&midtownRelief();
+const relief=manifest&&reliefPage(106,49);
+
+// The city seats the outline of the Louvre by the highest ground along its
+// walls. The slates of the model must lie on it, in plan and in height.
+function checkPalace(site,grid,rings) {
+  const ground=reliefPage(182,41),height=(x,z)=>ground(grid.inv(x,-z));
+  const root=new Group(),layer=gameLandmarks(root,grid,0,height),a=site.bearing*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const inside=(x,z)=>rings.reduce((hit,r)=>r.slice(1).reduce((h,q,i)=>{
+    const p=r[i];
+    return p[2]>z!==q[2]>z&&x<(q[0]-p[0])*(z-p[2])/(q[2]-p[2])+p[0]?!h:h;
+  },hit),false);
+  const xs=rings[0].map(p=>p[0]),zs=rings[0].map(p=>p[2]);
+  const mid=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2];
+  const level=Math.max(height(...mid),...rings.flat().map(p=>height(p[0],p[2])+1.65-21));
+  for(const altitudeM of [150,3000]) {
+    layer.update({x:0,z:0,altitudeM});
+    const mesh=root.getObjectByName('world-landmark-'+site.id),g=mesh.geometry,pos=g.attributes.position;
+    const seat=g.userData.footings.find(f=>f.walls);
+    assert.ok(Math.abs(mesh.position.y+seat.offset-level)<.4,'palace level '+(mesh.position.y+seat.offset)+' for '+level);
+    let out=0,all=0;
+    for(let i=seat.first/3;i<seat.end/3;i++) {
+      const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i)-seat.offset;
+      // Cornices project by .7 m, the walls of the far model stand back.
+      if(y<20.7&&altitudeM<1000)continue;
+      all++;
+      const near=[[0,0],[1.2,0],[-1.2,0],[0,1.2],[0,-1.2]].some(([u,v])=>inside(x+u,z+v));
+      if(!near)out++;
+    }
+    assert.ok(all>300&&out<all*.01,'slates beside the walls '+out+' of '+all);
+  }
+  layer.dispose();
+}
 
 function checkSkirt(site,grid,angle) {
   const height=(x,z)=>relief(grid.inv(x,-z));
@@ -202,8 +295,8 @@ function audit(site,moving,angle=0) {
   const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
-  if(rome[site.id])assert.equal(key,rome[site.id],site.id);
-  if(!manifest[key]&&(extra[key]?!existsSync(extra[key]):rome[site.id])) {
+  if(optional[site.id])assert.equal(key,optional[site.id],site.id);
+  if(!manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id])) {
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without optional tile',key);
     return;
@@ -247,8 +340,13 @@ function audit(site,moving,angle=0) {
   for(const [area,base,height] of adjoining[site.id]||[])
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
-  assert.ok(kept.length>0,site.id+' neighbouring buildings');
-  checkClearance(site,kept);
+  // The rocks off Capri stand in the open sea.
+  assert.equal(kept.length>0,site.id!=='faraglioni',site.id+' neighbouring buildings');
+  // The roofs of the Louvre belong on the walls of its own outline.
+  const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
+  assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
+  if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
+  checkClearance(site,kept.filter(p=>!own.includes(p)));
   if(adjoining[site.id]) {
     checkReplacement(site,replaced);
     checkSkirt(site,grid,angle);

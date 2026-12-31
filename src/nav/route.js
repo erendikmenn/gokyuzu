@@ -142,11 +142,16 @@ export class Route {
     return w;
   }
 
-  move(id, x, z) {
+  /** draft: under the player's finger, without the search for a way over the mountains; the last move does it. */
+  move(id, x, z, draft = false) {
     const w = this.user.find((p) => p.id === id);
     if (!w || w.via || w.departure) return false;
     w.x = x; w.z = z;
+    delete w.descent;   // (the pilot's from here on)
+    const env = this.env;
+    if (draft && env?.terrain) this.env = { ...env, terrain: null };
     this._rebuildApproach();
+    this.env = env;
     this._compile();
     this._changed('move');
     return true;
@@ -171,6 +176,7 @@ export class Route {
     const w = this.waypoints.find((p) => p.id === id);
     if (!w || w.fixedAlt) return false;
     w.alt = orNull(alt);
+    delete w.descent;
     this._changed('alt');
     return true;
   }
@@ -251,11 +257,12 @@ export class Route {
   // ------------------------------------------------------------------------------------------ approach
   /**
    * "Bu piste yaklaş": build the approach to runway end `rw` (an entry of runwayEnds()) for the aircraft category.
-   * Replaces a previous approach; user points stay in front of it. env: { groundAt, obstacleAt, bounds }.
+   * Replaces a previous approach; user points stay in front of it. env: { groundAt, obstacleAt, bounds, terrain,
+   * flight }. terrain.top(x, z, r): highest ground around a point; approach.over / .ground then tell what the way lacks (m).
    */
   setApproach(rw, category, env = this.env) {
     if (!rw || rw.landing === false) return null;     // departure-only runway end: no approach
-    if (env) this.env = env.flight ? { groundAt: env.groundAt, obstacleAt: env.obstacleAt, bounds: env.bounds } : env;
+    if (env) this.env = env.flight ? { groundAt: env.groundAt, obstacleAt: env.obstacleAt, bounds: env.bounds, terrain: env.terrain } : env;
     this.category = category || this.category;
     this._dropVectors();
     const f = this.category === 'airliner' && env?.flight;
@@ -277,6 +284,21 @@ export class Route {
       ias: f.ias, onGround: f.onGround, cruise: f.cruise };
     this._rebuildApproach(true, restart);
     this._compile();
+    // World, fighter or helicopter: the steps down over the mountains to this end, from the last point still ahead or from here
+    const planned = this.category !== 'airliner' && this.env?.terrain?.steps;
+    if (planned && this.user.at(-1)?.descent) {   // (where the way down to the end before began)
+      this.user.pop();
+      if (this.active >= this.user.length) { this.active = this.user.length; this._resetOrigin(); }   // (it was being flown: on from here)
+      this._rebuildApproach(true, this.active >= this.user.length);
+      this._compile();
+    }
+    const last = this.active < this.user.length ? this.user.at(-1) : null, here = env?.flight;
+    const from = last ? { x: last.x, z: last.z, alt: this.altFor(last) } : here && !here.onGround && this.pValid ? { x: this.px, z: this.pz, alt: here.altitude, track: this.ptrack } : null;
+    const steps = planned && Number.isFinite(from?.alt) && planned(rw, from);
+    if (steps) {
+      this.approach.over = steps.over; this.approach.ground = steps.ground; this.approach.least = steps.least;
+      this.addSteps(steps);
+    }
     this._changed('approach');
     return this.approach;
   }
@@ -288,6 +310,15 @@ export class Route {
     if (i < 0) return;
     this.user.length = i;
     if (this.active >= i) { this.active = i; this._resetOrigin(); }
+  }
+
+  /** Fighter, helicopter: the steps down to the approach just set. They leave with it, like an airliner's vectors. */
+  addSteps(points) {
+    if (!this.approach || this.approach.profile || !points.length) return;
+    for (const { x, z, alt } of points) this.user.push({ id: nextId++, x, z, alt, spd: null, mach: null, kind: 'wpt', name: '', via: 'ALÇAL', hiddenFix: true, fixedAlt: true });
+    this._rebuildApproach(true);
+    this._compile();
+    this._changed('approach');
   }
 
   clearApproach() {
@@ -325,9 +356,11 @@ export class Route {
       const established = ahead > 2.5 * NM && Math.abs(side) < 250 && Math.abs(wrapPi(from.track - rw.course)) < 8 * DEG &&
         ahead < 23000 && f.altitude < gsAltAt(rw, ahead) + 60 &&
         f.ias <= (ahead > 14500 ? 230 : 195) * KT && !f.onGround;
+      A.over = A.ground = 0; A.least = Infinity;   // (on the final already: it alone counts)
       if (!established) {
         const fix = buildApproach(rw, A.category, { x: rw.x - 30000 * rw.dx, z: rw.z - 30000 * rw.dz, track: rw.course }, this.env)[0];
         const points = arrivalVectors({ ...from, ...f }, rw, fix, this.env);
+        A.over = points.over || 0; A.ground = points.ground || 0; A.least = points.least ?? Infinity;   // m missing over the terrain (arrival.js)
         // The arrival samples round to 100 ft and include level legs
         // before descent. A dispatched cruise may lie between steps.
         // Keep its actual altitude and speed across these first samples,

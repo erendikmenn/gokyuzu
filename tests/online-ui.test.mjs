@@ -1,0 +1,95 @@
+// What a player of the online rooms is shown and told (src/online/{lobby,words,where,runtime}.js), on the small page of tests/small-dom.mjs
+// and against a server made up here.   Run: node tests/online-ui.test.mjs
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { SmallNode, setupPage } from './small-dom.mjs';
+
+setupPage({ host: 'localhost', search: '?map=ist' });
+Object.assign(SmallNode.prototype, { showModal() { this.open = true; }, close() { this.open = false; }, focus() { document.activeElement = this; }, select() {} });
+Object.assign(location, { protocol: 'http:', host: 'localhost:1', origin: 'http://localhost:1' });
+const tab = new Map(); globalThis.sessionStorage = { getItem: (k) => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, v), removeItem: (k) => tab.delete(k) };
+globalThis.innerHeight = 720; console.warn = () => {};      // (the models are not in the repository)
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+// ---- the server: what it was asked, what it answers
+const ROOM = 'r'.repeat(22), sent = [];
+let answer = { status: 200, body: {} }, refuse = null, hold = false, players = [];
+globalThis.fetch = async (url) => (url === '/online' ? { ok: true, json: async () => ({ online: true, home: 'http://192.168.1.20:5173' }) } : { ok: answer.status === 200, status: answer.status, json: async () => answer.body });
+globalThis.WebSocket = class {
+  constructor() { this.readyState = 0; this.bufferedAmount = 0; setTimeout(() => { this.readyState = 1; this.onopen(); }, 0); }
+  close() { this.readyState = 3; }
+  send(data) {
+    if (typeof data !== 'string') return;
+    const m = JSON.parse(data); sent.push(m); WebSocket.last = this;
+    if (m.type === 'enter' && !hold) setTimeout(() => this.welcome(m), 0);
+  }
+  welcome(m) { this.onmessage({ data: JSON.stringify(refuse ? { type: 'no', why: refuse } : { type: 'welcome', room: ROOM, token: 't', slot: 0, map: 'ist', night: false, spawn: 'x', players: [{ slot: 0, name: m.name || 'Pilot 1', aircraft: m.aircraft, mode: m.mode, here: true }, ...players] }) }); }
+};
+const { openRoom, enterRoom } = await import('../src/online/lobby.js'), { whyText } = await import('../src/online/words.js');
+const win = () => document.body.querySelector('dialog'), q = (s) => win().querySelector(s), text = () => win().textContent, bad = () => q('.gkol-bad').textContent;
+const press = () => { sent.length = 0; q('form').onsubmit({ preventDefault() {} }); };
+const start = { map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false };
+
+// ---- opening a room: only the home network, who sees what, nobody can fire
+let r = openRoom(start);
+assert.match(text(), /yalnız aynı ev ağında/, 'a friend in another house cannot come: said before the link is sent');
+assert.match(text(), /herkes ismini ve uçağını görür/); assert.match(text(), /kimse ateş edemez/);
+for (const name of ['siktir', '05551234567', 'site com', 'Ali.', 'admin']) { q('input').value = name; press(); assert.match(bad(), /Bu ismi kullanamazsın/, name); assert.deepEqual(sent, [], `${name} is not sent`); }
+assert.deepEqual(q('.gkol-modes').children.map((b) => b.textContent), ['Silahsız', 'Silahlı', 'Hayalet']);
+q('input').value = 'Işıl'; q('.gkol-modes').children[2].onclick(); assert.match(text(), /Haritada görünmezsin/); press(); await settle();
+assert.deepEqual([sent[0].name, sent[0].mode, sent[0].aircraft, sent[0].create], ['Işıl', 'ghost', 'f16', { map: 'ist', night: false, spawn: 'x' }]);
+let client = await r; assert.equal(client.room, ROOM); assert.equal(win(), null); client.leave(); await settle();
+// a key pressed beside the fields stays with the window (the game's Tab leaves for the menu); given back when it closes
+{
+  const keys = new Set(), { addEventListener: on, removeEventListener: off } = globalThis;
+  globalThis.addEventListener = (t, f, capture) => { if (t === 'keydown' && capture) keys.add(f); }; globalThis.removeEventListener = (t, f) => { keys.delete(f); };
+  r = openRoom(start); let kept = 0; const key = (target) => { for (const f of keys) f({ target, stopImmediatePropagation() { kept++; } }); };
+  key(document.body); assert.equal(kept, 1, 'Tab with nothing focused does not leave for the menu'); key(q('input')); assert.equal(kept, 1);
+  q('.gkol-x').onclick(); assert.equal(await r, null); assert.equal(keys.size, 0); Object.assign(globalThis, { addEventListener: on, removeEventListener: off });
+}
+r = openRoom({ ...start, map: 'world' }); assert.match(bad(), /Dünya haritasında online uçuş henüz yok/); press(); assert.equal(await r, null); assert.deepEqual(sent, []);
+// the server says no: told at the button, the window stays; closed while it connects: the place is given back
+r = openRoom(start); refuse = 'busy'; press(); await settle(); assert.equal(bad(), whyText('busy')); assert.equal(q('.gkol-go').disabled, false); refuse = null;
+hold = true; press(); await settle(); const line = WebSocket.last, wish = sent[0]; q('.gkol-x').onclick(); assert.equal(await r, null); hold = false; line.welcome(wish); await settle(); assert.equal(sent.at(-1).type, 'leave', 'nobody is left behind in the room');
+
+// ---- an invitation
+const loader = null, enter = async (status, body) => { answer = { status, body }; const p = enterRoom({ room: ROOM, aircraftId: null, loader }); await settle(); return p; };
+const shown = async (status, body) => { const p = enter(status, body); await settle(); const t = [text(), bad(), win().querySelectorAll('input').length]; q('.gkol-x').onclick(); assert.equal(await p, null); return t; };
+assert.match((await shown(404))[1], /artık yok/);
+assert.match((await shown(403))[1], /ev ağından.*VPN/, 'another network or a VPN: what to do'); assert.match((await shown(500))[1], /ulaşılamıyor.*Wi-Fi/);
+const info = { map: 'ist', night: false, spawn: 'x', free: 0, players: [{ name: 'Ada', aircraft: 'f16', mode: 'armed' }] };
+let [all, why, fields] = await shown(200, info); assert.match(why, /Oda dolu/); assert.equal(fields, 0, 'nothing to fill in');
+[all, why, fields] = await shown(200, { ...info, free: 7 }); assert.equal(why, ''); assert.match(all, /Ada \(F-16C\)/); assert.equal(fields, 1);
+
+// ---- every reason has its own words
+for (const w of ['version', 'gone', 'full', 'busy', 'elsewhere', 'lost', 'silent', 'outside', 'name-bad']) assert.notEqual(whyText(w), whyText('?'), w);
+
+// ---- in flight: the invitation, and that a ghost stays one
+players = [{ slot: 1, name: 'Ada', aircraft: 'f4', mode: 'unarmed', here: true }, { slot: 2, name: 'Can', aircraft: 'f22', mode: 'ghost', here: true }];
+r = openRoom(start); press(); await settle(); client = await r;
+let chart = null, placed = null, copied = ''; Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { copied = t; } } } });
+const { createOnline } = await import('../src/online/runtime.js'), hud = { mode: 'full', element: document.createElement('div'), mountLayer(n) { this.element.append(n); }, showMessage() {} };
+document.body.append(hud.element);
+const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 1e5), state = { choice: { map: 'ist' }, view: { position: new THREE.Vector3(0, 1000, 0), heading: 0 }, def: { spec: { category: 'fighter', spawnSpeed: 200 } }, world: { getGroundHeight: () => 0 }, simHost: {} };
+camera.position.set(0, 1000, 0);
+const online = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud, navMap: { isOpen: false, setOthers(f) { chart = f; } }, quality: {}, night: false, place(s) { placed = s; }, dress() {} });
+online.begin();
+let now = performance.now() / 1000; const record = (slot, x) => ({ slot, epoch: 1, flags: 0, t: now, pos: { x, y: 1000, z: -500 }, vel: { x: 0, y: 0, z: -200 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0, rotor: 0 });
+for (let i = 0; i < 4; i++) { for (const [s, x] of [[1, -200], [2, 200]]) online.others.get(s).track.push(record(s, x), now); now += 0.033; }
+const pill = hud.element.querySelector('.gko-pill'), panel = hud.element.querySelector('.gko-panel'); if (panel.hidden) pill.onclick();
+online.show(now, 0.016); online.show(now + 0.3, 0.016);
+const rows = panel.querySelectorAll('.gko-row'), tags = hud.element.querySelectorAll('.gko-tag');
+assert.match(rows[0].textContent, /Ada · F-4E?.*Silahsız · \d/); assert.match(rows[1].textContent, /Can · F-22A?.*Hayalet/); assert.doesNotMatch(rows[1].querySelector('small').textContent, /\d/, 'no distance to a ghost');
+assert.match(tags[0].textContent, /^Ada\d+ m$/); assert.equal(tags[1].textContent, 'Can', 'its name alone, close by');
+assert.equal(rows[0].querySelector('button').getAttribute('aria-label'), 'Yanına git: Ada');
+const names = []; chart({ save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, fill() {}, strokeText() {}, fillText(t) { names.push(t); } }, (x) => x, (z) => z, true);
+assert.deepEqual(names, ['Ada'], 'a ghost is on nobody\'s map');
+rows[1].querySelector('button').onclick(); assert.equal(placed, null, 'nobody flies to a ghost'); rows[0].querySelector('button').onclick(); assert.ok(placed.altitude >= 1000);
+const invite = panel.children.find((n) => n.className === 'gko-invite');
+await invite.onclick();
+assert.equal(copied, `http://192.168.1.20:5173/?map=ist&oda=${ROOM}`, 'the address another device can open');
+navigator.clipboard.writeText = async () => { throw new Error('not here'); }; document.execCommand = () => false;
+await invite.onclick(); assert.equal(invite.textContent, 'Linki seçip kopyala'); assert.equal(panel.querySelector('.gko-link').value, copied, 'not copied: the link itself');
+online.dispose();
+console.log('online-ui ok');
+process.exit(0);

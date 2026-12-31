@@ -45,8 +45,8 @@ for (const paused of [true, false]) {
   R.renewSnapshot();   // (and lost once more while it loaded)
   const resumed = R.readResume(new URLSearchParams('resume=1')), state = { paused: false, view: {}, def: {} }, told = [];
   const say = (who) => ({ showMessage() {}, setPaused: (on) => told.push(who, on) });
-  new Function('resumed', 'gpu', 'choice', 'onboarding', 'state', 'spawn', 'hud', 'audio', 'quality', 'resumeNote', 'loadChallenges', '$t', back)(
-    resumed, { report() {} }, choice, { track() {} }, state, {}, say('hud'), say('audio'), { label: '' }, '', () => {}, $t);
+  new Function('resumed', 'gpu', 'choice', 'onboarding', 'state', 'spawn', 'hud', 'audio', 'quality', 'resumeNote', 'loadChallenges', '$t', 'back', back)(
+    resumed, { report() {} }, choice, { track() {} }, state, {}, say('hud'), say('audio'), { label: '' }, '', () => {}, $t, null);      // (back: into an online room, or why not)
   assert.equal(state.paused, paused); assert.deepEqual(told, paused ? ['hud', true, 'audio', true] : []);
 }
 

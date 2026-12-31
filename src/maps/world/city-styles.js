@@ -136,7 +136,7 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   const country=sets?regionAt(lat,lon):null,region=height<38?country:null;
   const place=regionalPlace(country,{cx,cz,height},lat,lon);
   if(place) {
-    wall=named[place.wall]||place.wall;roof=named[place.roof];
+    wall=named[place.wall]||place.wall;roof=named[place.roof]||place.roof;
   } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
@@ -148,10 +148,12 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
       tower=towerFinish(tags,kind,height,key,wall.name);
       wall=named[tower.wall];
     }
-  } else if(industrial||(!civic&&area>1700&&height<=(region?7.5:12)&&!noFactory(region))) {
+  } else if(industrial||(!civic&&area>1700&&height<=12&&!noFactory(region))) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
   } else if(region) {
-    ({wall,ground,roof}=regionalStyle(region,{area,height,key},{civic,commercial}));
+    // The archive tells a shop or an office by its stone or its glass alone,
+    // and took every wide low one for a hall.
+    ({wall,ground,roof}=regionalStyle(region,{area,height,key,cx,cz},{civic,commercial:commercial&&(height>23||key%3===0)&&!(area>1700&&height<=12)}));
     if(shape==='flat')roof=undefined;
   } else if(civic) {
     wall=named.civic_stone;
@@ -171,6 +173,7 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   }
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   if(region&&!place&&roof===named.roof_tile)roof=region.roof;
+  if(region?.deck&&roof===named.roof_tar&&!tags['roof:material'])roof=named[region.deck];
   const [most,highest]=region?.pitched||[450,16];
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
   // A source shape and a measured roof rise take priority over inference.
@@ -194,5 +197,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
 
 // Port of tools/geo/city_mesh.py wall_u and wall_v. Narrow edges retain
 // their true width and windows end at whole storeys instead of being cut.
-export const repeats=(cell,length)=>length<.55*cell.width ? length/cell.width : Math.max(1,Math.round(length/cell.width));
+// Half a repeat of a regional front is complete in itself: a house with one
+// or two windows. Only narrower walls stay blank.
+export const tooNarrow=(cell,length)=>length<(cell.regional&&cell.floors&&!cell.whole?.27:.55)*cell.width;
+export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:.5 : Math.max(1,Math.round(length/cell.width));
 export const storeys=(cell,height)=>cell.floors>0 ? Math.max(1,Math.round(height*cell.floors/cell.height))/cell.floors : height/cell.height;

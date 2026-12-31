@@ -49,7 +49,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   const C = mission.combat, area = C.area, LIMIT = mission.limit;      // (the clock on the screen is the fight's: LIMIT here, more for the way home, repel.js)
   const enc = createEncounter({ area, on: { held, left, back, waver: (u) => repel.waver(u), beaten: (u, by) => repel.beaten(u, by) }, rule: { ...(C.press ? PRESS : C.shots ? SHOT : HOLD), ...C.rule } }), NEED = enc.rule.need, press = !!C.press, low = C.units.some((u) => u.low), talks = press || !!C.shots;
   const contacts = [], waits = C.regen ? { x: C.regen.x, y: 5200, z: C.regen.z } : null;
-  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false, chaffT = 0, seenOut = 0;
+  let me = null, entered = false, outT = 0, warned = false, tick = 0, locked = false, heard = false, farT = 0, lastTrack = 0, lastScan = 0, lastHold = 0, lastHeld = 0, boxed = null, teacher = null, pressed = false, spent = false, chaffT = 0, seenOut = 0;
   const sound = () => env.sys.sound;
   const loop = (id, k, was) => { const q = Math.round(k * 20) / 20; if (q !== was && sound()?.loop) sound().loop(id, q); return q; };
   const play = (id, p) => { if (sound()?.play) sound().play(id, p); };
@@ -61,7 +61,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
     reset() {
       const air = env.sys.air;
       enc.clear(); contacts.length = 0; sys.foes = sys.beaten = sys.own = sys.wardHeld = sys.hits = sys.broken = sys.heldTime = sys.time = 0; sys.over = extra = false; sys.nearest = 99000; sys.lost = null; sys.focus = null; sys.ward = null; sys.shadow = null; boxed = null;
-      entered = warned = locked = heard = held3 = pressed = spent = false; chaffT = seenOut = 0; mission.limit = LIMIT; outT = tick = farT = lastTrack = lastHold = lastHeld = 0;
+      entered = warned = locked = heard = held3 = pressed = spent = false; chaffT = seenOut = 0; mission.limit = LIMIT; outT = tick = farT = lastTrack = lastScan = lastHold = lastHeld = 0;
       me = enc.add({ id: 'player', side: 'tr', craft: air.player, player: true, lives: C.first ? 99 : C.lives || 1 });
       const pairs = []; teacher = null; sys.share = 0;
       for (const o of C.units) {
@@ -153,7 +153,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
   /** 'Arkanda, sağda: dön' (the same few strings: none is made in flight). */
   const LEFT = $t('Arkanda, solda: sert dön'), RIGHT = $t('Arkanda, sağda: sert dön');
   function side(p, c) { return wrap180(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z) - p.hdg) < 0 ? LEFT : RIGHT; }
-  function quiet() { lastTrack = loop('rwr-track', 0, lastTrack); lastHold = loop('lock-hold', 0, lastHold); lastHeld = loop('lock-held', 0, lastHeld); }
+  function quiet() { lastTrack = loop('rwr-track', 0, lastTrack); lastScan = loop('rwr-scan', 0, lastScan); lastHold = loop('lock-hold', 0, lastHold); lastHeld = loop('lock-held', 0, lastHeld); }
 
   /** Where the control centre sees him from here. */
   const whereIs = (p, c) => ({ who: 'bhm', brg: Math.round(bearing(p.pos.x, p.pos.z, c.pos.x, c.pos.z)), km: Math.round(c.pos.distanceTo(p.pos) / 1000) });
@@ -246,7 +246,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
 
   /** Ten times a second: whom the pointer shows, whose radar sees the player, the contacts for the displays. */
   function scan(p) {
-    let best = 1e9, f = null, track = 0;
+    let best = 1e9, f = null, track = 0, scanned = 0;
     for (let i = contacts.length - 1; press && i >= 0; i--) { const u = contacts[i].unit; if (u.out && enc.margin(u.craft) < -22000) { env.sys.air.remove(u.craft); contacts.splice(i, 1); } }      // home, for all we know
     for (const o of contacts) {
       const u = o.unit, c = u.craft;
@@ -256,7 +256,7 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       const sees = !u.out && !u.idle && c.alive && G.off < 55 && G.range < 60000;
       if (sees && !o.sees && o.at < 0) { o.at = enc.t; play('rwr-new'); }
       o.sees = sees; o.track = sees && ((G.off < 12 && G.range < 12000) || (u.on[me.index] || 0) > 0);
-      if (o.track) track = 1;
+      if (o.track) track = 1; else if (sees) scanned = 1;
       if (u.low && !u.out && c.brain.done) {
         enc.retire(u); sys.lost = { text: $t('Hedef şehre ulaştı'), code: 'through' };
       }
@@ -267,12 +267,12 @@ export function createCombat({ mission, env, say = () => {}, sight = null, camer
       if (k < best) { best = k; f = u; }
     }
     sys.focus = f ? f.craft.pos : waits;      // (nobody left to go for: where he comes back from)
-    const near = f && !sys.clear && f.craft.pos.distanceTo(p.pos) < 9000 ? f : null;      // (the fight is over: no box round one who is on his way out)
+    const near = f && !sys.clear && f.craft.pos.distanceTo(p.pos) < (f === boxed ? 9500 : 9000) ? f : null;      // (the fight is over: no box round one who is on his way out)
     if (near && near !== boxed) play('radar-lock');
     boxed = near; me.aim = near;
     if (repel) { if (!sys.clear) share(); repel.look(p, f); }      // (the route may end with some of them still here)
     if (talks && !sys.clear) mate.look(p, f);
-    lastTrack = loop('rwr-track', track, lastTrack); lastHold = loop('lock-hold', me.holds / NEED, lastHold); lastHeld = loop('lock-held', me.held / NEED, lastHeld);
+    lastTrack = loop('rwr-track', track, lastTrack); lastScan = loop('rwr-scan', scanned, lastScan); lastHold = loop('lock-hold', me.holds / NEED, lastHold); lastHeld = loop('lock-held', me.held / NEED, lastHeld);
   }
   const repel = press ? createRepel({ mission, env, enc, sys, say, radio, fuel }) : null; sys.repel = repel;
   return sys;
