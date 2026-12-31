@@ -36,6 +36,7 @@ for (const own of ['high', null]) for (const mission of [false, true]) {   // ba
 }
 
 // ---- back in a flight that was left paused ----
+const { $t } = await import('../src/i18n/index.js');
 const back = cut('if (resumed) {   // robustness hook: back in the same flight', '\n  }\n', 4);
 for (const paused of [true, false]) {
   const flight = { position: { x: 1, y: 900, z: 2 }, heading: 90, airspeed: 200, verticalSpeed: -5, roll: 25, throttle: 0.4, autopilot: {} };
@@ -44,8 +45,8 @@ for (const paused of [true, false]) {
   R.renewSnapshot();   // (and lost once more while it loaded)
   const resumed = R.readResume(new URLSearchParams('resume=1')), state = { paused: false, view: {}, def: {} }, told = [];
   const say = (who) => ({ showMessage() {}, setPaused: (on) => told.push(who, on) });
-  new Function('resumed', 'gpu', 'choice', 'onboarding', 'state', 'spawn', 'hud', 'audio', 'quality', 'resumeNote', 'loadChallenges', back)(
-    resumed, { report() {} }, choice, { track() {} }, state, {}, say('hud'), say('audio'), { label: '' }, '', () => {});
+  new Function('resumed', 'gpu', 'choice', 'onboarding', 'state', 'spawn', 'hud', 'audio', 'quality', 'resumeNote', 'loadChallenges', '$t', back)(
+    resumed, { report() {} }, choice, { track() {} }, state, {}, say('hud'), say('audio'), { label: '' }, '', () => {}, $t);
   assert.equal(state.paused, paused); assert.deepEqual(told, paused ? ['hud', true, 'audio', true] : []);
 }
 

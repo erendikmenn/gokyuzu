@@ -7,6 +7,7 @@ import { injectCSS, BASE_CSS } from './styles.js';
 import { el, svgEl } from './util.js';
 import { shared } from './shared.js';
 import { CAMERA_ORDER, CAMERA_NAMES, BIRDSEYE_ORIENT, cameraKeyLabel } from './camera-modes.js';
+import { $t } from '../i18n/index.js';
 
 // 24×24 stroke icons (currentColor)
 const ICONS = {
@@ -66,7 +67,7 @@ export function createCameraBar(parent, { select = pressCameraKey } = {}) {
   injectCSS('camera-bar', CSS);
   const root = el('div', 'gkc', parent);
   root.setAttribute('role', 'toolbar');
-  root.setAttribute('aria-label', 'Kamera');
+  root.setAttribute('aria-label', $t('Kamera'));
   const buttons = {};
   let needle = null;
   for (const id of CAMERA_ORDER) {
@@ -101,7 +102,7 @@ export function createCameraBar(parent, { select = pressCameraKey } = {}) {
     const tk = `${bird}${tu}`;
     if (tk !== tipKey) {
       tipKey = tk;
-      tipBird.firstChild.textContent = bird ? `${tu ? BIRDSEYE_ORIENT.track : BIRDSEYE_ORIENT.north} · tıkla: ${tu ? 'kuzey' : 'uçuş yönü'} yukarı`
+      tipBird.firstChild.textContent = bird ? $t`${tu ? BIRDSEYE_ORIENT.track : BIRDSEYE_ORIENT.north} · tıkla: ${tu ? $t('kuzey') : $t('uçuş yönü')} yukarı`
         : CAMERA_NAMES.birdseye;
     }
     if (bird) {

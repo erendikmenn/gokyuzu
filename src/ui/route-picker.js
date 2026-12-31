@@ -1,4 +1,5 @@
 import { el } from './util.js';
+import { $t, tr } from '../i18n/index.js';
 
 // Native menus work with a keyboard, pointer or phone. The runway list below the
 // selectors belongs to the departure city, including its local airborne starts.
@@ -12,12 +13,12 @@ export function createRoutePicker(parent, { from, to }) {
     input.setAttribute('aria-label', caption);
     return input;
   }
-  const origin = picker('Kalkış');
+  const origin = picker($t('Kalkış', 'departure'));
   const swap = el('button', 'gkm-route-swap', group, '⇄');
   swap.type = 'button';
-  swap.title = 'Kalkış ve varışı değiştir';
+  swap.title = $t('Kalkış ve varışı değiştir');
   swap.setAttribute('aria-label', swap.title);
-  const target = picker('Varış');
+  const target = picker($t('Varış'));
   origin.addEventListener('change', () => from(origin.value));
   target.addEventListener('change', () => to(target.value));
   swap.addEventListener('click', () => { if (target.value) from(target.value); });
@@ -26,7 +27,7 @@ export function createRoutePicker(parent, { from, to }) {
   function groups(input, map) {
     const made = new Map((map.regions || []).filter(r => map.cities.some(c => c.region === r)).map((r) => {
       const g = document.createElement('optgroup');
-      g.label = r;
+      g.label = tr(r);
       input.append(g);
       return [r, g];
     }));
@@ -42,16 +43,16 @@ export function createRoutePicker(parent, { from, to }) {
       previous = start.id + need;
       origin.replaceChildren();
       target.replaceChildren();
-      target.add(new Option('Serbest uçuş', ''));
+      target.add(new Option($t('Serbest uçuş'), ''));
       const narrow = window.matchMedia('(max-width: 360px), (max-width: 750px) and (orientation: landscape)').matches;
       const leave = groups(origin, map), arrive = groups(target, map);
       for (const city of cities) {
-        const short = city.longest < need ? ' · kısa pist' : '';
-        leave(city, new Option(narrow ? city.name : city.name+short, city.id));
+        const short = city.longest < need ? $t(' · kısa pist') : '';
+        leave(city, new Option(narrow ? tr(city.name) : tr(city.name)+short, city.id));
         if (city.id === start.city) continue;
         const end = spawns.find(s => s.airport === city.airport) || city;
         const km = Math.round((map.distance?.(start, end) ?? Math.hypot(start.x-end.x, start.z-end.z))/1000);
-        arrive(city, new Option(narrow ? city.name : city.name+' · '+km+' km'+short, city.id));
+        arrive(city, new Option(narrow ? tr(city.name) : tr(city.name)+' · '+km+' km'+short, city.id));
       }
     }
     origin.value = start.city;

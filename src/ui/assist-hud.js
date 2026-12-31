@@ -38,13 +38,14 @@ import { trackEvent, setEventExtras } from '../core/telemetry.js';
 import { assistWanted } from '../flight/assist.js';
 import { approachRunways, wantedRunways } from '../missions/wanted.js';
 import { resultOpen } from '../retention/result-flag.js';   // <html class="gk-result-open">
+import { $t, LANG } from '../i18n/index.js';
 
 // { landed: successful assisted landings, tip: 1 once the tip was shown, hs: start callouts shown (one per flight, the
 // first START_CALLS flights), hc: 1 once the suggestion after crashes was shown }
 const STATS_KEY = 'gokyuzu.assist';
 const TIP_AFTER = 3;
 const START_CALLS = 3, START_CALL_S = 5, CRASH_CALL_AFTER = 2, CRASH_CALL_S = 7;
-export const ASSIST_MANUAL_NOTE = 'Destekli uçuş bu görevde kapalı: görev elle uçulur. Ayarın değişmez, görevden sonra yine açık.';
+export const ASSIST_MANUAL_NOTE = $t('Destekli uçuş bu görevde kapalı: görev elle uçulur. Ayarın değişmez, görevden sonra yine açık.');
 
 export { assistWanted };
 
@@ -316,32 +317,32 @@ html.gk-touch .gka-chip-yes, html.gk-touch .gka-chip-no { min-height: 36px; min-
 
 const ARROW = '<svg class="gka-arrow" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0 -15 L11 1 L4 1 L4 14 L-4 14 L-4 1 L-11 1 Z"/></svg>';
 const CUES = {
-  thr: (k) => (k.touch ? 'Kalkış: gaz sürgüsünü biraz yukarı it, gerisini destek yapar' : `Kalkış: ${k.chip('thrUp')} ile gazı biraz artır, gerisini destek yapar`),
-  rotate: (k) => (k.touch ? `Burnu kaldır: çubuğu ${k.inverted ? 'ileri itip' : 'geri çekip'} tut` : `Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
-  gearUp: (k) => (k.touch ? 'Tırmanıyorsun: TAKIM ile iniş takımını topla' : `Tırmanıyorsun: ${k.chip('gear')} ile iniş takımını topla`),
-  approach: () => 'İnmek istediğinde: İNİŞE GEÇ',
-  route: (k, target) => k.touch ? `${k.chip('autopilot')} ile rotayı izle` : `${k.chip('autopilot')} ile ${rwLabel(target)} rotasını izle`,
-  lift: (k) => (k.touch ? 'Kalkış: kolektif sürgüsünü biraz yukarı it' : `Kalkış: ${k.chip('thrUp')} ile kolektifi biraz artır`),
+  thr: (k) => (k.touch ? $t('Kalkış: gaz sürgüsünü biraz yukarı it, gerisini destek yapar') : $t`Kalkış: ${k.chip('thrUp')} ile gazı biraz artır, gerisini destek yapar`),
+  rotate: (k) => (k.touch ? $t`Burnu kaldır: çubuğu ${k.inverted ? $t('ileri itip') : $t('geri çekip')} tut` : $t`Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
+  gearUp: (k) => (k.touch ? $t('Tırmanıyorsun: TAKIM ile iniş takımını topla') : $t`Tırmanıyorsun: ${k.chip('gear')} ile iniş takımını topla`),
+  approach: () => $t('İnmek istediğinde: İNİŞE GEÇ'),
+  route: (k, target) => k.touch ? $t`${k.chip('autopilot')} ile rotayı izle` : $t`${k.chip('autopilot')} ile ${rwLabel(target)} rotasını izle`,
+  lift: (k) => (k.touch ? $t('Kalkış: kolektif sürgüsünü biraz yukarı it') : $t`Kalkış: ${k.chip('thrUp')} ile kolektifi biraz artır`),
 };
 const PROT = {
-  stall: 'Destek: hız düşük, burun indiriliyor', overspeed: 'Destek: hız çok yüksek', pullUp: 'Destek: yere yaklaşıyorsun, tırmanılıyor',
-  terrain: 'Destek: yere yaklaşıyorsun', sink: 'Destek: alçalma yavaşlatılıyor', bank: 'Destek: yatış sınırında', pitch: 'Destek: burun açısı sınırında',
+  stall: $t('Destek: hız düşük, burun indiriliyor'), overspeed: $t('Destek: hız çok yüksek'), pullUp: $t('Destek: yere yaklaşıyorsun, tırmanılıyor'),
+  terrain: $t('Destek: yere yaklaşıyorsun'), sink: $t('Destek: alçalma yavaşlatılıyor'), bank: $t('Destek: yatış sınırında'), pitch: $t('Destek: burun açısı sınırında'),
 };
 const MESSAGES = {
-  takeoffPower: (e, heli) => (heli ? 'Destek: kolektif kaldırılıyor' : 'Destek: kalkış gücü verildi'),
-  rotate: () => 'Pist bitiyor: destek burnu kaldırdı',
-  power: () => 'Hız düştü: destek gaz verdi, burnu indiriyor',
-  overspeed: () => 'Aşırı hız: destek gazı azalttı',
-  pullUp: () => 'Yere ya da bir engele yaklaşıyorsun: destek tırmanıyor',
-  gear: (e) => (e.down ? 'Destek: iniş takımı indirildi' : 'Destek: iniş takımı toplandı'),
+  takeoffPower: (e, heli) => (heli ? $t('Destek: kolektif kaldırılıyor') : $t('Destek: kalkış gücü verildi')),
+  rotate: () => $t('Pist bitiyor: destek burnu kaldırdı'),
+  power: () => $t('Hız düştü: destek gaz verdi, burnu indiriyor'),
+  overspeed: () => $t('Aşırı hız: destek gazı azalttı'),
+  pullUp: () => $t('Yere ya da bir engele yaklaşıyorsun: destek tırmanıyor'),
+  gear: (e) => (e.down ? $t('Destek: iniş takımı indirildi') : $t('Destek: iniş takımı toplandı')),
   // (flap and speedbrake steps: the HUD's own readouts show them; a toast for each would crowd the approach)
-  atOff: () => 'Otomatik gaz kapandı: gaz sende',
-  noRunway: (e) => (e.why === 'ground' ? 'Önce kalk: İNİŞE GEÇ havada çalışır' : e.why === 'sea' ? 'Pistlere yetişmiyor: denize iniliyor, takımları açma' : 'Yakında inilebilecek bir pist yok'),
-  goAround: () => 'Yaklaşma düzgün değil: pas geçiliyor, yeniden yaklaşılacak',
-  hover: () => 'Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal',
-  forward: () => 'İleri uçuş: askıda tutma kapandı',
-  water: () => 'Altında su var: inmek için karaya ya da bir piste git',
-  obstacle: () => 'Altında bina var: inmek için açık bir alana ya da bir piste git',
+  atOff: () => $t('Otomatik gaz kapandı: gaz sende'),
+  noRunway: (e) => (e.why === 'ground' ? $t('Önce kalk: İNİŞE GEÇ havada çalışır') : e.why === 'sea' ? $t('Pistlere yetişmiyor: denize iniliyor, takımları açma') : $t('Yakında inilebilecek bir pist yok')),
+  goAround: () => $t('Yaklaşma düzgün değil: pas geçiliyor, yeniden yaklaşılacak'),
+  hover: () => $t('Havada asılı kalıyor: çubukla yavaşça hareket et, kolektifle yüksel / alçal'),
+  forward: () => $t('İleri uçuş: askıda tutma kapandı'),
+  water: () => $t('Altında su var: inmek için karaya ya da bir piste git'),
+  obstacle: () => $t('Altında bina var: inmek için açık bir alana ya da bir piste git'),
 };
 
 // what the tip must never sit on: a result view (src/retention/result-flag.js: the free-flight result, its compact card on
@@ -363,7 +364,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   injectCSS('base', BASE_CSS);
   injectCSS('assist', CSS);
   const root = el('div', 'gka');
-  root.setAttribute('lang', 'tr');
+  root.setAttribute('lang', LANG);
   if (hud && hud.mountLayer) hud.mountLayer(root); else document.body.appendChild(root);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'gka-path');
@@ -383,37 +384,37 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const t1 = el('div', 'gka-t1', txt, '');
   const t2 = el('div', 'gka-t2', txt, '');
   const t3 = el('div', 'gka-t3', txt, '');
-  const atTag = el('span', 'gka-at', app, 'OTO GAZ');
+  const atTag = el('span', 'gka-at', app, $t('OTO GAZ'));
   const xBtn = el('button', 'gka-x', app, '✕');
-  xBtn.type = 'button'; xBtn.title = 'İnişi bırak'; xBtn.setAttribute('aria-label', 'İnişi bırak');
+  xBtn.type = 'button'; xBtn.title = $t('İnişi bırak'); xBtn.setAttribute('aria-label', $t('İnişi bırak'));
   // cue + button row
   const row = el('div', 'gka-row', col);
   const cue = el('div', 'gka-cue gka-glass', row);
   cue.setAttribute('role', 'status');
-  const cueBadge = el('b', null, cue, 'DESTEK');
+  const cueBadge = el('b', null, cue, $t('DESTEK'));
   const cueTxt = el('span', null, cue);
-  const btn = el('button', 'gka-btn', row, 'İNİŞE GEÇ');
-  btn.type = 'button'; btn.title = 'Destekli iniş: en yakın uygun piste yaklaş';
+  const btn = el('button', 'gka-btn', row, $t('İNİŞE GEÇ'));
+  btn.type = 'button'; btn.title = $t('Destekli iniş: en yakın uygun piste yaklaş');
   const prot = el('div', 'gka-prot', col, '');
   const tip = el('div', 'gka-tip gka-glass', root);
   const tipTxt = el('span', null, tip, '');
   const tipX = el('button', 'gka-x', tip, '✕');
-  tipX.type = 'button'; tipX.setAttribute('aria-label', 'Kapat');
+  tipX.type = 'button'; tipX.setAttribute('aria-label', $t('Kapat'));
   // "DESTEKLİ UÇUŞ" chip (every flight but a hand-flown mission; on / off), its question, the callouts pointing at it
   const chip = el('div', 'gka-chip gka-glass', root);
   chip.setAttribute('role', 'group');
-  chip.setAttribute('aria-label', 'Destekli uçuş');
+  chip.setAttribute('aria-label', $t('Destekli uçuş'));
   const chipMain = el('button', 'gka-chip-main', chip);
   chipMain.type = 'button';
   el('i', 'gka-chip-dot', chipMain);
-  el('span', 'gka-chip-lbl', chipMain, 'DESTEKLİ UÇUŞ');
+  el('span', 'gka-chip-lbl', chipMain, $t('DESTEKLİ UÇUŞ'));
   el('span', 'gka-chip-x', chipMain, '✕').setAttribute('aria-hidden', 'true');
-  el('span', 'gka-chip-st', chipMain, 'KAPALI').setAttribute('aria-hidden', 'true');
+  el('span', 'gka-chip-st', chipMain, $t('KAPALI')).setAttribute('aria-hidden', 'true');
   const ask = el('div', 'gka-chip-ask', chip);
   ask.setAttribute('role', 'alertdialog');
-  el('span', 'gka-chip-q', ask, 'Destekli uçuşu kapat?');
-  const yesBtn = el('button', 'gka-chip-yes', ask, 'Kapat');
-  const noBtn = el('button', 'gka-chip-no', ask, 'Vazgeç');
+  el('span', 'gka-chip-q', ask, $t('Destekli uçuşu kapat?'));
+  const yesBtn = el('button', 'gka-chip-yes', ask, $t('Kapat', 'switch off'));
+  const noBtn = el('button', 'gka-chip-no', ask, $t('Vazgeç'));
   yesBtn.type = 'button'; noBtn.type = 'button';
   const askBar = el('i', 'gka-chip-bar', ask);
   const call = el('div', 'gka-call gka-glass', root);
@@ -474,10 +475,10 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     // On initial touch attach the persistent chip already announces this
     // state. Keep the runway clear and retain feedback for user changes.
     if (f && was !== want && hud && hud.showMessage && f.assist && !groundTask() && !(attaching && input?.touchMode)) {
-      const tap = device === 'touch' ? 'dokun' : 'tıkla';
-      if (byChip && !want) hud.showMessage(`Destekli uçuş kapatıldı · açmak için tekrar ${tap}`, 3600);
-      else if (byChip && want) hud.showMessage(`Destekli uçuş açıldı · kapatmak için tekrar ${tap}`, 3600);
-      else hud.showMessage(want ? 'Destekli uçuş açık' : 'Destekli uçuş kapalı: uçak tamamen sende', 2200);
+      const tap = device === 'touch' ? $t('dokun') : $t('tıkla');
+      if (byChip && !want) hud.showMessage($t`Destekli uçuş kapatıldı · açmak için tekrar ${tap}`, 3600);
+      else if (byChip && want) hud.showMessage($t`Destekli uçuş açıldı · kapatmak için tekrar ${tap}`, 3600);
+      else hud.showMessage(want ? $t('Destekli uçuş açık') : $t('Destekli uçuş kapalı: uçak tamamen sende'), 2200);
     }
     byChip = false;
   }
@@ -530,8 +531,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     chipOff = off;
     toggle(chip, 'off', off);
     chipMain.setAttribute('aria-pressed', String(on));
-    chipMain.title = on ? 'Destekli uçuş açık · kapatmak için tıkla' : 'Destekli uçuş kapalı · açmak için tıkla';
-    chipMain.setAttribute('aria-label', on ? 'Destekli uçuş açık. Kapatmak için dokun' : 'Destekli uçuş kapalı. Açmak için dokun');
+    chipMain.title = on ? $t('Destekli uçuş açık · kapatmak için tıkla') : $t('Destekli uçuş kapalı · açmak için tıkla');
+    chipMain.setAttribute('aria-label', on ? $t('Destekli uçuş açık. Kapatmak için dokun') : $t('Destekli uçuş kapalı. Açmak için dokun'));
     placeT = 0;   // (its width changed)
   }
   chipState(true);
@@ -681,15 +682,15 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (e.type === 'approach') {
       const gear = e.via === 'gear' || (e.off && appVia === 'gear'); appVia = e.via || '';
       if (gear && globalThis.__game?.mission?.objective?.noLanding) return;      // (wheels lowered as a signal, or by mistake: the mission calls the landing off at once)
-      if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
+      if (e.off) hud.showMessage($t('Destekli iniş bırakıldı'), routeTarget ? 1000 : 1500);
       else if (e.runway) {
         // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
         if (!input?.touchMode) {
-          if (routeTarget && !ownField && e.via === 'button') hud.showMessage(`Yakın pist: ${rwLabel(e.runway)}`, 1200);
-          else hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
+          if (routeTarget && !ownField && e.via === 'button') hud.showMessage($t`Yakın pist: ${rwLabel(e.runway)}`, 1200);
+          else hud.showMessage($t`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
         }
         if (e.via === 'gear') trackEvent('assist', { st: 'app', ac: def && def.id, via: 'gear' });
-      } else hud.showMessage(e.via === 'lever' ? 'Destek: yere iniliyor' : 'Destek: yavaşlanıyor, sonra dikey iniş', 2600);
+      } else hud.showMessage(e.via === 'lever' ? $t('Destek: yere iniliyor') : $t('Destek: yavaşlanıyor, sonra dikey iniş'), 2600);
       return;
     }
     const m = MESSAGES[e.type];
@@ -783,7 +784,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (tipPending && !ground && !tipOn && !info.tutorial && (tipCheckT -= dt) <= 0) {
       tipCheckT = 0.5;
       const stopped = f.onGround && Math.hypot(f.velocity.x, f.velocity.z) < 2;
-      tipTxt.textContent = `İnişlerin çok iyi! Kendin uçmak istersen üstteki “Destekli uçuş” düğmesine ${device === 'touch' ? 'dokun' : 'tıkla'}; istediğinde aynı düğmeyle yeniden açarsın. Ayarlar’dan da olur.`;
+      tipTxt.textContent = $t`İnişlerin çok iyi! Kendin uçmak istersen üstteki “Destekli uçuş” düğmesine ${device === 'touch' ? $t('dokun') : $t('tıkla')}; istediğinde aynı düğmeyle yeniden açarsın. Ayarlar’dan da olur.`;
       if ((stopped || startT > 0) && !f.crashed && chipOn && tipClear()) {
         stats.tip = 1; storageSet(STATS_KEY, stats);
         tipOn = true; tipT = 14; tip.classList.add('on');
@@ -815,9 +816,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (!callKind && chipT > 1.5 && !tipOn && !chipAsk && (callCheckT -= dt) <= 0) {
       callCheckT = 0.5;
       if (!startCalled && callStartT > 0 && stats.hs < START_CALLS && !info.tutorial && !(input?.touchMode && info.view === 'cockpit')) {
-        openCall('start', setOn ? 'Destekli uçuşu buradan açıp kapatabilirsin' : 'Zorlanırsan destekli uçuşu buradan açabilirsin', START_CALL_S);
+        openCall('start', setOn ? $t('Destekli uçuşu buradan açıp kapatabilirsin') : $t('Zorlanırsan destekli uçuşu buradan açabilirsin'), START_CALL_S);
       } else if (!setOn && crashes >= CRASH_CALL_AFTER && !stats.hc && !f.crashed) {
-        openCall('crash', `Destekli uçuş kalkış ve inişte yardım eder, açmak için ${device === 'touch' ? 'dokun' : 'tıkla'}`, CRASH_CALL_S);
+        openCall('crash', $t`Destekli uçuş kalkış ve inişte yardım eder, açmak için ${device === 'touch' ? $t('dokun') : $t('tıkla')}`, CRASH_CALL_S);
       }
     }
     if (callKind) {
@@ -867,7 +868,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     const own = !!target && !dead && missionAsks();
     if (target !== routeTarget || own !== ownField) {
       routeTarget = target; ownField = own; routeCueT = 0; lastCue = null;
-      btn.textContent = target && !own ? 'YAKIN PİSTE İN' : 'İNİŞE GEÇ';
+      btn.textContent = target && !own ? $t('YAKIN PİSTE İN') : $t('İNİŞE GEÇ');
     }
     // ---- cue (quiet while the tutorial card shows the same step, and during an approach)
     let cueId = ap ? '' : a.cue || '';
@@ -882,7 +883,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (cueId !== lastCue) {
       lastCue = cueId;
       if (cueId && CUES[cueId]) {
-        cueBadge.textContent = cueId === 'route' ? 'ROTA' : 'DESTEK';
+        cueBadge.textContent = cueId === 'route' ? $t('ROTA') : $t('DESTEK');
         toggle(cue, 'route', cueId === 'route');
         richText(cueTxt, CUES[cueId](k, target));
         cue.classList.add('on');
@@ -907,16 +908,16 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (showApp !== appOn) { appOn = showApp; toggle(app, 'on', showApp); }
     if (showApp) {
       if (heli) {
-        setText(t1, 'DESTEKLİ İNİŞ', c1);
-        setText(t2, ap.water ? 'Altında su var' : ap.blocked ? 'Altında bina var' : ap.stage === 'descend' ? 'Dikey iniş' : 'Yavaşlanıyor', c2);
+        setText(t1, $t('DESTEKLİ İNİŞ'), c1);
+        setText(t2, ap.water ? $t('Altında su var') : ap.blocked ? $t('Altında bina var') : ap.stage === 'descend' ? $t('Dikey iniş') : $t('Yavaşlanıyor'), c2);
         setText(t3, `${Math.round(f.agl * 3.28084 / 10) * 10} ft`, c3);
         if (lastDot !== 0) { lastDot = 0; gsDot.style.transform = 'translateY(0px)'; }
         if (lastRot !== 0) { lastRot = 0; arrow.style.transform = 'rotate(180deg)'; }
       } else {
-        setText(t1, `DESTEKLİ İNİŞ · ${rwLabel(ap.name)}`, c1);
-        const side = ap.dir < 0 ? 'Sola dön' : ap.dir > 0 ? 'Sağa dön' : glide && ap.stage !== 'final' ? 'Düz devam et' : 'Hizadasın';
-        const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
-        const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
+        setText(t1, $t`DESTEKLİ İNİŞ · ${rwLabel(ap.name)}`, c1);
+        const side = ap.dir < 0 ? $t('Sola dön') : ap.dir > 0 ? $t('Sağa dön') : glide && ap.stage !== 'final' ? $t('Düz devam et') : $t('Hizadasın');
+        const vert = ap.glide > 0 ? $t('yüksek') : ap.glide < 0 ? $t('alçak') : $t('süzülüşte');
+        const t2v = ap.stage === 'final' || glide ? `${side} · ${vert}` : ap.stage === 'out' ? $t('Piste hizalanmak için dönüyor') : $t`${side} · piste hizalan`;
         setText(t2, t2v, c2);
         setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${glide ? glideEta(ap, f.groundSpeed, ap.rw ? f.position.y - ap.rw.elevation : f.agl, speedOf(f.velocity), spent) : approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on && !glide ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)

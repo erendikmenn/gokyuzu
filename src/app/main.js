@@ -83,6 +83,7 @@ import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
+import { $t } from '../i18n/index.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -141,7 +142,7 @@ Object.assign(mapHooks, { BRIDGES, AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS, TO
 if (savedCruise?.map === 'world') {
   const status = document.createElement('div');
   status.setAttribute('role', 'status');
-  status.textContent = 'Kayıtlı uçuşun meydanları yükleniyor…';
+  status.textContent = $t('Kayıtlı uçuşun meydanları yükleniyor…');
   Object.assign(status.style, { position: 'absolute', inset: '0', display: 'grid', placeItems: 'center', color: 'white' });
   uiRoot.appendChild(status);
   try {
@@ -298,7 +299,7 @@ function fdmFailed(e) {
   if (!((f && f.poisoned) || e instanceof WebAssembly.RuntimeError || (e && (e.name === 'RangeError' || e.name === 'InternalError')))) return false;
   console.error('[fdm] the WASM core failed: reloading on the JS model', e);
   state.halted = true; audio.setPaused(true);
-  hud.showMessage('WASM uçuş modeli durdu: JS modeliyle yeniden yükleniyor', 3000);
+  hud.showMessage($t('WASM uçuş modeli durdu: JS modeliyle yeniden yükleniyor'), 3000);
   const u = new URL(location.href); u.searchParams.delete('fdm');
   setTimeout(() => { state.leaving = true; location.replace(u.href); }, 1500);
   return true;
@@ -341,7 +342,7 @@ let ffc = null, ffcLoading = false;
 function flightShortcuts() {
   const rows = [];
   if (state.refuel) rows.push(...state.refuel.shortcuts);
-  if (ffc && ffc.panel) rows.push({ keys:'Enter', touch:'GÖREV', label:'Serbest uçuş görevleri listesini aç veya kapat' });
+  if (ffc && ffc.panel) rows.push({ keys:'Enter', touch:$t('GÖREV'), label:$t('Serbest uçuş görevleri listesini aç veya kapat') });
   input.setExtraBindings(rows);
 }
 
@@ -413,7 +414,7 @@ function loadLandingCard() {
 }
 function checkCruiseMap() {
   if (cruiseMap && (!cruiseStore.current() || cruiseMap.map.runways !== cruiseMap.runways)) {
-    throw new Error('Kayıt veya seçilen meydanlar değişti. Yeniden dene.');
+    throw new Error($t('Kayıt veya seçilen meydanlar değişti. Yeniden dene.'));
   }
 }
 
@@ -518,7 +519,7 @@ async function start() {
     if (!plan && !choice.duel && !cruiseMap) await prepareClouds();
   }
   state.world.terrain?.trackFreeRoute?.(navRoute);
-  loading.setProgress(0.85, 'Uçak yükleniyor');
+  loading.setProgress(0.85, $t('Uçak yükleniyor'));
   await loadAircraft(await aircraftP, openDeck);
   if(routeBackdrop && map.arrival) await inTime(routeBackdrop, 2600);
   if (spawn.final && map.module?.practiceStart && !resumed && !plan && !choice.duel) {
@@ -577,7 +578,7 @@ async function start() {
     resumeNote = await restoreCruise(state, slots, savedCruise, resetFlight);
     if (cruiseMap) {
       checkCruiseMap();
-      if (resumeNote === 'invalid') throw new Error('Kayıtlı uçuş doğrulanamadı. Kayıtlar korundu.');
+      if (resumeNote === 'invalid') throw new Error($t('Kayıtlı uçuş doğrulanamadı. Kayıtlar korundu.'));
       if (resumeNote === 'rollback' && terrainBackup) {
         savedCruise = terrainBackup;
         savedWeather(savedCruise);
@@ -608,20 +609,20 @@ async function start() {
   // Decode parked vehicles and compile them with the rest of the opening
   // frame. An unreachable optional asset must not block an entire flight.
   if (gateStart) {
-    loading.setProgress(.93, 'Park yeri hazırlanıyor');
+    loading.setProgress(.93, $t('Park yeri hazırlanıyor'));
     await inTime(prepareGround(), 8000);
   }
-  loading.setProgress(0.95, 'Görüntü hazırlanıyor');
+  loading.setProgress(0.95, $t('Görüntü hazırlanıyor'));
   if (state.engineSmoke) compileInScene(state.engineSmoke.smoke.mesh).catch(() => {});   // (first drawn on the take-off run)
   await prewarm();
   checkCruiseMap();
-  loading.setProgress(1, 'Hazır');
+  loading.setProgress(1, $t('Hazır'));
   hudRoot.style.visibility = '';
   loading.hide();
   // a display livery on the ground: the chase view opens on its paint, then swings behind (not in the air, a resumed
   // flight, a mission or with reduced motion)
   if (state.livery && !resumed && !plan && !spawn.altitude && !spawn.airborne && !(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) cameraRig.intro();
-  if (FDM_WASM && state.fdm !== 'wasm') hud.showMessage('WASM uçuş modeli yüklenemedi: JS modeli kullanılıyor', 4000);
+  if (FDM_WASM && state.fdm !== 'wasm') hud.showMessage($t('WASM uçuş modeli yüklenemedi: JS modeli kullanılıyor'), 4000);
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
   decoders?.flying();   // phones and tablets: one decoder worker of each kind from here on
@@ -633,7 +634,7 @@ async function start() {
   warnRoute();
   state.remindArrival = state.choice.destination && !resumed ? map.module?.arrivalReminder?.(runways) : null;
   if (state.dispatch?.rangeWarning && !state.fuelUnlimited && !resumed) {
-    hud.showMessage('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.',8500);
+    hud.showMessage($t('Yakıt, tahmini uçuş ve yedek için yetersiz. Daha yakın bir meydan veya sınırsız yakıt seç.'),8500);
   }
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
@@ -673,7 +674,7 @@ async function start() {
   if (resumed) {   // robustness hook: back in the same flight after a graphics failure (no tutorial / key card)
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
     onboarding.track({ flight: state.view, def: state.def, spawn });   // (its landings and crashes still reach the statistics)
-    hud.showMessage(`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}`, 4500);
+    hud.showMessage($t`Uçuşa kaldığın yerden devam ediliyor · Grafik: ${quality.label}${resumeNote ? ' · ' + resumeNote : ''}`, 4500);
     // left paused, back paused; so does a long wait at the start gate: the flight waits for the player
     if (resumed.paused || resumed.waited) { state.paused = true; hud.setPaused(true); audio.setPaused(true); state.longHaul?.refresh(); }
     loadChallenges();
@@ -839,7 +840,7 @@ async function workerHostFor(world, fdmModule = null) {
   workerHost.setLever(input.state);   // (the helicopter's collective hold moves the lever)
   workerHost.onFail = () => {   // the worker died mid-flight: no model on this thread to go on with → reload in-thread
     if (simHost.kind !== 'worker') return;   // (before / instead of create: loadAircraft falls back in-thread)
-    hud.showMessage('Simülasyon iş parçacığı durdu: yeniden yükleniyor', 3000);
+    hud.showMessage($t('Simülasyon iş parçacığı durdu: yeniden yükleniyor'), 3000);
     const u = new URL(location.href); u.searchParams.delete('sim');
     if (state.fdm === 'wasm') u.searchParams.delete('fdm');   // (a failed core would fail again in-thread)
     setTimeout(() => { state.leaving = true; location.replace(u.href); }, 1500);
@@ -987,7 +988,7 @@ function setupCockpit(def, firstLoad = null) {
     const transient = isNetworkError(e);
     state.cockpitFailed = !transient;
     if (cameraRig.view === 'cockpit' && state.readyAt)
-      hud.showMessage(transient ? 'Bağlantı kesildi. Kokpit yeniden yüklenecek.' : 'Kokpit yüklenemedi.', 2600);
+      hud.showMessage(transient ? $t('Bağlantı kesildi. Kokpit yeniden yüklenecek.') : $t('Kokpit yüklenemedi.'), 2600);
     // The loader already retried short failures. Return control immediately,
     // including on direct cockpit starts. The render loop consumes this
     // callback only while the pilot is looking through the cockpit camera.
@@ -1420,20 +1421,20 @@ function bindFlightEvents(flight) {
   flight.on('crash', () => {
     if (state.mission && state.mission.claimCrash(flight)) return;   // missions hook: a rated ditching is not a crash
     if (ffc && ffc.onCrash(flight)) return;   // free-flight challenges hook: running runs fail, the flight's results show
-    audio.play('crash'); hud.showMessage(`Kaza! ${flight.crashReason || ''}`.trim(), 3500);
+    audio.play('crash'); hud.showCrash(flight.crashReason);
     state.crashTimer = state.mission ? 0 : 4;   // missions hook: the results screen instead of the automatic reset
   });
   flight.on('touchdown', (i) => {
     if (landingP) return;   // missions hook: the landing score card (src/ui/landing.js) replaces this message
     const vs = Math.abs(i.verticalSpeed);
-    if (!flight.crashed) hud.showMessage((vs < 1 ? 'Tereyağı gibi iniş!' : vs < 2.5 ? 'Güzel iniş.' : 'Sert iniş.') + (i.onRunway ? '' : ' (pist dışı)'), 2500);
+    if (!flight.crashed) hud.showMessage((vs < 1 ? $t('Tereyağı gibi iniş!') : vs < 2.5 ? $t('Güzel iniş.') : $t('Sert iniş.')) + (i.onRunway ? '' : $t(' (pist dışı)')), 2500);
   });
-  flight.on('takeoff', () => hud.showMessage('Kalkış!', 1500));
+  flight.on('takeoff', () => hud.showMessage($t('Kalkış!'), 1500));
   // refused commands used to be silent (N with the lever above idle, e.g. after an autoland; G on the ground)
   flight.on('warning', (w) => {
     if (!w || !w.on) return;
-    if (w.type === 'reverserInhibit') hud.showMessage(`Ters itki yalnızca yerde ve gaz rölantideyken (Z)`, 2000);
-    else if (w.type === 'gearLocked') hud.showMessage('Yerdeyken iniş takımı toplanamaz', 1500);
+    if (w.type === 'reverserInhibit') hud.showMessage($t('Ters itki yalnızca yerde ve gaz rölantideyken (Z)'), 2000);
+    else if (w.type === 'gearLocked') hud.showMessage($t('Yerdeyken iniş takımı toplanamaz'), 1500);
   });
 }
 
@@ -1465,10 +1466,10 @@ function cycleSmoke() {
   if (s.on >= 0) flightStats.smoke();
   audio.play('switch');
   const name = s.on < 0 ? null : s.colors[s.on];
-  hud.showMessage(name ? `Duman: ${SMOKE_NAMES[name] || name}` : 'Duman kapalı', 1000);
+  hud.showMessage(name ? $t`Duman: ${SMOKE_NAMES[name] || name}` : $t('Duman kapalı'), 1000);
   touchUI.setSmoke(true, s.on >= 0);
 }
-const SMOKE_NAMES = { white: 'beyaz', red: 'kırmızı', blue: 'mavi', yellow: 'sarı', green: 'yeşil' };
+const SMOKE_NAMES = { white: $t('beyaz'), red: $t('kırmızı'), blue: $t('mavi'), yellow: $t('sarı'), green: $t('yeşil') };
 function updateSmoke(rig, fv, dt) {
   const s = state.smoke;
   if (!s || !smokeSys) return;
@@ -1479,7 +1480,7 @@ function updateSmoke(rig, fv, dt) {
   s.ran = state.mission?.phase === 'run' ? s.ran + dt : 0;   // (s since "Başla")
   if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && keyHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
     s.hinted = true;
-    hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
+    hud.showMessage($t`${touchUI.active ? $t('DUMAN') : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
   if (s.shown !== s.on) { s.shown = s.on; touchUI.setSmoke(true, s.on >= 0); }   // (a mission may switch it too)
   // no smoke on the ground or after a crash (the pilots switch it on in the air)
@@ -1558,9 +1559,9 @@ function updateFlares(rig, fv, dt) {
       audio.play('flare');
       if (audio.flares) audio.flares({ left: L.count, limited: L.mode === 'limited' });   // F-16 VMS: COUNTER / CHAFF FLARE
     }
-    if (L.empty) { hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
+    if (L.empty) { hud.showMessage($t`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read; in a mission also for its first words
-    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0 && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: ısı fişeği${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
+    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0 && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage($t`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : $t('Boşluk')}: ısı fişeği${L.mode === 'unlimited' ? $t(' (basılı tut)') : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);
@@ -1657,7 +1658,7 @@ if (maskMode === '1' || maskMode === 'order') {
 gpu = createGpuGuard({
   renderer, backend, state, getQuality: () => quality, resuming: () => !!resume && !state.readyAt, phase: () => lossPhase(state, perf.loadPhase()),
   onHalt: () => { state.halted = true; audio.setPaused(true); },
-  onStepDown: (id) => { setQualityLive(resolveQuality(id), `Grafik belleği sınırda: kalite ${QUALITY[id].label} yapıldı`); return true; },
+  onStepDown: (id) => { setQualityLive(resolveQuality(id), $t`Grafik belleği sınırda: kalite ${QUALITY[id].label} yapıldı`); return true; },
   onInAppFailure: (retry) => showInAppFailure(retry),   // mobile hook: X / Instagram webview → "Safari'de aç" instead of a reload
 });
 state.gpu = gpu;
@@ -1668,18 +1669,18 @@ for (const a of SYSTEM_ACTIONS) input.on(a, () => {
   if (state.view) state.view.command(a);
 });   // sim split: a command (republishes: touch reads reverserCmd right after)
 input.on('autopilot', () => { if (audio.acknowledge) audio.acknowledge(); });   // silences an AP-disconnect alert (the causing press is ignored by audio)
-input.on('camera', () => { if (!state.refuel?.nextShot()) hud.showMessage(`Kamera: ${cameraRig.next()}`, 1000); });
-input.on('cameraPrev', () => hud.showMessage(`Kamera: ${cameraRig.prev()}`, 1000));
+input.on('camera', () => { if (!state.refuel?.nextShot()) hud.showMessage($t`Kamera: ${cameraRig.next()}`, 1000); });
+input.on('cameraPrev', () => hud.showMessage($t`Kamera: ${cameraRig.prev()}`, 1000));
 input.on('view', () => hud.showMessage(cameraRig.toggleView(), 1000));
 // camera hook: direct cameras (Alt / Option + 1 … 7 and the HUD camera selector); again on bird's-eye flips north/track-up
 input.on('cameraSelect', (id) => hud.showMessage(cameraRig.select(id), 1200));
 // the detailed cockpit may still be streaming when the player first switches to it
 for (const a of ['camera', 'cameraPrev', 'view', 'cameraSelect']) input.on(a, () => {
   if (cameraRig.view === 'cockpit' && state.rig && state.rig.cockpitReady === false)
-    hud.showMessage(state.cockpitFailed ? 'Kokpit yüklenemedi.' : 'Kokpit yükleniyor…', 1500);
+    hud.showMessage(state.cockpitFailed ? $t('Kokpit yüklenemedi.') : $t('Kokpit yükleniyor…'), 1500);
 });
 input.on('lookBack', () => cameraRig.lookBack(true));
-input.on('reset', () => { if (state.flight) { resetFlight(); hud.showMessage('Yeniden başlatıldı', 1000); } });
+input.on('reset', () => { if (state.flight) { resetFlight(); hud.showMessage($t('Yeniden başlatıldı'), 1000); } });
 input.on('pause', () => {
   if (savedCruise && !state.readyAt) return;
   state.paused = !state.paused;
@@ -1690,7 +1691,7 @@ input.on('pause', () => {
 });
 input.on('hud', () => { if (hud.cycleMode) hud.cycleMode(); else { state.hudVisible = !state.hudVisible; hud.setVisible(state.hudVisible); } });   // full → compact → off
 // M and Ayarlar → "Sesi kapat" are one persisted switch (src/audio/index.js toggleMute; state.userMuted mirrors it)
-input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio.setMuted((state.userMuted = !state.userMuted)); hud.showMessage(m ? 'Ses kapalı' : 'Ses açık', 900); });
+input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio.setMuted((state.userMuted = !state.userMuted)); hud.showMessage(m ? $t('Ses kapalı') : $t('Ses açık'), 900); });
 input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(input.bindings, state.helpVisible); });
 input.on('menu', goToMenu);
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
@@ -1968,7 +1969,7 @@ function simulate(dt, t0) {
     const view = apronView || state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
     rig.setView(view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
-    if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage('Kokpit yükleniyor…', 1500); load(); }   // lazy cockpit
+    if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage($t('Kokpit yükleniyor…'), 1500); load(); }   // lazy cockpit
     if (state.cockpitFill && rig.illuminateCockpit) {
       rig.illuminateCockpit(state.cockpitFill, NIGHTFX.cockpit ? world.environment?.night : 0);
     } else if (state.cockpitFill) {
@@ -2075,7 +2076,7 @@ function setQualityLive(q, message) {
   if (depthTarget) depthTarget.samples = q.antialias ? 4 : 0;   // (a canvas keeps the antialiasing it was made with)
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   liveQuality.set(q);
-  hud.showMessage(message || `Grafik kalitesi: ${q.label}`, message ? 3000 : 1500);
+  hud.showMessage(message || $t`Grafik kalitesi: ${q.label}`, message ? 3000 : 1500);
   state.quality = quality;
 }
 // Settings edited in the menu / pause screen (src/core/settings.js saveSettings) apply live.
@@ -2134,9 +2135,9 @@ function startFailed(e) {
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
   let stop = null;
   const again = () => { stop?.(); state.leaving = true; location.replace(url); };   // (leaving: the aircraft may be there already, core/leave.js would ask)
-  loading.showError(e === cruiseError ? e.message : net ? undefined : `Oyun yüklenemedi: ${e.message}`, again);
+  loading.showError(e === cruiseError ? e.message : net ? undefined : $t`Oyun yüklenemedi: ${e.message}`, again);
   if (net) stop = reopenWhenBack({ ask: siteAnswers, reopen: () => {
     if (e === cruiseError) return again();
-    loading.showError('Bağlantı geri geldi, yeniden açılıyor…', again); setTimeout(again, 900);
+    loading.showError($t('Bağlantı geri geldi, yeniden açılıyor…'), again); setTimeout(again, 900);
   } });
 }

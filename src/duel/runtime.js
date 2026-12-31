@@ -6,6 +6,7 @@ import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
 import { finishRecord, readRecord } from './record.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
 
 export function createDuel(ctx) {
   const {state,scene,input,audio,level,touch,resetFlight}=ctx;
@@ -112,8 +113,8 @@ export function createDuel(ctx) {
   window.addEventListener('keydown',key,true);
   window.addEventListener('keyup',key,true);
   window.addEventListener('blur',()=>{held=pointer=false;});
-  input.setExtraBindings([{keys:'Boşluk',touch:'Işık',label:'Dogfight · çemberde ışık darbesi'},
-    {keys:'Enter',touch:'Kalkan',label:'Dogfight · kısa süreli kalkan'}]);
+  input.setExtraBindings([{keys:$t('Boşluk'),touch:$t('Işık'),label:$t('Dogfight · çemberde ışık darbesi')},
+    {keys:'Enter',touch:$t('Kalkan'),label:$t('Dogfight · kısa süreli kalkan')}]);
   return {
     mission:{id:'dogfight'},
     get hold(){return phase!=='run' || obscured();},

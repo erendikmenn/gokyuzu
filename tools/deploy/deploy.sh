@@ -1,6 +1,7 @@
 #!/bin/bash
 # Publish the game (AWS S3 + CloudFront; production behind the Cloudflare proxy, staging DNS only).
-#   tools/deploy/deploy.sh staging            → SITE_STAGING (IP allow-list, any branch)
+#   tools/deploy/deploy.sh staging --replace-all → SITE_STAGING (IP allow-list, any branch); deletes what the local disk lacks.
+#                                             The staging site is published with tools/deploy/staging_add.mjs instead.
 #   tools/deploy/deploy.sh production [--yes] → SITE_PRODUCTION (only from a clean `main`, asks for confirmation, tags the release)
 #   tools/deploy/deploy.sh --check-config     → checks the deploy config and exits (key names only, no values, no AWS calls)
 # Buckets, distribution ids, the Cloudflare zone and the site URLs come from the local, never-committed deploy config
@@ -17,6 +18,7 @@ cfg_profile AWS_PROFILE AWS_PROFILE_DEPLOY gokyuzu-deploy; export AWS_PROFILE   
 TARGET="${1:-}"; YES="${2:-}"
 case "$TARGET" in
   staging)
+    [ "$YES" = "--replace-all" ] || { echo "Deneme sitesine tools/deploy/staging_add.mjs ile çıkılır: bu betik yerelde olmayan dosyaları siler, dünya haritası ve A350 olmadan derler. Yine de istersen: deploy.sh staging --replace-all"; exit 1; }
     cfg_set S3 S3_BUCKET_STAGING; cfg_set DIST_ID CF_DIST_STAGING; cfg_set URL SITE_STAGING; BUCKET="s3://$S3" ;;
   production)
     cfg_set S3 S3_BUCKET_PRODUCTION; cfg_set DIST_ID CF_DIST_PRODUCTION; cfg_set URL SITE_PRODUCTION; BUCKET="s3://$S3"
@@ -24,7 +26,7 @@ case "$TARGET" in
     [ "$(git branch --show-current)" = "main" ] || { echo "Canlıya yalnızca 'main' dalından çıkılır (şu an: $(git branch --show-current))."; exit 1; }
     [ -z "$(git status --porcelain)" ] || { echo "Commit edilmemiş değişiklikler var; canlıya çıkılmadı."; exit 1; }
     if [ "$YES" != "--yes" ]; then read -r -p "$HOST CANLI yayına çıkılsın mı? Onaylamak için 'evet' yaz: " a; [ "$a" = "evet" ] || { echo "İptal."; exit 1; }; fi ;;
-  *) echo "Kullanım: tools/deploy/deploy.sh staging | production [--yes] | --check-config"; exit 2 ;;
+  *) echo "Kullanım: tools/deploy/deploy.sh staging --replace-all | production [--yes] | --check-config"; exit 2 ;;
 esac
 node tools/make_gallery.mjs >/dev/null
 # KTX2 textures (tools/assets): a GLB re-exported from Blender must be converted before it ships (phones would get a stale

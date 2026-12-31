@@ -5,6 +5,7 @@ import { buildApproach } from '../../nav/route.js';
 import { departureVectors, clearDeparture } from '../../nav/arrival.js';
 import { landingEnds } from '../../flight/assist.js';
 import { clearance, margin, raise } from '../../nav/terrain-path.js';
+import { $t, LOCALE } from '../../i18n/index.js';
 
 // Oblique spherical coordinates: the selected great circle is the equator.
 // The chart cut is opposite the leg midpoint. A trans-Pacific leg can cross
@@ -49,8 +50,8 @@ function candidates(runways,category,id) {
 // Slopes measured with the autopilots at 0-6000 m: the least of a climb, the steepest of a descent.
 const CLIMB={airliner:.05,fighter:.16,helicopter:.1}, DIVE={fighter:.32,helicopter:.107};
 const LACK=90, CLOSE=60, HIGH=1500;
-const HILLY='İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.';
-const TOO_HIGH='Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.';
+const HILLY=$t('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
+const TOO_HIGH=$t('Alçalmaya yer yetmiyor. Otopilot piste çok yüksek gelir: alçalmayı elle uç.');
 const arrivalWarning=({relief},approach)=>{
   const plan=relief?.plan||{};
   // (an end picked on the chart has its own way down, from where it was picked)
@@ -78,23 +79,22 @@ export function routeWarning(runways,aircraft,spawn,unlimited=false) {
   if(!runways?.airports?.[1]||!aircraft)return '';
   const warnings=[];
   if(!candidates(runways,aircraft.category,aircraft.id).length)
-    warnings.push('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.');
+    warnings.push($t('Bu uçak için uygun iniş pisti doğrulanamadı. Rota meydan üzerinde biter.'));
   const {departure=0,out=Infinity}=runways.relief?.plan||{};
   const hills=arrivalWarning(runways);
   if(hills)warnings.push(hills);
-  if(departure>LACK||departure>0&&out<CLOSE+20)warnings.push('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.');
-  if(runways.reliefLate)warnings.push('Arazi verisi alınamadı. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.');
+  if(departure>LACK||departure>0&&out<CLOSE+20)warnings.push($t('Kalkış yolunda dağ var. Otopilotu açmadan önce tırman ve dağlardan uzaklaş.'));
+  if(runways.reliefLate)warnings.push($t('Arazi verisi alınamadı. Rota dağları hesaba katmıyor: yüksekliğini kendin izle.'));
   const estimate=!unlimited && fuelEstimate(aircraft,runways,spawn);
   if(estimate?.rangeWarning) {
     const {payload,trip,reserve,fuel}=estimate;
-    const kg=n=>n.toLocaleString('tr-TR')+' kg';
-    const reason=trip>fuel?'Yakıt yetmeyebilir.':'Yedek yakıt eksik.';
-    warnings.push(reason+' '+(aircraft.name||aircraft.id)+' · '+kg(payload)+' yükle tahmini uçuş yakıtı '+
-      kg(trip)+', yedek '+kg(reserve)+'. En fazla '+kg(fuel)+' alınabilir.');
+    const kg=n=>n.toLocaleString(LOCALE)+' kg';
+    const reason=trip>fuel?$t('Yakıt yetmeyebilir.'):$t('Yedek yakıt eksik.');
+    warnings.push($t`${reason} ${aircraft.name||aircraft.id} · ${kg(payload)} yükle tahmini uçuş yakıtı ${kg(trip)}, yedek ${kg(reserve)}. En fazla ${kg(fuel)} alınabilir.`);
   }
   const range=!unlimited && RANGE[aircraft.id]*1000, b=runways.airports[1].center;
   if(range && spawn && Math.hypot(b.x-spawn.x,b.z-spawn.z)>range)
-    warnings.push('Yakıt yetmeyebilir. '+(aircraft.name||aircraft.id)+' tek depoyla güvenle yaklaşık '+RANGE[aircraft.id]+' km uçar.');
+    warnings.push($t`Yakıt yetmeyebilir. ${aircraft.name||aircraft.id} tek depoyla güvenle yaklaşık ${RANGE[aircraft.id]} km uçar.`);
   return warnings.join(' ');
 }
 

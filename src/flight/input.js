@@ -26,6 +26,7 @@
 import { IS_MAC } from '../core/platform.js';
 import { pitchInverted } from '../core/settings.js';
 import { CAMERA_ORDER, CAMERA_NAMES, CAMERA_KEY_MOD, cameraForDigit } from '../ui/camera-modes.js';   // direct camera keys
+import { $t } from '../i18n/index.js';
 
 // keyboard ramp rates (full deflection per second) per aircraft category: fighters ramp roll slower (their roll-rate
 // command reaches 240-310°/s), helicopters get a gentler cyclic
@@ -378,38 +379,38 @@ export function createInput(target = globalThis.window) {
   /** F1 help rows for the on-screen controls (labels match the buttons of src/ui/touch.js). */
   function buildTouchBindings(add, heli, ftr) {
     if (heli) {
-      add('Sol çubuk', `Cyclic: ileri / geri${turned ? ' (ters çevrili)' : ''}, sola / sağa (bırakınca ortalanır)`);
-      add('Kolektif sürgüsü', 'Kolektif: yukarı it = yüksel, aşağı çek = alçal · bıraktığın yerde kalır');
-      add('PEDAL', 'Kuyruk rotoru: şeridi sola / sağa kaydır, bırakınca ortalanır');
-      add('ASKIDA TUT', 'Olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
-      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken): helikopter yavaşlar, askıda kalır ve dikey iner');
-      add('DESTEKLİ UÇUŞ', 'Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
-      add('FREN', 'Tekerlek freni (basılı tut)');
-      add('ACİL', 'Arıza varken görünür: motor yangınında motoru kapatır ve söndürür');
+      add($t('Sol çubuk'), $t`Cyclic: ileri / geri${turned ? $t(' (ters çevrili)') : ''}, sola / sağa (bırakınca ortalanır)`);
+      add($t('Kolektif sürgüsü'), $t('Kolektif: yukarı it = yüksel, aşağı çek = alçal · bıraktığın yerde kalır'));
+      add($t('PEDAL'), $t('Kuyruk rotoru: şeridi sola / sağa kaydır, bırakınca ortalanır'));
+      add($t('ASKIDA TUT'), $t('Olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar'));
+      add($t('İNİŞE GEÇ'), $t('Destekli iniş (destekli uçuş açıkken): helikopter yavaşlar, askıda kalır ve dikey iner'));
+      add($t('DESTEKLİ UÇUŞ'), $t('Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar'));
+      add($t('FREN'), $t('Tekerlek freni (basılı tut)'));
+      add($t('ACİL'), $t('Arıza varken görünür: motor yangınında motoru kapatır ve söndürür'));
     } else {
-      add('Sol çubuk', `${ftr ? 'Burun (g komutu) ve yatış' : 'Burun ve yatış'} · ${turned ? 'ileri it' : 'geri çek'} = burun yukarı`);
-      add('Sol çubuk ↔', 'Yerde burun tekerleğini de çevirir; havada dümeni uçak kendisi koordine eder');
-      add('Gaz sürgüsü', 'Gaz: yukarı it / aşağı çek · bıraktığın yerde kalır');
-      if (ftr) add('MIL', 'Sürgü MIL çizgisinde durur; biraz daha yukarı it: art yakıcı');
-      else add('REV', 'Yerde, rölantide sürgüyü IDLE çizgisinin altına çek: ters itki');
-      add('TAKIM', 'İniş takımı indir / topla');
-      add('FLAP ▲ / FLAP ▼', ftr ? 'Flap: otomatik / iniş konumu' : 'Flap bir kademe topla / indir');
-      add('H.FREN', ftr ? 'Hava freni aç / kapat' : 'Spoiler / hava freni aç / kapat');
-      add('AP', ftr ? 'Otopilot (irtifa / yön) aç / kapat' : 'Otopilot + otomatik gaz aç / kapat (iniş takımı inikken ILS yaklaşma)');
-      add('AP açıkken', 'Çubuk irtifa ve yön hedefini, gaz sürgüsü hız hedefini değiştirir');
-      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken): en yakın piste yaklaşır; takım, flap ve hız otomatik, sen yönlendirebilirsin');
-      add('DESTEKLİ UÇUŞ', 'Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
-      add('FREN', 'Tekerlek freni (basılı tut)');
-      if (ftr && flaresOn) add('FLARE', 'Havada: gösteri flare\'ı at (sınırsız modda basılı tut)');
-      add('ACİL', 'Arıza varken görünür: yangında motoru kapat + söndür, takım inmezse alternatif indirme, APU, motoru yeniden çalıştır');
+      add($t('Sol çubuk'), $t`${ftr ? $t('Burun (g komutu) ve yatış') : $t('Burun ve yatış')} · ${turned ? $t('ileri it') : $t('geri çek')} = burun yukarı`);
+      add($t('Sol çubuk ↔'), $t('Yerde burun tekerleğini de çevirir; havada dümeni uçak kendisi koordine eder'));
+      add($t('Gaz sürgüsü'), $t('Gaz: yukarı it / aşağı çek · bıraktığın yerde kalır'));
+      if (ftr) add('MIL', $t('Sürgü MIL çizgisinde durur; biraz daha yukarı it: art yakıcı'));
+      else add('REV', $t('Yerde, rölantide sürgüyü IDLE çizgisinin altına çek: ters itki'));
+      add($t('TAKIM'), $t('İniş takımı indir / topla'));
+      add('FLAP ▲ / FLAP ▼', ftr ? $t('Flap: otomatik / iniş konumu') : $t('Flap bir kademe topla / indir'));
+      add($t('H.FREN'), ftr ? $t('Hava freni aç / kapat') : $t('Spoiler / hava freni aç / kapat'));
+      add('AP', ftr ? $t('Otopilot (irtifa / yön) aç / kapat') : $t('Otopilot + otomatik gaz aç / kapat (iniş takımı inikken ILS yaklaşma)'));
+      add($t('AP açıkken'), $t('Çubuk irtifa ve yön hedefini, gaz sürgüsü hız hedefini değiştirir'));
+      add($t('İNİŞE GEÇ'), $t('Destekli iniş (destekli uçuş açıkken): en yakın piste yaklaşır; takım, flap ve hız otomatik, sen yönlendirebilirsin'));
+      add($t('DESTEKLİ UÇUŞ'), $t('Üstteki düğme: kapalıyken dokun → açılır · açıkken dokun → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar'));
+      add($t('FREN'), $t('Tekerlek freni (basılı tut)'));
+      if (ftr && flaresOn) add('FLARE', $t('Havada: gösteri flare\'ı at (sınırsız modda basılı tut)'));
+      add($t('ACİL'), $t('Arıza varken görünür: yangında motoru kapat + söndür, takım inmezse alternatif indirme, APU, motoru yeniden çalıştır'));
     }
-    add('KAMERA', 'Kamera değiştir');
-    add('KOKPİT', 'Kokpit / dış görünüm');
-    add('HARİTA', 'Harita: rota çiz, direkt git, piste yaklaş');
+    add($t('KAMERA'), $t('Kamera değiştir'));
+    add($t('KOKPİT'), $t('Kokpit / dış görünüm'));
+    add($t('HARİTA'), $t('Harita: rota çiz, direkt git, piste yaklaş'));
     addExtras(add, true);
-    add('❚❚', 'Duraklat · Ayarlar · Yeniden başla · Ana menü');
-    add('Ekranın ortası', 'Sürükle: etrafa bak / kamerayı döndür · Çift dokun: ortala');
-    add('Eğim', 'Ayarlar → Kontroller → Eğimle kumanda: telefonu yatırarak uç');
+    add('❚❚', $t('Duraklat · Ayarlar · Yeniden başla · Ana menü'));
+    add($t('Ekranın ortası'), $t('Sürükle: etrafa bak / kamerayı döndür · Çift dokun: ortala'));
+    add($t('Eğim'), $t('Ayarlar → Kontroller → Eğimle kumanda: telefonu yatırarak uç'));
   }
   let turned = false;   // the rows were built for a nose control turned round (settings)
   function buildBindings() {
@@ -418,66 +419,66 @@ export function createInput(target = globalThis.window) {
     const add = (keys, label) => bindings.push({ keys, label });
     if (touchMode) { buildTouchBindings(add, heli, ftr); return; }
     if (heli) {
-      add('W / S  ·  ↑ / ↓', turned ? 'Cyclic ileri / geri, ters çevrili (burun yukarı / aşağı)' : 'Cyclic ileri / geri (burun aşağı / yukarı)');
-      add('A / D  ·  ← / →', 'Cyclic sola / sağa');
-      add('Q / E', 'Pedal (kuyruk rotoru) sola / sağa');
+      add('W / S  ·  ↑ / ↓', turned ? $t('Cyclic ileri / geri, ters çevrili (burun yukarı / aşağı)') : $t('Cyclic ileri / geri (burun aşağı / yukarı)'));
+      add('A / D  ·  ← / →', $t('Cyclic sola / sağa'));
+      add('Q / E', $t('Pedal (kuyruk rotoru) sola / sağa'));
       if (IS_MAC) {
-        add('Shift / Z  ·  + / −', 'Kolektif artır / azalt');
-        add('X / Ctrl', 'Kolektif artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)');
+        add('Shift / Z  ·  + / −', $t('Kolektif artır / azalt'));
+        add('X / Ctrl', $t('Kolektif artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)'));
       } else {
-        add('X / Z  ·  + / −', 'Kolektif artır / azalt');
-        add('Shift', 'Kolektif artır');
+        add('X / Z  ·  + / −', $t('Kolektif artır / azalt'));
+        add('Shift', $t('Kolektif artır'));
       }
-      add('1 … 9  ·  0', 'Kolektif %10 … %90  ·  %100');
-      add('O', 'Askıda tut: olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar');
-      add('I', 'Acil durum: motor yangınında motoru kapat ve söndür');
-      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken ekrandaki düğme): helikopter yavaşlar, askıda kalır ve dikey iner');
-      add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
+      add('1 … 9  ·  0', $t('Kolektif %10 … %90  ·  %100'));
+      add('O', $t('Askıda tut: olduğu yerde asılı kalır, aç / kapat · hızlıyken hızı, irtifayı ve yönü tutar · rota varsa rotayı uçar'));
+      add('I', $t('Acil durum: motor yangınında motoru kapat ve söndür'));
+      add($t('İNİŞE GEÇ'), $t('Destekli iniş (destekli uçuş açıkken ekrandaki düğme): helikopter yavaşlar, askıda kalır ve dikey iner'));
+      add($t('DESTEKLİ UÇUŞ'), $t('Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar'));
     } else {
-      add('W / S  ·  ↑ / ↓', `Burun ${turned ? 'yukarı / aşağı' : 'aşağı / yukarı'}${ftr ? ' (g komutu)' : ''}`);
-      add('A / D  ·  ← / →', 'Sola / sağa yatış');
-      add('Q / E', 'Dümen sola / sağa (yerde burun tekerleği)');
+      add('W / S  ·  ↑ / ↓', $t`Burun ${turned ? $t('yukarı / aşağı') : $t('aşağı / yukarı')}${ftr ? $t(' (g komutu)') : ''}`);
+      add('A / D  ·  ← / →', $t('Sola / sağa yatış'));
+      add('Q / E', $t('Dümen sola / sağa (yerde burun tekerleği)'));
       if (IS_MAC) {
-        add('Shift / Z  ·  + / −', 'Gaz artır / azalt');
-        add('X / Ctrl', 'Gaz artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)');
+        add('Shift / Z  ·  + / −', $t('Gaz artır / azalt'));
+        add('X / Ctrl', $t('Gaz artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)'));
       } else {
-        add('X / Z  ·  + / −', 'Gaz artır / azalt');
-        add('Shift', 'Gaz artır');
+        add('X / Z  ·  + / −', $t('Gaz artır / azalt'));
+        add('Shift', $t('Gaz artır'));
       }
       if (ftr) {
-        add('1 … 9  ·  0', 'Gaz ön ayarı (9 = MIL / askeri güç)  ·  0 = tam art yakıcı');
-        add('Gaz tuşu MIL\'de', 'Art yakıcı: MIL kademesinde durur, bırakıp tekrar basınca art yakıcıya geçer');
-      } else add('1 … 9  ·  0', 'Gaz %10 … %90  ·  %100 (TOGA)');
-      add('G', 'İniş takımı indir / topla');
-      add('F / V', ftr ? 'Flap: iniş konumu / otomatik' : 'Flap bir kademe indir / topla');
-      add('K', ftr ? 'Hava freni (bas: aç/kapa, basılı tut: geçici)' : 'Spoiler / hava freni (bas: aç/kapa, basılı tut: geçici)');
-      if (!ftr) add('N', 'Ters itki (yerde, rölantide) aç / kapat — sonra gaz = ters itki');
-      if (ftr) add('U', 'Kanopi aç / kapa (yerde)');
-      add('O', ftr ? 'Otopilot (irtifa / yön) aç / kapa' : 'Otopilot + otomatik gaz aç / kapa (iniş takımı inikken ILS yaklaşma)');
-      add('Otopilot açıkken', 'W/S irtifa hedefi, A/D yön hedefi, gaz tuşları hız hedefi; yaklaşmada çubuk otopilotu kapatır');
-      add('Rota varken', 'O otopilotu rotada (LNAV) açar; A/D ile dönmek yön moduna (HDG) geçirir, rota haritada kalır');
-      add('İNİŞE GEÇ', 'Destekli iniş (destekli uçuş açıkken ekrandaki düğme): en yakın piste yaklaşır, takım / flap / hız otomatik · pistin önündeyken takımı indirmek (G) de başlatır');
-      add('DESTEKLİ UÇUŞ', 'Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar');
-      add('I', 'Acil durum: yangında motoru kapat + söndür · takım inmezse alternatif indirme · APU · motoru yeniden çalıştır');
+        add('1 … 9  ·  0', $t('Gaz ön ayarı (9 = MIL / askeri güç)  ·  0 = tam art yakıcı'));
+        add($t('Gaz tuşu MIL\'de'), $t('Art yakıcı: MIL kademesinde durur, bırakıp tekrar basınca art yakıcıya geçer'));
+      } else add('1 … 9  ·  0', $t('Gaz %10 … %90  ·  %100 (TOGA)'));
+      add('G', $t('İniş takımı indir / topla'));
+      add('F / V', ftr ? $t('Flap: iniş konumu / otomatik') : $t('Flap bir kademe indir / topla'));
+      add('K', ftr ? $t('Hava freni (bas: aç/kapa, basılı tut: geçici)') : $t('Spoiler / hava freni (bas: aç/kapa, basılı tut: geçici)'));
+      if (!ftr) add('N', $t('Ters itki (yerde, rölantide) aç / kapat — sonra gaz = ters itki'));
+      if (ftr) add('U', $t('Kanopi aç / kapa (yerde)'));
+      add('O', ftr ? $t('Otopilot (irtifa / yön) aç / kapa') : $t('Otopilot + otomatik gaz aç / kapa (iniş takımı inikken ILS yaklaşma)'));
+      add($t('Otopilot açıkken'), $t('W/S irtifa hedefi, A/D yön hedefi, gaz tuşları hız hedefi; yaklaşmada çubuk otopilotu kapatır'));
+      add($t('Rota varken'), $t('O otopilotu rotada (LNAV) açar; A/D ile dönmek yön moduna (HDG) geçirir, rota haritada kalır'));
+      add($t('İNİŞE GEÇ'), $t('Destekli iniş (destekli uçuş açıkken ekrandaki düğme): en yakın piste yaklaşır, takım / flap / hız otomatik · pistin önündeyken takımı indirmek (G) de başlatır'));
+      add($t('DESTEKLİ UÇUŞ'), $t('Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar'));
+      add('I', $t('Acil durum: yangında motoru kapat + söndür · takım inmezse alternatif indirme · APU · motoru yeniden çalıştır'));
     }
-    add('B / Boşluk', heli ? 'Tekerlek freni' : flaresOn ? 'Fren (basılı tut) · havada Boşluk: flare' : 'Fren (basılı tut)');
-    add('L', 'Işıklar');
-    add('C  ·  , / .', 'Kamera değiştir (önceki / sonraki)');
-    add(`${CAMERA_KEY_MOD} + 1 … ${CAMERA_ORDER.length}`, `Kameraya doğrudan geç: ${CAMERA_ORDER.map((id, i) => `${i + 1} ${CAMERA_NAMES[id]}`).join(' · ')}`);
-    add(`${CAMERA_KEY_MOD} + ${CAMERA_ORDER.indexOf('birdseye') + 1}`, 'Kuşbakışında tekrar bas: kuzey / uçuş yönü yukarıda · tekerlek: yükseklik · sürükle: kaydır · çift tık: ortala');
-    add('T', 'Kokpit / dış görünüm');
-    add('Y', 'Arkaya bak');
-    add('R', 'Yeniden başla');
-    add('P / Esc', 'Duraklat');
-    add('H', 'Göstergeleri gizle / göster');
-    add('J', 'Harita: rota çiz, direkt git, piste yaklaş (Esc kapatır)');
+    add($t('B / Boşluk'), heli ? $t('Tekerlek freni') : flaresOn ? $t('Fren (basılı tut) · havada Boşluk: flare') : $t('Fren (basılı tut)'));
+    add('L', $t('Işıklar'));
+    add('C  ·  , / .', $t('Kamera değiştir (önceki / sonraki)'));
+    add(`${CAMERA_KEY_MOD} + 1 … ${CAMERA_ORDER.length}`, $t`Kameraya doğrudan geç: ${CAMERA_ORDER.map((id, i) => `${i + 1} ${CAMERA_NAMES[id]}`).join(' · ')}`);
+    add(`${CAMERA_KEY_MOD} + ${CAMERA_ORDER.indexOf('birdseye') + 1}`, $t('Kuşbakışında tekrar bas: kuzey / uçuş yönü yukarıda · tekerlek: yükseklik · sürükle: kaydır · çift tık: ortala'));
+    add('T', $t('Kokpit / dış görünüm'));
+    add('Y', $t('Arkaya bak'));
+    add('R', $t('Yeniden başla'));
+    add($t('P / Esc'), $t('Duraklat'));
+    add('H', $t('Göstergeleri gizle / göster'));
+    add('J', $t('Harita: rota çiz, direkt git, piste yaklaş (Esc kapatır)'));
     addExtras(add, false);
-    add('M', 'Sesi kapat / aç');
-    add('F1 / ?', 'Yardım');
-    add('Tab', 'Ana menü');
-    add('Oyun kolu', `Sol çubuk: ${heli ? 'cyclic' : 'burun / yatış'} · Sağ çubuk: pedal / ${heli ? 'kolektif' : 'gaz'} · RT / LT: ${heli ? 'kolektif' : 'gaz'} · LB / RB: dümen`);
-    add('Oyun kolu', `${heli ? 'A: fren · Y: kamera · D-pad ← havada asılı kalma, → HUD'
-      : `A: fren${flaresOn ? ' (havada: flare)' : ''} · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD${ftr ? '' : ' · L3: ters itki'}`} · R3: görünüm · Start: duraklat · Back: yeniden başla`);
+    add('M', $t('Sesi kapat / aç'));
+    add('F1 / ?', $t('Yardım'));
+    add('Tab', $t('Ana menü'));
+    add($t('Oyun kolu'), $t`Sol çubuk: ${heli ? 'cyclic' : $t('burun / yatış')} · Sağ çubuk: pedal / ${heli ? $t('kolektif') : $t('gaz')} · RT / LT: ${heli ? $t('kolektif') : $t('gaz')} · LB / RB: dümen`);
+    add($t('Oyun kolu'), $t`${heli ? $t('A: fren · Y: kamera · D-pad ← havada asılı kalma, → HUD')
+      : $t`A: fren${flaresOn ? $t(' (havada: flare)') : ''} · B / X: flap · Y: kamera · D-pad ↑ takım, ↓ hava freni, ← otopilot, → HUD${ftr ? '' : $t(' · L3: ters itki')}`} · R3: görünüm · Start: duraklat · Back: yeniden başla`);
   }
   buildBindings();
 

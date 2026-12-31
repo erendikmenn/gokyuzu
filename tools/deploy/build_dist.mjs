@@ -13,7 +13,7 @@ import { bundlePage, bundleWorker, JS_DIR } from '../build/bundle.mjs';
 import { nightDistError } from './night_pair_check.mjs';
 import { checkPublicLiveries } from '../assets/lib/public-liveries.mjs';
 import { checkContacts } from '../assets/lib/glb-contacts.mjs';
-import { creditsPage, LICENCE_FILE, PAGE_FILE } from '../make_credits.mjs';
+import { creditsPage, LICENCE_FILE, PAGE_FILES } from '../make_credits.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const outIdx = process.argv.indexOf('--out');
@@ -83,11 +83,12 @@ fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 
 // pages (index.html and ada.html are written by the JavaScript bundle step below)
-for (const f of ['favicon.ico', 'favicon.svg', 'favicon-180.png', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'manifest.json', 'robots.txt']) addFile(f);   // site icons (iOS probes the root apple-touch-icon names), web app manifest, crawler rules
+for (const f of ['favicon.ico', 'favicon.svg', 'favicon-180.png', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png', 'manifest.json', 'manifest.en.json', 'robots.txt']) addFile(f);   // site icons (iOS probes the root apple-touch-icon names), web app manifest, crawler rules
 // the sources of the aircraft paints and photographs (their licences ask for it; linked from the credits window): the page
 // must hold what ASSETS-LICENSE.md holds today
-if (!fs.existsSync(PAGE_FILE) || fs.readFileSync(PAGE_FILE, 'utf8') !== creditsPage(fs.readFileSync(LICENCE_FILE, 'utf8'))) throw new Error('kaynaklar.html is older than ASSETS-LICENSE.md: run node tools/make_credits.mjs');
+for (const [lang, file] of Object.entries(PAGE_FILES)) if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== creditsPage(fs.readFileSync(LICENCE_FILE, 'utf8'), lang)) throw new Error(`${path.basename(file)} is older than ASSETS-LICENSE.md: run node tools/make_credits.mjs`);
 addFile('kaynaklar.html');
+addFile('sources.html');
 // code: the modules are bundled into js/ below; src/ keeps the files the code loads by URL (fonts, map image, CSS);
 // no per-agent dev/test pages
 addTree('src', (rel) => !/\.m?js$/.test(rel) && !/\/(preview|view|cockpit_check)\.html$/.test(rel) && !rel.includes(`${path.sep}tools${path.sep}`));

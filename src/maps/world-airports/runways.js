@@ -1,6 +1,7 @@
 // Advisory game checks and an optional geographic start. No rendering or terrain dependencies.
 import { RAD, advance, bearing, distanceM, validPoint } from './geo.js';
 import { freeGrid } from '../world/free-grid.js';
+import { $t } from '../../i18n/index.js';
 
 // Match tr-fields.js without loading the Türkiye start and sight tables.
 const NEED = { airliner: 2300, fighter: 1800 };
@@ -11,7 +12,7 @@ const MAX_SPAN = { airliner: 35.80, fighter: 13.56 };
 export const isPavedSurface = surface => /^(ASP|ASPH|ASPHALT|CON|CONC|CONCRETE|PEM)(?:$|[ /-])/i.test(surface);
 const positive = n => Number.isFinite(n) && n > 0;
 const categoryOf = spec => typeof spec === 'string' ? spec : spec?.category;
-const shortWarning = need => `Pist kısa. Bu uçak için en az ${need} m gerekiyor.`;
+const shortWarning = need => $t`Pist kısa. Bu uçak için en az ${need} m gerekiyor.`;
 
 function assess(r, category, span, pavement) {
   if (!validPoint(r?.a) || !validPoint(r.b) || !['precise', 'estimated'].includes(r.geometry)) return null;
@@ -26,14 +27,14 @@ function assess(r, category, span, pavement) {
   // Check the actual space between the ends too. A rounded published length can exceed the mapped strip.
   const short = length < NEED[category];
   if (short) warnings.push(shortWarning(NEED[category]));
-  if (!positive(r.widthM)) warnings.push('Pist genişliği bilinmiyor.');
-  else if (positive(pavement) && r.widthM < pavement) warnings.push(`Bu deneme için pist genişliği en az ${pavement} m olmalı.`);
+  if (!positive(r.widthM)) warnings.push($t('Pist genişliği bilinmiyor.'));
+  else if (positive(pavement) && r.widthM < pavement) warnings.push($t`Bu deneme için pist genişliği en az ${pavement} m olmalı.`);
   else if (!positive(pavement) && r.widthM < (positive(span) ? span : MAX_SPAN[category])) {
-    warnings.push(positive(span) ? 'Pist, uçağın kanat açıklığından dar.' : 'Pist bu sınıftaki bazı uçaklar için dar olabilir.');
+    warnings.push(positive(span) ? $t('Pist, uçağın kanat açıklığından dar.') : $t('Pist bu sınıftaki bazı uçaklar için dar olabilir.'));
   }
-  if (!isPavedSurface(r.surface)) warnings.push('Pistin asfalt veya beton olduğu doğrulanamadı.');
-  if (r.geometry === 'estimated') warnings.push('Pist uçlarından biri tahmini.');
-  if (r.lengthSource === 'endpoints') warnings.push('Pist uzunluğu uçlardan hesaplandı.');
+  if (!isPavedSurface(r.surface)) warnings.push($t('Pistin asfalt veya beton olduğu doğrulanamadı.'));
+  if (r.geometry === 'estimated') warnings.push($t('Pist uçlarından biri tahmini.'));
+  if (r.lengthSource === 'endpoints') warnings.push($t('Pist uzunluğu uçlardan hesaplandı.'));
   return { runway: r, length, warnings, status: short ? 'short' : warnings.length ? 'warning' : 'ok' };
 }
 
@@ -42,10 +43,10 @@ export function runwaySuitability(airport, airframe, pavement) {
   const spec = airframe?.spec || airframe;
   const category = categoryOf(spec);
   const warnings = [], result = { status: 'unknown', runway: null, warnings };
-  if (!Number.isFinite(airport?.elevationM)) warnings.push('Meydan yüksekliği bilinmiyor.');
+  if (!Number.isFinite(airport?.elevationM)) warnings.push($t('Meydan yüksekliği bilinmiyor.'));
   if (category === 'helicopter') return { ...result, status: 'not-required' };
   if (!Object.prototype.hasOwnProperty.call(NEED, category)) {
-    warnings.push('Bu uçak için gereken pist uzunluğu bilinmiyor.');
+    warnings.push($t('Bu uçak için gereken pist uzunluğu bilinmiyor.'));
     return result;
   }
   const rank = { ok: 0, warning: 1, short: 2 };
@@ -54,7 +55,7 @@ export function runwaySuitability(airport, airframe, pavement) {
   const best = options[0];
   if (!best) {
     const unknown = airport?.unlocated || [];
-    warnings.push(unknown.length ? 'Pist uçlarının konumu belirsiz.' : 'Kayıtlı kara pisti yok.');
+    warnings.push(unknown.length ? $t('Pist uçlarının konumu belirsiz.') : $t('Kayıtlı kara pisti yok.'));
     if (unknown.length && unknown.every(r => positive(r?.lengthM) && r.lengthM < NEED[category])) {
       warnings.push(shortWarning(NEED[category]));
     }

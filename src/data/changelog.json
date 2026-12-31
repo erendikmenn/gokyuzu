@@ -12,7 +12,20 @@
         "Destekli uçuş artık kapalı başlıyor: istersen uçarken üstteki düğmeden ya da Ayarlar’dan açabilirsin.",
         "Sağ pedal havada artık burnu sağa çeviriyor.",
         "Kara Şahin’in rüzgârı karı, tozu ve suyu savuruyor."
-      ]
+      ],
+      "en": {
+        "title": "Missions in Türkiye and a smoother game",
+        "items": [
+          "43 missions have been added to the Türkiye map: alert duty, interceptions over the Aegean, Anatolian Eagle, memorial flights, rescues and demanding routes.",
+          "In the alert, combat and exercise missions the pilots talk on the radio in Turkish.",
+          "Most of the freezes at take-off and at the start of a flight are gone.",
+          "The airfields you land at in free flight are marked on the big map: 81 airfields in Türkiye are waiting for you.",
+          "If the engine of your fighter stops, \"Land now\" in assisted flight lets you glide down to a runway.",
+          "Assisted flight now starts switched off: you can turn it on with the button at the top while you fly, or in the settings.",
+          "The right pedal now turns the nose to the right in the air.",
+          "The Black Hawk’s downwash blows snow, dust and water about."
+        ]
+      }
     },
     {
       "id": "2026-12-22",
@@ -25,7 +38,19 @@
         "Havada ikmal: KC-135R tankerini çağır, otomatik yanaş ya da elle dene. Bom operatörünün gözünden de izleyebilirsin.",
         "Otopilot kendi frenini açar: hızlıysan yavaşlar, yüksekteysen alçalır.",
         "İstanbul kıyıları düzeldi, su artık karaya taşmıyor."
-      ]
+      ],
+      "en": {
+        "title": "Renewed aircraft, new sounds and air-to-air refuelling",
+        "items": [
+          "The F-16C, F-22A, KAAN, F-35A, Black Hawk and Boeing 737 have been renewed: the landing gear, the cockpit and the hands on the controls are much closer to the real thing.",
+          "The F-16C has seven new Turkish paints and the Black Hawk has the paint of the Land Forces.",
+          "All aircraft have new sounds: every fighter has the sound of its own engine; the landing gear, canopy, doors and brakes are heard as they move.",
+          "The world is repainted from the air: the ground reaches the horizon, the seas have their own colours, ships sail the Bosphorus and the cities glow at night.",
+          "Air-to-air refuelling: call the KC-135R tanker, connect automatically or try it by hand. You can also watch through the boom operator’s eyes.",
+          "The autopilot uses the speedbrake by itself: it slows down when you are fast and descends when you are high.",
+          "The coasts of Istanbul have been corrected: the water no longer spills onto the land."
+        ]
+      }
     },
     {
       "id": "2026-09-27",
@@ -37,7 +62,18 @@
         "Beni geç: skorunu paylaş, arkadaşın geçmeye çalışsın.",
         "Ses ayarları: sesi tamamen kapat (M), seviyeleri ayrı ayrı ayarla.",
         "Telefon ve tablette daha az ısınma, daha hızlı dokunmatik tepki."
-      ]
+      ],
+      "en": {
+        "title": "Assisted flight, the daily streak and a smoother game",
+        "items": [
+          "Assisted flight: help with take-off and landing, and a soft landing on a runway it finds with \"Land now\". You can turn it on and off in the settings.",
+          "Daily streak: fly every day and earn titles and HUD colours.",
+          "Weekly mission, Landing streak and Daily landing; the leaderboards have separate lists for Manual and Assisted.",
+          "Beat me: share your score and let a friend try to beat it.",
+          "Sound settings: turn all sound off (M) or set each level separately.",
+          "Phones and tablets stay cooler and answer your touch faster."
+        ]
+      }
     }
   ]
 }

@@ -18,6 +18,7 @@ import { MISSIONS as ALERT } from './alert.js';
 import { MISSIONS as COMBAT } from './combat.js';
 import { MISSIONS as RESCUE } from './rescue.js';
 import { MISSIONS as ROUTES, BRIDGES } from './routes.js';
+import { $t, DECIMAL, THOUSANDS } from '../../i18n/index.js';
 
 export { useRunways, BRIDGES };
 export const MAP_ID = 'tr';
@@ -30,8 +31,8 @@ export const missionById = (id) => MISSIONS.find((m) => m.id === id) || null;
 /** Turkish paint of a mission without its own `livery` (assets/aircraft/<id>/liveries.json). */
 const PAINT = { f16: 'gri', f4: 'panterler', nf5: 'turkishstars', uh60: 'kkk' };
 
-const dots = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-const km = (m) => (m / 1000).toFixed(1).replace('.', ',').replace(',0', '');
+const dots = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
+const km = (m) => (m / 1000).toFixed(1).replace('.', DECIMAL).replace(`${DECIMAL}0`, '');
 
 /** A playable mission: the definition built with its parameters (daily: the day's variation), {placeholders} filled. */
 export function buildMission(id, day = null) {
@@ -40,7 +41,7 @@ export function buildMission(id, day = null) {
   const d = parseDay(day);
   const params = { ...def.params, ...(d && def.daily ? def.daily(rng(hashString(`gokyuzu-var-${d}-${id}`))) : {}) };
   const built = def.build(params), w = built.weather || null;
-  const wind = w && w.windKt ? `${String(w.windFromDeg).padStart(3, '0')}° ${w.windKt} kt${w.gustKt > w.windKt ? `, hamle ${w.gustKt} kt` : ''}` : '';
+  const wind = w && w.windKt ? $t`${String(w.windFromDeg).padStart(3, '0')}° ${w.windKt} kt${w.gustKt > w.windKt ? $t`, hamle ${w.gustKt} kt` : ''}` : '';
   const fill = (s) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => {
     if (k === 'alt') return dots(params.altFt ?? built.altFt);
     if (k === 'dist') return km(built.dist ?? params.dist ?? 0);
@@ -51,7 +52,7 @@ export function buildMission(id, day = null) {
   const m = {
     ...built, id, def, day: d, params, map: MAP_ID, title: def.title, short: def.short, aircraft: def.aircraft, level: def.level, minutes: def.minutes,
     teaches: def.teaches, brief: fill(def.brief), touchBrief: fill(def.touchBrief), goal: fill(def.goal), note: d && def.dailyNote ? def.dailyNote(params) : '',
-    night: !!(built.night ?? def.night), conditions: [built.night ?? def.night ? 'Gece' : '', wind && `Rüzgâr ${wind}`, built.sky || ''].filter(Boolean).join(' · '),
+    night: !!(built.night ?? def.night), conditions: [built.night ?? def.night ? $t('Gece') : '', wind && $t`Rüzgâr ${wind}`, built.sky || ''].filter(Boolean).join(' · '),
     board: null,   // the ranking service does not know this map's missions yet
     noFlares: !!(def.noFlares || def.tribute),
   };

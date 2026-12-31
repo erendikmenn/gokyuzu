@@ -1,10 +1,11 @@
 // Local, score-based aerial tag. Positions are in the game's existing world frame.
 // No calls to the player's flight model: a duel can observe flight but never apply damage.
+import { $t } from '../i18n/index.js';
 export const AIRFRAMES = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A', kaan: 'KAAN', f35: 'F-35A', f4: 'F-4E 2020' };
 export const PILOTS = {
-  easy:   { name:'Lodos', level:'Çaylak', turn:.56, pace:.94, arc:17, charge:.47, danger:2.25, breakTime:4.4, grace:6 },
+  easy:   { name:'Lodos', level:$t('Çaylak'), turn:.56, pace:.94, arc:17, charge:.47, danger:2.25, breakTime:4.4, grace:6 },
   normal: { name:'Poyraz', level:'Pilot', turn:.78, pace:1.04, arc:13, charge:.62, danger:1.6, breakTime:3.4, grace:4.8 },
-  hard:   { name:'Bora', level:'As', turn:1.02, pace:1.15, arc:10, charge:.74, danger:1.18, breakTime:2.8, grace:3.5 }
+  hard:   { name:'Bora', level:$t('As'), turn:1.02, pace:1.15, arc:10, charge:.74, danger:1.18, breakTime:2.8, grace:3.5 }
 };
 export const LIMIT=120, GOAL=5, STEP=1/60, RANGE=1100, SHIELD_REST=24;
 export const RECOVERY=1.8, EXTRA=30;
@@ -44,8 +45,8 @@ export function duelChoice(map, aircraft, difficulty) {
   const jet=Object.hasOwn(AIRFRAMES,aircraft)?aircraft:'f16';
   const level=Object.hasOwn(PILOTS,difficulty)?difficulty:'normal';
   const spawn=ist
-    ? {id:'IST-DUEL',name:'İstanbul Boğazı',x:1550,z:1340,heading:46*DEG,altitude:1150}
-    : {id:'SF-DUEL',name:'San Francisco Körfezi',x:1240,z:-15800,heading:330*DEG,altitude:1150};
+    ? {id:'IST-DUEL',name:$t('İstanbul Boğazı'),x:1550,z:1340,heading:46*DEG,altitude:1150}
+    : {id:'SF-DUEL',name:$t('San Francisco Körfezi'),x:1240,z:-15800,heading:330*DEG,altitude:1150};
   return {map:ist?'ist':'sf',aircraftId:jet,spawnId:spawn.id,spawn,level};
 }
 

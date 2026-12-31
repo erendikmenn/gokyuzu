@@ -32,8 +32,8 @@ weather, aircraft and [free-flight saves](../map/world-rota-kaydi.md).
   Exact codes skip the name index. The menu shows up to six results. The selected pair
   stays separate from nearby streamed fields. See [data preparation](../../tools/geo/world/README.md).
 - `tools/geo/world/stage.cjs` prepares the data archive and worker. The staging game
-  build is separate in `tools/build/private-world.mjs`. The local surface overlay can
-  build its fallback worker with `node tools/geo/world/local-worker.cjs`.
+  build is separate in `tools/build/private-world.mjs --base <page>` and is published with
+  `tools/deploy/staging_add.mjs`. The local surface overlay can build its fallback worker with `node tools/geo/world/local-worker.cjs`.
 
 ## Coordinate and flight checks
 
