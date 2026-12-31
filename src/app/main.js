@@ -643,6 +643,7 @@ async function start() {
   };
   state.remindArrival = state.choice.destination && !resumed ? map.module?.arrivalReminder?.(runways) : null;
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
+  if (state.storesNote) setTimeout(() => { if (!state.leaving) hud.showMessage(state.storesNote, 8500); }, 9000);   // (the HUD shows only the last one: after the start, route or resume message)
   input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   state.aircraftId = choice.aircraftId;
@@ -703,7 +704,6 @@ async function start() {
   // A gate departure starts with engines off and service instructions.
   if (!gateStart) onboarding.begin({ flight: state.view, def: state.def, spawn });   // (sim split: tutorial + assist HUD on the view; setAssist / approach → commands)
   warnRoute();   // (after the start message: the HUD shows only the last one)
-  if (state.storesNote) { hud.showMessage(state.storesNote, 8500); state.storesNote = ''; }
   loadChallenges();   // free-flight challenges hook
 }
 
@@ -737,6 +737,9 @@ function hangStores(rig, late = false) {
   if (!group || !late) return;   // (else with the whole aircraft)
   if (state.night) rig.object.userData.nightDress?.(group);
   setupShadows(group);
+  // seen once its program is linked, so that no frame waits for it
+  group.visible = false;
+  renderer.compileAsync(group, camera, scene).catch(() => {}).then(() => { group.visible = true; });
 }
 async function fetchStores(s, url) {
   for (let n = 1; ; n++) {
