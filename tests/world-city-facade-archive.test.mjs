@@ -57,7 +57,8 @@ function check(mesh,b,rank,scale,key) {
       continue;
     }
     assert.ok(Y>y&&w>0&&U>u&&V>v&&Number.isFinite(u+U+v+V),key);
-    assert.ok(layer[2*i]<cells.length,key);
+    // The eight layers behind the shared ones hold the set of the country.
+    assert.ok(layer[2*i]<cells.length+8,key);
     assert.equal(layer[2*i+1],b.key>>>24,key);
     low=Math.min(low,y);high=Math.max(high,Y);
     area+=w*(Y-y);
