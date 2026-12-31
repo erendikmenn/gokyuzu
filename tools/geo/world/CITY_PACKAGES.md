@@ -165,10 +165,17 @@ new districts of Nanjing and Tianjin. A lower limit needs more memory. So does
 `--rebuild` packs all published cells again from their current tiles and adds the missing
 ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
 A page on which nothing is left is listed under `removed` in `source.json`, because the
-game refuses an empty page. Delete its row from `map.json`. If the page comes from
-`survey52`, write that index again without it, else the game keeps serving the old page.
+game refuses an empty page. `skyline_index.py` then writes `survey52` with the new pages
+in place of all old ones, and a `map.json` without direct skyline rows:
+
+```sh
+python3 tools/geo/world/skyline_index.py STAGE/map.json STAGE/map OUTPUT INDEX
+```
+
+Start from the `map.json` that is served at that moment, with the tiles of the
+supplements merged in. Then copy the `.bin` files of OUTPUT and INDEX to `map/`.
 Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
 direct rows and would drop the other cells of the page.
 
-Copy the `.bin` files to `map/` and merge OUTPUT/pages.json, and those of the
+Without `--rebuild`, copy the `.bin` files to `map/` and merge OUTPUT/pages.json, and those of the
 supplements, into `map.json`. Direct rows win over the pages in `survey52`.
