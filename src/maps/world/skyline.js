@@ -1,4 +1,5 @@
 import { cells,named } from './city-styles.js';
+import { mineral } from './city-facade-palette.js';
 import { regionalSkyline } from './city-regions.js';
 import { DataUtils,ShapeUtils,Vector2 } from 'three';
 import { extrudeCity } from './city-extrusion.js';
@@ -105,7 +106,7 @@ export function skylineMesh({x,y,data,count},length=count) {
     ring.push(ring[0]);
     const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
     const area=(x1-x0)*(y1-y0)*(span/1024)**2;
-    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named);
+    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring]});
   }
   if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');

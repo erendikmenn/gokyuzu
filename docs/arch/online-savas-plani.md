@@ -1,12 +1,12 @@
 # Online hava savaşı planı
 
-31 Aralık 2026 · Yazıldığı günkü plan. Sonradan verilen karar: iki kişilik ara adım yok, doğrudan 8 kişilik odayla başlanıyor. Aşağıdaki "İlk sürüm" satırı ve 1. ile 3. aşamalar buna göre okunur.
+31 Aralık 2026 · Yazıldığı günkü plan. Sonradan verilen karar: iki kişilik ara adım yok, doğrudan 8 kişilik odayla başlanıyor. "Aşamalar" bölümü buna göre güncellendi; aşağıdaki "İlk sürüm" satırı buna göre okunur.
 
 ## Kararlar
 
 Öneri: davet bağlantısıyla girilen, en çok 8 kişilik bir hava savaşı odası. Kendi uçağın hiç beklemeden tepki verir, isabete sunucu karar verir. Mevcut uçuş kodu buna uygun; eksik olan ağ katmanı, silahlar ve küçük bir oyun sunucusu.
 
-Güncel durum (31 Aralık): gerçek ateşin kuralları (ateşleme, güdüm, bomba düşüşü) henüz yazılmadı ve tarihi belli değil. Silahsız iki kişilik uçuş aşaması bundan etkilenmiyor.
+Güncel durum (31 Aralık): gerçek ateşin kuralları (ateşleme, güdüm, bomba düşüşü) henüz yazılmadı ve tarihi belli değil. Ateşsiz 8 kişilik uçuş aşaması bundan etkilenmiyor.
 
 | Karar | Önerim | Neden |
 | --- | --- | --- |
@@ -192,10 +192,10 @@ Her yer aracı için hedef: yakında en çok 8.000, uzakta 800 üçgen.
 
 Her aşama kendi başına denenebilir; sıradaki aşama ancak ölçüt tutunca başlar. Radar ve ses planının ilk iki aşaması 1. ve 2. aşamayla yan yana yürür. Büyüklükler birbirine göre kaba tahmindir.
 
-1. **İki kişi birlikte uçar (orta).** Silah yok, WebSocket var, sunucu Mac mini’de, ev ağında. Ölçüt: yapay 100 ms gecikme ve %2 kayıpta rakip akıcı uçuyor; WebSocket’in kısa donmaları kaydedilir ve 2. aşamada karşılaştırılır, tek başına aşamayı durdurmaz.
+1. **Sekiz kişilik oda, ateşsiz (büyük).** Davet bağlantısı, isim, uçak seçimi; herkes silahsız, silahlı veya hayalet olmayı kendi seçer. "Silahlı" şimdilik yalnız takılı yükü ve durumu gösterir. WebSocket var, sunucu ev ağında, dışarıya kapalı. Ölçüt: yapay 100 ms gecikme ve %2 kayıpta diğer uçaklar akıcı uçuyor; 8 oyuncu kareye p95’te 1,5 ms’den az ekliyor; WebSocket’in kısa donmaları kaydedilir ve 2. aşamada karşılaştırılır, tek başına aşamayı durdurmaz. Nasıl çalıştığı: `docs/arch/online.md`.
 2. **Kayıpta donmayan bağlantı (orta).** Sunucu senin onayınla bir aylığına kiralanır, gerçek ev ve telefon hattı denenir. WebTransport eklenir, WebSocket ile aynı koşulda karşılaştırılır. Ölçüt: WebTransport ile %5 kayıpta rakibin konum sapması karelerin %99’unda 0,3 metre altında.
-3. **İki kişilik savaş (büyük).** Top, hasar ve ısı güdümlü füze, F-16’ya karşı F-16. Ölçüt: iki oyuncu da aynı isabeti görüyor, radar takibi sesi (bugünkü otomatik kuralla: 12 km, 12 derece) doğru zamanda çalıyor, ısı güdümlü füzede hedefe hiçbir uyarı gitmiyor.
-4. **Sekiz kişilik oda (büyük).** Davet bağlantısı, diğer savaş uçakları, radar güdümlü füze. Ölçüt: hedef tablosundaki sayılar iki test makinesinde de tutuyor.
+3. **Odada savaş (büyük).** Top, hasar ve ısı güdümlü füze, önce F-16’ya karşı F-16. Hayalete kilitlenilmez, hayalet vurulmaz. Ölçüt: bütün oyuncular aynı isabeti görüyor, radar takibi sesi (bugünkü otomatik kuralla: 12 km, 12 derece) doğru zamanda çalıyor, ısı güdümlü füzede hedefe hiçbir uyarı gitmiyor.
+4. **Diğer silahlar ve uçaklar (büyük).** Diğer savaş uçakları, radar güdümlü füze. Ölçüt: hedef tablosundaki sayılar iki test makinesinde de tutuyor.
 5. **Takımlar ve yer hedefleri (büyük).** Hava savunma araçları, basit görevler. Ölçüt: 8 oyuncu ve 10 yer hedefiyle aynı sayılar tutuyor.
 6. **Herkese açık eşleştirme (büyük).** Ancak ilgi varsa. Ölçüt: hile denemelerinden oluşan bir test takımı sunucuda reddediliyor.
 
