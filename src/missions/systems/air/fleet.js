@@ -48,10 +48,10 @@ const LIGHTS = {
 };
 const RGB = [[1, 0.08, 0.04], [0.06, 1, 0.3], [1, 0.97, 0.9], [0.05, 1, 0.55]];
 const PROPS = { prop: [[-2.62, -0.3, -3.44, 1.25, 4, 29], [2.62, -0.3, -3.44, 1.25, 4, 28.3]], uav: [[0, 0.05, 3.32, 0.8, 2, 38]] };   // x y z radius blades turns/s
-const FLAME = { radius: 0.47, throat: 0.4, depth: 0.7 }, FLAMES = { f16: [[0, 0, 5.78]], f4: [[-0.63, -0.25, 5.2], [0.63, -0.25, 5.2]] };   // the nozzles
+export const FLAME = { radius: 0.47, throat: 0.4, depth: 0.7 }, FLAMES = { f16: [[0, 0, 5.78]], f4: [[-0.63, -0.25, 5.2], [0.63, -0.25, 5.2]] };   // the nozzles
 const EJECT = new Set(['f16', 'f4']);
 
-const LIGHT_VS = /* glsl */`
+export const LIGHT_VS = /* glsl */`
   #include <common>
   #include <logdepthbuf_pars_vertex>
   attribute vec4 aGlow; uniform float uPx; varying vec3 vCol; varying float vA;
@@ -63,7 +63,7 @@ const LIGHT_VS = /* glsl */`
     vA = min(1.0, 0.35 + px / 2.2 * 0.65); vCol = aGlow.rgb;
     #include <logdepthbuf_vertex>
   }`;
-const LIGHT_FS = /* glsl */`
+export const LIGHT_FS = /* glsl */`
   #include <common>
   #include <logdepthbuf_pars_fragment>
   varying vec3 vCol; varying float vA;
@@ -101,7 +101,7 @@ const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v = new THREE.Vector3(
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** The instanced flame of the fighters: the display teams' flame (airshow-rig.js) with its level per aircraft. */
-function instancedFlame() {
+export function instancedFlame() {
   const m = flameMaterial(), swap = (s, a, b) => { if (!s.includes(a)) throw new Error('flame shader changed'); return s.replaceAll(a, b); };
   m.vertexShader = swap(swap(swap(m.vertexShader, 'uniform float uAB;', 'attribute vec2 aLevel; varying vec2 vLevel;\n#define uAB aLevel.x\n'), 'modelViewMatrix * vec4(p, 1.0)', 'modelViewMatrix * instanceMatrix * vec4(p, 1.0)'), 'normalMatrix * normal', 'normalMatrix * mat3(instanceMatrix) * normal').replace('void main() {', 'void main() { vLevel = aLevel;');
   m.fragmentShader = swap(m.fragmentShader, 'uniform float uAB; uniform float uGlow;', 'varying vec2 vLevel;\n#define uAB vLevel.x\n#define uGlow vLevel.y\n');

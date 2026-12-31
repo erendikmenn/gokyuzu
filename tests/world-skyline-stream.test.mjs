@@ -6,6 +6,10 @@ import { skylineCount } from '../src/maps/world/game-skyline.js';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 
+// The layer leaves work for the next frame once a frame has used its share of
+// real time. A busy machine must not decide which frame this test looks at.
+performance.now=()=>0;
+
 const plans=Array.from({length:6},(_,k)=>{
   const u=500+25*k,v=511;
   const ring=[[u,v],[u+15,v],[u+15,v+12],[u,v+12],[u,v]].map(([x,y])=>({x,y}));

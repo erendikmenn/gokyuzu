@@ -2,7 +2,7 @@
 // Static dev server for the repo root with correct MIME types, byte ranges and no caching.
 // Handles many parallel requests (several agents screenshot at once).
 //
-//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate]
+//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate] [--online]
 //
 //   port                 default 5173
 //   --root <dir>         default: the repo; e.g. --root dist to test the publish build
@@ -14,6 +14,8 @@
 //                        site's assets/versions.json (or the request's own ?v=), so a changed file is fetched again
 //                        once and the CDN answers from the same cached objects the players get.
 //   --loopback           serve only on this machine
+//   --online             the online rooms (infra/online/, docs/arch/online.md) on the same port: for players in the same home
+//                        network, everybody else is turned away
 //   --isolate            cross-origin isolation (COOP same-origin + COEP require-corp, CORP same-origin on every file):
 //                        SharedArrayBuffer for the worker SimHost (?sim=worker, docs/arch/sim-split.md). Local only:
 //                        the published site sends none of these (the production changes are listed in that doc).
@@ -188,13 +190,16 @@ function sendFile(req, res, file) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (online?.handle(req, res)) return;
     const url = new URL(req.url, 'http://x');
     const urlPath = decodeURIComponent(url.pathname);
+    // (the menu asks a home server whether it has rooms, src/online/where.js: an answer, not a console-visible 404)
+    if (urlPath === '/online') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"online":false}'); return; }
     let file = path.join(root, urlPath);
     // inside the root only (a bare prefix test let /../<root name>-other/… reach a sibling directory)
     if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
-    // never serve local secrets or the repository itself (.local/: the Google Maps key of ?mapexp=g3; .git, .env*)
-    if (/(^|\/)(\.local|\.git|\.env[^/]*)(\/|$)/.test(urlPath)) { res.writeHead(403).end(); return; }
+    // never serve local secrets or the repository itself (.local/: the Google Maps key of ?mapexp=g3; .git, .claude, .env*, *.env; a Mac's disk opens .GIT as well)
+    if (/(^|\/)(\.local|\.git|\.claude|\.env[^/]*|[^/]*\.env)(\/|$)/i.test(urlPath)) { res.writeHead(403).end(); return; }
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     // usage beacons (src/core/telemetry.js, only sent here with ?telemetry=1): answered like the CloudFront Function, printed for checks
     if (urlPath === '/_e') { console.log(`[beacon] ${url.search}`); res.writeHead(204, { 'Cache-Control': 'no-store' }).end(); return; }
@@ -229,6 +234,7 @@ const server = http.createServer(async (req, res) => {
     res.end(String(e));
   }
 });
+const online = argv.includes('--online') ? (await import('../infra/online/server.mjs')).attachOnline(server) : null;
 const host = argv.includes('--loopback') ? '127.0.0.1' : undefined;
 server.listen(port, host, () => {
   console.log(`serving ${root} on http://${host || 'localhost'}:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);

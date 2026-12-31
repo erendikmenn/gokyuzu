@@ -60,6 +60,9 @@ B612 and B612 Mono fonts (src/avionics/fonts/).
 "settings" icon from Feather Icons (src/ui/menu.js).
   MIT License. Copyright (c) 2013-2017 Cole Bemis.
 
+The online rooms' server (infra/online/, not part of the page) uses ws 8:
+  MIT License. Copyright (c) 2011 Einar Otto Stangvik; 2013 Arnout Kazemier and contributors; 2016 Luigi Pinca and contributors.
+
 The development tools are not part of the game and keep their own licences: esbuild, Playwright, glTF-Transform,
 sharp (its prebuilt libvips binaries are LGPL-3.0-or-later), draco3dgltf, meshoptimizer, KTX-Software, Blender, and the
 Python packages the asset pipeline uses.
@@ -98,8 +101,9 @@ World flight map (staging)
   Roads, waterways, land use, structures and airfields include edited OpenFreeMap extracts from the 20 December
   2026 archive (https://openfreemap.org/). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0. The offline
   processors in tools/geo/world preserve the attribution of the source databases.
-  The positions of the churches, town halls and gate towers listed in src/maps/world/city-regions.js come from
-  OpenFreeMap tiles as well (archive of 27 December 2026). © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0.
+  The positions of the churches, town halls and gate towers listed in src/maps/world/city-regions.js and the border
+  lines through the towns of North America come from OpenFreeMap tiles as well (archive of 27 December 2026).
+  © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0.
   Additional building outlines are derived from Microsoft Global ML Building Footprints
   (https://github.com/microsoft/GlobalMLBuildingFootprints). The data is supplied under CDLA-Permissive-2.0.
   See data/world/CDLA-Permissive-2.0.txt and the copy next to the staged map at
@@ -139,7 +143,7 @@ Copernicus DEM GLO-90 (Türkiye regional terrain)
 SRTM (Türkiye terrain along the Armenian border, where GLO-30 publishes no tiles)
   NASA Shuttle Radar Topography Mission. Public domain. Courtesy of NASA and the U.S. Geological Survey.
 
-Natural Earth (names and outlines of Türkiye's neighbours; borders of the building sets of the world map)
+Natural Earth (names and outlines of Türkiye's neighbours; borders of the building sets of the World map)
   https://www.naturalearthdata.com. Public domain.
 
 World Magnetic Model 2025 (compass variation across Türkiye and Northern Cyprus)
@@ -225,7 +229,8 @@ Airline, aircraft manufacturer, military and company names, logos, liveries and 
 project belong to their owners, including Airbus, A320neo, Boeing, 737, Lockheed Martin, F-16 Fighting Falcon, F-22
 Raptor, General Dynamics, Sikorsky, Black Hawk, Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo,
 Star Alliance, the U.S. Air Force, the U.S. Army, the Turkish Air Force / Türk Hava Kuvvetleri, SoloTürk, Türk
-Yıldızları (Turkish Stars), X, and the names of buildings, bridges and companies in the world.
+Yıldızları (Turkish Stars), X, the Hollywood Sign (Hollywood Chamber of Commerce), and the names of buildings, bridges
+and companies in the world.
 They are used only to identify what is depicted. Gökyüzü is an unofficial fan project: none of these organisations
 is affiliated with it, sponsors it or endorses it. The licences in this repository and in the asset pack grant no
 right to use any of these names, trademarks, logos, liveries or insignia. Apart from the SoloTürk (F-16C) and Türk
