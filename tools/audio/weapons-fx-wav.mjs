@@ -13,14 +13,12 @@ const browser = await chromium.launch(), page = await browser.newPage();
 await page.goto(new URL('dev/weapons-fx.html?t=0&play=rack', base).href); await page.waitForFunction(() => window.ready);
 /** One piece at a distance; loops sound for two seconds. */
 const render = (piece, far, inside) => page.evaluate(async ([piece, far, inside, RATE]) => {
-  const { createFxSound } = await import('/src/weapons/fx/sound.js'), late = far / 343, c = new OfflineAudioContext(1, Math.ceil(RATE * (late + 6)), RATE), s = createFxSound({ context: c, out: c.destination });
-  const e = new Float32Array(16); e[0] = e[5] = e[10] = e[15] = 1; s.update({ matrixWorld: { elements: e } }, null, inside);
+  const { createFxSound } = await import('/src/weapons/fx/sound.js'), late = far / 343, c = new OfflineAudioContext(1, Math.ceil(RATE * (late + 6)), RATE), s = createFxSound({ context: c, out: c.destination }); await s.ready;
+  const e = new Float32Array(16); e[0] = e[5] = e[10] = e[15] = 1; const cam = { matrixWorld: { elements: e } }; s.update(cam, null, inside, 0);
   const p = { x: 0, y: 0, z: -far }, v = { x: 0, y: 0, z: 0 };
-  if (piece === 'explosion' || piece === 'clunk') s[piece](p, 1);
-  else {
-    const h = s[piece](), at = async (t, f) => c.suspend(t).then(() => { f(); return c.resume(); });
-    h.move(p, v, 1); for (let t = 0.05; t < 2; t += 0.05) at(t, () => h.move(p, v, 1)); at(2.05, () => h.end());
-  }
+  const h = piece === 'explosion' || piece === 'clunk' ? null : s[piece](); if (h) h.move(p, v, 1); else s[piece](p, 1);
+  // sixty times a second, as in the game: the player times nothing in advance
+  for (let i = 1; i / 60 < late + 5.9; i++) c.suspend(i / 60).then(() => { if (i <= 120) h?.move(p, v, 1); else if (i === 121) h?.end(); s.update(cam, null, inside, 1 / 60); return c.resume(); });
   const x = (await c.startRendering()).getChannelData(0); let b = ''; const u = new Uint8Array(x.buffer); for (let i = 0; i < u.length; i += 32768) b += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(b);
 }, [piece, far, inside, RATE]).then((b) => { const u = Buffer.from(b, 'base64'); return new Float32Array(u.buffer.slice(u.byteOffset, u.byteOffset + u.length)); });
 function wav(x) {

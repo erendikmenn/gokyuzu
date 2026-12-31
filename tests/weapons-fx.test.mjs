@@ -2,7 +2,7 @@
 // the numbers small, and how sound arrives. Run: node tests/weapons-fx.test.mjs
 import * as THREE from 'three';
 import { createFx, POOLS } from '../src/weapons/fx/index.js';
-import { arrive, nearFar, CANOPY, LEVEL, createFxSound } from '../src/weapons/fx/sound.js';
+import { arrive, air, nearFar, CANOPY, LEVEL, createFxSound } from '../src/weapons/fx/sound.js';
 import { samples, PIECES, LOOPS } from '../src/weapons/fx/synth.js';
 
 const rows = [];
@@ -90,13 +90,29 @@ const under = (x, hz, rate) => { const k = 1 - Math.exp(-2 * Math.PI * hz / rate
   check('cannon: a hum of 100 Hz', line(S.cannon, 100) > 3 * line(S.cannon, 130) && line(S.cannon, 200) > 2 * line(S.cannon, 170), [100, 130, 170, 200].map((h) => line(S.cannon, h).toFixed(0)).join(' '));
 }
 { // the player against a stand-in for Web Audio
-  let t = 0; const started = [], P = () => ({ value: 0, setTargetAtTime(v) { this.value = v; } }), N = (o = {}) => ({ connect() {}, disconnect() {}, ...o });
-  const ctx = { sampleRate: 8000, get currentTime() { return t; }, createGain: () => N({ gain: P() }), createBiquadFilter: () => N({ frequency: P(), Q: P() }), createStereoPanner: () => N({ pan: P() }), createBuffer: (c, n, r) => ({ duration: n / r, getChannelData: () => new Float32Array(n) }), createBufferSource: () => N({ playbackRate: P(), start(at) { started.push(at); }, stop() {} }) };
-  const s = createFxSound({ context: ctx, out: N() }), cam = new THREE.PerspectiveCamera(); cam.updateMatrixWorld(); s.update(cam, null, false);
-  s.explosion(V(3430, 0, 0)); check('player: a burst 3,430 m away is heard after 10 s', started.length === 1 && Math.abs(started[0] - 10) < 1e-6, `${started}`);
-  const m = s.motor(); m.move(V(686, 0, 0), V(0, 0, 0), 1); m.end(); check('player: a short burn 686 m away is heard 2 s later', started.length === 2 && Math.abs(started[1] - 2) < 1e-6, `${started[1]}`);
-  for (let i = 0; i < 50; i++) s.explosion(V(100, 0, 0)); check('player: voices stay few', s.voices <= 14 && s.motor() === null, `${s.voices}`);
-  s.clear(); check('player: clear() ends all', s.voices === 0);
+  let t = 0; const log = [], P = () => ({ value: 0, setTargetAtTime(v) { this.value = v; } }), N = (o = {}) => ({ connect() {}, disconnect() {}, ...o });
+  const ctx = { state: 'running', sampleRate: 8000, get currentTime() { return t; }, createGain: () => N({ gain: P() }), createBiquadFilter: () => N({ frequency: P(), Q: P() }), createStereoPanner: () => N({ pan: P() }), createBuffer: (c, n, r) => ({ duration: n / r, getChannelData: () => new Float32Array(n) }), createBufferSource: () => { const v = N({ playbackRate: P(), start(at) { v.from = at; log.push(v); }, stop(at) { v.to ??= at ?? t; } }); return v; } };
+  const cam = new THREE.PerspectiveCamera(), s = createFxSound({ context: ctx, out: N() }), F = 1 / 60; await s.ready;
+  /** for `seconds`: the ear at x0 + v t, something done each frame */
+  const go = (seconds, x0 = 0, v = 0, each = null) => { const b = t; for (; t - b < seconds; t += F) { cam.position.x = x0 + v * (t - b); cam.updateMatrixWorld(); each?.(t - b); s.update(cam, V(v, 0, 0), false); } };
+  const fresh = () => { s.clear(); t = 0; log.length = 0; ctx.state = 'running'; go(0.05); log.length = 0; return t; };
+  let b = fresh(); s.explosion(V(3430, 0, 0)); go(12); check('player: a burst 3,430 m away is heard after 10 s', log.length === 1 && Math.abs(log[0].from - b - 10) < 0.02, `${(log[0]?.from - b).toFixed(3)}`);
+  b = fresh(); s.explosion(V(-1000, 0, 0)); go(14, 0, 250); check('player: flying away from it at 250 m/s: 10.75 s', Math.abs(log[0].from - b - 1000 / 93) < 0.08, `${(log[0]?.from - b).toFixed(2)}`);
+  b = fresh(); s.explosion(V(3000, 0, 0)); go(8, 0, 250); check('player: flying to meet it: 5.06 s', Math.abs(log[0].from - b - 3000 / 593) < 0.03, `${(log[0]?.from - b).toFixed(2)}`);
+  b = fresh(); s.explosion(V(-1000, 0, 0)); go(80, 0, 400); check('player: faster than sound: never', log.length === 0 && s.coming === 0);
+  b = fresh(); { const m = s.motor(); m.move(V(686, 0, 0), V(0, 0, 0), 1); go(0.2, 0, 0, () => m.move(V(686, 0, 0), V(0, 0, 0), 1)); m.end(); go(4); check('player: a short burn 686 m away is heard 2 s later, as long as it was', log.length === 1 && Math.abs(log[0].from - b - 2) < 0.05 && Math.abs(log[0].to - log[0].from - 0.2 - 0.15) < 0.06, `${(log[0]?.from - b).toFixed(2)} .. ${(log[0]?.to - b).toFixed(2)}`); }
+  b = fresh(); { const m = s.motor(); go(5, 0, 0, (k) => m.move(V(50 + 600 * k, 0, 0), V(600, 0, 0), 1)); m.end(); go(12); const last = 5 + 3050 / 343; check('player: one that goes away at 600 m/s falls silent when the last of it has come', log.length === 1 && Math.abs(log[0].to - 0.15 - b - last) < 0.08, `${(log[0]?.to - 0.15 - b).toFixed(2)}, should be ${last.toFixed(2)}`); }
+  b = fresh(); { const m = s.motor(); go(8, 0, 0, (k) => m.move(V(-3000 + 600 * k, 300, 0), V(600, 0, 0), 1)); const M = 600 / 343, cone = 5 + 300 * Math.sqrt(M * M - 1) / 600; check('player: Mach 1.75 past: heard when its cone passes', Math.abs(log[0]?.from - b - cone) < 0.06, `${(log[0]?.from - b).toFixed(2)}, cone ${cone.toFixed(2)}`); m.end(); }
+  b = fresh(); ctx.state = 'suspended'; { const stood = t; for (let i = 0; i < 10; i++) { s.explosion(V(60, 0, 0)); for (let k = 0; k < 20; k++) s.update(cam, null, false, F); } check('player: muted: what arrives meanwhile is dropped', s.voices === 0 && s.coming === 0 && t === stood); ctx.state = 'running'; go(1); check('player: and nothing piles up for the end of it', log.length === 0, `${log.length}`); }
+  b = fresh(); for (let i = 0; i < 20; i++) s.explosion(V(40000 + i, 0, 0)); go(1); check('player: what nobody can hear holds no voice', s.voices === 0); s.explosion(V(120, 0, 0)); go(1); check('player: and one near by sounds', log.length === 1);
+  b = fresh(); for (let i = 0; i < 20; i++) s.explosion(V(3000, 0, 0)); go(9); const many = s.voices, before = log.length; s.explosion(V(60, 0, 0)); go(0.4); check('player: voices stay few, the quietest makes room', many === 14 && s.voices === 14 && log.length === before + 1, `${many}`);
+  { fresh(); const got = []; for (let m; (m = s.motor());) got.push(m); check('player: loops are counted too', got.length === 24); for (const m of got) m.end(); check('player: and free again', s.motor() !== null); }
+  s.clear(); check('player: clear() ends all', s.voices === 0 && s.coming === 0);
+}
+{ // the air takes the high notes as ISO 9613-2 says (20 °C, 70 %: 2.8 dB a km at 500 Hz, 9.0 at 2 kHz)
+  const loss = (f, d) => 20 * Math.log10(1 + (f / air(d)) ** 4), a = loss(2000, 5000) - loss(500, 5000); check('air: 5 km take 31 dB more of 2 kHz than of 500 Hz', Math.abs(a - 31) < 3, a.toFixed(1));
+  const x = samples('motor', 48000); let p = 0, q = 0; for (let i = 1; i < x.length; i++) { const e = x[i] - x[i - 1]; p += e * e; q += e * e * e; } const k = q / x.length / (p / x.length) ** 1.5; check('motor: crackles (skewness of the slope 1 to 3)', k > 1 && k < 3, k.toFixed(2));
+  check('cannon: no wheel (3 s or more)', samples('cannon', 8000).length >= 24000);
 }
 for (const r of rows) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
 const bad = rows.filter((r) => !r.ok).length;
