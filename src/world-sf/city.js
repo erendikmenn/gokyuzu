@@ -104,7 +104,7 @@ export async function createCity(ctx, options = {}) {
   // facade atlas per device class (packs.json): tablets and the low preset 256² cells (the 512² cells' mip 1), phones
   // 128² (mip 2): a quarter / a sixteenth of the memory and of the decode work at start; loaded in parallel with the
   // tile index. It is kept in compressed arrays (city_material.js blockArrays: a quarter again); desktop classes on a slow
-  // line (ctx.slowLine) too start with the 256² cells and take the full atlas a few seconds into the flight (moreAtlas)
+  // line (ctx.slowLine) too start with the 256² cells and take the full atlas a few seconds into the flight (moreAtlas), unless memory is tight
   const encoder = await textureEncoder(ctx.renderer, q0);
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
   const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' || q0?.id === 'low' || (ctx.slowLine && encoder) ? cp.atlasSmall : null);
