@@ -1,0 +1,7 @@
+[
+ {"id": "lizbon", "from": "LPPT", "start": [38.7742, -9.1342], "lat": 38.7079, "lon": -9.1366, "hdg": 200},
+ {"id": "belem", "from": "LPPT", "start": [38.7742, -9.1342], "lat": 38.6930, "lon": -9.2110, "hdg": 260},
+ {"id": "marsilya", "from": "LFML", "start": [43.4393, 5.2214], "lat": 43.2951, "lon": 5.3740, "hdg": 150},
+ {"id": "nice", "from": "LFMN", "start": [43.6584, 7.2159], "lat": 43.6951, "lon": 7.2650, "hdg": 60},
+ {"id": "cannes", "from": "LFMD", "start": [43.5420, 6.9535], "lat": 43.5510, "lon": 7.0170, "hdg": 80}
+]
