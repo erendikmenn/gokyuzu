@@ -27,8 +27,7 @@ export default {
   ],
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, slats: 'common/slats', chute: 'f4/chute', chuteDrop: 'f4/chute_drop', abLightoff: 'f4/ab_lightoff', abOut: 'f4/ab_out' },
   // the angle-of-attack tone and the pedal shaker are the aircraft's own. The 2020's voice messages are not documented:
-  // the F-16's set stands in, as on the NF-5 (fuel thresholds are the NF-5's shares of the 5,469 kg of internal fuel)
-  alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 },
-    systems: [() => f16Vms('f16', { bingoKg: 1290, fuelLowKg: 580, approachTone: false }), () => f4Aoa('f4')] },
+  // the F-16's set stands in, as on the NF-5. No horn for the wheels (AD-A145469); recovery 2,000 lb, burn estimated
+  alerts: { style: 'betty', chime: null, apDisconnect: null, systems: [() => f16Vms('f16', { recovery: 907, burn: 11.3, fuelLowKg: 580, horn: null, lowSpeedTone: false }), () => f4Aoa('f4')] },
   mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gate: 0.9, gearSteps: { open: 0.22, lock: 0.92 }, slats: { open: 4.6, close: 3.6, time: 1.5, lead: 0.24 }, chute: { fastest: 103, slowest: 14 } },
 };

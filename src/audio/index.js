@@ -21,7 +21,7 @@
 // context is created and resumed inside a user gesture and unlocked with a silent buffer.
 import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
-import { approachGeometry, keepApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
+import { approachGeometry, keepApproach, glideslopeDots, runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
 import { clearMechanics, newFlight, updateContact, updateMotion, wheelState } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
@@ -30,10 +30,12 @@ import { isNetworkError, retryIn, withRetry } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
 import { createApronMix } from './apron.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed, voiceClass } from './alert-prefs.js';
+import { VOICES } from './voices/index.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
 
 const ASSET_BASE = new URL('../../assets/audio/', import.meta.url).href;
+const VOICE_BASE = new URL('./voices/', import.meta.url).href;      // the spoken warnings that come with the code (voices/index.js)
 const C_SOUND = 343;
 const MAX_DELAY = 12;          // s of propagation delay (≈4 km); farther sources are inaudible anyway
 const FT = 3.28084;
@@ -255,8 +257,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!I || !ctx) return;
     I.queue = I.queue.filter((q) => voiceAllowed(q.tag, n.voice));
     if (I.voice && !voiceAllowed(I.voice.tag, n.voice)) {
-      const cur = I.voice; try { cur.src && cur.src.stop(); } catch { /* */ }
-      I.ended[cur.tag] = ctx.currentTime; traceAdd('voice-', cur.tag, { cut: true }); I.voice = null;
+      cutVoice(I);
     }
     if (!n.chimes) {
       I.alertSeq++;
@@ -427,6 +428,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   async function loadBuffer(rel, job) {
+    if (VOICES[rel]) return fetchDecode(`${VOICE_BASE}${rel}.mp3?v=${VOICES[rel].h}`, job);
     const m = (await loadManifest())[rel];
     // The publish build writes a separate content hash for each format.
     const url = ext => ASSET_BASE + rel + '.' + ext + (m?.h?.[ext] ? `?v=${m.h[ext]}` : '');
@@ -481,6 +483,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     job.promise = loadBuffer(rel, job).then((buf) => {
       if (bufCache.get(rel) !== job) return null;
       lost.delete(rel);
+      job.ready = !!buf;
       return buf;
     }, (e) => {
       if (bufCache.get(rel) !== job) return null;
@@ -512,8 +515,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const a = p.alerts || {};
     for (const r of a.rules || []) { if (r.voice) alerts.add(r.voice); if (r.loop) loops.add(r.loop); }
     for (const c of a.callouts || []) alerts.add(c.voice);
-    for (const k of ['chime', 'apDisconnect', 'apDisconnectLoop', 'apButton', 'altAlert', 'retard']) if (a[k]) alerts.add(a[k]);
-    if (a.counter) { alerts.add(a.counter.low); alerts.add(a.counter.empty); }
+    for (const k of ['chime', 'apDisconnect', 'apDisconnectLoop', 'apButton', 'altAlert', 'retard', 'lock']) if (a[k]) alerts.add(a[k]);
     for (const mk of a.systems || []) {
       const sys = mk();
       for (const f of sys.files || []) alerts.add(f);
@@ -613,11 +615,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function buildInstance(id, profile) {
     const I = {
       id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], ruleState: {}, co: {},
-      voice: null, queue: [], alertSeq: 0, effectSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
+      voice: null, room: 1, queue: [], alertSeq: 0, effectSeq: 0, shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
       gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
-      systems: [], sysLoops: {}, ended: {}, graceUntil: 0, fcuValid: false,
+      systems: [], sysLoops: {}, ended: {}, heard: {}, holdUntil: 0, holdPrio: 0, graceUntil: 0, fcuValid: false,
     };
     for (const [name, d] of Object.entries(profile.emitters || { air: { offset: [0, 0, 0] } })) I.emitters[name] = makeEmitter(name, d);
     if (!I.emitters.air) I.emitters.air = makeEmitter('air', { offset: [0, 0, 0], ref: 25 });
@@ -755,7 +757,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       gearMoving: 0, flapMoving: 0, canopyMoving: 0, rotor: 0, collective: 0, torque: 0, stalled: false, dead: false,
       w: { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false },
       wHas: {},
-      fuelFrac: 1, rotorLow: false, vrs: false, overtorque: false, pitch: 0, buffet: 0, ptu: 0, refuel: 0, stabMoving: 0,
+      fuelFrac: 1, homeNm: 0, flares: null, lockT: -99, rotorLow: false, vrs: false, overtorque: false, pitch: 0, buffet: 0, ptu: 0, refuel: 0, stabMoving: 0,
     };
   }
 
@@ -887,13 +889,22 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     for (const key in s.w) s.w[key] = false;
     for (const key in w) if (typeof w[key] === 'boolean') { s.w[key] = w[key] && !s.dead; s.wHas[key] = true; }
     const fuel = num(f.fuel, NaN);
-    if (Number.isFinite(fuel)) { I.fuel0 = Math.max(I.fuel0, fuel); s.fuelFrac = I.fuel0 > 0 ? fuel / I.fuel0 : 1; } else s.fuelFrac = 1;
+    s.fuelFree = !!f._fuelUnlimited;
+    if (runways && f.position && !(s.t - (I.homeT ?? -9) < 5)) { I.homeT = s.t; s.homeNm = homeward(runways, f.position); }
+    if (Number.isFinite(fuel)) { I.fuel0 = Math.max(I.fuel0, fuel, num(f.spec?.mass?.fuelTypical)); s.fuelFrac = I.fuel0 > 0 ? fuel / I.fuel0 : 1; } else s.fuelFrac = 1;
     s.rotorLow = p.category === 'helicopter' && !s.dead && (typeof w.lowRotor === 'boolean' ? w.lowRotor
       : !s.onGround && s.rotor > 0.3 && s.rotor < 0.93);
     s.vrs = !!w.vrs && !s.dead;
     s.overtorque = !!w.overtorque && !s.dead;
     s.gearMoving = s.flapMoving = s.canopyMoving = 0;
     return s;
+  }
+
+  /** nautical miles to the nearest runway of the map */
+  function homeward(R, at) {
+    let d = Infinity;
+    for (const e of runwayEnds(R)) d = Math.min(d, Math.hypot(e.x - at.x, e.z - at.z));      // (the world map's list grows with the fields it streams)
+    return Number.isFinite(d) ? d / 1852 : 0;
   }
 
   /** Glide-slope / localizer deviation (dots) of the runway end ahead (its own glide path, 3° by default; the autopilot's ILS model). */
@@ -1117,7 +1128,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // ------------------------------------------------------------------------------------------------ voices
   function stopVoice(I = inst) {
     if (!I) return;
-    if (I.voice && I.voice.src) { try { I.voice.src.stop(); } catch { /* */ } }
+    if (I.voice) { try { I.voice.src?.stop(); } catch { /* */ } traceAdd('voice-', I.voice.tag, { cut: true }); }
     I.voice = null;
     I.queue.length = 0;
     I.alertSeq++; // pending tones also belong to the flight that requested them
@@ -1125,57 +1136,87 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   // tags 'group#key' (e.g. 'fwc:co#50'): a newer item of the same group replaces older queued ones (callouts)
   const groupOf = (tag) => { const i = tag.indexOf('#'); return i < 0 ? null : tag.slice(0, i); };
-  function enqueueVoice(I, rel, prio, tag, maxAge = 3, gainDb = 0, system = '') {
+  /**
+   * Asks for a voice. Every message waits in the queue and startNext() decides who speaks, so a file that is still being decoded holds
+   * nobody up. Asking again for one that waits keeps it young: once()/repeater() in alertlogic.js ask for as long as the cause lasts.
+   *   wait  never cuts another message short (advisories: BINGO, CAUTION, LOW …)
+   *   hold  s: a repeated warning keeps the channel through the short pause before it is said again
+   */
+  function enqueueVoice(I, rel, prio, tag, maxAge = 3, gainDb = 0, system = '', { wait = false, hold = 0 } = {}) {
     if (!rel || alertsHeld() || unavailable(rel)) return;
     if (!voiceAllowed(tag, alertPrefs.voice) || (!hush.info && voiceClass(tag) === 'info')) return;
     const now = ctx.currentTime;
-    if (I.voice && I.voice.tag === tag && tag !== 'co') return;
-    if (I.queue.some((q) => q.tag === tag && tag !== 'co')) return;
-    if (tag === 'co') I.queue = I.queue.filter((q) => q.tag !== 'co');   // only the latest callout matters
+    if (tag !== 'co') {
+      if (I.voice && I.voice.tag === tag) return;
+      const q = I.queue.find((x) => x.tag === tag);
+      if (q) { if (q.rel === rel) { q.t = now; q.maxAge = maxAge; } return; }
+    } else I.queue = I.queue.filter((q) => q.tag !== 'co');   // only the latest callout matters
     const grp = groupOf(tag);
     if (grp) I.queue = I.queue.filter((q) => groupOf(q.tag) !== grp);
-    const item = { rel, prio, tag, t: now, maxAge, gainDb, system };
-    if (!I.voice) startVoice(I, item);
-    else if (I.voice.prio < prio) {
-      const cur = I.voice; try { cur.src && cur.src.stop(); } catch { /* */ }
-      I.ended[cur.tag] = now; traceAdd('voice-', cur.tag, { cut: true });
-      I.voice = null; startVoice(I, item);
-    } else I.queue.push(item);
+    I.queue.push({ rel, prio, tag, t: now, maxAge, gainDb, system, wait, hold });
+    if (!ready(rel)) getBuffer(rel).then((buf) => { if (buf && inst === I) startNext(I); });
+    startNext(I);
+  }
+  const ready = (rel) => !!bufCache.get(rel)?.ready;
+  /** Said to the end, or so nearly that the pilot has the word. */
+  const ENOUGH = 0.6;
+  function heard(I, v, now) {
+    if (v.src && now >= v.from + ENOUGH * (v.end - v.from) - 1e-3) { I.heard[v.tag] = now; }
+  }
+  function cutVoice(I, now = ctx.currentTime) {
+    const v = I.voice;
+    if (!v) return;
+    try { if (v.src) { v.gain.setTargetAtTime(0, now, 0.004); v.src.stop(now + 0.03); } } catch { /* */ }      // (not in the middle of a wave: a click)
+    I.voice = null;
+    I.ended[v.tag] = now; heard(I, v, now);
+    traceAdd('voice-', v.tag, { cut: true });
+  }
+
+  function startNext(I) {
+    const now = ctx.currentTime;
+    if (I.queue.length > 1) I.queue.sort((a, b) => b.prio - a.prio || a.t - b.t);
+    for (let i = 0; i < I.queue.length; i++) {
+      const it = I.queue[i];
+      if (now - it.t > it.maxAge) { I.queue.splice(i--, 1); continue; }
+      if (!ready(it.rel)) continue;                                     // (its file is on the way: the next one may speak)
+      if (I.voice ? it.wait || it.prio <= I.voice.prio : now < I.holdUntil && it.prio < I.holdPrio) return;
+      I.queue.splice(i, 1);
+      if (I.voice) cutVoice(I, now);
+      startVoice(I, it);
+      return;
+    }
   }
 
   function startVoice(I, item) {
-    I.voice = { ...item, src: null, end: ctx.currentTime + 2 };
+    I.voice = { ...item, src: null, from: 0, end: ctx.currentTime + 2 };
     const v = I.voice;
     traceAdd('voice', item.tag, { rel: item.rel });
     getBuffer(item.rel).then((buf) => {
       if (I.voice !== v) return;
-      if (!buf || alertsHeld() || ctx.currentTime - item.t > item.maxAge) { I.voice = null; return; }
+      if (!buf || alertsHeld()) { I.voice = null; return; }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const gn = gainNode(db(item.gainDb || 0));
       src.connect(gn).connect(G.alert);
       src.start();
       src.onended = () => { try { gn.disconnect(); } catch { /* */ } };
-      v.src = src;
-      v.end = ctx.currentTime + buf.duration;
+      v.src = src; v.gain = gn.gain;
+      v.from = ctx.currentTime;
+      v.end = v.from + buf.duration;
     });
   }
 
   function serviceVoices(I) {
-    const now = ctx.currentTime;
-    if (I.voice && now >= I.voice.end) {
-      const st = I.ruleState[I.voice.tag];
+    const now = ctx.currentTime, v = I.voice;
+    if (v && now >= v.end) {
+      const st = I.ruleState[v.tag];
       if (st) st.next = now + (st.repeat ?? 1);
-      I.ended[I.voice.tag] = now;
+      I.ended[v.tag] = now;
+      heard(I, v, now);
+      if (v.hold) { I.holdUntil = now + v.hold; I.holdPrio = v.prio; }
       I.voice = null;
     }
-    if (!I.voice && I.queue.length) {
-      I.queue.sort((a, b) => b.prio - a.prio || a.t - b.t);
-      while (I.queue.length) {
-        const it = I.queue.shift();
-        if (now - it.t <= it.maxAge) { startVoice(I, it); break; }
-      }
-    }
+    if (I.queue.length) startNext(I);
   }
 
   function dequeueTag(I, tag) {
@@ -1256,27 +1297,28 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function makeIo(I) {
     const io = {
       now: 0, sys: '',
-      say(tag, rel, prio, o = {}) { enqueueVoice(I, rel, prio, tag, o.maxAge ?? 1.5, o.gainDb ?? 0, o.system ?? io.sys); },
+      say(tag, rel, prio, o = {}) { enqueueVoice(I, rel, prio, tag, o.maxAge ?? 1.5, o.gainDb ?? 0, o.system ?? io.sys, o); },
       speaking(tag) {
         if (tag == null) return !!I.voice;
-        return !!(I.voice && I.voice.tag === tag) || I.queue.some((q) => q.tag === tag);
+        return !!(I.voice && I.voice.tag === tag) || I.queue.some((q) => q.tag === tag && ready(q.rel));
       },
-      speakingSystem(name) { return !!(I.voice && I.voice.system === name) || I.queue.some((q) => q.system === name); },
+      speakingSystem(name) { return !!(I.voice && I.voice.system === name) || I.queue.some((q) => q.system === name && ready(q.rel)); },
       endedAt(tag) { return I.ended[tag] ?? -99; },
+      /** when a message of this tag was last heard (nearly) to its end: a dropped or cut one was not */
+      heardAt(tag) { return I.heard[tag] ?? -99; },
       // why: short cause label recorded in the trace (e.g. CRC 'overspeed' vs 'gearNotDown')
       loop(id, on, why) { if (on) { const k = `${io.sys}:${id}`; I.loopReq[k] = true; if (why && !I.loopWhy[k]) I.loopWhy[k] = why; } },
       /** cut a playing / queued voice of this tag at once (its condition cleared) */
       stop(tag) {
         I.queue = I.queue.filter((q) => q.tag !== tag);
-        if (I.voice && I.voice.tag === tag) {
-          const cur = I.voice; try { cur.src && cur.src.stop(); } catch { /* */ }
-          I.ended[tag] = ctx.currentTime; traceAdd('voice-', tag, { cut: true }); I.voice = null;
-        }
+        if (I.voice && I.voice.tag === tag) cutVoice(I);
       },
       tone(rel, o = {}) {
-        if (!alertPrefs.chimes || !hush.info || alertsHeld() || unavailable(rel)) return;
-        playFile(I, rel, { bus: G.alert, gain: db(o.gainDb ?? 0) }); traceAdd('tone', o.tag || rel, { rel });
-        I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (manifest?.[rel]?.dur ?? 1.5));
+        if (!alertPrefs.chimes || !hush.info || alertsHeld() || unavailable(rel)) return false;
+        if (o.again && (!ready(rel) || ctx.currentTime < (I.toneUntil || 0))) { getBuffer(rel); return false; }      // (one after the other)
+        playFile(I, rel, { bus: G.alert, gain: db(o.gainDb ?? 0), maxLate: 3 }); traceAdd('tone', o.tag || rel, { rel });
+        I.toneUntil = Math.max(I.toneUntil || 0, ctx.currentTime + (VOICES[rel]?.dur ?? manifest?.[rel]?.dur ?? 1.5));
+        return true;
       },
     };
     return io;
@@ -1286,7 +1328,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     for (const sys of I.systems) { try { sys.reset(); } catch { /* */ } }
     I.graceUntil = now + 1.5;                      // smoothed readouts settle after a (re)spawn
     I.fcuValid = false;
-    I.ended = {};
+    I.ended = {}; I.heard = {}; I.holdUntil = 0;
+    I.s.flares = null; I.s.lockT = -99; I.homeT = -9;
   }
 
   // ------------------------------------------------------------------------------------------------ events
@@ -1452,20 +1495,17 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     src.onended = () => { try { out.disconnect(); } catch { /* */ } };
   }
 
-  // F-16 VMS countermeasure messages (profiles with alerts.counter): COUNTER when the limited flare load reaches its
-  // bingo quantity, CHAFF FLARE when it is empty (on the salvo that empties it and on a press with nothing left, at most
-  // every 4 s). src/app/main.js reports every salvo / empty press: flares({ left, limited, empty }).
-  function flares({ left = null, limited = false, empty = false } = {}) {
-    const I = inst;
-    if (!ctx || !I || idleSuspended) return;
-    const C = I.profile.alerts && I.profile.alerts.counter;
-    if (!C || !limited) return;
-    const now = ctx.currentTime;
-    if (left === 0 || empty) {
-      if (now - (I.chaffT ?? -9) < 4) return;
-      I.chaffT = now;
-      enqueueVoice(I, C.empty, 2, 'vms:chaffflare', 2, 0, 'vms');
-    } else if (left === (C.bingo ?? 2)) enqueueVoice(I, C.low, 2, 'vms:counter', 2, 0, 'vms');
+  // What the dispenser tells the voice message system (f16Vms): src/app/main.js reports every salvo and every press with nothing left.
+  // LOW comes at `bingo` left, as set in the real one.
+  function flares({ left = 0, limited = false, empty = false } = {}) {
+    if (ctx && inst && !idleSuspended) inst.s.flares = { left, limited, empty, bingo: 2 };
+  }
+  /** The radar has locked on by itself in a dogfight mode: "LOCK" in the F-16 → true; false: this aircraft has no word for it. */
+  function radarLock() {
+    const file = inst?.profile.alerts?.lock;
+    if (!ctx || !file || idleSuspended || alertPrefs.voice !== 'all' || !ready(file)) return false;
+    inst.s.lockT = ctx.currentTime;
+    return true;
   }
 
   /** Air refuelling (src/refuel/runtime.js, every step): boom in the receptacle, and whether fuel flows through it. */
@@ -1548,7 +1588,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (I.histN) {
       const j = ((I.histHead - 1 + HIST) % HIST) * 4;
       const dx = vB.x - I.hist[j + 1], dy = vB.y - I.hist[j + 2], dz = vB.z - I.hist[j + 3];
-      if (dx * dx + dy * dy + dz * dz > (1500 * dt + 50) ** 2) { I.histN = 0; I.teleport = true; }
+      if (dx * dx + dy * dy + dz * dz > (1500 * clamp(now - I.hist[j], dt, 3) + 50) ** 2)      // (a long frame is no teleport)
+        { I.histN = 0; I.teleport = true; }
     }
     histPush(I, now, vB);
     // camera velocity (for the Mach cone test and teleport detection)
@@ -1687,12 +1728,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       }
     } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
+    // a fighter's headset: engine and wind make room for a voice, 4 dB, quickly there and slowly back
+    const room = (I.voice || ctx.currentTime < I.holdUntil) && s.cockpit && I.profile.category === 'fighter' ? 0.63 : 1;
+    I.room += (room - I.room) * (1 - Math.exp(-dt / (room < I.room ? 0.06 : 0.35)));
     for (const L of I.layers) {
       const def = L.def;
       const e = L.ei >= 0 ? s.eng[L.ei] : s.eng[0];
       let g = 0;
       try { g = Math.max(0, num(def.gain(s, e))); } catch { g = 0; }
-      const gain = g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * (hush.layers[def.id] ?? 1);
+      const gain = g * L.norm * (L.cat === 'engine' ? volE : volA) * hush.bed * I.room * (hush.layers[def.id] ?? 1);
       // An active mechanism can pass background downloads, including on a phone.
       if (!L.src && gain > 0) {
         if (L.retryAt && performance.now() >= L.retryAt) {
@@ -1837,7 +1881,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   const api = {
     muted: false,
-    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, flares, refuel,
+    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, flares, radarLock, refuel,
     get volumes() { return { ...vol }; },
     get alertPrefs() { return { ...alertPrefs }; },
     // The ground radio checks an active transmission every simulation
@@ -1846,11 +1890,13 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     get context() { return ctx; },
     get analyser() { return G ? G.analyser : null; },
     trace,                                              // alert trace: { t, kind: voice|voice-|tone|loop+|loop-|apd|apd-, id, rel, why }
+    /** a warning is being spoken, the short pause before it is said again included */
+    get speaking() { return !!(ctx && inst && !userPaused && (inst.voice || ctx.currentTime < inst.holdUntil)); },
     /** true while any aural alert sounds (voice playing / queued, alert loop, A/P-disconnect alert, alert tone) */
     get alertActive() {
       const I = inst;
       if (!I || !ctx || userPaused) return false;
-      if (I.voice || I.queue.length || I.apd || ctx.currentTime < (I.toneUntil || 0)) return true;
+      if (I.voice || I.queue.some((q) => ready(q.rel)) || I.apd || ctx.currentTime < (I.toneUntil || 0)) return true;
       for (const k in I.sysLoops) if (I.sysLoops[k].on) return true;
       return false;
     },

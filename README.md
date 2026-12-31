@@ -238,7 +238,7 @@ The older island prototype (a Cessna over a small island) is still in `ada.html`
 | What | Licence |
 |---|---|
 | Code (everything in this repository unless listed below) | [Apache License 2.0](LICENSE) |
-| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps and screenshots | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
+| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps, screenshots and fighter voices (`src/audio/voices/**/*.mp3`) | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
 | Map data in `data/` and `blender/landmarks*/layout.json`; OSM-derived data inside the assets | [ODbL 1.0](data/README.md) |
 | FlightGear-derived sounds (`tools/audio/third_party/flightgear/` and the sounds made from them) | GPL-2.0 |
 | B612 fonts (`src/avionics/fonts/`) | SIL OFL 1.1 |
@@ -265,7 +265,7 @@ and the pipelines were written with AI coding assistants; the commits say so.
 - **Software and fonts:** three.js, meshoptimizer, fflate, ktx-parse and zstddec (MIT); the Draco decoder and the
   Basis Universal transcoder (Apache-2.0); B612 (OFL-1.1); Material Icons (Apache-2.0) and Feather Icons (MIT) glyphs.
 - **Sounds:** most sounds (engines, rotor, wind, systems, chimes, warning tones) are synthesised by the project's own
-  scripts in `tools/audio/`. Some voices and sound effects were generated with ElevenLabs (paid plan); no real
+  scripts in `tools/audio/`. Some voices and sound effects were generated with ElevenLabs (grant plan); no real
   person's voice was cloned. The autopilot-disconnect sounds are derived from the FlightGear A320-family and
   737-800YV aircraft (GPL-2.0, see `tools/audio/third_party/`). Real cockpit recordings were used only to measure
   levels and spectra; none of their audio is in the game.
@@ -368,7 +368,7 @@ olmayan marka boyaları da gösterebilir.
 Harita verisi © OpenStreetMap katkıcıları (ODbL), Overture Maps Foundation, Copernicus DEM (© DLR e.V., © Airbus
 Defence and Space GmbH), Copernicus Sentinel verisi (2026), EMODnet Batimetri (CC BY 4.0), USGS 3DEP, USDA NAIP,
 NOAA NCEI, DataSF, OurAirports ve DHMİ AIP Türkiye. Seslerin çoğu projenin kendi betikleriyle sentezlenir; bazı
-sesli uyarılar ve ses efektleri ElevenLabs ile (ücretli plan) üretildi, gerçek bir kişinin sesi klonlanmadı; otopilot
+sesli uyarılar ve ses efektleri ElevenLabs ile (hibe planı) üretildi, gerçek bir kişinin sesi klonlanmadı; otopilot
 ayırma sesleri FlightGear uçaklarından türetildi (GPL-2.0).
 
 ### Ticari markalar
