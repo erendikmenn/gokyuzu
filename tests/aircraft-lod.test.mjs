@@ -5,7 +5,7 @@ const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail }
 
 let entries = [];
 globalThis.performance.getEntriesByType = (t) => (t === 'resource' ? entries : []);
-const { measuredMbps, graftLod } = await import('../src/app/aircraft-lod.js');
+const { measuredMbps, graftLod, graftLodInAir, gearInOneMesh } = await import('../src/app/aircraft-lod.js');
 const THREE = await import('three');
 const { readFileSync } = await import('node:fs');
 // a response body: bytes over [responseStart, responseEnd] ms; transferSize = body + ~300 B of headers
@@ -50,12 +50,33 @@ const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array
   const ground = skeleton(), g = graftLod(ground, lodScene(false));
   check('ground start: one mesh, no legs of its own', g.legs.length === 0 && parts(ground).length === 1);
   check('a LOD with its own gear nodes is left to the rig', graftLod(skeleton(), lodScene(true), { airborne: true }).legs.length === 0);
-  // (an online player's aircraft: the bay doors hang on the skeleton's own, to be shut; a rod of the legs outside every leg is still a leg)
+  // (the bay doors hang on the skeleton's own, to be shut; a rod of the legs outside every leg is still a leg)
   const bay = (name) => { const r = skeleton(); r.children[0].name = name; return r; };
-  const door = bay('gear_door_nose'), d = graftLod(door, lodScene(false), { airborne: true, doors: true });
+  const door = bay('gear_door_nose'), d = graftLod(door, lodScene(false), { airborne: true });
   check('doors: they hang on their own node, not with the legs', d.legs.length === 0 && door.children[0].children.some((m) => m.userData.lod && height(m) === -2), d.legs.length);
-  check('a player\'s own aircraft: they go with the legs', graftLod(bay('gear_door_nose'), lodScene(false), { airborne: true }).legs.length === 1);
   check('the rods between the legs are legs', graftLod(bay('link_main_L'), lodScene(false), { airborne: true }).legs.length === 1);
+  // (the full model's file has its doors shut, the LOD has them open: the type's rig says where, and the doors shut with it)
+  const hinged = () => {
+    const r = bay('gear_door_nose'), g = r.children[0].children[0].geometry;
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.1, -1.1, -2.1), new THREE.Vector3(1.1, 0.1, -1.9));   // (shut; a quarter turn about X opens it: y = -2)
+    return r;
+  };
+  const createRig = (r) => ({ update: (dt, v) => { r.children[0].rotation.x = -v.gear * Math.PI / 2; } });
+  const shut = hinged(), inAir = graftLodInAir(shut, hinged(), createRig, lodScene(false)), panel = parts(shut).find((m) => height(m) === -2);
+  check('air start: the bay door of the LOD hangs on its hinge', panel?.parent === shut.children[0] && inAir.legs.length === 0, panel?.parent?.name);
+  check('air start: the skeleton is at rest again for its own rig', shut.children[0].rotation.x === 0, shut.children[0].rotation.x);
+  const at = (y) => { shut.children[0].rotation.x = y; shut.updateMatrixWorld(true); return new THREE.Vector3().fromBufferAttribute(panel.geometry.attributes.position, 0).applyMatrix4(panel.matrixWorld); };
+  check('air start: open where the LOD has it, shut a quarter turn on', panel && at(-Math.PI / 2).distanceTo(new THREE.Vector3(0, -2, 0)) < 1e-6 && Math.abs(at(0).y) < 1e-6, panel && at(0).toArray());
+  check('a rod with the paint of the legs outside every leg is a leg', (() => { const l = lodScene(false); l.children[0].material.name = 'gear_piston'; return graftLod(skeleton(), l, { airborne: true }).legs.length === 2; })());
+  check('gear of its own nodes, and the airliners: not in one mesh', gearInOneMesh(lodScene(false)) && !gearInOneMesh(lodScene(true)) && (() => { const l = lodScene(false); l.name = 'b737_lod'; return !gearInOneMesh(l); })());
+  // (the F-4's leg doors close half of each main well: nothing above them may be hidden with the legs)
+  const { have, build, settle } = await import('./real-rigs.mjs');
+  if (have('f4')) {
+    const rig = await build('f4'), seen = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    settle(rig, { gear: 0, onGround: false });
+    const doors = ['gear_door_nose_fwd', 'gear_door_main_L_strut', 'gear_door_main_L_wheel', 'gear_door_main_R_strut', 'gear_door_main_R_wheel'];
+    check('F-4 stand-in, gear up: its leg doors are in view', doors.every((n) => seen(rig.object.getObjectByName(n))), doors.filter((n) => !seen(rig.object.getObjectByName(n))).join(' '));
+  }
   check('the legs follow the gear', /for \(const m of legs\) m\.visible = v\.gear > /.test(readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8')));
 }
 

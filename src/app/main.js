@@ -7,7 +7,7 @@ import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import '../core/near-shadows.js';   // and none that fray far from the middle of the map
 import { assetData, createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
-import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
+import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, graftLodInAir, gearInOneMesh, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
 import { createLiveQuality } from './live-quality.js';
 import { attachWhenReady } from './cockpit-hold.js';
@@ -895,7 +895,9 @@ async function buildStandIn(def, airborne) {
   // (the LOD load is cached: the airports' parked aircraft use the same file)
   const [json, lod] = await Promise.all([loadGlbJson(def.model.url), loader.loadGLTF(def.model.lodUrl)]);
   const skeleton = await parseSkeleton(json, loader.draco);
-  const lodParts = graftLod(skeleton, lod.scene, { airborne });
+  const lodParts = airborne && gearInOneMesh(lod.scene)
+    ? graftLodInAir(skeleton, await parseSkeleton(json, loader.draco), def.createRig, lod.scene)
+    : graftLod(skeleton, lod.scene, { airborne });
   const rig = def.createRig(skeleton);
   const { legs } = lodParts, update = rig.update;
   if (legs.length) rig.update = (dt, v, ...rest) => { for (const m of legs) m.visible = v.gear > 0.02; return update.call(rig, dt, v, ...rest); };
