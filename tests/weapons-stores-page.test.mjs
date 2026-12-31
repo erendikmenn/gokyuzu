@@ -1,5 +1,6 @@
 // The stores page (src/avionics/stores-page.js): every station has its own box inside the screen, and nothing overlaps.
-import { placeStations } from '../src/avionics/stores-page.js';
+import { STORES, CARRIERS } from '../src/weapons/catalog.js';
+import { placeStations, shortName } from '../src/avionics/stores-page.js';
 
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
@@ -16,4 +17,6 @@ for (const [name, list] of Object.entries(lists)) {
   check(at.every((a, i) => at.every((b, j) => i === j || Math.abs(a.x - b.x) >= 176 || Math.abs(a.y - b.y) >= 104)), `${name}: no box on another`);
   check(at.every(({ e, x }) => Math.sign(Math.round(e.x * 10)) === Math.sign(x - 500)), `${name}: the left wing is on the left`);
 }
+const long = [...STORES, ...CARRIERS.filter((c) => c.fuelKg)].map((e) => shortName(e.name)).filter((n) => n.length > 9);
+check(!long.length, `every store's name fits its box ${long}`);
 if (failed) process.exit(1);

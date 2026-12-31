@@ -20,6 +20,9 @@ export function placeStations(list) {
   return out;
 }
 
+/** As short as a box is wide: 'AIM-9X Sidewinder' → 'AIM-9X', '370 gal tank' → 'TK 370'. */
+export const shortName = (name) => name.replace(/^(\d+) gal tank$/i, 'TK $1').replace(/^((?:AIM|GBU)-\w+) .*$/, '$1').toUpperCase();
+
 export function createStoresPage(env, { colors: C, frame, title = 'SMS' }) {
   let of = null, places = [];
   return (g, S) => {
@@ -34,7 +37,8 @@ export function createStoresPage(env, { colors: C, frame, title = 'SMS' }) {
       if (e.bay) line(g, x - W / 2, y + H / 2 + 6, x + W / 2, y + H / 2 + 6);   // (a second line below: carried inside)
       text(g, String(e.station), x - W / 2 + 10, y - H / 2 + 32, C.cyan, 'left', font(26));
       text(g, String(e.count || 1), x + W / 2 - 10, y - H / 2 + 32, C.white, 'right', font(26));
-      text(g, e.name.toUpperCase(), x, y + 32, C.green, 'center', font(e.name.length > 8 ? 26 : 32));
+      const name = shortName(e.name);
+      text(g, name, x, y + 32, C.green, 'center', font(name.length > 8 ? 26 : 32));
     }
     const kg = (v) => `${Math.round(v / 10) * 10} KG`;
     text(g, `STORES ${kg(load.mass)}`, 130, 890, C.green, 'left', font(30));
