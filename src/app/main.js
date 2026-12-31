@@ -345,7 +345,7 @@ function flightShortcuts() {
   const rows = [];
   if (state.refuel) rows.push(...state.refuel.shortcuts);
   if (ffc && ffc.panel) rows.push({ keys:'Enter', touch:$t('GÖREV'), label:$t('Serbest uçuş görevleri listesini aç veya kapat') });
-  if (state.def?.spec.load) rows.push({ keys: 'F6', touch: $t('YÜK SAYFASI'), label: $t('Kokpit ekranında takılı yükler / harita') });
+  if (state.def?.spec.load) rows.push({ keys: 'F6', label: $t('Kokpit ekranında takılı yükler / harita') });
   input.setExtraBindings(rows);
 }
 // the cockpit's stores page (src/avionics/stores-page.js), only while something is carried
@@ -457,7 +457,7 @@ async function start() {
   if (missionReq) plan = await planMissionFor(missionReq, runways, mapId);
   // (in the menu when it stands: the browser's drawing waits 0.2 s for this once)
   if (!handheld && params.get('prewarm') !== '0') setTimeout(() => rehearseChart(uiRoot).catch(() => {}), direct || resumed || plan ? 0 : 1500);
-  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '' };
+  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '', stores: resumed.stores || '' };
   else if (plan) choice = { aircraftId: plan.aircraft, spawnId: plan.spawn.id, mission: missionReq };
   else if (params.get('mode') === 'dogfight') {
     const { arenaChoice } = await loadCode(() => import('../duel/areas.js'));
@@ -505,7 +505,7 @@ async function start() {
   const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
   // Build an intercontinental chart while the aircraft and region stream.
   const routeBackdrop = map.routeChart?.();
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || resumed || choice.duel ? '' : choice.stores || params.get('stores') || '' });   // (plan.paint: instead of the standard paint only)
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || choice.duel ? '' : resumed ? choice.stores : choice.stores || params.get('stores') || '' });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     // A cruise save can be hundreds of kilometres from any airport.
@@ -726,9 +726,10 @@ function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; 
 async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, stores = '' }) {
   const def = await loadAircraftDefinition(id);
   // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed download: the aircraft as it is
-  const storesP = stores && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(async ({ hang, STORES_URL, readLoad, flightLoad }) => {
+  const storesP = stores && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(async ({ hang, STORES_URL, readLoad, writeLoad, overweight, flightLoad }) => {
     const load = readLoad(def.id, stores);
-    return load && { id: stores, aircraft: def.id, load, flight: flightLoad(def.id, load), hang, gltf: await loader.loadGLTF(STORES_URL) };
+    if (load && overweight(def.spec, def.id, load) > 0) { console.warn('[app] stores: too heavy to take off'); return null; }   // (a link; the menu does not offer it)
+    return load && { id: stores, text: writeLoad(load), aircraft: def.id, load, flight: flightLoad(def.id, load), hang, gltf: await loader.loadGLTF(STORES_URL) };
   }).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); return null; }) : null;
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
   // change to AA or depth. Don't delay the flight for it. (?order=0: as released before, for GeForce and Radeon)
@@ -738,8 +739,10 @@ async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bar
     }).catch(() => {});   // an optional optimisation, normal draw order still works
   }
   // the livery package downloads with the model (a failed one: the standard paint, the flight goes on)
-  // (livery null/undefined: the index's default livery; '' the standard paint)
-  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(() => { if (livery == null) livery = defaultLivery(def); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
+  // (livery null/undefined: the index's default livery; '' the standard paint. A link that asks for stores and names no paint
+  // gets the standard one where the default is a display team's, which carries none)
+  const unnamed = livery == null;
+  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(() => { if (livery == null) livery = defaultLivery(def); if (storesP && unnamed && !carriesStores(def.id, livery)) livery = ''; }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
     try { prepared = await buildStandIn(def, airborne); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
@@ -1613,6 +1616,7 @@ function checkDisplayTip(fv, dt) {
 }
 
 function resetFlight() {
+  storesPage.on = false;
   legMetrics?.restart();
   if (state.longHaulUsed) clearResume();
   state.longHaul?.recorder.end();
