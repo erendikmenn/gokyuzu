@@ -578,8 +578,9 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const house=!civic&&!commercial&&area<380&&height<(r.house??9);
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   const wall=list[draw(seed,3)%list.length];
-  // Tall post-war blocks end in a terrace.
-  const tiled=!old&&height>22?0:r.tiled[house?2:old?0:1];
+  // Tall post-war blocks end in a terrace. Where houses may be tall, a
+  // small one in an old row has the roof of its row.
+  const tiled=!old&&height>22?0:r.tiled[house&&!(old&&r.house)?2:old?0:1];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
     roof:draw(seed,6)/256<tiled?r.roof:undefined};

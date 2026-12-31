@@ -192,6 +192,14 @@ for(const [id,inner,outer,old,house,flat] of [['us_northeast',[40.727,-74],[40.9
   assert.ok(new Set(offices.map(s=>s.wall.name)).size>4&&offices.every(s=>s.tower&&s.ground===named.gf_lobby),id+' offices');
   for(const s of [...flats,...offices])assert.ok(s.wall.height>5&&s.tint.length===3);
 }
+{
+  // Ten metres are a house in the suburbs of New York, with its shingles. An
+  // old row of that height keeps its flat roofs, other countries their 9 m.
+  const r=by('us_northeast'),at=(lat,lon)=>town(lat,lon,{area:100,height:10}),shingled=s=>s.roof===r.roof;
+  assert.ok(part(at(40.6714,-73.979),shingled)<.12,'flat roofs in Park Slope');
+  assert.ok(part(at(40.9,-74.05),s=>s.wall.name==='us_northeast_frame')>.6&&part(at(40.9,-74.05),shingled)>.8,'wooden suburb');
+  assert.ok(part(at(41.75,-88.1),s=>by('us_central').modern.includes(s.wall))>.8,'the limit of 9 m elsewhere');
+}
 for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.872,2.3316,70,'france_civic'],[48.858,2.349,52,'france_civic'],[48.8764,2.3188,70,'france_civic'],[51.51877,-.12616,20,'uk_portland'],[51.4993,-.1273,43,'uk_portland'],[51.5009,-.1774,44,'uk_victorian'],[51.4962,-.1395,82,'uk_victorian']]) {
   const s=styleFor({area:900,height,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon);
   assert.equal(s.wall.name,wall);assert.ok(!s.tower&&!s.ground,'no glass tower at '+lat);
