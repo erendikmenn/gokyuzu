@@ -102,7 +102,7 @@ def main():
         path = os.path.join(OUT, rel + '.mp3')
         os.makedirs(os.path.dirname(path), exist_ok=True)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-fflags', '+bitexact',
-                        '-c:a', 'libmp3lame', '-b:a', '80k', path], input=loud(y).astype('<f4').tobytes(), check=True)
+                        '-c:a', 'libmp3lame', '-b:a', '80k', path], input=loud(y, -20.5 if rel.endswith('v_lock') else -19.0).astype('<f4').tobytes(), check=True)
         with open(path, 'rb') as fh:
             data = fh.read()
         total += len(data)

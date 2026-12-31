@@ -72,6 +72,7 @@ const run = (p, sec, fn, dt = 1 / 60) => { for (let i = 0; i < Math.round(sec / 
   check('a lock out of nothing announces itself, then the same sound without a break', p.of('rwr-new').length === 1 && early === 0 && p.k('rwr-buzz') === 1);
   run(p, 8, r.step); check('a radar that stays is known: 4 dB down', near(p.k('rwr-buzz'), 0.63, 0.001));
   r.track(0); check('no radar: silence', p.k('rwr-buzz') === 0); }
+{ const p = keeper(), r = createRwr(p); check('two radars in the same moment: the bursts once', r.announced() && !r.announced()); run(p, 2, r.step); check('a later one has its own', r.announced()); }
 { const p = keeper(), r = createRwr(p); let on = 0; r.announced(); r.scan(1); const at = []; run(p, 9.3, (dt) => { r.step(dt); const k = p.k('rwr-buzz') > 0; if (k && !on) at.push(1); on = k; });
   check('a radar that only searches: a slice each time it passes', at.length === 3); r.scan(0); check('and none when it has gone', p.k('rwr-buzz') === 0); }
 { const p = keeper(), r = createRwr(p); r.announced(); run(p, 0.5, r.step); r.track(1); check('a lock right after the new radar\'s bursts does not repeat them', p.of('rwr-new').length === 0); }

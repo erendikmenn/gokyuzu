@@ -12,14 +12,14 @@ const beside = (at) => ({ x: at.x - 45, y: at.y + 1, z: at.z + 30 });
  * it sinks by 4 dB within FADE s, it is known now. One that only searches: a slice of it each time its beam passes, softer after a while (e).
  */
 const FRESH = 3, FADE = 4, KNOWN = 0.63;
-const SWEEP = 3, SLICE = 0.2, FAINT = 0.4;
+const SWEEP = 3, SLICE = 0.2, FAINT = 0.5;
 export function createRwr(p) {
   let track = false, scan = false, seen = 0, quiet = 9, hum = 0, age = 0;
   const strength = () => 1 - (1 - KNOWN) * Math.round(20 * clamp((age - FRESH) / FADE)) / 20;
   const buzz = (k) => { if (k !== hum) { hum = k; p.loop('rwr-buzz', k, HERE); } };
   return {
-    /** A new emitter has been announced (rwr-new): its lock a moment later does not say so twice. */
-    announced() { quiet = 0; },
+    /** A new emitter: true when its bursts are to be played (not over those of another), and its lock a moment later does not repeat them. */
+    announced() { const first = quiet > RWR.sec; if (first) { quiet = 0; if (track) age = -RWR.sec; } return first; },
     track(k) {
       const on = k > 0;
       if (on && !track && quiet > RWR.sec) { p.shot('rwr-new', HERE, 1, 1); quiet = 0; }

@@ -91,7 +91,10 @@ Four independent reviewers (tones, real aircraft, code, mix) agreed on this.
 7. **Voice**: made from a description, nobody's voice copied; every word by the same one. Median pitch about 200 Hz, falling; PULLUP two semitones
    higher and quicker. Headset 300-5000 Hz (S3: the intercom passes up to about 5.6 kHz), no hiss. A machine that writes down speech understood each word.
 8. **Levels** (LUFS while it sounds, before the alerts' volume): voices −19, bursts −25, a radar's steady sound −28 and later −32. A voice takes the tones
-   down 6 dB, engine and wind 4 dB; it silences only the horn and the low-speed tone.
+   down 6 dB, engine and wind 4 dB, through the pause before it is repeated too; it silences only the horn and the low-speed tone. Measured in the mix
+   of a fight at full burner: new radar 21 dB above what the engine covers, steady 18 and 12, BINGO 21, PULLUP 17 (15-25 is usual for warnings).
+   The launch tone, once something is fired: 0 dB in the catalogue, the engine 4 dB down, the radar held back by `step(dt, true)`, voices but PULLUP
+   wait 1.4 s.
 
 Assumed for the F-35, taken from the F-16: the gear horn and its limits (190 kt, 10,000 ft, 250 ft/min), the pitch and limits of the low-speed tone, and
 the words ALTITUDE and BINGO. Published is only that a low-speed tone, a warning tone and PULL-UP exist.

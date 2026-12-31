@@ -1729,7 +1729,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
     // a fighter's headset: engine and wind make room for a voice, 4 dB, quickly there and slowly back
-    const room = I.voice && s.cockpit && I.profile.category === 'fighter' ? 0.63 : 1;
+    const room = (I.voice || ctx.currentTime < I.holdUntil) && s.cockpit && I.profile.category === 'fighter' ? 0.63 : 1;
     I.room += (room - I.room) * (1 - Math.exp(-dt / (room < I.room ? 0.06 : 0.35)));
     for (const L of I.layers) {
       const def = L.def;
@@ -1890,7 +1890,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     get context() { return ctx; },
     get analyser() { return G ? G.analyser : null; },
     trace,                                              // alert trace: { t, kind: voice|voice-|tone|loop+|loop-|apd|apd-, id, rel, why }
-    get speaking() { return !!(ctx && inst?.voice && !userPaused); },
+    /** a warning is being spoken, the short pause before it is said again included */
+    get speaking() { return !!(ctx && inst && !userPaused && (inst.voice || ctx.currentTime < inst.holdUntil)); },
     /** true while any aural alert sounds (voice playing / queued, alert loop, A/P-disconnect alert, alert tone) */
     get alertActive() {
       const I = inst;
