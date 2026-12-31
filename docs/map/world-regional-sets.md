@@ -40,8 +40,10 @@ Słubice komşunun setini, České Velenice ortak dokuları giyer.
 
 - Bir set sekiz dokudur: **altı cephe, bir sokak katı, bir çatı.** Sıraları sabittir (`city-regions.js`, `fallbacks`).
 - Ortak doku dizisinin sonunda (42 katman) sekiz yedek katman durur. İlk set gelene kadar yedek katmanlar benzer San
-  Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez. Çatının yerinde
-  kiremitli ülkede (`clay:true`) kırmızı kiremit, ötekilerde gri çakıl durur; arduvaz ve çinko kırmızı başlamaz.
+  Francisco dokularını, sonraki ülkelerde bir önceki seti gösterir, yani hiçbir an boş duvar görünmez. Çatının yerinde,
+  resmi kırmızı olan sette (`clay:true`) kırmızı kiremit, ötekilerde gri çakıl durur; arduvaz ve çinkonun rengi kırmızı
+  resimle çarpılıp parlak kırmızıya dönmez. Hangisinin duracağı şehir dokusu kurulurken üzerinde bulunulan yere göre
+  seçilir: seti inmeden sınır geçilirse önceki yerin çatısı kalır.
 - **Yalnız üzerinde uçulan ülkenin seti iner** (`city-regional.js`) ve yedek katmanların üstüne yazılır. Başka ülkenin
   setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 3 km ötesine geçmek ya da komşunun eski bir kentine
   (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Barselona ve Kiklad adaları gibi
@@ -84,7 +86,7 @@ Słubice komşunun setini, České Velenice ortak dokuları giyer.
 3. `src/maps/world/city-regions.js`, `regions` dizisine bir kayıt eklenir: ülkenin kaba sınırı (`lands`, [boylam,
    enlem]), hücrelerin metre cinsinden ölçüsü ve renkleri, hangi cephenin nerede kullanılacağı (`old`, `modern`,
    `houses`, `commerce`, `civic`), eski binaların avlu yüzü (`rear`), eski kent merkezleri (`cores`), merkez
-   dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatı dokusu kırmızı kiremitse `clay:true`, çatısı eğimli çizilecek en büyük yapı
+   dışındaki eski bina payı (`age`, verilmezse 0,2; 0,35'i aşarsa bütün ülke eski kent sayılır), kiremit oranı (`tiled`), çatı resminin kendisi kırmızıysa `clay:true` (kırmızıyı renk listesi veriyorsa yazılmaz), çatısı eğimli çizilecek en büyük yapı
    (`pitched`, verilmezse 450 m² ve 16 m; bütün çatıları düz olan yerde `[1,1]`). Renk sayısı ile cephe listelerinin uzunluğunun ortak böleni olmamalı
    (son setlerde renkler yedişer), yoksa bir cephe renklerinin yalnız bir kısmını alır. `paint` için verilen `ground`
    değeri en açık renkten koyu olmamalı, yoksa açık renkler tek beyaza düşer. Hücrenin ölçüsü aynı
