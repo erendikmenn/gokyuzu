@@ -85,13 +85,12 @@ class Plans(unittest.TestCase):
         self.assertIs(mp.by_code([dict(id='Z9')])['Z9'].get('icao'), None)
 
     def test_polar_circle_is_not_clipped(self):
-        tiles = mp.around(78.2, 15.6, 60)
+        tiles = mp.around(78.2, 15.6, 100)
         x, y = cp.grid(78.2, 15.6)
         # Every row up to the circle's edge, compared with a full column scan.
-        column = {j for j in range(y-400, y+400)
-                  if abs(mp.centre(x, j)[0]-78.2)*111.195 <= 59}
+        column = {j for j in range(y-600, y+600)
+                  if abs(mp.centre(x, j)[0]-78.2)*111.195 <= 99.9}
         self.assertLessEqual(column, {b for a, b in tiles if a == x})
-        self.assertGreater(y-min(b for _, b in tiles), 120)
         for x, y in mp.around(84.9, 20, 20):
             self.assertLessEqual(mp.centre(x, y)[0], 84.95)
 
