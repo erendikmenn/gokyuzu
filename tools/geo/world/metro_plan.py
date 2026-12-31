@@ -30,13 +30,16 @@ def centre(x, y):
 def around(lat, lon, km):
     """Tiles whose centre is within km. The tile under the point always counts."""
     x, y = cp.grid(lat, lon)
-    side = 40075.017/cp.N*math.cos(math.radians(lat))
+    # Mercator tiles shrink towards the pole. Size the search by the far edge.
+    side = 40075.017/cp.N*math.cos(math.radians(min(84.95, abs(lat)+km/111.195)))
     reach = math.ceil(km/side)+1
     tiles = {(x, y)}
     for i in range(-reach, reach+1):
         for j in range(max(0, y-reach), min(cp.N-1, y+reach)+1):
             a = (x+i) % cp.N
             la, lo = centre(a, j)
+            if abs(la) > 84.95:
+                continue
             east = ((lo-lon+180) % 360-180)*111.195*math.cos(math.radians((la+lat)/2))
             if math.hypot(east, (la-lat)*111.195) <= km:
                 tiles.add((a, j))
@@ -61,6 +64,13 @@ def approaches(field):
     return tiles
 
 
+def by_code(airports):
+    """ICAO code first. The OurAirports id only where no field owns it as a code."""
+    known = {a['id']: a for a in airports}
+    known.update({a['icao']: a for a in airports if a.get('icao')})
+    return known
+
+
 def plan(areas, fields):
     result, seen = [], set()
     for area in areas:
@@ -70,7 +80,10 @@ def plan(areas, fields):
                 raise ValueError('Unknown airport '+code)
             tiles |= approaches(fields[code])
         x, y = cp.grid(area['lat'], area['lon'])
-        for a, b in sorted(tiles-seen, key=lambda t: ((t[0]-x)**2+(t[1]-y)**2, t)):
+        def rank(t):
+            across = (t[0]-x+cp.N//2) % cp.N-cp.N//2
+            return across**2+(t[1]-y)**2, t
+        for a, b in sorted(tiles-seen, key=rank):
             lat, lon = centre(a, b)
             result.append(dict(name=area['name'], lat=lat, lon=lon, radius=0))
         seen |= tiles
@@ -84,7 +97,6 @@ if __name__ == '__main__':
     parser.add_argument('airports', type=Path, help='Existing world-airports folder')
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
-    known = {a['id']: a for a in airport_fields(args.airports)}
-    sites = plan(json.loads(args.areas.read_bytes()), known)
+    sites = plan(json.loads(args.areas.read_bytes()), by_code(airport_fields(args.airports)))
     args.output.write_text(json.dumps(sites, ensure_ascii=False))
     print('tiles', len(sites))

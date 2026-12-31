@@ -222,8 +222,14 @@ def coalesce(wanted, pointers, gap=48000):
 
 def build(args):
     out = args.output
+    if (out/'map.json').resolve() == args.base.resolve() or (
+            args.archive and out.resolve() in (args.archive.resolve(), (args.archive/'map').resolve())):
+        raise ValueError('Choose an output folder outside the archive')
+    source = args.base.read_bytes()
+    existing = json.loads(source)
+    if args.archive is None and any(k in existing for k in ('survey52', 'planet53')):
+        raise ValueError('This base has nested indexes. Pass --archive')
     out.mkdir(exist_ok=True, parents=True)
-    existing = json.loads(args.base.read_bytes())
     places = json.loads(args.plan.read_bytes())
     if args.limit < 0:
         raise ValueError('Negative byte limit')
@@ -330,7 +336,7 @@ def build(args):
         if len(summary) <= 60:
             print(name, row, flush=True)
     dump(out/'coverage.json', {'credit': CREDIT, 'source': args.source,
-                               'base': hashlib.sha256(args.base.read_bytes()).hexdigest(),
+                               'base': hashlib.sha256(source).hexdigest(),
                                'areas': summary, 'regions': report})
 
 

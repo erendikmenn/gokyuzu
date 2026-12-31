@@ -36,6 +36,8 @@ def record(root, row):
 
 
 def survey_pages(data):
+    if len(data) < 12:
+        raise ValueError('Invalid survey index')
     magic, rows, files = struct.unpack_from('<4sII', data)
     if magic != b'IWS2' or len(data) != 12+files*12+rows*16:
         raise ValueError('Invalid survey index')
@@ -49,6 +51,8 @@ def survey_pages(data):
 
 def planet_pages(root, data, wanted):
     """Subset of {address: key} with a payload. Reads only the leaves needed."""
+    if len(data) < 8:
+        raise ValueError('Invalid planet index')
     magic, count = struct.unpack_from('<4sI', data)
     if magic != b'P53D' or len(data) != 8+count*24:
         raise ValueError('Invalid planet index')
@@ -64,6 +68,8 @@ def planet_pages(root, data, wanted):
     for i, addresses in groups.items():
         first, last, size, name = leaves[i]
         leaf = record(root, (name, 0, size))
+        if len(leaf) < 12:
+            raise ValueError('Invalid planet leaf '+name)
         magic, rows, files = struct.unpack_from('<4sII', leaf)
         if magic != b'P53L' or len(leaf) != 12+files*12+rows*20:
             raise ValueError('Invalid planet leaf '+name)

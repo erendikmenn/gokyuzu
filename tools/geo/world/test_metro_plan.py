@@ -1,10 +1,12 @@
 """Offline fixtures for circular city plans and nested archive lookups."""
 import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
 import struct
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 try:
@@ -52,8 +54,41 @@ class Plans(unittest.TestCase):
         keys = list(cp.requests_for(sites, {}, []).values())
         self.assertEqual(len(keys), len(sites))
         self.assertEqual({s['name'] for s in sites}, {'a', 'b'})
+        # The nearest tiles come first, also across the antimeridian.
+        lons = [s['lon'] for s in mp.plan([dict(name='t', lat=-16.69, lon=-179.98, km=12)], {})[:5]]
+        self.assertTrue(any(v > 0 for v in lons) and any(v < 0 for v in lons))
         with self.assertRaises(ValueError):
             mp.plan([dict(name='a', lat=1, lon=1, km=1, airports=['XXXX'])], {})
+
+
+    def test_slanted_runway_corridor_and_airport_circle(self):
+        # Runway 04/22 at 50 N. North and east must both point the right way.
+        north, east = math.cos(math.radians(40)), math.sin(math.radians(40))
+        end = mp.offset(50, 10, 3*east, 3*north)
+        field = dict(id='X1', icao='XAAA', lat=50, lon=10,
+                     runways=[dict(a=dict(lat=50, lon=10), b=dict(lat=end[0], lon=end[1]))])
+        sites = mp.plan([dict(name='a', lat=48, lon=10, km=1, airports=['XAAA'])], mp.by_code([field]))
+        tiles = {cp.grid(s['lat'], s['lon']) for s in sites}
+        for km in range(-20, 24):
+            self.assertIn(cp.grid(*mp.offset(50, 10, km*east, km*north)), tiles, km)
+        for km in (-12, 14):
+            self.assertIn(cp.grid(*mp.offset(50, 10, km*east+2*north, km*north-2*east)), tiles)
+            self.assertNotIn(cp.grid(*mp.offset(50, 10, km*east+8*north, km*north-8*east)), tiles)
+            self.assertNotIn(cp.grid(*mp.offset(50, 10, -km*east, km*north)), tiles)
+        self.assertIn(cp.grid(*mp.offset(50, 10, 4*north, -4*east)), tiles)
+
+    def test_icao_wins_over_another_fields_id(self):
+        a, b = dict(id='OIBH', icao='OIBX'), dict(id='IR-1', icao='OIBH')
+        known = mp.by_code([a, b])
+        self.assertIs(known['OIBH'], b)
+        self.assertIs(known['OIBX'], a)
+        self.assertIs(mp.by_code([dict(id='Z9')])['Z9'].get('icao'), None)
+
+    def test_polar_circle_is_not_clipped(self):
+        tiles = mp.around(78.2, 15.6, 60)
+        self.assertIn(cp.grid(78.2+58/111.195, 15.6), tiles)
+        for x, y in mp.around(84.9, 20, 20):
+            self.assertLessEqual(mp.centre(x, y)[0], 84.95)
 
 
 @unittest.skipIf(cp is None, 'Install the optional PMTiles build dependency')
@@ -87,6 +122,76 @@ class Resident(unittest.TestCase):
             rs.survey_pages(struct.pack('<4sII', b'IWS2', 3, 1))
         with self.assertRaises(ValueError):
             rs.planet_pages(None, b'P53D'+struct.pack('<I', 2), {})
+        for short in (b'IWS2', b''):
+            with self.assertRaises(ValueError):
+                rs.survey_pages(short)
+            with self.assertRaises(ValueError):
+                rs.planet_pages(None, short, {})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            index, a = self.archive(root)
+            name, _, size = index['planet53']
+            with self.assertRaises(ValueError):
+                rs.record(root, [name, 0, size+1])
+            top = bytearray(rs.record(root, index['planet53']))
+            struct.pack_into('<I', top, 12, struct.unpack_from('<I', top, 12)[0]+1)
+            with self.assertRaises(ValueError):
+                rs.planet_pages(root, bytes(top), {a-rs.FIRST: 'x'})
+
+    def test_build_counts_every_kind_and_only_adds(self):
+        from pmtiles.writer import write
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'archive').mkdir()
+            index, a = self.archive(root/'archive')
+            x, y = 8300, 5630
+            near = {cp.zxy_to_tileid(14, x+i, y+j): f'osm/{x+i}-{y+j}' for i in range(-3, 4) for j in range(-3, 4)}
+            planet = {t for t in near if t in (a, a+1, a+5)}
+            self.assertTrue(planet)
+            rest = [t for t in sorted(near) if t not in planet]
+            direct, survey, empty, absent, new = rest[:5]
+            row = pp.store(root/'archive', survey_index.pack({near[survey]: ['a'*24, 0, 9]}))
+            index['survey52'] = [row, 0, (root/'archive/map'/(row+'.bin')).stat().st_size]
+            index[near[direct]] = ['c'*24, 0, 7]
+            base = root/'archive/map.json'
+            base.write_text(json.dumps(index))
+            asked = sorted(planet)+[direct, survey, empty, absent, new]
+            sites = []
+            for t in asked:
+                lat, lon = mp.centre(*map(int, near[t][4:].split('-')))
+                sites.append(dict(name='a', lat=lat, lon=lon, radius=0))
+            (root/'plan.json').write_text(json.dumps(sites))
+            with write(root/'source.pmtiles') as writer:
+                for t in sorted(asked):
+                    if t != absent:
+                        writer.write_tile(t, gzip.compress(layer(b'poi' if t == empty else b'building')))
+                writer.finalize({'tile_type': cp.TileType.MVT, 'tile_compression': cp.Compression.GZIP}, {})
+            args = SimpleNamespace(source=str(root/'source.pmtiles'), base=base, plan=root/'plan.json',
+                                   output=root/'out', archive=root/'archive', limit=9000, cached=False,
+                                   workers=1, cache=None)
+            before = base.read_bytes()
+            cp.build(args)
+            pages = json.loads((root/'out/pages.json').read_bytes())
+            self.assertEqual(set(pages), {near[new]})
+            self.assertEqual(json.loads((root/'out/map.json').read_bytes()), {**index, **pages})
+            report = json.loads((root/'out/coverage.json').read_bytes())
+            self.assertEqual(report['base'], hashlib.sha256(before).hexdigest())
+            self.assertEqual(report['areas']['a'], dict(tiles=len(asked), already=len(planet)+2, added=1,
+                                                       absent=1, empty=1, skipped=0))
+            args.limit = 0
+            args.output = root/'none'
+            cp.build(args)
+            report = json.loads((root/'none/coverage.json').read_bytes())['areas']['a']
+            self.assertEqual((report['added'], report['skipped']), (0, 2))
+            for output in (root/'archive', root/'archive/map'):
+                args.output = output
+                with self.assertRaises(ValueError):
+                    cp.build(args)
+            args.output, args.archive = root/'late', None
+            with self.assertRaises(ValueError):
+                cp.build(args)
+            self.assertFalse((root/'late').exists())
+            self.assertEqual(base.read_bytes(), before)
 
 
 if __name__ == '__main__':

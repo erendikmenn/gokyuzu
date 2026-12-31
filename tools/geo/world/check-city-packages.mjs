@@ -1,7 +1,7 @@
 // Check the byte ranges and count only geometry the live worker can actually build.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {closeSync,openSync,readFileSync,readSync,writeFileSync} from 'node:fs';
+import {closeSync,openSync,readFileSync,readSync,readdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {cityGeometry} from '../../../src/maps/world/city-geometry.js';
@@ -92,6 +92,8 @@ for(const [hash,entries] of byBlob) {
   report.blocks++;
   report.bytes += pos;
 }
+assert.deepEqual(readdirSync(dir).filter(f=>f.endsWith('.bin')).sort(),
+  [...byBlob.keys()].map(h=>h+'.bin').sort(),'Blocks without a page. Build into a clean folder');
 const merged = JSON.parse(readFileSync(join(dir,'map.json')));
 for(const [key,row] of Object.entries(existing))assert.deepEqual(merged[key],row,key);
 assert.equal(Object.keys(merged).length,Object.keys(existing).length+report.pages);

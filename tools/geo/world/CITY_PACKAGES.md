@@ -34,6 +34,9 @@ does not guarantee that the upstream archive contains a usable tile at each site
 
 ## Build
 
+An index that holds `survey52` or `planet53` also needs `--archive`, and the check needs
+the archive folder as its third argument. See "Whole cities on top of a nested archive".
+
 From the project root, use an isolated Python environment. The game check uses
 the same Node packages as the World worker. Replace BASE with the active input index.
 
@@ -83,8 +86,8 @@ coverage. A direct row also wins over both in the reader, so a supplement must
 never repeat their pages. Pass the archive folder (the one with `map/`) and the
 builder skips everything the game can already read. The archive is only read.
 
-`metro_plan.py` lists the tiles of a true circle around each city, plus 6 km around
-the chosen airports and both 20 km finals of each located runway.
+`metro_plan.py` lists the tiles whose centre lies within `km` of each city, plus 6 km
+around the chosen airports (ICAO codes) and both 20 km finals of each located runway.
 
 ```sh
 ARCHIVE=/path/to/compact22
@@ -100,12 +103,15 @@ python3 tools/geo/world/test_metro_plan.py
 check confirms this, and asks the live reader that no new page was already served.
 Per area, `coverage.json` counts tiles that were `already` served, `added`, `absent`
 from the source, `empty` (no layer the game draws, such as open desert) and
-`skipped` by the byte limit. An area is complete when `skipped` is 0. Add
-`--cached` before the first download to see the size without fetching payloads.
+`skipped`: over the byte limit, or not downloaded yet in a `--cached` run. An area is
+complete when `skipped` is 0. To see the size first, run once with `--limit 0`. That
+fetches the directory only. Then repeat with `--cached` and the real limit, and read
+the `bytes` value. Always build into a clean folder outside the archive.
 
-`planet53` of `compact22` ends at z14 Hilbert address 226996306. The rest, roughly
-north of 42° N and east of 0.5° E, has pages only where a supplement or `survey52`
-adds them.
+`planet53` of `compact22` ends at z14 Hilbert address 226996306. The rest starts at
+40.98° N and 0° E, so it includes Barcelona and Rome. It reaches 90° E south of
+66.5° N and further east above that. Most of 33.75° to 45° E up to about 55.8° N is
+present. Elsewhere in it, pages exist only where a supplement or `survey52` adds them.
 
 ## Verification and scope
 
