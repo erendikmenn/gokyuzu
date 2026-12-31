@@ -10,8 +10,8 @@
 //   In the iOS home-screen app the page asks for persistent storage (WebKit grants it by heuristics that favour
 //   home-screen apps, without a prompt; they are already exempt from Safari's 7-day limit on script-written storage).
 // Never in social-app webviews (they cannot install), never when the game already runs from the home screen.
-// This module is imported by the menu (src/ui/menu.js) so the listener exists before Chrome fires the event; the UI is
-// built only when suggestInstall() is called.
+// This module comes with the menu (src/ui/menu.js). An event that Chrome fires before that is kept by the page's first script
+// (src/app/start.js, __gkInstall). The UI is built only when suggestInstall() is called.
 //
 //   suggestInstall({ via, inline, mount, delay }) → boolean (shown)
 //     inline: an element to append a compact row to (the mission result card); else a floating card through
@@ -35,6 +35,7 @@ function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); unsaved 
 
 if (typeof window !== 'undefined') {
   // keep Chrome's install prompt for a good moment instead of its automatic mini-infobar
+  deferred = globalThis.__gkInstall || null;
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
   addEventListener('appinstalled', () => { deferred = null; write({ ...read(), installed: Date.now() }); trackEvent('inst', { st: 'installed' }); });
 }
