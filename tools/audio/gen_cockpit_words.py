@@ -1,7 +1,8 @@
 """The fighters' spoken warnings → src/audio/voices/<aircraft>/*.mp3 and src/audio/voices/index.js (they are in git, not in assets/).
 
 F-16 (and what borrows its words): a voice made from a description with ElevenLabs Voice Design; nobody's voice was copied. F-22 / KAAN: the stock
-voice they had. 737 and UH-60: the stock voices they had, each word the take that GPT Astra picked by ear next to a recording (engines.md).
+voice they had. 737 and UH-60: the stock voices they had, the takes a model that listens picked: the 737's
+low heights and minimums next to a recording, the other words without one (engines.md).
 What was decided, and why: tools/audio/research/combat_tones.md. Raw downloads are cached (elevenlabs.py), a rebuild costs nothing.
 
   python tools/audio/gen_cockpit_words.py
@@ -23,6 +24,7 @@ OUT = os.path.join(el.ROOT, 'src', 'audio', 'voices')
 VMS, ICAWS = 'nVMRNkHvOWzjmEtRHwoy', 'XrExE9yKIg1WjnnlVkGX'      # Voice Design 'Cockpit warning a1', stock voice 'Matilda'
 ADAM, BELLA = 'pNInz6obpgDQGcFmaJgB', 'hpp4J3VqNfWAUOO0d1Us'      # stock voices: ground proximity warnings, UH-60
 PITCH = 200                                                    # Hz, median of a word (assumed: no recording to measure)
+LEVEL = {'v_lock': -20.5, 'v_lowrotor': -21.6}                   # LUFS; the others -19 (LOW ROTOR: as loud as the pack's ENGINE OUT, which it alternates with)
 GAP = 0.18                                                     # s between a word and its repeat
 
 # 737: word -> (text, stability, speed, seed)
@@ -160,7 +162,7 @@ def main():
         path = os.path.join(OUT, rel + '.mp3')
         os.makedirs(os.path.dirname(path), exist_ok=True)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-map_metadata', '-1', '-fflags', '+bitexact',
-                        '-c:a', 'libmp3lame', '-b:a', '80k', path], input=loud(y, -20.5 if rel.endswith('v_lock') else -19.0).astype('<f4').tobytes(), check=True)
+                        '-c:a', 'libmp3lame', '-b:a', '80k', path], input=loud(y, LEVEL.get(rel.split('/')[1], -19.0)).astype('<f4').tobytes(), check=True)
         with open(path, 'rb') as fh:
             data = fh.read()
         total += len(data)

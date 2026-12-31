@@ -39,5 +39,5 @@ export const VOICES = {
   'f22/v_pullup': { h: 'dc58f72ae0', dur: 1.01 },
   'f35/v_pullup': { h: 'd916c4b8e7', dur: 0.93 },
   'f35/warning': { h: 'd7f32057ec', dur: 0.98 },
-  'uh60/v_lowrotor': { h: 'e15354a016', dur: 4.97 },
+  'uh60/v_lowrotor': { h: 'c96d06ce90', dur: 4.97 },
 };
