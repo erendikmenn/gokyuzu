@@ -238,15 +238,8 @@ export function comercio(m) {
   };
   // A low hipped ridge over each long wing.
   const crown=(x,z,len,w,axis)=>ridged(m,x,z,len,w,16.4,3.2,axis,roof,{a:w/2,b:w/2});
-  site([[-99.7,-75.7],[-99.7,56.5],[-143.2,56.6],[-143.2,-60.9],[-125,-60.9],[-125,-75.6]],[[-124,-31,8,8],[-124,-51,6,6],[-122,30,6,7]]);
-  crown(-107,-9.5,130,14.4,'z');crown(-136.6,-2.4,113,13,'z');
-  site([[92.8,56.5],[93.9,-76.2],[109.1,-76.4],[108.5,-40],[112.5,-40.2],[112.5,-25.4],[120.3,-25.4],[120.3,27.9],[161.9,27.9],[161.9,-18.2],[180.8,-18.1],[180.6,19.9],[217.2,16.6],[217,28.2],[275.9,28.4],[275.9,60.1],[196.1,59.7],[196.1,56.3]]);
-  crown(100.8,-10,132,13.4,'z');crown(155,42,120,27,'x');crown(246,44.2,58,30,'x');
-  site([[6.4,69.4],[62,69.4],[61.6,99],[6.4,99]],[[34,84,24,8]]);crown(34.2,75.6,55,12,'x');crown(34.2,93,55,12,'x');
-  site([[-13.4,69.4],[-13.3,100.2],[-68.2,99.7],[-68.1,69.5]],[[-36,91.4,22,8]]);crown(-40.8,75.6,54,12,'x');
-  site([[76.4,69.5],[116.5,69.7],[116.1,113.4],[76.2,113.2]],[[96.6,95,18,14]]);crown(96.4,75.8,39,12,'x');
-  // River pavilions at the ends of both wings.
-  for(const [x,z] of [[-103.6,-87.8],[97.6,-88.1]]) {
+  // River pavilion at the end of each wing.
+  const pavilion=(x,z)=>{
     block(m,x,z,22.2,22.8,-4,24.4,stone,{cornice:stone,out:.8});
     walls(x,z,22.2,22.8).forEach(([p,l])=>{
       panel(m,p,0,8,l-2.6,15,.15,yellow);
@@ -264,41 +257,60 @@ export function comercio(m) {
     box(x,24.8,z,21.8,3.2,22.4,roof,12,12.6);
     box(x,28,z,12,1.4,12.6,roof,4,4.6);
     for(const a of sides)for(const b of sides){box(x+a*10.8,25,z+b*11.1,1.6,1.8,1.6,stone);figure(m,x+a*10.8,26.6,z+b*11.1,2.2,stone);}
-  }
-  // Arch of the Rua Augusta between the two northern blocks.
-  const cx=-3.5,z0=68.2,z1=82,mid=(z0+z1)/2,depth=z1-z0,r=4.3,spring=12.4;
-  for(const s of sides)box(cx+s*7.1,-4,mid,5.6,24.6,depth,stone);
-  const n=detail?10:4,at=i=>[r*Math.cos(Math.PI*i/n),spring+r*Math.sin(Math.PI*i/n)];
-  for(const [z,f] of [[z0,-1],[z1,1]]) {
-    const p=wall(cx,z,0,f);
-    for(let i=0;i<n;i++){const [a,b]=at(i),[c,d]=at(i+1);face(stone,p(a,b),p(a,20.6),p(c,20.6),p(c,d));}
-  }
-  for(let i=0;i<n;i++){const [a,b]=at(i),[c,d]=at(i+1);face(stone,[cx+a,b,z1],[cx+c,d,z1],[cx+c,d,z0],[cx+a,b,z0]);}
-  box(cx,20.6,mid,20.6,1.4,depth+1.2,stone);
-  box(cx,22,mid,18.6,7,depth-1.6,stone);
-  box(cx,29,mid,20,1.2,depth-.2,stone);
-  const p=wall(cx,z0,0,-1);
-  for(const s of sides)for(const u of [5.4,8.6]) {
-    const [x,,z]=p(s*u,0,1);
-    lathe(m,x,z,detail?[[-4,1.1],[6,1.1,stone],[6.2,.85,stone],[17.4,.75,stone],[18.6,1.1,stone],[20.6,1.1,stone]]:[[-4,1],[20.6,.9,stone]],detail?10:5);
-    figure(m,x,22,z-.1,4.2,stone);
-  }
-  if(detail) {
-    panel(m,p,0,23,5.4,4.6,-.5,worn);dial(m,wall(cx,z1-.8,0,1),25.6,1.8,0xe8e2d2,worn,dark);
-    for(const s of sides){const a=p(s*2,20.4,.4),b=p(s*5.6,18.4,.4);pipe(m,a,b,.7,stone,6);}
-  }
-  box(cx,30.2,mid,7,1.6,5,stone);
-  figure(m,cx,31.8,mid,7,stone);
-  for(const s of sides){figure(m,cx+s*3.8,30.2,mid-.6,5,stone);beam([cx+s*.8,36.4,mid],[cx+s*2.6,36.4,mid-.4],.3,stone);}
+  };
+  // The relief falls towards the river and each block stands on its own ground.
+  m.footing(()=>{
+    site([[-99.7,-75.7],[-99.7,56.5],[-143.2,56.6],[-143.2,-60.9],[-125,-60.9],[-125,-75.6]],[[-124,-31,8,8],[-124,-51,6,6],[-122,30,6,7]]);
+    crown(-107,-9.5,130,14.4,'z');crown(-136.6,-2.4,113,13,'z');
+    pavilion(-103.6,-87.8);
+  },-99,-5);
+  m.footing(()=>{
+    site([[92.8,56.5],[93.9,-76.2],[109.1,-76.4],[108.5,-40],[112.5,-40.2],[112.5,-25.4],[120.3,-25.4],[120.3,27.9],[161.9,27.9],[161.9,-18.2],[180.8,-18.1],[180.6,19.9],[217.2,16.6],[217,28.2],[275.9,28.4],[275.9,60.1],[196.1,59.7],[196.1,56.3]]);
+    crown(100.8,-10,132,13.4,'z');crown(155,42,120,27,'x');crown(246,44.2,58,30,'x');
+    pavilion(97.6,-88.1);
+  },93,-5);
+  const cx=-3.5;
+  m.footing(()=>{
+    site([[6.4,69.4],[62,69.4],[61.6,99],[6.4,99]],[[34,84,24,8]]);crown(34.2,75.6,55,12,'x');crown(34.2,93,55,12,'x');
+    site([[-13.4,69.4],[-13.3,100.2],[-68.2,99.7],[-68.1,69.5]],[[-36,91.4,22,8]]);crown(-40.8,75.6,54,12,'x');
+    site([[76.4,69.5],[116.5,69.7],[116.1,113.4],[76.2,113.2]],[[96.6,95,18,14]]);crown(96.4,75.8,39,12,'x');
+    // Arch of the Rua Augusta between the two northern blocks.
+    const z0=68.2,z1=82,mid=(z0+z1)/2,depth=z1-z0,r=4.3,spring=12.4;
+    for(const s of sides)box(cx+s*7.1,-4,mid,5.6,24.6,depth,stone);
+    const n=detail?10:4,at=i=>[r*Math.cos(Math.PI*i/n),spring+r*Math.sin(Math.PI*i/n)];
+    for(const [z,f] of [[z0,-1],[z1,1]]) {
+      const p=wall(cx,z,0,f);
+      for(let i=0;i<n;i++){const [a,b]=at(i),[c,d]=at(i+1);face(stone,p(a,b),p(a,20.6),p(c,20.6),p(c,d));}
+    }
+    for(let i=0;i<n;i++){const [a,b]=at(i),[c,d]=at(i+1);face(stone,[cx+a,b,z1],[cx+c,d,z1],[cx+c,d,z0],[cx+a,b,z0]);}
+    box(cx,20.6,mid,20.6,1.4,depth+1.2,stone);
+    box(cx,22,mid,18.6,7,depth-1.6,stone);
+    box(cx,29,mid,20,1.2,depth-.2,stone);
+    const p=wall(cx,z0,0,-1);
+    for(const s of sides)for(const u of [5.4,8.6]) {
+      const [x,,z]=p(s*u,0,1);
+      lathe(m,x,z,detail?[[-4,1.1],[6,1.1,stone],[6.2,.85,stone],[17.4,.75,stone],[18.6,1.1,stone],[20.6,1.1,stone]]:[[-4,1],[20.6,.9,stone]],detail?10:5);
+      figure(m,x,22,z-.1,4.2,stone);
+    }
+    if(detail) {
+      panel(m,p,0,23,5.4,4.6,-.5,worn);dial(m,wall(cx,z1-.8,0,1),25.6,1.8,0xe8e2d2,worn,dark);
+      for(const s of sides){const a=p(s*2,20.4,.4),b=p(s*5.6,18.4,.4);pipe(m,a,b,.7,stone,6);}
+    }
+    box(cx,30.2,mid,7,1.6,5,stone);
+    figure(m,cx,31.8,mid,7,stone);
+    for(const s of sides){figure(m,cx+s*3.8,30.2,mid-.6,5,stone);beam([cx+s*.8,36.4,mid],[cx+s*2.6,36.4,mid-.4],.3,stone);}
+  },cx,64);
   // King José I on horseback in the middle of the square.
   const [sx,sz]=[-2.4,-33.4];
+  m.footing(()=>{
   box(sx,-4,sz,14,4.8,18,edge,12,16);box(sx,.8,sz,5.4,6.4,8,stone,4.6,7);
   for(const s of sides){box(sx+s*4.2,.8,sz,3,3,5,stone);figure(m,sx+s*4.2,3.8,sz,3,stone);}
   pipe(m,[sx,10,sz+2.2],[sx,10.4,sz-1.8],1.05,bronze,detail?8:5);
   beam([sx,10.6,sz-1.6],[sx,12.8,sz-3],.6,bronze);beam([sx,12.8,sz-2.8],[sx,12.1,sz-4.2],.4,bronze);
   for(const s of sides)for(const [z,k] of [[-1.5,.5],[1.8,0]])beam([sx+s*.55,7.1+k,sz+z-k],[sx+s*.55,9.8,sz+z],.26,bronze);
   figure(m,sx,10.8,sz+.1,3.6,bronze);
-  for(const s of sides)for(let i=0;i<8;i++){const o=[cx+s*60,5,-60+i*15];box(...o,.7,.7,.7,night?glow(0xffd894):0xd8d2c0);beam([o[0],-4,o[2]],o,.09,dark);}
+  },sx,sz);
+  for(const s of sides)for(let i=0;i<8;i++){const o=[cx+s*60,5,-60+i*15];m.footing(()=>{box(...o,.7,.7,.7,night?glow(0xffd894):0xd8d2c0);beam([o[0],-4,o[2]],o,.09,dark);},o[0],o[2]);}
 }
 
 // The west front with its two towers is at +Z, the cloister at -Z.

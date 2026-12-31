@@ -28,7 +28,7 @@ for(const detail of [false,true]) {
   // Open sky above the pitch. The roof is high over the stands and low
   // where they meet, and covers every seat.
   const ground=measure('velodrome',detail);
-  close(ground.roof(5,3),1.1,.1,'pitch');
+  close(ground.roof(5,3)+seat('velodrome')[0],1.1,.1,'pitch');
   const side=ground.roof(0,97),corner=Math.max(ground.roof(62,75),ground.roof(-62,75));
   assert.ok(side>50&&corner<side-8,'waves of the roof '+side+' '+corner);
   for(let i=0;i<48;i++) {
