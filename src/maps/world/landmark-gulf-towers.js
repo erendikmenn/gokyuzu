@@ -5,8 +5,8 @@ import { lathe } from './landmark-classical.js';
 const alloy=0xc3c9cb, pale=0xe2e5e3, shade=0x8d979b, copper=0x857b74, silver=[0x7d929c,0x8a9fa8,0x71868f], dark=0x3f4d55;
 
 // Two triangular towers. The roof rises to one corner, which ends in a needle
-// of 43.7 metres. The needles of the two
-// towers look at each other across the gardens.
+// of 43.7 metres. The needles of the two towers look at each other across the
+// gardens.
 export function emiratesTower(m,site) {
   const {detail,face,night,beam}=m, hotel=site.id.endsWith('hotel');
   const top=(hotel?309:354.6)-43.7, eaves=top-(hotel?42:46), R=31;
@@ -46,7 +46,8 @@ export function emiratesTower(m,site) {
   m.tower(x,top+13.9,z,.9,29.8,.12,night?glow(0xff5040):pale,detail?6:4);
 }
 
-// A round tower with a dome, behind four layers of oriental lattice.
+// A round tower with a dome, behind an oriental lattice, drawn as one layer of
+// lozenges where the real one has four.
 export function dohaTower(m) {
   const {detail,face,night,beam}=m, r=22.5,n=detail?32:12,rows=detail?38:9,H=202;
   const steel=[0xaeb4b1,0xa2a9a7,0xb8bdb9],deep=0x66757a;

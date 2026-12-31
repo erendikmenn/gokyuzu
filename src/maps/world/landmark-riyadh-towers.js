@@ -16,7 +16,7 @@ export function kingdomCentre(m) {
   const depth=x=>18.9*Math.max(0,1-(x/half)**2)**.72;
   const crest=x=>Math.min(top,floor+(top-3-floor)*(Math.abs(x)/gap)**2.1);
   const xs=Array.from({length:n+1},(_,i)=>-half*Math.cos(Math.PI*i/n));
-  const step=detail?14:23;
+  const step=detail?7:23;
   for(let i=0;i<n;i++) {
     const a=xs[i],b=xs[i+1],A=crest(a),B=crest(b),low=Math.min(A,B);
     for(const s of sides) {
@@ -25,9 +25,9 @@ export function kingdomCentre(m) {
       let y=-8,j=0;
       while(y<low-.01) {
         const Y=y+step*1.5>low?low:y+step;
-        const code=(i*7+j*5+i*j)%11;
-        quad(night&&code<4?glow(detail?code%2?0xcfdbe6:0xe0b878:code%2?0x7f8a96:0x8f7a58):blue[(i*3+j)%5],y,Y);
-        if(detail)quad(shade,Y-.8,Y,.12);
+        const code=(Math.imul(i*31+j*17+(s>0?5:0),0x9e3779b1)>>>8)%11;
+        quad(night&&code<4?glow(detail?code%2?0x8996a2:0x9c8560:code%2?0x5f6a74:0x6a5c44):blue[code%5],y,Y);
+        if(detail)quad(shade,Y-.6,Y,.12);
         y=Y;j++;
       }
       // One end of the slope always starts at the straight wall.
