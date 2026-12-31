@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
-import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
+import { compressedTexture, nextFrame, uploadPart, uploadPicture } from '../core/gpu-bc.js';
 import { decodePicture } from '../core/bitmap.js';
 import { detectDevice, hardwareD3D11 } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -122,20 +122,62 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
     whole.push(t);
     return t;
   };
-  const write = async (kind, from) => {
-    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle: paced() });
-    await job.done;
+  const array = (kind) => {
     const t = compressedTexture(kind, cell, cell, levels, n, encoder.family);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = anisotropy;
     made.push(t);
+    return t;
+  };
+  const write = async (kind, from) => {
+    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle: paced() });
+    await job.done;
+    const t = array(kind);
     job.copyTo(t);
     job.free();
     return t;
   };
+  // In flight a row of cells at a time: the uncompressed pictures are never on the card whole (171 MB for the last two), and the
+  // arrays are written one after the other, level by level.
+  const byRows = async (kinds, from, srgb) => {
+    const images = await Promise.all(from), jobs = [];
+    for (const b of images) if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
+    try {
+      for (const [kind] of kinds) jobs.push(encoder.collect(kind, { w: cell, h: cell, levels, count: n }));
+      for (let row = 0; row < grid; row++) {
+        const cells = at.flatMap(([x, y], i) => (y === row * cell ? [[i, x, 0]] : []));
+        if (!cells.length) continue;
+        const strips = [];
+        try {
+          for (const b of images) strips.push(await uploadPart(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, row * cell, cell));
+          for (const [k, [, ...which]] of kinds.entries()) await jobs[k].add(which.map((i) => strips[i]), cells);
+        } finally { for (const t of strips) t.dispose(); }
+      }
+      for (const b of images) b.close();
+      const out = [];
+      for (const [k, [kind]] of kinds.entries()) {
+        await nextFrame();   // (the read is 17 MB: not in the frame of the last array's large level)
+        jobs[k].close();
+        await jobs[k].done;
+        const t = array(kind);
+        await jobs[k].copyPaced(t);
+        jobs[k].free();
+        out.push(t);
+      }
+      return out;
+    } finally { for (const job of jobs) job.free(); }
+  };
   try {
-    const albedo = await up(pictures[0], true), tAlbedo = await write('bc7s', [albedo]);
-    albedo.dispose();
+    let tAlbedo;
+    await pictures[0];
+    if (paced()) [tAlbedo] = await byRows([['bc7s', 0]], [pictures[0]], true);
+    else {
+      const albedo = await up(pictures[0], true);
+      tAlbedo = await write('bc7s', [albedo]);
+      albedo.dispose();
+    }
+    await Promise.all(pictures);
+    if (paced()) return [tAlbedo, ...await byRows([['bc7two', 0, 1], ['bc5', 1]], pictures.slice(1), false)];
     const mat = await up(pictures[1], false), nrm = await up(pictures[2], false);
     const [tMat, tNrm] = await Promise.all([write('bc7two', [mat, nrm]), write('bc5', [nrm])]);
     return [tAlbedo, tMat, tNrm];
