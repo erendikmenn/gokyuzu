@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,regionalTower } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,regionalTower,rampart } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -124,7 +124,7 @@ export function dimensions(tags,area,key,zone) {
 // labels. Use their own land-use polygons, footprint area and building tags.
 // Archives keep only shared cells (sets=false). Countries are dressed when
 // the archive is read, so a new set does not need a new archive.
-export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=true) {
+export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon,sets=true) {
   const kind=tags.building&&tags.building!=='yes'?tags.building:zone;
   const industrial=/^(industrial|warehouse|hangar|railway|port|service|manufacture|storage_tank)$/.test(kind);
   const commercial=/^(commercial|office|hotel|retail|supermarket|mixed_use)$/.test(kind);
@@ -137,6 +137,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   const place=regionalPlace(country,{cx,cz,height},lat,lon);
   if(place) {
     wall=named[place.wall]||place.wall;roof=named[place.roof]||place.roof;
+  } else if(freeWall) {
+    wall=named.roof_gravel;roof=named.roof_gravel;paint=[rampart[(key>>>24)%rampart.length]];
   } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
@@ -184,7 +186,7 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
     (stated?area<=700:!shape&&area<=most&&(roof===named.roof_tile||roof===named.roof_shingle||roof.regional));
   const gable=pitched&&(shape==='gabled'||!shape&&!!(key&128));
   const rise=pitched?Number(tags['roof:height']):0;
-  const side=wall.regional?named[wall.side]:wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
+  const side=wall===named.roof_gravel?wall:wall.regional?named[wall.side]:wall===named.blank_brick||wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
     ?named.blank_brick:named.blank_stucco;
   const rear=tower?null:wall.regional?(!place&&region.old.includes(wall)&&wall!==region.rear?region.rear:null):wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
@@ -193,6 +195,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
     roofTint:roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
       roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
+  if(freeWall)style.rampart=true;
+  if(freeWall&&!place)style.roofTint=style.tint;
   if(tower)style.tower=tower;
   return style;
 }
