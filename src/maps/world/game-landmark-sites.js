@@ -2,7 +2,8 @@
 // half-length and optional south offset, in metres. Separate parts are local
 // [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
 // near-model approach range. sinkM lowers the finished model by that many
-// metres, for heights counted from below the ground around. See docs/map/world-landmarks.md for surveys.
+// metres, for heights counted from below the ground around. Below zero it
+// raises a platform out of a slope. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
@@ -27,6 +28,18 @@ export const landmarkSites = [
   // https://www.paris.fr/pages/la-tour-montparnasse-fete-ses-50-ans-24034
   { id: 'montparnasse', lon: 2.3219805, lat: 48.8421113, bearing: 39.4, bounds: [19.5,31], detailM: 2750 },
   { id: 'sacre-coeur', lon: 2.3430318, lat: 48.8866703, bearing: 355.5, bounds: [21,47,-12], detailM: 1900, sinkM: 10 },
+  { id: 'sagrada-familia', lon: 2.1743474, lat: 41.4035886, bearing: 315, bounds: [45,58], detailM: 2300,
+    parts: [[-46.5,-47,4,4]] },
+  { id: 'palacio-real', lon: -3.7142379, lat: 40.4185228, bearing: 4.6, bounds: [66,68,6], detailM: 2400, sinkM: -3.4,
+    parts: [[70,143,14.5,75],[-68,143,15,75]] },
+  { id: 'faraglioni', lon: 14.2527757, lat: 40.5408336, bearing: 0, bounds: [102,192,-52], detailM: 2200 },
+  { id: 'como-cathedral', lon: 9.0839031, lat: 45.811877, bearing: 55, bounds: [22,44,18], detailM: 1700 },
+  { id: 'parthenon', lon: 23.7266177, lat: 37.9715039, bearing: 257, bounds: [18,37.5], detailM: 1700, sinkM: -5.5 },
+  { id: 'erechtheion', lon: 23.72648, lat: 37.97211, bearing: 355.4, bounds: [16,13], detailM: 1100, sinkM: -2.5,
+    // The low foundations of the Old Temple are no building.
+    parts: [[-13.9,20.5,2,2]] },
+  { id: 'propylaia', lon: 23.72512, lat: 37.97178, bearing: 347, bounds: [27.5,29], detailM: 1300, sinkM: -6 },
+  { id: 'hephaisteion', lon: 23.7214111, lat: 37.9756039, bearing: 280, bounds: [8.5,17], detailM: 1100 },
   { id: 'invalides', lon: 2.31254, lat: 48.855027, bearing: 4.4, bounds: [28,34], detailM: 2100,
     parts: [[-.2,-69.5,17.5,35]] },
   { id: 'catedral-da-se', lon: -46.634364, lat: -23.551256, bearing: 203.7, bounds: [23,56,-3], detailM: 1700 },
@@ -96,6 +109,34 @@ export const landmarkSites = [
   { id: 'st-peters-square', lon: 12.4572597, lat: 41.9022292, bearing: 0, bounds: [84,74],
     parts: [[0,-88,67,14],[0,88,67,14],[0,-105,35,8],[0,105,35,8],[-142,-55,60,8],[-141,65.5,60,8],
       [-149,3,6,6]], detailM: 1900 },
+  // Berlin, Amsterdam, Brussels and Prague. Axes fitted to the walls of the
+  // OpenStreetMap footprints, see docs/map/world-landmarks.md.
+  { id: 'brandenburg', lon: 13.3777028, lat: 52.5162751, bearing: 83.85, bounds: [17.5,7], detailM: 1500,
+    parts: [[25.6,-14.6,7,9.5],[-25.6,-14.6,7,9.5],[24.9,-.2,8.5,6],[-24.9,-.2,8.5,6]] },
+  { id: 'reichstag', lon: 13.3761013, lat: 52.5185957, bearing: 0, bounds: [53,70], detailM: 2200 },
+  { id: 'berlin-tv-tower', lon: 13.4094153, lat: 52.5208182, bearing: 0, bounds: [9,9], detailM: 2900,
+    parts: [[14,-12,2,2]] },
+  { id: 'berliner-dom', lon: 13.4010852, lat: 52.5191196, bearing: 58.45, bounds: [45,38], detailM: 2000 },
+  { id: 'victory-column', lon: 13.3501112, lat: 52.5145112, bearing: 83.5, bounds: [30,30], detailM: 1400 },
+  { id: 'rijksmuseum', lon: 4.8850639, lat: 52.3598652, bearing: 39.6, bounds: [69,50,-10], detailM: 1900 },
+  { id: 'dam-palace', lon: 4.8913354, lat: 52.3731448, bearing: 1.55, bounds: [34,42], detailM: 1800 },
+  { id: 'westerkerk', lon: 4.8839834, lat: 52.3745168, bearing: 2.9, bounds: [37,20], detailM: 1700 },
+  { id: 'amsterdam-centraal', lon: 4.9001478, lat: 52.3784204, bearing: 210.75, bounds: [110,20], detailM: 2300,
+    parts: [[31,95,190,76],[-150,7,63.5,12],[124,8.6,31,9]] },
+  { id: 'atomium', lon: 4.3415215, lat: 50.8949252, bearing: 45, bounds: [52,52], detailM: 2100 },
+  { id: 'brussels-town-hall', lon: 4.3518334, lat: 50.8465356, bearing: 49.95, bounds: [36,20], detailM: 1800,
+    parts: [[-4.6,22,34,14]] },
+  { id: 'cinquantenaire', lon: 4.3929819, lat: 50.8404847, bearing: 18.55, bounds: [15,33], detailM: 1700,
+    parts: [[-52.2,-67.5,10,10],[-23,51.4,31,24],[-96,88,44,27]] },
+  { id: 'koekelberg', lon: 4.31706, lat: 50.8670449, bearing: 23.95, bounds: [80,56], detailM: 2300 },
+  { id: 'justice-palace', lon: 4.3515007, lat: 50.8366428, bearing: 41.5, bounds: [86,96], detailM: 2300 },
+  { id: 'st-vitus', lon: 14.4005563, lat: 50.090875, bearing: 68.95, bounds: [21,64,-4], detailM: 2100 },
+  { id: 'charles-bridge', lon: 14.4102283, lat: 50.0866567, bearing: 102.64, bounds: [4.5,240], detailM: 1700,
+    span: 494, ends: [-256,243], halfWidth: 9,
+    parts: [[0,-247,7.5,8],[2,247,8,8],[-18,250.5,7,8],[-9.6,248.4,5,7]] },
+  { id: 'tyn-church', lon: 14.4227337, lat: 50.0877215, bearing: 71.85, bounds: [21,31], detailM: 1700 },
+  { id: 'prague-town-hall', lon: 14.4206666, lat: 50.0870458, bearing: 65.1, bounds: [17,32,21], detailM: 1500 },
+  { id: 'zizkov-tower', lon: 14.4511661, lat: 50.0810315, bearing: 79.05, bounds: [17,15], detailM: 2400 },
   { id: 'burj-khalifa', lon: 55.2741614, lat: 25.197209, bearing: 6.8, bounds: [33,31], detailM: 4600,
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },

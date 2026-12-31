@@ -185,6 +185,60 @@ Haç için kaynaklar ayrılıyor. Musée de l'Armée'nin ziyaretçi föyü "101 
 
 Kasnakta 12 pencere ve 12 çift sütun, 8 çıkıntılı payanda var. Payandaların yeri OSM ve LiDAR'da aynı. [Giriş cephesi](https://commons.wikimedia.org/wiki/File:Cúpula_de_los_Inválidos,_París,_Francia,_2022-10-30,_DD_134-136_HDR.jpg), [kasnak ve kubbe](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_(July_2022)_01.jpg), [doğu cephesi](https://commons.wikimedia.org/wiki/File:Dôme_des_Invalides_Est.jpg) ve 18. yüzyıldan [ölçekli çizim](https://commons.wikimedia.org/wiki/File:Coupe_invalides.png) fotoğraf ve çizim kaynağı. Altın kaburgaların arasındaki silah kabartmaları, heykeller ve askerler kilisesinin pencere ritmi sadeleştirilmiş. Gece yalnızca kasnak, kubbe ve fener aydınlanır, alt kısım loştur.
 
+## İspanya
+
+Barselona karesi 8290-6118 ve komşularıdır, denetimler `tests/world-landmark-spain.test.mjs` içindedir.
+
+### Sagrada Família
+
+Yapı 2026 sonundaki hâliyle çizildi. [Bazilika](https://blog.sagradafamilia.org/en/phases-construction-jesus-tower/) İsa kulesinin haçını 20 Şubat 2026'da tamamladı, en yüksek nokta 172,5 m. [Vatican News](https://www.vaticannews.va/en/church/news/2026-02/basilica-sagrada-familia-cross-completed-tower-of-jesus-christ.html) haçı 17 m yüksek ve 13,5 m geniş, uç bölümü 29 m, taş panelleri 142,5 m'ye kadar veriyor, kulenin planı on iki kenarlıdır. [Bazilikanın kitapçığı](https://sagradafamilia.org/documents/20142/1693659/SF_Booklet_04_20260227_digital_AF.pdf/6887364b-2f83-e9ae-006f-b3d08fba4428) Meryem kulesine 138 m, dört İncil yazarına 135 m yazıyor. On sekiz kuleden on dördü var: Zafer cephesinin dört kulesi henüz yapılmadığı için çizilmedi, o cephe düz ve yarım durur.
+
+[OSM izinde](https://www.openstreetmap.org/relation/9194723) eksen 315°'dir. Merkez İsa kulesinin ekseninde, −Z apsis, +X Doğuş, −X Çile cephesidir. Kulelerin yeri ve cephe kulelerinin yüksekliği (98, 107 ve 112 m) OSM parçalarından geldi. Kesitler, açıklıkların sayısı ve ritmi, alınlıklar, meyve tepelikleri, Hayat Ağacı, batı sakristisinin kubbesi (yaklaşık 42 m) ve Çile cephesinin eğik kolonları yaklaşıktır.
+
+Hazır modeller (31 Aralık 2026): Sketchfab'da CC BY lisanslı üç aday 42.700 (wareFLO), 57.100 (032zolotarev) ve 276.400 (ishan.bs2015) üçgendir, yakın bütçe 12.000. İlk ve üçüncüsü İsa kulesinin haçından önce yayımlandı. Bu yüzden yapı koddan kuruldu: yakında 11.322, uzakta 1.517 üçgen.
+
+### Madrid Kraliyet Sarayı
+
+OSM'deki 60'tan çok parça 4,6° eksende birleşiyor. Merkez, avlunun ortasıdır (40,4185228, −3,7142379). +Z güneydeki Armería meydanına, −Z Sabatini bahçelerine bakar. Dört köşe kulesi, çıkmalar, avlu, meydanın iki yanındaki kollar bu izden geldi. [Cephe 130 m uzun, 33 m yüksek](https://blogs.ua.es/palaciosreales/2010/11/09/detalle-del-edificio-palacio-real-en-madrid/), alttaki kaba yontulu kat üstünde dev pilastrlar, köşelerde kolonlar, saçak ve korkuluk var. [Taş bodrum gri granit, kolon ve saçak beyaz Colmenar taşı, avlunun her yanı dokuz kemer](https://www.arkiplus.com/palacio-real-de-madrid). Bu kaynak avluya 39 m, OSM revak içinden yaklaşık 50 m veriyor, OSM'yi izledim. Doğudaki San Gil kanadı sarayın pilastrlarını ve saçağını sürdürür. Çatılar gri kurşun ve arduvaz, meydan düzdür. Arazi verisi avlunun merkezinden 3,4 m'ye kadar yükseldiği için yapı o kadar yukarı alındı (`sinkM`), zemin meydanı delmez. Çatıların bölünüşü, şapel kubbesinin yüksekliği, pencere ritmi, kolların kat yüksekliği ve demir çit yaklaşıktır. Bodrum duvarları 24 m aşağı iner, batı ve kuzeydeki yamaçta boşluk kalmaz. Yakında 10.908, uzakta 2.375 üçgen.
+
+## Atina
+
+Dört yapının denetimleri `tests/world-landmark-athens.test.mjs` içindedir. Arazi verisi Akropolis'in düzlüğünü eğik gösteriyor: Parthenon'un kuzeyi merkezden 7 m yüksek, güneyi 11 m alçak. Bu yüzden Parthenon 5,5 m, Propylaia 6 m, Erekhtheion 2,5 m yukarı alındı (`sinkM`), altlarında açıkta kalan yüz kaya ve istinat duvarı olarak çizildi. Hepsi bugünkü yıkık hâliyle çizildi, bir onarım çizimi değildir. Dor ve İyon sütunları, saçaklık ve basamaklar ortak parçalardan kurulur.
+
+### Parthenon
+
+[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Parthenon&object=Building) stilobatı 30,88 × 69,50 m, 8 × 17 sütun, eksen aralığını 4,29 m (köşede 3,68 m), alt çapı 1,91 m, sütunu 10,43 m, saçaklığı 3,30 m (modelde 3,29 m) veriyor. Eksen 257°, −Z batı cephesi, +X kuzey kanadı. OSM'deki 21 parça üç basamağı, ayakta kalan saçaklığı ve hücre duvarlarını ayrı ayrı veriyor: saçaklık güneyde Z = −4,8 ile 17,2 arasında yok (1687 patlaması), batı alınlığı duruyor, batı iç duvarı 13 m. Oradaki dört kırık sütunun ve doğu iç revağının boyları, doğu alınlığının köşe parçaları yaklaşıktır.
+
+Hazır modeller (31 Aralık 2026): Nick Gizelis 450.300 ve Kelly 180.100 üçgen (CC BY), POTATUS728 447.200 üçgen (CC BY-SA), renato.lt 52.500 üçgen (ücretli). Mint'in CC0 tapınağı 18.992 üçgen, ama oranı 1,6:1 ve gerçek plan değil. Çizilen yapı yakında 4.262, uzakta 933 üçgen.
+
+### Erekhtheion
+
+OSM izi (37,97211, 23,72648) eksen 355,4°. Ana gövde, batıya taşan kuzey revağı ve güneybatıdaki karyatidler bu izden geldi. Altı doğu sütunu, dört yarım sütunlu ve üç pencereli batı duvarı ve altı karyatid çizildi. Kuzey revağının zemini gövdeninkinden 3 m alçaktır. Güneydeki Eski Athena Tapınağı'nın alçak temel izi bina olarak çizilmez. Yükseklikler yaklaşıktır. Yakında 1.808, uzakta 312 üçgen.
+
+### Propylaia ve Athena Nike
+
+OSM izi 347°. Batıda ve doğuda altışar Dor sütunu, beş kapılı duvar, kuzeybatıda resim galerisi, güneybatıda küçük kanat, önde Agrippa kaidesi var. Nike tapınağı ortak eksenden 20° dönük, kendi burcunun üstündedir. Sütun boyları ve kırıkların dağılımı yaklaşıktır. Yakında 2.566, uzakta 759 üçgen.
+
+### Hephaistos Tapınağı
+
+[Perseus kaydı](https://www.perseus.tufts.edu/hopper/artifact?name=Athens%2C+Temple+of+Hephaistos&object=Building) 6 × 13 sütun, 5,71 m boy, 1,02 m çap ve 2,58 m aralık veriyor. Oradaki 38,24 m uzunluk sütun aralığıyla uyuşmuyor. Uzunluğu [31,78 m](https://en.wikipedia.org/wiki/Temple_of_Hephaestus) aldım, OSM'deki 32 m'lik alt basamak da bunu doğruluyor. Çatısı bugün de duruyor. Yakında 2.574, uzakta 510 üçgen.
+
+## Capri ve Como
+
+Denetimler `tests/world-landmark-italy-shores.test.mjs` içindedir.
+
+### Faraglioni
+
+Üç kayanın kıyı çizgileri OSM'den geldi. [Yükseklikler](https://it.wikipedia.org/wiki/Faraglioni_di_Capri) Terra 111 m, Mezzo 81 m, Fuori 104 m. Mezzo'nun içinden 58 m uzun, ortalama 13 m yüksek tünel geçer, modelde de açıktır, ama kayanın dış çizgisi yüzünden 66 m uzun, tepesi 21 m'dedir. Yamaçların kıvrımı, taşın renk kuşakları ve bitki örtüsü yaklaşıktır. Kayaların tabanı deniz yüzeyinin altına iner.
+
+Hazır model (31 Aralık 2026): 3D Warehouse'daki "Faraglioni" 1.742 çokgendir, kaba kalıyor ve lisansı o sitenin kendi koşullarıdır. Çizilen kayalar yakında 8.317, uzakta 1.710 üçgen.
+
+### Como Katedrali
+
+OSM izi 55° eksende 3.928 m²'dir. Merkez kubbenin ekseni (45,811877, 9,0839031), +Z meydandaki batı cephesi, −Z apsistir. Üç eş apsisin üstü bakır yarım kubbedir. Nef, apsisler ve payandalar bu izden geldi, kuzeydeki Broletto ve belediye kulesi OSM'deki yerinde duruyor. [Kaynaklar](https://it.wikipedia.org/wiki/Duomo_di_Como) uzunluğu 87 m, kubbeyi 75 m veriyor, cephedeki sivri tepelik yaklaşık 45 m alındı. Pencerelerin ve heykel nişlerinin sayısı, nefin saçak ve mahya yüksekliği yaklaşıktır.
+
+Hazır model (31 Aralık 2026): CGTrader'da cs3design'ın 3.372 çokgenlik modeli ücretlidir. Yeniden dağıtılabilen ücretsiz bir model bulamadım. Çizilen yapı yakında 4.986, uzakta 1.811 üçgen. Modelin batı cephesinden apsisin dışına uzunluğu 90 m'dir.
+
 ## São Paulo
 
 MASP 6068-9295, diğer beş yapı 6069-9295 karesindedir. Yakın yapıların 240 m denetim çemberleri çakışırsa her değişen parçayı en yakın yapıya saydım. Altı yapının yerleşim, kesit ve boşluk testleri `tests/world-landmark-sao-paulo.test.mjs` içindedir.
@@ -296,6 +350,68 @@ Meydan dikilitaşın çevresinde ayrı bir konumdur, böylece kendi üçgen büt
 ### Pantheon
 
 [OSM 8759-6088](https://www.openstreetmap.org/#map=19/41.898555/12.4768342) göz merkezinden 27,7 m gövde ve 29,1 m saçak yarıçapı, 29–36 m arasında yedi basamak ve 44 m tepe verir. Eksen 356,5°. [İç çap ve yükseklik 43,3 m](https://en.wikipedia.org/wiki/Pantheon,_Rome). Göz için kaynaklar 7,8 ile 9 m arasında değişir, model 8,8 m açıklığı gerçek bir kuyu olarak bırakır. Önde 8, arkada iki sırada dörder olmak üzere [16 granit sütun](https://en.wikipedia.org/wiki/Pantheon,_Rome) vardır. Tuğla kemer izleri ve frizdeki harf çizgileri görsel yaklaşımdır.
+
+## Berlin, Amsterdam, Brüksel ve Prag
+
+Eksenler, OpenFreeMap 20261227 paketindeki OSM duvarlarına oturtuldu. Konum, eksen ve maske değerleri
+`game-landmark-sites.js` içindedir. `tests/world-landmark-{berlin,amsterdam,brussels,prague}.test.mjs` on dokuz simgenin yüksekliğini,
+açık geçitlerini, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler. Aşağıda kaynağı yazılmayan ara kot
+ve süslemeler görsel yaklaşımdır.
+
+### Berlin
+
+- **Brandenburg Kapısı**: 12 sütun (çap 1,73 m, boy 13,5 m), orta geçit 5,65 m, yan geçitler 3,8 m, kapı 20,3 m, atlı
+  arabayla 26 m. Bu ölçüler [ysimonx/3dmr-landmarks](https://github.com/ysimonx/3dmr-landmarks) deposundaki CC0
+  [`world/bg_modele.py`](https://github.com/ysimonx/3dmr-landmarks/blob/main/world/bg_modele.py) betiğinden okundu, betiğin kendisi kullanılmadı. Atlı araba kente, doğuya bakar.
+- **Reichstag**: [OSM](https://www.openstreetmap.org/#map=18/52.5186/13.3761) dış izi 103,8 × 137,6 m, cam kubbe yarıçapı 18,7 m ve kotu 25–48 m, dört köşe
+  kulesi 42 m. Kaburgalarıyla çizilen kubbe 19,2 m yarıçapa ve 24,4–47,9 m arasına oturur. İki avlu 28 × 15,6 m'dir.
+- **Televizyon kulesi**: 368,03 m, küre çapı 32 m, küre ortası 212 m, seyir katı 203,78 m, kafe 207,53 m, gövde 250 m,
+  anten 118 m ([Structurae](https://structurae.net/de/bauwerke/berliner-fernsehturm)). OSM küreyi 205–235 m
+  arasında gösterir, yayımlanan ölçü esas alındı. Ayaktaki pavyonlar haritadan gelir.
+- **Berlin Katedrali**: haça kadar 98 m. Kasnak, küçük kubbe ve ön kule kotları fotoğraf oranıdır.
+- **Zafer Sütunu**: 67 m, heykel 8,3 m, kaide OSM'de 25,3 m, çizimde alt sıra 23 m, gövde 21,4 m.
+  Seyir terası çizimde 54 m, gerçekte 50,7 m'dir. Heykel batıya bakar
+  ([visitBerlin](https://www.visitberlin.de/de/siegessaeule),
+  [Bundestag](https://webarchiv.bundestag.de/archive/2013/0118/dokumente/analysen/2011/Siegessaeule.pdf),
+  [Vikipedi](https://de.wikipedia.org/wiki/Siegess%C3%A4ule_(Berlin))).
+
+### Amsterdam
+
+- **Rijksmuseum** ([OSM](https://www.openstreetmap.org/#map=18/52.35995/4.8852)), **Kraliyet Sarayı** ([OSM](https://www.openstreetmap.org/#map=18/52.37314/4.89134)): planlar ve ana kotlar
+  OSM parçalarından alındı.
+- **Westerkerk**: kule 87 m ([Vikipedi](https://en.wikipedia.org/wiki/Westerkerk)).
+- **Centraal**: cephe OSM'de yaklaşık 306 m. Doğu kulesinde saat, batı kulesinde rüzgâr gülü vardır
+  ([A View On Cities](https://aviewoncities.com/amsterdam/central-station)). Peron çatılarının 21–25 m yüksekliği
+  tahmindir.
+
+### Brüksel
+
+- **Atomium**: dokuz küre (çap 18 m), 3,3 m tüpler, küreler arasında 29 m, toplam 102 m, alt pavyon 26 m
+  ([Atomium](https://atomium.be/the_atomium_in_figures)). Merkezler köşesi üstünde duran 47 m kenarlı bir küpe
+  oturur. Tepedeki direk 104 m'ye çıkar.
+- **Belediye Sarayı**: kule Aziz Mikail heykeliyle 96 m
+  ([Vikipedi](https://en.wikipedia.org/wiki/Brussels_Town_Hall)). Solunda on, sağında altı açıklık vardır, kule cephenin ortasında değildir.
+- **Cinquantenaire**: 45 m ([Structurae](https://structurae.net/en/structures/arcades-du-cinquantenaire)). OSM planı
+  40,4 m, kaynaklar yaklaşık 30 m genişlik verir, OSM kullanıldı. Atlı araba kente bakar
+  ([fotoğraf](https://commons.wikimedia.org/wiki/File:Arcade_du_Cinquantenaire_(DSCF7405).jpg)). Güneydeki salon Autoworld'dür.
+- **Koekelberg Bazilikası**: 89 m, kubbe çapı 31–33 m. Uzunluk kaynakta 164,5 m
+  ([Vikipedi](https://en.wikipedia.org/wiki/Basilica_of_the_Sacred_Heart,_Brussels)), OSM'de 155 m, OSM kullanıldı. Haç çizimde 92 m'ye çıkar.
+- **Adalet Sarayı**: yaklaşık 160 × 150 m, kubbe 104 m
+  ([Brüksel miras kurumu](https://patrimoine.brussels/liens/publications-numeriques/e-books/bvah/31-palais-de-justice)).
+  OSM haçla 116 m yazar, çizimde en üst nokta 105 m'dir.
+
+### Prag
+
+- **Aziz Vitus**: uzunluk 124 m, çapraz kol 60 m, büyük kule 96,6 m, batı kuleleri 82 m
+  ([Deník](https://prazsky.denik.cz/zpravy-region/chram20090626/), [ESTAV](https://www.estav.cz/cz/8028)).
+  Yan şapeller çizimde eksenden 18 m, OSM'de yaklaşık 21,9 m uzanır.
+- **Karl Köprüsü**: 515,76 m, genişlik 9,5 m, 16 kemer ([Structurae](https://structurae.net/en/structures/charles-bridge)).
+  Kule yükseklikleri OSM'den, tabliyenin nehirden yüksekliği tahmindir. Oyunun arazisi Kampa'dan sonra gerçek
+  kıyıdan daha yükseğe, nehrin 15 m üstüne çıkar: batı ucunda tabliye ve kapı kuleleri onunla birlikte yükselir.
+- **Týn Kilisesi**: iki kule 80 m ([Vikipedi](https://en.wikipedia.org/wiki/Church_of_Our_Lady_before_T%C3%BDn)).
+  **Eski Şehir Belediye Sarayı**: kule 69,5 m ([Vikipedi](https://cs.wikipedia.org/wiki/Starom%C4%9Bstsk%C3%A1_radnice)).
+- **Žižkov kulesi**: 216 m, tüpler 134 m, çapları 6,4 ve 4,8 m, kabinler 66 ve 93 m
+  ([Prague.eu](https://prague.eu/cs/objevujte/prague-tv-tower-zizkov-television-tower/)).
 
 ## Dubai
 
