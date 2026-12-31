@@ -13,7 +13,7 @@ Open `http://<this computer's address in the home network>:5173`, pick an aircra
 Or with one command, from any branch: the version on GitHub's `main` in a folder of its own, which prints the address to open and is gone again with Enter, Ctrl+C or the window, or after half an hour without anybody and four hours in any case (`tools/online/home.mjs`):
 
 ```
-f=$(mktemp -d)/home.mjs; git fetch origin main && git show origin/main:tools/online/home.mjs > $f && node $f
+d=$(mktemp -d); git fetch origin main && git show origin/main:tools/online/home.mjs > "$d/home.mjs" && node "$d/home.mjs"; rm -rf "$d"
 ```
 
 A page opened through a private network that runs over the internet (Tailscale, a VPN) loads, but gets no rooms: see "Limits".
