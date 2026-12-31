@@ -30,6 +30,7 @@ import { stPeters, stPetersSquare } from './landmark-st-peters.js';
 import { pantheon } from './landmark-pantheon.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
+import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
 import { tokyoSkytree } from './landmark-tokyo-skytree.js';
@@ -782,6 +783,7 @@ const build = {
   colosseum, pantheon, 'st-peters': stPeters, 'st-peters-square': stPetersSquare,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
+  'masjid-al-haram': masjidAlHaram,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,
