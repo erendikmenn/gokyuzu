@@ -95,7 +95,8 @@ export function filesOf(names, crafts = []) {
 export const tonesOf = (names) => [...new Set(names.flatMap((n) => CUES[n] || [n]).flatMap((id) => (SOUNDS[id]?.parts || []).map((p) => p.tone)).filter(Boolean))];
 
 const CALM = ['step-done', 'scan', 'rock-ok', 'answer', 'too-close', 'false-alarm', 'wake'];
-const COMBAT = ['rwr-new', 'rwr-ground', 'rwr-search', 'rwr-scan', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
+// ('rwr-ground' and 'rwr-search' join when a mission has a radar on the ground: until then nothing plays them)
+const COMBAT = ['rwr-new', 'rwr-scan', 'rwr-track', 'rwr-clear', 'radar-lock', 'radar-lost', 'lock-hold', 'lock-held', 'lock-won', 'regen', 'chaff', 'hit-self', 'hit-other'];
 const FIRE = ['fire-roar', 'fire-flare', 'fire-hiss', 'bucket-fill', 'tank-drop', 'job-done'];
 const LIFT = ['hoist', 'hoist-stop', 'hook-on', 'door-in', 'job-done'], ABOARD = ['door-in', 'job-done'];
 const SCENE = { forest: [], sea: ['sea', 'whistle', 'smoke-hiss'], peak: ['mountain-wind'], village: ['snow-steps', 'stretcher-in'], plain: ['run-steps', 'stretcher-in', 'chute-flap', 'smoke-hiss'] };
