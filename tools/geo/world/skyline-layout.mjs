@@ -146,12 +146,14 @@ function near({x,y},ring,gap) {
   }
   return inside;
 }
-const adjoin=(a,b,gap)=>a.some(p=>near(p,b,gap))||b.some(p=>near(p,a,gap));
+const adjoin=(a,b,gap)=>a.some(p=>near(p,b,gap))||b.some(p=>near(p,a,gap))||
+  a.some((p,i)=>b.some((q,j)=>touching(p,a[(i+1)%a.length],q,b[(j+1)%b.length])));
 
 // The podium below a tower can be too low for the silhouette, come after the
 // last block, or be missing from the source. The tower would hang in the air.
 // Extend a raised part down through the parts that carry it in the source,
-// else to the ground where it is taller than the gap below it. The slab above
+// else to the ground where it, with the parts it carries, is taller than the
+// gap below it. The slab above
 // a high open terrace stays: the game draws its columns. What is left is a
 // canopy, a bridge or a crown without its tower: leave it out.
 const terrace=25,columns=35;
@@ -163,7 +165,15 @@ function grounded(blocks,plans,gap) {
     for(const {base,height,bounds:v,points} of kept)if(base<b.base&&height>=b.base-open&&
       Math.max(u.x-v.X,v.x-u.X,u.y-v.Y,v.y-u.Y)<=gap&&adjoin(points,b.points,gap))return true;
   };
-  for(const b of blocks.filter(b=>b.base>4).sort((a,b)=>a.base-b.base)) {
+  const raised=blocks.filter(b=>b.base>4).sort((a,b)=>a.base-b.base||b.weight-a.weight);
+  // Top of the stack of raised parts that stands on this one.
+  const top=b=>{
+    const stack=new Set([b]);
+    for(const a of stack)for(const c of raised)
+      if(!stack.has(c)&&c.height>a.height&&c.base>=b.base&&c.base<=a.height+4&&adjoin(a.points,c.points,gap))stack.add(c);
+    return Math.max(...[...stack].map(c=>c.height));
+  };
+  for(const b of raised) {
     const {cx,cz,area}=plans[b.rank];
     while(b.base>4&&!held(b)) {
       let below;
@@ -173,7 +183,7 @@ function grounded(blocks,plans,gap) {
       b.base=below.base;
     }
     if(b.base>4&&!held(b)&&!(b.base>=columns&&held(b,terrace))) {
-      if(b.height<2*b.base)continue;
+      if(top(b)<2*b.base)continue;
       b.base=0;
     }
     kept.add(b);

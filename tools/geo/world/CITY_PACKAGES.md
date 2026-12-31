@@ -159,12 +159,14 @@ It packs all tiles of a supplement's `pages.json`, and other tiles of at least
 `--min-bytes` (4,000) that have `--blocks` (100) silhouettes or a silhouette of
 `--tower` (80) metres. Smaller tiles are not opened. A limit of
 40,000 left gaps in Shenzhen, Dubai and Nanjing, 10,000 still missed skyscrapers in
-new districts of Nanjing and Tianjin.
+new districts of Nanjing and Tianjin. A lower limit needs more memory. So does
+`--rebuild`: start it with `node --max-old-space-size=8000`.
 
 `--rebuild` packs all published cells again from their current tiles and adds the missing
 ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
-A page on which nothing is left is listed under `removed` in `source.json`: delete its
-row from `map.json`, the game refuses an empty page.
+A page on which nothing is left is listed under `removed` in `source.json`, because the
+game refuses an empty page. Delete its row from `map.json`. If the page comes from
+`survey52`, write that index again without it, else the game keeps serving the old page.
 Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
 direct rows and would drop the other cells of the page.
 

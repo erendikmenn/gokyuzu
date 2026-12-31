@@ -36,6 +36,9 @@ const badPart=heightTags({render_height:2240,render_min_height:27},heightSurvey(
 const estimate=dimensions(badPart,1087,3452160639,'');
 assert.ok(estimate.height>27&&estimate.height<40&&estimate.base===27);
 
+const hospital=heightTags({render_height:140,render_min_height:58},heightSurvey(10362,6794).get(1179071218));
+assert.deepEqual(dimensions(hospital,48528,1179071218,''),{height:42,base:0},'a base above the corrected height is wrong too');
+
 const extent=4096, span=40030228.88/16384;
 const rect=(x,y,w,d)=>[[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
 function tile(features,road) {

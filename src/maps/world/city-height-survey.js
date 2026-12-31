@@ -603,5 +603,8 @@ export function heightSurvey(x,y) {
 }
 export function heightTags(tags,record) {
   if(!record||tags.render_height!==record.raw)return tags;
-  return {...tags,render_height:record.height};
+  // A part can start above the corrected height. Its base is as wrong.
+  const height=record.height;
+  return tags.render_min_height>=height&&height>0 ? {...tags,render_height:height,render_min_height:0}
+    : {...tags,render_height:height};
 }
