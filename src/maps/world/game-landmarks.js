@@ -30,6 +30,7 @@ import { charlesBridge, oldTownHall, stVitus, tynChurch, zizkovTower } from './l
 import { karlskirche, riesenrad, schonbrunn, stephansdom, viennaCityHall } from './landmark-vienna.js';
 import { budaCastle, chainBridge, hungarianParliament, matthiasChurch, stephenBasilica } from './landmark-budapest.js';
 import { nationalStadium, palaceOfCulture, warsawRoyalCastle } from './landmark-warsaw.js';
+import { christiansborg, marbleChurch, ourSaviour, rosenborg } from './landmark-copenhagen.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -788,6 +789,7 @@ const build = {
   stephansdom, schonbrunn, karlskirche, 'vienna-city-hall': viennaCityHall, riesenrad,
   'hungarian-parliament': hungarianParliament, 'buda-castle': budaCastle, 'chain-bridge': chainBridge, 'st-stephens-basilica': stephenBasilica, 'matthias-church': matthiasChurch,
   'palace-of-culture': palaceOfCulture, 'warsaw-royal-castle': warsawRoyalCastle, 'national-stadium-warsaw': nationalStadium,
+  christiansborg, 'marble-church-copenhagen': marbleChurch, 'our-saviour-copenhagen': ourSaviour, rosenborg,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
