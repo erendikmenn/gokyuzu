@@ -10,10 +10,13 @@
    "http://www.midkiff.cz/obj/firma_produkt_priloha_6_soubor.pdf"
   ],
   "photo": [
-   "https://commons.wikimedia.org/wiki/File:AIM-9X_Block_II_Sidewinder_(AIM-9X_Blk_II).png"
+   "https://commons.wikimedia.org/wiki/File:AIM-9X_Block_II_Sidewinder_(AIM-9X_Blk_II).png",
+   "https://commons.wikimedia.org/wiki/File:F-16CM_2030_Turku_Airshow_2015_05_missiles.JPG"
   ],
   "estimated": [
-   "places of fins, bands, hangers and joints"
+   "places of fins, bands, hangers and joints",
+   "outlines of fins and places of sections: scaled from the photos named here, so good to a few cm",
+   "length includes the actuators: the nozzle is put 35 mm ahead of their ends"
   ],
   "massKg": 85,
   "aircraft": {
@@ -21,7 +24,7 @@
    "f22": "not sourced here (from general knowledge)",
    "f35": "not sourced here (from general knowledge)"
   },
-  "look": "dark bare seeker with a black dome, grey body, four small fins at each end, vanes in the nozzle"
+  "look": "clear glass dome, bare metal front with four fixed pointed fins, pale fuze section with gold-framed windows, grey body, four actuators that reach past the nozzle"
  },
  "aim120c": {
   "length": 3.66,
@@ -37,7 +40,9 @@
   ],
   "estimated": [
    "radome length",
-   "places of fins, bands, hangers and joints"
+   "places of fins, bands, hangers and joints",
+   "outlines of fins and places of sections: scaled from the photos named here, so good to a few cm",
+   "one yellow and one brown band, as on the F-16C photo"
   ],
   "massKg": 161,
   "look": "white radome, grey body with a long cable cover, clipped wings and fins",
@@ -60,7 +65,8 @@
   ],
   "estimated": [
    "profile",
-   "fins"
+   "fins",
+   "fins from 1.895 m: scaled from the side view"
   ],
   "finSpanTipToTip": 0.39,
   "massKg": 241,
@@ -115,17 +121,20 @@
    "https://www.designation-systems.net/dusrm/m-9.html"
   ],
   "photo": [
-   "https://commons.wikimedia.org/wiki/File:AIM-9_Sidewinder_profile_view_drawing_(right).jpg"
+   "https://commons.wikimedia.org/wiki/File:AIM-9_Sidewinder_profile_view_drawing_(right).jpg",
+   "https://commons.wikimedia.org/wiki/File:AIM-9_AIM-120_and_AGM-88_on_F-16C.jpg",
+   "https://commons.wikimedia.org/wiki/File:AIM-9L-I1_+_AIM-9M_Sidewinder.jpg"
   ],
   "estimated": [
-   "places of canards, wings, bands, hangers and joints"
+   "places of canards, wings, bands, hangers and joints",
+   "outlines of fins and places of sections: scaled from the photos named here, so good to a few cm"
   ],
   "aircraft": {
    "f4": "https://www.final-approach.nl/specials/thk-f-4e-2020 (AIM-9L/M on the F-4E 2020)",
    "f16": "not sourced here (from general knowledge)",
    "f22": "not sourced here (from general knowledge)"
   },
-  "look": "gold ring behind the dome, dark front with pointed double-delta canards, white fuze section with windows, large wings with rollerons"
+  "look": "bare metal ring behind a dark dome, olive guidance section with pointed double-delta canards, dark fuze section with round windows between brass rings, grey body, large wings with rollerons"
  },
  "aim7": {
   "length": 3.66,
@@ -142,7 +151,8 @@
    "https://commons.wikimedia.org/wiki/File:Raytheon_AIM-7_Sparrow_(50118496193).jpg"
   ],
   "estimated": [
-   "places of wings, fins, bands and joints"
+   "places of wings, fins, bands and joints",
+   "outlines of fins and places of sections: scaled from the photos named here, so good to a few cm"
   ],
   "aircraft": {
    "f4": "https://en.wikipedia.org/wiki/List_of_equipment_of_the_Turkish_Air_Force (AIM-7E and F in service)"
@@ -151,13 +161,14 @@
    "weight: E 197 kg, F 231 kg; the model is an E",
    "on the modernised F-4E 2020: https://www.final-approach.nl/specials/thk-f-4e-2020 says yes, no second source"
   ],
-  "look": "off-white, long pointed radome, large delta wings in the middle, smaller fins behind"
+  "look": "off-white, long pointed radome, large wings in the middle and smaller pointed fins behind, all with upright trailing edges"
  },
  "bozdogan": {
   "length": 3.3,
   "diameter": 0.16,
   "massKg": 140,
   "source": [
+   "https://tubitak.gov.tr/tr/haber/hava-hava-fuzesi-bozdogan-hedefi-tam-isabetle-vurdu",
    "https://warsight.com/2026/06/04/turkish-missiles-enter-serial-production/",
    "https://www.turkiyetoday.com/nation/turkiye-completes-live-warhead-tests-on-gokdogan-and-bozdogan-missiles-3220850"
   ],
@@ -166,11 +177,7 @@
    "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/bozdogan-g-img-2.png"
   ],
   "estimated": [
-   "span (box 0.355) and every place along the body: scaled from the maker's side view",
-   "weight: press figure"
-  ],
-  "contradictions": [
-   "the maker's page gives no sizes; length, diameter and weight are from the press only"
+   "span (box 0.355) and every place along the body: scaled from the maker's side view"
   ],
   "aircraft": {
    "f16": "https://www.twz.com/40193/turkish-f-16-knocks-down-target-drone-with-new-indigenous-air-to-air-missile"
@@ -179,7 +186,8 @@
    "kaan": "https://www.turdef.com/article/aams-and-som-j-under-integration-for-kaan-internal-bays"
   },
   "span": 0.5,
-  "look": "black dome on a pale cone, grey body, swept canards, tail fins swept past the nozzle, two cable covers below"
+  "look": "black dome on a pale cone, grey body, fixed pointed canards, two round covers on each flank, tail fins and four actuators that reach past the nozzle, two cable covers below",
+  "published": "length 3300 mm, largest diameter 160 mm, 140 kg: TUBITAK, 14 April 2021"
  },
  "gokdogan": {
   "length": 3.7,
@@ -203,7 +211,7 @@
    "kaan": "https://www.turdef.com/article/aams-and-som-j-under-integration-for-kaan-internal-bays"
   },
   "span": 0.6,
-  "look": "white radome with a dark tip, grey body, short swept wings, larger tail fins, cable covers"
+  "look": "white radome with a dark tip, grey body, short swept wings, larger tail fins, one cable cover below: deep in the middle, thin behind"
  },
  "mk84": {
   "length": 3.28,
@@ -252,7 +260,7 @@
    "f4": "https://www.key.aero/article/turkish-testers"
   },
   "diameter": 0.273,
-  "look": "as the GBU-12 with grey kit on an olive bomb"
+  "look": "as the GBU-12 with a plain grey kit on an olive bomb, no gold ring at the nose"
  },
  "hgk82": {
   "length": 2.587,
@@ -349,7 +357,8 @@
   ],
   "estimated": [
    "fin span (box 0.448) and every place along the body: scaled from the maker's side view",
-   "diameter: that of the Mk 82 inside"
+   "diameter: that of the Mk 82 inside",
+   "cut-outs of the collar: three beside each upper rib, two beside each lower one, sizes by eye"
   ],
   "contradictions": [
    "the older page https://www.roketsan.com.tr/en/products/teber-guidance-kit gives 2.6 m and about 270 kg",
@@ -404,10 +413,12 @@
   ],
   "photo": [
    "https://roketsan.com.tr/media/pfddegrk/som-j.png",
-   "https://commons.wikimedia.org/wiki/File:SOMJ&SOM.jpg"
+   "https://commons.wikimedia.org/wiki/File:SOMJ&SOM.jpg",
+   "https://theaviationist.com/2025/03/24/turkey-fires-som-j-cruise-missile/"
   ],
   "estimated": [
-   "section of the body, folded wings, fins, intakes, lugs: from the picture"
+   "section of the body, folded wings, fins, intakes, lugs: from the picture",
+   "both sets of tail fins and the blister: sizes from a picture in perspective"
   ],
   "contradictions": [
    "weight: Roketsan 540 kg, SAGE about 500 kg",
@@ -421,7 +432,7 @@
   },
   "diameter": 0.4,
   "finSpan": 0.79,
-  "look": "as the SOM with a flatter back, folded wings on the shoulders and an intake on each flank"
+  "look": "as the SOM with a flatter back, folded wings on the shoulders over a blister, an intake on each flank, four large folding tail fins and four small ones behind them"
  },
  "kaan": {
   "note": "Nothing carried yet was found. Inside: Gökdoğan, Bozdoğan, Gökhan, SOM-J; outside: HGK, KGK, SOM. All of it is announced or being integrated; the size of the bays is not published.",
@@ -435,13 +446,20 @@
   "source": [],
   "estimated": [
    "every size, weight and drag: by eye from photographs",
-   "fuel of the tank: 370 US gal of JP-8"
+   "fuel of the tank: 370 US gal of JP-8",
+   "pylon: rear edge 0.12 m further aft at the foot than at the wing",
+   "triple rack: fairing 0.65 m long, its point 5 cm ahead of the pylon's nose",
+   "tank: long pointed nose and a blunt tail that rises, as the maker's side view; there are several makes, the tails differ"
   ],
   "photo": [
    "https://commons.wikimedia.org/wiki/File:AMU_Red_takes_quarterly_weapons_load_competition_141205-F-oc707-102.jpg",
    "https://commons.wikimedia.org/wiki/File:Refueling_Fighting_Falcons_over_Afghanistan_131014-F-LU738-001.jpg",
    "US National Archives 6643918, F-16C 92-3902, on Wikimedia Commons: the pylon's front edge runs from its foot up and back to the wing",
-   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/KGK-82-04-img-2.png"
+   "https://www.sage.tubitak.gov.tr/wp-content/uploads/sites/131/KGK-82-04-img-2.png",
+   "https://www.f-16.net/g3/f-16-photos/album03/agc",
+   "https://www.f-16.net/g3/f-16-photos/album03/agd",
+   "https://blueaero.com/wp-content/uploads/2022/09/Eaton-F16-Ext-Fuel-Tank.pdf",
+   "https://commons.wikimedia.org/wiki/File:F-16_Phase_Maintenance_150609-F-EA289-025.jpg"
   ]
  },
  "stations": {

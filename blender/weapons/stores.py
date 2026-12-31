@@ -6,7 +6,7 @@ with the nose at s = 0; STORES says where the model's zero is.
 """
 import math
 
-from shapes import Shape, circle, ogive, rounded, srgb
+from shapes import Shape, circle, ogive, polar, rounded, srgb
 
 # paint, as it is in the texture
 GREY, BODY, DARK, PALE = '#a3a8a9', '#989ea1', '#6c7070', '#dcdbd2'       # FS 36375; AIM-120; bare seeker sections; radomes
@@ -16,7 +16,7 @@ YELLOW, BROWN, INK, STENCIL = '#c79a1e', '#5e3a22', '#24282b', '#d8c767'  # expl
 JET, JET2, SOM_GREY = '#7e8486', '#6d7375', '#878d8f'                     # FS 36270, the aircraft's own grey
 # the same for parts without a skin
 C = {k: srgb(v) for k, v in dict(grey=GREY, body=BODY, dark=DARK, pale=PALE, olive=OLIVE, olive2=OLIVE2, steel=STEEL, white=WHITE, kit=KIT, kitpale=KIT_PALE, tr=TR_GREY,
-                                jet=JET, jet2=JET2, som=SOM_GREY, black='#17181a', soot='#2b2826', glass='#1b1a20', gold='#a07d2c', bare='#a9aaa6', red='#a8231c', bronze='#6b5a3c', wire='#b5b3a8').items()}
+                                jet=JET, jet2=JET2, som=SOM_GREY, black='#17181a', soot='#2b2826', glass='#1b1a20', dome='#a3b0aa', dome2='#66736d', metal='#7f7c71', brass='#85714b', fuze='#4d4a39', window='#cfd3cf', gold='#a07d2c', bare='#a9aaa6', red='#a8231c', bronze='#6b5a3c', wire='#b5b3a8').items()}
 FIN = {}            # patterns of the texture, set by patterns()
 
 
@@ -68,6 +68,13 @@ def hangers(o, at, R, colour, h=0.02, w=0.032, long=0.075):
         o.loft([(s, p), (s + long, p)], colour)
 
 
+def cover(o, angles, s, R, radius, rim, face, seg=10):
+    """A round window or cover in its frame, flush with the skin."""
+    for a in angles:
+        o.stub(a, s, R - 0.004, R + 0.0008, radius, C[rim], seg)
+        o.stub(a, s, R, R + 0.0016, radius * 0.76, C[face], seg)
+
+
 CROSS, PLUS = (45, 135, 225, 315), (0, 90, 180, 270)
 
 # ---- air to air ------------------------------------------------------------------------------------------------------------------
@@ -75,35 +82,34 @@ CROSS, PLUS = (45, 135, 225, 315), (0, 90, 180, 270)
 
 def paint_aim9x(k):
     c = 0.4
-    k.base((0, DARK), (0.56, GREY), (0.575, DARK), (0.985, STEEL), (1.0, GREY), (2.96, STEEL))
-    k.band(0.60, 0.605, '#a07d2c').band(0.695, 0.745, YELLOW).band(1.325, 1.375, BROWN)
-    k.joints((0.145, 0.245, 0.56, 1.30, 1.79, 2.41, 2.66, 2.70))
+    k.base((0, '#7f7c71'), (0.575, DARK), (0.606, '#bdb9a8'), (0.698, '#85714b'), (0.72, YELLOW), (0.765, '#9b9c97'), (0.99, '#85714b'), (1.005, GREY), (2.96, STEEL))
+    k.band(1.325, 1.375, BROWN)
+    k.joints((0.145, 0.245, 0.57, 1.30, 1.79, 2.41, 2.66, 2.70))
     k.screws(0.225, 8, circ=c).screws(0.58, 12, circ=c).screws(0.965, 12, circ=c).screws(1.02, 12, circ=c).screws(2.68, 12, circ=c)
     for t in (0.20, 0.70):
         k.hatch(0.78, 0.86, t, t + 0.10).hatch(2.45, 2.60, t, t + 0.08)
-    for s in (0.62, 0.66):
-        k.hatch(s, s + 0.025, 0.05, 0.18, fill='#2a2d30').hatch(s, s + 0.025, 0.55, 0.68, fill='#2a2d30')      # windows of the fuze
+    for t in (0.05, 0.30, 0.55, 0.80):                                                                                     # windows of the fuze in their gold frames
+        k.hatch(0.624, 0.680, t - 0.02, t + 0.17, '#97803f', 1, '#97803f').hatch(0.632, 0.672, t + 0.01, t + 0.14, fill='#2a2d30')
     k.wear(1.1)
 
 
 def aim9x(q, A, k):
     R, o, seg = 0.0635, Shape(), 24 if q else 8
-    g = C['glass']
+    g, g2 = C['dome'], C['dome2']                                                                                          # clear glass, the seeker behind it
     if q:
         d = say(A, k, seg, R, 1.42, 1.76, 5, [('AIM-9X', 0.030, 0.03), ('GUIDED MISSILE  AIR INTERCEPT', 0.0085, 0.03), ('ROCKET MOTOR  HANDLE WITH CARE', 0.0085, 0.03)])
         d += say(A, k, seg, R, 2.10, 2.28, 3, [('LIFT HERE', 0.014, 0.05), ('DO NOT PAINT', 0.007, 0.05)])
-        rings = [(0, 0, g), (0.003, 0.014, g), (0.011, 0.025, g), (0.022, 0.0325, g), (0.034, 0.0365, C['steel']), (0.040, 0.040, None), (0.085, 0.0525, None), (0.145, R, None),
-                 (2.93, R, None), (2.975, 0.0605, C['steel']), (3.0, 0.058, C['steel']), (3.0, 0.047, C['soot']), (2.93, 0.031, C['black']), (2.90, 0.020, C['black']), (2.86, 0, C['black'])]
+        rings = [(0, 0, g), (0.003, 0.014, g), (0.011, 0.025, g2), (0.022, 0.0325, g2), (0.034, 0.0365, C['steel']), (0.040, 0.040, None), (0.085, 0.0525, None), (0.145, R, None),
+                 (2.93, R, None), (2.96, 0.0605, C['steel']), (2.985, 0.058, C['steel']), (2.985, 0.047, C['soot']), (2.93, 0.031, C['black']), (2.90, 0.020, C['black']), (2.86, 0, C['black'])]
         o.revolve(rings, seg, k, d)
     else:
-        o.revolve([(0, 0, g), (0.03, 0.037, None), (0.145, R, None), (2.97, R, C['soot']), (3.0, 0.04, C['black'])], seg, k)
-    fins(o, CROSS, [(0.265, 0.055), (0.462, 0.1765), (0.535, 0.1765), (0.515, 0.055)], 0.011, C['dark'], q, tip=0.005)
+        o.revolve([(0, 0, g), (0.03, 0.037, None), (0.145, R, None), (2.97, R, C['soot']), (3.02, 0.05, C['black'])], seg, k)
+    fins(o, CROSS, [(0.263, 0.055), (0.505, 0.1765), (0.510, 0.055)], 0.011, C['metal'], q, tip=0.005)
     fins(o, CROSS, [(2.725, 0.055), (2.905, 0.225), (3.005, 0.225), (2.985, 0.055)], 0.013, C['grey'], q, tip=0.005)
     if q:
         for a in CROSS:
-            o.stub(a, 0.415, R * 0.9, R + 0.006, 0.024, C['dark'], 10, 0.8)
-            o.fairing(a, 2.70, 2.99, 0.013, R, 0.011, C['grey'], 0.05, 0.03)
-            o.blade(a + 45, [(2.972, 0.026), (2.972, 0.052), (3.02, 0.052), (3.02, 0.026)], 0.007, C['steel'], 0.004)      # vanes in the jet
+            o.fairing(a, 2.70, 3.02, 0.016, R, 0.012, C['grey'], 0.06, 0.012)                                                # the actuators reach past the nozzle
+            o.blade(a + 45, [(2.960, 0.026), (2.960, 0.050), (3.005, 0.050), (3.005, 0.026)], 0.007, C['steel'], 0.004)      # vanes in the jet
         hangers(o, (1.05, 1.82, 2.43), R, C['steel'])
         o.fairing(180, 0.56, 2.74, 0.013, R, 0.011, C['grey'])
         o.stub(180, 0.90, R, R + 0.012, 0.016, C['steel'], 8)
@@ -113,11 +119,10 @@ def aim9x(q, A, k):
 
 def paint_aim9m(k):
     c = 0.4
-    k.base((0, DARK), (0.614, GREY), (0.757, WHITE), (1.056, GREY))
+    k.base((0, '#5f5a45'), (0.606, '#85714b'), (0.622, '#4d4a39'), (0.749, '#85714b'), (0.765, GREY), (1.050, '#85714b'), (1.062, GREY))
     k.band(0.955, 1.0, YELLOW).band(1.333, 1.378, BROWN)
     k.joints((0.155, 0.614, 0.757, 1.056, 2.80)).screws(0.59, 8, circ=c).screws(0.64, 8, circ=c).screws(0.735, 12, circ=c).screws(0.78, 12, circ=c).screws(1.035, 12, circ=c).screws(1.08, 12, circ=c)
     for t in (0.04, 0.29, 0.54, 0.79):
-        k.hatch(0.665, 0.715, t, t + 0.16, fill='#26282c')                                                                 # windows of the fuze
         k.row(t + 0.055, 2.22, 2.76, 9, circ=c).row(t + 0.115, 2.22, 2.76, 9, circ=c)
     k.wear(1.1)
 
@@ -127,19 +132,21 @@ def aim9m(q, A, k):
     g = C['glass']
     if q:
         d = say(A, k, seg, R, 1.42, 1.72, 5, [('AIM-9M', 0.030, 0.03), ('GUIDED MISSILE  AIR INTERCEPT', 0.0085, 0.03), ('ROCKET MOTOR  HANDLE WITH CARE', 0.0085, 0.03)])
-        o.revolve([(0, 0, g), (0.003, 0.012, g), (0.010, 0.021, g), (0.020, 0.0275, g), (0.030, 0.031, C['gold']), (0.062, 0.0375, C['bare']), (0.070, 0.039, None), (0.155, 0.0525, None), (0.26, 0.0605, None), (0.34, R, None),
+        d += say(A, k, seg, R, 0.49, 0.60, 3, [('GUIDANCE SECTION', 0.0075, 0.06), ('HANDLE WITH CARE', 0.0065, 0.06), ('NO HAND HOLD', 0.0065, 0.06)], '#d6d6cc')
+        o.revolve([(0, 0, g), (0.003, 0.012, g), (0.010, 0.021, g), (0.020, 0.0275, g), (0.030, 0.031, C['bare']), (0.062, 0.0375, C['bare']), (0.070, 0.039, None), (0.155, 0.0525, None), (0.26, 0.0605, None), (0.34, R, None),
                    (2.795, R, None), (2.80, 0.0655, C['steel']), (2.85, 0.0655, C['steel']), (2.85, 0.052, C['soot']), (2.79, 0.024, C['black']), (2.75, 0.036, C['black']), (2.75, 0, C['black'])], seg, k, d)
     else:
-        o.revolve([(0, 0, g), (0.03, 0.031, C['gold']), (0.062, 0.0375, None), (0.34, R, None), (2.82, R, C['soot']), (2.85, 0.05, C['black'])], seg, k)
-    fins(o, CROSS, [(0.275, 0.055), (0.375, 0.150), (0.440, 0.280), (0.462, 0.280), (0.483, 0.055)], 0.010, C['dark'], q, tip=0.004)
+        o.revolve([(0, 0, g), (0.03, 0.031, C['bare']), (0.062, 0.0375, None), (0.34, R, None), (2.82, R, C['soot']), (2.85, 0.05, C['black'])], seg, k)
+    fins(o, CROSS, [(0.275, 0.055), (0.375, 0.150), (0.490, 0.280), (0.500, 0.280), (0.483, 0.055)], 0.010, C['metal'], q, edge=0.006, tip=0.004)
     fins(o, CROSS, [(2.195, 0.055), (2.405, 0.315), (2.842, 0.315), (2.812, 0.055)], 0.011, C['grey'], q, 'roll', tip=0.007)
     if q:
         for a in CROSS:
-            o.stub(a, 0.415, R * 0.9, R + 0.008, 0.026, C['dark'], 10, 0.8)
+            o.stub(a, 0.415, R * 0.9, R + 0.008, 0.026, C['metal'], 10, 0.8)
             o.fairing(a, 2.17, 2.82, 0.013, R, 0.010, C['grey'], 0.05, 0.03)
             x, z = 0.293 * math.sin(math.radians(a)), 0.293 * math.cos(math.radians(a))
             o.revolve([(2.775, 0, C['steel']), (2.775, 0.0145, C['steel']), (2.795, 0.0145, C['steel']), (2.795, 0, C['steel'])], 8, x=x, z=z)      # wheel of the rolleron
         o.revolve([(1.83, R - 0.002, C['steel']), (1.838, R + 0.0065, C['steel']), (1.908, R + 0.0065, C['steel']), (1.916, R - 0.002, C['steel'])], seg)
+        cover(o, CROSS, 0.685, R, 0.019, 'brass', 'window')                                                                 # round windows of the fuze
         hangers(o, (1.05, 1.835, 2.42), R, C['steel'])
         o.tube([(0.0, 0.60, R + 0.002), (0.0, 0.66, R + 0.010), (0.0, 0.98, R + 0.010), (0.0, 1.045, R + 0.004)], 0.006, C['bare'], 4)
     return o
@@ -148,7 +155,7 @@ def aim9m(q, A, k):
 def paint_aim120c(k):
     c = 0.56
     k.base((0, PALE), (0.45, BODY), (3.60, STEEL))
-    k.band(1.59, 1.635, YELLOW).band(2.22, 2.265, BROWN).band(2.96, 3.0, BROWN)
+    k.band(1.59, 1.635, YELLOW).band(2.22, 2.265, BROWN)
     k.joints((0.45, 0.96, 1.50, 1.67, 2.06, 3.27))
     k.screws(0.475, 12, circ=c).screws(0.94, 12, circ=c).screws(0.985, 12, circ=c).screws(1.48, 16, circ=c).screws(1.525, 16, circ=c).screws(1.65, 12, circ=c).screws(2.04, 16, circ=c).screws(2.085, 16, circ=c).screws(3.25, 12, circ=c).screws(3.295, 12, circ=c)
     for t in (0.10, 0.60):
@@ -166,8 +173,8 @@ def aim120c(q, A, k):
         o.revolve(nose + [(3.60, R, C['steel']), (3.66, 0.083, C['steel']), (3.66, 0.066, C['soot']), (3.56, 0.040, C['black']), (3.52, 0.028, C['black']), (3.44, 0.05, C['black']), (3.44, 0, C['black'])], seg, k, d)
     else:
         o.revolve(nose + [(3.62, R, C['soot']), (3.66, 0.066, C['black'])], seg, k)
-    fins(o, CROSS, [(1.69, 0.08), (1.975, 0.2235), (2.01, 0.2235), (2.01, 0.08)], 0.015, C['body'], q, 'wing', tip=0.005)
-    fins(o, CROSS, [(3.33, 0.085), (3.545, 0.2235), (3.665, 0.2235), (3.61, 0.085)], 0.017, C['body'], q, tip=0.006)
+    fins(o, CROSS, [(1.69, 0.08), (1.925, 0.2235), (2.01, 0.2235), (2.01, 0.08)], 0.015, C['body'], q, 'wing', tip=0.005)
+    fins(o, CROSS, [(3.33, 0.085), (3.468, 0.2235), (3.651, 0.2235), (3.645, 0.085)], 0.017, C['body'], q, tip=0.006)
     if q:
         for a in CROSS:
             o.stub(a, 3.50, R * 0.92, R + 0.008, 0.030, C['steel'], 10, 0.8)
@@ -199,8 +206,8 @@ def aim7(q, A, k):
         o.revolve(nose + [(3.56, R, C['steel']), (3.66, 0.094, C['steel']), (3.66, 0.074, C['soot']), (3.55, 0.040, C['black']), (3.50, 0.030, C['black']), (3.42, 0.055, C['black']), (3.42, 0, C['black'])], seg, k, d)
     else:
         o.revolve(nose + [(3.60, R, C['soot']), (3.66, 0.074, C['black'])], seg, k)
-    fins(o, CROSS, [(1.75, 0.095), (2.075, 0.51), (2.150, 0.51), (2.262, 0.095)], 0.020, C['white'], q, 'wing', 0.016, 0.006)
-    fins(o, CROSS, [(3.27, 0.095), (3.555, 0.405), (3.655, 0.405), (3.615, 0.095)], 0.014, C['white'], q, 'wing', 0.012, 0.005)
+    fins(o, CROSS, [(1.75, 0.095), (2.195, 0.51), (2.26, 0.51), (2.262, 0.095)], 0.020, C['white'], q, 'wing', 0.016, 0.006)
+    fins(o, CROSS, [(3.27, 0.095), (3.605, 0.405), (3.62, 0.405), (3.615, 0.095)], 0.014, C['white'], q, 'wing', 0.008, 0.005)
     if q:
         for a in CROSS:
             o.stub(a, 2.03, R * 0.94, R + 0.012, 0.058, C['bare'], 14, 0.9)
@@ -219,8 +226,6 @@ def paint_bozdogan(k):
     k.joints((0.325, 0.78, 1.02, 2.18, 2.86))
     for s in (0.35, 0.76, 0.85, 1.00, 1.045, 2.16, 2.255, 2.84, 2.885):
         k.screws(s, 12, circ=c)
-    for t in (0.155, 0.785):                                                                                              # round covers beside each other
-        k.hatch(0.93, 0.965, t, t + 0.06, fill='#a6abac').hatch(0.975, 1.005, t, t + 0.06, fill='#a6abac')
     k.hatch(1.30, 1.42, 0.10, 0.18).hatch(1.30, 1.42, 0.82, 0.90).wear(1.0)
 
 
@@ -234,15 +239,17 @@ def bozdogan(q, A, k):
                    (3.255, 0.072, C['steel']), (3.255, 0.056, C['soot']), (3.17, 0.034, C['black']), (3.13, 0.026, C['black']), (3.06, 0.045, C['black']), (3.06, 0, C['black'])], seg, k, d)
     else:
         o.revolve([(0, 0, g), (0.02, 0.040, g), (0.066, 0.0535, None), (0.34, R, None), (3.05, R, C['steel']), (3.255, 0.06, C['black'])], seg, k)
-    fins(o, CROSS, [(0.385, 0.072), (0.635, 0.232), (0.690, 0.232), (0.660, 0.072)], 0.013, C['tr'], q, tip=0.005)
+    fins(o, CROSS, [(0.385, 0.072), (0.688, 0.232), (0.660, 0.072)], 0.013, C['tr'], q, tip=0.005)
     fins(o, CROSS, [(2.86, 0.072), (3.135, 0.250), (3.300, 0.250), (3.215, 0.072)], 0.015, C['tr'], q, tip=0.006)
     if q:
         for a in CROSS:
-            o.stub(a, 0.575, R * 0.92, R + 0.008, 0.028, C['steel'], 10, 0.8)
-            o.fairing(a, 2.80, 3.22, 0.020, R, 0.014, C['tr'], 0.10, 0.03)                                                  # the actuators sit around the nozzle
-            o.blade(a + 45, [(3.19, 0.034), (3.19, 0.066), (3.285, 0.066), (3.285, 0.034)], 0.008, C['steel'], 0.004)        # vanes in the jet
+            o.fairing(a, 2.68, 3.295, 0.021, R, 0.015, C['tr'], 0.20, 0.012)                                                # the actuators reach past the nozzle
+            o.blade(a + 45, [(3.19, 0.034), (3.19, 0.060), (3.272, 0.060), (3.272, 0.034)], 0.008, C['steel'], 0.004)        # vanes in the jet
         hangers(o, (1.20, 1.93, 2.45), R, C['steel'])
         o.fairing(0, 1.05, 1.19, 0.022, R, 0.012, C['steel'], 0.03, 0.02)
+        o.fairing(0, 1.285, 1.62, 0.016, R, 0.010, C['tr'], 0.02, 0.25)
+        cover(o, (115, 245), 0.940, R, 0.018, 'jet2', 'kitpale', 12)                                                         # round covers beside each other
+        cover(o, (115, 245), 0.985, R, 0.012, 'jet2', 'kitpale')
         for a in (165, 195):
             o.fairing(a, 0.42, 2.84, 0.010, R, 0.010, C['tr'], 0.05, 0.05)
     return o
@@ -278,8 +285,8 @@ def gokdogan(q, A, k):
             o.fairing(a, 1.665, 1.97, 0.014, R, 0.008, C['tr'], 0.03, 0.02)
         hangers(o, (1.70, 2.33, 3.03), R, C['steel'], w=0.034, long=0.08)
         o.fairing(0, 1.50, 1.68, 0.026, R, 0.013, C['steel'], 0.03, 0.02)
-        for a in (160, 200):
-            o.fairing(a, 1.32, 3.20, 0.018, R, 0.013, C['tr'], 0.07, 0.07)
+        o.fairing(180, 1.10, 2.44, 0.034, R, 0.026, C['tr'], 0.16, 0.16)                                                     # deep along the middle, a thin one on to the tail
+        o.fairing(180, 2.36, 3.24, 0.022, R, 0.010, C['tr'], 0.05, 0.07)
     return o
 
 
@@ -295,7 +302,12 @@ def bomb(table, s0, q, first=0.0, last=9.0):
     return pts if q else pts[::3] + ([pts[-1]] if (len(pts) - 1) % 3 else [])
 
 
-def lugs(o, s, gap, r, top, colour='steel', big=False):
+def lugs(o, s, gap, r, top, colour='steel', big=False, far=False):
+    if far:
+        w = 0.027 if big else 0.019
+        for d in (0, gap):
+            o.box(s + d - w * 0.4, s + d + w * 0.4, -w, w, r - 0.01, top, C[colour])
+        return
     for d in (0, gap):
         o.lug(s + d, r, top, C[colour], *((0.027, 0.010) if big else (0.019, 0.0065)))
     o.stub(0, s + gap / 2, r - 0.01, r + 0.004, 0.022, C[colour], 8)                                                        # charging well
@@ -329,13 +341,13 @@ def mk82(q, A, k):
         o.revolve([(0, 0, C['steel']), (0.012, 0.012, C['steel']), (0.050, 0.036, C['steel']), (0.056, 0.045, None)] + body + [(1.60, 0.106, None), (1.74, 0.0815, None), (1.90, 0.0575, None), (2.10, 0.050, None), (2.155, 0.047, C['olive2']), (2.155, 0.026, C['steel']), (2.21, 0.024, C['steel'])], seg, k, d)
     else:
         o.revolve([(0, 0, C['steel'])] + body + [(1.90, 0.0575, None), (2.21, 0.034, C['black'])], seg, k)
-    fins(o, CROSS, [(1.80, 0.052), (1.995, 0.192), (2.185, 0.192), (2.165, 0.045)], 0.011, C['olive2'], q, 'fin', 0.014, 0.005)
+    fins(o, CROSS, [(1.895, 0.052), (2.048, 0.192), (2.185, 0.192), (2.165, 0.045)], 0.011, C['olive2'], q, 'fin', 0.014, 0.005)
     if q:
-        lugs(o, 0.747, 0.356, 0.1355, 0.171)
         wire(o, [(p[0], p[1]) for p in body], 0.07, 0.74)
         o.stub(0, 1.70, 0.075, 0.098, 0.018, C['steel'], 8)
         for a in CROSS:
-            o.fairing(a, 1.79, 2.16, 0.010, 0.050, 0.010, C['olive2'], 0.03, 0.02)
+            o.fairing(a, 1.885, 2.16, 0.010, 0.050, 0.010, C['olive2'], 0.03, 0.02)
+    lugs(o, 0.747, 0.356, 0.1355, 0.171, far=not q)
     return o
 
 
@@ -358,11 +370,11 @@ def mk84(q, A, k):
         o.revolve([(0, 0, C['steel'])] + body + [(2.82, 0.139, None), (3.28, 0.117, C['black'])], seg, k)
     fins(o, CROSS, [(2.80, 0.130), (3.03, 0.453), (3.235, 0.453), (3.262, 0.110)], 0.016, C['olive2'], q, 'fin', 0.02, 0.007)
     if q:
-        lugs(o, 1.137, 0.762, 0.2225, 0.276, big=True)
         wire(o, [(p[0], p[1]) for p in body], 0.075, 1.125)
         o.stub(0, 2.63, 0.170, 0.196, 0.028, C['steel'], 10)
         for a in CROSS:
             o.fairing(a, 2.80, 3.25, 0.018, 0.124, 0.014, C['olive2'], 0.05, 0.02)
+    lugs(o, 1.137, 0.762, 0.2225, 0.276, big=True, far=not q)
     return o
 
 
@@ -379,16 +391,16 @@ def _paint_paveway(k, kit, tail, body):
     k.wear(1.4, 0.9)
 
 
-def _paveway(q, A, k, L, kit, tail, words, ink):
+def _paveway(q, A, k, L, kit, tail, words, ink, ring='gold'):
     o, seg = Shape(), 24 if q else 8
     st, T = C['steel'], L - 3.33
     if q:
-        o.revolve([(0, 0, C['glass']), (0.006, 0.012, C['glass']), (0.018, 0.0195, C['gold']), (0.045, 0.026, kit), (0.10, 0.031, kit), (0.16, 0.031, kit), (0.215, 0.024, kit), (0.30, 0.018, st), (0.315, 0.026, kit)], 14)
+        o.revolve([(0, 0, C['glass']), (0.006, 0.012, C['glass']), (0.018, 0.0195, C[ring]), (0.045, 0.026, kit), (0.10, 0.031, kit), (0.16, 0.031, kit), (0.215, 0.024, kit), (0.30, 0.018, st), (0.315, 0.026, kit)], 14)
         o.revolve([(0.150, 0.069, kit), (0.158, 0.074, kit), (0.255, 0.074, kit), (0.262, 0.070, C['black']), (0.255, 0.066, C['black']), (0.158, 0.066, C['black']), (0.150, 0.069, kit)], 18)
         for a in CROSS:
             o.blade(a, [(0.165, 0.024), (0.175, 0.069), (0.245, 0.069), (0.250, 0.02)], 0.006, kit, 0.005)
     else:
-        o.revolve([(0, 0, C['gold']), (0.155, 0.05, kit), (0.26, 0.05, kit), (0.30, 0.02, kit)], 6)
+        o.revolve([(0, 0, C[ring]), (0.155, 0.05, kit), (0.26, 0.05, kit), (0.30, 0.02, kit)], 6)
     body = bomb(MK82, 1.13, q, 0.12)
     d = say(A, k, seg, 0.1365, 1.86, 2.20, 3, words, ink) if q else ()
     ccg = [(0.30, 0.018, None), (0.52, 0.094, None), (0.545, 0.098, None), (1.235, 0.099, None), (1.249, 0.0985, None)] if q else [(0.30, 0.018, None), (0.54, 0.098, None), (1.24, 0.098, None)]
@@ -402,8 +414,8 @@ def _paveway(q, A, k, L, kit, tail, words, ink):
             o.stub(a, 0.925, 0.09, 0.108, 0.035, kit, 10, 0.85)
             o.stub(a + 45, 2.64, 0.10, 0.121, 0.014, st, 6)
             o.fairing(a, 2.70, 3.26, 0.030, 0.116, 0.020, tail, 0.04, 0.04)
-        lugs(o, 1.80, 0.356, 0.1355, 0.171)
         o.tube([(0.03, 1.20, 0.098), (0.034, 1.27, 0.106), (0.030, 1.50, 0.126), (0.022, 1.78, 0.137)], 0.003, C['wire'])
+    lugs(o, 1.80, 0.356, 0.1355, 0.171, far=not q)
     return o
 
 
@@ -420,7 +432,7 @@ def paint_lgk82(k):
 
 
 def lgk82(q, A, k):
-    return _paveway(q, A, k, 3.338, C['kit'], C['kit'], [('LGK-82', 0.036, 0.02), ('500 LB  MK 82', 0.018, 0.02), ('BURADAN KALDIR   BASMA', 0.011, 0.02)], STENCIL)
+    return _paveway(q, A, k, 3.338, C['kit'], C['kit'], [('LGK-82', 0.036, 0.02), ('500 LB  MK 82', 0.018, 0.02), ('BURADAN KALDIR   BASMA', 0.011, 0.02)], STENCIL, 'kit')
 
 
 def paint_hgk82(k):
@@ -452,9 +464,9 @@ def hgk82(q, A, k):
             o.blade(a, [(0.29, 0.090), (0.33, 0.128), (0.62, 0.150), (0.635, 0.122)], 0.007, C['kitpale'], 0.006)
         for s, r in ((0.265, 0.092), (0.585, 0.123)):                                                                      # the clamps on top of it
             o.fairing(0, s, s + 0.05, 0.024, r, 0.018, C['steel'], 0.012, 0.012)
-        lugs(o, s0 + 0.685, 0.356, 0.1355, 0.171)
         o.fairing(0, 1.60, 1.84, 0.026, 0.110, 0.022, C['kitpale'], 0.04, 0.03)
         o.stub(0, 1.71, 0.12, 0.143, 0.016, C['black'], 8)
+    lugs(o, s0 + 0.685, 0.356, 0.1355, 0.171, far=not q)
     return o
 
 
@@ -488,13 +500,13 @@ def hgk84(q, A, k):
     if q:
         for a in CROSS:
             o.stub(a, 3.52, 0.10, 0.128, 0.040, C['kit'], 10, 0.85)
-        lugs(o, s0 + 1.075, 0.762, 0.2285, 0.276, big=True)
         for s in (1.40, 1.80, 2.26):                                                                                      # buckles of the straps
             for a in (112, 248):
                 o.box(s, s + 0.030, -0.040, 0.040, 0.225, 0.250, C['steel'], a)
                 o.box(s + 0.008, s + 0.022, -0.055, 0.02, 0.245, 0.256, C['bare'], a)
         o.fairing(0, 2.30, 2.80, 0.045, 0.212, 0.026, C['olive'], 0.05, 0.05)
         o.stub(0, 2.35, 0.22, 0.252, 0.022, C['black'], 8)
+    lugs(o, s0 + 1.075, 0.762, 0.2285, 0.276, big=True, far=not q)
     return o
 
 
@@ -530,10 +542,10 @@ def kgk82(q, A, k):
     if q:
         for a in CROSS:
             o.stub(a, 2.27, 0.076, 0.100, 0.032, g, 10, 0.85)
-        lugs(o, 1.02, 0.356, 0.240, 0.285)
         o.stub(0, 1.26, 0.225, 0.249, 0.055, C['steel'], 14, 0.92)                                                          # the pivot
         o.fairing(0, 1.66, 1.90, 0.034, 0.108, 0.034, C['olive'], 0.03, 0.03)
         o.stub(0, 1.77, 0.13, 0.154, 0.018, C['black'], 8)
+    lugs(o, 1.02, 0.356, 0.240, 0.285, far=not q)
     return o
 
 
@@ -542,9 +554,12 @@ def paint_teber82(k):
     k.base((0, pale), (0.526, '#4b5034'), (1.65, pale)).band(0.60, 0.645, YELLOW)
     k.band(0.726, 0.752, pale).band(1.245, 1.271, pale)
     k.joints((0.236, 0.526, 0.725, 0.753, 1.244, 1.272, 1.65, 2.04, 2.355), '#4c5154')
-    for t in (0.04, 0.29, 0.54, 0.79):
-        k.hatch(0.27, 0.355, t, t + 0.035, fill='#4b5034').hatch(0.41, 0.49, t, t + 0.035, fill='#4b5034')
-        k.hatch(0.29, 0.345, t + 0.12, t + 0.17, fill='#4b5034').hatch(0.42, 0.475, t + 0.12, t + 0.17, fill='#4b5034')
+    for t in (0.137, 0.823):                                                                                              # cut-outs beside the ribs only: three above, two below
+        for s in (0.270, 0.350, 0.430):
+            k.hatch(s, s + 0.052, t, t + 0.04, fill='#4b5034')
+    for t in (0.323, 0.637):
+        for s in (0.280, 0.400):
+            k.hatch(s, s + 0.090, t, t + 0.04, fill='#4b5034').band(s + 0.040, s + 0.050, pale, 1, t, t + 0.04)
     k.screws(1.69, 8, circ=0.75, first=0.0625, d=0.011).screws(2.07, 8, circ=0.7, first=0.0625, d=0.009).screws(0.22, 8, circ=0.5, d=0.008)
     for t in (0.20, 0.70):
         k.hatch(1.78, 1.98, t, t + 0.10, '#4c5154')
@@ -571,10 +586,10 @@ def teber82(q, A, k):
             o.revolve([(s, 0.134, p), (s + 0.002, 0.1395, p), (s + 0.020, 0.1395, p), (s + 0.022, 0.134, p)], seg)
             for x in (-1, 1):
                 o.box(s - 0.004, s + 0.026, x * 0.040 - 0.012, x * 0.040 + 0.012, 0.125, 0.146, C['steel'])
-        lugs(o, s0 + 0.60, 0.356, 0.1355, 0.171)
         o.fairing(0, 1.60, 1.92, 0.036, 0.122, 0.030, p, 0.03, 0.04)
         o.stub(0, 1.64, 0.14, 0.172, 0.020, C['black'], 8)
         o.stub(0, 1.82, 0.14, 0.158, 0.030, p, 10)
+    lugs(o, s0 + 0.60, 0.356, 0.1355, 0.171, far=not q)
     return o
 
 
@@ -629,6 +644,8 @@ def som(q, A, k):
     _hull(o, A, k, q, rows, 0.62, 'SOM')
     if q:
         o.revolve([(3.94, 0.070, g), (4.0, 0.064, C['steel']), (4.0, 0.052, C['soot']), (3.92, 0.044, C['black']), (3.92, 0, C['black'])], 16, z=0.040)
+    else:
+        o.box(3.955, 4.0, -0.06, 0.06, -0.02, 0.10, C['black'])
     # the back with the folded wings under its edges
     n = 4 if q else 2
     def hump(s, w, top, base=0.17):
@@ -647,10 +664,11 @@ def som(q, A, k):
     o.grid([(lambda x, z: 2.32 + (-0.185 - z) * 0.55, m(0.098, 0.100), g), (2.48, m(0.104, 0.102), g), (2.70, m(0.094, 0.082), g), (2.98, m(0.045, 0.004), g)])
     o.grid([(lambda x, z: 2.314 + (-0.185 - z) * 0.55, [(x * 0.86, z * 0.985 - 0.001) for x, z in m(0.098, 0.096)], C['black']), (lambda x, z: 2.318 + (-0.185 - z) * 0.55, [(x * 0.86, z * 0.985 - 0.001) for x, z in m(0.098, 0.096)], C['black'])])
     if q:
-        lugs(o, 1.62, 0.762, 0.264, 0.318, big=True)
         o.box(2.90, 3.02, -0.03, 0.03, 0.23, 0.262, C['black'])
         for a in (52, 308, 128, 232):
             o.stub(a, 3.64, 0.12, 0.178, 0.034, g, 10, 0.85)
+    if q:                                                                                                                 # (afar the pylon hides them)
+        lugs(o, 1.62, 0.762, 0.264, 0.318, big=True)
     return o
 
 
@@ -663,22 +681,29 @@ def somj(q, A, k):
         o.revolve([(3.84, 0.074, g), (3.90, 0.068, C['steel']), (3.90, 0.054, C['soot']), (3.82, 0.046, C['black']), (3.82, 0, C['black'])], 16, z=0.026)
     else:
         o.box(3.86, 3.90, -0.06, 0.06, -0.03, 0.08, C['black'])
-    for x in (-1, 1):                                                                                                     # the wings lie folded over the shoulders, their tips above the tail
-        o.blade(90 * x, [(1.98, 0.09), (2.10, 0.205), (2.40, 0.232), (3.60, 0.222), (3.74, 0.178), (3.66, 0.10)], 0.018, g, 0.014, 0.011, FIN['folded'], z=0.204, coarse=not q)
+    for x in (-1, 1):                                                                                                     # the wings lie folded over the shoulders, their tips at the tail's fins
+        o.blade(90 * x, [(1.98, 0.09), (2.10, 0.205), (2.40, 0.232), (3.28, 0.226), (3.46, 0.182), (3.40, 0.10)], 0.018, g, 0.014, 0.011, FIN['folded'], z=0.204, coarse=not q)
+        if q:                                                                                                             # the blister under the wing's root
+            o.revolve([(1.96, 0, g), (1.99, 0.018, g), (2.06, 0.032, g), (2.18, 0.038, g), (2.36, 0.031, g), (2.54, 0.015, g), (2.66, 0, g)], 12, x=x * 0.196, z=0.162)
         # an air intake on each flank
         m = lambda d, h: [(0.150, -h), (0.200 + d, -h), (0.200 + d, h), (0.150, h)]
         turn = lambda poly: [(p * x, z + 0.005) for p, z in poly]
         o.grid([(lambda p, z: 2.90 + abs(p) * 0.25 - 0.05, turn(m(0.084, 0.108)), g), (3.06, turn(m(0.080, 0.102)), g), (3.30, turn(m(0.022, 0.076)), g), (3.44, turn(m(-0.034, 0.048)), g)])
         lip = [(0.216, -0.095), (0.275, -0.095), (0.275, 0.095), (0.216, 0.095)]
         o.grid([(lambda p, z: 2.846 + abs(p) * 0.25, turn(lip), C['black']), (lambda p, z: 2.850 + abs(p) * 0.25, turn(lip), C['black'])])
-    for a, r in ((48, 0.395), (312, 0.395), (132, 0.375), (228, 0.375)):
-        o.blade(a, [(3.36, 0.150), (3.64, r), (3.79, r), (3.665, 0.130)], 0.018, g, 0.014, 0.008, FIN['fin'], z=0.02, coarse=not q)
+    for a, r in ((48, 0.395), (312, 0.395), (132, 0.375), (228, 0.375)):                                                  # four large folding fins, four small ones behind them
+        o.blade(a, [(3.36, 0.150), (3.700, r), (3.815, r), (3.620, 0.130)], 0.018, g, 0.014, 0.008, FIN['fin'], z=0.02, coarse=not q)
+        o.blade(a, [(3.675, 0.105), (3.815, r - 0.125), (3.890, r - 0.125), (3.805, 0.095)], 0.013, g, 0.010, 0.006, FIN['fin'], z=0.02, coarse=not q)
     if q:
-        for a in (48, 312, 132, 228):
-            o.stub(a, 3.55, 0.12, 0.182, 0.034, g, 10, 0.85)
-        lugs(o, 1.62, 0.762, 0.188, 0.245, big=True)
+        for a in (48, 312, 132, 228):                                                                                     # the hinges they fold about
+            o.fairing(a, 3.33, 3.66, 0.030, 0.165, 0.022, g, 0.05, 0.05)
+            side = 0.020 if a in (48, 228) else -0.020
+            x, z = polar(a, 0.192, side)
+            o.revolve([(3.36, 0, g), (3.37, 0.011, g), (3.62, 0.011, g), (3.63, 0, g)], 8, x=x, z=z + 0.02)
         o.fairing(0, 2.62, 2.90, 0.045, 0.192, 0.020, C['steel'], 0.04, 0.04)
         o.fairing(180, 2.95, 3.2, 0.04, 0.185, 0.02, g, 0.05, 0.05)
+    if q:                                                                                                                 # (afar the pylon hides them)
+        lugs(o, 1.62, 0.762, 0.188, 0.245, big=True)
     return o
 
 
@@ -693,7 +718,7 @@ def paint_launcher(k):
     c = 0.40
     k.base((0, JET))
     for t in (0.17, 0.33, 0.67, 0.83):                                                                                    # rows of screws along the edges of the sides
-        k.row(t, 0.30, 2.50, 30, '#3f4446', 0.6, circ=c)
+        k.row(t, 0.06, 2.64, 36, '#3f4446', 0.6, circ=c)
     for t in (0.20, 0.71):
         for s, e in ((0.48, 0.72), (0.80, 1.12), (1.30, 1.46), (1.72, 2.10), (2.20, 2.38)):
             k.hatch(s, e, t, t + 0.09, fill=JET2 if s in (0.80, 1.72) else None)
@@ -703,15 +728,16 @@ def paint_launcher(k):
 def launcher(q, A, k):
     """LAU-129 rail; z = 0 is the face the missile's hangers slide in, the wing or adapter is above."""
     o, j = Shape(), C['jet']
-    rows = [(0, 0.012, 0.045, 0.075), (0.05, 0.024, 0.022, 0.094), (0.20, 0.038, 0.0, 0.120), (0.42, 0.041, 0.0, 0.154), (2.42, 0.041, 0.0, 0.154), (2.63, 0.038, 0.0, 0.120), (2.692, 0.028, 0.02, 0.09)]
+    rows = [(0, 0.033, 0.004, 0.150), (0.012, 0.041, 0.0, 0.154), (1.35, 0.041, 0.0, 0.154), (2.684, 0.041, 0.0, 0.154), (2.692, 0.038, 0.003, 0.151)]     # both ends blunt, full height and width
     o.grid([(s, _round(w, z0, z1, 0.008), None) for s, w, z0, z1 in (rows if q else rows[::2])], k)
+    for x in (-1, 1):                                                                                                     # flanges above and below
+        for z0, z1 in ((0.0, 0.012), (0.140, 0.154)):
+            o.box(0.03, 2.67, x * 0.043 - 0.006, x * 0.043 + 0.006, z0, z1, j)
     if q:
-        for x in (-1, 1):                                                                                                 # flanges above and below, the slot between the lips
-            for z0, z1 in ((0.0, 0.012), (0.140, 0.154)):
-                o.box(0.42, 2.42, x * 0.043 - 0.006, x * 0.043 + 0.006, z0, z1, j)
-            o.box(0.30, 2.60, x * 0.0275 - 0.0095, x * 0.0275 + 0.0095, -0.004, 0.001, C['jet2'])
+        for x in (-1, 1):                                                                                                 # the slot between the lips
+            o.box(0.0, 2.692, x * 0.0275 - 0.0095, x * 0.0275 + 0.0095, -0.004, 0.001, C['jet2'])
             o.box(1.22, 1.30, x * 0.043 - 0.004, x * 0.043 + 0.004, 0.02, 0.135, C['jet2'])
-        o.box(0.30, 2.60, -0.017, 0.017, -0.0015, 0.001, C['black'])
+        o.box(-0.0005, 2.6925, -0.017, 0.017, -0.0015, 0.001, C['black'])
         for s in (0.70, 1.48, 2.10):                                                                                      # bolts to the wing
             o.stub(0, s, 0.15, 0.158, 0.012, C['steel'], 6)
         o.box(1.05, 1.17, -0.012, 0.012, -0.003, 0.02, C['steel'])
@@ -723,8 +749,8 @@ def paint_adapter(k):
     for t in (0.13, 0.40, 0.60, 0.87):
         k.row(t, 0.16, 0.80, 9, '#3f4446', 0.6, d=0.009, circ=0.5)
     for t in (0.22, 0.70):
-        k.hatch(0.30, 0.44, t, t + 0.08).hatch(0.55, 0.72, t, t + 0.08)
-    k.wear(1.3, 1.0)
+        k.hatch(0.33, 0.45, t, t + 0.08).hatch(0.60, 0.72, t, t + 0.08)
+    k.joints((0.265, 0.53), w=0.003).wear(1.3, 1.0)
 
 
 def adapter(q, A, k):
@@ -748,7 +774,7 @@ def paint_pylon(k):
         k.row(t, 1.05, 1.95, 16, '#3f4446', 0.55, d=0.009, circ=1.0)
     for t in (0.18, 0.68):
         k.hatch(1.10, 1.32, t, t + 0.14).hatch(1.45, 1.75, t + 0.02, t + 0.15)
-    k.joints((1.02, 1.86)).wear(1.4, 1.1)
+    k.joints((1.02, 1.86)).hatch(1.80, 2.00, 0.20, 0.31, fill=JET2).hatch(1.80, 2.00, 0.69, 0.80, fill=JET2).wear(1.4, 1.1)
 
 
 def pylon(q, A, k):
@@ -756,12 +782,15 @@ def pylon(q, A, k):
     furthest forward, the front edge runs from it up and back to the wing (photo: ref.json)."""
     o = Shape()
     edge = lambda s: 0.06 + (s - 0.17) * 0.45                                                                              # the front edge, from the foot to the wing
-    rows = [(0.17, 0.010, 0.0, 0.06), (0.24, 0.028, 0.0, edge(0.24)), (0.42, 0.050, 0.0, edge(0.42)), (0.70, 0.064, 0.0, edge(0.70)), (0.97, 0.068, 0.0, 0.42), (1.72, 0.068, 0.0, 0.42), (2.00, 0.050, 0.08, 0.42), (2.05, 0.030, 0.10, 0.42)]
-    o.grid([(s, _round(w, z0, z1, min(0.012, w * 0.4)), None) for s, w, z0, z1 in (rows if q else [rows[i] for i in (0, 2, 4, 5, 7)])], k)
+    rows = [(0.17, 0.010, 0.0, 0.06), (0.24, 0.028, 0.0, edge(0.24)), (0.42, 0.050, 0.0, edge(0.42)), (0.70, 0.064, 0.0, edge(0.70)), (0.97, 0.068, 0.0, 0.42), (1.72, 0.068, 0.0, 0.42)]
+    aft = lambda foot: lambda x, z: foot - 0.12 * z / 0.42                                                                 # the rear edge: the foot runs on to it, it slopes forward going up
+    rows += [(aft(2.05), 0.050, 0.0, 0.42), (aft(2.165), 0.018, 0.0, 0.42), (aft(2.17), 0.012, 0.0, 0.42)]
+    o.grid([(s, _round(w, z0, z1, min(0.012, w * 0.4)), None) for s, w, z0, z1 in (rows if q else [rows[i] for i in (0, 2, 4, 5, 8)])], k)
     if q:
-        for s in (0.90, 1.34):                                                                                            # sway braces: arm, screw, pad
+        for s in (0.90, 1.34):                                                                                            # sway braces: ledge, screw, pad
             for x in (-1, 1):
-                o.grid([(e, [(x * 0.055, 0.030), (x * 0.112, 0.012), (x * 0.112, -0.004), (x * 0.055, -0.002)], C['steel']) for e in (s, s + 0.045)])
+                ledge = lambda w, h: [(x * 0.050, 0.008 + h), (x * w, 0.008 + h * 0.4), (x * w, -0.003), (x * 0.050, -0.003)]
+                o.grid([(e, ledge(w, h), C['jet']) for e, w, h in ((s - 0.16, 0.058, 0.004), (s - 0.02, 0.112, 0.026), (s + 0.065, 0.112, 0.026), (s + 0.20, 0.058, 0.004))])      # flared, pointed at both ends
                 o.tube([(x * 0.108, s + 0.022, 0.030), (x * 0.100, s + 0.022, -0.026)], 0.008, C['bare'], 6)
                 o.box(s + 0.002, s + 0.043, x * 0.098 - 0.014, x * 0.098 + 0.014, -0.030, -0.022, C['black'])
         for s, z in ((0.80, 0.150), (1.26, 0.165)):                                                                       # blisters on the flanks
@@ -785,9 +814,15 @@ def paint_ter(k):
 def ter(q, A, k):
     """Triple ejector rack: beam with three ejector units (down, and a shoulder on each side)."""
     o, j2 = Shape(), C['jet2']
-    rows = [(0, 0.016, -0.115, -0.075), (0.06, 0.048, -0.155, -0.035), (0.16, 0.068, -0.180, -0.010), (1.42, 0.068, -0.180, -0.010), (1.54, 0.045, -0.150, -0.030), (1.60, 0.018, -0.120, -0.060)]
-    o.grid([(s, _round(w, z0, z1, min(0.028, w * 0.5)), None) for s, w, z0, z1 in (rows if q else rows[::2] + [rows[-1]])], k)
-    for roll in (0, 60, 300) if q else (0,):
+    rows = [(0.24, 0.066, -0.178, -0.012), (0.26, 0.068, -0.180, -0.010), (1.42, 0.068, -0.180, -0.010), (1.54, 0.045, -0.150, -0.030), (1.60, 0.018, -0.120, -0.060)]
+    o.grid([(s, _round(w, z0, z1, min(0.028, w * 0.5)), None) for s, w, z0, z1 in (rows if q else rows[1:3] + [rows[-1]])], k)
+    # the fairing: its point ahead of the pylon's nose, a ridge along the middle, down and back into the lower ejector
+    nose = lambda w, top, ridge, low, keel: [(w * 0.62, top), (w, ridge), (keel, low), (-keel, low), (-w, ridge), (-w * 0.62, top)]
+    o.grid([(s, nose(*p), C['jet']) for s, *p in ((-0.20, 0.004, -0.050, -0.058, -0.066, 0.002), (-0.05, 0.036, -0.022, -0.075, -0.128, 0.012), (0.12, 0.060, -0.013, -0.095, -0.200, 0.022), (0.28, 0.0705, -0.012, -0.110, -0.262, 0.030), (0.45, 0.0705, -0.012, -0.120, -0.268, 0.032))])
+    for roll in (0, 60, 300):
+        if not q:
+            o.add(Shape().box(0.38, 1.24, -0.034, 0.034, -0.170, -0.06, j2), z=-0.095, roll=roll)
+            continue
         u = Shape().loft([(s, _round(w, -z, -0.06, 0.008)) for s, w, z in ((0.36, 0.020, 0.13), (0.42, 0.034, 0.170), (1.20, 0.034, 0.170), (1.26, 0.020, 0.13))], j2)
         if q:
             for s in (0.44, 1.12):
@@ -799,19 +834,28 @@ def ter(q, A, k):
             u.stub(180, 0.80, 0.16, 0.185, 0.016, C['bare'], 8)                                                             # foot of the ejector
         o.add(u, z=-0.095, roll=roll)
     if q:
-        lugs(o, 0.622, 0.356, -0.012, 0.018, 'bare')
-        o.tube([(0.0, 0.16, -0.05), (0.05, 0.24, -0.004), (0.05, 0.34, -0.004), (0.02, 0.42, -0.012)], 0.008, C['black'], 5)
+        for x in (-1, 1):                                                                                                 # plates with the instructions, a knob, the cable to the aft units
+            for s0, s1, z0, z1 in ((1.275, 1.340, -0.150, -0.045), (1.350, 1.410, -0.150, -0.080)):
+                o.box(s0, s1, x * 0.069 - 0.0015, x * 0.069 + 0.0015, z0, z1, C['black'])
+                for z in (z0 + 0.018, (z0 + z1) / 2, z1 - 0.018):                                                          # lines of white on them
+                    o.box(s0 + 0.008, s1 - 0.008, x * 0.0705 - 0.0006, x * 0.0705 + 0.0006, z - 0.002, z + 0.002, C['white'])
+            o.box(1.365, 1.395, x * 0.076 - 0.007, x * 0.076 + 0.007, -0.066, -0.040, C['steel'])
+            o.tube([(x * 0.060, 1.22, -0.200), (x * 0.074, 1.29, -0.182), (x * 0.074, 1.42, -0.172), (x * 0.050, 1.50, -0.150)], 0.006, C['black'], 5)
+        o.tube([(0.0, 0.46, -0.010), (0.045, 0.50, -0.003), (0.045, 0.58, -0.003), (0.02, 0.62, -0.012)], 0.007, C['black'], 5)
+    lugs(o, 0.622, 0.356, -0.012, 0.018, 'bare', far=not q)
     return o
 
 
 def paint_tank370(k):
     c = 2.1
-    k.base((0, JET)).joints((0.55, 1.75, 2.44, 3.10, 4.25), w=0.006)
-    for s in (0.58, 1.72, 1.78, 3.07, 3.13, 4.22):
+    k.base((0, JET)).joints((0.62, 1.75, 2.44, 3.25, 4.25), w=0.006)
+    for s in (0.65, 1.72, 1.78, 3.22, 3.28, 4.22):
         k.screws(s, 32, '#3f4446', 0.55, circ=c, d=0.012)
     k.row(0.25, 0.62, 4.2, 44, '#3f4446', 0.4, circ=c, d=0.010).row(0.75, 0.62, 4.2, 44, '#3f4446', 0.4, circ=c, d=0.010)
     for t in (0.08, 0.86):
         k.hatch(1.95, 2.15, t, t + 0.06).hatch(3.30, 3.42, t, t + 0.05)
+    for t in (0.15, 0.75):                                                                                                # black bars where it is lifted
+        k.band(2.30, 2.345, INK, 0.9, t, t + 0.10).band(3.36, 3.405, INK, 0.9, t, t + 0.10)
     k.hatch(2.55, 2.75, 0.47, 0.53).wear(1.4, 1.2)
 
 
@@ -819,11 +863,14 @@ def tank370(q, A, k):
     """370 US gallon wing tank."""
     L, R, o = 5.30, 0.333, Shape()
     n, seg = (11 if q else 4), (32 if q else 10)
-    prof = [(1.75 * (i / n) ** 1.5, R * (1 - (1 - (i / n) ** 1.5) ** 2) ** 0.62, None) for i in range(n + 1)]
-    prof += [(3.10 + (L - 3.10) * i / n, R * (1 - (i / n) ** 2.1) ** 0.95 if i < n else 0, None) for i in range(n + 1)]
-    d = say(A, k, seg, R, 2.50, 3.06, 2, [('370 GAL  JP-8', 0.040, 0.03), ('NO STEP     LIFT AT LUGS ONLY', 0.018, 0.03)]) if q else ()
-    o.revolve(prof, seg, k, d)
+    prof = [(2.0 * (i / n) ** 1.5, R * (1 - (1 - (i / n) ** 1.5) ** 2) ** 0.75) for i in range(n + 1)]
+    prof += [(3.70 + 1.55 * i / n, R - 0.170 * (i / n) ** 1.7) for i in range(n + 1)] + [(5.29, 0.140), (L, 0.110)]
+    d = say(A, k, seg, R, 2.50, 3.06, 2, [('370 GAL  JP-8', 0.040, 0.03), ('LIFT HERE     NO STEP', 0.018, 0.03)]) if q else ()
+    put = [(a, b, round(angle * seg / 360 - f / 2 - 0.5) % seg, f, cell) for a, b, angle, f, cell in d]
+    o.grid([(s, circle(r, seg, 0, 0.55 * (R - r) * (s > 3)), None) for s, r in prof], k, put, 0.5 / seg)                     # the tail rises to a blunt end
     if q:
+        o.fairing(0, 4.62, 5.24, 0.045, 0.262, 0.050, C['jet'], 0.25, 0.02)                                                  # where the pylon's aft pivot takes it
+        o.box(5.14, 5.27, -0.018, 0.018, 0.24, 0.300, C['steel'])
         o.stub(0, 2.00, R - 0.01, R + 0.006, 0.050, C['steel'], 14)                                                         # filler cap, drain, grounding point
         o.stub(180, 3.20, R - 0.012, R - 0.001, 0.030, C['steel'], 10)
         for s in (2.12, 2.88):
@@ -838,5 +885,5 @@ STORES = {
     'mk82': (mk82, paint_mk82, 2.21, 0.925), 'mk84': (mk84, paint_mk84, 3.28, 1.64), 'gbu12': (gbu12, paint_gbu12, 3.33, 1.978), 'lgk82': (lgk82, paint_lgk82, 3.338, 1.669),
     'hgk82': (hgk82, paint_hgk82, 2.587, 1.2935), 'hgk84': (hgk84, paint_hgk84, 3.816, 1.908), 'kgk82': (kgk82, paint_kgk82, 2.58, 1.29), 'teber82': (teber82, paint_teber82, 2.70, 1.35),
     'som': (som, paint_som, 4.0, 2.0), 'somj': (somj, paint_somj, 3.9, 1.95),
-    'launcher': (launcher, paint_launcher, 2.692, 1.346), 'adapter': (adapter, paint_adapter, 0.87, 0.44), 'pylon': (pylon, paint_pylon, 2.05, 1.12), 'ter': (ter, paint_ter, 1.60, 0.80), 'tank370': (tank370, paint_tank370, 5.30, 2.50),
+    'launcher': (launcher, paint_launcher, 2.692, 1.346), 'adapter': (adapter, paint_adapter, 0.87, 0.44), 'pylon': (pylon, paint_pylon, 2.17, 1.12), 'ter': (ter, paint_ter, 1.60, 0.80), 'tank370': (tank370, paint_tank370, 5.30, 2.50),
 }
