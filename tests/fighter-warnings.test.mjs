@@ -69,6 +69,15 @@ const tests = {
       assert.equal(s.whole('vms:altitude').length, 1, s.ids());
     } finally { globalThis.fetch = read; come(); }
   },
+  async 'nor does it when it is the more urgent one: BINGO does not wait for the file of PULLUP'() {
+    let come; const slow = new Promise((ok) => { come = ok; }), read = globalThis.fetch;
+    globalThis.fetch = async (url) => { if (/v_pullup/.test(url)) await slow; return read(url); };
+    try {
+      const s = await up('f16', { fuel: 900 });
+      await s.run(5, (t, f) => { f.warnings = { pullUp: true }; f.fuel = t > 1 ? 880 : 900; }); assert.deepEqual(s.said.map((e) => e.id), ['vms:bingo'], s.ids());
+      come(); await wait(10); await s.run(1); assert.equal(s.said.at(-1).id, 'vms:pullup', s.ids());
+    } finally { globalThis.fetch = read; come(); }
+  },
   async 'PULLUP repeats without a gap for anything less urgent, and never ends in half a word of its own'() {
     const s = await up('f16', { fuel: 900 });
     await s.run(8, (t, f) => { f.fuel = 860; f.warnings = { pullUp: true, hydraulic: true }; });
@@ -112,6 +121,15 @@ const tests = {
   async 'BINGO counts the way home'() {
     const near = await up('f16', { fuel: 1500 }); await near.run(4); assert.equal(near.said.length, 0);
     const far = await up('f16', { fuel: 1500, position: { x: 200 * 1852, y: 2700, z: 0 } }); await far.run(8); assert.equal(far.whole('vms:bingo').length, 1, far.ids());
+  },
+  async 'BINGO is not said again when home comes nearer and then goes away'() {
+    const s = await up('f16', { fuel: 990, position: { x: 82 * 1852, y: 2700, z: 0 } });
+    await s.run(55, (t, f) => { f.position.x = (60 + Math.abs(22 - t)) * 1852; }); assert.equal(s.whole('vms:bingo').length, 1, s.ids());
+  },
+  async 'three times cut short is enough: BINGO does not alternate with PULLUP for ever'() {
+    const s = await up('f16', { fuel: 900 });
+    await s.run(30, (t, f) => { f.fuel = 880; const e = s.said.at(-1); f.warnings = { pullUp: e?.id === 'vms:bingo' && ctx.currentTime - e.at > 0.3 }; });
+    assert.equal(s.said.filter((e) => e.id === 'vms:bingo').length, 3, s.ids());
   },
   async '737: BANK ANGLE behind a longer message is said while the bank lasts; PULL UP comes without the file of "terrain, terrain"'() {
     let s = await up('b737', { altitude: 3000 * FT, ias: 220 * KT, vSpeeds: { vls: 60 }, fuel: 6000 });
