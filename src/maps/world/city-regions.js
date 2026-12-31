@@ -114,7 +114,7 @@ export const regions=[{
   places:[[48.8462,2.3459,40,'stone'],[48.872,2.3316,40,'stone'],[48.87,2.3245,25,'stone'],   // Panthéon, Opéra, Madeleine
     [48.8511,2.3348,60,'stone'],[48.8634,2.3452,32,'stone'],[48.8661,2.3125,60,'stone'],       // Saint-Sulpice, Saint-Eustache, Grand Palais
     [48.8405,2.342,50,'stone'],[48.876,2.319,36,'stone'],[48.858,2.349,14,'stone'],            // Val-de-Grâce, Saint-Augustin, Tour Saint-Jacques
-    [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone']],                                  // Hôtel de Ville, Palais de Justice
+    [48.8564,2.3525,36,'stone'],[48.8555,2.345,102,'stone'],[48.8875,2.3418,12,'stone']],      // Hôtel de Ville, Palais de Justice, the water tower of Montmartre
   age:.3,
   tiled:[.85,.22,.94],
   pitched:[900,24],
@@ -144,7 +144,9 @@ export const regions=[{
     [52.4797,-1.9026,1],[51.4551,-2.5966,1.1],[54.9714,-1.6132,1],[53.9593,-1.0815,.9],[51.752,-1.2577,.9],[54.5968,-5.9301,1]],
   places:[[51.4993,-.1273,60,'stone'],[51.496,-.1397,40,'stone'],[51.5081,-.0761,80,'stone'],   // Westminster Abbey and Cathedral, the Tower
     [51.4963,-.1764,45,'stone'],[51.4966,-.1719,50,'stone'],[51.5135,-.1133,86,'stone'],         // the museums of South Kensington, Law Courts
-    [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'stone']],                                    // Southwark Cathedral, Albert Hall
+    [51.5061,-.0896,28,'stone'],[51.5009,-.1774,36,'stone'],                                     // Southwark Cathedral, Albert Hall
+    [51.5025,-.1288,95,'stone'],[51.5042,-.1247,85,'stone'],[51.514,-.0885,58,'stone'],          // Whitehall, the Bank of England
+    [51.511,-.1171,66,'stone'],[51.5089,-.1283,60,'stone'],[51.5194,-.127,84,'stone']],          // Somerset House, National Gallery, British Museum
   age:.3,
   tiled:[.62,.3,.97],
   pitched:[520,16],
