@@ -1,0 +1,81 @@
+// CPU only. Houses on a slope: the walls below the entrance.
+import assert from 'node:assert/strict';
+import { DataUtils, ShaderLib } from 'three';
+import { cityMaterialLayers } from '../src/world-sf/city_material.js';
+import { applyCityFoundation } from '../src/maps/world/city-foundation.js';
+import { extendWalls } from '../src/maps/world/building-grade.js';
+import { makeCityMesh } from '../src/maps/world/city-mesh.js';
+import { cells, layerName, named } from '../src/maps/world/city-styles.js';
+
+const half=DataUtils.fromHalfFloat;
+const ring=[[502,507],[522,507],[522,517],[502,517],[502,507]].map(([x,y])=>({x,y}));
+const house=(tags,height,zone='residential',road=0,base=0,lat=37)=>makeCityMesh([{rings:[ring],corners:4,cx:0,cz:0,height,base,
+  area:200,key:0,zone,tags}],{road:()=>road},{lat,size:768},1024,1024);
+// Every wall quad: [bottom, top, V at the bottom, V at the top, alpha, layer].
+function walls({pos,uv,normal,tint,layer}) {
+  const out=[];
+  for(let i=0;i+3<pos.length/3;i++) {
+    if(normal[i*3+1]||pos[i*3+1]!==pos[i*3+4]||!(pos[i*3+7]>pos[i*3+1]))continue;
+    out.push([pos[i*3+1],pos[i*3+7],half(uv[i*2+1]),half(uv[i*2+5]),tint[i*4+3],layer[i*2]]);
+    i+=3;
+  }
+  return out;
+}
+
+// The mark: only walls with windows that start at the ground have it.
+let marked=0,shops=0;
+for(const [tags,height,zone,road,base] of [[{building:'house'},6],[{building:'apartments'},15],[{building:'apartments'},15,'residential',2],
+  [{building:'retail'},12,'commercial',2],[{building:'office'},60,'commercial',2],[{building:'warehouse'},9,'industrial'],[{building:'apartments'},24,'residential',0,9]])for(const lat of [37,48.8]) {
+  const source=house(tags,height,zone,road,base,lat),list=walls(source);
+  assert.ok(list.length>=4);
+  for(const [bottom,top,lo,,alpha,index] of list) {
+    if(alpha===255)continue;
+    marked++;
+    assert.ok(bottom<0&&top>0&&lo<0,'stands on its foundation');
+    assert.ok(alpha<=2);
+    if(alpha===0)shops++;
+    if(index<cells.length&&!cells[index].floors)assert.fail('no windows on '+layerName(index));
+  }
+  if(base)assert.ok(list.every(wall=>wall[4]===255),'a raised part has none');
+  for(let i=0;i<source.pos.length/3;i++)if(source.normal[i*3+1])assert.equal(source.tint[i*4+3],255,'nor has a roof');
+}
+assert.ok(marked>20&&shops>0,'houses and shops');
+
+// Down a slope the picture keeps its scale, the entrance stays where it was.
+const source=house({building:'apartments'},15),{pos,uv}=source,before=walls(source),roof=[...uv];
+const end=pos.length/3;
+for(const extend of [6.5,.4,11]) {
+  extendWalls(pos,uv,0,end,0,extend);
+  for(let i=1;i<pos.length;i+=3)if(pos[i]<-.1)pos[i]-=extend;
+}
+for(const [i,[bottom,top,lo,hi]] of walls(source).entries()) {
+  const [y,Y,v,V]=before[i];
+  assert.equal(top,Y);assert.equal(hi,V);
+  if(y>=0) {assert.equal(bottom,y);assert.equal(lo,v);continue;}
+  assert.ok(Math.abs(bottom-y+17.9)<1e-4);
+  assert.ok(Math.abs((hi-lo)/(top-bottom)-(V-v)/(Y-y))<2e-4,'the scale of the picture');
+}
+for(let i=0;i<end;i++)if(source.normal[i*3+1])assert.equal(uv[i*2+1],roof[i*2+1],'the roof keeps its picture');
+
+// The shader: read the two rules and run them.
+const layers=cityMaterialLayers([],{nightWin:true,litSpread:true,winGain:1,streetBounce:true},true);
+for(const m of [layers.material,layers.materialFar]) {
+  const key=m.customProgramCacheKey();
+  applyCityFoundation(m);
+  assert.notEqual(m.customProgramCacheKey(),key);
+  const s={...ShaderLib.standard,uniforms:{}};
+  m.onBeforeCompile(s);
+  const limit=new Function('aTint','return '+/vFooting = (.*);/.exec(s.vertexShader)[1]);
+  const plain=new Function('vFooting','vFacade','return '+/bool footing=(.*);/.exec(s.fragmentShader)[1]);
+  const stone=(alpha,y)=>plain(limit({a:alpha/255}),{y});
+  assert.ok(!stone(255,-9),'an unmarked wall is left alone');
+  assert.ok(!stone(0,.01)&&stone(0,-.01),'below a shop');
+  assert.ok(!stone(1,-.49)&&stone(1,-.51),'one of two floors keeps its windows');
+  assert.ok(!stone(2,-.99)&&stone(2,-1.01),'a picture of one floor');
+  // All three samples follow, so no window is lit at night.
+  const at=s.fragmentShader.indexOf('if(footing)cityUV.z='+named.blank_stucco.index+'.;');
+  assert.ok(at>0);
+  for(const name of ['tCityAlbedo','tCityMat','tCityNrm'])assert.ok(s.fragmentShader.indexOf('texture('+name+', cityUV)')>at,name);
+  assert.ok(s.fragmentShader.includes('if(footing)cityTint='));
+}
+console.log('PASS foundations: marked walls, picture scale down a slope, one floor of windows and plain masonry');

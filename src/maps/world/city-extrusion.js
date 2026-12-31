@@ -42,7 +42,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   const roofLimit=ranks||size<=512||cityProfile==='software'||cityProfile==='low'?0:cityProfile==='medium'?230:640;
   const places=buildings.some(b=>b.place>=0)?new Uint32Array(buildings.length):null;
   const roofs=[];
-  let n=0,f=0,count=0,seed=0,inferred=-1;
+  let n=0,f=0,count=0,seed=0,inferred=-1,alpha=255;
   // The most that the outlines still to come can need, as in facadeBudget. A
   // plinth never takes the place of a building.
   const most=b=>9*b.corners+(b.corners===4&&b.height<=16?14:0);
@@ -54,7 +54,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     normal[n*3]=nx;normal[n*3+1]=ny;normal[n*3+2]=nz;
     uv[n*2]=toHalfFloat(u);uv[n*2+1]=toHalfFloat(v);
     layer[n*2]=cell.index;layer[n*2+1]=seed;
-    tint[n*4]=col[0];tint[n*4+1]=col[1];tint[n*4+2]=col[2];tint[n*4+3]=255;
+    tint[n*4]=col[0];tint[n*4+1]=col[1];tint[n*4+2]=col[2];tint[n*4+3]=alpha;
     n++;
   }
   function triangle(a,b,c) { faces[f++]=a;faces[f++]=b;faces[f++]=c; }
@@ -77,12 +77,17 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     triangle(first,first+1,first+2);
   }
 
-  function panel(x,z,X,Z,nx,nz,bottom,top,u,U,lo,hi,cell,low,high) {
+  function panel(x,z,X,Z,nx,nz,bottom,top,u,U,lo,hi,cell,low,high,ground=false) {
     const i=n;
+    // Windows which start at the ground: V is negative on their foundation
+    // and nowhere else. The alpha is the floor below the entrance that keeps
+    // its windows, in halves of a repeat. A shop front has none there.
+    if(bottom<0&&lo<0&&cell.floors)alpha=ground?0:cell.floors>1?1:2;
     vertex(X,bottom,Z,nx,0,nz,-U,lo,cell,low);
     vertex(x,bottom,z,nx,0,nz,u?-u:0,lo,cell,low);
     vertex(x,top,z,nx,0,nz,u?-u:0,hi,cell,high);
     vertex(X,top,Z,nx,0,nz,-U,hi,cell,high);
+    alpha=255;
     quad(i);
   }
 
@@ -99,7 +104,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     const hi=ground?1:cell.floors?height:1;
     const lo=ground?0:hi-height;
     const skirt=lo-(base-bottom)*(hi-lo)/(top-base);
-    panel(x,z,X,Z,nx,nz,bottom,top,0,u,skirt,hi,cell,paint,paint);
+    panel(x,z,X,Z,nx,nz,bottom,top,0,u,skirt,hi,cell,paint,paint,ground);
   }
 
   const axis={};

@@ -201,7 +201,7 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
     if(f.footing)solid(0,trim);
     if(lobby) {
       panel(x,z,X,Z,nx,nz,start,lobby.height,Math.floor(phase),Math.floor(phase)+
-        Math.max(1,Math.round(length/lobby.width)),start/lobby.height,1,lobby,f.tint,f.tint);
+        Math.max(1,Math.round(length/lobby.width)),start/lobby.height,1,lobby,f.tint,f.tint,true);
       start=lobby.height;
     }
   }

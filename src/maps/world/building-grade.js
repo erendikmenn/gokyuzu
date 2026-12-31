@@ -1,3 +1,4 @@
+import { DataUtils } from 'three';
 import { clearOfSlope } from './grade-bounds.js';
 
 // A native hillside can rise past a one-storey roof within a single
@@ -49,4 +50,19 @@ export function settledSurface(uniforms,revision) {
   if((fade!==0&&fade!==1)||(peak!==0&&peak!==1))return 0;
   for(const c of uniforms.uRelief.value)if(c.x>=0&&c.z!==1)return 0;
   return revision*4+fade*2+peak;
+}
+
+// Lower the foundation of a building without pulling its windows long.
+// The picture on each wall keeps its scale and runs on down the slope.
+export function extendWalls(pos,uv,start,end,previous,extend) {
+  for(let i=start;i+3<end;i++) {
+    const y=pos[i*3+1];
+    if(y>=previous-.1)continue;
+    // Two vertices at the foot of a wall, then the two above them.
+    const top=pos[i*3+7],foot=DataUtils.fromHalfFloat(uv[i*2+1]);
+    const rate=(DataUtils.fromHalfFloat(uv[i*2+5])-foot)/(top-y);
+    const v=DataUtils.toHalfFloat(foot-extend*rate);
+    uv[i*2+1]=uv[i*2+3]=v;
+    i+=3;
+  }
 }
