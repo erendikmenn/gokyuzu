@@ -148,10 +148,12 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
       tower=towerFinish(tags,kind,height,key,wall.name);
       wall=named[tower.wall];
     }
-  } else if(industrial||(!civic&&area>1700&&height<=(region?7.5:12)&&!noFactory(region))) {
+  } else if(industrial||(!civic&&area>1700&&height<=12&&!noFactory(region))) {
     wall=pick(factory,key>>>3);ground=named.gf_warehouse;roof=pick(warehouseDeck,key>>>11);paint=neutral;
   } else if(region) {
-    ({wall,ground,roof}=regionalStyle(region,{area,height,key,cx,cz},{civic,commercial}));
+    // The archive tells a shop or an office by its stone or its glass alone,
+    // and took every wide low one for a hall.
+    ({wall,ground,roof}=regionalStyle(region,{area,height,key,cx,cz},{civic,commercial:commercial&&(height>23||key%3===0)&&!(area>1700&&height<=12)}));
     if(shape==='flat')roof=undefined;
   } else if(civic) {
     wall=named.civic_stone;
