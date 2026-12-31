@@ -34,7 +34,7 @@ def f0(x):
         lo, hi = SR // 400, SR // 110
         k = lo + int(np.argmax(ac[lo:hi]))
         if ac[k] > .5 * ac[0]:
-            f.append(SR / k)
+            f.append(SR / k * (2 if ac[k // 2 - 2:k // 2 + 3].max() > ac[k] else 1))      # (above 400 Hz it would be read an octave too low)
     if len(f) < 4:
         return None
     q = max(1, len(f) // 4)
