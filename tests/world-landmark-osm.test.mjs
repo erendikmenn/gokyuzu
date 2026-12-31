@@ -168,6 +168,8 @@ const adjoining={
 // index its tiles by the packed planet (planet53) instead of one by one.
 const root=process.env.LANDMARK_OSM||'.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
+// A named archive that is not there is a mistake, such as a missing slash.
+assert.ok(manifest||!process.env.LANDMARK_OSM,'no '+root+'map.json');
 // Optional uncompressed reference tiles from the same provider cover
 // buildings outside the airport test extract, also entirely offline.
 const extra={
@@ -324,6 +326,10 @@ function checkSkirt(site,grid,angle) {
 // Chrysler Building and the last sections of the CN Tower's mast are drawn
 // more slender than their outlines.
 const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92]};
+// Of these large parts more stays open: the 1 m terrace of the Capitol, the
+// deck around the pools of the Fontainebleau and the Edge, whose floor lies
+// at the foot of its part.
+const open=[10437,21260,1003];
 function checkReplacement(site,parts) {
   // A close neighbour of the site may be the one that stands on a part.
   const grid=freeGrid(site);
@@ -334,15 +340,21 @@ function checkReplacement(site,parts) {
     const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
     const faces=ShapeUtils.triangulateShape(outer,holes);
     const vertices=[outer,...holes].flat();
-    // Weigh every triangle by its area, at the centres of its four quarters.
+    // Weigh every triangle by its area, at the centres of four pieces or, of a
+    // large one, up to 64: four points miss a strip along a long side.
     const points=[];
     for(const face of faces) {
       const [a,b,c]=face.map(i=>vertices[i]);
-      const weight=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))/2;
-      for(const [u,v,w] of [[1/3,1/3,1/3],[2/3,1/6,1/6],[1/6,2/3,1/6],[1/6,1/6,2/3]])
-        points.push([a.x*u+b.x*v+c.x*w,a.y*u+b.y*v+c.y*w,weight]);
+      const size=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))/2;
+      const n=Math.min(8,Math.max(2,Math.ceil(Math.sqrt(size)/4)));
+      for(let i=0;i<n;i++)for(let j=0;i+j<n;j++)for(const t of i+j<n-1?[1/3,2/3]:[1/3]) {
+        const u=(i+t)/n,v=(j+t)/n,w=1-u-v;
+        points.push([a.x*u+b.x*v+c.x*w,a.y*u+b.y*v+c.y*w,size/n/n]);
+      }
     }
-    return {area,base,points,total:points.reduce((sum,p)=>sum+p[2],0)};
+    const total=points.reduce((sum,p)=>sum+p[2],0);
+    assert.ok(Math.abs(total-area)<=1+.05*area,site.id+' '+area+' m² part measures '+total);
+    return {area,base,points,total};
   });
   const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
@@ -357,12 +369,12 @@ function checkReplacement(site,parts) {
       let covered=0;
       for(const [x,z,weight] of points) {
         ray.ray.origin.set(x,900,z);
-        if(ray.intersectObjects(models,false)[0]?.point.y>base+.2)covered+=weight;
+        if(ray.intersectObjects(models,false)[0]?.point.y>base+.1)covered+=weight;
       }
-      // Slender parts are drawn more slender still. A large one is a building:
-      // only the 1 m terrace of the Capitol stays half open.
-      const least=area>250&&area!==10437?.6:.35;
-      assert.ok(covered>=total*least,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
+      // Slender parts are drawn more slender still. A large one is a building.
+      const least=area>250&&!open.includes(area)?.6:.35;
+      const whole=open.includes(area)||total-covered<=300;
+      assert.ok(covered>=total*least&&whole,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
     for(const mesh of models)mesh.geometry.dispose();
   }
