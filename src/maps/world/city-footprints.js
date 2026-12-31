@@ -73,7 +73,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // the skyline archive.
       // A pontoon or a boat on a river stays as low as it is. A courtyard
       // with a pool belongs to no boat.
-      const height=sets&&!whole&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      const height=sets&&!whole&&dims.height===5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
       if(height>dims.height&&area<400)raised.push([result.at(-1),dims.height,boxes.at(-1)]);
     }
@@ -92,7 +92,12 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       if(!each(b,gap,k=>grid.get(k)?.some(q=>q!==b&&q[0]<b[2]+gap&&q[2]>b[0]-gap&&q[1]<b[3]+gap&&q[3]>b[1]-gap)))p.height=height;
   }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
+  if(!palaces.length)return result;
+  // The skyline archive has no outline of a palace, but its lower parts:
+  // place counts the buildings of the archive up to this one.
+  let place=0;
+  for(const p of result)p.place=p.tags.hide_3d?place:++place;
   // The lower parts of a palace share the walls of its outline.
-  return palaces.length?result.filter(p=>p.tags.hide_3d||!palaces.some(q=>p.height<=q.height&&
-    within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2))):result;
+  return result.filter(p=>p.tags.hide_3d||!palaces.some(q=>p.height<=q.height&&
+    within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2)));
 }

@@ -58,7 +58,7 @@ for(const [name,lat,lon] of [['Nice',43.7,7.26],['Ajaccio',41.93,8.74],['Zürich
   ['Menton',43.775,7.5],['Monaco',43.74,7.42],['Briançon',44.9,6.64],['Bonifacio',41.39,9.16],['Chiasso',45.835,9.025],['Mendrisio',45.87,8.98],['Lugano',46.005,8.95],['St. Moritz',46.5,9.84],['Poschiavo',46.32,10.06],['İstanbul',41.01,28.97]])
   assert.notEqual(at(lat,lon),'italy',name);
 
-for(const [name,lat,lon] of [['Paris',48.86,2.35],['Lille',50.63,3.06],['Dunkerque',51.03,2.37],['Calais',50.95,1.86],['Strasbourg',48.58,7.75],['Mulhouse',47.75,7.34],['Metz',49.12,6.18],['Brest',48.39,-4.49],
+for(const [name,lat,lon] of [['Paris',48.86,2.35],['Lille',50.63,3.06],['Dunkerque',51.03,2.37],['Calais',50.95,1.86],['Strasbourg',48.58,7.75],['Mulhouse',47.75,7.34],['Neuf-Brisach',48.018,7.528],['Marckolsheim',48.165,7.545],['Metz',49.12,6.18],['Brest',48.39,-4.49],
   ['Quimper',47.99,-4.1],['Cherbourg',49.64,-1.62],['Rennes',48.11,-1.68],['Nantes',47.22,-1.55],['Dijon',47.32,5.04],['Besançon',47.24,6.02],['Le Havre',49.49,.11],['Reims',49.25,4.03],['Poitiers',46.58,.34],['Forbach',49.19,6.9],['Saint-Louis',47.59,7.56],['Auderville',49.715,-1.935],['Longwy',49.52,5.76],['Delle',47.51,6.99]])
   assert.equal(at(lat,lon),'france',name);
 for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Brighton',50.82,-.14],['Plymouth',50.37,-4.14],['Penzance',50.12,-5.54],['Cardiff',51.48,-3.18],['Holyhead',53.31,-4.63],['Liverpool',53.41,-2.99],['Hull',53.74,-.34],
@@ -67,7 +67,7 @@ for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Bright
   ['Castlederg',54.71,-7.59],['Crossmaglen',54.077,-6.61],['Warrenpoint',54.1,-6.25],['Kilkeel',54.06,-6]])
   assert.equal(at(lat,lon),'uk',name);
 // The clay roofs of the south are no part of the northern French set.
-for(const [name,lat,lon] of [['Bruxelles',50.85,4.35],['Tournai',50.605,3.39],['Brugge',51.21,3.22],['Luxembourg',49.61,6.13],['Saarbrücken',49.235,7],['Freiburg',47.99,7.85],['Karlsruhe',49.01,8.4],['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
+for(const [name,lat,lon] of [['Bruxelles',50.85,4.35],['Tournai',50.605,3.39],['Brugge',51.21,3.22],['Luxembourg',49.61,6.13],['Saarbrücken',49.235,7],['Freiburg',47.99,7.85],['Karlsruhe',49.01,8.4],['Breisach',48.03,7.585],['Neuenburg am Rhein',47.815,7.565],['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
   ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],['Marseille',43.3,5.37],['Nice',43.7,7.26],['Bordeaux',44.84,-.58],['Toulouse',43.6,1.44],['Lyon',45.76,4.84],
   ['Dublin',53.35,-6.26],['Dundalk',54.0,-6.4],['Letterkenny',54.95,-7.73],['Sligo',54.27,-8.47],['Monaghan',54.25,-6.97],['Emyvale',54.34,-6.96],['Clones',54.18,-7.23],['Castleblayney',54.12,-6.74],
   ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075],['Esch-sur-Alzette',49.495,5.98],['Dudelange',49.48,6.09],['Amsterdam',52.37,4.9],['Bergen',60.39,5.32]])
@@ -233,6 +233,14 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   const near=styleFor(plan,lat,lon),kept=styleFor(plan,lat,lon,false);
   const b=far(kept.wall.name,kept.roof.name,plan.height,lat,lon,plan.key>>>24,plan.area);
   assert.equal(b.wall.name,near.wall.name,[lat,plan.area,plan.height,kept.wall.name].join());
+  // A roof of the set in one of the two is a change of colour on approach.
+  assert.equal(!!b.roof.regional,!!near.roof.regional,[lat,plan.area,plan.height,kept.roof.name].join());
+  assert.ok(!/^roof_(shingle|tile)$/.test(b.roof.name),'a far roof the near city does not have');
+}
+// The hall of a railway station is one near and far.
+for(const [lat,lon] of [[41.8986,12.4768],[48.8698,2.3338],[51.5135,-.14]])for(let i=1;i<=200;i++) {
+  const plan={area:2600,height:12.5+i%25,base:0,key:rnd(i),zone:'railway',tags:{}},near=styleFor(plan,lat,lon),kept=styleFor(plan,lat,lon,false);
+  assert.equal(far(kept.wall.name,kept.roof.name,plan.height,lat,lon,plan.key>>>24,plan.area).wall,near.wall,'station at '+plan.height);
 }
 // Unmeasured blocks (5 m in the tiles) of an old town get its usual height,
 // near and far alike. Measured ones, villages and other countries stay.
@@ -327,6 +335,10 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.
   };
   assert.equal(lone(16,16),0);
   assert.ok(lone(16,10)>20&&lone(40,26)>20);
+  // The neighbour across the edge of the tile counts, from its margin.
+  const pair=[box(2028,900,16),box(2050,900,16)],across=list=>footprints({extent:2048,length:list.length,
+    feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[list[i]]})},span,x,y,cityZones({},span)).map(b=>b.height);
+  assert.equal(across([pair[0]])[0],5);assert.ok(across(pair).length===1&&across(pair)[0]>5,'neighbour in the margin');
   // Neighbours on two sides of a grid line, which lies at every 256 units.
   assert.ok(lone(16,10,235,512)>20);
   // A wide palace is no factory, a zoned one is, and one in the suburbs may be.
@@ -508,6 +520,13 @@ try {
   // Low parts of the palace go with its outline, tall ones stand on it.
   const parts=[[...buildings.at(-2)],[square(...palace,60),{render_height:19}],[square(...palace,50),{render_height:30}],[square(...other,40),{render_height:19}]];
   assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);
+  // The archive has no outline of the palace and still has its low parts. Every building knows its place there.
+  const all=layer([...buildings,...parts.slice(1)]),packed=footprints(all,span,x,y,zones,false),city=footprints(all,span,x,y,zones);
+  const mesh=list=>extrudeCity({toHalfFloat:v=>v,cut:()=>[0,1,2]},list,zones,{lat,x,y,size:1024,cityProfile:'high'},span,4096);
+  const {places}=mesh(city);
+  assert.ok(city.length===packed.length&&places.length===city.length&&city[0].tags.hide_3d&&places[0]===0);
+  city.slice(1).forEach((b,i)=>assert.equal(packed[places[i+1]-1].key,b.key));
+  assert.equal(mesh(packed).places,undefined);
   // A palace may stand alone. A pool in its court does not sink it.
   const court=[square(3000,1000,120),square(3000,1000,60).reverse()],pool=cityZones({water:layer([[square(3000,1000,40),{class:'lake'}]])},span);
   const ring={length:1,extent:4096,feature:()=>({type:3,properties:{render_height:5},loadGeometry:()=>court})};
@@ -546,6 +565,8 @@ try {
   const one=m.pos.length/3-bare(m),many=Math.floor(36000/one)-1,full=rows(many);
   assert.ok(bare(m)>=4&&one*many>35000);
   assert.equal(full.ends.length,many,'buildings of a full tile');
+  // A front 30 m from the middle of the road is too far for shops.
+  assert.ok(layers(20,25).has(uk.ground.index)&&!layers(20,34).has(uk.ground.index));
   // Belgravia has none on the same road, and the Lido stays low.
   const plan={area:300,height:16,key:7<<24,cx:0,cz:0},plain={civic:false,commercial:false};
   const ground=(...at)=>regionalStyle(regionAt(...at),plan,plain).ground;
@@ -553,5 +574,8 @@ try {
   assert.equal(regionalPlace(regionAt(48.86604,2.31497),{height:13,cx:0,cz:0},48.86604,2.31497)?.wall.name,'france_civic');
   const low=(...at)=>regionalHeight({area:820,perimeter:120,height:5,base:0,seed:7,zone:'',cx:0,cz:0},...at);
   assert.equal(low(51.5046,-.16955),5);assert.ok(low(51.5046,-.1665)>5);
+  // So do the walls of the Tower, whose tile lies in the old town.
+  for(const at of [[51.508,-.0759],[51.5066,-.0813],[51.5048,-.0787]])for(let seed=0;seed<256;seed++)
+    assert.equal(regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},...at),5);
 }
 console.log('PASS regional building sets: outlines, styles, files, stand-ins, one resident set, retry and disposal');
