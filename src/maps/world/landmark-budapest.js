@@ -416,9 +416,9 @@ function bastion(m,stone,edge) {
   turret([69,-60],3.2,8.6,7.6);
   turret([78,-90.6],5.6,9.4,10);
   turret([45.6,-97],3.4,7.4,7);
-  // Saint Stephen on horseback.
+  // Saint Stephen on horseback, in the lower court.
   const [x,z]=at(48.6,25.9);
-  box(x,-6,z,4.4,10.6,6.4,edge,3.4,5.2);
-  box(x,5.6,z,.9,1.2,2.8,0x56665c);beam([x,4.6,z-1],[x,5.8,z-1],.2,0x56665c);beam([x,4.6,z+1],[x,5.8,z+1],.2,0x56665c);
-  figure(m,x,6.6,z,2.2,0x56665c);
+  box(x,-9.5,z,4.4,10.6,6.4,edge,3.4,5.2);
+  box(x,2.1,z,.9,1.2,2.8,0x56665c);beam([x,1.1,z-1],[x,2.3,z-1],.2,0x56665c);beam([x,1.1,z+1],[x,2.3,z+1],.2,0x56665c);
+  figure(m,x,3.1,z,2.2,0x56665c);
 }
