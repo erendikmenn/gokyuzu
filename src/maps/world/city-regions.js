@@ -68,14 +68,17 @@ const churches=(kind,list)=>list.map(at=>[...at,kind]);
 
 // The Gulf: cream and sand render, white villas. Najd and the Red Sea:
 // beige render and Riyadh limestone, mud from straw to brown, white coral.
-const khaleej=paint([[234,226,208],[226,212,186],[220,202,170],[236,230,218],[214,204,186],[230,214,192],[208,188,158]],[232,225,210]);
-const coral=paint([[226,214,190],[216,198,166],[230,222,204],[206,184,150],[222,206,180],[196,178,150],[232,218,188]],[226,214,190]);
+const khaleej=paint([[234,226,208],[226,212,186],[220,202,170],[236,230,218],[214,204,186],[230,214,192],[208,188,158]],[236,230,218]);
+const coral=paint([[226,214,190],[216,198,166],[230,222,204],[206,184,150],[222,206,180],[196,178,150],[232,218,188]],[232,222,204]);
 const cladding=[[250,248,242],[236,226,210],[220,214,206],[246,236,216],[206,198,186],[238,232,226],[226,208,184]];
 const pearl=paint([[238,234,226],[230,222,206],[236,228,212],[220,212,198],[238,232,220],[226,210,188],[216,212,206]],[238,234,225]);
 const olaya=paint([[228,216,194],[220,202,172],[228,214,184],[210,190,160],[224,212,196],[202,184,158],[228,206,176]],[228,216,194]);
-const mud=paint([[204,166,124],[192,150,108],[202,172,136],[178,138,102],[196,160,122],[184,152,118],[204,160,116]],[204,166,124]);
+const mud=paint([[204,166,124],[192,150,108],[202,172,136],[178,138,102],[196,160,122],[184,152,118],[204,160,116]],[206,172,136]);
+// The towers of Shibam and San'a, and the mud plaster on flat roofs.
+const brown=paint([[178,142,108],[164,128,96],[188,154,120],[156,120,90],[172,138,108]],[206,172,136]);
+const earth=[[222,190,152],[210,176,138],[230,200,166],[200,166,130],[216,186,154]];
 const balad=paint([[236,229,214],[230,220,198],[234,226,208],[222,206,178],[234,214,190],[214,208,194],[226,214,186]],[236,229,214]);
-const compound=paint([[234,224,204],[228,214,188],[232,218,190],[220,202,174],[234,222,208],[212,196,170],[230,208,180]],[234,224,204]);
+const compound=paint([[234,224,204],[228,214,188],[232,218,190],[220,202,174],[234,222,208],[212,196,170],[230,208,180]],[234,224,208]);
 const jurassic=[[250,248,242],[240,226,204],[226,210,186],[250,240,220],[214,200,178],[234,218,196],[222,214,204]];
 const dusty=[[250,250,250],[240,234,222],[230,220,204],[246,240,230],[220,212,198],[236,224,204],[212,204,192]];
 
@@ -89,11 +92,12 @@ const dusty=[[250,250,250],[240,234,222],[230,220,204],[246,240,230],[220,212,19
  *          may repeat to make it more common.
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none.
- * quarters [lat, lon, metres, walls, [least, most], tiles]: districts whose old
+ * quarters [lat, lon, metres, walls, [least, most], tiles, roofs]: districts whose old
  *          houses are mostly of one kind. A wall may be [name, tints], in
  *          colours of its own. The optional pair is the
  *          height in metres of their unmeasured houses inside a core,
- *          the optional tiles the share of tiled roofs in place of `tiled`
+ *          the optional tiles the share of tiled roofs in place of `tiled`,
+ *          the optional roofs colours for the regional roof
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
  * places   [lat, lon, metres, kind]: single monuments which are no house.
@@ -103,6 +107,9 @@ const dusty=[[250,250,250],[240,234,222],[230,220,204],[246,240,230],[220,212,19
  * brick    the wall of brick monuments
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
+ * noHalls  true: wide low blocks are shops, halls of worship and villas, not
+ *          the brick warehouses of San Francisco. Works by land use stay
+ * towers   { office, flats, tints } for buildings of 38 m and more
  * tiled    share of tiled roofs: [old, modern, houses]
  * pitched  the largest [area, height] which gets an inferred hip or gable */
 export const regions=[{
@@ -138,6 +145,7 @@ export const regions=[{
   // Atlantis, the Sultan Qaboos Mosque, the Al Fateh Mosque.
   places:[[24.4617,54.3173,210,'stone'],[24.4633,54.3045,190,'stone'],[24.5338,54.3984,90,'steel'],[25.29554,51.5394,60,'stone'],[25.1305,55.1171,60,'stone'],[23.5838,58.3893,110,'stone'],[26.2187,50.598,50,'stone']],
   age:.18,
+  noHalls:true,
   tiled:[.97,.93,.96],
   deck:'roof_membrane',
   pitched:[1,1],
@@ -167,15 +175,18 @@ export const regions=[{
   civic:['arabia_ablaq'],
   brick:'arabia_limestone',
   rear:'arabia_flats',
-  cores:[[24.631,46.713,1.6],[24.7337,46.5755,.6],[21.484,39.187,1],[21.4215,39.828,1.8],[24.468,39.611,1.5],[25.379,49.587,.9],[15.355,44.214,1.2],[12.779,45.037,.9],[15.927,48.627,.4]],
+  cores:[[24.631,46.713,1.6],[24.7337,46.5755,.6],[21.484,39.187,1],[21.4215,39.828,1.8],[24.468,39.611,1.5],[25.379,49.587,.9],[15.355,44.214,1.2],[12.779,45.037,.9],[15.927,48.627,1.1]],
   // Mud around Masmak and in Diriyah, Shibam and Sana'a in brown towers,
   // the teak bays of Jeddah.
-  quarters:[[24.6312,46.7133,350,['arabia_najd','arabia_najd','arabia_flats'],[5,8]],[24.7337,46.5755,600,['arabia_najd'],[5,9]],
-    [15.927,48.627,350,['arabia_najd'],[16,28]],[15.355,44.214,900,['arabia_najd','arabia_najd','arabia_flats'],[12,22]],
+  quarters:[[24.6312,46.7133,350,['arabia_najd','arabia_najd','arabia_flats'],[5,8],undefined,earth],[24.7337,46.5755,600,['arabia_najd'],[5,9],undefined,earth],
+    [15.927,48.627,350,[['arabia_najd',brown]],[16,28],undefined,earth],[15.355,44.214,900,[['arabia_najd',brown],['arabia_najd',brown],'arabia_flats'],[12,22],undefined,earth],
     [21.484,39.187,650,['arabia_roshan','arabia_roshan','arabia_flats','arabia_roshan','arabia_roshan'],[9,20]]],
   // The Masjid al-Haram and the towers in front of it, the Prophet's Mosque.
   places:[[21.42367,39.82485,335,'stone'],[21.4183,39.8258,175,'brick'],[24.46865,39.61118,60,'stone']],
   age:.2,
+  noHalls:true,
+  // No shops in the mud quarters: around Masmak, in Diriyah and Shibam.
+  quiet:[[24.6312,46.7133,200,true],[24.7337,46.5755,600,true],[15.927,48.627,350,true]],
   tiled:[.97,.93,.96],
   deck:'roof_membrane',
   pitched:[1,1],
@@ -739,10 +750,10 @@ for(const r of regions) {
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
-  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles]);
+  [r.ground,r.roof]=r.cells.slice(6);
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles,roofs&&{...r.roof,tints:roofs}]);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick];
-  [r.ground,r.roof]=r.cells.slice(6);
   r.boxes=r.lands.map(ring=>[0,1].map(i=>ring.map(p=>p[i])).map(a=>[Math.min(...a),Math.max(...a)]));
 }
 
@@ -806,6 +817,8 @@ function around(list,lat,lon,{cx=0,cz=0},fits,field=3) {
 const placeAt=(r,lat,lon,plan)=>r&&around(r.places,lat,lon,plan,kind=>kind!=='ruin'||plan.height<12);
 // Inside an old town, and not only on its outskirts.
 const core=r=>r&&share>.35;
+// Where a wide low block is no factory: in an old town, or in the whole set.
+const noHall=r=>core(r)||r?.noHalls;
 
 // The far layer stores the top 8 bits of a building's key. Near and far
 // draw every choice from these alone, so that a block keeps its colours
@@ -847,7 +860,7 @@ export const wholePalace=(plan,lat,lon)=>{
   const r=regionAt(lat,lon);
   return r&&around(r.palaces,lat,lon,plan);
 };
-export const noFactory=core;
+export const noFactory=noHall;
 
 /** Wall, street floor and roof of an ordinary building in region r, which
  * regionAt() has just found for this place. roof undefined: a flat deck. */
@@ -862,7 +875,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house?2:old?0:1];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
-    roof:draw(seed,6)/256<tiled?r.roof:undefined};
+    roof:draw(seed,6)/256<tiled?around(r.quarters,lastLat,lastLon,{cx,cz},undefined,6)||r.roof:undefined};
 }
 
 /** The far layer stores only cells of the base atlas. Give its ordinary
@@ -883,7 +896,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
   // The archive took a wide low block for a factory. A higher one is a
   // station or a works by its land use, near and far.
-  const hall=core(r)&&area>1700&&height<=12&&factory.test(style.wall.name);
+  const hall=noHall(r)&&area>1700&&height<=12&&factory.test(style.wall.name);
   if(civic||commercial||hall||plain.test(style.wall.name)) {
     const {wall,roof}=regionalStyle(r,{area,height,key:seed<<24,cx,cz},{civic,commercial});
     style.wall=style.side=wall;style.tint=regionalTint(wall,seed);
@@ -892,6 +905,6 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named) {
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
   if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
-  if(style.roof===r.roof)style.roofTint=regionalTint(r.roof,seed);
+  if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
   return style;
 }

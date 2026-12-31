@@ -181,7 +181,7 @@ def villa():
 
 
 def ablaq():
-    """The great mosques and the ministries: grey and cream courses, tall horseshoe bays, bronze doors, a carved frieze."""
+    """The great mosques and the ministries: grey and cream courses, pointed bays, bronze grilles, a carved frieze. Both storeys are complete: walls are cut at either."""
     W, H = Cell.W, Cell.H
     wall = m_stone('wall', (224, 214, 196), tint=0.4, block=(1.33, 0.5), rough=0.7, var=0.06, joint=0.01)
     light, dark = m_plain('light', (240, 234, 220), rough=0.7, noise=0.05, tint=0.15), m_plain('dark', (160, 148, 134), rough=0.7, noise=0.06, tint=0.15)
@@ -190,33 +190,33 @@ def ablaq():
 
     def b(ox, oz):
         rnd = random.Random(126)
-        for h in range(2):
-            x = ox + h * W / 2
-            x0, x1, spring, top = x + 1.0, x + 3.0, oz + 5.4, oz + 7.0
-            wall_with_holes(x, x + W / 2, oz, oz + H, [(x0, x1, oz + 0.3, top)], wall)
-            reveal(x0, x1, oz + 0.3, top, 0.7, light)
-            pointed(x0, x1, spring, top, wall, 0.3)
-            window(x0, x1, oz + 0.3, oz + 3.7, pick(gl, rnd), bronze, depth=0.65, mullions=(2, 3), fw=0.12)
-            window(x0, x1, oz + 4.05, top, pick(gl, rnd), frame, depth=0.65, mullions=(3, 3), fw=0.07)
-            box(x0, x1, 0.3, 0.7, oz + 3.7, oz + 4.05, light)
-            # Courses in two colours beside the opening, and voussoirs over it.
-            for k in range(13):
-                z = oz + 0.3 + k * 0.4
-                for a, c in ((x0 - 0.36, x0), (x1, x1 + 0.36)):
-                    box(a, c, -0.07, 0.0, z, z + 0.4, dark if k % 2 else light)
-            n = 11
-            for k in range(n):
-                s, t = -1 + 2 * k / n, -1 + 2 * (k + 1) / n
-                at = lambda q, r, e: ((x0 + x1) / 2 + q * r, spring + e * (1 - abs(q) ** 1.7) ** 0.8)
-                prism([at(s, 1.0, 1.62), at(t, 1.0, 1.62), at(t, 1.38, 2.08), at(s, 1.38, 2.08)], -0.09 - 0.002 * (k % 2), 0.0, dark if k % 2 else light)
-            for k in range(5):
-                a = x + 0.12 + k * 0.78
-                box(a, a + 0.62, -0.07, 0.0, oz + 7.86, oz + 8.3, dark if k % 2 else light)
-        for x in (ox, ox + W / 2):
-            box(x - 0.26, x + 0.26, -0.13, 0.0, oz + 0.3, oz + 7.62, light)
-        box(ox, ox + W, -0.17, 0.0, oz + 7.62, oz + 7.8, light)
-        box(ox, ox + W, -0.24, 0.0, oz + 8.4, oz + 8.72, light)
-        box(ox, ox + W, -0.16, 0.0, oz, oz + 0.3, dark)
+        for f in range(2):
+            z = oz + f * H / 2
+            for h in range(2):
+                x = ox + h * W / 2
+                x0, x1, spring, top = x + 1.0, x + 3.0, z + 2.0, z + 3.3
+                wall_with_holes(x, x + W / 2, z, z + H / 2, [(x0, x1, z + 0.4, top)], wall)
+                reveal(x0, x1, z + 0.4, top, 0.7, light)
+                pointed(x0, x1, spring, top, wall, 0.3)
+                window(x0, x1, z + 0.4, top, pick(gl, rnd), bronze, depth=0.65, mullions=(3, 3), fw=0.08)
+                # Courses in two colours beside the opening, and voussoirs over it.
+                for k in range(4):
+                    y = z + 0.4 + k * 0.4
+                    for a, c in ((x0 - 0.36, x0), (x1, x1 + 0.36)):
+                        box(a, c, -0.07, 0.0, y, y + 0.4, dark if k % 2 else light)
+                n = 11
+                for k in range(n):
+                    s, t = -1 + 2 * k / n, -1 + 2 * (k + 1) / n
+                    at = lambda q, r, e: ((x0 + x1) / 2 + q * r, spring + e * (1 - abs(q) ** 1.7) ** 0.8)
+                    prism([at(s, 1.0, 1.32), at(t, 1.0, 1.32), at(t, 1.38, 1.72), at(s, 1.38, 1.72)], -0.09 - 0.002 * (k % 2), 0.0, dark if k % 2 else light)
+                for k in range(5):
+                    a = x + 0.12 + k * 0.78
+                    box(a, a + 0.62, -0.07, 0.0, z + 3.93, z + 4.17, dark if k % 2 else light)
+            for x in (ox, ox + W / 2):
+                box(x - 0.26, x + 0.26, -0.13, 0.0, z + 0.24, z + 3.78, light)
+            box(ox, ox + W, -0.17, 0.0, z + 3.78, z + 3.92, light)
+            box(ox, ox + W, -0.24, 0.0, z + 4.22, z + 4.46, light)
+            box(ox, ox + W, -0.16, 0.0, z, z + 0.24, dark)
     periodic(b)
 
 

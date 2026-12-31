@@ -226,7 +226,7 @@ def villa():
 
 
 def majlis():
-    """Mosques, ministries, museums, palaces: honey limestone, tall pointed bays, pierced screens, a crenellated top."""
+    """Mosques, ministries, museums, palaces: honey limestone, pointed bays with pierced screens. Both storeys are complete: walls are cut at either."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall = m_stone('wall', (228, 217, 194), tint=0.6, block=(1.33, 0.5), rough=0.8, var=0.07, joint=0.01)
     stone, frame = m_plain('stone', (238, 231, 214), rough=0.75, noise=0.05, tint=0.3), m_plain('frame', (110, 86, 60), rough=0.6, noise=0.03)
@@ -235,24 +235,21 @@ def majlis():
 
     def b(ox, oz):
         rnd = random.Random(116)
-        for h in range(2):
-            x = ox + h * W / 2
-            wall_with_holes(x, x + W / 2, oz, oz + H, [(x + 0.95, x + 3.05, oz + 0.6, oz + 7.6)], wall)
-            reveal(x + 0.95, x + 3.05, oz + 0.6, oz + 7.6, 0.6, stone)
-            pointed(x + 0.95, x + 3.05, oz + 5.9, oz + 7.6, wall, 0.3)
-            for f in range(2):
-                z0, z1 = oz + (0.6, 4.5)[f], oz + (3.95, 7.6)[f]
-                window(x + 0.95, x + 3.05, z0, z1, pick(gl, rnd), frame, depth=0.55, mullions=(3, 2), fw=0.07)
-                lattice(x + 1.02, x + 2.98, z0 + 0.05, z0 + 1.25, 0.36, screen, step=0.22)
-            box(x + 0.95, x + 3.05, 0.2, 0.6, oz + 3.95, oz + 4.5, stone)
-            for a in (x + 0.72, x + 3.05):
-                box(a, a + 0.23, -0.1, 0.0, oz + 0.3, oz + 7.85, stone)
-            box(x + 0.66, x + 3.34, -0.12, 0.0, oz + 7.85, oz + 8.08, stone)
-            for k in range(4):
-                a = x + 0.12 + k
-                prism([(a, oz + 8.42), (a + 0.76, oz + 8.42), (a + 0.76, oz + 8.62), (a + 0.38, oz + 8.96), (a, oz + 8.62)], -0.07, 0.0, stone)
-        box(ox, ox + W, -0.2, 0.0, oz + 8.24, oz + 8.42, stone)
-        box(ox, ox + W, -0.12, 0.0, oz, oz + 0.3, stone)
+        for f in range(2):
+            z = oz + f * fh
+            for h in range(2):
+                x = ox + h * W / 2
+                x0, x1, spring, top = x + 0.95, x + 3.05, z + 2.45, z + 3.7
+                wall_with_holes(x, x + W / 2, z, z + fh, [(x0, x1, z + 0.45, top)], wall)
+                reveal(x0, x1, z + 0.45, top, 0.6, stone)
+                pointed(x0, x1, spring, top, wall, 0.3)
+                window(x0, x1, z + 0.45, top, pick(gl, rnd), frame, depth=0.55, mullions=(3, 3), fw=0.07)
+                lattice(x0 + 0.07, x1 - 0.07, z + 0.5, z + 1.6, 0.36, screen, step=0.22)
+                for a in (x + 0.72, x1):
+                    box(a, a + 0.23, -0.1, 0.0, z + 0.3, z + 3.85, stone)
+                box(x + 0.66, x + 3.34, -0.12, 0.0, z + 3.85, z + 4.02, stone)
+            box(ox, ox + W, -0.2, 0.0, z + 4.26, z + 4.46, stone)
+            box(ox, ox + W, -0.12, 0.0, z, z + 0.24, stone)
     periodic(b)
 
 
