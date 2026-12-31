@@ -63,10 +63,12 @@ export function checkThresholds(id,locations) {
   layer.dispose();
 }
 
-export function measure(id,detail=true) {
+// raised false measures from the platform of the model itself, before
+// sinkM lifts it out of a slope.
+export function measure(id,detail=true,raised=true) {
   const site=landmarkSites.find(s=>s.id===id);
   assert.ok(site,id);
-  const g=landmarkGeometry({...site,bearing:0},0,detail);
+  const g=landmarkGeometry({...site,bearing:0,...(raised?{}:{sinkM:0})},0,detail);
   g.computeBoundingBox();
   const {min,max}=g.boundingBox, pos=g.attributes.position;
   const points=Array.from({length:pos.count},(_,i)=>new Vector3().fromBufferAttribute(pos,i));

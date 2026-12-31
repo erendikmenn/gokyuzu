@@ -5,7 +5,7 @@ import { gable, panel, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 
 const marble=0xd6c5a4, pale=0xe4d9c2, worn=0xbfab88, flute=0xb7a584, shade=0x8d7d62, dark=0x463c30;
-const rock=0xa89a83, slab=0xcfc0a2, tiles=0xa68b6c;
+const rock=0xa89a83, scree=0x9b8f7b, slab=0xcfc0a2, tiles=0xa68b6c;
 
 // A fluted shaft of the given share of its height; only a whole one carries
 // the cushion and square slab of the Doric order.
@@ -55,16 +55,37 @@ function entablature(m,p,from,to,y,h,thick,step) {
 const steps=(m,w,l,top,rise,count,tread)=>{
   for(let i=0;i<count;i++) {
     const out=2*tread*i, y=top-rise*(i+1);
-    m.box(0,i===count-1?-7:y,0,w+out,i===count-1?y+rise+7:rise,l+out,i%2?worn:marble);
+    m.box(0,i===count-1?-3:y,0,w+out,i===count-1?y+rise+3:rise,l+out,i%2?worn:marble);
   }
 };
-const flood=m=>m.floodlight(0xffd9a0,(code,x,y)=>code===dark?.02:code===rock?.1:.52-.012*Math.max(0,y));
+// The rock falls away on one side by more than the relief can tell. A
+// broken slope of limestone carries the platform there; uphill it is buried.
+function crag(m,x,z,w,d,top,depth,slope) {
+  const n=m.detail?9:3, levels=m.detail?[0,.22,.5,.75,1]:[0,1], edge=[];
+  const corners=[[-1,1],[1,1],[1,-1],[-1,-1]];
+  corners.forEach(([a,b],i)=>{
+    const [c,e]=corners[(i+1)%4];
+    for(let k=0;k<n;k++)edge.push([a+(c-a)*k/n,b+(e-b)*k/n]);
+  });
+  const chance=(i,j)=>{ const v=Math.sin(i*91.7+j*47.3+x)*43758.5453; return v-Math.floor(v); };
+  const ring=levels.map((t,j)=>edge.map(([u,v],i)=>{
+    const out=slope*depth*t*(.75+.5*chance(i,j));
+    return [x+u*(w/2+out),top-depth*t+(j&&j<levels.length-1?(chance(i,j+9)-.5)*2:0),z+v*(d/2+out)];
+  }));
+  for(let j=0;j+1<ring.length;j++)for(let i=0;i<edge.length;i++) {
+    const k=(i+1)%edge.length, col=[rock,scree,rock,worn][chance(i>>1,j+20)*4|0];
+    m.face(col,ring[j+1][i],ring[j+1][k],ring[j][k]);
+    m.face(col,ring[j+1][i],ring[j][k],ring[j][i]);
+  }
+}
+const flood=m=>m.floodlight(0xffd9a0,(code,x,y)=>code===dark?.02:[rock,scree].includes(code)?.1:.52-.012*Math.max(0,y));
 
 export function parthenon(m) {
   const {box,detail,face}=m, y=2, h=10.43, top=y+h, r=.95;
   flood(m);
   // -Z is the west front, +X the north flank.
   steps(m,30.88,69.5,y,.52,3,.71);
+  crag(m,0,0,33.4,72,.4,20,.42);
   const front=[2.15,6.44,10.74,14.42];
   for(const s of sides)for(const x of front)for(const t of sides)doric(m,t*x,s*33.72,y,h,r);
   const broken={0:.78,1:.42,2:.55,3:.86};
@@ -129,7 +150,7 @@ export function erechtheion(m) {
   // -Z is north, +X the eastern porch. Walls stand on one level in the game:
   // the 3 m drop to the northern porch is below the resolution of the relief.
   const y=1.1, h=6.6, top=y+h;
-  box(-.2,-6,2,23.6,6.7,13.2,worn);
+  box(-.2,-12,2,23.6,12.7,13.2,worn);
   box(-.2,.7,2,22.8,.4,12.2,marble);
   for(const z of [-3.6,7.5]) {
     box(-1.1,y,z,18.6,h,.7,marble);
@@ -145,13 +166,13 @@ export function erechtheion(m) {
   for(const u of [-5.3,-3.18,-1.06,1.06,3.18,5.3])ionic(m,10.55,2+u,y,h,.36,false);
   for(const p of [west,east])entablature(m,p,-5.85,5.85,top,1.5,.7);
   // Northern porch, wider to the west than the building itself.
-  box(-9.2,-6,-7.8,13,7,7.4,worn);
+  box(-9.2,-12,-7.8,13,13,7.4,worn);
   for(const x of [-14.3,-10.9,-7.5,-4.1])ionic(m,x,-10.4,1,7.3,.42);
   for(const x of [-14.3,-4.1])ionic(m,x,-7.2,1,7.3,.42,false);
   entablature(m,wall(-9.2,-10.9,0,-1),-5.7,5.7,8.3,1.4,6.9);
   box(-9.2,9.7,-7.4,11,.5,6.6,worn,10,5.6);
   // Porch of the maidens over a solid parapet.
-  box(-8.8,-6,10.1,6.8,7.1,4.6,worn);
+  box(-8.8,-12,10.1,6.8,13.1,4.6,worn);
   box(-8.8,1.1,10.1,5.7,1.8,3.8,marble);
   for(const [x,z] of [[-11.1,11.5],[-9.6,11.5],[-8,11.5],[-6.5,11.5],[-11.1,9.3],[-6.5,9.3]])
     lathe(m,x,z,detail?[[2.9,.4],[4.1,.3,pale],[4.55,.36,pale],[4.75,.13,pale],[5,.2,pale],[5.25,.42,pale]]:
@@ -164,7 +185,7 @@ export function propylaia(m) {
   flood(m);
   // +X points east, up to the Parthenon. The hall is centred on z = 7.
   const mid=7, y=1.4;
-  for(let i=0;i<4;i++)box(2.6-.18*i,i===3?-9:y-.32*(i+1),mid,24.4+.36*i,i===3?y-.96+9:.32,20+.5*i,i%2?worn:marble);
+  for(let i=0;i<4;i++)box(2.6-.18*i,i===3?-16:y-.32*(i+1),mid,24.4+.36*i,i===3?y-.96+16:.32,20+.5*i,i%2?worn:marble);
   const bays=[2.72,6.35,9.4], whole=[1,1,.92,1,.86,1];
   [...bays.map(b=>-b).reverse(),...bays].forEach((u,i)=>{
     doric(m,-8.4,mid+u,y,8.81,.78,whole[i]);
@@ -187,7 +208,7 @@ export function propylaia(m) {
   for(const [a,b,h] of [[-8.2,-6.8,3.4],[-5.3,-3.2,5.4],[-2.1,2.1,7.4],[3.2,5.3,5.4],[6.8,8.2,3.4]])
     box(5.5,y+h,mid+(a+b)/2,1.3,8.6-h,b-a,marble);
   // Picture gallery to the north west, the smaller wing opposite.
-  box(-10.4,-9,-12.6,12.4,10.4,16,worn);
+  box(-10.4,-20,-12.6,12.4,21.4,16,worn);
   box(-10.4,y,-15,11.6,7.4,10.6,marble);
   box(-10.4,y,-9.3,11.6,.3,1,pale);
   for(const x of [-15.8,-5])box(x,y,-7.4,.9,5.9,4.6,marble);
@@ -196,13 +217,13 @@ export function propylaia(m) {
   const porch=wall(-10.4,-9.7);
   panel(m,porch,1,y,2.3,4.4,.05,dark);
   for(const u of [-2.6,4])panel(m,porch,u,y+1.9,1,2.3,.05,dark);
-  box(-9.6,-9,21.4,10.4,10.4,10.2,worn);
+  box(-9.6,-18,21.4,10.4,19.4,10.2,worn);
   box(-9.6,y,25,9,6.2,.9,marble);
   box(-5.4,y,21.6,.9,6.2,7,marble);
   for(const x of [-12.8,-10.3,-7.7])doric(m,x,17.6,y,5.9,.53);
   entablature(m,wall(-9.6,17,0,-1),-4.9,4.9,y+5.9,1.2,1.2,1.27);
   // Agrippa's tall pedestal beside the climb.
-  box(-23.8,-9,-5.4,4.4,9.6,5.2,worn);
+  box(-23.8,-20,-5.4,4.4,20.6,5.2,worn);
   box(-23.8,.6,-5.4,3.4,7.4,4.2,marble);
   box(-23.8,8,-5.4,3.9,.6,4.8,pale);
   nike(m);
@@ -210,13 +231,13 @@ export function propylaia(m) {
 
 // Athena Nike on its bastion, turned 20 degrees out of the common axis.
 function nike(m) {
-  const a=20*Math.PI/180, s=Math.sin(a), c=Math.cos(a), X=-26.2, Z=22.6;
+  const a=-20*Math.PI/180, s=Math.sin(a), c=Math.cos(a), X=-26.2, Z=22.6;
   const at=(u,y,v)=>[X+c*u+s*v,y,Z-s*u+c*v];
   const block=(u,y,v,w,h,d,col)=>{
     const ring=y=>[[-1,1],[1,1],[1,-1],[-1,-1]].map(([i,j])=>at(u+i*w/2,y,v+j*d/2));
     m.skin(ring(y),ring(y+h),col);
   };
-  block(-.6,-14,0,11.8,14.5,8.6,rock);
+  block(-.6,-20,0,11.8,20.5,8.6,rock);
   block(0,.5,0,9,.45,6.2,worn);
   block(0,.95,0,8.2,.35,5.4,marble);
   block(0,1.3,0,4.2,4.05,4.9,marble);
