@@ -4,6 +4,7 @@
 // low (below 80 m) · mission (a mission, a dogfight, a followed challenge) · wait (the refuelling is still being loaded) ·
 // load (it or its tanker could not be loaded).
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
 
 /** The aircraft with a receptacle (receivers.js has them with their drawing, too much for the first load; one test holds both together). */
 export const RECEIVERS = new Set(['f4', 'f16', 'f22', 'f35', 'kaan']);
@@ -30,8 +31,8 @@ export function onCall({ load, say, failed, able = true }) {
   let loading = null, called = false;
   const begin = () => (loading ??= load().then((refuel) => { if (refuel && called) refuel.answer(); }, (e) => {
     const was = called; loading = null; called = false;
-    if (was) say('İkmal yüklenemedi', 2400);
+    if (was) say($t('İkmal yüklenemedi'), 2400);
     failed(e, was);
   }));
-  return { begin, call() { if (!called && able) say('İkmal hazırlanıyor…', 1500); called = true; return begin(); }, forget() { called = false; } };
+  return { begin, call() { if (!called && able) say($t('İkmal hazırlanıyor…'), 1500); called = true; return begin(); }, forget() { called = false; } };
 }

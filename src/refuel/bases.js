@@ -4,13 +4,14 @@
 // it. Every line lies on the pavement of assets/<map>/airports/<icao>.bin and clear of its buildings by more than half a
 // KC-135 span (tests/refuel-base.test.mjs checks both against the data).
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
+import { $t } from '../i18n/index.js';
 
 const FAR = 150000;   // a military field farther away than this gives way to the nearest surveyed airport
 
 export const BASES = {
   // Alameda: the pads beside both runway ends (the fighters fill the main apron)
   KNGZ: {
-    name: 'Alameda Hava Üssü', military: true, ident: '06',
+    name: $t('Alameda Hava Üssü'), military: true, ident: '06',
     nodes: {
       a0: [-1345, 0], a1: [-1345, 120], sw: [-1235, 120], e0: [1345, 0], e1: [1345, 120], ne: [1235, 120],
     },
@@ -19,7 +20,7 @@ export const BASES = {
   },
   // Çiğli: the empty apron beside the middle exit, nose to the west
   LTBL: {
-    name: 'Çiğli 2. Ana Jet Üssü', military: true, ident: '17',
+    name: $t('Çiğli 2. Ana Jet Üssü'), military: true, ident: '17',
     nodes: {
       a0: [-1470, 0], a1: [-1408, -130], b0: [0, 0], b1: [0, -130], c0: [1475, 0], c1: [1340, -130], t: [-150, -130], p: [-150, -205],
     },
@@ -28,7 +29,7 @@ export const BASES = {
   },
   // İncirlik, home of the 10th Tanker Base: the long apron south of 05/23, nose away from the runway
   LTAG: {
-    name: 'İncirlik 10. Tanker Üssü', military: true, ident: '05',
+    name: $t('İncirlik 10. Tanker Üssü'), military: true, ident: '05',
     nodes: {
       a0: [-1523, 0], a1: [-1523, 239], m0: [-615, 0], m1: [-615, 239], b0: [917, 0], b1: [917, 239], c0: [1520, 0], c1: [1520, 239],
       t: [500, 239], p: [500, 300],
@@ -38,7 +39,7 @@ export const BASES = {
   },
   // Atatürk: the empty apron south of 05/23, the airport's military side
   LTBA: {
-    name: 'Atatürk Havalimanı askerî apronu', military: true, ident: '05',
+    name: $t('Atatürk Havalimanı askerî apronu'), military: true, ident: '05',
     nodes: {
       a0: [-1281, 0], a1: [-1284, 60], a2: [-1275, 95], a3: [-1192, 162], a4: [-1140, 183],
       b0: [690, 0], b1: [722, 66], b2: [768, 107], b3: [786, 131], b4: [787, 152], b5: [752, 183],
@@ -50,7 +51,7 @@ export const BASES = {
   },
   // Esenboğa: the hangar apron on the west side
   LTAC: {
-    name: 'Ankara Esenboğa batı apronu', military: false, ident: '03L',
+    name: $t('Ankara Esenboğa batı apronu'), military: false, ident: '03L',
     nodes: {
       a0: [-433, 0], a1: [-433, -189], b0: [850, 0], b1: [850, -188], c0: [1685, 0], c1: [1686, -140],
       c2: [1655, -188], r: [-433, -325], p: [-560, -325],

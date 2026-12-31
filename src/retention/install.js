@@ -23,6 +23,7 @@ import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
 import { inAppBrowser } from '../ui/touch-env.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
 
 const KEY = 'gokyuzu.install';
 export const INSTALL_EVERY = 14 * 86400e3;
@@ -109,9 +110,9 @@ export function suggestInstall({ via = 'mission', inline = null, mount = null } 
   let hideT = 0;
   const close = () => { clearTimeout(hideT); box.classList.remove('on'); setTimeout(() => box.remove(), inline ? 0 : 300); };
   if (p === 'android') {
-    el('b', null, t, 'Ana ekrana ekle');
-    el('small', null, t, 'İrtifa tek dokunuşla, tam ekran açılsın.');
-    btn('Ekle', 'go', () => {
+    el('b', null, t, $t('Ana ekrana ekle'));
+    el('small', null, t, $t('İrtifa tek dokunuşla, tam ekran açılsın.'));
+    btn($t('Ekle'), 'go', () => {
       const d = deferred;
       deferred = null;
       close();
@@ -125,17 +126,17 @@ export function suggestInstall({ via = 'mission', inline = null, mount = null } 
         }).catch(() => {});
       } catch { /* the event expired */ }
     });
-    btn('Şimdi değil', '', () => { trackEvent('inst', { st: 'later' }); close(); });
+    btn($t('Şimdi değil'), '', () => { trackEvent('inst', { st: 'later' }); close(); });
   } else {
-    el('b', null, t, 'Ana ekrana ekle');
-    const sm = el('small', null, t, 'Tarayıcının ');
-    el('em', null, sm, 'Paylaş');
-    sm.append(' menüsünden ');
-    el('em', null, sm, 'Ana Ekrana Ekle');
-    sm.append('’yi seç: İrtifa tek dokunuşla açılır.');
+    el('b', null, t, $t('Ana ekrana ekle'));
+    const sm = el('small', null, t, $t('Tarayıcının '));
+    el('em', null, sm, $t('Paylaş'));
+    sm.append($t(' menüsünden '));
+    el('em', null, sm, $t('Ana Ekrana Ekle'));
+    sm.append($t('’yi seç: İrtifa tek dokunuşla açılır.'));
     // (iOS: the home-screen app starts with empty storage)
-    el('small', 'gkr-inst-note', t, 'Not: ana ekrandaki İrtifa sıfırdan başlar; serin ve ayarların Safari’de kalır.');
-    btn('Tamam', '', () => { trackEvent('inst', { st: 'later' }); close(); });
+    el('small', 'gkr-inst-note', t, $t('Not: ana ekrandaki İrtifa sıfırdan başlar; serin ve ayarların Safari’de kalır.'));
+    btn($t('Tamam'), '', () => { trackEvent('inst', { st: 'later' }); close(); });
   }
   if (inline) inline.appendChild(box);
   else if (mount) mount(box);

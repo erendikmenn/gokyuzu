@@ -1,6 +1,7 @@
 import { atStand } from './stands.js';
 import { across, along, occupies } from './taxi-graph.js';
 import { wheelbase } from './tow-path.js';
+import { $t } from '../i18n/index.js';
 
 const D=Math.PI/180;
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
@@ -118,15 +119,15 @@ export function taxiDriver(f,route,world,current=()=>true) {
     if(blocked || !f.parkingBrake || f.groundSpeed>.25 || f.throttle>.05)return false;
     goal=until ?? (lineUp?length:hold);
     // Re-check after the radio exchange, before releasing the brake.
-    if(engineUnsafe())return pause('Motorları kontrol et',true);
-    if(locate(nose)>9 || !clear(nose,f.groundSpeed))return pause('Taksi yolu kapalı',true);
-    if(!brake(0))return pause('Park freni bırakılamadı',true);
+    if(engineUnsafe())return pause($t('Motorları kontrol et'),true);
+    if(locate(nose)>9 || !clear(nose,f.groundSpeed))return pause($t('Taksi yolu kapalı'),true);
+    if(!brake(0))return pause($t('Park freni bırakılamadı'),true);
     previous=yaw=stalled=safety=0;
     integral=.105;
     stop='';
     return true;
   }
-  function pause(reason='Durma isteği',lock=false) { stop=reason;blocked||=lock; }
+  function pause(reason=$t('Durma isteği'),lock=false) { stop=reason;blocked||=lock; }
   function locate(nose) {
     let best=Infinity;
     for(let i=index;i<points.length && points[i-1].s<travel+24;i++){
@@ -167,7 +168,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     const r=route.end,p=f.position;
     if(!route.inbound && goal===length){
       if(along(r,p)<0 || along(r,p)>r.length || Math.abs(across(r,p))>3 ||
-        Math.cos(f.heading*D-r.course)<Math.cos(3*D))pause('Pist hizası doğrulanamadı',true);
+        Math.cos(f.heading*D-r.course)<Math.cos(3*D))pause($t('Pist hizası doğrulanamadı'),true);
       return;
     }
     // Progress measures the nose wheel. The fuselage, tail and wings
@@ -175,7 +176,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     const inside=strip=>strip && occupies(strip,p,f.spec);
     if(((leg?.phase==='vacate' || (!route.inbound && goal===hold)) && inside(r)) ||
       inside(leg?.strip) || inside(leg?.short) || leg?.via?.some(inside))
-      pause('Pist emniyet mesafesi yetersiz',true);
+      pause($t('Pist emniyet mesafesi yetersiz'),true);
   }
   function control(nose,dt,leg) {
     const speed=f.groundSpeed,err=locate(nose),left=goal-travel;
@@ -184,20 +185,20 @@ export function taxiDriver(f,route,world,current=()=>true) {
     const a=at(travel+5,before), b=at(travel+36,after);
     const bend=Math.abs(wrap(Math.atan2(b.x-a.x,a.z-b.z)-nose.h*D));
     if(!stop) {
-      if(err>9 || speed>7.1)pause('Taksi sınırı aşıldı',true);
-      else if(engineUnsafe())pause('Motorları kontrol et',true);
+      if(err>9 || speed>7.1)pause($t('Taksi sınırı aşıldı'),true);
+      else if(engineUnsafe())pause($t('Motorları kontrol et'),true);
       else if((safety-=dt)<=0) {
         safety=.2;
-        if(!clear(nose,speed,leg))pause('Taksi yolu kapalı',true);
+        if(!clear(nose,speed,leg))pause($t('Taksi yolu kapalı'),true);
       }
       stalled=speed<.08 ? stalled+dt : 0;
-      if(stalled>14)pause('Uçak hareket edemiyor',true);
+      if(stalled>14)pause($t('Uçak hareket edemiyor'),true);
     }
     if(stop || left<1.1) {
       previous=0;
       if(speed<.09 && f.throttle<.05) {
         if(!stop)checkHold(leg);
-        if(!f.parkingBrake && !brake(1))pause('Park freni uygulanamadı',true);
+        if(!f.parkingBrake && !brake(1))pause($t('Park freni uygulanamadı'),true);
         return {...idle};
       }
       return {...idle,brake:stop?1:.6};

@@ -24,6 +24,7 @@ import { writeChoice, underWay } from './start-url.js';
 import { detectDevice, deviceLabel, gpuLabel, rendererString, softwareRenderAdvice } from './gpu-device.js';
 import { trackEvent } from './telemetry.js';
 import { createLossContext, createProcessWitness, lossDevice, rememberLoss, recoveredAfter, bucketBack } from './loss-context.js';
+import { $t } from '../i18n/index.js';
 
 const LOSS_KEY = 'gokyuzu.gpuLosses';
 const BEHIND_KEY = 'gokyuzu.gpuBehind';   // losses in the background or with nothing loaded, counted apart
@@ -115,7 +116,7 @@ export function softwareNotice({ force = null } = {}) {
     try { if (sessionStorage.getItem(SW_KEY)) return false; } catch { /* ignore */ }
     try { const t = Number(localStorage.getItem(SW_KEY)); if (t && Date.now() - t < SW_AGAIN) return false; } catch { /* ignore */ }
   }
-  showGpuNotice(advice.text, [['Anladım, devam et', hideGpuNotice]], { title: advice.title, steps: advice.steps });
+  showGpuNotice(advice.text, [[$t('Anladım, devam et'), hideGpuNotice]], { title: advice.title, steps: advice.steps });
   try { sessionStorage.setItem(SW_KEY, '1'); localStorage.setItem(SW_KEY, String(Date.now())); } catch { /* private mode */ }
   trackEvent('gfx', { ev: 'sw', gpu: gpuLabel(dev.gpu), dev: deviceLabel(dev) });
   return true;
@@ -221,7 +222,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     if (flying) saveSnapshot(state, { hidden: true });
     console.warn(`[gpu] lost ${idle ? 'with nothing loaded' : 'in the background'}${detail ? ': ' + detail : ''} → reload at ${q.id} when the page is back`);
     report('lost', { fails: losses().length, next: q.id, e: String(detail).slice(0, 80), snap: flying ? 1 : 0, wl: phase() || undefined, ...device(), ...before.fields() });
-    showGpuNotice(idle ? 'Tarayıcı görüntüyü kapattı. Yeniden açılıyor…' : flying ? 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…' : 'Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…');
+    showGpuNotice(idle ? $t('Tarayıcı görüntüyü kapattı. Yeniden açılıyor…') : flying ? $t('Oyun arka plandayken tarayıcı görüntüyü kapattı. Uçuşa kaldığın yerden dönülüyor…') : $t('Oyun arka plandayken tarayıcı görüntüyü kapattı. Yeniden açılıyor…'));
     onceBack(700, () => {
       // (its time is now: the resume takes ten minutes, the player may have been away longer)
       if (flying) saveSnapshot(state, { alive: false, reason: 'gpu' }); else if (resuming()) renewSnapshot();
@@ -260,14 +261,14 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, re
     if (onInAppFailure && onInAppFailure(() => { report('reload', { next: nextQ }); location.replace(reloadUrl(nextQ, nextPr)); })) return;
     if (canRetry) {
       if (!slow) setQualityCap(nextQ);   // later sessions on this device start no higher (cleared when the player raises it)
-      showGpuNotice(`${slow ? 'Ekran kartı uzun süre yanıt vermedi' : 'Tarayıcı oyunun görüntüsünü kapattı'}, ${lower ? 'kalite düşürülerek devam ediliyor…' : 'oyun yeniden açılıyor…'}`);
+      showGpuNotice(`${slow ? $t('Ekran kartı uzun süre yanıt vermedi') : $t('Tarayıcı oyunun görüntüsünü kapattı')}, ${lower ? $t('kalite düşürülerek devam ediliyor…') : $t('oyun yeniden açılıyor…')}`);
       const url = reloadUrl(nextQ, nextPr);
       onceBack(1400, () => { if (snap || resuming()) renewSnapshot(); report('reload', { next: nextQ, bk: contextGone() ? 0 : 1 }); location.replace(url); });   // (its time is now: the page may have been out of sight for longer than the resume allows)
     } else {
-      showGpuNotice(slow ? 'Ekran kartı yine uzun süre yanıt vermedi. Ağır başka program ya da sekme açıksa kapatıp yeniden deneyebilirsin.'
-        : 'Tarayıcı oyunun görüntüsünü yine kapattı. Bu cihazda oyun en düşük ayarda da zorlanıyor; tarayıcıdaki diğer sekmeleri kapatıp yeniden deneyebilirsin.', [
-        ['Yeniden dene', () => { if (snap || resuming()) renewSnapshot(); location.replace(reloadUrl('low', SAFE_PR)); }],
-        ['Menüye dön', () => location.replace(location.pathname)],
+      showGpuNotice(slow ? $t('Ekran kartı yine uzun süre yanıt vermedi. Ağır başka program ya da sekme açıksa kapatıp yeniden deneyebilirsin.')
+        : $t('Tarayıcı oyunun görüntüsünü yine kapattı. Bu cihazda oyun en düşük ayarda da zorlanıyor; tarayıcıdaki diğer sekmeleri kapatıp yeniden deneyebilirsin.'), [
+        [$t('Yeniden dene'), () => { if (snap || resuming()) renewSnapshot(); location.replace(reloadUrl('low', SAFE_PR)); }],
+        [$t('Menüye dön'), () => location.replace(location.pathname)],
       ]);
     }
   }

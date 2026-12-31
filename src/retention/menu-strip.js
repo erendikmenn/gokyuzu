@@ -12,6 +12,7 @@ import { istanbulDay, secondsToNextDay } from '../missions/util.js';
 import { readStreak, writeStreak, streakView, BADGES, badgeProgress, pickedBadge } from './streak.js';
 import { applyAccent } from './activity.js';
 import { trackEvent } from '../core/telemetry.js';
+import { $t } from '../i18n/index.js';
 
 const CSS = `
 .gkr-strip { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--u1)); margin-top: calc(14 * var(--u1)); }
@@ -83,7 +84,7 @@ const CSS = `
 .gkr-foot { margin-top: 8px; font-size: 11px; color: var(--gk-faint); }
 `;
 
-const hoursLeft = (sec) => (sec >= 3600 ? `${Math.round(sec / 3600)} sa` : `${Math.max(1, Math.round(sec / 60))} dk`);
+const hoursLeft = (sec) => (sec >= 3600 ? $t`${Math.round(sec / 3600)} sa` : $t`${Math.max(1, Math.round(sec / 60))} dk`);
 
 export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
   injectCSS('retention-strip', CSS);
@@ -103,16 +104,16 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
     el('span', 'fl', pill, '🔥');
     pill.classList.toggle('zero', v.current === 0);
     pill.classList.toggle('risk', v.current > 0 && !v.today);
-    if (v.current === 0) el('b', null, pill, 'Seri başlat');
+    if (v.current === 0) el('b', null, pill, $t('Seri başlat'));
     else {
-      el('b', null, pill, `${v.current} günlük seri`);
-      if (!v.today) el('em', null, pill, touch ? '· bugün uç' : '· bugün uç, sürsün');
+      el('b', null, pill, $t`${v.current} günlük seri`);
+      if (!v.today) el('em', null, pill, touch ? $t('· bugün uç') : $t('· bugün uç, sürsün'));
     }
     if (b) { const t = el('i', null, pill, b.title); t.style.setProperty('--gkr-badge', b.color); }
-    pill.title = v.current ? `Günlük seri: ${v.current} gün (en uzun ${v.best})` : 'Günlük seri: bugün bir uçuş ya da görev bitir';
-    cd.textContent = 'Yarınki görev ';
+    pill.title = v.current ? $t`Günlük seri: ${v.current} gün (en uzun ${v.best})` : $t('Günlük seri: bugün bir uçuş ya da görev bitir');
+    cd.textContent = $t('Yarınki görev ');
     el('b', null, cd, hoursLeft(secondsToNextDay()));
-    cd.append(' sonra');
+    cd.append($t(' sonra'));
     if (pop) renderPop();
   }
 
@@ -123,17 +124,17 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
     pop.textContent = '';
     const h = el('div', 'gkr-h', pop);
     const big = el('div', 'gkr-big', h, String(v.current));
-    el('small', null, big, 'GÜN');
+    el('small', null, big, $t('GÜN'));
     const ht = el('div', null, h);
-    el('b', null, ht, 'Günlük seri');
-    el('span', null, ht, v.best > 0 ? `En uzun serin: ${v.best} gün` : 'Her gün bir uçuş ya da görev bitir.');
+    el('b', null, ht, $t('Günlük seri'));
+    el('span', null, ht, v.best > 0 ? $t`En uzun serin: ${v.best} gün` : $t('Her gün bir uçuş ya da görev bitir.'));
     const x = el('button', 'gkr-x', h, '✕');
-    x.type = 'button'; x.title = 'Kapat'; x.addEventListener('click', close);
+    x.type = 'button'; x.title = $t('Kapat'); x.addEventListener('click', close);
     const st = el('div', `gkr-st${v.today ? ' ok' : v.current ? ' risk' : ''}`, pop);
-    st.textContent = v.today ? `Bugün uçtun: seri ${v.current} gün. Yarın da bir uçuş ya da görev bitir, seri ${v.current + 1} gün olsun.`
-      : v.current ? `Bugün bir uçuş ya da görev bitir: seri ${v.current + 1} gün olur. Yoksa gece yarısı sıfırlanır.`
-        : 'Bir iniş yap, 2 dakika uç ya da bir görevi bitir: o gün seriye sayılır. 3, 7, 14 ve 30 günde yeni rozetler açılır.';
-    el('div', 'gkr-sec', pop, 'Rozetler · unvan ve HUD rengi');
+    st.textContent = v.today ? $t`Bugün uçtun: seri ${v.current} gün. Yarın da bir uçuş ya da görev bitir, seri ${v.current + 1} gün olsun.`
+      : v.current ? $t`Bugün bir uçuş ya da görev bitir: seri ${v.current + 1} gün olur. Yoksa gece yarısı sıfırlanır.`
+        : $t('Bir iniş yap, 2 dakika uç ya da bir görevi bitir: o gün seriye sayılır. 3, 7, 14 ve 30 günde yeni rozetler açılır.');
+    el('div', 'gkr-sec', pop, $t('Rozetler · unvan ve HUD rengi'));
     const pick = (id) => {
       const s2 = readStreak();
       s2.pick = id;
@@ -152,14 +153,14 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
       const dot = el('i', 'gkr-dot', btn);
       dot.style.setProperty('--c', b ? b.color : '#5cf2c8');
       const t = el('span', null, btn);
-      el('b', null, t, b ? b.title : 'Varsayılan');
-      el('small', null, t, b ? `${b.kind === 'streak' ? `${b.need} günlük seri` : `Üst üste ${b.need} başarılı iniş`} · ${b.colorName}` : 'Unvan yok · turkuaz HUD');
-      el('em', null, btn, !b ? '' : p.done ? (s.pick === b.id ? 'Seçili' : 'Seç') : `${p.have}/${p.need}`);
+      el('b', null, t, b ? b.title : $t('Varsayılan'));
+      el('small', null, t, b ? `${b.kind === 'streak' ? $t`${b.need} günlük seri` : $t`Üst üste ${b.need} başarılı iniş`} · ${b.colorName}` : $t('Unvan yok · turkuaz HUD'));
+      el('em', null, btn, !b ? '' : p.done ? (s.pick === b.id ? $t('Seçili') : $t('Seç')) : `${p.have}/${p.need}`);
       if (p.done) btn.addEventListener('click', () => pick(b ? b.id : null));
     };
     row(null);
     for (const b of BADGES) row(b);
-    el('div', 'gkr-foot', pop, 'Seri ve rozetler yalnızca bu cihazda tutulur; hiçbir yere gönderilmez.');
+    el('div', 'gkr-foot', pop, $t('Seri ve rozetler yalnızca bu cihazda tutulur; hiçbir yere gönderilmez.'));
   }
   function place() {
     const narrow = touch || innerWidth < 640 || innerHeight < 520;
@@ -187,7 +188,7 @@ export function mountStreakStrip({ root, brand, sub = null, touch = false }) {
     if (pop) { close(); return; }
     pop = el('div', 'gkr-pop', root);
     pop.setAttribute('role', 'dialog');
-    pop.setAttribute('aria-label', 'Günlük seri ve rozetler');
+    pop.setAttribute('aria-label', $t('Günlük seri ve rozetler'));
     shared.modalOpen = (shared.modalOpen || 0) + 1;
     renderPop();
     place();
