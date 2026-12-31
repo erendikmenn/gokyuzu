@@ -7,7 +7,10 @@ import { readFileSync } from 'node:fs';
 import { Canvas, Ctx } from './strict-canvas.mjs';
 
 globalThis.OffscreenCanvas = Canvas;
-let clock = 1e6; performance.now = () => clock; Date.now = () => 1.8e12;
+let clock = 1e6; performance.now = () => clock;
+// new Date() too stands at one moment: the A320's display shows the time, and a minute that turned between two pictures failed the test.
+const RealDate = Date;
+globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [1.8e12])); } static now() { return 1.8e12; } };
 globalThis.document = { createElement: () => new Canvas(), documentElement: { classList: { contains: () => true } } };
 let said = [];
 const was = Ctx.prototype.fillText; Ctx.prototype.fillText = function (t, x, y, ...r) { said.push([String(t), Math.round(x), Math.round(y)]); return was.call(this, t, x, y, ...r); };
