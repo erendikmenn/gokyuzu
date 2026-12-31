@@ -106,7 +106,7 @@ export function lifted(id,detail,metres) {
 // A face lit from behind looks black in daylight. Seen from above and from
 // all sides, level and from an aircraft, the surveyed models must turn
 // their front to the viewer.
-export function facing(m,id) {
+export function facing(m,id,least=2000) {
   let seen=0,back=0;
   const look=(origin,direction)=>{
     const p=m.face(origin,direction);
@@ -127,6 +127,6 @@ export function facing(m,id) {
       look([x-500*u,289,z-500*v],[u,-.577,v]);
     }
   }
-  assert.ok(seen>2000,id+' probes '+seen);
+  assert.ok(seen>least,id+' probes '+seen);
   assert.ok(back/seen<.01,id+' faces turned inside out '+back+'/'+seen);
 }
