@@ -1311,8 +1311,6 @@ async function prewarm() {
   let rehearsed = null;
   state.warming = true;   // the loop keeps streaming and places aircraft + camera, but neither steps the flight nor renders
   if (!handheld && !state.slowLine && params.get('early') !== '0') state.world?.setEarly?.();   // (what else the first seconds of the flight would read)
-  // On the world map the page draws the small map's sheet itself and reads it back: here, not in the flight's first seconds.
-  const sheet = handheld || state.slowLine ? null : loadBayMap(smallMap(state.view.position)).catch(() => {});
   try {
     await nextFrame();
     info.frameMs = Math.round(performance.now() - t);
@@ -1339,13 +1337,16 @@ async function prewarm() {
       // what the card is painted with)
       rehearsed = rehearse(hudRoot, RECEIVERS.has(state.def.id) && !state.mission && !state.duel && !shared.retentionIntent ? panelSample() : []);
     }
-    if (sheet) {
-      const from = performance.now();
-      await Promise.race([sheet, sleep(SHEET_WAIT - (from - t))]);
-      info.mapMs = Math.round(performance.now() - from);
-    }
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
+    // On the world map the page draws the small map's sheet itself and reads it back (asked for with the world, above): what is left of that
+    // belongs here, not in the flight's first seconds. The frames below paint it. The other maps have a picture, which is soon here.
+    const sheet = handheld || state.slowLine ? null : smallMap(state.view.position);
+    if (sheet) {
+      const from = performance.now();
+      await Promise.race([loadBayMap(sheet).catch(() => {}), sleep(SHEET_WAIT - (from - t))]);
+      info.mapMs = Math.round(performance.now() - from);
+    }
     // The loading screen starts to fade when the card is through with that frame, not when it has been sent: the drivers compile and place
     // things at their first use, and the page's gauges are painted for the first time in it. Two or three frames where that is quick.
     const drawn = performance.now();
