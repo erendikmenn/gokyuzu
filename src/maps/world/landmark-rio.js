@@ -27,17 +27,17 @@ function peak(m,levels,clear,wooded=run=>run>.66) {
   };
   for(let row=1;row<=last;row++)for(let i=0;i<n;i++) {
     const j=Math.ceil(row/rows),c=Math.floor(i/k),rough=t=>m.detail?noise(i,row,t)-.5:0;
-    const run=(levels[j][1][c]-levels[j-1][1][c])/(levels[j-1][0]-levels[j][0]);
+    const e=(c+1)%18,[[y,r],[v,q]]=[levels[j-1],levels[j]],run=(q[c]+q[e]-r[c]-r[e])/2/(y-v);
     const holds=(t,f)=>wooded(run+f*rough(t),(row-.5)/rows+3*f*rough(t),c+3*f*rough(t));
     // Water has drawn dark streaks down the bare granite.
     const a=at(row,i),b=at(row,i+1),c1=at(row-1,i+1),d=at(row-1,i),tone=t=>holds(t,.16)?forest[(c*7+j*5+t)%3]:rock[Math.floor(3*(.7*noise(i,7)+.3*noise(i,row,t)))];
     m.face(tone(0),a,b,c1);m.face(tone(1),a,c1,d);
     if(!m.detail||run<.05||!holds(4,.3))continue;
     const area=Math.hypot(b[0]-a[0],b[2]-a[2])*Math.hypot(d[0]-a[0],d[1]-a[1],d[2]-a[2]),trees=area/(190-1.5*a[1]);
-    for(let e=Math.floor(trees+noise(i,row,2));e-->0;) {
-      const u=noise(i,row,e+3),v=noise(i,row,e+50),[x,y,z]=[0,1,2].map(q=>(a[q]*(1-u)+b[q]*u)*v+(d[q]*(1-u)+c1[q]*u)*(1-v));
-      const size=(4+4.5*noise(i,row,e+90))*(1-y/300);
-      if(!clear(x,y+size,z))tree(m,x,y,z,size,leaves[Math.floor(4*noise(i,row,e+130))]);
+    for(let t=Math.floor(trees+noise(i,row,2));t-->0;) {
+      const u=noise(i,row,t+3),v=noise(i,row,t+50),[x,y,z]=[0,1,2].map(q=>(a[q]*(1-u)+b[q]*u)*v+(d[q]*(1-u)+c1[q]*u)*(1-v));
+      const size=(4+4.5*noise(i,row,t+90))*(1-y/300);
+      if(!clear(x,y+size,z))tree(m,x,y,z,size,leaves[Math.floor(4*noise(i,row,t+130))]);
     }
   }
   for(let i=1;i<n-1;i++)m.face(forest[0],at(0,0),at(0,i),at(0,i+1));
@@ -64,7 +64,7 @@ export function cristoRedentor(m) {
     [-230,[351,326,244,204,171,148,141,136,141,165,184,148,152,209,234,268,235,204]],
     [-300,[351,415,310,260,217,187,178,171,176,206,184,148,152,209,234,268,235,204]],
     [-445,[351,518,387,324,270,233,220,210,215,206,184,148,152,209,234,268,235,204]],
-  ],(x,top,z)=>Math.hypot(x,z-6)<31&&top>-24||top>-2||top<-330);
+  ],(x,top,z)=>Math.hypot(x,z-6)<31&&top>-24||top>-2||top<-300,(run,j)=>run>.66||j>6.9&&run>.4);
   // Terraces with their parapets, the wide stairs and the lift house behind.
   const deck=(z,rx,rz,y0,y1)=>{
     const n=detail?20:10,ring=(k,y)=>Array.from({length:n},(_,i)=>[rx*k*Math.sin(i*tau/n),y,z+rz*k*Math.cos(i*tau/n)]);
@@ -121,9 +121,9 @@ export function paoDeAcucar(m) {
     [-230,[151,165,203,281,365,315,216,165,144,140,143,144,143,140,142,147,151,151]],
     [-300,[169,185,229,323,436,367,244,185,160,156,159,159,156,152,155,161,167,169]],
     [-400,[187,205,254,363,500,418,276,208,181,176,177,172,165,160,163,172,182,186]],
-  ],(x,top,z)=>top>-.5,(run,j,c)=>j<2||j<3&&c>1&&c<7);
+  ],(x,top,z)=>top>-.5||x<-8&&Math.abs(z-31+x/4)<12,(run,j,c)=>j<2||j<3&&c>1&&c<7);
   // Cable car station on the southern lip and the round roof over the square
-  // behind it, as surveyed.
+  // behind it, as surveyed. The trees leave a lane for the cables.
   const hall=[[-7.5,34.9],[1.5,32.8],[.7,29.1],[9.7,27],[8.1,20.2],[-.9,22.2],[-2.1,17.1],[-11.2,19.2]];
   prism(m,hall,-16,1,wallColour,wallColour);prism(m,inset(hall,.5),1,5.2,glass,glass);prism(m,inset(hall,-.7),5.2,6,roof,roof);
   const shade=[[-1.4,3.7],[5.1,14.8],[12.8,14.5],[18.8,18.8],[18.9,25],[20.3,28.3],[26.9,32],[30.4,27.8],[28.4,22],[30.1,17.9],[26.6,15.6],[30.5,13.5],[22.4,3.9],[10.4,.7]];
