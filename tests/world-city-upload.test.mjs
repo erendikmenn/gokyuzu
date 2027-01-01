@@ -6,7 +6,7 @@ import { createCityMaterial } from '../src/world-sf/city_material.js';
 // upload loop and each encoder job without depending on a GPU on CI.
 const metadata={size:4096,grid:2,cell:2048,layers:[0,1,2,3],images:{albedo:'a',mat:'m',nrm:'n'}};
 const old={fetch:globalThis.fetch,bitmap:globalThis.createImageBitmap};
-const events=[],strips=[],jobs=[],closed=[],writes=[],rows=new Map(),gone=new Set();
+const events=[],strips=[],jobs=[],closed=[],writes=[],rows=new Map(),names=new Map(),gone=new Set();
 const live=new Set();
 let busy=false,most=0,last;
 let ready=false;
@@ -28,7 +28,7 @@ globalThis.createImageBitmap=async (image,...crop)=>{
 };
 const gl={
   texSubImage2D(target,level,x,y,w,h,format,type,src) {
-    if(!y)rows.set(last,src.y);
+    if(!y){rows.set(last,src.y);names.set(last,src.id);}
     assert.equal(src.y,y+rows.get(last));
     assert.equal(src.width,w);
     assert.equal(src.height,h);
@@ -58,7 +58,7 @@ const encoder={
     return {
       async add(sources,pictures){
         assert.ok(sources.every(t=>t.image.height===2048&&!gone.has(t)),'a row of cells');
-        assert.equal(sources.length,kind==='bc7two'?2:1);
+        assert.deepEqual(sources.map(t=>names.get(t)),{bc7s:['a'],bc7two:['m','n'],bc5:['n']}[kind]);
         const row=sources.map(t=>rows.get(t));
         assert.equal(new Set(row).size,1,'two pictures, one place');
         await null;
@@ -129,6 +129,18 @@ try {
     await createCityMaterial(renderer,'city/',8,null,spy,{nightWin:false,litSpread:false,winGain:1.6,gentleUpload:true});
     assert.equal(strips.length,6);
     for(const [,cells] of jobs)assert.deepEqual(cells,[[0,0,0],[1,512,0],[2,0,512],[3,512,512]]);
+  }
+  // The city is left while another size is on its way: nothing of it stays.
+  {
+    live.clear();
+    const set=await createCityMaterial(renderer,'small/',8,null,{...encoder,start:(...a)=>({...encoder.start(...a),copyTo:t=>renderer.initTexture(t)}),
+      collect:()=>({async add(){},close(){},done:Promise.resolve(),free(){},async copyPaced(t){renderer.initTexture(t);await new Promise(setImmediate);}})},{nightWin:false,litSpread:false,winGain:1.6});
+    assert.equal(live.size,3);
+    let left=false;
+    const coming=set.swap('city/',()=>left);
+    left=true;for(const t of set.textures)t.dispose();
+    await coming;
+    assert.equal(live.size,0);
   }
   // The line fails: what the first pictures became goes again, all of it.
   for(const at of ['the third picture','a strip of it']) {

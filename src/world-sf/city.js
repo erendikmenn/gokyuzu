@@ -130,11 +130,12 @@ export async function createCity(ctx, options = {}) {
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, materialFarBatch, uniforms, textures, swap } = await materialP;
   let fullAtlas = atlasVar && cls !== 'phone' && cls !== 'tablet' ? base + 'atlas/' : null;   // (still to come)
+  let left = false;
   let atlasAt = ctx.slowLine && !tightMemory(q0) ? 6 : Infinity, atlasFails = 0;   // (seconds of flight at which update() asks for it)
   const moreAtlas = () => {
     const from = fullAtlas;
     fullAtlas = null;
-    if (from) swap(from).catch((e) => {
+    if (from) swap(from, () => left).catch((e) => {
       console.warn('[city] atlas', (e && e.message) || e);
       if (!isNetworkError(e)) return;   // (missing or broken: the small one stays)
       fullAtlas = from; atlasAt = flightT + retryDelay(++atlasFails) / 1000;
@@ -907,6 +908,7 @@ export async function createCity(ctx, options = {}) {
     object: group,
     ready,
     dispose() {
+      left = true;
       queue.length = 0;
       for (const rec of loading) rec.abort?.abort();
       for (const job of [...jobs]) unload(job.rec);

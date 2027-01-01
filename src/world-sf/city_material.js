@@ -223,11 +223,13 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const textures = packed || await slices(base, meta, aniso);
   const layers = cityMaterialLayers(textures, { nightWin, litSpread, winGain, streetBounce }, !!packed);
   const { uniforms } = layers;
-  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
-  const swap = async (from) => {
+  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there.
+   *  gone(): the city was left meanwhile, nobody would dispose the new ones. */
+  const swap = async (from, gone = () => false) => {
     const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
     const next = packed ? await blockArrays(renderer, encoder, from, m, a, true, spare) : await slices(from, m, a);
     if (!next) return;
+    if (gone()) { for (const t of next) t.dispose(); return; }
     if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
     const old = textures.splice(0, 3, ...next);
     [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
