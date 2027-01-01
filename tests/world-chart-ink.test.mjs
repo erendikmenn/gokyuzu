@@ -32,7 +32,7 @@ globalThis.createImageBitmap=async source=>source.pixels?copy(source):{width:512
 globalThis.OffscreenCanvas=class {
   constructor(w,h){const c=canvasOf(w,h);c.transferToImageBitmap=()=>copy(c);return c;}
 };
-let code;
+let code, busy;
 URL.createObjectURL=blob=>{code=blob.text();return 'blob:chart';};
 URL.revokeObjectURL=()=>{};
 globalThis.addEventListener=globalThis.removeEventListener=()=>{};
@@ -43,7 +43,7 @@ globalThis.Worker=class {
   }
   postMessage(data){
     sheets++;
-    this.ready.then(self=>{inWorker=true;try { self.onmessage({data}); } finally { inWorker=false; }});
+    Promise.all([this.ready,busy]).then(([self])=>{inWorker=true;try { self.onmessage({data}); } finally { inWorker=false; }});
   }
   terminate(){}
 };
@@ -53,6 +53,8 @@ const expected=(w,h)=>{
   gradeChartPixels(c.pixels,w,h,false);
   return c.pixels;
 };
+// (deepEqual would print megabytes)
+const same=(a,b)=>assert.equal(a.length===b.length ? a.findIndex((v,i)=>v!==b[i]) : 'size',-1,'first different byte');
 
 const utm={inv:(x,n)=>({lon:2.3+x/73000,lat:48.8+n/111132}),fwd:(lon,lat)=>[(lon-2.3)*73000,(lat-48.8)*111132]};
 globalThis.irtifaHasAsset=()=>false;
@@ -63,7 +65,7 @@ assert.ok(sheet?.img);
 assert.equal(sheet.img.width,768);
 assert.equal(sheets,1);
 assert.equal(reads,0,'the page reads no pixels');
-assert.deepEqual(sheet.img.pixels,expected(768,768));
+same(sheet.img.pixels,expected(768,768));
 
 // A detailed square that arrives in an open J chart goes the same way.
 globalThis.irtifaWorldLive=true;
@@ -73,16 +75,20 @@ chartDetails(open,[{name:'x',l:0,t:0,r:300,b:300}],300);
 await new Promise(done=>open.refine(-150,-150,150,150,done));
 assert.equal(sheets,2);
 assert.equal(reads,0);
-assert.deepEqual(open.img.pixels,expected(300,300));
+same(open.img.pixels,expected(300,300));
 
 // Closed while the worker has it: the square is not drawn.
+let free;
+busy=new Promise(done=>{free=done;});
 const closed={meta:{width:300,height:300},img:canvasOf(300,300)};
 chartDetails(closed,[{name:'x',l:0,t:0,r:300,b:300}],300);
 closed.refine(-150,-150,150,150,()=>assert.fail('unexpected write'));
-while (sheets<3) await null;
+for (let i=0;i<50 && sheets<3;i++) await new Promise(done=>setTimeout(done,1));
+assert.equal(sheets,3);
 closed.cancel();
+free();
 await new Promise(done=>setTimeout(done,20));
-assert.equal(closed.img.pixels,null);
+assert.ok(!closed.img.pixels);
 
 // Without a worker the page grades it itself, in the same colours.
 globalThis.Worker=class { constructor(){throw Error('policy');} };
@@ -90,7 +96,7 @@ const {chartInk}=await import('../src/ui/chart-water.js?policy');
 const source=canvasOf(300,300);
 source.getContext().drawImage({});
 const tint=c=>{const t=canvasOf(c.width,c.height);t.getContext().drawImage(c);return t;};
-assert.deepEqual((await chartInk(source,null,undefined,tint,false)).pixels,expected(300,300));
+same((await chartInk(source,null,undefined,tint,false)).pixels,expected(300,300));
 assert.equal(reads,1);
 console.log('PASS cockpit chart and its details are graded off the page, in the same colours');
 process.exit(0);
