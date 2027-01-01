@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { injectCSS } from '../ui/styles.js';
 import { MIN_RANGE, RANGE, ready } from './engagement.js';
-import { LIMIT, GOAL, DEG, AIRFRAMES, EXTRA } from './rules.js';
+import { LIMIT, GOAL, AIRFRAMES, EXTRA } from './rules.js';
 import { DUEL_CSS } from './style.js';
 import { $t, DECIMAL } from '../i18n/index.js';
 
@@ -9,7 +9,7 @@ const stamp=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStar
 const set=(element,value)=>{if (element.textContent!==value) element.textContent=value;};
 const hide=(element,value)=>{if (element.hidden!==value) element.hidden=value;};
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
-const health=n=>'▰'.repeat(GOAL-n)+'▱'.repeat(n);
+const health=n=>'▮'.repeat(GOAL-n)+'▯'.repeat(n);
 const cap=(x,y)=>'translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0)';
 
 export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}) {
@@ -20,22 +20,34 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
   <div class="gd-flight">
     <div class="gd-score" aria-label="${$t('Skor')}">
       <div class="gd-side"><strong>${$t('SEN')}</strong><span class="gd-me"></span></div>
-      <div class="gd-time"><small>${'DOGFIGHT'}</small><b>02:00</b></div>
+      <div class="gd-time"><small></small><b>02:00</b></div>
       <div class="gd-side gd-foe"><span class="gd-them"></span><strong></strong></div>
     </div>
-    <div class="gd-gate"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="none" stroke="currentColor" stroke-width=".7" stroke-dasharray="3 4"/><path fill="none" stroke="currentColor" stroke-width="1" d="M43 1.5Q50 .6 57 1.5M43 98.5Q50 99.4 57 98.5M1.5 43Q.6 50 1.5 57M98.5 43Q99.4 50 98.5 57"/></svg></div>
-    <div class="gd-mark"><i></i><span></span></div>
-    <div class="gd-edge"><b>➤</b><span></span></div>
-    <div class="gd-threat" hidden><b role="alert"></b><span></span><i></i></div>
-    <div class="gd-hit"></div>
+    <div class="gd-nose" hidden aria-hidden="true"><svg viewBox="0 0 28 14"><path d="M1 5H9L14 10L19 5H27M14 1V5"/></svg></div>
+    <div class="gd-mark" hidden>
+      <svg viewBox="-20 -20 40 40" aria-hidden="true">
+        <path class="gd-contact" d="M-8 -6L0 -12L8 -6"/>
+        <path class="gd-acquire" d="M-8 -15H-15V-8M8 -15H15V-8M15 8V15H8M-8 15H-15V8"/>
+        <path class="gd-track" d="M-15 -15H15V15H-15ZM-20 0H-15M15 0H20"/>
+        <path class="gd-seeker" d="M0 -8L8 0L0 8L-8 0Z"/>
+      </svg>
+      <span></span>
+    </div>
+    <div class="gd-edge" hidden><b><svg viewBox="0 0 22 20"><path d="M2 2L19 10L2 18L7 10Z"/></svg></b><span></span></div>
+    <div class="gd-threat" hidden>
+      <svg viewBox="-32 -32 64 64" aria-hidden="true">
+        <path d="M0 -9V10M-9 3L0 -2L9 3M-4 9H4M0 -29V-23M0 23V29M-29 0H-23M23 0H29M-20 -20L-17 -17M20 20L17 17M-20 20L-17 17M20 -20L17 -17"/>
+        <path class="gd-vector" d="M-6 -29L0 -18L6 -29ZM0 -18V-12"/>
+      </svg>
+      <div><b role="alert"></b><span></span><em></em></div>
+    </div>
     <div class="gd-event" role="status" aria-live="polite" aria-atomic="true"></div>
-    <button type="button" class="gd-radar" aria-pressed="false"><kbd>F8</kbd>RADAR</button>
     <div class="gd-dock">
-      <div class="gd-status"><strong></strong><div><i></i></div><small></small></div>
+      <button type="button" class="gd-radar" aria-pressed="false"><kbd>F8</kbd>RADAR</button>
+      <div class="gd-status"><strong></strong><small></small></div>
       <button type="button" class="gd-fire"><kbd>⌫</kbd><b>${$t('ATEŞ')}</b><span></span></button>
       <button type="button" class="gd-flare"><kbd>Enter</kbd>FLARE<span></span></button>
     </div>
-    <div class="gd-risk" hidden></div>
   </div>
   <div class="gd-count"></div>
   <div class="gd-cover">
@@ -55,12 +67,11 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
   const el=sel=>root.querySelector(sel);
   const flight=el('.gd-flight'), count=el('.gd-count'), cover=el('.gd-cover'),play=el('.gd-play');
   const me=el('.gd-me'),them=el('.gd-them'),time=el('.gd-time b'),clockTitle=el('.gd-time small');
-  const radar=el('.gd-radar'),gate=el('.gd-gate'),marker=el('.gd-mark'),label=el('.gd-mark span');
-  const newRound=el('.gd-new'),shade=el('.gd-risk'),fire=el('.gd-fire'),flare=el('.gd-flare');
+  const radar=el('.gd-radar'),nose=el('.gd-nose'),marker=el('.gd-mark'),label=el('.gd-mark span');
+  const newRound=el('.gd-new'),fire=el('.gd-fire'),flare=el('.gd-flare');
   const ammo=el('.gd-fire span'),left=el('.gd-flare span'),warning=el('.gd-threat b'),bearing=el('.gd-threat span');
-  const edge=el('.gd-edge'),arrow=el('.gd-edge b'),edgeText=el('.gd-edge span'),threat=el('.gd-threat'),risk=el('.gd-threat i');
-  const status=el('.gd-status strong'),small=el('.gd-status small'),meter=el('.gd-status i'),flash=el('.gd-event');
-  const hit=el('.gd-hit');
+  const edge=el('.gd-edge'),arrow=el('.gd-edge b'),edgeText=el('.gd-edge span'),threat=el('.gd-threat'),vector=el('.gd-vector'),action=el('.gd-threat em');
+  const status=el('.gd-status strong'),small=el('.gd-status small'),flash=el('.gd-event');
   const a=new THREE.Vector3(), b=new THREE.Vector3();
   let w,h,last=0,held=0;
   const resize=()=>{w=innerWidth;h=innerHeight;};
@@ -77,6 +88,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     newRound.hidden=!result;
     set(el('.gd-kicker span'),$t('TUR ')+String(s.seed).padStart(4,'0'));
     set(el('.gd-foe strong'),s.pilot.name);
+    set(el('.gd-side strong'),AIRFRAMES[state.def.id]);
     set(el('#gd-title'),!result?$t('Hava düellosu'):result.winner==='you'?$t('Düelloyu kazandın'):result.winner==='draw'?$t('Berabere'):$t`${s.pilot.name} kazandı`);
     const why={crash:$t('Uçak düştü'),points:$t('Uçak vuruldu'),time:$t('Süre doldu'),golden:$t('Son isabet'),tie:$t('Uzatma bitti')};
     set(el('.gd-card p'),!result?state.spawn.name+' · '+AIRFRAMES[state.def.id]+' · '+s.pilot.level:why[result.reason]+' · '+stamp(Math.floor(result.seconds+1e-6))+$t(' · En iyi seri ')+result.bestCombo);
@@ -115,7 +127,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
   }
   function start() {
     play.blur();cover.hidden=true;count.hidden=false;flight.hidden=true;
-    last=held=0;flash.hidden=true;hit.hidden=true;
+    last=held=0;flash.hidden=true;
   }
   function draw(s,p) {
     hide(count,true);hide(flight,false);
@@ -123,7 +135,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     const {you,enemy}=s;
     set(me,health(s.rivalScore));set(them,health(s.score));
     set(time,stamp(Math.max(0,Math.ceil(LIMIT+(s.bonusTime?EXTRA:0)-t-1e-6))));
-    set(clockTitle,s.bonusTime?$t('ALTIN PUAN'):'DOGFIGHT');
+    set(clockTitle,s.bonusTime?$t('ALTIN PUAN'):'');
     const bot=s.bot;
     // All directions use the current camera matrix, even in free look and cockpit.
     camera.updateMatrixWorld();
@@ -132,7 +144,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     const behind=a.z>=0;
     a.applyMatrix4(camera.projectionMatrix);
     const mx=w*(.5+a.x*.5), my=h*(.5-a.y*.5);
-    const safeX=Math.min(w*.17,135), safeY=Math.min(h*.26,132);
+    const safeX=Math.min(w*.21,180), safeY=Math.min(h*.26,132);
     const deck=touch && state.cameraRig.view==='cockpit';
     const underStrip=deck && Math.abs(mx-w*.5)<222 && my<Math.min(h*.19,90)+50;
     const onScreen=!behind && !underStrip && mx>34 && mx<w-34 && my>(touch?66:56) && my<h-40;
@@ -140,9 +152,10 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     const dist=s.distance>999?(s.distance/1000).toFixed(1).replace('.',DECIMAL)+' km':Math.round(s.distance)+' m';
     if(onScreen){
       marker.style.transform=cap(mx,my);
-      const upper=touch?(h<570?145:186):171;
-      marker.classList.toggle('gd-below',my<upper && Math.abs(mx-w*.5)<200);
-      set(label,(you.lock===1?'TRK  ':you.lock?'ACQ  ':'')+dist);
+      marker.classList.toggle('gd-left',mx>w-110);
+      const mode=you.lock===1?'TRK':you.lock?'ACQ':'';
+      set(label,mode?mode+'\n'+dist:dist);
+      marker.style.setProperty('--capture',String(1+(1-you.lock)*.55));
     }else{
       if (Math.abs(dx)+Math.abs(dy)<.001) dy=1;
       const f=Math.min((w/2-safeX)/Math.max(.001,Math.abs(dx)),(h/2-safeY)/Math.max(.001,Math.abs(dy)));
@@ -155,15 +168,15 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
       arrow.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
       set(edgeText,(behind?$t('Arkada · '):'')+dist);
     }
-    const d=clamp(s.distance,100,950);
+    // Project a small aircraft-axis reference. The sight follows the
+    // aircraft's nose even while the pilot looks around the cockpit.
+    const d=clamp(s.distance,120,1100);
     b.set(p.x+p.fx*d,p.y+p.fy*d,p.z+p.fz*d).applyMatrix4(camera.matrixWorldInverse);
-    hide(gate,!you.radar || b.z>=-1);
-    b.applyMatrix4(camera.projectionMatrix);
-    const gx=w*(.5+b.x*.5),gy=h*(.5-b.y*.5);
-    if(!gate.hidden) {
-      const radius=h*.5*camera.projectionMatrix.elements[5]*Math.tan(s.pilot.arc*DEG);
-      gate.style.transform=cap(gx,gy)+' scale('+clamp(radius/100,.55,4).toFixed(3)+')';
-    }
+    const visible=you.radar && b.z<-1;
+    if(visible) b.applyMatrix4(camera.projectionMatrix);
+    const x=w*(.5+b.x*.5),y=h*(.5-b.y*.5);
+    hide(nose,!visible || (onScreen && Math.hypot(mx-x,my-y)<30));
+    if(!nose.hidden) nose.style.transform=cap(x,y);
     if (touch) root.classList.toggle('gd-deck',state.cameraRig.view==='cockpit');
     const locked=you.lock===1, missile=enemy.shot;
     const incoming=missile && !missile.diverted && !missile.lost;
@@ -171,20 +184,20 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     const danger=!!(incoming || tracking);
     root.classList.toggle('gd-in',you.lock>0);
     root.classList.toggle('gd-active',locked);
-    radar.setAttribute('aria-pressed',String(you.radar));
-    hide(shade,!danger);hide(threat,!danger);
+    if (radar.getAttribute('aria-pressed')!==String(you.radar)) radar.setAttribute('aria-pressed',String(you.radar));
+    root.classList.toggle('gd-ready',ready(you));
+    hide(threat,!danger);
     if(danger) {
       const source=incoming?missile:bot;
       const angle=Math.atan2(source.x-p.x,p.z-source.z)-p.heading;
       const clock=(Math.round(angle*6/Math.PI)+24)%12||12;
-      const bar=incoming ? missile.age/missile.duration : enemy.lock;
-      shade.style.opacity=(incoming ? .75 : .12+bar*.3).toFixed(2);
+      vector.setAttribute('transform','rotate('+Math.round(angle*180/Math.PI)+')');
       threat.classList.toggle('gd-incoming',!!incoming);
       set(warning,incoming?$t('FÜZE') : enemy.lock===1?$t('RADAR KİLİDİ'):$t('RADAR TAKİBİ'));
       const advice=incoming && you.flares && !you.rest?'FLARE':$t('MANEVRA');
       const gap=incoming ? Math.round(Math.hypot(source.x-p.x,source.y-p.y,source.z-p.z)/10)*10 : 0;
-      set(bearing,$t`Saat ${clock}`+(incoming?' · '+gap+' m':'')+' · '+advice);
-      risk.style.transform='scaleX('+bar+')';
+      set(bearing,$t`Saat ${clock}`+(incoming?'  '+gap+' m':''));
+      set(action,advice);
     }
     fire.disabled=!ready(you);
     flare.disabled=!!you.rest || !you.flares;
@@ -196,28 +209,17 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
       s.distance<MIN_RANGE?$t('Çok yakın'):s.distance>RANGE?$t('Rakibe yaklaş'):$t('Hedefe dön');
     set(status,msg);
     set(small,locked?'TRK  /  IR':you.lock?'ACQ  /  IR':you.radar?'RDR  /  SCAN':'RDR  /  OFF');
-    meter.style.transform='scaleX('+you.lock+')';
     if(last!==s.serial){
       last=s.serial;held=t;flash.hidden=false;
-      const won=s.cue==='hit', lost=s.cue==='damage';
+      const lost=s.cue==='damage';
       const events={hit:$t('İsabet'),damage:$t('Hasar aldın'),golden:$t('Son isabet'),save:$t('Füze şaşırtıldı'),
         evade:$t('Takipten çıktın'),miss:$t('Füze ıskaladı'),decoy:$t('Rakip flare attı')};
       const text=events[s.cue];
       flash.hidden=!text;
       if(text)set(flash,text);
       flash.classList.toggle('lost',lost);
-      hit.hidden=!won&&!lost;
-      if(won||lost) {
-        hit.classList.toggle('lost',lost);
-        hit.style.left=(won && onScreen?mx:w*.5)+'px'; hit.style.top=(won && onScreen?my:h*.5)+'px';
-      }
     }
-    if(!flash.hidden && t-held>1.15) flash.hidden=true;
-    if(!hit.hidden) {
-      const n=(t-held)*2.3;
-      hit.hidden=n>=1;hit.style.opacity=String(1-n);
-      hit.style.transform='scale('+(1+2*n)+')';
-    }
+    if(!flash.hidden && t-held>1.3) flash.hidden=true;
   }
   return {cards,tab,start,draw,hide:v=>hide(root,v),countdown:seconds=>{
     set(count,String(Math.ceil(seconds)));

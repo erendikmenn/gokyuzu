@@ -41,7 +41,7 @@ for(const level of Object.keys(PILOTS)) for (const speed of [160,180]) {
     let first=0;
     for(let i=0;i<180;i++) {
       stepMatch(s,straight(s.elapsed+STEP,speed));
-      if (!s.inRing) break;
+      if (!s.inScan) break;
       first+=STEP;
     }
     assert.ok(first>=s.pilot.charge+.09,level+' '+speed+' #'+seed+' opening '+first);

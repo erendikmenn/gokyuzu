@@ -57,7 +57,7 @@ export function createMatch(level='normal',seed=1) {
   return {pilot, level, seed, tick:0, pass:0, pattern:pattern(seed,0), elapsed:0,
     you:station(), enemy:{ ...station(), radar:true }, launchIn:0, cue:'', serial:0, pendingTime:0, floor:0,
     get score(){return this.you.hits;}, get rivalScore(){return this.enemy.hits;},
-    distance:0, inRing:false, threatened:false, phase:'pass', age:0, side:seed%2?1:-1,
+    distance:0, inScan:false, threatened:false, phase:'pass', age:0, side:seed%2?1:-1,
     course:0, altitude:0, result:null, combo:0, bestCombo:0, bonusTime:false,
     bot:{x:0,y:0,z:0,heading:0,pitch:0,roll:0,speed:175}};
 }
@@ -138,7 +138,7 @@ function end(s,reason) {
   const winner=reason==='crash'?'bot':s.score>s.rivalScore?'you':s.score<s.rivalScore?'bot':'draw';
   s.result={winner,reason,score:s.score,rivalScore:s.rivalScore,seconds:s.elapsed,bestCombo:s.bestCombo,
     evades:s.you.evades,saves:s.you.saves,shots:s.you.fired,seed:s.seed};
-  s.inRing=s.threatened=false;
+  s.inScan=s.threatened=false;
   s.you.shot=s.enemy.shot=null;
 }
 
@@ -169,10 +169,13 @@ function engage(s,p,dt) {
   const near=distance>=MIN_RANGE && distance<=RANGE;
   const along=dx*p.fx+dy*p.fy+dz*p.fz;
   const facing=(dz*Math.cos(b.heading)-dx*Math.sin(b.heading))*Math.cos(b.pitch)-dy*Math.sin(b.pitch);
-  s.inRing=near && along>distance*Math.cos(s.pilot.arc*DEG);
+  // Capture close to the nose. Once tracking, allow a wider turn
+  // before dropping the contact and returning to search.
+  const arc=s.pilot.arc * (you.lock===1 ? 1.5 : .65);
+  s.inScan=near && along>distance*Math.cos(arc*DEG);
   s.threatened=near && s.phase==='chase' && facing>distance*Math.cos(18*DEG);
   const previous=enemy.lock;
-  track(you,s.inRing,dt,s.pilot.charge);
+  track(you,s.inScan,dt,s.pilot.charge);
   track(enemy,s.threatened,dt,s.pilot.danger);
   if (previous>.6 && !enemy.lock && s.phase==='chase' && !enemy.shot) {
     you.evades++; cue(s,'evade');

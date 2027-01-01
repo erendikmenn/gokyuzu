@@ -74,6 +74,7 @@ const hunter = (p, b, dt) => {
   g.fly(0.1);
   check('no commands leak from the countdown', g.duel.phase === 'run' && !g.duel.hold && g.pausedAudio === false && !g.duel.status().radar && g.duel.status().flares===6 && !g.el('.gd-flight').hidden);
   g.key('Space'); g.fly(1);
+  check('compact target cues replace the wide ring and shield',!g.el('.gd-gate') && !g.el('.gd-guard') && g.el('.gd-nose').hidden);
   check('Space cannot arm or score', !g.duel.status().radar && g.duel.match.you.fired===0 && g.duel.match.score===0);
   g.key('F8'); g.key('F8','keydown',{repeat:true});
   g.key('Backspace');
