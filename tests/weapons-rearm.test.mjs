@@ -39,6 +39,18 @@ service.cancel(); service.update(30,view);
 assert.equal(loads.length,1);
 console.log('PASS nearest military runway, inventory text, flight and wrong field rejection, hold, cancellation and delivery');
 
+const {optionsFor} = await import('../src/weapons/rearm-menu.js');
+for (const [aircraft, initial, air, strike] of [
+  ['f16','yerli','hava','mk82'], ['f4','som','hava','mk82'], ['kaan','som','ic','hgk84']
+]) {
+  const {default:spec} = await import('../src/aircraft/'+aircraft+'/spec.js');
+  const picks = optionsFor(aircraft, spec, initial);
+  assert.deepEqual(picks.map(c=>c.text),[initial,air,strike]);
+  for (const p of picks) assert.ok(p.list.length && p.list.every(item=>item.count>0));
+  assert.ok(optionsFor(aircraft,{mass:{...spec.mass,mtow:1}},initial).every(p=>!p));
+}
+console.log('PASS aircraft-specific quick choices and weight checks');
+
 const {requestLine, rearmRadio} = await import('../src/weapons/rearm-radio.js');
 const line = (id, preset) => requestLine({list:manifest(id,readLoad(id,preset))});
 assert.equal(line('f16','mk82'),'mixed');

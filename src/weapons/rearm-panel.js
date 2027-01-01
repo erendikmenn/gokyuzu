@@ -6,7 +6,8 @@ import { openLoadout } from '../ui/loadout.js';
 import { activeMap } from '../maps/index.js';
 import { airframe } from './loaded-spec.js';
 import { readLoad, writeLoad } from './carry.js';
-import { atBase, findBase, manifest, summary, rearmService, LOAD_SECONDS } from './rearm.js';
+import { atBase, findBase, summary, rearmService, LOAD_SECONDS } from './rearm.js';
+import { chooseLoad, setupMenu } from './rearm-menu.js';
 import { rearmRadio, requestLine } from './rearm-radio.js';
 
 const CSS = `
@@ -18,30 +19,11 @@ const CSS = `
  background:#06101ee6;box-shadow:inset 3px 0 #54e7cf;font:600 14px/1.42 var(--gk-sans);color:white;white-space:pre-line}
 .gkw-radio strong{display:block;color:var(--gk-teal);font:700 12px var(--gk-mono);margin-bottom:3px}
 .gk-touch .gkw-radio {top:29%;font-size:11px;max-width:48vw}
-.gkw-dialog {box-sizing:border-box; width:min(500px,94vw);max-height:94dvh;padding:22px;border:1px solid #ffffff30;
- border-radius:18px;background:#0c1623;color:#ecf5ff;font:500 15px/1.4 var(--gk-sans);box-shadow:0 22px 90px #0007}
-.gkw-dialog::backdrop{background:#06101cb5}
-.gkw-dialog h2{font-size:21px;margin:0 0 14px}
-.gkw-dialog h3{font-size:16px;margin:2px 0}
-.gkw-dialog p{margin:5px 0;color:#afc3d9;font-size:14px}
-.gkw-dialog .gkw-code{font:700 13px var(--gk-mono);color:#64e6ce}
-.gkw-dialog .gkw-list{padding:12px;background:#17293a;border-radius:8px;margin:14px 0;line-height:1.6;font-size:14px}
-.gkw-dialog button{font:600 14px var(--gk-sans);min-height:43px;cursor:pointer;border-radius:9px;
- color:#e8f4ff;background:#ffffff0c;border:1px solid #ffffff25;padding:8px 12px}
-.gkw-dialog button:focus-visible{outline:2px solid #fff}
-.gkw-dialog button:hover{border-color:#64e6ce}
-.gkw-dialog button[aria-pressed=true]{border-color:#55ebd6;color:#70f2df;background:#54e7cf20}
-.gkw-dialog .choices,.gkw-dialog .actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
-.gkw-dialog .choices button{flex:1}
-.gkw-dialog .actions{justify-content:flex-end}
-.gkw-dialog .send{background:#60e5ce;color:#042420}
-.gkw-dialog .cancel{color:#ffb387;margin-right:auto}
-@media(max-height:465px){.gkw-dialog{padding:12px 16px}.gkw-dialog h2{font-size:17px;margin-bottom:4px}
-.gkw-dialog .gkw-list,.gkw-dialog .choices,.gkw-dialog .actions{margin:7px 0}.gkw-dialog .gkw-list{padding:7px 10px}}
 `;
 
 export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   injectCSS('gkw-rearm', CSS);
+  setupMenu();
   const button = el('button', 'gkw-base', bar), title = el('span', null, button);
   button.hidden = true;
   button.type = 'button';
@@ -80,34 +62,6 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   }
   const service = rearmService({ world:state.world, map:activeMap(), deliver, notify });
   const km = m => (m/1000).toFixed(1) + ' km';
-  function choose(base, same, list) {
-    const box = dialog = el('dialog','gkw-dialog',document.body);
-    box.setAttribute('aria-labelledby','gkw-title');
-    el('h2',null,box,$t('Mühimmat ikmali')).id = 'gkw-title';
-    el('div','gkw-code',box,base.icao + '  ·  ' + km(base.distance) + '  ·  ' + $t('Pist') + ' ' + base.id);
-    el('h3',null,box,base.name);
-    el('p',null,box,$t('Bu üsse inip tamamen dur. Yer ekibi seçtiğin yükü takacak.'));
-    const choices = el('div','choices',box);
-    const btn = (parent,cls,text,action) => {
-      const b = el('button',cls,parent,text);
-      b.type = 'button';
-      b.addEventListener('click',()=>box.close(action));
-      return b;
-    };
-    const previous = btn(choices,'same',$t('Önceki yükün aynısı'),'same');
-    previous.setAttribute('aria-pressed', String(same));
-    btn(choices,'custom',$t('Yeni yük seç'),'custom').setAttribute('aria-pressed',String(!same));
-    el('div','gkw-list',box,summary(list));
-    const actions = el('div','actions',box);
-    if (service.order) btn(actions,'cancel',$t('Talebi iptal et'),'cancel');
-    btn(actions,'back',$t('Kapat'),'close');
-    btn(actions,'send',service.order ? $t('Talebi güncelle') : $t('Talep gönder'),'send');
-    box.addEventListener('keydown',e=>e.stopPropagation());
-    return new Promise(resolve=>{
-      box.addEventListener('close',()=>{ box.remove();dialog=null;resolve(box.returnValue); },{once:true});
-      box.showModal();
-    });
-  }
   async function open() {
     if (pending || blocked() || state.stores.selected) return;
     const abort = pending = new AbortController();
@@ -123,8 +77,10 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
       if (!base) {
         const map = activeMap();
         if (map?.id === 'world') {
-          const box = dialog = el('dialog','gkw-dialog',document.body);
-          el('h2',null,box,$t('En yakın askerî üs aranıyor…'));
+          const box = dialog = el('dialog','gkw-dialog lookup',document.body);
+          const message = el('h2',null,box,$t('En yakın askerî üs aranıyor…'));
+          message.tabIndex = -1;
+          message.autofocus = true;
           box.addEventListener('keydown',e=>e.stopPropagation());
           box.addEventListener('cancel',()=>abort.abort());
           el('button',null,box,$t('Vazgeç')).addEventListener('click',()=>abort.abort());
@@ -136,9 +92,11 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
       }
       if (!base) return hud.showMessage($t('Bu haritada ikmal yapabilen askerî üs bulunamadı.'),4500);
       while (!abort.signal.aborted) {
-        list = manifest(s.aircraft,readLoad(s.aircraft,text));
-        action = await choose(base,same,list);
-        if (action === 'same') { text = current; same = true; continue; }
+        dialog = el('dialog','gkw-dialog',document.body);
+        try {
+          ({ action, text, same, list } = await chooseLoad({ box:dialog, base, aircraft:s.aircraft,
+            spec:airframe(state.def.spec), original:current, text, same, changing:!!service.order }));
+        } finally { dialog.remove(); dialog = null; }
         if (action !== 'custom') break;
         const chosen = await openLoadout({ aircraft:{id:s.aircraft,name:state.def.name || s.aircraft.toUpperCase()},
           spec:airframe(state.def.spec), text, rearm:true });
