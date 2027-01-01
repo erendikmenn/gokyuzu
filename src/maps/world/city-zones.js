@@ -1,6 +1,7 @@
 // A small CPU grid over this vector tile, used only by the worker. Scan
 // even/odd spans so courtyards, islands and adjacent polygons keep their
 // identities. No GPU readback or second network request for tree locations.
+import { ramp, widths } from './bridge-widths.js';
 import { waterRows, waterWidth } from './city-water.js';
 
 const N=256;
@@ -60,16 +61,19 @@ export function cityZones(layers,span) {
   const banks=(layers.water?.length||layers.waterway?.length)?waterRows(N,span):null;
   polygons(layers.water,waterWidth,clear,banks);
   polygons(layers.waterway,waterWidth,clear,banks);
-  const lines=layers.transportation;
+  const lines=layers.transportation,spans=[];
   if(lines) {
     const ratio=N/lines.extent;
     for(let i=0;i<lines.length;i++) {
       const f=lines.feature(i), p=f.properties;
       if(f.type!==2 || p.brunnel==='tunnel')continue;
+      // A foot bridge often ends in a house, and its deck is light.
+      const raised=p.brunnel==='bridge'&&p.class!=='path',width=+p.ramp===1?ramp:widths.get(p.class)||0,side=Math.max(5,width/2+1.5);
       const rank=/^(primary|secondary|tertiary|trunk|motorway)$/.test(p.class)?2:1;
       for(const line of f.loadGeometry())for(let j=1;j<line.length;j++) {
         const x=line[j-1].x*ratio,y=line[j-1].y*ratio;
         const dx=line[j].x*ratio-x,dy=line[j].y*ratio-y;
+        if(raised)spans.push([line[j-1],line[j],lines.extent,side]);
         const count=Math.max(1,Math.min(3*N,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy)))));
         for(let t=0;t<=count;t++) {
           const u=Math.floor(x+dx*t/count),v=Math.floor(y+dy*t/count);
@@ -87,6 +91,23 @@ export function cityZones(layers,span) {
       }
     }
   }
+  let platforms=null;
+  const stop=(a,b)=>(platforms??=new Uint8Array(N*N)).fill(1,a,b);
+  const platform=t=>t.subclass==='platform'&&t.brunnel!=='tunnel'&&!(t.layer<0);
+  polygons(lines,t=>platform(t)?1:0,stop);
+  // Many platforms are mapped as a line only.
+  for(let i=0;i<(lines?.length||0);i++) {
+    const f=lines.feature(i);
+    if(f.type!==2||!platform(f.properties))continue;
+    const ratio=N/lines.extent;
+    for(const line of f.loadGeometry())for(let j=1;j<line.length;j++) {
+      const a=line[j-1],dx=line[j].x-a.x,dy=line[j].y-a.y,count=Math.ceil(Math.hypot(dx,dy)*ratio*2)||1;
+      for(let t=0;t<=count;t++) {
+        const u=Math.floor((a.x+dx*t/count)*ratio),v=Math.floor((a.y+dy*t/count)*ratio);
+        if(u>=0&&u<N&&v>=0&&v<N)stop(v*N+u,v*N+u+1);
+      }
+    }
+  }
   const step=span/N;
   const index=(x,z)=>Math.floor(z/step+N/2)*N+Math.floor(x/step+N/2);
   return {
@@ -96,7 +117,11 @@ export function cityZones(layers,span) {
       const first=Math.max(0,Math.floor(z0*N/extent)),last=Math.min(N,Math.ceil(z1*N/extent));
       for(let i=first;i<last;i++)vegetation.fill(0,i*N+start,i*N+end);
     },
+    // Bridges and elevated roads: [from, to, extent of the layer, metres from
+    // the middle to where a house may stand].
+    spans,
     submerged:banks?.submerged??dry,
+    platform(x,z) { return !!platforms?.[index(x,z)]; },
     landUse(x,z) { return zones[land[index(x,z)]]||''; },
     // The middle of a boulevard is farther from its fronts than that of a
     // lane, and its mapped pavement lies in between. wide: the reach for main

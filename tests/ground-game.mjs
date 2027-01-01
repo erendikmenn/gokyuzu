@@ -22,6 +22,23 @@ const read = path => JSON.parse(readFileSync(new URL('../'+path,import.meta.url)
 const wasm = process.env.GK_FDM_WASM || new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm',import.meta.url);
 export const models = [createFixedWingModel];
 if (existsSync(wasm)) models.push((await loadWasmFactories(readFileSync(wasm))).fixedWing);
+// The lever of src/flight/input.js, without a keyboard: the game may put it
+// somewhere or let it run back to idle until somebody moves it. The host
+// writes the flown lever back after each step, which is nobody's move.
+export function leverInput(lever) {
+  let rate=0,last;
+  return {
+    setThrottle(v){lever.throttle=v;rate=0;},
+    easeThrottle(v){rate=v;last=lever.throttle;},
+    fly(v){if(rate && Math.abs(lever.throttle-last)>1e-9)rate=0;last=lever.throttle=v;},
+    tick(dt){
+      if(rate && Math.abs(lever.throttle-last)>1e-9)rate=0;
+      if(!rate)return;
+      last=lever.throttle=lever.brake>.05?0:Math.max(0,lever.throttle-rate*dt);
+      if(!last)rate=0;
+    },
+  };
+}
 export const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
 // Match fixedwing._buildGeometry and its ground probe. The contact point is
@@ -146,7 +163,7 @@ export function groundField(id,record,regional) {
 }
 
 export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,parkingBrake=true,assist=false,
-    prepareField=groundField,observeMotion,
+    prepareField=groundField,observeMotion,hud={},
     loader={loadGLTF:async()=>({scene:new Scene()})}}={}) {
   const {document,window,Ev} = groundPage();
   const site = prepareField(id,record), {gate} = site;
@@ -165,11 +182,11 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   const lever = {throttle:0,yaw:0,pitch:0,roll:0,brake:0};
   if(!state.gateLoad)for(let i=0;i<15;i++){host.step(.1,lever);host.frame();}
   if(assist)f.setAssist(true);
-  const messages=[],dismissed=[],phases=[];
+  const messages=[],dismissed=[],phases=[],input=leverInput(lever);
   const scene=new Scene();
   const ops=createGroundOps({state,scene,loader,
-    hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m),dismissMessage:m=>dismissed.push(m)},
-    input:{setThrottle:v=>lever.throttle=v},useControls:o=>state.owner=o,onService:p=>phases.push(p)});
+    hud:Object.assign(hud,{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m),dismissMessage:m=>dismissed.push(m)}),
+    input,useControls:o=>state.owner=o,onService:p=>phases.push(p)});
   const request=()=>{
     const e=new Ev('irtifa:gate-request',{cancelable:true,detail:{icao:id,aircraft:spec.id}});
     window.dispatchEvent(e);
@@ -184,10 +201,11 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   let tick=0;
   const step=(dt=[.05,.1,.125,.08,.18][tick++%5])=>{
     // control() can finish a leg before the last physics tick.
+    input.tick(dt);
     const trip=observeMotion && ops.active, phase=trip?.phase;
     const cmd=state.owner?.control(lever,dt) || lever;
     host.step(dt,cmd);
-    lever.throttle=cmd.throttle;
+    input.fly(cmd.throttle);
     // Publish and sync the physics pose before measuring that tick.
     const visual=host.frame();
     if(trip)observeMotion(trip,f,phase);

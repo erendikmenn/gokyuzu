@@ -98,4 +98,16 @@ const map = new THREE.Texture();
   check('programs that are ready are used beside the flight, once a second', /ctx\.playable && queue && \(sweepIn -= dt\) <= 0\) \{[^}]*sweepIn = 1;\s*queue\.sweep\(\);/.test(text('world-sf/index.js')));
   check('all that comes in flight waits so', /inTime\(compileAll\(renderer, obj, camera, scene\)\)\.then\(\(\) => queue\.warm\(obj, soon\)\)/.test(readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8')));
 }
+// ---- both programs of a see-through material with two sides are waited for (three's own compileAsync asks for the last one alone) ----
+{
+  const program = (n) => ({ program: {}, n, isReady() { return --this.n < 0; } }), back = program(3), front = program(0), given = program(1e9), other = program(1e9);
+  const glass = std(), elsewhere = std(), of = new Map([[glass, { programs: new Map([['back', back], ['front', front], ['given', given]]), currentProgram: front }], [elsewhere, { programs: new Map([['other', other]]) }]]);
+  const r = { info: { programs: [other, back, front, given] }, properties: { get: (m) => of.get(m) || {} }, compileAsync(obj) { setTimeout(() => { given.program = undefined; }, 15); return Promise.resolve(obj); } }, all = group(mesh(glass), mesh([glass, std()]));
+  const got = await Promise.race([compileSeen(r, all, null, new THREE.Scene()), new Promise((go) => setTimeout(go, 5000, 'late'))]);
+  check('every side is linked before the first draw, and one that was given back holds nobody up', got === all && back.n < 0, String(back.n));
+  check('the program of something else is not waited for', got === all && other.n === 1e9, String(other.n));
+  let n = 0; const caster = mesh(std()); caster.castShadow = true;      // (the depth materials are everybody's: three's own wait)
+  const s = { ...r, isWebGLRenderer: true, shadowMap: { enabled: true }, getRenderTarget: () => null, setRenderTarget() {}, properties: { get: () => ({ programs: new Map([['other', other]]) }) }, compileAsync: async () => { n++; } };
+  check('nor somebody else\'s shadow', await Promise.race([compileShadows(s, group(caster), null, new THREE.Scene()).then(() => 'there'), new Promise((go) => setTimeout(go, 2000, 'late'))]) === 'there' && n === 1);
+}
 process.exit(failed ? 1 : 0);

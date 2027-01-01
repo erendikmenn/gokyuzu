@@ -135,7 +135,8 @@ export function createAtlas(root = document.baseURI, packed = null, coast=null) 
     if(!region)return null;
     const mask=await water(region.key,signal);
     if(!mask?.width || signal?.aborted)return null;
-    maskCtx??=new OffscreenCanvas(side,side).getContext('2d');
+    // In main memory: whoever asks for it reads its pixels.
+    maskCtx??=new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true});
     if(!maskCtx)return null;
     drawPage(maskCtx,mask,region,span);
     return maskCtx.canvas.transferToImageBitmap();

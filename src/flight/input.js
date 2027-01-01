@@ -1,6 +1,6 @@
 // Player input (P1): keyboard (KeyboardEvent.code, layout independent, Mac friendly) + standard-mapping gamepad.
 //
-//   createInput(target = window) -> { state, update(dt), on(action, cb), bindings, setAircraft(spec), setThrottle(v) }
+//   createInput(target = window) -> { state, update(dt), on(action, cb), bindings, setAircraft(spec), setThrottle(v), easeThrottle(rate) }
 //   state: { pitch, roll, yaw /* -1..1, + = nose up / roll right / yaw right */, throttle /* 0..1 lever; helicopter:
 //            collective */, brake /* 0..1 */ }
 //
@@ -130,6 +130,7 @@ export function createInput(target = globalThis.window) {
   let milArmed = false;             // fresh throttle-down press at the detent → allowed out of AB
   let speedbrakeDownAt = -1, brakeHeld = false, clock = 0;
   let gpTriggerIdle = true;
+  let easing = 0;                   // lever travel per second back to idle (easeThrottle); any pilot input on the lever ends it
   const touch = { pitch: 0, roll: 0, yaw: 0, brake: 0, flare: false };   // touch source: absolute axes (src/ui/touch.js)
   let flaresOn = false, airborne = false, spaceFlare = false, padFlare = false, flareTap = false;   // flareTap: a press shorter than a frame still counts   // flare key (fighters, in the air)
   const flareKey = () => flaresOn && airborne;
@@ -147,11 +148,12 @@ export function createInput(target = globalThis.window) {
 
   function setLever(v) {
     state.throttle = clamp(v, 0, 1);
-    abArmed = false; milArmed = false;
+    abArmed = false; milArmed = false; easing = 0;
   }
 
   /** Move the lever by d, honouring the afterburner detent. */
   function moveLever(d) {
+    easing = 0;
     let v = state.throttle + d;
     if (detent != null) {
       const at = Math.abs(state.throttle - detent) < 1e-6;
@@ -358,6 +360,10 @@ export function createInput(target = globalThis.window) {
     state.roll = clamp(kb.roll + (gp ? gp.roll : 0) + touch.roll, -1, 1);
     state.yaw = clamp(kb.yaw + (gp ? gp.yaw : 0) + touch.yaw, -1, 1);
     state.brake = clamp(Math.max(kb.brake, gp ? gp.brake : 0, touch.brake), 0, 1);
+    if (easing && !globalThis.__game?.paused) {
+      state.throttle = state.brake > 0.05 ? 0 : Math.max(0, state.throttle - easing * dt);
+      if (!state.throttle) easing = 0;
+    }
     // (a Space / A press that began in the air stays the flare key after touchdown, never the brake, until released)
     // a tap shorter than a frame stays in state.flare until the game takes it (flareTaken(), each simulation step: the
     // pacer may draw refreshes without a step)
@@ -505,6 +511,8 @@ export function createInput(target = globalThis.window) {
     setAirborne(v) { airborne = !!v; },
     /** Put the lever at v (0..1), e.g. to match the flight model after a reset. */
     setThrottle(v) { setLever(v); },
+    /** Bring the lever back to idle gently, until the pilot moves it. The brakes close it at once. (the end of an automatic taxi) */
+    easeThrottle(rate) { easing = rate; },
     get gamepadConnected() { return gamepadConnected; },
     /** Do the pad's buttons act? A function is asked at every press. (main.js: once the flight is on; the axes and `kind` are read all the same) */
     setPadActions(on) { padActions = typeof on === 'function' ? on : () => !!on; },
@@ -512,7 +520,7 @@ export function createInput(target = globalThis.window) {
     /** Touch source (src/ui/touch.js): absolute axes −1..1 (brake 0..1), added to the keyboard / gamepad axes. */
     touch,
     /** Lever from the touch slider (0..1); the slider applies the AB detent / reverse range itself. */
-    setTouchLever(v) { state.throttle = clamp(Number.isFinite(v) ? v : 0, 0, 1); abArmed = false; milArmed = false; lastKind = 'touch'; },
+    setTouchLever(v) { state.throttle = clamp(Number.isFinite(v) ? v : 0, 0, 1); abArmed = false; milArmed = false; easing = 0; lastKind = 'touch'; },
     /** Fire an action as if its key had been pressed (on-screen buttons). */
     trigger(action, arg) { lastKind = 'touch'; fire(action, arg); },
     /** Touch controls on / off: the F1 help lists the on-screen controls instead of the keys. */

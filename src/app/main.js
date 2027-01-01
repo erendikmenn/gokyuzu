@@ -7,7 +7,7 @@ import '../core/smooth-shadows.js';   // soft shadow edges without grain
 import '../core/near-shadows.js';   // and none that fray far from the middle of the map
 import { assetData, createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { loadCode } from '../core/load-code.js';
-import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
+import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, rigStandIn, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createAdaptiveResolution, beforeDrawing } from './adaptive-resolution.js';
 import { createLiveQuality } from './live-quality.js';
 import { attachWhenReady } from './cockpit-hold.js';
@@ -85,6 +85,7 @@ import { panelSample } from '../refuel/panel.js';   // (here and not asked for l
 import { sendLightsOnce } from '../core/light-uniforms.js';
 import { textureEncoder, encoderReport } from '../core/gpu-bc.js';
 import { restDecoders } from '../core/decoder-rest.js';
+import { directStart } from './direct-start.js';
 import { cloudsWanted } from '../world-sf/clouds-gate.js';   // ?hava=: volumetric clouds, desktops only (docs/visual/hava.md)
 import { $t } from '../i18n/index.js';
 
@@ -471,7 +472,7 @@ async function start() {
     choice = await loadCode(() => import('../online/lobby.js')).then((m) => m.enterRoom({ room, aircraftId: params.get('aircraft'), loader }));
     if (!choice) { goToMenu(); await new Promise(() => {}); }
   }
-  else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null, stores: params.get('stores') || '' };
+  else if (direct) choice = { aircraftId: direct.id, spawnId: directStart({ map, spawns, runways }, direct, params, (q) => history.replaceState(history.state, '', location.pathname + q + location.hash)), livery: params.has('livery') ? params.get('livery') : null, stores: params.get('stores') || '' };
   else {
     let stop = null;
     const load = (id) => { if (stop && id !== mapId) { stop(); stop = null; } return loadMap(id, loader); };   // (another map is looked at)
@@ -535,7 +536,7 @@ async function start() {
     if (quality !== madeFor) liveQuality.show(quality);   // (picked while the world was being made)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
-    if (!handheld && !state.slowLine) loadBayMap();   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
+    if (!handheld && !state.slowLine) loadBayMap(smallMap(focus));   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
     // A World restore can still roll back during the separate terrain pass.
     if (!plan && !choice.duel && !cruiseMap) await prepareClouds();
   }
@@ -894,11 +895,7 @@ function slowLine() {
 async function buildStandIn(def, airborne) {
   // (the LOD load is cached: the airports' parked aircraft use the same file)
   const [json, lod] = await Promise.all([loadGlbJson(def.model.url), loader.loadGLTF(def.model.lodUrl)]);
-  const skeleton = await parseSkeleton(json, loader.draco);
-  const lodParts = graftLod(skeleton, lod.scene, { airborne });
-  const rig = def.createRig(skeleton);
-  const { legs } = lodParts, update = rig.update;
-  if (legs.length) rig.update = (dt, v, ...rest) => { for (const m of legs) m.visible = v.gear > 0.02; return update.call(rig, dt, v, ...rest); };
+  const { rig, lodParts } = await rigStandIn(() => parseSkeleton(json, loader.draco), def.createRig, lod.scene, airborne);
   return { def, rig, standIn: { rig, lodParts, cockpit: null } };
 }
 
@@ -1299,6 +1296,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 250); });   // (hidden tab: no rAF)
 const afterFrames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => afterFrames(n - 1, fn)));
 const DECK_WAIT = 2500, CARD_WAIT = 700;   // ms
+/** What the small map shows at `p`: the world's own sheet, or else the map's picture. (Without it the world map would draw the big map's card.) */
+const smallMap = (p) => state.world?.terrain?.chartAt?.(p)?.image;
 /** Waits until the card has done everything it was sent so far, at most `most` ms. */
 async function cardDone(most) {
   const gl = backend.isNode ? null : renderer.getContext(), until = performance.now() + most;
@@ -1311,6 +1310,7 @@ async function prewarm() {
   if (document.hidden || params.get('prewarm') === '0') return;
   const t = performance.now(), info = { programs0: backend.programCount() };
   let rehearsed = null;
+  state.world?.setLinking?.();
   state.warming = true;   // the loop keeps streaming and places aircraft + camera, but neither steps the flight nor renders
   if (!handheld && !state.slowLine && params.get('early') !== '0') state.world?.setEarly?.();   // (what else the first seconds of the flight would read)
   try {
@@ -1527,6 +1527,16 @@ function sendFailureHost() {
   simHost.setFailureHost(mode, hold);
 }
 
+// near a holy place of the World map display smoke and flares rest (src/maps/world/holy-places.js), and a press says so
+let holy = false, holyWait = 0;
+const holyText = () => hud.showMessage($t('Kutsal yerlerin yakınında ısı fişeği ve gösteri dumanı kapalı.'), 3500);
+function checkHoly(fv, dt) {
+  if (!state.smoke && !state.flares || (holyWait -= dt) > 0) return;
+  holyWait = dt > 0 ? 0.5 : 0;   // (held: at every step, a resumed flight is put elsewhere meanwhile)
+  holy = !!activeMap().module?.holy?.(fv.position.x, fv.position.z);
+  if (holy && state.smoke?.on >= 0) { state.smoke.on = -1; holyText(); }
+}
+
 // ---- display smoke (src/app/smoke.js): the livery's or the model's smoke points; N cycles the colours, then off
 function setupSmoke(def) {
   const spec = (state.livery && state.livery.spec.smoke) || def.model.smoke || null;
@@ -1543,6 +1553,7 @@ let smokeSys = null, smokeLit = false, smokeT = 0;   // (smoke ages with the sim
 const smokeP = new THREE.Vector3();
 function cycleSmoke() {
   const s = state.smoke;
+  if (holy) { holyText(); return; }
   s.on = s.on + 1 >= s.colors.length ? -1 : s.on + 1;
   if (s.on >= 0) flightStats.smoke();
   audio.play('switch');
@@ -1559,7 +1570,7 @@ function updateSmoke(rig, fv, dt) {
     smokeLit = true;
   }
   s.ran = state.mission?.phase === 'run' ? s.ran + dt : 0;   // (s since "Başla")
-  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && keyHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
+  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0 && !holy && keyHintDue(state.mission, s.ran, hud.talking)) {   // once per flight: where the smoke is
     s.hinted = true;
     hud.showMessage($t`${touchUI.active ? $t('DUMAN') : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
@@ -1631,7 +1642,9 @@ function updateFlares(rig, fv, dt) {
   const L = F.logic;
   F.ran = state.mission?.phase === 'run' ? F.ran + dt : 0;   // (s since "Başla")
   if (dt > 0) {
-    const n = L.update(dt, airborne && input.state.flare);
+    const held = airborne && input.state.flare;
+    if (!held) F.holy = false; else if (holy && !F.holy) { F.holy = true; holyText(); }   // (told once a press, also one held on the way in; held on the way out it fires nothing until it is let go)
+    const n = L.update(dt, held && !F.holy);
     input.flareTaken();
     if (n) {
       flightStats.flare(n);
@@ -1642,7 +1655,7 @@ function updateFlares(rig, fv, dt) {
     }
     if (L.empty) { hud.showMessage($t`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read; in a mission also for its first words
-    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0 && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage($t`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : $t('Boşluk')}: ısı fişeği${L.mode === 'unlimited' ? $t(' (basılı tut)') : ''}`, 2500); }
+    if (!F.hinted && airborne && !holy && (F.hintWait -= dt) <= 0 && keyHintDue(state.mission, F.ran, hud.talking)) { F.hinted = true; hud.showMessage($t`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : $t('Boşluk')}: ısı fişeği${L.mode === 'unlimited' ? $t(' (basılı tut)') : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);
@@ -1669,7 +1682,7 @@ function checkDisplayTip(fv, dt) {
   const covered = state.paused || state.helpVisible || navMap.isOpen;   // (help / map / pause screen up: the card waits out of sight)
   if (displayTip) displayTip.update(dt, covered, onboarding.hintActive);
   const lv = state.liveryName;
-  if (!lv || dt <= 0 || !state.readyAt || fv.onGround || fv.crashed || state.mission || settings.tutorial === false) return;
+  if (!lv || dt <= 0 || !state.readyAt || fv.onGround || fv.crashed || holy || state.mission || settings.tutorial === false) return;
   if (onboarding.tutorialActive || onboarding.keyCardActive || onboarding.hintActive || covered) return;   // (not under another card)
   if (!displayTip) displayTip = createDisplayTip(hud.element);
   if (displayTip.seen(lv)) return;
@@ -1690,6 +1703,7 @@ function resetFlight() {
   if (state.readyAt) state.world?.terrain?.resetOrigin?.();
   state.refuel?.reset(); state.refuelSoon?.forget();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
+  holyWait = 0;
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   state.engineSmoke?.clear();
   const load=s.gate && state.gateLoad;
@@ -2045,6 +2059,7 @@ function simulate(dt, t0) {
     rig.wash?.(state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt, world, quality.deviceClass === 'phone', quality.id === 'low' || quality.id === 'medium');   // (the helicopter's dust and spray near the ground)
     checkDisplayTip(fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
     const effectDt = state.warming || state.paused || state.halted || state.mission?.hold ? 0 : simDt;
+    checkHoly(fv, effectDt);
     updateSmoke(rig, fv, effectDt);
     state.engineSmoke?.update(rig, fv, effectDt, aerialParams);
     updateFlares(rig, fv, effectDt);

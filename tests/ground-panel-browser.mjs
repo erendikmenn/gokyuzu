@@ -448,7 +448,8 @@ try {
       progress:Math.abs(ratio-t.progress)<1e-6,
       strip:strip.includes('GS KT'+gs) && strip.includes('GAZ'+gas)};
   },[mode,roll]);
-  for(const ticks of [0,50]){
+  // The gentle lever needs about 20 s to 10 kt.
+  for(const ticks of [0,150]){
     await advance(ticks);
     for(const [width,height] of sizes){
       await page.setViewportSize({width,height});

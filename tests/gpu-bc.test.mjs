@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { depthTextures } from '../src/world-sf/terrain-depth.js';
 import * as THREE from 'three';
-import { chainLayout, bandsOf, compressedTexture, blockEncoder, textureEncoder, compressInto, uploadPicture, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
+import { chainLayout, bandsOf, framesOf, compressedTexture, blockEncoder, textureEncoder, compressInto, uploadPicture, FAMILIES, glFormat, encoderReport } from '../src/core/gpu-bc.js';
 import { setAnisotropy } from '../src/world-sf/city_material.js';
 
 let bad = 0;
@@ -22,7 +22,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
 // further read into a buffer waits for the card). The shader finds its block as below (gpu-bc.js load).
 {
   const SHAPES = [['a terrain tile', 512, 512, 10, 1, 256, 1024], ['its small copy', 256, 256, 9, 1, 256, 1024], ['off the grid', 260, 132, 5, 3, 256, 1024], ['the self test', 16, 16, 3, 1, 256, 1024],
-    ['the atlas', 512, 512, 10, 44, 1024, 1024], ['a large picture in flight', 2048, 1024, 12, 1, 1024, 64], ['a wide one in flight', 4096, 516, 13, 1, 1024, 64]];
+    ['the atlas', 512, 512, 10, 44, 1024, 1024], ['the atlas read once', 512, 512, 10, 50, 1024, Infinity], ['a large picture in flight', 2048, 1024, 12, 1, 1024, 64], ['a wide one in flight', 4096, 516, 13, 1, 1024, 64]];
   for (const [name, w, h, levels, count, line, rows] of SHAPES) {
     const { parts, bytes } = chainLayout(w, h, levels, count), bands = bandsOf(parts, count, line, rows), seen = new Uint8Array(bytes / 16);
     let wrong = 0, twice = 0, outside = 0, row = 0;
@@ -40,6 +40,11 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
     }
     check(`${name}: every block once and in its place (${bands.length} read${bands.length > 1 ? 's' : ''})`, !wrong && !twice && !outside && seen.every(Boolean) && row * line * 16 >= bytes, JSON.stringify({ wrong, twice, outside, row }));
   }
+  // an array in flight: every level once and whole, the facades' largest one alone in its frame
+  const parts = chainLayout(512, 512, 10, 50).parts, frames = framesOf(parts);
+  check('a level is written once', frames.flatMap(({ from, to }) => parts.slice(from, to)).map((p) => p.level).sort((a, b) => a - b).join() === '0,1,2,3,4,5,6,7,8,9');
+  check('the large levels have a frame each', JSON.stringify(frames.slice(-2)) === '[{"from":1,"to":2},{"from":0,"to":1}]', JSON.stringify(frames));
+  check('the small ones share theirs, three at most', frames.length === 5 && frames.every(({ from, to }) => to - from <= 3));
   check('a terrain tile is one read', bandsOf(chainLayout(512, 512, 10).parts, 1, 256, 1024).length === 1);
 }
 // 2. textures: storage only
@@ -140,14 +145,18 @@ for (const [family, format] of [['bc', THREE.RED_GREEN_RGTC2_Format], ['astc', T
 }
 // 6. pictures that arrive together in flight share the frames: one strip at a time, every row of each once
 {
-  const real = globalThis.createImageBitmap, calls = [], gl = new Proxy({}, { get: (_, k) => k === 'texSubImage2D' ? (...a) => calls.push({ at: performance.now(), y: a[3], h: a[5], of: a[8].of }) : typeof k === 'string' && /^[a-z]/.test(k) ? () => {} : 1 });
+  // (a clock of its own: on a busy machine a strip that is seen late makes the next wait look short)
+  let now = 0;
+  const wait = globalThis.setTimeout;
+  globalThis.setTimeout = (f, ms = 0) => { const at = now + ms; return setImmediate(() => { now = Math.max(now, at); f(); }); };
+  const real = globalThis.createImageBitmap, calls = [], gl = new Proxy({}, { get: (_, k) => k === 'texSubImage2D' ? (...a) => calls.push({ at: now, y: a[3], h: a[5], of: a[8].of }) : typeof k === 'string' && /^[a-z]/.test(k) ? () => {} : 1 });
   globalThis.createImageBitmap = async (of, x, y, width, height) => ({ of, width, height, close() {} });
   const renderer = { initTexture() {}, getContext: () => gl, properties: { get: () => ({ __webglTexture: {} }) }, state: { activeTexture() {}, bindTexture() {}, pixelStorei() {} } };
   const pictures = [0, 1, 2].map((id) => ({ id, width: 2048, height: 1024, close() { this.closed = true; } }));
   await Promise.all(pictures.map((p) => uploadPicture(renderer, p, {}, true)));
-  globalThis.createImageBitmap = real;
+  globalThis.createImageBitmap = real; globalThis.setTimeout = wait;
   const later = calls.slice(3).map((c, i) => c.at - calls[i + 2].at), rows = pictures.map((p) => calls.filter((c) => c.of === p).reduce((n, c) => n + c.h, 0));
-  check('three pictures at once: after the first strips one every 16 ms', calls.length === 12 && later.every((d) => d > 12), later.map((d) => d.toFixed(1)).join(' '));
+  check('three pictures at once: after the first strips one every 16 ms', calls.length === 12 && later.every((d) => d === 16), later.map((d) => d.toFixed(1)).join(' '));
   check('every row goes up, the pictures are closed', rows.every((n) => n === 1024) && pictures.every((p) => p.closed), rows.join(' '));
 }
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,regionalTower } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,deckTint,regionalTower,rampart } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -124,7 +124,7 @@ export function dimensions(tags,area,key,zone) {
 // labels. Use their own land-use polygons, footprint area and building tags.
 // Archives keep only shared cells (sets=false). Countries are dressed when
 // the archive is read, so a new set does not need a new archive.
-export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=true) {
+export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon,sets=true) {
   const kind=tags.building&&tags.building!=='yes'?tags.building:zone;
   const industrial=/^(industrial|warehouse|hangar|railway|port|service|manufacture|storage_tank)$/.test(kind);
   const commercial=/^(commercial|office|hotel|retail|supermarket|mixed_use)$/.test(kind);
@@ -137,6 +137,10 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   const place=regionalPlace(country,{cx,cz,height},lat,lon);
   if(place) {
     wall=named[place.wall]||place.wall;roof=named[place.roof]||place.roof;
+    // The same top 8 bits as in the far layer.
+    if(place.tints)paint=[place.tints[(key>>>24)%place.tints.length]];
+  } else if(freeWall) {
+    wall=named.roof_gravel;roof=named.roof_gravel;paint=[rampart[(key>>>24)%rampart.length]];
   } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
     wall=named.blank_stucco;
   } else if(kind==='parking'||tags.amenity==='parking') {
@@ -175,7 +179,12 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
   }
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   if(region&&!place&&roof===named.roof_tile)roof=region.roof;
-  if(region?.deck&&roof===named.roof_tar&&!tags['roof:material'])roof=named[region.deck];
+  if(!place&&!tags['roof:material']&&region?.deck&&roof===named.roof_tar)roof=named[region.deck];
+  // A country with a set of its own has parking bays on its car parks only.
+  // No roof:material names this cell, so that nothing stated is lost.
+  if(country&&roof===named.roof_concrete&&wall!==named.parking)roof=named[country.deck||'roof_gravel'];
+  const painted=!place&&!freeWall&&!tags['roof:material']&&deckTint(region,roof,key>>>24);
+  if(painted)roof=named[region.deck];
   const [most,highest]=region?.pitched||[450,16];
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
   // A source shape and a measured roof rise take priority over inference.
@@ -184,15 +193,17 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
     (stated?area<=700:!shape&&area<=most&&(roof===named.roof_tile||roof===named.roof_shingle||roof.regional));
   const gable=pitched&&(shape==='gabled'||!shape&&!!(key&128));
   const rise=pitched?Number(tags['roof:height']):0;
-  const side=wall.regional?named[wall.side]:wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
+  const side=wall===named.roof_gravel?wall:wall.regional?named[wall.side]:wall===named.blank_brick||wall===named.apartment_brick||wall===named.brick_warehouse||wall===named.civic_stone
     ?named.blank_brick:named.blank_stucco;
   const rear=tower?null:wall.regional?(!place&&region.old.includes(wall)&&wall!==region.rear?region.rear:null):wall===named.sunset_house||wall===named.apartment_stucco||wall===named.edwardian
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
   const style={wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
     rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||(wall.regional?regionalTint(wall,key>>>24):pick(paint,key>>>13)),
-    roofTint:roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
+    roofTint:painted||(roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
-      roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
+      roof===named.roof_metal?industrialPaint:concrete,key>>>17))};
+  if(freeWall)style.rampart=true;
+  if(freeWall&&!place)style.roofTint=style.tint;
   if(tower)style.tower=tower;
   return style;
 }
@@ -203,4 +214,4 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz},lat,lon,sets=tru
 // or two windows. Only narrower walls stay blank.
 export const tooNarrow=(cell,length)=>length<(cell.slim?.13:cell.regional&&cell.floors&&!cell.whole?.27:.55)*cell.width;
 export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:length<.27*cell.width?.25:.5 : Math.max(1,Math.round(length/cell.width));
-export const storeys=(cell,height)=>cell.floors>0 ? Math.max(1,Math.round(height*cell.floors/cell.height))/cell.floors : height/cell.height;
+export const storeys=(cell,height)=>cell.floors>0 ? Math.min(cell.low?cell.floors:Infinity,Math.max(1,Math.round(height*cell.floors/cell.height)))/cell.floors : height/cell.height;

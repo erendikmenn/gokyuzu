@@ -8,13 +8,14 @@ import { freeDeparture, moveGuidance } from './free-airfield.js';
 import { nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
+import { targetStream } from '../../targets/stream.js';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { gameCity } from './game-city.js';
 import { gameBridges } from './game-bridges.js';
 import { createSurveyTerrain } from './survey-terrain.js';
 import { uploadGrade } from './regional-grade.js';
 import { approachShore } from './world-airfield-lights.js';
-import { gameAirfield, airfieldPrograms } from './game-airfield.js';
+import { gameAirfield, airfieldSteps, airfieldPrograms } from './game-airfield.js';
 
 const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
 
@@ -221,17 +222,28 @@ export function createGameTerrain(ctx) {
   fields[0]?.gate?.prepareTaxi?.()?.catch?.(()=>{});
   uploads.fields=fields;
   const initial=fields.length;
+  let arriving=null;   // a nearby airport under construction: it takes the tiles of its frames too
+  // Its budget per update: an eighth of the frame, 2 to 6 ms. No limit before the flight.
+  const mountMs=dt=>ctx.playable?clamp(dt*125,2,6):Infinity;
   const windowed=map.findFields && fieldWindow({
     anchors:runways.airports,find:map.findFields,stats:floor.stats,
     project:f=>map.projectField(f,utm),
-    mount({airport,field}) {
+    *mount({airport,field}) {
       const group=new THREE.Group();
       group.name='nearby-'+airport.icao;
-      const value=gameAirfield(group,{...field,streamed:true},[airport],utm,nightK,lighting);
-      if(!value)return null;
-      for(const {t,plan,buildings} of airportTiles.values())value.install(t,plan,buildings);
-      object.add(group);
-      return {airport,field,group,value};
+      let value, whole=false;
+      try {
+        value=yield* airfieldSteps(group,{...field,streamed:true},[airport],utm,nightK,lighting);
+        if(!value)return null;
+        arriving=value;
+        for(const {t,plan,buildings} of airportTiles.values()){value.install(t,plan,buildings);yield;}
+        object.add(group);
+        whole=true;
+        return {airport,field,group,value};
+      } finally {
+        arriving=null;
+        if(!whole){value?.dispose();release(group);}
+      }
     },
     remove({group,value}) {
       value.dispose();
@@ -245,7 +257,8 @@ export function createGameTerrain(ctx) {
     },
   });
   let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight,ctx) : null;
-  let park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight) : null;
+  const park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight,ctx) : null;
+  const targets=utm.fwd && map.field?.id ? targetStream(object,utm,ctx) : null;
   let supplement=null;
   const detailHeight=(x,z)=>supplement?supplement.height(x,z):getHeight(x,z);
   const bridges=utm.fwd ? gameBridges(overlay,utm,detailHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;
@@ -261,6 +274,7 @@ export function createGameTerrain(ctx) {
       else airportTiles.delete(t.slot);
     }
     for(const f of fields) f.install(t,airport,buildings);
+    arriving?.install(t,airport,buildings);
     city.install(t,buildings);
   };
   const nearest=(x,z)=>fields.length<2 ? fields[0] : fields.reduce((a,b)=>
@@ -280,7 +294,7 @@ export function createGameTerrain(ctx) {
   function move({ x, y, z }, dt, camera, detailsOnly=false) {
     shore.time+=dt;
     const geo=utm.inv(x,-z);
-    windowed?.update({x,z},geo);
+    windowed?.update({x,z},geo,mountMs(dt));
     const field=nearest(x,z);
     uploads.nearAirport=fields.some(f=>f.needsTiles && Math.hypot(f.x-x,f.z-z)<8000+f.radius);
     for(const f of fields) f.update({x,z},detailsOnly?supplement.height:undefined);
@@ -322,6 +336,7 @@ export function createGameTerrain(ctx) {
     floor.update(point, dt, field && local);
     placeSurface(floor.mesh,point.axes);
     landmarks?.update(point);
+    targets?.update(point,dt);
     park?.update(point);
     bridges?.update(point,dt,camera,supplement);
     city.update(point,dt,uploads);
@@ -355,7 +370,8 @@ export function createGameTerrain(ctx) {
       // These two small catalogues cache projected coordinates, even
       // when their actual meshes have not entered the camera yet.
       if(landmarks){landmarks.dispose();landmarks=gameLandmarks(object,utm,nightK,getHeight,ctx);}
-      if(park){park.dispose();park=parisPark(object,utm,nightK,getHeight);}
+      park?.reproject();
+      targets?.reproject();
     },
     showGlobe(visible) {
       globe.visible=visible;
@@ -389,9 +405,9 @@ export function createGameTerrain(ctx) {
       const daylight=1-material.uniforms.uNight.value;
       material.opacity=lerp(1,inner,smoothstep(weight,.08,.56)*daylight);
     },
-    updateSigns(position) {
+    updateSigns(position,dt=0) {
       if(ctx.playable)floor.warm();
-      if(windowed) windowed.update(position,utm.inv(position.x,-position.z));
+      if(windowed) windowed.update(position,utm.inv(position.x,-position.z),mountMs(dt));
       for(const f of fields) f.update(position,this.getHeight);
     },
     isWater(x,z) {
@@ -413,7 +429,7 @@ export function createGameTerrain(ctx) {
       windowed?.dispose(); airportTiles.clear();
       departure?.dispose();
       bridges?.dispose();
-      floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();
+      floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose(); targets?.dispose();
       for(const f of fields) f.dispose();
       uploads.tiles.length = 0;
       release(object);
