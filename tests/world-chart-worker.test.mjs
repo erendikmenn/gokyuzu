@@ -37,7 +37,7 @@ globalThis.irtifaAtlas={async waterMask(){
   crops.push(crop);
   return crop;
 }};
-const {chartWater,regionalInk}=await import('../src/ui/chart-water.js');
+const {chartWater,chartInk}=await import('../src/ui/chart-water.js');
 const a={width:1,height:1},b={width:1,height:1};
 const tile='s2/4/220/200.webp';
 const first=new AbortController(),second=new AbortController();
@@ -54,8 +54,9 @@ assert.equal(workers[0].sent.length,2,'cancelled queued crop never dispatched');
 workers[0].reply();
 assert.notEqual(await last,b);
 assert.equal(crops[1].closed,1);
-assert.equal(timers.size,1);
-fire(6000);
+assert.deepEqual([...timers.values()].map(t=>t.ms),[90000],'the idle worker stays for the next sheet');
+assert.ok(!workers[0].closed);
+fire(90000);
 assert.ok(workers[0].closed);
 assert.equal(listeners.size,0);
 
@@ -78,7 +79,7 @@ globalThis.createImageBitmap=async source=>{
 const source=document.createElement('canvas');
 source.width=source.height=1;
 const panA=new AbortController(),panB=new AbortController();
-const running=regionalInk(source,[],panA.signal),pending=regionalInk(source,[],panB.signal);
+const running=chartInk(source,[],panA.signal),pending=chartInk(source,[],panB.signal);
 await yieldTurn();
 assert.equal(workers.length,2);
 assert.equal(workers[1].sent.length,2);
@@ -87,7 +88,7 @@ assert.equal(await pending,null);
 assert.equal(await running,null);
 assert.equal(snapshots[0].width,0);
 assert.equal(snapshots[1].width,1);
-const replacement=regionalInk(source,[]);
+const replacement=chartInk(source,[]);
 await yieldTurn();
 let closed=0;
 const replyImage=()=>workers[1].onmessage({data:{width:1,height:1,close(){closed++;}}});
@@ -105,19 +106,45 @@ replyImage();
 assert.equal(closed,3,'late reply after page exit');
 assert.equal(timers.size,0);
 
-const blocked=chartWater(a,tile),waiting=chartWater(b,tile);
+// The page was blocked: its timer first, then the answer. The worker stays.
+const late=chartWater(a,tile);
 await yieldTurn();
 assert.equal(workers.length,3);
 fire(2000);
+workers[2].reply();
+assert.notEqual(await late,a);
+assert.deepEqual([...timers.values()].map(t=>t.ms),[90000]);
+assert.ok(!workers[2].closed);
+
+// Leaving with a crop on its way takes the watchdog along: fired after the
+// page is back, it would forbid the worker for good.
+const left=chartWater(a,tile);
+await yieldTurn();
+listeners.get('pagehide')();
+assert.ok(workers[2].closed);
+assert.equal(timers.size,0);
+assert.notEqual(await left,a);
+const back=chartWater(a,tile);
+await yieldTurn();
+assert.equal(workers.length,4);
+workers[3].reply();
+assert.notEqual(await back,a);
+
+const blocked=chartWater(a,tile),waiting=chartWater(b,tile);
+await yieldTurn();
+assert.equal(workers.length,4);
+fire(2000);
+assert.ok(!workers[3].closed,'an answer behind a blocked page still counts');
+fire(200);
 assert.notEqual(await blocked,a,'reacquire the transferred crop on worker failure');
 assert.notEqual(await waiting,b,'pending crop still works without a worker');
-assert.ok(workers[2].closed);
+assert.ok(workers[3].closed);
 assert.notEqual(await chartWater(a,tile),a);
-assert.equal(await regionalInk(source,[]),source,'direct fallback after timeout');
-assert.equal(workers.length,3,'avoid a failure loop');
+assert.equal(await chartInk(source,[]),source,'direct fallback after timeout');
+assert.equal(workers.length,4,'avoid a failure loop');
 assert.equal(timers.size,0);
 assert.equal(listeners.size,0);
-assert.equal(crops.length,8,'one retry only, for the transferred crop');
+assert.equal(crops.length,12,'one retry only, for the transferred crop');
 assert.ok(crops.every(c=>c.width===0||c.closed===1));
 console.log('PASS shared coastline worker, abort, old replies, idle release, page exit and CPU fallback');
 
@@ -129,7 +156,7 @@ console.log('PASS shared coastline worker, abort, old replies, idle release, pag
   globalThis.Worker=class { constructor(){attempts++;throw new Error('policy');} };
   Object.defineProperty(globalThis,'performance',{value:{now(){return now+=4;}}});
   globalThis.scheduler={async yield(){turns++;stop?.abort();}};
-  const {regionalInk: grade,gradeChartPixels: reference}=await import('../src/ui/chart-water.js?policy');
+  const {chartInk: grade,gradeChartPixels: reference}=await import('../src/ui/chart-water.js?policy');
   const w=1024,h=1023,gaps=[[14,27,111,93],[104,976,1029,1040]];
   const source=new Uint8ClampedArray(4*w*h);
   for(let i=0;i<source.length;i+=4)source.set([26,55,89,(i>>5)&255],i);

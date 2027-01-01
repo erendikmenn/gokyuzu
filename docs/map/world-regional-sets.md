@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Afrika, Güney Asya, Japonya, Hong Kong, Singapur, Kore, Çin, Tayland ve Latin Amerika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Kırk yedi set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Afrika, Güney Asya, Japonya, Hong Kong, Singapur, Kore, Çin, Tayland, Avustralya, Yeni Zelanda ve Latin Amerika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Kırk dokuz set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -73,6 +73,12 @@ sürdürür. Kırk yedi set vardır:
   dikey kanatlı ofis, altı sıva üstü ahşap ev, Rattanakosin'in sarı sıvalı eski sırası, kraliyet dönemi kamu binası,
   tenteli sokak katı, turuncu, yeşil ve gri sırlı kiremit. Damların bir kısmı paslı sac rengindedir. Tapınakların
   çevresindeki salonlar ve revaklar beyaz duvar, turuncu ve yeşil kiremit giyer (`court`).
+- **Avustralya** (`australia`): dökme demir verandalı sıvalı sıra ev, 1960'ların tuğla apartmanı, beton site, altına hücum yıllarının tuğla deposu,
+  tuğla banliyö evi, Sidney'in sarı kumtaşı, tenteli dükkân katı, Marsilya kiremidi ve sac. Paddington, Glebe, Carlton, Fitzroy ve South Melbourne
+  sıra evlerdir. Brisbane'in Paddington'ındaki ahşap evler de aynı verandalı cepheyi giyer, öbür banliyöler tuğladır. Lord Howe, Norfolk, Christmas ve Cocos ile Torres Boğazı'nın çoğu adası ortak dokulardadır.
+- **Yeni Zelanda** (`new_zealand`): 1900'lerin ahşap villası, ahşap kaplama banliyö evi, prekast beton apartman, sıvalı ticaret hanı,
+  Queenstown'ın şist taşı ve sediri, Oamaru'nun beyaz taşı, dükkân katı, boyalı oluklu sac. Ponsonby, Parnell, Devonport ve Mount Victoria ahşap villa,
+  Queenstown, Arrowtown ve Wanaka taş ve sedir giyer. Chatham Adaları ortak dokulardadır.
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync,readFileSync } from 'node:fs';
 import { Scene } from 'three';
+import { leverInput } from './ground-game.mjs';
 import { setupPage } from './small-dom.mjs';
 import { loadField, hasAirportMesh } from './ground-field.mjs';
 import { Colliders } from '../src/world-sf/colliders.js';
@@ -99,12 +100,12 @@ function run(make,region,id,spec,mode='full') {
   const input={throttle:0,brake:0,yaw:0,roll:0,pitch:0};
   for(let i=0;i<20;i++){host.step(.1,input);host.frame();}
   const state={view:f,world,def:{id:spec.id},readyAt:1,navMap:{},spawn,input,settings:{},gateLoad:load,fuelUnlimited:unlimited};
-  const events=[];
+  const events=[],throttle=leverInput(input);
   let assigned,owner,message='';
   state.onDepartureRunway=r=>assigned=r;
   const ops=createGroundOps({state,scene:new Scene(),loader:{loadGLTF:async()=>({scene:new Scene()})},
     hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>message=m},
-    input:{setThrottle:v=>input.throttle=v},useControls:o=>owner=o,
+    input:throttle,useControls:o=>owner=o,
     onService:phase=>events.push(phase),atGate:!planned});
   if(planned)ops.beginGate();
   const trip=ops.active;
@@ -114,7 +115,8 @@ function run(make,region,id,spec,mode='full') {
     const phase=trip.phase;
     const delayed=phase==='taxiOut' && trip.driver.remaining<100;
     const dt=(delayed?[.22,.05,.13,.17]:[.05,.10,.125,.08])[samples++%4];
-    const cmd=ops.control(input,dt);
+    throttle.tick(dt);
+    const cmd=owner?owner.control(input,dt):input;
     const nose=trip.guide.p;
     if (phase==='taxiOut'||phase==='lineUp') {
       if(phase==='taxiOut')assert.ok(!strip(nose.x,nose.z),'no runway before permission');
@@ -123,7 +125,7 @@ function run(make,region,id,spec,mode='full') {
       if(phase==='lineUp' && strip(nose.x,nose.z))assert.ok(strip(nose.x,nose.z).ends.some(e=>e.ident===assigned.ident));
     }
     host.step(dt,cmd);
-    input.throttle=cmd.throttle;
+    throttle.fly(cmd.throttle);
     ops.frame(host.frame(),dt);
     time+=dt;
     assert.ok(!f.crashed && !f.ditched,f.crashReason);
@@ -253,8 +255,11 @@ function run(make,region,id,spec,mode='full') {
     console.log('PASS',spec.id,id,gate.id,r.ident,'hold s',holdTime.toFixed(1),'max kt',(peak*1.94384).toFixed(2),
       'max nose error m',lateral.toFixed(2),'heading error deg',hdg.toFixed(2));
   } else {
+    let before;
     if(mode==='manual'){
+      assert.ok(input.throttle>.02);
       press('manual');
+      assert.ok(input.throttle>.02,'no snap at the handover');
       assert.ok(!f.parkingBrake && f.groundSpeed>.25);
       assert.match(message,/Kontrol sende.*B ile dur/);
     }
@@ -267,10 +272,18 @@ function run(make,region,id,spec,mode='full') {
       press('manual');
       assert.ok(f.parkingBrake);
       assert.match(message,/Kontrol sende.*Park freni çekili/);
-    } else {input[mode]=.65;tick();}
+    } else {input[mode]=.65;before=input.throttle;assert.ok(before>.02);tick();}
     assert.ok(!owner && !ops.active);
-    if(mode!=='throttle')assert.equal(input.throttle,0);
-    else assert.equal(input.throttle,.65);
+    if(mode==='throttle')assert.equal(input.throttle,.65);
+    else if(mode==='brake' || mode==='blocked')assert.equal(input.throttle,0);
+    else {
+      // Steering or the button hands back a lever that runs gently to idle.
+      for(let i=0;input.throttle;i++){
+        const was=input.throttle;
+        tick();
+        assert.ok(i<30 && input.throttle<was && was-input.throttle<.2*.125,mode+' '+was+' > '+input.throttle);
+      }
+    }
     console.log('PASS',mode,'takeover',id);
   }
   host.model.dispose?.();

@@ -2,6 +2,7 @@
 // Bridge and mooring locations measured on IGN BD ORTHO, Licence Ouverte 2.0,
 // using the pixel transform from tools/geo/world/paris-ortho.mjs.
 import * as T from 'three';
+import { lowSun } from './landmark-light.js';
 import { parisTrees } from './paris-trees.js';
 import { drain } from '../../core/slices.js';
 
@@ -49,13 +50,13 @@ function canopy() {
 // Each step places a part of the trees, with the height of the ground under
 // each: all 4010 in one frame are 10 to 20 ms of a slow processor.
 const partTrees=700;
-function* grove(utm,material,x,z,height) {
+function* grove(utm,material,x,z,height,fade) {
   const s=atob(parisTrees);
   const data=new DataView(Uint8Array.from(s,c=>c.charCodeAt(0)).buffer);
   yield;
   const trees=new T.InstancedMesh(canopy(),material,s.length/5);
   trees.name='world-paris-trees';
-  const palette=[0x536936,0x64753c,0x45592f,0x475f3b,0x586c43,0x6a753f].map(v=>new T.Color(v));
+  const palette=[0x536936,0x64753c,0x45592f,0x475f3b,0x586c43,0x6a753f].map(v=>new T.Color(v).multiply(fade.crown));
   const m=new T.Matrix4();
   for(let i=0;i<trees.count;i++) {
     if(i%partTrees===0)yield;
@@ -76,12 +77,12 @@ function* grove(utm,material,x,z,height) {
 
 // Pont d'Iéna. Five stone arches with broad footways over the river.
 // Put all masonry, deck, parapets and moored boats in a single static batch.
-function crossing(utm,material) {
+function crossing(utm,material,fade) {
   const [ax,an]=pixel(utm,1637,1941), [bx,bn]=pixel(utm,1683,1985);
   const len=Math.hypot(bx-ax,bn-an), dx=(bx-ax)/len,dz=(an-bn)/len;
   const p=[],c=[],idx=[];
-  function face(color,...vertices) {
-    const i=p.length/3, col=new T.Color(color);
+  function face(color,share,...vertices) {
+    const i=p.length/3, col=new T.Color(color).multiply(share);
     for(const [x,y,z] of vertices) {
       p.push(x*dx-z*dz,y,x*dz+z*dx);
       c.push(col.r,col.g,col.b);
@@ -90,9 +91,9 @@ function crossing(utm,material) {
   }
   function slab(x,z,w,d,y,top,base,side) {
     const a=x-w/2,b=x+w/2,l=z-d/2,r=z+d/2;
-    face(base,[a,top,l],[a,top,r],[b,top,r],[b,top,l]);
-    for(const z of [l,r]) face(side,[a,y,z],[b,y,z],[b,top,z],[a,top,z]);
-    for(const x of [a,b]) face(side,[x,y,l],[x,y,r],[x,top,r],[x,top,l]);
+    face(base,fade.level,[a,top,l],[a,top,r],[b,top,r],[b,top,l]);
+    for(const z of [l,r]) face(side,fade.wall,[a,y,z],[b,y,z],[b,top,z],[a,top,z]);
+    for(const x of [a,b]) face(side,fade.wall,[x,y,l],[x,y,r],[x,top,r],[x,top,l]);
   }
   const stone=0xc0b5a3, shade=0x8f8170;
   slab(0,0,len,35,-1.5,0,0x6e6c6a,stone);
@@ -103,7 +104,7 @@ function crossing(utm,material) {
       const arc=k=>[(i+(k/8-.5)*.88)*len/5,-5+3.3*Math.sin(k/8*Math.PI),s*17.5];
       for(let k=0;k<8;k++) {
         const a=arc(k),b=arc(k+1);
-        face(stone,a,b,[b[0],-1.5,b[2]],[a[0],-1.5,a[2]]);
+        face(stone,fade.wall,a,b,[b[0],-1.5,b[2]],[a[0],-1.5,a[2]]);
       }
     }
   }
@@ -126,17 +127,28 @@ function crossing(utm,material) {
   return mesh;
 }
 
+// A wall in the sun, the level deck, and a crown, which faces both ways.
+function fading(y,cloud) {
+  const {sun,sky,level}=lowSun(y,cloud);
+  const wall=sun.map((v,i)=>.6*v+.4*sky[i]);
+  const color=share=>new T.Color().fromArray(share);
+  return {wall:color(wall),level:color(level),crown:color(wall.map((v,i)=>(v+level[i])/2))};
+}
+
 // The park shows at 7 km. Before that it is built hidden, a part a frame.
-// If it has to show and is not ready (a start or a jump close by, 16 times the
-// speed), the rest is built in that frame.
+// If it has to show and is not ready (a jump close by), it comes some frames
+// later. Only two cases build it in one frame: before the flight is playable,
+// and when the origin of the map has moved with the park in view.
 const shows=7000**2, starts=8800**2, ends=9000**2, links=30000**2;
 
 export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-  material.color.setScalar(1-.9*T.MathUtils.clamp(nightK,0,1));
+  if(nightK>0)material.color.setScalar(.1);
+  // By day the parts take the share of a low sun by the way they face.
+  const fade=fading(nightK>0?undefined:ctx?.sunDirection?.y,ctx?.air?.cover);
   let x,z;
   let trees,bridge,work;
-  let frame=0,shown=false,linked=false,done=false;
+  let frame=0,shown=false,stood=false,linked=false,done=false;
   const height=(x,z)=>Number(getHeight(x,z))||0;
   function place() {
     const [east,n]=utm.fwd(lon,lat);
@@ -169,10 +181,10 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     trees=bridge=work=null;
   }
   function* build() {
-    const grown=yield* grove(utm,material,x,z,height);
+    const grown=yield* grove(utm,material,x,z,height,fade);
     yield;
     trees=grown;
-    bridge=crossing(utm,material);
+    bridge=crossing(utm,material,fade);
     trees.visible=bridge.visible=false;
     group.add(trees,bridge);
   }
@@ -181,18 +193,19 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     const altitude=point.altitudeM||0;
     const flat=(x-point.x)**2+(z-point.z)**2, d=flat+altitude**2;
     if(!linked && flat<links) link();
-    if(d>ends) { clear(); shown=false; return; }
-    // (shown without trees: the origin has moved while the park was in view)
+    if(d>ends) { clear(); shown=stood=false; return; }
+    // (shown without trees: a new origin or a jump, and it is not built yet)
     if(d>starts && !trees && !shown) return;
     // From above it is built too, so that a descent finds it ready.
     const high=altitude>4750;
     shown||=d<=shows && !high;
     if(!trees) {
       work??=build();
-      if(shown && !high) drain(work);
+      if(shown && !high && (stood || !ctx?.playable)) drain(work);
       else work.next();
       if(!trees) return;
       work=null;
+      stood=false;
     }
     // (the heights go on while it is hidden: the ground gets finer on the way down)
     trees.visible=bridge.visible=shown && !high;
@@ -220,7 +233,7 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     update,
     // The origin of the map has moved. The next update builds the park at its
     // new place, at once if it was in view. The material keeps its programs.
-    reproject() { place(); clear(); },
+    reproject() { stood||=!!trees?.visible; place(); clear(); },
     dispose(){ done=true; clear(); material.dispose(); }
   };
 }

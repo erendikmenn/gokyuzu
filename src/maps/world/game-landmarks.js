@@ -2,6 +2,7 @@
 // sun once per LOD, without an additional shader or per-building lights.
 import * as T from 'three';
 import { landmarkSites } from './game-landmark-sites.js';
+import { lowSun } from './landmark-light.js';
 import { empireState, chrysler } from './landmark-midtown.js';
 import { usBankTower, wilshireGrand, cryptoArena } from './landmark-los-angeles.js';
 import { notreDame } from './landmark-notre-dame.js';
@@ -37,6 +38,7 @@ import { budaCastle, chainBridge, hungarianParliament, matthiasChurch, stephenBa
 import { nationalStadium, palaceOfCulture, warsawRoyalCastle } from './landmark-warsaw.js';
 import { christiansborg, marbleChurch, ourSaviour, rosenborg } from './landmark-copenhagen.js';
 import { riddarholmenChurch, stockholmCityHall, stockholmGlobe, stockholmPalace } from './landmark-stockholm.js';
+import { crownSydney, queenVictoria, stMarys, sydneyTower } from './landmark-sydney.js';
 import { bolshoi, christSaviour, moscowUniversity, ostankino, saintBasil } from './landmark-moscow.js';
 import { kremlinCathedrals, kremlinWall } from './landmark-kremlin.js';
 import { belemTower, comercio, cristoRei, jeronimos, lisbonCathedral, santaJusta } from './landmark-lisbon.js';
@@ -49,6 +51,8 @@ import { carltonCannes, chateauIf, laMajor, negresco, notreDameGarde, velodrome 
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { makkahClock } from './landmark-makkah-clock.js';
+import { exhibitionBuilding, flindersStreet, shrineOfRemembrance } from './landmark-melbourne-halls.js';
+import { artsCentre, australia108, cricketGround, eureka } from './landmark-melbourne.js';
 import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
 import { sheikhZayed } from './landmark-sheikh-zayed.js';
 import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
@@ -81,6 +85,7 @@ import { antalyaClock } from './landmark-antalya-clock.js';
 import { hadrianGate } from './landmark-hadrian.js';
 import { hidirlik } from './landmark-hidirlik.js';
 import { kocatepe } from './landmark-kocatepe.js';
+import { aucklandMuseum, skylineQueenstown, skyTower } from './landmark-new-zealand.js';
 import { flatiron, hudsonYards, rockefeller, unitedNations } from './landmark-new-york.js';
 import { fontainebleau, freedomTower } from './landmark-miami.js';
 import { capitolRecords, griffithObservatory, hollywoodSign, losAngelesCityHall } from './landmark-hollywood.js';
@@ -110,7 +115,11 @@ function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
   // At most three distinct vertices per triangle. Preallocate for just
   // one build, then copy only the used prefixes into the mesh. Retain full
   // precision until the terrain bindings and positions have been baked.
-  const vertices=new Float64Array(limit*9),colours=new Uint8Array(limit*9);
+  const vertices=new Float64Array(limit*9);
+  // A low sun leaves a few hundredths of the light. Eight linear bits would
+  // show that as coloured steps, so these colours take sixteen.
+  const fade=lowSun(light?.y,light?.cloud),dim=fade.sun[2]<1;
+  const colours=new (dim?Uint16Array:Uint8Array)(limit*9),top=dim?65535:255;
   const indices=new Uint16Array(limit*3),palette=new Map();
   let cursor=0,indexCount=0;
   const footings=[];
@@ -142,18 +151,22 @@ function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
       ((cs*x-sn*z)*-.47 + y*.78 + (sn*x+cs*z)*.4)/length;
     // A negative colour encodes a self-lit pane or lamp (see glow).
     const lit = code < 0 || code === amber || code === red || code === ice;
-    const k = lit ? 1 : (.66 + .34 * sun) * (1 - .88 * night);
+    // The lamps of the city come on from sunset. The sky is dark by then, so
+    // dusk has the unlit masonry of the night.
+    const k = lit ? 1 : (.66 + .34 * sun) * (night ? .12 : 1);
     const col=colour(code<0?~code:code),start=cursor/3;
     // Linear albedo, before the shared atmosphere and tone mapper. The sky
     // lights a horizontal terrace more than a vertical wall. The sun adds
-    // a warmer, one-sided term, suppressed under an overcast sky.
+    // a warmer, one-sided term, suppressed under an overcast sky. Both
+    // follow the low sun down.
     let redGain=k,greenGain=k,blueGain=k;
     if(light && !lit) {
       const sky=.132+.094*y/length+.067*cloud;
       const direct=(1-.88*cloud)*Math.max(0,sun)*(.58+.17*sy);
-      redGain=Math.min(1,sky*.85+direct*1.09);
-      greenGain=Math.min(1,sky*.97+direct);
-      blueGain=Math.min(1,sky*1.19+direct*.86);
+      const up=Math.max(0,y/length),fill=v=>v+(fade.roof-v)*up;
+      redGain=Math.min(1,sky*.85*fill(fade.sky[0])+direct*1.09*fade.sun[0]);
+      greenGain=Math.min(1,sky*.97*fill(fade.sky[1])+direct*fade.sun[1]);
+      blueGain=Math.min(1,sky*1.19*fill(fade.sky[2])+direct*.86*fade.sun[2]);
     }
     const count=d?4:3;
     for(let j=0;j<count;j++) {
@@ -168,9 +181,9 @@ function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
         colours[cursor+1]=Math.round(255*col.g*Math.min(1,k+wash.g*light));
         colours[cursor+2]=Math.round(255*col.b*Math.min(1,k+wash.b*light));
       } else {
-        colours[cursor]=Math.round(255*redGain*col.r);
-        colours[cursor+1]=Math.round(255*greenGain*col.g);
-        colours[cursor+2]=Math.round(255*blueGain*col.b);
+        colours[cursor]=Math.round(top*redGain*col.r);
+        colours[cursor+1]=Math.round(top*greenGain*col.g);
+        colours[cursor+2]=Math.round(top*blueGain*col.b);
       }
       cursor+=3;
     }
@@ -283,7 +296,7 @@ function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
     if(indexCount>indices.length)throw new RangeError('Landmark exceeds '+limit+' triangles');
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices.subarray(0,cursor),3));
-    geometry.setAttribute('color',new T.Uint8BufferAttribute(colours.subarray(0,cursor),3,true));
+    geometry.setAttribute('color',new T.BufferAttribute(colours.slice(0,cursor),3,true));
     geometry.setIndex(new T.Uint16BufferAttribute(indices.subarray(0,indexCount),1));
     if(footings.length)geometry.userData.footings=footings;
     geometry.computeBoundingSphere();
@@ -823,6 +836,10 @@ function opera({box,skin,beam,face,night}) {
 }
 
 const build = {
+  'sydney-tower':sydneyTower, 'queen-victoria':queenVictoria, 'st-marys-sydney':stMarys, 'crown-sydney':crownSydney,
+  'eureka-tower':eureka, 'australia-108':australia108, 'arts-centre-melbourne':artsCentre, mcg:cricketGround,
+  'flinders-street':flindersStreet, 'royal-exhibition':exhibitionBuilding, 'shrine-melbourne':shrineOfRemembrance,
+  'sky-tower':skyTower, 'auckland-museum':aucklandMuseum, 'skyline-queenstown':skylineQueenstown,
   'sydney-opera':opera,
   'sydney-harbour':harbour,
   khufu:giza, khafre:giza, menkaure:giza, 'red-pyramid':giza, 'bent-pyramid':giza, sphinx,
@@ -943,7 +960,7 @@ function manhattanTowers(sites,group,material) {
       indices+=source.index.count;
       return part;
     });
-    const colors=new Uint8Array(3*vertices),index=new (vertices>65535?Uint32Array:Uint16Array)(indices);
+    const colors=new active[0].mesh.geometry.attributes.color.array.constructor(3*vertices),index=new (vertices>65535?Uint32Array:Uint16Array)(indices);
     for(const {source,first,start} of parts) {
       colors.set(source.attributes.color.array,3*first);
       for(let i=0;i<source.index.count;i++)index[start+i]=source.index.array[i]+first;
