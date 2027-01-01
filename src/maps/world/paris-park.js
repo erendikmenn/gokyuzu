@@ -194,8 +194,8 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
       if(!trees) return;
       work=null;
     }
+    // (the heights go on while it is hidden: the ground gets finer on the way down)
     trees.visible=bridge.visible=shown && !high;
-    if(high) return;
     const g=trees.geometry, n=g.userData.nearCount;
     if(d>2200**2) g.setDrawRange(n,g.index.count-n);
     else g.setDrawRange(0,n);

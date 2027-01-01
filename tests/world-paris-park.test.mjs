@@ -82,7 +82,13 @@ for(const night of [0,1]) {
   assert.equal(scene.children.length,0);
   fly(8700);
   assert.equal(scene.children.length,0,'not all in the first frame');
-  fly(8600,12);
+  // The last work on the trees, and the bridge in a frame after it.
+  const {computeBoundingSphere}=T.InstancedMesh.prototype;
+  let bounds=0,frames=0;
+  T.InstancedMesh.prototype.computeBoundingSphere=function(){bounds=frames;return computeBoundingSphere.call(this);};
+  while(!scene.children.length&&frames<20){frames++;fly(8600);}
+  T.InstancedMesh.prototype.computeBoundingSphere=computeBoundingSphere;
+  assert.ok(bounds&&frames>bounds,'the bridge has a frame of its own');
   assert.equal(scene.children.length,2);
   assert.ok(most<=900,'trees placed in one frame: '+most);
   assert.ok(!seen());
@@ -149,10 +155,19 @@ for(const night of [0,1]) {
   assert.equal(scene.children.length,0);
   fly(1000,12,4900);
   assert.ok(scene.children.length===2&&!seen());
+  // The ground below gets finer on the way down, and the trees follow it.
+  h=63;
+  fly(1000,24,4900);
   most=0;
   fly(1000,1,4700);
   assert.ok(seen());
   assert.ok(most<=180,'nothing is built in the frame that shows it');
+  scene.children[0].instanceMatrix.array.forEach((v,i)=>{if(i%16===13)assert.equal(v,63);});
+  // A new origin while it is hidden above: in parts again.
+  fly(1000,1,4900);
+  park.reproject();
+  fly(1000,1,4900);
+  assert.equal(scene.children.length,0);
   // Passing high above does not count as seen.
   fly(9600);
   fly(1000,12,4900);
