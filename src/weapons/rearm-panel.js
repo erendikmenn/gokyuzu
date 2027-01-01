@@ -85,7 +85,7 @@ export function rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, a
     } });
   const km = m => fmtDec(m/1000) + ' km';
   async function open() {
-    if (pending || blocked() || (!state.stores.canRearm && !service.order)) return;
+    if (pending || service.order?.delivering || blocked() || (!state.stores.canRearm && !service.order)) return;
     const abort = pending = new AbortController();
     const s = state.stores, original = writeLoad(s.load), current = readLoad(s.aircraft, s.id) ? s.id : original;
     let text = service.order?.text || current, same = service.order?.same ?? true, action, list, base;

@@ -107,8 +107,17 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   const gun = createCannon({fx,world:state.world,holy,sound:()=>sound,hit:sight.hit});
   function deliver(text) {
     const next = inventory(s.aircraft, text);
-    if (!next?.armed || state.view.command('rearm', next.flight) === false) return false;
-    if (state.simHost.kind === 'worker') changeLoad(state.def.spec, next.flight, null, true);
+    if (!next?.armed) return false;
+    if (state.simHost.kind === 'worker') {
+      const order = base.order;
+      return state.simHost.commandResult('rearm', next.flight).then(accepted => {
+        if (!accepted || base.order !== order || !changeLoad(state.def.spec, next.flight, null, true)) return false;
+        return install(next, text);
+      });
+    }
+    return state.view.command('rearm', next.flight) === true && install(next, text);
+  }
+  function install(next, text) {
     state.stores = s = Object.assign(next, { id:text, hang:s.hang, url:s.url, gltf:s.gltf, rig:s.rig });
     gun.reset(); gunMode = false;
     rehang?.();

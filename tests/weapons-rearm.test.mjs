@@ -84,3 +84,25 @@ for (const [aircraft, initial, air, strike] of [
   assert.ok(optionsFor(aircraft,{mass:{...spec.mass,mtow:1}},initial).every(p=>!p));
 }
 console.log('PASS aircraft-specific quick choices and weight checks');
+
+// A worker's actual decision may differ from the last published ground state.
+let done, attempts = 0;
+const events = [];
+const deferred = rearmService({world,deliver() {
+  attempts++;
+  return new Promise(resolve => { done = resolve; });
+},notify:event=>events.push(event)});
+view.position = {x:base.x,z:base.z};
+for (const accepted of [false,true,null]) {
+  deferred.request(base,'mk82',list,false,view);
+  deferred.update(6,view);
+  deferred.update(6,view);
+  assert.equal(events.at(-1),'loading');
+  if (accepted === null) deferred.cancel(true);
+  done(accepted ?? true);
+  await Promise.resolve();
+  assert.equal(events.at(-1),accepted === null ? 'loading' : accepted ? 'loaded' : 'failed');
+  assert.equal(deferred.order,null);
+}
+assert.equal(attempts,3);
+console.log('PASS delayed confirmation, refusal and reset during service');

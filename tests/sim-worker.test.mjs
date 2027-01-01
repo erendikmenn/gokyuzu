@@ -749,6 +749,24 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   }
 }
 
+// Ground service must wait for the worker decision instead of trusting the previous snapshot.
+{
+  const { inventory } = await import('../src/weapons/inventory.js');
+  const { loadedSpec } = await import('../src/weapons/loaded-spec.js');
+  const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared: false });
+  try {
+    const v = await host.create({ spec: loadedSpec(SPECS.f16, inventory('f16','hava').flight) }, {});
+    const load = inventory('f16','mk82').flight;
+    v.reset({ x: 0, z: 0, heading: 0, altitude: 800, speed: 160 });
+    await host.flush();
+    const air = await host.commandResult('rearm', load);
+    v.reset({ x: 0, z: 0, heading: 0 });
+    await host.flush();
+    const ground = await host.commandResult('rearm', load);
+    check('Worker host: airborne rearm is refused and a stopped replacement confirmed', !air && ground);
+  } finally { host.stop(); }
+}
+
 // GPU resume through the worker host (?sim=worker): the saved hold (lnav off) is engaged before the route comes back,
 // in message order (command, then the route's posts), so the worker holds cruise and does not fly the unselected
 // route; a saved LNAV resumes in nav (src/core/gpu-resume.js)

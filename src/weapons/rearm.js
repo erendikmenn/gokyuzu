@@ -156,7 +156,7 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     notify(end ? 'landing' : 'unavailable',order);
   }
   function update(dt, view, canCall = false) {
-    if (!order || !(dt > 0)) return;
+    if (!order || order.delivering || !(dt > 0)) return;
     const { base } = order, p = view.position;
     // Use the current local grid, including any field that has just streamed in.
     if (base.record) {
@@ -204,8 +204,16 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     order.timer += dt;
     if (order.timer >= LOAD_SECONDS) {
       const latest = order;
-      cancel(true);
-      notify(deliver(latest.text) ? 'loaded' : 'failed', latest);
+      order.delivering = true;
+      order.timer = LOAD_SECONDS;
+      const finish = accepted => {
+        if (order !== latest) return; // flight reset or disposal during the worker round trip
+        cancel(true);
+        notify(accepted ? 'loaded' : 'failed', latest);
+      };
+      const result = deliver(latest.text);
+      if (result?.then) result.then(finish, () => finish(false));
+      else finish(result);
     }
   }
   return { request, update, cancel, get order() { return order; } };
