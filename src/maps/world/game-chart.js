@@ -94,13 +94,20 @@ const names={
   'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame','emirates-office':'Emirates Office Tower','emirates-hotel':'Jumeirah Emirates Towers',
   'sheikh-zayed-mosque':$t('Şeyh Zayid Camii'),'doha-tower':$t('Doha Kulesi'),'tornado-tower':'Tornado Tower','kingdom-centre':'Kingdom Centre','al-faisaliah':'Al Faisaliah',
   'masjid-al-haram':$t('Mescid-i Haram ve Kâbe'),'makkah-clock':$t('Mekke Saat Kulesi'),'masjid-an-nabawi':$t('Mescid-i Nebevi'),
+  icc:'International Commerce Centre','bank-of-china':'Bank of China Tower','ifc-two':'Two International Finance Centre','central-plaza':'Central Plaza','hsbc-main':$t('HSBC Merkez Binası'),
+  'tokyo-government':$t('Tokyo Belediye Binası'),'cocoon-tower':$t('Cocoon Kulesi'),'senso-ji':'Sensō-ji','tokyo-station':$t('Tokyo İstasyonu'),
+  'marina-bay-sands':'Marina Bay Sands','artscience-museum':$t('ArtScience Müzesi'),'supertree-grove':$t('Süper Ağaçlar'),'cooled-conservatories':$t('Gardens by the Bay Cam Kubbeleri'),esplanade:$t('Esplanade Tiyatroları'),'singapore-flyer':'Singapore Flyer',
   'tokyo-tower':$t('Tokyo Kulesi'),'tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
   anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:$t('Kocatepe Camii'),
   'izmir-clock':$t('İzmir Saat Kulesi'),'konak-yali':$t('Yalı Camii'),'konak-pier':'Konak Pier',
   'izmir-hilton':$t('Eski Hilton'),'folkart':'Folkart Towers',
   'yivli-minare':'Yivli Minare','antalya-clock':$t('Antalya Saat Kulesi'),
   'hadrian-gate':$t('Hadrian Kapısı'),'hidirlik':$t('Hıdırlık Kulesi'),
-  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'sydney-harbour':$t('Sydney Liman Köprüsü')
+  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'red-pyramid':$t('Kızıl Piramit'),'bent-pyramid':$t('Eğik Piramit'),sphinx:$t('Büyük Sfenks'),'cairo-tower':$t('Kahire Kulesi'),'muhammad-ali':$t('Mehmed Ali Paşa Camii'),
+  'hassan-ii':$t('II. Hasan Camii'),zaytuna:$t('Zeytune Camii'),'djamaa-el-djazair':$t('Cezayir Büyük Camii'),'maqam-echahid':$t('Şehitler Anıtı'),
+  'necom-house':'NECOM House','national-theatre':$t('Nijerya Ulusal Tiyatrosu'),kicc:'KICC','hillbrow-tower':'Hillbrow Tower','ponte-city':'Ponte City',
+  'cape-town-stadium':$t('Cape Town Stadyumu'),'clock-tower':$t('Cape Town Saat Kulesi'),yamoussoukro:$t('Barış Meryem Ana Bazilikası'),'renaissance-monument':$t('Afrika Rönesansı Anıtı'),
+  'sydney-harbour':$t('Sydney Liman Köprüsü')
 };
 const places=[
   // An incomplete site must not turn into a literal “undefined” label

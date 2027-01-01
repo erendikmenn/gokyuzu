@@ -103,7 +103,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       if(!dims)continue;
       // The outline of a fortress wall follows the slope as well.
       const slim=whole&&area<3*perimeter;
-      if(whole){dims.height=whole;palaces.push({rings,height:whole,slim});}
+      if(whole){dims.height=whole;dims.base=0;palaces.push({rings,height:whole,slim});}
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);

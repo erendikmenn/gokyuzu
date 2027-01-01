@@ -7,6 +7,8 @@ import { offset } from './bridge-bend.js';
 const rad=Math.PI/180;
 const owned=[
   {lon:2.2920663,lat:48.8598642,bearing:134,ends:[-87,87],halfWidth:23},
+  // The walkway between the Supertrees, which turns round two of them.
+  {lon:103.8638,lat:1.28195,bearing:0,ends:[-60,60],halfWidth:50},
   ...landmarkSites.filter(s=>s.span && s.ends && s.halfWidth),
 ];
 

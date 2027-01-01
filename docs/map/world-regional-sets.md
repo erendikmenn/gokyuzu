@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez ve Arabistan) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yirmi yedi set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Afrika, Japonya, Hong Kong ve Singapur) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Otuz beş set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -54,6 +54,13 @@ sürdürür. Yirmi yedi set vardır:
   çevresi ve Diriye kerpiçtir. San'a ve Şibam'ın yüksek kerpiç evleri aynı hücreyi daha koyu tonlarla giyer, San'a'nın
   alçı bezemeleri çizilmedi. Masmak'ta, Diriye'de ve Şibam'da dükkân yoktur (`quiet`), San'a'nın çarşısında vardır, damlar toprak rengidir. İki setin sınırı ülke sınırıdır, Kuveyt sınırındaki Hafr el-Batin ve Hafci'den Umman'a kadar komşu şehirler testtedir.
   İki sette de 38 m'den yüksek yapılar kendi cam ve kum taşı renklerini giyer (`towers`).
+- **Japonya** (`japan`; Hokkaidō'dan Yonaguni'ye, açıktaki küçük adalar hariç): balkonlu apartman, dar kiracı binası, karo
+  kaplı ofis, levha kaplı ev, Kyoto'nun ahşap kent evi (machiya), 1930'ların granit kamu binası, dükkân katı, koyu kawara
+  kiremidi. Osaka ve Kyoto da bu seti giyer. Osaka, Nagoya ve Himeji kaleleri küçük pencereli açık renk duvar ve kiremit giyer (`keep`).
+- **Hong Kong** (`hongkong`: Makao, Shenzhen ve Guangzhou ile): demir kafesli eski tong lau, 1955–80'in mozaik bantlı
+  apartmanı, toplu konut kulesi, cumbalı özel konut kulesi, köy evi, sömürge dönemi kamu binası, tabelalı dükkân katı, düz dam.
+- **Singapur** (`singapore`: Johor Bahru ile): renkli shophouse, HDB konut bloğu, balkonlu site, asansörsüz eski apartman,
+  sıra ev, sömürge dönemi kamu binası, revaklı dükkân katı, turuncu kiremit.
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
@@ -63,6 +70,16 @@ sürdürür. Yirmi yedi set vardır:
   dingbat, tek katlı ev, moderne kamu binası. San Francisco Körfezi bilerek dışarıdadır, kendi görünümünü korur.
 - **ABD orta** (Chicago ve geri kalan her yer, Alaska dahil): greystone, tuğla apartman, Loop'un pişmiş toprak cephesi,
   uluslararası üslup, ahşap ev, adliye taşı.
+- **Mısır ve Sudan** (`egypt`): sıvasız tuğla dolgulu beton karkas, Hidivlik dönemi sıvalı merkez, 1955 sonrası balkonlu blok,
+  yeni kentlerin taş şeritli apartmanı, kireç badanalı köy evi, iki renkli Memlük taşı, düz ve tozlu dam.
+- **Mağrip** (`maghreb`, Fas'tan Libya'ya): mavi panjurlu beyaz Fransız cephesi, medina evi, Kazablanka'nın iki savaş arası
+  üslubu, 1970 sonrası blok, Marakeş'in kırmızı toprağı, at nalı kemerli kamu binası, beyaz dam.
+- **Batı ve Orta Afrika** (`west_africa`, Moritanya'dan Angola'ya): cam panjurlu oda evi, Brezilya'dan dönenlerin kemerli evi, delikli
+  beton bloklu apartman, 1960'ların güneş kırıcılı modernizmi, sundurmalı ev, paslı oluklu saç.
+- **Doğu Afrika** (`east_africa`, Eritre'den Tanzanya'ya, Madagaskar dahil): Nairobi'nin yüksek kiralık evleri, Svahili kıyısının
+  oymalı balkonları, gri Nairobi taşı, gölgelikli blok, bahçeli ev, boyalı dükkânlar, boyalı saç.
+- **Güney Afrika** (`south_africa`, Zambiya ve Mozambik'e kadar): Bo-Kaap'ın düz cephesi, dökme demir dantelli veranda, yüz tuğlalı
+  apartman, 1930'ların yuvarlak hatlı cephesi, banliyö evi, kumtaşı kamu binası, kiremit ve boyalı saç.
 
 Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Avusturya'dan Rusya'ya kadarki yedi set, Kanada ve ABD'nin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
@@ -110,17 +127,26 @@ komşunun setini, Teksas'taki Roma ortak dokuları giyer. Alcoutim, Bourg-Madame
 - Dükkân katı 26 m içindeki ana yola bakar (`city-zones.js`, `road`). Araya giren kaldırım çizgisi yolu gizlemez.
 - `towers` (isteğe bağlı) 38 m'den yüksek yapıların cephesini seçer: `office` ve `flats` için ortak ya da bölgeye ait
   hücreler ile ortak hücrelerin renkleri. Haritada rengi ya da malzemesi yazılı kule kendi rengini korur. Verilmezse gökdelenler her yerdekiyle aynıdır.
+- `most` (isteğe bağlı) bir cepheyi giyebilecek en yüksek yapıyı metreyle verir: `{hücre: metre}`. Daha yüksek yapı cephesini `modern`
+  listesinden, çatısını da onun payından alır. Kyoto'nun iki katlı ahşap evi böylece 25 m'lik bir blokta tekrarlanmaz. Yakın ve uzak katman aynı kuralı okur.
 - Komşu iki ülkenin sınırları (`lands`) birbirine yalnız değmelidir. Kaba çizilip komşunun içine taşan bir sınır,
   komşunun kentlerinde önceki setin kalmasına yol açar. Kuzey Amerika bu yüzden Kanada sınırını üç ortak diziden
-  (`lakes`, `seaway`, `alaska`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
+  (`lakes`, `seaway`, `alaska`), Afrika beş setini yedi ortak yaydan (`libyaEast`, `darfur`, `blueNile`, `rift`, `ruvuma`,
+  `zambezi`, `sahara`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
 - Karolarda sur etiketi yoktur. `wallShape` ince uzun tabanı bulur: 35 m'den uzun ve 2 m'den ince, 45 m'den uzun ve 2,6 m'den ince, 100 m'den uzun ve 4 m'den ince ya da 300 m'den uzun ve 4,6 m'den ince. 14 m'den yüksek, yerden yukarıda başlayan, rengi yazılı ve avlulu yapılar elenir. Bu biçim çoğu zaman bir binanın sokak yüzüdür. O yüzden `footprints` tabanın çevresini dolaşır (`standsFree`): çevrenin en az %65'i boş zemine bakmalı, 7 m'den yüksek yapıda bu 6 m öteye kadar aranır, 10 m'den yüksek yapının bitişiğinde en çok %12 bina olmalı, kuleler dışında kalın yeri olmamalı, peron ya da su üstünde durmamalıdır. 300 m'den uzun yapı ev olamaz, orada %25'e kadar bina ve daha sık kule kabul edilir (Ávila). Sanayi ve demiryolu alanları da dışarıdadır. Harita bir suru çoğu zaman parçalara böler: sura değen, en az 20 m uzun ve 4,6 m'den ince parça da surdur. Kalan yapı bütün dünyada derzsiz, penceresiz taş (`roof_gravel` dokusu) olur, haritadaki yüksekliğini korur ve tepesi yamacı izler (`followGrade`). `places` kaydı olan yerde kaydın cephesi kalır. Uzak katmanda bu ayrım yoktur: 7 m'den yüksek birkaç sur orada hâlâ pencereli ve düz tepelidir.
-- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `rampart` her yükseklikte penceresiz kırmızı tuğladır (Kremlin surları). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
-- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un, Amsterdam'daki A'DAM kulesinin ve Kremlin'in on bir surunun parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik. Bunlardan ince uzun olanın, yani surun tepesi yamacı izler.
+- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `rampart` her yükseklikte penceresiz kırmızı tuğladır (Kremlin surları). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `keep` Japon kalesinin ana kulesi için (Sensō-ji çevresindeki dükkânlar ve revak da bunu giyer) evin en açık renkli duvarını ve kiremidi verir. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
+- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un, Amsterdam'daki A'DAM kulesinin ve Kremlin'in on bir surunun parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik. Hat her zaman yerden başlar. Afrika'da aynı yol gövdesi eksik kuleleri yere indirir: Kahire'de Maspero, Lagos, Abuja, Mombasa ve Johannesburg'daki kule ve kaideler. Bunlardan ince uzun olanın, yani surun tepesi yamacı izler.
 - 38 m ve üstü ofis kulesi sayılır. Kilisenin kulesi `places` dairesinin dışında kalıyorsa ayrı bir kayıt ister.
 - `cores` kaydının dördüncü sayısı küçük kasabayı işaretler: ölçülmemiş ev orada 5–9 m olur. `low` ahşap cepheleri
   listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–7,6 m kalır.
+- `tiled` üç oran taşır: eski binalar, yeni binalar, evler. İsteğe bağlı dördüncü oran, `pitched` yüksekliğini aşan eski
+  binalar içindir. Batı, Doğu ve Güney Afrika'da yüksek eski bloklar böylece sac çatı yerine teras alır.
+- `[en az, en çok]` yüksekliği verilen her semtin z14 karosunun merkezi de bir `cores` dairesinin
+  içinde olmalıdır, çünkü eski bina payı karo merkezinde hesaplanır. Dışarıda kalırsa 5 m değişmez.
+- Kuzey Afrika'nın damları düzdür. Çatı hücresi orada kiremit değil şaptır: `tiled` bire yakın, `pitched` [1, 1] verilir, yani
+  hiçbir yapıya eğimli çatı çizilmez.
 - Bilinen eksikler: 38 m'den yüksek ve `places` içinde olmayan taş yapılar ortak gökdelen dokularını giyer. İtalya'da düz çatıların bir
   kısmı siyah kalır (`deck` yok, eklemek Roma'yı da değiştirir). Kendi renkleri verilen cephelerin avlu yüzü ayrı çizilmez.
 - Suyun üstündeki iskele ve tekneler yükselmez.
@@ -216,3 +242,14 @@ Arabistan için de tarandı (Sketchfab). Üçgen sayıları:
 
 Çoğu bütçenin üstündedir. Bütçeye sığan Al Faisaliah ve Kingdom Centre modelleri de alınmadı: oyundaki yapı OSM izine
 metresine oturmalı, gece kendi pencereleri yanmalı ve uzak hâli olmalı, bunlar için model baştan işlenecekti. Bu yüzden hepsi koddan kuruldu.
+
+Tokyo, Hong Kong ve Singapur için de tarandı (Sketchfab). Üçgen sayıları:
+
+- Marina Bay Sands: [andytg](https://sketchfab.com/3d-models/marina-bay-sands-blender-model-f4aa4e389bb94549983f46f7c3670716) (CC BY) 3.200; keissc (CC BY, müzeyle) 80.000; karinkakravchenko (CC BY) 8,8 milyon; Anxingtech 58.500, indirilemez.
+- Süper ağaçlar: isrichards6 (CC BY), 511 köşe.
+- Bank of China: [Raise3D](https://sketchfab.com/3d-models/bank-of-china-tower-b99aa9bd3f574287bfb3e208705752de) (CC BY) 6.000; Patrick Kin Yu YOUNG, Hong Kong yönetiminin açık verisinden, 9.800. Aynı kişiden HSBC 28.200 (CC BY) ve ICC 1.100.
+- Cocoon: [Yuma The Builder](https://sketchfab.com/3d-models/mode-gakuen-cocoon-tower-0cc12539fcbc45a4bdca5a40fb7f1aff) (CC BY) 1.100.
+- Tokyo İstasyonu 106.900–1,1 milyon, Sensō-ji 298.600 (ticari olmayan lisans, yalnız su yapısı) ve 942.900.
+
+Bütçeye sığan dördü (Marina Bay Sands, Bank of China, ICC, Cocoon) Arabistan'daki gerekçeyle alınmadı: gece ışığı ve uzak hâli
+yok, OSM izine oturtmak için baştan işlenmesi gerekirdi. Hepsi koddan kuruldu.
