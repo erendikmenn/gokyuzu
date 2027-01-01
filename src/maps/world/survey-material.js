@@ -17,6 +17,7 @@ import { twilightSun, twilightSky } from './twilight.js';
 const vertexTop = geoGLSL + elevationInputs + `
 attribute vec4 iGroundBox;
 varying vec2 vGroundOffset;
+varying vec2 vUphill;
 varying float vSunVis;
 varying vec2 vSfUv;
 varying vec3 vSfWorld;
@@ -31,6 +32,7 @@ vec2 scale = vec2(max(.08,uGeoBasis.x),1.);
   ${displaceGround}
 }
 vGroundOffset = p.xz;
+vUphill = -vTerrainNormal.xz;
 vSfUv = p.xz/5120.;
 vSunVis = 1. - .78*vOcclusion;
 // Drop only the skirt vertices. Terrain under an airport remains level.
@@ -47,6 +49,7 @@ function vertex(s) {
 
 const aerial = geoGLSL + coverShader + pierShader + `
 varying vec2 vGroundOffset;
+varying vec2 vUphill;
 uniform highp sampler2DArray uWorldImages;
 uniform vec4 uPhotoPage[40];
 uniform sampler2D uEarth, uLagoon;
@@ -297,7 +300,8 @@ ${surveyStreets}
       dry+=coverage*max(level.x*smoothstep(1.5,4.,vSfWorld.y),level.y*smoothstep(.6,2.4,vSfWorld.y-uLakeLevel[int(streetTap.z)]));
     }
     if(dry>.001) {
-      vec2 uphill=-face.xz*sign(face.y)/max(1e-6,length(face.xz));
+      // Smooth between posts. One direction per triangle shows as facets.
+      vec2 uphill=vUphill/max(1e-4,length(vUphill));
       vec3 grain=textureGrad(uDetailTex,geo*vec2(977.,1333.),gx/97.,gy/97.).rgb-.5;
       vec3 bank=bankColour(geo,vec2(uphill.x/max(.25,uGeoBasis.x),uphill.y))*(1.+.35*grain.r+.2*grain.g);
       image.rgb=mix(bank,image.rgb,image.a);
