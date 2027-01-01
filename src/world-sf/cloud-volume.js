@@ -202,7 +202,7 @@ export function createCloudVolume({ stage, field, sunDir }) {
     if (!shadeGoal) {
       const x = Math.round(cam.x / 4000) * 4000 - SHADE.size / 2, z = Math.round(cam.z / 4000) * 4000 - SHADE.size / 2;
       if (shadeAt && shadeAt.x === x && shadeAt.z === z && shadeAt.fills === stats.fills && shade.sun.distanceToSquared(sunDir) < 1e-4) return;
-      // (the volumes first; but at 16 times the speed they are never ready, and a map the camera is about to leave is worse than a coarse one)
+      // (the volumes first; but at many times the speed they are never ready, and a map the camera is about to leave is worse than a coarse one)
       if (levels.some((l) => l.jobs.length) && !(shadeAt && Math.max(Math.abs(x - shadeAt.x), Math.abs(z - shadeAt.z)) >= SHADE.size / 5)) return;
       shadeGoal = { x, z, fills: stats.fills }; shadeRow = 0; shadeMat.uniforms.uSunDir.value.copy(sunDir);
     }
