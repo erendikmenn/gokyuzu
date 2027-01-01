@@ -3,6 +3,7 @@
 Sizes are those of common things of each kind (in metres); no model copies a certain site, vehicle or ship.
 make(near, hurt, T) -> (Part, Burn or None); T: the cells of the texture (cells() below).
 """
+import itertools
 import math
 import random
 
@@ -157,10 +158,9 @@ def radar_base(near, hurt, T):
                 p.bar(mix(j, t / 4), mix(i, (t + 1) / 4), 0.09, STEEL)
                 p.bar(mix(i, (t + 1) / 4), mix(j, (t + 1) / 4), 0.11, STEEL)
         for k in range(18):
-            p.bar((-0.25, 1.86 - 0.041 * k, 0.4 + k * 0.33), (0.25, 1.86 - 0.041 * k, 0.4 + k * 0.33), 0.04, YELLOW)
+            p.bar((-0.25, 1.82, 0.4 + k * 0.38), (0.25, 1.82, 0.4 + k * 0.38), 0.04, YELLOW)
         for a in (-0.25, 0.25):
-            for k in range(6):
-                p.bar((a, 1.9 - 0.13 * k, 0.2 + (top + 0.4) * k / 6), (a, 1.77 - 0.13 * k, 0.2 + (top + 0.4) * (k + 1) / 6), 0.05, YELLOW)
+            p.bar((a, 1.82, 0.15), (a, 1.82, top + 0.45), 0.05, YELLOW)      # (upright, clear of the body that turns above)
     else:
         q = ((-1, -1), (1, -1), (1, 1), (-1, 1))
         for i in range(4):
@@ -334,6 +334,7 @@ def chassis(near, hurt, T):
             p.sheet((a * 0.8, -3.72, 1.0), (a * X, -3.72, 1.0), (a * X, -3.0, 1.0), (a * 0.8, -3.0, 1.0), 1, 1, body)
             p.block(a * 0.95 - 0.26, a * 0.95 + 0.26, -0.9, 0.35, 0.62, 1.12, DARK, T['plate'], bottom=True)
             p.block(a * 1.03 - 0.2, a * 1.03 + 0.2, 3.35, 3.38, 0.35, 0.95, RUBBER)
+            p.bar((a * 0.45, 3.365, 0.96), (a * 1.23, 3.365, 0.96), 0.06, BLACK)
     for s in (-2.35, 1.35, 2.65):
         p.bar((-0.9, s, 0.6), (0.9, s, 0.6), 0.16, BLACK)
     # the cab: a section along x, its windows cells of the texture
@@ -368,7 +369,8 @@ def chassis(near, hurt, T):
         for a in (-1, 1):
             p.block(a * 0.95 - 0.13, a * 0.95 + 0.13, -3.8, -3.72, 1.12, 1.36, srgb('#d8dcd8') if not hurt else CHAR)
             p.bar((a * 0.45, -4.02, 0.72), (a * 0.45, -3.9, 0.72), 0.1, BLACK)
-            p.block(a * 1.0 - 0.12, a * 1.0 + 0.12, 3.72, 3.77, 0.8, 0.95, RED)
+            p.block(a * 1.0 - 0.12, a * 1.0 + 0.12, 3.7, 3.77, 0.88, 1.03, RED)
+        p.bar((-1.15, 3.66, 0.95), (1.15, 3.66, 0.95), 0.1, BLACK, 0.2)
         p.drum(-1.1, -1.35, 0.9, 3.0, 0.07, 8, BLACK)
         p.drum(0.95, -1.4, 0.62, 1.5, 0.3, 12, DARK)
     return p
@@ -436,7 +438,7 @@ def tanker(near, hurt, T):
     if near:
         for a in (-1, 1):
             p.bar((a * 0.28, 3.86, 0.9), (a * 0.28, 3.78, 2.95), 0.04, DARK)
-            p.tube([(a * 1.24, -0.9, 1.55), (a * 1.27, 1.3, 1.5), (a * 1.24, 3.5, 1.55)], 0.06, BLACK, 6)
+            p.tube([(a * 1.1, -0.9, 1.55), (a * 1.07, 1.3, 1.5), (a * 1.1, 3.5, 1.55)], 0.06, BLACK, 6)
         for k in range(7):
             p.bar((-0.28, 3.85, 1.0 + k * 0.29), (0.28, 3.85, 1.0 + k * 0.29), 0.035, DARK)
         p.block(-0.6, 0.6, 3.6, 3.95, 0.75, 1.15, STEEL, T['louvre'], bottom=True)
@@ -517,12 +519,12 @@ def ship(near, hurt, T):
             at = len(p.v)
             p.block(-4.15, 4.15, q + 0.03, r - 0.03, f + 1.5, f + 1.85, srgb('#8b8f86'), T['plate'], (3, 1, 1) if near else (1, 1, 1), True)
             if broken and i in (1, 2, 3):
-                p.moved(lean(roll=(38, -24, 61)[i - 1], pitch=(18, -33, 9)[i - 1], turn=(12, 40, -20)[i - 1], at=(0, (q + r) / 2, f + 1.6), to=((1.8, -1.2, 3.4)[i - 1], (q + r) / 2, f + (0.4, 0.2, 1.1)[i - 1])), at)
+                p.moved(lean(roll=(38, -24, 61)[i - 1], pitch=(18, -33, 9)[i - 1], turn=(12, 40, -20)[i - 1], at=(0, (q + r) / 2, f + 1.6), to=((0.3, 0.1, 1.3)[i - 1], (q + r) / 2, f + (0.75, 0.5, 1.8)[i - 1])), at)
         if broken:
             p.block(-5.4, 5.4, s0 - 0.6, s1 + 0.6, f - 1.9, f - 1.8, CHAR, T['plate'], (3, 4, 1))
     # the house aft
     paint = srgb('#cfcfc4')
-    for z0, z1, x, s0, s1 in ((2.1, 5.0, 5.2, 21, 34.5), (5.0, 7.6, 4.7, 21.6, 32), (7.6, 10.2, 4.3, 22, 29.5)):
+    for z0, z1, x, s0, s1 in ((2.1, 5.0, 5.2, 21, 33), (5.0, 7.6, 4.7, 21.6, 32), (7.6, 10.2, 4.3, 22, 29.5)):
         p.block(-x, x, s0, s1, z0, z1, paint, T['plate'], (4, 5, 1) if near else (2, 3, 1) if hurt else (1, 1, 1))
         p.block(-x - 0.35, x + 0.35, s0 - 0.35, s1 + 0.5, z1, z1 + 0.14, srgb('#69706c'), T['deck'], (2, 2, 1) if near else (1, 1, 1), True)
         if near:
@@ -570,7 +572,11 @@ def ship(near, hurt, T):
         for a in (-1, 1):
             # what stands along the sides
             line = [(a * max(0.02, rib(i / nu, None)[0] - 0.03), *rib(i / nu, None)[1:]) for i in range(nu + 1)]
-            p.tube(line, 0.09, hull, 4)
+            gone = [hurt and a > 0 and math.dist(q, holes[0][:3]) < holes[0][3] + 0.6 for q in line]      # (no rail across the hole)
+            for lost, piece in itertools.groupby(zip(gone, line), lambda q: q[0]):
+                piece = [q for _, q in piece]
+                if not lost and len(piece) > 1:
+                    p.tube(piece, 0.09, hull, 4)
             for s in (-32, -28.5, 19.6, 35.5):
                 for d in (-0.35, 0.35):
                     p.drum(a * (wide(s) - 0.9), s + d, dz(s), dz(s) + 0.65, 0.16, 8, BLACK)
