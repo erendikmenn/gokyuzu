@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
+import { depthStandIns } from '../src/core/shadow-programs.js';
 import { airfieldPrograms, gameAirfield } from '../src/maps/world/game-airfield.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
@@ -18,11 +19,19 @@ scene.fog=new THREE.FogExp2(0,1e-5);
 const three=WebGLPrograms({getRenderTarget:()=>null,state:{buffers:{depth:{getReversed:()=>false}}},
   outputColorSpace:THREE.SRGBColorSpace,toneMapping:THREE.ACESFilmicToneMapping,shadowMap:{enabled:true,type:0}},
   {get:()=>null},{has:()=>false},{precision:'highp',getMaxPrecision:p=>p},{},{numPlanes:0,numIntersection:0});
-const signature=mesh=>three.getProgramCacheKey(three.getParameters(mesh.material,lights,[],scene,mesh,[]));
-for (const night of [0,.95]) {
+// A program is reused by its key alone: with another source under the same key
+// the real mesh would be drawn with the stand-in's shader.
+function signature(mesh) {
+  const parameters=three.getParameters(mesh.material,lights,[],scene,mesh,[]);
+  const shader={uniforms:{},vertexShader:parameters.vertexShader,fragmentShader:parameters.fragmentShader};
+  mesh.material.onBeforeCompile(shader,renderer);
+  return three.getProgramCacheKey(parameters)+shader.vertexShader+shader.fragmentShader;
+}
+for (const night of [0,.05,.95]) {
   const hidden=new Set(),programs=airfieldPrograms(night,renderer);
   assert.equal(programs.visible,false);
   programs.traverse(o=>{if(o.isMesh)hidden.add(signature(o));});
+  const shadows=new Set(depthStandIns(programs).map(signature));
   // An airport without a plan gets the provisional stand with its pad.
   for (const [code,streamed] of [['KJFK',false],['KJFK',true],['TEST',true]]) {
     const record={...sample('KJFK'),id:code},utm=freeGrid(record),{field,airport}=airportRecord(record,utm);
@@ -34,6 +43,8 @@ for (const night of [0,.95]) {
       names.add(name);
       assert.ok(hidden.has(signature(o)),name+' would link its program in flight, night '+night);
     });
+    for (const caster of depthStandIns(root))
+      assert.ok(shadows.has(signature(caster)),(caster.name || caster.parent.name)+' would link its shadow in flight');
     assert.equal(names.has('gate-underlay'),code==='TEST');
     if(code==='TEST'){site.dispose();continue;}
     // The terminal lamps reach the pavement and its paint after dark only.
