@@ -167,7 +167,8 @@ export function palacioBarolo(m) {
       else box(x,9,-D/2,3,38,3,stone);
     }
   }
-  if(detail)for(const y of [5.4,20,34])box(X,y,0,W+.9,.6,D+.9,pale);
+  // None on the party wall: the next house touches it.
+  if(detail)for(const y of [5.4,20,34])box(X+.22,y,0,W+.45,.6,D+.9,pale);
   box(X,48.4,0,W+1.4,1,D+1.4,pale);
   // Mansard with two rows of round dormers.
   hip(m,X,0,W+.4,D+.4,49.4,8.6,slate,3.4);

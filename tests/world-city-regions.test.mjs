@@ -199,7 +199,7 @@ for(const [id,towns] of Object.entries({
   us_central:`ElPaso 31.759,-106.487; EaglePass 28.709,-100.5; EidsonRoad 28.677,-100.487; Brownsville 25.908,-97.52; Laredo 27.506,-99.508; Hidalgo 26.1,-98.263; Roma 26.405,-98.998; Presidio 29.561,-104.372; DelRio 29.363,-100.897;
     GrosseIle 42.129,-83.144; Detroit 42.331,-83.046; Trenton 42.139,-83.178; SaultSteMarieMI 46.495,-84.345; InternationalFalls 48.601,-93.411; Sumas 49,-122.265; PointRoberts 48.985,-123.078; Blaine 48.994,-122.747`,
   us_southwest:`SanLuis 32.487,-114.782; Nogales 31.34,-110.934; Douglas 31.345,-109.545; Naco 31.335,-109.948; Calexico 32.679,-115.499; SanYsidro 32.552,-117.043; Yuma 32.693,-114.628`,
-  none:`Kreuzlingen 47.65,9.175; Basel 47.557,7.59; Schaffhausen 47.696,8.635; Stein 47.66,8.86; Skalica 48.845,17.226; Bratislava 48.145,17.11; Petržalka 48.12,17.11;
+  none:`VillaO'Higgins -48.468,-72.561; LagoVerde -44.24,-71.85; Ocós 14.509,-92.193; Kreuzlingen 47.65,9.175; Basel 47.557,7.59; Schaffhausen 47.696,8.635; Stein 47.66,8.86; Skalica 48.845,17.226; Bratislava 48.145,17.11; Petržalka 48.12,17.11;
     Vaduz 47.141,9.521; StMargrethen 47.452,9.638; Maribor 46.558,15.646; Šentilj 46.681,15.655; Dravograd 46.588,15.02; KranjskaGora 46.485,13.785; Komárno 47.763,18.128;
     Štúrovo 47.799,18.718; Suifenhe 44.4,131.15; Manzhouli 49.6,117.44; Diepoldsau 47.386,9.656; Šahy 48.073,18.95; Oradea 47.05,21.93; Arad 46.18,21.32; Subotica 46.1,19.665; Čakovec 46.384,16.434; Lendava 46.563,16.451; Brest 52.095,23.7;
     Grodno 53.68,23.83; Lviv 49.84,24.03; Chop 48.43,22.2; Kharkiv 49.99,36.23; Minsk 53.9,27.56; Orsha 54.51,30.42; Vitebsk 55.19,30.2; Mariupol 47.1,37.55;
@@ -211,20 +211,23 @@ for(const [id,towns] of Object.entries({
     SantaRosa -4.22,-69.96; Lethem 3.38,-59.8; SantaElena 4.602,-61.11; StGeorges 3.89,-51.8; Bermejo -22.735,-64.343; Santiago -33.45,-70.66; PuertoNatales -51.73,-72.5; PuntaArenas -53.16,-70.91; Porvenir -53.295,-70.37;
     PuertoWilliams -54.935,-67.61; Osorno -40.57,-73.13; Futaleufú -43.185,-71.868; ChileChico -46.54,-71.72; LosAndes -32.83,-70.6; CiudadTecúnUmán 14.677,-92.14; Malacatán 14.91,-92.06; LaMesilla 15.64,-91.98; CorozalBelize 18.39,-88.39;
     SanPedroBelize 17.92,-87.96; Flores 16.93,-89.89; LaHabana 23.13,-82.38; Nanawa -25.267,-57.68; Alberdi -26.185,-58.145; Stanley -51.7,-57.85`,
-  brazil:`FozdoIguaçu -25.547,-54.588; Uruguaiana -29.76,-57.085; Livramento -30.89,-55.532; Jaguarão -32.566,-53.376; Quaraí -30.387,-56.451; Itaqui -29.125,-56.553; SãoBorja -28.66,-56.004; PortoXavier -27.906,-55.137; DionísioCerqueira -26.255,-53.64;
+  brazil:`PlácidoDeCastro -10.3257,-67.1814; FozdoIguaçu -25.547,-54.588; Uruguaiana -29.76,-57.085; Livramento -30.89,-55.532; Jaguarão -32.566,-53.376; Quaraí -30.387,-56.451; Itaqui -29.125,-56.553; SãoBorja -28.66,-56.004; PortoXavier -27.906,-55.137; DionísioCerqueira -26.255,-53.64;
     Barracão -26.254,-53.632; Guaíra -24.08,-54.257; BelaVista -22.108,-56.521; PortoMurtinho -21.699,-57.883; Corumbá -19.009,-57.653; Cáceres -16.07,-57.68; GuajaráMirim -10.783,-65.339; Brasiléia -11.01,-68.748; Assis -10.941,-69.567;
     Tabatinga -4.24,-69.938; Bonfim 3.362,-59.833; Pacaraima 4.48,-61.148; Oiapoque 3.843,-51.835; Manaus -3.13,-60.02; Belém -1.455,-48.5; Noronha -3.84,-32.41; RioBranco -9.97,-67.81; SantaVitória -33.52,-53.368;
     Recife -8.06,-34.88; Rio -22.9,-43.18; Cabo -22.97,-42.02; Florianópolis -27.6,-48.55`,
-  argentina:`BuenosAires -34.61,-58.38; PuertoIguazú -25.598,-54.573; PasoDeLosLibres -29.713,-57.088; Rivera -30.905,-55.55; Chuy -33.697,-53.46; RíoBranco -32.598,-53.385; Artigas -30.4,-56.468; BellaUnión -30.26,-57.599; Alvear -29.1,-56.55;
+  argentina:`ElSoberbio -27.3035,-54.1956; SanAntonio -26.0667,-53.7341; Yapeyú -29.4666,-56.8164; Itatí -27.2644,-58.2385; PuertoRico -26.8143,-55.0305; BuenosAires -34.61,-58.38; PuertoIguazú -25.598,-54.573; PasoDeLosLibres -29.713,-57.088; Rivera -30.905,-55.55; Chuy -33.697,-53.46; RíoBranco -32.598,-53.385; Artigas -30.4,-56.468; BellaUnión -30.26,-57.599; Alvear -29.1,-56.55;
     SantoTomé -28.55,-56.04; SanJavier -27.87,-55.137; Posadas -27.367,-55.896; Clorinda -25.284,-57.718; Formosa -26.185,-58.175; LaQuiaca -22.105,-65.6; AguasBlancas -22.725,-64.36; SalvadorMazza -22.05,-63.69; Mendoza -32.89,-68.845;
     Bariloche -41.134,-71.31; Esquel -42.91,-71.32; ElCalafate -50.338,-72.265; RíoTurbio -51.535,-72.338; RíoGallegos -51.623,-69.218; RíoGrande -53.787,-67.71; Ushuaia -54.806,-68.306; Montevideo -34.906,-56.19; PuntaDelEste -34.963,-54.944;
     Colonia -34.471,-57.85; MarDelPlata -38,-57.55; ComodoroRivadavia -45.865,-67.48; PuertoMadryn -42.77,-65.04; Salta -24.789,-65.41; SanMartínDeLosAndes -40.157,-71.353; VillaLaAngostura -40.762,-71.645; ElChaltén -49.331,-72.886; LosAntiguos -46.55,-71.625`,
-  mexico:`Tijuana 32.532,-117.038; Ensenada 31.865,-116.6; Tecate 32.566,-116.632; Mexicali 32.652,-115.468; LosAlgodones 32.716,-114.729; SanLuisRíoColorado 32.456,-114.772; Sonoyta 31.861,-112.854; HeroicaNogales 31.319,-110.946; AguaPrieta 31.324,-109.549;
+  mexico:`Metapa 14.836,-92.1915; LópezRayón 14.6216,-92.1868; LaLibertad 14.5916,-92.1928; BrisasDelSuchiate 14.5359,-92.2236; PuertoBalleto 21.634,-106.536; Tijuana 32.532,-117.038; Ensenada 31.865,-116.6; Tecate 32.566,-116.632; Mexicali 32.652,-115.468; LosAlgodones 32.716,-114.729; SanLuisRíoColorado 32.456,-114.772; Sonoyta 31.861,-112.854; HeroicaNogales 31.319,-110.946; AguaPrieta 31.324,-109.549;
     CiudadJuárez 31.72,-106.461; Ojinaga 29.564,-104.416; CiudadAcuña 29.324,-100.93; PiedrasNegras 28.7,-100.523; NuevoLaredo 27.476,-99.516; CiudadMiguelAlemán 26.398,-99.029; Reynosa 26.081,-98.288; Matamoros 25.88,-97.504; Tapachula 14.905,-92.263;
     Talismán 14.963,-92.148; CiudadCuauhtémoc 15.66,-92.0; Comitán 16.25,-92.13; Tenosique 17.475,-91.425; Chetumal 18.5,-88.305; Cancún 21.16,-86.85; Cozumel 20.51,-86.95; Tulum 20.21,-87.46; LaPaz 24.14,-110.31;
     CaboSanLucas 22.89,-109.91; PuertoVallarta 20.61,-105.23; Mérida 20.97,-89.62; IslaMujeres 21.25,-86.75; CiudadDeMéxico 19.43,-99.13; Frontera 16.81,-90.89; Jiménez 29.066,-100.685`,
-}))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),(-?[\d.]+)/g))
-  assert.equal(at(...middleOf(+lat,+lon))||'none',id,name);
+})){
+  const list=[...towns.matchAll(/([^;\s]+) (-?[\d.]+),(-?[\d.]+)/g)];
+  assert.equal(list.length,towns.split(';').filter(t=>t.trim()).length,id+': every town is read');
+  for(const [,name,lat,lon] of list)assert.equal(at(...middleOf(+lat,+lon))||'none',id,name);
+}
 // A cell asks once, at its middle. An old town smaller than its own cell must
 // still reach it, or its unmeasured houses stay 5 m flat.
 for(const {id,cores} of regions.filter(r=>/^(portugal|midi|brazil|argentina|mexico)$/.test(r.id)))for(const [lat,lon] of cores) {

@@ -40,9 +40,10 @@ for(const detail of [false,true]) {
   assert.ok(stadium.roof(100,0)>24,'roof over the stands');
   stadium.dispose();
 
-  // Both decks run through the mast, 12 and 24 m above the river.
-  const bridge=measure('ponte-estaiada',detail);
-  assert.ok(bridge.count(p=>p.y>137.5)>0,'head of the mast');
+  // The map's two roads pass between the legs, over the lower tie.
+  const bridge=measure('ponte-estaiada',detail),through=y=>!!bridge.hit([0,y,-60],[0,0,1]);
+  assert.ok(through(4.5)&&through(93),'tie and crossing of the legs');
+  for(const y of [6.5,9,12,16,20,30])assert.ok(!through(y),'free for the roads at '+y);
   bridge.dispose();
 
   // The saucer is wider than its foot.

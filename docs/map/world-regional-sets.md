@@ -76,12 +76,12 @@ Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Avusturya'dan Rusya'ya kadarki 
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
 karesinin ortasına bakar, bu yüzden çizgi 450'den çok sınır kasabasında kare ortasına göre ayarlandı
 (`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf, České Velenice, Madawaska ve Calais
-komşunun setini, Teksas'taki Roma ortak dokuları giyer. Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorry İspanya'nın; Montgenèvre, Val-d'Isère, Tignes, Sainte-Foy-Tarentaise ve Montvalezan İtalya'nın; Llívia, Airole ve Olivetta San Michele `midi` setindedir. Gaillard karesini Thônex ile paylaşır ve ortak dokuları giyer, Soral ve Chancy `midi` setini, Portekiz'in Vila köyü (42,03, -8,16) İspanya'nın setini giyer, Saint-Gingolph'un Fransız yakası ortak dokulardadır. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
+komşunun setini giyer. Teksas'taki Roma, Ciudad Miguel Alemán ile aynı karededir ve Meksika'nın setindedir. Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorry İspanya'nın; Montgenèvre, Val-d'Isère, Tignes, Sainte-Foy-Tarentaise ve Montvalezan İtalya'nın; Llívia, Airole ve Olivetta San Michele `midi` setindedir. Gaillard karesini Thônex ile paylaşır ve ortak dokuları giyer, Soral ve Chancy `midi` setini, Portekiz'in Vila köyü (42,03, -8,16) İspanya'nın setini giyer, Saint-Gingolph'un Fransız yakası ortak dokulardadır. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 
 İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer.
 
 Latin Amerika'nın kara sınırları da Natural Earth 1:10m çizgileridir ve seksenden çok sınır kasabasında kare ortasına göre
-ayarlandı. Meksika kayıtta ABD'den sonra gelir, Rio Grande'nin kuzeyi ABD setlerinde kalır. Aynı kareyi paylaşan ikiz kasabalardan
+ayarlandı. Meksika kayıtta ABD'den sonra gelir, Rio Grande'nin kuzeyi Roma dışında ABD setlerinde kalır. Aynı kareyi paylaşan ikiz kasabalardan
 Chuí Uruguay'ın, Bernardo de Irigoyen ve Capitán Bado Brezilya'nın, Villazón Arjantin'in setini; Ponta Porã ve Ciudad Hidalgo ortak dokuları giyer. Şili, Peru, Kolombiya ve
 bölgenin öbür ülkelerinin henüz seti yoktur.
 

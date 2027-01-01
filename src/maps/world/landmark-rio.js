@@ -96,17 +96,16 @@ export function paoDeAcucar(m) {
   box(-18,-3,8,18,4,14,wallColour);box(-18,1,8,13,3.4,10,glass);box(-18,4.4,8,16,.6,13,roof);
   box(22,-3,-4,26,3.6,12,wallColour);
   if(detail)for(let i=0;i<8;i++)for(const s of sides)beam([-49+i*3.2,1,2+s*7.7],[-49+i*3.2,5.2,2+s*7.7],.16,roof);
-  // Two carrying cables to the Morro da Urca and a cabin on each.
-  const from=[-50,3,2], to=[-738,-176,151], sag=26, n=detail?20:8;
-  const at=(t,o)=>[from[0]+(to[0]-from[0])*t+o*.21,from[1]+(to[1]-from[1])*t-4*sag*t*(1-t),from[2]+(to[2]-from[2])*t+o*.98];
+  // Two carrying cables to the map's own station on the Morro da Urca, and a
+  // cabin on each.
+  const from=[-50,3,2], to=[-866,-177,267], sag=26, n=detail?20:8;
+  const at=(t,o)=>[from[0]+(to[0]-from[0])*t+o*.31,from[1]+(to[1]-from[1])*t-4*sag*t*(1-t),from[2]+(to[2]-from[2])*t+o*.95];
   for(const o of [-3.2,3.2]) {
     for(let i=0;i<n;i++)beam(at(i/n,o),at((i+1)/n,o),detail?.09:.22,0x33373a);
     const [x,y,z]=at(o<0?.34:.66,o);
     beam([x,y,z],[x,y-3,z],.12,0x44484a);
     box(x,y-6,z,6.4,3.2,2.8,night?glow(0xffe4ae):0x9fb4bd);box(x,y-2.8,z,6.6,.3,3,roof);box(x,y-6.3,z,6.6,.4,3,0xd8a83c);
   }
-  // Upper end of the line on the Morro da Urca.
-  box(to[0]-10,to[1]-10,to[2]+2,22,14,16,wallColour);box(to[0]-10,to[1]+4,to[2]+2,25,.8,19,roof);
 }
 
 // The pitch runs along Z. A white roof of cables and cloth rings it.
