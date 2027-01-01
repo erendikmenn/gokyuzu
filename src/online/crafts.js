@@ -250,7 +250,8 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
       const level = flameGeo.attributes.aLevel.array, P = lampGeo.attributes.position.array, A = lampGeo.attributes.aGlow.array;
       let nl = 0;
       for (const c of list) {
-        const kit = this.want(c.aircraft);
+        const kit = this.want(c.aircraft), l = c.stores ? carried(c.aircraft, c.stores) : null;      // (asked for beside the type, not after it)
+        if (l) l.used = time;
         if (!kit.ready) continue;
         const d = c.pos.distanceTo(eye), dead = c.flags & FLAG.crashed;
         // far away a real aircraft is still a speck: never thinner than about four pixels, at most 2.5 times its size
@@ -258,8 +259,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
         m4.compose(p.subVectors(c.pos, anchor), c.quat, one.setScalar(size));
         blades[c.slot] = (blades[c.slot] + dt * 27 * c.rotor) % (2 * Math.PI);
         kit.near = Math.min(kit.near, d);
-        const l = c.stores ? carried(c.aircraft, c.stores) : null, seen = px * kit.span * size > SPECK * d;
-        if (l) l.used = time;
+        const seen = px * kit.span * size > SPECK * d;
         if (l?.ready && c.armed && seen) { const m = l.near && d < NEAR ? l.near : l.far; if (m.count < OTHERS) put(m, m4); m.castShadow ||= !phone && d < SHADOWS; }
         if (seen) for (const x of kit.parts) {
           if (x.baked && !stays(x.baked, l?.load)) continue;
