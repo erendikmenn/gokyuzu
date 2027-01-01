@@ -29,9 +29,9 @@ async function open(page,query){
 }
 function collisions() {
   const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
-  const controls=Array.from(document.querySelectorAll('.gd-radar,.gd-flare,.gd-fire,.gd-status,.gd-score,.gkx-btn,.gkx-stick')).filter(visible);
+  const controls=Array.from(document.querySelectorAll('.gd-radar,.gd-flare,.gd-fire,.gd-status,.gd-score,.gd-threat,.gd-edge b,.gd-edge span,.gkx-btn,.gkx-stick')).filter(visible);
   const issues=[];
-  for(const el of controls.filter(e=>e.className.startsWith('gd-'))){
+  for(const el of controls.filter(e=>e.closest('.gd'))){
     const box=el.getBoundingClientRect();
     if(box.left<0 || box.top<0 || box.bottom>innerHeight || box.right>innerWidth)issues.push(el.className+' offscreen');
     if(el.tagName==='BUTTON') {
@@ -91,6 +91,11 @@ async function exercise() {
   await p.locator('.gd-new').tap();
   await run();
   assert.notEqual((await current()).seed,369);
+  await p.setViewportSize({width:568,height:320});
+  await p.waitForFunction(()=>window.__game.duel.match.enemy.lock===1,null,{timeout:80000});
+  await snap(p,'phone-threat');
+  const issues=await p.evaluate(collisions);
+  if(issues.length)layout.push({width:568,issues});
   await p.close();
   const d=await pages(false,1280,720);
   await open(d,'mode=dogfight&aircraft=f35&difficulty=hard');

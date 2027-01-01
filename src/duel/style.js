@@ -22,7 +22,7 @@ export const DUEL_CSS=`
 .gd-active .gd-mark i::before{right:100%}.gd-active .gd-mark i::after{left:100%}
 .gd-mark span,.gd-edge span{position:absolute;white-space:nowrap;left:0;top:-51px;transform:translateX(-50%);border-radius:5px;padding:4px 7px;background:var(--panel);font:700 12px var(--gk-mono)}
 .gd-edge b{display:block;font:800 32px/32px var(--gk-mono);color:var(--red);text-shadow:0 1px 4px #070b12;position:absolute;width:32px;text-align:center;margin:-16px}
-.gd-edge span{top:20px}
+.gd-edge span{top:24px}
 .gd .gd-below span{top:29px}
 .gd-threat{top:125px;color:#ffd1b6;background:#552616eb;width:218px;padding:8px;font-size:12px;letter-spacing:.7px}
 .gd-threat b,.gd-threat span{display:block}.gd-threat span{font:600 12px var(--gk-mono)}
@@ -68,7 +68,7 @@ export const DUEL_CSS=`
 .gd-status strong{font-size:12px}.gd-status>div{margin:4px 0 0}.gd-event{bottom:16%;font-size:14px}
 .gd button.gd-radar{right:calc(50% + min(27vw,152px) + 6px);bottom:max(9px,env(safe-area-inset-bottom))}
 .gd-flight button{font-size:12px;min-width:61px;height:51px;padding:3px}
-.gd-mark i{width:29px;height:29px;margin:-14px}.gd-mark span,.gd-edge span{font-size:10px;top:-41px}.gd-edge span{top:19px}
+.gd-mark i{width:29px;height:29px;margin:-14px}.gd-mark span,.gd-edge span{font-size:10px;top:-41px}.gd-edge span{top:24px}
 .gd-card{padding:15px 21px}.gd-kicker{font-size:10px}.gd-card h1{font-size:25px;margin:4px 0}.gd-card p{font-size:12px}
 .gd-match{padding:5px;margin:10px 0}.gd-match b{font-size:20px}.gd-brief div{font-size:12px;padding:3px}.gd-buttons{margin-top:12px}.gd button.gd-play{padding:9px}.gd-count{font-size:55px}
 }

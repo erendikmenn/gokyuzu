@@ -9,6 +9,7 @@ const stamp=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStar
 const set=(element,value)=>{if (element.textContent!==value) element.textContent=value;};
 const hide=(element,value)=>{if (element.hidden!==value) element.hidden=value;};
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+const health=n=>'▰'.repeat(GOAL-n)+'▱'.repeat(n);
 const cap=(x,y)=>'translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0)';
 
 export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}) {
@@ -120,7 +121,6 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     hide(count,true);hide(flight,false);
     const t=s.elapsed;
     const {you,enemy}=s;
-    const health=n=>'▰'.repeat(GOAL-n)+'▱'.repeat(n);
     set(me,health(s.rivalScore));set(them,health(s.score));
     set(time,stamp(Math.max(0,Math.ceil(LIMIT+(s.bonusTime?EXTRA:0)-t-1e-6))));
     set(clockTitle,s.bonusTime?$t('ALTIN PUAN'):'DOGFIGHT');
@@ -146,7 +146,11 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     }else{
       if (Math.abs(dx)+Math.abs(dy)<.001) dy=1;
       const f=Math.min((w/2-safeX)/Math.max(.001,Math.abs(dx)),(h/2-safeY)/Math.max(.001,Math.abs(dy)));
-      const edgeY=deck ? clamp(h*.5+dy*f,Math.min(h*.18,85)+57,h-112) : h*.5+dy*f;
+      // Leave room for the complete arrow and label between the warning
+      // above and the two rows of controls on small landscape screens.
+      const top=deck?Math.min(h*.18,85)+57:Math.min(h*.51,h>570?210:165);
+      const bottom=touch && w<=640 ? 145 : 112;
+      const edgeY=clamp(h*.5+dy*f,top,Math.max(top,h-bottom));
       edge.style.transform=cap(w*.5+dx*f,edgeY);
       arrow.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
       set(edgeText,(behind?$t('Arkada · '):'')+dist);
