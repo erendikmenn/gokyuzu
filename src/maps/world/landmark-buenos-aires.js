@@ -25,8 +25,8 @@ export function obelisco(m) {
 
 // The arch and the Plaza de Mayo are at -Z, the river side at +Z.
 export function casaRosada(m) {
-  const {box,face,beam,detail,night}=m, pink=0xcf8575, trim=0xf0d9cb, slate=0x6f7f7c, red=0xb0604a, court=0x9a9284, glass=night?glow(0xffcf8a):0x41434a;
-  wash(m,[dark,slate,court,red],.75,0xffb9a0,.003);
+  const {box,face,beam,detail,night}=m, pink=0xbf7266, trim=0xf0d9cb, slate=0x6f7f7c, red=0xb0604a, court=0x9a9284, glass=night?glow(0xffcf8a):0x41434a;
+  wash(m,[dark,slate,court,red],.62,0xffc4b0,.003);
   const rows=detail?[[.8,3.6],[6.6,4],[12.8,3.6]]:[[1,5],[8,8]],o={cornice:trim,rows,bay:4.7,size:.4,trim,out:.5};
   const part=(x0,x1,z0,z1,h,only,mansard=2.6)=>{
     const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;

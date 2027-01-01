@@ -647,8 +647,9 @@ function checkReplacement(site,parts) {
     const models=near.map(([s,x,n])=>{
       const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
       // A model that stands in the ground of the height data is measured from
-      // its own foot, like the parts of the map, one raised above it from there.
-      mesh.position.set(x,Math.max(0,s.sinkM||0),-n);
+      // its own foot, like the parts of the map. The two peaks of Rio bring
+      // their own rock and are measured from its top.
+      mesh.position.set(x,s.sinkM<-20?0:s.sinkM||0,-n);
       mesh.updateMatrixWorld();
       return mesh;
     });

@@ -238,19 +238,20 @@ export function monumentoRevolucion(m) {
 export function soumaya(m) {
   const {box,face,beam,detail,night}=m, tones=night?[0x7f8b95,0x858f99,0x79858f]:[0xb6bec3,0xbec5c9,0xaeb7bc], joint=0x8b959b;
   wash(m,[joint],.7,0xdfeaff,.006);
-  // Plans from the survey. Its steps become one smooth flare up to the roof.
+  // Plans from the survey. Its steps become one smooth flare: the thin edge
+  // of the roof is the widest line above the waist.
   const plans=[
     [-4,[[-38.1,9],[-40.3,4.9],[-40.6,2.1],[-38.7,-2.6],[-15.4,-22.9],[-10.9,-25.5],[28.4,-30.7],[35.6,-30.3],[37.9,-28.6],[40.1,-25.3],[40.6,-19.7],[33.6,17],[30.8,24.8],[25.4,28.9],[19.3,30.6],[-4.2,30.6],[-17.6,28.3],[-25.4,24.8]]],
     [1,0],
     [5,[[-32,6.5],[-32.6,1.7],[-31.2,-1.8],[-15.7,-16.6],[-9.6,-19.8],[22.9,-25],[27.7,-23.9],[31,-19.4],[31.5,-13.8],[28.9,7.6],[26,16.2],[21,20.7],[18.6,22.2],[5.8,22.4],[-7.7,22.5],[-16.8,20.8],[-22.7,18.5],[-26.9,14.7]]],
     [9,[[-26.8,4.8],[-26.1,.4],[-24.8,-2.3],[-17.2,-9.9],[-9.8,-15.1],[3.2,-20],[18.9,-23.6],[25.6,-22.8],[28.3,-19.9],[29,-11.5],[27.4,5.1],[24.6,12.9],[20.4,16.7],[-.4,19.6],[-7.6,20.1],[-14.7,18.9],[-20.5,15]]],
-    [13.5,[[-22.4,5.4],[-21.3,-.1],[-19.2,-2.8],[-7.2,-12.2],[18.9,-23.6],[21.7,-23.8],[26.3,-19.6],[26.6,5.1],[24.7,10.6],[18.9,15.1],[-.4,19.6],[-12,19.5],[-16.6,16],[-20.7,10.7]]],
-    [17,[[-20.9,7.1],[-20.2,1.9],[-18.1,-.8],[-4.4,-12.4],[13,-25.1],[19,-26.6],[22,-25.9],[26,-17.4],[28.4,2.8],[27.6,7],[23,12.4],[6,20.8],[-7,24],[-11.2,21.8],[-19.5,10.3]]],
-    [23.5,[[-22,8.6],[-21.8,5],[8,-31],[14.8,-34],[18.2,-34.2],[21.4,-31],[37,1.4],[37.8,4.4],[36.8,8],[4,35.4],[-.4,38.6],[-3.8,38.4],[-7.4,35]]],
-    [31,[[-23.8,8.9],[-23.6,4.9],[11.8,-33.9],[15.6,-36.5],[18.4,-36.7],[21.8,-33],[40.7,2.2],[41.4,4.6],[40.7,9],[1.2,42.4],[0,43.6],[-3.2,43.4],[-7,40]]],
-    [36.6,1.005],[42.4,.985],[44.6,.95],[45.3,.9],
+    [15,[[-22.4,5.4],[-21.3,-.1],[-19.2,-2.8],[-7.2,-12.2],[18.9,-23.6],[21.7,-23.8],[26.3,-19.6],[26.6,5.1],[24.7,10.6],[18.9,15.1],[-.4,19.6],[-12,19.5],[-16.6,16],[-20.7,10.7]]],
+    [26,[[-20.9,7.1],[-20.2,1.9],[-18.1,-.8],[-4.4,-12.4],[13,-25.1],[19,-26.6],[22,-25.9],[26,-17.4],[28.4,2.8],[27.6,7],[23,12.4],[6,20.8],[-7,24],[-11.2,21.8],[-19.5,10.3]]],
+    [39.5,[[-22,8.6],[-21.8,5],[8,-31],[14.8,-34],[18.2,-34.2],[21.4,-31],[37,1.4],[37.8,4.4],[36.8,8],[4,35.4],[-.4,38.6],[-3.8,38.4],[-7.4,35]]],
+    [45,[[-23.8,8.9],[-23.6,4.9],[11.8,-33.9],[15.6,-36.5],[18.4,-36.7],[21.8,-33],[40.7,2.2],[41.4,4.6],[40.7,9],[1.2,42.4],[0,43.6],[-3.2,43.4],[-7,40]]],
+    [45.4,.985],
   ];
-  const cx=7.6,cz=3,n=detail?72:20,ring=[];
+  const cx=7.6,cz=3,n=detail?108:20,ring=[];
   let shape;
   // Distance from the middle to the outline, for every direction.
   const reach=(poly,a)=>{const s=Math.sin(a),c=Math.cos(a);let best=1;poly.forEach(([x,z],i)=>{const [u,v]=poly[(i+1)%poly.length],ax=x-cx,az=z-cz,dx=u-x,dz=v-z,d=s*dz-c*dx;if(Math.abs(d)<1e-9)return;const t=(ax*dz-az*dx)/d,w=(ax*c-az*s)/d;if(t>0&&w>=-1e-6&&w<=1+1e-6)best=Math.max(best,t);});return best;};
@@ -260,14 +261,12 @@ export function soumaya(m) {
     ring.push(shape.map((r,i)=>{const a=i*tau/n,q=(r*(1-round)+mean*round)*k;return [cx+q*Math.sin(a),y,cz+q*Math.cos(a)];}));
   }
   for(let j=1;j<ring.length;j++) {
-    const a=ring[j-1],b=ring[j],steps=detail?Math.max(1,Math.round((b[0][1]-a[0][1])/2)):1;
+    const a=ring[j-1],b=ring[j],steps=detail?Math.max(1,Math.round((b[0][1]-a[0][1])/1.6)):1;
     const mix=(i,t)=>a[i%n].map((v,q)=>v+(b[i%n][q]-v)*t);
     for(let k=0;k<steps;k++)for(let i=0;i<n;i++) {
       const t0=k/steps,t1=(k+1)/steps,tone=tones[(i*5+(j*3+k)*7+(i>>1))%3];
       face(tone,mix(i,t0),mix(i+1,t0),mix(i+1,t1),mix(i,t1));
     }
-    // Joints that mark the rows of hexagons.
-    if(detail&&j>1&&j<ring.length-1)for(let i=0;i<n;i+=1)beam(mix(i,.5),mix(i+1,.5),.07,joint);
   }
   // An almost flat white roof with a small skylight.
   const lid=ring.at(-1);
@@ -440,7 +439,7 @@ export function chapultepec(m) {
   box(0,.6,-51,10,13.4,10.6,wallColour);box(0,14,-51,11,.8,11.6,trim);
   lathe(m,0,-51,[[14.8,3.6],[19.6,3.4,wallColour],[20.2,4,trim],[21,3.6,trim],[22.6,1.4,rust],[23.4,.2,trim]],detail?12:7);
   if(detail)for(let i=0;i<6;i++){const a=(i+.5)*tau/6,q=wall(3.45*Math.sin(a),-51+3.45*Math.cos(a),Math.sin(a),Math.cos(a));m.arch(...q(0,15.4,.1),angle(q),1.5,3.4,dark,trim);}
-  for(const [x,z] of [[-25,-52],[27,-53]]){lathe(m,x,z,[[-4,4.2],[14.6,4,wallColour],[15.2,4.5,trim],[16.6,4.2,trim]],detail?12:7);}
+  for(const [x,z] of [[-25,-52],[27,-53]]){lathe(m,x,z,[[.5,4.1],[14.6,4,wallColour],[15.2,4.5,trim],[16.6,4.2,trim]],detail?12:7);}
   flag(m,0,31,-51,mexico,6,3.5);
   // Colonnade of the east terrace.
   if(detail)for(let i=0;i<9;i++)beam([-20+i*4.2,.7,-88.4],[-20+i*4.2,6,-88.4],.32,trim);

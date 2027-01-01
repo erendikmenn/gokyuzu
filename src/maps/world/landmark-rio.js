@@ -10,14 +10,14 @@ const dark=0x2c2f33, granite=0x8d857a, white=0xeeece4;
 // puts the missing rock back. levels: [height, its radius in 18 directions,
 // from +Z towards +X]. The last ring lies below the relief on every side.
 // Near by the rock turns in half steps between them.
-function peak(m,levels,crown,gentle=.66) {
+function peak(m,levels,crown,wooded=run=>run>.66) {
   const k=m.detail?2:1,n=18*k;
   const at=(j,i)=>{const [y,r]=levels[j],a=i*tau/n,c=Math.floor(i/k)%18,q=i%k?(r[c]+r[(c+1)%18])/2:r[c];return [q*Math.sin(a),y,q*Math.cos(a)];};
-  const bare=[0x78726a,0x7d766d,0x736d65], green=[0x324529,0x384b2d,0x2e4027];
+  const bare=[0x78726a,0x7d766d,0x736d65], green=[0x324529,0x35492b,0x304328];
   for(let j=1;j<levels.length;j++)for(let i=0;i<n;i++) {
     // Forest holds on the gentle slopes, the cliffs are bare.
     const c0=Math.floor(i/k),run=(levels[j][1][c0]-levels[j-1][1][c0])/(levels[j-1][0]-levels[j][0]);
-    const a=at(j,i),b=at(j,i+1),c=at(j-1,i+1),d=at(j-1,i),tone=t=>(run>gentle?green:bare)[(c0*7+j*5+t)%3];
+    const a=at(j,i),b=at(j,i+1),c=at(j-1,i+1),d=at(j-1,i),tone=t=>(wooded(run,j,c0)?green:bare)[(c0*7+j*5+t)%3];
     m.face(tone(0),a,b,c);m.face(tone(1),a,c,d);
   }
   for(let i=1;i<n-1;i++)m.face(crown,at(0,0),at(0,i),at(0,i+1));
@@ -81,7 +81,7 @@ export function cristoRedentor(m) {
 // The summit is seen from the Morro da Urca along +X.
 export function paoDeAcucar(m) {
   const {box,beam,detail,night}=m, roof=0xcfd3d2, glass=0x5b7078, wallColour=0xd8d2c4;
-  wash(m,[0x324529,0x384b2d,0x2e4027],.5,0xffe2b8,0);
+  wash(m,[0x324529,0x35492b,0x304328,0x34452a],.5,0xffe2b8,0);
   // One mass: steep to the west, a long shoulder to the sea in the east.
   peak(m,[
     [0,[20,22,26,34,40,36,27,21,18,18,20,24,34,44,40,30,23,21]],
@@ -94,7 +94,7 @@ export function paoDeAcucar(m) {
     [-230,[151,165,203,281,365,315,216,165,144,140,143,144,143,140,142,147,151,151]],
     [-300,[169,185,229,323,436,367,244,185,160,156,159,159,156,152,155,161,167,169]],
     [-400,[187,205,254,363,500,418,276,208,181,176,177,172,165,160,163,172,182,186]],
-  ],0x34452a,1.6);
+  ],0x34452a,(run,j,c)=>j<3||j===3&&c>1&&c<7);
   // Cable car station on the western lip, with terraces and a flat roof.
   box(-38,-14,2,26,15,18,wallColour);box(-38,1,2,22,4.2,15,glass);box(-38,5.2,2,27,.8,19,roof);
   box(-18,-9,8,18,10,14,wallColour);box(-18,1,8,13,3.4,10,glass);box(-18,4.4,8,16,.6,13,roof);
@@ -270,8 +270,8 @@ export function museuDoAmanha(m) {
       f(under,p(a,s,.42,-.6),p(a,s,0,-.6),p(b,s,0,-.6),p(b,s,.42,-.6));
       f(under,p(a,s,1,-.1),p(a,s,.42,-.6),p(b,s,.42,-.6),p(b,s,1,-.1));
       f(shade,p(b,s,1),p(b,s,.42),p(a,s,.42),p(a,s,1));
-      const lift=i%2?1.2:.3,wing=[p(a,s,.44,.3),p(b,s,.44,lift+.3),p(b,s,1.18,lift+.9),p(a,s,1.06,.2)];
-      f(i%2?steel:pale,wing[0],wing[3],wing[2],wing[1]);const low=wing.map(([x,y,z])=>[x,y-.25,z]);f(under,...low);f(pale,wing[2],wing[3],low[3],low[2]);f(under,wing[1],wing[2],low[2],low[1]);f(under,wing[3],wing[0],low[0],low[3]);
+      const lift=i%2?.9:.3,wing=[p(a,s,.44,.3),p(b,s,.44,lift+.3),p(b,s,1.18,lift+.9),p(a,s,1.06,.2)];
+      f(i%2?steel:pale,wing[0],wing[3],wing[2],wing[1]);const low=wing.map(([x,y,z])=>[x,y-.25,z]);f(under,...low);f(pale,wing[2],wing[3],low[3],low[2]);f(pale,wing[0],wing[1],p(b,s,.42),p(a,s,.42));f(under,wing[1],wing[2],low[2],low[1]);f(under,wing[3],wing[0],low[0],low[3]);
       if(detail){beam(p(a,s,.44,.1),p(a,s,1.1,.1),.22,steel);beam(p(a,s,0,-.3),p(b,s,1,-.4),.2,under);}
     }
     beam(p(a,0,0),p(b,0,0),detail?.45:.7,steel);
@@ -284,7 +284,7 @@ export function museuDoAmanha(m) {
   for(const e of sides){const q=S(84*e),y=q[2]+2.4,k=q[1]*.8,t=[[X(84*e)-k,y,84*e],[X(84*e)+k,y,84*e],[X(84*e),q[3]-.5,84*e]];face(glass,...(e>0?t:t.reverse()));}
   if(detail)for(const s of sides)for(let i=0;i<=20;i++){const z=-84+i*8.4,q=S(z);beam([X(z)+s*q[1]*.82,4.6,z],[X(z)+s*q[1]*.82,q[2]+2.2,z],.18,steel);}
   // Gardens with palms at both ends of the pier.
-  for(const q of [[[12,-152],[20,-152],[21.4,-96],[17,-96]],[[9.6,104],[12.2,98],[7,128],[1.4,150],[-1,150],[3.4,128]]])prism(m,q,1.3,1.7,green,green);
+  for(const q of [[[12,-152],[20,-152],[21.4,-96],[17,-96]],[[9.6,104],[12.2,98],[6,128],[1.4,150],[-1,150],[3.4,128]]])prism(m,q,1.3,1.7,green,green);
   for(const [x,z] of detail?[[15,-147],[17.5,-138],[16,-128],[19,-118],[18,-107],[9,110],[7,120],[3.6,134],[1,144]]:[]) {
     beam([x,1.5,z],[x+.3,8.4,z],.16,0x85786a);
     for(let i=0;i<7;i++){const a=i*tau/7,c=Math.sin(a),s=Math.cos(a);const q=[[x+.3,8.6,z],[x+c*1.6+s*.5,9.1,z+s*1.6-c*.5],[x+c*3,7.4,z+s*3],[x+c*1.6-s*.5,9.1,z+s*1.6+c*.5]];face(green,...q);face(green,...q.map(([u,y,v])=>[u,y-.05,v]).reverse());}

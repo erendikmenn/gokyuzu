@@ -36,9 +36,9 @@ for(const detail of [false,true]) {
   assert.ok(arch.hit([6,27,-40],[0,0,1]),'wall above the arch');
   arch.dispose();
 
-  // Waist at 13 m, widest at 24 m.
+  // Waist at 15 m, widest at the edge of the roof.
   const museum=measure('soumaya',detail),width=y=>museum.hit([-80,y,3],[1,0,0]).x-museum.hit([80,y,3],[-1,0,0]).x;
-  assert.ok(-width(13.5)<50&&-width(25)>58,'waist '+[width(13.5),width(25)]);
+  assert.ok(-width(15)<50&&-width(44)>58,'waist '+[width(15),width(44)]);
   // The stairs lead up to the door in the southern corner, none to the others.
   assert.ok(museum.roof(37.5,26.5)>-1,'stairs');
   assert.ok((museum.roof(8,-35)??-9)<-3,'no stairs in the north');
