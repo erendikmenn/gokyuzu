@@ -227,7 +227,7 @@ export function jamaMasjid(m) {
   }
   dome(x-1.4,z0,8.7,f+12.3,5,14.6);
   // Open arcades around the court and three gates above their stairs.
-  const side=[[1,57,0,1,0,119,5.4],[0,4.5,-57,0,-1,105,5.4],[0,4.5,57,0,1,105,5.4]];
+  const side=[[1,57,0,1,0,119,5.4],[0,0,-57,0,-1,114,5.4],[0,0,57,0,1,114,5.4]];
   for(const [,X,Z,u,v,w,d] of side) {
     box(X-u*2.7,f,Z-v*2.7,u?d:w,6.2,u?w:d,redstone);
     box(X-u*2.7,f+6.2,Z-v*2.7,u?d+.5:w,.5,u?w:d+.5,cream);
@@ -260,8 +260,8 @@ export function jamaMasjid(m) {
       box(u?X+run/2:X,-8,u?.8:Z+v*run/2,u?run:wide,8+y,u?wide:run,j%2?0xb0644a:0xa65a43);
     }
   }
-  for(const s of sides)for(const u of [-45,54.3])chhatri(m,u,f+6.7,s*54.3,1.9,2.6,redstone,marble,{rise:2.2,tip:1});
+  for(const s of sides)for(const u of [-54.3,54.3])chhatri(m,u,f+6.7,s*54.3,1.9,2.6,redstone,marble,{rise:2.2,tip:1});
   // Ablution tank in the middle of the court.
-  box(8,f,1,17,.5,15,marble);
-  box(8,f+.5,1,15,.06,13,0x4f7f86);
+  box(0,f,1,17,.5,15,marble);
+  box(0,f+.5,1,15,.06,13,0x4f7f86);
 }
