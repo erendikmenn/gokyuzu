@@ -332,8 +332,10 @@ const karakoram=[
  *          never shown, a narrow front stays blank
  * slim     cells whose last quarter holds one whole window, for the narrow
  *          sides of a bay
- * lowRise  cells with a front of two whole storeys. A higher building wears
- *          one of `modern` instead
+ * lowRise  cells with a front of two whole storeys, which are stretched a
+ *          little. A building 1.4 times their height wears one of `modern`
+ * terrace  old blocks above this height in metres have flat roofs for the
+ *          most part (the fourth share of `tiled`), default: pitched
  * house    a small building below this height in metres is a house (9)
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
@@ -1500,7 +1502,7 @@ export const regions=[{
   rear:'himalaya_valley',
   cores:[[27.672,85.428,1],[34.094,74.808,1.7],[27.7,85.33,6.3],[28.21,83.985,3.6],[27.472,89.639,3.3],[27.43,89.415,3],[34.164,77.585,3],[31.104,77.173,2.3],
     [27.329,88.613,2.6],[27.042,88.263,2.3],[30.454,78.078,2.3],[32.735,74.87,4],[30.322,78.04,4.7],[29.956,78.17,3.3],
-    [27.012,84.88,2.3],[26.456,87.275,3],[26.728,85.925,2.3]],
+    [27.012,84.88,2.3],[26.456,87.275,3],[26.728,85.925,2.3],[28.05,81.617,2.3]],
   // Kathmandu, Patan and Bhaktapur between their temples, the valley around
   // them; Srinagar on the Jhelum; Thimphu, Paro and Leh; the hill stations; the
   // towns at the foot of the hills have flat roofs.
@@ -1510,7 +1512,7 @@ export const regions=[{
     ...[[27.472,89.639,4000],[27.43,89.415,3500]].map(at=>[...at,['himalaya_rabsel'],[7,15],.95]),
     [34.164,77.585,3500,['himalaya_rabsel'],[5,9],.02],
     ...[[31.104,77.173,2500],[27.329,88.613,3000],[27.042,88.263,2500],[30.454,78.078,2500]].map(at=>[...at,['himalaya_hill','himalaya_hill','himalaya_valley'],[7,15],.8]),
-    ...[[32.735,74.87,5000],[30.322,78.04,6000],[29.956,78.17,4000],[27.012,84.88,2500],[26.456,87.275,3500],[26.728,85.925,2500]].map(at=>[...at,['himalaya_hill','himalaya_valley','himalaya_hill'],[6,11],.06])],
+    ...[[32.735,74.87,5000],[30.322,78.04,6000],[29.956,78.17,4000],[27.012,84.88,2500],[26.456,87.275,3500],[26.728,85.925,2500],[28.05,81.617,2500]].map(at=>[...at,['himalaya_hill','himalaya_valley','himalaya_hill'],[6,11],.06])],
   // Singha Durbar and Kaiser Mahal in Kathmandu.
   places:[[27.6977,85.324,90,'stone'],[27.7146,85.3143,35,'stone']],
   age:.2,
@@ -1550,7 +1552,7 @@ export const regions=[{
     [23.833,91.28,.9],[22.54,88.37,7],[22.587,88.32,3],[23.62,90.5,1.5],[23.79,90.4,7.3],[22.35,91.82,4]],
   // The Post Office, Raj Bhavan and the Indian Museum, all pale; Dalhousie Square, the houses of north Kolkata and of Bhowanipore, the city
   // around them, Howrah; old Dhaka, the rest of Dhaka, Chattogram.
-  quarters:[...[[22.5716,88.3475,30],[22.5673,88.3475,90],[22.5579,88.351,60]].map(at=>[...at,['bengal_kolkata'],[13,22],.02]),
+  quarters:[...[[22.573,88.3475,40],[22.5673,88.3475,90],[22.5579,88.351,60]].map(at=>[...at,['bengal_kolkata'],[13,22],.02]),
     [22.5715,88.349,600,['bengal_writers','bengal_kolkata','bengal_writers','bengal_kolkata'],[13,22],.02],
     ...[[22.588,88.363,2200],[22.53,88.345,1500],[22.552,88.355,900]].map(at=>[...at,['bengal_kolkata','bengal_kolkata','bengal_puran','bengal_kolkata','bengal_barred'],[7.5,15],.02]),
     ...[[22.54,88.37,9500],[22.587,88.32,3500]].map(at=>[...at,['bengal_barred','bengal_kolkata','bengal_barred','bengal_puran','bengal_barred'],[6,13],.1]),
@@ -1598,7 +1600,7 @@ export const regions=[{
     [21.147,79.104,1.2],[17.44,78.5,1.1],[13.094,80.285,1.5],[13.04,80.234,1.3],[12.965,77.577,1.5],[12.306,76.655,1.1],[9.92,78.12,1.2],
     [11.0,76.965,1.1],[16.515,80.62,1],[17.7,83.3,1],[19.118,72.907,1.6],[15.498,73.828,2.1],[15.275,73.958,2],[9.965,76.245,1.8],[12.868,74.84,3],
     [11.25,75.777,2.6],[9.98,76.285,3],[8.487,76.947,3],[17.363,78.474,2.6],[11.934,79.834,1.2],[17.445,78.38,4.3],[12.975,77.745,4.3],[12.93,80.23,3.6],
-    [19.125,72.845,4.3],[19.235,72.858,4.3],[19.2,72.975,3.6],[19.065,73.005,3.6],[12.932,77.625,3],[13.085,80.21,3]],
+    [19.125,72.845,4.3],[19.235,72.858,4.3],[19.2,72.975,3.6],[19.065,73.005,3.6],[12.932,77.625,3],[13.085,80.21,3],[19.078,72.893,2.9],[19.225,73.11,4.3],[12.99,77.553,2.3],[12.925,77.583,2.3],[13.006,80.255,2.3]],
   // Marine Drive and the west of the Oval, the Fort, the lanes of Girgaum and
   // Kalbadevi, the mills of Parel, Dadar and Matunga; Powai; Panaji, Margao, Kochi
   // and Mangaluru under tiles; the old cities of Hyderabad, Chennai and
@@ -1613,8 +1615,8 @@ export const regions=[{
     ...[[12.868,74.84,3500],[11.25,75.777,3000],[9.98,76.285,3500],[8.487,76.947,3500]].map(at=>[...at,['south_india_painted','south_india_stained','south_india_painted'],[4.5,10],.65]),
     ...[[17.363,78.474,3000],[13.094,80.285,1700],[12.965,77.577,1700],[18.515,73.856,1500]].map(at=>[...at,['south_india_stained','south_india_painted','south_india_chawl','south_india_stained'],[6,13],.12]),
     [11.934,79.834,900,[['south_india_painted',frenchTown],'south_india_painted',['south_india_painted',frenchTown]],[6,10],.3],
-    ...[[19.125,72.845,5500],[19.235,72.858,5500],[19.2,72.975,4500],[19.065,73.005,4500]].map(at=>[...at,['south_india_stained','south_india_balconies','south_india_stained'],[9,19],.04]),
-    ...[[12.932,77.625,3500],[13.085,80.21,3500]].map(at=>[...at,['south_india_stained','south_india_painted','south_india_balconies','south_india_stained'],[7,14],.05]),
+    ...[[19.125,72.845,5500],[19.235,72.858,5500],[19.2,72.975,4500],[19.065,73.005,4500],[19.078,72.893,3500],[19.225,73.11,5500]].map(at=>[...at,['south_india_stained','south_india_balconies','south_india_stained'],[9,19],.04]),
+    ...[[12.932,77.625,3500],[13.085,80.21,3500],[12.99,77.553,2500],[12.925,77.583,2500],[13.006,80.255,2500]].map(at=>[...at,['south_india_stained','south_india_painted','south_india_balconies','south_india_stained'],[7,14],.05]),
     ...[[17.445,78.38,5500],[12.975,77.745,5500],[12.93,80.23,4500]].map(at=>[...at,['south_india_balconies','south_india_balconies','south_india_stained','south_india_balconies'],[9,18],.04])],
   // Mumbai: the University and the High Court, the Municipal Corporation, the
   // General Post Office, the Museum, Crawford Market; Mysore Palace, the
@@ -1623,6 +1625,7 @@ export const regions=[{
   age:.14,
   rise:[5,12],
   tiled:[.28,.05,.35,.03],
+  terrace:11,
   clay:true,
   deck:'roof_concrete',
   pitched:[600,19],
@@ -1677,9 +1680,9 @@ export const regions=[{
     ...[[28.72,77.1,4800],[28.585,77.05,4500],[28.57,77.34,5500],[28.652,77.187,2800],[28.695,77.185,3500]].map(at=>[...at,['north_india_boards','north_india_boards','north_india_floors','north_india_boards'],[8,15]]),
     ...[[28.665,77.285,5500],[25.6,85.12,6000]].map(at=>[...at,['north_india_bare','north_india_boards','north_india_bare'],[6,13]])],
   // Delhi: the Red Fort, the Secretariats, the round Parliament and the new
-  // one, the National Museum, Akshardham; the fort of Agra; the City Palace of Jaipur;
+  // one, the National Museum, Akshardham; the fort of Agra; the City Palace and the Hawa Mahal of Jaipur;
   // the Bara Imambara; the High Court of Allahabad.
-  places:[[28.6562,77.241,260,'castle'],[28.653,77.2412,260,'castle'],[28.659,77.2412,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,'castle'],[26.9258,75.8237,80,'stone'],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone']],
+  places:[[28.6562,77.241,260,'castle'],[28.653,77.2412,260,'castle'],[28.659,77.2412,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,'castle'],[26.9258,75.8237,80,'stone'],[26.9239,75.8267,25,'stone'],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone']],
   age:.14,
   rise:[5,12],
   tiled:[.97,.93,.97],
@@ -1741,7 +1744,7 @@ for(const r of regions) {
   r.quarters??=[];
   r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
-    r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name),slim:!!r.slim?.includes(name)});
+    r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name),slim:!!r.slim?.includes(name),low:!!r.lowRise?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   [r.ground,r.roof]=r.cells.slice(6);
   r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles,roofs&&{...r.roof,tints:roofs}]);
@@ -1878,10 +1881,10 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   let wall=list[draw(seed,3)%list.length];
   // Columns of two storeys under a cornice would be cut off above them.
-  if(r.lowRise?.includes(wall.name)&&height>=1.25*wall.height)wall=r.modern[draw(seed,3)%r.modern.length];
+  if(r.lowRise?.includes(wall.name)&&height>1.4*wall.height)wall=r.modern[draw(seed,3)%r.modern.length];
   // Tall post-war blocks end in a terrace. Where houses may be tall, a
   // small one in an old row has the roof of its row. A fourth share is for the old blocks higher than a gable.
-  const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:!old?1:r.tiled[3]!==undefined&&height>r.pitched[1]?3:0];
+  const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:!old?1:r.tiled[3]!==undefined&&height>(r.terrace??r.pitched[1])?3:0];
   return {wall,
     ground:civic||house&&key%4||r.quiet&&around(r.quiet,lastLat,lastLon,{cx,cz})?undefined:r.ground,
     roof:draw(seed,6)/256<tiled?around(r.quarters,lastLat,lastLon,{cx,cz},undefined,6)||r.roof:undefined};
