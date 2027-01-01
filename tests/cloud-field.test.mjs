@@ -215,7 +215,8 @@ for (const regionView of [null, { value: new THREE.Matrix4() }]) {
   assert.ok(skin.customProgramCacheKey() === own && lamp.customProgramCacheKey() === plainLamp);
   for (const [m, lib] of [[one, 'standard'], [wake, 'lambert']]) {
     const sh = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib[lib].fragmentShader }; m.onBeforeCompile(sh, null);
-    assert.ok(sh.fragmentShader.split('float sfCloudOpen(').length === 2 && ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].every((l) => sh.fragmentShader.split(l).length === 2 && sh.fragmentShader.includes(l + ' directLight.color *= cloudOpen * uCloudSun.z;')) && sh.fragmentShader.includes('stormLight( cloudAt') && sh.uniforms.uCloudSun === wetU.uCloudSun, `${lib}: three's sun is where the change expects it`);
+    assert.ok(sh.fragmentShader.split('float sfCloudOpen(').length === 2 && ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].every((l) => sh.fragmentShader.split(l).length === 2 && sh.fragmentShader.includes(l + ' directLight.color *= cloudOpen * uCloudSun.z;')) && sh.fragmentShader.includes('+= material.diffuseColor * stormLight( cloudAt')   // (the colour a wet runway has got darker in)
+       && sh.uniforms.uCloudSun === wetU.uCloudSun, `${lib}: three's sun is where the change expects it`);
   }
   // (the land beyond the tiles and San Francisco's fog bank are no layers of standing things, but the sun is theirs too)
   const { createFogBank } = await import('../src/world-sf/environment-fogbank.js'), bank = createFogBank({ sunDir: sun, sunE: [1, 1, 1], amb: [0.1, 0.1, 0.1] }).mesh, ringM = new THREE.MeshStandardMaterial(), ring = new THREE.Mesh(new THREE.BufferGeometry(), ringM);

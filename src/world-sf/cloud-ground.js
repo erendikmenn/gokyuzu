@@ -97,7 +97,7 @@ export function shadeStanding(scene, uniforms, { storm = false, night = false } 
 #if defined( RE_IndirectDiffuse )
   iblIrradiance = sfUnderCloud( iblIrradiance, cloudOpen );
 #endif
-${storm ? 'reflectedLight.directDiffuse += diffuseColor.rgb * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
+${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
   };
   const painted = (sh) => {
     Object.assign(sh.uniforms, uniforms);
