@@ -35,3 +35,24 @@ service.request(base,'yerli',manifest('f16',readLoad('f16','yerli')),true,view);
 service.cancel(); service.update(30,view);
 assert.equal(loads.length,1);
 console.log('PASS nearest military runway, inventory text, flight and wrong field rejection, hold, cancellation and delivery');
+
+const {requestLine, rearmRadio} = await import('../src/weapons/rearm-radio.js');
+const line = (id, preset) => requestLine({list:manifest(id,readLoad(id,preset))});
+assert.equal(line('f16','mk82'),'mixed');
+assert.equal(line('f16','yerli'),'air');
+assert.equal(line('f4','mk82'),'bomb');
+assert.equal(line('f4','som'),'missile');
+assert.equal(requestLine({same:true}),'same');
+const plays=[], previous=globalThis.fetch;
+globalThis.fetch=async()=>({arrayBuffer:async()=>new ArrayBuffer(1)});
+try {
+  const radio=rearmRadio({input:{},context:{state:'running',currentTime:0,decodeAudioData:async()=>({}),
+    createBufferSource:()=>({connect(){},disconnect(){},stop(){},start(t,s,d){plays.push([t,s,d]);}})}});
+  const stale=radio.play('empty','air','copy');
+  radio.stop();await stale;
+  assert.equal(plays.length,0);
+  await radio.play('empty','mixed','copy');
+  assert.equal(plays.length,3);
+  assert.ok(plays[2][0]>plays[1][0]+plays[1][2]);
+}finally{globalThis.fetch=previous}
+console.log('PASS load-specific radio and cancellation before decode');
