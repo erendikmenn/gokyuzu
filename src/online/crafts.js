@@ -36,8 +36,8 @@ const LAMPS = [['light_nav_L', 'red', 'nav'], ['light_nav_R', 'green', 'nav'], [
 const LAMPS_MAX = 9 * OTHERS;
 const NEAR = 90, LOADS = OTHERS + 1;     // m: nearer than this the stores' own models (as the player's own); loads kept ready
 const SPECK = 0.7, SHADOWS = 4000;      // px: thinner than this nothing of it is drawn; m: farther than this nobody casts a shadow
-/** Between the steps of making a type ready the flight gets its frames. */
-const breath = () => new Promise((go) => setTimeout(go, 0));
+/** Between the steps of making a type ready the flight gets its frames: each step waits for one (or a little, where none are drawn). */
+const breath = () => new Promise((go) => { const late = setTimeout(go, 50); requestAnimationFrame(() => { clearTimeout(late); setTimeout(go, 0); }); });
 const m4 = new THREE.Matrix4(), part = new THREE.Matrix4(), turn = new THREE.Matrix4(), v = new THREE.Vector3(), p = new THREE.Vector3(), eye = new THREE.Vector3(), one = new THREE.Vector3();
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
 
@@ -147,6 +147,20 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
   scene.add(root);
   // Programs first, picture after: hidden until they are linked. (Drawing none of them is not enough: the card is asked for
   // the program all the same, and the frame waits for it.) One type after the other, or they would link in each other's way.
+  // What the first draw of a mesh still costs (its triangles and pictures go up, Direct3D fits the program to them) comes one mesh a frame: too
+  // small to be seen, before the type is shown. All parts of a type at once, or of several, made one long frame.
+  const first = [], speck = new THREE.Matrix4().makeScale(1e-6, 1e-6, 1e-6);
+  let drawn = null;      // the mesh whose first draw is this frame's
+  function warm(group, meshes, ready) {
+    for (const m of meshes) { m.visible = false; m.count = 1; speck.toArray(m.instanceMatrix.array); m.instanceMatrix.needsUpdate = true; }
+    group.visible = true;
+    first.push(...meshes.map((mesh, i) => ({ group, mesh, ready: i === meshes.length - 1 && ready })));
+  }
+  function nextFirst() {
+    if (drawn) { drawn.mesh.visible = false; drawn.mesh.count = 0; if (drawn.ready && drawn.group.parent) drawn.ready(); }
+    do drawn = first.shift(); while (drawn && !drawn.group.parent);      // (gone meanwhile)
+    if (drawn) drawn.mesh.visible = true;
+  }
   let queue = Promise.all([compile(flames), compile(lamps)]).catch(() => {});
 
   // ---- what they carry
@@ -162,18 +176,18 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     if (l.gone) return;
     const pieces = piecesOf(l.id, l.load);
     if (!pieces.length) return;      // (inside KAAN's body: nothing to see)
-    const { from, material, merge } = await models(), group = new THREE.Group(); group.matrixAutoUpdate = false; group.visible = false;
+    const { from, material, merge } = await models(), group = new THREE.Group(), made = []; group.matrixAutoUpdate = false; group.visible = false;
     for (const k of phone ? ['far'] : ['far', 'near']) {
       await breath();
       const g = merge(pieces, from, k === 'far'); if (!g) return;
-      const m = l[k] = instanced(g, material, OTHERS); m.visible = true; m.receiveShadow = !phone;
-      group.add(m);
+      const m = l[k] = instanced(g, material, OTHERS); m.visible = true; m.receiveShadow = m.castShadow = !phone;      // (its shadow's program is linked as well)
+      group.add(m); made.push(m);
     }
     l.group = group;
     if (l.gone) { for (const m of [l.near, l.far]) { m?.geometry.dispose(); m?.dispose(); } return; }
     root.add(group);
     try { await compile(group); } catch { /* the first draw links them */ }
-    group.visible = true; l.ready = true;
+    warm(group, made, () => { l.ready = true; });
   }
   /** What somebody carries, from its text; asked for once. */
   function carried(id, text) {
@@ -200,8 +214,9 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     }
     root.add(group);
     try { await compile(group); } catch { /* the first draw links them */ }
-    group.visible = true;
-    Object.assign(kit, read, { group, ready: true });
+    if (kit.gone) return;
+    Object.assign(kit, read, { group });
+    warm(group, read.parts.map((x) => x.mesh), () => { kit.ready = true; });
   }
   const put = (mesh, m) => { m.toArray(mesh.instanceMatrix.array, mesh.count * 16); mesh.count++; };
   const close = (mesh) => { mesh.visible = mesh.count > 0; if (mesh.count) mesh.instanceMatrix.needsUpdate = true; };
@@ -217,6 +232,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     },
     update(dt, list, camera, anchor, height) {
       time += dt;
+      nextFirst();
       root.matrix.makeTranslation(anchor.x, anchor.y, anchor.z); root.matrixWorldNeedsUpdate = true;
       camera.getWorldPosition(eye);
       const px = height / (2 * Math.tan(camera.fov * Math.PI / 360)) * (camera.zoom || 1);
