@@ -1,4 +1,6 @@
 [
+ {"id": "luanda", "from": "FNLU", "lat": -8.9000, "lon": 13.2170, "hdg": 0},
+ {"id": "kano", "from": "DNKN", "lat": 11.9600, "lon": 8.5140, "hdg": 0},
  {"id": "delhi", "from": "VIDP", "start": [28.5665, 77.1031], "lat": 28.6200, "lon": 77.2300, "hdg": 0},
  {"id": "fes", "from": "GMFF", "start": [33.9273, -4.9780], "lat": 34.0350, "lon": -4.9750, "hdg": 0}
 ]
