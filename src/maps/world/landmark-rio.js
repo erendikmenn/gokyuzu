@@ -362,6 +362,7 @@ export function copacabanaPalace(m) {
   prism(m,[[-36,21.2],[-.6,25.9],[-2.8,40.2],[-38,35.8]],10.4,10.55,green,green);prism(m,[[-31,24.6],[-8,27.6],[-9.6,38],[-32.6,35]],10.5,10.65,court,court);
   for(const q of [[[1.8,62.6],[2.9,50.3],[29.8,53.6],[28.2,66.7]],[[-45.6,57],[-43.8,44.6],[-14.7,48],[-16.5,60.4]]]){lot(m,q,10.4,15,plaster,tile,{bay:4,rows:[[11.6,2.2]],size:.4,trim});m.skin(inset(q,-.3).map(([x,z])=>[x,15,z]),inset(q,4).map(([x,z])=>[x,17.2,z]),tile);}
   lot(m,[[-13.5,39.2],[4.5,41.8],[1.4,66],[-16.9,62.6]],10.4,16,plaster,trim,{bay:4,rows:[[12,2.4]],size:.4,trim});
+  prism(m,[[-16.9,62.8],[-16.2,65.5],[-8.4,67.9],[-.9,68.1],[1.2,66.2]],-5,4,plaster,trim);
   // The pool in its court beside the hotel, with low terraces around it.
   prism(m,[[38,-7],[66,-4.4],[60.4,33.6],[35.6,32]],-5,.4,paving,paving);
   prism(m,[[44,1.9],[55.6,3.5],[52.1,28.8],[40.5,27.2]],.4,.55,pool,pool);
