@@ -107,7 +107,9 @@ function pump() {
   }
   queued.delete(next);
   running=next;
-  timeout=setTimeout(fail,2000);
+  // A page that was blocked itself hears its timer before the answer that
+  // has been waiting: give that one a turn.
+  timeout=setTimeout(()=>{timeout=setTimeout(fail,200);},2000);
   try {
     // Only the independent mask crop or the chart snapshot is ours
     // to transfer. Never detach a caller's high resolution photograph.

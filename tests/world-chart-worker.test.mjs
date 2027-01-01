@@ -109,6 +109,8 @@ const blocked=chartWater(a,tile),waiting=chartWater(b,tile);
 await yieldTurn();
 assert.equal(workers.length,3);
 fire(2000);
+assert.ok(!workers[2].closed,'an answer behind a blocked page still counts');
+fire(200);
 assert.notEqual(await blocked,a,'reacquire the transferred crop on worker failure');
 assert.notEqual(await waiting,b,'pending crop still works without a worker');
 assert.ok(workers[2].closed);
