@@ -71,14 +71,14 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
     if (map?.id === 'world') marked.geo = map.utm.inv(x,-z);
     return marked;
   }
-  function start(view, surface) {
+  function start(view) {
     clear(true);
     const p = view.position, dir = Math.atan2(-front.x, -front.z);
     const point = (d, offset) => [p.x - d * Math.sin(dir) + offset * Math.cos(dir), p.z - d * Math.cos(dir) - offset * Math.sin(dir)];
     const [x, z] = point(1500, 61);
     const y = world.getGroundHeight(x, z);
     add('drone', x, Math.max(y + 150, p.y + 75), z, dir + .04, 72);
-    // Mock surface props only in clear space, away from runways. Keep an aerial option over built-up terrain.
+    // Mock surface props only in clear space, away from runways.
     const height = Math.max(0, p.y - world.getGroundHeight(p.x, p.z));
     const d = Math.min(3750, Math.max(1050, Math.hypot(front.x, front.z) * Math.sqrt(height / 5) * view.velocity.length()));
     for (const [offset, kind] of [[-120, 'radar'], [230, 'hangar']]) {
@@ -88,16 +88,15 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
     }
     const [xx, zz] = point(2310, -340);
     add('drone', xx, Math.max(world.getGroundHeight(xx, zz) + 150, p.y + 110), zz, dir - .12, 88);
-    if (surface) targets.sort((a, b) => Number(a.kind === 'drone') - Number(b.kind === 'drone'));
   }
   function cycle(view, surface = false, heat = false) {
     trackingHeat = heat;
     if (view.onGround || holy(view.position.x, view.position.z)) return null;
     front.set(0, 0, -1).applyQuaternion(view.quaternion);
-    const suitable = t => t !== marked && !t.retired && t.live && ahead(view,t,heat);
+    const suitable = t => t !== marked && !t.retired && t.live && (!surface || t.kind !== 'drone') && ahead(view,t,heat);
     let options = targets.filter(suitable);
     if (!options.length) {
-      start(view, surface);
+      start(view);
       options = targets.filter(suitable);
     }
     lock = options[options.indexOf(lock) + 1] || null;  // final press returns to free aim

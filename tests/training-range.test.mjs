@@ -55,6 +55,12 @@ range.clear();
 console.log('PASS local props, cycling, movement, damage, destruction and exclusions');
 
 // Heat tracking skips cold surface props, even over open water.
+assert.ok(range.cycle(view,false,true).hot);
+range.unlock();
+assert.equal(range.cycle(view,true).kind,'ship','switching from IR to a bomb must skip drones');
+assert.equal(range.cycle(view,true).kind,'ship');
+assert.equal(range.cycle(view,true),null,'no airborne fallback for a bomb');
+range.clear();
 const firstHeat = range.cycle(view,false,true);
 assert.ok(firstHeat.hot);
 const otherHeat = range.cycle(view,false,true);
