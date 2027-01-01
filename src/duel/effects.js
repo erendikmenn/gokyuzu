@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { combatLoop } from '../audio/combat-loop.js';
+import { inTime } from '../core/shadow-programs.js';
 import { createFlares, dispenserPoints } from '../app/flares.js';
 import { createFx } from '../weapons/fx/index.js';
 import { createFxSound } from '../weapons/fx/sound.js';
@@ -104,7 +105,7 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
   async function prepare() {
     const tones=tone.prepare(['seeker-search','seeker-lock','rwr-fighter','launch']);
     if (fx && state.renderer) {
-      try { await fx.prepare(state.renderer); }
+      try { await inTime(fx.prepare(state.renderer)); }
       catch(e) { console.warn('[duel] effect warmup',e); }
     }
     await tones;
