@@ -116,6 +116,10 @@ const names={
   'eureka-tower':$t('Eureka Kulesi'),'australia-108':'Australia 108','arts-centre-melbourne':$t('Melbourne Sanat Merkezi'),mcg:$t('Melbourne Kriket Sahası'),
   'flinders-street':$t('Flinders Street İstasyonu'),'royal-exhibition':$t('Kraliyet Sergi Binası'),'shrine-melbourne':$t('Anma Anıtı'),
   'sky-tower':$t('Auckland Gökyüzü Kulesi'),'auckland-museum':$t('Auckland Savaş Anıtı Müzesi'),'skyline-queenstown':$t('Queenstown Teleferik İstasyonu'),
+  'taj-mahal':$t('Tac Mahal'),humayun:$t('Hümayun Türbesi'),'jama-masjid':$t('Delhi Cuma Camii'),'qutub-minar':$t('Kutub Minar'),'india-gate':$t('Hindistan Kapısı'),'lotus-temple':$t('Lotus Tapınağı'),'lahori-gate':$t('Kızıl Kale, Lahor Kapısı'),rashtrapati:'Rashtrapati Bhavan',
+  'gateway-of-india':$t('Hindistan Geçidi'),csmt:$t('Chhatrapati Shivaji Garı'),'taj-palace':'Taj Mahal Palace',antilia:'Antilia',
+  badshahi:$t('Badşahi Camii'),'minar-e-pakistan':$t('Pakistan Minaresi'),'mazar-e-quaid':$t('Cinnah’ın Türbesi'),'faisal-mosque':$t('Faysal Camii'),'harmandir-sahib':$t('Altın Tapınak'),
+  charminar:$t('Çarminar'),'victoria-memorial':$t('Victoria Anıtı'),'jatiya-sangsad':$t('Bangladeş Ulusal Meclisi'),'lotus-tower':$t('Lotus Kulesi'),boudhanath:$t('Boudhanath Stupası'),
   'sydney-harbour':$t('Sidney Liman Köprüsü')
 };
 const places=[

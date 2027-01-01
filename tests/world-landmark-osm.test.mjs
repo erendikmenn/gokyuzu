@@ -323,6 +323,28 @@ const surveyed={
   'clock-tower':[65],
   'yamoussoukro':[81,212,213,213,214,1518,2657,3090,7486,19837],
   'renaissance-monument':[],
+  'taj-mahal':{count:50,total:19467},
+  'humayun':[21,22,22,25,66,66,66,66,66,70,71,72,463,2302,8797],
+  'jama-masjid':[106,110,266,4780],
+  'qutub-minar':[147],
+  'india-gate':[54,55,57,58,216,344,490,490],
+  'lotus-temple':{count:90,total:2909},
+  'lahori-gate':[15,23,23,23,24,26,31,68,71,380,1026,2345],
+  'rashtrapati':[14,15,16,16,18,23,25,25,25,25,25,26,26,54,54,54,54,54,54,56,56,259,387,434,489,530,579,1010,16101],
+  'gateway-of-india':[83,85,154,176,373,700],
+  'csmt':[6048],
+  'taj-palace':[1056,7406],
+  'antilia':[2885],
+  'badshahi':[6048],
+  'minar-e-pakistan':[],
+  'mazar-e-quaid':[24,27,28,29,292,643,7579,15079],
+  'faisal-mosque':[33,34,35,35,109,110,112,116,210,220,221,222,761,764,764,766,766,766,773,775,32605],
+  'harmandir-sahib':[265],
+  'charminar':[16,618,618,660],
+  'victoria-memorial':[4886],
+  'jatiya-sangsad':[23,23,25,25,25,25,26,26,26,27,27,27,182,934,1121,11771],
+  'lotus-tower':[16,18,20,23,267,544,1495,5367],
+  'boudhanath':[22,50,64,858,1102,2068,3315],
 };
 // Area, base and roof (metres) of the adjoining lots closest to the
 // setbacks. Check their identity even if a different part has the same area.
@@ -386,8 +408,13 @@ const africa=['sphinx','cairo-tower','muhammad-ali','hassan-ii','zaytuna','djama
   'hillbrow-tower','ponte-city','cape-town-stadium','clock-tower','yamoussoukro','renaissance-monument'];
 const oceania=['sydney-tower','queen-victoria','st-marys-sydney','crown-sydney','eureka-tower','australia-108','arts-centre-melbourne',
   'mcg','flinders-street','royal-exhibition','shrine-melbourne','sky-tower','auckland-museum','skyline-queenstown'];
+const southAsia=['taj-mahal','humayun','jama-masjid','qutub-minar','india-gate','lotus-temple','lahori-gate','rashtrapati','gateway-of-india','csmt','taj-palace',
+  'antilia','badshahi','minar-e-pakistan','mazar-e-quaid','faisal-mosque','harmandir-sahib','charminar','victoria-memorial','jatiya-sangsad','lotus-tower','boudhanath'];
 // Cities whose tiles come from an archive of the whole planet.
-const onPlanet=[...america,...africa,...eastAsia,...oceania];
+const onPlanet=[...america,...africa,...eastAsia,...southAsia,...oceania];
+// A tile this copy of the planet lacks may lie beside it, fetched from
+// tiles.openfreemap.org/planet/20261220_080001_pt/14.
+const spare=key=>extra[key]||root+'ref/'+key.slice(4)+'.pbf';
 function range([hash,offset,length]) {
   assert.match(hash,/^[0-9a-f]{24}$/);
   assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
@@ -414,8 +441,8 @@ function readTile(key) {
   if(packed.has(key)){const b=packed.get(key);return b[0]===31?gunzipSync(b):b;}
   if(!manifest[key]) {
     // A site near the edge of its tile needs the tile next door too.
-    const file=extra[key]||root+'ref/'+key.slice(4)+'.pbf';
-    if(!existsSync(file))return;
+    const file=spare(key);
+    if(!file||!existsSync(file))return;
     assert.ok(statSync(file).size<6000000);
     return readFileSync(file);
   }
@@ -526,7 +553,11 @@ function checkSkirt(site,grid,angle) {
 const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
   'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,173,174,184],
   // The lantern over the shaft of the minaret, narrower than its part.
-  'hassan-ii':[285]};
+  'hassan-ii':[285],
+  // Three metres taller on the map than the published heights.
+  'india-gate':[216,344],boudhanath:[22],
+  // Domes of the side halls, which the model sinks behind the parapets.
+  'gateway-of-india':[83,85]};
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
 // at the foot of its part. A rim of the stadium of Cape Town.
@@ -620,13 +651,13 @@ function audit(site,moving,angle=0) {
   if(absent) {
     // An archive with one American city has the tiles of all, and so for the
     // other continents.
-    const peers=[america,africa,eastAsia,oceania].find(list=>list.includes(site.id));
+    const peers=[america,africa,eastAsia,southAsia,oceania].find(list=>list.includes(site.id));
     assert.ok(!process.env.LANDMARK_OSM||!peers?.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
   }
-  assert.ok(manifest[key]||extra[key]||packed.has(key),site.id+': the map in '+root+' has no tile '+key+
+  assert.ok(manifest[key]||existsSync(spare(key))||packed.has(key),site.id+': the map in '+root+' has no tile '+key+
     '. Use the full test extract, or move map.json away to skip this test');
   // Include both distant entrance towers at the end of the Road of Lions.
   const radius=Math.max(240,...(site.parts||[]).map(([x,z,w,d])=>Math.hypot(Math.abs(x)+w,Math.abs(z)+d)));
@@ -669,8 +700,9 @@ function audit(site,moving,angle=0) {
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
     // The university stands alone in its park, the mosque of Hassan II on its
-    // platform in the sea, the rocks off Capri in the open sea.
-    assert.equal(kept.length>0,!['faraglioni','moscow-university','hassan-ii'].includes(site.id),site.id+' neighbouring buildings');
+    // platform in the sea, the rocks off Capri in the open sea; the
+    // India Gate and the Victoria Memorial have wide lawns.
+    assert.equal(kept.length>0,!['faraglioni','moscow-university','hassan-ii','india-gate','victoria-memorial'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);

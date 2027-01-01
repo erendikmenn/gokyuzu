@@ -51,6 +51,8 @@ const through={
   gyeongbokgung:{1745:5},
   // Open pavilions and small shrines at the edges of the terraces.
   'wat-phra-kaew':{23:5,19:5,21:5,12:5},
+  // The offices which lean on the corner towers of the court.
+  badshahi:{1213:5,451:5,880:5,336:5},
 };
 
 function clip(poly,y,sign) {
