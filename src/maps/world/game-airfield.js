@@ -1,11 +1,12 @@
 // Static in the flight model's x/z frame. Mesh positions use doubles and
 // vertex buffers stay local even at the far end of an intercontinental leg.
 import * as THREE from 'three';
+import { drain } from '../../core/slices.js';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
 import { apronSpill, fieldFixtures, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
 import { airportSignMaterial } from '../../world-sf/airports_signs.js';
-import { faceUp, taxiMarkings, taxiPaintMaterial, taxiSpace } from './world-airfield-taxi.js';
+import { faceUp, taxiMarkingSteps, taxiPaintMaterial, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 import { clipTaxi, taxiJoins } from './taxi-joins.js';
@@ -24,7 +25,7 @@ import { standLead, standSpine, streamedLead } from '../../ground/stand-lead.js'
 import { taxiStrips } from '../../ground/runways.js';
 import { apronLink } from '../../ground/tow-path.js';
 import { worldGate } from './game-gate.js';
-import { installGateSign } from './game-gate-sign.js';
+import { gateSignSteps, installGateSign } from './game-gate-sign.js';
 import { rampPrograms } from '../../ground/ramp-programs.js';
 import { gateBridge } from '../../ground/gate-bridge.js';
 import { grainMap } from './airfield-material.js';
@@ -545,7 +546,9 @@ function taxiMargins(groups,night,field) {
   return shoulders.mesh('taxi-verge',-5,night,field);
 }
 
-function mappedSurfaces(plan, utm, field, night, prior) {
+// Every `yield` is a place where a nearby mount may leave the rest to the
+// next frame. Nothing of it is in the scene before the last one.
+function* surfaceSteps(plan, utm, field, night, prior) {
   const { x, z, elevation, inStrip } = field;
   const [tx, ty] = plan.tile;
   const resident = !!(plan.boundary || plan.axes);
@@ -582,13 +585,15 @@ function mappedSurfaces(plan, utm, field, night, prior) {
       gate.z - z - c * along + s * right);
     apron.polygon([[at(-66, -15), at(-66, 15), at(26, 15), at(26, -15)]], -.075);
   }
-  for (const p of plan.apron) {
+  for (const [i,p] of plan.apron.entries()) {
+    if (i%40===39) yield;
     const rings = p.map(project);
     if (!resident && rings[0].some(v => v.length() > field.radius)) continue;
     pads.push(rings);
     if (shared(rings[0])) coveredPads.push(rings);
     else apron.polygon(rings, -.065);
   }
+  yield;
   for (const p of plan.stands || []) {
     const line = project(p);
     // Suppress the estimated stand under the assigned, surveyed stop.
@@ -597,8 +602,10 @@ function mappedSurfaces(plan, utm, field, night, prior) {
   }
   const lanes = [];
   const routes=plan.taxi.map(project);
+  yield;
   const surveyed=[];
   const join=!resident && plan.taxiRefs && taxiJoins(routes,pads,field.gate?.mapped);
+  yield;
   for (const [i,p] of plan.taxi.entries()) {
     const path = routes[i];
     if (path.length<2) continue;
@@ -675,12 +682,14 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     apron.path(link.map(p=>new THREE.Vector2(p.x-x,p.z-z)),.225,4);
     taxiPaths.push(link);
   }
+  yield;
   const anchors = Array.from(plan.covered || []), walls=[];
   const pier=pierSix(plan,utm,field,routes,project,(ring,i)=>
     (resident || ring.every(p=>p.length()<=field.radius)) &&
     !field.clearance.onRunway(ring) && !shared(ring) && !plan.spans?.[i]);
   let blockedContact=false, contactRange;
   for (const [i, [h, ...footprint]] of (plan.buildings || []).entries()) {
+    if (i%60===59) yield;
     const poly = footprint.map(project);
     if (!resident && poly[0].some(p => p.length() > field.radius)) continue;
     // Suppress the duplicate city shell even when the mapped wall would
@@ -730,10 +739,12 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     const [e,n]=projectTile(utm,tx+u/4096,ty+v/4096);
     return {x:e-x,z:-n-z,ref};
   });
+  yield;
   const {trim,boards,fronts}=terminalFronts(walls,gates,field,resident);
   let ink,signs,pools,offLane,centerline = lamps.length ? fieldFixtures(lamps,types,field,night) : null;
   // worldApron consumes the complete index, including pavement already
   // drawn by an adjacent field. Limit only the renderer's draw range.
+  yield;
   const visible=apron.count();
   for (const rings of coveredPads) apron.polygon(rings,-.065);
   const ramp=apron.count() && apron.mesh('aprons',4,night,field);
@@ -742,14 +753,17 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     ramp.visible=visible>0;
   }
   if (ramp) root.add(ramp);
+  yield;
   const spill=visible && pads.length>coveredPads.length && fronts?.length && night>.04;
   const space=lanes.length || spill ?
     taxiSpace(coveredLanes.length ? lanes.concat(coveredLanes) : lanes,pads,field,walls) : null;
   let pavement,verge,margins;
+  yield;
   if (taxi.count()) {
-    if (lanes.length) ink=taxiMarkings(lanes,space,night,field,taxi.junction);
+    if (lanes.length) ink=yield* taxiMarkingSteps(lanes,space,night,field,taxi.junction);
     pavement = taxi.mesh('taxiways',4,night,field);
     root.add(pavement);
+    yield;
     if (lanes.length) {
       // Reuse the paint clearance grid. Most surveyed polylines stop at
       // another lane: a rounded end there would run beneath continuous
@@ -765,7 +779,9 @@ function mappedSurfaces(plan, utm, field, night, prior) {
         margins=null;
       }
       pavement.add(ink);
+      yield;
       centerline = taxiLights(lanes,space,field,resident,night);
+      yield;
       // At most one atlas in the streaming grid. Its owning slot follows
       // the assigned gate, not whichever tile reached the client first.
       const g = field.gate;
@@ -780,6 +796,7 @@ function mappedSurfaces(plan, utm, field, night, prior) {
     pools=apronSpill(spill ? fronts : null,space,field,resident,night,surfaces,pier?.spill);
     if (pools) ramp.add(pools);
   }
+  yield;
   if (halls.count()) {
     const terminal=halls.mesh('terminals',6,night,field);
     root.add(terminal);
@@ -1077,7 +1094,7 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
     const entry={near, key:t.key, plan, owned};
     if (plan.taxi.length || plan.apron.length || plan.buildings?.length) {
       entry.drop=surveys.claim(plan,prior=>{
-        const detail=mappedSurfaces(plan,utm,field,night,prior);
+        const detail=drain(surfaceSteps(plan,utm,field,night,prior));
         detail.root.name='aeroways-'+entry.key;
         if (entry.detail?.margins || detail.margins) marginsChanged=true;
         if (entry.detail) {
@@ -1173,7 +1190,11 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   };
 }
 
-export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
+/** The whole airport at once: behind a loading screen, and where an old one leaves in the same frame. */
+export function gameAirfield(...args) { return drain(airfieldSteps(...args)); }
+
+/** The same as a generator, for a mount in flight (vicinity.js). `object` must stay out of the scene until it returns. */
+export function* airfieldSteps(object, field, airports, utm, nightK = 0, ctx) {
   const code = field?.icao || field?.id;
   const airport = code ? airports.find(a => a.icao === code) : airports[0];
   if (!airport?.runways?.length) return null;
@@ -1216,6 +1237,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const strips = [], frames = runways.map(stripFrame), grain=runwayGrain();
   const stock=!!renderer?.isWebGPURenderer;
   const plan = residentPlan(icao,utm,frames);
+  yield;
   const inStrip = (u, v, margin, paved) => frames.some(f => f.contains(u, v, margin, paved));
   for (const [i, frame] of frames.entries()) {
     const { ends: [a, b], width } = frame;
@@ -1225,6 +1247,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     surface.name = icao + ' ' + a.ident + '/' + b.ident;
     object.add(surface);
     strips.push(surface);
+    yield;
     for (const station of [frame.start,frame.finish]) {
       const e=frame.at(0,station);
       radius = Math.max(radius, Math.hypot(e.x - x, e.z - z) + width / 2 + 450);
@@ -1236,11 +1259,13 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   // Allow the taxi line to continue to the adjacent tile. Do not enlarge
   // the terrain platform or admit distant aprons and terminal buildings.
   const taxiRadius = gate?.mapped && !plan ? radius + 180 : radius;
-  const showGate = gate && installGateSign(strips[0], gate, gate.mapped);
+  yield;
+  const showGate = gate && (yield* gateSignSteps(strips[0], gate, gate.mapped));
   if (gate) shareParkingPaint(strips[0],gate);
   // The approach arrow starts at the aircraft origin until the first
   // camera update. Initialise the parked state before exposing the group.
   showGate?.(gate);
+  yield;
   const clearance = protectedAreas(x,z,frames,gate);
   const compact = field?.streamed || renderer?.capabilities?.maxTextureSize<8192 ||
     ['phone','tablet'].includes(ctx?.quality?.deviceClass) || globalThis.matchMedia?.('(pointer:coarse)').matches;
@@ -1248,13 +1273,15 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
   const point=ctx?.infield && utm?.inv?.(gate?.x??x,-(gate?.z??z));
   const palette=infieldPalette(ctx?.infield,point,strips,frames);
   const site = { x, z, elevation, icao, shore:ctx?.shore, inStrip, gate, radius, taxiRadius, runways, airport, clearance, compact, renderer, air, stock, grain, palette };
-  const mapped = plan && mappedSurfaces(plan, utm, site, nightK);
+  const mapped = plan && (yield* surfaceSteps(plan, utm, site, nightK));
   if (mapped) {
     site.radius = radius = Math.max(radius, mapped.reach + 80);
     object.add(mapped.root);
   }
+  yield;
   const lighting = () => runwayLights(strips[0], frames, site, nightK, mapped);
   let lights = lighting();
+  yield;
   // The spatial index is only needed during construction. An unusual
   // runway ownership change can still check the retained ground paths.
   if (mapped) mapped.offLane=null;
@@ -1269,6 +1296,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     lights?.dispose();
     lights=lighting();
   },surveys);
+  yield;
   const bridge = gateBridge(strips[0], gate);
   const hall = mapped && mapped.root.getObjectByName('terminals');
   if (bridge && hall && !mapped.blockedContact && mapped.contactRange) {
@@ -1283,6 +1311,7 @@ export function gameAirfield(object, field, airports, utm, nightK = 0, ctx) {
     const stand=strips[0].getObjectByName('world-gate-'+icao);
     standApron(mapped.root.getObjectByName('taxiways') || mapped.root,site,standLead(gate,mapped.taxiPaths),stand,nightK);
   }
+  yield;
   const stream = surveys ? airportStream(object, utm, site, strips[0], nightK, bridge, surveys, ctx?.focus) : null;
   if (gate && (!stream || !bridge)) standLighting(strips[0],nightK,renderer);
   const masks=new Map(), blocked=new Set();
