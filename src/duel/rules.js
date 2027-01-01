@@ -94,10 +94,11 @@ function steer(s,p,dt,floor) {
   if (s.phase==='return' && gap<820) change(s,ahead>0?'pass':'chase');
   if (s.phase==='pass' && s.age>cfg.grace) change(s,'break');
   if (s.phase==='break' && s.age>cfg.breakTime*s.pattern.duration) change(s,'chase');
-  if (s.phase==='chase' && (s.age>8.8 || gap<85)) change(s,'cross');
+  const pursuit=!s.enemy.missiles || p.speed<150 ? 13.5 : 8.8;
+  if (s.phase==='chase' && (s.age>pursuit || gap<45)) change(s,'cross');
   if (s.phase==='cross' && (ahead>194 || s.age>12)) change(s,'pass');
   const t=s.age;
-  const playerSpeed=clamp(p.speed,110,350);
+  const playerSpeed=clamp(p.speed,110,550);
   let yaw, speed, height;
   if (s.phase==='pass') {
     const {weave,tempo}=s.pattern;
@@ -108,18 +109,23 @@ function steer(s,p,dt,floor) {
     // After a chase, sweep back through the player's field of view. No teleporting.
     const lead=445, side=s.side*laneWidth[s.level]*s.pattern.lane;
     yaw=Math.atan2(dx+sh*lead+ch*side,-dz+ch*lead-sh*side);
-    speed=clamp(playerSpeed*1.76,260,465);
+    speed=clamp(playerSpeed*1.76,260,Math.max(465,playerSpeed+105));
     height=p.y+42;
   } else if (s.phase==='break') {
     yaw=s.course + s.side*Math.min(2.2,t*cfg.turn*1.12+.2);
     speed=playerSpeed*.94; height=s.altitude+Math.sin(t*.9)*110;
   } else {
     yaw=Math.atan2(dx,-dz);
-    height=p.y+Math.sin(t*1.4+s.side)*(s.phase==='return'?18:32);
-    speed=s.phase==='return' ? Math.max(260,playerSpeed*1.24) :
-      clamp(playerSpeed*cfg.pace+(gap-275)*.17,113,345);
+    // A dry rack means a committed gun pass. Settle on the target
+    // instead of weaving the muzzle above and below it on every burst.
+    const returning=s.phase==='return';
+    height=p.y+Math.sin(t*1.4+s.side)*(returning?18:s.enemy.missiles?32:5);
+    // Fixed speed caps used to strand the rival outside cannon range
+    // when the player flew straight at high throttle.
+    speed=returning ? Math.max(260,playerSpeed*1.24) :
+      clamp(playerSpeed*Math.max(cfg.pace,.99)+(gap-275)*.17,113,Math.max(345,playerSpeed+85));
   }
-  height=clamp(height,Math.max(365,floor+180),6400);
+  height=Math.max(365,floor+180,height);
   const rate=s.phase==='return'||s.phase==='cross' ? 1.04 : cfg.turn;
   const turn=clamp(relative(yaw-b.heading)*2.6,-rate,rate);
   b.heading=relative(b.heading+turn*dt);

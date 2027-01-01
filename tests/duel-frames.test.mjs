@@ -84,7 +84,7 @@ for(const defend of [false,true]) {
   assert.equal(s.rivalScore,0);
   if (defend) assert.ok(flare(s,p));
   for(let i=0;i<135;i++) stepMatch(s,p);
-  assert.equal(s.rivalScore,defend?0:IR_DAMAGE);
+  assert.equal(s.rivalScore-s.enemy.strikes,defend?0:IR_DAMAGE);
   assert.equal(s.you.saves,defend?1:0);
 }
 const finish=createMatch('easy',7);
@@ -99,3 +99,28 @@ for(let i=40;i<220;i++)stepMatch(finish,straight(i*STEP));
 assert.equal(finish.result.seed,7);
 assert.equal(finish.result.reason,'down');
 console.log('PASS seeded replay, 24–144 fps, '+trials+' openings, radar break, flare and untimed shootdown');
+
+// A fast or high player used to get permanently stranded outside contact
+// after defeating the fourth missile. The rival must be able to close again.
+for(const speed of [110,180,350,390,420,445,520]) {
+  for(const level of ['easy','normal','hard']) {
+    const s=createMatch(level,1);
+    launchMatch(s,straight(0,speed));
+    for(let i=1;i<=60*420 && !s.result;i++){
+      const p=straight(i*STEP,speed);
+      p.y+=Math.min(7350,i*STEP*120);
+      if (s.enemy.shot?.age>.3 && !s.enemy.shot.diverted) flare(s,p);
+      stepMatch(s,p);
+    }
+    assert.equal(s.enemy.hits,0);
+    assert.ok(s.enemy.strikes>0 && s.result?.winner==='bot',level+' at '+speed);
+  }
+}
+const close=createMatch('easy',1);
+const slow=straight(0,110);
+launchMatch(close,slow);
+Object.assign(close.bot,{x:0,y:slow.y,z:65,heading:0});
+close.phase='chase';
+stepMatch(close,slow);
+assert.equal(close.enemy.strikes,3);
+console.log('PASS close-range, high-altitude and fast gun passes after decoys');
