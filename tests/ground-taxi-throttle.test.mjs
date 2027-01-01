@@ -188,3 +188,37 @@ for(const spec of [airbus,boeing,wide]){
     g.dispose();
   }
 }
+
+// Taken over by hand, the lever runs down slowly. Assisted flight switched on
+// meanwhile must not take it for a take-off, on the runway or off it.
+for(const make of models)for(const where of ['runway','taxiway']){
+  const g=groundGame('LTFM',{make,parkingBrake:false,configure(state){state.dispatch={mass:282700,fuel:95000};},
+    spawn({ends}){const r=ends.find(r=>r.ident==='36');return {x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course};}});
+  const {f,ops,press,lever,world}=g,events=[];
+  f.on('assist',e=>events.push(e.type));
+  const until=check=>{for(let n=0;n<60000;n++){if(check())return;g.step(1/60);}assert.fail('stuck in '+ops.active?.phase);};
+  const onRunway=()=>world.isOnRunway(f.position.x,f.position.z);
+  assert.ok(g.request());
+  const t=ops.active;
+  press('planIn');until(()=>t.phase==='vacate');
+  for(let ready=false;!ready;){
+    press('atc');until(()=>g.button('atc-readback'));press('atc-readback');
+    until(()=>g.button('autoIn'));press('autoIn');
+    until(()=>t.phase!=='taxiIn' || (ready=lever.throttle>.16 && onRunway()===(where==='runway')));
+    assert.notEqual(t.phase,'parked','never under power on the '+where);
+  }
+  press('manual');
+  const from=lever.throttle;
+  assert.ok(from>.15,'handed over under power');
+  f.setAssist(true);
+  for(let i=0;i<60*4;i++){
+    const was=lever.throttle;
+    g.step(1/60);
+    // The input module takes a lever the model moved.
+    if(f.pendingThrottle!=null){lever.throttle=f.pendingThrottle;f.pendingThrottle=null;}
+    assert.ok(lever.throttle<=was,where+' lever '+was+' > '+lever.throttle);
+  }
+  assert.ok(f.assist.on && lever.throttle===0 && !events.includes('takeoffPower'));
+  console.log('PASS assist switched on after the handover,',where,'from lever',from.toFixed(3));
+  g.dispose();
+}
