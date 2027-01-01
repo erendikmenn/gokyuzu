@@ -6,21 +6,48 @@ import { angle, block, figure, flag, gilt, glow, hip, inset, lathe, lot, pane, p
 
 const dark=0x2c2f33, granite=0x8d857a, white=0xeeece4;
 
+const rock=[0x78726a,0x6a655e,0x5c5852], forest=[0x324529,0x35492b,0x304328], leaves=[0x46602c,0x3b5327,0x516b31,0x5a7236];
+const noise=(a,b,c=0)=>{const s=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return s-Math.floor(s);};
+
 // The game's relief cuts the narrow peaks of Rio off by up to 190 m. This
 // puts the missing rock back. levels: [height, its radius in 18 directions,
 // from +Z towards +X]. The last ring lies below the relief on every side.
-// Near by the rock turns in half steps between them.
-function peak(m,levels,crown,wooded=run=>run>.66) {
-  const k=m.detail?2:1,n=18*k;
-  const at=(j,i)=>{const [y,r]=levels[j],a=i*tau/n,c=Math.floor(i/k)%18,q=i%k?(r[c]+r[(c+1)%18])/2:r[c];return [q*Math.sin(a),y,q*Math.cos(a)];};
-  const bare=[0x78726a,0x7d766d,0x736d65], green=[0x324529,0x35492b,0x304328];
-  for(let j=1;j<levels.length;j++)for(let i=0;i<n;i++) {
-    // Forest holds on the gentle slopes, the cliffs are bare.
-    const c0=Math.floor(i/k),run=(levels[j][1][c0]-levels[j-1][1][c0])/(levels[j-1][0]-levels[j][0]);
-    const a=at(j,i),b=at(j,i+1),c=at(j-1,i+1),d=at(j-1,i),tone=t=>(wooded(run,j,c0)?green:bare)[(c0*7+j*5+t)%3];
-    m.face(tone(0),a,b,c);m.face(tone(1),a,c,d);
+// wooded: whether forest holds on a face, by its run per metre of height,
+// its level and its direction. Near by the rock is rough, its edge with the
+// forest ragged, and crowns of trees stand on the green and a few on the
+// ledges, except where clear.
+function peak(m,levels,clear,wooded=run=>run>.66) {
+  const k=m.detail?2:1,rows=m.detail?3:1,n=18*k,last=(levels.length-1)*rows;
+  const at=(row,i)=>{
+    i%=n;
+    const j=Math.min(Math.floor(row/rows),levels.length-2),t=row/rows-j,c=Math.floor(i/k),[[y,r],[v,q]]=[levels[j],levels[j+1]];
+    const round=r=>i%k?(r[c]+r[(c+1)%18])/2:r[c],d=round(r)+(round(q)-round(r))*t;
+    const o=m.detail&&row&&row<last?(noise(row,i)-.5)*Math.min(5,d*.07):0;
+    return [(d+o)*Math.sin(i*tau/n),y+(v-y)*t,(d+o)*Math.cos(i*tau/n)];
+  };
+  for(let row=1;row<=last;row++)for(let i=0;i<n;i++) {
+    const j=Math.ceil(row/rows),c=Math.floor(i/k),rough=t=>m.detail?noise(i,row,t)-.5:0;
+    const run=(levels[j][1][c]-levels[j-1][1][c])/(levels[j-1][0]-levels[j][0]);
+    const holds=(t,f)=>wooded(run+f*rough(t),(row-.5)/rows+3*f*rough(t),c+3*f*rough(t));
+    // Water has drawn dark streaks down the bare granite.
+    const a=at(row,i),b=at(row,i+1),c1=at(row-1,i+1),d=at(row-1,i),tone=t=>holds(t,.16)?forest[(c*7+j*5+t)%3]:rock[Math.floor(3*(.7*noise(i,7)+.3*noise(i,row,t)))];
+    m.face(tone(0),a,b,c1);m.face(tone(1),a,c1,d);
+    if(!m.detail||run<.05||!holds(4,.3))continue;
+    const area=Math.hypot(b[0]-a[0],b[2]-a[2])*Math.hypot(d[0]-a[0],d[1]-a[1],d[2]-a[2]),trees=area/(190-1.5*a[1]);
+    for(let e=Math.floor(trees+noise(i,row,2));e-->0;) {
+      const u=noise(i,row,e+3),v=noise(i,row,e+50),[x,y,z]=[0,1,2].map(q=>(a[q]*(1-u)+b[q]*u)*v+(d[q]*(1-u)+c1[q]*u)*(1-v));
+      const size=(4+4.5*noise(i,row,e+90))*(1-y/300);
+      if(!clear(x,y+size,z))tree(m,x,y,z,size,leaves[Math.floor(4*noise(i,row,e+130))]);
+    }
   }
-  for(let i=1;i<n-1;i++)m.face(crown,at(0,0),at(0,i),at(0,i+1));
+  for(let i=1;i<n-1;i++)m.face(forest[0],at(0,0),at(0,i),at(0,i+1));
+}
+
+// A crown with five sides, its foot in the slope.
+function tree(m,x,y,z,r,col) {
+  const ring=(d,h)=>Array.from({length:5},(_,i)=>{const a=(i+x%1)*tau/5;return [x+r*d*Math.sin(a),y+r*h,z+r*d*Math.cos(a)];});
+  const foot=ring(.7,-.9),wide=ring(1,.25),top=[x,y+r*.95,z];
+  for(let i=0;i<5;i++){const e=(i+1)%5;m.face(col,foot[i],foot[e],wide[e],wide[i]);m.face(col,wide[i],wide[e],top);}
 }
 
 // The statue looks east over the bay, towards -Z.
@@ -37,7 +64,7 @@ export function cristoRedentor(m) {
     [-230,[351,326,244,204,171,148,141,136,141,165,184,148,152,209,234,268,235,204]],
     [-300,[351,415,310,260,217,187,178,171,176,206,184,148,152,209,234,268,235,204]],
     [-445,[351,518,387,324,270,233,220,210,215,206,184,148,152,209,234,268,235,204]],
-  ],0x324529);
+  ],(x,top,z)=>Math.hypot(x,z-6)<31&&top>-24||top>-2||top<-330);
   // Terraces with their parapets, the wide stairs and the lift house behind.
   const deck=(z,rx,rz,y0,y1)=>{
     const n=detail?20:10,ring=(k,y)=>Array.from({length:n},(_,i)=>[rx*k*Math.sin(i*tau/n),y,z+rz*k*Math.cos(i*tau/n)]);
@@ -81,7 +108,7 @@ export function cristoRedentor(m) {
 // The summit is seen from the Morro da Urca along +X.
 export function paoDeAcucar(m) {
   const {box,beam,detail,night}=m, roof=0xcfd3d2, glass=0x5b7078, wallColour=0xd8d2c4;
-  wash(m,[0x324529,0x35492b,0x304328,0x34452a],.5,0xffe2b8,0);
+  wash(m,[...forest,...leaves],.5,0xffe2b8,0);
   // One mass: steep to the west, a long shoulder to the sea in the east.
   peak(m,[
     [0,[20,22,26,34,40,36,27,21,18,18,20,24,34,44,40,30,23,21]],
@@ -94,7 +121,7 @@ export function paoDeAcucar(m) {
     [-230,[151,165,203,281,365,315,216,165,144,140,143,144,143,140,142,147,151,151]],
     [-300,[169,185,229,323,436,367,244,185,160,156,159,159,156,152,155,161,167,169]],
     [-400,[187,205,254,363,500,418,276,208,181,176,177,172,165,160,163,172,182,186]],
-  ],0x34452a,(run,j,c)=>j<3||j===3&&c>1&&c<7);
+  ],(x,top,z)=>top>-.5,(run,j,c)=>j<2||j<3&&c>1&&c<7);
   // Cable car station on the southern lip and the round roof over the square
   // behind it, as surveyed.
   const hall=[[-7.5,34.9],[1.5,32.8],[.7,29.1],[9.7,27],[8.1,20.2],[-.9,22.2],[-2.1,17.1],[-11.2,19.2]];

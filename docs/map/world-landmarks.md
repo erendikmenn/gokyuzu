@@ -522,7 +522,7 @@ düzeylidir, sayfalarında uzak düzey ve ölçü kaynağı yoktur. Kurtarıcı 
 ### Rio de Janeiro
 
 - **Kurtarıcı İsa**: 30 m heykel, 8 m kaide, kollar 28 m açık, doğuya bakar ([Vikipedi](https://en.wikipedia.org/wiki/Christ_the_Redeemer_(statue))). Oyunun
-  yükseklik verisi Corcovado'nun sivri tepesini yaklaşık 185 m alçaltır. Model eksik kayayı kendisi getirir, heykel gerçek kotunda durur.
+  yükseklik verisi Corcovado'nun sivri tepesini yaklaşık 185 m alçaltır. Model eksik kayayı kendisi getirir, heykel gerçek kotunda durur. Yakın modelde kaya pürüzlüdür ve ağaçlıdır; ağaçların yeri, granitin koyu izleri ve ormanın sınırı fotoğraflara bakılarak yaklaşık çizildi.
 - **Pão de Açúcar**: 396 m ([Vikipedi](https://en.wikipedia.org/wiki/Sugarloaf_Cable_Car)). Eksik olan üst 126 m yine modelin kayasıdır. Batısı dik, doğusu denize inen uzun bir omuzdur; omzun eğimi ve genişliği fotoğraflardan yaklaşık ±%20 ile ölçüldü. İstasyonun ve meydandaki yuvarlak çatının planı haritadan, kotları fotoğraftandır. Morro da Urca'ya inen iki halat çizilir ve haritanın kendi istasyonunda biter, alttaki hat çizilmedi.
 - **Maracanã**: plan, rampalar ve çatı halkası haritadan, yüksekliği OSM'dendir.
 - **Arcos da Lapa**: iki katta 42 kemer ([Vikipedi](https://en.wikipedia.org/wiki/Carioca_Aqueduct)). Aynı sayfa yükseklik için 64 m ve 17,6 m yazar, çizim ikincisine uyar.

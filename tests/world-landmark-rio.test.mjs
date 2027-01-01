@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
+import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
+import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { close, measure } from './world-landmark-measure.mjs';
 import { checkStanding } from './world-landmark-standing.mjs';
 
 // The terrain of the game cuts both peaks off. The two models bring their
-// own rock: 704 m at the feet of the statue, 392 m on the Sugarloaf.
+// own rock: 704 m at the feet of the statue, 392 m on the Sugarloaf. The
+// forest of the Corcovado stays dark at night, only its statue is lit.
 checkLandmarks({
-  'cristo-redentor':[38,.1,-186.5],
+  'cristo-redentor':[38,.1,-186.5,0,undefined,.1],
   'pao-de-acucar':[6,.2,-126],
   maracana:[32,.8,-2.5,9],
   'catedral-rio':[75,2.1,0,6],
@@ -36,7 +39,15 @@ for(const detail of [false,true]) {
   close(christ.max.y-186.5,38,.1,'statue on its pedestal');
   const arms=[];christ.count(p=>{if(Math.abs(p.y-186.5-32)<4)arms.push(p.x);return false;});
   close(Math.max(...arms)-Math.min(...arms),28,1,'arms from hand to hand');
+  // No tree on the terraces. All of the statue is in the light.
+  for(let a=0;a<6.28;a+=.1)for(const r of [14,20,26]) {
+    const x=r*Math.sin(a),z=6+r*Math.cos(a);
+    if(Math.abs(z)>3)assert.ok(christ.roof(x,z)-186.5<3.5,'free around the statue at '+x+','+z);
+  }
   christ.dispose();
+  const night=landmarkGeometry({...landmarkSites.find(s=>s.id==='cristo-redentor'),sinkM:0},1,detail),{position,color}=night.attributes;
+  for(let i=0;i<position.count;i++)if(position.getY(i)>8.5)assert.ok(color.getX(i)>.1,'statue lit at '+position.getY(i));
+  night.dispose();
 
   // 42 arches in two rows: daylight between the piers.
   const arcos=measure('arcos-da-lapa',detail);
