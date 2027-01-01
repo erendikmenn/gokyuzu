@@ -50,7 +50,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     flaps.wait=1.2;
   }
   function releaseArrival(note='',follow=false) {
-    flaps=null;
+    flaps=null;aided=undefined;
     const d=t.driver;
     const cleared=t.atc?.cleared || t.phase==='taxiIn' || t.phase==='taxiStop';
     t.manualGuide=follow && cleared && d && t.leg && !d.blocked && d.current() ? d.guide(t.leg) : null;

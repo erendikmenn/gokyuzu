@@ -520,7 +520,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const out = trip.control(inp, dt);
       if (trip.eased && !told) {
         told = true;
-        tell($t('Park çizgisine yaklaştın. Destek gazı kısıyor ve fren yapıyor.'));
+        tell($t('Durma çizgisine yaklaştın. Durma desteği gazı kısıp fren yapıyor.'));
       }
       if (trip.phase === 'done') finish(true, !trip.aborting && !trip.reason);
       else {

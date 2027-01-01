@@ -156,7 +156,7 @@ for(const [spec,lever] of [[airbus,.15],[airbus,.25],[boeing,.2],[wide,.2]]){
   }
   assert.ok(t.guide.ready && t.guide.left>.2,spec.id+' '+t.guide.left);
   assert.ok(worst>0 && worst<=FALL,spec.id+' lever fell '+worst.toFixed(2)+'/s');
-  assert.equal(g.messages.filter(m=>/Destek gazı kısıyor/.test(m)).length,1);
+  assert.equal(g.messages.filter(m=>/Durma desteği gazı kısıp/.test(m)).length,1);
   console.log('PASS manual roll to the stand',spec.id,lever,'stop m',t.guide.left.toFixed(2));
   g.dispose();
 }

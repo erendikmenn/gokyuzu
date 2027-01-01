@@ -684,7 +684,7 @@ export const texts = {
   'Dur ve tekrar dene.': 'Stop and try again.',
   'Buradan kesintisiz yol yok. Taksi çizgilerini elle izle.': 'There is no continuous route from here. Follow the taxi lines manually.',
   'Taksi kontrolü sende.': 'You have control of the taxi.',
-  'Park çizgisine yaklaştın. Destek gazı kısıyor ve fren yapıyor.': 'You are close to the parking line. The assist is easing the throttle back and braking.',
+  'Durma çizgisine yaklaştın. Durma desteği gazı kısıp fren yapıyor.': 'You are close to the stop line. The stop assist is easing the throttle back and braking.',
   'Motor arızası. Yer hizmetleri durdu.': 'Engine failure. Ground services have stopped.',
   'Motorlar durmadı.': 'The engines did not stop.',
   'Geri itme durdu.': 'Pushback stopped.',
