@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { skylinePage,skylineMesh } from '../../../src/maps/world/skyline.js';
+import { regionAt } from '../../../src/maps/world/city-regions.js';
 const dir=process.argv[2],index=JSON.parse(readFileSync(join(dir,'pages.json')));
 const {stats}=JSON.parse(readFileSync(join(dir,'source.json')));
-let total=0,tiles=0,points=0,triangles=0;
+let total=0,tiles=0,points=0,triangles=0,buried=0;
 const groups=Map.groupBy(Object.entries(index),([key,[hash]])=>hash);
 for(const [hash,entries] of groups) {
   const file=readFileSync(join(dir,hash+'.bin'));
@@ -20,7 +21,11 @@ for(const [hash,entries] of groups) {
     offset+=length;
     for(const cell of skylinePage(block.buffer.slice(block.byteOffset,block.byteOffset+block.length),{x,y})) {
       const city=skylineMesh(cell);
-      assert.equal(city?.ends.length,cell.count,key+' '+cell.key);
+      // The archive keeps the underground stations that the game leaves out.
+      const lat=Math.atan(Math.sinh(Math.PI*(1-2*(cell.y+.5)/16384)))*180/Math.PI,
+        left=cell.count-city?.ends.length;
+      assert.ok(left===0||left>0&&left<=(regionAt(lat,(cell.x+.5)*360/16384-180)?.under?.length||0),key+' '+cell.key);
+      buried+=left;
       assert.ok(city.pos.every(Number.isFinite));
       assert.ok(city.uv.every(v=>(v&0x7c00)!==0x7c00));
       assert.ok(city.ranks.every((v,i)=>!i||v>city.ranks[i-1]));
@@ -40,4 +45,4 @@ for(const [hash,entries] of groups) {
 }
 assert.equal(total,stats.blocks);assert.equal(tiles,stats.urban);
 assert.equal(groups.size,stats.archives);assert.equal(Object.keys(index).length,stats.pages);
-console.log('PASS skyline archives', {pages:stats.pages,tiles,total,points,triangles});
+console.log('PASS skyline archives', {pages:stats.pages,tiles,total,buried,points,triangles});
