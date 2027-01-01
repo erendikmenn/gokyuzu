@@ -180,7 +180,7 @@ for (const pg of plan.pages) {
       const settled = Date.now() - ts, ms = p.ms || 8000, v = p.v ?? (p.agl != null || p.alt != null ? 130 : 8); await clear(ms + (p.gpu || 0) + 6000);
       await page.evaluate((x) => { window.__sv.v = x; window.__sv.far = []; window.__sv.sets = []; }, v); await sleep(700);
       const rec = pg.record && o.cdp && root ? await record(o.cdp, root, path.join(shots, key.replace(/\W+/g, '-'))) : null;   // (slows the flight down: its times are no result)
-      const c0 = await cpuTimes(root), a = await page.evaluate((c) => { performance.mark('survey-start'); if (c) window.__sv.cardAt(c[0], c[1]); return window.__perf.realNow(); }, (pg.record && p.card) || null), w0 = Date.now(); await sleep(ms / 2); const card = smi() || (WIN ? null : { busy: macGpu() }); await sleep(ms / 2 - (Date.now() - w0 - ms / 2));
+      const c0 = await cpuTimes(root), a = await page.evaluate((c) => { performance.mark('survey-start'); if (c) window.__sv.cardAt(c[0], c[1]); return window.__perf.realNow(); }, ((pg.record || pg.frames) && p.card) || null), w0 = Date.now(); await sleep(ms / 2); const card = smi() || (WIN ? null : { busy: macGpu() }); await sleep(ms / 2 - (Date.now() - w0 - ms / 2));
       const b = await page.evaluate(() => window.__perf.realNow()), c1 = await cpuTimes(root), play = await page.evaluate(([a, b]) => window.__sv.stats(a, b), [a, b]), secs = (b - a) / 1000, facts = await page.evaluate(() => window.__sv.facts());
       const cores = c0 && c1 ? Object.fromEntries(Object.keys(c1).map((k) => [k, (c1[k] - (c0[k] || 0)) / secs])) : null, S = side(6).filter((x) => x.t > w0 - 1000), user = S.some((x) => x.idle < 5);
       if (rec) await rec(await page.evaluate(([a, b]) => window.__sv.all(a, b), [a, b]));
