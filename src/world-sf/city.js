@@ -5,7 +5,7 @@
 // (ctx.terrain.getHeight) and answers heightAt / hitTest from 4 m building obstacle rasters (trees are not obstacles).
 import * as THREE from 'three';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, retryIn, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
-import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState } from './city_material.js';
+import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState, tightMemory } from './city_material.js';
 import { textureEncoder } from '../core/gpu-bc.js';
 import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
@@ -104,7 +104,7 @@ export async function createCity(ctx, options = {}) {
   // facade atlas per device class (packs.json): tablets and the low preset 256² cells (the 512² cells' mip 1), phones
   // 128² (mip 2): a quarter / a sixteenth of the memory and of the decode work at start; loaded in parallel with the
   // tile index. It is kept in compressed arrays (city_material.js blockArrays: a quarter again); desktop classes on a slow
-  // line (ctx.slowLine) too start with the 256² cells and take the full atlas a few seconds into the flight (moreAtlas)
+  // line (ctx.slowLine) too start with the 256² cells and take the full atlas a few seconds into the flight (moreAtlas), unless memory is tight
   const encoder = await textureEncoder(ctx.renderer, q0);
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
   const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' || q0?.id === 'low' || (ctx.slowLine && encoder) ? cp.atlasSmall : null);
@@ -130,11 +130,12 @@ export async function createCity(ctx, options = {}) {
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, materialFarBatch, uniforms, textures, swap } = await materialP;
   let fullAtlas = atlasVar && cls !== 'phone' && cls !== 'tablet' ? base + 'atlas/' : null;   // (still to come)
-  let atlasAt = ctx.slowLine ? 6 : Infinity, atlasFails = 0;   // (seconds of flight at which update() asks for it)
+  let left = false;
+  let atlasAt = ctx.slowLine && !tightMemory(q0) ? 6 : Infinity, atlasFails = 0;   // (seconds of flight at which update() asks for it)
   const moreAtlas = () => {
     const from = fullAtlas;
     fullAtlas = null;
-    if (from) swap(from).catch((e) => {
+    if (from) swap(from, () => left).catch((e) => {
       console.warn('[city] atlas', (e && e.message) || e);
       if (!isNetworkError(e)) return;   // (missing or broken: the small one stays)
       fullAtlas = from; atlasAt = flightT + retryDelay(++atlasFails) / 1000;
@@ -907,6 +908,7 @@ export async function createCity(ctx, options = {}) {
     object: group,
     ready,
     dispose() {
+      left = true;
       queue.length = 0;
       for (const rec of loading) rec.abort?.abort();
       for (const job of [...jobs]) unload(job.rec);

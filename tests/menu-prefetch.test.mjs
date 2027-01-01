@@ -19,6 +19,7 @@ check('a slow line reads the small depth map', /ctx\.slowLine && wsize === 'full
   waterFile({ depthWebp: { small: 's.webp' }, waterDepthSmall: 's.png' }, 'small') === 's.webp' &&
   waterFile({ waterDepthSmall: 's.png' }, 'small') === 's.png');
 check('a slow line reads the small atlas', /ctx\.slowLine && encoder\) \? cp\.atlasSmall/.test(city));
+check('the full one follows where memory allows', /atlasAt = ctx\.slowLine && !tightMemory\(q0\) \? 6 : Infinity/.test(city));
 // a second visit measures nothing: whether the full copies are there is asked of the cache alone
 {
   const { inCache } = await import('../src/core/assets.js');

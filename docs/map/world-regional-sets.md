@@ -116,7 +116,9 @@ bölgenin öbür ülkelerinin henüz seti yoktur.
   setine geçilince aynı yere o yazılır. Bunun için sınırın yaklaşık 3 km ötesine geçmek ya da komşunun eski bir kentine
   (`cores`) girmek gerekir, sınır boyunca uçan biri setleri değiştirip durmaz. Barselona ve Kiklad adaları gibi
   başka bir setin içindeki bölgeye (`within`) girince set hemen değişir. Kehl'den Strazburg'a uçarken değişim
-  hiçbir kareyi uzatmaz: en uzun kare 21,7 ms, değişimsiz uçuşta 21,3 ms (Mac, 16 saniyelik uçuş, ikişer tur). Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
+  hiçbir kareyi uzatmaz: en uzun kare 21,7 ms, değişimsiz uçuşta 21,3 ms (Mac, 16 saniyelik uçuş, ikişer tur). Uçuşta bir çizilen karede en çok bir doku hücresi, üç
+  haritasıyla birlikte değişir ve ardından bir kare boş geçer; bütün değişim Mac'te 0,6-1,1 saniye sürer; Direct3D dolu katmana ilk yazışlarda ekran kartını bekler. Başlayan değişim,
+  sınır geri geçilse de bitirilir. Değişim anında geride kalan ülkenin görünen binaları da yeni seti giyer. Shader, doku örneklemesi ve çizim çağrısı sayısı değişmez.
 - Bedeli: 512'lik kalitede yaklaşık 8,4 MB ekran kartı belleği (sıkıştırılmış; ayarı düşük cihazda 2,1 MB) ve set başına
   yaklaşık 0,2–0,55 MB indirme.
 - Harita karoları ölçülmemiş binaya 5 m yazar, Roma'nın merkezinde beş binadan dördü böyledir. `cores` içinde bu binalar

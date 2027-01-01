@@ -17,7 +17,7 @@ jobs:
   test:
     name: tests (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # the same tests take 12 to 30 minutes, depending on the runner
     strategy:
       fail-fast: false
       matrix:
