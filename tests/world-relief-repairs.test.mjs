@@ -1,4 +1,4 @@
-// Five places where the survey took a roof or a pit for the ground. The list
+// Six places where the survey took a roof or a pit for the ground. The list
 // must stay there: no runway near, every other sample bit for bit, and one
 // height for the picture, the flight model and the houses.
 import assert from 'node:assert/strict';
