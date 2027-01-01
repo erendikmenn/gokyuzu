@@ -31,6 +31,17 @@ function runway(a) {
   }
   return best;
 }
+// A second runway can be far from the longest one. Use all strips of the requested
+// field for service, and the longest one as the incoming bearing reference.
+export function atBase(base, p) {
+  return base.airport.runways.some(r => {
+    const strip = runway({ runways:[r] });
+    if (!strip) return false;
+    const dx = strip.x - p.x, dz = strip.z - p.z;
+    return Math.abs(dx * strip.dx + dz * strip.dz) <= strip.length / 2 + 150 &&
+      Math.abs(dx * strip.dz - dz * strip.dx) <= Math.max(450, strip.width);
+  });
+}
 export function nearestBase(airports, position) {
   let best = null;
   for (const a of airports) {
@@ -96,12 +107,10 @@ export function rearmService({ world, map, deliver, notify }) {
     const strip = runway(base.airport);
     if (!strip) return;
     const dx = strip.x - p.x, dz = strip.z - p.z;
-    order.distance = Math.hypot(dx, dz);
+    base.distance = order.distance = Math.hypot(dx, dz);
     const correction = world.runways?.variationAt?.(p.x, p.z) ?? world.runways?.magneticDeclination ?? 0;
     order.course = Math.round(360 + Math.atan2(dx, -dz) * 180 / Math.PI - correction) % 360;
-    const inside = Math.abs(dx * strip.dx + dz * strip.dz) <= strip.length / 2 + 150 &&
-      Math.abs(dx * strip.dz - dz * strip.dx) <= Math.max(450, strip.width);
-    const ground = view.onGround && !view.ditched && !view.crashed && inside && !world.isWater?.(p.x, p.z);
+    const ground = view.onGround && !view.ditched && !view.crashed && atBase(base, p) && !world.isWater?.(p.x, p.z);
     if (!ground || view.groundSpeed > .5) {
       order.timer = 0;
       order.phase = ground ? 'stop' : 'return';

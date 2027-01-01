@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import { findBase, rearmService, manifest, summary } from '../src/weapons/rearm.js';
+import { atBase, findBase, rearmService, manifest, summary } from '../src/weapons/rearm.js';
 import { readLoad } from '../src/weapons/carry.js';
 
 const data = name => JSON.parse(readFileSync(new URL('../data/'+name+'/runways.json',import.meta.url)));
 const world = { runways:data('sf') }, origin = {x:0,z:0};
 const base = await findBase(world.runways,origin);
 assert.equal(base.icao,'KNGZ');
+const annex = {ends:[{x:0,z:0},{x:0,z:2300}]};
+assert.ok(!atBase(base,origin));
+assert.ok(atBase({airport:{runways:[...base.airport.runways,annex]}},origin));
 assert.equal((await findBase(data('ist'),origin)).icao,'LTBA');
 const tr = data('tr'), m = tr.airports.filter(a=>a.military);
 for(const a of m) assert.equal((await findBase(tr,a.runways[0].center)).icao,a.icao);
