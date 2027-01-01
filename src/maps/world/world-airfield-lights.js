@@ -79,7 +79,7 @@ export function standPrograms(geometry,map,night,renderer) {
   for (const picture of [map,null]) add('gate-sign',new THREE.Mesh(geometry,
     new THREE.MeshBasicMaterial({map:picture,toneMapped:false,fog:false})));
   standLighting(root,night,renderer);
-  return root;
+  return root.children.slice();
 }
 
 // Borrow the SF falloff for light escaping from a terminal onto the ramp.

@@ -407,7 +407,7 @@ export function airfieldPrograms(night=0,renderer) {
     const signs=new THREE.Mesh(geometry,airportSignMaterial(map,renderer));
     signs.castShadow=true;
     root.add(paint,signs,frameProgram(geometry),papiProgram(geometry),
-      standPrograms(geometry,map,night,renderer));
+      ...standPrograms(geometry,map,night,renderer));
     // After dark the lamps of a terminal front also light the pavement and
     // its paint, with programs of their own (apronSpill).
     if (night>.04 && fieldNight({nightK:night,renderer})) {
