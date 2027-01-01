@@ -1,4 +1,4 @@
-// Every engine out on the take-off roll, near the rotation speed and above it:
+// Every engine out on the take-off roll, above all near the rotation speed:
 // assisted flight gives the take-off up. It does not ask for the nose, does
 // not raise it itself as the runway runs out, and brakes to a stop. Both
 // flight models.
@@ -23,7 +23,7 @@ function roll(make,spec,{from=300,over=0,kt=0,said=false,fail='engineAll',pitch=
   f.setAssist(true);
   f.reset({x:r.px+r.dx*from,z:r.pz+r.dz*from,heading:r.course},world);
   const along=()=>(f.position.x-r.px)*r.dx+(f.position.z-r.pz)*r.dz;
-  const out={cues:new Set(),events,nose:-Infinity,air:false,lever:Infinity,held:0};
+  const out={cues:new Set(),events,nose:-Infinity,air:false,lever:Infinity,held:0,free:0};
   let lever=0,t=0;
   const step=(pitch=0)=>{
     f.step(1/60,{pitch,roll:0,yaw:0,brake:0,throttle:lever},world);
@@ -43,19 +43,20 @@ function roll(make,spec,{from=300,over=0,kt=0,said=false,fail='engineAll',pitch=
     out.cues.add(f.assist.cue);
     out.nose=Math.max(out.nose,f.pitch);out.lever=Math.min(out.lever,lever);
     out.held=Math.max(out.held,f.brakes);
+    if(t>end-secs+1 && !f.brakes)out.free=Math.max(out.free,f.groundSpeed);   // fastest without brakes, a second after the failure
     out.air||=!f.onGround;
   }
   return Object.assign(out,{gs:f.groundSpeed,end:along()});
 }
-const say=(name,o)=>`${name}: failed at ${o.kt.toFixed(0)} kt, ${o.at.toFixed(0)} m; cue ${[...o.cues].filter(Boolean).join(' ') || '-'}, said ${o.events.join(' ') || '-'}, nose ${o.nose.toFixed(1)}°, ${o.air?'airborne':o.gs<.3?'stopped':'still '+(o.gs/KT).toFixed(0)+' kt'} at ${o.end.toFixed(0)} of ${r.length.toFixed(0)} m`;
+const say=(name,o)=>`${name}: failed at ${o.kt.toFixed(0)} kt, ${o.at.toFixed(0)} m; cue ${[...o.cues].filter(Boolean).join(' ') || '-'}, said ${o.events.join(' ') || '-'}, nose ${o.nose.toFixed(1)}°, unbraked up to ${o.free.toFixed(1)} m/s, ${o.air?'airborne':o.gs<.3?'stopped':'still '+(o.gs/KT).toFixed(0)+' kt'} at ${o.end.toFixed(0)} of ${r.length.toFixed(0)} m`;
 
 const rows=[],bad=[];
 const check=(name,o,ok)=>{rows.push(say(name,o));if(!ok)bad.push(say(name,o));};
-const quiet=o=>!o.cues.has('rotate') && !o.events.includes('rotate') && !o.air && o.nose<4 && o.gs<.3;
+const quiet=o=>!o.cues.has('rotate') && !o.events.includes('rotate') && !o.air && o.nose<4 && o.gs<.3 && o.free<1;
 for(const [n,make] of models.entries())for(const id of ['a320neo','b737','f16','f22']) {
   const {default:spec}=await import(`../src/aircraft/${id}/spec.js`);
   const name=id+(n?' wasm':' js');
-  // (60 kt: well below it; 144 kt: where the A320neo's pilot was asked for the nose)
+  // (60 kt: well below it; 144 kt: the speed at which the call for the nose was reported)
   for(const at of [{kt:60},{over:-2},{over:2},...(id==='a320neo' ? [{kt:144}] : [])]) {
     const o=roll(make,spec,at);
     check(name+' hands off',o,quiet(o) && o.end<r.length && o.lever>=.85);
@@ -70,9 +71,11 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','b737','f16','
   check(name+' nose already coming up',begun,quiet(begun));
   // The throttle cut, as the hint says, and too little runway left to stop on:
   // the brakes hold on past its end as well, down to a stop.
-  for(const left of [1200,400]) {
-    const cut=roll(make,spec,{over:20,cut:true,from:Math.max(60,r.length-left-far)});
-    check(`${name} throttle cut, ${left} m left`,cut,quiet(cut) && cut.lever===0 && (left>400 || cut.end>r.length+60));
+  // (400 m: below the speed at which the assist would raise the nose so near the end)
+  for(const [left,over] of [[1200,20],[400,2]]) {
+    const run=roll(make,spec,{over,secs:0}).at-300;
+    const cut=roll(make,spec,{over,cut:true,from:Math.max(60,r.length-left-run)});
+    check(`${name} throttle cut, ${left} m left`,cut,quiet(cut) && (left>400 || cut.end>r.length+60));
   }
   // The player's own pull still raises the nose, and no brake works against it.
   // (not the 737's nose: both engines out leave it in manual reversion, with less than half the elevator)

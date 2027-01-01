@@ -199,7 +199,7 @@ const SCEN = [
     cmds: { 1: (m) => { m.on('assist', (e) => { if (e.type === 'rotate') noseUp.add(m); }); return !!m.setAssist(true); },
       ...Object.fromEntries(Array.from({ length: 1000 }, (_, k) => [300 + 3 * k, (m) => { if (!noseUp.has(m) || m.engines.some((e) => e.failed)) return false; upAt = 300 + 3 * k; return m.failures.inject('engineAll', { restartable: false }); }])) },
     pilot: (i, inp) => { inp.throttle = i > 30 && i < upAt + 60 ? 0.95 : 0; inp.brake = 0; inp.pitch = i > upAt + 20 && i < upAt + 40 ? 0.5 : 0; inp.roll = 0; inp.yaw = 0; }, secs: 110,
-    expect: (ev, m) => m.engines.every((e) => e.failed) && !m.crashed && m.onGround && m.groundSpeed < 0.5 && ev.some((e) => e[0] === 'assist' && e[1].type === 'rotate') && !ev.some((e) => e[0] === 'takeoff'), expectWhat: 'the nose let down again and a stop' },
+    expect: (ev, m) => m.engines.every((e) => e.failed) && !m.crashed && m.onGround && m.groundSpeed < 0.5 && ev.some((e) => e[0] === 'assist' && e[1].type === 'rotate') && !ev.some((e) => e[0] === 'takeoff'), expectWhat: 'a stop after a short pull' },
   // "İnişe geç" from the air: the assisted approach to a picked runway (stages, auto thrust, configuration), cancel
   // ("İnişi bırak"), again; the noRunway answer before the layer is on
   { name: 'assist approach', start: (id) => onFinal(id, 16000), opts: () => ({ gearDown: false }),
