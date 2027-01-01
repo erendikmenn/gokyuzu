@@ -59,7 +59,9 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU); then
   // what the first use still costs (uniform queries, texture uploads) is spread over ticks too (warm-queue.js)
   const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
+  let dress = null;   // (world.beforeLinking)
   ctx.precompile = (obj, soon = false) => {
+    if (dress) { try { dress(obj); } catch (e) { dress = null; console.warn('[world] beforeLinking', e); } }
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
     try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? inTime(compileAll(renderer, obj, camera, scene)).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
@@ -242,6 +244,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
      *  idle, so the far city, the buildings of the fields and the ground's detail pictures come in this time instead of in the first seconds
      *  of the flight. Nothing waits for them: what is not there yet when the flight begins comes then, as before. */
     setEarly() { ctx.early = true; },
+    /** fn(object): called with everything that comes in flight, before its programs are linked, to change its materials (clouds.js: their shade and the rain). */
+    beforeLinking(fn) { dress = fn; },
     /** The loading screen links the programs of the scene now: what comes later has to see to its own. (On every line and device.) */
     setLinking() { ctx.linking = true; },
     /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown.
