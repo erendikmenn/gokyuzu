@@ -80,7 +80,7 @@ const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array
   check('air start: the legs show with the gear down, the struts of the rig stay beside them', leg.visible && told.gearCompression[1] === 0.35 && state.gearCompression[1] === 0, told.gearCompression);
   legged.rig.update(0.1, { ...state, gear: 0 }); const up = !leg.visible;
   legged.rig.update(0.1, { gear: 1, onGround: true, gearCompression: [0, 0.6, 0.6] });
-  check('air start: the legs go with the gear up; on the ground the struts are the flight model\'s', up && told.gearCompression[1] === 0.6);
+  check('air start: the legs go with the gear up; on the ground the struts stay beside them too', up && told.gearCompression[1] === 0.35 && told.loads[0] === 0 && told.loads[1] === 0.6, [told.gearCompression, told.loads]);
   // (the F-4's leg doors close half of each main well: nothing above them may be hidden with the legs)
   const { have, build, settle } = await import('./real-rigs.mjs');
   if (have('f4')) {
