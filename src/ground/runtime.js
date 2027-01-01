@@ -223,8 +223,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(trip || !f.onGround || f.assist?.on || f.resets!==seen)assistOff=false;
     if(!assistOff)return;
     lined=linedUp() ? lined+dt : 0;
-    // The handover message stays readable first.
-    if(lined>4)tell(assistNote());
+    // The handover message stays readable first, and so does any other.
+    if(lined>4 && !hud.talking)tell(assistNote());
   }
   function forgetReturn() {
     retireNotice();

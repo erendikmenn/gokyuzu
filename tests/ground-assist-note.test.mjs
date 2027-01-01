@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { groundGame } from './ground-game.mjs';
 import airbus from '../src/aircraft/a320neo/spec.js';
 
-function offered({turn=0,landed=false,setting=true,player=false,again=false,fast=false,seconds=12}={}) {
-  const g=groundGame('KSFO',{spec:airbus,assist:true,spawn({ends}){
+function offered({turn=0,landed=false,setting=true,player=false,again=false,fast=false,talk=0,seconds=12}={}) {
+  const hud={talking:false};
+  const g=groundGame('KSFO',{spec:airbus,assist:true,hud,spawn({ends}){
     const r=ends.find(r=>r.ident==='28L');
     return {x:r.px+r.dx*900,z:r.pz+r.dz*900,heading:r.course+turn*Math.PI/180};
   }});
@@ -35,6 +36,7 @@ function offered({turn=0,landed=false,setting=true,player=false,again=false,fast
   if(player)f.setAssist(true);
   let count=0,at=Infinity;
   for(let t=0;t<seconds;t+=.05){
+    hud.talking=t<talk;
     g.step(.05);
     const n=g.messages.filter(m=>/Destekli uçuş kapalı\. Kalkışta/.test(m)).length;
     if(n && !count)at=t;
@@ -47,6 +49,8 @@ function offered({turn=0,landed=false,setting=true,player=false,again=false,fast
 const once=offered();
 assert.equal(once.count,1);
 assert.ok(once.at>3.5,'after the handover message');
+const waited=offered({talk:8});
+assert.ok(waited.count===1 && waited.at>=8 && waited.at<8.5,'after another message, not over it '+waited.at);
 assert.equal(offered({again:true}).count,1,'after a second service');
 for(const other of [{turn:90},{landed:true},{landed:true,fast:true},{setting:false},{player:true}])
   assert.equal(offered(other).count,0,JSON.stringify(other));
