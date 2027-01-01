@@ -182,6 +182,11 @@ field2.add(new THREE.Mesh(new THREE.BufferGeometry(), runway), new THREE.Mesh(ne
 const look = wetPavements(field2, wetU), signKey = sign.customProgramCacheKey(), signVersion = sign.version; look(); look();
 const rw = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.standard.fragmentShader }; runway.onBeforeCompile(rw, null);
 assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( ( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition ).xz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
+// (wet is darker in whatever colour three's lights read: it has changed its name once)
+{
+  const read = [...new Set([...THREE.ShaderChunk.lights_physical_pars_fragment.matchAll(/BRDF_Lambert\( material\.(\w+) \)/g)].map((m) => m[1]))]; assert.ok(read.length);
+  for (const name of [...read, 'diffuseColor']) for (const [what, f] of [['land', wetLand.sh.fragmentShader], ['runway', rw.fragmentShader]]) assert.ok(f.includes(`material.${name} *= dry;`), `${what}: ${name}`);
+}
 // (a lamp's streak runs towards the eye in the axes its direction is given in: the scene's, or the survey's in a region of World)
 for (const regionView of [null, { value: new THREE.Matrix4() }]) {
   const lamps = buildLights({ origin: [0, 0], icao: 'TEST', radius: 200 }, { 'lights.pos': new Float32Array(3), 'lights.type': Uint8Array.of(11), 'lights.hdg': Float32Array.of(-1), 'lights.param': new Float32Array(1), 'lights.mode': new Uint8Array(1) },
