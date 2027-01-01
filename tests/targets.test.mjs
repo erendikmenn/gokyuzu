@@ -1,5 +1,6 @@
 // The targets (src/targets/): every model is there, whole and damaged and coarse, within its budget and as large as index.js says; the
-// switch between them; that the places lie far from the holy places, landmarks, towns and airports in our lists; and that only stream.js brings them into a flight. Run: node tests/targets.test.mjs
+// switch between them; that the places lie far from the holy places, landmarks, towns and airports in our lists; and that only stream.js
+// brings them into a flight. Run: node tests/targets.test.mjs
 import * as THREE from 'three';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createTarget, HURT_URL, TARGETS, TARGETS_URL } from '../src/targets/index.js';

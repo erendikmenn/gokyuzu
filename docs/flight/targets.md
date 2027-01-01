@@ -29,7 +29,8 @@ The places are in water more than 3,000 m deep, more than 60 km from the cables 
 outside every country's 200-mile zone; the two in the North Atlantic lie above seabed that Portugal claims beyond its zone. Places near a
 shrine, a cable, a missile range, an area announced for falling space debris and a boat that was lost with most of its people were tried and
 left. None of the groups stands for a real installation or a real attack. We searched lists of wrecks since 1900, U-boat losses and reports
-of recent attacks and lost migrant boats: no wreck with known deaths was found within 60 km of any of them. Such lists are not complete.
+of recent attacks and lost migrant boats: no wreck with known deaths was found within 60 km of any of the places. Such lists are not
+complete.
 
 The test checks what the data in the repository can show:
 

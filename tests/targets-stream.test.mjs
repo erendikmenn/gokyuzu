@@ -1,10 +1,11 @@
 // The targets in a flight (src/targets/stream.js): nothing is asked for far away, one draw for a place, all of it gone again afterwards.
 import * as THREE from 'three';
-import { targetStream, LOAD, DROP } from '../src/targets/stream.js';
+import * as streaming from '../src/targets/stream.js';
 import { PLACES } from '../src/targets/places.js';
 import { TARGETS } from '../src/targets/index.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 
+const { targetStream, LOAD, DROP } = streaming;
 let failed = 0;
 const check = (name, ok, more = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${more === '' ? '' : `  (${more})`}`); if (!ok) failed++; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -61,7 +62,7 @@ const land = PLACES.find((p) => p.things[0][0] === 'platform'), sea = PLACES.fin
   check('a failed download is not asked for again at once, and nothing breaks', f.asked.length === 1 && f.group.children.length === 0); f.stream.dispose();
 }
 {
-  const f = flight(sea); check('it tells nobody where they are', Object.keys(f.stream).join() === 'update,reproject,dispose' && f.stream.update({ x: f.x, z: f.z }, 0) === undefined && f.stream.reproject() === undefined);
+  const f = flight(sea); check('it tells nobody where they are', Object.keys(streaming).sort().join() === 'DROP,LOAD,targetStream' && Object.keys(f.stream).join() === 'update,reproject,dispose' && f.stream.update({ x: f.x, z: f.z }, 0) === undefined && f.stream.reproject() === undefined);
   await f.at(1500, 300, 0.1, 10);
   const o = f.group.getObjectByName('target-drone'), a = o.position.clone(), t = new THREE.Vector3(0, 0, -1);
   f.stream.update({ x: f.x + 1500, z: f.z, altitudeM: 300 }, 0.1); const step = o.position.clone().sub(a), long = step.length();

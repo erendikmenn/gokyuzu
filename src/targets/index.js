@@ -3,7 +3,7 @@
 // nothing here knows why, or what is near. In a flight: stream.js, which never loads the damaged ones. Models: models/targets.glb (whole)
 // and models/targets-hurt.glb, built in blender/targets/; to look at: dev/targets.html. Where they stand: places.js.
 //
-//   const [gltf, worn] = await Promise.all([TARGETS_URL, HURT_URL].map((url) => loader.loadAsync(url)))
+//   const [gltf, worn] = await Promise.all([loader.loadAsync(TARGETS_URL), loader.loadAsync(HURT_URL)])
 //   const t = createTarget(gltf, 'radar', worn)      → { object, kind, hurt, turn(dt), ... }; add t.object to the scene, x right, -z its front
 //     t.hurt = true                            the damaged model instead of the whole one (without `worn` it stays whole)
 //     t.turn(dt)                               the radar's dish goes round (whole only)
