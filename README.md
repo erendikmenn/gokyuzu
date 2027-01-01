@@ -116,6 +116,9 @@ the repository or the asset pack.
 | R · P / Esc · H · M | Restart · pause · HUD · sound |
 | F1 / ? · Tab | Help (all keys) · main menu |
 
+Press **R** to restart or **Tab** to leave a flight. The flight pauses for confirmation.
+**Esc** cancels. **Tab** switches buttons and **Enter** activates the selected one.
+
 Fighters stop at MIL power: press throttle-up once more for afterburner. A standard-mapping gamepad works too, and on
 phones and tablets the game shows touch controls.
 
@@ -325,7 +328,7 @@ Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türk
 - **Görevler:** San Francisco'da 10, İstanbul'da 19 görev, günün görevi, serbest uçuşta kendiliğinden başlayan
   görevler, iniş puanı ve gerçekçi arızalar. Anonim bir sıralama tablosu (isteğe bağlı takma adla).
 - **Kumandalar:** klavye, oyun kolu ve dokunmatik (sanal çubuk, gaz kolu, isteğe bağlı eğimle kumanda).
-- F-16, F-4E ve KAAN ile tek kişilik serbest uçuşta **Yük** menüsünden mühimmat tak. Havada **F7** ile seç,
+- F-16, F-22A, F-35A, F-4E ve KAAN ile tek kişilik serbest uçuşta **Yük** menüsünden mühimmat tak. Havada **F7** ile seç,
   **F8** ile eğitim hedefine kilitlen, **⌫ (Backspace)** ile ateşle veya bırak. Son hedeften sonra **F8** serbest nişana döner.
   Mühimmat bitince **F9 → Enter** ile en yakın askerî üsten aynı yükü iste. **2** ve **3** hazır yükleri seçer,
   **4** istasyon düzenleyicisini açar. Üsse in ve altı saniye dur.

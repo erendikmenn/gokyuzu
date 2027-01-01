@@ -45,7 +45,8 @@ flight reset also clear the mark.
 **Backspace (⌫)** or **FIRE** / **DROP** releases one round. With a lock, both missiles and bombs follow a
 scripted arc to the prop selected at release. You can switch targets while a round is in flight. In free aim,
 missiles fly unguided and bombs fall under gravity. A hit can damage or destroy a training prop. Other aircraft,
-players and map scenery cannot take damage. **R** clears the range and restores the current load.
+players and map scenery cannot take damage. Confirm **R** to clear the range and restore the current load.
+**Tab** also asks before ending the flight. **Esc** cancels either prompt.
 
 ## Return and rearm
 
@@ -55,12 +56,12 @@ The pilot calls “Winchester” only when both the magazine and the racks are e
 The flight pauses while you review the request. Press **Enter** to send the previous load immediately.
 Select a different row by number or tap it, then confirm with **Enter** or the send button.
 
-| Key | F-16C | F-4E | KAAN |
-|---|---|---|---|
-| 1 | Previous load | Previous load | Previous load |
-| 2 | Air to air | Air to air | Internal bays |
-| 3 | Mixed with Mk 82 | Mk 82 | Mixed with HGK-84 |
-| 4 | Edit stations | Edit stations | Edit stations |
+| Key | F-16C | F-22A | F-35A | F-4E | KAAN |
+|---|---|---|---|---|---|
+| 1 | Previous load | Previous load | Previous load | Previous load | Previous load |
+| 2 | Air to air | Air to air | Air to air | Air to air | Internal bays |
+| 3 | Mixed with Mk 82 | 6 × AIM-120C | Mixed with GBU-12 | Mk 82 | Mixed with HGK-84 |
+| 4 | Edit stations | Edit stations | Edit stations | Edit stations | Edit stations |
 
 The radio shows **TX** while the pilot speaks and **RX** when base operations replies. Both voices use
 the same receiver and voice settings as ground control. The voices speak English in both languages.
