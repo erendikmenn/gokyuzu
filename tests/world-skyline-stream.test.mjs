@@ -89,6 +89,29 @@ const plans=Array.from({length:6},(_,k)=>{
     const bent={...block(480,0,120,60,480),rings:[ring],corners:6};
     assert.equal(lowest(mesh(block(500,100,140,16,500),house,bent,block(500,0,100,16,500)),1,-12,4),0);
   }
+  // A diagonal bridge over a quarter of low houses brings its two ends only.
+  {
+    const ring=[[400,400],[406,400],[520,514],[520,520],[514,520],[400,406],[400,400]].map(([x,y])=>({x,y}));
+    const bridge={...block(400,40,50,120,400),rings:[ring],corners:6},houses=[];
+    for(let u=410;u<520;u+=18)for(let v=410;v<520;v+=18)if(Math.abs(u-v)>17)houses.push(block(u,0,52-houses.length/10,8,v));
+    const ends=[block(401,0,40,5,401),block(514,0,40,5,514)];
+    const size=(...list)=>mesh(...list).ends[0];
+    assert.equal(size(bridge,...houses,...ends),size(bridge,house,...ends));
+    assert.ok(size(bridge,house,...ends)>size(bridge,house));
+  }
+  // Two bars that cross: no corner of one is near the other.
+  {
+    const bar=(w,h,base,top)=>({...block(500,base,top,40),rings:[[[520-w,520-h],[520+w,520-h],[520+w,520+h],[520-w,520+h],[520-w,520-h]].map(([x,y])=>({x,y}))],cx:8,cz:8});
+    assert.equal(lowest(mesh(bar(20,10,100,140),house,bar(10,20,0,100)),1,-12,29),0);
+  }
+  // The walls of a copy lie inside its own block in a court as well.
+  {
+    const ring=[[500,500],[540,500],[540,540],[530,540],[530,510],[510,510],[510,540],[500,540],[500,500]].map(([x,y])=>({x,y}));
+    const bent={...block(500,0,100,40,500),rings:[ring],corners:8},m=mesh({...bent,base:100,height:140},house,bent);
+    const inner=new Set();
+    for(const v of m.faces.subarray(0,m.ends[0]))if(m.pos[3*v+1]<99.95){const x=m.pos[3*v]/unit+12;if(x>5&&x<20)inner.add(+((10-x)*unit).toFixed(1));}
+    assert.deepEqual([...inner],[.8],'inset of the court');
+  }
   // Every copy has room for its walls, also when only the first block is asked for.
   {
     const eight=[0,12,24,34].flatMap(u=>[[u,0],[u,34]]),list=[block(500,40,50,40),house,...around(6,40,...eight)];

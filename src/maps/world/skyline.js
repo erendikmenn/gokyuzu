@@ -77,6 +77,37 @@ export async function readSkyline(t,signal) {
 }
 
 const tint=c=>[Math.round((c>>11)*255/31),Math.round(((c>>5)&63)*255/63),Math.round((c&31)*255/31)];
+// Do two outlines meet, or is a corner of one at most `gap` from the other?
+function adjoin(p,q,gap) {
+  const close=(rings,{x,y})=>{
+    let inside=false;
+    for(let i=1;i<rings.length;i++) {
+      const a=rings[i-1],b=rings[i],dx=b.x-a.x,dy=b.y-a.y;
+      if((a.y>y)!==(b.y>y)&&x<a.x+(y-a.y)*dx/dy)inside=!inside;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));
+      if(Math.hypot(a.x+t*dx-x,a.y+t*dy-y)<=gap)return true;
+    }
+    return inside;
+  };
+  const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  const cross=(a,b,c,d)=>side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0;
+  return p.some(v=>close(q,v))||q.some(v=>close(p,v))||
+    p.some((v,i)=>i&&q.some((w,j)=>j&&cross(p[i-1],v,q[j-1],w)));
+}
+// Move every wall of a ring inwards by d, a sharp corner up to 2.6 times as far.
+function inset(ring,d) {
+  const n=ring.length-1,normal=ring.slice(1).map((b,i)=>{
+    const a=ring[i],l=Math.hypot(b.x-a.x,b.y-a.y)||1;
+    return [(a.y-b.y)/l,(b.x-a.x)/l];
+  });
+  let area=0;
+  for(let i=0;i<n;i++)area+=ring[i].x*ring[i+1].y-ring[i].y*ring[i+1].x;
+  if(area<0)d=-d;
+  return ring.map(({x,y},i)=>{
+    const [a,b]=normal[(i+n-1)%n],[u,v]=normal[i%n],k=d/Math.max(.3,1+a*u+b*v);
+    return {x:x+(a+u)*k,y:y+(b+v)*k};
+  });
+}
 // A tower is often several blocks: a shaft, and a crown that starts high
 // above the ground. The crown can come first in the order. Give the blocks
 // after n that carry block n, so that it does not hang in the air. Leave out
@@ -100,14 +131,15 @@ function carriers(blocks,n,brought,near) {
       const beside=thin&&a.x0>=b.x0-near&&a.x1<=b.x1+near&&a.y0>=b.y0-near&&a.y1<=b.y1+near;
       if(!beside&&(!over||over<.25*Math.min(a.box,b.box)))continue;
       if(thin||a.height<=b.height+gap)legs.push(j);
-      // Not the one that covers most: the box of a wide or an L-shaped
-      // neighbour covers a crown that stands on something else.
+      // Not the one that covers most: a wide neighbour can cover a crown that
+      // stands on something else.
       const match=over/(a.box+b.box-over);
-      if(match>fit){fit=match;most=over;best=j;}
+      if(match>fit&&adjoin(a.ring,b.ring,near)){fit=match;most=over;best=j;}
     }
     take(best);
-    // An arch stands on several legs. They can run up through it.
-    if(most<.75*b.box)legs.forEach(take);
+    // An arch stands on several legs. They can run up through it. The box of a
+    // diagonal bridge covers a whole quarter: take only what meets its outline.
+    if(most<.75*b.box)for(const j of legs)if(j>n&&!brought.has(j)&&adjoin(blocks[j].ring,b.ring,near))take(j);
   }
   return found;
 }
@@ -149,9 +181,7 @@ export function skylineMesh({x,y,data,count},length=count) {
     const area=box*(span/1024)**2;
     const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
     if(copy) {
-      const u=(x0+x1)/2,v=(y0+y1)/2,inset=.8*1024/span;
-      const s=Math.max(.8,1-2*inset/(x1-x0)),t=Math.max(.8,1-2*inset/(y1-y0));
-      ring=ring.map(p=>({x:u+(p.x-u)*s,y:v+(p.y-v)*t}));
+      ring=inset(ring,Math.min(.8*1024/span,.1*(x1-x0),.1*(y1-y0)));
       height-=Math.min(.3,(height-base)/2);
     }
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring],copy});
