@@ -33,6 +33,13 @@ export function aimShade({ uCloudSun }, sunDir) {
   uCloudSun.value.x = sunDir.x / up; uCloudSun.value.y = sunDir.z / up;
 }
 
+const NO_SHADE = new THREE.Vector4(0, 0, 0, 0);   // (w: on; it is 1 if not said, and the ground would stay under a cloud outside the map)
+/** The full sun for the ground while the clouds are off. Is it news? */
+export function clearShade({ uCloudAt, uCloudSun }) {
+  if (uCloudAt.value === NO_SHADE) return false;
+  uCloudAt.value = NO_SHADE; uCloudSun.value.z = 1; return true;
+}
+
 /**
  * Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already; beyond: the mean light outside
  * the map; over: how much of the sky is covered by a sheet; rain: the map's uniforms (cloud-rain.js), or null where it never rains; storm: those of cloud-storm.js.

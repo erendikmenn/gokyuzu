@@ -9,7 +9,7 @@ import { cityLights } from './night_sky.js';
 import { createCloudVolume, SLICES } from './cloud-volume.js';
 import { createCloudMarch } from './cloud-march.js';
 import { createLandDepth } from './cloud-land.js';
-import { shadeGround, aimShade, shadeStanding, wetPavements, sunAt, insideAt } from './cloud-ground.js';
+import { shadeGround, aimShade, clearShade, shadeStanding, wetPavements, sunAt, insideAt } from './cloud-ground.js';
 import { hideBehind } from './cloud-behind.js';
 import { createCloudRain, rainTriangles } from './cloud-rain.js';
 import { createStorm, stormUniforms } from './cloud-storm.js';
@@ -165,7 +165,6 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
   // what is seen only later (the first rain, the first stroke) compiles now, not in the frame that needs it
   if (near) { const early = new THREE.Group(); early.add(new THREE.Mesh(near.mesh.geometry, near.mesh.material), new THREE.Mesh(new THREE.PlaneGeometry(), glass.material)); if (storm) early.add(new THREE.Mesh(storm.bolt.mesh.geometry, storm.bolt.material)); compile(early); }
   const airports = rain && ground && scene.getObjectByName('airports'); if (airports) wetten = wetPavements(airports, ground);
-  const none = new THREE.Vector4();
-  rest = () => { march.composite.uniforms.tLight.value = march.composite.uniforms.tFront.value = null; if (rain) rain.dry(); if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); sound.rest(); } if (ground && ground.uCloudAt.value !== none) { ground.uCloudAt.value = none; ground.uCloudSun.value.z = 1; left = 1; env.sun.intensity = sun; } };
+  rest = () => { march.composite.uniforms.tLight.value = march.composite.uniforms.tFront.value = null; if (rain) rain.dry(); if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); sound.rest(); } if (ground && clearShade(ground)) { left = 1; env.sun.intensity = sun; } };
   return clouds;
 }

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RECIPES, TOP, CEILING, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, insideAt, aimShade, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { sunAt, insideAt, aimShade, clearShade, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
 import { buildLights } from '../src/world-sf/airports_lights.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
@@ -198,6 +198,11 @@ for (const regionView of [null, { value: new THREE.Matrix4() }]) {
   assert.equal(region, !!regionView); assert.equal(uniforms.uRegionView, regionView || undefined);
   assert.equal(seen.includes('vec3 toCam = -(mat3(uRegionView) * eye);'), region); assert.equal(seen.includes('off = off * mat3(uRegionView);'), region);
   assert.equal(seen.includes('vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;'), !region); assert.equal(seen.includes('off = mat3(viewMatrix) * off;'), !region);
+}
+// (clouds off: no shade, no grey under it, and the sun as it is)
+{
+  const u = { uCloudAt: { value: new THREE.Vector4(-60000, -60000, 1 / 120000, 1) }, uCloudSun: { value: new THREE.Vector4(1, 1, 5, 0.4) } };
+  assert.equal(clearShade(u), true); assert.equal(u.uCloudAt.value.w, 0); assert.equal(u.uCloudSun.value.z, 1); assert.equal(clearShade(u), false);
 }
 // (what stands on the ground has the light of its own place, not the aircraft's; the aircraft's materials are left alone)
 {
