@@ -544,6 +544,7 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
       assert.notEqual(r.deck,'roof_concrete',id);
       for(const height of [8,20,34,45,90])assert.ok(town(lat,lon,{height,zone:'commercial'}).every(s=>s.roof.name!=='roof_concrete'),id+' parking bays at '+height);
       assert.equal(town(lat,lon,{height:12,tags:{building:'parking'}})[0].roof.name,'roof_concrete',id+' car park');
+      assert.ok(town(lat,lon,{height:29,tags:{building:'commercial','roof:material':'concrete'}}).every(s=>s.roof.name!=='roof_concrete'),id+' stated concrete');
       // Nor on a monument: the National Theatre, the opera of Oslo.
       for(const [lat,lon] of r.places||[]) {
         const [a,b,o]=here(lat,lon);

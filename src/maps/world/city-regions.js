@@ -444,7 +444,8 @@ const karakoram=[
  * low      wooden walls. A house of more than 10 m gets the rear wall, and
  *          an unmeasured one in a district of these stays low
  * rear     the wall in the courtyards of the other old buildings
- * deck     a flat roof in place of black tar, where that is rare
+ * deck     a flat roof in place of black tar, where that is rare, and of the
+ *          concrete with painted parking bays (gravel where no deck is named)
  * decks    colours of the flat roofs nobody has described, over the membrane:
  *          the green paint of Seoul, rust and tin in Bangkok
  * noHalls  true: wide low blocks are shops, halls of worship and villas, not
