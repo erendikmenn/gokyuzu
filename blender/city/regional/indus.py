@@ -12,7 +12,7 @@ import photo
 from america import awning, letters, lit_glass, rail
 from italy import arch, glass, louvres, pick, ring, surround, window
 from africa import (blind, claustra, cloth, cooler, coolers, deck_roof, dish, grille, iron, washing)
-from asia import brackets, cusped, desert_cooler, jharokha, lattice, lotus, paints, sunshade
+from south_asia import brackets, cusped, desert_cooler, jharokha, lattice, lotus, paints, sunshade
 
 
 def walled():

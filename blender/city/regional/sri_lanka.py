@@ -11,7 +11,7 @@ import photo
 from america import awning, letters, lit_glass, rail
 from italy import arch, glass, louvres, pick, ring, surround, window
 from africa import (claustra, cloth, cooler, coolers, glass_louvres, grille, iron, washing)
-from asia import lotus, paints, sunshade
+from south_asia import lotus, paints, sunshade
 
 
 def galle():

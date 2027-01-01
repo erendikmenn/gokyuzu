@@ -101,7 +101,9 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       const zone=zones.landUse(cx,cz);
       const dims=dimensions(heights?heightTags(tags,heights.get(key)):tags,area,key,zone);
       if(!dims)continue;
-      if(whole){dims.height=whole;dims.base=0;palaces.push({rings,height:whole});}
+      // The outline of a fortress wall follows the slope as well.
+      const slim=whole&&area<3*perimeter;
+      if(whole){dims.height=whole;dims.base=0;palaces.push({rings,height:whole,slim});}
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
@@ -111,6 +113,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // with a pool belongs to no boat.
       const height=sets&&!whole&&dims.height===5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
+      if(slim)result.at(-1).freeWall=true;
       if(sets&&!hidden&&wallShape({area,perimeter,...dims,rings,tags},true))
         thin.push([result.at(-1),dims.height,boxes.at(-1),
           !/^(industrial|railway)$/.test(zone)&&wallShape({area,perimeter,...dims,rings,tags})]);
@@ -159,7 +162,12 @@ export function footprints(layer,span,x,y,zones,sets=true) {
   // place counts the buildings of the archive up to this one.
   let place=0;
   for(const p of result)p.place=p.tags.hide_3d?place:++place;
-  // The lower parts of a palace share the walls of its outline.
-  return result.filter(p=>p.tags.hide_3d||!palaces.some(q=>p.height<=q.height&&
-    within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2)));
+  // The lower parts of a palace share the walls of its outline. Battlements
+  // go up and down with the wall below them.
+  return result.filter(p=>{
+    if(p.tags.hide_3d)return true;
+    const q=palaces.find(q=>within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2));
+    if(q?.slim&&p.base>=q.height-1)p.freeWall=true;
+    return !(p.height<=q?.height);
+  });
 }

@@ -13,7 +13,7 @@ import photo
 from america import awning, letters, lit_glass, rail
 from italy import arch, glass, louvres, pick, ring, window
 from africa import (blind, claustra, cloth, cooler, coolers, dish, grille, iron, pointed, washing)
-from asia import cage, lotus, paints, sunshade
+from south_asia import cage, lotus, paints, sunshade
 
 
 def chawl():

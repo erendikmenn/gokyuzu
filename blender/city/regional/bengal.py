@@ -13,7 +13,7 @@ import photo
 from america import awning, letters, lit_glass, rail
 from italy import arch, glass, louvres, pick, ring, shutters, surround, window
 from africa import (claustra, cloth, cooler, coolers, grille, iron, sheet_roof, wavy, washing)
-from asia import cage, lotus, paints, sunshade
+from south_asia import cage, lotus, paints, sunshade
 
 
 def kolkata():

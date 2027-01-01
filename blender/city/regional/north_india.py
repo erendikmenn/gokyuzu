@@ -12,7 +12,7 @@ import photo
 from america import awning, letters, lit_glass, rail
 from italy import glass, louvres, pick, shutters, window
 from africa import (blind, claustra, cloth, cooler, coolers, deck_roof, dish, grille, iron, washing)
-from asia import brackets, cage, cusped, desert_cooler, jharokha, lotus, paints, sunshade
+from south_asia import brackets, cage, cusped, desert_cooler, jharokha, lotus, paints, sunshade
 
 
 def haveli():

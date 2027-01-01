@@ -82,7 +82,7 @@ for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Bright
 for(const [name,lat,lon] of [['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
   ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],['Marseille',43.3,5.37],['Nice',43.7,7.26],['Bordeaux',44.84,-.58],['Toulouse',43.6,1.44],['Lyon',45.76,4.84],
   ['Dublin',53.35,-6.26],['Dundalk',54.0,-6.4],['Letterkenny',54.95,-7.73],['Sligo',54.27,-8.47],['Monaghan',54.25,-6.97],['Emyvale',54.34,-6.96],['Clones',54.18,-7.23],['Castleblayney',54.12,-6.74],
-  ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075],['Bergen',60.39,5.32]])
+  ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075]])
   assert.equal(at(lat,lon),undefined,name);
 
 // The middle of Europe. No two of the outlines may claim the same town.
@@ -95,10 +95,17 @@ for(const [id,towns] of Object.entries({
   belgium:[['Bruxelles',50.85,4.35],['Antwerpen',51.22,4.4],['Brugge',51.21,3.22],['Oostende',51.23,2.92],['Knokke',51.35,3.287],['Tournai',50.605,3.39],['De Panne',51.1,2.59],['Liège',50.64,5.57],['Eupen',50.63,6.03],['Arlon',49.683,5.815],['Luxembourg',49.61,6.13],
     ['Esch-sur-Alzette',49.495,5.98],['Dudelange',49.48,6.09],['Clervaux',50.055,6.03],['Mons',50.454,3.952],['Kortrijk',50.828,3.265],['Bouillon',49.795,5.067]],
   czechia:[['Praha',50.0875,14.42],['Brno',49.195,16.61],['Ostrava',49.835,18.29],['Cheb',50.08,12.37],['Děčín',50.78,14.21],['Znojmo',48.855,16.05],['Břeclav',48.759,16.88],['Český Krumlov',48.81,14.315],['Karlovy Vary',50.23,12.87],['Liberec',50.767,15.056],['Náchod',50.417,16.163],['Aš',50.224,12.195],['Mikulov',48.806,16.638]],
+  austria:[['Wien',48.21,16.37],['Graz',47.07,15.44],['Innsbruck',47.2685,11.3935],['Klagenfurt',46.6245,14.308],['Linz',48.305,14.286]],
+  hungary:[['Budapest',47.5,19.05],['Debrecen',47.531,21.625],['Szeged',46.2535,20.148],['Pécs',46.076,18.228]],
+  poland:[['Warszawa',52.23,21.01],['Kraków',50.06,19.94],['Gdańsk',54.35,18.65],['Wrocław',51.11,17.03],['Szczecin',53.43,14.55],['Białystok',53.13,23.16]],
+  denmark:[['København',55.68,12.57],['Aarhus',56.156,10.21],['Aalborg',57.048,9.92],['Esbjerg',55.4665,8.4525],['Rønne',55.1,14.7],['Tønder',54.94,8.86],['Gedser',54.575,11.93]],
+  scandinavia:[['Stockholm',59.33,18.06],['Malmö',55.605,13],['Göteborg',57.7,11.97],['Oslo',59.91,10.74],['Bergen',60.39,5.32],['Tromsø',69.65,18.96],['Helsinki',60.17,24.94],['Mariehamn',60.1,19.94],['Visby',57.64,18.29]],
+  baltics:[['Rīga',56.95,24.11],['Tallinn',59.437,24.745],['Vilnius',54.68,25.28],['Klaipėda',55.707,21.134],['Kuressaare',58.253,22.485]],
+  russia:[['Moskva',55.75,37.62],['Sankt-Peterburg',59.93,30.33],['Kaliningrad',54.71,20.51],['Murmansk',68.97,33.075],['Sochi',43.585,39.72],['Novosibirsk',55.03,82.92],['Vladivostok',43.116,131.885],['Anadyr',64.735,177.51],['Provideniya',64.42,-173.23]],
 }))for(const [name,lat,lon] of towns) {
   assert.equal(at(lat,lon),id,name);
-  // Whatever set was there before, this city gets its own. The six are within reach of a border.
-  if(!['Kehl','Weil am Rhein','Sluis','Aš','Dudelange','Bouillon'].includes(name))
+  // Whatever set was there before, this city gets its own. The ones listed are within reach of a border.
+  if(!['Kehl','Weil am Rhein','Sluis','Aš','Dudelange','Bouillon','Lindau','Passau','Frankfurt (Oder)','Flensburg','Usedom','Náchod','Mikulov'].includes(name))
     for(const r of regions)assert.ok(r.id===id||leftRegion(r.id,lat,lon),name+' keeps the set of '+r.id);
 }
 for(const [name,lat,lon] of [['Wrocław',51.11,17.03],['Szczecin',53.43,14.55],['Świnoujście',53.91,14.25],['Zgorzelec',51.15,15.01],['Słubice',52.35,14.565],['Tønder',54.94,8.86],['Sønderborg',54.91,9.79],['Gedser',54.575,11.93],['Rødbyhavn',54.655,11.35],
@@ -107,14 +114,14 @@ for(const [name,lat,lon] of [['Wrocław',51.11,17.03],['Szczecin',53.43,14.55],[
 
 // The game asks with the middle of a map cell of up to 1.7 km, so a border
 // town needs the outline to pass on the right side of its cell. Left out:
-// Echternacherbrück, České Velenice, Halluin and Słubice, which share a cell
-// with the town across the border.
+// Echternacherbrück, České Velenice and Halluin, which share a cell with the
+// town across the border.
 const middleOf=(lat,lon)=>{
   const n=16384,x=Math.floor((lon+180)/360*n),y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
   return [Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/n)))*180/Math.PI,(x+.5)/n*360-180];
 };
 for(const [id,towns] of Object.entries({
-  germany:`Aachen 50.776,6.084; Kehl 48.573,7.81; Breisach 48.029,7.58; Neuenburg 47.815,7.565; Weil 47.594,7.62; Rheinfelden 47.561,7.792; Waldshut 47.623,8.215; Konstanz 47.6603,9.1755;
+  germany:`Kiefersfelden 47.613,12.19; Glücksburg 54.834,9.55; Aachen 50.776,6.084; Kehl 48.573,7.81; Breisach 48.029,7.58; Neuenburg 47.815,7.565; Weil 47.594,7.62; Rheinfelden 47.561,7.792; Waldshut 47.623,8.215; Konstanz 47.6603,9.1755;
     Meersburg 47.694,9.271; Lindau 47.546,9.684; Freilassing 47.837,12.98; Laufen 47.94,12.93; Burghausen 48.16,12.83; Passau 48.574,13.465; Simbach 48.266,13.023;
     Görlitz 51.156,14.988; BadMuskau 51.545,14.72; Guben 51.95,14.715; Frankfurt/O 52.343,14.552; Forst 51.735,14.64; Schwedt 53.06,14.283; Flensburg 54.785,9.435; List 55.018,8.43;
     Trier 49.756,6.641; Perl 49.473,6.387; Saarbrücken 49.234,6.996; Kleinblittersdorf 49.158,7.037; Bitburg 49.97,6.525; Wörth 49.05,8.27; BadBergzabern 49.103,7.999;
@@ -140,6 +147,39 @@ for(const [id,towns] of Object.entries({
     SaintLouis 47.59,7.56; Lille 50.637,3.063; Roubaix 50.69,3.174; Wattrelos 50.701,3.215; Roncq 50.754,3.12; Willems 50.632,3.238; CondéSurLEscaut 50.45,3.589; Cousolre 50.246,4.15; Rodemack 49.471,6.239; Apach 49.46,6.373; Spicheren 49.193,6.97; Rhinau 48.321,7.704; Tourcoing 50.723,3.161; Dunkerque 51.034,2.377; BrayDunes 51.078,2.524; Hondschoote 50.98,2.585;
     Maubeuge 50.278,3.972; Valenciennes 50.358,3.523; Givet 50.138,4.824; Sedan 49.702,4.94; Longwy 49.52,5.765; Thionville 49.358,6.168; Armentières 50.687,2.881;
     Bitche 49.053,7.43; Sierck 49.44,6.36; Fumay 49.99,4.706; Seltz 48.895,8.107; Bavay 50.298,3.794`,
+  austria:`Heiligenkreuz 46.989,16.261; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747; Gmünd 48.77,14.985; Retz 48.757,15.952;
+    Reutte 47.488,10.718; Oberndorf 47.943,12.943; Hallein 47.683,13.095; Seefeld 47.33,11.188; Scharnitz 47.388,11.265; Dornbirn 47.413,9.742; Feldkirch 47.237,9.598;
+    Lustenau 47.427,9.66; Nauders 46.888,10.503; Gries 47.038,11.482; Sillian 46.75,12.42; Lienz 46.829,12.769; Villach 46.614,13.849; Arnoldstein 46.548,13.71;
+    Bleiburg 46.59,14.8; BadRadkersburg 46.688,15.988; Spielfeld 46.706,15.637; Jennersdorf 46.938,16.142; Güssing 47.058,16.324; Oberwart 47.289,16.206;
+    Rechnitz 47.305,16.44; Mattersburg 47.738,16.397; Eisenstadt 47.846,16.523; Mörbisch 47.75,16.665; Nickelsdorf 47.94,17.07; Hainburg 48.147,16.944;
+    Kittsee 48.092,17.063; Marchegg 48.262,16.909; Hohenau 48.603,16.904; Drasenhofen 48.757,16.648; Laa 48.717,16.387; Hardegg 48.853,15.86; Rohrbach 48.572,13.99;
+    Freistadt 48.511,14.504; Deutschkreutz 47.6,16.627`,
+  hungary:`Sopron 47.6855,16.59; Kőszeg 47.389,16.541; Szentgotthárd 46.953,16.274; Mosonmagyaróvár 47.868,17.27; Hegyeshalom 47.913,17.156; Rajka 47.996,17.2; Győr 47.687,17.634;
+    Komárom 47.74,18.12; Esztergom 47.7935,18.74; Balassagyarmat 48.076,19.295; Salgótarján 48.098,19.803; Sátoraljaújhely 48.395,21.655; Záhony 48.41,22.175;
+    Nyíregyháza 47.956,21.717; Debrecen 47.531,21.625; Biharkeresztes 47.13,21.72; Gyula 46.645,21.275; Makó 46.215,20.479; Szeged 46.253,20.148; Baja 46.18,18.955;
+    Mohács 45.993,18.683; Siklós 45.855,18.298; Barcs 45.96,17.46; Nagykanizsa 46.453,16.99; Letenye 46.432,16.725; Lenti 46.622,16.54; Fertőd 47.62,16.87;
+    Zemplénagárd 48.36,22.07; Kelebia 46.197,19.617`,
+  poland:`Medyka 49.806,22.93; Zgorzelec 51.15,15.01; Słubice 52.35,14.56; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Kudowa 50.443,16.243; Żary 51.64,15.14;
+    Racibórz 50.092,18.22; Szczecin 53.425,14.55; Świnoujście 53.91,14.247; Kostrzyn 52.588,14.65; Gryfino 53.253,14.488; Lubawka 50.704,16.0; Głuchołazy 50.313,17.383;
+    Paczków 50.464,17.007; Zakopane 49.299,19.95; KrynicaZdrój 49.422,20.959; Przemyśl 49.784,22.767; Hrubieszów 50.805,23.892; Terespol 52.075,23.615;
+    Białowieża 52.7,23.868; Sejny 54.108,23.347; Suwałki 54.1,22.93; Gołdap 54.306,22.304; Braniewo 54.38,19.82; Krynicamorska 54.38,19.444; Bartoszyce 54.253,20.808;
+    Hel 54.608,18.801; Łęknica 51.54,14.74; Kłodzko 50.435,16.654; Jastrzębie 49.95,18.6; Chełmek 50.1,19.25; Władysławowo 54.79,18.41; Kuźnica 53.51,23.65`,
+  denmark:`Padborg 54.82,9.36; Tønder 54.933,8.867; Broager 54.89,9.67; Kruså 54.85,9.4; Sønderborg 54.91,9.79; Helsingør 56.036,12.6135; København 55.68,12.57; Dragør 55.593,12.674;
+    Skagen 57.725,10.585; Gedser 54.575,11.927; Rønne 55.1,14.7; Nexø 55.06,15.13; Rømø 55.13,8.54; Thisted 56.955,8.694; Læsø 57.27,11.0; Anholt 56.71,11.52`,
+  scandinavia:`Helsingborg 56.0465,12.6955; Landskrona 55.87,12.83; Ven 55.906,12.69; Malmö 55.605,13.0; Trelleborg 55.375,13.157; Falsterbo 55.4,12.83; Ystad 55.43,13.82; Strömstad 58.936,11.17;
+    Haparanda 65.835,24.137; Tornio 65.848,24.147; Kirkenes 69.727,30.045; Lappeenranta 61.058,28.189; Imatra 61.193,28.77; Hamina 60.57,27.198; Vaalimaa 60.602,27.87;
+    Joensuu 62.601,29.763; Ivalo 68.658,27.54; Vardø 70.37,31.11; Hammerfest 70.663,23.682; Bodø 67.283,14.405; Svolvær 68.234,14.568; Bergen 60.393,5.324;
+    Kristiansund 63.11,7.728; Hanko 59.823,22.97; Mariehamn 60.1,19.94; Visby 57.64,18.294; Kuusamo 65.965,29.188; Halden 59.133,11.388; Grebbestad 58.69,11.26`,
+  baltics:`Narva 59.377,28.19; NarvaOldTown 59.3795,28.1994; NarvaNorth 59.3928,28.1899; Valga 57.777,26.047; Valka 57.775,26.01; Võru 57.834,27.019; Tartu 58.38,26.72; Kuressaare 58.253,22.485; Kärdla 59.0,22.75; Zilupe 56.386,28.12;
+    Rēzekne 56.51,27.34; Daugavpils 55.871,26.515; Kapčiamiestis 54.0,23.65; Druskininkai 54.02,23.975; Marijampolė 54.56,23.35; Kybartai 54.64,22.76;
+    Jurbarkas 55.077,22.77; Šilutė 55.35,21.48; Nida 55.303,21.0; Pagėgiai 55.135,21.91; Panemunė 55.09,21.9; Vilnius 54.682,25.282; Visaginas 55.6,26.43;
+    Šalčininkai 54.31,25.387; Ventspils 57.39,21.56; Tallinn 59.437,24.745`,
+  russia:`Ivangorod 59.373,28.22; Pskov 57.817,28.334; Pechory 57.815,27.61; Sovetsk 55.078,21.888; Kaliningrad 54.71,20.51; Bagrationovsk 54.387,20.64; Zelenogradsk 54.96,20.48; Baltiysk 54.65,19.89;
+    Chernyakhovsk 54.63,21.82; Vyborg 60.714,28.734; Svetogorsk 61.108,28.86; Nikel 69.413,30.23; Murmansk 68.97,33.075; SaintPetersburg 59.934,30.325;
+    Smolensk 54.78,32.045; Bryansk 53.24,34.37; Belgorod 50.6,36.58; Kursk 51.73,36.19; Taganrog 47.21,38.93; Rostov 47.222,39.718; Sochi 43.585,39.72; Adler 43.43,39.92;
+    Vladikavkaz 43.025,44.68; Derbent 42.06,48.29; Astrakhan 46.35,48.04; Orenburg 51.77,55.1; Orsk 51.23,58.47; Omsk 54.985,73.37; Kyakhta 50.355,106.45;
+    Blagoveshchensk 50.262,127.535; Khabarovsk 48.476,135.06; Vladivostok 43.117,131.886; Khasan 42.43,130.645; Yuzhno 46.96,142.73; Petropavlovsk 53.02,158.65;
+    Magadan 59.56,150.8; Anadyr 64.735,177.51; Provideniya 64.42,-173.23; Norilsk 69.35,88.2`,
   italy:`Cernobbio 45.843,9.072; Porlezza 46.037,9.129; PortoCeresio 45.913,8.897; Viggiù 45.871,8.909; Como 45.81,9.085; Luino 46,8.745; Tirano 46.216,10.169; Ventimiglia 43.79,7.608`,
   spain:`Tui 42.047,-8.644; Bera 43.282,-1.686; Irun 43.338,-1.789; LaLínea 36.168,-5.348; Portbou 42.427,3.159; Puigcerdà 42.432,1.928; Ayamonte 37.213,-7.404; Badajoz 38.879,-6.97; Verín 41.94,-7.44`,
   greece:`Kastanies 41.647,26.476; Orestiada 41.504,26.532; Kipoi 40.955,26.33; Kos 36.893,27.288; Symi 36.615,27.837; Kerkyra 39.62,19.92; Florina 40.782,21.41`,
@@ -163,10 +203,12 @@ for(const [id,towns] of Object.entries({
   indus:`Kasur 31.118,74.45; Sialkot 32.49,74.53; Narowal 32.1,74.87; GandaSingh 31.04,74.51; Bahawalnagar 29.99,73.25; Abbottabad 34.15,73.21; Mansehra 34.33,73.2; Jhelum 32.93,73.73;
     Murree 33.907,73.39; Chaman 30.92,66.45; SpinBoldak 31.0,66.4; Taftan 28.98,61.57; Islamqala 34.67,61.07; Hairatan 37.22,67.42; Badin 24.66,68.84; Gujrat 32.57,74.08`,
   none:`Zabol 31.03,61.49; Tamu 24.22,94.31; Maungdaw 20.82,92.37; Khorog 37.49,71.55; Zhangmu 27.99,85.98;
-    Zgorzelec 51.15,15.01; Kreuzlingen 47.65,9.175; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747;
-    Basel 47.557,7.59; Schaffhausen 47.696,8.635; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Gmünd 48.77,14.985; Retz 48.757,15.952;
-    Kudowa 50.443,16.243; Żary 51.64,15.14; Racibórz 50.092,18.22; Szczecin 53.425,14.55; Reutte 47.488,10.718; Padborg 54.82,9.36; Stein 47.66,8.86;
-    Świnoujście 53.91,14.247; Oberndorf 47.943,12.943; Skalica 48.845,17.226;
+    Kreuzlingen 47.65,9.175; Basel 47.557,7.59; Schaffhausen 47.696,8.635; Stein 47.66,8.86; Skalica 48.845,17.226; Bratislava 48.145,17.11; Petržalka 48.12,17.11;
+    Vaduz 47.141,9.521; StMargrethen 47.452,9.638; Maribor 46.558,15.646; Šentilj 46.681,15.655; Dravograd 46.588,15.02; KranjskaGora 46.485,13.785; Komárno 47.763,18.128;
+    Štúrovo 47.799,18.718; Suifenhe 44.4,131.15; Manzhouli 49.6,117.44; Diepoldsau 47.386,9.656; Šahy 48.073,18.95; Oradea 47.05,21.93; Arad 46.18,21.32; Subotica 46.1,19.665; Čakovec 46.384,16.434; Lendava 46.563,16.451; Brest 52.095,23.7;
+    Grodno 53.68,23.83; Lviv 49.84,24.03; Chop 48.43,22.2; Kharkiv 49.99,36.23; Minsk 53.9,27.56; Orsha 54.51,30.42; Vitebsk 55.19,30.2; Mariupol 47.1,37.55;
+    Sukhumi 43.0,41.02; Heihe 50.245,127.49; Hunchun 42.86,130.36; Uralsk 51.23,51.37; Petropavl 54.87,69.15; Poprad 49.056,20.298; Ruzomberok 49.08,19.3;
+    Uzhhorod 48.62,22.29; Osijek 45.555,18.695; Gagra 43.28,40.27;
     Chiasso 45.832,9.031; Stabio 45.85,8.937; Mendrisio 45.87,8.98; Lugano 46.005,8.95; Valença 42.029,-8.645; Hendaye 43.359,-1.774; Sare 43.312,-1.58; Gibraltar 36.14,-5.353; Elvas 38.881,-7.163; Chaves 41.74,-7.471;
     LePerthus 42.464,2.864; Cerbère 42.442,3.165; AndorraLaVella 42.507,1.522; Ivaylovgrad 41.527,26.125; Edirne 41.677,26.556; İpsala 40.921,26.383; Bodrum 37.035,27.43; Çeşme 38.323,26.305; Datça 36.725,27.685; Sarandë 39.875,20.005; Bitola 41.03,21.335;
     Tijuana 32.532,-117.038; Tecate 32.566,-116.632; Mexicali 32.652,-115.468; LosAlgodones 32.716,-114.729; SanLuisRíoColorado 32.456,-114.772; Sonoyta 31.861,-112.854; HeroicaNogales 31.319,-110.946; AguaPrieta 31.324,-109.549;
@@ -189,7 +231,7 @@ for(const [id,...places] of [
   // San Francisco Bay keeps the walls it lends to the world.
   [undefined,['San Francisco',37.77,-122.42],['Oakland',37.8,-122.27],['San Jose',37.34,-121.89],['Palo Alto',37.44,-122.14],['Half Moon Bay',37.46,-122.43],['San Rafael',37.97,-122.53],['Vallejo',38.1,-122.26],['Concord',37.98,-122.03],
     ['Tijuana',32.525,-117.02],['Mexicali',32.65,-115.47],['Nogales',31.31,-110.945],['Ciudad Juárez',31.735,-106.485],['Nuevo Laredo',27.485,-99.515],['Matamoros',25.87,-97.505],['San Juan',18.45,-66.07],['La Habana',23.13,-82.38],['Nassau',25.05,-77.35],['Bimini',25.73,-79.3],['Freeport',26.53,-78.7],['Hamilton BM',32.29,-64.78],
-    ['Saint-Pierre',46.78,-56.18],['Nuuk',64.18,-51.72],['Qaanaaq',77.47,-69.23],['Провидения',64.42,-173.23]]])
+    ['Saint-Pierre',46.78,-56.18],['Nuuk',64.18,-51.72],['Qaanaaq',77.47,-69.23]]])
   for(const [name,lat,lon] of places)assert.equal(at(lat,lon),id,name);
 
 // Africa: five sets side by side, and the neighbours over the sea.
@@ -240,6 +282,14 @@ assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegi
   assert.deepEqual(flight([52.21,7.1],[52.221,6.896]),['germany','netherlands']);
   assert.deepEqual(flight([50.776,6.084],[50.849,5.689],[50.643,5.573]),['germany','netherlands','belgium']);
   assert.deepEqual(flight([48.573,7.84],[48.583,7.746]),['germany','france']);
+  // The north and the east: over the Inn, the Thaya, the Oder and the Sound.
+  assert.deepEqual(flight([48.14,11.58],[47.8,13.045],[48.21,16.37]),['germany','austria']);
+  assert.deepEqual(flight([48.21,16.37],[49.195,16.61]),['austria','czechia']);
+  assert.deepEqual(flight([48.21,16.37],[47.92,17.0],[47.5,19.05]),['austria','hungary']);
+  assert.deepEqual(flight([52.52,13.4],[52.41,16.93]),['germany','poland']);
+  assert.deepEqual(flight([55.68,12.57],[55.605,13]),['denmark','scandinavia']);
+  assert.deepEqual(flight([60.17,24.94],[59.437,24.745],[56.95,24.11]),['scandinavia','baltics']);
+  assert.deepEqual(flight([60.17,24.94],[60.6,28],[59.93,30.33]),['scandinavia','russia']);
   // and keeps it on short trips across the river.
   assert.equal(flight(...Array.from({length:10},(_,i)=>i%2?[48.583,7.746]:[48.573,7.84])).length,2,'Strasbourg and Kehl');
   // Turns of 2.5 km to both sides of the Rhine and of the Dutch border.
@@ -287,6 +337,38 @@ for(const [id,...places] of [['egypt',['Nuweiba',29.03,34.66],['Dahab',28.5,34.5
   ['east_africa',['Massawa',15.61,39.45],['Assab',13.01,42.74],['Djibouti',11.59,43.15]]])
   for(const [name,lat,lon] of places)for(const r of regions)assert.equal(leftRegion(r.id,lat,lon),r.id!==id,r.id+' over '+name);
 
+// East Asia: Japan without Busan and Vladivostok, the Pearl River, Singapore
+// without Batam. Tsushima lies fifty kilometres off Busan.
+for(const [id,list] of [
+  ['japan',[['Tokyo',35.68,139.76],['Osaka',34.69,135.5],['Kyoto',35.01,135.77],['Sapporo',43.06,141.35],['Wakkanai',45.41,141.68],['Nemuro',43.33,145.58],['Hakodate',41.77,140.73],['Aomori',40.82,140.74],['Sendai',38.27,140.87],['Choshi',35.73,140.83],['Niigata',37.92,139.04],['Sado',38.02,138.37],
+    ['Wajima',37.39,136.9],['Kanazawa',36.56,136.66],['Nagoya',35.17,136.9],['Hamamatsu',34.71,137.73],['Shimoda',34.68,138.94],['Shionomisaki',33.45,135.76],['Kochi',33.56,133.53],['Hiroshima',34.4,132.46],['Matsue',35.47,133.05],['Fukuoka',33.59,130.4],['Nagasaki',32.75,129.88],['Fukue',32.7,128.84],['Kagoshima',31.6,130.56],
+    ['Yakushima',30.38,130.66],['Tsushima',34.2,129.29],['Naze',28.38,129.49],['Naha',26.21,127.68],['Miyakojima',24.8,125.28],['Ishigaki',24.34,124.16],['Yonaguni',24.47,122.99]]],
+  ['hongkong',[['Hong Kong',22.28,114.16],['Kowloon',22.32,114.17],['Sai Kung',22.38,114.27],['Lantau',22.25,113.86],['Macau',22.19,113.54],['Zhuhai',22.27,113.57],['Shenzhen',22.54,114.06],['Dongguan',23.02,113.75],['Guangzhou',23.13,113.26],['Foshan',23.02,113.12]]],
+  ['singapore',[['Singapore',1.285,103.85],['Changi',1.36,103.99],['Tuas',1.3,103.64],['Sentosa',1.25,103.83],['Woodlands',1.44,103.79],['Johor Bahru',1.46,103.76]]]])
+  for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
+for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Vladivostok',43.12,131.89],['Korsakov',46.63,142.78],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
+  assert.ok(!['japan','hongkong','singapore'].includes(at(lat,lon)),name);
+// Timber stops at three storeys, a shophouse at four, a tong lau at nine: a
+// taller block of the same street wears a wall of the modern list and its
+// roof. The far skyline is compared with this below.
+for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.7755,7,14],['japan','japan_house',35.75,139.63,8,15],
+  ['hongkong','hongkong_tonglau',22.3305,114.1625,20,34],['singapore','singapore_shophouse',1.2815,103.8445,10,20]]) {
+  const r=regions.find(q=>q.id===id),wears=h=>Array.from({length:400},(_,i)=>styleFor({area:200,height:h,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon).wall);
+  assert.ok(wears(low).some(w=>w.name===cell),cell);
+  assert.ok(wears(high).every(w=>w.name!==cell&&w.regional),cell+' on a tall block');
+  const roofs=Array.from({length:400},(_,i)=>styleFor({area:200,height:high,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon));
+  if(id!=='hongkong')assert.ok(roofs.filter(s=>s.roof===r.roof).length<80,id+' flat roofs on tall blocks');
+  assert.ok(r.deck&&!/concrete/.test(r.deck),id+' has no parking bays on its roofs');
+  for(const name of Object.keys(r.most))assert.ok(r.cells.some(c=>c.name===name)&&!r.modern.some(c=>c.name===name),name);
+}
+
+// Without `most` a wall has no limit: the other countries keep theirs.
+for(const [id,lat,lon] of [['italy',41.8986,12.4768],['france',48.8698,2.3338],['uk',51.5135,-.14],['gulf',25.268,55.31]]) {
+  const r=regions.find(q=>q.id===id),walls=h=>Array.from({length:255},(_,i)=>regionalStyle(regionAt(lat,lon),{area:900,height:h,key:i<<24>>>0,cx:0,cz:0},{}).wall.name);
+  assert.ok(!r.most,id);
+  assert.deepEqual(walls(37),walls(12),id+' at 12 and 37 m');
+}
+
 // The outlines of Spain, Greece and Italy only touch those of their
 // neighbours: over each large city every other set has been left.
 for(const [name,lat,lon] of [['Madrid',40.42,-3.7],['Sevilla',37.39,-5.99],['Bilbao',43.26,-2.93],['Vigo',42.24,-8.72],['Badajoz',38.88,-6.97],['Girona',41.98,2.82],['Palma',39.57,2.65],['Barcelona',41.39,2.17],['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Faro',37.02,-7.93],['Tanger',35.77,-5.8],
@@ -322,7 +404,7 @@ assert.equal(styleFor({area:900,height:18,base:0,key:5,zone:'',tags:{'roof:mater
 const shared=s=>!s.wall.regional&&!s.roof.regional;
 for(const plan of [{height:80},{zone:'industrial'},{area:12,height:3}])
   assert.ok(town(41.9,12.48,plan).every(s=>!s.wall.regional),JSON.stringify(plan));
-for(const [lat,lon] of [[37.77,-122.42],[35.68,139.75],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
+for(const [lat,lon] of [[37.77,-122.42],[4.6,-74.08],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
 
 // Each wall of a list gets all its colours, and none loses its hue at the upper limit.
 for(const r of regions.filter(r=>r.id!=='italy')) {
@@ -416,6 +498,17 @@ for(const [lat,lon,height] of [[30.05546,31.2299,120],[6.4373,3.42779,20],[6.436
   assert.equal(wholePalace({cx:0,cz:0},lat,lon),height,'outline at '+lat+','+lon);
 // The map draws only the crown of the A'DAM tower.
 assert.equal(wholePalace({cx:0,cz:0},52.38385,4.9021),65);
+// Of eleven walls of the Kremlin only the battlements, which would hang in the air.
+for(const [lat,lon,height] of [[55.74903,37.61637,9],[55.7493,37.61728,9],[55.74942,37.61842,9],[55.74956,37.61963,9],[55.74967,37.62116,9],[55.75134,37.61412,14],[55.75192,37.61449,14],
+  [55.75442,37.61657,12],[55.75235,37.62148,12],[55.75204,37.6217,12],[55.75149,37.62202,12]]) {
+  assert.equal(wholePalace({cx:0,cz:0},lat,lon),height);
+  assert.equal(regionalPlace(regionAt(lat,lon),{height,cx:0,cz:0},lat,lon)?.wall,'blank_brick',lat+','+lon);
+}
+// The Saviour Tower beside them has all its parts.
+assert.equal(wholePalace({cx:0,cz:0},55.75253,37.62138),undefined);
+// The gates around the National Stadium in Warsaw stay low, the houses beyond do not.
+for(const [lat,lon,low] of [[52.23943,21.04323,true],[52.23886,21.04827,true],[52.2365,21.0385,false]])
+  assert.equal(Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon)).every(h=>h===5),low,lat+','+lon);
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
@@ -424,6 +517,8 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
   [34.0465,-118.25,{},'us_southwest_loft',.6,.8],[41.8815,-87.63,{},'us_central_loop',.6,.8],[41.92,-87.65,{},'us_central_greystone',.6,.8],[43.656,-79.4,{},'canada_bay_and_gable',.6,.8],[45.525,-73.59,{},'canada_plex',.65,.85],
   [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05],
   [52.3715,4.8915,{},'netherlands_canal',.7,.9],[52.3465,4.884,{},'netherlands_school',.5,.75],[50.0885,14.4015,{},'czechia_baroque',.5,.75],[49.377,10.179,{},'germany_fachwerk',.6,.9],
+  [48.2085,16.3725,{},'austria_baroque',.5,.8],[46.2535,20.148,{},'hungary_secession',.3,.5],[54.3485,18.6535,{},'poland_painted',.6,.85],[50.2437,19.0815,{},'poland_brick',.5,.8],
+  [55.6798,12.5905,{},'denmark_harbour',.9,1],[59.325,18.0707,{},'scandinavia_ochre',.9,1],[56.9495,24.1055,{},'baltics_lime',.9,1],[56.959,24.109,{},'baltics_nouveau',.9,1],[59.437,24.745,{},'baltics_dolomite',.9,1],[59.935,30.325,{},'russia_classic',.6,.85],[56.42,40.445,{height:8},'russia_logs',.5,.9],[60.397,5.3235,{height:8},'scandinavia_boards',.6,.95],
   [30.0485,31.2395,{},'egypt_downtown',.6,.85],[33.6005,-7.6185,{},'maghreb_medina',.85,1],[33.592,-7.614,{},'maghreb_deco',.6,.85],[31.63,-7.99,{},'maghreb_earth',.6,.9],[36.768,3.056,{},'maghreb_front',.6,.85],[6.4555,3.3985,{},'west_africa_brazilian',.6,.85],
   [-6.1625,39.1895,{},'east_africa_swahili',.85,1],[-1.315,36.895,{},'east_africa_tenement',.6,.85],[-33.9205,18.4153,{},'south_africa_bokaap',.85,1],[-33.914,18.388,{},'south_africa_facebrick',.55,.8],
   [28.6325,77.2195,{height:11},'north_india_colonnade',.85,1],[28.656,77.231,{},'north_india_haveli',.4,.65],[28.72,77.1,{},'north_india_boards',.6,.85],[18.9425,72.8235,{},'south_india_deco',.85,1],[18.954,72.828,{},'south_india_chawl',.6,.85],
@@ -467,7 +562,9 @@ for(const [lat,lon,name] of [[24.805,67.06,'indus_kothi'],[33.71,73.06,'indus_ko
 
 // London and Paris: brick and stucco here, limestone and zinc there.
 for(const [id,inner,outer,wall] of [['france',[48.8698,2.3338],[48.93,2.49],'france_haussmann'],['uk',[51.5135,-.15],[51.6,-.33],'uk_georgian'],
-  ['germany',[52.496,13.42],[52.45,13.62],'germany_altbau'],['netherlands',[52.3785,4.879],[52.3,4.85],null],['belgium',[50.832,4.36],[50.93,4.43],'belgium_maitre'],['czechia',[50.0755,14.443],[50.03,14.53],'czechia_tenement']]) {
+  ['germany',[52.496,13.42],[52.45,13.62],'germany_altbau'],['netherlands',[52.3785,4.879],[52.3,4.85],null],['belgium',[50.832,4.36],[50.93,4.43],'belgium_maitre'],['czechia',[50.0755,14.443],[50.03,14.53],'czechia_tenement'],
+  ['austria',[48.199,16.348],[48.24,16.47],'austria_zinshaus'],['hungary',[47.499,19.072],[47.44,19.17],'hungary_eclectic'],['poland',[52.222,21.006],[52.13,21.06],'poland_tenement'],['denmark',[55.697,12.55],[55.64,12.4],'denmark_blocks'],
+  ['scandinavia',[59.343,18.05],[59.38,17.87],'scandinavia_heavy'],['baltics',[56.946,24.13],[56.93,24.22],'baltics_nouveau'],['russia',[55.73,37.64],[55.65,37.75],'russia_classic']]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),semis=town(...outer,{area:90,height:6});
   for(const s of [...middle,...suburb,...semis])assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
   assert.ok(part(middle,s=>r.old.includes(s.wall))>.95&&(!wall||part(middle,s=>s.wall===r.named[wall])>.4),id+' old town');
@@ -529,7 +626,8 @@ for(const [name,lat,lon,wall,low,high,mud] of [['Al Fahidi',25.2637,55.2995,'gul
   }
 }
 // Glass and cream balconies over Dubai, limestone and glass over Riyadh.
-for(const [id,at,flat,office] of [['gulf',[25.08,55.14],'gulf_marina','gulf_strip'],['arabia',[24.7,46.68],'arabia_limestone','arabia_limestone']]) {
+for(const [id,at,flat,office] of [['japan',[35.69,139.7],'japan_mansion','japan_office'],['hongkong',[22.3,114.17],'hongkong_tower','hongkong_tower'],['singapore',[1.35,103.85],'singapore_housing','singapore_condominium'],
+  ['gulf',[25.08,55.14],'gulf_marina','gulf_strip'],['arabia',[24.7,46.68],'arabia_limestone','arabia_limestone']]) {
   const r=by(id),flats=town(...at,{area:700,height:95,tags:{building:'apartments'}}),offices=town(...at,{area:900,height:120,tags:{building:'office'}});
   assert.ok(part(flats,s=>s.wall.name===flat)>.3&&part(offices,s=>s.wall.name===office)>.08,id+' towers');
   assert.ok(new Set(offices.map(s=>s.wall.name)).size>4,id+' offices');
@@ -539,6 +637,7 @@ for(const [id,at,flat,office] of [['gulf',[25.08,55.14],'gulf_marina','gulf_stri
 // Athens, flat terraces in Barcelona, white cubes of two floors in Oia.
 for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],'spain_madrid',[.7,.95]],['barcelona',[41.392,2.158],[41.54,2.2],'barcelona_eixample',[.7,.9]],
   ['greece',[37.987,23.737],[38.06,23.85],'greece_polykatoikia',[.04,.2]],['aegean',[36.46,25.376],[36.4,25.45],'aegean_cubes',[.9,1]],
+  ['japan',[35.7135,139.7945],[35.75,139.63],'japan_zakkyo',[.1,.35]],['hongkong',[22.316,114.17],[22.54,114.06],'hongkong_composite',[.85,1]],['singapore',[1.2815,103.8445],[1.35,103.85],'singapore_shophouse',[.6,.96]],
   ['gulf',[25.268,55.31],[25.1,55.2],'gulf_block',[.9,1]],['arabia',[24.64,46.712],[24.8,46.75],'arabia_flats',[.9,1]]]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),small=town(...outer,{area:90,height:6}),all=[...middle,...suburb,...small];
   for(const s of all)assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
@@ -606,6 +705,9 @@ for(const [lat,lon,height,wall] of [[48.8462,2.3459,75,'france_civic'],[48.85627
   [52.5172,13.4016,32,'germany_sandstone'],[52.5186,13.4083,74,'germany_klinker'],[52.375,4.8963,40,'netherlands_school'],[50.8478,4.3601,64,'belgium_civic'],[50.0902,14.4003,25,'czechia_civic'],
   // Churches: St Mary's in Lübeck, Leipzig, Delft, Ghent, Pilsen.
   [53.8677,10.6848,60,'germany_klinker'],[51.3393,12.3727,60,'germany_sandstone'],[52.0121,4.3602,60,'netherlands_school'],[51.053,3.7273,60,'belgium_civic'],[49.7476,13.3774,60,'czechia_civic'],
+  // Votive Church, opera of Budapest, Gdańsk, Aarhus, Storkyrkan, cathedral of Helsinki,
+  // a tower of Stalin's Moscow, St Peter in Riga.
+  [48.2154,16.3593,60,'austria_ring'],[47.5029,19.0583,50,'hungary_stone'],[54.3498,18.6532,60,'poland_brick'],[56.157,10.21,60,'denmark_blocks'],[59.3258,18.0704,60,'scandinavia_granite'],[60.1704,24.9522,55,'scandinavia_granite'],[55.7471,37.6428,110,'russia_stone'],[56.9475,24.1093,60,'brick_warehouse'],
   // Telefónica and the Gran Vía, cathedral towers of Toledo, Segovia, Salamanca and Málaga.
   [40.42026,-3.70194,89,'spain_granite'],[40.42046,-3.70206,53,'spain_granite'],[40.42137,-3.70825,44,'spain_granite'],[40.42406,-3.71108,117,'spain_brick'],[39.85728,-4.02438,90,'spain_granite'],[40.95021,-4.12609,88,'spain_granite'],[40.96067,-5.66687,57,'spain_granite'],[36.72034,-4.41997,84,'spain_granite'],
   // Torre de Madrid, a corner tower of El Pilar, Córdoba, Plaza de España in Sevilla, the Clerecía, Valladolid, San Sebastián, Girona.
@@ -627,6 +729,20 @@ for(let i=1;i<300;i++) {
 }
 assert.deepEqual([0,41,42,48,49].map(layerName),['glass_blue','pier_shed','apartment_stucco','gf_storefront','roof_gravel']);
 
+// The keep of a castle is a light wall with small windows under grey tiles, no block of granite.
+for(const [lat,lon] of [[34.68733,135.52586],[35.1856,136.8991],[34.8394,134.6939]]) {
+  const s=styleFor({area:700,height:46,base:0,key:9,zone:'',tags:{},cx:0,cz:0},lat,lon);
+  assert.ok(s.wall.name==='japan_house'&&s.roof===by('japan').roof,'keep at '+lat);
+  assert.deepEqual(s.tint,by('japan').houses[0].tints[0],'light keep at '+lat);
+}
+// Platform roofs, canopies, stalls and a floating stage keep their one storey.
+for(const [lat,lon] of [[35.681041,139.76665],[35.681267,139.76725],[35.681198,139.767624],[35.682113,139.765851],[35.680985,139.765561],[35.680928,139.765309],[35.680633,139.765296],[35.680673,139.764693],[35.680418,139.767836],[35.681466,139.768246],[35.681222,139.76834],[35.682673,139.766754],[35.680725,139.767761],[35.714167,139.796793],[35.714355,139.796809],[35.714364,139.7966],[35.714185,139.796572],[35.714059,139.796117],[1.288658,103.858942]])
+  assert.equal(regionalHeight({area:300,perimeter:80,height:5,base:0,seed:9,zone:'',cx:0,cz:0},lat,lon),5,'low at '+lat);
+// Every kind of place and every wall of a tower exists.
+for(const r of regions) {
+  for(const [lat,lon,,kind] of r.places||[])assert.ok(regionalPlace(r,{cx:0,cz:0,height:9,area:300},lat,lon)?.wall,r.id+' '+kind+' at '+lat);
+  for(const w of [...(r.towers?.office||[]),...(r.towers?.flats||[])])assert.ok(w?.name||w in named,r.id+' tower '+w);
+}
 // The far layer carries indices of the shared atlas only.
 const far=(wall,roof,height,lat,lon,seed=77,area=240,at={})=>regionalSkyline({wall:named[wall],side:named[wall],roof:named[roof],tint:[1,2,3],roofTint:[4,5,6]},lat,lon,{height,seed,area,...at},named);
 assert.ok(far('house_siding','roof_tile',12,41.9,12.48).wall.regional);
@@ -635,6 +751,7 @@ assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_bl
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
 // The building which replaces a far block has its wall, roof and colours.
 for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33],[52.496,13.42],[52.45,13.62],[52.3715,4.8915],[52.3,4.85],[50.832,4.36],[50.93,4.43],[50.0865,14.4185],[50.03,14.53],
+  [35.7135,139.7945],[35.0037,135.7755],[35.75,139.63],[22.3305,114.1625],[22.54,114.06],[1.2815,103.8445],[1.35,103.85],
   [40.42,-3.7],[37.181,-3.593],[41.3825,2.1765],[37.98,23.73],[36.417,25.432],
   [40.75,-73.98],[40.9,-73.4],[25.785,-80.134],[34.05,-118.25],[34.2,-118.5],[41.88,-87.63],[43.65,-79.38],[45.525,-73.59],
   [30.05,31.25],[30.3,31.5],[33.59,-7.61],[6.455,3.393],[6.75,3.6],[-1.285,36.822],[-33.92,18.42],[-26.1,28.2],
@@ -651,6 +768,7 @@ for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.33
 // offices and wide low halls, in the old town and outside.
 for(const [lat,lon] of [[41.8986,12.4768],[41.7,12.9],[48.8698,2.3338],[48.93,2.49],[51.5135,-.14],[51.6,-.33],
   [52.496,13.42],[52.45,13.62],[52.3715,4.8915],[52.3,4.85],[50.832,4.36],[50.93,4.43],[50.0865,14.4185],[50.03,14.53],
+  [35.7135,139.7945],[35.75,139.63],[22.3305,114.1625],[22.54,114.06],[1.2815,103.8445],[1.35,103.85],
   [40.75,-73.98],[40.9,-73.4],[25.785,-80.134],[34.2,-118.5],[41.88,-87.63],[43.8,-79.6],
   [30.05,31.25],[33.45,-7.5],[6.455,3.393],[-1.35,36.6],[-33.92,18.42],
   [28.65,77.23],[27.5,78.4],[18.95,72.83],[12.8,77.2],[31.58,74.32],[30.7,73.5],[22.58,88.36],[24.1,90],[27.7,85.31],[28,84.6],[6.93,79.85],[7.4,80.5]])for(let i=1;i<=900;i++) {
@@ -992,17 +1110,17 @@ try {
     swap('fetch',answer);
   }
   // A second country: exchanged only well past the border, never mixed.
-  const other={...italy,id:'elsewhere',lands:[[[20,50],[24,50],[24,54],[20,54]]],boxes:[[[20,24],[50,54]]]};
+  const other={...italy,id:'elsewhere',lands:[[[66,46],[70,46],[70,50],[66,50]]],boxes:[[[66,70],[46,50]]]};
   regions.push(other);
   asked.length=copies.length=0;
   try {
     const {m,stats}=await make(true);
     m.visit(41.9,12.48);await m.load();
-    m.visit(41.9,12.48);m.visit(52,22);          // gone while the set is on its way
+    m.visit(41.9,12.48);m.visit(48,68);          // gone while the set is on its way
     await settle();
     assert.notEqual(stats.cityRegion,'italy','a late set is dropped');
     assert.equal(copies.length,0);
-    m.visit(52,22);await settle();
+    m.visit(48,68);await settle();
     assert.equal(stats.cityRegion,'elsewhere');assert.equal(copies.length,3);
     asked.length=0;fail=404;now+=1e6;
     for(let i=0;i<12;i++){m.visit(41.9,12.48);await settle();now+=1e6;}
@@ -1096,6 +1214,26 @@ try {
   const plan={area:300,height:16,key:7<<24,cx:0,cz:0},plain={civic:false,commercial:false};
   const ground=(...at)=>regionalStyle(regionAt(...at),plan,plain).ground;
   assert.ok(ground(51.5154,-.1415)&&!ground(51.4992,-.1535));
+  // The towers beside a listed church, the wall of the Kremlin at any height,
+  // and brick monuments with windows.
+  for(const [lat,lon,height,wall] of [[54.3499,18.6524,78,'poland_brick'],[56.9475,24.1088,90,'brick_warehouse'],[47.7979,13.046,69,'austria_ring'],[60.4524,22.2778,85,'scandinavia_brick'],
+    [55.75042,37.62273,8,'blank_brick'],[52.21933,21.01787,76,'poland_limestone'],[48.23247,16.37116,55,'brick_warehouse'],[55.77415,37.65499,75,'brick_warehouse'],[48.19317,16.3378,51,'brick_warehouse'],[55.75,37.61316,15,'blank_brick'],[55.7523,37.6146,80,'blank_brick'],[55.75317,37.61524,12,'blank_brick'],[55.75376,37.61573,24,'russia_stone'],[56.4167,40.4429,22,'russia_stone'],[55.75224,37.62155,16,'blank_brick'],[55.75236,37.63288,10,'blank_brick'],[52.2506,21.0102,12,'blank_brick'],[59.9405,30.3138,22,'russia_stone'],[55.7735,37.6563,20,'brick_warehouse'],[47.4866,19.0589,20,'brick_warehouse']]) {
+    const w=regionalPlace(regionAt(lat,lon),{height,cx:0,cz:0},lat,lon)?.wall;
+    assert.equal(w?.name||w,wall,lat+','+lon);
+  }
+  // A low piece of the wall stays as low as the map draws it.
+  for(let seed=0;seed<256;seed++)assert.equal(regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},55.75042,37.62273),5);
+  // Unmeasured houses rise in the old towns of the big cities.
+  for(const at of [[59.935,30.325],[59.9127,10.7461]])
+    assert.ok(Array.from({length:256},(_,seed)=>regionalHeight({area:300,height:5,base:0,seed,cx:0,cz:0},...at)).filter(h=>h>11).length>230,'old town '+at);
+  // Wooden houses have one to three storeys, whatever the map says, and a
+  // small town does not grow like a capital.
+  for(const [lat,lon,wood] of [[52.279,104.297,'russia_logs'],[60.397,5.3235,'scandinavia_boards'],[55.3285,8.763,'denmark_timber'],[59.4445,24.7345,'baltics_wood'],[47.17,11.87,'austria_alpine']]) {
+    const r=regionAt(lat,lon),walls=height=>new Set(Array.from({length:256},(_,k)=>regionalStyle(r,{area:200,height,key:k<<24,cx:0,cz:0},{}).wall.name));
+    assert.ok(walls(8).has(wood),wood);assert.ok(!walls(14).has(wood),wood+' at 14 m');
+  }
+  for(const at of [[52.279,104.297],[56.4195,40.449],[47.6675,19.0765]])
+    for(let seed=0;seed<256;seed++)assert.ok(regionalHeight({area:300,height:5,base:0,seed,cx:0,cz:0},...at)<10,'low town '+at);
   assert.equal(regionalPlace(regionAt(48.86604,2.31497),{height:13,cx:0,cz:0},48.86604,2.31497)?.wall.name,'france_civic');
   const low=(...at)=>regionalHeight({area:820,perimeter:120,height:5,base:0,seed:7,zone:'',cx:0,cz:0},...at);
   assert.equal(low(51.5046,-.16955),5);assert.ok(low(51.5046,-.1665)>5);

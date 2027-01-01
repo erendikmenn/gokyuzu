@@ -13,7 +13,7 @@ import photo
 from america import awning, letters, lit_glass, rail
 from italy import arch, glass, louvres, pick, ring, surround, window
 from africa import (cloth, dish, grille, iron, sheet_roof, washing)
-from asia import lattice, lotus, paints, sunshade
+from south_asia import lattice, lotus, paints, sunshade
 
 
 def newar():
