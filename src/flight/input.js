@@ -455,7 +455,7 @@ export function createInput(target = globalThis.window) {
       if (!ftr) add('N', $t('Ters itki (yerde, rölantide) aç / kapat — sonra gaz = ters itki'));
       if (ftr) add('U', $t('Kanopi aç / kapa (yerde)'));
       add('O', ftr ? $t('Otopilot (irtifa / yön) aç / kapa') : $t('Otopilot + otomatik gaz aç / kapa (iniş takımı inikken ILS yaklaşma)'));
-      add($t('Otopilot açıkken'), $t('W/S irtifa hedefi, A/D yön hedefi, gaz tuşları hız hedefi; yaklaşmada çubuk otopilotu kapatır'));
+      add($t('Otopilot açıkken'), $t('W/S irtifa hedefi, A/D yön hedefi, gaz tuşları hız hedefi; yaklaşmada ve daire çizerek beklerken çubuk otopilotu kapatır'));
       add($t('Rota varken'), $t('O otopilotu rotada (LNAV) açar; A/D ile dönmek yön moduna (HDG) geçirir, rota haritada kalır'));
       add($t('İNİŞE GEÇ'), $t('Destekli iniş (destekli uçuş açıkken ekrandaki düğme): en yakın piste yaklaşır, takım / flap / hız otomatik · pistin önündeyken takımı indirmek (G) de başlatır'));
       add($t('DESTEKLİ UÇUŞ'), $t('Üstteki düğme (fareyle): kapalıyken tıkla → açılır · açıkken tıkla → «Kapat» ile kapanır · Ayarlar → Destekli uçuş ile aynı ayar'));

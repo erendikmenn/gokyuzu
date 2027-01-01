@@ -51,6 +51,7 @@ function candidates(runways,category,id) {
 const CLIMB={airliner:.05,fighter:.16,helicopter:.1}, DIVE={fighter:.32,helicopter:.107};
 const LACK=90, CLOSE=60, HIGH=1500;
 const HILLY=$t('İniş meydanının çevresi dağlık, otopilotun yaklaşma yolu dağları güvenle aşmıyor. Dağa yaklaşırsa tırmanıp daire çizerek bekler: o zaman elle in.');
+const HILLY_OVER=$t('Rotanın sonu dağlık, otopilotun yolu dağları güvenle aşmıyor. Dağa yaklaşırsa tırmanıp daire çizerek bekler: o zaman elle uç.');
 const TOO_HIGH=$t('Alçalmak için yer dar, otopilot piste yüksek gelir. Yer varsa daire çizerek alçalıp iner, yoksa pas geçer: o zaman elle in.');
 // (the helicopter's AFCS does not look at the ground ahead)
 const HILLY_HELI=$t('İniş meydanının çevresi dağlık. Otopilotun yaklaşma yolu dağları güvenle aşmıyor: alçalmayı elle uç.');
@@ -60,7 +61,7 @@ const arrivalWarning=({relief},approach,lands=true)=>{
   // (an end picked on the chart has its own way down, from where it was picked)
   const {arrival=0,high=0,down=Infinity}=approach?.least!=null ? lackOf(approach,relief?.top) : plan;
   const heli=plan.category==='helicopter';
-  return arrival>LACK||down<CLOSE ? (heli?HILLY_HELI:HILLY) : high>HIGH ? (heli?TOO_HIGH_HELI:lands?TOO_HIGH:HILLY) : '';
+  return arrival>LACK||down<CLOSE ? (heli?HILLY_HELI:lands?HILLY:HILLY_OVER) : high>HIGH ? (heli?TOO_HIGH_HELI:lands?TOO_HIGH:HILLY_OVER) : '';
 };
 /** What the way down to an approach lacks, its final included. */
 function lackOf(a,top) {

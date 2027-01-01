@@ -216,7 +216,7 @@ export function mountCruise(state, recorder, metrics) {
       : reasons[reason] || (state.longHaulUsed ? $t('Bu uçuşta skor kaydedilmez.') : $t('Hızlandırmayı seçince otomatik kayıt açılır.'));
     if (result === 'storage') status.textContent = $t('Kaydedilemedi. Depolamayı ve diğer açık sekmeleri kontrol et.');
     else if (result === 'occupied') status.textContent = $t('Başka bir kayıt korunuyor. Değiştirmek için ana menüye dönüp “Yeni uçuş”u seç.');
-    else if (result === 'unsafe') status.textContent = $t('Kayıt için harita içinde, takımlar ve flaplar kapalı, yerden en az 500 m yüksekte serbest uç.');
+    else if (result === 'unsafe') status.textContent = $t('Kayıt için harita içinde, takımlar ve flaplar kapalı, yerden en az 500 m yüksekte serbest uç. Otopilot daire çizerek beklerken kayıt alınmaz.');
     else if (result === 'rollback') status.textContent = $t('Son kayıt açılamadı. Önceki kayıt yüklendi.');
     else if (result === 'invalid') status.textContent = $t('Kayıt açılamadı. Başlangıç noktasına dönüldü, kayıt korundu.');
     else if (recorder.active) status.textContent = $t('Otomatik kayıt açık · Sekmeyi kapatabilirsin. Ana menüye dönmek kaydı siler.');

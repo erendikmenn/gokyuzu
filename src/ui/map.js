@@ -1623,9 +1623,9 @@ export function createNavMap({ hud, route }) {
           else if (e.type === 'end') say($t('Rota tamamlandı: otopilot yönü koruyor'), 2200);
           else if (e.type === 'athr') say($t('A/THR kapandı: gaz sende · haritada «A/THR aç» ile geri aç'), 2600);
           else if (e.type === 'unstable') say($t('Yaklaşma oturmadı (çok yüksek ya da hızlı): pas geçiliyor · yeniden inmek için haritadan pisti seç'), 4200);
-          else if (e.type === 'hold') say(!route.approach ? $t('İleride dağ var: otopilot tırmanıp daire çizerek bekliyor · otopilotu kapatıp elle uç ya da haritadan yeni rota seç')
+          else if (e.type === 'hold') say(!route.approach || (flight.position && Math.hypot(flight.position.x - route.approach.rw.x, flight.position.z - route.approach.rw.z) > 60000) ? $t('İleride dağ var: otopilot tırmanıp daire çizerek bekliyor · otopilotu kapatıp elle uç ya da haritadan yeni rota seç')
             : e.on ? $t('Yaklaşma yolunda dağ var: otopilot tırmanıp daire çizerek bekliyor · otopilotu kapatıp elle in ya da haritadan başka pist seç')
-            : $t('Pas geçiliyor, ilerisi dağlık: otopilot tırmanıp daire çizerek bekliyor · yeniden inmek için haritadan pisti seç ya da otopilotu kapatıp elle in'), 7000);
+            : $t('Pas geçiliyor, ilerisi dağlık: otopilot tırmanıp daire çizerek bekliyor · yeniden inmek için haritadan pisti seç ya da otopilotu kapatıp elle in'), 9500);
           else if (e.type === 'down') say($t('Piste göre çok yüksek: otopilot daire çizerek alçalıyor, sonra inişe devam edecek'), 4200);
         });
       }

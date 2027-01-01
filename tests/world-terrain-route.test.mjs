@@ -373,9 +373,9 @@ assert.equal(worldAnchor(field('ZSTX', 29.733, 118.256, null), field('BBBB', 30,
   // (where no runway takes the aircraft the route ends over the field: nothing about a landing)
   const short = pair().runways.airports; for (const r of short[1].runways) r.length = r.width = 20;
   const hand = routeWarning({ airports: short, relief: { plan: { arrival: 91 } } }, a320neo, undefined, true);
-  assert.match(hand, /uygun iniş pisti doğrulanamadı/); assert.match(hand, /daire çizerek bekler/);
+  assert.match(hand, /uygun iniş pisti doğrulanamadı/); assert.match(hand, /daire çizerek bekler: o zaman elle uç/); assert.doesNotMatch(hand, /elle in/);
   const over = routeWarning({ airports: short, relief: { plan: { high: 1600 } } }, a320neo, undefined, true);
-  assert.match(over, /daire çizerek bekler/); assert.doesNotMatch(over, /alçalıp iner/);
+  assert.match(over, /daire çizerek bekler/); assert.doesNotMatch(over, /alçalıp iner|elle in/);
   console.log('PASS the limits of the warnings');
 }
 
