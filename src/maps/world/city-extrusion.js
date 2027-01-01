@@ -28,8 +28,12 @@ const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
 export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,cityProfile},span,extent,ranks=null) {
   if(!buildings.length)return null;
   const scale=span/extent,lon=(x+.5)*360/16384-180;
-  const {capacity,extra,protectedHeight,held}=facadeBudget(buildings,zones,scale,extent/2,size<=512,cityProfile,!!ranks,regionAt(lat,lon)?boulevard:0);
-  const frames=terraceFrames(buildings,scale,extent/2,extra-held,x,y);
+  // A far shaft can be there twice (skyline.js). The copy gets room for plain
+  // walls and takes no detail from the others.
+  const own=ranks?buildings.filter(b=>!b.copy):buildings;
+  let {capacity,extra,protectedHeight,held}=facadeBudget(own,zones,scale,extent/2,size<=512,cityProfile,!!ranks,regionAt(lat,lon)?boulevard:0);
+  const frames=terraceFrames(own,scale,extent/2,extra-held,x,y);
+  for(const b of buildings)if(b.copy)capacity+=9*b.corners+14;
   let allowance=extra-held-(frames?.cost||0);
   // Two signed-byte normal channels would require a different shader.
   // Use three, and keep exact unsigned layer and seed values for the atlas.
@@ -146,7 +150,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     let space=capacity-n-4*corners;
     const tower=front||ranks&&height>=38&&style.wall.floors===2&&style.wall.name!=='parking';
     const sides=holes[0]??corners,group=front?.group;
-    let grant=allowance;
+    let grant=b.copy?0:allowance;
     if(group&&group.sides>sides) {
       // Commit a common number of complete courses the first time any
       // wing is visited. Later ranks cannot spend a sibling's share.
@@ -158,7 +162,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
       grant=group.perSide*sides;
       allowance+=grant;
     }
-    if(height>=protectedHeight) {
+    if(height>=protectedHeight&&!b.copy) {
       const crest=crestCost(b,protectedHeight);
       allowance+=crest;
       grant+=crest;

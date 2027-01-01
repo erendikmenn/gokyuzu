@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib';
 import * as T from 'three';
 import { gameCity } from '../src/maps/world/game-city.js';
 import { skylineCount } from '../src/maps/world/game-skyline.js';
-import { skylineWhole,skylinePage } from '../src/maps/world/skyline.js';
+import { skylineMesh,skylinePage,pageSpan } from '../src/maps/world/skyline.js';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
 
@@ -16,24 +16,58 @@ const plans=Array.from({length:6},(_,k)=>{
   const ring=[[u,v],[u+15,v],[u+15,v+12],[u,v+12],[u,v]].map(([x,y])=>({x,y}));
   return {rings:[ring],zone:'',tags:{},corners:4,height:80-k,area:180,base:0,key:k,cx:u+7.5-512,cz:5};
 });
-// Towers whose crown comes before the shaft that carries it.
+// Towers whose crown comes before the shaft that carries it. For each
+// number of blocks, how low does the first tower reach?
 {
-  const block=(u,base,height,size=15,v=511)=>({...plans[0],base,height,area:400,cx:u+size/2-512,
+  const block=(u,base,height,size=15,v=511)=>({...plans[0],base,height,area:400,cx:u+size/2-512,cz:v+size/2-512,
     rings:[[[u,v],[u+size,v],[u+size,v+size],[u,v+size],[u,v]].map(([x,y])=>({x,y}))]});
-  const whole=(...list)=>{
+  const mesh=(...list)=>{
     const blocks=skylineBlocks(list,1024,1024,0,0);
     assert.deepEqual(blocks.map(b=>b.rank),list.map((_,i)=>i),'keep the order of the test');
-    return [...skylineWhole(skylinePage(Uint8Array.from(packPage(1024,1024,[packCell(8192,8192,blocks)])).buffer,{x:1024,y:1024})[0])];
+    const m=skylineMesh(skylinePage(Uint8Array.from(packPage(1024,1024,[packCell(8192,8192,blocks)])).buffer,{x:1024,y:1024})[0]);
+    assert.deepEqual([...m.ranks],list.map((_,i)=>i));
+    assert.equal(m.faces.length,m.ends.at(-1));
+    assert.equal(m.anchors.at(-1),m.pos.length/3);
+    return m;
   };
-  const house=block(700,0,90),crown=block(500,100,140),shaft=block(503,0,100,9);
-  assert.deepEqual(whole(house,house,house),[0,1,2,3]);
-  assert.deepEqual(whole(shaft,crown,house),[0,1,2,3],'the shaft is there already');
-  assert.deepEqual(whole(house,crown,house,shaft,house),[0,1,4,4,4,5],'draw as far as the shaft');
-  assert.deepEqual(whole(block(500,140,180),house,crown,house,shaft,house),[0,5,5,5,5,5,6],'the crown stands on a part that is raised too');
-  assert.deepEqual(whole(block(500,10,90),house,block(500,0,10)),[0,1,2,3],'a low gap does not show from afar');
-  assert.deepEqual(whole(crown,house,block(560,0,100)),[0,1,2,3],'a shaft beside it carries nothing');
-  assert.deepEqual(whole(crown,house,block(560,0,100,15,570)),[0,1,2,3],'nor one that lies across the corner');
-  assert.deepEqual(whole(crown,house,block(503,0,80,9)),[0,1,2,3],'nothing in the cell reaches the crown');
+  const unit=pageSpan(0)/8/1024;
+  const lowest=(m,n,left=-13,right=4)=>{
+    let y=Infinity;
+    for(const v of m.faces.subarray(0,m.ends[n-1])) {
+      const x=m.pos[3*v]/unit;
+      if(x>left&&x<right)y=Math.min(y,m.pos[3*v+1]);
+    }
+    return Math.max(0,Math.round(y));
+  };
+  const reach=(...list)=>{const m=mesh(...list);return list.map((_,i)=>lowest(m,i+1,-13,90));};
+  const house=block(700,0,90),crown=block(500,100,140),shaft=block(503,0,100,10);
+  assert.deepEqual(reach(crown,house,shaft),[0,0,0]);
+  assert.deepEqual(reach(block(500,140,180),house,crown,shaft),[0,0,0,0],'the crown stands on a part that is raised too');
+  assert.deepEqual(reach(crown,house,block(503,0,96,10)),[0,0,0],'a gap of one storey');
+  assert.deepEqual(reach(crown,house,block(503,0,95,10)),[100,100,0],'nothing reaches the crown');
+  assert.deepEqual(reach(crown,house,block(560,0,100)),[100,100,0],'a shaft beside it carries nothing');
+  assert.deepEqual(reach(crown,house,block(560,0,100,15,570)),[100,100,0],'nor one across the corner');
+  assert.deepEqual(reach(crown,house,block(513,0,100)),[100,100,0],'nor one that only touches the edge');
+  assert.deepEqual(reach(crown,house,block(509,0,100)),[0,0,0],'more than a quarter');
+  assert.deepEqual(reach(block(500,20,90),house,block(500,0,20)),[0,0,0]);
+  assert.deepEqual(reach(block(500,19,90),house,block(500,0,19)),[19,19,0],'a low gap does not show from afar');
+  // A wide house next to the tower overlaps it too. The shaft fits better.
+  assert.equal(lowest(mesh(crown,block(505,0,110,40),block(500,0,100)),1,-13,-9),0);
+  // An arch: both legs come with the top.
+  const arch=mesh(block(500,40,50,30),house,block(500,0,40,10),block(520,0,40,10));
+  assert.equal(lowest(arch,1,-13,-1),0);
+  assert.equal(lowest(arch,1,7,19),0);
+  // The shaft comes once, with the first crown that needs it. Anything else that ends there stays behind.
+  const size=(m,i)=>m.ends[i]-(i?m.ends[i-1]:0);
+  const two=mesh(crown,block(500,100,130),house,shaft);
+  assert.ok(size(two,0)>size(two,1));
+  const full=block(500,0,100);
+  assert.equal(size(mesh(crown,house,full,block(500,0,97,8)),0),size(mesh(crown,house,full),0));
+  // It takes no detail from the others, and each block keeps its own place on the ground.
+  const a=mesh(crown,house,full),b=mesh(full,crown,house);
+  assert.equal(size(a,1),size(b,2));
+  assert.deepEqual([...a.anchors.subarray(3,5)],[...b.anchors.subarray(6,8)]);
+  assert.ok(Math.abs(a.anchors[3]/unit-(707.5-512))<1);
 }
 
 const lon=.5*360/16384,lat=Math.atan(Math.sinh(-Math.PI/16384))*180/Math.PI;
@@ -101,19 +135,19 @@ group.visible=false;run();
 assert.equal(group.children.length,0);
 layer.dispose();
 {
-  // In low quality two of these six blocks fit. The first is a crown, and its shaft is the fifth.
+  // In low quality two of these six blocks fit, and no more. The first is a crown. Its shaft is the fifth.
   const list=plans.map((p,i)=>i===0?{...p,base:60}:i===4?{...p,rings:plans[0].rings,cx:plans[0].cx}:p);
   buf=gzipSync(packPage(1024,1024,[packCell(8192,8192,skylineBlocks(list,1024,1024,lat,lon))]));
   origin=0;
   const view=new T.Group(),seen={},city=gameCity(view,utm,()=>gnd,()=>false,false,seen,null,{quality:{cityLodScale:.55}});
-  const step=()=>city.update({lon,lat,x:0,z:0,altitudeM:100},.1);
   for(let j=0;j<50&&!seen.skylineBlocks;j++) {
-    step();
+    city.update({lon,lat,x:0,z:0,altitudeM:100},.1);
     await new Promise(resolve=>setTimeout(resolve,5));
   }
-  assert.equal(seen.skylineBlocks,5,'the crown is drawn with its shaft');
-  step();
-  assert.equal(seen.skylineBlocks,5,'and keeps it');
+  assert.equal(seen.skylineBlocks,2);
+  const {geometry:g}=view.getObjectByName('world-skyline-8192-8192');
+  const low=Math.min(...Array.from(g.index.array.subarray(0,g.drawRange.count),v=>g.attributes.position.getY(v)));
+  assert.ok(low<gnd,'the shaft reaches the ground: '+low);
   city.dispose();
 }
 delete globalThis.irtifaSurface;delete globalThis.irtifaHasAsset;

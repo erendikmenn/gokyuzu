@@ -77,12 +77,40 @@ export async function readSkyline(t,signal) {
 }
 
 const tint=c=>[Math.round((c>>11)*255/31),Math.round(((c>>5)&63)*255/63),Math.round((c&31)*255/31)];
+// A tower is often several blocks: a shaft, and a crown that starts high
+// above the ground. The crown can come first in the order. Give the blocks
+// after n that carry block n, so that it never hangs in the air. Leave out
+// those that an earlier crown already brought.
+const raised=20,gap=4;
+function carriers(blocks,n,brought) {
+  const found=[],open=[n];
+  const take=j=>{if(j>n&&!brought.has(j)){brought.add(j);found.push(j);open.push(j);}};
+  for(const i of open) {
+    const b=blocks[i];
+    if(b.base<raised)continue;
+    const legs=[];
+    let best=-1,most=0;
+    for(let j=0;j<blocks.length;j++) {
+      const a=blocks[j];
+      if(a.base>=b.base||a.height<b.base-gap)continue;
+      const w=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0),h=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);
+      if(w<=0||h<=0||w*h<.25*Math.min(a.box,b.box))continue;
+      if(a.height<=b.base+gap)legs.push(j);
+      if(w*h>most){most=w*h;best=j;}
+    }
+    take(best);
+    // An arch stands on several legs that end below it.
+    if(most<.5*b.box)legs.forEach(take);
+  }
+  return found;
+}
+
 export function skylineMesh({x,y,data,count},length=count) {
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
   const lon=(x+.5)*360/16384-180,span=pageSpan(lat)/8;
-  const plans=[],ranks=new Uint16Array(length);
+  const blocks=[],plans=[];
   let i=0,last=-1;
-  for(let n=0;n<length;n++) {
+  for(let n=0;n<count;n++) {
     const corners=data.getUint8(i++),rank=data.getUint16(i,true);
     const height=data.getUint16(i+2,true)*.1,base=data.getUint16(i+4,true)*.1;
     i+=6;
@@ -104,15 +132,33 @@ export function skylineMesh({x,y,data,count},length=count) {
       ring.push({x:u,y:v});
     }
     ring.push(ring[0]);
-    const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
-    const area=(x1-x0)*(y1-y0)*(span/1024)**2;
-    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
-    plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring]});
+    blocks.push({rank,height,base,wall,roof,seed,col,roofTint,corners,ring,x0,y0,x1,y1,box:(x1-x0)*(y1-y0)});
   }
-  if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');
+  if(i!==data.byteLength)throw Error('Trailing skyline polygon data');
+  // A carrier takes the rank of its crown, and both are drawn as one.
+  const add=({height,base,wall,roof,seed,col,roofTint,corners,ring,x0,y0,x1,y1,box},rank,copy)=>{
+    const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
+    const area=box*(span/1024)**2;
+    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
+    plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring],copy});
+  };
+  const brought=new Set();
+  for(let n=0;n<length;n++) {
+    add(blocks[n],blocks[n].rank,false);
+    for(const j of carriers(blocks,n,brought))add(blocks[j],blocks[n].rank,true);
+  }
+  const ranks=new Uint16Array(plans.length);
   const city=extrudeCity(algorithms,plans,null,{lat,x,y,size:512},span,1024,ranks);
   if(!city)return null;
-  city.ranks=ranks.subarray(0,city.ends.length);
+  let n=0;
+  for(let j=0;j<city.ends.length;j++) {
+    const first=!n||ranks[n-1]!==ranks[j];
+    if(first){city.anchors.copyWithin(3*n,3*j,3*j+2);ranks[n++]=ranks[j];}
+    city.anchors[3*n-1]=city.anchors[3*j+2];
+    city.ends[n-1]=city.ends[j];
+  }
+  city.ends=city.ends.slice(0,n);city.anchors=city.anchors.slice(0,3*n);
+  city.ranks=ranks.slice(0,n);
   return city;
 }
 
@@ -133,41 +179,6 @@ export function skylineRanks(cell) {
   }
   if(offset!==data.byteLength)throw Error('Trailing skyline cell data');
   return cell.protectedRanks=mask;
-}
-
-// A tower is often several blocks: a shaft, and a crown that starts high
-// above the ground. The crown can come first in the order. For each number
-// of blocks n, give the number to draw so that no crown hangs in the air.
-const raised=20;
-export function skylineWhole(cell) {
-  if(cell.whole)return cell.whole;
-  const {data,count}=cell,blocks=[];
-  let offset=0,crowns=false;
-  for(let j=0;j<count;j++) {
-    const n=data.getUint8(offset),top=data.getUint16(offset+3,true)*.1,base=data.getUint16(offset+5,true)*.1;
-    offset+=14;
-    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,u=0,v=0;
-    for(let k=0;k<n;k++) {
-      const dx=k?data.getInt8(offset++):-128;
-      if(dx===-128){u=data.getInt16(offset,true);v=data.getInt16(offset+2,true);offset+=4;}
-      else {u+=dx;v+=data.getInt8(offset++);}
-      x0=Math.min(u,x0);y0=Math.min(v,y0);x1=Math.max(u,x1);y1=Math.max(v,y1);
-    }
-    blocks.push({top,base,x0,y0,x1,y1,area:(x1-x0)*(y1-y0)});
-    crowns||=base>=raised;
-  }
-  const whole=Uint16Array.from({length:count+1},(_,n)=>n);
-  if(crowns) {
-    const below=blocks.map((b,i)=>b.base<raised?-1:blocks.findIndex((a,j)=>{
-      const w=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0),h=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);
-      return j!==i&&a.base<b.base&&a.top>=b.base-2&&w>0&&h>0&&w*h>=.25*Math.min(a.area,b.area);
-    }));
-    for(let n=1,m=0,i=0;n<=count;n++) {
-      for(m=Math.max(m,n);i<m;i++)m=Math.max(m,below[i]+1);
-      whole[n]=m;
-    }
-  }
-  return cell.whole=whole;
 }
 
 // Both meshes use the same source priority. Start this draw immediately

@@ -1,4 +1,4 @@
-import { readSkyline,skylinePlan,skylineMesh,pageSpan,skylineRanks,skylineWhole } from './skyline.js';
+import { readSkyline,skylinePlan,skylineMesh,pageSpan,skylineRanks } from './skyline.js';
 import { streamTiles } from './surface-stream.js';
 
 const clamp=x=>Math.min(1,Math.max(0,x));
@@ -68,7 +68,7 @@ export function gameSkyline(install,remove,stats) {
         const entry=mounted.get(c.slot);
         if(!entry){jobs.push({c,count,distance,limit});continue;}
         entry.frame=frame;entry.active=time;entry.distance=distance;
-        entry.target=Math.min(skylineWhole(c)[count],entry.ends.length);
+        entry.target=Math.min(count,entry.ends.length);
         entry.mesh.visible=true;
         visible.push(entry);
       }
@@ -86,11 +86,11 @@ export function gameSkyline(install,remove,stats) {
       if(i&&performance.now()>=deadline)break;
       const {c,count,distance,limit}=jobs[i];
       let mesh;
-      try {mesh=skylineMesh(c,skylineWhole(c)[limit]);} catch {c.failed=true;}
+      try {mesh=skylineMesh(c,limit);} catch {c.failed=true;}
       if(!mesh){c.failed=true;stats.skylineErrors=(stats.skylineErrors||0)+1;continue;}
       const entry=install(c,mesh,true);
       entry.frame=frame;entry.active=time;entry.distance=distance;
-      entry.target=Math.min(skylineWhole(c)[count],entry.ends.length);
+      entry.target=Math.min(count,entry.ends.length);
       entry.near=false;
       mounted.set(c.slot,entry);
       visible.push(entry);
