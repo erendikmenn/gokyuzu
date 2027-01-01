@@ -478,7 +478,8 @@ class FixedWingAssist {
     this.cue = '';
     if (this.phase === 'takeoff') {
       const vr = m.vSpeeds.vr || 60;
-      if (lever < 0.1 && gs < 5 && !dead) this.cue = 'thr';
+      // (a lever pushed part of the way before the nose came round to the runway: nothing gave it the take-off power, the next push does)
+      if (!dead && (lever < 0.1 && gs < 5 || !this.toSet && gs < 25 && this._rolls(world, ad.psi))) this.cue = 'thr';
       if (o.pitch < 0 && gs > 10) o.pitch = 0;  // no push on the roll (the nose wheel carries it: "wheelbarrowing")
       if (m.ias < vr - 3 * KT) {
         if (o.pitch > 0) o.pitch = 0;           // no early rotation (tail strike, a stall just after lift-off)

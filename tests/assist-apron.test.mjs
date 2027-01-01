@@ -122,8 +122,29 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
     const g=game(make,spec,threshold);
     g.f.setAssist(false);g.run(.5,.2);g.f.setAssist(true);g.run(.5,.2);
     assert.ok(g.lever===.2 && !powered(g),name+' switched on');
+    assert.equal(g.f.assist.cue,'thr',name+' asks for the push');
     g.run(.2,.25);
     assert.ok(powered(g),name+' pushed');
+  }
+
+  // A third of the lever while still turning onto the runway: no power then.
+  // Lined up, the cue asks for the push that gives it, and leaves with speed.
+  for(const pushed of [true,false]) {
+    const g=game(make,spec,at(1000,-20,35));
+    const off=()=>Math.abs(((g.f.heading-r.course*180/Math.PI)%360+540)%360-180);
+    g.run(.5,.3);
+    assert.ok(!powered(g) && g.f.assist.cue==='',name+' still turning');
+    while(off()>8 && g.t<120)g.run(.1,.3,{yaw:-1,brake:g.f.groundSpeed>6 ? 1 : 0});
+    assert.ok(g.t<120 && g.lever===.3 && !powered(g));
+    assert.equal(g.f.assist.cue,'thr',name+' lined up');
+    if(pushed) {
+      g.run(.2,.35);
+      assert.ok(powered(g) && g.lever>=.85,name+' pushed after the turn '+g.lever);
+    } else {
+      while(g.f.groundSpeed<26 && g.t<240)g.run(.1);
+      assert.ok(g.t<240 && g.lever===.3,name+' rolls on');
+    }
+    assert.equal(g.f.assist.cue,'',name+' no cue on the roll');
   }
 
   for(const [where,world,start] of [['runway',flat(runways),threshold],['no runway data',flat(undefined),taxiway],['empty data',flat({airports:[]}),taxiway]]) {
