@@ -13,6 +13,10 @@ const CSS = `
 .gkw-sight {--green:#60ff80;position:absolute;pointer-events:none;color:var(--green);transform:translate(-50%,-50%);
   filter:drop-shadow(0 1px 1px #001a06) drop-shadow(0 0 3px #06ff5c66); width:38px;height:38px;
   font:600 clamp(11px,1vw,15px)/1.16 var(--gk-mono);letter-spacing:.02em;text-align:left;}
+.gkw-pipper:not([hidden]) {position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;
+  color:#7aff95;pointer-events:none;border:1.5px solid;border-radius:50%;filter:drop-shadow(0 1px 2px #001b0a)}
+.gkw-pipper::before {content:'';position:absolute;inset:calc(50% - 1.5px);background:currentColor;border-radius:50%}
+.gkw-pipper::after {content:'';position:absolute;background:currentColor;width:2px;height:6px;left:calc(50% - 1px);top:-5px}
 .gkw-bearing:not([hidden]) {position:absolute;left:50%;top:36%;transform:translateX(-50%);pointer-events:none;
  color:#78ff96;text-shadow:0 1px 2px #001807,0 0 4px #000;font:700 clamp(11px,1vw,15px) var(--gk-mono);white-space:pre}
 .gkw-box {position:absolute;inset:0;border:2px solid currentColor;box-sizing:border-box}
@@ -45,6 +49,8 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
   reticle.hidden = true;
   const bearing = el('div','gkw-bearing',hud.element);
   bearing.hidden = true;
+  const pipper = el('div','gkw-pipper',hud.element);
+  pipper.hidden = true;
   const projected = new THREE.Vector3();
   let range, pending = false, sequence = 0, last = null, capture = 0;
   const caution = text => announce($t('Emniyet'), text, 'caution', 2.5);
@@ -122,6 +128,14 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
       tracking = mode();
     }
     range?.update(dt, state.view);
+    if (hide || mode() !== 'gun' || state.view.onGround) pipper.hidden = true;
+    else {
+      camera.updateMatrixWorld();
+      projected.set(-.36,-.35,-1000).applyQuaternion(state.view.quaternion).add(state.view.position).project(camera);
+      pipper.hidden = projected.z > 1 || projected.z < -1 || Math.abs(projected.x) > .95 || Math.abs(projected.y) > .92;
+      pipper.style.left = (50 + projected.x*50) + '%';
+      pipper.style.top = (50 - projected.y*50) + '%';
+    }
     const t = contact();
     const mark = pinned();
     if (!mark || hide) bearing.hidden = true;
@@ -160,10 +174,10 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
     if (caption.textContent !== text) caption.textContent = text;
     health.style.width = (100 * t.hp / t.max) + '%';
   }
-  function reset() { ++sequence; pending = false; range?.clear(); reticle.hidden = bearing.hidden = true; }
+  function reset() { ++sequence; pending = false; range?.clear(); reticle.hidden = bearing.hidden = pipper.hidden = true; }
   return { cycle, update, reset, get lock() { return contact(); },
     get marked() { return range?.marked; },
     get outside() { const mark = pinned(); return mark && outside(mark); },
     get acquiring() { return !!this.lock && tracking==='ir' && capture > 0; }, get pending() { return pending; },
-    hit: (point, strength) => range?.hit(point, strength), dispose() { reset(); state.navMap.setTargeting?.(null); reticle.remove(); bearing.remove(); } };
+    hit: (point, strength) => range?.hit(point, strength), dispose() { reset(); state.navMap.setTargeting?.(null); reticle.remove(); bearing.remove(); pipper.remove(); } };
 }

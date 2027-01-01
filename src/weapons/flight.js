@@ -142,7 +142,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     if (!gunMode) s.next();
     audio.play('switch');
     draw();
-    announce(name.textContent, count.textContent, 'info', 1.3);
+    announce(name.textContent, gunMode ? $t('Seri atış için basılı tut') : count.textContent, 'info', 1.3);
   }
   let emptyNotice = false;
   function showEmpty() {
