@@ -30,7 +30,17 @@ GÖK-01 bir KC-135R tankeridir ve kendi uçuşunu yapar: birkaç kilometre ileri
 
 ## Dogfight
 
-**Dogfight** menüsünden bir bölge ve zorluk seçebilirsin. Karşıdaki uçak çemberdeyken **Boşluk** ışık verir. **Enter** kısa süreli kalkanı açar. Telefonda otomatik ışık seçeneği bulunur.
+**Dogfight** menüsünde F-16, F-22, F-35, F-4E veya KAAN ile bir bölge ve rakip seç. Düello bilgisayara karşı iki dakika sürer. Her uçağın üç hasar göstergesi var. Üç isabet kaydeden veya süre sonunda önde olan kazanır. Beraberlikte 30 saniyelik uzatmada ilk isabet kazanır. Uçağını düşürürsen kaybedersin.
+
+| Klavye | Dokunmatik | İşlev |
+| --- | --- | --- |
+| F8 | RADAR | Radarı aç veya kapat. Rakibi 70–1.800 m arasında nişangâhta tut. Kesik kare kapanıp TRK yazınca kilit hazır. |
+| Backspace | ATEŞ | Her basışta bir ısı güdümlü füze fırlat. Atıştan sonra kendi radarını kapatsan da füze hedefi izler. |
+| Enter | FLARE | Gelen füzeyi şaşırtmak için bir salvo at. Her tur altı salvo var. |
+
+**RADAR TAKİBİ** ve **RADAR KİLİDİ** sırasında yön değiştirerek rakibin görüşünden çık. **FÜZE** uyarısı geldiğinde saat yönü ve mesafe, yaklaşan füzenin yerini gösterir. Saat 6 tam arkandır. Füzeyi şaşırtmak için flare at veya sert dönüş yap. Önceden atılan flare bir sonraki füzeyi engellemez ve radar kilidini bozmaz.
+
+İki tarafın da aynı anda bir füzesi havada olabilir. Dörtlü füze yükü bitince on saniyede yenilenir. Serbest uçuşun mühimmat ayarı düelloyu etkilemez.
 
 ## Geliştirici kontrolü
 
