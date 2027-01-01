@@ -49,7 +49,7 @@ export function gradeChartPixels(p,width,height,regional,gaps,top=0){
 // readbacks and lets a cancelled change of view leave the queue immediately.
 function chartWorker(clean,grade) {
   let ctx;
-  self.onmessage = ({data:{bitmap,mask,gaps}}) => {
+  self.onmessage = ({data:{bitmap,mask,gaps,regional}}) => {
     try {
       const w=bitmap.width,h=bitmap.height;
       if(!ctx || ctx.canvas.width!==w || ctx.canvas.height!==h)
@@ -63,7 +63,7 @@ function chartWorker(clean,grade) {
       ctx.drawImage(bitmap,0,0);
       const samples=ctx.getImageData(0,0,w,h);
       if(coast)clean(samples.data,coast.data);
-      else grade(samples.data,w,h,true,gaps);
+      else grade(samples.data,w,h,regional,gaps);
       // A 1,024px regional sheet is 4 MiB. Return an explicitly closable
       // snapshot to the chart instead of holding each buffer until GC.
       if(!coast && ctx.canvas.transferToImageBitmap){
@@ -111,8 +111,8 @@ function pump() {
   try {
     // Only the independent mask crop or the chart snapshot is ours
     // to transfer. Never detach a caller's high resolution photograph.
-    const {bitmap,mask,gaps}=next;
-    worker.postMessage({bitmap,mask,gaps},[mask||bitmap]);
+    const {bitmap,mask,gaps,regional}=next;
+    worker.postMessage({bitmap,mask,gaps,regional},[mask||bitmap]);
   } catch { fail(); }
 }
 
@@ -141,10 +141,10 @@ function ensureWorker() {
   return worker;
 }
 
-function compose(bitmap,mask,signal,gaps) {
+function compose(bitmap,mask,signal,gaps,regional) {
   if(!ensureWorker())return null;
   return new Promise(resolve=>{
-    const task={bitmap,mask,gaps,resolve(data){
+    const task={bitmap,mask,gaps,regional,resolve(data){
       signal?.removeEventListener('abort',abort);
       if(signal?.aborted)data?.close?.();
       resolve(data);
@@ -197,14 +197,15 @@ export function chartWorkerReady(){
 
 // Keep the one-shot GPU tint and transferable snapshot on the worker path.
 // Check constructor access before spending a full-frame copy on it.
-export async function regionalInk(source,gaps,signal,tint){
+// `regional`: the softer colours of a wide sheet. A small one keeps its own.
+export async function chartInk(source,gaps,signal,tint,regional=true){
   if(signal?.aborted)return null;
   let rgba,copy,canvas=source;
   if(chartWorkerReady()){
     try{
       if(tint){canvas=tint(source);tint=null;}
       copy=await createImageBitmap(canvas);
-      if(!signal?.aborted)rgba=await compose(copy,null,signal,gaps);
+      if(!signal?.aborted)rgba=await compose(copy,null,signal,gaps,regional);
     }catch{/* fall through to the original pixels */}
     finally{copy?.close();}
   }
@@ -216,7 +217,13 @@ export async function regionalInk(source,gaps,signal,tint){
     }finally{rgba.close();}
   }
   if(signal?.aborted)return null;
-  if(!rgba)return localInk(canvas,gaps,signal,tint);
+  if(!rgba && regional)return localInk(canvas,gaps,signal,tint);
+  if(!rgba){
+    // A small sheet without a worker: read at once, as the page always did.
+    if(tint)canvas=tint(source);
+    rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+    gradeChartPixels(rgba.data,canvas.width,canvas.height,false);
+  }
   canvas.getContext('2d').putImageData(rgba,0,0);
   return canvas;
 }
