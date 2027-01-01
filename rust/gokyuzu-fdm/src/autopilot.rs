@@ -446,7 +446,8 @@ impl FixedWing {
                         clear = m::min2(clear, self.ap_climbed(lead + a * r, v) - g);
                         top = m::max2(top, g);
                     }
-                    if clear > best {
+                    // (further into a valley that the way there does not clear either: only for much)
+                    if clear > best + (if lead > 0.0 && way < 0.0 { 100.0 } else { 0.0 }) {
                         best = clear;
                         found = Circle { clear, top, side, x: cx, z: cz, r, lead, hdg: wrap360(course / DEG) };
                     }

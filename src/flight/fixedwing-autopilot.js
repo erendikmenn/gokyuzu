@@ -439,7 +439,8 @@ export function createAutopilot(m) {
             clear = Math.min(clear, climbed(lead + a * R, V) - g);
             top = Math.max(top, g);
           }
-          if (clear > best) { best = circle.clear = clear; circle.top = top; circle.side = side; circle.x = cx; circle.z = cz; circle.R = R; circle.lead = lead; circle.hdg = wrap360(course / DEG); }
+          // (further into a valley that the way there does not clear either: only for much)
+          if (clear > best + (lead > 0 && way < 0 ? 100 : 0)) { best = circle.clear = clear; circle.top = top; circle.side = side; circle.x = cx; circle.z = cz; circle.R = R; circle.lead = lead; circle.hdg = wrap360(course / DEG); }
         }
         if (best >= HOLD_CLEAR) break;
       }
