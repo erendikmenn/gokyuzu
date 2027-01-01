@@ -131,9 +131,11 @@ try {
       await click('cancel');
       await rampCount('ground-ops', 0);
       await page.keyboard.press('r');
+      await page.click('.gk-flight-confirm .accept');
       await page.keyboard.press('F8');
       assert.ok((await snapshot()).phase === 'taxi');
       await page.keyboard.press('r');
+      await page.click('.gk-flight-confirm .accept');
       assert.ok(!(await snapshot()).phase);
       await rampCount('ground-ops', 0);
     }
