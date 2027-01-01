@@ -20,7 +20,7 @@ export const LIMITS = {
   entriesPerSecIp: 10, entryBurstIp: 300,              // all members behind one address (a school, a mobile network)
   statesPerSec: 80, stateBurst: 80, textsPerSec: 2, textBurst: 12, strikes: 600,   // (a connection that goes on over its limits is closed)
   strikeFade: 1,                    // strikes forgotten in a second: a line that stalls now and then is no flood
-  textBytes: 1024, emptyMs: 300000, idleMs: 1200000, idleM: 5, modeMs: 3000,
+  textBytes: 1536, emptyMs: 300000, idleMs: 1200000, idleM: 5, modeMs: 3000,
   perTick: 4,                       // records of one player passed on in one go
   waiting: 64 * 1024,               // bytes a slow line may owe before places are left out
   speed: 1200, slack: 400, reach: 2e6, floor: -500, roof: 40000,   // m/s, m: further than this is not flying
@@ -28,6 +28,7 @@ export const LIMITS = {
 const FLAGS = Object.values(FLAG).reduce((a, b) => a | b, 0);
 const SPAWN = /^[A-Za-z0-9_-]{1,48}$/;
 const newId = () => randomBytes(16).toString('base64url');
+const AWAY_RE = /^[\w-]{16}$/, AWAY_TOLD = 10;      // those sent away, as the insiders keep them for a room brought back
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
 function bucket(rate, burst, now) {
@@ -48,7 +49,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
 
   const someone = (room) => room.places.some((p) => p && !p.bot);
   /** Whoever opened the room, or the first one still there: may add bots and send somebody away. */
-  const ownerOf = (room) => { const o = room.places[room.owner]; if (!o || o.bot) room.owner = room.places.findIndex((p) => p && !p.bot); return room.owner; };
+  const ownerOf = (room) => { const o = room.places[room.owner]; if (!o || o.bot) room.owner = room.unownedTill > now() ? -1 : room.places.findIndex((p) => p && !p.bot); return room.owner; };      // (a room brought back waits a while for whoever opened it)
   const markOf = (room, p) => { const o = p.mark === null ? null : room.places[p.mark]; if (!o || o === p || o.token !== p.marked || !isTarget(o)) p.mark = null; return p.mark; };
   const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn || !!p.bot, ...(p.bot && { bot: true }), mark: markOf(room, p) }] : []));
   const sha = (...parts) => { const h = createHash('sha256'); for (const p of parts) h.update(`${p.length}:`).update(p); return h.digest(); };
@@ -56,13 +57,30 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   // A room's id is made from what it is: a secret only those inside are told, the map, its password, its owner's key. So whoever brings
   // it back after a restart can bring back nothing but the same room, and nobody else's page has to be believed.
   const idOf = ({ secret, map, night, spawn, owner }, pass) => sha(secret, map, night ? '1' : '0', spawn, owner, pass ? digest(pass, secret).toString('base64url') : '').toString('base64url').slice(0, 22);
+  // Who was sent away stays away when the room is brought back: everybody inside is told a digest for each, which only this server can
+  // make (a member's number is told to nobody), and brings them along.
+  const awayMark = (room, member) => sha(room.back.secret, member.id).toString('base64url').slice(0, 16);
+  const isAway = (room, member) => !!member && room.away.has(awayMark(room, member));
+  function keepAway(room, marks) {
+    const had = room.away.size; for (const m of marks) if (room.away.size < 200) room.away.add(m);
+    if (room.away.size === had) return false;
+    room.back = { ...room.back, away: [...room.away].slice(-AWAY_TOLD) };
+    return true;
+  }
+  /** What an insider of the room as it was before knows of those sent away. */
+  function bringAway(room, old) {
+    if (!old || typeof old !== 'object' || typeof old.secret !== 'string' || !same(old.secret, room.back.secret) || !Array.isArray(old.away)) return;
+    if (!keepAway(room, old.away.slice(0, AWAY_TOLD).filter((x) => typeof x === 'string' && AWAY_RE.test(x)))) return;
+    for (const p of room.places) if (p?.member && isAway(room, { id: p.member })) { const c = p.conn; p.conn = null; room.places[p.slot] = null; c?.close(4002); }
+    tell(room, { type: 'reopen', reopen: room.back });
+  }
   const passOk = (v) => typeof v === 'string' && v.length >= PASS_MIN && v.length <= PASS_MAX;
   /** → null: may come in, or why not */
   function opens(room, pass, who, secret) {
     if (!room.lock) return null;
     const t = now(), tries = (room.tries.get(who) || []).filter((x) => t - x < L.passMs);
     room.wrong = room.wrong.filter((x) => t - x < L.passMs);
-    if (tries.length >= L.passTries || (room.wrong.length >= L.passTriesAll && !(typeof secret === 'string' && same(secret, room.back.secret)))) return 'slow';      // (many accounts guess no faster than a few; who was inside is not guessing)
+    if (tries.length >= L.passTries || (tries.length && room.wrong.length >= L.passTriesAll && !(typeof secret === 'string' && same(secret, room.back.secret)))) return 'slow';      // (many accounts guess hardly faster than a few, and keep nobody out who knows it: the first try of each minute always counts)
     if (passOk(pass) && timingSafeEqual(digest(pass, room.back.secret), room.lock)) return null;
     if (pass !== undefined) { tries.push(t); room.wrong.push(t); if (room.tries.size > 1000) room.tries.clear(); room.tries.set(who, tries); }
     return 'pass';
@@ -135,15 +153,16 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         const back = { map: c.map, night: c.night === true, spawn: c.spawn, secret: m.create ? newId() : c.secret, owner: m.create ? sha(key).toString('base64url') : c.owner }, made = idOf(back, m.pass);
         if (!m.create && made !== m.room) return no('gone');      // (another password, or none, or another room)
         if (!mayMake(conn)) return no('busy');
-        target = { id: made, ip: conn.ip, map: back.map, night: back.night, spawn: back.spawn, back, places: Array(MAX_PLAYERS).fill(null), emptyAt: now(), owner: 0, lock: m.pass ? digest(m.pass, back.secret) : null, wrong: [], tries: new Map(), away: new Set() };
+        target = { id: made, ip: conn.ip, map: back.map, night: back.night, spawn: back.spawn, back, places: Array(MAX_PLAYERS).fill(null), emptyAt: now(), owner: m.create ? 0 : -1, unownedTill: m.create ? 0 : now() + HOLD_MS, lock: m.pass ? digest(m.pass, back.secret) : null, wrong: [], tries: new Map(), away: new Set() };
         if (key) m.key = key;
         rooms.set(target.id, target); log('open', conn, { map: c.map, reopened: !m.create });
       } else if (!target) return no('gone');
       let place = target.places.find((p) => p && typeof m.token === 'string' && same(m.token, p.token) && (!conn.member || p.member === conn.member.id));
-      if (conn.member && target.away.has(conn.member.id)) return no('sent-away');
+      if (isAway(target, conn.member)) return no('sent-away');
       const mineAlready = place || (conn.member && target.places.find((p) => p && p.member === conn.member.id));
       if ((!mineAlready || (m.pass !== undefined && !place)) && !c) { const shut = opens(target, m.pass, conn.member?.id ?? conn.ip, m.reopen?.secret); if (shut) return no(shut); }
       if (!mineAlready && !target.places.some((p) => !p || p.bot)) return no('full');
+      bringAway(target, m.reopen); if (isAway(target, conn.member)) return no('sent-away');
       if (conn.member) place = onlyHere(conn.member, target) || place;
       if (place) { const old = place.conn; place.conn = null; old?.close(4001); place.last = null; if (old) everyone(target); }        // (the same player again: the older line is dead or another tab; the others hear of it, a new line has a new length)
       else {
@@ -221,8 +240,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         } else if (m.type === 'away') {      // (the owner sends somebody away: a bot, or a player, who does not come back as the same member)
           const o = Number.isInteger(m.slot) ? room.places[m.slot] : null;
           if (ownerOf(room) !== me.slot || !o || o === me || o.name !== m.name || !!o.bot !== !!m.bot) return no('wait');      // (somebody else may have that place by now)
-          room.places[o.slot] = null; if (o.member) room.away.add(o.member);
-          const old = o.conn; o.conn = null; old?.close(4002); everyone(room); log('away', conn, { bot: !!o.bot });
+          room.places[o.slot] = null; const old = o.conn; o.conn = null; old?.close(4002);
+          if (o.member && keepAway(room, [awayMark(room, { id: o.member })])) tell(room, { type: 'reopen', reopen: room.back });
+          everyone(room); log('away', conn, { bot: !!o.bot });
         } else if (m.type === 'report') {
           if (now() - reportAt < REPORT_MS / 2) return strike();
           reportAt = now(); log('report', conn, cleanReport(m));
@@ -260,6 +280,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         for (const p of room.places) if (p) p.pending = [];
       }
       if (lines && watched && listOf(room).length > 1) tell(room, { type: 'lines', ms: room.places.map((p) => p?.bot ? 0 : p?.conn?.rtt?.() ?? null) });
+      if (room.owner < 0 && room.unownedTill && t >= room.unownedTill) { room.unownedTill = 0; left = true; }
       if (left) everyone(room);
       if (someone(room)) room.emptyAt = t;
       else if (t - room.emptyAt > L.emptyMs) rooms.delete(room.id);

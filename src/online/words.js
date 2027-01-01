@@ -90,6 +90,7 @@ export function whyText(why) {
     case 'sent-away': return $t('Odayı açan kişi seni odadan çıkardı.');
     case 'idle': return $t('Uzun süredir kıpırdamadığın için odadan çıkarıldın.');
     case 'member': return $t('Girişinin süresi doldu. Yeniden giriş yap.');
+    case 'not-deleted': return $t('Üyeliğin silinmedi: girişinin süresi dolmuş. Yeniden giriş yap, sonra sil.');
     case 'mail': return $t('Bu e-posta adresine kod gönderilemedi. Adresi denetle.');
     case 'unknown': return $t('Bu adresle üyelik yok. Kayıt ol.');
     case 'taken': return $t('Bu adresle bir üyelik var. Giriş yap.');

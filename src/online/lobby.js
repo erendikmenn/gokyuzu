@@ -14,10 +14,10 @@ import { $t } from '../i18n/index.js';
 import { createClient, lastEntry } from './client.js';
 import { AIRCRAFT as ALLOWED, PASS_MAX, PASS_MIN, ROOM_MAPS, ROOM_RE } from './protocol.js';
 import { door, theMembers } from './door.js';
-import { onlineReady, roomsAt, roomsUrl, socketUrl } from './where.js';
+import { WAIT_MS, onlineReady, roomsAt, roomsUrl, socketUrl } from './where.js';
 import { MODE_TEXT, homeOnly, keepMode, lastMode, lobbyDialog, modeButtons, noFire, shortName, whyText } from './words.js';
 
-const NAME = 'gokyuzu.online.name';
+const NAME = 'gokyuzu.online.name', SURE_MS = 1000;
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked again next time */ } };
 
@@ -71,18 +71,19 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
       } catch (err) {
         client.leave();
-        if (members && !members.now) { finish({ out: true }); return; }      // (the members' side has ended the session)
+        if (members && !members.now) { finish({ out: 'member' }); return; }      // (the members' side has ended the session)
         bad.textContent = whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
       }
     };
     if (me) {
       const link = (text, f) => { const b = el('button', 'gkol-link', me, text); b.type = 'button'; b.onclick = f; return b; };
       link($t('Çıkış yap'), () => { members.signOut(); finish({ left: true }); });
-      let sure = false;
+      let sure = 0;      // (when it was asked: a double click is no answer)
       const drop = link($t('Üyeliği sil'), async () => {
-        if (!sure) { sure = true; drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); return; }
+        if (!sure) { sure = performance.now(); drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); return; }
+        if (performance.now() - sure < SURE_MS) return;
         drop.disabled = true;
-        try { await members.remove(); finish({ left: true }); } catch { if (!members.now) { finish({ left: true }); return; } drop.disabled = false; bad.textContent = whyText('silent'); }
+        try { await members.remove(); finish({ left: true }); } catch { if (!members.now) { finish({ out: 'not-deleted' }); return; } drop.disabled = false; bad.textContent = whyText('silent'); }
       });
     }
     (!nameIn.value && !blocked ? nameIn : pass === 'ask' && passIn ? passIn : goBtn).focus({ preventScroll: true });
@@ -99,7 +100,7 @@ export async function openRoom(wish, why) {
     title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked, pass: 'new',
     enter: { create: { map, night: !!night, spawn: spawnId }, aircraft: aircraftId },
   });
-  return r?.out ? openRoom(wish, 'member') : (r && r.client) || null;
+  return r?.out ? openRoom(wish, r.out) : (r && r.client) || null;
 }
 
 export async function enterRoom(wish, why) {
@@ -109,7 +110,7 @@ export async function enterRoom(wish, why) {
     info = null; blocked = ''; again = false;
     if (!ROOM_RE.test(room)) blocked = whyText('gone');
     else try {
-      const res = await fetch(roomsUrl(room), { cache: 'no-store' });
+      const res = await fetch(roomsUrl(room), { cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS) });
       if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(!again ? 'gone' : res.status === 403 ? 'outside' : 'silent'); }
     } catch { again = true; blocked = whyText('silent'); }
     if (info && !info.free && !last) { again = true; blocked = whyText('full'); }
@@ -127,7 +128,7 @@ export async function enterRoom(wish, why) {
     title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room, ...(last?.pass && { pass: last.pass }) }, pass: info?.locked && !last && 'ask',
     intro: !info ? $t('Davet linkinin odası açılamadı.') : info.locked ? $t`${from} · Şifreli oda, içeride ${info.inside} kişi var` : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
-  if (r?.out || r?.left) return enterRoom(wish, r.out && 'member');      // (signed out: somebody else may sign in for the same room)
+  if (r?.out || r?.left) return enterRoom(wish, r.out);      // (signed out: somebody else may sign in for the same room)
   return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, stores: storageGet(storesKey(r.aircraftId)) || '', online: r.client };
 }
 

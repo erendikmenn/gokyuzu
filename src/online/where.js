@@ -7,11 +7,13 @@ const HERE = /^(localhost|127\.\d+\.\d+\.\d+)$/;
 /** The rooms' address on the internet; '' at home, and where there are none. */
 export const roomsAt = (host = location.hostname) => (isHome(host) ? '' : globalThis.__GK_ROOMS__ || '');
 export const onlineHere = (host = location.hostname) => isHome(host) || !!roomsAt(host);
+/** A server that says nothing: after this long nobody waits for it any more (also under a flight, and in the menu). */
+export const WAIT_MS = 8000;
 let home, pool = null;      // this computer's address in the home network, as its server says (null: it serves this computer alone); who keeps the members
 /** Does this page have rooms? */
 export async function onlineReady() {
   if (!onlineHere()) return false;
-  try { const r = await fetch(roomsUrl(), { cache: 'no-store' }); const a = r.ok && await r.json(); home = (a && a.home) || null; pool = (a && a.members) || null; return !!a && a.online === true; } catch { return false; }
+  try { const r = await fetch(roomsUrl(), { cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS) }); const a = r.ok && await r.json(); home = (a && a.home) || null; pool = (a && a.members) || null; return !!a && a.online === true; } catch { return false; }
 }
 /** { url, client } where only members fly (member.js), or null; known after onlineReady(). */
 export const membersAt = () => pool;

@@ -63,6 +63,11 @@ variable "mail_from" {
   type    = string
   default = "kod"
 }
+variable "signups" {
+  type        = number
+  default     = 300
+  description = "New members in ten minutes, from everywhere together (signup.tf)."
+}
 variable "log_days" {
   type    = number
   default = 30

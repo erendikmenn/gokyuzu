@@ -8,9 +8,9 @@
 //   members.waiting                               the address a code is on its way to (also after the page was loaded again), or null
 //   members.now                                   { name } or null
 //   await members.session(anew)                   what the room server is shown, fresh; null: has to sign in again. anew: whatever its age
-//   await members.rename(name)  members.signOut()  await members.remove()
+//   await members.rename(name)  members.signOut()  await members.remove()      remove: rejects when it was not deleted, also when the session has ended (now: null)
 // why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line'
-const KEY = 'gokyuzu.online.member', STEP = 'gokyuzu.online.code', FRESH_MS = 300000, STEP_MS = 15 * 60e3;      // (a code's time: members.tf)
+const KEY = 'gokyuzu.online.member', STEP = 'gokyuzu.online.code', FRESH_MS = 300000, WAIT_MS = 8000, STEP_MS = 15 * 60e3;      // (a code's time: members.tf)
 const WHY = {
   UsernameExistsException: 'taken', CodeMismatchException: 'code', ExpiredCodeException: 'old-code', LimitExceededException: 'slow', TooManyRequestsException: 'slow', TooManyFailedAttemptsException: 'slow',
   CodeDeliveryFailureException: 'mail', InvalidParameterException: 'mail', InvalidEmailRoleAccessPolicyException: 'mail', ForbiddenException: 'slow', UserNotFoundException: 'unknown', UserNotConfirmedException: 'unconfirmed', NotAuthorizedException: 'old-code',
@@ -18,7 +18,7 @@ const WHY = {
 const claims = (token) => { try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))); } catch { return {}; } };
 const fail = (why) => Object.assign(new Error(`member: ${why}`), { why });
 
-export function createMembers({ url, client, fetch: get = (...a) => globalThis.fetch(...a), store, tab, now = Date.now }) {
+export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...a) => globalThis.fetch(...a), store, tab, now = Date.now }) {
   // (a browser may forbid both stores: then it holds for this page only)
   try { store ??= globalThis.localStorage; } catch { /* none */ }
   try { tab ??= globalThis.sessionStorage; } catch { /* none */ }
@@ -34,8 +34,8 @@ export function createMembers({ url, client, fetch: get = (...a) => globalThis.f
   async function ask(what, body) {
     let r, answer;
     try {
-      r = await get(url, { method: 'POST', headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${what}` }, body: JSON.stringify(body) });
-      answer = await r.json().catch(() => ({}));
+      r = await get(url, { method: 'POST', headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${what}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(waitMs) });
+      const text = await r.text(); try { answer = JSON.parse(text); } catch { answer = {}; }      // (some answers are empty)
     } catch { throw fail('line'); }
     if (r.ok) return answer;
     const type = String(answer.__type || '').split('#').at(-1);
@@ -127,7 +127,8 @@ export function createMembers({ url, client, fetch: get = (...a) => globalThis.f
     signOut() { const k = kept; keep(null); if (k?.refresh) ask('RevokeToken', { ClientId: client, Token: k.refresh }).catch(() => {}); },
     async remove() {
       if (!await members.session()) throw fail('old-code');
-      try { await ask('DeleteUser', { AccessToken: kept.access }); } catch (e) { if (!gone(e)) throw e; if (await members.session(true)) await ask('DeleteUser', { AccessToken: kept.access }); }      // (deleted elsewhere already)
+      const drop = () => ask('DeleteUser', { AccessToken: kept.access }).catch((e) => { if (e.type !== 'UserNotFoundException') throw e; });      // (deleted elsewhere already)
+      try { await drop(); } catch (e) { if (!gone(e)) throw e; if (!await members.session(true)) throw fail('old-code'); await drop(); }
       keep(null);
     },
   };

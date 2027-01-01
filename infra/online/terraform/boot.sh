@@ -129,6 +129,7 @@ fi
 # (without a certificate Caddy waits longer after every try, up to a day: the name may be right by now)
 [ -n "$(find /var/lib/caddy -name '*.crt' -print -quit)" ] || systemctl restart caddy
 C
+# Runs as `online`, like all that touches that user's folder: root would follow a link the program left there.
 # Cities and providers by address (DB-IP Lite, CC BY 4.0, https://db-ip.com), new every month.
 cat > /usr/local/bin/online-geo <<'C'
 #!/bin/bash
@@ -137,20 +138,20 @@ D=/var/lib/online/geo
 for k in city asn; do for m in "$(date +%Y-%m)" "$(date -d '20 days ago' +%Y-%m)"; do
   curl -sfL --connect-timeout 10 -m 300 "https://download.db-ip.com/free/dbip-$k-lite-$m.mmdb.gz" | gunzip > "$D/$k.new" && [ -s "$D/$k.new" ] && mv "$D/$k.new" "$D/$k.mmdb" && break
 done; done
-chown online:online "$D"/*.mmdb
 C
 # What outlives this machine: measurements and certificate; with "journal" also the system's last words.
 cat > /usr/local/bin/online-keep <<'C'
 #!/bin/bash
 export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
 T=$(mktemp -d)
+own() { timeout 60 runuser -u online -- "$@"; }      # (that user's files: root follows no link there)
 DAYS=$(date -u +%F); [ "$(date -u +%H)" != 00 ] || DAYS="$DAYS $(date -u -d yesterday +%F)"
-for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; [ -f "$F" ] && gzip -c "$F" > "$T/day" && aws s3 cp "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
-[ -f /var/lib/online/log/summary.jsonl ] && aws s3 cp /var/lib/online/log/summary.jsonl "s3://${bucket}/logs/summary.jsonl" --only-show-errors
-aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --exclude '*.lock' --only-show-errors
+for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; own test -f "$F" && own gzip -c "$F" > "$T/day" && aws s3 cp "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
+S=/var/lib/online/log/summary.jsonl; own test -f $S && own cat $S > "$T/summary" && aws s3 cp "$T/summary" "s3://${bucket}/logs/summary.jsonl" --only-show-errors
+aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --no-follow-symlinks --exclude '*.lock' --only-show-errors
 # (not Caddy's: it may name visitors' addresses)
 [ "$${1:-}" != journal ] || { journalctl -u online -n 2000 --no-pager | gzip > "$T/journal" && aws s3 cp "$T/journal" "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz" --only-show-errors; }
-rm -f "$T/day" "$T/journal"; rmdir "$T"
+rm -f "$T/day" "$T/summary" "$T/journal"; rmdir "$T"
 C
 cat > /usr/local/bin/online-minute <<'C'
 #!/bin/bash
@@ -159,7 +160,7 @@ export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
 if curl -sf -m 10 https://${host}/health >/dev/null; then
   touch /opt/online/answered
   CRT=$(find /var/lib/caddy -name '${host}.crt' -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
-  if openssl x509 -checkend 604800 -noout -in "$CRT" >/dev/null && [ "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 90 ]; then
+  if timeout 5 runuser -u caddy -- openssl x509 -checkend 604800 -noout -in "$CRT" >/dev/null && [ "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 90 ]; then
     aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Answers --value 1
   fi
 fi
@@ -222,6 +223,13 @@ C
 cat > /etc/systemd/system/online-geo.service <<'C'
 [Service]
 Type=oneshot
+User=online
+NoNewPrivileges=yes
+IPAddressDeny=169.254.169.254
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/online/geo
 ExecStart=/usr/local/bin/online-geo
 C
 cat > /etc/systemd/system/online-geo.timer <<'C'

@@ -79,7 +79,7 @@ c.leave(); mid.close();
 // ---- a locked room: the line drops, the server is started again, somebody is sent away
 {
   const enter = { aircraft: 'f16', mode: 'unarmed', token: null, key: null }, host = createClient({ url, WebSocket }), guest = createClient({ url, WebSocket }), make = { map: 'ist', night: false, spawn: 'x' };
-  const r = await host.enter({ ...enter, create: make, name: 'Ada', pass: 'boğaz' }); await guest.enter({ ...enter, room: r.room, name: 'Can', pass: 'boğaz' }); assert.ok(host.locked && guest.locked && guest.owner === host.slot);
+  const r = await host.enter({ ...enter, create: make, name: 'Ada', pass: 'boğaz 1' }); await guest.enter({ ...enter, room: r.room, name: 'Can', pass: 'boğaz 1' }); assert.ok(host.locked && guest.locked && guest.owner === host.slot);
   for (const s of sockets) s.destroy(); await until(() => host.link === 'off' && guest.link === 'off', 'off'); await until(() => host.link === 'on' && guest.link === 'on', 'back');
   online.rooms.forget(r.room); for (const s of sockets) s.destroy(); await until(() => host.link === 'off', 'off'); await until(() => host.link === 'on' && guest.link === 'on' && guest.players.length === 2, 'the locked room is there again');
   assert.ok(host.locked && host.room === r.room); await until(() => host.owner === host.slot && guest.owner === host.slot, 'and the one who opened it has it');

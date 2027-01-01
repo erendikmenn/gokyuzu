@@ -2818,6 +2818,7 @@ export const texts = {
   'Çıkış yap': 'Sign out',
   'Üyeliği sil': 'Delete membership',
   'Silmek için yeniden bas: geri alınamaz': 'Press again to delete: it cannot be undone',
+  'Üyeliğin silinmedi: girişinin süresi dolmuş. Yeniden giriş yap, sonra sil.': 'Your membership was not deleted: you were signed out. Sign in again, then delete it.',
   'Girişinin süresi doldu. Yeniden giriş yap.': 'Your sign-in has expired. Sign in again.',
   'Bu e-posta adresine kod gönderilemedi. Adresi denetle.': 'No code could be sent to this e-mail address. Check the address.',
   'Bu adresle üyelik yok. Kayıt ol.': 'There is no membership with this address. Sign up.',

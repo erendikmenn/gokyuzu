@@ -36,8 +36,8 @@ assert.match(text(), /yalnız aynı ev ağında/, 'a friend in another house can
 assert.match(text(), /herkes ismini ve uçağını görür/); assert.match(text(), /kimse ateş edemez/);
 for (const name of ['siktir', '05551234567', 'site com', 'Ali.', 'admin']) { q('input').value = name; press(); assert.match(bad(), /Bu ismi kullanamazsın/, name); assert.deepEqual(sent, [], `${name} is not sent`); }
 assert.deepEqual(q('.gkol-modes').children.map((b) => b.textContent), ['Silahsız', 'Silahlı', 'Hayalet']);
-q('input').value = 'Işıl'; q('.gkol-modes').children[2].onclick(); const word = () => win().querySelectorAll('input')[1]; word().value = 'ab'; press(); assert.match(bad(), /en az 4/); assert.deepEqual(sent, []); word().value = ' boğaz '; assert.match(text(), /Haritada görünmezsin/); press(); await settle();
-assert.deepEqual([sent[0].name, sent[0].mode, sent[0].aircraft, sent[0].pass, sent[0].create], ['Işıl', 'ghost', 'f16', 'boğaz', { map: 'ist', night: false, spawn: 'x' }]);
+q('input').value = 'Işıl'; q('.gkol-modes').children[2].onclick(); const word = () => win().querySelectorAll('input')[1]; word().value = 'ab'; press(); assert.match(bad(), /en az 6/); assert.deepEqual(sent, []); word().value = ' boğaz7 '; assert.match(text(), /Haritada görünmezsin/); press(); await settle();
+assert.deepEqual([sent[0].name, sent[0].mode, sent[0].aircraft, sent[0].pass, sent[0].create], ['Işıl', 'ghost', 'f16', 'boğaz7', { map: 'ist', night: false, spawn: 'x' }]);
 let client = await r; assert.equal(client.room, ROOM); assert.equal(win(), null); client.leave(); await settle();
 // a key pressed beside the fields stays with the window (the game's Tab leaves for the menu); given back when it closes
 {
@@ -61,17 +61,17 @@ const info = { map: 'ist', night: false, spawn: 'x', free: 0, players: [{ name: 
 let [all, why, fields] = await shown(200, info); assert.match(why, /Oda dolu/); assert.equal(fields, 0, 'nothing to fill in');
 [all, why, fields] = await shown(200, { ...info, free: 7 }); assert.equal(why, ''); assert.match(all, /Ada \(F-16C\)/); assert.equal(fields, 1);
 
-{ const p = enter(200, { ...info, free: 7, locked: true }); await settle(); const word = win().querySelectorAll('input')[1]; assert.ok(word, 'a locked room asks for its password'); word.value = ''; press(); assert.match(bad(), /şifreli/); assert.deepEqual(sent, []); word.value = 'boğaz'; refuse = 'pass'; press(); await settle(); assert.equal(sent[0].pass, 'boğaz'); assert.match(bad(), /Doğru şifreyi/, 'a wrong one may be tried again'); refuse = null; q('.gkol-x').onclick(); assert.equal(await p, null); }
+{ const p = enter(200, { ...info, free: 7, locked: true }); await settle(); const word = win().querySelectorAll('input')[1]; assert.ok(word, 'a locked room asks for its password'); word.value = ''; press(); assert.match(bad(), /şifreli/); assert.deepEqual(sent, []); word.value = 'boğaz7'; refuse = 'pass'; press(); await settle(); assert.equal(sent[0].pass, 'boğaz7'); assert.match(bad(), /Doğru şifreyi/, 'a wrong one may be tried again'); refuse = null; q('.gkol-x').onclick(); assert.equal(await p, null); }
 
 // the page is loaded again in flight: the same tab knows the password
 {
-  const { rejoin } = await import('../src/online/lobby.js'); r = openRoom(start); win().querySelectorAll('input')[1].value = 'boğaz'; press(); await settle(); const first = await r; assert.equal(first.locked, true); sent.length = 0;
-  const { client: back } = await rejoin(ROOM); assert.equal(sent[0].pass, 'boğaz'); assert.equal(sent[0].token, 't'); assert.equal(sent[0].key, 'mine'); back.leave(); first.leave();
+  const { rejoin } = await import('../src/online/lobby.js'); r = openRoom(start); win().querySelectorAll('input')[1].value = 'boğaz7'; press(); await settle(); const first = await r; assert.equal(first.locked, true); sent.length = 0;
+  const { client: back } = await rejoin(ROOM); assert.equal(sent[0].pass, 'boğaz7'); assert.equal(sent[0].token, 't'); assert.equal(sent[0].key, 'mine'); back.leave(); first.leave();
   sent.length = 0; const p = enter(200, { ...info, free: 7 }); await settle(); press(); await settle(); assert.equal(sent[0].key, 'mine', 'back by the link, after leaving for the menu'); (await p).online.leave();
 }
 
 // ---- every reason has its own words
-for (const w of ['version', 'gone', 'full', 'busy', 'elsewhere', 'idle', 'lost', 'silent', 'outside', 'name-bad', 'pass', 'sent-away']) assert.notEqual(whyText(w), whyText('?'), w);
+for (const w of ['version', 'gone', 'full', 'busy', 'elsewhere', 'idle', 'lost', 'silent', 'outside', 'name-bad', 'pass', 'sent-away', 'not-deleted']) assert.notEqual(whyText(w), whyText('?'), w);
 
 // ---- in flight: the invitation, and that a ghost stays one
 players = [{ slot: 1, name: 'Ada', aircraft: 'f4', mode: 'unarmed', here: true }, { slot: 2, name: 'Can', aircraft: 'f22', mode: 'ghost', here: true }];

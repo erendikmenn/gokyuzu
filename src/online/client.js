@@ -131,6 +131,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       const mine = m.players.find((p) => p.slot === client.slot);
       if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);
+    } else if (m.type === 'reopen') { me.reopen = m.reopen;      // (the room as it would be brought back after a restart: who was sent away is in it)
     } else if (m.type === 'lines') { client.lines = Array.isArray(m.ms) ? m.ms : []; say('lines', client.lines);
     } else if (m.type === 'no') {
       // (the session is not taken: a new one from the members' side, and only when that has none the player is asked)

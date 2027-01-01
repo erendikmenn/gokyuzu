@@ -59,8 +59,11 @@ try {
   // lines without a session have a small share of each address; those who are in do not count
   const idle = []; let shut = 0; for (let i = 0; i < 24; i++) await line().then((w) => idle.push(w), () => shut++);
   assert.ok(idle.length <= 16 && shut >= 8, `${idle.length} open, ${shut} shut`); for (const w of idle) w.terminate();
+  { const more = []; await new Promise((f) => setTimeout(f, 100)); for (let i = 0; i < idle.length; i++) more.push(await line()); for (const w of more) w.terminate(); }      // (a line that ended gives its share back)
   // answers nobody asked for end the line that sends them, and no other
   let told = 0; b.on('close', () => { told++; }); for (let i = 0; i < 200; i++) b.pong(String(1000 + i)); await until(() => told); assert.equal(a.readyState, a.OPEN);
-  a.close(); b.close();
+  // the room knows the member, not only the name: on another device, without the place's token, the same place
+  const d = await line(); let went = 0; a.on('close', (x) => { went = x; }); enter(d, { create: undefined, room: a.said[1].room, session: token() }); await until(() => d.said.length); assert.deepEqual([d.said[0].type, d.said[0].slot], ['welcome', a.said[1].slot]); await until(() => went); assert.equal(went, 4001);
+  d.close(); b.close();
 } finally { run.kill(); keys.close(); }
 console.log('online-public ok');

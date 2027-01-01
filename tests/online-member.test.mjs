@@ -9,7 +9,7 @@ import { createVerifier } from '../infra/online/auth.mjs';
 const POOL = 'https://pool.example/', ISSUER = `${POOL}p`, why = async (p) => { try { await p; } catch (e) { return e.why; } return 'nothing'; };
 let t = Date.now(), cut = false;
 const pool = fakePool({ issuer: ISSUER, now: () => t });
-const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, json: async () => r.body }; };
+const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, text: async () => JSON.stringify(r.body) }; };
 const shelf = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
 const store = shelf(), make = (o) => createMembers({ url: POOL, client: 'app', fetch: poolFetch, store, now: () => t, ...o }), last = () => pool.mails.at(-1);
 const verify = createVerifier({ issuer: ISSUER, client: 'app', fetch: async () => ({ ok: true, json: async () => pool.keys() }), now: () => t });
@@ -60,13 +60,18 @@ await other.remove(); assert.equal(pool.users.has('ada@mail.example'), false); t
 {
   const own = shelf(), a = make({ store: own }); await a.join('gul@mail.example', 'Gül'); await a.code(last().code); const b = make({ store: own }); b.signOut(); await new Promise((r) => setTimeout(r)); assert.equal(await a.session(), null);
   await a.signIn('gul@mail.example'); await a.code(last().code); assert.ok(await b.session(), 'signed in there too'); const old = own.getItem('gokyuzu.online.member');
-  const c = make({ store: shelf() }); await c.signIn('gul@mail.example'); await c.code(last().code); await c.remove(); await a.remove(); assert.equal(a.now, null, 'deleted elsewhere already: no error'); assert.ok(old);
+  const c = make({ store: shelf() }); await c.signIn('gul@mail.example'); await c.code(last().code); await c.remove(); assert.equal(await why(a.remove()), 'old-code', 'not deleted here: not called so'); assert.equal(a.now, null); assert.ok(old);
 }
 // ---- signed out in one tab while the other renews: out it stays; a tab opened before sees who signed in since
 {
   const own = shelf(), early = make({ store: own }); let wait = null; const slowly = make({ store: own, fetch: async (u, o) => { const r = await poolFetch(u, o); if (wait) await wait; return r; } });
   await slowly.join('ilk@mail.example', 'İlk'); await slowly.code(last().code); assert.deepEqual(early.now, { name: 'İlk' });
   t += 3600e3; let free; wait = new Promise((r) => { free = r; }); const s = slowly.session(); early.signOut(); free(); wait = null; assert.equal(await s, null); assert.equal(early.now, null); assert.equal(own.m.has('gokyuzu.online.member'), false);
+}
+// ---- a pool that says nothing is not waited for without end, and nobody is signed out for it
+{
+  let mute = false; const silent = (o) => new Promise((_, no) => { o.signal.addEventListener('abort', () => no(o.signal.reason)); }), s = make({ store: shelf(), waitMs: 30, fetch: (u, o) => (mute === 'body' ? { ok: true, text: () => silent(o) } : mute ? silent(o) : poolFetch(u, o)) });
+  await s.join('sus@mail.example', 'Sus'); await s.code(last().code); const keep = setInterval(() => {}, 1000); for (mute of [true, 'body']) { t += 3600e3; assert.equal(await why(s.session()), 'line'); assert.ok(s.now); } clearInterval(keep); mute = false; assert.ok(await s.session());
 }
 // ---- the room server cannot get the keys: nobody is called a stranger for that
 {
@@ -83,7 +88,7 @@ Object.assign(location, { protocol: 'https:', host: 'game.example', origin: 'htt
 globalThis.__GK_ROOMS__ = 'https://rooms.example'; console.warn = () => {};
 const tab = shelf(); globalThis.sessionStorage = tab; const asked = [], sent = [], sockets = [];
 globalThis.fetch = async (url, o) => {
-  asked.push(url);
+  asked.push(url); assert.ok(o.signal instanceof AbortSignal, `${url}: waited for without end`);
   if (url.startsWith(POOL)) return poolFetch(url, o);
   if (url === 'https://rooms.example/online') return { ok: true, json: async () => ({ online: true, members: { url: POOL, client: 'app' } }) };
   return { ok: true, status: 200, json: async () => ({ map: 'ist', night: false, spawn: 'x', free: 7, players: [] }) };
@@ -136,8 +141,12 @@ r = openRoom(start); await settle(); all('.gkol-tabs button')[1].onclick(); fiel
   hud.element.querySelector('.gko-pill').onclick(); online.show(1, 0.016); const key = hud.element.querySelectorAll('.gko-invite')[1]; assert.equal(key.textContent, 'Giriş yap'); key.onclick(); await settle(); assert.equal(title(), 'Giriş yap'); assert.equal(state.paused, true);
   field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(back.link, 'on'); assert.equal(state.paused, false); assert.deepEqual(held, [true, false]); online.dispose(); back.leave(); was.leave();
 }
-// deleted only when pressed twice
-r = openRoom(start); await settle(); const drop = all('.gkol-link').find((b) => b.textContent === 'Üyeliği sil'); await drop.onclick(); assert.ok(pool.users.has('ece@mail.example')); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(await r, null);
+// deleted only when pressed twice, and a double click is once; an ended session is told, not taken for a deletion
+const dropper = () => all('.gkol-link').find((b) => b.textContent === 'Üyeliği sil'), later = () => new Promise((f) => setTimeout(f, 1050));
+r = openRoom(start); await settle(); let drop = dropper(); await drop.onclick(); await drop.onclick(); assert.ok(pool.users.has('ece@mail.example'), 'a double click deletes nothing'); assert.match(drop.textContent, /yeniden bas/);
+await later(); cut = true; await drop.onclick(); cut = false; assert.match(bad(), /ulaşılamıyor/); assert.equal(title(), 'Oda aç'); pool.refresh.clear(); t += 7200e3; await drop.onclick(); await settle(); assert.ok(pool.users.has('ece@mail.example')); assert.equal(title(), 'Giriş yap'); assert.match(bad(), /silinmedi/);
+field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç');
+drop = dropper(); await drop.onclick(); await later(); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(await r, null);
 r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
 console.log('online-member ok');
 process.exit(0);

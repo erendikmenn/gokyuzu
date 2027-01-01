@@ -9,11 +9,12 @@ export function fakePool({ issuer, client = 'app', now = Date.now }) {
   const mail = (to, digits) => { const code = String(mails.length + 1).padStart(digits, '7'); mails.push({ to, code }); return code; };
   const tokens = (u, again) => {
     const text = `${b64({ alg: 'RS256', kid: 'a' })}.${b64({ iss: issuer, aud: client, token_use: 'id', sub: u.sub, nickname: u.nickname, email: u.email, exp: Math.floor(now() / 1000) + 3600 })}`;
-    const a = randomUUID(), r = again || randomUUID(); access.set(a, u); refresh.set(r, u);
+    const a = randomUUID(), r = again || randomUUID(); access.set(a, { u, until: now() + 3600e3 }); refresh.set(r, u);
     return { AuthenticationResult: { IdToken: `${text}.${createSign('RSA-SHA256').update(text).sign(key.privateKey).toString('base64url')}`, AccessToken: a, ...(!again && { RefreshToken: r }) } };
   };
   const open = (o) => { const s = randomUUID(); sessions.set(s, { ...o, until: now() + 15 * 60e3 }); return s; };
   const live = (s) => { const o = sessions.get(s); if (!o || o.until < now()) no('NotAuthorizedException'); return o; };
+  const holder = (b) => { const a = access.get(b.AccessToken); return a && a.until > now() && users.has(a.u.email) ? a.u : no('NotAuthorizedException'); };
   const attrs = (list) => Object.fromEntries(list.map((a) => [a.Name, a.Value]));
   const does = {
     SignUp(b) { if (users.has(b.Username)) no('UsernameExistsException'); const u = { sub: randomUUID(), ...attrs(b.UserAttributes), confirmed: false, code: mail(b.Username, 6) }; users.set(b.Username, u); return { Session: open({ u }) }; },
@@ -26,9 +27,9 @@ export function fakePool({ issuer, client = 'app', now = Date.now }) {
       return { ChallengeName: 'EMAIL_OTP', Session: open({ u, otp: mail(u.email, 8) }) };
     },
     RespondToAuthChallenge(b) { const s = live(b.Session); if (s.otp !== b.ChallengeResponses.EMAIL_OTP_CODE) no('CodeMismatchException'); sessions.delete(b.Session); return tokens(s.u); },
-    UpdateUserAttributes(b) { Object.assign(access.get(b.AccessToken) || no('NotAuthorizedException'), attrs(b.UserAttributes)); return {}; },
+    UpdateUserAttributes(b) { Object.assign(holder(b), attrs(b.UserAttributes)); return {}; },
     RevokeToken(b) { refresh.delete(b.Token); return {}; },
-    DeleteUser(b) { const u = access.get(b.AccessToken) || no('NotAuthorizedException'); users.delete(u.email); for (const [k, v] of refresh) if (v === u) refresh.delete(k); return {}; },
+    DeleteUser(b) { const u = holder(b); users.delete(u.email); for (const [k, v] of refresh) if (v === u) refresh.delete(k); return {}; },
   };
   return {
     users, mails, refresh, calls, keys: () => ({ keys: [{ ...key.publicKey.export({ format: 'jwk' }), kid: 'a', alg: 'RS256', use: 'sig' }] }),
