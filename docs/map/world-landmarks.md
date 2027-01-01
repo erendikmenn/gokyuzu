@@ -852,3 +852,5 @@ Tez özetinde 7,95 m **çap** yazıyor. [Deniz yönünden](https://commons.wikim
 ## Alçak güneşte ışık
 
 Simgelerin ve Eyfel parkının ışığı renklerine işlenir, çizim sırasında hesaplanmaz. Güneş 20 dereceden (varsayılan gündüz) alçaldıkça bu ışık `landmark-light.js` içindeki paylarla azalır. Güneş payı, sahnedeki güneşin atmosferden geçen ışığından gelir. Gök payı, oyunda beyaz bir kutuda ölçülmüş gök ışığına uydurulmuştur. Düz çatıların ayrı bir payı vardır. 20 derece ve üstünde, kapalı havada ve gece renkler değişmez. [Önce ve sonra](../screenshots/landmark-sunset-before-after.webp): 3 derecede altı simge, sonra gündüz Tac Mahal ve gece Eyfel.
+
+Uzun uçuşta harita ızgarası döner, sahnenin güneşi de onunla döner. Güneşin gerçek yönü her yerde aynı kaldığı için simgenin ışığı da bu sabit yöne göre işlenir (`ctx.sunTurns`), uçuş sürerken yeniden işlenmesi gerekmez. [Önce ve sonra](../screenshots/landmark-sun-side-before-after.webp): ızgara 75 derece dönmüşken.
