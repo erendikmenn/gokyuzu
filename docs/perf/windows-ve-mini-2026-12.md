@@ -250,7 +250,21 @@ others 16 and 45; the old version 20 to 26), also long after the change, with th
 The largest single write is 13.1 MB (level 0 of 50 layers); no frame over 44 ms followed one in the first Paris flights. The seven frames left there come
 at the same places in both versions; their causes are not known.
 
-None of these flights has the last step: a write has a drawn frame to itself and the next one is free of them. Before, the turns counted callbacks of
+The last step: a write has a drawn frame to itself and the next one is free of them. Paris as above, `0d739545` (main) and `98a72d78` taking turns,
+three flights each:
+
+| | before | after |
+|---|---|---|
+| frames over 50 ms, a flight | 9, 10, 6 | 6, 4, 3 |
+| of these at the change | 98 to 117 ms long | one of 52 ms in one flight |
+| slowest 1 % | 13.5, 16.6, 20.6 fps | 20.9, 21.8, 24.1 fps |
+| frames over 33 ms, a flight | 32, 30, 19 | 36, 46, 31 |
+| allocated on the card, peak | 760 MB | 608 MB |
+
+The price is in the fourth row: a few more frames of 33 to 40 ms, in all three pairs and with the card at the same clock. The mean rate is the same. The slow
+flight with 153 of them did not come again.
+
+Before, the turns counted callbacks of
 the browser. A game held at 30 leaves out every other one, and two writes could meet. On an M4 Max, held at 30, each of 15 steps and 8 cells now has its
 own frame (14 and 7 frames before); the build takes 3.7 instead of 3.0 s, the exchange 0.9 instead of 0.6 s, at 60 as long as before. The upload alone
 peaks at 75 instead of 249 MB there; the blocks are the same.
