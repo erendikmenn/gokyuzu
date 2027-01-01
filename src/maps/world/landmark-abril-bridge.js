@@ -11,10 +11,12 @@ export function abrilBridge(m,site) {
   const red=0xa9523f, shade=0x7c4136, asphalt=0x4c4d50, concrete=0xaaa59a, line=0xcfccc0, lamp=night?glow(0xffd48c):0xb9b4a6;
   wash(m,[asphalt,shade],.75,0xffd6b0,.0012);
   const [atSouth,atNorth]=site.deck;
+  // Ships have 70 m under the truss, not under the road: 82 m at the towers and
+  // highest in mid-river. The ends leave the curve at its own slope.
   const road=z=>{
-    if(Math.abs(z)<=ANCHOR)return 70+5*(1-(Math.min(TOWER,Math.abs(z))/TOWER)**2);
-    const end=z<0?south:north,t=(Math.abs(z)-ANCHOR)/(Math.abs(end)-ANCHOR);
-    return 70+((z<0?atSouth:atNorth)-70)*t*t*(3-2*t);
+    if(Math.abs(z)<=ANCHOR)return 85.7-14.2*(z/ANCHOR)**2;
+    const l=Math.abs(z<0?south:north)-ANCHOR,t=(Math.abs(z)-ANCHOR)/l;
+    return 71.5+((z<0?atSouth:atNorth)-71.5)*t*t*(3-2*t)-28.4/ANCHOR*l*t*(1-t)**2;
   };
   const bend=z=>offset(site.bend,z);
   // Unit normal of the centre line, so that the deck keeps its width.
@@ -78,33 +80,40 @@ export function abrilBridge(m,site) {
       box(k*14.6,TOP-3,z,5.4,3,7.4,red);
       beam([k*14.6,TOP,z],[k*14.6,TOP+4,z],.12,lamp);
     }
-    const levels=[13,y-D-3,y+5,104,140,176];
-    for(let i=0;i<levels.length;i++) {
-      const v=levels[i];
-      box(0,v,z,27,i===1?3.4:2.6,4.4,red);
-      if(i===levels.length-1||i===1)continue;
-      const a=v+2.6,b=levels[i+1];
+    box(0,y-D-3.6,z,27,3.4,4.4,red);
+    // Two crosses below the deck and three above it, with nothing between them.
+    for(const [a,b] of [[17,40],[44,67],[105,127],[132,154],[159,181]])
       for(const f of detail?[-1.9,1.9]:[0]){beam([-12.4,a,z+f],[12.4,b,z+f],.85,red);beam([12.4,a,z+f],[-12.4,b,z+f],.85,red);}
-    }
     box(0,TOP-3.4,z,27,2.6,4,red);
   }
-  // Anchorages and the piers of the short spans behind them.
+  // The side spans end at steel portals that carry the cables above the road.
+  const SADDLE=road(ANCHOR)+5.4;
   for(const s of sides) {
-    const y=road(s*ANCHOR);
-    box(0,-9,s*(ANCHOR+3),31,y-D+8.6,18,concrete,27,15);
+    const z=s*ANCHOR,y=road(z)-D-1.4;
+    for(const k of sides) {
+      box(k*12.9,-9,z,7,13,8,concrete);
+      box(k*12.9,4,z,2.6,SADDLE-4,3.4,red);
+      beam([-11.6,k>0?6:y,z],[11.6,k>0?y/2+2:y/2+4,z],.6,red);beam([11.6,k>0?6:y,z],[-11.6,k>0?y/2+2:y/2+4,z],.6,red);
+    }
+    box(0,y,z,23.2,1.3,2.6,red);box(0,SADDLE-1.5,z,23.2,1.2,2,red);
   }
-  for(const z of [ANCHOR+99.64,STEEL,-ANCHOR-99.64])for(const s of sides)box(bend(z)+s*7.4,-9,z,4,road(z)-D+9,5,concrete);
+  // Behind them: one more steel pier to the north, then the concrete ends.
+  for(const s of sides)box(s*10.3,-9,ANCHOR+99.64,2.4,road(ANCHOR+99.64)-D+8.7,2.4,red);
+  box(0,-9,STEEL+6,29.5,road(STEEL)-D+8.4,12,concrete);
+  box(0,-9,-ANCHOR-118,30,road(-ANCHOR-118)+7.7,36,concrete);
   // The first pair of cables and the second one hung above it in 1999.
   const curve=(z,o)=>{
     const d=Math.abs(z);
     if(d<=TOWER){const t=d/TOWER,low=road(0)+2.6+o;return low+(TOP+o*.3-low)*t*t;}
-    const t=(d-TOWER)/(ANCHOR-TOWER),end=road(ANCHOR)+1;
-    return TOP+o*.3+(end-TOP-o*.3)*t-44*t*(1-t);
+    const t=(d-TOWER)/(ANCHOR-TOWER),end=SADDLE+.2;
+    return TOP+o*.3+(end-TOP)*t-92*t*(1-t);
   };
   for(const s of sides)for(const o of detail?[0,4]:[1]) {
     const x=s*(W+1.1);
     for(const [a,b,n] of [[-ANCHOR,-TOWER,detail?12:4],[-TOWER,TOWER,detail?28:10],[TOWER,ANCHOR,detail?12:4]])
       run(a,b,n,(p,q)=>beam([x,curve(p,o),p],[x,curve(q,o),q],detail?.42:.6,red));
+    // Down through the truss to the anchorages.
+    for(const [z,y] of [[STEEL+4,32],[-ANCHOR-104,54]])beam([x,curve(ANCHOR,o),Math.sign(z)*ANCHOR],[x,y+o*.3,z],detail?.42:.6,red);
   }
   const step=detail?24.12:101.3;
   for(const s of sides)for(let i=-Math.floor(ANCHOR/step);i*step<ANCHOR;i++) {

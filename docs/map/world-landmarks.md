@@ -492,7 +492,7 @@ model bulamadım. Bu yüzden hepsi koddan kuruldu.
 - **Lizbon Katedrali**: 90 × 40 m ([Vikipedi](https://en.wikipedia.org/wiki/Lisbon_Cathedral)). Kulelerin 32 m'si tahmindir, yayımlanmış bir ölçü bulunamadı.
 - **Santa Justa Asansörü**: 45 m, yedi kat ([Vikipedi](https://en.wikipedia.org/wiki/Santa_Justa_Lift)).
 - **Cristo Rei**: 82 m kaide ve 28 m heykel, kollar 28 m açık ([Vikipedi](https://en.wikipedia.org/wiki/Christ_the_King_(Almada))). Kaidenin dört yanı açıktır.
-- **25 Nisan Köprüsü**: ana açıklık 1.012,9 m, kuleler 190,47 m, yol sudan 70 m yukarıda, alt katta demiryolu ([Vikipedi](https://en.wikipedia.org/wiki/25_de_Abril_Bridge)). Kenar açıklıklarının 483,4 m'si ve kara açıklıklarının 99,64 m'si haritadaki kafes düğümlerinden ölçüldü. Kuzey viyadüğü batıya döner; `bend` bu eğriyi verir ve haritanın kendi yolunu modelin altından kaldırır (`bridge-bend.js`).
+- **25 Nisan Köprüsü**: ana açıklık 1.012,9 m, kuleler 190,47 m, kirişin altında gemilere 70 m açıklık, yol kulelerde 82 m'de, alt katta demiryolu ([Vikipedi](https://en.wikipedia.org/wiki/25_de_Abril_Bridge)). Kenar açıklıklarının 483,4 m'si ve kara açıklıklarının 99,64 m'si haritadaki kafes düğümlerinden ölçüldü. Kuzey viyadüğü doğuya döner; `bend` bu eğriyi verir ve haritanın kendi yolunu modelin altından kaldırır (`bridge-bend.js`).
 
 ### Marsilya
 
