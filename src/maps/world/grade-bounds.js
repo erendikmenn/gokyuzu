@@ -1,4 +1,5 @@
 import { DataUtils } from 'three';
+import { smallPlan,steepShare } from './city-foundation.js';
 
 // A z14 cell covers ~26 DEM pixels. Copy only its padded neighbourhood,
 // once per settled survey. The crop is a quick clearance test. It never
@@ -54,7 +55,9 @@ export function clearOfSlope(p,pos,first,wall,previous,height,skirt) {
   const z0=p.y+t*p.sy-p.pad,z1=p.y+b*p.sy+p.pad;
   if(!(x0>=p.minX&&x1<=p.maxX&&z0>=p.minY&&z1<=p.maxY))return false;
   const {width:w,field:grid}=p,roof=clear-previous;
-  const lo=height+skirt+.25,hi=height+roof-Math.min(1.65,roof*.65);
+  // A large plan can be steep before the ground leaves its foundation.
+  const plan=Math.hypot(r-l,b-t),drop=plan>smallPlan?Math.max(skirt,-steepShare*plan):skirt;
+  const lo=height+drop+.25,hi=height+roof-Math.min(1.65,roof*.65);
   for(let v=z0;;) {
     const j=v|0,dy=v-j,row=j*w;
     for(let u=x0;;) {

@@ -150,8 +150,9 @@ python3 tools/geo/world/native_dem.py "$D/h52" "$D/degrees.json" --index "$ARCHI
 ```
 
 Copy the `.bin` files of each `h52/pack-*` folder to `map/` and add the rows of its
-`pages.json` to `map.json`. The distant skyline of the region stays empty until its cells
-are added. `skyline-pack.mjs` cannot do that: it reads only direct `osm/` rows.
+`pages.json` to `map.json`. The distant skyline of the region stays empty until
+`skyline-fill.mjs` has added its cells. Run it on the joined archive, or on the old one
+with `--with "$D/europe"`. See [Distant silhouettes](#distant-silhouettes).
 
 To publish, start from the `map.json` that staging serves, not from an older local one.
 Put it and the new `.bin` files under `js/dunya-2712-v1/` in an `--extra` folder of
@@ -179,3 +180,54 @@ The optional building-layout.mjs audit exports per-cell CSV with facade and
 roof identifiers, local coordinates, base, height and lighting seed. Plan
 geometry remains in the source MVT. The player never downloads a second
 layout file or replaces an outline with a template.
+
+## Distant silhouettes
+
+Beyond a few kilometres the game draws the `skyline52` pages, not the z14 tiles.
+A tile without a cell there disappears with distance. `skyline-pack.mjs` reads only
+direct `osm/` rows, so it misses every tile behind `survey52` and `planet53`. After
+adding tiles or planet leaves, fill the gaps with
+
+```sh
+node tools/geo/world/skyline-fill.mjs STAGE OUTPUT --with TILES --with PLANET
+node tools/geo/world/check-skyline.mjs OUTPUT
+```
+
+STAGE holds `map.json` and `map/` and is only read. Each `--with` folder is an
+unpublished supplement with a `pages.json` (tiles or earlier skyline pages) or a
+`planet.json` (new `planet53` record). Publish it before or together with the result.
+Published cells keep their bytes: the tool reads every written page back, compares it
+with the stage and stops if one differs. It also stops if a supplement loses a published
+cell, or brings another tile under one, because the ranks in a cell belong to one tile.
+
+It packs all tiles of a supplement's `pages.json`, and other tiles of at least
+`--min-bytes` (4,000) that have `--blocks` (100) silhouettes or a silhouette of
+`--tower` (80) metres. Smaller tiles are not opened. A limit of
+40,000 left gaps in Shenzhen, Dubai and Nanjing, 10,000 still missed skyscrapers in
+new districts of Nanjing and Tianjin. A lower limit needs more memory. So does
+`--rebuild`: start it with `node --max-old-space-size=8000`.
+
+`--rebuild` packs all published cells again from their current tiles and adds the missing
+ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
+A page on which nothing is left is listed under `removed` in `source.json`, because the
+game refuses an empty page. `skyline_index.py` then writes `survey52` with the new pages
+in place of all old ones, and a `map.json` without direct skyline rows:
+
+```sh
+python3 tools/geo/world/skyline_index.py STAGE/map.json STAGE/map OUTPUT INDEX
+```
+
+Start from the `map.json` that is served at that moment, with the rows of the
+supplements merged in (`pages.json` and `planet.json`). If somebody has changed tiles or
+the height corrections since the `--rebuild`, run that again first: the tool compares the
+pages, not the tiles below them. Then copy the `.bin` files of OUTPUT and INDEX to `map/`
+and replace `map.json` by INDEX/map.json. Publish them as described
+[above](#whole-cities-on-top-of-a-nested-archive), in one upload with the game code of the
+same height corrections. A changed correction can shift the ranks of a whole cell. Until
+both are out, many of its buildings can be missing or drawn twice where the near and the
+far city meet.
+Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
+direct rows and would drop the other cells of the page.
+
+Without `--rebuild`, copy the `.bin` files to `map/` and merge OUTPUT/pages.json, and those of the
+supplements, into `map.json`. Direct rows win over the pages in `survey52`.
