@@ -3,7 +3,9 @@
 // [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
 // near-model approach range. sinkM lowers the finished model by that many
 // metres, for heights counted from below the ground around. A negative value
-// raises it. skirtM is the depth of its foundations on a slope. See docs/map/world-landmarks.md for surveys.
+// raises it. skirtM is the depth of its foundations on a slope.
+// A bridge has span, the distance of its towers, ends, where its road meets the
+// ground, deck, the height of the road there, and bend, see bridge-bend.js. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
@@ -181,6 +183,24 @@ export const landmarkSites = [
     parts: [[0,-112,12,16]] },
   { id: 'ostankino', lon: 37.6116556, lat: 55.8197298, bearing: 44.72, bounds: [32,32], detailM: 3200,
     parts: [[42.8,-5.8,4,4],[-15.8,53.7,4,4]] },
+  // Lisbon and the French Riviera. The bridge follows its own bent road.
+  { id: 'belem-tower', lon: -9.2158986, lat: 38.6917215, bearing: 9.1, bounds: [15,8], detailM: 1500, parts: [[0,19,14.5,18]] },
+  { id: 'jeronimos', lon: -9.2065, lat: 38.6979, bearing: 162, bounds: [92,46], detailM: 2100, sinkM: -2.5, skirtM: 6 },
+  { id: 'praca-do-comercio', lon: -9.1366, lat: 38.7078, bearing: 162.8, bounds: [10,44], detailM: 2200, skirtM: 9,
+    parts: [[-3.5,73.5,10,9],[-103.6,-87.8,6,6],[97.1,-88.1,6,6],[-122.4,-38.6,6,6],[-122.6,27.2,6,6],[178.2,13.9,6,5],[34.2,85.1,6,6],[-40.8,84.8,6,6],[96.3,91.5,6,6]] },
+  { id: 'lisbon-cathedral', lon: -9.1325958, lat: 38.7098384, bearing: 84, bounds: [30,64], detailM: 1900, sinkM: 4, skirtM: 14 },
+  { id: 'santa-justa', lon: -9.1393751, lat: 38.7121179, bearing: 73.81, bounds: [4,7], detailM: 1400 },
+  { id: 'cristo-rei', lon: -9.1713363, lat: 38.6786023, bearing: 0, bounds: [13,13], detailM: 2300, skirtM: 6 },
+  { id: 'abril-bridge', lon: -9.1770853, lat: 38.6895243, bearing: 170.23, bounds: [24,520], detailM: 3600,
+    span: 1012.88, ends: [-1134,2079], halfWidth: 10.6, deck: [69.5,44],
+    parts: [[0,987.4,3,3],[-1.7,-992.1,3,3],[-10.1,1088.3,2,2],[10.5,1088.3,2,2],[1.3,1191.4,3,3]],
+    bend: [[1189,0],[1270,-1.2],[1346.5,-3],[1422.5,-10.9],[1497.5,-25.3],[1571.5,-45.6],[1641.5,-72],[1710.5,-100.9],[1776.5,-136.7],[1980.5,-239.3],[2041.5,-269.6],[2079.5,-281.8]] },
+  { id: 'notre-dame-de-la-garde', lon: 5.3712222, lat: 43.2839546, bearing: 131.19, bounds: [10,27], detailM: 1900, sinkM: -4, skirtM: 18, parts: [[-4.3,39.5,4,4]] },
+  { id: 'la-major', lon: 5.3648799, lat: 43.299859, bearing: 191.9, bounds: [31,82,-6], detailM: 2300, skirtM: 8 },
+  { id: 'chateau-dif', lon: 5.3251388, lat: 43.2798555, bearing: 83.66, bounds: [12,12], detailM: 1700, skirtM: 9 },
+  { id: 'velodrome', lon: 5.3959087, lat: 43.2698433, bearing: 337.8, bounds: [100,100], detailM: 2700, sinkM: -4.5, skirtM: 8 },
+  { id: 'negresco', lon: 7.2580041, lat: 43.69471, bearing: 163.3, bounds: [20,29], detailM: 1600, sinkM: 1.5, skirtM: 8, parts: [[7.6,-32.2,4,3],[1.7,-37,3,3]] },
+  { id: 'carlton-cannes', lon: 7.0274438, lat: 43.549924, bearing: 204.83, bounds: [16,12], detailM: 1700, sinkM: 1.5, skirtM: 8, parts: [[16,60.9,6,6],[0,-60,45,4]] },
   { id: 'burj-khalifa', lon: 55.2741614, lat: 25.197209, bearing: 6.8, bounds: [33,31], detailM: 4600,
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },
@@ -226,6 +246,31 @@ export const landmarkSites = [
   { id: 'esplanade', lon: 103.8556, lat: 1.28978, bearing: 0, bounds: [4,4], detailM: 2000,
     parts: [[-46.2,45.5,4,4],[-6.9,-47.3,4,4],[9.2,13,4,4]] },
   { id: 'singapore-flyer', lon: 103.863126, lat: 1.2894095, bearing: 321.7, bounds: [76,20], detailM: 2600 },
+  { id: 'oriental-pearl', lon: 121.4952599, lat: 31.2418935, bearing: 0, bounds: [47,47], detailM: 3200, parts: [[-51,7,7,4],[20,-51,4,4]] },
+  { id: 'shanghai-tower', lon: 121.5012695, lat: 31.2355644, bearing: 0, bounds: [52,52], detailM: 3400,
+    parts: [[-76,-20,34,38]] },
+  { id: 'shanghai-wfc', lon: 121.5030406, lat: 31.2365779, bearing: 0, bounds: [44,44], detailM: 3000,
+    parts: [[21,50,26,33]] },
+  { id: 'jin-mao', lon: 121.5013956, lat: 31.2372522, bearing: 0, bounds: [46,46], detailM: 2800,
+    parts: [[-66,-10,26,76]] },
+  { id: 'n-seoul-tower', lon: 126.98822, lat: 37.551197, bearing: 0, bounds: [36,42,-7], detailM: 2600,
+    parts: [[-68,5,9,9]] },
+  { id: 'lotte-world-tower', lon: 127.1026587, lat: 37.512541, bearing: 0, bounds: [46,42], detailM: 3200 },
+  { id: 'building-63', lon: 126.9402485, lat: 37.5198504, bearing: 321.7, bounds: [31,22], detailM: 2400,
+    parts: [[-52.8,-5.6,16,75],[-34,-3,5,12]] },
+  { id: 'cctv-headquarters', lon: 116.4579678, lat: 39.9138112, bearing: 0, bounds: [80,83], detailM: 2600 },
+  { id: 'citic-tower', lon: 116.4602352, lat: 39.9115013, bearing: 0, bounds: [41,41], detailM: 3200 },
+  { id: 'birds-nest', lon: 116.3902864, lat: 39.991416, bearing: 0, bounds: [151,168], detailM: 2600 },
+  { id: 'grand-theatre', lon: 116.3835494, lat: 39.9033432, bearing: 0, bounds: [107,73], detailM: 2200 },
+  { id: 'forbidden-city', lon: 116.3908148, lat: 39.9158959, bearing: 357.8, bounds: [64,52], detailM: 2600, parts: [[0,-64.5,20,20],[0,-123.5,60,30],[109,113,14,26],[-109,113,14,26],[0,215,37,20],[-2,74,14,6],[-2,-154,14,9],[-4,-58,37,4],[-3,195,12,6],[-3,235,12,4],[113,84,3,3],[-116,85,3,3],[-91,110,3,4],[-68,14,2,4],[64,14,2,4],[64,-121,2,4],[-67,-121,2,4]] },
+  { id: 'meridian-gate', lon: 116.3909856, lat: 39.9124791, bearing: 357.8, bounds: [64,16], detailM: 2200, sinkM: 1.5, parts: [[51,50,13,45],[-51,50,13,45],[0,30,32,16],[-67,-4,3,8],[66,-4,3,8]] },
+  { id: 'tiananmen', lon: 116.3912548, lat: 39.9073392, bearing: 358.3, bounds: [60,21], detailM: 2200, parts: [[-39,23,4,3],[32,23,4,3]] },
+  { id: 'temple-of-heaven', lon: 116.4066234, lat: 39.8822503, bearing: 358, bounds: [46,46], detailM: 2200, sinkM: 1.5, parts: [[-49.8,70.9,9,24],[55.8,70.2,9,24],[-39.8,104.7,23,7],[39.1,102.2,17,5],[2.6,103.6,20,10]] },
+  { id: 'gyeongbokgung', lon: 126.9769898, lat: 37.578545, bearing: 2.4, bounds: [60,46], detailM: 2600, parts: [[0,90,60,8],[0,136,60,49],[-1,-58,14,10],[-95.8,-130,20,20],[-3,291,18,8],[18,288,3,3],[-23,288,4,3]] },
+  { id: 'wat-arun', lon: 100.4889018, lat: 13.7436921, bearing: 341, bounds: [29,29], detailM: 2400, sacred: true },
+  { id: 'wat-phra-kaew', lon: 100.4926112, lat: 13.7515027, bearing: 356.5, bounds: [44,14,-20], detailM: 2400, parts: [[34.8,.4,5,5],[-2.8,35.8,31,12],[21.1,-56.2,16,9], [64.1,62,5,5], [62.7,43,5,5], [60.1,28.9,5,5], [58.3,10.5,5,5], [55.5,-6.5,5,5], [53.6,-26,5,5], [54.1,-44,5,5], [52.4,-63.9,5,5]], sacred: true },
+  { id: 'chakri-maha-prasat', lon: 100.4912779, lat: 13.7500333, bearing: 357, bounds: [45,18], detailM: 2200 },
+  { id: 'maha-nakhon', lon: 100.5282242, lat: 13.7233555, bearing: 340.1, bounds: [21,20], detailM: 2800, parts: [[-5.6,-40.3,4,4]] },
   { id: 'tokyo-government', lon: 139.6917133, lat: 35.689495, bearing: 349, bounds: [8,46], detailM: 2800,
     parts: [[23.9,-1.2,2,2],[-21.2,-.6,2,2]] },
   { id: 'cocoon-tower', lon: 139.696942, lat: 35.6915939, bearing: 0, bounds: [19,16], detailM: 2500,
@@ -297,6 +342,35 @@ export const landmarkSites = [
   { id: 'yamoussoukro', lon: -5.297022, lat: 6.811126, bearing: 31, bounds: [77,104,-20], detailM: 2700,
     parts: [[-96,-220,46,84],[88,-218,46,82]] },
   { id: 'renaissance-monument', lon: -17.494962, lat: 14.722146, bearing: -45, bounds: [30,30], detailM: 1900 },
+  // Agra and Delhi. The mosque and the guest house of the Taj stand 138 m off.
+  { id: 'taj-mahal', lon: 78.04209, lat: 27.175017, bearing: 0, bounds: [54,54], detailM: 2400,
+    parts: [[-138,0,16,36],[138,0,16,36]] },
+  { id: 'humayun', lon: 77.250645, lat: 28.593285, bearing: -1.2, bounds: [49,49], detailM: 2000 },
+  { id: 'jama-masjid', lon: 77.233463, lat: 28.650686, bearing: -3.9, bounds: [63,62], detailM: 2000 },
+  { id: 'qutub-minar', lon: 77.185452, lat: 28.524416, bearing: 0, bounds: [7,7], detailM: 1800 },
+  { id: 'india-gate', lon: 77.229492, lat: 28.612933, bearing: 2, bounds: [10,15], detailM: 1300 },
+  { id: 'lotus-temple', lon: 77.258615, lat: 28.553361, bearing: 0, bounds: [37,37], sinkM: -1.3, detailM: 1900 },
+  { id: 'lahori-gate', lon: 77.238381, lat: 28.655915, bearing: 3, bounds: [36,38], detailM: 1700 },
+  { id: 'rashtrapati', lon: 77.199512, lat: 28.614367, bearing: 3, bounds: [86,101], detailM: 2400 },
+  // Mumbai. The relief lies 3 m low under the terminus.
+  { id: 'gateway-of-india', lon: 72.834563, lat: 18.921965, bearing: -38, bounds: [23,11], detailM: 1200 },
+  { id: 'csmt', lon: 72.835489, lat: 18.939871, bearing: -5.6, bounds: [44,53], sinkM: -3, detailM: 2100 },
+  { id: 'taj-palace', lon: 72.833222, lat: 18.921641, bearing: 23.6, bounds: [16,20], detailM: 2300, parts: [[-34,-52,14,36]] },
+  { id: 'antilia', lon: 72.809574, lat: 18.96809, bearing: 28.3, bounds: [23,24], detailM: 2600 },
+  // Lahore, Karachi and Islamabad.
+  { id: 'badshahi', lon: 74.310141, lat: 31.588114, bearing: -11, bounds: [84,84], detailM: 2300 },
+  { id: 'minar-e-pakistan', lon: 74.309485, lat: 31.592556, bearing: 0, bounds: [28,28], detailM: 1700 },
+  { id: 'mazar-e-quaid', lon: 67.040954, lat: 24.87546, bearing: -8.3, bounds: [40,45], detailM: 1700 },
+  { id: 'faisal-mosque', lon: 73.03712, lat: 33.729676, bearing: -14.3, bounds: [55,53], detailM: 2400, parts: [[110,-2,60,60]] },
+  // The mask is as small as the temple's anchor allows: that of the arcades
+  // all round the tank lies half a metre away.
+  { id: 'harmandir-sahib', lon: 74.876522, lat: 31.619963, bearing: 34, bounds: [3,1.35,-1.05], sinkM: -1, detailM: 1400, sacred: true },
+  // Hyderabad, Kolkata, Dhaka, Colombo and Kathmandu.
+  { id: 'charminar', lon: 78.474642, lat: 17.361603, bearing: 10, bounds: [15,15], detailM: 1600 },
+  { id: 'victoria-memorial', lon: 88.342555, lat: 22.54496, bearing: 9.7, bounds: [50,40], detailM: 2100 },
+  { id: 'jatiya-sangsad', lon: 90.378565, lat: 23.762353, bearing: -4, bounds: [78,95], detailM: 2200 },
+  { id: 'lotus-tower', lon: 79.858316, lat: 6.927029, bearing: 0, bounds: [40,40], detailM: 3400 },
+  { id: 'boudhanath', lon: 85.361964, lat: 27.721486, bearing: 10, bounds: [30,30], detailM: 1500 },
   // Centre line from the north/south pylon footprints. Transport for NSW
   // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf
   { id: 'sydney-harbour', lon:151.210675, lat:-33.852282, bearing:27.56, bounds:[31,310],

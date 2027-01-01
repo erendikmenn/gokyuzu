@@ -12,7 +12,8 @@ export function cityPrefix(total,range) {
 }
 
 // How many buildings of the skyline archive the first n of a tile stand for.
-// The two lists differ only in a tile with a palace (city-footprints.js).
+// The two lists differ only in a tile with a palace or an underground station
+// (city-footprints.js).
 export const archived=({places},n)=>places&&n?places[n-1]:n;
 
 // Keep all three indices of each visible triangle adjacent in draw order.

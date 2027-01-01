@@ -2,6 +2,7 @@
 // full Sydney approach length (its building exclusion covers only the arch).
 // Pont d'Iéna is the IGN BD ORTHO / Licence Ouverte 2.0 layout in paris-park.
 import { landmarkSites } from './game-landmark-sites.js';
+import { offset } from './bridge-bend.js';
 
 const rad=Math.PI/180;
 const owned=[
@@ -56,7 +57,7 @@ function remove(r,site,x,z,result,cuts) {
     const cross=(p.x-x)*cos+(p.z-z)*sin;
     // The northern Harbour approach bends west. Include the OSM tracks
     // at its outer edge but never cut unrelated streets below the ends.
-    const bend=site.id==='sydney-harbour'&&d< -314?-.00148*(d+314)**2:0;
+    const bend=site.bend?offset(site.bend,d):site.id==='sydney-harbour'&&d< -314?-.00148*(d+314)**2:0;
     return d>=lo&&d<=hi&&Math.abs(cross-bend)<w;
   };
   const points=r.points;

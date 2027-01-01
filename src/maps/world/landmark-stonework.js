@@ -125,6 +125,12 @@ export function figure(m,x,y,z,h,col) {
   m.tower(x,y+h*.82,z,h*.075,h*.18,h*.05,col,5);
 }
 
+/** A string course of height h that stands d out from the wall, with its top. */
+export function ledge(m,p,w,y,h,d,col) {
+  panel(m,p,0,y,w,h,d,col);
+  if(m.detail)m.face(col,p(-w/2,y+h,d),p(w/2,y+h,d),p(w/2,y+h),p(-w/2,y+h));
+}
+
 /** A flag seen from both sides, stripes from top to bottom. */
 export function flag(m,x,y,z,colours,w=4.2,h=2.6) {
   m.beam([x,y-8,z],[x,y+h,z],.09,0xd8dadb);
@@ -174,6 +180,17 @@ export function lot(m,outline,y,top,col,roof=col,{bay=4.4,rows=[],shortest=5,...
     const p=wall((x+u)/2,(z+v)/2,(z-v)/w,(u-x)/w);
     windows(m,p,{w:w-1,n:Math.max(1,Math.round((w-1)/bay)),rows,...style});
     if(m.detail&&style.trim)panel(m,p,0,top-.9,w-.6,.9,.25,style.trim);
+  });
+}
+
+/** Outline moved d metres inwards, corners in either order. */
+export function inset(outline,d) {
+  const area=outline.reduce((a,[x,z],i)=>{const [u,v]=outline[(i+1)%outline.length];return a+x*v-u*z;},0);
+  const plan=area>0?outline.toReversed():outline;
+  const n=plan.length,normal=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1]);return [(b[1]-a[1])/l,-(b[0]-a[0])/l];};
+  return plan.map((p,i)=>{
+    const [a,b]=normal(plan[(i+n-1)%n],p),[c,e]=normal(p,plan[(i+1)%n]),k=d/Math.max(.35,1+a*c+b*e);
+    return [p[0]+(a+c)*k,p[1]+(b+e)*k];
   });
 }
 

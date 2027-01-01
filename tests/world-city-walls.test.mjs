@@ -98,8 +98,10 @@ assert.ok(low.some(p=>p.height>5),'houses there still rise');
 
 // Blank stone, also in a country without a set. A record keeps its own finish.
 const plan=plans([[box(300,300,700,1.8),10]])[0];
-for(const [lat,lon] of [[50.083,14.4],[-33.9,18.4]]) {
+// Prague, Cape Town, and Xi'an and Seoul, whose flat roofs have colours of their own.
+for(const [lat,lon] of [[50.083,14.4],[-33.9,18.4],[34.262,108.947],[37.57,126.99]]) {
   const s=styleFor(plan,lat,lon);
+  assert.equal(s.roof,named.roof_gravel);
   assert.equal(s.wall,named.roof_gravel);
   assert.equal(s.side,named.roof_gravel);
   assert.ok(rampart.includes(s.tint)&&s.roofTint===s.tint&&s.rampart);

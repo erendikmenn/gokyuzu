@@ -6,6 +6,7 @@ import { createEnvironment } from './environment.js';
 import { createTerrain } from './terrain.js';
 import { terrainInputs } from './terrain-inputs.js';
 import { createCity } from './city.js';
+import { tightMemory } from './city_material.js';
 import { prepareTreeMaterial } from './city_trees.js';
 import { bridgeNightEnabled, createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
 import { createClearZones } from './clear-zones.js';
@@ -45,7 +46,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   if (world && slowLine === null) slowLine = false;
   if (slowLine === null) {
     const t = packs?.terrain || {}, c = packs?.city || {};
-    const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && 'city/atlas/atlas_albedo.webp'])];   // (low keeps the small two)
+    const late = [c.trees?.lod1, ...(quality?.id === 'low' ? [] : [t.depthWebp?.full, c.atlasSmall && !tightMemory(quality) && 'city/atlas/atlas_albedo.webp'])];   // (low keeps the small two; the full atlas does not follow in flight where memory is tight)
     slowLine = !(await inCache(late.filter(Boolean).map((f) => A + f)));
   }
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the

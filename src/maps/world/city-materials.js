@@ -7,7 +7,7 @@ import { fillRegion,spareFor } from './city-regional.js';
 import { leftRegion,regionAt,regions } from './city-regions.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { isNetworkError,retryDelay,retryIn } from '../../core/assets.js';
-import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_material.js';
+import { createCityMaterial, cityMaterialLayers, tightMemory } from '../../world-sf/city_material.js';
 
 const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
 function release(atlas) {
@@ -34,9 +34,9 @@ export function cityMaterials(ctx,night,stats,holder) {
   // seconds into the flight, as in the native city (world-sf/city.js).
   let slow=!!ctx.slowLine,upgradeAt=0;
   const SETTLE=6000;
-  // The full atlas is on the card uncompressed first, up to 190 MB more for
-  // a moment. The small one stays where that could be too much.
-  const tight=quality?.deviceClass==='entry'||globalThis.navigator?.deviceMemory<=4;
+  // Both atlases are there for a moment, and the full one is 40 MB more for
+  // good. The small one stays where that could be too much.
+  const tight=tightMemory(quality);
   // The country whose set belongs in the spare layers, and the one below.
   let region,below,regionBusy,regionRetry=0,regionErrors={};
   let blockEncoder=null;
@@ -89,8 +89,8 @@ export function cityMaterials(ctx,night,stats,holder) {
   // at first, later the country that was visited before.
   function dress(target) {
     if(!renderer.isWebGLRenderer)return;
-    const id=region,live=()=>!closed&&!target.released&&region===id;
-    return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live}).then(done=>{
+    const id=region,open=()=>!closed&&!target.released,live=()=>open()&&region===id;
+    return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live,open}).then(done=>{
       if(done){target.region=id;stats.cityRegion=id;regionErrors={};}
     },error=>{
       if(region!==id)return;
@@ -152,6 +152,8 @@ export function cityMaterials(ctx,night,stats,holder) {
         // Behind the loading screen wait for the country's set as well, and
         // before a better atlas replaces one which shows it already. In
         // flight the city comes first.
+        // A set half written is on the walls already: let it be finished.
+        if(atlas?.writing){await regionBusy;if(closed){release(next);return;}}
         const dressed=!!atlas?.region;
         if(below&&below===region&&(dressed||!ctx.playable)){
           let waiting=true;
