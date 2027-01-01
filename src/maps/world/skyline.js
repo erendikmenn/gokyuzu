@@ -77,12 +77,80 @@ export async function readSkyline(t,signal) {
 }
 
 const tint=c=>[Math.round((c>>11)*255/31),Math.round(((c>>5)&63)*255/63),Math.round((c&31)*255/31)];
+// Do two outlines meet, or is a corner of one at most `gap` from the other?
+function adjoin(p,q,gap) {
+  const close=(rings,{x,y})=>{
+    let inside=false;
+    for(let i=1;i<rings.length;i++) {
+      const a=rings[i-1],b=rings[i],dx=b.x-a.x,dy=b.y-a.y;
+      if((a.y>y)!==(b.y>y)&&x<a.x+(y-a.y)*dx/dy)inside=!inside;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));
+      if(Math.hypot(a.x+t*dx-x,a.y+t*dy-y)<=gap)return true;
+    }
+    return inside;
+  };
+  const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  const cross=(a,b,c,d)=>side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0;
+  return p.some(v=>close(q,v))||q.some(v=>close(p,v))||
+    p.some((v,i)=>i&&q.some((w,j)=>j&&cross(p[i-1],v,q[j-1],w)));
+}
+// Move every wall of a ring inwards by d, a sharp corner up to 2.6 times as far.
+// All rings of the packer turn the same way.
+function inset(ring,d) {
+  const n=ring.length-1,normal=ring.slice(1).map((b,i)=>{
+    const a=ring[i],l=Math.hypot(b.x-a.x,b.y-a.y)||1;
+    return [(a.y-b.y)/l,(b.x-a.x)/l];
+  });
+  return ring.map(({x,y},i)=>{
+    const [a,b]=normal[(i+n-1)%n],[u,v]=normal[i%n],k=d/Math.max(.3,1+a*u+b*v);
+    return {x:x+(a+u)*k,y:y+(b+v)*k};
+  });
+}
+// A tower is often several blocks: a shaft, and a crown that starts high
+// above the ground. The crown can come first in the order. Give the blocks
+// after n that carry block n, so that it does not hang in the air. Leave out
+// those that an earlier crown already brought: where the near layer draws that
+// crown, a later one on the same shaft waits for the shaft's own turn.
+const raised=20,gap=4,slim=(a,b)=>a.box<.25*b.box;
+function carriers(blocks,n,brought,near) {
+  const found=[],open=[n];
+  const take=j=>{if(j>n&&!brought.has(j)){brought.add(j);found.push(j);open.push(j);}};
+  for(const i of open) {
+    const b=blocks[i];
+    if(b.base<raised)continue;
+    const legs=[];
+    let best=-1,fit=0,most=0;
+    for(let j=0;j<blocks.length;j++) {
+      const a=blocks[j];
+      if(a.base>=b.base||a.height<b.base-gap)continue;
+      const w=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0),h=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);
+      const thin=slim(a,b),over=w>0&&h>0?w*h:0;
+      // The packer keeps a thin shaft up to 3 m outside the part it carries.
+      const beside=thin&&a.x0>=b.x0-near&&a.x1<=b.x1+near&&a.y0>=b.y0-near&&a.y1<=b.y1+near;
+      if(!beside&&(!over||over<.25*Math.min(a.box,b.box)))continue;
+      if(thin||a.height<=b.height+gap)legs.push(j);
+      // Not the one that covers most: a wide neighbour can cover a crown that
+      // stands on something else.
+      const match=over/(a.box+b.box-over);
+      if(match>fit&&adjoin(a.ring,b.ring,thin?near:0)){fit=match;most=over;best=j;}
+    }
+    take(best);
+    // An arch stands on several legs. They can run up through it. The box of a
+    // diagonal bridge covers a whole quarter: take only what meets its outline.
+    if(most<.75*b.box)for(const j of legs){
+      const a=blocks[j];
+      if(j>n&&!brought.has(j)&&adjoin(a.ring,b.ring,slim(a,b)?near:0))take(j);
+    }
+  }
+  return found;
+}
+
 export function skylineMesh({x,y,data,count},length=count) {
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
   const lon=(x+.5)*360/16384-180,span=pageSpan(lat)/8;
-  const plans=[],ranks=new Uint16Array(length);
+  const blocks=[],plans=[];
   let i=0,last=-1;
-  for(let n=0;n<length;n++) {
+  for(let n=0;n<count;n++) {
     const corners=data.getUint8(i++),rank=data.getUint16(i,true);
     const height=data.getUint16(i+2,true)*.1,base=data.getUint16(i+4,true)*.1;
     i+=6;
@@ -104,15 +172,38 @@ export function skylineMesh({x,y,data,count},length=count) {
       ring.push({x:u,y:v});
     }
     ring.push(ring[0]);
-    const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
-    const area=(x1-x0)*(y1-y0)*(span/1024)**2;
-    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
-    plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring]});
+    blocks.push({rank,height,base,wall,roof,seed,col,roofTint,corners,ring,x0,y0,x1,y1,box:(x1-x0)*(y1-y0)});
   }
-  if(length===count&&i!==data.byteLength)throw Error('Trailing skyline polygon data');
+  if(i!==data.byteLength)throw Error('Trailing skyline polygon data');
+  // A carrier takes the rank of its crown, and both are drawn as one. Its own
+  // block can follow later, so keep the copy just inside to avoid flicker.
+  const add=({height,base,wall,roof,seed,col,roofTint,corners,ring,x0,y0,x1,y1,box},rank,copy)=>{
+    const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
+    const area=box*(span/1024)**2;
+    const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
+    if(copy) {
+      ring=inset(ring,Math.min(.8*1024/span,.1*(x1-x0),.1*(y1-y0)));
+      height-=Math.min(.3,(height-base)/2);
+    }
+    plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring],copy});
+  };
+  const brought=new Set();
+  for(let n=0;n<length;n++) {
+    add(blocks[n],blocks[n].rank,false);
+    for(const j of carriers(blocks,n,brought,3*1024/span))add(blocks[j],blocks[n].rank,true);
+  }
+  const ranks=new Uint16Array(plans.length);
   const city=extrudeCity(algorithms,plans,null,{lat,x,y,size:512},span,1024,ranks);
   if(!city)return null;
-  city.ranks=ranks.subarray(0,city.ends.length);
+  let n=0;
+  for(let j=0;j<city.ends.length;j++) {
+    const first=!n||ranks[n-1]!==ranks[j];
+    if(first){city.anchors.copyWithin(3*n,3*j,3*j+2);ranks[n++]=ranks[j];}
+    city.anchors[3*n-1]=city.anchors[3*j+2];
+    city.ends[n-1]=city.ends[j];
+  }
+  city.ends=city.ends.slice(0,n);city.anchors=city.anchors.slice(0,3*n);
+  city.ranks=ranks.slice(0,n);
   return city;
 }
 
