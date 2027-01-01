@@ -53,9 +53,9 @@ for(const mode of ['hidden','closed','startup','node','miss']) {
     outputColorSpace:THREE.SRGBColorSpace,toneMapping:THREE.ACESFilmicToneMapping,shadowMap:{enabled:true,type:0}},
     {get:()=>null},{has:()=>false},{precision:'highp',getMaxPrecision:p=>p},{},{numPlanes:0,numIntersection:0});
   const key=mesh=>three.getProgramCacheKey(three.getParameters(mesh.material,lights,[],scene,mesh,[]));
-  for(const u of [{},{uTwilightSun:{value:new THREE.Vector4()}}]) for(const when of ['before','after','flight','never']) {
-    const holder=new Group(),stats={},freed=new Set();
-    const ctx={quality:{id:'high'},playable:false,renderer:{isWebGLRenderer:true},precompile:async()=>{}};
+  for(const u of [{},{uNight:{value:1},uTwilightSun:{value:new THREE.Vector4()}}]) for(const when of ['before','after','flight','never']) {
+    const holder=new Group(),stats={},freed=new Set(),links=[];
+    const ctx={quality:{id:'high'},playable:false,renderer:{isWebGLRenderer:true},precompile:async mesh=>{links.push(mesh);}};
     const bridges=gameBridges(holder,grid,()=>0,stats,u,ctx);
     const [sample]=holder.children;
     assert.equal(holder.children.length,1);
@@ -73,12 +73,23 @@ for(const mode of ['hidden','closed','startup','node','miss']) {
       assert.equal(mesh.name,'world-bridges');
       assert.ok(linked.includes(key(mesh)),when+': the bridges would link their program in flight');
       assert.equal(depthStandIns(mesh).length,0);
-      assert.ok(!freed.has(mesh.material),'else its program goes as well');
+      // A program goes with the last material that uses it.
+      assert.equal(mesh.material,sample.material);
+      assert.ok(!freed.has(mesh.material));
+      assert.deepEqual(links,when==='flight'?[mesh]:[],'a start may have had no pass');
+      const shader={uniforms:{},vertexShader:'',fragmentShader:''};
+      mesh.material.onBeforeCompile(shader);
+      assert.equal(shader.uniforms.uTwilightSun,u.uTwilightSun);
+      if(u.uNight)assert.equal(shader.uniforms.uBridgeNight,u.uNight);
     }
     bridges.dispose();
     assert.equal(holder.children.length,0);
     assert.ok(freed.has(sample.geometry)&&freed.has(sample.material));
   }
+  // No other renderer has these programs.
+  const other=new Group();
+  gameBridges(other,grid,()=>0,{},{},{quality:{id:'high'},playable:false,renderer:{}});
+  assert.equal(other.children.length,0);
   // A map that opens in flight has no loading screen to link it.
   const holder=new Group();
   gameBridges(holder,grid,()=>0,{},{},{quality:{id:'high'},playable:true,renderer:{isWebGLRenderer:true}});
