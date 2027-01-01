@@ -113,7 +113,9 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         for(let k=1;k<r.length;k++)perimeter+=Math.hypot(r[k].x-r[k-1].x,r[k].y-r[k-1].y)*scale;
       }
       area*=scale*scale;
-      if(!(area>=12)||corners>4096)continue;
+      // The three shafts of a lookout tower are thinner than any house.
+      const shaft=area>=6&&+tags.render_height>=60&&!(+tags.render_min_height>0);
+      if(!(area>=12||shaft)||corners>4096)continue;
       const cx=(u-extent/2)*scale,cz=(v-extent/2)*scale;
       const key=featureSeed(2*x*extent+x0+x1,2*y*extent+z0+z1);
       const zone=zones.landUse(cx,cz);
