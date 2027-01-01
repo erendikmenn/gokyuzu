@@ -1,12 +1,22 @@
 import { DataUtils } from 'three';
 import { smallPlan,steepShare } from './city-foundation.js';
 
+// A finer patch lies over the DEM: only the ordinary height queries blend it.
+function overPatch({lon,lat,half},uniforms) {
+  const peak=uniforms.uPeakArea.value,whole=uniforms.uGeoWhole?.value;
+  if(!peak.w)return false;
+  if(!whole)return true;
+  const reach=.5/peak.z,pad=half*1.5/111195;
+  return Math.abs(lon+180-whole.x-peak.x)<reach+pad/Math.cos(lat*Math.PI/180)
+    && Math.abs(90-lat-whole.y-peak.y)<reach+pad;
+}
+
 // A z14 cell covers ~26 DEM pixels. Copy only its padded neighbourhood,
 // once per settled survey. The crop is a quick clearance test. It never
 // assigns a height, moves a building or changes the flight surface.
 export function gradeBounds(entry,utm,uniforms,survey) {
   const {lon,lat,half}=entry;
-  if(!survey?.tiles||!utm?.inv||uniforms.uPeakArea.value.w||Math.abs(lat)>77||!half)return null;
+  if(!survey?.tiles||!utm?.inv||overPatch(entry,uniforms)||Math.abs(lat)>77||!half)return null;
   const {x,z}=entry.mesh.position;
   // Airport flattening is not part of the DEM. Its full 1800 m blend
   // must be evaluated using the normal game queries.

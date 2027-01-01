@@ -27,6 +27,7 @@ export const elevationInputs = `
   }
   uniform sampler2D uPeak;
   uniform vec4 uPeakArea;
+  uniform float uPeakStep;
   float horizon(vec3 tc,float h,float lengthM,float cf) {
     vec2 offset=vec2(-.9015/cf,.4327)*lengthM/111195.;
     vec2 uv=tc.xy+offset;
@@ -159,7 +160,7 @@ export const displaceGround = `
       float margin=.5-max(abs(st.x-.5),abs(st.y-.5));
       if (margin>.0) {
         vec4 code=textureLod(uPeak,st,0.);
-        ground=mix(ground,dot(code.rg,vec2(65280.,255.))-500.,smoothstep(.0,.13,margin)*uPeakArea.w);
+        ground=mix(ground,dot(code.rg,vec2(65280.,255.))*uPeakStep-500.,smoothstep(.0,.13,margin)*uPeakArea.w);
       }
     }
     p.y += clamp(ground,-450.,uHeadroom);

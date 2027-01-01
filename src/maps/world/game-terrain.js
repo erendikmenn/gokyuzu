@@ -21,7 +21,7 @@ const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
 
 // Keep the exact buffers uploaded by relief.js, with the same nine-slot
 // lifetime. No second fetch, decoder, GPU readback or global renderer hook.
-function heightUploads(renderer) {
+export function heightUploads(renderer) {
   const tiles = [], summits = new WeakMap();
   const heightRenderer = {
     capabilities: renderer.capabilities,
@@ -155,7 +155,7 @@ export function reliefSampler(u, { tiles, summits }) {
       if (!levelOnly && blend > 0) {
         const texture = u.uPeak.value, n = texture.image.width;
         const raw = bilinear(summits.get(texture), n, n, (a + .5) * n - .5, (b + .5) * n - .5, code);
-        h = lerp(h, raw - 500, blend);
+        h = lerp(h, raw * u.uPeakStep.value - 500, blend);
       }
     }
     // HUD look-ahead and cruise checks only use fully established coverage.

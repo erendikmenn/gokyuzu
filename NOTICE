@@ -113,6 +113,11 @@ World flight map (staging)
   The World imagery uses the modified ESA WorldCover Sentinel-2 annual composites described below. The same
   Copernicus GLO-90 notice applies to the World relief. USGS 3DEP one arc-second elevation supplements selected
   urban regions, with resampling and blending at their edges. Courtesy of the U.S. Geological Survey.
+  The ground around Capri and Amalfi and around Loch Ness (tools/geo/world/ground-patch.mjs) is produced using Copernicus
+  WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European
+  Union and ESA; all rights reserved. Heights on the sea and lakes of the map were lowered to the water, with outlines from
+  OpenStreetMap: © OpenMapTiles, © OpenStreetMap contributors, ODbL 1.0. The organisations in charge of the Copernicus
+  programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
 
 Landmark dimensions (World map: Sacré-Cœur, Invalides, Tower Bridge, Brandenburg Gate)
   Heights and radii of the domes and the bell tower of Sacré-Cœur are taken from the modelling script france/sc_modele.py in
