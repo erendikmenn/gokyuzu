@@ -1452,7 +1452,7 @@ export const regions=[{
     ...[[34.51,69.165,7000],[34.342,62.2,3500],[31.617,65.71,3500]].map(at=>[...at,['indus_mud','indus_mud','indus_karachi','indus_mud','indus_kothi'],[4,8]])],
   // Lahore: the Fort, the offices around its mosque, the Museum, Aitchison College; Karachi: Frere Hall, the
   // Empress Market, the Mohatta Palace; Islamia College in Peshawar.
-  places:[[31.588,74.315,170,'castle'],[31.5881,74.3101,165,'low'],[31.5683,74.308,50,'stone'],[31.5455,74.344,70,'stone'],[24.8476,67.033,30,'stone'],[24.862,67.0283,50,'stone'],[24.8145,67.0327,25,'stone'],[34.0008,71.4823,60,'stone']],
+  places:[[31.588,74.315,170,'castle'],[31.5881,74.3101,200,'low'],[31.5683,74.308,50,'stone'],[31.5455,74.344,70,'stone'],[24.8476,67.033,30,'stone'],[24.862,67.0283,50,'stone'],[24.8145,67.0327,25,'stone'],[34.0008,71.4823,60,'stone']],
   age:.14,
   rise:[5,12],
   tiled:[.97,.93,.97],
