@@ -96,6 +96,19 @@ const CSS = `
 .gkw-dialog button:focus-visible {outline:2px solid #eefaf2;outline-offset:2px}
 .gkw-dialog.lookup {width:max-content;max-width:94vw;padding:18px}
 .gkw-dialog.lookup h2 {font-size:17px}
+.gkld.gkw-editor {background:#0b1816;color:#edf7f0;border:1px solid #709783;border-radius:6px;accent-color:#99f8b1}
+.gkld.gkw-editor::backdrop {background:#030c1090;backdrop-filter:blur(2px)}
+.gkld.gkw-editor p {color:#b3c8bf}
+.gkld.gkw-editor button,.gkld.gkw-editor select,.gkld.gkw-editor label.st b,.gkw-editor .gkld-sum {
+ border-radius:3px;background:#132520;border-color:#416356}
+.gkld.gkw-editor button[aria-pressed=true] {background:#1b3b2c;border-color:#99f8b1;color:#99f8b1}
+.gkld.gkw-editor .go {background:#99f8b1;color:#081c10}
+.gkld.gkw-editor label.bad select {border-color:#ff846a}
+.gkld.gkw-editor label.st b,.gkw-editor .gkld-sum {font:600 12px var(--gk-mono);color:#b3e6c2}
+@media(max-height:490px) {
+ .gkw-editor .gkld-end {position:sticky;bottom:-18px;padding:8px 0;background:#0b1816;
+ border-top:1px solid #416356;box-shadow:0 -8px 14px #0b1816bb}
+}
 @media (max-height:490px), (max-width:620px) {
  .gkw-dialog .gkw-top {padding:0 6px 0 12px;min-height:28px;font-size:11px}
  .gkw-dialog .back {min-width:34px;min-height:30px}

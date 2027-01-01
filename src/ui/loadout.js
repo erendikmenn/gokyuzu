@@ -54,6 +54,7 @@ const CSS = `
 export function openLoadout({ aircraft, spec, text, rearm = false }) {
   injectCSS('gk-loadout', CSS);
   const id = aircraft.id, stations = stationsOf(id), box = el('dialog', 'gkld', document.body), back = document.activeElement;
+  if (rearm) box.classList.add('gkw-editor');
   let load = { ...readLoad(id, text) }, same = stations.every((s) => !s.side || load[s.id] === load[twin(s)?.id]);
   function twin(s) { return stations.find((t) => t.side === -s.side && t.side && Math.abs(t.x + s.x) < 1e-6 && t.z === s.z); }
   const h = el('h2', null, box, $t`Mühimmat · ${aircraft.name}`);
