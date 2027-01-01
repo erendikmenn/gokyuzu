@@ -19,6 +19,7 @@ nav a{font:700 12px var(--gk-mono);padding:7px 12px;min-height:30px}
 main button:hover,nav a:hover{border-color:#99f8b1}
 main button:focus-visible,nav a:focus-visible{outline:2px solid white;outline-offset:2px}
 nav a.active,main button.main{color:#0b1b12;background:#99f8b1;border-color:#99f8b1}
+#choices button:last-child{color:#a8e8ff;border-color:#47819b;background:#102a33}
 #stop{margin-left:auto;color:#ffcc75;border-color:#86612f;background:#241c10}
 .console{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;margin:18px 0}
 section{background:#10211c;border:1px solid #355346;border-radius:5px;padding:20px;min-width:0}
@@ -72,13 +73,13 @@ if(english)setEnglish(await import('../src/i18n/en.js'));
 const {exchange}=await import('../src/weapons/rearm-calls.js');
 const {chooseLoad,optionsFor,setupMenu,showCall}=await import('../src/weapons/rearm-menu.js');
 const {openLoadout}=await import('../src/ui/loadout.js');
-const {summary}=await import('../src/weapons/rearm.js');
+const {summary,manifest}=await import('../src/weapons/rearm.js');
 const {readLoad,writeLoad}=await import('../src/weapons/carry.js');
 injectCSS('base',BASE_CSS);
 setupMenu();
 $('title').textContent=say('Telsiz ve HUD önizlemesi','Radio and HUD preview');
-$('help').textContent=say('Bir çağrı seçip pilotu ve üssü dinle. F9 ile oyundaki talep ekranını deneyebilirsin.',
-  'Choose a call to hear the pilot and base. Press F9 to try the in-game request menu.');
+$('help').textContent=say('Özel yük örneğini dinlemek için 4’e bas. Kendi yükünü seçmek için F9 ile talep menüsünü aç.',
+  'Press 4 to hear a custom loadout. Press F9 to pick your own stores in the request menu.');
 $('menu').textContent=say('Talep menüsü','Request menu')+'　F9';
 $('stop').textContent=say('Sesi durdur','Stop audio');
 $('requests').textContent=say('HIZLI TALEPLER','QUICK REQUESTS');
@@ -88,6 +89,11 @@ const base={icao:'LFPV',name:'Vélizy-Villacoublay Air Base',id:'09/27',distance
 const aircraft=()=> $('jet').value;
 const spec=()=>({f16,f4,kaan})[aircraft()];
 const original=()=>({f16:'1:aim120c',f4:'som',kaan:'ic'})[aircraft()];
+const examplesByJet={
+  f16:'1:aim120c,9:aim120c,2:aim9x,3:mk82,4:tank370',
+  f4:'21:aim9m,3:aim7,4:aim7,8:som',
+  kaan:'4:gokdogan,9:somj,10:somj,8:bozdogan,11:gokdogan',
+};
 const status=$('status'), lines=$('captions'), note=annunciator({element:$('glass')});
 let current, analyser, bins, previous=performance.now();
 const mixer={};
@@ -129,6 +135,8 @@ function reset(){
   current={...choices[0],same:true};
   $('manifest').textContent=summary(current.list);
   choices.forEach((choice,i)=>button('choices',(i+1)+'　'+choice.name,()=>play('request',{...choice,same:i===0})));
+  const sample=readLoad(aircraft(),examplesByJet[aircraft()]);
+  button('choices','4　'+say('Özel yük örneği','Custom example'),()=>play('request',{list:manifest(aircraft(),sample),same:false}));
 }
 $('stop').onclick=stop;
 $('jet').onchange=reset;
@@ -168,7 +176,7 @@ $('menu').onclick=open;
 window.addEventListener('keydown',e=>{
   if(e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog'))return;
   if(e.code==='F9'){e.preventDefault();open();}
-  if(/^[1-3]$/.test(e.key))$('choices').children[Number(e.key)-1].click();
+  if(/^[1-4]$/.test(e.key))$('choices').children[Number(e.key)-1].click();
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 const canvas=$('meter'), pen=canvas.getContext('2d');

@@ -31,9 +31,15 @@ Select a different row by number or tap it, then confirm with **Enter** or the s
 
 The radio shows **TX** while the pilot speaks and **RX** when base operations replies. Both voices use
 the same receiver and voice settings as ground control. The voices speak English in both languages.
-Standard requests include counts. Custom loads without a matching recorded line use their category.
-The on-screen manifest always shows the exact ammunition types and quantities. Pilot and ground subtitles
-follow the selected language, including with voices off. Aircraft warnings take priority.
+For a custom load, press **4**, edit the stations, choose **Use selection**, then press **Enter**.
+The pilot reads each quantity and model. The base repeats them in order and ends with “Load confirmed.”
+Both speakers use the same list for custom, preset and repeat requests. A triple rack counts as three bombs.
+Identical stores on different stations are added together. Fuel tanks stay off the ammunition list.
+
+The HUD highlights each item as it is spoken. The subtitles follow the selected language and still
+advance with voices off. Changing or cancelling a request interrupts the previous call. Aircraft
+warnings take priority. If ground service finishes during the readback, its report waits for the base
+to confirm the load.
 
 The return button shows the base code, bearing and distance. Press **F9** again to change or cancel the
 request. Land at the chosen field and stop on or beside any of its open runways for six seconds. Rolling away resets the countdown. The crew can swap tanks. The aircraft keeps its remaining fuel
@@ -47,7 +53,8 @@ fields or pick up a historic name. The search has no fixed distance limit.
 ## Preview
 
 Serve the game locally and open `dev/rearm.html`. Choose an aircraft and press **1–3** to hear each request
-and reply. Press **F9** for the actual game dialog. Switch between TR and EN to check both sets of captions.
+and reply. Press **4** to hear a custom example for that aircraft, or **F9** to use the in-game dialog.
+Switch between TR and EN to check both sets of captions.
 The preview uses a sample field and plays audio only on request.
 
 ## Implementation
