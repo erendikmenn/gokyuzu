@@ -47,9 +47,10 @@ export function createReturnHud(hud,camera) {
   function update(view,hide,speaking) {
     const cue = !hide && returnCue(view);
     if (!cue) { if (!mark.hidden) mark.hidden = true; return; }
-    const {base,turn} = cue;
+    const {base,turn,target} = cue;
+    const pointOfInterest = target ?? base;
     camera.updateMatrixWorld();
-    point.set(base.x,base.elev,base.z).applyMatrix4(camera.matrixWorldInverse);
+    point.set(pointOfInterest.x,pointOfInterest.elev,pointOfInterest.z).applyMatrix4(camera.matrixWorldInverse);
     const forward = point.z < 0;
     if (forward) point.applyMatrix4(camera.projectionMatrix);
     // A runway under the radio, throttle or return button is still outside
@@ -75,7 +76,8 @@ export function createReturnHud(hud,camera) {
     mark.classList.toggle('high',visible && narrow && point.y < -.04);
     let detail = degrees < 2 ? fmtDec(base.distance/1000) + ' KM' : degrees + '°';
     if (visible && degrees >= 2) detail = turn < 0 ? '← ' + detail : detail + ' →';
-    const text = 'RTB ' + base.icao + '\n' + detail;
+    const name = target ? 'RWY ' + target.ident : 'RTB ' + base.icao;
+    const text = name + '\n' + detail;
     if (label.textContent !== text) label.textContent = text;
     if (mark.hidden) mark.hidden = false;
   }

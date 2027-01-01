@@ -360,7 +360,7 @@ export function drawReturnBase(ctx, base, player, X, Y, width, height, mini = fa
   ctx.restore();
 
   // Keep the tag on the chart and on the side away from the aircraft.
-  const text = mini ? base.icao : base.icao + ' · ' + $t('İKMAL','weapons');
+  const text = mini ? base.icao : base.icao + ' · ' + $t('İKMAL','weapons') + (base.arrival ? ' RWY ' + base.arrival : '');
   ctx.font = (mini ? '800 10px ' : '800 13px ') + MONO;
   const w = Math.ceil(ctx.measureText(text).width) + (mini ? 8 : 16), h = mini ? 15 : 22;
   const gap = r + 5;

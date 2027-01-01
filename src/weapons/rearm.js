@@ -1,6 +1,6 @@
 // Ground service uses the game's military fields and designated military aprons.
 // No diversion to an ordinary civil airport, even if it is much closer.
-import { assignRunway, resolveRunway, TOWER_RANGE } from './return-approach.js';
+import { assignRunway, guideToRunway, resolveRunway, TOWER_RANGE } from './return-approach.js';
 import { wrap180 } from '../ui/util.js';
 import { BASES } from '../refuel/bases.js';
 import { storeOf, countOf, stationsOf } from './mounts.js';
@@ -148,14 +148,21 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     const strip = runway(base.airport);
     const cue = order.cue;
     if (!strip) { order.approach = null; cue.active = false; return; }
-    // The chart holds this same point, even after a World grid handoff.
-    base.x = strip.x;
-    base.z = strip.z;
-    base.id = strip.id;
-    base.elev = strip.elev;
-    const dx = strip.x - p.x, dz = strip.z - p.z;
-    base.distance = order.distance = Math.hypot(dx, dz);
+    order.distance = Math.hypot(strip.x - p.x, strip.z - p.z);
     updateTower(view,canCall);
+    const end = order.approach?.cleared ? order.approach.end : null;
+    // Keep the chart on the assigned threshold while the steering cue
+    // leads to the centreline. Distance always refers to the destination.
+    base.arrival = end?.ident;
+    base.x = end?.x ?? strip.x;
+    base.z = end?.z ?? strip.z;
+    base.id = end?.ident ?? strip.id;
+    base.elev = end?.elevation ?? strip.elev;
+    if (end) order.distance = Math.hypot(end.x - p.x,end.z - p.z);
+    base.distance = order.distance;
+    cue.target = end ? guideToRunway(end,view,cue.target) : undefined;
+    const target = cue.target ?? base;
+    const dx = target.x - p.x, dz = target.z - p.z;
     const offset = world.runways?.headingOffset?.(p.x,p.z) ?? 0;
     // The F9 readout uses the same north as the on-screen compass. The
     // relative turn is unchanged on the cockpit's magnetic heading scale.
@@ -164,7 +171,8 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     cue.turn = wrap180(cue.bearing - view.heading);
     const ground = view.onGround && !view.ditched && !view.crashed && atBase(base, p) && !world.isWater?.(p.x, p.z);
     // Suppress the bearing reversal directly over the runway centre.
-    cue.active = !ground && !view.ditched && !view.crashed && Number.isFinite(cue.turn) && order.distance > 150;
+    cue.active = !ground && !view.ditched && !view.crashed && Number.isFinite(cue.turn) &&
+      (cue.target ? !cue.target.over : order.distance > 150);
     if (!ground || view.groundSpeed > .5) {
       order.timer = 0;
       order.phase = ground ? 'stop' : 'return';

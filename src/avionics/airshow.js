@@ -399,7 +399,7 @@ function createGlass(env) {
         stroke(g,color,color === outline ? 16 : 8);
         drawReturnBug(g,rtb.turn,cx,153,15,315,18);
       }
-      label(g,'RTB ' + rtb.base.icao,cx,220,44,glass);
+      label(g,rtb.target ? 'RWY ' + rtb.target.ident : 'RTB ' + rtb.base.icao,cx,220,44,glass);
     }
     scale(g,s.ias,left,1,10,'KT');
     scale(g,s.alt,right,-1,100,'FT');

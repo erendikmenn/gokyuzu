@@ -1147,7 +1147,7 @@ export function createHUD(container) {
       ctx.strokeStyle = '#73ff92'; ctx.lineWidth = 2.6;
       const bx = drawReturnBug(ctx,rtb.turn,0,yb+9,ppd,lim,6);
       ctx.font = F(750,12,1); ctx.textAlign = 'center';
-      text(ctx, rtb.base.icao, clamp(bx, 21-w/2, w/2-21), yb+23, '#73ff92');
+      text(ctx, rtb.target?.ident ?? rtb.base.icao, clamp(bx, 21-w/2, w/2-21), yb+23, '#73ff92');
       ctx.restore();
     } else if (apt && !groundFocus) {
       const rel = wrap180(apt.brg - att.hdg);

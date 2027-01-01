@@ -136,7 +136,10 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     }
     // ILS bars (gear down, localizer captured)
     if (S.gearHandleDown && !S.onGround) {
-      const ils = ilsFor(ctx.nav, S);
+      // A neighbouring ILS must not pull the pilot off Tower's assigned final.
+      const target = rtb?.target;
+      const ils = target ? {valid:target.final,gsValid:true,loc:target.loc,gs:target.gs,
+        ident:target.ident,dme:dist/NM} : ilsFor(ctx.nav, S);
       if (ils.valid && ils.dme < 15) {
         const lx = fx + clamp(ils.loc, -2.5, 2.5) * 36;
         line(g, lx, fy - 110, lx, fy + 110);
@@ -231,8 +234,8 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
       text(g, S.g.toFixed(1), 80, 180, col, 'left', font(30));
       text(g, S.mach.toFixed(2), 80, 600, col, 'left', font(30));
       text(g, st.maxG.toFixed(1), 80, 640, col, 'left', font(30));
-      text(g, rtb ? 'RTB' : 'NAV', 80, 720, col, 'left', font(30));
-      if (rtb) text(g, stpt.icao, 80, 760, col, 'left', font(30));
+      text(g, rtb?.target ? 'RWY' : rtb ? 'RTB' : 'NAV', 80, 720, col, 'left', font(30));
+      if (rtb) text(g, rtb.target?.ident ?? stpt.icao, 80, 760, col, 'left', font(30));
       text(g, 'AL 500', 826, 650, col, 'left', font(28));
       text(g, rtb ? dnm.toFixed(1) + ' NM' : pad(Math.round(dnm), 3) + '>' + pad(stpt.n, 2), 826, 700, col, 'left', font(30));
       text(g, pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), 826, 740, col, 'left', font(30));
