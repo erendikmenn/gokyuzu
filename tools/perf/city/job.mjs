@@ -11,6 +11,7 @@
 //        job.record (survey): processor profile, Chrome trace and every frame of each flight, in resim/; versions may then be { B } alone. 'load': from the first byte of the page on. Its times are no result
 //        job.frames (survey): every frame and every change of the game's frame limit, in resim/*.frames.json, without the profile
 //        job.flags: more switches for the browser, e.g. --disable-gpu-shader-disk-cache (every start compiles its programs)
+//        job.emptyTowns: stages that may have no town at a city's centre (the map before a region was added); missing or damaged blocks still stop the job
 //        job.stacks (with trace): the code behind every upload of 1 MB or more. A city's aircraft, extra: { A, B } (added to the address) and init: { A, B } (page scripts) make a comparison of two settings
 //        pair: a whole flight from the first city's `from` to its `dest` (ICAO), gate to gate, job.rate × in the cruise; job.pick: runway picked on the map
 // versions are folders of <base>/surum (version.sh). Results: <base>/sonuc/<B>/<name>/ with log.txt, the tool's own files and job.json (exit code, missing
@@ -72,7 +73,7 @@ let code = 1;
 // The World's blocks for these cities: all here, and whole? Without them a flight goes over an unfinished country and its times say nothing (31 Dec, Arabia): the job does not start.
 const world = job.cities?.every((c) => Number.isFinite(c.lat)) && !['matrix', 'stores'].includes(job.kind), lack = [];
 if (world) for (const st of new Set(servers.map((s) => (job.stages?.[s.key] ? path.join(base, job.stages[s.key]) : path.join(root(s.key), '.cache', 'world-stage'))))) {
-  const f = path.join(out, 'cities.json'); fs.writeFileSync(f, JSON.stringify(job.cities)); let t; try { t = execFileSync(process.execPath, [path.join(here, 'blocks.mjs'), st, f, '--check', path.join(base, 'bloklar.json')], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 24 }); } catch (e) { t = String(e.stdout || e.message); lack.push(t.trim()); } say(`data ${path.basename(st)}: ${t.trim()}`);
+  const f = path.join(out, 'cities.json'); fs.writeFileSync(f, JSON.stringify(job.cities)); let t; try { t = execFileSync(process.execPath, [path.join(here, 'blocks.mjs'), st, f, '--check', path.join(base, 'bloklar.json')], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 24 }); } catch (e) { t = String(e.stdout || e.message); if (!(job.emptyTowns?.includes(path.basename(st)) && / blocks needed, 0 missing, 0 damaged/.test(t))) lack.push(t.trim()); } say(`data ${path.basename(st)}: ${t.trim()}`);
 }
 if (lack.length) { meta.lack = lack; meta.code = 5; fs.writeFileSync(path.join(out, 'job.json'), JSON.stringify(meta, null, 1)); say('DATA MISSING, not started'); process.exit(5); }
 const clock = WIN && job.clock && spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'card-clock.ps1'), path.join(out, 'clock.csv')], { stdio: 'ignore', windowsHide: true });
