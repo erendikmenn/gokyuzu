@@ -84,6 +84,11 @@ class Overture(unittest.TestCase):
         out, stats = oi.supplement(raw, '8192-8192', records, (3, 3), 100, 2.1*share)
         self.assertIsNone(out)
         self.assertEqual((stats['added'], stats['littleGain']), (0, 2))
+        # The map has more than ten times as much already.
+        oi.fi.encode(old, [[900, 15, square(200, 3500, 180)]])
+        full = gzip.compress(t.SerializeToString())
+        self.assertEqual(oi.supplement(full, '8192-8192', records, (3, 3), 100, share)[1]['littleGain'], 2)
+        self.assertEqual(oi.supplement(full, '8192-8192', records, (3, 3), 100)[1]['added'], 2)
 
     def test_grounds_of_monuments_stay_clear(self):
         q = 360/(oi.fi.N*oi.fi.EXTENT)
@@ -127,6 +132,19 @@ class Overture(unittest.TestCase):
             self.assertEqual(added('all'), {'8192-8192': 2, '8193-8192': 1})
             self.assertEqual(added('gain', gain=1.5*1600/4096**2), {'8192-8192': 2})
             self.assertEqual(added('clear', clear=[(320*q, -120*q, 30)]), {'8192-8192': 1, '8193-8192': 1})
+
+    def test_parks_stay_green(self):
+        t = oi.fi.vt.tile()
+        cover = t.layers.add(name='landcover', version=2, extent=4096)
+        oi.fi.encode(cover, [[900, 0, square(1000, 1000, 400)], [900, 9, square(2000, 1000, 400)]])
+        cover.keys.append('subclass')
+        for f, name in zip(cover.features, ('park', 'grass')):
+            f.tags.extend([len(cover.keys)-1, len(cover.values)])
+            cover.values.add(string_value=name)
+        records = [[700, 0, square(u, 1100, 40)] for u in (1100, 1370, 1390, 2100)]
+        self.assertEqual([r[2][0][0] for r in oi.parkless(t, records)], [1390, 2100], 'by its centre')
+        raw = gzip.compress(t.SerializeToString())
+        self.assertEqual(oi.supplement(raw, '8192-8192', [[900, *r[1:]] for r in records], (3, 3), 100)[1]['park'], 2)
 
     def test_a_tile_can_stay(self):
         rows = [self.feature(300, 'Google Open Buildings', confidence=.9)]

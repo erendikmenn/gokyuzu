@@ -73,6 +73,9 @@ function spanned(rings,x0,z0,x1,z1,spans,extent,scale) {
   });
 }
 
+// The source that overture_infill.py writes.
+const infill='Overture Maps Foundation';
+
 // The raised parts of a tile that are drawn, as [underside, rings]. Listed when
 // the first thin and tall outline asks: most tiles have none.
 function raisedParts(layer,scale) {
@@ -143,7 +146,10 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       if(whole){dims.height=whole;dims.base=0;palaces.push({rings,height:whole,slim});}
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
-      const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
+      // The height of an infilled outline is a guess: such a house comes among
+      // those of unknown height (5 m), after what the map knows to be higher.
+      const known=tags.source===infill?5:Math.max(4,dims.height);
+      const score=Math.sqrt(area)*known*(.8+(key&255)/640);
       // The score keeps the height of the source: its order is the rank in
       // the skyline archive, which has the station as well.
       if(sunken){result.push({tags,key,score,sunken});continue;}

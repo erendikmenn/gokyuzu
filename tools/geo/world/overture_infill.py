@@ -27,6 +27,7 @@ SOURCES = {'Google Open Buildings', 'Microsoft ML Buildings'}
 STOREY = 3.2
 FLOORS = (2, 5)
 GRID = 16
+PARKS = {'park', 'recreation_ground', 'golf_course'}
 SURE = 750
 
 
@@ -105,6 +106,24 @@ def outside(records, x, y, clear, unit):
     return [r for r in records if not any(c.intersects(geo.Polygon(r[2])) for c in circles)]
 
 
+def parkless(tile, records):
+    """Leave out what stands in a park. Images can be older than the park: one
+    in Riyadh has the houses of the air base that was there."""
+    codec, parks = fi.TileData(b''), []
+    for layer in tile.layers:
+        if layer.name != 'landcover':
+            continue
+        for f in layer.features:
+            tags = {layer.keys[f.tags[j]]: layer.values[f.tags[j+1]].string_value for j in range(0, len(f.tags), 2)}
+            if f.type == 3 and tags.get('subclass') in PARKS:
+                shape = geo.geometry.shape(codec.parse_geometry(f.geometry, f.type, fi.EXTENT, True, None))
+                parks.append(shape if shape.is_valid else geo.make_valid(shape))
+    if not parks or not records:
+        return records
+    inside = set(geo.STRtree(parks).query([geo.Polygon(r[2]).centroid for r in records], predicate='within')[0].tolist())
+    return [r for i, r in enumerate(records) if i not in inside]
+
+
 def solitary(tile, records, unit, gap=15.):
     """Which outlines have no other building within gap metres."""
     shapes = np.asarray([geo.Polygon(r[2]) for r in records], dtype=object)
@@ -150,9 +169,10 @@ def supplement(raw, key, records, floors, capacity, gain=0., clear=()):
     layers = [l for l in tile.layers if l.name == 'building']
     if len(layers) > 1:
         raise ValueError('Duplicate building layer')
-    free = outside(records, x, y, clear, unit)
+    open_ground = outside(records, x, y, clear, unit)
+    free = parkless(tile, open_ground)
     accepted, stats = fi.select(tile, free, unit, len(free) or 1)
-    stats['monument'] = len(records)-len(free)
+    stats['monument'], stats['park'] = len(records)-len(open_ground), len(open_ground)-len(free)
     # A lone outline that the survey is not sure about is often a tree or a
     # vehicle in a park.
     if accepted:
@@ -164,13 +184,13 @@ def supplement(raw, key, records, floors, capacity, gain=0., clear=()):
     stats['added'], stats['thinned'] = len(chosen), len(accepted)-len(chosen)
     if not chosen:
         return None, stats
-    # A tile that the map has already, or a few huts in the fields: not worth
-    # another copy of the tile.
-    more = sum(geo.Polygon(p).area for _, _, p, _ in chosen)/fi.EXTENT**2
-    if more < gain:
+    # A few huts in the fields are not worth another copy of the tile. Where
+    # the map is full already, new houses only take places from surveyed ones.
+    more, before = sum(geo.Polygon(p).area for _, _, p, _ in chosen)/fi.EXTENT**2, covered(tile, unit)
+    if gain and more < max(gain, before/5):
         stats['littleGain'], stats['added'] = len(chosen), 0
         return None, stats
-    stats['coverBefore'], stats['coverAdded'] = covered(tile, unit), more
+    stats['coverBefore'], stats['coverAdded'] = before, more
     chosen = [[c, height(p, geo.Polygon(p).area*unit*unit, floors, a), p] for c, _, p, a in chosen]
     fi.encode(layers[0] if layers else tile.layers.add(name='building', version=2, extent=fi.EXTENT), chosen, CREDIT)
     out = tile.SerializeToString(deterministic=True)
@@ -245,7 +265,8 @@ if __name__ == '__main__':
     ap.add_argument('--archive', type=Path, nargs='+', required=True)
     ap.add_argument('--places', type=Path, nargs='+', required=True)
     ap.add_argument('--limit', type=int, default=6400)
-    ap.add_argument('--gain', type=float, default=0., help='least share of a tile that the new outlines cover')
+    ap.add_argument('--gain', type=float, default=0., 
+                    help='least share of a tile that the new outlines cover; also a fifth of what is there')
     ap.add_argument('--skip', nargs='*', default=[], help='tiles that stay as they are, as x-y')
     ap.add_argument('--clear', action='append', default=[], metavar='LON,LAT,METRES',
                     help='grounds without new outlines; write --clear=-7.6,33.6,260, once for each')
