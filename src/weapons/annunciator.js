@@ -5,6 +5,15 @@ import { injectCSS } from '../ui/styles.js';
 import { LOCALE } from '../i18n/index.js';
 
 const CSS = `
+.gkw-armed .gkh-toast:not(.gkh-quality-tip),.gkw-armed .gkh-chip {
+  border-radius:2px;border:1px solid #749e8a80;border-left:3px solid #87cfaf;background:#091915dd;
+  box-shadow:0 2px 8px #0002;font:600 clamp(11px,calc(15px * var(--s)),16px)/1.3 var(--gk-mono);letter-spacing:.02em;
+  padding:6px 12px;color:#e5f6eb}
+.gkw-armed .gkh-w,.gkw-armed .gkh-terrain {border-radius:2px;border-width:1px 4px;font-family:var(--gk-mono)}
+.gkw-armed .gkh-w.red {background:#2c0e0ef5;color:#ff7976;box-shadow:0 2px 8px #0003}
+.gkw-armed .gkh-w.amber {background:#221b0df5;color:#ffca6c}
+.gkw-armed .gkh-w small {font-family:var(--gk-sans);font-size:max(11px,calc(12px * var(--s)))}
+.gkw-armed:has(.gkh-w.on,.gkh-terrain.on) .gkw-note {visibility:hidden}
 .gkw-note:not([hidden]) {
   --ink:#94ffac; display:flex; align-items:center; gap:11px; pointer-events:none;
   position:absolute; left:50%; top:23%; transform:translateX(-50%); width:max-content; max-width:54%;
@@ -23,12 +32,17 @@ const CSS = `
 .gkw-note i::before {content:'';position:absolute;inset:4px;background:currentColor}
 .gkw-note[data-tone="caution"] i {transform:rotate(45deg)}
 .gkw-note[data-tone="info"] i {border-radius:50%}
-.gk-touch .gkw-note {top:25%;padding:5px 9px;gap:6px;font-size:11px;max-width:44%}
+.gk-touch .gkw-note {top:29%;padding:5px 9px;gap:6px;font-size:11px;max-width:44%}
 .gk-touch .gkw-note span:not(:empty) {font-size:11px;padding-left:6px}
+@media(max-height:540px) {
+ .gkw-armed:has(.gkw-note:not([hidden])) .gkh-toast:not(.gkh-quality-tip) {visibility:hidden}
+ .gkw-note:not([hidden]) {top:29%}
+}
 @media(max-width:850px){.gkw-note:not([hidden]){font-size:12px;max-width:44%}}
 `;
 export function annunciator(hud) {
   injectCSS('gkw-note', CSS);
+  hud.element.classList.add('gkw-armed');
   const strip = el('div','gkw-note',hud.element);
   strip.hidden = true;
   strip.setAttribute('role','status');
@@ -47,5 +61,5 @@ export function annunciator(hud) {
     const hidden = hide || left <= 0;
     if (strip.hidden !== hidden) strip.hidden = hidden;
   }
-  return { show, update, reset() { left = 0; strip.hidden = true; }, dispose() { strip.remove(); } };
+  return { show, update, reset() { left = 0; strip.hidden = true; }, dispose() { hud.element.classList.remove('gkw-armed'); strip.remove(); } };
 }
