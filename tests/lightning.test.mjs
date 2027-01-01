@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createCloudField } from '../src/world-sf/cloud-field.js';
 import { createLightning, boltPath, SOUND } from '../src/world-sf/lightning.js';
+import { stormUniforms } from '../src/world-sf/cloud-storm.js';
 
 const run = (seed, { reduced = false, seconds = 900, dt = 1 / 60, at = { x: 17000, y: 1200, z: 84000 }, v = 0 } = {}) => {
   const field = createCloudField({ kind: 'firtina', seed }), l = createLightning({ field, reduced: () => reduced }), light = [], events = [], heard = []; let last = null;
@@ -39,4 +40,6 @@ assert.deepEqual(boltPath(e, () => 40), runs); assert.ok(runs.reduce((n, r) => n
 assert.ok([runs.at(-4), runs.at(-2)].every((r) => r.every((p) => p.y < e.base + 1200 && p.y > e.base - 1600) && Math.hypot(r.at(-1).x - r[0].x, r.at(-1).z - r[0].z) > 1400), 'two arms crawl along under the cloud');
 assert.ok(channel[0].y >= e.base + 800 && runs.slice(-4).every((r) => r.slice(1).every((p) => p.y <= e.base - 90)), 'the channel begins inside the cloud, its arms never go back into it');
 const on = (p, r) => r.some((q) => q.x === p.x && q.y === p.y && q.z === p.z); assert.ok(runs.slice(1).every((r) => runs.some((o) => o !== r && on(r[0], o))), 'no loose piece: every branch begins on another');
+// (rain without a storm has the light of a discharge in its shaders too, and nobody there to put one out)
+for (const night of [false, true]) assert.deepEqual(stormUniforms(night).uBolt.value.map((b) => b.w), [0, 0], 'no flash before a storm sends one');
 console.log('PASS lightning: three flashes a second at most, a soft glow with reduced motion, thunder by distance, channels to the ground');
