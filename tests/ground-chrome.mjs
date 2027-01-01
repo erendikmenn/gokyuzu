@@ -132,10 +132,12 @@ try {
       await rampCount('ground-ops', 0);
       await page.keyboard.press('r');
       await page.click('.gk-flight-confirm .accept');
+      await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
       await page.keyboard.press('F8');
       assert.ok((await snapshot()).phase === 'taxi');
       await page.keyboard.press('r');
       await page.click('.gk-flight-confirm .accept');
+      await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
       assert.ok(!(await snapshot()).phase);
       await rampCount('ground-ops', 0);
     }

@@ -70,6 +70,7 @@ try {
   await pause();
   await page.keyboard.press('r');
   await page.click('.gk-flight-confirm .accept');
+  await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => localStorage.getItem('gokyuzu.long-haul')), null);
   assert.ok(!/Otomatik kayıt açık/.test(await page.locator('.gkl-panel').innerText()));
   assert.equal(await button('4×').isDisabled(), true);

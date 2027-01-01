@@ -77,6 +77,7 @@ try {
   assert.equal(await page.locator('.gk-apron').count(), 0);
   await page.keyboard.press('r');
   await page.click('.gk-flight-confirm .accept');
+  await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
   await checkControls(before + 1);
   page.off('request', watch);
   assert.deepEqual(ground, []);
@@ -111,6 +112,7 @@ try {
     assert.ok(await page.evaluate(() => !__game.navMap.isOpen && !__game.paused));
     await page.keyboard.press('r');
     await page.click('.gk-flight-confirm .accept');
+    await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
     await checkControls(routeLanding + 1);
     const restartLanding = await land();
     await action('Yeniden başla');
@@ -215,6 +217,7 @@ try {
   await checkControls(resets, true);
   await page.keyboard.press('r');
   await page.click('.gk-flight-confirm .accept');
+  await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
   await checkControls(resets + 1);
   // Let input.update adopt the reset lever before sending a new preset.
   await page.waitForFunction(() => __game.view.pendingThrottle == null);
