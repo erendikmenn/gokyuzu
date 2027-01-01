@@ -8,7 +8,7 @@ import { storeOf } from './mounts.js';
 const NOSE = new THREE.Vector3(0, 0, -1);
 export const powered = id => /^(aim|som|bozdogan|gokdogan)/.test(id);
 
-export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp }) {
+export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp, obstructed }) {
   const live = [], nozzle = new THREE.Vector3(), direction = new THREE.Vector3(), offset = new THREE.Vector3();
   const turn = new THREE.Quaternion(), previous = new THREE.Vector3();
   let fallback, awake = false;
@@ -83,9 +83,13 @@ export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp }) 
       if (Number.isFinite(g) && p.y <= g) {
         if (previous.y > g) p.lerp(previous, (g - p.y) / (previous.y - p.y));
         p.y = g;
+        if (r.arc) obstructed?.(r.arc.target);
         return world.isWater?.(p.x, p.z) ? 'water' : 'land';
       }
-      if (world.hitTest?.(p.x, p.y, p.z, 0.25)) return 'air';
+      if (world.hitTest?.(p.x, p.y, p.z, 0.25)) {
+        if (r.arc) obstructed?.(r.arc.target);
+        return 'air';
+      }
       if (r.age > (r.rocket ? 12 : 80)) return 'stop';
     }
     return null;

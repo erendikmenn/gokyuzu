@@ -41,7 +41,10 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   const note = annunciator(hud), announce = note.show;
   let s = state.stores;
   const fx = webgl ? createFx(scene, { quality, camera }) : null;
-  const rounds = releasedStores({ scene, world: state.world, holy, fx, hit: (p, damage) => sight.hit(p, damage) });
+  const rounds = releasedStores({ scene, world: state.world, holy, fx, hit: (p, damage) => sight.hit(p, damage),
+    obstructed(t) {
+      if (sight.marked === t) announce($t('Engele çarptı'), $t('Hedef kayıtlı'), 'caution', 2.5);
+    } });
   // A direct link or a muted start may have no AudioContext until the first gesture.
   let sound, soundFailed = false;
   function connectSound() {

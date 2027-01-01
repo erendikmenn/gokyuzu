@@ -95,3 +95,14 @@ assert.equal(range.marked,null);
 range.clear();
 assert.equal(scene.children.length,0);
 console.log('PASS preplanned ground and sea props, rejected picks, weapon changes and cleanup');
+
+const blockedTarget = range.designate(300,-2200);
+let obstruction;
+const blockedShot = releasedStores({scene,world,holy:()=>false,hit:range.hit,obstructed:t=>{obstruction=t;}});
+blockedShot.launch(inventory('f16','mk82').take(),view,null,blockedTarget);
+world.hitTest = (x,y,z)=>z < -800;
+blockedShot.update(7,view);
+assert.ok(obstruction === blockedTarget && blockedTarget.live && range.marked === blockedTarget);
+blockedShot.dispose();
+range.clear();
+console.log('PASS obstacle ends a flight without dropping the stored mark');

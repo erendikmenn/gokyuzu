@@ -3825,6 +3825,7 @@ export const texts = {
   'Haritada hedef seç': 'Pick a target on the map',
   'Hedefi değiştir': 'Change target',
   'Uygun alan seç': 'Choose clear terrain',
+  'Engele çarptı': 'Impact short of target',
   'Hedef kayıtlı': 'Target stored',
   'Hedefe dön ve 6 km içine gir.': 'Face the target within 6 km.',
   'Isı aranıyor': 'Seeking heat',
