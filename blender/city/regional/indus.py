@@ -337,7 +337,7 @@ CELLS = [
     ('indus_walled', walled, 'facade', 8.0, 6.4, 2),
     ('indus_mud', mud, 'facade', 7.8, 5.6, 2),
     ('indus_karachi', karachi, 'facade', 8.0, 6.0, 2),
-    ('indus_kothi', kothi, 'facade', 8.0, 6.4, 2),
+    ('indus_kothi', kothi, 'facade', 8.0, 6.6, 2),
     ('indus_gizri', gizri, 'facade', 8.0, 7.2, 2),
     ('indus_mall', mall, 'facade', 8.0, 9.0, 2),
     ('indus_shops', shops, 'ground', 8.0, 4.4, 1),

@@ -1427,7 +1427,7 @@ export const regions=[{
     ['indus_walled',8,6.4,2,lahori,'blank_brick'],
     ['indus_mud',7.8,5.6,2,kabuli],
     ['indus_karachi',8,6,2,sindh],
-    ['indus_kothi',8,6.4,2,marbled],
+    ['indus_kothi',8,6.6,2,marbled],
     ['indus_gizri',8,7.2,2,yellowStone],
     ['indus_mall',8,9,2,pale],
     ['indus_shops',8,4.4,1],
@@ -1878,7 +1878,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   let wall=list[draw(seed,3)%list.length];
   // Columns of two storeys under a cornice would be cut off above them.
-  if(r.lowRise?.includes(wall.name)&&height>1.25*wall.height)wall=r.modern[draw(seed,3)%r.modern.length];
+  if(r.lowRise?.includes(wall.name)&&height>=1.25*wall.height)wall=r.modern[draw(seed,3)%r.modern.length];
   // Tall post-war blocks end in a terrace. Where houses may be tall, a
   // small one in an old row has the roof of its row. A fourth share is for the old blocks higher than a gable.
   const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:!old?1:r.tiled[3]!==undefined&&height>r.pitched[1]?3:0];

@@ -5,7 +5,7 @@ import {existsSync,readFileSync,statSync} from 'node:fs';
 import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
-import {cells,named,repeats,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
+import {cells,named,repeats,storeys,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
 import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,standIns,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {mineral} from '../src/maps/world/city-facade-palette.js';
@@ -415,8 +415,10 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
 // A front of two whole storeys is never cut off on a third.
 for(const r of regions)for(const name of r.lowRise??[])assert.ok(r.named[name]&&!r.modern.some(w=>w.name===name),name);
 for(const [lat,lon,name] of [[24.805,67.06,'indus_kothi'],[33.71,73.06,'indus_kothi'],[28.6,77.212,'north_india_colonnade'],[7.293,80.637,'sri_lanka_bungalow']]) {
-  assert.ok(part(town(lat,lon,{height:6}),s=>s.wall.name===name)>.2,name+' on two storeys');
-  for(const use of [{},{zone:'commercial'},{tags:{building:'school'}}])for(const height of [11,16,28])assert.equal(part(town(lat,lon,{height,...use}),s=>s.wall.name===name),0,name+' at '+height+' m');
+  assert.ok(part(town(lat,lon,{height:name==='indus_kothi'?8:6}),s=>s.wall.name===name)>.2,name+' on two storeys');
+  // Most measured villas of Pakistan are 8 m high.
+  for(let height=6;height<38;height+=.5)for(const s of town(lat,lon,{height}))if(s.wall.name===name)assert.equal(storeys(s.wall,height),1,name+' cut off at '+height+' m');
+  for(const use of [{},{zone:'commercial'},{tags:{building:'school'}}])for(const height of [10,11,16,28])assert.equal(part(town(lat,lon,{height,...use}),s=>s.wall.name===name),0,name+' at '+height+' m');
 }
 {
   // Half a front fits a narrow house. A shared cell keeps its exact scale.
