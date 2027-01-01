@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
-import { compressedTexture, uploadPicture } from '../core/gpu-bc.js';
+import { compressedTexture, nextWrite, uploadPart, uploadPicture } from '../core/gpu-bc.js';
 import { decodePicture } from '../core/bitmap.js';
 import { detectDevice, hardwareD3D11 } from '../core/gpu-device.js';
 import { switchedOff } from '../core/switches.js';
@@ -97,8 +97,10 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
   return releaseAfterUpload(tex);
 }
 
+const PART = 2 ** 21;   // texels of a picture that are on the card at once in flight (11 MB with their mips)
+
 /**
- * The atlas as block-compressed arrays (src/core/gpu-bc.js): the pictures go onto the card whole, each
+ * The atlas as block-compressed arrays (src/core/gpu-bc.js): the pictures go onto the card, whole or in flight by rows of cells, each
  * cell with its mip chain becomes a layer there (cells are powers of two on their own grid, so no mip mixes two of
  * them), and the uncompressed pictures are dropped: 59 instead of 235 MB for 44 cells, and no pixel passes through the page's
  * memory. Six channels are used (BC names; phones and tablets: ASTC / EAC): albedo (BC7), tint mask / roughness / window mask / metalness (BC7, four channels),
@@ -122,20 +124,63 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
     whole.push(t);
     return t;
   };
-  const write = async (kind, from) => {
-    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle: paced() });
-    await job.done;
+  const array = (kind) => {
     const t = compressedTexture(kind, cell, cell, levels, n, encoder.family);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = anisotropy;
     made.push(t);
-    job.copyTo(t);
+    return t;
+  };
+  const write = async (kind, from) => {
+    const job = encoder.start(kind, from, { w: cell, h: cell, levels, at, gentle: paced() });
+    await job.done;
+    const t = array(kind);
+    if (paced()) await job.copyPaced(t); else job.copyTo(t);   // (takeoff may have come during the encoding)
     job.free();
     return t;
   };
+  // In flight a row of cells at a time: the uncompressed pictures are never on the card whole (171 MB for the last two), and the
+  // arrays are written one after the other, level by level.
+  const byRows = async (kinds, from, srgb) => {
+    const images = await Promise.all(from), jobs = [];
+    for (const b of images) if (b.width !== size || b.height !== size) throw new Error(`atlas picture is ${b.width} x ${b.height}, not ${size}`);
+    try {
+      for (const [kind] of kinds) jobs.push(encoder.collect(kind, { w: cell, h: cell, levels, count: n }));
+      const high = Math.min(size, Math.max(1, Math.floor(PART / size / cell)) * cell);   // (small atlases: several rows, or all)
+      for (let top = 0; top < size; top += high) {
+        const cells = at.flatMap(([x, y], i) => (y >= top && y < top + high ? [[i, x, y - top]] : []));
+        if (!cells.length) continue;
+        const strips = [];
+        try {
+          for (const b of images) strips.push(await uploadPart(renderer, b, { colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }, top, Math.min(high, size - top)));
+          for (const [k, [, ...which]] of kinds.entries()) await jobs[k].add(which.map((i) => strips[i]), cells);
+        } finally { for (const t of strips) t.dispose(); }
+      }
+      for (const b of images) b.close();
+      const out = [];
+      for (const [k, [kind]] of kinds.entries()) {
+        await nextWrite(renderer);   // (the read is 17 MB: not in the frame of the last array's large level)
+        jobs[k].close();
+        await jobs[k].done;
+        const t = array(kind);
+        await jobs[k].copyPaced(t);
+        jobs[k].free();
+        out.push(t);
+      }
+      return out;
+    } finally { for (const job of jobs) job.free(); }
+  };
   try {
-    const albedo = await up(pictures[0], true), tAlbedo = await write('bc7s', [albedo]);
-    albedo.dispose();
+    let tAlbedo;
+    await pictures[0];
+    if (paced()) [tAlbedo] = await byRows([['bc7s', 0]], [pictures[0]], true);
+    else {
+      const albedo = await up(pictures[0], true);
+      tAlbedo = await write('bc7s', [albedo]);
+      albedo.dispose();
+    }
+    await Promise.all(pictures);
+    if (paced()) return [tAlbedo, ...await byRows([['bc7two', 0, 1], ['bc5', 1]], pictures.slice(1), false)];
     const mat = await up(pictures[1], false), nrm = await up(pictures[2], false);
     const [tMat, tNrm] = await Promise.all([write('bc7two', [mat, nrm]), write('bc5', [nrm])]);
     return [tAlbedo, tMat, tNrm];
@@ -153,6 +198,9 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
 const FLAG = `bool cityFlag(vec3 tint, vec2 uv, float layer) {
   return (tint.r > 0.9 && tint.g < 0.03 && tint.b < 0.05) || (min(min(tint.r, tint.g), tint.b) > 0.99 && abs(layer - 43.0) < 0.5 && abs(uv.x - 0.125) + abs(uv.y - 0.0625) < 2e-4);
 }`;
+
+/** Is another atlas beside the one in use too much for this machine? (A better one in flight, only because the line was slow.) */
+export const tightMemory = (quality) => quality?.deviceClass === 'entry' || globalThis.navigator?.deviceMemory <= 4;
 
 /** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
 /** litSpread (San Francisco: 150 office towers side by side): each building its own lit share (6-45 %, most of them dark),
@@ -175,11 +223,13 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const textures = packed || await slices(base, meta, aniso);
   const layers = cityMaterialLayers(textures, { nightWin, litSpread, winGain, streetBounce }, !!packed);
   const { uniforms } = layers;
-  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
-  const swap = async (from) => {
+  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there.
+   *  gone(): the city was left meanwhile, nobody would dispose the new ones. */
+  const swap = async (from, gone = () => false) => {
     const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
     const next = packed ? await blockArrays(renderer, encoder, from, m, a, true, spare) : await slices(from, m, a);
     if (!next) return;
+    if (gone()) { for (const t of next) t.dispose(); return; }
     if (textures[0].anisotropy !== a) setAnisotropy(renderer, next, textures[0].anisotropy);   // (the quality changed meanwhile)
     const old = textures.splice(0, 3, ...next);
     [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
