@@ -105,6 +105,27 @@ function flight(spawn, over = {}, hud = null) {
   delete globalThis.__game;
 }
 
+// The first card promises the take-off power, which the assist gives on a runway only: it stays away on a taxiway and while still turning in.
+{
+  const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
+  const runways = JSON.parse((await import('node:fs')).readFileSync(new URL('../data/sf/runways.json', import.meta.url)));
+  const r = runwayEnds(runways).find((e) => e.name === 'KSFO 28L');
+  const g = flight({ id: 'KSFO-28L' }), card = [...page.document.body.querySelectorAll('.gkt-card')].at(-1);
+  const place = (side, turn) => { Object.assign(g.f.position, { x: r.px + r.dx * 1000 - r.dz * side, z: r.pz + r.dz * 1000 + r.dx * side }); g.f.heading = r.course * 180 / Math.PI + turn; };
+  const shown = () => { g.go(.1); assert.equal(card.classList.contains('on'), !!shared.tutorialChips); return card.classList.contains('on'); };
+  globalThis.__game = { world: { runways } };
+  place(-150, 0); assert.ok(!shown(), 'taxiway');
+  g.go(15);
+  place(0, 90); assert.ok(!shown(), 'across the runway');
+  place(0, 5); assert.ok(shown(), 'lined up');
+  assert.ok(!card.classList.contains('nudge'), 'the wait did not count');
+  assert.equal(g.seen.join(' '), 'thr');
+  place(-150, 0); assert.ok(!shown(), 'off again');
+  g.input.state.throttle = .9; g.speed(40); g.go(2);
+  assert.equal(g.seen.at(-1), 'rotate'); assert.ok(shown(), 'the later cards are for everywhere');
+  delete globalThis.__game;
+}
+
 // A saved runway-side view may include altitude and gear-down without
 // being an airborne approach. No services have been called yet.
 {
