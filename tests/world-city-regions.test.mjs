@@ -407,10 +407,16 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
   [52.3715,4.8915,{},'netherlands_canal',.7,.9],[52.3465,4.884,{},'netherlands_school',.5,.75],[50.0885,14.4015,{},'czechia_baroque',.5,.75],[49.377,10.179,{},'germany_fachwerk',.6,.9],
   [30.0485,31.2395,{},'egypt_downtown',.6,.85],[33.6005,-7.6185,{},'maghreb_medina',.85,1],[33.592,-7.614,{},'maghreb_deco',.6,.85],[31.63,-7.99,{},'maghreb_earth',.6,.9],[36.768,3.056,{},'maghreb_front',.6,.85],[6.4555,3.3985,{},'west_africa_brazilian',.6,.85],
   [-6.1625,39.1895,{},'east_africa_swahili',.85,1],[-1.315,36.895,{},'east_africa_tenement',.6,.85],[-33.9205,18.4153,{},'south_africa_bokaap',.85,1],[-33.914,18.388,{},'south_africa_facebrick',.55,.8],
-  [28.6325,77.2195,{},'north_india_colonnade',.85,1],[28.656,77.231,{},'north_india_haveli',.4,.65],[28.72,77.1,{},'north_india_boards',.6,.85],[18.9425,72.8235,{},'south_india_deco',.85,1],[18.954,72.828,{},'south_india_chawl',.6,.85],
+  [28.6325,77.2195,{height:9.5},'north_india_colonnade',.85,1],[28.656,77.231,{},'north_india_haveli',.4,.65],[28.72,77.1,{},'north_india_boards',.6,.85],[18.9425,72.8235,{},'south_india_deco',.85,1],[18.954,72.828,{},'south_india_chawl',.6,.85],
   [22.588,88.363,{},'bengal_kolkata',.45,.75],[23.712,90.408,{},'bengal_puran',.4,.65],[27.704,85.3075,{},'himalaya_newar',.6,.85],[27.472,89.639,{},'himalaya_rabsel',.85,1],[31.583,74.32,{},'indus_walled',.6,.85],[6.0265,80.217,{},'sri_lanka_galle',.6,1],[4.1755,73.509,{},'sri_lanka_male',.6,1]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);
   assert.ok(p>=least&&p<=most,name+' at '+lat+': '+p);
+}
+// A front of two whole storeys is never cut off on a third.
+for(const r of regions)for(const name of r.lowRise??[])assert.ok(r.named[name]&&!r.modern.some(w=>w.name===name),name);
+for(const [lat,lon,name] of [[24.805,67.06,'indus_kothi'],[33.71,73.06,'indus_kothi'],[28.6,77.212,'north_india_colonnade'],[7.293,80.637,'sri_lanka_bungalow']]) {
+  assert.ok(part(town(lat,lon,{height:6}),s=>s.wall.name===name)>.2,name+' on two storeys');
+  for(const zone of ['residential','commercial','school'])for(const height of [11,16,28])assert.equal(part(town(lat,lon,{height,zone}),s=>s.wall.name===name),0,name+' at '+height+' m');
 }
 {
   // Half a front fits a narrow house. A shared cell keeps its exact scale.

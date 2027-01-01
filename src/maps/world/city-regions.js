@@ -332,6 +332,8 @@ const karakoram=[
  *          never shown, a narrow front stays blank
  * slim     cells whose last quarter holds one whole window, for the narrow
  *          sides of a bay
+ * lowRise  cells with a front of two whole storeys. A higher building wears
+ *          one of `modern` instead
  * house    a small building below this height in metres is a house (9)
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
@@ -1432,7 +1434,8 @@ export const regions=[{
     ['indus_roof',5.6,5.6,0,screed],
   ],
   old:['indus_karachi','indus_walled','indus_karachi','indus_mud','indus_karachi'],
-  modern:['indus_karachi','indus_kothi','indus_karachi','indus_kothi'],
+  modern:['indus_karachi'],
+  lowRise:['indus_kothi'],
   houses:['indus_kothi','indus_mud','indus_walled','indus_kothi'],
   commerce:['indus_karachi','indus_gizri','indus_karachi'],
   civic:['indus_mall','indus_karachi','indus_gizri'],
@@ -1446,7 +1449,7 @@ export const regions=[{
   // and Kharadar; Defence, Clifton and Islamabad; the hillsides of Kabul, the
   // squares of Herat and Kandahar.
   quarters:[...[[31.583,74.32,1000],[34.009,71.574,900],[30.198,71.471,800],[33.616,73.06,800]].map(at=>[...at,['indus_walled','indus_walled','indus_karachi','indus_walled'],[8,14]]),
-    [31.562,74.322,900,['indus_gizri','indus_karachi','indus_kothi','indus_karachi'],[8,16]],
+    [31.562,74.322,900,['indus_gizri','indus_karachi','indus_karachi'],[8,16]],
     ...[[24.86,67.025,1100],[24.85,67,900]].map(at=>[...at,['indus_gizri','indus_karachi','indus_gizri','indus_karachi'],[9,19]]),
     [24.872,66.993,1700,['indus_karachi'],[6,14]],
     ...[[24.805,67.06,3500],[31.475,74.4,5500],[31.52,74.35,2200],[33.71,73.06,6500]].map(at=>[...at,['indus_kothi','indus_kothi','indus_karachi','indus_kothi'],[5.5,7.9]]),
@@ -1503,7 +1506,7 @@ export const regions=[{
   // towns at the foot of the hills have flat roofs.
   quarters:[...[[27.704,85.3075,750],[27.673,85.325,700],[27.672,85.428,900]].map(at=>[...at,['himalaya_newar','himalaya_newar','himalaya_valley','himalaya_newar'],[8,12.5],.4,newarTiles]),
     ...[[27.7,85.33,8500],[28.21,83.985,4500]].map(at=>[...at,['himalaya_valley','himalaya_valley','himalaya_valley','himalaya_hill'],[8,15],.06]),
-    [34.094,74.808,1900,['himalaya_newar','himalaya_hill','himalaya_hill'],[7,11],.97],
+    [34.094,74.808,1900,['himalaya_newar','himalaya_newar','himalaya_hill'],[7,11],.97],
     ...[[27.472,89.639,4000],[27.43,89.415,3500]].map(at=>[...at,['himalaya_rabsel'],[7,15],.95]),
     [34.164,77.585,3500,['himalaya_rabsel'],[5,9],.02],
     ...[[31.104,77.173,2500],[27.329,88.613,3000],[27.042,88.263,2500],[30.454,78.078,2500]].map(at=>[...at,['himalaya_hill','himalaya_hill','himalaya_valley'],[7,15],.8]),
@@ -1647,8 +1650,9 @@ export const regions=[{
   old:['north_india_bare','north_india_boards','north_india_bare','north_india_haveli','north_india_boards'],
   modern:['north_india_boards','north_india_bare','north_india_floors','north_india_boards'],
   houses:['north_india_bare','north_india_floors','north_india_bare','north_india_boards'],
-  commerce:['north_india_boards','north_india_floors','north_india_boards','north_india_colonnade'],
-  civic:['north_india_raisina','north_india_boards','north_india_colonnade'],
+  commerce:['north_india_boards','north_india_floors','north_india_boards'],
+  civic:['north_india_raisina','north_india_boards','north_india_floors'],
+  lowRise:['north_india_colonnade'],
   noHalls:true,
   brick:'north_india_bare',
   rear:'north_india_bare',
@@ -1699,7 +1703,8 @@ export const regions=[{
     ['sri_lanka_tiles',5,5,0,mangalore],
   ],
   old:['sri_lanka_vents','sri_lanka_galle','sri_lanka_vents'],
-  modern:['sri_lanka_vents','sri_lanka_male','sri_lanka_vents','sri_lanka_bungalow'],
+  modern:['sri_lanka_vents','sri_lanka_male','sri_lanka_vents'],
+  lowRise:['sri_lanka_bungalow'],
   houses:['sri_lanka_bungalow','sri_lanka_bungalow','sri_lanka_vents','sri_lanka_bungalow'],
   commerce:['sri_lanka_vents','sri_lanka_male','sri_lanka_vents'],
   civic:['sri_lanka_colonnade','sri_lanka_vents'],
@@ -1871,7 +1876,9 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const old=draw(seed,1)/256<(district?Math.max(share,.88):share);
   const house=!civic&&!commercial&&area<380&&height<(r.house??9);
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
-  const wall=list[draw(seed,3)%list.length];
+  let wall=list[draw(seed,3)%list.length];
+  // Columns of two storeys under a cornice would be cut off above them.
+  if(r.lowRise?.includes(wall.name)&&height>1.25*wall.height)wall=r.modern[draw(seed,3)%r.modern.length];
   // Tall post-war blocks end in a terrace. Where houses may be tall, a
   // small one in an old row has the roof of its row. A fourth share is for the old blocks higher than a gable.
   const tiled=!old&&height>22?0:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:!old?1:r.tiled[3]!==undefined&&height>r.pitched[1]?3:0];

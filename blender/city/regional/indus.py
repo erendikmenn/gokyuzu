@@ -248,7 +248,7 @@ def mall():
             cusped(low[0], low[1], low[3] - 1.05, low[3], white, 0.2)
             cusped(low[0] + 0.16, low[1] - 0.16, low[3] - 1.05, low[3] - 0.2, brick, 0.1, y=0.24)
             for a in (low[0], low[1] - 0.16):
-                box(a, a + 0.16, 0.24, 0.34, low[2], low[3] - 1.05, brick)
+                box(a, a + 0.16, 0.24, 0.34, low[2], low[3] - 0.2, brick)
             window(*low, pick(gl, rnd), wood, depth=0.58, mullions=(4, 3), fw=0.055)
             for a, c, p, q in ((low[0] - 0.36, low[0] - 0.2, low[2], low[3] + 0.32), (low[1] + 0.2, low[1] + 0.36, low[2], low[3] + 0.32), (low[0] - 0.36, low[1] + 0.36, low[3] + 0.32, low[3] + 0.46)):
                 box(a, c, -0.07, 0.0, p, q, white)

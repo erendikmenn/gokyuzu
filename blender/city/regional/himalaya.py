@@ -129,7 +129,7 @@ def valley():
 
 
 def cedar():
-    """Kullu, Shimla's old bazaar, Srinagar's downtown, Garhwal: courses of dry stone laced with cedar beams, a jettied
+    """Kullu, Shimla's old bazaar, Garhwal: courses of dry stone laced with cedar beams, a jettied
     floor of boards with a run of small lights, bright paint on the frames."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     stone, wood = m_stone('wall', (176, 164, 146), tint=0.65, block=(0.38, 0.13), rough=0.96, var=0.32, joint=0.014), m_plain('wood', (112, 82, 58), rough=0.85, noise=0.24, tint=0.3)
