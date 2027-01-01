@@ -200,8 +200,8 @@ export function worldApron(field,airport,group,spec) {
     return snapshot;
   }};
   return {gate,taxiPaths,ground,airport,
-    // An invented stand on a field with its own ground mesh has no pad: the
-    // mounted pavement turns the service down there.
+    // An invented stand on a field with its own ground mesh has no pad. The
+    // pavement probe of that mesh can be missing, so say it here.
     bare:!!field.regional && !gate.mapped,
     // Keep the original lines separate from filtered and synthetic
     // exits. Only the active survey can supply an aligned entry.

@@ -43,6 +43,8 @@ const atRunway=({ends})=>({x:ends[0].x+ends[0].dx*60,z:ends[0].z+ends[0].dz*60,h
     return !!gate.inbound;
   };
   assert.ok(!wait(false,300),'approach');
+  f._dispatch('touchdown',{ditched:true});
+  assert.ok(!gate.inbound,'on the water');
   assert.ok(wait(true,0,'touchdown'),'touchdown');
   assert.ok(wait(false,1,'takeoff'),'hop');
   assert.ok(wait(true,0),'rolling out after the hop');
@@ -102,7 +104,8 @@ for(const landed of [true,false]) {
   g.dispose();
 }
 // Without a surveyed stand a field of the region has bare ground at "Park 01".
-// The arrow does not lead there, and its own pavement turns the service down.
+// The arrow does not lead there and the service does not offer it, whether or
+// not the field's own pavement is there to ask.
 for(const [id,surveyed] of [['LTAC',true],['LTAG',false]]) {
   const g=groundGame(id,{prepareField:(id,record)=>groundField(id,record,'tr'),
     spawn:atRunway});
@@ -111,10 +114,9 @@ for(const [id,surveyed] of [['LTAC',true],['LTAG',false]]) {
   for(let i=0;i<30;i++)g.step(.05);
   assert.equal(!!g.gate.inbound,surveyed,id+' after the landing');
   if(!surveyed) {
-    const accepted=g.request();
-    assert.ok(!g.gate.inbound,id+' called');
-    if(g.loaded)assert.ok(!accepted,id+' has no pavement at '+g.gate.label);
-    else console.log('SKIP the service at',id,'without its ground mesh');
+    assert.ok(!g.request() && g.ops.label(id)===null,id+' has no pavement at '+g.gate.label);
+    g.gate.paved=null;
+    assert.ok(!g.request() && !g.gate.inbound,id+' without its pavement probe');
   }
   g.dispose();
 }

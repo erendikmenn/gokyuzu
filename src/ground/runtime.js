@@ -278,7 +278,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const names = [f.spec.id, f.spec.name, f.spec.name.replace(/^(Airbus|Boeing) /, '')];
     if (!names.some((name) => name.toLowerCase() === id.toLowerCase())) return false;
     const apt = nearby(world, f);
-    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground) return false;
+    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground || apt.bare) return false;
     const stands = createStandAllocator(apt.meta);
     const stop = stands.reserve(f.spec, { from: f.position, back: PUSH + 3, clear: (s) =>
       (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
@@ -453,7 +453,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const api = {
     label(icao, live = false) {
       const apt=nearby(world,f);
-      if(!apt || apt.meta.icao!==icao || trip || f.engines.some(e=>e.fire||e.failed)) return null;
+      if(!apt || apt.bare || apt.meta.icao!==icao || trip || f.engines.some(e=>e.fire||e.failed)) return null;
       const stop=createStandAllocator(apt.meta).reserve(f.spec,{from:f.position,back:PUSH+3,clear:s=>clearStrip(apt,world,f.spec,s,PUSH+3)});
       if (!stop) return null;
       // One stand search per result. The jet can still roll a few metres
@@ -557,7 +557,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('takeoff', info => { finish(false); atc.announce(false,info); });
   f.on('crash', () => finish(false));
   f.on('touchdown', info => {
-    guideIn(nearby(world,f),true);
+    guideIn(nearby(world,f),!info?.ditched);
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {
