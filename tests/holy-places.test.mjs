@@ -17,8 +17,9 @@ for (const from of [{ lat: 21.6796, lon: 39.1565 }, { lat: 24.5534, lon: 39.7051
     assert.equal(at(s.lat, s.lon), true, s.id);
     for (const [n, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       assert.equal(at(s.lat + 2.9 * n * km, s.lon + 2.9 * e * east), true, `2.9 km from ${s.id}`);
-      // Mecca and Bangkok have two of them close together.
-      if (!['masjid-al-haram', 'makkah-clock', 'wat-arun', 'wat-phra-kaew'].includes(s.id)) assert.equal(at(s.lat + 3.1 * n * km, s.lon + 3.1 * e * east), false, `3.1 km from ${s.id}`);
+      // Mecca and Bangkok have two of them close together: leave out the points near the other one.
+      const far = (o) => Math.hypot((o.lat - s.lat) / km - 3.1 * n, (o.lon - s.lon) / east - 3.1 * e) > 3.05;
+      if (sacred.every((o) => o === s || far(o))) assert.equal(at(s.lat + 3.1 * n * km, s.lon + 3.1 * e * east), false, `3.1 km from ${s.id}`);
     }
   }
   assert.equal(at(24.4283, 54.4581), true, 'Al Bateen, the airport beside the Sheikh Zayed Mosque: a flight may begin inside');
