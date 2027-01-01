@@ -32,6 +32,19 @@ vec2 coastProximity(vec3 tap) {
   if(max(edge.x,edge.y)<span)near=max(near,shelfTile(slot,st,address,dir));
   return near;
 }
+// Which mapped water has a level surface: x the sea, y a lake. A river or
+// a lagoon in a tile with sea carries the veto of the shore field.
+vec2 levelWater(vec3 tap) {
+  vec4 owner=uCoverSlots[int(tap.z)];
+  ivec2 slot=ivec2(int(tap.z)%uCoverSide,int(tap.z)/uCoverSide);
+  vec2 st=(tap.xy-.5)/vec2(textureSize(uCoverMap,0).xy-2);
+  vec2 pixel=vec2(slot)*${coastSide}.+${coastRim}.+st*${coastCells}.;
+  bool lake=owner.w<-.5;
+  if(!lake && owner.w<1.5)return vec2(0.);
+  vec2 f=textureLod(uDepthTex,pixel/float(textureSize(uDepthTex,0).x),0.).rg;
+  if(lake)return vec2(0.,f.r);
+  return vec2(f.r<.001 && f.g>0. && f.g<.26 ? 0. : 1.,0.);
+}
 `;
 
 export const shelfDepth=/* glsl */`

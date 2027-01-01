@@ -8,6 +8,8 @@ import { polygons } from './city-zones.js';
 export const coastCells=128,coastRim=12;
 export const coastSide=coastCells+coastRim*2;
 export const coastStep=22;
+// Smaller ponds are not worth a page: about 2 ha at 45 degrees.
+const lakeCells=128;
 const step=coastStep,diagonal=Math.round(step*Math.SQRT2);
 function strand(p) {
   // A mapped beach is stronger evidence than sand in a stockyard.
@@ -120,6 +122,22 @@ export function coastField(bytes,size,layer,water,night=false) {
     }
   }
   if(!night||beach)return payload;
+}
+
+// Where a lake lies in a tile without sea. Rivers stay out: their beds
+// slope, and heights along them are too rough to tell a bank from the water.
+// Same layout as the shore field, so that it takes its place in the atlas.
+export function lakeField(water) {
+  if(!water)return;
+  const s=coastSide,n=coastCells,r=coastRim;
+  let field,cells=0;
+  polygons(water,p=>p.class==='lake'&&+p.intermittent!==1,(a,b)=>{
+    field??=new Uint8Array(s*s*2);
+    const k=2*((Math.floor(a/n)+r)*s+r+a%n);
+    for(let j=k;j<k+2*(b-a);j+=2)field[j]=255;
+    cells+=b-a;
+  },null,n);
+  return cells>=lakeCells ? field : undefined;
 }
 
 function spread(field) {

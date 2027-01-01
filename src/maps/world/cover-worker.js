@@ -1,5 +1,5 @@
 // Turn vector tiles into transferable cover, shoreline, city and airport buffers.
-import {coastField} from './coast-field.js';
+import {coastField,lakeField} from './coast-field.js';
 import {beachContacts,wetContacts,pierContacts} from './coast-contact.js';
 import {airportGeometry} from './airport-geometry.js';
 import {bridgeGeometry} from './bridge-geometry.js';
@@ -87,6 +87,9 @@ self.onmessage=async ({data:job})=>{
         coast=coastField(rgba,size,tile.layers.landcover,tile.layers.water,job.night);
         beach=beachContacts(coast,rgba,size,job.night);
       } catch { coast=null;counts.coastFailed=true; }
+    } else if(!job.night) {
+      try { coast=lakeField(tile.layers.water); } catch {}
+      if(coast)counts.lake=1;
     }
     const wet=(tile.layers.water?.length || tile.layers.waterway?.length) && wetContacts(rgba,job.night);
     if(pier)transfer.push(pier.buffer);

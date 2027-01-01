@@ -189,8 +189,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     waters[t.slot]=image.wet;
     piers[t.slot]=image.pier;
     beaches[t.slot]=relief && image.beach ? {mask:image.beach,coast:image.coast} : null;
-    if(image.coast && !relief && image.counts)image.counts.coastFailed=true;
-    const coast=relief?2:image.counts?.shore||0;
+    if(image.coast && !relief && image.counts && !image.counts.lake)image.counts.coastFailed=true;
+    // -1: inland with a lake. Every other rule sees no sea in the tile.
+    const coast=relief ? image.counts?.lake ? -1 : 2 : image.counts?.shore||0;
     cells[t.slot].set(t.x,t.y,0,coast+(night&&image.pier?pierSlot:0));
     ages[t.slot]=0;
     features.set(t.slot,image.counts);

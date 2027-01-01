@@ -118,7 +118,35 @@ vec3 localStrand(vec2 geo) {
   }
   return mix(sand,(tint+.36*sand)/(weight+.36),smoothstep(0.,1.,tag.z));
 }
+// The colour of the ground next to water that lies on a slope: a few
+// taps uphill in the picture of the same page. Without one, plain rock.
+vec3 bankColour(vec2 geo,vec2 uphill) {
+  const vec3 stone=vec3(.19,.18,.145);
+  vec3 tint=vec3(0.);
+  float weight=0.;
+  for(int layer=0;layer<2 && weight<.5;layer++) {
+    float n=layer==0 ? 20. : 4.;
+    int first=layer==0 ? 18 : 9;
+    vec2 at=geo*n,key=wrapCell(uGeoWhole*n+floor(at),n);
+    int i=surveyIndex(key,first);
+    vec4 tag=uPhotoPage[i];
+    if(tag.z<=0. || tag.w<1.5 || any(notEqual(tag.xy,key)))continue;
+    for(int j=1;j<5;j++) {
+      // 35 to 200 m from here.
+      vec2 f=fract(at)+uphill*(float(j*j)*11.+24.)*n/111195.;
+      if(any(lessThan(f,vec2(.001))) || any(greaterThan(f,vec2(.999))))continue;
+      vec4 c=textureLod(uWorldImages,vec3(f,float(i)),0.);
+      float trust=smoothstep(.8,1.,c.a)*tag.z/float(j);
+      tint+=c.rgb*trust;
+      weight+=trust;
+    }
+  }
+  return (tint+.15*stone)/(weight+.15);
+}
 vec4 worldPhoto() {
+  // The slope of the drawn triangle. Derivatives belong before any branch.
+  vec3 face=cross(dFdx(vSfWorld),dFdy(vSfWorld));
+  float climb=length(face.xz)/max(abs(face.y),1e-6);
   vec2 geo=relativeUV(vGroundOffset);
   vec2 absolute=uGeoWhole+geo;
   float range=length(vGroundOffset);
@@ -258,6 +286,23 @@ vec4 worldPhoto() {
     }
   } else if(coverage>.001) {
 ${surveyStreets}
+  }
+  // Heights with 90 m between two posts carry a steep shore out into the
+  // water. Keep the water level: what the map calls sea but lies above it,
+  // and what it calls a lake but slopes, is the foot of that shore.
+  if(uNight<.5 && image.a<.999 && climb>.03) {
+    float dry=(1.-coverage)*smoothstep(.3,.5,climb)*smoothstep(4.,8.,vSfWorld.y);
+    if(coverage>.001) {
+      vec2 level=levelWater(streetTap);
+      dry+=coverage*max(level.x*smoothstep(1.5,4.,vSfWorld.y),level.y*smoothstep(.05,.11,climb));
+    }
+    if(dry>.001) {
+      vec2 uphill=-face.xz*sign(face.y)/max(1e-6,length(face.xz));
+      vec3 grain=textureGrad(uDetailTex,geo*vec2(977.,1333.),gx/97.,gy/97.).rgb-.5;
+      vec3 bank=bankColour(geo,vec2(uphill.x/max(.25,uGeoBasis.x),uphill.y))*(1.+.35*grain.r+.2*grain.g);
+      image.rgb=mix(bank,image.rgb,image.a);
+      image.a=mix(image.a,1.,dry);
+    }
   }
   coastHint=clamp(1.-image.a,0.,1.);
   return image;
