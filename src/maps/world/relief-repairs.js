@@ -11,6 +11,7 @@ export const repairs=[
   [39.9158959,116.3908148,125,130,48], // Hall of Supreme Harmony, 53 m
   [39.9113,116.4603,230,130,39],       // the pit for CITIC Tower, 20 m
   [-33.87177,151.206685,115,400,26],   // towers round the Queen Victoria Building, 50 m
+  [-37.81782,144.96639,80,100,10.5],  // towers over the middle of Flinders Street Station, 15 m
   [-37.82,144.9834,160,110,10],        // stands of the Cricket Ground, 24 m
 ];
 
