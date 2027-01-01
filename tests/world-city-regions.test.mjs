@@ -351,20 +351,24 @@ for(const [id,list] of [
   ['korea',[['Seoul',37.57,126.98],['Incheon',37.47,126.62],['Paju',37.76,126.78],['Sokcho',38.2,128.59],['Gangneung',37.75,128.9],['Daejeon',36.33,127.43],['Daegu',35.87,128.6],['Gwangju',35.15,126.92],['Mokpo',34.79,126.39],['Yeosu',34.76,127.66],['Ulsan',35.54,129.31],['Busan',35.1,129.04],['Jeju',33.5,126.53]]],
   ['china',[['Beijing',39.9,116.4],['Tianjin',39.12,117.2],['Harbin',45.75,126.65],['Shenyang',41.8,123.43],['Dandong',40.13,124.38],['Hunchun',42.87,130.36],['Dalian',38.92,121.63],['Qingdao',36.07,120.38],['Yantai',37.54,121.39],['Hohhot',40.84,111.75],['Lanzhou',36.06,103.83],['Xining',36.62,101.78],['Xi’an',34.26,108.95],['Chengdu',30.66,104.07],['Chongqing',29.56,106.55],['Kunming',25.04,102.71],
     ['Ruili',24.02,97.86],['Nanning',22.82,108.32],['Pingxiang',22.1,106.76],['Guilin',25.27,110.29],['Wuhan',30.58,114.29],['Shanghai',31.23,121.47],['Hangzhou',30.25,120.17],['Ningbo',29.87,121.55],['Fuzhou',26.08,119.3],['Xiamen',24.46,118.09],['Shantou',23.35,116.68],['Haikou',20.03,110.33],['Sanya',18.25,109.5],['Ürümqi',43.82,87.6]]],
-  ['thailand',[['Bangkok',13.75,100.5],['Nonthaburi',13.86,100.51],['Pattaya',12.93,100.88],['Trat',12.24,102.52],['Aranyaprathet',13.69,102.5],['Korat',14.97,102.1],['Ubon',15.24,104.86],['Mukdahan',16.54,104.71],['Nakhon Phanom',17.4,104.77],['Nong Khai',17.875,102.74],['Chiang Rai',19.91,99.83],['Mae Sai',20.42,99.885],['Chiang Mai',18.79,98.99],['Mae Sot',16.71,98.57],['Hua Hin',12.57,99.95],['Ranong',9.96,98.63],['Phuket',7.88,98.39],['Samui',9.53,100.06],['Hat Yai',7,100.47],['Sungai Kolok',6.03,101.965]]]])
+  ['thailand',[['Bangkok',13.75,100.5],['Nonthaburi',13.86,100.51],['Pattaya',12.93,100.88],['Trat',12.24,102.52],['Aranyaprathet',13.69,102.5],['Korat',14.97,102.1],['Ubon',15.24,104.86],['Mukdahan',16.54,104.71],['Nakhon Phanom',17.4,104.77],['Nong Khai',17.875,102.74],['Chiang Rai',19.91,99.83],['Mae Sai',20.42,99.885],['Chiang Mai',18.79,98.99],['Mae Sot',16.71,98.57],['Hua Hin',12.57,99.95],['Ranong',9.96,98.63],['Phuket',7.88,98.39],['Samui',9.53,100.06],['Hat Yai',7,100.47],['Sungai Kolok',6.03,101.965]]],
+  ['australia',[['Sydney',-33.87,151.2],['Melbourne',-37.81,144.96],['Brisbane',-27.47,153.03],['Byron Bay',-28.64,153.61],['Cairns',-16.92,145.77],['Thursday Island',-10.58,142.22],['Nhulunbuy',-12.19,136.78],['Darwin',-12.46,130.84],['Broome',-17.96,122.24],['Exmouth',-21.93,114.13],['Denham',-25.93,113.53],['Perth',-31.95,115.86],['Rottnest',-32,115.52],['Augusta',-34.31,115.16],['Esperance',-33.86,121.89],['Kingscote',-35.66,137.64],['Adelaide',-34.93,138.6],['Alice Springs',-23.7,133.88],['Canberra',-35.28,149.13],['Mallacoota',-37.56,149.76],['King Island',-39.93,143.85],['Flinders Island',-40.12,148.01],['Hobart',-42.88,147.33]]],
+  ['new_zealand',[['Auckland',-36.85,174.76],['Cape Reinga',-34.43,172.68],['Great Barrier',-36.2,175.4],['Te Araroa',-37.63,178.37],['Gisborne',-38.66,178.02],['New Plymouth',-39.06,174.07],['Opunake',-39.455,173.85],['Wellington',-41.29,174.78],['Collingwood',-40.68,172.68],['Westport',-41.75,171.6],['Kaikoura',-42.4,173.68],['Christchurch',-43.53,172.64],['Akaroa',-43.8,172.97],['Haast',-43.88,169.04],['Milford Sound',-44.67,167.92],['Queenstown',-45.03,168.66],['Dunedin',-45.88,170.5],['Oban',-46.9,168.13]]]])
   for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
 for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
   assert.ok(!['japan','hongkong','singapore'].includes(at(lat,lon)),name);
 // Across the borders of the three later ones, some of them a river wide.
 for(const [name,lat,lon] of [['Kaesong',37.97,126.56],['Kosong',38.67,128.32],['Pyongyang',39.03,125.75],['Sinuiju',40.095,124.4],['Rason',42.25,130.3],['Zamyn-Üüd',43.72,111.9],['Ulaanbaatar',47.92,106.9],['Taipei',25.04,121.56],['Kinmen',24.44,118.33],
-  ['Hanoi',21.03,105.85],['Lào Cai',22.485,103.97],['Móng Cái',21.525,107.965],['Đồng Đăng',21.94,106.7],['Muse',23.98,97.9],['Lhasa',29.65,91.1],['Vientiane',17.965,102.61],['Thakhek',17.4,104.82],['Savannakhet',16.555,104.76],['Poipet',13.655,102.565],['Myawaddy',16.69,98.5],['Tachileik',20.46,99.88],['Kawthaung',9.985,98.545],['Kota Bharu',6.12,102.24],['Alor Setar',6.12,100.37],['Langkawi',6.33,99.84]])
+  ['Hanoi',21.03,105.85],['Lào Cai',22.485,103.97],['Móng Cái',21.525,107.965],['Đồng Đăng',21.94,106.7],['Muse',23.98,97.9],['Lhasa',29.65,91.1],['Vientiane',17.965,102.61],['Thakhek',17.4,104.82],['Savannakhet',16.555,104.76],['Poipet',13.655,102.565],['Myawaddy',16.69,98.5],['Tachileik',20.46,99.88],['Kawthaung',9.985,98.545],['Kota Bharu',6.12,102.24],['Alor Setar',6.12,100.37],['Langkawi',6.33,99.84],
+  ['Port Moresby',-9.44,147.18],['Daru',-9.08,143.2],['Dili',-8.56,125.57],['Kupang',-10.17,123.6],['Nouméa',-22.27,166.44]])
   assert.equal(at(lat,lon),undefined,name);
 // Timber stops at three storeys, a shophouse at four, a tong lau at nine: a
 // taller block of the same street wears a wall of the modern list and its
 // roof. The far skyline is compared with this below.
 for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.7755,7,14],['japan','japan_house',35.75,139.63,8,15],
   ['hongkong','hongkong_tonglau',22.3305,114.1625,20,34],['singapore','singapore_shophouse',1.2815,103.8445,10,20],
-  ['korea','korea_hanok',37.5832,126.9852,5.5,13],['china','china_courtyard',39.9385,116.4,5.5,16],['china','china_lane',31.2215,121.4735,11,21],['thailand','thailand_oldrow',13.7455,100.4915,9,20],['thailand','thailand_house',18.6,98.8,7,15]]) {
+  ['korea','korea_hanok',37.5832,126.9852,5.5,13],['china','china_courtyard',39.9385,116.4,5.5,16],['china','china_lane',31.2215,121.4735,11,21],['thailand','thailand_oldrow',13.7455,100.4915,9,20],['thailand','thailand_house',18.6,98.8,7,15],
+  ['australia','australia_terrace',-37.7985,144.9705,7,15],['new_zealand','new_zealand_villa',-36.853,174.743,6,13]]) {
   const r=regions.find(q=>q.id===id),wears=h=>Array.from({length:400},(_,i)=>styleFor({area:200,height:h,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon).wall);
   assert.ok(wears(low).some(w=>w.name===cell),cell);
   assert.ok(wears(high).every(w=>w.name!==cell&&w.regional),cell+' on a tall block');
@@ -422,7 +426,7 @@ assert.equal(styleFor({area:900,height:18,base:0,key:5,zone:'',tags:{'roof:mater
 const shared=s=>!s.wall.regional&&!s.roof.regional;
 for(const plan of [{height:80},{zone:'industrial'},{area:12,height:3}])
   assert.ok(town(41.9,12.48,plan).every(s=>!s.wall.regional),JSON.stringify(plan));
-for(const [lat,lon] of [[37.77,-122.42],[28.61,77.21],[-33.87,151.2]])assert.ok(town(lat,lon).every(shared));
+for(const [lat,lon] of [[37.77,-122.42],[28.61,77.21],[-9.44,147.18]])assert.ok(town(lat,lon).every(shared));
 
 // Each wall of a list gets all its colours, and none loses its hue at the upper limit.
 for(const r of regions.filter(r=>r.id!=='italy')) {
@@ -435,7 +439,7 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
 }
 // A district with heights of its own needs a core that reaches the centre of
 // its cell, or its 5 m stay.
-for(const id of ['egypt','maghreb','west_africa','east_africa','south_africa'])for(const [lat,lon,,,low] of by(id).quarters.filter(q=>q[4])) {
+for(const id of ['egypt','maghreb','west_africa','east_africa','south_africa','australia','new_zealand'])for(const [lat,lon,,,low] of by(id).quarters.filter(q=>q[4])) {
   const n=16384,x=(lon+180)/360*n,y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*n/2,k=Math.cos(lat*Math.PI/180)*111195;
   const LON=(Math.floor(x)+.5)*360/n-180,LAT=Math.atan(Math.sinh(Math.PI*(1-2*(Math.floor(y)+.5)/n)))*180/Math.PI;
   const plan={area:200,perimeter:60,height:5,base:0,zone:'',cx:(lon-LON)*k,cz:(LAT-lat)*111195};
@@ -616,6 +620,7 @@ assert.equal(regionalPlace(by('china'),{cx:0,cz:0,height:38},39.90318,116.39139)
 // Glass and cream balconies over Dubai, limestone and glass over Riyadh.
 for(const [id,at,flat,office] of [['japan',[35.69,139.7],'japan_mansion','japan_office'],['hongkong',[22.3,114.17],'hongkong_tower','hongkong_tower'],['singapore',[1.35,103.85],'singapore_housing','singapore_condominium'],
   ['korea',[37.5,127.06],'korea_apartment','korea_office'],['china',[39.98,116.45],'china_tower','china_office'],['thailand',[13.73,100.58],'thailand_condominium','thailand_office'],
+  ['australia',[-33.865,151.208],'australia_apartment','australia_apartment'],['new_zealand',[-36.847,174.765],'new_zealand_apartment','new_zealand_apartment'],
   ['gulf',[25.08,55.14],'gulf_marina','gulf_strip'],['arabia',[24.7,46.68],'arabia_limestone','arabia_limestone']]) {
   const r=by(id),flats=town(...at,{area:700,height:95,tags:{building:'apartments'}}),offices=town(...at,{area:900,height:120,tags:{building:'office'}});
   assert.ok(part(flats,s=>s.wall.name===flat)>.3&&part(offices,s=>s.wall.name===office)>.08,id+' towers');
@@ -628,6 +633,7 @@ for(const [id,at,flat,office] of [['japan',[35.69,139.7],'japan_mansion','japan_
 for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],'spain_madrid',[.7,.95]],['barcelona',[41.392,2.158],[41.54,2.2],'barcelona_eixample',[.7,.9]],
   ['greece',[37.987,23.737],[38.06,23.85],'greece_polykatoikia',[.04,.2]],['aegean',[36.46,25.376],[36.4,25.45],'aegean_cubes',[.9,1]],
   ['japan',[35.7135,139.7945],[35.75,139.63],'japan_zakkyo',[.1,.35]],['hongkong',[22.316,114.17],[22.54,114.06],'hongkong_composite',[.85,1]],['korea',[37.5705,126.9985],[37.65,127.06],'korea_shopblock',[.02,.15]],['china',[31.2215,121.4735],[31.1,121.4],'china_lane',[.7,.98]],['thailand',[13.741,100.509],[13.8,100.6],'thailand_rowshop',[.05,.25]],
+  ['australia',[-33.874,151.206],[-33.92,151.05],'australia_warehouse',[.02,.15]],['new_zealand',[-36.848,174.766],[-36.95,174.85],'new_zealand_commercial',[.02,.15]],
   ['singapore',[1.2815,103.8445],[1.35,103.85],'singapore_shophouse',[.6,.96]],
   ['gulf',[25.268,55.31],[25.1,55.2],'gulf_block',[.9,1]],['arabia',[24.64,46.712],[24.8,46.75],'arabia_flats',[.9,1]]]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),small=town(...outer,{area:90,height:6}),all=[...middle,...suburb,...small];
@@ -673,6 +679,12 @@ for(const [id,inner,outer,house,flat] of [['egypt',[30.075,31.247],[30.3,31.5],'
 for(const [lat,lon,name,least] of [[40.6714,-73.979,'us_northeast_brownstone',.6],[40.721,-73.986,'us_northeast_tenement',.6],[38.8935,-77.0275,'us_northeast_limestone',.6],[25.784,-80.132,'us_florida_deco',.7],[25.753,-80.263,'us_florida_mediterranean',.6],
   [34.0465,-118.25,'us_southwest_loft',.6],[34.079,-118.411,'us_southwest_spanish',.6],[41.8845,-87.63,'us_central_loop',.6],[41.923,-87.65,'us_central_greystone',.6],[45.525,-73.59,'canada_plex',.65],[43.656,-79.4,'canada_bay_and_gable',.6]])
   assert.ok(part(town(lat,lon),s=>s.wall.name===name)>least,name+' '+part(town(lat,lon),s=>s.wall.name===name));
+// The same in Australia and New Zealand, whose terraces and villas are low.
+for(const [lat,lon,name,least] of [[-37.7985,144.9705,'australia_terrace',.55],[-33.8865,151.2145,'australia_terrace',.55],[-37.8165,144.967,'australia_warehouse',.5],[-33.849,151.216,'australia_flats',.5],[-36.853,174.743,'new_zealand_villa',.5],[-36.8577,174.7595,'new_zealand_commercial',.5],[-45.0315,168.662,'new_zealand_lodge',.5]])
+  assert.ok(part(town(lat,lon,{height:9}),s=>s.wall.name===name)>least,name+' at '+lat);
+for(const [lat,lon,wall] of [[-33.8732,151.2062,'australia_sandstone'],[-37.811,144.9738,'australia_sandstone'],[-36.853,174.7632,'new_zealand_oamaru']])
+  assert.equal(styleFor({area:900,height:30,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon).wall.name,wall);
+assert.equal(part(town(-36.95,174.85,{height:9}),s=>s.wall.name==='new_zealand_lodge'),0,'no alpine lodge in Auckland');
 for(const [lat,lon,wall] of [[38.8976,-77.0366,'us_northeast_limestone'],[25.7444,-80.2105,'us_florida_keystone'],[34.0503,-118.255,'us_southwest_moderne'],[41.8796,-87.6226,'us_central_courthouse'],[45.4246,-75.6995,'canada_sandstone']])
   assert.equal(styleFor({area:900,height:60,base:0,key:9,zone:'',tags:{},cx:3,cz:-3},lat,lon).wall.name,wall);
 {
