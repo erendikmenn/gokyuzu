@@ -1,9 +1,9 @@
 // Lahore, Karachi, Islamabad, Amritsar, Hyderabad, Kolkata, Dhaka, Colombo
 // and Kathmandu.
-import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
-import { lathe } from './landmark-classical.js';
+import { angle, glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
+import { dial, lathe } from './landmark-classical.js';
 import { ogive } from './landmark-ottoman.js';
-import { figure, lot, shell } from './landmark-stonework.js';
+import { figure, ledge, lot, shell } from './landmark-stonework.js';
 import { edges, outwards } from './landmark-tower-kit.js';
 import { chhatri, cream, gilded, marble, onion, portal, redstone, rust } from './landmark-mughal.js';
 
@@ -48,36 +48,52 @@ export function badshahi(m) {
   dome(0,10.2,4.4,15.4);
   // Gatehouse at the head of its steps.
   const g=wall(96.4,0,1,0);
-  box(88,f,0,16.8,17.6,24,redstone);
+  box(88,-8,0,16.8,25.6+f,24,redstone);
   portal(m,g,0,f,14.4,16.6,.1,redstone,{band:.16,door:cream});
   portal(m,wall(79.6,0,-1,0),0,f,14.4,16.6,.1,redstone,{band:.16,door:cream});
   if(detail)for(let j=0;j<9;j++)for(const u of [80.4,95.6])onion(m,u,f+17.6,(j-4)*2,.8,1.4,marble,{n:6,tip:.5});
   for(const s of sides)for(const u of [81,95])chhatri(m,u,f+17.6,s*11.2,1.2,2,redstone,marble,{rise:1.6,tip:.7});
-  for(let j=0;j<(detail?6:2);j++)box(100,-8,0,12-j*(detail?1.7:5),8+f*(j+1)/(detail?6:2)-.03,30,j%2?0xb0644a:0xa65a43);
+  for(let j=0;j<(detail?6:2);j++)box(96.4+(12-j*(detail?1.7:5))/2,-8,0,12-j*(detail?1.7:5),8+f*(j+1)/(detail?6:2)-.03,30,j%2?0xb0644a:0xa65a43);
   box(4,f,0,15,.4,15,marble);
 }
 
-// Nasreddin Murat-Khan's tower stands on a five-pointed star.
+// Nasreddin Murat-Khan's tower: platforms rising to a star of five points,
+// petals around the foot, an open lattice of ten ribs and a small dome.
 export function minarPakistan(m) {
-  const {detail,face}=m,concrete=0xdcd6c8,pale=0xeeeae0;
+  const {detail}=m,concrete=0xdcd6c8,pale=0xeeeae0,dark=m.night?glow(0xa98a58):0x6f7472;
   m.floodlight(0xf6f0dc,(code,x,y)=>.6-.002*Math.max(0,y));
-  lathe(m,0,0,[[-4,28],[2.4,27,0xa77a62],[2.4,23,0xb9a48e],[4.6,22,0x8a8178]],detail?30:12);
-  // Ten petals open around the foot.
-  const n=10,R=t=>8.4+3.6*t**2,rows=detail?4:2;
-  for(let i=0;i<n;i++) {
-    const a=(i+.5)*tau/n,u=Math.sin(a),v=Math.cos(a);
-    const at=(s,t)=>{const w=3*Math.sqrt(1-t*.98)*s,r=R(t)-.5*s*s;return [r*u+w*v,4.6+9.4*t,r*v-w*u];};
-    for(let j=0;j<rows;j++)for(const s of [-1,0]) {
-      const q=[at(s,j/rows),at(s+1,j/rows),at(s+1,(j+1)/rows),at(s,(j+1)/rows)];
-      face(pale,...q);face(concrete,...q.toReversed().map(([x,y,z])=>[x-.2*u,y,z-.2*v]));
-    }
+  lathe(m,0,0,[[-4,28],[2.4,27,0xa77a62],[2.4,23,0xb9a48e]],detail?30:12);
+  prism(m,outwards(Array.from({length:10},(_,i)=>{const r=i%2?17:25;return [r*Math.sin(i*tau/10),r*Math.cos(i*tau/10)];})),0,5.2,0xc2ad94,0xb9a48e);
+  lathe(m,0,0,[[5.2,16],[8,15.6,0xcabfac]],detail?30:12);
+  // The petals sweep up from the foot and open again, arched below.
+  const k=detail?40:10,R=[[8,14],[10,11.2],[12.4,9.1],[15,8.5],[17.4,9.2],[19,10.8],[19.5,12]];
+  const rows=detail?R:[R[0],R[3],R[6]];
+  const ring=([y,r],i)=>Array.from({length:k},(_,j)=>{const q=r*(1+(detail?.05*i/6*Math.cos(j*tau/k*10):0));return [q*Math.sin(j*tau/k),y+(detail&&i>4?.35*Math.cos(j*tau/k*10):0),q*Math.cos(j*tau/k)];});
+  for(let j=1;j<rows.length;j++)m.skin(ring(rows[j-1],j-1),ring(rows[j],j),j%2?pale:concrete,false);
+  lathe(m,0,0,[[19.9,12],[18.9,5,concrete]],k,false);
+  if(detail)for(let i=0;i<10;i++) {
+    const a=(i+.5)*tau/10,u=Math.sin(a),v=Math.cos(a);
+    const at=y=>{let j=1;while(y>R[j][0])j++;const [b,r]=R[j-1],[c,s]=R[j];return r+(s-r)*(y-b)/(c-b);};
+    ogive(m,(x,y,d=0)=>{const q=at(Math.min(19,y))+d;return [v*x+u*q,y,-u*x+v*q];},0,8,3.2,5,.22,dark);
   }
-  // Fluted shaft of five sides, narrowing upwards.
-  const k=detail?20:10,ring=(y,r)=>Array.from({length:k},(_,i)=>{const q=r*(detail?(i%4===0?1.12:i%2?.92:1):i%2?1.05:.96);return [q*Math.sin(i*tau/k),y,q*Math.cos(i*tau/k)];});
-  const prof=[[4.6,6.6],[14,4.9],[24,4],[34,3.5],[44,3.15],[50,3]];
-  for(let j=1;j<prof.length;j++)m.skin(ring(...prof[j-1]),ring(...prof[j]),j%2?concrete:0xd2cbbc,false);
-  lathe(m,0,0,[[48,3.2],[50.4,5,concrete],[51.6,5,pale],[51.6,3.4,concrete],[54.4,3.3,m.night?glow(0xf5d796):0x5b6b70],[54.4,4.6,pale],[55.4,4.5,pale],[55.4,2.6,concrete],[58.2,2.5,concrete]],detail?20:10);
-  onion(m,0,58.2,0,2.4,3.6,0xb9c2c4,{n:detail?16:8,tip:8.4,swell:1.04});
+  // Ribs and rings stand before the dark well of the stairs.
+  const prof=[[18,5.1],[28,4.1],[40,3.3],[52,2.8]],n=detail?10:8,core=detail?.84:1;
+  lathe(m,0,0,prof.map(([y,r])=>[y,r*core,detail?dark:concrete]),n,false);
+  if(detail) {
+    for(let i=0;i<n;i++)for(let j=1;j<prof.length;j++) {
+      const a=(i+.5)*tau/n,at=([y,r])=>[r*.94*Math.sin(a),y,r*.94*Math.cos(a)];
+      m.beam(at(prof[j-1]),at(prof[j]),.42,pale);
+    }
+    for(const [y,r] of [[23.6,4.4],[28.6,3.95],[33.4,3.6],[38.2,3.3],[43,3.1],[47.6,2.9]])lathe(m,0,0,[[y,r*.9],[y,r,concrete],[y+.9,r*.98,concrete],[y+.9,r*.9,concrete]],n,false);
+  }
+  // Two balconies, each with a slimmer stage above it.
+  const c=detail?16:8;
+  lathe(m,0,0,[[50.8,2.8],[52.8,3.8,concrete],[54,3.8,pale],[54,2.2,concrete],[60.6,2.1,concrete],[61.4,2.8,concrete],[62.3,2.8,pale],[62.3,1.6,concrete],[66.6,1.5,concrete],[66.6,1.8,pale],[67.1,1.8,pale]],c);
+  if(detail)for(let i=0;i<8;i++) {
+    const a=i*tau/8,p=wall(0,0,Math.sin(a),Math.cos(a));
+    panel(m,p,0,54.8,.8,5,2.21,dark);ogive(m,p,0,62.8,.6,3.2,1.62,dark);
+  }
+  onion(m,0,67.1,0,1.5,2,0xb9c2c4,{n:detail?16:8,tip:1,swell:1.04});
 }
 
 // Yahya Merchant's tomb of Jinnah: a cube of leaning marble walls under a
@@ -93,21 +109,26 @@ export function mazarQuaid(m) {
   if(detail)for(let i=0;i<4;i++) {
     const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(X+W*u,Z+L*v,u,v),n=i%2?16:14;
     for(let j=0;j<n;j++)panel(m,p,(j-n/2+.5)*5.6,.4,4,3,.05,0xb0a794);
-    m.box(v?0:X+(W+2.5)*u,-8,u?0:Z+(L+2.5)*v,i%2?7:22,10,i%2?22:7,0xc2b9a6);
+    m.box(v?0:X+(W+2.5)*u,-8,u?0:Z+(L+2.5)*v,i%2?7:22,11,i%2?22:7,0xc2b9a6);
   }
   const f=4.2,h=22.6,r=15.6,R=13.4;
   const foot=[[-r,r],[r,r],[r,-r],[-r,-r]],head=[[-R,R],[R,R],[R,-R],[-R,-R]];
   m.skin(foot.map(([x,z])=>[x,f,z]),head.map(([x,z])=>[x,f+h,z]),white);
-  m.box(0,f+h,0,27.6,.9,27.6,shade);
+  m.box(0,f+h-.2,0,26.6,.5,26.6,shade);
+  for(const s of sides)for(const t of sides)m.box(s*10.8,f+h+.3,t*10.8,4.8,1.5,4.8,white);
+  const drum=f+h+.3;
   for(let i=0;i<4;i++) {
     const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a));
     // The portals follow the lean of the wall.
     const p=(x,y,d=0)=>{const q=r-(r-R)*(y-f)/h+d;return [v*x+u*q,y,-u*x+v*q];};
-    ogive(m,p,0,f,13.4,17.6,.08,shade);ogive(m,p,0,f,11.6,16.2,.15,dark);
-    if(detail)for(let j=-3;j<=3;j++)m.beam(p(j*1.55,f,.2),p(j*1.55,f+14.6-Math.abs(j)*1.6,.2),.09,0xb58a48);
+    ogive(m,p,0,f,8.4,13.4,.08,shade);ogive(m,p,0,f,7.4,12.4,.15,dark);
+    if(detail)for(let j=-2;j<=2;j++)m.beam(p(j*1.3,f,.2),p(j*1.3,f+11.2-Math.abs(j)*1.9,.2),.09,0xb58a48);
+    const c=a+tau/8,q=wall(0,0,Math.sin(c),Math.cos(c));
+    if(detail)for(let j=-1;j<=1;j++)ogive(m,q,j*1.5,drum+1.9,1.1,2.1,11.3-j*j*.1,dark);
   }
-  shell(m,0,0,f+h+.9,11.4,11.6,white,{n:detail?32:14,rows:detail?8:4,top:.985});
-  m.tower(0,f+h+12.3,0,.4,3.4,.05,gilded(m),5);
+  lathe(m,0,0,[[drum,11.2],[drum+4.4,11.2,white]],detail?32:14,false);
+  shell(m,0,0,drum+4.4,11.2,7.8,white,{n:detail?32:14,rows:detail?8:4,top:.985});
+  m.tower(0,drum+12.1,0,.4,4.1,.05,gilded(m),5);
 }
 
 // Vedat Dalokay's mosque: a tent of eight folded concrete planes between
@@ -150,32 +171,36 @@ export function faisalMosque(m) {
 }
 
 // The Golden Temple stands in its pool, on a causeway from the west (-X).
+// The shrine is 12.3 m wide on a platform of 20 m, its roof 10 m and its
+// finial 19 m above the water.
 export function harmandir(m) {
-  const {detail,box,night}=m,gold=night?glow(0xe9ad48):0xdca63a,deep=night?glow(0xa9701f):0xb07c22,pane=night?glow(0xffe2a0):0x5a4320,water=night?glow(0x1e3440):0x3f6f78;
+  const {detail,box,night}=m,gold=night?glow(0xe9ad48):0xdca63a,deep=night?glow(0xa9701f):0xb07c22,pane=night?glow(0xffe2a0):0x5a4320;
   m.floodlight(0xffdf9c,(code,x,y)=>.55-.004*y);
-  box(0,-6,0,28,6.6,28,0xe5dfd2);
-  if(water)box(0,-6,0,19.6,6.9,19.6,marble);
+  box(0,-6,0,20,6.6,20,0xe5dfd2);
   // Marble below, gilt copper above.
-  box(0,.9,0,16.6,5,16.6,marble);
-  box(0,5.9,0,16.6,7.4,16.6,gold);
-  box(0,5.7,0,18.4,.45,18.4,gold);box(0,12.9,0,18,.6,18,gold);
+  box(0,.6,0,12.3,3.8,12.3,marble);
+  box(0,4.4,0,12.3,5.5,12.3,gold);
+  // Steps to the water run round a bay of half a hexagon on the east side.
+  const bay=(r,y,top,col)=>prism(m,outwards([[6,-3.6-r],[8.4+r,-2-r*.6],[8.4+r,2+r*.6],[6,3.6+r]]),y,top,col);
+  bay(0,.6,4.4,marble);bay(0,4.4,9.2,gold);
+  box(0,4.2,0,13.6,.35,13.6,gold);box(0,9.5,0,13.4,.45,13.4,gold);
   for(let i=0;i<4;i++) {
-    const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(8.3*u,8.3*v,u,v);
-    ogive(m,p,0,1,3.4,4.3,.1,0xb9b2a4);ogive(m,p,0,1,2.4,3.6,.18,pane);
-    panel(m,p,0,7,4.4,4.6,.5,deep);panel(m,p,0,7.6,3.4,3.4,.56,pane);
-    if(detail)for(const s of sides)for(const x of [4,6.6]){panel(m,p,s*x,7.4,1.5,3.6,.1,deep);panel(m,p,s*x,8,.9,2.4,.16,pane);panel(m,p,s*x,1.6,1.4,3.2,.08,0xcfc6b4);}
+    const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),o=i===1?8.4:6.15,p=wall(o*u,o*v,u,v),q=wall(6.15*u,6.15*v,u,v);
+    ogive(m,p,0,.7,2.5,3.2,.1,0xb9b2a4);ogive(m,p,0,.7,1.8,2.7,.18,pane);
+    panel(m,p,0,5.2,3.2,3.4,i===1?.1:.4,deep);panel(m,p,0,5.6,2.5,2.5,i===1?.16:.46,pane);
+    if(detail)for(const s of sides)for(const x of i===1?[4.9]:[3,4.9]){panel(m,q,s*x,5.5,1.1,2.7,.1,deep);panel(m,q,s*x,5.9,.7,1.8,.16,pane);panel(m,q,s*x,1.2,1,2.4,.08,0xcfc6b4);}
     const c=a+tau/8;
-    chhatri(m,8.2*Math.sign(Math.sin(c)),13.5,8.2*Math.sign(Math.cos(c)),1.5,2.4,gold,gold,{rise:2.1,tip:1.3});
-    if(detail)for(let j=-3;j<=3;j++){const q=p(j*1.7,0,.2);onion(m,q[0],13.5,q[2],.42,.9,gold,{n:6,tip:.4});}
+    chhatri(m,5.9*Math.sign(Math.sin(c)),9.95,5.9*Math.sign(Math.cos(c)),1.1,1.8,gold,gold,{rise:1.6,tip:1});
+    if(detail)for(let j=-3;j<=3;j++){const e=q(j*1.25,0,.1);onion(m,e[0],9.95,e[2],.32,.7,gold,{n:6,tip:.3});}
   }
-  box(0,13.5,0,9.4,3.4,9.4,gold);
-  if(detail)for(let i=0;i<4;i++){const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(4.7*u,4.7*v,u,v);for(const x of [-2.8,0,2.8])ogive(m,p,x,13.9,1.7,2.6,.08,pane);}
-  lathe(m,0,0,[[16.9,4.3],[17.6,4.5,gold]],detail?20:8,false);
-  onion(m,0,17.6,0,4.1,4.9,gold,{n:detail?20:8,tip:3.2,lotus:gold});
+  box(0,9.95,0,7,2.5,7,gold);
+  if(detail)for(let i=0;i<4;i++){const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(3.5*u,3.5*v,u,v);for(const x of [-2.1,0,2.1])ogive(m,p,x,10.3,1.25,1.9,.08,pane);}
+  lathe(m,0,0,[[12.45,3.2],[13,3.3,gold]],detail?20:8,false);
+  onion(m,0,13,0,3.05,3.7,gold,{n:detail?20:8,tip:2.4,lotus:gold});
   // Causeway and its gate, the Darshani Deori.
-  box(-43,-6,0,60,6.5,6.4,0xe8e2d5);
+  box(-41.4,-6,0,63.2,6.5,6.4,0xe8e2d5);
   for(const s of sides)for(let j=0;j<(detail?13:4);j++) {
-    const x=-15-j*(detail?4.6:17);
+    const x=-11.5-j*(detail?4.9:18);
     m.beam([x,.5,s*2.9],[x,3.4,s*2.9],.12,gold);
   }
   box(-77,-6,0,9,16,17,marble);
@@ -198,7 +223,7 @@ export function charminar(m) {
       if(wide>w)for(const s of sides)panel(m,f,s*(wide+w)/4,.3,(wide-w)/2,top-.3,0,plaster);
       for(let j=0;j<n;j++){const [x,y]=arc(j),[X,Y]=arc(j+1);m.face(plaster,f(x,y),f(X,Y),f(X,top),f(x,top));}
     }
-    for(let j=0;j<n;j++){const [x,y]=arc(j),[X,Y]=arc(j+1);m.face(shade,p(X,Y),p(X,Y,-3),p(x,y,-3),p(x,y));}
+    for(let j=0;j<n;j++){const [x,y]=arc(j),[X,Y]=arc(j+1);m.face(shade,p(x,y),p(x,y,-3),p(X,Y,-3),p(X,Y));}
     for(const s of sides){const f=[p(s*w/2,.3),p(s*w/2,.3,-3),p(s*w/2,h-5.6,-3),p(s*w/2,h-5.6)];m.face(shade,...(s<0?f:f.toReversed()));}
     // Two galleries above the arches, the upper one a mosque.
     for(let j=0;j<(detail?9:3);j++) {
@@ -207,6 +232,7 @@ export function charminar(m) {
       if(detail){ogive(m,p,x,21,k*.6,2.6,.1,pane);panel(m,p,x,24.2,1.1,1.1,.1,shade);}
     }
     if(detail)for(const y of [15.4,20.3,23.8])panel(m,p,0,y,2*W,.4,.5,pale);
+    if(detail)dial(m,wall((W+.2)*u,(W+.2)*v,u,v),18.3,1,night?glow(0xfff0cc):0xf0e8d4,shade,0x2c2a28);
     const c=a+tau/8,x=W*Math.sign(Math.sin(c))*1.08,z=W*Math.sign(Math.cos(c))*1.08,s=[[-6,2.6],[15.4,2.4,plaster]];
     for(const y of [15.4,24,32.4,40]) {
       const r=2.25-(y-15)*.016;
@@ -228,7 +254,7 @@ export function victoriaMemorial(m) {
   const plan=[[4.7,-43.8],[34.3,-43.8],[34.6,-52],[44.5,-52],[44.3,-42.7],[37.3,-42.6],[37.3,-26.4],[8.6,-26.4],[8.6,-6.6],[33.5,-6.4],[37.6,-1.4],[43.4,10],[43.3,18.9],[34.6,18.8],[34.4,16],[-1.8,16],[-1.8,22.7],[-14.7,22.7],[-14.7,16],
     [-49.4,15.8],[-50.2,18],[-60.2,17.8],[-60.1,8.7],[-53.4,8.6],[-49.6,-1.5],[-49.3,-6.4],[-23.2,-6.4],[-23.4,-25.6],[-52.5,-25.4],[-52.6,-41.8],[-59.7,-42.2],[-59.4,-52.2],[-50.9,-51.8],[-50.8,-44],[-19.9,-43.8],[-19.9,-53.4],[-14.2,-56],[-2.4,-56],[4.7,-53.3]].map(([x,z])=>[x+X,z+Z]);
   lot(m,plan,-5,14.6,white,shade,{bay:5.4,rows:[[1.6,5],[8.6,3.6]],shape:'round',trim:shade,size:.42,day:0x6a6b6a,warm:0xe9c98c,shortest:9});
-  edges(outwards(plan),(p,w)=>{if(w>5)panel(m,p,0,13.7,w,.8,.5,white);});
+  edges(outwards(plan),(p,w)=>{if(w>5)ledge(m,p,w,13.7,.8,.5,white);});
   // Corner towers with their own domes.
   for(const [x,z] of [[39.4,-47.4],[-55,-47.4],[39,14],[-55,13.2]]) {
     box(x+X,14.6,z+Z,8.4,4.4,8.4,white);
@@ -236,10 +262,11 @@ export function victoriaMemorial(m) {
     onion(m,x+X,23.8,z+Z,3.3,4.4,white,{n:detail?12:6,tip:1.8,swell:1.02});
   }
   // Portals to the north and south with round pediments.
-  for(const [z,s] of [[-39.2,-1],[39.5,1]]) {
+  for(const [z,s] of [[-39.9,-1],[40.2,1]]) {
     const x=0,p=wall(x,z,0,s);
     box(x,-5,z-s*4,18.6,24,8,white);
-    ogive(m,p,0,.5,9.4,15,.1,shade);ogive(m,p,0,.5,7.8,13.6,.2,pane);
+    if(detail){m.arch(...p(0,.5,.1),angle(p),8.6,13.6,pane,shade);panel(m,p,0,.5,8.6,5.2,.16,shade);for(const t of [-2.6,0,2.6])panel(m,p,t,.5,1.7,4.4,.22,pane);}
+    else ogive(m,p,0,.5,8.2,13.6,.1,pane);
     if(detail)panel(m,p,0,17.6,18.6,.7,.4,shade);
     for(const t of sides)chhatri(m,t*7.4,19,z-s*4,1.6,2.4,white,white,{rise:2,tip:.8});
   }
@@ -303,8 +330,8 @@ export function jatiyaSangsad(m) {
   // The mosque over the south entrance, turned a little towards Mecca.
   mass([[-12,47],[10,47],[10,90],[-12,90]],.8,31);
   for(const s of sides)for(const t of sides) {
-    lathe(m,s*12-1,77+t*10.5,[[-7,5.4],[31,5.4,concrete]],detail?16:7);
-    if(detail)for(let h=2.4;h<30;h+=3.05)lathe(m,s*12-1,77+t*10.5,[[h,5.48],[h+.32,5.48,band]],12,false);
+    lathe(m,s*12-1,77+t*10.5,[[-7,5.4],[31.3,5.4,concrete]],detail?16:7);
+    if(detail)for(let h=2.4;h<30;h+=3.05)lathe(m,s*12-1,77+t*10.5,[[h,5.46],[h+.32,5.46,band]],16,false);
   }
   for(const s of sides)m.box(s*96-2,-7,-12,34,7.2,112,water);
 }

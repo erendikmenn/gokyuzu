@@ -15,15 +15,66 @@ const probe=(id,check)=>{
     m.dispose();
   }
 };
+// Two roofs in one plane in different colours flicker, and nothing may hang
+// in the air. Both are read from the triangles of the drawing.
+function sound(m,detail,id) {
+  const {geometry}=m,at=geometry.index,colour=geometry.attributes.color,P=m.points,tris=[];
+  for(let i=0;i<at.count;i+=3)tris.push([at.getX(i),at.getX(i+1),at.getX(i+2)]);
+  const step=Math.max(.5,(m.max.x-m.min.x)/400),wide=Math.ceil((m.max.x-m.min.x)/step)+1,top=new Map();
+  for(const t of tris) {
+    const [a,b,c]=t.map(i=>P[i]),area=(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
+    if(area>-.02)continue;                       // upright or looking down
+    const slope=[((b.y-a.y)*(c.z-a.z)-(c.y-a.y)*(b.z-a.z))/area,((c.y-a.y)*(b.x-a.x)-(b.y-a.y)*(c.x-a.x))/area];
+    const tone=[0,1,2].map(k=>colour.array[t[0]*3+k]);
+    for(let i=Math.ceil((Math.min(a.x,b.x,c.x)-m.min.x)/step);m.min.x+i*step<=Math.max(a.x,b.x,c.x);i++)
+      for(let j=Math.ceil((Math.min(a.z,b.z,c.z)-m.min.z)/step);m.min.z+j*step<=Math.max(a.z,b.z,c.z);j++) {
+        const x=m.min.x+i*step+.013,z=m.min.z+j*step+.017;
+        const u=((b.x-x)*(c.z-z)-(b.z-z)*(c.x-x))/area,v=((c.x-x)*(a.z-z)-(c.z-z)*(a.x-x))/area,w=1-u-v;
+        if(u<0||v<0||w<0)continue;
+        const y=u*a.y+v*b.y+w*c.y,key=j*wide+i,list=top.get(key)??Object.assign([],{at:x.toFixed(1)+', '+y.toFixed(1)+', '+z.toFixed(1)});
+        list.push([y,tone,slope]);top.set(key,list);
+      }
+  }
+  let fights=0,where;
+  for(const list of top.values()) {
+    list.sort((p,q)=>q[0]-p[0]);
+    const [p,q]=list;
+    if(q&&p[0]-q[0]<.02&&Math.hypot(p[2][0]-q[2][0],p[2][1]-q[2][1])<.02&&p[1].reduce((s,c,k)=>s+Math.abs(c-q[1][k]),0)>6){fights++;where??=list.at;}
+  }
+  assert.ok(fights*step*step<3,id+(detail?'':' from afar')+' roofs in one plane over '+(fights*step*step).toFixed(0)+' square metres, first at '+where);
+  // Parts: triangles joined at their corners. Each must touch the ground or
+  // the box around a part that does.
+  const parent=new Map(),name=p=>p.x.toFixed(2)+'|'+p.y.toFixed(2)+'|'+p.z.toFixed(2);
+  const root=k=>{while(parent.get(k)!==k)k=parent.get(k);return k;};
+  for(const t of tris) {
+    const keys=t.map(i=>name(P[i]));
+    for(const k of keys)if(!parent.has(k))parent.set(k,k);
+    for(const k of keys)parent.set(root(k),root(keys[0]));
+  }
+  const parts=new Map();
+  for(const t of tris)for(const i of t) {
+    const k=root(name(P[i])),b=parts.get(k)??[1/0,1/0,1/0,-1/0,-1/0,-1/0],v=[P[i].x,P[i].y,P[i].z];
+    v.forEach((c,j)=>{b[j]=Math.min(b[j],c);b[j+3]=Math.max(b[j+3],c);});
+    parts.set(k,b);
+  }
+  let loose=[...parts.values()],held=loose.filter(b=>b[1]<=.01);
+  loose=loose.filter(b=>b[1]>.01);
+  while(held.length) {
+    const next=loose.filter(b=>held.some(h=>[0,1,2].every(j=>b[j]<=h[j+3]+.9&&b[j+3]>=h[j]-.9)));
+    loose=loose.filter(b=>!next.includes(b));held=next;
+  }
+  assert.deepEqual(loose.map(b=>b.map(v=>+v.toFixed(1))),[],id+' parts in the air');
+}
 // id: height, width east-west, length north-south, in the site's own axes.
 const sizes={
-  'taj-mahal':[73,312,103],humayun:[47,98,98],'jama-masjid':[45,,],'qutub-minar':[72.5,14.3,14.3],'india-gate':[42,22,31],
-  'lotus-temple':[34.3,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[26,46,22],csmt:[61,76,106],
+  'taj-mahal':[73,312,103],humayun:[47,98,98],'jama-masjid':[50.4,,],'qutub-minar':[72.5,14.3,14.3],'india-gate':[42,22,31],
+  'lotus-temple':[40.8,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[26,46,22],csmt:[60,76,106],
   'taj-palace':[76,80,159],antilia:[173,,],badshahi:[60.5,,186],'minar-e-pakistan':[70,56,56],'mazar-e-quaid':[43,,],
-  'faisal-mosque':[90,282,163],'harmandir-sahib':[25.6,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
+  'faisal-mosque':[90,282,163],'harmandir-sahib':[19.1,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
   'jatiya-sangsad':[46.6,,],'lotus-tower':[350,82.8,82.8],boudhanath:[36,83,83],
 };
 for(const [id,[h,w,l]] of Object.entries(sizes))probe(id,(m,detail)=>{
+  sound(m,detail,id);
   // Finials are left out from afar.
   if(h)close(m.max.y,h,detail?Math.max(.8,h*.006):2.2,id+' height');
   const slack=detail?3:4.5;
@@ -91,8 +142,10 @@ probe('india-gate',m=>{
 });
 probe('lotus-temple',m=>assert.ok(m.hit([0,8,80],[0,0,-1]).z>20&&m.roof(0,0)>25,'closed ranks of petals'));
 probe('gateway-of-india',m=>{
-  close(m.roof(3,2),24.8,1.4,'dome over the middle hall');
-  close(m.roof(16,0),20.5,1.5,'side hall');
+  close(m.roof(3,2),20.6,.1,'flat roof over the middle hall');
+  close(m.roof(16,0),16.2,.1,'flat roof of a side hall');
+  assert.ok(m.hit([0,6,40],[0,0,-1])===undefined,'arch open to the sea');
+  for(const s of [-1,1])for(const t of [-1,1])assert.ok(m.roof(s*8.9+.1,t*8.9)>25,'turret');
 });
 probe('taj-palace',m=>{
   assert.ok(m.roof(-34,20)===undefined,'court with the pool');

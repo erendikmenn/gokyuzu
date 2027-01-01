@@ -98,7 +98,7 @@ export function measure(id,detail=true,raised=true) {
     return n;
   }
   function dispose(){ g.dispose(); mesh.material.dispose(); }
-  return {site,min,max,points,hit,face,colour,roof,count,empty,dispose};
+  return {site,geometry:g,min,max,points,hit,face,colour,roof,count,empty,dispose};
 }
 
 // sinkM below zero lifts the whole model by just that much.

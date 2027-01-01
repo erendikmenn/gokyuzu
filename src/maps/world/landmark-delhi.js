@@ -2,6 +2,7 @@
 // of the Red Fort and the President's house.
 import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
+import { ledge } from './landmark-stonework.js';
 import { ogive } from './landmark-ottoman.js';
 import { chhatri, cream, marble, onion, portal, redstone, rust } from './landmark-mughal.js';
 
@@ -126,30 +127,30 @@ export function lotusTemple(m) {
   };
   const cols=detail?6:4,rows=detail?8:4,sq=t=>Math.sqrt(Math.max(0,1-t));
   // Podium with the nine pools between its walks.
-  lathe(m,0,0,[[-5,47],[.6,46,0xc9b9a0],[.6,40,0xb7705c],[2,39.4,0xcfc6b6],[2,30,0xcfc6b6]],detail?36:18);
+  lathe(m,0,0,[[-5,47],[.6,46,0xc9b9a0],[.6,40,0xb7705c],[4,39.4,0xcfc6b6],[4,30,0xcfc6b6]],detail?36:18);
+  const pool=night?glow(0x2f86b4):0x4aa3bd,k=detail?5:2;
   for(let i=0;i<9;i++) {
-    const a=phase+(i+.5)*step,p=(r,s,y)=>[r*Math.sin(a+s),y,r*Math.cos(a+s)];
-    if(detail) {
-      const pool=night?glow(0x2f86b4):0x4aa3bd,k=5,R=[],Q=[];
-      for(let j=0;j<=k;j++){const s=(j/k-.5)*.5;R.push(p(45.2-4*Math.abs(j/k-.5),s,.75));Q.push(p(36.4,s*.72,2.15));}
-      for(let j=0;j<k;j++)face(pool,R[j],R[j+1],Q[j+1],Q[j]);
+    const a=phase+(i+.5)*step,p=(r,s)=>[r*Math.sin(a+s),.75,r*Math.cos(a+s)];
+    for(let j=0;j<k;j++) {
+      const s=(j/k-.5)*.5,t=((j+1)/k-.5)*.5,R=u=>45.2-4*Math.abs(u);
+      face(pool,p(R(s),s),p(R(t),t),p(40.3,t),p(40.3,s));
     }
   }
   for(let i=0;i<9;i++) {
     const a=phase+i*step,b=a+step/2;
     // Entrance leaves lean out over the nine doors.
-    petal(a,{r:t=>27.5+7.4*t**1.2,y:t=>2+7*t+1.6*Math.sin(Math.PI*t),w:t=>8.6*sq(t)**1.1,c:t=>3.4*(1-t)},cols,Math.ceil(rows*.6),shade);
+    petal(a,{r:t=>27.5+7.4*t**1.2,y:t=>4+7*t+1.6*Math.sin(Math.PI*t),w:t=>8.6*sq(t)**1.1,c:t=>3.4*(1-t)},cols,Math.ceil(rows*.6),shade);
     // Outer leaves partly closed.
-    petal(a,{r:t=>27.4-6.6*t**1.9+2.2*Math.sin(Math.PI*t),y:t=>2+22.4*t,w:t=>9.6*sq(t)**1.05*(1+.35*t),c:t=>4.6*(1-t)},cols,rows,white);
+    petal(a,{r:t=>27.4-6.6*t**1.9+2.2*Math.sin(Math.PI*t),y:t=>4+24.6*t,w:t=>9.6*sq(t)**1.05*(1+.35*t),c:t=>4.6*(1-t)},cols,rows,white);
     // Inner leaves close over the hall like a bud.
-    petal(b,{r:t=>20.6-13.6*t**1.8+2.6*Math.sin(Math.PI*t),y:t=>2+32.2*t,w:t=>8.2*sq(t)*(1+.12*t),c:t=>2.6*(1-t)},cols,rows,white);
+    petal(b,{r:t=>19.4-15.2*t**1.5+1.4*Math.sin(Math.PI*t),y:t=>4+36.8*t,w:t=>8.2*sq(t)*(1-.1*t),c:t=>2.6*(1-t)},cols,rows,white);
     if(detail) {
       const p=wall(26*Math.sin(b),26*Math.cos(b),Math.sin(b),Math.cos(b));
-      panel(m,p,0,2,8.4,5,0,night?glow(0xffd596):0x51646b);
+      panel(m,p,0,4,8.4,5,0,night?glow(0xffd596):0x51646b);
     }
   }
   // Glass roof hidden between the tips.
-  lathe(m,0,0,[[2,21],[21,15,night?glow(0xf5cf94):0x6d8088],[27.4,1.2,night?glow(0xf5cf94):0x6d8088]],detail?18:9);
+  lathe(m,0,0,[[4,21],[22,12,night?glow(0xf5cf94):0x6d8088],[31,1.2,night?glow(0xf5cf94):0x6d8088]],detail?18:9);
 }
 
 // The Lahori Gate looks west (-X) down Chandni Chowk from behind the
@@ -178,9 +179,9 @@ export function lahoriGate(m) {
     lathe(m,18.6,z,[[-7,6.6],[22.4,6.2,redstone],[22.4,6.5,cream],[23.2,6.5,cream],[24.8,6.5,redstone]],8);
     if(detail)for(let i=3;i<8;i++) {
       const a=(i+.5)*tau/8,p=wall(18.6,z,Math.sin(a),Math.cos(a));
-      for(const y of [1.4,9,15.6])ogive(m,p,0,y,2.6,5,5.98,y>9?(night?glow(0xe0a25a):0x4e342b):rust);
+      for(const y of [1.4,9,15.6])ogive(m,p,0,y,2.6,5,6.1,y>9?(night?glow(0xe0a25a):0x4e342b):rust);
     }
-    chhatri(m,18.6,24.8,z,4.4,4.6,redstone,marble,{rise:4.6,tip:2});
+    chhatri(m,18.6,24.8,z,4.4,4.6,redstone,redstone,{rise:4.6,tip:2});
     for(const y of [2,11])if(detail)portal(m,front,s*9.9,y,4.2,7.2,.1,redstone,{door:rust});
     const k=wall(32.9,0,1,0);
     if(detail)for(let j=0;j<3;j++)ogive(m,k,s*(6+j*5),2,3,7,.08,rust);
@@ -190,11 +191,15 @@ export function lahoriGate(m) {
   for(let i=0;i<(detail?7:3);i++) {
     const z=(i-(detail?3:1))*(detail?2.15:4.6);
     if(detail)chhatri(m,19.2,21.8,z,.92,2.3,redstone,marble,{n:4,rise:1.25,tip:.6});
-    else onion(m,19.2,23.6,z,1.7,2,marble,{n:6,tip:.6});
+    else {box(19.2,21.8,z,2.4,2,2.4,redstone);onion(m,19.2,23.6,z,1.7,2,marble,{n:6,tip:.6});}
   }
-  for(const s of sides)lathe(m,19.2,s*8.4,[[18,.85],[27.6,.6,cream],[28.4,.9,marble],[30,.1,marble]],detail?8:5);
+  // Two slender minarets rise above the pavilions.
+  for(const s of sides) {
+    lathe(m,19.2,s*9.2,[[18,1.35],[32.6,1,redstone],[33,1.6,redstone],[33.8,1.6,redstone],[33.8,.7,redstone]],detail?8:5);
+    chhatri(m,19.2,33.8,s*9.2,.85,1.5,redstone,marble,{rise:1.5,tip:1});
+  }
   // The flag of the Republic on the rampart.
-  m.beam([12.5,14,0],[12.5,38,0],.17,0xe6e6e2);
+  m.beam([12.5,.6,0],[12.5,38,0],.17,0xe6e6e2);
   for(const [i,c] of [0xe08436,0xf2f0ea,0x2f7d43].entries())
     m.face(c,[12.5,36.4-i*1.4,0],[12.5,35-i*1.4,0],[12.9,34.8-i*1.4,6],[12.9,36.2-i*1.4,6]);
   box(-.6,-7,0,38,7.6,62,0x9c6a50);
@@ -215,8 +220,8 @@ export function rashtrapati(m) {
   const {detail,box,night}=m,sand=0xdcc49a,dark=0x9c4c38,pale=0xe8d8b8,copper=0x7c8078;
   const pane=night?glow(0xf3c47e):0x4a423c;
   m.floodlight(0xffdba8,(code,x,y)=>.5-.002*Math.max(0,y));
-  const plan=[[-77.5,-96.5],[-14.6,-96.5],[-14.6,-101.5],[25.8,-101.5],[25.8,-96.8],[89.7,-96.8],[89.7,-73.6],[41.4,-73.6],[41.4,73.6],[81.2,73.6],[81.2,96.2],
-    [22.6,96.2],[22.6,63.6],[29.4,63.6],[29.4,36.4],[-30.4,36.4],[-30.4,66.4],[-24,66.4],[-24,97.8],[-80.6,97.8],[-80.6,64.4],[-49,64.4],[-49,-60],[-76.2,-60],[-76.2,-96.5]].map(([x,z])=>[x-2.5,z]);
+  const plan=[[-76.2,-96.5],[-14.6,-96.5],[-14.6,-101.5],[25.8,-101.5],[25.8,-96.8],[89.7,-96.8],[89.7,-73.6],[41.4,-73.6],[41.4,73.6],[81.2,73.6],[81.2,96.2],
+    [22.6,96.2],[22.6,63.6],[29.4,63.6],[29.4,36.4],[-30.4,36.4],[-30.4,66.4],[-24,66.4],[-24,97.8],[-80.6,97.8],[-80.6,64.4],[-49,64.4],[-49,-60],[-76.2,-60]].map(([x,z])=>[x-2.5,z]);
   prism(m,plan,-6,5.2,dark);
   prism(m,plan,5.2,18.4,sand,0xc9b48e);
   let area=0;plan.forEach(([x,z],i)=>{const [u,v]=plan[(i+1)%plan.length];area+=x*v-z*u;});
@@ -226,7 +231,7 @@ export function rashtrapati(m) {
     if(w<9)return;
     const p=wall((x+u)/2,(z+v)/2,(z-v)/w,(u-x)/w),n=Math.round(w/(detail?5:15));
     // The chajja, a thin blade of stone, throws a line of shade all round.
-    panel(m,p,0,14.2,w,.5,.5,pale);
+    ledge(m,p,w,14.2,.5,.5,pale);
     if(detail)m.face(pale,p(-w/2,14.1,1.4),p(w/2,14.1,1.4),p(w/2,14.3,.02),p(-w/2,14.3,.02));
     for(let j=0;j<n;j++) {
       const s=(j+.5)*w/n-w/2,k=w/n;
@@ -238,8 +243,8 @@ export function rashtrapati(m) {
   const X=12.5,Z=8.2,n=detail?36:14;
   box(41.9,-6,Z,8,11.2,62,dark);
   box(41.9,14.6,Z,8.6,4.4,62,sand);
-  for(let i=0;i<(detail?14:6);i++) {
-    const z=Z+(i-(detail?6.5:2.5))*(detail?4.5:11.2);
+  for(let i=0;i<(detail?12:6);i++) {
+    const z=Z+(i-(detail?5.5:2.5))*(detail?5.1:11.2);
     m.tower(44.7,5.2,z,.95,9.4,.82,pale,detail?10:5);
   }
   if(detail)panel(m,wall(39,Z,1,0),0,5.4,58,9,.1,0x6c5744);
@@ -249,12 +254,15 @@ export function rashtrapati(m) {
   box(X,18.4,Z,33,7,33,sand);
   if(detail)box(X,24.6,Z,34,.6,34,pale);
   for(const s of sides)for(const t of sides)lathe(m,X+s*9.6,Z+t*9.6,[[25.4,2.7],[33.4,2.5,sand],[33.8,2.9,pale],[36.6,2.2,sand],[39,.6,sand]],8);
-  lathe(m,X,Z,[[25.4,12],[32,12,sand],[32,12.8,pale],[33,12.8,pale],[33,12,dark],[35.4,12,dark],[35.4,12.9,pale],[36.2,12.9,pale],[36.2,11.7,sand]],n,false);
+  // A band of red stone behind columns, a chajja, the pale drum and the
+  // shallow copper cap.
+  lathe(m,X,Z,[[25.4,12.4],[30.6,12.4,sand],[30.6,12.8,pale],[31.3,12.8,pale],[31.3,12,dark],[38,12,dark],[38,13.6,pale],[38.6,13.6,pale],[38.6,11.8,sand],[45,11.7,sand],[45,10.2,pale],[46.8,10,pale],
+    [46.8,9.5,copper],[49.4,9,copper],[51.8,7.3,copper],[53.5,4.8,copper],[54.3,2.6,copper],[54.3,2.2,pale],[55,2.2,pale]],n);
   if(detail)for(let i=0;i<36;i++) {
     const a=(i+.5)*tau/36,p=wall(X,Z,Math.sin(a),Math.cos(a));
-    panel(m,p,0,33.1,.8,2.2,12.02,pale);
+    panel(m,p,0,42.3,1.1,1.5,11.76,i%2?pale:0xb39c74);
+    if(i%3)panel(m,p,0,32.4,1.2,4.6,12,pane);
   }
-  lathe(m,X,Z,[[36.2,11.7],[41,11.6,copper],[45.6,10.4,copper],[49.6,8,copper],[52.4,4.9,copper],[53.8,2.2,copper],[54.2,2.4,copper],[55,.4,copper]],n);
   m.beam([X,54.8,Z],[X,64,Z],.13,0xe6e6e2);
   for(const [i,c] of [0xe08436,0xf2f0ea,0x2f7d43].entries())
     m.face(c,[X,63.4-i,Z],[X,62.4-i,Z],[X+4.4,62.2-i,Z+.4],[X+4.4,63.2-i,Z+.4]);

@@ -7,6 +7,7 @@ import { ogive } from './landmark-ottoman.js';
 export const marble=0xece7dc, redstone=0xa8543c, rust=0x8c4231, cream=0xd9c19a;
 export const gilded=m=>m.night?glow(0xf4c060):0xd9a743;
 const recess=m=>m.night?glow(0xb98246):0x6f6258;
+const shaded=m=>m.night?glow(0xb98246):0xa79d90;
 
 /** Bulbous dome with a lotus cap and a gilt finial. h: from the springing
  * to the cap, tip: length of the finial. */
@@ -83,16 +84,16 @@ export function tajMahal(m) {
     for(let j=0;j<19;j++)ogive(m,p,(j-9)*4.7,.7,3.3,4,.06,grey);
     panel(m,p,0,f-.55,95.4,.4,.12,grey);
   }
-  prism(m,octagon(56.4,7.4),f,f+22.4,marble);
+  prism(m,octagon(56.4,7.4),f,f+22.3,marble);
   prism(m,octagon(57,7.5),f+21.6,f+22.4,grey);
   for(let i=0;i<4;i++) {
     const p=quarter(i,28.2),a=i*tau/4;
     // The great portal rises above the parapet.
     const P=quarter(i,29.4);
     box(29*Math.sin(a)*.93,f,29*Math.cos(a)*.93,i%2?5:20.6,28.4,i%2?20.6:5,marble);
-    portal(m,P,0,f,20.2,28,.1,marble,{band:.16,trim:line,door:grey});
+    portal(m,P,0,f,20.2,28,.1,marble,{band:.16,trim:line,door:grey,inner:shaded(m)});
     for(const s of sides) {
-      for(const y of [0,10.9])portal(m,p,s*15.6,f+y+.4,8.4,10.2,.12,marble,{band:.15,trim:line,door:grey});
+      for(const y of [0,10.9])portal(m,p,s*15.6,f+y+.4,8.4,10.2,.12,marble,{band:.15,trim:line,door:grey,inner:shaded(m)});
       if(detail) {
         // Slender shafts flank the portal and end in buds above the roof.
         const q=P(s*10.3,0);
@@ -101,7 +102,7 @@ export function tajMahal(m) {
     }
     const c=a+tau/8,q=(56.4-7.4)/Math.SQRT2;
     const D=wall(q*Math.sin(c),q*Math.cos(c),Math.sin(c),Math.cos(c));
-    for(const y of [0,10.9])portal(m,D,0,f+y+.4,8.6,10.2,.12,marble,{band:.15,trim:line,door:grey});
+    for(const y of [0,10.9])portal(m,D,0,f+y+.4,8.6,10.2,.12,marble,{band:.15,trim:line,door:grey,inner:shaded(m)});
     merlons(m,p,41,f+22.4,.9,marble);
     chhatri(m,16.9*Math.sign(Math.sin(c)),f+22.4,16.9*Math.sign(Math.cos(c)),4.6,6.1,marble,marble,{rise:6,tip:2.4});
     // Minarets of three stages, set at the corners of the plinth.
@@ -180,7 +181,7 @@ export function humayun(m) {
 // The congregational mosque of Shahjahanabad. The hall faces east (+X)
 // across the court, whose floor lies nine metres above the streets.
 export function jamaMasjid(m) {
-  const {detail,box}=m,f=8.2;
+  const {detail,box}=m,f=9.4;
   m.floodlight(0xffd7a2,(code,x,y)=>.5-.003*Math.max(0,y));
   box(0,-8,0,117,8+f,119,rust);
   const stripe=(x,z,h)=>{
@@ -210,7 +211,7 @@ export function jamaMasjid(m) {
     }
     if(detail)for(let j=0;j<6;j++)ogive(m,back,s*(2.6+j*5),f+1.2,2.8,7,.08,rust);
     for(const u of sides)chhatri(m,x+u*11,f+12.3,z0+s*29.6,1.5,2.1,redstone,marble,{rise:1.7,tip:.8});
-    stripe(x+10,z0+s*33.2,30.4);
+    stripe(x+10,z0+s*33.2,34.2);
     // Marble domes with thin lines of black stone.
     dome(x-1.4,z0+s*20.6,5.7,f+12.3,3.4,9.6);
   }
@@ -259,6 +260,7 @@ export function jamaMasjid(m) {
       box(u?X+run/2:X,-8,u?.8:Z+v*run/2,u?run:wide,8+y,u?wide:run,j%2?0xb0644a:0xa65a43);
     }
   }
+  for(const s of sides)for(const u of [-45,54.3])chhatri(m,u,f+6.7,s*54.3,1.9,2.6,redstone,marble,{rise:2.2,tip:1});
   // Ablution tank in the middle of the court.
   box(8,f,1,17,.5,15,marble);
   box(8,f+.5,1,15,.06,13,0x4f7f86);
