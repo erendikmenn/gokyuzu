@@ -566,7 +566,7 @@ impl FixedWing {
         track + clamp(drift, -0.3, 0.3)
     }
 
-    /// hillAhead(): a hill in the way of the approach within the next 35 s and 1.5 km (fixedwing-autopilot.js).
+    /// hillAhead(): a hill in the way within the next 35 s and 1.5 km, on the approach, along the legs or in a climb (fixedwing-autopilot.js).
     fn ap_hill_ahead(&mut self, w: W, nav_ok: bool) -> bool {
         const STEP: f64 = 200.0;
         let Some(ww) = relief(w) else { return false; };
@@ -583,16 +583,17 @@ impl FixedWing {
         let mut left = wrap180((self.lnav.out.track_cmd - track) / DEG) * DEG;
         let (mut px, mut pz) = (x, z);
         let turning = m::abs(left) > 10.0 * DEG && (self.ap.app.is_none() || m::abs(self.ad.phi) > 10.0 * DEG);   // (onto the final: round once it is banked, until then straight on)
-        let mut t = 1.0;
+        const DT: f64 = 0.25;   // (a narrow ridge lies between two points a second apart)
+        let mut t = DT;
         let mut low = h;
         while nav_ok && self.ap.phase == ApPhase::None && t <= 14.0 {
-            let turn = if turning || self.ap.app.is_none() { clamp(left, -rate, rate) } else { 0.0 };
+            let turn = if turning || self.ap.app.is_none() { clamp(left, -rate * DT, rate * DT) } else { 0.0 };
             track += turn; left -= turn;
-            px += m::sin(track) * gs; pz -= m::cos(track) * gs;
+            px += m::sin(track) * gs * DT; pz -= m::cos(track) * gs * DT;
             // (a climb selected in a descent: that ends in some 4 s; the faster it sinks the less sure the height. Down to the selected altitude the descent eases over the last 7 s)
-            low = if climb { h + sink * (if sink < 0.0 { m::min2(t, 4.0) } else { t }) } else { low + m::max2(sink, m::min2(0.0, (self.autopilot.altitude - low) / 7.0)) };
+            low = if climb { h + sink * (if sink < 0.0 { m::min2(t, 4.0) } else { t }) } else { low + DT * m::max2(sink, m::min2(0.0, (self.autopilot.altitude - low) / 7.0)) };
             if low - ground_top(ww, px, pz) < 20.0 + 0.5 * m::max2(0.0, -self.velocity.y - 10.0) { return true; }
-            t += 1.0;
+            t += DT;
         }
         if self.ap.app.is_some() {
             let rw = self.ap.app_rw;

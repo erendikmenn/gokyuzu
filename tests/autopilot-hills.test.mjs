@@ -166,6 +166,12 @@ for (const id of ['f16', 'f35']) {
   assert.ok(!r.crash && at(r, 'hold') === 0 && lowest(r) > 300, `${id}: ${lowest(r).toFixed(0)} m over the ridge in a steep descent (${r.crash} ${r.events})`);
 }
 
+// … and over one so narrow that it stands between two points a second apart
+for (const [id, top, ats] of [['f16', 1000, [19050]], ['f35', 1000, [19050]], ['nf5', 1500, [19000, 19100, 19150]]]) for (const ridgeAt of ats) {
+  const r = await flyApproach(id, { over: { at: 10000, alt: 300 }, high: 2000, fast: 100, nm: 15, seconds: 120, relief: ridge(ridgeAt, top, 100) });
+  assert.ok(!r.crash && at(r, 'hold') === 0 && lowest(r) > 300, `${id}: ${lowest(r).toFixed(0)} m over the narrow ridge at ${ridgeAt} m (${r.crash} ${r.events})`);
+}
+
 // back to a leg after a wide turn, a hill beside the leg but on the way across to it
 for (const id of ['f16', 'f35', 'f4', 'nf5']) {
   let begun = false;

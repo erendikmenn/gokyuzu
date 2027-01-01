@@ -545,12 +545,13 @@ export function createAutopilot(m) {
     let track = Math.atan2(vx, -vz), left = wrap180(((navOk ? m.nav.trackCmd : track) - track) / DEG) * DEG, px = x, pz = z;
     const turning = Math.abs(left) > 10 * DEG && (!st.app || Math.abs(m.ad.phi) > 10 * DEG);   // (onto the final: round once it is banked, until then straight on)
     let low = h;
-    for (let t = 1; navOk && !st.phase && t <= 14; t++) {
-      const turn = turning || !st.app ? clamp(left, -rate, rate) : 0;
+    const DT = 0.25;   // (a narrow ridge lies between two points a second apart)
+    for (let t = DT; navOk && !st.phase && t <= 14; t += DT) {
+      const turn = turning || !st.app ? clamp(left, -rate * DT, rate * DT) : 0;
       track += turn; left -= turn;
-      px += Math.sin(track) * gs; pz -= Math.cos(track) * gs;
+      px += Math.sin(track) * gs * DT; pz -= Math.cos(track) * gs * DT;
       // (a climb selected in a descent: that ends in some 4 s; the faster it sinks the less sure the height. Down to the selected altitude the descent eases over the last 7 s)
-      low = climb ? h + sink * (sink < 0 ? Math.min(t, 4) : t) : low + Math.max(sink, Math.min(0, (A.altitude - low) / 7));
+      low = climb ? h + sink * (sink < 0 ? Math.min(t, 4) : t) : low + DT * Math.max(sink, Math.min(0, (A.altitude - low) / 7));
       if (low - groundTop(world, px, pz) < 20 + 0.5 * Math.max(0, -m.velocity.y - 10)) return true;
     }
     if (st.app) {
