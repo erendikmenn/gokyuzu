@@ -327,7 +327,8 @@ Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türk
 - **Kumandalar:** klavye, oyun kolu ve dokunmatik (sanal çubuk, gaz kolu, isteğe bağlı eğimle kumanda).
 - F-16, F-4E ve KAAN ile tek kişilik serbest uçuşta **Yük** menüsünden mühimmat tak. Havada **F7** ile seç,
   **F8** ile eğitim hedefine kilitlen, **⌫ (Backspace)** ile ateşle veya bırak. Son hedeften sonra **F8** serbest nişana döner.
-  Mühimmat bitince **F9** ile en yakın askerî üsten aynı yükü iste veya yeni yük seç. Üsse in ve altı saniye dur.
+  Mühimmat bitince **F9 → Enter** ile en yakın askerî üsten aynı yükü iste. **2** ve **3** hazır yükleri seçer,
+  **4** istasyon düzenleyicisini açar. Üsse in ve altı saniye dur.
   Dokunmatik ekranda **KİLİT**, **ATEŞ** veya **BIRAK** ve **ÜSSE DÖN** düğmelerini kullan.
 - **Diller:** Türkçe ve İngilizce. Türkiye'den girenler Türkçe, ötekiler İngilizce başlar; Ayarlar'ın ilk satırından
   değiştirilir (`?lang=tr` ya da `?lang=en` yalnızca o ziyaret için değiştirir).

@@ -18,17 +18,37 @@ players and map scenery cannot take damage. **R** clears the range and restores 
 
 ## Return and rearm
 
-With no missiles or bombs left, press **F9** or tap the return button. The flight pauses while you choose the
-same load or edit stations. Send the request to see the base code, bearing and distance. The English radio
-call describes the requested load by category. The captions list each type and quantity. Press **F9** again to
-change or cancel the request. Land at the chosen field and stop on or beside any of its open runways for six
-seconds. Rolling away resets the countdown. The crew can swap tanks. The aircraft keeps its remaining fuel
+When the last round leaves, an amber reminder points to **F9**. Tap the return button or press **F9**.
+The flight pauses while you review the request. Press **Enter** to send the previous load immediately.
+Select a different row by number or tap it, then confirm with **Enter** or the send button.
+
+| Key | F-16C | F-4E | KAAN |
+|---|---|---|---|
+| 1 | Previous load | Previous load | Previous load |
+| 2 | Air to air | Air to air | Internal bays |
+| 3 | Mixed with Mk 82 | Mk 82 | Mixed with HGK-84 |
+| 4 | Edit stations | Edit stations | Edit stations |
+
+The radio shows **TX** while the pilot speaks and **RX** when base operations replies. Both voices use
+the same receiver and voice settings as ground control. The voices speak English in both languages.
+Standard requests include counts. Custom loads without a matching recorded line use their category.
+The on-screen manifest always shows the exact ammunition types and quantities. Pilot and ground subtitles
+follow the selected language, including with voices off. Aircraft warnings take priority.
+
+The return button shows the base code, bearing and distance. Press **F9** again to change or cancel the
+request. Land at the chosen field and stop on or beside any of its open runways for six seconds. Rolling away resets the countdown. The crew can swap tanks. The aircraft keeps its remaining fuel
 up to the new capacity. Refuelling is a separate service.
 
 Regional maps search their military and joint-use fields. The staged World map searches the full local directory,
 including fields outside the current view, and requires precise runway geometry. Where use flags are missing,
 the game matches known regional codes and military names in several languages. These matches can miss unlabelled
 fields or pick up a historic name. The search has no fixed distance limit.
+
+## Preview
+
+Serve the game locally and open `dev/rearm.html`. Choose an aircraft and press **1–3** to hear each request
+and reply. Press **F9** for the actual game dialog. Switch between TR and EN to check both sets of captions.
+The preview uses a sample field and plays audio only on request.
 
 ## Implementation
 
@@ -40,7 +60,9 @@ fields or pick up a historic name. The search has no fixed distance limit.
 | Controls and live counts | `src/weapons/flight.js`, `inventory.js` |
 | Motion and impacts | `src/weapons/released.js`, [effects](weapons-fx.md) |
 | Base selection and ground service | `src/weapons/rearm.js`, `src/maps/world/catalog.js` |
-| Load requests and radio | `src/weapons/rearm-panel.js`, `rearm-radio.js`, `rearm.mp3` |
+| Requests and station diagram | `src/weapons/rearm-panel.js`, `rearm-menu.js` |
+| Pilot and base calls | `src/weapons/rearm-calls.js`, `rearm-radio.js`, `rearm.mp3` |
+| HUD messages | `src/weapons/annunciator.js` |
 | Hung on the aircraft | `src/weapons/hang.js` |
 | The load as text, its weight limit | `src/weapons/carry.js` |
 | Weight, drag, tanks in flight | `src/weapons/loaded-spec.js` |
@@ -55,7 +77,7 @@ The `stores` command changes weight and drag in both flight models while preserv
 
 Run `node tests/weapons-release.test.mjs` for the inventory and flight models and `node tests/weapons-flight.test.mjs`
 for controls, models and impacts. Run `node tests/training-range.test.mjs` for locks and damage,
-`node tests/weapons-rearm.test.mjs` for requests and service, and `node tests/weapons-world.test.mjs`
+`node tests/weapons-rearm.test.mjs` for requests and service, `node tests/weapons-radio.test.mjs` for radio turns, and `node tests/weapons-world.test.mjs`
 for World selection. The last test also compares nearest matches with a full scan if the directory is installed.
 
 Drag through the speed of sound is fitted to the F-4E's published top Mach at 36,000 ft (`docs/aircraft/f4-veri.md`, section 4):
