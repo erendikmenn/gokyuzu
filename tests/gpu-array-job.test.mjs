@@ -110,6 +110,18 @@ try {
     job.free();
   }
   {
+    // The browser calls back, the game draws nothing (the open map): the
+    // queue goes on.
+    start();
+    const {render}=renderer.info,job=encoder.collect('bc5',{...size,count:8});
+    renderer.info.render={frame:0};
+    const late=timer(()=>assert.fail('the queue waits for a picture that never comes'),5000);
+    await Promise.all([nextWrite(renderer),nextWrite(renderer),job.add([{}],[[0,0,0]])]);
+    clearTimeout(late);
+    renderer.info.render=render;
+    job.free();
+  }
+  {
     // Given up halfway.
     const before=start(),job=encoder.collect('bc5',{...size,count:8});
     const adding=job.add([{}],[0,1,2,3,4,5,6,7].map(i=>[i,0,0]));
