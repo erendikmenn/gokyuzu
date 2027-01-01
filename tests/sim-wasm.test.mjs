@@ -223,6 +223,11 @@ const SCEN = [
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = i > 2700 && i < 3600 ? 1 : 0; }, secs: 110,
     expect: (ev, m) => ev.some((e) => e[0] === 'assist' && e[1].type === 'approach' && e[1].runway === 'KSFO 01L') && ev.some((e) => e[0] === 'assist' && e[1].type === 'goAround') && m.assist.app && !/KSFO 01/.test(m.assist.app.name),
     expectWhat: 'the help started on 01L, then round to another end' },
+  // the engines gone on the roll, before the take-off power: a push of the lever gives none
+  { name: 'assist take-off, no engine left', start: () => ({ x: rw28L.x + rw28L.dx * 300, z: rw28L.z + rw28L.dz * 300, heading: rw28L.course }),
+    cmds: { 120: (m) => !!m.setAssist(true), 180: (m) => m.failures.inject('engineAll', { restartable: false }), 239: (m) => m.assist.phase }, want: { 180: true, 239: 'takeoff' },
+    pilot: (i, inp) => { inp.throttle = i < 30 ? 0 : i < 240 ? 0.2 : Math.max(inp.throttle, 0.25); inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; }, secs: 10,
+    expect: (ev) => !ev.some((e) => e[0] === 'assist' && e[1].type === 'takeoffPower'), expectWhat: 'a push that gives no take-off power' },
   { name: 'route LNAV', route: true, calm: true, secs: 75, start: routeStart,
     cmds: {
       1: (m) => { const r = routeOf(m), a = along(20000, 3000), b = along(15000); r.add(a.x, a.z); r.add(b.x, b.z, { alt: 900 });

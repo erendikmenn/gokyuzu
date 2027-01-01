@@ -1245,6 +1245,20 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
     return { ok: r.ok && !heard.size && f.groundSpeed < 0.5, say: `${r.say}: ${[...heard].join(', ') || '-'}` };
   });
   check('Engine out, stopped on the runway: not a word of a take-off, whatever the lever does', quiet.every((r) => r.ok), quiet.map((r) => r.say).join('; '));
+  // on the roll already, part of the lever and no take-off power yet, when the engines go: the next push is no take-off either. With one engine left, or all of them, it is
+  const onRoll = [['a320neo', 'engineAll'], ['f16', 'engineAll'], ['f22', 'engineAll'], ['a320neo', 'engine'], ['f22', 'engine'], ['a320neo', ''], ['f16', ''], ['f22', '']].map(([id, kind]) => {
+    const e = endOf('sf', 'KSFO 28L'), world = makeWorld('sf', e.elevation), f = model(id), said = []; let lever = 0;
+    const run = (secs, to) => { lever = to; for (let i = 0; i < secs * 60; i++) { f.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: lever, brake: 0 }, world); if (f.pendingThrottle != null) { lever = f.pendingThrottle; f.pendingThrottle = null; } } };
+    f.on('assist', (i) => said.push(i.type));
+    f.reset({ x: e.x + e.dx * 300, z: e.z + e.dz * 300, heading: e.course }, world, {});
+    run(1, 0); run(0.5, 0.2); f.setAssist(true); run(0.5, 0.2);
+    const before = f.assist.phase === 'takeoff' && lever === 0.2 && !said.length;
+    if (kind) f.failures.inject(kind, { index: 1, restartable: false });
+    run(0.5, 0.2); run(0.5, 0.25);
+    const power = said.includes('takeoffPower');
+    return { ok: before && (kind === 'engineAll' ? !power && lever === 0.25 : power && lever >= 0.85), say: `${id} ${kind || 'all well'}: lever ${lever.toFixed(2)}, ${said.join(', ') || '-'}` };
+  });
+  check('Engines lost on the roll before the take-off power: a push gives none and says nothing; one engine out or none: as ever', onRoll.every((r) => r.ok), onRoll.map((r) => r.say).join('; '));
   const heli = [false, true].map((dead) => {
     const f = model('uh60'), world = makeWorld('ist', 90), heard = new Set(); f.reset({ x: 0, z: 0, heading: 0 }, world, {}); f.setAssist(true); f.on('assist', (i) => heard.add(i.type));
     if (dead) f.failures.inject('engineAll', { restartable: false });
