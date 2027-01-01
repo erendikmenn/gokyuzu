@@ -148,8 +148,9 @@ const mosaic=paint([[224,220,208],[204,214,214],[218,202,172],[196,208,190],[222
 const veranda=paint([[232,228,218],[222,208,184],[206,190,168],[228,222,212],[214,196,176],[196,200,198],[224,212,178]],[236,232,222]);
 const fins=paint([[220,216,206],[204,202,196],[212,202,182],[190,196,198],[216,212,200],[198,190,176],[208,214,212]],[222,218,208]);
 const hillside=paint([[226,218,202],[212,204,188],[222,196,168],[190,200,196],[222,206,172],[208,188,170],[200,208,186]],[226,218,202]);
-// Buenos Aires: one rendered block in seven is the red of its brick, the grey render that looks like the stone of Paris; the
-// painted houses of San Telmo and of the towns.
+// Buenos Aires: pale blocks with balconies, one in seven as red as brick; the
+// grey render that looks like the stone of Paris; the painted houses of San
+// Telmo and of the towns.
 const balcon=paint([[232,228,218],[222,212,192],[204,194,176],[228,222,212],[192,128,100],[200,202,200],[224,214,188]],[236,232,222]);
 const symil=paint([[218,208,188],[204,194,174],[214,200,174],[194,186,170],[224,216,198],[208,196,180],[188,178,160]],[226,217,198]);
 const porteno=paint([[228,216,190],[222,200,158],[216,186,154],[232,226,212],[206,200,182],[220,178,146],[216,206,184]],[236,228,210]);
@@ -159,7 +160,7 @@ const litoral=[[242,238,230],[224,210,200],[246,232,218],[208,198,190],[232,222,
 // colours of the towns, and roofs coated in red or white against the rain.
 const tezontle=[[250,246,240],[232,222,212],[214,198,188],[246,232,216],[222,206,204],[238,214,196],[206,192,184]];
 const encalada=paint([[236,226,202],[226,176,96],[206,112,84],[238,234,224],[176,196,204],[224,152,128],[212,200,146]],[240,234,220]);
-const funcional=paint([[226,220,206],[214,202,182],[208,206,198],[222,206,172],[196,196,190],[218,190,160],[228,224,214]],[232,226,212]);
+const funcional=paint([[238,236,230],[214,202,182],[176,112,88],[222,206,172],[188,190,188],[218,190,160],[226,220,206]],[232,226,212]);
 const colonia=paint([[228,218,196],[222,188,140],[206,206,200],[214,160,128],[226,212,164],[188,202,196],[232,224,212]],[232,224,208]);
 const coated=paint([[162,88,70],[204,198,188],[176,104,82],[188,182,172],[150,84,70],[212,208,200],[172,148,134]],[212,206,198]);
 
@@ -2078,11 +2079,11 @@ export const regions=[{
   ],
   palaces:[[-23.5351,-46.6353,12,19]],                 // Estação da Luz, whose walls the map hides
   age:.16,
-  tiled:[.3,.14,.82],
+  tiled:[.6,.14,.82,.1],
   deck:'roof_concrete',
   clay:true,
   noHalls:true,
-  pitched:[420,10],
+  pitched:[420,15.5],
   towers:{office:['glass_dark','glass_blue','brazil_brise','grid_precast','brazil_brise','ribbon_light','glass_dark','brazil_pastilha'],
     flats:['brazil_varanda','highrise_res','brazil_pastilha','brazil_varanda','glass_res','brazil_varanda'],tints:smoked},
 },{

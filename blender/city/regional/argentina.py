@@ -75,7 +75,7 @@ def rational():
                 box(q, q + 0.08, -0.72, 0.0, z + 0.1, z + 0.62, edge)
             rails(x0 - 0.33, x1 + 0.33, z + 0.62, -0.77, iron, h=0.38, step=0.5)
             course(ox, z + 0.78, 0.07, 0.04, edge)
-    front(163, wall, edge, frame, [(0.3, 1.6), (2.4, 1.5), (5.15, 2.2)], 0.9, 2.4, depth=0.16, lights=[(3, 1), (2, 1), (3, 1)], transom=None, fw=0.05, w=0.04, out=0.03,
+    front(163, wall, edge, frame, [(0.3, 1.5), (2.2, 1.4), (5.0, 2.3)], 0.9, 2.4, depth=0.16, lights=[(3, 1), (2, 1), (3, 1)], transom=None, fw=0.05, w=0.04, out=0.03,
           doors=(1, 4), extra=more, strings=())
 
 

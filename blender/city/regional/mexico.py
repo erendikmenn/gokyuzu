@@ -42,13 +42,12 @@ def tezontle():
 
 
 def painted():
-    """Coyoacán, Puebla, Oaxaca, Guanajuato, Mérida: strong paint over a darker foot, white frames, iron cages, spouts."""
+    """Coyoacán, Puebla, Oaxaca, Guanajuato, Mérida: strong paint, white frames, iron cages, spouts."""
     wall, trim, frame, iron = photo.plaster('wall', (240, 234, 220), dirt=0.16), m_plain('trim', (244, 240, 230), rough=0.9, tint=0.1, noise=0.07), m_plain('frame', (86, 60, 42), noise=0.03), iron_mat()
-    foot, pot, leaf = photo.plaster('foot', (170, 132, 118), dirt=0.2), m_plain('pot', (164, 94, 62), rough=0.9), m_plain('leaf', (70, 100, 50), rough=0.95, noise=0.4)
+    pot, leaf = m_plain('pot', (164, 94, 62), rough=0.9), m_plain('leaf', (70, 100, 50), rough=0.95, noise=0.4)
     from spain import pots_on
 
     def more(ox, oz, fh, holes):
-        box(ox, ox + Cell.W, -0.02, 0.0, oz, oz + 0.75, foot)
         for i, (x0, x1, z0, z1) in enumerate(holes):
             if i in (0, 2, 3):                       # an iron cage in front of the window
                 a, c = x0 - 0.1, x1 + 0.1
@@ -63,7 +62,7 @@ def painted():
                 pots_on(x0 - 0.1, 3, 0.4, z0 - 0.02, -0.32, pot, leaf)
         for x in (ox + 2.25, ox + 7.4):
             box(x - 0.06, x + 0.06, -0.4, 0.0, oz + Cell.H - 0.62, oz + Cell.H - 0.52, trim)
-    front(172, wall, trim, frame, [(0.3, 1.0), (2.9, 1.0), (5.6, 1.0)], 1.05, 2.85, depth=0.24, lights=(2, 3), transom=None, w=0.16, out=0.05,
+    front(172, wall, trim, frame, [(0.3, 1.0), (2.8, 1.0), (5.6, 1.0)], 1.05, 2.85, depth=0.24, lights=(2, 3), transom=None, w=0.16, out=0.05,
           doors=(4, 5), extra=more, strings=((-0.1, 0.12, 0.1),))
 
 
