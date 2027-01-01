@@ -442,8 +442,10 @@ function checkCruiseMap() {
 const skyWanted = () => cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
 let cloudPlan = null;   // (a promise: what the programs of the world have to know of the clouds while it is being made)
 function planSky() {
-  const sky = skyWanted();
-  return (cloudPlan = sky && loadCode(() => import('../world-sf/cloud-plan.js')).then((m) => m.planClouds(sky)).catch((e) => { console.warn('[clouds] no plan', e); return null; }));
+  const sky = skyWanted(), other = terrainBackup && savedWeather(terrainBackup, new URLSearchParams()).get('hava');
+  if (!sky || (other && other !== sky.kind)) return null;   // (the flight may still go back to a save in another weather: then nobody knows before prepareClouds)
+  // (the world does not wait long for it: it can also be told later)
+  return (cloudPlan = inTime(loadCode(() => import('../world-sf/cloud-plan.js')).then((m) => m.planClouds(sky)).catch((e) => { console.warn('[clouds] no plan', e); return null; }), 3000));
 }
 async function prepareClouds() {
   const sky = skyWanted();

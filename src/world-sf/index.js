@@ -61,7 +61,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
   /** part: about to be linked; without one: the scene is. */
   const tell = (part) => { try { dress(part); } catch (e) { dress = null; console.warn('[world] beforeLinking', e); } };
-  let dress = null, undressed = new Set();   // (world.beforeLinking; what was linked behind the loading screen before somebody had asked for it)
+  let dress = null, planned = false, undressed = new Set();   // (world.beforeLinking; planned: only a plan has been given so far; what was linked behind the loading screen before somebody had asked for it)
   ctx.precompile = (obj, soon = false) => {
     if (dress) tell(obj); else undressed?.add(obj);
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
@@ -80,7 +80,11 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // here and awaited below, so the prewarm download still overlaps the environment; the stand-ins wait for it (the
   // bridge night materials need ctx.nightK).
   // clouds: the promise of a plan (cloud-plan.js) or of null. From here on every material has the clouds' part in its program.
-  const environmentP = Promise.all([createEnvironment(ctx), clouds]).then(([e, plan]) => { ctx.nightK = e.night; if (plan) dress = plan.begin(scene, e.night > 0); return e; });
+  const environmentP = Promise.all([createEnvironment(ctx), clouds]).then(([e, plan]) => {
+    ctx.nightK = e.night;
+    if (plan) try { dress = plan.begin(scene, e.night > 0); planned = true; } catch (err) { console.warn('[world] clouds', err); }   // (a world without clouds is still one)
+    return e;
+  });
   const prewarmP = packs && packs.prewarm ? loader.loadGLTF(A + packs.prewarm).then(async (g) => {
     await environmentP;
     const nightBridge = bridgeNightEnabled(ctx);
@@ -249,7 +253,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     setEarly() { ctx.early = true; },
     /** fn(object): called with everything that comes, before its programs are linked, to change its materials (clouds.js: their shade and the rain); fn() when the scene's are about to be. */
     beforeLinking(fn) {
-      dress = fn;
+      dress = fn; planned = false;
       // what has been linked as it was is linked again as it will be drawn, and that begins now, beside the download of the aircraft
       const again = undressed; undressed = null;
       if (again) for (const obj of again) ctx.precompile(obj);
@@ -290,6 +294,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       if (!terrain.skyFrame) terrain.update(dt, cam);
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
+      if (planned && dress) tell();   // (no clouds came after all: what comes in has to look for the programs of its stand-ins, which have their part)
     },
   };
 }

@@ -11,10 +11,10 @@ export function planClouds({ kind, seed }) {
   if (kind === 'levha') return null;
   const { rains } = createCloudField({ kind, seed });
   const plan = {
-    kind, night: null, uniforms: null, rain: null, storm: null, dress: null,
+    uniforms: null, rain: null, storm: null, standing: null, wetten: null, dress: null,
+    late: false,   // (clouds.js: the world was made without it)
     /** As soon as the world knows its hour. Returns dress(part): for an object before its programs are linked; without one, for all that is in the scene. */
     begin(scene, night) {
-      plan.night = night;
       plan.storm = rains ? stormUniforms(night) : null;
       plan.rain = rains ? rainUniforms() : null;
       plan.uniforms = groundUniforms({ rain: plan.rain, storm: plan.storm });
@@ -22,7 +22,7 @@ export function planClouds({ kind, seed }) {
       const standing = shadeStanding(scene, plan.uniforms, { storm: rains, night }), wet = rains ? wetPavements(scene, plan.uniforms) : null;
       plan.standing = standing;
       /** The pavements that are in the scene: World's are somewhere below its one layer, the other maps have a layer of airports. */
-      plan.wetten = wet && (() => { const fields = scene.getObjectByName('world-terrain') || scene.getObjectByName('airports'); if (fields) wet(fields); });
+      plan.wetten = wet && (() => { const fields = ['world-terrain', 'airports'].map((n) => scene.children.find((o) => o.name === n)).find(Boolean); if (fields) wet(fields); });
       return (plan.dress = (part) => {
         if (part) { standing(part); if (wet) wet(part); } else { standing(); standing.edges(); if (wet) plan.wetten(); }
       });

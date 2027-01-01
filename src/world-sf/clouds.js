@@ -150,7 +150,7 @@ export function installClouds({ renderer, state, wanted, params, fine = false, p
   }
   noise = clouds.noise = createCloudNoise(clouds.stage);
   volume = clouds.volume = createCloudVolume({ stage: clouds.stage, field, sunDir: env.lightDirection });
-  if (!plan?.dress || plan.kind !== wanted.kind || plan.night !== env.night > 0) { plan = planClouds(wanted); plan.begin(scene, env.night > 0); plan.late = true; }   // (the world was made without one: its materials change now)
+  if (!plan?.dress) { plan = planClouds(wanted); plan.begin(scene, env.night > 0); plan.late = true; }   // (the world was made without one: its materials change now)
   const bolts = plan.storm, stormy = field.recipe.lattices.some((l) => l.kind === 'storm');
   march = clouds.march = createCloudMarch({ stage: clouds.stage, volume, noise, env: { ...env, night: env.night, keyAt }, storm: bolts });
   march.divide = raysOf(fine ? 'ultra' : 'high');
