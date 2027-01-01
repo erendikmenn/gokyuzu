@@ -9,6 +9,7 @@ import { eastRiver } from './bridge-east-river.js';
 import { quayLanding, seine } from './bridge-seine.js';
 import { joinMouths } from './bridge-mouths.js';
 import { supports } from './bridge-supports.js';
+import { widths } from './bridge-widths.js';
 import { polygons } from './city-zones.js';
 
 // A restricted upper-floor footway on an airport apron represents the
@@ -22,14 +23,6 @@ function onApron(air,extent) {
     return x>=0&&x<size&&z>=0&&z<size&&mask[z*size+x];
   });
 }
-
-// Fallback widths include the edges of the slab. The transport class
-// alone never indicates a crossing.
-const widths=new Map(Object.entries({
-  motorway:14, trunk:12, primary:11, secondary:9.5, tertiary:8, minor:7,
-  busway:7, bus_guideway:5, raceway:9, service:4.8, track:3.8,
-  rail:4.8, transit:4, path:2.7, bridge:8,
-}));
 
 function lengthOf(points) {
   let length=0;

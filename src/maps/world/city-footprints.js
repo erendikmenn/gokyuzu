@@ -59,9 +59,8 @@ const touches=(rings,near,scale)=>near.length>0&&rings[0].some(a=>near.some(q=>q
 
 // Does a bridge or an elevated road pass over this outline, or a lane beside it?
 function spanned(rings,x0,z0,x1,z1,spans,extent,scale) {
-  const pad=5/scale;
-  return spans.some(([a,b,size])=>{
-    const k=extent/size,ax=a.x*k,ay=a.y*k,dx=b.x*k-ax,dy=b.y*k-ay;
+  return spans.some(([a,b,size,side])=>{
+    const pad=side/scale,k=extent/size,ax=a.x*k,ay=a.y*k,dx=b.x*k-ax,dy=b.y*k-ay;
     if(Math.min(ax,ax+dx)>x1+pad||Math.max(ax,ax+dx)<x0-pad||Math.min(ay,ay+dy)>z1+pad||Math.max(ay,ay+dy)<z0-pad)return false;
     const near=p=>{
       const t=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1)));

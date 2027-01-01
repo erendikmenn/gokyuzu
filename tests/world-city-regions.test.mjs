@@ -584,11 +584,18 @@ for(const [lat,lon,drawn,five=1] of [[28.63317,77.21932,0],[28.6414,77.22053,0],
   const span=40030228.88*Math.cos(lat*Math.PI/180)/16384,u=(fx-x)*4096,v=(fy-y)*4096,box=(a,b)=>[[0,0],[28,0],[28,28],[0,28],[0,0]].map(([i,j])=>({x:u+a+i,y:v+b+j}));
   const houses=[box(0,0),box(32,0),box(64,0),box(0,90),box(32,90),box(64,90)];
   const layer={length:6,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[houses[i]]})};
-  const heights=kind=>footprints(layer,span,x,y,cityZones({transportation:{length:1,extent:4096,feature:()=>({type:2,properties:{class:'motorway',...kind},loadGeometry:()=>[[{x:u-200,y:v+14},{x:u+300,y:v+14}]]})}},span))
+  const heights=(kind,far=14,size=4096)=>footprints(layer,span,x,y,cityZones({transportation:{length:1,extent:size,feature:()=>({type:2,properties:{class:'motorway',...kind},loadGeometry:()=>[[-200,300].map(a=>({x:(u+a)*size/4096,y:(v+far)*size/4096}))]})}},span))
     .map(p=>[p.cz<(v+50-2048)*span/4096,p.height]);
   const under=heights({brunnel:'bridge'}).filter(p=>p[0]).map(p=>p[1]),beside=heights({brunnel:'bridge'}).filter(p=>!p[0]).map(p=>p[1]);
   assert.deepEqual(under,[5,5,5],'houses under the road');
   assert.ok(beside.some(h=>h>9)&&heights({}).filter(p=>p[0]).some(p=>p[1]>9),'houses elsewhere '+beside);
+  // The houses end at 28. A motorway is 14 m wide, so what stands 7 m from its
+  // middle would touch the deck; a lane is narrower. A foot bridge holds nobody down.
+  const low=(...at)=>heights(...at).filter(p=>p[0]).every(p=>p[1]===5),m=4096/span,bridge='bridge';
+  assert.ok(low({brunnel:bridge},14,2048),'another extent');
+  assert.deepEqual([4,8,10].map(d=>low({brunnel:bridge},28+d*m)),[true,true,false]);
+  assert.deepEqual([4,6,8].map(d=>low({brunnel:bridge,class:'minor'},28+d*m)),[true,false,false]);
+  assert.ok(!low({brunnel:bridge,class:'path'}),'foot bridge');
 }
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters,...r.under])assert.equal(at(lat,lon),r.id,lat+','+lon);
