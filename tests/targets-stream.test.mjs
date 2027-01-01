@@ -156,7 +156,7 @@ for (const [how, precompile] of [['is linked', () => Promise.resolve()], ['could
   check('away and back while it is linked: only the new one comes up', go.length === 2 && early === 0 && f.group.children.length === 1); f.stream.dispose();
 }
 {
-  const f = flight(land, { quality: { cityShadows: false } }); await f.at(300, 50); check('no shadows where the setting has none', seen(f.group).length > 1 && seen(f.group).every((m) => !m.castShadow)); f.stream.dispose();
+  const f = flight(land, { quality: { cityShadows: false } }); await f.at(300, 50, { n: 30 }); check('no shadows where the setting has none', seen(f.group).length > 1 && seen(f.group).every((m) => !m.castShadow)); f.stream.dispose();
 }
 
 // ---- the World terrain
