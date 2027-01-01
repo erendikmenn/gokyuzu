@@ -23,12 +23,13 @@ export function digest(lines) {
   const entered = new Map();
   const rows = [...sessions.values()].map((s) => {
     const line = (k) => s.line.map((l) => l[k]).filter(Number.isFinite), page = (k) => s.report.map((l) => l[k]).filter(Number.isFinite);
+    const share = (k) => { const l = s.report.filter((r) => Number.isFinite(r[k])), all = sum(l.map((r) => r.secs || 10)); return all ? Math.round(sum(l.map((r) => r[k] * (r.secs || 10))) / all) : null; };      // (a long time at the back is one report)
     const again = entered.get(s.player) || 0; entered.set(s.player, again + 1);
     return {
       at: s.from, room: s.room, name: s.name, again, city: s.city, country: s.country, net: s.net, browser: s.browser, system: s.system, aircraft: s.aircraft, map: s.map, secs: s.closed?.secs ?? null,
       rttMin: line('rtt').length ? line('rtt').reduce((a, b) => Math.min(a, b)) : null, rtt50: at(line('rtt50'), 0.5), rtt95: at(line('rtt95'), 0.95), rttMax: most(line('rttMax')), jitter: at(line('jitter'), 0.5),
       behind50: at(page('behind50'), 0.5), behind95: at(page('behind95'), 0.95), off50: at(page('off50'), 0.5), off95: at(page('off95'), 0.95), uneven: at(page('uneven95'), 0.95), missing: at(page('missing'), 0.5), weak: sum(page('weak')), lost: sum(page('lost')), cuts: sum(page('cuts')),
-      fps: at(page('fps'), 0.5), frame95: at(page('frame95'), 0.95), frameMax: most(page('frameMax')), slow: sum(page('slow')), hidden: at(page('hidden'), 0.5), paced: at(page('paced'), 0.5),
+      fps: at(page('fps'), 0.5), frame95: at(page('frame95'), 0.95), frameMax: most(page('frameMax')), slow: sum(page('slow')), hidden: share('hidden'), paced: share('paced'),
       outMB: Math.round(sum(line('outKB')) / 100) / 10, end: s.closed ? LOST[s.closed.code] || String(s.closed.code) : 'sürüyor',
     };
   });

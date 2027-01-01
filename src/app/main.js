@@ -2106,7 +2106,7 @@ function simulate(dt, t0) {
     const apronView=state.groundOps?.film(cameraRig,camera);
     guardCamera();   // robustness hook
     state.weapons?.update(effectDt);
-    state.online?.show(frameAt, rdt, mode !== 'flight');
+    state.online?.show(frameAt, rdt, pacer.stats.mode !== 'flight');
     const view = apronView || state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
     rig.setView(view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);

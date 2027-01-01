@@ -109,7 +109,13 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
 {
   const f = flight({ players: own, link: 'over', why: 'sent-away' }); assert.equal(f.online.others.size, 0); f.online.begin(); f.online.show(clock(), 1 / 60);
   assert.match(f.said.at(-1), /odadan çıkardı/); assert.match(f.hud.element.querySelector('.gko-panel').textContent, /odadan çıkardı/);
-  const g = flight({ players: own }), sign = () => g.hud.element.querySelector('.gko-pill').textContent; g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/); g.say('link', 'off'); assert.ok(!sign().includes('◎')); g.say('link', 'on'); g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/);
+  const g = flight({ players: own }), sign = () => g.hud.element.querySelector('.gko-pill').textContent; g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/); g.say('link', 'off'); assert.ok(!sign().includes('◎')); g.say('players', [person(0), person(1, { mark: 0 })]); assert.ok(!sign().includes('◎'), 'nor from an old list'); g.say('link', 'on'); g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/);
+}
+// ---- the page goes to the back for a while and comes back: no slow frame of it
+{
+  const f = flight({ players: own }); let at = clock() + 50; const go = (n) => { for (let i = 0; i < n; i++) f.online.show(at += 1 / 60, 1 / 60); };
+  go(120); document.hidden = true; document._fire({ type: 'visibilitychange' }); document.hidden = false; at += 20; go(60);
+  const [m] = f.client.told; assert.ok(m.hidden > 80 && m.slow === 0 && m.frameMax < 20 && Math.abs(m.secs - 22) < 1, JSON.stringify(m));
 }
 // ---- somebody whose page is at the back said their last word while this one was loading: they stand there
 {

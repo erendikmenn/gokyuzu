@@ -50,7 +50,7 @@ export function createReport({ client, others, every = REPORT_MS }) {
         rtt50: part(rtts, 0.5), rtt95: part(rtts, 0.95), rttMax: part(rtts, 1), jitter: part(steps, 0.5),
         behind50: behind.part(0.5), behind95: behind.part(0.95), uneven95: uneven.part(0.95), guess95: guess.part(0.95), off50: off.part(0.5), off95: off.part(0.95),
         weak, lost, cuts, missing: came + missed ? 100 * missed / (came + missed) : undefined,
-        fps: drawn ? count / drawn * 1000 : undefined, frame95: frames.part(0.95), frameMax: longest || undefined, slow, hidden: 100 * hidden / ((at - from) * 1000), paced: 100 * slowed / ((at - from) * 1000),
+        secs: at - from, fps: drawn ? count / drawn * 1000 : undefined, frame95: frames.part(0.95), frameMax: longest || undefined, slow, hidden: 100 * hidden / ((at - from) * 1000), paced: 100 * slowed / ((at - from) * 1000),
         others: Math.min(MAX_PLAYERS, others.size), near: Number.isFinite(near) ? near : undefined, inKB: (client.bytes.in - bytes.in) / 1000, outKB: (client.bytes.out - bytes.out) / 1000,
       });
       if (sent) fresh(at);

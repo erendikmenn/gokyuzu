@@ -160,7 +160,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     const nameOf = new Map(client.players.map((p) => [p.slot, p.name])), on = new Map();
     for (const p of client.players) if (p.mark !== null && p.mark !== undefined) on.set(p.mark, [...(on.get(p.mark) || []), p.slot === client.slot ? $t('sen') : p.name]);
     for (const [slot, o] of others) { const by = (on.get(slot) || []).join(', '); if (o.by !== by) { o.by = by; o.tagMark.textContent = !by ? '' : on.get(slot).length > 1 ? `◎ ${on.get(slot).length}` : `◎ ${by}`; o.tagText = null; } }
-    onMe = (on.get(client.slot) || []).join(', '); pillMark.textContent = onMe ? `◎ ${onMe}` : ''; panelAt = -1;
+    onMe = client.link === 'on' ? (on.get(client.slot) || []).join(', ') : ''; pillMark.textContent = onMe ? `◎ ${onMe}` : ''; panelAt = -1;
     for (const p of client.players) {
       const was = marked.get(p.slot) ?? null, mark = p.mark ?? null;
       if (mark !== was && mark !== null && p.slot !== client.slot && flying) { if (mark === client.slot) say($t`${p.name} sana kilitlendi`); else say($t`${p.name}, ${nameOf.get(mark)} hedefine kilitlendi`); }
