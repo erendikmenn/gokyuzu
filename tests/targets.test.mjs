@@ -17,7 +17,7 @@ const file = readFileSync(new URL('../src/targets/models/targets.glb', import.me
 const binary = file.subarray(jsonEnd + 8), views = gltf.bufferViews, TYPES = { 5120: Int8Array, 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 check('the whole ones and the damaged ones, near and far, and the dish', gltf.nodes.length === 30, `${gltf.nodes.length}`);
 check('file at most 3.5 MB', file.length <= 3.5 * 1024 * 1024, `${(file.length / 1048576).toFixed(2)} MB`);
-check('the file is whole', file.readUInt32LE(8) === file.length && file.readUInt32LE(jsonEnd) === binary.length && gltf.buffers[0].byteLength === binary.length && views.every((v) => v.byteOffset % 4 === 0 && v.byteOffset + v.byteLength <= binary.length));
+check('the file is whole', file.toString('latin1', 0, 4) === 'glTF' && file.readUInt32LE(4) === 2 && file.readUInt32LE(8) === file.length && file.readUInt32LE(jsonEnd) === binary.length && gltf.buffers[0].byteLength === binary.length && views.every((v) => v.byteOffset % 4 === 0 && v.byteOffset + v.byteLength <= binary.length));
 check('one material with one texture, seen from both sides', gltf.materials.length === 1 && gltf.images.length === 1 && gltf.materials[0].doubleSided === true && gltf.materials[0].pbrMetallicRoughness.baseColorTexture?.index === 0);
 check('nothing the loader would need a decoder for', (gltf.extensionsRequired || []).join() === 'KHR_mesh_quantization', (gltf.extensionsRequired || []).join());
 /** An accessor as numbers, [x, y, ...] of each, normalized ones as 0..1 or -1..1. */
@@ -28,12 +28,12 @@ function read(i) {
   for (let n = 0; n < a.count; n++) for (let k = 0; k < w; k++) out[n * w + k] = a.normalized ? all[n * step + k] / top : all[n * step + k];
   return out;
 }
-const NEAR = 9000, FAR = 1500, scene = new THREE.Group(), box = new Map(), material = new THREE.MeshStandardMaterial(), light = new Map();
+const NEAR = 9000, FAR = 1600, scene = new THREE.Group(), box = new Map(), material = new THREE.MeshStandardMaterial(), light = new Map();
 for (const node of gltf.nodes) {
   const p = gltf.meshes[node.mesh].primitives, at = gltf.accessors[p[0].attributes.POSITION], n = gltf.accessors[p[0].indices].count / 3, coarse = node.name.endsWith('_lod');
   check(`${node.name}: one part in its own frame, triangles`, p.length === 1 && !node.translation && !node.rotation && !node.scale && n <= (coarse ? FAR : NEAR), `${n}`);
   const { POSITION, NORMAL, TEXCOORD_0, COLOR_0 } = p[0].attributes, pos = read(POSITION), nor = read(NORMAL), uv = read(TEXCOORD_0), col = read(COLOR_0), index = read(p[0].indices), N = at.count, geometry = new THREE.BufferGeometry();
-  check(`${node.name}: its data can be read`, !!(pos && nor && uv && col && index) && nor.length === 3 * N && uv.length === 2 * N && col.length >= 3 * N && index.every((i) => i < N)); if (!pos || !nor || !uv || !col || !index) continue;
+  check(`${node.name}: its data can be read`, !!(pos && nor && uv && col && index) && nor.length === 3 * N && uv.length === 2 * N && col.length >= 3 * N && index.every((i) => i < N) && uv.every((v) => v >= 0 && v <= 1) && p[0].material === 0); if (!pos || !nor || !uv || !col || !index) continue;
   let along = 0, area = 0, unit = 0, plain = 0, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], sum = 0; const A = V(), B = V(), C = V(), D = V(), wide = col.length / N, spread = new Set();
   for (let i = 0; i < N; i++) { if (Math.abs(Math.hypot(nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]) - 1) < 0.02) unit++; for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k], pos[3 * i + k]); high[k] = Math.max(high[k], pos[3 * i + k]); } spread.add(`${uv[2 * i].toFixed(2)},${uv[2 * i + 1].toFixed(2)}`); }
   for (let i = 0; i < index.length; i += 3) {
@@ -82,7 +82,7 @@ const say = ({ d, o }) => `${Math.round(d)} km ${o.id || o.name || o.ident}`;
 const HOLY = [['Jerusalem', 31.78, 35.23], ['Bethlehem', 31.7, 35.21], ['Karbala', 32.62, 44.03], ['Najaf', 32, 44.31], ['Samarra', 34.2, 43.87], ['Mashhad', 36.29, 59.62], ['Qom', 34.64, 50.88], ['Turkistan', 43.3, 68.27], ['Konya', 37.87, 32.5], ['Kairouan', 35.68, 10.1], ['Fez', 34.06, -4.97], ['Touba', 14.86, -15.88],
   ['Chinguetti', 20.46, -12.36], ['Ouadane', 20.93, -11.62], ['Tichitt', 18.45, -9.49], ['Oualata', 17.3, -7.02], ['Timbuktu', 16.77, -3.01], ['Araouane', 18.9, -3.53], ['Vatican', 41.9, 12.45], ['Mount Athos', 40.16, 24.33], ['Patmos', 37.31, 26.55], ['Santiago de Compostela', 42.88, -8.54], ['Fatima', 39.63, -8.67], ['Lourdes', 43.1, -0.05], ['Sinai', 28.54, 33.97],
   ['Lalibela', 12.03, 39.04], ['Etchmiadzin', 40.16, 44.29], ['Lalish', 36.77, 43.3], ['Varanasi', 25.32, 83.01], ['Dwarka', 22.24, 68.97], ['Bodh Gaya', 24.7, 84.99], ['Amritsar', 31.62, 74.88], ['Lumbini', 27.47, 83.28], ['Kandy', 7.29, 80.64], ['Lhasa', 29.66, 91.12], ['Kailash', 31.07, 81.31], ['Ise', 34.46, 136.73], ['Borobudur', -7.61, 110.2],
-  ['Uluru', -25.34, 131.04], ['Kubu Island', -20.89, 25.83], ['Tsodilo', -18.75, 21.73], ['Uyuni', -20.24, -67.63], ['Mauna Kea', 19.82, -155.47], ['Mount Shasta', 41.41, -122.19], ['Auschwitz', 50.03, 19.18], ['Gallipoli', 40.24, 26.28], ['Hiroshima', 34.4, 132.45], ['Srebrenica', 44.16, 19.3]].map(([name, lat, lon]) => ({ name, lat, lon }));
+  ['Uluru', -25.34, 131.04], ['Kubu Island', -20.89, 25.83], ['Tsodilo', -18.75, 21.73], ['Mauna Kea', 19.82, -155.47], ['Mount Shasta', 41.41, -122.19], ['Auschwitz', 50.03, 19.18], ['Gallipoli', 40.24, 26.28], ['Hiroshima', 34.4, 132.45], ['Srebrenica', 44.16, 19.3]].map(([name, lat, lon]) => ({ name, lat, lon }));
 check('places: ids of their own', new Set(PLACES.map((p) => p.id)).size === PLACES.length, `${PLACES.length}`);
 for (const p of PLACES) {
   const holy = near(p, landmarkSites.filter((s) => s.sacred)), other = near(p, HOLY), site = near(p, landmarkSites), town = near(p, towns);

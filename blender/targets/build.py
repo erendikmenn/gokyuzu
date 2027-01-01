@@ -5,7 +5,6 @@
 Every thing has four models: <name>, <name>_hurt (damaged) and a coarse copy of each for afar (_lod). radar_dish turns on the whole radar.
 """
 import json
-import math
 import os
 import struct
 import sys

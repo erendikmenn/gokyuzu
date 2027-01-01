@@ -70,8 +70,7 @@ function step(dt) {
   for (const t of shown) t.turn(dt); fx.update(dt, camera.position);
 }
 const bar = document.getElementById('bar'), info = document.getElementById('info'), button = (text, go) => { const b = document.createElement('button'); b.textContent = text; b.onclick = go; bar.append(b); };
-for (const k of Object.keys(TARGETS)) button(k, () => show(k));
-for (const p of PLACES) button(p.id, () => show(p.id));
+for (const k of [...Object.keys(TARGETS), ...PLACES.map((p) => p.id)]) button(k, () => { hurt = false; show(k); });
 button('whole / damaged', () => set(!hurt));
 button('▶ with the effects', () => { if (!sound && num('sound', 1)) { const ctx = new AudioContext(); sound = createFxSound({ context: ctx, out: ctx.destination }); } play(); });
 

@@ -67,7 +67,7 @@ def hangar(near, hurt, T):
         if near:
             p.block(x0 + 1.4, x1 - 1.4, -L - off - 0.15, -L - off - 0.11, 3.6, 4.6, trim, T['glass'])
         if hurt and i == 2:
-            p.moved(lean(pitch=-89, turn=6, at=(W - 4.5, -L - off, 0.15), to=(W - 7.4, -L + 0.5, 0.45)), at)
+            p.moved(lean(pitch=-89, turn=6, at=(W - 4.5, -L - off, 0.15), to=(W - 7.4, -L + 0.5, 0.15)), at)
     # frames inside: seen through the doors and the holes
     if near:
         for i in range(7):
@@ -132,7 +132,8 @@ def dish(near, hurt, T):
                 p.bar((a[0], a[1] + 0.24, a[2]), (b[0], b[1] + 0.24, b[2]), 0.1, DARK, 0.14)
         for a in (-1, 1):
             p.bar((a * 1.3, bend(1.3, 1.6) + 0.25, 1.6), (a * 0.5, 1.2, 0.55), 0.14, DARK)
-            p.bar((a * 1.3, bend(1.3, 3.4) + 0.25, 3.4), (a * 0.5, 1.28, 0.55), 0.12, DARK)
+            p.bar((a * 1.3, bend(1.3, 3.4) + 0.25, 3.4), (a * 0.9, 1.82, 1.9), 0.12, DARK)
+            p.bar((a * 0.9, 1.82, 1.9), (a * 0.5, 1.3, 0.5), 0.12, DARK)
     p.block(-0.8, 0.8, -0.7, 1.35, 0, 0.6, STEEL, T['plate'])
     tip = (0, -2.1, 1.7) if not hurt else (1.1, -1.5, 0.7)
     p.bar((0, -0.5, 0.45), tip, 0.2, STEEL, 0.26)
@@ -249,7 +250,7 @@ def fuel(near, hurt, T):
                 z *= 1 - 0.26 * v * noise3(math.cos(a) * 1.4 + 7, math.sin(a) * 1.4, 0.5)
             return x0 + q * math.sin(a), s0 - q * math.cos(a), 0.1 + z
         torn = dict(torn=holes, curl=0.5, grain=1.1) if holes else {}
-        p.surface(wall, seg + (seg // 2 if state and near else 0), (10 if state else 4) if near else 1, colour, T['plate'], 4 if near else 2, 1, **torn)
+        p.surface(wall, seg + (seg // 2 if state and near else 0), (10 if state else 4) if near else 3 if state else 1, colour, T['plate'], 4 if near else 2, 1, **torn)
         if not soft:
             p.surface(lambda u, v: (x0 + r * (1 - v) * math.sin(2 * math.pi * u), s0 - r * (1 - v) * math.cos(2 * math.pi * u), 0.1 + h + r * 0.14 * (1 - (1 - v) ** 2)), seg, 3 if near else 1, colour, T['plate'], 4, 3 if near else 1)
         elif near:                                         # its roof lies inside
@@ -303,7 +304,7 @@ def fuel(near, hurt, T):
 
 
 # ------------------------------------------------------------------------------------------------ trucks
-def wheel(p, x, s, near, flat=False, r=0.6, w=0.38, cell=None):
+def wheel(p, x, s, near, flat=False, r=0.6, w=0.38):
     k = 1 if x > 0 else -1
     q = Part()
     c, rim = RUBBER if not flat else CHAR, SAND if not flat else RUSTY
@@ -319,7 +320,7 @@ def wheel(p, x, s, near, flat=False, r=0.6, w=0.38, cell=None):
 def chassis(near, hurt, T):
     """A three-axled truck without its load: front at s = -3.75."""
     p = Part()
-    p.wheels = []
+    p.wheels, X = [], 1.22
     body = srgb('#8c7b58') if not hurt else srgb('#5c5040')
     for a in (-1, 1):
         p.bar((a * 0.45, -3.3, 0.95), (a * 0.45, 3.7, 0.95), 0.12, BLACK, 0.26)
@@ -329,13 +330,14 @@ def chassis(near, hurt, T):
             p.wheels += range(at, len(p.v))
         if near:
             p.surface(lambda u, v: (a * (0.80 + 0.42 * v), -2.35 - 0.76 * math.cos(math.pi * u), 0.6 + 0.76 * math.sin(math.pi * u)), 10, 1, BLACK)
+            p._add([(a * 0.8, -2.35 - 0.76 * math.cos(math.pi * i / 10), 0.6 + 0.76 * math.sin(math.pi * i / 10)) for i in range(11)], [tuple(range(11))], BLACK)
+            p.sheet((a * 0.8, -3.72, 1.0), (a * X, -3.72, 1.0), (a * X, -3.0, 1.0), (a * 0.8, -3.0, 1.0), 1, 1, body)
             p.block(a * 0.95 - 0.26, a * 0.95 + 0.26, -0.9, 0.35, 0.62, 1.12, DARK, T['plate'], bottom=True)
             p.block(a * 1.03 - 0.2, a * 1.03 + 0.2, 3.35, 3.38, 0.35, 0.95, RUBBER)
     for s in (-2.35, 1.35, 2.65):
         p.bar((-0.9, s, 0.6), (0.9, s, 0.6), 0.16, BLACK)
     # the cab: a section along x, its windows cells of the texture
     side = [(-3.72, 1.0), (-3.75, 1.9), (-3.45, 2.85), (-1.75, 2.9), (-1.62, 1.9), (-1.62, 1.0)]
-    X = 1.22
     for a in (-1, 1):
         lower, upper = [side[0], side[1], side[4], side[5]], [side[1], side[2], side[3], side[4]]
         if near:                                           # with the opening for the wheel
@@ -349,16 +351,17 @@ def chassis(near, hurt, T):
             o = a * 0.012
             win = [(a * (X - 0.01) + o, -3.5, 1.98), (a * (X - 0.01) + o, -2.35, 1.98), (a * (X - 0.085) + o, -2.35, 2.66), (a * (X - 0.085) + o, -3.32, 2.66)]
             p.sheet(*win, 1, 1, CHAR if hurt else GLASS)
-            p.bar((a * 1.24, -2.3, 1.1), (a * 1.24, -2.3, 1.95), 0.025, DARK)
+            p.bar((a * 1.24, -2.3, 1.39), (a * 1.24, -2.3, 1.95), 0.025, DARK)
             p.bar((a * 1.24, -2.5, 1.75), (a * 1.27, -2.38, 1.75), 0.04, BLACK)
             p.block(a * 1.45 - 0.09, a * 1.45 + 0.09, -3.66, -3.6, 1.95, 2.4, BLACK, bottom=True)
             p.bar((a * 1.2, -3.6, 2.5), (a * 1.45, -3.63, 2.4), 0.03, BLACK)
             p.block(a * 1.05 - 0.2, a * 1.05 + 0.2, -3.5, -3.1, 0.55, 0.62, BLACK, bottom=True)
-    for (s0, z0), (s1, z1) in zip(side, side[1:] + side[:1]):
+    for (s0, z0), (s1, z1) in zip(side, side[1:] + ([] if near else side[:1])):
         w0, w1 = X - (0.10 if z0 > 2 else 0), X - (0.10 if z1 > 2 else 0)
         p.sheet((-w0, s0, z0), (w0, s0, z0), (w1, s1, z1), (-w1, s1, z1), 2, 1, body, T['plate'], 2, 1)
     p.sheet((1.05, -3.745, 2.0), (-1.05, -3.745, 2.0), (-1.0, -3.49, 2.74), (1.0, -3.49, 2.74), 1, 1, CHAR if hurt else GLASS)
     if near:
+        p.sheet((-0.8, -1.62, 1.0), (0.8, -1.62, 1.0), (0.8, -3.72, 1.0), (-0.8, -3.72, 1.0), 1, 1, body)      # its floor, between the wheels
         p.bar((0, -3.77, 1.98), (0, -3.5, 2.76), 0.05, body)
         p.block(-1.2, 1.2, -3.95, -3.7, 0.62, 0.98, DARK, T['plate'], (2, 1, 1), True)
         p.block(-0.7, 0.7, -3.79, -3.74, 1.1, 1.7, BLACK, T['louvre'])
@@ -492,7 +495,7 @@ def ship(near, hurt, T):
     rows = []
     for i in range(nu + 1):
         x, s, z = inside(i / nu, dz(along(i / nu)))
-        x = max(0, x - 0.04)
+        x = max(0, x * 0.985 - 0.06)
         rows.append([(k, s, z) for k in (-x, -min(4, x * 0.66), 0, min(4, x * 0.66), x)])
     open_ = lambda i, j: hurt and j in (1, 2) and rows[i][0][1] > -7.1 and rows[i + 1][0][1] < 5.1      # the burnt hold has no deck over it
     u, v, w, h = T['deck']
@@ -519,7 +522,7 @@ def ship(near, hurt, T):
     # the house aft
     paint = srgb('#cfcfc4')
     for z0, z1, x, s0, s1 in ((2.1, 5.0, 5.2, 21, 34.5), (5.0, 7.6, 4.7, 21.6, 32), (7.6, 10.2, 4.3, 22, 29.5)):
-        p.block(-x, x, s0, s1, z0, z1, paint, T['plate'], (4, 5, 1) if near else (1, 1, 1))
+        p.block(-x, x, s0, s1, z0, z1, paint, T['plate'], (4, 5, 1) if near else (2, 3, 1) if hurt else (1, 1, 1))
         p.block(-x - 0.35, x + 0.35, s0 - 0.35, s1 + 0.5, z1, z1 + 0.14, srgb('#69706c'), T['deck'], (2, 2, 1) if near else (1, 1, 1), True)
         if near:
             if z1 < 10:
@@ -565,7 +568,7 @@ def ship(near, hurt, T):
     if near:
         for a in (-1, 1):
             # what stands along the sides
-            line = [(a * max(0.02, rib(i / nu, None)[0] - 0.03), *rib(i / nu, None)[1:]) for i in range(1, nu + 1, 2)]
+            line = [(a * max(0.02, rib(i / nu, None)[0] - 0.03), *rib(i / nu, None)[1:]) for i in range(0, nu + 1, 2)]
             p.tube(line, 0.09, hull, 4)
             for s in (-32, -28.5, 19.6, 35.5):
                 for d in (-0.35, 0.35):
