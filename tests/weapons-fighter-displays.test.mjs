@@ -31,6 +31,10 @@ assert.ok(render(primary, raptor.flight).includes('NO STORES'));
 assert.ok(render(sms, { ...raptor.flight, gun:477 }).includes('GUN  477'));
 
 const panorama = F35['f35.panorama'].create(env), lightning = inventory('f35', 'gbu12');
+const practice = inventory('f22', 'hava', false, 'unlimited');
+assert.ok(render(sms, practice.flight).includes('AIM-9X  ∞'));
+assert.ok(render(sms, { ...practice.flight, gun:480 }).includes('GUN  ∞'));
+assert.ok(render(panorama, inventory('f35', 'hava', false, 'unlimited').flight).includes('SMS ∞'));
 assert.equal(render(panorama, lightning.flight).filter(x => x === 'GBU-12').length, 2);
 lightning.take();
 assert.equal(render(panorama, lightning.flight).filter(x => x === 'GBU-12').length, 1);

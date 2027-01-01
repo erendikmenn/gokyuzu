@@ -6,7 +6,7 @@ import { countOf, piecesOf, stationsOf, storeOf } from './mounts.js';
 // The internal gun has its own magazine. Only saved flights carry its spent count.
 const MAGAZINE = 480;
 
-export function inventory(aircraft, text, restoring = false) {
+export function inventory(aircraft, text, restoring = false, ammo = 'limited') {
   const spent = {};
   let gun = MAGAZINE;
   if (restoring && typeof text === 'string' && text.includes(':')) {
@@ -39,6 +39,11 @@ export function inventory(aircraft, text, restoring = false) {
   });
   if (slots.some(a => (spent[a.s.id] || 0) > a.capacity)) return null;
   const types = [...new Set(slots.filter(a => a.capacity).map(a => a.id))];
+  // Practice repeats a full salvo of each type. Keep its station rotation
+  // separate from real expenditure, including in saved flights and the HUD.
+  const unlimited = ammo === 'unlimited' && types.length > 0 && gun === MAGAZINE && !Object.keys(spent).length;
+  const fired = unlimited ? {} : spent;
+  const shots = a => fired[a.s.id] || 0;
   const used = a => spent[a.s.id] || 0;
   const remaining = id => slots.reduce((n, a) => n + (a.id === id ? a.capacity - used(a) : 0), 0);
   let selected, flight;
@@ -61,11 +66,12 @@ export function inventory(aircraft, text, restoring = false) {
       if (n < a.row.count) list.push(n ? { ...a.row, count: a.row.count - n } : a.row);
     }
     flight = { mass, drag, fuel: full.fuel, list };
+    if (unlimited) flight.unlimited = true;
     choose(selected ? types.indexOf(selected.id) : first);
   }
   refresh();
   return {
-    aircraft, load, spent, armed: types.length > 0,
+    aircraft, load, spent, armed: types.length > 0, unlimited,
     get text() { return writeLoad(load).split(',').map(part => {
       const n = spent[part.split(':')[0]];
       return n ? part + ':' + n : part;
@@ -84,7 +90,7 @@ export function inventory(aircraft, text, restoring = false) {
     },
     fireGun() {
       if (!gun) return false;
-      gun -= 3; // a single trigger pulse is a three-round burst
+      if (!unlimited) gun -= 3; // a single trigger pulse is a three-round burst
       return true;
     },
     get flight() { return flight; },
@@ -94,16 +100,20 @@ export function inventory(aircraft, text, restoring = false) {
     take() {
       if (!selected) return null;
       // Empty a pair from the outside in, one round per press, alternating the two wings.
-      const a = slots.filter(a => a.id === selected.id && used(a) < a.capacity)
-        .sort((a, b) => used(a) - used(b) || Math.abs(b.s.x) - Math.abs(a.s.x))[0];
-      const round = a.rounds[used(a)];
-      spent[a.s.id] = used(a) + 1;
-      refresh();
+      const ready = a => a.id === selected.id && shots(a) < a.capacity;
+      const a = slots.filter(ready)
+        .sort((a, b) => shots(a) - shots(b) || Math.abs(b.s.x) - Math.abs(a.s.x))[0];
+      const round = a.rounds[shots(a)];
+      fired[a.s.id] = shots(a) + 1;
+      if (!unlimited) refresh();
+      else if (!slots.some(ready)) {
+        for (const slot of slots) if (slot.id === selected.id) delete fired[slot.s.id];
+      }
       return round;
     },
     reset() {
       gun = MAGAZINE;
-      for (const id in spent) delete spent[id];
+      for (const id in fired) delete fired[id];
       selected = null;
       refresh();
     },

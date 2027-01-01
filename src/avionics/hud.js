@@ -244,7 +244,7 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
       text(g, rtb ? rtb.target?.ident ?? stpt.icao : 'STPT ' + stpt.n, 780, 760, col, 'left', font(28));
       text(g, dnm.toFixed(1) + ' NM', 780, 800, col, 'left', font(28));
       text(g, pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), 780, 840, col, 'left', font(28));
-      if (S.spec?.load?.gun != null) text(g, 'GUN ' + S.spec.load.gun, 80, 840, col, 'left', font(28));
+      if (S.spec?.load?.gun != null) text(g, 'GUN ' + (S.spec.load.unlimited ? '∞' : S.spec.load.gun), 80, 840, col, 'left', font(28));
     }
     // ------------------------------------------------ warnings
     if (S.warn.pullUp) { g.lineWidth = 6; line(g, 320, 220, 680, 580); line(g, 680, 220, 320, 580); }

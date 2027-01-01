@@ -296,10 +296,10 @@ function f22Sms(env) {
     let y = 180;
     if (!list?.length) text(g, 'NO STORES', 60, y, RC.white, 'left', font(34));
     else for (const [name, n] of counts) {
-      text(g, name + '  ' + n, 60, y, RC.white, 'left', font(34));
+      text(g, name + '  ' + (load.unlimited ? '∞' : n), 60, y, RC.white, 'left', font(34));
       y += 50;
     }
-    if (load?.gun != null) text(g, 'GUN  ' + load.gun, 60, Math.max(230, y), RC.white, 'left', font(34));
+    if (load?.gun != null) text(g, 'GUN  ' + (load.unlimited ? '∞' : load.gun), 60, Math.max(230, y), RC.white, 'left', font(34));
     text(g, 'BAY DOORS', 940, 180, RC.cyan, 'right', font(28)); text(g, 'CLSD', 940, 220, RC.green, 'right', font(32));
   };
 }

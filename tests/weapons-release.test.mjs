@@ -11,6 +11,36 @@ import { createWasmFixedWing } from '../src/flight/wasm-model.js';
 import { loadFdmWasm } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import f16 from '../src/aircraft/f16/spec.js';
 
+// Practice must repeat the same release sequence, including multi-bomb
+// racks, without touching the mounted load or the saved counts.
+for (const [id, presets] of Object.entries(PRESETS)) {
+  for (const preset of presets) {
+    const practice = inventory(id, preset.id, false, 'unlimited');
+    if (!practice.armed) continue;
+    const snapshot = practice.text, original = structuredClone(practice.flight);
+    for (let i = 0; i < practice.typesLeft; i++) {
+      const finite = inventory(id, preset.id);
+      finite.selectType(finite.findType(k => k === practice.selected.id));
+      const salvo = Array.from({ length: finite.selected.count }, () => finite.take());
+      for (let n = 0; n < 3; n++) {
+        for (const piece of salvo) assert.deepEqual(practice.take(), piece);
+      }
+      practice.next();
+    }
+    for (let i = 0; i < 500; i++) assert.ok(practice.fireGun());
+    assert.equal(practice.gun, 480);
+    assert.equal(practice.canRearm, false);
+    assert.deepEqual(practice.spent, {});
+    assert.equal(practice.text, snapshot);
+    assert.deepEqual(practice.flight, original);
+    const first = practice.take();
+    practice.reset();
+    assert.deepEqual(practice.take(), first);
+  }
+}
+assert.equal(inventory('f16', '4:tank370', false, 'unlimited').unlimited, false);
+assert.equal(inventory('f16', '1:aim9x:1', true, 'unlimited').unlimited, false);
+
 for (const [id, presets] of Object.entries(PRESETS)) {
   for (const { id: name, load } of presets) {
     const inv = inventory(id, name), original = flightLoad(id, load);

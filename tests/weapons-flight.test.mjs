@@ -146,6 +146,27 @@ weapons.dispose(); press();
 assert.equal(chart,null);
 assert.equal(stores.text, before);
 
+// Repeat a full bomb load, then hold the gun past the end of a normal belt.
+const practice = state.stores = Object.assign(inventory('f16', 'mk82', false, 'unlimited'), { gltf });
+const drill = createWeapons({ state, loader, camera, scene, quality: {}, webgl:false, holy: () => false,
+  hud: { element: document.body }, audio: { play() {} } });
+for (let i = 0; i < 13; i++) press();
+assert.equal(drill.count, 13);
+assert.match(document.body.querySelector('.gkw-select').textContent, /MK 82.*∞/);
+assert.equal(view.mass, mass);
+assert.equal(practice.text, before);
+for (let i = 0; i < 3; i++) press('F7');
+press();
+for (let i = 0; i < 200; i++) drill.update(.05);
+window.dispatchEvent(new Ev('keyup', {code:'Backspace'}));
+assert.match(document.body.querySelector('.gkw-select').textContent, /TOP.*∞/);
+assert.equal(practice.gun, 480);
+assert.equal(practice.canRearm, false);
+drill.reset();
+assert.equal(drill.count, 0);
+assert.match(document.body.querySelector('.gkw-select').textContent, /MK 82.*∞/);
+drill.dispose();
+
 // A dropped store meets terrain, water or a solid object once. A protected sector stops it without a burst.
 for (const kind of ['land', 'water', 'solid', 'protected']) {
   const calls = [], sound = { clunk() {}, update() {}, explosion() { calls.push('sound'); }, clear() {} };

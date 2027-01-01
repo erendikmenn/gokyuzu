@@ -230,7 +230,7 @@ function feet(g, s, nav, small) {
 
 // The left portal can show up to three stations per side while the attitude and engine stay in view.
 function inventory(g, load) {
-  say(g, 'SMS', 22, 95, 26, cyan, 'left');
+  say(g, load.unlimited ? 'SMS ∞' : 'SMS', 22, 95, 26, cyan, 'left');
   say(g, Math.round(load.mass) + ' KG', MAP[1] - 22, 95, 24, white, 'right');
   if (!load.list.length) say(g, 'NO STORES', MAP[1] / 2, 224, 28, green);
   let left = 0, right = 0;
