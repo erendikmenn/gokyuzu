@@ -506,7 +506,7 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
     }
     // Temples keep their carved wood above 16 m, the barracks of the Red Fort their windows.
     for(const [name,lat,lon,height,wall] of [['Taleju',27.7049,85.30796,30,'himalaya_newar'],['Patan',27.6732,85.32522,20,'himalaya_newar'],['Patan, Degutale',27.67371,85.32513,20,'himalaya_newar'],['Gaddi Baithak',27.70402,85.30672,18,'himalaya_rana'],
-      ['barracks',28.65739,77.24205,11,'north_india_haveli'],['Diwan-i-Khas',28.65647,77.24357,5,'north_india_colonnade'],['Red Fort, south gate side',28.65447,77.24296,5,'blank_stucco'],['Mazar-e-Quaid, corner',24.87472,67.04027,5,'blank_stucco'],['Mehrangarh, inside',26.29755,73.01862,5,'blank_stucco']]) {
+      ['barracks',28.65739,77.24205,11,'north_india_haveli'],['Diwan-i-Khas',28.65647,77.24357,5,'north_india_colonnade'],['Red Fort, south gate side',28.65447,77.24296,5,'blank_stucco'],['Mazar-e-Quaid, corner',24.87472,67.04027,5,'blank_stucco'],['Mehrangarh, inside',26.29791,73.01876,5,'blank_stucco']]) {
       const [a,b,c]=here(lat,lon);assert.ok(town(a,b,{height,...c}).every(s=>s.wall.name===wall),name);
     }
     // The ruins beside the Qutub Minar are no blocks of flats.
