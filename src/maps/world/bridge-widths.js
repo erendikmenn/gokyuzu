@@ -5,3 +5,5 @@ export const widths=new Map(Object.entries({
   busway:7, bus_guideway:5, raceway:9, service:4.8, track:3.8,
   rail:4.8, transit:4, path:2.7, bridge:8,
 }));
+/** One lane up to a bridge or down from it, whatever the class of its road. */
+export const ramp=5.8;

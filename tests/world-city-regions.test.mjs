@@ -611,6 +611,7 @@ for(const [name,lat,lon,height,gone] of [['Rajiv Chowk',28.63317,77.21932,10.5,t
   assert.ok(low({brunnel:bridge},14,2048),'another extent');
   assert.deepEqual([4,8,10].map(d=>low({brunnel:bridge},28+d*m)),[true,true,false]);
   assert.deepEqual([4,6,8].map(d=>low({brunnel:bridge,class:'minor'},28+d*m)),[true,false,false]);
+  assert.deepEqual([4,6].map(d=>low({brunnel:bridge,ramp:1},28+d*m)),[true,false],'ramp of a motorway');
   assert.ok(!low({brunnel:bridge,class:'path'}),'foot bridge');
 }
 // Every core and monument lies in its own country.

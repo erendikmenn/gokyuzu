@@ -1,7 +1,7 @@
 // A small CPU grid over this vector tile, used only by the worker. Scan
 // even/odd spans so courtyards, islands and adjacent polygons keep their
 // identities. No GPU readback or second network request for tree locations.
-import { widths } from './bridge-widths.js';
+import { ramp, widths } from './bridge-widths.js';
 import { waterRows, waterWidth } from './city-water.js';
 
 const N=256;
@@ -68,7 +68,7 @@ export function cityZones(layers,span) {
       const f=lines.feature(i), p=f.properties;
       if(f.type!==2 || p.brunnel==='tunnel')continue;
       // A foot bridge often ends in a house, and its deck is light.
-      const raised=p.brunnel==='bridge'&&p.class!=='path',side=Math.max(5,(widths.get(p.class)||0)/2+1.5);
+      const raised=p.brunnel==='bridge'&&p.class!=='path',width=+p.ramp===1?ramp:widths.get(p.class)||0,side=Math.max(5,width/2+1.5);
       const rank=/^(primary|secondary|tertiary|trunk|motorway)$/.test(p.class)?2:1;
       for(const line of f.loadGeometry())for(let j=1;j<line.length;j++) {
         const x=line[j-1].x*ratio,y=line[j-1].y*ratio;

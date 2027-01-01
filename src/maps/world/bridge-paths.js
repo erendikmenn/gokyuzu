@@ -9,7 +9,7 @@ import { eastRiver } from './bridge-east-river.js';
 import { quayLanding, seine } from './bridge-seine.js';
 import { joinMouths } from './bridge-mouths.js';
 import { supports } from './bridge-supports.js';
-import { widths } from './bridge-widths.js';
+import { ramp, widths } from './bridge-widths.js';
 import { polygons } from './city-zones.js';
 
 // A restricted upper-floor footway on an airport apron represents the
@@ -251,7 +251,7 @@ export function bridgePaths(bytes,job) {
     // Keep the lazy feature, not a second set of decoded road coordinates.
     if(f.type===2&&!p.brunnel&&!+p.layer&&!p.indoor&&carriesTraffic(p))surface.push(f);
     if(f.type===2&&p.brunnel==='tunnel'&&!(+p.layer>0)&&!p.indoor&&kindOf(p)==='road'&&carriesTraffic(p))
-      tunnels.push([f,+p.ramp===1?5.8:widths.get(p.class)]);
+      tunnels.push([f,+p.ramp===1?ramp:widths.get(p.class)]);
     if(p.brunnel!=='bridge'||+p.layer<0||+p.indoor===1||p.indoor==='yes')continue;
     const level=Math.min(8,Math.max(1,Math.round(+p.layer||1)));
     if(f.type===3 && p.class==='bridge') {
@@ -262,7 +262,7 @@ export function bridgePaths(bytes,job) {
     }
     if(f.type!==2||!carriesTraffic(p))continue;
     const kind=kindOf(p);
-    const width=+p.ramp===1?5.8:p.subclass==='pedestrian'?5:widths.get(p.class);
+    const width=+p.ramp===1?ramp:p.subclass==='pedestrian'?5:widths.get(p.class);
     const boarding=layers.aeroway&&kind==='walk'&&p.subclass==='footway'&&
       (p.access==='no'||p.access==='private')&&+p.level>0;
     for(const line of f.loadGeometry()) {
