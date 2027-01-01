@@ -162,7 +162,8 @@ for(const [id,towns] of Object.entries({
     Raiganj 25.62,88.12; NorthLakhimpur 27.235,94.1; Dibrugarh 27.48,94.91; Tinsukia 27.49,95.36; Tezpur 26.63,92.8; Farakka 24.79,87.92; Teknaf 20.86,92.3`,
   indus:`Kasur 31.118,74.45; Sialkot 32.49,74.53; Narowal 32.1,74.87; GandaSingh 31.04,74.51; Bahawalnagar 29.99,73.25; Abbottabad 34.15,73.21; Mansehra 34.33,73.2; Jhelum 32.93,73.73;
     Murree 33.907,73.39; Chaman 30.92,66.45; SpinBoldak 31.0,66.4; Taftan 28.98,61.57; Islamqala 34.67,61.07; Hairatan 37.22,67.42; Badin 24.66,68.84; Gujrat 32.57,74.08`,
-  none:`Zgorzelec 51.15,15.01; Kreuzlingen 47.65,9.175; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747;
+  none:`Zabol 31.03,61.49; Tamu 24.22,94.31; Maungdaw 20.82,92.37; Khorog 37.49,71.55; Zhangmu 27.99,85.98;
+    Zgorzelec 51.15,15.01; Kreuzlingen 47.65,9.175; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747;
     Basel 47.557,7.59; Schaffhausen 47.696,8.635; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Gmünd 48.77,14.985; Retz 48.757,15.952;
     Kudowa 50.443,16.243; Żary 51.64,15.14; Racibórz 50.092,18.22; Szczecin 53.425,14.55; Reutte 47.488,10.718; Padborg 54.82,9.36; Stein 47.66,8.86;
     Świnoujście 53.91,14.247; Oberndorf 47.943,12.943; Skalica 48.845,17.226;
@@ -360,6 +361,37 @@ assert.equal(part(town(-1.285,36.8215),s=>s.wall.name==='east_africa_swahili'),0
 assert.equal(part(town(.314,32.58),s=>s.wall.name==='east_africa_swahili'),0,'Kampala');
 for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[25.7168,32.6556],[25.6997,32.6391],[25.7382,32.6065]])
   assert.ok(town(lat,lon,{height:5}).every(s=>/^blank/.test(s.wall.name)&&!s.ground),'monument at '+lat+','+lon);
+// South Asia. The wall of a monument in the middle of its real outline, far from
+// the centre of the cell; the forts have bare walls up to their last pavilion.
+{
+  const here=(lat,lon)=>{const [LAT,LON]=middleOf(lat,lon);return [LAT,LON,{cx:(lon-LON)*Math.cos(LAT*Math.PI/180)*111195,cz:(LAT-lat)*111195}];};
+  const wallOf=(lat,lon,plan)=>{const [LAT,LON,o]=here(lat,lon);return styleFor({area:900,height:15,base:0,key:5,zone:'',tags:{},...o,...plan},LAT,LON).wall.name;};
+  for(const [name,lat,lon,wall] of [['Mysore Palace',12.3053,76.6543,'south_india_gothic'],['Municipal Corporation',18.9407,72.8341,'south_india_gothic'],['High Court, Chennai',13.0869,80.2879,'south_india_gothic'],['Vidhana Soudha',12.9796,77.5907,'south_india_gothic'],
+    ['Bara Imambara',26.8692,80.9131,'north_india_raisina'],['North Block',28.6153,77.2055,'north_india_raisina'],['Empress Market',24.8625,67.0295,'indus_mall'],['Mohatta Palace',24.8143,67.0327,'indus_mall'],['Kaiser Mahal',27.7146,85.3143,'himalaya_rana'],
+    ['Old Parliament',6.931,79.843,'sri_lanka_colonnade'],["Writers' Buildings",22.5738,88.3493,'bengal_writers'],['Howrah Station',22.5828,88.3423,'bengal_writers']])
+    assert.equal(wallOf(lat,lon),wall,name);
+  for(const [name,lat,lon] of [['Lahore Fort',31.5882,74.3149],['its Akbari Gate',31.5875,74.3172],['Red Fort',28.6562,77.241],['Red Fort, south',28.6525,77.241],['Red Fort, north',28.6595,77.241],['Agra Fort',27.1798,78.021],['Jahangiri Mahal',27.1774,78.0227]])
+    assert.equal(wallOf(lat,lon,{height:5}),'blank_stucco',name);
+  // Storeys of houses nobody measured, the tiles, and the commonest wall.
+  for(const [name,lat,lon,wall,low,high,least,most] of [['Girgaum',18.954,72.828,'south_india_chawl',11,19,.5,.75],['Marine Drive',18.9425,72.8235,'south_india_deco',15,20,0,.1],['Fontainhas',15.498,73.828,'south_india_painted',4.5,8.5,.8,1],['Malé',4.1755,73.509,'sri_lanka_male',12,30,0,.1],['Galle',6.0265,80.217,'sri_lanka_galle',5,7.9,.8,1],
+    ['old Dhaka',23.712,90.408,'bengal_puran',8,18,0,.12],['north Kolkata',22.588,88.363,'bengal_kolkata',7.5,15,0,.1],['Kathmandu',27.704,85.3075,'himalaya_newar',8,12.5,.25,.55],['Thimphu',27.472,89.639,'himalaya_rabsel',7,15,.8,1],['Leh',34.164,77.585,'himalaya_rabsel',5,9,0,.1],
+    ['Lahore',31.5815,74.3225,'indus_walled',8,14,.9,1],['Kabul',34.515,69.15,'indus_mud',4,8,.9,1],['Connaught Place',28.6325,77.2195,'north_india_colonnade',7.6,9.9,.9,1],['Jaipur',26.9225,75.822,'north_india_haveli',8,13,.9,1]]) {
+    const [LAT,LON,o]=here(lat,lon),all=town(LAT,LON,{area:200,height:low,...o}),count={};
+    for(const s of all)count[s.wall.name]=(count[s.wall.name]||0)+1;
+    assert.equal(Object.keys(count).sort((a,b)=>count[b]-count[a])[0],wall,name);
+    const tiles=part(all,s=>s.roof===regionAt(LAT,LON).roof||s.roof.name===regionAt(LAT,LON).roof.name);
+    assert.ok(tiles>=least&&tiles<=most,name+' roofs '+tiles);
+    const up=Array.from({length:256},(_,seed)=>regionalHeight({area:200,height:5,base:0,seed,zone:'',...o},LAT,LON)).filter(h=>h!==5);
+    assert.ok(up.length>200&&up.every(h=>h>=low&&h<=high)&&Math.max(...up)>high-(high-low)*.1,name+' heights');
+  }
+  // The chawls are pitched, pink is Jaipur, blue is Jodhpur.
+  const [LAT,LON,o]=here(18.954,72.828);
+  assert.ok(part(town(LAT,LON,{height:15,area:300,...o}),s=>s.pitched)>.45,'roofs of Girgaum');
+  const mean=(lat,lon)=>{const [LAT,LON,o]=here(lat,lon),l=town(LAT,LON,o).filter(s=>s.wall.name==='north_india_haveli');return [0,1,2].map(i=>l.reduce((n,s)=>n+s.tint[i],0)/l.length);};
+  const pink=mean(26.9225,75.822),blue=mean(26.298,73.02);
+  assert.ok(pink[0]>pink[2]*1.6,'Jaipur '+pink);assert.ok(blue[2]>blue[0]*1.25,'Jodhpur '+blue);
+  for(const [lat,lon] of [[26.85,81],[30.74,76.78],[22.3,70.8]])assert.ok(town(lat,lon,{area:2600,height:5}).every(s=>s.wall.regional),'no brick halls at '+lat);
+}
 // Towers and podiums whose outline the map hides stand at their own height.
 for(const [lat,lon,height] of [[30.05546,31.2299,120],[6.4373,3.42779,20],[6.43617,3.42779,60],[6.43415,3.42565,6],[6.43648,3.44002,50],[6.42369,3.46437,15],[9.0411,7.47679,16],[-4.05584,39.67293,8],[-26.17616,28.0464,12]])
   assert.equal(wholePalace({cx:0,cz:0},lat,lon),height,'outline at '+lat+','+lon);

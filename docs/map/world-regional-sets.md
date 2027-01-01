@@ -71,9 +71,9 @@ sürdürür. Yirmi dokuz set vardır:
 
 Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Kanada ve ABD'nin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
-karesinin ortasına bakar, bu yüzden çizgi sınır kasabalarında kare ortasına göre ayarlandı (401 kasaba,
+karesinin ortasına bakar, bu yüzden çizgi sınır kasabalarında kare ortasına göre ayarlandı (406 kasaba,
 `tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Słubice, Madawaska ve Calais
-komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer. Nepal'in Kakarbhitta'sı ile Bihar'ın Kişanganc'ı Bengal setindedir.
+komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer. Nepal'in Kakarbhitta'sı ile Bihar'ın Kişanganc'ı Bengal setindedir. Parlakhemundi, Thakurdwara, Khem Karan, Bhadrapur ve Samdrup Jongkhar da komşu setindedir; Moreh, Ormara, St. Martin ve Delft adaları ortak dokuları giyer.
 
 ## Nasıl çalışır
 

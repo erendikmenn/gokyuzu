@@ -1435,7 +1435,8 @@ export const regions=[{
   modern:['indus_karachi','indus_kothi','indus_karachi','indus_kothi'],
   houses:['indus_kothi','indus_mud','indus_walled','indus_kothi'],
   commerce:['indus_karachi','indus_gizri','indus_karachi'],
-  civic:['indus_mall'],
+  civic:['indus_mall','indus_karachi','indus_gizri'],
+  noHalls:true,
   brick:'indus_walled',
   rear:'indus_karachi',
   cores:[[31.583,74.32,1.4],[31.562,74.322,1.2],[24.86,67.025,1.6],[24.85,67.0,1.1],[24.872,66.993,1.7],[34.009,71.574,1.2],[33.616,73.06,1.4],
@@ -1450,9 +1451,9 @@ export const regions=[{
     [24.872,66.993,1700,['indus_karachi'],[6,14]],
     ...[[24.805,67.06,3500],[31.475,74.4,5500],[31.52,74.35,2200],[33.71,73.06,6500]].map(at=>[...at,['indus_kothi','indus_kothi','indus_karachi','indus_kothi'],[5.5,7.9]]),
     ...[[34.51,69.165,7000],[34.342,62.2,3500],[31.617,65.71,3500]].map(at=>[...at,['indus_mud','indus_mud','indus_karachi','indus_mud','indus_kothi'],[4,8]])],
-  // Lahore: the Fort, the offices around its mosque, the Museum, Aitchison College; Karachi: Frere Hall, the
+  // Lahore: the Fort, the offices around its mosque, the Museum; Karachi: Frere Hall, the
   // Empress Market, the Mohatta Palace; Islamia College in Peshawar.
-  places:[[31.588,74.315,170,'castle'],[31.5881,74.3101,200,'low'],[31.5683,74.308,50,'stone'],[31.5455,74.344,70,'stone'],[24.8476,67.033,30,'stone'],[24.862,67.0283,50,'stone'],[24.8145,67.0327,25,'stone'],[34.0008,71.4823,60,'stone']],
+  places:[[31.5882,74.3149,300,'castle'],[31.5881,74.3101,200,'low'],[31.5683,74.308,50,'stone'],[24.8476,67.033,30,'stone'],[24.8625,67.0295,40,'stone'],[24.8143,67.0327,35,'stone'],[33.9999,71.476,60,'stone']],
   age:.14,
   rise:[5,12],
   tiled:[.97,.93,.97],
@@ -1490,11 +1491,13 @@ export const regions=[{
   modern:['himalaya_valley','himalaya_hill','himalaya_valley'],
   houses:['himalaya_hill','himalaya_cedar','himalaya_valley','himalaya_hill'],
   commerce:['himalaya_valley','himalaya_hill','himalaya_valley'],
-  civic:['himalaya_rana'],
+  civic:['himalaya_rana','himalaya_valley','himalaya_hill'],
+  noHalls:true,
   brick:'himalaya_newar',
   rear:'himalaya_valley',
   cores:[[27.672,85.428,1],[34.094,74.808,1.7],[27.7,85.33,6.3],[28.21,83.985,3.6],[27.472,89.639,3.3],[27.43,89.415,3],[34.164,77.585,3],[31.104,77.173,2.3],
-    [27.329,88.613,2.6],[27.042,88.263,2.3],[30.454,78.078,2.3],[32.735,74.87,4],[30.322,78.04,4.7],[29.956,78.17,3.3]],
+    [27.329,88.613,2.6],[27.042,88.263,2.3],[30.454,78.078,2.3],[32.735,74.87,4],[30.322,78.04,4.7],[29.956,78.17,3.3],
+    [27.012,84.88,2.3],[26.456,87.275,3],[26.728,85.925,2.3]],
   // Kathmandu, Patan and Bhaktapur between their temples, the valley around
   // them; Srinagar on the Jhelum; Thimphu, Paro and Leh; the hill stations; the
   // towns at the foot of the hills have flat roofs.
@@ -1504,9 +1507,9 @@ export const regions=[{
     ...[[27.472,89.639,4000],[27.43,89.415,3500]].map(at=>[...at,['himalaya_rabsel'],[7,15],.95]),
     [34.164,77.585,3500,['himalaya_rabsel'],[5,9],.02],
     ...[[31.104,77.173,2500],[27.329,88.613,3000],[27.042,88.263,2500],[30.454,78.078,2500]].map(at=>[...at,['himalaya_hill','himalaya_hill','himalaya_valley'],[7,15],.8]),
-    ...[[32.735,74.87,5000],[30.322,78.04,6000],[29.956,78.17,4000]].map(at=>[...at,['himalaya_hill','himalaya_valley','himalaya_hill'],[6,11],.06])],
+    ...[[32.735,74.87,5000],[30.322,78.04,6000],[29.956,78.17,4000],[27.012,84.88,2500],[26.456,87.275,3500],[26.728,85.925,2500]].map(at=>[...at,['himalaya_hill','himalaya_valley','himalaya_hill'],[6,11],.06])],
   // Singha Durbar and Kaiser Mahal in Kathmandu.
-  places:[[27.6977,85.324,90,'stone'],[27.7142,85.3158,35,'stone']],
+  places:[[27.6977,85.324,90,'stone'],[27.7146,85.3143,35,'stone']],
   age:.2,
   rise:[6,12],
   tiled:[.75,.4,.85,.2],
@@ -1536,21 +1539,22 @@ export const regions=[{
   modern:['bengal_barred','bengal_facing','bengal_barred'],
   houses:['bengal_tin','bengal_barred','bengal_tin','bengal_facing','bengal_tin'],
   commerce:['bengal_barred','bengal_facing','bengal_barred'],
-  civic:['bengal_writers'],
+  civic:['bengal_writers','bengal_barred','bengal_facing'],
+  noHalls:true,
   brick:'bengal_facing',
   rear:'bengal_puran',
   cores:[[22.588,88.363,2.1],[22.863,88.367,.8],[23.712,90.408,1.7],[22.815,89.565,1],[24.365,88.6,.9],[24.895,91.868,1],[26.183,91.745,1.1],[26.71,88.428,.9],
     [23.833,91.28,.9],[22.54,88.37,7],[22.587,88.32,3],[23.62,90.5,1.5],[23.79,90.4,7.3],[22.35,91.82,4]],
-  // Dalhousie Square, the houses of north Kolkata and of Bhowanipore, the city
+  // The Post Office, Raj Bhavan and the Indian Museum, all pale; Dalhousie Square, the houses of north Kolkata and of Bhowanipore, the city
   // around them, Howrah; old Dhaka, the rest of Dhaka, Chattogram.
-  quarters:[[22.5715,88.349,600,['bengal_writers','bengal_kolkata','bengal_writers','bengal_kolkata'],[13,22],.02],
+  quarters:[...[[22.5716,88.3475,30],[22.5673,88.3475,90],[22.5579,88.351,60]].map(at=>[...at,['bengal_kolkata'],[13,22],.02]),
+    [22.5715,88.349,600,['bengal_writers','bengal_kolkata','bengal_writers','bengal_kolkata'],[13,22],.02],
     ...[[22.588,88.363,2200],[22.53,88.345,1500],[22.552,88.355,900]].map(at=>[...at,['bengal_kolkata','bengal_kolkata','bengal_puran','bengal_kolkata','bengal_barred'],[7.5,15],.02]),
     ...[[22.54,88.37,9500],[22.587,88.32,3500]].map(at=>[...at,['bengal_barred','bengal_kolkata','bengal_barred','bengal_puran','bengal_barred'],[6,13],.1]),
     ...[[23.712,90.408,1700],[23.62,90.5,1200]].map(at=>[...at,['bengal_puran','bengal_barred','bengal_puran','bengal_facing'],[8,18],.05]),
     ...[[23.79,90.4,10000],[22.35,91.82,5000]].map(at=>[...at,['bengal_facing','bengal_barred','bengal_barred','bengal_facing','bengal_barred'],[9,20],.08])],
-  // Kolkata: the Writers' Buildings, the High Court, the Post Office, Raj Bhavan,
-  // the Indian Museum, Howrah Station; Dhaka: Curzon Hall, Ahsan Manzil.
-  places:[[22.5738,88.3493,75,'stone'],[22.5687,88.3437,60,'stone'],[22.5716,88.3475,30,'stone'],[22.5673,88.3475,60,'stone'],[22.5579,88.351,50,'stone'],[22.5833,88.3424,110,'stone'],[23.7274,90.4018,55,'stone'],[23.7086,90.406,40,'stone']],
+  // Kolkata: the Writers' Buildings, the High Court, Howrah Station; Dhaka: Curzon Hall, Ahsan Manzil.
+  places:[[22.5738,88.3493,75,'stone'],[22.5687,88.3437,60,'stone'],[22.5828,88.3423,110,'stone'],[23.7274,90.4018,55,'stone'],[23.7086,90.406,40,'stone']],
   age:.14,
   rise:[5,13],
   tiled:[.08,.05,.8,.02],
@@ -1583,19 +1587,21 @@ export const regions=[{
   modern:['south_india_stained','south_india_balconies','south_india_stained','south_india_painted'],
   houses:['south_india_painted','south_india_painted','south_india_stained','south_india_painted'],
   commerce:['south_india_stained','south_india_balconies','south_india_deco','south_india_stained'],
-  civic:['south_india_gothic'],
+  civic:['south_india_gothic','south_india_stained','south_india_balconies'],
+  noHalls:true,
   brick:'south_india_chawl',
   rear:'south_india_stained',
   cores:[[18.935,72.833,1.5],[18.955,72.827,1.8],[18.987,72.835,2.3],[19.022,72.847,1.9],[19.055,72.832,1.2],[18.515,73.856,1.5],[20.005,73.79,.9],
     [21.147,79.104,1.2],[17.44,78.5,1.1],[13.094,80.285,1.5],[13.04,80.234,1.3],[12.965,77.577,1.5],[12.306,76.655,1.1],[9.92,78.12,1.2],
     [11.0,76.965,1.1],[16.515,80.62,1],[17.7,83.3,1],[19.118,72.907,1.6],[15.498,73.828,2.1],[15.275,73.958,2],[9.965,76.245,1.8],[12.868,74.84,3],
-    [11.25,75.777,2.6],[9.98,76.285,3],[8.487,76.947,3],[17.363,78.474,2.6],[11.934,79.834,1.2],[17.445,78.38,4.3],[12.975,77.745,4.3],[12.93,80.23,3.6]],
+    [11.25,75.777,2.6],[9.98,76.285,3],[8.487,76.947,3],[17.363,78.474,2.6],[11.934,79.834,1.2],[17.445,78.38,4.3],[12.975,77.745,4.3],[12.93,80.23,3.6],
+    [19.125,72.845,4.3],[19.235,72.858,4.3],[19.2,72.975,3.6],[19.065,73.005,3.6],[12.932,77.625,3],[13.085,80.21,3]],
   // Marine Drive and the west of the Oval, the Fort, the lanes of Girgaum and
   // Kalbadevi, the mills of Parel, Dadar and Matunga; Powai; Panaji, Margao, Kochi
   // and Mangaluru under tiles; the old cities of Hyderabad, Chennai and
   // Bengaluru, Puducherry; the towers of the software parks.
   quarters:[...[[18.9425,72.8235,480],[18.9345,72.8235,480],[18.9285,72.8255,420]].map(at=>[...at,['south_india_deco'],[15,20],.03]),
-    [18.934,72.8345,750,['south_india_gothic','south_india_stained','south_india_gothic','south_india_deco'],[13,24],.35],
+    [18.934,72.8345,750,['south_india_gothic','south_india_stained','south_india_gothic','south_india_deco'],[13,24],.1],
     [18.954,72.828,1500,['south_india_chawl','south_india_chawl','south_india_stained','south_india_chawl'],[11,19],.65],
     [18.99,72.835,2300,['south_india_chawl','south_india_stained','south_india_chawl','south_india_balconies','south_india_stained'],[9,18],.4],
     [19.024,72.85,1500,['south_india_deco','south_india_stained','south_india_deco','south_india_stained'],[11,17],.08],
@@ -1604,17 +1610,19 @@ export const regions=[{
     ...[[12.868,74.84,3500],[11.25,75.777,3000],[9.98,76.285,3500],[8.487,76.947,3500]].map(at=>[...at,['south_india_painted','south_india_stained','south_india_painted'],[4.5,10],.65]),
     ...[[17.363,78.474,3000],[13.094,80.285,1700],[12.965,77.577,1700],[18.515,73.856,1500]].map(at=>[...at,['south_india_stained','south_india_painted','south_india_chawl','south_india_stained'],[6,13],.12]),
     [11.934,79.834,900,[['south_india_painted',frenchTown],'south_india_painted',['south_india_painted',frenchTown]],[6,10],.3],
+    ...[[19.125,72.845,5500],[19.235,72.858,5500],[19.2,72.975,4500],[19.065,73.005,4500]].map(at=>[...at,['south_india_stained','south_india_balconies','south_india_stained'],[9,19],.04]),
+    ...[[12.932,77.625,3500],[13.085,80.21,3500]].map(at=>[...at,['south_india_stained','south_india_painted','south_india_balconies','south_india_stained'],[7,14],.05]),
     ...[[17.445,78.38,5500],[12.975,77.745,5500],[12.93,80.23,4500]].map(at=>[...at,['south_india_balconies','south_india_balconies','south_india_stained','south_india_balconies'],[9,18],.04])],
   // Mumbai: the University and the High Court, the Municipal Corporation, the
   // General Post Office, the Museum, Crawford Market; Mysore Palace, the
   // Vidhana Soudha, the High Court of Chennai and its Central Station.
-  places:[[18.9298,72.8301,70,'stone'],[18.9312,72.8302,60,'stone'],[18.9399,72.8344,45,'stone'],[18.9388,72.8371,50,'stone'],[18.9269,72.8327,60,'stone'],[18.9474,72.8345,60,'stone'],[12.3052,76.6552,75,'stone'],[12.9796,77.5907,110,'stone'],[13.0868,80.2878,90,'stone'],[13.0825,80.2755,90,'stone']],
+  places:[[18.9298,72.8301,70,'stone'],[18.9312,72.8302,60,'stone'],[18.9408,72.834,60,'stone'],[18.9388,72.8371,50,'stone'],[18.9269,72.8327,60,'stone'],[18.9474,72.8345,60,'stone'],[12.3053,76.6543,75,'stone'],[12.9796,77.5907,110,'stone'],[13.0869,80.288,110,'stone'],[13.0825,80.2755,90,'stone']],
   age:.14,
   rise:[5,12],
   tiled:[.28,.05,.35,.03],
   clay:true,
   deck:'roof_concrete',
-  pitched:[600,11],
+  pitched:[600,19],
   towers:{office:['glass_blue','south_india_balconies','ribbon_light','office_concrete','glass_sky','glass_dark','south_india_stained','grid_precast'],
     flats:['south_india_balconies','south_india_stained','south_india_balconies'],tints:bright},
 },{
@@ -1640,16 +1648,18 @@ export const regions=[{
   modern:['north_india_boards','north_india_bare','north_india_floors','north_india_boards'],
   houses:['north_india_bare','north_india_floors','north_india_bare','north_india_boards'],
   commerce:['north_india_boards','north_india_floors','north_india_boards','north_india_colonnade'],
-  civic:['north_india_raisina'],
+  civic:['north_india_raisina','north_india_boards','north_india_colonnade'],
+  noHalls:true,
   brick:'north_india_bare',
   rear:'north_india_bare',
   cores:[[28.656,77.231,1.8],[28.6325,77.2195,1],[26.923,75.824,1.7],[26.913,70.913,.6],[28.016,73.305,1],[26.456,74.628,.9],[25.309,83.01,1.6],
     [26.863,80.915,1.7],[26.468,80.352,1.5],[25.437,81.834,1.1],[25.612,85.158,1.4],[28.985,77.703,1],[30.911,75.853,1.1],[23.025,72.588,1.5],
     [21.197,72.828,1.2],[22.301,73.205,1],[23.26,77.402,1.1],[22.718,75.855,1.1],[26.203,78.157,1],[20.24,85.835,.8],[19.805,85.825,.8],
     [26.297,73.02,1.5],[24.58,73.684,1.5],[27.181,78.017,1.5],[31.626,74.876,1.5],[27.504,77.685,1.3],[28.6,77.212,2.3],[28.545,77.225,3.8],
-    [28.46,77.07,5.7],[23.03,72.52,4],[28.72,77.1,3.8],[28.585,77.05,3.6],[28.57,77.34,4.3],[28.665,77.285,4.3],[25.6,85.12,4.7]],
+    [28.46,77.07,5.7],[23.03,72.52,4],[28.72,77.1,3.8],[28.585,77.05,3.6],[28.57,77.34,4.3],[28.665,77.285,4.3],[25.6,85.12,4.7],
+    [28.652,77.187,2.5],[28.695,77.185,3]],
   // Connaught Place; Shahjahanabad; the pink of Jaipur, the blue of Jodhpur, the
-  // gold of Jaisalmer, white Udaipur; the old towns of the plain; New Delhi's
+  // gold of Jaisalmer; the old towns of the plain; New Delhi's
   // bungalows; the colonies of the south, the boards' flats of Rohini, Dwarka and
   // Noida; the brick of the Yamuna's far bank.
   quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[7.6,9.9]],
@@ -1660,12 +1670,12 @@ export const regions=[{
     ...[[24.58,73.684,1200],[25.309,83.01,1500],[26.863,80.915,1500],[27.181,78.017,1300],[23.025,72.588,1500],[31.626,74.876,1200],[26.468,80.352,1200],[27.504,77.685,1000],[21.197,72.828,1000]].map(at=>[...at,['north_india_haveli','north_india_haveli','north_india_bare','north_india_haveli','north_india_boards'],[7,14]]),
     [28.6,77.212,2500,['north_india_colonnade','north_india_colonnade','north_india_floors','north_india_colonnade'],[4.6,8]],
     ...[[28.545,77.225,4800],[28.46,77.07,7500],[23.03,72.52,5000]].map(at=>[...at,['north_india_floors','north_india_floors','north_india_boards','north_india_floors'],[8,15]]),
-    ...[[28.72,77.1,4800],[28.585,77.05,4500],[28.57,77.34,5500]].map(at=>[...at,['north_india_boards','north_india_boards','north_india_floors','north_india_boards'],[8,15]]),
+    ...[[28.72,77.1,4800],[28.585,77.05,4500],[28.57,77.34,5500],[28.652,77.187,2800],[28.695,77.185,3500]].map(at=>[...at,['north_india_boards','north_india_boards','north_india_floors','north_india_boards'],[8,15]]),
     ...[[28.665,77.285,5500],[25.6,85.12,6000]].map(at=>[...at,['north_india_bare','north_india_boards','north_india_bare'],[6,13]])],
   // Delhi: the Red Fort, the Secretariats, the round Parliament and the new
-  // one, the National Museum, Akshardham; the fort of Agra; the Hawa Mahal and the City Palace of Jaipur;
+  // one, the National Museum, Akshardham; the fort of Agra; the City Palace of Jaipur;
   // the Bara Imambara; the High Court of Allahabad.
-  places:[[28.6562,77.241,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1795,78.0211,280,'castle'],[26.9239,75.8267,25,'stone'],[26.9258,75.8237,80,'stone'],[26.8692,80.9129,70,'stone'],[25.4536,81.8199,80,'stone']],
+  places:[[28.6562,77.241,260,'castle'],[28.653,77.2412,260,'castle'],[28.659,77.2412,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,'castle'],[26.9258,75.8237,80,'stone'],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone']],
   age:.14,
   rise:[5,12],
   tiled:[.97,.93,.97],
@@ -1692,27 +1702,28 @@ export const regions=[{
   modern:['sri_lanka_vents','sri_lanka_male','sri_lanka_vents','sri_lanka_bungalow'],
   houses:['sri_lanka_bungalow','sri_lanka_bungalow','sri_lanka_vents','sri_lanka_bungalow'],
   commerce:['sri_lanka_vents','sri_lanka_male','sri_lanka_vents'],
-  civic:['sri_lanka_colonnade'],
+  civic:['sri_lanka_colonnade','sri_lanka_vents'],
+  noHalls:true,
   brick:'sri_lanka_fort',
   rear:'sri_lanka_vents',
   cores:[[6.935,79.845,.9],[6.938,79.854,1.1],[4.175,73.509,1.3],[6.027,80.217,1],[6.9,79.862,4.3],[7.293,80.637,1.6],[9.663,80.02,1.8],[7.208,79.838,1.6],
     [4.22,73.542,2]],
   // Colombo Fort, Pettah, the rest of the city; Galle Fort; Kandy; Jaffna; Malé and
   // Hulhumalé.
-  quarters:[[6.935,79.8445,600,['sri_lanka_fort','sri_lanka_colonnade','sri_lanka_fort','sri_lanka_vents'],[11,19],.3],
+  quarters:[[6.935,79.8445,600,['sri_lanka_fort','sri_lanka_colonnade','sri_lanka_fort','sri_lanka_vents'],[11,19],.1],
     [6.9385,79.854,700,['sri_lanka_fort','sri_lanka_galle','sri_lanka_vents','sri_lanka_fort'],[7,13],.6],
     [6.027,80.217,500,['sri_lanka_galle'],[5,7.9],.97],
     [6.9,79.862,5500,['sri_lanka_vents','sri_lanka_male','sri_lanka_vents'],[5,12],.45],
     ...[[7.293,80.637,1500],[9.663,80.02,1800],[7.208,79.838,1500]].map(at=>[...at,['sri_lanka_galle','sri_lanka_vents','sri_lanka_bungalow','sri_lanka_galle'],[5,7.2],.8]),
     ...[[4.175,73.509,1500],[4.22,73.542,2000]].map(at=>[...at,['sri_lanka_male'],[12,30],.02])],
   // The old Parliament, the National Museum, the Town Hall.
-  places:[[6.9318,79.8424,60,'stone'],[6.9101,79.861,60,'stone'],[6.916,79.8637,45,'stone']],
+  places:[[6.931,79.843,50,'stone'],[6.9101,79.861,60,'stone'],[6.916,79.8637,45,'stone']],
   age:.14,
   rise:[4.5,10],
   tiled:[.8,.15,.93,.08],
   clay:true,
   deck:'roof_concrete',
-  pitched:[700,11],
+  pitched:[700,13],
   towers:{office:['glass_blue','sri_lanka_male','ribbon_light','office_concrete','glass_sky','glass_dark'],
     flats:['sri_lanka_male','sri_lanka_vents','sri_lanka_male'],tints:bright},
 }];
