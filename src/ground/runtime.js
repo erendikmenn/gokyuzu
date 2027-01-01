@@ -9,6 +9,7 @@ import { serviceCamera } from './ramp-view.js';
 import { rampDoors } from './ramp-doors.js';
 import { worldApron } from './world-apron.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
+import { runwayUnder } from '../flight/assist.js';
 import { taxiStrips } from './runways.js';
 import { atStand, createStandAllocator } from './stands.js';
 import { alignedEntries, taxiNetwork, towOptions } from './tow-path.js';
@@ -80,7 +81,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const atc=createGroundATC(state,undefined,panel.caption);
   const director=serviceCamera(world,f.spec.id,panel);
   const doors=rampDoors(f.spec.id);
-  const tell = (s) => hud.showMessage(s, 3200);
+  const tell = (s, ms = 3200) => hud.showMessage(s, ms);
   const easeThrottle = () => input.easeThrottle(EASE);
   const needsStop = () => f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd;
   let brakePrompt;
@@ -105,13 +106,19 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, told, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false, inbound=false, called=false, lit;
-  // The arrow over the stand: from touchdown, or a call for a stand, to the tow.
-  const guideIn=(gate,on)=>{
+  let assistOff=false, noted=false, landed=false, lined=0;
+  // The arrow over the stand: from touchdown, or a call for a stand, until the
+  // aircraft is parked there. Never over a stand on bare ground.
+  const guideIn=(apt,on)=>{
+    const gate=apt?.bare ? null : apt?.gate;
     inbound=on;
     if(lit && lit!==gate)lit.inbound=false;
     lit=gate;
     if(gate)gate.inbound=on;
   };
+  const arrived=()=>{called=false;guideIn(field,false);};
+  // No call button where the only stand is on bare ground.
+  const callable=()=>{const apt=nearby(world,f);return !!apt && !apt.bare;};
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop,pause=null) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -127,6 +134,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(gatePending && !busy())api.beginGate();
     if(brakePrompt && !needsStop())retireNotice();
     if(suspended)checkReturn();
+    offerAssist(dt);
     atc.update(trip,dt);
     if(!trip && (timer-=dt)<=0) {
       timer=.5;
@@ -134,12 +142,14 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // Use the actual stand elevation. Cruising over the airport
       // should not load its fleet. Retain the existing 700 m release
       // margin to keep the same paint and poses on a circling approach.
-      const gate=apt?.gate;
+      const gate=apt?.bare ? null : apt?.gate;
       // The model reports a hop after the touchdown as a takeoff, and not the
       // contact that ends it. Only a climb away ends the way in.
-      guideIn(gate,inbound && (f.onGround || f.agl<30));
       const range=gate ? Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
         f.position.y-(gate.elevation??f.position.y)) : Infinity;
+      // The parking brake at the stand parks the aircraft without the service too.
+      if(inbound && f.onGround && f.parkingBrake && f.groundSpeed<.5 && range<20)arrived();
+      else guideIn(apt,inbound && (f.onGround || f.agl<30));
       const close=range<(bay?.gate===gate?3700:3000);
       if(!close) setBay(null,null);
       else if(apt!==bay) {
@@ -193,6 +203,28 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       ? $t('Pist geçişini elle tamamla. Diğer pistler için izin yok.') : $t('Bu geçişte otomatik taksiye dönülemez.');
     if(trip.driver?.lineUp)return $t('Pistte otomatik taksiye dönülemez.');
     return '';
+  }
+  // Taxiing by hand leaves assisted flight off, and only the player turns it
+  // back on. Once lined up, say so a single time per departure.
+  function linedUp() {
+    if(!assistOff || landed || !state.settings?.assist || f.groundSpeed>10)return false;
+    const h=f.heading*Math.PI/180,r=runwayUnder(world.runways,f.position.x,f.position.z,h);
+    return !!r && Math.cos(h-r.course)>.985 &&
+      Math.abs((f.position.z-r.pz)*r.dx-(f.position.x-r.px)*r.dz)<r.width/2;
+  }
+  function assistNote() {
+    assistOff=false;noted=true;
+    return $t('Destekli uçuş kapalı. Kalkışta istersen üstteki düğmeyle aç.');
+  }
+  function offerAssist(dt) {
+    // After a landing the aircraft first has to leave that runway.
+    if(landed && !world.isOnRunway?.(f.position.x,f.position.z))landed=false;
+    if(!f.onGround || f.resets!==seen)noted=false;
+    if(trip || !f.onGround || f.assist?.on || f.resets!==seen)assistOff=false;
+    if(!assistOff)return;
+    lined=linedUp() ? lined+dt : 0;
+    // The handover message stays readable first.
+    if(lined>4)tell(assistNote());
   }
   function forgetReturn() {
     retireNotice();
@@ -252,19 +284,24 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       else allocator.release(trip.stop);
       if(!field.gate)setBay(null,null);
       // A call taken back before a departure leaves no arrow behind.
-      if(called){called=false;guideIn(field.gate,false);}
-      // Assisted flight interprets >12% throttle as takeoff power. Returning
-      // a taxiing jet to the pilot must never launch it across the apron.
+      if(called)arrived();
+      // On a runway assisted flight takes a push above 12% throttle as the
+      // take-off. A jet handed back while it rolls stays without it: the
+      // pilot taxis on, and decides at the runway (offerAssist).
       const rolling=f.onGround && f.resets===seen && (f.throttle>.05 || f.groundSpeed>.25 || f.reverserCmd);
       manualTaxi = !!trip.manual || rolling;
       if (restoreAssist && !manualTaxi && state.settings?.assist !== false) f.setAssist(true);
+      // The setting, not the last trip, says what the player wants: a second
+      // service after a taxi by hand already found the assist off.
+      assistOff=!noted && !!state.settings?.assist && !f.assist?.on;
+      lined=0;
       if (trip.reason) {
         if (trip.manual) handover(manualHint());
         else tell(trip.reason);
       }
       field = allocator = trip = null;
     }
-    panel.reset(show && f.onGround && !f.crashed && !f.ditched && !!nearby(world, f));
+    panel.reset(show && f.onGround && !f.crashed && !f.ditched && callable());
     if(suspended && checkReturn())panel.returnToRunway(suspended.ticket.id);
   }
 
@@ -276,7 +313,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const names = [f.spec.id, f.spec.name, f.spec.name.replace(/^(Airbus|Boeing) /, '')];
     if (!names.some((name) => name.toLowerCase() === id.toLowerCase())) return false;
     const apt = nearby(world, f);
-    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground) return false;
+    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground || apt.bare) return false;
     const stands = createStandAllocator(apt.meta);
     const stop = stands.reserve(f.spec, { from: f.position, back: PUSH + 3, clear: (s) =>
       (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
@@ -366,7 +403,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     forgetReturn();
     allocator = stands; field = apt;
     called=!inbound;
-    guideIn(apt.gate,true);
+    guideIn(apt,true);
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields || !state.navRoute ? null : nextRunway(world, f, apt.meta.icao);
@@ -386,11 +423,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (apt.gate && f.parkingBrake && trip.guide.ready) {
       trip.act('next');
       if(load)trip.act('next');
+      arrived();
     }
     seen = f.resets;
     told = false;
     restoreAssist = !!f.assist?.on;
-    if (restoreAssist) f.setAssist(false);   // a small throttle input must not command takeoff power
+    if (restoreAssist) f.setAssist(false);   // the ground crew and the taxi driver move the lever
     setBay(apt,stop);
     panel.begin(apt, stop, cab, destination);
     panel.update(trip, f);
@@ -433,16 +471,15 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(action==='manual') easeThrottle();
     if(action==='depart') input.setThrottle(0);
     trip.act(action);
-    // The simulation can run through a whole tow between two render calls.
-    // Retire the inbound aid when the driver actually releases the brake.
-    if(trip.phase==='towing') {called=false;guideIn(field.gate,false);}
+    if(trip.phase==='parked')arrived();
     atc.update(trip,0);
     if (trip.phase === 'done') {
       finish(action!=='depart', action==='manual' || action==='depart' || (phase==='route' && action==='next'));
       if(action==='manual' || freeTaxi) handover([warning,hint].filter(Boolean).join(' '));
       if(action==='depart') {
         const keys = controls();
-        tell($t`Kalkış iznin var. Kontrol sende. ${keys.touch ? $t('Gazı artırınca') : $t`${keys.label('thrUp')} ile gaz verince`} park freni çözülür.`);
+        const note=linedUp() && assistNote();
+        tell($t`Kalkış iznin var. Kontrol sende. ${keys.touch ? $t('Gazı artırınca') : $t`${keys.label('thrUp')} ile gaz verince`} park freni çözülür.`+(note ? ' '+note : ''),note ? 6000 : 3200);
       }
     }
     else {
@@ -454,7 +491,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const api = {
     label(icao, live = false) {
       const apt=nearby(world,f);
-      if(!apt || apt.meta.icao!==icao || trip || f.engines.some(e=>e.fire||e.failed)) return null;
+      if(!apt || apt.bare || apt.meta.icao!==icao || trip || f.engines.some(e=>e.fire||e.failed)) return null;
       const stop=createStandAllocator(apt.meta).reserve(f.spec,{from:f.position,back:PUSH+3,clear:s=>clearStrip(apt,world,f.spec,s,PUSH+3)});
       if (!stop) return null;
       // One stand search per result. The jet can still roll a few metres
@@ -493,7 +530,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return true;
     },
     reset() {
-      guideIn(nearby(world,f)?.gate,false);
+      guideIn(nearby(world,f),false);
       gatePending=false; finish(); setBay(null,null);timer=0;
     },
     control(inp, dt) {
@@ -526,7 +563,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       else {
         if (phase !== trip.phase) {
           if(trip.phase==='route') director.end();
-          if(trip.phase==='parked')guideIn(field.gate,false);
+          if(trip.phase==='parked')arrived();
           atc.update(trip,0);
           onService?.(trip.phase);
         }
@@ -562,11 +599,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('takeoff', info => { finish(false); atc.announce(false,info); });
   f.on('crash', () => finish(false));
   f.on('touchdown', info => {
-    guideIn(nearby(world,f)?.gate,true);
+    landed=true;
+    guideIn(nearby(world,f),!(info?.ditched || info?.belly));
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {
-      if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(!!nearby(world,f));
+      if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(callable());
     });
   });
   finish();

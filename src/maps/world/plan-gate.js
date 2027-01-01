@@ -1,7 +1,7 @@
 import { isPavedSurface } from '../world-airports/runways.js';
 
-// World flight planning only. Keep free flight, explicit starts, saved
-// flights and non-airliners independent of passenger ground services.
+// World starts: which ones the menu and a link offer an aircraft, and where a
+// planned flight begins. Saved flights look up theirs in the full source list.
 const suitable=(r,id)=>r.width>=(id==='a350'?45:35.8) && r.length>=2300 &&
   isPavedSurface(r.surface);
 

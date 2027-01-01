@@ -652,6 +652,7 @@ export const texts = {
   'Yolu kontrol et.': 'Check the route.',
   'Henüz izin yok.': 'No clearance yet.',
   'Kalkış izni yok.': 'No take-off clearance.',
+  'Destekli uçuş kapalı. Kalkışta istersen üstteki düğmeyle aç.': 'Assisted flight is off. Turn it on with the button at the top if you want it for take-off.',
   'Kalkış iznin var. Kontrol sende. $0 park freni çözülür.': 'You are cleared for take-off. You have control. The parking brake is released $0.',
   'Gazı artırınca': 'when you add thrust',
   'Hareket için izin yok.': 'No clearance to move.',
