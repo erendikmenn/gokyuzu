@@ -105,6 +105,38 @@ function flight(spawn, over = {}, hud = null) {
   delete globalThis.__game;
 }
 
+// The first card promises the take-off power, which the assist gives on a runway only: it stays away on a taxiway and while still turning in.
+{
+  const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
+  const runways = JSON.parse((await import('node:fs')).readFileSync(new URL('../data/sf/runways.json', import.meta.url)));
+  const r = runwayEnds(runways).find((e) => e.name === 'KSFO 28L');
+  const g = flight({ id: 'KSFO-28L' }), card = [...page.document.body.querySelectorAll('.gkt-card')].at(-1);
+  const place = (side, turn) => { Object.assign(g.f.position, { x: r.px + r.dx * 1000 - r.dz * side, z: r.pz + r.dz * 1000 + r.dx * side }); g.f.heading = r.course * 180 / Math.PI + turn; };
+  const shown = () => { g.go(.1); assert.equal(card.classList.contains('on'), !!shared.tutorialChips); return card.classList.contains('on'); };
+  globalThis.__game = { world: { runways } };
+  place(-150, 0); assert.ok(!shown(), 'taxiway');
+  g.input.touchMode = true; g.go(1);
+  assert.ok(!shown() && !shared.tutorialChips, 'a card redrawn for touch lights no button while it is away');
+  g.input.touchMode = false; g.go(15);
+  place(0, 90); assert.ok(!shown(), 'across the runway');
+  place(0, 5); assert.ok(shown(), 'lined up');
+  assert.ok(!card.classList.contains('nudge'), 'the wait did not count');
+  assert.equal(g.seen.join(' '), 'thr');
+  place(-150, 0); assert.ok(!shown(), 'off again');
+  g.input.state.throttle = .9; g.speed(40); g.go(2);
+  assert.equal(g.seen.at(-1), 'rotate'); assert.ok(shown(), 'the later cards are for everywhere');
+  // given up while the card is away: it does not come back, off the runway or on it
+  const h = flight({ id: 'KSFO-28L' }), last = [...page.document.body.querySelectorAll('.gkt-card')].at(-1);
+  const on = () => { h.go(.2); return last.classList.contains('on') || !!shared.tutorialChips; };
+  Object.assign(h.f, { position: { x: r.px + r.dx * 1000 + r.dz * 150, y: 0, z: r.pz + r.dz * 1000 - r.dx * 150 }, heading: r.course * 180 / Math.PI });
+  assert.ok(!on());
+  [...page.document.body.querySelectorAll('.gkt-skip')].at(-1).click();
+  assert.ok(!on(), 'the lesson is over');
+  Object.assign(h.f.position, { x: r.px + r.dx * 1000, z: r.pz + r.dz * 1000 });
+  assert.ok(!on(), 'over on the runway too');
+  delete globalThis.__game;
+}
+
 // A saved runway-side view may include altitude and gear-down without
 // being an airborne approach. No services have been called yet.
 {

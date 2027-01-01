@@ -302,7 +302,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     hideKeyCard(true);
     setF1(false);
     Object.assign(tut, { active: true, forced, i: -1, t0: performance.now(), total: 0 });
-    c.ev.takeoff = false; c.ev.touchdown = false;
+    c.ev.takeoff = false; c.ev.touchdown = false; c.waits = false;
     prog.textContent = '';
     for (let i = 0; i < tut.steps.length; i++) el('i', null, prog);
     card.classList.remove('gkt-out');
@@ -344,7 +344,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     chipKeys = keyChips(chipBox, st.keys(k, c));
     // touch hook (src/ui/touch.js): the on-screen controls named on the card pulse
     tut.chips = [...chipKeys.querySelectorAll('kbd')].map((x) => x.textContent).join('|');
-    shared.tutorialChips = c.servicing ? '' : tut.chips;
+    shared.tutorialChips = c.servicing || c.waits ? '' : tut.chips;
     titleEl.textContent = st.title(k, c, tut.phase);
     lessonTitle.textContent = titleEl.textContent;
     summary.setAttribute('aria-label', lessonNo.textContent + ' · ' + lessonTitle.textContent);
@@ -382,7 +382,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     if (ip || ir) c.acc.stick += dt;
     const ph = st.phase ? st.phase(c) : 0;
     if (ph !== tut.phase) { tut.phase = ph; renderStep(false); }
-    if (!tut.nudged && st.explicit && (st.ripe ? st.ripe(c) : true)) {
+    if (!tut.nudged && !c.waits && st.explicit && (st.ripe ? st.ripe(c) : true)) {
       tut.ripeT += dt;
       if (tut.ripeT >= (st.nudge ?? 12) && st.explicit(c.k, c, tut.phase)) { tut.nudged = true; renderStep(false); }
     }
@@ -512,9 +512,10 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     c.assistOn = !!(f.assist && f.assist.on);   // assisted flight (src/flight/assist.js): the hints its cues replace stay quiet
     const ops = globalThis.__game?.groundOps;
     const servicing = f.onGround && (!!hud?.groundGuidance || !!ops?.active || (!!ops?.manualTaxi && !c.assistOn && c.lever <= .5));
-    if (servicing !== c.servicing) {
-      c.servicing = servicing;
-      if (tut.active) shared.tutorialChips = servicing ? '' : tut.chips;
+    const waits = tut.active && !!tut.steps[tut.i].waits?.(c);
+    if (servicing !== c.servicing || waits !== c.waits) {
+      c.servicing = servicing; c.waits = waits;
+      if (tut.active) { shared.tutorialChips = servicing || waits ? '' : tut.chips; toggle(card, 'on', !waits); }
     }
     c.stay = servicing || (f.onGround && (groundTask() || missionStays()));
     c.turned = c.base.hdg0 == null ? 0 : Math.abs(wrap180((f.heading || 0) - c.base.hdg0));

@@ -1,4 +1,4 @@
-// Five places where the survey took a roof or a pit for the ground. The list
+// Six places where the survey took a roof or a pit for the ground. The list
 // must stay there: no runway near, every other sample bit for bit, and one
 // height for the picture, the flight model and the houses.
 import assert from 'node:assert/strict';
@@ -15,10 +15,17 @@ const {toHalfFloat,fromHalfFloat}=THREE.DataUtils,north=92.66;
 const page=metres=>new Uint16Array(1200*1200).fill(toHalfFloat(metres));
 const cell=([lat,lon])=>[Math.floor(lon+180),Math.floor(90-lat)];
 const centre=([lat,lon],[x,y])=>[(lon+180-x)*1200,(90-lat-y)*1200,north*Math.cos(lat*Math.PI/180)];
-assert.deepEqual(repairs.map(r=>r[4]),[46,48,39,26,10],'street level at the five places');
+assert.deepEqual(repairs.map(r=>r[4]),[46,48,39,26,10.5,10],'street level at the six places');
+// Metres from a point to the plan of a landmark. Flinders Street Station is
+// 300 m long and needs its repair 80 m from the middle.
+const outside=({lat,lon,bearing,bounds},r)=>{
+  const a=bearing*Math.PI/180,e=(r[1]-lon)*Math.cos(lat*Math.PI/180)*111195,s=(lat-r[0])*111195;
+  return Math.hypot(Math.max(0,Math.abs(e*Math.cos(a)+s*Math.sin(a))-bounds[0]),Math.max(0,Math.abs(s*Math.cos(a)-e*Math.sin(a))-bounds[1]));
+};
 for(const r of repairs) {
-  // A mistyped place would level a neighbourhood that needs no repair.
-  assert.ok(landmarkSites.some(s=>distanceM(s,{lat:r[0],lon:r[1]})<50),'a landmark stands at '+r.slice(0,2));
+  // A mistyped place would level a neighbourhood that needs no repair. The
+  // second limit holds along the long side of a station or a stadium.
+  assert.ok(landmarkSites.some(s=>outside(s,r)<20&&distanceM(s,{lat:r[0],lon:r[1]})<90),'a landmark stands at '+r.slice(0,2));
   const [,,flat,slope,level]=r,c=cell(r),[u,v,east]=centre(r,c),data=repairRelief(page(level+40),...c);
   const at=(e,s)=>fromHalfFloat(data[Math.round(v+s/north)*1200+Math.round(u+e/east)]);
   assert.ok(Math.abs(at(0,0)-level)<.1,'level in the middle');
@@ -55,7 +62,7 @@ assert.ok(changed>20&&changed<350,'few samples: '+changed);
 // 3 km of these points and the last 1.8 km round a field is graded anyway.
 // A new repair needs its own line here.
 const fields={ZBBB:[39.958592,116.256765],ZBAA:[40.077349,116.596702],'CN-0006':[40.1491661,116.3213882],'CN-0445':[39.782158,116.386299],YSSY:[-33.946111,151.177222],YMEN:[-37.7281,144.901993]};
-const nearest=['ZBBB','ZBBB','CN-0445','YSSY','YMEN'];
+const nearest=['ZBBB','ZBBB','CN-0445','YSSY','YMEN','YMEN'];
 assert.equal(nearest.length,repairs.length,'name the nearest field of every repair');
 // Sydney airport is the closest: its nearest runway ends 7.2 km from the
 // Queen Victoria Building. Helipads have no runway and are not graded.

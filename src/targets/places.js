@@ -1,31 +1,31 @@
-// Where the targets could stand on the World map: made-up groups of them in an empty part of the Sahara and on the open sea. Data only;
-// no flight reads it yet. None is a real installation. How they were chosen and what tests/targets.test.mjs can and cannot check:
+// Where the targets stand on the World map: made-up groups of them on the open sea, those of the land on a floating platform. Data only;
+// stream.js draws them. None is a real installation. How they were chosen and what tests/targets.test.mjs can and cannot check:
 // docs/flight/targets.md.
 //
-// lat, lon: WGS84. ground: metres above the sea there, and `rise` how much the land goes up and down within 4 km, both read by hand from
-// the World map's own relief (relief42, 1.2 km apart, here in steps of 14 m: a rise of one step is level land). Whoever draws them
-// asks the terrain for the height under each thing.
-// things: [kind (index.js), metres east, metres north, heading in degrees, height over the ground or the sea if it flies]
+// lat, lon: WGS84. The sea's surface is 0 m there.
+// things: [kind (index.js), metres east, metres north, heading in degrees, height over the sea if it flies]. Where the first thing is a
+// platform, all but those that fly stand on its deck.
+const DECK = ['platform', 0, 0, 0];
 const CAMP = [
-  ['hangar', 0, 0, 180], ['fuel', 140, 40, 90], ['radar', -160, 120, 0],
-  ['truck', -60, -60, 75], ['truck', -44, -64, 80], ['tanker', 95, -45, 350], ['drone', 400, 900, 90, 900],
+  DECK, ['hangar', 0, -27, 0], ['fuel', -6, 27, 0], ['radar', -24, 54, 0],
+  ['truck', 4, 53, 90], ['truck', 16, 53, 90], ['tanker', 28, 28, 0], ['drone', 400, 900, 90, 900],
 ];
 const DEPOT = [
-  ['fuel', 0, 0, 0], ['fuel', 70, 0, 0], ['radar', 190, -130, 45], ['tanker', -48, -12, 5], ['tanker', -48, -24, 185], ['truck', 20, -52, 95],
+  DECK, ['fuel', -8, 20, 0], ['fuel', -8, -20, 180], ['radar', -22, 52, 45], ['tanker', 24, 14, 0], ['tanker', 24, 2, 180], ['truck', 8, 50, 95], ['truck', 23, 51, 80],
 ];
 const COLUMN = [
-  ['truck', 0, 0, 20], ['tanker', 9, 24, 20], ['truck', 17, 47, 20], ['truck', 26, 71, 24], ['tanker', 37, 95, 27], ['radar', -220, 60, 300], ['hangar', -240, -60, 60],
+  DECK, ['truck', -16, 2, 0], ['tanker', -16, 15, 2], ['truck', -16, 28, 0], ['truck', -4, 8, 4], ['tanker', -4, 22, 0], ['radar', 18, 44, 300], ['hangar', 0, -34, 0],
 ];
 const SEA = [['ship', 0, 0, 60], ['drone', -700, 1200, 240, 600]];
 const PAIR = [['ship', 0, 0, 15], ['ship', 620, -410, 340], ['drone', 900, 1500, 120, 900]];
 
 export const PLACES = [
-  { id: 'sahra', lat: 26.1, lon: -2.9, ground: 346, rise: 14, things: CAMP },
-  { id: 'sahra-kuzey', lat: 26.25, lon: -2.95, ground: 360, rise: 0, things: DEPOT },
-  { id: 'sahra-dogu', lat: 26.2, lon: -2.85, ground: 346, rise: 14, things: COLUMN },
-  { id: 'hint', lat: -22, lon: 80, sea: true, things: SEA },
-  { id: 'guney-atlas', lat: -28, lon: -22, sea: true, things: PAIR },
-  { id: 'atlas', lat: 41.5, lon: -17, sea: true, things: SEA },
-  { id: 'pasifik', lat: 23, lon: -122, sea: true, things: PAIR },
-  { id: 'guney-pasifik', lat: -30, lon: -100, sea: true, things: SEA },
+  { id: 'kuzey-pasifik', lat: 40, lon: -150, things: SEA },
+  { id: 'guney-atlas', lat: -28, lon: -22, things: PAIR },
+  { id: 'atlas', lat: 41.5, lon: -17, things: SEA },
+  { id: 'atlas-platform', lat: 41.43, lon: -16.97, things: CAMP },
+  { id: 'pasifik', lat: 23, lon: -122, things: PAIR },
+  { id: 'pasifik-platform', lat: 22.93, lon: -121.97, things: DEPOT },
+  { id: 'guney-pasifik', lat: -30, lon: -100, things: SEA },
+  { id: 'guney-pasifik-platform', lat: -30.07, lon: -99.97, things: COLUMN },
 ];
