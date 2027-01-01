@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { RECIPES, TOP, CEILING, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, insideAt, aimShade, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { sunAt, insideAt, aimShade, clearShade, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { buildLights } from '../src/world-sf/airports_lights.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
 // ---- the same weather everywhere ----
@@ -56,6 +57,7 @@ const stage = {
   },
 };
 const mapSun = new THREE.Vector3(0.6, 0.5, 0.62).normalize(), volume = createCloudVolume({ stage, field, sunDir: mapSun });
+assert.deepEqual(volume.bodyMat.uniforms.uDeck.value.map((d) => d.w), [0, 1].map((k) => +(k < field.recipe.decks.length)), 'a sheet that is not there is off');
 const wrap = (i, n) => ((i % n) + n) % n;
 function check() {
   volume.levels.forEach((l, k) => {
@@ -172,15 +174,37 @@ assert.ok(!plain.sh.fragmentShader.includes('sfCloudOpen') && !shaded.sh.fragmen
   assert.deepEqual(region.map((m) => m[1]), native.map((m) => m[1]));
   assert.ok(region.every((m) => m[2] === '( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition )'));
 }
-// (with rain: wet land; and the pavements, each once, whatever else hooks into them)
+// (with rain: wet land; and the pavements, each once, whatever else hooks into them; they ask for the place in the scene, vWxz is one in their pattern)
 const rainMap = { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } }, wetU = shadeGround(new THREE.Group(), volume.shade, sun, { rain: rainMap, over: 0.9 }), wetLand = text();
-assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz )') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
+assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz ) * sfLandA * ( 1.0 - sfSnow );') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
 const runway = new THREE.MeshStandardMaterial({ name: 'apt-runway' }), sign = new THREE.MeshStandardMaterial({ name: 'apt-sign' }), field2 = new THREE.Group(); let before = 0;
 runway.onBeforeCompile = (sh) => { before++; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMacro; varying vec2 vWxz;'); };
 field2.add(new THREE.Mesh(new THREE.BufferGeometry(), runway), new THREE.Mesh(new THREE.BufferGeometry(), sign));
 const look = wetPavements(field2, wetU), signKey = sign.customProgramCacheKey(), signVersion = sign.version; look(); look();
 const rw = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.standard.fragmentShader }; runway.onBeforeCompile(rw, null);
-assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( vWxz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
+assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( ( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition ).xz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
+// (wet is darker in whatever colour three's lights read: it has changed its name once)
+{
+  const read = [...new Set([...THREE.ShaderChunk.lights_physical_pars_fragment.matchAll(/material\.(diffuse(?!Roughness)\w+)/g)].map((m) => m[1]))]; assert.ok(read.length);
+  for (const name of read) for (const [what, f] of [['land', wetLand.sh.fragmentShader], ['runway', rw.fragmentShader]]) assert.ok(f.includes(`material.${name} *= dry;`), `${what}: ${name}`);
+}
+// (a lamp's streak runs towards the eye in the axes its direction is given in: the scene's, or the survey's in a region of World)
+for (const regionView of [null, { value: new THREE.Matrix4() }]) {
+  const lamps = buildLights({ origin: [0, 0], icao: 'TEST', radius: 200 }, { 'lights.pos': new Float32Array(3), 'lights.type': Uint8Array.of(11), 'lights.hdg': Float32Array.of(-1), 'lights.param': new Float32Array(1), 'lights.mode': new Uint8Array(1) },
+    { nightK: 1, regionView, renderer: {}, terrain: { getHeight: () => 0 } });
+  const field = new THREE.Group(); field.add(lamps); wetPavements(field, wetU)();
+  const { defines, uniforms, vertexShader } = lamps.getObjectByName('apt-lights-wet').material;
+  const region = 'APT_REGION' in defines, seen = vertexShader.replace(/#ifdef APT_REGION\n([^#]*)(?:#else\n([^#]*))?#endif/g, (_, a, b = '') => region ? a : b);
+  assert.ok(vertexShader.includes('vCol *= 0.42 * wet;'), 'damp ground mirrors less');
+  assert.equal(region, !!regionView); assert.equal(uniforms.uRegionView, regionView || undefined);
+  assert.equal(seen.includes('vec3 toCam = -(mat3(uRegionView) * eye);'), region); assert.equal(seen.includes('off = inverse(mat3(uRegionView)) * off;'), region);
+  assert.equal(seen.includes('vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;'), !region); assert.equal(seen.includes('off = mat3(viewMatrix) * off;'), !region);
+}
+// (clouds off: no shade, no grey under it, and the sun as it is)
+{
+  const u = { uCloudAt: { value: new THREE.Vector4(-60000, -60000, 1 / 120000, 1) }, uCloudSun: { value: new THREE.Vector4(1, 1, 5, 0.4) } };
+  assert.equal(clearShade(u), true); assert.equal(u.uCloudAt.value.w, 0); assert.equal(u.uCloudSun.value.z, 1); assert.equal(clearShade(u), false);
+}
 // (what stands on the ground has the light of its own place, not the aircraft's; the aircraft's materials are left alone)
 {
   const world = new THREE.Group(), layer = (name, ...m) => { const g = new THREE.Group(); g.name = name; for (const k of m) g.add(new THREE.Mesh(new THREE.BufferGeometry(), k)); world.add(g); return g; };

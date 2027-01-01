@@ -129,7 +129,7 @@ export function createCloudVolume({ stage, field, sunDir }) {
   const bodyMat = new THREE.RawShaderMaterial({
     name: 'cloud-body', glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
     uniforms: { tSums: { value: sums.texture }, uSeed: { value: field.seed }, uH: { value: 0 }, uAt: { value: new THREE.Vector4() }, uFrom: { value: new THREE.Vector2() }, uClear: { value: 1 },
-      uDeck: { value: [0, 1].map((i) => (decks[i] ? new THREE.Vector4(decks[i].base, decks[i].thick, decks[i].cover, 1) : new THREE.Vector4())) }, uDeckLook: { value: [0, 1].map((i) => new THREE.Vector2(decks[i]?.wisp ?? 0, decks[i]?.size ?? 1)) } },
+      uDeck: { value: [0, 1].map((i) => (decks[i] ? new THREE.Vector4(decks[i].base, decks[i].thick, decks[i].cover, 1) : new THREE.Vector4(0, 0, 0, 0))) }, uDeckLook: { value: [0, 1].map((i) => new THREE.Vector2(decks[i]?.wisp ?? 0, decks[i]?.size ?? 1)) } },
     vertexShader: V,
     fragmentShader: /* glsl */`
       precision highp float; precision highp int; uniform sampler2D tSums; uniform float uH, uClear; uniform vec4 uAt; uniform vec2 uFrom; uniform vec4 uDeck[2]; uniform vec2 uDeckLook[2]; out vec4 outColor;
