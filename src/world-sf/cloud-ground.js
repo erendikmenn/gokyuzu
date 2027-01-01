@@ -23,12 +23,19 @@ const SUN = 'directLight.color *= mix( 1.0, vSunVis, uSunVisOn );', END = '#incl
 /** How wet the ground is at xz, 0 .. 1: rain leans with the wind, so what falls here left the cloud a little upwind (a few hundred metres: left out). */
 const WET = `${RAIN_MAP_GLSL}\nfloat sfWetAt(vec2 xz) { vec3 m = rainMap(xz, 0.0); return smoothstep(0.02, 0.22, rainMap(rainFrom(vec3(xz.x, m.z, xz.y), m), 0.0).x); }\n`;
 
+/** The way from the ground to its shade in the map: along the sun the map was made with. */
+export function aimShade({ uCloudSun }, sunDir) {
+  const up = Math.max(sunDir.y, 0.08);
+  uCloudSun.value.x = sunDir.x / up; uCloudSun.value.y = sunDir.z / up;
+}
+
 /**
  * Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already; beyond: the mean light outside
  * the map; over: how much of the sky is covered by a sheet; rain: the map's uniforms (cloud-rain.js), or null where it never rains; storm: those of cloud-storm.js.
  */
 export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null, storm = null } = {}) {
-  const up = Math.max(sunDir.y, 0.08), uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(sunDir.x / up, sunDir.z / up, 1, beyond) }, uCloudOver: { value: over }, ...rain, ...storm };
+  const uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(0, 0, 1, beyond) }, uCloudOver: { value: over }, ...rain, ...storm };
+  aimShade(uniforms, sunDir);
   terrainMaterialState.clouds = (sh) => {
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);

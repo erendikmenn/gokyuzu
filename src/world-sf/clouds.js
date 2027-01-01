@@ -9,7 +9,7 @@ import { cityLights } from './night_sky.js';
 import { createCloudVolume, SLICES } from './cloud-volume.js';
 import { createCloudMarch } from './cloud-march.js';
 import { createLandDepth } from './cloud-land.js';
-import { shadeGround, shadeStanding, wetPavements, sunAt, insideAt } from './cloud-ground.js';
+import { shadeGround, aimShade, shadeStanding, wetPavements, sunAt, insideAt } from './cloud-ground.js';
 import { hideBehind } from './cloud-behind.js';
 import { createCloudRain, rainTriangles } from './cloud-rain.js';
 import { createStorm, stormUniforms } from './cloud-storm.js';
@@ -125,7 +125,7 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
         if (ground) {
           const rig = state.rig && state.rig.object, want = sunAt(field, rig ? rig.position : cam.position, env.lightDirection);
           left = jump ? want : THREE.MathUtils.damp(left, want, 5, dt); const lit = left + flash * (env.night > 0 ? 6 : 0.5); env.sun.intensity = sun * lit; ground.uCloudAt.value = volume.shade.at;
-          ground.uCloudShade.value = volume.shade.texture; ground.uCloudSun.value.z = 1 / lit; standing();
+          ground.uCloudShade.value = volume.shade.texture; aimShade(ground, volume.shade.sun); ground.uCloudSun.value.z = 1 / lit; standing();
         }
         const wet = rain && rain.update(cam.position, jump), high = peaks.near(cam.position, jump), meets = !!land && (jump || wet || high);
         const o = { depth: meets ? land.render(cam) : null, own: own() };

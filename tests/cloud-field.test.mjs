@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RECIPES, TOP, CEILING, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, insideAt, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { sunAt, insideAt, aimShade, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
 // ---- the same weather everywhere ----
@@ -55,7 +55,7 @@ const stage = {
     for (let i = v.x; i < v.x + v.w; i++) for (let j = v.y; j < v.y + v.h; j++) book.set(j * n + i, [Math.round(u.uAt.value.x / step) + i - u.uFrom.value.x, Math.round(u.uAt.value.y / step) + j - u.uFrom.value.y]);
   },
 };
-const volume = createCloudVolume({ stage, field, sunDir: new THREE.Vector3(0.6, 0.5, 0.62).normalize() });
+const mapSun = new THREE.Vector3(0.6, 0.5, 0.62).normalize(), volume = createCloudVolume({ stage, field, sunDir: mapSun });
 const wrap = (i, n) => ((i % n) + n) % n;
 function check() {
   volume.levels.forEach((l, k) => {
@@ -73,6 +73,19 @@ for (let i = 0; i < 160; i++) { x += 333; z -= i < 80 ? 290 : -410; volume.updat
 volume.update({ x, z }, 1e9); volume.update({ x, z }, 1e9); check();
 volume.update({ x: x + 5e5, z }, 1e9); check();
 assert.ok(FLOOR + SLICES * STEP_UP > TOP);
+// (World's grid turns on a long flight, and the sun with it: the shade is made again where the camera is, and until the new map is there the old one keeps the sun it was made with)
+{
+  const at = { x: x + 5e5, z }, { shade } = volume, was = mapSun.clone(), up = new THREE.Vector3(0, 1, 0); volume.update(at, 1e9); volume.update(at, 1e9);
+  const made = shade.changed; for (let i = 0; i < 200; i++) volume.update(at, 4);
+  assert.ok(shade.changed === made && shade.sun.equals(was), 'nothing moved: the map stays');
+  mapSun.applyAxisAngle(up, 1.3); const turned = mapSun.clone(); volume.update(at, 4);
+  assert.ok(shade.changed === made && shade.sun.equals(was));
+  mapSun.applyAxisAngle(up, 0.001); let n = 0; while (shade.changed === made && n < 2000) { volume.update(at, 4); n++; }
+  assert.ok(n > 1 && n < 2000 && shade.sun.equals(turned), `one sun for the whole map, after ${n} frames`);
+  for (let i = 0; i < 400; i++) volume.update(at, 4);
+  assert.equal(shade.changed, made + 1, 'a turn nobody can see makes no new map');
+  mapSun.copy(was); volume.update(at, 1e9); volume.update(at, 1e9);
+}
 
 // ---- rain: part of the same list ----
 for (const kind of ['parcali', 'kapali']) { const f = createCloudField({ kind, seed: 4 }); assert.equal(f.rains, false); assert.equal(f.shafts(-9e4, -9e4, 9e4, 9e4).length, 0); assert.equal(f.rainAt(1234, -5678).rate, 0); }
@@ -117,6 +130,15 @@ const plain = text(), scene = new THREE.Group(); scene.add(new THREE.Mesh(new TH
 const version = plain.m.version, u = shadeGround(scene, volume.shade, sun), shaded = text();
 assert.ok(plain.m.version > version, 'materials that are there already are compiled again');
 assert.ok(!plain.sh.fragmentShader.includes('sfCloudOpen') && !shaded.sh.fragmentShader.includes('sfWetAt') && shaded.sh.fragmentShader.split('color *= sfCloudOpen').length === 3 && shaded.sh.uniforms.uCloudAt === u.uCloudAt && shaded.key !== plain.key);
+// (World's grid turns on a long flight and the sun with it: the ground looks for its shade along the sun of the map, in the uniforms its programs hold)
+{
+  const now = sun.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.3), held = shaded.sh.uniforms.uCloudSun, { z, w } = held.value, up = Math.max(sun.y, 0.08);
+  assert.ok(Math.abs(held.value.x - sun.x / up) < 1e-12 && Math.abs(held.value.y - sun.z / up) < 1e-12);
+  aimShade(u, now);
+  assert.ok(held === u.uCloudSun && Math.abs(held.value.x - now.x / up) < 1e-9 && Math.abs(held.value.y - now.z / up) < 1e-9 && held.value.z === z && held.value.w === w, 'the direction alone changes');
+  aimShade(u, sun);
+  assert.ok(/prepare\(cam, stage\)[^]*?aimShade\(ground, volume\.shade\.sun\)[^]*?march\.render/.test(readFileSync(new URL('../src/world-sf/clouds.js', import.meta.url), 'utf8')), 'every frame, before the ground is drawn');
+}
 // (with rain: wet land; and the pavements, each once, whatever else hooks into them)
 const rainMap = { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } }, wetU = shadeGround(new THREE.Group(), volume.shade, sun, { rain: rainMap, over: 0.9 }), wetLand = text();
 assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz )') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
