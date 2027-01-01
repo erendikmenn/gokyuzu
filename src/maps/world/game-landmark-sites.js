@@ -204,12 +204,12 @@ export const landmarkSites = [
   // Rio de Janeiro. The first two bring the rock which the relief lacks.
   { id: 'cristo-redentor', lon: -43.21056, lat: -22.95194, bearing: 84.6, bounds: [32,36], detailM: 2600, sinkM: -184.8 },
   { id: 'pao-de-acucar', lon: -43.15655, lat: -22.94929, bearing: 0, bounds: [62,34], detailM: 2600, sinkM: -126 },
-  { id: 'maracana', lon: -43.230185, lat: -22.912147, bearing: 21.6, bounds: [140,155], detailM: 3000, sinkM: -2.5, skirtM: 9 },
+  { id: 'maracana', lon: -43.230185, lat: -22.912147, bearing: 21.6, bounds: [140,155], detailM: 3000, parts: [[187,32,8,8],[-185,-31,8,8],[-160,-43,9,9]], sinkM: -2.5, skirtM: 9 },
   { id: 'arcos-da-lapa', lon: -43.179955, lat: -22.913027, bearing: 15, bounds: [5,152], detailM: 1900, skirtM: 8 },
   { id: 'catedral-rio', lon: -43.180692, lat: -22.910799, bearing: 71.5, bounds: [53,53], detailM: 2400, skirtM: 6 },
   { id: 'museu-do-amanha', lon: -43.179411, lat: -22.894032, bearing: 17, bounds: [23,166], detailM: 2300, sinkM: -1, skirtM: 8 },
   { id: 'candelaria', lon: -43.177791, lat: -22.900852, bearing: 69.9, bounds: [21,37], detailM: 1900, skirtM: 8 },
-  { id: 'copacabana-palace', lon: -43.178853, lat: -22.967066, bearing: 142.9, bounds: [36,18], detailM: 1700, skirtM: 9 },
+  { id: 'copacabana-palace', lon: -43.178853, lat: -22.967066, bearing: 142.9, bounds: [36,18], parts: [[-2,44,38,26],[51,0,4,4]], detailM: 1700, skirtM: 9 },
   { id: 'theatro-municipal-rio', lon: -43.176668, lat: -22.909048, bearing: 158.4, bounds: [30,40], detailM: 1900, sinkM: 3, skirtM: 9 },
   { id: 'mac-niteroi', lon: -43.125868, lat: -22.907934, bearing: 0, bounds: [25,25], detailM: 1700, sinkM: -5, skirtM: 14 },
   // São Paulo and Buenos Aires.
@@ -222,10 +222,10 @@ export const landmarkSites = [
   { id: 'palacio-barolo', lon: -58.385725, lat: -34.609661, bearing: 354.8, bounds: [29,20], detailM: 2100, skirtM: 6 },
   { id: 'puente-de-la-mujer', lon: -58.3651292, lat: -34.6080151, bearing: 264.3, bounds: [3,20], detailM: 1700, span: 102.5, ends: [-81.5,81.5], halfWidth: 3.4 },
   { id: 'kavanagh', lon: -58.3747, lat: -34.595412, bearing: 86.3, bounds: [30,20], detailM: 2300, skirtM: 9 },
-  { id: 'bombonera', lon: -58.364891, lat: -34.635692, bearing: 63.2, bounds: [92,60], detailM: 2500, skirtM: 6 },
+  { id: 'bombonera', lon: -58.364891, lat: -34.635692, bearing: 63.2, bounds: [92,60], parts: [[2,-62,10,7]], detailM: 2500, skirtM: 6 },
   // Mexico City.
   { id: 'mexico-cathedral', lon: -99.133132, lat: 19.434393, bearing: 187.6, bounds: [38,66], detailM: 2100, sinkM: 1.5, skirtM: 9, parts: [[-62,-43.5,24,24]] },
-  { id: 'bellas-artes', lon: -99.14127, lat: 19.435441, bearing: 187.5, bounds: [33,48], detailM: 2000, skirtM: 8 },
+  { id: 'bellas-artes', lon: -99.14127, lat: 19.435441, bearing: 187.5, bounds: [38,53], detailM: 2000, skirtM: 8 },
   { id: 'angel-independencia', lon: -99.167669, lat: 19.427002, bearing: 63, bounds: [8,8], detailM: 1700 },
   { id: 'torre-latinoamericana', lon: -99.140612, lat: 19.433867, bearing: 8.4, bounds: [16,19], detailM: 2700, skirtM: 8, parts: [[7,36,22,15]] },
   { id: 'monumento-revolucion', lon: -99.154623, lat: 19.436172, bearing: 8.8, bounds: [17,17], detailM: 2100 },

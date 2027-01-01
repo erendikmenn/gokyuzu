@@ -154,8 +154,8 @@ export function teatroColon(m) {
 export function palacioBarolo(m) {
   const {box,beam,detail,night}=m, stone=0xc6c2b6, pale=0xd9d5c9, slate=0x5e7a6c, lamp=night?glow(0xfff2c4):0xd8e2e0;
   wash(m,[dark,slate],.75,0xffe3b4,.0035);
-  const X=-14.6,W=30.2,D=42.6;
-  block(m,15.6,0,28.8,42.4,-5,31,0xb9b2a4,{bay:4.4,rows:Array.from({length:detail?8:2},(_,i)=>detail?[1.6+i*3.7,2.3]:[2+i*14,12]),size:.4,trim:pale,cornice:pale,out:.3,only:[0,1,2]});
+  const X=-14.6,W=29.6,D=42.4;
+  lot(m,[[.2,-21.2],[29.6,-21.2],[28.3,21.1],[.2,21.1]],-5,31,0xb9b2a4,pale,{bay:4.4,rows:Array.from({length:detail?8:2},(_,i)=>detail?[1.6+i*3.7,2.3]:[2+i*14,12]),size:.4,trim:pale});
   const floors=Array.from({length:12},(_,i)=>[6.4+i*3.5,2.2]),far=[[2,42]];
   block(m,X,0,W,D,-5,48.4,stone,{bay:3.6,rows:detail?floors:far,size:.44,trim:pale,only:[0,1,2,3]});
   // Bow windows with balconies in two bands each side of the middle.

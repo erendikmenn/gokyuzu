@@ -192,7 +192,7 @@ export function torreLatino(m) {
   if(detail)for(let i=1;i<4;i++){const h=3.4-.72*i,y=176+i*1.5;for(const [p,l] of walls(0,0,2*h,2*h))beam(p(-l/2,y),p(l/2,y),.12,metal);}
   box(0,181.1,0,.9,.9,.9,night?glow(0xff3c28):0x8c2f26);
   // Lower wing behind.
-  lot(m,[[-16.9,52.4],[-16.7,19.8],[32.7,19.4],[36.6,46.4]],-5,16,0x9aa1a3,0x8b9092,{bay:3.6,rows:[[1,2.6],[5,2],[8.6,2],[12.2,2]],size:.7});
+  lot(m,[[-16.4,51.9],[-16.2,20],[32.1,19.9],[35.9,45.9],[22,48],[22,49.2],[12.6,49.5]],-5,16,0x9aa1a3,0x8b9092,{bay:3.6,rows:[[1,2.6],[5,2],[8.6,2],[12.2,2]],size:.7});
 }
 
 // Four piers carry the dome. The great arches open to all four sides.

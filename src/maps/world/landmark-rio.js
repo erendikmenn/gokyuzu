@@ -140,22 +140,22 @@ export function maracana(m) {
   const rim=i=>{const t=i*tau/n,s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/43)**6+Math.abs(c/63)**6)**(-1/6);return [r*s,r*c];};
   const mid=i=>{const [a,b]=rim(i),[c,d]=outer(.93)(i);return [a+(c-a)*.42,b+(d-b)*.42];};
   const tone=o=>i=>i%(detail?10:5)===0?0xb9b5aa:seats[(Math.floor(i/(n/40))*7+o)%3];
-  strip(mid,rim,8.4,1.4,tone(0));for(let i=0;i<n;i++){const [a,b]=mid(i),[c,d]=mid(i+1);face(concrete,[c,8.4,d],[a,8.4,b],[a,11,b],[c,11,d]);}strip(outer(.925),mid,24.4,11,tone(1));
+  strip(mid,rim,8.4,1.4,tone(0));for(let i=0;i<n;i++){const [a,b]=mid(i),[c,d]=mid(i+1);face(concrete,[c,8.4,d],[a,8.4,b],[a,11,b],[c,11,d]);}strip(outer(.925),mid,22.4,11,tone(1));
   prism(m,Array.from({length:n},(_,i)=>rim(i)),-4,1.2,concrete,0x7b8f62);
   box(0,1.2,0,68,.08,105,grass);
   if(detail) {
     for(let i=0;i<6;i++)box(0,1.29,-43.75+i*17.5,68,.02,8.75,0x5a9a48);
     for(const [x,z,a,b] of [[0,0,68,.3],[0,52.4,68,.3],[0,-52.4,68,.3],[33.9,0,.3,105],[-33.9,0,.3,105]])box(x,1.34,z,a,.02,b,0xf0f2f0);
   }
-  // The two monumental ramps, at the ends of the short axis.
+  // The two monumental ramps, each under its sloping roof.
   for(const s of sides) {
-    const t=1.88,dx=Math.sin(t),dz=Math.cos(t),px=dz,pz=-dx;
-    const q=(r,o)=>[s*(dx*r+px*o),s*(dz*r+pz*o)];
-    const a=q(132,-14),b=q(132,14),c=q(232,14),d=q(232,-14);
+    const q=(r,o)=>[s*(.984*r-.177*o),s*(.177*r+.984*o)],a=q(134,7.4),b=q(134,-7.4),c=q(231,-7.4),e=q(231,7.4);
     const up=([x,z],y)=>[x,y,z];
-    const low=[a,d,c,b].map(p=>up(p,-5)),high=[up(a,10.4),up(d,.6),up(c,.6),up(b,10.4)];
-    m.skin(low,high,concrete);
-    if(detail)for(const [e,f] of [[a,d],[b,c]])beam(up(e,11.4),up(f,1.6),.3,shade);
+    m.skin([a,e,c,b].map(p=>up(p,-5)),[up(a,12.4),up(e,.6),up(c,.6),up(b,12.4)],concrete);
+    const f=q(143,8.6),g=q(143,-8.6),h=q(231,-8.6),k=q(231,8.6);
+    m.skin([up(f,17.6),up(k,5.6),up(h,5.6),up(g,17.6)],[up(f,18.3),up(k,6.3),up(h,6.3),up(g,18.3)],valley);
+    face(shade,up(f,17.6),up(k,5.6),up(h,5.6),up(g,17.6));
+    for(let i=0;i<(detail?10:3);i++)for(const o of sides){const t=i/(detail?9:2),p=q(144+86*t,o*6.9);beam(up(p,10.6-10.2*t),up(p,17.7-12*t),.5,concrete);}
   }
 }
 
