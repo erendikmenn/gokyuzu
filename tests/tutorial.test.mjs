@@ -115,7 +115,9 @@ function flight(spawn, over = {}, hud = null) {
   const shown = () => { g.go(.1); assert.equal(card.classList.contains('on'), !!shared.tutorialChips); return card.classList.contains('on'); };
   globalThis.__game = { world: { runways } };
   place(-150, 0); assert.ok(!shown(), 'taxiway');
-  g.go(15);
+  g.input.touchMode = true; g.go(1);
+  assert.ok(!shown() && !shared.tutorialChips, 'a card redrawn for touch lights no button while it is away');
+  g.input.touchMode = false; g.go(15);
   place(0, 90); assert.ok(!shown(), 'across the runway');
   place(0, 5); assert.ok(shown(), 'lined up');
   assert.ok(!card.classList.contains('nudge'), 'the wait did not count');
@@ -123,6 +125,15 @@ function flight(spawn, over = {}, hud = null) {
   place(-150, 0); assert.ok(!shown(), 'off again');
   g.input.state.throttle = .9; g.speed(40); g.go(2);
   assert.equal(g.seen.at(-1), 'rotate'); assert.ok(shown(), 'the later cards are for everywhere');
+  // given up while the card is away: it does not come back, off the runway or on it
+  const h = flight({ id: 'KSFO-28L' }), last = [...page.document.body.querySelectorAll('.gkt-card')].at(-1);
+  const on = () => { h.go(.2); return last.classList.contains('on') || !!shared.tutorialChips; };
+  Object.assign(h.f, { position: { x: r.px + r.dx * 1000 + r.dz * 150, y: 0, z: r.pz + r.dz * 1000 - r.dx * 150 }, heading: r.course * 180 / Math.PI });
+  assert.ok(!on());
+  [...page.document.body.querySelectorAll('.gkt-skip')].at(-1).click();
+  assert.ok(!on(), 'the lesson is over');
+  Object.assign(h.f.position, { x: r.px + r.dx * 1000, z: r.pz + r.dz * 1000 });
+  assert.ok(!on(), 'over on the runway too');
   delete globalThis.__game;
 }
 

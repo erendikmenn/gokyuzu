@@ -113,7 +113,9 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
     const off=()=>Math.abs(((g.f.heading-r.course*180/Math.PI)%360+540)%360-180);
     while(off()<60 && g.t<120)g.run(.1,.2,{yaw:1,brake:g.f.groundSpeed>6 ? 1 : 0});
     assert.equal(g.f.assist.phase,'takeoff');
+    assert.equal(g.f.assist.cue,'',name+' no cue across the runway');
     g.run(.2,.25);
+    assert.equal(g.f.assist.cue,'',name+' nor after the nudge');
     assert.ok(g.lever===.25 && !powered(g),name+' nudged across the runway '+g.lever);
   }
 
@@ -125,6 +127,15 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
     assert.equal(g.f.assist.cue,'thr',name+' asks for the push');
     g.run(.2,.25);
     assert.ok(powered(g),name+' pushed');
+  }
+
+  // The same lever, and then no engine left to take off with.
+  {
+    const g=game(make,spec,threshold);
+    g.f.setAssist(false);g.run(.5,.2);g.f.setAssist(true);g.run(.5,.2);
+    assert.equal(g.f.assist.cue,'thr');
+    g.f.failures.inject('engineAll',{restartable:false});g.run(.2,.2);
+    assert.equal(g.f.assist.cue,'',name+' no cue without an engine');
   }
 
   // A third of the lever while still turning onto the runway: no power then.

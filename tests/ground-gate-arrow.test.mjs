@@ -160,6 +160,16 @@ for(const [id,surveyed,usable] of [['LTAC',true,true],['LTBL',false,true],['LTAG
     assert.equal(!!g.button('call'),usable,id+' once its pavement is there');
   }
   assert.equal(g.request(),usable,id+' answers the call at '+g.gate.label);
+  // The same when a service ends while the pavement is away.
+  if(!surveyed && usable) {
+    const paved=g.gate.paved;
+    g.gate.paved=null;
+    g.press('cancel');
+    assert.ok(!g.ops.active && !g.button('call'),id+' called off without its pavement');
+    g.gate.paved=paved;
+    display(g.f);
+    assert.ok(g.button('call'),id+' called off, and its pavement is back');
+  }
   g.dispose();
 }
 // An invented stand outside the regions has a drawn pad and keeps both.
