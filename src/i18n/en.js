@@ -3822,7 +3822,7 @@ export const texts = {
   'İniş için uygun pist bulunamadı.': 'No suitable runway for landing.',
   'Kule, Falcon Bir. Yaklaşıyorum, iniş izni istiyorum.': 'Tower, Falcon One, inbound. Request landing clearance.',
   'Falcon Bir, Kule. Pist $0, iniş serbest.': 'Falcon One, Tower. Runway $0, cleared to land.',
-  'İniş serbest, pist $0. Falcon Bir.': 'Cleared to land, runway $0. Falcon One.',
+  'İniş serbest, $0. Falcon Bir.': 'Cleared to land, $0. Falcon One.',
   'Harekât, Falcon Bir. Mühimmatım bitti. İkmal için dönüyorum.': 'Ops, Falcon One. Winchester. Inbound for rearm.',
   'Önceki yükün aynısını istiyorum.': 'Same load as last time.',
   'Talebim…': 'Request…',

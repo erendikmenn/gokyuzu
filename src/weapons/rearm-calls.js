@@ -41,7 +41,7 @@ export function exchange(event, order, parked = false) {
       {role:'Tower',field,tower:true,keys:['assign',...number.map(k=>'tower:'+k),'cleared'],
         text:$t`Falcon Bir, Kule. Pist ${ident}, iniş serbest.`},
       {role:'Pilot',field,tower:true,keys:['repeatLanding',...number.map(k=>'pilot:'+k),'sign'],
-        text:$t`İniş serbest, pist ${ident}. Falcon Bir.`},
+        text:$t`İniş serbest, ${ident}. Falcon Bir.`},
     ];
   }
   if (event === 'cancel') return [pilot('withdraw'), ground('cancel')];
