@@ -76,6 +76,23 @@ class Overture(unittest.TestCase):
         tags = [{layer.keys[f.tags[i]]: layer.values[f.tags[i+1]] for i in range(0, len(f.tags), 2)} for f in layer.features[1:]]
         self.assertEqual(sorted(t['render_height'].sint_value for t in tags), [4, 10])
         self.assertEqual({t['source'].string_value for t in tags}, {oi.CREDIT})
+        # 40 x 40 units of 4096 x 4096 each; the map has one such square.
+        share = 1600/4096**2
+        self.assertAlmostEqual(stats['coverBefore'], share)
+        self.assertAlmostEqual(stats['coverAdded'], 2*share)
+        self.assertIsNotNone(oi.supplement(raw, '8192-8192', records, (3, 3), 100, 1.9*share)[0])
+        out, stats = oi.supplement(raw, '8192-8192', records, (3, 3), 100, 2.1*share)
+        self.assertIsNone(out)
+        self.assertEqual((stats['added'], stats['littleGain']), (0, 2))
+
+    def test_a_tile_can_stay(self):
+        rows = [self.feature(300, 'Google Open Buildings', confidence=.9)]
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d/'town.geojson').write_text(json.dumps(dict(features=rows)))
+            oi.build({}, [d], [d/'town.geojson'], d/'out', 100, skip={'8192-8192'})
+            stats = json.loads((d/'out/source.json').read_text())
+        self.assertEqual((stats['stats'].get('skipped'), stats['stats'].get('noTile'), stats['skip']), (1, None, ['8192-8192']))
 
 
 if __name__ == '__main__':

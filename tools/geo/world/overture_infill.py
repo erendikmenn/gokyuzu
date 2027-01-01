@@ -125,7 +125,15 @@ def thin(records, unit, capacity):
     return [records[i] for i in sorted(keep)]
 
 
-def supplement(raw, key, records, floors, capacity):
+def covered(tile, unit):
+    """Share of the tile below the buildings of the map."""
+    layer = fi.vt.tile()
+    layer.layers.extend(l for l in tile.layers if l.name == 'building')
+    shapes, _ = fi.barriers(layer, unit)
+    return geo.union_all(shapes).intersection(geo.box(0, 0, fi.EXTENT, fi.EXTENT)).area/fi.EXTENT**2
+
+
+def supplement(raw, key, records, floors, capacity, gain=0.):
     x, y = map(int, key.split('-'))
     unit = (40030228.88/(fi.EXTENT*fi.N))/math.cosh(math.pi*(1-(y+.5)/(fi.N/2)))
     tile = fi.vt.tile.FromString(fi.gzip.decompress(raw))
@@ -144,6 +152,13 @@ def supplement(raw, key, records, floors, capacity):
     stats['added'], stats['thinned'] = len(chosen), len(accepted)-len(chosen)
     if not chosen:
         return None, stats
+    # A tile that the map has already, or a few huts in the fields: not worth
+    # another copy of the tile.
+    more = sum(geo.Polygon(p).area for _, _, p, _ in chosen)/fi.EXTENT**2
+    if more < gain:
+        stats['littleGain'], stats['added'] = len(chosen), 0
+        return None, stats
+    stats['coverBefore'], stats['coverAdded'] = covered(tile, unit), more
     chosen = [[c, height(p, geo.Polygon(p).area*unit*unit, floors, a), p] for c, _, p, a in chosen]
     fi.encode(layers[0] if layers else tile.layers.add(name='building', version=2, extent=fi.EXTENT), chosen, CREDIT)
     out = tile.SerializeToString(deterministic=True)
@@ -152,7 +167,7 @@ def supplement(raw, key, records, floors, capacity):
     return fi.gzip.compress(out, compresslevel=9, mtime=0), stats
 
 
-def build(rows, archives, places, out, capacity):
+def build(rows, archives, places, out, capacity, gain=0., skip=()):
     records, storeys, stats = defaultdict(list), [], Counter()
     for path in places:
         r, s, n = outlines(path)
@@ -173,6 +188,9 @@ def build(rows, archives, places, out, capacity):
 
     for cell in sorted(records):
         key = 'osm/'+cell
+        if cell in skip:
+            stats['skipped'] += 1
+            continue
         if key not in rows:
             stats['noTile'] += len(records[cell])
             continue
@@ -189,7 +207,7 @@ def build(rows, archives, places, out, capacity):
         lon = (x+.5)*360/fi.N-180
         lat = math.degrees(math.atan(math.sinh(math.pi*(1-2*(y+.5)/fi.N))))
         floors = usual(storeys, lon, lat)
-        extra, counts = supplement(raw, cell, list(unique.values()), floors, capacity)
+        extra, counts = supplement(raw, cell, list(unique.values()), floors, capacity, gain)
         stats.update(counts)
         if extra:
             if len(buf)+len(extra) > fi.PAGE:
@@ -201,8 +219,10 @@ def build(rows, archives, places, out, capacity):
             stats['bytes'] += len(extra)
             stats['most'] = max(stats['most'], counts['added'])
     flush()
+    for k in ('coverBefore', 'coverAdded'):
+        stats[k] = round(100*stats[k]/max(1, stats['tiles']), 2)
     fi.save_json(out/'pages.json', pages)
-    fi.save_json(out/'source.json', dict(stats=stats, credit=CREDIT, license=LICENSE, limit=capacity))
+    fi.save_json(out/'source.json', dict(stats=stats, credit=CREDIT, license=LICENSE, limit=capacity, gain=gain, skip=sorted(skip)))
     print(orjson.dumps(stats, option=orjson.OPT_INDENT_2).decode())
 
 
@@ -213,7 +233,9 @@ if __name__ == '__main__':
     ap.add_argument('--archive', type=Path, nargs='+', required=True)
     ap.add_argument('--places', type=Path, nargs='+', required=True)
     ap.add_argument('--limit', type=int, default=6400)
+    ap.add_argument('--gain', type=float, default=0., help='least share of a tile that the new outlines cover')
+    ap.add_argument('--skip', nargs='*', default=[], help='tiles that stay as they are, as x-y')
     a = ap.parse_args()
     if a.limit < 1:
         raise SystemExit('Invalid limit')
-    build(orjson.loads(a.rows.read_bytes()), a.archive, a.places, a.output, a.limit)
+    build(orjson.loads(a.rows.read_bytes()), a.archive, a.places, a.output, a.limit, a.gain, set(a.skip))
