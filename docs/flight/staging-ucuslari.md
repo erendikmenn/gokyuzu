@@ -30,18 +30,23 @@ GÖK-01 bir KC-135R tankeridir ve kendi uçuşunu yapar: birkaç kilometre ileri
 
 ## Dogfight
 
-**Dogfight** menüsünde F-16, F-22, F-35, F-4E veya KAAN ile bir bölge ve rakip seç. Düello bilgisayara karşı iki dakika sürer. Her uçağın üç hasar göstergesi var. Üç isabet kaydeden veya süre sonunda önde olan kazanır. Beraberlikte 30 saniyelik uzatmada ilk isabet kazanır. Uçağını düşürürsen kaybedersin.
+**Dogfight** menüsünde uçak, bölge, rakip ve mühimmat modunu seç. Süre sınırı yok. Her uçak %100 gövde bütünlüğüyle başlar. Üstteki yeşil çubuk kendi uçağını, kehribar çubuk rakibi gösterir. Gövdesi sıfıra düşen veya yere çarpan kaybeder. İki uçak aynı anda düşerse sonuç beraberliktir.
+
+**Sınırlı** modda her iki pilotun 480 top mermisi, 4 füzesi ve 6 flare salvosu var. Otomatik ikmal yok. İki pilotun da top ve füze mühimmatı tükenirse havadaki son füzenin sonucu beklenir. İki uçak da uçuyorsa maç berabere biter.
+
+**Sınırsız** modda iki tarafın da mühimmatı ve flare stokları tükenmez. Atış aralıkları iki modda da aynıdır. Doğrudan bağlantılarda `mode=dogfight&ammo=unlimited` sınırsız modu seçer. Varsayılan mod sınırlıdır. Rövanşta seçilen mod korunur ve her iki uçağın gövdesi ile stokları yenilenir.
 
 Radar tur boyunca açık. Rakibi 70–1.800 m arasında uçağın burnuna yakın tut. Dört köşe hedef üzerinde kapanınca radar takibe geçer. Kare içinde baklava belirdiğinde füze hazır.
 
 | Klavye | Dokunmatik | İşlev |
 | --- | --- | --- |
-| Backspace | ATEŞ | Her basışta bir ısı güdümlü füze fırlat. Atıştan sonra radar kilidi kırılsa da füze hedefi izler. |
-| Enter | FLARE | Gelen füzeyi şaşırtmak için bir salvo at. Her tur altı salvo var. |
+| 1 | TOP | Kilit gerekmez. 850 m içinde burnu hedefe çevir. Nişangâh noktaya dönünce seri atış için basılı tut. Her üçlü isabet 3 puan hasar verir. |
+| Backspace | FÜZE | Her basışta bir ısı güdümlü füze fırlat. İsabet eden füze 45 puan hasar verir. Atıştan sonra radar kilidi kırılsa da füze hedefi izler. |
+| Enter | FLARE | Gelen füzeyi şaşırtmak için bir salvo at. |
 
 **RADAR TAKİBİ** ve **RADAR KİLİDİ** sırasında yön değiştirerek rakibin görüşünden çık. **FÜZE** uyarısı geldiğinde saat yönü ve mesafe, yaklaşan füzenin yerini gösterir. Saat 6 tam arkandır. Füzeyi şaşırtmak için flare at veya sert dönüş yap. Önceden atılan flare bir sonraki füzeyi engellemez ve radar kilidini bozmaz.
 
-İki tarafın da aynı anda bir füzesi havada olabilir. Dörtlü füze yükü bitince on saniyede yenilenir. Serbest uçuşun mühimmat ayarı düelloyu etkilemez.
+İki tarafın da aynı anda bir füzesi havada olabilir. Serbest uçuşun mühimmat ayarı düelloyu etkilemez.
 
 ## Geliştirici kontrolü
 
