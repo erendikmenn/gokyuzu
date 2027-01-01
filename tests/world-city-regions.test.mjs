@@ -149,6 +149,19 @@ for(const [id,towns] of Object.entries({
   us_central:`ElPaso 31.759,-106.487; EaglePass 28.709,-100.5; EidsonRoad 28.677,-100.487; Brownsville 25.908,-97.52; Laredo 27.506,-99.508; Hidalgo 26.1,-98.263; Roma 26.405,-98.998; Presidio 29.561,-104.372; DelRio 29.363,-100.897;
     GrosseIle 42.129,-83.144; Detroit 42.331,-83.046; Trenton 42.139,-83.178; SaultSteMarieMI 46.495,-84.345; InternationalFalls 48.601,-93.411; Sumas 49,-122.265; PointRoberts 48.985,-123.078; Blaine 48.994,-122.747`,
   us_southwest:`SanLuis 32.487,-114.782; Nogales 31.34,-110.934; Douglas 31.345,-109.545; Naco 31.335,-109.948; Calexico 32.679,-115.499; SanYsidro 32.552,-117.043; Yuma 32.693,-114.628`,
+  himalaya:`Birgunj 27.01,84.877; Nepalgunj 28.05,81.617; Biratnagar 26.455,87.27; Bhairahawa 27.505,83.45; Janakpur 26.728,85.925; Dhangadhi 28.695,80.59; Mahendranagar 28.965,80.18; Gaur 26.77,85.277;
+    Rajbiraj 26.54,86.75; Phuntsholing 26.87,89.395; Gelephu 26.87,90.49; Kathua 32.386,75.52; Haridwar 29.956,78.17; Kotdwar 29.75,78.53; Haldwani 29.22,79.52; Kalka 30.84,76.94;
+    Una 31.468,76.27; Kalimpong 27.06,88.47; Muzaffarabad 34.37,73.47; Mirpur 33.148,73.75; Rishikesh 30.1,78.29; Rudrapur 28.98,79.4; Naharlagun 27.105,93.695`,
+  north_india:`Raxaul 26.98,84.848; Rupaidiha 28.01,81.61; Jogbani 26.4,87.26; Sonauli 27.468,83.47; Jaynagar 26.59,86.137; Sitamarhi 26.59,85.49; Pathankot 32.27,75.65; Saharanpur 29.967,77.55;
+    Bijnor 29.37,78.13; Bareilly 28.36,79.42; Panchkula 30.69,76.86; Ferozepur 30.93,74.61; Fazilka 30.403,74.025; Attari 31.6,74.61; DeraBabaNanak 32.034,75.03; Ganganagar 29.91,73.88;
+    Sahibganj 25.24,87.64; Baleshwar 21.49,86.93; Jamshedpur 22.8,86.2; Dhanbad 23.795,86.43; Vapi 20.37,72.9; Silvassa 20.27,73.0; Berhampur 19.31,84.79; Burhanpur 21.31,76.23;
+    Dahod 22.835,74.255; Jagdalpur 19.08,82.02`,
+  south_india:`Srikakulam 18.3,83.9; Palghar 19.7,72.77; Dahanu 19.97,72.73; Nandurbar 21.37,74.24; Bhusawal 21.05,75.79; Gondia 21.46,80.19; Amravati 20.93,77.75; Ichchapuram 19.11,84.69;
+    Dhule 20.9,74.77`,
+  bengal:`Siliguri 26.71,88.43; Naxalbari 26.68,88.22; Jaigaon 26.845,89.375; Malda 25.01,88.14; Asansol 23.68,86.98; Purulia 23.33,86.36; Digha 21.627,87.51; Kharagpur 22.33,87.32;
+    Raiganj 25.62,88.12; NorthLakhimpur 27.235,94.1; Dibrugarh 27.48,94.91; Tinsukia 27.49,95.36; Tezpur 26.63,92.8; Farakka 24.79,87.92; Teknaf 20.86,92.3`,
+  indus:`Kasur 31.118,74.45; Sialkot 32.49,74.53; Narowal 32.1,74.87; GandaSingh 31.04,74.51; Bahawalnagar 29.99,73.25; Abbottabad 34.15,73.21; Mansehra 34.33,73.2; Jhelum 32.93,73.73;
+    Murree 33.907,73.39; Chaman 30.92,66.45; SpinBoldak 31.0,66.4; Taftan 28.98,61.57; Islamqala 34.67,61.07; Hairatan 37.22,67.42; Badin 24.66,68.84; Gujrat 32.57,74.08`,
   none:`Zgorzelec 51.15,15.01; Kreuzlingen 47.65,9.175; Salzburg 47.8,13.045; Braunau 48.257,13.035; Schärding 48.456,13.431; Kufstein 47.583,12.17; Bregenz 47.503,9.747;
     Basel 47.557,7.59; Schaffhausen 47.696,8.635; Gubin 51.95,14.735; Bogatynia 50.907,14.957; Cieszyn 49.75,18.635; Gmünd 48.77,14.985; Retz 48.757,15.952;
     Kudowa 50.443,16.243; Żary 51.64,15.14; Racibórz 50.092,18.22; Szczecin 53.425,14.55; Reutte 47.488,10.718; Padborg 54.82,9.36; Stein 47.66,8.86;
