@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
-import { checkLandmarks } from './world-landmark-central-europe.mjs';
+import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 import { checkStanding } from './world-landmark-standing.mjs';
 
@@ -18,6 +18,11 @@ checkLandmarks({
   kavanagh:[132,.1,0,9],
   bombonera:[55,.2,-2,6],
 });
+// The steps of the tower, the stage and the front of the opera house, the two
+// sides and the open courts of the palace.
+checkRoofs('kavanagh',[[-14,-12,70],[-24,-14,56],[0,-10,120],[14,10,63],[17,16,49]]);
+checkRoofs('teatro-colon',[[-13,26,35.1],[-13,-30,21.7],[13,-30,22.3],[-25,40,27.2]]);
+checkRoofs('casa-rosada',[[-40,-12,.6],[-12,-35,26.4],[12,4,.8],[40,0,24.5],[-40,30,20.4]]);
 for(const detail of [false,true]) {
   const obelisk=measure('obelisco',detail);
   close(obelisk.roof(0,0),67.5,.2,'apex');
