@@ -390,7 +390,7 @@ export function createAutopilot(m) {
     const fresh = st.up === 0; st.upV = m.ad.V;
     if (fresh || m.velocity.y < -2) { st.up = climbTable(); return; }
     if (m.engines.some((e) => e.failed)) st.up = Math.min(st.up, 0.05);
-    if (A.altitude > m.altitude + 150) st.up += (clamp(gain, climbFloor(), fighter ? 0.2 : 0.11) - st.up) * Math.min(1, h / 15);
+    if (A.altitude > m.altitude + 150) st.up = clamp(st.up + (gain - st.up) * Math.min(1, h / 15), climbFloor(), fighter ? 0.2 : 0.11);   // (the mean is held within limits, not each gust: that would read high in turbulence)
   }
 
   function climbFloor() { return m.engines.some((e) => e.failed) ? 0.015 : 0.03; }

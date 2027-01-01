@@ -386,8 +386,8 @@ impl FixedWing {
         let out = self.ap_engine_failed();
         if out { self.ap.up = m::min2(self.ap.up, 0.05); }
         if self.autopilot.altitude > self.altitude + 150.0 {
-            let now = clamp(gain, if out { 0.015 } else { 0.03 }, if self.fighter { 0.2 } else { 0.11 });
-            self.ap.up += (now - self.ap.up) * m::min2(1.0, h / 15.0);
+            // (the mean is held within limits, not each gust: that would read high in turbulence)
+            self.ap.up = clamp(self.ap.up + (gain - self.ap.up) * m::min2(1.0, h / 15.0), if out { 0.015 } else { 0.03 }, if self.fighter { 0.2 } else { 0.11 });
         }
     }
 

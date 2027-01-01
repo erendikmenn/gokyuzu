@@ -197,6 +197,16 @@ for (const id of ['a320neo', 'b737', 'a350']) for (const fail of [false, true]) 
   assert.ok(!r.crash && at(r, 'hold') >= 0 && lowest(r) > 250, `${id}, ${fail ? 'one engine' : 'climbing'}: ${lowest(r).toFixed(0)} m over the ground beside the ridge (${r.crash} ${r.events})`);
 }
 
+// … with one engine in rough air towards a ridge that a climb of 5 % clears and this one does not: not taken for steeper than it is
+for (const id of ['a320neo', 'b737', 'a350']) {
+  const r = await flyApproach(id, { over: { via: 34000, viaAlt: 3500, at: 1500, alt: 3500 }, high: -1200, fast: 40, nm: 20, seconds: 220, relief: ridge(26000, 1000, 1500),
+    weather: { windFromDeg: 298, windKt: 5, turbulence: 'moderate', seed: 2 }, act: (t, f) => {
+      if (t === 0) { if (f.gearHandleDown) f.command('gear'); for (let i = 0; i < 6; i++) f.command('flapsUp'); }
+      if (t === 8) f.failures.inject('engine', { index: 0 });
+    } });
+  assert.ok(!r.crash && at(r, 'hold') >= 0 && lowest(r) > 400, `${id}, one engine in rough air: ${lowest(r).toFixed(0)} m over the ground beside the ridge (${r.crash} ${r.events})`);
+}
+
 // flat land is no hill: on the way down to a low point with a high one after it, nor at a low altitude after the route's end
 for (const id of ['f16', 'f4', 'a320neo']) {
   for (const via of [28000, 30000, 32000, 34000]) {
