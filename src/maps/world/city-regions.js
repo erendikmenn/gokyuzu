@@ -2411,9 +2411,9 @@ export const regions=[{
   // Sydney with its inner suburbs, Manly and Parramatta; Melbourne, Carlton,
   // South Melbourne, Richmond, St Kilda; Brisbane, Adelaide, Perth, Fremantle,
   // Hobart, Launceston, Newcastle, Ballarat, Bendigo.
-  cores:[[-33.868,151.208,1.4],[-33.886,151.226,1],[-33.89,151.211,1.1],[-33.879,151.186,.8],[-33.898,151.179,.9],[-33.858,151.182,.8],[-33.849,151.216,1],[-33.797,151.287,1],[-33.815,151.003,1.3],
+  cores:[[-33.868,151.208,1.4],[-33.886,151.226,1],[-33.89,151.211,1.1],[-33.879,151.186,.8],[-33.898,151.179,.9],[-33.858,151.182,.8],[-33.849,151.216,1],[-33.797,151.287,1],[-33.815,151.003,.8],
     [-37.8145,144.963,1.3],[-37.799,144.974,1.3],[-37.838,144.957,1],[-37.823,144.997,1.3],[-37.866,144.979,.9],[-27.469,153.026,1],[-27.461,153.001,.9],[-34.928,138.6,1.2],[-31.953,115.858,.9],[-32.054,115.745,.7],
-    [-42.882,147.33,.9],[-41.437,147.139,.7],[-32.927,151.78,.7],[-37.562,143.857,1.7],[-36.759,144.28,.7]],
+    [-42.882,147.33,.9],[-41.437,147.139,.7],[-32.927,151.78,.7],[-37.562,143.857,1],[-36.759,144.28,.7]],
   quarters:[
     // The stores of the Rocks, Flinders Lane, Fremantle, Salamanca Place.
     ...[[-33.8592,151.2085,330,[7,13]],[-37.8165,144.967,330,[14,26]],[-32.0545,115.743,450,[7,12]],[-42.887,147.332,260,[9,13]]].map(([lat,lon,m,low])=>[lat,lon,m,['australia_warehouse','australia_sandstone','australia_warehouse'],low]),
@@ -2424,8 +2424,9 @@ export const regions=[{
     [-27.461,153.001,1200,['australia_terrace'],[5,7],.96,inner],
     // Blocks of flats: Kirribilli, Potts Point, Manly, St Kilda.
     ...[[-33.849,151.216,550],[-33.869,151.225,450],[-33.797,151.287,700],[-37.866,144.979,1000]].map(at=>[...at,['australia_flats','australia_flats','australia_apartment'],[9,16]])],
-  // Back streets only: Oxford, Darling and Clarendon Street have their shops.
-  quiet:[[-33.8815,151.2315,330,true],[-33.8535,151.182,350,true],[-37.8395,144.953,400,true],[-27.461,153.001,1200,true]],
+  // Back streets only: Oxford, Darling and Clarendon Street have their shops,
+  // and so have the terraces of Paddington in Brisbane.
+  quiet:[[-33.8815,151.2315,330,true],[-33.8535,151.182,350,true]],
   // Sydney: Town Hall, State Library, Art Gallery, Central Station, the General
   // Post Office, Customs House, the Museum, the University.
   places:[[-33.87320,151.20618,52,'stone'],[-33.86641,151.21325,48,'stone'],[-33.86884,151.21730,70,'stone'],[-33.88273,151.20643,90,'stone'],[-33.86781,151.20768,45,'stone'],[-33.86221,151.21086,28,'stone'],[-33.87434,151.21325,60,'stone'],[-33.88595,151.18868,80,'stone'],
@@ -2467,13 +2468,13 @@ export const regions=[{
     [-45.0315,168.662,1.1],[-45.033,168.636,1],[-45.022,168.69,1],[-44.938,168.835,.8],[-44.696,169.137,.7]],
   quarters:[
     // Shops of the gold years and after: Karangahape Road, Ponsonby Road, Cuba
-    // Street, Princes Street, Oamaru, Napier.
-    ...[[-36.8577,174.7595,330],[-36.8535,174.7485,160],[-41.2935,174.7755,330],[-45.8775,170.5025,420],[-45.0985,170.971,300],[-39.4905,176.9175,350]].map(at=>[...at,['new_zealand_commercial','new_zealand_commercial','new_zealand_oamaru'],[7,12]]),
+    // Street, Courtenay Place, Princes Street, Oamaru, Napier.
+    ...[[-36.8577,174.7595,330],[-36.848,174.744,150],[-36.8505,174.7445,150],[-36.853,174.7453,150],[-41.2935,174.7755,330],[-41.2936,174.7816,200],[-45.8775,170.5025,420],[-45.0985,170.971,300],[-39.4905,176.9175,350]].map(at=>[...at,['new_zealand_commercial','new_zealand_commercial','new_zealand_oamaru'],[7,12]]),
     // Timber villas: Ponsonby and Grey Lynn, Parnell, Devonport, Mount Victoria.
-    ...[[-36.853,174.743,1400],[-36.8555,174.782,500],[-36.829,174.797,700],[-41.297,174.786,600]].map(at=>[...at,['new_zealand_villa','new_zealand_villa','new_zealand_weatherboard'],[5,7.5],.95]),
+    ...[[-36.853,174.743,1400],[-36.8555,174.782,500],[-36.829,174.797,700],[-41.2975,174.7895,400]].map(at=>[...at,['new_zealand_villa','new_zealand_villa','new_zealand_weatherboard'],[5,7.5],.95]),
     // Schist and cedar under the mountains.
     ...[[-45.0315,168.662,1300],[-45.033,168.636,1300],[-45.022,168.69,1300],[-44.938,168.835,1000],[-44.696,169.137,1300]].map(at=>[...at,['new_zealand_lodge','new_zealand_lodge','new_zealand_weatherboard'],[5.5,8.5],.9,alpine])],
-  quiet:[[-36.8545,174.737,850,true],[-36.8255,174.8025,450,true],[-41.297,174.786,600,true],[-45.033,168.636,1300,true],[-45.022,168.69,1300,true]],
+  quiet:[[-36.852,174.734,750,true],[-36.8255,174.8025,450,true],[-41.2975,174.7895,400,true],[-45.033,168.636,1300,true],[-45.022,168.69,1300,true]],
   // Auckland: the Ferry Building, Town Hall, the Art Gallery; Parliament in
   // Wellington, Dunedin station, the Arts Centre of Christchurch.
   places:[[-36.84300,174.76688,32,'stone'],[-36.85290,174.76316,48,'stone'],[-36.85126,174.76640,48,'stone'],[-41.27782,174.77635,34,'stone'],[-45.87521,170.50889,45,'stone'],[-43.53148,172.62810,55,'stone']],

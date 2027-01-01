@@ -480,6 +480,10 @@ for(const [lat,lon,low] of [[52.23943,21.04323,true],[52.23886,21.04827,true],[5
   assert.equal(Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon)).every(h=>h===5),low,lat+','+lon);
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
+// Streets of shops keep their shop floors: no quiet circle reaches them.
+for(const [id,lat,lon] of [['australia',-33.8846,151.2262],['australia',-33.8579,151.1795],['australia',-37.8335,144.9605],['australia',-27.4606,153.0035],
+  ['new_zealand',-36.848,174.744],['new_zealand',-36.853,174.7453],['new_zealand',-36.8577,174.7595],['new_zealand',-36.8302,174.7965],['new_zealand',-41.2936,174.7816]])
+  for(const [y,x,m] of by(id).quiet)assert.ok(Math.hypot(lat-y,(lon-x)*Math.cos(lat*Math.PI/180))*111195>m+80,'shops at '+lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
 for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9],[51.4992,-.1535,{},'uk_stucco',.9,1],[51.4945,-.178,{},'uk_stucco',.6,.9],[48.8556,2.3655,{},'france_brick',.6,.8],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-760,cz:1890},'uk_stucco',.7,.9],
   [40.692,-73.995,{},'us_northeast_brownstone',.6,.8],[40.721,-73.986,{},'us_northeast_tenement',.6,.8],[25.781,-80.132,{},'us_florida_deco',.6,.8],[25.787,-80.1335,{},'us_florida_mediterranean',.85,1],[25.75,-80.263,{},'us_florida_mediterranean',.6,.8],
