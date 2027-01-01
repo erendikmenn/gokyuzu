@@ -3,7 +3,7 @@
 // The worker's own source runs here, on canvases that are plain arrays.
 import assert from 'node:assert/strict';
 import { chartDetails, movingChart } from '../src/maps/world/game-chart.js';
-import { gradeChartPixels } from '../src/ui/chart-water.js';
+import { chartInk as ink, gradeChartPixels } from '../src/ui/chart-water.js';
 
 let inWorker=false, reads=0, sheets=0;
 function canvasOf(width=0,height=0) {
@@ -47,10 +47,13 @@ globalThis.Worker=class {
   }
   terminate(){}
 };
-const expected=(w,h)=>{
-  const c=canvasOf(w,h);
-  c.getContext().drawImage({});
-  gradeChartPixels(c.pixels,w,h,false);
+const photo=(w,h)=>{const c=canvasOf(w,h);c.getContext().drawImage({});return c;};
+// A tint that shows: once, not never and not twice.
+const tint=c=>{const t=canvasOf(c.width,c.height);t.getContext().putImageData({data:c.pixels.map((v,i)=>i%4===3?v:v+9)},0,0);return t;};
+const expected=(w,h,tinted=false,regional=false)=>{
+  let c=photo(w,h);
+  if (tinted) c=tint(c);
+  gradeChartPixels(c.pixels,w,h,regional);
   return c.pixels;
 };
 // (deepEqual would print megabytes)
@@ -90,13 +93,19 @@ free();
 await new Promise(done=>setTimeout(done,20));
 assert.ok(!closed.img.pixels);
 
-// Without a worker the page grades it itself, in the same colours.
-globalThis.Worker=class { constructor(){throw Error('policy');} };
-const {chartInk}=await import('../src/ui/chart-water.js?policy');
-const source=canvasOf(300,300);
-source.getContext().drawImage({});
-const tint=c=>{const t=canvasOf(c.width,c.height);t.getContext().drawImage(c);return t;};
-same((await chartInk(source,null,undefined,tint,false)).pixels,expected(300,300));
-assert.equal(reads,1);
+// A wide sheet keeps its softer colours, a small one its own.
+for (const regional of [true,false])
+  same((await ink(photo(300,300),null,undefined,tint,regional)).pixels,expected(300,300,true,regional));
+assert.equal(sheets,5);
+assert.equal(reads,0);
+
+// A worker that fails, then none at all: the page grades it, in the same colours.
+globalThis.Worker=class { postMessage(){queueMicrotask(()=>this.onmessage({data:null}));} terminate(){} };
+for (const policy of ['silent','blocked']) {
+  const {chartInk}=await import('../src/ui/chart-water.js?'+policy);
+  same((await chartInk(photo(300,300),null,undefined,tint,false)).pixels,expected(300,300,true));
+  globalThis.Worker=class { constructor(){throw Error('policy');} };
+}
+assert.equal(reads,2);
 console.log('PASS cockpit chart and its details are graded off the page, in the same colours');
 process.exit(0);
