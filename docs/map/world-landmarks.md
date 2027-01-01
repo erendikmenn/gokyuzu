@@ -506,6 +506,58 @@ model bulamadım. Bu yüzden hepsi koddan kuruldu.
 - **Negresco**: pembe kubbe ([Vikipedi](https://fr.wikipedia.org/wiki/H%C3%B4tel_Negresco)). Kubbenin köşesi haritadan, pembe çatı, bakır yeşili kenarlar ve yükseklikler haritadan ve fotoğraftandır.
 - **Carlton Cannes**: yedi kat ([Structurae](https://structurae.net/structures/carlton-hotel)), 2023'te eklenen bahçe kanatları haritadan. Avlu açıktır.
 
+## Rio de Janeiro, São Paulo, Buenos Aires ve Mexico City
+
+Yöntem yukarıdakiyle aynıdır: eksen ve planlar OpenFreeMap 20261227 paketindeki OSM duvarlarından ölçüldü, konum ve maske
+değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{rio,buenos-aires,mexico-city}.test.mjs` otuz bir simgenin
+yüksekliğini, ana kotlarını, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler. Kaynağı yazılmayan ölçü OSM'den,
+süslemeler fotoğraf oranıdır. Arazi Copernicus GLO-90 karolarından ölçüldü, `sinkM` ve `skirtM` bu ölçüden gelir.
+
+Hazır modeller (1 Ocak 2027, Sketchfab, indirilebilir olanlar): yakın bütçeye (12.000 üçgen) sığan dört CC BY model var: Rio
+Belediye Tiyatrosu (adonis-dio 7.788, enarch.info 609), Estaiada Köprüsü (sprogis, 4.646) ve Obelisk (ElNoche12, 960). Hepsi tek ayrıntı
+düzeylidir, sayfalarında uzak düzey ve ölçü kaynağı yoktur. Kurtarıcı İsa'nın en küçük modeli 14.792 (walteraraujo), Barolo'nunki
+28.022 (adelin), MAC'ınki 39.484 üçgendir (breno_daquino). Kalanlar ya yüz binlerce üçgen ya da yeniden dağıtıma uygun olmayan
+(NC, ND) lisanslıdır. Bu yüzden hepsi koddan kuruldu.
+
+### Rio de Janeiro
+
+- **Kurtarıcı İsa**: 30 m heykel, 8 m kaide, kollar 28 m açık, doğuya bakar ([Vikipedi](https://en.wikipedia.org/wiki/Christ_the_Redeemer_(statue))). Oyunun
+  yükseklik verisi Corcovado'nun sivri tepesini yaklaşık 185 m alçaltır. Model eksik kayayı kendisi getirir, heykel gerçek kotunda durur.
+- **Pão de Açúcar**: 396 m ([Vikipedi](https://en.wikipedia.org/wiki/Sugarloaf_Cable_Car)). Eksik olan üst 126 m yine modelin kayasıdır. İstasyon fotoğraftandır. Teleferik hattı çizilmedi.
+- **Maracanã**: plan, rampalar ve çatı halkası haritadan, yüksekliği OSM'dendir.
+- **Arcos da Lapa**: iki katta 42 kemer ([Vikipedi](https://en.wikipedia.org/wiki/Carioca_Aqueduct)). Aynı sayfa yükseklik için 64 m ve 17,6 m yazar, çizim ikincisine uyar.
+- **Rio Katedrali**: 75 m yüksek, dıştan 106 m çap ([Vikipedi](https://en.wikipedia.org/wiki/Rio_de_Janeiro_Cathedral)).
+- **Yarının Müzesi**: 20,85 m ([Vikipedi](https://pt.wikipedia.org/wiki/Museu_do_Amanh%C3%A3)).
+- **Candelária**, **Copacabana Palace**, **Belediye Tiyatrosu**: yayımlanmış bir yükseklik bulunamadı. Plan haritadan, kotlar OSM'den ve fotoğraf oranındandır.
+- **MAC Niterói**: 16 m yüksek, kubbe 50 m çap ([Vikipedi](https://en.wikipedia.org/wiki/Niter%C3%B3i_Contemporary_Art_Museum)).
+
+### São Paulo
+
+- **Octávio Frias de Oliveira Köprüsü**: X biçimli 138 m direk, tabanda 76 m geniş, tabliyeler 12 ve 24 m'de
+  ([Vikipedi](https://en.wikipedia.org/wiki/Octavio_Frias_de_Oliveira_Bridge)). Model direği ve sarı halatları çizer, iki kavisli yol haritanın kendi köprüsüdür.
+- **Belediye Tiyatrosu**: plan haritadan, kotlar OSM'den.
+
+### Buenos Aires
+
+- **Obelisk**: 67,5 m, ucun başladığı kot 63 m ([Vikipedi](https://en.wikipedia.org/wiki/Obelisco_de_Buenos_Aires)). Sayfanın bilgi kutusu 71,5 m der.
+- **Casa Rosada**: plan ve kotlar haritadan. **Kongre**: kubbe 80 m ([Vikipedi](https://en.wikipedia.org/wiki/Palace_of_the_Argentine_National_Congress)), İspanyolca sayfa 82 m yazar.
+- **Teatro Colón**: salon 28 m yüksek ([Vikipedi](https://en.wikipedia.org/wiki/Teatro_Col%C3%B3n)), sahne kulesi haritadan.
+- **Palacio Barolo**: 100 m, 22 kat ([Vikipedi](https://en.wikipedia.org/wiki/Palacio_Barolo)). Batıdaki bitişik komşusu da modeldedir.
+- **Kadın Köprüsü**: tabliye 6,2 m geniş, iğne 34 m ([Vikipedi](https://en.wikipedia.org/wiki/Puente_de_la_Mujer)). Boyu haritada 163 m, sayfada 170 m'dir, çizim haritaya uyar.
+- **Kavanagh**: son kat 120 m ([Vikipedi](https://en.wikipedia.org/wiki/Kavanagh_Building)), direğiyle 132 m.
+- **La Bombonera**: üç dik tribün ve düz loca duvarı, ölçüler haritadan.
+
+### Mexico City
+
+- **Metropolitan Katedrali**: 128 m uzun, kuleler 67 m ([Vikipedi](https://en.wikipedia.org/wiki/Mexico_City_Metropolitan_Cathedral)). Yanındaki Sagrario aynı modeldedir.
+- **Bellas Artes**: 53 m ([Vikipedi](https://es.wikipedia.org/wiki/Palacio_de_Bellas_Artes)).
+- **Bağımsızlık Meleği**: 36 m sütun, 6,7 m heykel ([Vikipedi](https://en.wikipedia.org/wiki/Angel_of_Independence)). Heykelin yönü (63°) fotoğraflardan ve yollardan bulundu.
+- **Torre Latinoamericana**: çatı 166 m, direk ucu 182 m ([Vikipedi](https://en.wikipedia.org/wiki/Torre_Latinoamericana)).
+- **Devrim Anıtı**: 67 m ([Vikipedi](https://en.wikipedia.org/wiki/Monumento_a_la_Revoluci%C3%B3n)), dört yanı açıktır. **Museo Soumaya**: 46 m ([Vikipedi](https://en.wikipedia.org/wiki/Museo_Soumaya)).
+- **Azteca**: plan haritadan, yükseklik OSM'den. Kırmızı kuşak fotoğraftandır.
+- **Guadalupe**: yeni bazilikanın çatısı 42 m'de biter, haç 47 m'dedir; 1709 tarihli eski bazilika ayrı modeldir. Ölçüler haritadan ve fotoğraftandır.
+- **Ulusal Saray** ve **Chapultepec Şatosu**: plan haritadan, kotlar OSM'den ve fotoğraf oranındandır. Saraydaki avlular açıktır.
+
 ## Dubai
 
 Üç yapının tepe, teras, boşluk ve cephe kesitleri `tests/world-landmark-dubai.test.mjs` ile denetlenir.

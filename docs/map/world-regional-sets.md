@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez ve Arabistan) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yirmi yedi set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan ve Latin Amerika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Otuz set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -63,6 +63,14 @@ sürdürür. Yirmi yedi set vardır:
   dingbat, tek katlı ev, moderne kamu binası. San Francisco Körfezi bilerek dışarıdadır, kendi görünümünü korur.
 - **ABD orta** (Chicago ve geri kalan her yer, Alaska dahil): greystone, tuğla apartman, Loop'un pişmiş toprak cephesi,
   uluslararası üslup, ahşap ev, adliye taşı.
+- **Brezilya** (`brazil`: Rio, São Paulo, Salvador, Brasília): renkli sıvalı sobrado, cam mozaik kaplı 1950'ler bloğu, renkli
+  korkuluklu balkonlu blok, güneş kırıcılı ofis, sıvasız tuğla yamaç evi, kamu binası, dükkân katı, oluklu kiremit. Copacabana'da
+  ölçülmemiş bloklar 26–37 m, Rocinha ve öbür yamaç mahallelerinde 6–12 m'dir.
+- **Arjantin ve Uruguay** (`argentina`: Buenos Aires, Córdoba, Mendoza, Montevideo): Paris üslubu taş taklidi cephe, pilastrlı
+  İtalyan evi, 1930'ların akılcı apartmanı, balkonlu blok, tuğla ev, kamu binası, dükkân katı, kırmızı karo döşeli teras.
+  Bariloche ve Ushuaia'nın ahşap dağ evleri çizilmedi, bu setin cephelerini giyerler.
+- **Meksika** (`mexico`): kırmızı tezontle taşlı saray, boyalı kent evi, 1900'lerin tuğlalı evi, 1950 sonrası apartman, sahibinin
+  ekleyerek büyüttüğü briket ev, kamu binası, dükkân katı, kırmızı ya da beyaz yalıtım boyalı düz dam.
 
 Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Avusturya'dan Rusya'ya kadarki yedi set, Kanada ve ABD'nin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
@@ -71,6 +79,11 @@ karesinin ortasına bakar, bu yüzden çizgi 450'den çok sınır kasabasında k
 komşunun setini, Teksas'taki Roma ortak dokuları giyer. Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorry İspanya'nın; Montgenèvre, Val-d'Isère, Tignes, Sainte-Foy-Tarentaise ve Montvalezan İtalya'nın; Llívia, Airole ve Olivetta San Michele `midi` setindedir. Gaillard karesini Thônex ile paylaşır ve ortak dokuları giyer, Soral ve Chancy `midi` setini, Portekiz'in Vila köyü (42,03, -8,16) İspanya'nın setini giyer, Saint-Gingolph'un Fransız yakası ortak dokulardadır. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 
 İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer.
+
+Latin Amerika'nın kara sınırları da Natural Earth 1:10m çizgileridir ve seksenden çok sınır kasabasında kare ortasına göre
+ayarlandı. Meksika kayıtta ABD'den sonra gelir, Rio Grande'nin kuzeyi ABD setlerinde kalır. Aynı kareyi paylaşan ikiz kasabalardan
+Chuí Uruguay'ın, Bernardo de Irigoyen ve Capitán Bado Brezilya'nın, Villazón Arjantin'in setini; Ponta Porã ve Ciudad Hidalgo ortak dokuları giyer. Şili, Peru, Kolombiya ve
+bölgenin öbür ülkelerinin henüz seti yoktur.
 
 ## Nasıl çalışır
 
