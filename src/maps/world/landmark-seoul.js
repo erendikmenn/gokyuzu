@@ -126,25 +126,27 @@ export function lotteWorldTower(m) {
 export function building63(m) {
   const {detail,face,night}=m, H=249, w=60.4;
   const depth=y=>13.3+8.6*Math.max(0,1-Math.max(0,y)/125)**2.1;
-  // The glass is one smooth sheet: its panes differ by a shade at most.
-  const gold=[0xbd986a,0xbf9a6c,0xbb9668,0xbe996b], rows=detail?63:16, cols=detail?16:5, ribs=0xa3835a, dark=0x3f4143;
+  // The glass is one smooth sheet: it only grows lighter towards the sky.
+  // Panes of different shades between the storey lines would look like bricks.
+  const rows=detail?63:16, cols=detail?16:5, dark=0x3f4143;
+  const shade=(t,k=1)=>[[0xb4,0xda],[0x86,0xb2],[0x48,0x6c]].reduce((c,[a,b])=>c*256+Math.round((a+(b-a)*t)*k),0);
   for(let j=0;j<rows;j++) {
     const y=j?H*j/rows:-12, Y=H*(j+1)/rows, a=depth(y), b=depth(Y);
     for(const s of sides) {
       for(let i=0;i<cols;i++) {
         const u=w*(i/cols-.5),v=w*((i+1)/cols-.5),lit=night&&(!detail||chance(i,j,s)<.2);
-        const c=lit?glow(!detail?haze(i,j,s,[0x71603b,0x695836,0x77623a,0x645638]):(i+j)%3?0xf6cf83:0xf3e2b8):gold[detail?(i*3+j+(s>0?1:0))%4:0];
+        const c=lit?glow(!detail?haze(i,j,s,[0x71603b,0x695836,0x77623a,0x645638]):(i+j)%3?0xf6cf83:0xf3e2b8):shade(j/rows);
         if(s>0)face(c,[u,y,a],[v,y,a],[v,Y,b],[u,Y,b]);else face(c,[v,y,-a],[u,y,-a],[u,Y,-b],[v,Y,-b]);
       }
       const x=s*w/2,q=[[x,y,a],[x,y,-a],[x,Y,-b],[x,Y,b]];
-      if(s>0)face(gold[0],...q);else face(gold[0],q[1],q[0],q[3],q[2]);
+      if(s>0)face(shade(j/rows),...q);else face(shade(j/rows),q[1],q[0],q[3],q[2]);
     }
   }
   // Strips which lie on the long walls, from u to v, and on the narrow ones.
   const long=(y,h,u,v,c,o=.25)=>{ const d=depth(y)+o,D=depth(y+h)+o;for(const s of sides)face(c,[s*u,y,s*d],[s*v,y,s*d],[s*v,y+h,s*D],[s*u,y+h,s*D]); };
   const narrow=(y,h,c)=>{ const d=depth(y),D=depth(y+h),x=w/2+.12;for(const s of sides)face(c,[s*x,y,s*d],[s*x,y,-s*d],[s*x,y+h,-s*D],[s*x,y+h,s*D]); };
   // Every storey shows as a thin line.
-  if(detail)for(let j=1;j<rows;j++)long(H*j/rows,.35,-w/2,w/2,ribs,.12);
+  if(detail)for(let j=1;j<rows;j++)long(H*j/rows,.35,-w/2,w/2,shade(j/rows,.93),.12);
   // Two pairs of dark belts cross the narrow sides, 81 and 151 metres up. A
   // band of windows runs round below the top, with a slot over it.
   for(const y of [78.6,82.4,148.6,152.4])narrow(y,1.8,dark);
