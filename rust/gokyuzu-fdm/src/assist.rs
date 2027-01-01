@@ -535,7 +535,11 @@ impl FwAssist {
         } else if self.phase == Phase::Ground && !dead && (lever >= self.to_power - 0.03 || lever > 0.12 && Self::rolls(m, w, Some(ad.psi))) {
             self.phase = Phase::Takeoff; self.to_set = false; self.landed_app = false;
             self.rw = if has_runways(w) { let ends = w.as_ref().unwrap().runway_ends(); runway_under(ends, m.pos.x, m.pos.z, ad.psi).map(|i| ends[i]) } else { None };
-        } else if self.phase == Phase::Takeoff && (if dead { gs < 0.3 && lever < 0.1 } else { gs < 2.0 && lever < 0.1 || gs < 25.0 && lever < self.to_power - 0.03 && !Self::rolls(m, w, None) }) { self.phase = Phase::Ground; }   // (stopped, or taxied off the runway; given up: braked to a stop, past the end too)
+        } else if self.phase == Phase::Takeoff && (if dead { gs < 0.3 && lever < 0.08 && self.out.brake < 0.05 } else { gs < 2.0 && lever < 0.1 || gs < 25.0 && lever < self.to_power - 0.03 && !Self::rolls(m, w, None) }) {   // (stopped, or taxied off the runway; given up: braked to a stop, past the end too)
+            self.phase = Phase::Ground;
+            // given up: it stays there on a slope too, until the throttle moves or the player's brake is pressed and let go
+            if dead { m.sys.parking_brake = true; m.last_brake_in = 0.0; }
+        }
         // ---- throttle: the first push goes to take-off power (not with every engine out)
         if self.phase == Phase::Takeoff && !dead && !self.to_set && lever < self.to_power - 0.03 && lever > self.last_lever && gs < 25.0 && Self::rolls(m, w, Some(ad.psi)) {
             self.to_set = true;
@@ -597,8 +601,9 @@ impl FwAssist {
                     if th > self.rot_pitch + 0.5 { self.out.pitch = m::min2(self.out.pitch, 0.0); }
                 }
             }
-            // every engine out: the take-off is given up, brakes to a stop (the lever stays the player's, and so does a pull: the brakes wait for it)
-            if dead && gs > 0.3 && self.gnd_t > 1.0 && self.out.pitch <= 0.15 && ad.theta < 3.0 * DEG { self.out.brake = 1.0; }
+            // every engine out: the take-off is given up, brakes to a stop (the lever stays the player's, and so does a pull: the brakes wait for it).
+            // A fighter steered hard below 50 kt gets half of them at least: on all of them the F-16 rolls onto a wing tip
+            if dead && self.gnd_t > 1.0 && self.out.pitch <= 0.15 && ad.theta < 3.0 * DEG { self.out.brake = m::max2(self.out.brake, if self.fighter && gs < 26.0 { 1.0 - 0.5 * m::abs(steer) } else { 1.0 }); }
         } else if self.phase == Phase::Rollout {
             if !self.idle_set { self.idle_set = true; if lever > 0.08 { m.pending_throttle = Some(0.0); } self.out.throttle = 0.0; }
             // (the touchdown with the lever still up switched the autobrake and the ground spoilers off: both again, once it is at idle)

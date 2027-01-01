@@ -443,7 +443,11 @@ class FixedWingAssist {
     } else if (this.phase === 'ground' && !dead && (lever >= this.toPower - 0.03 || lever > 0.12 && this._rolls(world, ad.psi))) {   // (a lever up there is the player's own take-off: protected anywhere)
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
-    } else if (this.phase === 'takeoff' && (dead ? gs < 0.3 && lever < 0.1 : gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway; given up: braked to a stop, past the end too)
+    } else if (this.phase === 'takeoff' && (dead ? gs < 0.3 && lever < 0.08 && o.brake < 0.05 : gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) {   // (stopped, or taxied off the runway; given up: braked to a stop, past the end too)
+      this.phase = 'ground';
+      // given up: it stays there on a slope too, until the throttle moves or the player's brake is pressed and let go (the assist's own brake, let go now, is not that)
+      if (dead) { m.sys.parkingBrake = true; m._lastBrakeIn = 0; }
+    }
     // ---- throttle: the first push goes to take-off power (once per roll; not with every engine out)
     if (this.phase === 'takeoff' && !dead && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25 && this._rolls(world, ad.psi)) {
       this.toSet = true;
@@ -498,8 +502,9 @@ class FixedWingAssist {
           if (th > this.rotPitch + 0.5) o.pitch = Math.min(o.pitch, 0);
         }
       }
-      // every engine out: the take-off is given up, brakes to a stop. The lever stays the player's, and so does a pull (the brakes wait for it)
-      if (dead && gs > 0.3 && this.gndT > 1 && o.pitch <= 0.15 && ad.theta < 3 * DEG) o.brake = 1;
+      // every engine out: the take-off is given up, brakes to a stop. The lever stays the player's, and so does a pull (the brakes wait for it).
+      // A fighter steered hard below 50 kt gets half of them at least: on all of them the F-16 rolls onto a wing tip
+      if (dead && this.gndT > 1 && o.pitch <= 0.15 && ad.theta < 3 * DEG) o.brake = Math.max(o.brake, this.cat === 'fighter' && gs < 26 ? 1 - 0.5 * Math.abs(steer) : 1);
     } else if (this.phase === 'rollout') {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
