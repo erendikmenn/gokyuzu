@@ -23,8 +23,9 @@ const outside=({lat,lon,bearing,bounds},r)=>{
   return Math.hypot(Math.max(0,Math.abs(e*Math.cos(a)+s*Math.sin(a))-bounds[0]),Math.max(0,Math.abs(s*Math.cos(a)-e*Math.sin(a))-bounds[1]));
 };
 for(const r of repairs) {
-  // A mistyped place would level a neighbourhood that needs no repair.
-  assert.ok(landmarkSites.some(s=>outside(s,r)<20),'a landmark stands at '+r.slice(0,2));
+  // A mistyped place would level a neighbourhood that needs no repair. The
+  // second limit holds along the long side of a station or a stadium.
+  assert.ok(landmarkSites.some(s=>outside(s,r)<20&&distanceM(s,{lat:r[0],lon:r[1]})<90),'a landmark stands at '+r.slice(0,2));
   const [,,flat,slope,level]=r,c=cell(r),[u,v,east]=centre(r,c),data=repairRelief(page(level+40),...c);
   const at=(e,s)=>fromHalfFloat(data[Math.round(v+s/north)*1200+Math.round(u+e/east)]);
   assert.ok(Math.abs(at(0,0)-level)<.1,'level in the middle');

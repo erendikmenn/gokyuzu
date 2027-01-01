@@ -648,7 +648,7 @@ for(const [name,lat,lon,height,gone] of [['Rajiv Chowk',28.63317,77.21932,10.5,t
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters,...r.under])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // The platform roofs of Flinders Street are sheds lower than the station, the
 // houses across the street are not.
-for(const [lat,lon,low] of [[-37.81824,144.96626,1],[-37.81837,144.96632,1],[-37.81853,144.96641,1],[-37.81866,144.96645,1],[-37.81888,144.96627,1],[-37.81861,144.96552,1],[-37.81912,144.96528,1],[-37.8176,144.96574,0]]) {
+for(const [lat,lon,low] of [[-37.81824,144.96626,1],[-37.81837,144.96632,1],[-37.81853,144.96641,1],[-37.81866,144.96645,1],[-37.81888,144.96627,1],[-37.81861,144.96552,1],[-37.81912,144.96528,1],[-37.81809,144.96681,1],[-37.81848,144.96549,1],[-37.81884,144.96562,1],[-37.8176,144.96574,0]]) {
   const [LAT,LON]=middleOf(lat,lon),plan={area:950,perimeter:140,height:5,base:0,zone:'',cx:(lon-LON)*Math.cos(LAT*Math.PI/180)*111195,cz:(LAT-lat)*111195};
   const heights=Array.from({length:64},(_,seed)=>regionalHeight({...plan,seed},LAT,LON));
   assert.equal(heights.every(h=>h===5),!!low,'platform roof '+lat);
