@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { floating, glowing } from './world-landmark-ground.mjs';
 import { close, facing, measure } from './world-landmark-measure.mjs';
+import { wall } from '../src/maps/world/landmark-architecture.js';
 
 // id, latitude, longitude, bearing, height. A flagstaff and the finial of a
 // clock are drawn near only.
@@ -82,7 +83,11 @@ for(const detail of [false,true]) {
 
   const f=measure('flinders-street',detail);
   close(f.roof(137.6,5.4),50,.2,'dome');close(wide(f,20.9,26.5,137.6,5.4,10),18,1.2,'drum of the dome');close(f.roof(-53.9,-5.8),49.5,.2,'clock tower');
-  assert.ok(f.roof(-120,-5)<21&&f.roof(100,-5)<25,'long wings');f.dispose();
+  assert.ok(f.roof(-120,-5)<21&&f.roof(100,-5)<25,'long wings');
+  // Both slopes over the great arch, which are too small for `facing`.
+  const corner=wall(143.6,-2.8,.69,-.724);
+  for(const u of [-8,-4,4,8]){const [x,,z]=corner(u,0,-1);assert.ok(f.face([x,300,z],[0,-1,0])<-.5,'gable over the arch at '+u);}
+  f.dispose();
 
   const x=measure('royal-exhibition',detail);
   close(high(x,0,0,2.5)-(detail?10.4:0),68,.3,'dome of the hall');assert.ok(x.max.x-x.min.x>150,'length of the hall');x.dispose();
@@ -90,7 +95,13 @@ for(const detail of [false,true]) {
   const h=measure('shrine-melbourne',detail);
   // The skylight is 20.4 metres above the floor of the sanctuary at 5.2.
   close(h.roof(0,0),31.3,.2,'symbol of glory');assert.ok(h.roof(0,1.4)>25.6&&h.roof(0,1.4)<29,'skylight');
-  close(high(h,0,19,1),detail?19.1:17.9,1,'pediment');h.dispose();
+  close(high(h,0,19,1),detail?19.1:17.9,1,'pediment');
+  // The sloping cornices of both porticoes show their front.
+  for(const s of [-1,1])for(const u of [-1,1]) {
+    const p=h.face([u*5.2,16.5,s*200],[0,0,-s]);
+    assert.ok(p<-.5,'cornice of the pediment at '+u+' '+s+': '+p);
+  }
+  h.dispose();
 
   const k=measure('sky-tower',detail);
   close(wide(k,-14,-11,0,0,7),12,1,'shaft');close(wide(k,186,191),33,1,'pod');close(k.roof(4.8,0),229,3,'upper deck');

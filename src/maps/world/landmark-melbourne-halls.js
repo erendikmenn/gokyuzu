@@ -82,7 +82,7 @@ export function flindersStreet(m) {
   slab(-10.8,10.8,-12,23.4,1.6,cream);slab(-11.6,11.6,22.6,23.7,2.5,pale);
   for(const s of sides)slab(s*9.2-1.7,s*9.2+1.7,-12,23,2.3,pale);
   face(cream,e(-11.4,23.7,2),e(11.4,23.7,2),e(0,28.6,2));
-  for(const s of sides)face(pale,e(s*11.8,23.7,2.3),e(0,29,2.3),e(0,29,-4),e(s*11.8,23.7,-4));
+  for(const s of sides){const q=[e(s*11.8,23.7,2.3),e(0,29,2.3),e(0,29,-4),e(s*11.8,23.7,-4)];face(pale,...s>0?q.reverse():q);}
   const front=wall(...[e(0,0,1.6)].flatMap(v=>[v[0],v[2]]),.69,-.724), turn=Math.atan2(.69,-.724);
   if(detail) {
     m.arch(...front(0,1.4,.3),turn,13.6,11.4,night?glow(0xe9c48a):0x475450,pale);
@@ -194,7 +194,7 @@ export function shrineOfRemembrance(m) {
     const a=k*Math.PI/2,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a)),n=detail?8:5;
     const out=k%2?21:23;
     for(let j=0;j<n;j++) {
-      const d=out+6*(j+1)/n,y=2.3+(F-2.9)*(1-(j+1)/n)+.3;
+      const d=out+5.9*(j+1)/n,y=2.3+(F-2.9)*(1-(j+1)/n)+.3;
       box(s*d/2,y-.6,c*d/2,c?15:d,.6,c?d:15,pale);
       const e=29+5*(j+1)/n,h=2.3*(1-(j+1)/n)+.05;
       box(s*e/2,-4,c*e/2,c?17:e,4+h,c?e:17,pale);
@@ -222,7 +222,7 @@ export function shrineOfRemembrance(m) {
     box(0,F+7.5,s*15.6,21.8,1.9,6.6,granite);box(0,F+9.2,s*15.7,22.8,.5,7.4,pale);
     saddle(m,0,s*15.7,22.8,7,F+9.7,2.9,'z',copper,shade);
     const w=wall(0,s*19.25,0,s);
-    for(const u of sides)face(pale,w(u*11.5,F+9.7,0),w(0,F+12.7,0),w(0,F+12.1,.1),w(u*9.4,F+9.7,.1));
+    for(const u of sides){const q=[w(u*11.5,F+9.7,0),w(0,F+12.7,0),w(0,F+12.1,.1),w(u*9.4,F+9.7,.1)];face(pale,...u>0?q:q.reverse());}
     if(detail) {
       for(let i=0;i<15;i++)panel(m,p,-10.5+i*1.5,F+8.1,.6,1.1,.16,shade);
       for(let i=-4;i<=4;i++){const h=2*(1-Math.abs(i)/5.4);box(i*1.9,F+9.8,s*19.15,.8,h,.5,pale,.45,.3);}
