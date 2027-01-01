@@ -1,11 +1,13 @@
 #!/bin/bash
 # A new machine becomes the room server. Nothing on it is kept: program, certificate and measurements are in the bucket.
 set -euxo pipefail
-export AWS_DEFAULT_REGION=${region} HOME=/root
+export AWS_REGION=${region} AWS_DEFAULT_REGION=${region} HOME=/root
 # (a machine a few seconds old has no rights yet, and no line while its address changes)
 try() { local i; for i in $(seq 30); do "$@" && return 0; sleep 10; done; return 1; }
 T=$(curl -sf -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
 ID=$(curl -sf -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id)
+# (something out there was not to be had: the next machine tries again, ten minutes later)
+trap '[ $? = 0 ] || { sleep 600; aws autoscaling set-instance-health --health-status Unhealthy --instance-id "$ID"; }' EXIT
 try aws ec2 associate-address --allocation-id ${address} --instance-id "$ID" --allow-reassociation
 try aws s3api list-objects-v2 --bucket "${bucket}" --max-keys 1 >/dev/null
 
@@ -21,9 +23,8 @@ install -d -o online -g online -m 700 /var/lib/online/log /var/lib/online/geo
 install -d /opt/online
 
 V=${caddy}; cd /tmp
-try curl -sfLO "https://github.com/caddyserver/caddy/releases/download/v$V/caddy_$${V}_linux_amd64.tar.gz"
-try curl -sfLO "https://github.com/caddyserver/caddy/releases/download/v$V/caddy_$${V}_checksums.txt"
-grep " caddy_$${V}_linux_amd64.tar.gz\$" "caddy_$${V}_checksums.txt" | sha512sum -c -
+try curl -sfLO --connect-timeout 10 -m 120 "https://github.com/caddyserver/caddy/releases/download/v$V/caddy_$${V}_linux_amd64.tar.gz"
+echo "${caddy_sha512}  caddy_$${V}_linux_amd64.tar.gz" | sha512sum -c -
 tar xzf "caddy_$${V}_linux_amd64.tar.gz" -C /usr/local/bin caddy; rm -f caddy_*
 try aws s3 sync "s3://${bucket}/certificate/" /var/lib/caddy/ --only-show-errors; chown -R caddy:caddy /var/lib/caddy
 try aws s3 sync "s3://${bucket}/logs/days/" /var/lib/online/log/ --only-show-errors; gunzip -f /var/lib/online/log/*.gz || true
@@ -111,10 +112,20 @@ C
 cat > /usr/local/bin/online-update <<'C'
 #!/bin/bash
 set -euo pipefail
-aws s3 cp "s3://${bucket}/releases/server.mjs" /opt/online/server.new --only-show-errors
-/usr/bin/node-22 --check --input-type=module < /opt/online/server.new
-mv /opt/online/server.new /opt/online/server.mjs
+export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+cd /opt/online
+aws s3 cp "s3://${bucket}/releases/server.mjs" server.new --only-show-errors
+/usr/bin/node-22 --check --input-type=module < server.new
+[ ! -e server.mjs ] || cp server.mjs server.old
+mv server.new server.mjs
 systemctl restart online
+# A version that does not answer gives way to the one before it.
+OK=; for _ in $(seq 20); do sleep 1; if curl -sf -m 2 http://127.0.0.1:8080/health >/dev/null; then OK=1; break; fi; done
+if [ -z "$OK" ]; then
+  echo "the new version does not answer" >&2
+  [ ! -e server.old ] || { mv server.old server.mjs; systemctl restart online; echo "the one before it runs again" >&2; }
+  exit 1
+fi
 # (without a certificate Caddy waits longer after every try, up to a day: the name may be right by now)
 [ -n "$(find /var/lib/caddy -name '*.crt' -print -quit)" ] || systemctl restart caddy
 C
@@ -124,32 +135,42 @@ cat > /usr/local/bin/online-geo <<'C'
 set -euo pipefail
 D=/var/lib/online/geo
 for k in city asn; do for m in "$(date +%Y-%m)" "$(date -d '20 days ago' +%Y-%m)"; do
-  curl -sfL "https://download.db-ip.com/free/dbip-$k-lite-$m.mmdb.gz" | gunzip > "$D/$k.new" && [ -s "$D/$k.new" ] && mv "$D/$k.new" "$D/$k.mmdb" && break
+  curl -sfL --connect-timeout 10 -m 300 "https://download.db-ip.com/free/dbip-$k-lite-$m.mmdb.gz" | gunzip > "$D/$k.new" && [ -s "$D/$k.new" ] && mv "$D/$k.new" "$D/$k.mmdb" && break
 done; done
 chown online:online "$D"/*.mmdb
 C
+# What outlives this machine: measurements and certificate; with "journal" also the system's last words.
+cat > /usr/local/bin/online-keep <<'C'
+#!/bin/bash
+export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+DAYS=$(date -u +%F); [ "$(date -u +%H)" != 00 ] || DAYS="$DAYS $(date -u -d yesterday +%F)"
+for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; [ -f "$F" ] && gzip -c "$F" | aws s3 cp - "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
+[ -f /var/lib/online/log/summary.jsonl ] && aws s3 cp /var/lib/online/log/summary.jsonl "s3://${bucket}/logs/summary.jsonl" --only-show-errors
+aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --exclude '*.lock' --only-show-errors
+[ "$${1:-}" != journal ] || journalctl -u online -u caddy -n 2000 --no-pager | gzip | aws s3 cp - "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz" --only-show-errors
+C
 cat > /usr/local/bin/online-minute <<'C'
 #!/bin/bash
-# Does it answer the way the players ask, with the certificate?
-if curl -sf -m 5 --resolve ${host}:443:127.0.0.1 https://${host}/health >/dev/null; then
-  aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Answers --value 1
+export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+# Does it answer where the players ask, by its name and its address, with a certificate good for another week, and is there room on the disk?
+if curl -sf -m 10 https://${host}/health >/dev/null; then
   touch /opt/online/answered
+  CRT=$(find /var/lib/caddy -name '*.crt' -print -quit)
+  if openssl x509 -checkend 604800 -noout -in "$CRT" >/dev/null && [ "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 90 ]; then
+    aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Answers --value 1
+  fi
 fi
 # Ten minutes without the program on a machine where it has run: a new machine. (Where it never ran, the next one would be no better.)
 if curl -sf -m 5 http://127.0.0.1:8080/health >/dev/null; then echo 0 > /run/online-silent
 else
   N=$(( $(cat /run/online-silent 2>/dev/null || echo 0) + 1 )); echo $N > /run/online-silent
   if [ $N -ge 10 ] && [ -e /opt/online/answered ]; then
+    timeout 60 /usr/local/bin/online-keep journal
     T=$(curl -sf -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
     aws autoscaling set-instance-health --health-status Unhealthy --instance-id "$(curl -sf -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id)"
   fi
 fi
-[ $((10#$(date +%M) % 15)) = 0 ] || exit 0
-DAYS=$(date -u +%F); [ "$(date -u +%H)" != 00 ] || DAYS="$DAYS $(date -u -d yesterday +%F)"
-for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; [ -f "$F" ] && gzip -c "$F" > /run/online-day.gz && aws s3 cp /run/online-day.gz "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
-rm -f /run/online-day.gz
-[ -f /var/lib/online/log/summary.jsonl ] && aws s3 cp /var/lib/online/log/summary.jsonl "s3://${bucket}/logs/summary.jsonl" --only-show-errors
-aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --exclude '*.lock' --only-show-errors
+[ $((10#$(date +%M) % 15)) != 0 ] || /usr/local/bin/online-keep
 C
 # Once a week, when nobody flies: what was updated under the running system is started.
 cat > /usr/local/bin/online-rest <<'C'
@@ -172,8 +193,21 @@ C
 cat > /etc/systemd/system/online-minute.service <<'C'
 [Service]
 Type=oneshot
-Environment=AWS_DEFAULT_REGION=${region}
 ExecStart=/usr/local/bin/online-minute
+C
+# (stopped before the network is, whenever the machine goes down)
+cat > /etc/systemd/system/online-keep.service <<'C'
+[Unit]
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/bin/online-keep journal
+TimeoutStopSec=60
+[Install]
+WantedBy=multi-user.target
 C
 cat > /etc/systemd/system/online-minute.timer <<'C'
 [Timer]
@@ -194,6 +228,7 @@ Persistent=true
 WantedBy=timers.target
 C
 systemctl daemon-reload
-/usr/local/bin/online-geo || true
-systemctl enable --now caddy online-minute.timer online-geo.timer online-rest.timer
+systemctl enable --now caddy online-minute.timer online-geo.timer online-rest.timer online-keep.service
+systemctl start --no-block online-geo.service      # (the program looks for new ones every hour)
+trap - EXIT      # (a store without a program, or with a broken one, is no better on the next machine)
 systemctl enable online; /usr/local/bin/online-update

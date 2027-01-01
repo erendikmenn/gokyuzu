@@ -15,12 +15,19 @@ if [ "${1:-}" != --even-with-players ]; then
 fi
 OUT=$(mktemp -d); trap 'rm -r "$OUT"' EXIT
 node infra/online/build.mjs "$OUT/server.mjs"
-aws s3 cp "s3://$BUCKET/releases/server.mjs" "s3://$BUCKET/releases/old/$(date -u +%Y%m%d-%H%M%S).mjs" --region "$REGION" --only-show-errors 2>/dev/null || echo "first version"
+OLD=
+if aws s3api head-object --bucket "$BUCKET" --key releases/server.mjs --region "$REGION" >/dev/null 2>&1; then
+  OLD=releases/old/$(date -u +%Y%m%d-%H%M%S).mjs; aws s3 cp "s3://$BUCKET/releases/server.mjs" "s3://$BUCKET/$OLD" --region "$REGION" --only-show-errors
+fi
+# (a new machine takes what is in the store: a version that does not answer may not stay there)
+failed() {
+  [ -z "$OLD" ] || { aws s3 cp "s3://$BUCKET/$OLD" "s3://$BUCKET/releases/server.mjs" --region "$REGION" --only-show-errors; echo "the version before is in the store again"; }
+  exit 1
+}
 aws s3 cp "$OUT/server.mjs" "s3://$BUCKET/releases/server.mjs" --region "$REGION" --only-show-errors
 ID=$(aws autoscaling describe-auto-scaling-groups --region "$REGION" --auto-scaling-group-names "$GROUP" --query 'AutoScalingGroups[0].Instances[?LifecycleState==`InService`]|[0].InstanceId' --output text)
 [ "$ID" != None ] || { echo "no machine is running: the next one starts with this version"; exit 0; }
-# (the agent makes its region out of the zone's name, and a Local Zone's name gives one that does not exist)
-CMD=$(aws ssm send-command --region "$REGION" --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "commands=[\"AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION /usr/local/bin/online-update\"]" --query Command.CommandId --output text)
-aws ssm wait command-executed --region "$REGION" --command-id "$CMD" --instance-id "$ID"
+CMD=$(aws ssm send-command --region "$REGION" --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "commands=[\"/usr/local/bin/online-update\"]" --query Command.CommandId --output text)
+aws ssm wait command-executed --region "$REGION" --command-id "$CMD" --instance-id "$ID" || { aws ssm get-command-invocation --region "$REGION" --command-id "$CMD" --instance-id "$ID" --query StandardErrorContent --output text; failed; }
 for _ in $(seq 20); do curl -sf -m 5 "https://$HOST/health" && { echo; exit 0; }; sleep 2; done
-echo "it does not answer at https://$HOST/health"; exit 1
+echo "it does not answer at https://$HOST/health from here"; exit 1

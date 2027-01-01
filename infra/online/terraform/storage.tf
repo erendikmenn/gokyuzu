@@ -27,6 +27,12 @@ resource "aws_s3_bucket_lifecycle_configuration" "store" {
     expiration { days = var.log_days + 1 }
   }
   rule {
+    id     = "journal"
+    status = "Enabled"
+    filter { prefix = "logs/journal/" }
+    expiration { days = var.log_days + 1 }
+  }
+  rule {
     id     = "releases"
     status = "Enabled"
     filter { prefix = "releases/old/" }

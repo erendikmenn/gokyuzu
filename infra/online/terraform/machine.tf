@@ -81,7 +81,7 @@ resource "aws_launch_template" "rooms" {
   update_default_version = true
   user_data = base64encode(templatefile("${path.module}/boot.sh", {
     region = var.region, bucket = aws_s3_bucket.store.id, address = aws_eip.rooms.allocation_id, host = var.host, namespace = var.name
-    caddy  = var.caddy_version, origins = join(",", var.origins), rooms = var.rooms, open = var.open ? "1" : "", issuer = "https://${aws_cognito_user_pool.members.endpoint}", client = aws_cognito_user_pool_client.game.id
+    caddy  = var.caddy_version, caddy_sha512 = var.caddy_sha512, origins = join(",", var.origins), rooms = var.rooms, open = var.open ? "1" : "", issuer = "https://${aws_cognito_user_pool.members.endpoint}", client = aws_cognito_user_pool_client.game.id
   }))
   iam_instance_profile { arn = aws_iam_instance_profile.rooms.arn }
   metadata_options {
@@ -118,9 +118,22 @@ resource "aws_autoscaling_group" "rooms" {
   vpc_zone_identifier       = [aws_subnet.rooms.id]
   health_check_type         = "EC2"
   health_check_grace_period = 300
-  launch_template {
-    id      = aws_launch_template.rooms.id
-    version = aws_launch_template.rooms.latest_version
+  # (the first type there is room for; the second is the same with more memory)
+  mixed_instances_policy {
+    instances_distribution {
+      on_demand_allocation_strategy            = "prioritized"
+      on_demand_percentage_above_base_capacity = 100
+    }
+    launch_template {
+      launch_template_specification {
+        launch_template_id = aws_launch_template.rooms.id
+        version            = aws_launch_template.rooms.latest_version
+      }
+      dynamic "override" {
+        for_each = distinct([var.instance_type, var.instance_type_else])
+        content { instance_type = override.value }
+      }
+    }
   }
   instance_maintenance_policy {
     min_healthy_percentage = 0

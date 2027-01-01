@@ -24,6 +24,11 @@ variable "instance_type" {
   type    = string
   default = "c7i.large"
 }
+variable "instance_type_else" {
+  type        = string
+  default     = "m7i.large"
+  description = "Taken only when there is no room for instance_type."
+}
 variable "disk_gb" {
   type    = number
   default = 20
@@ -74,4 +79,9 @@ variable "budget_usd" {
 variable "caddy_version" {
   type    = string
   default = "2.11.9"
+}
+variable "caddy_sha512" {
+  type        = string
+  default     = "0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75"
+  description = "Of caddy_<version>_linux_amd64.tar.gz: changed together with the version."
 }
