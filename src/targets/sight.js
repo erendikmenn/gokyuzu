@@ -37,6 +37,9 @@ const CSS = `
 .gkw-sight.deck span {left:50%;right:auto;top:calc(100% + 8px);transform:translateX(-50%);text-align:center}
 .gkw-sight.deck i {height:2px;margin-top:2px}
 .gk-touch .gkw-sight {width:30px;height:30px;font-size:10px}
+.gk-touch .gkw-sight.low span {right:auto;top:auto;transform:translateX(-50%);text-align:center;
+  left:min(50%,calc(var(--gkw-right) - var(--gkx-arms-r) - 20px));
+  bottom:max(calc(100% + 14px),calc(var(--gkx-arms-b) + 70px - var(--gkw-below)))}
 .gk-touch .gkw-box::before,.gk-touch .gkw-box::after {width:42px}
 `;
 
@@ -162,6 +165,12 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
     }
     if (offscreen) return;
     reticle.classList.toggle('left', projected.x > .39 || (projected.y < -.1 && projected.x > -.4));
+    // Keep the box on the target, but lift its caption above the touch weapon row.
+    reticle.classList.toggle('low', projected.y < -.05);
+    if (projected.y < -.05) {
+      reticle.style.setProperty('--gkw-below', (50 + projected.y * 50) + 'dvh');
+      reticle.style.setProperty('--gkw-right', (50 - projected.x * 50) + 'dvw');
+    }
     reticle.classList.toggle('deck', state.cameraRig.view === 'cockpit');
     reticle.classList.toggle('seek', capture > 0);
     reticle.style.left = (50 + projected.x * 50) + '%';
