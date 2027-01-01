@@ -2,6 +2,7 @@ import { cityPrograms } from './city-programs.js';
 import { twilightSun, twilightSky } from './twilight.js';
 import { cityPreview } from './city-preview.js';
 import { applyCityDaylight } from './city-daylight.js';
+import { applyCityFoundation } from './city-foundation.js';
 import { fillRegion,spareFor } from './city-regional.js';
 import { leftRegion,regionAt,regions } from './city-regions.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
@@ -47,6 +48,7 @@ export function cityMaterials(ctx,night,stats,holder) {
         m.color.setRGB(.83,.9,1.02);
         m.envMapIntensity=.88;
       }
+      if(!renderer?.isWebGPURenderer)applyCityFoundation(m);
       if(day)applyCityDaylight(m);
       if(dusk)applyTwilightFill(m,dusk);
     }

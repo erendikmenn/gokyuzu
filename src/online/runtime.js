@@ -309,7 +309,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; o.w = touch() ? 14 + 5.9 * (o.player.name.length + t.length) : 20 + 7.4 * (o.player.name.length + t.length); } }
       }
       stack(dt, H);
-      crafts.update(dt, list, camera, own, H);
+      crafts.update(dt, list, camera, own, H, !flying);
       const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)
       if (under !== away) { under = away; for (const e of [root, tags]) e.classList.toggle('gko-under', away); }
       if (at - panelAt > 0.25 || at < panelAt) {

@@ -38,10 +38,20 @@ export function depthStandIns(obj) {
   return out;
 }
 
-const waited = (renderer) => (obj, camera, scene) => renderer.compileAsync(obj, camera, scene);
+// compileAsync waits for the last program of each material only. A see-through one with two sides (a canopy) has two, one for each side, and so
+// has one that meshes of different kinds share: the first draw waited for the other, 113 to 155 ms with Direct3D. Only what `obj` itself is
+// drawn with counts: a program of something else that is still linking (or never says that it is ready) holds nobody up. (Not for the shadow
+// pass: the whole game shares its materials, so that would be waiting for everybody's.)
+const linked = (p) => p.program === undefined || p.isReady();      // (or given back meanwhile)
+const waited = (renderer) => (obj, camera, scene) => {
+  const ready = renderer.compileAsync(obj, camera, scene), all = new Set();
+  obj.traverse((o) => { for (const m of [].concat(o.material || [])) for (const p of (m && renderer.properties?.get(m).programs?.values()) || []) all.add(p); });
+  const open = [...all].filter((p) => !linked(p)), rest = async () => { while (!open.every(linked)) await new Promise((go) => setTimeout(go, 10)); };
+  return ready.then(async (x) => { await rest(); return x; });
+};
 
 /** Links the depth programs `obj` casts its shadows with (off the main thread where the browser can). */
-export function compileShadows(renderer, obj, camera, scene, link = waited(renderer)) {
+export function compileShadows(renderer, obj, camera, scene, link = (o, c, s) => renderer.compileAsync(o, c, s)) {
   if (!renderer.isWebGLRenderer || !renderer.shadowMap.enabled) return Promise.resolve();
   const list = depthStandIns(obj);
   if (!list.length) return Promise.resolve();
