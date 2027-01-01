@@ -578,7 +578,8 @@ impl FwAssist {
         self.cue = Cue::None;
         if self.phase == Phase::Takeoff {
             let vr = or(m.v_speeds.vr, 60.0);
-            if lever < 0.1 && gs < 5.0 && !dead { self.cue = Cue::Thr; }
+            // (a lever pushed part of the way before the nose came round to the runway: nothing gave it the take-off power, the next push does)
+            if !dead && (if lever < 0.1 { gs < 5.0 } else { !self.to_set && gs < 25.0 && Self::rolls(m, w, Some(ad.psi)) }) { self.cue = Cue::Thr; }
             if self.out.pitch < 0.0 && gs > 10.0 { self.out.pitch = 0.0; }
             if m.ias < vr - 3.0 * KT {
                 if self.out.pitch > 0.0 { self.out.pitch = 0.0; }
