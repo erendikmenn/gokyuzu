@@ -116,11 +116,16 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     if (blocked()) return;
     if (!select.disabled && s.next()) { audio.play('switch'); draw(); announce(shortName(s.selected.name), '×' + s.selected.count, 'info', 1.3); }
   }
+  let emptyNotice = false;
+  function showEmpty() {
+    emptyNotice = false;
+    announce($t('Mühimmat bitti'), 'F9 · ' + $t('ÜSSE DÖN'), 'caution', 2.5);
+  }
   function release() {
     if (blocked()) return;
     const f = state.view, p = f.position;
     if (sight.pending) return announce($t('Eğitim hedefleri hazırlanıyor…'), '', 'info', 1.2);
-    if (!s.selected) return announce($t('Mühimmat bitti'), 'F9 · ' + $t('ÜSSE DÖN'), 'caution');
+    if (!s.selected) return showEmpty();
     if (f.onGround) return announce($t('Emniyet'), $t('Yalnızca havada ateş edebilirsin.'), 'caution');
     if (holy(p.x, p.z)) return announce($t('Emniyet'), $t('Kutsal yerlerin yakınında silahlar kapalı.'), 'caution', 3);
     connectSound();
@@ -128,6 +133,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     const what = shortName(s.selected.name), piece = s.take();
     sync();
     rounds.launch(piece, f, s.gltf, sight.lock);
+    emptyNotice = !s.selected;
     announce(powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı'), what, 'info', 1.25);
   }
   function key(e) {
@@ -159,9 +165,12 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       if (select.hidden !== returning) select.hidden = returning;
       sight.update(dt, hide);
       rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
+      if (returning || s.selected) emptyNotice = false;
+      // Let the release message finish. An impact can still replace this cue.
+      if (emptyNotice && !hide && !base.speaking && note.idle) showEmpty();
       note.update(dt, hide || base.speaking);
     },
-    reset() { note.reset(); base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
+    reset() { emptyNotice = false; note.reset(); base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
     dispose() { window.removeEventListener('keydown', key); bar.remove(); note.dispose(); base.dispose(); sight.dispose(); rounds.dispose(); },
   };
 }

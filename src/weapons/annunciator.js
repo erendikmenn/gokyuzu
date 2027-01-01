@@ -61,5 +61,5 @@ export function annunciator(hud) {
     const hidden = hide || left <= 0;
     if (strip.hidden !== hidden) strip.hidden = hidden;
   }
-  return { show, update, reset() { left = 0; strip.hidden = true; }, dispose() { hud.element.classList.remove('gkw-armed'); strip.remove(); } };
+  return { show, update, get idle() { return left <= 0; }, reset() { left = 0; strip.hidden = true; }, dispose() { hud.element.classList.remove('gkw-armed'); strip.remove(); } };
 }

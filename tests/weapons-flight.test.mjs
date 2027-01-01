@@ -89,6 +89,12 @@ assert.equal(weapons.count, 0);
 assert.equal(scene.children.length, 0);
 assert.equal(view.mass, mass);
 group.levels.forEach(({ object }, i) => assert.deepEqual(object.geometry.index.array, indices[i]));
+while (stores.selected) press();
+weapons.update(1.3);
+weapons.update(.01);
+assert.match(warning.textContent, /MÜHİMMAT BİTTİ/);
+assert.match(warning.textContent, /F9/);
+weapons.reset();
 weapons.dispose(); press();
 assert.equal(stores.text, before);
 
