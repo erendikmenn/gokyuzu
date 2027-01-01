@@ -123,4 +123,16 @@ Object.assign(close.bot,{x:0,y:slow.y,z:65,heading:0});
 close.phase='chase';
 stepMatch(close,slow);
 assert.equal(close.enemy.strikes,3);
-console.log('PASS close-range, high-altitude and fast gun passes after decoys');
+for(const [speed,altitude] of [[180,230],[400,150],[665,8500]]) {
+  const s=createMatch('normal',1);
+  launchMatch(s,straight(0,speed));
+  for(let i=1;i<=60*300 && !s.result;i++){
+    const p=straight(i*STEP,speed);
+    p.y=1150+Math.sign(altitude-1150)*Math.min(Math.abs(altitude-1150),i*STEP*90);
+    if (s.enemy.shot?.age>.3 && !s.enemy.shot.diverted) flare(s,p);
+    stepMatch(s,p);
+    assert.ok(s.bot.y>0,'maintain ground clearance');
+  }
+  assert.ok(!s.enemy.hits && s.enemy.strikes>0 && s.result?.winner==='bot',speed+' m/s at '+altitude+' m');
+}
+console.log('PASS close-range, low and high altitude and fast gun passes after decoys');

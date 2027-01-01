@@ -77,7 +77,7 @@ export function launchMatch(s,p) {
 
 function change(s,phase) {
   s.phase=phase; s.age=0;
-  if (phase==='break') {s.side*=-1; s.course=s.bot.heading; }
+  if (phase==='break') {s.side*=-1; s.course=s.bot.heading; s.altitude=s.bot.y; }
   if (phase==='pass') s.pattern=pattern(s.seed,++s.pass);
 }
 
@@ -98,7 +98,7 @@ function steer(s,p,dt,floor) {
   if (s.phase==='chase' && (s.age>pursuit || gap<45)) change(s,'cross');
   if (s.phase==='cross' && (ahead>194 || s.age>12)) change(s,'pass');
   const t=s.age;
-  const playerSpeed=clamp(p.speed,110,550);
+  const playerSpeed=Math.max(110,p.speed);
   let yaw, speed, height;
   if (s.phase==='pass') {
     const {weave,tempo}=s.pattern;
@@ -125,7 +125,10 @@ function steer(s,p,dt,floor) {
     speed=returning ? Math.max(260,playerSpeed*1.24) :
       clamp(playerSpeed*Math.max(cfg.pace,.99)+(gap-275)*.17,113,Math.max(345,playerSpeed+85));
   }
-  height=Math.max(365,floor+180,height);
+  // Reduce the look-ahead clearance for a low pass instead of holding
+  // a fixed altitude above sea level far above the target.
+  const clearance=clamp((p.y-floor)*.6,30,180);
+  height=Math.max(floor+clearance,height);
   const rate=s.phase==='return'||s.phase==='cross' ? 1.04 : cfg.turn;
   const turn=clamp(relative(yaw-b.heading)*2.6,-rate,rate);
   b.heading=relative(b.heading+turn*dt);
