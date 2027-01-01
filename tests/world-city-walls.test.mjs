@@ -116,6 +116,8 @@ const list=plans([[box(900,900,40,30),30],[ring(towers),10],[box(1000,1100,12,10
 const at=list.findIndex(p=>p.freeWall),source=makeCityMesh(list,cityZones({},span),{lat,x,y,size:768},span,extent);
 assert.equal(at,1);
 assert.deepEqual([...source.ramparts],[1]);
+// No foundation of a house below it: its stone goes on to the ground, see city-foundation.js.
+assert.ok(source.tint.subarray(4*source.anchors[2],4*source.anchors[5]).every((v,i)=>i%4!==3||v===255));
 const first=source.anchors[2],end=source.anchors[5],authored=source.pos.slice();
 // Also far from the origin of the leg, where the cell is turned.
 for(const away of [0,25]) {
