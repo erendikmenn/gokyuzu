@@ -53,7 +53,7 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
     ch.flash?.end();ch.gun?.end();
     ch.flash=ch.gun=null;
   }
-  function shoot(ch,a,target,v) {
+  function shoot(ch,a,source,target,v) {
     const t=a.trace;
     if (ch.spent!==a.spent) {
       ch.spent=a.spent;
@@ -68,8 +68,12 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
     if (!a.burst) {stopGun(ch);return;}
     ch.flash??=fx?.gun();
     ch.gun??=sound?.cannon();
-    start.set(t.x,t.y,t.z);
-    ch.flash?.move(start,dir.set(t.dx,t.dy,t.dz),1);
+    // Tracers start at the pulse position, but the emitter moves with
+    // the airframe between pulses, even at high speed or low frame rates.
+    dir.copy(nose).applyQuaternion(source.quaternion);
+    start.copy(source.position).addScaledVector(dir,7);
+    start.y-=.35;
+    ch.flash?.move(start,dir,1);
     ch.gun?.move(start,v,1);
   }
   function draw(ch,a,target,down) {
@@ -116,8 +120,8 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
       foe.salvos=enemy.salvos;
       decoys?.salvo(rival,vel.copy(nose).applyQuaternion(rival.quaternion).multiplyScalar(s.bot.speed),opponent);
     }
-    shoot(own,you,rival.position,f.velocity);
-    shoot(foe,enemy,f.position,velocity.copy(nose).applyQuaternion(rival.quaternion).multiplyScalar(s.bot.speed));
+    shoot(own,you,f,rival.position,f.velocity);
+    shoot(foe,enemy,rival,f.position,velocity.copy(nose).applyQuaternion(rival.quaternion).multiplyScalar(s.bot.speed));
     draw(own,you,rival.position,!enemy.hp);
     draw(foe,enemy,f.position,!you.hp && s.result?.reason==='down');
     animate(dt,s.elapsed);

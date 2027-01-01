@@ -9,7 +9,7 @@ const match=createMatch();
 const {you,enemy}=match;
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),rival=new THREE.Group();
 const rig={object:new THREE.Group()};
-const view={position:new THREE.Vector3(0,1100,0),velocity:new THREE.Vector3(0,0,-180)};
+const view={quaternion:new THREE.Quaternion(),position:new THREE.Vector3(0,1100,0),velocity:new THREE.Vector3(0,0,-180)};
 rig.object.position.copy(view.position);
 rival.position.set(0,1100,-600);
 const events=[];
