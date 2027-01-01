@@ -2322,7 +2322,7 @@ export const regions=[{
     [-20.319,-40.337,.6],[-5.785,-35.21,.6,1],[-7.115,-34.883,.7,1],[-9.666,-35.735,.88,1],[-16.679,-49.255,1],[-22.905,-47.06,1]],
   // The beaches: twelve floors shoulder to shoulder. The hillsides: bare
   // brick of two to four. The colonial towns: painted fronts under tiles.
-  quarters:[...[[-22.9954,-43.2402,480],[-22.9797,-43.1938,260],[-22.9815,-43.1968,230]].map(at=>[...at,['brazil_tijolo'],[6,12],.1]),   // Vidigal, Cantagalo and Pavão-Pavãozinho, before the beaches below them
+  quarters:[...[[-22.9954,-43.2402,480],[-22.9797,-43.1938,260],[-22.9815,-43.1968,230]].map(at=>[...at,['brazil_tijolo'],[6,12],.1]),   // Vidigal, Pavão-Pavãozinho and Cantagalo, before the beaches below them
     ...[[-22.9665,-43.1795,520],[-22.9715,-43.1845,620],[-22.9785,-43.1905,560]].map(at=>[...at,['brazil_pastilha','brazil_pastilha','brazil_varanda','brazil_pastilha','brazil_brise'],[26,37],.04]),   // Copacabana
     ...[[-22.9838,-43.2045,620],[-22.9845,-43.2165,600],[-22.9845,-43.2255,420]].map(at=>[...at,['brazil_varanda','brazil_varanda','brazil_pastilha','brazil_varanda'],[14,36],.06]),                              // Ipanema, Leblon
     ...[[-22.9885,-43.2485,520],[-22.948,-43.1945,300],[-22.861,-43.2425,900],[-22.8606,-43.2738,900],[-22.8785,-43.245,500],[-23.615,-46.5925,800],[-23.6165,-46.7265,700]]
@@ -2340,7 +2340,7 @@ export const regions=[{
       [-22.96966,-43.18123,15],[-22.97054,-43.18252,15],[-22.97100,-43.18312,15],[-22.97152,-43.18374,15],[-22.97197,-43.18428,11],[-22.97249,-43.18481,11],[-22.97359,-43.18580,11],[-22.97418,-43.18624,11],
       [-22.97544,-43.18713,11],[-22.97610,-43.18749,15],[-22.97731,-43.18814,11],[-22.97866,-43.18869,11],[-22.97937,-43.18893,11],[-22.98014,-43.18915,11],[-22.98150,-43.18943,11],[-22.98314,-43.18942,11],
       [-22.98387,-43.18926,11],[-22.98521,-43.18885,15],[-22.98656,-43.20856,11],[-22.98680,-43.21876,11]]),
-    [-22.9069,-43.1793,14,'stone'],[-22.8982,-43.1795,20,'stone'],[-22.9097,-43.1754,32,'stone'],[-22.9087,-43.1758,37,'stone'],   // Igreja de São Francisco da Penitência, Mosteiro de São Bento, Biblioteca Nacional, Museu Nacional de Belas Artes
+    [-22.9069,-43.1793,14,'stone'],[-22.8968,-43.1779,30,'stone'],[-22.9097,-43.1754,32,'stone'],[-22.9087,-43.1758,37,'stone'],   // Igreja de São Francisco da Penitência, Mosteiro de São Bento, Biblioteca Nacional, Museu Nacional de Belas Artes
     [-22.9039,-43.1739,28,'stone'],[-22.9036,-43.1743,29,'low'],[-22.8969,-43.1664,16,'stone'],[-22.9259,-43.1762,16,'stone'],   // Palácio Tiradentes, Paço Imperial, Ilha Fiscal, Palácio do Catete
     [-22.9056,-43.1805,23,'stone'],[-23.5351,-46.6353,52,'brick'],[-23.5330,-46.6408,60,'stone'],[-23.5434,-46.6341,30,'stone'],   // Igreja de São Francisco de Paula, Estação da Luz, Estação Júlio Prestes, Mosteiro de São Bento
     [-23.5417,-46.6294,66,'stone'],[-23.5856,-46.6097,28,'palace'],[-12.9747,-38.5092,40,'stone'],[-13.0103,-38.5329,20,'castle'],   // Mercado Municipal de São Paulo, Museu do Ipiranga, Igreja e Convento de São Francisco, Forte de Santo Antônio da Barra
@@ -2349,7 +2349,7 @@ export const regions=[{
     [-22.8509,-45.2339,84,'brick'],[-30.0339,-51.2300,31,'stone'],[-30.0338,-51.2307,29,'stone'],[-8.0616,-34.8776,28,'stone'],   // Santuário Nacional de Nossa Senhora Aparecida, Catedral Metropolitana de Porto Alegre, Palácio Piratini, Palácio da Justiça
     [-22.9113,-43.1966,17,'concrete'],[-22.9034,-43.1756,26,'stone'],[-22.9057,-43.2265,38,'palace'],[-23.5343,-46.634,37,'brick'],   // Sambódromo da Marquês de Sapucaí, Antiga Sé, the palace of São Cristóvão, Pinacoteca
     [-12.9727,-38.5105,24,'stone'],[-15.7983,-47.8755,34,'concrete'],[-15.7997,-47.8641,80,'concrete'],[-22.5078,-43.175,48,'palace'],   // the cathedral of Salvador, the cathedral of Brasília, the Congress, Museu Imperial
-    [-8.0134,-34.8502,24,'stone'],[-19.866,-43.9711,110,'concrete'],[-30.0655,-51.2359,110,'concrete'],[-15.7835,-47.8993,150,'concrete'],   // the cathedral of Olinda, Mineirão, Beira-Rio, Mané Garrincha
+    [-8.0134,-34.8502,24,'stone'],[-19.866,-43.9711,110,'concrete'],[-30.0655,-51.2359,110,'concrete'],[-15.7835,-47.8993,150,'concrete'],   // Museu de Arte Sacra in Olinda, Mineirão, Beira-Rio, Mané Garrincha
     [-23.6001,-46.7201,95,'concrete'],[-27.5964,-48.5493,20,'stone']   // Morumbi, the cathedral of Florianópolis
   ],
   palaces:[[-23.5351,-46.6353,12,19]],                 // Estação da Luz, whose walls the map hides
@@ -2431,12 +2431,12 @@ export const regions=[{
     [-34.913,-56.151,700,['argentina_balcones','argentina_racional','argentina_balcones'],[14,34]],                                                         // Pocitos
     [-34.471,-57.851,420,['argentina_italiana'],[4,7]],[-24.789,-65.411,800,['argentina_italiana'],[5,10]]],                                                // Colonia, Salta
   places:[[-34.6075,-58.3732,38,'stone'],[-34.6088,-58.3737,14,'low'],[-34.6036,-58.3695,51,'stone'],[-34.6003,-58.3950,54,'stone'],   // Catedral Metropolitana de Buenos Aires, Cabildo de Buenos Aires, Centro Cultural Kirchner, Palacio de Aguas Corrientes
-    [-34.5992,-58.3747,54,'stone'],[-34.6291,-58.3796,20,'stone'],[-34.5825,-58.3918,58,'stone'],[-34.6072,-58.3715,54,'stone'],   // Galerías Pacífico, Estación Constitución, Facultad de Derecho, Banco de la Nación Argentina
+    [-34.5992,-58.3747,54,'stone'],[-34.6283,-58.3806,20,'stone'],[-34.5825,-58.3918,58,'stone'],[-34.6072,-58.3715,54,'stone'],   // Galerías Pacífico, Estación Constitución, Facultad de Derecho, Banco de la Nación Argentina
     [-34.5957,-58.3740,19,'stone'],[-34.5960,-58.3774,27,'palace'],[-34.9228,-57.9561,41,'brick'],[-34.9090,-57.9353,44,'palace'],   // Basílica del Santísimo Sacramento, Palacio Paz, Catedral de La Plata, Museo de La Plata
     [-34.5644,-59.1214,39,'stone'],[-32.9476,-60.6309,14,'stone'],[-34.9068,-56.1984,23,'stone'],[-34.8912,-56.1872,43,'stone'],   // Basílica de Luján, Monumento a la Bandera, Palacio Salvo, Palacio Legislativo
     [-34.9079,-56.2010,36,'stone'],[-34.9071,-56.2044,26,'stone'],[-34.5453,-58.4495,100,'concrete'],[-34.8945,-56.1528,105,'concrete'],   // Teatro Solís, Catedral Metropolitana de Montevideo, Estadio Monumental, Estadio Centenario
     [-34.6288,-58.3570,36,'brick'],[-34.6022,-58.3859,54,'stone'],[-34.5912,-58.3745,48,'stone'],[-34.5867,-58.3923,26,'stone'],   // Usina del Arte, the law courts, Retiro, El Pilar
-    [-31.4167,-64.1847,30,'stone'],[-34.5838,-58.4019,22,'stone'],[-34.4715,-57.8514,13,'stone']   // the cathedral of Córdoba, Palacio Errázuriz, the church of Colonia
+    [-31.4167,-64.1847,30,'stone'],[-34.5826,-58.4010,22,'stone'],[-34.4711,-57.8507,13,'stone']   // the cathedral of Córdoba, Palacio Errázuriz, the church of Colonia
   ],
   age:.2,
   tiled:[.66,.42,.62],
@@ -2511,8 +2511,8 @@ export const regions=[{
     [20.6737,-103.3590,29,'stone'],[19.0428,-98.1984,42,'stone'],[19.7023,-101.1925,36,'stone'],[20.9671,-89.6225,34,'stone'],   // Templo Expiatorio del Santísimo Sacramento, Catedral de Puebla, Catedral de Morelia, Catedral de Mérida
     [17.0615,-96.7251,36,'stone'],[17.0656,-96.7230,26,'stone'],[21.0153,-101.2530,25,'stone'],[22.7756,-102.5721,26,'stone'],   // Catedral de Oaxaca, Templo de Santo Domingo de Guzmán, Teatro Juárez, Catedral de Zacatecas
     [25.6656,-100.3095,21,'stone'],[25.6726,-100.3092,35,'stone'],[19.2094,-96.1313,66,'castle'],[22.1517,-100.9755,26,'stone'],   // Catedral Metropolitana de Monterrey, Palacio de Gobierno, San Juan de Ulúa, Catedral de San Luis Potosí
-    [16.8499,-99.9024,33,'castle'],[19.4387,-99.1334,34,'stone'],[19.434,-99.1378,15,'stone'],[20.677,-103.347,42,'stone'],   // Fuerte de San Diego, Santo Domingo, San Felipe, the cathedral of Guadalajara
-    [20.9133,-100.7437,32,'stone'],[21.0163,-101.2539,24,'stone'],[21.0189,-101.2578,27,'castle'],[21.0176,-101.2531,46,'stone'],   // the Parroquia of San Miguel, the basilica, the granary, and the university of Guanajuato
+    [16.8499,-99.9024,33,'castle'],[19.4387,-99.1334,34,'stone'],[19.4338,-99.1365,15,'stone'],[20.677,-103.347,42,'stone'],   // Fuerte de San Diego, Santo Domingo, La Profesa, the cathedral of Guadalajara
+    [20.9133,-100.7437,32,'stone'],[21.0165,-101.2534,24,'stone'],[21.0189,-101.2578,27,'castle'],[21.0176,-101.2531,46,'stone'],   // the Parroquia of San Miguel, the basilica, the granary, and the university of Guanajuato
     [18.5563,-99.6047,20,'stone'],[19.4344,-99.1345,39,'stone']   // Santa Prisca, Monte de Piedad
   ],
   age:.2,

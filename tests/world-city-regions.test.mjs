@@ -618,6 +618,12 @@ for(const [lat,lon,least,most] of [[-22.9665,-43.1795,26,37],[-22.9885,-43.2485,
   const raised=Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx,cz},...middle)).filter(h=>h!==5);
   assert.ok(raised.length>90&&raised.every(h=>h>=least&&h<=most),lat+','+lon+': '+raised.length);
 }
+// Churches and palaces at the middle of their outline in OpenStreetMap: São
+// Bento, La Profesa, the basilica of Guanajuato, the church of Colonia,
+// Palacio Errázuriz and the hall of Constitución.
+for(const [lat,lon] of [[-22.89682,-43.17791],[19.43385,-99.13651],[21.01653,-101.25336],[-34.4711,-57.85073],[-34.58263,-58.40105],[-34.62835,-58.38058]])
+  assert.equal(regionalPlace(regionAt(lat,lon),{height:12,cx:0,cz:0},lat,lon)?.wall.name,regionAt(lat,lon).civic[0].name,lat+','+lon);
+assert.equal(wholePalace({cx:0,cz:0},-23.5351,-46.6353),19,'Estação da Luz');
 // Ouro Preto and Taxco are white, Salvador is not.
 for(const [lat,lon,white] of [[-20.386,-43.504,true],[18.5565,-99.605,true],[-12.9715,-38.5085,false]]) {
   const tints=regionAt(lat,lon).quarters.find(q=>Math.hypot(q[0]-lat,q[1]-lon)<.001)[3][0].tints;
