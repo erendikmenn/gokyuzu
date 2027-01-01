@@ -2237,7 +2237,7 @@ export const regions=[{
     ...[[32.735,74.87,5000],[30.322,78.04,6000],[29.956,78.17,4000],[27.012,84.88,2500],[26.456,87.275,3500],[26.728,85.925,2500],[28.05,81.617,2500]].map(at=>[...at,['himalaya_hill','himalaya_valley','himalaya_hill'],[6,11],.06])],
   // Singha Durbar, Kaiser Mahal and the white Gaddi Baithak in Kathmandu. The tiers of
   // the temples of Taleju there and in Patan are of brick and carved wood at any height.
-  places:[[27.7049,85.30796,25,['himalaya_newar',daktichi]],[27.6732,85.32522,12,['himalaya_newar',daktichi]],[27.67371,85.32513,8,['himalaya_newar',daktichi]],[27.70402,85.30672,22,'stone'],[27.6977,85.324,90,'stone'],[27.7146,85.3143,35,'stone']],
+  places:[[27.7049,85.30796,25,['himalaya_newar',daktichi]],[27.6732,85.32522,12,['himalaya_newar',daktichi]],[27.67371,85.32513,8,['himalaya_newar',daktichi]],[27.67321,85.32496,8,['himalaya_newar',daktichi]],[27.70402,85.30672,22,'stone'],[27.6977,85.324,90,'stone'],[27.7146,85.3143,35,'stone']],
   age:.2,
   rise:[6,12],
   most:{himalaya_newar:16},
@@ -2410,11 +2410,11 @@ export const regions=[{
     ...[[28.545,77.225,4800],[28.46,77.07,7500],[23.03,72.52,5000]].map(at=>[...at,['north_india_floors','north_india_floors','north_india_boards','north_india_floors'],[8,15]]),
     ...[[28.72,77.1,4800],[28.585,77.05,4500],[28.57,77.34,5500],[28.652,77.187,2800],[28.695,77.185,3500]].map(at=>[...at,['north_india_boards','north_india_boards','north_india_floors','north_india_boards'],[8,15]]),
     ...[[28.665,77.285,5500],[25.6,85.12,6000]].map(at=>[...at,['north_india_bare','north_india_boards','north_india_bare'],[6,13]])],
-  // Delhi: the Red Fort with its arched barracks and marble palaces, the Secretariats, the round Parliament and the new
+  // Delhi: the Red Fort with its arched barracks, its drum house and its marble palaces, the Secretariats, the round Parliament and the new
   // one, the National Museum, Akshardham; the fort of Agra; the City Palace and the Hawa Mahal of Jaipur;
   // the ruins beside the Qutub Minar; the Bara Imambara; the High Court of Allahabad; the fort of Jodhpur, whose
   // palaces are no blue houses; the Jaipur Column.
-  places:[...[[28.65898,77.24217],[28.65819,77.24211],[28.65739,77.24205],[28.65659,77.24199],[28.65572,77.24232],[28.65482,77.24215],[28.65422,77.24212],[28.65326,77.24206]].map(at=>[...at,15,['north_india_haveli',sandstone]]),
+  places:[...[[28.65898,77.24217],[28.65819,77.24211],[28.65739,77.24205],[28.65659,77.24199],[28.65572,77.24232],[28.65482,77.24215],[28.65422,77.24212],[28.65326,77.24206],[28.65579,77.24099],[28.65815,77.24007],[28.6571,77.24002],[28.65622,77.24015]].map(at=>[...at,15,['north_india_haveli',sandstone]]),
     ...[[28.65681,77.24351],[28.65647,77.24357],[28.65613,77.2436],[28.65568,77.24353],[28.65685,77.24314]].map(at=>[...at,12,['north_india_colonnade',civilLines]]),
     ...[28.6562,28.653,28.659].map(lat=>[lat,77.2412,260,['blank_stucco',sandstone]]),[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,['blank_stucco',sandstone]],[26.9258,75.8237,80,['north_india_haveli',pinkCity,11]],[26.92374,75.82656,25,['north_india_haveli',pinkCity,15]],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[28.5245,77.1848,95,['blank_stucco',sandstone]],[26.2983,73.0192,60,['blank_stucco',roseStone,20]],[26.29944,73.01964,20,['blank_stucco',roseStone,20]],[26.2983,73.0192,95,['blank_stucco',roseStone,9]],[28.61425,77.2018,10,'arch']],
   quiet:[[28.6325,77.2195,430,true],[31.61996,74.8765,200,true]],
