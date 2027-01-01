@@ -207,6 +207,7 @@ for(const make of models)for(const where of ['runway','taxiway']){
     until(()=>t.phase!=='taxiIn' || (ready=lever.throttle>.16 && onRunway()===(where==='runway')));
     assert.notEqual(t.phase,'parked','never under power on the '+where);
   }
+  f.clearPendingThrottle();                         // the one from the start
   press('manual');
   const from=lever.throttle;
   assert.ok(from>.15,'handed over under power');
@@ -215,8 +216,9 @@ for(const make of models)for(const where of ['runway','taxiway']){
     const was=lever.throttle;
     g.step(1/60);
     // The input module takes a lever the model moved.
-    if(f.pendingThrottle!=null){lever.throttle=f.pendingThrottle;f.pendingThrottle=null;}
+    if(f.pendingThrottle!=null){lever.throttle=f.pendingThrottle;f.clearPendingThrottle();}
     assert.ok(lever.throttle<=was,where+' lever '+was+' > '+lever.throttle);
+    if(i===9)assert.ok(lever.throttle>.12,'still running down');
   }
   assert.ok(f.assist.on && lever.throttle===0 && !events.includes('takeoffPower'));
   console.log('PASS assist switched on after the handover,',where,'from lever',from.toFixed(3));
