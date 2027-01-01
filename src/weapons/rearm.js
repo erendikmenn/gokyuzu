@@ -35,35 +35,44 @@ export function military(a) {
 }
 const fields = runways => [...runways?.airports || [], ...runways?.nearby || []];
 
-function runway(a) {
-  let best = null;
+// A new airport object is supplied when the streaming grid changes. Keep
+// its strips together so guidance and apron checks reuse the same geometry.
+const layouts = new WeakMap();
+function layout(a) {
+  if (layouts.has(a)) return layouts.get(a);
+  const strips = [];
+  let longest = null;
   for (const r of a.runways || []) {
     const [p, q] = r.ends || [];
-    if (!p || !q || r.closed || r.ends.every(e => e.landing === false)) continue;
+    if (!p || !q || r.closed || (p.landing === false && q.landing === false)) continue;
     const dx = q.x - p.x, dz = q.z - p.z, length = Math.hypot(dx, dz);
-    if (!(length > 0) || (best && best.length >= length)) continue;
-    best = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, dx: dx / length, dz: dz / length,
+    if (!(length > 0)) continue;
+    const strip = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, dx: dx / length, dz: dz / length,
       elev: r.elevation ?? a.elevation ?? p.elevation ?? q.elevation ?? 0,
       length, width: r.width || 45, id: r.id || p.ident + '/' + q.ident };
+    strips.push(strip);
+    if (!longest || length > longest.length) longest = strip;
   }
-  return best;
+  const result = {longest, strips};
+  layouts.set(a, result);
+  return result;
 }
-// A second runway can be far from the longest one. Use all strips of the requested
-// field for service, and the longest one as the incoming bearing reference.
+function fieldByCode(airports, icao) {
+  if (airports) for (const a of airports) if (a.icao === icao) return a;
+}
 export function atBase(base, p) {
-  return base.airport.runways.some(r => {
-    const strip = runway({ runways:[r] });
-    if (!strip) return false;
-    const dx = strip.x - p.x, dz = strip.z - p.z;
-    return Math.abs(dx * strip.dx + dz * strip.dz) <= strip.length / 2 + 150 &&
-      Math.abs(dx * strip.dz - dz * strip.dx) <= Math.max(450, strip.width);
-  });
+  for (const strip of layout(base.airport).strips) {
+    const dx = p.x - strip.x, dz = p.z - strip.z;
+    if (Math.abs(dx * strip.dx + dz * strip.dz) <= strip.length / 2 + 150 &&
+        Math.abs(dx * strip.dz - dz * strip.dx) <= Math.max(450, strip.width)) return true;
+  }
+  return false;
 }
 export function nearestBase(airports, position) {
   let best = null, fallback = null;
   for (const a of airports) {
     if (!a.icao || !military(a)) continue;
-    const r = runway(a);
+    const r = layout(a).longest;
     if (!r) continue;
     const distance = Math.hypot(r.x - position.x, r.z - position.z);
     if (best && distance >= best.distance) continue;
@@ -92,6 +101,7 @@ export async function findBase(runways, position, map, signal, onGround = false)
       const result = nearestBase([{ ...airport, military: true }], position);
       if (result) {
         result.record = record;
+        result.revision = map.utm.revision;
         result.distance = record.distanceM;
         return result;
       }
@@ -149,14 +159,15 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     if (!order || !(dt > 0)) return;
     const { base } = order, p = view.position;
     // Use the current local grid, including any field that has just streamed in.
-    const actual = base.record && fields(world.runways).find(a => a.icao === base.icao);
-    if (actual && actual !== base.airport) base.airport = actual;
-    if (base.record && !actual) {
-      const [x, y] = map.utm.fwd(base.record.lon, base.record.lat);
-      if (Math.hypot(x - base.airport.center.x, y + base.airport.center.z) > 1)
+    if (base.record) {
+      const actual = fieldByCode(world.runways?.airports, base.icao) || fieldByCode(world.runways?.nearby, base.icao);
+      if (actual) base.airport = actual;
+      else if (base.revision !== map.utm.revision) {
         base.airport = map.projectField(base.record, map.utm).airport;
+        base.revision = map.utm.revision;
+      }
     }
-    const strip = runway(base.airport);
+    const strip = layout(base.airport).longest;
     const cue = order.cue;
     if (!strip) { order.approach = null; cue.active = false; return; }
     order.distance = Math.hypot(strip.x - p.x, strip.z - p.z);

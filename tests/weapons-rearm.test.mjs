@@ -65,6 +65,14 @@ assert.equal(point,null,'reset clears the marker');
 console.log('PASS live runway handoff, rearm map marker and cleanup');
 console.log('PASS nearest military runway, inventory text, flight and wrong field rejection, hold, cancellation and delivery');
 
+let projections = 0;
+const map = {utm:{revision:0},projectField() { projections++; return {airport:live}; }};
+const projected = rearmService({world:{runways:{}},map,notify() {}});
+projected.request({...distant,revision:0},'mk82',list,false,view);
+map.utm.revision++;
+for (let i = 0; i < 90; i++) projected.update(.05,{position:origin,onGround:false});
+assert.equal(projections,1,'project once per grid change');
+
 const {optionsFor} = await import('../src/weapons/rearm-menu.js');
 for (const [aircraft, initial, air, strike] of [
   ['f16','yerli','hava','mk82'], ['f4','som','hava','mk82'], ['kaan','som','ic','hgk84']
