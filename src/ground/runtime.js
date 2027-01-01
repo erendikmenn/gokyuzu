@@ -143,7 +143,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // contact that ends it. Only a climb away ends the way in.
       const range=gate ? Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
         f.position.y-(gate.elevation??f.position.y)) : Infinity;
-      guideIn(apt,inbound && (f.onGround || f.agl<30));
+      // The parking brake at the stand parks the aircraft without the service too.
+      if(inbound && f.onGround && f.parkingBrake && f.groundSpeed<.5 && range<20)arrived();
+      else guideIn(apt,inbound && (f.onGround || f.agl<30));
       const close=range<(bay?.gate===gate?3700:3000);
       if(!close) setBay(null,null);
       else if(apt!==bay) {
@@ -559,7 +561,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('takeoff', info => { finish(false); atc.announce(false,info); });
   f.on('crash', () => finish(false));
   f.on('touchdown', info => {
-    guideIn(nearby(world,f),!info?.ditched);
+    guideIn(nearby(world,f),!(info?.ditched || info?.belly));
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {

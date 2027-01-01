@@ -45,6 +45,8 @@ const atRunway=({ends})=>({x:ends[0].x+ends[0].dx*60,z:ends[0].z+ends[0].dz*60,h
   assert.ok(!wait(false,300),'approach');
   f._dispatch('touchdown',{ditched:true});
   assert.ok(!gate.inbound,'on the water');
+  f._dispatch('touchdown',{belly:true});
+  assert.ok(!gate.inbound,'on its belly');
   assert.ok(wait(true,0,'touchdown'),'touchdown');
   assert.ok(wait(false,1,'takeoff'),'hop');
   assert.ok(wait(true,0),'rolling out after the hop');
@@ -72,6 +74,23 @@ for(const landed of [true,false]) {
   lever.throttle=.15;
   for(let i=0;i<30;i++)step(.05);
   assert.ok(!g.ops.active && !arrow(),'still out once the service is gone');
+  g.dispose();
+}
+// Parked with the parking brake and no service at all: that puts the arrow out
+// at the stand, not on the way to it.
+for(const short of [75,0]) {
+  const g=groundGame('LTFM',{spec:airbus,parkingBrake:false,spawn({gate}){
+    return {...atStand({x:gate.x,z:gate.z,h:gate.headingDeg},-short),heading:gate.heading};
+  }}),{gate,step,f}=g;
+  const arrow=brake=>{
+    Object.defineProperty(f,'parkingBrake',{configurable:true,set(){},get:()=>brake});
+    for(let i=0;i<30;i++)step(.05);
+    return !!gate.inbound;
+  };
+  f._dispatch('touchdown',{onRunway:true});
+  assert.ok(arrow(false),'taxiing in');
+  assert.equal(arrow(true),short>0,'stopped '+short+' m short');
+  assert.equal(arrow(false),short>0,'moves again');
   g.dispose();
 }
 // Parked by the automatic taxi, then pushed back: out from the stop to the tow.
