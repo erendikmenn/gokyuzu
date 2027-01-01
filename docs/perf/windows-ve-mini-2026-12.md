@@ -244,13 +244,13 @@ country's set is exchanged one cell a frame. `c8e2ba2b` is an older main, so oth
 Across a border, Kehl to Strasbourg, high, three flights each, `6cf47d9c` and `a19e4adf`: the exchange of the set was one frame of 72 to 80 ms in every
 flight, now none passes 50 (five of 44 to 48 ms in two of the flights, each after one cell). All frames over 50 ms 6 -> 1, peak 597 -> 496 MB.
 
-Paris again with `a19e4adf` was less clean: two frames of 51 ms at the change, and one of the three flights had many more frames over 33 ms (153, the
-others 16 and 45; the old version 20 to 26), also long after the change, with the card at 17.9 instead of about 15 ms. Not explained yet.
+Paris again with `a19e4adf` was less clean: two frames of 51 ms at the change, and two of the three flights had more frames over 33 ms (16, 153 and
+45; the old version 20 to 26), the one of 153, also long after the change, with the card at 17.9 instead of about 15 ms. Not explained yet.
 
 The largest single write is 13.1 MB (level 0 of 50 layers); no frame over 44 ms followed one in the first Paris flights. The seven frames left there come
 at the same places in both versions; their causes are not known.
 
-The last step: a write has a drawn frame to itself and the next one is free of them. Paris as above, `0d739545` (main) and `98a72d78` taking turns,
+The last step: no two large writes share a drawn frame, and the next one is free of them (a strip of another picture can still be there). Paris as above, `0d739545` (main) and `98a72d78` taking turns,
 three flights each:
 
 | | before | after |
@@ -261,7 +261,8 @@ three flights each:
 | frames over 33 ms, a flight | 32, 30, 19 | 36, 46, 31 |
 | allocated on the card, peak | 760 MB | 608 MB |
 
-The price is in the fourth row: a few more frames of 33 to 40 ms, in all three pairs and with the card at the same clock. The mean rate is the same. The slow
+The price is in the fourth row: 113 instead of 81 frames over 33 ms in three flights, most of the new ones 33 to 40 ms, in all three pairs and with the card at the
+same clock. The mean rate did not change. The slow
 flight with 153 of them did not come again.
 
 Before, the turns counted callbacks of

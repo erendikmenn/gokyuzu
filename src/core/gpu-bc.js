@@ -573,7 +573,8 @@ const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
 let frames = Promise.resolve();
 const nextUpload = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
-/** The game has drawn once more. Not every callback of the browser is a drawn frame: held at 30 the game leaves out every other one. Nothing drawn (hidden, paused, no picture): a fifth of a second. */
+/** The game has drawn once more. Not every callback of the browser is a drawn frame: held at 30 the game leaves out every other one. Nothing drawn (hidden, under the map, no picture): a fifth of a second or
+ *  more, twice for a write. The counter also rises with a render() into a texture: those belong in the task that draws the frame. */
 async function nextDrawn(renderer) {
   const drawn = renderer.info?.render, from = drawn?.frame, until = performance.now() + 200;
   do await nextFrame(); while (drawn && drawn.frame === from && performance.now() < until);
