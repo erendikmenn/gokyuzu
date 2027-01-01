@@ -48,12 +48,13 @@ export function checkQuadriga(id,[x,y,z],[u,v],s) {
 }
 
 /** tops: height of the highest point above the ground, the tolerance, and
- * how deep the site is lowered and its foundations go. The last number is
- * for a thin model that few of the lines of sight meet. */
+ * how deep the site is lowered and its foundations go. The next number is
+ * for a thin model that few of the lines of sight meet, the last the share
+ * that is lit at night. */
 export function checkLandmarks(tops) {
   for(const id of Object.keys(tops))for(const detail of [false,true]) {
     const m=measure(id,detail);
-    const site=landmarkSites.find(s=>s.id===id),[top,tolerance,lowered=0,skirt=0,least]=tops[id];
+    const site=landmarkSites.find(s=>s.id===id),[top,tolerance,lowered=0,skirt=0,least,share=.4]=tops[id];
     close(m.max.y+lowered,top,tolerance,id+' top');
     assert.deepEqual([site.sinkM??0,site.skirtM??0],[lowered,skirt],id+' seat on the terrain');
     assert.ok(m.min.y<-2,id+' skirt below the ground');
@@ -75,7 +76,7 @@ export function checkLandmarks(tops) {
     assert.ok(triangles<(detail?12000:2400),id+(detail?' near ':' far ')+triangles+' triangles');
     let lit=0,bright=0;
     for(let i=0;i<c.count;i++)if(Math.max(c.getX(i),c.getY(i),c.getZ(i))>.05)lit++;
-    assert.ok(lit/c.count>.4,id+' lit '+lit/c.count);
+    assert.ok(lit/c.count>share,id+' lit '+lit/c.count);
     assert.equal(c.count,d.count,id+' keeps its shape at night');
     for(let i=0;i<c.count;i++)if(c.getX(i)+c.getY(i)+c.getZ(i)>d.getX(i)+d.getY(i)+d.getZ(i)+.05)bright++;
     // Lit windows only. The stone stays darker than by day.
