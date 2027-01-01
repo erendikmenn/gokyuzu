@@ -1,0 +1,6 @@
+import json,sys,collections
+d=sys.argv[1]; J=json.load(open(d+'/job.json')); print([(t['secs'],t['code'],t.get('othersCpu'),t['disturbed']) for t in J.get('tries',J.get('runs',[]))] if isinstance(J.get('tries',J.get('runs')),list) else '',J.get('missing'))
+for l in open(d+'/survey.jsonl'):
+    r=json.loads(l); D=json.load(open(f"{d}/resim/{r['key'].replace('/','-')}.frames.json")); fr=D['from']; F=[f for f in D['frames'] if f[3]]; G=[(b[0],b[0]-a[0],b[2]) for a,b in zip(F,F[1:])]
+    n=r['note'] or {}; S=[s for s in n.get('shade',[]) if 0<=s[0]-fr<=D['to']-fr]; ne=[g for g in G if any(s[0]-fr-60<g[0]<s[0]-fr+60 for s in S)]
+    print(r['key'],r['at'][11:19],n.get('kind'),'fps',r['play']['fps'],'kart',(r['gpuMs'] or {}).get('ms'),'p95',(r['gpuMs'] or {}).get('p95'),'uçuşta kart',round(sorted([c[1] for c in D['card'] if c[0] and c[1]])[len([c for c in D['card'] if c[0] and c[1]])//2],1) if any(c[0] and c[1] for c in D['card']) else None,'33+',sum(g[1]>33.4 for g in G),'50+',sum(g[1]>50 for g in G),'en uzun',round(max(g[1] for g in G)),[(round(g[0]/1000,1),round(g[1]),g[2]) for g in sorted(G,key=lambda g:-g[1])[:3]],'yenileme',len(S),'yen. en uzun',round(max([g[1] for g in ne] or [0])),'konum',S[-1][4] if S else None,'prog',r['facts']['programs'],'uçuşta derleme',len(D['programs']))
