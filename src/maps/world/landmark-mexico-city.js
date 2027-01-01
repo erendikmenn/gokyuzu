@@ -334,8 +334,8 @@ export function basilicaVieja(m) {
   else {panel(m,p,0,.2,4.4,8,1.9,dark);panel(m,p,0,12,4.4,5,1.9,dark);}
   // Eight-sided towers on all four corners.
   for(const a of sides)for(const b of sides) {
-    const x=a*13.6,z=b*26.4,n=8;
-    lathe(m,x,z,[[-5,4.9],[17,4.9,tezontle],[17.4,5.4,stone],[18,5.1,stone],[18,4.7,stone],[27,4.6,stone],[27.4,5.2,stone],[28,5,stone],[28,3.9,stone],[34,3.8,stone],[34.4,4.3,stone],[35,4,stone]],n);
+    const x=a*13,z=b*26.2,n=8;
+    lathe(m,x,z,[[-5,4.7],[17,4.7,tezontle],[17.4,5.3,stone],[18,5.1,stone],[18,4.7,stone],[27,4.6,stone],[27.4,5.2,stone],[28,5,stone],[28,3.9,stone],[34,3.8,stone],[34.4,4.3,stone],[35,4,stone]],n);
     for(let i=0;i<8;i++){const c=(i+.5)*tau/8,q=wall(x+4.32*Math.sin(c),z+4.32*Math.cos(c),Math.sin(c),Math.cos(c)),r=wall(x+3.58*Math.sin(c),z+3.58*Math.cos(c),Math.sin(c),Math.cos(c));if(detail){m.arch(...q(0,19.4,.12),angle(q),1.7,5.6,dark,pale);m.arch(...r(0,29,.12),angle(r),1.3,3.8,dark,pale);}else if(i%2)panel(m,q,0,19.4,2,5.6,.2,dark);}
     lathe(m,x,z,[[35,3.6],[37,3.4,yellow],[38.8,2.2,yellow],[39.6,1,yellow],[40.6,1,stone],[41.6,.2,yellow],[43,.05,stone]],n);
   }
