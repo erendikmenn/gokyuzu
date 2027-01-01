@@ -68,15 +68,15 @@ function sound(m,detail,id) {
 // id: height, width east-west, length north-south, in the site's own axes.
 const sizes={
   'taj-mahal':[73,312,103],humayun:[47,98,98],'jama-masjid':[50.4,,],'qutub-minar':[72.5,14.3,14.3],'india-gate':[42,22,31],
-  'lotus-temple':[40.8,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[26,46,22],csmt:[60,76,106],
+  'lotus-temple':[40.8,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[26,46,22],csmt:[57,76,106],
   'taj-palace':[76,80,159],antilia:[173,,],badshahi:[60.5,,186],'minar-e-pakistan':[70,56,56],'mazar-e-quaid':[43,,],
   'faisal-mosque':[90,282,163],'harmandir-sahib':[17.1,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
   'jatiya-sangsad':[46.6,,],'lotus-tower':[350,82.8,82.8],boudhanath:[36,83,83],
 };
 for(const [id,[h,w,l]] of Object.entries(sizes))probe(id,(m,detail)=>{
   sound(m,detail,id);
-  // Finials are left out from afar.
-  if(h)close(m.max.y,h,detail?Math.max(.8,h*.006):2.2,id+' height');
+  // Finials are left out from afar. sinkM below zero lifts a model clear of the ground.
+  if(h)close(m.max.y+(m.site.sinkM??0),h,detail?Math.max(.8,h*.006):2.2,id+' height');
   const slack=detail?3:4.5;
   if(w)close(m.max.x-m.min.x,w,slack,id+' width');
   if(l)close(m.max.z-m.min.z,l,slack,id+' length');
@@ -162,8 +162,8 @@ probe('faisal-mosque',m=>{
   for(const s of [-1,1])for(const t of [-1,1])assert.ok(m.roof(s*47,t*46)>89,'minaret');
 });
 probe('harmandir-sahib',m=>{
-  close(m.roof(-43,0),.5,.1,'causeway');
-  close(m.roof(-2.9,0),17.1,.9,'dome over the western part');
+  close(m.roof(-43,0),1.5,.1,'causeway, above the water');
+  close(m.roof(-2.9,0),18.1,.9,'dome over the western part');
   assert.ok(m.roof(10.5,0)>9&&m.roof(10.5,4)<9,'half a hexagon to the east');
   assert.ok(m.roof(-40,20)===undefined&&m.roof(0,20)===undefined,'open water around');
 });

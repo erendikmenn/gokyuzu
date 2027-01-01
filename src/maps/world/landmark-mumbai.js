@@ -128,8 +128,6 @@ export function csmt(m) {
   m.tower(-13.4,52.6,0,.75,2.6,.45,pale,detail?6:4);
   m.tower(-13.4,55.1,0,.35,.8,.2,pale,detail?6:4);
   m.beam([-13.4,54.7,.4],[-13.4,57,1.1],.14,pale);
-  // Garden court between the wings, 3 m lower since the model is lifted by that much.
-  box(-29,-6,0,30,3.4,46,0x7d8a5a);
 }
 
 // The palace of 1903 faces the harbour (+X). Its corner turrets and the red

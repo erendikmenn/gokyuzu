@@ -304,7 +304,7 @@ export const landmarkSites = [
   { id: 'jama-masjid', lon: 77.233463, lat: 28.650686, bearing: -3.9, bounds: [63,62], detailM: 2000 },
   { id: 'qutub-minar', lon: 77.185452, lat: 28.524416, bearing: 0, bounds: [7,7], detailM: 1800 },
   { id: 'india-gate', lon: 77.229492, lat: 28.612933, bearing: 2, bounds: [10,15], detailM: 1300 },
-  { id: 'lotus-temple', lon: 77.258615, lat: 28.553361, bearing: 0, bounds: [46,46], detailM: 1900 },
+  { id: 'lotus-temple', lon: 77.258615, lat: 28.553361, bearing: 0, bounds: [46,46], sinkM: -1.3, detailM: 1900 },
   { id: 'lahori-gate', lon: 77.238381, lat: 28.655915, bearing: 3, bounds: [36,38], detailM: 1700 },
   { id: 'rashtrapati', lon: 77.199512, lat: 28.614367, bearing: 3, bounds: [86,101], detailM: 2400 },
   // Mumbai. The relief lies 3 m low under the terminus.
@@ -319,7 +319,7 @@ export const landmarkSites = [
   { id: 'faisal-mosque', lon: 73.03712, lat: 33.729676, bearing: -14.3, bounds: [55,53], detailM: 2400, parts: [[110,-2,60,60]] },
   // The mask is as small as the temple's anchor allows: that of the arcades
   // all round the tank lies half a metre away.
-  { id: 'harmandir-sahib', lon: 74.876522, lat: 31.619963, bearing: 31, bounds: [3,1.35,-1.05], detailM: 1400, sacred: true },
+  { id: 'harmandir-sahib', lon: 74.876522, lat: 31.619963, bearing: 31, bounds: [3,1.35,-1.05], sinkM: -1, detailM: 1400, sacred: true },
   // Hyderabad, Kolkata, Dhaka, Colombo and Kathmandu.
   { id: 'charminar', lon: 78.474642, lat: 17.361603, bearing: 10, bounds: [15,15], detailM: 1600 },
   { id: 'victoria-memorial', lon: 88.342555, lat: 22.54496, bearing: 9.7, bounds: [50,40], detailM: 2100 },

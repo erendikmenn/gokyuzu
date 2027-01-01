@@ -118,7 +118,7 @@ export function tajMahal(m) {
   for(const s of sides) {
     // Red sandstone with three marble domes, its portal turned to the tomb.
     const x=s*138.4,p=wall(x-s*11.5,0,-s,0),back=wall(x+s*11.5,0,s,0);
-    box(s*137,-8,1,38,9.4,83,rust);
+    prism(m,[[-19,-41.5],[19,-41.5],[19,41.5],[-19,41.5]].map(([x,z])=>[s*137+x,1+z]),-8,1.4,rust,0xb5745a);
     box(x,1.4,0,23,14.4,55.4,redstone);
     box(x,15.4,0,23.5,.7,56,marble);
     box(x-s*9.9,1.4,0,4.4,19.6,14.4,redstone);
@@ -183,7 +183,7 @@ export function humayun(m) {
 export function jamaMasjid(m) {
   const {detail,box}=m,f=9.4;
   m.floodlight(0xffd7a2,(code,x,y)=>.5-.003*Math.max(0,y));
-  box(0,-8,0,117,8+f,119,rust);
+  prism(m,[[-58.5,-59.5],[58.5,-59.5],[58.5,59.5],[-58.5,59.5]],-8,f,rust,0xb9785f);
   const stripe=(x,z,h)=>{
     // Minarets of red sandstone striped lengthwise with marble.
     const n=detail?12:6,s=[[f,2.9]];
