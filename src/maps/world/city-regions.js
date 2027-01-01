@@ -2389,7 +2389,7 @@ export const regions=[{
   towers:{office:['glass_blue','south_africa_streamline','office_concrete','ribbon_light','glass_dark','south_africa_facebrick','grid_precast','glass_sky'],
     flats:['south_africa_facebrick','south_africa_streamline','south_africa_facebrick'],tints:sandblown},
 },{
-  // Australia with Tasmania and the islands of Torres Strait.
+  // Australia with Tasmania, Thursday Island and Horn Island.
   id:'australia',
   lands:[[[142.5,-10],[144.2,-11.5],[145.8,-14.5],[147.5,-18],[150.5,-20],[153.7,-24],[154,-28],[153.6,-32],[151.6,-35],[150.5,-38],[148.9,-40],[148.8,-43],[147,-44],[145,-43.6],[143.4,-40],[140,-39],[136,-36.6],[131,-33],[124,-34.5],[118,-35.7],[114.3,-35],[115.1,-32],[112.5,-26],[113.4,-21],[118,-19.5],[121.5,-17],[122,-15.5],[125.5,-13.3],[129.3,-13.5],[129.7,-11],[133,-10.7],[137.2,-10.8],[137.6,-15],[140,-16.9],[141,-15],[141.2,-12]]],
   cells:[
@@ -2407,14 +2407,13 @@ export const regions=[{
   houses:['australia_house'],
   commerce:['australia_warehouse','australia_apartment','australia_sandstone','australia_apartment'],
   civic:['australia_sandstone'],
-  brick:'australia_warehouse',
   rear:'australia_flats',
   // Sydney with its inner suburbs, Manly and Parramatta; Melbourne, Carlton,
   // South Melbourne, Richmond, St Kilda; Brisbane, Adelaide, Perth, Fremantle,
   // Hobart, Launceston, Newcastle, Ballarat, Bendigo.
-  cores:[[-33.868,151.208,1.4],[-33.886,151.226,1],[-33.89,151.211,1.1],[-33.879,151.186,.8],[-33.898,151.179,.9],[-33.858,151.182,.8],[-33.849,151.216,1],[-33.797,151.287,1],[-33.815,151.003,.6],
+  cores:[[-33.868,151.208,1.4],[-33.886,151.226,1],[-33.89,151.211,1.1],[-33.879,151.186,.8],[-33.898,151.179,.9],[-33.858,151.182,.8],[-33.849,151.216,1],[-33.797,151.287,1],[-33.815,151.003,1.3],
     [-37.8145,144.963,1.3],[-37.799,144.974,1.3],[-37.838,144.957,1],[-37.823,144.997,1.3],[-37.866,144.979,.9],[-27.469,153.026,1],[-27.461,153.001,.9],[-34.928,138.6,1.2],[-31.953,115.858,.9],[-32.054,115.745,.7],
-    [-42.882,147.33,.9],[-41.437,147.139,.7],[-32.927,151.78,.7],[-37.562,143.857,.7],[-36.759,144.28,.7]],
+    [-42.882,147.33,.9],[-41.437,147.139,.7],[-32.927,151.78,.7],[-37.562,143.857,1.7],[-36.759,144.28,.7]],
   quarters:[
     // The stores of the Rocks, Flinders Lane, Fremantle, Salamanca Place.
     ...[[-33.8592,151.2085,330,[7,13]],[-37.8165,144.967,330,[14,26]],[-32.0545,115.743,450,[7,12]],[-42.887,147.332,260,[9,13]]].map(([lat,lon,m,low])=>[lat,lon,m,['australia_warehouse','australia_sandstone','australia_warehouse'],low]),
@@ -2425,14 +2424,15 @@ export const regions=[{
     [-27.461,153.001,1200,['australia_terrace'],[5,7],.96,inner],
     // Blocks of flats: Kirribilli, Potts Point, Manly, St Kilda.
     ...[[-33.849,151.216,550],[-33.869,151.225,450],[-33.797,151.287,700],[-37.866,144.979,1000]].map(at=>[...at,['australia_flats','australia_flats','australia_apartment'],[9,16]])],
-  quiet:[[-33.8845,151.2285,900,true],[-33.858,151.182,900,true],[-37.8355,144.957,950,true],[-27.461,153.001,1200,true]],
+  // Back streets only: Oxford, Darling and Clarendon Street have their shops.
+  quiet:[[-33.8815,151.2315,330,true],[-33.8535,151.182,350,true],[-37.8395,144.953,400,true],[-27.461,153.001,1200,true]],
   // Sydney: Town Hall, State Library, Art Gallery, Central Station, the General
   // Post Office, Customs House, the Museum, the University.
   places:[[-33.87320,151.20618,52,'stone'],[-33.86641,151.21325,48,'stone'],[-33.86884,151.21730,70,'stone'],[-33.88273,151.20643,90,'stone'],[-33.86781,151.20768,45,'stone'],[-33.86221,151.21086,28,'stone'],[-33.87434,151.21325,60,'stone'],[-33.88595,151.18868,80,'stone'],
-    // Melbourne: Parliament, Town Hall, State Library, both cathedrals, the
+    // Melbourne: Parliament, Town Hall, State Library, St Paul's, the
     // General Post Office, the Old Treasury; Brisbane: City Hall, Treasury; Adelaide station.
-    [-37.81111,144.97378,62,'stone'],[-37.81498,144.96687,46,'stone'],[-37.80970,144.96548,100,'stone'],[-37.81680,144.96763,42,'stone'],[-37.81016,144.97632,50,'stone'],[-37.81359,144.96330,50,'stone'],[-37.81318,144.97440,30,'stone'],[-27.46896,153.02349,70,'stone'],[-27.47164,153.02359,62,'stone'],[-34.92096,138.59726,68,'stone']],
-  most:{australia_terrace:13,australia_house:10},
+    [-37.81111,144.97378,62,'stone'],[-37.81498,144.96687,46,'stone'],[-37.80970,144.96548,100,'stone'],[-37.81680,144.96763,42,'stone'],[-37.81359,144.96330,50,'stone'],[-37.81318,144.97440,30,'stone'],[-27.46896,153.02349,70,'stone'],[-27.47164,153.02359,62,'stone'],[-34.92096,138.59726,68,'stone']],
+  most:{australia_terrace:13},
   age:.03,
   rise:[6,14],
   tiled:[.25,.17,.97,.05],
@@ -2473,10 +2473,10 @@ export const regions=[{
     ...[[-36.853,174.743,1400],[-36.8555,174.782,500],[-36.829,174.797,700],[-41.297,174.786,600]].map(at=>[...at,['new_zealand_villa','new_zealand_villa','new_zealand_weatherboard'],[5,7.5],.95]),
     // Schist and cedar under the mountains.
     ...[[-45.0315,168.662,1300],[-45.033,168.636,1300],[-45.022,168.69,1300],[-44.938,168.835,1000],[-44.696,169.137,1300]].map(at=>[...at,['new_zealand_lodge','new_zealand_lodge','new_zealand_weatherboard'],[5.5,8.5],.9,alpine])],
-  quiet:[[-36.853,174.743,1400,true],[-36.829,174.797,700,true],[-41.297,174.786,600,true],[-45.033,168.636,1300,true],[-45.022,168.69,1300,true]],
+  quiet:[[-36.8545,174.737,850,true],[-36.8255,174.8025,450,true],[-41.297,174.786,600,true],[-45.033,168.636,1300,true],[-45.022,168.69,1300,true]],
   // Auckland: the Ferry Building, Town Hall, the Art Gallery; Parliament in
   // Wellington, Dunedin station, the Arts Centre of Christchurch.
-  places:[[-36.84300,174.76688,32,'stone'],[-36.85290,174.76316,48,'stone'],[-36.85126,174.76640,48,'stone'],[-41.27844,174.77658,42,'stone'],[-45.87521,170.50844,80,'stone'],[-43.53148,172.62810,55,'stone']],
+  places:[[-36.84300,174.76688,32,'stone'],[-36.85290,174.76316,48,'stone'],[-36.85126,174.76640,48,'stone'],[-41.27782,174.77635,34,'stone'],[-45.87521,170.50889,45,'stone'],[-43.53148,172.62810,55,'stone']],
   most:{new_zealand_villa:11,new_zealand_weatherboard:11},
   age:.03,
   rise:[6,13],

@@ -75,7 +75,7 @@ sürdürür. Kırk set vardır:
   çevresindeki salonlar ve revaklar beyaz duvar, turuncu ve yeşil kiremit giyer (`court`).
 - **Avustralya** (`australia`): dökme demir verandalı sıvalı sıra ev, 1960'ların tuğla apartmanı, beton site, altına hücum yıllarının tuğla deposu,
   tuğla banliyö evi, Sidney'in sarı kumtaşı, tenteli dükkân katı, Marsilya kiremidi ve sac. Paddington, Glebe, Carlton, Fitzroy ve South Melbourne
-  sıra evlerdir. Queensland'in ahşap evleri için ayrı hücre yoktur, aynı verandalı cepheyi giyer.
+  sıra evlerdir. Brisbane'in Paddington'ındaki ahşap evler de aynı verandalı cepheyi giyer, öbür banliyöler tuğladır. Lord Howe, Norfolk, Christmas ve Cocos ile Torres Boğazı'nın çoğu adası ortak dokulardadır.
 - **Yeni Zelanda** (`new_zealand`): 1900'lerin ahşap villası, ahşap kaplama banliyö evi, prekast beton apartman, sıvalı ticaret hanı,
   Queenstown'ın şist taşı ve sediri, Oamaru'nun beyaz taşı, dükkân katı, boyalı oluklu sac. Ponsonby, Parnell, Devonport ve Mount Victoria ahşap villa,
   Queenstown, Arrowtown ve Wanaka taş ve sedir giyer. Chatham Adaları ortak dokulardadır.
