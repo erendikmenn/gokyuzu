@@ -258,6 +258,22 @@ const surveyed={
   'antalya-clock':[69],
   'hadrian-gate':[116,123,185],
   'hidirlik':[297],
+  'sphinx':[57,193,838],
+  'cairo-tower':[42,106,253,320,388,451,576,649],
+  'muhammad-ali':[12,12,13,14,54,55,56,57,107,122,163,188,323,324,324,325,330,452,609,1706,2255],
+  'hassan-ii':[63,194,226,239,271,285,307,339,623,2247,3899,4533,11663,15065,20952],
+  'zaytuna':[80,3226],
+  'djamaa-el-djazair':[721,735,10446,13198],
+  'maqam-echahid':[1859],
+  'necom-house':[751,2038],
+  'national-theatre':[5659,20197],
+  'kicc':[417,757,905,6894],
+  'hillbrow-tower':[33,103,129,297,393,507,700,700,700],
+  'ponte-city':[760,2413],
+  'cape-town-stadium':[45130],
+  'clock-tower':[65],
+  'yamoussoukro':[81,212,213,213,214,1518,2657,3090,7486,19837],
+  'renaissance-monument':[],
 };
 // Area, base and roof (metres) of the adjoining lots closest to the
 // setbacks. Check their identity even if a different part has the same area.
@@ -276,6 +292,7 @@ assert.ok(manifest||!process.env.LANDMARK_OSM,'no '+root+'map.json');
 const extra={
   'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
   'osm/14554-6450':root+'ref/14554-6450.pbf',
+  'osm/8334-6392':root+'ref/8334-6392.pbf',
   'osm/8840-6170':root+'ref/8840-6170.pbf',
   'osm/8605-5841':root+'ref/8605-5841.pbf',
   'osm/8799-5373':root+'ref/8799-5373.pbf',
@@ -305,6 +322,9 @@ const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542'
 const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-tower','rogers-centre','toronto-city-hall','us-capitol','washington-monument',
   'willis-tower','john-hancock','marina-city','gateway-arch','space-needle','freedom-tower','fontainebleau','los-angeles-city-hall','capitol-records',
   'griffith-observatory','hollywood-sign'];
+const africa=['sphinx','cairo-tower','muhammad-ali','hassan-ii','zaytuna','djamaa-el-djazair','maqam-echahid','necom-house','national-theatre','kicc',
+  'hillbrow-tower','ponte-city','cape-town-stadium','clock-tower','yamoussoukro','renaissance-monument'];
+const onPlanet=[...america,...africa];
 function range([hash,offset,length]) {
   assert.match(hash,/^[0-9a-f]{24}$/);
   assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
@@ -438,11 +458,13 @@ function checkSkirt(site,grid,angle) {
 // visitor centre lie in the pavement. The thin rim around the crown of the
 // Chrysler Building and the last sections of the CN Tower's mast are drawn
 // more slender than their outlines.
-const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92]};
+const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
+  // The lantern over the shaft of the minaret, narrower than its part.
+  'hassan-ii':[285]};
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
-// at the foot of its part.
-const open=[10437,21260,1003];
+// at the foot of its part. A rim of the stadium of Cape Town.
+const open=[10437,21260,1003,45130];
 function checkReplacement(site,parts) {
   // A close neighbour of the site may be the one that stands on a part.
   const grid=freeGrid(site);
@@ -503,7 +525,7 @@ function audit(site,moving,angle=0) {
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
   if(optional[site.id])assert.equal(key,optional[site.id],site.id);
   const absent=process.env.LANDMARK_OSM ? !readTile(key) :
-    america.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
+    onPlanet.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
   if(absent) {
     // An archive of one American city has the tiles of all.
     assert.ok(!process.env.LANDMARK_OSM||!america.includes(site.id)||!america.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
@@ -533,7 +555,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id]&&!america.includes(site.id))continue;
+        if(!adjoining[site.id]&&!onPlanet.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -552,14 +574,15 @@ function audit(site,moving,angle=0) {
   for(const [area,base,height] of adjoining[site.id]||[])
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
-  // The university stands alone in its park, the rocks off Capri in the open sea.
-  assert.equal(kept.length>0,!['faraglioni','moscow-university'].includes(site.id),site.id+' neighbouring buildings');
+    // The university stands alone in its park, the mosque of Hassan II on its
+    // platform in the sea, the rocks off Capri in the open sea.
+    assert.equal(kept.length>0,!['faraglioni','moscow-university','hassan-ii'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||america.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||onPlanet.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }
