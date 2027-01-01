@@ -471,6 +471,95 @@ Stephansdom kapısı gömülmesin diye 4 m yükseltilir. Testler yükseklikleri 
 - **Bolşoy**: kotlar OSM bina parçalarından alındı, resmî yükseklik kaynağı bulunamadı. Çizimde atlı araba 39,4 m'ye çıkar.
 - **Moskova Üniversitesi**: 240 m, **Ostankino**: 540 m ([Skyscraper Center](https://www.skyscrapercenter.com/moscow/ostankino-tower/9387/)).
 
+## Lizbon, Marsilya ve Fransa Rivierası
+
+Yöntem yukarıdakiyle aynıdır: eksen ve planlar OpenFreeMap 20261227 paketindeki OSM duvarlarından ölçüldü, konum ve maske
+değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{lisbon,riviera}.test.mjs` on üç simgenin yüksekliğini, ana
+kotlarını, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler. Kaynağı yazılmayan ölçü OSM'den, süslemeler fotoğraf oranıdır.
+Yerel sahnede ayrıntılı yükseklik karoları bulunmadığı için arazi, oyunun da kullandığı Copernicus GLO-90 karolarından ölçüldü.
+`sinkM` ve `skirtM` bu ölçüden gelir. Ticaret Meydanı'nın dört yanı ve heykeli kendi zeminlerine ayrı ayrı oturur.
+
+Hazır modeller (31 Aralık 2026, Sketchfab): Belém Kulesi için CC BY lisanslı en küçük model 14.447 üçgen (leesersjark), Notre-Dame
+de la Garde için 20.297 (ishan.bs2015), Cristo Rei için 14.563 üçgendir (six1fivemedia). Yakın bütçe 12.000'dir ve üçünün de uzak
+düzeyi yoktur. La Major'un CC BY modeli yapay zekâ üretimi ve 3.280.396 üçgendir. Öbür dokuz yapı için yeniden dağıtılabilen bir
+model bulamadım. Bu yüzden hepsi koddan kuruldu.
+
+### Lizbon
+
+- **Belém Kulesi**: mazgallara kadar 30 m, köşe kulecikleriyle 32 m (fotoğraf oranı), altıgen burç ([Vikipedi](https://en.wikipedia.org/wiki/Bel%C3%A9m_Tower)).
+- **Jerónimos Manastırı**: güney kapısı 32 × 12 m, avlu 55 × 55 m ([Vikipedi](https://en.wikipedia.org/wiki/Jer%C3%B3nimos_Monastery)), kilise yaklaşık 70 × 40 m ([yapısal inceleme](https://core.ac.uk/download/55604419.pdf)). Kulenin 50 m'si haritadandır. Batı ucundaki iki sivri kulenin 31 m'si fotoğraf oranıdır.
+- **Ticaret Meydanı ve Rua Augusta Kemeri**: sütunlar 11 m, saçak 30 m'nin üstünde, tepedeki heykel 7 m ([Vikipedi](https://en.wikipedia.org/wiki/Rua_Augusta_Arch)). Kemerin altı açıktır. Nehir kıyısındaki iki köşe yapısı çıplak taştır, kanatlar sarıdır; ikisi de fotoğraftan.
+- **Lizbon Katedrali**: 90 × 40 m ([Vikipedi](https://en.wikipedia.org/wiki/Lisbon_Cathedral)). Kulelerin 32 m'si tahmindir, yayımlanmış bir ölçü bulunamadı.
+- **Santa Justa Asansörü**: 45 m, yedi kat ([Vikipedi](https://en.wikipedia.org/wiki/Santa_Justa_Lift)).
+- **Cristo Rei**: 82 m kaide ve 28 m heykel, kollar 28 m açık ([Vikipedi](https://en.wikipedia.org/wiki/Christ_the_King_(Almada))). Kaidenin dört yanı açıktır.
+- **25 Nisan Köprüsü**: ana açıklık 1.012,9 m, kuleler 190,47 m, kirişin altında gemilere 70 m açıklık, yol kulelerde 82 m'de, alt katta demiryolu ([Vikipedi](https://en.wikipedia.org/wiki/25_de_Abril_Bridge)). Kenar açıklıklarının 483,4 m'si ve kara açıklıklarının 99,64 m'si haritadaki kafes düğümlerinden ölçüldü. Kuzey viyadüğü doğuya döner; `bend` bu eğriyi verir ve haritanın kendi yolunu modelin altından kaldırır (`bridge-bend.js`).
+
+### Marsilya
+
+- **Notre-Dame de la Garde**: 41 m kule, 12,5 m kaide ve 11,2 m heykel ([Vikipedi](https://fr.wikipedia.org/wiki/Basilique_Notre-Dame-de-la-Garde)). Kubbenin 42 m'si tahmindir.
+- **La Major**: 142 m uzun, çapraz sahın 54 m, kubbe 70 m ([DRAC PACA](https://www.culture.gouv.fr/Media/Regions/Drac-Paca/Files/Actualites/Portraits-de-relance/Rapport-de-presentation-de-l-ACMH)), ön kuleler 60 m ([Made in Marseille](https://madeinmarseille.net/actualite/3492-cathedrale-major-marseille-histoire-archive/)).
+- **If Şatosu**: 28 m kare, en yüksek kule 22 m ([Vikipedi](https://fr.wikipedia.org/wiki/Ch%C3%A2teau_d%27If)).
+- **Vélodrome**: sahadan çatıya 65 m'ye varan dalgalı örtü ([Batiweb](https://www.batiweb.com/actualites/evenements-du-batiment/embleme-pour-ses-architectes-le-nouveau-velodrome-est-inaugure-ce-jeudi-2014-10-15-25211)), dört taşıyıcı bölge üstünde PTFE zar ([Elioth](https://elioth.com/en/velodrome-stadium-renovation/)). Çizimin tepesi haritaya göre 60 m'dir.
+
+### Nice ve Cannes
+
+- **Negresco**: pembe kubbe ([Vikipedi](https://fr.wikipedia.org/wiki/H%C3%B4tel_Negresco)). Kubbenin köşesi haritadan, pembe çatı, bakır yeşili kenarlar ve yükseklikler haritadan ve fotoğraftandır.
+- **Carlton Cannes**: yedi kat ([Structurae](https://structurae.net/structures/carlton-hotel)), 2023'te eklenen bahçe kanatları haritadan. Avlu açıktır.
+
+## Afrika
+
+Ölçüler oyunun kullandığı paketlenmiş gezegen arşivindeki karelerden alındı. Cezayir'in 8334-6392 karesi bu yerel arşivde yok. Aynı sağlayıcının [20 Aralık 2026 karesi](https://tiles.openfreemap.org/planet/20261220_080001_pt/14/8334/6392.pbf) üzerinden ölçtüm, isteğe bağlı test karşılığı `ref/8334-6392.pbf`. `tests/world-landmark-africa.test.mjs` yükseklikleri, avlu ve geçit açıklıklarını iki ayrıntı düzeyinde, `tests/world-landmark-osm.test.mjs` kaldırılan parçaları ve komşu parselleri denetler. Aşağıda kaynağı verilmeyen ara kotlar, pencere aralıkları ve renkler görsel yaklaşımdır.
+
+### Büyük Sfenks
+
+[OSM 9609-6760](https://www.openstreetmap.org/#map=18/29.9753/31.1376) doğuya bakan gövdeyi üç parça hâlinde veriyor, yükseklikleri 11, 20 ve 4 m. Toplam 73 m uzunluk ve 20 m yükseklik için [Vikipedi](https://en.wikipedia.org/wiki/Great_Sphinx_of_Giza) esas alındı. Yumuşak ve sert kireç taşı yatakları gövde boyunca kuşak kuşak işlendi. Üç büyük piramit önceden çizilmişti.
+
+### Dahşur: Kızıl Piramit ve Eğik Piramit
+
+OSM iki piramidi 104 ve 102 m'lik düz bloklar olarak veriyor. [Kızıl Piramit](https://en.wikipedia.org/wiki/Red_Pyramid) 220 m tabanlı ve 105 m, [Eğik Piramit](https://en.wikipedia.org/wiki/Bent_Pyramid) 189,4 m tabanlı ve yaklaşık 105 m. Eğik Piramit'in yüzleri 47 m'de 54°'den 43°'ye kırılıyor, güneyindeki 26 m'lik uydu piramit ile birlikte çizildi. Uydunun eğimi 44,5°. Giza'nın taş sıraları kullanıldı, kaplamasının çoğu duran Eğik Piramit'te düz ve tek renge yakın.
+
+Arazi verisi her piramidin yerinde aşınmış bir tepe taşıyor. Model tepenin doruğuna oturursa eteği havada kalır: Kızıl Piramit'te çevre 29–46 m aşağıdadır. `sinkM` tabanı eteğin kotuna indirir, `giza()` da eğimi 17 m daha aşağı sürdürür. Kenarlarda kum taş sıralarının üstüne çıkar: taban kenarında Kızıl Piramit'te en çok 10 m, Eğik Piramit'te 5 m, Keops ve Kefren'de 4 m. Aynı düzeltme Keops, Kefren ve Mikerinos'a da uygulandı.
+
+### Kahire Kulesi
+
+[OSM 9613-6757](https://www.openstreetmap.org/#map=18/30.04603/31.224313) 0° eksende kulenin iki parçasını veriyor. [Kahire Valiliği](https://cairo.gov.eg/en/culture/cairo-history/modern-landmarks/cairo-tower/) yüksekliği 187 m olarak bildiriyor. Yukarı doğru daralan kafes gövde, lotus biçimli açılma, seyir katları ve anten çizildi. OSM'deki 20 m'lik giriş bloğu kuzeydeki kapısıyla çizildi. Bloğa değen altı alçak bahçe yapısının OSM'de yüksekliği yok: şehir katmanı onları 11–19 m'lik apartman yapıyordu, modelde 5 m'dir.
+
+### Mehmed Ali Paşa Camii
+
+[OSM 9614-6758](https://www.openstreetmap.org/#map=18/30.028898/31.259831) 133° eksende harim ve avluyu 21 parça hâlinde veriyor. [Structurae](https://structurae.net/en/structures/mohamed-ali-mosque) ana kubbeyi 21 m çap ve 52 m yükseklikte, minareleri 82 m olarak kaydediyor. [Mısır Turizm ve Eski Eserler Bakanlığı](https://egymonuments.gov.eg/en/monuments/muhammad-ali-mosque) minareler için 84 m veriyor. 82 m'yi seçtim. [Avlu cephesi](https://commons.wikimedia.org/wiki/File:Muhammad_Ali_mosque,_Cairo_citadel_-_facade.jpg), [genel görünüş](https://commons.wikimedia.org/wiki/File:Muhammad_Ali_Mosque_1.jpg) ve [yan cephe](https://commons.wikimedia.org/wiki/File:Muhammad_Ali_Mosque,_Citadel,_Cairo,_Egypt11.jpg) dört yarım kubbeye, revaklara ve kaplamalara temel oldu. Avlunun yan kolları, Kale'nin 9.368 m² bitişik çizgisine değmemesi için 30 cm içeride.
+
+### II. Hasan Camii
+
+[OSM 7844-6566](https://www.openstreetmap.org/#map=18/33.608001/-7.632794) 3,2° eksende harimi, minareyi, meydan revaklarını ve doğudaki yuvarlak kanadı 15 parça hâlinde veriyor. [Minare 210 m](https://en.wikipedia.org/wiki/Hassan_II_Mosque), tepesinde dilimli beyaz kubbe ve üç altın küre var. Harim kotları [Leiden Üniversitesi'ndeki çalışmadan](https://scholarlypublications.universiteitleiden.nl/access/item%3A2715805/download), 60 m'deki açılır çatı [yüklenicinin tanıtımından](https://www.bouygues-construction.com/en/activities/sports-tourism-and-leisure/places-of-worship/hassan-ii-mosque) alındı. Yapı denizdeki platformunda tek başına durduğundan denetimde komşu bina aranmaz.
+
+### Zeytune Camii
+
+[OSM 8654-6388](https://www.openstreetmap.org/#map=18/36.797415/10.171135) −35,7° eksende avlulu planı ve bitişik ek yapıyı veriyor. [Minare 43 m, 1894](https://en.wikipedia.org/wiki/Al-Zaytuna_Mosque). Harim, eksendeki iki dilimli kubbe, avlu revakları ve batı köşedeki minare ayrı çizildi. Medinanın geri kalanı şehir katmanından gelir.
+
+### Cezayir Büyük Camii ve Şehitler Anıtı
+
+[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Şehitler Anıtı'nın (Makam Eş-Şehid) tabanını veriyor. [Üç palmiye yaprağı 92 m yüksekliğinde ve 47 m'de birleşiyor](https://fr.wikipedia.org/wiki/M%C3%A9morial_du_Martyr), [bütün yükseklik 96 m](https://en.wikipedia.org/wiki/Maqam_Echahid). Yaprakların eni OSM çizgisinden: ayakta 6 m, en geniş yerde 22 m. Aradaki kubbeli kule ve anten fotoğraflardan oranlandı.
+
+### Lagos
+
+[OSM 8346-7898](https://www.openstreetmap.org/#map=18/6.446233/3.397592) 33° eksende blok ile bazayı veriyor. [NECOM House 160 m ve 32 kat](https://en.wikipedia.org/wiki/NECOM_House). Bu yükseklik antenin ucudur: 109 m'lik bloğun önünde yuvarlak bir kule iki platformu ve kafes direği taşır. Blok ve platform kotları kat sayısı ile fotoğraflardan oranlandı. Bazanın arka ucu 628 m² komşu parselden 60 cm geride. [OSM 8345-7896](https://www.openstreetmap.org/#map=18/6.47634/3.369483) Ulusal Tiyatro'nun kasnağını ve dört yuvarlak kollu podyumunu veriyor, [yükseklik 31 m](https://structurae.net/en/structures/national-arts-theatre). [Ön](https://commons.wikimedia.org/wiki/File:The_National_Arts_Theatre_in_Lagos_(7099736099).jpg), [yan](https://commons.wikimedia.org/wiki/File:National_arts_theatre_(14981772010).jpg) ve [akşam](https://commons.wikimedia.org/wiki/File:Sunset_view_of_the_National_Theater_in_Iganmu,_Lagos_State-Nigeria.jpg) fotoğraflarından dışa yatık beyaz kaburgalar ve dalgalanan çatı kenarı işlendi.
+
+### KICC, Nairobi
+
+[OSM 9867-8250](https://www.openstreetmap.org/#map=18/-1.288725/36.823052) −27° eksende kuleyi, amfitiyatroyu ve kongre salonlarını dört parçada veriyor. [Kule 105 m ve 28 kat](https://en.wikipedia.org/wiki/Kenyatta_International_Convention_Centre). Her kattaki beton çıkma ve tepedeki geniş, koyu döner restoran tablası fotoğraflardan işlendi.
+
+### Johannesburg
+
+[OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.186989/28.049276) Hillbrow Tower'ı dokuz parçada veriyor. Ölçü olarak OSM'deki 269 m kullanıldı. [OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.190579/28.057164) Ponte City'nin ortası boş halkasını ve onu yarım saran 27 m'lik çarşı ve otopark katlarını veriyor. 54 kat ve 173 m de OSM kaydından.
+
+### Cape Town
+
+[OSM 9029-9833](https://www.openstreetmap.org/#map=18/-33.90345/18.411147) stadyumun 45.130 m² çizgisini veriyor. [Taşıyıcı sistemin tasarımcısı](https://www.sbp.de/en/project/cape-town-stadium/) ve [Dezeen](https://www.dezeen.com/2010/06/08/green-point-stadium-by-gmp-architekten/) 290 × 265 m eksenleri ve uçlardan yanlara doğru yükselen eyer biçimli çatıyı tarif ediyor. [OSM 9030-9833](https://www.openstreetmap.org/#map=18/-33.90648/18.422162) limandaki kırmızı saat kulesinin 65 m² sekizgenini veriyor, 27,6 m'lik boyu fotoğraftan oranlandı. Masa Dağı arazi verisinden gelir.
+
+### Yamoussoukro ve Dakar
+
+[OSM 7950-7881](https://www.openstreetmap.org/#map=18/6.811126/-5.297022) 31° eksende Barış Meryem Ana Bazilikası'nı ve sütunlu meydanı veriyor. 158 m yükseklik OSM kaydından. Meydanı saran iki sütunlu kol ve dört köşe pavyonu OSM çizgilerinden çıkarıldı, şehir katmanındaki karşılıkları kaldırıldı. [Cephe](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_19.jpg) ve [meydan](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_(2).jpg) fotoğrafları kubbe kaburgalarına ve sütun sırasına temel oldu. Dakar'daki [Afrika Rönesansı Anıtı](https://en.wikipedia.org/wiki/African_Renaissance_Monument) yaklaşık 50 m boyunda bronz bir heykeldir, modelin tepesi tabandan 50 m yukarıda. Kayadan yükselen erkek, sol kolundaki çocuk ve geride kalan kadın sadeleştirilmiş gövdelerdir. Bina karosunda izi olmadığından hiçbir parça kaldırılmaz.
+
 ## Dubai
 
 Üç yapının tepe, teras, boşluk ve cephe kesitleri `tests/world-landmark-dubai.test.mjs` ile denetlenir.

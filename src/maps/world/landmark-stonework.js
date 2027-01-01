@@ -177,6 +177,17 @@ export function lot(m,outline,y,top,col,roof=col,{bay=4.4,rows=[],shortest=5,...
   });
 }
 
+/** Outline moved d metres inwards, corners in either order. */
+export function inset(outline,d) {
+  const area=outline.reduce((a,[x,z],i)=>{const [u,v]=outline[(i+1)%outline.length];return a+x*v-u*z;},0);
+  const plan=area>0?outline.toReversed():outline;
+  const n=plan.length,normal=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1]);return [(b[1]-a[1])/l,-(b[0]-a[0])/l];};
+  return plan.map((p,i)=>{
+    const [a,b]=normal(plan[(i+n-1)%n],p),[c,e]=normal(p,plan[(i+1)%n]),k=d/Math.max(.35,1+a*c+b*e);
+    return [p[0]+(a+c)*k,p[1]+(b+e)*k];
+  });
+}
+
 /** Four horses abreast, a chariot and its driver, a standard in the
  * right hand. a: the
  * heading they face, s: metres per unit, about six units high. */

@@ -3,7 +3,9 @@
 // [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
 // near-model approach range. sinkM lowers the finished model by that many
 // metres, for heights counted from below the ground around. A negative value
-// raises it. skirtM is the depth of its foundations on a slope. See docs/map/world-landmarks.md for surveys.
+// raises it. skirtM is the depth of its foundations on a slope.
+// A bridge has span, the distance of its towers, ends, where its road meets the
+// ground, deck, the height of the road there, and bend, see bridge-bend.js. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
@@ -181,6 +183,24 @@ export const landmarkSites = [
     parts: [[0,-112,12,16]] },
   { id: 'ostankino', lon: 37.6116556, lat: 55.8197298, bearing: 44.72, bounds: [32,32], detailM: 3200,
     parts: [[42.8,-5.8,4,4],[-15.8,53.7,4,4]] },
+  // Lisbon and the French Riviera. The bridge follows its own bent road.
+  { id: 'belem-tower', lon: -9.2158986, lat: 38.6917215, bearing: 9.1, bounds: [15,8], detailM: 1500, parts: [[0,19,14.5,18]] },
+  { id: 'jeronimos', lon: -9.2065, lat: 38.6979, bearing: 162, bounds: [92,46], detailM: 2100, sinkM: -2.5, skirtM: 6 },
+  { id: 'praca-do-comercio', lon: -9.1366, lat: 38.7078, bearing: 162.8, bounds: [10,44], detailM: 2200, skirtM: 9,
+    parts: [[-3.5,73.5,10,9],[-103.6,-87.8,6,6],[97.1,-88.1,6,6],[-122.4,-38.6,6,6],[-122.6,27.2,6,6],[178.2,13.9,6,5],[34.2,85.1,6,6],[-40.8,84.8,6,6],[96.3,91.5,6,6]] },
+  { id: 'lisbon-cathedral', lon: -9.1325958, lat: 38.7098384, bearing: 84, bounds: [30,64], detailM: 1900, sinkM: 4, skirtM: 14 },
+  { id: 'santa-justa', lon: -9.1393751, lat: 38.7121179, bearing: 73.81, bounds: [4,7], detailM: 1400 },
+  { id: 'cristo-rei', lon: -9.1713363, lat: 38.6786023, bearing: 0, bounds: [13,13], detailM: 2300, skirtM: 6 },
+  { id: 'abril-bridge', lon: -9.1770853, lat: 38.6895243, bearing: 170.23, bounds: [24,520], detailM: 3600,
+    span: 1012.88, ends: [-1134,2079], halfWidth: 10.6, deck: [69.5,44],
+    parts: [[0,987.4,3,3],[-1.7,-992.1,3,3],[-10.1,1088.3,2,2],[10.5,1088.3,2,2],[1.3,1191.4,3,3]],
+    bend: [[1189,0],[1270,-1.2],[1346.5,-3],[1422.5,-10.9],[1497.5,-25.3],[1571.5,-45.6],[1641.5,-72],[1710.5,-100.9],[1776.5,-136.7],[1980.5,-239.3],[2041.5,-269.6],[2079.5,-281.8]] },
+  { id: 'notre-dame-de-la-garde', lon: 5.3712222, lat: 43.2839546, bearing: 131.19, bounds: [10,27], detailM: 1900, sinkM: -4, skirtM: 18, parts: [[-4.3,39.5,4,4]] },
+  { id: 'la-major', lon: 5.3648799, lat: 43.299859, bearing: 191.9, bounds: [31,82,-6], detailM: 2300, skirtM: 8 },
+  { id: 'chateau-dif', lon: 5.3251388, lat: 43.2798555, bearing: 83.66, bounds: [12,12], detailM: 1700, skirtM: 9 },
+  { id: 'velodrome', lon: 5.3959087, lat: 43.2698433, bearing: 337.8, bounds: [100,100], detailM: 2700, sinkM: -4.5, skirtM: 8 },
+  { id: 'negresco', lon: 7.2580041, lat: 43.69471, bearing: 163.3, bounds: [20,29], detailM: 1600, sinkM: 1.5, skirtM: 8, parts: [[7.6,-32.2,4,3],[1.7,-37,3,3]] },
+  { id: 'carlton-cannes', lon: 7.0274438, lat: 43.549924, bearing: 204.83, bounds: [16,12], detailM: 1700, sinkM: 1.5, skirtM: 8, parts: [[16,60.9,6,6],[0,-60,45,4]] },
   { id: 'burj-khalifa', lon: 55.2741614, lat: 25.197209, bearing: 6.8, bounds: [33,31], detailM: 4600,
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },
@@ -282,14 +302,45 @@ export const landmarkSites = [
     parts: [[-13.7,2.6,4.3,7.35],[13.7,2.3,4.3,7.1]], detailM: 1200 },
   { id: 'hidirlik', lon: 30.7036519, lat: 36.8812536, bearing: 222, bounds: [8.7,8.7], detailM: 1100 },
   // Packed OpenStreetMap footprints. Satellite pyramids use local east, south,
-  // width, surviving height and a plateau offset. See egymonuments.gov.eg
+  // width, surviving height, a plateau offset and the height to a whole tip.
+  // The relief has a hill where each pyramid stands: sinkM takes the foot from
+  // its top down to the ground around. See egymonuments.gov.eg
   // /monuments/the-great-pyramid/ and /monuments/pyramid-complex-of-khafre-khefren/
-  { id: 'khufu', lon: 31.134211, lat: 29.979170, bearing: 0, bounds: [117,117],
-    width:230.3, original:146.5, top:138.5, queens:[[193,34,46,26,-6],[193,92,47,26,-6],[192,144,46,25,-6]] },
-  { id: 'khafre', lon: 31.130734, lat: 29.975989, bearing: 0, bounds: [110,110],
+  { id: 'khufu', lon: 31.134211, lat: 29.979170, bearing: 0, bounds: [117,117], sinkM: 13,
+    width:230.3, original:146.5, top:138.5, queens:[[193,34,46,26,-10],[193,92,47,26,-11],[192,144,46,25,-12.5]] },
+  { id: 'khafre', lon: 31.130734, lat: 29.975989, bearing: 0, bounds: [110,110], sinkM: 10,
     width:215.3, original:143.5, top:136.4 },
-  { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55],
-    width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-4],[-43,98,32,15,-4],[-89,99,29,12,-4]] },
+  { id: 'menkaure', lon: 31.128261, lat: 29.972509, bearing: 0, bounds: [55,55], sinkM: 5,
+    width:104.6, original:66.45, top:61, queens:[[4,98,35,20,-6.5],[-43,98,32,15,-6],[-89,99,29,12,-6]] },
+  // Dahshur, 26 km south of Cairo: the two pyramids of Sneferu.
+  { id: 'red-pyramid', lon: 31.206244, lat: 29.808553, bearing: 0, bounds: [108,108], sinkM: 38,
+    width:220, original:105, top:104 },
+  { id: 'bent-pyramid', lon: 31.209468, lat: 29.790237, bearing: 0, bounds: [94,94], sinkM: 12,
+    width:189.4, original:105, top:104.4, bend:[47,60.9], queens:[[0,175.7,52,25,-4.5,26]] },
+  // Cairo. The tower turns about its lattice, the mosque about its great dome.
+  { id: 'sphinx', lon: 31.1376, lat: 29.9753, bearing: 0, bounds: [39,11,2], detailM: 1700 },
+  { id: 'cairo-tower', lon: 31.224313, lat: 30.04603, bearing: 0, bounds: [13,14], detailM: 2300,
+    parts: [[-26,2.4,3,3],[0,30,5,12],[20.5,-18,3,3],[26.7,-48,2,3],[16,1.6,4,2]] },
+  { id: 'muhammad-ali', lon: 31.259831, lat: 30.028898, bearing: 133, bounds: [28,56,24.5], detailM: 2300 },
+  // Casablanca, Tunis and Algiers.
+  { id: 'hassan-ii', lon: -7.632794, lat: 33.608001, bearing: 3.2, bounds: [18,18], detailM: 3200,
+    parts: [[2.3,-59.8,103,54],[0,29,64,38],[136,-60,33,44]] },
+  { id: 'zaytuna', lon: 10.171135, lat: 36.797415, bearing: -35.7, bounds: [35,39,12], detailM: 1700 },
+  { id: 'djamaa-el-djazair', lon: 3.13799, lat: 36.735802, bearing: 15.7, bounds: [14,14], detailM: 3600,
+    parts: [[60,28,76,79],[214.5,32.5,75,76]] },
+  { id: 'maqam-echahid', lon: 3.069733, lat: 36.745705, bearing: 0, bounds: [42,42], detailM: 2300 },
+  // Lagos, Nairobi, Johannesburg, Cape Town, Yamoussoukro and Dakar.
+  { id: 'necom-house', lon: 3.397592, lat: 6.446233, bearing: 33, bounds: [21.5,9.6], detailM: 2300, parts: [[0,-31,21,23]] },
+  { id: 'national-theatre', lon: 3.369483, lat: 6.47634, bearing: 0, bounds: [66,66], detailM: 2000 },
+  { id: 'kicc', lon: 36.823052, lat: -1.288725, bearing: -27, bounds: [16.5,16.5], detailM: 2300,
+    parts: [[-23,0,45,19],[52,-17,18,51]] },
+  { id: 'hillbrow-tower', lon: 28.049276, lat: -26.186989, bearing: 0, bounds: [15,17,5], detailM: 2700 },
+  { id: 'ponte-city', lon: 28.057164, lat: -26.190579, bearing: 0, bounds: [22,22], detailM: 2300 },
+  { id: 'cape-town-stadium', lon: 18.411147, lat: -33.90345, bearing: 12.3, bounds: [131,142], detailM: 2600 },
+  { id: 'clock-tower', lon: 18.422162, lat: -33.90648, bearing: 19.1, bounds: [5.4,5.4], detailM: 1100 },
+  { id: 'yamoussoukro', lon: -5.297022, lat: 6.811126, bearing: 31, bounds: [77,104,-20], detailM: 2700,
+    parts: [[-96,-220,46,84],[88,-218,46,82]] },
+  { id: 'renaissance-monument', lon: -17.494962, lat: 14.722146, bearing: -45, bounds: [30,30], detailM: 1900 },
   // Centre line from the north/south pylon footprints. Transport for NSW
   // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf
   { id: 'sydney-harbour', lon:151.210675, lat:-33.852282, bearing:27.56, bounds:[31,310],

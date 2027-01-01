@@ -89,6 +89,8 @@ const names={
   christiansborg:'Christiansborg','marble-church-copenhagen':$t('Mermer Kilise'),'our-saviour-copenhagen':$t('Kurtarıcımız Kilisesi'),rosenborg:$t('Rosenborg Şatosu'),
   'stockholm-city-hall':$t('Stockholm Belediye Sarayı'),'stockholm-palace':$t('Stockholm Kraliyet Sarayı'),'riddarholmen-church':$t('Riddarholmen Kilisesi'),'stockholm-globe':'Avicii Arena',
   'saint-basil':$t('Aziz Vasil Katedrali'),'kremlin-wall':$t('Kremlin Surları ve Kuleleri'),'kremlin-cathedrals':$t('Kremlin Katedralleri'),'christ-the-saviour':$t('Kurtarıcı İsa Katedrali'),bolshoi:$t('Bolşoy Tiyatrosu'),'moscow-university':$t('Moskova Devlet Üniversitesi'),ostankino:$t('Ostankino Kulesi'),
+  'belem-tower':$t('Belém Kulesi'),jeronimos:$t('Jerónimos Manastırı'),'praca-do-comercio':$t('Ticaret Meydanı'),'lisbon-cathedral':$t('Lizbon Katedrali'),'santa-justa':$t('Santa Justa Asansörü'),'cristo-rei':'Cristo Rei','abril-bridge':$t('25 Nisan Köprüsü'),
+  'notre-dame-de-la-garde':'Notre-Dame de la Garde','la-major':$t('La Major Katedrali'),'chateau-dif':$t('If Şatosu'),velodrome:'Vélodrome',negresco:$t('Negresco Oteli'),'carlton-cannes':'Carlton Cannes',
   'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame','emirates-office':'Emirates Office Tower','emirates-hotel':'Jumeirah Emirates Towers',
   'sheikh-zayed-mosque':$t('Şeyh Zayid Camii'),'doha-tower':$t('Doha Kulesi'),'tornado-tower':'Tornado Tower','kingdom-centre':'Kingdom Centre','al-faisaliah':'Al Faisaliah',
   'masjid-al-haram':$t('Mescid-i Haram ve Kâbe'),'makkah-clock':$t('Mekke Saat Kulesi'),'masjid-an-nabawi':$t('Mescid-i Nebevi'),
@@ -106,7 +108,11 @@ const names={
   'izmir-hilton':$t('Eski Hilton'),'folkart':'Folkart Towers',
   'yivli-minare':'Yivli Minare','antalya-clock':$t('Antalya Saat Kulesi'),
   'hadrian-gate':$t('Hadrian Kapısı'),'hidirlik':$t('Hıdırlık Kulesi'),
-  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'sydney-harbour':$t('Sydney Liman Köprüsü')
+  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'red-pyramid':$t('Kızıl Piramit'),'bent-pyramid':$t('Eğik Piramit'),sphinx:$t('Büyük Sfenks'),'cairo-tower':$t('Kahire Kulesi'),'muhammad-ali':$t('Mehmed Ali Paşa Camii'),
+  'hassan-ii':$t('II. Hasan Camii'),zaytuna:$t('Zeytune Camii'),'djamaa-el-djazair':$t('Cezayir Büyük Camii'),'maqam-echahid':$t('Şehitler Anıtı'),
+  'necom-house':'NECOM House','national-theatre':$t('Nijerya Ulusal Tiyatrosu'),kicc:'KICC','hillbrow-tower':'Hillbrow Tower','ponte-city':'Ponte City',
+  'cape-town-stadium':$t('Cape Town Stadyumu'),'clock-tower':$t('Cape Town Saat Kulesi'),yamoussoukro:$t('Barış Meryem Ana Bazilikası'),'renaissance-monument':$t('Afrika Rönesansı Anıtı'),
+  'sydney-harbour':$t('Sydney Liman Köprüsü')
 };
 const places=[
   // An incomplete site must not turn into a literal “undefined” label

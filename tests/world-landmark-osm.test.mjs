@@ -214,6 +214,20 @@ const surveyed={
     274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,
     274,274,307,344,344,407,407,407,407,407,407,407,599,599,599,599,599,599,599,599,599,599,656,
     1601],
+  'belem-tower':[13,21,21,69,73,142,193,610,1054],
+  'jeronimos':[989,2707,4906,6557,6561,7618,7848],
+  'praca-do-comercio':[23,27,29,29,106,300,541,570,1484,1494,1539,2555,2827,9061],
+  'lisbon-cathedral':[25,46,78,87,96,119,142,151,158,163,182,201,201,290,374,431,701,711],
+  'santa-justa':[27,79,131],
+  'cristo-rei':[609],
+  'abril-bridge':[37,41,148,191,201,357,952,970],
+  'notre-dame-de-la-garde':[45,65,764],
+  'la-major':[15,17,25,25,25,26,26,29,30,33,37,45,45,46,46,46,46,48,49,49,50,51,52,53,55,64,64,81,93,95,102,106,113,113,127,139,140,141,157,277,280,
+    287,300,382,383,383,390,393,393,393,427,597,826,904],
+  'chateau-dif':[1177],
+  'velodrome':[6278,6295,11250,11447,41332],
+  'negresco':[13,61,115,410,4065],
+  'carlton-cannes':[39,78,177,1280,4853],
   'burj-khalifa':[42,43,48,71,72,83,94,98,103,143,149,156,159,170,174,176,179,181,183,217,218,222,240,240,241,
     405,406,408,850,874,968],
   'burj-al-arab':[1261,4439],
@@ -279,6 +293,22 @@ const surveyed={
   'antalya-clock':[69],
   'hadrian-gate':[116,123,185],
   'hidirlik':[297],
+  'sphinx':[57,193,838],
+  'cairo-tower':[42,106,253,320,388,451,576,649],
+  'muhammad-ali':[12,12,13,14,54,55,56,57,107,122,163,188,323,324,324,325,330,452,609,1706,2255],
+  'hassan-ii':[63,194,226,239,271,285,307,339,623,2247,3899,4533,11663,15065,20952],
+  'zaytuna':[80,3226],
+  'djamaa-el-djazair':[721,735,10446,13198],
+  'maqam-echahid':[1859],
+  'necom-house':[751,2038],
+  'national-theatre':[5659,20197],
+  'kicc':[417,757,905,6894],
+  'hillbrow-tower':[33,103,129,297,393,507,700,700,700],
+  'ponte-city':[760,2413],
+  'cape-town-stadium':[45130],
+  'clock-tower':[65],
+  'yamoussoukro':[81,212,213,213,214,1518,2657,3090,7486,19837],
+  'renaissance-monument':[],
 };
 // Area, base and roof (metres) of the adjoining lots closest to the
 // setbacks. Check their identity even if a different part has the same area.
@@ -286,6 +316,8 @@ const adjoining={
   'empire-state':[[428,0,24],[1065,0,23]],
   chrysler:[[330,0,11],[435,0,20],[807,0,22]],
 };
+// Parts that newer maps draw over the same outline. Older archives have none of them.
+const newer={jeronimos:[6561,7618,7848]};
 // LANDMARK_OSM names another archive, such as one of North America. It may
 // index its tiles by the packed planet (planet53) instead of one by one.
 const root=process.env.LANDMARK_OSM||'.cache/simge51/';
@@ -297,6 +329,7 @@ assert.ok(manifest||!process.env.LANDMARK_OSM,'no '+root+'map.json');
 const extra={
   'osm/10703-7009':root+'ref/burj-al-arab-osm.pbf',
   'osm/14554-6450':root+'ref/14554-6450.pbf',
+  'osm/8334-6392':root+'ref/8334-6392.pbf',
   'osm/8840-6170':root+'ref/8840-6170.pbf',
   'osm/8605-5841':root+'ref/8605-5841.pbf',
   'osm/8799-5373':root+'ref/8799-5373.pbf',
@@ -316,6 +349,12 @@ const extra={
   'osm/9014-4821':root+'ref/9014-4821.pbf',
   'osm/9900-5125':root+'ref/9900-5125.pbf',
   'osm/9903-5116':root+'ref/9903-5116.pbf',
+  'osm/8436-6002':root+'ref/8436-6002.pbf',
+  'osm/8436-6001':root+'ref/8436-6001.pbf',
+  'osm/8434-6002':root+'ref/8434-6002.pbf',
+  'osm/8437-6003':root+'ref/8437-6003.pbf',
+  'osm/8522-5976':root+'ref/8522-5976.pbf',
+  'osm/8511-5985':root+'ref/8511-5985.pbf',
 };
 // Extracts differ: some have no tile of Rome, others none of Los Angeles. A
 // coordinate that is far off must not pass for a missing tile.
@@ -329,8 +368,10 @@ const eastAsia=['oriental-pearl','shanghai-tower','shanghai-wfc','jin-mao','n-se
 const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-tower','rogers-centre','toronto-city-hall','us-capitol','washington-monument',
   'willis-tower','john-hancock','marina-city','gateway-arch','space-needle','freedom-tower','fontainebleau','los-angeles-city-hall','capitol-records',
   'griffith-observatory','hollywood-sign'];
+const africa=['sphinx','cairo-tower','muhammad-ali','hassan-ii','zaytuna','djamaa-el-djazair','maqam-echahid','necom-house','national-theatre','kicc',
+  'hillbrow-tower','ponte-city','cape-town-stadium','clock-tower','yamoussoukro','renaissance-monument'];
 // Cities whose tiles come from an archive of the whole planet.
-const onPlanet=[...america,...eastAsia];
+const onPlanet=[...america,...africa,...eastAsia];
 function range([hash,offset,length]) {
   assert.match(hash,/^[0-9a-f]{24}$/);
   assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
@@ -467,11 +508,13 @@ function checkSkirt(site,grid,angle) {
 // Shanghai Tower are a thin parapet, a canopy is missing at the foot of Lotte
 // World Tower, and low rooms around the National Stadium are not drawn.
 const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
-  'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,174,184]};
+  'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,174,184],
+  // The lantern over the shaft of the minaret, narrower than its part.
+  'hassan-ii':[285]};
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
-// at the foot of its part.
-const open=[10437,21260,1003];
+// at the foot of its part. A rim of the stadium of Cape Town.
+const open=[10437,21260,1003,45130];
 // Large parts of one site with the square metres which may stay open, a little
 // more than today. Shanghai Tower turns where the map has straight steps, and
 // its crown is open. The bowl of the stadium, the podium round the World
@@ -596,13 +639,15 @@ function audit(site,moving,angle=0) {
   }
   layer.dispose();
   masked.sort((a,b)=>a-b);
-  const plan=surveyed[site.id];
+  const late=newer[site.id]?.some(area=>masked.includes(area))?[]:newer[site.id]||[];
+  const plan=late.length?surveyed[site.id].filter(area=>!late.includes(area)):surveyed[site.id];
   assert.deepEqual(plan.count?{count:masked.length,total:masked.reduce((a,b)=>a+b,0)}:masked,plan,site.id+' replaced polygons');
   for(const [area,base,height] of adjoining[site.id]||[])
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
-  // The university stands alone in its park, the rocks off Capri in the open sea.
-  assert.equal(kept.length>0,!['faraglioni','moscow-university'].includes(site.id),site.id+' neighbouring buildings');
+    // The university stands alone in its park, the mosque of Hassan II on its
+    // platform in the sea, the rocks off Capri in the open sea.
+    assert.equal(kept.length>0,!['faraglioni','moscow-university','hassan-ii'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);

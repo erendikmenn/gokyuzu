@@ -48,16 +48,17 @@ export function checkQuadriga(id,[x,y,z],[u,v],s) {
 }
 
 /** tops: height of the highest point above the ground, the tolerance, and
- * how deep the site is lowered and its foundations go. */
+ * how deep the site is lowered and its foundations go. The last number is
+ * for a thin model that few of the lines of sight meet. */
 export function checkLandmarks(tops) {
   for(const id of Object.keys(tops))for(const detail of [false,true]) {
     const m=measure(id,detail);
-    const site=landmarkSites.find(s=>s.id===id),[top,tolerance,lowered=0,skirt=0]=tops[id];
+    const site=landmarkSites.find(s=>s.id===id),[top,tolerance,lowered=0,skirt=0,least]=tops[id];
     close(m.max.y+lowered,top,tolerance,id+' top');
     assert.deepEqual([site.sinkM??0,site.skirtM??0],[lowered,skirt],id+' seat on the terrain');
     assert.ok(m.min.y<-2,id+' skirt below the ground');
     if(skirt)close(m.min.y,-skirt-lowered,.1,id+' foundations');
-    facing(m,id);
+    facing(m,id,least);
     m.dispose();
     const [day,night]=[0,1].map(n=>landmarkGeometry({...site,bearing:0},n,detail));
     if(skirt) {

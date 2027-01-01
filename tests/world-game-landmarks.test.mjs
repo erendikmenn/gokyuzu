@@ -54,7 +54,7 @@ for(const p of sites) {
     assert.ok(!layer.excludes(p.x+80*c,p.z-80*s),'preserve adjacent shore');
   }
   if(p.original) {
-    assert.ok(Math.abs(g.boundingBox.max.y-p.top)<.001,p.id+' surviving summit');
+    assert.ok(Math.abs(g.boundingBox.max.y+p.sinkM-p.top)<.001,p.id+' surviving summit');
     for(const [east,south] of p.queens||[]) {
       assert.ok(layer.excludes(p.x+c*east+s*south,p.z-s*east+c*south),'satellite pyramid exclusion');
     }
