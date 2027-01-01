@@ -3,6 +3,7 @@
 // using the pixel transform from tools/geo/world/paris-ortho.mjs.
 import * as T from 'three';
 import { parisTrees } from './paris-trees.js';
+import { drain } from '../../core/slices.js';
 
 const lat=48.85837, lon=2.2945;
 const north=111319.49, east=north*Math.cos(48.858*Math.PI/180);
@@ -45,19 +46,19 @@ function canopy() {
   return g;
 }
 
-// 4010 trees in one frame are 10 to 20 ms of a slow processor. Each step fills
-// a part of them, with the height of the ground under each.
-function* grove(utm,material,x,z,height,keep) {
+// Each step places a part of the trees, with the height of the ground under
+// each: all 4010 in one frame are 10 to 20 ms of a slow processor.
+const partTrees=700;
+function* grove(utm,material,x,z,height) {
   const s=atob(parisTrees);
   const data=new DataView(Uint8Array.from(s,c=>c.charCodeAt(0)).buffer);
+  yield;
   const trees=new T.InstancedMesh(canopy(),material,s.length/5);
-  keep(trees);
-  trees.visible=false;
   trees.name='world-paris-trees';
   const palette=[0x536936,0x64753c,0x45592f,0x475f3b,0x586c43,0x6a753f].map(v=>new T.Color(v));
   const m=new T.Matrix4();
   for(let i=0;i<trees.count;i++) {
-    if(i%168===0)yield;
+    if(i%partTrees===0)yield;
     const a=data.getInt16(i*5,true), b=data.getInt16(i*5+2,true);
     const [u,v]=utm.fwd(lon+a/east,lat-b/north);
     const k=Math.abs((a*137+b*293)%101);
@@ -70,7 +71,7 @@ function* grove(utm,material,x,z,height,keep) {
   yield;
   trees.computeBoundingSphere();
   trees.boundingSphere.radius+=150;
-  yield;
+  return trees;
 }
 
 // Pont d'Iéna. Five stone arches with broad footways over the river.
@@ -125,23 +126,38 @@ function crossing(utm,material) {
   return mesh;
 }
 
-// The park shows at 7 km. In flight it is built before that, a part a frame,
-// and its programs are linked while it is hidden. Behind the loading screen,
-// or where the map only moves its origin, it is there at once.
-const shows=7000**2, starts=8800**2, ends=9000**2, late=5000**2;
+// The park shows at 7 km. Before that it is built hidden, a part a frame.
+// Whoever is closer all at once (a start, a jump) gets the rest in that frame.
+const shows=7000**2, starts=8800**2, ends=9000**2, links=30000**2;
 
 export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
+  const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  material.color.setScalar(1-.9*T.MathUtils.clamp(nightK,0,1));
   let x,z;
-  let trees,bridge,material,work,frame=0,done=false;
-  // whole: the card has to take all matrices, not only the last block.
-  let shown=false,linked=false,asked=false,whole=true;
+  let trees,bridge,work;
+  let frame=0,shown=false,linked=false,done=false;
   const height=(x,z)=>Number(getHeight(x,z))||0;
-  const flying=()=>!!ctx?.playable;
   function place() {
     const [east,n]=utm.fwd(lon,lat);
     x=east;z=-n;
   }
   place();
+  // The trees and the bridge each have a program of this material. Link both
+  // some seconds ahead, or the first frame with the park waits for them.
+  function link() {
+    // Behind the loading screen they are linked with the scene.
+    if(ctx&&!ctx.playable)return;
+    linked=true;
+    if(!ctx?.precompile||!ctx.renderer?.isWebGLRenderer)return;
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));
+    g.setAttribute('color',new T.BufferAttribute(new Float32Array(9),3));
+    const tree=new T.InstancedMesh(g,material,1);
+    tree.setColorAt(0,new T.Color());
+    const stand=new T.Group().add(new T.Mesh(g,material),tree);
+    try {Promise.resolve(ctx.precompile(stand,false)).catch(()=>{});}
+    catch {} // The first draw links them, as before.
+  }
   function clear() {
     for(const mesh of [trees,bridge]) {
       mesh?.removeFromParent();
@@ -149,68 +165,31 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     }
     trees?.dispose();
     trees=bridge=work=null;
-    whole=true;
-  }
-  function release() {
-    if(!material) return;
-    clear();
-    material.dispose();
-    material=null;
-    shown=linked=asked=false;
   }
   function* build() {
-    yield* grove(utm,material,x,z,height,mesh=>{
-      trees=mesh;
-      trees.instanceMatrix.onUpload(()=>{whole=false;});
-    });
+    trees=yield* grove(utm,material,x,z,height);
     bridge=crossing(utm,material);
-    bridge.visible=false;
+    trees.visible=bridge.visible=false;
     group.add(trees,bridge);
-  }
-  function start(now) {
-    if(!material) {
-      material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-      material.color.setScalar(1-.9*T.MathUtils.clamp(nightK,0,1));
-    }
-    work=build();
-    if(now) finish();
-  }
-  function finish() {
-    for(const step of work);
-    work=null;
-  }
-  async function link() {
-    asked=true;
-    const own=material;
-    // One after the other: they share the material, and only its latest
-    // program is made ready for the first draw.
-    if(ctx.precompile && ctx.renderer?.isWebGLRenderer) for(const mesh of [bridge,trees]) {
-      if(own!==material) return;
-      try { await ctx.precompile(mesh,false); } catch {} // The first draw links it.
-    }
-    if(own===material) linked=true;
   }
   function update(point) {
     if(done) return;
     const altitude=point.altitudeM||0;
-    const d=(x-point.x)**2+(z-point.z)**2+altitude**2;
-    if(d>ends) { release(); return; }
-    if(d>starts && !material) return;
-    if(altitude>4750) {
-      if(bridge) trees.visible=bridge.visible=false;
-      return;
+    const ground=(x-point.x)**2+(z-point.z)**2, d=ground+altitude**2;
+    if(!linked && ground<links) link();
+    if(d>ends) { clear(); shown=false; return; }
+    if(d>starts && !trees && !work && !shown) return;
+    const high=altitude>4750;
+    shown||=d<=shows;
+    if(!trees) {
+      work??=build();
+      if(shown && !high) drain(work);
+      else work.next();
+      if(!trees) return;
+      work=null;
     }
-    if(!material) start(!flying());
-    else if(work) {
-      if(!flying()) finish();
-      else if(work.next().done) work=null;
-    }
-    if(work) return;
-    if(!shown) {
-      if(flying() && !asked) link();
-      shown=d<=shows && (linked || !flying() || d<late);
-    }
-    trees.visible=bridge.visible=shown;
+    trees.visible=bridge.visible=shown && !high;
+    if(high) return;
     const g=trees.geometry, n=g.userData.nearCount;
     if(d>2200**2) g.setDrawRange(n,g.index.count-n);
     else g.setDrawRange(0,n);
@@ -225,10 +204,7 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
       if(Math.abs(h-data[j])>.08) { data[j]=h; moved=true; }
     }
     if(moved) {
-      // Hidden, nothing is sent: what has changed since would be lost.
-      if(!shown) whole=true;
-      if(whole) trees.instanceMatrix.clearUpdateRanges();
-      else trees.instanceMatrix.addUpdateRange(16*first,16*(end-first));
+      trees.instanceMatrix.addUpdateRange(16*first,16*(end-first));
       trees.instanceMatrix.needsUpdate=true;
     }
     frame++;
@@ -236,15 +212,9 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
   }
   return {
     update,
-    // The origin of the map has moved. What is in view stays in view, and the
-    // material keeps its programs.
-    reproject() {
-      place();
-      if(!material) return;
-      const now=shown;
-      clear();
-      start(now);
-    },
-    dispose(){done=true;release();}
+    // The origin of the map has moved. The next update builds the park at its
+    // new place, at once if it was in view. The material keeps its programs.
+    reproject() { place(); clear(); },
+    dispose(){ done=true; clear(); material.dispose(); }
   };
 }

@@ -41,73 +41,111 @@ for(const night of [0,1]) {
     asset.addEventListener('dispose',()=>releases++);
   }
   park.update({x:x+9500,z});
-  assert.equal(releases,4);
+  // The material keeps its programs for the next visit.
+  assert.equal(releases,3);
   assert.equal(scene.children.length,0);
   park.update({x,z});
   assert.equal(scene.children.length,2);
+  releases=0;
   park.dispose();
+  assert.equal(releases,1);
   park.update({x,z});
   assert.equal(scene.children.length,0);
 }
 {
-  // In flight: built a part a frame, linked while hidden, shown at 7 km.
+  // In flight: linked from afar, built hidden a part a frame, shown at 7 km.
   const scene=new Group(),asked=[];
   let h=30,samples=0,most=0;
-  const ctx={playable:true,renderer:{isWebGLRenderer:true},precompile:mesh=>new Promise(done=>asked.push({mesh,done}))};
-  const park=parisPark(scene,utm,0,()=>{samples++;return h;},ctx);
-  const turn=async(d,frames=1)=>{for(let i=0;i<frames;i++){samples=0;park.update({x:x+d,z});most=Math.max(most,samples);await new Promise(setImmediate);}};
-  await turn(8900,3);
+  const ctx={playable:false,renderer:{isWebGLRenderer:true},
+    precompile:stand=>{asked.push(stand);return Promise.reject(Error('lost'));}};
+  const park=parisPark(scene,utm,.5,()=>{samples++;return h;},ctx);
+  const fly=(d,frames=1,altitudeM=0)=>{
+    for(let i=0;i<frames;i++) {
+      samples=0;
+      park.update({x:x+d,z,altitudeM});
+      most=Math.max(most,samples);
+    }
+  };
+  const seen=()=>scene.children.length===2&&scene.children.every(m=>m.visible);
+  fly(29000);
+  assert.equal(asked.length,0,'the loading screen links with the scene');
+  ctx.playable=true;
+  fly(31000);
+  assert.equal(asked.length,0);
+  fly(29000,3);
+  assert.equal(asked.length,1);
+  fly(8900,20);
   assert.equal(scene.children.length,0);
-  await turn(8700);
+  fly(8700);
   assert.equal(scene.children.length,0,'not all in the first frame');
-  await turn(8600,40);
+  fly(8600,12);
+  assert.equal(scene.children.length,2);
+  assert.ok(most<=900,'trees placed in one frame: '+most);
+  assert.ok(!seen());
   const [trees,bridge]=scene.children;
-  assert.ok(most<=180,'heights asked for in one frame: '+most);
-  assert.ok(!trees.visible&&!bridge.visible);
-  assert.deepEqual(asked.map(a=>a.mesh.name),['world-pont-iena']);
-  // What changes while nothing is drawn goes up whole.
-  trees.instanceMatrix.onUploadCallback();
-  h=41;
-  await turn(7100,24);
-  assert.ok(trees.instanceMatrix.array.filter((v,i)=>i%16===13).every(v=>v===41));
-  assert.equal(trees.instanceMatrix.updateRanges.length,0);
-  await turn(6900);
-  assert.ok(!trees.visible,'not before its programs are there');
-  asked[0].done();await turn(6900,2);
-  assert.equal(asked[1].mesh,trees);
-  asked[1].done();await turn(6900,2);
-  assert.ok(trees.visible&&bridge.visible);
-  h=42;await turn(6900);
-  assert.equal(trees.instanceMatrix.updateRanges.length,0,'still waiting for the whole');
-  trees.instanceMatrix.onUploadCallback();
-  await turn(6900);
-  assert.equal(trees.instanceMatrix.updateRanges.length,1);
-  // The same as built at once.
-  const plain=new Group(),other=parisPark(plain,utm,0,()=>42);
-  await turn(6900,30);other.update({x:x+6900,z});
+  const {material}=trees;
+  // The stand-in has what the programs of both depend on.
+  const [flat,tree]=asked[0].children;
+  assert.ok(flat.material===material&&tree.material===material&&bridge.material===material);
+  assert.ok(!flat.isInstancedMesh&&tree.isInstancedMesh&&tree.instanceColor);
+  for(const name of ['position','color'])
+    for(const [a,b] of [[flat,bridge],[tree,trees]])
+      assert.equal(a.geometry.attributes[name].itemSize,b.geometry.attributes[name].itemSize);
+  assert.ok(Math.abs(material.color.r-.55)<1e-9);
+  // Heights which come while it is hidden are there when it shows.
+  h=42;
+  fly(7100,24);
+  assert.ok(!seen());
+  fly(6900);
+  assert.ok(seen());
+  const plain=new Group(),other=parisPark(plain,utm,.5,()=>42);
+  other.update({x:x+6900,z});
+  assert.ok(plain.children[0].visible,'there at once for who starts close by');
   assert.deepEqual(trees.instanceMatrix.array,plain.children[0].instanceMatrix.array);
   assert.deepEqual(trees.instanceColor.array,plain.children[0].instanceColor.array);
+  assert.equal(bridge.position.y,plain.children[1].position.y);
   other.dispose();
-  // A new origin keeps what is in view and its material.
-  const {material}=trees;
+  // It stays to 9 km, also when the origin of the map moves.
+  fly(8900);
+  assert.ok(seen());
   let gone=0;
   material.addEventListener('dispose',()=>gone++);
+  utm.fwd=(f=>(lon,lat)=>{const [a,b]=f(lon,lat);return [a+500,b];})(utm.fwd);
   park.reproject();
-  await turn(6900);
-  assert.equal(scene.children.length,2);
+  assert.equal(scene.children.length,0);
+  // (from here on the park is 500 m further east)
+  fly(9450);
+  assert.ok(seen());
   assert.notEqual(scene.children[0],trees);
-  assert.ok(scene.children[0].visible&&scene.children[0].material===material&&!gone);
-  await turn(9100);
+  assert.equal(scene.children[0].position.x,trees.position.x+500);
+  assert.equal(scene.children[0].material,material);
+  fly(9600);
   assert.equal(scene.children.length,0);
+  // Coming back it is hidden again until 7 km, with the same programs.
+  fly(8600,12);
+  assert.ok(scene.children.length===2&&!seen());
+  fly(7000);
+  assert.ok(seen());
+  assert.equal(asked.length,1);
+  // From above: built hidden, shown below 4750 m.
+  fly(9600);
+  fly(1000,2,4900);
+  assert.equal(scene.children.length,0);
+  fly(1000,12,4900);
+  assert.ok(scene.children.length===2&&!seen());
+  most=0;
+  fly(1000,1,4700);
+  assert.ok(seen());
+  assert.ok(most<=180,'nothing is built in the frame that shows it');
+  // A jump while it is half built, and leaving then.
+  fly(9600);fly(8600,3);
+  assert.equal(scene.children.length,0);
+  fly(1500);
+  assert.ok(seen());
+  fly(9600);fly(8600,3);fly(20000);fly(9400,20);
+  assert.equal(scene.children.length,0);
+  assert.equal(gone,0);
+  park.dispose();
   assert.equal(gone,1);
-  // Left while it is half built, and a driver that never answers.
-  await turn(8700,3);park.dispose();
-  const slow=parisPark(scene,utm,0,()=>30,{...ctx,precompile:()=>new Promise(()=>{})});
-  for(let i=0;i<40;i++)slow.update({x:x+6900,z});
-  assert.ok(!scene.children[0].visible);
-  slow.update({x:x+4900,z});
-  assert.ok(scene.children[0].visible);
-  slow.dispose();
-  assert.equal(scene.children.length,0);
 }
 console.log('Paris park placement, streaming and cleanup OK');
