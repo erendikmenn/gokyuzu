@@ -23,6 +23,7 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     const model = createTarget(gltf, kind), size = TARGETS[kind].size;
     model.object.position.set(x, y, z);
     model.object.rotation.y = angle;
+    if (speed) model.object.scale.setScalar(2.5);  // readable silhouette at training distance
     scene.add(model.object);
     const point = new THREE.Vector3(x, y + (speed ? 0 : size[1] * .45), z);
     const motion = new THREE.Vector3(-Math.sin(angle) * speed, 0, -Math.cos(angle) * speed);
@@ -34,9 +35,9 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     clear();
     const p = view.position, dir = Math.atan2(-front.x, -front.z);
     const point = (d, offset) => [p.x - d * Math.sin(dir) + offset * Math.cos(dir), p.z - d * Math.cos(dir) - offset * Math.sin(dir)];
-    const [x, z] = point(1600, 210);
+    const [x, z] = point(1500, 61);
     const y = world.getGroundHeight(x, z);
-    add('drone', x, Math.max(y + 150, p.y + 36), z, dir + .08, 72);
+    add('drone', x, Math.max(y + 150, p.y + 75), z, dir + .04, 72);
     // Mock surface props only in clear space, away from runways. Keep an aerial option over built-up terrain.
     const height = Math.max(0, p.y - world.getGroundHeight(p.x, p.z));
     const d = Math.min(3750, Math.max(1050, Math.hypot(front.x, front.z) * Math.sqrt(height / 5) * view.velocity.length()));

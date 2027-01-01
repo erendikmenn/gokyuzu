@@ -8,29 +8,40 @@ import { trainingRange } from './training.js';
 const label = kind => ({ drone: $t('Hedef İHA'), ship: $t('Hedef gemi'), hangar: $t('Hangar maketi'), radar: $t('Radar maketi') })[kind];
 const CSS = `
 .gkw .gkw-lock {color:var(--gk-teal);background:#47e6d417}
-.gkw .gkw-lock[aria-pressed=true] {color:#ffcf86;box-shadow:inset 0 0 0 1px #ffbf6860;background:#ffbf681a}
-.gkw-sight {position:absolute;pointer-events:none;color:#ffda7d;transform:translate(-50%,-50%);
-  filter:drop-shadow(0 1px 1px #000b); width:38px;height:38px;box-sizing:border-box;
-  border:2px solid currentColor; border-radius:50%; box-shadow:0 0 0 1px #0005}
-.gkw-sight::before,.gkw-sight::after {content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  height:2px;width:50px;background:linear-gradient(to right,currentColor 22%,transparent 22% 78%,currentColor 78%)}
-.gkw-sight::after {transform:translate(-50%,-50%) rotate(90deg)}
-.gkw-sight span {position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);font:700 12px var(--gk-sans);
-  color:#ffe2a2;background:#101b29eb;white-space:nowrap;border-radius:6px;padding:4px 7px}
-.gkw-sight i {display:block;height:3px;margin-top:4px;background:#647689;border-radius:2px;overflow:hidden}
-.gkw-sight b {display:block;height:100%;background:var(--gk-teal)}
-.gk-touch .gkw-sight span {font-size:10px}
-.gk-touch .gkw-sight.low span {bottom:50%;left:-14px;transform:translate(-100%,50%)}
+.gkw .gkw-lock[aria-pressed=true] {color:#82ff9d;box-shadow:inset 0 0 0 1px #50ff7c80;background:#24ff531a}
+.gkw-sight {--green:#60ff80;position:absolute;pointer-events:none;color:var(--green);transform:translate(-50%,-50%);
+  filter:drop-shadow(0 1px 1px #001a06) drop-shadow(0 0 3px #06ff5c66); width:38px;height:38px;
+  font:600 clamp(11px,1vw,15px)/1.16 var(--gk-mono);letter-spacing:.02em;text-align:left;}
+.gkw-box {position:absolute;inset:0;border:2px solid currentColor;box-sizing:border-box}
+.gkw-box::before,.gkw-box::after {content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  height:2px;width:52px;background:linear-gradient(to right,currentColor 15%,transparent 15% 85%,currentColor 85%)}
+.gkw-box::after {transform:translate(-50%,-50%) rotate(90deg)}
+.gkw-sight.seek .gkw-box {clip-path:polygon(0 0,28% 0,28% 28%,72% 28%,72% 0,100% 0,100% 28%,72% 28%,72% 72%,100% 72%,100% 100%,72% 100%,72% 72%,28% 72%,28% 100%,0 100%,0 72%,28% 72%,28% 28%,0 28%);animation:gkw-capture .48s ease-out both}
+@keyframes gkw-capture {from{transform:scale(1.85)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.gkw-sight.seek .gkw-box{animation:none}}
+.gkw-sight span {position:absolute;left:calc(100% + 14px);top:50%;transform:translateY(-50%);white-space:pre;}
+.gkw-sight.left span {left:auto;right:calc(100% + 14px);text-align:right}
+.gkw-sight strong {font:inherit}
+.gkw-sight i {display:block;height:3px;margin-top:4px;background:#153a2370;box-shadow:0 0 0 1px #60ff8099}
+.gkw-sight b {display:block;height:100%;background:currentColor}
+.gkw-sight.deck {width:23px;height:23px;color:#45ff65;font-size:10px}
+.gkw-sight.deck .gkw-box {border-width:1.5px}
+.gkw-sight.deck .gkw-box::before,.gkw-sight.deck .gkw-box::after {width:33px;height:1px}
+.gkw-sight.deck span {left:50%;right:auto;top:calc(100% + 8px);transform:translateX(-50%);text-align:center}
+.gkw-sight.deck i {height:2px;margin-top:2px}
+.gk-touch .gkw-sight {width:30px;height:30px;font-size:10px}
+.gk-touch .gkw-box::before,.gk-touch .gkw-box::after {width:42px}
 `;
 
 // First lock requests the models. Flying unarmed or firing freely incurs no target asset download.
 export function createSight({ state, scene, camera, hud, holy, loader, button, blocked, onSound }) {
   injectCSS('gkw-sight', CSS);
   const reticle = el('div', 'gkw-sight', hud.element), info = el('span', null, reticle);
+  el('div', 'gkw-box', reticle);
   const caption = el('strong', null, info), health = el('b', null, el('i', null, info));
   reticle.hidden = true;
   const projected = new THREE.Vector3();
-  let range, pending = false, sequence = 0, last = null;
+  let range, pending = false, sequence = 0, last = null, capture = 0;
   const say = text => hud.showMessage(text, 1900);
   const onHit = t => {
     say(label(t.kind) + ' · ' + (t.live ? $t('İsabet') + ' · %' + Math.ceil(100 * t.hp / t.max) : $t('Hedef imha edildi')));
@@ -61,16 +72,27 @@ export function createSight({ state, scene, camera, hud, holy, loader, button, b
   function update(dt, hide) {
     range?.update(dt, state.view);
     const t = range?.lock;
-    if (last !== t) { button.setAttribute('aria-pressed', String(!!t)); last = t; }
+    if (last !== t) {
+      button.setAttribute('aria-pressed', String(!!t));
+      capture = .48;
+      last = t;
+    }
+    capture = Math.max(0, capture - dt);
     if (!t || hide) { reticle.hidden = true; return; }
     camera.updateMatrixWorld();
     projected.copy(t.point).project(camera);
     reticle.hidden = projected.z > 1 || projected.z < -1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1;
     if (reticle.hidden) return;
-    reticle.classList.toggle('low', projected.y < -.15 && projected.x > -.4);
+    reticle.classList.toggle('left', projected.x > .39 || (projected.y < -.1 && projected.x > -.4));
+    reticle.classList.toggle('deck', state.cameraRig.view === 'cockpit');
+    reticle.classList.toggle('seek', capture > 0);
     reticle.style.left = (50 + projected.x * 50) + '%';
     reticle.style.top = (50 - projected.y * 50) + '%';
-    const text = label(t.kind) + ' · ' + (t.point.distanceTo(state.view.position) / 1000).toFixed(1) + ' km';
+    const id = String(range.targets.indexOf(t) + 1).padStart(2, '0');
+    const mode = capture > 0 ? 'ACQ' : 'TRK';
+    const distance = (t.point.distanceTo(state.view.position) / 1000).toFixed(1);
+    const text = state.cameraRig.view === 'cockpit' ? mode + ' ' + id + '\n' + distance + ' KM'
+      : mode + ' ' + id + '\n' + t.kind.toUpperCase() + '\n' + distance + ' KM';
     if (caption.textContent !== text) caption.textContent = text;
     health.style.width = (100 * t.hp / t.max) + '%';
   }
