@@ -64,6 +64,31 @@ function open(ac, M, { start = null, W = 900, H = 640 } = {}) {
 }
 const near = (a, b, e) => Math.abs(a - b) <= e;
 
+// The world's card is drawn and read back by the page. Only a view that the sheet round the aircraft does not fill asks for it: once, and again
+// after a failure when the map is opened anew.
+{
+  const { MAPS: registry, useMap } = await import('../src/maps/index.js'), saved = registry.world, turn = () => new Promise(setImmediate);
+  let asked = 0, card = null;
+  registry.world = { id: 'world', mapImage: async () => { asked++; return card; } };
+  useMap('world');
+  const g = open('a320neo', MAPS[0]), picture = (r) => ({ img: new Canvas(), meta: { width: 300, height: 150, minX: -r, maxX: r, minZ: -r, maxZ: r } });
+  g.map.close(); const before = asked;
+  const sheet = { geo: { lon: 0, lat: 0 }, axes: [1, 0, 0, 1, 2000, -9000], image: async () => { await turn(); return picture(60000); } };
+  g.world.terrain = { chartAt: () => sheet };
+  g.map.open(); for (let k = 0; k < 4; k++) { g.frame(); await turn(); }
+  const inside = asked; for (let k = 0; k < 4; k++) { g.frame(); await turn(); }
+  check('J on the world map: no card under a sheet that fills the view', asked === before && inside === before, `${before} ${inside} ${asked}`);
+  sheet.axes = [1, 0, 0, 1, 400000, 400000]; asked = 0;
+  g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+  check('... beside the sheet it is asked for, not in every frame', asked === 1, `${asked}`);
+  card = picture(30000);
+  g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+  check('... again on the next opening after a failure', asked === 2, `${asked}`);
+  g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+  check('... and never once it is here', asked === 2, `${asked}`);
+  g.map.close(); registry.world = saved; useMap('sf');
+}
+
 // A pilot fitting the map in cruise must still see both airports after
 // passing the departure fixes. Use the actual button at desktop and phone sizes.
 {
