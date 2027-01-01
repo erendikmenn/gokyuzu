@@ -1059,7 +1059,7 @@ export const regions=[{
       [55.75372,37.61558,12],[55.74939,37.61271,6],[55.7536,37.61938,8],[55.75165,37.62195,7],[55.74975,37.62296,9],[55.74971,37.62222,6],[55.74952,37.61966,6],
       [55.7489,37.61253,11],[55.74808,37.6136,9],[55.74973,37.6232,13],[55.75181,37.62185,8],[55.74934,37.61786,11],[55.75317,37.61524,4],[55.75116,37.61403,5],
       [55.74971,37.62272,6],[55.74968,37.62141,6],[55.75211,37.61465,8],[55.74908,37.61259,6],
-      [55.74972,37.62247,5],[55.74903,37.61637,5],[55.74967,37.62116,5],[55.75442,37.61657,5],[55.75235,37.62148,5],[55.75149,37.62202,5], // a wall and its battlements by the river, the middle of long walls
+      [55.74972,37.62247,5],[55.74971,37.62174,5],[55.74903,37.61637,5],[55.74967,37.62116,5],[55.75442,37.61657,5],[55.75235,37.62148,5],[55.75149,37.62202,5], // a wall and its battlements by the river, the middle of long walls
       [55.75224,37.62155,6],[55.75231,37.62148,4],[55.75236,37.63288,8], // the Tsar's Tower beside the Saviour Tower, the wall of Kitay-gorod
     ]),
     [55.7471,37.6428,75,'stone'],[55.7463,37.5843,75,'stone'],[55.7514,37.5657,75,'stone'],[55.774,37.6519,45,'stone'], // Kotelnicheskaya, Foreign Ministry, Hotel Ukraina, Leningradskaya
@@ -1819,6 +1819,18 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
   if(r.low?.includes(around(r.quarters,lat,lon,{cx,cz})?.[0]))return 5+draw(seed,8)/100;
   if(smallTown)return (area<140?5:6)+draw(seed,8)/75;
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
+}
+// Weathered stone of a town wall.
+export const rampart=[[196,184,160],[186,174,152],[204,192,168]];
+/** The shape of a town wall, which the map does not name: a plan too thin for
+ * a house. A building with a courtyard or a colour of its own is no wall, and
+ * a high thin plan is the edge of a tower. `footprints` also asks that it
+ * stands free, because many a strip like this is the front of a house.
+ * joined: for a piece that touches a wall, which may be shorter or wider. */
+export function wallShape({area,perimeter=0,height,base=0,rings,tags},joined=false) {
+  const length=perimeter/2,width=area/length;
+  return !base&&height<=14&&length>=(joined?20:35)&&!tags?.colour&&!(rings?.length>1)&&
+    width<(joined||length>=300?4.6:length>=100?4:length>=45?2.6:2);
 }
 // Wall and roof of each kind of place. 'civic', 'brick' and 'roof' are the
 // region's own.

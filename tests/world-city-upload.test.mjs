@@ -75,6 +75,18 @@ try {
     }
     for(const mat of [bundle.material,bundle.materialFar,bundle.materialFarBatch])mat.dispose();
   }
+  // The stand-ins behind the last cell are chosen when the atlas is asked for.
+  // A border crossed meanwhile must not give a roof the relief of another.
+  {
+    jobs.length=0;
+    let spare=[3,1];
+    const result=createCityMaterial(renderer,'city/',8,null,encoder,{nightWin:false,litSpread:false,winGain:1.6,get spare(){return spare;}});
+    spare=[0,2];
+    const {textures}=await result;
+    assert.equal(jobs.length,3);
+    for(const [,o] of jobs)assert.deepEqual(o.at.slice(4),[[512,512],[512,0]]);
+    assert.ok(textures.every(t=>t.image.depth===6));
+  }
 }finally{
   globalThis.fetch=old.fetch;
   if(old.bitmap)globalThis.createImageBitmap=old.bitmap;else delete globalThis.createImageBitmap;
