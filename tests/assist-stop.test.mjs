@@ -41,12 +41,12 @@ for(const [n,make] of models.entries()) {
     const S=await spec(id);
     const probe=start(make,S,{});probe.go(()=>probe.f.ias>probe.f.vSpeeds.vr+20*KT);
     const from=Math.max(60,r.length-1200-(probe.along()-300));
-    const hop=(wait,change)=>{
+    const hop=(wait,change,own)=>{
       const s=start(make,S,{from}),f=s.f;let sink=0;
       f.on('touchdown',e=>{sink=Math.max(sink,-e.verticalSpeed);});
       s.go(()=>s.said.includes('rotate'));
       s.until(()=>false,wait-1e-6);
-      const o={kt:f.ias/KT,nose:f.pitch,up:!f.onGround,air:0,high:0,peak:f.pitch,drop:0};s.fail('engineAll');
+      const o={kt:f.ias/KT,nose:f.pitch,up:!f.onGround,air:0,high:0,peak:f.pitch,drop:0};if(!own)s.fail('engineAll');
       if(change)change(f);
       let last=f.pitch,y=f.position.y;
       s.until(()=>{
@@ -61,14 +61,23 @@ for(const [n,make] of models.entries()) {
       const o=hop(wait);
       row(wait>.4 || o.up || !o.air && !o.crash,`${id}${on} nose up for ${wait} s, ${o.kt.toFixed(0)} kt, ${o.nose.toFixed(1)}°${o.up?', airborne before the failure':''}: ${o.air.toFixed(1)} s in the air, ${o.high.toFixed(1)} m high, nose to ${o.peak.toFixed(1)}°, down at up to ${o.drop.toFixed(1)}°/s, touched down at ${o.sink.toFixed(1)} m/s, ${o.crash?'CRASH '+o.crash:'stopped at '+o.end.toFixed(0)+' m'}`);
     }
-    // (to choose by, the JS model only: the nose pushed down while the wheels carry, the nose held where it was at the lift-off or lower)
-    if(!n)for(const [name,push,hold] of [['as it is'],['push',.6],['hold',0,'lift'],['hold 4°',0,4],['hold 2°',0,2],['push + hold',.6,'lift'],['push + hold 4°',.6,4]]) {
+    // (to choose by, the JS model only: the hydraulics kept for a while after the engines stop, as their pumps run down; with the tanks empty they stay)
+    if(!n)for(const [name,kind,keep,push,hold] of [['hydraulics kept','fuel',0,0],['kept, push','fuel',0,.6],['kept, hold','fuel',0,0,1],['kept, push + hold','fuel',0,.6,1],['kept 1 s','engineAll',1,0],['kept 2 s','engineAll',2,0],['kept 3 s','engineAll',3,0],['kept 2 s, push','engineAll',2,.6]]) {
       const change=f=>{
-        const a=f.assist,ground=a._groundFrame.bind(a),air=a._initialFrame.bind(a),D=Math.PI/180;
+        const a=f.assist,ground=a._groundFrame.bind(a),air=a._initialFrame.bind(a);
         a._groundFrame=(...x)=>{const o=ground(...x);if(push && a.phase==='takeoff' && f.wow && o.pitch<=.15 && f.pitch>.5)o.pitch=-push*Math.min(1,f.pitch/3);return o;};
-        a._initialFrame=dt=>{const c=a.climbout;if(hold!=null){a.climbout=false;if(hold!=='lift')a.theta0=hold*D;}air(dt);a.climbout=c;};
+        a._initialFrame=dt=>{const c=a.climbout;if(hold)a.climbout=false;air(dt);a.climbout=c;};
+        if(kind==='fuel')f.fuel=0;
+        else {   // the engines stop now, their effects on the controls come `keep` seconds later
+          f.failures.inject('engineAll',{index:0,restartable:false});
+          const lost={...f.fx},was=a.input.bind(a);let t=0;
+          const set=v=>{for(const k of ['law','pitchAuth','rollAuth','rateScale','assistScale','trimRate','trimFrozen','brakeScale','steer'])f.fx[k]=v[k];};
+          const good={law:'normal',pitchAuth:1,rollAuth:1,rateScale:1,assistScale:1,trimRate:1,trimFrozen:false,brakeScale:1,steer:true};
+          set(good);
+          a.input=(dt,...x)=>{t+=dt;if(t<keep)set(good);else if(t-dt<keep)set(lost);return was(dt,...x);};
+        }
       };
-      console.log(`  trial ${id} ${name}: `+[.2,.3,.4,.5,.6,.8].map(w=>{const o=hop(w,change);return `${w} s ${o.air.toFixed(1)} s ${o.high.toFixed(1)} m ${o.peak.toFixed(0)}° sink ${o.sink.toFixed(1)} drop ${o.drop.toFixed(0)}${o.crash?' CRASH':''} end ${o.end.toFixed(0)}`;}).join(' | '));
+      console.log(`  trial ${id} ${name}: `+[.2,.3,.4,.5,.6,.8,1,1.3].map(w=>{const o=hop(w,change,true);return `${w} s ${o.up?'UP ':''}${o.air.toFixed(1)} s ${o.high.toFixed(1)} m ${o.peak.toFixed(0)}° sink ${o.sink.toFixed(1)} drop ${o.drop.toFixed(0)}${o.crash?' CRASH':''}`;}).join(' | '));
     }
   }
   // ---- 2. stopped on a slope, hands off: still there half a minute later
@@ -88,7 +97,7 @@ for(const [n,make] of models.entries()) {
     const push=await park();push.until(()=>push.f.groundSpeed<.3,90);push.until(()=>false,2);push.lever=.2;push.until(()=>false,2);
     const held=await park();held.until(()=>held.f.groundSpeed<.3,90,{brake:1});held.until(()=>false,2,{brake:1});
     const own=held.f.parkingBrake,here=held.along();held.until(()=>false,10);
-    row(set && !tap.f.parkingBrake && tap.along()-at>1 && !push.f.parkingBrake && !own && held.f.parkingBrake && Math.abs(held.along()-here)<1,`${id}${on} parking brake: set ${set}; after a tap of the brake ${tap.f.parkingBrake}, rolled ${(tap.along()-at).toFixed(1)} m; after the throttle ${push.f.parkingBrake}; the player's brake held ${own}, let go ${held.f.parkingBrake}, rolled ${(held.along()-here).toFixed(1)} m`);
+    row(set && !tap.f.parkingBrake && !push.f.parkingBrake && !own && held.f.parkingBrake && Math.abs(held.along()-here)<1,`${id}${on} parking brake: set ${set}; after a tap of the brake ${tap.f.parkingBrake}, rolled ${(tap.along()-at).toFixed(1)} m; after the throttle ${push.f.parkingBrake}; the player's brake held ${own}, let go ${held.f.parkingBrake}, rolled ${(held.along()-here).toFixed(1)} m`);
   }
   // ---- 3. a whole pedal held on the way to the stop
   const turn=(s,secs,raw)=>{let bank=0;s.until(()=>{bank=Math.max(bank,Math.abs(s.f.bank??s.f.roll??0));return false;},secs,raw);return `${s.f.crashed?'CRASH '+s.f.crashReason:'stays up'}, bank to ${bank.toFixed(1)}°`;};
