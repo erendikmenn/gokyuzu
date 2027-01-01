@@ -13,6 +13,7 @@ export function counts({ eventType, bounce, complaint }) {
 
 export async function handler(event) {
   for (const { Sns } of event.Records) {
+    if (!Sns.Message.startsWith('{')) { console.log('no event'); continue; }      // (Amazon tries the topic with a sentence)
     const e = JSON.parse(Sns.Message), name = counts(e), what = e.bounce || e.complaint || {};
     const line = { event: e.eventType, type: what.bounceType, sub: what.bounceSubType || what.complaintSubType };
     if (name) Object.assign(line, { [name]: 1, _aws: { Timestamp: Date.now(), CloudWatchMetrics: [{ Namespace: process.env.NAME, Dimensions: [[]], Metrics: [{ Name: name, Unit: 'Count' }] }] } });

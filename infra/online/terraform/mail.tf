@@ -9,14 +9,17 @@ resource "aws_sesv2_configuration_set" "codes" {
 
 # Amazon looks at each address first and holds back the mail to one that is not likely to exist; that does not count against the account.
 # Terraform's provider has no word for it yet.
+locals {
+  validation = jsonencode({ ConditionThreshold = { ConditionThresholdEnabled = "ENABLED", OverallConfidenceThreshold = { ConfidenceVerdictThreshold = "MANAGED" } } })
+}
 resource "terraform_data" "validation" {
-  triggers_replace = [aws_sesv2_configuration_set.codes.arn]
+  triggers_replace = [aws_sesv2_configuration_set.codes.arn, local.validation, aws_sesv2_configuration_set.codes.suppression_options]
   provisioner "local-exec" {
     command = "aws sesv2 put-configuration-set-suppression-options --region \"$REGION\" --configuration-set-name \"$CODES\" --suppressed-reasons BOUNCE COMPLAINT --validation-options \"$OPTIONS\""
     environment = {
       REGION  = var.region
       CODES   = aws_sesv2_configuration_set.codes.configuration_set_name
-      OPTIONS = jsonencode({ ConditionThreshold = { ConditionThresholdEnabled = "ENABLED", OverallConfidenceThreshold = { ConfidenceVerdictThreshold = "MANAGED" } } })
+      OPTIONS = local.validation
     }
   }
 }

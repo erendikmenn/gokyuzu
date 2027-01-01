@@ -24,6 +24,8 @@ There is no load balancer: a room lives in one machine's memory, and a balancer 
 
 To turn them on again, first find the cause, then wait until the three alarms `irtifa-online-codes-*` are all OK (up to a day after the last one came back): an alarm acts only when it changes, so one that is still on would not stop the codes a second time. Then the same command with `--sending-enabled`. Every `terraform apply`, whatever it is for, turns them on too: its plan shows `sending_enabled = false -> true`.
 
+**"No code comes"**, although the page said it was sent: Amazon may have held it back, and the pool does not hear of that. The log `/aws/lambda/irtifa-online-count` shows how many were (`EmailValidationSuppressed`, without addresses), `aws sesv2 get-email-address-insights --email-address …` what Amazon thinks of one address, and `aws sesv2 get-suppressed-destination` whether it is on the account's own list, `delete-suppressed-destination` takes it off.
+
 **Before the game is announced widely:** (1) nothing clears away addresses that were never confirmed, and a flood of mails to addresses that exist shows only in the number of mails sent. (2) The rooms are few: members at several addresses can hold them all by flying in them (one address holds at most four; who has not moved for 20 minutes is taken out). More rooms (`rooms`) is the answer. (3) `signups` and `bounces` fit today's traffic: at 600 sign-ups an hour, one wrongly typed address in forty is already 15 that come back.
 
 **A member who has to go.** Disabling or deleting somebody in the pool keeps them out after an hour at the latest, when the session they have runs out; a flight that is on goes on until its line closes. `systemctl restart online` closes all lines.
@@ -31,6 +33,8 @@ To turn them on again, first find the cause, then wait until the three alarms `i
 **Where the pages find it.** `ROOMS_STAGING` and `ROOMS_PRODUCTION` in `~/.config/gokyuzu/deploy.env` are built into that site's pages (`tools/deploy/rooms.mjs`), and `infra/security/headers_policy.py` lets the pages connect there and to `ROOMS_MEMBERS`, where members sign in. Empty: no online button.
 
 ## Setting it up
+
+**The computer it is applied from** needs the AWS CLI too, 2.39 or newer: one setting of the mail is made with it.
 
 **Once for each account**: `infra/online/terraform/bootstrap` makes the bucket for the state and a fixed limit (a permissions boundary) for the machine's role. Whoever applies needs the rights of an administrator; this is run with the owner's own session.
 
