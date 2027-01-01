@@ -1716,6 +1716,10 @@ function checkDisplayTip(fv, dt) {
 
 let placeAt = null;   // (online: next to another player instead of at the start)
 function resetFlight() {
+  // A worker may already have swapped tanks. Reset against the confirmed
+  // load once, even if R is pressed repeatedly during that round trip.
+  const order = state.weapons?.order;
+  if (order?.delivering) { order.afterDelivery = resetFlight; return; }
   state.weapons?.reset();
   storesPage.on = false;
   legMetrics?.restart();

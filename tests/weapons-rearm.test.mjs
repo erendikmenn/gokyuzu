@@ -98,9 +98,16 @@ for (const accepted of [false,true,null]) {
   deferred.update(6,view);
   deferred.update(6,view);
   assert.equal(events.at(-1),'loading');
+  let resetAfter = null;
+  deferred.order.afterDelivery = () => {
+    assert.equal(deferred.order,null,'a deferred reset cannot re-enter a pending delivery');
+    resetAfter = events.at(-1);
+  };
   if (accepted === null) deferred.cancel(true);
+  assert.equal(resetAfter,null);
   done(accepted ?? true);
   await Promise.resolve();
+  assert.equal(resetAfter,accepted === null ? null : accepted ? 'loaded' : 'failed');
   assert.equal(events.at(-1),accepted === null ? 'loading' : accepted ? 'loaded' : 'failed');
   assert.equal(deferred.order,null);
 }

@@ -210,6 +210,7 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
         if (order !== latest) return; // flight reset or disposal during the worker round trip
         cancel(true);
         notify(accepted ? 'loaded' : 'failed', latest);
+        latest.afterDelivery?.();
       };
       const result = deliver(latest.text);
       if (result?.then) result.then(finish, () => finish(false));
