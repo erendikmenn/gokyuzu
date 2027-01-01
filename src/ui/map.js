@@ -306,7 +306,7 @@ const bearing = (x0, z0, x1, z1) => ((Math.atan2(x1 - x0, -(z1 - z0)) / DEG) + 3
 
 /**
  * createNavMap({ hud, route }) → { element, open(src), close(), toggle(src), isOpen, setFlight(flight, def),
- *   update(dt, flight, world), drawMinimapOverlay(ctx, X, Y, scale) }.
+ *   update(dt, flight, world), drawMinimapOverlay(ctx, X, Y, scale, size), setReturnBase(base), setTargeting(handler) }.
  * hud: the HUD (showMessage, mountMap); route: the shared src/nav/route.js Route (attached to the flight model).
  */
 export function createNavMap({ hud, route }) {

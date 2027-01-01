@@ -242,6 +242,13 @@ Model-only action `unlimitedFuel` (JS and the Rust core: `Action::UnlimitedFuel`
 no fuel burn until the next `reset` (fuel and mass stay; fuel flow is still reported); returns `true`. main.js sends it
 through `FlightView.setUnlimitedFuel(on)` (src/sim/view.js), which sends it again after every reset.
 
+In armed solo flight, `flight.command('stores', load)` applies a release or reset to the current fixed-wing model.
+The load from `src/weapons/inventory.js` contains `mass` in kg, `drag` in square metres, `fuel` in kg of added capacity
+and a station `list`. Only `flight.command('rearm', load)` can replace tanks. It requires a stopped, intact aircraft on
+the ground. Both return a boolean in-thread. When the model runs in a worker, ground service uses
+`await host.commandResult('rearm', load)` to receive that command's boolean before updating the cockpit and radio.
+A release keeps current fuel. Changing tanks caps it at the new capacity.
+
 Fixed-wing long-haul saves (v1) keep `ap.speed` as the effective IAS in m/s. In NAV, `ap.selected` is a boolean.
 Only a true value carries `ap.speedRequest`, the pilot's IAS before temporary limits. Older records omit both
 fields and follow the route speed, including Mach conversion. The saved altitude and any selected IAS apply
