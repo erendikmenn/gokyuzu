@@ -50,7 +50,7 @@ async function open(pg) {
   if (b.headed && cdp) try { const { windowId } = await cdp.send('Browser.getWindowForTarget'); await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: pg.window || 'fullscreen' } }); await sleep(600); } catch (e) { console.log('window:', e.message); }
   if (pg.cpu > 1 && cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: pg.cpu });
   const log = { errors: [], http: [] };
-  page.on('console', (m) => { if (m.type() === 'error' && log.errors.length < 20) log.errors.push(m.text().slice(0, 300)); });
+  page.on('console', (m) => { const said = m.type() === 'warning' && m.text().startsWith('[world]'); if (said || m.type() === 'error' && log.errors.length < 20) log.errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => log.errors.push(`[pageerror] ${e.message}`.slice(0, 300)));
   page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   await page.addInitScript(({ probe, keep }) => {

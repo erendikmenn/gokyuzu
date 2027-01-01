@@ -33,7 +33,11 @@ for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) for (const [lat, lon]
   for (const [x, y] of cells(lat, lon, km + 60, 2048, merc(2048))) await key('skyline', `skyline52/${x}-${y}`);
 }
 // A cell the archive does not list at all is no missing block, and yet there is no town (1 Jan, Cannes: bare hills). The cell of the town's centre must be listed, unless the city says `open: true` (a border, a lake) or is a long flight.
-for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) { const near = [...cells(c.lat, c.lon, 4, 16384, merc(16384))].map(([x, y]) => index[`osm/${x}-${y}`] || surveys.range(`osm/${x}-${y}`)), id = `osm/${Math.floor((c.lon + 180) / 360 * 16384)}-${Math.floor(merc(16384)(c.lat))}`, own = index[id] || surveys.range(id); towns.push(`${c.id} ${own ? Math.round(own[2] / 1024) + ' KB' : 'NONE'}, around ${near.filter(Boolean).length}/${near.length}`); if (!own && !c.open && !c.to) bare.push(c.id); }
+const cell = async (id) => { const own = index[id] || surveys.range(id); return own ? own[2] : (await planet.bytes(id))?.byteLength || 0; };   // map.json, the surveys, then the planet's own directory
+for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) {
+  const near = []; for (const [x, y] of cells(c.lat, c.lon, 4, 16384, merc(16384))) near.push(await cell(`osm/${x}-${y}`));
+  const own = await cell(`osm/${Math.floor((c.lon + 180) / 360 * 16384)}-${Math.floor(merc(16384)(c.lat))}`); towns.push(`${c.id} ${own ? Math.round(own / 1024) + ' KB' : 'NONE'}, around ${near.filter(Boolean).length}/${near.length}`); if (!own && !c.open && !c.to) bare.push(c.id);
+}
 if (check || process.argv.includes('--towns')) console.log(`town data at the centre: ${towns.join('; ')}`); if (check && bare.length) { console.log(`NO TOWN in the archive: ${bare.join(', ')}`); process.exitCode = 4; }
 if (check) verify();
 function verify(note = '') {
