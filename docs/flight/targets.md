@@ -1,6 +1,6 @@
 # Training targets
 
-In an armed [solo free flight](weapons.md), **F8** or the first map designation loads the models. Preview all seven in `dev/targets.html`.
+In an armed [solo free flight](weapons.md), **F8** or the first map designation loads the models. Preview the targets and platform in `dev/targets.html`.
 
 | Part | File |
 |---|---|

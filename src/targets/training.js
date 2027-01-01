@@ -11,7 +11,7 @@ const ahead = (view, t, heat = false) => {
   return delta.lengthSq() < 6000 ** 2 && delta.dot(front) > (heat ? .92 : .15) * delta.length();
 };
 
-export function trainingRange({ scene, world, holy, gltf, onHit, map }) {
+export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
   const targets = [];
   let lock = null, trackingHeat = false;
   let marked = null;
@@ -36,7 +36,7 @@ export function trainingRange({ scene, world, holy, gltf, onHit, map }) {
   }
   function add(kind, x, y, z, angle, speed = 0) {
     if (!Number.isFinite(y) || holy(x, z)) return;
-    const model = createTarget(gltf, kind), size = TARGETS[kind].size;
+    const model = createTarget(gltf, kind, worn), size = TARGETS[kind].size;
     model.object.position.set(x, y, z);
     model.object.rotation.y = angle;
     if (speed) model.object.scale.setScalar(2.5);  // readable silhouette at training distance

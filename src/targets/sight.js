@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { $t } from '../i18n/index.js';
 import { el, wrap180 } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
-import { TARGETS_URL } from './index.js';
+import { HURT_URL, TARGETS_URL } from './index.js';
 import { activeMap } from '../maps/index.js';
 import { trainingRange } from './training.js';
 
@@ -68,9 +68,9 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
     const request = ++sequence;
     pending = true;
     try {
-      const gltf = await loader.loadGLTF(TARGETS_URL);
+      const [gltf, worn] = await Promise.all([loader.loadGLTF(TARGETS_URL), loader.loadGLTF(HURT_URL)]);
       if (request !== sequence) return false;
-      range = trainingRange({scene,world:state.world,holy,gltf,onHit,map:activeMap()});
+      range = trainingRange({scene,world:state.world,holy,gltf,worn,onHit,map:activeMap()});
       return true;
     } catch (error) {
       console.warn('[targets]',error);
