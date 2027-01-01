@@ -137,9 +137,7 @@ def hillside():
                     reveal(*h, 0.13, frame_ if bare else render_)
                     window(*h, pick(panes, rnd), alu, depth=0.1, mullions=(2, 1), fw=0.045)
                     box(h[0] - 0.12, h[1] + 0.12, -0.03, 0.0, h[3], h[3] + 0.14, frame_)
-                if bare:
-                    for q in (x - 0.1, x + 3.9):
-                        box(q, q + 0.2, -0.03, 0.0, z, z + fh, frame_)
+                box(x - 0.1, x + 0.1, -0.03, 0.0, z, z + fh, frame_)
                 if not bare:
                     h = hs[0]
                     for n in range(6):
