@@ -4,8 +4,6 @@ import { glow, panel, prism, sides, tau } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 import { block, chance, edges, haze, outwards, rect } from './landmark-tower-kit.js';
 
-const at=(ring,y)=>ring.map(([x,z])=>[x,y,z]);
-
 // Concrete shaft with a stack of decks, 135.7 metres, and a lattice mast of
 // 101 metres on top. It stands on a summit, so its foot goes deep.
 export function nSeoulTower(m) {
