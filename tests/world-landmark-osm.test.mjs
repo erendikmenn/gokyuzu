@@ -253,6 +253,27 @@ const surveyed={
   'cooled-conservatories':[44,46,47,7370,8515,10078],
   esplanade:[5150,5878,10414],
   'singapore-flyer':[38,38,38,38,38,39,39,39,41,41,41,41,41,41,41,41,41,41,41,41,42,42,42,42,42,42,42,42,42,2693,4842,6391],
+  'oriental-pearl':[20,26,29,29,29,29,30,30,30,30,30,30,30,30,30,30,30,30,30,31,31,31,31,31,31,31,31,32,32,32,33,33,62,64,64,65,93,105,105,127,358,358,358,358,
+    358,358,419,419,493,815,815,992,1217,1488,1842],
+  'shanghai-tower':[129,166,166,170,170,486,674,1817,2054,2307,2505,2877,3106,3434,4427,4460,5457,6534],
+  'shanghai-wfc':[76,79,80,81,179,180,288,299,541,544,1240,1251,12545],
+  'jin-mao':[212,296,300,300,1811,3193,6111],
+  'n-seoul-tower':[22,73,73,215,432,473,513,3388,3392],
+  'lotte-world-tower':[23,26,28,30,78,95,115,125,128,142,145,147,156,162,196,202,249,274,332,403,464,518,566,595,636,939,1227,2357,2663,4208,4463,4699],
+  'building-63':[16,300,485,515,641,1604,4370],
+  'cctv-headquarters':[3194,3415,8367,9296],
+  'citic-tower':[6170],
+  'birds-nest':[167,167,169,173,174,184,696,877,928,955,2293,2399,2496,2591,2684,3319,3912,4554,4790,6553,6576,6833,8577,9628,12820,14131],
+  'grand-theatre':[27681],
+  'forbidden-city':{count:85,total:73522},
+  'meridian-gate':{count:80,total:25937},
+  tiananmen:[60,68,72,73,117,125,153,164,180,180,371,371,940,1172,1396,4561],
+  'temple-of-heaven':[274,504,647,695,698,699],
+  gyeongbokgung:{count:64,total:27315},
+  'wat-arun':[2697],
+  'wat-phra-kaew':[66,66,67,67,68,68,69,70,70,70,186,194,579,702,1664],
+  'chakri-maha-prasat':[442,1257],
+  'maha-nakhon':{count:69,total:99167},
   'tokyo-government':[27,121,1198,1233,1291,1339,1531,1583],
   'cocoon-tower':[276,411,415,433,1171,1590],
   'senso-ji':[329,559,2322],
@@ -341,12 +362,16 @@ const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542'
   colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 // Surveyed on the packed planet. The older archives have other revisions of
 // these tiles, or none.
+const eastAsia=['oriental-pearl','shanghai-tower','shanghai-wfc','jin-mao','n-seoul-tower','lotte-world-tower','building-63','gyeongbokgung',
+  'cctv-headquarters','citic-tower','birds-nest','grand-theatre','forbidden-city','meridian-gate','tiananmen','temple-of-heaven',
+  'wat-arun','wat-phra-kaew','chakri-maha-prasat','maha-nakhon'];
 const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-tower','rogers-centre','toronto-city-hall','us-capitol','washington-monument',
   'willis-tower','john-hancock','marina-city','gateway-arch','space-needle','freedom-tower','fontainebleau','los-angeles-city-hall','capitol-records',
   'griffith-observatory','hollywood-sign'];
 const africa=['sphinx','cairo-tower','muhammad-ali','hassan-ii','zaytuna','djamaa-el-djazair','maqam-echahid','necom-house','national-theatre','kicc',
   'hillbrow-tower','ponte-city','cape-town-stadium','clock-tower','yamoussoukro','renaissance-monument'];
-const onPlanet=[...america,...africa];
+// Cities whose tiles come from an archive of the whole planet.
+const onPlanet=[...america,...africa,...eastAsia];
 function range([hash,offset,length]) {
   assert.match(hash,/^[0-9a-f]{24}$/);
   assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
@@ -479,21 +504,43 @@ function checkSkirt(site,grid,angle) {
 // Parts that a model leaves out, by area: the skylights of the Capitol's
 // visitor centre lie in the pavement. The thin rim around the crown of the
 // Chrysler Building and the last sections of the CN Tower's mast are drawn
-// more slender than their outlines.
+// more slender than their outlines. The steps round the open crown of
+// Shanghai Tower are a thin parapet, a canopy is missing at the foot of Lotte
+// World Tower, and low rooms around the National Stadium are not drawn.
 const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
+  'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,173,174,184],
   // The lantern over the shaft of the minaret, narrower than its part.
   'hassan-ii':[285]};
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
 // at the foot of its part. A rim of the stadium of Cape Town.
 const open=[10437,21260,1003,45130];
+// Large parts of one site with the square metres which may stay open, a little
+// more than today. Shanghai Tower turns where the map has straight steps, and
+// its crown is open. The bowl of the stadium, the podium round the World
+// Financial Center, the yards of two palaces, the neck of the main roof of the
+// Meridian Gate, the lake side of the opera, the sloping roof of CCTV and the
+// seams of Lotte differ by some metres. The splayed legs of the mast next to
+// N Seoul Tower are an open lattice below its first landing.
+const loose={'shanghai-tower':{486:310,1817:1120,2877:320,6534:440},'birds-nest':{8577:380,12820:390},
+  'shanghai-wfc':{12545:465},'forbidden-city':{1787:430},'meridian-gate':{1628:420},gyeongbokgung:{4641:450},'grand-theatre':{27681:3080},
+  'cctv-headquarters':{9296:3420},'n-seoul-tower':{473:225},'lotte-world-tower':{4208:445,4463:635}};
+// Parts of a palace of less than 130 m² are left out: ramps, guard rooms, side
+// gates, and the small pieces into which the map cuts eaves and roofs. The map
+// has the Meridian Gate at 45 m in place of 38 and the Hall of Supreme Harmony
+// at 41 in place of 35, so three quarters of a height will do.
+const palaces=['forbidden-city','meridian-gate','tiananmen','gyeongbokgung'];
+// Less for the rims of roofs, and for the main roof of the gate, 1009. Those of the galleries over the Meridian Gate are
+// 4.5 m wide on the map and 1.9 m in the model, which shows the wall there.
+// 325, 173 and 136 are the eaves of the next gate to the north.
+const rims={'meridian-gate':{1009:.7,335:.7,344:.7,482:.7,521:.7,301:.5,422:.5,316:.5,373:.5,325:.6,173:.65,136:.6},tiananmen:{371:.65}};
 function checkReplacement(site,parts) {
   // A close neighbour of the site may be the one that stands on a part.
   const grid=freeGrid(site);
   const near=landmarkSites.map(s=>[s,...grid.fwd(s.lon,s.lat)]).filter(([s,x,n])=>s===site||Math.hypot(x,n)<450);
   // A bounding-box centre can lie outside a concave footprint. Probe only
   // inside actual plan triangles, including the small corner ornaments.
-  const samples=parts.filter(p=>!bare[site.id]?.includes(p.area)).map(({area,base,rings})=>{
+  const samples=parts.filter(p=>!bare[site.id]?.includes(p.area)&&!(palaces.includes(site.id)&&p.area<130)).map(({area,base,rings})=>{
     const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
     const faces=ShapeUtils.triangulateShape(outer,holes);
     const vertices=[outer,...holes].flat();
@@ -513,24 +560,28 @@ function checkReplacement(site,parts) {
     assert.ok(Math.abs(total-area)<=1+.05*area,site.id+' '+area+' m² part measures '+total);
     return {area,base,points,total};
   });
-  const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
+  const share=area=>rims[site.id]?.[area]||(palaces.includes(site.id)?.75:1);
+  const ray=new Raycaster(new Vector3(0,1500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const detail of [false,true]) {
     const models=near.map(([s,x,n])=>{
       const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
-      mesh.position.set(x,0,-n);
+      // A model that stands in the ground of the height data is measured from
+      // its own foot, like the parts of the map.
+      mesh.position.set(x,s.sinkM||0,-n);
       mesh.updateMatrixWorld();
       return mesh;
     });
     for(const {area,base,points,total} of samples) {
       let covered=0;
       for(const [x,z,weight] of points) {
-        ray.ray.origin.set(x,900,z);
-        if(ray.intersectObjects(models,false)[0]?.point.y>base+.1)covered+=weight;
+        ray.ray.origin.set(x,1500,z);
+        if(ray.intersectObjects(models,false)[0]?.point.y>base*share(area)+.1)covered+=weight;
       }
       // Slender parts are drawn more slender still. A large one is a building.
-      const least=area>250&&!open.includes(area)?.6:.35;
-      const whole=open.includes(area)||total-covered<=300;
+      const gap=loose[site.id]?.[area];
+      const least=gap?0:area>250&&!open.includes(area)?.6:.35;
+      const whole=open.includes(area)||total-covered<=(gap||300);
       assert.ok(covered>=total*least&&whole,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
     for(const mesh of models)mesh.geometry.dispose();
@@ -549,8 +600,10 @@ function audit(site,moving,angle=0) {
   const absent=process.env.LANDMARK_OSM ? !readTile(key) :
     onPlanet.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
   if(absent) {
-    // An archive of one American city has the tiles of all.
-    assert.ok(!process.env.LANDMARK_OSM||!america.includes(site.id)||!america.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
+    // An archive with one American city has the tiles of all, and so for the
+    // other continents.
+    const peers=[america,africa,eastAsia].find(list=>list.includes(site.id));
+    assert.ok(!process.env.LANDMARK_OSM||!peers?.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
