@@ -1,6 +1,6 @@
 # Training targets
 
-Press **F8** in an armed [solo free flight](weapons.md) to load the models. Preview all seven in `dev/targets.html`.
+In an armed [solo free flight](weapons.md), **F8** or the first map designation loads the models. Preview all seven in `dev/targets.html`.
 
 | Part | File |
 |---|---|
@@ -9,6 +9,7 @@ Press **F8** in an armed [solo free flight](weapons.md) to load the models. Prev
 | Where they stand on the World map | `src/targets/places.js` |
 | Loading and drawing nearby sites | `src/targets/stream.js` |
 | Live targets, movement, damage and destruction | `src/targets/training.js` |
+| Chart selection and minimap marker | `src/ui/map.js` |
 | Target selection and green HUD | `src/targets/sight.js` |
 | Tests | `tests/targets.test.mjs`, `tests/targets-stream.test.mjs`, `tests/training-range.test.mjs` |
 
@@ -21,7 +22,14 @@ damaged model in the same place and a coarse copy of both for afar; the platform
 The range places moving drones ahead of the aircraft and checks for space for a radar and hangar or ships.
 It skips protected areas, runways and obstructed or uneven ground. The range samples contacts through
 `src/weapons/released.js`. Each hit changes the model and reduces health. A destroyed drone spins and falls.
-Destroyed targets leave the selection cycle. The demo page still uses a scripted sequence.
+Destroyed targets leave the selection cycle.
+
+The infrared seeker treats powered training drones as hot and uses a narrower field of view.
+A [map mark](weapons.md#marking-a-surface-target) is a separate training prop. Only one mark is
+kept per flight. It survives regeneration of the ordinary range. On the World map the range
+reprojects its geographic position as the local map origin moves.
+
+The demo page still uses a scripted sequence.
 
 ## Sites streamed on the World map
 

@@ -5,11 +5,38 @@ Once airborne, press **F7** or tap the weapon name to cycle through available ty
 stores page. Tanks and empty racks stay attached. A clean aircraft has no selectable weapons, including the
 F-16's decorative wingtip models. Missions, duels and online rooms keep their own rules.
 
+## Internal gun
+
+On an armed aircraft, cycle past the last missile or bomb type with **F7** to select **GUN**.
+All three aircraft carry 480 rounds in this mode. Aim the circular sight with the aircraft's nose.
+Tap **Backspace (⌫)** or **FIRE** for a three-round burst, or hold for continuous fire.
+Shots travel straight ahead, even with a target selected. When the magazine runs dry, release
+the trigger before firing the next weapon.
+
 ## Training targets
 
 **F8** or **LOCK** brings up [training targets](targets.md) ahead of you. Green corners (ACQ) close into a
 tracking square (TRK) with the target number, distance and remaining health. Press again for the next target.
-After the last one you return to free aim. Landing or turning away also drops the lock.
+After the last one you return to free aim. Landing or turning away drops an ordinary lock.
+
+With an **AIM-9X**, **AIM-9M** or **Bozdoğan**, **F8** searches for a training drone ahead.
+Keep it in the sight for 0.65 seconds. The search tone changes when **IR ACQ** becomes **IR TRK**.
+Pressing the trigger during acquisition leaves the missile on its station. With no contact selected
+you can still fire unguided. Once launched with a lock, the missile follows the original drone.
+
+### Marking a surface target
+
+With a bomb or SOM aboard, open **J**, choose **Ground target** and tap a clear, level spot or
+open water. This places a mock radar or training ship and selects an appropriate weapon. You can
+do this before takeoff. Ordinary map clicks still edit the route. A rejected pick keeps the previous mark.
+
+Close the map with **J**. Follow **TGT** back to the mark, face it and fly within 6 km to release.
+The mark persists through turns, landing and changes of weapon. Reselect a surface weapon to see
+its steering cue again. Terrain or obstacles can stop a shot short. The mark remains for another pass.
+Clear it with **×** on the map or **F8** in flight with a surface weapon selected. Destruction and
+flight reset also clear the mark.
+
+### Releasing missiles and bombs
 
 **Backspace (⌫)** or **FIRE** / **DROP** releases one round. With a lock, both missiles and bombs follow a
 scripted arc to the prop selected at release. You can switch targets while a round is in flight. In free aim,
@@ -18,7 +45,9 @@ players and map scenery cannot take damage. **R** clears the range and restores 
 
 ## Return and rearm
 
-When the last round leaves, an amber reminder points to **F9**. Tap the return button or press **F9**.
+An amber reminder points to **F9** when the gun runs dry or the last missile or bomb leaves.
+Tap the return button or press **F9**. Ground service refills the gun with every load.
+The pilot calls “Winchester” only when both the magazine and the racks are empty.
 The flight pauses while you review the request. Press **Enter** to send the previous load immediately.
 Select a different row by number or tap it, then confirm with **Enter** or the send button.
 
@@ -97,6 +126,7 @@ The preview uses a sample field and plays audio only on request.
 | Models | `src/weapons/models/stores.glb`, built by `blender/weapons/` |
 | Stations, racks, presets, checks | `src/weapons/mounts.js`; every gap: `node tools/visual/stores-fit.mjs --all` |
 | Controls and live counts | `src/weapons/flight.js`, `inventory.js` |
+| Gun and seeker tones | `src/weapons/cannon.js`, `src/weapons/seeker.js` |
 | Motion and impacts | `src/weapons/released.js`, [effects](weapons-fx.md) |
 | Base selection and ground service | `src/weapons/rearm.js`, `src/maps/world/catalog.js` |
 | Requests and station diagram | `src/weapons/rearm-panel.js`, `rearm-menu.js` |
@@ -113,11 +143,12 @@ The preview uses a sample field and plays audio only on request.
 
 Saved flights and graphics recovery keep the original load and the number released per station in `stores`
 (`src/flight/long-haul-save.js` and `src/core/gpu-resume.js`). For example, `3:mk82:1` means one bomb was released from
-station 3. Only restored flights accept this suffix. A save missing a required load would have the wrong mass and fuel.
+station 3. A trailing `,gun:12` records 12 gun rounds spent. Only restored flights accept these suffixes. A save missing a required load would have the wrong mass and fuel.
 The `stores` command changes weight and drag in both flight models while preserving current fuel and motion.
 
 Run `node tests/weapons-release.test.mjs` for the inventory and flight models and `node tests/weapons-flight.test.mjs`
-for controls, models and impacts. Run `node tests/training-range.test.mjs` for locks and damage,
+for controls, models and impacts. Run `node tests/weapons-cannon.test.mjs` for bursts and ammunition,
+`node tests/training-range.test.mjs` for locks, marked targets and damage,
 `node tests/weapons-rearm.test.mjs` for requests and service, `node tests/weapons-radio.test.mjs` for radio turns, and `node tests/weapons-world.test.mjs`
 for World selection. The last test also compares nearest matches with a full scan if the directory is installed.
 Run `node tests/weapons-tower.test.mjs` for the handoff to Tower, `node tests/weapons-approach.test.mjs`
