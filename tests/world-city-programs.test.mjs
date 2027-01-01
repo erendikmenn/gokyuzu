@@ -163,28 +163,60 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
 
 // A block that is there before the card's encoder was tested keeps the plain
 // preview on the walls until the atlas comes: both layouts are linked then,
-// else only the one of the atlas.
+// else only the one of the atlas. A phone's encoder can be given up at first
+// and answer for the atlas after all. Whatever is on the walls, with the light
+// of the hour in its shader, was linked before.
 {
-  const code="export const textureEncoder=async()=>({family:'bc'});";
+  const swaps={
+    'gpu-bc.js':'export const textureEncoder=()=>globalThis.__city.encoder();',
+    'city_material.js':'export const createCityMaterial=(...a)=>globalThis.__city.atlas(...a);',
+  };
   const hooks=registerHooks({resolve(name,context,next){
-    if(!name.endsWith('/gpu-bc.js')||!context.parentURL?.includes('/city-materials.js'))return next(name,context);
-    return {url:'data:text/javascript,'+encodeURIComponent(code),shortCircuit:true};
+    const code=swaps[name.split('/').pop()];
+    if(!code||!context.parentURL?.includes('/city-materials.js'))return next(name,context);
+    return {url:'data:text/javascript,'+encodeURIComponent(`export * from '${next(name,context).url}';`+code),shortCircuit:true};
   }});
   const {cityMaterials:packing}=await import('../src/maps/world/city-materials.js?packing');
   hooks.deregister();
-  for(const before of [true,false]) {
-    const links=[],ctx={playable:false,linking:true,quality:{id:'high',deviceClass:'desktop'},
+  const settle=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
+  const key=m=>m.customProgramCacheKey()+!!m.defines?.CITY_PACKED;
+  const bc={family:'bc'};
+  const hours=[[false,{}],[false,{daylight:{}}],[false,{nightK:.4}],[true,{}],[true,{nightK:.6}]];
+  for(const [night,hour] of hours) for(const way of ['first','block','given up','both wait']) {
+    const links=[],answers=[],holder=new Group();
+    globalThis.__city={
+      encoder:()=>new Promise(resolve=>answers.push(resolve)),
+      atlas:async(r,url,a,k,encoder,state)=>({...cityMaterialLayers(cityPreview(state,!!encoder).textures,state,!!encoder),meta:{cell:128}}),
+    };
+    const ctx={...hour,playable:false,linking:true,quality:{id:'high',deviceClass:'desktop'},
       renderer:{isWebGLRenderer:true,capabilities:{maxTextureSize:8192},getContext:()=>({isContextLost:()=>false})},
-      precompile:async group=>links.push(group)};
-    const materials=packing(ctx,false,{},new Group());
-    if(before)materials.select(false);
+      precompile:async group=>links.push(...group.children.map(o=>[!!o.isInstancedMesh,key(o.material)].join()))};
+    const materials=packing(ctx,night,{},holder),name=[way,night,JSON.stringify(hour)].join(' ');
+    const walls=()=>{
+      for(const mesh of [[false,key(materials.select(true))],[true,key(materials.select(true))],[false,key(materials.select(false))]])
+        assert.ok(links.includes(mesh.join()),name+': '+mesh+' is drawn without having been linked');
+    };
+    if(way==='block')materials.select(false);
     materials.warm();
-    await new Promise(setImmediate);
-    const roofs=links[0].children.filter(o=>o.isInstancedMesh).map(o=>o.material);
-    assert.deepEqual(roofs.map(m=>!!m.defines?.CITY_PACKED),before?[true,false]:[true]);
-    assert.equal(roofs.at(-1),materials.select(true),'the one on the walls');
+    if(way==='both wait') {
+      const loaded=materials.load();
+      answers[1](bc);await settle();
+      answers[0](null);await settle();await loaded;
+      assert.ok(links.every(l=>l.endsWith('true')),name+': the given up answer came last and is not used');
+    } else {
+      answers[0](way==='given up'?null:bc);await settle();
+      walls();
+      const loaded=materials.load();
+      answers[1](bc);await settle();await loaded;
+    }
+    assert.ok(materials.select(true).defines.CITY_PACKED,name);
+    walls();
+    assert.equal(new Set(links).size,way==='first'||way==='both wait'?3:6,name);
+    assert.equal(holder.children.length,1,name);
     materials.dispose();
+    assert.equal(holder.children.length,0,name);
   }
+  delete globalThis.__city;
 }
 
 // three's own code says which program a mesh gets: whatever a near tile draws,

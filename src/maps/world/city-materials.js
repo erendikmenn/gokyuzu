@@ -126,12 +126,15 @@ export function cityMaterials(ctx,night,stats,holder) {
   function warm() {
     if(warmed||closed||ctx.playable||programs)return;
     warmed=true;
-    if(renderer?.isWebGLRenderer&&ctx.precompile)standIns().catch(()=>{});
+    if(!renderer?.isWebGLRenderer||!ctx.precompile)return;
+    // Once a block has come, its own question to the encoder counts.
+    ask().then(encoder=>{if(!closed&&!pending)standIns(encoder);}).catch(()=>{});
   }
-  async function standIns() {
-    const encoder=await textureEncoder(renderer,quality).catch(()=>null);
-    if(closed)return;
+  const ask=()=>textureEncoder(renderer,quality).catch(()=>null);
+  function standIns(encoder) {
     blockEncoder=encoder;
+    // A phone's encoder can be given up and still be there for the atlas.
+    if(programs&&packed!==!!encoder){programs.dispose();programs=null;}
     packed=!!encoder;
     // The same small mip as the disconnected preview keeps the linked
     // variants alive across atlas upgrades. No full-resolution dependency.
@@ -140,18 +143,18 @@ export function cityMaterials(ctx,night,stats,holder) {
       // Tiles installed under a native survey may have already used
       // the plain layout before the encoder decision. Keep showing that
       // preview until the upgrade, but link the actual incoming layout.
-      if(!!preview.material.defines?.CITY_PACKED!==packed)
-        layout=lighting(cityMaterialLayers(preview.textures,state,packed));
-      programs=cityPrograms(ctx,holder,layout||preview,night,layout&&preview);
+      const other=!!preview.material.defines?.CITY_PACKED!==packed;
+      if(other)layout??=lighting(cityMaterialLayers(preview.textures,state,packed));
+      programs=cityPrograms(ctx,holder,other?layout:preview,night,other&&preview);
     }
   }
   async function prepare() {
     const started=performance.now();
     upgradeAt=0;
     if(!atlas)stats.cityAtlas='loading';
-    await standIns();
+    const encoder=await ask();
     if(closed)return;
-    const encoder=blockEncoder;
+    standIns(encoder);
     const cls=quality?.deviceClass;
     const best=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder?small:full;
     const base=slow&&best===full?small:best;
