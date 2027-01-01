@@ -107,8 +107,8 @@ function pump() {
   }
   queued.delete(next);
   running=next;
-  // A page that was blocked itself hears its timer before the answer that
-  // has been waiting: give that one a turn.
+  // After a blocked page this timer runs before the answer that is already
+  // waiting: give the answer 200 ms more.
   timeout=setTimeout(()=>{timeout=setTimeout(fail,200);},2000);
   try {
     // Only the independent mask crop or the chart snapshot is ours

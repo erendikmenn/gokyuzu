@@ -105,6 +105,15 @@ replyImage();
 assert.equal(closed,3,'late reply after page exit');
 assert.equal(timers.size,0);
 
+// The page was blocked: its timer first, then the answer. The worker stays.
+const late=chartWater(a,tile);
+await yieldTurn();
+assert.equal(workers.length,3);
+fire(2000);
+workers[2].reply();
+assert.notEqual(await late,a);
+assert.deepEqual([...timers.values()].map(t=>t.ms),[6000]);
+
 const blocked=chartWater(a,tile),waiting=chartWater(b,tile);
 await yieldTurn();
 assert.equal(workers.length,3);
@@ -119,7 +128,7 @@ assert.equal(await chartInk(source,[]),source,'direct fallback after timeout');
 assert.equal(workers.length,3,'avoid a failure loop');
 assert.equal(timers.size,0);
 assert.equal(listeners.size,0);
-assert.equal(crops.length,8,'one retry only, for the transferred crop');
+assert.equal(crops.length,9,'one retry only, for the transferred crop');
 assert.ok(crops.every(c=>c.width===0||c.closed===1));
 console.log('PASS shared coastline worker, abort, old replies, idle release, page exit and CPU fallback');
 
