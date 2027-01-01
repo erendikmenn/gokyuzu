@@ -179,7 +179,10 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
   }
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   if(region&&!place&&roof===named.roof_tile)roof=region.roof;
-  if(!place&&!tags['roof:material']&&(region?.deck&&roof===named.roof_tar||country?.noBays&&roof===named.roof_concrete&&wall!==named.parking))roof=named[country.deck];
+  if(!place&&!tags['roof:material']&&region?.deck&&roof===named.roof_tar)roof=named[region.deck];
+  // A country with a set of its own has parking bays on its car parks only.
+  // No roof:material names this cell, so that nothing stated is lost.
+  if(country&&roof===named.roof_concrete&&wall!==named.parking)roof=named[country.deck||'roof_gravel'];
   const painted=!place&&!freeWall&&!tags['roof:material']&&deckTint(region,roof,key>>>24);
   if(painted)roof=named[region.deck];
   const [most,highest]=region?.pitched||[450,16];

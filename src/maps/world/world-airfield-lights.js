@@ -63,6 +63,29 @@ export function standLighting(strip,night,renderer) {
   }
 }
 
+// The programs of a stand: its painted lead-in and pad, sign, posts and fixed bridge
+// (game-gate-sign.js, ground/gate-bridge.js). A flight over a city can meet
+// its first stand long after the loading screen.
+export function standPrograms(geometry,map,night,renderer) {
+  const root=new THREE.Group();
+  const add=(name,mesh)=>{mesh.name=name;root.add(mesh);return mesh;};
+  for (const name of ['gate-lead-in','gate-underlay']) add(name,new THREE.Mesh(geometry,
+    new THREE.MeshStandardMaterial({map,alphaTest:.42,roughness:.87}))).receiveShadow=true;
+  for (const name of ['gate-sign-support','gate-fixed-bridge']) {
+    const mesh=add(name,new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial(),0));
+    mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(0),3);
+    mesh.castShadow=true;
+  }
+  add('gate-sign',new THREE.Mesh(geometry,
+    new THREE.MeshBasicMaterial({map,toneMapped:false,fog:false})));
+  // The approach arrow has no normals, and three keys its programs by that.
+  add('gate-arrow',new THREE.Mesh(
+    new THREE.BufferGeometry().setAttribute('position',geometry.getAttribute('position')),
+    new THREE.MeshBasicMaterial({toneMapped:false,fog:false})));
+  standLighting(root,night,renderer);
+  return root.children.slice();
+}
+
 // Borrow the SF falloff for light escaping from a terminal onto the ramp.
 // z14 does not provide surveyed mast locations. Do not install any mast or
 // point source. Keep apron estimates on measured pads. Only a verified
@@ -199,6 +222,16 @@ function nearTaxi({x,z}, paths) {
     if ((x-a.x-u*t)**2 + (z-a.z-v*t)**2 < 17**2) return true;
   }
   return false;
+}
+
+// The program of the PAPI housings below: vertex colours, no instance tint.
+export function papiProgram(geometry) {
+  const shape=new THREE.BufferGeometry();
+  for (const name of ['position','normal','uv']) shape.setAttribute(name,geometry.getAttribute(name));
+  shape.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(0),3,true));
+  const mesh=new THREE.InstancedMesh(shape,new THREE.MeshStandardMaterial({vertexColors:true}),0);
+  mesh.castShadow=true;
+  return mesh;
 }
 
 function papiStructures(meta,ctx) {

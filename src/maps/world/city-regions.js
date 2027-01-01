@@ -444,10 +444,10 @@ const karakoram=[
  * low      wooden walls. A house of more than 10 m gets the rear wall, and
  *          an unmeasured one in a district of these stays low
  * rear     the wall in the courtyards of the other old buildings
- * deck     a flat roof in place of black tar, where that is rare
+ * deck     a flat roof in place of black tar, where that is rare, and of the
+ *          concrete with painted parking bays (gravel where no deck is named)
  * decks    colours of the flat roofs nobody has described, over the membrane:
  *          the green paint of Seoul, rust and tin in Bangkok
- * noBays   true: no painted parking bays on the roof of a shop, an office or a tower
  * noHalls  true: wide low blocks are shops, halls of worship and villas, not
  *          the brick warehouses of San Francisco. Works by land use stay so near by,
  *          the far layer does not know the use
@@ -2283,7 +2283,6 @@ export const regions=[{
   rise:[10,24],
   tiled:[.97,.93,.97],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','egypt_flats','office_concrete','ribbon_light','egypt_newcity','glass_dark','egypt_flats','grid_precast'],
     flats:['egypt_flats','egypt_newcity','egypt_flats'],tints:sandblown},
@@ -2325,7 +2324,6 @@ export const regions=[{
   rise:[8,18],
   tiled:[.97,.93,.97],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','maghreb_deco','office_concrete','ribbon_light','maghreb_flats','glass_dark','grid_precast','glass_sky'],
     flats:['maghreb_flats','maghreb_deco','maghreb_flats'],tints:sandblown},
@@ -2368,7 +2366,6 @@ export const regions=[{
   palaces:[[6.4373,3.42779,12,20],[6.43415,3.42565,12,6],[9.0411,7.47679,15,16],[6.43648,3.44002,40,50],[6.43617,3.42779,30,60],[6.42369,3.46437,8,15]],
   tiled:[.8,.35,.97,.1],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[700,12],
   towers:{office:['west_africa_tropical','glass_blue','office_concrete','west_africa_screen','ribbon_light','glass_dark','west_africa_tropical','grid_precast'],
     flats:['west_africa_screen','west_africa_tropical','west_africa_screen'],tints:sandblown},
@@ -2413,7 +2410,6 @@ export const regions=[{
   rise:[4.5,13],
   tiled:[.7,.3,.98,.1],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[700,11],
   towers:{office:['glass_blue','east_africa_shades','office_concrete','ribbon_light','glass_green','east_africa_shades','glass_dark','grid_precast'],
     flats:['east_africa_tenement','east_africa_shades','east_africa_tenement'],tints:sandblown},
@@ -2457,7 +2453,6 @@ export const regions=[{
   palaces:[[-26.17616,28.0464,30,12]],
   tiled:[.55,.15,.97,.05],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[700,11],
   towers:{office:['glass_blue','south_africa_streamline','office_concrete','ribbon_light','glass_dark','south_africa_facebrick','grid_precast','glass_sky'],
     flats:['south_africa_facebrick','south_africa_streamline','south_africa_facebrick'],tints:sandblown},
@@ -2514,7 +2509,6 @@ export const regions=[{
   rise:[5,12],
   tiled:[.7,.6,.7],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','indus_karachi','office_concrete','ribbon_light','glass_green','glass_dark','indus_karachi','grid_precast'],
     flats:['indus_karachi'],tints:sandblown},
@@ -2573,7 +2567,6 @@ export const regions=[{
   most:{himalaya_newar:16},
   tiled:[.75,.4,.85,.2],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[600,14],
   towers:{office:['glass_blue','himalaya_valley','office_concrete','ribbon_light'],
     flats:['himalaya_valley','himalaya_hill','himalaya_valley'],tints:bright},
@@ -2619,7 +2612,6 @@ export const regions=[{
   rise:[5,13],
   tiled:[.08,.05,.8,.02],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[500,9],
   towers:{office:['glass_blue','bengal_barred','office_concrete','glass_green','ribbon_light','glass_dark','bengal_facing','grid_precast'],
     flats:['bengal_barred','bengal_facing','bengal_barred'],tints:sandblown},
@@ -2687,7 +2679,6 @@ export const regions=[{
   terrace:11,
   clay:true,
   deck:'roof_gravel',
-  noBays:true,
   pitched:[600,19],
   towers:{office:['glass_blue','south_india_balconies','ribbon_light','office_concrete','glass_sky','glass_dark','south_india_stained','grid_precast'],
     flats:['south_india_balconies','south_india_stained','south_india_balconies'],tints:bright},
@@ -2754,7 +2745,6 @@ export const regions=[{
   rise:[5,12],
   tiled:[.7,.6,.7],
   deck:'roof_gravel',
-  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','north_india_floors','office_concrete','ribbon_light','glass_dark','glass_sky','north_india_boards','grid_precast'],
     flats:['north_india_boards','north_india_floors','north_india_boards'],tints:sandblown},
@@ -2799,7 +2789,6 @@ export const regions=[{
   tiled:[.8,.15,.93,.08],
   clay:true,
   deck:'roof_gravel',
-  noBays:true,
   pitched:[700,13],
   towers:{office:['glass_blue','sri_lanka_male','ribbon_light','office_concrete','glass_sky','glass_dark'],
     flats:['sri_lanka_male','sri_lanka_vents','sri_lanka_male'],tints:bright},
@@ -2937,7 +2926,7 @@ export function wallShape({area,perimeter=0,height,base=0,rings,tags},joined=fal
 const finishes={
   stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],court:['court','courtRoof'],shrine:['shrine','shrineRoof'],
   low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],rampart:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],keep:['house','roof'],
-  concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
+  concrete:['industrial_concrete','roof_membrane'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
 };
 /** A monument, or a wide low block of an old town, which is no factory. */
 export function regionalPlace(r,plan,lat,lon) {
@@ -3027,7 +3016,8 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
     const {wall,tint,home}=regionalTower(r,style.wall,seed);
     style.wall=style.side=named[wall]||wall;style.tint=tint;style.tower={home};
   }
-  if(r?.noBays&&style.roof.name==='roof_concrete'&&style.wall.name!=='parking')style.roof=named[r.deck];
+  // Parking bays are painted on roof_concrete: for car parks only.
+  if(r&&style.roof.name==='roof_concrete'&&style.wall.name!=='parking')style.roof=named[r.deck||'roof_gravel'];
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
   // The archive took a wide low block for a factory. A higher one is a
