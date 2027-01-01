@@ -135,6 +135,41 @@ export function skylineRanks(cell) {
   return cell.protectedRanks=mask;
 }
 
+// A tower is often several blocks: a shaft, and a crown that starts high
+// above the ground. The crown can come first in the order. For each number
+// of blocks n, give the number to draw so that no crown hangs in the air.
+const raised=20;
+export function skylineWhole(cell) {
+  if(cell.whole)return cell.whole;
+  const {data,count}=cell,blocks=[];
+  let offset=0,crowns=false;
+  for(let j=0;j<count;j++) {
+    const n=data.getUint8(offset),top=data.getUint16(offset+3,true)*.1,base=data.getUint16(offset+5,true)*.1;
+    offset+=14;
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,u=0,v=0;
+    for(let k=0;k<n;k++) {
+      const dx=k?data.getInt8(offset++):-128;
+      if(dx===-128){u=data.getInt16(offset,true);v=data.getInt16(offset+2,true);offset+=4;}
+      else {u+=dx;v+=data.getInt8(offset++);}
+      x0=Math.min(u,x0);y0=Math.min(v,y0);x1=Math.max(u,x1);y1=Math.max(v,y1);
+    }
+    blocks.push({top,base,x0,y0,x1,y1,area:(x1-x0)*(y1-y0)});
+    crowns||=base>=raised;
+  }
+  const whole=Uint16Array.from({length:count+1},(_,n)=>n);
+  if(crowns) {
+    const below=blocks.map((b,i)=>b.base<raised?-1:blocks.findIndex((a,j)=>{
+      const w=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0),h=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);
+      return j!==i&&a.base<b.base&&a.top>=b.base-2&&w>0&&h>0&&w*h>=.25*Math.min(a.area,b.area);
+    }));
+    for(let n=1,m=0,i=0;n<=count;n++) {
+      for(m=Math.max(m,n);i<m;i++)m=Math.max(m,below[i]+1);
+      whole[n]=m;
+    }
+  }
+  return cell.whole=whole;
+}
+
 // Both meshes use the same source priority. Start this draw immediately
 // after the last whole building already rendered in the detailed layer.
 export function skylineStart(ranks,covered) {
