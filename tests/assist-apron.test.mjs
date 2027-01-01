@@ -128,8 +128,9 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
   }
 
   // A third of the lever while still turning onto the runway: no power then.
-  // Lined up, the cue asks for the push that gives it, and leaves with speed.
-  for(const pushed of [true,false]) {
+  // Lined up, the cue asks for the push that gives it, and leaves with speed
+  // or with the lever back at idle.
+  for(const then of ['push','roll','stop']) {
     const g=game(make,spec,at(1000,-20,35));
     const off=()=>Math.abs(((g.f.heading-r.course*180/Math.PI)%360+540)%360-180);
     g.run(.5,.3);
@@ -137,12 +138,15 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
     while(off()>8 && g.t<120)g.run(.1,.3,{yaw:-1,brake:g.f.groundSpeed>6 ? 1 : 0});
     assert.ok(g.t<120 && g.lever===.3 && !powered(g));
     assert.equal(g.f.assist.cue,'thr',name+' lined up');
-    if(pushed) {
+    if(then==='push') {
       g.run(.2,.35);
       assert.ok(powered(g) && g.lever>=.85,name+' pushed after the turn '+g.lever);
     } else {
-      while(g.f.groundSpeed<26 && g.t<240)g.run(.1);
-      assert.ok(g.t<240 && g.lever===.3,name+' rolls on');
+      while(g.f.groundSpeed<20 && g.t<240)g.run(.1);
+      assert.equal(g.f.assist.cue,'thr',name+' still asks on the roll');
+      if(then==='stop')g.run(.1,0);
+      else while(g.f.groundSpeed<26 && g.t<240)g.run(.1);
+      assert.ok(g.t<240 && !powered(g),name+' '+then);
     }
     assert.equal(g.f.assist.cue,'',name+' no cue on the roll');
   }
