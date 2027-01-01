@@ -36,7 +36,7 @@ assert.match(text(), /yalnız aynı ev ağında/, 'a friend in another house can
 assert.match(text(), /herkes ismini ve uçağını görür/); assert.match(text(), /kimse ateş edemez/);
 for (const name of ['siktir', '05551234567', 'site com', 'Ali.', 'admin']) { q('input').value = name; press(); assert.match(bad(), /Bu ismi kullanamazsın/, name); assert.deepEqual(sent, [], `${name} is not sent`); }
 assert.deepEqual(q('.gkol-modes').children.map((b) => b.textContent), ['Silahsız', 'Silahlı', 'Hayalet']);
-q('input').value = 'Işıl'; q('.gkol-modes').children[2].onclick(); const word = () => win().querySelectorAll('input')[1]; word().value = 'ab'; press(); assert.match(bad(), /en az 3/); assert.deepEqual(sent, []); word().value = ' boğaz '; assert.match(text(), /Haritada görünmezsin/); press(); await settle();
+q('input').value = 'Işıl'; q('.gkol-modes').children[2].onclick(); const word = () => win().querySelectorAll('input')[1]; word().value = 'ab'; press(); assert.match(bad(), /en az 4/); assert.deepEqual(sent, []); word().value = ' boğaz '; assert.match(text(), /Haritada görünmezsin/); press(); await settle();
 assert.deepEqual([sent[0].name, sent[0].mode, sent[0].aircraft, sent[0].pass, sent[0].create], ['Işıl', 'ghost', 'f16', 'boğaz', { map: 'ist', night: false, spawn: 'x' }]);
 let client = await r; assert.equal(client.room, ROOM); assert.equal(win(), null); client.leave(); await settle();
 // a key pressed beside the fields stays with the window (the game's Tab leaves for the menu); given back when it closes
@@ -62,6 +62,12 @@ let [all, why, fields] = await shown(200, info); assert.match(why, /Oda dolu/); 
 [all, why, fields] = await shown(200, { ...info, free: 7 }); assert.equal(why, ''); assert.match(all, /Ada \(F-16C\)/); assert.equal(fields, 1);
 
 { const p = enter(200, { ...info, free: 7, locked: true }); await settle(); const word = win().querySelectorAll('input')[1]; assert.ok(word, 'a locked room asks for its password'); word.value = ''; press(); assert.match(bad(), /şifreli/); assert.deepEqual(sent, []); word.value = 'boğaz'; refuse = 'pass'; press(); await settle(); assert.equal(sent[0].pass, 'boğaz'); assert.match(bad(), /Doğru şifreyi/, 'a wrong one may be tried again'); refuse = null; q('.gkol-x').onclick(); assert.equal(await p, null); }
+
+// the page is loaded again in flight: the same tab knows the password
+{
+  const { rejoin } = await import('../src/online/lobby.js'); r = openRoom(start); win().querySelectorAll('input')[1].value = 'boğaz'; press(); await settle(); const first = await r; assert.equal(first.locked, true); sent.length = 0;
+  const { client: back } = await rejoin(ROOM); assert.equal(sent[0].pass, 'boğaz'); assert.equal(sent[0].token, 't'); back.leave(); first.leave();
+}
 
 // ---- every reason has its own words
 for (const w of ['version', 'gone', 'full', 'busy', 'elsewhere', 'lost', 'silent', 'outside', 'name-bad', 'pass', 'sent-away']) assert.notEqual(whyText(w), whyText('?'), w);
@@ -93,8 +99,12 @@ rows[1].querySelector('button').onclick(); assert.equal(placed, null, 'nobody fl
   if (panel.hidden) pill.onclick();      // (closed by flying to somebody)
   sent.length = 0; btn(rows[0], 'Kilitlen').onclick(); assert.deepEqual(sent, [{ type: 'mark', slot: 1 }]); assert.equal(btn(rows[1], 'Kilitlen').style.display, 'none', 'never on to a ghost');
   say([1, 0]); assert.match(tags[0].textContent, /◎ sen/); assert.ok(said.includes('Ada sana kilitlendi')); assert.equal(btn(rows[0], 'Kilitlen').textContent, 'Bırak'); sent.length = 0; btn(rows[0], 'Kilitlen').onclick(); assert.deepEqual(sent, [{ type: 'mark', slot: null }]); const n = said.length; say([null, 0]); assert.equal(said.length, n, 'said once'); assert.doesNotMatch(tags[0].textContent, /◎/);
-  sent.length = 0; btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [], 'a person: asked again first'); btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [{ type: 'away', slot: 1 }]);
-  state.world.getGroundHeight = (x) => (x > 2000 ? 1500 : 0); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].type, 'bot'); assert.ok(sent[0].y >= 1750, 'clear of the hill on its way'); state.world.getGroundHeight = () => 0;
+  sent.length = 0; btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [], 'a person: asked again first'); btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [{ type: 'away', slot: 1, name: 'Ada' }]);
+  state.world.getGroundHeight = (x) => (x > 2000 ? 1500 : 0); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].type, 'bot'); assert.ok(sent[0].y >= 1950, 'clear of the hill on its way');
+  state.world.getGroundHeight = () => 0; state.world.getObstacleHeight = (x, z) => (Math.hypot(x - 2200 * Math.cos(1), z - 2200 * Math.sin(1)) < 30 ? 326 : null); panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.ok(sent[1].y >= 776, 'and of a tower'); delete state.world.getObstacleHeight;
+  say([null, 0], [{ slot: 3, name: 'Bot 2', aircraft: 'f35', mode: 'unarmed', here: true, bot: true, mark: null }]); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].aircraft, 'f16', 'the first number that is free'); const pillText = () => hud.element.querySelector('.gko-pill').textContent; assert.match(pillText(), /◎ Ada/); assert.match(panel.textContent, /Sana kilitlenen: Ada/);
+  WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 1, players: client.players }) }); now += 1; online.show(now, 0.016); assert.equal(btn(rows[0], 'Çıkar').style.display, 'none', 'only the owner'); assert.equal(panel.children.find((b) => b.textContent === 'Bot ekle').hidden, true);
+  state.world.getGroundHeight = () => 0;
 }
 const invite = panel.children.find((n) => n.className === 'gko-invite');
 await invite.onclick();

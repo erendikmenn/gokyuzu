@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { at, readLines } from '../../infra/online/metrics.mjs';
 
 const most = (list) => list.reduce((a, b) => (a === null || b > a ? b : a), null), sum = (list) => list.reduce((a, b) => a + b, 0);
-const LOST = { 1000: 'çıktı', 1001: 'sayfa kapandı', 1005: 'çıktı', 1006: 'hat koptu', 1008: 'sınır aşımı', 1009: 'büyük mesaj', 1011: 'sunucu hatası', 1012: 'sunucu kapandı', 4001: 'başka sekme' };
+const LOST = { 1000: 'çıktı', 1001: 'sayfa kapandı', 1005: 'çıktı', 1006: 'hat koptu', 1008: 'sınır aşımı', 1009: 'büyük mesaj', 1011: 'sunucu hatası', 1012: 'sunucu kapandı', 4001: 'başka sekme', 4002: 'odadan çıkarıldı' };
 
 /** One row for each line a player had, one for each ten seconds of the server. */
 export function digest(lines) {

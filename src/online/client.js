@@ -4,7 +4,7 @@
 //   client = createClient({ url })
 //   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode, session, pass })   → the welcome; rejects with { why }
 //   client.send(state)  client.setMode(mode)  client.setStores(text)  client.leave()      (text: src/weapons/carry.js; '' for nothing)
-//   client.mark(slot | null)  client.addBot({ aircraft, x, z, y, radius })  client.sendAway(slot)      (the last two: the owner's)
+//   client.mark(slot | null)  client.addBot({ aircraft, x, z, y, radius })  client.sendAway(player)    (the last two: the owner's)
 //   client.owner, client.locked             whose room it is (slot), and whether it has a password
 //   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
 //   client.on('players' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
@@ -30,7 +30,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     on(type, f) { (handlers[type] ||= []).push(f); },
     enter(wish) {
       renewed = false;
-      me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token };
+      me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token, key: 'key' in wish ? wish.key : lastEntry(wish.room)?.key };
       return new Promise((done, bad) => {
         const late = setTimeout(() => settle(fail('silent')), ANSWER_MS);
         const settle = (r) => { if (waiting !== settle) return; clearTimeout(late); waiting = null; if (r instanceof Error) { bad(r); } else done(r); };
@@ -62,7 +62,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     },
     mark(slot) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'mark', slot })); },
     addBot(o) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'bot', ...o })); },
-    sendAway(slot) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'away', slot })); },
+    sendAway({ slot, name, bot }) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'away', slot, name, bot })); },
     /** → whether it was sent. */
     report(numbers) { if (client.link !== 'on' || ws.readyState !== 1 || ws.bufferedAmount > OWED) return false; ws.send(JSON.stringify({ type: 'report', ...numbers })); return true; },
     leave() {
@@ -72,10 +72,10 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     },
   };
   async function hello(fresh = false) {
-    const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass } = me;
+    const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass, key } = me;
     // (a member's session, made fresh for every entry: it may have run out during a long flight)
     let session; if (me.session) { try { session = await me.session(fresh); } catch { if (ws === s) s.close(); return; } if (ws !== s || s.readyState !== 1) return; }
-    s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode, stores, session, pass }));
+    s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen, key } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
@@ -117,13 +117,13 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     if (m.type === 'welcome') {
       Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked });
       clearTimeout(late); tries = 0; renewed = false;
-      me = { ...me, room: m.room, token: m.token, create: undefined, reopen: { map: m.map, night: m.night, spawn: m.spawn, locked: !!m.locked } };
-      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name });
+      me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };
+      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, key: me.key, shown: client.players.find((p) => p.slot === client.slot)?.name });
       setLink('on'); waiting?.(m); say('players', m.players);
     } else if (m.type === 'players') {
       client.players = m.players; client.owner = m.owner ?? -1;
       const mine = m.players.find((p) => p.slot === client.slot);
-      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
+      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, key: me.key, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);
     } else if (m.type === 'lines') { client.lines = Array.isArray(m.ms) ? m.ms : []; say('lines', client.lines);
     } else if (m.type === 'no') {

@@ -34,6 +34,8 @@ const CSS = `
 .gko-tag{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 7px;border-radius:7px;background:rgba(6,14,24,.8);will-change:transform}
 .gko-tag b{font-weight:750}.gko-tag i{font-style:normal;color:#b9cadb;margin-left:5px}
 .gko-tag u{text-decoration:none;color:#ff9d8a;margin-left:5px}.gko-tag u:empty,.gko-tag i:empty{display:none}
+.gko-pill u{text-decoration:none;color:#ff9d8a;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gko-pill u:empty{display:none}
+.gko-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .gko-tag[data-mode=ghost]{color:#cfd6ff}.gko-tag[data-mode=armed]{color:#ffd2b3}
 .gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(300px,80vw)}
 .gkh-touch .gko-box{left:calc(env(safe-area-inset-left,0px) + 52px);top:max(calc(env(safe-area-inset-top,0px) + 64px),var(--gkx-top,0px))}
@@ -75,13 +77,14 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const marked = new Map();       // slot → the slot it has locked on to, as last said
   let known = null, order = [], told = '', jumpedAt = 0, roof = 0;
   const touch = () => document.documentElement.classList.contains('gk-touch');
-  let flying = false, due = -1, sent = 0, panelAt = -1, open = false, under = false, saidLink = client.link;
+  let flying = false, due = -1, sent = 0, panelAt = -1, open = false, under = false, saidLink = client.link, onMe = '';
 
   // ---- the panel and the names over the aircraft
   injectCSS('online', CSS);
   const root = el('div', 'gko'), tags = el('div', 'gko'), box = el('div', 'gko-box', root);
   const pill = el('button', 'gko-pill', box); pill.type = 'button'; pill.setAttribute('aria-expanded', 'false');
-  const pillText = el('span', '', pill), pillPing = el('small', '', pill);
+  const pillText = el('span', '', pill), pillPing = el('small', '', pill), pillMark = el('u', '', pill);
+  const live = el('div', 'gko-live', root); live.setAttribute('role', 'status');      // (the picture's message is not read out)
   const panel = el('div', 'gko-panel', box); panel.hidden = true;
   const modes = modeButtons(panel, 'gko-modes', (mode) => { keepMode(mode); client.setMode(mode); });
   const note = el('div', 'gko-note', panel); const fire = el('b', '', note, noFire()), noteText = el('span', '', note);
@@ -121,7 +124,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         const keys = el('div', '', o.row), key = (text, f) => { const b = el('button', '', keys, text); b.type = 'button'; b.setAttribute('aria-label', `${text}: ${p.name}`); b.onclick = () => { b.blur(); f(); }; return b; };
         o.go = el('button', '', keys, $t('Yanına git')); o.go.type = 'button'; o.go.setAttribute('aria-label', `${$t('Yanına git')}: ${p.name}`); o.go.onclick = () => { o.go.blur(); join(o); };
         o.lock = key($t('Kilitlen'), () => client.mark(self()?.mark === p.slot ? null : p.slot));
-        o.out = key($t('Çıkar'), () => { if (o.player.bot || o.sure > performance.now()) client.sendAway(p.slot); else { o.sure = performance.now() + 3000; hud.showMessage($t`${p.name} odadan çıkarılsın mı? Yeniden bas.`, 2500); } });
+        o.out = key($t('Çıkar'), () => { if (o.player.bot || o.sure > performance.now()) client.sendAway(o.player); else { o.sure = performance.now() + 3000; say($t`${p.name} odadan çıkarılsın mı? Yeniden bas.`); } });
         crafts.want(p.aircraft);
       }
       if (p.here && !o.player.here) o.track.again();
@@ -150,7 +153,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   function marks() {
     const nameOf = new Map(client.players.map((p) => [p.slot, p.name])), on = new Map();
     for (const p of client.players) if (p.mark !== null && p.mark !== undefined) on.set(p.mark, [...(on.get(p.mark) || []), p.slot === client.slot ? $t('sen') : p.name]);
-    for (const [slot, o] of others) { const by = (on.get(slot) || []).join(', '); if (o.by !== by) { o.by = by; o.tagMark.textContent = by ? `◎ ${by}` : ''; o.tagText = null; } }
+    for (const [slot, o] of others) { const by = (on.get(slot) || []).join(', '); if (o.by !== by) { o.by = by; o.tagMark.textContent = !by ? '' : on.get(slot).length > 1 ? `◎ ${on.get(slot).length}` : `◎ ${by}`; o.tagText = null; } }
+    onMe = (on.get(client.slot) || []).join(', '); pillMark.textContent = onMe ? `◎ ${onMe}` : ''; panelAt = -1;
     for (const p of client.players) {
       const was = marked.get(p.slot) ?? null, mark = p.mark ?? null;
       if (mark !== was && mark !== null && p.slot !== client.slot && flying) { if (mark === client.slot) say($t`${p.name} sana kilitlendi`); else say($t`${p.name}, ${nameOf.get(mark)} hedefine kilitlendi`); }
@@ -159,16 +163,17 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   }
   /** One more bot, on a circle round here that is clear of the ground all the way. */
   function bot() {
-    const n = client.players.filter((p) => p.bot).length, aircraft = BOTS[n % BOTS.length], { x, y, z } = state.view.position, radius = 2200 + 350 * n;
-    let low = 0; for (let i = 0; i < 48; i++) for (const r of [radius - 120, radius, radius + 120]) { const a = i / 48 * 2 * Math.PI, px = x + r * Math.cos(a), pz = z + r * Math.sin(a); low = Math.max(low, state.world.getGroundHeight(px, pz) || 0, state.world.getObstacleHeight?.(px, pz) ?? 0); }
-    client.addBot({ aircraft, x, z, y: Math.max(low + 250, state.view.onGround ? 0 : y) + 60 * n, radius });
+    const used = new Set(client.players.filter((p) => p.bot).map((p) => p.name)); let n = 0; while (used.has(`Bot ${n + 1}`)) n++;
+    const { x, y, z } = state.view.position, radius = 2200 + 350 * n, steps = Math.ceil(2 * Math.PI * radius / 40), ground = (px, pz) => Math.max(state.world.getGroundHeight(px, pz) || 0, state.world.getObstacleHeight?.(px, pz) ?? 0);
+    let low = 0; for (let i = 0; i < steps; i++) for (const r of [radius - 30, radius, radius + 30]) low = Math.max(low, ground(x + r * Math.cos(i / steps * 2 * Math.PI), z + r * Math.sin(i / steps * 2 * Math.PI)));
+    client.addBot({ aircraft: BOTS[n % BOTS.length], x, z, y: Math.max(low + 450, state.view.onGround ? 0 : y) + 60 * n, radius });      // (buildings further off are not loaded yet: hence so high)
   }
   /** How long the others' records are under way: half of their line there and back, and half of this one. */
   function ways() {
     const own = client.lines[client.slot];
     for (const [slot, o] of others) { const ms = client.lines[slot]; if (Number.isFinite(own) && Number.isFinite(ms)) { o.ms = ms; o.track.way = (own + ms) / 2000; } }
   }
-  const say = (text) => { if (hud.mode !== 'off') hud.showMessage(text, 2500); };
+  const say = (text) => { live.textContent = text; if (hud.mode !== 'off') hud.showMessage(text, 2500); };
   function drop(slot) { const o = others.get(slot); if (!o) return; o.tag.remove(); o.row.remove(); others.delete(slot); }
 
   const clear = (o) => o.seen && isTarget(o.player);
@@ -241,13 +246,14 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   function panelNow() {
     const n = client.players.length;
-    pillText.textContent = client.link === 'on' ? $t`Online ${n}/${MAX_PLAYERS}` + (n < 2 && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
+    pillText.textContent = client.link === 'on' ? $t`Online ${n}/${MAX_PLAYERS}` + (client.players.every((p) => p.bot || p.slot === client.slot) && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
     pillPing.textContent = client.link === 'on' && client.rtt !== null && (n > 1 || open) ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
     modes.group.hidden = invite.hidden = over; back.hidden = !over || ['gone', 'version', 'sent-away'].includes(told); if (!back.disabled) back.textContent = told === 'member' ? $t('Giriş yap') : $t('Odaya dön');
     fire.hidden = over; addBot.hidden = over || client.owner !== client.slot || n >= MAX_PLAYERS;
     if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
-    const more = over ? '' : [!reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : n < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && n < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
+    const people = n - client.players.filter((p) => p.bot).length;
+    const more = over ? '' : [onMe && $t`Sana kilitlenen: ${onMe}`, !reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : people < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && people < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
     if (warn.textContent !== more) warn.textContent = more;
     seat();
     if (!open) return;
@@ -348,7 +354,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
           if (near && o.was > 4000 && at - jumpedAt > 3) say($t`${o.player.name} yanına geldi`);
           if (o.seen) o.was = o.d;
         }
-        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; const long = o.player.name.length + t.length + (o.by ? o.by.length + 2 : 0); o.w = touch() ? 14 + 5.9 * long : 20 + 7.4 * long; } }
+        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; const long = o.player.name.length + t.length + (o.tagMark.textContent.length); o.w = touch() ? 14 + 5.9 * long : 20 + 7.4 * long; } }
       }
       report.frame(at);
       stack(dt, H);

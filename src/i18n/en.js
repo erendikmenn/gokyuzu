@@ -2833,6 +2833,8 @@ export const texts = {
   'Şifre en az $0 karakter olmalı.': 'The password needs at least $0 characters.',
   'Oda şifreli. Doğru şifreyi yaz.': 'The room has a password. Enter the right one.',
   'Odayı açan kişi seni odadan çıkardı.': 'The person who opened the room sent you away.',
+  'Sana kilitlenen: $0': 'Locked on to you: $0',
+  '$0 · Şifreli oda, içeride $1 kişi var': '$0 · Room with a password, $1 inside',
   'Bot ekle': 'Add a bot',
   'Kilitlen': 'Lock on',
   'Bırak': 'Release',

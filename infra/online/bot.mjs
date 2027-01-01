@@ -12,10 +12,10 @@ export function botPath(m, aircraft, { reach, roof }) {
 }
 /** The records due at t (ms), at most `most` of them. */
 export function botRecords(bot, slot, t, most) {
-  const out = [], every = 1000 / SEND_HZ, { x, z, y, radius, speed } = bot.path, w = speed / radius;
+  const out = [], every = 1000 / SEND_HZ, { x, z, y, radius, speed } = bot.path, w = speed / radius, place = slot * Math.PI / 4;      // (two on one circle are never at one place)
   if (!(t - bot.due < 200)) bot.due = t;      // (the first one, or nobody was there to see it)
   for (; bot.due <= t && out.length < most; bot.due += every) {
-    const s = bot.due / 1000, a = (w * s) % (2 * Math.PI), yaw = (Math.PI - a) / 2, bank = -Math.atan(speed * w / 9.81) / 2, r = new Uint8Array(RECORD);
+    const s = bot.due / 1000, a = (place + w * s) % (2 * Math.PI), yaw = (Math.PI - a) / 2, bank = -Math.atan(speed * w / 9.81) / 2, r = new Uint8Array(RECORD);
     writeState(new DataView(r.buffer), 0, {
       slot, epoch: bot.epoch, count: bot.count++ & 255, flags: FLAG.nav | FLAG.strobe, t: s % 400000,
       pos: { x: x + radius * Math.cos(a), y, z: z + radius * Math.sin(a) }, vel: { x: -speed * Math.sin(a), y: 0, z: speed * Math.cos(a) },

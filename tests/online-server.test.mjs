@@ -76,6 +76,18 @@ online.rooms.forget(cw.room); for (const s of pipes) s.destroy();
 await until(() => c.link === 'off', 'off again'); await until(() => c.link === 'on', 'the room is there again'); assert.equal(c.room, cw.room);
 c.leave(); mid.close();
 
+// ---- a locked room: the line drops, the server is started again, somebody is sent away
+{
+  const enter = { aircraft: 'f16', mode: 'unarmed', token: null, key: null }, host = createClient({ url, WebSocket }), guest = createClient({ url, WebSocket }), make = { map: 'ist', night: false, spawn: 'x' };
+  const r = await host.enter({ ...enter, create: make, name: 'Ada', pass: 'boğaz' }); await guest.enter({ ...enter, room: r.room, name: 'Can', pass: 'boğaz' }); assert.ok(host.locked && guest.locked && guest.owner === host.slot);
+  for (const s of sockets) s.destroy(); await until(() => host.link === 'off' && guest.link === 'off', 'off'); await until(() => host.link === 'on' && guest.link === 'on', 'back');
+  online.rooms.forget(r.room); for (const s of sockets) s.destroy(); await until(() => host.link === 'off', 'off'); await until(() => host.link === 'on' && guest.link === 'on' && guest.players.length === 2, 'the locked room is there again');
+  assert.ok(host.locked && host.room === r.room); await until(() => host.owner === host.slot && guest.owner === host.slot, 'and the one who opened it has it');
+  await assert.rejects(createClient({ url, WebSocket }).enter({ ...enter, room: r.room, name: 'Eve', pass: 'bogaz' }), { why: 'pass' });
+  host.addBot({ aircraft: 'f16', x: 0, z: 0, y: 900, radius: 2000 }); await until(() => guest.players.length === 3, 'a bot'); host.mark(guest.slot); await until(() => guest.players.find((p) => p.slot === host.slot).mark === guest.slot, 'marked');
+  host.sendAway(host.players.find((p) => p.slot === guest.slot)); await until(() => guest.link === 'over', 'sent away'); assert.equal(guest.why, 'sent-away'); await new Promise((f) => setTimeout(f, 500)); assert.equal(guest.link, 'over', 'and does not come back by itself'); host.leave();
+}
+
 // ---- what would have ended the server ends one line at most
 const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: VERSION, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
 assert.equal(JSON.parse((await once(bad, 'message'))[0]).why, 'gone'); bad.close();

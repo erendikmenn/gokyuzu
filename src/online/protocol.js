@@ -16,7 +16,7 @@ export const MODES = ['unarmed', 'armed', 'ghost'];
 export const ROOM_MAPS = ['sf', 'ist', 'tr'];   // (World's grid belongs to each flight: two players' x and z cannot be compared there)
 export const AIRCRAFT = ['a320neo', 'b737', 'f16', 'f22', 'uh60', 'nf5', 'kaan', 'f35', 'f4'];   // = src/sim/schema.js AIRCRAFT_IDS
 export const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;    // 128 random bits
-export const PASS_MIN = 3, PASS_MAX = 24;    // a room's password, letters of it
+export const PASS_MIN = 4, PASS_MAX = 24;    // a room's password, letters of it
 export const PATH = '/online';
 export const LINES_MS = 2000;          // the server tells everybody how long each player's line takes, there and back ({ type: 'lines', ms: [by slot] })
 export const REPORT_MS = 10000;        // what a page measured goes to the server this often ({ type: 'report', … }: REPORT)

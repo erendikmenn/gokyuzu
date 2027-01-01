@@ -80,7 +80,8 @@ for (let n = 0; n < 12; n++) { t += 300000; for (let i = 0; i < 90; i++) slow.fl
 assert.equal(slow.closed, null);
 
 // ---- the server was started again: who was inside brings the room back, the others find it there
-const lost = 'r'.repeat(22), reopen = { map: 'tr', night: true, spawn: 'LTAC-03R' };
+const first = player('10.0.1.5').enter({ create: { map: 'tr', night: true, spawn: 'LTAC-03R' } }).me, lost = first.room, { reopen } = first; rooms.forget(lost);
+assert.equal(player('10.0.1.5').enter({ room: lost, token: 'old', reopen: { ...reopen, map: 'sf' } }).last('no').why, 'gone', 'no other room under that link');
 assert.equal(player('10.0.1.5').enter({ room: lost }).last('no').why, 'gone');
 assert.equal(player('10.0.1.5').enter({ room: lost, token: 'old', reopen }).me.room, lost);
 const second = player('10.0.1.6').enter({ room: lost, token: 'old', reopen }); assert.equal(second.me.slot, 1); assert.equal(second.me.map, 'tr');
@@ -140,13 +141,19 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
   const thief = player('10.3.0.4'); for (let i = 0; i < LIMITS.passTries; i++) assert.equal(thief.enter({ room: at, pass: `guess${i}` }).last('no').why, 'pass');
   assert.equal(thief.enter({ room: at, pass: 'boğaz 42' }).last('no').why, 'slow', 'after five wrong ones even the right one waits'); assert.ok(player('10.3.0.5').enter({ room: at, pass: 'boğaz 42' }).me, 'but not somebody else\'s');
   t += LIMITS.passMs + 1; assert.ok(thief.enter({ room: at, pass: 'boğaz 42' }).me);
-  rooms.forget(at); const back = { room: at, token: host.me.token, reopen: { map: 'ist', night: true, spawn: 'x', locked: true } };
-  assert.equal(player('10.3.0.6').enter(back).last('no').why, 'gone', 'never brought back open'); assert.equal(player('10.3.0.6').enter({ ...back, pass: 'boğaz 42' }).me.locked, true);
+  assert.equal(rooms.info(at).players.length, 0, 'who is inside is not told outside'); assert.ok(rooms.info(at).inside > 1);
+  const twice = player('10.3.0.5'); assert.equal(twice.enter({ room: at, pass: 'yanlış' }).last('no').why, 'pass');
+  for (let i = 0; i < LIMITS.passTriesAll; i++) player(`10.3.1.${i}`).enter({ room: at, pass: `all${i}` }); assert.equal(player('10.3.2.1').enter({ room: at, pass: 'boğaz 42' }).last('no').why, 'slow', 'many addresses guess no faster'); t += LIMITS.passMs + 1;
+  // the server is started again: the same room or none, and its owner's
+  rooms.forget(at); const { reopen } = guest.me, back = { room: at, token: 'x', reopen }; assert.ok(!('key' in guest.me) && host.me.key);
+  for (const o of [{}, { pass: 'başka' }, { reopen: { ...reopen, secret: 'x' } }, { reopen: { map: 'ist', night: true, spawn: 'x' } }, { pass: 'boğaz 42', reopen: { ...reopen, owner: 'x' } }]) assert.equal(player('10.3.0.6').enter({ ...back, ...o }).last('no').why, 'gone', JSON.stringify(o));
+  const g2 = player('10.3.0.6').enter({ ...back, pass: 'boğaz 42' }); assert.equal(g2.me.locked, true); assert.equal(g2.me.owner, 0);
+  const h2 = player('10.3.0.7').enter({ ...back, pass: 'boğaz 42', key: host.me.key }); assert.equal(h2.me.owner, h2.me.slot, 'whoever opened it has it again'); assert.equal(player('10.3.0.8').enter({ ...back, pass: 'boğaz 42', key: 'x' }).me.owner, h2.me.slot);
 }
 // ---- whose room it is: bots, and sending somebody away
 {
   const host = player('10.4.0.1').enter({ create }), at = host.me.room, guest = player('10.4.0.2').enter({ room: at, name: 'Can' }), ring = { type: 'bot', aircraft: 'f16', x: 1000, z: -2000, y: 900, radius: 2500 };
-  assert.equal(guest.me.owner, 0); guest.say(ring); assert.equal(guest.last('no').why, 'wait', 'only the owner'); guest.say({ type: 'away', slot: 0 }); assert.equal(host.closed, null);
+  assert.equal(guest.me.owner, 0); guest.say(ring); assert.equal(guest.last('no').why, 'wait', 'only the owner'); guest.say({ type: 'away', slot: 0, name: 'Ada' }); assert.equal(host.closed, null);
   host.say(ring); const bot = guest.last('players').players[2]; assert.deepEqual([bot.name, bot.bot, bot.here, bot.mode], ['Bot 1', true, true, 'unarmed']);
   for (const bad of [{ x: NaN }, { x: undefined }, { y: '900' }, { radius: null }, { aircraft: 'ufo' }]) host.say({ ...ring, ...bad }); assert.equal(host.last('players').players.length, 3, 'nonsense adds none');
   // it flies: on its circle, nose first, as fast as it says, 60 times a second
@@ -156,22 +163,24 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
     assert.ok(Math.abs(Math.hypot(s.pos.x - 1000, s.pos.z + 2000) - 2500) < 1); assert.ok(Math.hypot((s.pos.x - p.pos.x) / dt - s.vel.x, (s.pos.z - p.pos.z) / dt - s.vel.z) < 3); assert.ok((nose[0] * s.vel.x + nose[2] * s.vel.z) / v > 0.999 && Math.abs(nose[1]) < 0.02, 'nose first');
     const lean = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z)]; if (i === 1) assert.ok(Math.sign(2 * (x * y + w * z)) === -Math.sign((1000 - s.pos.x) * lean[0] + (-2000 - s.pos.z) * 2 * (x * z - w * y)), 'it leans into its turn');
   }
+  // two asked for with the same words do not fly in one another; nobody looking: nothing is flown
+  host.say(ring); guest.states.length = 0; t += 500; rooms.tick(); t += 20; rooms.tick(); { const at = (s) => guest.states.findLast((o) => o.slot === s).pos; assert.ok(Math.hypot(at(2).x - at(3).x, at(2).z - at(3).z) > 1000); } host.say({ type: 'away', slot: 3, name: 'Bot 2', bot: true }); assert.equal(host.last('players').players.length, 3); t += 3000;
   // full of bots: a person takes the place of one; nobody left but bots: an empty room
   for (let i = 0; i < 9; i++) { t += 2000; host.say(ring); } assert.equal(host.last('players').players.length, 8); assert.equal(host.last('no').why, 'full'); assert.equal(rooms.info(at).free, 6);
   const late = player('10.4.0.3').enter({ room: at, name: 'Ece' }); assert.equal(late.me.slot, 7); assert.equal(late.me.players.filter((p) => p.bot).length, 5);
-  host.say({ type: 'away', slot: 6 }); assert.equal(host.last('players').players.length, 7); host.say({ type: 'away', slot: 7 }); assert.equal(late.closed, 4002); host.say({ type: 'away', slot: 0 }); assert.equal(host.last('no').why, 'wait', 'not oneself');
+  host.say({ type: 'away', slot: 7, name: 'Bot 6', bot: true }); assert.equal(late.closed, null, 'meant for the bot that was there'); host.say({ type: 'away', slot: 6, name: 'Bot 5', bot: true }); assert.equal(host.last('players').players.length, 7); host.say({ type: 'away', slot: 7, name: 'Ece' }); assert.equal(late.closed, 4002); host.say({ type: 'away', slot: 0, name: 'Ada' }); assert.equal(host.last('no').why, 'wait', 'not oneself');
     rooms.tick(); host.say({ type: 'leave' }); assert.equal(guest.last('players').owner, 1, 'the room passes on, and never to a bot'); guest.say({ type: 'leave' });
   t += LIMITS.emptyMs - 10; rooms.tick(); assert.ok(rooms.info(at)); t += 20; rooms.tick(); assert.equal(rooms.info(at), null, 'bots alone keep no room');
   // a member sent away does not come back
   const m = (id) => { const p = { texts: [], closed: null }; p.link = rooms.open({ ip: '10.4.1.1', member: { id }, waiting: () => 0, close: (c) => { p.closed = c; p.link.closed(); }, send: (d) => { if (typeof d === 'string') p.texts.push(JSON.parse(d)); } }); p.say = (o) => p.link.message(Buffer.from(JSON.stringify(o)), false); p.enter = (o) => { p.say({ type: 'enter', version: VERSION, name: id, aircraft: 'f16', mode: 'unarmed', ...o }); return p.texts.at(-2)?.type === 'welcome' ? p.texts.at(-2) : p.texts.at(-1); }; return p; };
-  const own = m('ada'), r = own.enter({ create }), bad = m('can'), b = bad.enter({ room: r.room }); own.say({ type: 'away', slot: b.slot }); assert.equal(bad.closed, 4002); assert.equal(m('can').enter({ room: r.room, token: b.token }).why, 'sent-away');
+  const own = m('ada'), r = own.enter({ create }), bad = m('can'), b = bad.enter({ room: r.room }); own.say({ type: 'away', slot: b.slot, name: 'can' }); assert.equal(bad.closed, 4002); assert.equal(m('can').enter({ room: r.room, token: b.token }).why, 'sent-away');
 }
 // ---- locked on to somebody: everybody is told, a ghost is never marked, and it ends with whoever it was on
 {
   const p = player('10.5.0.1').enter({ create }), q = player('10.5.0.2').enter({ room: p.me.room }), at = (x) => q.last('players').players.find((o) => o.slot === x)?.mark;
-  p.say({ type: 'mark', slot: 1 }); assert.equal(at(0), 1); p.say({ type: 'mark', slot: null }); assert.equal(at(0), null);
+  p.say({ type: 'mark', slot: 1 }); assert.equal(at(0), 1); const n = q.texts.length; p.say({ type: 'mark', slot: 1 }); assert.equal(q.texts.length, n, 'the same again: nobody is told'); p.say({ type: 'mark', slot: null }); assert.equal(at(0), 1, 'once a second'); t += 1001; p.say({ type: 'mark', slot: null }); assert.equal(at(0), null);
   for (const slot of [0, 5, -1, '1', 1.5]) { t += 1000; p.say({ type: 'mark', slot }); assert.equal(at(0), null, String(slot)); }
-  p.say({ type: 'mark', slot: 1 }); t += 60000; q.say({ type: 'mode', mode: 'ghost' }); assert.equal(at(0), null, 'gone when it turns into a ghost'); p.say({ type: 'mark', slot: 1 }); assert.equal(p.last('no').why, 'wait');
+  t += 1001; p.say({ type: 'mark', slot: 1 }); t += 60000; q.say({ type: 'mode', mode: 'ghost' }); assert.equal(at(0), null, 'gone when it turns into a ghost'); p.say({ type: 'mark', slot: 1 }); assert.equal(p.last('no').why, 'wait');
   t += 60000; q.say({ type: 'mode', mode: 'unarmed' }); assert.equal(at(0), null, 'and not back by itself'); p.say({ type: 'mark', slot: 1 }); q.say({ type: 'leave' });
   const s = player('10.5.0.3').enter({ room: p.me.room }); assert.equal(s.me.slot, 1); assert.equal(s.me.players[0].mark, null, 'not on whoever takes the place');
 }

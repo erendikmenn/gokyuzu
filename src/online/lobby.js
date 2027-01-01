@@ -30,7 +30,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   const me = members && el('div', 'gkol-me', nameField);
   nameIn.oninput = () => { if (!blocked) bad.textContent = ''; };
   const passIn = pass && !blocked && el('input', '', field(pass === 'new' ? $t('ODA ŞİFRESİ') : $t('ODANIN ŞİFRESİ')));
-  if (passIn) { Object.assign(passIn, { name: 'room-pass', autocomplete: 'off', maxLength: PASS_MAX, spellcheck: false, placeholder: pass === 'new' ? $t('İstersen yaz, boş kalabilir') : '' }); passIn.setAttribute('aria-label', $t('Oda şifresi')); }
+  if (passIn) { Object.assign(passIn, { name: 'room-pass', autocomplete: 'off', autocapitalize: 'none', maxLength: PASS_MAX, spellcheck: false, placeholder: pass === 'new' ? $t('İstersen yaz, boş kalabilir') : '' }); passIn.setAttribute('aria-label', $t('Oda şifresi')); passIn.setAttribute('autocorrect', 'off'); }
   let jet = jets, kind = MODE_TEXT[mode] ? mode : lastMode();
   const modeField = field($t('NASIL UÇACAKSIN')), modes = modeButtons(modeField, 'gkol-modes', (m) => { kind = m; modes.show(m); say.textContent = MODE_TEXT[m].long(); });
   const say = el('p', 'gkol-say', modeField, MODE_TEXT[kind].long()); modes.show(kind);
@@ -125,7 +125,7 @@ export async function enterRoom(wish, why) {
   const jets = [aircraftId, last && last.aircraft, here[0] && here[0].aircraft, 'f16'].find((id) => ALLOWED.includes(id) && AIRCRAFT.some((a) => a.id === id));
   const r = await show({ members: who.members,
     title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room, ...(last?.pass && { pass: last.pass }) }, pass: info?.locked && !last && 'ask',
-    intro: !info ? $t('Davet linkinin odası açılamadı.') : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
+    intro: !info ? $t('Davet linkinin odası açılamadı.') : info.locked ? $t`${from} · Şifreli oda, içeride ${info.inside} kişi var` : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
   if (r?.out || r?.left) return enterRoom(wish, r.out && 'member');      // (signed out: somebody else may sign in for the same room)
   return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, stores: storageGet(storesKey(r.aircraftId)) || '', online: r.client };
