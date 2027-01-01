@@ -163,14 +163,14 @@ for (const night of [false, true]) {
 {
   const packs = () => { onlyRegion(); net.files.set('packs.json', { prewarm: 'packs/prewarm.glb' }); net.files.set('prewarm.glb', 'x'); };
   const stand = (x, name) => { const m = building().children[0]; m.name = name; m.userData = { prewarm: 'landmark', lod: 0, at: [[x, 0]] }; return m; };
-  const given = { ...loader, loadGLTF: async (p) => { await assetData(p); return { scene: new THREE.Group().add(stand(40000, 'first'), stand(80000, 'second')) }; } };
+  const given = { ...loader, loadGLTF: async (p) => { await assetData(p); return { scene: new THREE.Group().add(stand(40000, 'first'), stand(80000, 'second'), stand(120000, 'third')) }; } };
   const { world, camera, renderer } = await make(packs, { loader: given }), told = [];
   const mark = (what) => (o) => { const f = []; o.traverse((k) => { if (k.isMesh) f.push(k); }); told.push([what, f.length]); };
   renderer.compileAsync = async (o) => { mark('link')(o); return o; };
-  world.beforeLinking((o) => { mark('dress')(o); if (told.length > 2) throw new Error('no'); });
+  world.beforeLinking((o) => { mark('dress')(o); if (told.length > 2) throw new Error('no'); });   // (fails once, and is not asked again)
   world.setPlayable(); told.length = 0;
-  for (const x of [40000, 80000]) { camera.position.set(x, 300, 0); camera.updateMatrixWorld(true); for (let k = 0; k < 60; k++) { world.update(0.1, camera); await seconds(0.1); } }
-  assert.deepEqual(told.map((t) => t[0]), ['dress', 'link', 'dress', 'link'], `${JSON.stringify(told)} ${said.warn}`);
+  for (const x of [40000, 80000, 120000]) { camera.position.set(x, 300, 0); camera.updateMatrixWorld(true); for (let k = 0; k < 60; k++) { world.update(0.1, camera); await seconds(0.1); } }
+  assert.deepEqual(told.map((t) => t[0]), ['dress', 'link', 'dress', 'link', 'link'], `${JSON.stringify(told)} ${said.warn}`);
   assert.ok(said.warn.some((w) => /beforeLinking/.test(w)));
 }
 // ---- what was linked behind the loading screen before anybody had asked is shown to him, and linked again: the stand-ins of the city's two

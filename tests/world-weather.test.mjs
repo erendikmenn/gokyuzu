@@ -1,6 +1,6 @@
 // node tests/world-weather.test.mjs [--webgl]
 import assert from 'node:assert/strict';
-import { BufferGeometry,Group,Mesh,MeshStandardMaterial } from 'three';
+import { BufferGeometry,Group,Mesh,MeshBasicMaterial,MeshStandardMaterial,ShaderLib } from 'three';
 
 // Playwright needs the host's clock before the SF CPU fixture installs its own.
 if (process.argv.includes('--webgl')) await import('./world-weather-webgl.mjs');
@@ -9,6 +9,12 @@ const { seconds,net } = await import('./world-scene-cpu.mjs');
 net.files.set('assets/lagoon/fethiye.webp',new Uint8Array(8));
 globalThis.requestAnimationFrame = cb=>setImmediate(()=>cb(performance.now()));
 
+const layerOf = (name,...materials)=>{
+  const group = new Group();
+  group.name = name;
+  for (const m of materials) group.add(new Mesh(new BufferGeometry(),m));
+  return group;
+};
 const clear = await cloudFlight();
 try {
   const {clouds,camera,trace,draw,world,state} = clear;
@@ -23,6 +29,10 @@ try {
   }
   assert.equal(clouds.field.rains,false);
   assert.ok(!clouds.rain && !clouds.near);
+  // Without rain a runway that comes in flight is in the shade only.
+  const dry = new MeshStandardMaterial({name:'apt-runway'});
+  trace.dress(layerOf('field',dry));
+  assert.match(dry.customProgramCacheKey(),/shade$/);
 
   // Native clouds use a second depth pass where a mountain intersects
   // the deck. A change of landscape does not hide the entire sky.
@@ -149,17 +159,16 @@ async function rainFlight(night) {
     assert.equal(scene.children.filter(o=>o.name==='clouds-rain').length,1);
     // A region that comes in flight: its hall is in the clouds' shade and
     // its runway gets wet before their programs are linked.
-    const fields = new Group(), put = name=>{
-      const m = new MeshStandardMaterial({name});
-      fields.add(new Mesh(new BufferGeometry(),m));
-      return m;
-    };
-    const hall = put('hall'), runway = put('apt-runway');
-    trace.dress(fields);
+    const hall = new MeshStandardMaterial(), runway = new MeshStandardMaterial({name:'apt-runway'});
+    const tower = new MeshBasicMaterial({name:'world-painted'});
+    trace.dress(layerOf('field',hall,runway,tower));
+    // The lamps on a landmark do not care about the clouds.
+    assert.equal(/shade$/.test(tower.customProgramCacheKey()),!night);
+    const storm = {uniforms:{},vertexShader:'',fragmentShader:ShaderLib.standard.fragmentShader};
+    hall.onBeforeCompile(storm,null);
+    assert.ok(storm.fragmentShader.includes('stormLight( cloudAt'));
     // With the clouds off a hall is dressed as well, like its stand-ins.
-    const late = new MeshStandardMaterial(), yard = new Group();
-    yard.name = 'ground-ops';
-    yard.add(new Mesh(new BufferGeometry(),late));
+    const late = new MeshStandardMaterial(), yard = layerOf('ground-ops',late);
     scene.add(yard);
     state.quality.id = 'low';
     draw(200);
@@ -177,6 +186,19 @@ async function rainFlight(night) {
     assert.equal(drops.parent,null);
     return signature;
   } finally { game.dispose(); }
+}
+// The pavements that are there when the clouds come are wet before anything is
+// linked: World's are somewhere below its one layer, the other maps have a
+// layer of airports. Whatever else is called airports has no say there.
+for (const world of [true,false]) {
+  const tar = new MeshStandardMaterial({name:'apt-runway'}), airports = layerOf('airports',tar);
+  const game = await cloudFlight({kind:'yagmur',before({scene}) {
+    const earth = scene.getObjectByName('world-terrain');
+    if (world) { scene.children.unshift(layerOf('x').add(layerOf('airports'))); earth.add(layerOf('native-region-tr').add(airports)); }
+    else { earth.name = 'sf-terrain'; scene.add(airports); }
+  }});
+  assert.match(tar.customProgramCacheKey(),/shadewet$/,world ? 'World' : 'a map of its own');
+  game.dispose();
 }
 const day = await rainFlight(false), night = await rainFlight(true);
 assert.ok(night.light>0 && night.light<day.light*.5);
