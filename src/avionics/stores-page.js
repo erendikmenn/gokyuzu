@@ -41,7 +41,7 @@ export function createStoresPage(env, { colors: C, frame, title = 'SMS' }) {
       text(g, name, x, y + 44, C.green, 'center', font(Math.min(48, Math.floor(290 / name.length))));
     }
     const kg = (v) => `${Math.round(v / 10) * 10} KG`;
-    text(g, `STORES ${kg(load.mass)}`, 90, 900, C.green, 'left', font(42));
+    text(g, `STORES ${kg(Math.max(0, load.mass))}`, 90, 900, C.green, 'left', font(42));
     text(g, `GW ${kg(S.mass || 0)}`, 910, 900, C.green, 'right', font(42));
   };
 }

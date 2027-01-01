@@ -798,6 +798,18 @@ impl FixedWing {
         true
     }
 
+    /// A changed external load. Keep the motion, engines and actual fuel untouched.
+    pub fn set_stores(&mut self, delta: f64, curve: &[f64]) -> bool {
+        if !self.fighter || !delta.is_finite() || self.zfw + delta <= 0.0 || !self.aero.set_drag_curve(curve) { return false; }
+        self.s.mass_typical += delta;
+        self.zfw += delta;
+        self.mass = self.zfw + self.fuel;
+        self.update_inertia();
+        self.setup_struts();
+        self.update_vspeeds();
+        true
+    }
+
     /// A fraction of the currently unused capacity. The model owns both
     /// readouts, including the fuel consumed between consecutive ticks.
     pub fn refill(&mut self, fraction: f64) -> i8 {

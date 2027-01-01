@@ -29,6 +29,7 @@
 // the emit, crash handlers the warnings. Differences: model.afcs is a { enabled, navHover } readout (the controller
 // runs in the core; nothing outside src/flight reads more), trim() throws (not wired), assist.app has no clearT. A
 // throwing listener propagates (as helicopter.js; the fixed wing logs it), after the call: the rest of its events are dropped.
+import { changeLoad } from '../weapons/loaded-spec.js';
 import { createFixedWingModel } from './fixedwing.js';
 import { createHelicopterModel } from './helicopter.js';
 import { runwayEnds, navTargetsForSave } from './fixedwing-autopilot.js';
@@ -557,6 +558,11 @@ export class WasmFixedWing extends WasmBase {
     return n;
   }
   command(action, fraction) {
+    if (action === 'stores') {
+      if (!changeLoad(this.spec, fraction, (delta, curve) => this._w.setStores(delta, curve))) return false;
+      this._after();
+      return true;
+    }
     if (action !== 'ground' && !FW_ACTIONS.includes(action)) return undefined;   // (the JS switch's default: the core is not called, no events)
     this._syncRoute();
     const r = this._w.command(action, fraction);

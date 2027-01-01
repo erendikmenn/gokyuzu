@@ -671,6 +671,19 @@ pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
     r
 }
 
+/// Update the weight and drag after a release.
+/// # Safety
+/// Valid handle and n readable, aligned doubles at p.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_stores(h: *mut FwHandle, delta: f64, p: *const f64, n: usize) -> i32 {
+    let hd = fw(h);
+    hd.model.events.clear();
+    let curve = if p.is_null() || n == 0 { &[][..] } else { core::slice::from_raw_parts(p, n) };
+    let ok = hd.model.set_stores(delta, curve);
+    hd.publish();
+    ok as i32
+}
+
 /// Stationary airliner service commands. No change to the flight action codes.
 /// # Safety
 /// Valid handle.
