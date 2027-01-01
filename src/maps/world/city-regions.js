@@ -2322,7 +2322,7 @@ export const regions=[{
     [-20.319,-40.337,.6],[-5.785,-35.21,.6,1],[-7.115,-34.883,.7,1],[-9.666,-35.735,.88,1],[-16.679,-49.255,1],[-22.905,-47.06,1]],
   // The beaches: twelve floors shoulder to shoulder. The hillsides: bare
   // brick of two to four. The colonial towns: painted fronts under tiles.
-  quarters:[...[[-22.9954,-43.2402,480],[-22.9797,-43.1938,260],[-22.9815,-43.1968,230]].map(at=>[...at,['brazil_tijolo'],[6,12],.1]),   // Vidigal, Pavão-Pavãozinho and Cantagalo, before the beaches below them
+  quarters:[...[[-22.9954,-43.2402,480],[-22.9798,-43.1929,135],[-22.9793,-43.1949,170],[-22.9813,-43.1976,145]].map(at=>[...at,['brazil_tijolo'],[6,12],.1]),   // Vidigal, Pavão-Pavãozinho and Cantagalo, before the beaches below them
     ...[[-22.9665,-43.1795,520],[-22.9715,-43.1845,620],[-22.9785,-43.1905,560]].map(at=>[...at,['brazil_pastilha','brazil_pastilha','brazil_varanda','brazil_pastilha','brazil_brise'],[26,37],.04]),   // Copacabana
     ...[[-22.9838,-43.2045,620],[-22.9845,-43.2165,600],[-22.9845,-43.2255,420]].map(at=>[...at,['brazil_varanda','brazil_varanda','brazil_pastilha','brazil_varanda'],[14,36],.06]),                              // Ipanema, Leblon
     ...[[-22.9885,-43.2485,520],[-22.948,-43.1945,300],[-22.861,-43.2425,900],[-22.8606,-43.2738,900],[-22.8785,-43.245,500],[-23.615,-46.5925,800],[-23.6165,-46.7265,700]]
