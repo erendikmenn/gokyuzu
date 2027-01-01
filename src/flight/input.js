@@ -195,7 +195,7 @@ export function createInput(target = globalThis.window) {
     const action = ACTION_KEYS[code];
     if (action) {
       if (action === 'speedbrake') speedbrakeDownAt = clock;
-      fire(action);
+      fire(action, action === 'reset' ? 'keyboard' : undefined);
     }
     if (code in DIGITS) setLever(presetFor(DIGITS[code]));
   }

@@ -49,6 +49,7 @@ import { AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS } from '../ui/data.js';
 import { TOWERS } from '../ui/camera.js';
 import { storageGet } from '../ui/util.js';
 import { shared } from '../ui/shared.js';
+import { createFlightConfirmation } from '../ui/flight-confirm.js';
 import { rehearse, rehearseChart } from '../ui/page-rehearsal.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
@@ -255,10 +256,11 @@ let gpu = null;
 loader.gltf.register(() => gpu.plugin());
 let decoders = null;
 if (quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') { loader.draco.setWorkerLimit(2); decoders = restDecoders(loader); }   // fewer decoder WASM heaps on mobile, one of each in flight, none while nothing is decoded
+const confirmFlight = createFlightConfirmation(window);
 const input = createInput(window);
 input.setPadActions(false);   // (the menu has no use for a pad: START paused the flight to come, → changed the HUD for good)
 const audio = createAudioSystem({ camera });
-const hud = createHUD(hudRoot, null);
+const hud = createHUD(hudRoot, () => input.trigger('reset'));
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
@@ -690,7 +692,7 @@ async function start() {
   state.remindArrival = state.choice.destination && !resumed ? map.module?.arrivalReminder?.(runways) : null;
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   if (state.storesNote) setTimeout(() => { if (!state.leaving) hud.showMessage(state.storesNote, 8500); }, 9000);   // (the HUD shows only the last one: after the start, route or resume message)
-  input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
+  input.setPadActions(() => !shared.modalOpen && !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   state.aircraftId = choice.aircraftId;
   state.refuelUsed = !!resumed?.refuelUsed;
@@ -1805,7 +1807,12 @@ for (const a of ['camera', 'cameraPrev', 'view', 'cameraSelect']) input.on(a, ()
     hud.showMessage(state.cockpitFailed ? $t('Kokpit yüklenemedi.') : $t('Kokpit yükleniyor…'), 1500);
 });
 input.on('lookBack', () => cameraRig.lookBack(true));
-input.on('reset', () => { if (state.flight) { resetFlight(); hud.showMessage($t('Yeniden başlatıldı'), 1000); } });
+input.on('reset', async source => {
+  if (!state.flight || (source === 'keyboard' && !await confirmFlight('reset', state, audio))) return;
+  simAcc = 0;
+  resetFlight();
+  hud.showMessage($t('Yeniden başlatıldı'), 1000);
+});
 input.on('pause', () => {
   if (savedCruise && !state.readyAt) return;
   state.paused = !state.paused;
@@ -1818,7 +1825,7 @@ input.on('hud', () => { if (hud.cycleMode) hud.cycleMode(); else { state.hudVisi
 // M and Ayarlar → "Sesi kapat" are one persisted switch (src/audio/index.js toggleMute; state.userMuted mirrors it)
 input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio.setMuted((state.userMuted = !state.userMuted)); hud.showMessage(m ? $t('Ses kapalı') : $t('Ses açık'), 900); });
 input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(input.bindings, state.helpVisible); });
-input.on('menu', goToMenu);
+input.on('menu', async () => { if (await confirmFlight('menu', state, audio)) goToMenu(); });
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
 input.on('refuel', () => { if (state.refuel) state.refuel.toggle(); else if (state.refuelSoon && listens(state, navMap.isOpen)) state.refuelSoon.call(); else askedInVain(state, navMap.isOpen); });
 input.on('refuelPilot', () => state.refuel?.swap());
