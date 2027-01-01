@@ -491,7 +491,21 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
     assert.ok(part(all,s=>s.wall.name==='north_india_floors'&&Math.min(...s.tint)>190)>.8&&all.every(s=>!s.ground),'tall blocks of the ring');
     const [lat,lon,p]=here(27.704,85.3075);
     for(const [height,least,most] of [[12,.5,1],[17,0,0]]){const n=part(town(lat,lon,{height,...p}),s=>s.wall.name==='himalaya_newar');assert.ok(n>=least&&n<=most,'Newar fronts at '+height+' m: '+n);}
-    for(const id of ['north_india','south_india','bengal','himalaya','indus','sri_lanka'])assert.ok(!/concrete/.test(by(id).deck),id+' parking bays');
+    for(const use of ['commercial','residential','retail'])for(const height of [11,15]) {
+      const ring=town(LAT,LON,{height,zone:use,...o});
+      assert.ok(ring.every(s=>/^north_india_(colonnade|floors)$/.test(s.wall.name)&&Math.min(...s.tint)>=180),use+' of the ring at '+height+' m');
+    }
+    const plain=regions.filter(r=>r.noBays);
+    assert.equal(plain.length,11);
+    for(const [id,lat,lon] of [['north_india',28.5,77.1],['south_india',19.1,72.87],['bengal',23.79,90.41],['himalaya',27.7,85.32],['indus',24.82,67.03],['sri_lanka',6.9,79.86],
+      ['egypt',30.05,31.24],['maghreb',33.58,-7.6],['west_africa',6.45,3.4],['east_africa',-1.285,36.82],['south_africa',-26.2,28.04]]) {
+      assert.equal(regionAt(lat,lon)?.id,id);
+      assert.ok(plain.includes(by(id))&&!/concrete/.test(by(id).deck),id);
+      for(const height of [8,20,34])assert.ok(town(lat,lon,{height,zone:'commercial'}).every(s=>s.roof.name!=='roof_concrete'),id+' parking bays at '+height);
+      assert.equal(town(lat,lon,{height:12,tags:{building:'parking'}})[0].roof.name,'roof_concrete',id+' car park');
+    }
+    // The ruins beside the Qutub Minar are no blocks of flats.
+    {const [a,b,c]=here(28.52474,77.18514);assert.ok(town(a,b,{height:5,...c}).every(s=>s.wall.name==='blank_stucco'),'Quwwat-ul-Islam');}
   }
   // A monument with a height of its own has it where nobody measured it, and only there.
   for(const [name,lat,lon,height,want] of [['Hawa Mahal',26.92374,75.82656,4,15],['Mehrangarh',26.29868,73.0193,5,20],['Mehrangarh, measured',26.29868,73.0193,9,9],['Red Fort',28.6562,77.241,5,5]]) {

@@ -358,13 +358,14 @@ const karakoram=[
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none. A fourth
  *          number marks a small town of one to three storeys.
- * quarters [lat, lon, metres, walls, [least, most], tiles, roofs, tall]: districts whose old
+ * quarters [lat, lon, metres, walls, [least, most], tiles, roofs, tall, whole]: districts whose old
  *          houses are mostly of one kind. A wall may be [name, tints], in
  *          colours of its own. The optional pair is the
  *          height in metres of their unmeasured houses inside a core,
  *          the optional tiles the share of tiled roofs in place of `tiled`,
  *          the optional roofs colours for the regional roof, the optional
- *          tall the walls of blocks too high for theirs in place of `modern`
+ *          tall the walls of blocks too high for theirs in place of `modern`,
+ *          and whole true where shops, offices and later blocks wear them too
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
  * slim     cells whose last quarter holds one whole window, for the narrow
@@ -387,6 +388,7 @@ const karakoram=[
  *          an unmeasured one in a district of these stays low
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
+ * noBays   true: no painted parking bays on the roof of a shop or an office
  * noHalls  true: wide low blocks are shops, halls of worship and villas, not
  *          the brick warehouses of San Francisco. Works by land use stay so near by,
  *          the far layer does not know the use
@@ -1950,7 +1952,8 @@ export const regions=[{
   age:.12,
   rise:[10,24],
   tiled:[.97,.93,.97],
-  deck:'roof_concrete',
+  deck:'roof_gravel',
+  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','egypt_flats','office_concrete','ribbon_light','egypt_newcity','glass_dark','egypt_flats','grid_precast'],
     flats:['egypt_flats','egypt_newcity','egypt_flats'],tints:sandblown},
@@ -1991,7 +1994,8 @@ export const regions=[{
   age:.15,
   rise:[8,18],
   tiled:[.97,.93,.97],
-  deck:'roof_concrete',
+  deck:'roof_gravel',
+  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','maghreb_deco','office_concrete','ribbon_light','maghreb_flats','glass_dark','grid_precast','glass_sky'],
     flats:['maghreb_flats','maghreb_deco','maghreb_flats'],tints:sandblown},
@@ -2033,7 +2037,8 @@ export const regions=[{
   // Podiums of three towers in Lagos, of which the map draws the upper parts.
   palaces:[[6.4373,3.42779,12,20],[6.43415,3.42565,12,6],[9.0411,7.47679,15,16],[6.43648,3.44002,40,50],[6.43617,3.42779,30,60],[6.42369,3.46437,8,15]],
   tiled:[.8,.35,.97,.1],
-  deck:'roof_concrete',
+  deck:'roof_gravel',
+  noBays:true,
   pitched:[700,12],
   towers:{office:['west_africa_tropical','glass_blue','office_concrete','west_africa_screen','ribbon_light','glass_dark','west_africa_tropical','grid_precast'],
     flats:['west_africa_screen','west_africa_tropical','west_africa_screen'],tints:sandblown},
@@ -2077,7 +2082,8 @@ export const regions=[{
   age:.1,
   rise:[4.5,13],
   tiled:[.7,.3,.98,.1],
-  deck:'roof_concrete',
+  deck:'roof_gravel',
+  noBays:true,
   pitched:[700,11],
   towers:{office:['glass_blue','east_africa_shades','office_concrete','ribbon_light','glass_green','east_africa_shades','glass_dark','grid_precast'],
     flats:['east_africa_tenement','east_africa_shades','east_africa_tenement'],tints:sandblown},
@@ -2120,7 +2126,8 @@ export const regions=[{
   rise:[4.5,14],
   palaces:[[-26.17616,28.0464,30,12]],
   tiled:[.55,.15,.97,.05],
-  deck:'roof_concrete',
+  deck:'roof_gravel',
+  noBays:true,
   pitched:[700,11],
   towers:{office:['glass_blue','south_africa_streamline','office_concrete','ribbon_light','glass_dark','south_africa_facebrick','grid_precast','glass_sky'],
     flats:['south_africa_facebrick','south_africa_streamline','south_africa_facebrick'],tints:sandblown},
@@ -2177,6 +2184,7 @@ export const regions=[{
   rise:[5,12],
   tiled:[.7,.6,.7],
   deck:'roof_gravel',
+  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','indus_karachi','office_concrete','ribbon_light','glass_green','glass_dark','indus_karachi','grid_precast'],
     flats:['indus_karachi'],tints:sandblown},
@@ -2234,6 +2242,7 @@ export const regions=[{
   most:{himalaya_newar:16},
   tiled:[.75,.4,.85,.2],
   deck:'roof_gravel',
+  noBays:true,
   pitched:[600,14],
   towers:{office:['glass_blue','himalaya_valley','office_concrete','ribbon_light'],
     flats:['himalaya_valley','himalaya_hill','himalaya_valley'],tints:bright},
@@ -2279,6 +2288,7 @@ export const regions=[{
   rise:[5,13],
   tiled:[.08,.05,.8,.02],
   deck:'roof_gravel',
+  noBays:true,
   pitched:[500,9],
   towers:{office:['glass_blue','bengal_barred','office_concrete','glass_green','ribbon_light','glass_dark','bengal_facing','grid_precast'],
     flats:['bengal_barred','bengal_facing','bengal_barred'],tints:sandblown},
@@ -2346,6 +2356,7 @@ export const regions=[{
   terrace:11,
   clay:true,
   deck:'roof_gravel',
+  noBays:true,
   pitched:[600,19],
   towers:{office:['glass_blue','south_india_balconies','ribbon_light','office_concrete','glass_sky','glass_dark','south_india_stained','grid_precast'],
     flats:['south_india_balconies','south_india_stained','south_india_balconies'],tints:bright},
@@ -2387,12 +2398,12 @@ export const regions=[{
   // gold of Jaisalmer; the white arcades around the Golden Temple; the old towns of the plain; New Delhi's
   // bungalows; the colonies of the south, the boards' flats of Rohini, Dwarka and
   // Noida; the brick of the Yamuna's far bank.
-  quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[7.6,9.9],,,[['north_india_floors',civilLines]]],
+  quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[7.6,9.9],,,[['north_india_floors',civilLines]],true],
     [28.656,77.231,1600,['north_india_haveli','north_india_bare','north_india_haveli','north_india_boards'],[8,15]],
     [26.923,75.824,1600,[['north_india_haveli',pinkCity]],[8,13]],
     [26.297,73.02,1300,[['north_india_haveli',blueCity],['north_india_haveli',blueCity],'north_india_haveli'],[6,11]],
     [26.913,70.913,700,[['north_india_haveli',goldCity]],[5,11]],
-    [31.61996,74.8765,165,['north_india_colonnade'],[7.6,9.9]],
+    [31.61996,74.8765,165,['north_india_colonnade'],[7.6,9.9],,,,true],
     ...[[24.58,73.684,1200],[25.309,83.01,1500],[26.863,80.915,1500],[27.181,78.017,1300],[23.025,72.588,1500],[31.626,74.876,1200],[26.468,80.352,1200],[27.504,77.685,1000],[21.197,72.828,1000]].map(at=>[...at,['north_india_haveli','north_india_haveli','north_india_bare','north_india_haveli','north_india_boards'],[7,14]]),
     [28.6,77.212,2500,['north_india_colonnade','north_india_colonnade','north_india_floors','north_india_colonnade'],[4.6,8]],
     ...[[28.545,77.225,4800],[28.46,77.07,7500],[23.03,72.52,5000]].map(at=>[...at,['north_india_floors','north_india_floors','north_india_boards','north_india_floors'],[8,15]]),
@@ -2400,9 +2411,9 @@ export const regions=[{
     ...[[28.665,77.285,5500],[25.6,85.12,6000]].map(at=>[...at,['north_india_bare','north_india_boards','north_india_bare'],[6,13]])],
   // Delhi: the Red Fort, the Secretariats, the round Parliament and the new
   // one, the National Museum, Akshardham; the fort of Agra; the City Palace and the Hawa Mahal of Jaipur;
-  // the Bara Imambara; the High Court of Allahabad; the fort of Jodhpur, whose
+  // the ruins beside the Qutub Minar; the Bara Imambara; the High Court of Allahabad; the fort of Jodhpur, whose
   // palaces are no blue houses; the Jaipur Column.
-  places:[...[28.6562,28.653,28.659].map(lat=>[lat,77.2412,260,['blank_stucco',sandstone]]),[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,['blank_stucco',sandstone]],[26.9258,75.8237,80,['north_india_haveli',pinkCity,11]],[26.92374,75.82656,25,['north_india_haveli',pinkCity,15]],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[26.2983,73.0192,60,['blank_stucco',roseStone,20]],[26.29944,73.01964,20,['blank_stucco',roseStone,20]],[28.61425,77.2018,10,'arch']],
+  places:[...[28.6562,28.653,28.659].map(lat=>[lat,77.2412,260,['blank_stucco',sandstone]]),[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,['blank_stucco',sandstone]],[26.9258,75.8237,80,['north_india_haveli',pinkCity,11]],[26.92374,75.82656,25,['north_india_haveli',pinkCity,15]],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[28.5245,77.1848,95,['blank_stucco',sandstone]],[26.2983,73.0192,60,['blank_stucco',roseStone,20]],[26.29944,73.01964,20,['blank_stucco',roseStone,20]],[28.61425,77.2018,10,'arch']],
   quiet:[[28.6325,77.2195,430,true],[31.61996,74.8765,200,true]],
   // Metro stations: New Delhi, Rajiv Chowk below the park of Connaught Place and its platform, Chandni Chowk, Jama Masjid.
   under:[[28.6414,77.22053,90],[28.6328,77.21932,90],[28.63316,77.21943,8,5],[28.63238,77.21915,8,5],[28.65751,77.23662,60],[28.65001,77.23768,15,5]],
@@ -2410,6 +2421,7 @@ export const regions=[{
   rise:[5,12],
   tiled:[.7,.6,.7],
   deck:'roof_gravel',
+  noBays:true,
   pitched:[1,1],
   towers:{office:['glass_blue','north_india_floors','office_concrete','ribbon_light','glass_dark','glass_sky','north_india_boards','grid_precast'],
     flats:['north_india_boards','north_india_floors','north_india_boards'],tints:sandblown},
@@ -2454,6 +2466,7 @@ export const regions=[{
   tiled:[.8,.15,.93,.08],
   clay:true,
   deck:'roof_gravel',
+  noBays:true,
   pitched:[700,13],
   towers:{office:['glass_blue','sri_lanka_male','ribbon_light','office_concrete','glass_sky','glass_dark'],
     flats:['sri_lanka_male','sri_lanka_vents','sri_lanka_male'],tints:bright},
@@ -2472,7 +2485,7 @@ for(const r of regions) {
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   [r.ground,r.roof]=r.cells.slice(6);
   const dressed=wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall];
-  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs,tall])=>[lat,lon,d,walls.map(dressed),low,tiles,roofs&&{...r.roof,tints:roofs},tall?.map(dressed)]);
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs,tall,whole])=>[lat,lon,d,walls.map(dressed),low,tiles,roofs&&{...r.roof,tints:roofs},tall?.map(dressed),whole]);
   if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick]||r.brick;
@@ -2618,7 +2631,9 @@ export const noFactory=noHall;
 export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   const seed=key>>>24;
   const district=around(r.quarters,lastLat,lastLon,{cx,cz});
-  const old=draw(seed,1)/256<(district?Math.max(share,.88):share);
+  const whole=district&&!civic&&around(r.quarters,lastLat,lastLon,{cx,cz},undefined,8);
+  if(whole)commercial=false;
+  const old=whole||draw(seed,1)/256<(district?Math.max(share,.88):share);
   const house=!civic&&!commercial&&area<380&&height<(r.house??9);
   const list=civic?r.civic:commercial?r.commerce:old?district||r.old:house?r.houses:r.modern;
   let wall=list[draw(seed,3)%list.length];
@@ -2679,7 +2694,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
     else if(!roof&&/^roof_(shingle|tile)$/.test(style.roof.name))style.roof=named.roof_gravel;
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
-  if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
+  if(style.roof.name==='roof_tar'&&r.deck||style.roof.name==='roof_concrete'&&r.noBays&&style.wall.name!=='parking')style.roof=named[r.deck];
   if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
   return style;
 }
