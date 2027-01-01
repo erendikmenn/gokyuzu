@@ -10,7 +10,7 @@ One machine in the AWS Local Zone in Istanbul runs the rooms of `docs/arch/onlin
 | Storage | One private S3 bucket in the region: the program, the certificate, the measurements (30 days) |
 | Way in | 443, and 80 for the certificate. No SSH: Systems Manager |
 | Updates | The system's security updates every day; on Tuesday night a restart, in an hour when no room is open. **Not** Caddy (`caddy_version` and `caddy_sha512` in `variables.tf`) and `ws`, which is built into the program: follow their releases |
-| Warnings | By mail: for five minutes the rooms do not answer at their name, or the certificate ends within a week, or the disk is nearly full; mail that comes back or is reported as spam; the month's budget used up once, one and a half, two and three times, or expected to go a fifth over |
+| Warnings | By mail (tried in January 2027: eleven minutes after the program was stopped, because CloudWatch waits longer where nothing comes at all; the machine was being replaced by then and its successor answered a minute and a half later): the rooms do not answer at their name, or the certificate ends within a week, or the disk is nearly full; mail that comes back or is reported as spam; the month's budget used up once, one and a half, two and three times, or expected to go a fifth over |
 
 There is no load balancer: a room lives in one machine's memory, and a balancer would send its players to different ones. When one machine is too small, a small directory has to name the machine of each room, and the link leads there.
 
