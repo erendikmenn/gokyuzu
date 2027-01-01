@@ -166,7 +166,7 @@ const surveyed={
     474,476,477,477,478,478,481,481,481,481,481,481,487,492,493,495,495,495,521,523,574,574,576,
     578,578,578,585,592,598,599,603,608,627,628,638,688,693,722,726,734,756,1600,2597,4252,9978,
     21218,23726,39987,53398,72563],
-  'christiansborg':[17,33,45,45,56,70,191,226,278,290,329,7752],
+  'christiansborg':[10,10,17,33,45,45,56,70,191,226,278,290,329,7752],
   'marble-church-copenhagen':[14,21,21,22,22,25,26,37,47,50,59,66,66,68,68,73,98,301,525,1010,
     1674],
   'our-saviour-copenhagen':[75,110,133,830,871,1055,1576,1698],
@@ -433,7 +433,8 @@ const planet=manifest?.planet53&&await readPlanet(range(manifest.planet53),async
 const packed=new Map();
 async function unpack(key) {
   if(manifest[key]||packed.has(key)||!planet?.has(key))return;
-  try { packed.set(key,Buffer.from(await planet.bytes(key))); }
+  // An empty tile has no bytes.
+  try { const b=await planet.bytes(key);if(b)packed.set(key,Buffer.from(b)); }
   catch(e) { if(e.message!=='missing blob')throw e; } // not in this copy
 }
 const cache=new Map(),audited=new Set();

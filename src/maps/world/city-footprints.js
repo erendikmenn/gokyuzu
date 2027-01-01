@@ -73,6 +73,17 @@ function spanned(rings,x0,z0,x1,z1,spans,extent,scale) {
   });
 }
 
+// Whether a raised part of the map stands over a point, its underside no
+// higher than the shaft there. Asked for a few outlines of the world only.
+function carries(layer,u,v,height) {
+  for(let i=0;i<layer.length;i++) {
+    const f=layer.feature(i),{render_min_height:base,hide_3d}=f.properties;
+    if(f.type===3&&base>=12&&base<=height+4&&hide_3d!==true&&hide_3d!==1&&
+      classifyRings(f.loadGeometry()).some(rings=>within(rings,u,v)))return true;
+  }
+  return false;
+}
+
 // The packer of the skyline archive keeps the source heights (sets=false).
 export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
@@ -84,15 +95,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
     const f=layer.feature(i), tags=f.properties;
     const hidden=tags.hide_3d===true||tags.hide_3d===1;
     if(f.type!==3||hidden&&!sets)continue;
-    const parts=classifyRings(f.loadGeometry());
-    // A lookout tower stands on several shafts, each thinner than any house.
-    // One thin outline alone is a mast or a mistake of the map, and one next
-    // to wide ones is a slice of a building.
-    const legs=tags.render_height>=60&&!(tags.render_min_height>0)&&parts.length>2&&parts.every(r=>{
-      const a=Math.abs(signedArea(r[0]))*scale*scale;
-      return a>=6&&a<12;
-    });
-    for(const rings of parts) {
+    for(const rings of classifyRings(f.loadGeometry())) {
       const exterior=rings[0];
       if(exterior.length<4)continue;
       let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
@@ -121,7 +124,9 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         for(let k=1;k<r.length;k++)perimeter+=Math.hypot(r[k].x-r[k-1].x,r[k].y-r[k-1].y)*scale;
       }
       area*=scale*scale;
-      if(!(area>=(legs?6:12))||corners>4096)continue;
+      // The shafts of a lookout tower are thinner than any house. They count
+      // where the map has a raised part on them, which would float without.
+      if(!(area>=12||area>=6&&tags.render_height>=60&&!(tags.render_min_height>0)&&carries(layer,u,v,tags.render_height))||corners>4096)continue;
       const cx=(u-extent/2)*scale,cz=(v-extent/2)*scale;
       const key=featureSeed(2*x*extent+x0+x1,2*y*extent+z0+z1);
       const zone=zones.landUse(cx,cz);
