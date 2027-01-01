@@ -1802,7 +1802,12 @@ export const regions=[{
     [-23.5605,-46.6435,420,['brazil_sobrado','brazil_pastilha','brazil_sobrado'],[7,16],.6],                                                                                       // Bixiga
     ...[[-12.9715,-38.5085,420],[-12.9665,-38.5045,420],[-8.0145,-34.8525,650],[-20.386,-43.504,1300],[-2.5295,-44.305,600],[-23.2205,-44.7135,450]]
       .map(at=>[...at,['brazil_sobrado'],[6,12],.97])],                                       // the Pelourinho, Santo Antônio, Olinda, Ouro Preto, São Luís, Paraty
-  places:[[-22.9069,-43.1793,14,'stone'],[-22.8982,-43.1795,20,'stone'],[-22.9097,-43.1754,32,'stone'],[-22.9087,-43.1758,37,'stone'],   // Igreja de São Francisco da Penitência, Mosteiro de São Bento, Biblioteca Nacional, Museu Nacional de Belas Artes
+  places:[// Kiosks and posts on the beaches.
+    ...churches('low',[[-22.96533,-43.17317,11],[-22.96594,-43.17456,11],[-22.96668,-43.17610,11],[-22.96734,-43.17737,11],[-22.96779,-43.17814,15],[-22.96847,-43.17934,11],[-22.96927,-43.18064,15],
+      [-22.96966,-43.18123,15],[-22.97054,-43.18252,15],[-22.97100,-43.18312,15],[-22.97152,-43.18374,15],[-22.97197,-43.18428,11],[-22.97249,-43.18481,11],[-22.97359,-43.18580,11],[-22.97418,-43.18624,11],
+      [-22.97544,-43.18713,11],[-22.97610,-43.18749,15],[-22.97731,-43.18814,11],[-22.97866,-43.18869,11],[-22.97937,-43.18893,11],[-22.98014,-43.18915,11],[-22.98150,-43.18943,11],[-22.98314,-43.18942,11],
+      [-22.98387,-43.18926,11],[-22.98521,-43.18885,15],[-22.98656,-43.20856,11],[-22.98680,-43.21876,11]]),
+    [-22.9069,-43.1793,14,'stone'],[-22.8982,-43.1795,20,'stone'],[-22.9097,-43.1754,32,'stone'],[-22.9087,-43.1758,37,'stone'],   // Igreja de São Francisco da Penitência, Mosteiro de São Bento, Biblioteca Nacional, Museu Nacional de Belas Artes
     [-22.9039,-43.1739,28,'stone'],[-22.9036,-43.1743,29,'low'],[-22.8969,-43.1664,16,'stone'],[-22.9259,-43.1762,16,'stone'],   // Palácio Tiradentes, Paço Imperial, Ilha Fiscal, Palácio do Catete
     [-22.9056,-43.1805,23,'stone'],[-23.5351,-46.6353,52,'brick'],[-23.5330,-46.6408,60,'stone'],[-23.5434,-46.6341,30,'stone'],   // Igreja de São Francisco de Paula, Estação da Luz, Estação Júlio Prestes, Mosteiro de São Bento
     [-23.5417,-46.6294,66,'stone'],[-23.5856,-46.6097,28,'palace'],[-12.9747,-38.5092,40,'stone'],[-13.0103,-38.5329,20,'castle'],   // Mercado Municipal de São Paulo, Museu do Ipiranga, Igreja e Convento de São Francisco, Forte de Santo Antônio da Barra

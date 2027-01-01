@@ -408,7 +408,7 @@ export function theatroMunicipalRio(m) {
   m.skin(lift(-.5,28.6),lift(6.5,33),copper);
 }
 
-// A white saucer on a stem above the bay. The ramp starts at -Z.
+// A white saucer on a stem above the bay. The ramp comes from -Z.
 export function macNiteroi(m) {
   const {box,face,beam,skin,detail,night}=m, shellColour=0xf3f3ee, red=0xb5403a, floor=0xc9c4b6, pool=night?glow(0x6fb0c4):0x5f97a5, glass=night?glow(0xffe2a6):0x353c42;
   wash(m,[dark,red],.75,0xf2f4ff,.004);
@@ -421,18 +421,19 @@ export function macNiteroi(m) {
   lathe(m,0,0,[[9,17.4],[11.9,21,glass]],n,false);
   if(detail)for(let i=0;i<n;i++){const a=i*tau/n,q=(r,y)=>[r*Math.sin(a),y,r*Math.cos(a)];beam(q(17.5,9),q(21.1,11.9),.14,shellColour);}
   lathe(m,0,0,[[11.9,21],[12,21.8,shellColour],[14.8,25,shellColour],[15.1,25,shellColour],[15.5,22,shellColour],[16,8,shellColour],[16,.3,shellColour]],n);
-  // Ramp: two loops in opposite directions, red floor between white edges.
-  const path=[];
-  const arc=(cx,cz,r,a0,a1,k)=>{for(let i=path.length?1:0;i<=k;i++){const a=(a0+(a1-a0)*i/k)*Math.PI/180;path.push([cx+r*Math.sin(a),cz+r*Math.cos(a)]);}};
-  const k=detail?14:6;
-  arc(-15,-27.5,7.6,40,265,k);arc(-31.4,-24,9.2,85,-62,k);path.push([-22,-12.6],[-15.8,-8.6]);
+  // Ramp: surveyed from the street in the north, in two bends up to the door.
+  const way=[[-7,-63],[3,-62],[8,-60],[10,-56],[6,-48],[2,-44],[.5,-38],[4,-28.5],[9,-31],[13,-37],[15,-42],[13,-45.6],[10,-46.4],[7,-44],[6.4,-39],[11,-27],[9.6,-18.4]],path=[];
+  const k=detail?4:1,mix=(a,b,c,d,f)=>b+f/2*(c-a+f*(2*a-5*b+4*c-d+f*(3*b-a-3*c+d)));
+  for(let i=0;i<way.length-1;i++)for(let j=0;j<k;j++)path.push([0,1].map(o=>mix(way[Math.max(0,i-1)][o],way[i][o],way[i+1][o],way[Math.min(way.length-1,i+2)][o],j/k)));
+  path.push(way.at(-1));
   const len=[0];for(let i=1;i<path.length;i++)len.push(len[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));
-  const edge=i=>{const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=-(b[1]-a[1])/l*1.6,v=(b[0]-a[0])/l*1.6,[x,z]=path[i],y=.25+9.2*len[i]/len.at(-1);return [[x+u,y,z+v],[x-u,y,z-v]];};
+  const climb=i=>2.5+6.8*(len[i]/len.at(-1))**1.3;
+  const edge=i=>{const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=-(b[1]-a[1])/l*1.6,v=(b[0]-a[0])/l*1.6,[x,z]=path[i],y=climb(i);return [[x+u,y,z+v],[x-u,y,z-v]];};
   const drop=(p,d)=>[p[0],p[1]+d,p[2]];
   for(let i=1;i<path.length;i++) {
     const [a,b]=edge(i-1),[c,d]=edge(i);
     face(red,a,c,d,b);face(shellColour,drop(a,-.7),drop(b,-.7),drop(d,-.7),drop(c,-.7));
     for(const [e,f] of [[a,c],[d,b]]){face(shellColour,drop(e,-.7),drop(f,-.7),drop(f,1.05),drop(e,1.05));const o=(p,q)=>[p[0]+(q[0]-p[0])*.06,p[1],p[2]+(q[2]-p[2])*.06],g=o(e,e===a?b:c),h=o(f,f===c?d:a);face(shellColour,drop(h,0),drop(g,0),drop(g,1.05),drop(h,1.05));}
   }
-  if(detail)for(const i of [18,24]){const [x,z]=path[i];lathe(m,x,z,[[0,.8],[.25+9.2*len[i]/len.at(-1)-.7,.8,shellColour]],10,false);}
+  if(detail)for(const i of [42,58]){const [x,z]=path[i];lathe(m,x,z,[[-4,.8],[climb(i)-.7,.8,shellColour]],10,false);}
 }

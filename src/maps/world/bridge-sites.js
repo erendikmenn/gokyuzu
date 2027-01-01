@@ -7,6 +7,9 @@ import { offset } from './bridge-bend.js';
 const rad=Math.PI/180;
 const owned=[
   {lon:2.2920663,lat:48.8598642,bearing:134,ends:[-87,87],halfWidth:23},
+  // The tram on the arches of Lapa and the ramp of the museum of Niterói.
+  {lon:-43.179955,lat:-22.913027,bearing:15,ends:[-156,156],halfWidth:3},
+  {lon:-43.125829,lat:-22.907547,bearing:0,ends:[-22,22],halfWidth:14},
   ...landmarkSites.filter(s=>s.span && s.ends && s.halfWidth),
 ];
 

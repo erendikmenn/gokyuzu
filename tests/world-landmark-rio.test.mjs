@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 
@@ -50,5 +51,13 @@ for(const detail of [false,true]) {
   const mac=measure('mac-niteroi',detail);
   assert.equal(mac.hit([-60,2.5+5,20],[1,0,0]),undefined,'free below the saucer');
   mac.dispose();
+}
+// The models bring their own tram line and ramp, the map's bridges there go.
+for(const [lat,lon,bearing,mine,other] of [[-22.913027,-43.179955,15,[[1,-142],[0,139]],[[40,-142],[40,139]]],[-22.907934,-43.125868,0,[[-7,-63],[3,-62],[10,-56],[2,-44],[5,-26]],[[60,-80],[60,80]]]]) {
+  const x0=(180+lon)*16384/360,y0=8192*(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI),job={x:Math.floor(x0),y:Math.floor(y0)};
+  const span=40030228.88/16384*Math.cos(lat*Math.PI/180),a=bearing*Math.PI/180;
+  const way=list=>({kind:'path',level:1,width:3,length:200,start:{},end:{},points:list.map(([u,v])=>({x:(x0-job.x-.5)*span+u*Math.cos(a)-v*Math.sin(a),z:(y0-job.y-.5)*span+u*Math.sin(a)+v*Math.cos(a)}))});
+  assert.equal(unclaimed([way(mine)],job,span).length,0,'bridge of the model');
+  assert.equal(unclaimed([way(other)],job,span).length,1,'another bridge');
 }
 console.log('PASS Rio and São Paulo: statue, rock, stadium, arches, museums, theatres and bridge');
