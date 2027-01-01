@@ -88,6 +88,15 @@ c.leave(); mid.close();
   host.sendAway(host.players.find((p) => p.slot === guest.slot)); await until(() => guest.link === 'over', 'sent away'); assert.equal(guest.why, 'sent-away'); await new Promise((f) => setTimeout(f, 500)); assert.equal(guest.link, 'over', 'and does not come back by itself'); host.leave();
 }
 
+// ---- the page brings the sent-away along when the server is started again
+{
+  const shop = http.createServer(), own = attachOnline(shop, { verify: async (s) => ({ id: s, name: s }) }); shop.listen(0, '127.0.0.1'); await once(shop, 'listening');
+  const at = `ws://127.0.0.1:${shop.address().port}/online`, lines = new Set(); shop.on('connection', (s) => lines.add(s)); const member = (id) => [createClient({ url: at, WebSocket }), { aircraft: 'f16', mode: 'unarmed', token: null, session: async () => id }];
+  const [host, h] = member('ada'), [guest, g] = member('can'), r = await host.enter({ ...h, key: null, create: { map: 'ist', night: false, spawn: 'x' } }); await guest.enter({ ...g, room: r.room }); host.sendAway(host.players.find((p) => p.slot === guest.slot) || guest.players[1]); await until(() => guest.link === 'over', 'sent away');
+  own.rooms.forget(r.room); for (const s of lines) s.destroy(); await until(() => host.link === 'off', 'off'); await until(() => host.link === 'on', 'brought back');
+  await assert.rejects(guest.enter({ ...g, room: r.room }), { why: 'sent-away' }); host.leave(); guest.leave(); own.close(); shop.close(); shop.closeAllConnections?.();
+}
+
 // ---- what would have ended the server ends one line at most
 const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: VERSION, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
 assert.equal(JSON.parse((await once(bad, 'message'))[0]).why, 'gone'); bad.close();

@@ -185,10 +185,21 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
   assert.equal(m('ada').enter({ ...back, reopen: told, key: r.key }).owner, 2 - 1, 'whoever opened it has it again');
   // made-up ones, and ones from outside, do nothing
   const before = JSON.stringify(m('eda').enter({ ...back, reopen: { ...told, secret: 'x', away: ['a'.repeat(16)] } }).reopen); assert.equal(before, JSON.stringify(told)); assert.equal(JSON.stringify(m('eda').enter({ ...back, reopen: { ...told, away: [1, 'x', null, {}] } }).reopen), before);
+  // made-up ones push out nobody's: not on a running server, not in what the others keep, not after a restart; also when the room is full
+  const junk = (k) => Array.from({ length: 10 }, (_, i) => `${k}`.padStart(4, '0') + `${i}`.padStart(12, '0'));
+  { const o = m('o1'), w = o.enter({ create }), x = m('x1'), xw = x.enter({ room: w.room }); let me = x; for (let k = 0; k < 22; k++) { me = m('x1'); assert.equal(me.enter({ room: w.room, token: xw.token, reopen: { ...xw.reopen, away: junk(k) } }).type, 'welcome'); }
+    o.say({ type: 'away', slot: xw.slot, name: 'x1' }); assert.equal(me.closed, 4002); assert.equal(m('x1').enter({ room: w.room }).why, 'sent-away');
+    m('y1').enter({ room: w.room, reopen: { ...xw.reopen, away: junk(77) } }); const kept = o.texts.findLast((q) => q.type === 'reopen').reopen; assert.equal(kept.away.length, 10);
+    rooms.forget(w.room); const first = m('x1'); for (let k = 0; k < 22; k++) m('x1').enter({ room: w.room, reopen: { ...xw.reopen, away: junk(k) } }); first.enter({ room: w.room, reopen: xw.reopen }); for (let i = 0; i < 7; i++) assert.equal(m(`f${i}`).enter({ room: w.room }).type, 'welcome'); assert.equal(m('f9').enter({ room: w.room }).why, 'full');
+    const again = m('o1').enter({ room: w.room, reopen: kept, key: w.key }); assert.equal(again.type, 'welcome'); assert.equal(first.closed, 4002); assert.equal(m('x1').enter({ room: w.room }).why, 'sent-away'); assert.ok(again.reopen.away.includes(kept.away[0]), 'kept for the next restart');
+    // the others see who was taken out; and whoever opened a room is not shut out of it
+    rooms.forget(w.room); const sly2 = m('x1'); sly2.enter({ room: w.room, reopen: xw.reopen }); const eye = m('f1'); eye.enter({ room: w.room }); m('f2').enter({ room: w.room, reopen: kept }); assert.ok(!eye.texts.findLast((q) => q.type === 'players').players.some((q) => q.name === 'x1'));
+    rooms.forget(w.room); const g = m('f3'); g.enter({ room: w.room, reopen: kept }); t += HOLD_MS + 1; rooms.tick(); const noKey = m('o1').enter({ room: w.room }); g.say({ type: 'away', slot: noKey.slot, name: 'o1' }); assert.equal(m('o1').enter({ room: w.room }).why, 'sent-away'); assert.equal(m('o1').enter({ room: w.room, key: w.key }).type, 'welcome'); }
   // whoever opened it does not come: after a while it is the first one's
   rooms.forget(r.room); const first = m('ece'); assert.equal(first.enter({ ...back, reopen: told }).owner, -1); t += HOLD_MS + 1; rooms.tick(); assert.equal(first.texts.at(-1).owner, 0);
   // a made-up secret does not lift the limit on guesses
   for (let i = 0; i < LIMITS.passTriesAll; i++) m(`g${i}`).enter({ room: r.room, pass: `guess ${i}` }); const g = m('g0'); assert.equal(g.enter({ room: r.room, pass: 'kilit 1', reopen: { ...told, secret: 'made up' } }).why, 'slow'); assert.equal(g.enter({ room: r.room, pass: 'kilit 1', reopen: told }).type, 'welcome');
+  for (let i = 0; i < 1100; i++) m(`h${i}`).enter({ room: r.room, pass: `guess ${i}` }); assert.equal(m('h1').enter({ room: r.room, pass: 'kilit 1' }).why, 'slow', 'a thousand accounts get no second try either');
 }
 // ---- locked on to somebody: everybody is told, a ghost is never marked, and it ends with whoever it was on
 {
