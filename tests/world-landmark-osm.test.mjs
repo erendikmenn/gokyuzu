@@ -258,7 +258,7 @@ const surveyed={
   'shanghai-tower':[129,166,166,170,170,486,674,1817,2054,2307,2505,2877,3106,3434,4427,4460,5457,6534],
   'shanghai-wfc':[76,79,80,81,179,180,288,299,541,544,1240,1251,12545],
   'jin-mao':[212,296,300,300,1811,3193,6111],
-  'n-seoul-tower':[22,73,73,215,432,513,3388,3392],
+  'n-seoul-tower':[22,73,73,215,432,473,513,3388,3392],
   'lotte-world-tower':[23,26,28,30,78,95,115,125,128,142,145,147,156,162,196,202,249,274,332,403,464,518,566,595,636,939,1227,2357,2663,4208,4463,4699],
   'building-63':[16,300,485,515,641,1604,4370],
   'cctv-headquarters':[3194,3415,8367,9296],
@@ -520,10 +520,11 @@ const open=[10437,21260,1003,45130];
 // its crown is open. The bowl of the stadium, the podium round the World
 // Financial Center, the yards of two palaces, the neck of the main roof of the
 // Meridian Gate, the lake side of the opera, the sloping roof of CCTV and the
-// seams of Lotte differ by some metres.
+// seams of Lotte differ by some metres. The splayed legs of the mast next to
+// N Seoul Tower are an open lattice below its first landing.
 const loose={'shanghai-tower':{486:310,1817:1120,2877:320,6534:440},'birds-nest':{928:570,2293:435,2684:415,4554:1720,8577:2550,9628:505,12820:3150},
   'shanghai-wfc':{12545:465},'forbidden-city':{1787:430},'meridian-gate':{1628:420},gyeongbokgung:{4641:450},'grand-theatre':{27681:3080},
-  'cctv-headquarters':{9296:3420},'lotte-world-tower':{4208:445,4463:635}};
+  'cctv-headquarters':{9296:3420},'n-seoul-tower':{473:225},'lotte-world-tower':{4208:445,4463:635}};
 // Parts of a palace of less than 130 m² are left out: ramps, guard rooms, side
 // gates, and the small pieces into which the map cuts eaves and roofs. The map
 // has the Meridian Gate at 45 m in place of 38 and the Hall of Supreme Harmony
