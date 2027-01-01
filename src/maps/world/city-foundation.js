@@ -13,7 +13,8 @@ export const plinth=5;
 // of more floors on a deep drop, and draw the rest as plain masonry. The
 // extrusion marks walls whose V is zero at the entrance: the low six bits of
 // their alpha are the last V with windows, in halves. The alpha is over .5 on
-// every other wall, and below a large plan on gentle ground.
+// every other wall, and below a large plan on gentle ground. The light of the
+// street is as strong along a foundation as at the entrance.
 export function applyCityFoundation(material) {
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
   material.onBeforeCompile=function(shader,renderer) {
@@ -23,6 +24,7 @@ export function applyCityFoundation(material) {
       .replace('vTint = aTint.rgb;','vTint = aTint.rgb;\nvFooting = aTint.a>.5 ? 1e4 : -.5*mod(floor(255.*aTint.a+.5),64.);');
     shader.fragmentShader=shader.fragmentShader
       .replace('varying vec3 vTint;','varying vec3 vTint;\nvarying float vFooting;')
+      .replace('exp2(-0.74 * abs(vFacade.y))','exp2(-0.74 * max(vFacade.y, 0.))')
       .replace('vec4 cityAlb =',`bool footing=vFooting<1.&&vFacade.y<vFooting-.001;
 if(footing)cityUV.z=${named.blank_stucco.index}.;
 vec4 cityAlb =`)

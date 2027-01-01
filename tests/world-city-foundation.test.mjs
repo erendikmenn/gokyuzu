@@ -132,5 +132,6 @@ for(const m of [layers.material,layers.materialFar]) {
   assert.ok(at>0);
   for(const name of ['tCityAlbedo','tCityMat','tCityNrm'])assert.ok(s.fragmentShader.indexOf('texture('+name+', cityUV)')>at,name);
   assert.ok(s.fragmentShader.includes('if(footing)cityTint='));
+  assert.ok(!s.fragmentShader.includes('abs(vFacade.y)')&&s.fragmentShader.includes('exp2(-0.74 * max(vFacade.y, 0.))'),'the street lights a foundation');
 }
 console.log('PASS foundations: marked walls, picture scale down a slope, whole floors of windows and plain masonry');
