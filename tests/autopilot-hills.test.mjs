@@ -97,7 +97,7 @@ for (const id of ['f16', 'f4', 'a320neo', 'b737']) {
   } });
   assert.ok(!v.crash && from && Math.abs(nose - 90) < 2, `${id}: heading ${nose.toFixed(0)}° (${v.crash} ${v.events})`);
   // a route without a runway to land on: the ridge before its end, and one after it
-  for (const [ahead, told] of [[9000, 'nav:hold'], [-9000, 'nav:end,nav:hold']]) {
+  for (const [ahead, told] of [[9000, 'nav:hold'], [-9000, 'nav:hold'], [-17000, 'nav:end,nav:hold']]) {
     const r = await flyApproach(id, { over: { at: 3000, alt: 900 }, high: 300, fast: 40, nm: 14, seconds: 700, relief: ridge(ahead, 1500) });
     assert.ok(!r.crash && r.events.join() === told && lowest(r) > 60, `${id}: no runway, ridge at ${ahead} m: ${lowest(r).toFixed(0)} m (${r.crash} ${r.events})`);
   }
@@ -143,5 +143,30 @@ for (const id of ['f16', 'f4']) for (const retryAt of [130, 205, 310]) {
 for (const [id, via, alt, high, nm, ridgeAt, top, w] of [['nf5', 28800, 2660, -315, 15.86, 20600, 2470, 1280], ['f4', 28920, 3470, -660, 15.82, 21020, 2460, 1200], ['a350', 28750, 2010, -475, 16.71, 21660, 2070, 1230]]) {
   const r = await flyApproach(id, { over: { via, at: 3000, alt }, high, fast: 0, nm, seconds: 400, relief: ridge(ridgeAt, top, w) });
   assert.ok(!r.crash && at(r, 'hold') === 0 && lowest(r) > 300, `${id}: ${lowest(r).toFixed(0)} m over the ridge ahead of the climb (${r.crash} ${r.events})`);
+}
+
+// another route chosen after a go-around, over a ridge wider than a circle: its first leg is looked at as well
+for (const id of ['a320neo', 'b737']) for (const [ridgeAt, top] of [[-18000, 3000], [-20000, 3400]]) {
+  let chosen = false;
+  const r = await flyApproach(id, { high: 700, fast: 40, nm: 3, seconds: 420, relief: ridge(ridgeAt, top, 2500), act: (t, f, input, events) => {
+    if (chosen || t < 45 || !events.length) return;
+    chosen = true;
+    const p = f.position;
+    f.route.clear();
+    f.route.setPosition(p.x, p.z, f.heading * Math.PI / 180);
+    f.route.add(p.x + 40000 * END.dx, p.z + 40000 * END.dz, { alt: 3500 });
+    f.command('nav');
+  } });
+  assert.ok(!r.crash && r.events.join().startsWith('nav:unstable,nav:hold') && lowest(r) > 300, `${id}: ${lowest(r).toFixed(0)} m on the new route to the ridge (${r.crash} ${r.events})`);
+}
+
+// flat land is no hill: on the way down to a low point with a high one after it, nor at a low altitude after the route's end
+for (const id of ['f16', 'f4', 'a320neo']) {
+  for (const via of [28000, 30000, 32000, 34000]) {
+    const r = await flyApproach(id, { over: { via, viaAlt: 150, at: 3000, alt: 2000 }, high: 500, fast: 60, nm: 21, seconds: 120 });
+    assert.ok(!r.crash && at(r, 'hold') < 0, `${id}: down to 150 m and up again (${r.crash} ${r.events})`);
+  }
+  const r = await flyApproach(id, { over: { at: 9000, alt: 100 }, high: -500, fast: 40, nm: 8, seconds: 200 });
+  assert.ok(!r.crash && r.events.join() === 'nav:end' && Math.abs(r.trace.at(-1).agl - 97) < 15, `${id}: ${r.trace.at(-1).agl.toFixed(0)} m kept after the end of the route (${r.crash} ${r.events})`);
 }
 console.log('PASS', FDM, 'a go-around in rough air, a sinking turn, the runway chosen again');
