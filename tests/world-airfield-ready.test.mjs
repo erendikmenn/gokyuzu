@@ -16,7 +16,9 @@ for (const regional of [undefined,'sf','ist','tr']) {
   site.dispose();
 }
 function initialBoard(object,site) {
-  const gate=site.gate, before=structuredClone(gate);
+  const gate=site.gate;
+  gate.inbound=true;   // (the ground services say so from the touchdown)
+  const before=structuredClone(gate);
   const marker=object.getObjectByName('world-gate-'+gate.icao);
   const board=marker.getObjectByName(gate.label), locator=marker.getObjectByName('gate-locator');
   assert.ok(board.visible && !locator.visible,'no approach clone at the aircraft origin before the first tick');

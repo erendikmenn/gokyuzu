@@ -146,7 +146,7 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
 // must use the same filtered list as clicking "Uç".
 {
   const {worldAnchor}=await import('../src/maps/world/game-map.js');
-  const {startOptions}=await import('../src/maps/world/plan-gate.js');
+  const {startOptions,linkedStart}=await import('../src/maps/world/plan-gate.js');
   const {routeWarning}=await import('../src/maps/world/game-route.js');
   const {default:assert}=await import('node:assert/strict');
   const airliner={id:'a350',name:'Airbus A350-900',category:'airliner',role:'Yolcu uçağı'};
@@ -161,7 +161,19 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
   const choices=a=>startOptions(data.spawns,apt,a);
   assert.deepEqual(choices(airliner).filter(s=>s.airport&&!s.gate).map(s=>s.runwayEnd),['08L','26R']);
   assert.equal(choices({id:'a320neo',category:'airliner'}).filter(s=>s.airport&&!s.gate).length,4);
-  assert.equal(choices({category:'helicopter'}).length,data.spawns.length);
+  // A stand is for airliners. A helicopter keeps every other start, and the
+  // source list keeps the stand for a flight saved there.
+  const stand=data.spawns.find(s=>s.gate);
+  assert.ok(stand && choices(airliner).includes(stand));
+  assert.deepEqual(choices({category:'helicopter'}),data.spawns.filter(s=>!s.gate));
+  assert.deepEqual(choices({category:'fighter'}).filter(s=>s.gate),[]);
+  for(const a of AIRCRAFT)assert.ok(a.category==='airliner' || !data.spawns.find(s=>s.id===data.defaultSpawns[a.id]).gate,a.id);
+  const link=(a,id)=>linkedStart(data.spawns,apt,a,id);
+  assert.equal(link(airliner,stand.id),stand.id);
+  assert.equal(link({category:'fighter'},stand.id),null,'a link does not put a fighter at a stand');
+  assert.equal(link({category:'helicopter'},stand.id),null);
+  assert.equal(link({category:'fighter'},'WORLD-LFPG-08H'),'WORLD-LFPG-08H','other starts stay explicit');
+  assert.equal(link(airliner,'nowhere'),null);
   const grass=worldAnchor({...record,runways:record.runways.slice(0,1)});
   const short=grass.runways.airports[0];
   assert.match(routeWarning({airports:[apt,short]},airliner),/uygun iniş pisti/);
@@ -187,6 +199,15 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
   jet.click();
   assert.ok(!grassButton());
   assert.ok(buttons().some(s=>s.title.includes('08L') && s.getAttribute('aria-checked')==='true'));
+  const standButton=()=>buttons().find(s=>/Parkta/.test(s.title));
+  assert.ok(standButton());
+  standButton().click();
+  assert.equal(standButton().getAttribute('aria-checked'),'true');
+  heli.click();
+  assert.ok(!standButton() && buttons().filter(s=>s.getAttribute('aria-checked')==='true').length===1);
+  assert.doesNotMatch(buttons().find(s=>s.getAttribute('aria-checked')==='true').title,/Parkta/);
+  jet.click();
+  buttons().find(s=>/Pist 08L/.test(s.title)).click();
   box.querySelector('.gkm-fly').click();
   assert.equal((await result).spawnId,'WORLD-LFPG-08L');
   check('aircraft changes filter stale world starts, retain helicopter options and fall back to flight over short fields',true);

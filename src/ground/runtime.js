@@ -104,7 +104,15 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     manualNotice($t('Kontrol sende. ') + status + (warning ? ' ' + warning : ''), rolling && !warning);
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
-  let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false, assistOff=false, noted=false, landed=false, lined=0;
+  let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false, inbound=false, called=false, lit;
+  let assistOff=false, noted=false, landed=false, lined=0;
+  // The arrow over the stand: from touchdown, or a call for a stand, to the tow.
+  const guideIn=(gate,on)=>{
+    inbound=on;
+    if(lit && lit!==gate)lit.inbound=false;
+    lit=gate;
+    if(gate)gate.inbound=on;
+  };
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop,pause=null) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -129,6 +137,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // should not load its fleet. Retain the existing 700 m release
       // margin to keep the same paint and poses on a circling approach.
       const gate=apt?.gate;
+      // The model reports a hop after the touchdown as a takeoff, and not the
+      // contact that ends it. Only a climb away ends the way in.
+      guideIn(gate,inbound && (f.onGround || f.agl<30));
       const range=gate ? Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
         f.position.y-(gate.elevation??f.position.y)) : Infinity;
       const close=range<(bay?.gate===gate?3700:3000);
@@ -264,6 +275,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(ticket)suspended={ticket,trip,field,allocator};
       else allocator.release(trip.stop);
       if(!field.gate)setBay(null,null);
+      // A call taken back before a departure leaves no arrow behind.
+      if(called){called=false;guideIn(field.gate,false);}
       // On a runway assisted flight takes a push above 12% throttle as the
       // take-off. A jet handed back while it rolls stays without it: the
       // pilot taxis on, and decides at the runway (offerAssist).
@@ -381,7 +394,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     }
     forgetReturn();
     allocator = stands; field = apt;
-    if (apt.gate) apt.gate.departing=false;
+    called=!inbound;
+    guideIn(apt.gate,true);
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields || !state.navRoute ? null : nextRunway(world, f, apt.meta.icao);
@@ -448,7 +462,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     trip.act(action);
     // The simulation can run through a whole tow between two render calls.
     // Retire the inbound aid when the driver actually releases the brake.
-    if(field.gate && trip.phase==='towing') field.gate.departing=true;
+    if(trip.phase==='towing') {called=false;guideIn(field.gate,false);}
     atc.update(trip,0);
     if (trip.phase === 'done') {
       finish(action!=='depart', action==='manual' || action==='depart' || (phase==='route' && action==='next'));
@@ -507,7 +521,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return true;
     },
     reset() {
-      if (bay?.gate) bay.gate.departing=false;
+      guideIn(nearby(world,f)?.gate,false);
       gatePending=false; finish(); setBay(null,null);timer=0;
     },
     control(inp, dt) {
@@ -536,6 +550,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       else {
         if (phase !== trip.phase) {
           if(trip.phase==='route') director.end();
+          if(trip.phase==='parked')guideIn(field.gate,false);
           atc.update(trip,0);
           onService?.(trip.phase);
         }
@@ -572,6 +587,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('crash', () => finish(false));
   f.on('touchdown', info => {
     landed=true;
+    guideIn(nearby(world,f)?.gate,true);
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {
