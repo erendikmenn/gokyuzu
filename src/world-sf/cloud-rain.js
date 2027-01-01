@@ -111,14 +111,17 @@ export function rainTriangles() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, 3, -1, 1, -1, 3, 1, -1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); return g;
 }
 
+/** The map as a shader reads it: dry, until createCloudRain has filled it in. */
+export const rainUniforms = () => ({ tRain: { value: null }, uRainAt: { value: new THREE.Vector4(0, 0, 1 / MAP.size, 0) }, uRainWind: { value: new THREE.Vector2() } });
+
 /**
  * @param {{stage, field, march, volume, noise, env, terrain: ({getHeight: (x: number, z: number) => number}|null), closed?: number}} o  closed: how much of the sky sheets of cloud cover
  * One object for the whole of the rain: `mesh` for the stage, update(cam, all) once a frame before the clouds, render(cam, …) after them.
  */
-export function createCloudRain({ stage, field, march, volume, noise, env, terrain, storm, closed = 0 }) {
+export function createCloudRain({ stage, field, march, volume, noise, env, terrain, storm, closed = 0, map = rainUniforms() }) {
   const { n, size, snap } = MAP, bytes = [0, 1].map(() => new Uint8Array(n * n * 4)), night = env.night > 0;
   const textures = bytes.map((b) => { const t = new THREE.DataTexture(b, n, n, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; });
-  const map = { tRain: { value: textures[0] }, uRainAt: { value: new THREE.Vector4(0, 0, 1 / size, 0) }, uRainWind: { value: new THREE.Vector2(field.wind.x, field.wind.z) } };
+  map.tRain.value = textures[0]; map.uRainWind.value.set(field.wind.x, field.wind.z);
   let front = 0, at = null, goal = null, row = 0, wet = 0, count = 0;
   const step = size / n;
   /** The map again, some rows a frame, when the camera has moved on. */

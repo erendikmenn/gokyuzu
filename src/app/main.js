@@ -437,14 +437,20 @@ function checkCruiseMap() {
   }
 }
 
+const skyWanted = () => cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
+let cloudPlan = null;   // (a promise: what the programs of the world have to know of the clouds while it is being made)
+function planSky() {
+  const sky = skyWanted();
+  return (cloudPlan = sky && loadCode(() => import('../world-sf/cloud-plan.js')).then((m) => m.planClouds(sky)).catch((e) => { console.warn('[clouds] no plan', e); return null; }));
+}
 async function prepareClouds() {
-  const sky = cloudsWanted({ params, quality, device: detectDevice(), webgl: rendererKind === 'webgl' && !reversedZ && maskMode === null });
+  const sky = skyWanted();
   if (!sky) return;
   // Checkpoints store the full signed seed, URL seeds are normalized.
   if (cruiseMap) sky.seed = savedCruise.weather.clouds.seed;
   try {
     const { installClouds } = await loadCode(() => import('../world-sf/clouds.js'));
-    state.clouds = installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra' });
+    state.clouds = installClouds({ renderer, state, wanted: sky, params, fine: quality.id === 'ultra', plan: await cloudPlan });
     // Restore set the complete weather, including the initial cloud share.
     // Later visibility changes keep the winds and gusts of that flight.
     if (cruiseMap) state.clouds.fly?.({ setWeather({ clouds }) {
@@ -537,7 +543,7 @@ async function start() {
       ? { x: resumed.x, z: resumed.z, ...(savedCruise && map.id === 'world' && { y: savedCruise.y, airborne: true }) }
       : { x: spawn.x, z: spawn.z, y: spawn.altitude, airborne: spawn.airborne, final: spawn.final };
     const madeFor = quality;
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, air: plan?.mission.air, slowLine: state.slowLine ||= slowLine(),
+    state.world = await createSFWorld({ clouds: plan || choice.duel ? null : planSky(), scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: state.night, sun: plan?.mission.sun, air: plan?.mission.air, slowLine: state.slowLine ||= slowLine(),
       lights: !backend.isNode && (params.get('link') ?? (quality.deviceClass === 'desktop' && !switchedOff('link', detectDevice()) ? '1' : '0')) === '1' ? aircraftP : null,
       player: () => (state.view || state.flight)?.position });   // (what is solid and comes late waits until the aircraft is elsewhere)
     if (quality !== madeFor) liveQuality.show(quality);   // (picked while the world was being made)

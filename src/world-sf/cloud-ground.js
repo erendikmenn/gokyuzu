@@ -45,9 +45,23 @@ export function clearShade({ uCloudAt, uCloudSun }) {
  * Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already; beyond: the mean light outside
  * the map; over: how much of the sky is covered by a sheet; rain: the map's uniforms (cloud-rain.js), or null where it never rains; storm: those of cloud-storm.js.
  */
-export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null, storm = null } = {}) {
-  const uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(0, 0, 1, beyond) }, uCloudOver: { value: over }, ...rain, ...storm };
+export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null, storm = null, uniforms = null, late = false } = {}) {   // uniforms: those of a plan (cloud-plan.js), whose hook is there already; late: but the terrain's materials were there before it
+  const planned = !!uniforms;
+  uniforms ??= groundUniforms({ rain, storm });
+  uniforms.uCloudShade.value = shade.texture; uniforms.uCloudAt.value = shade.at; uniforms.uCloudSun.value.set(0, 0, 1, beyond); uniforms.uCloudOver.value = over;
   aimShade(uniforms, sunDir);
+  if (planned && !late) return uniforms;
+  if (!planned) hookGround(uniforms, { rain: !!rain, storm: !!storm });
+  const seen = new Set();
+  terrain.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.name === 'sf-terrain' && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } });
+  return uniforms;
+}
+
+/** What the materials of the ground and of all that stands on it ask: no cloud yet. */
+export const groundUniforms = ({ rain = null, storm = null } = {}) => ({ uCloudShade: { value: null }, uCloudAt: { value: NO_SHADE }, uCloudSun: { value: new THREE.Vector4(0, 0, 1, 1) }, uCloudOver: { value: 0 }, ...rain, ...storm });
+
+/** The terrain's part of it: for every material of the ground whose program is made from now on. */
+export function hookGround(uniforms, { rain = false, storm = false } = {}) {
   terrainMaterialState.clouds = (sh) => {
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);
@@ -58,9 +72,6 @@ export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain
     // wet land: darker, and with a sheen of the grey sky at a low angle (snow stays as it is: up there it falls as snow)
     if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( ${here}.xz ) * sfLandA * ( 1.0 - sfSnow ); ${darker( '0.34 * wet' )} material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
   };
-  const seen = new Set();
-  terrain.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.name === 'sf-terrain' && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } });
-  return uniforms;
 }
 
 /** Put a change behind whatever else a material does to its shader; `tag` keeps its program apart from the unchanged one's. */
@@ -102,6 +113,7 @@ export function shadeStanding(scene, uniforms, { storm = false, night = false } 
 ${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
   };
   const painted = (sh) => {
+    if (sh.fragmentShader.includes('vCloudView')) return;
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vCloudView;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\n vCloudView = mvPosition.xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vCloudView;\n${PARS}void main() {`)
@@ -115,9 +127,14 @@ ${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( c
       else if (m.name === PAINTED && !night) after(m, 'shade', painted);
     }
   };
-  const ring = scene.getObjectByName('sf-horizon-ring'); if (ring) visit(ring);   // (the land beyond the terrain's tiles)
-  const bank = scene.getObjectByName('sf-fogbank'); if (bank) shadeBank(bank.material, uniforms);
-  return (part) => { if (part) part.traverse(visit); else for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
+  const look = (part) => { if (part) part.traverse(visit); else for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
+  /** The land beyond the terrain's tiles and San Francisco's fog bank: once, when they are there. */
+  look.edges = () => {
+    const ring = scene.getObjectByName('sf-horizon-ring'); if (ring) visit(ring);
+    const bank = scene.getObjectByName('sf-fogbank'); if (bank && !seen.has(bank.material)) { seen.add(bank.material); shadeBank(bank.material, uniforms); }
+  };
+  look.edges();
+  return look;
 }
 
 /** San Francisco's fog bank (environment-fogbank.js) lights itself with the sun of a clear day: under a cloud it is grey too. */
@@ -137,7 +154,7 @@ function shadeBank(m, uniforms) {
 export function wetPavements(airports, uniforms) {
   const seen = new WeakSet();
   const wet = (m) => after(m, 'wet', (sh) => {
-      if (!sh.fragmentShader.includes('varying vec2 vWxz;')) return;
+      if (!sh.fragmentShader.includes('varying vec2 vWxz;') || sh.fragmentShader.includes('float sfWetAt(')) return;
       Object.assign(sh.uniforms, uniforms);
       sh.fragmentShader = sh.fragmentShader.replace('varying vec2 vWxz;', 'varying vec2 vWxz;' + WET)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>

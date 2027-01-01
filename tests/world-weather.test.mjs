@@ -1,5 +1,6 @@
 // node tests/world-weather.test.mjs [--webgl]
 import assert from 'node:assert/strict';
+import { planClouds } from '../src/world-sf/cloud-plan.js';
 import { BufferGeometry,Group,Mesh,MeshBasicMaterial,MeshStandardMaterial,ShaderLib } from 'three';
 
 // Playwright needs the host's clock before the SF CPU fixture installs its own.
@@ -200,6 +201,46 @@ for (const world of [true,false]) {
   assert.match(tar.customProgramCacheKey(),/shadewet$/,world ? 'World' : 'a map of its own');
   game.dispose();
 }
+// The game tells the world of its clouds before it is made (main.js). Then
+// nothing changes its program when they come, and every uniform a program
+// has got hold of is the one that is filled in. Another hour or weather
+// than planned: as if there had been no plan.
+for (const [kind,night] of [['parcali',false],['yagmur',false],['firtina',true]]) {
+  const plan = planClouds({kind,seed:5}), hall = new MeshStandardMaterial(), tar = new MeshStandardMaterial({name:'apt-runway'});
+  const programs = [], look = m=>[m.version,m.customProgramCacheKey()];
+  let all;
+  const game = await cloudFlight({kind,night,plan,before({scene}) {
+    plan.begin(scene,night);
+    for (const [key,v] of [['uCloudAt',0],['uCloudSun',1],['uRainAt',0]]) {
+      const u = plan.uniforms[key]?.value;
+      if (u) assert.equal(key==='uCloudSun' ? u.z : u.w,v,key+' says nothing yet');
+    }
+    scene.getObjectByName('world-terrain').add(layerOf('native-region-tr').add(layerOf('airports',hall,tar)));
+    plan.dress();
+    all = new Set();
+    scene.traverse(o=>{ for (const m of [].concat(o.material||[])) all.add(m); });
+    all = [...all].map(m=>[m,look(m)]);
+    const shader = {uniforms:{},vertexShader:'',fragmentShader:ShaderLib.standard.fragmentShader};
+    hall.onBeforeCompile(shader,null);
+    programs.push(shader.uniforms);
+  }});
+  assert.match(tar.customProgramCacheKey(),kind==='parcali' ? /[^t]shade$/ : /shadewet$/);
+  for (const [m,was] of all) assert.deepEqual(look(m),was,m.name+' is not linked again');
+  assert.equal(game.clouds.ground,plan.uniforms);
+  game.draw(300);
+  const [u] = programs, {shade} = game.clouds.volume;
+  assert.ok(u.uCloudShade.value===shade.texture && u.uCloudAt.value===shade.at && u.uCloudAt.value.w===1);
+  if (game.clouds.rain) assert.ok(u.tRain===game.clouds.rain.map.tRain && u.tRain.value?.image && u.uRainAt.value.w===1);
+  assert.equal(!!u.uBolt,kind!=='parcali');
+  game.dispose();
+}
+for (const begun of [['yagmur',false],['parcali',true]]) {
+  const plan = planClouds({kind:begun[0],seed:5});
+  const game = await cloudFlight({kind:'parcali',plan,before:({scene})=>plan.begin(scene,begun[1])});
+  assert.notEqual(game.clouds.ground,plan.uniforms);
+  game.dispose();
+}
+assert.equal(planClouds({kind:'levha',seed:1}),null);
 const day = await rainFlight(false), night = await rainFlight(true);
 assert.ok(night.light>0 && night.light<day.light*.5);
 assert.equal(day.rate,night.rate);
