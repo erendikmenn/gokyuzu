@@ -136,7 +136,7 @@ for(const detail of [false,true]) {
   // podium only on the far corner.
   const t=measure('cctv-headquarters',detail);
   assert.ok(t.hit([-40,0,50],[0,1,0])?.y>155,'free under the overhang');
-  close(t.roof(40,-60),45,1,'podium');assert.ok(t.roof(-50,-50)>225,'high tower');assert.ok(t.roof(50,50)>205,'low tower');t.dispose();
+  close(t.roof(40,-60),45,1,'podium');close(t.roof(-50,-50),231.7,1,'high tower');close(t.roof(50,50),197.8,1,'low tower');t.dispose();
 
   // National Stadium: 332 by 296 metres, open in the middle.
   const n=measure('birds-nest',detail);

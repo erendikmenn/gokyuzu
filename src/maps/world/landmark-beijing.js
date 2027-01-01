@@ -13,8 +13,9 @@ export function cctvHeadquarters(m) {
   const X=[y=>-W+lean*y,y=>-W+lean*y+a,y=>W-lean*y-b,y=>W-lean*y];
   const Z=[y=>-D+lean*y,y=>-D+lean*y+c,y=>D-lean*y-d,y=>D-lean*y];
   const p=(i,j,y)=>[X[i](y),y,Z[j](y)];
-  // The roof falls from 234 metres over the northern tower to 210.
-  const roof=(i,j)=>{ let y=222;for(let k=0;k<4;k++)y=234-24*(X[i](y)-X[0](234)+Z[j](y)-Z[0](234))/(X[3](210)-X[0](234)+Z[3](210)-Z[0](234));return y; };
+  // The roof is one plane, from 234 metres over the northern tower down to 194
+  // over the southern one.
+  const roof=(i,j)=>{ let y=214;for(let k=0;k<4;k++)y=234-40*(X[i](y)-X[0](234)+Z[j](y)-Z[0](234))/(X[3](194)-X[0](234)+Z[3](194)-Z[0](234));return y; };
   const lerp=(u,v,t)=>u.map((q,k)=>q+(v[k]-q)*t);
   function side(A,B,C,E,seed,height) {
     const w=Math.hypot(B[0]-A[0],B[2]-A[2]);
