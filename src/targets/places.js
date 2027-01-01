@@ -20,7 +20,7 @@ const SEA = [['ship', 0, 0, 60], ['drone', -700, 1200, 240, 600]];
 const PAIR = [['ship', 0, 0, 15], ['ship', 620, -410, 340], ['drone', 900, 1500, 120, 900]];
 
 export const PLACES = [
-  { id: 'hint', lat: -22, lon: 80, things: SEA },
+  { id: 'kuzey-pasifik', lat: 40, lon: -150, things: SEA },
   { id: 'guney-atlas', lat: -28, lon: -22, things: PAIR },
   { id: 'atlas', lat: 41.5, lon: -17, things: SEA },
   { id: 'atlas-platform', lat: 41.43, lon: -16.97, things: CAMP },

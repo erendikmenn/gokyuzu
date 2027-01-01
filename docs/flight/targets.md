@@ -26,10 +26,10 @@ about 8 km from one of the five. No group stands in a country: an earlier list h
 have been struck in recent years, and it was given up for that reason.
 
 The places are in water more than 3,000 m deep, more than 60 km from the cables on the public cable map (its lines are approximate) and
-outside every country's 200-mile zone; the one in the North Atlantic lies above seabed that Portugal claims beyond its zone. Places near a
-shrine, a cable, a missile range and a boat that was lost with most of its people were tried and left. None of the groups stands for a real
-installation or a real attack. We searched lists of wrecks since 1900, U-boat losses and reports of recent attacks and lost migrant boats:
-no wreck with known deaths was found within 60 km of the five points. Such lists are not complete.
+outside every country's 200-mile zone; the two in the North Atlantic lie above seabed that Portugal claims beyond its zone. Places near a
+shrine, a cable, a missile range, an area announced for falling space debris and a boat that was lost with most of its people were tried and
+left. None of the groups stands for a real installation or a real attack. We searched lists of wrecks since 1900, U-boat losses and reports
+of recent attacks and lost migrant boats: no wreck with known deaths was found within 60 km of any of them. Such lists are not complete.
 
 The test checks what the data in the repository can show:
 
@@ -42,7 +42,7 @@ The test checks what the data in the repository can show:
 | 30 km | airports | only where the airport data is at hand (not in CI) |
 
 That the places are sea is known from charts: the test does not check it. They are far away: about 700 km from the nearest long runway
-(Porto) in the North Atlantic, 1,000 km in the Pacific and the South Pacific, 1,800 km and more in the others.
+(Porto) in the North Atlantic, 1,000 km in the eastern Pacific and the South Pacific, 1,800 km and more in the others.
 
 ## In a flight
 
