@@ -73,7 +73,7 @@ export function belemTower(m) {
   const ring=(r,y,o)=>{const c=[[-r,-r],[-r,r],[r,r],[r,-r]];c.forEach((a,i)=>merlons(m,a,c[(i+1)%4],y,o));};
   ring(7.1,23.8,{h:1.3,gap:1.75});
   ring(6,29,{h:1,gap:1.5,w:.8});
-  for(const a of sides)for(const b of sides)bartizan(m,a*7,b*7,22.4,1.15,3.6);
+  for(const a of sides)for(const b of sides)bartizan(m,a*6,b*6,27.6,.95,2.4);
   walls(0,0,13.8,13.8).forEach(([p],i)=>{
     // The river front carries the long loggia, the others one balcony.
     const w=i===0?10.4:3.4,n=i===0?7:2,y=12.4;
@@ -314,7 +314,7 @@ export function comercio(m) {
     }
     box(cx,30.2,mid,7,1.6,5,stone);
     figure(m,cx,31.8,mid,7,stone);
-    for(const s of sides){figure(m,cx+s*3.8,30.2,mid-.6,5,stone);beam([cx+s*.8,36.4,mid],[cx+s*2.6,36.4,mid-.4],.3,stone);}
+    for(const s of sides){box(cx+s*3.6,30.2,mid-.6,3,3.2,3,stone,1.7,1.7);figure(m,cx+s*3.3,31.4,mid-.6,4.4,stone);beam([cx+s*.5,37,mid],[cx+s*2.7,35.3,mid-.4],.3,stone);}
   },cx,64);
   m.footing(()=>{site([[76.4,69.5],[116.5,69.7],[116.1,113.4],[76.2,113.2]],[[96.6,95,18,14]]);crown(96.4,75.8,39,12,'x');},88,68);
   // King José I on horseback in the middle of the square.

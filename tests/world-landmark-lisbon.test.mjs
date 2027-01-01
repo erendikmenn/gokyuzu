@@ -9,7 +9,7 @@ import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs'
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
-  'belem-tower':[30,.4],
+  'belem-tower':[32.2,.4],
   jeronimos:[50,.1,-2.5,6],
   'praca-do-comercio':[38.8,.1,0,9],
   'lisbon-cathedral':[31.8,.6,4,14],

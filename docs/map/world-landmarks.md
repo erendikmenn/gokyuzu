@@ -486,7 +486,7 @@ model bulamadım. Bu yüzden hepsi koddan kuruldu.
 
 ### Lizbon
 
-- **Belém Kulesi**: 30 m, altıgen burç ([Vikipedi](https://en.wikipedia.org/wiki/Bel%C3%A9m_Tower)).
+- **Belém Kulesi**: mazgallara kadar 30 m, köşe kulecikleriyle 32 m (fotoğraf oranı), altıgen burç ([Vikipedi](https://en.wikipedia.org/wiki/Bel%C3%A9m_Tower)).
 - **Jerónimos Manastırı**: güney kapısı 32 × 12 m, avlu 55 × 55 m ([Vikipedi](https://en.wikipedia.org/wiki/Jer%C3%B3nimos_Monastery)), kilise yaklaşık 70 × 40 m ([yapısal inceleme](https://core.ac.uk/download/55604419.pdf)). Kulenin 50 m'si haritadandır. Batı ucundaki iki sivri kulenin 31 m'si fotoğraf oranıdır.
 - **Ticaret Meydanı ve Rua Augusta Kemeri**: sütunlar 11 m, saçak 30 m'nin üstünde, tepedeki heykel 7 m ([Vikipedi](https://en.wikipedia.org/wiki/Rua_Augusta_Arch)). Kemerin altı açıktır. Nehir kıyısındaki iki köşe yapısı çıplak taştır, kanatlar sarıdır; ikisi de fotoğraftan.
 - **Lizbon Katedrali**: 90 × 40 m ([Vikipedi](https://en.wikipedia.org/wiki/Lisbon_Cathedral)). Kulelerin 32 m'si tahmindir, yayımlanmış bir ölçü bulunamadı.
