@@ -46,10 +46,28 @@ turn from the aircraft's nose. The number beside them is how far to turn. For ex
 chevron with 20° means turn right 20°. The **F9** button shows the base code, absolute bearing
 on the screen compass and distance.
 
-When the runway enters view, a hollow diamond marks its centre. Once aligned, the cue shows
-remaining distance in kilometres. The bearing marker on the heading tape follows the same field.
-The F-16, F-4 and KAAN show **RTB** on their cockpit glass. The turn cue clears over the runway
-centre and on touchdown at the selected field.
+The F-16, F-4 and KAAN show **RTB** on their cockpit glass. A hollow diamond marks the field.
+Once aligned, the cue shows remaining distance in kilometres.
+
+### Landing clearance
+
+Inside **20 km** of the requested base, the pilot calls Tower automatically once Operations
+finishes the load readback. Tower assigns a runway and the pilot reads back its number and
+side. Listen for “zero nine right” for **09R**. The captions show the runway even with voice
+volume at zero. Changing the load after clearance keeps the assigned runway.
+
+The HUD switches from **RTB** to **RWY** when Tower answers. Follow the chevrons or diamond
+to join the extended centreline. The heading tape and F9 bearing guide this turn. Distance is
+to the runway threshold. Once on final, the diamond marks that threshold.
+
+Fly towards the moving bars to centre them in the green ring. A vertical bar to the left
+calls for a left correction. A horizontal bar above the ring means the aircraft is below
+the glide path. The guidance clears as you cross the threshold on course or touch down.
+If you pass the field and stay airborne, follow the turn cue back to the same final.
+
+Tower uses the fighter approach checks for available length (1,400 m after any displaced
+threshold) and terrain. Closed and departure-only runways are excluded. If no end qualifies,
+the HUD reports that and keeps the field marker. Ground service still works.
 
 Press **J** to see the aircraft and the rearm field together. A dashed yellow line leads to the runway marked with a ring and the base code.
 Both the chart and the minimap show a direction arrow when the field is out of view. The marker leaves
@@ -68,7 +86,7 @@ fields or pick up a historic name. The search has no fixed distance limit.
 
 Serve the game locally and open `dev/rearm.html`. Choose an aircraft and press **1–3** to hear each request
 and reply. Press **4** to hear a custom example for that aircraft, or **F9** to use the in-game dialog.
-Switch between TR and EN to check both sets of captions.
+Select **Landing clearance · 09** to hear all three turns. Switch between TR and EN to check both sets of captions.
 The preview uses a sample field and plays audio only on request.
 
 ## Implementation
@@ -82,6 +100,7 @@ The preview uses a sample field and plays audio only on request.
 | Motion and impacts | `src/weapons/released.js`, [effects](weapons-fx.md) |
 | Base selection and ground service | `src/weapons/rearm.js`, `src/maps/world/catalog.js` |
 | Requests and station diagram | `src/weapons/rearm-panel.js`, `rearm-menu.js` |
+| Runway assignment, intercept and deviations | `src/weapons/return-approach.js` |
 | Return steering | `src/avionics/return-cue.js`, `src/weapons/return-hud.js`, `src/ui/hud.js` |
 | Pilot and base calls | `src/weapons/rearm-calls.js`, `rearm-radio.js`, `rearm.mp3` |
 | HUD messages | `src/weapons/annunciator.js` |
@@ -101,6 +120,8 @@ Run `node tests/weapons-release.test.mjs` for the inventory and flight models an
 for controls, models and impacts. Run `node tests/training-range.test.mjs` for locks and damage,
 `node tests/weapons-rearm.test.mjs` for requests and service, `node tests/weapons-radio.test.mjs` for radio turns, and `node tests/weapons-world.test.mjs`
 for World selection. The last test also compares nearest matches with a full scan if the directory is installed.
+Run `node tests/weapons-tower.test.mjs` for the handoff to Tower, `node tests/weapons-approach.test.mjs`
+for runway geometry and `node tests/weapons-return-hud.test.mjs` for the steering cues and needles.
 
 Drag through the speed of sound is fitted to the F-4E's published top Mach at 36,000 ft (`docs/aircraft/f4-veri.md`, section 4):
 
