@@ -117,8 +117,12 @@ function inPage() {
     r.render = function (...a) { if (depth++ === 0) { const c = P.cur; if (!fr || fr.of !== c) frames.push((fr = { of: c, main: 0, shadow: 0, n: 0 })); begin('main'); } try { return R.apply(this, a); } finally { if (--depth === 0) end(); } };
     sm.render = function (...a) { if (depth) begin('shadow'); try { return SR.apply(this, a); } finally { if (depth) begin('main'); } };
     const poll = () => { const bad = gl.getParameter(tq.GPU_DISJOINT_EXT); while (pend.length && gl.getQueryParameter(pend[0][0], gl.QUERY_RESULT_AVAILABLE)) { const [q, f, k] = pend.shift(); f[k] += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; f.n++; if (bad) f.bad = true; gl.deleteQuery(q); } };
-    const t0 = now(); while (now() - t0 < ms) { await new Promise((k) => setTimeout(k, 30)); poll(); } r.render = R; sm.render = SR; for (let i = 0; i < 40 && pend.length; i++) { await new Promise((k) => setTimeout(k, 25)); poll(); }
-    if (own) own.hold = false;
+    // the game's frame limit and resolution go on deciding by the card time, as in play: every seventh frame measured here goes to card-time.js's place
+    const ring = [], was = own && Object.getOwnPropertyDescriptor(own, 'ms'), fo = own?.forget; let fed = 0; const feed = () => { if (!was?.get) return; const open = pend.length ? frames.indexOf(pend[0][1]) : frames.length - 1;
+      for (; fed < open; fed++) { const f = frames[fed]; if (fed % 7 || !f.n || f.bad) continue; own.last = f.main + f.shadow; own.count++; ring.push(own.last); if (ring.length > 5) ring.shift(); } };
+    if (was?.get && was.configurable) { if (own.ms > 0) ring.push(own.ms, own.ms, own.ms); Object.defineProperty(own, 'ms', { configurable: true, enumerable: true, get: () => (ring.length < 3 ? 0 : [...ring].sort((a, b) => a - b).slice(1, -1).reduce((a, b) => a + b, 0) / (ring.length - 2)) }); own.forget = function () { ring.length = 0; fed = Math.max(fed, frames.length); fo.call(this); }; }
+    const t0 = now(); while (now() - t0 < ms) { await new Promise((k) => setTimeout(k, 30)); poll(); feed(); } r.render = R; sm.render = SR; for (let i = 0; i < 40 && pend.length; i++) { await new Promise((k) => setTimeout(k, 25)); poll(); }
+    if (own) { if (was?.get) { Object.defineProperty(own, 'ms', was); own.forget = fo; own.forget(); } own.hold = false; }
     const ok = frames.slice(3).filter((f) => f.n && !f.bad); S.card1 = ok.map((f) => [f.of?.t, +f.main.toFixed(2), +f.shadow.toFixed(2)]); const sum = ok.map((f) => f.main + f.shadow).sort((a, b) => a - b), n = sum.length, av = (k) => ok.reduce((a, f) => a + f[k], 0) / Math.max(1, n); return n ? { ms: av('main') + av('shadow'), p50: sum[n >> 1], p95: sum[Math.floor(n * .95)], shadow: av('shadow'), frames: n } : null;
   };
   S.burst = async (n, rounds = 3) => {   // the game's own frame callback by hand: no vertical sync, no pacing

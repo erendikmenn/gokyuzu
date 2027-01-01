@@ -6,6 +6,7 @@
 //        stages (folders of <base>, survey): the same code twice with different World data; a city's own `poses` replace the usual four
 //        job.phone (survey): the phone class on a processor slowed four times. refshots: the frozen reference pictures of San Francisco and İstanbul from A, from A
 //        again (the noise) and from B, to compare with refshots.mjs compare. matrix: the phone profile there, A and B
+//        survey takes a third version C too, flown after B
 //        job.trace (survey), a time in ms: for every frame longer than that the uploads, new programs and long tasks around it (play.over50s), and every answer of the server (istek-A/B.jsonl)
 //        job.record (survey): processor profile, Chrome trace and every frame of each flight, in resim/; versions may then be { B } alone. Its times are no result
 //        job.frames (survey): every frame and every change of the game's frame limit, in resim/*.frames.json, without the profile
@@ -43,12 +44,12 @@ function others(own) {
 async function quiet() { let told = '', ok = 0; while (ok < 4) { const o = others(), why = o.busy.length ? o.busy.join(', ') : o.cpu > 170 ? 'processor' : ''; if (why) { ok = 0; if (why !== told) say(`waiting: ${why}`); told = why; await sleep(15000); } else { ok++; await sleep(4000); } } }
 
 // ---- the tool and its arguments
-const URLS = { A: 'http://127.0.0.1:5511/', B: 'http://127.0.0.1:5512/' };
+const URLS = { A: 'http://127.0.0.1:5511/', B: 'http://127.0.0.1:5512/', C: 'http://127.0.0.1:5513/' };
 function surveyPlan() {
   const pages = [], poses = (c) => { const h = c.hdg ?? 45, p = { lat: c.lat, lon: c.lon }; return [
     { id: 'alcak', ...p, hdg: h, back: 1200, agl: 130, v: 120, ms: 15000 }, { id: 'orta', ...p, hdg: h + 90, back: 2500, agl: 450, v: 160, ms: 15000 },
     { id: 'hizli', ...p, hdg: h, back: 10000, agl: 600, v: 250, ms: 40000 }, { id: 'duran', ...p, hdg: h, back: 700, agl: 90, v: 0, ms: 8000 }]; };
-  const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 && !job.alternate ? ['B', 'A'] : ['A', 'B'])).flat().filter((k) => V[k]), n = {};
+  const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 && !job.alternate ? ['C', 'B', 'A'] : ['A', 'B', 'C'])).flat().filter((k) => V[k]), n = {};
   for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: c.aircraft || 'f16', ...(job.phone ? { quality: 'auto', w: 844, h: 390, dpr: 3, touch: true, cpu: 4 } : { quality: job.quality, w: 1920, h: 1080, dpr: 1 }), extra: `&live=0&from=${c.from}${job.phone ? '&device=phone&touch=1' : ''}${c.extra?.[k] || ''}`, ...(c.init?.[k] ? { init: c.init[k] } : {}), timeout: 240000, settle: 45000, ...(job.pin ? { pr: job.pin } : {}), ...(job.trace ? { trace: job.trace } : {}), ...(job.stacks ? { stacks: 1 } : {}), ...(job.record ? { record: 1 } : {}), ...(job.frames ? { frames: 1 } : {}), poses: c.poses ? c.poses.map((p) => ({ lat: c.lat, lon: c.lon, hdg: c.hdg, ...p })) : poses(c) }); }
   return { base: URLS.B, label: '', gpu: job.card || 'default', browser: {}, pages };
 }
