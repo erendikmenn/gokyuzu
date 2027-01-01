@@ -2,6 +2,7 @@
 // No diversion to an ordinary civil airport, even if it is much closer.
 import { assignRunway, guideToRunway, hasLandingEnd, MIN_LANDING_LENGTH, resolveRunway, TOWER_RANGE } from './return-approach.js';
 import { wrap180 } from '../ui/util.js';
+import { loadCode } from '../core/load-code.js';
 import { BASES } from '../refuel/bases.js';
 import { storeOf, countOf, stationsOf } from './mounts.js';
 import { shortName } from '../avionics/stores-page.js';
@@ -91,7 +92,7 @@ export async function findBase(runways, position, map, signal, onGround = false)
     if (local && atBase(local,position)) return local;
   }
   if (map?.id === 'world' && map.utm && map.projectField) {
-    const { nearestField } = await import('../maps/world/catalog.js');
+    const { nearestField } = await loadCode(() => import('../maps/world/catalog.js'));
     const here = map.utm.inv(position.x, -position.z);
     // Filter before the nearest-neighbour search stops at a short strip.
     const record = await nearestField(here, military, signal, MIN_LANDING_LENGTH)
