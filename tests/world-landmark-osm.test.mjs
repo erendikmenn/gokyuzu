@@ -565,7 +565,9 @@ function checkReplacement(site,parts) {
   for(const detail of [false,true]) {
     const models=near.map(([s,x,n])=>{
       const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
-      mesh.position.set(x,0,-n);
+      // A model that stands in the ground of the height data is measured from
+      // its own foot, like the parts of the map.
+      mesh.position.set(x,s.sinkM||0,-n);
       mesh.updateMatrixWorld();
       return mesh;
     });
