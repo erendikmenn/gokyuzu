@@ -127,8 +127,9 @@ function crossing(utm,material) {
 }
 
 // The park shows at 7 km. Before that it is built hidden, a part a frame.
-// If it has to show and is not ready (a start or a jump close by, 16 times the
-// speed), the rest is built in that frame.
+// If it has to show and is not ready (a jump close by), it comes some frames
+// later. Only two cases build it in one frame: before the flight is playable,
+// and when the origin of the map has moved with the park in view.
 const shows=7000**2, starts=8800**2, ends=9000**2, links=30000**2;
 
 export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
@@ -136,7 +137,7 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
   material.color.setScalar(1-.9*T.MathUtils.clamp(nightK,0,1));
   let x,z;
   let trees,bridge,work;
-  let frame=0,shown=false,linked=false,done=false;
+  let frame=0,shown=false,stood=false,linked=false,done=false;
   const height=(x,z)=>Number(getHeight(x,z))||0;
   function place() {
     const [east,n]=utm.fwd(lon,lat);
@@ -181,18 +182,19 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     const altitude=point.altitudeM||0;
     const flat=(x-point.x)**2+(z-point.z)**2, d=flat+altitude**2;
     if(!linked && flat<links) link();
-    if(d>ends) { clear(); shown=false; return; }
-    // (shown without trees: the origin has moved while the park was in view)
+    if(d>ends) { clear(); shown=stood=false; return; }
+    // (shown without trees: a new origin or a jump, and it is not built yet)
     if(d>starts && !trees && !shown) return;
     // From above it is built too, so that a descent finds it ready.
     const high=altitude>4750;
     shown||=d<=shows && !high;
     if(!trees) {
       work??=build();
-      if(shown && !high) drain(work);
+      if(shown && !high && (stood || !ctx?.playable)) drain(work);
       else work.next();
       if(!trees) return;
       work=null;
+      stood=false;
     }
     // (the heights go on while it is hidden: the ground gets finer on the way down)
     trees.visible=bridge.visible=shown && !high;
@@ -220,7 +222,7 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     update,
     // The origin of the map has moved. The next update builds the park at its
     // new place, at once if it was in view. The material keeps its programs.
-    reproject() { place(); clear(); },
+    reproject() { stood||=!!trees?.visible; place(); clear(); },
     dispose(){ done=true; clear(); material.dispose(); }
   };
 }
