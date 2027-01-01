@@ -14,14 +14,14 @@ const world={runways,getGroundHeight:()=>4,isWater:()=>false,hitTest:()=>null,
   isOnRunway:(x,z)=>{const a=(x-r.px)*r.dx+(z-r.pz)*r.dz;return a>-60 && a<r.length+60 && Math.abs((z-r.pz)*r.dx-(x-r.px)*r.dz)<r.width/2;}};
 
 // Full take-off power from `from` metres down the runway. `fail` is injected
-// once the speed is `over` knots above the rotation speed, then `pitch` held.
-function roll(make,spec,{from=300,over=0,fail='engineAll',pitch=0,secs=90}) {
+// at `kt` knots, or `over` knots above the rotation speed, then `pitch` held.
+function roll(make,spec,{from=300,over=0,kt=0,fail='engineAll',pitch=0,secs=90}) {
   const f=make(spec,{}),events=[];
   f.on('assist',e=>events.push(e.type));
   f.setAssist(true);
   f.reset({x:r.px+r.dx*from,z:r.pz+r.dz*from,heading:r.course},world);
   const along=()=>(f.position.x-r.px)*r.dx+(f.position.z-r.pz)*r.dz;
-  const out={cues:new Set(),events,nose:-Infinity,air:false,lever:Infinity};
+  const out={cues:new Set(),events,nose:-Infinity,air:false,lever:Infinity,held:0};
   let lever=0,t=0;
   const step=(pitch=0)=>{
     f.step(1/60,{pitch,roll:0,yaw:0,brake:0,throttle:lever},world);
@@ -30,7 +30,7 @@ function roll(make,spec,{from=300,over=0,fail='engineAll',pitch=0,secs=90}) {
     t+=1/60;
   };
   step();lever=.3;
-  while(f.ias<f.vSpeeds.vr+over*KT && t<90)step();
+  while(f.ias<(kt ? kt*KT : f.vSpeeds.vr+over*KT) && t<90)step();
   assert.ok(t<90 && f.onGround && lever>=.85,spec.id+' reaches the speed');
   Object.assign(out,{kt:f.ias/KT,at:along()});
   if(fail)f.failures.inject(fail,{index:0,restartable:false});
@@ -39,6 +39,7 @@ function roll(make,spec,{from=300,over=0,fail='engineAll',pitch=0,secs=90}) {
     step(pitch);
     out.cues.add(f.assist.cue);
     out.nose=Math.max(out.nose,f.pitch);out.lever=Math.min(out.lever,lever);
+    if(pitch)out.held=Math.max(out.held,f.brakes);
     out.air||=!f.onGround;
   }
   return Object.assign(out,{gs:f.groundSpeed,end:along()});
@@ -51,8 +52,8 @@ const quiet=o=>!o.cues.has('rotate') && !o.events.includes('rotate') && !o.air &
 for(const [n,make] of models.entries())for(const id of ['a320neo','b737','f16','f22']) {
   const {default:spec}=await import(`../src/aircraft/${id}/spec.js`);
   const name=id+(n?' wasm':' js');
-  for(const over of [-2,2]) {
-    const o=roll(make,spec,{over});
+  for(const at of [{over:-2},{over:2},...(id==='a320neo' ? [{kt:144}] : [])]) {
+    const o=roll(make,spec,at);
     check(name+' hands off',o,quiet(o) && o.end<r.length && o.lever>=.85);
   }
   // Faster, and so far down the runway that its end comes near while the speed
@@ -60,9 +61,10 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','b737','f16','
   const far=roll(make,spec,{over:20,secs:0}).at-300;
   const late=roll(make,spec,{over:20,from:Math.max(60,r.length-1200-far)});
   check(name+' near the end',late,quiet(late));
-  // The player's own pull still raises the nose.
+  // The player's own pull still raises the nose, and no brake works against it.
+  // (the 737's stays down without engines, however long it is held)
   const own=roll(make,spec,{over:10,pitch:.6,secs:4});
-  check(name+' own pull',own,own.air || own.nose>5);
+  check(name+' own pull',own,(id==='b737' || own.air || own.nose>5) && !own.held);
   // With an engine left, and with all of them, the take-off goes on.
   for(const fail of spec.engines>1 ? ['engine',null] : [null]) {
     const on=roll(make,spec,{over:0,fail,secs:1});

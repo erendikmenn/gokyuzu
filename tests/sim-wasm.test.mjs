@@ -187,6 +187,11 @@ const SCEN = [
   // … and one engine lost on the roll, at 20 s and at 7 s (too slow for the rudder of an airliner: the power comes off)
   ...[1200, 420].map((at, k) => ({ name: `assist take-off, one engine${k ? ' early' : ''}`, start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 1: (m) => !!m.setAssist(true), [at]: (m) => m.failures.inject('engine', { index: k, restartable: false }) },
     pilot: (i, inp) => { inp.throttle = i > 30 ? 1 : 0; inp.pitch = 0; inp.roll = 0; inp.yaw = i > at + 200 && i < at + 260 ? 1 : 0; }, secs: 45 })),
+  // … and every engine lost near the rotation speed: the take-off is given up, brakes to a stop
+  { name: 'assist take-off given up', start: () => ({ x: rw28L.x + rw28L.dx * 300, z: rw28L.z + rw28L.dz * 300, heading: rw28L.course }),
+    cmds: { 1: (m) => !!m.setAssist(true), ...Object.fromEntries(Array.from({ length: 300 }, (_, k) => [300 + 10 * k, (m) => m.ias > m.vSpeeds.vr - 1 && m.onGround && !m.engines.some((e) => e.failed) && m.failures.inject('engineAll', { restartable: false })])) },
+    pilot: (i, inp) => { inp.throttle = i > 30 ? 0.95 : 0; inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; }, secs: 100,
+    expect: (ev, m) => m.engines.every((e) => e.failed) && m.onGround && m.groundSpeed < 0.5 && !ev.some((e) => e[0] === 'takeoff' || e[0] === 'assist' && e[1].type === 'rotate'), expectWhat: 'a stop on the runway with every engine out' },
   // "İnişe geç" from the air: the assisted approach to a picked runway (stages, auto thrust, configuration), cancel
   // ("İnişi bırak"), again; the noRunway answer before the layer is on
   { name: 'assist approach', start: (id) => onFinal(id, 16000), opts: () => ({ gearDown: false }),

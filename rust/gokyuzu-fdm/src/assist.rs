@@ -584,19 +584,21 @@ impl FwAssist {
             if m.ias < vr - 3.0 * KT {
                 if self.out.pitch > 0.0 { self.out.pitch = 0.0; }
             } else {
-                self.cue = Cue::Rotate;
+                if !dead { self.cue = Cue::Rotate; }
                 let mut short = false;
-                if let Some(rw) = self.rw { if m.ias > vr + 3.0 * KT {
+                if let Some(rw) = self.rw { if !dead && m.ias > vr + 3.0 * KT {
                     let along = (m.pos.x - rw.px) * rw.dx + (m.pos.z - rw.pz) * rw.dz;
                     short = rw.length - along < m::max2(600.0, 0.3 * rw.length);
                 } }
                 if short && !self.rot_auto { self.rot_auto = true; Self::emit(m, AssistEv::Rotate, &[]); }
-                if self.out.pitch > 0.15 || self.rot_auto {
+                if self.out.pitch > 0.15 || self.rot_auto && !dead {
                     let (th, q) = (ad.theta / DEG, ad.q / DEG);
                     self.out.pitch = clamp(0.25 * (self.rot_pitch - th) - 0.15 * q + 0.15, 0.0, 1.0);
                     if th > self.rot_pitch + 0.5 { self.out.pitch = m::min2(self.out.pitch, 0.0); }
                 }
             }
+            // every engine out: the take-off is given up, brakes to a stop (the lever, and a pull that raises the nose, stay the player's)
+            if dead && gs > 0.3 && self.gnd_t > 1.0 && self.out.pitch <= 0.15 && ad.theta < 3.0 * DEG { self.out.brake = 1.0; }
         } else if self.phase == Phase::Rollout {
             if !self.idle_set { self.idle_set = true; if lever > 0.08 { m.pending_throttle = Some(0.0); } self.out.throttle = 0.0; }
             // (the touchdown with the lever still up switched the autobrake and the ground spoilers off: both again, once it is at idle)

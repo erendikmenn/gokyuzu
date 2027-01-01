@@ -484,20 +484,22 @@ class FixedWingAssist {
       if (m.ias < vr - 3 * KT) {
         if (o.pitch > 0) o.pitch = 0;           // no early rotation (tail strike, a stall just after lift-off)
       } else {
-        this.cue = 'rotate';
+        if (!dead) this.cue = 'rotate';
         // runway running out at rotation speed: rotate anyway
         let short = false;
-        if (this.rw && m.ias > vr + 3 * KT) {
+        if (!dead && this.rw && m.ias > vr + 3 * KT) {
           const along = (m._pos.x - this.rw.px) * this.rw.dx + (m._pos.z - this.rw.pz) * this.rw.dz;
           short = this.rw.length - along < Math.max(600, 0.3 * this.rw.length);
         }
         if (short && !this.rotAuto) { this.rotAuto = true; this._emit('rotate'); }
-        if (o.pitch > 0.15 || this.rotAuto) {
+        if (o.pitch > 0.15 || this.rotAuto && !dead) {
           const th = ad.theta / DEG, q = ad.q / DEG;
           o.pitch = clamp(0.25 * (this.rotPitch - th) - 0.15 * q + 0.15, 0, 1);
           if (th > this.rotPitch + 0.5) o.pitch = Math.min(o.pitch, 0);
         }
       }
+      // every engine out: the take-off is given up, brakes to a stop. The lever stays the player's, and so does a pull that raises the nose
+      if (dead && gs > 0.3 && this.gndT > 1 && o.pitch <= 0.15 && ad.theta < 3 * DEG) o.brake = 1;
     } else if (this.phase === 'rollout') {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
