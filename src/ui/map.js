@@ -460,7 +460,7 @@ export function createNavMap({ hud, route }) {
     baseName = name; base = null; baseLoading = baseAsked = false; chartRevision++;
     if (typeof name !== 'function') readBase();
   }
-  // The world's card is drawn and read back by the page itself, and the sheet
+  // The world's card is drawn by the page itself, and the sheet
   // of the small map mostly hides it: only where it would be seen, and once.
   function readBase() {
     const name = baseName;

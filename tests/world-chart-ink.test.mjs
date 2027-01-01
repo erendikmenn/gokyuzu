@@ -3,9 +3,10 @@
 // The worker's own source runs here, on canvases that are plain arrays.
 import assert from 'node:assert/strict';
 import { chartDetails, movingChart } from '../src/maps/world/game-chart.js';
+import { createAtlas } from '../src/maps/world/world-atlas.js';
 import { chartInk as ink, gradeChartPixels } from '../src/ui/chart-water.js';
 
-let inWorker=false, reads=0, sheets=0, mixed=0;
+let inWorker=false, reads=0, sheets=0, masks=0, mixed=0;
 function canvasOf(width=0,height=0) {
   const c={width,height,pixels:null};
   const own=()=>c.pixels ??= new Uint8ClampedArray(4*c.width*c.height);
@@ -35,10 +36,12 @@ function canvasOf(width=0,height=0) {
   c.getContext=(_,o)=>{c.gpu ??= !o?.willReadFrequently;return ctx;};
   return c;
 }
-let alone=false, onCard=0;
-const copy=c=>({width:c.width,height:c.height,pixels:c.pixels.slice(),close(){}});
+let alone=false, onCard=0, live=0;
+// Snapshots count until they are closed or handed over.
+const copy=c=>{live++;return {width:c.width,height:c.height,gpu:c.gpu,pixels:c.pixels.slice(),close(){if(this.pixels)live--;this.pixels=null;}};};
+const move=c=>{if(!c?.pixels||!c.close)return c;const to={...c};c.pixels=null;return to;};
 globalThis.document={createElement:()=>canvasOf()};
-globalThis.createImageBitmap=async source=>source.pixels?(source.gpu && onCard++,copy(source)):{width:512,height:512,close(){}};
+globalThis.createImageBitmap=async source=>source.pixels?(source.gpu && onCard++,copy(source)):source.type==='image/png'?{width:1202,height:1202,close(){}}:{width:512,height:512,close(){}};
 globalThis.OffscreenCanvas=class {
   constructor(w,h){const c=canvasOf(w,h);c.transferToImageBitmap=()=>copy(c);return c;}
 };
@@ -48,11 +51,12 @@ URL.revokeObjectURL=()=>{};
 globalThis.addEventListener=globalThis.removeEventListener=()=>{};
 globalThis.Worker=class {
   constructor(){
-    const self={postMessage:data=>queueMicrotask(()=>this.onmessage({data}))};
+    const self={postMessage:data=>{const sent=move(data);queueMicrotask(()=>this.onmessage({data:sent}));}};
     this.ready=code.then(source=>{new Function('self','OffscreenCanvas',source)(self,OffscreenCanvas);return self;});
   }
   postMessage(data){
-    sheets++;
+    data={...data,bitmap:move(data.bitmap),mask:move(data.mask)};
+    if (data.mask) masks++; else sheets++;
     Promise.all([this.ready,busy]).then(([self])=>{inWorker=true;try { self.onmessage({data}); } finally { inWorker=false; }});
   }
   terminate(){}
@@ -103,6 +107,45 @@ closed.cancel();
 free();
 await new Promise(done=>setTimeout(done,20));
 assert.ok(!closed.img.pixels);
+assert.equal(live,0,'every snapshot is closed');
+
+// Pages with a coast: their masks, the cleaned pages and the sheet with a hole
+// in it stay in main memory too. The atlas is the game's own.
+const atlas=createAtlas('https://example.test/',async()=>[1],async()=>[1]);
+globalThis.irtifaAtlas=Object.assign(async()=>null,{waterMask:atlas.waterMask});
+globalThis.irtifaHasAsset=name=>name.startsWith('s2/');
+let first=true;
+globalThis.irtifaSurface=async()=>{const hole=first;first=false;return hole?null:[1];};
+const coast=await movingChart(utm)({x:300000,z:0}).image();
+assert.ok(masks>1);
+assert.equal(coast.meta.opaque,false,'one page is missing');
+assert.equal(coast.img.gpu,false);
+const inland=masks;
+const shore={meta:{width:300,height:300},img:canvasOf(300,300)};
+chartDetails(shore,[{name:'s2/20/3640/820.webp',l:0,t:0,r:300,b:300}],300);
+await new Promise(done=>shore.refine(-150,-150,150,150,done));
+assert.equal(masks,inland+1);
+assert.equal(onCard+mixed,0,'nothing is fetched from the graphics card');
+assert.equal(reads,0);
+assert.equal(live,0);
+sheets=3;
+
+// Left while the worker was away: the page does not do the work either.
+const gone=new AbortController(), late=photo(300,300), was=late.pixels.slice();
+busy=new Promise(done=>{free=done;});
+const left=ink(late,null,gone.signal,null,false);
+await new Promise(done=>setTimeout(done,5));
+gone.abort();
+assert.equal(await left,null);
+free();
+await new Promise(done=>setTimeout(done,20));
+same(late.pixels,was);
+const early=new AbortController(), cut=ink(late,null,early.signal,null,false);
+early.abort();
+assert.equal(await cut,null);
+assert.equal(reads,0);
+assert.equal(live,0);
+sheets=3;
 
 // A wide sheet keeps its softer colours, a small one its own.
 for (const regional of [true,false])

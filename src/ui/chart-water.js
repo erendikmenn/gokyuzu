@@ -128,7 +128,8 @@ function ensureWorker() {
   if(!worker){
     let url;
     try {
-      const source='('+chartWorker.toString()+')('+cleanMarineAlpha.toString()+','+gradeChartPixels.toString()+','+chartTile.toString()+');';
+      const parts=[cleanMarineAlpha,gradeChartPixels,chartTile].map(String);
+      const source='('+chartWorker.toString()+')('+parts.join(',')+');';
       url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
       const instance=worker=new Worker(url,{name:'chart coastline'});
       instance.onmessage=({data})=>{
@@ -203,8 +204,8 @@ export function chartWorkerReady(){
 }
 
 // A small sheet is replaced in flight. Keep all of it off the graphics card
-// (see `paper`): the worker tints it too, so that nothing is read back and
-// the page does not pay for the blending.
+// (see `paper`): the worker tints it too, so that nothing is read back. The
+// page pays for it with the scaling of the pages, a few ms for a sheet.
 async function smallInk(source,signal){
   let rgba,copy;
   if(chartWorkerReady()){

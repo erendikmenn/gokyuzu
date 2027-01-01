@@ -1339,7 +1339,7 @@ async function prewarm() {
     }
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
-    // On the world map the page draws the small map's sheet itself and reads it back (asked for with the world, above): what is left of that
+    // On the world map the page draws the small map's sheet itself (asked for with the world, above): what is left of that
     // belongs here, not in the flight's first seconds. The frames below paint it. The other maps have a picture, which is soon here.
     const sheet = handheld || state.slowLine ? null : smallMap(state.view.position);
     if (sheet) {
