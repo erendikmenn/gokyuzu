@@ -129,9 +129,10 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // the skyline archive, which has the station as well.
       if(sunken){result.push({tags,key,score,sunken});continue;}
       // A pontoon or a boat on a river stays as low as it is. A courtyard
-      // with a pool belongs to no boat. Nor does a house grow through a bridge.
+      // with a pool belongs to no boat. Nor does a house grow through a bridge,
+      // but the hall of a large station has the tracks and ramps inside.
       let height=sets&&!whole&&dims.height<=5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
-      if(height>dims.height&&zones.spans?.length&&spanned(rings,x0,z0,x1,z1,zones.spans,extent,scale))height=dims.height;
+      if(height>dims.height&&area<10000&&zones.spans?.length&&spanned(rings,x0,z0,x1,z1,zones.spans,extent,scale))height=dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
       if(slim)result.at(-1).freeWall=true;
       if(sets&&!hidden&&wallShape({area,perimeter,...dims,rings,tags},true))

@@ -599,8 +599,8 @@ for(const [name,lat,lon,height,gone] of [['Rajiv Chowk',28.63317,77.21932,10.5,t
   const lat=6.9345,lon=79.847,fx=(lon+180)/360*16384,fy=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192,x=Math.floor(fx),y=Math.floor(fy);
   const span=40030228.88*Math.cos(lat*Math.PI/180)/16384,u=(fx-x)*4096,v=(fy-y)*4096,box=(a,b)=>[[0,0],[28,0],[28,28],[0,28],[0,0]].map(([i,j])=>({x:u+a+i,y:v+b+j}));
   const houses=[box(0,0),box(32,0),box(64,0),box(0,90),box(32,90),box(64,90)];
-  const layer={length:6,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[houses[i]]})};
-  const heights=(kind,far=14,size=4096)=>footprints(layer,span,x,y,cityZones({transportation:{length:1,extent:size,feature:()=>({type:2,properties:{class:'motorway',...kind},loadGeometry:()=>[[-200,300].map(a=>({x:(u+a)*size/4096,y:(v+far)*size/4096}))]})}},span))
+  const layer=(...list)=>({length:list.length,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[list[i]]})});
+  const heights=(kind,far=14,size=4096,plan=layer(...houses))=>footprints(plan,span,x,y,cityZones({transportation:{length:1,extent:size,feature:()=>({type:2,properties:{class:'motorway',...kind},loadGeometry:()=>[[-200,300].map(a=>({x:(u+a)*size/4096,y:(v+far)*size/4096}))]})}},span))
     .map(p=>[p.cz<(v+50-2048)*span/4096,p.height]);
   const under=heights({brunnel:'bridge'}).filter(p=>p[0]).map(p=>p[1]),beside=heights({brunnel:'bridge'}).filter(p=>!p[0]).map(p=>p[1]);
   assert.deepEqual(under,[5,5,5],'houses under the road');
@@ -613,6 +613,12 @@ for(const [name,lat,lon,height,gone] of [['Rajiv Chowk',28.63317,77.21932,10.5,t
   assert.deepEqual([4,6,8].map(d=>low({brunnel:bridge,class:'minor'},28+d*m)),[true,false,false]);
   assert.deepEqual([4,6].map(d=>low({brunnel:bridge,ramp:1},28+d*m)),[true,false],'ramp of a motorway');
   assert.ok(!low({brunnel:bridge,class:'path'}),'foot bridge');
+  // Tracks and ramps end inside the hall of a large station. 97 metres square
+  // is a house under the road, 103 metres square is such a hall.
+  const hall=(side,kind)=>heights(kind,14,4096,layer([[0,0],[1,0],[1,1],[0,1],[0,0]].map(([i,j])=>({x:u+i*side*m,y:v+j*side*m}))))[0][1];
+  for(const side of [97,103])assert.ok(hall(side,{})>9,'hall of '+side+' metres');
+  assert.equal(hall(97,{brunnel:bridge}),5);
+  assert.equal(hall(103,{brunnel:bridge}),hall(103,{}),'hall with tracks inside');
 }
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters,...r.under])assert.equal(at(lat,lon),r.id,lat+','+lon);

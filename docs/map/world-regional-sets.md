@@ -158,6 +158,7 @@ Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorr
 - `noBays: true` olan setlerde dükkân ve ofis çatısına `roof_concrete` gelmez: bu dokuda boyalı park yeri çizgileri var. Gerçek otoparklar çizgili kalır.
 - Köprünün ya da viyadüğün altında kalan ölçülmemiş ev yükseltilmez, haritadaki 5 m'de kalır. Sınır yolun ortasından en az 5 m, geniş yolda
   tabliyenin yarısı artı 1,5 m'dir (`bridge-widths.js`). Yaya köprüleri sayılmaz, çoğu bir binanın içinde biter.
+  10.000 m²'den büyük bina da kapsam dışıdır: büyük garların salonu rayları ve rampaları içine alır (Euston, Waterloo, Osaka).
 - `under` yer altındaki istasyon ve çarşıları listeler: enlem, boylam, yarıçap ve haritadaki yükseklik (verilmezse 0). Oyun o dairede tam bu yükseklikteki hattı çizmez. Ufuk arşivinde bu hat durur, binaların sırası bu yüzden onunla birlikte sayılır. Uzak katman da onu atlar (`buried`). Genel kural olamaz: Carnegie Hall gibi yüksekliği yanlışlıkla 0 yazılmış gerçek binalar da var.
 - `lowRise` (isteğe bağlı) iki tam katlık cepheleri listeler: villa, bungalov, sütunlu sıra. Bunlar hiçbir zaman üçüncü katta kesilmez, hücrenin 1,4 katına kadar biraz gerilir, daha yüksek binada yerini `modern` duvarlardan birine bırakır. `terrace` (isteğe bağlı) üstündeki eski blokların çoğunun düz çatılı olduğu yüksekliktir, verilmezse `pitched` yüksekliği geçerlidir.
 - `tiled` üç oran taşır: eski binalar, yeni binalar, evler. İsteğe bağlı dördüncü oran, `pitched` yüksekliğini aşan eski
