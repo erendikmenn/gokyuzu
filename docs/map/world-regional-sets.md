@@ -62,12 +62,13 @@ sürdürür. Otuz sekiz set vardır:
 - **Singapur** (`singapore`: Johor Bahru ile): renkli shophouse, HDB konut bloğu, balkonlu site, asansörsüz eski apartman,
   sıra ev, sömürge dönemi kamu binası, revaklı dükkân katı, turuncu kiremit.
 - **Kore** (`korea`: Güney Kore, Busan ve Incheon ile): beyaz doğramalı kapalı balkonlu site, kırmızı tuğla villa, kat kat tabelalı iş
-  hanı, granit ofis, hanok, soluk granit kamu binası, dükkân katı, gri kiremit. Düz damların çoğu yeşil boyalıdır (`decks`). Seul'ün sarayları kırmızı direkli
+  hanı, granit ofis, hanok, soluk granit kamu binası, dükkân katı, gri kiremit. Düz damların çoğu yeşil boyalıdır (`decks`). 38 m'den yüksek konut kuleleri de
+  boyalı betondur, cam cephe giymez. Seul'ün sarayları kırmızı direkli
   ahşap duvar ve gri kiremit giyer (`court`).
 - **Çin** (`china`; İnci Nehri deltası Hong Kong setindedir): asansörsüz altı katlı blok, 1998 sonrası konut kulesi, beyaz karolu
   ofis, Şanghay'ın lilong sokağı, Pekin'in hutong avlulu evi, Bund'un granit cephesi, dükkân katı, gri kiremit. Avlulu
-  ev 8,5 m'yi, lilong 16 m'yi geçen yapıya giydirilmez (`most`). Yasak Şehir ve güneyindeki kapılarla tapınaklar kırmızı duvar ve sarı
-  kiremit (`court`), Gök Tapınağı'nın çevresi mavi ve yeşil kiremit giyer (`shrine`).
+  ev 8,5 m'yi, lilong 16 m'yi geçen yapıya giydirilmez (`most`). Yasak Şehir'in iki yanındaki sokaklar (Nanchizi, Beichizi,
+  Nanchang, Beichang) da avlulu evlerdir. Yasak Şehir ve güneyindeki kapılarla tapınaklar kırmızı duvar ve sarı kiremit (`court`), Gök Tapınağı'nın çevresi mavi ve yeşil kiremit giyer (`shrine`).
 - **Tayland** (`thailand`): dar dükkân-ev (tuek thaeo), balkonlu kondominyum,
   dikey kanatlı ofis, altı sıva üstü ahşap ev, Rattanakosin'in sarı sıvalı eski sırası, kraliyet dönemi kamu binası,
   tenteli sokak katı, turuncu, yeşil ve gri sırlı kiremit. Damların bir kısmı paslı sac rengindedir. Tapınakların
