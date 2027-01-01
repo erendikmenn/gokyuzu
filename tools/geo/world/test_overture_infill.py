@@ -94,6 +94,40 @@ class Overture(unittest.TestCase):
         self.assertEqual(oi.outside(records, 8192, 8192, [at(1080, 1020, 25)], .6), records[1:], 'touches it')
         self.assertEqual(oi.outside(records, 8192, 8192, [], .6), records)
 
+    def test_build_reads_and_writes_the_right_tiles(self):
+        """Two tiles in one block, towns that overlap, and every option."""
+        def raw(x):
+            t = oi.fi.vt.tile()
+            oi.fi.encode(t.layers.add(name='building', version=2, extent=4096), [[900, 15, square(x, 3000, 40)]])
+            return gzip.compress(t.SerializeToString())
+        first, second = raw(3000), raw(3500)
+        rows = {'osm/8192-8192': ['ab', 3, len(first)], 'osm/8193-8192': ['ab', 3+len(first), len(second)]}
+        sure = dict(dataset='Google Open Buildings', confidence=.9)
+        town = dict(features=[self.feature(x, **sure) for x in (300, 900, 4096+300)])
+        hole = self.feature(1500, **sure)
+        hole['geometry']['coordinates'] *= 2
+        q = 360/(oi.fi.N*oi.fi.EXTENT)
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d/'ab.bin').write_bytes(b'---'+first+second)
+            (d/'a.geojson').write_text(json.dumps(town))
+            (d/'b.geojson').write_text(json.dumps(dict(features=[*town['features'], hole])))
+
+            def added(name, **more):
+                oi.build(rows, [d], [d/'a.geojson', d/'b.geojson'], d/name, 100, **more)
+                result = {}
+                for key, (part, start, size) in json.loads((d/name/'pages.json').read_text()).items():
+                    data = (d/name/(part+'.bin')).read_bytes()[start:start+size]
+                    layer = oi.fi.vt.tile.FromString(gzip.decompress(data)).layers[0]
+                    old = oi.fi.vt.tile.FromString(gzip.decompress(first if key == 'osm/8192-8192' else second)).layers[0]
+                    self.assertEqual(layer.features[0], old.features[0], 'its own tile')
+                    # Outlines of one height share a feature. 15 closes a ring.
+                    result[key[4:]] = sum(list(f.geometry).count(15) for f in layer.features[1:])
+                return result
+            self.assertEqual(added('all'), {'8192-8192': 2, '8193-8192': 1})
+            self.assertEqual(added('gain', gain=1.5*1600/4096**2), {'8192-8192': 2})
+            self.assertEqual(added('clear', clear=[(320*q, -120*q, 30)]), {'8192-8192': 1, '8193-8192': 1})
+
     def test_a_tile_can_stay(self):
         rows = [self.feature(300, 'Google Open Buildings', confidence=.9)]
         with tempfile.TemporaryDirectory() as d:
