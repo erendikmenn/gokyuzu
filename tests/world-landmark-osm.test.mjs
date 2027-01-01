@@ -359,7 +359,7 @@ function checkSkirt(site,grid,angle) {
 }
 
 // Parts which go without a counterpart. Palaces: ramps, guard rooms and eaves
-// of less than 130 m². Stadium: four low rooms half under the edge of the steel.
+// of less than 130 m². Stadium: low rooms half under the edge of the steel.
 const slight={'forbidden-city':[130],'meridian-gate':[130],tiananmen:[130],gyeongbokgung:[130],'birds-nest':[185,160]};
 function checkReplacement(site,parts,around=[]) {
   const [below=0,above=0]=slight[site.id]||[],small=p=>p.area<below&&p.area>above&&p.height<(above?6:99);
@@ -376,7 +376,7 @@ function checkReplacement(site,parts,around=[]) {
     return {area,base,points};
   });
   // The roofs of a hall are drawn lower than the map starts its upper storeys.
-  const share=eastAsia.includes(site.id)?.6:1;
+  const share=slight[site.id]?.[0]===130?.75:1;
   const ray=new Raycaster(new Vector3(0,1500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const detail of [false,true]) {
