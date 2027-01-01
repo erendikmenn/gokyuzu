@@ -3,10 +3,20 @@
 import { flightLoad, readLoad, writeLoad } from './carry.js';
 import { countOf, piecesOf, stationsOf, storeOf } from './mounts.js';
 
+// The internal gun has its own magazine. Only saved flights carry its spent count.
+const MAGAZINE = 480;
+
 export function inventory(aircraft, text, restoring = false) {
   const spent = {};
+  let gun = MAGAZINE;
   if (restoring && typeof text === 'string' && text.includes(':')) {
     if (text.length > 200) return null;
+    const magazine = /,gun:([1-9][0-9]{0,2})$/.exec(text);
+    if (magazine) {
+      gun -= Number(magazine[1]);
+      if (gun < 0 || gun % 3) return null;
+      text = text.slice(0,magazine.index);
+    }
     const parts = [], seen = new Set();
     for (const part of text.split(',')) {
       const m = /^(\d{1,2}):([a-z0-9]{2,12})(?::([1-3]))?$/.exec(part);
@@ -59,7 +69,15 @@ export function inventory(aircraft, text, restoring = false) {
     get text() { return writeLoad(load).split(',').map(part => {
       const n = spent[part.split(':')[0]];
       return n ? part + ':' + n : part;
-    }).join(','); },
+    }).join(',') + (gun < MAGAZINE ? ',gun:' + (MAGAZINE-gun) : ''); },
+    get gun() { return gun; },
+    get canRearm() { return !selected || gun === 0; },
+    get lastType() { return selected && !types.slice(types.indexOf(selected.id)+1).some(remaining); },
+    fireGun() {
+      if (!gun) return false;
+      gun -= 3; // a single trigger pulse is a three-round burst
+      return true;
+    },
     get flight() { return flight; },
     get selected() { return selected; },
     get typesLeft() { return types.filter(remaining).length; },
@@ -75,6 +93,7 @@ export function inventory(aircraft, text, restoring = false) {
       return round;
     },
     reset() {
+      gun = MAGAZINE;
       for (const id in spent) delete spent[id];
       selected = null;
       refresh();
