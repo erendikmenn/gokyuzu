@@ -132,6 +132,8 @@ for(const m of [layers.material,layers.materialFar]) {
   assert.ok(at>0);
   for(const name of ['tCityAlbedo','tCityMat','tCityNrm'])assert.ok(s.fragmentShader.indexOf('texture('+name+', cityUV)')>at,name);
   assert.ok(s.fragmentShader.includes('if(footing)cityTint='));
-  assert.ok(!s.fragmentShader.includes('abs(vFacade.y)')&&s.fragmentShader.includes('exp2(-0.74 * max(vFacade.y, 0.))'),'the street lights a foundation');
+  const reach=new Function('vFooting','vFacade','const {abs,max}=Math;return '+/float low = exp2\(-0.74 \* (.*)\);/.exec(s.fragmentShader)[1]);
+  for(const alpha of [0,1,66,127,128,129,194,254])assert.deepEqual([reach(limit({a:alpha/255}),{y:-3}),reach(limit({a:alpha/255}),{y:2})],[0,2],'the street lights a foundation');
+  assert.deepEqual([reach(limit({a:1}),{y:-3}),reach(limit({a:1}),{y:2})],[3,2],'and no blank wall, hall or roof');
 }
 console.log('PASS foundations: marked walls, picture scale down a slope, whole floors of windows and plain masonry');

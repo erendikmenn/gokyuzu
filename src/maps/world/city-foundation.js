@@ -14,17 +14,18 @@ export const plinth=5;
 // extrusion marks walls whose V is zero at the entrance: the low six bits of
 // their alpha are the last V with windows, in halves. The alpha is over .5 on
 // every other wall, and below a large plan on gentle ground. The light of the
-// street is as strong along a foundation as at the entrance.
+// street is as strong along a foundation as at the entrance. Only there: V is
+// negative on a hall, a blank wall or half a roof as well.
 export function applyCityFoundation(material) {
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
   material.onBeforeCompile=function(shader,renderer) {
     before.call(this,shader,renderer);
     shader.vertexShader=shader.vertexShader
       .replace('varying vec3 vTint;','varying vec3 vTint;\nvarying float vFooting;')
-      .replace('vTint = aTint.rgb;','vTint = aTint.rgb;\nvFooting = aTint.a>.5 ? 1e4 : -.5*mod(floor(255.*aTint.a+.5),64.);');
+      .replace('vTint = aTint.rgb;','vTint = aTint.rgb;\nvFooting = aTint.a>.998 ? 1e4 : aTint.a>.5 ? 1e3 : -.5*mod(floor(255.*aTint.a+.5),64.);');
     shader.fragmentShader=shader.fragmentShader
       .replace('varying vec3 vTint;','varying vec3 vTint;\nvarying float vFooting;')
-      .replace('exp2(-0.74 * abs(vFacade.y))','exp2(-0.74 * max(vFacade.y, 0.))')
+      .replace('exp2(-0.74 * abs(vFacade.y))','exp2(-0.74 * (vFooting>5e3 ? abs(vFacade.y) : max(vFacade.y, 0.)))')
       .replace('vec4 cityAlb =',`bool footing=vFooting<1.&&vFacade.y<vFooting-.001;
 if(footing)cityUV.z=${named.blank_stucco.index}.;
 vec4 cityAlb =`)
