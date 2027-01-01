@@ -530,7 +530,7 @@ Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynakl
 
 Yerler ve izler OSM'dendir, alt yapıların izi birkaç köşeyle sadeleştirildi. `tests/world-landmark-eastasia-north.test.mjs` boyu, yönü, temel derinliğini, havada kalan parçayı, uzak modelin gece ışığını ve aşağıdaki ana ölçüleri denetler.
 
-- **Doğu İncisi Kulesi**, 468 m: 50, 45 ve 14 m'lik üç küre, 9 m'lik üç sütun, 60 derece yatık üç ayak, kaideleri dışında üç küçük süs küresi çizilmedi ([Structurae](https://structurae.net/en/structures/oriental-pearl-radio-television-tower)). Nehrin kıyısındadır, temelleri 12 m iner. 11.492 ve 1.473 üçgen.
+- **Doğu İncisi Kulesi**, 468 m: 50, 45 ve 14 m'lik üç küre, 9 m'lik üç sütun, 60 derece yatık üç ayak ([Structurae](https://structurae.net/en/structures/oriental-pearl-radio-television-tower)). Tabandaki üç süs küresi çizilmedi. Nehrin kıyısındadır, temelleri 12 m iner. 11.492 ve 1.473 üçgen.
 - **Şanghay Kulesi**, 632 m: dış cam 45 ve 605 m arasında 120 derece döner ve %55,86'ya küçülür ([Gensler](https://www.gensler.com/uploads/document/242/file/Shanghai_Tower_Facade_Design_Process_11_10_2011.pdf)). Köşedeki yarık güneybatıda başlar, saat yönünde dönüp kuzeyde biter, taç yarıktan saat yönünde yükselir (OSM'nin çatı kademeleri). 8.268 ve 1.169 üçgen.
 - **Şanghay Dünya Finans Merkezi**, 492 m, tepesindeki yamuk açıklık gerçektir, içinden gökyüzü görünür. Alışveriş salonu OSM izindedir. 3.304 ve 724 üçgen.
 - **Jin Mao**, 420,5 m, yukarı çıktıkça sıklaşan pagoda kademeleri ([Britannica](https://kids.britannica.com/scholars/article/Jin-Mao-Tower/571055)). Kademelerin aralığı yaklaşıktır. 9.547 ve 2.173 üçgen.
@@ -539,7 +539,7 @@ Yerler ve izler OSM'dendir, alt yapıların izi birkaç köşeyle sadeleştirild
 
 - **N Seul Kulesi**: 135,7 m kule ve 101 m anten ([işletme](https://www.nseoultower.co.kr/eng/global/intro2.asp)). 2.446 ve 628 üçgen.
 - **Lotte World Kulesi**, 554,5 m, iki yanında boydan boya yarık. Yanındaki alışveriş merkezi şehirde kalır. 5.942 ve 512 üçgen.
-- **63 Binası**: yayımlanan boy 249,6 m, model çatıda 249 m, çatıdaki donanımla 254,6 m'dir. Altın cam. 5.038 ve 548 üçgen.
+- **63 Binası**: yayımlanan boy 249,6 m, model çatıda 249 m, çatıdaki donanımla 254,6 m'dir. 274 m'ye çıkan anten çizilmedi. Altın cam. 5.038 ve 548 üçgen.
 - **Gyeongbokgung Sarayı**: Geunjeongjeon (30 × 21 m, 22,5 m, 2,72 m'lik iki kademeli taş set üstünde), avlusu ve revakları, Geunjeongmun, Heungnyemun, Sajeongjeon, göletteki 48 granit ayaklı Gyeonghoeru (34,4 × 28,5 m) ve Gwanghwamun. Çatıların tepesi modelde sırt süsleriyle birkaç metre daha yüksektir. 22,5 m'nin kaynağı bulunamadı, bir ölçüm 22,0 m verir. Arkadaki iç saray şehirde kalır, Sajeongmun'un yerinde revak sürer. 11.848 ve 2.386 üçgen.
 
 ## Pekin

@@ -29,7 +29,8 @@ for(const [id,lat,lon,bearing,height] of all) {
     lights[id]=[...(lights[id]||[]),glowing(site,detail)];
   }
   const [far,near]=lights[id];
-  assert.ok(near>0&&far/near>.35&&far/near<1.5,id+' light, far and near '+(far/near).toFixed(2));
+  // The panes of CCTV are as tall as four floors, brighter ones read as slabs.
+  assert.ok(near>0&&far/near>(id==='cctv-headquarters'?.5:.6)&&far/near<1.5,id+' light, far and near '+(far/near).toFixed(2));
   floating(site);
 }
 // After dark a landmark is about as bright from a distance as from nearby.
@@ -94,7 +95,8 @@ const across=(m,y,x=0,z=0)=>[m.hit([x+400,y,z],[-1,0,0]).x-m.hit([x-400,y,z],[1,
 for(const detail of [false,true]) {
   // Three pearls of the tower: 50, 45 and 14 metres.
   const p=measure('oriental-pearl',detail),wide=(low,high)=>2*Math.max(...p.points.filter(q=>q.y>low&&q.y<high).map(q=>Math.hypot(q.x,q.z)));
-  close(wide(85,100),50,4,'lower pearl');close(wide(255,270),45,4,'upper pearl');close(wide(344,360),14,1,'top pearl');p.dispose();
+  close(wide(92,105),50,3,'lower pearl');close(wide(255,270),45,4,'upper pearl');close(wide(344,360),14,1,'top pearl');
+  assert.ok(Math.max(...p.points.filter(q=>q.y<-1).map(q=>Math.hypot(q.x,q.z)))<61,'legs end in their plinths');p.dispose();
 
   // Shanghai Tower: the notch begins in the south-west, turns clockwise and
   // ends in the north. The crown climbs clockwise from it to 632 metres.
@@ -105,6 +107,8 @@ for(const detail of [false,true]) {
     return 2*r.reduce((best,_,i)=>less(i)>less(best)?i:best,0);
   };
   close(notch(45),240,8,'notch at the foot');close(notch(552),348,8,'notch at the top');
+  const size=y=>[0,60,120,180,240,300].reduce((s,d)=>{ const a=(d+(y<100?0:108)+30)*Math.PI/180,p=u.hit([300*Math.sin(a),y,-300*Math.cos(a)],[-Math.sin(a),0,Math.cos(a)]);return s+Math.hypot(p.x,p.z); },0);
+  close(size(552)/size(47),.592,.03,'taper');
   const crown=turn=>Math.max(...u.points.filter(q=>q.y>570&&Math.hypot(q.x,q.z)>15&&Math.abs(((Math.atan2(q.x,-q.z)*180/Math.PI-348-turn+900)%360)-180)<25).map(q=>q.y));
   assert.ok(crown(-45)>crown(45)+20,'crown climbs clockwise');u.dispose();
 
@@ -163,8 +167,8 @@ for(const detail of [false,true]) {
 
   // Throne hall in Seoul: two tiers of 1.36 metres; the banquet hall is open below.
   const g=measure('gyeongbokgung',detail);
-  close(g.roof(19.5,14),2.72,.1,'royal terrace');assert.ok(g.roof(-95.8,-130)>21,'Gyeonghoeru');
-  assert.ok(Math.abs(g.hit([0,2.86,13.5],[0,0,-1]).z)>5,'throne hall on its terrace');assert.ok(g.hit([-88.5,2,-127.4],[0,1,0]).y>5.5,'open under Gyeonghoeru');g.dispose();
+  close(g.roof(19.5,14),2.72,.1,'royal terrace');assert.ok(g.roof(0,-37.5)>7,'corridor closes the yard');assert.ok(g.roof(-95.8,-130)>21,'Gyeonghoeru');
+  assert.ok(g.hit([0,2.86,13.5],[0,0,-1]).z>5,'throne hall on its terrace');assert.ok(g.hit([-88.5,2,-127.4],[0,1,0]).y>5.5,'open under Gyeonghoeru');g.dispose();
 
   // MahaNakhon: 39.4 metres square under the spiral, less at the top.
   const k=measure('maha-nakhon',detail);

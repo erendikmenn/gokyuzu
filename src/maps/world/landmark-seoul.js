@@ -68,7 +68,7 @@ export function lotteWorldTower(m) {
       const high=shell(Y(j+1),k), belt=detail?[17,31,43].includes(j):[4,8,11].includes(j);
       for(let i=0;i<half-1;i++) {
         const q=[low[i],low[i+1],high[i+1],high[i]], lit=night&&(!detail||chance(i,j,k)<.24);
-        const col=lit?glow(!detail?haze(i,j,k):(i+j)%3?0xf0dcae:0xd6e4ea):belt?0x7f949f:glass[(i*3+j*2+(k>0?1:0))%4];
+        const col=lit?glow(!detail?haze(i,j,k,[0x67655a,0x62655f,0x616c70,0x6d6857]):(i+j)%3?0xf0dcae:0xd6e4ea):belt?0x7f949f:glass[(i*3+j*2+(k>0?1:0))%4];
         if(k>0)face(col,...q);else face(col,q[1],q[0],q[3],q[2]);
       }
       low=high;
@@ -119,7 +119,7 @@ export function building63(m) {
     for(const s of sides) {
       for(let i=0;i<cols;i++) {
         const u=w*(i/cols-.5),v=w*((i+1)/cols-.5),lit=night&&(!detail||chance(i,j,s)<.2);
-        const c=lit?glow(!detail?haze(i,j,s):(i+j)%3?0xf6cf83:0xf3e2b8):gold[detail?(i*3+j+(s>0?1:0))%4:j%2];
+        const c=lit?glow(!detail?haze(i,j,s,[0x71603b,0x695836,0x77623a,0x645638]):(i+j)%3?0xf6cf83:0xf3e2b8):gold[detail?(i*3+j+(s>0?1:0))%4:j%2];
         if(s>0)face(c,[u,y,a],[v,y,a],[v,Y,b],[u,Y,b]);else face(c,[v,y,-a],[u,y,-a],[u,Y,-b],[v,Y,-b]);
       }
       const x=s*w/2,c=gold[(j+(s>0?2:0))%4],q=[[x,y,a],[x,y,-a],[x,Y,-b],[x,Y,b]];
