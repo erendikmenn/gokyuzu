@@ -68,7 +68,10 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
     lock = null;
     add(site.sea ? 'ship' : 'radar',x,site.g,z,0);
     marked = targets.at(-1);
-    if (map?.id === 'world') marked.geo = map.utm.inv(x,-z);
+    if (map?.id === 'world') {
+      marked.geo = map.utm.inv(x,-z);
+      marked.revision = map.utm.revision;
+    }
     return marked;
   }
   function start(view) {
@@ -110,13 +113,25 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
       const t = targets[i];
       if (t.retired && !t.inFlight) { remove(i); continue; }
       const o = t.model.object;
-      if (t === marked && t.geo) {
-        const [x,y] = map.utm.fwd(t.geo.lon,t.geo.lat);
-        if (Math.hypot(t.point.x-x,t.point.z+y)>1) {
-          const site = surfaceAt(x,-y);
-          if (!site) { unmark(); break; }
-          o.position.set(x,site.g,-y);
-          t.point.set(x,site.g + TARGETS[t.kind].size[1]*.45,-y);
+      // A distant mark may be set before the detailed terrain streams in.
+      // Reproject only on a grid shift, then follow the actual ground nearby.
+      if (t === marked && t.live) {
+        const moved = t.geo && t.revision !== map.utm.revision;
+        if (moved) {
+          const [x,y] = map.utm.fwd(t.geo.lon,t.geo.lat);
+          t.point.x = x;
+          t.point.z = -y;
+          t.revision = map.utm.revision;
+        }
+        const {x,z} = t.point;
+        if (moved || (x-view.position.x)**2 + (z-view.position.z)**2 < 8000**2) {
+          const g = world.getGroundHeight(x,z);
+          if (moved || Number.isFinite(g) && Math.abs(g-o.position.y) > .25) {
+            const site = surfaceAt(x,z);
+            if (!site) { unmark(); continue; }
+            o.position.set(x,site.g,z);
+            t.point.y = site.g + TARGETS[t.kind].size[1]*.45;
+          }
         }
       }
       if (!o.visible) continue;
