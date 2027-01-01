@@ -98,7 +98,10 @@ karesinin ortasına bakar, bu yüzden çizgi 450'den çok sınır kasabasında k
 (`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf, České Velenice, Madawaska ve Calais
 komşunun setini, Teksas'taki Roma ortak dokuları giyer. Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorry İspanya'nın; Montgenèvre, Val-d'Isère, Tignes, Sainte-Foy-Tarentaise ve Montvalezan İtalya'nın; Llívia, Airole ve Olivetta San Michele `midi` setindedir. Gaillard karesini Thônex ile paylaşır ve ortak dokuları giyer, Soral ve Chancy `midi` setini, Portekiz'in Vila köyü (42,03, -8,16) İspanya'nın setini giyer, Saint-Gingolph'un Fransız yakası ortak dokulardadır. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 
-İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer.
+İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer. Doğu Asya'da Tayvan, Kinmen, Kuzey Kore, Moğolistan,
+Kazakistan, Vietnam, Laos, Kamboçya, Myanmar ve Johor Bahru dışındaki Malezya da öyledir; Çin'de Tibet, Kaşgar, Turfan, Hami,
+Dunhuang ve Golmud; Kore'de Ulleungdo. Sınır kabaca çizildiği için Çin'in Tumen, Ji'an, Changbai ve Fuyuan, Tayland'ın Betong,
+Chiang Khan, Chiang Khong ve Ko Lipe kasabaları da ortak dokularda kalır.
 
 ## Nasıl çalışır
 
