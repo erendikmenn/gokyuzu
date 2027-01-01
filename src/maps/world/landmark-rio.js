@@ -136,7 +136,7 @@ export function maracana(m) {
   strip(outer(.965),v,17,20.4,concrete);strip(v,outer(.97),20.4,21.2,concrete);strip(outer(.965),outer(.965),20,23.4,shade);
   if(detail)for(let i=0;i<n;i+=2){const [a,b]=w(i),[c,d]=v(i);beam([a*1.012,0,b*1.012],[a*1.02,17,b*1.02],.55,concrete);beam([a*1.02,16,b*1.02],[c*.995,20.2,d*.995],.5,concrete);}
   // Low service buildings around the foot, as surveyed.
-  for(const [h,plan] of [[8,[[-187.5,-38.6],[-184.8,-55.7],[-133.2,-47.7],[-137.4,-30.1]]],[8,[[69,137.5],[69.3,150.4],[58.8,158.1],[31.3,167.8],[26.1,168.1],[16.2,157.9],[39.8,152]]],
+  for(const [h,plan] of [[8,[[-187.1,-41.4],[-184.8,-55.7],[-133.2,-47.7],[-136.7,-33.2]]],[8,[[69,137.5],[69.3,150.4],[58.8,158.1],[31.3,167.8],[26.1,168.1],[16.2,157.9],[39.8,152]]],
     [8,[[-67.7,143.2],[-80,149.3],[-97.4,136.6],[-110,122.7],[-107.2,110.4],[-90.3,127.9]]],[8,[[67.9,-142.7],[80.7,-147.8],[107.5,-126.5],[111.1,-120.2],[107.4,-108.7],[89.5,-127]]],
     [8,[[-68.2,-137.3],[-67.7,-149.3],[-58.1,-156.6],[-28,-165.6],[-19.9,-157],[-45.4,-149.9]]],[4,[[128.6,-131.3],[91.8,-156.9],[95.7,-162],[129.7,-132.9]]],[4,[[-118.1,-142.4],[-78,-160.6],[-76,-155.5],[-116.5,-138.3]]]])lot(m,plan,-5,h,concrete,0x9a968c,{bay:6,rows:[[1,2.4]],size:.5,shortest:20});
   // Stands down to the pitch, with stairs in between.
@@ -422,6 +422,8 @@ export function theatroMunicipalRio(m) {
     for(const t of detail?[0,.25,.5,.75,1]:[0,.5,1])for(const i of [0,k]){const q=o=>{const [x,y,z]=at(i,o);return [x,y,z+13*t];};beam(q(j),q(j+1),detail?.34:.5,gold);}
   }
   face(copper,at(0,5),back(at(0,5)),back(at(k,5)),at(k,5));{const q=Array.from({length:k+1},(_,i)=>at(i,5));for(let i=2;i<=k;i++)face(copper,q[0],q[i],q[i-1]);}
+  // Gable which closes the vault towards the stage.
+  {const q=[...[0,1,2,3,4,5].map(j=>back(at(k,j))),...[5,4,3,2,1,0].map(j=>back(at(0,j)))];for(let i=2;i<q.length;i++)face(stone,q[0],q[i-1],q[i]);}
   lathe(m,X,Z,[[32.2,2.3],[34,2,stone],[34.3,2.6,gold],[35,1,gold],[35.3,.9,gold]],detail?12:6);
   pipe(m,[X,35.6,Z+.6],[X,37,Z-.8],.55,gold,6,.3);
   for(const s of sides){const q=[[X+s*.3,35.8,Z],[X+s*3,38,Z+.4],[X+s*1.6,35.4,Z+.8]];if(s<0)q.reverse();face(gold,...q);face(gold,...q.toReversed().map(([x,y,z])=>[x,y,z+.06]));}

@@ -55,6 +55,12 @@ for(const detail of [false,true]) {
   for(const y of [6.5,9,12,16,20,30])assert.ok(!through(y),'free for the roads at '+y);
   bridge.dispose();
 
+  // The dome of the theatre is closed towards the stage house.
+  const theatre=measure('theatro-municipal-rio',detail);
+  close(theatre.hit([-7,28-3,10.9],[0,0,-1]).z,10,.1,'gable of the dome');
+  assert.ok(theatre.face([-7,28-3,10.9],[0,0,-1])<0,'gable faces the stage');
+  theatre.dispose();
+
   // A wide saucer on a narrow foot, and the ramp reaches its door.
   const mac=measure('mac-niteroi',detail);
   assert.equal(mac.hit([-60,2.5+5,20],[1,0,0]),undefined,'free below the saucer');

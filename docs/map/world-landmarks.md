@@ -510,7 +510,7 @@ model bulamadım. Bu yüzden hepsi koddan kuruldu.
 
 Yöntem yukarıdakiyle aynıdır: eksen ve planlar OpenFreeMap 20261227 paketindeki OSM duvarlarından ölçüldü, konum ve maske
 değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{rio,buenos-aires,mexico-city}.test.mjs` otuz bir simgenin
-yüksekliğini, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler; çatı kotları katedral, Bellas Artes ve Ulusal Saray'da, açık kemerler ile sahalar ilgili yapılarda ölçülür. Kaynağı yazılmayan ölçü OSM'den,
+yüksekliğini, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler; çatı kotları iki katedralde, Bellas Artes, Ulusal Saray, Torre Latinoamericana, Copacabana Palace ve Maracanã'da, açık kemerler ile sahalar ilgili yapılarda ölçülür. `tests/world-landmark-standing.mjs` havada duran parçayı, `tests/world-landmark-osm.test.mjs` haritada gizlenip modelde çizilmeyen binayı yakalar. Kaynağı yazılmayan ölçü OSM'den,
 süslemeler fotoğraf oranıdır. Arazi Copernicus GLO-90 karolarından ölçüldü, `sinkM` ve `skirtM` bu ölçüden gelir.
 
 Hazır modeller (1 Ocak 2027, Sketchfab, indirilebilir olanlar): yakın bütçeye (12.000 üçgen) sığan dört CC BY model var: Rio
