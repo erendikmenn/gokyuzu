@@ -247,7 +247,8 @@ if __name__ == '__main__':
     ap.add_argument('--limit', type=int, default=6400)
     ap.add_argument('--gain', type=float, default=0., help='least share of a tile that the new outlines cover')
     ap.add_argument('--skip', nargs='*', default=[], help='tiles that stay as they are, as x-y')
-    ap.add_argument('--clear', nargs='*', default=[], help='grounds without new outlines, as lon,lat,metres')
+    ap.add_argument('--clear', action='append', default=[], metavar='LON,LAT,METRES',
+                    help='grounds without new outlines; write --clear=-7.6,33.6,260, once for each')
     a = ap.parse_args()
     if a.limit < 1:
         raise SystemExit('Invalid limit')
