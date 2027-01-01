@@ -55,7 +55,8 @@ export function forbiddenCity(m) {
   },-2,215);
 }
 // Southern gate of the palace: a red wall in a U, 12 metres high, and five
-// pavilions. Its origin is the main hall.
+// pavilions. Its origin is the main hall, which the height data has in its
+// ground: sinkM brings the doors down to the squares in front and behind.
 export function meridianGate(m) {
   const {detail,night}=m, y=12;
   const plan=outwards([[-63,-14],[63,-14],[63,94],[39,94],[39,14],[-39,14],[-39,94],[-63,94]]);
@@ -123,9 +124,18 @@ export function tiananmen(m) {
   if(detail)for(const i of [-4,-3,-2,-1,1,2,3,4])lathe(m,i*6.33,12.8,[[y+3,.5],[y+3.4,1.15,0xb5301f],[y+4.6,1.15,night?glow(0xf0502c):0xc43a26],[y+5,.5,0xc79a45]],8);
 }
 
+// Draw higher up.
+const raised=(m,up)=>{
+  const q=([x,y,z])=>[x,y+up,z];
+  return {...m,face:(c,...p)=>m.face(c,...p.map(q)),skin:(a,b,c,cap)=>m.skin(a.map(q),b.map(q),c,cap),beam:(a,b,r,c)=>m.beam(q(a),q(b),r,c),
+    box:(x,y,...r)=>m.box(x,y+up,...r),tower:(x,y,...r)=>m.tower(x,y+up,...r)};
+};
+
 // Hall of Prayer for Good Harvests: three round roofs of blue tiles on three
-// round terraces, 38.2 metres.
-export function templeOfHeaven(m) {
+// round terraces, 38.2 metres. The height data has a part of the hall in its
+// ground. sinkM takes that off the hall, but not off the lower buildings round
+// the court, which stand on the ground at their own place.
+export function templeOfHeaven(m,{sinkM=0}) {
   const {detail,face,night}=m, n=detail?48:18;
   const blue=0x2f4f7d,ribs=0x44689a,stone=marble;
   // Stairs lead up on the four sides, wider ones in the south and the north.
@@ -186,13 +196,14 @@ export function templeOfHeaven(m) {
   // Side halls and the gate of the court, under the same blue tiles.
   const tiles={...yellow,tile:blue,seam:ribs,ridge:ribs};
   for(const [x,z,w,d,quarter] of [[-49.8,70.9,42,13.6,1],[55.8,70.2,42,13.6,1],[2.6,103.6,36,14,0],[-39.8,104.7,40,8,2],[39.1,102.2,29,5.6,2]])m.footing(()=>{
-    m.box(x,-5,z,quarter===1?d+3:w+3,quarter===2?5.4:6.4,quarter===1?w+3:d+3,stone.stone);
+    const up=raised(m,sinkM);
+    up.box(x,-5,z,quarter===1?d+3:w+3,quarter===2?5.4:6.4,quarter===1?w+3:d+3,stone.stone);
     // The gate of five bays has a hipped roof, the side halls of nine gables.
     // Low rooms stand on both sides of the gate.
     const hall=p=>{
       if(quarter===2) { storey(p,0,0,w,d,.4,3,9,2,{...red});tiled(p,0,0,3.2,w+3,d+3,w*.9,0,2.6,{...tiles,n:0,lift:0,ribs:0,knee:.5});return; }
       storey(p,0,0,w,d,1.4,4.6,quarter?9:5,3,{...red});tiled(p,0,0,5.8,w+5,d+5,(w+5)*(quarter?.72:.6),0,6.2,{...tiles,n:detail?8:0,lift:.9,ribs:18,knee:quarter?.5:1});
     };
-    if(quarter===1)turned(m,x,z,hall);else moved(m,x,z,hall);
+    if(quarter===1)turned(up,x,z,hall);else moved(up,x,z,hall);
   },x,z);
 }

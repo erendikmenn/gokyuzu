@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Line3, Ray, Triangle, Vector3 } from 'three';
 import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
-import { close, facing, measure } from './world-landmark-measure.mjs';
+import { close, facing, lifted, measure } from './world-landmark-measure.mjs';
 
 // id, latitude, longitude, bearing, height.
 const all=[
@@ -21,7 +21,7 @@ for(const [id,lat,lon,bearing,height] of all) {
   if(bearing!==null)close(site.bearing,bearing,.05,id+' bearing');
   for(const detail of [false,true]) {
     const m=measure(id,detail);
-    if(height)close(m.max.y,height,1.1,id);
+    if(height)close(m.max.y+(site.sinkM||0),height,1.1,id);
     // Beside a river the ground falls away under the model.
     assert.ok(m.min.y<=(['oriental-pearl','wat-arun','building-63'].includes(id)?-11.9:-5),id+' stands in the ground: '+m.min.y);
     assert.equal(m.empty(),0,id+' empty faces');
@@ -164,14 +164,15 @@ for(const detail of [false,true]) {
   assert.ok(f.roof(30,73)>2&&!(f.roof(30,79)>1),'front of the lowest terrace');f.dispose();
 
   // Meridian Gate: the main hall is 60 metres wide.
-  const e=measure('meridian-gate',detail);close(e.hit([41,16,2],[-1,0,0]).x-e.hit([-41,16,2],[1,0,0]).x,60,1.2,'hall over the gate');
+  const e=measure('meridian-gate',detail,false);close(e.hit([41,16,2],[-1,0,0]).x-e.hit([-41,16,2],[1,0,0]).x,60,1.2,'hall over the gate');
   for(const x of [-51,51]) {
     // Three metres beside the ridge and the finial.
     const side=x+(x<0?3:-3);
     for(const z of [20,41.5,62])close(e.roof(side,z),19.2,.3,'gallery on the arm');
     for(const z of [0,83])close(e.roof(side,z),26,.5,'pavilion on the arm');
   }
-  e.dispose();
+  // Its doors are not more than a metre below the squares on both sides.
+  lifted('meridian-gate',detail,-1.5);e.dispose();
 
   // Tiananmen: the frame over the passage stands upright.
   const a=measure('tiananmen',detail),front=(x,y)=>a.hit([x,y,100],[0,0,-1]).z;
@@ -180,18 +181,30 @@ for(const detail of [false,true]) {
   close(wide3,2.7,.2,'frame');assert.ok(tall>1.2*wide3&&tall<4,'upright frame, '+tall.toFixed(2)+' high');a.dispose();
 
   // Temple of Heaven: terraces 90.3, 79.3 and 68.2 metres across, 5.2 high.
-  const h=measure('temple-of-heaven',detail);
+  const h=measure('temple-of-heaven',detail,false);
   close(h.roof(25,12),5.2,.1,'upper terrace');close(h.roof(25,28),3.5,.2,'middle terrace');
   for(const [y,d] of [[1,90.3],[2.9,79.3],[4.6,68.2]]) { const a=2.3,s=Math.sin(a),k=Math.cos(a),q=h.hit([200*s,y,200*k],[-s,0,-k]);close(2*Math.hypot(q.x,q.z),d,2,'terrace at '+y); }
   for(const [x,z] of [[-49.8,70.9],[55.8,70.2]])close(h.roof(x,z),12.3,.8,'side hall');
-  h.dispose();
+  // The hall sinks to the level of its court, the side halls stay on theirs.
+  lifted('temple-of-heaven',detail,-1.5);
+  const sunk=measure('temple-of-heaven',detail);close(sunk.roof(-49.8,70.9),h.roof(-49.8,70.9),.01,'side hall on its ground');sunk.dispose();h.dispose();
 
   // Throne hall in Seoul: two tiers of 1.36 metres; the banquet hall is open below.
   const g=measure('gyeongbokgung',detail);
   close(g.roof(19.5,14),2.72,.1,'royal terrace');assert.ok(g.roof(0,-37.5)>7,'corridor closes the yard');assert.ok(g.roof(-95.8,-130)>21,'Gyeonghoeru');
   assert.ok(g.hit([0,2.86,13.5],[0,0,-1]).z>5,'throne hall on its terrace');assert.ok(g.hit([-88.5,2,-127.4],[0,1,0]).y>5.5,'open under Gyeonghoeru');
   for(const [x,z,y] of [[-1,-58,13.6],[0,90,17],[54,26,7.6],[-54,26,7.6],[33,90,7.6],[-33,90,7.6],[33,-37.5,7.6],[-33,-37.5,7.6]])close(g.roof(x,z),y,.3,'hall or corridor of Gyeongbokgung at '+x+' '+z);
+  // The gates have hipped roofs: beyond the end of the ridge the roof slopes
+  // down evenly, where a gable would fall off.
+  for(const [x,z,y] of [[5,291,17.7],[5.5,90,13.9],[5.2,177,12.7]])close(g.roof(x,z),y,.4,'hip of the gate at '+z);
   g.dispose();
+
+  // Chakri hall: the two outer spires are nine metres lower than the middle
+  // one. The long roofs are red, their borders green.
+  const ch=measure('chakri-maha-prasat',detail);
+  for(const s of [-1,1])close(Math.max(...ch.points.filter(q=>q.x*s>25).map(q=>q.y)),42,.1,'outer spire');
+  const [r5,g5]=ch.colour([18.8,60,-1.5],[0,-1,0]),[r6,g6]=ch.colour([18.8,60,-7],[0,-1,0]);
+  assert.ok(r5>3*g5,'red tiles');assert.ok(g6>1.5*r6,'green border');ch.dispose();
 
   // MahaNakhon: 39.4 metres square under the spiral, less at the top.
   const k=measure('maha-nakhon',detail);
@@ -200,18 +213,8 @@ for(const detail of [false,true]) {
 
   // The eight towers east of Wat Phra Kaew, from north to south.
   const t8=measure('wat-phra-kaew',detail),want=['white','blue','pink','green','purple','light','red','yellow'];
-  // The gates have hipped roofs: beyond the end of the ridge the roof slopes
-  // down evenly, where a gable would fall off.
-  for(const [x,z,y] of [[5,291,17.7],[5.5,90,13.9],[5.2,177,12.7]])close(g.roof(x,z),y,.4,'hip of the gate at '+z);
   const seen=[[52.4,-63.9],[54.1,-44],[53.6,-26],[55.5,-6.5],[58.3,10.5],[60.1,28.9],[62.7,43],[64.1,62]].map(([x,z])=>{
     const c=[];for(let y=3;y<16;y+=.5) { const v=t8.colour([x+40,y,z],[-1,0,0]);if(v)c.push(v); }
-  // Chakri hall: the two outer spires are nine metres lower than the middle
-  // one. The long roofs are red, their borders green.
-  const ch=measure('chakri-maha-prasat',detail);
-  for(const s of [-1,1])close(Math.max(...ch.points.filter(q=>q.x*s>25).map(q=>q.y)),42,.1,'outer spire');
-  const [r5,g5]=ch.colour([18.8,60,-1.5],[0,-1,0]),[r6,g6]=ch.colour([18.8,60,-7],[0,-1,0]);
-  assert.ok(r5>3*g5,'red tiles');assert.ok(g6>1.5*r6,'green border');ch.dispose();
-
     return c.sort((a,b)=>Math.max(...b)-Math.min(...b)-Math.max(...a)+Math.min(...a))[0];
   });
   const kind=([r,g,b])=>{ const hi=Math.max(r,g,b),lo=Math.min(r,g,b);return hi-lo<.3*hi?'white':r===hi&&b>g&&g>.3*r?'pink':r===hi?(g>.35*r?'yellow':'red'):g===hi?'green':r>g*1.2?'purple':g>.65*b?'light':'blue'; };
