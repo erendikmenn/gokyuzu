@@ -166,24 +166,29 @@ console.log('PASS nearby airports join whole, go on over lookups and leave no ha
     a:{lon:2.29,lat:48.9},b:{lon:2.31,lat:48.9},aIdent:'09',bIdent:'27',widthM:45,lengthM:1466,geometry:'precise',surface:'ASP'}]};
   const survey=job=>({tile:[job.x,job.y],taxiRefs:['A'],gates:[],taxi:[new Float32Array([500,2400,3500,2400])],
     apron:[],buildings:[],anchors:[]});
+  // A hall of the city 900 m wide: it reaches over the stand, its middle is 280 m north of the runway.
+  const mid=[2.3,48.9025].map((v,i)=>i ? (1-Math.asinh(Math.tan(v*Math.PI/180))/Math.PI)*8192 : (v+180)/360*16384);
+  const metres=40030228.88*Math.cos(48.9*Math.PI/180)/16384;
+  const hall=job=>Math.floor(mid[0])===job.x && Math.floor(mid[1])===job.y ?
+    [0,(mid[0]-job.x-.5)*metres,(mid[1]-job.y-.5)*metres,0,900,900,0,0] : [];
   const turn=()=>new Promise(r=>setImmediate(r));
   // Nine tiles around the airport. `leave` frames into the build the aircraft
   // is three tiles on: every slot gets another tile, out of the field's reach.
   const gone=[], off=T.Object3D.prototype.removeFromParent;
   T.Object3D.prototype.removeFromParent=function(){if (this.name==='nearby-NEAR') gone.push(this);return off.call(this);};
-  async function roads(leave,close) {
+  async function roads(leave,close,playable=true,dt=.016) {
     posted=[];
     const map={id:'world',utm:freeGrid(near),fields:[],regions:{},findFields:()=>new Promise(r=>{found=r;}),projectField:airportRecord};
-    const terrain=createGameTerrain({map,runways:{airports:[]},focus:{x:0,y:600,z:0},nightK:0,playable:true,
+    const terrain=createGameTerrain({map,runways:{airports:[]},focus:{x:0,y:600,z:0},nightK:0,playable,
       renderer:{isWebGLRenderer:true,capabilities:{maxTextureSize:1024},initTexture(){},copyTextureToTexture(){}},
       quality:{id:'low',deviceClass:'desktop'}});
     const group=()=>terrain.object.getObjectByName('nearby-NEAR');
     let x=0, tiles=0, frames=0;
     async function frame() {
-      terrain.update(.05,{position:{x,y:600,z:0}});
+      terrain.update(dt,{position:{x,y:600,z:0}});
       await turn();
       for (const job of posted.splice(0)) {
-        worker.onmessage({data:{id:job.id,rgba:new ArrayBuffer(job.size**2*4),counts:{},airport:survey(job)}});
+        worker.onmessage({data:{id:job.id,rgba:new ArrayBuffer(job.size**2*4),counts:{},airport:survey(job),city:{houses:hall(job)}}});
         tiles++;
       }
       await turn();
@@ -207,12 +212,20 @@ console.log('PASS nearby airports join whole, go on over lookups and leave no ha
       for (let i=0;i<4;i++) await frame();
       const names=[];
       group().traverse(o=>{if (/^aeroways-/.test(o.name)) names.push(o.name);});
-      return {names,frames};
+      const [u,v]=map.utm.fwd(2.3,48.9025), at=[];
+      for (let i=-40;i<=40;i++) for (let j=-40;j<=40;j++) at.push(terrain.fields.at(-1).excludes(u+i/4,-v+j/4));
+      return {names,frames,hall:at.includes(true)};
     } finally { terrain.dispose(); }
   }
   const stayed=await roads();
   assert.ok(stayed.names.length>1 && stayed.names.length<=9);
   assert.ok(stayed.frames>15,'over '+stayed.frames+' frames');
+  assert.ok(stayed.hall,'the city leaves out the hall on the stand');
+  const slow=await roads(undefined,undefined,true,.1);
+  assert.ok(slow.frames<.7*stayed.frames,'more of a long frame');
+  const loading=await roads(undefined,undefined,false);
+  assert.deepEqual(loading.names,stayed.names);
+  assert.ok(loading.frames<=2,'before the flight: with its first step, not '+loading.frames);
   for (let leave=0;leave<stayed.frames;leave++) assert.deepEqual((await roads(leave)).names,[],'left at frame '+leave);
   // A flight that ends in the middle gives back what there is.
   for (let close=1;close<stayed.frames;close++) {

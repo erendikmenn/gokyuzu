@@ -222,7 +222,8 @@ export function createGameTerrain(ctx) {
   uploads.fields=fields;
   const initial=fields.length;
   let arriving=null;   // a nearby airport under construction: it takes the tiles of its frames too
-  let mountMs=2;       // (of a frame for it)
+  // (ms of a frame for it: an eighth, so that a slow device does not wait for seconds; all of it before the flight)
+  const mountMs=dt=>ctx.playable?clamp(dt*125,2,6):Infinity;
   const windowed=map.findFields && fieldWindow({
     anchors:runways.airports,find:map.findFields,stats:floor.stats,
     project:f=>map.projectField(f,utm),
@@ -291,7 +292,7 @@ export function createGameTerrain(ctx) {
   function move({ x, y, z }, dt, camera, detailsOnly=false) {
     shore.time+=dt;
     const geo=utm.inv(x,-z);
-    windowed?.update({x,z},geo,mountMs);
+    windowed?.update({x,z},geo,mountMs(dt));
     const field=nearest(x,z);
     uploads.nearAirport=fields.some(f=>f.needsTiles && Math.hypot(f.x-x,f.z-z)<8000+f.radius);
     for(const f of fields) f.update({x,z},detailsOnly?supplement.height:undefined);
@@ -345,9 +346,8 @@ export function createGameTerrain(ctx) {
     surveyPages:floor.mesh.material.uniforms,
     warmStart(position) {
       const point=utm.inv(position.x,-position.z);
-      mountMs=Infinity;   // nobody flies yet: an airport is there with its first step
       return openingSurvey(position,fields,point,floor.stats,()=>move(position,.18),
-        ()=>sample(point,true),()=>closed,{prepare:city.prepare}).finally(()=>{mountMs=2;});
+        ()=>sample(point,true),()=>closed,{prepare:city.prepare});
     },
     trackFreeRoute:departure?.track,
     prepareDeparture:departure?.prepare,
@@ -401,9 +401,9 @@ export function createGameTerrain(ctx) {
       const daylight=1-material.uniforms.uNight.value;
       material.opacity=lerp(1,inner,smoothstep(weight,.08,.56)*daylight);
     },
-    updateSigns(position) {
+    updateSigns(position,dt) {
       if(ctx.playable)floor.warm();
-      if(windowed) windowed.update(position,utm.inv(position.x,-position.z));
+      if(windowed) windowed.update(position,utm.inv(position.x,-position.z),mountMs(dt));
       for(const f of fields) f.update(position,this.getHeight);
     },
     isWater(x,z) {

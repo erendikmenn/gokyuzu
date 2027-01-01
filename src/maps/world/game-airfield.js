@@ -1190,7 +1190,8 @@ function airportStream(object, utm, field, strip, night, bridge, surveys, focus)
   };
 }
 
-/** The whole airport at once: behind a loading screen, and where an old one leaves in the same frame. */
+/** The whole airport at once: behind a loading screen, where an old one leaves in the same frame, and for the
+ *  departure of a free flight that comes back to it. */
 export function gameAirfield(...args) { return drain(airfieldSteps(...args)); }
 
 /** The same as a generator, for a mount in flight (vicinity.js). `object` must stay out of the scene until it returns. */
