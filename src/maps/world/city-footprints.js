@@ -67,7 +67,9 @@ export function footprints(layer,span,x,y,zones,sets=true) {
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
     const hidden=tags.hide_3d===true||tags.hide_3d===1;
-    if(f.type!==3||hidden&&!sets)continue;
+    // No height at all marks what lies under the ground: a metro station, the
+    // bazaar below the park of Connaught Place. The archive keeps its ranks.
+    if(f.type!==3||hidden&&!sets||sets&&tags.render_height===0)continue;
     for(const rings of classifyRings(f.loadGeometry())) {
       const exterior=rings[0];
       if(exterior.length<4)continue;

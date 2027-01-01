@@ -1160,6 +1160,9 @@ try {
   const wet=plans.filter(p=>p.area<2000&&zones.submerged(p.cx/zones.step+zones.width/2,p.cz/zones.step+zones.width/2)),dry=plans.filter(p=>p.area<2000&&!wet.includes(p));
   assert.ok(wet.length===8&&wet.every(p=>p.height===5),'boats '+wet.map(p=>p.height));
   assert.ok(dry.length===8&&dry.filter(p=>p.height>5).length>4,'bank '+dry.map(p=>p.height));
+  // A metro station under a park has no height at all. Only the archive keeps its rank.
+  const below=layer([[square(3000,3000,300),{render_height:0,render_min_height:0}],buildings[0]]);
+  assert.deepEqual([true,false].map(sets=>footprints(below,span,x,y,zones,sets).length),[1,2]);
   // Low parts of the palace go with its outline, tall ones stand on it.
   const parts=[[...buildings.at(-2)],[square(...palace,60),{render_height:19}],[square(...palace,50),{render_height:30}],[square(...other,40),{render_height:19}]];
   assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);
