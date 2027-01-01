@@ -57,6 +57,7 @@ const stage = {
   },
 };
 const mapSun = new THREE.Vector3(0.6, 0.5, 0.62).normalize(), volume = createCloudVolume({ stage, field, sunDir: mapSun });
+assert.deepEqual(volume.bodyMat.uniforms.uDeck.value.map((d) => d.w), [0, 1].map((k) => +(k < field.recipe.decks.length)), 'a sheet that is not there is off');
 const wrap = (i, n) => ((i % n) + n) % n;
 function check() {
   volume.levels.forEach((l, k) => {
