@@ -1146,11 +1146,13 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
     if(!next) return;
     // At most one build per frame. Keep the object and shared material when
     // crossing an LOD boundary, and release the previous buffers immediately.
-    // The finished mesh has a grid rotation. Undo it once instead of
-    // rotating the illumination when a long flight changes its origin.
+    // The finished mesh has a grid rotation. Where the live sun turns with
+    // the grid (environment.js), it has the same bearing at every site, and
+    // the baked light stays right when a long flight changes its origin. A
+    // sun fixed in the grid needs the rotation undone.
     let light;
     if(sun) {
-      const c=Math.cos(next.angle),s=Math.sin(next.angle);
+      const turn=ctx.sunTurns?0:next.angle,c=Math.cos(turn),s=Math.sin(turn);
       light={x:c*sun.x-s*sun.z,y:sun.y,z:s*sun.x+c*sun.z,cloud};
     }
     const geometry=landmarkGeometry(next.site,nightK,detail,light);

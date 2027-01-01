@@ -53,6 +53,7 @@ export async function createEnvironment(ctx) {
   // once in the survey grid. Turn the live illumination as the route
   // grid turns, keeping the vectors referenced by cloud and cockpit shaders.
   const regional = ctx.map?.id === 'world' && !!ctx.map.regions && !renderer.isWebGPURenderer;
+  ctx.sunTurns = regional;   // (for light baked into colours: ctx.sunDirection is then a true bearing at every place, not one in the grid)
   const up = new THREE.Vector3(0, 1, 0);
   const sceneSun = regional ? sunDirection.clone() : sunDirection;
   const lightDirection = nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sceneSun;

@@ -8,6 +8,7 @@ import { freeDeparture, moveGuidance } from './free-airfield.js';
 import { nearbyRunways } from '../../flight/fixedwing-autopilot.js';
 import { parisPark } from './paris-park.js';
 import { gameLandmarks } from './game-landmarks.js';
+import { targetStream } from '../../targets/stream.js';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
 import { gameCity } from './game-city.js';
 import { gameBridges } from './game-bridges.js';
@@ -257,6 +258,7 @@ export function createGameTerrain(ctx) {
   });
   let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight,ctx) : null;
   const park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight,ctx) : null;
+  const targets=utm.fwd && map.field?.id ? targetStream(object,utm,ctx) : null;
   let supplement=null;
   const detailHeight=(x,z)=>supplement?supplement.height(x,z):getHeight(x,z);
   const bridges=utm.fwd ? gameBridges(overlay,utm,detailHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;
@@ -334,6 +336,7 @@ export function createGameTerrain(ctx) {
     floor.update(point, dt, field && local);
     placeSurface(floor.mesh,point.axes);
     landmarks?.update(point);
+    targets?.update(point,dt);
     park?.update(point);
     bridges?.update(point,dt,camera,supplement);
     city.update(point,dt,uploads);
@@ -368,6 +371,7 @@ export function createGameTerrain(ctx) {
       // when their actual meshes have not entered the camera yet.
       if(landmarks){landmarks.dispose();landmarks=gameLandmarks(object,utm,nightK,getHeight,ctx);}
       park?.reproject();
+      targets?.reproject();
     },
     showGlobe(visible) {
       globe.visible=visible;
@@ -425,7 +429,7 @@ export function createGameTerrain(ctx) {
       windowed?.dispose(); airportTiles.clear();
       departure?.dispose();
       bridges?.dispose();
-      floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose();
+      floor.dispose(); city.dispose(); landmarks?.dispose(); park?.dispose(); targets?.dispose();
       for(const f of fields) f.dispose();
       uploads.tiles.length = 0;
       release(object);

@@ -17,7 +17,8 @@ async function world(search = '', ctx = {}) {
   location.search = search;
   const scene = new THREE.Scene(), renderer = card(), camera = new THREE.PerspectiveCamera(60, 1.6, 0.5, 80000);
   camera.position.set(0, 300, 0);
-  return { scene, renderer, camera, env: await createEnvironment({ scene, renderer, camera, ...ctx }) };
+  const own = { scene, renderer, camera, ...ctx };
+  return { scene, renderer, camera, ctx: own, env: await createEnvironment(own) };
 }
 /** Every number that goes to the card: finite. */
 function finite({ scene, renderer, env }, at) {
@@ -135,6 +136,8 @@ for (let i = 0; i < 60; i++) {
   sf.env.setFogBank(false); assert.equal(sf.env.fogBankEnabled, false);
   sf.env.setFogBank(true); assert.equal(sf.env.fogBankEnabled, true);
   assert.equal(ist.env.bank, null);
+  assert.equal(ist.ctx.sunTurns, false);
+  assert.equal((await world('?fogbank=0', { map: { id: 'world' } })).ctx.sunTurns, false);
   ist.env.setFogBank(true); assert.equal(ist.env.fogBankEnabled, false);
 }
 // Day, night, and both directions of a great-circle journey. A changed
@@ -144,6 +147,7 @@ for (const night of [false, true]) {
   const { env, camera, scene } = w, sun = env.sunDirection.clone(), light = env.lightDirection.clone();
   const sky = scene.environment, axis = new THREE.Vector3(0, 1, 0), source = env.lut.uniforms.uSunDir.value.clone();
   const key = env.lightDirection, disk = env.sunDirection;
+  assert.equal(w.ctx.sunTurns, true);   // (the landmarks bake their light by it)
   for (const yaw of [0, 2.43, 3.14, -3.14, -1.07, 0]) {
     env.update(.016, camera, { id: null, yaw });
     const wantSun = sun.clone().applyAxisAngle(axis, yaw), wantLight = light.clone().applyAxisAngle(axis, yaw);
