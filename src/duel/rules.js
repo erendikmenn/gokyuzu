@@ -1,19 +1,19 @@
-// Local, score-based aerial tag. Positions are in the game's existing world frame.
-// No calls to the player's flight model: a duel can observe flight but never apply damage.
+// Local duel in world coordinates. Combat never mutates the player's flight model.
+import { station, tickStation, track, ready, launch, dispense, flyShot, RANGE, MIN_RANGE, HEALTH } from './engagement.js';
 import { $t } from '../i18n/index.js';
-export const AIRFRAMES = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A', kaan: 'KAAN', f35: 'F-35A', f4: 'F-4E 2020' };
+export const AIRFRAMES = { f16: 'F-16C', f22: 'F-22A', kaan: 'KAAN', f35: 'F-35A', f4: 'F-4E 2020' };
 export const PILOTS = {
   easy:   { name:'Lodos', level:$t('Çaylak'), turn:.56, pace:.94, arc:17, charge:.47, danger:2.25, breakTime:4.4, grace:6 },
   normal: { name:'Poyraz', level:'Pilot', turn:.78, pace:1.04, arc:13, charge:.62, danger:1.6, breakTime:3.4, grace:4.8 },
   hard:   { name:'Bora', level:$t('As'), turn:1.02, pace:1.15, arc:10, charge:.74, danger:1.18, breakTime:2.8, grace:3.5 }
 };
-export const LIMIT=120, GOAL=5, STEP=1/60, RANGE=1100, SHIELD_REST=24;
-export const RECOVERY=1.8, EXTRA=30;
+export const LIMIT=120, GOAL=HEALTH, STEP=1/60;
+export const EXTRA=30;
 export const DEG=Math.PI/180;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const relative=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-// Pick a pattern by pass, not by global RNG state. Taking a shield or a
+// Pick a pattern by pass, not by global RNG state. Using a flare or a
 // detour doesn't change what the following pass will look like on replay.
 const patterns = [
   { weave:1,   tempo:1,    duration:1,    lane:1 },
@@ -54,10 +54,11 @@ export function createMatch(level='normal',seed=1) {
   if (!Object.hasOwn(PILOTS,level)) level='normal';
   const pilot=PILOTS[level];
   seed=roundNumber(seed);
-  return {pilot, level, seed, tick:0, pass:0, pattern:pattern(seed,0), elapsed:0, score:0, rivalScore:0, playerMeter:0, rivalMeter:0,
-    evades:0, escaped:false, cue:'', serial:0, pendingTime:0, floor:0,
-    cooldown:0, shield:0, rest:0, saves:0, distance:0, inRing:false, threatened:false, phase:'pass', age:0, side:seed%2?1:-1,
-    course:0, altitude:0, event:0, last:'', result:null, combo:0, bestCombo:0, bonusTime:false,
+  return {pilot, level, seed, tick:0, pass:0, pattern:pattern(seed,0), elapsed:0,
+    you:station(), enemy:station(), launchIn:0, cue:'', serial:0, pendingTime:0, floor:0,
+    get score(){return this.you.hits;}, get rivalScore(){return this.enemy.hits;},
+    distance:0, inScan:false, threatened:false, phase:'pass', age:0, side:seed%2?1:-1,
+    course:0, altitude:0, result:null, combo:0, bestCombo:0, bonusTime:false,
     bot:{x:0,y:0,z:0,heading:0,pitch:0,roll:0,speed:175}};
 }
 
@@ -65,12 +66,13 @@ export function launchMatch(s,p) {
   const a=p.heading, b=s.bot;
   s.course=a;
   s.altitude=p.y;
-  // Leave enough of the opening circle visible to score at both spawn speeds.
+  // A clear initial radar contact, with time to read the HUD before the break.
   const offset=Math.min(21,s.pilot.arc*1.4)*s.side;
-  b.x=p.x+Math.sin(a)*206+Math.cos(a)*offset;
+  b.x=p.x+Math.sin(a)*520+Math.cos(a)*offset;
   b.y=p.y+21;
-  b.z=p.z-Math.cos(a)*206+Math.sin(a)*offset;
+  b.z=p.z-Math.cos(a)*520+Math.sin(a)*offset;
   b.heading=a; b.speed=clamp(p.speed,150,210);
+  s.distance=Math.hypot(b.x-p.x,b.y-p.y,b.z-p.z);
 }
 
 function change(s,phase) {
@@ -90,9 +92,9 @@ function steer(s,p,dt,floor) {
   const ahead=dz*ch-dx*sh;
   if (gap>1650 && s.phase!=='return') change(s,'return');
   if (s.phase==='return' && gap<820) change(s,ahead>0?'pass':'chase');
-  if (s.phase==='pass' && (s.age>cfg.grace || (s.last==='you' && s.cooldown>1.1))) change(s,'break');
+  if (s.phase==='pass' && s.age>cfg.grace) change(s,'break');
   if (s.phase==='break' && s.age>cfg.breakTime*s.pattern.duration) change(s,'chase');
-  if (s.phase==='chase' && (s.age>8.8 || gap<85 || (s.last==='bot' && s.cooldown>1.1))) change(s,'cross');
+  if (s.phase==='chase' && (s.age>8.8 || gap<85)) change(s,'cross');
   if (s.phase==='cross' && (ahead>194 || s.age>12)) change(s,'pass');
   const t=s.age;
   const playerSpeed=clamp(p.speed,110,350);
@@ -135,62 +137,73 @@ function cue(s,kind) { s.serial++; s.cue=kind; }
 function end(s,reason) {
   const winner=reason==='crash'?'bot':s.score>s.rivalScore?'you':s.score<s.rivalScore?'bot':'draw';
   s.result={winner,reason,score:s.score,rivalScore:s.rivalScore,seconds:s.elapsed,bestCombo:s.bestCombo,
-    evades:s.evades,saves:s.saves,seed:s.seed};
-  s.inRing=s.threatened=false;
+    evades:s.you.evades,saves:s.you.saves,shots:s.you.fired,seed:s.seed};
+  s.inScan=s.threatened=false;
+  s.you.shot=s.enemy.shot=null;
 }
 
-export function tag(s,by) {
-  if (s.cooldown>0 || s.result) return;
-  if (by==='you') { s.score++; s.combo++; s.bestCombo=Math.max(s.bestCombo,s.combo); }
-  else {s.rivalScore++;s.combo=0;}
-  s.playerMeter=s.rivalMeter=0; s.event++;s.last=by;
-  cue(s,'point');
-  s.cooldown=RECOVERY; s.inRing=s.threatened=false;
-  s.altitude=s.bot.y;
-  if (s.score===GOAL || s.rivalScore===GOAL || s.bonusTime) end(s,s.bonusTime?'golden':'points');
-}
-
-// This is a pure game power-up. Using it at the right moment also earns a save.
-export function shield(s) {
-  if (s.rest>0 || s.result) return false;
-  if (s.rivalMeter>.2) {s.saves++;cue(s,'save');}
-  s.rivalMeter=0; s.shield=2.4; s.rest=SHIELD_REST;
-  if(s.phase==='chase') change(s,'cross');
+export function fire(s,p) {
+  if (s.result || !launch(s.you,p,s.bot,s.distance)) return false;
+  cue(s,'launch');
   return true;
 }
 
-// A game of light tags. The forward vector is the aircraft's, independent of free look.
-// A full meter earns one point. The shared recovery window also clears both meters.
-export function stepMatch(s,p,pressed,dt=STEP,floor=0) {
+export function flare(s,p) {
+  const before=s.you.saves;
+  if (s.result || !dispense(s.you,s.enemy.shot,p)) return false;
+  cue(s,s.you.saves>before?'save':'flare');
+  return true;
+}
+
+function engage(s,p,dt) {
+  const {you,enemy,bot:b}=s;
+  tickStation(you,dt); tickStation(enemy,dt);
+  const dx=b.x-p.x, dy=b.y-p.y, dz=b.z-p.z;
+  const distance=s.distance=Math.hypot(dx,dy,dz);
+  const near=distance>=MIN_RANGE && distance<=RANGE;
+  const along=dx*p.fx+dy*p.fy+dz*p.fz;
+  const facing=(dz*Math.cos(b.heading)-dx*Math.sin(b.heading))*Math.cos(b.pitch)-dy*Math.sin(b.pitch);
+  // Capture close to the nose. Once tracking, allow a wider turn
+  // before dropping the contact and returning to search.
+  const arc=s.pilot.arc * (you.lock===1 ? 1.5 : .65);
+  s.inScan=near && along>distance*Math.cos(arc*DEG);
+  s.threatened=near && s.phase==='chase' && facing>distance*Math.cos(18*DEG);
+  const previous=enemy.lock;
+  track(you,s.inScan,dt,s.pilot.charge);
+  track(enemy,s.threatened,dt,s.pilot.danger);
+  if (previous>.6 && !enemy.lock && s.phase==='chase' && !enemy.shot) {
+    you.evades++; cue(s,'evade');
+  }
+  // The warning has a second, hard-lock stage. Turning away before launch
+  // cancels the countdown. The first incoming seeker never appears unannounced.
+  s.launchIn=ready(enemy)?s.launchIn+dt:0;
+  if (s.launchIn>=.8) {
+    launch(enemy,b,p,distance);
+    s.launchIn=0;
+    cue(s,'incoming');
+  }
+  // Seeded pilot discipline. Lodos saves his dispensers, Poyraz and Bora
+  // can defeat one of three or two shots. Both must wait between salvos.
+  const every=s.level==='hard'?2:3;
+  if (you.shot && !you.shot.diverted && !you.shot.lost && you.shot.age>.9 &&
+      s.level!=='easy' && (you.fired+s.seed)%every===0 && dispense(enemy,you.shot,b)) cue(s,'decoy');
+  const out=flyShot(you,b,dt), incoming=flyShot(enemy,p,dt);
+  if (out==='miss') cue(s,'miss');
+  if (incoming==='miss') {you.evades++;cue(s,'evade');}
+  if (out==='hit') {s.combo++;s.bestCombo=Math.max(s.bestCombo,s.combo);cue(s,'hit');}
+  if (incoming==='hit') {s.combo=0;cue(s,'damage');}
+  // Resolve both impacts on the same tick before settling a round.
+  if (s.score>=GOAL || s.rivalScore>=GOAL) end(s,'points');
+  else if (s.bonusTime && s.score!==s.rivalScore) end(s,'golden');
+}
+
+export function stepMatch(s,p,dt=STEP,floor=0) {
   if (s.result) return;
   if (p.crashed) {end(s,'crash');return;}
   s.tick++;
   s.elapsed+=dt;
-  s.cooldown=Math.max(0,s.cooldown-dt);
-  s.shield=Math.max(0,s.shield-dt);
-  s.rest=Math.max(0,s.rest-dt);
   steer(s,p,dt,floor);
-  const b=s.bot, dx=b.x-p.x, dy=b.y-p.y, dz=b.z-p.z;
-  const distance=s.distance=Math.hypot(dx,dy,dz);
-  const near=distance>26 && distance<=RANGE && s.cooldown<=0;
-  const along=dx*p.fx+dy*p.fy+dz*p.fz;
-  const facing=(dz*Math.cos(b.heading)-dx*Math.sin(b.heading))*Math.cos(b.pitch)-dy*Math.sin(b.pitch);
-  s.inRing=near && along>distance*Math.cos(s.pilot.arc*DEG);
-  const previous=s.threatened;
-  s.threatened=near && !s.shield && s.phase==='chase' && facing>distance*Math.cos(16*DEG);
-  // Recognise breaking a sustained streak once. Phase changes, a shield
-  // and recovery after a point cannot earn the same accolade.
-  if (previous && !s.threatened && s.phase==='chase' && near && !s.shield && s.rivalMeter>=.5) {
-    s.escaped=true;
-  }
-  s.playerMeter=clamp(s.playerMeter+(pressed && s.inRing?dt/s.pilot.charge:-dt*1.7),0,1);
-  s.rivalMeter=clamp(s.rivalMeter+(s.threatened?dt/s.pilot.danger:-dt*1.25),0,1);
-  if (s.escaped) {
-    if (s.threatened || s.shield || s.phase!=='chase' || !near) s.escaped=false;
-    else if (s.rivalMeter<.15) { s.escaped=false; s.evades++; cue(s,'evade'); }
-  }
-  if(s.playerMeter>=1) tag(s,'you');
-  else if(s.rivalMeter>=1) tag(s,'bot');
+  engage(s,p,dt);
   if (!s.result && s.elapsed+1e-6>=LIMIT) {
     if(s.score!==s.rivalScore) end(s,'time');
     else if(s.elapsed+1e-6>=LIMIT+EXTRA) end(s,'tie');
@@ -200,12 +213,13 @@ export function stepMatch(s,p,pressed,dt=STEP,floor=0) {
 
 // Use simulation ticks for both the rival and terrain reads. No frame-rate
 // dependent timer drift and no catch-up after switching tabs.
-export function stepFrame(s, dt, readPlayer, pressed, sampleFloor) {
+export function stepFrame(s, dt, readPlayer, sampleFloor) {
   if (s.result || !(dt>0)) return;
   s.pendingTime=Math.min(.15,s.pendingTime+dt);
   while (s.pendingTime+1e-9>=STEP && !s.result) {
     if (s.tick%15===0) s.floor=sampleFloor(s.bot);
-    stepMatch(s,readPlayer(s.elapsed),pressed(s.elapsed),STEP,s.floor);
+    const fraction=clamp(1-(s.pendingTime-STEP)/dt,0,1);
+    stepMatch(s,readPlayer(s.elapsed,fraction),STEP,s.floor);
     s.pendingTime=Math.max(0,s.pendingTime-STEP);
   }
 }

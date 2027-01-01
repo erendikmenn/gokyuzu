@@ -247,17 +247,19 @@ if (kind === 'mission') {
 }
 
 if (kind === 'duel') {
-  // the duel window of the menu, a round to its end with the gun going, the score
+  // the duel window of the menu, a round to its end with the radar on and a missile fired
   const page = await openPage('?telemetry=0&map=sf', { files: await glb('f16'), store: seen });
   await page.until(() => page.document.body.querySelector('.gkm-fly'), 30, 'the menu'); await page.fly(1);
   page.find('Dogfight').click(); await page.until(() => page.modal, 20, 'the duel window'); look(page, 'the duel window');
   page.find('Düelloya başla').click();
   await page.until(() => page.game?.readyAt, 60, 'the duel');
   assert.ok(page.game.choice.duel, 'a duel'); look(page, 'the duel starts');
+  assert.deepEqual(page.game.input.bindings.filter(b=>b.label.startsWith('Dogfight')).map(b=>b.keys),['Backspace','Enter']);
   await lesson(page, false, 'a duel');
-  page.key('Digit9'); page.key('Space', 'down');
+  page.key('Digit9'); await page.fly(4); page.key('Backspace');
+  assert.equal(page.game.duel.match.you.fired,1,'one launch from the menu flight');
   for (let k = 0; k < 40 && !page.left.length; k++) { const turn = k % 4 < 2 ? 'KeyA' : 'KeyS'; page.key(turn, 'down'); await page.fly(1.5); page.key(turn, 'up'); await page.fly(1.5); look(page, `${3 * k} s of the duel`); }
-  page.key('Space', 'up'); await page.fly(1); look(page, 'after the duel');
+  await page.fly(1); look(page, 'after the duel');
   pass('two minutes of it');
 }
 

@@ -1,10 +1,11 @@
-// A fictional orange racing aircraft. One opaque mesh plus one shared ribbon for
-// the two wingtip trails. Keep both out of the shadow maps and the traffic system.
+// Reuse the mission fleet's airborne F-16. Keep a procedural stand-in
+// available when its geometry or paint cannot be loaded.
 import * as THREE from 'three';
+import { inTime } from '../core/shadow-programs.js';
 
 function body() {
   const pos=[],rgb=[], colour=new THREE.Color();
-  const red=0xf04629, orange=0xff8a2d, slate=0x233345, silver=0xdde5e6, black=0x101a22;
+  const red=0x526779, orange=0xec603c, slate=0x253344, silver=0xb7c7cd, black=0x101a22;
   function triangle(a,b,c,tint) {
     pos.push(...a,...b,...c);
     colour.setHex(tint);
@@ -49,13 +50,13 @@ function body() {
   return plane;
 }
 
-export function createRacer(scene,small) {
+export function createRacer(scene,small,camera) {
   const plane=body(), count=small?24:44, stride=12;
   plane.scale.setScalar(1.14);
   const coords=new Float32Array(count*stride), col=[], idx=[];
   for(let i=0;i<count;i++) for(let j=0;j<2;j++){
-    const n=i*4+j*2,a=.78*(1-i/(count-1))**1.5;
-    col.push(1,.17,.036,a,1,.6,.23,a);
+    const n=i*4+j*2,a=.33*(1-i/(count-1))**1.5;
+    col.push(.65,.72,.8,a,.86,.93,1,a);
     if(i>0)idx.push(n-4,n,n+1,n-4,n+1,n-3);
   }
   const geo=new THREE.BufferGeometry();
@@ -67,38 +68,47 @@ export function createRacer(scene,small) {
   mat.forceSinglePass=true;
   const trail=new THREE.Mesh(geo,mat);trail.name='duel-trail';trail.frustumCulled=false;
   scene.add(plane,trail);
-  // A single expanding ring travels between the players in the scoring window.
-  const wave=new THREE.Mesh(new THREE.RingGeometry(.92,1,48),new THREE.MeshBasicMaterial({
-    color:0x52fff0,side:THREE.DoubleSide,transparent:true,opacity:.75,depthWrite:false,toneMapped:false
-  }));
-  wave.material.forceSinglePass=true;
-  wave.name='duel-wave';wave.visible=false;scene.add(wave);
-  const from=new THREE.Vector3(),to=new THREE.Vector3();
   const tip=new THREE.Vector3();
-  let last=-1;
+  const nearLimit=(small?130:280)**2;
+  let last=-1, near, far;
+  async function prepare(loader) {
+    if (!loader) return;
+    const dir='assets/missions/air/';
+    const pair=await inTime(Promise.all([
+      loader.loadGLTF(dir+'f16.glb'),
+      loader.loadGLTF(dir+(small?'f16-tr.phone.glb':'f16-tr.glb'))
+    ]),4500).catch(()=>null);
+    if (!pair) return;
+    const model=pair[0].scene.getObjectByName('body');
+    let map;
+    pair[1].scene.traverse(o=>{if(o.isMesh && o.material.map)map=o.material.map;});
+    if (!model?.isMesh || !map) return;
+    plane.geometry.dispose();
+    plane.material.dispose();
+    plane.geometry=near=model.geometry;
+    far=pair[0].scene.getObjectByName('far')?.geometry;
+    plane.material=model.material.clone();
+    plane.material.map=map;
+    plane.name='duel-f16';
+    plane.scale.setScalar(1);
+  }
   return {
-    plane,
-    light(s,p){
-      const bot=s.bot, yourTurn=s.playerMeter>0, meter=yourTurn?s.playerMeter:s.rivalMeter;
-      wave.visible=meter>0;
-      if(!wave.visible)return;
-      from.set(p.x,p.y,p.z);to.set(bot.x,bot.y,bot.z);
-      wave.position.lerpVectors(from,to,yourTurn?meter:1-meter);
-      wave.lookAt(yourTurn?to:from);
-      wave.material.color.setHex(yourTurn?0x6ffff0:0xff9961);
-      wave.material.opacity=.22+.38*Math.sin(meter*Math.PI);
-      wave.scale.setScalar(3+9*Math.sin(meter*Math.PI));
-    },
+    plane,prepare,
     update(b,time,reset=false){
       plane.position.set(b.x,b.y,b.z);
+      if (far && camera) plane.geometry=camera.position.distanceToSquared(plane.position)<nearLimit?near:far;
       plane.rotation.set(b.pitch,-b.heading,b.roll,'YXZ');
-      if(reset || time<last){last=-1;wave.visible=false;}
+      trail.visible=Math.abs(b.roll)>.52;
+      if(reset || time<last){last=-1;}
       if(time-last>=.04 || last<0){
         coords.copyWithin(stride,0,coords.length-stride);
         last=time;
       }
       for(let i=0;i<4;i++){
-        tip.set((i<2?-1:1)*(i%2?9.23:8.56),.02+(i%2)*.8,4.1).multiply(plane.scale).applyQuaternion(plane.quaternion).add(plane.position);
+        const side=i<2?-1:1;
+        if (near) tip.set(side*(i%2?4.94:4.64),.15*(i%2),1.3);
+        else tip.set(side*(i%2?9.23:8.56),.02+(i%2)*.8,4.1);
+        tip.multiply(plane.scale).applyQuaternion(plane.quaternion).add(plane.position);
         tip.toArray(coords,i*3);
       }
       if(reset)for(let i=1;i<count;i++)coords.copyWithin(i*stride,0,stride);

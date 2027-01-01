@@ -575,7 +575,7 @@ async function start() {
   perf.mark('aircraft');
   if (choice.duel) {
     const { createDuel } = await loadCode(() => import('../duel/runtime.js'));
-    state.duel = state.mission = createDuel({ state, scene, camera, input, audio, goToMenu, resetFlight,
+    state.duel = state.mission = createDuel({ state, scene, camera, input, audio, goToMenu, resetFlight, quality, loader, webgl: !backend.isNode,
       touch:touchUI.active, level:choice.duel, map:mapId, autoStart:!!choice.fromLobby });
   } else if (plan) {   // missions hook: the runtime drives resetFlight (start state), holds the flight for the briefing / results
     await landingP;
