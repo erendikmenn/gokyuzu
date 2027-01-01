@@ -129,12 +129,12 @@ function hall(m,x,z,y,L,W,h,nx,nz,col=0xd8cfae) {
     panel(m,p,0,y-.05,l,h*.08,.7,0xb9a67c);
   }
 }
-// Spire of tapering tiers on a square plan.
-function spire(m,x,z,y,r,h,col=gold) {
+// Spire of tapering tiers on a square plan, which take up part of its height.
+function spire(m,x,z,y,r,h,col=gold,part=.55) {
   const rows=[[y,r]], n=m.detail?7:3;
   for(let i=0;i<n;i++) {
     const a=i/n,b=(i+1)/n,q=t=>r*(1-t)**1.25+.5*t;
-    rows.push([y+h*.55*(a+.45/n),q(a)*.9,i%2?bright:col],[y+h*.55*(a+.55/n),q(b)*.95+.1,col],[y+h*.55*b,q(b),bright]);
+    rows.push([y+h*part*(a+.45/n),q(a)*.9,i%2?bright:col],[y+h*part*(a+.55/n),q(b)*.95+.1,col],[y+h*part*b,q(b),bright]);
   }
   stack(m,x,z,[...rows,[y+h*.72,.42,col],[y+h,.05,bright]],false);
 }
@@ -205,21 +205,22 @@ export function chakriMahaPrasat(m) {
       panel(m,p,0,h,l,1,.3,trim);
     }
   };
-  const roof={field:0x4d7a55,border:0xc7762d};
+  // Orange red tiles with green borders. Heights measured on photographs.
+  const roof={field:0xb4583a,border:0x3c6a4c,levels:detail?undefined:[[1,0],[.74,.16]]};
   wing(0,0,86,12.6,17,20,3);
-  for(const [x,d,z,r,h] of [[0,21,-1,1.15,1.2],[-37,18,0,1,1],[37,18,0,1,1]]) {
-    const w=13*r;
+  for(const [x,d,z,w,h,r,base,top] of [[0,21,-1,15,9.6,4.2,29,51],[-37,18,0,13,6,3.5,25,42],[37,18,0,13,6,3.5,25,42]]) {
     wing(x,z,w,d,18,3,5);
-    // Crossing roofs, a stepped base over them and the spire.
-    thai(m,x,z,18.6,w+7,w*.86,10*h,{...roof,levels:detail?undefined:[[1,0],[.74,.16]]});
-    turned(m,x,z,p=>thai(p,0,0,18.6,d+7,w*.86,10*h,{...roof,levels:detail?undefined:[[1,0],[.74,.16]]}));
-    spire(m,x,z,25.5,4.6*r,24*h);
+    // Crossing roofs, a dark room of columns over them and the spire.
+    thai(m,x,z,18.6,w+3,w+1.4,h,roof);
+    turned(m,x,z,p=>thai(p,0,0,18.6,d+2.6,w+1.4,h,roof));
+    m.box(x,19,z,r*1.3,base-18.8,r*1.3,0x6b4a2e);
+    spire(m,x,z,base,r,top-base,gold,.42);
   }
   // Hall behind the middle, towards the inner court in the south.
   wing(0,18.9,15,15.8,14,3,4);
-  turned(m,0,19.5,p=>thai(p,0,0,14.6,21,18,8,{...roof,levels:detail?undefined:[[1,0],[.74,.16]]}));
+  turned(m,0,19.5,p=>thai(p,0,0,14.6,21,18,8,roof));
   // Lean roofs over the wings between the pavilions.
-  for(const s of sides)moved(m,s*18.8,0,p=>thai(p,0,0,18,24,14.4,8,{...roof,levels:detail?[[1,0],[.8,.12]]:[[1,0]]}));
+  for(const s of sides)moved(m,s*18.8,0,p=>thai(p,0,0,17.3,24,14.4,5.4,{...roof,levels:detail?[[1,0],[.96,.1]]:[[1,0]]}));
   // Double stair and porch in front, facing the lawn in the north.
   m.box(0,-6,-14,15,12,7,cream);
   for(const s of sides) {

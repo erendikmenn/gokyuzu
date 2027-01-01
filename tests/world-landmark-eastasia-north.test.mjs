@@ -12,7 +12,7 @@ const all=[
   ['n-seoul-tower',37.551197,126.98822,null,236.7],['lotte-world-tower',37.512541,127.1026587,null,554.5],['building-63',37.5198504,126.9402485,321.7,null],['gyeongbokgung',37.578545,126.9769898,2.4,null],
   ['cctv-headquarters',39.9138112,116.4579677,0,234],['citic-tower',39.9115013,116.4602352,0,528],['birds-nest',39.991416,116.3904394,0,69],['grand-theatre',39.9033432,116.3835494,0,46.5],
   ['forbidden-city',39.9158959,116.3908148,357.8,35.2],['meridian-gate',39.9124792,116.3909856,357.8,null],['tiananmen',39.9073392,116.3912548,358.3,34.7],['temple-of-heaven',39.8822503,116.4066234,358,38.2],
-  ['wat-arun',13.7436921,100.4889018,341,61.2],['wat-phra-kaew',13.7515027,100.4926112,356.5,41],['chakri-maha-prasat',13.7500333,100.4912779,357,null],['maha-nakhon',13.7233555,100.5282242,340.1,314.2],
+  ['wat-arun',13.7436921,100.4889018,341,61.2],['wat-phra-kaew',13.7515027,100.4926112,356.5,41],['chakri-maha-prasat',13.7500333,100.4912779,357,51],['maha-nakhon',13.7233555,100.5282242,340.1,314.2],
 ];
 const lights={},point=new Vector3(),ray=new Ray();
 for(const [id,lat,lon,bearing,height] of all) {
@@ -199,6 +199,13 @@ for(const detail of [false,true]) {
   for(const [x,z,y] of [[5,291,17.7],[5.5,90,13.9],[5.2,177,12.7]])close(g.roof(x,z),y,.4,'hip of the gate at '+z);
   const seen=[[52.4,-63.9],[54.1,-44],[53.6,-26],[55.5,-6.5],[58.3,10.5],[60.1,28.9],[62.7,43],[64.1,62]].map(([x,z])=>{
     const c=[];for(let y=3;y<16;y+=.5) { const v=t8.colour([x+40,y,z],[-1,0,0]);if(v)c.push(v); }
+  // Chakri hall: the two outer spires are nine metres lower than the middle
+  // one. The long roofs are red, their borders green.
+  const ch=measure('chakri-maha-prasat',detail);
+  for(const s of [-1,1])close(Math.max(...ch.points.filter(q=>q.x*s>25).map(q=>q.y)),42,.1,'outer spire');
+  const [r5,g5]=ch.colour([18.8,60,-1.5],[0,-1,0]),[r6,g6]=ch.colour([18.8,60,-7],[0,-1,0]);
+  assert.ok(r5>3*g5,'red tiles');assert.ok(g6>1.5*r6,'green border');ch.dispose();
+
     return c.sort((a,b)=>Math.max(...b)-Math.min(...b)-Math.max(...a)+Math.min(...a))[0];
   });
   const kind=([r,g,b])=>{ const hi=Math.max(r,g,b),lo=Math.min(r,g,b);return hi-lo<.3*hi?'white':r===hi&&b>g&&g>.3*r?'pink':r===hi?(g>.35*r?'yellow':'red'):g===hi?'green':r>g*1.2?'purple':g>.65*b?'light':'blue'; };
