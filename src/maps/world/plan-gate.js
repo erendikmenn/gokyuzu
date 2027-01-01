@@ -21,7 +21,7 @@ export function startOptions(spawns,airport,aircraft) {
         strip.length<1800 || !isPavedSurface(strip.surface))continue;
     for(const e of strip.ends)if(e.departure!==false)ends.add(e.ident);
   }
-  return spawns.filter(s=>s.runwayEnd ? ends.has(s.runwayEnd) : !s.gate || ends.size>0);
+  return spawns.filter(s=>s.runwayEnd ? ends.has(s.runwayEnd) : !s.gate || ends.size>0 && s.stand!=='bare');
 }
 
 // The start named by a link (?spawn=), unless it is a stand that the menu
@@ -41,9 +41,10 @@ export function plannedDeparture(airport,id) {
   return {...end,provisional:true,airport:airport.icao,width:r.width,length:r.length,heading:end.headingTrue*Math.PI/180};
 }
 
+// A planned flight begins at a surveyed stand, or else on its runway.
 export function planGate(spawns,airport,id,hasDestination) {
   if(!hasDestination || !plannedDeparture(airport,id))return null;
-  return spawns.find(s=>s.gate && s.airport===airport.icao)?.id || null;
+  return spawns.find(s=>s.gate && s.stand==='surveyed' && s.airport===airport.icao)?.id || null;
 }
 
 // Rebuild only the unedited, automatically generated plan. Never overwrite

@@ -66,9 +66,11 @@ function starts(field, data, utm, views, freeFlight) {
       airport: icao, runwayEnd: e.ident, heading: start.heading, x: start.x, z: start.z });
   }
   if(!plannedDeparture(data.airports[0],'a350'))out.push(orbit);
+  // Without a surveyed stand worldGate places one beside a runway. The world
+  // draws a concrete pad there; a field with its own ground mesh does not.
   const gate=worldGate(data.airports[0],utm);
   if (gate) out.push({id:'WORLD-GATE-'+field.id,name:$t`${name} · ${tr(gate.label)} (Parkta başla)`,
-    airport:icao,gate:true,x:gate.x,z:gate.z,heading:gate.heading});
+    airport:icao,gate:true,stand:gate.mapped?'surveyed':field.regional?'bare':'pad',x:gate.x,z:gate.z,heading:gate.heading});
   const city = new Map([
     ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
     ['LFPG', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
