@@ -2,6 +2,7 @@ import { $t } from '../i18n/index.js';
 
 // Subtitles follow the actual English takes. The packing list stays separate.
 const phrases = {
+  ops: $t('Harekât, Falcon Bir. İkmal için dönüyorum.'),
   inbound: $t('Harekât, Falcon Bir. Mühimmatım bitti. İkmal için dönüyorum.'),
   repeat: $t('Önceki yükün aynısını istiyorum.'),
   request: $t('Talebim…'),
@@ -26,7 +27,7 @@ function spokenList(list) {
   return words;
 }
 
-export function exchange(event, order, parked = false) {
+export function exchange(event, order, parked = false, stores) {
   const field = order.base.icao;
   const turn = (role, key, list) => ({ role, field, keys:[key], list, text:phrases[key] });
   const ground = (key, list) => turn('Ground',key,list);
@@ -49,7 +50,9 @@ export function exchange(event, order, parked = false) {
   if (event === 'loaded') return [ground('ready',order.list)];
   if (event === 'failed') return [{role:'Ground',field,keys:[],text:$t('Yük takılamadı. Yerde durup tekrar dene.')}];
   const words = spokenList(order.list);
-  const request = pilot(parked ? 'park' : order.updated ? 'amend' : 'inbound', order.list);
+  const inbound = stores?.gun || stores?.selected ? 'ops' : 'inbound';
+  const request = pilot(parked ? 'park' : order.updated ? 'amend' : inbound, order.list);
+  if (request.keys[0] === 'ops') request.keys.push('return');
   const lead = order.same ? 'repeat' : 'request';
   request.keys.push(lead, ...words.map(word => 'p:' + word));
   request.text += ' ' + phrases[lead];

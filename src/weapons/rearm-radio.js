@@ -7,6 +7,8 @@ const src = new URL('./rearm.mp3', import.meta.url).href;
 const rate = 24000;
 // Start and length in mono samples. Guard gaps are not part of the spoken clips.
 const cues = {
+  // Skip “Winchester” in the same take when the gun or external stores still have rounds.
+  'ops':[0,29952], 'return':[48480,27609],
   'inbound':[0,76089], 'repeat':[79209,45288], 'park':[127617,55147], 'amend':[185884,51673],
   'withdraw':[240677,57178], 'hold':[300975,75046], 'ready':[379141,71741], 'cancel':[454002,47731],
   'request':[504853,22108], 'readback':[1215514,48370], 'confirm':[1267004,28741],

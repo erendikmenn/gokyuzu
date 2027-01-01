@@ -25,12 +25,25 @@ const o = {...order('f16','hava'),same:true};
 for (const lead of ['inbound','park','amend']) {
   check({...o,updated:lead==='amend'},[4,'aim120c','and',2,'aim9x'],lead);
 }
+for (const stores of [{gun:480,selected:null},{gun:0,selected:{id:'aim9x'}}]) {
+  const [request,reply] = exchange('request',o,false,stores);
+  const [empty,readback] = exchange('request',o,false,{gun:0,selected:null});
+  assert.deepEqual(request.keys,['ops','return',...empty.keys.slice(1)]);
+  assert.notEqual(request.text,empty.text);
+  assert.deepEqual(reply,readback);
+  assert.equal(exchange('request',o,true,stores)[0].keys[0],'park');
+  assert.equal(exchange('request',{...o,updated:true},false,stores)[0].keys[0],'amend');
+}
 assert.deepEqual(exchange('cancel',o).map(t=>t.keys),[['withdraw'],['cancel']]);
 console.log('PASS exact readback, asymmetric stations, triple racks, tanks, same, updated, parked and cancelled calls');
 
 // Exercise every reachable quantity for both voices. Any missing clip must fail here
 // when the aircraft catalog or a station's capacity changes.
 const quiet = rearmRadio({muted:true},()=>{});
+quiet.play(exchange('request',o,false,{gun:480}));
+quiet.update(30);
+quiet.update(30);
+assert.equal(quiet.active,false);
 const weapons = new Set();
 for (const jet of ['f16','f4','kaan']) {
   const stations = stationsOf(jet);
