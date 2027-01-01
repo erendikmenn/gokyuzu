@@ -11,6 +11,9 @@ const suitable=(r,id)=>r.width>=(id==='a350'?45:35.8) && r.length>=2300 &&
 export function startOptions(spawns,airport,aircraft) {
   const {id,category}=aircraft||{};
   if(category!=='helicopter' && spawns.some(s=>s.hover))spawns=spawns.filter(s=>!s.hover);
+  // A passenger stand has a bridge and ground crew for an airliner only. The
+  // start stays in the source list, where a saved flight looks up its own.
+  if(category && category!=='airliner' && spawns.some(s=>s.gate))spawns=spawns.filter(s=>!s.gate);
   if(!airport || (category!=='airliner' && category!=='fighter'))return spawns;
   const ends=new Set();
   for(const strip of airport.runways) {
@@ -19,6 +22,13 @@ export function startOptions(spawns,airport,aircraft) {
     for(const e of strip.ends)if(e.departure!==false)ends.add(e.ident);
   }
   return spawns.filter(s=>s.runwayEnd ? ends.has(s.runwayEnd) : !s.gate || ends.size>0);
+}
+
+// The start named by a link (?spawn=), unless it is a stand that the menu
+// would not offer this aircraft. Anything else stays as explicit as it was.
+export function linkedStart(spawns,airport,aircraft,id) {
+  const s=spawns.find(s=>s.id===id);
+  return s && (!s.gate || startOptions(spawns,airport,aircraft).includes(s)) ? s.id : null;
 }
 
 export function plannedDeparture(airport,id) {
