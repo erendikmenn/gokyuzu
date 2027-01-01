@@ -81,6 +81,6 @@ for(const mode of ['hidden','closed','startup','node','miss']) {
   }
   // A map that opens in flight has no loading screen to link it.
   const holder=new Group();
-  gameBridges(holder,grid,()=>0,{},{},{quality:{id:'high'},playable:true,renderer:{isWebGLRenderer:true}}).dispose();
+  gameBridges(holder,grid,()=>0,{},{},{quality:{id:'high'},playable:true,renderer:{isWebGLRenderer:true}});
   assert.equal(holder.children.length,0);
 }
