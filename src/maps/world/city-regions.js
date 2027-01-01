@@ -279,6 +279,7 @@ const bhatta=paint([[182,112,86],[166,98,74],[194,126,98],[154,92,72],[186,122,9
 const civilLines=paint([[238,234,224],[232,226,210],[236,230,214],[226,218,202],[238,236,230],[230,220,196],[222,214,200]],[240,236,224]);
 const pinkCity=paint([[210,136,108],[198,122,96],[218,148,118],[204,130,110],[190,116,90],[214,142,106],[206,126,98]],[236,218,190]);
 const blueCity=paint([[112,150,186],[134,164,186],[98,138,180],[146,168,186],[120,154,184],[158,174,187],[106,146,186]],[236,218,190]);
+const sandstone=paint([[172,112,88],[164,104,82],[180,120,94]]),lakhauri=paint([[170,104,80],[160,98,76],[178,114,90]]),roseStone=paint([[186,138,108],[178,130,102],[194,146,116]]);
 const goldCity=paint([[218,184,124],[208,172,110],[224,192,136],[200,164,106],[214,178,116],[206,176,122],[222,186,128]],[236,218,190]);
 // Mumbai's chawls and art deco, render after forty monsoons, the painted houses
 // of the south, Puducherry's yellow and white, tiles of Mangalore.
@@ -357,12 +358,13 @@ const karakoram=[
  * cores    [lat, lon, km]: old towns. Inside the radius nearly every
  *          building is old, at twice the radius nearly none. A fourth
  *          number marks a small town of one to three storeys.
- * quarters [lat, lon, metres, walls, [least, most], tiles, roofs]: districts whose old
+ * quarters [lat, lon, metres, walls, [least, most], tiles, roofs, tall]: districts whose old
  *          houses are mostly of one kind. A wall may be [name, tints], in
  *          colours of its own. The optional pair is the
  *          height in metres of their unmeasured houses inside a core,
  *          the optional tiles the share of tiled roofs in place of `tiled`,
- *          the optional roofs colours for the regional roof
+ *          the optional roofs colours for the regional roof, the optional
+ *          tall the walls of blocks too high for theirs in place of `modern`
  * whole    cells whose middle cuts a window or a balcony. Half of one is
  *          never shown, a narrow front stays blank
  * slim     cells whose last quarter holds one whole window, for the narrow
@@ -377,7 +379,8 @@ const karakoram=[
  * places   [lat, lon, metres, kind]: single monuments which are no house.
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
  *          named by brick, 'ruin' bare masonry, 'rampart' bare red brick
- *          of any height
+ *          of any height. [wall, tints, height]: a front and a height of its
+ *          own, the latter for outlines of 5 m and less, which nobody measured
  * age      the share of old buildings everywhere else
  * brick    the wall of brick monuments
  * low      wooden walls. A house of more than 10 m gets the rear wall, and
@@ -2166,14 +2169,14 @@ export const regions=[{
     ...[[24.86,67.025,1100],[24.85,67,900]].map(at=>[...at,['indus_gizri','indus_karachi','indus_gizri','indus_karachi'],[9,19]]),
     [24.872,66.993,1700,['indus_karachi'],[6,14]],
     ...[[24.805,67.06,3500],[31.475,74.4,5500],[31.52,74.35,2200],[33.71,73.06,6500]].map(at=>[...at,['indus_kothi','indus_kothi','indus_karachi','indus_kothi'],[5.5,7.9]]),
-    ...[[34.51,69.165,7000],[34.342,62.2,3500],[31.617,65.71,3500]].map(at=>[...at,['indus_mud','indus_mud','indus_karachi','indus_mud','indus_kothi'],[4,8]])],
+    ...[[34.51,69.165,7000],[34.342,62.2,3500],[31.617,65.71,3500]].map(at=>[...at,['indus_mud','indus_mud','indus_karachi','indus_mud','indus_kothi'],[4,8],.95])],
   // Lahore: the Fort, the offices around its mosque, the Museum; Karachi: Frere Hall, the
   // Empress Market, the Mohatta Palace; Islamia College in Peshawar.
-  places:[[31.5882,74.3149,300,'castle'],[31.5881,74.3101,200,'low'],[31.5683,74.308,50,'stone'],[24.8476,67.033,30,'stone'],[24.8625,67.0295,40,'stone'],[24.8143,67.0327,35,'stone'],[33.9999,71.476,60,'stone']],
+  places:[[31.5882,74.3149,300,['blank_stucco',lakhauri]],[31.5881,74.3101,200,'low'],[31.5683,74.308,50,'stone'],[24.8476,67.033,30,'stone'],[24.8625,67.0295,40,['indus_gizri',yellowStone,8]],[24.8143,67.0327,35,'stone'],[33.9999,71.476,60,'stone']],
   age:.14,
   rise:[5,12],
-  tiled:[.97,.93,.97],
-  deck:'roof_concrete',
+  tiled:[.7,.6,.7],
+  deck:'roof_gravel',
   pitched:[1,1],
   towers:{office:['glass_blue','indus_karachi','office_concrete','ribbon_light','glass_green','glass_dark','indus_karachi','grid_precast'],
     flats:['indus_karachi'],tints:sandblown},
@@ -2228,8 +2231,9 @@ export const regions=[{
   places:[[27.6977,85.324,90,'stone'],[27.7146,85.3143,35,'stone']],
   age:.2,
   rise:[6,12],
+  most:{himalaya_newar:16},
   tiled:[.75,.4,.85,.2],
-  deck:'roof_concrete',
+  deck:'roof_gravel',
   pitched:[600,14],
   towers:{office:['glass_blue','himalaya_valley','office_concrete','ribbon_light'],
     flats:['himalaya_valley','himalaya_hill','himalaya_valley'],tints:bright},
@@ -2274,7 +2278,7 @@ export const regions=[{
   age:.14,
   rise:[5,13],
   tiled:[.08,.05,.8,.02],
-  deck:'roof_concrete',
+  deck:'roof_gravel',
   pitched:[500,9],
   towers:{office:['glass_blue','bengal_barred','office_concrete','glass_green','ribbon_light','glass_dark','bengal_facing','grid_precast'],
     flats:['bengal_barred','bengal_facing','bengal_barred'],tints:sandblown},
@@ -2333,6 +2337,7 @@ export const regions=[{
   // General Post Office, the Museum, Crawford Market; Mysore Palace, the
   // Vidhana Soudha, the High Court of Chennai and its Central Station.
   places:[[18.9298,72.8301,70,'stone'],[18.9312,72.8302,60,'stone'],[18.9408,72.834,60,'stone'],[18.9388,72.8371,50,'stone'],[18.9269,72.8327,60,'stone'],[18.9474,72.8345,60,'stone'],[12.3053,76.6543,75,'stone'],[12.9796,77.5907,110,'stone'],[13.0869,80.288,110,'stone'],[13.0825,80.2755,90,'stone']],
+  quiet:[[18.9425,72.8235,480,true],[18.9345,72.8235,480,true],[18.9285,72.8255,420,true]],
   // Bengaluru: seven metro stations and the Palike Bazaar.
   under:[[12.98395,77.60227,15,5],[12.97648,77.60848,15,5],[12.97594,77.56581,60],[12.96678,77.57468,60],[12.97424,77.58379,90],[12.9613,77.57506,120],[12.97539,77.57229,90],[12.97177,77.53771,50]],
   age:.14,
@@ -2340,7 +2345,7 @@ export const regions=[{
   tiled:[.28,.05,.35,.03],
   terrace:11,
   clay:true,
-  deck:'roof_concrete',
+  deck:'roof_gravel',
   pitched:[600,19],
   towers:{office:['glass_blue','south_india_balconies','ribbon_light','office_concrete','glass_sky','glass_dark','south_india_stained','grid_precast'],
     flats:['south_india_balconies','south_india_stained','south_india_balconies'],tints:bright},
@@ -2382,7 +2387,7 @@ export const regions=[{
   // gold of Jaisalmer; the white arcades around the Golden Temple; the old towns of the plain; New Delhi's
   // bungalows; the colonies of the south, the boards' flats of Rohini, Dwarka and
   // Noida; the brick of the Yamuna's far bank.
-  quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[7.6,9.9]],
+  quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[7.6,9.9],,,[['north_india_floors',civilLines]]],
     [28.656,77.231,1600,['north_india_haveli','north_india_bare','north_india_haveli','north_india_boards'],[8,15]],
     [26.923,75.824,1600,[['north_india_haveli',pinkCity]],[8,13]],
     [26.297,73.02,1300,[['north_india_haveli',blueCity],['north_india_haveli',blueCity],'north_india_haveli'],[6,11]],
@@ -2397,13 +2402,14 @@ export const regions=[{
   // one, the National Museum, Akshardham; the fort of Agra; the City Palace and the Hawa Mahal of Jaipur;
   // the Bara Imambara; the High Court of Allahabad; the fort of Jodhpur, whose
   // palaces are no blue houses; the Jaipur Column.
-  places:[[28.6562,77.241,260,'castle'],[28.653,77.2412,260,'castle'],[28.659,77.2412,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,'castle'],[26.9258,75.8237,80,'stone'],[26.9239,75.8267,25,'stone'],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[26.2983,73.0192,60,'stone'],[26.29944,73.01964,20,'stone'],[28.61425,77.2018,10,'arch']],
+  places:[...[28.6562,28.653,28.659].map(lat=>[lat,77.2412,260,['blank_stucco',sandstone]]),[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,['blank_stucco',sandstone]],[26.9258,75.8237,80,['north_india_haveli',pinkCity,11]],[26.92374,75.82656,25,['north_india_haveli',pinkCity,15]],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[26.2983,73.0192,60,['blank_stucco',roseStone,20]],[26.29944,73.01964,20,['blank_stucco',roseStone,20]],[28.61425,77.2018,10,'arch']],
+  quiet:[[28.6325,77.2195,430,true],[31.61996,74.8765,200,true]],
   // Metro stations: New Delhi, Rajiv Chowk below the park of Connaught Place and its platform, Chandni Chowk, Jama Masjid.
   under:[[28.6414,77.22053,90],[28.6328,77.21932,90],[28.63316,77.21943,8,5],[28.63238,77.21915,8,5],[28.65751,77.23662,60],[28.65001,77.23768,15,5]],
   age:.14,
   rise:[5,12],
-  tiled:[.97,.93,.97],
-  deck:'roof_concrete',
+  tiled:[.7,.6,.7],
+  deck:'roof_gravel',
   pitched:[1,1],
   towers:{office:['glass_blue','north_india_floors','office_concrete','ribbon_light','glass_dark','glass_sky','north_india_boards','grid_precast'],
     flats:['north_india_boards','north_india_floors','north_india_boards'],tints:sandblown},
@@ -2435,8 +2441,8 @@ export const regions=[{
     [4.22,73.542,2]],
   // Colombo Fort, Pettah, the rest of the city; Galle Fort; Kandy; Jaffna; Malé and
   // Hulhumalé.
-  quarters:[[6.935,79.8445,600,['sri_lanka_fort','sri_lanka_colonnade','sri_lanka_fort','sri_lanka_vents'],[11,19],.1],
-    [6.9385,79.854,700,['sri_lanka_fort','sri_lanka_galle','sri_lanka_vents','sri_lanka_fort'],[7,13],.6],
+  quarters:[[6.935,79.8445,600,['sri_lanka_colonnade','sri_lanka_vents','sri_lanka_fort','sri_lanka_colonnade','sri_lanka_vents'],[11,19],.1],
+    [6.9385,79.854,700,['sri_lanka_vents','sri_lanka_galle','sri_lanka_vents','sri_lanka_fort','sri_lanka_galle'],[7,13],.6],
     [6.027,80.217,500,['sri_lanka_galle'],[5,7.9],.97],
     [6.9,79.862,5500,['sri_lanka_vents','sri_lanka_male','sri_lanka_vents'],[5,12],.45],
     ...[[7.293,80.637,1500],[9.663,80.02,1800],[7.208,79.838,1500]].map(at=>[...at,['sri_lanka_galle','sri_lanka_vents','sri_lanka_bungalow','sri_lanka_galle'],[5,7.2],.8]),
@@ -2447,7 +2453,7 @@ export const regions=[{
   rise:[4.5,10],
   tiled:[.8,.15,.93,.08],
   clay:true,
-  deck:'roof_concrete',
+  deck:'roof_gravel',
   pitched:[700,13],
   towers:{office:['glass_blue','sri_lanka_male','ribbon_light','office_concrete','glass_sky','glass_dark'],
     flats:['sri_lanka_male','sri_lanka_vents','sri_lanka_male'],tints:bright},
@@ -2465,7 +2471,8 @@ for(const r of regions) {
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name),slim:!!r.slim?.includes(name),low:!!r.lowRise?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   [r.ground,r.roof]=r.cells.slice(6);
-  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles,roofs&&{...r.roof,tints:roofs}]);
+  const dressed=wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall];
+  r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs,tall])=>[lat,lon,d,walls.map(dressed),low,tiles,roofs&&{...r.roof,tints:roofs},tall?.map(dressed)]);
   if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
   r.brick=r.named[r.brick]||r.brick;
@@ -2549,6 +2556,8 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
  * The low parts of a monument rise too. A ruin stays as it is, and so does
  * anything long and thin: a city wall, a greenhouse. */
 export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
+  const own=height<=5&&!base&&area>=100&&placeAt(regionAt(lat,lon),lat,lon,{cx,cz,height});
+  if(Array.isArray(own))return own[2]||height;
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|rampart|castle|keep|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
@@ -2584,6 +2593,10 @@ export function regionalPlace(r,plan,lat,lon) {
   // The keep has windows, the walls around it have none.
   if(kind==='castle'&&plan.height>21)kind='stone';
   if(!kind)return null;
+  if(Array.isArray(kind)) {
+    const [name,tints]=kind,cell=r.named[name];
+    return {wall:cell?{...cell,tints}:name,roof:r.roof,tints};
+  }
   const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:{...r.houses[0],tints:r.houses[0].tints.slice(0,1)},roof:r.roof},[wall,roof]=finishes[kind];
   return {wall:own[wall]||wall,roof:own[roof]||roof};
 }
@@ -2612,7 +2625,7 @@ export function regionalStyle(r,{area,height,key,cx,cz},{civic,commercial}) {
   if(height>10&&r.low?.includes(wall))wall=r.rear;
   // Too tall for that wall: a later block in the old street, roof and all.
   const taller=height>(r.most?.[wall.name]??(wall.low?1.4*wall.height:Infinity));
-  if(taller)wall=r.modern[draw(seed,3)%r.modern.length];
+  if(taller){const later=around(r.quarters,lastLat,lastLon,{cx,cz},undefined,7)||r.modern;wall=later[draw(seed,3)%later.length];}
   // Tall post-war blocks end in a terrace. Where houses may be tall, a
   // small one in an old row has the roof of its row. A fourth share is for the old blocks higher than a gable.
   const tiled=(taller||!old)&&height>22?0:taller?r.tiled[1]:around(r.quarters,lastLat,lastLon,{cx,cz},undefined,5)??r.tiled[house&&!(old&&r.house)?2:!old?1:r.tiled[3]!==undefined&&height>(r.terrace??r.pitched[1])?3:0];
@@ -2646,6 +2659,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
   if(place) {
     style.wall=style.side=named[place.wall]||place.wall;style.roof=named[place.roof]||place.roof;
     if(style.wall.regional)style.tint=regionalTint(style.wall,seed);
+    else if(place.tints)style.tint=place.tints[seed%place.tints.length];
     if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
     return style;
   }

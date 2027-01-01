@@ -449,16 +449,16 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
   const here=(lat,lon)=>{const [LAT,LON]=middleOf(lat,lon);return [LAT,LON,{cx:(lon-LON)*Math.cos(LAT*Math.PI/180)*111195,cz:(LAT-lat)*111195}];};
   const wallOf=(lat,lon,plan)=>{const [LAT,LON,o]=here(lat,lon);return styleFor({area:900,height:15,base:0,key:5,zone:'',tags:{},...o,...plan},LAT,LON).wall.name;};
   for(const [name,lat,lon,wall] of [['Mysore Palace',12.3053,76.6543,'south_india_gothic'],['Municipal Corporation',18.9407,72.8341,'south_india_gothic'],['High Court, Chennai',13.0869,80.2879,'south_india_gothic'],['Vidhana Soudha',12.9796,77.5907,'south_india_gothic'],
-    ['Bara Imambara',26.8692,80.9131,'north_india_raisina'],['North Block',28.6153,77.2055,'north_india_raisina'],['Empress Market',24.8625,67.0295,'indus_mall'],['Mohatta Palace',24.8143,67.0327,'indus_mall'],['Kaiser Mahal',27.7146,85.3143,'himalaya_rana'],
+    ['Bara Imambara',26.8692,80.9131,'north_india_raisina'],['North Block',28.6153,77.2055,'north_india_raisina'],['Empress Market',24.8625,67.0295,'indus_gizri'],['Mohatta Palace',24.8143,67.0327,'indus_mall'],['Kaiser Mahal',27.7146,85.3143,'himalaya_rana'],
     ['Old Parliament',6.931,79.843,'sri_lanka_colonnade'],["Writers' Buildings",22.5738,88.3493,'bengal_writers'],['Howrah Station',22.5828,88.3423,'bengal_writers'],
-    ['Islamia College',33.9999,71.476,'indus_mall'],['High Court, Allahabad',25.4534,81.8203,'north_india_raisina'],['Hawa Mahal',26.9239,75.8267,'north_india_raisina'],['Mehrangarh',26.29868,73.0193,'north_india_raisina'],['its south wing',26.29793,73.01918,'north_india_raisina'],['Jaipur Column',28.61425,77.2018,'blank_stucco'],['The 42',22.54839,88.34976,'glass_blue']])
+    ['Islamia College',33.9999,71.476,'indus_mall'],['High Court, Allahabad',25.4534,81.8203,'north_india_raisina'],['Hawa Mahal',26.92374,75.82656,'north_india_haveli'],['Mehrangarh',26.29868,73.0193,'blank_stucco'],['its south wing',26.29793,73.01918,'blank_stucco'],['Jaipur Column',28.61425,77.2018,'blank_stucco'],['The 42',22.54839,88.34976,'glass_blue']])
     assert.equal(wallOf(lat,lon),wall,name);
   for(const [name,lat,lon] of [['Lahore Fort',31.5882,74.3149],['its Akbari Gate',31.5875,74.3172],['Red Fort',28.6562,77.241],['Red Fort, south',28.6525,77.241],['Red Fort, north',28.6595,77.241],['Agra Fort',27.1798,78.021],['Jahangiri Mahal',27.1774,78.0227]])
     assert.equal(wallOf(lat,lon,{height:5}),'blank_stucco',name);
   // Storeys of houses nobody measured, the tiles, and the commonest wall.
   for(const [name,lat,lon,wall,low,high,least,most] of [['Girgaum',18.954,72.828,'south_india_chawl',11,19,.5,.75],['Marine Drive',18.9425,72.8235,'south_india_deco',15,20,0,.1],['Fontainhas',15.498,73.828,'south_india_painted',4.5,8.5,.8,1],['Malé',4.1755,73.509,'sri_lanka_male',12,30,0,.1],['Galle',6.0265,80.217,'sri_lanka_galle',5,7.9,.8,1],
     ['old Dhaka',23.712,90.408,'bengal_puran',8,18,0,.12],['north Kolkata',22.588,88.363,'bengal_kolkata',7.5,15,0,.1],['Kathmandu',27.704,85.3075,'himalaya_newar',8,12.5,.25,.55],['Thimphu',27.472,89.639,'himalaya_rabsel',7,15,.8,1],['Leh',34.164,77.585,'himalaya_rabsel',5,9,0,.1],
-    ['Lahore',31.5815,74.3225,'indus_walled',8,14,.9,1],['Kabul',34.515,69.15,'indus_mud',4,8,.9,1],['Connaught Place',28.6325,77.2195,'north_india_colonnade',7.6,9.9,.9,1],['Jaipur',26.9225,75.822,'north_india_haveli',8,13,.9,1]]) {
+    ['Lahore',31.5815,74.3225,'indus_walled',8,14,.55,.85],['Kabul',34.515,69.15,'indus_mud',4,8,.9,1],['Connaught Place',28.6325,77.2195,'north_india_colonnade',7.6,9.9,.55,.85],['Jaipur',26.9225,75.822,'north_india_haveli',8,13,.55,.85]]) {
     const [LAT,LON,o]=here(lat,lon),all=town(LAT,LON,{area:200,height:low,...o}),count={};
     for(const s of all)count[s.wall.name]=(count[s.wall.name]||0)+1;
     assert.equal(Object.keys(count).sort((a,b)=>count[b]-count[a])[0],wall,name);
@@ -483,6 +483,20 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
   for(const [lat,lon] of [[13.04,80.234],[17.44,78.5],[21.147,79.104],[11,76.965]]) {
     const [LAT,LON,o]=here(lat,lon),p=part(town(LAT,LON,{height:15,area:300,...o}),s=>s.pitched);
     assert.ok(p<.08,'pitched blocks at '+lat+': '+p);
+  }
+  // The taller blocks of the white ring are white too, without signs; no carved
+  // windows of Kathmandu on a tower; no painted parking bays on any roof.
+  {
+    const [LAT,LON,o]=here(28.6345,77.2204),all=town(LAT,LON,{height:15,...o});
+    assert.ok(part(all,s=>s.wall.name==='north_india_floors'&&Math.min(...s.tint)>190)>.8&&all.every(s=>!s.ground),'tall blocks of the ring');
+    const [lat,lon,p]=here(27.704,85.3075);
+    for(const [height,least,most] of [[12,.5,1],[17,0,0]]){const n=part(town(lat,lon,{height,...p}),s=>s.wall.name==='himalaya_newar');assert.ok(n>=least&&n<=most,'Newar fronts at '+height+' m: '+n);}
+    for(const id of ['north_india','south_india','bengal','himalaya','indus','sri_lanka'])assert.ok(!/concrete/.test(by(id).deck),id+' parking bays');
+  }
+  // A monument with a height of its own has it where nobody measured it, and only there.
+  for(const [name,lat,lon,height,want] of [['Hawa Mahal',26.92374,75.82656,4,15],['Mehrangarh',26.29868,73.0193,5,20],['Mehrangarh, measured',26.29868,73.0193,9,9],['Red Fort',28.6562,77.241,5,5]]) {
+    const [LAT,LON,o]=here(lat,lon);
+    assert.equal(regionalHeight({area:3000,perimeter:260,height,base:0,seed:9,zone:'',...o},LAT,LON),want,name);
   }
   // Suburbs whose blocks nobody measured stand as high as they really do.
   for(const [name,lat,lon,low,high] of [['Ghatkopar',19.078,72.893,9,19],['Nepalgunj',28.05,81.617,6,11],['Gulshan',23.79,90.4145,9,20]]) {
@@ -517,6 +531,18 @@ for(const [lat,lon,drawn,five=1] of [[28.63317,77.21932,0],[28.6414,77.22053,0],
   const ring=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]].map(([a,b])=>({x:u+a,y:v+b}));
   const plans=(height,sets)=>footprints({length:1,extent:4096,feature:()=>({type:3,properties:{render_height:height,render_min_height:0},loadGeometry:()=>[ring]})},span,x,y,cityZones({},span),sets).length;
   assert.deepEqual([plans(0),plans(0,false),plans(5)],[drawn,1,five],'outline without a height at '+lat);
+}
+// A house under an elevated road does not grow through it, its neighbours do.
+{
+  const lat=6.9345,lon=79.847,fx=(lon+180)/360*16384,fy=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192,x=Math.floor(fx),y=Math.floor(fy);
+  const span=40030228.88*Math.cos(lat*Math.PI/180)/16384,u=(fx-x)*4096,v=(fy-y)*4096,box=(a,b)=>[[0,0],[28,0],[28,28],[0,28],[0,0]].map(([i,j])=>({x:u+a+i,y:v+b+j}));
+  const houses=[box(0,0),box(32,0),box(64,0),box(0,90),box(32,90),box(64,90)];
+  const layer={length:6,extent:4096,feature:i=>({type:3,properties:{render_height:5},loadGeometry:()=>[houses[i]]})};
+  const heights=kind=>footprints(layer,span,x,y,cityZones({transportation:{length:1,extent:4096,feature:()=>({type:2,properties:{class:'motorway',...kind},loadGeometry:()=>[[{x:u-200,y:v+14},{x:u+300,y:v+14}]]})}},span))
+    .map(p=>[p.cz<(v+50-2048)*span/4096,p.height]);
+  const under=heights({brunnel:'bridge'}).filter(p=>p[0]).map(p=>p[1]),beside=heights({brunnel:'bridge'}).filter(p=>!p[0]).map(p=>p[1]);
+  assert.deepEqual(under,[5,5,5],'houses under the road');
+  assert.ok(beside.some(h=>h>9)&&heights({}).filter(p=>p[0]).some(p=>p[1]>9),'houses elsewhere '+beside);
 }
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters,...r.under])assert.equal(at(lat,lon),r.id,lat+','+lon);
