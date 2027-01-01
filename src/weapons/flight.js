@@ -96,7 +96,6 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     count.textContent = a ? '×' + a.count : '';
     label.textContent = !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
     select.disabled = !a || s.typesLeft < 2;
-    select.hidden = !a && !!base.order;
     lock.hidden = fire.hidden = !a;
     lock.disabled = fire.disabled = !a;
   }
@@ -151,7 +150,8 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       const hide = !!blocked() || hud.mode === 'off';
       if (bar.hidden !== hide) bar.hidden = hide;
       base.update(state.view.crashed ? 0 : dt, hide);
-      select.hidden = !s.selected && !!base.order;
+      const returning = !s.selected && !!base.order;
+      if (select.hidden !== returning) select.hidden = returning;
       sight.update(dt, hide);
       rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
     },

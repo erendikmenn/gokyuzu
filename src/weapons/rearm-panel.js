@@ -6,7 +6,7 @@ import { openLoadout } from '../ui/loadout.js';
 import { activeMap } from '../maps/index.js';
 import { airframe } from './loaded-spec.js';
 import { readLoad, writeLoad } from './carry.js';
-import { findBase, manifest, summary, rearmService, LOAD_SECONDS } from './rearm.js';
+import { atBase, findBase, manifest, summary, rearmService, LOAD_SECONDS } from './rearm.js';
 import { rearmRadio, requestLine } from './rearm-radio.js';
 
 const CSS = `
@@ -52,7 +52,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   speech.hidden = true;
   speech.setAttribute('role', 'status');
   const radio = rearmRadio(audio);
-  let time = 0, next, pending, dialog;
+  let time = 0, next, pending, dialog, groundCall = false;
   function say(who, text, duration) {
     speaker.textContent = who;
     line.textContent = text;
@@ -62,12 +62,16 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
     next = null;
     const field = order.base.icao, list = summary(order.list);
     if (event === 'request') {
-      const onSite = view.onGround && order.base.distance < order.base.length / 2 + 350;
+      const onSite = groundCall = view.onGround && atBase(order.base, view.position);
       const msg = onSite ? $t('Yerdeyim, mühimmat ikmali istiyorum.') : $t('Mühimmatım bitti. Üsse dönüyorum.');
       say('FALCON 1 → ' + field, msg + '\n' + (order.same ? $t('Önceki yükün aynısı') : $t('İstenen mühimmat')) + ' · ' + list, 6);
-      radio.play(onSite ? 'parked' : 'empty', requestLine(order), ...onSite ? [] : ['copy']);
+      radio.play(onSite ? 'parked' : 'empty', requestLine(order), ...(onSite ? [] : ['copy']));
       if (!onSite) next = () => say(field + ' → FALCON 1', $t('Anlaşıldı. İnişten sonra tamamen dur. Yükün hazır olacak.'), 4.5);
     } else {
+      // A parked pilot can be served immediately. Let the request finish instead of
+      // replacing its first syllable with the loading acknowledgement.
+      if (event === 'loading' && groundCall && time > 0) { groundCall = false; return; }
+      groundCall = false;
       const messages = { loading:$t('Konumunu koru. Mühimmat yükleniyor.'), loaded:$t('İkmal tamamlandı. Kalkışa hazırsın.'),
         cancel:$t('İkmal talebi iptal edildi.'), failed:$t('Yük takılamadı. Yerde durup tekrar dene.') };
       say(field + ' → FALCON 1', messages[event] + (event === 'loaded' ? '\n' + list : ''), 4);
@@ -107,15 +111,29 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   async function open() {
     if (pending || blocked() || state.stores.selected) return;
     const abort = pending = new AbortController();
-    const s = state.stores, current = writeLoad(s.load);
+    const s = state.stores, original = writeLoad(s.load), current = readLoad(s.aircraft, s.id) ? s.id : original;
     let text = service.order?.text || current, same = service.order?.same ?? true, action, list, base;
     radio.prepare();
     // Freeze the solo sim while the pilot reads the request and edits stations.
     shared.modalOpen = (shared.modalOpen || 0) + 1;
     state.paused = true;
-    audio.setPaused?.(true);
+    audio.setPaused?.(true, 'rearm');
     try {
-      base = service.order?.base ?? await findBase(state.world.runways, state.view.position, activeMap(), abort.signal);
+      base = service.order?.base;
+      if (!base) {
+        const map = activeMap();
+        if (map?.id === 'world') {
+          const box = dialog = el('dialog','gkw-dialog',document.body);
+          el('h2',null,box,$t('En yakın askerî üs aranıyor…'));
+          box.addEventListener('keydown',e=>e.stopPropagation());
+          box.addEventListener('cancel',()=>abort.abort());
+          el('button',null,box,$t('Vazgeç')).addEventListener('click',()=>abort.abort());
+          box.showModal();
+        }
+        try { base = await findBase(state.world.runways, state.view.position, map, abort.signal); }
+        finally { dialog?.close(); dialog?.remove(); dialog = null; }
+        if (abort.signal.aborted) return;
+      }
       if (!base) return hud.showMessage($t('Bu haritada ikmal yapabilen askerî üs bulunamadı.'),4500);
       while (!abort.signal.aborted) {
         list = manifest(s.aircraft,readLoad(s.aircraft,text));
@@ -124,7 +142,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
         if (action !== 'custom') break;
         const chosen = await openLoadout({ aircraft:{id:s.aircraft,name:state.def.name || s.aircraft.toUpperCase()},
           spec:airframe(state.def.spec), text, rearm:true });
-        if (chosen) { text = chosen; same = writeLoad(readLoad(s.aircraft,text)) === current; }
+        if (chosen) { text = chosen; same = writeLoad(readLoad(s.aircraft,text)) === original; }
       }
     } catch (e) {
       if (!abort.signal.aborted) { console.warn('[rearm]',e); hud.showMessage($t('Üs bilgisi alınamadı. Tekrar dene.'),3500); }
@@ -133,7 +151,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
       shared.modalOpen--;
       pending = null;
       state.paused = false;
-      audio.setPaused?.(false);
+      audio.setPaused?.(false, 'rearm');
     }
     if (abort.signal.aborted || blocked()) return;
     if (action === 'send') service.request(base,text,list,same,state.view);
@@ -143,9 +161,9 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   function update(dt, hide) {
     service.update(dt,state.view);
     if (time > 0 && (time -= dt) <= 0 && next) { const call = next; next = null; call(); }
-    speech.hidden = hide || time <= 0;
+    if (speech.hidden !== (hide || time <= 0)) speech.hidden = hide || time <= 0;
     const o = service.order;
-    button.hidden = !!state.stores.selected;
+    if (button.hidden !== !!state.stores.selected) button.hidden = !!state.stores.selected;
     if (button.hidden) return;
     const label = !o ? $t('ÜSSE DÖN') : o.phase === 'loading' ? $t('Yükleniyor') + ' ' + Math.ceil(LOAD_SECONDS-o.timer) + ' s' :
       o.phase === 'stop' ? $t('İkmal için dur') : o.base.icao + '  ' + String(o.course).padStart(3,'0') + '° · ' + km(o.distance);

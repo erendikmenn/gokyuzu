@@ -3835,6 +3835,7 @@ export const texts = {
   'Bu haritada ikmal yapabilen askerî üs bulunamadı.': 'No military base available for rearming on this map.',
   'Üs bilgisi alınamadı. Tekrar dene.': 'Could not look up a base. Try again.',
   'İkmal için dur': 'Stop to rearm',
+  'En yakın askerî üs aranıyor…': 'Finding the nearest military base…',
   'Mühimmat bitti': 'Out of weapons',
   'Yalnızca havada ateş edebilirsin.': 'Weapons are available only in flight.',
   'Kutsal yerlerin yakınında silahlar kapalı.': 'Weapons are disabled near holy sites.',
