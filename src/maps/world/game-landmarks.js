@@ -32,12 +32,24 @@ import { berlinerDom, brandenburg, reichstag, televisionTower, victoryColumn } f
 import { amsterdamCentraal, rijksmuseum, royalPalace, westerkerk } from './landmark-amsterdam.js';
 import { atomium, brusselsTownHall, cinquantenaire, justicePalace, koekelberg } from './landmark-brussels.js';
 import { charlesBridge, oldTownHall, stVitus, tynChurch, zizkovTower } from './landmark-prague.js';
+import { karlskirche, riesenrad, schonbrunn, stephansdom, viennaCityHall } from './landmark-vienna.js';
+import { budaCastle, chainBridge, hungarianParliament, matthiasChurch, stephenBasilica } from './landmark-budapest.js';
+import { nationalStadium, palaceOfCulture, warsawRoyalCastle } from './landmark-warsaw.js';
+import { christiansborg, marbleChurch, ourSaviour, rosenborg } from './landmark-copenhagen.js';
+import { riddarholmenChurch, stockholmCityHall, stockholmGlobe, stockholmPalace } from './landmark-stockholm.js';
+import { bolshoi, christSaviour, moscowUniversity, ostankino, saintBasil } from './landmark-moscow.js';
+import { kremlinCathedrals, kremlinWall } from './landmark-kremlin.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { makkahClock } from './landmark-makkah-clock.js';
 import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
 import { sheikhZayed } from './landmark-sheikh-zayed.js';
 import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
+import { icc, bankOfChina, ifcTwo, centralPlaza, hsbc } from './landmark-hongkong.js';
+import { tokyoGovernment, cocoonTower } from './landmark-tokyo-towers.js';
+import { sensoji } from './landmark-sensoji.js';
+import { tokyoStation } from './landmark-tokyo-station.js';
+import { marinaBaySands, artScience, supertreeGrove, cooledConservatories, esplanade, singaporeFlyer } from './landmark-singapore.js';
 import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
 import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -73,8 +85,11 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
 // The relief can stand above the surveyed ground. sink lowers the finished
-// model by that error, so that its rooftops keep their true elevation.
-function masonry(bearing, night, detail, limit, light, sink=0) {
+// model by that error, so that its rooftops keep their true elevation. A
+// negative value raises it.
+// skirt lengthens the foundations, everything drawn at -4 m or lower, down
+// to that depth where the relief falls away from the centre of the site.
+function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
   // At most three distinct vertices per triangle. Preallocate for just
   // one build, then copy only the used prefixes into the mesh. Retain full
   // precision until the terrain bindings and positions have been baked.
@@ -128,7 +143,7 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
       const p=j===0?a:j===1?b:j===2?c:d;
       const px=p[0],py=p[1],pz=p[2];
       vertices[cursor]=cs*px-sn*pz;
-      vertices[cursor+1]=py-sink;
+      vertices[cursor+1]=(py<=-4 ? Math.min(py,-skirt) : py)-sink;
       vertices[cursor+2]=sn*px+cs*pz;
       const light=wash&&!lit ? strength(code,px,py,pz)*(.79+.21*sun) : 0;
       if(light>0) {
@@ -819,10 +834,20 @@ const build = {
   rijksmuseum, 'dam-palace': royalPalace, westerkerk, 'amsterdam-centraal': amsterdamCentraal,
   atomium, 'brussels-town-hall': brusselsTownHall, cinquantenaire, koekelberg, 'justice-palace': justicePalace,
   'st-vitus': stVitus, 'charles-bridge': charlesBridge, 'tyn-church': tynChurch, 'prague-town-hall': oldTownHall, 'zizkov-tower': zizkovTower,
+  stephansdom, schonbrunn, karlskirche, 'vienna-city-hall': viennaCityHall, riesenrad,
+  'hungarian-parliament': hungarianParliament, 'buda-castle': budaCastle, 'chain-bridge': chainBridge, 'st-stephens-basilica': stephenBasilica, 'matthias-church': matthiasChurch,
+  'palace-of-culture': palaceOfCulture, 'warsaw-royal-castle': warsawRoyalCastle, 'national-stadium-warsaw': nationalStadium,
+  christiansborg, 'marble-church-copenhagen': marbleChurch, 'our-saviour-copenhagen': ourSaviour, rosenborg,
+  'stockholm-city-hall': stockholmCityHall, 'stockholm-palace': stockholmPalace, 'riddarholmen-church': riddarholmenChurch, 'stockholm-globe': stockholmGlobe,
+  'saint-basil': saintBasil, 'kremlin-wall': kremlinWall, 'kremlin-cathedrals': kremlinCathedrals, 'christ-the-saviour': christSaviour, bolshoi, 'moscow-university': moscowUniversity, ostankino,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,
   'kingdom-centre': kingdomCentre, 'al-faisaliah': alFaisaliah,
+  icc, 'bank-of-china': bankOfChina, 'ifc-two': ifcTwo, 'central-plaza': centralPlaza, 'hsbc-main': hsbc,
+  'tokyo-government': tokyoGovernment, 'cocoon-tower': cocoonTower, 'senso-ji': sensoji, 'tokyo-station': tokyoStation,
+  'marina-bay-sands': marinaBaySands, 'artscience-museum': artScience, 'supertree-grove': supertreeGrove,
+  'cooled-conservatories': cooledConservatories, esplanade, 'singapore-flyer': singaporeFlyer,
   'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
@@ -840,7 +865,7 @@ const build = {
 export function landmarkGeometry(site, nightK=0, detail=true, light) {
   const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
   const limit=site.detailM&&!detail?2400:12000;
-  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null,site.sinkM);
+  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null,site.sinkM,site.skirtM);
   build[site.id](model,site);
   return model.finish();
 }

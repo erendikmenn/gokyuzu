@@ -6,5 +6,5 @@ files: `node tools/audio/weapons-fx-wav.mjs`, with `node tools/serve.mjs` runnin
 ## If they are ever used in a flight
 
 Around places of worship, at least the Great Mosque of Mecca with the Kaaba and the Prophet's Mosque in Medina, a circle of about 3 km
-stays free: no burst or similar effect is shown or heard in it. The city data must mark these places (`sacred: true`) and the flight must
-read that mark before anything here is used.
+stays free: no burst or similar effect is shown or heard in it. The city data marks these places (`sacred: true`). Before anything here is
+used, the flight must ask `src/maps/world/holy-places.js`, as flares and display smoke do.
