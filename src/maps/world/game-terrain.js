@@ -222,7 +222,7 @@ export function createGameTerrain(ctx) {
   uploads.fields=fields;
   const initial=fields.length;
   let arriving=null;   // a nearby airport under construction: it takes the tiles of its frames too
-  // (ms of a frame for it: an eighth, so that a slow device does not wait for seconds; all of it before the flight)
+  // Its budget per update: an eighth of the frame, 2 to 6 ms. No limit before the flight.
   const mountMs=dt=>ctx.playable?clamp(dt*125,2,6):Infinity;
   const windowed=map.findFields && fieldWindow({
     anchors:runways.airports,find:map.findFields,stats:floor.stats,
@@ -401,7 +401,7 @@ export function createGameTerrain(ctx) {
       const daylight=1-material.uniforms.uNight.value;
       material.opacity=lerp(1,inner,smoothstep(weight,.08,.56)*daylight);
     },
-    updateSigns(position,dt) {
+    updateSigns(position,dt=0) {
       if(ctx.playable)floor.warm();
       if(windowed) windowed.update(position,utm.inv(position.x,-position.z),mountMs(dt));
       for(const f of fields) f.update(position,this.getHeight);
