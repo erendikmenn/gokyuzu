@@ -32,7 +32,9 @@ export function launch(a, from, target, distance) {
   // IR seeker is independent of the launching aircraft's radar.
   const duration = 1.8 + distance / 1450;
   const x = from.x, y = from.y - 1, z = from.z;
+  const glide = (from.speed || 0) * duration;
   a.shot = { x, y, z, vx:0, vy:0, vz:0, age:0, duration, diverted:false,
+    startX:x, startY:y, startZ:z, glideX:Math.sin(from.heading||0)*glide, glideZ:-Math.cos(from.heading||0)*glide,
     heading:target.heading, lost:false, aimX:target.x, aimY:target.y, aimZ:target.z };
   return true;
 }
@@ -59,7 +61,6 @@ export function dispense(a, incoming, target) {
 export function flyShot(a, target, dt) {
   const m = a.shot;
   if (!m) return;
-  const left = Math.max(dt, m.duration - m.age);
   m.age += dt;
   if (!m.diverted && !m.lost && Math.cos(target.heading - m.heading) < .55) m.lost = true;
   if (!m.diverted && !m.lost) {
@@ -71,10 +72,15 @@ export function flyShot(a, target, dt) {
   } else {
     m.aimY -= 8 * dt;
   }
-  const x = m.aimX - m.x, y = m.aimY - m.y, z = m.aimZ - m.z;
-  const rate = Math.min(1 / left, 880 / Math.max(.001, Math.hypot(x,y,z)));
-  m.vx = x * rate; m.vy = y * rate; m.vz = z * rate;
-  m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+  // Interpolate from the moving launch rail to the tracked point over
+  // the whole animation. Chasing the previous frame's point with a speed
+  // cap left every shot short against fast, straight-flying opponents.
+  const u = Math.min(1,m.age/m.duration), v = 1-u;
+  const x = v*(m.startX + u*m.glideX) + u*m.aimX;
+  const y = v*m.startY + u*m.aimY;
+  const z = v*(m.startZ + u*m.glideZ) + u*m.aimZ;
+  m.vx = (x-m.x)/dt; m.vy = (y-m.y)/dt; m.vz = (z-m.z)/dt;
+  m.x = x; m.y = y; m.z = z;
   const hit = !m.diverted && !m.lost && Math.hypot(target.x-m.x, target.y-m.y, target.z-m.z) < 13;
   if (!hit && m.age < m.duration) return;
   a.shot = null;

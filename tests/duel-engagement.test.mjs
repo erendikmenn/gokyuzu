@@ -55,4 +55,14 @@ for(let i=0;i<FLARES-2;i++){tickStation(b,5);assert.ok(dispense(b,null,target));
 tickStation(b,5);
 assert.ok(!dispense(b,null,target));
 assert.equal(b.flares,0);
+for (const speed of [180,220,260,280,350]) {
+  const pilot=station(), moving={...target,heading:0};
+  pilot.lock=1;
+  assert.ok(launch(pilot,{...from,speed,heading:0},moving,400));
+  for (let i=0;i<200 && pilot.shot;i++) {
+    moving.z-=speed*dt;
+    flyShot(pilot,moving,dt);
+  }
+  assert.equal(pilot.hits,1,'straight target at '+speed);
+}
 console.log('PASS radar interlock, flight, decoys, manoeuvres and independent magazines');
