@@ -18,8 +18,8 @@
 // Fixed wing, phase by phase:
 //   ground      stick sideways = nose-wheel steering (no aileron on the wheels: wing-tip strikes on the take-off roll
 //               were the most common phone crash); the first throttle push on a runway goes to take-off power (lever moved,
-//               the player sees it; on the apron and the taxiways the lever stays the player's); centreline tracking on the take-off roll and the landing roll-out; no nose-up before
-//               VR − 3 kt; at VR "Burnu kaldır": holding pitch-up rotates to a safe attitude (below the tail-strike
+//               the player sees it; on the apron and the taxiways the lever stays the player's); centreline tracking on
+//               the take-off roll and the landing roll-out; no nose-up before VR − 3 kt; at VR "Burnu kaldır": holding pitch-up rotates to a safe attitude (below the tail-strike
 //               angle), a runway running out rotates by itself.
 //   initial     lift-off → the flight law: climb attitude, wings level (≤ 10°), gear-up cue at a positive rate.
 //   flight      assisted law: stick = flight-path rate (pitch) and roll rate; released = hold, then level (wings level,

@@ -264,8 +264,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(ticket)suspended={ticket,trip,field,allocator};
       else allocator.release(trip.stop);
       if(!field.gate)setBay(null,null);
-      // Assisted flight interprets >12% throttle as takeoff power. Returning
-      // a taxiing jet to the pilot must never launch it across the apron.
+      // On a runway assisted flight takes a push above 12% throttle as the
+      // take-off. A jet handed back while it rolls stays without it: the
+      // pilot taxis on, and decides at the runway (offerAssist).
       const rolling=f.onGround && f.resets===seen && (f.throttle>.05 || f.groundSpeed>.25 || f.reverserCmd);
       manualTaxi = !!trip.manual || rolling;
       if (restoreAssist && !manualTaxi && state.settings?.assist !== false) f.setAssist(true);
@@ -403,7 +404,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     }
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
-    if (restoreAssist) f.setAssist(false);   // a small throttle input must not command takeoff power
+    if (restoreAssist) f.setAssist(false);   // the ground crew and the taxi driver move the lever
     setBay(apt,stop);
     panel.begin(apt, stop, cab, destination);
     panel.update(trip, f);
