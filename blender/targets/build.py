@@ -1,8 +1,8 @@
-"""Target models -> src/targets/models/targets.glb (one material, one texture) and test renders in renders/targets/ (not in git).
+"""Target models -> src/targets/models/targets.glb (whole) and targets-hurt.glb (damaged; each one material, one texture) and test renders in renders/targets/ (not in git).
 
     /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/targets/build.py -- [--renders [name,name,...]]
 
-Every thing has four models: <name>, <name>_hurt (damaged) and a coarse copy of each for afar (_lod). radar_dish turns on the whole radar.
+Every thing has four models: <name>, <name>_hurt (damaged) and a coarse copy of each for afar (_lod); the platform is never damaged. radar_dish turns on the whole radar.
 """
 import json
 import os
@@ -133,14 +133,14 @@ def build():
     m, out = material(A), {}
     sc = setup_cycles(24)
     sc.world = bpy.data.worlds.new('dark')
-    made = [(name + hurt + lod, *make(not lod, bool(hurt), T)) for name, make in TG.TARGETS.items() for hurt in ('', '_hurt') for lod in ('', '_lod')]
+    made = [(name + hurt + lod, *make(not lod, bool(hurt), T)) for name, make in TG.TARGETS.items() for hurt in (('',) if name in TG.WHOLE_ONLY else ('', '_hurt')) for lod in ('', '_lod')]
     made += [('radar_dish' + lod, TG.dish(not lod, False, T), None) for lod in ('', '_lod')]
     for name, shape, burn in made:
         o = out[name] = shape.object(name, m)
         for other in out.values():
             other.hide_render = other is not o
         big = max(o.dimensions)
-        shade(o, burn, not name.startswith(('ship', 'drone', 'radar_dish')), min(4.0, big / 6), 0.8 if name.startswith('drone') else 0.66 if name.endswith('_lod') else 0.42)
+        shade(o, burn, not name.startswith(('ship', 'drone', 'radar_dish', 'platform')), min(4.0, big / 6), 0.8 if name.startswith('drone') else 0.66 if name.endswith('_lod') else 0.42)
         o.data.calc_loop_triangles()
         P = np.array([q.co for q in o.data.vertices])
         lo, hi = P.min(0), P.max(0)
@@ -148,8 +148,8 @@ def build():
     return out
 
 
-def export(objs):
-    path = os.path.join(REPO, 'src', 'targets', 'models', 'targets.glb')
+def export(objs, file):
+    path = os.path.join(REPO, 'src', 'targets', 'models', file)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs.values():
@@ -231,9 +231,9 @@ def renders(objs, only):
     for name in only or TG.TARGETS:
         d = max(objs[name].dimensions)
         floor.location.z = -2 if name == 'drone' else 0
-        g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.03, 0.08, 0.11, 1) if name == 'ship' else (0.20, 0.17, 0.12, 1)
+        g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.03, 0.08, 0.11, 1) if name in ('ship', 'platform') else (0.20, 0.17, 0.12, 1)
         shots = []
-        for i, k in enumerate(('', '_hurt')):
+        for i, k in enumerate(('',) if name in TG.WHOLE_ONLY else ('', '_hurt')):
             side = (i - 0.5) * d * 1.12
             for part in [name + k] + (['radar_dish'] if name == 'radar' and not k else []):
                 o = bpy.data.objects.new('shot', objs[part].data)
@@ -252,7 +252,8 @@ def renders(objs, only):
 
 reset_scene()
 objs = build()
-export(objs)
+export({k: o for k, o in objs.items() if '_hurt' not in k}, 'targets.glb')
+export({k: o for k, o in objs.items() if '_hurt' in k}, 'targets-hurt.glb')
 if '--renders' in sys.argv:
     i = sys.argv.index('--renders') + 1
     renders(objs, sys.argv[i].split(',') if i < len(sys.argv) and not sys.argv[i].startswith('--') else None)

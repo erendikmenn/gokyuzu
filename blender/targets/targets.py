@@ -3,6 +3,7 @@
 Sizes are those of common things of each kind (in metres); no model copies a certain site, vehicle or ship.
 make(near, hurt, T) -> (Part, Burn or None); T: the cells of the texture (cells() below).
 """
+import itertools
 import math
 import random
 
@@ -157,10 +158,9 @@ def radar_base(near, hurt, T):
                 p.bar(mix(j, t / 4), mix(i, (t + 1) / 4), 0.09, STEEL)
                 p.bar(mix(i, (t + 1) / 4), mix(j, (t + 1) / 4), 0.11, STEEL)
         for k in range(18):
-            p.bar((-0.25, 1.86 - 0.041 * k, 0.4 + k * 0.33), (0.25, 1.86 - 0.041 * k, 0.4 + k * 0.33), 0.04, YELLOW)
+            p.bar((-0.25, 1.82, 0.4 + k * 0.38), (0.25, 1.82, 0.4 + k * 0.38), 0.04, YELLOW)
         for a in (-0.25, 0.25):
-            for k in range(6):
-                p.bar((a, 1.9 - 0.13 * k, 0.2 + (top + 0.4) * k / 6), (a, 1.77 - 0.13 * k, 0.2 + (top + 0.4) * (k + 1) / 6), 0.05, YELLOW)
+            p.bar((a, 1.82, 0.15), (a, 1.82, top + 0.45), 0.05, YELLOW)      # (upright, clear of the body that turns above)
     else:
         q = ((-1, -1), (1, -1), (1, 1), (-1, 1))
         for i in range(4):
@@ -334,6 +334,7 @@ def chassis(near, hurt, T):
             p.sheet((a * 0.8, -3.72, 1.0), (a * X, -3.72, 1.0), (a * X, -3.0, 1.0), (a * 0.8, -3.0, 1.0), 1, 1, body)
             p.block(a * 0.95 - 0.26, a * 0.95 + 0.26, -0.9, 0.35, 0.62, 1.12, DARK, T['plate'], bottom=True)
             p.block(a * 1.03 - 0.2, a * 1.03 + 0.2, 3.35, 3.38, 0.35, 0.95, RUBBER)
+            p.bar((a * 0.45, 3.365, 0.96), (a * 1.23, 3.365, 0.96), 0.06, BLACK)
     for s in (-2.35, 1.35, 2.65):
         p.bar((-0.9, s, 0.6), (0.9, s, 0.6), 0.16, BLACK)
     # the cab: a section along x, its windows cells of the texture
@@ -368,7 +369,8 @@ def chassis(near, hurt, T):
         for a in (-1, 1):
             p.block(a * 0.95 - 0.13, a * 0.95 + 0.13, -3.8, -3.72, 1.12, 1.36, srgb('#d8dcd8') if not hurt else CHAR)
             p.bar((a * 0.45, -4.02, 0.72), (a * 0.45, -3.9, 0.72), 0.1, BLACK)
-            p.block(a * 1.0 - 0.12, a * 1.0 + 0.12, 3.72, 3.77, 0.8, 0.95, RED)
+            p.block(a * 1.0 - 0.12, a * 1.0 + 0.12, 3.7, 3.77, 0.88, 1.03, RED)
+        p.bar((-1.15, 3.66, 0.95), (1.15, 3.66, 0.95), 0.1, BLACK, 0.2)
         p.drum(-1.1, -1.35, 0.9, 3.0, 0.07, 8, BLACK)
         p.drum(0.95, -1.4, 0.62, 1.5, 0.3, 12, DARK)
     return p
@@ -436,7 +438,7 @@ def tanker(near, hurt, T):
     if near:
         for a in (-1, 1):
             p.bar((a * 0.28, 3.86, 0.9), (a * 0.28, 3.78, 2.95), 0.04, DARK)
-            p.tube([(a * 1.24, -0.9, 1.55), (a * 1.27, 1.3, 1.5), (a * 1.24, 3.5, 1.55)], 0.06, BLACK, 6)
+            p.tube([(a * 1.1, -0.9, 1.55), (a * 1.07, 1.3, 1.5), (a * 1.1, 3.5, 1.55)], 0.06, BLACK, 6)
         for k in range(7):
             p.bar((-0.28, 3.85, 1.0 + k * 0.29), (0.28, 3.85, 1.0 + k * 0.29), 0.035, DARK)
         p.block(-0.6, 0.6, 3.6, 3.95, 0.75, 1.15, STEEL, T['louvre'], bottom=True)
@@ -517,12 +519,12 @@ def ship(near, hurt, T):
             at = len(p.v)
             p.block(-4.15, 4.15, q + 0.03, r - 0.03, f + 1.5, f + 1.85, srgb('#8b8f86'), T['plate'], (3, 1, 1) if near else (1, 1, 1), True)
             if broken and i in (1, 2, 3):
-                p.moved(lean(roll=(38, -24, 61)[i - 1], pitch=(18, -33, 9)[i - 1], turn=(12, 40, -20)[i - 1], at=(0, (q + r) / 2, f + 1.6), to=((1.8, -1.2, 3.4)[i - 1], (q + r) / 2, f + (0.4, 0.2, 1.1)[i - 1])), at)
+                p.moved(lean(roll=(38, -24, 61)[i - 1], pitch=(18, -33, 9)[i - 1], turn=(12, 40, -20)[i - 1], at=(0, (q + r) / 2, f + 1.6), to=((0.3, 0.1, 1.3)[i - 1], (q + r) / 2, f + (0.75, 0.5, 1.8)[i - 1])), at)
         if broken:
             p.block(-5.4, 5.4, s0 - 0.6, s1 + 0.6, f - 1.9, f - 1.8, CHAR, T['plate'], (3, 4, 1))
     # the house aft
     paint = srgb('#cfcfc4')
-    for z0, z1, x, s0, s1 in ((2.1, 5.0, 5.2, 21, 34.5), (5.0, 7.6, 4.7, 21.6, 32), (7.6, 10.2, 4.3, 22, 29.5)):
+    for z0, z1, x, s0, s1 in ((2.1, 5.0, 5.2, 21, 33), (5.0, 7.6, 4.7, 21.6, 32), (7.6, 10.2, 4.3, 22, 29.5)):
         p.block(-x, x, s0, s1, z0, z1, paint, T['plate'], (4, 5, 1) if near else (2, 3, 1) if hurt else (1, 1, 1))
         p.block(-x - 0.35, x + 0.35, s0 - 0.35, s1 + 0.5, z1, z1 + 0.14, srgb('#69706c'), T['deck'], (2, 2, 1) if near else (1, 1, 1), True)
         if near:
@@ -570,7 +572,11 @@ def ship(near, hurt, T):
         for a in (-1, 1):
             # what stands along the sides
             line = [(a * max(0.02, rib(i / nu, None)[0] - 0.03), *rib(i / nu, None)[1:]) for i in range(nu + 1)]
-            p.tube(line, 0.09, hull, 4)
+            gone = [hurt and a > 0 and math.dist(q, holes[0][:3]) < holes[0][3] + 0.6 for q in line]      # (no rail across the hole)
+            for lost, piece in itertools.groupby(zip(gone, line), lambda q: q[0]):
+                piece = [q for _, q in piece]
+                if not lost and len(piece) > 1:
+                    p.tube(piece, 0.09, hull, 4)
             for s in (-32, -28.5, 19.6, 35.5):
                 for d in (-0.35, 0.35):
                     p.drum(a * (wide(s) - 0.9), s + d, dz(s), dz(s) + 0.65, 0.16, 8, BLACK)
@@ -621,5 +627,68 @@ def drone(near, hurt, T):
     return p, Burn((-0.4, 0.3, 0, 0.75, 1), (0.1, 1.9, 0.1, 0.8, 0.9), (-0.3, 2.3, 0, 0.5, 0.8))
 
 
+# ------------------------------------------------------------------------------------------------ platform
+DECK = 12.0
+
+
+def platform(near, hurt, T):
+    """A floating platform for the things of the land: a flat deck 76 m wide and 130 m long on eight columns; its pontoons are under water."""
+    p, W, L = Part(), 38.0, 65.0
+    steel, side, band = srgb('#9a9d98'), srgb('#5d6a70'), srgb('#6e3a30')
+    p.block(-W, W, -L, L, DECK - 2.2, DECK, side, T['ribs'], (8, 13, 1) if near else (3, 5, 1), True, top=False)
+    p.sheet((-W, L, DECK), (W, L, DECK), (W, -L, DECK), (-W, -L, DECK), 8 if near else 4, 13 if near else 7, steel, T['deck'])
+    for a in (-1, 1):
+        x = a * 26
+        for s in (-50, -17, 17, 50):
+            p.drum(x, s, -3, 1.2, 5.0, 16 if near else 8, band)
+            p.drum(x, s, 1.2, DECK - 2.2, 5.0, 16 if near else 8, side)
+            if near:
+                p.drum(x, s, DECK - 3.6, DECK - 2.2, 5.0, 16, side, 7.0)
+                ring = [(x + 5.3 * math.cos(k * math.pi / 6), s + 5.3 * math.sin(k * math.pi / 6)) for k in range(13)]
+                for h in (4.7, 5.2):
+                    p.tube([(*q, h) for q in ring], 0.05, YELLOW, 3)
+                for q in ring[:12:2]:
+                    p.bar((*q, 4.2), (*q, 5.2), 0.08, YELLOW)
+                p.drum(x, s, 4.05, 4.2, 5.7, 16, DARK)
+        for s in (-50, -17, 17):                           # bracing along the sides
+            p.bar((x, s + 4, 2.2), (x, s + 29, DECK - 2.6), 1.1, side)
+            if near:
+                p.bar((x, s + 4, DECK - 2.6), (x, s + 29, 2.2), 1.1, side)
+    for s in (-50, -17, 17, 50):                           # and across
+        p.bar((-22, s, 3.0), (22, s, 3.0), 1.3, side)
+        if near:
+            p.bar((-22, s, 3.4), (0, s, DECK - 2.4), 0.9, side)
+            p.bar((22, s, 3.4), (0, s, DECK - 2.4), 0.9, side)
+    edge = [(-W + 0.3, -L + 0.3), (W - 0.3, -L + 0.3), (W - 0.3, L - 0.3), (-W + 0.3, L - 0.3), (-W + 0.3, -L + 0.3)]
+    for (x0, s0), (x1, s1) in zip(edge, edge[1:]):
+        p.bar((x0, s0, DECK + 0.15), (x1, s1, DECK + 0.15), 0.3, YELLOW)
+        if near:
+            p.rail([(x0, s0, DECK + 0.3), (x1, s1, DECK + 0.3)], 1.0, YELLOW, 6, 0.04)
+    # a crane on a post at the corner, its boom laid along the side
+    p.drum(34.5, 58, DECK, DECK + 7, 1.1, 14 if near else 6, WHITE_)
+    p.block(32.7, 36.3, 56.4, 60.6, DECK + 7, DECK + 9.6, YELLOW, T['plate'], (2, 2, 1) if near else (1, 1, 1), True)
+    for a in (-1, 1) if near else (0,):
+        p.bar((34.5 + a * 0.8, 56.6, DECK + 8.2), (34.5 + a * 0.3, 27, DECK + 10.4), 0.35 if near else 0.9, YELLOW)
+    if near:
+        for k in range(10):
+            s, t = 56.6 - 29.6 * k / 10, k / 10
+            p.bar((34.5 - 0.8 + 0.5 * t, s, DECK + 8.2 + 2.2 * t), (34.5 + 0.8 - 0.5 * t, s - 2.9, DECK + 8.4 + 2.2 * t), 0.14, YELLOW)
+        p.tube([(34.5, 58, DECK + 12.2), (34.5, 27.2, DECK + 10.5)], 0.05, BLACK, 4)
+        p.bar((34.5, 58, DECK + 9.6), (34.5, 58, DECK + 12.3), 0.3, YELLOW)
+        p.tube([(34.5, 27.3, DECK + 10.3), (34.5, 27.3, DECK + 4)], 0.04, BLACK, 4)
+        p.block(34.2, 34.8, 27.0, 27.6, DECK + 3.3, DECK + 4, RED, bottom=True)
+        for a in (-1, 1):                                  # ladders down to the water, lamps at the corners
+            for s in (-4, -3.2):
+                p.bar((a * 37, s, -1), (a * 37, s, DECK - 2), 0.1, YELLOW)
+            for k in range(13):
+                p.bar((a * 37, -4, 0.3 + k * 0.75), (a * 37, -3.2, 0.3 + k * 0.75), 0.06, YELLOW)
+            for s in (-64, 64):
+                if not (a > 0 and s > 0):
+                    p.drum(a * 37.2, s, DECK, DECK + 6, 0.12, 8, STEEL, 0.07)
+                    p.block(a * 37.2 - 0.3, a * 37.2 + 0.3, s - 0.2, s + 0.2, DECK + 6, DECK + 6.3, DARK, bottom=True)
+    return p, None
+
+
 # (their sizes: src/targets/index.js, which tests/targets.test.mjs compares with the file)
-TARGETS = {'hangar': hangar, 'radar': radar, 'fuel': fuel, 'truck': truck, 'tanker': tanker, 'ship': ship, 'drone': drone}
+TARGETS = {'hangar': hangar, 'radar': radar, 'fuel': fuel, 'truck': truck, 'tanker': tanker, 'ship': ship, 'drone': drone, 'platform': platform}
+WHOLE_ONLY = ('platform',)

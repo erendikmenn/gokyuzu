@@ -73,14 +73,15 @@ class Part(Shape):
         mix = lambda p, q, t: tuple(m + (n - m) * t for m, n in zip(p, q))
         return self.surface(lambda u, v: mix(mix(a, b, u), mix(d, c, u), v), nu, nv, colour, cell, ru, rv, **k)
 
-    def block(self, x0, x1, s0, s1, z0, z1, colour, cell=None, n=(1, 1, 1), bottom=False):
+    def block(self, x0, x1, s0, s1, z0, z1, colour, cell=None, n=(1, 1, 1), bottom=False, top=True):
         """A box whose faces show a cell; n: pieces along x, s, z."""
         nx, ns, nz = n
         c = [(x0, s1), (x1, s1), (x1, s0), (x0, s0)]
         for k in range(4):
             (ax, as_), (bx, bs) = c[k], c[(k + 1) % 4]
             self.sheet((ax, as_, z0), (bx, bs, z0), (bx, bs, z1), (ax, as_, z1), nx if k % 2 == 0 else ns, nz, colour, cell)
-        self.sheet((x0, s1, z1), (x1, s1, z1), (x1, s0, z1), (x0, s0, z1), nx, ns, colour, cell)
+        if top:
+            self.sheet((x0, s1, z1), (x1, s1, z1), (x1, s0, z1), (x0, s0, z1), nx, ns, colour, cell)
         if bottom:
             self.sheet((x0, s0, z0), (x1, s0, z0), (x1, s1, z0), (x0, s1, z0), nx, ns, colour, cell)
         return self

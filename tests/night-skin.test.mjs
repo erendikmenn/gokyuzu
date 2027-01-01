@@ -130,6 +130,11 @@ test('each paint has its own numbers, all of them one program; one that loses it
   const c = m(); nightCoat(c, { grey: .6 }); assert.equal(c.customProgramCacheKey(), 'night-air-grey'); const f = compiled(c).fragmentShader, line = 'nightC = mix( nightC, vec3( dot( nightC, vec3( 0.3333 ) ) ), uNightPaint.y );'; assert.ok(f.includes(line)); assert.equal(f.replace('    ' + line + '\n', ''), p.fragmentShader);
 });
 
+test('a colour that falls below nothing at the edge of a thin part is no white dot', () => {
+  const f = compiled(nightCoat(new THREE.MeshStandardMaterial())).fragmentShader;
+  assert.ok(f.includes('vec3 nightP = max( diffuseColor.rgb, 0.0 );')); assert.ok(f.includes('nightC = nightP / ( nightP + uNightPaint.x );')); assert.ok(!/diffuseColor\.rgb\s*\//.test(f));
+});
+
 test('an airliner: the fuselage does not pay for lamps that do not reach it, each other material has its own', () => {
   for (const [type, want] of [['b737', { fuselage: 'night-air', tail: 'night-b737-0', stab: 'night-b737-0', wing: 'night-b737-1', nacelle: 'night-b737-1' }], ['a320neo', { fuselage: 'night-air', belly: 'night-air', tail: 'night-air', wing: 'night-a320neo', nacelle: 'night-a320neo' }]]) {
     const o = new THREE.Group(), mats = Object.fromEntries(Object.keys(want).map((name) => [name, new THREE.MeshStandardMaterial({ name })])); for (const m of Object.values(mats)) o.add(new THREE.Mesh(new THREE.BoxGeometry(), m));
