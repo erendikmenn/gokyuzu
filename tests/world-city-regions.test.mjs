@@ -557,15 +557,17 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
       const ring=town(LAT,LON,{height,zone:use,...o});
       assert.ok(ring.every(s=>/^north_india_(colonnade|floors)$/.test(s.wall.name)&&Math.min(...s.tint)>=180),use+' of the ring at '+height+' m');
     }
-    const plain=regions.filter(r=>r.noBays);
-    assert.equal(plain.length,14);
-    for(const [id,lat,lon] of [['north_india',28.5,77.1],['south_india',19.1,72.87],['bengal',23.79,90.41],['himalaya',27.7,85.32],['indus',24.82,67.03],['sri_lanka',6.9,79.86],
-      ['egypt',30.05,31.24],['maghreb',33.58,-7.6],['west_africa',6.45,3.4],['east_africa',-1.285,36.82],['south_africa',-26.2,28.04],
-      ['brazil',-22.97,-43.19],['argentina',-34.6,-58.38],['mexico',19.43,-99.14]]) {
-      assert.equal(regionAt(lat,lon)?.id,id);
-      assert.ok(plain.includes(by(id))&&!/concrete/.test(by(id).deck),id);
+    for(const r of regions) {
+      const [lat,lon]=r.cores[0],{id}=r;
+      assert.notEqual(r.deck,'roof_concrete',id);
       for(const height of [8,20,34,45,90])assert.ok(town(lat,lon,{height,zone:'commercial'}).every(s=>s.roof.name!=='roof_concrete'),id+' parking bays at '+height);
       assert.equal(town(lat,lon,{height:12,tags:{building:'parking'}})[0].roof.name,'roof_concrete',id+' car park');
+      assert.ok(town(lat,lon,{height:29,tags:{building:'commercial','roof:material':'concrete'}}).every(s=>s.roof.name!=='roof_concrete'),id+' stated concrete');
+      // Nor on a monument: the National Theatre, the opera of Oslo.
+      for(const [lat,lon] of r.places||[]) {
+        const [a,b,o]=here(lat,lon);
+        for(const height of [8,20,45])assert.notEqual(styleFor({area:900,height,base:0,key:5,zone:'',tags:{},...o},a,b).roof.name,'roof_concrete',id+' parking bays on the place at '+lat+','+lon);
+      }
     }
     // Temples keep their carved wood above 16 m, the barracks of the Red Fort their windows.
     for(const [name,lat,lon,height,wall] of [['Taleju',27.7049,85.30796,30,'himalaya_newar'],['Patan',27.6732,85.32522,20,'himalaya_newar'],['Patan, Degutale',27.67371,85.32513,20,'himalaya_newar'],['Gaddi Baithak',27.70402,85.30672,18,'himalaya_rana'],
@@ -955,7 +957,7 @@ for(const [lat,lon,colours] of [[28.6562,77.241,3],[31.5882,74.3149,3],[26.29868
   }
   assert.ok(seen.size>=Math.min(colours,tints.length));
 }
-for(const r of regions.filter(r=>r.noBays)) {
+for(const r of regions) {
   const [lat,lon]=r.cores[0];
   for(const height of [8,20,60])assert.equal(far('glass_blue','roof_concrete',height,lat,lon).roof.name==='roof_concrete',false,r.id+' from afar at '+height);
   assert.equal(far('parking','roof_concrete',12,lat,lon).roof.name,'roof_concrete',r.id+' car park from afar');
@@ -1177,7 +1179,7 @@ for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.
   assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
 }
 for(const [lat,lon,height,wall,roof] of [[51.508,-.0759,5,'blank_stucco','roof_gravel'],[51.508,-.0759,27,'uk_portland','roof_membrane'],[48.861,2.3352,21,'france_civic','france_zinc'],
-  [51.5066,-.0813,8,'industrial_metal','roof_metal'],[51.5048,-.0787,30,'glass_blue','roof_membrane'],[51.5072,-.1139,22,'industrial_concrete','roof_concrete']]) {
+  [51.5066,-.0813,8,'industrial_metal','roof_metal'],[51.5048,-.0787,30,'glass_blue','roof_membrane'],[51.5072,-.1139,22,'industrial_concrete','roof_membrane']]) {
   const near=styleFor({area:900,height,base:0,key:9<<24,zone:'',tags:{},cx:3,cz:-3},lat,lon),b=far('glass_blue','roof_tile',height,lat,lon,9,900,{cx:3,cz:-3});
   assert.equal(near.wall.name,wall);assert.equal(near.roof.name,roof);assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
   if(b.roof.regional)assert.deepEqual(b.roofTint,near.roofTint);

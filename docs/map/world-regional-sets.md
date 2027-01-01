@@ -189,7 +189,7 @@ bölgenin öbür ülkelerinin henüz seti yoktur.
 - `cores` kaydının dördüncü sayısı küçük kasabayı işaretler: ölçülmemiş ev orada 5–9 m olur. `low` ahşap cepheleri
   listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–7,6 m kalır.
 - `places` dördüncü değeri `[cephe, renkler, yükseklik]` de olabilir: Mehrangarh kalesi, Hava Mahal, Kızıl Kale ve Empress Market böyle kendi cephesini giyer. Yükseklik yalnız haritada 5 m ya da daha alçak görünen hat içindir. `quarters` sekizinci değeri `tall`, semtin cephesine yüksek gelen blokların duvarıdır (Connaught Place'in beyaz blokları). Dokuzuncu değer `true` ise dükkân, ofis ve yeni bloklar da semtin cephesini giyer.
-- `noBays: true` olan setlerde dükkân ve ofis çatısına `roof_concrete` gelmez: bu dokuda boyalı park yeri çizgileri var. Gerçek otoparklar çizgili kalır.
+- Kendi seti olan her ülkede dükkân, ofis ve kule çatısına `roof_concrete` gelmez: bu dokuda boyalı park yeri çizgileri var. Yerine setin `deck` çatısı, o yoksa `roof_gravel` gelir; 38 m'den alçak olanlar `decks` renklerini de alır. Listedeki `concrete` yapılar `roof_membrane` giyer. Gerçek otoparklar çizgili kalır.
 - Köprünün ya da viyadüğün altında kalan ölçülmemiş ev yükseltilmez, haritadaki 5 m'de kalır. Sınır yolun ortasından en az 5 m, geniş yolda
   tabliyenin yarısı artı 1,5 m'dir (`bridge-widths.js`). Yaya köprüleri sayılmaz, çoğu bir binanın içinde biter.
   10.000 m²'den büyük bina da kapsam dışıdır: büyük garların salonu rayları ve rampaları içine alır (Euston, Waterloo, Osaka).
