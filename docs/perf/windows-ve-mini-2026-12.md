@@ -250,7 +250,7 @@ old version 20 to 26). The flight with 153 had them long after the change, too, 
 The largest single write is 13.1 MB (level 0 of 50 layers); no frame over 44 ms followed one in the first Paris flights. The seven frames left there come
 at the same places in both versions; their causes are not known.
 
-The last step: no two large writes share a drawn frame, and the next one is free of them (a strip of another picture can still be there). Paris as above, `0d739545` (main) and `98a72d78` taking turns,
+The last step: no two large writes share a drawn frame, and the next one is free of them (a strip of another picture can still be there). This holds for the facades and the sets of the countries. The pictures of airport ground and trees and the full sea depth are written outside these turns, as before. Paris as above, `0d739545` (main) and `98a72d78` taking turns,
 three flights each:
 
 | | before | after |
