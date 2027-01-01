@@ -88,7 +88,17 @@ function run(make,id,ident,spec,station,mode='full') {
     assert.equal(t.phase,'taxi');
     assert.equal(ops.active,t,'manual taxi keeps the same reservation');
     assert.equal(t.driver,null);
-    assert.equal(lever.throttle,mode==='throttle'?.6:0);
+    if(mode==='throttle')assert.equal(lever.throttle,.6);
+    else if(mode==='brake' || mode==='blocked')assert.equal(lever.throttle,0);
+    else {
+      // Steering or the button hands back a lever that runs gently to idle.
+      assert.ok(lever.throttle>.02,mode+' no snap at the handover');
+      for(let i=0;lever.throttle;i++){
+        const was=lever.throttle;
+        step(.05);
+        assert.ok(i<60 && lever.throttle<was && was-lever.throttle<.2*.05,mode+' '+was+' > '+lever.throttle);
+      }
+    }
     assert.ok(!f.assist?.on);
     if(mode==='manual'){
       // The physical throttle reflects the preceding automatic command

@@ -88,9 +88,26 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
   const one=new T.Vector3(1,1,1),sphere=new T.Sphere();
   const revision=terrainRevision(u);
   let epoch=revision(),check=.2,cursor=0;
-  let mesh,clock=0,dirty=false,closed=false,replaced=null;
+  let mesh,sample,clock=0,dirty=false,closed=false,replaced=null;
   stats.bridgePlanBytes=stats.bridgeBufferBytes=0;
   stats.bridgeStrips=stats.bridgeSkipped=0;
+
+  // The first plan can arrive after the loading screen has linked the
+  // programs of the scene. Leave it a deck that is never drawn.
+  if(!ctx.playable&&ctx.renderer?.isWebGLRenderer) {
+    sample=new T.Mesh(new T.BufferGeometry(),bridgeMaterial(u));
+    for(const [name,size] of [['position',3],['color',4]])
+      sample.geometry.setAttribute(name,new T.BufferAttribute(new Float32Array(size*3),size));
+    sample.name='world-bridge-program';
+    sample.visible=false;
+    group.add(sample);
+  }
+  function unload() {
+    if(!sample)return;
+    sample.removeFromParent();
+    sample.geometry.dispose();
+    sample=null;
+  }
 
   function forget(i) {
     const e=slots[i];
@@ -271,7 +288,9 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
       return;
     }
     if(!mesh) {
-      const material=bridgeMaterial(u);
+      // The program stays linked as long as its material is used.
+      const material=sample?.material||bridgeMaterial(u);
+      unload();
       mesh=new T.Mesh(buffer(slots.length,limits,stats),material);
       mesh.name='world-bridges';
       mesh.frustumCulled=false;
@@ -460,6 +479,8 @@ export function gameBridges(group,utm,getHeight,stats,u,ctx) {
     replaced=null;
     slots.fill(null);
     stats.bridgePlanBytes=stats.bridgeBufferBytes=0;
+    sample?.material.dispose();
+    unload();
     if(!mesh)return;
     mesh.removeFromParent();
     mesh.geometry.dispose();mesh.material.dispose();

@@ -536,7 +536,7 @@ async function start() {
     if (quality !== madeFor) liveQuality.show(quality);   // (picked while the world was being made)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
-    if (!handheld && !state.slowLine) loadBayMap();   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
+    if (!handheld && !state.slowLine) loadBayMap(smallMap(focus));   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
     // A World restore can still roll back during the separate terrain pass.
     if (!plan && !choice.duel && !cruiseMap) await prepareClouds();
   }
@@ -1296,6 +1296,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 250); });   // (hidden tab: no rAF)
 const afterFrames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => afterFrames(n - 1, fn)));
 const DECK_WAIT = 2500, CARD_WAIT = 700;   // ms
+/** What the small map shows at `p`: the world's own sheet, or else the map's picture. (Without it the world map would draw the big map's card.) */
+const smallMap = (p) => state.world?.terrain?.chartAt?.(p)?.image;
 /** Waits until the card has done everything it was sent so far, at most `most` ms. */
 async function cardDone(most) {
   const gl = backend.isNode ? null : renderer.getContext(), until = performance.now() + most;
@@ -1308,6 +1310,7 @@ async function prewarm() {
   if (document.hidden || params.get('prewarm') === '0') return;
   const t = performance.now(), info = { programs0: backend.programCount() };
   let rehearsed = null;
+  state.world?.setLinking?.();
   state.warming = true;   // the loop keeps streaming and places aircraft + camera, but neither steps the flight nor renders
   if (!handheld && !state.slowLine && params.get('early') !== '0') state.world?.setEarly?.();   // (what else the first seconds of the flight would read)
   try {
