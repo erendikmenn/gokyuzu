@@ -7,10 +7,10 @@ import { block, hip, ledge, lot, saddle } from './landmark-stonework.js';
 import { curtain, edges, outwards } from './landmark-tower-kit.js';
 import { chhatri } from './landmark-mughal.js';
 
-const basalt=0xd2ab7c, light=0xe3c79c, deepShade=0x77583c;
+const basalt=0xd2ab7c, light=0xe3c79c, deepShade=0x77583c, white=0xece9e0;
 
 // George Wittet's arch of yellow basalt. The harbour lies to the south-east (+Z).
-// From the air its roofs are flat: the domes of the halls stay behind parapets.
+// Low white domes cover the three halls. Parapets hide them from the street.
 export function gatewayOfIndia(m) {
   const {detail,box,night,face}=m,dark=night?glow(0x8a5c30):0x54402e;
   m.floodlight(0xffcf90,(code,x,y)=>.66-.008*Math.max(0,y));
@@ -36,11 +36,14 @@ export function gatewayOfIndia(m) {
     }
   }
   box(0,14.4,0,21.2,.9,20.8,light);
+  const dome=(x,y,r,h)=>{lathe(m,x,0,[[y-.2,r+.25],[y+.4,r+.25,light],[y+.4,r,white]],detail?24:10,false);lathe(m,x,0,Array.from({length:detail?7:4},(_,i,n=detail?6:3)=>[y+.4+h*Math.sin(i/n*1.45)/Math.sin(1.45),r*Math.cos(i/n*1.45),white]),detail?24:10);};
+  dome(0,20.6,6.35,3.5);
   for(const s of sides) {
     // Side halls: blind arches with a stone lattice over a small door.
     const X=s*15.7,e=wall(s*21.5,0,s,0);
     box(X,1,0,11.6,15.2,14,basalt);
     box(X,11.8,0,13,.8,15.4,light);
+    dome(X,16.2,5.4,2.2);
     for(const t of sides) {
       box(X,16.2,t*6.75,11.6,.9,.5,light);
       const p=wall(X,t*7,0,t);
