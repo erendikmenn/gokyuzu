@@ -63,6 +63,14 @@ for (const code of ['KeyR','Tab']) {
   assert.equal(await pending,true);
   assert.ok(state.paused && !shared.modalOpen);
 }
+key('Tab');
+assert.equal(state.pauseAfterConfirm,true);
+state.pauseAfterConfirm = false; // automatic portrait pause ended while the dialog was open
+assert.equal(state.paused,true);
+key('Escape');
+assert.equal(await pending,false);
+assert.equal(state.paused,false);
+assert.equal(state.pauseAfterConfirm,null);
 state.halted = true;
 assert.equal(await ask('reset',state,audio),false);
 assert.equal(box(),null);

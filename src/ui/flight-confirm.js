@@ -40,7 +40,7 @@ export function createFlightConfirmation(target) {
   return async function confirm(action, state, audio) {
     if (dialog || shared.modalOpen || !state.readyAt || state.leaving || state.halted) return false;
     injectCSS('gk-flight-confirm', CSS);
-    const reset = action === 'reset', wasPaused = state.paused;
+    const reset = action === 'reset';
     const box = dialog = el('dialog', 'gk-flight-confirm', document.body);
     box.lang = LANG;
     box.setAttribute('aria-labelledby', 'gk-flight-title');
@@ -57,6 +57,8 @@ export function createFlightConfirmation(target) {
     accept.addEventListener('click', () => box.close('accept'));
     box.addEventListener('click', e => { if (e.target === box) box.close(); });
     shared.modalOpen = (shared.modalOpen || 0) + 1;
+    // Rotation and app switching can change the player's pause while this dialog holds the sim.
+    state.pauseAfterConfirm = state.paused;
     state.paused = true;
     audio.setPaused(true, 'confirm');
     try {
@@ -69,7 +71,8 @@ export function createFlightConfirmation(target) {
       box.remove();
       dialog = null;
       shared.modalOpen--;
-      state.paused = wasPaused;
+      state.paused = state.pauseAfterConfirm;
+      state.pauseAfterConfirm = null;
       audio.setPaused(false, 'confirm');
     }
   };

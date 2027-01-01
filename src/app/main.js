@@ -333,7 +333,7 @@ const navMap = createNavMap({ hud, route: navRoute });
 hud.setNavMap({ open: (src) => navMap.open(src), overlay: navMap.drawMinimapOverlay });
 Object.assign(state, { navRoute, navMap });   // test hooks
 // mobile hook (src/ui/touch.js): stick, throttle slider and buttons on touch devices (nothing is built on desktops)
-const touchUI = createTouchControls(hud.element, { input, hud, getState: () => ({ flying: !!(state.flight && state.readyAt), paused: state.paused, mapOpen: navMap.isOpen }) });
+const touchUI = createTouchControls(hud.element, { input, hud, getState: () => ({ flying: !!(state.flight && state.readyAt), paused: state.pauseAfterConfirm ?? state.paused, mapOpen: navMap.isOpen }) });
 state.touch = touchUI;   // test hook
 
 let loading = null;   // loading screen (also used by startFailed)
@@ -1815,10 +1815,12 @@ input.on('reset', async source => {
 });
 input.on('pause', () => {
   if (savedCruise && !state.readyAt) return;
-  state.paused = !state.paused;
+  const paused = !(state.pauseAfterConfirm ?? state.paused);
+  if (state.pauseAfterConfirm != null) state.pauseAfterConfirm = paused;
+  else state.paused = paused;
   simAcc = 0;
-  hud.setPaused(state.paused); audio.setPaused(state.paused);
-  if (state.paused) { state.cruise?.stop(); state.longHaul?.refresh(state.longHaul.recorder.flush()); }
+  hud.setPaused(paused); audio.setPaused(paused);
+  if (paused) { state.cruise?.stop(); state.longHaul?.refresh(state.longHaul.recorder.flush()); }
   else if (state.helpVisible) hud.showHelp(input.bindings, state.helpVisible = false);
 });
 input.on('hud', () => { if (hud.cycleMode) hud.cycleMode(); else { state.hudVisible = !state.hudVisible; hud.setVisible(state.hudVisible); } });   // full → compact → off
