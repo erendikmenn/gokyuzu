@@ -198,11 +198,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     return $t('Destekli uçuş kapalı. Kalkışta istersen üstteki düğmeyle aç.');
   }
   function offerAssist(dt) {
+    // After a landing the aircraft first has to leave that runway.
+    if(landed && !world.isOnRunway?.(f.position.x,f.position.z))landed=false;
     if(!f.onGround || f.resets!==seen)noted=false;
     if(trip || !f.onGround || f.assist?.on || f.resets!==seen)assistOff=false;
     if(!assistOff)return;
-    // After a landing the aircraft first has to leave that runway.
-    if(landed && !world.isOnRunway?.(f.position.x,f.position.z))landed=false;
     lined=linedUp() ? lined+dt : 0;
     // The handover message stays readable first.
     if(lined>4)tell(assistNote());
@@ -272,7 +272,6 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // The setting, not the last trip, says what the player wants: a second
       // service after a taxi by hand already found the assist off.
       assistOff=!noted && !!state.settings?.assist && !f.assist?.on;
-      landed=!!trip.arrival;
       lined=0;
       if (trip.reason) {
         if (trip.manual) handover(manualHint());
@@ -456,7 +455,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(action==='depart') {
         const keys = controls();
         const note=linedUp() && assistNote();
-        tell($t`Kalkış iznin var. Kontrol sende. ${keys.touch ? $t('Gazı artırınca') : $t`${keys.label('thrUp')} ile gaz verince`} park freni çözülür.`+(note && ' '+note),note ? 6000 : 3200);
+        tell($t`Kalkış iznin var. Kontrol sende. ${keys.touch ? $t('Gazı artırınca') : $t`${keys.label('thrUp')} ile gaz verince`} park freni çözülür.`+(note ? ' '+note : ''),note ? 6000 : 3200);
       }
     }
     else {
@@ -571,6 +570,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('takeoff', info => { finish(false); atc.announce(false,info); });
   f.on('crash', () => finish(false));
   f.on('touchdown', info => {
+    landed=true;
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {
