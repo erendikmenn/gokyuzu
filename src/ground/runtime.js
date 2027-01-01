@@ -104,13 +104,16 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false, inbound=false, called=false, lit;
-  // The arrow over the stand: from touchdown, or a call for a stand, to the tow.
-  const guideIn=(gate,on)=>{
+  // The arrow over the stand: from touchdown, or a call for a stand, until the
+  // aircraft is parked there. Never over a stand on bare ground.
+  const guideIn=(apt,on)=>{
+    const gate=apt?.bare ? null : apt?.gate;
     inbound=on;
     if(lit && lit!==gate)lit.inbound=false;
     lit=gate;
     if(gate)gate.inbound=on;
   };
+  const arrived=()=>{called=false;guideIn(field,false);};
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop,pause=null) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -136,7 +139,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const gate=apt?.gate;
       // The model reports a hop after the touchdown as a takeoff, and not the
       // contact that ends it. Only a climb away ends the way in.
-      guideIn(gate,inbound && (f.onGround || f.agl<30));
+      guideIn(apt,inbound && (f.onGround || f.agl<30));
       const range=gate ? Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
         f.position.y-(gate.elevation??f.position.y)) : Infinity;
       const close=range<(bay?.gate===gate?3700:3000);
@@ -251,7 +254,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       else allocator.release(trip.stop);
       if(!field.gate)setBay(null,null);
       // A call taken back before a departure leaves no arrow behind.
-      if(called){called=false;guideIn(field.gate,false);}
+      if(called)arrived();
       // Assisted flight interprets >12% throttle as takeoff power. Returning
       // a taxiing jet to the pilot must never launch it across the apron.
       const rolling=f.onGround && f.resets===seen && (f.throttle>.05 || f.groundSpeed>.25 || f.reverserCmd);
@@ -365,7 +368,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     forgetReturn();
     allocator = stands; field = apt;
     called=!inbound;
-    guideIn(apt.gate,true);
+    guideIn(apt,true);
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields || !state.navRoute ? null : nextRunway(world, f, apt.meta.icao);
@@ -385,6 +388,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (apt.gate && f.parkingBrake && trip.guide.ready) {
       trip.act('next');
       if(load)trip.act('next');
+      arrived();
     }
     seen = f.resets;
     restoreAssist = !!f.assist?.on;
@@ -430,9 +434,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const hint=action==='manual' ? manualHint() : '';
     if(action==='manual' || action==='depart') input.setThrottle(0);
     trip.act(action);
-    // The simulation can run through a whole tow between two render calls.
-    // Retire the inbound aid when the driver actually releases the brake.
-    if(trip.phase==='towing') {called=false;guideIn(field.gate,false);}
+    if(trip.phase==='parked')arrived();
     atc.update(trip,0);
     if (trip.phase === 'done') {
       finish(action!=='depart', action==='manual' || action==='depart' || (phase==='route' && action==='next'));
@@ -490,7 +492,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       return true;
     },
     reset() {
-      guideIn(nearby(world,f)?.gate,false);
+      guideIn(nearby(world,f),false);
       gatePending=false; finish(); setBay(null,null);timer=0;
     },
     control(inp, dt) {
@@ -519,7 +521,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       else {
         if (phase !== trip.phase) {
           if(trip.phase==='route') director.end();
-          if(trip.phase==='parked')guideIn(field.gate,false);
+          if(trip.phase==='parked')arrived();
           atc.update(trip,0);
           onService?.(trip.phase);
         }
@@ -555,7 +557,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   f.on('takeoff', info => { finish(false); atc.announce(false,info); });
   f.on('crash', () => finish(false));
   f.on('touchdown', info => {
-    guideIn(nearby(world,f)?.gate,true);
+    guideIn(nearby(world,f),true);
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {
