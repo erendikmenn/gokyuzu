@@ -122,16 +122,17 @@ export function cityMaterials(ctx,night,stats,holder) {
   }
   // The stand-ins need the layout of the atlas, not its pictures. Begun with
   // the loading screen they do not depend on when the first block arrives.
-  let warmed=false;
+  let warmed=false,answered=false;
   function warm() {
     if(warmed||closed||ctx.playable||programs)return;
     warmed=true;
     if(!renderer?.isWebGLRenderer||!ctx.precompile)return;
-    // Once a block has come, its own question to the encoder counts.
-    ask().then(encoder=>{if(!closed&&!pending)standIns(encoder);}).catch(()=>{});
+    // A block asks for itself. Its answer is the newer one, so it counts.
+    ask().then(encoder=>{if(!closed&&!answered)standIns(encoder);}).catch(()=>{});
   }
   const ask=()=>textureEncoder(renderer,quality).catch(()=>null);
   function standIns(encoder) {
+    answered=true;
     blockEncoder=encoder;
     // A phone's encoder can be given up and still be there for the atlas.
     if(programs&&packed!==!!encoder){programs.dispose();programs=null;}

@@ -182,7 +182,7 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
   const key=m=>m.customProgramCacheKey()+!!m.defines?.CITY_PACKED;
   const bc={family:'bc'};
   const hours=[[false,{}],[false,{daylight:{}}],[false,{nightK:.4}],[true,{}],[true,{nightK:.6}]];
-  for(const [night,hour] of hours) for(const way of ['first','block','given up','both wait']) {
+  for(const [night,hour] of hours) for(const way of ['first','block','given up','both wait','waiting on','plain atlas']) {
     const links=[],answers=[],holder=new Group();
     globalThis.__city={
       encoder:()=>new Promise(resolve=>answers.push(resolve)),
@@ -203,6 +203,29 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
       answers[1](bc);await settle();
       answers[0](null);await settle();await loaded;
       assert.ok(links.every(l=>l.endsWith('true')),name+': the given up answer came last and is not used');
+    } else if(way==='waiting on') {
+      const loaded=materials.load();
+      answers[0](null);await settle();
+      walls(); // the flight may begin before the block has its answer
+      answers[1](bc);await settle();await loaded;
+    } else if(way==='plain atlas') {
+      answers[0](null);await settle();
+      // The small atlas did not come: the tiny one is up until the retry.
+      const {atlas}=globalThis.__city;
+      globalThis.__city.atlas=async(r,url,...rest)=>{
+        if(url.includes('atlas_256'))throw new TypeError('Failed to fetch');
+        return atlas(r,url,...rest);
+      };
+      const loaded=materials.load();
+      answers[1](null);await settle();await loaded;
+      walls();
+      assert.ok(!materials.select(true).defines?.CITY_PACKED,name);
+      globalThis.__city.atlas=atlas;
+      const now=performance.now;
+      performance.now=()=>now.call(performance)+1e6;
+      const again=materials.load();
+      performance.now=now;
+      answers[2](bc);await settle();await again;
     } else {
       answers[0](way==='given up'?null:bc);await settle();
       walls();
