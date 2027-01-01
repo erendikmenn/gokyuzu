@@ -102,8 +102,8 @@ for(const [id,bearing,part] of [
   ['badshahi',259,(r,y)=>y>26&&r<85],           // domes on the side of Mecca
   ['mazar-e-quaid',237,(r,y)=>y>4.1&&y<4.3&&r>40],// the terrace
   ['faisal-mosque',72,(r,y)=>y>0&&y<7&&r>110],  // the court, to the east
-  ['harmandir-sahib',301,(r,y)=>y>8&&r>40],     // the gate, before the Akal Takht
-  ['jatiya-sangsad',178,(r,y)=>y>30.8&&y<31.2], // the mosque over the south entrance
+  ['harmandir-sahib',304,(r,y)=>y>8&&r>40],     // the gate, before the Akal Takht
+  ['jatiya-sangsad',178,(r,y)=>y>30.95&&y<31.05], // the mosque over the south entrance
 ])for(const detail of [false,true]) {
   const all=placed(id,detail,part),east=all.reduce((s,p)=>s+p[0],0),south=all.reduce((s,p)=>s+p[1],0);
   const off=turn(Math.atan2(east,-south)*degrees,bearing);
@@ -139,11 +139,37 @@ probe('qutub-minar',m=>{
 probe('india-gate',m=>{
   assert.ok(m.hit([40,12,0],[-1,0,0])===undefined,'arch from east to west');
   assert.ok(m.hit([40,29,0],[-1,0,0]).x>8.5,'attic');
+  // Three steps of the attic, as shares of the 27.4 m body, and the low dome.
+  for(const [y,share] of [[33.5,.97],[39,.8],[40.7,.42]])close(m.hit([0,y,40],[0,0,-1]).z,share*13.7,.15,'attic at '+y+' m');
+  assert.ok(m.hit([0,41.3,40],[0,0,-1]).z<3.2&&m.roof(0,2.5)<41.9,'flat dome, no wider than 6.2 m');
 });
-probe('lotus-temple',m=>assert.ok(m.hit([0,8,80],[0,0,-1]).z>20&&m.roof(0,0)>25,'closed ranks of petals'));
+probe('lotus-temple',(m,detail)=>{
+  const up=-m.site.sinkM,turn=73.9*Math.PI/180,at=(r,k)=>[r*Math.sin(turn+k*Math.PI/9),r*Math.cos(turn+k*Math.PI/9)];
+  assert.ok(m.roof(0,0)>25,'closed roof');
+  for(let k=0;k<18;k++) {
+    const roof=r=>(m.roof(...at(r,k))??0)-up,door=k%2===0;
+    // 15 m leaves over the doors, 29.7 m petals between them: 7.8 and 22.5 m
+    // above a podium of 7.2 m.
+    if(door)assert.ok(roof(33.9)>12.5&&roof(33.9)<15.1,'leaf over door '+k+' at '+roof(33.9).toFixed(1));
+    else {
+      close(roof(31.5),7.2,.1,'podium');
+      close(Math.max(...[17,17.3,17.6,18,18.4].map(roof)),29.7,1.3,'tip of an outer petal');
+    }
+    // The map draws the nine pools, from 32 m out.
+    assert.equal(m.roof(...at(38,k)),undefined,'open water or a walk');
+  }
+});
+probe('rashtrapati',m=>{
+  for(const [x,z,name] of [[0,-60,'northern'],[28,-42,'northern'],[-24,-50,'northern'],[-28,2,'western'],[0,55,'southern']])
+    assert.ok((m.roof(x,z)??0)<2,name+' court is open at '+x+', '+z);
+  for(const [x,z] of [[0,-80],[0,-30],[-40,0],[36.5,-50],[-36,-50],[-19,2]])assert.ok(m.roof(x,z)>18,'wing at '+x+', '+z);
+});
 probe('gateway-of-india',m=>{
-  close(m.roof(3,2),20.6,.1,'flat roof over the middle hall');
-  close(m.roof(16,0),16.2,.1,'flat roof of a side hall');
+  // White domes, hidden behind the parapets from the street.
+  for(const [x,r,roof] of [[0,6.35,20.6],[15.7,5.4,16.2],[-15.7,5.4,16.2]]) {
+    assert.ok(m.roof(x+.1,.1)>roof+2.3&&m.roof(x+.1,.1)<roof+4.2,'dome');
+    assert.ok(m.roof(x+.1,r-.5)>roof+.4&&m.roof(x+.1,r+.4)<roof+.1,'dome no wider than '+2*r+' m');
+  }
   assert.ok(m.hit([0,6,40],[0,0,-1])===undefined,'arch open to the sea');
   for(const s of [-1,1])for(const t of [-1,1])assert.ok(m.roof(s*8.9+.1,t*8.9)>25,'turret');
 });
@@ -170,8 +196,12 @@ probe('harmandir-sahib',m=>{
 probe('charminar',m=>assert.ok(m.hit([0,5,40],[0,0,-1])===undefined&&m.hit([40,5,0],[-1,0,0])===undefined,'four open arches'));
 probe('victoria-memorial',m=>assert.ok(m.roof(35,-3)===undefined&&m.roof(35,20)>12,'open courts between the ranges'));
 probe('jatiya-sangsad',m=>{
-  close(m.roof(0,0),46.6,.1,'assembly hall');
-  for(const s of [-1,1])for(const t of [-1,1])close(m.roof(s*36,t*35),33.5,.1,'offices on the diagonals');
+  close(m.roof(0,0),46.3,.1,'parasol over the chamber');
+  for(const [x,z] of [[-41,-39.5],[-40.6,38.3],[37.4,37],[36,-40.7]])close(m.roof(x,z),33.6,.15,'offices on the diagonals');
+  // One mass: roof all the way round, between the blocks as well.
+  for(let i=0;i<72;i++)assert.ok(m.roof(40*Math.sin(i*Math.PI/36),40*Math.cos(i*Math.PI/36))>26.9,'ring roof at '+i*5+' degrees');
+  // Lake between the arms, inside the old slab.
+  for(const [x,z] of [[-70,-60],[65,-60],[-72,50],[68,45],[-40,62],[40,62],[-22,75],[22,75]])assert.equal(m.roof(x,z),undefined,'water at '+x+', '+z);
 });
 probe('lotus-tower',m=>{
   assert.ok(m.hit([0,120,60],[0,0,-1]).z<9.5&&m.hit([0,232,60],[0,0,-1]).z>19,'bud on its stem');

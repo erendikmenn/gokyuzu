@@ -573,14 +573,14 @@ Tabanlar ve yönler aynı sağlayıcının [20 Aralık 2026 kareleri](https://ti
 - [Hümayun Türbesi](https://en.wikipedia.org/wiki/Humayun%27s_Tomb): 47 m, kemerli teras üstünde.
 - [Cuma Camii](https://en.wikipedia.org/wiki/Jama_Masjid,_Delhi): avlu sokaktan 9–10 m yüksektedir (modelde 9,4 m), minareler avludan 41 m yükselir. Salon batıda, avlu doğudadır.
 - [Kutub Minar](https://en.wikipedia.org/wiki/Qutb_Minar): 72,5 m, çapı dipte 14,3 m, tepede 2,7 m.
-- [Hindistan Kapısı](https://en.wikipedia.org/wiki/India_Gate): 42 m, büyük açıklık 9,1 m ve doğu-batı doğrultusundadır.
-- [Lotus Tapınağı](https://en.wikipedia.org/wiki/Lotus_Temple): girişten tepeye 40,8 m. Aynı ölçü [mühendislerinin makalesinde](https://bahai-library.com/pdf/n/naharoy_et-al_lotus_concrete.pdf) de vardır.
-- [Kızıl Kale'nin Lahor Kapısı](https://en.wikipedia.org/wiki/Lahori_Gate,_Red_Fort,_Delhi): önündeki 10,5 m'lik barbakan kuzeyden girilir. Kapının kendi yüksekliği için kaynak bulunamadı, fotoğraftan orantılandı.
-- [Rashtrapati Bhavan](https://rashtrapatibhavan.gov.in/rbtour/central-dome): kubbe ön avludan 55 m yüksektir, üstündeki 9 m bayrak direğidir. Kasnak ile bakır kubbenin oranı fotoğraftan alındı.
+- [Hindistan Kapısı](https://en.wikipedia.org/wiki/India_Gate): 42 m, büyük açıklık 9,1 m ve doğu-batı doğrultusundadır. Çatı katı basamaklıdır, en üstte [dönemin mimarlık dergisinin](https://theprint.in/india/india-gate-foundation-laid-101-years-ago-bowl-on-top-was-built-to-house-flame/826939/) "küçük, basık kubbe" dediği, ortası çukur kapak durur. Basamakların genişliği (27,4 m'lik gövdenin 0,97, 0,80 ve 0,42'si) fotoğraftan ölçüldü.
+- [Lotus Tapınağı](https://en.wikipedia.org/wiki/Lotus_Temple): girişten tepeye 40,8 m. [Mühendislerinin makalesi](https://bahai-library.com/pdf/n/naharoy_et-al_lotus_concrete.pdf) yaprak uçlarını kaideden 7,8 m, 22,5 m ve 33,6 m yüksekte verir. Buna göre kaide girişten 7,2 m (40,8 − 33,6) yukarıdadır. Giriş yaprakları dokuz kapının üstünde, öteki iki sıra kapıların arasındadır. Havuzları harita çizer.
+- [Kızıl Kale'nin Lahor Kapısı](https://en.wikipedia.org/wiki/Lahori_Gate,_Red_Fort,_Delhi): önündeki 10,5 m'lik barbakan kuzeyden girilir. Sekizgen kulelerin yeri haritadandır. Kapının kendi yüksekliği için kaynak bulunamadı, fotoğraftan orantılandı.
+- [Rashtrapati Bhavan](https://rashtrapatibhavan.gov.in/rbtour/central-dome): kubbe ön avludan 55 m yüksektir, üstündeki 9 m bayrak direğidir. Kuzeydeki 1.752 m² ve kubbenin batısındaki 256 m² avlu haritadaki çizgileriyle açıktır. Kasnak ile bakır kubbenin oranı fotoğraftan alındı.
 
 ### Mumbai
 
-- [Hindistan Geçidi](https://en.wikipedia.org/wiki/Gateway_of_India): köşe kulelerinin tepesi 26 m, denize güneydoğuya bakar. Kubbeler dışarıdan görünmediği için çatılar düzdür.
+- [Hindistan Geçidi](https://en.wikipedia.org/wiki/Gateway_of_India): köşe kulelerinin tepesi 26 m, denize güneydoğuya bakar. Üç salonun beyaz kubbeleri sokaktan korkulukların ardında kalır, havadan görünür. Dış çapları (ortada 12,7 m, yanlarda yaklaşık 11 m) uydu görüntüsünden ve haritadan ölçüldü. Kaynaklardaki [48 ayak (14,6 m)](https://theory.tifr.res.in/bombay/architecture/building/gateway) bundan büyüktür, iç açıklık olabilir. Ölçekli bir cephe çizimi bulunamadı, ara kotlar fotoğraftandır.
 - [Chhatrapati Shivaji Garı](https://whc.unesco.org/uploads/nominations/945rev.pdf): UNESCO dosyasının 109. sayfasındaki ölçekli batı cephesi çiziminden ölçüldü. Meşale 57 m, kanat kuleleri 37 m, cephe 107,6 m. Kubbenin açıklığı [yaklaşık 12 m](https://artsandculture.google.com/story/inside-the-monument-chhatrapati-shivaji-maharaj-terminus/xwVh2KTbw9nyKA). Yaygın olan 330 ayak (100 m) yükseklik bu çizimle bağdaşmıyor.
 - [Taj Mahal Palace](https://tata.com/newsroom/heritage/120-years-taj-mahal-photo-feature): kırmızı kubbe 240 ayak (73 m), arkasındaki kule [76 m](https://www.skyscrapercenter.com/building/wd/9472).
 - [Antilia](https://en.wikipedia.org/wiki/Antilia_(building)): 173 m, 27 yüksek kat.
@@ -597,7 +597,7 @@ Tabanlar ve yönler aynı sağlayıcının [20 Aralık 2026 kareleri](https://ti
 
 - [Çarminar](https://telanganatourism.gov.in/partials/destinations/heritage-spots/hyderabad/charminar.html): minareler yerden 48,7 m. Aynı sayfa başka bir yerde 56 m der. Genişlik OSM'den.
 - [Victoria Anıtı](https://en.wikipedia.org/wiki/Victoria_Memorial,_Kolkata): 103 × 69 m, 56 m.
-- [Bangladeş Ulusal Meclisi](https://en.wikipedia.org/wiki/Jatiya_Sangsad_Bhaban): ortadaki sekizgen 155 ayak (47 m), çevre bloklar 110 ayak (33,5 m). Güneydeki mescit fotoğrafa göre biraz alçaktır. [Banglapedia](https://en.banglapedia.org/index.php/Jatiya_Sangsad_Bhaban) 49,68 m verir.
+- [Bangladeş Ulusal Meclisi](https://en.wikipedia.org/wiki/Jatiya_Sangsad_Bhaban): ortadaki sekizgen 155 ayak (47 m), çevre bloklar 110 ayak (33,5 m). Plan haritadaki çizgidir: duvarlar göle iner, blokları sekizgenin çevresinde dönen tek bir çatı bağlar. Bu çatının 27 m'lik kotu fotoğraftan kestirildi. Güneydeki mescit fotoğrafa göre biraz alçaktır. [Banglapedia](https://en.banglapedia.org/index.php/Jatiya_Sangsad_Bhaban) 49,68 m verir.
 - [Lotus Kulesi](https://en.wikipedia.org/wiki/Lotus_Tower): 350 m.
 - [Boudhanath](https://en.wikipedia.org/wiki/Boudha_Stupa): 36 m. Taban OSM'nin teras çizgilerinden.
 

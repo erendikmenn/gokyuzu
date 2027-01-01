@@ -1,8 +1,10 @@
 // Delhi: the Qutub Minar, the India Gate, the Lotus Temple, the Lahori Gate
 // of the Red Fort and the President's house.
+import { ShapeUtils, Vector2 } from 'three';
 import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 import { ledge } from './landmark-stonework.js';
+import { edges, outwards } from './landmark-tower-kit.js';
 import { ogive } from './landmark-ottoman.js';
 import { chhatri, cream, marble, onion, portal, redstone, rust } from './landmark-mughal.js';
 
@@ -93,64 +95,74 @@ export function indiaGate(m) {
   }
   box(0,top,0,19.6,1.4,29,pale,20.4,30);
   box(0,top+1.4,0,20.4,.6,30,pale);
-  box(0,top+2,0,16.2,3.6,24.4,stone);
-  box(0,top+5.6,0,14.2,2.2,20,stone);
-  box(0,top+7.8,0,11.4,1.6,16.4,pale);
-  if(detail)for(const s of sides)panel(m,wall(s*8.1,0,s,0),0,top+2.7,9,2,.06,shade);
-  lathe(m,0,0,[[top+9.4,4.2],[top+9.9,4.7,shade],[top+11.6,5.4,pale],[top+11.6,4.8,pale],[top+11,3.4,night?glow(0xffb65a):shade]],detail?20:8);
+  // Steps of the attic: wide ones first, then a narrow block under a low dome
+  // with a sunken eye for the flame that was never lit.
+  for(const [y,Y,x,z] of [[2,4.2,17.5,26.6],[4.2,6,16.4,24.4],[6,10,14.6,21.9],[10,10.6,9,11.5]])box(0,top+y,0,x,Y-y,z,stone);
+  if(detail)for(const s of sides) {
+    const p=wall(s*7.3,0,s,0);
+    panel(m,p,0,top+6.9,9,1.6,.06,shade);
+    for(const t of sides)panel(m,p,t*6.6,top+6.9,2.2,2,.1,pale);
+  }
+  lathe(m,0,0,[[top+10.5,3.1],[top+10.9,3.1,stone],[top+11.35,2.4,pale],[top+11.6,1.2,pale],[top+11.45,.9,night?glow(0xffb65a):shade]],detail?20:8);
 }
 
-// Fariborz Sahba's Bahá'í temple: twenty-seven petals in ranks of nine.
+// Fariborz Sahba's Bahá'í temple: twenty-seven petals in ranks of nine. An
+// entrance leaf lies over each door. The outer and inner petals stand between
+// the doors, and the tips of all three ranks are published heights.
 export function lotusTemple(m) {
-  const {detail,night,face}=m,white=0xf1f0ea,shade=0xd9dad6;
+  const {detail,night,face}=m,white=0xf1f0ea,shade=0xd9dad6,floor=7.2;
   m.floodlight(0xeaf0ff,(code,x,y)=>.62-.004*Math.max(0,y));
   const phase=73.9*Math.PI/180,step=tau/9;
-  // A petal is a pointed shell. r: radius of its spine, y: its height,
-  // w: half its width, c: how far its edges fold back to the middle.
-  const petal=(a,{r,y,w,c},cols,rows,col)=>{
-    const u=Math.sin(a),v=Math.cos(a);
-    const at=(i,j)=>{
-      const s=2*i/cols-1,t=j/rows,W=w(t),R=r(t)-c(t)*s*s;
-      return [R*u+W*s*v,y(t),R*v-W*s*u];
-    };
+  /** A sheet of rows x cols faces with its lining a hand's breadth behind. */
+  const sheet=(at,cols,rows,col,tip)=>{
     for(let j=0;j<rows;j++)for(let i=0;i<cols;i++) {
-      const q=[at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)];
-      if(j===rows-1)q.splice(2,2,at(cols/2,rows));
+      const q=[at(i/cols,j/rows),at((i+1)/cols,j/rows),at((i+1)/cols,(j+1)/rows),at(i/cols,(j+1)/rows)];
+      if(tip&&j===rows-1)q.splice(2,2,at(.5,1));
       face(col,...q);
-      // The lining, a hand's breadth behind.
-      const [e,f]=[1,2].map(k=>q[k].map((c,n)=>c-q[0][n])),n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],l=.12/Math.hypot(...n);
+      const [e,f]=[1,2].map(k=>q[k].map((c,n)=>c-q[0][n])),n=[e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]],l=.12/(Math.hypot(...n)||1);
       face(shade,...[q[0],...q.slice(1).toReversed()].map(p=>p.map((c,k)=>c-n[k]*l)));
     }
-    if(!detail)return;
-    // Edges thick enough to catch the light.
-    for(const i of [0,cols])for(let j=0;j<rows-1;j++)m.beam(at(i,j),at(i,j+1),.16,shade);
   };
-  const cols=detail?6:4,rows=detail?8:4,sq=t=>Math.sqrt(Math.max(0,1-t));
-  // Podium with the nine pools between its walks.
-  lathe(m,0,0,[[-5,47],[.6,46,0xc9b9a0],[.6,40,0xb7705c],[4,39.4,0xcfc6b6],[4,30,0xcfc6b6]],detail?36:18);
-  const pool=night?glow(0x2f86b4):0x4aa3bd,k=detail?5:2;
+  // A petal is a pointed shell. r: radius of its spine, h: height of its tip,
+  // w: half its width, c: how far its edges fold back to the middle.
+  const petal=(a,{r,h,w,c},cols,rows)=>{
+    const u=Math.sin(a),v=Math.cos(a),at=(i,t)=>{
+      const s=2*i-1,W=w(t),R=r(t)-c(t)*Math.abs(s)**1.5;
+      return [R*u+W*s*v,floor+h*t,R*v-W*s*u];
+    };
+    sheet(at,cols,rows,white,true);
+    // Edges thick enough to catch the light.
+    if(detail)for(const i of [0,1])for(let j=0;j<rows-1;j++)m.beam(at(i,j/rows),at(i,(j+1)/rows),.16,shade);
+  };
+  const cols=detail?6:4,rows=detail?10:5,tan=Math.tan(step/2);
+  // Podium of red sandstone. Its corners reach out between the pools, which
+  // the map draws.
+  const ring=Array.from({length:18},(_,i)=>{const a=phase+i*step/2,r=i%2?32:36;return [r*Math.sin(a),r*Math.cos(a)];});
+  prism(m,ring,-5,floor-1,0xa4614c);
+  prism(m,ring.map(([x,z])=>[x*1.012,z*1.012]),floor-1,floor,0xdcd6c8,0xb98a74);
+  // Half the width of an outer petal: narrow at the foot, where two leaves
+  // meet, and widest where it touches its neighbours over the doors.
+  const outer=t=>t<.4?1.6+6.8*Math.sin(Math.PI*t/.8):8.4*(1-((t-.4)/.6)**1.7);
+  const spine=t=>20.6+1.6*Math.sin(Math.PI*t)-17*t*t,fold=t=>1.9*(1-t);
   for(let i=0;i<9;i++) {
-    const a=phase+(i+.5)*step,p=(r,s)=>[r*Math.sin(a+s),.75,r*Math.cos(a+s)];
-    for(let j=0;j<k;j++) {
-      const s=(j/k-.5)*.5,t=((j+1)/k-.5)*.5,R=u=>45.2-4*Math.abs(u);
-      face(pool,p(R(s),s),p(R(t),t),p(40.3,t),p(40.3,s));
-    }
-  }
-  for(let i=0;i<9;i++) {
-    const a=phase+i*step,b=a+step/2;
-    // Entrance leaves lean out over the nine doors.
-    petal(a,{r:t=>27.5+7.4*t**1.2,y:t=>4+7*t+1.6*Math.sin(Math.PI*t),w:t=>8.6*sq(t)**1.1,c:t=>3.4*(1-t)},cols,Math.ceil(rows*.6),shade);
-    // Outer leaves partly closed.
-    petal(a,{r:t=>27.4-6.6*t**1.9+2.2*Math.sin(Math.PI*t),y:t=>4+24.6*t,w:t=>9.6*sq(t)**1.05*(1+.35*t),c:t=>4.6*(1-t)},cols,rows,white);
-    // Inner leaves close over the hall like a bud.
-    petal(b,{r:t=>19.4-15.2*t**1.5+1.4*Math.sin(Math.PI*t),y:t=>4+36.8*t,w:t=>8.2*sq(t)*(1-.1*t),c:t=>2.6*(1-t)},cols,rows,white);
+    const a=phase+i*step,b=a+step/2,u=Math.sin(a),v=Math.cos(a);
+    // Entrance leaf: an arch from foot to foot whose crown leans out over the
+    // door, folded back along its middle to the joint of two outer petals.
+    sheet((k,t)=>{
+      const s=2*k-1,q=Math.abs(s),W=(9.4+(8.2-9.4)*t)*s;
+      const R=(29.4+5.2*(1-q**1.5))*(1-t)+(22.4+6.4*q)*t,y=7.8*(1-q**1.9)*(1-t)+9.2*(1-q**1.5)*t;
+      return [R*u+W*v,floor+y,R*v-W*u];
+    },detail?8:4,detail?3:1,white);
+    petal(b,{r:t=>29.6+1.2*Math.sin(Math.PI*t)-12.6*t*t,h:22.5,w:outer,c:t=>5.2*(outer(t)/8.4)**1.5},cols,rows);
+    // Inner petals close over the hall like a bud. Slits open near the top.
+    petal(b,{r:spine,h:33.6,w:t=>tan*(spine(t)-fold(t))*(t<.74?1:1-((t-.74)/.26)**1.5),c:fold},cols,rows);
     if(detail) {
-      const p=wall(26*Math.sin(b),26*Math.cos(b),Math.sin(b),Math.cos(b));
-      panel(m,p,0,4,8.4,5,0,night?glow(0xffd596):0x51646b);
+      const p=wall(24.5*u,24.5*v,u,v);
+      ogive(m,p,0,floor,13,7,0,night?glow(0xffd596):0x51646b);
     }
   }
   // Glass roof hidden between the tips.
-  lathe(m,0,0,[[4,21],[22,12,night?glow(0xf5cf94):0x6d8088],[31,1.2,night?glow(0xf5cf94):0x6d8088]],detail?18:9);
+  lathe(m,0,0,[[floor-.2,19],[22,12.5,night?glow(0xf5cf94):0x6d8088],[34.6,2.2,night?glow(0xf5cf94):0x6d8088]],detail?18:9);
 }
 
 // The Lahori Gate looks west (-X) down Chandni Chowk from behind the
@@ -175,14 +187,14 @@ export function lahoriGate(m) {
   const front=wall(17.8,0,-1,0);
   portal(m,front,0,0,14.4,18.4,.12,redstone,{door:rust});
   for(const s of sides) {
-    const z=s*18.4;
-    lathe(m,18.6,z,[[-7,6.6],[22.4,6.2,redstone],[22.4,6.5,cream],[23.2,6.5,cream],[24.8,6.5,redstone]],8);
+    const z=s*16.3;
+    lathe(m,18.6,z,[[-7,5.3],[22.4,5,redstone],[22.4,5.3,cream],[23.2,5.3,cream],[24.4,5.3,redstone]],8);
     if(detail)for(let i=3;i<8;i++) {
       const a=(i+.5)*tau/8,p=wall(18.6,z,Math.sin(a),Math.cos(a));
-      for(const y of [1.4,9,15.6])ogive(m,p,0,y,2.6,5,6.1,y>9?(night?glow(0xe0a25a):0x4e342b):rust);
+      for(const y of [1.4,9,15.6])ogive(m,p,0,y,2.2,5,4.9,y>9?(night?glow(0xe0a25a):0x4e342b):rust);
     }
-    chhatri(m,18.6,24.8,z,4.4,4.6,redstone,redstone,{rise:4.6,tip:2});
-    for(const y of [2,11])if(detail)portal(m,front,s*9.9,y,4.2,7.2,.1,redstone,{door:rust});
+    chhatri(m,18.6,24.4,z,3.5,3.4,redstone,redstone,{rise:3.2,tip:1.4});
+    for(const y of [2,11])if(detail)portal(m,front,s*9.4,y,3.6,7.2,.1,redstone,{door:rust});
     const k=wall(32.9,0,1,0);
     if(detail)for(let j=0;j<3;j++)ogive(m,k,s*(6+j*5),2,3,7,.08,rust);
   }
@@ -222,14 +234,22 @@ export function rashtrapati(m) {
   m.floodlight(0xffdba8,(code,x,y)=>.5-.002*Math.max(0,y));
   const plan=[[-76.2,-96.5],[-14.6,-96.5],[-14.6,-101.5],[25.8,-101.5],[25.8,-96.8],[89.7,-96.8],[89.7,-73.6],[41.4,-73.6],[41.4,73.6],[81.2,73.6],[81.2,96.2],
     [22.6,96.2],[22.6,63.6],[29.4,63.6],[29.4,36.4],[-30.4,36.4],[-30.4,66.4],[-24,66.4],[-24,97.8],[-80.6,97.8],[-80.6,64.4],[-49,64.4],[-49,-60],[-76.2,-60]].map(([x,z])=>[x-2.5,z]);
-  prism(m,plan,-6,5.2,dark);
-  prism(m,plan,5.2,18.4,sand,0xc9b48e);
-  let area=0;plan.forEach(([x,z],i)=>{const [u,v]=plan[(i+1)%plan.length];area+=x*v-z*u;});
-  const ring=area>0?plan.toReversed():plan;
-  ring.forEach(([x,z],i)=>{
-    const [u,v]=ring[(i+1)%ring.length],w=Math.hypot(u-x,v-z);
+  // Courts inside the walls: the northern one with its round end, and a
+  // narrow one behind the dome. The southern court opens to the garden.
+  const courts=[[[33.4,-37.6],[33.4,-67.2],[-22.5,-67.7],[-26,-63],[-29.2,-54],[-28.3,-47.5],[-25.4,-43.4],[-21.5,-38.4]],[[-23.5,16.3],[-23.5,-11.5],[-32.7,-11.5],[-32.7,16.3]]];
+  // Walls are read anticlockwise around the palace and clockwise in a court.
+  const rings=[outwards(plan),...courts.map(c=>outwards(c).toReversed())];
+  for(const r of rings)for(const [y,top,col] of [[-6,5.2,dark],[5.2,18.4,sand]])edges(r,(p,w)=>panel(m,p,0,y,w,top-y,0,col));
+  const corners=rings.flat(),[shape,...holes]=rings.map(r=>r.map(([x,z])=>new Vector2(x,z)));
+  for(const t of ShapeUtils.triangulateShape(shape,holes)) {
+    const [a,b,c]=t.map(i=>[corners[i][0],18.4,corners[i][1]]);
+    if((b[0]-a[0])*(c[2]-a[2])>(b[2]-a[2])*(c[0]-a[0]))m.face(0xc9b48e,a,c,b);else m.face(0xc9b48e,a,b,c);
+  }
+  for(const c of courts)prism(m,c,-6,.9,0xa9a294);
+  m.box(4,.9,-53,18,.6,5.4,pale);
+  for(const r of rings)edges(r,(p,w)=>{
     if(w<9)return;
-    const p=wall((x+u)/2,(z+v)/2,(z-v)/w,(u-x)/w),n=Math.round(w/(detail?5:15));
+    const n=Math.round(w/(detail?5:15));
     // The chajja, a thin blade of stone, throws a line of shade all round.
     ledge(m,p,w,14.2,.5,.5,pale);
     if(detail)m.face(pale,p(-w/2,14.1,1.4),p(w/2,14.1,1.4),p(w/2,14.3,.02),p(-w/2,14.3,.02));
