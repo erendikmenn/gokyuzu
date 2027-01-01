@@ -269,16 +269,22 @@ for(const night of [0,1]) {
 // A low sun dims the crowns, and the level deck still more. The default sun
 // and everything above it leave them alone.
 {
-  const at=el=>{
+  const at=(el,{night=0,cover=0}={})=>{
     const scene=new Group(),y=el===undefined?undefined:Math.sin(el*Math.PI/180);
-    parisPark(scene,utm,0,()=>30,y===undefined?undefined:{sunDirection:{x:0,y,z:-1}}).update({x,z});
+    parisPark(scene,utm,night,()=>30,y===undefined?undefined:{sunDirection:{x:0,y,z:-1},air:{cover}}).update({x,z});
     const [trees,bridge]=scene.children;
-    return {crown:[...trees.instanceColor.array.slice(0,3)],deck:[...bridge.geometry.attributes.color.array.slice(0,3)]};
+    const {array}=bridge.geometry.attributes.color;
+    // The first slab: its top, then its sides.
+    return {crown:[...trees.instanceColor.array.slice(0,3)],deck:[...array.slice(0,3)],wall:[...array.slice(12,15)]};
   };
   const plain=at(),low=at(3);
   for(const el of [20,50])assert.deepEqual(at(el),plain);
+  // A closed sky keeps its brightness. At night the material alone is dim.
+  assert.deepEqual(at(3,{cover:.5}),plain);
+  assert.deepEqual(at(-10,{night:1}),plain);
   for(let i=0;i<3;i++) {
     assert.ok(low.crown[i]<.4*plain.crown[i]);
+    assert.ok(low.wall[i]<.6*plain.wall[i]);
     assert.ok(low.deck[i]/plain.deck[i]<low.crown[i]/plain.crown[i]);
   }
 }

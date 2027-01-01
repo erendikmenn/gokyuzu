@@ -87,6 +87,20 @@ assert.ok(light(3,{cloud:.5}).every((v,i)=>v>light(3)[i]));
 // A roof loses more than a wall in the sun, whose light comes in level.
 const {sun:[wall],roof,level}=lowSun(Math.sin(3*Math.PI/180));
 assert.ok(roof<.25&&roof<wall&&level.every(v=>v<.25));
+assert.equal(lowSun(Math.sin(20*Math.PI/180)-1e-16),lowSun(1),'rounding of a direction');
+const roofs=el=>{
+  const g=landmarkGeometry(site('taj-mahal'),0,true,at(el)),{position:p,color:c}=g.attributes,i=g.index.array;
+  const v=[0,1,2].map(()=>new Vector3());
+  let sum=0;
+  for(let t=0;t<i.length;t+=3) {
+    v.forEach((a,k)=>a.fromBufferAttribute(p,i[t+k]));
+    const n=v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0]));
+    if(n.y>.99*n.length())sum+=c.getX(i[t])*n.length();
+  }
+  g.dispose();
+  return sum;
+};
+assert.ok(roofs(3)<.2*roofs(20),'level roofs go down with the sun');
 // Dusk has the unlit stone of the night, not that of the day.
 const dusk=light(-1,{night:1/8}),studio=light(20,{night:0});
 assert.ok(dusk.every((v,i)=>v<.4*studio[i]),'dark after sunset');
