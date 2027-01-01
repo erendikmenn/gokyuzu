@@ -20,11 +20,13 @@ reached, and neither knows of the other. The demo page shows them together from 
 
 ## Places
 
-Three groups close together in an empty part of the Algerian Sahara, south-west of Reggane, and five on the open sea. They were chosen by
-hand. OpenStreetMap shows no village, road, airfield, camp or border within 60 km of any of the three; that does not prove that nothing is
-there. The sea places are in water more than 3,000 m deep, more than 40 km from the cables, pipes and sea borders we found. Real things
-farther off: gas wells with airstrips (from about 50 km) and the old nuclear test site near Reggane (about 160 km). None of the groups
-stands for a real installation or a real attack.
+Three groups close together in the Algerian Sahara, west-south-west of Reggane, and five on the open sea. They were chosen by hand.
+OpenStreetMap shows no village, road, airfield, camp or border within 60 km of the three; that does not prove that nothing is there. They
+lie inside the Touat-Gourara-Tidikelt Cultural Park, which covers about 300,000 km² of that desert; old burial mounds are about 74 km away,
+the nuclear test site near Reggane more than 270 km, the border of Mali more than 200 km. The sea places are in water more than 3,000 m
+deep, more than 40 km from the cables, pipes and sea borders we found. Places near a shrine, a tourist route, a missile range, a closed
+military zone, a gas pipe, a cable and a boat that was lost with its people were tried and left. None of the groups stands for a real
+installation or a real attack. Before a flight draws the sea places, look once more for wrecks and lost boats there.
 
 The test checks what the data in the repository can show:
 
@@ -36,7 +38,7 @@ The test checks what the data in the repository can show:
 | 50 km | towns | Natural Earth: no villages, and some small towns are missing |
 | 30 km | airports | only where the airport data is at hand (not in CI) |
 
-`ground` and `rise` were read by hand from the World map's relief pages (`relief42`: 1.2 km apart; its steps grow with height, 12 m here),
+`ground` and `rise` were read by hand from the World map's relief pages (`relief42`: 1.2 km apart; its steps grow with height, 14 m here),
 and that the sea places are sea is known from charts: the test does not check either. They say that the land is level on the World map, not
 how high each thing stands. A flight that draws them has to ask its terrain, and to ask `src/maps/world/holy-places.js` before it shows a
 burst.
