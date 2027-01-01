@@ -441,6 +441,15 @@ for(const [name,lat,lon,wall,low,high,mud] of [['Al Fahidi',25.2637,55.2995,'gul
     assert.ok(far.roof===near.roof&&String(far.roofTint)===String(near.roofTint),'roof from afar '+seed);
   }
 }
+// Halls round the palaces of Seoul, the Temple of Heaven and the temples of
+// Bangkok stay low and wear tiles. A monument has no painted deck.
+for(const [id,lat,lon,wall] of [['korea',37.5794,126.991,'korea_hanok'],['china',39.8818,116.4066,'china_courtyard'],['thailand',13.7465,100.493,'thailand_royal']]) {
+  const r=by(id),plan={cx:0,cz:0,height:5,area:300},look=regionalPlace(r,plan,lat,lon);
+  assert.equal(look.wall.name,wall);assert.equal(look.roof.name,r.roof.name);
+  for(let seed=0;seed<40;seed++)assert.equal(regionalHeight({...plan,perimeter:70,base:0,seed,zone:''},lat,lon),5,id+' low halls');
+}
+assert.ok(regionalPlace(by('china'),{cx:0,cz:0,height:5},39.8818,116.4066).roof.tints.every(t=>t[0]<t[2]),'blue tiles round the Temple of Heaven');
+assert.equal(regionalPlace(by('china'),{cx:0,cz:0,height:38},39.90318,116.39139).wall,'blank_stucco','the monument has no windows');
 // The halls of the Forbidden City which are no landmark: red walls under
 // yellow tiles, near and far, as high as the source says.
 {

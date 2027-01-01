@@ -149,9 +149,15 @@ const whiteTile=paint([[230,227,218],[222,216,204],[226,206,190],[206,212,212],[
 const lilong=paint([[158,156,150],[146,142,136],[168,108,84],[178,172,162],[152,98,80],[134,132,128],[188,164,140]],[206,200,192]);
 const hutong=paint([[148,148,146],[132,132,130],[142,138,130],[136,134,126],[120,122,123],[146,140,136],[126,120,114]],[150,150,148]);
 const greyTiles=paint([[108,110,112],[96,98,100],[122,122,120],[88,90,94],[132,128,122],[114,110,106],[102,106,110]],[196,197,197]);
+// The palaces of Seoul: red posts on warm render, under the grey tiles.
+const joseon=[paint([[196,160,132],[186,146,120],[206,178,150]],[238,233,220]),giwa];
 // Red walls and yellow glazed tiles of the emperor's palace.
 const imperial=[paint([[150,60,46],[138,54,42],[158,68,52]],[150,150,148]),paint([[202,146,58],[190,134,52],[208,156,70]],[196,197,197])];
+// Blue and green tiles on the halls round the Temple of Heaven.
+const greenGlaze=paint([[70,104,108],[62,92,104],[80,112,100]],[196,197,197]);
 const coveredDecks=paint([[190,188,182],[172,170,164],[164,96,80],[204,200,192],[98,128,158],[156,154,150],[180,174,162],[148,84,72],[196,194,190],[164,164,162],[136,148,158]],[220,221,216]);
+// Orange and green tiles of the Thai temples.
+const temple=paint([[206,112,58],[190,98,52],[98,128,92]],[208,200,193]);
 // Thailand: stained render, white towers, boards, old stucco, glazed tiles.
 const taeo=paint([[224,216,200],[206,200,186],[226,206,166],[190,204,196],[222,188,164],[196,190,178],[212,212,208]],[228,221,206]);
 const sukhumvit=paint([[238,235,227],[230,222,206],[222,212,196],[226,228,226],[212,196,174],[236,230,214],[206,204,200]],[238,235,227]);
@@ -216,7 +222,10 @@ const lakes=[
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
  *          named by brick, 'ruin' bare masonry
  *          'court' has the wall and the colours of `court`
- * court    [cell, tints of the wall, tints of the roof] of a palace
+ *          'shrine' has those of `shrine`
+ * court    [cell, tints of the wall, tints of the roof] of a palace. Its low
+ *          halls stay low
+ * shrine   the same for a second kind of hall in that country
  * age      the share of old buildings everywhere else
  * brick    the wall of brick monuments
  * rear     the wall in the courtyards of the other old buildings
@@ -395,8 +404,9 @@ export const regions=[{
   // City Hall, the Bank of Korea, the station of 1925 and the stone hall of
   // Deoksugung; the timber halls of the five palaces and of Jongmyo.
   places:[[37.5663,126.9779,40,'stone'],[37.5618,126.9806,36,'stone'],[37.5558,126.9716,45,'stone'],[37.5659,126.9742,34,'stone'],
-    ...[[37.5796,126.977,330],[37.5794,126.991,260],[37.5779,126.9948,190],[37.5745,126.994,170],[37.5658,126.9754,90]].map(at=>[...at,'keep']),
+    ...[[37.5796,126.977,330],[37.5794,126.991,260],[37.5779,126.9948,190],[37.5745,126.994,170],[37.5658,126.9754,90],[37.5714,126.9681,110],[37.5762,126.977,80]].map(at=>[...at,'court']),
     [37.55115,126.98745,14,'concrete']],   // the 60 m block beside N Seoul Tower, no flats up there
+  court:['korea_hanok',...joseon],
   noHalls:true,
   most:{korea_hanok:9},
   towers:{office:['glass_blue','korea_office','glass_dark','glass_sky','korea_office','ribbon_light','glass_green','grid_precast'],
@@ -440,12 +450,18 @@ export const regions=[{
     ...[[31.2215,121.4735,620],[31.2355,121.4665,560],[31.254,121.4855,700],[31.2125,121.4585,700],[31.2275,121.4915,520]].map(at=>[...at,['china_lane'],[8,12],.9]),
     [39.137,117.193,500,['china_bank','china_lane'],[10,16],.4],[39.108,117.197,650,['china_lane'],[8,12],.85]],
   // The Great Hall, the National Museum, the old station, the Military Museum;
-  // the Shanghai Museum's square, the Exhibition Centre; the Forbidden City,
+  // the Exhibition Centre in Shanghai and the low hall round its Financial Center; the Forbidden City,
   // the front gate and the Temple of Heaven.
-  places:[[39.9035,116.3876,190,'stone'],[39.9035,116.3952,150,'stone'],[39.9028,116.4212,90,'stone'],[39.9075,116.3172,110,'stone'],[31.2285,121.451,110,'stone'],
+  places:[[39.9035,116.3876,190,'stone'],[39.9035,116.3952,150,'stone'],[39.9028,116.4212,90,'stone'],[39.9075,116.3172,110,'stone'],[31.2285,121.451,110,'stone'],[31.23604,121.5035,45,'low'],
     ...[[39.9197,116.3886],[39.9197,116.3930],[39.9168,116.3886],[39.9168,116.3930],[39.9139,116.3886],[39.9139,116.3930]].map(at=>[...at,250,'court']),   // as far as the moat
-    [39.8995,116.3918,60,'keep'],[39.8818,116.4066,260,'keep']],
+    // The gates and temples between the square and the palace, the monument and
+    // the memorial hall on the square.
+    ...[[39.91,116.3912,200],[39.9101,116.3945,190],[39.9105,116.388,190]].map(at=>[...at,'court']),
+    [39.90318,116.39139,25,'arch'],[39.901,116.3917,70,'stone'],
+    [39.8995,116.3918,60,'shrine'],[39.8818,116.4066,260,'shrine'],
+    [39.90701,116.3901,30,'court'],[39.90703,116.39231,30,'court']],   // the red stands beside Tiananmen
   court:['china_courtyard',...imperial],
+  shrine:['china_courtyard',imperial[0],greenGlaze],
   noHalls:true,
   most:{china_courtyard:8.5,china_lane:16},
   towers:{office:['glass_blue','china_office','glass_dark','glass_sky','ribbon_light','glass_green','glass_blue','grid_precast'],
@@ -487,7 +503,8 @@ export const regions=[{
   // Ministry of Defence, the National Museum, Hua Lamphong, the Ananta
   // Samakhom Throne Hall, Government House; the halls of Wat Pho and Wat Suthat.
   places:[[13.7517,100.4947,70,'stone'],[13.7577,100.4922,90,'palace'],[13.7387,100.5167,80,'stone'],[13.7717,100.5131,60,'stone'],[13.7635,100.512,90,'stone'],
-    [13.7505,100.4918,235,'palace'],[13.7465,100.493,150,'palace'],[13.7512,100.501,80,'palace']],
+    ...[[13.7505,100.4918,235],[13.7437,100.489,105],[13.7465,100.493,150],[13.7512,100.501,80]].map(at=>[...at,'court'])],
+  court:['thailand_royal',pale,temple],
   noHalls:true,
   most:{thailand_oldrow:16,thailand_house:12},
   towers:{office:['glass_blue','thailand_office','glass_green','thailand_condominium','glass_sky','ribbon_light','glass_dark','thailand_office'],
@@ -1344,7 +1361,7 @@ for(const r of regions) {
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name),slim:!!r.slim?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   [r.ground,r.roof]=r.cells.slice(6);
-  if(r.court)r.court={wall:{...r.named[r.court[0]],tints:r.court[1]},roof:{...r.roof,tints:r.court[2]}};
+  for(const k of ['court','shrine'])if(r[k])r[k]={wall:{...r.named[r[k][0]],tints:r[k][1]},roof:{...r.roof,tints:r[k][2]}};
   r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles,roofs&&{...r.roof,tints:roofs}]);
   if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
@@ -1433,7 +1450,7 @@ export const deckTint=(r,roof,seed)=>r?.decks&&guessed.test(roof.name)?r.decks[d
 export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
-  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|keep|court|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
+  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|castle|keep|court|shrine|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
   const low=around(r.quarters,lat,lon,{cx,cz},undefined,4)||r.rise;
   if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   return area<140?8+draw(seed,8)/51:12+draw(seed,8)/28;
@@ -1441,7 +1458,7 @@ export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},la
 // Wall and roof of each kind of place. 'civic', 'brick', 'house' and 'roof'
 // are the region's own, the house in its lightest colour.
 const finishes={
-  stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],court:['court','courtRoof'],
+  stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],court:['court','courtRoof'],shrine:['shrine','shrineRoof'],
   low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],keep:['house','roof'],
   concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
 };
@@ -1451,7 +1468,7 @@ export function regionalPlace(r,plan,lat,lon) {
   // The keep has windows, the walls around it have none.
   if(kind==='castle'&&plan.height>21)kind='stone';
   if(!kind)return null;
-  const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:{...r.houses[0],tints:r.houses[0].tints.slice(0,1)},roof:r.roof,court:r.court?.wall,courtRoof:r.court?.roof},[wall,roof]=finishes[kind];
+  const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:{...r.houses[0],tints:r.houses[0].tints.slice(0,1)},roof:r.roof,court:r.court?.wall,courtRoof:r.court?.roof,shrine:r.shrine?.wall,shrineRoof:r.shrine?.roof},[wall,roof]=finishes[kind];
   return {wall:own[wall]||wall,roof:own[roof]||roof};
 }
 /** The height of a palace whose outline is drawn although the map hides it. */
