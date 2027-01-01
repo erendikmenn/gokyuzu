@@ -206,6 +206,9 @@ for(const night of [0,1]) {
   fly(1500);
   assert.ok(seen());
   // That holds for the park which was in view, not for the next one.
+  fly(1500,1,4900);
+  park.reproject();
+  assert.ok(comes()>1,'the one before was in view');
   park.reproject();
   fly(90000);
   assert.ok(comes()>1);
