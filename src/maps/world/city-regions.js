@@ -79,7 +79,7 @@ const provence=paint([[226,206,166],[216,190,148],[232,220,194],[210,176,136],[2
 const calissanne=paint([[228,216,190],[218,202,172],[236,228,208],[206,188,160],[224,208,178],[196,182,158],[214,204,186]],[236,229,213]);
 const riviera=paint([[232,228,216],[230,216,189],[228,204,170],[235,232,222],[222,212,196],[230,208,181],[214,206,192]],[238,235,226]);
 const casino=paint([[240,232,210],[232,216,179],[232,202,173],[242,238,226],[230,218,198],[232,208,191],[226,206,166]],[240,235,222]);
-const rose=paint([[196,124,98],[182,108,84],[208,142,114],[190,130,106],[214,158,130],[172,100,80],[202,134,104]],[234,226,208]);
+const toulouse=paint([[196,124,98],[182,108,84],[208,142,114],[190,130,106],[214,158,130],[172,100,80],[202,134,104]],[234,226,208]);
 const canal=[[250,250,250],[240,226,210],[250,238,218],[224,206,194],[214,208,200],[240,216,194],[206,190,178]];
 
 // Coats of the north and east: imperial yellow and grey, the ochre and rose
@@ -1405,7 +1405,7 @@ export const regions=[{
     ...[[43.2955,5.38,1500],[44.8395,-.5765,1700],[43.6105,3.877,900],[45.7635,4.8345,1700]]
       .map(at=>[...at,['midi_marseille','midi_marseille','midi_village','midi_marseille','midi_marseille']]),   // stone: Marseille, Bordeaux, Montpellier, Lyon
     ...[[43.6035,1.4435,1300],[43.928,2.1435,600],[44.0175,1.3545,500]]
-      .map(at=>[...at,[['midi_village',rose],['midi_marseille',rose],'midi_village',['midi_village',rose],['midi_marseille',rose]]])],   // brick: Toulouse, Albi, Montauban
+      .map(at=>[...at,[['midi_village',toulouse],['midi_marseille',toulouse],'midi_village',['midi_village',toulouse],['midi_marseille',toulouse]]])],   // brick: Toulouse, Albi, Montauban
   places:[[43.6971,7.2757,20,'stone'],[43.6955,7.2724,26,'stone'],[43.6963,7.2752,34,'stone'],[43.7033,7.2657,26,'stone'],[43.7038,7.2539,20,'brick'],   // Nice: cathedral, opera, prefecture, Notre-Dame, the Russian church,
     [43.7014,7.2785,50,'stone'],[43.7197,7.2757,45,'ruin'],[43.7302,7.4226,30,'stone'],[43.7314,7.4202,55,'palace'],[43.7308,7.4254,38,'stone'],[43.7391,7.4278,55,'stone'],   // museum, arena; Monaco: cathedral, palace, aquarium, casino
     [43.3043,5.3946,75,'stone'],[43.2942,5.3581,60,'stone'],[43.2901,5.3798,45,'stone'],[43.2955,5.3622,85,'castle'],[43.2968,5.361,42,'glass'],     // Marseille: Longchamp, Pharo, prefecture, Saint-Jean, MuCEM,
