@@ -413,9 +413,9 @@ const BASE_HASHES = apple22?.base ?? {
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
 // speed): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-// 'a320neo ground' re-recorded with the centreline's larger share of the rudder on the take-off roll: with this run's random stick the aircraft
-// lifted off 310 m beside KSFO 01L, now 3 m; and once more with the A320's wheels where the model has them, together with it
-const ASSIST_ON_HASHES = apple22?.assist ?? { 'a320neo ground': '8f47958a44e9', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
+// 'a320neo ground' starts on KSFO 01L: off a runway a push no longer gives take-off power. Re-recorded for the new start
+// only, from there the model before that change flies the same hash.
+const ASSIST_ON_HASHES = apple22?.assist ?? { 'a320neo ground': 'deb2412cd9ae', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
 const ROUTE_HASH = apple22?.route ?? '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {
