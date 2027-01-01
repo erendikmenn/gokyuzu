@@ -26,12 +26,15 @@ export function guidance(f, stop) {
 
 // Only retard the lever and brake, never steer or accelerate. The pilot taxis on marked
 // pavement. Outside the final aligned metres there is no assumption of a route to the gate.
-export function stopAssist(f, g, input) {
+export function stopAssist(f, g, input, dt = 1 / 60) {
   if (!g.lined || g.left < -3 || g.left > 20 || !f.onGround || f.reverserCmd) return input;
   const v = f.groundSpeed;
   const limit = Math.sqrt(Math.max(0, 2 * 0.8 * (g.left - 0.7)));
   if (v < limit && g.left > 1.4) return input;
-  return { ...input, throttle: 0, brake: Math.max(input.brake, g.left <= 1.4 ? 1 : Math.min(1, 0.28 + (v - limit) * 0.4)) };
+  // Ease the lever back. Well above the braking curve the pilot is still adding
+  // power towards the terminal, and that one is cut.
+  const throttle = v > limit + 0.8 ? 0 : Math.max(0, input.throttle - EASE * dt);
+  return { ...input, throttle, brake: Math.max(input.brake, g.left <= 1.4 ? 1 : Math.min(1, 0.28 + (v - limit) * 0.4)) };
 }
 
 // Only inspect triangles near the selected strip, from the draped meshes already in the

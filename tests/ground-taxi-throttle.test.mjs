@@ -1,0 +1,122 @@
+// The lever and the pedals during an automatic taxi: no snap to idle, no
+// thrust against brake on a straight, and a stop short of every line. The same
+// on the taxiway friction of today and on that of a runway.
+import assert from 'node:assert/strict';
+import { groundGame, models } from './ground-game.mjs';
+import { createInput } from '../src/flight/input.js';
+import { EASE, stopAssist } from '../src/ground/guidance.js';
+import { sampleLane } from '../src/ground/taxi-driver.js';
+import { atStand } from '../src/ground/stands.js';
+import wide from '../src/aircraft/a350/spec.js';
+import airbus from '../src/aircraft/a320neo/spec.js';
+import boeing from '../src/aircraft/b737/spec.js';
+
+const FALL=.2;                                       // lever travel per second
+const near=(a,b)=>Math.abs(a-b)<1e-9;
+
+{
+  const input=createInput(null),f={onGround:true,groundSpeed:3};
+  input.setThrottle(.15);
+  input.easeThrottle(EASE);
+  input.update(.05);
+  assert.ok(near(input.state.throttle,.15-EASE*.05));
+  for(let i=0;i<30;i++)input.update(.05);
+  assert.equal(input.state.throttle,0);
+  input.setThrottle(.5);                             // the pilot's own lever stays
+  input.update(.05);
+  assert.equal(input.state.throttle,.5);
+  input.easeThrottle(EASE);input.update(.05);
+  input.setTouchLever(.4);input.update(.05);
+  assert.equal(input.state.throttle,.4,'a moved lever is the pilot\'s again');
+  input.easeThrottle(EASE);input.touch.brake=1;input.update(.05);
+  assert.equal(input.state.throttle,0,'the brakes close it');
+
+  const g={lined:true,left:5},pilot={throttle:.2,brake:0,yaw:0};
+  const eased=stopAssist(f,g,pilot,.05);
+  assert.ok(near(eased.throttle,.2-EASE*.05) && eased.brake>.2);
+  assert.equal(stopAssist({...f,groundSpeed:6},g,pilot,.05).throttle,0,'far too fast for the line');
+}
+
+function taxi(make,id,ident,spec,station,fps,{mass,smooth}={}) {
+  if(smooth)spec={...spec,gear:{...spec.gear,rollingFrictionGrass:spec.gear.rollingFriction??.015}};
+  const g=groundGame(id,{make,spec,parkingBrake:false,
+    configure(state){if(mass)state.dispatch={mass,fuel:spec.mass.fuelCapacity*.9};},
+    spawn({ends}){
+      const r=ends.find(r=>r.ident===ident);
+      return {x:r.px+r.dx*station,z:r.pz+r.dz*station,heading:r.course};
+    }});
+  const {f,ops,press}=g,dt=1/fps;
+  const name=[spec.id,Math.round(f.mass/1000)+' t',id,fps+' fps',smooth?'runway friction':''].join(' ');
+  assert.ok(g.request());
+  const t=ops.active;
+  let mode='',was=null,peak=0,straight=0,flips=0,most=0,worst=0;
+  const control=ops.control.bind(ops);
+  let cmd;
+  ops.control=(input,d)=>cmd=control(input,d);
+  const until=check=>{
+    for(let n=0;n<120000;n++){
+      if(check())return;
+      assert.ok(!t.driver?.blocked,name+' '+t.driver?.reason);
+      const driving=t.phase==='taxiIn' && t.driver;
+      g.step(dt);
+      if(!driving || t.phase!=='taxiIn'){was=null;mode='';continue;}
+      if(was!==null)worst=Math.max(worst,(was-cmd.throttle)/dt);
+      was=cmd.throttle;peak=Math.max(peak,was);
+      assert.ok(!(cmd.brake>.1 && was>.2),name+' thrust against the brakes');
+      // Count changes between thrust and brake along each straight, from
+      // the moment the speed has settled.
+      const s=t.driver.travelled,a=sampleLane(t.lane.points,Math.max(0,s-2)),b=sampleLane(t.lane.points,Math.min(t.lane.length,s+36));
+      const turn=Math.atan2(b.x-a.x,a.z-b.z)-f.heading*Math.PI/180;
+      if(Math.cos(turn)>.998 && f.groundSpeed>4.6 && t.remaining>40){
+        const now=cmd.brake>0?'brake':was>.02?'thrust':mode;
+        if(mode && now!==mode)flips++;
+        mode=now;straight+=dt;most=Math.max(most,flips);
+      } else {mode='';flips=0;}
+    }
+    assert.fail(name+' stuck in '+t.phase);
+  };
+  press('planIn');until(()=>t.phase==='vacate');
+  while(t.phase!=='parked'){
+    press('atc');until(()=>g.button('atc-readback'));press('atc-readback');
+    until(()=>g.button('autoIn'));press('autoIn');
+    until(()=>t.phase!=='taxiIn');
+    if(t.phase!=='parked')assert.ok(t.leg && f.parkingBrake);
+  }
+  assert.ok(worst<=FALL,name+' lever fell '+worst.toFixed(2)+'/s');
+  assert.ok(straight>60 && most<=1,name+' '+most+' changes on a straight');
+  assert.ok(peak<(f.mass>250000?.28:.22),name+' peak '+peak.toFixed(3));
+  // Still short of the line, never over it.
+  assert.ok(t.guide.ready && t.guide.left>.1 && t.guide.left<1.1,name+' '+t.guide.left);
+  console.log('PASS',name,'peak lever',peak.toFixed(3),'fastest fall /s',worst.toFixed(2),
+    'straight s',Math.round(straight),'stop m',t.guide.left.toFixed(2));
+  g.dispose();
+}
+for(const smooth of [false,true])for(const fps of smooth?[60]:[60,30]){
+  taxi(models[0],'LTFM','35R',airbus,1700,fps,{smooth});
+  taxi(models[0],'KSFO','28L',boeing,1850,fps,{smooth});
+  taxi(models[0],'LTFM','36',wide,1350,fps,{smooth});
+  taxi(models[0],'LTFM','36',wide,1350,fps,{smooth,mass:282700});
+}
+if(models[1])taxi(models[1],'LTFM','36',wide,1350,60,{mass:282700});
+
+// Rolling up to the stand by hand: the assist says once that it takes the
+// power off, eases the lever and still stops short of the line.
+for(const [spec,lever] of [[airbus,.15],[airbus,.25],[boeing,.2],[wide,.2]]){
+  const g=groundGame('LTFM',{spec,parkingBrake:false,spawn({gate}){
+    return {...atStand({...gate.stop,h:gate.headingDeg},-75),heading:gate.heading};
+  }});
+  assert.ok(g.request());
+  const t=g.ops.active;
+  g.lever.throttle=lever;
+  let worst=0;
+  for(let i=0;i<9000 && !t.guide.ready;i++){
+    const was=g.lever.throttle;
+    g.step(1/60);
+    worst=Math.max(worst,(was-g.lever.throttle)*60);
+  }
+  assert.ok(t.guide.ready && t.guide.left>.2,spec.id+' '+t.guide.left);
+  assert.ok(worst>0 && worst<=FALL,spec.id+' lever fell '+worst.toFixed(2)+'/s');
+  assert.equal(g.messages.filter(m=>/Destek gazı kısıyor/.test(m)).length,1);
+  console.log('PASS manual roll to the stand',spec.id,lever,'stop m',t.guide.left.toFixed(2));
+  g.dispose();
+}
