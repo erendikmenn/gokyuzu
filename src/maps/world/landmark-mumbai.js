@@ -104,7 +104,7 @@ export function csmt(m) {
   box(-13.4,-6,0,17,37,17,sand);
   for(const [y,o] of [[18.4,.8],[25,.7],[30.6,1.1]])if(detail||o>1)box(-13.4,y,0,17+o,.7,17+o,pale);
   const front=wall(-23.2,0,-1,0);
-  ogive(m,front,0,0,6.4,9.4,.16,pale);ogive(m,front,0,0,5.2,8.4,.25,night?glow(0xe9ae62):0x3c322c);
+  ogive(m,front,0,-2.6,6.4,12,.16,pale);ogive(m,front,0,-2.6,5.2,11,.25,night?glow(0xe9ae62):0x3c322c);
   dial(m,front,21.2,1.6,night?glow(0xfff0cc):0xeee6d2,pale,detail?0x2c2a28:undefined);
   for(let i=0;i<4;i++) {
     const a=i*tau/4,u=Math.sin(a),v=Math.cos(a),p=wall(-13.4+8.5*u,8.5*v,u,v);
@@ -128,8 +128,8 @@ export function csmt(m) {
   m.tower(-13.4,52.6,0,.75,2.6,.45,pale,detail?6:4);
   m.tower(-13.4,55.1,0,.35,.8,.2,pale,detail?6:4);
   m.beam([-13.4,54.7,.4],[-13.4,57,1.1],.14,pale);
-  // Garden court between the wings.
-  box(-29,-6,0,30,6.4,46,0x7d8a5a);
+  // Garden court between the wings, 3 m lower since the model is lifted by that much.
+  box(-29,-6,0,30,3.4,46,0x7d8a5a);
 }
 
 // The palace of 1903 faces the harbour (+X). Its corner turrets and the red
