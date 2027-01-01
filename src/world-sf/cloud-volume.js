@@ -185,7 +185,7 @@ export function createCloudVolume({ stage, field, sunDir }) {
   const shades = [0, 1].map(() => new THREE.WebGLRenderTarget(SHADE.n, SHADE.n, { depthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
   for (const t of shades) t.scissorTest = true;
   const shadeMat = new THREE.RawShaderMaterial({
-    name: 'cloud-shade', glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { ...uniforms, uAt: { value: new THREE.Vector4() }, uSunDir: { value: sunDir } }, vertexShader: V,
+    name: 'cloud-shade', glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { ...uniforms, uAt: { value: new THREE.Vector4() }, uSunDir: { value: sunDir.clone() } }, vertexShader: V,
     fragmentShader: /* glsl */`
       precision highp float; precision highp int; uniform vec4 uAt; uniform vec3 uSunDir; out vec4 outColor;
       ${VOLUME_GLSL}
@@ -195,14 +195,14 @@ export function createCloudVolume({ stage, field, sunDir }) {
         outColor = vec4(0.36 + 0.64 * exp(-0.5 * od));   // (a thick cloud still lets some light through, spread all around)
       }`,
   });
-  const shade = { texture: shades[0].texture, at: new THREE.Vector4(0, 0, 0, 0), changed: 0 };   // at: x0, z0, 1 / size (m), 0 until there is one
+  const shade = { texture: shades[0].texture, at: new THREE.Vector4(0, 0, 0, 0), sun: sunDir.clone(), changed: 0 };   // at: x0, z0, 1 / size (m), 0 until there is one; sun: the one it was made with (on World the sun turns with the grid, in flight)
   let shadeAt = null, shadeRow = 0, shadeGoal = null, front = 0;
-  /** The map again, `rows` rows of it at a time, when the camera has moved on or the volumes have changed. */
+  /** The map again, `rows` rows of it at a time, when the camera has moved on, the volumes have changed or the sun has turned (by half a degree). */
   function shadeStep(cam, rows) {
     if (!shadeGoal) {
       const x = Math.round(cam.x / 4000) * 4000 - SHADE.size / 2, z = Math.round(cam.z / 4000) * 4000 - SHADE.size / 2;
-      if (shadeAt && shadeAt.x === x && shadeAt.z === z && shadeAt.fills === stats.fills || levels.some((l) => l.jobs.length)) return;
-      shadeGoal = { x, z, fills: stats.fills }; shadeRow = 0;
+      if (shadeAt && shadeAt.x === x && shadeAt.z === z && shadeAt.fills === stats.fills && shade.sun.distanceToSquared(sunDir) < 1e-4 || levels.some((l) => l.jobs.length)) return;
+      shadeGoal = { x, z, fills: stats.fills }; shadeRow = 0; shadeMat.uniforms.uSunDir.value.copy(sunDir);
     }
     const t = shades[1 - front], h = Math.min(rows, SHADE.n - shadeRow);
     t.viewport.set(0, 0, SHADE.n, SHADE.n); t.scissor.set(0, shadeRow, SHADE.n, h);
@@ -210,7 +210,7 @@ export function createCloudVolume({ stage, field, sunDir }) {
     stage.pass(shadeMat, t);
     if ((shadeRow += h) < SHADE.n) return;
     front = 1 - front; shadeAt = shadeGoal; shadeGoal = null;
-    shade.texture = t.texture; shade.at.set(shadeAt.x, shadeAt.z, 1 / SHADE.size, 1); shade.changed++;
+    shade.texture = t.texture; shade.at.set(shadeAt.x, shadeAt.z, 1 / SHADE.size, 1); shade.sun.copy(shadeMat.uniforms.uSunDir.value); shade.changed++;
   }
 
   // ---- which strips are missing, and the work on them ----
