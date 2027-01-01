@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { assignRunway, resolveRunway } from '../src/weapons/return-approach.js';
+import { landingEnds } from '../src/flight/assist.js';
 import { military, nearestBase, atBase } from '../src/weapons/rearm.js';
 import { createWorldAirports, distanceM } from '../src/maps/world-airports/index.js';
 import { precise } from '../src/maps/world/catalog.js';
@@ -48,11 +50,22 @@ if (existsSync('.cache/world-airports/manifest.json')) {
   }
   assert.ok(match.length>0);
   // A directory match must also work as a landing site in the flight's local frame.
+  let arrivals = 0;
   for (const f of match) {
     const {airport} = airportRecord(f, freeGrid(f));
     const base = nearestBase([{...airport, military:true}], {x:0,z:0});
     assert.ok(base && Number.isFinite(base.distance) && atBase(base, base), f.id);
+    // Test the catalogue geometry independently of terrain streaming.
+    const eligible = landingEnds({airports:[airport]},1400);
+    const selected = assignRunway(airport,{position:{x:0,z:11000},heading:0});
+    assert.equal(!!selected,eligible.length>0,f.id);
+    if (selected) {
+      assert.equal(selected.airport,airport.icao);
+      assert.deepEqual(resolveRunway(airport,selected.ident),selected,f.id);
+      arrivals++;
+    }
   }
+  console.log('PASS',arrivals,'fields with fighter approaches,',match.length-arrivals,'below minimum length');
   const points = [[-36,146],[49,3],[45,-74],[-15,-47],[14,121],[38,33],[35,140],[-25,23],[0,-160],[70,24],[64,-152],[51,-2],[37,-122],[27,81]];
   for (const [lat,lon] of points) {
     const p={lat,lon}, result=await reader.nearestMatching(p,ok);
