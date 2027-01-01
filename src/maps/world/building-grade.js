@@ -1,6 +1,6 @@
 import { DataUtils } from 'three';
 import { clearOfSlope } from './grade-bounds.js';
-import { smallPlan,steepShare } from './city-foundation.js';
+import { plinth,smallPlan,steepShare } from './city-foundation.js';
 
 // A native hillside can rise past a one-storey roof within a single
 // footprint. Keep the roof level, expose the uphill eave and extend only
@@ -86,14 +86,24 @@ function walls(pos,start,end,previous,visit) {
 }
 
 // Lower the foundation of a building without pulling its windows long.
-// The picture on each wall keeps its scale and runs on down the slope.
-export function extendWalls(pos,uv,start,end,previous,extend) {
+// The picture on each wall keeps its scale and runs on down the slope, whole
+// floors of it above the plinth. Returns true if a wall got more of them.
+export function extendWalls(pos,uv,tint,start,end,previous,extend) {
+  let more=false;
   walls(pos,start,end,previous,i=>{
     // Two vertices at the foot of a wall, then the two above them.
     const v=DataUtils.fromHalfFloat(uv[i*2+1]);
     const rate=(DataUtils.fromHalfFloat(uv[i*2+5])-v)/(pos[i*3+7]-pos[i*3+1]);
-    uv[i*2+1]=uv[i*2+3]=DataUtils.toHalfFloat(v-extend*rate);
+    const foot=v-extend*rate;
+    uv[i*2+1]=uv[i*2+3]=DataUtils.toHalfFloat(foot);
+    const mark=tint[i*4+3],rows=mark&63,floor=mark&64?2:1;
+    if(mark===255||!rows)return;
+    const kept=Math.min(64-floor,Math.floor(-2*(foot+plinth*rate)/floor)*floor);
+    if(kept<=rows)return;
+    for(let k=0;k<4;k++)tint[(i+k)*4+3]=mark-rows+kept;
+    more=true;
   });
+  return more;
 }
 
 // Plain masonry below a large building, or windows again. See city-foundation.js.

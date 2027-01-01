@@ -90,11 +90,13 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   function panel(x,z,X,Z,nx,nz,bottom,top,u,U,lo,hi,cell,low,high,ground=false) {
     const i=n;
     // Windows which start at the ground: V is negative on their foundation
-    // and nowhere else. The alpha is the floor below the entrance that keeps
-    // its windows, in halves of a repeat. A shop front has none there. A
-    // large plan has 128 more until its ground is known, see markWalls.
-    // A town wall follows the ground and has no foundation.
-    if(bottom<0&&lo<0&&cell.floors&&!walled)alpha=gentle+(ground?0:cell.floors>1?1:2);
+    // and nowhere else. The alpha is how far below the entrance they keep
+    // their windows, in halves of a repeat: one floor at first, more on a deep
+    // drop, see extendWalls. 64 marks a picture of a single floor. A shop
+    // front has no windows there. A large plan has 128 more until its ground
+    // is known, see markWalls. A town wall follows the ground and has no
+    // foundation.
+    if(bottom<0&&lo<0&&cell.floors&&!walled)alpha=gentle+(ground?0:cell.floors>1?1:66);
     vertex(X,bottom,Z,nx,0,nz,-U,lo,cell,low);
     vertex(x,bottom,z,nx,0,nz,u?-u:0,lo,cell,low);
     vertex(x,top,z,nx,0,nz,u?-u:0,hi,cell,high);

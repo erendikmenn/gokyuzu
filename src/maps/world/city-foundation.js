@@ -5,19 +5,22 @@ import { named } from './city-styles.js';
 // ground falls by more than this share of the plan. On a smaller plan that is
 // less than the one floor which keeps its windows anyway.
 export const steepShare=.15,smallPlan=21;
+// At least this much of a deep foundation is plain, in metres.
+export const plinth=5;
 
 // On a slope a house stands on a wall which follows the ground down, see
 // fitToGrade. Keep the windows of one floor there, as houses on a slope have,
-// and draw the rest as plain masonry. The extrusion marks walls whose V is
-// zero at the entrance: their alpha is the last V with windows, in halves.
-// It is over .5 on every other wall, and below a large plan on gentle ground.
+// of more floors on a deep drop, and draw the rest as plain masonry. The
+// extrusion marks walls whose V is zero at the entrance: the low six bits of
+// their alpha are the last V with windows, in halves. The alpha is over .5 on
+// every other wall, and below a large plan on gentle ground.
 export function applyCityFoundation(material) {
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
   material.onBeforeCompile=function(shader,renderer) {
     before.call(this,shader,renderer);
     shader.vertexShader=shader.vertexShader
       .replace('varying vec3 vTint;','varying vec3 vTint;\nvarying float vFooting;')
-      .replace('vTint = aTint.rgb;','vTint = aTint.rgb;\nvFooting = aTint.a>.5 ? 1e4 : -127.5*aTint.a;');
+      .replace('vTint = aTint.rgb;','vTint = aTint.rgb;\nvFooting = aTint.a>.5 ? 1e4 : -.5*mod(floor(255.*aTint.a+.5),64.);');
     shader.fragmentShader=shader.fragmentShader
       .replace('varying vec3 vTint;','varying vec3 vTint;\nvarying float vFooting;')
       .replace('vec4 cityAlb =',`bool footing=vFooting<1.&&vFacade.y<vFooting-.001;

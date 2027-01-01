@@ -140,7 +140,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const dh=h-previous;
       if(Number.isFinite(h)&&(Math.abs(dh)>.12||extend>.05)) {
         if(extend>.05) {
-          extendWalls(pos,facade.array,start,end,previous,extend);
+          if(extendWalls(pos,facade.array,paint.array,start,end,previous,extend))touched.add(paint);
           touched.add(facade);
         }
         for(let i=start*3+1;i<end*3;i+=3)pos[i]+=dh-(extend&&pos[i]<previous-.1?extend:0);

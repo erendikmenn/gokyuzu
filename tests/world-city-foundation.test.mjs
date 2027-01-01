@@ -33,11 +33,11 @@ for(const [tags,height,zone,road,base] of [[{building:'house'},6],[{building:'ap
     if(alpha===255)continue;
     marked++;
     assert.ok(bottom<0&&top>0&&lo<0,'stands on its foundation');
-    assert.ok(alpha<=2,'masonry under a small plan');
+    assert.ok([0,1,66].includes(alpha),'masonry under a small plan');
     if(alpha===0)shops++;
     if(index<cells.length) {
       assert.ok(cells[index].floors,'no windows on '+layerName(index));
-      if(alpha)assert.equal(alpha,2/cells[index].floors,'one floor of '+layerName(index));
+      if(alpha)assert.equal(alpha,cells[index].floors>1?1:66,'one floor of '+layerName(index));
     }
   }
   if(base)assert.ok(list.every(wall=>wall[4]===255),'a raised part has none');
@@ -46,10 +46,10 @@ for(const [tags,height,zone,road,base] of [[{building:'house'},6],[{building:'ap
 assert.ok(marked>20&&shops>0,'houses and shops');
 
 // Down a slope the picture keeps its scale, the entrance stays where it was.
-const source=house({building:'apartments'},15),{pos,uv}=source,before=walls(source),roof=[...uv];
+const source=house({building:'apartments'},15),{pos,uv,tint}=source,before=walls(source),roof=[...uv];
 const end=pos.length/3;
 for(const extend of [6.5,.4,11]) {
-  extendWalls(pos,uv,0,end,0,extend);
+  extendWalls(pos,uv,tint,0,end,0,extend);
   for(let i=1;i<pos.length;i+=3)if(pos[i]<-.1)pos[i]-=extend;
 }
 for(const [i,[bottom,top,lo,hi]] of walls(source).entries()) {
@@ -61,13 +61,42 @@ for(const [i,[bottom,top,lo,hi]] of walls(source).entries()) {
 }
 for(let i=0;i<end;i++)if(source.normal[i*3+1])assert.equal(uv[i*2+1],roof[i*2+1],'the roof keeps its picture');
 
+// On a deep drop more floors keep their windows, always whole ones, and five
+// metres or more above the ground are plain. The way down makes no difference.
+let deep=0;
+for(const [tags,height,road] of [[{building:'apartments'},15,0],[{building:'apartments'},15,2],[{building:'house'},6,0],[{building:'office'},60,0],[{building:'retail'},12,2]])
+for(const depth of [.5,4,9,17,46,150]) {
+  const ways=[[depth],[depth*.3,depth*.25,depth*.45]].map(steps=>{
+    const made=house(tags,height,'residential',road),n=made.pos.length/3,first=walls(made);
+    for(const step of steps) {
+      const marks=[...made.tint],more=extendWalls(made.pos,made.uv,made.tint,0,n,0,step);
+      assert.equal(more,marks.some((x,i)=>x!==made.tint[i]),'says what it changed');
+      for(let i=1;i<made.pos.length;i+=3)if(made.pos[i]<-.1)made.pos[i]-=step;
+    }
+    return walls(made).map(([bottom,top,lo,hi,alpha],i)=>{
+      const old=first[i][4],rows=alpha&63,unit=old&64?2:1;
+      if(old===255||!old) {assert.equal(alpha,old,'no windows, or a shop front');return alpha;}
+      assert.equal(alpha&192,old&192);
+      assert.ok(rows>=unit&&rows%unit===0,'whole floors');
+      const rate=(hi-lo)/(top-bottom),plain=-bottom-rows/2/rate,storey=unit/2/rate;
+      if(rows>unit)assert.ok(plain>4.9,'a plain foot of '+plain+' m');
+      if(rows+unit<64)assert.ok(plain<5.1+storey,plain+' m of plain wall');
+      if(rows>unit)deep++;
+      return alpha;
+    });
+  });
+  assert.deepEqual(ways[1].map(a=>a===255?a:a&192),ways[0].map(a=>a===255?a:a&192));
+  ways[0].forEach((a,i)=>assert.ok(a===255||Math.abs((a&63)-(ways[1][i]&63))<=(a&64?2:1),'in one step or in three'));
+}
+assert.ok(deep>20);
+
 // Under a large plan the windows go on until its ground is known to be steep,
 // and return when better relief says otherwise.
 {
   const large=house({building:'apartments'},15,'residential',0,0,48.8,3),n=large.pos.length/3;
   const marks=[...large.tint],entry={source:large,axes:[1,0,0,1],mesh:{position:{x:0,z:0}}},grade={};
   const flat=walls(large).map(wall=>wall[4]);
-  assert.ok(flat.some(alpha=>alpha>=128&&alpha<=130)&&flat.every(alpha=>alpha>=128));
+  assert.ok(flat.some(alpha=>alpha===129||alpha===194)&&flat.every(alpha=>alpha>=128));
   const steep=slope=>{
     fitToGrade(grade,entry,0,n,0,0,x=>slope*(x-large.anchors[0]));
     return grade.steep;
@@ -90,17 +119,18 @@ for(const m of [layers.material,layers.materialFar]) {
   assert.notEqual(m.customProgramCacheKey(),key);
   const s={...ShaderLib.standard,uniforms:{}};
   m.onBeforeCompile(s);
-  const limit=new Function('aTint','return '+/vFooting = (.*);/.exec(s.vertexShader)[1]);
+  const limit=new Function('aTint','const {floor}=Math,mod=(a,b)=>a%b;return '+/vFooting = (.*);/.exec(s.vertexShader)[1]);
   const plain=new Function('vFooting','vFacade','return '+/bool footing=(.*);/.exec(s.fragmentShader)[1]);
   const stone=(alpha,y)=>plain(limit({a:alpha/255}),{y});
-  for(const alpha of [255,128,129,130])assert.ok(!stone(alpha,-9),'an unmarked wall and no steep slope');
+  for(const alpha of [255,128,129,140,194])assert.ok(!stone(alpha,-9),'an unmarked wall and no steep slope');
   assert.ok(!stone(0,.01)&&stone(0,-.01),'below a shop');
   assert.ok(!stone(1,-.49)&&stone(1,-.51),'one of two floors keeps its windows');
-  assert.ok(!stone(2,-.99)&&stone(2,-1.01),'a picture of one floor');
+  assert.ok(!stone(66,-.99)&&stone(66,-1.01),'a picture of one floor');
+  assert.ok(!stone(7,-3.49)&&stone(7,-3.51)&&!stone(126,-30.9)&&stone(126,-31.1),'a deep drop');
   // All three samples follow, so no window is lit at night.
   const at=s.fragmentShader.indexOf('if(footing)cityUV.z='+named.blank_stucco.index+'.;');
   assert.ok(at>0);
   for(const name of ['tCityAlbedo','tCityMat','tCityNrm'])assert.ok(s.fragmentShader.indexOf('texture('+name+', cityUV)')>at,name);
   assert.ok(s.fragmentShader.includes('if(footing)cityTint='));
 }
-console.log('PASS foundations: marked walls, picture scale down a slope, one floor of windows and plain masonry');
+console.log('PASS foundations: marked walls, picture scale down a slope, whole floors of windows and plain masonry');
