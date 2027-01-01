@@ -43,6 +43,21 @@ export function nSeoulTower(m) {
     }
   });
   lathe(m,0,0,[[236,.1],[236.4,.5,lit(0xc2452f,0xff4030)],[236.7,.1,lit(0xc2452f,0xff4030)]],4);
+  // The older lattice mast next to it has splayed legs and ends 110 metres up,
+  // as high as the lower decks of the tower.
+  const leg=[[-12,10.6],[9,7.6],[27,4.2],[40,2.8],[58,2.2],[77,1.8],[93,1.3],[110,.2]];
+  const q=(i,j)=>[-68+leg[i][1]*[-1,1,1,-1][j%4],leg[i][0],5+leg[i][1]*[1,1,-1,-1][j%4]];
+  for(let i=1;i<leg.length;i++) {
+    const c=bands[(i+1)%2], open=i<(detail?6:3);
+    if(!open) { lathe(m,-68,5,[[leg[i-1][0],leg[i-1][1]*.7],[leg[i][0],leg[i][1]*.7,c]],4,false);continue; }
+    for(let j=0;j<4;j++) {
+      beam(q(i-1,j),q(i,j),detail?.34:.6,c);beam(q(i-1,j),q(i,j+1),.2,c);
+      if(detail) { beam(q(i-1,j+1),q(i,j),.2,c);beam(q(i,j),q(i,j+1),.3,c); }
+    }
+    // Two landings carry dishes and aerials.
+    if(i<3)m.box(-68,leg[i][0],5,2*leg[i][1]+1.6,.7,2*leg[i][1]+1.6,0xd8d6cf);
+  }
+  lathe(m,-68,5,[[109.4,.2],[110,.5,lit(0xc2452f,0xff4030)],[110.4,.2,lit(0xc2452f,0xff4030)]],4);
 }
 
 // A square with two round and two sharp corners tapers in one long curve. A

@@ -537,8 +537,7 @@ export const regions=[{
   // City Hall, the Bank of Korea, the station of 1925 and the stone hall of
   // Deoksugung; the timber halls of the five palaces and of Jongmyo.
   places:[[37.5663,126.9779,40,'stone'],[37.5618,126.9806,36,'stone'],[37.5558,126.9716,45,'stone'],[37.5659,126.9742,34,'stone'],
-    ...[[37.5796,126.977,330],[37.5794,126.991,260],[37.5779,126.9948,190],[37.5745,126.994,170],[37.5658,126.9754,90],[37.5714,126.9681,110],[37.5762,126.977,80]].map(at=>[...at,'court']),
-    [37.55115,126.98745,14,'concrete']],   // the 60 m block beside N Seoul Tower, no flats up there
+    ...[[37.5796,126.977,330],[37.5794,126.991,260],[37.5779,126.9948,190],[37.5745,126.994,170],[37.5658,126.9754,90],[37.5714,126.9681,110],[37.5762,126.977,80]].map(at=>[...at,'court'])],
   court:['korea_hanok',...joseon],
   noHalls:true,
   most:{korea_hanok:9},

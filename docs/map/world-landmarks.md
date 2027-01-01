@@ -684,7 +684,7 @@ Yerler ve izler OSM'dendir, alt yapıların izi birkaç köşeyle sadeleştirild
 
 ## Seul
 
-- **N Seul Kulesi**: 135,7 m kule ve 101 m anten ([işletme](https://www.nseoultower.co.kr/eng/global/intro2.asp)). 2.446 ve 628 üçgen.
+- **N Seul Kulesi**: 135,7 m kule ve 101 m anten ([işletme](https://www.nseoultower.co.kr/eng/global/intro2.asp)). Kulenin 68 m batısında kırmızı beyaz bir kafes direk durur. OSM onu 60 m'lik bir bina gibi kaydeder. İki fotoğrafta direğin ucu kulenin tabanından 110 m yukarıdadır, bu yüzden direk 110 m çizildi ve şehrin bloğu gizlendi. 2.980 ve 802 üçgen.
 - **Lotte World Kulesi**, 554,5 m, iki yanında boydan boya yarık. Yanındaki alışveriş merkezi şehirde kalır. 5.942 ve 512 üçgen.
 - **63 Binası**: yayımlanan boy 249,6 m, model çatıda 249 m, çatıdaki donanımla 254,6 m'dir. 274 m'ye çıkan anten çizilmedi. Altın cam. 5.038 ve 548 üçgen.
 - **Gyeongbokgung Sarayı**: Geunjeongjeon (30 × 21 m, 22,5 m, 2,72 m'lik iki kademeli taş set üstünde), avlusu ve revakları, Geunjeongmun, Heungnyemun, Sajeongjeon, göletteki 48 granit ayaklı Gyeonghoeru (34,4 × 28,5 m) ve Gwanghwamun. Çatıların tepesi modelde sırt süsleriyle birkaç metre daha yüksektir. 22,5 m'nin kaynağı bulunamadı, bir ölçüm 22,0 m verir. Arkadaki iç saray şehirde kalır, Sajeongmun'un yerinde revak sürer. 11.848 ve 2.386 üçgen.

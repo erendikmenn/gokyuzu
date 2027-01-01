@@ -125,7 +125,10 @@ for(const detail of [false,true]) {
   assert.ok(split(.926,.378,540)<5&&split(-.378,.926,540)>6,'seam of the tower');l.dispose();
 
   const gold=measure('building-63',detail);close(gold.roof(28,0),249,1.5,'63 Building');gold.dispose();
-  const ns=measure('n-seoul-tower',detail);close(across(ns,92.8)[0],24,1.5,'deck of N Seoul Tower');ns.dispose();
+  const ns=measure('n-seoul-tower',detail);close(across(ns,92.8)[0],24,1.5,'deck of N Seoul Tower');
+  // The lattice mast next to it: 22 metres wide at the foot, 110 metres high.
+  const mast=ns.points.filter(q=>q.x<-56);
+  close(Math.max(...mast.map(q=>q.y)),110.4,.3,'lattice mast');close(Math.max(...mast.map(q=>q.x))-Math.min(...mast.map(q=>q.x)),22,.6,'foot of the mast');ns.dispose();
 
   // CITIC Tower: 78 metres at the foot, 54 at the waist, 69 at the top.
   const c=measure('citic-tower',detail);
