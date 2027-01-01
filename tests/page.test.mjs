@@ -254,13 +254,22 @@ if (kind === 'duel') {
   page.find('Düelloya başla').click();
   await page.until(() => page.game?.readyAt, 60, 'the duel');
   assert.ok(page.game.choice.duel, 'a duel'); look(page, 'the duel starts');
-  assert.deepEqual(page.game.input.bindings.filter(b=>b.label.startsWith('Dogfight')).map(b=>b.keys),['Backspace','Enter']);
+  assert.deepEqual(page.game.input.bindings.filter(b=>b.label.startsWith('Dogfight')).map(b=>b.keys),['1','Backspace','Enter']);
   await lesson(page, false, 'a duel');
   page.key('Digit9'); await page.fly(4); page.key('Backspace');
+  assert.ok(!page.game.input.bindings.some(b=>b.keys==='1 … 9  ·  0'));
+  for (const key of ['F1','KeyP','KeyJ']) {
+    page.key(key);await page.fly(.2);
+    const throttle=page.game.input.state.throttle, spent=page.game.duel.match.you.spent;
+    page.key('Digit1');await page.fly(.15);
+    assert.equal(page.game.input.state.throttle,throttle,key+' must not turn the trigger into a throttle preset');
+    assert.equal(page.game.duel.match.you.spent,spent);
+    page.key(key);await page.fly(.2);
+  }
   assert.equal(page.game.duel.match.you.fired,1,'one launch from the menu flight');
   for (let k = 0; k < 40 && !page.left.length; k++) { const turn = k % 4 < 2 ? 'KeyA' : 'KeyS'; page.key(turn, 'down'); await page.fly(1.5); page.key(turn, 'up'); await page.fly(1.5); look(page, `${3 * k} s of the duel`); }
   await page.fly(1); look(page, 'after the duel');
-  pass('two minutes of it');
+  pass('duel menu, bindings, missile launch and manoeuvres');
 }
 
 if (kind === 'offline') {

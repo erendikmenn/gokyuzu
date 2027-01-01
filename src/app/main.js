@@ -475,7 +475,7 @@ async function start() {
   else if (params.get('mode') === 'dogfight') {
     const { arenaChoice } = await loadCode(() => import('../duel/areas.js'));
     const d = arenaChoice(mapId, params.get('aircraft'), params.get('difficulty'), params.get('city') || params.get('spawn'));
-    choice = { ...d, duel:d.level, round:params.get('round'), fuel:'unlimited' };
+    choice = { ...d, duel:d.level, duelAmmo:params.get('ammo'), round:params.get('round'), fuel:'unlimited' };
   }
   else if (room) {   // online hook (src/online/, docs/arch/online.md): an invitation
     choice = await loadCode(() => import('../online/lobby.js')).then((m) => m.enterRoom({ room, aircraftId: params.get('aircraft'), loader }));

@@ -1,4 +1,4 @@
-import { AIRFRAMES, PILOTS, LIMIT, GOAL } from './rules.js';
+import { AIRFRAMES, PILOTS } from './rules.js';
 import { arenaChoice, cityOf } from './areas.js';
 import { assetUrl } from '../core/assets.js';
 import { injectCSS } from '../ui/styles.js';
@@ -34,9 +34,10 @@ const CSS = `
 .gkd-lhead{padding:13px 18px}.gkd-lhead h2{font-size:30px;margin:3px 0 0}.gkd-lhead p{position:absolute;left:33%;top:31%;max-width:48%;font-size:13px}
 .gkd-body{padding:12px 18px;grid-template-columns:1fr 1fr;gap:10px 18px}
 .gkd-lobby legend{margin-bottom:4px}.gkd-options{gap:5px}.gkd-options button{font-size:13px;padding:7px 2px}.gkd-options .gkd-jet{padding-bottom:4px}
-.gkd-planes{grid-row:1/3;align-self:center}.gkd-planes img{aspect-ratio:1.25}.gkd-lobby .gkd-help{font-size:12px;align-self:center}
+.gkd-planes{grid-row:1/3;align-self:center}.gkd-lobby .gkd-submit{grid-column:2;grid-row:3}.gkd-lobby .gkd-help{grid-column:1/3;text-align:center}.gkd-planes img{aspect-ratio:1.25}.gkd-lobby .gkd-help{font-size:12px;align-self:center}
 .gkd-lobby .gkd-submit{font-size:16px;padding:11px 13px;align-self:center}
 }
+@media(max-height:380px) and (orientation:landscape){.gkd-lobby .gkd-help{display:none}.gkd-body{gap:6px 12px;padding-block:8px}.gkd-lhead{padding-block:8px}}
 @media(max-width:540px){.gkd-lhead{padding:22px 16px 16px}.gkd-lhead h2{font-size:27px}.gkd-lhead p{max-width:95%;font-size:13px}
 .gkd-body{padding:16px;gap:15px}.gkd-options button{font-size:13px}.gkd-options img{aspect-ratio:1.45}.gkd-options{gap:6px}.gkd-lobby .gkd-help{font-size:13px}}
 @media(max-width:760px){
@@ -53,22 +54,23 @@ const CSS = `
 export function chooseMatch({map,city,aircraft,night,touch}) {
   injectCSS('duel-lobby',CSS);
   const {aircraftId}=arenaChoice(map,aircraft,undefined,city);
-  let jet=aircraftId, level='normal', area=map==='tr'?cityOf(city,aircraft).toLowerCase():map==='sf'?'sf':'ist';
+  let jet=aircraftId, level='normal', ammo='limited', area=map==='tr'?cityOf(city,aircraft).toLowerCase():map==='sf'?'sf':'ist';
   const dialog=document.createElement('dialog');
   dialog.className='gkd-lobby';dialog.setAttribute('aria-labelledby','gkd-title');
   dialog.innerHTML=`
   <div class="gkd-lhead">
     <small>${$t('1 × 1 · BİLGİSAYARA KARŞI')}</small><h2 id="gkd-title">${'Dogfight'}</h2>
-    <p>${$t`Rakibe ${GOAL} füze isabet ettir veya süre bitene kadar üstünlüğünü koru.`}</p>
+    <p>${$t('Süre sınırı yok. Rakibini top veya füzeyle düşür.')}</p>
     <button type="button" class="gkd-close" aria-label="${$t('Kapat')}">×</button>
   </div>
   <div class="gkd-body">
     <fieldset class="gkd-planes"><legend>${$t('UÇAĞIN')}</legend><div class="gkd-options" data-group="jet"></div></fieldset>
     <fieldset><legend>${$t('UÇUŞ BÖLGESİ')}</legend><div class="gkd-options" data-group="area"></div></fieldset>
     <fieldset><legend>${$t('RAKİP PİLOT')}</legend><div class="gkd-options" data-group="level"></div></fieldset>
-    <p class="gkd-help">${touch?$t('Otomatik takip · ATEŞ ile ısı güdümlü füze · FLARE ile savunma'):
-      $t('Otomatik takip · Backspace ile ısı güdümlü füze · Enter ile flare')}</p>
-    <button type="button" class="gkd-submit">${$t('Düelloya başla')} <span>${LIMIT/60}:00 &nbsp; →</span></button>
+    <fieldset><legend>${$t('MÜHİMMAT · İKİ UÇAK')}</legend><div class="gkd-options" data-group="ammo"></div></fieldset>
+    <p class="gkd-help">${touch?$t('TOP basılı tut · FÜZE kilitlenince · FLARE savunma'):
+      $t('1 basılı tut · Backspace füze · Enter flare')}</p>
+    <button type="button" class="gkd-submit">${$t('Düelloya başla')} <span>→</span></button>
   </div>`;
   function options(key,choices,value,change) {
     const group=dialog.querySelector('[data-group='+key+']');
@@ -87,13 +89,14 @@ export function chooseMatch({map,city,aircraft,night,touch}) {
   }
   options('jet',Object.entries(AIRFRAMES),jet,v=>{jet=v;});
   options('area',[['ist',$t('İstanbul')],['ank','Ankara'],['izm',$t('İzmir')],['sf','San Francisco']],area,v=>{area=v;});
+  options('ammo',[['limited',$t('Sınırlı')],['unlimited',$t('Sınırsız')]],ammo,v=>{ammo=v;});
   options('level',Object.entries(PILOTS).map(([id,p])=>[id,p.name]),level,v=>{level=v;});
   document.body.append(dialog);
   return new Promise(resolve=>{
     const finish=go=>{
       dialog.close();dialog.remove();
       const region=area==='ank'||area==='izm'||(area==='ist'&&map==='tr');
-      resolve(go ? {...arenaChoice(region?'tr':area,jet,level,area),night:area!=='sf'&&!!night,fromLobby:true}:null);
+      resolve(go ? {...arenaChoice(region?'tr':area,jet,level,area),night:area!=='sf'&&!!night,fromLobby:true,duelAmmo:ammo}:null);
     };
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('keyup',e=>e.stopPropagation());

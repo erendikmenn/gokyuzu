@@ -197,7 +197,9 @@ export function createInput(target = globalThis.window) {
       if (action === 'speedbrake') speedbrakeDownAt = clock;
       fire(action, action === 'reset' ? 'keyboard' : undefined);
     }
-    if (code in DIGITS) setLever(presetFor(DIGITS[code]));
+    // An overlay may release control to this handler when the game is paused.
+    // Keep the duel trigger out of the throttle presets even under F1 or the map.
+    if (code in DIGITS && !(DIGITS[code] === 1 && extraBindings.has('duel'))) setLever(presetFor(DIGITS[code]));
   }
 
   function onKeyUp(e) {
@@ -459,7 +461,7 @@ export function createInput(target = globalThis.window) {
         add('Shift', $t('Gaz artır'));
       }
       if (ftr) {
-        add('1 … 9  ·  0', $t('Gaz ön ayarı (9 = MIL / askeri güç)  ·  0 = tam art yakıcı'));
+        add(extraBindings.has('duel') ? '2 … 9  ·  0' : '1 … 9  ·  0', $t('Gaz ön ayarı (9 = MIL / askeri güç)  ·  0 = tam art yakıcı'));
         add($t('Gaz tuşu MIL\'de'), $t('Art yakıcı: MIL kademesinde durur, bırakıp tekrar basınca art yakıcıya geçer'));
       } else add('1 … 9  ·  0', $t('Gaz %10 … %90  ·  %100 (TOGA)'));
       add('G', $t('İniş takımı indir / topla'));
