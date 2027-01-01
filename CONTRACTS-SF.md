@@ -406,7 +406,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   - `duel` (src/duel/runtime.js): `st` start · win · lose · draw · quit, `lv` rival, `ar` area, `ac`, `sec`; results add `why`
     (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart.
   - `ap` (src/core/flight-stats.js apOff): `st` off · refused · unstable (an approach broken off) · hold (circling up beside a hill
-    in the way of the approach or the route) · down (too high: circled down), `ac`; `off` adds `why` (pilot ·
+    in the way of the approach or the route; not the one right after `unstable`) · down (too high: circled down), `ac`; `off` adds `why` (pilot ·
     limit · stick · ground · touchdown · rollout · failure · ditch · assist · other), `md` hdg · nav · app · hov, `sec` engaged,
     `dv` / `dh` speed / height left to the selected one: b below · 0 there · 1 over · 2 far over (10 / 40 kt, 300 / 2000 ft).
   - `refuel` (src/refuel/runtime.js): `st` start · contact (the first of a refuelling) · end · no, `ac`, `sec` since the call, `as` 1 =
