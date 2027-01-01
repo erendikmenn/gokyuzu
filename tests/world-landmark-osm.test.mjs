@@ -376,7 +376,9 @@ const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower'
   // The lantern over the shaft of the minaret, narrower than its part.
   'hassan-ii':[285],
   // Three metres taller on the map than the published heights.
-  'india-gate':[216,344],boudhanath:[22]};
+  'india-gate':[216,344],boudhanath:[22],
+  // Domes of the side halls. Photographs from the air show flat roofs there.
+  'gateway-of-india':[83,85]};
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
 // at the foot of its part. A rim of the stadium of Cape Town.
