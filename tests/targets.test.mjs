@@ -1,7 +1,7 @@
 // The targets (src/targets/): every model is there, whole and damaged and coarse, within its budget and as large as index.js says; the
-// switch between them; and that the places lie far from the holy places, landmarks, towns and airports in our lists. Run: node tests/targets.test.mjs
+// switch between them; that the places lie far from the holy places, landmarks, towns and airports in our lists; and that no flight loads them. Run: node tests/targets.test.mjs
 import * as THREE from 'three';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createTarget, TARGETS } from '../src/targets/index.js';
 import { PLACES } from '../src/targets/places.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
@@ -103,6 +103,10 @@ if (existsSync(new URL('manifest.json', airports))) {
 // ---- picture only
 const text = readFileSync(new URL('../src/targets/index.js', import.meta.url), 'utf8');
 check('the models know nothing of the effects, nor the effects of them', (text.match(/\bimport\b[^.]/g) || []).length === 1 && !/weapons|places\.js'/.test(text.replace(/\/\/.*/g, '')) && !/targets\//.test(readFileSync(new URL('../src/weapons/fx/index.js', import.meta.url), 'utf8')));
+
+const root = new URL('../', import.meta.url), code = [...readdirSync(root).filter((f) => f.endsWith('.html')), ...readdirSync(new URL('src/', root), { recursive: true }).map((f) => `src/${f.replaceAll('\\', '/')}`).filter((f) => /\.(m?js|html)$/.test(f) && !f.startsWith('src/targets/'))];
+const users = code.filter((f) => /\btargets\/(index|places)\.js|targets\.glb/.test(readFileSync(new URL(f, root), 'utf8')));
+check('no page and no module of the game loads them', code.length > 300 && users.length === 0, users.join(', ') || `${code.length} files`);
 
 console.log(fail ? `\n${fail} failed` : '\nall passed');
 process.exit(fail ? 1 : 0);
