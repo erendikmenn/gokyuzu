@@ -28,7 +28,7 @@ tar xzf "caddy_$${V}_linux_amd64.tar.gz" -C /usr/local/bin caddy; rm -f caddy_*
 try aws s3 sync "s3://${bucket}/certificate/" /var/lib/caddy/ --only-show-errors; chown -R caddy:caddy /var/lib/caddy
 try aws s3 sync "s3://${bucket}/logs/days/" /var/lib/online/log/ --only-show-errors; gunzip -f /var/lib/online/log/*.gz || true
 # (not there yet is one thing, not to be had just now another: a new file would be written over the history)
-N=$(try aws s3api list-objects-v2 --bucket "${bucket}" --prefix logs/summary.jsonl --query KeyCount --output text)
+N=$(try aws s3api list-objects-v2 --bucket "${bucket}" --prefix logs/summary.jsonl --no-paginate --query KeyCount --output text)      # (paged, the CLI says None)
 if [ "$N" != 0 ]; then try aws s3 cp "s3://${bucket}/logs/summary.jsonl" /var/lib/online/log/ --only-show-errors; fi
 chown -R online:online /var/lib/online
 

@@ -27,7 +27,7 @@ There is no load balancer: a room lives in one machine's memory, and a balancer 
 **Once for each account**: `infra/online/terraform/bootstrap` makes the bucket for the state and a fixed limit (a permissions boundary) for the machine's role. Whoever applies needs the rights of an administrator; this is run with the owner's own session.
 
 ```
-terraform -chdir=infra/online/terraform/bootstrap init
+terraform -chdir=infra/online/terraform/bootstrap init -backend-config=path=$HOME/.config/gokyuzu/online-bootstrap.tfstate
 terraform -chdir=infra/online/terraform/bootstrap apply -var-file=$HOME/.config/gokyuzu/online.tfvars      # (it warns of values it does not use)
 ```
 

@@ -71,9 +71,11 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
     tidying = true;
     try {
       const first = new Date(now().getTime() - keepDays * 864e5).toISOString().slice(0, 10);
+      let done = ''; try { done = readFileSync(join(dir, 'summary.jsonl'), 'utf8'); } catch { /* none yet */ }
       for (const f of readdirSync(dir)) {
         const m = FILE.exec(f), file = join(dir, f);
         if (!m || m[1] >= first) continue;
+        if (done.includes(`"day":"${m[1]}"`)) { unlinkSync(file); continue; }      // (a new machine got the day's file back from the store, its line is there already)
         try {
           const sum = summarize(m[1]); let rest = '';
           for await (const text of createReadStream(file, { encoding: 'utf8', highWaterMark: 65536 })) { const list = (rest + text).split('\n'); rest = list.pop(); for (const l of list) for (const x of parsed(l)) sum.add(x); await turn(); }

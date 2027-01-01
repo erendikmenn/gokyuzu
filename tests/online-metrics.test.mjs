@@ -37,6 +37,7 @@ try {
   const old = readFileSync(join(dir, 'summary.jsonl'), 'utf8'), text = readFileSync(join(dir, '2026-12-20.jsonl'), 'utf8');
   assert.ok(!old.includes('Ada') && JSON.parse(old).cities.Ankara === 1 && JSON.parse(old).rtt50 === 9 && JSON.parse(old).closes[1006] === 1);
   assert.ok(!text.includes(ADDRESS), 'no address is written'); assert.ok(!/[A-Za-z0-9_-]{22}/.test(text), 'and nothing that lets a reader into the room');
+  writeFileSync(join(dir, '2026-10-01.jsonl'), '{}\n'); const again = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-20T10:00:00Z') }); await again.ready; again.close(); assert.equal(readFileSync(join(dir, 'summary.jsonl'), 'utf8'), old, 'a day brought back is not counted twice'); assert.ok(!readdirSync(dir).includes('2026-10-01.jsonl'));
   const lines = readLines(join(dir, '2026-12-20.jsonl'));
   assert.deepEqual(lines.map((l) => l.type), ['refused', 'open', 'enter', 'report', 'line', 'closed', 'server']);
   const { rows } = digest(lines);

@@ -1,10 +1,11 @@
 # Once for each account (docs/arch/online-server.md, "Setting it up"): where the state is kept, and the most the machine's role may ever do.
-# Its own state stays on the computer that ran it; there is nothing secret in it.
+# Its own state stays on the computer that ran it, outside the checkout (init -backend-config=path=…); there is nothing secret in it.
 terraform {
   required_version = ">= 1.11"
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 6.0" }
   }
+  backend "local" {}
 }
 variable "account_id" { type = string }
 variable "region" {
