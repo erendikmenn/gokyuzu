@@ -4,7 +4,7 @@ import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartEarth } from './earth-source.js';
 import { routeBlocks, paintRoute, routeDetail } from './route-raster.js';
 import { chartTile } from '../../ui/map-tiles.js';
-import { chartInk, chartWater, chartWorkerReady } from '../../ui/chart-water.js';
+import { chartInk, chartWater, chartWorkerReady, paper } from '../../ui/chart-water.js';
 import { $t } from '../../i18n/index.js';
 
 // Preserve the old menu artwork, including its full extent. Both the clickable
@@ -256,7 +256,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previou
   canvas.width = width; canvas.height = height;
   const drawPage=regional && globalThis.irtifaAtlas?.drawChartPage;
   const gaps=drawPage ? [] : null;
-  const cpu=regional && !chartWorkerReady();
+  const cpu=!regional || !chartWorkerReady();
   const ctx = canvas.getContext('2d', {alpha: !!drawPage,willReadFrequently:cpu});
   ctx.fillStyle = '#193650';
   if(!drawPage)ctx.fillRect(0, 0, width, height);
@@ -312,7 +312,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previou
           const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(tileAt,signal);
           if (!tile) return;
           try {
-            const source=bytes ? await chartWater(tile,name,signal) : tile;
+            const source=bytes ? await chartWater(tile,name,signal,cpu) : tile;
             if((native && bytes)||source!==tile)ctx.fillRect(left,top,right-left,bottom-top);
             ctx.drawImage(source, left, top, right-left, bottom-top);
             if(source!==tile)pages?.keep(name,source);
@@ -349,8 +349,10 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previou
     // rectangles into a transparent sheet so J keeps its backing underneath.
     // On repair, put coarse pages *behind* already loaded district detail.
     if(!previous){
-      result.img=document.createElement('canvas');
-      result.img.width=width; result.img.height=height;
+      if(regional){
+        result.img=document.createElement('canvas');
+        result.img.width=width; result.img.height=height;
+      }else result.img=paper(width,height);
     }
     const g=result.img.getContext('2d');
     for(const {n,left,top,right,bottom} of painted){
@@ -386,9 +388,8 @@ export function chartDetails(result,missing,span) {
       const bitmap=await createImageBitmap(new Blob([bytes]));
       try{
         if(signal.aborted)return;
-        const patch=document.createElement('canvas');
-        patch.width=tile.r-tile.l;patch.height=tile.b-tile.t;
-        const source=await chartWater(bitmap,tile.name,signal);
+        const patch=paper(tile.r-tile.l,tile.b-tile.t);
+        const source=await chartWater(bitmap,tile.name,signal,true);
         if(signal.aborted)return;
         const g=patch.getContext('2d');
         g.fillStyle='#193650';g.fillRect(0,0,patch.width,patch.height);

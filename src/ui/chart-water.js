@@ -1,3 +1,5 @@
+import { chartTile } from './map-tiles.js';
+
 // A 5° water page is coarser than graded flight imagery. Use it to
 // reject weak, dark-blue sea returns, never to stamp over a peninsula,
 // breakwater or island that is visible only on the detailed page.
@@ -49,9 +51,9 @@ export function gradeChartPixels(p,width,height,regional,gaps,top=0){
 // until no chart has asked for 90 s. One transferable at a time bounds the
 // number of live readbacks and lets a cancelled change of view leave the
 // queue immediately.
-function chartWorker(clean,grade) {
+function chartWorker(clean,grade,tone) {
   let ctx;
-  self.onmessage = ({data:{bitmap,mask,gaps,regional}}) => {
+  self.onmessage = ({data:{bitmap,mask,gaps,regional,plain}}) => {
     try {
       const w=bitmap.width,h=bitmap.height;
       if(!ctx || ctx.canvas.width!==w || ctx.canvas.height!==h)
@@ -62,7 +64,8 @@ function chartWorker(clean,grade) {
         ctx.drawImage(mask,0,0,w,h);
         coast=ctx.getImageData(0,0,w,h);
       }
-      ctx.drawImage(bitmap,0,0);
+      if(plain)tone(bitmap,ctx.canvas);
+      else ctx.drawImage(bitmap,0,0);
       const samples=ctx.getImageData(0,0,w,h);
       if(coast)clean(samples.data,coast.data);
       else grade(samples.data,w,h,regional,gaps);
@@ -115,8 +118,8 @@ function pump() {
   try {
     // Only the independent mask crop or the chart snapshot is ours
     // to transfer. Never detach a caller's high resolution photograph.
-    const {bitmap,mask,gaps,regional}=next;
-    worker.postMessage({bitmap,mask,gaps,regional},[mask||bitmap]);
+    const {bitmap,mask,gaps,regional,plain}=next;
+    worker.postMessage({bitmap,mask,gaps,regional,plain},[mask||bitmap]);
   } catch { fail(); }
 }
 
@@ -125,7 +128,7 @@ function ensureWorker() {
   if(!worker){
     let url;
     try {
-      const source='('+chartWorker.toString()+')('+cleanMarineAlpha.toString()+','+gradeChartPixels.toString()+');';
+      const source='('+chartWorker.toString()+')('+cleanMarineAlpha.toString()+','+gradeChartPixels.toString()+','+chartTile.toString()+');';
       url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
       const instance=worker=new Worker(url,{name:'chart coastline'});
       instance.onmessage=({data})=>{
@@ -145,10 +148,10 @@ function ensureWorker() {
   return worker;
 }
 
-function compose(bitmap,mask,signal,gaps,regional) {
+function compose(bitmap,mask,signal,gaps,regional,plain) {
   if(!ensureWorker())return null;
   return new Promise(resolve=>{
-    const task={bitmap,mask,gaps,regional,resolve(data){
+    const task={bitmap,mask,gaps,regional,plain,resolve(data){
       signal?.removeEventListener('abort',abort);
       if(signal?.aborted)data?.close?.();
       resolve(data);
@@ -199,17 +202,55 @@ export function chartWorkerReady(){
   return !!(globalThis.createImageBitmap && ensureWorker());
 }
 
+// A small sheet is replaced in flight. Keep all of it off the graphics card
+// (see `paper`): the worker tints it too, so that nothing is read back and
+// the page does not pay for the blending.
+async function smallInk(source,signal){
+  let rgba,copy;
+  if(chartWorkerReady()){
+    try{
+      copy=await createImageBitmap(source);
+      if(!signal?.aborted)rgba=await compose(copy,null,signal,null,false,true);
+    }catch{/* the page does it */}
+    finally{copy?.close();}
+  }
+  const c=source.getContext('2d');
+  try{
+    if(signal?.aborted)return null;
+    if(rgba?.close)c.drawImage(rgba,0,0);
+    else {
+      if(!rgba){
+        const {width,height}=source,toned=paper(width,height);
+        chartTile(source,toned);
+        rgba=toned.getContext('2d').getImageData(0,0,width,height);
+        gradeChartPixels(rgba.data,width,height,false);
+      }
+      c.putImageData(rgba,0,0);
+    }
+    return source;
+  }finally{rgba?.close?.();}
+}
+
+// A canvas in main memory. The first context decides for good.
+export function paper(width,height){
+  const canvas=document.createElement('canvas');
+  canvas.width=width;canvas.height=height;
+  canvas.getContext('2d',{willReadFrequently:true});
+  return canvas;
+}
+
 // Keep the one-shot GPU tint and transferable snapshot on the worker path.
 // Check constructor access before spending a full-frame copy on it.
 // `regional`: the softer colours of a wide sheet. A small one keeps its own.
 export async function chartInk(source,gaps,signal,tint,regional=true){
+  if(!regional)return smallInk(source,signal);
   if(signal?.aborted)return null;
   let rgba,copy,canvas=source;
   if(chartWorkerReady()){
     try{
       if(tint){canvas=tint(source);tint=null;}
       copy=await createImageBitmap(canvas);
-      if(!signal?.aborted)rgba=await compose(copy,null,signal,gaps,regional);
+      if(!signal?.aborted)rgba=await compose(copy,null,signal,gaps,true);
     }catch{/* fall through to the original pixels */}
     finally{copy?.close();}
   }
@@ -221,20 +262,14 @@ export async function chartInk(source,gaps,signal,tint,regional=true){
     }finally{rgba.close();}
   }
   if(signal?.aborted)return null;
-  if(!rgba && regional)return localInk(canvas,gaps,signal,tint);
-  if(!rgba){
-    // A small sheet without a worker: read at once, as the page always did.
-    if(tint)canvas=tint(source);
-    rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
-    gradeChartPixels(rgba.data,canvas.width,canvas.height,false);
-  }
+  if(!rgba)return localInk(canvas,gaps,signal,tint);
   canvas.getContext('2d').putImageData(rgba,0,0);
   return canvas;
 }
 
 // The caller retains ownership of the source bitmap. Decode at most
 // once per visible page and keep all readbacks out of the draw loop.
-export async function chartWater(bitmap,name,signal) {
+export async function chartWater(bitmap,name,signal,cpu=false) {
   const match=/^(?:s2|v1)\/(1|4|20|50)\/(\d+)\/(\d+)\.webp$/.exec(name);
   if(!match||signal?.aborted)return bitmap;
   let mask;
@@ -247,9 +282,10 @@ export async function chartWater(bitmap,name,signal) {
     if(signal?.aborted)return bitmap;
     const canvas=document.createElement('canvas');
     const w=canvas.width=bitmap.width,h=canvas.height=bitmap.height;
-    // Match the GPU-backed source when the chart resamples this tile.
+    // Match the GPU-backed source when the chart resamples this tile, or
+    // the small sheet in main memory (`cpu`).
     // Only the local fallback performs pixel reads on the final canvas.
-    const c=canvas.getContext('2d',result?undefined:{willReadFrequently:true});
+    const c=canvas.getContext('2d',result&&!cpu?undefined:{willReadFrequently:true});
     if(result){c.putImageData(result,0,0);return canvas;}
     if(mask.width===0){
       mask=await globalThis.irtifaAtlas?.waterMask?.(tile,signal);
