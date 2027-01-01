@@ -1,6 +1,9 @@
 import { atStand } from './stands.js';
 
 export const PUSH = 52;   // straight tow, in metres
+// Lever travel per second. Nothing on the ground snaps the lever shut while the
+// jet is taxiing normally: only a safety stop, Dur and the pedals do that.
+export const EASE = 0.18;
 // Breakaway thrust for a stationary aircraft. Never command it automatically.
 export function taxiKey(f) {
   return f.spec?.id === 'a350' && f.groundSpeed < 0.25 ? 3 : 2;
