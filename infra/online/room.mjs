@@ -84,7 +84,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
     const t = now(), keys = [[ip, L.roomsPerIp], ...(member ? [[`member ${member.id}`, L.roomsPerMember]] : [])];
     const lists = keys.map(([k]) => (made.get(k) || []).filter((x) => t - x < L.roomsPerIpMs));
     if (lists.some((l, i) => l.length >= keys[i][1])) return false;
-    if ([...rooms.values()].filter((r) => r.ip === ip && someone(r)).length >= L.roomsHeldPerIp) return false;
+    if ([...rooms.values()].filter((r) => r.ip === ip && r.places.some((p) => p && !p.bot && !(member && p.member === member.id))).length >= L.roomsHeldPerIp) return false;
     if (rooms.size >= L.rooms) {      // (an empty room is kept for those who come back, not before those who want to fly now)
       let old = null; for (const r of rooms.values()) if (!someone(r) && (!old || r.emptyAt < old.emptyAt)) old = r;
       if (!old) return false;

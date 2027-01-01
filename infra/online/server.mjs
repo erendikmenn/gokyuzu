@@ -15,7 +15,7 @@ export const TICK_HZ = 120;
 const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, RTT_MS = 250, RTTS = 32, OWED = 1 << 20, GOING_MS = 2000, ASKED = 256, UNASKED = 50;
 
 // On the internet: lines that have not entered a room yet have little time and a share of their own, so that they shut nobody out.
-const OPEN = { helloMs: 10000, lines: 400, perIp: 40, outside: 200, outsidePerIp: 16 }, HOUSE = { helloMs: HELLO_MS, lines: CONNECTIONS, perIp: PER_IP, outside: CONNECTIONS, outsidePerIp: PER_IP };
+const OPEN = { helloMs: 10000, lines: 600, perIp: 40, outside: 400, outsidePerIp: 16 }, HOUSE = { helloMs: HELLO_MS, lines: CONNECTIONS, perIp: PER_IP, outside: CONNECTIONS, outsidePerIp: PER_IP };
 
 const local = new net.BlockList();
 for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);
@@ -112,10 +112,10 @@ export function attachOnline(server, { helloMs, beatMs = BEAT_MS, log = null, ga
       const timing = setInterval(() => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < OWED / 16) ask(); }, RTT_MS);
       const hello = setTimeout(() => { if (!link.inside) ws.terminate(); }, helloMs ?? MAX.helloMs);
       // (the browser answers this one by itself, also in a tab at the back whose timers sleep)
-      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ask(); }, beatMs);
+      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; unasked = Math.max(0, unasked - 10); ask(); }, beatMs);
       ws.on('pong', (data) => {
         const n = data.length < 16 ? Number(data.toString() || NaN) : NaN, at = asked.get(n);
-        if (at === undefined) { if (++unasked > UNASKED) ws.terminate(); return; }
+        if (at === undefined) { if (++unasked > UNASKED) ws.terminate(); return; }      // (a beat forgets ten)
         for (const k of asked.keys()) { if (k > n) break; asked.delete(k); }      // (a browser may answer the newest only)
         alive = true;
         const ms = performance.now() - at; rtts.push(ms); if (rtts.length > RTTS) rtts.shift(); log?.rtt(conn, ms);

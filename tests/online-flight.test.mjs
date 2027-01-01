@@ -33,9 +33,9 @@ function flight({ slot = 0, players = [person(0)], stores = null, link = 'on', w
   const chart = { draw: null }, navMap = { isOpen: false, setOthers(f) { chart.draw = f; } };
   const hud = { mode: 'full', element: document.createElement('div'), mountLayer(n) { hud.element.appendChild(n); }, showMessage(t) { said.push(t); } };
   document.body.appendChild(hud.element);
-  const kits = { f16: kit('f16'), uh60: kit('uh60') }, make = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: {}, hud, navMap, quality: { deviceClass: 'desktop' }, night: false, place: (s) => placed.push(s), dress: (armed) => dressed.push(armed) });
+  const kits = { f16: kit('f16'), uh60: kit('uh60') }, make = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: { loadGLTF: async () => { throw new Error('no models here'); } }, hud, navMap, quality: { deviceClass: 'desktop' }, night: false, place: (s) => placed.push(s), dress: (armed) => dressed.push(armed) });
   for (const [id, k] of Object.entries(kits)) make.crafts.kits.set(id, k);
-  if (players.length > 1) { make.begin(); say('players', players); }      // (begun alone: the panel is open)
+  if (players.length > 1 && link === 'on' && !latest) { make.begin(); say('players', players); }      // (begun alone: the panel is open)
   /** Everybody's names on the small map. */
   const onChart = (big = true) => { const names = []; const c = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => names.push(t) : () => {}), set: () => true }); chart.draw?.(c, (x) => x, (z) => z, big); return names; };
   const rec = (slot, t, o = {}) => ({ slot, epoch: 1, flags: 0, t, pos: { x: 300, y: 500, z: -50 }, vel: { x: 200, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0.5, rotor: 0, ...o });
