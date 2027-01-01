@@ -1,12 +1,36 @@
 # Stores under the wings
 
 In solo free flight, use **Load** on the F-16, F-4E or KAAN to fit missiles or bombs. Choose a standard paint.
-Once airborne, press **F7** or tap the weapon name to cycle through available types. Press **Backspace (⌫)** or tap
-**FIRE** or **DROP** to release one round. **F6** toggles the cockpit stores page. **R** restarts with the original load.
+Once airborne, press **F7** or tap the weapon name to cycle through available types. **F6** toggles the cockpit
+stores page. Tanks and empty racks stay attached. A clean aircraft has no selectable weapons, including the
+F-16's decorative wingtip models. Missions, duels and online rooms keep their own rules.
 
-Missiles fly without guidance and bombs fall under gravity. Impacts have visual and sound effects. There is no lock-on,
-damage or scoring. Tanks and empty racks stay attached. Missions, duels and online rooms keep their own rules and
-do not have these controls. A clean aircraft has no selectable weapons, including the F-16's decorative wingtip models.
+## Training targets
+
+**F8** or **LOCK** brings up [training targets](targets.md) ahead of you. Green corners (ACQ) close into a
+tracking square (TRK) with the target number, distance and remaining health. Press again for the next target.
+After the last one you return to free aim. Landing or turning away also drops the lock.
+
+**Backspace (⌫)** or **FIRE** / **DROP** releases one round. With a lock, both missiles and bombs follow a
+scripted arc to the prop selected at release. You can switch targets while a round is in flight. In free aim,
+missiles fly unguided and bombs fall under gravity. A hit can damage or destroy a training prop. Other aircraft,
+players and map scenery cannot take damage. **R** clears the range and restores the current load.
+
+## Return and rearm
+
+With no missiles or bombs left, press **F9** or tap the return button. The flight pauses while you choose the
+same load or edit stations. Send the request to see the base code, bearing and distance. The English radio
+call describes the requested load by category. The captions list each type and quantity. Press **F9** again to
+change or cancel the request. Land at the chosen field and stop on or beside any of its open runways for six
+seconds. Rolling away resets the countdown. The crew can swap tanks. The aircraft keeps its remaining fuel
+up to the new capacity. Refuelling is a separate service.
+
+Regional maps search their military and joint-use fields. The staged World map searches the full local directory,
+including fields outside the current view, and requires precise runway geometry. Where use flags are missing,
+the game matches known regional codes and military names in several languages. These matches can miss unlabelled
+fields or pick up a historic name. The search has no fixed distance limit.
+
+## Implementation
 
 | Part | Where |
 |---|---|
@@ -15,6 +39,8 @@ do not have these controls. A clean aircraft has no selectable weapons, includin
 | Stations, racks, presets, checks | `src/weapons/mounts.js`; every gap: `node tools/visual/stores-fit.mjs --all` |
 | Controls and live counts | `src/weapons/flight.js`, `inventory.js` |
 | Motion and impacts | `src/weapons/released.js`, [effects](weapons-fx.md) |
+| Base selection and ground service | `src/weapons/rearm.js`, `src/maps/world/catalog.js` |
+| Load requests and radio | `src/weapons/rearm-panel.js`, `rearm-radio.js`, `rearm.mp3` |
 | Hung on the aircraft | `src/weapons/hang.js` |
 | The load as text, its weight limit | `src/weapons/carry.js` |
 | Weight, drag, tanks in flight | `src/weapons/loaded-spec.js` |
@@ -28,7 +54,9 @@ station 3. Only restored flights accept this suffix. A save missing a required l
 The `stores` command changes weight and drag in both flight models while preserving current fuel and motion.
 
 Run `node tests/weapons-release.test.mjs` for the inventory and flight models and `node tests/weapons-flight.test.mjs`
-for controls, models and impacts.
+for controls, models and impacts. Run `node tests/training-range.test.mjs` for locks and damage,
+`node tests/weapons-rearm.test.mjs` for requests and service, and `node tests/weapons-world.test.mjs`
+for World selection. The last test also compares nearest matches with a full scan if the directory is installed.
 
 Drag through the speed of sound is fitted to the F-4E's published top Mach at 36,000 ft (`docs/aircraft/f4-veri.md`, section 4):
 

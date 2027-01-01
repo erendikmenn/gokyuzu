@@ -112,6 +112,7 @@ the repository or the asset pack.
 | C, `,` / `.` · Alt + 1 … 7 | Cycle cameras · choose a camera directly (Option on a Mac) |
 | T · Y | Cockpit / outside · look back |
 | F6 · F7 · Backspace (⌫) | Cockpit stores page · next weapon · fire or drop once airborne in solo free flight |
+| F8 · F9 | Cycle training targets and return to free aim · request a military base rearm when empty |
 | R · P / Esc · H · M | Restart · pause · HUD · sound |
 | F1 / ? · Tab | Help (all keys) · main menu |
 
@@ -325,7 +326,9 @@ Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türk
   görevler, iniş puanı ve gerçekçi arızalar. Anonim bir sıralama tablosu (isteğe bağlı takma adla).
 - **Kumandalar:** klavye, oyun kolu ve dokunmatik (sanal çubuk, gaz kolu, isteğe bağlı eğimle kumanda).
 - F-16, F-4E ve KAAN ile tek kişilik serbest uçuşta **Yük** menüsünden mühimmat tak. Havada **F7** ile seç,
-  **⌫ (Backspace)** ile ateşle veya bırak. Dokunmatik ekranda mühimmat adına, ardından **ATEŞ** veya **BIRAK** düğmesine dokun.
+  **F8** ile eğitim hedefine kilitlen, **⌫ (Backspace)** ile ateşle veya bırak. Son hedeften sonra **F8** serbest nişana döner.
+  Mühimmat bitince **F9** ile en yakın askerî üsten aynı yükü iste veya yeni yük seç. Üsse in ve altı saniye dur.
+  Dokunmatik ekranda **KİLİT**, **ATEŞ** veya **BIRAK** ve **ÜSSE DÖN** düğmelerini kullan.
 - **Diller:** Türkçe ve İngilizce. Türkiye'den girenler Türkçe, ötekiler İngilizce başlar; Ayarlar'ın ilk satırından
   değiştirilir (`?lang=tr` ya da `?lang=en` yalnızca o ziyaret için değiştirir).
 

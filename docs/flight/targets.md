@@ -1,25 +1,31 @@
-# Targets on the ground and at sea
+# Training targets
 
-Models to look at and places for them. They are seen on `dev/targets.html` and, whole, in a flight over the World map.
+Press **F8** in an armed [solo free flight](weapons.md) to load the models. Preview all seven in `dev/targets.html`.
 
 | Part | File |
 |---|---|
-| Models | `src/targets/models/targets.glb` (whole) and `targets-hurt.glb` (damaged: no flight loads it), built by `blender/targets/build.py` (`--renders` for pictures) |
+| Models | `src/targets/models/targets.glb` (whole) and `targets-hurt.glb` (damaged, solo range only), built by `blender/targets/build.py` (`--renders` for pictures) |
 | A target for a scene, whole or damaged | `src/targets/index.js` |
 | Where they stand on the World map | `src/targets/places.js` |
-| Loading and drawing near by | `src/targets/stream.js` |
-| Tests | `tests/targets.test.mjs`, `tests/targets-stream.test.mjs` |
+| Loading and drawing nearby sites | `src/targets/stream.js` |
+| Live targets, movement, damage and destruction | `src/targets/training.js` |
+| Target selection and green HUD | `src/targets/sight.js` |
+| Tests | `tests/targets.test.mjs`, `tests/targets-stream.test.mjs`, `tests/training-range.test.mjs` |
 
 A hangar, a radar with a dish that turns, a fuel depot, a truck, a fuel truck, a freighter, a target drone and a floating platform. They are
 made-up things of common kinds and sizes: no real site, vehicle or ship, no marks, flags or numbers, no people. Each has a whole and a
 damaged model in the same place and a coarse copy of both for afar; the platform is never damaged.
 
-## What they do not do
+## In flight
 
-The caller says whether the whole or the damaged one is seen. Nothing in `src/targets/` or `src/weapons/fx/` finds out whether something was
-reached, and neither knows of the other. The demo page shows them together from a script with set times.
+The range places moving drones ahead of the aircraft and checks for space for a radar and hangar or ships.
+It skips protected areas, runways and obstructed or uneven ground. The range samples contacts through
+`src/weapons/released.js`. Each hit changes the model and reduces health. A destroyed drone spins and falls.
+Destroyed targets leave the selection cycle. The demo page still uses a scripted sequence.
 
-## Places
+## Sites streamed on the World map
+
+These sites are independent of the range generated during free flight.
 
 Eight places, all on the open sea, chosen by hand: five with ships, and three floating platforms that carry the things of the land, each
 about 8 km from one of the five. No group stands in a country: an earlier list had three in the Algerian Sahara, in a region where vehicles
