@@ -63,6 +63,17 @@ const plans=Array.from({length:6},(_,k)=>{
   assert.ok(size(two,0)>size(two,1));
   const full=block(500,0,100);
   assert.equal(size(mesh(crown,house,full,block(500,0,97,8)),0),size(mesh(crown,house,full),0));
+  // The copy stays inside its own block, which can follow later.
+  {
+    const m=mesh(crown,house,full),box=(i,low)=>{
+      let x=Infinity,y=-Infinity;
+      for(const v of m.faces.subarray(i?m.ends[i-1]:0,m.ends[i]))if(m.pos[3*v+1]<101&&(!low||m.pos[3*v+1]<99.95)){x=Math.min(x,m.pos[3*v]);y=Math.max(y,m.pos[3*v+1]);}
+      return [x,y];
+    };
+    const [x,y]=box(0,true),[X,Y]=box(2);
+    assert.ok(x-X>.7&&x-X<.9,'inset '+(x-X));
+    assert.ok(Y-y>.2&&Y-y<.4,'top '+(Y-y));
+  }
   // It takes no detail from the others, and each block keeps its own place on the ground.
   const a=mesh(crown,house,full),b=mesh(full,crown,house);
   assert.equal(size(a,1),size(b,2));

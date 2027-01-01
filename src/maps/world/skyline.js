@@ -135,11 +135,18 @@ export function skylineMesh({x,y,data,count},length=count) {
     blocks.push({rank,height,base,wall,roof,seed,col,roofTint,corners,ring,x0,y0,x1,y1,box:(x1-x0)*(y1-y0)});
   }
   if(i!==data.byteLength)throw Error('Trailing skyline polygon data');
-  // A carrier takes the rank of its crown, and both are drawn as one.
+  // A carrier takes the rank of its crown, and both are drawn as one. Its own
+  // block can follow later, so keep the copy just inside to avoid flicker.
   const add=({height,base,wall,roof,seed,col,roofTint,corners,ring,x0,y0,x1,y1,box},rank,copy)=>{
     const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
     const area=box*(span/1024)**2;
     const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
+    if(copy) {
+      const u=(x0+x1)/2,v=(y0+y1)/2,inset=.8*1024/span;
+      const s=Math.max(.8,1-2*inset/(x1-x0)),t=Math.max(.8,1-2*inset/(y1-y0));
+      ring=ring.map(p=>({x:u+(p.x-u)*s,y:v+(p.y-v)*t}));
+      height-=Math.min(.3,(height-base)/2);
+    }
     plans.push({rank,height,base,style,key:seed<<24,corners,cx,cz,area,rings:[ring],copy});
   };
   const brought=new Set();
