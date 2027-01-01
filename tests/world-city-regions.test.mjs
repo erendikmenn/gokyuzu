@@ -331,6 +331,9 @@ for(const r of regions.filter(r=>r.id!=='italy')) {
   // A tower of a shared cell takes one of the towers' own colours.
   for(const list of r.towers?[r.towers.office,r.towers.flats]:[])assert.equal(common(list.length,r.towers.tints.length),1,r.id+' towers');
   for(const c of r.cells)assert.ok(c.tints.filter(t=>Math.max(...t)>=250&&Math.min(...t)<190).length<=1,c.name+' has a palette brighter than its ground');
+  // Nor do the colours of a district lose their hue: a blue wall at the limit turns grey.
+  for(const [lat,lon,,walls] of r.quarters)for(const c of walls)if(c.tints!==r.named[c.name].tints)
+    assert.ok(c.tints.filter(t=>t[2]>=250&&t[0]<200).length<=1,c.name+' at '+lat+','+lon+' has a palette brighter than its ground '+JSON.stringify(c.tints));
 }
 // A district with heights of its own needs a core that reaches the centre of
 // its cell, or its 5 m stay.

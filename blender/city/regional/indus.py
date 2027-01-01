@@ -132,6 +132,7 @@ def karachi():
             quad((log[0], 1.1, log[2]), (log[1], 1.1, log[2]), (log[1], 1.1, log[3]), (log[0], 1.1, log[3]), wall)
             window(ox + 4.7, ox + 5.9, z + 0.12, z + 2.2, pick(gl, rnd), frame, depth=0.05, y=1.0, mullions=(2, 1), fw=0.06)
             box(log[0] - 0.1, log[1] + 0.1, -0.24, 0.0, z - 0.04, z + 0.14, slab)
+            box(log[0], log[1], -0.13, -0.08, z + 0.14, z + 0.86, slab)
             for k in range(3):   # three panels with a border, as the masons cast them
                 a = log[0] + k * (log[1] - log[0]) / 3
                 box(a + 0.02, a + 1.06, -0.2, -0.1, z + 0.14, z + 0.86, wall)
@@ -163,7 +164,7 @@ def kothi():
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, trim = photo.plaster('wall', (242, 232, 210), dirt=0.16), m_plain('trim', (248, 243, 230), rough=0.78, noise=0.08, tint=0.25)
     stone = m_stone('stone', (212, 182, 140), tint=0.2, block=(0.45, 0.15), rough=0.9, var=0.26)
-    dark, metal, green = m_plain('dark', (74, 60, 50), rough=0.45, metal=0.1, noise=0.0), iron((52, 48, 44)), m_plain('green', (72, 104, 50), rough=0.95, noise=0.4)
+    dark, metal = m_plain('dark', (74, 60, 50), rough=0.45, metal=0.1, noise=0.0), iron((52, 48, 44))
     gl = glass(324)
 
     def b(ox, oz):
@@ -189,8 +190,6 @@ def kothi():
         a, c, z = ox + 0.74, ox + 3.26, oz + fh
         box(a, c, -0.8, 0.0, z - 0.08, z + 0.1, trim)
         rail(a, c, z + 0.1, -0.76, metal, h=0.85, step=0.13, thick=0.025)
-        for k in range(5):
-            box(ox + 4.75 + k * 0.6, ox + 5.2 + k * 0.6, -0.35 - 0.01 * k, 0.0, oz + 0.06, oz + 0.42 + 0.06 * (k % 3), green)
     periodic(b)
 
 
@@ -248,6 +247,8 @@ def mall():
             reveal(*low, 0.6, white)
             cusped(low[0], low[1], low[3] - 1.05, low[3], white, 0.2)
             cusped(low[0] + 0.16, low[1] - 0.16, low[3] - 1.05, low[3] - 0.2, brick, 0.1, y=0.24)
+            for a in (low[0], low[1] - 0.16):
+                box(a, a + 0.16, 0.24, 0.34, low[2], low[3] - 1.05, brick)
             window(*low, pick(gl, rnd), wood, depth=0.58, mullions=(4, 3), fw=0.055)
             for a, c, p, q in ((low[0] - 0.36, low[0] - 0.2, low[2], low[3] + 0.32), (low[1] + 0.2, low[1] + 0.36, low[2], low[3] + 0.32), (low[0] - 0.36, low[1] + 0.36, low[3] + 0.32, low[3] + 0.46)):
                 box(a, c, -0.07, 0.0, p, q, white)
@@ -311,6 +312,7 @@ def shops():
                     box(a, c, 0.06, 0.45, oz + 0.22, oz + 0.95, signs[1])
                 else:
                     for j in range(3):
+                        box(a, c, 0.24, 0.5, oz + 0.26 + j * 0.7, oz + 0.3 + j * 0.7, steel)
                         for k in range(4):
                             x, q = a + 0.08 + k * 0.31, oz + 0.3 + j * 0.7
                             box(x, x + 0.26, 0.28 - 0.003 * k, 0.46, q, q + rnd.uniform(0.3, 0.55), signs[rnd.randrange(6)])

@@ -42,6 +42,7 @@ def kolkata():
                         a = h[0] + s * half + 0.015
                         box(a, a + half - 0.03, 0.03, 0.08, h[2] + 0.02, (h[2] + top) / 2 - 0.02, leaf)
                         box(a, a + half - 0.03, 0.03, 0.08, (h[2] + top) / 2 + 0.03, top, leaf)
+                        box(a, a + half - 0.03, 0.035, 0.09, (h[2] + top) / 2 - 0.02, (h[2] + top) / 2 + 0.03, stile)
                     else:
                         a = h[0] - half - 0.02 if s == 0 else h[1] + 0.02
                         box(a, a + half, -0.07, -0.02, h[2] + 0.02, top, leaf)
@@ -200,7 +201,7 @@ def puran():
         rnd = random.Random(335)
         for f in range(2):
             z = oz + f * fh
-            holes = [(ox + 0.6 + i * 1.75, ox + 1.6 + i * 1.75, z + (0.14 if f == 0 else 0.75), z + 2.4) for i in range(2)] + [(ox + 4.85, ox + 5.75, z + 0.85, z + 2.2), (ox + 6.5, ox + 7.4, z + 0.85, z + 2.2)]
+            holes = [(ox + 0.6 + i * 1.75, ox + 1.6 + i * 1.75, z + 0.75, z + 2.4) for i in range(2)] + [(ox + 4.85, ox + 5.75, z + 0.85, z + 2.2), (ox + 6.5, ox + 7.4, z + 0.85, z + 2.2)]
             wall_with_holes(ox, ox + W, z, z + fh, holes, wall)
             for i, h in enumerate(holes):
                 reveal(*h, 0.24, trim)

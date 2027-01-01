@@ -19,7 +19,7 @@ def galle():
     the eave, tall doors with a fretted fanlight, slatted leaves."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, lime = photo.plaster('wall', (242, 232, 208), dirt=0.3), m_plain('lime', (246, 241, 228), rough=0.92, noise=0.14, tint=0.25)
-    wood, leaf, dark = m_plain('wood', (112, 76, 50), rough=0.75, noise=0.14), louvres('green'), m_plain('dark', (54, 42, 34), rough=0.9)
+    wood, leaf = m_plain('wood', (112, 76, 50), rough=0.75, noise=0.14), louvres('green')
     gl = glass(351)
 
     def b(ox, oz):
@@ -54,7 +54,6 @@ def galle():
                 box(x + d, x + 0.28 - d, p, q, z + 0.32, z + 2.42, lime)
             box(x - 0.05, x + 0.33, -1.19, -0.83, z + 2.42, z + 2.58, lime)
         box(ox, ox + W, -1.17, -0.85, z + 2.58, z + 2.74, wood)
-        box(ox, ox + W, -0.012, 0.0, oz + 0.0, oz + 0.38, dark)
     periodic(b)
 
 
@@ -138,11 +137,11 @@ def vents():
 
 def bungalow():
     """Cinnamon Gardens, Kandy's hillsides, every village road: white or pastel render, wide timber lights in threes with
-    a pierced panel above, a plinth of dark red, timber rafters."""
+    a pierced panel above, a chimney breast of rubble, timber rafters."""
     W, H, fh = Cell.W, Cell.H, Cell.H / 2
     wall, white = photo.plaster('wall', (244, 236, 216), dirt=0.24), m_plain('white', (246, 243, 234), rough=0.85, noise=0.1, tint=0.15)
-    wood, red, metal = m_plain('wood', (124, 78, 48), rough=0.65, noise=0.12), m_plain('red', (146, 66, 52), rough=0.7, noise=0.14), iron((62, 56, 50))
-    green, stone = m_plain('green', (62, 104, 48), rough=0.95, noise=0.42), m_stone('stone', (150, 138, 122), tint=0.15, block=(0.5, 0.3), rough=0.95, var=0.28, joint=0.016)
+    wood, metal = m_plain('wood', (124, 78, 48), rough=0.65, noise=0.12), iron((62, 56, 50))
+    stone = m_stone('stone', (150, 138, 122), tint=0.15, block=(0.5, 0.3), rough=0.95, var=0.28, joint=0.016)
     gl = glass(354)
 
     def b(ox, oz):
@@ -158,15 +157,11 @@ def bungalow():
                 claustra(h[0], h[1], h[3] + 0.14, h[3] + 0.4, -0.012, white, size=0.24, kind='diamond', thick=0.035)
                 box(h[0] - 0.12, h[1] + 0.12, -0.1, 0.0, h[2] - 0.1, h[2], white)
                 box(h[0] - 0.12, h[1] + 0.12, -0.05, 0.0, h[3] + 0.02, h[3] + 0.12, wood)
-            box(ox, ox + W, -0.02, 0.0, z + 0.0, z + 0.4, red if f == 0 else white)
             for k in range(14):
                 x = ox + 0.2 + k * W / 14
                 box(x, x + 0.09, -0.5, 0.0, z + fh - 0.22, z + fh - 0.1, wood)
             box(ox, ox + W, -0.54, 0.0, z + fh - 0.1, z + fh - 0.03, wood)
         box(ox + 3.15, ox + 4.05, -0.2, 0.0, oz + 0.0, oz + H - 0.25, stone)
-        for k in range(6):
-            x = ox + 4.4 + k * 0.52
-            box(x, x + 0.46, -0.4 - 0.012 * k, 0.0, oz, oz + 0.5 + 0.09 * (k % 3), green)
     periodic(b)
 
 

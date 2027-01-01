@@ -244,13 +244,13 @@ const builders=paint([[234,224,204],[222,206,178],[236,230,218],[214,190,158],[2
 const bhatta=paint([[182,112,86],[166,98,74],[194,126,98],[154,92,72],[186,122,90],[172,112,92],[200,138,108]],[206,138,110]);
 const civilLines=paint([[238,234,224],[232,226,210],[236,230,214],[226,218,202],[238,236,230],[230,220,196],[222,214,200]],[240,236,224]);
 const pinkCity=paint([[210,136,108],[198,122,96],[218,148,118],[204,130,110],[190,116,90],[214,142,106],[206,126,98]],[236,218,190]);
-const blueCity=paint([[158,186,212],[176,200,220],[142,172,204],[190,208,222],[166,190,206],[204,214,220],[150,180,214]],[236,218,190]);
+const blueCity=paint([[112,150,186],[134,164,186],[98,138,180],[146,168,186],[120,154,184],[158,174,187],[106,146,186]],[236,218,190]);
 const goldCity=paint([[218,184,124],[208,172,110],[224,192,136],[200,164,106],[214,178,116],[206,176,122],[222,186,128]],[236,218,190]);
 // Mumbai's chawls and art deco, render after forty monsoons, the painted houses
 // of the south, Puducherry's yellow and white, tiles of Mangalore.
 const girgaum=paint([[216,192,150],[204,176,134],[198,196,168],[222,202,170],[208,164,130],[184,178,158],[214,184,142]],[226,206,170]);
 const monsoon=paint([[218,206,178],[204,192,168],[224,214,194],[208,184,154],[196,194,182],[216,196,160],[188,180,162]],[230,218,192]);
-const seaFront=paint([[238,224,190],[226,206,164],[212,222,204],[236,206,180],[240,232,212],[206,214,216],[230,196,160]],[240,226,194]);
+const seaFront=paint([[238,224,190],[226,206,164],[196,208,186],[236,206,180],[240,232,212],[172,186,192],[230,196,160]],[240,226,194]);
 const rangoli=paint([[236,206,134],[226,164,140],[176,206,172],[238,222,186],[158,184,194],[232,184,110],[210,168,176]],[240,226,196]);
 const highStreet=paint([[238,232,216],[226,218,200],[232,220,192],[214,210,202],[236,226,206],[222,202,176],[228,228,222]],[242,236,222]);
 const frenchTown=paint([[240,206,118],[238,234,222],[232,190,100],[236,228,204],[238,200,126],[226,222,212],[244,216,142]],[240,226,196]);
@@ -264,14 +264,14 @@ const yellowStone=paint([[212,186,138],[200,172,126],[218,196,152],[188,162,122]
 // Kolkata's ochre and rose under damp, sheets, Dhaka's render and facing brick.
 const adda=paint([[220,188,138],[208,154,122],[214,196,160],[198,170,124],[222,204,172],[190,178,152],[204,140,108]],[232,208,168]);
 const tinWalls=[[214,216,214],[150,176,190],[196,180,164],[164,186,160],[222,208,186],[180,150,132],[206,206,200]];
-const ricePaste=paint([[228,210,174],[222,184,152],[204,212,190],[232,220,196],[200,186,188],[218,196,156],[196,206,210]],[238,222,192]);
+const ricePaste=paint([[228,210,174],[222,184,152],[204,212,190],[232,220,196],[200,186,188],[218,196,156],[170,182,188]],[238,222,192]);
 const ceramic=paint([[176,94,70],[162,84,64],[188,108,82],[150,80,64],[182,102,72],[168,96,78],[194,120,94]],[190,106,82]);
 const peeling=paint([[206,178,136],[194,164,126],[212,190,154],[182,166,138],[204,158,120],[190,180,156],[198,150,122]],[218,194,158]);
 // Newar brick, dry stone, Kathmandu's sweet colours, hill stations, gypsum wash.
 const daktichi=paint([[170,86,64],[156,78,58],[182,98,74],[146,74,58],[176,92,66],[162,88,70],[188,108,82]],[184,98,74]);
 const drystone=paint([[166,154,136],[152,142,128],[178,166,146],[142,132,118],[170,152,128],[158,152,142],[184,170,152]],[176,164,146]);
 const sweets=paint([[238,204,150],[226,166,136],[196,214,170],[240,226,192],[150,170,178],[232,190,126],[212,168,162]],[240,220,180]);
-const station=paint([[226,218,196],[190,212,196],[182,202,214],[232,222,190],[214,196,168],[222,186,160],[206,206,198]],[236,226,202]);
+const station=paint([[226,218,196],[190,212,196],[166,186,198],[232,222,190],[214,196,168],[222,186,160],[206,206,198]],[236,226,202]);
 const gypsum=paint([[242,238,228],[236,230,216],[240,234,220],[230,222,206],[242,240,234],[234,222,196],[226,220,210]],[242,236,222]);
 const hillSheets=[[134,164,142],[178,98,84],[202,200,194],[122,146,172],[162,132,112],[188,190,190],[146,176,158]];
 const newarTiles=[[176,116,92],[158,104,84],[190,130,104],[146,100,84]];
@@ -1434,7 +1434,7 @@ export const regions=[{
   old:['indus_karachi','indus_walled','indus_karachi','indus_mud','indus_karachi'],
   modern:['indus_karachi','indus_kothi','indus_karachi','indus_kothi'],
   houses:['indus_kothi','indus_mud','indus_walled','indus_kothi'],
-  commerce:['indus_karachi','indus_kothi','indus_karachi','indus_gizri'],
+  commerce:['indus_karachi','indus_gizri','indus_karachi'],
   civic:['indus_mall'],
   brick:'indus_walled',
   rear:'indus_karachi',
@@ -1448,7 +1448,7 @@ export const regions=[{
     [31.562,74.322,900,['indus_gizri','indus_karachi','indus_kothi','indus_karachi'],[8,16]],
     ...[[24.86,67.025,1100],[24.85,67,900]].map(at=>[...at,['indus_gizri','indus_karachi','indus_gizri','indus_karachi'],[9,19]]),
     [24.872,66.993,1700,['indus_karachi'],[6,14]],
-    ...[[24.805,67.06,3500],[31.475,74.4,5500],[31.52,74.35,2200],[33.71,73.06,6500]].map(at=>[...at,['indus_kothi','indus_kothi','indus_karachi','indus_kothi'],[6,10]]),
+    ...[[24.805,67.06,3500],[31.475,74.4,5500],[31.52,74.35,2200],[33.71,73.06,6500]].map(at=>[...at,['indus_kothi','indus_kothi','indus_karachi','indus_kothi'],[5.5,7.9]]),
     ...[[34.51,69.165,7000],[34.342,62.2,3500],[31.617,65.71,3500]].map(at=>[...at,['indus_mud','indus_mud','indus_karachi','indus_mud','indus_kothi'],[4,8]])],
   // Lahore: the Fort, the offices around its mosque, the Museum, Aitchison College; Karachi: Frere Hall, the
   // Empress Market, the Mohatta Palace; Islamia College in Peshawar.
@@ -1459,7 +1459,7 @@ export const regions=[{
   deck:'roof_concrete',
   pitched:[1,1],
   towers:{office:['glass_blue','indus_karachi','office_concrete','ribbon_light','glass_green','glass_dark','indus_karachi','grid_precast'],
-    flats:['indus_karachi','indus_kothi','indus_karachi'],tints:sandblown},
+    flats:['indus_karachi'],tints:sandblown},
 },{
   // Nepal, Bhutan and the hills of India and Pakistan from Gilgit to Arunachal.
   id:'himalaya',
@@ -1486,7 +1486,7 @@ export const regions=[{
     ['himalaya_shops',8,4.4,1],
     ['himalaya_sheets',5,5,0,hillSheets],
   ],
-  old:['himalaya_hill','himalaya_valley','himalaya_cedar','himalaya_hill'],
+  old:['himalaya_hill','himalaya_valley','himalaya_hill'],
   modern:['himalaya_valley','himalaya_hill','himalaya_valley'],
   houses:['himalaya_hill','himalaya_cedar','himalaya_valley','himalaya_hill'],
   commerce:['himalaya_valley','himalaya_hill','himalaya_valley'],
@@ -1500,10 +1500,10 @@ export const regions=[{
   // towns at the foot of the hills have flat roofs.
   quarters:[...[[27.704,85.3075,750],[27.673,85.325,700],[27.672,85.428,900]].map(at=>[...at,['himalaya_newar','himalaya_newar','himalaya_valley','himalaya_newar'],[8,12.5],.4,newarTiles]),
     ...[[27.7,85.33,8500],[28.21,83.985,4500]].map(at=>[...at,['himalaya_valley','himalaya_valley','himalaya_valley','himalaya_hill'],[8,15],.06]),
-    [34.094,74.808,1900,['himalaya_cedar','himalaya_newar','himalaya_cedar','himalaya_hill'],[7,11],.97],
+    [34.094,74.808,1900,['himalaya_newar','himalaya_hill','himalaya_hill'],[7,11],.97],
     ...[[27.472,89.639,4000],[27.43,89.415,3500]].map(at=>[...at,['himalaya_rabsel'],[7,15],.95]),
     [34.164,77.585,3500,['himalaya_rabsel'],[5,9],.02],
-    ...[[31.104,77.173,2500],[27.329,88.613,3000],[27.042,88.263,2500],[30.454,78.078,2500]].map(at=>[...at,['himalaya_hill','himalaya_cedar','himalaya_hill'],[7,15],.8]),
+    ...[[31.104,77.173,2500],[27.329,88.613,3000],[27.042,88.263,2500],[30.454,78.078,2500]].map(at=>[...at,['himalaya_hill','himalaya_hill','himalaya_valley'],[7,15],.8]),
     ...[[32.735,74.87,5000],[30.322,78.04,6000],[29.956,78.17,4000]].map(at=>[...at,['himalaya_hill','himalaya_valley','himalaya_hill'],[6,11],.06])],
   // Singha Durbar and Kaiser Mahal in Kathmandu.
   places:[[27.6977,85.324,90,'stone'],[27.7142,85.3158,35,'stone']],
@@ -1652,7 +1652,7 @@ export const regions=[{
   // gold of Jaisalmer, white Udaipur; the old towns of the plain; New Delhi's
   // bungalows; the colonies of the south, the boards' flats of Rohini, Dwarka and
   // Noida; the brick of the Yamuna's far bank.
-  quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[9,13]],
+  quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[7.6,9.9]],
     [28.656,77.231,1600,['north_india_haveli','north_india_bare','north_india_haveli','north_india_boards'],[8,15]],
     [26.923,75.824,1600,[['north_india_haveli',pinkCity]],[8,13]],
     [26.297,73.02,1300,[['north_india_haveli',blueCity],['north_india_haveli',blueCity],'north_india_haveli'],[6,11]],
@@ -1683,12 +1683,12 @@ export const regions=[{
     ['sri_lanka_bungalow',8,5.8,2,cinnamon],
     ['sri_lanka_vents',8,6,2,monsoon],
     ['sri_lanka_male',8,5.8,2,atoll],
-    ['sri_lanka_fort',8,7,2,ceramic],
+    ['sri_lanka_fort',8,7,2,ceramic,'blank_brick'],
     ['sri_lanka_colonnade',8,9,2,pale],
     ['sri_lanka_shops',8,4.4,1],
     ['sri_lanka_tiles',5,5,0,mangalore],
   ],
-  old:['sri_lanka_vents','sri_lanka_bungalow','sri_lanka_vents','sri_lanka_galle'],
+  old:['sri_lanka_vents','sri_lanka_galle','sri_lanka_vents'],
   modern:['sri_lanka_vents','sri_lanka_male','sri_lanka_vents','sri_lanka_bungalow'],
   houses:['sri_lanka_bungalow','sri_lanka_bungalow','sri_lanka_vents','sri_lanka_bungalow'],
   commerce:['sri_lanka_vents','sri_lanka_male','sri_lanka_vents'],
@@ -1701,9 +1701,9 @@ export const regions=[{
   // Hulhumalé.
   quarters:[[6.935,79.8445,600,['sri_lanka_fort','sri_lanka_colonnade','sri_lanka_fort','sri_lanka_vents'],[11,19],.3],
     [6.9385,79.854,700,['sri_lanka_fort','sri_lanka_galle','sri_lanka_vents','sri_lanka_fort'],[7,13],.6],
-    [6.027,80.217,500,['sri_lanka_galle'],[5,8.5],.97],
-    [6.9,79.862,5500,['sri_lanka_vents','sri_lanka_bungalow','sri_lanka_male','sri_lanka_vents'],[5,12],.45],
-    ...[[7.293,80.637,1500],[9.663,80.02,1800],[7.208,79.838,1500]].map(at=>[...at,['sri_lanka_galle','sri_lanka_vents','sri_lanka_bungalow','sri_lanka_galle'],[5,9],.8]),
+    [6.027,80.217,500,['sri_lanka_galle'],[5,7.9],.97],
+    [6.9,79.862,5500,['sri_lanka_vents','sri_lanka_male','sri_lanka_vents'],[5,12],.45],
+    ...[[7.293,80.637,1500],[9.663,80.02,1800],[7.208,79.838,1500]].map(at=>[...at,['sri_lanka_galle','sri_lanka_vents','sri_lanka_bungalow','sri_lanka_galle'],[5,7.2],.8]),
     ...[[4.175,73.509,1500],[4.22,73.542,2000]].map(at=>[...at,['sri_lanka_male'],[12,30],.02])],
   // The old Parliament, the National Museum, the Town Hall.
   places:[[6.9318,79.8424,60,'stone'],[6.9101,79.861,60,'stone'],[6.916,79.8637,45,'stone']],

@@ -273,6 +273,7 @@ def shops():
             if drop < 0.9:
                 for j in range(3):   # shelves of goods
                     q = oz + 0.3 + j * 0.62
+                    box(a, c, 0.26, 0.54, q - 0.04, q, steel)
                     for k in range(int((c - a - 0.2) / 0.3)):
                         x = a + 0.1 + k * 0.3
                         box(x, x + 0.25, 0.3 - 0.004 * (k % 3), 0.5, q, q + rnd.uniform(0.25, 0.48), signs[rnd.randrange(6)])
