@@ -143,7 +143,7 @@ export function lotusTemple(m) {
   // Half the width of an outer petal: narrow at the foot, where two leaves
   // meet, and widest where it touches its neighbours over the doors.
   const outer=t=>t<.4?1.6+6.8*Math.sin(Math.PI*t/.8):8.4*(1-((t-.4)/.6)**1.7);
-  const spine=t=>20.6+1.6*Math.sin(Math.PI*t)-17*t*t,fold=t=>1.9*(1-t);
+  const spine=t=>20.6+1.6*Math.sin(Math.PI*t)-17.8*t**2.5,fold=t=>1.9*(1-t);
   for(let i=0;i<9;i++) {
     const a=phase+i*step,b=a+step/2,u=Math.sin(a),v=Math.cos(a);
     // Entrance leaf: an arch from foot to foot whose crown leans out over the
@@ -155,7 +155,7 @@ export function lotusTemple(m) {
     },detail?8:4,detail?3:1,white);
     petal(b,{r:t=>29.6+1.2*Math.sin(Math.PI*t)-12.6*t*t,h:22.5,w:outer,c:t=>5.2*(outer(t)/8.4)**1.5},cols,rows);
     // Inner petals close over the hall like a bud. Slits open near the top.
-    petal(b,{r:spine,h:33.6,w:t=>tan*(spine(t)-fold(t))*(t<.74?1:1-((t-.74)/.26)**1.5),c:fold},cols,rows);
+    petal(b,{r:spine,h:33.6,w:t=>tan*(spine(t)-fold(t))*(t<.84?1:1-((t-.84)/.16)**1.4),c:fold},cols,rows);
     if(detail) {
       const p=wall(24.5*u,24.5*v,u,v);
       ogive(m,p,0,floor,13,7,0,night?glow(0xffd596):0x51646b);
