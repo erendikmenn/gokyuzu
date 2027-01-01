@@ -138,6 +138,8 @@ for (let i = 0; i < 60; i++) {
   assert.equal(ist.env.bank, null);
   assert.equal(ist.ctx.sunTurns, false);
   assert.equal((await world('?fogbank=0', { map: { id: 'world' } })).ctx.sunTurns, false);
+  // (WebGPU keeps the sun fixed in the grid, with surveys too)
+  assert.equal((await world('?fogbank=0', { map: { id: 'world', regions: {} }, renderer: Object.assign(card(), { isWebGPURenderer: true }) })).ctx.sunTurns, false);
   ist.env.setFogBank(true); assert.equal(ist.env.fogBankEnabled, false);
 }
 // Day, night, and both directions of a great-circle journey. A changed
