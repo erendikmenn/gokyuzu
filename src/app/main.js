@@ -535,7 +535,7 @@ async function start() {
     if (quality !== madeFor) liveQuality.show(quality);   // (picked while the world was being made)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
-    if (!handheld && !state.slowLine) loadBayMap(smallMap(focus));   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
+    if (!handheld && !state.slowLine) loadBayMap();   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
     // A World restore can still roll back during the separate terrain pass.
     if (!plan && !choice.duel && !cruiseMap) await prepareClouds();
   }
@@ -1294,9 +1294,7 @@ function simpleInnerGlass(rig) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 250); });   // (hidden tab: no rAF)
 const afterFrames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => afterFrames(n - 1, fn)));
-const DECK_WAIT = 2500, CARD_WAIT = 700, SHEET_WAIT = 800;   // ms
-/** What the small map shows at `p`: the world's own sheet, or else the map's picture. */
-const smallMap = (p) => state.world?.terrain?.chartAt?.(p)?.image;
+const DECK_WAIT = 2500, CARD_WAIT = 700;   // ms
 /** Waits until the card has done everything it was sent so far, at most `most` ms. */
 async function cardDone(most) {
   const gl = backend.isNode ? null : renderer.getContext(), until = performance.now() + most;
@@ -1339,14 +1337,6 @@ async function prewarm() {
     }
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
-    // On the world map the page draws the small map's sheet itself (asked for with the world, above): what is left of that
-    // belongs here, not in the flight's first seconds. The frames below paint it. The other maps have a picture, which is soon here.
-    const sheet = handheld || state.slowLine ? null : smallMap(state.view.position);
-    if (sheet) {
-      const from = performance.now();
-      await Promise.race([loadBayMap(sheet).catch(() => {}), sleep(SHEET_WAIT - (from - t))]);
-      info.mapMs = Math.round(performance.now() - from);
-    }
     // The loading screen starts to fade when the card is through with that frame, not when it has been sent: the drivers compile and place
     // things at their first use, and the page's gauges are painted for the first time in it. Two or three frames where that is quick.
     const drawn = performance.now();
