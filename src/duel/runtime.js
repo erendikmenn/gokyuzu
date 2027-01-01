@@ -15,14 +15,14 @@ export function createDuel(ctx) {
   // statistics: start, win / lose / draw (why, score, seconds), quit = the page was left or the round restarted
   const area=ctx.map==='tr'?String(state.spawn?.city||'').toLowerCase():ctx.map;
   const track=(st,more)=>trackEvent('duel',{st,lv:level,ar:area,ac:state.choice?.aircraftId,...more});
-  const quit=why=>{if(phase==='run'||phase==='countdown')track('quit',{why,sec:Math.round(match.elapsed)});};
+  const quit=why=>{if(phase==='run'||phase==='countdown'||phase==='impact')track('quit',{why,sec:Math.round(match.elapsed)});};
   window.addEventListener('pagehide',()=>quit('page'));
   const record=readRecord(store);
   const racer=createRacer(scene,touch,ctx.camera);
   const effects=duelEffects(ctx,racer.plane);
   const dir=new THREE.Vector3();
   const p={};
-  let phase='loading', match, countdown=0;
+  let phase='loading', match, countdown=0, aftermath=0;
   let replay=false, placed=false;
   let seed=roundNumber(state.choice.round??1+Math.floor(Math.random()*9999));
   const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || state.warming || state.leaving || document.hidden);
@@ -166,6 +166,12 @@ export function createDuel(ctx) {
         // both pilots together starting with the next flight snapshot.
         phase='run';stop(false);hud.draw(match,p);return;
       }
+      if(phase==='impact'){
+        aftermath+=dt;
+        effects.impact(match,dt,aftermath);
+        if (aftermath>=1.6) finish();
+        return;
+      }
       if(phase!=='run')return;
       Object.assign(previous,p);
       readPlayer();
@@ -173,7 +179,10 @@ export function createDuel(ctx) {
       stepFrame(match,dt,currentPlayer,sampleFloor);
       racer.update(match.bot,match.elapsed);
       effects.update(match,match.elapsed-before);
-      if(match.result)finish();
+      if (match.result?.reason==='down' && ctx.webgl) {
+        phase='impact';aftermath=0;
+        hud.draw(match,p);
+      } else if(match.result)finish();
       else hud.draw(match,p);
     },
     status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,elapsed:match.elapsed,

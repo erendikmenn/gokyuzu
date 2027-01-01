@@ -158,6 +158,11 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     const t=s.elapsed;
     const {you,enemy}=s;
     health(me,you.hp);health(them,enemy.hp);
+    if (s.result) {
+      for (const panel of [marker,edge,nose,threat,flash]) hide(panel,true);
+      fire.disabled=gun.disabled=flare.disabled=true;
+      return;
+    }
     const bot=s.bot;
     // All directions use the current camera matrix, even in free look and cockpit.
     camera.updateMatrixWorld();
