@@ -15,7 +15,7 @@ import { testMembers } from './test-members.mjs';
 const args = process.argv.slice(2), value = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const [host, origin] = args, rooms = Number(value('rooms', 1)), secs = Number(value('secs', 30)), url = `${host.replace('http', 'ws')}/online`;
 const ip = value('ip'), sockets = new Set();      // (--ip: a name this computer does not know yet)
-class Socket extends WebSocket { constructor(u) { super(u, { origin, ...(ip && { lookup: (h, o, done) => (o.all ? done(null, [{ address: ip, family: 4 }]) : done(null, ip, 4)) }) }); sockets.add(this); this.on('close', () => sockets.delete(this)); } }
+class Socket extends WebSocket { constructor(u) { super(u, { origin, ...(ip && { lookup: (h, o, done) => (o.all ? done(null, [{ address: ip, family: 4 }]) : done(null, ip, 4)) }) }); sockets.add(this); this.on('unexpected-response', (_q, res) => { console.log('refused', res.statusCode); this.terminate(); }); this.on('error', (e) => console.log('line', e.message)); this.on('close', () => sockets.delete(this)); } }
 const at = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : NaN; }, r2 = (x) => Math.round(x * 100) / 100;
 const until = async (f, what) => { const t = performance.now(); while (performance.now() - t < 15000) { if (f()) return Math.round(performance.now() - t); await new Promise((r) => setTimeout(r, 5)); } throw new Error(`never: ${what}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,7 +34,7 @@ try {
   let bots = 0, all = 0; b.on('states', (l) => { all++; bots += l.length; }); await wait(3000); say('bot records a second', Math.round(bots / 3));
   t = performance.now(); a.mark(b.slot); await until(() => b.players.find((p) => p.slot === a.slot)?.mark === b.slot, 'the mark'); say('a mark arrives, ms', Math.round(performance.now() - t));
   for (const s of sockets) s.terminate(); await until(() => a.link === 'off' && b.link === 'off', 'off'); say('back after the line dropped, ms', await until(() => a.link === 'on' && b.link === 'on', 'back'));
-  a.sendAway(a.players.find((p) => p.slot === b.slot)); await until(() => b.link === 'over', 'sent away'); say('sent away', [b.why, await why(c().enter({ ...base, name: 'x', room: a.room, pass: 'deneme', session: as(1) }))]); a.leave(); await wait(300);
+  a.sendAway(a.players.find((p) => p.slot === b.slot)); await until(() => b.link === 'over', 'sent away'); const d = c(); say('sent away', [b.why, await why(d.enter({ ...base, name: 'x', room: a.room, pass: 'deneme', session: as(1) }))]); d.leave();      // (24 lines for an address: none is left behind) a.leave(); await wait(1000); if (sockets.size) say('lines left open', sockets.size);
   // ---- full rooms
   const full = [];
   for (let r = 0; r < rooms; r++) { const o = { url, WebSocket: Socket }, first = await createBot({ ...o, create, k: 0, session: as(8 * r) }); full.push([first, ...await Promise.all([1, 2, 3, 4, 5, 6, 7].map((k) => createBot({ ...o, room: first.client.room, k, session: as(8 * r + k) })))]); await wait(300); }
