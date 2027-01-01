@@ -104,7 +104,7 @@ assert.equal(asker.texts.length, LIMITS.textBurst, 'and so have texts');
 
 // ---- nobody comes and goes without end
 let inside = 0;
-for (let i = 0; i < 200; i++) { const p = player('10.9.9.5').enter({ room: c1.me.room }); if (p.me) { inside++; p.say({ type: 'leave' }); } else assert.equal(p.last('no').why, 'busy'); }
+for (let i = 0; i < 200; i++) { const p = player('10.9.9.5').enter({ room: c1.me.room }); if (p.me) { inside++; p.say({ type: 'leave' }); } else assert.equal(p.last('no').why, 'slow'); }
 assert.equal(inside, LIMITS.entryBurst); t += 1100; assert.ok(player('10.9.9.5').enter({ room: c1.me.room }).me);
 
 // ---- rooms run out, and nobody makes them without end
@@ -185,5 +185,27 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
   const s = player('10.5.0.3').enter({ room: p.me.room }); assert.equal(s.me.slot, 1); assert.equal(s.me.players[0].mark, null, 'not on whoever takes the place');
   for (let i = 0; i < 9; i++) { t += 2000; p.say({ type: 'bot', aircraft: 'f16', x: 0, z: 0, y: 900, radius: 2000 }); } p.say({ type: 'mark', slot: 7 }); assert.equal(s.last('players').players[0].mark, 7); const u = player('10.5.0.4').enter({ room: p.me.room }); assert.equal(u.me.slot, 7); assert.equal(u.me.players[0].mark, null, "nor on whoever takes a bot's");
   assert.equal(rooms.info(p.me.room).inside, 3, 'bots are not people'); const z = s.texts.length; t += 5000; p.say({ type: 'mark', slot: null }); assert.equal(s.texts.length, z, 'no mark again: nobody is told');
+}
+// ---- a name is one player's in a room, and no person is called like a bot
+{
+  rooms = createRooms({ now: () => t }); const p = player('10.3.0.1').enter({ create, name: 'Işık' }), names = () => p.last('players').players.map((x) => x.name);
+  const q = player('10.3.0.2').enter({ room: p.me.room, name: 'ışık' }); player('10.3.0.3').enter({ room: p.me.room, name: 'Bot 1' }); p.say({ type: 'bot', aircraft: 'f35', x: 0, z: 0, y: 2000, radius: 2500 });
+  assert.deepEqual(names(), ['Işık', 'ışık 2', 'Pilot 3', 'Bot 1']);
+  q.link.closed(); player('10.3.0.2').enter({ room: p.me.room, name: 'ışık', token: q.me.token }); assert.deepEqual(names()[1], 'ışık 2', 'whoever comes back keeps it');
+}
+// ---- who has not moved for long gives the place up, and with it the room
+{
+  rooms = createRooms({ now: () => t }); const p = player('10.3.1.1').enter({ create }), q = player('10.3.1.2').enter({ room: p.me.room });
+  for (let m = 0; m < 25; m++) { t += 60000; p.fly(m * 100); q.fly(7); rooms.tick(); }
+  assert.equal(p.closed, null); assert.equal(q.closed, 4003); assert.equal(p.last('players').players.length, 1);
+}
+// ---- members behind one address do not use up each other's entries; and one address holds only so many rooms with people in them
+{
+  rooms = createRooms({ now: () => t, limits: { ...LIMITS, roomsHeldPerIp: 2 } });
+  const member = (id, ip = '10.3.2.1') => { const p = { texts: [] }; p.link = rooms.open({ ip, member: { id }, waiting: () => 0, close() {}, send: (d) => { if (typeof d === 'string') p.texts.push(JSON.parse(d)); } }); p.enter = (o) => { p.link.message(Buffer.from(JSON.stringify({ type: 'enter', version: VERSION, name: 'Ada', aircraft: 'f16', mode: 'unarmed', ...o })), false); return p.texts.at(-1); }; p.any = () => p.texts.find((m) => m.type === 'welcome'); return p; };
+  for (let i = 0; i < LIMITS.entryBurst + 5; i++) member('noisy').enter({ room: 'x'.repeat(22) });
+  assert.equal(member('noisy').enter({ create }).why, 'slow'); const one = member('m1'); one.enter({ create }); assert.ok(one.any());
+  const two = member('m2'); two.enter({ create }); assert.ok(two.any()); assert.equal(member('m3').enter({ create }).why, 'busy');
+  const three = member('m3', '10.3.2.2'); three.enter({ create }); assert.ok(three.any(), 'another address');
 }
 console.log('online-room ok');

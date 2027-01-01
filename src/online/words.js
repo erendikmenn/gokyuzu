@@ -88,6 +88,7 @@ export function whyText(why) {
     case 'elsewhere': return $t('Başka bir sekmeden veya cihazdan uçmaya başladın.');
     case 'pass': return $t('Oda şifreli. Doğru şifreyi yaz.');
     case 'sent-away': return $t('Odayı açan kişi seni odadan çıkardı.');
+    case 'idle': return $t('Uzun süredir kıpırdamadığın için odadan çıkarıldın.');
     case 'member': return $t('Girişinin süresi doldu. Yeniden giriş yap.');
     case 'mail': return $t('Bu e-posta adresine kod gönderilemedi. Adresi denetle.');
     case 'unknown': return $t('Bu adresle üyelik yok. Kayıt ol.');

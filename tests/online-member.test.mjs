@@ -34,6 +34,9 @@ assert.equal(await why(other.signIn('nobody@mail.example')), 'unknown');
 // ---- somebody who closed the page before the first code
 await make({ store: shelf() }).join('can@mail.example', 'Can'); const back = make({ store: shelf() }); await back.signIn('can@mail.example');
 assert.equal(await back.code(last().code), false, 'the address is proved, a second code signs in'); assert.equal(await back.code(last().code), true); assert.equal(back.now.name, 'Can');
+{      // a name somebody else typed for this address, and never finished, is not kept
+  await make({ store: shelf() }).join('nil@mail.example', 'Yabanci'); const own = make({ store: shelf() }); await own.join('nil@mail.example', 'Nil'); while (!await own.code(last().code)); assert.deepEqual(own.now, { name: 'Nil' });
+}
 // ---- signed out, ended from afar, deleted
 back.signOut(); assert.equal(back.now, null); assert.equal(await back.session(), null);
 await other.remove(); assert.equal(pool.users.has('ada@mail.example'), false); t += 3600e3; assert.equal(await m.session(), null, 'the other device is out too'); assert.equal(m.now, null); assert.equal(store.m.size, 0);

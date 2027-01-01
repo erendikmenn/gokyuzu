@@ -12,10 +12,10 @@ import { PATH } from '../../src/online/protocol.js';
 import { createRooms } from './room.mjs';
 
 export const TICK_HZ = 120;
-const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, RTT_MS = 250, RTTS = 32, OWED = 1 << 20, GOING_MS = 2000;
+const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, RTT_MS = 250, RTTS = 32, OWED = 1 << 20, GOING_MS = 2000, ASKED = 256, UNASKED = 50;
 
 // On the internet: lines that have not entered a room yet have little time and a share of their own, so that they shut nobody out.
-const OPEN = { helloMs: 10000, lines: 400, perIp: 24, outside: 200, outsidePerIp: 8 }, HOUSE = { helloMs: HELLO_MS, lines: CONNECTIONS, perIp: PER_IP, outside: CONNECTIONS, outsidePerIp: PER_IP };
+const OPEN = { helloMs: 10000, lines: 400, perIp: 40, outside: 200, outsidePerIp: 16 }, HOUSE = { helloMs: HELLO_MS, lines: CONNECTIONS, perIp: PER_IP, outside: CONNECTIONS, outsidePerIp: PER_IP };
 
 const local = new net.BlockList();
 for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);
@@ -103,17 +103,22 @@ export function attachOnline(server, { helloMs, beatMs = BEAT_MS, log = null, ga
         conn.member = member; delete m.session; m.name = member.name;
         pass(Buffer.from(JSON.stringify(m)), false);
       }
+      // (only what was asked is an answer, and only once: anything else is no measurement, and a flood of it ends the line)
+      const asked = new Map(); let asks = 0, unasked = 0;      // question → when
+      const ask = () => { asked.set(++asks, performance.now()); if (asked.size > ASKED) asked.delete(asked.keys().next().value); ws.ping(String(asks)); };
       const rtts = [];      // ms, the newest ones: the quickest of them is the line's own, the rest had to wait somewhere
       const conn = { ip, rtt: () => (rtts.length ? Math.round(Math.min(...rtts) * 10) / 10 : null), send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else { ws.send(data); log?.bytes(conn, 'out', data.length); } }, close: (code) => { ws.close(code); if (code === 1008) setTimeout(() => ws.terminate(), GOING_MS).unref(); }, waiting: () => ws.bufferedAmount }, link = rooms.open(conn);
       log?.opened(conn, req);
-      const timing = setInterval(() => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < OWED / 16) ws.ping(String(performance.now())); }, RTT_MS);
+      const timing = setInterval(() => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < OWED / 16) ask(); }, RTT_MS);
       const hello = setTimeout(() => { if (!link.inside) ws.terminate(); }, helloMs ?? MAX.helloMs);
       // (the browser answers this one by itself, also in a tab at the back whose timers sleep)
-      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, beatMs);
+      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ask(); }, beatMs);
       ws.on('pong', (data) => {
+        const n = data.length < 16 ? Number(data.toString() || NaN) : NaN, at = asked.get(n);
+        if (at === undefined) { if (++unasked > UNASKED) ws.terminate(); return; }
+        for (const k of asked.keys()) { if (k > n) break; asked.delete(k); }      // (a browser may answer the newest only)
         alive = true;
-        const ms = performance.now() - Number(data.toString() || NaN);
-        if (ms >= 0 && ms < 60000) { rtts.push(ms); if (rtts.length > RTTS) rtts.shift(); log?.rtt(conn, ms); }
+        const ms = performance.now() - at; rtts.push(ms); if (rtts.length > RTTS) rtts.shift(); log?.rtt(conn, ms);
       });
       ws.on('error', () => {});
       ws.on('message', (data, binary) => {

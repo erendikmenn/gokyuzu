@@ -29,7 +29,7 @@ const online = attachOnline(server, {
   log, gate: publicGate(String(E.ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)),
   members: E.AUTH_ISSUER && E.OPEN !== '1' ? { url: `${new URL(E.AUTH_ISSUER).origin}/`, client: E.AUTH_CLIENT } : null,
   verify,
-  limits: { ...LIMITS, rooms: Number(E.ROOMS || 10) },
+  limits: { ...LIMITS, rooms: Number(E.ROOMS || 10), roomsHeldPerIp: 4 },
 });
 server.headersTimeout = 10000; server.requestTimeout = 15000;
 server.listen(port, '127.0.0.1', () => console.log(`[online] on ${port}`));

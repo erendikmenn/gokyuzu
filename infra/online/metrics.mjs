@@ -46,6 +46,8 @@ const parsed = (l) => { try { return l ? [JSON.parse(l)] : []; } catch { return 
 export const readLines = (file) => readFileSync(file, 'utf8').split('\n').flatMap(parsed);
 const turn = () => new Promise((done) => { setImmediate(done); });
 
+const RTTS = 200;      // of one line between two of its lines in the file
+
 export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now = () => new Date(), everyMs = LINE_MS, write = null }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const conns = new Map(), steps = [], delay = monitorEventLoopDelay({ resolution: LOOP_MS }); delay.enable();
@@ -61,7 +63,7 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
   function put(line) {
     const t = now(), d = t.toISOString().slice(0, 10);
     if (write) { write({ at: t.toISOString(), ...line }); return; }
-    if (d !== day) { if (queue) { appendFileSync(join(dir, `${day}.jsonl`), queue, { mode: 0o600 }); queue = ''; } day = d; }
+    if (d !== day) { if (queue) { try { appendFileSync(join(dir, `${day}.jsonl`), queue, { mode: 0o600 }); } catch (e) { console.error('[online] log:', e.message); } queue = ''; } day = d; }
     if (queue.length < 4e6) queue += `${JSON.stringify({ at: t.toISOString(), ...line })}\n`;      // (a full disk never fills the memory too)
   }
   /** Files past their time leave one line without names, and are gone also when that line cannot be made. A little at a time: flights go on meanwhile. */
@@ -119,12 +121,12 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
       if (type === 'refused') details = { ...details, ...c.from };
       put({ type, session: c.session, ...details });
     },
-    rtt(conn, ms) { conns.get(conn)?.rtts.push(ms); },
+    rtt(conn, ms) { const r = conns.get(conn)?.rtts; if (r && r.length < RTTS) r.push(ms); },
     bytes(conn, way, n) { const c = conns.get(conn); if (c) c[way] += n; total[way] += n; },
     tick(ms, r, n) { steps.push(ms); rooms = r; connections = n; },
     closed(conn, code) {
       const c = conns.get(conn); if (c) gone(conn, c, code);
     },
-    close() { for (const t of [clock, writing, cleaning]) clearInterval(t); for (const [conn, c] of conns) gone(conn, c, 1012); everyone(); delay.disable(); if (queue && !write) { appendFileSync(join(dir, `${day}.jsonl`), queue, { mode: 0o600 }); queue = ''; } },
+    close() { for (const t of [clock, writing, cleaning]) clearInterval(t); for (const [conn, c] of conns) gone(conn, c, 1012); everyone(); delay.disable(); if (queue && !write) { try { appendFileSync(join(dir, `${day}.jsonl`), queue, { mode: 0o600 }); } catch (e) { console.error('[online] log:', e.message); } queue = ''; } },
   };
 }

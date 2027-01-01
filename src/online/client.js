@@ -106,6 +106,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       if (client.link === 'over' || client.link === 'new') return;
       if (e.code === 4001) { end('elsewhere'); return; }
       if (e.code === 4002) { end('sent-away'); return; }
+      if (e.code === 4003) { end('idle'); return; }
       if (client.link === 'on') { downAt = performance.now(); tries = 0; setLink('off'); }
       again();
     };

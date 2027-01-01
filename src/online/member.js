@@ -47,6 +47,8 @@ export function createMembers({ url, client, fetch: get = (...a) => globalThis.f
     keep({ client, id: result.IdToken, access: result.AccessToken, refresh: result.RefreshToken || kept?.refresh, until: (c.exp || 0) * 1000, name: c.nickname || '' });
     go(null);
   }
+  /** The name typed now, not the one of an earlier sign-up that was never finished (perhaps somebody else's). */
+  async function named(result) { const name = step?.name; signed(result); if (name && kept.name !== name) await members.rename(name).catch(() => {}); }
   const gone = (e) => ['NotAuthorizedException', 'UserNotFoundException'].includes(e.type);
   const begin = async (email, session) => {
     const a = await ask('InitiateAuth', { ClientId: client, AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: 'EMAIL_OTP' }, ...(session && { Session: session }) });
@@ -68,12 +70,12 @@ export function createMembers({ url, client, fetch: get = (...a) => globalThis.f
       const to = clean(email);
       try {
         const a = await ask('SignUp', { ClientId: client, Username: to, UserAttributes: [{ Name: 'email', Value: to }, { Name: 'nickname', Value: name }] });
-        go({ email: to, kind: 'new', session: a.Session });
+        go({ email: to, name, kind: 'new', session: a.Session });
       } catch (e) {
         if (e.why !== 'taken') throw e;
         // (somebody who never typed the first code: another one. A real member is told to sign in)
         try { await ask('ResendConfirmationCode', { ClientId: client, Username: to }); } catch { throw e; }
-        go({ email: to, kind: 'new', session: null });
+        go({ email: to, name, kind: 'new', session: null });
       }
     },
     async signIn(email) {
@@ -95,13 +97,13 @@ export function createMembers({ url, client, fetch: get = (...a) => globalThis.f
           go({ ...step, proof: true, session: a.Session || null });
         }
         let b; try { b = await begin(email, step.session); } catch (e) { if (!step.session || e.type !== 'NotAuthorizedException') throw e; b = await begin(email); }
-        if (b.AuthenticationResult) { signed(b.AuthenticationResult); return true; }
-        go({ email, kind: 'in', session: b.Session }); return false;
+        if (b.AuthenticationResult) { await named(b.AuthenticationResult); return true; }
+        go({ email, name: step.name, kind: 'in', session: b.Session }); return false;
       }
       try {
         const a = await ask('RespondToAuthChallenge', { ClientId: client, ChallengeName: 'EMAIL_OTP', Session: step.session, ChallengeResponses: { USERNAME: step.email, EMAIL_OTP_CODE: code } });
         if (!a.AuthenticationResult) { go({ ...step, session: a.Session || step.session }); throw fail('code'); }
-        signed(a.AuthenticationResult); return true;
+        await named(a.AuthenticationResult); return true;
       } catch (e) { if (e.type === 'NotAuthorizedException') go(null); throw e; }
     },
     async session(anew = false) {

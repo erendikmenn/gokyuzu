@@ -57,8 +57,10 @@ try {
   const b = await line(); enter(b, { session: token({ sub: 'u-2', nickname: 'Can' }) }); await until(() => b.said.length); assert.equal(b.said[0].why, 'busy', 'the server holds one room only');
   const c = await line(); let code = 0; c.on('close', (x) => { code = x; }); for (let i = 0; i < 8; i++) { enter(c, { session: 'x' }); await new Promise((r) => setTimeout(r, 20)); } await until(() => code); assert.equal(code, 1008, 'somebody who keeps trying is sent away');
   // lines without a session have a small share of each address; those who are in do not count
-  const idle = []; let shut = 0; for (let i = 0; i < 12; i++) await line().then((w) => idle.push(w), () => shut++);
-  assert.ok(idle.length <= 8 && shut >= 4, `${idle.length} open, ${shut} shut`); for (const w of idle) w.terminate();
+  const idle = []; let shut = 0; for (let i = 0; i < 24; i++) await line().then((w) => idle.push(w), () => shut++);
+  assert.ok(idle.length <= 16 && shut >= 8, `${idle.length} open, ${shut} shut`); for (const w of idle) w.terminate();
+  // answers nobody asked for end the line that sends them, and no other
+  let told = 0; b.on('close', () => { told++; }); for (let i = 0; i < 200; i++) b.pong(String(1000 + i)); await until(() => told); assert.equal(a.readyState, a.OPEN);
   a.close(); b.close();
 } finally { run.kill(); keys.close(); }
 console.log('online-public ok');

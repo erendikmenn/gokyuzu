@@ -15,10 +15,12 @@ import { botPath, botRecords } from './bot.mjs';
 
 export const LIMITS = {
   rooms: 100, roomsPerIp: 10, roomsPerMember: 3, roomsPerIpMs: 600000, passTries: 5, passTriesAll: 40, passMs: 60000, markMs: 1000,   // rooms at once; made from one address, by one member in ten minutes
-  entriesPerSec: 1, entryBurst: 60,                    // coming in, from one address
+  roomsHeldPerIp: Infinity,         // with people in them at once, opened from one address
+  entriesPerSec: 1, entryBurst: 60,                    // coming in: one member, or one address where there are none
+  entriesPerSecIp: 10, entryBurstIp: 300,              // all members behind one address (a school, a mobile network)
   statesPerSec: 80, stateBurst: 80, textsPerSec: 2, textBurst: 12, strikes: 600,   // (a connection that goes on over its limits is closed)
   strikeFade: 1,                    // strikes forgotten in a second: a line that stalls now and then is no flood
-  textBytes: 1024, emptyMs: 300000, modeMs: 3000,
+  textBytes: 1024, emptyMs: 300000, idleMs: 1200000, modeMs: 3000,
   perTick: 4,                       // records of one player passed on in one go
   waiting: 64 * 1024,               // bytes a slow line may owe before places are left out
   speed: 1200, slack: 400, reach: 2e6, floor: -500, roof: 40000,   // m/s, m: further than this is not flying
@@ -68,14 +70,21 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   const tell = (room, message) => { const text = JSON.stringify(message); for (const p of room.places) if (p?.conn) p.conn.send(text); };
   const everyone = (room) => tell(room, { type: 'players', players: listOf(room), owner: ownerOf(room) });
 
-  function mayEnter(ip) {
-    if (!entries.has(ip)) { if (entries.size >= 1000) entries.clear(); entries.set(ip, bucket(L.entriesPerSec, L.entryBurst, now)); }
-    return entries.get(ip)();
+  function mayEnter({ ip, member }) {
+    const may = (key, rate, burst) => { if (!entries.has(key)) { if (entries.size >= 5000) entries.clear(); entries.set(key, bucket(rate, burst, now)); } return entries.get(key)(); };
+    return member ? may(`member ${member.id}`, L.entriesPerSec, L.entryBurst) && may(ip, L.entriesPerSecIp, L.entryBurstIp) : may(ip, L.entriesPerSec, L.entryBurst);
+  }
+  /** A name somebody there has already gets a number, and nobody is called like a bot. */
+  function nameIn(room, slot, wanted) {
+    const name = wanted && !/^bot[\s_-]*\d*$/i.test(wanted) ? wanted : `Pilot ${slot + 1}`, taken = new Set(room.places.filter((p) => p && p.slot !== slot).map((p) => p.name?.toLocaleLowerCase('tr')));
+    let out = name; for (let n = 2; taken.has(out.toLocaleLowerCase('tr')); n++) out = `${name} ${n}`;
+    return out;
   }
   function mayMake({ ip, member }) {
     const t = now(), keys = [[ip, L.roomsPerIp], ...(member ? [[`member ${member.id}`, L.roomsPerMember]] : [])];
     const lists = keys.map(([k]) => (made.get(k) || []).filter((x) => t - x < L.roomsPerIpMs));
     if (lists.some((l, i) => l.length >= keys[i][1])) return false;
+    if ([...rooms.values()].filter((r) => r.ip === ip && someone(r)).length >= L.roomsHeldPerIp) return false;
     if (rooms.size >= L.rooms) {      // (an empty room is kept for those who come back, not before those who want to fly now)
       let old = null; for (const r of rooms.values()) if (!someone(r) && (!old || r.emptyAt < old.emptyAt)) old = r;
       if (!old) return false;
@@ -109,7 +118,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
     function enter(m) {
       if (me) return;
       if (m.version !== VERSION) return no('version');
-      if (!mayEnter(conn.ip)) return no('busy');
+      if (!mayEnter(conn)) return no('slow');
       const name = cleanName(m.name);
       if (!name.ok) return no(`name-${name.reason}`);
       if (!AIRCRAFT.includes(m.aircraft) || !MODES.includes(m.mode)) return no('bad');
@@ -126,7 +135,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         const back = { map: c.map, night: c.night === true, spawn: c.spawn, secret: m.create ? newId() : c.secret, owner: m.create ? sha(key).toString('base64url') : c.owner }, made = idOf(back, m.pass);
         if (!m.create && made !== m.room) return no('gone');      // (another password, or none, or another room)
         if (!mayMake(conn)) return no('busy');
-        target = { id: made, map: back.map, night: back.night, spawn: back.spawn, back, places: Array(MAX_PLAYERS).fill(null), emptyAt: now(), owner: 0, lock: m.pass ? digest(m.pass, back.secret) : null, wrong: [], tries: new Map(), away: new Set() };
+        target = { id: made, ip: conn.ip, map: back.map, night: back.night, spawn: back.spawn, back, places: Array(MAX_PLAYERS).fill(null), emptyAt: now(), owner: 0, lock: m.pass ? digest(m.pass, back.secret) : null, wrong: [], tries: new Map(), away: new Set() };
         if (key) m.key = key;
         rooms.set(target.id, target); log('open', conn, { map: c.map, reopened: !m.create });
       } else if (!target) return no('gone');
@@ -143,7 +152,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (slot < 0) return no('full');
         place = target.places[slot] = { slot, token: newId(), pending: [], last: null, at: 0, epochAt: -1e9, member: conn.member?.id ?? null };
       }
-      Object.assign(place, { name: name.name || `Pilot ${place.slot + 1}`, aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, pending: [], leftAt: 0, mark: null, markAt: -1e9 });
+      Object.assign(place, { name: nameIn(target, place.slot, name.name), movedAt: now(), aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, pending: [], leftAt: 0, mark: null, markAt: -1e9 });
       const holds = typeof m.key === 'string' && m.key.length < 50 && same(sha(m.key).toString('base64url'), target.back.owner); if (holds) target.owner = place.slot;      // (whoever opened it has it again, also after a restart)
       room = target; me = place; log('enter', conn, { room: room.id, member: conn.member?.id ?? null, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });
       conn.send(JSON.stringify({ type: 'welcome', room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room), owner: ownerOf(room), locked: !!room.lock, reopen: room.back, ...(holds && { key: m.key }) }));
@@ -159,12 +168,14 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       r[0] = me.slot; r[2] &= FLAGS;
       const x = v.getInt32(8, true) / 100, y = v.getInt32(12, true) / 100, z = v.getInt32(16, true) / 100;
       if (Math.abs(x) > L.reach || Math.abs(z) > L.reach || y < L.floor || y > L.roof) return strike();
-      if (me.last) {
+      if (!me.last) me.movedAt = t;
+      else {
         const o = new DataView(me.last.buffer), d = Math.hypot(x - o.getInt32(8, true) / 100, y - o.getInt32(12, true) / 100, z - o.getInt32(16, true) / 100);
         if (d > L.slack + L.speed * (t - me.at) / 1000) {          // further than an aircraft gets: a new start, once a second
           if (me.last[1] === r[1] || t - me.epochAt < 1000) return strike();
           me.epochAt = t;
         }
+        if (d > 0.5) me.movedAt = t;
       }
       me.last = r; me.at = t;
       conn.states = (conn.states || 0) + 1;
@@ -237,6 +248,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (!p) continue;
         if (p.bot) { if (!watched) p.last = null; else { p.pending = botRecords(p.bot, p.slot, t, L.perTick); if (p.pending.length) { p.last = p.pending.at(-1); some = true; } } continue; }
         if (!p.conn && t - p.leftAt > HOLD_MS) { room.places[p.slot] = null; left = true; continue; }
+        if (p.conn && t - p.movedAt > L.idleMs) { const old = p.conn; log('idle', old, {}); p.conn = null; room.places[p.slot] = null; old.close(4003); left = true; continue; }      // (a forgotten tab does not keep a room)
         if (p.pending.length) some = true;
       }
       if (some) {

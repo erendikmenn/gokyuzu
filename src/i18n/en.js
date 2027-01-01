@@ -2864,6 +2864,7 @@ export const texts = {
   'Boş bırakırsan Pilot': 'Leave it empty for Pilot',
   'Bu ismi kullanamazsın. En çok 16 harf, rakam, boşluk, _ veya -. Link, telefon numarası ve kaba söz olmaz.': 'This name cannot be used. At most 16 letters, digits, spaces, _ or -. No links, phone numbers or rude words.',
   'Bu oda artık yok.': 'This room no longer exists.',
+  'Uzun süredir kıpırdamadığın için odadan çıkarıldın.': 'You were taken out of the room because you had not moved for a long time.',
   'Başka bir sekmeden veya cihazdan uçmaya başladın.': 'You started flying in another tab or on another device.',
   'Bu uçakla online uçuş henüz yok.': 'This aircraft cannot fly online yet.',
   'Davet linkini kopyala': 'Copy the invite link',
