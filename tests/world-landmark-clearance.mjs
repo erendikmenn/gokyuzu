@@ -33,6 +33,19 @@ const through={
   esplanade:{1926:10},
   // Platform roofs behind the brick building.
   'tokyo-station':{2376:20,2435:5},
+  // Malls and garages under the towers.
+  'lotte-world-tower':{8734:5},
+  // The map draws the hall twice, once with the forecourt round it.
+  'shanghai-wfc':{8949:5},
+  'citic-tower':{9102:5},
+  // Side gates which lean on the terrace, and the walls which end at the gates.
+  'forbidden-city':{369:13,507:[5,12.9,14.7],14:11,18:11},
+  'meridian-gate':{156:17,135:17},
+  tiananmen:{818:6,551:6,58:6},
+  // Corridors behind the throne hall.
+  gyeongbokgung:{1745:5},
+  // Open pavilions and small shrines at the edges of the terraces.
+  'wat-phra-kaew':{23:5,19:5,21:5,12:5},
   // The offices which lean on the corner towers of the court.
   badshahi:{1213:5,451:5,880:5,336:5},
 };
@@ -78,7 +91,7 @@ function clearOfWalls(poly,rings,support) {
 
 export function checkClearance(site,neighbours) {
   const podium=podiums[site.id],own=through[site.id]||{};
-  const mine=p=>Math.abs(own[p.area]-p.height)<.5;
+  const mine=p=>[own[p.area]].flat().some(h=>Math.abs(h-p.height)<.5);
   for(const area in own)assert.ok(neighbours.some(p=>p.area===+area&&mine(p)),site.id+' retained its '+area+' m² lot of '+own[area]+' m, has '+neighbours.filter(p=>p.area===+area).map(p=>p.height));
   for(const detail of [false,true]) {
     const g=landmarkGeometry(site,0,detail),pos=g.attributes.position,idx=g.index.array;

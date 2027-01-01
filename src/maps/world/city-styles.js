@@ -1,5 +1,5 @@
 import { towerFinish } from './city-facade-palette.js';
-import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,regionalTower,rampart } from './city-regions.js';
+import { fallbacks,noFactory,regionalLayer,regionalPlace,regionAt,regionalStyle,regionalTint,deckTint,regionalTower,rampart } from './city-regions.js';
 
 // The same cell order, physical repeat lengths and storey counts as the
 // SF packs at all resolutions. A small table lets the paint worker build
@@ -180,6 +180,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   if(region&&!place&&roof===named.roof_tile)roof=region.roof;
   if(!place&&!tags['roof:material']&&(region?.deck&&roof===named.roof_tar||country?.noBays&&roof===named.roof_concrete&&wall!==named.parking))roof=named[country.deck];
+  const painted=!place&&!freeWall&&!tags['roof:material']&&deckTint(region,roof,key>>>24);
+  if(painted)roof=named[region.deck];
   const [most,highest]=region?.pitched||[450,16];
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
   // A source shape and a measured roof rise take priority over inference.
@@ -194,9 +196,9 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
     ?named.rear_stucco:wall===named.victorian?named.house_siding:null;
   const style={wall,side,rear,ground,roof,pitched,gable,pyramid:shape==='pyramidal',
     rise:rise>0&&rise<=7?rise:0,tint:tower?.tint||(wall.regional?regionalTint(wall,key>>>24):pick(paint,key>>>13)),
-    roofTint:roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
+    roofTint:painted||(roof.regional?regionalTint(roof,key>>>24):pick(roof===named.roof_tile?tile:roof===named.roof_shingle?asphalt:
       paint===limestone&&(roof===named.roof_membrane||roof===named.roof_gravel)?limestone:
-      roof===named.roof_metal?industrialPaint:concrete,key>>>17)};
+      roof===named.roof_metal?industrialPaint:concrete,key>>>17))};
   if(freeWall)style.rampart=true;
   if(freeWall&&!place)style.roofTint=style.tint;
   if(tower)style.tower=tower;
