@@ -4,7 +4,7 @@
 import { heightSurvey,heightTags } from './city-height-survey.js';
 import { classifyRings } from '@mapbox/vector-tile';
 import { dimensions, featureSeed } from './city-styles.js';
-import { regionalHeight,wholePalace } from './city-regions.js';
+import { regionalHeight,wallShape,wholePalace } from './city-regions.js';
 
 function signedArea(ring) {
   let sum=0;
@@ -21,12 +21,48 @@ function within(rings,x,y) {
   return hit;
 }
 
+// Walk around a thin plan. A town wall has open ground on most of its outline
+// and is thin apart from its towers. The front of a house leans on the house,
+// a school with long wings has a thick part, a canopy covers a platform. The
+// front of a high house can stand a few metres off in the map, and a wing of
+// three storeys has a building at its end. No house is 300 m long: a wall like
+// that of Ávila may have more towers, and more houses that lean on it.
+function standsFree(rings,near,scale,barred,height) {
+  const reach=height>7?[1,3,6]:[1];
+  let all=0,open=0,deep=0,bar=0,joined=0;
+  for(const r of rings)for(let i=1;i<r.length;i++) {
+    const a=r[i-1],dx=r[i].x-a.x,dy=r[i].y-a.y,length=Math.hypot(dx,dy);
+    if(!length)continue;
+    const nx=dy/length/scale,ny=-dx/length/scale,count=Math.ceil(length*scale/3),share=length/count;
+    for(let k=.5;k<count;k++) {
+      const x=a.x+dx*k/count,y=a.y+dy*k/count;
+      all+=share;
+      const built=reach.find(d=>{
+        const u=x+d*nx,v=y+d*ny;
+        return near.some(q=>q[0]<=u&&q[2]>=u&&q[1]<=v&&q[3]>=v&&within(q[4],u,v));
+      });
+      if(!built)open+=share;
+      if(built===1)joined+=share;
+      if(within(rings,x-8*nx,y-8*ny))deep+=share;
+      if(barred(x,y))bar+=share;
+    }
+  }
+  const long=all*scale>=600;
+  return open>=.65*all&&(height<=10||joined<(long?.25:.12)*all)&&deep<(long?.2:.15)*all&&bar<.3*all;
+}
+
+const touches=(rings,near,scale)=>near.length>0&&rings[0].some(a=>near.some(q=>q[4][0].some((b,i,r)=>{
+  if(!i)return false;
+  const c=r[i-1],dx=b.x-c.x,dy=b.y-c.y,t=Math.max(0,Math.min(1,((a.x-c.x)*dx+(a.y-c.y)*dy)/(dx*dx+dy*dy||1)));
+  return Math.hypot(a.x-c.x-t*dx,a.y-c.y-t*dy)*scale<.6;
+})));
+
 // The packer of the skyline archive keeps the source heights (sets=false).
 export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
-  const palaces=[],boxes=[],raised=[];
+  const palaces=[],boxes=[],raised=[],thin=[],concealed=[];
   const wet=(a,b)=>zones.submerged?.(a/zones.step+zones.width/2,b/zones.step+zones.width/2);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
@@ -41,7 +77,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
       const u=(x0+x1)/2,v=(z0+z1)/2;
-      if(!hidden)boxes.push([x0,z0,x1,z1]);
+      (hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
       // A palace of which the map has only a few parts keeps its outline.
       const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
       if(hidden&&!whole)continue;
@@ -65,7 +101,9 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       const zone=zones.landUse(cx,cz);
       const dims=dimensions(heights?heightTags(tags,heights.get(key)):tags,area,key,zone);
       if(!dims)continue;
-      if(whole){dims.height=whole;palaces.push({rings,height:whole});}
+      // The outline of a fortress wall follows the slope as well.
+      const slim=whole&&area<3*perimeter;
+      if(whole){dims.height=whole;palaces.push({rings,height:whole,slim});}
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
@@ -75,6 +113,10 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // with a pool belongs to no boat.
       const height=sets&&!whole&&dims.height===5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
+      if(slim)result.at(-1).freeWall=true;
+      if(sets&&!hidden&&wallShape({area,perimeter,...dims,rings,tags},true))
+        thin.push([result.at(-1),dims.height,boxes.at(-1),
+          !/^(industrial|railway)$/.test(zone)&&wallShape({area,perimeter,...dims,rings,tags})]);
       if(height>dims.height&&area<400)raised.push([result.at(-1),dims.height,boxes.at(-1)]);
     }
   }
@@ -91,13 +133,41 @@ export function footprints(layer,span,x,y,zones,sets=true) {
     for(const [p,height,b] of raised)
       if(!each(b,gap,k=>grid.get(k)?.some(q=>q!==b&&q[0]<b[2]+gap&&q[2]>b[0]-gap&&q[1]<b[3]+gap&&q[3]>b[1]-gap)))p.height=height;
   }
+  // A town wall keeps the height of the map too. The map often cuts one wall
+  // into pieces, so what is as thin and goes on from a wall is one as well.
+  const barred=(u,v)=>{
+    const cx=(u-extent/2)*scale,cz=(v-extent/2)*scale;
+    return zones.platform?.(cx,cz)||wet(cx,cz);
+  };
+  const around=(b,list)=>{
+    const pad=7/scale;
+    return list.filter(q=>q!==b&&q[0]<b[2]+pad&&q[2]>b[0]-pad&&q[1]<b[3]+pad&&q[3]>b[1]-pad);
+  };
+  const walls=[],solid=thin.length?boxes.concat(concealed):boxes;
+  let rest=thin;
+  for(let found=true;found&&rest.length;) {
+    found=false;
+    rest=rest.filter(([p,height,b,sure])=>{
+      if(!sure&&!touches(p.rings,around(b,walls),scale))return true;
+      if(standsFree(p.rings,around(b,solid),scale,barred,height)) {
+        p.freeWall=true;p.height=height;
+        walls.push(b);found=true;
+      }
+      return false;
+    });
+  }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
   if(!palaces.length)return result;
   // The skyline archive has no outline of a palace, but its lower parts:
   // place counts the buildings of the archive up to this one.
   let place=0;
   for(const p of result)p.place=p.tags.hide_3d?place:++place;
-  // The lower parts of a palace share the walls of its outline.
-  return result.filter(p=>p.tags.hide_3d||!palaces.some(q=>p.height<=q.height&&
-    within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2)));
+  // The lower parts of a palace share the walls of its outline. Battlements
+  // go up and down with the wall below them.
+  return result.filter(p=>{
+    if(p.tags.hide_3d)return true;
+    const q=palaces.find(q=>within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2));
+    if(q?.slim&&p.base>=q.height-1)p.freeWall=true;
+    return !(p.height<=q?.height);
+  });
 }

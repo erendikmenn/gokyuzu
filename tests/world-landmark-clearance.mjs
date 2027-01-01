@@ -15,6 +15,8 @@ const podiums={
 // tower, passages between the halls of a mosque. Area in square metres and
 // height in metres: a lot which changes in either is looked at again.
 const through={
+  // The wall of the Arsenal, which runs into the corner tower.
+  'kremlin-wall':{1030:12},
   // The passages between the halls and the entrances before them.
   'masjid-al-haram':{1347:15,353:25,313:25,33:25,30:25,259:21,281:21,275:21,276:21},
   'makkah-clock':{32293:80},

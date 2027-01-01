@@ -128,6 +128,92 @@ const surveyed={
   'tyn-church':[17,43,44,86,91,95,103,618,1716],
   'prague-town-hall':[16,30,43,47,88,90,141,252,263,334],
   'zizkov-tower':[17,17,28,30,38,102,102,375,380,407],
+  'stephansdom':[14,14,15,18,19,20,22,24,27,28,28,29,30,38,42,43,44,45,47,47,49,50,52,52,53,
+    53,66,66,70,71,92,93,93,99,101,102,102,104,104,111,113,115,126,129,141,157,176,223,227,
+    248,269,322,345,375,846,2022],
+  'schonbrunn':[13,13,16,16,16,16,16,19,24,24,25,25,32,38,50,79,135,140,140,142,208,217,245,
+    328,501,671,907,5159],
+  'karlskirche':[13,13,17,20,20,29,34,79,82,93,98,109,114,777],
+  'vienna-city-hall':[12,12,13,23,23,23,24,41,43,47,48,50,50,51,51,52,52,74,87,87,102,106,140,
+    141,157,162,173,179,222,354,356,383,497,950,1556,14519],
+  'riesenrad':[13,13,14,14,16,16,16,16,29,48,56,56],
+  'hungarian-parliament':[15,15,15,15,15,15,15,15,16,16,16,16,16,16,17,17,21,22,26,29,30,30,30,
+    30,30,30,30,30,31,33,34,50,53,53,53,53,53,53,54,56,57,59,59,59,59,59,60,60,60,60,60,
+    60,60,60,61,61,61,61,61,61,61,61,61,61,61,61,61,61,61,61,61,61,63,63,63,63,63,63,63,
+    63,63,64,65,65,65,65,65,65,65,65,65,65,65,66,66,66,66,66,66,66,66,66,66,66,67,67,67,
+    69,69,69,69,71,79,80,99,100,100,100,272,276,289,291,420,511,560,875,875,1191,1411,1421,
+    14245],
+  'buda-castle':[2723,19863],
+  'chain-bridge':[301,305],
+  'st-stephens-basilica':[20,23,43,44,44,44,71,76,78,112,117,360,529,1579,1996,3560],
+  'matthias-church':[27,29,30,39,42,47,61,62,63,64,68,75,75,93,114,114,114,116,135,179,189,348,
+    841,950,1242],
+  'palace-of-culture':[108,157,286,411,603,1325,1352,1358,1367,1378,1429,1751,2806,2881,17654,19734],
+  'warsaw-royal-castle':[12,14,15,18,29,30,31,36,40,42,47,49,50,53,55,66,67,67,69,71,80,81,87,88,
+    141,193,277,295,316,392,432,483,498,506,539,549,553,622,680,3140],
+  'national-stadium-warsaw':[12,12,12,13,13,13,13,13,13,13,13,13,13,14,14,14,14,14,14,14,14,14,
+    14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,
+    16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,
+    16,16,16,16,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,18,19,20,21,21,22,
+    22,23,23,25,25,26,66,67,73,75,75,75,82,82,84,88,89,92,95,96,102,116,124,150,174,179,180,
+    180,181,182,183,185,185,186,187,187,188,189,189,190,190,192,192,192,193,239,256,265,267,267,
+    270,270,271,272,276,280,281,281,284,284,285,285,286,289,289,290,291,295,302,302,307,308,309,
+    312,313,313,315,316,316,321,328,330,331,335,340,341,347,348,348,350,359,368,368,369,371,372,
+    374,375,375,377,388,388,390,391,392,395,397,401,406,412,415,446,451,472,472,472,473,474,474,
+    474,476,477,477,478,478,481,481,481,481,481,481,487,492,493,495,495,495,521,523,574,574,576,
+    578,578,578,585,592,598,599,603,608,627,628,638,688,693,722,726,734,756,1600,2597,4252,9978,
+    21218,23726,39987,53398,72563],
+  'christiansborg':[17,33,45,45,56,70,191,226,278,290,329,7752],
+  'marble-church-copenhagen':[14,21,21,22,22,25,26,37,47,50,59,66,66,68,68,73,98,301,525,1010,
+    1674],
+  'our-saviour-copenhagen':[75,110,133,830,871,1055,1576,1698],
+  'rosenborg':[12,15,17,20,26,28,31,31,33,35,43,486,625],
+  'stockholm-city-hall':[25,25,27,30,31,70,91,265,334,351,568,950,964,987,1281,1410,1514],
+  'stockholm-palace':[18,187,209,269,338,346,363,465,467,502,510,514,548,798,799,817,7116],
+  'riddarholmen-church':[27,31,36,41,46,47,52,56,67,96,113,196,259,538],
+  'stockholm-globe':[5383,7940,8722,12504],
+  'saint-basil':[12,12,12,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,14,14,14,14,
+    14,14,14,14,14,14,14,14,14,14,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,16,16,16,
+    16,16,16,16,16,16,16,16,16,16,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,18,18,18,
+    18,18,18,18,19,19,19,19,19,19,19,19,19,19,19,19,19,19,19,19,19,20,20,20,20,20,20,20,
+    20,20,20,21,21,21,21,21,21,21,22,22,22,22,22,23,23,23,23,23,23,23,23,23,23,23,24,24,
+    24,24,24,24,24,24,24,24,24,24,24,25,25,25,25,25,25,26,26,26,26,26,27,27,27,27,27,27,
+    27,27,27,27,27,28,29,29,29,29,30,30,30,30,30,30,31,31,31,31,31,31,32,32,33,34,34,36,
+    36,36,36,36,36,37,37,37,38,38,39,39,39,39,40,40,40,41,42,42,42,42,42,43,43,43,43,43,
+    44,44,44,44,44,45,45,46,48,49,50,50,50,50,51,51,51,52,52,52,52,52,53,54,55,56,56,56,
+    56,57,58,58,58,59,60,60,60,61,61,62,62,63,63,63,65,65,65,65,66,67,67,67,68,68,71,77,
+    77,78,78,96,134,142,144,149,157,195,275,530,783,831],
+  'kremlin-wall':[13,18,20,21,21,24,27,29,30,31,31,33,35,43,45,46,50,52,53,53,58,58,68,68,71,72,
+    74,83,94,99,105,107,117,117,149,149,151,179,191,206,223,228,230,313,452,633],
+  'kremlin-cathedrals':[12,12,12,12,13,13,13,13,14,14,14,14,14,15,15,16,16,16,16,16,16,17,17,17,
+    18,18,18,18,18,18,18,19,19,19,20,20,20,20,20,21,21,21,21,22,22,23,23,24,24,26,26,27,27,28,29,
+    30,30,30,30,32,33,35,35,35,35,35,37,38,39,39,39,39,39,40,41,41,41,42,42,42,42,44,45,45,46,46,
+    46,46,47,47,47,48,48,48,48,49,51,52,53,54,55,58,61,62,63,64,65,65,67,70,71,72,73,74,76,77,77,
+    77,77,77,82,83,85,87,91,94,100,100,103,103,103,104,118,125,127,132,134,135,144,163,172,174,
+    175,177,194,195,200,200,212,248,256,257,259,309,314,350,366,393,406,593,740,968,979,989],
+  'christ-the-saviour':[13,13,13,13,14,15,15,15,15,16,17,17,17,18,18,19,19,19,19,21,21,21,21,21,
+    21,21,21,21,21,21,22,23,23,23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,24,24,25,25,25,26,26,
+    26,26,26,26,26,26,26,27,28,28,34,34,34,36,42,44,44,47,55,55,57,57,59,60,61,61,62,63,68,68,68,
+    68,68,68,69,70,72,73,74,75,76,76,76,76,77,77,78,78,80,80,81,81,85,86,86,86,86,86,86,87,87,87,
+    88,89,89,89,91,91,94,95,99,101,102,102,102,104,110,112,115,115,118,118,118,118,118,118,118,
+    118,120,120,121,121,121,122,122,122,123,123,123,124,125,125,126,128,133,134,134,134,193,194,
+    196,200,203,212,218,219,223,224,224,226,228,260,261,262,268,279,303,305,308,309,366,372,372,
+    377,510,842,844,881,915,938,959,1006,1175,1727,1803,26815],
+  'bolshoi':[14,14,14,14,15,15,15,15,15,15,15,15,15,16,16,16,16,16,16,16,16,16,16,16,16,16,
+    16,16,16,16,16,16,16,16,27,28,32,33,34,68,92,99,191,203,210,231,252,296,312,364,388,411,
+    790,822,848,894,1203,3578],
+  'moscow-university':[17,30,33,33,33,41,43,44,54,54,58,60,60,62,73,75,77,77,105,152,158,168,
+    187,199,231,304,440,525,559,567,575,597,663,682,753,827,850,947,947,1198,1440,1560,1617,1623,
+    1690,2082,2091,2242,2355,2362,2383,2445,2524,2697,2821,2916,3044,3044,3210,3251,3443,3464],
+  'ostankino':[15,22,22,22,22,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,23,24,24,24,24,24,
+    24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,25,25,
+    25,25,25,25,25,25,26,26,32,50,50,109,109,109,195,195,195,195,195,195,224,224,237,257,269,
+    274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,274,
+    274,274,307,344,344,407,407,407,407,407,407,407,599,599,599,599,599,599,599,599,599,599,656,
+    1601],
   'burj-khalifa':[42,43,48,71,72,83,94,98,103,143,149,156,159,170,174,176,179,181,183,217,218,222,240,240,241,
     405,406,408,850,874,968],
   'burj-al-arab':[1261,4439],
@@ -204,6 +290,8 @@ const adjoining={
 // index its tiles by the packed planet (planet53) instead of one by one.
 const root=process.env.LANDMARK_OSM||'.cache/simge51/';
 const manifest=existsSync(root+'map.json') && JSON.parse(readFileSync(root+'map.json','utf8'));
+// A named archive that is not there is a mistake, such as a missing slash.
+assert.ok(manifest||!process.env.LANDMARK_OSM,'no '+root+'map.json');
 // Optional uncompressed reference tiles from the same provider cover
 // buildings outside the airport test extract, also entirely offline.
 const extra={
@@ -217,6 +305,17 @@ const extra={
   'osm/8388-5494':root+'ref/8388-5494.pbf',
   'osm/8847-5550':root+'ref/8847-5550.pbf',
   'osm/8848-5550':root+'ref/8848-5550.pbf',
+  'osm/8934-5682':root+'ref/8934-5682.pbf',
+  'osm/8938-5680':root+'ref/8938-5680.pbf',
+  'osm/9058-5728':root+'ref/9058-5728.pbf',
+  'osm/9058-5729':root+'ref/9058-5729.pbf',
+  'osm/9149-5394':root+'ref/9149-5394.pbf',
+  'osm/8765-5128':root+'ref/8765-5128.pbf',
+  'osm/9013-4818':root+'ref/9013-4818.pbf',
+  'osm/9014-4818':root+'ref/9014-4818.pbf',
+  'osm/9014-4821':root+'ref/9014-4821.pbf',
+  'osm/9900-5125':root+'ref/9900-5125.pbf',
+  'osm/9903-5116':root+'ref/9903-5116.pbf',
 };
 // Extracts differ: some have no tile of Rome, others none of Los Angeles. A
 // coordinate that is far off must not pass for a missing tile.
@@ -230,6 +329,8 @@ const eastAsia=['oriental-pearl','shanghai-tower','shanghai-wfc','jin-mao','n-se
 const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-tower','rogers-centre','toronto-city-hall','us-capitol','washington-monument',
   'willis-tower','john-hancock','marina-city','gateway-arch','space-needle','freedom-tower','fontainebleau','los-angeles-city-hall','capitol-records',
   'griffith-observatory','hollywood-sign'];
+// Cities whose tiles come from an archive of the whole planet.
+const onPlanet=[...america,...eastAsia];
 function range([hash,offset,length]) {
   assert.match(hash,/^[0-9a-f]{24}$/);
   assert.ok(Number.isSafeInteger(offset)&&offset>=0&&Number.isSafeInteger(length)&&length>0&&length<=24*1024*1024);
@@ -255,8 +356,9 @@ const cache=new Map(),audited=new Set();
 function readTile(key) {
   if(packed.has(key)){const b=packed.get(key);return b[0]===31?gunzipSync(b):b;}
   if(!manifest[key]) {
-    const file=extra[key];
-    if(!file||!existsSync(file))return;
+    // A site near the edge of its tile needs the tile next door too.
+    const file=extra[key]||root+'ref/'+key.slice(4)+'.pbf';
+    if(!existsSync(file))return;
     assert.ok(statSync(file).size<6000000);
     return readFileSync(file);
   }
@@ -358,40 +460,73 @@ function checkSkirt(site,grid,angle) {
   layer.dispose();
 }
 
-// Parts which go without a counterpart. Palaces: ramps, guard rooms and eaves
-// of less than 130 m². Stadium: low rooms half under the edge of the steel.
-const slight={'forbidden-city':[130],'meridian-gate':[130],tiananmen:[130],gyeongbokgung:[130],'birds-nest':[185,160]};
-function checkReplacement(site,parts,around=[]) {
-  const [below=0,above=0]=slight[site.id]||[],small=p=>p.area<below&&p.area>above&&p.height<(above?6:99);
-  parts=parts.filter(p=>!small(p));
+// Parts that a model leaves out, by area: the skylights of the Capitol's
+// visitor centre lie in the pavement. The thin rim around the crown of the
+// Chrysler Building and the last sections of the CN Tower's mast are drawn
+// more slender than their outlines. The steps round the open crown of
+// Shanghai Tower are a thin parapet, a canopy is missing at the foot of Lotte
+// World Tower, and low rooms hide under the steel of the National Stadium.
+const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
+  'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,174,184]};
+// Ramps, guard rooms and side gates of less than 130 m² between the halls of a
+// palace are left out. The map splits its roofs into rims and steps which no
+// model repeats, so a hall need only stand there; its height has a test of its own.
+const palaces=['forbidden-city','meridian-gate','tiananmen','gyeongbokgung'];
+// Of these large parts more stays open: the 1 m terrace of the Capitol, the
+// deck around the pools of the Fontainebleau and the Edge, whose floor lies
+// at the foot of its part. Shanghai Tower turns where the map has straight
+// steps, and its crown is open. The bowl of the stadium, the podium round the
+// World Financial Center, the yards of two palaces, the lake side of the opera,
+// the sloping roof of CCTV and the seams of Lotte differ by some metres.
+const open=[10437,21260,1003,486,1817,2877,6534,928,2293,2684,4554,8577,9628,12820,12545,1787,1628,4641,27681,9296,4208,4463];
+function checkReplacement(site,parts) {
+  // A close neighbour of the site may be the one that stands on a part.
+  const grid=freeGrid(site);
+  const near=landmarkSites.map(s=>[s,...grid.fwd(s.lon,s.lat)]).filter(([s,x,n])=>s===site||Math.hypot(x,n)<450);
   // A bounding-box centre can lie outside a concave footprint. Probe only
   // inside actual plan triangles, including the small corner ornaments.
-  const samples=parts.map(({area,base,rings})=>{
+  const samples=parts.filter(p=>!bare[site.id]?.includes(p.area)&&!(palaces.includes(site.id)&&p.area<130)).map(({area,base,rings})=>{
     const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
     const faces=ShapeUtils.triangulateShape(outer,holes);
     const vertices=[outer,...holes].flat();
-    let points=faces.map(([a,b,c])=>vertices[a].clone().add(vertices[b]).add(vertices[c]).multiplyScalar(1/3));
-    // An eave is a ring of a few metres round the roof.
-    if(base&&site.id==='meridian-gate')points=points.flatMap(p=>[p,...[[4,0],[-4,0],[0,4],[0,-4]].map(([x,z])=>new Vector2(p.x+x,p.y+z))]);
-    return {area,base,points};
+    // Weigh every triangle by its area, at the centres of four pieces or, of a
+    // large one, up to 64: four points miss a strip along a long side.
+    const points=[];
+    for(const face of faces) {
+      const [a,b,c]=face.map(i=>vertices[i]);
+      const size=Math.abs((b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y))/2;
+      const n=Math.min(8,Math.max(2,Math.ceil(Math.sqrt(size)/4)));
+      for(let i=0;i<n;i++)for(let j=0;i+j<n;j++)for(const t of i+j<n-1?[1/3,2/3]:[1/3]) {
+        const u=(i+t)/n,v=(j+t)/n,w=1-u-v;
+        points.push([a.x*u+b.x*v+c.x*w,a.y*u+b.y*v+c.y*w,size/n/n]);
+      }
+    }
+    const total=points.reduce((sum,p)=>sum+p[2],0);
+    assert.ok(Math.abs(total-area)<=1+.05*area,site.id+' '+area+' m² part measures '+total);
+    return {area,base,points,total};
   });
-  // The roofs of a hall are drawn lower than the map starts its upper storeys.
-  const share=slight[site.id]?.[0]===130?.75:1;
+  const share=palaces.includes(site.id)?0:1;
   const ray=new Raycaster(new Vector3(0,1500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const detail of [false,true]) {
-    const mesh=new Mesh(landmarkGeometry(site,0,detail),material);
-    // Halls of one palace stand for each other's parts.
-    for(const [other,x,z] of around) { const m=new Mesh(landmarkGeometry(other,0,detail),material);m.position.set(x,0,z);mesh.add(m); }
-    mesh.updateMatrixWorld();
-    for(const {area,base,points} of samples) {
-      const overlap=points.some(p=>{
-        ray.ray.origin.set(p.x,1500,p.y);
-        return ray.intersectObject(mesh,true)[0]?.point.y>base*share;
-      });
-      assert.ok(overlap,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
+    const models=near.map(([s,x,n])=>{
+      const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
+      mesh.position.set(x,0,-n);
+      mesh.updateMatrixWorld();
+      return mesh;
+    });
+    for(const {area,base,points,total} of samples) {
+      let covered=0;
+      for(const [x,z,weight] of points) {
+        ray.ray.origin.set(x,1500,z);
+        if(ray.intersectObjects(models,false)[0]?.point.y>base*share+.1)covered+=weight;
+      }
+      // Slender parts are drawn more slender still. A large one is a building.
+      const least=area>250&&!open.includes(area)?.6:.35;
+      const whole=open.includes(area)||total-covered<=300;
+      assert.ok(covered>=total*least&&whole,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
-    mesh.traverse(m=>m.geometry.dispose());
+    for(const mesh of models)mesh.geometry.dispose();
   }
   material.dispose();
 }
@@ -399,13 +534,13 @@ function checkReplacement(site,parts,around=[]) {
 function audit(site,moving,angle=0) {
   const grid=freeGrid(site);
   if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle},{...site,x:0,z:0}));
-  const c=Math.cos(angle),s=Math.sin(angle),turn=s;
+  const c=Math.cos(angle),s=Math.sin(angle);
   const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
   if(optional[site.id])assert.equal(key,optional[site.id],site.id);
   const absent=process.env.LANDMARK_OSM ? !readTile(key) :
-    america.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
+    onPlanet.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
   if(absent) {
     // An archive of one American city has the tiles of all.
     assert.ok(!process.env.LANDMARK_OSM||!america.includes(site.id)||!america.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
@@ -435,7 +570,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id]&&!eastAsia.includes(site.id))continue;
+        if(!adjoining[site.id]&&!onPlanet.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -454,14 +589,14 @@ function audit(site,moving,angle=0) {
   for(const [area,base,height] of adjoining[site.id]||[])
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
-  // The rocks off Capri stand in the open sea.
-  assert.equal(kept.length>0,site.id!=='faraglioni',site.id+' neighbouring buildings');
+  // The university stands alone in its park, the rocks off Capri in the open sea.
+  assert.equal(kept.length>0,!['faraglioni','moscow-university'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||america.includes(site.id)||eastAsia.includes(site.id))checkReplacement(site,replaced,eastAsia.includes(site.id)?landmarkSites.filter(s=>s!==site&&s.detailM).map(s=>[s,...grid.fwd(s.lon,s.lat)]).filter(([,x,n])=>Math.hypot(x,n)<2*radius).map(([s,x,n])=>[s,c*x+turn*n,turn*x-c*n]):[]);
+  if(adjoining[site.id]||onPlanet.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }

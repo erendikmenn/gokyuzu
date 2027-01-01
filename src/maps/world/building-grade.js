@@ -39,6 +39,24 @@ export function fitToGrade(out,entry,start,end,previous,height,getHeight,checkLo
   return highest-lowest;
 }
 
+// A town wall runs over hill and valley. Each corner takes the ground below it,
+// so the walk on top follows the slope. A level top would stand as high as the
+// hill at the far end. `ground` keeps the height under each vertex, zero at
+// first. Returns true if a vertex moved.
+export function followGrade(entry,start,end,ground,getHeight) {
+  const {pos}=entry.source,{axes,mesh:{position:{x,z}}}=entry;
+  let moved=false;
+  for(let i=start,k=start*3;i<end;i++,k+=3) {
+    const u=pos[k],v=pos[k+2];
+    const h=getHeight(x+axes[0]*u+axes[2]*v,z+axes[1]*u+axes[3]*v),j=i-start;
+    if(!Number.isFinite(h)||Math.abs(h-ground[j])<=.12)continue;
+    pos[k+1]+=h-ground[j];
+    ground[j]=h;
+    moved=true;
+  }
+  return moved;
+}
+
 // Corner elevations remain valid between height uploads, airport changes
 // and projection changes. A fading height layer moves under a stationary
 // camera too. The independently streamed Turkish survey has its own
