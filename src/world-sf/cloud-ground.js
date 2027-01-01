@@ -11,6 +11,7 @@ const PARS = /* glsl */`
 uniform sampler2D uCloudShade; uniform vec4 uCloudAt; uniform vec4 uCloudSun;   // x0, z0, 1 / size, on; metres sideways per metre up to the sun, 1 / the light left at the aircraft, the light left beyond the map
 uniform float uCloudOver;   // how much of the sky a sheet of cloud covers
 float sfCloudOpen(vec3 w) {   // the share of the sun's light that gets through
+  if (uCloudAt.w <= 0.0) return 1.0;   // (clouds off: nothing to look up)
   vec2 uv = (w.xz + uCloudSun.xy * (${FLOOR.toFixed(1)} - w.y) - uCloudAt.xy) * uCloudAt.z, e = min(uv, 1.0 - uv);
   return mix(1.0, mix(uCloudSun.w, texture2D(uCloudShade, uv).r, smoothstep(0.0, 0.08, min(e.x, e.y))), uCloudAt.w);
 }
@@ -71,7 +72,7 @@ export function after(m, tag, change) {
 }
 
 /** Layers of things that stand on the ground, and the stand-ins that compile their materials early (index.js). */
-const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm', 'world-terrain'];   // (World has all of it in one: its own cities and fields, and those of a surveyed region)
+const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm', 'ground-ops', 'world-terrain'];   // (World has all of it in one: its own cities and fields, those of a surveyed region, and the stand-ins of the vehicles in ground-ops)
 /** World's landmarks are painted with the light of a clear day (maps/world/game-landmarks.js). What is left of that where the sun does not reach: about as much as on the ground beside them. */
 export const PAINTED = 'world-painted', SKY_SHARE = 0.35;
 const LIGHTS = '#include <lights_fragment_begin>';
@@ -89,7 +90,8 @@ export function shadeStanding(scene, uniforms, { storm = false, night = false } 
     Object.assign(sh.uniforms, uniforms);
     if (!sh.fragmentShader.includes('float sfCloudOpen(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', PARS + 'void main() {');
     if (storm && !sh.fragmentShader.includes('vec3 stormLight(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', STORM_GLSL + 'void main() {');
-    sh.fragmentShader = sh.fragmentShader.replace(LIGHTS, `vec3 cloudAt = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition; float cloudOpen = sfCloudOpen( cloudAt );\n${SHADED}`)
+    // (World's houses get what the street throws back, worked out from the sun after the lights: city-daylight.js)
+    sh.fragmentShader = sh.fragmentShader.replaceAll('sunLights[0].color', '( sunLights[0].color * cloudOpen * uCloudSun.z )').replace(LIGHTS, `vec3 cloudAt = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition; float cloudOpen = sfCloudOpen( cloudAt );\n${SHADED}`)
       .replace(END, `reflectedLight.directSpecular *= sfCloudBeam( cloudOpen );
 #if defined( RE_IndirectSpecular )
   radiance = sfUnderCloud( radiance, cloudOpen ) * mix( 1.0, 0.75 + 0.25 * cloudOpen, uCloudOver );

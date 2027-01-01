@@ -113,6 +113,7 @@ for(const [turn,sunTurns] of [[0,true],[1.3,true],[-2.1,true],[1.3,false]]) {
   const {material}=trees;
   // The stand-in has what the programs of both depend on.
   const [flat,tree]=asked[0].children;
+  assert.equal(material.name,'world-painted');
   assert.ok(flat.material===material&&tree.material===material&&bridge.material===material);
   assert.ok(!flat.isInstancedMesh&&tree.isInstancedMesh&&tree.instanceColor);
   for(const name of ['position','color'])
