@@ -127,7 +127,8 @@ function crossing(utm,material) {
 }
 
 // The park shows at 7 km. Before that it is built hidden, a part a frame.
-// Whoever is closer all at once (a start, a jump) gets the rest in that frame.
+// If it has to show and is not ready (a start or a jump close by, 16 times the
+// speed), the rest is built in that frame.
 const shows=7000**2, starts=8800**2, ends=9000**2, links=30000**2;
 
 export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
@@ -143,7 +144,8 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
   }
   place();
   // The trees and the bridge each have a program of this material. Link both
-  // some seconds ahead, or the first frame with the park waits for them.
+  // some seconds ahead, or the first frame with the park waits for them. (The
+  // queue reads the uniforms of one per material; the world's sweep the other's.)
   function link() {
     // Behind the loading screen they are linked with the scene.
     if(ctx&&!ctx.playable)return;
@@ -175,12 +177,14 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
   function update(point) {
     if(done) return;
     const altitude=point.altitudeM||0;
-    const ground=(x-point.x)**2+(z-point.z)**2, d=ground+altitude**2;
-    if(!linked && ground<links) link();
+    const flat=(x-point.x)**2+(z-point.z)**2, d=flat+altitude**2;
+    if(!linked && flat<links) link();
     if(d>ends) { clear(); shown=false; return; }
+    // (shown without trees: the origin has moved while the park was in view)
     if(d>starts && !trees && !shown) return;
+    // From above it is built too, so that a descent finds it ready.
     const high=altitude>4750;
-    shown||=d<=shows;
+    shown||=d<=shows && !high;
     if(!trees) {
       work??=build();
       if(shown && !high) drain(work);
