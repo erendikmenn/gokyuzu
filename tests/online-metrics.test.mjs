@@ -69,6 +69,11 @@ for (const hz of [60, 144]) {
   assert.equal(sent.length, 1); const [m] = sent;
   assert.ok(Math.abs(m.rtt50 - 12) < 1e-9 && m.rttMax === 80 && m.behind50 === -4 && m.behind95 === 200 && m.weak === 7 && m.slow === 1 && m.fps > hz * 0.9 && Math.round(m.missing / 10) === 5 && m.others === 7 && m.near === 500 && Math.abs(m.off50 - 0.2) < 1e-9 && Math.abs(m.off95 - 3) < 1e-9, JSON.stringify(m));
 }
+// ---- a long time at the back is one report, and weighs as much as it lasted
+{
+  const base = { session: 's', at: '2026-12-21T10:00:00Z' }, r = (m) => ({ ...base, type: 'report', ...cleanReport(m) });
+  const { rows } = digest([{ ...base, type: 'enter', player: 'p', room: 'r', name: 'Ada' }, r({ secs: 10, hidden: 0, paced: 50 }), r({ secs: 300, hidden: 100, paced: 0 })]); assert.equal(rows[0].hidden, 97); assert.equal(rows[0].paced, 2);
+}
 // ---- what is no frame of its own: drawn slowly on purpose, the page at the back; a picture that stands still in front is the longest one
 {
   const sent = [], report = createReport({ client: { link: 'on', bytes: { in: 0, out: 0 }, on() {}, report: (m) => { sent.push(m); return true; } }, others: new Map() }); let at = 1;
