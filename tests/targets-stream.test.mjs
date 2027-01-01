@@ -9,7 +9,8 @@ import { freeGrid } from '../src/maps/world/free-grid.js';
 import { createGameTerrain } from '../src/maps/world/game-terrain.js';
 
 const { targetStream, LOAD, DROP } = streaming, NEAR = 1100, SHOW = 15000, RAD = Math.PI / 180;
-let failed = 0, clock = 1e6;
+let failed = 0, clock = 1e6, said = 0;
+console.warn = () => { said++; };
 performance.now = () => clock;
 const check = (name, ok, more = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${more === '' ? '' : `  (${more})`}`); if (!ok) failed++; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -63,19 +64,14 @@ function standing(f, place, mesh) {
     const count = f.gltf.scene.getObjectByName(t[0] + end).geometry.attributes.position.count; off = Math.max(off, astray(f, place, mesh, t, o, count));
     let low = Infinity; for (let i = 0; i < count; i++) low = Math.min(low, P.getY(o + i)); foot = Math.max(foot, Math.abs(low - (TARGETS[t[0]].deck ? 0 : deck)));
     o += count;
-    if (end && TARGETS[t[0]].dish) {
-      const g = f.gltf.scene.getObjectByName(`${t[0]}_dish_lod`).geometry.attributes.position, v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), [x, y, z] = TARGETS[t[0]].dish;
-      for (let i = 0; i < g.count; i++) { a.add(v.fromBufferAttribute(P, o + i)); b.add(v.fromBufferAttribute(g, i).applyAxisAngle(new THREE.Vector3(0, 1, 0), -t[3] * RAD)); }
-      off = Math.max(off, a.sub(b).divideScalar(g.count).distanceTo(new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -t[3] * RAD).add(new THREE.Vector3(t[1], deck, -t[2])))); o += g.count;
-    }
   }
   return { ok: off < 1.5 && foot < 1e-3 && o === P.count && Array.from({ length: P.count }, (_, i) => mesh.geometry.boundingSphere.distanceToPoint(new THREE.Vector3().fromBufferAttribute(P, i))).every((d) => d < 0.01) && mesh.geometry.boundingSphere.radius < 900, note: `${off.toFixed(2)} m, ${foot.toFixed(2)} m, ${P.count - o}` };
 }
 
 check('it tells nobody where they are', Object.keys(streaming).sort().join() === 'DROP,LOAD,targetStream');
 for (const place of PLACES) {
-  const f = flight(place), still = place.things.filter((t) => !t[4]), reach = Math.max(...still.map(([, e, n]) => Math.hypot(e, n))), drones = place.things.filter((t) => t[4]).map(() => 'drone'), dishes = still.filter(([k]) => TARGETS[k].dish).map(([k]) => `${k}_dish`);
-  const coarse = `targets-${place.id}_lod`, fine = `targets-${place.id}`, draws = (...l) => [...l, ...drones].sort().join();
+  const f = flight(place), still = place.things.filter((t) => !t[4]), reach = Math.max(...still.map(([, e, n]) => Math.hypot(e, n))), drones = place.things.filter((t) => t[4]).map(() => 'drone'), dishes = still.filter(([k]) => TARGETS[k].dish).map(([k]) => `${k}_dish`);      // (the dish turns from 4 km on)
+  const coarse = `targets-${place.id}_lod`, fine = `targets-${place.id}`, draws = (...l) => [...l, ...drones, ...dishes].sort().join();
   await f.at(LOAD + 2000);
   check(`${place.id}: nothing is asked for from afar`, f.asked.length === 0 && f.group.children.length === 0 && Object.keys(f.stream).join() === 'update,reproject,dispose' && f.stream.update({ x: 0, z: 0 }, 0) === undefined);
   await f.at(LOAD - 1000);
@@ -87,11 +83,11 @@ for (const place of PLACES) {
   await f.at(NEAR + reach + 60); const still_coarse = names(f.group); await f.at(50, NEAR + reach + 60); const above = names(f.group);
   check(`${place.id}: coarse until the near models are worth it, from the side and from above`, still_coarse === draws(coarse) && above === draws(coarse), `${still_coarse} ${above}`);
   await f.at(NEAR + reach - 60, 0, { n: 1 }); const first = names(f.group); await f.at(NEAR + reach - 60, 0, { n: Math.max(0, still.length - 2) }); const last = names(f.group); await f.at(NEAR + reach - 60, 0, { n: 2 });
-  check(`${place.id}: the near one is put together one thing a frame, the coarse one stays until then`, first === draws(coarse) && (still.length < 3 || last === draws(coarse)) && names(f.group) === draws(fine, ...dishes), `${first} ${names(f.group)}`);
+  check(`${place.id}: the near one is put together one thing a frame, the coarse one stays until then`, first === draws(coarse) && (still.length < 3 || last === draws(coarse)) && names(f.group) === draws(fine), `${first} ${names(f.group)}`);
   const near = seen(f.group).find((m) => m.name === fine), t = near && standing(f, place, near);
   check(`${place.id}: and near by, with shadows`, t?.ok && near.castShadow && near.receiveShadow, t?.note);
   await f.at(NEAR + reach + 60); const held = names(f.group); await f.at((NEAR + reach) * 1.15 + 60);
-  check(`${place.id}: it is not left again at the same line`, held === draws(fine, ...dishes) && names(f.group) === draws(coarse), held);
+  check(`${place.id}: it is not left again at the same line`, held === draws(fine) && names(f.group) === draws(coarse), held);
   check(`${place.id}: whole ones only`, !/_hurt/.test(JSON.stringify(f.group.toJSON().object)));
   await f.at(LOAD + 5000); check(`${place.id}: after a jump nothing is drawn, the file stays for the way back`, seen(f.group).length === 0 && f.gone.size === 0);
   await f.at(DROP + 1000); check(`${place.id}: farther on all of it is gone, each freed once`, f.group.children.length === 0 && f.once(), [...f.all].filter((n) => f.gone.get(n) !== 1).join());
@@ -126,7 +122,7 @@ const land = PLACES.find((p) => p.things[0][0] === 'platform' && p.things.some((
   check('a new grid moves and turns them along, nothing is built again', place(f) === mesh && standing(f, land, mesh).ok && Math.abs(to - x) > 60000 && Math.hypot(o.x - to, o.z - z) < 1 && f.asked.length === 1 && f.gone.size === 0); f.stream.dispose();
 }
 {
-  const f = flight(land); await f.at(3000, 50, { dt: 0.1 }); const quiet = f.root().getObjectByName('radar_dish').rotation.y; check('the dish waits as the coarse one stands', quiet === 0); await f.at(300, 50); const d = f.root().children.find((o) => o.name === 'target-radar'), dish = d.getObjectByName('radar_dish'), a = dish.rotation.y, p = new THREE.Vector3(); await f.at(300, 50, { dt: 0.1, n: 5 });
+  const f = flight(land); await f.at(3000, 50, { dt: 0.1 }); const quiet = f.root().getObjectByName('radar_dish').rotation.y; check('the dish turns from 4 km on', quiet < 0); await f.at(300, 50, { n: 30 }); const d = f.root().children.find((o) => o.name === 'target-radar'), dish = d.getObjectByName('radar_dish'), a = dish.rotation.y, p = new THREE.Vector3(); await f.at(300, 50, { dt: 0.1, n: 5 });
   dish.getWorldPosition(p); const [, e, n] = land.things.find(([k]) => k === 'radar'), q = new THREE.Vector3(e, TARGETS.platform.deck + TARGETS.radar.dish[1], -n).applyMatrix4(f.root().matrixWorld);
   check('the radar turns, on its tower', Math.abs(a - dish.rotation.y - 2 * Math.PI / 10 * 0.5) < 1e-6 && p.distanceTo(q) < 1e-3); f.stream.dispose();
 }
@@ -157,6 +153,19 @@ for (const [how, precompile] of [['is linked', () => Promise.resolve()], ['could
 }
 {
   const f = flight(land, { quality: { cityShadows: false } }); await f.at(300, 50, { n: 30 }); check('no shadows where the setting has none', seen(f.group).length > 1 && seen(f.group).every((m) => !m.castShadow)); f.stream.dispose();
+}
+{
+  check('nothing was wrong with the models so far', said === 0, said);
+  for (const [what, lost, left] of [['coarse', 'hangar_lod', ''], ['near', 'hangar', `targets-${land.id}_lod`], ['dish', 'radar_dish', '']]) {
+    const f = flight(land), m = f.gltf.scene.getObjectByName(lost), whole = m.geometry; said = 0; if (what === 'near') m.geometry = new THREE.BufferGeometry(); else m.name = 'x';
+    await f.at(300, 50, { n: 60 }); const here = seen(f.group).filter((o) => o.name.startsWith('targets-')).map((o) => o.name).join();
+    check(`a ${what} model that cannot be read is said once, the rest goes on`, said === 1 && here === left && f.asked.length === 1, `${said} ${here}`);
+    m.name = lost; m.geometry = whole; await f.at(DROP + 1000); await f.at(300, 50, { n: 30 }); check(`and with the next download it is tried again (${what})`, f.asked.length === 2 && place(f)?.name === `targets-${land.id}`); f.stream.dispose();
+  }
+}
+{
+  const f = flight(land), shader = { fragmentShader: 'a\n#include <color_fragment>\nb' }; await f.at(5000); const { material } = place(f); material.onBeforeCompile(shader);
+  check('by day no colour below nothing: no white dots on thin parts', /#include <color_fragment>\s+diffuseColor\.rgb = max\( diffuseColor\.rgb, 0\.0 \);/.test(shader.fragmentShader) && material.customProgramCacheKey() === 'targets-day'); f.stream.dispose();
 }
 
 // ---- the World terrain
