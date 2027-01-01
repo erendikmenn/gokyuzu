@@ -8,7 +8,7 @@
 //   both ways         [ PING, u32 ]                           the server sends it back as it is
 // A record's place is in centimetres of the map's own frame (every player of a room flies on the same map), its time in
 // tenths of a millisecond of the sender's flight clock: at 250 m/s one whole millisecond would already be 25 cm.
-export const VERSION = 2;
+export const VERSION = 3;
 export const MAX_PLAYERS = 8;
 export const SEND_HZ = 60;
 export const HOLD_MS = 30000;          // a lost connection's place is kept this long

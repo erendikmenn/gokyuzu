@@ -36,7 +36,7 @@ function bucket(rate, burst, now) {
 /** Only the numbers a report may hold, none out of its range. */
 export function cleanReport(m) {
   const out = {};
-  for (const [k, most] of Object.entries(REPORT)) if (Number.isFinite(m[k]) && m[k] >= (k.startsWith('behind') ? -most : 0)) out[k] = Math.min(most, Math.round(m[k] * 10) / 10);
+  for (const [k, most] of Object.entries(REPORT)) if (Number.isFinite(m[k]) && m[k] >= (k.startsWith('behind') ? -most : 0)) out[k] = Math.min(most, k.startsWith('off') ? Math.round(m[k] * 100) / 100 : Math.round(m[k] * 10) / 10);
   return out;
 }
 
@@ -129,7 +129,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       if (!mineAlready && !c) { const shut = opens(target, m.pass, conn.member?.id ?? conn.ip); if (shut) return no(shut); }
       if (!mineAlready && !target.places.some((p) => !p || p.bot)) return no('full');
       if (conn.member) place = onlyHere(conn.member, target) || place;
-      if (place) { const old = place.conn; place.conn = null; old?.close(4001); place.last = null; }        // (the same player again: the older line is dead or another tab)
+      if (place) { const old = place.conn; place.conn = null; old?.close(4001); place.last = null; if (old) everyone(target); }        // (the same player again: the older line is dead or another tab; the others hear of it, a new line has a new length)
       else {
         let slot = target.places.indexOf(null);
         if (slot < 0) slot = target.places.findLastIndex((p) => p.bot);      // (a bot makes room for a person)

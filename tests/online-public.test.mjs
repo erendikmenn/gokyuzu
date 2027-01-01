@@ -42,7 +42,7 @@ const main = fileURLToPath(new URL('../infra/online/main.mjs', import.meta.url))
 const alone = spawn(process.execPath, [main], { env, stdio: 'ignore' }); assert.equal((await once(alone, 'exit'))[0], 1, 'without members it does not start open');
 const run = spawn(process.execPath, [main], { env: { ...env, AUTH_ISSUER: issuer, AUTH_CLIENT: 'app' }, stdio: ['ignore', 'pipe', 'inherit'] });
 try {
-  await once(run.stdout, 'data');
+  await Promise.race([once(run.stdout, 'data'), once(run, 'exit').then(() => assert.fail('the server did not start'))]);
   const headers = { Origin: SITE, 'X-Forwarded-For': '203.0.113.9' }, base = `127.0.0.1:${port}`;
   const ask = (path, h) => new Promise((done) => http.get(`http://${base}${path}`, { headers: h }, (r) => { let t = ''; r.on('data', (d) => { t += d; }); r.on('end', () => done({ status: r.statusCode, allow: r.headers['access-control-allow-origin'], body: t })); }));
   assert.equal((await ask('/health', {})).status, 200);

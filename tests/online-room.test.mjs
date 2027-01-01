@@ -45,7 +45,7 @@ assert.equal(player().enter({ room, token: 'x'.repeat(22) }).last('no').why, 'fu
 const b2 = player('10.0.0.3').enter({ room, name: 'Işık', aircraft: 'uh60', mode: 'ghost', token: b.me.token });
 assert.equal(b2.me.slot, 1);
 const b3 = player('10.0.0.3').enter({ room, token: b.me.token });
-assert.equal(b2.closed, 4001, 'the older tab is told'); assert.equal(b3.me.slot, 1);
+assert.equal(b2.closed, 4001, 'the older tab is told'); assert.deepEqual(a.texts.filter((m) => m.type === 'players').slice(-2).map((m) => m.players[1].here), [false, true], 'a new line for the others too: how long it is has to be learnt anew'); assert.equal(b3.me.slot, 1);
 b2.fly(3); b2.say({ type: 'leave' }); assert.equal(a.last('players').players.length, 8, 'the older line has no say any more');
 b2.link.closed(); assert.equal(a.last('players').players[1].here, true, 'the older line\'s end does not take the newer one\'s place');
 b3.link.closed(); t += HOLD_MS + 1; rooms.tick();

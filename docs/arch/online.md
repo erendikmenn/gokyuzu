@@ -28,6 +28,10 @@ A page opened through a private network that runs over the internet (Tailscale, 
 ## What it does and does not do
 
 - **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load: the stores chosen in the menu (`docs/flight/weapons.md`; F-16, F-22, F-35, F-4, KAAN), or the F-16's own wingtip missiles where none were chosen. Unarmed and ghost aircraft start without them. Put away in flight, a load is no longer seen but its weight stays until the next flight. **Nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
+- **A password** (3 to 24 characters) may be set by whoever opens the room. The server keeps its salted digest only, asks everybody who is not inside already, and makes somebody wait a minute after five wrong ones. A room that had one is not brought back without it after a restart.
+- **The room's owner** is whoever opened it, then the lowest place still taken. The owner adds bots and sends somebody away; a member who was sent away does not come back into that room.
+- **Bots** (`infra/online/bot.mjs`) take places like players, but make way for a person when the room is full. The server flies each round a circle; the owner's page has looked along it and chosen a height 250 m clear of ground and buildings. They aim at nobody.
+- **Locking on** is a sign for the others: everybody sees over the aircraft and in the list who has marked it, and the one it is on is told. It is no weapon's lock. A ghost cannot be marked, and turning into one ends it.
 - **No chat.** Names go through the leaderboard's filter (`src/net/names.js`), on both sides.
 - **Not yet:** the World map (its grid is laid out per flight, so two players' coordinates cannot be compared), collisions between players, the others' engine sound and paint, smoke, flares and the tanker. A pause shows as "paused" to the others; that has to change with combat.
 
@@ -35,8 +39,9 @@ A page opened through a private network that runs over the internet (Tailscale, 
 
 | Part | File |
 | --- | --- |
-| Messages, the 36 byte record | `src/online/protocol.js` |
+| Messages, the 37 byte record | `src/online/protocol.js` |
 | Rooms, limits, passing on | `infra/online/room.mjs` |
+| Bots | `infra/online/bot.mjs` |
 | Socket, who is let in | `infra/online/server.mjs` |
 | What is measured, written down | `infra/online/metrics.mjs`, `src/online/report.js`, `tools/online/report.mjs` |
 | Connection, coming back | `src/online/client.js` |
