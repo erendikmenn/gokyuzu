@@ -1,5 +1,6 @@
 // Ground service uses the game's military fields and designated military aprons.
 // No diversion to an ordinary civil airport, even if it is much closer.
+import { wrap180 } from '../ui/util.js';
 import { BASES } from '../refuel/bases.js';
 import { storeOf, countOf, stationsOf } from './mounts.js';
 import { shortName } from '../avionics/stores-page.js';
@@ -41,6 +42,7 @@ function runway(a) {
     const dx = q.x - p.x, dz = q.z - p.z, length = Math.hypot(dx, dz);
     if (!(length > 0) || (best && best.length >= length)) continue;
     best = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, dx: dx / length, dz: dz / length,
+      elev: r.elevation ?? a.elevation ?? p.elevation ?? q.elevation ?? 0,
       length, width: r.width || 45, id: r.id || p.ident + '/' + q.ident };
   }
   return best;
@@ -100,8 +102,9 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
   let order = null;
   function request(base, text, list, same, view) {
     if (!base || !list.length) return;
-    order = { base, text, list, same, updated: !!order, timer: 0, distance: base.distance, course: 0, phase: 'return' };
-    markBase?.(base);
+    const cue = { base, active:false, turn:0, bearing:0 };
+    order = { base, text, list, same, updated: !!order, timer: 0, distance: base.distance, course: 0, phase: 'return', cue };
+    markBase?.(base, cue);
     notify('request', order, view);
   }
   function cancel(silent = false) {
@@ -122,16 +125,24 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
         base.airport = map.projectField(base.record, map.utm).airport;
     }
     const strip = runway(base.airport);
-    if (!strip) return;
+    const cue = order.cue;
+    if (!strip) { cue.active = false; return; }
     // The chart holds this same point, even after a World grid handoff.
     base.x = strip.x;
     base.z = strip.z;
     base.id = strip.id;
+    base.elev = strip.elev;
     const dx = strip.x - p.x, dz = strip.z - p.z;
     base.distance = order.distance = Math.hypot(dx, dz);
     const correction = world.runways?.variationAt?.(p.x, p.z) ?? world.runways?.magneticDeclination ?? 0;
-    order.course = Math.round(360 + Math.atan2(dx, -dz) * 180 / Math.PI - correction) % 360;
+    // The aircraft and runway are in the same grid. Apply variation only
+    // to the numeric magnetic bearing, never to their relative angle.
+    cue.bearing = (360 + Math.atan2(dx, -dz) * 180 / Math.PI) % 360;
+    order.course = Math.round(360 + cue.bearing - correction) % 360;
+    cue.turn = wrap180(cue.bearing - view.heading);
     const ground = view.onGround && !view.ditched && !view.crashed && atBase(base, p) && !world.isWater?.(p.x, p.z);
+    // Suppress the bearing reversal directly over the runway centre.
+    cue.active = !ground && !view.ditched && !view.crashed && Number.isFinite(cue.turn) && order.distance > 150;
     if (!ground || view.groundSpeed > .5) {
       order.timer = 0;
       order.phase = ground ? 'stop' : 'return';

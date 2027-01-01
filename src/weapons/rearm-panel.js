@@ -1,4 +1,5 @@
 import { $t } from '../i18n/index.js';
+import { setReturnCue } from '../avionics/return-cue.js';
 import { shared } from '../ui/shared.js';
 import { el, fmtDec } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
@@ -66,7 +67,10 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce 
     radio.play(exchange(event,order,parked), event === 'loading' || event === 'loaded');
   }
   const service = rearmService({ world:state.world, map:activeMap(), deliver, notify,
-    markBase:base=>state.navMap.setReturnBase(base) });
+    markBase(base,cue) {
+      state.navMap.setReturnBase(base);
+      setReturnCue(state.view,cue);
+    } });
   const km = m => fmtDec(m/1000) + ' km';
   async function open() {
     if (pending || blocked() || state.stores.selected) return;
