@@ -5,7 +5,7 @@ import { isPavedSurface } from '../world-airports/runways.js';
 const suitable=(r,id)=>r.width>=(id==='a350'?45:35.8) && r.length>=2300 &&
   isPavedSurface(r.surface);
 
-// Keep all source starts for helicopters, replays and map rendering. Only
+// The source list keeps every start for saved flights, replays and the map. Only
 // offer a jet surveyed, paved thresholds usable by its class. The air
 // start keeps a short field accessible for a local flight.
 export function startOptions(spawns,airport,aircraft) {
