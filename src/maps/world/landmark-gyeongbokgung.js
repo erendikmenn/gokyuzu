@@ -2,7 +2,7 @@
 // Gwanghwamun in front of them and the banquet hall in the pond. Sizes of the
 // Cultural Heritage Administration, places from OpenStreetMap.
 import { glow, panel, sides, wall } from './landmark-architecture.js';
-import { doorway, doubleRoof, flight, storey, terrace, tiled, turned } from './landmark-eaves.js';
+import { brackets, doorway, doubleRoof, flight, storey, terrace, tiled, turned } from './landmark-eaves.js';
 import { outwards } from './landmark-tower-kit.js';
 
 const grey={tile:0x5b6062,seam:0x73797a,ridge:0xc6c4bc,trim:0x47806e,gable:0x9a4a38,under:0x3f7564,glowing:0xd9a060,lamp:0xf0c480};
@@ -37,13 +37,15 @@ export function gyeongbokgung(m) {
     terrace(m,outwards(box(w,-s+5,s)),k?1.1:-5,(k+1)*1.36,stone,gates);
   }
   flight(m,0,8.4,32.4,.1,29,1.36,0xc9c4b8,0xb2ada1);flight(m,0,8.4,25.4,1.36,21.6,2.72,0xc9c4b8,0xb2ada1);
-  doubleRoof(m,0,0,3,30,21,5,5,{h:6.4,low:3.7,neck:2,rise:9.6,over:3.9,knee:.52,ridge:.62,n:10,lift:1.7,ribs:24,colours:grey,rooms});
+  doubleRoof(m,0,0,2.72,30,21,5,5,{h:6.68,low:3.7,neck:2,rise:9.6,over:3.9,knee:.52,ridge:.62,n:10,lift:1.7,ribs:24,colours:grey,rooms});
   // Corridors round the yard, and the gate in the south.
   for(const s of sides) {
     range(m,s*54,26,136,-s);
     corridor(m,s*33,90,48,-1);
     corridor(m,s*33,-37.5,48,1);
   }
+  // The corridor closes the yard in the north, where Sajeongmun stands.
+  corridor(m,0,-37.5,19,1);
   m.footing(()=>{
     terrace(m,outwards(box(12,83,97)),-5,1.5,stone,[[0,97,4],[0,83,4]]);
     flight(m,0,8,100,.1,96.6,1.5,0xc9c4b8,0xb2ada1);
@@ -59,6 +61,7 @@ export function gyeongbokgung(m) {
   m.footing(()=>{
     terrace(m,outwards([[-13.5,-50],[11.5,-50],[11.5,-66],[-13.5,-66]]),-5,1.4,stone,[[-1,-50,3]]);
     storey(m,-1,-58,19,11.5,1.4,5,5,3,{...rooms,deep:0});
+    brackets(m,-1,-58,19,11.5,6.2,detail?1.5:1.7,rooms.frieze[0]);
     tiled(m,-1,-58,6.2,25,17.5,16,0,6.6,{...grey,n:detail?8:0,lift:1.4,ribs:16,knee:.5});
   },-1,-58);
   // Gyeonghoeru: 34.4 by 28.5 metres, on 48 granite posts in the pond.
@@ -68,7 +71,9 @@ export function gyeongbokgung(m) {
     const [a,b]=detail?[7,5]:[3,2];
     for(let i=0;i<=a;i++)for(let j=0;j<=b;j++)m.box(x+(i/a-.5)*31.4,1.2,z+(j/b-.5)*25.5,detail?1:1.5,5,detail?1:1.5,0xb9b3a8,detail?.8:1.5,detail?.8:1.5);
     m.box(x,6,z,34.4,1,28.5,rooms.frieze[0]);
+    m.face(0x5d5347,[x-17.2,6,z-14.25],[x+17.2,6,z-14.25],[x+17.2,6,z+14.25],[x-17.2,6,z+14.25]);
     storey(m,x,z,34,28,7,5.4,7,5,{...rooms,deep:3});
+    brackets(m,x,z,34,28,12.2,detail?1.4:1.8,rooms.frieze[0]);
     tiled(m,x,z,12.2,42.4,36.5,26,0,10.2,{...grey,n:detail?10:0,lift:1.9,ribs:26,knee:.55});
   },-95.8,-130);
   // Gwanghwamun: a granite base with three arches under a gatehouse.

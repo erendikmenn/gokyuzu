@@ -45,13 +45,16 @@ sürdürür. Yirmi dört set vardır:
 - **Singapur** (`singapore`: Johor Bahru ile): renkli shophouse, HDB konut bloğu, balkonlu site, asansörsüz eski apartman,
   sıra ev, sömürge dönemi kamu binası, revaklı dükkân katı, turuncu kiremit.
 - **Kore** (`korea`: Güney Kore, Busan ve Incheon ile): beyaz doğramalı kapalı balkonlu site, kırmızı tuğla villa, kat kat tabelalı iş
-  hanı, granit ofis, hanok, soluk granit kamu binası, dükkân katı, gri kiremit. Düz damların çoğu yeşil boyalıdır (`decks`).
+  hanı, granit ofis, hanok, soluk granit kamu binası, dükkân katı, gri kiremit. Düz damların çoğu yeşil boyalıdır (`decks`). Seul'ün sarayları kırmızı direkli
+  ahşap duvar ve gri kiremit giyer (`court`).
 - **Çin** (`china`; İnci Nehri deltası Hong Kong setindedir): asansörsüz altı katlı blok, 1998 sonrası konut kulesi, beyaz karolu
   ofis, Şanghay'ın lilong sokağı, Pekin'in hutong avlulu evi, Bund'un granit cephesi, dükkân katı, gri kiremit. Avlulu
-  ev 8,5 m'yi, lilong 16 m'yi geçen yapıya giydirilmez (`most`). Yasak Şehir kırmızı duvar ve sarı kiremit giyer (`court`).
-- **Tayland** (`thailand`: sınırdaki Vientiane ve Savannakhet ile): dar dükkân-ev (tuek thaeo), balkonlu kondominyum,
+  ev 8,5 m'yi, lilong 16 m'yi geçen yapıya giydirilmez (`most`). Yasak Şehir ve güneyindeki kapılarla tapınaklar kırmızı duvar ve sarı
+  kiremit (`court`), Gök Tapınağı'nın çevresi mavi ve yeşil kiremit giyer (`shrine`).
+- **Tayland** (`thailand`): dar dükkân-ev (tuek thaeo), balkonlu kondominyum,
   dikey kanatlı ofis, altı sıva üstü ahşap ev, Rattanakosin'in sarı sıvalı eski sırası, kraliyet dönemi kamu binası,
-  tenteli sokak katı, turuncu, yeşil ve gri sırlı kiremit. Damların bir kısmı paslı sac rengindedir.
+  tenteli sokak katı, turuncu, yeşil ve gri sırlı kiremit. Damların bir kısmı paslı sac rengindedir. Tapınakların
+  çevresindeki salonlar ve revaklar beyaz duvar, turuncu ve yeşil kiremit giyer (`court`).
 - **Kanada**: Toronto'nun bay-and-gable evi, Montréal'in dış merdivenli plex'i, tuğla apartman, beton blok, ahşap ev,
   kumtaşı kamu binası.
 - **ABD kuzeydoğu** (New York, Boston, Washington, Philadelphia): brownstone, tenement, savaş öncesi apartman, sosyal
@@ -115,7 +118,7 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
   seçilir (`deckTint`). Malzemesi yazılı dam, anıt ve bu alanı olmayan ülke değişmez. Yakın ve uzak katman aynı rengi verir.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
-- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `keep` Japon kalesinin ana kulesi için (Sensō-ji çevresindeki dükkânlar ve revak da bunu giyer) evin en açık renkli duvarını ve kiremidi verir. `court` kaydın `court` alanındaki `[hücre, duvar renkleri, çatı renkleri]` üçlüsünü giydirir, yapıların yüksekliğine dokunmaz (Yasak Şehir). `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
+- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `keep` Japon kalesinin ana kulesi için (Sensō-ji çevresindeki dükkânlar ve revak da bunu giyer) evin en açık renkli duvarını ve kiremidi verir. `court` kaydın `court` alanındaki `[hücre, duvar renkleri, çatı renkleri]` üçlüsünü giydirir, yapıların yüksekliğine dokunmaz (Yasak Şehir, Seul'ün sarayları, Bangkok'un tapınakları). `shrine` aynı ülkede ikinci bir salon türü için aynısını `shrine` alanıyla yapar (Gök Tapınağı). `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
 - Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un ve Amsterdam'daki A'DAM kulesinin parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
 - Bilinen eksikler: 38 m'den yüksek ve `places` içinde olmayan taş yapılar ortak gökdelen dokularını giyer. İtalya'da düz çatıların bir
   kısmı siyah kalır (`deck` yok, eklemek Roma'yı da değiştirir). Kendi renkleri verilen cephelerin avlu yüzü ayrı çizilmez.

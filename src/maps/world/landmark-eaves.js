@@ -124,12 +124,23 @@ export function flight(m,x,w,z0,y0,z1,y1,col,side=col) {
   }
 }
 
+/** The timber between the head of the walls and a roof whose eaves lie at y
+ * and which is h higher over the walls. */
+export function brackets(m,x,z,w,d,y,h,col) {
+  m.box(x,y-.1,z,w-.2,h,d-.2,col);
+}
+
 /** A hall under two roofs. The lower one leans on the body of the upper. */
 export function doubleRoof(m,x,z,y,w,d,nx,nz,{h,low,neck,rise,over=3.4,knee=.5,ridge=.52,n,lift=1.1,ribs,colours,rooms}) {
   storey(m,x,z,w,d,y,h,nx,nz,{...rooms,deep:m.detail?Math.min(3,w*.06):0});
   const u=w-7,v=d-7,look={...colours,n:m.detail?n:0,lift};
+  // Brackets fill the space between the walls and the lower roof.
+  const b=over/(over+3.5);
+  brackets(m,x,z,w,d,y+h-.2,low*(m.detail?(b+b*b)/2:b),rooms.frieze[0]);
   tiled(m,x,z,y+h-.2,w+2*over,d+2*over,u,v,low,{...look,soffit:.3,ribs,crest:false});
-  m.box(x,y+h+low-1.6,z,u-.6,neck+2.2,v-.6,rooms.wall);
+  // The walls between the roofs go up to the underside of the upper one.
+  const t=Math.min(over/(v/2+over),knee*over/((u/2+over)*(1-ridge))),top=Math.max(.6,rise*t*(1+(m.detail?t:knee))/2-.1);
+  m.box(x,y+h+low-1.6,z,u-.6,neck+1.6+top,v-.6,rooms.wall);
   for(const s of sides)for(const [p,l] of [[wall(x,z+s*(v/2-.3),0,s),u],[wall(x+s*(u/2-.3),z,s,0),v]])panel(m,p,0,y+h+low+neck*.25,l*.98,neck*.7,.08,rooms.frieze[0]);
   tiled(m,x,z,y+h+low+neck,u+2*over,v+2*over,(u+2*over)*ridge,0,rise,{...look,soffit:.32,ribs,knee,crest:true});
 }

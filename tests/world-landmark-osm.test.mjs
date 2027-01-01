@@ -171,9 +171,9 @@ const surveyed={
   'temple-of-heaven':[274,504,647,695,698,699],
   gyeongbokgung:{count:64,total:27315},
   'wat-arun':[2697],
-  'wat-phra-kaew':[12,12,21,22,24,24,27,28,66,66,67,67,68,68,69,70,70,70,186,194,579,702,1664,3170],
+  'wat-phra-kaew':[66,66,67,67,68,68,69,70,70,70,186,194,579,702,1664],
   'chakri-maha-prasat':[442,1257],
-  'maha-nakhon':{count:68,total:98477},
+  'maha-nakhon':{count:69,total:99167},
   'tokyo-government':[27,121,1198,1233,1291,1339,1531,1583],
   'cocoon-tower':[276,411,415,433,1171,1590],
   'senso-ji':[329,559,2322],
@@ -224,6 +224,9 @@ const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542'
   colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 // Surveyed on the packed planet. The older archives have other revisions of
 // these tiles, or none.
+const eastAsia=['oriental-pearl','shanghai-tower','shanghai-wfc','jin-mao','n-seoul-tower','lotte-world-tower','building-63','gyeongbokgung',
+  'cctv-headquarters','citic-tower','birds-nest','grand-theatre','forbidden-city','meridian-gate','tiananmen','temple-of-heaven',
+  'wat-arun','wat-phra-kaew','chakri-maha-prasat','maha-nakhon'];
 const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-tower','rogers-centre','toronto-city-hall','us-capitol','washington-monument',
   'willis-tower','john-hancock','marina-city','gateway-arch','space-needle','freedom-tower','fontainebleau','los-angeles-city-hall','capitol-records',
   'griffith-observatory','hollywood-sign'];
@@ -446,7 +449,7 @@ function audit(site,moving,angle=0) {
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||america.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||america.includes(site.id)||eastAsia.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }

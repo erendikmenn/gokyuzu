@@ -2,7 +2,7 @@
 // golden 63 Building. Outlines from OpenStreetMap, heights from the owners.
 import { glow, panel, prism, sides, tau } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { block, chance, edges, outwards, rect } from './landmark-tower-kit.js';
+import { block, chance, edges, haze, outwards, rect } from './landmark-tower-kit.js';
 
 const at=(ring,y)=>ring.map(([x,z])=>[x,y,z]);
 
@@ -67,8 +67,8 @@ export function lotteWorldTower(m) {
     for(let j=0;j<rows;j++) {
       const high=shell(Y(j+1),k), belt=detail?[17,31,43].includes(j):[4,8,11].includes(j);
       for(let i=0;i<half-1;i++) {
-        const q=[low[i],low[i+1],high[i+1],high[i]], lit=night&&chance(i,j,k)<.24;
-        const col=lit?glow((i+j)%3?0xf0dcae:0xd6e4ea):belt?0x7f949f:glass[(i*3+j*2+(k>0?1:0))%4];
+        const q=[low[i],low[i+1],high[i+1],high[i]], lit=night&&(!detail||chance(i,j,k)<.24);
+        const col=lit?glow(!detail?haze(i,j,k):(i+j)%3?0xf0dcae:0xd6e4ea):belt?0x7f949f:glass[(i*3+j*2+(k>0?1:0))%4];
         if(k>0)face(col,...q);else face(col,q[1],q[0],q[3],q[2]);
       }
       low=high;
@@ -118,8 +118,8 @@ export function building63(m) {
     const y=j?H*j/rows:-12, Y=H*(j+1)/rows, a=depth(y), b=depth(Y);
     for(const s of sides) {
       for(let i=0;i<cols;i++) {
-        const u=w*(i/cols-.5),v=w*((i+1)/cols-.5),lit=night&&chance(i,j,s)<.2;
-        const c=lit?glow((i+j)%3?0xf6cf83:0xf3e2b8):gold[detail?(i*3+j+(s>0?1:0))%4:j%2];
+        const u=w*(i/cols-.5),v=w*((i+1)/cols-.5),lit=night&&(!detail||chance(i,j,s)<.2);
+        const c=lit?glow(!detail?haze(i,j,s):(i+j)%3?0xf6cf83:0xf3e2b8):gold[detail?(i*3+j+(s>0?1:0))%4:j%2];
         if(s>0)face(c,[u,y,a],[v,y,a],[v,Y,b],[u,Y,b]);else face(c,[v,y,-a],[u,y,-a],[u,Y,-b],[v,Y,-b]);
       }
       const x=s*w/2,c=gold[(j+(s>0?2:0))%4],q=[[x,y,a],[x,y,-a],[x,Y,-b],[x,Y,b]];

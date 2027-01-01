@@ -2,7 +2,7 @@
 // opera house. Sizes published by the engineers, places from OpenStreetMap.
 import { glow, sides, tau } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { block, chance, rect } from './landmark-tower-kit.js';
+import { block, chance, haze, rect } from './landmark-tower-kit.js';
 
 // Two towers lean 6 degrees towards each other in both directions. An L on
 // the ground joins them round one corner, an L in the air round the other.
@@ -25,8 +25,8 @@ export function cctvHeadquarters(m) {
     const storeys=detail?4:1, bays=detail?2:1;
     for(let j=0;j<rows*storeys;j++)for(let i=0;i<cols*bays;i++) {
       const u=i/cols/bays,U=(i+1)/cols/bays,v=j/rows/storeys,V=(j+1)/rows/storeys;
-      const lit=night&&chance(i,j,seed)<.24;
-      face(lit?glow(chance(j,i,seed)<.6?0xf2dba8:0xd3e0e8):glass[(i+j*2+seed)%3],q(u,v),q(U,v),q(U,V),q(u,V));
+      const lit=night&&(!detail||chance(i,j,seed)<.24);
+      face(lit?glow(!detail?haze(i,j,seed):chance(j,i,seed)<.6?0xf2dba8:0xd3e0e8):glass[(i+j*2+seed)%3],q(u,v),q(U,v),q(U,V),q(u,V));
     }
     // The braces of the outer tube lie in the skin; more of them where the load is.
     const strip=(u,v,U,V,t)=>{
@@ -119,7 +119,7 @@ export function birdsNest(m) {
     // Red outer wall of the stands behind the steel, and the concourse decks.
     const red=night?glow(i%3?0xd8412c:0xb93424):i%2?0xa33a2e:0x96342a;
     quad(P(g,.83,-6),P(f,.83,-6),P(f,.87,rim(f)*.8),P(g,.87,rim(g)*.8),red);
-    if(!detail)for(const s of [.25,.55])quad(P(g,.86,rim(g)*s),P(f,.86,rim(f)*s),P(f,.88,rim(f)*(s+.09)),P(g,.88,rim(g)*(s+.09)),0xa9a498);
+    if(!detail)for(const s of [.25,.55]){ const r=.834+.05*s;quad(P(g,r,rim(g)*s),P(f,r,rim(f)*s),P(f,r+.0045,rim(f)*(s+.09)),P(g,r+.0045,rim(g)*(s+.09)),0xa9a498); }
     if(detail)for(const s of [.22,.44,.66]) {
       quad(P(g,.9,rim(g)*s),P(f,.9,rim(f)*s),P(f,.9,rim(f)*s+1.3),P(g,.9,rim(g)*s+1.3),0xb7b2a6);
       quad(P(g,.9,rim(g)*s+1.3),P(f,.9,rim(f)*s+1.3),P(f,.84,rim(f)*s+1.3),P(g,.84,rim(g)*s+1.3),0x8f8a80);
@@ -135,7 +135,7 @@ export function birdsNest(m) {
     quad(skin(g,1,8),skin(f,1,8),skin(f,1,1),skin(g,1,1),0xa5a7a3);
     quad(skin(f,2,5),skin(g,2,5),skin(g,2,1),skin(f,2,1),steel);
     const seat=[[0xc0a096,0xb88e82],[0xb2695c,0xab5b4d],[0xa63f33,0xa0382c]];
-    const tiers=[[.84,.78],[.68,.5],[.5,.24],[.36,.04]];
+    const tiers=[[.862,.78],[.68,.5],[.5,.24],[.36,.04]];
     for(let j=0;j<3;j++) {
       const [r,h]=tiers[j],[R,k]=tiers[j+1],y=(q,s)=>s*(48+9*Math.cos(2*q));
       quad(P(g,r,y(g,h)),P(f,r,y(f,h)),P(f,R,y(f,k)),P(g,R,y(g,k)),night?glow([0xa88a66,0x9a5a40,0x8f4230][j]):seat[j][i%2]);
@@ -203,13 +203,7 @@ export function grandTheatre(m) {
   }
   // Ribs of the curtain.
   if(detail)for(let i=1;i<panes;i++)for(let j=0;j<rows;j++) { const u=2*i/panes-1,t=Math.PI*j/rows,T=Math.PI*(j+1)/rows;beam(at(edge(t)*u,t,.15),at(edge(T)*u,T,.15),.16,0xc3c8c8); }
-  // Lake with a stone rim, and the shell's foot below the water.
-  const n=detail?48:20, R=k=>Array.from({length:n},(_,i)=>{ const f=tau*i/n,c=Math.sin(f),s=Math.cos(f);return [k*118*Math.sign(c)*Math.abs(c)**.55,k*111*Math.sign(s)*Math.abs(s)**.55]; });
-  const ring=(r,y)=>r.map(([x,z])=>[x,y,z]),[o,r]=[R(1),R(.97)];
-  m.skin(ring(o,-6),ring(o,.9),0xa8a59c,false);m.skin(ring(o,.9),ring(r,.9),0xb5b2a9,false);m.skin(ring(r,.9),ring(r,.5),0x8d8a82,false);
-  for(let i=0;i<n;i++)face(night?0x4a6b7a:[0x4f7382,0x557a88][i%2],[0,.5,0],[r[i][0],.5,r[i][1]],[r[(i+1)%n][0],.5,r[(i+1)%n][1]]);
-  // Glass passage under the lake comes up in the north.
-  const hall={wall:0xb1b0aa,roof:0x9b9d9b,glass:[0x74868f,0x6a7c86],floor:7,sill:.2,bay:5,open:.75,pier:0xc2c1bb,lit:.6,far:3};
-  block(m,rect(-28,28,-136,-112),-5,9,hall,3);
-  lathe(m,0,-124,[[9,9],[10.4,8,0xb4b6b3]],detail?16:8);
+  // The shell goes on below the water. The lake round it is the map's own.
+  const n=detail?48:20,foot=y=>Array.from({length:n},(_,i)=>{ const p=at(a*Math.sin(tau*i/n)*.9999,0);return [p[0],y,Math.cos(tau*i/n)<0?-p[2]:p[2]]; });
+  m.skin(foot(-6),foot(0),0x8d8a82,false);
 }

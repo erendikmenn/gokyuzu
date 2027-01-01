@@ -33,6 +33,8 @@ const through={
   'tokyo-station':{2376:20,2435:5},
   // Malls and garages under the towers.
   'lotte-world-tower':{8734:5},
+  // The map draws the hall twice, once with the forecourt round it.
+  'shanghai-wfc':{8949:11.8},
   'citic-tower':{9102:5},
   // Side gates which lean on the terrace, and the walls which end at the gates.
   'forbidden-city':{369:13,507:[5,12.9,14.7],14:11,18:11},
@@ -40,8 +42,8 @@ const through={
   tiananmen:{818:6,551:6,58:6},
   // Corridors behind the throne hall.
   gyeongbokgung:{1745:5},
-  // Open pavilions at the edge of the chapel's terrace.
-  'wat-phra-kaew':{23:5,19:5,21:5},
+  // Open pavilions and small shrines at the edges of the terraces.
+  'wat-phra-kaew':{23:5,19:5,21:5,12:5},
 };
 
 function clip(poly,y,sign) {

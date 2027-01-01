@@ -1,5 +1,5 @@
-// The Forbidden City, Tiananmen and the Temple of Heaven in Beijing. Sizes
-// published by the Palace Museum and the park, places from OpenStreetMap.
+// The Forbidden City, Tiananmen and the Temple of Heaven in Beijing. Places
+// and plans from OpenStreetMap, sizes as listed in docs/map/world-landmarks.md.
 import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
 import { doorway, doubleRoof, flight, moved, storey, terrace, tiled, turned } from './landmark-eaves.js';
@@ -17,7 +17,7 @@ export function forbiddenCity(m) {
   // Three tiers of white marble carry the three great halls, 8.13 metres.
   const tiers=[[0,68,42,157,38],[1,62,37,150,30],[2,55,30,143,23]];
   for(const [k,w,s,n,t] of tiers) {
-    const front=62-k*2,narrow=34-k*.6;
+    const front=[76,67,59.7][k],narrow=34-k*.6;
     // Narrow between the first and the last hall, with a wide forecourt.
     terrace(m,outwards([[-w,s],[-narrow-9+k*4,s],[-narrow-9+k*4,front],[narrow+9-k*4,front],[narrow+9-k*4,s],[w,s],[w,-45+k*6],[t,-45+k*6],[t,-72-k*5],[w,-72-k*5],[w,-n],[-w,-n],[-w,-72-k*5],[-t,-72-k*5],[-t,-45+k*6],[-w,-45+k*6]]),k?k*2.71-1:-6,(k+1)*2.71,{...marble,high:1.2},[-front,n].flatMap(z=>[[-13,-z,3],[-2,-z,5],[9,-z,3]]));
   }
@@ -43,7 +43,7 @@ export function forbiddenCity(m) {
     const x=s*109;
     m.footing(()=>{
       m.box(x,-5,113,27,7.5,51,marble.stone);
-      turned(m,x,113,p=>double(p,0,0,2.5,46,17,9,3,{h:5.4,low:2.6,neck:4.2,rise:7,n:6,ribs:0}));
+      turned(m,x,113,p=>double(p,0,0,2.5,46,17,9,3,{h:5.4,low:2.6,neck:4.2,rise:7,knee:1,ridge:.6,n:6,ribs:0}));
     },x,113);
   }
   m.footing(()=>{
@@ -72,8 +72,8 @@ export function meridianGate(m) {
     panel(m,p,0,0,x?5:6.2,x?6.4:7.4,.45,night?glow(0xc98b4a):0x3a2420);
     panel(m,p,0,x?6.4:7.4,x?6.4:7.8,.7,.5,marble.rail);
   }
-  m.box(0,y-.3,0,58,.9,25,marble.rail);
-  double(m,0,0,y+.6,54,21,9,5,{h:6,low:3.2,neck:1.8,rise:10.6,knee:1,ridge:.56,n:10,lift:1.4,ribs:20});
+  m.box(0,y-.3,0,64,.9,25.6,marble.rail);
+  double(m,0,0,y+.6,60,22,9,5,{h:6,low:3.2,neck:1.8,rise:12.1,knee:1,ridge:.56,n:10,lift:1.4,ribs:20});
   // Square pavilions at the elbows and at the ends of the arms, and the
   // galleries between them.
   for(const s of sides) {
@@ -112,7 +112,7 @@ export function tiananmen(m) {
     doorway(m,p,20.95,w,h,night?glow(0xcf9350):0x33211d,0xc9a35e);
     if(s>0&&x===0) {
       // Framed picture over the middle passage, red boards on both sides.
-      panel(m,p,0,9.4,5.4,3.5,d(9.4)+.5,0xb99a58);panel(m,p,0,9.7,4.7,2.9,d(9.4)+.6,0x8f9a99);
+      panel(m,p,0,8,3.9,4.9,d(8)+.35,0xb99a58);panel(m,p,0,8.3,3.3,4.3,d(8)+.45,0x8f9a99);
       for(const k of sides) {
         panel(m,p,k*24.5,9.6,32,2.8,d(9.6)+.45,0xa3281f);
         for(let i=0;i<9;i++)if(detail||i%2===0)panel(m,p,k*24.5+(i-4)*3.4,10,detail?2.2:3,2,d(9.6)+.6,night?glow(0xf2e3c4):0xe4dccb);
@@ -120,7 +120,7 @@ export function tiananmen(m) {
     }
   }
   double(m,0,0,y+.3,57,24,9,5,{h:6.4,low:2.9,neck:1.3,rise:7,n:12,lift:1.3,ribs:24});
-  if(detail)for(let i=0;i<8;i++)lathe(m,(i-3.5)*6.3,12.8,[[y+3,.5],[y+3.4,1.15,0xb5301f],[y+4.6,1.15,night?glow(0xf0502c):0xc43a26],[y+5,.5,0xc79a45]],8);
+  if(detail)for(const i of [-4,-3,-2,-1,1,2,3,4])lathe(m,i*6.33,12.8,[[y+3,.5],[y+3.4,1.15,0xb5301f],[y+4.6,1.15,night?glow(0xf0502c):0xc43a26],[y+5,.5,0xc79a45]],8);
 }
 
 // Hall of Prayer for Good Harvests: three round roofs of blue tiles on three
@@ -185,9 +185,14 @@ export function templeOfHeaven(m) {
   lathe(m,0,0,[[34.2,1.2],[34.8,1.4,0xd2a541],[35.4,.8,0xd2a541],[36,1.3,0xe0b550],[37,1.35,0xe0b550],[37.7,.7,0xe0b550],[38.2,.05,0xe0b550]],detail?14:6);
   // Side halls and the gate of the court, under the same blue tiles.
   const tiles={...yellow,tile:blue,seam:ribs,ridge:ribs};
-  for(const [x,z,w,d,quarter] of [[-47.3,72.6,46,16,1],[58.2,68.2,46,16,1],[2,103.4,44,16,0]])m.footing(()=>{
-    m.box(x,-5,z,quarter?d+3:w+3,6.4,quarter?w+3:d+3,stone.stone);
-    const hall=p=>{ storey(p,0,0,w,d,1.4,4.6,9,3,{...red});tiled(p,0,0,5.8,w+5,d+5,(w+5)*.72,0,6.2,{...tiles,n:detail?8:0,lift:.9,ribs:18,knee:.5}); };
-    if(quarter)turned(m,x,z,hall);else moved(m,x,z,hall);
+  for(const [x,z,w,d,quarter] of [[-49.8,70.9,42,13.6,1],[55.8,70.2,42,13.6,1],[2.6,103.6,36,14,0],[-39.8,104.7,40,8,2],[39.1,102.2,29,5.6,2]])m.footing(()=>{
+    m.box(x,-5,z,quarter===1?d+3:w+3,quarter===2?5.4:6.4,quarter===1?w+3:d+3,stone.stone);
+    // The gate of five bays has a hipped roof, the side halls of nine gables.
+    // Low rooms stand on both sides of the gate.
+    const hall=p=>{
+      if(quarter===2) { storey(p,0,0,w,d,.4,3,9,2,{...red});tiled(p,0,0,3.2,w+3,d+3,w*.9,0,2.6,{...tiles,n:0,lift:0,ribs:0,knee:.5});return; }
+      storey(p,0,0,w,d,1.4,4.6,quarter?9:5,3,{...red});tiled(p,0,0,5.8,w+5,d+5,(w+5)*(quarter?.72:.6),0,6.2,{...tiles,n:detail?8:0,lift:.9,ribs:18,knee:quarter?.5:1});
+    };
+    if(quarter===1)turned(m,x,z,hall);else moved(m,x,z,hall);
   },x,z);
 }

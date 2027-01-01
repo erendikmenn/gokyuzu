@@ -2,7 +2,7 @@
 // published by the architects and engineers.
 import { glow, panel, pipe, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { block, chance, curtain, edges, outwards, slant } from './landmark-tower-kit.js';
+import { block, chance, curtain, edges, haze, outwards, slant } from './landmark-tower-kit.js';
 
 const ring=(r,y,n,x=0,z=0)=>Array.from({length:n},(_,i)=>[x+r*Math.sin(tau*i/n),y,z+r*Math.cos(tau*i/n)]);
 
@@ -48,7 +48,7 @@ export function orientalPearl(m) {
   // The legs meet the ground at 60 degrees.
   for(const [x,z] of [[-.988,.151],[.38,-.925],[.67,.742]]) {
     const at=y=>{ const r=6+.577*(87-y); return [x*r,y,z*r]; };
-    pipe(m,at(87),at(-9),3.5,concrete,detail?12:6);
+    pipe(m,at(87),at(1.5),3.5,concrete,detail?12:6);
     lathe(m,at(3)[0],at(3)[2],[[-12,5.4],[3.4,5.4,joint],[4.6,3.6,joint]],detail?10:6);
   }
   // Round entrance hall.
@@ -61,11 +61,12 @@ export function orientalPearl(m) {
 }
 
 // A rounded triangle turns by 120 degrees on its way up and shrinks to 56
-// percent. A notch down one corner draws the spiral.
+// percent between 45 and 605 metres. A notch down one corner draws the spiral:
+// it begins in the south-west and ends in the north.
 export function shanghaiTower(m) {
   const {detail,face,night}=m, top=605;
-  const steps=detail?39:15, turnAt=y=>(62-120*Math.max(0,y)/top)*Math.PI/180;
-  const scale=y=>Math.exp(-.5823*Math.max(0,y)/top);
+  const steps=detail?39:15, turnAt=y=>(-50-120*Math.max(0,y)/560)*Math.PI/180;
+  const scale=y=>Math.exp(-.5823*Math.max(0,y-45)/560);
   // Angle from the notch; three arcs of 88.4 metres with softened corners.
   const reach=a=>{
     const t=((a*180/Math.PI+60)%120+120)%120-60, c=47.565*Math.cos(t*Math.PI/180), s=47.565*Math.sin(t*Math.PI/180);
@@ -84,8 +85,8 @@ export function shanghaiTower(m) {
     const Y=body*(j+1)/rows, high=at(Y), zone=(j+1)%Math.round(rows/8)===0;
     for(let i=0;i<n;i++) {
       const k=(i+1)%n, dark=i>=steps-1;
-      const lit=night&&!dark&&(zone||chance(i,j)<.2);
-      face(lit?glow(zone?detail?0xf6e4bd:0xb8a98a:[0xe7d3a4,0xcfdce4][(i+j)%2]):dark?0x5b717d:zone?0xb9c4c8:glass[(i*2+j*3)%4],low[i],low[k],high[k],high[i]);
+      const lit=night&&!dark&&(zone||!detail||chance(i,j)<.2);
+      face(lit?glow(zone?detail?0xf6e4bd:0xb8a98a:!detail?haze(i,j):[0xe7d3a4,0xcfdce4][(i+j)%2]):dark?0x5b717d:zone?0xb9c4c8:glass[(i*2+j*3)%4],low[i],low[k],high[k],high[i]);
     }
     // Thin ledges mark the storeys of the outer glass.
     if(detail&&j%2)for(let i=0;i<steps-1;i++) {
@@ -95,7 +96,7 @@ export function shanghaiTower(m) {
     low=high;
   }
   // The parapet climbs round the open crown to 632 metres beside the notch.
-  const lift=i=>i>=steps?0:26+45*(i/(steps-1))**1.5, crown=at(body,lift).map((p,i)=>{ const [x,z]=plan(Math.min(top,p[1]))[i]; return [x,p[1],z]; });
+  const lift=i=>i>=steps?0:26+45*((steps-1-i)/(steps-1))**1.5, crown=at(body,lift).map((p,i)=>{ const [x,z]=plan(Math.min(top,p[1]))[i]; return [x,p[1],z]; });
   crown[steps]=[...plan(588)[steps]];crown[steps]=[crown[steps][0],588,crown[steps][1]];
   const inner=p=>[p[0]*.9,p[1],p[2]*.9];
   for(let i=0;i<steps-1;i++) {
@@ -109,13 +110,14 @@ export function shanghaiTower(m) {
   const [s,e]=[0,steps-1];
   face(0xd4dadb,inner(low[s]),low[s],crown[s],inner(crown[s]));
   face(0xd4dadb,low[e],inner(low[e]),inner(crown[e]),crown[e]);
-  face(0xd4dadb,crown[e],crown[steps],inner(crown[e]));
+  face(0xd4dadb,crown[steps],crown[s],inner(crown[s]));
   // Roof with the machine deck inside the crown.
   for(let i=1;i<n-1;i++)face(0x8b9498,low[0],low[i],low[i+1]);
   lathe(m,0,0,[[body,13],[580,12,0x7b888e],[581,3,0x9aa3a6]],detail?14:7);
-  // Retail podium to the west of the tower.
+  // Retail podium to the west of the tower and the hall in the south-east.
   const pod={wall:0xb7c0c3,roof:0x9ea59f,glass:[0x7f949e,0x8a9ea7],floor:5.5,sill:.3,band:0xc9cfd0,bay:6,open:.8,pier:0xc9cfd0,lit:.35,far:3};
-  block(m,[[-108,-42],[-96,-56],[-54,-44],[-44,-20],[-46,12],[-98,14],[-108,-8]],-5,24,pod,2);
+  block(m,[[-58.3,15.4],[-63.9,13.3],[-67.5,5.2],[-107.2,-1.5],[-105.7,-43.8],[-102.6,-48.9],[-81.2,-54.5],[-47.1,-54.5],[-3.2,-49.9],[-21,-35.7],[-38.9,-14.7],[-51.6,7.2]],-5,36,pod,2);
+  block(m,[[12.1,-49.9],[34,-45.9],[46.8,-38.7],[51.4,-22.9],[48.8,-17.3],[37.1,-13.7],[28.9,-29]],-5,14,pod,5);
 }
 
 // A square prism whose two opposite corners are pared away by great arcs, so
@@ -154,11 +156,11 @@ export function shanghaiWfc(m) {
     const q=s=>{ const [x,z]=p(s*a,c*(cut(y)+.15)); return [x,y,z]; };
     m.beam(q(-1),q(1),detail?.5:.8,edge);
   }
-  // Stone base and the round-ended hall beside it.
-  const base={wall:0xa89f92,roof:0x9c9c96,glass:[0x64747c,0x6d7d85],floor:6,sill:.3,bay:5,open:.55,pier:0xb3aa9d,deep:.4,lit:.4,far:3};
+  // Stone base and the shopping hall, which goes round the tower in the east.
+  const base={wall:0xa89f92,roof:0x9c9c96,glass:[0x64747c,0x6d7d85],floor:6,sill:.3,bay:5,open:.55,pier:0xb3aa9d,deep:.4,lit:detail?.4:.15,far:3};
   block(m,[p(R+7,3),p(3,R+7),p(-3,R+7),p(-R-7,3),p(-R-7,-3),p(-3,-R-7),p(3,-R-7),p(R+7,-3)],-6,17,base,4);
-  m.box(21,-5,50,50,22,64,0xb1b7b6);
-  for(const [q,w] of [[wall(46,50,1,0),64],[wall(-4,50,-1,0),64],[wall(21,82,0,1),50]])curtain(m,q,w,0,16,{...base,wall:0xb1b7b6,pier:0xc2c6c4},5);
+  block(m,[[-8.4,-74.4],[74.3,-46.4],[74.8,-33.1],[69.2,-27.5],[73.2,78.1],[84.5,90.8],[84.5,101.5],[69.2,105.6],[48.2,101.5],[-5.8,118.4],[-10.9,104.6],[-18.1,106.1],[-12.4,76],[-15.5,31.7],[32.4,27.1],[27.3,-32.6],[-19.6,-28],[-20.1,-41.3],[-7.9,-48.9],[-12.4,-66.8]],
+    -5,19,{...base,wall:0xb1b7b6,pier:detail?0xc2c6c4:undefined,bay:8},5);
 }
 
 // Steps get shorter towards the top, as on a pagoda. Every step leans out a
@@ -200,7 +202,7 @@ export function jinMao(m) {
   // Entrance halls on all four sides and the curved shopping hall.
   const low={...style,floor:5,bay:4,far:4,lit:.2};
   for(const [x,z,w,d] of [[0,37,18.4,15],[0,-37,18.4,15],[37,0,15,18.4],[-37,0,15,18.4]])block(m,[[x-w/2,z+d/2],[x+w/2,z+d/2],[x+w/2,z-d/2],[x-w/2,z-d/2]],-5,11,low,Math.abs(x+2*z));
-  const hall=[[-88,-80],[-70,-82],[-52,-60],[-43,-20],[-44,22],[-60,62],[-84,60],[-70,20],[-70,-30]];
+  const hall=[[-85.1,58.2],[-88.6,-71.4],[-85.6,-81.1],[-72.8,-81.6],[-58.5,-74.9],[-44.8,-66.3],[-39.7,63.8]];
   block(m,hall,-5,19,{...low,roof:0xb7bcbc},3);
   if(detail)edges(outwards(hall),(p,w)=>panel(m,p,0,19,w,1.1,.3,bright));
 }
