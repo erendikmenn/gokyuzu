@@ -18,7 +18,12 @@ export function cityPrograms(ctx,holder,atlas,night,shown) {
   const facade=new Mesh(geometry,atlas.material),far=new Mesh(geometry,atlas.materialFar);
   group.add(facade,far);
   const near=[atlas.material];
-  if(shown){near.push(shown.material);group.add(new Mesh(geometry,shown.material));}
+  const distant=[far];
+  if(shown) {
+    near.push(shown.material);
+    distant.push(new Mesh(geometry,shown.materialFar));
+    group.add(new Mesh(geometry,shown.material),distant[1]);
+  }
   // Match the compact vector window and the worker's roof budget.
   const full=renderer.capabilities.maxTextureSize>=8192&&!globalThis.matchMedia?.('(pointer:coarse)').matches;
   let roofs,closed=false,unsure=false;
@@ -32,7 +37,7 @@ export function cityPrograms(ctx,holder,atlas,night,shown) {
   }
   function link() {
     for(const obj of group.children) {
-      obj.castShadow=obj!==far&&!night&&!!ctx.quality?.cityShadows;
+      obj.castShadow=!distant.includes(obj)&&!night&&!!ctx.quality?.cityShadows;
       obj.receiveShadow=true;
     }
     // Before takeoff let the ordinary scene pass include these in its
@@ -41,7 +46,7 @@ export function cityPrograms(ctx,holder,atlas,night,shown) {
       holder.add(group);
       // That pass runs once the world is ready (`linking`) and may be over:
       // the walls would then link in their first draw and the rooftops in
-      // flight. What it did link is found again at no cost.
+      // flight. What it did link is not linked again.
       unsure=!ctx.linking;
       if(unsure)return;
     }
@@ -55,7 +60,7 @@ export function cityPrograms(ctx,holder,atlas,night,shown) {
       if(closed||ctx.closed)return;
       const missing=!roofs&&wantsRoof();
       // A start without that pass (a hidden tab) ends here.
-      if(!missing&&!(unsure&&ctx.playable))return;
+      if(!missing&&!(unsure&&ctx.playable&&!ctx.linking))return;
       if(renderer.getContext?.()?.isContextLost?.())return;
       if(missing)addRoof();
       unsure=false;

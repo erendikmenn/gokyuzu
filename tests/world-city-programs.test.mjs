@@ -112,6 +112,13 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
   assert.equal(holder.children.length,1);
   for(let i=0;i<9;i++)job.update();
   assert.equal(calls.length,0,'the lights may still change');
+  ctx.linking=true;
+  const normal=setup({playable:false});
+  normal.ctx.linking=true;normal.ctx.playable=true;
+  for(let i=0;i<9;i++)normal.job.update();
+  assert.equal(normal.calls.length,0,'they were there for the pass');
+  normal.job.dispose();
+  ctx.linking=false;
   ctx.playable=true;
   for(let i=0;i<9;i++)job.update();
   assert.equal(calls.length,1,'caught up with once');
@@ -199,8 +206,11 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
       renderer:{isWebGLRenderer:true,capabilities:{maxTextureSize:8192},getContext:()=>({isContextLost:()=>false})},precompile(){}};
     const job=cityPrograms(ctx,holder,atlas,night,shown),linked=new Set(),shadows=new Set(depthStandIns(holder).map(key));
     holder.traverse(o=>{if(o.isMesh)linked.add(key(o));});
-    assert.equal(linked.size,5);
-    for(const {material} of [shown,atlas]) {
+    assert.equal(linked.size,6);
+    for(const {material,materialFar} of [shown,atlas]) {
+      const distant=new THREE.Mesh(new THREE.BoxGeometry(),materialFar);
+      distant.receiveShadow=true;
+      assert.ok(linked.has(key(distant)),'the skyline would link its program in flight');
       const roofs=gameRoofs({}),wall=new THREE.Mesh(new THREE.BoxGeometry(),material);
       wall.castShadow=!night;wall.receiveShadow=true;
       const entry={source:{roofs:new Float32Array([0,1,2,9,0,2,2,1])},near:true,mesh:wall,levels:[0],hidden:new Set(),cameraX:0,cameraZ:0,nextRoof:0};

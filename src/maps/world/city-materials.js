@@ -122,13 +122,12 @@ export function cityMaterials(ctx,night,stats,holder) {
   }
   // The stand-ins need the layout of the atlas, not its pictures. Begun with
   // the loading screen they do not depend on when the first block arrives.
-  let linking,warmed=false;
+  let warmed=false;
   function warm() {
     if(warmed||closed||ctx.playable||programs)return;
     warmed=true;
-    if(renderer?.isWebGLRenderer&&ctx.precompile)link().catch(()=>{});
+    if(renderer?.isWebGLRenderer&&ctx.precompile)standIns().catch(()=>{});
   }
-  const link=()=>linking??=standIns().finally(()=>{linking=null;});
   async function standIns() {
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
@@ -150,7 +149,7 @@ export function cityMaterials(ctx,night,stats,holder) {
     const started=performance.now();
     upgradeAt=0;
     if(!atlas)stats.cityAtlas='loading';
-    await link();
+    await standIns();
     if(closed)return;
     const encoder=blockEncoder;
     const cls=quality?.deviceClass;

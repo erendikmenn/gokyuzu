@@ -31,4 +31,7 @@ const cam = camera(-1500, 200, -1500), run = async (layer, s) => { for (let t = 
 // phones, tablets (memory of the page at its start) and slow lines (the cockpit comes then) keep the old order
 const main = fs.readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
 check('not on phones, tablets and slow lines', /if \(!handheld && !state\.slowLine && [^\n]*\) state\.world\?\.setEarly\?\.\(\)/.test(main));
+const prewarm = /^async function prewarm\(\) \{\n[\s\S]*?^\}$/m.exec(main)[0], said = prewarm.indexOf('\n  state.world?.setLinking?.();\n');
+check('every start says so before it links the programs (world city-programs.js)', said > 0 && said < prewarm.indexOf('compileAll(') &&
+  /^ *setLinking\(\) \{ ctx\.linking = true; \},$/m.test(fs.readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8')));
 process.exit(failed ? 1 : 0);
