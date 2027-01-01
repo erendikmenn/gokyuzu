@@ -5,7 +5,7 @@ import { loadedSpec } from '../src/weapons/loaded-spec.js';
 
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
-for (const id of ['f16', 'f4', 'kaan']) {
+for (const id of Object.keys(PRESETS)) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default;
   for (const p of PRESETS[id]) {
     const load = readLoad(id, writeLoad(p.load)), over = overweight(spec, id, p.load), f = flightLoad(id, p.load);

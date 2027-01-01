@@ -14,7 +14,7 @@ import { graftLod } from '../src/app/aircraft-lod.js';
 import { modelFile, readRig, readScene } from '../tools/visual/rig-meshes.mjs';
 import { between, fit, measure, solids, storeModels } from '../tools/visual/stores-fit.mjs';
 
-const IDS = ['f16', 'f4', 'kaan'];
+const IDS = Object.keys(PRESETS);
 
 test('stations: left is negative, both wings alike, every store known', () => {
   for (const id of IDS) {
@@ -64,8 +64,10 @@ test('cutParts takes out whole parts and gives them back', () => {
 });
 
 test('what lies side by side in a bay has room', () => {
-  const all = stationsOf('kaan').filter((s) => s.bay);
-  for (const a of all) for (const b of all) if (a.x < b.x && a.z === b.z) for (const p of a.takes) for (const q of b.takes) assert.ok(b.x - a.x > (storeOf(p).width + storeOf(q).width) / 2, `${p} in ${a.label} against ${q} in ${b.label}`);
+  for (const id of IDS) {
+    const all = stationsOf(id).filter((s) => s.bay);
+    for (const a of all) for (const b of all) if (a.x < b.x && a.z === b.z) for (const p of a.takes) for (const q of b.takes) assert.ok(b.x - a.x > (storeOf(p).width + storeOf(q).width) / 2, `${p} in ${a.label} against ${q} in ${b.label}`);
+  }
 });
 
 test('a station turns as a whole: nose down on the F-16, but not on the level wingtip rail', () => {
@@ -93,7 +95,7 @@ const measured = new Map(), rowsOf = (id) => {
   if (!measured.has(id)) measured.set(id, Promise.all([fit(id), ...PRESETS[id].map((p) => measure(id, [p.load]))]).then((r) => r.flat()));
   return measured.get(id);
 };
-for (const id of IDS) {
+for (const id of IDS.filter((id) => stationsOf(id).some((s) => !s.bay))) {
   const skip = !fs.existsSync(modelFile(id)) && 'no model here';
   test(`${id}: everything fits on the real model`, { skip }, async () => {
     const wrong = new Set(), rows = await rowsOf(id);
@@ -138,7 +140,7 @@ test('a missile in its well leaves its upper wings out: their tips came through 
   }
 });
 
-test('stores that are part of the model make room', { skip: IDS.some((id) => !fs.existsSync(modelFile(id))) && 'no models here' }, async () => {
+test('stores that are part of the model make room', { skip: ['f16', 'f4'].some((id) => !fs.existsSync(modelFile(id))) && 'no models here' }, async () => {
   const size = (rig, name) => { let n = 0; rig.object.getObjectByName(name).traverse((o) => { n += o.geometry?.index?.count ?? 0; }); return n; };
   const { rig: f16 } = await readRig('f16'), trim = size(f16, 'trim_body');
   applyLivery(f16, null, { bare: true });
