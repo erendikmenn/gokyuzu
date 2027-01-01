@@ -159,7 +159,7 @@ async function blockArrays(renderer, encoder, base, meta, anisotropy, gentle = f
       for (const b of images) b.close();
       const out = [];
       for (const [k, [kind]] of kinds.entries()) {
-        await nextWrite();   // (the read is 17 MB: not in the frame of the last array's large level)
+        await nextWrite(renderer);   // (the read is 17 MB: not in the frame of the last array's large level)
         jobs[k].close();
         await jobs[k].done;
         const t = array(kind);

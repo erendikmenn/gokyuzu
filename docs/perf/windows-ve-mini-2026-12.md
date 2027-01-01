@@ -225,13 +225,13 @@ draw had brought `flat` values, which Direct3D 11 serves through an extra stage 
 takes the values from the corner Direct3D wants, so that the stage is not needed.
 Two rounds, at most 1 fps apart. No Intel card was at hand; most of the players' integrated cards are Intel.
 
-### 18. The full facades arrive in flight without a long frame (Windows, Radeon)
+### 18. The full facades arrive in flight in small pieces (Windows, Radeon)
 
 On a slow line the cities start with small facades and take the full ones a few seconds into the flight. Each arrival had three long frames: 90 to
-97 ms after one array of 16.6 MB, 75 to 104 ms after two more in one frame, 66 to 69 ms after the country's set (8 layers of three arrays).
+97 ms after one array of 17.5 MB, 75 to 104 ms after two more in one frame, 66 to 69 ms after the country's set (8 layers of three arrays).
 
 `3f24dc1c`, `b756b480`. The pictures go to the card by rows of cells, are encoded and let go; an array is written level by level, each level whole; a
-country's set is exchanged one cell a frame. Paris on a simulated slow line, high, three flights each, `c8e2ba2b` and `f889799b`:
+country's set is exchanged one cell a frame. `c8e2ba2b` is an older main, so other changes are in this comparison, too. Paris on a simulated slow line, high, three flights each, `c8e2ba2b` and `f889799b`:
 
 | | before | after |
 |---|---|---|
@@ -243,10 +243,17 @@ country's set is exchanged one cell a frame. Paris on a simulated slow line, hig
 
 Across a border, Kehl to Strasbourg, high, three flights each, `6cf47d9c` and `a19e4adf`: the exchange of the set was one frame of 72 to 80 ms in every
 flight, now none passes 50 (five of 44 to 48 ms in two of the flights, each after one cell). All frames over 50 ms 6 -> 1, peak 597 -> 496 MB.
-Not tried: an empty frame between two cells.
 
-The largest single write is 13.1 MB (level 0 of 50 layers) and no frame over 44 ms followed one. The seven frames that are left come at the same places in both
-versions and have other causes. Paris was measured before `a19e4adf`, which only moves the writes further apart: one in a drawn frame. On an M4 Max the upload alone peaks at 75 instead of 249 MB; the blocks are the same.
+Paris again with `a19e4adf` was less clean: two frames of 51 ms at the change, and one of the three flights had many more frames over 33 ms (153, the
+others 16 and 45; the old version 20 to 26), also long after the change, with the card at 17.9 instead of about 15 ms. Not explained yet.
+
+The largest single write is 13.1 MB (level 0 of 50 layers); no frame over 44 ms followed one in the first Paris flights. The seven frames left there come
+at the same places in both versions; their causes are not known.
+
+None of these flights has the last step: a write has a drawn frame to itself and the next one is free of them. Before, the turns counted callbacks of
+the browser. A game held at 30 leaves out every other one, and two writes could meet. On an M4 Max, held at 30, each of 15 steps and 8 cells now has its
+own frame (14 and 7 frames before); the build takes 3.7 instead of 3.0 s, the exchange 0.9 instead of 0.6 s, at 60 as long as before. The upload alone
+peaks at 75 instead of 249 MB there; the blocks are the same.
 
 ### Direct3D 11: what writing one layer of a texture array costs
 

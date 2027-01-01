@@ -572,9 +572,18 @@ async function uploadBands(renderer, image, t, signal, top = 0, h = image.height
 const STRIP = 512 * 1024;   // texels a frame
 // one strip a frame from all pictures together: four that arrived at once (ground, city, displays) put four into every frame
 let frames = Promise.resolve();
-const nextUpload = (then) => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))).then(then));
-/** The turn of a large write or read: at most one in a drawn frame, whoever asks. Weak cards draw 30 a second, two timers each. */
-export const nextWrite = () => nextUpload(nextFrame);
+const nextUpload = () => (frames = frames.then(() => new Promise((r) => setTimeout(r, 16))));
+/** The game has drawn once more. Not every callback of the browser is a drawn frame: held at 30 the game leaves out every other one. Nothing drawn (hidden, paused, no picture): a fifth of a second. */
+async function nextDrawn(renderer) {
+  const drawn = renderer.info?.render, from = drawn?.frame, until = performance.now() + 200;
+  do await nextFrame(); while (drawn && drawn.frame === from && performance.now() < until);
+}
+/** The turn of a large write or read, in the same queue: it has a drawn frame to itself, and the next one in the queue waits until that is over. */
+export function nextWrite(renderer) {
+  const turn = frames.then(() => nextDrawn(renderer));
+  frames = turn.then(() => nextDrawn(renderer));
+  return turn;
+}
 
 /**
  * Give `t` (a plain THREE.Texture its materials keep) this picture as BC7 (ASTC) instead of an upload: in place, so nobody else
@@ -810,8 +819,8 @@ void main() { o = texelFetch(uL, ivec3(ivec2(gl_FragCoord.xy) - ivec2(0, uTop), 
     };
   }
   async function paced(copy, parts, texture) {
-    for (const part of framesOf(parts)) { await nextWrite(); copy(texture, 0, part); }
-    await nextFrame();   // (what follows is not in the frame of the largest level)
+    for (const part of framesOf(parts)) { await nextWrite(renderer); copy(texture, 0, part); }
+    await nextDrawn(renderer);   // (what follows is not in the frame of the largest level)
   }
   function collect(kind, { w, h, levels, count }) {
     const { parts, bytes: used } = chainLayout(w, h, levels, count), line = LINE[1];

@@ -33,6 +33,7 @@ const gl=new WebGL2RenderingContext(),handles=new WeakMap();
 const renderer={
   getContext:()=>gl,extensions:{has:()=>true},capabilities:{maxTextureSize:16384},resetState(){},initTexture(){},
   state:{activeTexture(){},bindTexture(){}},
+  info:{render:{frame:0}},
   properties:{get:t=>{if(!handles.has(t))handles.set(t,{__webglTexture:{of:t}});return handles.get(t);}}
 };
 const encoder=blockEncoder(renderer);
@@ -40,12 +41,12 @@ const warn=console.warn;console.warn=()=>{}; // (its self test finds no pixels h
 await encoder.ready;
 console.warn=warn;
 for(const kind of ['bc7s','bc7two','bc5'])encoder.has(kind);
-// A card that draws every third turn of the 16 ms queue.
+// The game held at 30: the browser calls back twice for each drawn frame.
 const timer=globalThis.setTimeout;
 let turns=0,drawn=[];
 globalThis.requestAnimationFrame=f=>{drawn.push(f);};
 globalThis.setTimeout=(f,ms)=>ms===250?0:timer(f,0);
-const beat=setInterval(()=>{if(++turns%3)return;frame++;const now=drawn;drawn=[];for(const f of now)f();},1);
+const beat=setInterval(()=>{if(++turns%2)frame=++renderer.info.render.frame;const now=drawn;drawn=[];for(const f of now)f();},1);
 const start=()=>{calls=[];return new Set(alive);};
 const writes=()=>calls.filter(c=>c[0]==='compressedTexSubImage3D').map(([,,level,x,y,layer,w,h,count,,bytes,at,f])=>({level,x,y,layer,w,h,count,bytes,at,f}));
 const size={w:512,h:512,levels:10},{parts}=chainLayout(512,512,10,8);
@@ -91,13 +92,22 @@ try {
     const pair=['bc7two','bc5'].map(k=>encoder.collect(k,{...size,count:8}));
     for(const j of pair)j.close();
     const seen=[];
-    await Promise.all([...pair.map(j=>j.copyPaced(compressedTexture('bc5',512,512,10,8))),nextWrite().then(()=>seen.push(frame))]);
+    await Promise.all([...pair.map(j=>j.copyPaced(compressedTexture('bc5',512,512,10,8))),nextWrite(renderer).then(()=>seen.push(frame))]);
     const levels=writes().filter(c=>c.level===0||c.level===1||c.level===4||c.level===7);
     assert.equal(levels.length,8);
     // (levels 1 to 3 share a step, so 1, 4, 7 and 0 stand for one each)
     const at=[...levels.map(c=>c.f),...seen];
     assert.equal(new Set(at).size,at.length,'one write in a drawn frame: '+at);
     for(const j of pair)j.free();
+  }
+  {
+    // A strip or a part of an array that waits behind a write is not in its
+    // frame either.
+    start();
+    const job=encoder.collect('bc5',{...size,count:8}),written=nextWrite(renderer).then(()=>frame);
+    await job.add([{}],[[0,0,0]]);
+    assert.ok(calls.find(c=>c[0]==='drawArrays').at(-1)>await written,'behind a write');
+    job.free();
   }
   {
     // Given up halfway.
