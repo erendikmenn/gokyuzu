@@ -44,7 +44,7 @@ const CSS = `
  .gkd-options[data-group=area]{grid-template-columns:1fr .94fr .75fr 1.26fr}
  .gkd-options button small{font-size:11px}
 }
-@media(max-width:760px) and (orientation:landscape){
+@media(max-width:760px) and (max-height:640px) and (orientation:landscape){
  .gkd-lhead p{left:46%;top:50%;transform:translateY(-50%);max-width:43%;font-size:12px}
  .gkd-lhead small{letter-spacing:.07em;font-size:10px}
 }
