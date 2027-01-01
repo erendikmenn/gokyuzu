@@ -10,6 +10,7 @@ import { inventory, showRemaining } from './hang.js';
 import { changeLoad } from './loaded-spec.js';
 import { createFx } from './fx/index.js';
 import { createFxSound } from './fx/sound.js';
+import { createCannon } from './cannon.js';
 import { createSight } from '../targets/sight.js';
 import { powered, releasedStores } from './released.js';
 
@@ -23,7 +24,7 @@ const CSS = `
 .gkw kbd { background:#ffffff12; border:1px solid #ffffff26; border-radius:4px; padding:1px 4px; font:600 11px var(--gk-mono); }
 .gkw b { color:var(--gk-teal); font:700 1em var(--gk-mono); }
 .gkw.empty .gkw-select {color:#ffcf72;font-family:var(--gk-mono)}
-.gkw .gkw-fire { background:#ff8a432b; color:#ffb583; box-shadow:inset 0 0 0 1px #ff9c6652; }
+.gkw .gkw-fire { touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none; background:#ff8a432b; color:#ffb583; box-shadow:inset 0 0 0 1px #ff9c6652; }
 .gkw button:enabled:hover { background:#ffffff20; }
 .gkw .gkw-fire:enabled:active { color:#14181d; background:#ffac73; }
 .gkw button:focus-visible { outline:2px solid var(--gk-teal); }
@@ -84,27 +85,31 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     b.addEventListener('mousedown', e => e.preventDefault());
   }
 
+  const gun = createCannon({fx,world:state.world,holy,sound:()=>sound,hit:sight.hit});
+  let gunMode = false;
+  const usingGun = () => s.gun > 0 && (gunMode || !s.selected);
   function deliver(text) {
     const next = inventory(s.aircraft, text);
     if (!next?.armed || state.view.command('rearm', next.flight) === false) return false;
     if (state.simHost.kind === 'worker') changeLoad(state.def.spec, next.flight, null, true);
     state.stores = s = Object.assign(next, { id:text, hang:s.hang, url:s.url, gltf:s.gltf, rig:s.rig });
+    gun.reset(); gunMode = false;
     rehang?.();
     draw();
     return true;
   }
   const base = rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, announce });
   function draw() {
-    const a = s.selected;
-    name.textContent = a ? shortName(a.name) : $t('Mühimmat bitti');
-    count.textContent = a ? '×' + a.count : '';
-    label.textContent = !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
-    bar.classList.toggle('empty', !a);
-    select.disabled = !a || s.typesLeft < 2;
-    lock.hidden = fire.hidden = !a;
-    lock.disabled = fire.disabled = !a;
+    const cannon = usingGun(), a = s.selected;
+    name.textContent = cannon ? $t('TOP','weapon') : a ? shortName(a.name) : $t('Mühimmat bitti');
+    count.textContent = cannon ? '×' + s.gun : a ? '×' + a.count : '';
+    label.textContent = cannon || !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
+    fire.title = cannon ? $t('Seri atış için basılı tut') : $t('Füze ateşle veya bomba bırak') + ' (Backspace)';
+    bar.classList.toggle('empty', !a && !cannon);
+    select.disabled = !a || (!s.gun && s.typesLeft < 2);
+    lock.hidden = lock.disabled = !a && !cannon;
+    fire.hidden = fire.disabled = !a && !cannon;
   }
-  draw();
   function sync() {
     state.view.command('stores', s.flight);
     // The worker owns a separate copy. Keep the cockpit's copy in step with it.
@@ -113,8 +118,13 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     draw();
   }
   function cycle() {
-    if (blocked()) return;
-    if (!select.disabled && s.next()) { audio.play('switch'); draw(); announce(shortName(s.selected.name), '×' + s.selected.count, 'info', 1.3); }
+    if (blocked() || select.disabled) return;
+    gun.stop();
+    gunMode = !gunMode && s.gun > 0 && s.lastType;
+    if (!gunMode) s.next();
+    audio.play('switch');
+    draw();
+    announce(name.textContent, count.textContent, 'info', 1.3);
   }
   let emptyNotice = false;
   function showEmpty() {
@@ -125,21 +135,33 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     if (blocked()) return;
     const f = state.view, p = f.position;
     if (sight.pending) return announce($t('Eğitim hedefleri hazırlanıyor…'), '', 'info', 1.2);
-    if (!s.selected) return showEmpty();
+    if (!s.selected && !usingGun()) return showEmpty();
     if (f.onGround) return announce($t('Emniyet'), $t('Yalnızca havada ateş edebilirsin.'), 'caution');
     if (holy(p.x, p.z)) return announce($t('Emniyet'), $t('Kutsal yerlerin yakınında silahlar kapalı.'), 'caution', 3);
     connectSound();
     sound?.update(camera, f.velocity, state.cameraRig.view === 'cockpit', 0);
+    if (usingGun()) {
+      gun.press(f,s);
+      updateMagazine();
+      return;
+    }
     const what = shortName(s.selected.name), piece = s.take();
     sync();
     rounds.launch(piece, f, s.gltf, sight.lock);
     emptyNotice = !s.selected;
     announce(powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı'), what, 'info', 1.25);
   }
+  function updateMagazine() {
+    if (!s.gun) {
+      gunMode = false;
+      draw();
+      announce($t('Top mermisi bitti'), 'F9 · ' + $t('ÜSSE DÖN'), 'caution');
+    } else count.textContent = '×' + s.gun;
+  }
   function key(e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
         e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || blocked()) return;
-    if (e.code === 'F9' && !s.selected) {
+    if (e.code === 'F9' && (s.canRearm || base.order)) {
       e.preventDefault();
       if (!e.repeat) base.open();
       return;
@@ -150,7 +172,24 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   }
   window.addEventListener('keydown', key);
   select.addEventListener('click', cycle);
-  fire.addEventListener('click', release);
+  const keyUp = e => { if (e.code === 'Backspace') gun.release(); };
+  window.addEventListener('keyup', keyUp);
+  window.addEventListener('blur', gun.stop);
+  let gunPointer = false;
+  fire.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    gunPointer = usingGun();
+    if (!gunPointer) return;
+    fire.setPointerCapture?.(e.pointerId);
+    release();
+  });
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) fire.addEventListener(event,gun.release);
+  fire.addEventListener('click', e => {
+    if (gunPointer && e.detail) { gunPointer = false; return; }
+    if (usingGun()) {
+      if (!e.detail) { release(); gun.release(); } // keyboard activation
+    } else release();
+  });
   return {
     prepare: () => fx?.prepare(state.renderer),
     get order() { return base.order; },
@@ -162,7 +201,11 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       if (bar.hidden !== hide) bar.hidden = hide;
       base.update(state.view.crashed ? 0 : dt, hide);
       const returning = !s.selected && !!base.order;
-      if (select.hidden !== returning) select.hidden = returning;
+      if (hide || state.view.onGround) gun.stop();
+      const before = s.gun;
+      gun.update(dt,state.view,s);
+      if (before !== s.gun) updateMagazine();
+      select.hidden = returning && !s.gun;
       sight.update(dt, hide);
       rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
       if (returning || s.selected) emptyNotice = false;
@@ -170,7 +213,11 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       if (emptyNotice && !hide && !base.speaking && note.idle) showEmpty();
       note.update(dt, hide || base.speaking);
     },
-    reset() { emptyNotice = false; note.reset(); base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
-    dispose() { window.removeEventListener('keydown', key); bar.remove(); note.dispose(); base.dispose(); sight.dispose(); rounds.dispose(); },
+    reset() { gun.reset(); gunMode = false; emptyNotice = false; note.reset(); base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
+    dispose() {
+      window.removeEventListener('keyup',keyUp);
+      window.removeEventListener('blur',gun.stop);
+      gun.reset();
+      window.removeEventListener('keydown', key); bar.remove(); note.dispose(); base.dispose(); sight.dispose(); rounds.dispose(); },
   };
 }

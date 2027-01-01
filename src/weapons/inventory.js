@@ -72,7 +72,14 @@ export function inventory(aircraft, text, restoring = false) {
     }).join(',') + (gun < MAGAZINE ? ',gun:' + (MAGAZINE-gun) : ''); },
     get gun() { return gun; },
     get canRearm() { return !selected || gun === 0; },
-    get lastType() { return selected && !types.slice(types.indexOf(selected.id)+1).some(remaining); },
+    get lastType() {
+      // Named presets can start in the middle of the station list.
+      for (let i = 1; i <= types.length; i++) {
+        const id = types[(first+types.length-i)%types.length];
+        if (remaining(id)) return selected?.id === id;
+      }
+      return false;
+    },
     fireGun() {
       if (!gun) return false;
       gun -= 3; // a single trigger pulse is a three-round burst

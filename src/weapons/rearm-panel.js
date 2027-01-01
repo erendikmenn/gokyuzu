@@ -17,6 +17,8 @@ const CSS = `
 .gkw button[hidden] {display:none}
 .gkw .gkw-base {color:var(--gk-teal);background:#47e6d41c;box-shadow:inset 0 0 0 1px #4cf7db45}
 .gkw-base span {white-space:pre-line}
+.gkw .gkw-base:not([hidden]) {position:absolute;right:0;top:calc(100% + 5px);background:#071714ed;width:max-content}
+.gk-touch .gkw .gkw-base:not([hidden]) {top:auto;bottom:calc(100% + 3px)}
 .gkw-radio:not([hidden]) {--signal:#9af9b2; position:absolute;left:50%;top:19%;transform:translateX(-50%);
  width:max-content;max-width:min(470px,51vw);padding:10px 15px;pointer-events:none;
  color:#f4fff6;background:#071614ed;border:1px solid #69948094;
@@ -79,7 +81,7 @@ export function rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, a
     } });
   const km = m => fmtDec(m/1000) + ' km';
   async function open() {
-    if (pending || blocked() || state.stores.selected) return;
+    if (pending || blocked() || (!state.stores.canRearm && !service.order)) return;
     const abort = pending = new AbortController();
     const s = state.stores, original = writeLoad(s.load), current = readLoad(s.aircraft, s.id) ? s.id : original;
     let text = service.order?.text || current, same = service.order?.same ?? true, action, list, base;
@@ -141,7 +143,7 @@ export function rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, a
     steering.update(state.view,hide,radio.active);
     if (speech.hidden !== (hide || !radio.active)) speech.hidden = hide || !radio.active;
     const o = service.order;
-    if (button.hidden !== !!state.stores.selected) button.hidden = !!state.stores.selected;
+    button.hidden = !state.stores.canRearm && !o;
     if (button.hidden) return;
     const label = !o ? $t('ÜSSE DÖN') : o.phase === 'loading' ? $t('Yükleniyor') + ' ' + Math.ceil(LOAD_SECONDS-o.timer) + ' s' :
       o.phase === 'stop' ? $t('İkmal için dur') : o.base.icao + '  ' + String(o.course).padStart(3,'0') + '° · ' + km(o.distance);

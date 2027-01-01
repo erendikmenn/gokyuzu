@@ -89,7 +89,7 @@ export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp }) 
   }
 
   function update(dt, view, camera, cockpit) {
-    if (!awake || !(dt > 0)) return;
+    if (!(dt > 0) || (!awake && !fx?.active && !sound?.active)) return;
     if (holy?.(view.position.x, view.position.z)) { clear(); return; }
     for (let i = live.length - 1; i >= 0; i--) {
       const r = live[i], p = r.mesh.position;

@@ -352,6 +352,7 @@ function flightShortcuts() {
     rows.push({ keys: 'F7', touch: $t('Mühimmat'), label: $t('Sıradaki mühimmat') });
     rows.push({ keys: 'F8', touch: $t('KİLİT'), label: $t('Eğitim hedefine kilitlen veya hedef değiştir') });
     rows.push({ keys: 'Backspace', touch: $t('ATEŞ') + ' / ' + $t('BIRAK'), label: $t('Füze ateşle veya bomba bırak') });
+    rows.push({ keys: 'F7 · Backspace', touch: $t('TOP','weapon'), label: $t('Topu seç ve seri atış için basılı tut') });
     rows.push({ keys: 'F9', touch: $t('ÜSSE DÖN'), label: $t('Mühimmat bitince en yakın askerî üsten ikmal iste') });
   }
   input.setExtraBindings(rows);
