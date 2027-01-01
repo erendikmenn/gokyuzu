@@ -33,13 +33,16 @@ export function skyTower(m) {
     for(const [[r,y],[R,Y]] of [[[11.8,179],[14,185]],[[16.5,187.4],[16.4,193.2]],[[15.7,195],[15.1,197.4]]])beam(p(r,y),p(R,Y),.13,silver);
     if(i%4===0)beam(p(9.8,165),p(16,186.6),.3,silver);
   }
-  // Ring of the walk in the open air at 192 metres.
-  lathe(m,0,0,[[191.4,16.6],[191.6,18,steel],[192,18,steel],[192.1,16.6,steel]],n,false);
+  // Ring of the walk in the open air, held out from the pod by brackets.
+  lathe(m,0,0,[[194.5,18.3],[194.6,20,steel],[195,20,silver],[195.1,18.3,silver],[194.5,18.3,steel]],n,false);
+  for(let i=0;i<16;i++) { const a=tau*i/16;beam([15.4*Math.sin(a),194.4,15.4*Math.cos(a)],[18.6*Math.sin(a),194.7,18.6*Math.cos(a)],.16,steel); }
+  // Lobby between two of the legs.
+  prism(m,outwards([[11.2,24.7],[7.4,23.8],[6,20],[11.7,8],[16,9.4],[13.1,18.5],[13.6,22.3]]),-12,8,0x8d9292,0xa5a9a8);
   // Neck, upper deck at 220 metres and the pedestal of the mast.
   lathe(m,0,0,[[205,6.6],[213,6.2,concrete],[214,7.2,silver],[219.4,7.6,silver],[220,7.9,steel],[223.6,7.9,glass()],[224.6,8.1,silver],[225.4,6.4,steel],[228,5.2,silver],[235.4,4.4,silver],[236,3.4,steel]],detail?24:10);
   lathe(m,0,0,[[235.6,2.5],[251,2.2,silver],[251.6,2.9,steel],[252.2,1.8,steel],[270,1.5,silver],[270.6,2.1,steel],[271.2,1.15,steel],[292,.9,silver],[292.4,.55,steel],[327,.25,silver],[328,.1,night?glow(0xff4438):0xb0403a]],detail?10:5);
   if(detail) {
-    for(const y of [240,245,257,262])for(let i=0;i<6;i++) { const a=tau*i/6,r=2.1;lathe(m,(r+.7)*Math.sin(a),(r+.7)*Math.cos(a),[[y,.55],[y+2.4,.55,0xe2e4e2]],6); }
+    for(const y of [240,245,257,262])for(let i=0;i<6;i++) { const a=tau*i/6,r=y<252?1.9:1.35;lathe(m,(r+.7)*Math.sin(a),(r+.7)*Math.cos(a),[[y,.55],[y+2.4,.55,0xe2e4e2]],6); }
     for(let y=275;y<290;y+=3)beam([-1.7,y,0],[1.7,y,0],.1,steel);
   }
 }
@@ -89,12 +92,8 @@ export function aucklandMuseum(m) {
   }
   lathe(m,cx,cz,[[14,24.4],[15,24.4,night?glow(0xa7c5bf):0x7f9496],[15.1,23.4,0x8f7358]],n,false);
   // Entrance in the south under a canopy which follows the curve.
-  edges(outwards(plan),(p,w)=>{
-    if(p(0,0)[2]<54)return;
-    const a=-w/2-.5,b=w/2+.5;
-    face(0x8f7358,p(a,4.6,0),p(a,4.2,6),p(b,4.2,6),p(b,4.6,0));
-    face(0x7c6450,p(a,3.7,6),p(b,3.7,6),p(b,4.2,6),p(a,4.2,6));
-  });
+  prism(m,outwards([[-17.8,61],[-12.3,59],[-5.4,62.3],[3.6,62.8],[12.5,59.6],[16.5,61.2],[19.4,67],[14.1,69.8],[9.8,71.2],[4.5,72.1],[-5.5,72],[-14.6,69.5],[-21.2,66.6]]),3.9,4.5,0x7c6450,0x8f7358);
+  for(const [x,z] of [[-17,66.5],[-10,69.5],[-3.5,71],[3.5,71],[9.5,69.8],[16,67]])box(x,-12,z,.5,16,.5,0x7c6450);
 }
 
 // The upper terminal of the gondola on Bob's Peak, 450 metres above the lake.
@@ -107,7 +106,7 @@ export function skylineQueenstown(m) {
   edges(wing,(p,w)=>{
     if(w<3)return;
     panel(m,p,0,-3.6,w-.8,3,.12,wood);panel(m,p,0,.5,w-.8,3,.14,glass);panel(m,p,0,4.5,w-.8,3,.14,glass);
-    panel(m,p,0,3.5,w,.8,.5,wood);panel(m,p,0,7.6,w+.6,1,.9,steel);
+    panel(m,p,0,3.5,w,.8,.5,wood);panel(m,p,0,7.6,w+.6,1,.45,steel);
     if(detail)for(let i=0;i<=Math.round(w/3.2);i++)panel(m,p,(i/Math.round(w/3.2)-.5)*(w-.8),.5,.28,7,.3,steel);
   });
   // Raised hall with a pitched roof over the middle of the building.
@@ -119,8 +118,11 @@ export function skylineQueenstown(m) {
   // Gondola station at the head of the line from the town, open to the south-east.
   const st=outwards([[-53,-15.4],[-44.8,-4.4],[-58.9,6.2],[-78.7,-19.9],[-75.1,-30.9],[-63.5,-29.9]]);
   prism(m,st,-12,7.4,0x777e80,0x8d9698);
-  edges(st,(p,w)=>{ if(w>4){panel(m,p,0,.6,w-1.4,4.4,.14,glass);panel(m,p,0,6.6,w+.5,1.1,.7,steel);} });
+  edges(st,(p,w)=>{ if(w>4){panel(m,p,0,.6,w-1.4,4.4,.14,glass);panel(m,p,0,6.6,w+.5,1.1,.45,steel);} });
   if(detail)for(const [x,z] of [[38,-4],[45,12],[-8,22],[8,26]])box(x,8.2,z,3.4,1.3,2.6,0x9aa1a2);
+  // Two small stores beside the terminal.
+  prism(m,outwards([[38.9,-21],[47.7,-24.7],[48.7,-22.4],[39.6,-19]]),-12,4,wood,roof);
+  prism(m,outwards([[54,6],[60.8,2.1],[62.1,4],[54.6,8]]),-12,4,wood,roof);
   // Lookout deck along the view.
   const deck=outwards([[-14.1,34.1],[-44.8,-4.4],[-50,-.2],[-18,40]]);
   prism(m,deck,-12,.5,stone,0x9c8a70);

@@ -103,9 +103,9 @@ export function queenVictoria(m) {
     for(const [[r,y],[R,Y]] of [[[9.8,38],[8.95,41.4]],[[8.95,41.4],[7.25,44.6]],[[7.25,44.6],[5.05,47]]])m.beam(p(r,y),p(R,Y),.12,rib);
   }
   for(const s of sides)for(const t of sides) {
-    cupola(s*11.6,t*12.4,23.4,2.9);
-    cupola(s*11.8,t*90,23.2,3.1);cupola(s*11.8,t*75.6,23.2,2.7);
-    cupola(s*11.6,t*48,19.2,2.3);cupola(s*11.6,t*41,19.2,2.3);
+    cupola(s*10.9,t*10.8,23.4,2.7);
+    for(const z of [89.5,79.4])cupola(s*10.7,t*z,23.2,2.9);
+    for(const z of [39.2,49])cupola(s*10.7,t*z,19,2.6);
   }
 }
 
@@ -220,7 +220,7 @@ export function crownSydney(m) {
   for(let j=0;j<rows;j++) {
     const Y=body*(j+1)/rows,high=Array.from({length:n},(_,i)=>at(i,Y)),belt=detail&&(j===14||j===36);
     for(let i=0;i<n;i++) {
-      const k=(i+1)%n,lit=night&&(!detail||chance(i,j,3)<.24);
+      const k=(i+1)%n,lit=night&&(!detail||chance(i,j,3)<.2);
       face(lit?glow(detail?[0xf0d6a2,0xd7e1e6,0xe8c78c][(i+j)%3]:haze(i,j)):belt?frame:glass[(i*3+j*(j%2?1:2))%4],low[i],low[k],high[k],high[i]);
     }
     if(detail&&j%2===0&&j>5)for(let i=0;i<n;i++) {
@@ -244,7 +244,7 @@ export function crownSydney(m) {
   for(let j=0;j<steps;j++)for(let i=0;i<petal.length;i++) {
     const k=(i+1)%petal.length,y=110*j/steps,Y=110*(j+1)/steps,a=pull(y,petal[i]),b=pull(y,petal[k]),c=pull(Y,petal[k]),d=pull(Y,petal[i]);
     const parts=detail?Math.max(1,Math.round(Math.hypot(a[0]-b[0],a[2]-b[2])/5)):1,mix=(p,q,t)=>p.map((v,o)=>v+(q[o]-v)*t);
-    for(let q=0;q<parts;q++)face(night&&(!detail||chance(i*9+q,j,5)<.3)?glow(detail?0xf0d6a2:haze(i,j,5)):glass[(i+q*3+j)%4],mix(a,b,q/parts),mix(a,b,(q+1)/parts),mix(d,c,(q+1)/parts),mix(d,c,q/parts));
+    for(let q=0;q<parts;q++)face(night&&(!detail||chance(i*9+q,j,5)<.24)?glow(detail?0xf0d6a2:haze(i,j,5)):glass[(i+q*3+j)%4],mix(a,b,q/parts),mix(a,b,(q+1)/parts),mix(d,c,(q+1)/parts),mix(d,c,q/parts));
     if(detail&&j>6)face(frame,[a[0],a[1]-.3,a[2]].map((v,o)=>o===1?v:v*1.006),[b[0],b[1]-.3,b[2]].map((v,o)=>o===1?v:v*1.006),[b[0],b[1]+.3,b[2]].map((v,o)=>o===1?v:v*1.006),[a[0],a[1]+.3,a[2]].map((v,o)=>o===1?v:v*1.006));
   }
   const lid=petal.map(p=>pull(110,p));
@@ -259,9 +259,9 @@ export function crownSydney(m) {
     const k=Math.max(1,Math.round(w/(detail?3.6:12)));
     for(let j=0;j<k;j++) {
       const u=-w/2+w*(j+.5)/k,h=w/k/2;
-      if(detail) { beam(p(u,0,.5),p(u,9,.5),.14,0xe6e4dc);beam(p(u,9,.5),p(u-h,roofY+1,.9),.13,0xe6e4dc);beam(p(u,9,.5),p(u+h,roofY+1,.9),.13,0xe6e4dc); }
+      if(detail) { beam(p(u,-5,.5),p(u,9,.5),.14,0xe6e4dc);beam(p(u,9,.5),p(u-h,roofY+1,.9),.13,0xe6e4dc);beam(p(u,9,.5),p(u+h,roofY+1,.9),.13,0xe6e4dc); }
       else panel(m,p,u,1,h*.6,roofY,.3,0xd9d8d1);
     }
-    panel(m,p,0,roofY-.6,w+.6,2,.9,0xe6e4dc);
+    panel(m,p,0,roofY-.6,w+.6,2,.45,0xe6e4dc);
   });
 }

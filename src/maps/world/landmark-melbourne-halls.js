@@ -15,7 +15,7 @@ export function flindersStreet(m) {
   m.floodlight(0xffc27a,(c,x,y)=>.5*Math.max(.1,1-y/60));
   const rows=[[1,4],[6.4,3.4],[11,3],[15,2.4]];
   // The long range with brick panels between cream pilasters.
-  for(const [a,b,z0,z1,h] of [[-156.8,-78,-10,2.3,16.4],[-42,108,-10,.6,18.4]]) {
+  for(const [a,b,z0,z1,h] of [[-156.8,-69.9,-10,2.3,17.4],[-29.1,32,-10,.4,18.4],[62.2,109,-10,.4,18.4]]) {
     const L=b-a,x=(a+b)/2,z=(z0+z1)/2,w=z1-z0;
     box(x,-12,z,L,h+12,w,cream);
     box(x,h-1,z,L+.6,1,w+1.4,pale);
@@ -25,8 +25,8 @@ export function flindersStreet(m) {
       windows(m,p,{w:L-1.5,n,rows:rows.filter(([y])=>y+2<h-1),size:.52,d:.14,trim:pale,lip:.25,day:dark,warm});
       if(detail)for(let i=0;i<=n;i++)panel(m,p,(i-n/2)*(L-1.5)/n,0,1.1,h-1,.35,cream);
       // Pediments break the long front.
-      if(s<0)for(let i=1;i<(L>100?6:3);i++) {
-        const u=(i/(L>100?6:3)-.5)*L;
+      if(s<0)for(let i=1;i<3;i++) {
+        const u=(i/3-.5)*L;
         box(x-u,0,z0-.3,7.4,h+1,1.2,cream);
         saddle(m,x-u,z0-.3,7.8,1.4,h+1,2.2,'z',pale,pale);
         windows(m,wall(x-u,z0-.9,0,-1),{w:6,n:2,rows:rows.slice(0,3),size:.5,trim:pale,day:dark,warm});
@@ -34,39 +34,48 @@ export function flindersStreet(m) {
     }
     ridged(m,x,z,L,w,h,3.4,'x',iron,{a:5,b:5});
   }
-  // Veranda over the pavement.
-  box(33,4.6,-12,146,.35,4,0x6d756c);box(-117,4.6,-12,68,.35,4,0x6d756c);
+  // Verandas over the pavement and the first platform.
+  box(52,4.7,-12.2,160,.35,4.4,0x6d756c);box(-113,4.7,-12.2,84,.35,4.4,0x6d756c);
+  box(-25,4.7,3.3,258,.35,6.2,0x8a8f88);
   // Pavilion at the end of Elizabeth Street with two arches and the clock.
-  const cx=-60;
-  box(cx,-12,-4.2,36,33.6,13.4,cream);box(cx,20.6,-4.2,37,1.1,14.4,pale);
-  const q=wall(cx,-10.9,0,-1);
-  panel(m,q,0,8.6,34,10.6,.05,brick);
-  windows(m,q,{w:34,n:13,rows:[[10,3.6],[15.2,3]],size:.5,d:.16,trim:pale,day:dark,warm});
-  for(const u of [-10.4,10.4]) {
+  const cx=-49.5;
+  box(cx,-12,-5.6,40.6,34,9.8,cream);box(cx,21,-5.6,41.4,1.1,10.8,pale);box(cx,22,-5.6,38,1.8,8.6,cream);
+  const q=wall(cx,-10.5,0,-1);
+  panel(m,q,0,8.6,38,11,.05,brick);
+  windows(m,q,{w:38,n:15,rows:[[10,3.8],[15.4,3.2]],size:.5,d:.16,trim:pale,day:dark,warm});
+  for(const u of [-11.6,11.6]) {
     if(detail)m.arch(...q(u,.2,.3),Math.PI,11.6,8,night?glow(0xf0bd74):0x4a5350,pale);
     else panel(m,q,u,.2,11,6.6,.3,night?glow(0xb48d57):0x4a5350);
-    for(const d of sides)box(cx-u+d*7,20,-9.8,1.8,3.4,1.8,cream);
+    for(const d of sides)box(cx-u+d*7,21.6,-9.4,1.8,3.4,1.8,cream);
   }
-  for(const u of [-17,-4.4,4.4,17])panel(m,q,u,0,1.5,20.8,.45,cream);
-  const tx=cx,tz=-6.4;
-  box(tx,20,tz,8,13,8,cream);box(tx,32.4,tz,9,.9,9,pale);box(tx,33,tz,7.2,6.6,7.2,cream);box(tx,39.2,tz,8.2,.8,8.2,pale);
+  for(const u of [-19.4,-4.4,4.4,19.4])panel(m,q,u,0,1.5,21.4,.45,cream);
+  const tx=-53.9,tz=-5.8;
+  box(tx,21,tz,8,9,8,cream);box(tx,29.6,tz,9,.9,9,pale);box(tx,30,tz,7.2,6.6,7.2,cream);box(tx,36.2,tz,8.2,.8,8.2,pale);
   for(let k=0;k<4;k++) {
     const a=k*Math.PI/2,nx=Math.round(Math.sin(a)),nz=Math.round(Math.cos(a));
-    windows(m,wall(tx+nx*4,tz+nz*4,nx,nz),{w:5.4,n:2,rows:[[22.6,7.6]],size:.5,shape:'round',trim:pale,day:0x4b4640,warm});
-    dial(m,wall(tx+nx*3.6,tz+nz*3.6,nx,nz),36.2,1.68,night?glow(0xfff0c8):0xeee6d0,pale,0x2b2b2b);
+    windows(m,wall(tx+nx*4,tz+nz*4,nx,nz),{w:5.4,n:2,rows:[[24,5]],size:.5,shape:'round',trim:pale,day:0x4b4640,warm});
+    dial(m,wall(tx+nx*3.6,tz+nz*3.6,nx,nz),33.2,1.68,night?glow(0xfff0c8):0xeee6d0,pale,0x2b2b2b);
   }
-  for(const s of sides)for(const t of sides)box(tx+s*3.7,33,tz+t*3.7,1,8.2,1,pale);
-  lathe(m,tx,tz,[[39.8,3.3],[43.4,3.1,cream],[44,3.6,pale],[45.4,2.9,copper],[47,1.3,copper],[49,.5,copper],[53,.05,rib]],detail?12:6);
+  for(const s of sides)for(const t of sides)box(tx+s*3.7,30,tz+t*3.7,1,8.2,1,pale);
+  lathe(m,tx,tz,[[36.8,3.3],[40.4,3.1,cream],[41,3.6,pale],[42.4,2.9,copper],[44,1.3,copper],[46,.5,copper],[49.5,.05,rib]],detail?12:6);
+  // A second pavilion with an entrance half-way to the corner.
+  const mid=wall(47.1,-10.4,0,-1);
+  box(47.1,-12,-5.5,30.4,34,9.8,cream);box(47.1,21,-5.5,31.2,1.1,10.8,pale);
+  panel(m,mid,0,8.6,28,11,.05,brick);
+  windows(m,mid,{w:28,n:11,rows:[[10,3.8],[15.4,3.2]],size:.5,d:.16,trim:pale,day:dark,warm});
+  for(const u of [-14.4,-5,5,14.4])panel(m,mid,u,0,1.4,21.4,.45,cream);
+  for(const u of [-9.7,0,9.7])panel(m,mid,u,.2,6.4,4.2,.3,night?glow(0xb48d57):0x4a5350);
+  saddle(m,47.1,-5.5,12,10.4,22,3.6,'z',iron,pale);
   // Corner block. Its front faces the crossing, half-way between both streets.
-  const plan=[[152.4,20.7],[108.7,20.7],[107.8,-10.1],[135.7,-10.1],[151.9,4.5],[152.4,11.2]];
+  const plan=[[151.7,20],[109.2,20],[109,-10.1],[135.7,-10.1],[151.2,4.5],[151.7,11.2]];
   prism(m,outwards(plan),-12,21.4,cream,0xa39c8c);
   const e=wall(143.6,-2.8,.69,-.724);
-  for(const [x,z,nx,nz,w] of [[121.8,-10.1,0,-1,26],[152.3,14.6,1,0,11],[130,20.7,0,1,42]]) {
+  for(const [x,z,nx,nz,w] of [[121.8,-10.1,0,-1,26],[151.7,14.6,1,0,10],[130.4,20,0,1,41]]) {
     const p=wall(x,z,nx,nz),n=Math.round(w/5);
     panel(m,p,0,6,w-1,13.6,.06,brick);
     windows(m,p,{w:w-1.4,n,rows:[[1,4],[6.6,4],[12,3.4],[16.6,2.4]],size:.5,d:.14,trim:pale,day:dark,warm});
     if(detail)for(let i=0;i<=n;i++)panel(m,p,(i-n/2)*(w-1.4)/n,0,1,20.4,.35,cream);
-    panel(m,p,0,20.2,w+1,1.4,.7,pale);
+    panel(m,p,0,20.2,w+.6,1.4,.45,pale);
   }
   // Great arch between two piers, a row of windows and the pediment above.
   const slab=(u0,u1,y0,y1,d,c)=>{ const a=[e(u0,y0,-4),e(u1,y0,-4),e(u1,y0,d),e(u0,y0,d)];m.skin(a.map(v=>[v[0],y0,v[2]]).reverse(),a.map(v=>[v[0],y1,v[2]]).reverse(),c); };
@@ -175,13 +184,13 @@ export function exhibitionBuilding(m) {
 // pyramid. The light in its crown is 67 feet above the floor.
 export function shrineOfRemembrance(m) {
   const {detail,night,box,face}=m, granite=0xb9b3a4, pale=0xcac5b6, shade=0x9b9688, copper=0x4f5451;
-  m.floodlight(0xffe6bd,(c,x,y)=>.55*Math.max(.2,1-y/50));
+  m.floodlight(0xffe6bd,(c,x,y)=>(detail?.52:.62)*Math.max(.2,1-y/50));
   // Two terraces with broad steps on the four sides.
   const F=5.2;
   box(0,-12,0,58,14.4,58,shade);box(0,2.3,0,57,.2,57,0xa9a696);
   box(0,-12,0,42,12+F-.6,46,granite);
   for(let k=0;k<4;k++) {
-    const a=k*Math.PI/2,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a)),n=detail?8:3;
+    const a=k*Math.PI/2,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a)),n=detail?8:5;
     const out=k%2?21:23;
     for(let j=0;j<n;j++) {
       const d=out+6*(j+1)/n,y=2.3+(F-2.9)*(1-(j+1)/n)+.3;
@@ -221,7 +230,7 @@ export function shrineOfRemembrance(m) {
   }
   for(const s of sides)windows(m,wall(s*12.7,0,s,0),{w:12,n:3,rows:[[F+2.2,3.6]],size:.2,day:0x4a4843,warm:0xd8b478});
   // Eighteen steps up to the skylight and the bronze symbol of glory.
-  const steps=detail?18:6,top=F+23,foot=F+16.4;
+  const steps=detail?18:9,top=F+23,foot=F+16.4;
   for(let i=0;i<steps;i++) {
     const y=foot+(top-foot)*i/steps,w=15.4-11.6*((i+.35)/steps);
     box(0,y,0,w,(top-foot)/steps+.02,w,copper);

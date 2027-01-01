@@ -38,6 +38,11 @@ const through={
   // The map draws the hall twice, once with the forecourt round it.
   'shanghai-wfc':{8949:5},
   'citic-tower':{9102:5},
+  // The shops round the shaft, garages which share a wall with the podium, and
+  // the entrance between the legs.
+  'sydney-tower':{3632:44},
+  'eureka-tower':{1606:20,472:10.9},
+  'sky-tower':{593:4},
   // Side gates which lean on the terrace, and the walls which end at the gates.
   'forbidden-city':{369:13,507:[5,12.9,14.7],14:11,18:11},
   'meridian-gate':{156:17,135:17},

@@ -112,6 +112,10 @@ const names={
   'hassan-ii':$t('II. Hasan Camii'),zaytuna:$t('Zeytune Camii'),'djamaa-el-djazair':$t('Cezayir Büyük Camii'),'maqam-echahid':$t('Şehitler Anıtı'),
   'necom-house':'NECOM House','national-theatre':$t('Nijerya Ulusal Tiyatrosu'),kicc:'KICC','hillbrow-tower':'Hillbrow Tower','ponte-city':'Ponte City',
   'cape-town-stadium':$t('Cape Town Stadyumu'),'clock-tower':$t('Cape Town Saat Kulesi'),yamoussoukro:$t('Barış Meryem Ana Bazilikası'),'renaissance-monument':$t('Afrika Rönesansı Anıtı'),
+  'sydney-tower':$t('Sidney Kulesi'),'queen-victoria':$t('Kraliçe Victoria Çarşısı'),'st-marys-sydney':$t('Sidney Aziz Meryem Katedrali'),'crown-sydney':'Crown Sydney',
+  'eureka-tower':$t('Eureka Kulesi'),'australia-108':'Australia 108','arts-centre-melbourne':$t('Melbourne Sanat Merkezi'),mcg:$t('Melbourne Kriket Sahası'),
+  'flinders-street':$t('Flinders Street İstasyonu'),'royal-exhibition':$t('Kraliyet Sergi Binası'),'shrine-melbourne':$t('Anma Anıtı'),
+  'sky-tower':$t('Auckland Gökyüzü Kulesi'),'auckland-museum':$t('Auckland Savaş Anıtı Müzesi'),'skyline-queenstown':$t('Queenstown Teleferik İstasyonu'),
   'sydney-harbour':$t('Sydney Liman Köprüsü')
 };
 const places=[

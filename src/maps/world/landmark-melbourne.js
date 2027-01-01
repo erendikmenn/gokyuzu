@@ -23,7 +23,7 @@ export function eureka(m) {
   prism(m,outwards([[-7.6,10.8],[-7.9,4.3],[-6.1,-2.5],[-4,-11.3],[7.5,-11.9],[7.8,-5.3],[6,1.4],[5.8,10.6]]),292,297.3,0xc79a3e,0x8a7f63);
   // The red stripe stands for the blood shed at the stockade of 1854.
   const red=night?glow(0xd8342c):0xc2302a;
-  for(const [x,z,nz] of [[-1,10.7,1],[-6,-11.5,-1]])panel(m,wall(x,z,0,nz),0,256,1.9,38,.7,red);
+  for(const [x,z,nz] of [[-1,10.7,1],[-6,-11.5,-1]])panel(m,wall(x,z,0,nz),0,256,1.9,38,.45,red);
   // Podium of ten storeys with parking behind perforated panels.
   lot(m,[[-45.2,17.8],[-23.6,-9.6],[-15.7,-32.8],[-10.3,-35.7],[26.3,-23.5],[31.6,-37.1],[43.4,-33.5],[30.2,-17.6],[42.3,-13.7],[59,-.9],[72.8,-16],[76.8,-14.2],[56.2,26.8],[53,25.4],[45.7,47]],-12,20,0x9aa4a8,0x8e938c,
     {bay:5,rows:detail?[[.6,3.6],[5.6,2],[9,2],[12.4,2],[15.8,2]]:[[.6,3.6],[6,4.6],[13,4.6]],size:.84,day:0x566a76,warm:0xe9c98e});
@@ -36,7 +36,7 @@ export function australia108(m) {
   const plan=[[-12.8,12.5],[-20.5,12.2],[-20.8,9.2],[-18.5,4.2],[-18.5,1.5],[-19.8,-3.8],[-21.2,-5.8],[-21.2,-11.2],[-1.8,-11.8],[-2.2,-23.5],[5.2,-22.2],[12.8,-23.8],[13.2,-12.2],[20.8,-12.5],[20.8,-8.5],[18.2,-3.2],[17.8,-.2],[19.5,4.8],[21.2,7.2],[21.2,11.2],[1.8,11.8],[2.2,23.5],[-5.8,22.8],[-12.5,24.2]];
   const star=[[14.5,-12.8],[27.2,-13.5],[21.5,-.5],[27.8,11.8],[3.5,12.8],[4.5,30.5],[-4.8,27.2],[-14.2,31.2],[-14.8,13.2],[-28.2,13.8],[-22.5,.8],[-28.8,-11.5],[-3.8,-12.5],[-4.2,-30.1],[5.2,-26.8],[13.8,-30.8]];
   const scale=(r,k)=>r.map(([x,z])=>[x*k,z*k]);
-  const glass={wall:0x4c6a80,roof:0x808a8f,glass:[0x436680,0x4b6f89,0x3b5d77],floor:3.15,sill:.16,band:0x7d98a8,bay:3.2,lit:.15,far:7,blind:0x7292a6,blank:2.4};
+  const glass={wall:0x4c6a80,roof:0x808a8f,glass:[0x436680,0x4b6f89,0x3b5d77],floor:3.15,sill:.16,band:0x7d98a8,bay:3.2,lit:.12,far:7,blind:0x7292a6,blank:2.4};
   const white=(y,Y,k)=>edges(outwards(scale(plan,k)),(p,w)=>panel(m,p,0,y,w+.5,Y-y,.5,0xd9dedf));
   block(m,plan,-12,210,glass,1);
   white(38,43,1);white(128,134,1);
@@ -56,7 +56,7 @@ export function australia108(m) {
   white(top-5,top-3.4,.93);
   // Green podium with the car park.
   const green=[0x6f8a5a,0x7f9a66,0x5f7a4e];
-  const pod=outwards([[-28.8,13.8],[-28.8,-26.8],[14.5,-26.8],[27.8,-26.8],[27.8,35.5],[-14,35.5],[-14,13.8]]);
+  const pod=outwards([[-28.8,13.8],[-28.8,-26.8],[14.5,-26.8],[27.8,-26.8],[27.8,33.6],[-14,33.6],[-14,13.8]]);
   prism(m,pod,-12,35,0x6f8060,0x83907c);
   edges(pod,(p,w)=>{
     panel(m,p,0,.4,w-1,5,.15,night?glow(0xe2c088):0x55636b);
@@ -109,7 +109,7 @@ export function artsCentre(m) {
 
 // An oval of 174 by 149 metres inside four stands, with six light towers.
 export function cricketGround(m) {
-  const {detail,night,face,beam}=m, n=detail?72:28;
+  const {detail,night,box,face,beam}=m, n=detail?72:28;
   m.floodlight(0xe8eefc,(c,x,y)=>.45);
   // The field lies 5 metres east and the ring of stands 2 metres west.
   const at=(i,a,b,y)=>{ const t=i*tau/n,k=Math.max(0,Math.min(1,(a-87)/64));return [5-7*k+a*Math.sin(t),y,-1.5-8.5*k+b*Math.cos(t)]; };
@@ -143,6 +143,8 @@ export function cricketGround(m) {
     last=[A,B,Y];
   }
   for(let i=0;i<n;i++) {
+    // Walk behind the last row, under the roof.
+    face(0x8d9095,at(i,145,133,36),at(i,147,135,36.2),at(i+1,147,135,36.2),at(i+1,145,133,36));
     if(detail)face(0xe9eee4,at(i,80,67.5,.34),at(i,80.6,68.1,.34),at(i+1,80.6,68.1,.34),at(i+1,80,67.5,.34));
   }
   // Mown stripes across the oval.
@@ -156,6 +158,8 @@ export function cricketGround(m) {
     else face(c,at(u,1),at(v,1),at(v,-1),at(u,-1));
   }
   face(0xb9a878,...m.rect(5,.4,-1.5,3.4,21));
+  // Gatehouses at the northern corners of the concourse.
+  box(147.3,-12,-99.5,6,21,10,0xb9b2a4);box(-147.9,-12,-99.3,5,17,6,0xb9b2a4);
   // Light towers of 75 metres, their heads lean in over the ground.
   for(let k=0;k<6;k++) {
     const t=tau*(k+.5)/6,x=-2+156*Math.sin(t),z=-10+143*Math.cos(t),sx=-Math.sin(t),sz=-Math.cos(t);
@@ -164,6 +168,6 @@ export function cricketGround(m) {
     const lamp=night?glow(0xfbfbf2):0xc4cacb;
     face(lamp,p(-7,72,3),p(7,72,3),p(7,85,-.5),p(-7,85,-.5));
     face(0x8e9694,p(7,72,2.5),p(-7,72,2.5),p(-7,85,-1),p(7,85,-1));
-    if(detail)for(const u of sides){beam(p(0,68,0),p(u*7,73,2.6),.35,0xb9bdbb);beam(p(0,75,0),p(u*7,84,-.6),.3,0xb9bdbb);}
+    for(const u of sides){beam(p(0,68,0),p(u*7,73,2.6),.35,0xb9bdbb);beam(p(0,75,0),p(u*7,84,-.6),.3,0xb9bdbb);}
   }
 }

@@ -344,7 +344,7 @@ export const landmarkSites = [
   { id: 'renaissance-monument', lon: -17.494962, lat: 14.722146, bearing: -45, bounds: [30,30], detailM: 1900 },
   // Sydney. The shaft of the tower alone rises from the shops below it. The
   // cathedral has its spires in the south, the tower its hotel petal south-east.
-  { id: 'sydney-tower', lon: 151.208945, lat: -33.870494, bearing: 0, bounds: [16,16], detailM: 2900 },
+  { id: 'sydney-tower', lon: 151.208945, lat: -33.870494, bearing: 0, bounds: [5,4.5], detailM: 2900 },
   { id: 'queen-victoria', lon: 151.206685, lat: -33.87177, bearing: -2.72, bounds: [16,94], detailM: 2200 },
   { id: 'st-marys-sydney', lon: 151.213338, lat: -33.87123, bearing: 6.4, bounds: [20,56], detailM: 2200,
     parts: [[25,-36.4,8,16]] },
@@ -352,8 +352,7 @@ export const landmarkSites = [
     parts: [[4,39,32,73]] },
   // Melbourne. Each tower turns with its plan. The theatres under the spire
   // and the podiums of the towers belong to the models.
-  { id: 'eureka-tower', lon: 144.964535, lat: -37.821584, bearing: 33, bounds: [26,27], detailM: 3200,
-    parts: [[16,5,61,42]] },
+  { id: 'eureka-tower', lon: 144.964535, lat: -37.821584, bearing: 33, bounds: [26,27], detailM: 3200 },
   { id: 'australia-108', lon: 144.963972, lat: -37.823152, bearing: 45, bounds: [29,36], detailM: 3400 },
   { id: 'arts-centre-melbourne', lon: 144.968427, lat: -37.821498, bearing: 17.5, bounds: [26,57], detailM: 2400 },
   { id: 'mcg', lon: 144.9834, lat: -37.82, bearing: 0, bounds: [152,148,-10], detailM: 3000 },
@@ -366,7 +365,7 @@ export const landmarkSites = [
   // Auckland and Queenstown. The relief knows the slope of Bob's Peak only
   // coarsely, so the terminal has deep foundations.
   { id: 'sky-tower', lon: 174.762185, lat: -36.848467, bearing: 0, bounds: [21,21], detailM: 3200 },
-  { id: 'auckland-museum', lon: 174.77781, lat: -36.860751, bearing: -.5, bounds: [45,69,-4], detailM: 2100 },
+  { id: 'auckland-museum', lon: 174.77781, lat: -36.860751, bearing: -.5, bounds: [45,72,-1], detailM: 2100 },
   { id: 'skyline-queenstown', lon: 168.64924, lat: -45.02643, bearing: -35, bounds: [60,39], detailM: 2100,
     parts: [[-62,-12,17,19]], skirtM: 40 },
   // Centre line from the north/south pylon footprints. Transport for NSW
