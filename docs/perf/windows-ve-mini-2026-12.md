@@ -225,6 +225,51 @@ draw had brought `flat` values, which Direct3D 11 serves through an extra stage 
 takes the values from the corner Direct3D wants, so that the stage is not needed.
 Two rounds, at most 1 fps apart. No Intel card was at hand; most of the players' integrated cards are Intel.
 
+### 18. The full facades arrive in flight in small pieces (Windows, Radeon)
+
+On a slow line the cities start with small facades and take the full ones a few seconds into the flight. Each arrival had three long frames (one traced flight; the table below has others): 90 to
+97 ms after one array of 17.5 MB, 75 to 104 ms after two more in one frame, 66 to 69 ms after the country's set (8 layers of three arrays).
+
+`3f24dc1c`, `b756b480`. The pictures go to the card by rows of cells, are encoded and let go; an array is written level by level, each level whole; a
+country's set is exchanged one cell a frame. `c8e2ba2b` is an older main, so other changes are in this comparison, too. Paris on a simulated slow line, high, three flights each, `c8e2ba2b` and `f889799b`:
+
+| | before | after |
+|---|---|---|
+| frames over 50 ms while the facades change, a flight | at least 3 (55 to 103 ms) | 0 |
+| frames over 50 ms, all three flights | 25 | 7 |
+| longest frame | 105 ms | 72 ms |
+| allocated on the card, peak | 760 MB | 608 MB |
+| full facades there after | 9.8 to 11.2 s | 10.3 to 12.4 s |
+
+Across a border, Kehl to Strasbourg, high, three flights each, `6cf47d9c` and `a19e4adf`: the exchange of the set was one frame of 72 to 80 ms in every
+flight, now none passes 50 (five of 44 to 48 ms in two of the flights, each after one cell). All frames over 50 ms 6 -> 1, peak 597 -> 496 MB.
+
+Paris again with `a19e4adf` was less clean: two frames of 51 ms at the change, and more frames over 33 ms in two of the three flights (16, 153 and 45; the
+old version 20 to 26). The flight with 153 had them long after the change, too, with the card at 17.9 instead of about 15 ms. Not explained.
+
+The largest single write is 13.1 MB (level 0 of 50 layers); no frame over 44 ms followed one in the first Paris flights. The seven frames left there come
+at the same places in both versions; their causes are not known.
+
+The last step: no two large writes share a drawn frame, and the next one is free of them (a strip of another picture can still be there). This holds for the facades and the sets of the countries. The pictures of airport ground and trees and the full sea depth are written outside these turns, as before. Paris as above, `0d739545` (main) and `98a72d78` taking turns,
+three flights each:
+
+| | before | after |
+|---|---|---|
+| frames over 50 ms, a flight | 9, 10, 6 | 6, 4, 3 |
+| of these at the change | 98 to 117 ms long | one of 52 ms in one flight |
+| slowest 1 % | 13.5, 16.6, 20.6 fps | 20.9, 21.8, 24.1 fps |
+| frames over 33 ms, a flight | 32, 30, 19 | 36, 46, 31 |
+| allocated on the card, peak | 760 MB | 608 MB |
+
+Of the fourth row only the third pair can be compared: 31 instead of 19 frames over 33 ms, most of the new ones 33 to 40 ms. Whether they come from this
+change is not known. In the first two pairs the game had lowered its own limit to 41 frames per second (`main` in both, the new version in the second and
+probably in the first), where a small delay already passes 33 ms. The slow flight with 153 of them did not come again.
+
+Before, the turns counted callbacks of
+the browser. A game held at 30 leaves out every other one, and two writes could meet. On an M4 Max, held at 30, each of 15 steps and 8 cells now has its
+own frame (14 and 7 frames before); the build takes 3.7 instead of 3.0 s, the exchange 0.9 instead of 0.6 s, at 60 as long as before. The upload alone
+peaks at 75 instead of 249 MB there; the blocks are the same.
+
 ### Direct3D 11: what writing one layer of a texture array costs
 
 Read in ANGLE's source (`TextureD3D.cpp`, `d3d11/Image11.cpp`, `d3d11/TextureStorage11.cpp`, December 2026) and measured:
@@ -233,7 +278,8 @@ Read in ANGLE's source (`TextureD3D.cpp`, `d3d11/Image11.cpp`, `d3d11/TextureSto
   and level: 54 to 65 ms for 128 layers of 512² with ten levels.
 - The first and the second write into such a layer read its old content back from the card first, and that waits for everything the card has
   been given: ten waits for the ten levels of a terrain tile. From the third write on the staging texture stays and nothing waits.
-- A 2D texture, or an array written whole in one call, does not wait.
+- A 2D texture, or an array written whole in one call, does not wait. This holds for a single level, too. The first write of only a part of
+  a level (some of its layers) clears all of that level first (read in the source, not measured).
 
 One tile, card idle: first and second write 3.6 to 4.6 ms on the Radeon (1.5 to 2.1 on the RTX), later ones 1.2 to 1.5 (0.7 to 1.0), its own
 2D texture 1.6 to 1.9 (0.9 to 1.3). In a low flight over San Francisco (75 s) a tile held the graphics process for 14 ms on average on the
