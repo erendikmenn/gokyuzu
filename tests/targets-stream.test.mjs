@@ -126,7 +126,7 @@ const land = PLACES.find((p) => p.things[0][0] === 'platform' && p.things.some((
   check('a new grid moves them along, nothing is built again', place(f) === mesh && standing(f, land, mesh).ok && Math.abs(f.root().position.x - x - 70000) < 1 && f.asked.length === 1 && f.gone.size === 0); f.stream.dispose();
 }
 {
-  const f = flight(land); await f.at(300, 50); const d = f.root().children.find((o) => o.name === 'target-radar'), dish = d.getObjectByName('radar_dish'), a = dish.rotation.y, p = new THREE.Vector3(); await f.at(300, 50, { dt: 0.1, n: 5 });
+  const f = flight(land); await f.at(3000, 50, { dt: 0.1 }); const quiet = f.root().getObjectByName('radar_dish').rotation.y; check('the dish waits as the coarse one stands', quiet === 0); await f.at(300, 50); const d = f.root().children.find((o) => o.name === 'target-radar'), dish = d.getObjectByName('radar_dish'), a = dish.rotation.y, p = new THREE.Vector3(); await f.at(300, 50, { dt: 0.1, n: 5 });
   dish.getWorldPosition(p); const [, e, n] = land.things.find(([k]) => k === 'radar'), q = new THREE.Vector3(e, TARGETS.platform.deck + TARGETS.radar.dish[1], -n).applyMatrix4(f.root().matrixWorld);
   check('the radar turns, on its tower', Math.abs(a - dish.rotation.y - 2 * Math.PI / 10 * 0.5) < 1e-6 && p.distanceTo(q) < 1e-3); f.stream.dispose();
 }
@@ -166,7 +166,7 @@ for (const [how, precompile] of [['is linked', () => Promise.resolve()], ['could
   const utm = { ...grid, fwd: (lon, lat) => { const [a, b] = grid.fwd(lon, lat); return [a + shift, b]; }, inv: (a, b) => grid.inv(a - shift, b) }, [x, n] = utm.fwd(land.lon, land.lat);
   const terrain = createGameTerrain({ renderer: { capabilities: { maxTextureSize: 1024 }, initTexture() {}, copyTextureToTexture() {} }, map: { id: 'world', utm, fields: [], field: { id: 'TEST' } }, runways: { airports: [] }, focus: { x: x + 60000, y: 600, z: -n }, quality: { id: 'low' }, nightK: 0,
     loader: { loadGLTF: (url) => (url.endsWith('/targets.glb') ? Promise.resolve(f.gltf) : new Promise(() => {})), loadJSON: () => new Promise(() => {}), loadBinary: () => new Promise(() => {}) } });
-  const fly = async (at) => { for (let i = 0; i < 16; i++) { terrain.update(0.1, { position: { x: at, y: 100, z: -n } }); await tick(); } }, root = () => terrain.object.getObjectByName(`targets-${land.id}`);
+  const fly = async (at) => { for (let i = 0; i < 30; i++) { terrain.update(0.1, { position: { x: at, y: 100, z: -n } }); await tick(); } }, root = () => terrain.object.getObjectByName(`targets-${land.id}`);
   try {
     await fly(x + 60000); const before = root(); await fly(x + 500); const here = root(), turned = here?.getObjectByName('radar_dish')?.rotation.y;
     check('the World terrain brings them up where the flight comes near', !before && Math.abs(here.position.x - x) < 1 && turned < 0);

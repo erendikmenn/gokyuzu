@@ -137,7 +137,7 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
     s.root = s.near = s.far = null; s.dish.length = s.drone.length = 0;
   }
   function move(s, dt) {
-    for (const t of s.dish) t.turn(dt);
+    for (const t of s.dish) if (t.object.visible) t.turn(dt);                        // (it starts from where the coarse one stands)
     for (const d of s.drone) {
       d.turn = (d.turn + dt * SPEED / CIRCLE) % (2 * Math.PI);
       const o = d.t.object; o.position.set(d.x + Math.cos(d.turn) * CIRCLE, d.y, d.z - Math.sin(d.turn) * CIRCLE);
