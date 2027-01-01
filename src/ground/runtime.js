@@ -14,7 +14,7 @@ import { taxiStrips } from './runways.js';
 import { atStand, createStandAllocator } from './stands.js';
 import { alignedEntries, taxiNetwork, towOptions } from './tow-path.js';
 import { regionalGrid } from '../maps/world/region-grid.js';
-import { clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from './guidance.js';
+import { EASE, clearStrip, clearTowPath, guidance, monitorTow, PUSH, taxiKey } from './guidance.js';
 import { turnaround } from './turnaround.js';
 import { canEndAtGate, createGroundPanel, serviceHold, SERVICE_KEY } from './panel.js';
 import { goToMenu } from '../core/leave.js';
@@ -82,6 +82,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const director=serviceCamera(world,f.spec.id,panel);
   const doors=rampDoors(f.spec.id);
   const tell = (s, ms = 3200) => hud.showMessage(s, ms);
+  const easeThrottle = () => input.easeThrottle(EASE);
   const needsStop = () => f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd;
   let brakePrompt;
   function manualNotice(text, untilStopped=false) {
@@ -103,7 +104,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       rolling ? $t`Uçak ilerliyor. ${brake} ile dur.` : $t('Park freni bırakıldı.');
     manualNotice($t('Kontrol sende. ') + status + (warning ? ' ' + warning : ''), rolling && !warning);
   }
-  let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
+  let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, told, redraw = 0;
   let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false, inbound=false, called=false, lit;
   let assistOff=false, noted=false, landed=false, lined=0;
   // The arrow over the stand: from touchdown, or a call for a stand, until the
@@ -406,7 +407,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     // Keep an existing departure plan including its climb and cruise altitude.
     // A lone approach hundreds of miles away is not a departure route.
     destination = world.terrain?.fields || !state.navRoute ? null : nextRunway(world, f, apt.meta.icao);
-    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, watchTow, planDeparture, planInbound, manifest, load });
+    trip = turnaround(f, stop, { unlimited: state.fuelUnlimited, canTow, planTow, watchTow, planDeparture, planInbound, manifest, load, easeThrottle });
     // Query late-streamed paths again when the pilot stops. Synthetic
     // parking pads do not imply a surveyed route to a runway.
     trip.canPlanIn=()=>!load && !start && navigation().strips.length>0 && lines().length>0;
@@ -425,6 +426,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       arrived();
     }
     seen = f.resets;
+    told = false;
     restoreAssist = !!f.assist?.on;
     if (restoreAssist) f.setAssist(false);   // the ground crew and the taxi driver move the lever
     setBay(apt,stop);
@@ -466,7 +468,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       trip.atc && !trip.atc.cleared ? $t('Henüz izin yok.') :
       phase==='holdShort' || phase==='lineUp' ? $t('Kalkış izni yok.') : '';
     const hint=action==='manual' ? manualHint() : '';
-    if(action==='manual' || action==='depart') input.setThrottle(0);
+    if(action==='manual') easeThrottle();
+    if(action==='depart') input.setThrottle(0);
     trip.act(action);
     if(trip.phase==='parked')arrived();
     atc.update(trip,0);
@@ -552,6 +555,10 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
       const {phase, bags} = trip;
       const out = trip.control(inp, dt);
+      if (trip.eased && !told) {
+        told = true;
+        tell($t('Durma çizgisine yaklaştın. Durma desteği gazı kısıp fren yapıyor.'));
+      }
       if (trip.phase === 'done') finish(true, !trip.aborting && !trip.reason);
       else {
         if (phase !== trip.phase) {
