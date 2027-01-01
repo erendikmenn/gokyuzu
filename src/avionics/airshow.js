@@ -2,6 +2,7 @@
 // the panoramic panel, plus the transparent flight symbology on the combiner.
 import { DEG, NM, clamp, circle, font, line, pad, poly, stroke, text, wrap360, nightOf, nightVeil } from './core.js';
 import { storesPage } from '../aircraft/display-options.js';
+import { drawReturnBug, returnCue } from './return-cue.js';
 import { LocalRelief, MapView, nearestAirport } from './nav.js';
 import { NormalBlending } from 'three';
 import { $t } from '../i18n/index.js';
@@ -380,7 +381,7 @@ function createGlass(env) {
     label(g, Math.round(value), x, y+28, size*k, glass);
     label(g, title, x, y+118, 49*k, glass);
   };
-  return (g, s) => {
+  return (g, s, ctx) => {
     g.save();
     clip(g, cx-span, 155, span*2, 579);
     g.translate(cx,cy);
@@ -392,6 +393,14 @@ function createGlass(env) {
     }
     g.restore();
     heading(g,cx,125,s.hdg,glass,glass);
+    const rtb = returnCue(ctx?.flight);
+    if (rtb) {
+      for (const color of [outline,glass]) {
+        stroke(g,color,color === outline ? 16 : 8);
+        drawReturnBug(g,rtb.turn,cx,153,15,315,18);
+      }
+      label(g,'RTB ' + rtb.base.icao,cx,220,44,glass);
+    }
     scale(g,s.ias,left,1,10,'KT');
     scale(g,s.alt,right,-1,100,'FT');
     // Runway lights and pale clouds can pass directly under this readout. It shares the lowest
