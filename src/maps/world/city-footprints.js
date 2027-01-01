@@ -84,7 +84,15 @@ export function footprints(layer,span,x,y,zones,sets=true) {
     const f=layer.feature(i), tags=f.properties;
     const hidden=tags.hide_3d===true||tags.hide_3d===1;
     if(f.type!==3||hidden&&!sets)continue;
-    for(const rings of classifyRings(f.loadGeometry())) {
+    const parts=classifyRings(f.loadGeometry());
+    // A lookout tower stands on several shafts, each thinner than any house.
+    // One thin outline alone is a mast or a mistake of the map, and one next
+    // to wide ones is a slice of a building.
+    const legs=tags.render_height>=60&&!(tags.render_min_height>0)&&parts.length>2&&parts.every(r=>{
+      const a=Math.abs(signedArea(r[0]))*scale*scale;
+      return a>=6&&a<12;
+    });
+    for(const rings of parts) {
       const exterior=rings[0];
       if(exterior.length<4)continue;
       let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
@@ -113,9 +121,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         for(let k=1;k<r.length;k++)perimeter+=Math.hypot(r[k].x-r[k-1].x,r[k].y-r[k-1].y)*scale;
       }
       area*=scale*scale;
-      // The three shafts of a lookout tower are thinner than any house.
-      const shaft=area>=6&&+tags.render_height>=60&&!(+tags.render_min_height>0);
-      if(!(area>=12||shaft)||corners>4096)continue;
+      if(!(area>=(legs?6:12))||corners>4096)continue;
       const cx=(u-extent/2)*scale,cz=(v-extent/2)*scale;
       const key=featureSeed(2*x*extent+x0+x1,2*y*extent+z0+z1);
       const zone=zones.landUse(cx,cz);
