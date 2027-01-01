@@ -29,11 +29,11 @@ function file() {
   return { gltf: { scene }, gone, all, watch, once: () => [...all].every((n) => gone.get(n) === 1) };
 }
 /** A flight whose grid begins 8 degrees east: its north is some degrees off. shift: a new origin, and a north turned by `turn`. */
-function flight(place, { nightK = 0, fail = 0, wait = null, ...more } = {}) {
+function flight(place, { nightK = 0, fail = 0, wait = null, before = [], after = [], ...more } = {}) {
   const f = file(), asked = [], group = new THREE.Group(), grid = { ...freeGrid({ lat: place.lat + 1, lon: place.lon + 8 }) }, shift = { x: 0, turn: 0 };
   const utm = { fwd: (lon, lat) => { const [x, n] = grid.fwd(lon, lat), c = Math.cos(shift.turn), s = Math.sin(shift.turn); return [x * c - n * s + shift.x, x * s + n * c]; } };
   const ctx = { nightK, quality: { cityShadows: true }, loader: { loadGLTF(url, o) { asked.push([url, o]); return asked.length <= fail ? Promise.reject(new Error('x')) : wait ? wait.then(() => f.gltf) : Promise.resolve(f.gltf); } }, ...more };
-  const stream = targetStream(group, utm, ctx, [place]), known = new Set(), where = () => { const [x, n] = utm.fwd(place.lon, place.lat); return [x, -n]; };
+  const stream = targetStream(group, utm, ctx, [...before, place, ...after]), known = new Set(), where = () => { const [x, n] = utm.fwd(place.lon, place.lat); return [x, -n]; };
   return { ...f, asked, group, stream, utm, shift, where, root: () => group.getObjectByName(`targets-${place.id}`),
     /** n frames at d metres east of it; whatever is built meanwhile is watched. */
     at: async (d, altitudeM = 0, { dt = 0.02, n = 14 } = {}) => {
@@ -162,6 +162,22 @@ for (const [how, precompile] of [['is linked', () => Promise.resolve()], ['could
     check(`a ${what} model that cannot be read is said once, the rest goes on`, said === 1 && here === left && f.asked.length === 1, `${said} ${here}`);
     m.name = lost; m.geometry = whole; await f.at(DROP + 1000); await f.at(300, 50, { n: 30 }); check(`and with the next download it is tried again (${what})`, f.asked.length === 2 && place(f)?.name === `targets-${land.id}`); f.stream.dispose();
   }
+}
+for (const order of ['before', 'after']) {
+  const ship = PLACES.find((p) => p.id === 'atlas'), f = flight(land, { [order]: [ship] }); f.gltf.scene.getObjectByName('hangar_lod').name = 'x'; const text = []; const warn = console.warn; console.warn = (...a) => text.push(a.join(' '));
+  await f.at(300, 50, { n: 60 }); console.warn = warn;
+  check(`a broken place does not take its neighbour away (${order}), and the model is named`, !f.root() && seen(f.group).some((o) => o.name === `targets-${ship.id}_lod`) && text.length === 1 && text[0].includes('hangar_lod'), text.join()); f.stream.dispose();
+}
+{
+  const f = flight(land), dish = () => f.root().getObjectByName('radar_dish'), casts = () => seen(f.group).filter((o) => o.parent.name === 'radar_dish' || o.name === 'radar_dish').some((o) => o.castShadow), near = () => place(f).name === `targets-${land.id}`;
+  await f.at(4050, 0, { n: 30 }); const far = seen(f.group).some((o) => o.name === 'radar_dish' || o.parent.name === 'radar_dish'); await f.at(3950, 0, { n: 1 }); const there = seen(f.group).some((o) => o.name === 'radar_dish' || o.parent.name === 'radar_dish');
+  check('the dish comes at 4 km', !far && there);
+  let worst = 0, swaps = 0, alone = false, angle = dish().rotation.y, was = near();
+  for (const d of [...Array.from({ length: 80 }, (_, i) => 1700 - i * 15), ...Array.from({ length: 80 }, (_, i) => 515 + i * 15)]) {
+    await f.at(d, 0, { n: 1 }); const now = dish().rotation.y; worst = Math.max(worst, Math.abs(angle - now - 2 * Math.PI / 10 * 0.02)); angle = now; if (near() !== was) { was = !was; swaps++; } alone ||= casts() !== near();
+  }
+  check('the dish turns on evenly where the near models come and go', swaps === 2 && worst < 1e-6, `${swaps} ${worst}`);
+  check('and throws a shadow only together with them', !alone); f.stream.dispose();
 }
 
 // ---- the World terrain

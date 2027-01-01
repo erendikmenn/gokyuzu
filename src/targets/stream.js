@@ -94,7 +94,8 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
     const parts = [];
     for (const thing of s.things) {
       if (thing[4]) continue;
-      parts.push([gltf.scene.getObjectByName(thing[0] + end).geometry, stand(thing, s.deck, new THREE.Matrix4())]);
+      const name = thing[0] + end, model = gltf.scene.getObjectByName(name); if (!model) throw new Error(`no model ${name}`);
+      parts.push([model.geometry, stand(thing, s.deck, new THREE.Matrix4())]);
     }
     return parts;
   }
@@ -113,7 +114,7 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
     try { work(); } catch (e) { job = null; if (end) clear(s); s.broken = true; console.warn(`targets: ${s.id}${end} cannot be drawn`, e); }
   }
   function build(s, far) {
-    s.ready = false;
+    s.ready = false; s.casts = null;
     s.root = new THREE.Group(); s.root.name = `targets-${s.id}`; put(s);
     s.far = far; s.root.add(far);
     for (const thing of s.things) {
@@ -171,6 +172,7 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
         if (s.near) s.near.visible = fine;
         s.far.visible = !fine;
         for (const t of s.dish) t.object.visible = eye < SMALL;
+        if (s.casts !== fine) { s.casts = fine; for (const t of s.dish) if (!night && ctx.quality?.cityShadows) t.object.traverse((o) => { if (o.isMesh) o.castShadow = fine; }); }      // (no shadow of a dish alone: the coarse place throws none)
         for (const v of s.drone) v.t.object.visible = eye < SMALL;
         if (eye < SMALL) move(s, dt);
       }
