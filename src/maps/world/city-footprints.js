@@ -57,6 +57,23 @@ const touches=(rings,near,scale)=>near.length>0&&rings[0].some(a=>near.some(q=>q
   return Math.hypot(a.x-c.x-t*dx,a.y-c.y-t*dy)*scale<.6;
 })));
 
+// Does a bridge or an elevated road pass over this outline, or a lane beside it?
+function spanned(rings,x0,z0,x1,z1,spans,extent,scale) {
+  const pad=5/scale;
+  return spans.some(([a,b,size])=>{
+    const k=extent/size,ax=a.x*k,ay=a.y*k,dx=b.x*k-ax,dy=b.y*k-ay;
+    if(Math.min(ax,ax+dx)>x1+pad||Math.max(ax,ax+dx)<x0-pad||Math.min(ay,ay+dy)>z1+pad||Math.max(ay,ay+dy)<z0-pad)return false;
+    const near=p=>{
+      const t=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1)));
+      return Math.hypot(p.x-ax-t*dx,p.y-ay-t*dy)<pad;
+    };
+    if(rings[0].some(near))return true;
+    const n=Math.ceil(Math.hypot(dx,dy)*scale/4)||1;
+    for(let i=0;i<=n;i++)if(within(rings,ax+dx*i/n,ay+dy*i/n))return true;
+    return false;
+  });
+}
+
 // The packer of the skyline archive keeps the source heights (sets=false).
 export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
@@ -112,8 +129,9 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // The score keeps the height of the source: its order is the rank in
       // the skyline archive.
       // A pontoon or a boat on a river stays as low as it is. A courtyard
-      // with a pool belongs to no boat.
-      const height=sets&&!whole&&dims.height===5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      // with a pool belongs to no boat. Nor does a house grow through a bridge.
+      let height=sets&&!whole&&dims.height<=5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      if(height>dims.height&&zones.spans?.length&&spanned(rings,x0,z0,x1,z1,zones.spans,extent,scale))height=dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
       if(slim)result.at(-1).freeWall=true;
       if(sets&&!hidden&&wallShape({area,perimeter,...dims,rings,tags},true))
