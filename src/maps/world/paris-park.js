@@ -127,9 +127,9 @@ function crossing(utm,material) {
 }
 
 // The park shows at 7 km. Before that it is built hidden, a part a frame.
-// If it has to show and is not ready (a jump close by, 16 times the speed), it
-// comes some frames later. The rest is built in one frame only behind the
-// loading screen and where it stood in view already.
+// If it has to show and is not ready (a jump close by), it comes some frames
+// later. Only two cases build it in one frame: before the flight is playable,
+// and when the origin of the map has moved with the park in view.
 const shows=7000**2, starts=8800**2, ends=9000**2, links=30000**2;
 
 export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
@@ -183,7 +183,7 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     const flat=(x-point.x)**2+(z-point.z)**2, d=flat+altitude**2;
     if(!linked && flat<links) link();
     if(d>ends) { clear(); shown=stood=false; return; }
-    // (shown without trees: the origin has moved while the park was in view)
+    // (shown without trees: a new origin or a jump, and it is not built yet)
     if(d>starts && !trees && !shown) return;
     // From above it is built too, so that a descent finds it ready.
     const high=altitude>4750;
