@@ -34,7 +34,7 @@ const CSS = `
 `;
 
 // First lock requests the models. Flying unarmed or firing freely incurs no target asset download.
-export function createSight({ state, scene, camera, hud, holy, loader, button, blocked, onSound }) {
+export function createSight({ state, scene, camera, hud, holy, loader, button, blocked, announce, onSound }) {
   injectCSS('gkw-sight', CSS);
   const reticle = el('div', 'gkw-sight', hud.element), info = el('span', null, reticle);
   el('div', 'gkw-box', reticle);
@@ -42,32 +42,34 @@ export function createSight({ state, scene, camera, hud, holy, loader, button, b
   reticle.hidden = true;
   const projected = new THREE.Vector3();
   let range, pending = false, sequence = 0, last = null, capture = 0;
-  const say = text => hud.showMessage(text, 1900);
+  const caution = text => announce($t('Emniyet'), text, 'caution', 2.5);
   const onHit = t => {
-    say(label(t.kind) + ' · ' + (t.live ? $t('İsabet') + ' · %' + Math.ceil(100 * t.hp / t.max) : $t('Hedef imha edildi')));
+    announce(t.live ? $t('İsabet') : $t('Hedef imha edildi'),
+      label(t.kind) + (t.live ? ' · ' + Math.ceil(100 * t.hp / t.max) + '%' : ''));
   };
   async function cycle(surface) {
     const view = state.view;
     if (blocked() || pending || !state.stores.selected) return;
-    if (view.onGround) return say($t('Hedef kilidi için önce havalan.'));
-    if (holy(view.position.x, view.position.z)) return say($t('Kutsal yerlerin yakınında silahlar kapalı.'));
+    if (view.onGround) return caution($t('Hedef kilidi için önce havalan.'));
+    if (holy(view.position.x, view.position.z)) return caution($t('Kutsal yerlerin yakınında silahlar kapalı.'));
     if (!range) {
       const request = ++sequence;
       pending = true;
-      say($t('Eğitim hedefleri hazırlanıyor…'));
+      announce($t('Eğitim hedefleri hazırlanıyor…'), '', 'info');
       try {
         const gltf = await loader.loadGLTF(TARGETS_URL);
         if (request !== sequence || blocked()) return;
         range = trainingRange({ scene, world: state.world, holy, gltf, onHit });
       } catch (error) {
         console.warn('[targets]', error);
-        if (request === sequence) say($t('Hedefler yüklenemedi. Tekrar dene.'));
+        if (request === sequence) announce($t('Hedefler yüklenemedi. Tekrar dene.'), '', 'caution');
         return;
       } finally { if (request === sequence) pending = false; }
     }
     const t = range.cycle(view, surface);
-    onSound();
-    say(t ? $t('Kilitlendi') + ' · ' + label(t.kind) : $t('Serbest nişan'));
+    onSound(!!t);
+    if (t) announce($t('Kilitlendi'), label(t.kind));
+    else announce($t('Serbest nişan'), '', 'info');
   }
   function update(dt, hide) {
     range?.update(dt, state.view);

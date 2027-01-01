@@ -4,6 +4,7 @@ import { shared } from '../ui/shared.js';
 import { el } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 import { shortName } from '../avionics/stores-page.js';
+import { annunciator } from './annunciator.js';
 import { rearmPanel } from './rearm-panel.js';
 import { inventory, showRemaining } from './hang.js';
 import { changeLoad } from './loaded-spec.js';
@@ -14,13 +15,14 @@ import { powered, releasedStores } from './released.js';
 
 const CSS = `
 .gkw:not([hidden]) { display: flex; position: absolute; right: calc(14px * var(--ps)); top: calc(106px * var(--ps));
-  padding: 3px; gap: 4px; background: rgba(6,14,24,.82); border: 1px solid #ffffff29; border-radius: 12px;
+  padding: 3px; gap: 4px; background:#071714ed; border:1px solid #9bdcb659; border-radius:5px;
   box-shadow: 0 5px 16px #0003; pointer-events: auto; }
 .gkw button { display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; touch-action:manipulation;
   font: 700 clamp(11px, calc(13px * var(--ps)), 16px) var(--gk-sans); color:var(--gk-fg);
-  border:0; background:transparent; border-radius:8px; min-height:32px; padding: 0 8px; }
+  border:0; background:transparent; border-radius:3px; min-height:32px; padding: 0 8px; }
 .gkw kbd { background:#ffffff12; border:1px solid #ffffff26; border-radius:4px; padding:1px 4px; font:600 11px var(--gk-mono); }
 .gkw b { color:var(--gk-teal); font:700 1em var(--gk-mono); }
+.gkw.empty .gkw-select {color:#ffcf72;font-family:var(--gk-mono)}
 .gkw .gkw-fire { background:#ff8a432b; color:#ffb583; box-shadow:inset 0 0 0 1px #ff9c6652; }
 .gkw button:enabled:hover { background:#ffffff20; }
 .gkw .gkw-fire:enabled:active { color:#14181d; background:#ffac73; }
@@ -34,6 +36,7 @@ const CSS = `
 `;
 
 export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl, loader, rehang }) {
+  const note = annunciator(hud), announce = note.show;
   let s = state.stores;
   const fx = webgl ? createFx(scene, { quality, camera }) : null;
   const rounds = releasedStores({ scene, world: state.world, holy, fx, hit: (p, damage) => sight.hit(p, damage) });
@@ -68,7 +71,8 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   lock.title = $t('Eğitim hedefine kilitlen veya hedef değiştir');
   lock.setAttribute('aria-keyshortcuts', 'F8');
   el('kbd', null, lock, 'F8');
-  const sight = createSight({ state, scene, camera, hud, holy, loader, button: lock, blocked, onSound: () => audio.play('switch') });
+  const sight = createSight({ state, scene, camera, hud, holy, loader, button: lock, blocked, announce,
+    onSound: locked => { if (!locked || !audio.radarLock?.()) audio.play('switch'); } });
   const target = () => sight.cycle(!powered(s.selected?.id) || s.selected?.id.startsWith('som'));
   lock.addEventListener('click', target);
   const fire = el('button', 'gkw-fire', bar), label = el('span', null, fire);
@@ -95,6 +99,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     name.textContent = a ? shortName(a.name) : $t('Mühimmat bitti');
     count.textContent = a ? '×' + a.count : '';
     label.textContent = !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
+    bar.classList.toggle('empty', !a);
     select.disabled = !a || s.typesLeft < 2;
     lock.hidden = fire.hidden = !a;
     lock.disabled = fire.disabled = !a;
@@ -109,21 +114,21 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   }
   function cycle() {
     if (blocked()) return;
-    if (!select.disabled && s.next()) { audio.play('switch'); draw(); hud.showMessage(s.selected.name + ' ×' + s.selected.count, 1300); }
+    if (!select.disabled && s.next()) { audio.play('switch'); draw(); announce(shortName(s.selected.name), '×' + s.selected.count, 'info', 1.3); }
   }
   function release() {
     if (blocked()) return;
     const f = state.view, p = f.position;
-    if (sight.pending) return hud.showMessage($t('Eğitim hedefleri hazırlanıyor…'), 1200);
-    if (!s.selected) return hud.showMessage($t('Mühimmat bitti'), 1500);
-    if (f.onGround) return hud.showMessage($t('Yalnızca havada ateş edebilirsin.'), 2000);
-    if (holy(p.x, p.z)) return hud.showMessage($t('Kutsal yerlerin yakınında silahlar kapalı.'), 3000);
+    if (sight.pending) return announce($t('Eğitim hedefleri hazırlanıyor…'), '', 'info', 1.2);
+    if (!s.selected) return announce($t('Mühimmat bitti'), 'F9 · ' + $t('ÜSSE DÖN'), 'caution');
+    if (f.onGround) return announce($t('Emniyet'), $t('Yalnızca havada ateş edebilirsin.'), 'caution');
+    if (holy(p.x, p.z)) return announce($t('Emniyet'), $t('Kutsal yerlerin yakınında silahlar kapalı.'), 'caution', 3);
     connectSound();
     sound?.update(camera, f.velocity, state.cameraRig.view === 'cockpit', 0);
     const what = shortName(s.selected.name), piece = s.take();
     sync();
     rounds.launch(piece, f, s.gltf, sight.lock);
-    hud.showMessage(what + ' · ' + (powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı')), 1100);
+    announce(powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı'), what, 'info', 1.25);
   }
   function key(e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
@@ -154,8 +159,9 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       if (select.hidden !== returning) select.hidden = returning;
       sight.update(dt, hide);
       rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
+      note.update(dt, hide || base.speaking);
     },
-    reset() { base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
-    dispose() { window.removeEventListener('keydown', key); bar.remove(); base.dispose(); sight.dispose(); rounds.dispose(); },
+    reset() { note.reset(); base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
+    dispose() { window.removeEventListener('keydown', key); bar.remove(); note.dispose(); base.dispose(); sight.dispose(); rounds.dispose(); },
   };
 }

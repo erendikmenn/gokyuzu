@@ -3800,6 +3800,7 @@ export const texts = {
   'BIRAK': 'DROP',
   'Ateşlendi': 'Launched',
   'Bırakıldı': 'Released',
+  'Emniyet': 'SAFE',
   'KİLİT': 'LOCK',
   'Eğitim hedefine kilitlen veya hedef değiştir': 'Lock on to a practice target or cycle targets',
   'Hedef İHA': 'Target drone',
