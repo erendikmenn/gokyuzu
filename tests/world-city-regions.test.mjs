@@ -174,7 +174,7 @@ for(const [id,towns] of Object.entries({
     Chernyakhovsk 54.63,21.82; Vyborg 60.714,28.734; Svetogorsk 61.108,28.86; Nikel 69.413,30.23; Murmansk 68.97,33.075; SaintPetersburg 59.934,30.325;
     Smolensk 54.78,32.045; Bryansk 53.24,34.37; Belgorod 50.6,36.58; Kursk 51.73,36.19; Taganrog 47.21,38.93; Rostov 47.222,39.718; Sochi 43.585,39.72; Adler 43.43,39.92;
     Vladikavkaz 43.025,44.68; Derbent 42.06,48.29; Astrakhan 46.35,48.04; Orenburg 51.77,55.1; Orsk 51.23,58.47; Omsk 54.985,73.37; Kyakhta 50.355,106.45;
-    Blagoveshchensk 50.262,127.535; Khabarovsk 48.476,135.06; Vladivostok 43.117,131.886; Khasan 42.43,130.645; Yuzhno 46.96,142.73; Petropavlovsk 53.02,158.65;
+    Blagoveshchensk 50.262,127.535; Khabarovsk 48.476,135.06; Vladivostok 43.117,131.886; Khasan 42.43,130.645; Yuzhno 46.96,142.73; Korsakov 46.63,142.78; Zabaikalsk 49.65,117.33; Petropavlovsk 53.02,158.65;
     Magadan 59.56,150.8; Anadyr 64.735,177.51; Provideniya 64.42,-173.23; Norilsk 69.35,88.2`,
   italy:`Cernobbio 45.843,9.072; Porlezza 46.037,9.129; PortoCeresio 45.913,8.897; Viggiù 45.871,8.909; Como 45.81,9.085; Luino 46,8.745; Tirano 46.216,10.169; Ventimiglia 43.79,7.608`,
   spain:`Tui 42.047,-8.644; Bera 43.282,-1.686; Irun 43.338,-1.789; LaLínea 36.168,-5.348; Portbou 42.427,3.159; Puigcerdà 42.432,1.928; Ayamonte 37.213,-7.404; Badajoz 38.879,-6.97; Verín 41.94,-7.44`,
@@ -304,10 +304,10 @@ for(const [id,list] of [
     ['Ruili',24.02,97.86],['Nanning',22.82,108.32],['Pingxiang',22.1,106.76],['Guilin',25.27,110.29],['Wuhan',30.58,114.29],['Shanghai',31.23,121.47],['Hangzhou',30.25,120.17],['Ningbo',29.87,121.55],['Fuzhou',26.08,119.3],['Xiamen',24.46,118.09],['Shantou',23.35,116.68],['Haikou',20.03,110.33],['Sanya',18.25,109.5],['Ürümqi',43.82,87.6]]],
   ['thailand',[['Bangkok',13.75,100.5],['Nonthaburi',13.86,100.51],['Pattaya',12.93,100.88],['Trat',12.24,102.52],['Aranyaprathet',13.69,102.5],['Korat',14.97,102.1],['Ubon',15.24,104.86],['Mukdahan',16.54,104.71],['Nakhon Phanom',17.4,104.77],['Nong Khai',17.875,102.74],['Chiang Rai',19.91,99.83],['Mae Sai',20.42,99.885],['Chiang Mai',18.79,98.99],['Mae Sot',16.71,98.57],['Hua Hin',12.57,99.95],['Ranong',9.96,98.63],['Phuket',7.88,98.39],['Samui',9.53,100.06],['Hat Yai',7,100.47],['Sungai Kolok',6.03,101.965]]]])
   for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
-for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Vladivostok',43.12,131.89],['Korsakov',46.63,142.78],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
+for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
   assert.ok(!['japan','hongkong','singapore'].includes(at(lat,lon)),name);
 // Across the borders of the three later ones, some of them a river wide.
-for(const [name,lat,lon] of [['Kaesong',37.97,126.56],['Kosong',38.67,128.32],['Pyongyang',39.03,125.75],['Sinuiju',40.095,124.4],['Rason',42.25,130.3],['Vladivostok',43.12,131.89],['Khabarovsk',48.48,135.07],['Blagoveshchensk',50.28,127.53],['Zabaikalsk',49.65,117.33],['Zamyn-Üüd',43.72,111.9],['Ulaanbaatar',47.92,106.9],['Taipei',25.04,121.56],['Kinmen',24.44,118.33],
+for(const [name,lat,lon] of [['Kaesong',37.97,126.56],['Kosong',38.67,128.32],['Pyongyang',39.03,125.75],['Sinuiju',40.095,124.4],['Rason',42.25,130.3],['Zamyn-Üüd',43.72,111.9],['Ulaanbaatar',47.92,106.9],['Taipei',25.04,121.56],['Kinmen',24.44,118.33],
   ['Hanoi',21.03,105.85],['Lào Cai',22.485,103.97],['Móng Cái',21.525,107.965],['Đồng Đăng',21.94,106.7],['Muse',23.98,97.9],['Lhasa',29.65,91.1],['Vientiane',17.965,102.61],['Thakhek',17.4,104.82],['Savannakhet',16.555,104.76],['Poipet',13.655,102.565],['Myawaddy',16.69,98.5],['Tachileik',20.46,99.88],['Kawthaung',9.985,98.545],['Kota Bharu',6.12,102.24],['Alor Setar',6.12,100.37],['Langkawi',6.33,99.84]])
   assert.equal(at(lat,lon),undefined,name);
 // Timber stops at three storeys, a shophouse at four, a tong lau at nine: a
