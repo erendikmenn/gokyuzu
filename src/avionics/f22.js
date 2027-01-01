@@ -2,6 +2,7 @@
 // relief map) and SMFD (engine / fuel page).
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT, smoothK, clockUTC, nightOf, nightVeil } from './core.js';
 import { MapView, drawRunways, terrainGrid, reliefFor, traffic, clockSeconds, steerpoints, bearingTo, distTo, LANDMARKS } from './nav.js';
+import { createStoresPage, withStores, shortName } from './stores-page.js';
 import { createHud } from './hud.js';
 import { tr } from '../i18n/index.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
@@ -271,23 +272,45 @@ function f22Sms(env) {
     text(g, 'MAIN BAY', 500, 470, RC.cyan, 'center', font(26));
     text(g, 'L SIDE', 330, 520, RC.cyan, 'center', font(24)); text(g, 'R SIDE', 670, 520, RC.cyan, 'center', font(24));
   });
-  const missile = (g, x, y, w, h, c, sel) => {
-    g.fillStyle = c; rrectFill(g, x - w / 2, y - h / 2, w, h, w / 2);
-    if (sel) { g.strokeStyle = RC.white; g.lineWidth = 3; g.strokeRect(x - w / 2 - 8, y - h / 2 - 8, w + 16, h + 16); }
-  };
+  // Keep the plan visible even after the last release. A clean aircraft has no green slots.
+  let previous, counts;
   return (g, S) => {
     frame.blit(g);
-    for (let i = 0; i < 6; i++) missile(g, 440 + (i % 3) * 60, 540 + Math.floor(i / 3) * 110, 26, 96, RC.green, i === 0);
-    missile(g, 330, 600, 22, 90, RC.green, false); missile(g, 670, 600, 22, 90, RC.green, false);
-    text(g, 'AIM-120C  6', 60, 180, RC.white, 'left', font(34)); text(g, 'AIM-9X    2', 60, 230, RC.white, 'left', font(34));
-    text(g, 'GUN  480', 60, 280, RC.white, 'left', font(34));
-    g.strokeStyle = RC.white; g.lineWidth = 3; g.strokeRect(48, 146, 290, 46);
+    const load = S.spec?.load, list = load?.list;
+    if (list !== previous) {
+      previous = list;
+      counts = new Map();
+      for (const entry of list ?? []) {
+        const name = shortName(entry.name);
+        counts.set(name, (counts.get(name) ?? 0) + entry.count);
+      }
+    }
+    g.fillStyle = RC.green;
+    if (list) for (const { station } of list) {
+      const side = station === 'L' || station === 'R';
+      const i = Number(station.slice(1)) - 1;
+      const x = side ? (station === 'L' ? 330 : 670) : 440 + (i % 3) * 60;
+      const y = side ? 600 : 540 + Math.floor(i / 3) * 110;
+      g.beginPath(); g.roundRect(x - 12, y - 46, 24, 92, 12); g.fill();
+    }
+    let y = 180;
+    if (!list?.length) text(g, 'NO STORES', 60, y, RC.white, 'left', font(34));
+    else for (const [name, n] of counts) {
+      text(g, name + '  ' + n, 60, y, RC.white, 'left', font(34));
+      y += 50;
+    }
+    if (load?.gun != null) text(g, 'GUN  ' + load.gun, 60, Math.max(230, y), RC.white, 'left', font(34));
     text(g, 'BAY DOORS', 940, 180, RC.cyan, 'right', font(28)); text(g, 'CLSD', 940, 220, RC.green, 'right', font(32));
-    text(g, 'MASTER ARM', 940, 300, RC.cyan, 'right', font(28)); text(g, 'SAFE', 940, 340, RC.white, 'right', font(32));
-    text(g, S.gearDown ? 'GEAR DN - ARM INHIBIT' : 'READY', 500, 950, S.gearDown ? RC.amber : RC.green, 'center', font(28));
   };
 }
-function rrectFill(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fill(); }
+
+function primary(env) {
+  const frame = env.layer((g) => {
+    g.fillStyle = '#05080c'; g.fillRect(0, 0, 1000, 1000);
+    bezel(g, { top: ['SMS', 'A/A', 'A/G', 'JETT', 'INV'] });
+  });
+  return withStores(f22Pmfd(env), createStoresPage(env, { colors: { ...RC, dim: RC.dgrey }, frame }));
+}
 
 function f22Checklist(env) {
   const frame = env.layer((g) => { g.fillStyle = '#05080c'; g.fillRect(0, 0, 1000, 1000); bezel(g, { top: ['CKLST', 'NORM', 'EMER', '', 'PAGE'], bottom: ['TSD', 'ENG', 'SMS', 'CNI', 'MENU'] }); });
@@ -333,7 +356,7 @@ export const F22 = {
   'f22.ufd': { vw: 1000, vh: 750, size: 512, variants: ['f22.ufd.cni', 'f22.ufd.icaws'] },
   'f22.ufd.cni': { vw: 1000, vh: 750, size: 512, hz: 4, create: f22UfdCni },
   'f22.ufd.icaws': { vw: 1000, vh: 1150, size: 768, hz: 10, create: f22UfdIcaws },
-  'f22.pmfd': { vw: 1000, vh: 1000, size: 1024, hz: 10, create: f22Pmfd },
+  'f22.pmfd': { vw: 1000, vh: 1000, size: 1024, hz: 10, create: primary },
   'f22.smfd': { vw: 1000, vh: 1000, size: 512, variants: ['f22.smfd.sms', 'f22.smfd.cklst', 'f22.smfd.eng'] },
   'f22.smfd.sms': { vw: 1000, vh: 1000, size: 512, hz: 2, create: f22Sms },
   'f22.smfd.cklst': { vw: 1000, vh: 1000, size: 512, hz: 4, create: f22Checklist },

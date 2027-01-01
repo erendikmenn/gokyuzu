@@ -125,7 +125,12 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     return true;
   }
   const base = rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, announce });
+  function showGun() {
+    // The cockpit shares the local load. Gun bursts need no simulation command.
+    if (state.def.spec.load) state.def.spec.load.gun = s.gun;
+  }
   function draw() {
+    showGun();
     const cannon = usingGun(), a = s.selected;
     name.textContent = cannon ? $t('TOP','weapon') : a ? shortName(a.name) : $t('Mühimmat bitti');
     count.textContent = cannon ? '×' + s.gun : a ? '×' + a.count : '';
@@ -182,6 +187,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     announce(powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı'), what, 'info', 1.25);
   }
   function updateMagazine() {
+    showGun();
     if (!s.gun) {
       gunMode = false;
       draw();

@@ -79,7 +79,7 @@ turn from the aircraft's nose. The number beside them is how far to turn. For ex
 chevron with 20° means turn right 20°. The **F9** button shows the base code, absolute bearing
 on the screen compass and distance.
 
-The F-16, F-4 and KAAN show **RTB** on their cockpit glass. A hollow diamond marks the field.
+All five fighters show **RTB** on their cockpit glass or helmet display. A hollow diamond marks the field.
 Once aligned, the cue shows remaining distance in kilometres.
 
 ### Landing clearance
