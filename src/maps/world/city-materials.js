@@ -120,10 +120,16 @@ export function cityMaterials(ctx,night,stats,holder) {
     }
     return pending??=prepare();
   }
-  async function prepare() {
-    const started=performance.now();
-    upgradeAt=0;
-    if(!atlas)stats.cityAtlas='loading';
+  // The stand-ins need the layout of the atlas, not its pictures. Begun with
+  // the loading screen they do not depend on when the first block arrives.
+  let linking,warmed=false;
+  function warm() {
+    if(warmed||closed||ctx.playable||programs)return;
+    warmed=true;
+    if(renderer?.isWebGLRenderer&&ctx.precompile)link().catch(()=>{});
+  }
+  const link=()=>linking??=standIns().finally(()=>{linking=null;});
+  async function standIns() {
     const encoder=await textureEncoder(renderer,quality).catch(()=>null);
     if(closed)return;
     blockEncoder=encoder;
@@ -137,8 +143,16 @@ export function cityMaterials(ctx,night,stats,holder) {
       // preview until the upgrade, but link the actual incoming layout.
       if(!!preview.material.defines?.CITY_PACKED!==packed)
         layout=lighting(cityMaterialLayers(preview.textures,state,packed));
-      programs=cityPrograms(ctx,holder,layout||preview,night);
+      programs=cityPrograms(ctx,holder,layout||preview,night,layout&&preview);
     }
+  }
+  async function prepare() {
+    const started=performance.now();
+    upgradeAt=0;
+    if(!atlas)stats.cityAtlas='loading';
+    await link();
+    if(closed)return;
+    const encoder=blockEncoder;
     const cls=quality?.deviceClass;
     const best=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder?small:full;
     const base=slow&&best===full?small:best;
@@ -201,6 +215,7 @@ export function cityMaterials(ctx,night,stats,holder) {
   }
   return {
     load,
+    warm,
     visit,
     select,
     hidden,
