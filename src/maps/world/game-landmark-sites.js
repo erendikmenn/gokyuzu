@@ -216,7 +216,7 @@ export const landmarkSites = [
   { id: 'ponte-estaiada', lon: -46.698974, lat: -23.612795, bearing: 282.2, bounds: [6,9], detailM: 2900, skirtM: 9, parts: [[-37.6,0,7,10],[37.6,0,7,10]] },
   { id: 'theatro-municipal-sao-paulo', lon: -46.638632, lat: -23.545276, bearing: 216.5, bounds: [24,43], detailM: 1900, sinkM: 1, skirtM: 8 },
   { id: 'obelisco', lon: -58.381629, lat: -34.603709, bearing: 356.9, bounds: [6,6], detailM: 2100 },
-  { id: 'casa-rosada', lon: -58.370273, lat: -34.608167, bearing: 267.9, bounds: [50,39], detailM: 1900, sinkM: -1, skirtM: 9 },
+  { id: 'casa-rosada', lon: -58.370273, lat: -34.608167, bearing: 267.9, bounds: [50,39], parts: [[-22.5,64.7,6,5]], detailM: 1900, sinkM: -1, skirtM: 9 },
   { id: 'congreso-argentina', lon: -58.392678, lat: -34.609826, bearing: 85, bounds: [52,46], detailM: 2300, sinkM: 1.5, skirtM: 10 },
   { id: 'teatro-colon', lon: -58.383187, lat: -34.601093, bearing: 266.9, bounds: [28,56], detailM: 2000, sinkM: 1, skirtM: 9 },
   { id: 'palacio-barolo', lon: -58.385725, lat: -34.609661, bearing: 354.8, bounds: [29,20], detailM: 2100, skirtM: 6 },
@@ -225,7 +225,7 @@ export const landmarkSites = [
   { id: 'bombonera', lon: -58.364891, lat: -34.635692, bearing: 63.2, bounds: [92,60], parts: [[2,-62,10,7]], detailM: 2500, sinkM: -2, skirtM: 6 },
   // Mexico City.
   { id: 'mexico-cathedral', lon: -99.133132, lat: 19.434393, bearing: 187.6, bounds: [38,66], detailM: 2100, sinkM: 1.5, skirtM: 9, parts: [[-62,-43.5,24,24]] },
-  { id: 'bellas-artes', lon: -99.14127, lat: 19.435441, bearing: 187.5, bounds: [38,53], detailM: 2000, skirtM: 8 },
+  { id: 'bellas-artes', lon: -99.14127, lat: 19.435441, bearing: 187.5, bounds: [38,53], parts: [[-1.3,57.5,4,2]], detailM: 2000, skirtM: 8 },
   { id: 'angel-independencia', lon: -99.167669, lat: 19.427002, bearing: 63, bounds: [8,8], detailM: 1700 },
   { id: 'torre-latinoamericana', lon: -99.140612, lat: 19.433867, bearing: 8.4, bounds: [16,19], detailM: 2700, skirtM: 8, parts: [[7,36,22,15]] },
   { id: 'monumento-revolucion', lon: -99.154623, lat: 19.436172, bearing: 8.8, bounds: [17,17], detailM: 2100 },

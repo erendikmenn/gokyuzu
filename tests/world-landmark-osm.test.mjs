@@ -241,7 +241,7 @@ const surveyed={
   'ponte-estaiada':[],
   'theatro-municipal-sao-paulo':[1588],
   'obelisco':[16],
-  'casa-rosada':[589,7311],
+  'casa-rosada':[589,2152,7311],
   'congreso-argentina':[20,74,241,251,302,381,574,8266],
   'teatro-colon':[2684,5996],
   'palacio-barolo':[2532],
@@ -249,7 +249,7 @@ const surveyed={
   'kavanagh':[1482],
   'bombonera':[1181,11199],
   'mexico-cathedral':[26,136,144,280,346,819,822,1028,1407,2389,8076,8076],
-  'bellas-artes':[35,35,78,236,369,547,715,825,1098,2800,2915,5067,5558],
+  'bellas-artes':[35,35,36,78,236,369,547,715,825,1098,2800,2915,5067,5558],
   'angel-independencia':[176],
   'torre-latinoamericana':[103,174,178,274,558,1599],
   'monumento-revolucion':[14,14,14,16,16,17,17,22,28,63,64,69,71,73,528,572,811,1119],
@@ -584,7 +584,8 @@ const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower'
   'hassan-ii':[285],
   // The survey lets the two ramps of the Maracanã hang at roof height, and
   // gives the Torre Latinoamericana too many floors. Small porches besides.
-  maracana:[33,1482,1656],'torre-latinoamericana':[103,274],'bellas-artes':[35],
+  // The museum behind the Casa Rosada lies under its garden.
+  maracana:[33,1482,1656],'torre-latinoamericana':[103,274],'bellas-artes':[35,36],'casa-rosada':[2152],
   // Three metres taller on the map than the published heights.
   'india-gate':[216,344],boudhanath:[22],
   // Domes of the side halls, which the model sinks behind the parapets.
