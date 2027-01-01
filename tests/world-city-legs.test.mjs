@@ -26,5 +26,12 @@ none('a canopy at street level',[legs(),tower],head(11));
 none('a head that is not drawn',[legs(),tower],head(105,{hide_3d:true}));
 none('lower than a tower',[legs(),{render_height:59}],head(40));
 none('a part of a roof',[legs(),{render_height:132,render_min_height:120}],head(105));
+none('a head too small to be drawn',[legs(),tower],[[box(301,301,2)],{render_height:140,render_min_height:130}]);
 none('poles',[legs(2.1),tower],head(105));
+assert.equal(plans([legs(2.6),tower],head(105)).length,3,'7 m2');
+assert.equal(plans([legs(),tower],head(13)).length,3,'a low head');
+{
+  const part=[legs(),{render_height:132,render_min_height:20}],list=[part,head(105)];
+  assert.ok(!footprints({length:2,extent,feature:i=>({type:3,properties:list[i][1],loadGeometry:()=>list[i][0]})},span,13488,6202,cityZones({},span)).some(p=>p.area<12),'a shaft that starts in the air');
+}
 assert.equal(plans([[box(300,300,3.6)],{render_height:20}]).length,1,'12 m2 always count');
