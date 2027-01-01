@@ -195,7 +195,7 @@ export const landmarkSites = [
     span: 1012.88, ends: [-1134,2079], halfWidth: 10.6, deck: [69.5,44],
     parts: [[0,987.4,3,3],[-1.7,-992.1,3,3],[-10.1,1088.3,2,2],[10.5,1088.3,2,2],[1.3,1191.4,3,3]],
     bend: [[1189,0],[1270,-1.2],[1346.5,-3],[1422.5,-10.9],[1497.5,-25.3],[1571.5,-45.6],[1641.5,-72],[1710.5,-100.9],[1776.5,-136.7],[1980.5,-239.3],[2041.5,-269.6],[2079.5,-281.8]] },
-  { id: 'notre-dame-de-la-garde', lon: 5.3712222, lat: 43.2839546, bearing: 131.19, bounds: [10,27], detailM: 1900, sinkM: -4, skirtM: 18 },
+  { id: 'notre-dame-de-la-garde', lon: 5.3712222, lat: 43.2839546, bearing: 131.19, bounds: [10,27], detailM: 1900, sinkM: -4, skirtM: 18, parts: [[-4.3,39.5,4,4]] },
   { id: 'la-major', lon: 5.3648799, lat: 43.299859, bearing: 191.9, bounds: [31,82,-6], detailM: 2300, skirtM: 8 },
   { id: 'chateau-dif', lon: 5.3251388, lat: 43.2798555, bearing: 83.66, bounds: [12,12], detailM: 1700, skirtM: 9 },
   { id: 'velodrome', lon: 5.3959087, lat: 43.2698433, bearing: 337.8, bounds: [100,100], detailM: 2700, sinkM: -4.5, skirtM: 8 },
