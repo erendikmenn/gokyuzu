@@ -179,3 +179,40 @@ The optional building-layout.mjs audit exports per-cell CSV with facade and
 roof identifiers, local coordinates, base, height and lighting seed. Plan
 geometry remains in the source MVT. The player never downloads a second
 layout file or replaces an outline with a template.
+
+## Distant silhouettes
+
+Beyond a few kilometres the game draws the `skyline52` pages, not the z14 tiles.
+A tile without a cell there disappears with distance. `skyline-pack.mjs` reads only
+direct `osm/` rows, so it misses every tile behind `survey52` and `planet53`. After
+adding tiles or planet leaves, fill the gaps with
+
+```sh
+node tools/geo/world/skyline-fill.mjs STAGE OUTPUT --with TILES --with PLANET
+node tools/geo/world/check-skyline.mjs OUTPUT
+```
+
+STAGE holds `map.json` and `map/` and is only read. Each `--with` folder is an
+unpublished supplement with a `pages.json` (tiles or earlier skyline pages) or a
+`planet.json` (new `planet53` record). Publish it before or together with the result.
+Published cells keep their bytes: the tool reads every written page back, compares it
+with the stage and stops if one differs. It also stops if a supplement loses a published
+cell, or brings another tile under one, because the ranks in a cell belong to one tile.
+
+It packs all tiles of a supplement's `pages.json`, and other tiles of at least
+`--min-bytes` (4,000) that have `--blocks` (100) silhouettes or a silhouette of
+`--tower` (80) metres. Smaller tiles are not opened. A limit of
+40,000 left gaps in Shenzhen, Dubai and Nanjing, 10,000 still missed skyscrapers in
+new districts of Nanjing and Tianjin. A lower limit needs more memory. So does
+`--rebuild`: start it with `node --max-old-space-size=8000`.
+
+`--rebuild` packs all published cells again from their current tiles and adds the missing
+ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
+A page on which nothing is left is listed under `removed` in `source.json`, because the
+game refuses an empty page. Delete its row from `map.json`. If the page comes from
+`survey52`, write that index again without it, else the game keeps serving the old page.
+Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
+direct rows and would drop the other cells of the page.
+
+Copy the `.bin` files to `map/` and merge OUTPUT/pages.json, and those of the
+supplements, into `map.json`. Direct rows win over the pages in `survey52`.
