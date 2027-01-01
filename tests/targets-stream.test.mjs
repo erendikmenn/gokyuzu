@@ -27,10 +27,10 @@ function file() {
   }
   return { gltf: { scene }, gone, all, watch, once: () => [...all].every((n) => gone.get(n) === 1) };
 }
-/** A flight whose grid begins 8 degrees east: its north is some degrees off. shift: a new origin. */
+/** A flight whose grid begins 8 degrees east: its north is some degrees off. shift: a new origin, and a north turned by `turn`. */
 function flight(place, { nightK = 0, fail = 0, wait = null, ...more } = {}) {
-  const f = file(), asked = [], group = new THREE.Group(), grid = { ...freeGrid({ lat: place.lat + 1, lon: place.lon + 8 }) }, shift = { x: 0 };
-  const utm = { fwd: (lon, lat) => { const [x, n] = grid.fwd(lon, lat); return [x + shift.x, n]; } };
+  const f = file(), asked = [], group = new THREE.Group(), grid = { ...freeGrid({ lat: place.lat + 1, lon: place.lon + 8 }) }, shift = { x: 0, turn: 0 };
+  const utm = { fwd: (lon, lat) => { const [x, n] = grid.fwd(lon, lat), c = Math.cos(shift.turn), s = Math.sin(shift.turn); return [x * c - n * s + shift.x, x * s + n * c]; } };
   const ctx = { nightK, quality: { cityShadows: true }, loader: { loadGLTF(url, o) { asked.push([url, o]); return asked.length <= fail ? Promise.reject(new Error('x')) : wait ? wait.then(() => f.gltf) : Promise.resolve(f.gltf); } }, ...more };
   const stream = targetStream(group, utm, ctx, [place]), known = new Set(), where = () => { const [x, n] = utm.fwd(place.lon, place.lat); return [x, -n]; };
   return { ...f, asked, group, stream, utm, shift, where, root: () => group.getObjectByName(`targets-${place.id}`),
@@ -122,8 +122,8 @@ const land = PLACES.find((p) => p.things[0][0] === 'platform' && p.things.some((
   check('a failed download is asked for again after half a minute, not before', once === 1 && soon === 1 && f.asked.length === 2 && !!place(f)); f.stream.dispose();
 }
 {
-  const f = flight(land); await f.at(500, 100); const mesh = place(f), [x] = f.where(); f.shift.x = 70000; f.stream.reproject(); await f.at(500, 100, { n: 1 });
-  check('a new grid moves them along, nothing is built again', place(f) === mesh && standing(f, land, mesh).ok && Math.abs(f.root().position.x - x - 70000) < 1 && f.asked.length === 1 && f.gone.size === 0); f.stream.dispose();
+  const f = flight(land); await f.at(500, 100); const mesh = place(f), [x] = f.where(); f.shift.x = 70000; f.shift.turn = 0.05; f.stream.reproject(); await f.at(500, 100, { n: 1 }); const [to, z] = f.where(), { position: o } = f.root();
+  check('a new grid moves and turns them along, nothing is built again', place(f) === mesh && standing(f, land, mesh).ok && Math.abs(to - x) > 60000 && Math.hypot(o.x - to, o.z - z) < 1 && f.asked.length === 1 && f.gone.size === 0); f.stream.dispose();
 }
 {
   const f = flight(land); await f.at(3000, 50, { dt: 0.1 }); const quiet = f.root().getObjectByName('radar_dish').rotation.y; check('the dish waits as the coarse one stands', quiet === 0); await f.at(300, 50); const d = f.root().children.find((o) => o.name === 'target-radar'), dish = d.getObjectByName('radar_dish'), a = dish.rotation.y, p = new THREE.Vector3(); await f.at(300, 50, { dt: 0.1, n: 5 });
@@ -138,8 +138,8 @@ const land = PLACES.find((p) => p.things[0][0] === 'platform' && p.things.some((
   f.stream.dispose();
 }
 {
-  const f = flight(land, { nightK: 1 }); await f.at(500, 100);
-  const all = seen(f.group); check('at night no shadows, and the night air on the paint', all.length > 1 && all.every((m) => !m.castShadow) && all[0].material.customProgramCacheKey().includes('night')); f.stream.dispose();
+  const f = flight(land, { nightK: 1 }); await f.at(300, 50, { n: 30 });
+  const all = seen(f.group); check('at night no shadows, and the night air on the paint', all.some((m) => m.name === `targets-${land.id}`) && all.every((m) => !m.castShadow) && all.every((m) => m.material.customProgramCacheKey().includes('night'))); f.stream.dispose();
 }
 for (const [how, precompile] of [['is linked', () => Promise.resolve()], ['could not be linked', () => Promise.reject(new Error('x'))], ['throws', () => { throw new Error('x'); }]]) {
   let let_go; const wait = new Promise((r) => { let_go = r; }), f = flight(land, { playable: true, renderer: { isWebGLRenderer: true }, precompile: () => (how === 'throws' ? precompile() : wait.then(precompile)) });
