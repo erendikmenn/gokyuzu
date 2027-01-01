@@ -1,7 +1,7 @@
 // Short optional browser check. Run the local server with node tools/serve.mjs 5816 --loopback.
 // Add --departure to exercise all four ATC exchanges, right through takeoff clearance.
 import assert from 'node:assert/strict';
-import { acknowledgeDeparture } from './ground-atc-browser.mjs';
+import { acknowledgeDeparture, isGroundService } from './ground-atc-browser.mjs';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
@@ -68,7 +68,8 @@ try {
     if (!wasm && !remote) {
       await go('');
       assert.ok(!await gate('KSFO'));
-      assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/src/ground/')).length), 0);
+      const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(r => r.name));
+      assert.deepEqual(resources.filter(isGroundService), []);
     }
     await go('&groundOps=1&groundStart=' + ref);
     await page.waitForFunction(() => __game.groundOps, null, { timeout: 5000 });
