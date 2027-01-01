@@ -105,22 +105,37 @@ for(const landed of [true,false]) {
   assert.ok(g.ops.active.phase==='towing' && !g.gate.inbound,'pushed back');
   g.dispose();
 }
-// Without a surveyed stand a field of the region has bare ground at "Park 01".
-// The arrow does not lead there and the service does not offer it, whether or
-// not the field's own pavement is there to ask.
-for(const [id,surveyed] of [['LTAC',true],['LTAG',false]]) {
+// Without a surveyed stand a field of the region has "Park 01" where the map
+// invents it: on bare ground at LTAG, on the field's own pavement at LTBL. The
+// arrow, the call button, the parked vehicles and the service keep off bare
+// ground, whether or not the field's pavement is there to ask.
+for(const [id,surveyed,usable] of [['LTAC',true,true],['LTBL',false,true],['LTAG',false,false]]) {
   const g=groundGame(id,{prepareField:(id,record)=>groundField(id,record,'tr'),
     spawn:atRunway});
+  const objects=()=>{let n=0;g.scene.traverse(()=>n++);return n;};
+  const landed=async()=>{
+    g.f._dispatch('touchdown',{onRunway:true});
+    await Promise.resolve();
+    for(let i=0;i<30;i++)g.step(.05);
+  };
+  const empty=objects();
   assert.equal(!!g.gate.mapped,surveyed,id);
-  g.f._dispatch('touchdown',{onRunway:true});
-  for(let i=0;i<30;i++)g.step(.05);
-  assert.equal(!!g.gate.inbound,surveyed,id+' after the landing');
-  if(surveyed)assert.ok(g.request(),id+' takes the call');
-  else {
-    assert.ok(!g.request() && g.ops.label(id)===null,id+' has no pavement at '+g.gate.label);
+  // The airport mesh is a separate download. Without it: a stop on pavement
+  // in both, and only at LTBL a paved way on to the entry.
+  if(!surveyed && !g.loaded)g.gate.paved=p=>usable || p===g.gate.stop;
+  await landed();
+  assert.equal(!!g.gate.inbound,usable,id+' after the landing');
+  assert.equal(!!g.button('call'),usable,id+' call button');
+  assert.equal(g.ops.label(id)!==null,usable,id+' on the landing card');
+  if(!usable)assert.equal(objects(),empty,id+' has nothing parked');
+  if(!surveyed) {
+    const paved=g.gate.paved;
     g.gate.paved=null;
-    assert.ok(!g.request() && !g.gate.inbound,id+' without its pavement probe');
+    await landed();
+    assert.ok(!g.request() && !g.gate.inbound && !g.button('call'),id+' without its pavement probe');
+    g.gate.paved=paved;
   }
+  assert.equal(g.request(),usable,id+' answers the call at '+g.gate.label);
   g.dispose();
 }
 // An invented stand outside the regions has a drawn pad and keeps both.

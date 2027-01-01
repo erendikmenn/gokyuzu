@@ -114,6 +114,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(gate)gate.inbound=on;
   };
   const arrived=()=>{called=false;guideIn(field,false);};
+  // No call button where the only stand is on bare ground.
+  const callable=()=>{const apt=nearby(world,f);return !!apt && !apt.bare;};
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop,pause=null) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -136,12 +138,12 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       // Use the actual stand elevation. Cruising over the airport
       // should not load its fleet. Retain the existing 700 m release
       // margin to keep the same paint and poses on a circling approach.
-      const gate=apt?.gate;
+      const gate=apt?.bare ? null : apt?.gate;
       // The model reports a hop after the touchdown as a takeoff, and not the
       // contact that ends it. Only a climb away ends the way in.
-      guideIn(apt,inbound && (f.onGround || f.agl<30));
       const range=gate ? Math.hypot(f.position.x-gate.x,f.position.z-gate.z,
         f.position.y-(gate.elevation??f.position.y)) : Infinity;
+      guideIn(apt,inbound && (f.onGround || f.agl<30));
       const close=range<(bay?.gate===gate?3700:3000);
       if(!close) setBay(null,null);
       else if(apt!==bay) {
@@ -266,7 +268,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
       field = allocator = trip = null;
     }
-    panel.reset(show && f.onGround && !f.crashed && !f.ditched && !!nearby(world, f));
+    panel.reset(show && f.onGround && !f.crashed && !f.ditched && callable());
     if(suspended && checkReturn())panel.returnToRunway(suspended.ticket.id);
   }
 
@@ -561,7 +563,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {
-      if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(!!nearby(world,f));
+      if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(callable());
     });
   });
   finish();
