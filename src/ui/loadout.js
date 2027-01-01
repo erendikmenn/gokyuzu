@@ -51,14 +51,15 @@ const CSS = `
 @media (max-width: 520px) { .gkld { padding: 14px 12px; } .gkld-wings { gap: 6px 8px; } .gkld label.st { grid-template-columns: 26px minmax(0, 1fr); gap: 5px; } .gkld select { font-size: 12.5px; padding: 6px 4px; } }
 `;
 
-export function openLoadout({ aircraft, spec, text }) {
+export function openLoadout({ aircraft, spec, text, rearm = false }) {
   injectCSS('gk-loadout', CSS);
   const id = aircraft.id, stations = stationsOf(id), box = el('dialog', 'gkld', document.body), back = document.activeElement;
+  if (rearm) box.classList.add('gkw-editor');
   let load = { ...readLoad(id, text) }, same = stations.every((s) => !s.side || load[s.id] === load[twin(s)?.id]);
   function twin(s) { return stations.find((t) => t.side === -s.side && t.side && Math.abs(t.x + s.x) < 1e-6 && t.z === s.z); }
   const h = el('h2', null, box, $t`Mühimmat · ${aircraft.name}`);
   h.id = 'gkld-h'; box.setAttribute('aria-labelledby', h.id);
-  el('p', null, box, $t('Takılan yük uçağı ağırlaştırır ve yavaşlatır. Ateşlenemez, bırakılamaz.'));
+  el('p', null, box, rearm ? $t('Hazır bir yük seç veya istasyonları düzenle. En az bir füze veya bomba seçmelisin.') : $t('Yük uçağı ağırlaştırır ve yavaşlatır. Tek kişilik serbest uçuşta F7 ile mühimmat seç. Havada F8 ile kilitlen, ⌫ (Backspace) ile ateşle veya bırak. Mühimmat bitince F9 ile ikmal iste.'));
   if (id === 'kaan') el('p', null, box, $t('KAAN’ın istasyonları açıklanan bilgilere göre tahmindir; gövde içindeki yük görünmez.'));
   const chips = el('div', 'gkld-presets', box), buttons = new Map();
   for (const p of [{ id: 'sade', name: bareName(id), load: {} }, ...PRESETS[id]]) {
@@ -93,7 +94,7 @@ export function openLoadout({ aircraft, spec, text }) {
   });
   const sum = el('div', 'gkld-sum', box), warn = el('p', 'gkld-warn', box), end = el('div', 'gkld-end', box);
   warn.setAttribute('role', 'status');
-  const no = el('button', null, end, $t('Vazgeç')), ok = el('button', 'go', end, $t('Tak'));
+  const no = el('button', null, end, $t('Vazgeç')), ok = el('button', 'go', end, rearm ? $t('Seçimi kullan') : $t('Tak'));
   no.type = ok.type = 'button';
 
   const kg = (v) => `${Math.round(v).toLocaleString(document.documentElement.lang || 'tr')} kg`;
@@ -108,7 +109,7 @@ export function openLoadout({ aircraft, spec, text }) {
     el('span', null, sum, $t`Sürükleme: +%${Math.round(100 * loadDrag(id, load) / (spec.wingArea * (spec.aero.CD0Mach ? spec.aero.CD0Mach.y[0] : spec.aero.CD0)))}`);
     warn.textContent = over > 0 ? $t`${kg(over)} fazla: bu ağırlıkla kalkamaz` : bad.length ? $t`İstasyon ${bad[0].station}: buraya takılmaz`
       : stations.some((s) => s.side && load[s.id] !== load[twin(s)?.id]) ? $t('Tek yana takılan yük uçağı yana yatırmaz.') : id === 'f4' && !now ? $t('Hiçbir şey seçmezsen üç boş tank takılı kalır.') : '';
-    ok.disabled = over > 0 || bad.length > 0;
+    ok.disabled = over > 0 || bad.length > 0 || (rearm && !Object.values(load).some(k => k && !storeOf(k).fuelKg));
   }
   paint();
   box.addEventListener('keydown', (e) => e.stopPropagation());   // (not on to the game; the menu listens before this and rests by shared.modalOpen; Esc closes the dialog by itself)

@@ -798,6 +798,22 @@ impl FixedWing {
         true
     }
 
+    /// Replacing tanks preserves existing fuel up to the new capacity, without adding any.
+    pub fn set_stores(&mut self, delta: f64, curve: &[f64], tanks: f64) -> bool {
+        if !tanks.is_finite() || self.s.fuel_capacity + tanks < 0.0 { return false; }
+        if !self.fighter || !delta.is_finite() || self.zfw + delta <= 0.0 || !self.aero.set_drag_curve(curve) { return false; }
+        self.s.mass_typical += delta + tanks;
+        self.s.fuel_capacity += tanks;
+        self.s.fuel_typical += tanks;
+        self.fuel = self.fuel.min(self.s.fuel_capacity);
+        self.zfw += delta;
+        self.mass = self.zfw + self.fuel;
+        self.update_inertia();
+        self.setup_struts();
+        self.update_vspeeds();
+        true
+    }
+
     /// A fraction of the currently unused capacity. The model owns both
     /// readouts, including the fuel consumed between consecutive ticks.
     pub fn refill(&mut self, fraction: f64) -> i8 {

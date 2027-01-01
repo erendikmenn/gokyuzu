@@ -7,6 +7,11 @@ import { $t } from '../../i18n/index.js';
 const local = createWorldAirports();
 let enrich = field=>field;
 export function configureWidths(resolve) { enrich=resolve; }
+export async function nearestField(point, accept, signal, minLength = 0) {
+  const hit = await local.nearestMatching(point, f => accept(f) &&
+    enrich(f).runways.some(r => precise(f, r) && r.aIdent && r.bIdent && distanceM(r.a,r.b) >= minLength), signal);
+  return hit && enrich(hit);
+}
 export async function nearbyFields(point,radiusKm=125) {
   return (await local.nearby({lat:point.lat,lon:point.lon,radiusKm,limit:750})).map(enrich);
 }

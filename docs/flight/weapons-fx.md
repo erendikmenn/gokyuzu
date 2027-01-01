@@ -1,11 +1,13 @@
 # Flame, smoke, bursts and their sound
 
-Pieces of picture and sound in `src/weapons/fx/`, seen and heard on `dev/weapons-fx.html`, and with
-the [targets](targets.md) on `dev/targets.html`: no flight uses these effects. The page's sounds as
-files: `node tools/audio/weapons-fx-wav.mjs`, with `node tools/serve.mjs` running. Test: `tests/weapons-fx.test.mjs`.
+Solo free flight, `dev/targets.html` and `dev/weapons-fx.html` use the effects in `src/weapons/fx/`. The flight controller connects the
+sound to the game's mixer and drives the WebGL particle pools from `src/weapons/released.js`. The experimental node
+renderer shows the released models without the WebGL particles. To export the demo sounds, run
+`node tools/audio/weapons-fx-wav.mjs` with `node tools/serve.mjs` running. Run `node tests/weapons-fx.test.mjs` to test them.
 
-## If they are ever used in a flight
+## Protected areas
 
-Around places of worship, at least the Great Mosque of Mecca with the Kaaba and the Prophet's Mosque in Medina, a circle of about 3 km
-stays free: no burst or similar effect is shown or heard in it. The city data marks these places (`sacred: true`). Before anything here is
-used, the flight must ask `src/maps/world/holy-places.js`, as flares and display smoke do.
+The flight checks the active map's `holy` function before release and along each round's path. A round entering a
+protected area disappears silently. When the aircraft enters one, all active rounds and effects are cleared.
+`src/maps/world/holy-places.js` protects about 3 km around places marked `sacred`, including the Great Mosque of Mecca
+and the Prophet's Mosque in Medina.

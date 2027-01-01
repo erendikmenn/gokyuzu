@@ -193,7 +193,7 @@ export function createMinimap() {
   /**
    * Draw into ctx (already scaled to CSS px) a M×M map centred on the aircraft.
    * f: flight state (position, heading deg, velocity); hdg: heading in degrees.
-   * overlay(ctx, X, Y, scale): optional, drawn under the aircraft arrow (navigation hook: the route, src/ui/map.js).
+   * overlay(ctx, X, Y, scale, size): optional, drawn under the aircraft arrow (navigation hook: the route, src/ui/map.js).
    */
   function draw(ctx, M, f, world, hdg, pulse, overlay) {
     const chart = world?.terrain?.chartAt?.(f.position);
@@ -336,7 +336,7 @@ export function createMinimap() {
     const places = drawnChart?.drawPlaces || activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
     if (places) places(ctx, X, Y, (t, x, y, color, font) => { ctx.font = font; if (x > 2 && x < M - 2 && y > 2 && y < M - 2) label(t, x, y, 'center', color, 'rgba(6,12,22,0.7)'); }, span < 16000 ? 1 : 0);
     // navigation hook: the planned route (src/ui/map.js drawMinimapOverlay)
-    if (overlay) overlay(ctx, X, Y, sc);
+    if (overlay) overlay(ctx, X, Y, sc, M);
     // track line (where the velocity vector points)
     if (f.velocity && gs > 3) {
       const vx = frame.dx(f.velocity.x,f.velocity.z)/gs, vz = frame.dz(f.velocity.x,f.velocity.z)/gs;
