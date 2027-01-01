@@ -10,6 +10,7 @@
 //        job.trace (survey), a time in ms: for every frame longer than that the uploads, new programs and long tasks around it (play.over50s), and every answer of the server (istek-A/B.jsonl)
 //        job.record (survey): processor profile, Chrome trace and every frame of each flight, in resim/; versions may then be { B } alone. 'load': from the first byte of the page on. Its times are no result
 //        job.frames (survey): every frame and every change of the game's frame limit, in resim/*.frames.json, without the profile
+//        job.flags: more switches for the browser, e.g. --disable-gpu-shader-disk-cache (every start compiles its programs)
 //        job.stacks (with trace): the code behind every upload of 1 MB or more. A city's aircraft, extra: { A, B } (added to the address) and init: { A, B } (page scripts) make a comparison of two settings
 //        pair: a whole flight from the first city's `from` to its `dest` (ICAO), gate to gate, job.rate × in the cruise; job.pick: runway picked on the map
 // versions are folders of <base>/surum (version.sh). Results: <base>/sonuc/<B>/<name>/ with log.txt, the tool's own files and job.json (exit code, missing
@@ -51,7 +52,7 @@ function surveyPlan() {
     { id: 'hizli', ...p, hdg: h, back: 10000, agl: 600, v: 250, ms: 40000 }, { id: 'duran', ...p, hdg: h, back: 700, agl: 90, v: 0, ms: 8000 }]; };
   const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 && !job.alternate ? ['C', 'B', 'A'] : ['A', 'B', 'C'])).flat().filter((k) => V[k]), n = {};
   for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: c.aircraft || 'f16', ...(job.phone ? { quality: 'auto', w: 844, h: 390, dpr: 3, touch: true, cpu: 4 } : { quality: job.quality, w: 1920, h: 1080, dpr: 1 }), extra: `&live=0&from=${c.from}${job.phone ? '&device=phone&touch=1' : ''}${c.extra?.[k] || ''}`, ...(c.init?.[k] ? { init: c.init[k] } : {}), timeout: 240000, settle: 45000, ...(job.pin ? { pr: job.pin } : {}), ...(job.trace ? { trace: job.trace } : {}), ...(job.stacks ? { stacks: 1 } : {}), ...(job.record ? { record: job.record } : {}), ...(job.frames ? { frames: 1 } : {}), poses: c.poses ? c.poses.map((p) => ({ lat: c.lat, lon: c.lon, hdg: c.hdg, ...p })) : poses(c) }); }
-  return { base: URLS.B, label: '', gpu: job.card || 'default', browser: {}, pages };
+  return { base: URLS.B, label: '', gpu: job.card || 'default', browser: job.flags ? { flags: job.flags } : {}, pages };
 }
 const T = {
   refshots: () => [['A', 'A1'], ['A', 'A2'], ['B', 'B1']].map(([k, d]) => ['tools/perf/refshots.mjs', 'capture', '--out', path.join(out, d), '--base', URLS[k]]),
