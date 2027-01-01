@@ -87,7 +87,23 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   check('... again on the next opening after a failure', asked === 2, `${asked}`);
   g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
   check('... and never once it is here', asked === 2, `${asked}`);
-  g.map.close(); registry.world = saved; useMap('sf');
+  // Nothing but the card is left where the sheet fails or hangs. (In a new flight; the clock of the page is turned by hand.)
+  for (const [name, image] of [['fails', async () => null], ['never comes', () => new Promise(() => {})]]) {
+    const timers = [], real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => (ms === 3000 ? timers.push(fn) : real(fn, ms));
+    try {
+      g.map.close(); registry.world = { id: 'world', mapImage: async () => { asked++; return null; } }; useMap('world');
+      sheet = { ...sheetAt(2000, -9000), image }; asked = 0;
+      g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+      const early = asked; for (const fn of timers) fn(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+      check(`... under a sheet that ${name}`, asked === 1 && early === (name === 'fails' ? 1 : 0), `${early} ${asked}`);
+    } finally { globalThis.setTimeout = real; }
+  }
+  let routes = 0, files = 0;
+  g.map.close(); registry.world = { id: 'world', mapImage: 'picture', routeChart: async () => { routes++; return null; } }; useMap('world');
+  const get = globalThis.fetch; globalThis.fetch = async (u) => { if (/picture/.test(u?.url ?? u)) files++; return get(u); };
+  g.map.setFlight(g.f, { id: 'a320neo', spec: g.spec }); await turn(); globalThis.fetch = get;
+  check("the route's background and a map's own picture are asked for with the flight", routes === 1 && files > 0, `${routes} ${files}`);
+  registry.world = saved; useMap('sf');
 }
 
 // A pilot fitting the map in cruise must still see both airports after

@@ -405,6 +405,8 @@ export function createNavMap({ hud, route }) {
     if(!chart)localComing=false;
     if(chart && (changed || repair || retryEmpty)) {
       localComing=true;
+      // (one that never comes must not keep the card below it away)
+      setTimeout(()=>{if(localChart===chart&&localComing){localComing=false;chartRevision++;dirty=true;}},3000);
       loadBayMap(chart.image).then(img=>{
         if(localChart===chart) { localComing=false; localImage=img; sourceChart=null; chartRevision++; dirty=true; }
       });
@@ -466,8 +468,8 @@ export function createNavMap({ hud, route }) {
     const name = baseName;
     baseLoading = baseAsked = true;
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
-  }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
-  //      draw(), which would ask in every frame)
+  }   // (a picture is first asked for by setFlight: the flight's map is known then; one that failed again when the map is
+  //      opened, not in every frame)
   // Multiple pages arrive within a few frames. Updating symbols must not
   // wait for them, nor should every page trigger another full raster pass.
   let pendingTiles = false, nextPaint = 0;
