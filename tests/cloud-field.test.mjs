@@ -84,6 +84,8 @@ assert.ok(FLOOR + SLICES * STEP_UP > TOP);
   assert.ok(n > 1 && n < 2000 && shade.sun.equals(turned), `one sun for the whole map, after ${n} frames`);
   for (let i = 0; i < 400; i++) volume.update(at, 4);
   assert.equal(shade.changed, made + 1, 'a turn nobody can see makes no new map');
+  mapSun.applyAxisAngle(up, 0.02); for (let i = 0; i < 400; i++) volume.update(at, 4);
+  assert.ok(shade.changed === made + 2 && shade.sun.equals(mapSun), 'a degree does');
   mapSun.copy(was); volume.update(at, 1e9); volume.update(at, 1e9);
 }
 
@@ -137,7 +139,7 @@ assert.ok(!plain.sh.fragmentShader.includes('sfCloudOpen') && !shaded.sh.fragmen
   aimShade(u, now);
   assert.ok(held === u.uCloudSun && Math.abs(held.value.x - now.x / up) < 1e-9 && Math.abs(held.value.y - now.z / up) < 1e-9 && held.value.z === z && held.value.w === w, 'the direction alone changes');
   aimShade(u, sun);
-  assert.ok(/prepare\(cam, stage\)[^]*?aimShade\(ground, volume\.shade\.sun\)[^]*?march\.render/.test(readFileSync(new URL('../src/world-sf/clouds.js', import.meta.url), 'utf8')), 'every frame, before the ground is drawn');
+  assert.ok(/uCloudShade\.value = volume\.shade\.texture; aimShade\(ground, volume\.shade\.sun\);[^]*?march\.render/.test(readFileSync(new URL('../src/world-sf/clouds.js', import.meta.url), 'utf8')), 'every frame, before the ground is drawn');
 }
 // (with rain: wet land; and the pavements, each once, whatever else hooks into them)
 const rainMap = { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } }, wetU = shadeGround(new THREE.Group(), volume.shade, sun, { rain: rainMap, over: 0.9 }), wetLand = text();
