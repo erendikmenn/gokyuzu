@@ -76,7 +76,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       } catch (e) {
         if (e.why !== 'taken') throw e;
         // (somebody who never typed the first code: another one. A real member is told to sign in)
-        try { await ask('ResendConfirmationCode', { ClientId: client, Username: to }); } catch { throw e; }
+        try { await ask('ResendConfirmationCode', { ClientId: client, Username: to }); } catch (x) { throw x.type === 'CodeDeliveryFailureException' || ['slow', 'line'].includes(x.why) ? x : e; }
         go({ email: to, name, kind: 'new', session: null });
       }
     },

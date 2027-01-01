@@ -109,14 +109,16 @@ resource "aws_wafv2_web_acl" "members" {
   }
 }
 
-# In ten minutes. A school or a mobile network is one address: some thirty new members from it, and a hundred signing in or renewed.
+# In ten minutes. A school or a mobile network is one address: some thirty new members from it, and a hundred signing in (two calls each).
+# The last rule is for all the page's other calls: Amazon allows so many a second for all the account's pools together, and what WAF turns
+# away does not count there.
 # The first three calls send a mail to any address somebody types (the third when a member changes theirs), so they share one limit: a
 # mail that comes back counts against the whole account (mail.tf).
 locals {
   asks = [
     { name = "mail", by = "IP", what = "signup|resendconfirmationcode|updateuserattributes", limit = 30 },
     { name = "mail-all", by = "CONSTANT", what = "signup|resendconfirmationcode|updateuserattributes", limit = var.signups },
-    { name = "sign-in", by = "IP", what = "initiateauth", limit = 100 },
+    { name = "sign-in", by = "IP", what = "initiateauth|respondtoauthchallenge|confirmsignup|revoketoken|deleteuser", limit = 200 },
   ]
 }
 

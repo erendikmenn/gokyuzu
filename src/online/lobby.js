@@ -23,7 +23,7 @@ const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked ag
 
 function show({ title, intro, note, go, blocked, again, jets, name, mode, enter, members, pass }) {
   const { head, form, close, run } = lobbyDialog();
-  el('h2', '', head, title).id = 'gkol-title'; el('p', '', head, intro); if (note && !blocked) el('p', 'gkol-home', head, note);
+  const top = el('h2', '', head, title), lead = el('p', '', head, intro); top.id = 'gkol-title'; if (note && !blocked) el('p', 'gkol-home', head, note);
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
   const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = members ? '' : $t('Boş bırakırsan Pilot'); nameIn.value = members ? members.now?.name || '' : name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
   const seen = el('p', 'gkol-say', nameField, $t('Odadaki herkes ismini ve uçağını görür. Hayalet değilsen yerini de görür.')); seen.id = 'gkol-seen'; nameIn.setAttribute('aria-describedby', 'gkol-seen');
@@ -54,7 +54,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
     close.onclick = () => finish(null);
     form.onsubmit = async (e) => {
       e.preventDefault();
-      if (gone) { finish({ left: true }); return; }
+      if (gone) { finish(null); return; }
       if (blocked) { if (again) location.reload(); else finish(null); return; }
       if (busy) return;
       const checked = cleanName(nameIn.value);
@@ -83,19 +83,20 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       const name = $t('Üyeliği sil'), drop = link(name, async () => {
         if (busy) return;
         const asked = sure; sure = performance.now();
-        if (!asked) { drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); bad.textContent = $t('Üyeliğini silmek için “Silmek için yeniden bas” yazısına bas. Silinen üyelik geri gelmez.'); return; }
+        if (!asked) { drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); bad.textContent = $t('Üyeliğini silmek için “Silmek için yeniden bas” yazısına bas. Silinen üyelik geri gelmez.'); drop.scrollIntoView?.({ block: 'center' }); return; }      // (the text just said takes room: on a small phone it would hide the button)
         if (sure - asked < SURE_MS) return;
         busy = true; bad.textContent = ''; drop.textContent = $t('Siliniyor…'); drop.setAttribute('aria-disabled', 'true');
         try {
           await members.remove(); if (over()) return;
           gone = true; for (const f of form.querySelectorAll('fieldset')) f.remove();
+          top.textContent = $t('Üyelik'); lead.textContent = '';
           bad.classList.add('gkol-good'); bad.textContent = $t('Üyeliğin silindi.'); goBtn.textContent = $t('Kapat'); goBtn.focus({ preventScroll: true });
         } catch (e) {
           if (!members.now) { finish({ out: 'not-deleted' }); return; }
           busy = false; sure = 0; drop.textContent = name; drop.setAttribute('aria-disabled', 'false'); bad.textContent = whyText(e.why === 'line' ? 'silent' : e.why);
         }
       });
-      drop.onkeydown = (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
+      form.onkeydown = (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
     }
     (!nameIn.value && !blocked ? nameIn : pass === 'ask' && passIn ? passIn : goBtn).focus({ preventScroll: true });
   });
@@ -116,9 +117,9 @@ export async function openRoom(wish, why) {
 
 export async function enterRoom(wish, why) {
   const { room, aircraftId, loader } = wish, last = lastEntry(room);
-  let info = null, blocked = '', again = false, who = {}, signed = false;
+  let info = null, blocked = '', again = false, who = {};
   // (a member may be in the full room already, on another device: the room server knows, and tells whoever is not)
-  try { signed = !!(ROOM_RE.test(room) && (await theMembers())?.now); } catch { /* look() says it */ }
+  const signed = ROOM_RE.test(room) ? theMembers().then((m) => !!m?.now, () => false) : false;      // (asked at the same time as the room, waited for only when it is full)
   const look = async () => {
     info = null; blocked = ''; again = false;
     if (!ROOM_RE.test(room)) blocked = whyText('gone');
@@ -126,7 +127,7 @@ export async function enterRoom(wish, why) {
       const res = await fetch(roomsUrl(room), { cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS) });
       if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(!again ? 'gone' : res.status === 403 ? 'outside' : 'silent'); }
     } catch { again = true; blocked = whyText('silent'); }
-    if (info && !info.free && !last && !signed) { again = true; blocked = whyText('full'); }
+    if (info && !info.free && !last && !await signed) { again = true; blocked = whyText('full'); }
   };
   await look();
   // (nobody signs up for a room that is gone or full)

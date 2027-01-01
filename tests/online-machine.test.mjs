@@ -61,4 +61,15 @@ assert.equal(readFileSync(join(dir, 'ran'), 'utf8').split('\n').filter(Boolean).
   said.length = 0; globalThis.__then = () => new Promise((r) => setTimeout(r, 4300)); await handler(e('PostAuthentication_Authentication')); assert.deepEqual(said, ['PostAuthentication_Authentication u no answer']); console.error = err; globalThis.__then = null;
   const pool = readFileSync(new URL('../infra/online/terraform/members.tf', import.meta.url), 'utf8'); for (const t of ['post_confirmation', 'post_authentication']) assert.match(pool, new RegExp(`${t}\\s*= aws_lambda_function\\.proved\\.arn`)); assert.match(pool, /configuration_set\s*= aws_sesv2_configuration_set\.codes/);
 }
+// ---- what came back: only what Amazon holds against the account counts, and no address is written (count.mjs)
+{
+  process.env.NAME = 'irtifa-online'; const { handler, counts } = await import('../infra/online/terraform/count.mjs'), to = (a) => [{ emailAddress: a }];
+  const back = (bounceType, bounceSubType, a = 'x@mail.example') => ({ eventType: 'Bounce', bounce: { bounceType, bounceSubType, bouncedRecipients: to(a) } }), spam = (complaintSubType, a = 'x@mail.example') => ({ eventType: 'Complaint', complaint: { complaintSubType, complainedRecipients: to(a) } });
+  for (const s of ['General', 'NoEmail', 'Suppressed']) assert.equal(counts(back('Permanent', s)), 'Back'); assert.equal(counts(spam(null)), 'Spam');
+  for (const e of [back('Permanent', 'OnAccountSuppressionList'), back('Permanent', 'OnTenantSuppressionList'), back('Permanent', 'EmailValidationSuppressed'), back('Transient', 'AutoReply'), back('Transient', 'MailboxFull'), back('Undetermined', 'Undetermined'), back('Permanent', 'General', 'bounce+1@simulator.amazonses.com'), spam('OnAccountSuppressionList'), spam(null, 'complaint@simulator.amazonses.com'), { eventType: 'Delivery' }]) assert.equal(counts(e), null, JSON.stringify(e));
+  assert.equal(counts(back('Permanent', 'General', 'x@simulator.amazonses.com.evil.example')), 'Back');
+  const out = [], write = process.stdout.write; process.stdout.write = (x) => { out.push(x); return true; }; try { await handler({ Records: [back('Permanent', 'General'), back('Transient', 'AutoReply'), spam(null)].map((e) => ({ Sns: { Message: JSON.stringify(e) } })) }); } finally { process.stdout.write = write; }
+  const [a, b, c] = out.map((x) => JSON.parse(x)); assert.ok(out.every((x) => x.endsWith('}\n') && !x.includes('@'))); assert.equal(a.Back, 1); assert.equal(c.Spam, 1); assert.ok(!('_aws' in b)); assert.equal(a._aws.CloudWatchMetrics[0].Namespace, 'irtifa-online'); assert.deepEqual(a._aws.CloudWatchMetrics[0].Metrics, [{ Name: 'Back', Unit: 'Count' }]);
+  const mail = readFileSync(new URL('../infra/online/terraform/mail.tf', import.meta.url), 'utf8'); for (const n of ['Back', 'Spam']) assert.match(mail, new RegExp(`metric = "${n}"`));
+}
 console.log('online-machine: ok');

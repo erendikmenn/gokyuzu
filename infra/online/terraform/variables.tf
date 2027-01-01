@@ -70,7 +70,7 @@ variable "signups" {
 }
 variable "bounces" {
   type        = object({ hour = number, day = number })
-  default     = { hour = 15, day = 50 }
+  default     = { hour = 15, day = 25 }
   description = "Codes that come back: more than these, and the pool sends no mail until somebody turns it on again (mail.tf)."
 }
 variable "log_days" {
