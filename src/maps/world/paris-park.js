@@ -49,7 +49,8 @@ function canopy(turn) {
   return g;
 }
 
-// The sun keeps its true bearing when the map grid turns on a long flight.
+// How far the map grid has turned on the way. Where ctx.sunTurns is set, the
+// sun keeps its true bearing all the same.
 function gridTurn(utm) {
   const [a,b]=utm.fwd(lon-.00001,lat),[u,v]=utm.fwd(lon+.00001,lat);
   return Math.atan2(v-b,u-a);
