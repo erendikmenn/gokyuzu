@@ -47,6 +47,8 @@ Do it with `-var running=false` at first: a machine that starts before its name 
 
 `running = false` takes the machine away; the address is still paid for. `tools/online/deploy.sh` puts a new version on the machine and refuses while rooms are open.
 
+**Trying it as players have it.** `AWS_PROFILE=… node tools/online/live.mjs https://<host> https://<a page's address> --rooms 3` flies full rooms from one computer: password, bots, marks, a dropped line, sending away, then ping and how late the others are drawn. Its players are members made through the pool's administration (`test-members.mjs`), with addresses nobody has and no mail, removed at the end; `--remove` takes away any that stayed. One address may hold 24 lines and open ten rooms in ten minutes, so three rooms at once, and two runs, are the most from one place.
+
 ## Another account
 
 Set up as above with the other account's values, copy `logs/` if the measurements are to go along, move the A record, then empty the bucket and `terraform destroy` in the old one (the pool is protected: `prevent_destroy` and `deletion_protection` are taken out by hand). The certificate is made anew. Members move as a list of addresses and names imported into the new pool; with no passwords to lose, they only sign in once more. Their numbers change.
