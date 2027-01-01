@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMap } from './airfield-material.js';
+import { drain } from '../../core/slices.js';
 import { tr } from '../../i18n/index.js';
 
 function board(gate) {
@@ -124,7 +125,8 @@ function drape(paint, sign, support, gate, height) {
 
 // The physical board stays in place at taxi distance. The high locator
 // augments it only on the way in.
-export function installGateSign(strip, gate, detailed = false, native = false) {
+export function installGateSign(...args) { return drain(gateSignSteps(...args)); }
+export function* gateSignSteps(strip, gate, detailed = false, native = false) {
   const root = new THREE.Group();
   root.name = 'world-gate-' + gate.icao;
   root.position.set(gate.x - strip.position.x, 0, gate.z - strip.position.z);
@@ -132,6 +134,7 @@ export function installGateSign(strip, gate, detailed = false, native = false) {
   root.rotation.y = -gate.heading - strip.rotation.y;
   strip.add(root);
   const map = board(gate);
+  yield;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.025),
     new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false }));
   sign.name = gate.label;
@@ -162,6 +165,7 @@ export function installGateSign(strip, gate, detailed = false, native = false) {
   locator.add(plate, arrow);
   if (!detailed) root.add(guidancePaint(gate, true));
   const paint = guidancePaint(gate, false, native);
+  yield;
   root.add(paint, support, sign, locator);
   let ticks = 0, base = Infinity;
   return (p, height) => {
