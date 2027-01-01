@@ -928,6 +928,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const ammoChoices = new Map();
     const ammoKey = id => `${STORE_KEY}.ammo.${id}`;
     const ammoFor = id => ammoChoices.get(id) || (['limited', 'unlimited'].includes(askedAmmo) ? askedAmmo : storageGet(ammoKey(id))) || 'limited';
+    const unlimitedFor = (id, text) => text && text !== 'sade' && ammoFor(id) === 'unlimited' && loadMod?.hasAmmo(id, text);
     const own = new Set();   // aircraft that keep their own load: chosen since, or the link's does not fit them
     const fitting = new Set();   // (asked already)
     const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? (!own.has(a.id) && askedStores) || storageGet(storesKey(a.id)) || 'sade' : '');
@@ -938,7 +939,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (!text) { loadBtn.textContent = $t('Bu boyada takılmaz'); loadBtn.removeAttribute('aria-label'); return; }
       loadBtn.textContent = text === 'sade' ? (a.id === 'f4' ? $t('Boş tanklarla') : $t('Temiz')) : loadMod ? loadMod.loadoutName(a.id, text) : '…';
       loadBtn.setAttribute('aria-label', $t`Mühimmat: ${loadBtn.textContent}`);
-      if (ammoFor(a.id) === 'unlimited' && loadMod?.hasAmmo(a.id, text)) {
+      if (unlimitedFor(a.id, text)) {
         loadBtn.setAttribute('aria-label', loadBtn.getAttribute('aria-label') + ' · ' + $t('Sınırsız mühimmat'));
         loadBtn.textContent = '∞ ' + loadBtn.textContent;
       }
@@ -1422,7 +1423,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     refreshMaps();
 
-    function fly(online) {
+    async function fly(online) {
       if (closed || shared.modalOpen) return;
       const a = currentAircraft();
       if (!a) return;
@@ -1434,7 +1435,11 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const s = currentSpawn();
       const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares'), stores: storesFor(a) };
       if (online && online.room) result.online = online;   // (a room just opened; a button hands in its event)
-      else if (result.stores && result.stores !== 'sade' && ammoFor(a.id) === 'unlimited') result.ammo = 'unlimited';
+      else if (result.stores && result.stores !== 'sade' && ammoFor(a.id) === 'unlimited') {
+        // Enter can beat the lazy import that paints the load row.
+        if (!loadMod) await openStores();
+        if (unlimitedFor(a.id, result.stores)) result.ammo = 'unlimited';
+      }
       if (destination) result.destination = destination;
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();

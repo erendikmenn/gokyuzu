@@ -164,6 +164,11 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
   check('the next visit remembers practice', remembered.checked);
   remembered.checked = false; press('Tak'); await sleep(5);
   check('the pilot can return to limited ammunition', button().textContent === 'SOM ›');
+  g.key('Enter'); await sleep(5);
+  localStorage.setItem('gokyuzu-sf.menu.stores.f4', JSON.stringify('1:tank370,9:tank370'));
+  localStorage.setItem('gokyuzu-sf.menu.ammo.f4', JSON.stringify('unlimited'));
+  g = await open('sf'); await card('f4'); g.key('Enter'); await sleep(30);
+  check('tank-only loads stay outside practice', g.choice?.stores === '1:tank370,9:tank370' && !g.choice.ammo, JSON.stringify(g.choice));
   stays = false;
 }
 // Opening an old world choice and switching to a helicopter and back
