@@ -470,7 +470,7 @@ async function start() {
   if (missionReq) plan = await planMissionFor(missionReq, runways, mapId);
   // (in the menu when it stands: the browser's drawing waits 0.2 s for this once)
   if (!handheld && params.get('prewarm') !== '0') setTimeout(() => rehearseChart(uiRoot).catch(() => {}), direct || resumed || plan ? 0 : 1500);
-  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '', stores: resumed.stores || '' };
+  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '', stores: resumed.stores || '', ammo: resumed.ammo };
   else if (plan) choice = { aircraftId: plan.aircraft, spawnId: plan.spawn.id, mission: missionReq };
   else if (params.get('mode') === 'dogfight') {
     const { arenaChoice } = await loadCode(() => import('../duel/areas.js'));
@@ -481,7 +481,7 @@ async function start() {
     choice = await loadCode(() => import('../online/lobby.js')).then((m) => m.enterRoom({ room, aircraftId: params.get('aircraft'), loader }));
     if (!choice) { goToMenu(); await new Promise(() => {}); }
   }
-  else if (direct) choice = { aircraftId: direct.id, spawnId: directStart({ map, spawns, runways }, direct, params, (q) => history.replaceState(history.state, '', location.pathname + q + location.hash)), livery: params.has('livery') ? params.get('livery') : null, stores: params.get('stores') || '' };
+  else if (direct) choice = { aircraftId: direct.id, spawnId: directStart({ map, spawns, runways }, direct, params, (q) => history.replaceState(history.state, '', location.pathname + q + location.hash)), livery: params.has('livery') ? params.get('livery') : null, stores: params.get('stores') || '', ammo: params.get('ammo') };
   else {
     let stop = null;
     const load = (id) => { if (stop && id !== mapId) { stop(); stop = null; } return loadMap(id, loader); };   // (another map is looked at)
@@ -529,7 +529,9 @@ async function start() {
   // The mountains along the way, before the world reads the runway ends (it waits a few seconds at most).
   const reliefP = !spawn.final && !plan && !choice.duel && map.module?.prepareRoute?.(choice.aircraftId);
   const armed = !roomClient || roomClient.players.find((p) => p.slot === roomClient.slot)?.mode === 'armed';   // (in a room only an armed aircraft takes the chosen load)
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, restoring: !!resumed, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: roomClient ? !armed : !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || choice.duel || !armed ? '' : choice.stores || '' });   // (plan.paint: instead of the standard paint only)
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, restoring: !!resumed, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: roomClient ? !armed : !!(plan && (plan.mission.tribute || plan.mission.memory)),
+    stores: plan || choice.duel || !armed ? '' : choice.stores || '',
+    ammo: roomClient || plan || choice.duel ? 'limited' : choice.ammo });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   await reliefP;
   if (!state.world) {
@@ -809,11 +811,11 @@ async function fetchStores(s, url) {
 function sayStores(text) { if (state.readyAt) hud.showMessage(text, 8500); else state.storesNote = text; }
 /** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
-async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, restoring = false, stores = '' }) {
+async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, restoring = false, stores = '', ammo }) {
   const def = await loadAircraftDefinition(id);
   // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed chunk: the aircraft as it is, and said
   const storesP = stores && stores !== 'sade' && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(({ hang, isDrawn, STORES_URL, inventory, overweight }) => {
-    const s = inventory(def.id, stores, restoring), load = s?.load;
+    const s = inventory(def.id, stores, restoring, ammo), load = s?.load;
     if (load && overweight(def.spec, def.id, load) > 0) { sayStores($t('Seçilen yük bu uçak için fazla ağır: yüksüz uçuyorsun.')); return null; }   // (a link; the menu does not offer it)
     if (!load) return null;
     Object.assign(s, { id: stores, hang, url: s.armed || isDrawn(def.id, load) ? STORES_URL : null, gltf: null, rig: null });
