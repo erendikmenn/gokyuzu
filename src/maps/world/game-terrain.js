@@ -14,7 +14,7 @@ import { gameBridges } from './game-bridges.js';
 import { createSurveyTerrain } from './survey-terrain.js';
 import { uploadGrade } from './regional-grade.js';
 import { approachShore } from './world-airfield-lights.js';
-import { gameAirfield, airfieldPrograms } from './game-airfield.js';
+import { gameAirfield, airfieldSteps, airfieldPrograms } from './game-airfield.js';
 
 const { clamp, lerp, smoothstep, euclideanModulo: mod } = THREE.MathUtils;
 
@@ -221,17 +221,27 @@ export function createGameTerrain(ctx) {
   fields[0]?.gate?.prepareTaxi?.()?.catch?.(()=>{});
   uploads.fields=fields;
   const initial=fields.length;
+  let arriving=null;   // a nearby airport under construction: it takes the tiles of its frames too
+  let mountMs=2;       // (of a frame for it)
   const windowed=map.findFields && fieldWindow({
     anchors:runways.airports,find:map.findFields,stats:floor.stats,
     project:f=>map.projectField(f,utm),
-    mount({airport,field}) {
+    *mount({airport,field}) {
       const group=new THREE.Group();
       group.name='nearby-'+airport.icao;
-      const value=gameAirfield(group,{...field,streamed:true},[airport],utm,nightK,lighting);
-      if(!value)return null;
-      for(const {t,plan,buildings} of airportTiles.values())value.install(t,plan,buildings);
-      object.add(group);
-      return {airport,field,group,value};
+      let value, whole=false;
+      try {
+        value=yield* airfieldSteps(group,{...field,streamed:true},[airport],utm,nightK,lighting);
+        if(!value)return null;
+        arriving=value;
+        for(const {t,plan,buildings} of airportTiles.values()){value.install(t,plan,buildings);yield;}
+        object.add(group);
+        whole=true;
+        return {airport,field,group,value};
+      } finally {
+        arriving=null;
+        if(!whole){value?.dispose();release(group);}
+      }
     },
     remove({group,value}) {
       value.dispose();
@@ -261,6 +271,7 @@ export function createGameTerrain(ctx) {
       else airportTiles.delete(t.slot);
     }
     for(const f of fields) f.install(t,airport,buildings);
+    arriving?.install(t,airport,buildings);
     city.install(t,buildings);
   };
   const nearest=(x,z)=>fields.length<2 ? fields[0] : fields.reduce((a,b)=>
@@ -280,7 +291,7 @@ export function createGameTerrain(ctx) {
   function move({ x, y, z }, dt, camera, detailsOnly=false) {
     shore.time+=dt;
     const geo=utm.inv(x,-z);
-    windowed?.update({x,z},geo);
+    windowed?.update({x,z},geo,mountMs);
     const field=nearest(x,z);
     uploads.nearAirport=fields.some(f=>f.needsTiles && Math.hypot(f.x-x,f.z-z)<8000+f.radius);
     for(const f of fields) f.update({x,z},detailsOnly?supplement.height:undefined);
@@ -334,8 +345,9 @@ export function createGameTerrain(ctx) {
     surveyPages:floor.mesh.material.uniforms,
     warmStart(position) {
       const point=utm.inv(position.x,-position.z);
+      mountMs=Infinity;   // nobody flies yet: an airport is there with its first step
       return openingSurvey(position,fields,point,floor.stats,()=>move(position,.18),
-        ()=>sample(point,true),()=>closed,{prepare:city.prepare});
+        ()=>sample(point,true),()=>closed,{prepare:city.prepare}).finally(()=>{mountMs=2;});
     },
     trackFreeRoute:departure?.track,
     prepareDeparture:departure?.prepare,
