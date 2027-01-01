@@ -39,7 +39,7 @@ for(const r of regions) {
   // The red of a tiled roof is either in its picture or in its tints. A red
   // tint over red tiles is as wrong as slate over them.
   const roof=r.cells[7],neutral=roof.tints.every(t=>t[0]<1.5*t[2]);
-  assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|clay)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
+  assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|clay|telha|canal)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
   for(const use of ['old','modern','houses','commerce','civic'])
     assert.ok(r[use].length&&r[use].every(c=>c&&c.index<cells.length+6),r.id+' '+use);
   // A misspelt wall would leave a whole map cell without buildings.
@@ -71,16 +71,25 @@ for(const [name,lat,lon] of [['Nice',43.7,7.26],['Ajaccio',41.93,8.74],['Zürich
   assert.notEqual(at(lat,lon),'italy',name);
 
 for(const [name,lat,lon] of [['Paris',48.86,2.35],['Lille',50.63,3.06],['Dunkerque',51.03,2.37],['Calais',50.95,1.86],['Strasbourg',48.58,7.75],['Mulhouse',47.75,7.34],['Neuf-Brisach',48.018,7.528],['Marckolsheim',48.165,7.545],['Metz',49.12,6.18],['Brest',48.39,-4.49],
-  ['Quimper',47.99,-4.1],['Cherbourg',49.64,-1.62],['Rennes',48.11,-1.68],['Nantes',47.22,-1.55],['Dijon',47.32,5.04],['Besançon',47.24,6.02],['Le Havre',49.49,.11],['Reims',49.25,4.03],['Poitiers',46.58,.34],['Forbach',49.19,6.9],['Saint-Louis',47.59,7.56],['Auderville',49.715,-1.935],['Longwy',49.52,5.76],['Delle',47.51,6.99]])
+  ['Quimper',47.99,-4.1],['Cherbourg',49.64,-1.62],['Rennes',48.11,-1.68],['Nantes',47.22,-1.55],['Dijon',47.32,5.04],['Besançon',47.24,6.02],['Le Havre',49.49,.11],['Reims',49.25,4.03],['Poitiers',46.58,.34],['Saint-Benoît',46.553,.343],['Montluçon',46.33,2.6],['Forbach',49.19,6.9],['Saint-Louis',47.59,7.56],['Auderville',49.715,-1.935],['Longwy',49.52,5.76],['Delle',47.51,6.99]])
   assert.equal(at(lat,lon),'france',name);
 for(const [name,lat,lon] of [['London',51.51,-.12],['Dover',51.13,1.31],['Brighton',50.82,-.14],['Plymouth',50.37,-4.14],['Penzance',50.12,-5.54],['Cardiff',51.48,-3.18],['Holyhead',53.31,-4.63],['Liverpool',53.41,-2.99],['Hull',53.74,-.34],
   ['Norwich',52.63,1.3],['Great Yarmouth',52.61,1.73],['Newcastle',54.97,-1.61],['Edinburgh',55.95,-3.19],['Glasgow',55.86,-4.25],['Aberdeen',57.15,-2.09],['Inverness',57.48,-4.22],['Stornoway',58.21,-6.39],['Kirkwall',58.98,-2.96],['Lerwick',60.15,-1.14],
   ['Belfast',54.6,-5.93],['Derry',55,-7.32],['Enniskillen',54.34,-7.64],['Newry',54.18,-6.34],['Armagh',54.35,-6.65],['Strabane',54.827,-7.465],['Aughnacloy',54.41,-6.97],['Newtownbutler',54.18,-7.36],['Belleek',54.48,-8.09],
   ['Castlederg',54.71,-7.59],['Crossmaglen',54.077,-6.61],['Warrenpoint',54.1,-6.25],['Kilkeel',54.06,-6]])
   assert.equal(at(lat,lon),'uk',name);
-// The clay roofs of the south are no part of the northern French set.
+// The clay roofs of the south have a set of their own.
+for(const [id,towns] of Object.entries({
+  midi:[['Marseille',43.3,5.37],['Nice',43.7,7.26],['Cannes',43.55,7.015],['Monaco',43.74,7.42],['Menton',43.775,7.5],['Saint-Tropez',43.272,6.64],['Toulon',43.12,5.93],['Avignon',43.95,4.81],['Montpellier',43.61,3.88],['Perpignan',42.7,2.89],['Toulouse',43.6,1.44],['Bordeaux',44.84,-.58],
+    ['Arcachon',44.66,-1.17],['La Rochelle',46.16,-1.15],['Limoges',45.83,1.26],['Clermont-Ferrand',45.78,3.08],['Lyon',45.76,4.84],['Grenoble',45.19,5.72],['Annecy',45.9,6.13],['Chamonix',45.923,6.87],['Briançon',44.9,6.64],['Ajaccio',41.92,8.74],['Bastia',42.7,9.45],['Bonifacio',41.387,9.16]],
+  portugal:[['Lisboa',38.71,-9.14],['Almada',38.68,-9.16],['Cascais',38.697,-9.42],['Porto',41.15,-8.61],['Coimbra',40.21,-8.43],['Braga',41.55,-8.42],['Évora',38.57,-7.91],['Faro',37.016,-7.935],['Sagres',37.01,-8.94],['Bragança',41.806,-6.757],['Funchal',32.65,-16.91],['Porto Santo',33.06,-16.34],
+    ['Ponta Delgada',37.74,-25.67],['Angra',38.655,-27.22],['Praia da Vitória',38.733,-27.067],['Graciosa',39.086,-28.003],['Horta',38.535,-28.63],['Santa Cruz das Flores',39.455,-31.13],['Corvo',39.67,-31.11],['Santa Maria',36.95,-25.1]],
+}))for(const [name,lat,lon] of towns) {
+  assert.equal(at(lat,lon),id,name);
+  if(!['Menton','Briançon','Bragança'].includes(name))for(const r of regions)assert.ok(r.id===id||leftRegion(r.id,lat,lon),name+' keeps the set of '+r.id);
+}
 for(const [name,lat,lon] of [['Basel',47.555,7.59],['Lausanne',46.52,6.63],['Genève',46.2,6.14],
-  ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],['Marseille',43.3,5.37],['Nice',43.7,7.26],['Bordeaux',44.84,-.58],['Toulouse',43.6,1.44],['Lyon',45.76,4.84],
+  ['Neuchâtel',46.99,6.93],['Saint Helier',49.19,-2.1],
   ['Dublin',53.35,-6.26],['Dundalk',54.0,-6.4],['Letterkenny',54.95,-7.73],['Sligo',54.27,-8.47],['Monaghan',54.25,-6.97],['Emyvale',54.34,-6.96],['Clones',54.18,-7.23],['Castleblayney',54.12,-6.74],
   ['Lifford',54.835,-7.48],['Pettigo',54.55,-7.83],['Muff',55.07,-7.27],['Moville',55.19,-7.04],['Ballybay',54.13,-6.9],['Porrentruy',47.415,7.075]])
   assert.equal(at(lat,lon),undefined,name);
@@ -178,10 +187,15 @@ for(const [id,towns] of Object.entries({
     Chernyakhovsk 54.63,21.82; Vyborg 60.714,28.734; Svetogorsk 61.108,28.86; Nikel 69.413,30.23; Murmansk 68.97,33.075; SaintPetersburg 59.934,30.325;
     Smolensk 54.78,32.045; Bryansk 53.24,34.37; Belgorod 50.6,36.58; Kursk 51.73,36.19; Taganrog 47.21,38.93; Rostov 47.222,39.718; Sochi 43.585,39.72; Adler 43.43,39.92;
     Vladikavkaz 43.025,44.68; Derbent 42.06,48.29; Astrakhan 46.35,48.04; Orenburg 51.77,55.1; Orsk 51.23,58.47; Omsk 54.985,73.37; Kyakhta 50.355,106.45;
-    Blagoveshchensk 50.262,127.535; Khabarovsk 48.476,135.06; Vladivostok 43.117,131.886; Khasan 42.43,130.645; Yuzhno 46.96,142.73; Petropavlovsk 53.02,158.65;
+    Blagoveshchensk 50.262,127.535; BlagoveshchenskWest 50.282,127.43; Verkhneblagoveshchenskoye 50.296,127.386; ArgunVillage 50.19,119.33; AmurVillage 51.11,126.925; Ushakovo 51.88,126.57; Khabarovsk 48.476,135.06; Vladivostok 43.117,131.886; Khasan 42.43,130.645; Yuzhno 46.96,142.73; Korsakov 46.63,142.78; Zabaikalsk 49.65,117.33; Petropavlovsk 53.02,158.65;
     Magadan 59.56,150.8; Anadyr 64.735,177.51; Provideniya 64.42,-173.23; Norilsk 69.35,88.2`,
   italy:`Cernobbio 45.843,9.072; Porlezza 46.037,9.129; PortoCeresio 45.913,8.897; Viggiù 45.871,8.909; Como 45.81,9.085; Luino 46,8.745; Tirano 46.216,10.169; Ventimiglia 43.79,7.608`,
   spain:`Tui 42.047,-8.644; Bera 43.282,-1.686; Irun 43.338,-1.789; LaLínea 36.168,-5.348; Portbou 42.427,3.159; Puigcerdà 42.432,1.928; Ayamonte 37.213,-7.404; Badajoz 38.879,-6.97; Verín 41.94,-7.44`,
+  portugal:`Valença 42.029,-8.645; Caminha 41.875,-8.838; Monção 42.077,-8.481; Melgaço 42.114,-8.259; Chaves 41.74,-7.471; MirandaDoDouro 41.496,-6.273; VilarFormoso 40.612,-6.835; Elvas 38.881,-7.163; CampoMaior 39.013,-7.069;
+    Mourão 38.384,-7.344; Barrancos 38.13,-6.976; Mértola 37.641,-7.662; CastroMarim 37.218,-7.443; VilaRealDeSantoAntónio 37.194,-7.416`,
+  midi:`Hendaye 43.359,-1.774; Sare 43.312,-1.58; SaintJeanPiedDePort 43.163,-1.237; LePerthus 42.464,2.864; Cerbère 42.442,3.165; PratsDeMollo 42.405,2.479; AxLesThermes 42.72,1.838; Luchon 42.79,.594;
+    Menton 43.775,7.5; BeausoleilMonaco 43.743,7.424; Tende 44.088,7.594; Sospel 43.878,7.449; Isola2000 44.187,7.156; Modane 45.202,6.665; Chamonix 45.923,6.87; Vallorcine 46.034,6.932;
+    Annemasse 46.193,6.236; SaintJulien 46.144,6.082; FerneyVoltaire 46.256,6.109; Gex 46.333,6.058; Divonne 46.357,6.136; ThononLesBains 46.372,6.479; Évian 46.401,6.589; Châtel 46.266,6.841; Bellegarde 46.108,5.827; Oyonnax 46.257,5.655`,
   greece:`Kastanies 41.647,26.476; Orestiada 41.504,26.532; Kipoi 40.955,26.33; Kos 36.893,27.288; Symi 36.615,27.837; Kerkyra 39.62,19.92; Florina 40.782,21.41`,
   canada:`Windsor 42.3,-83.017; NiagaraOnTheLake 43.255,-79.072; FortErie 42.9,-78.933; SaultSteMarie 46.517,-84.333; FortFrances 48.617,-93.4; Edmundston 47.374,-68.325; Clair 47.254,-68.606; StStephen 45.18,-67.295;
     Stanstead 45.007,-72.096; SaintLéonard 47.163,-67.925; Douglas 49.002,-122.733; Sarnia 42.978,-82.405; Cornwall 45.018,-74.728; Prescott 44.713,-75.518`,
@@ -191,16 +205,26 @@ for(const [id,towns] of Object.entries({
   us_southwest:`SanLuis 32.487,-114.782; Nogales 31.34,-110.934; Douglas 31.345,-109.545; Naco 31.335,-109.948; Calexico 32.679,-115.499; SanYsidro 32.552,-117.043; Yuma 32.693,-114.628`,
   none:`Kreuzlingen 47.65,9.175; Basel 47.557,7.59; Schaffhausen 47.696,8.635; Stein 47.66,8.86; Skalica 48.845,17.226; Bratislava 48.145,17.11; Petržalka 48.12,17.11;
     Vaduz 47.141,9.521; StMargrethen 47.452,9.638; Maribor 46.558,15.646; Šentilj 46.681,15.655; Dravograd 46.588,15.02; KranjskaGora 46.485,13.785; Komárno 47.763,18.128;
-    Štúrovo 47.799,18.718; Suifenhe 44.4,131.15; Manzhouli 49.6,117.44; Diepoldsau 47.386,9.656; Šahy 48.073,18.95; Oradea 47.05,21.93; Arad 46.18,21.32; Subotica 46.1,19.665; Čakovec 46.384,16.434; Lendava 46.563,16.451; Brest 52.095,23.7;
+    Štúrovo 47.799,18.718; Diepoldsau 47.386,9.656; Šahy 48.073,18.95; Oradea 47.05,21.93; Arad 46.18,21.32; Subotica 46.1,19.665; Čakovec 46.384,16.434; Lendava 46.563,16.451; Brest 52.095,23.7;
     Grodno 53.68,23.83; Lviv 49.84,24.03; Chop 48.43,22.2; Kharkiv 49.99,36.23; Minsk 53.9,27.56; Orsha 54.51,30.42; Vitebsk 55.19,30.2; Mariupol 47.1,37.55;
-    Sukhumi 43.0,41.02; Heihe 50.245,127.49; Hunchun 42.86,130.36; Uralsk 51.23,51.37; Petropavl 54.87,69.15; Poprad 49.056,20.298; Ruzomberok 49.08,19.3;
+    Sukhumi 43.0,41.02; Uralsk 51.23,51.37; Petropavl 54.87,69.15; Poprad 49.056,20.298; Ruzomberok 49.08,19.3;
     Uzhhorod 48.62,22.29; Osijek 45.555,18.695; Gagra 43.28,40.27;
-    Chiasso 45.832,9.031; Stabio 45.85,8.937; Mendrisio 45.87,8.98; Lugano 46.005,8.95; Valença 42.029,-8.645; Hendaye 43.359,-1.774; Sare 43.312,-1.58; Gibraltar 36.14,-5.353; Elvas 38.881,-7.163; Chaves 41.74,-7.471;
-    LePerthus 42.464,2.864; Cerbère 42.442,3.165; AndorraLaVella 42.507,1.522; Ivaylovgrad 41.527,26.125; Edirne 41.677,26.556; İpsala 40.921,26.383; Bodrum 37.035,27.43; Çeşme 38.323,26.305; Datça 36.725,27.685; Sarandë 39.875,20.005; Bitola 41.03,21.335;
+    Chiasso 45.832,9.031; Stabio 45.85,8.937; Mendrisio 45.87,8.98; Lugano 46.005,8.95; Gibraltar 36.14,-5.353; Genève 46.204,6.143; Meyrin 46.234,6.08; Carouge 46.182,6.139; Thônex 46.195,6.2; Veyrier 46.165,6.185; Nyon 46.383,6.24; Versoix 46.284,6.166; Martigny 46.103,7.073; Montreux 46.433,6.911; Monthey 46.254,6.955;
+    AndorraLaVella 42.507,1.522; PasDeLaCase 42.543,1.733; Ivaylovgrad 41.527,26.125; Edirne 41.677,26.556; İpsala 40.921,26.383; Bodrum 37.035,27.43; Çeşme 38.323,26.305; Datça 36.725,27.685; Sarandë 39.875,20.005; Bitola 41.03,21.335;
     Tijuana 32.532,-117.038; Tecate 32.566,-116.632; Mexicali 32.652,-115.468; LosAlgodones 32.716,-114.729; SanLuisRíoColorado 32.456,-114.772; Sonoyta 31.861,-112.854; HeroicaNogales 31.319,-110.946; AguaPrieta 31.324,-109.549;
     CiudadJuárez 31.72,-106.461; Ojinaga 29.564,-104.416; Jiménez 29.07,-100.679; PiedrasNegras 28.7,-100.523; NuevoLaredo 27.476,-99.516; CiudadMiguelAlemán 26.398,-99.029; Reynosa 26.081,-98.288; Matamoros 25.88,-97.504`,
+  // Chinese towns across the river from Russia.
+  china:`Manzhouli 49.6,117.44; Heihe 50.245,127.49; Suifenhe 44.4,131.15; Hunchun 42.86,130.36; Huma 51.73,126.65`,
 }))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),(-?[\d.]+)/g))
   assert.equal(at(...middleOf(+lat,+lon))||'none',id,name);
+// A cell asks once, at its middle. An old town smaller than its own cell must
+// still reach it, or its unmeasured houses stay 5 m flat.
+for(const {id,cores} of regions.filter(r=>/^(portugal|midi)$/.test(r.id)))for(const [lat,lon] of cores) {
+  const middle=middleOf(lat,lon);
+  assert.equal(at(...middle),id);
+  const raised=Array.from({length:64},(_,seed)=>regionalHeight({area:300,height:5,base:0,seed,cx:900,cz:-900},...middle)).filter(h=>h>5).length;
+  assert.ok(raised>12,id+' old town at '+lat+','+lon+' raises '+raised+' of 64');
+}
 
 // North America: one set for Canada, four for the United States.
 for(const [id,...places] of [
@@ -230,10 +254,11 @@ for(const [id,...places] of [
   ['spain',['Ceuta',35.89,-5.31],['Melilla',35.292,-2.94],['Tarifa',36.01,-5.6],['Almería',36.84,-2.46],['Puerto del Rosario',28.5,-13.86],['Arrecife',28.96,-13.55],['Las Palmas',28.12,-15.43]],
   ['greece',['Iraklio',35.34,25.13]],
   ['arabia',['Cidde',21.5,39.17],['Moha',13.32,43.25],['Aden',12.8,45.03]],
-  [undefined,['Gibraltar',36.14,-5.35],['Valletta',35.9,14.51],['Gazze',31.5,34.46],['Eilat',29.55,34.95],['Akabe',29.53,35],['Funchal',32.65,-16.91]]])
+  [undefined,['Gibraltar',36.14,-5.35],['Valletta',35.9,14.51],['Gazze',31.5,34.46],['Eilat',29.55,34.95],['Akabe',29.53,35]]])
   for(const [name,lat,lon] of places)assert.equal(at(lat,lon),id,name);
 
-assert.ok(!leftRegion('italy',43.775,7.5)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
+assert.ok(!leftRegion('italy',43.86,7.54)&&!leftRegion('italy',45.835,9.025),'the border strip belongs to both');
+assert.ok(leftRegion('italy',43.775,7.5),'the old town of Menton does not wait for its set');
 // The outlines of neighbours only touch: after a flight the set of the last
 // country does not stay over the cities of the next.
 for(const [name,lat,lon] of [['Toronto',43.65,-79.38],['Ottawa',45.42,-75.7],['Montréal',45.5,-73.57],['Vancouver',49.28,-123.12],['Winnipeg',49.9,-97.14],['New York',40.75,-73.99],['Boston',42.36,-71.06],['Washington',38.9,-77.03],['Philadelphia',39.95,-75.16],
@@ -271,7 +296,9 @@ assert.ok(leftRegion('italy',43.7,7.0)&&leftRegion('italy',48.86,2.35)&&leftRegi
   assert.ok(flight(...zigzag([51.85,6.72],[52.1,6.75],10,.036)).length<=2,'along the Dutch border');
   // The Channel and the borders of Italy.
   assert.deepEqual(flight([51.13,1.31],[50.95,1.85]),['uk','france']);
-  assert.deepEqual(flight([41.9,12.48],[43.79,7.61],[43.7,7.26]),['italy']);
+  assert.deepEqual(flight([41.9,12.48],[43.9,10],[44.4,8.93],[43.79,7.61],[43.7,7.26]),['italy','midi']);
+  assert.deepEqual(flight([48.86,2.35],[45.76,4.84],[43.3,5.37]),['france','midi']);
+  assert.deepEqual(flight([40.42,-3.7],[38.72,-9.14]),['spain','portugal']);
   assert.ok(leftRegion('uk',50.95,1.86)&&leftRegion('france',51.13,1.31)&&!leftRegion('uk',51.13,1.31));
 }
 for(const [id,list] of [
@@ -286,8 +313,10 @@ for(const [id,list] of [
     ['Vathy',37.755,26.975],['Pythagoreio',37.69,26.94],['Patmos',37.32,26.545],['Kos',36.893,27.288],['Rodos',36.44,28.225],['Symi',36.615,27.837],['Kastellorizo',36.148,29.59],['Karpathos',35.51,27.21],['Irakleio',35.34,25.13],['Chania',35.515,24.02],
     ['Kythira',36.15,23],['Kalamata',37.04,22.11],['Zakynthos',37.79,20.9],['Argostoli',38.175,20.49],['Karystos',38.015,24.42],['Hydra',37.35,23.465],['Lavrio',37.71,24.055]]]])
   for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
-for(const [name,lat,lon] of [['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Valença',42.025,-8.645],['Chaves',41.74,-7.47],['Bragança',41.81,-6.76],['Miranda do Douro',41.495,-6.275],['Guarda',40.54,-7.27],['Castelo Branco',39.82,-7.49],['Elvas',38.88,-7.165],
-  ['Vila Real de Santo António',37.19,-7.425],['Andorra la Vella',42.507,1.52],['Hendaye',43.36,-1.77],['Biarritz',43.48,-1.56],['Perpignan',42.7,2.9],['Cerbère',42.442,3.165],['Le Perthus',42.465,2.865],['Gibraltar',36.135,-5.35],
+for(const [id,list] of [['portugal',[['Lisboa',38.72,-9.14],['Porto',41.15,-8.61],['Valença',42.025,-8.645],['Chaves',41.74,-7.47],['Bragança',41.81,-6.76],['Miranda do Douro',41.495,-6.275],['Guarda',40.54,-7.27],['Castelo Branco',39.82,-7.49],['Elvas',38.88,-7.165],['Vila Real de Santo António',37.19,-7.425]]],
+  ['midi',[['Hendaye',43.36,-1.77],['Biarritz',43.48,-1.56],['Perpignan',42.7,2.9],['Cerbère',42.442,3.165],['Le Perthus',42.465,2.865]]]])
+  for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
+for(const [name,lat,lon] of [['Andorra la Vella',42.507,1.52],['Gibraltar',36.135,-5.35],
   ['Çeşme',38.323,26.305],['Kuşadası',37.86,27.26],['Bodrum',37.035,27.43],['Turgutreis',37.005,27.26],['Datça',36.725,27.685],['Marmaris',36.85,28.27],['Kaş',36.2,29.64],['Ayvalık',39.32,26.69],['Dikili',39.07,26.89],['Karaburun',38.64,26.51],['Didim',37.37,27.27],
   ['İzmir',38.42,27.14],['Bozcaada',39.835,26.07],['Gökçeada',40.2,25.9],['Edirne',41.677,26.56],['İpsala',40.92,26.38],['Uzunköprü',41.27,26.69],['Svilengrad',41.77,26.2],['Zlatograd',41.38,25.1],['Kulata',41.39,23.365],['Gevgelija',41.14,22.505],['Bitola',41.03,21.335],
   ['Sarandë',39.875,20.005],['Ksamil',39.77,20.005],['Gjirokastër',40.075,20.14],['Lefkoşa',35.18,33.36]])
@@ -311,22 +340,31 @@ for(const [id,...places] of [['egypt',['Nuweiba',29.03,34.66],['Dahab',28.5,34.5
   ['east_africa',['Massawa',15.61,39.45],['Assab',13.01,42.74],['Djibouti',11.59,43.15]]])
   for(const [name,lat,lon] of places)for(const r of regions)assert.equal(leftRegion(r.id,lat,lon),r.id!==id,r.id+' over '+name);
 
-// East Asia: Japan without Busan and Vladivostok, the Pearl River, Singapore
+// East Asia: Japan without Busan, the Pearl River, Singapore
 // without Batam. Tsushima lies fifty kilometres off Busan.
 for(const [id,list] of [
   ['japan',[['Tokyo',35.68,139.76],['Osaka',34.69,135.5],['Kyoto',35.01,135.77],['Sapporo',43.06,141.35],['Wakkanai',45.41,141.68],['Nemuro',43.33,145.58],['Hakodate',41.77,140.73],['Aomori',40.82,140.74],['Sendai',38.27,140.87],['Choshi',35.73,140.83],['Niigata',37.92,139.04],['Sado',38.02,138.37],
     ['Wajima',37.39,136.9],['Kanazawa',36.56,136.66],['Nagoya',35.17,136.9],['Hamamatsu',34.71,137.73],['Shimoda',34.68,138.94],['Shionomisaki',33.45,135.76],['Kochi',33.56,133.53],['Hiroshima',34.4,132.46],['Matsue',35.47,133.05],['Fukuoka',33.59,130.4],['Nagasaki',32.75,129.88],['Fukue',32.7,128.84],['Kagoshima',31.6,130.56],
     ['Yakushima',30.38,130.66],['Tsushima',34.2,129.29],['Naze',28.38,129.49],['Naha',26.21,127.68],['Miyakojima',24.8,125.28],['Ishigaki',24.34,124.16],['Yonaguni',24.47,122.99]]],
   ['hongkong',[['Hong Kong',22.28,114.16],['Kowloon',22.32,114.17],['Sai Kung',22.38,114.27],['Lantau',22.25,113.86],['Macau',22.19,113.54],['Zhuhai',22.27,113.57],['Shenzhen',22.54,114.06],['Dongguan',23.02,113.75],['Guangzhou',23.13,113.26],['Foshan',23.02,113.12]]],
-  ['singapore',[['Singapore',1.285,103.85],['Changi',1.36,103.99],['Tuas',1.3,103.64],['Sentosa',1.25,103.83],['Woodlands',1.44,103.79],['Johor Bahru',1.46,103.76]]]])
+  ['singapore',[['Singapore',1.285,103.85],['Changi',1.36,103.99],['Tuas',1.3,103.64],['Sentosa',1.25,103.83],['Woodlands',1.44,103.79],['Johor Bahru',1.46,103.76]]],
+  ['korea',[['Seoul',37.57,126.98],['Incheon',37.47,126.62],['Paju',37.76,126.78],['Sokcho',38.2,128.59],['Gangneung',37.75,128.9],['Daejeon',36.33,127.43],['Daegu',35.87,128.6],['Gwangju',35.15,126.92],['Mokpo',34.79,126.39],['Yeosu',34.76,127.66],['Ulsan',35.54,129.31],['Busan',35.1,129.04],['Jeju',33.5,126.53]]],
+  ['china',[['Beijing',39.9,116.4],['Tianjin',39.12,117.2],['Harbin',45.75,126.65],['Shenyang',41.8,123.43],['Dandong',40.13,124.38],['Hunchun',42.87,130.36],['Dalian',38.92,121.63],['Qingdao',36.07,120.38],['Yantai',37.54,121.39],['Hohhot',40.84,111.75],['Lanzhou',36.06,103.83],['Xining',36.62,101.78],['Xi’an',34.26,108.95],['Chengdu',30.66,104.07],['Chongqing',29.56,106.55],['Kunming',25.04,102.71],
+    ['Ruili',24.02,97.86],['Nanning',22.82,108.32],['Pingxiang',22.1,106.76],['Guilin',25.27,110.29],['Wuhan',30.58,114.29],['Shanghai',31.23,121.47],['Hangzhou',30.25,120.17],['Ningbo',29.87,121.55],['Fuzhou',26.08,119.3],['Xiamen',24.46,118.09],['Shantou',23.35,116.68],['Haikou',20.03,110.33],['Sanya',18.25,109.5],['Ürümqi',43.82,87.6]]],
+  ['thailand',[['Bangkok',13.75,100.5],['Nonthaburi',13.86,100.51],['Pattaya',12.93,100.88],['Trat',12.24,102.52],['Aranyaprathet',13.69,102.5],['Korat',14.97,102.1],['Ubon',15.24,104.86],['Mukdahan',16.54,104.71],['Nakhon Phanom',17.4,104.77],['Nong Khai',17.875,102.74],['Chiang Rai',19.91,99.83],['Mae Sai',20.42,99.885],['Chiang Mai',18.79,98.99],['Mae Sot',16.71,98.57],['Hua Hin',12.57,99.95],['Ranong',9.96,98.63],['Phuket',7.88,98.39],['Samui',9.53,100.06],['Hat Yai',7,100.47],['Sungai Kolok',6.03,101.965]]]])
   for(const [name,lat,lon] of list)assert.equal(at(lat,lon),id,name);
-for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Vladivostok',43.12,131.89],['Korsakov',46.63,142.78],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
+for(const [name,lat,lon] of [['Busan',35.1,129.04],['Ulsan',35.54,129.31],['Seoul',37.57,126.98],['Jeju',33.5,126.53],['Taipei',25.04,121.56],['Hualien',23.98,121.6],['Shantou',23.35,116.68],['Batam',1.13,104.05],['Malacca',2.19,102.25],['Kuala Lumpur',3.15,101.7]])
   assert.ok(!['japan','hongkong','singapore'].includes(at(lat,lon)),name);
+// Across the borders of the three later ones, some of them a river wide.
+for(const [name,lat,lon] of [['Kaesong',37.97,126.56],['Kosong',38.67,128.32],['Pyongyang',39.03,125.75],['Sinuiju',40.095,124.4],['Rason',42.25,130.3],['Zamyn-Üüd',43.72,111.9],['Ulaanbaatar',47.92,106.9],['Taipei',25.04,121.56],['Kinmen',24.44,118.33],
+  ['Hanoi',21.03,105.85],['Lào Cai',22.485,103.97],['Móng Cái',21.525,107.965],['Đồng Đăng',21.94,106.7],['Muse',23.98,97.9],['Lhasa',29.65,91.1],['Vientiane',17.965,102.61],['Thakhek',17.4,104.82],['Savannakhet',16.555,104.76],['Poipet',13.655,102.565],['Myawaddy',16.69,98.5],['Tachileik',20.46,99.88],['Kawthaung',9.985,98.545],['Kota Bharu',6.12,102.24],['Alor Setar',6.12,100.37],['Langkawi',6.33,99.84]])
+  assert.equal(at(lat,lon),undefined,name);
 // Timber stops at three storeys, a shophouse at four, a tong lau at nine: a
 // taller block of the same street wears a wall of the modern list and its
 // roof. The far skyline is compared with this below.
 for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.7755,7,14],['japan','japan_house',35.75,139.63,8,15],
-  ['hongkong','hongkong_tonglau',22.3305,114.1625,20,34],['singapore','singapore_shophouse',1.2815,103.8445,10,20]]) {
+  ['hongkong','hongkong_tonglau',22.3305,114.1625,20,34],['singapore','singapore_shophouse',1.2815,103.8445,10,20],
+  ['korea','korea_hanok',37.5832,126.9852,5.5,13],['china','china_courtyard',39.9385,116.4,5.5,16],['china','china_lane',31.2215,121.4735,11,21],['thailand','thailand_oldrow',13.7455,100.4915,9,20],['thailand','thailand_house',18.6,98.8,7,15]]) {
   const r=regions.find(q=>q.id===id),wears=h=>Array.from({length:400},(_,i)=>styleFor({area:200,height:h,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon).wall);
   assert.ok(wears(low).some(w=>w.name===cell),cell);
   assert.ok(wears(high).every(w=>w.name!==cell&&w.regional),cell+' on a tall block');
@@ -334,6 +372,12 @@ for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.77
   if(id!=='hongkong')assert.ok(roofs.filter(s=>s.roof===r.roof).length<80,id+' flat roofs on tall blocks');
   assert.ok(r.deck&&!/concrete/.test(r.deck),id+' has no parking bays on its roofs');
   for(const name of Object.keys(r.most))assert.ok(r.cells.some(c=>c.name===name)&&!r.modern.some(c=>c.name===name),name);
+}
+// Courtyards line both sides of the Forbidden City as far as the blocks of
+// Wangfujing in the east.
+for(const [lat,lon,lane] of [[39.909,116.3985,1],[39.9125,116.3982,1],[39.918,116.3978,1],[39.9186,116.4022,1],[39.9125,116.3846,1],[39.9175,116.3845,1],[39.9125,116.4057,0],[39.9112,116.4036,0],[39.9148,116.4057,0]]) {
+  const share=Array.from({length:400},(_,i)=>styleFor({area:900,height:8,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon)).filter(s=>s.wall.name==='china_courtyard').length/400;
+  assert.ok(lane?share>.8:share<.3,'courtyards at '+lat+' '+lon+': '+share);
 }
 
 // Without `most` a wall has no limit: the other countries keep theirs.
@@ -536,19 +580,55 @@ for(const [name,lat,lon,wall,low,high,mud] of [['Al Fahidi',25.2637,55.2995,'gul
     }
   }
 }
+// Most flat roofs of Seoul are painted green, near and far. A roof with a
+// material of its own, a monument and a country without `decks` stay as they are.
+{
+  const green=t=>t[1]>t[0]*1.25,o={area:260,height:12,base:0,zone:'residential',tags:{}},seoul=[37.5,127.06];
+  const list=Array.from({length:256},(_,i)=>styleFor({...o,key:i<<24>>>0},...seoul)),flat=list.filter(s=>s.roof===named.roof_membrane);
+  assert.ok(flat.length>200&&flat.filter(s=>green(s.roofTint)).length/flat.length>.4,'green roofs of Seoul');
+  assert.ok(Array.from({length:256},(_,i)=>styleFor({...o,key:i<<24>>>0,tags:{'roof:material':'gravel'}},...seoul)).every(s=>s.roof===named.roof_gravel&&!green(s.roofTint)),'stated gravel');
+  assert.ok(Array.from({length:256},(_,i)=>styleFor({...o,key:i<<24>>>0},35.69,139.7)).every(s=>s.roof.regional||!green(s.roofTint)),'Tokyo');
+  for(let seed=0;seed<256;seed++) {
+    const near=list[seed],far=regionalSkyline({wall:named.apartment_brick,side:named.apartment_brick,roof:named.roof_gravel,tint:[1,2,3],roofTint:[4,5,6]},...seoul,{...o,seed},named);
+    assert.ok(far.roof===near.roof&&String(far.roofTint)===String(near.roofTint),'roof from afar '+seed);
+  }
+}
+// Halls round the palaces of Seoul, the Temple of Heaven and the temples of
+// Bangkok stay low and wear tiles. A monument has no painted deck.
+for(const [id,lat,lon,wall] of [['korea',37.5794,126.991,'korea_hanok'],['china',39.8818,116.4066,'china_courtyard'],['thailand',13.7465,100.493,'thailand_royal']]) {
+  const r=by(id),plan={cx:0,cz:0,height:5,area:300},look=regionalPlace(r,plan,lat,lon);
+  assert.equal(look.wall.name,wall);assert.equal(look.roof.name,r.roof.name);
+  for(let seed=0;seed<40;seed++)assert.equal(regionalHeight({...plan,perimeter:70,base:0,seed,zone:''},lat,lon),5,id+' low halls');
+}
+assert.ok(regionalPlace(by('china'),{cx:0,cz:0,height:5},39.8818,116.4066).roof.tints.every(t=>t[0]<t[2]),'blue tiles round the Temple of Heaven');
+assert.equal(regionalPlace(by('china'),{cx:0,cz:0,height:38},39.90318,116.39139).wall,'blank_stucco','the monument has no windows');
+// The halls of the Forbidden City which are no landmark: red walls under
+// yellow tiles, near and far, as high as the source says.
+{
+  const at=[39.9185,116.3905],r=by('china'),plan={cx:0,cz:0,height:6,area:200},{wall,roof}=regionalPlace(r,plan,...at);
+  assert.equal(wall.name,'china_courtyard');assert.equal(roof.name,'china_wa');
+  assert.ok(wall.tints.every(t=>t[0]>5*t[1])&&roof.tints.every(t=>t[0]>5*t[2]&&t[1]>5*t[2]),'imperial colours');
+  assert.ok(r.roof.tints.every(t=>t[0]<1.3*t[2])&&r.named.china_courtyard.tints.every(t=>t[0]<1.3*t[2]),'grey hutongs stay grey');
+  const far=regionalSkyline({wall:named.apartment_brick,side:named.apartment_brick,roof:named.roof_gravel,tint:[1,2,3],roofTint:[4,5,6]},...at,{...plan,seed:9},named);
+  assert.ok(far.wall===wall&&far.roof===roof,'palace from afar');
+  for(let seed=0;seed<256;seed++)assert.equal(regionalHeight({area:200,perimeter:60,height:5,base:0,seed,zone:'',cx:0,cz:0},...at),5,'height of the source');
+}
 // Glass and cream balconies over Dubai, limestone and glass over Riyadh.
 for(const [id,at,flat,office] of [['japan',[35.69,139.7],'japan_mansion','japan_office'],['hongkong',[22.3,114.17],'hongkong_tower','hongkong_tower'],['singapore',[1.35,103.85],'singapore_housing','singapore_condominium'],
+  ['korea',[37.5,127.06],'korea_apartment','korea_office'],['china',[39.98,116.45],'china_tower','china_office'],['thailand',[13.73,100.58],'thailand_condominium','thailand_office'],
   ['gulf',[25.08,55.14],'gulf_marina','gulf_strip'],['arabia',[24.7,46.68],'arabia_limestone','arabia_limestone']]) {
   const r=by(id),flats=town(...at,{area:700,height:95,tags:{building:'apartments'}}),offices=town(...at,{area:900,height:120,tags:{building:'office'}});
   assert.ok(part(flats,s=>s.wall.name===flat)>.3&&part(offices,s=>s.wall.name===office)>.08,id+' towers');
   assert.ok(new Set(offices.map(s=>s.wall.name)).size>4,id+' offices');
+  if(id==='korea')assert.ok(flats.every(s=>s.wall.name===flat),'blocks of flats in painted concrete, none in a curtain wall');
   for(const s of [...flats,...offices])assert.ok(s.wall.regional?s.wall.name.startsWith(id+'_'):r.towers.tints.includes(s.tint),id+' tower in the colour of everywhere');
 }
 // Spain and Greece: brown brick around Madrid, tile only on old roofs in
 // Athens, flat terraces in Barcelona, white cubes of two floors in Oia.
 for(const [id,inner,outer,wall,tiles] of [['spain',[40.428,-3.69],[40.36,-3.76],'spain_madrid',[.7,.95]],['barcelona',[41.392,2.158],[41.54,2.2],'barcelona_eixample',[.7,.9]],
   ['greece',[37.987,23.737],[38.06,23.85],'greece_polykatoikia',[.04,.2]],['aegean',[36.46,25.376],[36.4,25.45],'aegean_cubes',[.9,1]],
-  ['japan',[35.7135,139.7945],[35.75,139.63],'japan_zakkyo',[.1,.35]],['hongkong',[22.316,114.17],[22.54,114.06],'hongkong_composite',[.85,1]],['singapore',[1.2815,103.8445],[1.35,103.85],'singapore_shophouse',[.6,.96]],
+  ['japan',[35.7135,139.7945],[35.75,139.63],'japan_zakkyo',[.1,.35]],['hongkong',[22.316,114.17],[22.54,114.06],'hongkong_composite',[.85,1]],['korea',[37.5705,126.9985],[37.65,127.06],'korea_shopblock',[.02,.15]],['china',[31.2215,121.4735],[31.1,121.4],'china_lane',[.7,.98]],['thailand',[13.741,100.509],[13.8,100.6],'thailand_rowshop',[.05,.25]],
+  ['singapore',[1.2815,103.8445],[1.35,103.85],'singapore_shophouse',[.6,.96]],
   ['gulf',[25.268,55.31],[25.1,55.2],'gulf_block',[.9,1]],['arabia',[24.64,46.712],[24.8,46.75],'arabia_flats',[.9,1]]]) {
   const r=by(id),middle=town(...inner),suburb=town(...outer),small=town(...outer,{area:90,height:6}),all=[...middle,...suburb,...small];
   for(const s of all)assert.ok(s.wall.regional&&s.wall.name.startsWith(id+'_'),s.wall.name);
@@ -723,10 +803,10 @@ for(const [lat,lon] of [[41.8986,12.4768],[48.8698,2.3338],[51.5135,-.14]])for(l
   assert.ok(raised.length>230&&raised.every(h=>h>=12&&h<=21.2));
   assert.ok(new Set(raised.map(Math.round)).size>7,'no flat top over the town');
   assert.ok(tall(41.8986,12.4768,{area:90}).every(h=>h===5||h>=8&&h<=13));
-  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[38.72,-9.14],[41.8922,12.4862]])
+  for(const [lat,lon,o] of [[41.8986,12.4768,{height:5.1}],[41.8986,12.4768,{base:2}],[41.8986,12.4768,{area:40}],[41.7,12.9],[46.05,14.5],[41.8922,12.4862]])
     assert.deepEqual(new Set(tall(lat,lon,o)).size,1,lat+' keeps its height');
   // Outside its old towns a country keeps its low villages, barns and halls.
-  for(const [lat,lon] of [[41.7,12.9],[47.6,2.2],[52.7,-2.7],[52.9,12.2],[52.55,5.6],[50.2,5.3],[49.4,15.3]]) {
+  for(const [lat,lon] of [[41.7,12.9],[47.6,2.2],[52.7,-2.7],[52.9,12.2],[52.55,5.6],[50.2,5.3],[49.4,15.3],[40.3,-7.9],[44.4,2.2]]) {
     assert.ok(at(lat,lon),lat+' has a set');
     assert.ok(tall(lat,lon).every(h=>h===5),at(lat,lon)+': a village keeps its heights');
     assert.ok(town(lat,lon,{area:2600,height:5}).every(s=>!s.wall.regional),at(lat,lon)+': a hall is a hall');
@@ -929,15 +1009,15 @@ try {
   const settle=async()=>{for(let i=0;i<60;i++)await new Promise(setImmediate);};
   {
     const {m,stats}=await make(true);
-    m.visit(38.72,-9.14);await m.load();await settle();
-    assert.equal(asked.length,0,'no set over Lisbon yet');
+    m.visit(46.05,14.5);await m.load();await settle();
+    assert.equal(asked.length,0,'no set over Ljubljana yet');
     m.visit(41.9,12.48);await settle();
     assert.deepEqual(asked.sort(),['italy/128/albedo.webp','italy/128/mat.webp','italy/128/nrm.webp']);
     assert.equal(stats.cityRegion,'italy');
     assert.equal(copies.length,3);
     assert.ok(copies.every(([w,d,z])=>w===128&&d===8&&z===cells.length));
     for(let i=0;i<50;i++)m.visit(41.9,12.48);
-    m.visit(38.72,-9.14);now+=1e6;m.visit(45.46,9.19);await settle();
+    m.visit(46.05,14.5);now+=1e6;m.visit(45.46,9.19);await settle();
     assert.equal(asked.length,3,'still resident after an excursion');
     // Across the Channel one set replaces the other.
     m.visit(48.86,2.35);await settle();assert.equal(stats.cityRegion,'france');

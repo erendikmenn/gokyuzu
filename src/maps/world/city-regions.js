@@ -65,6 +65,23 @@ const village=paint([[238,234,225],[236,228,206],[234,214,172],[232,200,168],[23
 const lime=paint([[240,239,234],[236,235,230],[238,236,226],[234,230,218],[231,231,228],[234,226,206],[238,234,220]],[240,239,234]);
 const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,178],[220,206,190],[212,212,208]];
 
+// Lisbon and Porto: the rose, straw and grey washes of the Baixa, tiles that
+// read blue, green or ochre from the street, whitewash with coloured bands.
+const baixa=paint([[228,202,145],[224,178,148],[228,218,193],[206,212,204],[222,190,120],[238,232,218],[212,170,140]],[236,230,217]);
+const alfama=paint([[238,234,222],[228,204,158],[226,184,156],[228,218,189],[204,213,211],[218,176,110],[232,216,204]],[236,231,219]);
+const azulejos=paint([[171,194,212],[197,210,212],[190,206,176],[218,199,145],[232,232,224],[156,182,206],[214,188,164]],[226,225,220]);
+const mainland=paint([[230,222,204],[222,206,176],[236,232,222],[214,196,170],[226,210,194],[206,204,196],[226,210,175]],[234,230,219]);
+const cal=paint([[241,239,232],[238,236,228],[240,236,222],[234,232,226],[241,238,230],[233,227,211],[238,238,236]],[241,239,232]);
+// The south of France: the ochres and Sardinian red of Nice, sand and rose
+// render, the pale stone of Marseille, brick rose for Toulouse.
+const nicois=paint([[230,184,111],[222,150,108],[230,205,151],[206,116,88],[230,192,157],[226,170,120],[230,216,184]],[238,230,214]);
+const provence=paint([[226,206,166],[216,190,148],[232,220,194],[210,176,136],[222,198,172],[204,190,166],[226,204,149]],[234,226,208]);
+const calissanne=paint([[228,216,190],[218,202,172],[236,228,208],[206,188,160],[224,208,178],[196,182,158],[214,204,186]],[236,229,213]);
+const riviera=paint([[232,228,216],[230,216,189],[228,204,170],[235,232,222],[222,212,196],[230,208,181],[214,206,192]],[238,235,226]);
+const casino=paint([[240,232,210],[232,216,179],[232,202,173],[242,238,226],[230,218,198],[232,208,191],[226,206,166]],[240,235,222]);
+const toulouse=paint([[208,150,126],[196,136,112],[216,166,140],[202,152,130],[222,180,154],[186,128,106],[212,160,132]],[234,226,208]);
+const canal=[[250,250,250],[240,226,210],[250,238,218],[224,206,194],[214,208,200],[240,216,194],[206,190,178]];
+
 // Coats of the north and east: imperial yellow and grey, the ochre and rose
 // of Stockholm, the reds of iron oxide, the green, red and grey of sheet roofs.
 const imperial=paint([[232,206,142],[222,212,190],[214,186,130],[204,206,196],[230,222,200],[218,176,140],[196,204,186]],[226,223,213]);
@@ -145,6 +162,40 @@ const peranakan=paint([[238,232,216],[234,202,130],[166,204,190],[230,168,148],[
 const board=paint([[232,172,148],[158,192,216],[234,210,148],[176,208,180],[226,226,222],[206,186,214],[214,196,170]],[236,232,224]);
 const tropic=paint([[238,235,227],[230,224,210],[236,226,202],[214,212,206],[232,216,192],[222,226,224],[206,196,180]],[238,235,227]);
 const orange=paint([[190,104,70],[172,92,64],[198,122,88],[176,104,78],[180,110,80],[168,116,96],[204,134,96]],[208,198,190]);
+
+// Korea: apartment stripes, burnt brick, tile and granite; the green, grey and
+// ochre waterproof paint of its flat roofs.
+const danji=paint([[232,228,218],[190,204,212],[222,196,166],[176,190,172],[226,214,188],[204,180,170],[206,206,202]],[232,228,220]);
+const redVilla=paint([[156,96,78],[138,82,68],[172,116,90],[182,140,112],[122,78,68],[196,176,156],[164,104,86]],[206,190,178]);
+const tenants=paint([[224,218,206],[198,190,178],[178,158,138],[214,200,176],[160,152,146],[206,210,208],[188,142,116]],[222,214,202]);
+const granite=paint([[206,200,192],[184,170,158],[166,162,158],[196,176,162],[218,212,200],[148,144,142],[178,158,146]],[218,212,203]);
+const hanji=paint([[238,233,220],[230,220,198],[226,216,200],[236,228,210],[214,204,184],[232,226,214],[222,208,184]],[238,233,220]);
+const giwa=paint([[92,96,102],[78,82,88],[108,112,116],[86,86,86],[120,122,122],[98,102,110],[104,98,94]],[194,196,198]);
+const greenDecks=paint([[104,146,116],[122,158,130],[190,190,184],[92,132,108],[134,160,136],[168,168,162],[112,150,126],[200,196,186],[96,126,112],[176,152,126],[146,150,148]],[220,221,216]);
+// China: washed render, towers in two paints, white tile, lane brick, hutong brick.
+const danwei=paint([[222,212,192],[204,190,166],[214,196,174],[190,184,172],[226,206,180],[196,164,142],[208,208,200]],[226,219,204]);
+const compounds=paint([[226,212,188],[206,176,148],[232,222,204],[186,150,126],[216,202,184],[196,192,184],[222,190,158]],[232,226,214]);
+const whiteTile=paint([[230,227,218],[222,216,204],[226,206,190],[206,212,212],[214,204,186],[218,222,214],[196,194,188]],[232,230,222]);
+const lilong=paint([[158,156,150],[146,142,136],[168,108,84],[178,172,162],[152,98,80],[134,132,128],[188,164,140]],[206,200,192]);
+const hutong=paint([[148,148,146],[132,132,130],[142,138,130],[136,134,126],[120,122,123],[146,140,136],[126,120,114]],[150,150,148]);
+const greyTiles=paint([[108,110,112],[96,98,100],[122,122,120],[88,90,94],[132,128,122],[114,110,106],[102,106,110]],[196,197,197]);
+// The palaces of Seoul: red posts on warm render, under the grey tiles.
+const joseon=[paint([[196,160,132],[186,146,120],[206,178,150]],[238,233,220]),giwa];
+// Red walls and yellow glazed tiles of the emperor's palace.
+const forbidden=[paint([[150,60,46],[138,54,42],[158,68,52]],[150,150,148]),paint([[202,146,58],[190,134,52],[208,156,70]],[196,197,197])];
+// Blue and green tiles on the halls round the Temple of Heaven.
+const greenGlaze=paint([[70,104,108],[62,92,104],[80,112,100]],[196,197,197]);
+const coveredDecks=paint([[190,188,182],[172,170,164],[164,96,80],[204,200,192],[98,128,158],[156,154,150],[180,174,162],[148,84,72],[196,194,190],[164,164,162],[136,148,158]],[220,221,216]);
+// Orange and green tiles of the Thai temples.
+const temple=paint([[206,112,58],[190,98,52],[98,128,92]],[208,200,193]);
+// Thailand: stained render, white towers, boards, old stucco, glazed tiles.
+const taeo=paint([[224,216,200],[206,200,186],[226,206,166],[190,204,196],[222,188,164],[196,190,178],[212,212,208]],[228,221,206]);
+const sukhumvit=paint([[238,235,227],[230,222,206],[222,212,196],[226,228,226],[212,196,174],[236,230,214],[206,204,200]],[238,235,227]);
+const ministry=paint([[230,225,213],[214,206,190],[222,210,184],[202,206,202],[232,218,194],[196,188,174],[218,216,208]],[230,225,213]);
+const teak=paint([[236,230,216],[206,214,196],[232,214,170],[222,196,164],[196,212,216],[214,206,190],[228,200,176]],[236,230,216]);
+const rattanakosin=paint([[234,210,150],[228,200,136],[238,222,176],[232,216,190],[222,190,140],[236,226,200],[226,196,164]],[238,232,218]);
+const saffron=paint([[186,96,58],[166,84,56],[196,112,72],[96,120,96],[150,92,70],[134,126,118],[176,106,74]],[208,200,193]);
+const tinDecks=paint([[184,182,174],[168,164,156],[152,108,84],[200,198,192],[142,140,136],[172,128,100],[190,184,172],[126,150,140],[160,158,152],[134,96,78],[206,202,194]],[220,221,216]);
 
 // The border of Canada from the Pacific to Lake Erie and on to the Bay of
 // Fundy. Both sides use these points: an outline that reached far into a
@@ -298,12 +349,19 @@ const back=arc=>[...arc].reverse(),
  *          'stone' has the civic wall and a flat roof, 'brick' the wall
  *          named by brick, 'ruin' bare masonry, 'rampart' bare red brick
  *          of any height
+ *          'court' has the wall and the colours of `court`
+ *          'shrine' has those of `shrine`
+ * court    [cell, tints of the wall, tints of the roof] of a palace. Its low
+ *          halls stay low
+ * shrine   the same for a second kind of hall in that country
  * age      the share of old buildings everywhere else
  * brick    the wall of brick monuments
  * low      wooden walls. A house of more than 10 m gets the rear wall, and
  *          an unmeasured one in a district of these stays low
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
+ * decks    colours of the flat roofs nobody has described, over the membrane:
+ *          the green paint of Seoul, rust and tin in Bangkok
  * noHalls  true: wide low blocks are shops, halls of worship and villas, not
  *          the brick warehouses of San Francisco. Works by land use stay so near by,
  *          the far layer does not know the use
@@ -448,6 +506,151 @@ export const regions=[{
   tiled:[.04,0,.88],
   deck:'roof_membrane',
   pitched:[320,13],
+},{
+  // South Korea up to the armistice line, with Jeju. Tsushima is Japanese.
+  id:'korea',
+  lands:[[[126.05,37.55],[126.5,37.82],[126.68,37.93],[127.05,38.2],[127.8,38.32],[128.3,38.58],[128.75,38.35],[129.35,37.4],[129.65,36.1],[129.5,35.4],[129.15,34.95],[128.75,34.6],[127.4,34.1],[127.1,33.2],[126.3,33],[125.9,33.4],[125.7,34.4],[125.9,36.4]]],
+  cells:[
+    ['korea_apartment',8,5.6,2,danji],
+    ['korea_villa',8,5.6,2,redVilla],
+    ['korea_shopblock',8,6.8,2,tenants],
+    ['korea_office',8,7.2,2,granite],
+    ['korea_hanok',8,5.8,2,hanji],
+    ['korea_civic',8,9,2,pale],
+    ['korea_shops',8,4.2,1],
+    ['korea_giwa',5.4,5.2,0,giwa],
+  ],
+  old:['korea_shopblock','korea_shopblock','korea_villa','korea_shopblock','korea_office'],
+  modern:['korea_apartment','korea_shopblock','korea_apartment','korea_villa','korea_apartment','korea_office'],
+  houses:['korea_villa','korea_villa','korea_shopblock','korea_villa','korea_villa'],
+  commerce:['korea_shopblock','korea_office','korea_shopblock','korea_office'],
+  civic:['korea_civic'],
+  brick:'korea_villa',
+  rear:'korea_villa',
+  house:12.5,
+  cores:[[37.567,126.99,2.6],[37.556,126.925,1.3],[37.4995,127.03,1.6],[37.5205,126.925,1.2],[35.101,129.03,1.6],[35.157,129.06,1.2],[37.472,126.622,1.2],[35.8705,128.595,1.6],[36.329,127.427,1.2],[35.147,126.918,1.2],[35.8155,127.152,1],[35.839,129.21,1.1],[33.513,126.525,1]],
+  // Bukchon, Seochon and Ikseon-dong; the hanok of Jeonju and Gyeongju; the
+  // market streets of Jongno and Myeong-dong; the towers of Jung-gu.
+  quarters:[...[[37.5832,126.9852,420],[37.5802,126.9702,330],[37.5742,126.9893,130],[35.8147,127.1532,420],[35.8325,129.2115,420]].map(at=>[...at,['korea_hanok'],[4,6],.97]),
+    [37.5705,126.9985,900,['korea_shopblock','korea_villa','korea_shopblock'],[7,14],.05],
+    [37.563,126.985,420,['korea_shopblock','korea_office','korea_shopblock'],[12,24],0]],
+  // City Hall, the Bank of Korea, the station of 1925 and the stone hall of
+  // Deoksugung; the timber halls of the five palaces and of Jongmyo.
+  places:[[37.5663,126.9779,40,'stone'],[37.5618,126.9806,36,'stone'],[37.5558,126.9716,45,'stone'],[37.5659,126.9742,34,'stone'],
+    ...[[37.5796,126.977,330],[37.5794,126.991,260],[37.5779,126.9948,190],[37.5745,126.994,170],[37.5658,126.9754,90],[37.5714,126.9681,110],[37.5762,126.977,80]].map(at=>[...at,'court'])],
+  court:['korea_hanok',...joseon],
+  noHalls:true,
+  most:{korea_hanok:9},
+  towers:{office:['glass_blue','korea_office','glass_dark','glass_sky','korea_office','ribbon_light','glass_green','grid_precast'],
+    flats:['korea_apartment'],tints:bright},   // painted concrete, never the sea green glass of glass_res
+  age:.12,
+  rise:[7,14],
+  tiled:[.05,.02,.12],
+  deck:'roof_membrane',
+  decks:greenDecks,
+  pitched:[320,9],
+},{
+  // China from the Amur to Hainan and west to the deserts, and the basin of
+  // Ürümqi. The Pearl River wears the set of Hong Kong, whose record comes
+  // first; Tibet and the oases of the Tarim keep the shared look.
+  id:'china',
+  lands:[[[124.2,39.75],[124.37,40.12],[124.7,40.4],[125.9,41],[126.15,41.14],[126.8,41.75],[127.2,41.55],[128.15,41.45],[128.9,42.1],[129.75,42.5],[129.83,42.98],[130.2,42.93],[130.55,42.6],[130.5,42.85],[131,43],[131.2,43.6],[131.2,44.7],[131.7,45.15],[132.9,45.1],[133.4,45.6],[133.9,46.6],[134.6,47.9],[134.3,48.33],[132.6,47.68],[131,47.65],[130.5,48.75],[129.5,49.3],[127.9,49.55],[127.5,49.8],[127.52,50.24],[127.46,50.262],[127.375,50.27],[127.335,50.31],[127.32,50.35],[127.35,50.39],[127.35,50.43],[127.02,51],[126.93,51.05],[126.91,51.11],[126.89,51.2],[126.75,51.72],[126.54,51.87],[126.4,52.1],[126.3,52.3],[125.3,53],[123.6,53.4],[121.4,53.2],[120.2,52.4],[120.5,51.8],[119.5,50.7],[119.45,50.4],[119.38,50.2],[119.2,50.05],[117.8,49.51],[117.5,49.61],[117.36,49.625],[116.8,49.7],[116.1,48.8],[115.9,47.9],[117.4,47.6],[118.6,47.9],[119.6,47.1],[119.6,46.7],[117.4,46.5],[116.3,46.2],[115.6,45.5],[113.7,44.8],[112,45],[111.6,44.3],[112,43.68],[111.7,43.55],[110.4,42.7],[107.4,42.3],[105,41.5],[101.8,42.4],[97,42.5],[97,35],[99,33],[99.2,28.2],[98.8,27],[98.8,25.8],[98.2,25.2],[97.65,24.4],[97.7,23.99],[97.84,23.995],[97.91,24.02],[98.3,24.1],[98.8,24],[99.1,23.2],[99.6,22.9],[99.5,22.2],[100.2,21.6],[101.05,21.8],[101.7,21.4],[101.9,22.4],[102.6,22.8],[103.3,22.8],[103.96,22.53],[104.8,23],[105.5,23.4],[106.6,22.95],[106.75,22.05],[107.4,21.7],[107.98,21.55],[108.4,21.2],[108.2,19.2],[108.5,18],[110,17.9],[111.3,19.8],[111,21.1],[113.2,21.7],[116.9,22.9],[118.17,24.2],[118.2,24.5],[118.55,24.6],[119.3,24.9],[119.95,25.5],[119.8,26.1],[120.4,26.5],[122.3,28.9],[123,30.5],[122.2,31.9],[120.9,33.6],[119.7,35.2],[122.8,36.7],[122.9,37.7],[121,38.4],[121.9,38.7]],
+    [[86,43.2],[86,44.8],[89.6,44.8],[89.6,43.2]]],
+  cells:[
+    ['china_walkup',8,5.6,2,danwei],
+    ['china_tower',8,5.8,2,compounds],
+    ['china_office',8,6.8,2,whiteTile],
+    ['china_lane',8,6.4,2,lilong],
+    ['china_courtyard',8,5.6,2,hutong],
+    ['china_bank',8,9,2,pale],
+    ['china_shops',8,4.2,1],
+    ['china_wa',5.28,5.04,0,greyTiles],
+  ],
+  old:['china_walkup','china_walkup','china_office','china_walkup','china_courtyard'],
+  modern:['china_walkup','china_tower','china_office','china_walkup','china_tower'],
+  houses:['china_walkup','china_courtyard','china_office','china_courtyard'],
+  commerce:['china_office','china_tower','china_office'],
+  civic:['china_bank'],
+  brick:'china_lane',
+  rear:'china_walkup',
+  cores:[[39.915,116.397,4.2],[31.23,121.48,2.6],[31.213,121.447,2.4],[31.255,121.49,1.6],[39.13,117.195,2.2],[34.262,108.947,2.2],[32.04,118.785,3],[31.313,120.62,2.4],[30.25,120.165,1.8],[30.58,114.29,1.8],[30.66,104.065,2.2],[24.455,118.075,1.2],[36.066,120.32,1.4],[38.92,121.637,1.3],[26.08,119.297,1.4],[37.202,112.174,1],[26.873,100.234,1]],
+  // Hutongs around the Drum Tower, Shichahai, Dashilan and Nanluoguxiang, and
+  // in two strips outside the moat of the palace, along Nanchizi and Beichizi
+  // as far as the blocks of Wangfujing, and along Nanchang and Beichang; the
+  // Bund; the lanes of Huangpu, Xintiandi, Hongkou and Jing'an; the old Chinese
+  // town; the drum tower quarter of Xi'an, Pingjiang in Suzhou, Pingyao, Lijiang.
+  quarters:[...[[39.9385,116.4,1500],[39.931,116.374,900],[39.8955,116.394,700],[39.922,116.413,520],[39.922,116.376,620],
+      ...[39.9085,39.9112,39.9139,39.9166,39.9193].map(lat=>[lat,116.3983,210]),[39.9186,116.4024,140],...[39.9131,39.9158,39.9185].map(lat=>[lat,116.3838,250]),
+      [34.2645,108.94,520],[37.202,112.174,950],[26.873,100.234,650],[31.317,120.631,520]].map(at=>[...at,['china_courtyard'],[4,6],.93]),
+    [31.2385,121.4865,330,['china_bank'],[18,30],0],
+    ...[[31.2215,121.4735,620],[31.2355,121.4665,560],[31.254,121.4855,700],[31.2125,121.4585,700],[31.2275,121.4915,520]].map(at=>[...at,['china_lane'],[8,12],.9]),
+    [39.137,117.193,500,['china_bank','china_lane'],[10,16],.4],[39.108,117.197,650,['china_lane'],[8,12],.85]],
+  // The Great Hall, the National Museum, the old station, the Military Museum;
+  // the Exhibition Centre in Shanghai and the low hall round its Financial Center; the Forbidden City,
+  // the front gate and the Temple of Heaven.
+  places:[[39.9035,116.3876,190,'stone'],[39.9035,116.3952,150,'stone'],[39.9028,116.4212,90,'stone'],[39.9075,116.3172,110,'stone'],[31.2285,121.451,110,'stone'],[31.23604,121.5035,45,'low'],
+    ...[[39.9197,116.3886],[39.9197,116.3930],[39.9168,116.3886],[39.9168,116.3930],[39.9139,116.3886],[39.9139,116.3930]].map(at=>[...at,250,'court']),   // as far as the moat
+    // The gates and temples between the square and the palace, the monument and
+    // the memorial hall on the square.
+    ...[[39.91,116.3912,200],[39.908,116.3912,180],[39.9101,116.3943,170],[39.9105,116.388,190]].map(at=>[...at,'court']),
+    [39.90318,116.39139,25,'arch'],[39.901,116.3917,70,'stone'],
+    [39.8995,116.3918,60,'shrine'],[39.898,116.3917,30,'shrine'],[39.8818,116.4066,260,'shrine'],
+    [39.90701,116.3901,30,'court'],[39.90703,116.39231,30,'court']],   // the red stands beside Tiananmen
+  court:['china_courtyard',...forbidden],
+  shrine:['china_courtyard',forbidden[0],greenGlaze],
+  noHalls:true,
+  most:{china_courtyard:8.5,china_lane:16},
+  towers:{office:['glass_blue','china_office','glass_dark','glass_sky','ribbon_light','glass_green','glass_blue','grid_precast'],
+    flats:['china_tower','china_tower','china_walkup','china_tower','glass_res'],tints:bright},
+  age:.08,
+  rise:[7,17],
+  tiled:[.3,.04,.7],
+  deck:'roof_membrane',
+  decks:coveredDecks,
+  pitched:[420,10],
+},{
+  // Thailand. Vientiane, Savannakhet, Poipet and Kawthaung face it over a river.
+  id:'thailand',
+  lands:[[[99.885,20.44],[100.1,20.3],[100.42,20.22],[100.5,19.7],[101.1,19.5],[100.95,18.4],[100.95,17.7],[101.3,17.5],[101.65,17.88],[102.1,18.15],[102.56,17.94],[102.6,17.86],[102.74,17.885],[103.3,18.35],[104,18.25],[104.6,17.65],[104.795,17.42],[104.79,16.9],[104.735,16.55],[105,16.2],[105.5,15.35],[105.45,14.6],[104.8,14.45],[103.5,14.38],[102.9,14.2],[102.55,13.75],[102.52,13.6],[102.3,13.5],[102.45,12.5],[102.85,11.7],[102.3,11.4],[100.5,12],[100.6,9.2],[102,6.6],[102.08,6.22],[101.98,6],[101.7,5.95],[101.15,5.7],[100.95,6.25],[100.3,6.68],[100,6.4],[98.9,7],[97.9,7.7],[98.2,9.6],[98.59,9.97],[98.85,10.6],[99.55,11.7],[99.15,12.8],[98.6,14.6],[98.4,15.2],[98.65,16.2],[98.53,16.71],[97.8,18.4],[97.9,19.5],[98.9,19.8],[99.5,20.2]]],
+  cells:[
+    ['thailand_rowshop',8,6.6,2,taeo],
+    ['thailand_condominium',8,6,2,sukhumvit],
+    ['thailand_office',8,6.6,2,ministry],
+    ['thailand_house',8,5.8,2,teak],
+    ['thailand_oldrow',8,7,2,rattanakosin],
+    ['thailand_royal',8,9,2,pale],
+    ['thailand_street',8,4.4,1],
+    ['thailand_tiles',5,4.8,0,saffron],
+  ],
+  old:['thailand_rowshop','thailand_rowshop','thailand_rowshop','thailand_oldrow','thailand_rowshop'],
+  modern:['thailand_rowshop','thailand_condominium','thailand_rowshop','thailand_office'],
+  houses:['thailand_house','thailand_house','thailand_rowshop','thailand_house'],
+  commerce:['thailand_rowshop','thailand_office','thailand_rowshop'],
+  civic:['thailand_royal'],
+  brick:'thailand_rowshop',
+  rear:'thailand_rowshop',
+  cores:[[13.752,100.5,1.9],[13.74,100.512,1.4],[13.727,100.525,1.6],[13.745,100.535,1.4],[13.725,100.49,1.3],[18.7885,98.987,1.3],[7.884,98.388,.8],[7.006,100.472,1.2],[14.353,100.568,1.6],[12.928,100.878,1.2]],
+  // Tha Tien, Tha Chang and Dinso Road; Talat Noi and Charoen Krung; Chinatown;
+  // old Phuket; the walled town of Chiang Mai.
+  quarters:[...[[13.7455,100.4915,260],[13.7535,100.4895,200],[13.754,100.5005,420],[7.8848,98.3885,420]].map(at=>[...at,['thailand_oldrow'],[7,10],.85]),
+    [13.7325,100.5135,380,['thailand_oldrow','thailand_rowshop'],[7,11],.55],
+    [13.741,100.509,620,['thailand_rowshop','thailand_rowshop','thailand_oldrow'],[10,16],.12],
+    [18.788,98.987,800,['thailand_house','thailand_house','thailand_rowshop'],[5.5,8.5],.85]],
+  // Ministry of Defence, the National Museum, Hua Lamphong, the Ananta
+  // Samakhom Throne Hall, Government House; the halls of Wat Pho and Wat Suthat.
+  places:[[13.7517,100.4947,70,'stone'],[13.7577,100.4922,90,'palace'],[13.7387,100.5167,80,'stone'],[13.7717,100.5131,60,'stone'],[13.7635,100.512,90,'stone'],
+    ...[[13.7505,100.4918,235],[13.7437,100.489,105],[13.7465,100.493,150],[13.7512,100.501,80]].map(at=>[...at,'court'])],
+  court:['thailand_royal',pale,temple],
+  noHalls:true,
+  most:{thailand_oldrow:16,thailand_house:12},
+  towers:{office:['glass_blue','thailand_office','glass_green','thailand_condominium','glass_sky','ribbon_light','glass_dark','thailand_office'],
+    flats:['thailand_condominium','thailand_condominium','glass_res','thailand_condominium','highrise_res'],tints:bright},
+  age:.1,
+  rise:[8,15],
+  tiled:[.18,.05,.86],
+  deck:'roof_membrane',
+  decks:tinDecks,
+  pitched:[320,11],
 },{
   // Before Italy, whose rough outline crosses the Brenner. Land borders of
   // this one and the six after Czechia: Natural Earth 1:10m (public domain),
@@ -1342,7 +1545,7 @@ export const regions=[{
   // eastern line runs a few km into the countries before it, so that no town
   // on the border is left without a set.
   id:'france',
-  lands:[[[-5.3,48.7],[-5.3,47.7],[-3.2,46.9],[-2.4,46.6],[-.5,46.7],[1.5,46.4],[3,46.3],[4.6,46.5],[5.9,46.5],[6.1,46.6],[6.45,46.95],[7.04,47.33],[6.88,47.37],[6.99,47.5],[7.17,47.49],[7.2,47.435],[7.4,47.44],[7.5,47.53],[7.585,47.577],
+  lands:[[[-5.3,48.7],[-5.3,47.7],[-3.2,46.9],[-2.4,46.6],[-.5,46.6],[.2,46.46],[.6,46.46],[1.5,46.35],[2.6,46.24],[3,46.27],[4.6,46.5],[5.9,46.5],[6.1,46.6],[6.45,46.95],[7.04,47.33],[6.88,47.37],[6.99,47.5],[7.17,47.49],[7.2,47.435],[7.4,47.44],[7.5,47.53],[7.585,47.577],
     [7.6,47.66],[7.68,47.72],[7.68,48.1],[7.88,48.5],[8.28,48.96],[7.4,49.26],[6.6,49.3],[6.5,49.53],[5.97,49.58],[5.4,49.62],[4.96,49.86],[4.95,50.2],[4.3,50.15],[4.2,50.36],
     [3.7,50.5],[3.36,50.6],[3.3,50.8],[2.75,50.88],[2.62,51.1],[2.56,51.1],[1.75,51.05],[1.45,50.85],[.6,50.2],[-.5,49.95],[-1.8,49.85],[-2,49.75],[-1.98,49.6],[-1.75,48.95],[-2.3,48.85],[-3.5,49]]],
   cells:[
@@ -1538,6 +1741,132 @@ export const regions=[{
   deck:'roof_gravel',
   clay:true,
   pitched:[700,22],
+},{
+  // With Madeira and the Azores. Spain comes first and keeps its side of the
+  // border, so this outline may cross it.
+  id:'portugal',
+  lands:[[[-9.6,42],[-8.9,41.88],[-8.6,42.2],[-8.1,42.2],[-7,42.05],[-6.1,41.7],[-6.4,41.2],[-6.6,40.3],[-6.8,39.7],[-6.85,38.9],[-6.8,38.1],[-7.2,37.4],[-7.38,37.1],[-7.8,36.9],[-9.1,36.9],[-9.9,38.7]],
+    [[-17.4,32.6],[-17.4,33.2],[-16.1,33.2],[-16.1,32.3],[-17,32.4]],             // Madeira
+    [[-31.6,39.2],[-31.3,39.9],[-27.7,39.4],[-26.6,38.6],[-24.8,37.95],[-24.8,36.8],[-26,36.8]]],              // the Azores
+  cells:[
+    ['portugal_pombaline',8.4,7.2,2,baixa],
+    ['portugal_plain',7.8,6.2,2,alfama],
+    ['portugal_azulejo',8,6.8,2,azulejos],
+    ['portugal_verandas',8,5.8,2,mainland],
+    ['portugal_south',8,6,2,cal],
+    ['portugal_lioz',8,9,2,[[250,250,250],[242,236,222],[230,222,206],[248,242,230],[220,212,198],[238,228,208],[234,232,226]]],
+    ['portugal_shops',8,4.4,1],
+    ['portugal_telha',5,5,0,canal],
+  ],
+  old:['portugal_pombaline','portugal_plain','portugal_azulejo','portugal_pombaline','portugal_plain','portugal_azulejo','portugal_plain','portugal_verandas'],
+  modern:['portugal_verandas','portugal_verandas','portugal_plain','portugal_verandas','portugal_azulejo'],
+  houses:['portugal_plain','portugal_plain','portugal_south','portugal_plain','portugal_azulejo'],
+  commerce:['portugal_pombaline','portugal_azulejo','portugal_lioz','portugal_pombaline'],
+  civic:['portugal_lioz'],
+  rear:'portugal_plain',
+  brick:'brick_warehouse',
+  cores:[[38.7135,-9.1395,3.2],[41.1475,-8.6115,1.9],[41.1365,-8.6125,.8],[40.2085,-8.4285,.9],[41.5505,-8.4235,.9],[41.4425,-8.2925,.6],[38.524,-8.893,.7],[40.641,-8.6535,.7],[40.659,-7.9115,.6],[39.744,-8.807,.81],
+    [32.6485,-16.9085,.9],[37.7405,-25.668,.7],[41.693,-8.828,.5],[38.6835,-9.158,.6],[37.0145,-7.935,.6,1],[38.6965,-9.4205,.5],[39.2365,-8.6855,.6],[39.6035,-8.414,1.01],[41.2955,-7.746,.5],[41.806,-6.757,.5],
+    [38.571,-7.909,.8,1],[38.6975,-9.206,.72,1],[38.8805,-7.163,.71,1],[37.1015,-8.673,.5,1],[37.126,-7.6495,.83,1],[38.7975,-9.3905,.4,1],[39.3605,-9.1575,.37,1],[38.0145,-7.8645,.86,1],[38.655,-27.2175,.6,1],[37.088,-8.251,.53,1],[37.189,-8.4385,.68,1],[37.6435,-7.6615,.37,1],[38.4435,-9.1015,.7,1],[38.444,-7.3795,.79,1]],
+  quarters:[[38.7105,-9.1375,330,['portugal_pombaline','portugal_pombaline','portugal_pombaline','portugal_azulejo'],[16,21]],            // the Baixa,
+    [38.711,-9.1422,230,['portugal_pombaline','portugal_azulejo','portugal_pombaline','portugal_pombaline'],[14,20]],                     // the Chiado,
+    [38.7125,-9.1305,400,['portugal_plain','portugal_plain','portugal_azulejo','portugal_plain','portugal_plain'],[7,13]],                // Alfama and Mouraria,
+    [38.7165,-9.134,280,['portugal_plain','portugal_plain','portugal_azulejo','portugal_plain'],[7,13]],
+    [38.7135,-9.146,300,['portugal_plain','portugal_azulejo','portugal_plain','portugal_pombaline'],[9,14]],                              // the Bairro Alto,
+    [38.7175,-9.166,550,['portugal_azulejo','portugal_plain','portugal_verandas','portugal_azulejo'],[10,16]],                            // Campo de Ourique
+    [41.1415,-8.6135,420,['portugal_azulejo','portugal_plain','portugal_azulejo','portugal_azulejo','portugal_plain'],[9,17]],            // Porto: Ribeira and Sé
+    [41.1485,-8.6115,900,['portugal_azulejo','portugal_plain','portugal_azulejo','portugal_pombaline']],
+    // Whitewash south of the Tagus, in Óbidos and in the islands.
+    ...[[38.571,-7.909,900],[37.0145,-7.935,600],[38.8805,-7.163,600],[37.1015,-8.673,600],[37.126,-7.6495,600],[39.3605,-9.1575,350],[38.0145,-7.8645,600],[37.088,-8.251,500],[37.189,-8.4385,500],[37.6435,-7.6615,400],[38.4435,-9.1015,450],[38.444,-7.3795,350],
+      [38.655,-27.2175,700],[37.7405,-25.668,700]].map(at=>[...at,['portugal_south','portugal_south','portugal_south','portugal_plain','portugal_south']])],
+  places:[[38.7131,-9.1609,50,'stone'],[38.715,-9.1277,60,'stone'],[38.7149,-9.1249,34,'stone'],[38.7126,-9.1535,75,'stone'],       // the Estrela, São Vicente, the Pantheon, parliament
+    [38.7077,-9.1978,75,'palace'],[38.7143,-9.1409,30,'stone'],[38.7148,-9.1398,35,'stone'],[38.7134,-9.1337,110,'castle'],         // Ajuda, Rossio station and theatre, the castle of São Jorge
+    [38.6936,-9.2057,20,'stone'],[38.7121,-9.1404,24,'ruin'],[38.6955,-9.2085,110,'stone'],[38.7425,-9.1452,50,'brick'],           // the Discoveries, the Carmo, the cultural centre, the bullring
+    [38.7059,-9.1446,45,'steel'],[38.7679,-9.0991,120,'steel'],                                       // Cais do Sodré, Oriente station
+    [41.1457,-8.6143,30,'stone'],[41.1428,-8.6111,42,'stone'],[41.1414,-8.6157,42,'stone'],[41.1455,-8.6099,45,'stone'],           // Porto: Clérigos, the cathedral, the Bolsa, São Bento,
+    [41.15,-8.6108,46,'stone'],[41.1589,-8.6307,45,'concrete'],[41.1476,-8.6163,26,'stone'],[41.1384,-8.6078,45,'stone'],         // city hall, Casa da Música, Carmo, Serra do Pilar
+    [39.6593,-8.8259,85,'stone'],[39.5483,-8.9799,90,'stone'],[38.937,-9.3264,130,'palace'],[38.7876,-9.3906,45,'palace'],[38.7976,-9.3907,35,'palace'],   // Batalha, Alcobaça, Mafra, Pena, Sintra
+    [39.6036,-8.4192,80,'stone'],[38.5717,-7.9067,34,'stone'],[40.2075,-8.4265,75,'palace'],[41.5499,-8.4269,42,'stone'],         // Tomar, Évora, the university of Coimbra, Braga
+    [41.5547,-8.377,30,'stone'],[41.7016,-8.8353,28,'stone'],[39.6323,-8.6723,55,'stone'],[41.4479,-8.2905,42,'castle'],[41.4465,-8.291,45,'palace'],   // Bom Jesus, Santa Luzia, Fátima, Guimarães
+    [38.69894,-9.17917,60,'low'],[38.7065,-9.13707,15,'low'],[38.7068,-9.1335,60,'low'],[38.70735,-9.1325,35,'low'],[41.14019,-8.6139,12,'low'],   // quays: Santo Amaro, the square, the ferries, Porto
+    [38.70824,-9.13197,12,'low'],[38.70827,-9.13321,12,'low'],[38.71426,-9.13266,10,'castle'],[38.4429,-9.1011,35,'castle'],                  // the river wall and its canopy, the medieval wall, the fort of Sesimbra
+    [38.7025,-9.2075,130,'concrete'],[38.69717,-9.20933,30,'concrete'],                               // Belém: the Restelo stadium, the pavilion of the royal barges
+    // 38 m and more needs a place.
+    ...churches('stone',[[38.7203,-9.1473,26],[38.7153,-9.1421,24],[38.7253,-9.15,14],[41.5485,-8.4333,16],[32.6483,-16.9082,24]]),   // Alves Machado, the sports museum, Marquês de Pombal, Braga, Funchal
+    [38.0174,-7.8655,18,'castle'],[37.1256,-7.652,12,'concrete']],                                                                   // the keep of Beja, the water tower of Tavira
+  age:.28,
+  tiled:[.92,.5,.95],
+  deck:'roof_gravel',
+  clay:true,
+  pitched:[620,21],
+},{
+  // France south of the set of Paris: Provence, the Riviera and Monaco, the
+  // Rhône from Lyon, Languedoc, Toulouse, Bordeaux, Corsica. The northern
+  // set, Spain and Italy come first and keep their side of the line. The
+  // Swiss side is drawn town by town (Natural Earth 1:10m, simplified).
+  id:'midi',
+  lands:[[[-2.6,46.8],[-.5,46.72],[1.5,46.45],[3,46.35],[4.6,46.55],[5.9,46.55],[6.118,46.583],[6.146,46.552],[6.064,46.471],[6.054,46.419],[6.15,46.362],[6.15,46.345],[6.127,46.28],[6.127,46.257],[6.09,46.246],[5.959,46.212],[5.983,46.171],[5.959,46.13],[6.028,46.148],[6.108,46.139],[6.15,46.142],[6.152,46.16],[6.172,46.163],[6.196,46.17],[6.197,46.18],[6.235,46.206],[6.285,46.222],[6.305,46.25],[6.262,46.257],[6.262,46.32],[6.214,46.315],[6.302,46.394],[6.547,46.457],[6.763,46.429],[6.789,46.395],
+      [6.75,46.346],[6.855,46.272],[6.85,46.255],[6.82,46.24],[6.766,46.152],[6.869,46.112],[6.851,46.05],[6.915,46.049],[6.988,45.993],[7.022,45.925],[6.95,45.7],[7.1,45.2],[6.8,44.9],[7.2,44.3],[7.75,44.15],[7.6,43.75],[7.45,43.5],[6.6,42.85],[3.4,42.9],[3.35,42.434],
+      [3.17,42.4],[2.5,42.3],[2,42.4],[1.74,42.49],[1.735,42.549],[1.765,42.563],[1.713,42.59],[1.722,42.61],[1.608,42.618],[1.543,42.649],[1.467,42.641],[1.429,42.595],[.6,42.6],[-.5,42.7],[-1.4,43],[-1.8,43.3],[-1.79,43.4],[-1.7,44.5],[-1.6,45.8]],
+    [[8.4,41.3],[9.15,41.32],[9.7,41.6],[9.8,42.6],[9.5,43.1],[9.2,43.1],[8.4,42.6]]],
+  cells:[
+    ['midi_nice',8.4,6.8,2,nicois],
+    ['midi_village',8,6,2,provence],
+    ['midi_marseille',8.4,6.8,2,calissanne],
+    ['midi_terraces',8,5.8,2,riviera],
+    ['midi_seaside',8.4,7.4,2,casino],
+    ['midi_palais',8,9,2,[[250,250,250],[244,238,226],[234,226,210],[250,246,236],[224,216,200],[240,230,212],[236,234,228]]],
+    ['midi_shops',8,4.4,1],
+    ['midi_canal',5,5,0,canal],
+  ],
+  old:['midi_marseille','midi_village','midi_nice','midi_marseille','midi_village','midi_seaside','midi_marseille','midi_village'],
+  modern:['midi_terraces','midi_terraces','midi_village','midi_terraces','midi_seaside'],
+  houses:['midi_village','midi_nice','midi_village','midi_village','midi_seaside'],
+  commerce:['midi_marseille','midi_seaside','midi_palais','midi_marseille'],
+  civic:['midi_palais'],
+  rear:'midi_village',
+  brick:'brick_warehouse',
+  cores:[[43.2965,5.376,2.6],[43.6995,7.2705,1.9],[43.551,7.014,1],[43.7385,7.4245,.9],[43.7755,7.5035,.7],[43.5808,7.1255,.6],[43.1225,5.9315,.9],[43.5285,5.449,.9],[43.949,4.8065,1],[43.837,4.3595,1],[43.6105,3.877,1.2],
+    [43.6035,1.4435,1.6],[44.8395,-.5765,2.2],[45.7635,4.8345,2.6],[42.6985,2.8955,.8],[45.19,5.729,1],[45.439,4.388,1],[45.779,3.0865,.9],[45.83,1.261,.9],[43.491,-1.475,.7],[43.4815,-1.5585,.95],[43.295,-.37,.7],
+    [41.9195,8.738,.8],[42.698,9.4505,.95],[43.343,3.2145,.7],[43.184,3.004,.6],[43.402,3.696,.6],[45.8995,6.1285,.6],[45.5655,5.9205,.6],[45.6485,.1555,.6],[46.16,-1.1515,.7],[44.9335,4.8915,.6],[44.0175,1.3545,.6],[43.928,2.1435,.6],
+    [43.6585,6.9235,.96],[43.6775,4.628,.7,1],[43.2125,2.353,.8,1],[43.272,6.6395,.5,1],[43.12,6.1285,.68,1],[43.175,5.6055,.5,1],[43.2145,5.538,.81,1],[43.4055,5.054,.88,1],[43.433,6.7365,.5,1],[43.7045,7.311,.5,1],[43.697,7.122,.52,1],[43.6635,7.1485,.4,1],
+    [41.3875,9.1595,.52,1],[42.5675,8.757,.52,1],[43.6415,5.097,.75,1],[45.184,.7215,.6,1],[43.71,7.2985,.63,1],
+    [43.9113,5.2002,.55,1],[43.9022,5.2927,.65,1],[43.8237,5.3072,.3,1],[43.8328,5.2064,.85,1],[43.764,5.3627,.65,1],[43.744,4.795,.5,1],[43.7281,7.3617,.75,1],[43.8467,6.2218,.65,1],   // villages of Provence,
+    [44.064,1.953,.55,1],[44.7992,1.6173,.25,1],[44.4648,1.6706,.95,1]],   // Cordes, Rocamadour, Saint-Cirq
+  quarters:[
+    ...[[43.697,7.2765,330,[13,19]],[43.7015,7.283,420,[12,18]],[43.7755,7.5045,520,[11,18]],[43.7045,7.311,350],[43.731,7.4225,260,[9,15]],[43.5505,7.0095,230,[7,13]],[43.5808,7.1265,350,[8,14]],[43.272,6.6395,450],[41.9195,8.738,500,[11,18]],[42.698,9.4505,600,[13,21]],[43.6585,6.9235,400,[11,17]]]
+      .map(([a,b,m,h])=>[a,b,m,['midi_nice','midi_nice','midi_village','midi_nice','midi_nice'],h]),          // the old towns of the coast and of Corsica
+    ...[[43.6965,7.2585,900],[43.708,7.268,900],[43.5515,7.0225,800],[43.739,7.4275,600],[43.4815,-1.5585,700]]
+      .map(at=>[...at,['midi_seaside','midi_seaside','midi_nice','midi_seaside','midi_marseille'],[14,22]]),    // hotels and villas of the season
+    [43.2988,5.3678,300,['midi_village','midi_nice','midi_village','midi_marseille','midi_village'],[8,14]],    // the Panier of Marseille
+    ...[[45.7615,4.8272,380],[45.7715,4.831,420]].map(at=>[...at,['midi_nice','midi_marseille','midi_nice','midi_village'],[14,21]]),   // the old town of Lyon, the Croix-Rousse
+    ...[[43.2955,5.38,1500],[44.8395,-.5765,1700],[43.6105,3.877,900],[45.7635,4.8345,1700]]
+      .map(at=>[...at,['midi_marseille','midi_marseille','midi_village','midi_marseille','midi_marseille']]),   // stone: Marseille, Bordeaux, Montpellier, Lyon
+    ...[[43.6035,1.4435,1300],[43.928,2.1435,600],[44.0175,1.3545,500]]
+      .map(at=>[...at,[['midi_village',toulouse],['midi_marseille',toulouse],'midi_village',['midi_village',toulouse],['midi_marseille',toulouse]]])],   // brick: Toulouse, Albi, Montauban
+  places:[[43.6971,7.2757,20,'stone'],[43.6955,7.2724,26,'stone'],[43.6963,7.2752,34,'stone'],[43.7033,7.2657,26,'stone'],[43.7038,7.2539,20,'brick'],   // Nice: cathedral, opera, prefecture, Notre-Dame, the Russian church,
+    [43.7014,7.2785,50,'stone'],[43.7197,7.2757,45,'ruin'],[43.7302,7.4226,30,'stone'],[43.7314,7.4202,55,'palace'],[43.7308,7.4254,38,'stone'],[43.7391,7.4278,55,'stone'],   // museum, arena; Monaco: cathedral, palace, aquarium, casino
+    [43.3043,5.3946,75,'stone'],[43.2942,5.3581,60,'stone'],[43.2901,5.3798,45,'stone'],[43.2955,5.3622,85,'castle'],[43.2968,5.361,42,'glass'],     // Marseille: Longchamp, Pharo, prefecture, Saint-Jean, MuCEM,
+    [43.2924,5.3638,110,'castle'],[43.2903,5.3655,30,'castle'],[43.2963,5.3699,22,'stone'],[43.3003,5.3677,45,'stone'],[43.3032,5.3807,62,'stone'],   // Saint-Nicolas, Saint-Victor, city hall, Charité, station,
+    [43.2613,5.3962,72,'concrete'],                                                                                                                                            // Le Corbusier's Cité Radieuse
+    [43.2839,5.3713,65,'castle'],[43.2993,5.36406,25,'low'],[43.30055,5.36459,25,'low'],[43.2798,5.326,60,'low'],                                   // the fort below the Garde, the vaults of La Major, If
+    [43.29464,5.37414,26,'steel'],[43.29498,5.37465,12,'steel'],[43.29449,5.37477,12,'steel'],[43.5496,7.0177,60,'low'],[43.55009,7.01709,12,'low'],   // canopies of the Old Port, the Rotonde Lérins
+    [43.6939,7.2596,60,'low'],[43.6941,7.2614,45,'low'],[43.6946,7.2698,35,'low'],[43.54992,7.0239,12,'low'],[43.54954,7.02538,12,'low'],[43.55122,7.01612,20,'low'],                                                                  // beach clubs of Nice and of the Croisette, the ferries of Cannes
+    ...[[43.5501,7.0213],[43.5499,7.0231],[43.5495,7.0245],[43.5491,7.0261],[43.5487,7.0273],[43.5482,7.0284],[43.5477,7.0296],[43.5471,7.0308],[43.5465,7.0321]].map(at=>[...at,60,'low']),
+    [43.5502,7.0102,30,'castle'],[43.551,7.0177,75,'concrete'],[43.5809,7.1284,38,'castle'],[43.1217,5.934,20,'stone'],[43.1245,5.9325,32,'stone'],                         // Cannes: Le Suquet, festival palace; Antibes; Toulon
+    [43.9508,4.8076,58,'castle'],[43.9516,4.8076,20,'stone'],[43.6778,4.631,72,'arch'],[43.8349,4.3596,72,'arch'],[43.8383,4.3562,18,'stone'],     // Avignon, the arenas of Arles and Nîmes, Maison Carrée
+    [43.6132,3.8742,42,'stone'],[43.6045,1.444,50,'brick'],[43.6084,1.4419,55,'brick'],[43.5999,1.4504,45,'brick'],[43.6036,1.4404,35,'brick'],[43.9285,2.1425,55,'brick'],    // Montpellier; Toulouse: Capitole, Saint-Sernin, cathedral, Jacobins; Albi
+    [43.2072,2.3632,50,'castle'],[43.2052,2.3629,25,'stone'],[42.6938,2.8959,65,'castle'],[42.7006,2.8972,30,'stone'],                                                                                   // Carcassonne, Perpignan
+    [44.8378,-.5778,55,'stone'],[44.8344,-.5654,40,'stone'],[44.8425,-.5741,45,'stone'],[44.842,-.5705,30,'stone'],[44.8408,-.5699,32,'stone'],                                                           // Bordeaux: cathedral, Saint-Michel, theatre, exchange
+    [45.7623,4.8225,45,'stone'],[45.7607,4.8274,36,'stone'],[45.759,4.8364,90,'stone'],[45.7677,4.8364,34,'stone'],[45.7674,4.8352,60,'stone'],[45.7668,4.8336,45,'stone'],     // Lyon: Fourvière, Saint-Jean, Hôtel-Dieu, opera, city hall, museum
+    [45.7787,3.0856,42,'stone'],[45.8289,1.2666,40,'stone'],[45.6489,.1515,32,'stone'],[45.1836,.7228,36,'stone'],[43.4905,-1.4773,32,'stone'],[41.9174,8.7379,18,'stone'],
+    ...churches('stone',[[43.2888,5.358,24],[43.8383,4.3604,30],[43.8365,4.356,28],[43.8397,4.364,30],[43.8357,4.3635,28],[44.8376,-.5766,14],[44.8354,-.5714,12],[45.1803,5.7217,20],[45.4411,4.385,24],[45.8925,6.1276,26],[46.1558,-1.1571,12],[43.2147,2.3504,16],[43.6435,5.0971,26],[43.69688,7.27369,10],[44.83436,-.56594,14],[43.53193,5.44704,12]]),
+    [45.1849,5.7354,14,'concrete']],   // more churches, the Tour Perret of Grenoble
+  age:.28,
+  tiled:[.9,.36,.95],
+  deck:'roof_gravel',
+  clay:true,
+  pitched:[620,21],
 },{
   // The Cyclades. Before Greece, whose outline surrounds them. Few houses
   // are measured, and two floors are the rule. An age above the limit of a
@@ -2052,6 +2381,7 @@ for(const r of regions) {
     r.named[name]={name,width,height,floors,index:regionalLayer+slot,tints,side,regional:true,whole:!!r.whole?.includes(name),slim:!!r.slim?.includes(name)});
   for(const use of ['old','modern','houses','commerce','civic'])r[use]=r[use].map(name=>r.named[name]);
   [r.ground,r.roof]=r.cells.slice(6);
+  for(const k of ['court','shrine'])if(r[k])r[k]={wall:{...r.named[r[k][0]],tints:r[k][1]},roof:{...r.roof,tints:r[k][2]}};
   r.quarters=r.quarters.map(([lat,lon,d,walls,low,tiles,roofs])=>[lat,lon,d,walls.map(wall=>Array.isArray(wall)?{...r.named[wall[0]],tints:wall[1]}:r.named[wall]),low,tiles,roofs&&{...r.roof,tints:roofs}]);
   if(r.towers)for(const use of ['office','flats'])r.towers[use]=r.towers[use].map(name=>r.named[name]||name);
   r.rear=r.named[r.rear];
@@ -2130,6 +2460,10 @@ const noHall=r=>core(r)||r?.noHalls;
 const draw=(seed,n)=>(Math.imul(seed+1,0x9e3779b1)^Math.imul(seed+7,0x5bd1e995+2*n)>>>5)>>>(24-n)&255;
 export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cell.tints.length];
 
+/** Colour of a flat roof which only the style table chose, or nothing. */
+const guessed=/^roof_(gravel|tar|membrane)$/;
+export const deckTint=(r,roof,seed)=>r?.decks&&guessed.test(roof.name)?r.decks[draw(seed,7)%r.decks.length]:undefined;
+
 /** The tiles say 5 m where nobody has measured a building: four of five
  * in Rome. A block of an old town gets the usual height instead. The
  * skyline archive is packed from source heights and has nothing below 7 m.
@@ -2138,7 +2472,7 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
 export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
-  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|rampart|castle|keep|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
+  if(!core(r)||draw(seed,1)/256>=share||/^(ruin|rampart|castle|keep|court|shrine|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
   const low=around(r.quarters,lat,lon,{cx,cz},undefined,4)||r.rise;
   if(low)return low[0]+(low[1]-low[0])*(.6*draw(seed,8)/255+(area<140?0:.4));
   // One or two storeys, under a wooden roof mostly one.
@@ -2161,7 +2495,7 @@ export function wallShape({area,perimeter=0,height,base=0,rings,tags},joined=fal
 // Wall and roof of each kind of place. 'civic', 'brick', 'house' and 'roof'
 // are the region's own, the house in its lightest colour.
 const finishes={
-  stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],
+  stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],court:['court','courtRoof'],shrine:['shrine','shrineRoof'],
   low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],rampart:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],keep:['house','roof'],
   concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
 };
@@ -2171,7 +2505,7 @@ export function regionalPlace(r,plan,lat,lon) {
   // The keep has windows, the walls around it have none.
   if(kind==='castle'&&plan.height>21)kind='stone';
   if(!kind)return null;
-  const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:{...r.houses[0],tints:r.houses[0].tints.slice(0,1)},roof:r.roof},[wall,roof]=finishes[kind];
+  const own={civic:r.civic[0],brick:r.brick||'blank_brick',house:{...r.houses[0],tints:r.houses[0].tints.slice(0,1)},roof:r.roof,court:r.court?.wall,courtRoof:r.court?.roof,shrine:r.shrine?.wall,shrineRoof:r.shrine?.roof},[wall,roof]=finishes[kind];
   return {wall:own[wall]||wall,roof:own[roof]||roof};
 }
 /** The height of a palace whose outline is drawn although the map hides it. */
@@ -2247,6 +2581,8 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
   if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
+  const painted=deckTint(r,style.roof,seed);
+  if(painted) { style.roof=named[r.deck];style.roofTint=painted; }
   if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
   return style;
 }

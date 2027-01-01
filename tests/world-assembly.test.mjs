@@ -136,6 +136,11 @@ for (const night of [false, true]) {
   assert.equal((await make(packs, { slowLine: null })).world.slowLine, true);
   assert.equal((await make(() => { packs(); net.files.set('trees1.glb', 'x'); }, { slowLine: null })).world.slowLine, false);
   assert.equal((await make(packs, { slowLine: false })).world.slowLine, false);
+  // where memory is tight the full atlas never comes in flight: a start that has all the rest takes it behind the loading screen
+  const rest = () => { packs(); net.files.set('packs.json', { city: { atlasSmall: 'city/small/', trees: { lod1: 'city/trees1.glb' } }, terrain: {} }); net.files.set('trees1.glb', 'x'); };
+  const on = (deviceClass) => make(rest, { slowLine: null, quality: { ...quality('high', 14, { shadows: false }), deviceClass } });
+  assert.equal((await on('desktop')).world.slowLine, true);
+  assert.equal((await on('entry')).world.slowLine, false);
 }
 // ---- the loading screen links what airports are drawn with where the flight begins by one; far from all of them only in a browser that cannot link
 // beside the flight (they were linked for every start: some fifteen programs)

@@ -6,6 +6,7 @@ import { planTiles, streamTiles } from './surface-stream.js';
 import { regionalHeights, regionalBase } from './relief-pages.js';
 import { fadeDepth } from '../../world-sf/terrain-handoff.js';
 import { surfaceURL } from './surface-layer.js';
+import { repairRelief } from './relief-repairs.js';
 
 export const elevationInputs = `
   uniform highp sampler2DArray uHeights;
@@ -314,7 +315,9 @@ export function relief(renderer, uniforms, decodeHeight) {
     return { block, close(){} };
   }, (tile, data) => {
     const n=data.regional ? 91 : 1200;
-    const src = new THREE.DataTexture(new Uint16Array(data.block),n,n,THREE.RedFormat,THREE.HalfFloatType);
+    const block=new Uint16Array(data.block);
+    if(!data.regional)repairRelief(block,tile.x,tile.y);
+    const src = new THREE.DataTexture(block,n,n,THREE.RedFormat,THREE.HalfFloatType);
     renderer.copyTextureToTexture(src,heights,null,new THREE.Vector3(0,0,tile.slot));
     src.dispose();
     regional[tile.slot]=Number(!!data.regional);

@@ -122,11 +122,17 @@ export function tileSilhouettes(layers,x,y) {
 export function skylineBlocks(plans,extent,span,lat,lon,outlines=()=>[]) {
   const step=span/resolution;
   // The next buildings take the places of parts that are left out. One of
-  // them can carry such a part, and then the cell can get too full. Go back
-  // to the last limit that fits and close in on the first that does not.
-  let best=[],limit=maxBlocks,more=0,over=Infinity;
+  // them can carry such a part, and thin shafts come on top, so the cell can
+  // get too full. Go back to the last limit that fits, or to none, and close
+  // in on the first that does not.
+  let best=[],limit=maxBlocks,more=maxBlocks,over=Infinity;
   for(;;) {
-    const {blocks,full}=silhouettes(plans,extent,step,lat,lon,limit),kept=grounded(blocks,plans,3/step,outlines);
+    const {blocks,full}=silhouettes(plans,extent,step,lat,lon,limit),
+      kept=grounded(blocks,plans,3/step,outlines,(rank,{x,y,X,Y})=>{
+        // Most of the tile is far from the part.
+        const v=plans[rank].rings[0][0],u=v.x*resolution/extent,w=v.y*resolution/extent,far=10/step;
+        return u>x-far&&u<X+far&&w>y-far&&w<Y+far?silhouette(plans[rank],rank,extent,step,lat,lon):null;
+      });
     if(kept.length>maxBlocks) {
       over=limit;limit-=more;
     } else {
@@ -139,6 +145,12 @@ export function skylineBlocks(plans,extent,span,lat,lon,outlines=()=>[]) {
     limit+=more;
   }
 }
+function silhouette(p,rank,extent,step,lat,lon) {
+  const h=p.height,tolerance=(h>=35?1.5:3)/step;
+  const points=simplify(p.rings[0],resolution/extent,tolerance)??(h>=35?convex(p,resolution/extent,tolerance,step):null);
+  return points&&{points,height:h,base:p.base,rank,seed:p.key>>>24,style:styleFor(p,lat,lon,false),
+    band:h<12?0:h<22?1:2,weight:p.area,dominant:p.area,members:1};
+}
 function silhouettes(plans,extent,step,lat,lon,limit) {
   const blocks=[],bins=new Map();
   let full=false;
@@ -146,11 +158,8 @@ function silhouettes(plans,extent,step,lat,lon,limit) {
     const p=plans[rank],h=p.height;
     if(h<7||h<12&&p.area<350||h<35&&p.area<135||h>=35&&p.area<38)continue;
     if(blocks.length>=limit){full=true;break;}
-    const tolerance=(h>=35?1.5:3)/step;
-    const points=simplify(p.rings[0],resolution/extent,tolerance)??(h>=35?convex(p,resolution/extent,tolerance,step):null);
-    if(!points)continue;
-    const block={points,height:h,base:p.base,rank,seed:p.key>>>24,style:styleFor(p,lat,lon,false),
-      band:h<12?0:h<22?1:2,weight:p.area,dominant:p.area,members:1};
+    const block=silhouette(p,rank,extent,step,lat,lon);
+    if(!block)continue;
     if(h<35&&!p.base&&p.rings.length===1&&p.area<3000) {
       envelope(block);
       const x=Math.floor(p.cx/64),y=Math.floor(p.cz/64);
@@ -188,10 +197,12 @@ const adjoin=(a,b,gap)=>a.some(p=>near(p,b,gap))||b.some(p=>near(p,a,gap))||
 // Extend a raised part down through the parts that carry it in the source,
 // else to the ground where it, with the parts it carries, is taller than the
 // gap below it. A hidden outline of a landmark carries its parts as well.
-// The slab above a high open terrace stays: the game draws its columns. What
-// is left is a canopy, a bridge or a crown without its tower: leave it out.
-const terrace=25,columns=35;
-function grounded(blocks,plans,gap,outlines) {
+// The slab above a high open terrace stays: the game draws its columns. A
+// control tower or a monument can stand on shafts that are too thin for a
+// silhouette of their own: add those. What is left is a canopy, a bridge or a
+// crown without its tower: leave it out.
+const terrace=25,columns=35,shaft=12,shafts=8;
+function grounded(blocks,plans,gap,outlines,draw) {
   const kept=new Set(blocks.filter(b=>!(b.base>4)));
   for(const b of blocks)if(!b.bounds)envelope(b);
   const held=(b,open=4)=>{
@@ -207,6 +218,18 @@ function grounded(blocks,plans,gap,outlines) {
       if(!stack.has(c)&&c.height>a.height&&c.base>=b.base&&c.base<=a.height+4&&adjoin(a.points,c.points,gap))stack.add(c);
     return Math.max(...[...stack].map(c=>c.height));
   };
+  const ranks=new Set(blocks.map(b=>b.rank));
+  const legsOf=b=>{
+    const legs=[];
+    for(let rank=0;rank<plans.length&&rank<4096&&legs.length<shafts;rank++) {
+      const p=plans[rank];
+      if(ranks.has(rank)||p.base>4||p.height<b.base-4||p.area<shaft)continue;
+      const leg=draw(rank,b.bounds);
+      if(leg&&leg.points.every(q=>near(q,b.points,gap))){envelope(leg);legs.push(leg);}
+    }
+    for(const {rank} of legs)ranks.add(rank);
+    return legs;
+  };
   for(const b of raised) {
     const {cx,cz,area}=plans[b.rank];
     const lower=(list,open)=>{
@@ -221,12 +244,16 @@ function grounded(blocks,plans,gap,outlines) {
     // The podium below a high terrace can be past the last block.
     if(b.base>=columns&&!held(b,terrace))lower(plans,terrace);
     if(b.base>4&&!held(b)&&!(b.base>=columns&&held(b,terrace))) {
-      if(top(b)+4<2*b.base)continue;
-      b.base=0;
+      if(top(b)+4>=2*b.base)b.base=0;
+      else {
+        const legs=b.base<terrace?[]:legsOf(b);
+        if(!legs.length)continue;
+        for(const leg of legs)kept.add(leg);
+      }
     }
     kept.add(b);
   }
-  return blocks.filter(b=>kept.has(b));
+  return [...kept].sort((a,b)=>a.rank-b.rank);
 }
 
 function rgb565([r,g,b]) {

@@ -1,4 +1,4 @@
-"""Parts shared by the sets of Japan, Hong Kong and Singapore.
+"""Parts shared by the sets of East Asia: Japan, Hong Kong, Singapore, Korea, China and Thailand.
 
 The rules of italy.py hold in every cell: no two boxes share a front face, no window lies across x = 0 or W / 2, and
 what a building may colour is nearly white with a full tint mask. Walls are cut at any storey, so every storey is whole.

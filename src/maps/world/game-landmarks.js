@@ -39,6 +39,9 @@ import { christiansborg, marbleChurch, ourSaviour, rosenborg } from './landmark-
 import { riddarholmenChurch, stockholmCityHall, stockholmGlobe, stockholmPalace } from './landmark-stockholm.js';
 import { bolshoi, christSaviour, moscowUniversity, ostankino, saintBasil } from './landmark-moscow.js';
 import { kremlinCathedrals, kremlinWall } from './landmark-kremlin.js';
+import { belemTower, comercio, cristoRei, jeronimos, lisbonCathedral, santaJusta } from './landmark-lisbon.js';
+import { abrilBridge } from './landmark-abril-bridge.js';
+import { carltonCannes, chateauIf, laMajor, negresco, notreDameGarde, velodrome } from './landmark-riviera.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { makkahClock } from './landmark-makkah-clock.js';
@@ -53,6 +56,12 @@ import { marinaBaySands, artScience, supertreeGrove, cooledConservatories, espla
 import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
 import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
+import { orientalPearl, shanghaiTower, shanghaiWfc, jinMao } from './landmark-shanghai.js';
+import { nSeoulTower, lotteWorldTower, building63 } from './landmark-seoul.js';
+import { cctvHeadquarters, citicTower, birdsNest, grandTheatre } from './landmark-beijing.js';
+import { forbiddenCity, meridianGate, tiananmen, templeOfHeaven } from './landmark-beijing-palaces.js';
+import { gyeongbokgung } from './landmark-gyeongbokgung.js';
+import { watArun, watPhraKaew, chakriMahaPrasat, mahaNakhon } from './landmark-bangkok.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
 import { tokyoSkytree } from './landmark-tokyo-skytree.js';
 import { zojoji } from './landmark-zojoji.js';
@@ -840,6 +849,8 @@ const build = {
   christiansborg, 'marble-church-copenhagen': marbleChurch, 'our-saviour-copenhagen': ourSaviour, rosenborg,
   'stockholm-city-hall': stockholmCityHall, 'stockholm-palace': stockholmPalace, 'riddarholmen-church': riddarholmenChurch, 'stockholm-globe': stockholmGlobe,
   'saint-basil': saintBasil, 'kremlin-wall': kremlinWall, 'kremlin-cathedrals': kremlinCathedrals, 'christ-the-saviour': christSaviour, bolshoi, 'moscow-university': moscowUniversity, ostankino,
+  'belem-tower': belemTower, jeronimos, 'praca-do-comercio': comercio, 'lisbon-cathedral': lisbonCathedral, 'santa-justa': santaJusta, 'cristo-rei': cristoRei, 'abril-bridge': abrilBridge,
+  'notre-dame-de-la-garde': notreDameGarde, 'la-major': laMajor, 'chateau-dif': chateauIf, velodrome, negresco, 'carlton-cannes': carltonCannes,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,
@@ -849,6 +860,11 @@ const build = {
   'marina-bay-sands': marinaBaySands, 'artscience-museum': artScience, 'supertree-grove': supertreeGrove,
   'cooled-conservatories': cooledConservatories, esplanade, 'singapore-flyer': singaporeFlyer,
   'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
+  'oriental-pearl': orientalPearl, 'shanghai-tower': shanghaiTower, 'shanghai-wfc': shanghaiWfc, 'jin-mao': jinMao,
+  'n-seoul-tower': nSeoulTower, 'lotte-world-tower': lotteWorldTower, 'building-63': building63,
+  'cctv-headquarters': cctvHeadquarters, 'citic-tower': citicTower, 'birds-nest': birdsNest, 'grand-theatre': grandTheatre,
+  'forbidden-city': forbiddenCity, 'meridian-gate': meridianGate, tiananmen, 'temple-of-heaven': templeOfHeaven,
+  gyeongbokgung, 'wat-arun': watArun, 'wat-phra-kaew': watPhraKaew, 'chakri-maha-prasat': chakriMahaPrasat, 'maha-nakhon': mahaNakhon,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,
