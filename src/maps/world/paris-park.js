@@ -178,7 +178,7 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     const ground=(x-point.x)**2+(z-point.z)**2, d=ground+altitude**2;
     if(!linked && ground<links) link();
     if(d>ends) { clear(); shown=false; return; }
-    if(d>starts && !trees && !work && !shown) return;
+    if(d>starts && !trees && !shown) return;
     const high=altitude>4750;
     shown||=d<=shows;
     if(!trees) {
