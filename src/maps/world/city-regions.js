@@ -2469,9 +2469,9 @@ export const regions=[{
   quarters:[
     // Shops of the gold years and after: Karangahape Road, Ponsonby Road, Cuba
     // Street, Courtenay Place, Princes Street, Oamaru, Napier.
-    ...[[-36.8577,174.7595,330],[-36.848,174.744,150],[-36.8505,174.7445,150],[-36.853,174.7453,150],[-41.2935,174.7755,330],[-41.2936,174.7816,200],[-45.8775,170.5025,420],[-45.0985,170.971,300],[-39.4905,176.9175,350]].map(at=>[...at,['new_zealand_commercial','new_zealand_commercial','new_zealand_oamaru'],[7,12]]),
+    ...[[-36.8577,174.7595,330],[-36.848,174.744,150],[-36.8505,174.7445,150],[-36.853,174.7453,150],[-36.8558,174.7468,150],[-41.2935,174.7755,330],[-41.2936,174.7816,200],[-45.8775,170.5025,420],[-45.0985,170.971,300],[-39.4905,176.9175,350]].map(at=>[...at,['new_zealand_commercial','new_zealand_commercial','new_zealand_oamaru'],[7,12]]),
     // Timber villas: Ponsonby and Grey Lynn, Parnell, Devonport, Mount Victoria.
-    ...[[-36.853,174.743,1400],[-36.8555,174.782,500],[-36.829,174.797,700],[-41.2975,174.7895,400]].map(at=>[...at,['new_zealand_villa','new_zealand_villa','new_zealand_weatherboard'],[5,7.5],.95]),
+    ...[[-36.853,174.743,1400],[-36.8555,174.782,500],[-36.829,174.797,700],[-41.2945,174.7875,310],[-41.2995,174.787,310]].map(at=>[...at,['new_zealand_villa','new_zealand_villa','new_zealand_weatherboard'],[5,7.5],.95]),
     // Schist and cedar under the mountains.
     ...[[-45.0315,168.662,1300],[-45.033,168.636,1300],[-45.022,168.69,1300],[-44.938,168.835,1000],[-44.696,169.137,1300]].map(at=>[...at,['new_zealand_lodge','new_zealand_lodge','new_zealand_weatherboard'],[5.5,8.5],.9,alpine])],
   quiet:[[-36.852,174.734,750,true],[-36.8255,174.8025,450,true],[-41.2975,174.7895,400,true],[-45.033,168.636,1300,true],[-45.022,168.69,1300,true]],
