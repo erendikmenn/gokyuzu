@@ -109,7 +109,7 @@ export function skylineQueenstown(m) {
   edges(wing,(p,w)=>{
     if(w<3)return;
     // Storeys down the slope: the hill falls 24 metres under the east corner.
-    if(detail||w>12)for(let y=U-3.6;y>-4;y-=detail?4:8)panel(m,p,0,y,w-.8,detail?2.7:4,.14,glass);
+    if(detail||w>9)for(let y=U-3.6;y>-4;y-=detail?4:8)panel(m,p,0,y,w-.8,detail?2.7:4,.14,night?glow(0x8a744f):glass);
     panel(m,p,0,U+.5,w-.8,3,.14,glass);panel(m,p,0,U+4.5,w-.8,3,.14,glass);
     if(detail)panel(m,p,0,U+3.5,w,.8,.5,wood);panel(m,p,0,U+7.6,w+.6,1,.45,steel);
     if(detail)for(let i=0;i<=Math.round(w/3.2);i++)panel(m,p,(i/Math.round(w/3.2)-.5)*(w-.8),-3.4,.28,U+10.9,.3,steel);
