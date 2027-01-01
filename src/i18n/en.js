@@ -3849,7 +3849,7 @@ export const texts = {
   '370 galonluk tank': '370 gal tank',
   '600 galonluk tank': '600 gal tank',
   'Kendi seçimim': 'My own load',
-  'Yük uçağı ağırlaştırır ve yavaşlatır. Tek kişilik serbest uçuşta F7 ile mühimmat seç, havada ⌫ (Backspace) ile ateşle veya bırak.': 'Stores make the aircraft heavier and slower. In solo free flight, select with F7 and fire or drop with ⌫ (Backspace) once airborne.',
+  'Yük uçağı ağırlaştırır ve yavaşlatır. Tek kişilik serbest uçuşta F7 ile mühimmat seç. Havada F8 ile kilitlen, ⌫ (Backspace) ile ateşle veya bırak. Mühimmat bitince F9 ile ikmal iste.': 'Stores make the aircraft heavier and slower. In solo free flight, select with F7. Once airborne, lock with F8 and fire or drop with ⌫ (Backspace). When empty, press F9 to request rearming.',
   'KAAN’ın istasyonları açıklanan bilgilere göre tahmindir; gövde içindeki yük görünmez.': 'KAAN’s stations are estimates from what has been published; what is inside the body is not visible.',
   'Sol kanat, istasyon $0': 'Left wing, station $0',
   'Sağ kanat, istasyon $0': 'Right wing, station $0',

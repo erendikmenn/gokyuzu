@@ -350,9 +350,9 @@ function flightShortcuts() {
   if (state.def?.spec.load) rows.push({ keys: 'F6', label: $t('Kokpit ekranında takılı yükler: aç / kapat') });
   if (state.weapons) {
     rows.push({ keys: 'F7', touch: $t('Mühimmat'), label: $t('Sıradaki mühimmat') });
-    rows.push({ keys: 'F9', touch: $t('ÜSSE DÖN'), label: $t('Mühimmat bitince en yakın askerî üsten ikmal iste') });
     rows.push({ keys: 'F8', touch: $t('KİLİT'), label: $t('Eğitim hedefine kilitlen veya hedef değiştir') });
     rows.push({ keys: 'Backspace', touch: $t('ATEŞ') + ' / ' + $t('BIRAK'), label: $t('Füze ateşle veya bomba bırak') });
+    rows.push({ keys: 'F9', touch: $t('ÜSSE DÖN'), label: $t('Mühimmat bitince en yakın askerî üsten ikmal iste') });
   }
   input.setExtraBindings(rows);
 }
