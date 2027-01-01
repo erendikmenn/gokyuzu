@@ -597,8 +597,10 @@ function audit(site,moving,angle=0) {
   const absent=process.env.LANDMARK_OSM ? !readTile(key) :
     onPlanet.includes(site.id) || !manifest[key]&&(extra[key]?!existsSync(extra[key]):optional[site.id]);
   if(absent) {
-    // An archive of one American city has the tiles of all.
-    assert.ok(!process.env.LANDMARK_OSM||!america.includes(site.id)||!america.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
+    // An archive with one American city has the tiles of all, and so for the
+    // other continents.
+    const peers=[america,africa,eastAsia].find(list=>list.includes(site.id));
+    assert.ok(!process.env.LANDMARK_OSM||!peers?.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);
     return;
