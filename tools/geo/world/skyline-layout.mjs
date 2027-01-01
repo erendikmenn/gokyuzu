@@ -2,6 +2,8 @@
 // independent. Merge only adjoining, compact low-rise footprints of the
 // same height band. Never fill a courtyard or a gap spanning a street.
 import { styleFor } from '../../../src/maps/world/city-styles.js';
+import { footprints } from '../../../src/maps/world/city-footprints.js';
+import { cityZones } from '../../../src/maps/world/city-zones.js';
 
 const resolution=1024;
 const maxCorners=18, maxBlocks=256;
@@ -106,12 +108,44 @@ function merge(a,b,step) {
   return true;
 }
 
-export function skylineBlocks(plans,extent,span,lat,lon) {
-  const blocks=[],bins=new Map(),step=span/resolution;
+/** Buildings of one tile in the order of their ranks, and their silhouettes. */
+export function tileSilhouettes(layers,x,y) {
+  const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
+  const lon=(x+.5)*360/16384-180,span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
+  const read=sets=>footprints(layers.building,span,x,y,cityZones(layers,span),sets),plans=read(false);
+  let hidden;
+  return {plans,blocks:skylineBlocks(plans,layers.building.extent,span,lat,lon,
+    ()=>hidden??=read(true).filter(p=>p.tags.hide_3d).map(p=>({...p,base:0})))};
+}
+
+/** `outlines` gives the buildings that the map hides behind their parts. */
+export function skylineBlocks(plans,extent,span,lat,lon,outlines=()=>[]) {
+  const step=span/resolution;
+  // The next buildings take the places of parts that are left out. One of
+  // them can carry such a part, and then the cell can get too full. Go back
+  // to the last limit that fits and close in on the first that does not.
+  let best=[],limit=maxBlocks,more=0,over=Infinity;
+  for(;;) {
+    const {blocks,full}=silhouettes(plans,extent,step,lat,lon,limit),kept=grounded(blocks,plans,3/step,outlines);
+    if(kept.length>maxBlocks) {
+      over=limit;limit-=more;
+    } else {
+      best=kept;
+      if(!full||kept.length===maxBlocks)return best;
+      more=maxBlocks-kept.length;
+    }
+    more=Math.min(more,Math.floor((over-limit)/2));
+    if(!more)return best;
+    limit+=more;
+  }
+}
+function silhouettes(plans,extent,step,lat,lon,limit) {
+  const blocks=[],bins=new Map();
+  let full=false;
   for(let rank=0;rank<plans.length&&rank<4096;rank++) {
     const p=plans[rank],h=p.height;
     if(h<7||h<12&&p.area<350||h<35&&p.area<135||h>=35&&p.area<38)continue;
-    if(blocks.length>=maxBlocks)break;
+    if(blocks.length>=limit){full=true;break;}
     const tolerance=(h>=35?1.5:3)/step;
     const points=simplify(p.rings[0],resolution/extent,tolerance)??(h>=35?convex(p,resolution/extent,tolerance,step):null);
     if(!points)continue;
@@ -132,7 +166,7 @@ export function skylineBlocks(plans,extent,span,lat,lon) {
     }
     blocks.push(block);
   }
-  return grounded(blocks,plans,3/step);
+  return {blocks,full};
 }
 
 // Does a point lie in a ring, or at most `gap` from its edge?
@@ -153,11 +187,11 @@ const adjoin=(a,b,gap)=>a.some(p=>near(p,b,gap))||b.some(p=>near(p,a,gap))||
 // last block, or be missing from the source. The tower would hang in the air.
 // Extend a raised part down through the parts that carry it in the source,
 // else to the ground where it, with the parts it carries, is taller than the
-// gap below it. The slab above
-// a high open terrace stays: the game draws its columns. What is left is a
-// canopy, a bridge or a crown without its tower: leave it out.
+// gap below it. A hidden outline of a landmark carries its parts as well.
+// The slab above a high open terrace stays: the game draws its columns. What
+// is left is a canopy, a bridge or a crown without its tower: leave it out.
 const terrace=25,columns=35;
-function grounded(blocks,plans,gap) {
+function grounded(blocks,plans,gap,outlines) {
   const kept=new Set(blocks.filter(b=>!(b.base>4)));
   for(const b of blocks)if(!b.bounds)envelope(b);
   const held=(b,open=4)=>{
@@ -175,15 +209,19 @@ function grounded(blocks,plans,gap) {
   };
   for(const b of raised) {
     const {cx,cz,area}=plans[b.rank];
-    while(b.base>4&&!held(b)) {
+    const lower=(list,open)=>{
       let below;
-      for(const p of plans)if(p.base<b.base&&p.height>=b.base-4&&p.area>=area*.4&&p.base<(below?.base??Infinity)&&
+      for(const p of list)if(p.base<b.base&&p.height>=b.base-open&&p.area>=area*.4&&p.base<(below?.base??Infinity)&&
         Math.hypot(p.cx-cx,p.cz-cz)<.6*Math.sqrt(Math.max(p.area,area)))below=p;
-      if(!below)break;
-      b.base=below.base;
-    }
+      if(below)b.base=below.base;
+      return below;
+    };
+    while(b.base>4&&!held(b)&&lower(plans,4));
+    if(b.base>4&&!held(b))lower(outlines(),4);
+    // The podium below a high terrace can be past the last block.
+    if(b.base>=columns&&!held(b,terrace))lower(plans,terrace);
     if(b.base>4&&!held(b)&&!(b.base>=columns&&held(b,terrace))) {
-      if(top(b)<2*b.base)continue;
+      if(top(b)+4<2*b.base)continue;
       b.base=0;
     }
     kept.add(b);

@@ -6,6 +6,7 @@
 // it packs the published cells again as well, from their current tiles.
 // Run it whenever tiles or planet leaves are added, and pass those with --with.
 // Merge OUTPUT_DIR/pages.json into map.json. A direct row wins over survey52.
+// After --rebuild run skyline_index.py instead. See CITY_PACKAGES.md.
 // Tiles from a supplement's pages.json are always packed. All others need
 // --blocks silhouettes or a silhouette of --tower metres.
 import { writeFileSync,mkdirSync,readFileSync,readdirSync,realpathSync,existsSync } from 'node:fs';
@@ -16,9 +17,7 @@ import { gunzipSync,gzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { footprints } from '../../../src/maps/world/city-footprints.js';
-import { cityZones } from '../../../src/maps/world/city-zones.js';
-import { skylineBlocks,packPage,packCell } from './skyline-layout.mjs';
+import { tileSilhouettes,packPage,packCell } from './skyline-layout.mjs';
 import { openArchive,archiveCells,pageCells,pageId,cellId } from './skyline-source.mjs';
 
 const digest=b=>createHash('sha256').update(b).digest('hex').slice(0,24);
@@ -27,11 +26,8 @@ const supplier='Microsoft Global ML Building Footprints';
 export function tileBlocks(bytes,x,y) {
   const layers=new VectorTile(new PbfReader(gunzipSync(bytes,{maxOutputLength:6000000}))).layers;
   if(!layers.building)return {blocks:[],supplemented:false};
-  const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
-  const lon=(x+.5)*360/16384-180,span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
-  const plans=footprints(layers.building,span,x,y,cityZones(layers,span),false);
-  return {blocks:skylineBlocks(plans,layers.building.extent,span,lat,lon),
-    supplemented:plans.some(p=>p.tags.source===supplier)};
+  const {plans,blocks}=tileSilhouettes(layers,x,y);
+  return {blocks,supplemented:plans.some(p=>p.tags.source===supplier)};
 }
 
 /** Old cells first and untouched. A cell can be added, never replaced. */
