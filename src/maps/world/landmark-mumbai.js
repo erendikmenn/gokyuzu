@@ -94,7 +94,7 @@ export function csmt(m) {
       for(let i=0;i<4;i++) {
         const a=i*tau/4+tau/8,q=wall(x,w,Math.sin(i*tau/4),Math.cos(i*tau/4));
         lathe(m,x+3.1*Math.sin(a),w+3.1*Math.cos(a),[[23.7,.7],[26.4,.6,sand],[29.4,.05,pale]],5);
-        for(const y of [1.6,8,14,19])ogive(m,q,0,y,1.7,y<19?4.4:3.8,3.62,pane);
+        if(Math.cos(i*tau/4)*s*v>-.1)for(const y of [1.6,8,14,19])ogive(m,q,0,y,1.7,y<19?4.4:3.8,3.62,pane);
       }
     }
     // Domed stair turret in the corner of the court.

@@ -193,8 +193,8 @@ export function harmandir(m) {
   for(const s of sides) {
     bay(wall(X+1.9,s*6.15,0,s),3.2,[3,5,7]);
     bay(wall(X+12.25,s*4.125,.669,s*.743),2.2,[]);
-    chhatri(m,X-5.5,9.95,s*5.5,1.1,1.8,gold,gold,{rise:1.6,tip:1});
-    chhatri(m,X+11.3,9.95,s*3.9,1.1,1.8,gold,gold,{rise:1.6,tip:1});
+    chhatri(m,X-5.5,9.95,s*5.5,1.1,1.8,gold,gold,{rise:1.6,tip:1,lotus:gold});
+    chhatri(m,X+11.3,9.95,s*3.9,1.1,1.8,gold,gold,{rise:1.6,tip:1,lotus:gold});
   }
   box(X,9.95,0,5.9,2,5.9,gold);
   if(detail)for(let i=0;i<4;i++){const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(X+2.95*u,2.95*v,u,v);for(const x of [-1.8,0,1.8])ogive(m,p,x,10.2,1.05,1.5,.08,pane);}

@@ -25,7 +25,7 @@ export function onion(m,x,y,z,r,h,col,{n=m.detail?24:10,tip=h*.35,lotus=0xe9dfc8
 }
 
 /** Domed kiosk on slender posts. r: radius of the posts, h: to the eaves. */
-export function chhatri(m,x,y,z,r,h,post,dome=post,{n=8,rise=r*1.15,tip=r*.6}={}) {
+export function chhatri(m,x,y,z,r,h,post,dome=post,{n=8,rise=r*1.15,tip=r*.6,lotus}={}) {
   const {detail}=m,k=r<2.2?4:n;
   if(detail)for(let i=0;i<k;i++) {
     const a=(i+.5)*tau/k,w=r*(k>4?.17:.24),q=(o)=>[x+r*.88*Math.sin(a)+o[0]*w/2,o[1],z+r*.88*Math.cos(a)+o[2]*w/2];
@@ -34,7 +34,7 @@ export function chhatri(m,x,y,z,r,h,post,dome=post,{n=8,rise=r*1.15,tip=r*.6}={}
   } else m.skin(m.rect(x,y,z,r*1.1,r*1.1),m.rect(x,y+h,z,r*1.1,r*1.1),post,false);
   const c=detail?(r<2.2?8:n):5;
   lathe(m,x,z,detail?[[y+h,r*.9],[y+h-r*.07,r*1.36,post],[y+h+r*.06,r*1.36,post],[y+h+r*.26,r*.94,post]]:[[y+h-r*.05,r*1.36],[y+h+r*.26,r*.94,post]],c,false);
-  onion(m,x,y+h+r*.26,z,r*.88,rise,dome,{n:detail?(r<2.2?8:12):5,tip});
+  onion(m,x,y+h+r*.26,z,r*.88,rise,dome,{n:detail?(r<2.2?8:12):5,tip,lotus});
 }
 
 /** Pointed portal in a rectangular frame that stands proud of the wall.
