@@ -3876,6 +3876,8 @@ export const texts = {
   'İkmal için dur': 'Stop to rearm',
   'En yakın askerî üs aranıyor…': 'Finding the nearest military base…',
   'Mühimmat bitti': 'Out of weapons',
+  'Atış için bekle': 'Hold fire',
+  'Havada $0 mühimmat var': '$0 weapons in flight',
   'Yalnızca havada ateş edebilirsin.': 'Weapons are available only in flight.',
   'Kutsal yerlerin yakınında silahlar kapalı.': 'Weapons are disabled near holy sites.',
   'Silah kontrolleri yüklenemedi.': 'Weapon controls could not be loaded.',

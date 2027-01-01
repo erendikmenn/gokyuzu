@@ -9,6 +9,8 @@ For practice, pick at least one missile or bomb in **Load**, check **Unlimited a
 The menu remembers the choice for each aircraft. The ∞ symbol means the selected weapons and gun
 rounds never run out. Each release still comes from a fitted station. Weight and drag stay constant
 and you won't need an F9 rearm. Clear the checkbox to return to finite ammunition.
+Up to 32 missiles and bombs can be in flight at once on phones and 64 on other devices.
+If the HUD says **Hold fire**, wait for one to land or expire. The gun remains available.
 Direct flight links can add `&ammo=unlimited` to a load such as `?aircraft=f22&stores=hava`.
 
 The F-22A air-to-air preset carries two AIM-9X in the side bays and six AIM-120C in the main bay.

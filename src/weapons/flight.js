@@ -40,6 +40,8 @@ const CSS = `
 export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl, loader, rehang }) {
   const note = annunciator(hud), announce = note.show;
   let s = state.stores;
+  // Limit per-frame collision work without retiring earlier shots in flight.
+  const maxAirborne = quality.deviceClass === 'phone' ? 32 : 64;
   const fx = webgl ? createFx(scene, { quality, camera }) : null;
   const rounds = releasedStores({ scene, world: state.world, holy, fx, hit: (p, damage) => sight.hit(p, damage),
     obstructed(t) {
@@ -178,6 +180,9 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       gun.press(f,s);
       updateMagazine();
       return;
+    }
+    if (s.unlimited && rounds.count >= maxAirborne) {
+      return announce($t('Atış için bekle'), $t`Havada ${maxAirborne} mühimmat var`, 'caution', 1.5);
     }
     const locked = sight.lock;
     const what = shortName(s.selected.name), piece = s.take();
