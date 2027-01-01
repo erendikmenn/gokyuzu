@@ -184,8 +184,8 @@ const rw = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.sta
 assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( ( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition ).xz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
 // (wet is darker in whatever colour three's lights read: it has changed its name once)
 {
-  const read = [...new Set([...THREE.ShaderChunk.lights_physical_pars_fragment.matchAll(/BRDF_Lambert\( material\.(\w+) \)/g)].map((m) => m[1]))]; assert.ok(read.length);
-  for (const name of [...read, 'diffuseColor']) for (const [what, f] of [['land', wetLand.sh.fragmentShader], ['runway', rw.fragmentShader]]) assert.ok(f.includes(`material.${name} *= dry;`), `${what}: ${name}`);
+  const read = [...new Set([...THREE.ShaderChunk.lights_physical_pars_fragment.matchAll(/material\.(diffuse(?!Roughness)\w+)/g)].map((m) => m[1]))]; assert.ok(read.length);
+  for (const name of read) for (const [what, f] of [['land', wetLand.sh.fragmentShader], ['runway', rw.fragmentShader]]) assert.ok(f.includes(`material.${name} *= dry;`), `${what}: ${name}`);
 }
 // (a lamp's streak runs towards the eye in the axes its direction is given in: the scene's, or the survey's in a region of World)
 for (const regionView of [null, { value: new THREE.Matrix4() }]) {
