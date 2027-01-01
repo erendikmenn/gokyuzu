@@ -312,7 +312,7 @@ async function transfer(loading) {
 async function depart() {
   await phase('connect');
   const start = await record('gate');
-  assert.equal(start.spawn, 'WORLD-GATE-' + from);
+  assert.equal(start.spawn, 'WORLD-GATE-' + from, from + ': only a field with a surveyed stand starts at the gate');
   assert.equal(start.destination, to);
   assert.ok(start.parking && start.speedKt < .3 && start.bags === 0);
   await press('watch');
