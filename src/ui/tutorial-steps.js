@@ -7,7 +7,7 @@
 //   title(k, c, phase), text(k, c, phase), explicit(k, c, phase)   Turkish; {Label} renders an inline key chip
 //   phase(c)   optional small integer (text variant: e.g. 0 = accelerating, 1 = at rotation speed); re-rendered on change
 //   ripe(c)    optional: the ~12 s "more explicit" timer only runs while this is true (default: always)
-//   waits(c)   optional: true while the step cannot be done yet; its card stays away
+//   waits(c)   optional: true while the card's advice does not apply here; the card stays away
 //   nudge      seconds of ripe time before the explicit text (default 12)
 //   enter(c)   optional: capture baselines into c.base when the step starts
 //   done(c)    true when the player has done it (read from the flight model / input state)
