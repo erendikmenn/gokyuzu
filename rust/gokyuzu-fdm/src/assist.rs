@@ -537,7 +537,7 @@ impl FwAssist {
             self.rw = if has_runways(w) { let ends = w.as_ref().unwrap().runway_ends(); runway_under(ends, m.pos.x, m.pos.z, ad.psi).map(|i| ends[i]) } else { None };
         } else if self.phase == Phase::Takeoff && (gs < 2.0 && lever < 0.1 || gs < 25.0 && lever < self.to_power - 0.03 && !Self::rolls(m, w, None)) { self.phase = Phase::Ground; }   // (stopped, or taxied off the runway)
         // ---- throttle: the first push goes to take-off power
-        if self.phase == Phase::Takeoff && !self.to_set && lever < self.to_power - 0.03 && lever > self.last_lever && gs < 25.0 {
+        if self.phase == Phase::Takeoff && !self.to_set && lever < self.to_power - 0.03 && lever > self.last_lever && gs < 25.0 && Self::rolls(m, w, Some(ad.psi)) {
             self.to_set = true;
             m.pending_throttle = Some(self.to_power);
             Self::emit(m, AssistEv::TakeoffPower, &[]);

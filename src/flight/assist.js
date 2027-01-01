@@ -445,7 +445,7 @@ class FixedWingAssist {
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
     } else if (this.phase === 'takeoff' && (gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway)
     // ---- throttle: the first push goes to take-off power (once per roll)
-    if (this.phase === 'takeoff' && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25) {
+    if (this.phase === 'takeoff' && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25 && this._rolls(world, ad.psi)) {
       this.toSet = true;
       m.pendingThrottle = this.toPower;
       this._emit('takeoffPower');

@@ -95,6 +95,17 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
     assert.ok(g.lever===.25 && !powered(g),name+' weave '+g.lever);
   }
 
+  // Onto the runway with the lever held still, then a nudge to turn off it.
+  {
+    const g=game(make,spec,at(1000,-10));
+    g.f.setAssist(false);g.run(.5,.2);g.f.setAssist(true);
+    const off=()=>Math.abs(((g.f.heading-r.course*180/Math.PI)%360+540)%360-180);
+    while(off()<60 && g.t<120)g.run(.1,.2,{yaw:1,brake:g.f.groundSpeed>6 ? 1 : 0});
+    assert.equal(g.f.assist.phase,'takeoff');
+    g.run(.2,.25);
+    assert.ok(g.lever===.25 && !powered(g),name+' nudged across the runway '+g.lever);
+  }
+
   // Switched on with the lever already up: that is no push.
   {
     const g=game(make,spec,threshold);
