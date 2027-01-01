@@ -42,16 +42,24 @@ export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp, ob
     const duration = target && Math.min(6, Math.max(1.25, mesh.position.distanceTo(target.point) / (rocket ? 570 : 360)));
     const arc = target && { target, heat, duration, start: mesh.position.clone(),
       control: mesh.position.clone().addScaledVector(v, duration * .45) };
+    if (arc) target.inFlight = (target.inFlight || 0) + 1;
     live.push({ mesh, v, forward, rocket, arc, strength: rocket && !piece.model.startsWith('som') ? 1 : 3, age: 0, ignition: drop ? 0.28 : 0,
       tail: data.length + data.noseZ, size: data.massKg > 500 ? 1.5 : 1 });
   }
 
+  // The motor can stop before the arc ends. Only detach when guidance
+  // is lost or the round itself is removed.
+  function detach(r) {
+    if (!r.arc) return;
+    r.arc.target.inFlight--;
+    r.arc = null;
+  }
   function stop(r) {
     r.motor?.end(); r.voice?.end();
     r.motor = r.voice = null;
   }
   function clear() {
-    for (const r of live) { stop(r); r.mesh.removeFromParent(); }
+    for (const r of live) { detach(r); stop(r); r.mesh.removeFromParent(); }
     live.length = 0;
     awake = false;
     fx?.clear();
@@ -71,7 +79,7 @@ export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp, ob
         p.copy(start).multiplyScalar((1 - u) ** 2).addScaledVector(control, 2 * u * (1 - u)).addScaledVector(target.point, u * u);
         v.subVectors(p, previous).divideScalar(h);
       } else {
-        r.arc = null;
+        detach(r);
         if (r.rocket && t >= 0) {
           if (t < 3) v.addScaledVector(forward, 110 * h);
         } else v.y -= 9.81 * h;
@@ -102,6 +110,7 @@ export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp, ob
       const r = live[i], p = r.mesh.position;
       const hit = advance(r, dt);
       if (hit) {
+        detach(r);
         stop(r);
         r.mesh.removeFromParent();
         live.splice(i, 1);

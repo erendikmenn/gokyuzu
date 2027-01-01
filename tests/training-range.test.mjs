@@ -72,6 +72,16 @@ ir.launch(inventory('f16','2:aim9x').take(),view,null,hot);
 range.cycle(view,false,true);
 for(let i=0;i<80;i++){ range.update(.05,view); ir.update(.05,view); }
 assert.ok(!hot.live && range.lock.live);
+range.clear();
+const outbound = range.cycle(view,false,true);
+ir.launch(inventory('f16','2:aim9x').take(),view,null,outbound);
+view.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2);
+const fresh = range.cycle(view,false,true);
+assert.ok(outbound.live && fresh !== outbound);
+for(let i=0;i<80;i++){ range.update(.05,view); ir.update(.05,view); }
+assert.equal(outbound.hp,0);
+assert.ok(!range.targets.includes(outbound) && fresh.live && range.lock === fresh);
+view.quaternion.identity();
 ir.dispose();
 range.clear();
 console.log('PASS IR selection, loss of heat and independent tracking after launch');
@@ -96,6 +106,23 @@ assert.equal(range.marked,null);
 range.clear();
 assert.equal(scene.children.length,0);
 console.log('PASS preplanned ground and sea props, rejected picks, weapon changes and cleanup');
+
+const bombs = releasedStores({scene,world,hit:range.hit});
+const oldMark = range.designate(150,-1800);
+bombs.launch(inventory('f16','mk82').take(),view,null,oldMark);
+const newMark = range.designate(450,-2200);
+assert.ok(oldMark.live && oldMark.retired);
+bombs.update(7,view);
+range.update(.1,view);
+assert.equal(oldMark.hp,0);
+assert.ok(!range.targets.includes(oldMark) && range.marked === newMark && newMark.live);
+bombs.launch(inventory('f16','mk82').take(),view,null,newMark);
+range.unmark();
+bombs.clear();
+range.update(.1,view);
+assert.equal(range.targets.length,0);
+bombs.dispose();
+console.log('PASS replacing a chart mark or regenerating the range keeps airborne shots on target');
 
 const blockedTarget = range.designate(300,-2200);
 let obstruction;

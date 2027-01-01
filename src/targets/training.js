@@ -15,23 +15,25 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
   const targets = [];
   let lock = null, trackingHeat = false;
   let marked = null;
+  // A chart edit or a fresh range must not remove a prop while a shot
+  // still tracks it. Retire it from selection until the last shot ends.
+  function remove(index, force = false) {
+    const t = targets[index];
+    if (lock === t) lock = null;
+    if (!force && t.inFlight) { t.retired = true; return; }
+    t.live = false;
+    t.model.object.removeFromParent();
+    targets.splice(index, 1);
+  }
   function unmark() {
-    if (!marked) return;
-    if (lock === marked) lock = null;
-    marked.live = false;
-    marked.model.object.removeFromParent();
-    targets.splice(targets.indexOf(marked),1);
+    if (marked) remove(targets.indexOf(marked));
     marked = null;
   }
   function clear(keepMark = false) {
-    if (!keepMark) unmark();
-    for (const t of targets) {
-      if (t === marked) continue;
-      t.live = false;
-      t.model.object.removeFromParent();
+    if (!keepMark) marked = null;
+    for (let i = targets.length - 1; i >= 0; i--) {
+      if (targets[i] !== marked) remove(i, !keepMark);
     }
-    targets.length = 0;
-    if (marked) targets.push(marked);
     lock = null;
   }
   function add(kind, x, y, z, angle, speed = 0) {
@@ -45,7 +47,7 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
     const motion = new THREE.Vector3(-Math.sin(angle) * speed, 0, -Math.cos(angle) * speed);
     const radius = speed ? 8 : Math.max(6, Math.min(25, Math.max(size[0], size[2]) / 2));
     const hp = DURABILITY[kind];
-    targets.push({ kind, point, motion, model, radius, hp, max: hp, live: true, hot:kind === 'drone', fall: 0 });
+    targets.push({ kind, point, motion, model, radius, hp, max: hp, live: true, hot:kind === 'drone', fall: 0, inFlight: 0, retired: false });
   }
   function surfaceAt(x,z) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || holy(x,z) || world.isOnRunway?.(x,z)) return;
@@ -92,7 +94,7 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
     trackingHeat = heat;
     if (view.onGround || holy(view.position.x, view.position.z)) return null;
     front.set(0, 0, -1).applyQuaternion(view.quaternion);
-    const suitable = t => t !== marked && t.live && ahead(view,t,heat);
+    const suitable = t => t !== marked && !t.retired && t.live && ahead(view,t,heat);
     let options = targets.filter(suitable);
     if (!options.length) {
       start(view, surface);
@@ -105,7 +107,9 @@ export function trainingRange({ scene, world, holy, gltf, worn, onHit, map }) {
     if (!targets.length || !(dt > 0)) return;
     if (holy(view.position.x, view.position.z)) return clear();
     front.set(0, 0, -1).applyQuaternion(view.quaternion);
-    for (const t of targets) {
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const t = targets[i];
+      if (t.retired && !t.inFlight) { remove(i); continue; }
       const o = t.model.object;
       if (t === marked && t.geo) {
         const [x,y] = map.utm.fwd(t.geo.lon,t.geo.lat);
