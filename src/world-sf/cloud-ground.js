@@ -47,8 +47,8 @@ export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain
     const here = sh.uniforms.uRegionView ? SCENE_AT : 'vSfWorld';
     sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '') + (storm ? STORM_GLSL : '')).replaceAll(SUN, `${SUN} directLight.color *= sfCloudOpen( ${here} ) * uCloudSun.z;`)
       .replace(END, `{ float open = sfCloudOpen( ${here} ); reflectedLight.directSpecular *= sfCloudBeam( open ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? `reflectedLight.directDiffuse += material.diffuseColor * stormLight( ${here}, 3.0e6) * 0.4;` : ''} }\n${END}`);
-    // wet land: darker, and with a sheen of the grey sky at a low angle
-    if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( ${here}.xz ) * sfLandA; ${darker( '0.34 * wet' )} material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
+    // wet land: darker, and with a sheen of the grey sky at a low angle (snow stays as it is: up there it falls as snow)
+    if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( ${here}.xz ) * sfLandA * ( 1.0 - sfSnow ); ${darker( '0.34 * wet' )} material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
   };
   const seen = new Set();
   terrain.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.name === 'sf-terrain' && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } });
@@ -133,7 +133,7 @@ export function wetPavements(airports, uniforms) {
   off = mat3(viewMatrix) * off;
 #endif
   gl_Position = projectionMatrix * vec4(eye + off, 1.0);   // (from the lamp as the eye sees it: a place in the world is too coarse in a float far from the map's middle)
-  gl_Position.x += corner.x * px * 0.62 / uViewport.x * 2.0 * gl_Position.w; vCol *= 0.42;`),
+  gl_Position.x += corner.x * px * 0.62 / uViewport.x * 2.0 * gl_Position.w; vCol *= 0.42 * wet;`),
       fragmentShader: m.fragmentShader.replace(/float r2 = [\s\S]*?vec3 c = [^;]*;/, `float along = 0.5 + 0.5 * vQ.y;   // 1 at the lamp, 0 towards the eye
   vec3 c = vCol * exp(-vQ.x * vQ.x * 7.0) * (1.0 - vQ.x * vQ.x) * along * along * smoothstep(1.0, 0.94, along) * (0.76 + 0.14 * sin(along * 37.0 + vCol.r * 9.0) + 0.10 * sin(along * along * 71.0));`),
     });

@@ -175,7 +175,7 @@ assert.ok(!plain.sh.fragmentShader.includes('sfCloudOpen') && !shaded.sh.fragmen
 }
 // (with rain: wet land; and the pavements, each once, whatever else hooks into them; they ask for the place in the scene, vWxz is one in their pattern)
 const rainMap = { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } }, wetU = shadeGround(new THREE.Group(), volume.shade, sun, { rain: rainMap, over: 0.9 }), wetLand = text();
-assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz )') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
+assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz ) * sfLandA * ( 1.0 - sfSnow );') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
 const runway = new THREE.MeshStandardMaterial({ name: 'apt-runway' }), sign = new THREE.MeshStandardMaterial({ name: 'apt-sign' }), field2 = new THREE.Group(); let before = 0;
 runway.onBeforeCompile = (sh) => { before++; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMacro; varying vec2 vWxz;'); };
 field2.add(new THREE.Mesh(new THREE.BufferGeometry(), runway), new THREE.Mesh(new THREE.BufferGeometry(), sign));
@@ -194,6 +194,7 @@ for (const regionView of [null, { value: new THREE.Matrix4() }]) {
   const field = new THREE.Group(); field.add(lamps); wetPavements(field, wetU)();
   const { defines, uniforms, vertexShader } = lamps.getObjectByName('apt-lights-wet').material;
   const region = 'APT_REGION' in defines, seen = vertexShader.replace(/#ifdef APT_REGION\n([^#]*)(?:#else\n([^#]*))?#endif/g, (_, a, b = '') => region ? a : b);
+  assert.ok(vertexShader.includes('vCol *= 0.42 * wet;'), 'damp ground mirrors less');
   assert.equal(region, !!regionView); assert.equal(uniforms.uRegionView, regionView || undefined);
   assert.equal(seen.includes('vec3 toCam = -(mat3(uRegionView) * eye);'), region); assert.equal(seen.includes('off = off * mat3(uRegionView);'), region);
   assert.equal(seen.includes('vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;'), !region); assert.equal(seen.includes('off = mat3(viewMatrix) * off;'), !region);
