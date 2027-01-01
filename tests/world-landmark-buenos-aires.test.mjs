@@ -8,7 +8,7 @@ import { checkStanding } from './world-landmark-standing.mjs';
 checkStanding('obelisco','casa-rosada','congreso-argentina','teatro-colon','palacio-barolo','puente-de-la-mujer','kavanagh','bombonera');
 checkLandmarks({
   obelisco:[67.5,.1],
-  'casa-rosada':[37.2,.3,0,9],
+  'casa-rosada':[37.2,.3,-1,9],
   'congreso-argentina':[80,.1,1.5,10],
   'teatro-colon':[39,.7,1,9],
   'palacio-barolo':[100,.1,0,6],
@@ -16,7 +16,7 @@ checkLandmarks({
   'puente-de-la-mujer':[40,.2],
   // The mast stands on a building of 120 m.
   kavanagh:[132,.1,0,9],
-  bombonera:[55,.2,0,6],
+  bombonera:[55,.2,-2,6],
 });
 for(const detail of [false,true]) {
   const obelisk=measure('obelisco',detail);

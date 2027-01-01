@@ -16,7 +16,7 @@ checkLandmarks({
   // The roof ends at 42 m, the cross at 47 m.
   'basilica-guadalupe':[47,.1,0,8],
   'basilica-vieja':[52.2,.1,0,8],
-  'palacio-nacional-mexico':[40.7,.1,0,9],
+  'palacio-nacional-mexico':[40.7,.1,-1,9],
   chapultepec:[34.5,.1,0,18],
 });
 checkRoofs('mexico-cathedral',[[-31,-30,14.8],[-6.6,30,30.9],[-45,-60,14],[-61.6,-60,26.6],[30,40,11.4]]);
