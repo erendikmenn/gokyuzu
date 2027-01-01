@@ -68,7 +68,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const mine = { slot: 0, epoch: Math.floor(Date.now() / 1000) & 255, flags: 0, t: 0, pos: null, vel: null, quat: null, gear: 1, burner: 0, throttle: 0, rotor: 0 };
   let known = null, order = [], told = '', jumpedAt = 0, roof = 0;
   const touch = () => document.documentElement.classList.contains('gk-touch');
-  let flying = false, sentAt = -1, panelAt = -1, open = false, under = false, saidLink = client.link;
+  let flying = false, due = -1, sent = 0, panelAt = -1, open = false, under = false, saidLink = client.link;
 
   // ---- the panel and the names over the aircraft
   injectCSS('online', CSS);
@@ -113,6 +113,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         o.go = el('button', '', o.row, $t('Yanına git')); o.go.type = 'button'; o.go.setAttribute('aria-label', `${$t('Yanına git')}: ${p.name}`); o.go.onclick = () => { o.go.blur(); join(o); };
         crafts.want(p.aircraft);
       }
+      if (p.here && !o.player.here) o.track.again();
       o.player = p; o.tag.dataset.mode = p.mode;
       if (o.told !== p.stores) { o.told = p.stores; o.stores = sharedLoad(p.aircraft, p.stores); }
       o.who.textContent = `${p.name} · ${shortName(p.aircraft)}`;
@@ -161,7 +162,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     hud.showMessage($t`${o.player.name} ile yan yanasın`, 2000);
   }
   const report = createReport({ client, others });
-  const clock = createSendClock(), nextEpoch = () => { mine.epoch = (mine.epoch + 1) & 255; sentAt = -1; };
+  const clock = createSendClock(), nextEpoch = () => { mine.epoch = (mine.epoch + 1) & 255; due = -1; };
   const airborne = (o) => o.track.newest && !(o.track.newest.flags & (FLAG.ground | FLAG.crashed));
 
   /** On the small and the big map: everybody who can be found, never a ghost. */
@@ -184,6 +185,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   client.on('refused', () => hud.showMessage($t('Biraz sonra yeniden değiştirebilirsin'), 1500));
   client.on('link', (link) => {
     root.dataset.link = link; panelAt = -1; if (link !== 'on') known = null;
+    if (link === 'off') for (const o of others.values()) o.track.again();
     if (link === saidLink) return;
     if (link === 'off') hud.showMessage($t('Odayla bağlantı koptu, yeniden bağlanılıyor. Uçuşun sürüyor.'), 4000);
     else if (link === 'on') hud.showMessage($t('Odaya yeniden bağlandın'), 2000);
@@ -283,8 +285,9 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     fly(dt, at) {
       if (clock.step(dt, at, state.paused || state.halted || state.view.crashed)) nextEpoch();
       mine.t = clock.t;
-      if (!flying || state.simHost.resetting || at - sentAt < 1 / SEND_HZ - 0.004) return;
-      sentAt = at;
+      if (!flying || state.simHost.resetting || at < due - 0.002) return;
+      due = Math.max(due, at - 1 / SEND_HZ) + 1 / SEND_HZ;      // (60 a second on a display of 90, 120 or 144 too, not every second picture)
+      mine.count = sent++ & 255;
       send(state.paused || state.halted);
     },
     show(at, dt) {

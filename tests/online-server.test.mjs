@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { attachOnline, admitted, homeAddress, byHome, fromHome, isLocal, localHost } from '../infra/online/server.mjs';
 import { createClient } from '../src/online/client.js';
-import { VERSION } from '../src/online/protocol.js';
+import { RECORD, VERSION } from '../src/online/protocol.js';
 import { onlineHere } from '../src/online/where.js';
 
 // ---- who is let in
@@ -86,8 +86,8 @@ const entry = (o) => JSON.stringify({ type: 'enter', version: VERSION, name: 'Ad
 const big = await line(); assert.equal(big.extensions, '', 'no compression'); big.send(Buffer.alloc(3000)); assert.equal((await once(big, 'close'))[0], 1009, 'over 2 KB');
 const watch = await line(); watch.send(entry({ create: { map: 'sf', night: false, spawn: 'x' } })); await until(() => watch.texts?.[0], 'in');
 const loud = await line(); loud.send(entry({ room: watch.texts[0].room })); await until(() => loud.texts?.[0], 'in');
-const record = Buffer.alloc(37); record[0] = 1; loud._receiver.removeAllListeners('conclude');      // (one that does not answer the close)
-const t0 = performance.now(); for (let i = 0; i < 400; i++) loud.send(record);
+const record = Buffer.alloc(1 + RECORD); record[0] = 1; loud._receiver.removeAllListeners('conclude');      // (one that does not answer the close)
+const t0 = performance.now(); for (let i = 0; i < 720; i++) loud.send(record);
 await new Promise((r) => setTimeout(r, 300)); const n0 = watch.bins.length; for (let i = 0; i < 20; i++) { if (loud.readyState === 1) loud.send(record); await new Promise((r) => setTimeout(r, 30)); }
 assert.equal(watch.bins.length, n0, 'told to go: flies on for nobody');
 await until(() => loud.readyState === 3, 'and is put out'); assert.ok(performance.now() - t0 < 5000);

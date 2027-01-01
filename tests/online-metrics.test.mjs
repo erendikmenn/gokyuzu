@@ -1,17 +1,17 @@
 // What the rooms write down (infra/online/metrics.mjs), what a page may say (room.mjs cleanReport, src/online/report.js) and the
 // report made of it (tools/online/report.mjs).   Run: node tests/online-metrics.test.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createLog, device, readLines, summary } from '../infra/online/metrics.mjs';
+import { createLog, device, readLines, summarize } from '../infra/online/metrics.mjs';
 import { cleanReport, createRooms } from '../infra/online/room.mjs';
 import { createReport } from '../src/online/report.js';
 import { REPORT_MS, VERSION } from '../src/online/protocol.js';
 import { digest, page } from '../tools/online/report.mjs';
 
 // ---- a page says numbers and nothing else
-assert.deepEqual(cleanReport({ rtt50: 12.34, fps: 1e9, behind50: -1, frameMax: NaN, name: 'x', others: '3', extra: { slow: 1 } }), { rtt50: 12.3, fps: 1000 });
+assert.deepEqual(cleanReport({ rtt50: 12.34, fps: 1e9, behind50: -1.24, rtt95: -1, frameMax: NaN, name: 'x', others: '3', extra: { slow: 1 } }), { rtt50: 12.3, fps: 1000, behind50: -1.2 });
 
 // ---- the system and the browser by name, never the whole text
 assert.deepEqual(device('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605 (KHTML, like Gecko) CriOS/140.0 Mobile/15E Safari/604'), { browser: 'Chrome', system: 'iOS' });
@@ -32,7 +32,7 @@ try {
   link.message(JSON.stringify({ type: 'report', behind50: 3, fps: 60, frameMax: 21, room: 'no' }), false);
   link.message(JSON.stringify({ type: 'report', behind50: 999 }), false);      // (sooner than it may)
   log.tick(0.4, 1, 1); link.closed(); log.closed(conn, 1006); log.close();
-  await new Promise((r) => setTimeout(r, 100));
+  await log.ready;
   assert.deepEqual(readdirSync(dir).sort(), ['2026-12-20.jsonl', 'summary.jsonl']);
   const old = readFileSync(join(dir, 'summary.jsonl'), 'utf8'), text = readFileSync(join(dir, '2026-12-20.jsonl'), 'utf8');
   assert.ok(!old.includes('Ada') && JSON.parse(old).cities.Ankara === 1 && JSON.parse(old).rtt50 === 9 && JSON.parse(old).closes[1006] === 1);
@@ -42,20 +42,36 @@ try {
   const { rows } = digest(lines);
   assert.equal(rows.length, 1); const [r] = rows;
   assert.deepEqual([r.name, r.city, r.net, r.system, r.rttMin, r.rtt50, r.behind50, r.fps, r.end], ['Ada', 'İzmir', 'Bir Sağlayıcı', 'Linux', 10, 12, 3, 60, 'hat koptu']);
-  assert.equal(summary('x', lines).sessions, 1);
+  {      // a day so busy that its numbers do not fit into one call
+    const day = summarize('x'); for (let i = 0; i < 400000; i++) day.add({ type: 'report', behind50: i % 100, frameMax: i % 1000 });
+    const steps = day.finish(); let s = steps.next(), n = 0; while (!s.done) { s = steps.next(); n++; } assert.ok(n > 5); assert.equal(s.value.frameMax, 999); assert.equal(s.value.behind50, 50);
+    assert.equal(digest([lines[2], ...Array.from({ length: 200000 }, (_, i) => ({ type: 'line', session: lines[2].session, rtt: 5 + i % 50, rttMax: i % 90 }))]).rows[0].rttMax, 89);
+  }
   assert.ok(page(digest([{ ...lines[2], name: '<b>' }]), 't').includes('&lt;b&gt;'), 'a name is text in the report');
+  // an old file that cannot be read goes too; a server that stops says so of everybody on it; somebody who keeps knocking is written down a few times only
+  rmSync(join(dir, 'summary.jsonl')); mkdirSync(join(dir, 'summary.jsonl')); writeFileSync(join(dir, '2026-10-02.jsonl'), '{}\n'); const said = console.error; console.error = () => {};
+  const log2 = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-21T10:00:00Z') }); await log2.ready; console.error = said; assert.ok(!readdirSync(dir).includes('2026-10-02.jsonl'));
+  const c2 = { ip: ADDRESS }; log2.opened(c2, { headers: {} }); for (let i = 0; i < 500; i++) log2.event('refused', c2, { why: 'gone' }); log2.event('enter', c2, { room: 'r', player: 'p' }); log2.close();
+  const end = readLines(join(dir, '2026-12-21.jsonl')); assert.equal(end.filter((l) => l.type === 'refused').length, 20); assert.equal(end.find((l) => l.type === 'closed').code, 1012);
 } finally { rmSync(dir, { recursive: true }); }
 
-// ---- the page's own numbers over ten seconds
-{
-  const on = {}, sent = [], client = { bytes: { in: 0, out: 0 }, on: (t, f) => { on[t] = f; }, report: (m) => sent.push(m) };
-  const track = { newest: {}, link: 'live', behind: 0.004, uneven: 0.006, guess: 0.02 }, report = createReport({ client, others: new Map([[1, { track, d: 500 }]]) });
-  for (let i = 0; i <= REPORT_MS / 1000 * 60 + 1; i++) {
-    const at = 5 + i / 60 + (i > 300 ? 0.1 : 0);
-    if (i % 60 === 0) on.rtt(i === 120 ? 80 : 12); if (i % 2) on.states([{}]);
-    track.link = i > 400 && i < 410 ? 'weak' : 'live'; report.frame(at);
+// ---- the page's own numbers over ten seconds, on a display of 60 and of 144 pictures a second
+for (const hz of [60, 144]) {
+  const on = {}, sent = [], client = { link: 'on', bytes: { in: 0, out: 0 }, on: (t, f) => { on[t] = f; }, report: (m) => { sent.push(m); return true; } };
+  const track = { newest: {}, link: 'live', behind: 0.004, uneven: 0.006, guess: 0.02, came: 0, missed: 0, wrong: null }, others = new Map(Array.from({ length: 7 }, (_, k) => [k + 1, { track, d: 500 }])), report = createReport({ client, others });
+  for (let i = 0; i <= REPORT_MS / 1000 * hz + 1; i++) {
+    const s = i / hz, at = 5 + s + (s > 5 ? 0.1 : 0);
+    if (i % hz === 0) on.rtt(i === 2 * hz ? 80 : 12);
+    if (i % 2) track.came++; else track.missed++;
+    track.wrong?.(s < 9 ? 0.2 : 3); track.behind = s > 6 ? 0.2 : -0.004; track.link = s > 6.7 && s < 6.8 ? 'weak' : 'live'; report.frame(at);
   }
   assert.equal(sent.length, 1); const [m] = sent;
-  assert.ok(Math.abs(m.rtt50 - 12) < 1e-9 && m.rttMax === 80 && Math.round(m.behind50) === 4 && m.weak === 1 && m.slow === 1 && m.fps > 55 && Math.round(m.missing / 10) === 5 && m.others === 1 && m.near === 500, JSON.stringify(m));
+  assert.ok(Math.abs(m.rtt50 - 12) < 1e-9 && m.rttMax === 80 && m.behind50 === -4 && m.behind95 === 200 && m.weak === 7 && m.slow === 1 && m.fps > hz * 0.9 && Math.round(m.missing / 10) === 5 && m.others === 7 && m.near === 500 && Math.abs(m.off50 - 0.2) < 1e-9 && Math.abs(m.off95 - 3) < 1e-9, JSON.stringify(m));
+}
+// ---- a line that goes down for longer than a report: told when it is back, with the break in it
+{
+  const on = {}, sent = [], client = { link: 'on', bytes: { in: 0, out: 0 }, on: (t, f) => { on[t] = f; }, report: (m) => { if (client.link !== 'on') return false; sent.push(m); return true; } }, report = createReport({ client, others: new Map() });
+  for (let i = 0; i < 60 * 30; i++) { const s = i / 60; if (i === 480) { client.link = 'off'; on.link('off'); } if (i === 1320) { client.link = 'on'; on.link('on'); } report.frame(s + 1); if (i === 1319) assert.equal(sent.length, 0); }
+  assert.deepEqual(sent.map((m) => m.cuts), [1]);
 }
 console.log('online-metrics ok');

@@ -105,8 +105,30 @@ function sender(frames) {
 }
 const even = Array(600).fill(1 / 60), away = sender([...even, 8, ...even]), hitches = sender([...even, ...Array.from({ length: 12 }, () => [0.2, ...Array(40).fill(1 / 60)]).flat(), ...even]);
 assert.ok(away.worst < 5 && away.back > -5, `hidden for 8 s: ${away.worst.toFixed(1)} m ahead, ${away.back.toFixed(1)} m back`);
-assert.ok(hitches.worst < 60 && hitches.back > -5, `twelve hitches: ${hitches.worst.toFixed(1)} m ahead, ${hitches.back.toFixed(1)} m back`);
+assert.ok(hitches.worst < 50 && hitches.back > -5, `twelve hitches: ${hitches.worst.toFixed(1)} m ahead, ${hitches.back.toFixed(1)} m back`);
 console.log('sender:', JSON.stringify({ away, hitches }));
+// ---- one slow picture at the sender, told how long the line takes: drawn ahead for a moment at most, not for eight seconds
+for (const [what, slow] of [['150 ms', [0.15]], ['190 ms', [0.19]], ['six of 130 ms', Array.from({ length: 6 }, () => [0.13, ...Array(300).fill(1 / 60)]).flat()], ['five of 110 ms', Array.from({ length: 5 }, () => [0.11, ...Array(60).fill(1 / 60)]).flat()]]) {
+  const clock = createSendClock(), track = createTrack(); let now = 0, x = 0, epoch = 0, hitch = 0, worst = 0; track.way = 0.01;
+  for (const passed of [...Array(600).fill(1 / 60), ...slow, ...Array(600).fill(1 / 60)]) {
+    const dt = Math.min(passed, 0.1); now += passed; x += 250 * dt; if (passed > 0.1) hitch = now;
+    if (clock.step(dt, now, false)) epoch++;
+    track.push({ ...rec(epoch, clock.t, x), vel: { x: 250, y: 0, z: 0 } }, now + 0.01); track.sample(now + 0.011, pose);
+    if (now > 5 && now - hitch > 2) worst = Math.max(worst, Math.abs(pose.pos.x - x - 250 * 0.011));
+  }
+  assert.ok(worst < 1, `${what}: ${worst.toFixed(1)} m off two seconds later`);
+}
+// ---- a friend comes back over a slower line, a faster one: what the old one was like does not draw them ahead
+for (const [before, after] of [[0.01, 0.07], [0.07, 0.01]]) {
+  const track = createTrack(); let ahead = 0, off = 0; track.way = before;
+  for (let i = 0; i < 60 * 20; i++) {
+    const t = i / 60, now = t + (t < 10 ? before : after); if (i === 600) track.again(); if (i === 660) track.way = after;
+    track.push({ ...rec(1, t, 250 * t), count: i & 255, vel: { x: 250, y: 0, z: 0 } }, now); track.sample(now + 0.001, pose);
+    const d = pose.pos.x - 250 * (now + 0.001); if (t > 5) ahead = Math.max(ahead, d); if (t > 16) off = Math.max(off, Math.abs(d));
+  }
+  assert.ok(ahead < 1 && off < 1, `${before} → ${after} s: ${ahead.toFixed(1)} m ahead at the worst, ${off.toFixed(1)} m off at the end`); assert.equal(track.missed, 0);
+}
+{ const track = createTrack(); for (let i = 0; i < 600; i++) if (i % 10) track.push({ ...rec(1, i / 60, 0), count: i & 255 }, i / 60); assert.ok(Math.abs(track.missed / (track.came + track.missed) - 0.1) < 0.01, 'what never came is counted'); }
 // ---- past the last record: it goes on turning for a second and flying for three; a paused or crashed one stands
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0), fresh = () => ({ pos: V3(), vel: V3(), quat: new THREE.Quaternion() });
 function heard({ secs = 3, hz = SEND_HZ, flags = 0, last = flags, state, epoch = 1 }) {      // (its newest record and what comes `on` seconds after it)

@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { at, readLines } from '../../infra/online/metrics.mjs';
 
-const most = (list) => (list.length ? Math.max(...list) : null), sum = (list) => list.reduce((a, b) => a + b, 0);
-const LOST = { 1000: 'çıktı', 1001: 'sayfa kapandı', 1005: 'çıktı', 1006: 'hat koptu', 1008: 'sınır aşımı', 1009: 'büyük mesaj', 1011: 'sunucu hatası', 4001: 'başka sekme' };
+const most = (list) => list.reduce((a, b) => (a === null || b > a ? b : a), null), sum = (list) => list.reduce((a, b) => a + b, 0);
+const LOST = { 1000: 'çıktı', 1001: 'sayfa kapandı', 1005: 'çıktı', 1006: 'hat koptu', 1008: 'sınır aşımı', 1009: 'büyük mesaj', 1011: 'sunucu hatası', 1012: 'sunucu kapandı', 4001: 'başka sekme' };
 
 /** One row for each line a player had, one for each ten seconds of the server. */
 export function digest(lines) {
@@ -26,8 +26,8 @@ export function digest(lines) {
     const again = entered.get(s.player) || 0; entered.set(s.player, again + 1);
     return {
       at: s.from, room: s.room, name: s.name, again, city: s.city, country: s.country, net: s.net, browser: s.browser, system: s.system, aircraft: s.aircraft, map: s.map, secs: s.closed?.secs ?? null,
-      rttMin: line('rtt').length ? Math.min(...line('rtt')) : null, rtt50: at(line('rtt50'), 0.5), rtt95: at(line('rtt95'), 0.95), rttMax: most(line('rttMax')), jitter: at(line('jitter'), 0.5),
-      behind50: at(page('behind50'), 0.5), behind95: at(page('behind95'), 0.95), uneven: at(page('uneven95'), 0.95), missing: at(page('missing'), 0.5), weak: sum(page('weak')), lost: sum(page('lost')), cuts: sum(page('cuts')),
+      rttMin: line('rtt').length ? line('rtt').reduce((a, b) => Math.min(a, b)) : null, rtt50: at(line('rtt50'), 0.5), rtt95: at(line('rtt95'), 0.95), rttMax: most(line('rttMax')), jitter: at(line('jitter'), 0.5),
+      behind50: at(page('behind50'), 0.5), behind95: at(page('behind95'), 0.95), off50: at(page('off50'), 0.5), off95: at(page('off95'), 0.95), uneven: at(page('uneven95'), 0.95), missing: at(page('missing'), 0.5), weak: sum(page('weak')), lost: sum(page('lost')), cuts: sum(page('cuts')),
       fps: at(page('fps'), 0.5), frame95: at(page('frame95'), 0.95), frameMax: most(page('frameMax')), slow: sum(page('slow')),
       outMB: Math.round(sum(line('outKB')) / 100) / 10, end: s.closed ? LOST[s.closed.code] || String(s.closed.code) : 'sürüyor',
     };
@@ -36,7 +36,7 @@ export function digest(lines) {
 }
 
 const COLS = [['at', 'Zaman (UTC)'], ['room', 'Oda'], ['name', 'Oyuncu'], ['again', 'Geri dönüş'], ['city', 'Şehir'], ['net', 'Sağlayıcı'], ['system', 'Cihaz'], ['browser', 'Tarayıcı'], ['aircraft', 'Uçak'], ['secs', 'Süre, sn'],
-  ['rttMin', 'Ping en iyi'], ['rtt50', 'Ping orta'], ['rtt95', 'Ping %95'], ['rttMax', 'Ping en kötü'], ['jitter', 'Dalgalanma'], ['behind50', 'Geriden orta'], ['behind95', 'Geriden %95'], ['uneven', 'Geciken konum'], ['missing', 'Eksik %'], ['weak', 'Dondu'], ['lost', 'Kayboldu'], ['cuts', 'Koptu'],
+  ['rttMin', 'Ping en iyi'], ['rtt50', 'Ping orta'], ['rtt95', 'Ping %95'], ['rttMax', 'Ping en kötü'], ['jitter', 'Dalgalanma'], ['behind50', 'Geriden orta'], ['behind95', 'Geriden %95'], ['off50', 'Düzeltme orta, m'], ['off95', 'Düzeltme %95, m'], ['uneven', 'Geciken konum'], ['missing', 'Eksik %'], ['weak', 'Dondu'], ['lost', 'Kayboldu'], ['cuts', 'Koptu'],
   ['fps', 'FPS'], ['frame95', 'Kare %95'], ['frameMax', 'En uzun kare'], ['slow', '50 ms üstü kare'], ['outMB', 'İnen, MB'], ['end', 'Bitiş']];
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const show = (k, v) => (k === 'at' ? String(v).slice(0, 19).replace('T', ' ') : v ?? '');
@@ -47,7 +47,7 @@ export function page({ rows, server, refused }, title) {
   return `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>
 body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#16202b;background:#fff}h1{font-size:22px}dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}dl div{border:1px solid #d5dde5;border-radius:8px;padding:8px 10px}dt{color:#556472;font-size:12px}dd{margin:0;font-size:20px;font-weight:650}
 .w{overflow-x:auto}table{border-collapse:collapse;white-space:nowrap}th,td{padding:5px 9px;border-bottom:1px solid #e3e9ef;text-align:left}th{position:sticky;top:0;background:#f3f6f9;font-size:12px}.n{text-align:right;font-variant-numeric:tabular-nums}
-</style><h1>${esc(title)}</h1><p>Süreler ms. “Geriden”: öbür uçakların gerçek yerinden ne kadar geç çizildiği. Şehirler: <a href="https://db-ip.com">DB-IP</a>.</p><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v ?? '–')}</dd></div>`).join('')}</dl><h2>Bağlantılar</h2><div class="w"><table><tr>${COLS.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${rows.map((r) => `<tr>${COLS.map(([k]) => cell(k, r[k])).join('')}</tr>`).join('')}</table></div>
+</style><h1>${esc(title)}</h1><p>Süreler ms. “Geriden”: öbür uçakların ne kadar geç çizildiğinin tahmini, hattın iki yönü eşit sayılır, eksi değer önde çizildi demektir. “Düzeltme”: gelen her konumun ekrandaki uçağı kaç metre düzelttiği, ölçülen değerdir. Şehirler: <a href="https://db-ip.com">DB-IP</a>.</p><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v ?? '–')}</dd></div>`).join('')}</dl><h2>Bağlantılar</h2><div class="w"><table><tr>${COLS.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${rows.map((r) => `<tr>${COLS.map(([k]) => cell(k, r[k])).join('')}</tr>`).join('')}</table></div>
 <h2>Sunucu</h2><div class="w"><table><tr>${['Zaman (UTC)', 'Oda', 'Bağlantı', 'İşlemci %', 'Bellek, MB', 'Adım %95', 'En uzun adım', 'En uzun bekleme', 'Gelen, KB', 'Giden, KB'].map((t) => `<th>${t}</th>`).join('')}</tr>${server.slice(-720).map((l) => `<tr>${['at', 'rooms', 'connections', 'cpu', 'memMB', 'step95', 'stepMax', 'loopMax', 'inKB', 'outKB'].map((k) => cell(k, l[k])).join('')}</tr>`).join('')}</table></div></html>`;
 }
 

@@ -57,7 +57,8 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       me.stores = stores;                             // (told again with every entry)
       if (client.link === 'on') ws.send(JSON.stringify({ type: 'stores', stores }));
     },
-    report(numbers) { if (client.link === 'on' && ws.readyState === 1 && ws.bufferedAmount <= OWED) ws.send(JSON.stringify({ type: 'report', ...numbers })); },
+    /** → whether it was sent. */
+    report(numbers) { if (client.link !== 'on' || ws.readyState !== 1 || ws.bufferedAmount > OWED) return false; ws.send(JSON.stringify({ type: 'report', ...numbers })); return true; },
     leave() {
       if (client.room) remember(null);               // (never let in: the place kept for this tab is still its own)
       if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'leave' })); }

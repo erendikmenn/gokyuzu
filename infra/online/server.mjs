@@ -12,7 +12,7 @@ import { PATH } from '../../src/online/protocol.js';
 import { createRooms } from './room.mjs';
 
 export const TICK_HZ = 120;
-const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, RTT_MS = 1000, RTTS = 8, OWED = 1 << 20, GOING_MS = 2000;
+const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, RTT_MS = 250, RTTS = 32, OWED = 1 << 20, GOING_MS = 2000;
 
 const local = new net.BlockList();
 for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);

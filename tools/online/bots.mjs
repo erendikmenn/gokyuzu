@@ -33,10 +33,11 @@ export async function createBot({ url, room, create, k, aircraft = AIRCRAFT[(k +
   await client.enter({ room, create, name: `Pilot ${k + 1}`, aircraft, mode, token: null });
   const lead = createTrack(), place = new THREE.Vector3((k - 3) * 22, 8 + (k % 3) * 9, -60 - 20 * k);
   if (follow >= 0) client.on('states', (list) => { for (const s of list) if (s.slot === follow) lead.push(s, performance.now() / 1000); });
+  let n = 0;
   const clock = setInterval(() => {
     const t = performance.now() / 1000;
     if (follow < 0) at(t, pose); else if (lead.sample(t, pose)) pose.pos.add(place.clone().applyQuaternion(pose.quat)); else return;
-    client.send({ slot: 0, epoch: 1, flags: FLAG.nav | FLAG.strobe, t, ...pose, gear: 0, burner: k % 2, throttle: 0.9, rotor: 1 });
+    client.send({ slot: 0, epoch: 1, count: n++ & 255, flags: FLAG.nav | FLAG.strobe, t, ...pose, gear: 0, burner: k % 2, throttle: 0.9, rotor: 1 });
   }, 1000 / SEND_HZ);
   return { client, at, stop() { clearInterval(clock); client.leave(); } };
 }

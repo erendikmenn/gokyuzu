@@ -104,7 +104,7 @@ About 110 to 200 more draw calls. The card's times come from a browser that lowe
 | 200 ms | 2 % | 304 / 315 ms | 64.62 / 69.96 m | 1.264 m | 19.1° |
 | 200 ms | 5 % | 354 / 357 ms | 75.75 / 79.89 m | 1.216 m | 21.06° |
 
-Before (30 records a second, at least 60 ms behind) a line of 10 ms showed the others 82 ms and 17.6 m behind; it is 1 ms and 0.13 m now. A player receives about 15 KB/s and sends 2.3 KB/s (target: under 20). The server's step took 0.2 to 0.4 ms at p95 and 1.6 ms at the worst (target: p95 under 4), 4 to 6 % of one core of an M4 for a full room. With loss the numbers change from run to run by up to a third.
+Before (30 records a second, at least 60 ms behind) a line of 10 ms showed the others 82 ms and 17.6 m behind; it is 1 ms and 0.13 m now. That holds on a quiet line that is equally long both ways, as the ones made here are; nobody can measure the two ways of a real line apart, and half of their difference is an error that stays. An uneven line, after the quickest of 8 s of pings (four a second): 20 ms with up to 10 ms more each way 0 / 2 ms and 0.24 / 0.71 m, 30 ms with up to 30 ms more 5 ms *ahead* and 1.06 / 3.35 m. A player receives about 15 KB/s and sends 2.3 KB/s (target: under 20). The server's step took 0.2 to 0.4 ms at p95 and 1.6 ms at the worst (target: p95 under 4), 4 to 6 % of one core of an M4 for a full room. With loss the numbers change from run to run by up to a third.
 
 With loss the others are up to 0.35 s late: on a WebSocket every lost piece holds up all that follow it. That is what WebRTC is for, later.
 
@@ -116,9 +116,9 @@ With loss the others are up to 0.35 s late: on a WebSocket every lost piece hold
 | --- | --- | --- |
 | `open`, `enter`, `mode`, `leave`, `closed`, `refused` | as it happens | name, aircraft, map, city, provider, browser and system by name; why a line closed and how long it was open |
 | `line` | every 10 s for each player | the server's own pings (quickest, p50, p95, worst, jitter), records a second, bytes, bytes owed |
-| `report` | every 10 s from each page | its pings, how late the others were drawn, how far past their records, records that never came, times somebody froze or went, frames a second, longest frame (`REPORT` in `src/online/protocol.js`: numbers only, within limits) |
+| `report` | every 10 s from each page | its pings, how late the others were drawn (`behind`: an estimate that takes both ways as equal, below 0 when ahead), how far each new record moved the picture (`off`, metres: measured), how far past their records, records that never came (by their count), times somebody froze or went, frames a second, longest frame (`REPORT` in `src/online/protocol.js`: numbers only, within limits) |
 | `server` | every 10 s | rooms, connections, processor, memory, step, event loop, traffic |
 
-An address is never written: the city and the provider are looked up as somebody comes in, and only those are kept. A room and a player's place are written as a short hash, so that the file lets nobody in. A file is deleted after 30 days; a line without names stays in `summary.jsonl`.
+An address is never written: on the internet's server the city and the provider are looked up as somebody comes in, and only those are kept (at home they stay empty). A page whose line is down keeps its numbers and sends them when it is back, so a break is always in them. More than 20 refusals a minute from one address are not written. A room and a player's place are written as a short hash, so that the file lets nobody in. A file is deleted after 30 days, looked for at the start and every hour while the server runs; a line without names stays in `summary.jsonl`.
 
 `node tools/online/report.mjs <dir> --out <file.html>` makes a page of it (`--text`: a table). It holds names: do not publish it.

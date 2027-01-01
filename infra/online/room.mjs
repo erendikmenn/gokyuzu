@@ -15,7 +15,7 @@ import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, STA
 export const LIMITS = {
   rooms: 100, roomsPerIp: 10, roomsPerIpMs: 600000,   // rooms at once; made from one address in ten minutes
   entriesPerSec: 1, entryBurst: 60,                    // coming in, from one address
-  statesPerSec: 80, stateBurst: 80, textsPerSec: 2, textBurst: 12, strikes: 300,   // (a connection that goes on over its limits is closed)
+  statesPerSec: 80, stateBurst: 80, textsPerSec: 2, textBurst: 12, strikes: 600,   // (a connection that goes on over its limits is closed)
   strikeFade: 1,                    // strikes forgotten in a second: a line that stalls now and then is no flood
   textBytes: 1024, emptyMs: 300000, modeMs: 3000,
   perTick: 4,                       // records of one player passed on in one go
@@ -35,7 +35,7 @@ function bucket(rate, burst, now) {
 /** Only the numbers a report may hold, none out of its range. */
 export function cleanReport(m) {
   const out = {};
-  for (const [k, most] of Object.entries(REPORT)) if (Number.isFinite(m[k]) && m[k] >= 0) out[k] = Math.min(most, Math.round(m[k] * 10) / 10);
+  for (const [k, most] of Object.entries(REPORT)) if (Number.isFinite(m[k]) && m[k] >= (k.startsWith('behind') ? -most : 0)) out[k] = Math.min(most, Math.round(m[k] * 10) / 10);
   return out;
 }
 
