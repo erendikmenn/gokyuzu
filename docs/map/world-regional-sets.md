@@ -150,7 +150,7 @@ Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 - 38 m ve üstü ofis kulesi sayılır. Kilisenin kulesi `places` dairesinin dışında kalıyorsa ayrı bir kayıt ister.
 - `cores` kaydının dördüncü sayısı küçük kasabayı işaretler: ölçülmemiş ev orada 5–9 m olur. `low` ahşap cepheleri
   listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–7,6 m kalır.
-- `under` yer altındaki istasyon ve çarşıları listeler: enlem, boylam, yarıçap. Harita bunların hattına 0 yükseklik verir, oyun o dairede 0 yükseklikli hattı çizmez. Genel kural olamaz: Carnegie Hall gibi yüksekliği yanlışlıkla 0 yazılmış gerçek binalar da var.
+- `under` yer altındaki istasyon ve çarşıları listeler: enlem, boylam, yarıçap ve haritadaki yükseklik (verilmezse 0). Oyun o dairede tam bu yükseklikteki hattı çizmez. Genel kural olamaz: Carnegie Hall gibi yüksekliği yanlışlıkla 0 yazılmış gerçek binalar da var.
 - `lowRise` (isteğe bağlı) iki tam katlık cepheleri listeler: villa, bungalov, sütunlu sıra. Bunlar hiçbir zaman üçüncü katta kesilmez, hücrenin 1,4 katına kadar biraz gerilir, daha yüksek binada yerini `modern` duvarlardan birine bırakır. `terrace` (isteğe bağlı) üstündeki eski blokların çoğunun düz çatılı olduğu yüksekliktir, verilmezse `pitched` yüksekliği geçerlidir.
 - `tiled` üç oran taşır: eski binalar, yeni binalar, evler. İsteğe bağlı dördüncü oran, `pitched` yüksekliğini aşan eski
   binalar içindir. Batı, Doğu ve Güney Afrika'da yüksek eski bloklar böylece sac çatı yerine teras alır.

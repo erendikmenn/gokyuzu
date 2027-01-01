@@ -396,8 +396,8 @@ const karakoram=[
  *          one is for the old buildings higher than `pitched` allows
  * palaces  [lat, lon, metres, height]: buildings whose outline the map hides
  *          though their parts are incomplete. It is drawn from the ground up
- * under    [lat, lon, metres]: stations and a bazaar below the ground. The map
- *          gives their outline no height, and none is drawn there
+ * under    [lat, lon, metres, height]: stations and a bazaar below the ground.
+ *          An outline of this height on the map (default: none) is not drawn
  * clay     true: the roof's picture itself is red and its tints are nearly
  *          neutral. Until it is there the roof is of red tiles, otherwise of
  *          grey gravel, which takes the red of a tint as well as that of slate
@@ -2269,8 +2269,8 @@ export const regions=[{
     ...[[22.54,88.37,9500],[22.587,88.32,3500]].map(at=>[...at,['bengal_barred','bengal_kolkata','bengal_barred','bengal_puran','bengal_barred'],[6,13],.1]),
     ...[[23.712,90.408,1700],[23.62,90.5,1200]].map(at=>[...at,['bengal_puran','bengal_barred','bengal_puran','bengal_facing'],[8,18],.05]),
     ...[[23.79,90.4,10000],[22.35,91.82,5000]].map(at=>[...at,['bengal_facing','bengal_barred','bengal_barred','bengal_facing','bengal_barred'],[9,20],.08])],
-  // Kolkata: the Writers' Buildings, the High Court, Howrah Station; Dhaka: Curzon Hall, Ahsan Manzil.
-  places:[[22.5738,88.3493,75,'stone'],[22.5687,88.3437,60,'stone'],[22.5828,88.3423,110,'stone'],[23.7274,90.4018,55,'stone'],[23.7086,90.406,40,'stone']],
+  // Kolkata: the Writers' Buildings, the High Court, Howrah Station, the tower The 42; Dhaka: Curzon Hall, Ahsan Manzil.
+  places:[[22.5738,88.3493,75,'stone'],[22.5687,88.3437,60,'stone'],[22.5828,88.3423,110,'stone'],[23.7274,90.4018,55,'stone'],[23.7086,90.406,40,'stone'],[22.54839,88.34976,20,'glass']],
   age:.14,
   rise:[5,13],
   tiled:[.08,.05,.8,.02],
@@ -2333,8 +2333,8 @@ export const regions=[{
   // General Post Office, the Museum, Crawford Market; Mysore Palace, the
   // Vidhana Soudha, the High Court of Chennai and its Central Station.
   places:[[18.9298,72.8301,70,'stone'],[18.9312,72.8302,60,'stone'],[18.9408,72.834,60,'stone'],[18.9388,72.8371,50,'stone'],[18.9269,72.8327,60,'stone'],[18.9474,72.8345,60,'stone'],[12.3053,76.6543,75,'stone'],[12.9796,77.5907,110,'stone'],[13.0869,80.288,110,'stone'],[13.0825,80.2755,90,'stone']],
-  // Bengaluru: five metro stations and the Palike Bazaar.
-  under:[[12.97594,77.56581,60],[12.96678,77.57468,60],[12.97424,77.58379,90],[12.9613,77.57506,120],[12.97539,77.57229,90],[12.97177,77.53771,50]],
+  // Bengaluru: seven metro stations and the Palike Bazaar.
+  under:[[12.98395,77.60227,15,5],[12.97648,77.60848,15,5],[12.97594,77.56581,60],[12.96678,77.57468,60],[12.97424,77.58379,90],[12.9613,77.57506,120],[12.97539,77.57229,90],[12.97177,77.53771,50]],
   age:.14,
   rise:[5,12],
   tiled:[.28,.05,.35,.03],
@@ -2379,7 +2379,7 @@ export const regions=[{
     [28.46,77.07,5.7],[23.03,72.52,4],[28.72,77.1,3.8],[28.585,77.05,3.6],[28.57,77.34,4.3],[28.665,77.285,4.3],[25.6,85.12,4.7],
     [28.652,77.187,2.5],[28.695,77.185,3]],
   // Connaught Place; Shahjahanabad; the pink of Jaipur, the blue of Jodhpur, the
-  // gold of Jaisalmer; the old towns of the plain; New Delhi's
+  // gold of Jaisalmer; the white arcades around the Golden Temple; the old towns of the plain; New Delhi's
   // bungalows; the colonies of the south, the boards' flats of Rohini, Dwarka and
   // Noida; the brick of the Yamuna's far bank.
   quarters:[[28.6325,77.2195,430,['north_india_colonnade'],[7.6,9.9]],
@@ -2387,6 +2387,7 @@ export const regions=[{
     [26.923,75.824,1600,[['north_india_haveli',pinkCity]],[8,13]],
     [26.297,73.02,1300,[['north_india_haveli',blueCity],['north_india_haveli',blueCity],'north_india_haveli'],[6,11]],
     [26.913,70.913,700,[['north_india_haveli',goldCity]],[5,11]],
+    [31.61996,74.8765,165,['north_india_colonnade'],[7.6,9.9]],
     ...[[24.58,73.684,1200],[25.309,83.01,1500],[26.863,80.915,1500],[27.181,78.017,1300],[23.025,72.588,1500],[31.626,74.876,1200],[26.468,80.352,1200],[27.504,77.685,1000],[21.197,72.828,1000]].map(at=>[...at,['north_india_haveli','north_india_haveli','north_india_bare','north_india_haveli','north_india_boards'],[7,14]]),
     [28.6,77.212,2500,['north_india_colonnade','north_india_colonnade','north_india_floors','north_india_colonnade'],[4.6,8]],
     ...[[28.545,77.225,4800],[28.46,77.07,7500],[23.03,72.52,5000]].map(at=>[...at,['north_india_floors','north_india_floors','north_india_boards','north_india_floors'],[8,15]]),
@@ -2394,10 +2395,11 @@ export const regions=[{
     ...[[28.665,77.285,5500],[25.6,85.12,6000]].map(at=>[...at,['north_india_bare','north_india_boards','north_india_bare'],[6,13]])],
   // Delhi: the Red Fort, the Secretariats, the round Parliament and the new
   // one, the National Museum, Akshardham; the fort of Agra; the City Palace and the Hawa Mahal of Jaipur;
-  // the Bara Imambara; the High Court of Allahabad.
-  places:[[28.6562,77.241,260,'castle'],[28.653,77.2412,260,'castle'],[28.659,77.2412,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,'castle'],[26.9258,75.8237,80,'stone'],[26.9239,75.8267,25,'stone'],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone']],
-  // Metro stations: New Delhi, Rajiv Chowk below the park of Connaught Place, Chandni Chowk.
-  under:[[28.6414,77.22053,90],[28.6328,77.21932,90],[28.65751,77.23662,60]],
+  // the Bara Imambara; the High Court of Allahabad; the fort of Jodhpur, whose
+  // palaces are no blue houses; the Jaipur Column.
+  places:[[28.6562,77.241,260,'castle'],[28.653,77.2412,260,'castle'],[28.659,77.2412,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,'castle'],[26.9258,75.8237,80,'stone'],[26.9239,75.8267,25,'stone'],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[26.2983,73.0192,60,'stone'],[26.29944,73.01964,20,'stone'],[28.61425,77.2018,10,'arch']],
+  // Metro stations: New Delhi, Rajiv Chowk below the park of Connaught Place and its platform, Chandni Chowk, Jama Masjid.
+  under:[[28.6414,77.22053,90],[28.6328,77.21932,90],[28.63316,77.21943,8,5],[28.63238,77.21915,8,5],[28.65751,77.23662,60],[28.65001,77.23768,15,5]],
   age:.14,
   rise:[5,12],
   tiled:[.97,.93,.97],
@@ -2590,11 +2592,11 @@ export const wholePalace=(plan,lat,lon)=>{
   const r=regionAt(lat,lon);
   return r&&around(r.palaces,lat,lon,plan);
 };
-/** An outline without a height lies under the ground here. Elsewhere most of
- * them are ordinary buildings whose height was left at zero. */
+/** Does this outline lie under the ground? Most of those without a height are
+ * ordinary buildings, so that each station is listed. */
 export const underground=(plan,lat,lon)=>{
   const r=regionAt(lat,lon);
-  return !!r&&!!around(r.under,lat,lon,plan,undefined,2);
+  return !!r&&!!around(r.under,lat,lon,plan,(high=0)=>high===plan.height,2);
 };
 export const noFactory=noHall;
 

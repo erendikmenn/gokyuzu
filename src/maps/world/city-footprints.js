@@ -78,7 +78,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       }
       const u=(x0+x1)/2,v=(z0+z1)/2;
       // No roof over a metro station below a park. The archive keeps its rank.
-      if(sets&&tags.render_height===0&&underground({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon))continue;
+      if(sets&&tags.render_height<=5&&underground({height:tags.render_height,cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon))continue;
       (hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
       // A palace of which the map has only a few parts keeps its outline.
       const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
