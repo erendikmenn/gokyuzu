@@ -49,6 +49,14 @@ const plans=Array.from({length:6},(_,k)=>{
     return Math.max(0,Math.round(y));
   };
   const reach=(...list)=>{const m=mesh(...list);return list.map((_,i)=>lowest(m,i+1,-13,90));};
+  // The metro station below Connaught Place is in the archive and not drawn.
+  {
+    const lat=28.63317,lon=77.21932,fx=(lon+180)/360*16384,fy=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192,x=Math.floor(fx),y=Math.floor(fy);
+    const at=(u,v,height,rank)=>({points:[[-30,-30],[30,-30],[30,30],[-30,30]].map(([a,b])=>({x:Math.round(u+a),y:Math.round(v+b)})),height,base:0,rank,seed:rank,style:styleFor(block(0,0,9),0,0,false)});
+    const list=[at(300,300,40,0),at((fx-x)*1024,(fy-y)*1024,10.5,1),at(700,200,9,2)];
+    const page=skylinePage(Uint8Array.from(packPage(x>>3,y>>3,[packCell(x,y,list)])).buffer,{x:x>>3,y:y>>3})[0];
+    assert.deepEqual([...skylineMesh(page).ranks],[0,2]);
+  }
   const house=block(700,0,90),crown=block(500,100,140),shaft=block(503,0,100,10);
   assert.deepEqual(reach(crown,house,shaft),[0,0,0]);
   assert.deepEqual(reach(block(500,140,180),house,crown,shaft),[0,0,0,0],'the crown stands on a part that is raised too');

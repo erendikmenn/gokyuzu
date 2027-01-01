@@ -125,6 +125,12 @@ export function figure(m,x,y,z,h,col) {
   m.tower(x,y+h*.82,z,h*.075,h*.18,h*.05,col,5);
 }
 
+/** A string course of height h that stands d out from the wall, with its top. */
+export function ledge(m,p,w,y,h,d,col) {
+  panel(m,p,0,y,w,h,d,col);
+  if(m.detail)m.face(col,p(-w/2,y+h,d),p(w/2,y+h,d),p(w/2,y+h),p(-w/2,y+h));
+}
+
 /** A flag seen from both sides, stripes from top to bottom. */
 export function flag(m,x,y,z,colours,w=4.2,h=2.6) {
   m.beam([x,y-8,z],[x,y+h,z],.09,0xd8dadb);

@@ -58,6 +58,12 @@ function receive(mat, { map, grid }) {
   };
 }
 
+// The same program without a survey, to be linked before an apron needs it.
+export function rampReceiver(material) {
+  receive(material, { map: new THREE.Texture(), grid: new THREE.Vector4() });
+  return material;
+}
+
 // Meshes share the local xz frame and lifetime of the apron. The airport
 // streamer disposes geometries even where materials are shared or cached.
 export function lightRamp(floods, meshes, height, gain = 1) {

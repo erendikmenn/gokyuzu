@@ -137,6 +137,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
   const place=regionalPlace(country,{cx,cz,height},lat,lon);
   if(place) {
     wall=named[place.wall]||place.wall;roof=named[place.roof]||place.roof;
+    // The same top 8 bits as in the far layer.
+    if(place.tints)paint=[place.tints[(key>>>24)%place.tints.length]];
   } else if(freeWall) {
     wall=named.roof_gravel;roof=named.roof_gravel;paint=[rampart[(key>>>24)%rampart.length]];
   } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {
@@ -177,7 +179,10 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
   }
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   if(region&&!place&&roof===named.roof_tile)roof=region.roof;
-  if(region?.deck&&roof===named.roof_tar&&!tags['roof:material'])roof=named[region.deck];
+  if(!place&&!tags['roof:material']&&region?.deck&&roof===named.roof_tar)roof=named[region.deck];
+  // A country with a set of its own has parking bays on its car parks only.
+  // No roof:material names this cell, so that nothing stated is lost.
+  if(country&&roof===named.roof_concrete&&wall!==named.parking)roof=named[country.deck||'roof_gravel'];
   const painted=!place&&!freeWall&&!tags['roof:material']&&deckTint(region,roof,key>>>24);
   if(painted)roof=named[region.deck];
   const [most,highest]=region?.pitched||[450,16];
@@ -209,4 +214,4 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
 // or two windows. Only narrower walls stay blank.
 export const tooNarrow=(cell,length)=>length<(cell.slim?.13:cell.regional&&cell.floors&&!cell.whole?.27:.55)*cell.width;
 export const repeats=(cell,length)=>length<.55*cell.width ? tooNarrow(cell,length)||!cell.regional?length/cell.width:length<.27*cell.width?.25:.5 : Math.max(1,Math.round(length/cell.width));
-export const storeys=(cell,height)=>cell.floors>0 ? Math.max(1,Math.round(height*cell.floors/cell.height))/cell.floors : height/cell.height;
+export const storeys=(cell,height)=>cell.floors>0 ? Math.min(cell.low?cell.floors:Infinity,Math.max(1,Math.round(height*cell.floors/cell.height)))/cell.floors : height/cell.height;

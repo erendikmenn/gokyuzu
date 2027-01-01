@@ -121,6 +121,9 @@ go({ ...air, airspeed: 74 }, 5); assert.ok(!out() && !open(), 'the door is shut 
 roll(75, .1); go({ airspeed: 75, wheelSpeed: 75, ...MAX }, 1);
 assert.ok(node('chute').position.toArray().every(Number.isFinite), 'let go before it was out');
 for (const v of [{ airspeed: 0 }, { ...air, airspeed: 150 }]) { again(); roll(75, 2); assert.ok(out() && open()); go(v); assert.ok(!out() && !open(), 'a new start: packed'); }
+// the stand-in of a start in the air holds its struts still and tells the loads apart (aircraft-lod.js): the chute waits for the nose wheel there too
+again(); go({ airspeed: 75, wheelSpeed: 75, loads: [0, .6, .6] }, 2); assert.ok(!out() && !open(), 'not with the nose up');
+go({ airspeed: 70, wheelSpeed: 70, loads: [.3, .4, .4] }, 2); assert.ok(out() && open(), 'out with the nose wheel down');
 // the same with the flight model: approach, touch-down, roll-out
 {
   const ELEV = 4, ends = [{ ident: '36', x: 0, z: 0, headingTrue: 0 }, { ident: '18', x: 0, z: -4000, headingTrue: 180 }];

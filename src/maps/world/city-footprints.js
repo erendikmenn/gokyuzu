@@ -4,7 +4,7 @@
 import { heightSurvey,heightTags } from './city-height-survey.js';
 import { classifyRings } from '@mapbox/vector-tile';
 import { dimensions, featureSeed } from './city-styles.js';
-import { regionalHeight,wallShape,wholePalace } from './city-regions.js';
+import { regionalHeight,underground,wallShape,wholePalace } from './city-regions.js';
 
 function signedArea(ring) {
   let sum=0;
@@ -57,6 +57,22 @@ const touches=(rings,near,scale)=>near.length>0&&rings[0].some(a=>near.some(q=>q
   return Math.hypot(a.x-c.x-t*dx,a.y-c.y-t*dy)*scale<.6;
 })));
 
+// Does a bridge or an elevated road pass over this outline, or a lane beside it?
+function spanned(rings,x0,z0,x1,z1,spans,extent,scale) {
+  return spans.some(([a,b,size,side])=>{
+    const pad=side/scale,k=extent/size,ax=a.x*k,ay=a.y*k,dx=b.x*k-ax,dy=b.y*k-ay;
+    if(Math.min(ax,ax+dx)>x1+pad||Math.max(ax,ax+dx)<x0-pad||Math.min(ay,ay+dy)>z1+pad||Math.max(ay,ay+dy)<z0-pad)return false;
+    const near=p=>{
+      const t=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1)));
+      return Math.hypot(p.x-ax-t*dx,p.y-ay-t*dy)<pad;
+    };
+    if(rings[0].some(near))return true;
+    const n=Math.ceil(Math.hypot(dx,dy)*scale/4)||1;
+    for(let i=0;i<=n;i++)if(within(rings,ax+dx*i/n,ay+dy*i/n))return true;
+    return false;
+  });
+}
+
 // The packer of the skyline archive keeps the source heights (sets=false).
 export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
@@ -77,11 +93,13 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
       const u=(x0+x1)/2,v=(z0+z1)/2;
-      (hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
+      // No roof over a metro station below a park.
+      const sunken=sets&&tags.render_height<=5&&underground({height:tags.render_height,cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
+      if(!sunken)(hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
       // A palace of which the map has only a few parts keeps its outline.
       const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
       if(hidden&&!whole)continue;
-      zones.clearBuilding(x0,z0,x1,z1,extent);
+      if(!sunken)zones.clearBuilding(x0,z0,x1,z1,extent);
       // MVT has an overlap margin. Exactly one cell owns the centre, even
       // when a building straddles 180 degrees or a north/south cell edge.
       if(u<0||v<0||u>=extent||v>=extent)continue;
@@ -108,10 +126,13 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
       // The score keeps the height of the source: its order is the rank in
-      // the skyline archive.
+      // the skyline archive, which has the station as well.
+      if(sunken){result.push({tags,key,score,sunken});continue;}
       // A pontoon or a boat on a river stays as low as it is. A courtyard
-      // with a pool belongs to no boat.
-      const height=sets&&!whole&&dims.height===5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      // with a pool belongs to no boat. Nor does a house grow through a bridge,
+      // but the hall of a large station has the tracks and ramps inside.
+      let height=sets&&!whole&&dims.height<=5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
+      if(height>dims.height&&area<10000&&zones.spans?.length&&spanned(rings,x0,z0,x1,z1,zones.spans,extent,scale))height=dims.height;
       result.push({rings,tags,area,corners,cx,cz,key,zone,height,base:dims.base,score});
       if(slim)result.at(-1).freeWall=true;
       if(sets&&!hidden&&wallShape({area,perimeter,...dims,rings,tags},true))
@@ -157,14 +178,16 @@ export function footprints(layer,span,x,y,zones,sets=true) {
     });
   }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
-  if(!palaces.length)return result;
-  // The skyline archive has no outline of a palace, but its lower parts:
-  // place counts the buildings of the archive up to this one.
+  if(!palaces.length&&!result.some(p=>p.sunken))return result;
+  // The skyline archive has no outline of a palace, but its lower parts, and
+  // it has what lies underground: place counts the buildings of the archive
+  // up to this one.
   let place=0;
   for(const p of result)p.place=p.tags.hide_3d?place:++place;
   // The lower parts of a palace share the walls of its outline. Battlements
   // go up and down with the wall below them.
   return result.filter(p=>{
+    if(p.sunken)return false;
     if(p.tags.hide_3d)return true;
     const q=palaces.find(q=>within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2));
     if(q?.slim&&p.base>=q.height-1)p.freeWall=true;

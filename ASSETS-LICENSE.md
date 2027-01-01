@@ -105,7 +105,7 @@ The country building sets of the world map (`src/maps/world/regions/`, rendered 
 use these photographs of [Poly Haven](https://polyhaven.com/license), which are **CC0** (public domain dedication, no
 attribution required). They may be reused under CC0 whatever this file says about the finished cells:
 
-- roof tiles of `italy_coppi`, `spain_teja` and `greece_tiles`: [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02), Amal Kumar;
+- roof tiles of `italy_coppi`, `spain_teja`, `greece_tiles`, `south_india_tiles` and `sri_lanka_tiles`: [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02), Amal Kumar;
 - brightness and relief of the plaster walls: [Yellow Plaster](https://polyhaven.com/a/yellow_plaster), Rob Tuytel;
 - roof slates of `uk_slate`: [Grey Roof 01](https://polyhaven.com/a/grey_roof_01), Rob Tuytel.
 
