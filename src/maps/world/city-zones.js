@@ -87,6 +87,23 @@ export function cityZones(layers,span) {
       }
     }
   }
+  let platforms=null;
+  const stop=(a,b)=>(platforms??=new Uint8Array(N*N)).fill(1,a,b);
+  const platform=t=>t.subclass==='platform'&&t.brunnel!=='tunnel'&&!(t.layer<0);
+  polygons(lines,t=>platform(t)?1:0,stop);
+  // Many platforms are mapped as a line only.
+  for(let i=0;i<(lines?.length||0);i++) {
+    const f=lines.feature(i);
+    if(f.type!==2||!platform(f.properties))continue;
+    const ratio=N/lines.extent;
+    for(const line of f.loadGeometry())for(let j=1;j<line.length;j++) {
+      const a=line[j-1],dx=line[j].x-a.x,dy=line[j].y-a.y,count=Math.ceil(Math.hypot(dx,dy)*ratio*2)||1;
+      for(let t=0;t<=count;t++) {
+        const u=Math.floor((a.x+dx*t/count)*ratio),v=Math.floor((a.y+dy*t/count)*ratio);
+        if(u>=0&&u<N&&v>=0&&v<N)stop(v*N+u,v*N+u+1);
+      }
+    }
+  }
   const step=span/N;
   const index=(x,z)=>Math.floor(z/step+N/2)*N+Math.floor(x/step+N/2);
   return {
@@ -97,6 +114,7 @@ export function cityZones(layers,span) {
       for(let i=first;i<last;i++)vegetation.fill(0,i*N+start,i*N+end);
     },
     submerged:banks?.submerged??dry,
+    platform(x,z) { return !!platforms?.[index(x,z)]; },
     landUse(x,z) { return zones[land[index(x,z)]]||''; },
     // The middle of a boulevard is farther from its fronts than that of a
     // lane, and its mapped pavement lies in between. wide: the reach for main

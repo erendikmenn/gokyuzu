@@ -38,7 +38,14 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   const out = cabin(); f.warnings = { stall: true };
   for (let i = 0; i < 20; i++) tick(a, f, 'exterior');
   assert.equal(cabin(), out, 'outside nothing gives way');
-  a.setVolumes({ voice: 0 });
+  f.warnings = {}; for (let i = 0; i < 160; i++) tick(a, f);
+  a.play('apDisconnect'); await wait(5);
+  tick(a, f); assert.ok(cabin() < 0.95 * quiet && cabin() > 0.7 * quiet, 'it gives way gently, not at once');
+  for (let i = 0; i < 12; i++) tick(a, f);
+  assert.ok(a.debug().apd && cabin() < 0.7 * quiet, 'room for the autopilot warning too');
+  for (let i = 0; i < 160; i++) tick(a, f);
+  assert.ok(!a.debug().apd && Math.abs(cabin() / quiet - 1) < 0.03, `back after it: ${cabin()} of ${quiet}`);
+  f.warnings = { stall: true }; a.setVolumes({ voice: 0 });
   for (let i = 0; i < 80; i++) tick(a, f);
   assert.ok(Math.abs(cabin() / quiet - 1) < 0.03, 'nor for a warning turned down to nothing');
 }
@@ -68,6 +75,20 @@ for (const id of new Set([...AIRCRAFT_IDS, 'a350'])) {      // ---- every loop o
   await a.loadAircraft('uh60'); await a.loadAircraft('f16'); await wait(200);
   assert.equal(net.asked.filter((u) => u.includes(file)).length, 1, 'asked for once, also after a change of aircraft');
   assert.ok(LOOPS[key] && LOOPS[cabin]); net.gone = null; globalThis.fetch = real;
+}
+{ // ---- a browser that cannot play AAC, or fails at it: the cabin, which the asset pack lacks, comes as MP3, with its loop and its level
+  const file = 'loops/f16/cabin', decode = AudioContext.prototype.decodeAudioData;
+  for (const can of ['', 'probably']) {
+    globalThis.Audio = class { canPlayType() { return can; } };
+    AudioContext.prototype.decodeAudioData = function (d) { return /\.m4a/.test(d.file) ? Promise.reject(new Error('no AAC')) : decode.call(this, d); };
+    sources.length = net.asked.length = 0;
+    const a = await listen('f16'), f = flight(await spec('f16')); await wait(200); for (let i = 0; i < 20; i++) tick(a, f);
+    const own = sources.filter((s) => s.loop && s.started !== undefined && s.buffer?.file?.includes(file));
+    assert.ok(own.length === 1 && own[0].buffer.file.endsWith(`${file}.mp3?v=${LOOPS['f16/cabin'].mp3}`), JSON.stringify(net.asked.filter((u) => u.includes('cabin'))));
+    assert.ok(own[0].loopStart === 0.1 && Math.abs(own[0].loopEnd - 6.1) < 1e-6 && layer(a, 'cabin').g > 0.05);
+    assert.equal(net.asked.some((u) => u.includes(`${file}.m4a`)), !!can);
+  }
+  AudioContext.prototype.decodeAudioData = decode; globalThis.Audio = class { canPlayType() { return 'probably'; } };
 }
 { // ---- … and a word of the code that is gone: the pack's
   const key = 'b737/v_pullup', real = globalThis.fetch;

@@ -10,6 +10,14 @@ node tools/serve.mjs 5173 --assets-from --online
 
 Open `http://<this computer's address in the home network>:5173`, pick an aircraft and a start, press **Online**, open the room and send the invite link from the panel at the top left. The published site has no rooms, so the button does not show there.
 
+Or with one command, from any branch: the version on GitHub's `main` in a folder of its own, which prints the address to open and is gone again with Enter, Ctrl+C or the window, or after half an hour without anybody and four hours in any case (`tools/online/home.mjs`):
+
+```
+d=$(mktemp -d); git fetch origin main && git show origin/main:tools/online/home.mjs > "$d/home.mjs" && node "$d/home.mjs"; rm -rf "$d"
+```
+
+A page opened through a private network that runs over the internet (Tailscale, a VPN) loads, but gets no rooms: see "Limits".
+
 ### When the link does not open
 
 - Both devices have to be in the same home network. A guest Wi-Fi is another network, and so is mobile data.
@@ -40,7 +48,7 @@ Open `http://<this computer's address in the home network>:5173`, pick an aircra
 
 **The others are drawn a little in the past.** Records are stamped with the flight's own clock, and start anew where a slow frame or a hidden page made the flight fall behind the time. The server passes records on 60 times a second. Each page shows a player one record interval plus the line's own unevenness behind the newest record, 60 to 300 ms, and moves between records on a cubic through both places and speeds. Past the newest record the aircraft goes on turning for a second, flies straight for two more, then is hidden until something comes.
 
-**Drawing.** Everybody who flies the same type shares its small model (0.2 to 1.5 MB): one instanced draw per material, however many they are, and none for a type that is a speck. Somebody moving within 3 km keeps the picture at its full rate and the shadows going while the own aircraft stands. No light is added to the scene. Other players never ask for a piece of the map; the world streams around the own aircraft only, also after "Fly there".
+**Drawing.** Everybody who flies the same type shares its small model (0.2 to 1.5 MB): one instanced draw per material, however many they are, and none for a type that is a speck. Somebody moving within 3 km keeps the picture at its full rate and the shadows going while the own aircraft stands. No light is added to the scene. Other players never ask for a piece of the map; the world streams around the own aircraft only, also after "Fly there". A new type is read and linked beside the flight, both sides of its canopy included, and then drawn for the first time one mesh a frame, too small to be seen, before it shows (behind the loading screen all in one): what the first draw still costs does not fall into one frame, also not into the one after the big map closes.
 
 **What they carry.** The load travels as text (`src/weapons/carry.js`, at most 200 characters), once after the flight is made and again with every entry, never with the places. The server and every page that draws it keep it only where it fits that aircraft's stations (`sharedLoad`); anything else is nothing. One more instanced draw for each different load, and its file (2.4 MB) when the first player with one is in the room; a phone draws the copies for afar.
 
@@ -75,6 +83,8 @@ On a Mac mini (M4), everything on the one machine, other work running beside it,
 | with seven | 16.7 / 16.8 / 16.8 ms | 3.3 / 5.5 ms | 0.6 ms | 6.2 / 11.3 ms |
 
 About 110 to 200 more draw calls. The card's times come from a browser that lowers its clock when there is little to do: compare within a row's kind only. One of several earlier looks, with other programs busy, had a single wait of 0.2 s while seven came in at once at night.
+
+**Seven coming at once on Windows** (Chrome, Direct3D 11, 1920 × 1080, 1 January 2027, three entries each way, ten seconds from the first one): the longest frame was 145 to 158 ms on a GeForce RTX 3060 at high and 121 to 182 ms on the processor's own Radeon at low, and is 30 to 36 ms in four of six and 49 and 55 ms in the others. Joined while the big map was open, they cost 61 and 30 ms when it closed. three's `compileAsync` waits for the last program of a material only; the NF-5's canopy has two, and the frame that first drew it waited for the other (`src/core/shadow-programs.js`).
 
 **The line** (`tools/online/measure.mjs`, eight players weaving at up to 11 g, 20 s for each line, one run, loss made as TCP shows it, in both directions). Off the path and attitude are against the moment that was meant to be shown:
 

@@ -34,7 +34,9 @@ A film was left out when its rotor turned at the wrong rate for its caption (a U
   away. They are 16 % wide now (`growl()`).
 - **Cockpits carry lines, not wind.** The P-8A stands on the orders of its 79 Hz fan shaft, the F-16 on 111, 211, 401 and 1787 Hz. Hence the `cabin`
   loops, whose orders keep one phase (`order_set()`).
-- **The rotor strikes.** Beside a hovering UH-60 300-4000 Hz pulse as deeply as the lows, and one strike is not as strong as the next.
+- **The rotor strikes.** Beside a hovering UH-60 300-4000 Hz pulse as deeply as the lows, and one strike is not as strong as the next. The hiss of the tail rotor
+  swells with each of its four blades, 79 times a second (it did so with every other one, 39.5). At full torque the strikes outside peak up to 3.5 dB higher than
+  the old ones and go into the limiter for about 0.5 % of the time 30 m beside it, as an F-16's burner does; the loudness is the old one within 1 dB, so the level stayed.
 - **The high notes go first with distance**, and a jet that comes closer is louder than one that goes: what is heard is the
   angle of the place the sound left. `em.cos` in `src/audio/index.js` is the angle of now, and the delay line behind those gains brings it with the sound.
 
@@ -82,7 +84,7 @@ The same listener, the same way. Next to a recording:
 
 | | |
 |---|---|
-| 737 ground proximity words, P-8A film | 50 … 10: the new takes 7.5, the old ones 6. "Five hundred, approaching minimums": it took the old ones for the recording |
+| 737 ground proximity words, P-8A film | 50 … 10: the new takes 7.5, the old ones 6. "Five hundred, approaching minimums": it took the old ones for the recording. Heard again, three times: twice it would ship the new ones, once the old; within a whole landing's calls the old "five hundred" sticks out (6-8 of 10: hurried, thin), the new one does not (2 at most). So the new ones stay |
 | A320 callouts, two A319 cockpit films on Commons | 7-8; "hundred above, minimum" were taken for the recording. Unchanged |
 | A320 autopilot disconnect, the same film; 737 configuration horn, P-8A film | 8 and 8.5. Unchanged |
 | Near thunder, [616992](https://freesound.org/s/616992/), [567945](https://freesound.org/s/567945/), [717907](https://freesound.org/s/717907/) (all CC0) | 4-5.5 before, 7-9 after (closer, brighter, single echoes); once the new one was taken for the recording |
@@ -120,9 +122,10 @@ have tones where the F-16 speaks. These now follow the setting of the voices in 
 the critical ones, none with voices off.
 
 **Open.** The 401 Hz line of the F-16's cockpit may be its 400 Hz electrical supply, which would not follow the engine as the game's does; one recording at one power
-cannot tell. A browser that cannot play AAC gets the pack's WAV files; the pack has no `cabin` loop, so there the jets' cockpits are nearly silent.
+cannot tell. A browser that cannot play AAC gets the pack's WAV files, so the old loops, and only the `cabin` of the new ones (section 6).
 
 ## 6. Where the loops live
 
 `src/audio/loops/` in git, in place of the asset pack's files of the same name (`loops_in_code.py`), which
-play when one of these cannot be had.
+play when one of these cannot be had. The nine cabins, which the pack does not have, are there as MP3 too, for a browser that cannot play AAC
+(without them its cockpits were up to 9 dB too quiet).
