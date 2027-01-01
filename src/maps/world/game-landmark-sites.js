@@ -364,7 +364,7 @@ export const landmarkSites = [
   { id: 'shrine-melbourne', lon: 144.973446, lat: -37.830533, bearing: -20.3, bounds: [29,29], detailM: 1700 },
   // Auckland and Queenstown. The relief knows the slope of Bob's Peak only
   // coarsely, so the terminal has deep foundations.
-  { id: 'sky-tower', lon: 174.762185, lat: -36.848467, bearing: 0, bounds: [21,21], detailM: 3200 },
+  { id: 'sky-tower', lon: 174.762185, lat: -36.848467, bearing: 0, bounds: [20.4,21], detailM: 3200 },
   { id: 'auckland-museum', lon: 174.77781, lat: -36.860751, bearing: -.5, bounds: [45,72,-1], detailM: 2100 },
   { id: 'skyline-queenstown', lon: 168.64924, lat: -45.02643, bearing: -35, bounds: [60,39], detailM: 2100,
     parts: [[-62,-12,17,19]], skirtM: 40 },

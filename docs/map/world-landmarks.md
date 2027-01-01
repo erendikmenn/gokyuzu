@@ -711,6 +711,31 @@ Yerler ve izler OSM'dendir, alt yapıların izi birkaç köşeyle sadeleştirild
 
 Wat Arun ile Wat Phra Kaew `sacred: true` taşır. Gök Tapınağı bugün park ve müzedir, işaretli değildir. Çatı ve teras parçaları `landmark-eaves.js` içindedir (`tiled`, `storey`, `doubleRoof`, `terrace`, `flight`, `doorway`).
 
+## Sidney
+
+Yerler ve izler OSM'dendir. `tests/world-landmark-oceania.test.mjs` Avustralya ve Yeni Zelanda'daki on dört modelin boyunu, yönünü, temel derinliğini, havada kalan parçayı, uzak modelin gece ışığını ve aşağıdaki ana ölçüleri denetler. Opera binası ile Liman Köprüsü eskiden beri vardır.
+
+- **Sidney Kulesi**, 309 m: 6,7 m'lik gövde, altın renkli 31 m'lik başlık, 56 çelik halat ([işletme](https://www.sydneytowereye.com.au/media/mnojzxnr/ste-fact-sheet-2025.pdf)). Halatlar belde daralan iki ailedir, uzak modelde dokuzar tanedir. Ayağındaki alışveriş merkezi şehirde kalır. 4.820 ve 1.102 üçgen.
+- **Kraliçe Victoria Çarşısı**: 190 × 30 m kumtaşı, ortada 19 m'lik, tepesi 60 m'de bakır kubbe, çatıda 20 küçük kubbe ([Sidney Belediyesi](https://news.cityofsydney.nsw.gov.au/articles/celebrating-120-years-of-the-queen-victoria-building)). Kaynaklar boy için 58 ve 60 m verir. 11.162 ve 1.606 üçgen.
+- **Aziz Meryem Katedrali**: 107 m, sırt 30,3 m, orta kule 46,3 m, güneydeki iki külah 74,6 m ([katedral](https://stmaryscathedral.org.au/about-us/st-marys-cathedral/)). Kuzeydoğudaki toplantı salonu da modeldedir. 5.276 ve 1.942 üçgen.
+- **Crown Sydney**, 271,3 m: üç yapraklı plan tepeye kadar 60 derece döner ([WilkinsonEyre](https://wilkinsoneyre.com/projects/one-barangaroo)). Otelin yaprağı OSM'ye göre 110 m'de biter. Alt yapının boyu OSM'de 40 m'dir, fotoğraflarda daha alçaktır, modelde 27 m'dir. 9.913 ve 1.211 üçgen.
+
+## Melbourne
+
+- **Eureka Kulesi**, 297,3 m, 91 kat: üstteki on kat altın kaplama, iki yüzde kırmızı şerit ([Vikipedi](https://en.wikipedia.org/wiki/Eureka_Tower)). Yan kanatlar OSM'ye göre 177 ve 207 m'dir. 3.958 ve 992 üçgen.
+- **Australia 108**, 316,7 m: 69–71. katlarda dışa taşan altın yıldız ([ArchitectureAU](https://architectureau.com/articles/australia-108/), [Multiplex](https://www.multiplex.global/projects/australia-108/)). Beyaz kuşakların yeri fotoğraftandır. 7.403 ve 1.399 üçgen.
+- **Sanat Merkezi**: 10 m'lik direğiyle 162 m'lik kafes külah ve tiyatroların üstüne yayılan altın renkli etek. Kafesin sıklığı yaklaşıktır. OSM külahı 50 m'lik bir blok sayar. Kuzeydeki yuvarlak konser salonu (Hamer Hall) şehirde kalır. 6.062 ve 1.501 üçgen.
+- **Kriket Sahası** (MCG): 174 × 149 m saha, altı ışık kulesi 75 m, başlıklarıyla 85 m ([MCG](https://www.mcg.org.au/about/stadium-operations/light-towers)). Tribün halkası sadeleştirilmiş bir ovaldir, dışına taşan merdivenler çizilmedi. 3.688 ve 1.346 üçgen.
+- **Flinders Street İstasyonu**: 1910'un sarı ve kırmızı cephesi, bakır kubbe, 3,35 m'lik saat. Kubbenin ve saat kulesinin boyu için kaynaklar çelişir (64, 75 ve 91 m). İkisi de fotoğraflardan orantıyla ölçüldü: kubbe 50 m, saat kulesi 49,5 m. Bunlar tahmindir. Saat kulesi OSM'deki yerindedir. Peron çatıları şehirde kalır. 5.403 ve 1.810 üçgen.
+- **Kraliyet Sergi Binası**, 1880: 152 m'lik salon, 18,3 m'lik sekiz köşeli kubbe 68 m, bayrak direği 78 m. Kuzeydeki Melbourne Müzesi şehirde kalır. 10.382 ve 1.260 üçgen.
+- **Anma Anıtı** (Shrine of Remembrance): kuzeyde ve güneyde sekiz Dor sütunu, [basamaklı bakır çatı](https://www.shrine.org.au/shrine-stories-roof). Yayımlanmış bir boy bulunamadı. Tepedeki ışıklık tabandan yaklaşık 67 ayak (20,4 m) yukarıdadır ([koruma planı](https://images.heritage.vic.gov.au/attachment/64891)), çatı buna göre çizildi ve model 31,3 m'dir. OSM 5 m verir. 3.100 ve 1.018 üçgen.
+
+## Auckland ve Queenstown
+
+- **Gökyüzü Kulesi**, 328 m: 12 m'lik beton gövde, sekiz eğik ayak, 182–194 m arası seyir katları, 220 m'de üst kat, 92,6 m direk ([Engineering New Zealand](https://www.engineeringnz.org/programmes/heritage/engineering-heritage-records/buildings/auckland-sky-tower/)). Kumarhane ve otel şehirde kalır. 4.491 ve 1.410 üçgen.
+- **Savaş Anıtı Müzesi**: 1929'un sekiz sütunlu kuzey cephesi, 1960'ın güney eki, avlunun üstünde 48 m'lik dalgalı kubbe ([Engineering New Zealand](https://www.engineeringnz.org/programmes/heritage/engineering-heritage-records/buildings/auckland-war-memorial-museum/)). Yükseklikler fotoğraftan ölçüldü. 2.822 ve 758 üçgen.
+- **Teleferik istasyonu** (Skyline Queenstown), Bob's Peak'te. Ek bina [Mart 2026'da açıldı](https://skylineenterprises.co.nz/media-releases/skyline-queenstown-opens-new-extension/), eski üst yapının yerine yenisi yapılıyor ([proje](https://queenstown.skyline.co.nz/project-skyline/)). Model OSM'deki izi izleyen sade bir çizimdir, cephe ve boy yaklaşıktır. Dik yamaçta durduğu için temeli 40 m iner (`skirtM`). 554 ve 266 üçgen.
+
 ## Ankara
 
 `tests/world-landmark-ankara.test.mjs` sütunlar arasındaki boşlukları, merdivenleri, seyir katlarını, caminin kubbe ve şerefelerini ve alt yapıyla arazi uyumunu ölçer.

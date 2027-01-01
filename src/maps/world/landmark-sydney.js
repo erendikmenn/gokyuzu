@@ -112,7 +112,7 @@ export function queenVictoria(m) {
 // Gothic Revival in yellow sandstone. The nave runs north and south with its
 // two spires over College Street in the south.
 export function stMarys(m) {
-  const {detail,night,box,face}=m, stone=0xb39168, pale=0xc6a67b, shade=0x96764f, slate=0x6e7480, lead=0x7f9a90, glass=0x36404c, warm=0xc98f55;
+  const {detail,night,box,face}=m, stone=0xb39871, pale=0xc6ad85, shade=0x967c5a, slate=0x6e7480, lead=0x7f9a90, glass=0x36404c, warm=0xc98f55;
   m.floodlight(0xffcf90,(c,x,y)=>.5*Math.max(.15,1-y/80));
   const X=-.6, cz=-14, north=-54, south=46;
   const pinnacle=(x,z,y,w,h)=>{ box(x,y,z,w,h*.4,w,stone);box(x,y+h*.4,z,w*1.1,h*.6,w*1.1,pale,.06,.06); };
