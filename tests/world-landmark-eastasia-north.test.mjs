@@ -12,7 +12,7 @@ const all=[
   ['n-seoul-tower',37.551197,126.98822,null,236.7],['lotte-world-tower',37.512541,127.1026587,null,554.5],['building-63',37.5198504,126.9402485,321.7,null],['gyeongbokgung',37.578545,126.9769898,2.4,null],
   ['cctv-headquarters',39.9138112,116.4579677,0,234],['citic-tower',39.9115013,116.4602352,0,528],['birds-nest',39.991416,116.3904394,0,69],['grand-theatre',39.9033432,116.3835494,0,46.5],
   ['forbidden-city',39.9158959,116.3908148,357.8,35.2],['meridian-gate',39.9124792,116.3909856,357.8,null],['tiananmen',39.9073392,116.3912548,358.3,34.7],['temple-of-heaven',39.8822503,116.4066234,358,38.2],
-  ['wat-arun',13.7436921,100.4889018,341,81.85],['wat-phra-kaew',13.7515027,100.4926112,356.5,41],['chakri-maha-prasat',13.7500333,100.4912779,357,null],['maha-nakhon',13.7233555,100.5282242,340.1,314.2],
+  ['wat-arun',13.7436921,100.4889018,341,61.2],['wat-phra-kaew',13.7515027,100.4926112,356.5,41],['chakri-maha-prasat',13.7500333,100.4912779,357,null],['maha-nakhon',13.7233555,100.5282242,340.1,314.2],
 ];
 const lights={},point=new Vector3(),ray=new Ray();
 for(const [id,lat,lon,bearing,height] of all) {
@@ -195,10 +195,14 @@ for(const detail of [false,true]) {
   const kind=([r,g,b])=>{ const hi=Math.max(r,g,b),lo=Math.min(r,g,b);return hi-lo<.3*hi?'white':r===hi&&b>g&&g>.3*r?'pink':r===hi?(g>.35*r?'yellow':'red'):g===hi?'green':r>g*1.2?'purple':g>.65*b?'light':'blue'; };
   assert.deepEqual(seen.map(kind),want,'colours of the towers '+JSON.stringify(seen.map(c=>c.map(v=>+v.toFixed(2)))));t8.dispose();
 
-  // Wat Arun: four towers at the corners, a terrace at 5.2 metres.
+  // Wat Arun: four towers at the corners, a terrace at 5.2 metres, two more
+  // on the way up and a slim head, as on photographs.
   const w=measure('wat-arun',detail);
-  for(const x of [-21,21])for(const z of [-21,21])close(w.roof(x,z),34.5,.6,'corner tower');
-  close(w.roof(27,8),5.2,.1,'terrace over the river');w.dispose();
+  for(const x of [-21,21])for(const z of [-21,21])close(w.roof(x,z),26.7,.6,'corner tower');
+  close(w.roof(27,8),5.2,.1,'terrace over the river');
+  close(w.roof(3,11.8),12.7,.1,'first terrace of the tower');close(w.roof(3,8.5),20.4,.1,'second terrace of the tower');
+  for(const [y,d,o] of [[11,27.5,5],[19,20,5],[28,11,0],[36,9.2,0],[50,4,0]])across(w,y,o,o).forEach(v=>close(v,d,.7,'Wat Arun at '+y));
+  w.dispose();
 }
 assert.deepEqual(landmarkSites.filter(s=>s.sacred&&s.id.startsWith('wat-')).map(s=>s.id).sort(),['wat-arun','wat-phra-kaew']);
 console.log('PASS landmarks of Seoul, Beijing, Shanghai and Bangkok');

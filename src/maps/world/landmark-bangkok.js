@@ -43,17 +43,19 @@ export function watArun(m) {
   const china=m.night?[0xa98a55,0x937747,0xb1925c,0x866a41,0xa08350,0x7f6a45].map(glow):porcelain;
   // Terrace over the river bank.
   terrace(m,outwards([[-29,29],[29,29],[29,-29],[-29,-29]]),-12,base,{stone:0xc3bcaa,floor:0xaaa494,rail:0xd6d0bf},sides.flatMap(s=>[[0,s*29,3],[s*29,0,3]]));
-  // Central tower, 81.85 metres.
-  stack(m,0,0,[...bands(m,base-.5,16,17.4,16.4,9,china),[16,13.6,china[1]],...bands(m,16,25.5,13.4,12.5,8,china),[25.5,10.2,china[1]],
-    ...bands(m,25.5,33,10,9.2,6,china),[33,7.6,china[1]],...bands(m,33,45,7.3,6.9,8,china),
-    ...bands(m,45,53,6.9,7.2,6,china),...bands(m,53,61,7.1,6.1,6,china),...bands(m,61,67,6,4.6,5,china),...bands(m,67,71,4.3,2.6,3,china),[71.6,1.2,gold]]);
-  lathe(m,0,0,[[71.4,1.1],[74,.7,gold],[74.6,1.1,bright],[75.2,.6,bright],[81.85,.06,bright]],detail?10:5);
-  if(detail)for(const [x,z] of [[1,0],[-1,0],[0,1],[0,-1]])m.beam([0,75,0],[x*1.7,77.5,z*1.7],.2,bright);
+  // Central tower, 61.2 metres. Its profile comes from photographs, scaled by
+  // the corner towers, which stand 42 metres apart: two terraces with their
+  // parapets, a hollow slope, the body with the niches and a slim head.
+  stack(m,0,0,[...bands(m,base-.5,12.7,14.7,13.1,9,china),[12.7,10.6,china[1]],...bands(m,12.7,20.4,10.4,9.5,7,china),[20.4,7.5,china[1]],
+    ...bands(m,20.4,25.5,7.4,6.2,5,china),...bands(m,25.5,32,6,4.6,6,china),[32,3.6,china[1]],...bands(m,32,39,3.5,3.4,5,china),[39.4,3.9,china[1]],[40.4,3.6,china[0]],
+    ...bands(m,40.4,44,2.9,2.4,4,china),...bands(m,44,54.4,2.1,1.85,8,china),[55.6,1.5,china[0]],[56.4,.8,china[2]],[56.7,.3,china[0]]]);
+  lathe(m,0,0,[[56.3,.45],[57.2,.3,gold],[57.7,.7,bright],[58.1,.3,bright],[59.9,.15,bright],[60.1,.4,bright],[61.2,.04,bright]],detail?10:5);
+  if(detail)for(const [x,z] of [[1,0],[-1,0],[0,1],[0,-1]])m.beam([0,57.4,0],[x*.95,58.8,z*.95],.1,bright);
   // Steep stairs on the four sides, and a niche with its own small tower.
   for(const [i,s] of [[0,1],[0,-1],[1,1],[1,-1]]) {
     const at=(u,y,r)=>i?[s*r,y,-s*u]:[s*u,y,s*r];
-    for(const [r,y,R,Y] of [[20,base,16.2,16.05],[16,16,12.3,25.55]]) {
-      const w=2.1,n=detail?9:1;
+    for(const [r,y,R,Y] of [[17.9,base,12.9,12.75],[12.6,12.7,9.3,20.45]]) {
+      const w=1.7,n=detail?9:1;
       for(let k=0;k<n;k++) {
         const a=k/n,b=(k+1)/n,q=t=>r+(R-r)*t,h=t=>y+(Y-y)*t;
         if(n===1)face(0xd3cdbd,at(-w,y,r),at(w,y,r),at(w,Y,R),at(-w,Y,R));
@@ -62,24 +64,26 @@ export function watArun(m) {
       // Cheeks close the sides down to the terrace below.
       for(const e of sides) { const u=e*(w+.05),c=[at(u,y-.3,r+.1),at(u,y-.3,R-1),at(u,Y,R-1),at(u,Y,R),at(u,y+.9,r+.1)];if(e<0)c.reverse();for(let k=1;k<4;k++)face(0xc8c1af,c[0],c[k],c[k+1]); }
     }
-    const [x,,z]=at(0,0,7.6);
-    m.box(x,33,z,i?2.6:4.6,8,i?4.6:2.6,china[0],i?2:3.6,i?3.6:2);
+    const [x,,z]=at(0,0,3.3);
+    m.box(x,31.8,z,i?2.6:2.3,8.4,i?2.3:2.6,china[0],i?2.2:1.5,i?1.5:2.2);
     const p=wall(x,z,i?s:0,i?0:s);
-    panel(m,p,0,34,2,4.6,1.35,m.night?glow(0xd9a860):0x6d5a48);
-    stack(m,x,z,[[41,1.7],[43,1.5,china[3]],[46,1.3,china[0]],[49.5,.9,china[1]],[52,.1,gold]],false);
+    panel(m,p,0,33.6,1.1,3.2,1.3,m.night?glow(0xd9a860):0x6d5a48);
+    stack(m,x,z,[[40.1,.9],[41,.75,china[3]],[41.1,.6,china[0]],[43.7,.5,china[1]],[44.3,.3,china[0]],[45.2,.05,gold]],false);
   }
   // Four lesser towers at the corners, four pavilions between them.
   for(const s of sides)for(const t of sides) {
     const x=s*21,z=t*21;
-    stack(m,x,z,[...bands(m,base-.3,9.4,4.6,4.2,3,china),...bands(m,9.4,14,3.5,3.1,4,china),...bands(m,14,19,2.7,2.4,4,china),
-      ...bands(m,19,25,2.4,2.2,4,china),...bands(m,25,29,2,1.1,3,china),[30,.5,gold]],false);
-    lathe(m,x,z,[[29.8,.45],[31,.5,bright],[34.5,.05,bright]],detail?6:4);
+    stack(m,x,z,[...bands(m,base-.3,6.6,4.1,3.1,2,china),...bands(m,6.6,11.6,3,1.9,5,china),...bands(m,11.6,15.9,1.6,1.55,3,china),[16.2,1.8,china[3]],
+      ...bands(m,16.2,18,1.5,1.3,2,china),...bands(m,18,23.2,1.15,.95,4,china),[24.1,.5,china[0]],[24.4,.15,gold]],false);
+    lathe(m,x,z,[[24.2,.2],[25,.4,bright],[25.3,.12,bright],[26.7,.03,bright]],detail?6:4);
   }
-  for(const [x,z] of [[0,23.4],[0,-23.4],[23.4,0],[-23.4,0]]) {
-    stack(m,x,z,[...bands(m,base-.3,8.4,3.3,2.9,3,china)],false);
-    m.box(x,8.4,z,3.6,5.4,3.6,china[0]);
-    for(const s of sides) { panel(m,wall(x,z,0,s),0,8.7,1.7,3.8,1.9,m.night?glow(0xd9a860):0x6d5a48);panel(m,wall(x,z,s,0),0,8.7,1.7,3.8,1.9,m.night?glow(0xd9a860):0x6d5a48); }
-    stack(m,x,z,[[13.6,2.6],[14.2,2.6,china[5]],[15.4,1.8,china[3]],[15.8,2,china[0]],[17.2,1.3,china[3]],[17.6,1.4,china[0]],[19.6,.6,china[1]],[24,.06,gold]],false);
+  for(const [x,z,i] of [[0,23.6,0],[0,-23.6,0],[23.6,0,1],[-23.6,0,1]]) {
+    m.box(x,base-.3,z,i?4.8:8.4,1.1,i?8.4:4.8,china[1]);
+    m.box(x,base+.8,z,i?4:7.4,4.6,i?7.4:4,china[0]);
+    for(const s of sides)for(const u of detail?[-2.3,0,2.3]:[0])panel(m,wall(x,z,i?s:0,i?0:s),u,base+1.2,detail?1.2:3.6,3.4,2.1,m.night?glow(0xd9a860):0x6d5a48);
+    // Crossing roofs under a small spire.
+    m.box(x,base+5.4,z,i?4.6:8.2,2.2,i?8.2:4.6,china[5],i?.6:6,i?6:.6);
+    stack(m,x,z,[[base+5.4,2],[base+7.4,1.6,china[3]],[base+7.6,1.2,china[0]],[base+8.8,.7,china[3]],[base+9,.5,china[0]],[base+12.1,.06,gold]],false);
   }
 }
 
