@@ -39,11 +39,13 @@ export function depthStandIns(obj) {
 }
 
 // compileAsync waits for the last program of each material only. A see-through one with two sides (a canopy) has two, one for each side, and so
-// has one that meshes of different kinds share: the first draw waited for the other, 130 to 190 ms with Direct3D.
+// has one that meshes of different kinds share: the first draw waited for the other, 113 to 155 ms with Direct3D. Only what `obj` itself is
+// drawn with counts: a program of something else that is still linking (or never says that it is ready) holds nobody up.
 const linked = (p) => p.program === undefined || p.isReady();      // (or given back meanwhile)
 const waited = (renderer) => (obj, camera, scene) => {
-  const ready = renderer.compileAsync(obj, camera, scene), open = (renderer.info?.programs || []).filter((p) => !linked(p));
-  const rest = async () => { while (!open.every(linked)) await new Promise((go) => setTimeout(go, 10)); };
+  const ready = renderer.compileAsync(obj, camera, scene), open = new Set();
+  obj.traverse((o) => { for (const m of [].concat(o.material || [])) for (const p of (m && renderer.properties?.get(m).programs?.values()) || []) if (!linked(p)) open.add(p); });
+  const rest = async () => { while (![...open].every(linked)) await new Promise((go) => setTimeout(go, 10)); };
   return ready.then(async (x) => { await rest(); return x; });
 };
 
