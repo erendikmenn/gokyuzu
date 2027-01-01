@@ -174,6 +174,18 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
     assert.ok([...seen].every((o) => !Object.hasOwn(o, 'onAfterRender')));
     crafts.dispose();
   }
+  // the stores' file never comes: who joins later is seen all the same; a load that goes before its first draw holds nobody up
+  {
+    let give; const late = new Promise((go) => { give = go; }), balls = [];
+    const crafts = createCrafts({ scene: new THREE.Scene(), loader: { loadGLTF: () => late }, read: async (_, id) => { const { ready, id: _id, of, ...k } = kit(id); return k; } }), seen = (id) => !!crafts.kits.get(id)?.ready;
+    const show = async (picture, n, ...who) => { for (let i = 0; i < n; i++) { crafts.update(0.016, who, camera, at, 720); if (picture) crafts.root.traverseVisible((o) => { if (o.isInstancedMesh && o.count) { if (!o.boundingSphere) o.computeBoundingSphere(); o.onAfterRender(); } }); await wait(4); } };
+    await show(true, 3, list[0]); await show(true, 40, list[0], list[2]); assert.ok(seen('f16') && seen('f22'), 'no aircraft waits for the stores');
+    for (const x of crafts.kits.get('f16').parts) if (x.mesh.count) balls.push(x.mesh.boundingSphere.center.x); assert.deepEqual([...new Set(balls)], [50], 'sorted by its place, not by the speck\'s');
+    give({ scene: from }); await show(false, 40, list[0]);      // (ready for their first draw, no picture)
+    for (let i = 0; i < 12; i++) await show(false, 2, { ...list[0], stores: `1:aim120c${i & 1 ? ',2:aim9x' : ''}${i & 2 ? ',3:aim120c' : ''}${i & 4 ? ',7:aim120c' : ''}${i & 8 ? ',9:aim120c' : ''}` });
+    await show(true, 60, { ...list[2], aircraft: 'uh60' }); assert.ok(seen('uh60'), 'what went meanwhile holds nobody up');
+    crafts.dispose();
+  }
   const f = flight({ players: own }), g = flight(), told = []; for (const x of [f, g]) { x.online.crafts.update = (...a) => told.push(a[5]); x.online.show(clock(), 1 / 60); }
   assert.deepEqual(told, [false, true], 'loading until the flight shows');
 }

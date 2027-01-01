@@ -161,7 +161,7 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
   function nextFirst(loading) {
     while (first.length && (first[0].done || !first[0].group.parent)) {      // (drawn, or gone meanwhile)
       const { group, mesh, ready } = first.shift();
-      mesh.visible = false; mesh.count = 0; delete mesh.onAfterRender;
+      mesh.visible = false; mesh.count = 0; mesh.boundingSphere = null; delete mesh.onAfterRender;      // (three sorts see-through meshes by that ball: not by the speck's)
       if (ready && group.parent) ready();
     }
     first.forEach((x, i) => { x.mesh.visible = loading || i === 0; });
@@ -204,7 +204,10 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     loads.delete(key);
     if (loads.size >= LOADS) { const [old, x] = [...loads].reduce((a, b) => (b[1].used < a[1].used ? b : a)); if (x.used < time) drop(old); else return null; }
     loads.set(key, l = { id, load: readLoad(id, text), ready: false, used: time });
-    if (l.load) { const mine = l; queue = queue.then(() => hangUp(mine)).catch((e) => { mine.failed = performance.now(); console.warn('[online] stores', key, e && e.message); }); }
+    if (l.load && piecesOf(id, l.load).length) {      // (its file is waited for beside the queue: on a slow line no aircraft waits for somebody's stores)
+      const mine = l, failed = (e) => { mine.failed = performance.now(); console.warn('[online] stores', key, e && e.message); };
+      models().then(() => { queue = queue.then(() => hangUp(mine)).catch(failed); }, failed);
+    }
     return l;
   }
 
