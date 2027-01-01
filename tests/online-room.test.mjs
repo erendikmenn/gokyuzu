@@ -197,6 +197,7 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
 {
   rooms = createRooms({ now: () => t }); const p = player('10.3.1.1').enter({ create }), q = player('10.3.1.2').enter({ room: p.me.room });
   for (let m = 0; m < 25; m++) { t += 60000; p.fly(m * 100); q.fly(7); rooms.tick(); }
+  const h = player('10.3.1.3').enter({ room: p.me.room, aircraft: 'uh60' }); for (let i = 0; i < 60 * 25 * 30; i++) { t += 1000 / 30; if (i % 30 === 0) p.fly(2400 - i / 30); h.fly(i / 30 * 2, { epoch: 1 }); rooms.tick(); } assert.equal(h.closed, null, 'two metres a second is no standing still'); h.say({ type: 'leave' });
   assert.equal(p.closed, null); assert.equal(q.closed, 4003); assert.equal(p.last('players').players.length, 1);
 }
 // ---- members behind one address do not use up each other's entries; and one address holds only so many rooms with people in them
@@ -207,5 +208,10 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
   assert.equal(member('noisy').enter({ create }).why, 'slow'); const one = member('m1'); one.enter({ create }); assert.ok(one.any());
   const two = member('m2'); two.enter({ create }); assert.ok(two.any()); assert.equal(member('m3').enter({ create }).why, 'busy');
   const three = member('m3', '10.3.2.2'); three.enter({ create }); assert.ok(three.any(), 'another address');
+}
+// ---- one person and bots: the lines are told too, or the bots would be drawn late
+{
+  rooms = createRooms({ now: () => t }); const p = player('10.3.3.1').enter({ create }); t += 3000; rooms.tick(); assert.equal(p.last('lines'), undefined);
+  p.say({ type: 'bot', aircraft: 'f35', x: 0, z: 0, y: 2000, radius: 2500 }); t += 3000; rooms.tick(); assert.equal(p.last('lines').ms[1], 0);
 }
 console.log('online-room ok');

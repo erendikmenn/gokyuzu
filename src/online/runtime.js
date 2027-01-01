@@ -223,14 +223,16 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   client.on('states', (list) => { const now = performance.now() / 1000; for (const s of list) { const o = others.get(s.slot); if (o) o.track.push(s, now); } });
   client.on('lines', ways);
   client.on('refused', (why) => hud.showMessage(why === 'full' ? whyText('full') : $t('Biraz sonra yeniden değiştirebilirsin'), 1500));
+  const alone = () => hud.showMessage(`${whyText(client.why)} ${$t('Uçuşun tek başına sürüyor.')}`, 6000);
+  function over() { told = client.why; for (const slot of [...others.keys()]) drop(slot); navMap.setOthers(null); }
   client.on('link', (link) => {
-    root.dataset.link = link; panelAt = -1; if (link !== 'on') known = null;
+    root.dataset.link = link; panelAt = -1; if (link !== 'on') { known = null; onMe = ''; pillMark.textContent = ''; }
     if (link === 'off') for (const o of others.values()) o.track.again();
     if (link === saidLink) return;
     if (link === 'off') hud.showMessage($t('Odayla bağlantı koptu, yeniden bağlanılıyor. Uçuşun sürüyor.'), 4000);
     else if (link === 'on') hud.showMessage($t('Odaya yeniden bağlandın'), 2000);
-    else if (client.why !== 'left') hud.showMessage(`${whyText(client.why)} ${$t('Uçuşun tek başına sürüyor.')}`, 6000);
-    if (link === 'over') { told = client.why; for (const slot of [...others.keys()]) drop(slot); navMap.setOthers(null); }
+    else if (client.why !== 'left') alone();
+    if (link === 'over') over();
     saidLink = link;
   });
   root.dataset.link = client.link;
@@ -243,12 +245,15 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     client.send(mine);
   }
   // (a hidden page draws no more frames: the last word before that)
-  const onHide = () => { if (document.hidden && flying) { mine.t += 0.001; send(true); } };
+  const onHide = () => { if (document.hidden) report.hide(); if (document.hidden && flying) { mine.t += 0.001; send(true); } };
   document.addEventListener('visibilitychange', onHide);
   const onLeave = () => client.leave();
   beforeGoing.add(onLeave);
   client.setStores(state.stores?.text || '');
   people_();
+  // what came while the map was loading: somebody whose page is at the back says nothing new until they are back; and the room may be over by now
+  for (const [slot, { s, at }] of client.latest || []) others.get(slot)?.track.push(s, at);
+  if (client.link === 'over') over();
 
   function panelNow() {
     const n = client.players.length;
@@ -316,7 +321,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   const online = {
     client, crafts, others, root, moving: false,
-    begin() { flying = true; if (client.players.length < 2 && !open && !touch()) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
+    begin() { flying = true; if (client.link === 'over') alone(); else if (client.players.length < 2 && !open && !touch()) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
     start(s) {
       const k = client.slot;
       if (k <= 0 || s.gate) return s;
@@ -333,7 +338,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       mine.count = sent++ & 255;
       send(state.paused || state.halted);
     },
-    show(at, dt) {
+    /** paced: the game draws fewer pictures on purpose (parked, paused, a steady cruise). */
+    show(at, dt, paced = false) {
       const own = state.view.position, W = canvas.clientWidth, H = canvas.clientHeight, list = [];
       camera.updateMatrixWorld(); online.moving = false;
       for (const [slot, o] of others) {
@@ -362,7 +368,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         }
         for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; const long = o.player.name.length + t.length + (o.tagMark.textContent.length); o.w = touch() ? 14 + 5.9 * long : 20 + 7.4 * long; } }
       }
-      report.frame(at);
+      report.frame(at, paced);
       stack(dt, H);
       crafts.update(dt, list, camera, own, H, !flying);
       const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)

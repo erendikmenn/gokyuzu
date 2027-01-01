@@ -26,7 +26,7 @@ export const REPORT = {
   behind50: 10000, behind95: 10000, uneven95: 10000, guess95: 10000,   // ms: the others' aircraft as drawn (behind: an estimate, below 0 when ahead)
   off50: 1e6, off95: 1e6,                                          // m: what each new record put right in the picture
   weak: 1000, lost: 1000, cuts: 1000, missing: 100,                // times somebody stood still on the screen or went, own line down, % of the others' records that never came (by their count)
-  fps: 1000, frame95: 60000, frameMax: 60000, slow: 100000, hidden: 100,   // frames a second, ms, frames over 50 ms, % of the time
+  fps: 1000, frame95: 60000, frameMax: 60000, slow: 100000, hidden: 100, paced: 100,   // frames a second, ms, frames over 50 ms, % of the time at the back, and drawn slowly on purpose (not in fps)
   others: 8, near: 1e7, inKB: 1e6, outKB: 1e6,
 };
 

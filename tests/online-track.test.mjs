@@ -118,6 +118,18 @@ for (const [what, slow] of [['150 ms', [0.15]], ['190 ms', [0.19]], ['six of 130
   }
   assert.ok(worst < 1, `${what}: ${worst.toFixed(1)} m off two seconds later`);
 }
+// ---- this page stood still for a moment and then read all that had piled up: no bad line, drawn where it is right after
+for (const first of ['records', 'picture']) for (const stop of [0.4, 0.8]) {
+  const track = createTrack(); track.way = 0.01; let off = 0, held = [];
+  for (let i = 0; i < 60 * 16; i++) {
+    const now = i / 60, still = now > 10 && now < 10 + stop, r = { ...rec(1, now - 0.01, 250 * (now - 0.01)), vel: { x: 250, y: 0, z: 0 } };
+    if (still) { held.push(r); continue; }
+    if (first === 'picture') track.sample(now, pose);
+    for (const q of [...held, r]) track.push(q, now + 0.001); held = [];
+    track.sample(now + 0.002, pose); if (now > 11.5) off = Math.max(off, Math.abs(pose.pos.x - 250 * (now + 0.002)));
+  }
+  assert.ok(off < 1, `${stop} s, ${first} first: ${off.toFixed(1)} m off`);
+}
 // ---- a friend comes back over a slower line, a faster one: what the old one was like does not draw them ahead
 for (const [before, after] of [[0.01, 0.07], [0.07, 0.01]]) {
   const track = createTrack(); let ahead = 0, off = 0; track.way = before;

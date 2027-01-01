@@ -29,7 +29,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
 
   const client = {
-    players: [], owner: -1, locked: false, slot: -1, room: null, link: 'new', why: null, rtt: null, lines: [], bytes: { in: 0, out: 0 },
+    players: [], latest: new Map(), owner: -1, locked: false, slot: -1, room: null, link: 'new', why: null, rtt: null, lines: [], bytes: { in: 0, out: 0 },
     on(type, f) { (handlers[type] ||= []).push(f); },
     enter(wish) {
       renewed = false;
@@ -96,7 +96,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       if (typeof e.data === 'string') { client.bytes.in += e.data.length; text(JSON.parse(e.data)); return; }
       client.bytes.in += e.data.byteLength;
       const v = new DataView(e.data), kind = v.getUint8(0);
-      if (kind === STATES) { const list = []; for (let i = 0, n = v.getUint8(1); i < n; i++) list.push(readState(v, 2 + i * RECORD)); say('states', list); }
+      if (kind === STATES) { const list = []; for (let i = 0, n = v.getUint8(1); i < n; i++) list.push(readState(v, 2 + i * RECORD)); const at = performance.now() / 1000; for (const s of list) client.latest.set(s.slot, { s, at }); say('states', list); }
       else if (kind === PING) { const ms = (performance.now() - v.getUint32(1, true) / 10) ; client.rtt = client.rtt === null ? ms : client.rtt + (ms - client.rtt) * 0.25; say('rtt', ms); }
     };
     s.onclose = (e) => {
@@ -119,6 +119,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   }
   function text(m) {
     if (m.type === 'welcome') {
+      client.latest.clear();
       Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked });
       clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };
@@ -126,7 +127,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name });
       setLink('on'); waiting?.(m); say('players', m.players);
     } else if (m.type === 'players') {
-      client.players = m.players; client.owner = m.owner ?? -1;
+      client.players = m.players; client.owner = m.owner ?? -1; for (const slot of client.latest.keys()) if (!m.players.some((p) => p.slot === slot)) client.latest.delete(slot);
       const mine = m.players.find((p) => p.slot === client.slot);
       if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);

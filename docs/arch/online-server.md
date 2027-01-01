@@ -49,7 +49,7 @@ Do it with `-var running=false` at first: a machine that starts before its name 
 
 `running = false` takes the machine away; the address is still paid for. `tools/online/deploy.sh` puts a new version on the machine and refuses while rooms are open. A version that does not answer within 20 seconds gives way to the one before it, on the machine and in the bucket; older ones are in `releases/old/` for 30 days: copy one over `releases/server.mjs` and run `/usr/local/bin/online-update` through Systems Manager.
 
-**When the warning mail comes:** look at `https://<host>/health` first, then `journalctl -u online -u caddy` through Systems Manager. The journal of a machine that was replaced is in `logs/journal/`. Ending the instance by hand ends the rooms on it and nothing else: a new one takes its place.
+**When the warning mail comes:** look at `https://<host>/health` first, then `journalctl -u online -u caddy` through Systems Manager. The program's own journal of a machine that was replaced is in `logs/journal/`. Ending the instance by hand ends the rooms on it and nothing else: a new one takes its place.
 
 **Trying it as players have it.** `AWS_PROFILE=… node tools/online/live.mjs https://<host> https://<a page's address> --rooms 3` flies full rooms from one computer: password, bots, marks, a dropped line, sending away, then ping and how late the others are drawn. Its players are members made through the pool's administration (`test-members.mjs`), with addresses nobody has and no mail, removed at the end; `--remove` takes away any that stayed. One address may hold 40 lines and four rooms, and open ten rooms in ten minutes.
 

@@ -27,6 +27,7 @@ const WINDOW = 8, EVERY = 8, KEEP = 64;     // s of records the lateness is judg
 const TURN_MAX = 1, GUESS_MAX = 3;         // s past the last record: turning on, and flying on at all
 const EASE = 0.4;                          // s: how gently that clock changes its pace
 const FADE = 0.12, SNAP = 250;             // s (time constant), m
+const STALL = 0.2, AFTER = 0.05;           // s: a picture that stood still for longer, and how long what had piled up takes to be read
 const EXTRA = 0.012;                       // s: the frame the record waits for
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), axis = new THREE.Vector3(), pose = () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }), before = pose(), after = pose();
@@ -59,7 +60,7 @@ export function createTrack() {
   const spin = new THREE.Vector3();            // rad/s about the world's axes, between the last two records
   const errP = new THREE.Vector3(), errQ = new THREE.Quaternion();
   let counted = -1;                            // the newest record's count (-1: the next one's says nothing about those before it)
-  let epoch = -1, offset = null, target = 0, base = 0, most = 0, judged = 0, rate = 0, last = 0, heard = 0;
+  let epoch = -1, offset = null, target = 0, base = 0, most = 0, judged = 0, rate = 0, last = 0, heard = 0, looked = -1, piled = -1;
 
   /** Is `e` a later start than the one flown, or an earlier one whose record comes late? */
   const older = (e) => epoch >= 0 && ((e - epoch) & 255) >= 128;
@@ -131,6 +132,7 @@ export function createTrack() {
     again() { late.length = when.length = 0; track.way = null; counted = -1; },
     push(s, now) {
       if (older(s.epoch) && now - heard < 1) return;                      // (long after: a page loaded again, its count starts anywhere)
+      if (looked >= 0 && now - looked > STALL && now - heard > STALL) piled = now + AFTER;      // (a page at the back hears each as it comes)
       heard = now;
       const end = list.at(-1), fresh = s.epoch !== epoch || s.t < end.t - 2;      // (a page loaded again starts its clock over)
       if (!fresh && s.t <= end.t) return;
@@ -142,7 +144,8 @@ export function createTrack() {
       if (fresh) { epoch = s.epoch; list.length = late.length = when.length = 0; offset = null; spin.set(0, 0, 0); errP.set(0, 0, 0); errQ.identity(); }
       const r = { t: s.t, flags: s.flags, pos: new THREE.Vector3().copy(s.pos), vel: new THREE.Vector3().copy(s.vel), quat: new THREE.Quaternion().copy(s.quat) };
       track.newest = s;
-      judge(now - s.t, now);
+      // (what waited here while this page stood still says nothing about the line)
+      if (fresh || now > piled || !late.length) judge(now - s.t, now);
       if (fresh) {
         offset = target; rate = 0; last = now; list.push(r);
         if (drawn) { at(now - offset, after); blend(after); }
@@ -158,6 +161,8 @@ export function createTrack() {
       if (guessed) { at(t, after); track.wrong?.(before.pos.distanceTo(after.pos)); blend(after); } else track.wrong?.(0);
     },
     sample(now, out) {
+      if (looked >= 0 && now - looked > STALL) piled = now + AFTER;
+      looked = now;
       if (!list.length) return false;
       const dt = Math.max(0, now - last), t = clock(now);
       track.guess = at(t, out);

@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { at, readLines } from '../../infra/online/metrics.mjs';
 
 const most = (list) => list.reduce((a, b) => (a === null || b > a ? b : a), null), sum = (list) => list.reduce((a, b) => a + b, 0);
-const LOST = { 1000: 'çıktı', 1001: 'sayfa kapandı', 1005: 'çıktı', 1006: 'hat koptu', 1008: 'sınır aşımı', 1009: 'büyük mesaj', 1011: 'sunucu hatası', 1012: 'sunucu kapandı', 4001: 'başka sekme', 4002: 'odadan çıkarıldı' };
+const LOST = { 1000: 'çıktı', 1001: 'sayfa kapandı', 1005: 'çıktı', 1006: 'hat koptu', 1008: 'sınır aşımı', 1009: 'büyük mesaj', 1011: 'sunucu hatası', 1012: 'sunucu kapandı', 4001: 'başka sekme', 4002: 'odadan çıkarıldı', 4003: 'uzun süre kıpırdamadı' };
 
 /** One row for each line a player had, one for each ten seconds of the server. */
 export function digest(lines) {
@@ -28,7 +28,7 @@ export function digest(lines) {
       at: s.from, room: s.room, name: s.name, again, city: s.city, country: s.country, net: s.net, browser: s.browser, system: s.system, aircraft: s.aircraft, map: s.map, secs: s.closed?.secs ?? null,
       rttMin: line('rtt').length ? line('rtt').reduce((a, b) => Math.min(a, b)) : null, rtt50: at(line('rtt50'), 0.5), rtt95: at(line('rtt95'), 0.95), rttMax: most(line('rttMax')), jitter: at(line('jitter'), 0.5),
       behind50: at(page('behind50'), 0.5), behind95: at(page('behind95'), 0.95), off50: at(page('off50'), 0.5), off95: at(page('off95'), 0.95), uneven: at(page('uneven95'), 0.95), missing: at(page('missing'), 0.5), weak: sum(page('weak')), lost: sum(page('lost')), cuts: sum(page('cuts')),
-      fps: at(page('fps'), 0.5), frame95: at(page('frame95'), 0.95), frameMax: most(page('frameMax')), slow: sum(page('slow')),
+      fps: at(page('fps'), 0.5), frame95: at(page('frame95'), 0.95), frameMax: most(page('frameMax')), slow: sum(page('slow')), hidden: at(page('hidden'), 0.5), paced: at(page('paced'), 0.5),
       outMB: Math.round(sum(line('outKB')) / 100) / 10, end: s.closed ? LOST[s.closed.code] || String(s.closed.code) : 'sürüyor',
     };
   });
@@ -37,7 +37,7 @@ export function digest(lines) {
 
 const COLS = [['at', 'Zaman (UTC)'], ['room', 'Oda'], ['name', 'Oyuncu'], ['again', 'Geri dönüş'], ['city', 'Şehir'], ['net', 'Sağlayıcı'], ['system', 'Cihaz'], ['browser', 'Tarayıcı'], ['aircraft', 'Uçak'], ['secs', 'Süre, sn'],
   ['rttMin', 'Ping en iyi'], ['rtt50', 'Ping orta'], ['rtt95', 'Ping %95'], ['rttMax', 'Ping en kötü'], ['jitter', 'Dalgalanma'], ['behind50', 'Geriden orta'], ['behind95', 'Geriden %95'], ['off50', 'Düzeltme orta, m'], ['off95', 'Düzeltme %95, m'], ['uneven', 'Geciken konum'], ['missing', 'Eksik %'], ['weak', 'Dondu'], ['lost', 'Kayboldu'], ['cuts', 'Koptu'],
-  ['fps', 'FPS'], ['frame95', 'Kare %95'], ['frameMax', 'En uzun kare'], ['slow', '50 ms üstü kare'], ['outMB', 'İnen, MB'], ['end', 'Bitiş']];
+  ['fps', 'FPS'], ['frame95', 'Kare %95'], ['frameMax', 'En uzun kare'], ['slow', '50 ms üstü kare'], ['hidden', 'Sekme arkada %'], ['paced', 'Bilerek yavaş %'], ['outMB', 'İnen, MB'], ['end', 'Bitiş']];
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const show = (k, v) => (k === 'at' ? String(v).slice(0, 19).replace('T', ' ') : v ?? '');
 

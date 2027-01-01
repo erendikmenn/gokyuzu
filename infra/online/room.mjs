@@ -20,7 +20,7 @@ export const LIMITS = {
   entriesPerSecIp: 10, entryBurstIp: 300,              // all members behind one address (a school, a mobile network)
   statesPerSec: 80, stateBurst: 80, textsPerSec: 2, textBurst: 12, strikes: 600,   // (a connection that goes on over its limits is closed)
   strikeFade: 1,                    // strikes forgotten in a second: a line that stalls now and then is no flood
-  textBytes: 1024, emptyMs: 300000, idleMs: 1200000, modeMs: 3000,
+  textBytes: 1024, emptyMs: 300000, idleMs: 1200000, idleM: 5, modeMs: 3000,
   perTick: 4,                       // records of one player passed on in one go
   waiting: 64 * 1024,               // bytes a slow line may owe before places are left out
   speed: 1200, slack: 400, reach: 2e6, floor: -500, roof: 40000,   // m/s, m: further than this is not flying
@@ -168,14 +168,14 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       r[0] = me.slot; r[2] &= FLAGS;
       const x = v.getInt32(8, true) / 100, y = v.getInt32(12, true) / 100, z = v.getInt32(16, true) / 100;
       if (Math.abs(x) > L.reach || Math.abs(z) > L.reach || y < L.floor || y > L.roof) return strike();
-      if (!me.last) me.movedAt = t;
+      if (!me.last) { me.movedAt = t; me.stood = [x, y, z]; }
       else {
         const o = new DataView(me.last.buffer), d = Math.hypot(x - o.getInt32(8, true) / 100, y - o.getInt32(12, true) / 100, z - o.getInt32(16, true) / 100);
         if (d > L.slack + L.speed * (t - me.at) / 1000) {          // further than an aircraft gets: a new start, once a second
           if (me.last[1] === r[1] || t - me.epochAt < 1000) return strike();
           me.epochAt = t;
         }
-        if (d > 0.5) me.movedAt = t;
+        if (Math.hypot(x - me.stood[0], y - me.stood[1], z - me.stood[2]) > L.idleM) { me.movedAt = t; me.stood = [x, y, z]; }
       }
       me.last = r; me.at = t;
       conn.states = (conn.states || 0) + 1;
@@ -259,7 +259,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         }
         for (const p of room.places) if (p) p.pending = [];
       }
-      if (lines && room.places.filter((p) => p?.conn).length > 1) tell(room, { type: 'lines', ms: room.places.map((p) => p?.bot ? 0 : p?.conn?.rtt?.() ?? null) });
+      if (lines && watched && listOf(room).length > 1) tell(room, { type: 'lines', ms: room.places.map((p) => p?.bot ? 0 : p?.conn?.rtt?.() ?? null) });
       if (left) everyone(room);
       if (someone(room)) room.emptyAt = t;
       else if (t - room.emptyAt > L.emptyMs) rooms.delete(room.id);

@@ -7,7 +7,7 @@ try() { local i; for i in $(seq 30); do "$@" && return 0; sleep 10; done; return
 T=$(curl -sf -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
 ID=$(curl -sf -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id)
 # (something out there was not to be had: the next machine tries again, ten minutes later)
-trap '[ $? = 0 ] || { sleep 600; aws autoscaling set-instance-health --health-status Unhealthy --instance-id "$ID"; }' EXIT
+trap '[ $? = 0 ] || { sleep 600; until aws autoscaling set-instance-health --health-status Unhealthy --instance-id "$ID"; do sleep 60; done; }' EXIT
 try aws ec2 associate-address --allocation-id ${address} --instance-id "$ID" --allow-reassociation
 try aws s3api list-objects-v2 --bucket "${bucket}" --max-keys 1 >/dev/null
 
@@ -143,11 +143,14 @@ C
 cat > /usr/local/bin/online-keep <<'C'
 #!/bin/bash
 export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+T=$(mktemp -d)
 DAYS=$(date -u +%F); [ "$(date -u +%H)" != 00 ] || DAYS="$DAYS $(date -u -d yesterday +%F)"
-for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; [ -f "$F" ] && gzip -c "$F" | aws s3 cp - "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
+for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; [ -f "$F" ] && gzip -c "$F" > "$T/day" && aws s3 cp "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
 [ -f /var/lib/online/log/summary.jsonl ] && aws s3 cp /var/lib/online/log/summary.jsonl "s3://${bucket}/logs/summary.jsonl" --only-show-errors
 aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --exclude '*.lock' --only-show-errors
-[ "$${1:-}" != journal ] || journalctl -u online -u caddy -n 2000 --no-pager | gzip | aws s3 cp - "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz" --only-show-errors
+# (not Caddy's: it may name visitors' addresses)
+[ "$${1:-}" != journal ] || { journalctl -u online -n 2000 --no-pager | gzip > "$T/journal" && aws s3 cp "$T/journal" "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz" --only-show-errors; }
+rm -f "$T/day" "$T/journal"; rmdir "$T"
 C
 cat > /usr/local/bin/online-minute <<'C'
 #!/bin/bash
@@ -155,7 +158,7 @@ export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
 # Does it answer where the players ask, by its name and its address, with a certificate good for another week, and is there room on the disk?
 if curl -sf -m 10 https://${host}/health >/dev/null; then
   touch /opt/online/answered
-  CRT=$(find /var/lib/caddy -name '*.crt' -print -quit)
+  CRT=$(find /var/lib/caddy -name '${host}.crt' -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
   if openssl x509 -checkend 604800 -noout -in "$CRT" >/dev/null && [ "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 90 ]; then
     aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Answers --value 1
   fi
@@ -195,10 +198,11 @@ cat > /etc/systemd/system/online-minute.service <<'C'
 Type=oneshot
 ExecStart=/usr/local/bin/online-minute
 C
-# (stopped before the network is, whenever the machine goes down)
+# (stopped after the program and before the network, whenever the machine goes down)
 cat > /etc/systemd/system/online-keep.service <<'C'
 [Unit]
 After=network-online.target
+Before=online.service caddy.service
 Wants=network-online.target
 [Service]
 Type=oneshot

@@ -1,7 +1,9 @@
 // What this page measures of the room, for the server's log (infra/online/metrics.mjs): numbers only, every ten seconds.
 //
 //   report = createReport({ client, others })      others: slot → { track, d }      (runtime.js)
-//   report.frame(at)                               once a frame, after the others were placed; at: the frame's own time, s
+//   report.frame(at, paced)                        once a frame, after the others were placed; at: the frame's own time, s;
+//                                                  paced: the game draws fewer pictures on purpose, which says nothing about the device
+//   report.hide()                                  the page goes to the back: the time until the next frame is no slow frame
 //
 // What cannot be sent, because the line is down, is kept: the time it was down is the one that matters.
 import { MAX_PLAYERS, REPORT_MS } from './protocol.js';
@@ -19,17 +21,20 @@ const part = (list, p) => { if (!list.length) return undefined; const s = [...li
 
 export function createReport({ client, others, every = REPORT_MS }) {
   const behind = createBins(0.5, -500, 3000), uneven = createBins(0.5, 0, 1000), guess = createBins(1, 0, 3100), off = createBins(0.05, 0, 4000), frames = createBins(0.5, 0, 2001);
-  let rtts, count, drawn, longest, came, missed, weak, lost, cuts, slow, hidden, near, bytes, last = -1, from = -1, tryAt = 0;
+  let rtts, count, drawn, longest, came, missed, weak, lost, cuts, slow, hidden, slowed, near, bytes, back = false, easy = false, last = -1, from = -1, tryAt = 0;
   const was = new Map(), seen = new Map(), wrong = (m) => off.add(m);      // slot → how its line looked; track → how many had come and had not
-  const fresh = (at) => { for (const b of [behind, uneven, guess, off, frames]) b.clear(); rtts = []; count = drawn = longest = came = missed = weak = lost = cuts = slow = hidden = 0; near = Infinity; from = at; bytes = { ...client.bytes }; };
+  const fresh = (at) => { for (const b of [behind, uneven, guess, off, frames]) b.clear(); rtts = []; count = drawn = longest = came = missed = weak = lost = cuts = slow = hidden = slowed = 0; near = Infinity; from = at; bytes = { ...client.bytes }; };
   fresh(-1);
   client.on('rtt', (ms) => rtts.push(ms));
   client.on('link', (link) => { if (link === 'off') cuts++; });
   return {
-    frame(at) {
-      if (from < 0) { const c = cuts; fresh(at); cuts = c; last = at; return; }
+    hide() { back = true; },
+    frame(at, paced = false) {
+      if (from < 0) { const c = cuts; fresh(at); cuts = c; last = at; back = false; easy = paced; return; }
       const ms = (at - last) * 1000; last = at;
-      if (ms > 1000) hidden += ms; else if (ms > 0) { frames.add(ms); count++; drawn += ms; longest = Math.max(longest, ms); if (ms > 50) slow++; }      // (a page at the back draws nothing: no slow frame)
+      const calm = paced || easy; easy = paced;
+      if (back || ms > 60000) hidden += ms; else if (calm && ms < 1000) slowed += ms; else if (ms > 0) { frames.add(ms); count++; drawn += ms; longest = Math.max(longest, ms); if (ms > 50) slow++; }      // (a page at the back draws nothing: no slow frame; a picture that stands still in front is one)
+      back = false;
       for (const [slot, o] of others) {
         const k = o.track; k.wrong = wrong;
         if (!k.newest) continue;
@@ -45,7 +50,7 @@ export function createReport({ client, others, every = REPORT_MS }) {
         rtt50: part(rtts, 0.5), rtt95: part(rtts, 0.95), rttMax: part(rtts, 1), jitter: part(steps, 0.5),
         behind50: behind.part(0.5), behind95: behind.part(0.95), uneven95: uneven.part(0.95), guess95: guess.part(0.95), off50: off.part(0.5), off95: off.part(0.95),
         weak, lost, cuts, missing: came + missed ? 100 * missed / (came + missed) : undefined,
-        fps: drawn ? count / drawn * 1000 : undefined, frame95: frames.part(0.95), frameMax: longest || undefined, slow, hidden: 100 * hidden / ((at - from) * 1000),
+        fps: drawn ? count / drawn * 1000 : undefined, frame95: frames.part(0.95), frameMax: longest || undefined, slow, hidden: 100 * hidden / ((at - from) * 1000), paced: 100 * slowed / ((at - from) * 1000),
         others: Math.min(MAX_PLAYERS, others.size), near: Number.isFinite(near) ? near : undefined, inKB: (client.bytes.in - bytes.in) / 1000, outKB: (client.bytes.out - bytes.out) / 1000,
       });
       if (sent) fresh(at);

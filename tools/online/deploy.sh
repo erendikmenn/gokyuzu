@@ -27,7 +27,7 @@ failed() {
 aws s3 cp "$OUT/server.mjs" "s3://$BUCKET/releases/server.mjs" --region "$REGION" --only-show-errors
 ID=$(aws autoscaling describe-auto-scaling-groups --region "$REGION" --auto-scaling-group-names "$GROUP" --query 'AutoScalingGroups[0].Instances[?LifecycleState==`InService`]|[0].InstanceId' --output text)
 [ "$ID" != None ] || { echo "no machine is running: the next one starts with this version"; exit 0; }
-CMD=$(aws ssm send-command --region "$REGION" --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "commands=[\"/usr/local/bin/online-update\"]" --query Command.CommandId --output text)
-aws ssm wait command-executed --region "$REGION" --command-id "$CMD" --instance-id "$ID" || { aws ssm get-command-invocation --region "$REGION" --command-id "$CMD" --instance-id "$ID" --query StandardErrorContent --output text; failed; }
+CMD=$(aws ssm send-command --region "$REGION" --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "commands=[\"/usr/local/bin/online-update\"]" --query Command.CommandId --output text) || failed
+aws ssm wait command-executed --region "$REGION" --command-id "$CMD" --instance-id "$ID" || { aws ssm get-command-invocation --region "$REGION" --command-id "$CMD" --instance-id "$ID" --query StandardErrorContent --output text || true; failed; }
 for _ in $(seq 20); do curl -sf -m 5 "https://$HOST/health" && { echo; exit 0; }; sleep 2; done
 echo "it does not answer at https://$HOST/health from here"; exit 1

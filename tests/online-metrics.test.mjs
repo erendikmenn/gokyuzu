@@ -69,6 +69,13 @@ for (const hz of [60, 144]) {
   assert.equal(sent.length, 1); const [m] = sent;
   assert.ok(Math.abs(m.rtt50 - 12) < 1e-9 && m.rttMax === 80 && m.behind50 === -4 && m.behind95 === 200 && m.weak === 7 && m.slow === 1 && m.fps > hz * 0.9 && Math.round(m.missing / 10) === 5 && m.others === 7 && m.near === 500 && Math.abs(m.off50 - 0.2) < 1e-9 && Math.abs(m.off95 - 3) < 1e-9, JSON.stringify(m));
 }
+// ---- what is no frame of its own: drawn slowly on purpose, the page at the back; a picture that stands still in front is the longest one
+{
+  const sent = [], report = createReport({ client: { link: 'on', bytes: { in: 0, out: 0 }, on() {}, report: (m) => { sent.push(m); return true; } }, others: new Map() }); let at = 1;
+  const go = (n, hz, paced) => { for (let i = 0; i < n; i++) report.frame(at += 1 / hz, paced); };
+  go(120, 60); go(30, 15, true); go(60, 60); report.frame(at += 1.5); go(60, 60); report.hide(); report.frame(at += 2); go(120, 60);
+  const [m] = sent; assert.ok(Math.abs(m.frameMax - 1500) < 1 && m.slow === 1 && Math.abs(m.hidden - 20) < 3 && Math.abs(m.paced - 20) < 3 && m.fps < 60 && m.fps > 40, JSON.stringify(m));
+}
 // ---- a line that goes down for longer than a report: told when it is back, with the break in it
 {
   const on = {}, sent = [], client = { link: 'on', bytes: { in: 0, out: 0 }, on: (t, f) => { on[t] = f; }, report: (m) => { if (client.link !== 'on') return false; sent.push(m); return true; } }, report = createReport({ client, others: new Map() });
