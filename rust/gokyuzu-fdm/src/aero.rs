@@ -85,6 +85,13 @@ pub struct Aero {
 fn truthy_opt(o: Option<f64>) -> Option<f64> { o.filter(|v| crate::js::truthy(*v)) }
 
 impl Aero {
+    pub(crate) fn set_drag_curve(&mut self, curve: &[f64]) -> bool {
+        let Some(Table::Tab { y, .. }) = &mut self.cd0 else { return false; };
+        if y.len() != curve.len() || curve.iter().any(|v| !v.is_finite() || *v <= 0.0) { return false; }
+        y.copy_from_slice(curve);
+        true
+    }
+
     pub fn new(spec: &Json) -> Aero {
         let a = spec.get("aero");
         let s = spec.f_or("wingArea", f64::NAN);

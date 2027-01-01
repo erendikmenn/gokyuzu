@@ -226,5 +226,26 @@ export function createWorldAirports({ baseURL = '/.cache/world-airports/', loadJ
     return found.slice(0, limit);
   }
 
-  return { manifest, nearby, search, get };
+  // A nearest-neighbour search for a sparse class of airfields. Do not cap the number
+  // of civil neighbours or the distance. A spherical tile cannot extend farther from
+  // its centre than half a diagonal measured with unscaled (equatorial) longitude.
+  async function nearestMatching(point, accept, signal) {
+    if (!validPoint(point)) return null;
+    const index = await manifest(signal), step = index.tileDegrees, cols = 360 / step;
+    const extent = step * RAD * R / Math.SQRT2;
+    const keys = Object.keys(index.tiles).map(key => {
+      const lat = (Math.floor(key / cols) + .5) * step - 90, lon = (key % cols + .5) * step - 180;
+      return { key, bound: distanceM(point, { lat, lon }) - extent };
+    }).sort((a,b) => a.bound - b.bound);
+    let found = null, best = Infinity;
+    for (const { key, bound } of keys) {
+      if (bound > best) break;
+      for (const f of (await tile(key, signal)).values()) {
+        const d = distanceM(point, f);
+        if (d < best && accept(f)) { found = f; best = d; }
+      }
+    }
+    return found && { ...found, distanceM: best };
+  }
+  return { manifest, nearby, nearestMatching, search, get };
 }

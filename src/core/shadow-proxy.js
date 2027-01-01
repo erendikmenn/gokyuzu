@@ -62,6 +62,7 @@ function keepDepthKinds(renderer) {
 export function proxyCaster(mesh, { instanced = false } = {}) {
   const m = mesh.material;
   if (!mesh.isMesh || (mesh.isInstancedMesh && !instanced) || mesh.isBatchedMesh || mesh.isSkinnedMesh || Array.isArray(m) || !m) return false;
+  if (mesh.geometry.userData?.stores) return false;   // released rounds change the index buffer in flight
   if (mesh.customDepthMaterial || Object.keys(mesh.geometry.morphAttributes || {}).length) return false;
   if (m.alphaTest > 0 || m.alphaToCoverage || m.transparent || m.transmission > 0 || m.blending === THREE.AdditiveBlending) return false;
   if (m.displacementMap && m.displacementScale !== 0) return false;

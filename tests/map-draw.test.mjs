@@ -1,7 +1,7 @@
 // Compact country views trade dense labels for the route and its endpoints.
 // The minimap and the normal zoomed chart keep their existing behavior.
 import assert from 'node:assert/strict';
-import { drawRoute, chartLeg, chartUnderlay, crossesLabel } from '../src/ui/map-draw.js';
+import { drawRoute, drawReturnBase, chartLeg, chartUnderlay, crossesLabel } from '../src/ui/map-draw.js';
 import { createRoute } from '../src/nav/route.js';
 
 const axis = x => x;
@@ -104,3 +104,28 @@ const cramped=chart([{...nearScale,x:43,z:48}],{
   width:88,height:100,protectControls:true,speedText:()=>'210 kt'
 });
 assert.deepEqual(cramped.text,['FAF'],'identify the approach fix when the altitude and speed do not fit');
+
+// Use a turned grid and an aircraft off centre. The edge arrow must stay
+// on the projected bearing, with its label fully inside the canvas.
+{
+  const X = (x,z) => 160-z, Y = (z,x) => 100+x;
+  const plane = {x:-10,z:35};
+  let tip, angle, caption;
+  const ctx = {
+    save:noop,restore:noop,beginPath:noop,stroke:noop,arc:noop,fill:noop,
+    closePath:noop,setLineDash:noop,moveTo:noop,lineTo:noop,fillRect:noop,strokeRect:noop,
+    translate(x,y) { tip=[x,y]; }, rotate(a) { angle=a; },
+    measureText:t=>({width:t.length*7}), fillText(t,x,y) { caption=[t,x,y]; },
+  };
+  drawReturnBase(ctx,{icao:'TEST',x:0,z:0},plane,X,Y,320,200);
+  assert.deepEqual(tip,[160,100]);
+  assert.equal(angle,undefined);
+  assert.equal(caption[0],'TEST · İKMAL');
+  for (const [x,z] of [[-900,-700],[20,1000],[850,400],[-10,-1000],[900,35]]) {
+    drawReturnBase(ctx,{icao:'TEST',x,z},plane,X,Y,320,200);
+    assert.ok(tip[0]>=21 && tip[0]<=299 && tip[1]>=21 && tip[1]<=179);
+    assert.ok(Math.abs(Math.atan2(tip[1]-90,tip[0]-125)-angle)<1e-8);
+    assert.ok(caption[1]>=50 && caption[1]<=270 && caption[2]>=10 && caption[2]<=190);
+  }
+  console.log('PASS rotated rearm marker, edge direction and code bounds');
+}

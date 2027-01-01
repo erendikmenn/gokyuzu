@@ -106,6 +106,31 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   registry.world = saved; useMap('sf');
 }
 
+// A rearm call adds one temporary point to both charts, never an LNAV leg.
+{
+  const g = open('f16', MAPS[0], { W:800,H:560 });
+  g.tap(460,230);
+  const original = JSON.stringify(g.route.waypoints);
+  const base = { x:g.f.position.x + 15300,z:g.f.position.z + 12000,icao:'BASE' };
+  const mini = new Canvas(214,214).getContext('2d');
+  const paint = () => g.map.drawMinimapOverlay(mini, x=>x, z=>z, .01, 214);
+  g.map.close();
+  g.map.setReturnBase(base);
+  g.map.open(); g.frame();
+  const [x,y] = g.at(base.x,base.z);
+  check('rearm field framed and labelled on open', x>0 && x<800 && y>0 && y<560 && seen.words.has('BASE · İKMAL'));
+  paint();
+  check('off-screen base code on minimap',seen.words.has('BASE'));
+  g.map.lookAt(base.x,base.z,.15); g.frame();
+  g.map.setReturnBase(base);
+  g.map.close(); g.map.open(); g.frame();
+  check('amendment preserves chart zoom and position',near(g.at(base.x,base.z)[0],400,1));
+  g.map.setReturnBase(null);
+  seen.words.delete('BASE'); seen.words.delete('BASE · İKMAL');
+  g.frame(); paint();
+  check('removing a rearm marker keeps the original flight plan', !seen.words.has('BASE') && !seen.words.has('BASE · İKMAL') && JSON.stringify(g.route.waypoints)===original);
+}
+
 // A pilot fitting the map in cruise must still see both airports after
 // passing the departure fixes. Use the actual button at desktop and phone sizes.
 {

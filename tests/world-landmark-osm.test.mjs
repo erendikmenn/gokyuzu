@@ -228,6 +228,37 @@ const surveyed={
   'velodrome':[6278,6295,11250,11447,41332],
   'negresco':[13,61,115,410,4065],
   'carlton-cannes':[39,78,177,1280,4853],
+  'cristo-redentor':[22,25,33,35,105,127],
+  'pao-de-acucar':[215,454],
+  'maracana':[33,242,280,522,551,553,663,910,1482,1656,12961,13919,14278,14933,56077],
+  'arcos-da-lapa':[50,50,77,77,982,982],
+  'catedral-rio':{count:175,total:9594},
+  'museu-do-amanha':[33,39,72,365,407,425,511,674,10488],
+  'candelaria':[2741],
+  'copacabana-palace':[50,52,61,73,101,184,189,244,367,372,443,1098,1183,2225,2867],
+  'theatro-municipal-rio':[40,147,516,938,4108],
+  'mac-niteroi':{count:110,total:3870},
+  'ponte-estaiada':[],
+  'theatro-municipal-sao-paulo':[1588],
+  'obelisco':[16],
+  'casa-rosada':[589,2152,7311],
+  'congreso-argentina':[20,74,241,251,302,381,574,8266],
+  'teatro-colon':[2684,5996],
+  'palacio-barolo':[2532],
+  'puente-de-la-mujer':[],
+  'kavanagh':[1482],
+  'bombonera':[1181,11199],
+  'mexico-cathedral':[26,136,144,280,346,819,822,1028,1407,2389,8076,8076],
+  'bellas-artes':[35,35,36,78,236,369,547,715,825,1098,2800,2915,5067,5558],
+  'angel-independencia':[176],
+  'torre-latinoamericana':[103,174,178,274,558,1599],
+  'monumento-revolucion':[14,14,14,16,16,17,17,22,28,63,64,69,71,73,528,572,811,1119],
+  'soumaya':[1513,1535,1698,1770,1837,2376,2933,3794],
+  'azteca':[27947,39227],
+  'basilica-guadalupe':[8018],
+  'basilica-vieja':[2315],
+  'palacio-nacional-mexico':[467,4669,19307],
+  'chapultepec':[107,1128,6138],
   'burj-khalifa':[42,43,48,71,72,83,94,98,103,143,149,156,159,170,174,176,179,181,183,217,218,222,240,240,241,
     405,406,408,850,874,968],
   'burj-al-arab':[1261,4439],
@@ -391,11 +422,24 @@ const extra={
   'osm/8437-6003':root+'ref/8437-6003.pbf',
   'osm/8522-5976':root+'ref/8522-5976.pbf',
   'osm/8511-5985':root+'ref/8511-5985.pbf',
+  'osm/6227-9266':root+'ref/6227-9266.pbf',
+  'osm/6229-9263':root+'ref/6229-9263.pbf',
+  'osm/6066-9298':root+'ref/6066-9298.pbf',
+  'osm/5535-9874':root+'ref/5535-9874.pbf',
+  'osm/3678-7290':root+'ref/3678-7290.pbf',
+  'osm/3676-7289':root+'ref/3676-7289.pbf',
+  'osm/3677-7289':root+'ref/3677-7289.pbf',
+  'osm/3679-7296':root+'ref/3679-7296.pbf',
+  'osm/3680-7287':root+'ref/3680-7287.pbf',
+  'osm/3681-7287':root+'ref/3681-7287.pbf',
+  'osm/3677-7290':root+'ref/3677-7290.pbf',
 };
 // Extracts differ: some have no tile of Rome, others none of Los Angeles. A
 // coordinate that is far off must not pass for a missing tile.
 const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542','crypto-arena':'osm/2809-6542',
   colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
+// Every building these models replace has to be covered by them.
+const latin=['cristo-redentor','pao-de-acucar','maracana','arcos-da-lapa','catedral-rio','museu-do-amanha','candelaria','copacabana-palace','theatro-municipal-rio','mac-niteroi','ponte-estaiada','theatro-municipal-sao-paulo','obelisco','casa-rosada','congreso-argentina','teatro-colon','palacio-barolo','puente-de-la-mujer','kavanagh','bombonera','mexico-cathedral','bellas-artes','angel-independencia','torre-latinoamericana','monumento-revolucion','soumaya','azteca','basilica-guadalupe','basilica-vieja','palacio-nacional-mexico','chapultepec'];
 // Surveyed on the packed planet. The older archives have other revisions of
 // these tiles, or none.
 const eastAsia=['oriental-pearl','shanghai-tower','shanghai-wfc','jin-mao','n-seoul-tower','lotte-world-tower','building-63','gyeongbokgung',
@@ -554,6 +598,11 @@ const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower'
   'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,173,174,184],
   // The lantern over the shaft of the minaret, narrower than its part.
   'hassan-ii':[285],
+  // The survey lets the two ramps of the Maracanã hang at roof height, and
+  // gives the Torre Latinoamericana too many floors. Small porches besides.
+  // The museum behind the Casa Rosada is underground. Its glass roof, 1 m high,
+  // is not drawn.
+  maracana:[33,1482,1656],'torre-latinoamericana':[103,274],'bellas-artes':[35,36],'casa-rosada':[2152],
   // Three metres taller on the map than the published heights.
   'india-gate':[216,344],boudhanath:[22],
   // Domes of the side halls, which the model sinks behind the parapets.
@@ -561,7 +610,9 @@ const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower'
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
 // at the foot of its part. A rim of the stadium of Cape Town.
-const open=[10437,21260,1003,45130];
+const open=[10437,21260,1003,45130,
+  // Edges of the three stadiums, the palace of Bellas Artes and the Congress.
+  13919,14278,56077,27947,39227,5067,8266];
 // Large parts of one site with the square metres which may stay open, a little
 // more than today. Shanghai Tower turns where the map has straight steps, and
 // its crown is open. The bowl of the stadium, the podium round the World
@@ -616,8 +667,9 @@ function checkReplacement(site,parts) {
     const models=near.map(([s,x,n])=>{
       const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
       // A model that stands in the ground of the height data is measured from
-      // its own foot, like the parts of the map.
-      mesh.position.set(x,s.sinkM||0,-n);
+      // its own foot, like the parts of the map. The map's rooms on Corcovado
+      // lie inside the rock of the model, which is measured from its top.
+      mesh.position.set(x,s.id==='cristo-redentor'?0:s.sinkM||0,-n);
       mesh.updateMatrixWorld();
       return mesh;
     });
@@ -679,7 +731,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id]&&!onPlanet.includes(site.id))continue;
+        if(!adjoining[site.id]&&!onPlanet.includes(site.id)&&!latin.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -700,15 +752,16 @@ function audit(site,moving,angle=0) {
     assert.ok(kept.some(p=>p.area===area&&p.base===base&&p.height===height),
       site.id+' retained '+area+' m² lot at '+height+' m');
     // The university stands alone in its park, the mosque of Hassan II on its
-    // platform in the sea, the rocks off Capri in the open sea; the
+    // platform in the sea, the rocks off Capri in the open sea, the
+    // Sugarloaf and the museum at the head of their rock and pier; the
     // India Gate and the Victoria Memorial have wide lawns.
-    assert.equal(kept.length>0,!['faraglioni','moscow-university','hassan-ii','india-gate','victoria-memorial'].includes(site.id),site.id+' neighbouring buildings');
+    assert.equal(kept.length>0,!['faraglioni','moscow-university','hassan-ii','india-gate','victoria-memorial','pao-de-acucar','museu-do-amanha'].includes(site.id),site.id+' neighbouring buildings');
   // The roofs of the Louvre belong on the walls of its own outline.
   const own=site.id==='louvre-pyramid'?kept.filter(p=>p.area===46994&&p.height===21):[];
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||onPlanet.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||onPlanet.includes(site.id)||latin.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }

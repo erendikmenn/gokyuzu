@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import '../core/canvas-compat.js';   // roundRect in older browsers
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, smoothstep, wrap360, wrap180, num, fmtInt, fmtDec, fmtDist, keyChips, richText, codeForKeyLabel, pressKey, storageGet, storageSet, KT, FT, FPM, DEG } from './util.js';
+import { drawReturnBug, returnCue } from '../avionics/return-cue.js';
 import { createMinimap } from './minimap.js';
 import { createTerrainAdvisory } from './terrain-advisory.js';
 import { AIRPORTS, LANDMARK_NAMES, CATEGORY_LABEL, AIRCRAFT_INFO } from './data.js';
@@ -1138,8 +1139,17 @@ export function createHUD(container) {
     }
     ctx.restore();
     const lim = w / 2 - 8;
-    // nearest-airport bearing bug
-    if (apt && !groundFocus) {
+    // A requested rearm field takes the nearest-airport slot only. Leave
+    // the AP heading and the flight-plan waypoint on their own references.
+    const rtb = returnCue(f);
+    if (rtb && !groundFocus) {
+      ctx.save();
+      ctx.strokeStyle = '#73ff92'; ctx.lineWidth = 2.6;
+      const bx = drawReturnBug(ctx,rtb.turn,0,yb+9,ppd,lim,6);
+      ctx.font = F(750,12,1); ctx.textAlign = 'center';
+      text(ctx, rtb.target?.ident ?? rtb.base.icao, clamp(bx, 21-w/2, w/2-21), yb+23, '#73ff92');
+      ctx.restore();
+    } else if (apt && !groundFocus) {
       const rel = wrap180(apt.brg - att.hdg);
       const bx = clamp(rel * ppd, -lim, lim);
       ctx.beginPath();

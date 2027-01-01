@@ -43,6 +43,10 @@ import { bolshoi, christSaviour, moscowUniversity, ostankino, saintBasil } from 
 import { kremlinCathedrals, kremlinWall } from './landmark-kremlin.js';
 import { belemTower, comercio, cristoRei, jeronimos, lisbonCathedral, santaJusta } from './landmark-lisbon.js';
 import { abrilBridge } from './landmark-abril-bridge.js';
+import { bombonera, casaRosada, congresoArgentina, kavanagh, obelisco, palacioBarolo, puenteDeLaMujer, teatroColon } from './landmark-buenos-aires.js';
+import { angelIndependencia, azteca, basilicaGuadalupe, basilicaVieja, bellasArtes, cathedralMexico, chapultepec, monumentoRevolucion, palacioNacional, soumaya, torreLatino } from './landmark-mexico-city.js';
+import { ponteEstaiada, theatroMunicipalSaoPaulo } from './landmark-pinheiros.js';
+import { arcosDaLapa, candelaria, catedralRio, copacabanaPalace, cristoRedentor, macNiteroi, maracana, museuDoAmanha, paoDeAcucar, theatroMunicipalRio } from './landmark-rio.js';
 import { carltonCannes, chateauIf, laMajor, negresco, notreDameGarde, velodrome } from './landmark-riviera.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
@@ -876,6 +880,14 @@ const build = {
   'saint-basil': saintBasil, 'kremlin-wall': kremlinWall, 'kremlin-cathedrals': kremlinCathedrals, 'christ-the-saviour': christSaviour, bolshoi, 'moscow-university': moscowUniversity, ostankino,
   'belem-tower': belemTower, jeronimos, 'praca-do-comercio': comercio, 'lisbon-cathedral': lisbonCathedral, 'santa-justa': santaJusta, 'cristo-rei': cristoRei, 'abril-bridge': abrilBridge,
   'notre-dame-de-la-garde': notreDameGarde, 'la-major': laMajor, 'chateau-dif': chateauIf, velodrome, negresco, 'carlton-cannes': carltonCannes,
+  'cristo-redentor': cristoRedentor, 'pao-de-acucar': paoDeAcucar, maracana, 'arcos-da-lapa': arcosDaLapa, 'catedral-rio': catedralRio,
+  'museu-do-amanha': museuDoAmanha, candelaria, 'copacabana-palace': copacabanaPalace, 'theatro-municipal-rio': theatroMunicipalRio, 'mac-niteroi': macNiteroi,
+  'ponte-estaiada': ponteEstaiada, 'theatro-municipal-sao-paulo': theatroMunicipalSaoPaulo,
+  obelisco, 'casa-rosada': casaRosada, 'congreso-argentina': congresoArgentina, 'teatro-colon': teatroColon, 'palacio-barolo': palacioBarolo,
+  'puente-de-la-mujer': puenteDeLaMujer, kavanagh, bombonera,
+  'mexico-cathedral': cathedralMexico, 'bellas-artes': bellasArtes, 'angel-independencia': angelIndependencia, 'torre-latinoamericana': torreLatino,
+  'monumento-revolucion': monumentoRevolucion, soumaya, azteca, 'basilica-guadalupe': basilicaGuadalupe, 'basilica-vieja': basilicaVieja,
+  'palacio-nacional-mexico': palacioNacional, chapultepec,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
   'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,

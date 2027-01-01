@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { setReturnCue, returnCue } from '../src/avionics/return-cue.js';
+import { nearestBase, rearmService } from '../src/weapons/rearm.js';
+
+const runway = {id:'09/27',elevation:117,ends:[{x:-900,z:0},{x:900,z:0}]};
+const world = {runways:{variationAt:()=>13}};
+const view = {position:{x:0,z:10000},heading:359,onGround:false};
+const other = {...view};
+const base = nearestBase([{icao:'TEST',military:true,runways:[runway]}],view.position);
+const service = rearmService({world,deliver:()=>true,notify:()=>{},markBase:(_,cue)=>setReturnCue(view,cue)});
+const request = () => service.request(base,'hava',[{id:'aim9x',count:2}],true,view);
+const tick = (dt=.1) => { service.update(dt,view); return returnCue(view); };
+assert.equal(tick(),null);
+request();
+assert.equal(tick().turn,1);
+assert.equal(returnCue(other),null);
+assert.equal(tick().base.elev,117);
+assert.equal(service.order.course,0);
+world.runways.headingOffset = ()=>-13;
+assert.equal(tick().turn,1);
+assert.equal(service.order.course,347);
+view.heading = 1;
+assert.equal(tick().turn,-1);
+for (const [x,z,heading,expected] of [[-3000,0,0,90],[3000,0,0,-90],[0,-3000,10,170],[0,-3000,355,-175],[3000,0,270,0]]) {
+  view.position = {x,z}; view.heading = heading;
+  assert.equal(tick().turn,expected);
+}
+view.position = {x:0,z:40};
+assert.equal(tick(),null);
+view.position = {x:0,z:10000};
+assert.ok(tick());
+view.crashed = true;
+assert.equal(returnCue(view),null);
+view.crashed = false;
+service.cancel();
+assert.equal(returnCue(view),null);
+request();
+assert.ok(tick());
+view.onGround = true; view.groundSpeed = 7; view.position = {x:850,z:0};
+assert.equal(tick(),null);
+assert.equal(service.order.phase,'stop');
+view.groundSpeed = 0;
+assert.equal(tick(6),null);
+assert.equal(service.order,null);
+assert.equal(returnCue(view),null);
+console.log('PASS shortest return turns, north crossing, variation, overflight, stop, delivery and cancellation');

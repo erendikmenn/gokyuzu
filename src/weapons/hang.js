@@ -13,6 +13,7 @@ import { cutParts } from '../aircraft/cut-parts.js';
 import { openShade } from '../aircraft/open-shade.js';
 import { piecesOf, BAKED } from './mounts.js';
 
+export { inventory } from './inventory.js';
 export { flightLoad, overweight, readLoad, writeLoad } from './carry.js';
 
 export const STORES_URL = new URL('./models/stores.glb', import.meta.url).href;
@@ -30,14 +31,19 @@ function under(g, top) {
 }
 
 /** All pieces in one geometry; coarse: each model's _lod where it has one. A model the file does not have is left out. */
-export function mergePieces(pieces, scene, coarse = false) {
+export function mergePieces(pieces, scene, coarse = false, ranges = null) {
   const parts = [];
+  let offset = 0;
   for (const piece of pieces) {
     const { model } = piece;
     const mesh = (coarse && scene.getObjectByName(model + '_lod')) || scene.getObjectByName(model);
     if (!mesh) { console.warn(`[stores] no model ${model}`); continue; }
     const g = mesh.geometry.clone();
     parts.push((piece.sunk ? under(g, piece.sunk) : g).applyMatrix4(placeOf(piece)));
+    if (ranges && g.index) {
+      ranges.push({ station: piece.station, model, offset, count: g.index.count });
+      offset += g.index.count;
+    }
   }
   if (!parts.length) return null;
   const g = mergeGeometries(parts);
@@ -76,7 +82,37 @@ let last = { key: '', scene: null, near: null, far: null };
 /** Whether anything of this load is seen: what is inside KAAN's body is not. */
 export const isDrawn = (aircraftId, load) => piecesOf(aircraftId, load).length > 0;
 
-export function hang(rig, aircraftId, load, gltf) {
+// Both LODs remain one draw. Collapse only the triangles of a released round, retaining
+// the rail, pylon and the other arms of the rack. The stand-in and full rig share these buffers.
+function merged(pieces, scene, coarse) {
+  const ranges = [], geometry = mergePieces(pieces, scene, coarse, ranges);
+  if (geometry) geometry.userData.stores = ranges;
+  return geometry;
+}
+
+export function showRemaining(group, load, spent) {
+  for (const { object } of group?.levels ?? []) {
+    const g = object.geometry, index = g.index, seen = {};
+    for (const r of g.userData.stores) {
+      if (load[r.station] !== r.model) continue;
+      const n = seen[r.station] || 0;
+      seen[r.station] = n + 1;
+      const gone = n < (spent?.[r.station] || 0);
+      if (gone === !!r.saved) continue;
+      if (gone) {
+        r.saved = index.array.slice(r.offset, r.offset + r.count);
+        index.array.fill(0, r.offset, r.offset + r.count);
+      } else {
+        index.array.set(r.saved, r.offset);
+        r.saved = null;
+      }
+      index.addUpdateRange(r.offset, r.count);
+      index.needsUpdate = true;
+    }
+  }
+}
+
+export function hang(rig, aircraftId, load, gltf, spent = null) {
   if (!rig) return null;
   const old = rig.object.getObjectByName('stores_lod');
   if (old) rig.object.remove(old);
@@ -90,12 +126,13 @@ export function hang(rig, aircraftId, load, gltf) {
   const pieces = piecesOf(aircraftId, full), key = JSON.stringify(pieces);
   if (last.key !== key || last.scene !== gltf.scene) {
     last.near?.dispose(); last.far?.dispose();
-    last = { key, scene: gltf.scene, near: mergePieces(pieces, gltf.scene), far: mergePieces(pieces, gltf.scene, true) };
+    last = { key, scene: gltf.scene, near: merged(pieces, gltf.scene, false), far: merged(pieces, gltf.scene, true) };
   }
   if (!last.near) return null;
   const material = storesMaterial(gltf.scene), near = new THREE.Mesh(last.near, material), far = new THREE.Mesh(last.far, material), group = new THREE.LOD();
   near.name = 'stores_near'; far.name = 'stores_far'; group.name = 'stores_lod';
   group.addLevel(near, 0).addLevel(far, FAR, 0.05);
+  showRemaining(group, load, spent);
   rig.object.add(group);
   return group;
 }

@@ -1,8 +1,8 @@
 # Ülkelere özgü bina setleri
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
-o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Afrika, Güney Asya, Japonya, Hong Kong, Singapur, Kore, Çin, Tayland, Avustralya ve Yeni Zelanda) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Kırk altı set vardır:
+o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Afrika, Güney Asya, Japonya, Hong Kong, Singapur, Kore, Çin, Tayland, Avustralya, Yeni Zelanda ve Latin Amerika) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
+sürdürür. Kırk dokuz set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -88,6 +88,16 @@ sürdürür. Kırk altı set vardır:
   dingbat, tek katlı ev, moderne kamu binası. San Francisco Körfezi bilerek dışarıdadır, kendi görünümünü korur.
 - **ABD orta** (Chicago ve geri kalan her yer, Alaska dahil): greystone, tuğla apartman, Loop'un pişmiş toprak cephesi,
   uluslararası üslup, ahşap ev, adliye taşı.
+- **Brezilya** (`brazil`: Rio, São Paulo, Salvador, Brasília): renkli sıvalı sobrado, cam mozaik kaplı 1950'ler bloğu, boyalı
+  korkuluklu balkonlu blok, güneş kırıcılı ofis, sıvasız tuğla yamaç evi, kamu binası, dükkân katı, oluklu kiremit. Copacabana'da
+  ölçülmemiş bloklar 26–37 m, Rocinha ve öbür yamaç mahallelerinde 6–12 m'dir. Sıvasız tuğla ve sobrado 16 m'nin üstündeki yapıya giydirilmez. Ouro Preto ile Paraty beyaz badanalıdır.
+- **Arjantin ve Uruguay** (`argentina`: Buenos Aires, Córdoba, Mendoza, Montevideo): Paris üslubu taş taklidi cephe, pilastrlı
+  İtalyan evi, 1930'ların akılcı apartmanı, balkonlu blok, tuğla ev, kamu binası, dükkân katı, kırmızı karo döşeli teras.
+  La Boca'nın ahşap ve oluklu sac evleri çizilmedi, yerlerinde İtalyan evi durur.
+  Bariloche ve Ushuaia'nın ahşap dağ evleri çizilmedi, bu setin cephelerini giyerler.
+- **Meksika** (`mexico`): kırmızı tezontle taşlı saray, boyalı kent evi, 1900'lerin tuğlalı evi, 1950 sonrası apartman, sahibinin
+  ekleyerek büyüttüğü briket ev, kamu binası, dükkân katı, kırmızı ya da beyaz yalıtım boyalı düz dam. Tezontle yalnız
+  başkentin merkezindedir. Taxco beyazdır, ama onun ve San Cristóbal'ın kiremit çatıları çizilmedi, düz dam giyerler.
 - **Mısır ve Sudan** (`egypt`): sıvasız tuğla dolgulu beton karkas, Hidivlik dönemi sıvalı merkez, 1955 sonrası balkonlu blok,
   yeni kentlerin taş şeritli apartmanı, kireç badanalı köy evi, iki renkli Memlük taşı, düz ve tozlu dam.
 - **Mağrip** (`maghreb`, Fas'tan Libya'ya): mavi panjurlu beyaz Fransız cephesi, medina evi, Kazablanka'nın iki savaş arası
@@ -115,13 +125,18 @@ Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Avusturya'dan Rusya'ya kadarki 
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
 karesinin ortasına bakar, bu yüzden çizgi 450'den çok sınır kasabasında kare ortasına göre ayarlandı
 (`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf, České Velenice, Madawaska ve Calais
-komşunun setini, Teksas'taki Roma ortak dokuları giyer. Nepal'in Kakarbhitta'sı ile Bihar'ın Kişanganc'ı Bengal setindedir. Parlakhemundi, Thakurdwara, Khem Karan, Bhadrapur ve Samdrup Jongkhar da komşu setindedir; Moreh, Ormara, St. Martin ve Delft adaları ortak dokuları giyer.
+komşunun setini giyer. Teksas'taki Roma, Ciudad Miguel Alemán ile aynı karededir ve Meksika'nın setindedir. Nepal'in Kakarbhitta'sı ile Bihar'ın Kişanganc'ı Bengal setindedir. Parlakhemundi, Thakurdwara, Khem Karan, Bhadrapur ve Samdrup Jongkhar da komşu setindedir; Moreh, Ormara, St. Martin ve Delft adaları ortak dokuları giyer.
 Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorry İspanya'nın; Montgenèvre, Val-d'Isère, Tignes, Sainte-Foy-Tarentaise ve Montvalezan İtalya'nın; Llívia, Airole ve Olivetta San Michele `midi` setindedir. Gaillard karesini Thônex ile paylaşır ve ortak dokuları giyer, Soral ve Chancy `midi` setini, Portekiz'in Vila köyü (42,03, -8,16) İspanya'nın setini giyer, Saint-Gingolph'un Fransız yakası ortak dokulardadır. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 
 İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer. Doğu Asya'da Tayvan, Kinmen, Kuzey Kore, Moğolistan,
 Kazakistan, Vietnam, Laos, Kamboçya, Myanmar ve Johor Bahru dışındaki Malezya da öyledir; Çin'de Tibet, Kaşgar, Turfan, Hami,
 Dunhuang ve Golmud; Kore'de Ulleungdo. Sınır kabaca çizildiği için Çin'in Tumen, Ji'an, Changbai ve Fuyuan, Tayland'ın Betong,
 Chiang Khan, Chiang Khong ve Ko Lipe kasabaları da ortak dokularda kalır.
+
+Latin Amerika'nın kara sınırları da Natural Earth 1:10m çizgileridir ve seksenden çok sınır kasabasında kare ortasına göre
+ayarlandı. Meksika kayıtta ABD'den sonra gelir, Rio Grande'nin kuzeyi Roma dışında ABD setlerinde kalır. Aynı kareyi paylaşan ikiz kasabalardan
+Chuí Uruguay'ın, Bernardo de Irigoyen, Capitán Bado ve Alba Posse Brezilya'nın, Villazón ile Santo Antônio do Sudoeste Arjantin'in, Otay Mesa'nın sınır boyu Meksika'nın setini; Ponta Porã ve Ciudad Hidalgo ortak dokuları giyer. Şili, Peru, Kolombiya ve
+bölgenin öbür ülkelerinin henüz seti yoktur.
 
 ## Nasıl çalışır
 

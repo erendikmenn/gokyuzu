@@ -146,6 +146,7 @@ export function createFxSound({ context: ctx, out, phone = false }) {
     c.on = c.fresh = true; c.clunk = clunk; c.x = p.x; c.y = p.y; c.z = p.z; c.k = k; c.pitch = pitch; c.t = 0; wait(c, runs());
   }
   return {
+    get active() { return !!live.size || loops.some(l => l.used) || coming.some(c => c.on); },
     bus, ready, get voices() { return live.size; }, get coming() { let n = 0; for (const c of coming) if (c.on) n++; return n; },
     motor: () => loop('motor'), cannon: () => loop('cannon'),
     /** (a bigger one is lower: its wave is longer, by the cube root) */
