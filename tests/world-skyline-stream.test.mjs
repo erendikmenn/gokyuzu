@@ -6,6 +6,7 @@ import { skylineCount } from '../src/maps/world/game-skyline.js';
 import { skylineMesh,skylinePage,pageSpan } from '../src/maps/world/skyline.js';
 import { skylineBlocks,packPage,packCell } from '../tools/geo/world/skyline-layout.mjs';
 import { makeCityMesh } from '../src/maps/world/city-mesh.js';
+import { styleFor } from '../src/maps/world/city-styles.js';
 
 // The layer leaves work for the next frame once a frame has used its share of
 // real time. A busy machine must not decide which frame this test looks at.
@@ -21,16 +22,24 @@ const plans=Array.from({length:6},(_,k)=>{
 {
   const block=(u,base,height,size=15,v=511)=>({...plans[0],base,height,area:400,cx:u+size/2-512,cz:v+size/2-512,
     rings:[[[u,v],[u+size,v],[u+size,v+size],[u,v+size],[u,v]].map(([x,y])=>({x,y}))]});
+  const unit=pageSpan(0)/8/1024;
+  // Not through skylineBlocks: it has rules of its own for raised parts.
+  const cell=list=>{
+    const blocks=list.map((p,rank)=>({points:p.rings[0].slice(0,-1),height:p.height,base:p.base,rank,seed:rank,style:styleFor(p,0,0,false)}));
+    return skylinePage(Uint8Array.from(packPage(1024,1024,[packCell(8192,8192,blocks)])).buffer,{x:1024,y:1024})[0];
+  };
   const mesh=(...list)=>{
-    const blocks=skylineBlocks(list,1024,1024,0,0);
-    assert.deepEqual(blocks.map(b=>b.rank),list.map((_,i)=>i),'keep the order of the test');
-    const m=skylineMesh(skylinePage(Uint8Array.from(packPage(1024,1024,[packCell(8192,8192,blocks)])).buffer,{x:1024,y:1024})[0]);
+    const m=skylineMesh(cell(list));
     assert.deepEqual([...m.ranks],list.map((_,i)=>i));
     assert.equal(m.faces.length,m.ends.at(-1));
     assert.equal(m.anchors.at(-1),m.pos.length/3);
+    list.forEach((p,i)=>{
+      // Each block has its own place on the ground, and a copy settles with its crown.
+      assert.ok(Math.abs(m.anchors[3*i]/unit-p.cx)<1&&Math.abs(m.anchors[3*i+1]/unit-p.cz)<1,'place of block '+i);
+      for(const v of m.faces.subarray(i?m.ends[i-1]:0,m.ends[i]))assert.ok(v>=(i?m.anchors[3*i-1]:0)&&v<m.anchors[3*i+2],'vertices of block '+i);
+    });
     return m;
   };
-  const unit=pageSpan(0)/8/1024;
   const lowest=(m,n,left=-13,right=4)=>{
     let y=Infinity;
     for(const v of m.faces.subarray(0,m.ends[n-1])) {
@@ -57,6 +66,36 @@ const plans=Array.from({length:6},(_,k)=>{
   const arch=mesh(block(500,40,50,30),house,block(500,0,40,10),block(520,0,40,10));
   assert.equal(lowest(arch,1,-13,-1),0);
   assert.equal(lowest(arch,1,7,19),0);
+  // Pylons through the deck, two halves, and thin shafts just outside the slab.
+  const around=(size,top,...at)=>at.map(([u,v])=>block(500+u,0,top,size,511+v)),corners=[[0,0],[34,0],[0,34],[34,34]];
+  const feet=(m,at,size)=>at.forEach(([u,v])=>{
+    let y=Infinity;
+    for(const i of m.faces.subarray(0,m.ends[0])) {
+      const a=m.pos[3*i]/unit+12-u,b=m.pos[3*i+2]/unit+1-v;
+      if(a>-.1&&a<size+.1&&b>-.1&&b<size+.1)y=Math.min(y,m.pos[3*i+1]);
+    }
+    assert.ok(y<1,'leg at '+u+','+v+': '+y);
+  });
+  for(const top of [50,62])feet(mesh(block(500,40,50,40),house,...around(6,top,...corners)),corners,6);
+  const outside=[[-1,10],[40,10]];   // a unit is 2.4 m here
+  feet(mesh(block(500,40,50,40),house,...around(1,40,...outside)),outside,1);
+  {
+    const half=(u,base,height,w)=>{const p=block(u,base,height,40);return {...p,rings:[[[u,511],[u+w,511],[u+w,551],[u,551],[u,511]].map(([x,y])=>({x,y}))],cx:u+w/2-512};};
+    for(const top of [40,50])feet(mesh(half(500,40,50,40),house,half(500,0,top,20),half(520,0,top,20)),[[0,0],[20,0]],20);
+  }
+  // The box of an L-shaped neighbour covers the crown, the L does not.
+  {
+    const ring=[[480,480],[540,480],[540,490],[490,490],[490,540],[480,540],[480,480]].map(([x,y])=>({x,y}));
+    const bent={...block(480,0,120,60,480),rings:[ring],corners:6};
+    assert.equal(lowest(mesh(block(500,100,140,16,500),house,bent,block(500,0,100,16,500)),1,-12,4),0);
+  }
+  // Every copy has room for its walls, also when only the first block is asked for.
+  {
+    const eight=[0,12,24,34].flatMap(u=>[[u,0],[u,34]]),list=[block(500,40,50,40),house,...around(6,40,...eight)];
+    const one=skylineMesh(cell(list),1),all=mesh(...list);
+    assert.equal(one.ends[0],all.ends[0]);
+    feet(one,eight,6);
+  }
   // The shaft comes once, with the first crown that needs it. Anything else that ends there stays behind.
   const size=(m,i)=>m.ends[i]-(i?m.ends[i-1]:0);
   const two=mesh(crown,block(500,100,130),house,shaft);

@@ -79,28 +79,35 @@ export async function readSkyline(t,signal) {
 const tint=c=>[Math.round((c>>11)*255/31),Math.round(((c>>5)&63)*255/63),Math.round((c&31)*255/31)];
 // A tower is often several blocks: a shaft, and a crown that starts high
 // above the ground. The crown can come first in the order. Give the blocks
-// after n that carry block n, so that it never hangs in the air. Leave out
-// those that an earlier crown already brought.
+// after n that carry block n, so that it does not hang in the air. Leave out
+// those that an earlier crown already brought: where the near layer draws that
+// crown, a later one on the same shaft waits for the shaft's own turn.
 const raised=20,gap=4;
-function carriers(blocks,n,brought) {
+function carriers(blocks,n,brought,near) {
   const found=[],open=[n];
   const take=j=>{if(j>n&&!brought.has(j)){brought.add(j);found.push(j);open.push(j);}};
   for(const i of open) {
     const b=blocks[i];
     if(b.base<raised)continue;
     const legs=[];
-    let best=-1,most=0;
+    let best=-1,fit=0,most=0;
     for(let j=0;j<blocks.length;j++) {
       const a=blocks[j];
       if(a.base>=b.base||a.height<b.base-gap)continue;
       const w=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0),h=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);
-      if(w<=0||h<=0||w*h<.25*Math.min(a.box,b.box))continue;
-      if(a.height<=b.base+gap)legs.push(j);
-      if(w*h>most){most=w*h;best=j;}
+      const thin=a.box<.25*b.box,over=w>0&&h>0?w*h:0;
+      // The packer keeps a thin shaft up to 3 m outside the part it carries.
+      const beside=thin&&a.x0>=b.x0-near&&a.x1<=b.x1+near&&a.y0>=b.y0-near&&a.y1<=b.y1+near;
+      if(!beside&&(!over||over<.25*Math.min(a.box,b.box)))continue;
+      if(thin||a.height<=b.height+gap)legs.push(j);
+      // Not the one that covers most: the box of a wide or an L-shaped
+      // neighbour covers a crown that stands on something else.
+      const match=over/(a.box+b.box-over);
+      if(match>fit){fit=match;most=over;best=j;}
     }
     take(best);
-    // An arch stands on several legs that end below it.
-    if(most<.5*b.box)legs.forEach(take);
+    // An arch stands on several legs. They can run up through it.
+    if(most<.75*b.box)legs.forEach(take);
   }
   return found;
 }
@@ -152,7 +159,7 @@ export function skylineMesh({x,y,data,count},length=count) {
   const brought=new Set();
   for(let n=0;n<length;n++) {
     add(blocks[n],blocks[n].rank,false);
-    for(const j of carriers(blocks,n,brought))add(blocks[j],blocks[n].rank,true);
+    for(const j of carriers(blocks,n,brought,3*1024/span))add(blocks[j],blocks[n].rank,true);
   }
   const ranks=new Uint16Array(plans.length);
   const city=extrudeCity(algorithms,plans,null,{lat,x,y,size:512},span,1024,ranks);
