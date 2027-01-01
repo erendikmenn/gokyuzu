@@ -57,12 +57,12 @@ const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array
   check('the rods between the legs are legs', graftLod(bay('link_main_L'), lodScene(false), { airborne: true }).legs.length === 1);
   // (the full model's file has its doors shut, the LOD has them open: the type's rig says where, and the doors shut with it)
   const hinged = () => {
-    const r = bay('gear_door_nose'), g = r.children[0].children[0].geometry;
+    const r = bay('gear_door_nose'), g = r.children[0].children[0].geometry, slide = new THREE.Object3D(); slide.name = 'slide_nose'; r.add(slide);
     g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.1, -1.1, -2.1), new THREE.Vector3(1.1, 0.1, -1.9));   // (shut; a quarter turn about X opens it: y = -2)
     return r;
   };
   let told = null;
-  const createRig = (r) => { const rest = r.children[0].rotation.x; return { rest, update: (dt, v) => { told = v; r.children[0].rotation.x = -v.gear * Math.PI / 2; } }; };
+  const createRig = (r) => { const slide = r.getObjectByName('slide_nose'), rest = Math.abs(r.children[0].rotation.x) + slide.position.y; return { rest, update: (dt, v) => { told = v; r.children[0].rotation.x = -v.gear * Math.PI / 2; slide.position.y = v.gear; } }; };
   const standIn = async (make, lod, airborne, rigOf = createRig) => { const roots = []; return { ...(await rigStandIn(async () => roots[roots.push(make()) - 1], rigOf, lod, airborne)), root: roots[0], skeletons: roots.length }; };
   const inAir = await standIn(hinged, lodScene(false), true), shut = inAir.root, panel = parts(shut).find((m) => height(m) === -2);
   check('air start: the bay door of the LOD hangs on its hinge', panel?.parent === shut.children[0] && inAir.lodParts.legs.length === 0, panel?.parent?.name);
