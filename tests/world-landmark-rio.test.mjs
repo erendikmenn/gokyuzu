@@ -23,9 +23,11 @@ checkLandmarks({
 checkLandmarks({'arcos-da-lapa':[21.3,2.4,0,8]});
 
 // The bell tower stands apart from the church, low wings around the stadium
-// and the pool of the hotel lie where the survey has them.
+// and the pool of the hotel lie where the survey has them. So do the station
+// of the cable car and the round roof on the Sugarloaf.
 checkRoofs('catedral-rio',[[-80.6,46,74]]);
 checkRoofs('copacabana-palace',[[48,15,6.35],[68,10,9.2],[17,58,17.2],[-30,52,17.2]]);
+checkRoofs('pao-de-acucar',[[20,14,4.3],[0,28,6]]);
 checkRoofs('maracana',[[95,-130,8],[-95,130,8],[45,158,8]]);
 checkStanding('cristo-redentor','pao-de-acucar','maracana','arcos-da-lapa','catedral-rio','museu-do-amanha','candelaria','copacabana-palace','theatro-municipal-rio','mac-niteroi','ponte-estaiada','theatro-municipal-sao-paulo');
 
@@ -47,10 +49,11 @@ for(const detail of [false,true]) {
   const stadium=measure('maracana',detail);
   assert.ok(stadium.roof(0,0)<5,'pitch '+stadium.roof(0,0));
   assert.ok(stadium.roof(100,0)>24,'roof over the stands');
-  // It is turned against the bowl: one corner of the surveyed pitch on the
-  // grass, its mirror image already on the stands.
+  // It leans with the bowl, against the axis of the site: one corner of the
+  // surveyed pitch on the grass, its mirror image already on the stands.
   close(stadium.roof(-41.5,45.4)-2.5,1.28,.05,'corner of the pitch');
   assert.ok(stadium.roof(41.5,45.4)-2.5>1.6,'stand beside the pitch');
+  close(stadium.roof(106,-106)-2.5,20.9,.3,'rim of the bowl');
   stadium.dispose();
 
   // The glass of the hall reaches the roof at both ends.

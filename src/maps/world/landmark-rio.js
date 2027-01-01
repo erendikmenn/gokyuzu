@@ -102,10 +102,9 @@ export function paoDeAcucar(m) {
   const shade=[[-1.4,3.7],[5.1,14.8],[12.8,14.5],[18.8,18.8],[18.9,25],[20.3,28.3],[26.9,32],[30.4,27.8],[28.4,22],[30.1,17.9],[26.6,15.6],[30.5,13.5],[22.4,3.9],[10.4,.7]];
   prism(m,shade,3.8,4.3,roof,roof);
   for(const [x,z] of [[4,6],[9,12],[20,7],[25,14.5],[22,21],[25.8,28.4]])beam([x,-6,z],[x,3.9,z],.4,wallColour);
-  box(22,-3,-4,26,3.6,12,wallColour);
   // Two carrying cables to the map's own station on the Morro da Urca, and a
   // cabin on each.
-  const from=[-11,3,28], to=[-866,-177,267], sag=26, n=detail?20:5;
+  const from=[-8,4,27.5], to=[-712,-185,201], sag=12, n=detail?20:5;
   const at=(t,o)=>[from[0]+(to[0]-from[0])*t+o*.31,from[1]+(to[1]-from[1])*t-4*sag*t*(1-t),from[2]+(to[2]-from[2])*t+o*.95];
   for(const o of [-3.2,3.2]) {
     for(let i=0;i<n;i++)beam(at(i/n,o),at((i+1)/n,o),detail?.09:.22,0x33373a);
