@@ -47,7 +47,7 @@ assert.equal(shown(false,'integrated',far),shown(false,'desktop',far));
 assert.equal(shown(true,'integrated',0),3000);
 // What counts as near, with its shadows and roofs, does not change.
 const a={},b={};
-shown(true,'integrated',2000,a);shown(true,'desktop',2000,b);
+shown(true,'integrated',2250,a);shown(true,'desktop',2250,b);
 assert.equal(a.cityNearTiles,1);assert.equal(b.cityNearTiles,1);
 // It draws what the same city draws at the shorter range on another card.
 const s=tileScale(1,tiles(3000,2000),'integrated');
