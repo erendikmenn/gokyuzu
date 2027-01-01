@@ -8,7 +8,7 @@ const entry={axes:[1,0,0,1],mesh:{position:{x:220,z:-110}},source:{
 }};
 const grade={};
 fitToGrade(grade,entry,0,8,0,19,()=>19);
-assert.deepEqual(grade,{height:19,extend:0});
+assert.deepEqual(grade,{height:19,extend:0,steep:false});
 const slope=x=>19+.75*(x-220);
 fitToGrade(grade,entry,0,8,0,19,slope);
 assert.ok(Math.abs(grade.height+4-slope(228)-1.65)<1e-6);
@@ -23,7 +23,7 @@ fitToGrade(grade,entry,0,8,previous,19,(_x,z)=>19+.75*(z+110));
 assert.ok(Math.abs(grade.height-previous)<1e-5);
 entry.source.pos[13]=previous+2;
 fitToGrade(grade,entry,0,8,previous,19,()=>50);
-assert.deepEqual(grade,{height:19,extend:0},'authored elevated structure');
+assert.deepEqual(grade,{height:19,extend:0,steep:false},'authored elevated structure');
 // The down-slope gable faces are vertical but still belong to the roof.
 // Put the uphill corner after them in draw order. A model that stops on
 // the first vertical face leaves the far eave below the hillside.

@@ -5,6 +5,7 @@ import { ShaderLib, Vector3 } from 'three';
 import { cityMaterialLayers, cityMaterialState } from '../src/world-sf/city_material.js';
 import { cityMaterials } from '../src/maps/world/city-materials.js';
 import { applyCityDaylight } from '../src/maps/world/city-daylight.js';
+import { applyCityFoundation } from '../src/maps/world/city-foundation.js';
 import { lampPower, twilightSky } from '../src/maps/world/twilight.js';
 import { named } from '../src/maps/world/city-styles.js';
 
@@ -24,7 +25,11 @@ for(const packed of [false,true]) {
   const world=cityMaterialLayers([],state(false),packed);
   const keys=new Set();
   for(const [i,m] of pair(world).entries()) {
+    const plain=compile(pair(base)[i]);
+    applyCityFoundation(pair(base)[i]);
+    applyCityFoundation(m);
     const native=compile(pair(base)[i]);
+    assert.notEqual(native.key,plain.key,'the foundation has its own program');
     applyCityDaylight(m);
     const day=compile(m);
     keys.add(day.key);
@@ -53,6 +58,8 @@ for(const ctx of [{nightK:1},{nightK:.75},{nightK:.501},{nightK:.5},{nightK:.25}
   const night=ctx.nightK>0;
   const city=cityMaterials(ctx,night,{}),original=cityMaterialLayers([],state(night));
   for(const [i,m] of pair(original).entries()) {
+    // The node materials know the native key only.
+    if(!ctx.renderer)applyCityFoundation(m);
     const actual=compile(city.select(i===0)),reference=compile(m);
     if(night) {
       assert.equal(reference.defines.CITY_WIN_GAIN,'1.020');
