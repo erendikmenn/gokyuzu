@@ -8,14 +8,28 @@ import { shortName } from '../avionics/stores-page.js';
 // directory omits use flags, so recognise explicit service names in several languages.
 const known = new Set(('KNGZ LTBL LCGK LTAB LTAD LTAE LTAG LTAH LTAO LTAV LTBG LTBI LTBN LTBP LTBT LTBV LTBX LTFA LTFL LTFN LTBK ' +
   'LTAI LTAN LTAP LTAT LTAU LTAY LTBF LTBO LTBQ LTBR LTBS LTBU LTCA LTCC LTCD LTCE LTCJ LTCK').split(' '));
-const serviceName = /\b(?:air (?:force |national guard |reserve |defen[cs]e force )?(?:base|station|airfield|airport|academy)|airbase|army (?:airfield|air field|air base|aviation)|naval air (?:station|field|facility|base)|naval airfield|marine corps air station|military (?:airfield|airport|aerodrome|base)|joint base|military air base|army flying|afb|raaf|rcaf|rnzaf|raf|jasdf|jmsdf|usaf|mcas|rnas|luftwaffe|fliegerhorst|militarflugplatz|flugplatz der bundeswehr|base (?:aerienne|aerea|aeronaval|aeronautica|militar)|aerodrom[oe] militai?re?|aeroporto militare|aeropuerto militar|air force|hava ussu|ana jet|vliegbasis|flygflottilj|flystasjon|avion militar|aerodromo militar|baza lotnicza)\b/i;
+// Names are folded before matching. Keep generic terms such as "base" and
+// ambiguous abbreviations out of the global rules (seaports, camps, namesakes).
+const serviceNames = [
+  /\b(?:air (?:force |national guard |reserve |defen[cs]e force )?(?:base|station|airfield|airport|academy)|airbase|air force|joint base|national guard base|space (?:force )?base)\b/,
+  /\b(?:army (?:air ?field|air base|airport|aviation|flying)|military (?:air ?field|airport|aerodrome|base|air base|academy|city airport))\b/,
+  /\b(?:naval (?:air (?:station|field|facility|base)|airfield|station|base|support facility|(?:outlying|auxiliary) (?:landing )?field)|marine corps air station|royal marines base)\b/,
+  /\b(?:afb|raaf|rcaf|rnzaf|raf|jasdf|jmsdf|jgsdf|usaf|usmc|mcas|rnas|paf base|rafo)\b/,
+  /\b(?:luftwaffe|fliegerhorst|militarflugplatz|flugplatz der bundeswehr|vliegbasis|flygflottilj|flystasjon|baza lotnicza|hava ussu|ana jet)\b/,
+  /\b(?:base (?:aerienne|aerea|aeronaval|aeronautica|militar)|aerodrome militaire|aeroporto militare|aeropuerto militar|aerodromo militar|avion militar|estacion aeronaval|fuerza aerea)\b/,
+];
+const nationalNames = {
+  US: /\b(?:aaf|naf|nas|jrb|af aux)\b/,
+  CA: /\bcfb\b/,
+  IN: /\bins\b/,
+};
 export function military(a) {
   const id = a.icao || a.provenance?.aipOwner?.icao || a.id;
   if (BASES[id]?.military || a.use === 'askeri' || a.use === 'ortak') return true;
   if (a.military != null) return a.military === true;
   if (a.use === 'sivil' || (a.type && !a.type.endsWith('_airport'))) return false;
   const name = (a.name || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-  return known.has(id) || serviceName.test(name);
+  return known.has(id) || serviceNames.some(pattern => pattern.test(name)) || nationalNames[a.country]?.test(name) === true;
 }
 const fields = runways => [...runways?.airports || [], ...runways?.nearby || []];
 

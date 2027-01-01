@@ -4,10 +4,15 @@ import { military } from '../src/weapons/rearm.js';
 import { createWorldAirports, distanceM } from '../src/maps/world-airports/index.js';
 import { precise } from '../src/maps/world/catalog.js';
 
-for (const name of ['Joint Base West', 'RAF Sample', 'Base aérienne 200', 'Hava Üssü', 'Fliegerhorst', 'Test Naval Air Station', 'Base Aérea Militar']) {
+for (const name of ['Joint Base West', 'RAF Sample', 'Base aérienne 200', 'Hava Üssü', 'Fliegerhorst', 'Test Naval Air Station', 'Base Aérea Militar',
+  'Naval Auxiliary Landing Field', 'Naval Outlying Field', 'Space Force Base', 'Estación Aeronaval', 'JGSDF Test', 'National Guard Base']) {
   assert.equal(military({ name }), true, name);
 }
-for (const name of ['Base Lake Seaplane Base', 'Rafter Airport', 'Civil Airport', 'Grass Field']) assert.equal(military({ name }), false);
+for (const name of ['Base Lake Seaplane Base', 'Rafter Airport', 'Civil Airport', 'Grass Field', 'Base Camp Airstrip', 'Base ULM', 'General FAP Example International Airport']) assert.equal(military({ name }), false);
+for (const [country, name] of [['US','Test NAS JRB'], ['CA','CFB Sample'], ['IN','INS Sample']]) {
+  assert.equal(military({country, name}), true);
+  assert.equal(military({country:'FR', name}), false);
+}
 assert.equal(military({ name: 'Military Airport', military:false }), false);
 assert.equal(military({ name: 'West', use:'ortak' }), true);
 const fake = [

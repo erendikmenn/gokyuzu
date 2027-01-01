@@ -11,7 +11,7 @@ const annex = {ends:[{x:0,z:0},{x:0,z:2300}]};
 assert.ok(!atBase(base,origin));
 assert.ok(atBase({airport:{runways:[...base.airport.runways,annex]}},origin));
 assert.equal((await findBase(data('ist'),origin)).icao,'LTBA');
-const tr = data('tr'), m = tr.airports.filter(a=>a.military);
+const tr = data('tr'), m = tr.airports.filter(a=>a.military || a.use === 'ortak' || a.icao === 'LTBA');
 for(const a of m) assert.equal((await findBase(tr,a.runways[0].center)).icao,a.icao);
 assert.equal(await findBase({airports:world.runways.airports.filter(a=>!a.military)},origin),null);
 const list=manifest('f16',readLoad('f16','mk82'));
