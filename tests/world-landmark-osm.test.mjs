@@ -228,7 +228,7 @@ const surveyed={
   'velodrome':[6278,6295,11250,11447,41332],
   'negresco':[13,61,115,410,4065],
   'carlton-cannes':[39,78,177,1280,4853],
-  'cristo-redentor':[13,22,25,33,35,64,105],
+  'cristo-redentor':[22,25,33,35,105,127],
   'pao-de-acucar':[215,454],
   'maracana':[33,242,280,522,551,553,663,910,1482,1656,12961,13919,14278,14933,56077],
   'arcos-da-lapa':[50,50,77,77,982,982],
@@ -584,7 +584,7 @@ const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower'
   'hassan-ii':[285],
   // The survey lets the two ramps of the Maracanã hang at roof height, and
   // gives the Torre Latinoamericana too many floors. Small porches besides.
-  maracana:[33,1482,1656],'torre-latinoamericana':[103,274],'theatro-municipal-rio':[147],'bellas-artes':[35],
+  maracana:[33,1482,1656],'torre-latinoamericana':[103,274],'bellas-artes':[35],
   // Three metres taller on the map than the published heights.
   'india-gate':[216,344],boudhanath:[22],
   // Domes of the side halls, which the model sinks behind the parapets.
@@ -647,9 +647,9 @@ function checkReplacement(site,parts) {
     const models=near.map(([s,x,n])=>{
       const mesh=new Mesh(landmarkGeometry(s,0,detail),material);
       // A model that stands in the ground of the height data is measured from
-      // its own foot, like the parts of the map. The two peaks of Rio bring
-      // their own rock and are measured from its top.
-      mesh.position.set(x,s.sinkM<-20?0:s.sinkM||0,-n);
+      // its own foot, like the parts of the map. The map's rooms on Corcovado
+      // lie inside the rock of the model, which is measured from its top.
+      mesh.position.set(x,s.id==='cristo-redentor'?0:s.sinkM||0,-n);
       mesh.updateMatrixWorld();
       return mesh;
     });

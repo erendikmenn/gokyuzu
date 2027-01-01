@@ -7,11 +7,11 @@ import { checkStanding } from './world-landmark-standing.mjs';
 // The terrain of the game cuts both peaks off. The two models bring their
 // own rock: 704 m at the feet of the statue, 392 m on the Sugarloaf.
 checkLandmarks({
-  'cristo-redentor':[38,.1,-184.8],
+  'cristo-redentor':[38,.1,-186.5],
   'pao-de-acucar':[6,.2,-126],
   maracana:[32,.8,-2.5,9],
   'catedral-rio':[75,2.1,0,6],
-  'museu-do-amanha':[21,.6,-1,8],
+  'museu-do-amanha':[19.5,.3,-1,8],
   candelaria:[63,.3,0,8],
   'copacabana-palace':[44,.3,0,9],
   'theatro-municipal-rio':[38,.3,3,9],
@@ -25,14 +25,14 @@ checkLandmarks({'arcos-da-lapa':[21.3,2.4,0,8]});
 // The bell tower stands apart from the church, low wings around the stadium
 // and the pool of the hotel lie where the survey has them.
 checkRoofs('catedral-rio',[[-80.6,46,74]]);
-checkRoofs('copacabana-palace',[[48,15,.55],[68,10,4.6],[17,58,17.2],[-30,52,17.2]]);
+checkRoofs('copacabana-palace',[[48,15,6.35],[68,10,9.2],[17,58,17.2],[-30,52,17.2]]);
 checkRoofs('maracana',[[95,-130,8],[-95,130,8],[45,158,8]]);
 checkStanding('cristo-redentor','pao-de-acucar','maracana','arcos-da-lapa','catedral-rio','museu-do-amanha','candelaria','copacabana-palace','theatro-municipal-rio','mac-niteroi','ponte-estaiada','theatro-municipal-sao-paulo');
 
 for(const detail of [false,true]) {
   const christ=measure('cristo-redentor',detail);
-  close(christ.max.y+-184.8,38,.1,'statue on its pedestal');
-  const arms=[];christ.count(p=>{if(Math.abs(p.y-184.8-32)<4)arms.push(p.x);return false;});
+  close(christ.max.y-186.5,38,.1,'statue on its pedestal');
+  const arms=[];christ.count(p=>{if(Math.abs(p.y-186.5-32)<4)arms.push(p.x);return false;});
   close(Math.max(...arms)-Math.min(...arms),28,1,'arms from hand to hand');
   christ.dispose();
 
@@ -47,7 +47,16 @@ for(const detail of [false,true]) {
   const stadium=measure('maracana',detail);
   assert.ok(stadium.roof(0,0)<5,'pitch '+stadium.roof(0,0));
   assert.ok(stadium.roof(100,0)>24,'roof over the stands');
+  // It is turned against the bowl: one corner of the surveyed pitch on the
+  // grass, its mirror image already on the stands.
+  close(stadium.roof(-41.5,45.4)-2.5,1.28,.05,'corner of the pitch');
+  assert.ok(stadium.roof(41.5,45.4)-2.5>1.6,'stand beside the pitch');
   stadium.dispose();
+
+  // The glass of the hall reaches the roof at both ends.
+  const hall=measure('museu-do-amanha',detail);
+  for(const e of [-1,1])for(const [u,y] of [[0,16.4],[5,13.9],[-5,13.9],[9.6,11.4],[-9.6,11.4]])close(hall.hit([3-84*e*.048+u,y+1,86*e],[0,0,-e]).z,84*e,.1,'glass of the hall at '+u);
+  hall.dispose();
 
   // The map's two roads pass between the legs, over the lower tie.
   const bridge=measure('ponte-estaiada',detail),through=y=>!!bridge.hit([0,y,-60],[0,0,1]);

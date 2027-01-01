@@ -202,7 +202,7 @@ export const landmarkSites = [
   { id: 'negresco', lon: 7.2580041, lat: 43.69471, bearing: 163.3, bounds: [20,29], detailM: 1600, sinkM: 1.5, skirtM: 8, parts: [[7.6,-32.2,4,3],[1.7,-37,3,3]] },
   { id: 'carlton-cannes', lon: 7.0274438, lat: 43.549924, bearing: 204.83, bounds: [16,12], detailM: 1700, sinkM: 1.5, skirtM: 8, parts: [[16,60.9,6,6],[0,-60,45,4]] },
   // Rio de Janeiro. The first two bring the rock which the relief lacks.
-  { id: 'cristo-redentor', lon: -43.21056, lat: -22.95194, bearing: 84.6, bounds: [32,36], detailM: 2600, sinkM: -184.8 },
+  { id: 'cristo-redentor', lon: -43.210464, lat: -22.951916, bearing: 84.6, bounds: [32,36], detailM: 2600, sinkM: -186.5 },
   { id: 'pao-de-acucar', lon: -43.15655, lat: -22.94929, bearing: 0, bounds: [62,34], detailM: 2600, sinkM: -126 },
   { id: 'maracana', lon: -43.230185, lat: -22.912147, bearing: 21.6, bounds: [140,155], detailM: 3000, parts: [[187,32,8,8],[-185,-31,8,8],[-160,-43,9,9]], sinkM: -2.5, skirtM: 9 },
   { id: 'arcos-da-lapa', lon: -43.179955, lat: -22.913027, bearing: 15, bounds: [5,152], detailM: 1900, skirtM: 8 },

@@ -95,14 +95,17 @@ export function paoDeAcucar(m) {
     [-300,[169,185,229,323,436,367,244,185,160,156,159,159,156,152,155,161,167,169]],
     [-400,[187,205,254,363,500,418,276,208,181,176,177,172,165,160,163,172,182,186]],
   ],0x34452a,(run,j,c)=>j<3||j===3&&c>1&&c<7);
-  // Cable car station on the western lip, with terraces and a flat roof.
-  box(-38,-14,2,26,15,18,wallColour);box(-38,1,2,22,4.2,15,glass);box(-38,5.2,2,27,.8,19,roof);
-  box(-18,-9,8,18,10,14,wallColour);box(-18,1,8,13,3.4,10,glass);box(-18,4.4,8,16,.6,13,roof);
+  // Cable car station on the southern lip and the round roof over the square
+  // behind it, as surveyed.
+  const hall=[[-7.5,34.9],[1.5,32.8],[.7,29.1],[9.7,27],[8.1,20.2],[-.9,22.2],[-2.1,17.1],[-11.2,19.2]];
+  prism(m,hall,-16,1,wallColour,wallColour);prism(m,inset(hall,.5),1,5.2,glass,glass);prism(m,inset(hall,-.7),5.2,6,roof,roof);
+  const shade=[[-1.4,3.7],[5.1,14.8],[12.8,14.5],[18.8,18.8],[18.9,25],[20.3,28.3],[26.9,32],[30.4,27.8],[28.4,22],[30.1,17.9],[26.6,15.6],[30.5,13.5],[22.4,3.9],[10.4,.7]];
+  prism(m,shade,3.8,4.3,roof,roof);
+  for(const [x,z] of [[4,6],[9,12],[20,7],[25,14.5],[22,21],[25.8,28.4]])beam([x,-6,z],[x,3.9,z],.4,wallColour);
   box(22,-3,-4,26,3.6,12,wallColour);
-  if(detail)for(let i=0;i<8;i++)for(const s of sides)beam([-49+i*3.2,1,2+s*7.7],[-49+i*3.2,5.2,2+s*7.7],.16,roof);
   // Two carrying cables to the map's own station on the Morro da Urca, and a
   // cabin on each.
-  const from=[-50,3,2], to=[-866,-177,267], sag=26, n=detail?20:5;
+  const from=[-11,3,28], to=[-866,-177,267], sag=26, n=detail?20:5;
   const at=(t,o)=>[from[0]+(to[0]-from[0])*t+o*.31,from[1]+(to[1]-from[1])*t-4*sag*t*(1-t),from[2]+(to[2]-from[2])*t+o*.95];
   for(const o of [-3.2,3.2]) {
     for(let i=0;i<n;i++)beam(at(i/n,o),at((i+1)/n,o),detail?.09:.22,0x33373a);
@@ -117,10 +120,12 @@ export function paoDeAcucar(m) {
 export function maracana(m) {
   const {box,face,beam,detail,night}=m, cloth=night?0xb9c6d8:0xf0f1ee, valley=night?0x9aa9bf:0xd9dcdb, concrete=0xc2bdb1, shade=0x7f7b73, lower=[0xe0c14b,0xe0c14b,0xd8b23c,0xdfe4e6,0x2f6fae], upper=[0x2f6fae,0x2f6fae,0x3d7ab5,0x5a90c2,0xdfe4e6], grass=0x4b8a3b;
   wash(m,[dark],.9,0xdbe6ff,.0006);
-  const n=detail?120:40,skew=-11*Math.PI/180;
-  // The bowl of 1950 is an ellipse turned 11 degrees from the pitch.
+  const n=detail?120:40;
+  // The bowl of 1950 is an ellipse. Like the pitch and the opening of the new
+  // roof it leans by 9.4 degrees from the axis of the site.
+  const lean=9.4*Math.PI/180,cl=Math.cos(lean),sl=Math.sin(lean);
   const ellipse=(a,b,t,turn=0)=>{const r=1/Math.hypot(Math.sin(t-turn)/a,Math.cos(t-turn)/b);return [r*Math.sin(t),r*Math.cos(t)];};
-  const outer=k=>i=>ellipse(142.5*k,158*k,i*tau/n,-skew),inner=k=>i=>ellipse(62*k,78*k,i*tau/n);
+  const outer=k=>i=>ellipse(142*k,159.5*k,i*tau/n,-lean),inner=k=>i=>ellipse(62*k,78*k,i*tau/n,-lean);
   const strip=(f,g,y0,y1,col)=>{for(let i=0;i<n;i++){const [a,b]=f(i),[c,d]=f(i+1),[u,v]=g(i),[w,e]=g(i+1);face(typeof col==='function'?col(i):col,[a,y0,b],[c,y0,d],[w,y1,e],[u,y1,v]);}};
   const between=(k)=>i=>{const [a,b]=inner(1)(i),[c,d]=outer(.965)(i);return [a+(c-a)*k,b+(d-b)*k];};
   const cut=detail?[0,.33,.66,1]:[0,1],lift=k=>32-8.4*k**1.25;
@@ -145,16 +150,17 @@ export function maracana(m) {
     [8,[[-67.7,143.2],[-80,149.3],[-97.4,136.6],[-110,122.7],[-107.2,110.4],[-90.3,127.9]]],[8,[[67.9,-142.7],[80.7,-147.8],[107.5,-126.5],[111.1,-120.2],[107.4,-108.7],[89.5,-127]]],
     [8,[[-68.2,-137.3],[-67.7,-149.3],[-58.1,-156.6],[-28,-165.6],[-19.9,-157],[-45.4,-149.9]]],[4,[[128.6,-131.3],[91.8,-156.9],[95.7,-162],[129.7,-132.9]]],[4,[[-118.1,-142.4],[-78,-160.6],[-76,-155.5],[-116.5,-138.3]]]])lot(m,plan,-5,h,concrete,0x9a968c,{bay:6,rows:[[1,2.4]],size:.5,shortest:20});
   // Stands down to the pitch, with stairs in between.
-  const rim=i=>{const t=i*tau/n,s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/43)**4+Math.abs(c/63)**4)**(-1/4);return [r*s,r*c];};
+  const rim=i=>{const t=i*tau/n,r=(Math.abs(Math.sin(t+lean)/43)**4+Math.abs(Math.cos(t+lean)/63)**4)**(-1/4);return [r*Math.sin(t),r*Math.cos(t)];};
   const mid=i=>{const [a,b]=rim(i),[c,d]=outer(.93)(i);return [a+(c-a)*.42,b+(d-b)*.42];};
   // Yellow seats below, blue ones above, mixed with others as if at random.
   const stand=(f,g,y0,y1,set,rows=detail?3:1)=>{const at=t=>i=>f(i).map((v,q)=>v+(g(i)[q]-v)*t);for(let j=0;j<rows;j++)strip(at(j/rows),at((j+1)/rows),y0+(y1-y0)*j/rows,y0+(y1-y0)*(j+1)/rows,i=>i%(detail?10:5)===0?0xb9b5aa:set[(i*i*3+i*j*5+j*7+(i>>2))%5]);};
   stand(mid,rim,8.4,1.4,lower);for(let i=0;i<n;i++){const [a,b]=mid(i),[c,d]=mid(i+1);face(concrete,[c,8.4,d],[a,8.4,b],[a,11,b],[c,11,d]);}stand(outer(.925),mid,22.4,11,upper);
   prism(m,Array.from({length:n},(_,i)=>rim(i)),-4,1.2,concrete,0x7b8f62);
-  box(0,1.2,0,68,.08,105,grass);
+  const lay=(x,z,w,d,y,h,col)=>prism(m,[[-w,-d],[w,-d],[w,d],[-w,d]].map(([a,b])=>{const u=x+a/2,v=z+b/2;return [u*cl-v*sl,u*sl+v*cl];}),y,y+h,col,col);
+  lay(0,0,68,105,1.2,.08,grass);
   if(detail) {
-    for(let i=0;i<6;i++)box(0,1.29,-43.75+i*17.5,68,.02,8.75,0x5a9a48);
-    for(const [x,z,a,b] of [[0,0,68,.3],[0,52.4,68,.3],[0,-52.4,68,.3],[33.9,0,.3,105],[-33.9,0,.3,105]])box(x,1.34,z,a,.02,b,0xf0f2f0);
+    for(let i=0;i<6;i++)lay(0,-43.75+i*17.5,68,8.75,1.29,.02,0x5a9a48);
+    for(const [x,z,a,b] of [[0,0,68,.3],[0,52.4,68,.3],[0,-52.4,68,.3],[33.9,0,.3,105],[-33.9,0,.3,105]])lay(x,z,a,b,1.34,.02,0xf0f2f0);
   }
   // The two monumental ramps, each under its sloping roof.
   for(const s of sides) {
@@ -256,7 +262,7 @@ export function museuDoAmanha(m) {
   // Axis of the hall leans a little against the pier.
   const X=z=>3+(-z)*.048;
   // [z, half width, height of the edge, height of the ridge]
-  const line=[[-152,2,17.6,18.2],[-120,8,14.8,18.6],[-80,13,10.4,19.8],[-30,16,8.4,20.85],[30,16.6,8.2,20.85],[80,14,9.6,19.6],[118,9,13.4,18.2],[152,2,17,17.6]];
+  const line=[[-152,2,16,16.5],[-120,8,13.5,16.9],[-80,13,9.5,18],[-30,16,7.7,18.9],[30,16.6,7.5,18.9],[80,14,8.8,17.8],[118,9,12.2,16.5],[152,2,15.4,16]];
   const S=z=>{let i=1;while(i<line.length-1&&z>line[i][0])i++;const [a,b]=[line[i-1],line[i]],t=(z-a[0])/(b[0]-a[0]);return a.map((v,k)=>v+(b[k]-v)*t);};
   // Seven waves of white fins run along the roof.
   const n=detail?42:14,z0=-152,step=304/n,wave=z=>Math.abs(Math.sin(Math.PI*(z-z0)/304*7));
@@ -279,10 +285,14 @@ export function museuDoAmanha(m) {
   // Glazed hall below, between z -84 and 84, on a stone base.
   const hall=(k,q=[-84,-40,0,40,84])=>[...q.map(z=>[X(z)+S(z)[1]*k,z]),...q.toReversed().map(z=>[X(z)-S(z)[1]*k,z])];
   prism(m,hall(.86),1.2,4.6,stone,stone);
-  const ring=y=>hall(.8).map(([x,z])=>[x,typeof y==='number'?y:S(z)[2]+.5,z]);
-  m.skin(ring(4.6).reverse(),ring('roof').reverse(),glass,false);
-  for(const e of sides){const q=S(84*e),y=q[2]+.5,k=q[1]*.8,t=[[X(84*e)-k,y,84*e],[X(84*e)+k,y,84*e],[X(84*e),q[3]-2.9,84*e]];face(glass,...(e>0?t:t.reverse()));}
-  if(detail)for(const s of sides)for(let i=0;i<=20;i++){const z=-84+i*8.4,q=S(z);beam([X(z)+s*q[1]*.82,4.6,z],[X(z)+s*q[1]*.82,q[2]+.6,z],.18,steel);}
+  // The glass ends inside the roof slab: soffit() is its underside w metres
+  // from the axis, .1 higher. The walls follow every wave of the roof.
+  const soffit=(z,w)=>{const f=(z-z0)/step,i=Math.min(n-1,Math.floor(f)),b=roofAt(z0+(i+1)*step),[,h,e,r]=roofAt(z0+i*step).map((v,q)=>v+(b[q]-v)*(f-i)),k=w/h;return r+(e-r)*k-(k<.42?.5:.5-.5*(k-.42)/.58);};
+  const rows=[-84,...Array.from({length:n},(_,i)=>z0+i*step).filter(z=>Math.abs(z)<83.5),84];
+  const ring=y=>hall(.8,rows).map(([x,z])=>[x,y||soffit(z,S(z)[1]*.8),z]);
+  m.skin(ring(4.6).reverse(),ring(0).reverse(),glass,false);
+  for(const e of sides){const z=84*e,w=S(z)[1]*.8,y=soffit(z,w),q=[-w,-w/2,0,w/2,w].map(u=>[X(z)+u*e,soffit(z,Math.abs(u)),z]);for(let i=1;i<5;i++)face(glass,[X(z),y,z],q[i],q[i-1]);}
+  if(detail)for(const s of sides)for(let i=0;i<=20;i++){const z=-84+i*8.4,w=S(z)[1]*.82;beam([X(z)+s*w,4.6,z],[X(z)+s*w,soffit(z,w),z],.18,steel);}
   // Gardens with palms at both ends of the pier.
   for(const q of [[[12,-152],[20,-152],[21.4,-96],[17,-96]],[[9.6,104],[12.2,98],[6,128],[1.4,150],[-1,150],[3.4,128]]])prism(m,q,1.3,1.7,green,green);
   for(const [x,z] of detail?[[15,-147],[17.5,-138],[16,-128],[19,-118],[18,-107],[9,110],[7,120],[3.6,134],[1,144]]:[]) {
@@ -354,7 +364,7 @@ export function copacabanaPalace(m) {
   const rows=detail?[[1,3.4],[6,2.6],[9.8,2.5],[13.4,2.5],[17,2.5],[20.6,2.4],[24.2,2.2]]:[[1,4],[6,20]];
   const main=[[-38.6,-4.4],[-36.4,-12.5],[-34.4,-17.9],[-9.7,-15],[14.7,-11.7],[35,-9.5],[39.1,-7.7],[38.4,4.2],[36.2,19],[34.6,24.7],[9,20.6],[-4.8,17.6],[-26.4,17.1],[-38.8,15.3]];
   lot(m,main,-5,27.4,plaster,trim,{bay:3.7,rows,size:.36,trim,shortest:6});
-  if(detail)for(const y of [5.2,23.4])m.skin(inset(main,-.35).map(([x,z])=>[x,y,z]),inset(main,-.35).map(([x,z])=>[x,y+.5,z]),trim);
+  if(detail)for(const y of [5.2,23.4])prism(m,inset(main,-.35),y,y+.5,trim,trim);
   // Two set-back storeys, then the crest with the name.
   const attic=[[-35,-13.4],[-6.6,-10],[10.5,-8],[35.2,-4.8],[33.6,11],[-6,8.4],[-26.5,12.6],[-36,11.4]];
   lot(m,attic,27.4,33.6,plaster,trim,{bay:3.7,rows:[[28.4,1.9],[31,1.7]],size:.36,trim,shortest:8});
@@ -376,10 +386,11 @@ export function copacabanaPalace(m) {
   for(const q of [[[1.8,62.6],[2.9,50.3],[29.8,53.6],[28.2,66.7]],[[-45.6,57],[-43.8,44.6],[-14.7,48],[-16.5,60.4]]]){lot(m,q,10.4,15,plaster,tile,{bay:4,rows:[[11.6,2.2]],size:.4,trim});m.skin(inset(q,-.3).map(([x,z])=>[x,15,z]),inset(q,4).map(([x,z])=>[x,17.2,z]),tile);}
   lot(m,[[-13.5,39.2],[4.5,41.8],[1.4,66],[-16.9,62.6]],10.4,16,plaster,trim,{bay:4,rows:[[12,2.4]],size:.4,trim});
   prism(m,[[-16.9,62.8],[-16.2,65.5],[-8.4,67.9],[-.9,68.1],[1.2,66.2]],-5,4,plaster,trim);
-  // The pool in its court beside the hotel, with low terraces around it.
-  prism(m,[[38,-7],[66,-4.4],[60.4,33.6],[35.6,32]],-5,.4,paving,paving);
-  prism(m,[[44,1.9],[55.6,3.5],[52.1,28.8],[40.5,27.2]],.4,.55,pool,pool);
-  lot(m,[[29,-21.6],[74.2,-16.2],[67.2,36.3],[62.8,35.7],[69.6,-10],[40.4,-13],[30,-14.3]],-5,4.6,plaster,paving,{bay:4,rows:[[.8,2.8]],size:.5,trim,shortest:12});
+  // The pool in its court beside the hotel, with low terraces around it. The
+  // ground climbs to the back: court and pool lie at its height there.
+  prism(m,[[38,-7],[66,-4.4],[60.4,33.6],[35.6,32]],-5,6.2,paving,paving);
+  prism(m,[[44,1.9],[55.6,3.5],[52.1,28.8],[40.5,27.2]],6.2,6.35,pool,pool);
+  lot(m,[[29,-21.6],[74.2,-16.2],[67.2,36.3],[62.8,35.7],[69.6,-10],[40.4,-13],[30,-14.3]],-5,9.2,plaster,paving,{bay:4,rows:[[.8,2.8]],size:.5,trim,shortest:12});
   lot(m,[[39.7,-26.6],[71.9,-22.8],[71.1,-16.6],[38.9,-20.4]],-5,3.8,plaster,paving,{bay:4,rows:[[.6,2.4]],size:.5,trim,shortest:12});
   prism(m,[[39.9,-12.9],[66.3,-9.9],[65.8,-4.7],[40.6,-7.7]],-5,3.8,plaster,trim);
 }
