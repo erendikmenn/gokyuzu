@@ -2850,7 +2850,7 @@ def report_places(beacons, visitors, top):
         names = {'pilot': 'pilot kapattı', 'limit': 'sınır aşıldı', 'stick': 'çubukla bozuldu', 'ground': 'yere değdi', 'touchdown': 'kendi indi',
                  'rollout': 'kendi indi ve durdu', 'failure': 'arıza', 'ditch': 'suya iniş', 'assist': 'destek devraldı', 'other': 'diğer'}
         st = Counter(q.get('st') for q in ap)
-        print(f"\nOtopilot: {len(offs)} kullanım, medyan {med([num(q['sec']) for q in offs if num(q.get('sec')) is not None] or [0])} sn · reddedilen {st['refused']} · oturmayan yaklaşma {st['unstable']} · dağ yüzünden bırakılan {st['hold']} · daireyle alçalan {st['down']}")
+        print(f"\nOtopilot: {len(offs)} kullanım, medyan {med([num(q['sec']) for q in offs if num(q.get('sec')) is not None] or [0])} sn · reddedilen {st['refused']} · oturmayan yaklaşma {st['unstable']} · dağ yüzünden bekleyen {st['hold']} · daireyle alçalan {st['down']}")
         print('  Neden bitti:', top(Counter(names.get(q.get('why'), q.get('why') or '?') for q in offs), 6))
         quits = [q for q in offs if q.get('why') in ('pilot', 'limit', 'stick', 'other')]
         for key, what in (('dv', 'hız'), ('dh', 'irtifa')):
