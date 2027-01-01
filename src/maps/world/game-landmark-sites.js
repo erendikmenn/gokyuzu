@@ -367,7 +367,7 @@ export const landmarkSites = [
   { id: 'sky-tower', lon: 174.762185, lat: -36.848467, bearing: 0, bounds: [20.4,21], detailM: 3200 },
   { id: 'auckland-museum', lon: 174.77781, lat: -36.860751, bearing: -.5, bounds: [45,72,-1], detailM: 2100 },
   { id: 'skyline-queenstown', lon: 168.64924, lat: -45.02643, bearing: -35, bounds: [60,39], detailM: 2100,
-    parts: [[-62,-12,17,19]], skirtM: 40 },
+    parts: [[-62,-12,17,19]], sinkM: 20, skirtM: 24 },
   // Centre line from the north/south pylon footprints. Transport for NSW
   // https://www.transport.nsw.gov.au/system/files/media/documents/2023/harbour-bridge-history.pdf
   { id: 'sydney-harbour', lon:151.210675, lat:-33.852282, bearing:27.56, bounds:[31,310],

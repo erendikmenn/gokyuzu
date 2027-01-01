@@ -140,7 +140,7 @@ export function cricketGround(m) {
   for(const [a,b,y,A,B,Y,c] of tiers) {
     for(let i=0;i<n;i++) {
       face(i%6?c:0xb4b9b7,at(i,a,b,y),at(i,A,B,Y),at(i+1,A,B,Y),at(i+1,a,b,y));
-      const [p,q,h]=last||[87.5,75,.2];
+      const [p,q,h]=last||[87.5,75,.9];
       face(last?night?glow(0xa79b7c):0x5d656a:0x3f6d8e,at(i,p,q,h),at(i,a,b,y),at(i+1,a,b,y),at(i+1,p,q,h));
     }
     last=[A,B,Y];
@@ -148,19 +148,20 @@ export function cricketGround(m) {
   for(let i=0;i<n;i++) {
     // Walk behind the last row, under the roof.
     face(0x8d9095,at(i,145,133,36),at(i,147,135,36.2),at(i+1,147,135,36.2),at(i+1,145,133,36));
-    if(detail)face(0xe9eee4,at(i,80,67.5,.34),at(i,80.6,68.1,.34),at(i+1,80.6,68.1,.34),at(i+1,80,67.5,.34));
+    if(detail)face(0xe9eee4,at(i,80,67.5,1.04),at(i,80.6,68.1,1.04),at(i+1,80.6,68.1,1.04),at(i+1,80,67.5,1.04));
   }
   // Mown stripes across the oval.
   const strips=detail?16:6;
   for(let i=0;i<strips;i++) {
     const u=-1+2*i/strips,v=-1+2*(i+1)/strips,y=t=>75*Math.sqrt(Math.max(0,1-t*t));
-    const at=(t,s)=>[5+87.5*t,.2,-1.5+s*y(t)],c=night?glow([0x3f6a30,0x477537][i%2]):[0x4f7f3a,0x578a41][i%2];
-    // The first and the last stripe run out to a point.
-    if(i===0)face(c,at(u,0),at(v,1),at(v,-1));
-    else if(i===strips-1)face(c,at(u,1),at(v,0),at(u,-1));
-    else face(c,at(u,1),at(v,1),at(v,-1),at(u,-1));
+    const at=(t,s)=>[5+87.5*t,.9,-1.5+s*y(t)],c=night?glow([0x3f6a30,0x477537][i%2]):[0x4f7f3a,0x578a41][i%2];
+    // The first and the last stripe are round at the boundary.
+    const a=i?u:u+.3*(v-u),b=i<strips-1?v:v-.3*(v-u);
+    if(!i)face(c,at(u,0),at(a,1),at(a,-1));
+    if(i===strips-1)face(c,at(b,1),at(v,0),at(b,-1));
+    face(c,at(a,1),at(b,1),at(b,-1),at(a,-1));
   }
-  face(0xb9a878,...m.rect(5,.4,-1.5,3.4,21));
+  face(0xb9a878,...m.rect(5,1.1,-1.5,3.4,21));
   // Gatehouses at the northern corners of the concourse.
   box(147.3,-12,-99.5,6,21,10,0xb9b2a4);box(-147.9,-12,-99.3,5,17,6,0xb9b2a4);
   // Light towers of 75 metres, their heads lean in over the ground.

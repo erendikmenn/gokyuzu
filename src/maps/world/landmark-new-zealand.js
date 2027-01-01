@@ -102,29 +102,34 @@ export function skylineQueenstown(m) {
   const {detail,night,box,face,beam}=m, wood=0x8a684a, steel=0x5d666b, roof=0x737c7f, stone=0x8b857a, glass=night?glow(0xf0cf92):0x55707d;
   // Terrace wing of restaurants in the south, main building in the north-east.
   const wing=outwards([[20.3,-9.8],[38.4,-17.3],[57.5,26],[27.9,35.1],[11.7,37.7],[1.4,37.7],[-14.1,34.1],[-44.8,-4.4],[-59.1,-23.7],[-40.6,-20.6],[-30.6,-4.8],[-3.7,.1],[10.2,.1],[21.1,-3.6]]);
-  prism(m,wing,-12,8.2,stone,roof);
+  // The model stands 20 m above its base and is sunk as far (sinkM), so that
+  // the storeys down the slope are not drawn out with the foundation.
+  const U=20;
+  prism(m,wing,-12,U+8.2,stone,roof);
   edges(wing,(p,w)=>{
     if(w<3)return;
-    panel(m,p,0,-3.6,w-.8,3,.12,wood);panel(m,p,0,.5,w-.8,3,.14,glass);panel(m,p,0,4.5,w-.8,3,.14,glass);
-    if(detail)panel(m,p,0,3.5,w,.8,.5,wood);panel(m,p,0,7.6,w+.6,1,.45,steel);
-    if(detail)for(let i=0;i<=Math.round(w/3.2);i++)panel(m,p,(i/Math.round(w/3.2)-.5)*(w-.8),.5,.28,7,.3,steel);
+    // Storeys down the slope: the hill falls 24 metres under the east corner.
+    if(detail||w>12)for(let y=U-3.6;y>-4;y-=detail?4:8)panel(m,p,0,y,w-.8,detail?2.7:4,.14,glass);
+    panel(m,p,0,U+.5,w-.8,3,.14,glass);panel(m,p,0,U+4.5,w-.8,3,.14,glass);
+    if(detail)panel(m,p,0,U+3.5,w,.8,.5,wood);panel(m,p,0,U+7.6,w+.6,1,.45,steel);
+    if(detail)for(let i=0;i<=Math.round(w/3.2);i++)panel(m,p,(i/Math.round(w/3.2)-.5)*(w-.8),-3.4,.28,U+10.9,.3,steel);
   });
   // Raised hall with a pitched roof over the middle of the building.
-  const at=(u,v,y)=>[30+.92*u-.39*v,y,10+.39*u+.92*v];
+  const at=(u,v,y)=>[30+.92*u-.39*v,U+y,10+.39*u+.92*v];
   const ring=(u,v,y)=>[at(-u,v,y),at(u,v,y),at(u,-v,y),at(-u,-v,y)];
   m.skin(ring(11,15,8),ring(11,15,11.4),glass);
   const e=ring(12.6,17,11.4),r0=at(0,-17,15.2),r1=at(0,17,15.2);
   face(0x646e72,e[1],e[2],r0,r1);face(0x646e72,e[3],e[0],r1,r0);face(wood,e[0],e[1],r1);face(wood,e[2],e[3],r0);
   // Gondola station at the head of the line from the town, open to the south-east.
   const st=outwards([[-53,-15.4],[-44.8,-4.4],[-58.9,6.2],[-78.7,-19.9],[-75.1,-30.9],[-63.5,-29.9]]);
-  prism(m,st,-12,7.4,0x777e80,0x8d9698);
-  edges(st,(p,w)=>{ if(w>4){panel(m,p,0,.6,w-1.4,4.4,.14,glass);panel(m,p,0,6.6,w+.5,1.1,.45,steel);} });
-  if(detail)for(const [x,z] of [[38,-4],[45,12],[-8,22],[8,26]])box(x,8.2,z,3.4,1.3,2.6,0x9aa1a2);
-  // Two small stores beside the terminal.
-  prism(m,outwards([[38.9,-21],[47.7,-24.7],[48.7,-22.4],[39.6,-19]]),-12,4,wood,roof);
-  prism(m,outwards([[54,6],[60.8,2.1],[62.1,4],[54.6,8]]),-12,4,wood,roof);
+  prism(m,st,-12,U+7.4,0x777e80,0x8d9698);
+  edges(st,(p,w)=>{ if(w>4){panel(m,p,0,U+.6,w-1.4,4.4,.14,glass);panel(m,p,0,U+6.6,w+.5,1.1,.45,steel);} });
+  if(detail)for(const [x,z] of [[38,-4],[45,12],[-8,22],[8,26]])box(x,U+8.2,z,3.4,1.3,2.6,0x9aa1a2);
+  // Two small stores beside the terminal, one of them down the slope.
+  prism(m,outwards([[38.9,-21],[47.7,-24.7],[48.7,-22.4],[39.6,-19]]),-12,U+4,stone,roof);
+  prism(m,outwards([[54,6],[60.8,2.1],[62.1,4],[54.6,8]]),-12,U-8,stone,roof);
   // Lookout deck along the view.
   const deck=outwards([[-14.1,34.1],[-44.8,-4.4],[-50,-.2],[-18,40]]);
-  prism(m,deck,-12,.5,stone,0x9c8a70);
-  if(detail)edges(deck,(p,w)=>{ beam(p(-w/2,1.6,0),p(w/2,1.6,0),.06,0xc8cfd0); });
+  prism(m,deck,-12,U+.5,stone,0x9c8a70);
+  if(detail)edges(deck,(p,w)=>{ beam(p(-w/2,U+1.6,0),p(w/2,U+1.6,0),.06,0xc8cfd0); });
 }
