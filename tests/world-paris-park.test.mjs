@@ -56,6 +56,19 @@ for(const night of [0,1]) {
   park.update({x,z});
   assert.equal(scene.children.length,0);
 }
+// The bright side of the crowns stays in the south-west, where the sun is, in
+// a grid that turned on the way. Where the sun turns with the grid (WebGPU),
+// it stays where it was in the grid.
+for(const [turn,sunTurns] of [[0,true],[1.3,true],[-2.1,true],[1.3,false]]) {
+  const c=Math.cos(turn),s=Math.sin(turn),scene=new Group();
+  const turned={fwd(lon,lat){const [e,n]=utm.fwd(lon,lat);return [x+c*(e-x)-s*(n+z),-z+s*(e-x)+c*(n+z)];}};
+  parisPark(scene,turned,0,()=>0,{sunTurns}).update({x,z});
+  const {position:p,color}=scene.children[0].geometry.attributes;
+  let east=0,north=0;
+  for(let i=0;i<p.count;i++){east+=p.getX(i)*color.getX(i);north-=p.getZ(i)*color.getX(i);}
+  const want=-.75*Math.PI+(sunTurns?turn:0),got=Math.atan2(north,east);
+  assert.ok(Math.cos(got-want)>.999,`${turn} ${sunTurns}: ${got} for ${want}`);
+}
 {
   // In flight: linked from afar, built hidden a part a frame, shown at 7 km.
   const scene=new Group(),asked=[];

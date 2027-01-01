@@ -10,16 +10,18 @@ const lat=48.85837, lon=2.2945;
 const north=111319.49, east=north*Math.cos(48.858*Math.PI/180);
 const pixel=(utm,u,v)=>utm.fwd(2.305+(u-2048)*10000/4096/east,48.858-(v-2048)*10000/4096/north);
 
-function canopy() {
+function canopy(turn) {
   // Shared trunk and rounded crown. Bake vertical ambient shading and
   // sun-facing highlights into the rings so no lights or shadow map are needed.
+  // The bright side is the south-west, in a grid turned by this angle.
+  const south=Math.cos(turn)+Math.sin(turn), east=Math.sin(turn)-Math.cos(turn);
   const p=[], c=[], idx=[];
   function ring(y,r,n,light,connect=true) {
     const k=p.length/3;
     for(let j=0;j<n;j++) {
       const a=Math.PI*2*j/n, x=Math.cos(a), z=Math.sin(a);
       p.push(r*x,y,r*z);
-      const l=light*(1+(z-x)*.18);
+      const l=light*(1+(z*south+x*east)*.18);
       c.push(l,l,l);
       if(connect) {
         const a=k+j,b=k+(j+1)%n;
@@ -47,14 +49,20 @@ function canopy() {
   return g;
 }
 
+// The sun keeps its true bearing when the map grid turns on a long flight.
+function gridTurn(utm) {
+  const [a,b]=utm.fwd(lon-.00001,lat),[u,v]=utm.fwd(lon+.00001,lat);
+  return Math.atan2(v-b,u-a);
+}
+
 // Each step places a part of the trees, with the height of the ground under
 // each: all 4010 in one frame are 10 to 20 ms of a slow processor.
 const partTrees=700;
-function* grove(utm,material,x,z,height,fade) {
+function* grove(utm,material,x,z,height,fade,sunTurns) {
   const s=atob(parisTrees);
   const data=new DataView(Uint8Array.from(s,c=>c.charCodeAt(0)).buffer);
   yield;
-  const trees=new T.InstancedMesh(canopy(),material,s.length/5);
+  const trees=new T.InstancedMesh(canopy(sunTurns?gridTurn(utm):0),material,s.length/5);
   trees.name='world-paris-trees';
   const palette=[0x536936,0x64753c,0x45592f,0x475f3b,0x586c43,0x6a753f].map(v=>new T.Color(v).multiply(fade.crown));
   const m=new T.Matrix4();
@@ -181,7 +189,7 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     trees=bridge=work=null;
   }
   function* build() {
-    const grown=yield* grove(utm,material,x,z,height,fade);
+    const grown=yield* grove(utm,material,x,z,height,fade,ctx?.sunTurns);
     yield;
     trees=grown;
     bridge=crossing(utm,material,fade);
