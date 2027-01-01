@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drain } from '../../core/slices.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
 
@@ -106,7 +107,8 @@ export function taxiSpace(lanes,pads,field,walls=[]) {
 // One narrow, opaque paint pass for the entire survey. Paving and ink use
 // identical mitres, but the two intersecting strips cannot erase each
 // other's centre line. Runways and stop bars win the final depth test.
-export function taxiMarkings(lanes,space,night,{stock,grain}={},junction) {
+export function taxiMarkings(...args) { return drain(taxiMarkingSteps(...args)); }
+export function* taxiMarkingSteps(lanes,space,night,{stock,grain}={},junction) {
   // Most surveyed legs contribute a centre plus one or two exposed edges.
   // Write directly to upload buffers. A long line cut by many branches can
   // still grow, without a second full copy for each attribute on every hub.
@@ -177,8 +179,10 @@ export function taxiMarkings(lanes,space,night,{stock,grain}={},junction) {
   // head stores the sample count of a clipped first section, tail
   // the buffer offset to extend if the next section ends immediately.
   const open=[false,false], head=[0,0], tail=[-1,-1];
+  let walked=0;
   for (const line of lanes) for (let i=1;i<line.length;i++) {
     const a=line[i-1], b=line[i];
+    if ((walked+=b.distance-a.distance)>6000) { walked=0; yield; }
     ribbon(a,b,0,0,1);
     for (let side=0;side<2;side++) {
       const edge=side ? 11.5 : -11.5;
@@ -216,6 +220,7 @@ export function taxiMarkings(lanes,space,night,{stock,grain}={},junction) {
       open[side]=from>=0;
     }
   }
+  yield;
   const g=new THREE.BufferGeometry(),normal=new Int8Array(count*12),kind=new Int8Array(count*8);
   const indices=count*4>65535 ? new Uint32Array(count*6) : new Uint16Array(count*6);
   for (let i=0;i<count;i++) {
