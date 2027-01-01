@@ -18,7 +18,7 @@ for(const site of landmarkSites){
   // Include the original fixed-LOD landmarks, not only the newer detailM sites.
   const centered=labels.filter(l=>l.k==='lm' && Math.hypot(l.x,l.z)<.1);
   assert.equal(centered.length,1,site.id+' label at the surveyed position');
-  if(site.id==='sydney-opera')assert.equal(centered[0].t,'Sydney Opera Binası');
+  if(site.id==='sydney-opera')assert.equal(centered[0].t,'Sidney Opera Binası');
 }
 assert.ok(ids.has('sydney-opera'));
 

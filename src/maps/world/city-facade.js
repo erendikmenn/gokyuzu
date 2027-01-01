@@ -18,12 +18,12 @@ const curtain=new Set([M.glass_dark,M.glass_blue,M.glass_sky,M.glass_green]);
 const stone=new Set([M.deco_stone,M.office_stone,M.office_granite,M.apartment_brick]);
 
 function finishes(style,seed) {
-  const wall=style.wall,home=residential.has(wall),glass=curtain.has(wall);
+  const wall=style.wall,home=residential.has(wall)||!!style.tower?.home,glass=curtain.has(wall);
   const dark=wall===M.glass_dark||wall===M.office_granite;
   const pier=wall===M.piers_light?M.ribbon_light:M.piers_light;
   let reveal=dark?M.glass_blue:M.glass_dark,upper,podium;
   if(home) {
-    upper=wall===M.glass_res?M.highrise_res:M.glass_res;
+    upper=wall===M.glass_res?M.highrise_res:wall.regional?wall:M.glass_res;
     podium=seed&16?M.office_concrete:M.grid_precast;
   } else if(glass) {
     upper=seed&16?pier:wall===M.glass_blue?M.glass_sky:M.glass_blue;
@@ -96,7 +96,7 @@ export function facadePlan(b,front,style,flat,count,axis,spare,distant) {
   // Offices divide into lift zones. Keep residential stacks longer
   // and use an upper arcade instead of a vent belt on stone towers.
   // The primary use sets these floors across contrasting wings too.
-  const housing=residential.has(primary),arcade=!housing&&stone.has(primary);
+  const housing=residential.has(primary)||!!(group.finish||style).tower?.home,arcade=!housing&&stone.has(primary);
   const skyLobby=arcade?floors>=28:seed%5===2&&floors>=38;
   const service=detailed&&spare>=8*count&&floors>=(housing?36:23)&&(skyLobby||!arcade&&seed%5!==2);
   const stops=!skyLobby&&floors>=(housing?70:51)?2:1;
@@ -201,7 +201,7 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
     if(f.footing)solid(0,trim);
     if(lobby) {
       panel(x,z,X,Z,nx,nz,start,lobby.height,Math.floor(phase),Math.floor(phase)+
-        Math.max(1,Math.round(length/lobby.width)),start/lobby.height,1,lobby,f.tint,f.tint);
+        Math.max(1,Math.round(length/lobby.width)),start/lobby.height,1,lobby,f.tint,f.tint,true);
       start=lobby.height;
     }
   }
@@ -235,7 +235,7 @@ export function facadeWall(f,panel,i,x,z,X,Z,nx,nz,length,bottom,base,top,lobby,
         const edge=f.split===0?M.blank_stucco:f.reveal;
         const solid=edge===M.blank_stucco;
         const du=solid?w/edge.width:fit(edge,w),a=solid?0:phase,b=solid?0:Math.ceil(f.u);
-        const ev=solid?start/6:lo/2,et=solid?f.shaft.end/6:f.shaft.hi/2;
+        const ev=solid?start/6:start<base?v0:lo/2,et=solid?f.shaft.end/6:f.shaft.hi/2;
         panel(x,z,x+dx,z+dz,nx,nz,start,f.shaft.end,a,a+du,ev,et,edge,trim,trim);
         panel(X-dx,Z-dz,X,Z,nx,nz,start,f.shaft.end,b,b+du,ev,et,edge,trim,trim);
         piers=true;

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Offline light tag, from briefing to replay. The player controls are exercised
+// Offline dogfight, from briefing to replay. The player controls are exercised
 // through the browser. Only the end of the timer is advanced by the harness.
 // node tools/qa/duel.mjs http://127.0.0.1:5173/ [--webkit] [--shots <dir>]
 import { newSilentPage } from './silent-page.mjs';
@@ -29,9 +29,9 @@ async function open(page,query){
 }
 function collisions() {
   const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
-  const controls=Array.from(document.querySelectorAll('.gd-auto,.gd-guard,.gd-light,.gd-status,.gd-score,.gkx-btn,.gkx-stick')).filter(visible);
+  const controls=Array.from(document.querySelectorAll('.gd-flare,.gd-fire,.gd-score,.gd-threat,.gd-edge b,.gd-edge span,.gkx-btn,.gkx-stick')).filter(visible);
   const issues=[];
-  for(const el of controls.filter(e=>e.className.startsWith('gd-'))){
+  for(const el of controls.filter(e=>e.closest('.gd'))){
     const box=el.getBoundingClientRect();
     if(box.left<0 || box.top<0 || box.bottom>innerHeight || box.right>innerWidth)issues.push(el.className+' offscreen');
     if(el.tagName==='BUTTON') {
@@ -58,18 +58,17 @@ async function exercise() {
   await p.waitForTimeout(550);
   await snap(p,'brief');
   assert.equal((await current()).seed,369);
-  await p.locator('.gd-option').tap();
-  assert.ok(!(await current()).auto);
   await p.locator('.gd-play').tap();
   await run();
-  const hold=await p.locator('.gd-light').boundingBox();
-  await p.mouse.move(hold.x+hold.width/2,hold.y+hold.height/2);
-  await p.mouse.down();
-  await p.waitForFunction(()=>window.__game.duel.match.score===1,null,{timeout:3000});
-  await p.mouse.move(3,3);
-  await p.mouse.up();
-  assert.ok(!(await current()).held,'release outside button');
-  await snap(p,'point');
+  assert.ok(await p.evaluate(()=>!!__game.scene.getObjectByName('duel-f16')));
+  assert.equal(await p.locator('.gd-radar,.gd-gate,.gd-status').count(),0);
+  await p.waitForFunction(()=>window.__game.duel.status().locked,null,{timeout:6000});
+  await snap(p,'lock');
+  await p.locator('.gd-fire').tap();
+  await p.waitForFunction(()=>window.__game.duel.match.you.shot?.age>.3);
+  await snap(p,'launch');
+  await p.waitForFunction(()=>window.__game.duel.match.score===1,null,{timeout:8000});
+  await snap(p,'hit');
   const layout=[];
   for(const [width,height] of [[568,320],[640,360],[667,375],[844,390],[932,430],[1024,768]]){
     await p.setViewportSize({width,height});
@@ -78,10 +77,8 @@ async function exercise() {
     const issues=await p.evaluate(collisions);
     if(issues.length)layout.push({width,issues});
   }
-  await p.locator('.gd-auto').tap();
-  assert.ok((await current()).auto);
-  await p.locator('.gd-guard').tap();
-  assert.ok(await p.evaluate(()=>window.__game.duel.match.shield>0));
+  await p.locator('.gd-flare').tap();
+  assert.equal((await current()).flares,5);
   await p.evaluate(()=>{window.__game.duel.match.elapsed=119.99;});
   await p.waitForFunction(()=>window.__game.duel.phase==='result');
   await snap(p,'result');
@@ -90,17 +87,22 @@ async function exercise() {
   await run();
   assert.equal((await current()).seed,369);
   assert.equal((await current()).score,0);
-  await p.evaluate(()=>{Object.assign(window.__game.duel.match,{elapsed:119.99,rivalScore:2});});
+  await p.evaluate(()=>{window.__game.duel.match.enemy.hits=2;window.__game.duel.match.elapsed=119.99;});
   await p.locator('.gd-new').tap();
   await run();
   assert.notEqual((await current()).seed,369);
+  await p.setViewportSize({width:568,height:320});
+  await p.waitForFunction(()=>window.__game.duel.match.enemy.lock===1,null,{timeout:80000});
+  await snap(p,'phone-threat');
+  const issues=await p.evaluate(collisions);
+  if(issues.length)layout.push({width:568,issues});
   await p.close();
   const d=await pages(false,1280,720);
   await open(d,'mode=dogfight&aircraft=f35&difficulty=hard');
   await d.locator('.gd-play').waitFor({timeout:120000});
   await d.waitForTimeout(600);
   await d.locator('.gd-play').focus();
-  for(const expected of ['gd-exit','gd-option','gd-play']){
+  for(const expected of ['gd-exit','gd-play']){
     await d.keyboard.press('Tab');
     assert.equal(await d.evaluate(()=>document.activeElement.className),expected);
   }
@@ -114,11 +116,24 @@ async function exercise() {
   await d.keyboard.press('p');
   await d.waitForTimeout(500);
   assert.ok(await d.evaluate(t=>window.__game.duel.match.elapsed>t,t));
+  // Let the rival make a real pass. No edits to the aircraft or enemy AI.
+  await d.keyboard.press('Space');
+  assert.equal(await d.evaluate(()=>window.__game.duel.match.you.fired),0);
+  await d.waitForFunction(()=>window.__game.duel.match.enemy.lock===1 && !window.__game.duel.match.enemy.shot,null,{timeout:65000});
+  await snap(d,'threat');
+  await d.waitForFunction(()=>!!window.__game.duel.match.enemy.shot);
+  await snap(d,'missile');
+  await d.keyboard.press('Enter');
+  await d.waitForFunction(()=>window.__game.duel.match.you.saves===1);
+  await d.waitForTimeout(400);
+  await snap(d,'decoy');
+  await d.waitForFunction(()=>!window.__game.duel.match.enemy.shot);
+  assert.equal(await d.evaluate(()=>window.__game.duel.match.rivalScore),0);
   await d.close();
   assert.deepEqual(layout,[]);
   assert.deepEqual(errors,[]);
 }
 try {
   await exercise();
-  console.log('PASS offline replay, new round, hold/release, shield, focus loop, pause and six touch sizes');
+  console.log('PASS offline replay, new round, radar, launch, flare, focus loop, pause and six touch sizes');
 } finally {await browser.close();}

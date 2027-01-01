@@ -201,21 +201,34 @@ function airlinerGear(skeleton, named, lodScene) {
   return parts;
 }
 
-// The F-16, F-22 and F-4 LODs have their legs down as part of one mesh: for a start in the air the surfaces inside the
-// boxes of the full model's legs, wheels and open doors become parts of their own, shown while the gear is down (a start
-// on final approach) and left out otherwise, until the full model comes.
+// The F-16, F-22 and F-4 LODs have their legs down and their bay doors as they stand on the ground (the F-22's are open,
+// the F-4's partly, the F-16's shut) as part of one mesh: for a start in the air the surfaces inside the boxes of
+// the full model's legs and wheels become parts of their own, shown while the gear is down (a start on final approach) and
+// left out otherwise, until the full model comes. The doors hang on the skeleton's.
 const STOWED = {};
-function stowedGear(skeleton, lodScene) {
-  let moves = false;   // (F-35, KAAN, NF-5, UH-60: the LOD's own gear nodes, which the rig folds)
-  lodScene.traverse((o) => { if (/^gear_/.test(o.name)) moves = true; });
-  if (moves) return null;
+export const LEG_PAINT = /^(gear_(strut|piston)|tire|wheel_hub|f22_(gear|tire|hub|chrome))$/;      // (rods and struts that reach past the boxes of the legs)
+function gearBoxes(skeleton) {
   const boxes = [];
   skeleton.traverse((m) => {
     if (!m.userData.placeholder || !m.geometry?.boundingBox) return;
     let node = m;
-    while (node && !/^(gear|wheel|leg|brace)_/.test(node.name)) node = node.parent;
-    if (node) boxes.push({ box: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), target: STOWED });
+    while (node && !/^(gear|wheel|leg|brace|link)_/.test(node.name)) node = node.parent;
+    if (!node) return;
+    const box = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), size = box.getSize(new THREE.Vector3());
+    boxes.push({ box, target: node.name.startsWith('gear_door_') ? node : STOWED, volume: size.x * size.y * size.z });
   });
+  return boxes;
+}
+/** Is the gear of this LOD a part of its one mesh? (Not: F-35, KAAN, NF-5, UH-60, with gear nodes of their own, which the rig folds; the airliners of airlinerGear.) */
+function gearInOneMesh(lodScene) {
+  let moves = !!(lodScene.getObjectByName('a320neo_lod') || lodScene.getObjectByName('b737_lod'));
+  lodScene.traverse((o) => { if (/^gear_/.test(o.name)) moves = true; });
+  return !moves;
+}
+function stowedGear(skeleton, lodScene) {
+  if (!gearInOneMesh(lodScene)) return null;
+  // (a door's box can hold a piece of the leg next to it, not the other way round: the small ones first)
+  const boxes = gearBoxes(skeleton).sort((a, b) => a.volume - b.volume);
   return boxes.length ? boxes : null;
 }
 
@@ -298,6 +311,35 @@ function splitGear(mesh, candidates, root) {
   return groups;
 }
 
+const STANDING = { gear: 1, gearCompression: [0.35, 0.35, 0.35, 0.35, 0.35], wheelSpeed: 0, airspeed: 0, canopy: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {}, rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 } };
+/** Stand a rig on its gear (1) or put the gear and its doors away (0), without the way between. */
+export function standRig(rig, root, gear = 1) {
+  for (let i = 0; i < 4; i++) rig.update(1, { ...STANDING, gear });
+  root.updateMatrixWorld(true);
+}
+
+/**
+ * graftLod for a start in the air, before the skeleton has its rig. The full files have their bay doors shut, the LOD has
+ * some of them open: only the type's own rig knows how those stand, so a second skeleton (`posed`) is put on its gear and lends its pose
+ * for the graft. The skeleton itself is at rest again afterwards (its rig takes the rest pose from it).
+ */
+function graftLodInAir(skeleton, posed, createRig, lodScene) {
+  standRig(createRig(posed), posed);
+  const from = new Map(), rest = [];
+  posed.traverse((o) => { if (o.name && !from.has(o.name)) from.set(o.name, o); });
+  skeleton.traverse((o) => {
+    const p = o.name && from.get(o.name);
+    if (!p) return;
+    from.delete(o.name);
+    rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]);
+    o.position.copy(p.position); o.quaternion.copy(p.quaternion); o.scale.copy(p.scale);
+  });
+  const parts = graftLod(skeleton, lodScene, { airborne: true });
+  for (const [o, position, quaternion, scale] of rest) { o.position.copy(position); o.quaternion.copy(quaternion); o.scale.copy(scale); }
+  skeleton.updateMatrixWorld(true);
+  return parts;
+}
+
 /**
  * Hang the LOD model's meshes onto the skeleton: a mesh below a node that the skeleton also has (same name) is attached
  * to that node, so the rig animates it (UH-60 rotor blades, discs). Airliner wheels and legs are split by joint. The LOD
@@ -305,6 +347,7 @@ function splitGear(mesh, candidates, root) {
  * The LOD file is shared with the airports' parked aircraft (same cached load): the stand-in gets its own copies of the
  * materials (rigs change lens / light materials by name). Textures and unchanged geometries stay shared.
  * airborne: the flight starts in the air: the legs of a LOD without moving gear are parts of their own (stowedGear).
+ * Their bay doors hang on the skeleton's own, to be shut: it has to stand on its gear as they do on the ground (graftLodInAir).
  * Returns the copied materials, the temporary gear geometries to dispose after the swap, and those legs.
  */
 export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
@@ -327,6 +370,7 @@ export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
     copy.renderOrder = m.renderOrder;
     copy.frustumCulled = m.frustumCulled;
     copy.userData.lod = true;
+    copy.userData.lodOf = [m.name, m.parent?.name];   // (its node, or the group of a node with several materials; not as its name, which the skeleton has too: ../weapons/hang.js)
     target.add(copy);
     return copy;
   }
@@ -345,16 +389,37 @@ export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
     let anchor = m, target = null;
     for (; anchor && anchor !== lodScene; anchor = anchor.parent) if (anchor.name && named.has(anchor.name)) { target = named.get(anchor.name); break; }
     if (!target) { anchor = lodScene; target = skeleton; }
-    if (groups?.has(STOWED)) {
-      const leg = indexedPart(m.geometry, groups.get(STOWED));
-      geometries.push(leg);
-      legs.push(attach(m, leg, anchor, target));
-      if (!groups.has(skeleton)) continue;
-      geometries.push(geometry = indexedPart(m.geometry, groups.get(skeleton)));
+    if (groups) {
+      for (const [part, faces] of groups) {
+        if (part === skeleton && !LEG_PAINT.test(m.material?.name)) continue;
+        const piece = indexedPart(m.geometry, faces);
+        geometries.push(piece);
+        if (part === STOWED || part === skeleton) legs.push(attach(m, piece, anchor, target)); else attach(m, piece, part, part);
+      }
+      if (!groups.has(skeleton) || LEG_PAINT.test(m.material?.name)) continue;
+      if (groups.size > 1) geometries.push(geometry = indexedPart(m.geometry, groups.get(skeleton)));
     }
     attach(m, geometry, anchor, target);
   }
   return { materials: new Set(copies.values()), geometries, legs };
+}
+
+/** The stand-in: the LOD on a skeleton with the type's own rig. `skeleton()`: a promise of a new one. */
+export async function rigStandIn(skeleton, createRig, lodScene, airborne = false) {
+  const root = await skeleton();
+  const lodParts = airborne && gearInOneMesh(lodScene) ? graftLodInAir(root, await skeleton(), createRig, lodScene) : graftLod(root, lodScene, { airborne });
+  const rig = createRig(root), { legs } = lodParts;
+  if (legs.length) {
+    // (these legs are stiff: in the air and on touching down the rig would move its struts, and the F-4's leg doors with them, off the wheels.
+    // What the wheels really carry stays in `loads`: the F-4's brake chute waits for the nose wheel)
+    const update = rig.update, state = {};
+    rig.update = (dt, v, ...rest) => {
+      for (const m of legs) m.visible = v.gear > 0.02;
+      Object.assign(state, v, { loads: v.gearCompression, gearCompression: STANDING.gearCompression });
+      return update.call(rig, dt, state, ...rest);
+    };
+  }
+  return { rig, lodParts };
 }
 
 /** Deep copy of a VisualState (the flight models reuse one object), for replaying it into the full rig. */

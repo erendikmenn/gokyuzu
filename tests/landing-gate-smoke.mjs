@@ -1,7 +1,7 @@
 // node tools/serve.mjs 5823 --loopback, then node tests/landing-gate-smoke.mjs [--wasm]
 // Real KSFO scenery, in-thread flight model and UI. No groundStart or synthetic gate request.
 import assert from 'node:assert/strict';
-import { acknowledgeDeparture } from './ground-atc-browser.mjs';
+import { acknowledgeDeparture, isGroundService } from './ground-atc-browser.mjs';
 import { chromium } from 'playwright';
 import { newSilentPage } from '../tools/qa/silent-page.mjs';
 
@@ -60,9 +60,9 @@ try {
     }), { resets, phase: taxi ? 'taxi' : undefined, ramp: taxi, result: null, blocked: false, running: true });
     assert.equal(await apron.isVisible(), taxi);
   };
-  // Check both the default (JS) and an explicit opt-out (WASM) before loading any ground code.
+  // Check both the default (JS) and an explicit opt-out (WASM) before loading ground services.
   const ground = [];
-  const watch = (r) => { if (r.url().includes('/src/ground/')) ground.push(r.url()); };
+  const watch = (r) => { if (isGroundService(r.url())) ground.push(r.url()); };
   page.on('request', watch);
   await go(fdm === 'js' ? '' : '&groundOps=0');
   const before = await land();
@@ -76,10 +76,12 @@ try {
   assert.ok(!await page.evaluate(() => !!__game.groundOps));
   assert.equal(await page.locator('.gk-apron').count(), 0);
   await page.keyboard.press('r');
+  await page.click('.gk-flight-confirm .accept');
+  await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
   await checkControls(before + 1);
   page.off('request', watch);
   assert.deepEqual(ground, []);
-  console.log('PASS', fdm, 'manual taxi without ground modules');
+  console.log('PASS', fdm, 'manual taxi without ground services');
 
   await go('&groundOps=1');
   await page.waitForFunction(() => __game.groundOps);
@@ -109,6 +111,8 @@ try {
     await page.keyboard.press('Escape');
     assert.ok(await page.evaluate(() => !__game.navMap.isOpen && !__game.paused));
     await page.keyboard.press('r');
+    await page.click('.gk-flight-confirm .accept');
+    await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
     await checkControls(routeLanding + 1);
     const restartLanding = await land();
     await action('Yeniden başla');
@@ -212,6 +216,8 @@ try {
   await page.keyboard.press('F8');
   await checkControls(resets, true);
   await page.keyboard.press('r');
+  await page.click('.gk-flight-confirm .accept');
+  await page.locator('.gk-flight-confirm').waitFor({ state: 'detached' });
   await checkControls(resets + 1);
   // Let input.update adopt the reset lever before sending a new preset.
   await page.waitForFunction(() => __game.view.pendingThrottle == null);

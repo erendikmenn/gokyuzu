@@ -152,10 +152,10 @@ export function createRig(scene) {
   });
   const jacks = parts((d) => d.aim !== undefined).map((a) => ({ ...a, to: nodes[a.data.aim] })).filter((a) => a.to);
   const wheels = parts((d) => d.radius !== undefined).map((w) => ({ ...w, angle: 0 }));
-  // (the doors on the legs close their part of the wells: they stay)
+  // (the doors on the legs close their part of the wells: they stay. The stand-in's hang on empty legs, which hide them when hidden)
   const legDoors = ['gear_door_nose_fwd', ...['L', 'R'].flatMap((s) => [`gear_door_main_${s}_strut`, `gear_door_main_${s}_wheel`])].map((n) => part(n)).filter(Boolean);
   const onDoor = (o) => { while (o && !o.name.startsWith('gear_door')) o = o.parent; return !!o; };
-  const stowed = stowedParts(scene, ['gear_nose', 'gear_main_L', 'gear_main_R', 'brace_nose', 'brace_main_L', 'brace_main_R'], (o) => !onDoor(o));
+  const stowed = stowedParts(scene, ['gear_nose', 'gear_main_L', 'gear_main_R', 'brace_nose', 'brace_main_L', 'brace_main_R'], (o) => !o.userData.placeholder && !onDoor(o));
   const petals = feathers(scene, nodes.petal_2_00, ['nozzle_1', 'nozzle_2'].map((n) => nodes[n]?.position));
 
   // ---- chute: out of its door in the tail cone
@@ -262,8 +262,9 @@ export function createRig(scene) {
     st.speed = through;
     st.air = ground ? 0 : st.air + dt;
     st.flown = !ground ? Math.min(st.flown + dt, 10) : speed < CHUTE.slowest ? 0 : st.flown;
+    // (loads: a stand-in with stiff legs holds its struts and tells apart what the wheels carry, rigStandIn in aircraft-lod.js)
     if (!ground && st.flown > 4) st.chute = 0;
-    else if (ground && !st.chute && st.flown > 4 && speed > CHUTE.slowest + 8 && speed < CHUTE.fastest && lever < .3 && (v.gearCompression?.[0] ?? 0) > .05) {
+    else if (ground && !st.chute && st.flown > 4 && speed > CHUTE.slowest + 8 && speed < CHUTE.fastest && lever < .3 && ((v.loads ?? v.gearCompression)?.[0] ?? 0) > .05) {
       st.chute = 1; st.chuteAge = st.dropped = st.behind = st.flown = 0;
     } else if (st.chute === 1 && (speed < CHUTE.slowest || lever > .7 || st.air > 1)) st.chute = 2;
     st.chuteAge += dt;

@@ -2,11 +2,12 @@ import { cityPrograms } from './city-programs.js';
 import { twilightSun, twilightSky } from './twilight.js';
 import { cityPreview } from './city-preview.js';
 import { applyCityDaylight } from './city-daylight.js';
-import { fillRegion,spareLayers } from './city-regional.js';
-import { leftRegion,regionAt } from './city-regions.js';
+import { applyCityFoundation } from './city-foundation.js';
+import { fillRegion,spareFor } from './city-regional.js';
+import { leftRegion,regionAt,regions } from './city-regions.js';
 import { textureEncoder } from '../../core/gpu-bc.js';
 import { isNetworkError,retryDelay,retryIn } from '../../core/assets.js';
-import { createCityMaterial, cityMaterialLayers } from '../../world-sf/city_material.js';
+import { createCityMaterial, cityMaterialLayers, tightMemory } from '../../world-sf/city_material.js';
 
 const full='assets/sf/city/atlas/', small='assets/sf/city/packs/atlas_256/', tiny='assets/sf/city/packs/atlas_128/';
 function release(atlas) {
@@ -25,10 +26,17 @@ export function cityMaterials(ctx,night,stats,holder) {
   // The full atlas may finish decoding after the loading screen is gone.
   // Pace those uploads, including on first departure from a native region.
   const state={nightWin:night,litSpread:true,winGain:1.38,streetBounce:night,
-    gentleUpload:()=>!!ctx.playable,spare:spareLayers};
+    gentleUpload:()=>!!ctx.playable,get spare(){return spareFor(regions.find(r=>r.id===region));}};
   let atlas,preview,retired,pending,programs,layout,early,closed=false,packed=false;
   const unavailable=new Set();
   let retryAt=0,failures=0;
+  // A slow line starts with the small atlas. The full one follows some
+  // seconds into the flight, as in the native city (world-sf/city.js).
+  let slow=!!ctx.slowLine,upgradeAt=0;
+  const SETTLE=6000;
+  // Both atlases are there for a moment, and the full one is 40 MB more for
+  // good. The small one stays where that could be too much.
+  const tight=tightMemory(quality);
   // The country whose set belongs in the spare layers, and the one below.
   let region,below,regionBusy,regionRetry=0,regionErrors={};
   let blockEncoder=null;
@@ -40,6 +48,7 @@ export function cityMaterials(ctx,night,stats,holder) {
         m.color.setRGB(.83,.9,1.02);
         m.envMapIntensity=.88;
       }
+      if(!renderer?.isWebGPURenderer)applyCityFoundation(m);
       if(day)applyCityDaylight(m);
       if(dusk)applyTwilightFill(m,dusk);
     }
@@ -65,7 +74,10 @@ export function cityMaterials(ctx,night,stats,holder) {
   }
   function visit(lat,lon) {
     below=regionAt(lat,lon)?.id;
-    if(below&&below!==region&&(!region||leftRegion(region,lat,lon))) {
+    // The strip along a border keeps the set it sees. One that never came
+    // has nothing to keep.
+    const unseen=atlas&&atlas.region!==region&&!regionBusy;
+    if(below&&below!==region&&(!region||unseen||leftRegion(region,lat,lon))) {
       region=below;
       regionRetry=0;regionErrors={};
     }
@@ -77,8 +89,8 @@ export function cityMaterials(ctx,night,stats,holder) {
   // at first, later the country that was visited before.
   function dress(target) {
     if(!renderer.isWebGLRenderer)return;
-    const id=region,live=()=>!closed&&!target.released&&region===id;
-    return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live}).then(done=>{
+    const id=region,open=()=>!closed&&!target.released,live=()=>open()&&region===id;
+    return regionBusy=fillRegion(renderer,blockEncoder,target,id,{gentle:state.gentleUpload,live,open}).then(done=>{
       if(done){target.region=id;stats.cityRegion=id;regionErrors={};}
     },error=>{
       if(region!==id)return;
@@ -96,14 +108,34 @@ export function cityMaterials(ctx,night,stats,holder) {
       pending=null;
       retryAt=0;
     }
+    if(upgradeAt && ctx.playable && ctx.quality?.id!=='low' && globalThis.navigator?.onLine!==false &&
+       !globalThis.navigator?.connection?.saveData) {
+      const now=performance.now();
+      if(upgradeAt===Infinity)upgradeAt=now+SETTLE;
+      else if(now>=upgradeAt) {
+        pending=null;
+        upgradeAt=retryAt=0;
+        slow=false;
+      }
+    }
     return pending??=prepare();
   }
-  async function prepare() {
-    const started=performance.now();
-    if(!atlas)stats.cityAtlas='loading';
-    const encoder=await textureEncoder(renderer,quality).catch(()=>null);
-    if(closed)return;
+  // The stand-ins need the layout of the atlas, not its pictures. Begun with
+  // the loading screen they do not depend on when the first block arrives.
+  let warmed=false,answered=false;
+  function warm() {
+    if(warmed||closed||ctx.playable||programs)return;
+    warmed=true;
+    if(!renderer?.isWebGLRenderer||!ctx.precompile)return;
+    // A block asks for itself. What it was told counts for its atlas.
+    ask().then(encoder=>{if(!closed&&!answered)standIns(encoder);}).catch(()=>{});
+  }
+  const ask=()=>textureEncoder(renderer,quality).catch(()=>null);
+  function standIns(encoder) {
+    answered=true;
     blockEncoder=encoder;
+    // A phone's encoder can be given up and still be there for the atlas.
+    if(programs&&packed!==!!encoder){programs.dispose();programs=null;}
     packed=!!encoder;
     // The same small mip as the disconnected preview keeps the linked
     // variants alive across atlas upgrades. No full-resolution dependency.
@@ -112,12 +144,21 @@ export function cityMaterials(ctx,night,stats,holder) {
       // Tiles installed under a native survey may have already used
       // the plain layout before the encoder decision. Keep showing that
       // preview until the upgrade, but link the actual incoming layout.
-      if(!!preview.material.defines?.CITY_PACKED!==packed)
-        layout=lighting(cityMaterialLayers(preview.textures,state,packed));
-      programs=cityPrograms(ctx,holder,layout||preview,night);
+      const other=!!preview.material.defines?.CITY_PACKED!==packed;
+      if(other)layout??=lighting(cityMaterialLayers(preview.textures,state,packed));
+      programs=cityPrograms(ctx,holder,other?layout:preview,night,other&&preview);
     }
+  }
+  async function prepare() {
+    const started=performance.now();
+    upgradeAt=0;
+    if(!atlas)stats.cityAtlas='loading';
+    const encoder=await ask();
+    if(closed)return;
+    standIns(encoder);
     const cls=quality?.deviceClass;
-    const base=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder||ctx.slowLine?small:full;
+    const best=cls==='phone'?tiny:cls==='tablet'||quality?.id==='low'||!encoder?small:full;
+    const base=slow&&best===full?small:best;
     let reconnect=false;
     for(const url of new Set([base,tiny])) {
       if(unavailable.has(url)||atlas&&url===tiny)continue;
@@ -128,14 +169,22 @@ export function cityMaterials(ctx,night,stats,holder) {
         // Behind the loading screen wait for the country's set as well, and
         // before a better atlas replaces one which shows it already. In
         // flight the city comes first.
+        // A set half written is on the walls already: let it be finished.
+        if(atlas?.writing){await regionBusy;if(closed){release(next);return;}}
         const dressed=!!atlas?.region;
         if(below&&below===region&&(dressed||!ctx.playable)){
           let waiting=true;
           (async()=>{await regionBusy;await dress(next);})().finally(()=>{waiting=false;});
-          // A stalled line must not hold the city back.
+          // A stalled line must not hold the start back. In flight the walls
+          // of the country are there already and stay for as long as it takes.
           const limit=performance.now()+8000;
-          while(waiting&&!closed&&(dressed||!ctx.playable)&&performance.now()<limit)await new Promise(resolve=>setTimeout(resolve,20));
+          while(waiting&&!closed&&(ctx.playable?dressed:performance.now()<limit))await new Promise(resolve=>setTimeout(resolve,20));
           if(closed){release(next);return;}
+          if(dressed&&ctx.playable&&atlas.region===region&&next.region!==region&&regionRetry!==Infinity) {
+            release(next);
+            reconnect=true;
+            break;
+          }
         }
         // Follow the native city's startup path. Submit each texture in
         // its own task while the loading screen is covering the scene.
@@ -156,12 +205,20 @@ export function cityMaterials(ctx,night,stats,holder) {
       }
     }
     if(!atlas)stats.cityAtlas='offline';
+    // Counted from the first load() in flight.
+    else if(base!==best&&!tight)upgradeAt=Infinity;
     // assetData already retried each download. Keep a working small
     // atlas or the local mip while the normal streaming backoff elapses.
-    if(reconnect)retryAt=performance.now()+retryDelay(++failures);
+    if(reconnect) {
+      const at=performance.now()+retryDelay(++failures);
+      // The step up from the small atlas keeps its own conditions.
+      if(ctx.slowLine&&atlas&&base===full)upgradeAt=at;
+      else retryAt=at;
+    }
   }
   return {
     load,
+    warm,
     visit,
     select,
     hidden,

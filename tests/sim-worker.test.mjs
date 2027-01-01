@@ -5,6 +5,7 @@ import { createFixedWingModel, createHelicopterModel, FDM, WASM_PATH } from './f
 import { createFixedWingModel as jsFixedWing } from '../src/flight/fixedwing.js';
 import { createHelicopterModel as jsHelicopter } from '../src/flight/helicopter.js';
 import { readFileSync } from 'node:fs';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { newSeed } from '../src/sim/host.js';
 import { NS } from '../src/world-sf/terrain-sampler.js';
@@ -412,9 +413,9 @@ const BASE_HASHES = apple22?.base ?? {
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
 // speed): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-// 'a320neo ground' re-recorded with the centreline's larger share of the rudder on the take-off roll: with this run's random stick the aircraft
-// lifted off 310 m beside KSFO 01L, now 3 m; and once more with the A320's wheels where the model has them, together with it
-const ASSIST_ON_HASHES = apple22?.assist ?? { 'a320neo ground': '8f47958a44e9', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
+// 'a320neo ground' starts on KSFO 01L: off a runway a push no longer gives take-off power. Re-recorded for the new start
+// only, from there the model before that change flies the same hash.
+const ASSIST_ON_HASHES = apple22?.assist ?? { 'a320neo ground': 'deb2412cd9ae', 'f16 air': 'a812b8fac996', 'uh60 air': '3cf058196104' };
 const ROUTE_HASH = apple22?.route ?? '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {
@@ -499,14 +500,15 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   // Assist on (events, pendingThrottle, assist commands from the model itself): the same flight through both hosts
   {
     const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared: false });
-    const diffs = [];
+    const diffs = [], rw = runwayEnds(world.runways).find((e) => e.name === 'KSFO 01L');
+    const from = (id, air) => (air ? startOf(id, air) : { x: rw.px + rw.dx * 60, z: rw.pz + rw.dz * 60, heading: rw.course });   // (on a runway: nowhere else does a push give take-off power)
     for (const [id, air] of [['a320neo', false], ['f16', true], ['uh60', true]]) {
       const m = model(id);
-      m.reset(startOf(id, air), world); m.setAssist(true);
+      m.reset(from(id, air), world); m.setAssist(true);
       const evT = []; m.on('assist', (e) => evT.push(e.type));
       const hThread = await assistOffRun(id, air, m, { step: (inp) => m.step(1 / 60, inp, world) });
       const v = await host.create({ spec: SPECS[id] }, {});
-      v.reset(startOf(id, air)); v.setAssist(true);
+      v.reset(from(id, air)); v.setAssist(true);
       const evW = []; v.on('assist', (e) => evW.push(e.type));
       await host.flush();
       let lever = null;
@@ -745,6 +747,24 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     check('Worker host: a route flown by nav sequences as in-thread (mirrored structure, the worker\'s sequencing reported back), page edit mid-flight included; the ' + RECORDED + ' hash of the JS model', a.hash === b.hash && asRecorded(a.hash, ROUTE_HASH) && a.seqs === b.seqs && a.seqs.length > 3, `legs ${a.seqs} / ${b.seqs}; ${a.hash.slice(0, 12)} / ${b.hash.slice(0, 12)} (JS ${ROUTE_HASH})`);
     host.stop();
   }
+}
+
+// Ground service must wait for the worker decision instead of trusting the previous snapshot.
+{
+  const { inventory } = await import('../src/weapons/inventory.js');
+  const { loadedSpec } = await import('../src/weapons/loaded-spec.js');
+  const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared: false });
+  try {
+    const v = await host.create({ spec: loadedSpec(SPECS.f16, inventory('f16','hava').flight) }, {});
+    const load = inventory('f16','mk82').flight;
+    v.reset({ x: 0, z: 0, heading: 0, altitude: 800, speed: 160 });
+    await host.flush();
+    const air = await host.commandResult('rearm', load);
+    v.reset({ x: 0, z: 0, heading: 0 });
+    await host.flush();
+    const ground = await host.commandResult('rearm', load);
+    check('Worker host: airborne rearm is refused and a stopped replacement confirmed', !air && ground);
+  } finally { host.stop(); }
 }
 
 // GPU resume through the worker host (?sim=worker): the saved hold (lnav off) is engaged before the route comes back,

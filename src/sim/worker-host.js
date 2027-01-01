@@ -9,6 +9,7 @@
 //   host.frame()            the newest snapshot the worker published (normally the previous frame's step)
 //   host.exec(name, …)      a command: its own message, applied and published at once in the worker; returns a
 //                           provisional value (see PREDICT) — the snapshot shows the model's answer one frame later
+//   host.commandResult(action, value)  resolves with this specific command’s acknowledgement (ground service)
 //   host.afterSync(fn)      fn once every command sent so far is in the view (resetFlight: the lever follows the
 //                           reset engine state); no step is posted between a reset and its snapshot
 //
@@ -197,7 +198,7 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
       def = d;
       pendingDt = 0;
       const c = (contacts || []).map((k) => ({ name: k.name, kind: k.kind, position: { x: k.position.x, y: k.position.y, z: k.position.z } }));
-      const id = send({ t: 'create', aircraft: d.spec.id, contacts: c, failureSeed });
+      const id = send({ t: 'create', aircraft: d.spec.id, load: d.spec.load || null, contacts: c, failureSeed });
       barrier = id;
       const v = new FlightView({ layout: L, f64, strings, refs, host });
       v.spec = d.spec;
@@ -228,6 +229,12 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
     },
     publish() { return view; },
     visual() { return view ? view.visual : null; },   // (no model call: the published VisualState; wheel-speed decay follows the sim clock)
+    async commandResult(action, value) {
+      if (!view || failed || barrier) return false;
+      const current = view;
+      const result = await wait(send({ t: 'cmd', name: 'command', args: [action, value] }));
+      return current === view && result.t === 'res' && result.ack === true;
+    },
     exec(name, ...args) {
       if (!view) return undefined;
       const predict = PREDICT[name];

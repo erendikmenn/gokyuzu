@@ -16,13 +16,13 @@ const VEIL = /* glsl */`
 precision highp float; precision highp int; precision highp sampler3D;
 layout(location = 0) out vec4 outLight; layout(location = 1) out vec4 outDepth;
 uniform vec4 uSize; uniform float uTopOf, uOwn, uFar, uDense; uniform bool uDepth; uniform sampler2D tDepth, tSky, tShade; uniform highp sampler3D tFine;
-uniform vec4 uShadeAt; uniform vec3 uKeyDir, uKeyLow; uniform vec4 uRainLight; uniform vec3 uTint; uniform float uRainFlash, uStrands;   // sky, ground, sun, bow
+uniform vec4 uShadeAt; uniform vec3 uShadeSun, uKeyDir, uKeyLow; uniform vec4 uRainLight; uniform vec3 uTint; uniform float uRainFlash, uStrands;   // sky, ground, sun, bow
 ${RAIN_MAP_GLSL}
 ${RAY_GLSL}
 ${MEET_GLSL}
 ${STORM_GLSL}
 const float R2 = ${(2 * ATMO.Rg).toExponential(6)};
-float shadeAt(vec3 p) { vec2 uv = (p.xz + uKeyDir.xz / max(uKeyDir.y, 0.08) * (${FLOOR.toFixed(1)} - p.y) - uShadeAt.xy) * uShadeAt.z; return mix(1.0, textureLod(tShade, uv, 0.0).r, uShadeAt.w); }
+float shadeAt(vec3 p) { vec2 uv = (p.xz + uShadeSun.xz / max(uShadeSun.y, 0.08) * (${FLOOR.toFixed(1)} - p.y) - uShadeAt.xy) * uShadeAt.z; return mix(1.0, textureLod(tShade, uv, 0.0).r, uShadeAt.w); }
 /** The rainbow: each colour turned back at its own angle round the point opposite the sun; the second one outside it, the other way about. */
 vec3 bow(float mu) {
   float a = degrees(acos(clamp(-mu, -1.0, 1.0)));
@@ -145,7 +145,7 @@ export function createCloudRain({ stage, field, march, volume, noise, env, terra
     name: 'cloud-rain', glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
     vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: VEIL,
     uniforms: { ...view, ...map, ...storm, uSize: { value: new THREE.Vector4() }, uTopOf: { value: 2600 }, uOwn: { value: 50 }, uFar: { value: 1 }, uDense: { value: 0.00075 + 0.00015 * (1 - closed) }, uStrands: { value: 0.75 + 0.2 * (1 - closed) }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: march.sky.texture },
-      tShade: { value: null }, uShadeAt: { value: volume.shade.at }, tFine: { value: noise.fine }, uKeyDir: { value: env.lightDirection }, uKeyLow: { value: low },
+      tShade: { value: null }, uShadeAt: { value: volume.shade.at }, uShadeSun: { value: volume.shade.sun }, tFine: { value: noise.fine }, uKeyDir: { value: env.lightDirection }, uKeyLow: { value: low },
       uRainFlash: { value: night ? 0.42 : 0.8 }, uTint: { value: new THREE.Vector3(0.93, 1.0, 1.10).lerp(night ? new THREE.Vector3(0.98, 1.0, 1.04) : new THREE.Vector3(0.84, 1.0, 1.22), 1 - closed) }, uRainLight: { value: new THREE.Vector4(0.78 - 0.16 * (1 - closed), 0.74 - 0.14 * (1 - closed), 0.5, night ? 0 : 0.16) } },
   });
   const smooth = new THREE.RawShaderMaterial({ name: 'cloud-rain-smooth', glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: veil.vertexShader, fragmentShader: SMOOTH, uniforms: { tNow: { value: null }, tNowDepth: { value: null } } });

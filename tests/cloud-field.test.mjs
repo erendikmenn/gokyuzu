@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { RECIPES, TOP, CEILING, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, insideAt, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { sunAt, insideAt, aimShade, clearShade, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { buildLights } from '../src/world-sf/airports_lights.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
 // ---- the same weather everywhere ----
@@ -55,7 +56,8 @@ const stage = {
     for (let i = v.x; i < v.x + v.w; i++) for (let j = v.y; j < v.y + v.h; j++) book.set(j * n + i, [Math.round(u.uAt.value.x / step) + i - u.uFrom.value.x, Math.round(u.uAt.value.y / step) + j - u.uFrom.value.y]);
   },
 };
-const volume = createCloudVolume({ stage, field, sunDir: new THREE.Vector3(0.6, 0.5, 0.62).normalize() });
+const mapSun = new THREE.Vector3(0.6, 0.5, 0.62).normalize(), volume = createCloudVolume({ stage, field, sunDir: mapSun });
+assert.deepEqual(volume.bodyMat.uniforms.uDeck.value.map((d) => d.w), [0, 1].map((k) => +(k < field.recipe.decks.length)), 'a sheet that is not there is off');
 const wrap = (i, n) => ((i % n) + n) % n;
 function check() {
   volume.levels.forEach((l, k) => {
@@ -73,6 +75,36 @@ for (let i = 0; i < 160; i++) { x += 333; z -= i < 80 ? 290 : -410; volume.updat
 volume.update({ x, z }, 1e9); volume.update({ x, z }, 1e9); check();
 volume.update({ x: x + 5e5, z }, 1e9); check();
 assert.ok(FLOOR + SLICES * STEP_UP > TOP);
+// (World's grid turns on a long flight, and the sun with it: the shade is made again where the camera is, and until the new map is there the old one keeps the sun it was made with)
+{
+  const at = { x: x + 5e5, z }, { shade } = volume, was = mapSun.clone(), up = new THREE.Vector3(0, 1, 0); volume.update(at, 1e9); volume.update(at, 1e9);
+  const made = shade.changed; for (let i = 0; i < 200; i++) volume.update(at, 4);
+  assert.ok(shade.changed === made && shade.sun.equals(was), 'nothing moved: the map stays');
+  mapSun.applyAxisAngle(up, 1.3); const turned = mapSun.clone(); volume.update(at, 4);
+  assert.ok(shade.changed === made && shade.sun.equals(was));
+  mapSun.applyAxisAngle(up, 0.001); let n = 0; while (shade.changed === made && n < 2000) { volume.update(at, 4); n++; }
+  assert.ok(n > 1 && n < 2000 && shade.sun.equals(turned), `one sun for the whole map, after ${n} frames`);
+  for (let i = 0; i < 400; i++) volume.update(at, 4);
+  assert.equal(shade.changed, made + 1, 'a turn nobody can see makes no new map');
+  mapSun.applyAxisAngle(up, 0.02); for (let i = 0; i < 400; i++) volume.update(at, 4);
+  assert.ok(shade.changed === made + 2 && shade.sun.equals(mapSun), 'a degree does');
+  mapSun.copy(was); volume.update(at, 1e9); volume.update(at, 1e9);
+}
+// (many times as fast there is always a strip of a volume to fill: the map of the shade goes along all the same, whichever way; at a usual speed it waits for the volumes)
+for (const [vx, vz] of [[4000, 300], [-3200, 2400], [-200, -4000]]) {
+  const at = { x: x + 5e5, z }, { shade } = volume; let off = 0, idle = 0; volume.update(at, 1e9); volume.update(at, 1e9);
+  for (let i = 0; i < 2400; i++) {
+    at.x += vx / 60; at.z += vz / 60; volume.update(at, 4); if (!volume.busy) idle++;
+    off = Math.max(off, Math.abs(at.x - shade.at.x - 0.5 / shade.at.z), Math.abs(at.z - shade.at.y - 0.5 / shade.at.z));
+  }
+  assert.ok(idle < 60 && off < 30000, `the camera stays well inside the map: ${Math.round(off)} m from its middle, ${idle} frames without work`);
+}
+{
+  const at = { x: x + 5e5, z }, shadePass = stage.pass; let early = 0, begun = 0, going = false; volume.update(at, 1e9); volume.update(at, 1e9);
+  stage.pass = (m, ...rest) => { if (m.name === 'cloud-shade') { if (!going) { begun++; if (volume.busy) early++; } going = true; } return shadePass(m, ...rest); };
+  for (let i = 0, made = volume.shade.changed; i < 2400; i++) { at.x += 250 / 60; volume.update(at, 4); if (volume.shade.changed !== made) { made = volume.shade.changed; going = false; } }
+  stage.pass = shadePass; assert.ok(begun > 4 && early === 0, `${early} of ${begun} maps begun before the volumes were ready`);
+}
 
 // ---- rain: part of the same list ----
 for (const kind of ['parcali', 'kapali']) { const f = createCloudField({ kind, seed: 4 }); assert.equal(f.rains, false); assert.equal(f.shafts(-9e4, -9e4, 9e4, 9e4).length, 0); assert.equal(f.rainAt(1234, -5678).rate, 0); }
@@ -112,20 +144,67 @@ for (const kind of ['kapali', 'yagmur']) { const f = createCloudField({ kind, se
 
 // ---- the terrain's shader: the hook adds the shade, and without clouds the text and the program key are what they were ----
 const image = { uImg: { value: null }, uImgXform: { value: new THREE.Vector4() } };
-const text = () => { const m = createTerrainMaterial(createTerrainShared({ rootMinX: 0, rootMinZ: 0 }), image), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; m.onBeforeCompile(sh); return { m, sh, key: m.customProgramCacheKey() }; };
+const text = (more) => { const m = createTerrainMaterial({ ...createTerrainShared({ rootMinX: 0, rootMinZ: 0 }), ...more }, image), sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; m.onBeforeCompile(sh); return { m, sh, key: m.customProgramCacheKey() }; };
 const plain = text(), scene = new THREE.Group(); scene.add(new THREE.Mesh(new THREE.BufferGeometry(), plain.m));
 const version = plain.m.version, u = shadeGround(scene, volume.shade, sun), shaded = text();
 assert.ok(plain.m.version > version, 'materials that are there already are compiled again');
 assert.ok(!plain.sh.fragmentShader.includes('sfCloudOpen') && !shaded.sh.fragmentShader.includes('sfWetAt') && shaded.sh.fragmentShader.split('color *= sfCloudOpen').length === 3 && shaded.sh.uniforms.uCloudAt === u.uCloudAt && shaded.key !== plain.key);
-// (with rain: wet land; and the pavements, each once, whatever else hooks into them)
+// (World's grid turns on a long flight and the sun with it: the ground looks for its shade along the sun of the map, in the uniforms its programs hold)
+{
+  const now = sun.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.3), held = shaded.sh.uniforms.uCloudSun, { z, w } = held.value, up = Math.max(sun.y, 0.08);
+  assert.ok(Math.abs(held.value.x - sun.x / up) < 1e-12 && Math.abs(held.value.y - sun.z / up) < 1e-12);
+  aimShade(u, now);
+  assert.ok(held === u.uCloudSun && Math.abs(held.value.x - now.x / up) < 1e-9 && Math.abs(held.value.y - now.z / up) < 1e-9 && held.value.z === z && held.value.w === w, 'the direction alone changes');
+  // (a sun below 4.6 degrees: still from its side, and no farther than the map's own ray goes sideways in a metre of its step)
+  for (const el of [4, 1, -0.5]) {
+    const e = el * Math.PI / 180, low = new THREE.Vector3(-Math.cos(e) * 0.8, Math.sin(e), Math.cos(e) * 0.6); aimShade(u, low);
+    assert.ok(Math.abs(held.value.x - low.x / 0.08) < 1e-9 && Math.abs(held.value.y - low.z / 0.08) < 1e-9 && Math.hypot(held.value.x, held.value.y) <= 12.5, `${el} degrees`);
+  }
+  aimShade(u, sun);
+  assert.ok(/uCloudShade\.value = volume\.shade\.texture; aimShade\(ground, volume\.shade\.sun\);[^]*?march\.render/.test(readFileSync(new URL('../src/world-sf/clouds.js', import.meta.url), 'utf8')), 'every frame, before the ground is drawn');
+  const rainText = readFileSync(new URL('../src/world-sf/cloud-rain.js', import.meta.url), 'utf8');
+  assert.ok(/float shadeAt\(vec3 p\) \{ vec2 uv = \(p\.xz \+ uShadeSun\.xz \/ max\(uShadeSun\.y, 0\.08\)/.test(rainText) && rainText.includes('uShadeSun: { value: volume.shade.sun }'), 'the veils of rain read the map the same way');
+}
+// (a surveyed region of World: vSfWorld is in the survey's metres there, so the clouds are asked about the place in the scene)
+{
+  shadeGround(new THREE.Group(), volume.shade, sun, { rain: { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } }, storm: { uBolts: { value: [] } } });
+  const clouds = (region) => text(region ? { uRegionView: { value: new THREE.Matrix4() }, uSurfaceFade: { value: 1 } } : {}).sh.fragmentShader;
+  const ask = /(sfCloudOpen|sfWetAt|stormLight)\( (.*?vSfWorld|\( .*?cameraPosition \))/g, native = [...clouds(false).matchAll(ask)], region = [...clouds(true).matchAll(ask)];
+  assert.ok(native.length >= 5 && native.every((m) => m[2] === 'vSfWorld'), `${native.length}`);
+  assert.deepEqual(region.map((m) => m[1]), native.map((m) => m[1]));
+  assert.ok(region.every((m) => m[2] === '( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition )'));
+}
+// (with rain: wet land; and the pavements, each once, whatever else hooks into them; they ask for the place in the scene, vWxz is one in their pattern)
 const rainMap = { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } }, wetU = shadeGround(new THREE.Group(), volume.shade, sun, { rain: rainMap, over: 0.9 }), wetLand = text();
-assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz )') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
+assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz ) * sfLandA * ( 1.0 - sfSnow );') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
 const runway = new THREE.MeshStandardMaterial({ name: 'apt-runway' }), sign = new THREE.MeshStandardMaterial({ name: 'apt-sign' }), field2 = new THREE.Group(); let before = 0;
 runway.onBeforeCompile = (sh) => { before++; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMacro; varying vec2 vWxz;'); };
 field2.add(new THREE.Mesh(new THREE.BufferGeometry(), runway), new THREE.Mesh(new THREE.BufferGeometry(), sign));
 const look = wetPavements(field2, wetU), signKey = sign.customProgramCacheKey(), signVersion = sign.version; look(); look();
 const rw = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.standard.fragmentShader }; runway.onBeforeCompile(rw, null);
-assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( vWxz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
+assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( ( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition ).xz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
+// (wet is darker in whatever colour three's lights read: it has changed its name once)
+{
+  const read = [...new Set([...THREE.ShaderChunk.lights_physical_pars_fragment.matchAll(/material\.(diffuse(?!Roughness)\w+)/g)].map((m) => m[1]))]; assert.ok(read.length);
+  for (const name of read) for (const [what, f] of [['land', wetLand.sh.fragmentShader], ['runway', rw.fragmentShader]]) assert.ok(f.includes(`material.${name} *= dry;`), `${what}: ${name}`);
+}
+// (a lamp's streak runs towards the eye in the axes its direction is given in: the scene's, or the survey's in a region of World)
+for (const regionView of [null, { value: new THREE.Matrix4() }]) {
+  const lamps = buildLights({ origin: [0, 0], icao: 'TEST', radius: 200 }, { 'lights.pos': new Float32Array(3), 'lights.type': Uint8Array.of(11), 'lights.hdg': Float32Array.of(-1), 'lights.param': new Float32Array(1), 'lights.mode': new Uint8Array(1) },
+    { nightK: 1, regionView, renderer: {}, terrain: { getHeight: () => 0 } });
+  const field = new THREE.Group(); field.add(lamps); wetPavements(field, wetU)();
+  const { defines, uniforms, vertexShader } = lamps.getObjectByName('apt-lights-wet').material;
+  const region = 'APT_REGION' in defines, seen = vertexShader.replace(/#ifdef APT_REGION\n([^#]*)(?:#else\n([^#]*))?#endif/g, (_, a, b = '') => region ? a : b);
+  assert.ok(vertexShader.includes('vCol *= 0.42 * wet;'), 'damp ground mirrors less');
+  assert.equal(region, !!regionView); assert.equal(uniforms.uRegionView, regionView || undefined);
+  assert.equal(seen.includes('vec3 toCam = -(mat3(uRegionView) * eye);'), region); assert.equal(seen.includes('off = inverse(mat3(uRegionView)) * off;'), region);
+  assert.equal(seen.includes('vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;'), !region); assert.equal(seen.includes('off = mat3(viewMatrix) * off;'), !region);
+}
+// (clouds off: no shade, no grey under it, and the sun as it is)
+{
+  const u = { uCloudAt: { value: new THREE.Vector4(-60000, -60000, 1 / 120000, 1) }, uCloudSun: { value: new THREE.Vector4(1, 1, 5, 0.4) } };
+  assert.equal(clearShade(u), true); assert.equal(u.uCloudAt.value.w, 0); assert.equal(u.uCloudSun.value.z, 1); assert.equal(clearShade(u), false);
+}
 // (what stands on the ground has the light of its own place, not the aircraft's; the aircraft's materials are left alone)
 {
   const world = new THREE.Group(), layer = (name, ...m) => { const g = new THREE.Group(); g.name = name; for (const k of m) g.add(new THREE.Mesh(new THREE.BufferGeometry(), k)); world.add(g); return g; };

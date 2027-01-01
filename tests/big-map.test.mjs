@@ -64,6 +64,73 @@ function open(ac, M, { start = null, W = 900, H = 640 } = {}) {
 }
 const near = (a, b, e) => Math.abs(a - b) <= e;
 
+// The world's card is drawn by the page. Only a view that the sheet round the aircraft does not fill asks for it: once, and again
+// after a failure when the map is opened anew.
+{
+  const { MAPS: registry, useMap } = await import('../src/maps/index.js'), saved = registry.world, turn = () => new Promise(setImmediate);
+  let asked = 0, card = null;
+  registry.world = { id: 'world', mapImage: async () => { asked++; return card; } };
+  useMap('world');
+  const g = open('a320neo', MAPS[0]), picture = (r) => ({ img: new Canvas(), meta: { width: 300, height: 150, minX: -r, maxX: r, minZ: -r, maxZ: r, opaque: true } });
+  await turn(); g.map.close(); const before = asked;
+  const sheetAt = (x, z) => ({ geo: { lon: 0, lat: 0 }, axes: [1, 0, 0, 1, x, z], image: async () => { await turn(); return picture(60000); } });
+  let sheet = sheetAt(2000, -9000);
+  g.world.terrain = { chartAt: () => sheet };
+  g.map.open(); for (let k = 0; k < 4; k++) { g.frame(); await turn(); }
+  const inside = asked; for (let k = 0; k < 4; k++) { g.frame(); await turn(); }
+  check('J on the world map: no card under a sheet that fills the view', asked === before && inside === before, `${before} ${inside} ${asked}`);
+  sheet = sheetAt(400000, 400000); asked = 0;
+  g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+  check('... beside the sheet it is asked for, not in every frame', asked === 1, `${asked}`);
+  card = picture(30000);
+  g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+  check('... again on the next opening after a failure', asked === 2, `${asked}`);
+  g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+  check('... and never once it is here', asked === 2, `${asked}`);
+  // Nothing but the card is left where the sheet fails or hangs. (In a new flight; the clock of the page is turned by hand.)
+  for (const [name, image] of [['fails', async () => null], ['never comes', () => new Promise(() => {})]]) {
+    const timers = [], real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => (ms === 3000 ? timers.push(fn) : real(fn, ms));
+    try {
+      g.map.close(); registry.world = { id: 'world', mapImage: async () => { asked++; return null; } }; useMap('world');
+      sheet = { ...sheetAt(2000, -9000), image }; asked = 0;
+      g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+      const early = asked; for (const fn of timers) fn(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
+      check(`... under a sheet that ${name}`, asked === 1 && early === (name === 'fails' ? 1 : 0), `${early} ${asked}`);
+    } finally { globalThis.setTimeout = real; }
+  }
+  let routes = 0, files = 0;
+  g.map.close(); registry.world = { id: 'world', mapImage: 'picture', routeChart: async () => { routes++; return null; } }; useMap('world');
+  const get = globalThis.fetch; globalThis.fetch = async (u) => { if (/picture/.test(u?.url ?? u)) files++; return get(u); };
+  g.map.setFlight(g.f, { id: 'a320neo', spec: g.spec }); await turn(); globalThis.fetch = get;
+  check("the route's background and a map's own picture are asked for with the flight", routes === 1 && files > 0, `${routes} ${files}`);
+  registry.world = saved; useMap('sf');
+}
+
+// A rearm call adds one temporary point to both charts, never an LNAV leg.
+{
+  const g = open('f16', MAPS[0], { W:800,H:560 });
+  g.tap(460,230);
+  const original = JSON.stringify(g.route.waypoints);
+  const base = { x:g.f.position.x + 15300,z:g.f.position.z + 12000,icao:'BASE' };
+  const mini = new Canvas(214,214).getContext('2d');
+  const paint = () => g.map.drawMinimapOverlay(mini, x=>x, z=>z, .01, 214);
+  g.map.close();
+  g.map.setReturnBase(base);
+  g.map.open(); g.frame();
+  const [x,y] = g.at(base.x,base.z);
+  check('rearm field framed and labelled on open', x>0 && x<800 && y>0 && y<560 && seen.words.has('BASE · İKMAL'));
+  paint();
+  check('off-screen base code on minimap',seen.words.has('BASE'));
+  g.map.lookAt(base.x,base.z,.15); g.frame();
+  g.map.setReturnBase(base);
+  g.map.close(); g.map.open(); g.frame();
+  check('amendment preserves chart zoom and position',near(g.at(base.x,base.z)[0],400,1));
+  g.map.setReturnBase(null);
+  seen.words.delete('BASE'); seen.words.delete('BASE · İKMAL');
+  g.frame(); paint();
+  check('removing a rearm marker keeps the original flight plan', !seen.words.has('BASE') && !seen.words.has('BASE · İKMAL') && JSON.stringify(g.route.waypoints)===original);
+}
+
 // A pilot fitting the map in cruise must still see both airports after
 // passing the departure fixes. Use the actual button at desktop and phone sizes.
 {

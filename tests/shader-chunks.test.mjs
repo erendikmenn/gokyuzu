@@ -36,6 +36,7 @@ let patched = 0, own = 0;
 const overwritten = new Set();
 // patches on top of the game's own shader patches: file → the files whose injected GLSL it patches
 const LAYERED = {
+  'src/maps/world/city-foundation.js': ['src/world-sf/city_material.js'],
   'src/world-sf/mapexp.js': ['src/world-sf/city_material.js'],
   'src/world-sf/terrain-material.js': ['src/world-sf/terrain-atlas.js', 'src/world-sf/terrain-alpine.js'],
 };

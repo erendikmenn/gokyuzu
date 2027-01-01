@@ -21,6 +21,7 @@ import requests
 from scipy.ndimage import gaussian_filter
 
 from native_imagery import write_pack
+from resident import record, survey_pages
 
 SIDE = 1200
 ORIGIN = "https://copernicus-dem-90m.s3.amazonaws.com/"
@@ -100,12 +101,17 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('locations', type=Path, nargs='+')
     ap.add_argument('--index', type=Path, required=True)
+    ap.add_argument('--archive', type=Path, help='Folder with map/. Needed when the index has a survey52 record')
     ap.add_argument('--tiles', type=Path, required=True, help=ORIGIN+'tileList.txt')
     ap.add_argument('--interval', type=float, default=2.)
     ap.add_argument('--free-gib', type=float, default=15.)
     ap.add_argument('--limit', type=int)
     args = ap.parse_args()
     seen = json.loads(args.index.read_bytes())
+    if 'survey52' in seen:
+        if not args.archive:
+            ap.error('survey52 holds more height pages. Pass --archive')
+        seen = seen.keys() | survey_pages(record(args.archive, seen['survey52']), 5, 'h52')
     sites = (p for f in args.locations for p in json.loads(f.read_bytes()))
     work = list(plan(sites, set(args.tiles.read_text().splitlines()), seen))[:args.limit]
     out = args.out

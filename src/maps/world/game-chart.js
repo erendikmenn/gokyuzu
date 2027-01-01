@@ -4,7 +4,7 @@ import { loadBayMap, BAY_BRIDGES } from '../../ui/baymap.js';
 import { chartEarth } from './earth-source.js';
 import { routeBlocks, paintRoute, routeDetail } from './route-raster.js';
 import { chartTile } from '../../ui/map-tiles.js';
-import { chartWater, chartWorkerReady, gradeChartPixels, regionalInk } from '../../ui/chart-water.js';
+import { chartInk, chartWater, chartWorkerReady, paper } from '../../ui/chart-water.js';
 import { $t } from '../../i18n/index.js';
 
 // Preserve the old menu artwork, including its full extent. Both the clickable
@@ -62,24 +62,71 @@ export function airportChart(field,regions,utm,spawns) {
 }
 
 const names={
-  'sydney-opera':$t('Sydney Opera Binası'),
+  'sydney-opera':$t('Sidney Opera Binası'),
   'liberty':$t('Özgürlük Heykeli'),'one-wtc':'One World Trade Center',
   'empire-state':'Empire State Building',chrysler:'Chrysler Building',
+  rockefeller:'Rockefeller Center','united-nations':$t('Birleşmiş Milletler'),'hudson-yards':'Hudson Yards',flatiron:'Flatiron Building',
+  'us-capitol':$t('ABD Kongre Binası'),'washington-monument':$t('Washington Anıtı'),'cn-tower':$t('CN Kulesi'),'rogers-centre':'Rogers Centre','toronto-city-hall':$t('Toronto Belediye Binası'),
+  'willis-tower':'Willis Tower','john-hancock':'John Hancock Center','marina-city':'Marina City','gateway-arch':'Gateway Arch','space-needle':'Space Needle',
+  'freedom-tower':'Freedom Tower',fontainebleau:$t('Fontainebleau Oteli'),'los-angeles-city-hall':$t('Los Angeles Belediye Binası'),'capitol-records':'Capitol Records','griffith-observatory':$t('Griffith Gözlemevi'),'hollywood-sign':$t('Hollywood Yazısı'),
   'us-bank-tower':'U.S. Bank Tower','wilshire-grand':'Wilshire Grand Center','crypto-arena':'Crypto.com Arena',
   eiffel:$t('Eyfel Kulesi'),'arc-de-triomphe':$t('Zafer Takı'),'elizabeth-tower':'Big Ben',
   'notre-dame':'Notre-Dame de Paris','louvre-pyramid':$t('Louvre Piramidi'),montparnasse:$t('Montparnasse Kulesi'),'sacre-coeur':$t('Sacré-Cœur Bazilikası'),invalides:$t('Invalides Kubbesi'),
+  'sagrada-familia':'Sagrada Família','palacio-real':$t('Madrid Kraliyet Sarayı'),
+  'como-cathedral':$t('Como Katedrali'),faraglioni:$t('Faraglioni kayalıkları'),
+  parthenon:'Parthenon',erechtheion:$t('Erekhtheion'),propylaia:$t('Propylaia ve Athena Nike Tapınağı'),hephaisteion:$t('Hephaistos Tapınağı'),
   'catedral-da-se':'Catedral da Sé',masp:'MASP',copan:'Edifício Copan',
   'altino-arantes':'Altino Arantes','edificio-italia':'Edifício Itália',martinelli:'Edifício Martinelli',
   'london-eye':'London Eye','the-shard':'The Shard',gherkin:'The Gherkin','st-pauls':$t('St Paul’s Katedrali'),'tower-bridge':'Tower Bridge','white-tower':$t('Londra Kulesi'),buckingham:$t('Buckingham Sarayı'),westminster:$t('Westminster Sarayı'),'westminster-abbey':'Westminster Abbey',
   colosseum:$t('Kolezyum'),pantheon:'Pantheon','st-peters':$t('San Pietro Bazilikası'),'st-peters-square':$t('San Pietro Meydanı'),
-  'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame',
+  brandenburg:$t('Brandenburg Kapısı'),reichstag:'Reichstag','berlin-tv-tower':$t('Berlin Televizyon Kulesi'),'berliner-dom':$t('Berlin Katedrali'),'victory-column':$t('Berlin Zafer Sütunu'),
+  rijksmuseum:'Rijksmuseum','dam-palace':$t('Amsterdam Kraliyet Sarayı'),westerkerk:'Westerkerk','amsterdam-centraal':'Amsterdam Centraal',
+  atomium:'Atomium','brussels-town-hall':$t('Brüksel Belediye Sarayı'),cinquantenaire:$t('Cinquantenaire Takı'),koekelberg:$t('Koekelberg Bazilikası'),'justice-palace':$t('Brüksel Adalet Sarayı'),
+  'st-vitus':$t('Aziz Vitus Katedrali'),'charles-bridge':$t('Karl Köprüsü'),'tyn-church':$t('Týn Kilisesi'),'prague-town-hall':$t('Prag Eski Şehir Belediye Sarayı'),'zizkov-tower':$t('Žižkov Televizyon Kulesi'),
+  stephansdom:$t('Aziz Stefan Katedrali'),schonbrunn:$t('Schönbrunn Sarayı'),karlskirche:$t('Karl Kilisesi'),'vienna-city-hall':$t('Viyana Belediye Sarayı'),riesenrad:$t('Viyana Dönme Dolabı'),
+  'hungarian-parliament':$t('Macaristan Parlamentosu'),'buda-castle':$t('Buda Kalesi'),'chain-bridge':$t('Zincirli Köprü'),'st-stephens-basilica':$t('Aziz İstvan Bazilikası'),'matthias-church':$t('Matthias Kilisesi'),
+  'palace-of-culture':$t('Kültür ve Bilim Sarayı'),'warsaw-royal-castle':$t('Varşova Kraliyet Şatosu'),'national-stadium-warsaw':$t('Varşova Ulusal Stadyumu'),
+  christiansborg:'Christiansborg','marble-church-copenhagen':$t('Mermer Kilise'),'our-saviour-copenhagen':$t('Kurtarıcımız Kilisesi'),rosenborg:$t('Rosenborg Şatosu'),
+  'stockholm-city-hall':$t('Stockholm Belediye Sarayı'),'stockholm-palace':$t('Stockholm Kraliyet Sarayı'),'riddarholmen-church':$t('Riddarholmen Kilisesi'),'stockholm-globe':'Avicii Arena',
+  'saint-basil':$t('Aziz Vasil Katedrali'),'kremlin-wall':$t('Kremlin Surları ve Kuleleri'),'kremlin-cathedrals':$t('Kremlin Katedralleri'),'christ-the-saviour':$t('Kurtarıcı İsa Katedrali'),bolshoi:$t('Bolşoy Tiyatrosu'),'moscow-university':$t('Moskova Devlet Üniversitesi'),ostankino:$t('Ostankino Kulesi'),
+  'belem-tower':$t('Belém Kulesi'),jeronimos:$t('Jerónimos Manastırı'),'praca-do-comercio':$t('Ticaret Meydanı'),'lisbon-cathedral':$t('Lizbon Katedrali'),'santa-justa':$t('Santa Justa Asansörü'),'cristo-rei':'Cristo Rei','abril-bridge':$t('25 Nisan Köprüsü'),
+  'notre-dame-de-la-garde':'Notre-Dame de la Garde','la-major':$t('La Major Katedrali'),'chateau-dif':$t('If Şatosu'),velodrome:'Vélodrome',negresco:$t('Negresco Oteli'),'carlton-cannes':'Carlton Cannes',
+  'cristo-redentor':$t('Kurtarıcı İsa Heykeli'),'pao-de-acucar':$t('Şeker Somunu Dağı'),maracana:'Maracanã','arcos-da-lapa':$t('Lapa Kemerleri'),'catedral-rio':$t('Rio Metropolitan Katedrali'),'museu-do-amanha':$t('Yarının Müzesi'),
+  candelaria:$t('Candelária Kilisesi'),'copacabana-palace':'Copacabana Palace','theatro-municipal-rio':$t('Rio Belediye Tiyatrosu'),'mac-niteroi':$t('Niterói Çağdaş Sanat Müzesi'),
+  'ponte-estaiada':'Ponte Estaiada','theatro-municipal-sao-paulo':$t('São Paulo Belediye Tiyatrosu'),
+  obelisco:$t('Buenos Aires Dikilitaşı'),'casa-rosada':'Casa Rosada','congreso-argentina':$t('Arjantin Ulusal Kongresi'),'teatro-colon':$t('Colón Tiyatrosu'),'palacio-barolo':$t('Barolo Sarayı'),'puente-de-la-mujer':$t('Kadın Köprüsü'),kavanagh:$t('Kavanagh Binası'),bombonera:'La Bombonera',
+  'mexico-cathedral':$t('Mexico City Katedrali'),'bellas-artes':$t('Güzel Sanatlar Sarayı'),'angel-independencia':$t('Bağımsızlık Meleği'),'torre-latinoamericana':'Torre Latinoamericana','monumento-revolucion':$t('Devrim Anıtı'),
+  soumaya:$t('Soumaya Müzesi'),azteca:$t('Azteca Stadyumu'),'basilica-guadalupe':$t('Guadalupe Bazilikası'),'basilica-vieja':$t('Eski Guadalupe Bazilikası'),'palacio-nacional-mexico':$t('Meksika Ulusal Sarayı'),chapultepec:$t('Chapultepec Şatosu'),
+  'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame','emirates-office':'Emirates Office Tower','emirates-hotel':'Jumeirah Emirates Towers',
+  'sheikh-zayed-mosque':$t('Şeyh Zayid Camii'),'doha-tower':$t('Doha Kulesi'),'tornado-tower':'Tornado Tower','kingdom-centre':'Kingdom Centre','al-faisaliah':'Al Faisaliah',
+  'masjid-al-haram':$t('Mescid-i Haram ve Kâbe'),'makkah-clock':$t('Mekke Saat Kulesi'),'masjid-an-nabawi':$t('Mescid-i Nebevi'),
+  icc:'International Commerce Centre','bank-of-china':'Bank of China Tower','ifc-two':'Two International Finance Centre','central-plaza':'Central Plaza','hsbc-main':$t('HSBC Merkez Binası'),
+  'tokyo-government':$t('Tokyo Belediye Binası'),'cocoon-tower':$t('Cocoon Kulesi'),'senso-ji':'Sensō-ji','tokyo-station':$t('Tokyo İstasyonu'),
+  'marina-bay-sands':'Marina Bay Sands','artscience-museum':$t('ArtScience Müzesi'),'supertree-grove':$t('Süper Ağaçlar'),'cooled-conservatories':$t('Gardens by the Bay Cam Kubbeleri'),esplanade:$t('Esplanade Tiyatroları'),'singapore-flyer':'Singapore Flyer',
+  'oriental-pearl':$t('Doğu İncisi Kulesi'),'shanghai-tower':$t('Şanghay Kulesi'),'shanghai-wfc':$t('Şanghay Dünya Finans Merkezi'),'jin-mao':$t('Jin Mao Kulesi'),
+  'n-seoul-tower':$t('N Seul Kulesi'),'lotte-world-tower':$t('Lotte World Kulesi'),'building-63':$t('63 Binası'),
+  'cctv-headquarters':$t('CCTV Merkezi'),'citic-tower':$t('CITIC Kulesi'),'birds-nest':$t('Kuş Yuvası Stadyumu'),'grand-theatre':$t('Pekin Opera Binası'),
+  'forbidden-city':$t('Yasak Şehir'),'meridian-gate':$t('Meridyen Kapısı'),tiananmen:$t('Tiananmen Kapısı'),'temple-of-heaven':$t('Gök Tapınağı'),
+  gyeongbokgung:$t('Gyeongbokgung Sarayı'),'wat-arun':'Wat Arun','wat-phra-kaew':'Wat Phra Kaew','chakri-maha-prasat':$t('Bangkok Büyük Sarayı'),'maha-nakhon':'MahaNakhon',
   'tokyo-tower':$t('Tokyo Kulesi'),'tokyo-skytree':'Tokyo Skytree','zojo-ji':'Zōjō-ji',
   anitkabir:'Anıtkabir',atakule:'Atakule',kocatepe:$t('Kocatepe Camii'),
   'izmir-clock':$t('İzmir Saat Kulesi'),'konak-yali':$t('Yalı Camii'),'konak-pier':'Konak Pier',
   'izmir-hilton':$t('Eski Hilton'),'folkart':'Folkart Towers',
   'yivli-minare':'Yivli Minare','antalya-clock':$t('Antalya Saat Kulesi'),
   'hadrian-gate':$t('Hadrian Kapısı'),'hidirlik':$t('Hıdırlık Kulesi'),
-  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'sydney-harbour':$t('Sydney Liman Köprüsü')
+  khufu:$t('Keops Piramidi'),khafre:$t('Kefren Piramidi'),menkaure:$t('Mikerinos Piramidi'),'red-pyramid':$t('Kızıl Piramit'),'bent-pyramid':$t('Eğik Piramit'),sphinx:$t('Büyük Sfenks'),'cairo-tower':$t('Kahire Kulesi'),'muhammad-ali':$t('Mehmed Ali Paşa Camii'),
+  'hassan-ii':$t('II. Hasan Camii'),zaytuna:$t('Zeytune Camii'),'djamaa-el-djazair':$t('Cezayir Büyük Camii'),'maqam-echahid':$t('Şehitler Anıtı'),
+  'necom-house':'NECOM House','national-theatre':$t('Nijerya Ulusal Tiyatrosu'),kicc:'KICC','hillbrow-tower':'Hillbrow Tower','ponte-city':'Ponte City',
+  'cape-town-stadium':$t('Cape Town Stadyumu'),'clock-tower':$t('Cape Town Saat Kulesi'),yamoussoukro:$t('Barış Meryem Ana Bazilikası'),'renaissance-monument':$t('Afrika Rönesansı Anıtı'),
+  'sydney-tower':$t('Sidney Kulesi'),'queen-victoria':$t('Kraliçe Victoria Çarşısı'),'st-marys-sydney':$t('Sidney Aziz Meryem Katedrali'),'crown-sydney':'Crown Sydney',
+  'eureka-tower':$t('Eureka Kulesi'),'australia-108':'Australia 108','arts-centre-melbourne':$t('Melbourne Sanat Merkezi'),mcg:$t('Melbourne Kriket Sahası'),
+  'flinders-street':$t('Flinders Street İstasyonu'),'royal-exhibition':$t('Kraliyet Sergi Binası'),'shrine-melbourne':$t('Anma Anıtı'),
+  'sky-tower':$t('Auckland Gökyüzü Kulesi'),'auckland-museum':$t('Auckland Savaş Anıtı Müzesi'),'skyline-queenstown':$t('Queenstown Teleferik İstasyonu'),
+  'taj-mahal':$t('Tac Mahal'),humayun:$t('Hümayun Türbesi'),'jama-masjid':$t('Delhi Cuma Camii'),'qutub-minar':$t('Kutub Minar'),'india-gate':$t('Hindistan Kapısı'),'lotus-temple':$t('Lotus Tapınağı'),'lahori-gate':$t('Kızıl Kale, Lahor Kapısı'),rashtrapati:'Rashtrapati Bhavan',
+  'gateway-of-india':$t('Hindistan Geçidi'),csmt:$t('Chhatrapati Shivaji Garı'),'taj-palace':'Taj Mahal Palace',antilia:'Antilia',
+  badshahi:$t('Badşahi Camii'),'minar-e-pakistan':$t('Pakistan Minaresi'),'mazar-e-quaid':$t('Cinnah’ın Türbesi'),'faisal-mosque':$t('Faysal Camii'),'harmandir-sahib':$t('Altın Tapınak'),
+  charminar:$t('Çarminar'),'victoria-memorial':$t('Victoria Anıtı'),'jatiya-sangsad':$t('Bangladeş Ulusal Meclisi'),'lotus-tower':$t('Lotus Kulesi'),boudhanath:$t('Boudhanath Stupası'),
+  'sydney-harbour':$t('Sidney Liman Köprüsü')
 };
 const places=[
   // An incomplete site must not turn into a literal “undefined” label
@@ -219,7 +266,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previou
   canvas.width = width; canvas.height = height;
   const drawPage=regional && globalThis.irtifaAtlas?.drawChartPage;
   const gaps=drawPage ? [] : null;
-  const cpu=regional && !chartWorkerReady();
+  const cpu=!regional || !chartWorkerReady();
   const ctx = canvas.getContext('2d', {alpha: !!drawPage,willReadFrequently:cpu});
   ctx.fillStyle = '#193650';
   if(!drawPage)ctx.fillRect(0, 0, width, height);
@@ -275,7 +322,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previou
           const tile = bytes ? await createImageBitmap(new Blob([bytes])) : await globalThis.irtifaAtlas(tileAt,signal);
           if (!tile) return;
           try {
-            const source=bytes ? await chartWater(tile,name,signal) : tile;
+            const source=bytes ? await chartWater(tile,name,signal,cpu) : tile;
             if((native && bytes)||source!==tile)ctx.fillRect(left,top,right-left,bottom-top);
             ctx.drawImage(source, left, top, right-left, bottom-top);
             if(source!==tile)pages?.keep(name,source);
@@ -303,7 +350,7 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previou
   else {await layer(1);await layer(4);}
   if(signal?.aborted)return null;
   if(!painted.length)throw new Error('Empty local chart');
-  const img=regional ? await regionalInk(canvas,gaps,signal,chartTile) : tone(canvas);
+  const img=await chartInk(canvas,gaps,signal,chartTile,regional);
   if(!img || signal?.aborted)return null;
   const result=previous||{img,legend:{labels:labelsAt(lon,lat).map(l=>({...l,menu:l.k==="city"}))},
     meta:{width,height,minX:-span/2,minZ:-span/2,maxX:span/2,maxZ:span/2,opaque:true}};
@@ -312,8 +359,10 @@ async function draw(lon, lat, span = 30000, pages, signal=pages?.signal, previou
     // rectangles into a transparent sheet so J keeps its backing underneath.
     // On repair, put coarse pages *behind* already loaded district detail.
     if(!previous){
-      result.img=document.createElement('canvas');
-      result.img.width=width; result.img.height=height;
+      if(regional){
+        result.img=document.createElement('canvas');
+        result.img.width=width; result.img.height=height;
+      }else result.img=paper(width,height);
     }
     const g=result.img.getContext('2d');
     for(const {n,left,top,right,bottom} of painted){
@@ -349,14 +398,15 @@ export function chartDetails(result,missing,span) {
       const bitmap=await createImageBitmap(new Blob([bytes]));
       try{
         if(signal.aborted)return;
-        const patch=document.createElement('canvas');
-        patch.width=tile.r-tile.l;patch.height=tile.b-tile.t;
-        const source=await chartWater(bitmap,tile.name,signal);
+        const patch=paper(tile.r-tile.l,tile.b-tile.t);
+        const source=await chartWater(bitmap,tile.name,signal,true);
         if(signal.aborted)return;
         const g=patch.getContext('2d');
         g.fillStyle='#193650';g.fillRect(0,0,patch.width,patch.height);
         g.drawImage(source,0,0,patch.width,patch.height);
-        result.img.getContext('2d').drawImage(tone(patch),tile.l,tile.t);
+        const ink=await chartInk(patch,null,signal,chartTile,false);
+        if(!ink || signal.aborted)return;
+        result.img.getContext('2d').drawImage(ink,tile.l,tile.t);
         tile.done=true;
         refresh();
       }finally{bitmap.close();}
@@ -388,14 +438,6 @@ export function chartDetails(result,missing,span) {
       q.r>left && q.l<right && q.b>top && q.t<bottom).sort((a,b)=>score(a)-score(b));
     pump();
   };
-}
-function tone(canvas){
-  const {width,height}=canvas;
-  const toned=chartTile(canvas);
-  const c=toned.getContext('2d'),rgba=c.getImageData(0,0,width,height);
-  gradeChartPixels(rgba.data,width,height,false);
-  c.putImageData(rgba,0,0);
-  return toned;
 }
 
 // A route can be thousands of kilometres longer than either airport chart.

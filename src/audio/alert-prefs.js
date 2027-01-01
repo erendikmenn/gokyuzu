@@ -7,15 +7,17 @@
 //         'critical'  only the ones that warn of an imminent crash: EGPWS modes 1-4 (PULL UP, TERRAIN, SINK RATE, DON'T
 //                     SINK, TOO LOW …), STALL, SPEED SPEED SPEED, F-16 PULLUP / WARNING / ALTITUDE, F-22 ICAWS, UH-60
 //                     engine out / LOW ROTOR / ALTITUDE LOW. Silenced: height callouts (2500 … 5, HUNDRED ABOVE, MINIMUM(S),
-//                     APPROACHING MINIMUMS, intermediate heights, RETARD), GLIDESLOPE, BANK ANGLE, F-16 CAUTION / BINGO / COUNTER /
-//                     CHAFF FLARE.
+//                     APPROACHING MINIMUMS, intermediate heights, RETARD), GLIDESLOPE, BANK ANGLE, BINGO, F-16 CAUTION / CHAFF FLARE /
+//                     LOW / OUT / LOCK.
 //         'off'       no spoken alert (sounds the game plays on purpose through audio.play() still do)
 //   chimes false      no alert tone or loop: master warning (CRC) / caution chimes, C-chord, altitude alert, gear and
-//                     take-off-config horns, clacker, stick shaker, fire bell, F-16 tones, F-22 caution, A/P disconnect
+//                     take-off-config horns, clacker, stick shaker, fire bell, F-16 tones, A/P disconnect. Tones that stand where
+//                     another aircraft speaks (the F-35's warning and caution, the F-22's and KAAN's caution) stay as long as `voice` would
+//                     let that word sound
 
 // voice tags are '<system>:<id>' (src/audio/alertlogic.js); anything not listed here counts as critical, so a new alert
 // is never lost silently by the 'critical' setting
-const INFO_VOICE = /^(gpws:(co#|gs$|bank$)|fwc:(co#|inter$|retard$)|vms:(caution|bingo|counter|chaffflare)$|co$|retard$)/;
+const INFO_VOICE = /^(gpws:(co#|gs$|bank$)|fwc:(co#|inter$|retard$)|vms:(caution|bingo|chaffflare|low|out|lock)$|icaw:(bingo|fuel_low)$|co$|retard$)/;
 
 export const DEFAULT_ALERT_PREFS = Object.freeze({ voice: 'all', chimes: true });
 

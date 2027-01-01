@@ -4,6 +4,9 @@
 // real display (one strip, portals side by side, smaller ones at their feet); its pages are our own.
 import { DEG, NM, clamp, circle, font, line, num, pad, poly, stroke, text, wrap360, nightOf, nightVeil } from './core.js';
 import { LocalRelief, MapView, bearingTo, distTo, ilsFor, nearestAirport, routeIdent } from './nav.js';
+import { storesPage } from '../aircraft/display-options.js';
+import { shortName } from './stores-page.js';
+import { drawReturnBug, returnCue } from './return-cue.js';
 import { detectDevice } from '../core/gpu-device.js';
 import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
 import { $t } from '../i18n/index.js';
@@ -225,6 +228,20 @@ function feet(g, s, nav, small) {
   cell(1056, 194, 'FLAP', Math.round(s.flaps * 100) + '%', s.gearDown ? $t('TAKIM AÇIK') : s.gearUp ? $t('TAKIM KAPALI') : $t('TAKIM...'), s.flaps > .02 ? green : white);
 }
 
+// The left portal can show up to three stations per side while the attitude and engine stay in view.
+function inventory(g, load) {
+  say(g, load.unlimited ? 'SMS ∞' : 'SMS', 22, 95, 26, cyan, 'left');
+  say(g, Math.round(load.mass) + ' KG', MAP[1] - 22, 95, 24, white, 'right');
+  if (!load.list.length) say(g, 'NO STORES', MAP[1] / 2, 224, 28, green);
+  let left = 0, right = 0;
+  for (const store of load.list) {
+    const x = store.x < 0 ? 14 : 240, y = 120 + 80 * (store.x < 0 ? left++ : right++);
+    fill(g, x, y, 216, 68, slab);
+    say(g, store.station, x + 12, y + 43, 25, cyan, 'left');
+    say(g, shortName(store.name), x + 204, y + 43, 26, green, 'right');
+  }
+}
+
 function createPanorama(env) {
   const map = new MapView(), small = env.w <= 720;
   let relief, world;
@@ -235,7 +252,8 @@ function createPanorama(env) {
     }
     relief?.update(world, s.x, s.z, rangeOf(s) * NM * 2.2, small ? .11 : .2);
     fill(g, 0, 0, VW, VH, ink);
-    situation(g, s, ctx.nav, map, relief);
+    if (storesPage.on && s.spec?.load?.list) inventory(g, s.spec.load);
+    else situation(g, s, ctx.nav, map, relief);
     attitude(g, s, world);
     aircraft(g, s, ctx.flight, small);
     feet(g, s, ctx.nav, small);
@@ -313,7 +331,9 @@ function createHelmet(env) {
     g.translate(cx, cy); g.rotate(-r); g.translate(slide, s.pitch * ppd);
     trace(g, pen, () => { line(g, -reach, 0, -74, 0); line(g, 74, 0, reach, 0); });
     g.restore();
-    const landing = s.gearHandleDown && !s.onGround, ils = landing ? ilsFor(ctx.nav, s) : null;
+    const rtb = returnCue(ctx.flight), target = rtb?.target;
+    const landing = s.gearHandleDown && !s.onGround;
+    const ils = !landing ? null : target ?? ilsFor(ctx.nav, s);
     // Nose and flight path. A marker held at the edge of the picture is crossed out.
     trace(g, pen, () => {
       poly(g, [cx - 40, cy, cx - 20, cy, cx - 10, cy + 14, cx, cy, cx + 10, cy + 14, cx + 20, cy, cx + 40, cy], false); g.stroke();
@@ -325,9 +345,9 @@ function createHelmet(env) {
         const by = fy + clamp(s.aoa - 13, -5, 5) * 16;
         poly(g, [fx - 66, by - 40, fx - 84, by - 40, fx - 84, by + 40, fx - 66, by + 40], false); g.stroke();
         line(g, fx - 84, by, fx - 70, by);
-        if (ils.valid && ils.dme < 15) {
+        if (target ? target.final : ils.valid && ils.dme < 15) {
           const lx = fx + clamp(ils.loc, -2.5, 2.5) * 44; line(g, lx, fy - 96, lx, fy + 96);
-          if (ils.gsValid) { const gy = fy - clamp(ils.gs, -2.5, 2.5) * 30; line(g, fx - 120, gy, fx + 120, gy); }
+          if (target || ils.gsValid) { const gy = fy - clamp(ils.gs, -2.5, 2.5) * 30; line(g, fx - 120, gy, fx + 120, gy); }
         }
       }
     });
@@ -338,6 +358,12 @@ function createHelmet(env) {
     for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * tape, d = Math.abs(x - cx); if (!(a % 10) && d > (small ? 190 : 130) && d < (small ? 276 : 292)) label(g, pad(wrap360(a) / 10, 2), x, small ? 192 : 188, small ? 96 : 64); }
     g.restore();
     boxed(g, pad(Math.round(s.hdg) % 360, 3), cx, small ? 160 : 172, small ? 240 : 172, small ? 106 : 78);
+    if (rtb) {
+      stroke(g, glow, pen);
+      drawReturnBug(g, rtb.turn, cx, 265, tape, 296, 22);
+      label(g, target ? 'RWY ' + target.ident : 'RTB ' + rtb.base.icao, side, 1100, minor, 'left');
+      label(g, (distTo(s.x, s.z, rtb.base.x, rtb.base.z) / NM).toFixed(1) + ' NM', HW - side, 1100, minor, 'right');
+    }
     // Speed on the left, height on the right.
     const y = 470;
     boxed(g, Math.round(s.ias), side + speed / 2 - 8, y, speed, major);

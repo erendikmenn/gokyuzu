@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 
+// Leg metrics import the runway and taxi geometry on every flight. All
+// ground service modules must still stay unloaded until ground ops are enabled.
+export function isGroundService(url) {
+  const path = new URL(url).pathname;
+  return path.startsWith('/src/ground/') && path !== '/src/ground/runways.js' && path !== '/src/ground/taxi-graph.js';
+}
+
 // Run in normal presentation time. The physical action is separate and
 // must remain unavailable all the way through the pilot's readback.
 export async function acknowledgeDeparture(page, op = 'next', keyboard = false) {

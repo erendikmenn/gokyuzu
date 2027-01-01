@@ -2,6 +2,7 @@
 // The symbology is conformal when the canvas spans `fovDeg` degrees vertically at the pilot's eye (opts.fovDeg, default
 // 26° F-16 / 30° F-22) and the nose boresight sits at `boresight` (fraction of the height from the top; default 0.30 / 0.33).
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT } from './core.js';
+import { drawReturnBug, returnCue } from './return-cue.js';
 import { steerpoints, bearingTo, distTo, ilsFor } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
 import { Quaternion, Euler, Vector3 } from 'three';
@@ -84,8 +85,9 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     if (ox) g.translate(ox, 0);
     g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 3.4; g.lineCap = 'round';
     g.font = font(30);
-    const sp = steerpoints(ctx.flight, S, ctx.world), stpt = sp.list[sp.i];
-    const brg = bearingTo(S.x, S.z, stpt.x, stpt.z), dist = distTo(S.x, S.z, stpt.x, stpt.z);
+    const rtb = returnCue(ctx.flight);
+    const sp = steerpoints(ctx.flight, S, ctx.world), stpt = rtb?.base ?? sp.list[sp.i];
+    const brg = rtb?.bearing ?? bearingTo(S.x, S.z, stpt.x, stpt.z), dist = distTo(S.x, S.z, stpt.x, stpt.z);
     if (S.newFlight) st.maxG = 1;
     if (!S.onGround) st.maxG = Math.max(st.maxG, S.g);
     // gun cross / waterline
@@ -120,25 +122,29 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     g.restore();
     if (style !== 'f22') drawFpm(g, fx, fy);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
-    const az = wrap180(brg - S.hdg);
+    const az = rtb ? rtb.turn : wrap180(brg - S.hdg);
     const cx = fx + clamp(az, -10, 10) * ppd * 0.5;
     // (on its own 120 stop as before, not the F-22 marker's lower stop under the heading box: its tail stays visible)
     const cueY = clamp(rawFy, 120, 780);
     circle(g, cx, cueY - 44, 7); g.stroke(); line(g, cx, cueY - 51, cx, cueY - 70);
-    const el = Math.atan2(stpt.elev - S.alt / FT, Math.max(dist, 1)) / DEG;
-    {
+    // The return diamond is projected in screen space, including beyond the glass.
+    if (!rtb) {
+      const el = Math.atan2(stpt.elev - S.alt / FT, Math.max(dist, 1)) / DEG;
       const dx = az * ppd, dy = -(el - S.pitch) * ppd, c = Math.cos(-S.roll * DEG), s = Math.sin(-S.roll * DEG);
       const sx = BX + dx * c - dy * s, sy = BY + dx * s + dy * c;
       if (sx > 240 && sx < 760 && sy > 60 && sy < 800) { poly(g, [sx, sy - 14, sx + 14, sy, sx, sy + 14, sx - 14, sy]); g.stroke(); }
     }
     // ILS bars (gear down, localizer captured)
     if (S.gearHandleDown && !S.onGround) {
-      const ils = ilsFor(ctx.nav, S);
+      // A neighbouring ILS must not pull the pilot off Tower's assigned final.
+      const target = rtb?.target;
+      const ils = target ? {valid:target.final,gsValid:true,loc:target.loc,gs:target.gs,
+        ident:target.ident,dme:dist/NM} : ilsFor(ctx.nav, S);
       if (ils.valid && ils.dme < 15) {
         const lx = fx + clamp(ils.loc, -2.5, 2.5) * 36;
         line(g, lx, fy - 110, lx, fy + 110);
         if (ils.gsValid) { const gy = fy - clamp(ils.gs, -2.5, 2.5) * 36; line(g, fx - 110, gy, fx + 110, gy); }
-        text(g, ils.ident + ' ' + ils.dme.toFixed(1), 826, 780, col, 'left', font(26));
+        if (style !== 'f22' || !rtb) text(g, ils.ident + ' ' + ils.dme.toFixed(1), 826, 780, col, 'left', font(26));
       }
     }
     // AoA bracket (gear down)
@@ -202,7 +208,10 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
     }
     // steerpoint bearing marker
     const sb = wrap180(wrap360(brg - S.decl) - hd);
-    if (Math.abs(sb) < 18) { const x = 500 + sb * 9; if (style === 'f22') line(g, x, HY + 22, x, HY + 36); else line(g, x, HY - 18, x, HY - 34); }
+    if (rtb) {
+      g.lineWidth = 6;
+      drawReturnBug(g,rtb.turn,BX,HY-35,9,154,13);
+    } else if (Math.abs(sb) < 18) { const x = 500 + sb * 9; if (style === 'f22') line(g, x, HY + 22, x, HY + 36); else line(g, x, HY - 18, x, HY - 34); }
     g.restore();
     if (style === 'f22') {
       g.fillStyle = '#000'; g.fillRect(462, HY - 32, 76, 42);
@@ -225,16 +234,17 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
       text(g, S.g.toFixed(1), 80, 180, col, 'left', font(30));
       text(g, S.mach.toFixed(2), 80, 600, col, 'left', font(30));
       text(g, st.maxG.toFixed(1), 80, 640, col, 'left', font(30));
-      text(g, 'NAV', 80, 720, col, 'left', font(30));
+      text(g, rtb?.target ? 'RWY' : rtb ? 'RTB' : 'NAV', 80, 720, col, 'left', font(30));
+      if (rtb) text(g, rtb.target?.ident ?? stpt.icao, 80, 760, col, 'left', font(30));
       text(g, 'AL 500', 826, 650, col, 'left', font(28));
-      text(g, pad(Math.round(dnm), 3) + '>' + pad(stpt.n, 2), 826, 700, col, 'left', font(30));
+      text(g, rtb ? dnm.toFixed(1) + ' NM' : pad(Math.round(dnm), 3) + '>' + pad(stpt.n, 2), 826, 700, col, 'left', font(30));
       text(g, pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), 826, 740, col, 'left', font(30));
     } else {
-      text(g, 'NAV', 80, 800, col, 'left', font(30));
-      text(g, 'STPT ' + stpt.n, 780, 760, col, 'left', font(28));
+      text(g, rtb?.target ? 'RWY' : rtb ? 'RTB' : 'NAV', 80, 800, col, 'left', font(30));
+      text(g, rtb ? rtb.target?.ident ?? stpt.icao : 'STPT ' + stpt.n, 780, 760, col, 'left', font(28));
       text(g, dnm.toFixed(1) + ' NM', 780, 800, col, 'left', font(28));
       text(g, pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), 780, 840, col, 'left', font(28));
-      text(g, 'GUN 480', 80, 840, col, 'left', font(28));
+      if (S.spec?.load?.gun != null) text(g, 'GUN ' + (S.spec.load.unlimited ? '∞' : S.spec.load.gun), 80, 840, col, 'left', font(28));
     }
     // ------------------------------------------------ warnings
     if (S.warn.pullUp) { g.lineWidth = 6; line(g, 320, 220, 680, 580); line(g, 680, 220, 320, 580); }

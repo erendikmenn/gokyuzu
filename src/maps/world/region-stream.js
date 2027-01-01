@@ -542,7 +542,7 @@ export function streamRegions(ctx,base,registry,factories){
     else {
       if(stats.regionPreparing)original.prepareOutside(point,position.y,dt,!!extra,camera);
       if(extra&&camera)base.updateSupplement(dt,camera);
-      else base.updateSigns(position);
+      else base.updateSigns(position,dt);
     }
     present(dt,camera,match?.d);
     if(camera&&ctx.playable)

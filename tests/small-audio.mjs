@@ -9,6 +9,8 @@ const param = (v) => ({ value: v, setTargetAtTime(x) { if (!Number.isFinite(x)) 
   linearRampToValueAtTime(x) { this.value = x; this.peak = Math.max(this.peak || 0, x); }, exponentialRampToValueAtTime(x) { this.value = x; }, cancelScheduledValues() {} });
 const node = (kind, extra = {}) => ({ kind, outs: [], gain: param(1), connect(n) { this.outs.push(n); return n; }, disconnect() { this.outs = []; }, addEventListener() {}, ...extra });
 export let ctx = null;
+/** s a file lasts, by its name (all alike unless a test says otherwise) */
+export const lasts = { of: () => 0.8 };
 globalThis.AudioContext = class {
   constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 48000; this.destination = node('out'); ctx = this; }
   createGain() { return node('gain'); }
@@ -22,7 +24,7 @@ globalThis.AudioContext = class {
   createStereoPanner() { return node('pan', { pan: param(0) }); }
   createWaveShaper() { return node('shaper', { curve: null }); }
   createPanner() { return node('panner', { positionX: param(0), positionY: param(0), positionZ: param(0) }); }
-  decodeAudioData(data) { return Promise.resolve({ duration: 0.8, length: 38400, numberOfChannels: 1, sampleRate: 48000, file: data.file, getChannelData: () => new Float32Array(8) }); }
+  decodeAudioData(data) { return Promise.resolve({ duration: lasts.of(data.file || ''), length: 38400, numberOfChannels: 1, sampleRate: 48000, file: data.file, getChannelData: () => new Float32Array(8) }); }
   suspend() { this.state = 'suspended'; return Promise.resolve(); }
   resume() { return new Promise((ok) => later(() => { this.state = 'running'; ok(); }, 3)); }      // (a real one takes a few frames)
 };
@@ -52,7 +54,7 @@ export async function listen(aircraft, volumes) {
 /** 0.05 s of sound: the clock goes on, what has played out ends. */
 export function tick(a, flight, view = 'cockpit') {
   if (ctx.state === 'running') ctx.currentTime += 0.05;
-  for (const s of sources) if (!s.done && s.started !== undefined && !s.loop && ctx.currentTime > s.started + 0.8) { s.done = true; s.onended?.(); }
+  for (const s of sources) if (!s.done && s.started !== undefined && !s.loop && ctx.currentTime > s.started + (s.buffer?.duration ?? 0.8)) { s.done = true; s.onended?.(); }
   a.update(0.05, flight, { view, world: { getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, runways: { airports: [] } } });
 }
 /** A stand-in flight, 3000 ft up and level, changed by `over`; emit(name, event) calls its listeners. */

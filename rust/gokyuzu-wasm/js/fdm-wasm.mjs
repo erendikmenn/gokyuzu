@@ -232,7 +232,7 @@ export async function loadFdmWasm(source) {
   const mod = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
   // JSON omits nearby runways. Without both exports a route attached before reset can keep a stale end id.
   const exports = WebAssembly.Module.exports(mod);
-  for (const name of ['gk_fw_set_world_ends', 'gk_fw_route_search']) {
+  for (const name of ['gk_fw_set_world_ends', 'gk_fw_route_search', 'gk_fw_stores']) {
     if (!exports.some(e => e.name === name && e.kind === 'function')) throw new Error(`gokyuzu-wasm: missing function ${name}`);
   }
   ex = (await WebAssembly.instantiate(mod, imports)).exports;
@@ -537,6 +537,16 @@ export async function loadFdmWasm(source) {
       this._rows = new Float64Array(0);
       this._order = [];
       this._searchNames = new Map();
+    }
+    setStores(delta, curve, tanks = 0) {
+      this._enter();
+      try {
+        const bytes = curve.length * 8, p = ex.gk_alloc(bytes);
+        try {
+          mem().set(curve, p >> 3);
+          return !!this._f.stores(this.h, delta, p, curve.length, tanks);
+        } finally { ex.gk_free(p, bytes); }
+      } finally { this._leave(); }
     }
     // Only an attached or held approach needs its name across eviction. A
     // new object of that name is searchable, without changing the NAV end.

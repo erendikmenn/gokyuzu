@@ -22,7 +22,7 @@ import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
-import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
+import { drawRoute, drawReturnBase, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
 import { createChartPages, surveyFrame } from './chart-pages.js';
 import { createChartFrame } from './chart-frame.js';
@@ -124,6 +124,14 @@ const CSS = `
 .gkn-map.over-wp { cursor: grab; }
 .gkn-map.over-rw, .gkn-map.over-leg { cursor: pointer; }
 .gkn-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.gkn-ground:not([hidden]) {position:absolute;top:10px;left:12px;display:flex;
+  align-items:center;gap:3px;background:#071316ec;border:1px solid #64756c;border-radius:4px;padding:2px;white-space:nowrap}
+.gkn-ground button {color:#ffcf83;cursor:pointer;border:0;background:transparent;padding:8px 10px;
+  font:700 12px var(--gk-mono);border-radius:2px}
+.gkn-ground button[aria-pressed=true] {background:#ffcf83;color:#0e171b}
+.gkn-ground button:focus-visible {outline:2px solid currentColor}
+.gkn-map:has(.gkn-ground:not([hidden])) .gkn-cur {top:56px}
+.gkn-map:has(.gkn-ground button[aria-pressed=true]) .gkn-cur {opacity:0}
 .gkn-ctl { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .gkn-ctl button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .14);
   background: rgba(8, 14, 26, .78); color: var(--gk-fg); cursor: pointer; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background .15s, border-color .15s; }
@@ -298,7 +306,7 @@ const bearing = (x0, z0, x1, z1) => ((Math.atan2(x1 - x0, -(z1 - z0)) / DEG) + 3
 
 /**
  * createNavMap({ hud, route }) → { element, open(src), close(), toggle(src), isOpen, setFlight(flight, def),
- *   update(dt, flight, world), drawMinimapOverlay(ctx, X, Y, scale) }.
+ *   update(dt, flight, world), drawMinimapOverlay(ctx, X, Y, scale, size), setReturnBase(base), setTargeting(handler) }.
  * hud: the HUD (showMessage, mountMap); route: the shared src/nav/route.js Route (attached to the flight model).
  */
 export function createNavMap({ hud, route }) {
@@ -346,6 +354,70 @@ export function createNavMap({ hud, route }) {
   const zIn = mkCtl(ICON.plus, $t('Yakınlaştır')), zOut = mkCtl(ICON.minus, $t('Uzaklaştır'));
   el('hr', null, ctl);
   const bFollow = mkCtl(ICON.target, $t('Uçağı ortala ve takip et')), bFit = mkCtl(ICON.fit, $t('Tüm harita / rota'));
+  const ground = el('div','gkn-ground',mapEl);
+  const pick = el('button','gkn-pick',ground), remove = el('button','gkn-remove',ground,'×');
+  pick.type = remove.type = 'button';
+  remove.setAttribute('aria-label',$t('Yer hedefini kaldır'));
+  ground.hidden = true;
+  let targeting = null, picking = false, pickVersion = 0;
+  function showPick(message) {
+    const marked = targeting?.point;
+    ground.hidden = !targeting || (!targeting.available && !marked);
+    pick.setAttribute('aria-pressed',String(picking));
+    pick.textContent = message || (picking ? $t('Haritada hedef seç') : marked ? $t('Hedefi değiştir') : $t('Yer hedefi'));
+    remove.hidden = !marked;
+    dirty = true;
+    hud?.invalidateMinimap?.();
+  }
+  pick.addEventListener('click',()=>{
+    if (!isOpen || !targeting?.available || pick.disabled) return;
+    picking = !picking;
+    closePop();
+    if (picking && view.s < .028) {
+      const focus = targeting.point || flight.position;
+      api.lookAt(focus.x,focus.z,.035);
+    }
+    showPick();
+  });
+  remove.addEventListener('click',()=>{
+    if (!isOpen || !targeting?.point) return;
+    ++pickVersion;
+    pick.disabled = false;
+    targeting.clear();
+    picking = false;
+    showPick();
+  });
+  async function pickPoint(x,z) {
+    const v = ++pickVersion;
+    pick.disabled = true;
+    showPick($t('Eğitim hedefleri hazırlanıyor…'));
+    let result;
+    try { result = await targeting.pick(x,z,()=>v===pickVersion); }
+    catch (error) { console.warn('[map] target',error); }
+    if (v !== pickVersion) return;
+    pick.disabled = false;
+    picking = !result;
+    showPick(result ? null : $t('Uygun alan seç'));
+  }
+  function drawGround(c,X,Y,mini) {
+    const p = targeting?.point;
+    if (!p) return;
+    const r = mini ? 5 : 10;
+    c.save();
+    c.translate(X(p.x,p.z),Y(p.z,p.x));
+    c.strokeStyle='#16100d'; c.lineWidth=4;
+    c.strokeRect(-r,-r,r*2,r*2);
+    c.strokeStyle='#ffbd68'; c.lineWidth=2;
+    c.strokeRect(-r,-r,r*2,r*2);
+    c.fillStyle='#ffbd68';
+    c.fillRect(-2,-2,4,4);
+    if (!mini) {
+      c.font='800 13px '+MONO; c.textAlign='left'; c.textBaseline='middle';
+      c.strokeStyle='#16100d'; c.lineWidth=4;
+      c.strokeText('TGT',r+6,0); c.fillText('TGT',r+6,0);
+    }
+    c.restore();
+  }
   const cur = el('div', 'gkn-cur', mapEl);
   const hint = el('div', 'gkn-hint', mapEl);
   const touch = touchMode;   // (this map is made before the on-screen controls set html.gk-touch)
@@ -357,7 +429,8 @@ export function createNavMap({ hud, route }) {
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
-  let refuel = null;
+  let refuel = null, others = null;
+  let returnBase = null, frameReturn = false;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false, useSheet = true;
@@ -365,7 +438,7 @@ export function createNavMap({ hud, route }) {
   const frame = createChartFrame();
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
   const navHeading=(degrees,p)=>pad3(degrees+(world?.runways?.headingOffset?.(p.x,p.z)||0));
-  let localChart, localImage, overview, wideSheet, wideImage, requestedWide, reopened=false;
+  let localChart, localImage, localComing=false, overview, wideSheet, wideImage, requestedWide, reopened=false;
   const airportInfo = code => localChart?.airportNames?.[code] || AIRPORTS[code];
   function cancelWide(){
     if (requestedWide?.cancel?.()) requestedWide = null;
@@ -402,9 +475,15 @@ export function createNavMap({ hud, route }) {
       tiles.setWorld(chart || world);
       chartRevision++;
     }
-    if(chart && (changed || repair || retryEmpty)) loadBayMap(chart.image).then(img=>{
-      if(localChart===chart) { localImage=img; sourceChart=null; chartRevision++; dirty=true; }
-    });
+    if(!chart)localComing=false;
+    if(chart && (changed || repair || retryEmpty)) {
+      localComing=true;
+      // (one that never comes must not keep the card below it away)
+      setTimeout(()=>{if(localChart===chart&&localComing){localComing=false;chartRevision++;dirty=true;}},3000);
+      loadBayMap(chart.image).then(img=>{
+        if(localChart===chart) { localComing=false; localImage=img; sourceChart=null; chartRevision++; dirty=true; }
+      });
+    }
   }
   // Feather only the J overlay, never the original menu or navigation
   // assets. Cache one masked image while zooming; no per-frame readbacks.
@@ -446,17 +525,24 @@ export function createNavMap({ hud, route }) {
     tiles.draw(...args);
     c.restore();
   }
-  let base = null, baseName = '', baseLoading = false;                // { img, meta } baked bay map (maps hook: of the flight's map)
+  let base = null, baseName = '', baseLoading = false, baseAsked = false;   // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
   function loadBase(name) {
     const atlas=activeMap().routeChart;
     overview?.cancel?.();
     overview=null;
     if(atlas) atlas().then(m=>{if(baseName===name){overview=m; chartRevision++;dirty=true;}});
-    baseName = name; base = null; baseLoading = true; chartRevision++;
+    baseName = name; base = null; baseLoading = baseAsked = false; chartRevision++;
+    if (typeof name !== 'function') readBase();
+  }
+  // The world's card is drawn by the page itself, and the sheet
+  // of the small map mostly hides it: only for a view which that does not fill, and once.
+  function readBase() {
+    const name = baseName;
+    baseLoading = baseAsked = true;
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
-  }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
-  //      draw(), which would ask in every frame)
+  }   // (a picture is first asked for by setFlight: the flight's map is known then; one that failed again when the map is
+  //      opened, not in every frame)
   // Multiple pages arrive within a few frames. Updating symbols must not
   // wait for them, nor should every page trigger another full raster pass.
   let pendingTiles = false, nextPaint = 0;
@@ -485,6 +571,7 @@ export function createNavMap({ hud, route }) {
   const bounds = REGION.bounds;
 
   function sMin() {
+    if (returnBase && activeMap().id === 'world') return Math.min(W,H) / 41000000;
     if (route.approach?.profile || route.user.some(w => w.via)) return Math.min(W,H) / 41000000;
     return Math.min(W / (bounds.maxX - bounds.minX), H / (bounds.maxZ - bounds.minZ)) * 0.82;
   }
@@ -537,6 +624,7 @@ export function createNavMap({ hud, route }) {
       z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z);
     }
     for (const w of route.waypoints) include(w);
+    if (returnBase) include(returnBase);
     // Departure legs can disappear behind the aircraft in cruise. Keep
     // the same airport positions that are drawn on the planned chart.
     if (activeMap().id === 'world' && activeMap().arrival) {
@@ -545,7 +633,7 @@ export function createNavMap({ hud, route }) {
         if (point) include(point);
       }
     }
-    if (route.waypoints.length) fit(x0, z0, x1, z1);
+    if (route.waypoints.length || returnBase) fit(x0, z0, x1, z1);
     else fit(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, 20);
     fitted = { ...view };
   }
@@ -1036,7 +1124,7 @@ export function createNavMap({ hud, route }) {
       gesture = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, wx: wx((a.x + b.x) / 2), wz: wz((a.y + b.y) / 2) };
       return;
     }
-    gesture = { mode: 'maybe', x0: px, y0: py, cx: view.cx, cz: view.cz, hit: hitTest(px, py), id: e.pointerId };
+    gesture = { mode: 'maybe', x0: px, y0: py, cx: view.cx, cz: view.cz, hit: picking ? null : hitTest(px, py), id: e.pointerId };
   });
   mapEl.addEventListener('pointermove', (e) => {
     const [px, py] = localXY(e);
@@ -1094,6 +1182,11 @@ export function createNavMap({ hud, route }) {
     if (e.type === 'pointercancel') return;
     if (g.mode === 'drag') { sel = { type: 'wpt', id: g.hit.id }; lastPanelKey = ''; return; }
     if (g.mode !== 'maybe') return;
+    // Ground selection consumes one tap without inserting or moving a waypoint.
+    if (picking) {
+      if (!pick.disabled) { const [px,py] = localXY(e); pickPoint(wx(px),wz(py)); }
+      return;
+    }
     // a click
     const h = g.hit;
     // (a click on the empty map while a popup is open only dismisses it; otherwise it adds a point — no popup, so a
@@ -1209,9 +1302,10 @@ export function createNavMap({ hud, route }) {
       c.restore();
     }
     if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
-    if (!inside && base && !(localImage && wideSheet && s<.032)) {
-      const m = base.meta;
-      c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
+    if (!inside && !(localImage && wideSheet && s<.032)) {
+      const m = base?.meta;
+      if (m) c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
+      else if (isOpen && !baseAsked && !localComing) readBase();
     }
     const at=isOpen && surveyFrame(localChart,requestedWide,localImage?.meta,bounds,s);
     if(!at)survey.pause();
@@ -1361,6 +1455,7 @@ export function createNavMap({ hud, route }) {
         }
       }
     }
+    if (returnBase && flight?.position) drawReturnBase(ctx, returnBase, flight.position, PX, PY, W, H, false, placed);
     if (hubs) for (const c of hubs) label(tr(c.name), PX(c.x,c.z), PY(c.z,c.x), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
     const appRw = route.approach ? route.approach.rw.name : null;
@@ -1388,6 +1483,7 @@ export function createNavMap({ hud, route }) {
     // and use spare slots around each endpoint if a fix blocks the top.
     const planned=worldChart && overview && activeMap().arrival && world?.runways?.airports;
     for (const a of planned || apts) {
+      if (returnBase && a.icao === returnBase.icao) continue; // the rearm tag replaces this airport label
       const c = chartAirportCenter(a,localChart); if (!c) continue;
       const x = PX(c.x,c.z), y = PY(c.z,c.x);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
@@ -1467,6 +1563,7 @@ export function createNavMap({ hud, route }) {
     if (f && f.position) {
       const px = PX(f.position.x,f.position.z), py = PY(f.position.z,f.position.x);
       if (refuel) refuel(ctx, PX, PY, W, H);
+      others?.(ctx, PX, PY, true);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
         // one minute ahead along the present track
@@ -1475,6 +1572,7 @@ export function createNavMap({ hud, route }) {
       }
       drawAircraft(ctx, px, py, frame.heading((f.heading || 0) * DEG) / DEG, 28, heli());
     }
+    drawGround(ctx,PX,PY,false);
     // north arrow + scale bars (km and NM)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
@@ -1561,7 +1659,8 @@ export function createNavMap({ hud, route }) {
     open(src = 'key') {
       if (isOpen || !flight) return;                     // only in flight (J is live in the menu too)
       isOpen = true;
-      if (!base && !baseLoading) baseName = '';
+      if (targeting) showPick();
+      if (!base && baseAsked && !baseLoading) baseName = '';
       // A failed HUD sheet can recover without moving the aircraft.
       // The terrain still deduplicates reads if one is in progress.
       if (localChart?.geo && !localImage) localChart = null;
@@ -1575,7 +1674,17 @@ export function createNavMap({ hud, route }) {
         chartBox.observe(mapEl);
         if (notice && !noticeText) chartBox.observe(notice);
       }
-      if (!viewInit && flight) {
+      if (frameReturn && returnBase) {
+        // On the first open after a call, show both ends, including on a
+        // rotated chart. Later opens respect the pilot's pan and zoom.
+        frameReturn = false;
+        viewInit = follow = useSheet = true;
+        fitted = null;
+        view.cx = flight.position.x;
+        view.cz = flight.position.z;
+        const radius = Math.hypot(returnBase.x - view.cx, returnBase.z - view.cz);
+        view.s = Math.min(W,H) / Math.max(22000, radius * 3);
+      } else if (!viewInit && flight) {
         viewInit = true;
         if (route.waypoints.length) { follow = false; fitRoute(); }
         else { view.cx = flight.position.x; view.cz = flight.position.z; view.s = clamp(Math.min(W, H) / 22000, sMin(), S_MAX); follow = true; }
@@ -1589,6 +1698,7 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      picking = false; pick.disabled = false; ++pickVersion;
       reopened = false;
       noticeText?.disconnect();
       if (chartBox) chartBox.disconnect();
@@ -1679,11 +1789,30 @@ export function createNavMap({ hud, route }) {
     lookAt(x, z, s) { follow = false; bFollow.classList.remove('on'); if (s) view.s = s; centerOn(x, z); },
     /** Test hook: client (page) coordinates of a world point on the open map. */
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + PX(x,z), y: r.top + PY(z,x) }; },
-    /** HUD minimap hook: the route over the minimap (projection of the minimap). */
+    /** A temporary display point, independent of the flight plan and autopilot. */
+    setTargeting(controller) {
+      targeting = controller;
+      picking = false;
+      pick.disabled = false;
+      ++pickVersion;
+      showPick();
+    },
+    setReturnBase(base) {
+      if (returnBase === base) return;
+      returnBase = base;
+      frameReturn = !!base;
+      dirty = true;
+      hud?.invalidateMinimap?.();
+    },
     setRefuelOverlay(draw) { refuel = draw; dirty = true; },
-    drawMinimapOverlay(c, PX, PY) {
+    /** The other players of an online room (src/online/runtime.js): draw(ctx, PX, PY, big). */
+    setOthers(draw) { others = draw; dirty = true; },
+    drawMinimapOverlay(c, PX, PY, scale, size) {
       if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
+      if (returnBase && flight?.position) drawReturnBase(c, returnBase, flight.position, PX, PY, size, size, true);
+      drawGround(c,PX,PY,true);
       if (refuel) refuel(c, PX, PY);
+      others?.(c, PX, PY, false);
     },
   };
   if (hud && hud.mountMap) hud.mountMap(root);

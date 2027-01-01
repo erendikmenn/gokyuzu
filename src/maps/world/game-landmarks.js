@@ -2,6 +2,7 @@
 // sun once per LOD, without an additional shader or per-building lights.
 import * as T from 'three';
 import { landmarkSites } from './game-landmark-sites.js';
+import { lowSun } from './landmark-light.js';
 import { empireState, chrysler } from './landmark-midtown.js';
 import { usBankTower, wilshireGrand, cryptoArena } from './landmark-los-angeles.js';
 import { notreDame } from './landmark-notre-dame.js';
@@ -14,6 +15,11 @@ import { westminsterAbbey } from './landmark-westminster-abbey.js';
 import { whiteTower } from './landmark-white-tower.js';
 import { invalides } from './landmark-invalides.js';
 import { sacreCoeur } from './landmark-sacre-coeur.js';
+import { sagradaFamilia } from './landmark-sagrada-familia.js';
+import { comoCathedral } from './landmark-como.js';
+import { faraglioni } from './landmark-faraglioni.js';
+import { palacioReal } from './landmark-palacio-real.js';
+import { erechtheion, hephaisteion, parthenon, propylaia } from './landmark-acropolis.js';
 import { catedralDaSe } from './landmark-se.js';
 import { copan, masp } from './landmark-paulista.js';
 import { altinoArantes, edificioItalia, martinelli } from './landmark-paulistano.js';
@@ -23,9 +29,47 @@ import { stPauls } from './landmark-st-pauls.js';
 import { colosseum } from './landmark-colosseum.js';
 import { stPeters, stPetersSquare } from './landmark-st-peters.js';
 import { pantheon } from './landmark-pantheon.js';
+import { berlinerDom, brandenburg, reichstag, televisionTower, victoryColumn } from './landmark-berlin.js';
+import { amsterdamCentraal, rijksmuseum, royalPalace, westerkerk } from './landmark-amsterdam.js';
+import { atomium, brusselsTownHall, cinquantenaire, justicePalace, koekelberg } from './landmark-brussels.js';
+import { charlesBridge, oldTownHall, stVitus, tynChurch, zizkovTower } from './landmark-prague.js';
+import { karlskirche, riesenrad, schonbrunn, stephansdom, viennaCityHall } from './landmark-vienna.js';
+import { budaCastle, chainBridge, hungarianParliament, matthiasChurch, stephenBasilica } from './landmark-budapest.js';
+import { nationalStadium, palaceOfCulture, warsawRoyalCastle } from './landmark-warsaw.js';
+import { christiansborg, marbleChurch, ourSaviour, rosenborg } from './landmark-copenhagen.js';
+import { riddarholmenChurch, stockholmCityHall, stockholmGlobe, stockholmPalace } from './landmark-stockholm.js';
+import { crownSydney, queenVictoria, stMarys, sydneyTower } from './landmark-sydney.js';
+import { bolshoi, christSaviour, moscowUniversity, ostankino, saintBasil } from './landmark-moscow.js';
+import { kremlinCathedrals, kremlinWall } from './landmark-kremlin.js';
+import { belemTower, comercio, cristoRei, jeronimos, lisbonCathedral, santaJusta } from './landmark-lisbon.js';
+import { abrilBridge } from './landmark-abril-bridge.js';
+import { bombonera, casaRosada, congresoArgentina, kavanagh, obelisco, palacioBarolo, puenteDeLaMujer, teatroColon } from './landmark-buenos-aires.js';
+import { angelIndependencia, azteca, basilicaGuadalupe, basilicaVieja, bellasArtes, cathedralMexico, chapultepec, monumentoRevolucion, palacioNacional, soumaya, torreLatino } from './landmark-mexico-city.js';
+import { ponteEstaiada, theatroMunicipalSaoPaulo } from './landmark-pinheiros.js';
+import { arcosDaLapa, candelaria, catedralRio, copacabanaPalace, cristoRedentor, macNiteroi, maracana, museuDoAmanha, paoDeAcucar, theatroMunicipalRio } from './landmark-rio.js';
+import { carltonCannes, chateauIf, laMajor, negresco, notreDameGarde, velodrome } from './landmark-riviera.js';
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
+import { makkahClock } from './landmark-makkah-clock.js';
+import { exhibitionBuilding, flindersStreet, shrineOfRemembrance } from './landmark-melbourne-halls.js';
+import { artsCentre, australia108, cricketGround, eureka } from './landmark-melbourne.js';
+import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
+import { sheikhZayed } from './landmark-sheikh-zayed.js';
+import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
+import { icc, bankOfChina, ifcTwo, centralPlaza, hsbc } from './landmark-hongkong.js';
+import { tokyoGovernment, cocoonTower } from './landmark-tokyo-towers.js';
+import { sensoji } from './landmark-sensoji.js';
+import { tokyoStation } from './landmark-tokyo-station.js';
+import { marinaBaySands, artScience, supertreeGrove, cooledConservatories, esplanade, singaporeFlyer } from './landmark-singapore.js';
+import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
+import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
+import { orientalPearl, shanghaiTower, shanghaiWfc, jinMao } from './landmark-shanghai.js';
+import { nSeoulTower, lotteWorldTower, building63 } from './landmark-seoul.js';
+import { cctvHeadquarters, citicTower, birdsNest, grandTheatre } from './landmark-beijing.js';
+import { forbiddenCity, meridianGate, tiananmen, templeOfHeaven } from './landmark-beijing-palaces.js';
+import { gyeongbokgung } from './landmark-gyeongbokgung.js';
+import { watArun, watPhraKaew, chakriMahaPrasat, mahaNakhon } from './landmark-bangkok.js';
 import { tokyoTower } from './landmark-tokyo-tower.js';
 import { tokyoSkytree } from './landmark-tokyo-skytree.js';
 import { zojoji } from './landmark-zojoji.js';
@@ -41,6 +85,20 @@ import { antalyaClock } from './landmark-antalya-clock.js';
 import { hadrianGate } from './landmark-hadrian.js';
 import { hidirlik } from './landmark-hidirlik.js';
 import { kocatepe } from './landmark-kocatepe.js';
+import { aucklandMuseum, skylineQueenstown, skyTower } from './landmark-new-zealand.js';
+import { flatiron, hudsonYards, rockefeller, unitedNations } from './landmark-new-york.js';
+import { fontainebleau, freedomTower } from './landmark-miami.js';
+import { capitolRecords, griffithObservatory, hollywoodSign, losAngelesCityHall } from './landmark-hollywood.js';
+import { gatewayArch, hancock, marinaCity, spaceNeedle, willis } from './landmark-chicago.js';
+import { cnTower, rogersCentre, torontoCityHall } from './landmark-toronto.js';
+import { cairoTower, muhammadAli, sphinx } from './landmark-cairo.js';
+import { djamaa, hassanII, maqam, zaytuna } from './landmark-maghreb.js';
+import { capeTownStadium, clockTower, hillbrow, kicc, nationalTheatre, necom, ponte, renaissance, yamoussoukro } from './landmark-africa.js';
+import { humayun, jamaMasjid, tajMahal } from './landmark-mughal.js';
+import { indiaGate, lahoriGate, lotusTemple, qutubMinar, rashtrapati } from './landmark-delhi.js';
+import { antilia, csmt, gatewayOfIndia, tajPalace } from './landmark-mumbai.js';
+import { badshahi, boudhanath, charminar, faisalMosque, harmandir, jatiyaSangsad, lotusTower, mazarQuaid, minarPakistan, victoriaMemorial } from './landmark-south-asia.js';
+import { usCapitol, washingtonMonument } from './landmark-washington.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
 const amber = 0xffcd72, red = 0xff3721, ice = 0xa1d5ff;
@@ -49,12 +107,19 @@ const limestone = 0xe8d6b8, shadow = 0x4b4540, lead = 0x91a0ad, brass = 0xc5974f
 // Local north = -z. Bake the geographic bearing into vertices and rotate the
 // finished mesh only by grid convergence. Two-sided faces also cover open skirts.
 // The relief can stand above the surveyed ground. sink lowers the finished
-// model by that error, so that its rooftops keep their true elevation.
-function masonry(bearing, night, detail, limit, light, sink=0) {
+// model by that error, so that its rooftops keep their true elevation. A
+// negative value raises it.
+// skirt lengthens the foundations, everything drawn at -4 m or lower, down
+// to that depth where the relief falls away from the centre of the site.
+function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
   // At most three distinct vertices per triangle. Preallocate for just
   // one build, then copy only the used prefixes into the mesh. Retain full
   // precision until the terrain bindings and positions have been baked.
-  const vertices=new Float64Array(limit*9),colours=new Uint8Array(limit*9);
+  const vertices=new Float64Array(limit*9);
+  // A low sun leaves a few hundredths of the light. Eight linear bits would
+  // show that as coloured steps, so these colours take sixteen.
+  const fade=lowSun(light?.y,light?.cloud),dim=fade.sun[2]<1;
+  const colours=new (dim?Uint16Array:Uint8Array)(limit*9),top=dim?65535:255;
   const indices=new Uint16Array(limit*3),palette=new Map();
   let cursor=0,indexCount=0;
   const footings=[];
@@ -86,25 +151,29 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
       ((cs*x-sn*z)*-.47 + y*.78 + (sn*x+cs*z)*.4)/length;
     // A negative colour encodes a self-lit pane or lamp (see glow).
     const lit = code < 0 || code === amber || code === red || code === ice;
-    const k = lit ? 1 : (.66 + .34 * sun) * (1 - .88 * night);
+    // The lamps of the city come on from sunset. The sky is dark by then, so
+    // dusk has the unlit masonry of the night.
+    const k = lit ? 1 : (.66 + .34 * sun) * (night ? .12 : 1);
     const col=colour(code<0?~code:code),start=cursor/3;
     // Linear albedo, before the shared atmosphere and tone mapper. The sky
     // lights a horizontal terrace more than a vertical wall. The sun adds
-    // a warmer, one-sided term, suppressed under an overcast sky.
+    // a warmer, one-sided term, suppressed under an overcast sky. Both
+    // follow the low sun down.
     let redGain=k,greenGain=k,blueGain=k;
     if(light && !lit) {
       const sky=.132+.094*y/length+.067*cloud;
       const direct=(1-.88*cloud)*Math.max(0,sun)*(.58+.17*sy);
-      redGain=Math.min(1,sky*.85+direct*1.09);
-      greenGain=Math.min(1,sky*.97+direct);
-      blueGain=Math.min(1,sky*1.19+direct*.86);
+      const up=Math.max(0,y/length),fill=v=>v+(fade.roof-v)*up;
+      redGain=Math.min(1,sky*.85*fill(fade.sky[0])+direct*1.09*fade.sun[0]);
+      greenGain=Math.min(1,sky*.97*fill(fade.sky[1])+direct*fade.sun[1]);
+      blueGain=Math.min(1,sky*1.19*fill(fade.sky[2])+direct*.86*fade.sun[2]);
     }
     const count=d?4:3;
     for(let j=0;j<count;j++) {
       const p=j===0?a:j===1?b:j===2?c:d;
       const px=p[0],py=p[1],pz=p[2];
       vertices[cursor]=cs*px-sn*pz;
-      vertices[cursor+1]=py-sink;
+      vertices[cursor+1]=(py<=-4 ? Math.min(py,-skirt) : py)-sink;
       vertices[cursor+2]=sn*px+cs*pz;
       const light=wash&&!lit ? strength(code,px,py,pz)*(.79+.21*sun) : 0;
       if(light>0) {
@@ -112,9 +181,9 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
         colours[cursor+1]=Math.round(255*col.g*Math.min(1,k+wash.g*light));
         colours[cursor+2]=Math.round(255*col.b*Math.min(1,k+wash.b*light));
       } else {
-        colours[cursor]=Math.round(255*redGain*col.r);
-        colours[cursor+1]=Math.round(255*greenGain*col.g);
-        colours[cursor+2]=Math.round(255*blueGain*col.b);
+        colours[cursor]=Math.round(top*redGain*col.r);
+        colours[cursor+1]=Math.round(top*greenGain*col.g);
+        colours[cursor+2]=Math.round(top*blueGain*col.b);
       }
       cursor+=3;
     }
@@ -227,7 +296,7 @@ function masonry(bearing, night, detail, limit, light, sink=0) {
     if(indexCount>indices.length)throw new RangeError('Landmark exceeds '+limit+' triangles');
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices.subarray(0,cursor),3));
-    geometry.setAttribute('color',new T.Uint8BufferAttribute(colours.subarray(0,cursor),3,true));
+    geometry.setAttribute('color',new T.BufferAttribute(colours.slice(0,cursor),3,true));
     geometry.setIndex(new T.Uint16BufferAttribute(indices.subarray(0,indexCount),1));
     if(footings.length)geometry.userData.footings=footings;
     geometry.computeBoundingSphere();
@@ -542,11 +611,17 @@ function elizabeth({box,beam,face,night,arch,tower,floodlight}) {
 // Dimensions in metres. Group several courses into a single ledge for flight
 // distances, then split the risers into uneven lengths of weathered masonry.
 function giza({box,face,beam,night},site) {
-  const tones=[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
-  function courses(x,z,base,width,original,h,rows,casement=false) {
-    const radius=y=>width*.5*(1-y/original);
-    const finish=casement?h*.77:h;
-    box(x,base-17,z,width+4,17,width+4,0xbda078,width,width);
+  // The core of the Red Pyramid is a limestone stained by iron.
+  // The Bent Pyramid has kept most of its smooth casing.
+  const tones=site.id==='red-pyramid'?[0xcf9f76,0xd4a67c,0xc99870,0xd9ae86,0xcda077,0xd6a981]:site.bend?[0xd0b088,0xd2b28a,0xcfae86,0xd3b48d,0xd1b189,0xceae87]:[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
+  function courses(x,z,base,width,original,h,rows,casement=false,bend) {
+    // bend: height and half width where a bent pyramid changes its slope.
+    const radius=y=>!bend?width*.5*(1-y/original):y<bend[0]?width*.5-(width*.5-bend[1])*y/bend[0]:bend[1]*(original-y)/(original-bend[0]);
+    const finish=casement?h*.77:h,lip=bend?.08:.46;
+    // The relief holds a worn hill in place of the pyramid, and falls away
+    // below its foot. The slope goes on down to the sand.
+    const foot=width+34*(width*.5-radius(1));
+    box(x,base-17,z,foot,17,foot,site.id==='red-pyramid'?0xb98d68:0xbda078,width,width);
     for(let j=0;j<rows;j++) {
       const a=j*finish/rows, b=(j+1)*finish/rows;
       const r=radius(a), t=radius(b), count=Math.max(2,Math.ceil(r/6));
@@ -557,9 +632,9 @@ function giza({box,face,beam,night},site) {
         for(let i=0;i<count;i++) {
           const colour=tones[(i*13+j*j+side*7+Math.floor(i*j*.43))%tones.length];
           const granite=site.id==='menkaure' && a<9;
-          face(granite?0xba876b:colour,edge(i,a,r),edge(i+1,a,r),edge(i+1,b,t+.46),edge(i,b,t+.46));
+          face(granite?0xba876b:colour,edge(i,a,r),edge(i+1,a,r),edge(i+1,b,t+lip),edge(i,b,t+lip));
         }
-        face(0xe0c495,pt(-t-.46,b,t+.46),pt(t+.46,b,t+.46),pt(t,b,t),pt(-t,b,t));
+        face(0xe0c495,pt(-t-lip,b,t+lip),pt(t+lip,b,t+lip),pt(t,b,t),pt(-t,b,t));
       }
     }
     if(casement) {
@@ -571,17 +646,18 @@ function giza({box,face,beam,night},site) {
       box(x,base+h-.1,z,w,.1,w,0xb4916a);
     }
   }
-  const {width,original,top,queens=[]}=site;
-  courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre');
-  for(const [x,z,w,h,base] of queens) courses(x,z,base,w,w*.64,h,9);
+  const {width,original,top,queens=[],bend}=site;
+  courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre',bend);
+  for(const [x,z,w,h,base,original=w*.64] of queens) courses(x,z,base,w,original,h,9);
   // Menkaure's north face has a conspicuous scar. Khufu's chevron entrance
-  // sits slightly east of its centre axis.
-  if(site.id!=='khafre') {
-    const scar=site.id==='menkaure', x=scar?0:7, y=scar?23:15;
+  // sits slightly east of its centre axis, the plain one of the Red Pyramid
+  // 28 m up.
+  if(site.id!=='khafre'&&!bend) {
+    const scar=site.id==='menkaure', plain=site.id==='red-pyramid', x=scar?0:plain?4:7, y=scar?23:plain?28:15;
     const p=(u,v)=>[x+u,v,-width*.5*(1-v/original)-.64];
-    const top=scar?44:20;
-    face(0x71543b,p(-2,y),p(2,y),p(3.1,top),p(-2.4,top));
-    if(!scar) for(const side of sides) beam(p(5*side,18),p(0,22),.89,limestone);
+    const top=scar?44:plain?30.5:20;
+    face(0x71543b,p(plain?-1.2:-2,y),p(plain?1.2:2,y),p(plain?1.2:3.1,top),p(plain?-1.2:-2.4,top));
+    if(!scar&&!plain) for(const side of sides) beam(p(5*side,18),p(0,22),.89,limestone);
   }
   if(night) for(const x of sides) for(const z of sides) box(x*width*.5,1,z*width*.5,1,1,1,amber);
 }
@@ -760,22 +836,72 @@ function opera({box,skin,beam,face,night}) {
 }
 
 const build = {
+  'sydney-tower':sydneyTower, 'queen-victoria':queenVictoria, 'st-marys-sydney':stMarys, 'crown-sydney':crownSydney,
+  'eureka-tower':eureka, 'australia-108':australia108, 'arts-centre-melbourne':artsCentre, mcg:cricketGround,
+  'flinders-street':flindersStreet, 'royal-exhibition':exhibitionBuilding, 'shrine-melbourne':shrineOfRemembrance,
+  'sky-tower':skyTower, 'auckland-museum':aucklandMuseum, 'skyline-queenstown':skylineQueenstown,
   'sydney-opera':opera,
   'sydney-harbour':harbour,
-  khufu:giza, khafre:giza, menkaure:giza,
+  khufu:giza, khafre:giza, menkaure:giza, 'red-pyramid':giza, 'bent-pyramid':giza, sphinx,
+  'cairo-tower': cairoTower, 'muhammad-ali': muhammadAli, 'hassan-ii': hassanII, zaytuna, 'djamaa-el-djazair': djamaa, 'maqam-echahid': maqam,
+  'necom-house': necom, 'national-theatre': nationalTheatre, kicc, 'hillbrow-tower': hillbrow, 'ponte-city': ponte,
+  'cape-town-stadium': capeTownStadium, 'clock-tower': clockTower, yamoussoukro, 'renaissance-monument': renaissance,
+  'taj-mahal': tajMahal, humayun, 'jama-masjid': jamaMasjid, 'qutub-minar': qutubMinar, 'india-gate': indiaGate, 'lotus-temple': lotusTemple, 'lahori-gate': lahoriGate, rashtrapati,
+  'gateway-of-india': gatewayOfIndia, csmt, 'taj-palace': tajPalace, antilia,
+  badshahi, 'minar-e-pakistan': minarPakistan, 'mazar-e-quaid': mazarQuaid, 'faisal-mosque': faisalMosque, 'harmandir-sahib': harmandir,
+  charminar, 'victoria-memorial': victoriaMemorial, 'jatiya-sangsad': jatiyaSangsad, 'lotus-tower': lotusTower, boudhanath,
   liberty, 'one-wtc': worldTrade,
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
+  rockefeller, 'united-nations': unitedNations, 'hudson-yards': hudsonYards, flatiron,
+  'freedom-tower': freedomTower, fontainebleau, 'los-angeles-city-hall': losAngelesCityHall, 'capitol-records': capitolRecords,
+  'griffith-observatory': griffithObservatory, 'hollywood-sign': hollywoodSign,
+  'willis-tower': willis, 'john-hancock': hancock, 'marina-city': marinaCity, 'gateway-arch': gatewayArch, 'space-needle': spaceNeedle,
+  'cn-tower': cnTower, 'rogers-centre': rogersCentre, 'toronto-city-hall': torontoCityHall,
+  'us-capitol': usCapitol, 'washington-monument': washingtonMonument,
   eiffel, 'arc-de-triomphe': triumph, 'elizabeth-tower': elizabeth,
   'notre-dame': notreDame, 'louvre-pyramid': louvrePyramid, montparnasse, 'sacre-coeur': sacreCoeur, invalides, buckingham, westminster,
-  'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower,
+  'westminster-abbey': westminsterAbbey, 'white-tower': whiteTower, 'sagrada-familia': sagradaFamilia, 'palacio-real': palacioReal,
+  parthenon, erechtheion, propylaia, hephaisteion, faraglioni, 'como-cathedral': comoCathedral,
   'tower-bridge': towerBridge,
   'catedral-da-se': catedralDaSe, copan, masp,
   'altino-arantes': altinoArantes, 'edificio-italia': edificioItalia, martinelli,
   'london-eye': londonEye, 'the-shard': theShard, gherkin, 'st-pauls': stPauls,
   colosseum, pantheon, 'st-peters': stPeters, 'st-peters-square': stPetersSquare,
+  brandenburg, reichstag, 'berlin-tv-tower': televisionTower, 'berliner-dom': berlinerDom, 'victory-column': victoryColumn,
+  rijksmuseum, 'dam-palace': royalPalace, westerkerk, 'amsterdam-centraal': amsterdamCentraal,
+  atomium, 'brussels-town-hall': brusselsTownHall, cinquantenaire, koekelberg, 'justice-palace': justicePalace,
+  'st-vitus': stVitus, 'charles-bridge': charlesBridge, 'tyn-church': tynChurch, 'prague-town-hall': oldTownHall, 'zizkov-tower': zizkovTower,
+  stephansdom, schonbrunn, karlskirche, 'vienna-city-hall': viennaCityHall, riesenrad,
+  'hungarian-parliament': hungarianParliament, 'buda-castle': budaCastle, 'chain-bridge': chainBridge, 'st-stephens-basilica': stephenBasilica, 'matthias-church': matthiasChurch,
+  'palace-of-culture': palaceOfCulture, 'warsaw-royal-castle': warsawRoyalCastle, 'national-stadium-warsaw': nationalStadium,
+  christiansborg, 'marble-church-copenhagen': marbleChurch, 'our-saviour-copenhagen': ourSaviour, rosenborg,
+  'stockholm-city-hall': stockholmCityHall, 'stockholm-palace': stockholmPalace, 'riddarholmen-church': riddarholmenChurch, 'stockholm-globe': stockholmGlobe,
+  'saint-basil': saintBasil, 'kremlin-wall': kremlinWall, 'kremlin-cathedrals': kremlinCathedrals, 'christ-the-saviour': christSaviour, bolshoi, 'moscow-university': moscowUniversity, ostankino,
+  'belem-tower': belemTower, jeronimos, 'praca-do-comercio': comercio, 'lisbon-cathedral': lisbonCathedral, 'santa-justa': santaJusta, 'cristo-rei': cristoRei, 'abril-bridge': abrilBridge,
+  'notre-dame-de-la-garde': notreDameGarde, 'la-major': laMajor, 'chateau-dif': chateauIf, velodrome, negresco, 'carlton-cannes': carltonCannes,
+  'cristo-redentor': cristoRedentor, 'pao-de-acucar': paoDeAcucar, maracana, 'arcos-da-lapa': arcosDaLapa, 'catedral-rio': catedralRio,
+  'museu-do-amanha': museuDoAmanha, candelaria, 'copacabana-palace': copacabanaPalace, 'theatro-municipal-rio': theatroMunicipalRio, 'mac-niteroi': macNiteroi,
+  'ponte-estaiada': ponteEstaiada, 'theatro-municipal-sao-paulo': theatroMunicipalSaoPaulo,
+  obelisco, 'casa-rosada': casaRosada, 'congreso-argentina': congresoArgentina, 'teatro-colon': teatroColon, 'palacio-barolo': palacioBarolo,
+  'puente-de-la-mujer': puenteDeLaMujer, kavanagh, bombonera,
+  'mexico-cathedral': cathedralMexico, 'bellas-artes': bellasArtes, 'angel-independencia': angelIndependencia, 'torre-latinoamericana': torreLatino,
+  'monumento-revolucion': monumentoRevolucion, soumaya, azteca, 'basilica-guadalupe': basilicaGuadalupe, 'basilica-vieja': basilicaVieja,
+  'palacio-nacional-mexico': palacioNacional, chapultepec,
   'burj-khalifa': burjKhalifa, 'burj-al-arab': burjAlArab,
   'dubai-frame': dubaiFrame,
+  'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,
+  'kingdom-centre': kingdomCentre, 'al-faisaliah': alFaisaliah,
+  icc, 'bank-of-china': bankOfChina, 'ifc-two': ifcTwo, 'central-plaza': centralPlaza, 'hsbc-main': hsbc,
+  'tokyo-government': tokyoGovernment, 'cocoon-tower': cocoonTower, 'senso-ji': sensoji, 'tokyo-station': tokyoStation,
+  'marina-bay-sands': marinaBaySands, 'artscience-museum': artScience, 'supertree-grove': supertreeGrove,
+  'cooled-conservatories': cooledConservatories, esplanade, 'singapore-flyer': singaporeFlyer,
+  'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
+  'oriental-pearl': orientalPearl, 'shanghai-tower': shanghaiTower, 'shanghai-wfc': shanghaiWfc, 'jin-mao': jinMao,
+  'n-seoul-tower': nSeoulTower, 'lotte-world-tower': lotteWorldTower, 'building-63': building63,
+  'cctv-headquarters': cctvHeadquarters, 'citic-tower': citicTower, 'birds-nest': birdsNest, 'grand-theatre': grandTheatre,
+  'forbidden-city': forbiddenCity, 'meridian-gate': meridianGate, tiananmen, 'temple-of-heaven': templeOfHeaven,
+  gyeongbokgung, 'wat-arun': watArun, 'wat-phra-kaew': watPhraKaew, 'chakri-maha-prasat': chakriMahaPrasat, 'maha-nakhon': mahaNakhon,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
   'izmir-clock': izmirClock, 'konak-yali': konakYali, 'konak-pier': konakPier,
@@ -792,7 +918,7 @@ const build = {
 export function landmarkGeometry(site, nightK=0, detail=true, light) {
   const night=T.MathUtils.clamp(Number(nightK)||0,0,1);
   const limit=site.detailM&&!detail?2400:12000;
-  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null,site.sinkM);
+  const model=masonry(site.bearing*Math.PI/180,night,detail,limit,night===0?light:null,site.sinkM,site.skirtM);
   build[site.id](model,site);
   return model.finish();
 }
@@ -801,8 +927,9 @@ export function landmarkGeometry(site, nightK=0, detail=true, light) {
 // of the stream. Keep each site's own geometry, DEM and LOD lifetime.
 // The draw buffer uses the first tower's local metres, never flight coordinates
 // (which can be millions of metres from the origin).
+const manhattan=['one-wtc','empire-state','chrysler','rockefeller','united-nations','hudson-yards','flatiron'];
 function manhattanTowers(sites,group,material) {
-  const towers=sites.filter(s=>['one-wtc','empire-state','chrysler'].includes(s.site.id));
+  const towers=sites.filter(s=>manhattan.includes(s.site.id));
   const active=[];
   let slot,host,draw,parts;
   // The first visible Midtown mesh and the shared draw occupy the same
@@ -833,7 +960,7 @@ function manhattanTowers(sites,group,material) {
       indices+=source.index.count;
       return part;
     });
-    const colors=new Uint8Array(3*vertices),index=new Uint16Array(indices);
+    const colors=new active[0].mesh.geometry.attributes.color.array.constructor(3*vertices),index=new (vertices>65535?Uint32Array:Uint16Array)(indices);
     for(const {source,first,start} of parts) {
       colors.set(source.attributes.color.array,3*first);
       for(let i=0;i<source.index.count;i++)index[start+i]=source.index.array[i]+first;
@@ -1019,11 +1146,13 @@ export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
     if(!next) return;
     // At most one build per frame. Keep the object and shared material when
     // crossing an LOD boundary, and release the previous buffers immediately.
-    // The finished mesh has a grid rotation. Undo it once instead of
-    // rotating the illumination when a long flight changes its origin.
+    // The finished mesh has a grid rotation. Where the live sun turns with
+    // the grid (environment.js), it has the same bearing at every site, and
+    // the baked light stays right when a long flight changes its origin. A
+    // sun fixed in the grid needs the rotation undone.
     let light;
     if(sun) {
-      const c=Math.cos(next.angle),s=Math.sin(next.angle);
+      const turn=ctx.sunTurns?0:next.angle,c=Math.cos(turn),s=Math.sin(turn);
       light={x:c*sun.x-s*sun.z,y:sun.y,z:s*sun.x+c*sun.z,cloud};
     }
     const geometry=landmarkGeometry(next.site,nightK,detail,light);

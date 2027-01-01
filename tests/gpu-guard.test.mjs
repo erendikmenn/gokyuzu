@@ -179,6 +179,13 @@ sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu
   assert.deepEqual(lose({ mission: { id: 'ist-bogaz', daily: '20261223' } }, { night: true }), { token: '1', map: 'ist', mission: 'ist-bogaz', daily: '20261223' });
   assert.deepEqual(lose({ duel: 'hard', round: 2 }, { fuelUnlimited: true, night: true }), { token: '1', map: 'ist', fuel: 'unlimited', aircraft: 'f16', spawn: 'IST', night: '1', mode: 'dogfight', difficulty: 'hard', round: '2' });
   assert.deepEqual(lose({ livery: '', destination: 'LTFJ' }), { token: '1', map: 'ist', aircraft: 'f16', spawn: 'IST', livery: '', to: 'LTFJ' });
+  // what hangs under the wings (src/weapons/carry.js) is asked for again too; one taken off in the menu does not come back from an older link
+  location.search = '?aircraft=f4&spawn=OLD&stores=mk82&ammo=unlimited&token=1';
+  assert.equal(lose({ stores: 'gbu12', ammo: 'unlimited' }).ammo, 'unlimited');
+  assert.equal(lose({ duel: 'hard', stores: 'gbu12', ammo: 'unlimited' }).ammo, undefined);
+  assert.deepEqual(lose({ livery: '', stores: 'gbu12' }), { token: '1', map: 'ist', aircraft: 'f16', spawn: 'IST', livery: '', stores: 'gbu12' });
+  for (const stores of ['sade', '', undefined]) assert.deepEqual(lose({ livery: '', stores }), { token: '1', map: 'ist', aircraft: 'f16', spawn: 'IST', livery: '' }, `stores ${stores}`);
+  assert.equal(lose({ duel: 'hard', stores: 'gbu12' }).stores, undefined, 'a duel is flown clean');
   // in flight: back to the saved flight, as free flight; where nothing can be saved the mission starts from its beginning
   location.search = '?mission=ist-bogaz&daily=20261223';
   assert.deepEqual(lose({ mission: { id: 'ist-bogaz', daily: '20261223' } }, { readyAt: 1 }), { map: 'ist', aircraft: 'f16', spawn: 'IST', resume: '1' });

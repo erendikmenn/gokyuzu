@@ -19,23 +19,43 @@ float sfCloudBeam(float open) { float b = clamp((open - 0.4) / 0.6, 0.0, 1.0); r
 /** What comes from the sky, seen from under a cloud: grey. */
 vec3 sfUnderCloud(vec3 c, float open) { float k = uCloudOver * uCloudAt.w * (1.0 - smoothstep(0.4, 0.95, open)); return mix(c, vec3(dot(c, vec3(0.25, 0.5, 0.25))) * vec3(0.97, 1.0, 1.04), 0.85 * k); }
 `;
+/** The place of a fragment in the scene, whatever frame its mesh stands in. (vSfWorld of a surveyed region is in the survey's metres, vWxz of an airport's pavement in those of its pattern, which starts again every 15 km.) */
+const SCENE_AT = '( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition )';
+/** Darker ground: three's lights read diffuseContribution, the lamps of an airfield at night (airfield-night.js, airfield-ramp.js) diffuseColor. */
+const darker = (by) => `{ float dry = 1.0 - ${by}; material.diffuseColor *= dry; material.diffuseContribution *= dry; }`;
 const SUN = 'directLight.color *= mix( 1.0, vSunVis, uSunVisOn );', END = '#include <lights_fragment_end>', LAND = 'material.specularF90 = mix(1.0, uLandSpec, sfLandA);';
 /** How wet the ground is at xz, 0 .. 1: rain leans with the wind, so what falls here left the cloud a little upwind (a few hundred metres: left out). */
 const WET = `${RAIN_MAP_GLSL}\nfloat sfWetAt(vec2 xz) { vec3 m = rainMap(xz, 0.0); return smoothstep(0.02, 0.22, rainMap(rainFrom(vec3(xz.x, m.z, xz.y), m), 0.0).x); }\n`;
+
+/** The way from the ground to its shade in the map: along the sun the map was made with. */
+export function aimShade({ uCloudSun }, sunDir) {
+  const up = Math.max(sunDir.y, 0.08);
+  uCloudSun.value.x = sunDir.x / up; uCloudSun.value.y = sunDir.z / up;
+}
+
+const NO_SHADE = new THREE.Vector4(0, 0, 0, 0);   // (w: on; it is 1 if not said, and the ground would stay under a cloud outside the map)
+/** The full sun for the ground while the clouds are off. Is it news? */
+export function clearShade({ uCloudAt, uCloudSun }) {
+  if (uCloudAt.value === NO_SHADE) return false;
+  uCloudAt.value = NO_SHADE; uCloudSun.value.z = 1; return true;
+}
 
 /**
  * Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already; beyond: the mean light outside
  * the map; over: how much of the sky is covered by a sheet; rain: the map's uniforms (cloud-rain.js), or null where it never rains; storm: those of cloud-storm.js.
  */
 export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null, storm = null } = {}) {
-  const up = Math.max(sunDir.y, 0.08), uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(sunDir.x / up, sunDir.z / up, 1, beyond) }, uCloudOver: { value: over }, ...rain, ...storm };
+  const uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(0, 0, 1, beyond) }, uCloudOver: { value: over }, ...rain, ...storm };
+  aimShade(uniforms, sunDir);
   terrainMaterialState.clouds = (sh) => {
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);
-    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '') + (storm ? STORM_GLSL : '')).replaceAll(SUN, SUN + ' directLight.color *= sfCloudOpen( vSfWorld ) * uCloudSun.z;')
-      .replace(END, `{ float open = sfCloudOpen( vSfWorld ); reflectedLight.directSpecular *= sfCloudBeam( open ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( vSfWorld, 3.0e6) * 0.4;' : ''} }\n${END}`);
-    // wet land: darker, and with a sheen of the grey sky at a low angle
-    if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( vSfWorld.xz ) * sfLandA; material.diffuseColor *= 1.0 - 0.34 * wet; material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
+    // (a surveyed region of World has vSfWorld in the survey's own metres; the clouds are where the scene is)
+    const here = sh.uniforms.uRegionView ? SCENE_AT : 'vSfWorld';
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '') + (storm ? STORM_GLSL : '')).replaceAll(SUN, `${SUN} directLight.color *= sfCloudOpen( ${here} ) * uCloudSun.z;`)
+      .replace(END, `{ float open = sfCloudOpen( ${here} ); reflectedLight.directSpecular *= sfCloudBeam( open ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? `reflectedLight.directDiffuse += material.diffuseColor * stormLight( ${here}, 3.0e6) * 0.4;` : ''} }\n${END}`);
+    // wet land: darker, and with a sheen of the grey sky at a low angle (snow stays as it is: up there it falls as snow)
+    if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( ${here}.xz ) * sfLandA * ( 1.0 - sfSnow ); ${darker( '0.34 * wet' )} material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
   };
   const seen = new Set();
   terrain.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.name === 'sf-terrain' && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } });
@@ -101,8 +121,8 @@ export function wetPavements(airports, uniforms) {
       Object.assign(sh.uniforms, uniforms);
       sh.fragmentShader = sh.fragmentShader.replace('varying vec2 vWxz;', 'varying vec2 vWxz;' + WET)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-{ float wet = sfWetAt( vWxz ), a = texture2D( tMacro, vWxz / 31.0 ).r, b = texture2D( tMacro, vWxz / 190.0 + 0.4 ).r, pool = smoothstep( 0.44, 0.60, a * 0.55 + b * 0.45 );
-  material.diffuseColor *= 1.0 - 0.5 * wet; material.roughness = mix( material.roughness, mix( 0.20, 0.03, pool ), wet ); material.specularColor = mix( material.specularColor, vec3( 0.03 + 0.03 * pool ), wet ); material.specularColorBlended = material.specularColor; }`);
+{ float wet = sfWetAt( ${SCENE_AT}.xz ), a = texture2D( tMacro, vWxz / 31.0 ).r, b = texture2D( tMacro, vWxz / 190.0 + 0.4 ).r, pool = smoothstep( 0.44, 0.60, a * 0.55 + b * 0.45 );
+  ${darker( '0.5 * wet' )} material.roughness = mix( material.roughness, mix( 0.20, 0.03, pool ), wet ); material.specularColor = mix( material.specularColor, vec3( 0.03 + 0.03 * pool ), wet ); material.specularColorBlended = material.specularColor; }`);
   });
   // a lamp's streak: the same instances and uniforms as the lamps, laid on the ground from the lamp towards the eye
   const SPRITE = 'gl_Position.xy += corner * px / uViewport * 2.0 * gl_Position.w;';
@@ -114,8 +134,13 @@ export function wetPavements(airports, uniforms) {
       vertexShader: m.vertexShader.replace('void main() {', `${WET}void main() {`).replace(SPRITE, `
   float wet = kind < 1.5 ? sfWetAt( (modelMatrix * vec4(iPos, 1.0)).xz ) : 0.0; I *= wet;
   vec3 off = toCam * min(1.5 + 0.012 * dist0, dist0 * 0.5); off.xz += normalize(toCam.xz + 1e-5) * dist0 * (corner.y < 0.0 ? 0.42 * (1.0 - abs(toCam.y)) : -0.01);
-  gl_Position = projectionMatrix * vec4(eye + mat3(viewMatrix) * off, 1.0);   // (from the lamp as the eye sees it: a place in the world is too coarse in a float far from the map's middle)
-  gl_Position.x += corner.x * px * 0.62 / uViewport.x * 2.0 * gl_Position.w; vCol *= 0.42;`),
+#ifdef APT_REGION
+  off = inverse(mat3(uRegionView)) * off;   // (toCam is in the survey's axes there, and its metres are not quite the scene's)
+#else
+  off = mat3(viewMatrix) * off;
+#endif
+  gl_Position = projectionMatrix * vec4(eye + off, 1.0);   // (from the lamp as the eye sees it: a place in the world is too coarse in a float far from the map's middle)
+  gl_Position.x += corner.x * px * 0.62 / uViewport.x * 2.0 * gl_Position.w; vCol *= 0.42 * wet;`),
       fragmentShader: m.fragmentShader.replace(/float r2 = [\s\S]*?vec3 c = [^;]*;/, `float along = 0.5 + 0.5 * vQ.y;   // 1 at the lamp, 0 towards the eye
   vec3 c = vCol * exp(-vQ.x * vQ.x * 7.0) * (1.0 - vQ.x * vQ.x) * along * along * smoothstep(1.0, 0.94, along) * (0.76 + 0.14 * sin(along * 37.0 + vCol.r * 9.0) + 0.10 * sin(along * along * 71.0));`),
     });

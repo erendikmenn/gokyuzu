@@ -42,6 +42,8 @@ export function flightSnapshot(state) {
     v: 1, t: Date.now(), alive: true,
     aircraft: choice.aircraftId, spawn: choice.spawnId, ...(choice.map && choice.map !== 'sf' ? { map: choice.map } : {}),   // maps hook
     ...(state.livery && state.livery.spec ? { livery: state.livery.spec.id } : {}),   // display liveries (src/aircraft/livery.js)
+    ...(state.stores ? { stores: state.stores.text } : {}),   // what hangs under the wings (src/weapons/carry.js)
+    ...(state.stores?.unlimited && { ammo: 'unlimited' }),
     ...(state.night ? { night: 1 } : {}),   // a night flight comes back at night (the menu's "Gece", a night mission)
     ...(state.fuelUnlimited ? { fuelUnlimited: 1 } : {}),   // the menu's "Sınırsız yakıt" stays on
     ...(state.paused ? { paused: 1 } : {}),   // left paused, back paused

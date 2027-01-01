@@ -113,6 +113,51 @@ the `bytes` value. Always build into a clean folder outside the archive.
 66.5° N and further east above that. Most of 33.75° to 45° E up to about 55.8° N is
 present. Elsewhere in it, pages exist only where a supplement or `survey52` adds them.
 
+`planet_rest.py` appends that rest, one region at a time. It copies no old block:
+the output holds new blocks and a new directory that lists the old leaves too. A
+stopped run continues. `--plan` reads the source directory (about 98 MB, kept in the
+output) and prints the download size. The two runs below store 9.5 GB. For a second
+region in the same output pass every finished one as `--done`, because whole z6 squares
+are packed. When the archive has a region already, start the next one in a new output
+folder without `--done`. OpenFreeMap keeps a version for about four weeks. With a later
+version use a new output folder and add its date to [NOTICE](../../../NOTICE).
+
+```sh
+python3 tools/geo/world/planet_rest.py "$ARCHIVE" "$D/europe" --source 20261220_080001_pt \
+  --region=0,40,20,56 --pause .3
+python3 tools/geo/world/planet_rest.py "$ARCHIVE" "$D/europe" --source 20261220_080001_pt \
+  --region=-12,35,45,72 --done=0,40,20,56 --pause .3
+```
+
+Copy `europe/map/*.bin` to `map/` of the archive and `europe/planet.json` to its folder.
+Keep a copy of the old `map.json` and replace its `planet53` row by the one in
+`planet.json`. The end address above no longer holds then. The joined archive can be the
+input for the next region: the tool finds the gaps between its leaves. Check it with
+
+```sh
+node tools/geo/world/check-planet-packages.mjs "$ARCHIVE"
+```
+
+The new towns also need height pages. This step needs numpy, scipy and rasterio too. The
+list holds the centre of each degree of the region.
+
+```sh
+curl -fL https://copernicus-dem-90m.s3.amazonaws.com/tileList.txt -o "$D/tiles.txt"
+python3 -c 'import json; print(json.dumps([{"lon": x+.5, "lat": y+.5}
+  for x in range(-12, 45) for y in range(35, 72)]))' > "$D/degrees.json"
+python3 tools/geo/world/native_dem.py "$D/h52" "$D/degrees.json" --index "$ARCHIVE/map.json" \
+  --archive "$ARCHIVE" --tiles "$D/tiles.txt"
+```
+
+Copy the `.bin` files of each `h52/pack-*` folder to `map/` and add the rows of its
+`pages.json` to `map.json`. The distant skyline of the region stays empty until
+`skyline-fill.mjs` has added its cells. Run it on the joined archive, or on the old one
+with `--with "$D/europe"`. See [Distant silhouettes](#distant-silhouettes).
+
+To publish, start from the `map.json` that staging serves, not from an older local one.
+Put it and the new `.bin` files under `js/dunya-2712-v1/` in an `--extra` folder of
+`tools/deploy/staging_add.mjs`. It uploads the blocks before the index and deletes nothing.
+
 ## Verification and scope
 
 Only the layers used by the day, night, city and airport builders are retained.
@@ -135,3 +180,54 @@ The optional building-layout.mjs audit exports per-cell CSV with facade and
 roof identifiers, local coordinates, base, height and lighting seed. Plan
 geometry remains in the source MVT. The player never downloads a second
 layout file or replaces an outline with a template.
+
+## Distant silhouettes
+
+Beyond a few kilometres the game draws the `skyline52` pages, not the z14 tiles.
+A tile without a cell there disappears with distance. `skyline-pack.mjs` reads only
+direct `osm/` rows, so it misses every tile behind `survey52` and `planet53`. After
+adding tiles or planet leaves, fill the gaps with
+
+```sh
+node tools/geo/world/skyline-fill.mjs STAGE OUTPUT --with TILES --with PLANET
+node tools/geo/world/check-skyline.mjs OUTPUT
+```
+
+STAGE holds `map.json` and `map/` and is only read. Each `--with` folder is an
+unpublished supplement with a `pages.json` (tiles or earlier skyline pages) or a
+`planet.json` (new `planet53` record). Publish it before or together with the result.
+Published cells keep their bytes: the tool reads every written page back, compares it
+with the stage and stops if one differs. It also stops if a supplement loses a published
+cell, or brings another tile under one, because the ranks in a cell belong to one tile.
+
+It packs all tiles of a supplement's `pages.json`, and other tiles of at least
+`--min-bytes` (4,000) that have `--blocks` (100) silhouettes or a silhouette of
+`--tower` (80) metres. Smaller tiles are not opened. A limit of
+40,000 left gaps in Shenzhen, Dubai and Nanjing, 10,000 still missed skyscrapers in
+new districts of Nanjing and Tianjin. A lower limit needs more memory. So does
+`--rebuild`: start it with `node --max-old-space-size=8000`.
+
+`--rebuild` packs all published cells again from their current tiles and adds the missing
+ones. Use it after a change to tiles, `skyline-layout.mjs` or the height corrections.
+A page on which nothing is left is listed under `removed` in `source.json`, because the
+game refuses an empty page. `skyline_index.py` then writes `survey52` with the new pages
+in place of all old ones, and a `map.json` without direct skyline rows:
+
+```sh
+python3 tools/geo/world/skyline_index.py STAGE/map.json STAGE/map OUTPUT INDEX
+```
+
+Start from the `map.json` that is served at that moment, with the rows of the
+supplements merged in (`pages.json` and `planet.json`). If somebody has changed tiles or
+the height corrections since the `--rebuild`, run that again first: the tool compares the
+pages, not the tiles below them. Then copy the `.bin` files of OUTPUT and INDEX to `map/`
+and replace `map.json` by INDEX/map.json. Publish them as described
+[above](#whole-cities-on-top-of-a-nested-archive), in one upload with the game code of the
+same height corrections. A changed correction can shift the ranks of a whole cell. Until
+both are out, many of its buildings can be missing or drawn twice where the near and the
+far city meet.
+Do not run `skyline-pack.mjs --updates` on pages this tool has filled: it reads only
+direct rows and would drop the other cells of the page.
+
+Without `--rebuild`, copy the `.bin` files to `map/` and merge OUTPUT/pages.json, and those of the
+supplements, into `map.json`. Direct rows win over the pages in `survey52`.

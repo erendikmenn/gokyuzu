@@ -1,6 +1,8 @@
 // Original civil instruments for the airshow aircraft. One live texture across
 // the panoramic panel, plus the transparent flight symbology on the combiner.
 import { DEG, NM, clamp, circle, font, line, pad, poly, stroke, text, wrap360, nightOf, nightVeil } from './core.js';
+import { storesPage } from '../aircraft/display-options.js';
+import { drawReturnBug, returnCue } from './return-cue.js';
 import { LocalRelief, MapView, nearestAirport } from './nav.js';
 import { NormalBlending } from 'three';
 import { $t } from '../i18n/index.js';
@@ -225,7 +227,24 @@ function chart(g, s, nav, map, relief, compact) {
 
 // A paired vertical strip for the twin-engine panel and a large dial on
 // the single-engine one. All readings come from the same civil flight state.
+/** In place of the engines (F6): what is carried, station by station from the left wing to the right one. The fuel stays in sight. */
+function stores(g, s) {
+  const { list, mass } = s.spec.load;
+  label(g, $t('YÜK') + (s.spec.load.unlimited ? ' ∞' : ''), 918, 35, 21, cyan, 'left');
+  label(g, Math.round(mass / 10) * 10 + ' KG', 1230, 36, 23, mint, right);
+  const step = Math.min(38, 350 / list.length);
+  list.forEach((e, i) => {
+    const y = 88 + i * step;
+    label(g, e.station, 922, y, 21, cyan, 'left');
+    label(g, e.name, 1000, y, 23, white, 'left');
+    label(g, (e.bay ? $t('İÇ', 'bay') + '  ' : '') + (e.count || 1), 1228, y, 21, mint, right);
+  });
+  label(g, Math.round(s.fuel) + ' KG', 1228, 464, 26, s.warn.lowFuel ? caution : white, right);
+  label(g, $t('YAKIT'), 922, 464, 22, cyan, 'left');
+}
+
 function systems(g, s, compact) {
+  if (storesPage.on && s.spec?.load?.list?.length) { stores(g, s); return; }
   const capacity = s.spec?.mass?.fuelCapacity || 0;
   const twin = s.engineCount > 1;
   const fuel = Math.round(s.fuel), throttle = Math.round(s.throttle * 100);
@@ -362,7 +381,7 @@ function createGlass(env) {
     label(g, Math.round(value), x, y+28, size*k, glass);
     label(g, title, x, y+118, 49*k, glass);
   };
-  return (g, s) => {
+  return (g, s, ctx) => {
     g.save();
     clip(g, cx-span, 155, span*2, 579);
     g.translate(cx,cy);
@@ -374,6 +393,14 @@ function createGlass(env) {
     }
     g.restore();
     heading(g,cx,125,s.hdg,glass,glass);
+    const rtb = returnCue(ctx?.flight);
+    if (rtb) {
+      for (const color of [outline,glass]) {
+        stroke(g,color,color === outline ? 16 : 8);
+        drawReturnBug(g,rtb.turn,cx,153,15,315,18);
+      }
+      label(g,rtb.target ? 'RWY ' + rtb.target.ident : 'RTB ' + rtb.base.icao,cx,220,44,glass);
+    }
     scale(g,s.ias,left,1,10,'KT');
     scale(g,s.alt,right,-1,100,'FT');
     // Runway lights and pale clouds can pass directly under this readout. It shares the lowest

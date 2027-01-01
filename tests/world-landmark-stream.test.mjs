@@ -24,7 +24,8 @@ function checkGeometry(site,detail) {
   assert.ok(col.normalized && col.array instanceof Uint8Array,label);
   assert.deepEqual(pos.array,dark.attributes.position.array,label+' lighting must not move geometry');
   assert.notDeepEqual(col.array,dark.attributes.color.array,label+' night contrast');
-  assert.ok(dark.attributes.color.array.some(v=>v>70),label+' lights');
+  // The sea stacks of Capri carry no lamps, and nobody lights the Hollywood Sign.
+  assert.equal(dark.attributes.color.array.some(v=>v>70),site.id!=='faraglioni'&&!label.startsWith('hollywood-sign'),label+' lights');
   const a=new Vector3(),b=new Vector3(),c=new Vector3(), seen=new Set();
   const key=Array.from({length:pos.count},(_,i)=>a.fromBufferAttribute(pos,i).toArray()
     .map(x=>Math.round(x*1e4)).join(','));
@@ -78,7 +79,9 @@ for(const site of surveys) {
   let level=26;
   const layer=gameLandmarks(group,utm,0,()=>level);
   assert.equal(group.children.length,0);
-  assert.ok(layer.excludes(0,0));
+  // Bounds beside the origin leave it to the city: the gallery round Wat Phra Kaew.
+  const middle=Math.abs(site.bounds[2]||0)<=site.bounds[1];
+  assert.ok(layer.excludes(0,middle?0:site.bounds[2]),site.id+' excludes its own ground');
   const tick=(x,altitudeM=level+25)=>{
     const point={x,z:0,altitudeM};
     // Nearest first, at most one new mesh or one LOD swap per frame.
@@ -116,7 +119,7 @@ for(const site of surveys) {
   tick(20700);
   assert.ok(!mesh.visible && mesh.parent===group);
   assert.equal(tick(24400),undefined);
-  assert.ok(layer.excludes(0,0));
+  assert.ok(layer.excludes(0,middle?0:site.bounds[2]));
   layer.dispose();
   assert.ok(!layer.excludes(0,0) && !group.children.length);
   console.log('PASS',site.id,near,'near /',far,'far, day, night, chart and streaming');

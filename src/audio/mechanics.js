@@ -66,7 +66,7 @@ export function updateContact(I, s, P, shot) {
     if (I.profile.shots?.strut) shot(I, 'strut', { ext: .35 * clamp(.3 + vs / 3), int: .7 * clamp(.3 + vs / 3), rate: 1.08 - .12 * clamp(vs / 4), delay: .04 });
     if (rotor) shot(I, 'noseTouch', { ext: .6, int: .8 * clamp(.4 + vs / 2) });
     else if (s.gs > 12) {
-      const gain = clamp(.55 + vs / 3.5, .5, 1.4);
+      const gain = .6 * clamp(.55 + vs / 3.5, .5, 1.4);      // (a landing is felt more than heard)
       shot(I, vs > 2.3 ? 'touchdownHeavy' : 'touchdownLight', { ext: gain, int: gain * .9, rate: .94 + Math.random() * .12 });
       I.noseDone = false;
     }
@@ -199,7 +199,7 @@ export function updateMotion(I, s, P, shot) {
       if (s.gs < C.slowest) I.flown = 0;
       if (!I.chute && I.flown > 4 && s.noseContact && s.gs > C.slowest + 8 && s.gs < C.fastest && s.thr < .3) {
         I.chute = 1; I.chuteT = s.t; I.flown = 0;
-        shot(I, 'chute', { ext: .9, int: .5 });
+        shot(I, 'chute', { ext: .9, int: .75 });
       } else if (I.chute === 1 && (s.gs < C.slowest || s.thr > .7)) { I.chute = 2; shot(I, 'chuteDrop', { ext: .6, int: .6 }); }
     }
     s.chute = I.chute === 1 ? clamp((s.t - I.chuteT - .8) / .8) : 0;

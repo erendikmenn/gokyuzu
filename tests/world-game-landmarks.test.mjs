@@ -19,7 +19,9 @@ for(const id of ['galata-tower','galata-bridge','suleymaniye','ayasofya','bospho
 assert.equal(group.children.length,0);
 assert.equal(new Set(sites.map(p=>p.id)).size,sites.length);
 for(const p of sites) {
-  assert.ok(layer.excludes(p.x,p.z),p.id+' before loading');
+  // Bounds beside the origin: the gallery round Wat Phra Kaew belongs to the city.
+  const shift=Math.abs(p.bounds?.[2]||0)>p.bounds?.[1]?p.bounds[2]:0,turn=p.bearing*Math.PI/180-angle;
+  assert.ok(layer.excludes(p.x-shift*Math.sin(turn),p.z+shift*Math.cos(turn)),p.id+' before loading');
   layer.update(p);
   const mesh=group.getObjectByName('world-landmark-'+p.id);
   assert.ok(mesh,p.id);
@@ -52,7 +54,7 @@ for(const p of sites) {
     assert.ok(!layer.excludes(p.x+80*c,p.z-80*s),'preserve adjacent shore');
   }
   if(p.original) {
-    assert.ok(Math.abs(g.boundingBox.max.y-p.top)<.001,p.id+' surviving summit');
+    assert.ok(Math.abs(g.boundingBox.max.y+p.sinkM-p.top)<.001,p.id+' surviving summit');
     for(const [east,south] of p.queens||[]) {
       assert.ok(layer.excludes(p.x+c*east+s*south,p.z-s*east+c*south),'satellite pyramid exclusion');
     }
