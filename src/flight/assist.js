@@ -129,17 +129,19 @@ export function runwayUnder(runways, x, z, psi) {
 }
 
 /**
- * A take-off roll begins on a runway, pointing along it. On the apron and the taxiways the lever stays where the player puts it. Where no runway
- * is known within 5 km (an empty world, a field without data) nothing tells a taxiway from a runway: any ground will do.
+ * May a take-off roll begin here? On a runway, pointing along it within 20° (a high-speed exit leaves at 30°). On the apron and the taxiways the
+ * lever stays where the player puts it. Without `psi`: is the point still on a runway or its edge? Where no runway is known within 5 km (an empty
+ * world, a field without data) nothing tells a taxiway from a runway: any ground will do.
  */
-export function rollsFrom(runways, x, z, psi) {
-  const ends = runwayEnds(runways);
+export function rollsFrom(runways, x, z, psi = null) {
   let near = false;
-  for (let i = 0; i < ends.length && !near; i++) {
-    const e = ends[i], vx = x - e.px, vz = z - e.pz, along = vx * e.dx + vz * e.dz;
-    near = along > -5000 && along < e.length + 5000 && Math.abs(vx * -e.dz + vz * e.dx) < 5000;
+  for (const e of runwayEnds(runways)) {
+    const vx = x - e.px, vz = z - e.pz, along = vx * e.dx + vz * e.dz, lat = Math.abs(vx * -e.dz + vz * e.dx);
+    if (along > -5000 && along < e.length + 5000 && lat < 5000) near = true;
+    if (along < -60 || along > e.length + 60 || lat > e.width / 2 + (psi === null ? 20 : 0)) continue;
+    if (psi === null || Math.abs(wrapPi(psi - e.course)) <= 20 * DEG) return true;
   }
-  return !near || runwayUnder(runways, x, z, psi) !== null;
+  return !near;
 }
 
 /**
@@ -218,7 +220,7 @@ class FixedWingAssist {
     if (!on) { this.cancelApproach(true); this.at.on = false; this.cue = ''; this.prot = ''; }
     else if (!(this.m.wow || this.m.onGround)) {   // switched on in the air (settings): from the present flight, no climb-out
       this.phase = this.m.fcs.st.blend > 0.95 ? 'flight' : 'initial'; this.climbout = false; this.theta0 = this.m.ad.theta;
-    }
+    } else this.lastLever = this.m._lever ?? 0;   // (a lever that stands there already is no push)
     this.lawT = -1;
   }
 
@@ -438,7 +440,7 @@ class FixedWingAssist {
         if (lever < 0.08) m.sys.parkingBrake = true;          // stays put until the throttle moves (the model releases it)
         if (this.app) { this.app = null; this._emit('landed', { runway: this.rw ? this.rw.name : '' }); }
       }
-    } else if (this.phase === 'ground' && lever > 0.12 && gs < 30 && !dead && this._rolls(world)) {
+    } else if (this.phase === 'ground' && !dead && (lever >= this.toPower - 0.03 || lever > 0.12 && this._rolls(world, ad.psi))) {   // (a lever up there is the player's own take-off: protected anywhere)
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
     } else if (this.phase === 'takeoff' && (gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway)
@@ -505,13 +507,13 @@ class FixedWingAssist {
       else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)
       else if (!m.sys.autobrake && this.touchT > 1 && gs > 0.3 && o.brake < 0.6) o.brake = 0.6;   // wheel brakes to a stop
       if (o.pitch > 0 && m.ias < (m.vSpeeds.vr || 60) - 10 * KT) o.pitch *= 0.5;
-    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world) && this._rolls(world)) this.cue = 'thr';
+    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world) && this._rolls(world, ad.psi)) this.cue = 'thr';
     return o;
   }
 
-  _rolls(world) {
+  _rolls(world, psi) {
     const m = this.m;
-    return !(world && world.runways) || rollsFrom(world.runways, m._pos.x, m._pos.z, m.ad.psi);
+    return !(world && world.runways) || rollsFrom(world.runways, m._pos.x, m._pos.z, psi);
   }
 
   _onRunway(world) {

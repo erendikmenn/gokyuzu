@@ -18,6 +18,9 @@ assert.ok(!rollsFrom(runways,crossing.x,crossing.z,crossing.heading));
 assert.ok(rollsFrom(runways,threshold.x,threshold.z,threshold.heading));
 assert.ok(rollsFrom(runways,r.px+40000,r.pz+40000,0),'no known runway near');
 assert.ok(rollsFrom({airports:[]},0,0,0));
+const exit=at(1000,20,30),edge=at(1000,r.width/2+10);
+assert.ok(!rollsFrom(runways,exit.x,exit.z,exit.heading),'a high-speed exit');
+assert.ok(!rollsFrom(runways,edge.x,edge.z,edge.heading) && rollsFrom(runways,edge.x,edge.z),'beside the edge');
 
 function game(make,spec,start,world=flat(runways)) {
   const f=make(spec,{}),events=[];
@@ -54,7 +57,7 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
 
   // Rolled onto the runway at a shallow angle with the lever untouched, and
   // off its other side: a push is a take-off only between the two edges.
-  const g=game(make,spec,at(1000,-80,30));
+  const g=game(make,spec,at(1000,-60,18));
   const side=()=>(g.f.position.z-r.pz)*r.dx-(g.f.position.x-r.px)*r.dz;
   const roll=until=>{while(side()<until && g.t<120)g.run(.1,.2,{brake:g.f.groundSpeed>6 ? 1 : 0});};
   roll(0);
@@ -64,6 +67,42 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
   assert.equal(g.f.assist.phase,'ground',name+' off the runway');
   g.run(.2,.25);
   assert.ok(g.lever===.25 && !powered(g),name+' off the runway '+g.lever);
+
+  // A fast join: above 30 m/s on the way in, full lever on the runway. The
+  // take-off is protected, as is one at the player's own full lever anywhere.
+  for(const start of [at(1000,-60,18),taxiway]) {
+    const g=game(make,spec,start);
+    while(g.f.groundSpeed<32 && g.t<150)g.run(.1,.4);
+    g.run(.2,1);
+    assert.equal(g.f.assist.phase,'takeoff',name+' fast join');
+    for(let most=0;g.f.onGround && g.f.ias<g.f.vSpeeds.vr-4*KT && g.t<200;){
+      g.run(.1,1,{pitch:1});most=Math.max(most,g.f.pitch);
+      assert.ok(most<4,name+' no early rotation '+most);
+    }
+  }
+
+  // Once per roll: a weave on the runway does not arm the power again.
+  {
+    const g=game(make,spec,at(1000,-10));
+    g.run(.2,.2);
+    assert.ok(powered(g));
+    g.events.length=0;
+    const off=()=>Math.abs(((g.f.heading-r.course*180/Math.PI)%360+540)%360-180);
+    const turn=(yaw,check)=>{while(check() && g.t<120)g.run(.1,.2,{yaw,brake:g.f.groundSpeed>6 ? 1 : 0});};
+    turn(1,()=>off()<42);turn(-1,()=>off()>8);
+    assert.ok(g.t<120);
+    g.run(.2,.25,{brake:g.f.groundSpeed>6 ? 1 : 0});
+    assert.ok(g.lever===.25 && !powered(g),name+' weave '+g.lever);
+  }
+
+  // Switched on with the lever already up: that is no push.
+  {
+    const g=game(make,spec,threshold);
+    g.f.setAssist(false);g.run(.5,.2);g.f.setAssist(true);g.run(.5,.2);
+    assert.ok(g.lever===.2 && !powered(g),name+' switched on');
+    g.run(.2,.25);
+    assert.ok(powered(g),name+' pushed');
+  }
 
   for(const [where,world,start] of [['runway',flat(runways),threshold],['no runway data',flat(undefined),taxiway],['empty data',flat({airports:[]}),taxiway]]) {
     const g=game(make,spec,start,world);

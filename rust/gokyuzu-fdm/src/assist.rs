@@ -121,13 +121,18 @@ pub fn runway_under(ends: &[RunwayEnd], x: f64, z: f64, psi: f64) -> Option<usiz
     best
 }
 
-/// `rollsFrom(runways, x, z, psi)`: a take-off roll begins on a runway, pointing along it; anywhere where no runway is known within 5 km.
-pub fn rolls_from(ends: &[RunwayEnd], x: f64, z: f64, psi: f64) -> bool {
-    let near = ends.iter().any(|e| {
-        let (vx, vz) = (x - e.px, z - e.pz); let along = vx * e.dx + vz * e.dz;
-        along > -5000.0 && along < e.length + 5000.0 && m::abs(vx * -e.dz + vz * e.dx) < 5000.0
-    });
-    !near || runway_under(ends, x, z, psi).is_some()
+/// `rollsFrom(runways, x, z, psi)`: a take-off roll may begin here (on a runway, along it within 20°; without psi: still on it or its edge; anywhere
+/// where no runway is known within 5 km).
+pub fn rolls_from(ends: &[RunwayEnd], x: f64, z: f64, psi: Option<f64>) -> bool {
+    let mut near = false;
+    for e in ends {
+        let (vx, vz) = (x - e.px, z - e.pz);
+        let along = vx * e.dx + vz * e.dz; let lat = m::abs(vx * -e.dz + vz * e.dx);
+        if along > -5000.0 && along < e.length + 5000.0 && lat < 5000.0 { near = true; }
+        if along < -60.0 || along > e.length + 60.0 || lat > e.width / 2.0 + (if psi.is_none() { 20.0 } else { 0.0 }) { continue; }
+        if psi.map_or(true, |p| m::abs(wrap_pi(p - e.course)) <= 20.0 * DEG) { return true; }
+    }
+    !near
 }
 
 /// `pickRunway(runways, x, z, psi, { gate, minLength, world, want, wind })` over the world's own ends: the end for "İnişe geç".
@@ -326,7 +331,7 @@ impl FwAssist {
         if !on { self.cancel_approach(m, true); self.at.on = false; self.cue = Cue::None; self.prot = Prot::None; }
         else if !(m.wow || m.on_ground) {
             self.phase = if m.fcs.blend > 0.95 { Phase::Flight } else { Phase::Initial }; self.climbout = false; self.theta0 = m.ad.theta;
-        }
+        } else { self.last_lever = m.lever.unwrap_or(0.0); }
         self.law_t = -1.0;
     }
 
@@ -504,8 +509,8 @@ impl FwAssist {
         self.at.on = false; self.cancel_approach(m, false); self.climbout = true; self.air_t = 0.0;
     }
 
-    fn rolls(m: &FixedWing, w: W) -> bool {
-        !has_runways(w) || rolls_from(w.as_ref().unwrap().runway_ends(), m.pos.x, m.pos.z, m.ad.psi)
+    fn rolls(m: &FixedWing, w: W, psi: Option<f64>) -> bool {
+        !has_runways(w) || rolls_from(w.as_ref().unwrap().runway_ends(), m.pos.x, m.pos.z, psi)
     }
 
     fn ground_frame(&mut self, m: &mut FixedWing, dt: f64, w: W, lever: f64) {
@@ -527,10 +532,10 @@ impl FwAssist {
                 if lever < 0.08 { m.sys.parking_brake = true; }
                 if self.app.is_some() { self.app = None; let id = self.rw.map_or(f64::NAN, |r| r.id as f64); Self::emit(m, AssistEv::Landed, &[id]); }
             }
-        } else if self.phase == Phase::Ground && lever > 0.12 && gs < 30.0 && !dead && Self::rolls(m, w) {
+        } else if self.phase == Phase::Ground && !dead && (lever >= self.to_power - 0.03 || lever > 0.12 && Self::rolls(m, w, Some(ad.psi))) {
             self.phase = Phase::Takeoff; self.to_set = false; self.landed_app = false;
             self.rw = if has_runways(w) { let ends = w.as_ref().unwrap().runway_ends(); runway_under(ends, m.pos.x, m.pos.z, ad.psi).map(|i| ends[i]) } else { None };
-        } else if self.phase == Phase::Takeoff && (gs < 2.0 && lever < 0.1 || gs < 25.0 && lever < self.to_power - 0.03 && !Self::rolls(m, w)) { self.phase = Phase::Ground; }   // (stopped, or taxied off the runway)
+        } else if self.phase == Phase::Takeoff && (gs < 2.0 && lever < 0.1 || gs < 25.0 && lever < self.to_power - 0.03 && !Self::rolls(m, w, None)) { self.phase = Phase::Ground; }   // (stopped, or taxied off the runway)
         // ---- throttle: the first push goes to take-off power
         if self.phase == Phase::Takeoff && !self.to_set && lever < self.to_power - 0.03 && lever > self.last_lever && gs < 25.0 {
             self.to_set = true;
@@ -600,7 +605,7 @@ impl FwAssist {
             else if dead { if self.touch_t > 1.0 && gs > 0.3 { self.out.brake = 1.0; } }   // (a fast touchdown, and no reverser)
             else if !(m.sys.autobrake != 0) && self.touch_t > 1.0 && gs > 0.3 && self.out.brake < 0.6 { self.out.brake = 0.6; }
             if self.out.pitch > 0.0 && m.ias < or(m.v_speeds.vr, 60.0) - 10.0 * KT { self.out.pitch *= 0.5; }
-        } else if lever < 0.1 && gs < 3.0 && self.gnd_t > 3.0 && !dead && on_runway_or(w, m.pos.x, m.pos.z, false) && Self::rolls(m, w) { self.cue = Cue::Thr; }
+        } else if lever < 0.1 && gs < 3.0 && self.gnd_t > 3.0 && !dead && on_runway_or(w, m.pos.x, m.pos.z, false) && Self::rolls(m, w, Some(ad.psi)) { self.cue = Cue::Thr; }
     }
 
     fn initial_frame(&mut self, m: &FixedWing) {

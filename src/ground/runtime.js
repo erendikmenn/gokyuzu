@@ -81,7 +81,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
   const atc=createGroundATC(state,undefined,panel.caption);
   const director=serviceCamera(world,f.spec.id,panel);
   const doors=rampDoors(f.spec.id);
-  const tell = (s) => hud.showMessage(s, 3200);
+  const tell = (s, ms = 3200) => hud.showMessage(s, ms);
   const needsStop = () => f.groundSpeed>=.09 || f.throttle>=.05 || f.reverserCmd;
   let brakePrompt;
   function manualNotice(text, untilStopped=false) {
@@ -104,7 +104,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     manualNotice($t('Kontrol sende. ') + status + (warning ? ' ' + warning : ''), rolling && !warning);
   }
   let trip = null, suspended, field, allocator, ramp, destination, restoreAssist, seen, redraw = 0;
-  let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false, assistOff=false, lined=0;
+  let bay, berth, bridge, arrival, timer = 0, gatePending=false, manualTaxi=false, assistOff=false, noted=false, landed=false, lined=0;
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop,pause=null) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -186,21 +186,26 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     return '';
   }
   // Taxiing by hand leaves assisted flight off, and only the player turns it
-  // back on. Once lined up, say so a single time.
+  // back on. Once lined up, say so a single time per departure.
+  function linedUp() {
+    if(!assistOff || landed || !state.settings?.assist || f.groundSpeed>10)return false;
+    const h=f.heading*Math.PI/180,r=runwayUnder(world.runways,f.position.x,f.position.z,h);
+    return !!r && Math.cos(h-r.course)>.985 &&
+      Math.abs((f.position.z-r.pz)*r.dx-(f.position.x-r.px)*r.dz)<r.width/2;
+  }
   function assistNote() {
-    if(!assistOff || state.settings?.assist===false || f.assist?.on || f.groundSpeed>10)return '';
-    const r=runwayUnder(world.runways,f.position.x,f.position.z,f.heading*Math.PI/180);
-    if(!r || Math.cos(f.heading*Math.PI/180-r.course)<.985 ||
-        Math.abs((f.position.z-r.pz)*r.dx-(f.position.x-r.px)*r.dz)>r.width/2)return '';
+    assistOff=false;noted=true;
     return $t('Destekli uçuş kapalı. Kalkışta istersen üstteki düğmeyle aç.');
   }
   function offerAssist(dt) {
+    if(!f.onGround || f.resets!==seen)noted=false;
     if(trip || !f.onGround || f.assist?.on || f.resets!==seen)assistOff=false;
     if(!assistOff)return;
-    const note=assistNote();
-    lined=note ? lined+dt : 0;
+    // After a landing the aircraft first has to leave that runway.
+    if(landed && !world.isOnRunway?.(f.position.x,f.position.z))landed=false;
+    lined=linedUp() ? lined+dt : 0;
     // The handover message stays readable first.
-    if(lined>4){assistOff=false;tell(note);}
+    if(lined>4)tell(assistNote());
   }
   function forgetReturn() {
     retireNotice();
@@ -264,9 +269,11 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       const rolling=f.onGround && f.resets===seen && (f.throttle>.05 || f.groundSpeed>.25 || f.reverserCmd);
       manualTaxi = !!trip.manual || rolling;
       if (restoreAssist && !manualTaxi && state.settings?.assist !== false) f.setAssist(true);
-      assistOff=manualTaxi && !!restoreAssist;
-      // After a landing the aircraft first has to leave that runway.
-      lined=trip.arrival ? -Infinity : 0;
+      // The setting, not the last trip, says what the player wants: a second
+      // service after a taxi by hand already found the assist off.
+      assistOff=!noted && !!state.settings?.assist && !f.assist?.on;
+      landed=!!trip.arrival;
+      lined=0;
       if (trip.reason) {
         if (trip.manual) handover(manualHint());
         else tell(trip.reason);
@@ -448,9 +455,8 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       if(action==='manual' || freeTaxi) handover([warning,hint].filter(Boolean).join(' '));
       if(action==='depart') {
         const keys = controls();
-        const note=assistNote();
-        assistOff=false;
-        tell($t`Kalkış iznin var. Kontrol sende. ${keys.touch ? $t('Gazı artırınca') : $t`${keys.label('thrUp')} ile gaz verince`} park freni çözülür.`+(note && ' '+note));
+        const note=linedUp() && assistNote();
+        tell($t`Kalkış iznin var. Kontrol sende. ${keys.touch ? $t('Gazı artırınca') : $t`${keys.label('thrUp')} ile gaz verince`} park freni çözülür.`+(note && ' '+note),note ? 6000 : 3200);
       }
     }
     else {
