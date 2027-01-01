@@ -57,10 +57,12 @@ for(const [options,expected] of [[{},true],[{cloud:1},false],[{shadows:false},fa
 // The light goes down with the sun, blue first, and nothing changes from the
 // default sun (20 degrees) upward, under a closed sky or at night.
 const at=el=>{const e=el*Math.PI/180;return new Vector3(-Math.cos(e),Math.sin(e),0);};
-const light=(el,options)=>{
+const light=(el,options={})=>{
   const {move,dispose}=layer(0,at(el),options),{array}=move('taj-mahal').geometry.attributes.color;
   const sum=[0,0,0],full=array instanceof Uint16Array?65535:255;
   array.forEach((v,i)=>{sum[i%3]+=v;});
+  // Eight bits by day, as ever. A low sun would show their steps.
+  assert.equal(array.constructor,el<20&&!options.night&&!options.cloud?Uint16Array:Uint8Array);
   dispose();
   return sum.map(v=>v/full/(array.length/3));
 };
@@ -76,12 +78,15 @@ for(const el of [12,6,3,1]) {
   assert.ok(now[2]/now[0]<last[2]/last[0]||el<3,'redder at '+el);
   last=now;
 }
-// Measured on a white wall and roof in the game at 3 degrees: about half of
-// the red and a quarter of the green are left.
+// As measured in the game on a white box at 3 degrees: less than half of the
+// red and a quarter of the green are left.
 const low=light(3).map((v,i)=>v/day[i]);
-assert.ok(low[0]>.4&&low[0]<.6&&low[1]>.2&&low[1]<.4&&low[2]>.1&&low[2]<.3,low.join(' '));
+assert.ok(low[0]>.3&&low[0]<.5&&low[1]>.17&&low[1]<.32&&low[2]>.1&&low[2]<.3,low.join(' '));
 assert.deepEqual(lowSun(.05,.5),lowSun(1));
 assert.ok(light(3,{cloud:.5}).every((v,i)=>v>light(3)[i]));
+// A roof loses more than a wall in the sun, whose light comes in level.
+const {sun:[wall],roof,level}=lowSun(Math.sin(3*Math.PI/180));
+assert.ok(roof<.25&&roof<wall&&level.every(v=>v<.25));
 // Dusk has the unlit stone of the night, not that of the day.
 const dusk=light(-1,{night:1/8}),studio=light(20,{night:0});
 assert.ok(dusk.every((v,i)=>v<.4*studio[i]),'dark after sunset');

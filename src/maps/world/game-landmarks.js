@@ -155,9 +155,10 @@ function masonry(bearing, night, detail, limit, light, sink=0, skirt=0) {
     if(light && !lit) {
       const sky=.132+.094*y/length+.067*cloud;
       const direct=(1-.88*cloud)*Math.max(0,sun)*(.58+.17*sy);
-      redGain=Math.min(1,sky*.85*fade.sky[0]+direct*1.09*fade.sun[0]);
-      greenGain=Math.min(1,sky*.97*fade.sky[1]+direct*fade.sun[1]);
-      blueGain=Math.min(1,sky*1.19*fade.sky[2]+direct*.86*fade.sun[2]);
+      const up=Math.max(0,y/length),fill=v=>v+(fade.roof-v)*up;
+      redGain=Math.min(1,sky*.85*fill(fade.sky[0])+direct*1.09*fade.sun[0]);
+      greenGain=Math.min(1,sky*.97*fill(fade.sky[1])+direct*fade.sun[1]);
+      blueGain=Math.min(1,sky*1.19*fill(fade.sky[2])+direct*.86*fade.sun[2]);
     }
     const count=d?4:3;
     for(let j=0;j<count;j++) {
