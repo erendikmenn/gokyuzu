@@ -47,6 +47,9 @@ for (const [icao, lat, lon, n1, a, b, n2, c, d] of cases) {
   assert.ok(Math.hypot(stop.x - site.gate.stop.x, stop.z - site.gate.stop.z) < .001);
   const locator = target.getObjectByName('gate-locator');
   site.update({ x: site.gate.x + 320, z: site.gate.z + 80 });
+  assert.ok(target.visible && !locator.visible, 'nobody on the way in');
+  site.gate.inbound = true;
+  site.update({ x: site.gate.x + 320, z: site.gate.z + 80 });
   assert.ok(target.visible && locator.visible);
   site.update(site.gate.entry);
   assert.ok(target.visible && !locator.visible);
