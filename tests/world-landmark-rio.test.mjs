@@ -10,7 +10,7 @@ import { checkStanding } from './world-landmark-standing.mjs';
 // own rock: 704 m at the feet of the statue, 392 m on the Sugarloaf. The
 // forest of the Corcovado stays dark at night, only its statue is lit.
 checkLandmarks({
-  'cristo-redentor':[38,.1,-186.5,0,undefined,.1],
+  'cristo-redentor':[38,.1,-186.5,0,undefined,.08],
   'pao-de-acucar':[6,.2,-126],
   maracana:[32,.8,-2.5,9],
   'catedral-rio':[75,2.1,0,6],
