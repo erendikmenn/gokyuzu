@@ -193,6 +193,7 @@ export function createGameTerrain(ctx) {
     ctx.precompile(programs);
   }
   const sample = reliefSampler(floor.mesh.material.uniforms, uploads);
+  uploads.ground = sample;
   const local = new THREE.Vector4();
   const utm = map.utm || map.module.utm;
   // Pass the lighting backend only after dark. Keep the existing field

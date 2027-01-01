@@ -137,7 +137,34 @@ export function lakeField(water) {
     for(let j=k;j<k+2*(b-a);j+=2)field[j]=255;
     cells+=b-a;
   },null,n);
-  return cells>=lakeCells ? field : undefined;
+  if(cells<lakeCells)return;
+  // The water in the colour page has finer cells. Reach two past its edge.
+  const wide=field.slice();
+  for(let y=2;y<s-2;y++)for(let x=2;x<s-2;x++) {
+    const k=2*(y*s+x);
+    if(field[k])continue;
+    for(let d=-2;d<=2&&!wide[k];d++)
+      if(field[k+2*d]||field[k+2*d*s])wide[k]=255;
+  }
+  return wide;
+}
+// The level of the lakes in a tile: the height that most of their surface
+// shares. Null while the heights are not in or nothing there is level.
+export function lakeLevel(field,height) {
+  const s=coastSide,n=coastCells,r=coastRim,heights=[];
+  for(let y=4;y<n;y+=8)for(let x=4;x<n;x+=8) {
+    if(!field[2*((y+r)*s+x+r)])continue;
+    const h=height((x+.5)/n,(y+.5)/n);
+    if(Number.isFinite(h))heights.push(h);
+  }
+  if(!heights.length)return null;
+  heights.sort((a,b)=>a-b);
+  let best=0,level=null;
+  for(let i=0,j=0;i<heights.length;i++) {
+    while(heights[i]-heights[j]>1)j++;
+    if(i-j+1>best){best=i-j+1;level=heights[(i+j)>>1];}
+  }
+  return best>=heights.length*.3 ? level : null;
 }
 
 function spread(field) {

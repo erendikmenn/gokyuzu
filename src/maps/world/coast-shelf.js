@@ -34,6 +34,7 @@ vec2 coastProximity(vec3 tap) {
 }
 // Which mapped water has a level surface: x the sea, y a lake. A river or
 // a lagoon in a tile with sea carries the veto of the shore field.
+uniform float uLakeLevel[25];
 vec2 levelWater(vec3 tap) {
   vec4 owner=uCoverSlots[int(tap.z)];
   ivec2 slot=ivec2(int(tap.z)%uCoverSide,int(tap.z)/uCoverSide);

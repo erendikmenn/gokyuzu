@@ -1,7 +1,7 @@
 // One fixed-width window of street, water and land-use coverage. Web Mercator
 // indices live in doubles on the CPU. The shader sees only local offsets.
 import * as T from 'three';
-import {coastSide} from './coast-field.js';
+import {coastSide,lakeLevel} from './coast-field.js';
 import {beachAt,wetAt,pierAt,pierSlot} from './coast-contact.js';
 import {cityProfile} from './city-profile.js';
 import {streamTiles} from './surface-stream.js';
@@ -93,6 +93,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   const ages=new Float32Array(side*side);
   const beaches=Array(side*side).fill(null),waters=Array(side*side).fill(null);
   const piers=Array(side*side).fill(null);
+  // High above every lake until its own level is known.
+  const lakes=Array(side*side).fill(null),levels=new Float32Array(25).fill(1e5);
+  shared.uLakeLevel={value:levels};
   const maps=new T.DataArrayTexture(null,size,size,side**2);
   maps.colorSpace=T.SRGBColorSpace;
   maps.magFilter=maps.minFilter=T.LinearFilter;
@@ -194,6 +197,9 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
     const coast=relief ? image.counts?.lake ? -1 : 2 : image.counts?.shore||0;
     cells[t.slot].set(t.x,t.y,0,coast+(night&&image.pier?pierSlot:0));
     ages[t.slot]=0;
+    lakes[t.slot]=coast===-1 ? image.coast : null;
+    levels[t.slot]=1e5;
+    if(coast===-1)fresh=t.slot;
     features.set(t.slot,image.counts);
     game?.onBridges?.(t,image.bridges);
     game?.onCity?.(t,image.city,image.airport);
@@ -209,6 +215,21 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
   }, globalThis.irtifaHasAsset ? t=>globalThis.irtifaHasAsset('osm/'+t.key) : null);
   const track=coverTrack(side),lead=[0,0];
   let age=1,lastX,lastY,online,previous,shift=0;
+  // One tile in a tenth of a second, a new one at once. Its heights may
+  // arrive after it, or improve.
+  let turn=0,wait=0,fresh=-1;
+  function levelLakes(dt) {
+    wait-=dt;
+    if(!game?.ground || (fresh<0 && wait>0))return;
+    wait=.1;
+    turn=fresh<0 ? (turn+1)%(side*side) : fresh;
+    fresh=-1;
+    const field=lakes[turn],cell=cells[turn];
+    if(!field||cell.x<0)return;
+    const level=lakeLevel(field,(u,v)=>game.ground({lon:(cell.x+u)*360/n-180,
+      lat:Math.atan(Math.sinh(Math.PI*(1-2*(cell.y+v)/n)))*180/Math.PI}));
+    levels[turn]=level??1e5;
+  }
   function opacity(x,y) {
     const c=cells[mod(x+shift,side)+side*mod(y,side)];
     return c.x===mod(x,n) && c.y===y ? c.z : 0;
@@ -270,7 +291,7 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       // Reuse the same bounded texture array. Day colours must never be
       // interpreted as light intensities, including during a fast toggle.
       for(const c of cells)c.set(-1,-1,0,0);
-      beaches.fill(null);waters.fill(null);piers.fill(null);
+      beaches.fill(null);waters.fill(null);piers.fill(null);lakes.fill(null);
       features.clear();
       night=dark;
     }
@@ -289,13 +310,14 @@ export function coverLayer(renderer,shared,game=null,ctx=null) {
       lastX=col;lastY=row;age=0;
     }
     stream.tick(dt);
+    levelLakes(dt);
     stats.cover=stream.stats.loaded===14;
     stats.coverTiles=stream.stats.neighbours;
     stats.coverRequests=stream.stats.pending;
     stats.features=stats.cover ? features.get(mod(anchor.x+shift,side)+side*mod(anchor.y,side)) : null;
   },decodeHeight:(bytes,signal)=>submit({bytes,height:true},signal),dispose(){
     broken=true;
-    beaches.fill(null);waters.fill(null);piers.fill(null);
+    beaches.fill(null);waters.fill(null);piers.fill(null);lakes.fill(null);
     stream.dispose();
     for (const done of waiting.values()) done(null);
     worker?.terminate();maps.dispose();
