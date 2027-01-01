@@ -200,6 +200,13 @@ export function worldApron(field,airport,group,spec) {
     return snapshot;
   }};
   return {gate,taxiPaths,ground,airport,
+    // An invented stand on a field with its own ground mesh has no pad. It is
+    // usable only where that mesh is paved from the stop to the entry. The
+    // mesh's pavement probe can be missing: then the stand counts as bare.
+    get bare(){
+      return !!field.regional && !gate.mapped &&
+        ![gate.stop,gate,gate.entry].every(p=>gate.paved?.(p));
+    },
     // Keep the original lines separate from filtered and synthetic
     // exits. Only the active survey can supply an aligned entry.
     surveyedLanes(paths) {

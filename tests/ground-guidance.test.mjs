@@ -37,9 +37,11 @@ if (sf) {
       assert.ok(!clearStrip(apt, { ...world, hitTest: (x, y) => y > 11 }, spec, s), 'overhead obstruction at fin height');
       const flight = createFixedWingModel(spec);
       flight.reset({ ...atStand(s, -s.nose - 32), heading: s.h * Math.PI / 180 }, world);
-      let lever = 0.2;
+      let lever = 0.2, last;
       for (let i = 0; i < 300; i++) {
-        const inp = stopAssist(flight, guidance(flight, s), { pitch: 0, roll: 0, yaw: 0, throttle: lever, brake: 0 });
+        const input = { pitch: 0, roll: 0, yaw: 0, throttle: lever, brake: 0 };
+        const inp = stopAssist(flight, guidance(flight, s), input, 0.1, last);
+        last = inp === input ? undefined : inp.throttle;
         assert.ok(inp.throttle <= lever && !inp.yaw);
         lever = inp.throttle;
         flight.step(0.1, inp, world);

@@ -1,12 +1,17 @@
 import { atStand } from './stands.js';
 import { across, along, occupies } from './taxi-graph.js';
 import { wheelbase } from './tow-path.js';
+import { EASE } from './guidance.js';
 import { $t } from '../i18n/index.js';
 
 const D=Math.PI/180;
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
 const wrap=a=>a-2*Math.PI*Math.round(a/(2*Math.PI));
 const idle={pitch:0,roll:0,yaw:0,throttle:0,brake:0};
+// Coast through a small overspeed. The pedals come in at the upper margin
+// and stay until the jet is a little slow: a light one keeps gaining speed at
+// idle, and short dabs of brake in between would never end.
+const OVER=.4, RELEASE=.2;
 
 export function sampleLane(points,s,from=1) {
   return readLane(points,s,from,{x:0,z:0});
@@ -26,7 +31,7 @@ function readLane(points,s,from,out) {
 export function taxiDriver(f,route,world,current=()=>true) {
   const {points,hold,length}=route;
   const steeringEnd=route.alignedEnd??route.apron;
-  let index=1,travel=0,previous=0,integral=.105,yaw=0,stalled=0;
+  let index=1,travel=0,previous=0,cruise=.1,rolled=0,pedal=0,braking=false,yaw=0,stalled=0;
   let goal=hold,stop='',blocked=false,safety=0;
   // Samples stay private to this driver. The obstacle check needs its
   // uncorrected point while the steering calculation works on the aim.
@@ -122,8 +127,8 @@ export function taxiDriver(f,route,world,current=()=>true) {
     if(engineUnsafe())return pause($t('Motorları kontrol et'),true);
     if(locate(nose)>9 || !clear(nose,f.groundSpeed))return pause($t('Taksi yolu kapalı'),true);
     if(!brake(0))return pause($t('Park freni bırakılamadı'),true);
-    previous=yaw=stalled=safety=0;
-    integral=.105;
+    previous=yaw=stalled=safety=rolled=pedal=0;
+    braking=false;
     stop='';
     return true;
   }
@@ -195,13 +200,19 @@ export function taxiDriver(f,route,world,current=()=>true) {
       if(stalled>14)pause($t('Uçak hareket edemiyor'),true);
     }
     if(stop || left<1.1) {
-      previous=0;
-      if(speed<.09 && f.throttle<.05) {
+      previous=stop?0:Math.max(0,previous-EASE*dt);
+      rolled=speed;
+      if(speed<.09 && f.throttle<.05 && !previous) {
         if(!stop)checkHold(leg);
         if(!f.parkingBrake && !brake(1))pause($t('Park freni uygulanamadı'),true);
         return {...idle};
       }
-      return {...idle,brake:stop?1:.6};
+      if(stop)return {...idle,brake:1};
+      // Squeeze the last metre. Never less than the pressure that stops
+      // the nose short of the line from the present speed.
+      const need=speed*speed/(2*Math.max(.15,left-.45))*.35;
+      pedal=Math.min(1,Math.max(Math.min(.6,pedal+dt*.4),need));
+      return {...idle,throttle:previous,brake:pedal};
     }
     // Enter the apron at walking speed. Slow down before turning onto
     // the stand, not halfway through the final alignment.
@@ -224,12 +235,31 @@ export function taxiDriver(f,route,world,current=()=>true) {
     }
     const demand=clamp(clamp(angle,-limit,limit)/maxSteer,-1,1);
     yaw+=clamp(demand-yaw,-dt*1.8,dt*1.8);
-    integral=clamp(integral+clamp(delta,-1,1)*dt*.012,.01,.19);
-    const power=clamp(integral+delta*.115,0,.29);
-    previous=clamp(power,Math.max(0,previous-dt*.6),previous+dt*.17);
-    const pedal=clamp(-delta*.45-.05,0,.7);
-    if(pedal)previous=0;
-    return {...idle,yaw,throttle:previous,brake:pedal};
+    return {...idle,yaw,...drive(delta,speed,left,dt)};
+  }
+  // One lever movement towards the wanted acceleration. Speed already gained
+  // counts against it, so pulling away from rest or out of a bend cannot wind
+  // the lever up, whatever the aircraft weighs and the surface it rolls on.
+  function drive(delta,speed,left,dt) {
+    const gained=speed-rolled;
+    rolled=speed;
+    if(delta<-OVER)braking=true;
+    else if(delta>RELEASE)braking=false;
+    if(braking) {
+      previous=Math.max(0,previous-EASE*dt);
+      // Firmer on the way to a line: arriving fast would leave a hard stop
+      // for the last metre.
+      pedal=Math.min(.7,pedal+dt*.8,Math.max(.05,-delta*(left<20?1:.45)));
+      return {throttle:previous,brake:pedal};
+    }
+    pedal=0;
+    let next=previous+.16*(clamp(delta*.15,-.5,.22)*dt-gained);
+    // After a stop or a bend, return to the lever position that last held
+    // a steady speed instead of searching for it from idle.
+    if(delta>.5 && next<cruise*.8)next=previous+dt*.1;
+    previous=clamp(next,Math.max(0,previous-EASE*dt),Math.min(.29,previous+dt*.1));
+    if(Math.abs(delta)<.25)cruise+=(previous-cruise)*Math.min(1,dt*.2);
+    return {throttle:previous,brake:0};
   }
   // A pilot taking over may still follow the approved segment on the
   // chart. Give the chart a position tracker, with no access to controls.
