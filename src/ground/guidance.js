@@ -1,8 +1,9 @@
 import { atStand } from './stands.js';
 
 export const PUSH = 52;   // straight tow, in metres
-// Lever travel per second. Nothing on the ground snaps the lever shut while the
-// jet is taxiing normally: only a safety stop, Dur and the pedals do that.
+// Lever travel per second while the jet is taxiing normally. Only a safety stop,
+// Dur, the pedals and a stop that the brakes alone would miss (stopAssist) snap
+// the lever shut.
 export const EASE = 0.18;
 // Breakaway thrust for a stationary aircraft. Never command it automatically.
 export function taxiKey(f) {
@@ -26,8 +27,9 @@ export function guidance(f, stop) {
 
 // Only retard the lever and brake, never steer or accelerate. The pilot taxis on marked
 // pavement. Outside the final aligned metres there is no assumption of a route to the gate.
-// `last` is the lever this returned a step ago, while it is at work.
-export function stopAssist(f, g, input, dt = 1 / 60, last = input.throttle) {
+// `last` is the lever this returned a step ago, while it is at work. Its first step takes
+// the lever as it is.
+export function stopAssist(f, g, input, dt = 1 / 60, last = input.throttle + EASE * dt) {
   if (!g.lined || g.left < -3 || g.left > 20 || !f.onGround || f.reverserCmd) return input;
   const v = f.groundSpeed;
   const limit = Math.sqrt(Math.max(0, 2 * 0.8 * (g.left - 0.7)));

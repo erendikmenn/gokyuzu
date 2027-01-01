@@ -1,6 +1,7 @@
 // The lever and the pedals during an automatic taxi: no snap to idle, no
-// thrust against brake on a straight, and a stop short of every line. The same
-// on the taxiway friction of today and on that of a runway.
+// to and fro between thrust and brake on a straight, a lever that only runs
+// down while the brakes are on, and a stop short of every line. The same on the
+// taxiway friction of today and on that of a runway.
 import assert from 'node:assert/strict';
 import { groundGame, models } from './ground-game.mjs';
 import { createInput } from '../src/flight/input.js';
@@ -37,7 +38,7 @@ const near=(a,b)=>Math.abs(a-b)<1e-9;
 
   const g={lined:true,left:5},pilot={throttle:.2,brake:0,yaw:0};
   const eased=stopAssist(f,g,pilot,.05);
-  assert.ok(near(eased.throttle,.2-EASE*.05) && eased.brake>.2);
+  assert.ok(near(eased.throttle,.2) && eased.brake>.2,'the brakes first');
   assert.ok(near(stopAssist(f,g,{...pilot,throttle:.2-EASE*.05},.05,.2).throttle,.2-EASE*.05),'two easings are one');
   assert.equal(stopAssist(f,g,{...pilot,throttle:.21},.05,.2).throttle,0,'pushed against the stop');
   assert.equal(stopAssist(f,g,{...pilot,throttle:.5},.05).throttle,0,'more than the brakes should hold');
@@ -67,9 +68,11 @@ function taxi(make,id,ident,spec,station,fps,{mass,smooth}={}) {
       const driving=t.phase==='taxiIn' && t.driver;
       g.step(dt);
       if(!driving || t.phase!=='taxiIn'){was=null;mode='';continue;}
-      if(was!==null)worst=Math.max(worst,(was-cmd.throttle)/dt);
+      if(was!==null){
+        worst=Math.max(worst,(was-cmd.throttle)/dt);
+        assert.ok(!cmd.brake || !cmd.throttle || cmd.throttle<was,name+' thrust held against the brakes');
+      }
       was=cmd.throttle;peak=Math.max(peak,was);
-      assert.ok(!(cmd.brake>.1 && was>.2),name+' thrust against the brakes');
       // Count changes between thrust and brake along each straight, from
       // the moment the speed has settled.
       const s=t.driver.travelled,a=sampleLane(t.lane.points,Math.max(0,s-2)),b=sampleLane(t.lane.points,Math.min(t.lane.length,s+36));
