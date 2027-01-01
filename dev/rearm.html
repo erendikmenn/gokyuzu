@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>İrtifa · COM 1</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 var(--gk-sans,system-ui);color:#eef8ed;background:#081311;color-scheme:dark}
+main{max-width:940px;margin:clamp(16px,5vh,62px) auto;padding:0 20px}
+nav,.line,.controls,.group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+nav{justify-content:space-between;border-bottom:1px solid #37574a;padding-bottom:12px}
+nav strong,.eyebrow,.line{font:700 12px var(--gk-mono);letter-spacing:.08em;color:#9bf8b1}
+nav strong{font-size:15px}
+h1{font-size:clamp(25px,4vw,35px);margin:20px 0 0;letter-spacing:-.025em}
+p{margin:3px 0 18px;color:#b5cbbf}
+main button,nav a,#jet{font:600 14px var(--gk-sans);color:#e4f4ec;padding:10px 13px;background:#152821;
+ border:1px solid #3e6054;border-radius:4px;cursor:pointer;text-decoration:none;min-height:40px}
+nav a{font:700 12px var(--gk-mono);padding:7px 12px;min-height:30px}
+main button:hover,nav a:hover{border-color:#99f8b1}
+main button:focus-visible,nav a:focus-visible{outline:2px solid white;outline-offset:2px}
+nav a.active,main button.main{color:#0b1b12;background:#99f8b1;border-color:#99f8b1}
+#stop{margin-left:auto;color:#ffcc75;border-color:#86612f;background:#241c10}
+.console{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;margin:18px 0}
+section{background:#10211c;border:1px solid #355346;border-radius:5px;padding:20px;min-width:0}
+.line{justify-content:space-between;margin-bottom:12px}
+.line em{font-style:normal;font-size:11px;color:#bad3c8}
+section .group{margin:12px 0 19px}
+section .group:last-child{margin-bottom:0}
+#meter{display:block;width:100%;height:60px;margin:8px 0;background:#081712}
+#captions{min-height:142px}
+#captions p{color:#f1f8f1;font-size:14px;margin:4px 0 10px}
+#captions b{color:#93f5b2;font:700 12px var(--gk-mono)}
+#captions b.rx{color:#9ee5ff}
+#manifest{font:600 12px/1.4 var(--gk-mono);color:#a8eeb4;padding-top:9px;border-top:1px dashed #456358}
+#glass{position:relative;min-height:85px;display:grid;place-items:center;background:#172b2b;margin:12px 0;
+ background-image:linear-gradient(#94ffac0c 1px,transparent 1px),linear-gradient(90deg,#94ffac0c 1px,transparent 1px);background-size:24px 24px}
+#glass .gkw-note:not([hidden]){top:50%;transform:translate(-50%,-50%);max-width:95%;font-size:13px}
+#glass .gkw-note span{font-size:12px}
+#alerts button{font-size:13px}
+@media(max-width:730px){main{padding:0 12px}.console{grid-template-columns:1fr}section{padding:14px}#captions{min-height:86px}#meter{height:38px}main button,#jet{font-size:13px;padding:8px}#stop{margin-left:0}}
+</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<main>
+<nav><strong>İRTİFA　/　COM 1</strong><div class="group"><a href="?lang=tr">TR</a><a href="?lang=en">EN</a></div></nav>
+<h1 id="title"></h1><p id="help"></p>
+<div class="controls"><select id="jet" aria-label="Aircraft"><option value="f16">F-16C</option><option value="f4">F-4E</option><option value="kaan">KAAN</option></select>
+<button id="menu" class="main"></button><button id="stop"></button></div>
+<div class="console">
+<section><div class="line">FALCON 1　⇄　LFPV <em id="status"></em></div>
+<canvas id="meter" width="700" height="104"></canvas>
+<div id="captions" aria-live="polite"></div><div id="manifest"></div></section>
+<section><div class="eyebrow" id="requests"></div><div class="group" id="choices"></div>
+<div class="eyebrow" id="events"></div><div class="group" id="service"></div></section>
+</div>
+<section><div class="eyebrow" id="warn"></div><div id="glass"></div><div class="group" id="alerts"></div></section>
+</main>
+<script type="module">
+import {setEnglish} from '../src/i18n/index.js';
+import {BASE_CSS,injectCSS} from '../src/ui/styles.js';
+import {el} from '../src/ui/util.js';
+import f16 from '../src/aircraft/f16/spec.js';
+import f4 from '../src/aircraft/f4/spec.js';
+import kaan from '../src/aircraft/kaan/spec.js';
+import {rearmRadio} from '../src/weapons/rearm-radio.js';
+import {annunciator} from '../src/weapons/annunciator.js';
+const $=id=>document.getElementById(id);
+const english=new URLSearchParams(location.search).get('lang')==='en';
+const say=(tr,en)=>english?en:tr;
+document.documentElement.lang=say('tr','en');
+document.querySelectorAll('nav a')[Number(english)].classList.add('active');
+if(english)setEnglish(await import('../src/i18n/en.js'));
+const {exchange}=await import('../src/weapons/rearm-calls.js');
+const {chooseLoad,optionsFor,setupMenu}=await import('../src/weapons/rearm-menu.js');
+const {openLoadout}=await import('../src/ui/loadout.js');
+const {summary}=await import('../src/weapons/rearm.js');
+const {readLoad,writeLoad}=await import('../src/weapons/carry.js');
+injectCSS('base',BASE_CSS);
+setupMenu();
+$('title').textContent=say('Telsiz ve HUD önizlemesi','Radio and HUD preview');
+$('help').textContent=say('Bir çağrı seçip pilotu ve üssü dinle. F9 ile oyundaki talep ekranını deneyebilirsin.',
+  'Choose a call to hear the pilot and base. Press F9 to try the in-game request menu.');
+$('menu').textContent=say('Talep menüsü','Request menu')+'　F9';
+$('stop').textContent=say('Sesi durdur','Stop audio');
+$('requests').textContent=say('HIZLI TALEPLER','QUICK REQUESTS');
+$('events').textContent=say('YER EKİBİ','GROUND CREW');
+$('warn').textContent=say('HUD MESAJLARI','HUD MESSAGES');
+const base={icao:'LFPV',name:'Vélizy-Villacoublay Air Base',id:'09/27',distance:9600};
+const aircraft=()=> $('jet').value;
+const spec=()=>({f16,f4,kaan})[aircraft()];
+const original=()=>({f16:'1:aim120c',f4:'som',kaan:'ic'})[aircraft()];
+const status=$('status'), lines=$('captions'), note=annunciator({element:$('glass')});
+let current, analyser, bins, previous=performance.now();
+const mixer={};
+const radio=rearmRadio(mixer,turn=>{
+  const pilot=turn.role==='Pilot';
+  status.textContent=pilot?'TX':'RX';
+  el('b',pilot?'tx':'rx',lines,pilot?'TX　FALCON 1':'RX　LFPV OPS');
+  el('p',null,lines,turn.text);
+});
+function listen() {
+  if (!window.AudioContext) return;
+  if (!mixer.context) {
+    const ctx=mixer.context=new AudioContext();
+    analyser=ctx.createAnalyser(); analyser.fftSize=512;
+    bins=new Uint8Array(analyser.frequencyBinCount);
+    mixer.input=ctx.createGain(); mixer.input.gain.value=.82;
+    mixer.input.connect(analyser).connect(ctx.destination);
+  }
+  if (mixer.context.state !== 'running') mixer.context.resume().catch(()=>{});
+}
+function play(event,order=current,park=false){
+  listen();
+  lines.replaceChildren();
+  current=order;
+  $('manifest').textContent=summary(order.list);
+  radio.play(exchange(event,{base,...order},park));
+}
+const button=(id,text,action)=>{el('button',null,$(id),text).onclick=action;};
+function stop(){ radio.stop();status.textContent='STBY'; }
+function reset(){
+  stop();
+  lines.replaceChildren();
+  $('choices').replaceChildren();
+  const choices=optionsFor(aircraft(),spec(),original());
+  current={...choices[0],same:true};
+  $('manifest').textContent=summary(current.list);
+  choices.forEach((choice,i)=>button('choices',(i+1)+'　'+choice.name,()=>play('request',{...choice,same:i===0})));
+}
+$('stop').onclick=stop;
+$('jet').onchange=reset;
+reset();
+button('service',say('Talebi değiştir','Amend'),()=>play('request',{...current,updated:true}));
+button('service',say('İptal','Cancel'),()=>play('cancel'));
+button('service',say('Park ettim','Parked'),()=>play('request',current,true));
+button('service',say('Yükleniyor','Loading'),()=>play('loading'));
+button('service',say('İkmal tamam','Rearm complete'),()=>play('loaded'));
+const examples=[
+  [say('Kilitlendi','Locked'),say('Hedef İHA','Target drone')],
+  [say('Ateşlendi','Launched'),'AIM-120C','info'],
+  [say('İsabet','Hit'),say('Hedef gemi','Target ship')+' · 67%'],
+  [say('Hedef imha edildi','Target destroyed'),say('Hedef İHA','Target drone')],
+  [say('Emniyet','Safe'),say('Yalnızca havada ateş edebilirsin.','Weapons are available only in flight.'),'caution'],
+  [say('Mühimmat bitti','Out of weapons'),'F9 · '+say('ÜSSE DÖN','RETURN TO BASE'),'caution'],
+];
+for(const [label,detail,tone] of examples)button('alerts',label,()=>note.show(label,detail,tone,Infinity));
+$('alerts').firstChild.click();
+async function open(){
+  stop();
+  listen();
+  radio.prepare();
+  let text=original(),same=true;
+  for(;;){
+    const box=el('dialog','gkw-dialog',document.body);
+    const selection=await chooseLoad({box,base,aircraft:aircraft(),spec:spec(),original:original(),text,same});
+    box.remove();
+    if(selection.action==='send')play('request',selection);
+    if(selection.action!=='custom')return;
+    const edited=await openLoadout({aircraft:spec(),spec:spec(),text:selection.text,rearm:true});
+    text=edited||selection.text;
+    same=writeLoad(readLoad(aircraft(),text))===writeLoad(readLoad(aircraft(),original()));
+  }
+}
+$('menu').onclick=open;
+window.addEventListener('keydown',e=>{
+  if(e.repeat || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog'))return;
+  if(e.code==='F9'){e.preventDefault();open();}
+  if(/^[1-3]$/.test(e.key))$('choices').children[Number(e.key)-1].click();
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+const canvas=$('meter'), pen=canvas.getContext('2d');
+function frame(now){
+  const dt=Math.min(.2,(now-previous)/1000);previous=now;
+  radio.update(dt);note.update(dt,false);
+  if(!radio.active && status.textContent!=='STBY')status.textContent='STBY';
+  if(analyser)analyser.getByteFrequencyData(bins);
+  pen.fillStyle=status.textContent==='RX'?'#9ee5ff':'#93f5b2';
+  pen.clearRect(0,0,700,104);
+  for(let i=0;i<70;i++){
+    const h=2+Math.pow((bins?.[i]||0)/255,2)*96;
+    pen.fillRect(i*10+2,52-h/2,6,h);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>
