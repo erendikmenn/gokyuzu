@@ -108,7 +108,7 @@ assert.ok(!('stores' in flightSnapshot(old.state)));
 }
 
 // who carries none
-for (const [id, paint, may] of [['f16', '', true], ['f4', '', true], ['kaan', '', true], ['f16', 'soloturk', false], ['f35', '', false], ['a320neo', '', false]]) assert.equal(carriesStores(id, paint), may, `${id} ${paint}`);
+for (const [id, paint, may] of [['f16', '', true], ['f4', '', true], ['kaan', '', true], ['f16', 'soloturk', false], ['f22', '', true], ['f35', '', true], ['nf5', '', false], ['a320neo', '', false]]) assert.equal(carriesStores(id, paint), may, `${id} ${paint}`);
 const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
 assert.match(main, /stores: plan \|\| choice\.duel \|\| !armed \? '' : choice\.stores \|\| '' \}/, 'missions and duels are flown clean, and only what was chosen hangs there');
 assert.match(main, /livery: params\.has\('livery'\) \? params\.get\('livery'\) : null, stores: params\.get\('stores'\) \|\| '' \};/, 'a link that starts the flight brings its load');

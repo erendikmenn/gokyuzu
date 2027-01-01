@@ -1,14 +1,18 @@
 # Stores under the wings
 
-In solo free flight, use **Load** on the F-16, F-4E or KAAN to fit missiles or bombs. Choose a standard paint.
+In solo free flight, use **Load** on the F-16, F-22A, F-35A, F-4E or KAAN to fit missiles or bombs. Choose a standard paint.
 Once airborne, press **F7** or tap the weapon name to cycle through available types. **F6** toggles the cockpit
 stores page. Tanks and empty racks stay attached. A clean aircraft has no selectable weapons, including the
 F-16's decorative wingtip models. Missions, duels and online rooms keep their own rules.
 
+The F-22A air-to-air preset carries two AIM-9X in the side bays and six AIM-120C in the main bay.
+The F-35A carries four AIM-120C internally and two AIM-9X on its wings. Select **Internal bays** to
+leave its wings clear or **GBU-12** for a mixed load. Internal stores only become visible on release.
+
 ## Internal gun
 
 On an armed aircraft, cycle past the last missile or bomb type with **F7** to select **GUN**.
-All three aircraft carry 480 rounds in this mode. Aim the circular sight with the aircraft's nose.
+All five aircraft carry 480 rounds in this mode. Aim the circular sight with the aircraft's nose.
 Tap **Backspace (⌫)** or **FIRE** for a three-round burst, or hold for continuous fire.
 Shots travel straight ahead, even with a target selected. When the magazine runs dry, release
 the trigger before firing the next weapon.
@@ -41,7 +45,8 @@ flight reset also clear the mark.
 **Backspace (⌫)** or **FIRE** / **DROP** releases one round. With a lock, both missiles and bombs follow a
 scripted arc to the prop selected at release. You can switch targets while a round is in flight. In free aim,
 missiles fly unguided and bombs fall under gravity. A hit can damage or destroy a training prop. Other aircraft,
-players and map scenery cannot take damage. **R** clears the range and restores the current load.
+players and map scenery cannot take damage. Confirm **R** to clear the range and restore the current load.
+**Tab** also asks before ending the flight. **Esc** cancels either prompt.
 
 ## Return and rearm
 
@@ -51,12 +56,12 @@ The pilot calls “Winchester” only when both the magazine and the racks are e
 The flight pauses while you review the request. Press **Enter** to send the previous load immediately.
 Select a different row by number or tap it, then confirm with **Enter** or the send button.
 
-| Key | F-16C | F-4E | KAAN |
-|---|---|---|---|
-| 1 | Previous load | Previous load | Previous load |
-| 2 | Air to air | Air to air | Internal bays |
-| 3 | Mixed with Mk 82 | Mk 82 | Mixed with HGK-84 |
-| 4 | Edit stations | Edit stations | Edit stations |
+| Key | F-16C | F-22A | F-35A | F-4E | KAAN |
+|---|---|---|---|---|---|
+| 1 | Previous load | Previous load | Previous load | Previous load | Previous load |
+| 2 | Air to air | Air to air | Air to air | Air to air | Internal bays |
+| 3 | Mixed with Mk 82 | 6 × AIM-120C | Mixed with GBU-12 | Mk 82 | Mixed with HGK-84 |
+| 4 | Edit stations | Edit stations | Edit stations | Edit stations | Edit stations |
 
 The radio shows **TX** while the pilot speaks and **RX** when base operations replies. Both voices use
 the same receiver and voice settings as ground control. The voices speak English in both languages.
@@ -75,7 +80,7 @@ turn from the aircraft's nose. The number beside them is how far to turn. For ex
 chevron with 20° means turn right 20°. The **F9** button shows the base code, absolute bearing
 on the screen compass and distance.
 
-The F-16, F-4 and KAAN show **RTB** on their cockpit glass. A hollow diamond marks the field.
+All five fighters show **RTB** on their cockpit glass or helmet display. A hollow diamond marks the field.
 Once aligned, the cue shows remaining distance in kilometres.
 
 ### Landing clearance

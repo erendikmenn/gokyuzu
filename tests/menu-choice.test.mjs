@@ -126,7 +126,7 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
   g.box.querySelectorAll('.gkm-paint button').find((b) => b.getAttribute('aria-label') === 'Standart').click();
   check('the standard paint does', !button().disabled && button().textContent === 'Temiz ›', button().textContent);
   const rows = []; for (const a of AIRCRAFT) { await card(a.id); if (!row().hidden) rows.push(a.id); }
-  check('only the F-16, F-4 and KAAN have the row', rows.sort().join() === 'f16,f4,kaan', rows.join());
+  check('the five jets with stores have the row', rows.sort().join() === 'f16,f22,f35,f4,kaan', rows.join());
   await card('f4');
   button().click(); button().click(); await until(() => boxes().length); await sleep(20);
   check('two quick presses open one page', boxes().length === 1, String(boxes().length));

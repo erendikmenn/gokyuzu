@@ -84,8 +84,21 @@ const KAAN = [
   inside('8', 'B5', -0.85, 1.6, SMALL), inside('9', 'B6', -0.31, 1.6, BIG), inside('10', 'B7', 0.31, 1.6, BIG), inside('11', 'B8', 0.85, 1.6, SMALL),
 ];
 
+// Game layouts. As on KAAN, closed bays have inventory and release positions but no external mesh.
+// The Raptor's six main slots and two side slots match its existing cockpit diagram. The Lightning
+// can fly with just its four internal stations, or add the visible pair of short-range missiles.
+const F22 = [
+  inside('1', 'L', -1.46, -1.75, ['aim9x', 'aim9m']),
+  ...[-0.9, -0.54, -0.18, 0.18, 0.54, 0.9].map((x, i) => inside(String(i + 2), 'B' + (i + 1), x, -1.1, ['aim120c'])),
+  inside('8', 'R', 1.46, -1.75, ['aim9x', 'aim9m']),
+];
+const F35 = [
+  ...pair('1', '11', { x: 4.35, y: 0.045, z: 2.36, takes: ['aim9x'], carrier: ['adapter', 'launcher'], rail: -0.65 }),
+  inside('4', 'B1', -0.95, -0.85, ['aim120c', 'gbu12']), inside('5', 'B2', -0.48, -0.85, ['aim120c']),
+  inside('7', 'B3', 0.48, -0.85, ['aim120c']), inside('8', 'B4', 0.95, -0.85, ['aim120c', 'gbu12']),
+];
 const inOrder = (list) => list.map((s) => ({ order: Number(s.id), ...s })).sort((a, b) => a.order - b.order);
-const STATIONS = { f16: inOrder(F16), f4: inOrder(F4), kaan: inOrder(KAAN) };
+const STATIONS = { f16: inOrder(F16), f22: inOrder(F22), f35: inOrder(F35), f4: inOrder(F4), kaan: inOrder(KAAN) };
 
 /** What the flight model's numbers for the clean aircraft already hold (src/aircraft/<id>/spec.js): a load takes its place.
  *  F-16: two AIM-9X at the wingtips, gone with any load; F-4: what is in its four wells, half in
@@ -211,6 +224,16 @@ const f16 = (half) => both('f16', half), f4 = (half, middle) => both('f4', half,
 
 /** Loads to choose from; name: the menu's text (Turkish, translated where it is shown). */
 export const PRESETS = {
+  f22: [
+    { id: 'hava', name: 'Hava-hava', load: both('f22', { 1: 'aim9x', 2: 'aim120c', 3: 'aim120c', 4: 'aim120c' }) },
+    { id: 'aim120c', name: 'AIM-120C', load: both('f22', { 2: 'aim120c', 3: 'aim120c', 4: 'aim120c' }) },
+    { id: 'aim9m', name: 'AIM-9M', load: both('f22', { 1: 'aim9m' }) },
+  ],
+  f35: [
+    { id: 'hava', name: 'Hava-hava', load: both('f35', { 1: 'aim9x', 4: 'aim120c', 5: 'aim120c' }) },
+    { id: 'ic', name: 'İç yuvalar', load: both('f35', { 4: 'aim120c', 5: 'aim120c' }) },
+    { id: 'gbu12', name: 'GBU-12', load: both('f35', { 1: 'aim9x', 4: 'gbu12', 5: 'aim120c' }) },
+  ],
   f16: [
     { id: 'hava', name: 'Hava-hava', load: f16({ 1: 'aim120c', 2: 'aim9x', 3: 'aim120c' }) },
     { id: 'yerli', name: 'Gökdoğan ve Bozdoğan', load: f16({ 1: 'gokdogan', 2: 'bozdogan', 3: 'gokdogan', 4: 'tank370' }) },

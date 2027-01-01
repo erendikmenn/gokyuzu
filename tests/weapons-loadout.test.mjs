@@ -22,7 +22,7 @@ function open(id, spec, text) {
   return { p, box, button, pick, ok: button('Tak'), no: button('Vazgeç') };
 }
 
-for (const id of ['f16', 'f4', 'kaan']) {
+for (const id of Object.keys(PRESETS)) {
   const { spec } = await loadAircraftDefinition(id);
   for (const preset of PRESETS[id]) {
     const d = open(id, spec, preset.id);

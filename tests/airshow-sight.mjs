@@ -75,6 +75,7 @@ try {
       await p.waitForFunction(() => __game.view.onGround, null, { timeout: 45000 });
       assert.equal(await p.evaluate(() => __game.view.crashed), false);
       await p.keyboard.press('r');
+      await p.click('.gk-flight-confirm .accept');
       // The freshly spawned nose starts high for about a second. The far
       // end must be visible immediately. Check the whole strip again at
       // the same point in the approach used before the reset.

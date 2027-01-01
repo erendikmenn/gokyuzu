@@ -3,7 +3,7 @@
 // flaps, slats, ailerons and speedbrakes at full deflection, the ground at rest and nose up; against its neighbours; and whether hook,
 // rack, pylon and wing touch.
 //
-//   node tools/visual/stores-fit.mjs [f16 f4 kaan] [--all]      a table: the smallest gap of each, what it is to and when
+//   node tools/visual/stores-fit.mjs [f16 f4 kaan f35] [--all]      a table: the smallest gap of each, what it is to and when
 //
 // tests/weapons-mounts.test.mjs runs it. A model that stores.glb does not have yet is measured as its round
 // body with four fins corner to corner, from the catalogue's sizes.
@@ -138,7 +138,7 @@ function bakedFor(rig, aircraftId, load, o) {
 /** May (and must) this piece touch that part? A pylon the wing, a bomb the pylon that is part of the model, a missile its rail or well. */
 function holder(aircraftId, { p }, part) {
   const s = stationsOf(aircraftId).find((k) => k.id === p.station);
-  if (p.carrier) return /^(airframe|static_skin|static_skin_plain|fuselage|moving)/.test(part) || (part === 'stores' && (s.foot === 0 || s.flank));
+  if (p.carrier) return (aircraftId === 'f35' && part === 'exterior') || /^(airframe|static_skin|static_skin_plain|fuselage|moving)/.test(part) || (part === 'stores' && (s.foot === 0 || s.flank));
   if (s.tip != null) return /^static_skin/.test(part) || part === 'trim_body';
   if (s.well) return part === 'airframe';
   return part === 'stores' && s.foot === 0;
@@ -151,7 +151,7 @@ export const fit = (id, options) => measure(id, singles(id), options);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const ids = process.argv.slice(2).filter((a) => !a.startsWith('--')), all = process.argv.includes('--all');
-  for (const id of ids.length ? ids : ['f16', 'f4', 'kaan']) {
+  for (const id of ids.length ? ids : ['f16', 'f4', 'kaan', 'f35']) {
     const rows = await fit(id);
     if (!rows) { console.log(`${id}: no model here`); continue; }
     console.log(`\n${id}: gaps in mm (0 = cuts)`);

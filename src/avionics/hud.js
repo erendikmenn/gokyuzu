@@ -144,7 +144,7 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
         const lx = fx + clamp(ils.loc, -2.5, 2.5) * 36;
         line(g, lx, fy - 110, lx, fy + 110);
         if (ils.gsValid) { const gy = fy - clamp(ils.gs, -2.5, 2.5) * 36; line(g, fx - 110, gy, fx + 110, gy); }
-        text(g, ils.ident + ' ' + ils.dme.toFixed(1), 826, 780, col, 'left', font(26));
+        if (style !== 'f22' || !rtb) text(g, ils.ident + ' ' + ils.dme.toFixed(1), 826, 780, col, 'left', font(26));
       }
     }
     // AoA bracket (gear down)
@@ -240,11 +240,11 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
       text(g, rtb ? dnm.toFixed(1) + ' NM' : pad(Math.round(dnm), 3) + '>' + pad(stpt.n, 2), 826, 700, col, 'left', font(30));
       text(g, pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), 826, 740, col, 'left', font(30));
     } else {
-      text(g, 'NAV', 80, 800, col, 'left', font(30));
-      text(g, 'STPT ' + stpt.n, 780, 760, col, 'left', font(28));
+      text(g, rtb?.target ? 'RWY' : rtb ? 'RTB' : 'NAV', 80, 800, col, 'left', font(30));
+      text(g, rtb ? rtb.target?.ident ?? stpt.icao : 'STPT ' + stpt.n, 780, 760, col, 'left', font(28));
       text(g, dnm.toFixed(1) + ' NM', 780, 800, col, 'left', font(28));
       text(g, pad(Math.floor(ttg / 60), 2) + ':' + pad(Math.floor(ttg % 60), 2), 780, 840, col, 'left', font(28));
-      text(g, 'GUN 480', 80, 840, col, 'left', font(28));
+      if (S.spec?.load?.gun != null) text(g, 'GUN ' + S.spec.load.gun, 80, 840, col, 'left', font(28));
     }
     // ------------------------------------------------ warnings
     if (S.warn.pullUp) { g.lineWidth = 6; line(g, 320, 220, 680, 580); line(g, 680, 220, 320, 580); }

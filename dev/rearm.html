@@ -44,7 +44,7 @@ section .group:last-child{margin-bottom:0}
 <main>
 <nav><strong>İRTİFA　/　COM 1</strong><div class="group"><a href="?lang=tr">TR</a><a href="?lang=en">EN</a></div></nav>
 <h1 id="title"></h1><p id="help"></p>
-<div class="controls"><select id="jet" aria-label="Aircraft"><option value="f16">F-16C</option><option value="f4">F-4E</option><option value="kaan">KAAN</option></select>
+<div class="controls"><select id="jet" aria-label="Aircraft"><option value="f16">F-16C</option><option value="f22">F-22A</option><option value="f35">F-35A</option><option value="f4">F-4E</option><option value="kaan">KAAN</option></select>
 <button id="menu" class="main"></button><button id="stop"></button></div>
 <div class="console">
 <section><div class="line">FALCON 1　⇄　LFPV <em id="status"></em></div>
@@ -60,6 +60,8 @@ import {setEnglish} from '../src/i18n/index.js';
 import {BASE_CSS,injectCSS} from '../src/ui/styles.js';
 import {el} from '../src/ui/util.js';
 import f16 from '../src/aircraft/f16/spec.js';
+import f22 from '../src/aircraft/f22/spec.js';
+import f35 from '../src/aircraft/f35/spec.js';
 import f4 from '../src/aircraft/f4/spec.js';
 import kaan from '../src/aircraft/kaan/spec.js';
 import {rearmRadio} from '../src/weapons/rearm-radio.js';
@@ -87,10 +89,12 @@ $('events').textContent=say('YER EKİBİ','GROUND CREW');
 $('warn').textContent=say('HUD MESAJLARI','HUD MESSAGES');
 const base={icao:'LFPV',name:'Vélizy-Villacoublay Air Base',id:'09/27',distance:9600};
 const aircraft=()=> $('jet').value;
-const spec=()=>({f16,f4,kaan})[aircraft()];
-const original=()=>({f16:'1:aim120c',f4:'som',kaan:'ic'})[aircraft()];
+const spec=()=>({f16,f22,f35,f4,kaan})[aircraft()];
+const original=()=>({f16:'1:aim120c',f22:'aim9m',f35:'ic',f4:'som',kaan:'ic'})[aircraft()];
 const examplesByJet={
   f16:'1:aim120c,9:aim120c,2:aim9x,3:mk82,4:tank370',
+  f22:'1:aim9x,2:aim120c,3:aim120c,6:aim120c,7:aim120c,8:aim9m',
+  f35:'1:aim9x,4:gbu12,5:aim120c,7:aim120c,8:aim120c,11:aim9x',
   f4:'21:aim9m,3:aim7,4:aim7,8:som',
   kaan:'4:gokdogan,9:somj,10:somj,8:bozdogan,11:gokdogan',
 };
