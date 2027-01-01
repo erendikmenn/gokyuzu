@@ -218,7 +218,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
     survey=uploads;
     surface=settledSurface(uniforms,uploads?.revision);
     clock+=dt;
-    if(group.visible)materials.visit(point.lat,point.lon);
+    if(group.visible){materials.visit(point.lat,point.lon);materials.warm();}
     const agl=Math.max(0,point.altitudeM-(stats.meanHeight||0));
     const scale=Math.max(.4,ctx.quality?.cityLodScale??1);
     canopy.update(agl,dt);

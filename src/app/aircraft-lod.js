@@ -410,12 +410,12 @@ export async function rigStandIn(skeleton, createRig, lodScene, airborne = false
   const lodParts = airborne && gearInOneMesh(lodScene) ? graftLodInAir(root, await skeleton(), createRig, lodScene) : graftLod(root, lodScene, { airborne });
   const rig = createRig(root), { legs } = lodParts;
   if (legs.length) {
-    // (these legs are stiff: in the air the rig would let its struts down, and the F-4's leg doors with them, off the wheels)
+    // (these legs are stiff: in the air and on touching down the rig would move its struts, and the F-4's leg doors with them, off the wheels.
+    // What the wheels really carry stays in `loads`: the F-4's brake chute waits for the nose wheel)
     const update = rig.update, state = {};
     rig.update = (dt, v, ...rest) => {
       for (const m of legs) m.visible = v.gear > 0.02;
-      Object.assign(state, v);
-      if (!v.onGround) state.gearCompression = STANDING.gearCompression;
+      Object.assign(state, v, { loads: v.gearCompression, gearCompression: STANDING.gearCompression });
       return update.call(rig, dt, state, ...rest);
     };
   }

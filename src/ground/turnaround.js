@@ -8,7 +8,7 @@ import { $t } from '../i18n/index.js';
 // zero-fuel weight. Only bags moved and fuel delivered count, even on cancellation.
 const idle = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
 
-export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, planDeparture, planInbound, manifest = {}, load }) {
+export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, planDeparture, planInbound, manifest = {}, load, easeThrottle }) {
   const mass = f.spec.mass;
   const cmd = (op, value) => f.command('ground', { op, value });
   const t = {
@@ -50,7 +50,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     flaps.wait=1.2;
   }
   function releaseArrival(note='',follow=false) {
-    flaps=null;
+    flaps=null;aided=undefined;
     const d=t.driver;
     const cleared=t.atc?.cleared || t.phase==='taxiIn' || t.phase==='taxiStop';
     t.manualGuide=follow && cleared && d && t.leg && !d.blocked && d.current() ? d.guide(t.leg) : null;
@@ -268,6 +268,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     }
   }
 
+  let aided;   // the stop assist's own lever, while it works
   function control(input, dt) {
     if (t.phase === 'done') return input;
     if (f.crashed || !f.onGround || f.ditched) { cancel(); return input; }
@@ -279,7 +280,10 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         t.manualGuide=null;
         t.inboundHint=$t('Hat değişti. Durup yeniden izin iste.');
       }
-      return stopAssist(f, t.guide, input);
+      const out=stopAssist(f, t.guide, input, dt, aided);
+      aided=out===input ? undefined : out.throttle;
+      if(out.throttle<input.throttle)t.eased=true;
+      return out;
     }
     if (t.phase==='brakeIn') {
       // The player requested an automatic taxi. Bring the rollout to a
@@ -318,7 +322,11 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
       if (lever || Math.abs(input.yaw)>.10 || input.brake>.05) {
         if(t.lane.inbound) releaseArrival($t('Taksi kontrolü sende.'),true);
         else departManually($t('Taksi kontrolü sende.'));
-        return {...input,throttle:lever && !input.brake ? input.throttle : 0};
+        // The pedals cut the thrust. Steering alone leaves the lever where the
+        // driver had it, to be eased back until the pilot moves it.
+        if(input.brake>0)return {...input,throttle:0};
+        if(!lever)easeThrottle();
+        return input;
       }
       moveFlaps(dt);
       const cmd=d.control(t.guide.p,dt,t.leg);

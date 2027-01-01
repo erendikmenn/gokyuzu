@@ -17,9 +17,9 @@
 //
 // Fixed wing, phase by phase:
 //   ground      stick sideways = nose-wheel steering (no aileron on the wheels: wing-tip strikes on the take-off roll
-//               were the most common phone crash); the first throttle push goes to take-off power (lever moved, the
-//               player sees it); centreline tracking on the take-off roll and the landing roll-out; no nose-up before
-//               VR − 3 kt; at VR "Burnu kaldır": holding pitch-up rotates to a safe attitude (below the tail-strike
+//               were the most common phone crash); the first throttle push on a runway goes to take-off power (lever moved,
+//               the player sees it; on the apron and the taxiways the lever stays the player's); centreline tracking on
+//               the take-off roll and the landing roll-out; no nose-up before VR − 3 kt; at VR "Burnu kaldır": holding pitch-up rotates to a safe attitude (below the tail-strike
 //               angle), a runway running out rotates by itself.
 //   initial     lift-off → the flight law: climb attitude, wings level (≤ 10°), gear-up cue at a positive rate.
 //   flight      assisted law: stick = flight-path rate (pitch) and roll rate; released = hold, then level (wings level,
@@ -129,6 +129,22 @@ export function runwayUnder(runways, x, z, psi) {
 }
 
 /**
+ * May a take-off roll begin here? On a runway, pointing along it within 20° (a high-speed exit leaves at 30°). On the apron and the taxiways the
+ * lever stays where the player puts it. Without `psi`: is the point still on a runway or its edge? Where no runway is known within 5 km (an empty
+ * world, a field without data) nothing tells a taxiway from a runway: any ground will do.
+ */
+export function rollsFrom(runways, x, z, psi = null) {
+  let near = false;
+  for (const e of runwayEnds(runways)) {
+    const vx = x - e.px, vz = z - e.pz, along = vx * e.dx + vz * e.dz, lat = Math.abs(vx * -e.dz + vz * e.dx);
+    if (along > -5000 && along < e.length + 5000 && lat < 5000) near = true;
+    if (along < -60 || along > e.length + 60 || lat > e.width / 2 + (psi === null ? 20 : 0)) continue;
+    if (psi === null || Math.abs(wrapPi(psi - e.course)) <= 20 * DEG) return true;
+  }
+  return !near;
+}
+
+/**
  * Pick the runway end for "İnişe geç": an end whose final the aircraft is already on (findApproach), else the end with
  * the shortest way to its gate (distance + the turns on the way there, 1 km per 45°). With a `world`: finalClear only.
  * `want`: names of the ends asked for (a mission's landing), tried first in the same way, their order deciding between equals; one
@@ -204,7 +220,7 @@ class FixedWingAssist {
     if (!on) { this.cancelApproach(true); this.at.on = false; this.cue = ''; this.prot = ''; }
     else if (!(this.m.wow || this.m.onGround)) {   // switched on in the air (settings): from the present flight, no climb-out
       this.phase = this.m.fcs.st.blend > 0.95 ? 'flight' : 'initial'; this.climbout = false; this.theta0 = this.m.ad.theta;
-    }
+    } else this.lastLever = this.m._lever ?? 0;   // (a lever that stands there already is no push)
     this.lawT = -1;
   }
 
@@ -424,12 +440,12 @@ class FixedWingAssist {
         if (lever < 0.08) m.sys.parkingBrake = true;          // stays put until the throttle moves (the model releases it)
         if (this.app) { this.app = null; this._emit('landed', { runway: this.rw ? this.rw.name : '' }); }
       }
-    } else if (this.phase === 'ground' && lever > 0.12 && gs < 30 && !dead) {
+    } else if (this.phase === 'ground' && !dead && (lever >= this.toPower - 0.03 || lever > 0.12 && this._rolls(world, ad.psi))) {   // (a lever up there is the player's own take-off: protected anywhere)
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
-    } else if (this.phase === 'takeoff' && gs < 2 && lever < 0.1) this.phase = 'ground';
+    } else if (this.phase === 'takeoff' && (gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway)
     // ---- throttle: the first push goes to take-off power (once per roll)
-    if (this.phase === 'takeoff' && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25) {
+    if (this.phase === 'takeoff' && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25 && this._rolls(world, ad.psi)) {
       this.toSet = true;
       m.pendingThrottle = this.toPower;
       this._emit('takeoffPower');
@@ -462,7 +478,8 @@ class FixedWingAssist {
     this.cue = '';
     if (this.phase === 'takeoff') {
       const vr = m.vSpeeds.vr || 60;
-      if (lever < 0.1 && gs < 5 && !dead) this.cue = 'thr';
+      // (a lever pushed part of the way before the nose came round to the runway: nothing gave it the take-off power, the next push does)
+      if (!dead && (lever < 0.1 ? gs < 5 : !this.toSet && gs < 25 && this._rolls(world, ad.psi))) this.cue = 'thr';
       if (o.pitch < 0 && gs > 10) o.pitch = 0;  // no push on the roll (the nose wheel carries it: "wheelbarrowing")
       if (m.ias < vr - 3 * KT) {
         if (o.pitch > 0) o.pitch = 0;           // no early rotation (tail strike, a stall just after lift-off)
@@ -491,8 +508,13 @@ class FixedWingAssist {
       else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)
       else if (!m.sys.autobrake && this.touchT > 1 && gs > 0.3 && o.brake < 0.6) o.brake = 0.6;   // wheel brakes to a stop
       if (o.pitch > 0 && m.ias < (m.vSpeeds.vr || 60) - 10 * KT) o.pitch *= 0.5;
-    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world)) this.cue = 'thr';
+    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world) && this._rolls(world, ad.psi)) this.cue = 'thr';
     return o;
+  }
+
+  _rolls(world, psi) {
+    const m = this.m;
+    return !(world && world.runways) || rollsFrom(world.runways, m._pos.x, m._pos.z, psi);
   }
 
   _onRunway(world) {

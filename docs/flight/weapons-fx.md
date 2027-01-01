@@ -1,6 +1,7 @@
 # Flame, smoke, bursts and their sound
 
-Pieces of picture and sound in `src/weapons/fx/`, seen and heard on `dev/weapons-fx.html` only: no flight uses them. The page's sounds as
+Pieces of picture and sound in `src/weapons/fx/`, seen and heard on `dev/weapons-fx.html`, and with
+the [targets](targets.md) on `dev/targets.html`: no flight uses them. The page's sounds as
 files: `node tools/audio/weapons-fx-wav.mjs`, with `node tools/serve.mjs` running. Test: `tests/weapons-fx.test.mjs`.
 
 ## If they are ever used in a flight

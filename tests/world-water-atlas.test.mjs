@@ -53,8 +53,8 @@ assert.equal(mask.width,512);
 mask.close();
 const chart=await atlas({x:209,y:53,n:1});
 assert.ok(isBlueMarble(chart));
-assert.deepEqual(contexts,[undefined,{alpha:false,willReadFrequently:true}],
-  'CPU-backed upload crop only, preserve the independent transparent chart mask');
+assert.deepEqual(contexts,[{willReadFrequently:true},{alpha:false,willReadFrequently:true}],
+  'both crops in main memory, the chart mask transparent and its own');
 assert.equal(chart.calls.length,2);
 assert.equal(imageReads,1);assert.equal(coastReads,1);
 
@@ -78,7 +78,7 @@ assert.equal(paints.length,2);
 const distant=await atlas(full);
 assert.ok(isBlueMarble(distant));
 assert.notEqual(distant,chart);
-assert.deepEqual(contexts,[undefined,{alpha:false,willReadFrequently:true},{alpha:false}],
+assert.deepEqual(contexts,[{willReadFrequently:true},{alpha:false,willReadFrequently:true},{alpha:false}],
   'the full page keeps the native colour and coastline resampler');
 const again=await atlas({x:209,y:53,n:1});
 const secondWide=await atlas(full);

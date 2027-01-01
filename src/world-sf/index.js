@@ -242,6 +242,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
      *  idle, so the far city, the buildings of the fields and the ground's detail pictures come in this time instead of in the first seconds
      *  of the flight. Nothing waits for them: what is not there yet when the flight begins comes then, as before. */
     setEarly() { ctx.early = true; },
+    /** The loading screen links the programs of the scene now: what comes later has to see to its own. (On every line and device.) */
+    setLinking() { ctx.linking = true; },
     /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown.
      *  soon: its pictures go up too ('now': on every card). */
     warm: (obj, soon) => (queue ? queue.warm(obj, soon) : Promise.resolve()),
