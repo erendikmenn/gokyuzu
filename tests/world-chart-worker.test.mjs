@@ -54,8 +54,9 @@ assert.equal(workers[0].sent.length,2,'cancelled queued crop never dispatched');
 workers[0].reply();
 assert.notEqual(await last,b);
 assert.equal(crops[1].closed,1);
-assert.equal(timers.size,1);
-fire(6000);
+assert.equal(timers.size,0,'the idle worker stays for the next sheet');
+assert.ok(!workers[0].closed);
+listeners.get('pagehide')();
 assert.ok(workers[0].closed);
 assert.equal(listeners.size,0);
 
@@ -112,7 +113,8 @@ assert.equal(workers.length,3);
 fire(2000);
 workers[2].reply();
 assert.notEqual(await late,a);
-assert.deepEqual([...timers.values()].map(t=>t.ms),[6000]);
+assert.equal(timers.size,0);
+assert.ok(!workers[2].closed);
 
 const blocked=chartWater(a,tile),waiting=chartWater(b,tile);
 await yieldTurn();
@@ -130,7 +132,7 @@ assert.equal(timers.size,0);
 assert.equal(listeners.size,0);
 assert.equal(crops.length,9,'one retry only, for the transferred crop');
 assert.ok(crops.every(c=>c.width===0||c.closed===1));
-console.log('PASS shared coastline worker, abort, old replies, idle release, page exit and CPU fallback');
+console.log('PASS shared coastline worker, abort, old replies, idle wait, page exit and CPU fallback');
 
 // The constructor may be blocked by policy even on an otherwise capable
 // browser. A closed chart must relinquish the partial canvas and avoid a
