@@ -117,8 +117,6 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(gate)gate.inbound=on;
   };
   const arrived=()=>{called=false;guideIn(field,false);};
-  // No call button where the only stand is on bare ground.
-  const callable=()=>{const apt=nearby(world,f);return !!apt && !apt.bare;};
   const cabAt=(apt,stop)=>apt.gate ? apt.cab : cabPosition(apt.meta,stop);
   function setBay(apt,stop,pause=null) {
     if (bay===apt && berth?.ref===stop?.ref) return;
@@ -195,6 +193,9 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if (f.groundSpeed * KT > 10) return $t('Yer hizmetleri 10 kt ve altında açılır.');
     if (state.landing?.awaitingResult || state.landing?.ending) return $t('Yer hizmetleri için iniş sonucunu bekle.');
     if (f.engines.some(e => e.fire || e.failed)) return $t('Motor arızası nedeniyle yer hizmetleri kullanılamıyor.');
+    // The only stand is on bare ground. The panel keeps asking: the pavement
+    // of a regional field can arrive after the landing.
+    if (nearby(world, f)?.bare) return $t('Uygun ve boş park yeri bulunamadı.');
     return '';
   }
 
@@ -301,7 +302,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       }
       field = allocator = trip = null;
     }
-    panel.reset(show && f.onGround && !f.crashed && !f.ditched && callable());
+    panel.reset(show && f.onGround && !f.crashed && !f.ditched && !!nearby(world,f));
     if(suspended && checkReturn())panel.returnToRunway(suspended.ticket.id);
   }
 
@@ -313,7 +314,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     const names = [f.spec.id, f.spec.name, f.spec.name.replace(/^(Airbus|Boeing) /, '')];
     if (!names.some((name) => name.toLowerCase() === id.toLowerCase())) return false;
     const apt = nearby(world, f);
-    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground || apt.bare) return false;
+    if (!apt || apt.meta.icao !== icao.toUpperCase() || !apt.ground) return false;
     const stands = createStandAllocator(apt.meta);
     const stop = stands.reserve(f.spec, { from: f.position, back: PUSH + 3, clear: (s) =>
       (!start || (start === 'remote' ? s.cls === 'remote' : start === s.ref)) && clearStrip(apt, world, f.spec, s, PUSH + 3) });
@@ -604,7 +605,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
     if(trip)return;
     arrival=atc.announce(true,info);
     queueMicrotask(() => {
-      if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(callable());
+      if(!trip && f.onGround && !f.crashed && !f.ditched)panel.reset(!!nearby(world,f));
     });
   });
   finish();
