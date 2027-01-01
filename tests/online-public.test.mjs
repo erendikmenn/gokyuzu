@@ -48,7 +48,7 @@ try {
   assert.equal((await ask('/health', {})).status, 200);
   assert.deepEqual(await ask('/online', headers), { status: 200, allow: SITE, body: JSON.stringify({ online: true, members: { url: `${issuer}/`, client: 'app' } }) });
   assert.deepEqual(await ask('/online', { ...headers, Origin: 'https://else.example' }), { status: 403, allow: undefined, body: '{}' });
-  const line = async () => { const ws = new WebSocket(`ws://${base}/online`, { headers }); ws.said = []; ws.on('message', (d) => ws.said.push(JSON.parse(d))); await once(ws, 'open'); return ws; };
+  const line = async () => { const ws = new WebSocket(`ws://${base}/online`, { headers }); ws.said = []; ws.on('error', () => {}); ws.on('message', (d) => ws.said.push(JSON.parse(d))); await once(ws, 'open'); return ws; };
   const enter = (ws, o) => ws.send(JSON.stringify({ type: 'enter', version: VERSION, name: 'Somebody', aircraft: 'f16', mode: 'armed', create: { map: 'sf', night: false, spawn: 'KSFO-28R' }, ...o }));
   const until = async (f) => { for (let i = 0; i < 300; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 10)); } assert.fail(String(f)); };
   const a = await line(); enter(a, {}); await until(() => a.said.length); assert.deepEqual(a.said[0], { type: 'no', why: 'member' });
@@ -56,6 +56,9 @@ try {
   assert.equal(a.said[1].type, 'welcome'); assert.equal(a.said[1].players[0].name, 'Ada', 'the name of the account, not of the message');
   const b = await line(); enter(b, { session: token({ sub: 'u-2', nickname: 'Can' }) }); await until(() => b.said.length); assert.equal(b.said[0].why, 'busy', 'the server holds one room only');
   const c = await line(); let code = 0; c.on('close', (x) => { code = x; }); for (let i = 0; i < 8; i++) { enter(c, { session: 'x' }); await new Promise((r) => setTimeout(r, 20)); } await until(() => code); assert.equal(code, 1008, 'somebody who keeps trying is sent away');
+  // lines without a session have a small share of each address; those who are in do not count
+  const idle = []; let shut = 0; for (let i = 0; i < 12; i++) await line().then((w) => idle.push(w), () => shut++);
+  assert.ok(idle.length <= 8 && shut >= 4, `${idle.length} open, ${shut} shut`); for (const w of idle) w.terminate();
   a.close(); b.close();
 } finally { run.kill(); keys.close(); }
 console.log('online-public ok');

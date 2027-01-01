@@ -1,7 +1,7 @@
 // The room server on the internet (docs/arch/online-server.md): built into one file by build.mjs, run by systemd behind Caddy.
 // Settings come from the environment: PORT, ORIGINS (comma separated), LOG_DIR, AUTH_ISSUER and AUTH_CLIENT (without them nobody gets
 // in, unless OPEN=1: the line tests before there are members), GEO_CITY and GEO_ASN (.mmdb files), ROOMS (how many at once).
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { Reader } from 'mmdb-lib';
 import { createVerifier } from './auth.mjs';
@@ -12,7 +12,9 @@ import { attachOnline } from './server.mjs';
 
 const E = process.env, port = Number(E.PORT || 8080);
 const open = (file) => { try { return file ? new Reader(readFileSync(file)) : null; } catch (e) { console.error('[online] geo:', e.message); return null; } };
-const cities = open(E.GEO_CITY), nets = open(E.GEO_ASN);
+let cities = open(E.GEO_CITY), nets = open(E.GEO_ASN), geoAt = Date.now();
+// (a new one comes every month)
+setInterval(() => { const newer = (f) => { try { return statSync(f).mtimeMs > geoAt; } catch { return false; } }; if (newer(E.GEO_CITY) || newer(E.GEO_ASN)) { geoAt = Date.now(); cities = open(E.GEO_CITY) || cities; nets = open(E.GEO_ASN) || nets; } }, 3600000).unref();
 const place = (ip) => { const c = cities?.get(ip), n = nets?.get(ip); return { city: c?.city?.names?.en ?? null, country: c?.country?.iso_code ?? null, net: n?.autonomous_system_organization ?? null }; };
 if (!E.AUTH_ISSUER && E.OPEN !== '1') { console.error('[online] AUTH_ISSUER is missing'); process.exit(1); }
 

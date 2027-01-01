@@ -1,7 +1,3 @@
-data "aws_ssm_parameter" "image" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
-}
-
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -13,8 +9,9 @@ data "aws_iam_policy_document" "assume" {
 }
 
 resource "aws_iam_role" "rooms" {
-  name_prefix        = "${var.name}-"
-  assume_role_policy = data.aws_iam_policy_document.assume.json
+  name_prefix          = "${var.name}-"
+  assume_role_policy   = data.aws_iam_policy_document.assume.json
+  permissions_boundary = "arn:aws:iam::${var.account_id}:policy/${var.name}-machine-boundary" # (bootstrap/)
 }
 
 resource "aws_iam_role_policy_attachment" "ssm" {
@@ -44,6 +41,18 @@ data "aws_iam_policy_document" "rooms" {
     resources = ["${aws_s3_bucket.store.arn}/logs/*", "${aws_s3_bucket.store.arn}/certificate/*"]
   }
   statement {
+    sid       = "GiveUp"
+    actions   = ["autoscaling:SetInstanceHealth"]
+    resources = ["arn:aws:autoscaling:${var.region}:${var.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.name}-*"]
+  }
+  # (the managed policy for Systems Manager reads every parameter of the account)
+  statement {
+    sid       = "NoParameters"
+    effect    = "Deny"
+    actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath", "ssm:GetParameterHistory"]
+    resources = ["*"]
+  }
+  statement {
     sid       = "Beat"
     actions   = ["cloudwatch:PutMetricData"]
     resources = ["*"]
@@ -67,7 +76,7 @@ resource "aws_iam_instance_profile" "rooms" {
 
 resource "aws_launch_template" "rooms" {
   name_prefix            = "${var.name}-"
-  image_id               = data.aws_ssm_parameter.image.insecure_value
+  image_id               = "resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64" # (looked up by each new machine: a new image is no change here)
   instance_type          = var.instance_type
   update_default_version = true
   user_data = base64encode(templatefile("${path.module}/boot.sh", {
@@ -92,9 +101,12 @@ resource "aws_launch_template" "rooms" {
       delete_on_termination = true
     }
   }
-  tag_specifications {
-    resource_type = "instance"
-    tags          = { Name = var.name, project = var.name }
+  dynamic "tag_specifications" {
+    for_each = ["instance", "volume"]
+    content {
+      resource_type = tag_specifications.value
+      tags          = { Name = var.name, project = var.name }
+    }
   }
 }
 
@@ -113,6 +125,14 @@ resource "aws_autoscaling_group" "rooms" {
   instance_maintenance_policy {
     min_healthy_percentage = 0
     max_healthy_percentage = 100
+  }
+  # A changed setting makes a new machine at once: with the old one left running, `open` would stay open.
+  instance_refresh {
+    strategy = "Rolling"
+    preferences {
+      min_healthy_percentage = 0
+      max_healthy_percentage = 100
+    }
   }
   depends_on = [aws_route_table_association.rooms, aws_iam_role_policy.rooms, aws_iam_role_policy_attachment.ssm]
 }

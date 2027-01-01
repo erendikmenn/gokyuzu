@@ -13,7 +13,7 @@ import { sharedLoad } from '../../src/weapons/carry.js';
 import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, STATE, STATES, PING, RECORD, FLAG, LINES_MS, REPORT_MS, REPORT } from '../../src/online/protocol.js';
 
 export const LIMITS = {
-  rooms: 100, roomsPerIp: 10, roomsPerIpMs: 600000,   // rooms at once; made from one address in ten minutes
+  rooms: 100, roomsPerIp: 10, roomsPerMember: 3, roomsPerIpMs: 600000,   // rooms at once; made from one address, by one member in ten minutes
   entriesPerSec: 1, entryBurst: 60,                    // coming in, from one address
   statesPerSec: 80, stateBurst: 80, textsPerSec: 2, textBurst: 12, strikes: 600,   // (a connection that goes on over its limits is closed)
   strikeFade: 1,                    // strikes forgotten in a second: a line that stalls now and then is no flood
@@ -51,11 +51,25 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
     if (!entries.has(ip)) { if (entries.size >= 1000) entries.clear(); entries.set(ip, bucket(L.entriesPerSec, L.entryBurst, now)); }
     return entries.get(ip)();
   }
-  function mayMake(ip) {
-    const t = now(), mine = (made.get(ip) || []).filter((x) => t - x < L.roomsPerIpMs);
-    if (rooms.size >= L.rooms || mine.length >= L.roomsPerIp) return false;
-    mine.push(t); made.set(ip, mine);
+  function mayMake({ ip, member }) {
+    const t = now(), keys = [[ip, L.roomsPerIp], ...(member ? [[`member ${member.id}`, L.roomsPerMember]] : [])];
+    const lists = keys.map(([k]) => (made.get(k) || []).filter((x) => t - x < L.roomsPerIpMs));
+    if (lists.some((l, i) => l.length >= keys[i][1])) return false;
+    if (rooms.size >= L.rooms) {      // (an empty room is kept for those who come back, not before those who want to fly now)
+      let old = null; for (const r of rooms.values()) if (!r.places.some((p) => p) && (!old || r.emptyAt < old.emptyAt)) old = r;
+      if (!old) return false;
+      rooms.delete(old.id);
+    }
+    lists.forEach((l, i) => { l.push(t); made.set(keys[i][0], l); });
     return true;
+  }
+  /** A member flies in one place at a time: the one they had is given up, or taken over in the same room. */
+  function onlyHere(member, target) {
+    for (const r of rooms.values()) for (const p of r.places) {
+      if (!p || p.member !== member.id || r === target) continue;
+      const old = p.conn; p.conn = null; r.places[p.slot] = null; old?.close(4001); everyone(r);
+    }
+    return target.places.find((p) => p && p.member === member.id);
   }
   function packet(records) {
     const out = new Uint8Array(2 + records.length * RECORD);
@@ -85,16 +99,17 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       const c = m.create || (known && !target && m.reopen);
       if (c) {
         if (typeof c !== 'object' || !ROOM_MAPS.includes(c.map) || typeof c.spawn !== 'string' || !SPAWN.test(c.spawn)) return no('bad');
-        if (!mayMake(conn.ip)) return no('busy');
+        if (!mayMake(conn)) return no('busy');
         target = { id: m.create ? newId() : m.room, map: c.map, night: c.night === true, spawn: c.spawn, places: Array(MAX_PLAYERS).fill(null), emptyAt: now() };
         rooms.set(target.id, target); log('open', conn, { map: c.map, reopened: !m.create });
       } else if (!target) return no('gone');
-      let place = target.places.find((p) => p && typeof m.token === 'string' && same(m.token, p.token));
+      let place = target.places.find((p) => p && typeof m.token === 'string' && same(m.token, p.token) && (!conn.member || p.member === conn.member.id));
+      if (conn.member) place = onlyHere(conn.member, target) || place;
       if (place) { const old = place.conn; place.conn = null; old?.close(4001); place.last = null; }        // (the same player again: the older line is dead or another tab)
       else {
         const slot = target.places.indexOf(null);
         if (slot < 0) return no('full');
-        place = target.places[slot] = { slot, token: newId(), pending: [], last: null, at: 0, epochAt: -1e9 };
+        place = target.places[slot] = { slot, token: newId(), pending: [], last: null, at: 0, epochAt: -1e9, member: conn.member?.id ?? null };
       }
       Object.assign(place, { name: name.name || `Pilot ${place.slot + 1}`, aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, pending: [], leftAt: 0 });
       room = target; me = place; log('enter', conn, { room: room.id, member: conn.member?.id ?? null, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });

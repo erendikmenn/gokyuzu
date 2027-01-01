@@ -114,7 +114,7 @@ With loss the others are up to 0.35 s late: on a WebSocket every lost piece hold
 
 | Line | When | Holds |
 | --- | --- | --- |
-| `open`, `enter`, `mode`, `leave`, `closed`, `refused` | as it happens | name, aircraft, map, city, provider, browser and system by name; why a line closed and how long it was open |
+| `open`, `enter`, `mode`, `leave`, `closed`, `refused` | as it happens | name, member's number (on the internet), aircraft, map, city, provider, browser and system by name; why a line closed and how long it was open |
 | `line` | every 10 s for each player | the server's own pings (quickest, p50, p95, worst, jitter), records a second, bytes, bytes owed |
 | `report` | every 10 s from each page | its pings, how late the others were drawn (`behind`: an estimate that takes both ways as equal, below 0 when ahead), how far each new record moved the picture (`off`, metres: measured), how far past their records, records that never came (by their count), times somebody froze or went, frames a second, longest frame (`REPORT` in `src/online/protocol.js`: numbers only, within limits) |
 | `server` | every 10 s | rooms, connections, processor, memory, step, event loop, traffic |

@@ -4,11 +4,12 @@ One machine in the AWS Local Zone in Istanbul runs the rooms of `docs/arch/onlin
 
 | Part | What |
 | --- | --- |
-| Machine | `c7i.large`, 2 processors, 4 GB, Amazon Linux 2023, in an Auto Scaling group of exactly one: a broken machine is replaced in a few minutes, and the rooms on it end |
+| Machine | `c7i.large`, 2 processors, 4 GB, Amazon Linux 2023, in an Auto Scaling group of exactly one: a broken machine, or one whose program has been silent for ten minutes after it once ran, is replaced in a few minutes, and the rooms on it end. A changed setting replaces it too |
 | Address | An Elastic IP of the Istanbul network. Each new machine takes it over as it starts, so the name never changes |
 | TLS | Caddy, with a Let's Encrypt certificate kept in the bucket |
 | Storage | One private S3 bucket in the region: the program, the certificate, the measurements (30 days) |
 | Way in | 443, and 80 for the certificate. No SSH: Systems Manager |
+| Updates | Security updates every day; on Tuesday night a restart, in an hour when no room is open |
 | Warnings | By mail: the rooms do not answer for five minutes; half and nine tenths of the month's budget |
 
 There is no load balancer: a room lives in one machine's memory, and a balancer would send its players to different ones. When one machine is too small, a small directory has to name the machine of each room, and the link leads there.
@@ -20,6 +21,13 @@ There is no load balancer: a room lives in one machine's memory, and a balancer 
 **Where the pages find it.** `ROOMS_STAGING` and `ROOMS_PRODUCTION` in `~/.config/gokyuzu/deploy.env` are built into that site's pages (`tools/deploy/rooms.mjs`), and `infra/security/headers_policy.py` lets the pages connect there. Empty: no online button.
 
 ## Setting it up
+
+**Once for each account**, by its owner: `infra/online/terraform/bootstrap` makes the bucket for the state and the user `irtifa-online-deploy`, who can make and change what carries this project's tag and name and nothing else in the account. The machine's role can never get more than a fixed limit (a permissions boundary). The user has no key: its owner gives it a password and a second factor in the console, then `aws login --profile irtifa-online`.
+
+```
+terraform -chdir=infra/online/terraform/bootstrap init
+terraform -chdir=infra/online/terraform/bootstrap apply -var-file=$HOME/.config/gokyuzu/online.tfvars      # (it warns of values it does not use)
+```
 
 The values of one account are in `~/.config/gokyuzu/online.tfvars` (from `online.tfvars.example`) and `~/.config/gokyuzu/online.backend` (`bucket`, `key`, `region`, `profile`), never in the repository. The state is in an S3 bucket of its own with versions and a lock; it holds the warning address, so the bucket is private.
 
@@ -33,13 +41,13 @@ terraform apply online.plan
 
 The first time, the mail domain comes before the rest, because the pool is refused an address that is not proved: `terraform apply -var-file=… -target=aws_sesv2_email_identity_mail_from_attributes.mail`, put the records of the output `mail_records` into the domain's DNS, wait until SES says *verified*, then apply everything. A new SES account only sends to addresses it knows: ask for production access in the console early, it is answered within about a day.
 
-Then point the host's A record at the output `address` (DNS only, not proxied) and run `tools/online/deploy.sh`. Confirm the mail AWS sends for the warnings. For the budget to see this project alone, activate the cost allocation tag `project` in the billing console once.
+Do it with `-var running=false` at first: a machine that starts before its name points at it asks for a certificate in vain, and waits longer after each try. Point the host's A record at the output `address` (DNS only, not proxied), apply again without it, and run `tools/online/deploy.sh`. Confirm the mail AWS sends for the warnings. **The budget warns of nothing until the cost allocation tag `project` is active**: it appears in the billing console up to a day after the first apply, is switched on there once, and counts up to a day later.
 
 `running = false` takes the machine away; the address is still paid for. `tools/online/deploy.sh` puts a new version on the machine and refuses while rooms are open.
 
 ## Another account
 
-Set up as above with the other account's values, copy `logs/` if the measurements are to go along, move the A record, then `terraform destroy` in the old one (the pool is protected: `prevent_destroy` and `deletion_protection` are taken out by hand). The certificate is made anew. Members move as a list of addresses and names imported into the new pool; with no passwords to lose, they only sign in once more. Their numbers change.
+Set up as above with the other account's values, copy `logs/` if the measurements are to go along, move the A record, then empty the bucket and `terraform destroy` in the old one (the pool is protected: `prevent_destroy` and `deletion_protection` are taken out by hand). The certificate is made anew. Members move as a list of addresses and names imported into the new pool; with no passwords to lose, they only sign in once more. Their numbers change.
 
 ## Cost
 

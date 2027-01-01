@@ -33,7 +33,7 @@ resource "aws_budgets_budget" "month" {
   time_unit    = "MONTHLY"
   cost_filter {
     name   = "TagKeyValue"
-    values = ["user:project$${var.name}"]
+    values = [format("user:project$%s", var.name)]
   }
   dynamic "notification" {
     for_each = { half = 50, most = 90 }

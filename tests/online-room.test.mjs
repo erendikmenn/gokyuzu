@@ -114,4 +114,18 @@ alone.say({ type: 'leave' }); assert.equal(alone.closed, 1000);
 t += LIMITS.emptyMs - 10; rooms.tick(); assert.ok(rooms.info(id)); t += 20; rooms.tick(); assert.equal(rooms.info(id), null);
 for (let i = 0; i < 2 * LIMITS.rooms; i++) player(`10.8.0.${i}`).enter({ create });
 assert.equal(rooms.size, LIMITS.rooms, 'and not from many addresses either');
+
+// ---- members: three rooms in ten minutes, one place at a time, and an empty room makes way when the server is full
+{
+  const few = createRooms({ now: () => t, limits: { ...LIMITS, rooms: 2 } });
+  const member = (id, ip) => { const p = { texts: [], closed: null }; p.link = few.open({ ip, member: { id }, waiting: () => 0, close: (c) => { p.closed = c; p.link.closed(); }, send: (d) => { if (typeof d === 'string') p.texts.push(JSON.parse(d)); } }); p.enter = (o) => { p.link.message(Buffer.from(JSON.stringify({ type: 'enter', version: VERSION, name: id, aircraft: 'f16', mode: 'unarmed', ...o })), false); return p.texts.findLast((m) => m.type === 'welcome' || m.type === 'no'); }; return p; };
+  const one = member('ada', '10.1.0.1'), first = one.enter({ create }), two = member('ada', '10.1.0.2'), second = two.enter({ create });
+  assert.equal(second.type, 'welcome'); assert.equal(one.closed, 4001, 'the older line of the same member goes'); assert.equal(few.info(first.room).free, 8);
+  const can = member('can', '10.1.0.3'); assert.equal(can.enter({ create }).type, 'welcome', 'the empty room makes way'); assert.equal(few.info(first.room), null);
+  const again = member('ada', '10.1.0.4').enter({ room: second.room }); assert.equal(again.slot, second.slot, 'the same room: the same place, without its token'); assert.equal(two.closed, 4001);
+  assert.equal(member('ece', '10.1.0.5').enter({ create }).why, 'busy', 'rooms with people in them stay');
+  const thief = member('ece', '10.1.0.5').enter({ room: second.room, token: again.token }); assert.notEqual(thief.slot, again.slot, "another member's token opens nothing");
+  const many = createRooms({ now: () => t }), made = Array.from({ length: 5 }, (_, i) => { let said = null; const l = many.open({ ip: `10.2.0.${i}`, member: { id: 'x' }, waiting: () => 0, close: () => {}, send: (d) => { if (typeof d === 'string') said ||= JSON.parse(d); } }); l.message(Buffer.from(JSON.stringify({ type: 'enter', version: VERSION, name: 'x', aircraft: 'f16', mode: 'unarmed', create })), false); return said.type; });
+  assert.deepEqual(made, ['welcome', 'welcome', 'welcome', 'no', 'no'], 'from whatever address');
+}
 console.log('online-room ok');
