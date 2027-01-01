@@ -84,7 +84,7 @@ On a Mac mini (M4), everything on the one machine, other work running beside it,
 
 About 110 to 200 more draw calls. The card's times come from a browser that lowers its clock when there is little to do: compare within a row's kind only. One of several earlier looks, with other programs busy, had a single wait of 0.2 s while seven came in at once at night.
 
-**Seven coming at once on Windows** (Chrome, Direct3D 11, 1920 × 1080, 1 January 2027, three entries each way in turns, ten seconds from the first one): the longest frame was 145 to 158 ms on a GeForce RTX 3060 at high and 121 to 182 ms on the processor's own Radeon at low, and is 30 to 36 ms on both. three's `compileAsync` waits for the last program of a material only; the NF-5's canopy has two, and the frame that first drew it waited for the other (`src/core/shadow-programs.js`).
+**Seven coming at once on Windows** (Chrome, Direct3D 11, 1920 × 1080, 1 January 2027, three entries each way in turns, ten seconds from the first one): the longest frame was 145 to 158 ms on a GeForce RTX 3060 at high and 121 to 182 ms on the processor's own Radeon at low, and is 30 to 36 ms in four of six and 49 and 55 ms in the others. Joined while the big map was open, they cost 61 and 30 ms when it closed. three's `compileAsync` waits for the last program of a material only; the NF-5's canopy has two, and the frame that first drew it waited for the other (`src/core/shadow-programs.js`).
 
 **The line** (`tools/online/measure.mjs`, eight players weaving at up to 11 g, 20 s for each line, one run, loss made as TCP shows it, in both directions). Off the path and attitude are against the moment that was meant to be shown:
 
