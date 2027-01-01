@@ -263,7 +263,7 @@ const surveyed={
   'building-63':[16,300,485,515,641,1604,4370],
   'cctv-headquarters':[3194,3415,8367,9296],
   'citic-tower':[6170],
-  'birds-nest':[167,167,167,169,173,174,184,696,877,928,955,2293,2399,2496,2591,2684,3319,3912,4554,4790,6553,6576,6833,8577,9628,12820,14131],
+  'birds-nest':[167,167,169,173,174,184,696,877,928,955,2293,2399,2496,2591,2684,3319,3912,4554,4790,6553,6576,6833,8577,9628,12820,14131],
   'grand-theatre':[27681],
   'forbidden-city':{count:85,total:73522},
   'meridian-gate':{count:80,total:25937},
@@ -508,7 +508,7 @@ function checkSkirt(site,grid,angle) {
 // Shanghai Tower are a thin parapet, a canopy is missing at the foot of Lotte
 // World Tower, and low rooms around the National Stadium are not drawn.
 const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
-  'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,174,184],
+  'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,173,174,184],
   // The lantern over the shaft of the minaret, narrower than its part.
   'hassan-ii':[285]};
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
@@ -522,7 +522,7 @@ const open=[10437,21260,1003,45130];
 // Meridian Gate, the lake side of the opera, the sloping roof of CCTV and the
 // seams of Lotte differ by some metres. The splayed legs of the mast next to
 // N Seoul Tower are an open lattice below its first landing.
-const loose={'shanghai-tower':{486:310,1817:1120,2877:320,6534:440},'birds-nest':{928:570,2293:435,2684:415,4554:1720,8577:2550,9628:505,12820:3150},
+const loose={'shanghai-tower':{486:310,1817:1120,2877:320,6534:440},'birds-nest':{8577:380,12820:390},
   'shanghai-wfc':{12545:465},'forbidden-city':{1787:430},'meridian-gate':{1628:420},gyeongbokgung:{4641:450},'grand-theatre':{27681:3080},
   'cctv-headquarters':{9296:3420},'n-seoul-tower':{473:225},'lotte-world-tower':{4208:445,4463:635}};
 // Parts of a palace of less than 130 m² are left out: ramps, guard rooms, side

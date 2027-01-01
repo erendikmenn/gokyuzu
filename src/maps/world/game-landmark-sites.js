@@ -260,7 +260,7 @@ export const landmarkSites = [
     parts: [[-52.8,-5.6,16,75],[-34,-3,5,12]] },
   { id: 'cctv-headquarters', lon: 116.4579678, lat: 39.9138112, bearing: 0, bounds: [80,83], detailM: 2600 },
   { id: 'citic-tower', lon: 116.4602352, lat: 39.9115013, bearing: 0, bounds: [41,41], detailM: 3200 },
-  { id: 'birds-nest', lon: 116.3902864, lat: 39.991416, bearing: 0, bounds: [150,168], detailM: 2600 },
+  { id: 'birds-nest', lon: 116.3902864, lat: 39.991416, bearing: 0, bounds: [151,168], detailM: 2600 },
   { id: 'grand-theatre', lon: 116.3835494, lat: 39.9033432, bearing: 0, bounds: [107,73], detailM: 2200 },
   { id: 'forbidden-city', lon: 116.3908148, lat: 39.9158959, bearing: 357.8, bounds: [64,52], detailM: 2600, parts: [[0,-64.5,20,20],[0,-123.5,60,30],[109,113,14,26],[-109,113,14,26],[0,215,37,20],[-2,74,14,6],[-2,-154,14,9],[-4,-58,37,4],[-3,195,12,6],[-3,235,12,4],[113,84,3,3],[-116,85,3,3],[-91,110,3,4],[-68,14,2,4],[64,14,2,4],[64,-121,2,4],[-67,-121,2,4]] },
   { id: 'meridian-gate', lon: 116.3909856, lat: 39.9124791, bearing: 357.8, bounds: [64,16], detailM: 2200, sinkM: 1.5, parts: [[51,50,13,45],[-51,50,13,45],[0,30,32,16],[-67,-4,3,8],[66,-4,3,8]] },
