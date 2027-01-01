@@ -538,13 +538,13 @@ export async function loadFdmWasm(source) {
       this._order = [];
       this._searchNames = new Map();
     }
-    setStores(delta, curve) {
+    setStores(delta, curve, tanks = 0) {
       this._enter();
       try {
         const bytes = curve.length * 8, p = ex.gk_alloc(bytes);
         try {
           mem().set(curve, p >> 3);
-          return !!this._f.stores(this.h, delta, p, curve.length);
+          return !!this._f.stores(this.h, delta, p, curve.length, tanks);
         } finally { ex.gk_free(p, bytes); }
       } finally { this._leave(); }
     }

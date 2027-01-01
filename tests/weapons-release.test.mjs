@@ -97,6 +97,19 @@ for (const make of factories) {
   assert.equal(v.mass, original);
   assert.equal(v.spec.aero.CD0Mach.y[0], drag);
   assert.ok(!f16.load);
+  const heavier = inventory('f16', 'yerli');
+  assert.equal(v.command('rearm', heavier.flight), false);
+  v.reset({ ...start, altitude: undefined, speed: 0 }, world);
+  const groundMass = v.mass, groundFuel = v.fuel;
+  assert.equal(v.command('rearm', heavier.flight), true);
+  assert.equal(v.fuel, groundFuel);
+  assert.equal(v.mass, groundMass + heavier.flight.mass - inv.flight.mass);
+  assert.equal(v.spec.mass.fuelCapacity, f16.mass.fuelCapacity + heavier.flight.fuel);
+  v.reset({ ...start, altitude: undefined, speed: 0 }, world);
+  assert.equal(v.command('rearm', inv.flight), true);
+  assert.equal(v.spec.mass.fuelCapacity, f16.mass.fuelCapacity);
+  assert.equal(v.fuel, Math.min(f16.mass.fuelCapacity, groundFuel + heavier.flight.fuel));
+  assert.equal(v.mass - v.fuel, groundMass - groundFuel);
   model.dispose?.();
 }
 assert.deepEqual(results[0], results.at(-1));

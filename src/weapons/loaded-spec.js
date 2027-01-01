@@ -38,14 +38,17 @@ export function loadedSpec(spec, load) {
   return copy;
 }
 
-/** Apply to the same spec object read by the instruments and createAero. A store never changes the tanks. */
-export function changeLoad(spec, load, apply) {
+export const airframe = spec => clean.get(spec) ?? spec;
+
+/** Apply to the same spec object read by the instruments and createAero. Only a ground replacement can swap tanks. */
+export function changeLoad(spec, load, apply, rearm = false) {
   const base = clean.get(spec);
-  if (!base || !Array.isArray(load?.list) || load.fuel !== spec.load.fuel || !Number.isFinite(load.mass + load.drag)) return false;
+  if (!base || !Array.isArray(load?.list) || !(load.fuel >= 0) || !Number.isFinite(load.fuel) ||
+      (!rearm && load.fuel !== spec.load.fuel) || !Number.isFinite(load.mass + load.drag)) return false;
   const next = loadedSpec(base, load);
   const curve = next.aero.CD0Mach?.y;
   if (!(next.mass.empty > 0) || !curve?.every(cd => cd > 0 && Number.isFinite(cd))) return false;
-  if (apply && !apply(next.mass.typical - spec.mass.typical, curve)) return false;
+  if (apply && !apply(next.mass.empty - spec.mass.empty, curve, next.mass.fuelCapacity - spec.mass.fuelCapacity)) return false;
   Object.assign(spec.mass, next.mass);
   Object.assign(spec.aero, next.aero);
   spec.load = load;

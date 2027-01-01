@@ -558,8 +558,10 @@ export class WasmFixedWing extends WasmBase {
     return n;
   }
   command(action, fraction) {
-    if (action === 'stores') {
-      if (!changeLoad(this.spec, fraction, (delta, curve) => this._w.setStores(delta, curve))) return false;
+    if (action === 'stores' || action === 'rearm') {
+      const rearm = action === 'rearm';
+      if (rearm && (!this.onGround || this.ditched || this.crashed || this.groundSpeed > 1)) return false;
+      if (!changeLoad(this.spec, fraction, (delta, curve, tanks) => this._w.setStores(delta, curve, tanks), rearm)) return false;
       this._after();
       return true;
     }

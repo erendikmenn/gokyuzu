@@ -560,10 +560,12 @@ export class FixedWingModel {
 
   command(action, fraction = 1) {
     const spec = this.spec, sys = this.sys;
-    if (action === 'stores') {
-      const before = spec.mass.typical;
-      if (!changeLoad(spec, fraction)) return false;
-      this._zfw += spec.mass.typical - before;
+    if (action === 'stores' || action === 'rearm') {
+      const rearm = action === 'rearm', before = spec.mass.empty;
+      if (rearm && (!this.onGround || this.ditched || this.crashed || this.groundSpeed > 1)) return false;
+      if (!changeLoad(spec, fraction, null, rearm)) return false;
+      this._zfw += spec.mass.empty - before;
+      this.fuel = Math.min(this.fuel, spec.mass.fuelCapacity);
       this.mass = this._zfw + this.fuel;
       this._updateInertia();
       this._setupStruts();

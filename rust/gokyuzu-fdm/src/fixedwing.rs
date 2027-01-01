@@ -798,10 +798,14 @@ impl FixedWing {
         true
     }
 
-    /// A changed external load. Keep the motion, engines and actual fuel untouched.
-    pub fn set_stores(&mut self, delta: f64, curve: &[f64]) -> bool {
+    /// Replacing tanks preserves existing fuel up to the new capacity, without adding any.
+    pub fn set_stores(&mut self, delta: f64, curve: &[f64], tanks: f64) -> bool {
+        if !tanks.is_finite() || self.s.fuel_capacity + tanks < 0.0 { return false; }
         if !self.fighter || !delta.is_finite() || self.zfw + delta <= 0.0 || !self.aero.set_drag_curve(curve) { return false; }
-        self.s.mass_typical += delta;
+        self.s.mass_typical += delta + tanks;
+        self.s.fuel_capacity += tanks;
+        self.s.fuel_typical += tanks;
+        self.fuel = self.fuel.min(self.s.fuel_capacity);
         self.zfw += delta;
         self.mass = self.zfw + self.fuel;
         self.update_inertia();

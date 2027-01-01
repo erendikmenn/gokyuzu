@@ -675,11 +675,11 @@ pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
 /// # Safety
 /// Valid handle and n readable, aligned doubles at p.
 #[no_mangle]
-pub unsafe extern "C" fn gk_fw_stores(h: *mut FwHandle, delta: f64, p: *const f64, n: usize) -> i32 {
+pub unsafe extern "C" fn gk_fw_stores(h: *mut FwHandle, delta: f64, p: *const f64, n: usize, tanks: f64) -> i32 {
     let hd = fw(h);
     hd.model.events.clear();
     let curve = if p.is_null() || n == 0 { &[][..] } else { core::slice::from_raw_parts(p, n) };
-    let ok = hd.model.set_stores(delta, curve);
+    let ok = hd.model.set_stores(delta, curve, tanks);
     hd.publish();
     ok as i32
 }
