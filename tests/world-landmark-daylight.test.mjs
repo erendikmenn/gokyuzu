@@ -8,13 +8,13 @@ const up=new Vector3(0,1,0),west=new Vector3(-.91,.34,.23).normalize();
 const east=new Vector3(.91,.34,-.23).normalize();
 const same=(a,b)=>a.length===b.length && a.every((v,i)=>v===b[i]);
 const site=id=>landmarkSites.find(s=>s.id===id);
-const layer=(angle,sunDirection,{night=0,cloud=0,shadows=true}={})=>{
+const layer=(angle,sunDirection,{night=0,cloud=0,shadows=true,turns=false}={})=>{
   const c=Math.cos(angle),s=Math.sin(angle),group=new Group();
   const utm={fwd(lon,lat) {
     const x=lon*84000,y=lat*111111;
     return [c*x-s*y,s*x+c*y];
   }};
-  const model=gameLandmarks(group,utm,night,()=>5,{sunDirection,quality:{cityShadows:shadows},air:{cover:cloud}});
+  const model=gameLandmarks(group,utm,night,()=>5,{sunDirection,sunTurns:turns,quality:{cityShadows:shadows},air:{cover:cloud}});
   function move(id) {
     const {lon,lat}=site(id),[x,n]=utm.fwd(lon,lat);
     model.update({x,z:-n,altitudeM:335});
@@ -42,6 +42,15 @@ for(const id of ['empire-state','chrysler','us-bank-tower','eiffel','louvre-pyra
     assert.ok(same(night.attributes.color.array,studio.attributes.color.array));
     for(const g of [A,B,night,studio])g.dispose();
   }
+}
+// The free grid turns on a long flight, by 75 degrees from London by New York
+// to Agra, and the live sun turns with it. The walls keep the side it is on.
+for(const angle of [-2.4,.62,1.31]) {
+  const a=layer(0,west,{turns:true}),b=layer(angle,west,{turns:true}),c=layer(angle,west);
+  const [m,n,fixed]=[a,b,c].map(l=>l.move('taj-mahal').geometry.attributes.color.array);
+  assert.ok(m.every((v,i)=>Math.abs(v-n[i])<=1),'lit side after a turn of '+angle);
+  assert.ok(m.some((v,i)=>Math.abs(v-fixed[i])>25));
+  for(const l of [a,b,c])l.dispose();
 }
 for(const [options,expected] of [[{},true],[{cloud:1},false],[{shadows:false},false],[{night:1},false]]) {
   const {move,group,dispose}=layer(0,west,options);

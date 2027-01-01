@@ -129,8 +129,9 @@ for(const short of [75,0]) {
 // arrow, the call button, the parked vehicles and the service keep off bare
 // ground, whether or not the field's pavement is there to ask.
 for(const [id,surveyed,usable] of [['LTAC',true,true],['LTBL',false,true],['LTAG',false,false]]) {
+  let display;
   const g=groundGame(id,{prepareField:(id,record)=>groundField(id,record,'tr'),
-    spawn:atRunway});
+    spawn:atRunway,hud:{onGroundDisplay:fn=>display=fn}});
   const objects=()=>{let n=0;g.scene.traverse(()=>n++);return n;};
   const landed=async()=>{
     g.f._dispatch('touchdown',{onRunway:true});
@@ -152,9 +153,23 @@ for(const [id,surveyed,usable] of [['LTAC',true,true],['LTBL',false,true],['LTAG
     g.gate.paved=null;
     await landed();
     assert.ok(!g.request() && !g.gate.inbound && !g.button('call'),id+' without its pavement probe');
+    // The probe arrives after the landing: the HUD's next reading shows the
+    // button, which is the only way to call on a touch screen.
     g.gate.paved=paved;
+    display(g.f);
+    assert.equal(!!g.button('call'),usable,id+' once its pavement is there');
   }
   assert.equal(g.request(),usable,id+' answers the call at '+g.gate.label);
+  // The same when a service ends while the pavement is away.
+  if(!surveyed && usable) {
+    const paved=g.gate.paved;
+    g.gate.paved=null;
+    g.press('cancel');
+    assert.ok(!g.ops.active && !g.button('call'),id+' called off without its pavement');
+    g.gate.paved=paved;
+    display(g.f);
+    assert.ok(g.button('call'),id+' called off, and its pavement is back');
+  }
   g.dispose();
 }
 // An invented stand outside the regions has a drawn pad and keeps both.

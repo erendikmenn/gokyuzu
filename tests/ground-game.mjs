@@ -163,7 +163,7 @@ export function groundField(id,record,regional) {
 }
 
 export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,parkingBrake=true,assist=false,
-    prepareField=groundField,observeMotion,
+    prepareField=groundField,observeMotion,hud={},
     loader={loadGLTF:async()=>({scene:new Scene()})}}={}) {
   const {document,window,Ev} = groundPage();
   const site = prepareField(id,record), {gate} = site;
@@ -185,7 +185,7 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
   const messages=[],dismissed=[],phases=[],input=leverInput(lever);
   const scene=new Scene();
   const ops=createGroundOps({state,scene,loader,
-    hud:{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m),dismissMessage:m=>dismissed.push(m)},
+    hud:Object.assign(hud,{mountLayer:e=>document.body.appendChild(e),showMessage:m=>messages.push(m),dismissMessage:m=>dismissed.push(m)}),
     input,useControls:o=>state.owner=o,onService:p=>phases.push(p)});
   const request=()=>{
     const e=new Ev('irtifa:gate-request',{cancelable:true,detail:{icao:id,aircraft:spec.id}});

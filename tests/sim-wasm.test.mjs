@@ -179,6 +179,11 @@ const SCEN = [
   // … the same lever on the apron, onto the runway at a shallow angle and, turned at 30 s, off it again: the power comes on the runway only
   { name: 'assist taxi', start: () => ({ x: rw28L.x + rw28L.dx * 1000 + rw28L.dz * 60, z: rw28L.z + rw28L.dz * 1000 - rw28L.dx * 60, heading: rw28L.course + 18 * Math.PI / 180 }), cmds: { 1: (m) => !!m.setAssist(true) },
     pilot: (i, inp) => { inp.throttle = i < 30 ? 0 : i % 1200 < 600 ? 0.18 : 0.2; inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = i > 1800 && i < 2700 ? 1 : 0; }, secs: 60 },
+  // … and the assist switched on with the lever part of the way up on the runway: the cue asks for the push, which gives the power
+  { name: 'assist take-off, a second push', start: () => ({ x: rw28L.x + rw28L.dx * 300, z: rw28L.z + rw28L.dz * 300, heading: rw28L.course }),
+    cmds: { 120: (m) => !!m.setAssist(true), 180: (m) => m.assist.cue, 300: (m) => m.assist.cue }, want: { 180: 'thr', 300: '' },
+    pilot: (i, inp) => { inp.throttle = i < 30 ? 0 : i < 240 ? 0.2 : Math.max(inp.throttle, 0.25); inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; }, secs: 20,
+    expect: (ev) => ev.some((e) => e[0] === 'assist' && e[1].type === 'takeoffPower'), expectWhat: 'the take-off power from the second push' },
   // … and one engine lost on the roll, at 20 s and at 7 s (too slow for the rudder of an airliner: the power comes off)
   ...[1200, 420].map((at, k) => ({ name: `assist take-off, one engine${k ? ' early' : ''}`, start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 1: (m) => !!m.setAssist(true), [at]: (m) => m.failures.inject('engine', { index: k, restartable: false }) },
     pilot: (i, inp) => { inp.throttle = i > 30 ? 1 : 0; inp.pitch = 0; inp.roll = 0; inp.yaw = i > at + 200 && i < at + 260 ? 1 : 0; }, secs: 45 })),
