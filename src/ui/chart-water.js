@@ -44,10 +44,11 @@ export function gradeChartPixels(p,width,height,regional,gaps,top=0){
   }
 }
 
-// All three chart surfaces use the same mask. One worker stays for the whole
-// flight: a jet needs the next sheet every half minute, and starting the worker
-// anew delayed each of them. Idle it holds about 7 MiB. One transferable at a time bounds the number of live
-// readbacks and lets a cancelled change of view leave the queue immediately.
+// All three chart surfaces use the same mask. A jet needs the next sheet
+// every half minute, and starting a worker for each delayed it: one stays
+// until no chart has asked for 90 s. One transferable at a time bounds the
+// number of live readbacks and lets a cancelled change of view leave the
+// queue immediately.
 function chartWorker(clean,grade) {
   let ctx;
   self.onmessage = ({data:{bitmap,mask,gaps,regional}}) => {
@@ -102,7 +103,10 @@ function pump() {
   if(!worker || running)return;
   clearTimeout(timeout);
   const next=queued.values().next().value;
-  if(!next)return;
+  if(!next) {
+    timeout=setTimeout(stop,90000);
+    return;
+  }
   queued.delete(next);
   running=next;
   // After a blocked page this timer runs before the answer that is already

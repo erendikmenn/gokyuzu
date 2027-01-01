@@ -54,9 +54,9 @@ assert.equal(workers[0].sent.length,2,'cancelled queued crop never dispatched');
 workers[0].reply();
 assert.notEqual(await last,b);
 assert.equal(crops[1].closed,1);
-assert.equal(timers.size,0,'the idle worker stays for the next sheet');
+assert.deepEqual([...timers.values()].map(t=>t.ms),[90000],'the idle worker stays for the next sheet');
 assert.ok(!workers[0].closed);
-listeners.get('pagehide')();
+fire(90000);
 assert.ok(workers[0].closed);
 assert.equal(listeners.size,0);
 
@@ -113,26 +113,40 @@ assert.equal(workers.length,3);
 fire(2000);
 workers[2].reply();
 assert.notEqual(await late,a);
-assert.equal(timers.size,0);
+assert.deepEqual([...timers.values()].map(t=>t.ms),[90000]);
 assert.ok(!workers[2].closed);
+
+// Leaving with a crop on its way takes the watchdog along: fired after the
+// page is back, it would forbid the worker for good.
+const left=chartWater(a,tile);
+await yieldTurn();
+listeners.get('pagehide')();
+assert.ok(workers[2].closed);
+assert.equal(timers.size,0);
+assert.notEqual(await left,a);
+const back=chartWater(a,tile);
+await yieldTurn();
+assert.equal(workers.length,4);
+workers[3].reply();
+assert.notEqual(await back,a);
 
 const blocked=chartWater(a,tile),waiting=chartWater(b,tile);
 await yieldTurn();
-assert.equal(workers.length,3);
+assert.equal(workers.length,4);
 fire(2000);
-assert.ok(!workers[2].closed,'an answer behind a blocked page still counts');
+assert.ok(!workers[3].closed,'an answer behind a blocked page still counts');
 fire(200);
 assert.notEqual(await blocked,a,'reacquire the transferred crop on worker failure');
 assert.notEqual(await waiting,b,'pending crop still works without a worker');
-assert.ok(workers[2].closed);
+assert.ok(workers[3].closed);
 assert.notEqual(await chartWater(a,tile),a);
 assert.equal(await chartInk(source,[]),source,'direct fallback after timeout');
-assert.equal(workers.length,3,'avoid a failure loop');
+assert.equal(workers.length,4,'avoid a failure loop');
 assert.equal(timers.size,0);
 assert.equal(listeners.size,0);
-assert.equal(crops.length,9,'one retry only, for the transferred crop');
+assert.equal(crops.length,12,'one retry only, for the transferred crop');
 assert.ok(crops.every(c=>c.width===0||c.closed===1));
-console.log('PASS shared coastline worker, abort, old replies, idle wait, page exit and CPU fallback');
+console.log('PASS shared coastline worker, abort, old replies, idle release, page exit and CPU fallback');
 
 // The constructor may be blocked by policy even on an otherwise capable
 // browser. A closed chart must relinquish the partial canvas and avoid a
