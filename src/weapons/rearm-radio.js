@@ -29,7 +29,12 @@ export function rearmRadio(audio) {
   async function play(...keys) {
     stop();
     const id = serial, buffer = await prepare();
-    if (id !== serial || !buffer || audio.context.state !== 'running') return;
+    if (id !== serial || !buffer || audio.muted) return;
+    // The mixer resumes asynchronously when the pilot closes the editor. Wait for
+    // that resume, never resume the device ourselves or replay through a later unmute.
+    for (let i = 0; i < 18 && id === serial && !audio.muted && audio.context.state === 'suspended'; i++)
+      await new Promise(resolve => setTimeout(resolve, 40));
+    if (id !== serial || audio.muted || audio.context.state !== 'running') return;
     let start = audio.context.currentTime + .025;
     for (const key of keys) {
       const [offset, duration] = cues[key];

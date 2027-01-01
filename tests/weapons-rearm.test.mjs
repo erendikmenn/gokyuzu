@@ -46,11 +46,14 @@ assert.equal(requestLine({same:true}),'same');
 const plays=[], previous=globalThis.fetch;
 globalThis.fetch=async()=>({arrayBuffer:async()=>new ArrayBuffer(1)});
 try {
-  const radio=rearmRadio({input:{},context:{state:'running',currentTime:0,decodeAudioData:async()=>({}),
-    createBufferSource:()=>({connect(){},disconnect(){},stop(){},start(t,s,d){plays.push([t,s,d]);}})}});
+  const context={state:'running',currentTime:0,decodeAudioData:async()=>({}),
+    createBufferSource:()=>({connect(){},disconnect(){},stop(){},start(t,s,d){plays.push([t,s,d]);}})};
+  const radio=rearmRadio({input:{},context});
   const stale=radio.play('empty','air','copy');
   radio.stop();await stale;
   assert.equal(plays.length,0);
+  context.state='suspended';
+  setTimeout(()=>context.state='running',25);
   await radio.play('empty','mixed','copy');
   assert.equal(plays.length,3);
   assert.ok(plays[2][0]>plays[1][0]+plays[1][2]);
