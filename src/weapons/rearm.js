@@ -134,11 +134,11 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     base.elev = strip.elev;
     const dx = strip.x - p.x, dz = strip.z - p.z;
     base.distance = order.distance = Math.hypot(dx, dz);
-    const correction = world.runways?.variationAt?.(p.x, p.z) ?? world.runways?.magneticDeclination ?? 0;
-    // The aircraft and runway are in the same grid. Apply variation only
-    // to the numeric magnetic bearing, never to their relative angle.
+    const offset = world.runways?.headingOffset?.(p.x,p.z) ?? 0;
+    // The F9 readout uses the same north as the on-screen compass. The
+    // relative turn is unchanged on the cockpit's magnetic heading scale.
     cue.bearing = (360 + Math.atan2(dx, -dz) * 180 / Math.PI) % 360;
-    order.course = Math.round(360 + cue.bearing - correction) % 360;
+    order.course = Math.round(360 + cue.bearing + offset) % 360;
     cue.turn = wrap180(cue.bearing - view.heading);
     const ground = view.onGround && !view.ditched && !view.crashed && atBase(base, p) && !world.isWater?.(p.x, p.z);
     // Suppress the bearing reversal directly over the runway centre.
