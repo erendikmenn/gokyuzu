@@ -65,15 +65,17 @@ export function admitted(req, cards) {
   try { return new URL(origin).host === req.headers.host; } catch { return false; }
 }
 
+/** The home's gate: gate.mjs has the one for the internet. */
+const HOME = { admit: (req) => (admitted(req) ? req.socket.remoteAddress : null), headers: () => ({}) };
 const isLoopback = (a) => a === '::1' || String(a).startsWith('127.');
 
-export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log = null, ...options } = {}) {
+export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log = null, gate = HOME, verify = null, ...options } = {}) {
   const rooms = createRooms({ ...options, ...(log && { log: log.event }) }), perIp = new Map();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false, clientTracking: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: verify ? 6144 : 2048, perMessageDeflate: false, clientTracking: true });
   server.on('upgrade', (req, socket, head) => {
-    const ip = req.socket.remoteAddress;
+    const ip = gate.admit(req);
     socket.on('error', () => {});
-    if (req.url.split('?')[0] !== PATH || !admitted(req) || wss.clients.size >= CONNECTIONS || (perIp.get(ip) || 0) >= PER_IP) {
+    if (req.url.split('?')[0] !== PATH || !ip || wss.clients.size >= CONNECTIONS || (perIp.get(ip) || 0) >= PER_IP) {
       socket.once('finish', () => socket.destroy());      // (else it stays half open for as long as its other end likes)
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
@@ -81,7 +83,20 @@ export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log
     wss.handleUpgrade(req, socket, head, (ws) => {
       socket.setNoDelay(true);
       perIp.set(ip, (perIp.get(ip) || 0) + 1);
-      let alive = true;
+      let alive = true, asking = false, refusals = 0;
+      const pass = (data, binary) => { try { link.message(data, binary); } catch (e) { console.error('[online]', e); ws.close(1011); } };
+      // Members only: who it is comes from the session, whatever name the message says.
+      async function enter(data) {
+        if (asking) return;
+        asking = true;
+        let m = null; try { m = JSON.parse(data.toString()); } catch { /* no entry */ }
+        const member = m && m.type === 'enter' ? await verify(m.session) : null;
+        asking = false;
+        if (ws.readyState !== ws.OPEN) return;
+        if (!member) { ws.send('{"type":"no","why":"member"}'); if (++refusals > 4) ws.close(1008); return; }
+        conn.member = member; delete m.session; m.name = member.name;
+        pass(Buffer.from(JSON.stringify(m)), false);
+      }
       const rtts = [];      // ms, the newest ones: the quickest of them is the line's own, the rest had to wait somewhere
       const conn = { ip, rtt: () => (rtts.length ? Math.round(Math.min(...rtts) * 10) / 10 : null), send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else { ws.send(data); log?.bytes(conn, 'out', data.length); } }, close: (code) => { ws.close(code); if (code === 1008) setTimeout(() => ws.terminate(), GOING_MS).unref(); }, waiting: () => ws.bufferedAmount }, link = rooms.open(conn);
       log?.opened(conn, req);
@@ -98,7 +113,8 @@ export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log
       ws.on('message', (data, binary) => {
         if (ws.readyState !== ws.OPEN) return;      // (told to go: it has no say while its line closes)
         alive = true; log?.bytes(conn, 'in', data.length);
-        try { link.message(data, binary); } catch (e) { console.error('[online]', e); ws.close(1011); }      // (one player's nonsense never ends the others' flight)
+        if (verify && !link.inside && !binary) { enter(data); return; }
+        pass(data, binary);      // (one player's nonsense never ends the others' flight)
       });
       ws.on('close', (code) => {
         clearTimeout(hello); clearInterval(beat); clearInterval(timing); link.closed(); log?.closed(conn, code);
@@ -112,11 +128,11 @@ export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log
     handle(req, res) {
       const path = req.url.split('?')[0];
       if (path !== PATH && !path.startsWith(`${PATH}/`)) return false;
-      const send = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
-      if (!admitted(req)) send(403, {});
+      const send = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...gate.headers(req) }).end(JSON.stringify(body));
+      if (!gate.admit(req)) send(403, {});
       else if (path === PATH) {
         // (a page opened at localhost has to give its friends another address; none where only this computer is served)
-        const at = server.address(), home = at && !isLoopback(at.address) && homeAddress();
+        const at = server.address(), home = gate === HOME && at && !isLoopback(at.address) && homeAddress();
         send(200, { online: true, ...(home && { home: `http://${home}:${at.port}` }) });
       }
       else { const info = rooms.info(path.slice(PATH.length + 1)); send(info ? 200 : 404, info || {}); }

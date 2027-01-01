@@ -97,7 +97,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         place = target.places[slot] = { slot, token: newId(), pending: [], last: null, at: 0, epochAt: -1e9 };
       }
       Object.assign(place, { name: name.name || `Pilot ${place.slot + 1}`, aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, pending: [], leftAt: 0 });
-      room = target; me = place; log('enter', conn, { room: room.id, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });
+      room = target; me = place; log('enter', conn, { room: room.id, member: conn.member?.id ?? null, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });
       conn.send(JSON.stringify({ type: 'welcome', room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room) }));
       const seen = room.places.filter((p) => p && p !== me && p.last).map((p) => p.last);
       if (seen.length) conn.send(packet(seen));

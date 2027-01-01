@@ -46,3 +46,8 @@ assets/**/_cache/
 !/docs/opensource/*.draft.md
 # local secrets (Google Maps API key for ?mapexp=g3, …): never committed
 /.local/
+# Terraform: state and plans hold account values
+.terraform/
+*.tfstate*
+*.plan
+*.tfvars

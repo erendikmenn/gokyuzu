@@ -1,0 +1,77 @@
+variable "account_id" {
+  type        = string
+  description = "The only account this may change."
+}
+variable "region" {
+  type    = string
+  default = "eu-central-1"
+}
+variable "zone" {
+  type        = string
+  default     = "eu-central-1-ist-1a"
+  description = "A Local Zone, or an availability zone of the region."
+}
+variable "zone_group" {
+  type        = string
+  default     = "eu-central-1-ist-1"
+  description = "The Local Zone's group, opted in to and used for the address. Empty for an availability zone of the region."
+}
+variable "name" {
+  type    = string
+  default = "irtifa-online"
+}
+variable "instance_type" {
+  type    = string
+  default = "c7i.large"
+}
+variable "disk_gb" {
+  type    = number
+  default = 20
+}
+variable "running" {
+  type        = bool
+  default     = true
+  description = "false: no machine, only its disk-less rest (address, storage) is paid."
+}
+variable "host" {
+  type        = string
+  description = "The room server's own name, pointed at the address by hand (DNS is not in this account)."
+}
+variable "origins" {
+  type        = list(string)
+  description = "Addresses of the game's pages that may open rooms."
+}
+variable "rooms" {
+  type    = number
+  default = 10
+}
+variable "open" {
+  type        = bool
+  default     = false
+  description = "Let pages and tools in without a member's session: only for measuring, before there are members."
+}
+variable "auth_issuer" {
+  type    = string
+  default = ""
+}
+variable "auth_client" {
+  type    = string
+  default = ""
+}
+variable "log_days" {
+  type    = number
+  default = 30
+}
+variable "mail" {
+  type        = string
+  sensitive   = true
+  description = "Where warnings go (spending, a server that does not answer)."
+}
+variable "budget_usd" {
+  type    = number
+  default = 100
+}
+variable "caddy_version" {
+  type    = string
+  default = "2.11.9"
+}

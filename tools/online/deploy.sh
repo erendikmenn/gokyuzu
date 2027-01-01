@@ -1,0 +1,24 @@
+#!/bin/bash
+# Puts this version of the room server on its machine (docs/arch/online-server.md). The rooms open now end: do it while they are empty.
+#   tools/online/deploy.sh [--even-with-players]
+# AWS_PROFILE has to be set. The bucket and the host come from Terraform's outputs and from ~/.config/gokyuzu/online.tfvars.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+: "${AWS_PROFILE:?set AWS_PROFILE}"
+TF=infra/online/terraform; VARS=~/.config/gokyuzu/online.tfvars
+HOST=$(sed -n 's/^host *= *"\(.*\)"/\1/p' "$VARS"); REGION=$(sed -n 's/^region *= *"\(.*\)"/\1/p' "$VARS"); REGION=${REGION:-eu-central-1}
+BUCKET=$(terraform -chdir=$TF output -raw bucket); GROUP=$(terraform -chdir=$TF output -raw group)
+if [ "${1:-}" != --even-with-players ]; then
+  ROOMS=$(curl -sf -m 8 "https://$HOST/health" | sed -n 's/.*"rooms":\([0-9]*\).*/\1/p' || true)
+  [ "${ROOMS:-0}" = 0 ] || { echo "$ROOMS rooms are open: later, or --even-with-players"; exit 1; }
+fi
+OUT=$(mktemp -d); trap 'rm -r "$OUT"' EXIT
+node infra/online/build.mjs "$OUT/server.mjs"
+aws s3 cp "s3://$BUCKET/releases/server.mjs" "s3://$BUCKET/releases/old/$(date -u +%Y%m%d-%H%M%S).mjs" --region "$REGION" --only-show-errors 2>/dev/null || echo "first version"
+aws s3 cp "$OUT/server.mjs" "s3://$BUCKET/releases/server.mjs" --region "$REGION" --only-show-errors
+ID=$(aws autoscaling describe-auto-scaling-groups --region "$REGION" --auto-scaling-group-names "$GROUP" --query 'AutoScalingGroups[0].Instances[?LifecycleState==`InService`]|[0].InstanceId' --output text)
+[ "$ID" != None ] || { echo "no machine is running: the next one starts with this version"; exit 0; }
+CMD=$(aws ssm send-command --region "$REGION" --instance-ids "$ID" --document-name AWS-RunShellScript --parameters 'commands=["/usr/local/bin/online-update"]' --query Command.CommandId --output text)
+aws ssm wait command-executed --region "$REGION" --command-id "$CMD" --instance-id "$ID"
+for _ in $(seq 20); do curl -sf -m 5 "https://$HOST/health" && { echo; exit 0; }; sleep 2; done
+echo "it does not answer at https://$HOST/health"; exit 1
