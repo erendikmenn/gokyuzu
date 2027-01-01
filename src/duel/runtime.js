@@ -1,7 +1,7 @@
 // A local mission adapter: the existing SimHost continues to own all player physics.
 // Keep the computer pilot, score, visuals and replay entirely in the browser.
 import * as THREE from 'three';
-import { createMatch, launchMatch, stepFrame, fire, flare, DEG, roundNumber, newRound } from './rules.js';
+import { createMatch, launchMatch, stepFrame, fire, flare, trigger, DEG, roundNumber, newRound } from './rules.js';
 import { duelEffects } from './effects.js';
 import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
@@ -64,7 +64,7 @@ export function createDuel(ctx) {
   }
   function prepare(){
     quit('restart');
-    match=createMatch(level,seed);placed=false;effects.clear();
+    match=createMatch(level,seed,state.choice.duelAmmo);placed=false;effects.clear();
     const s=state.spawn;
     state.view.reset({x:s.x,z:s.z,heading:s.heading,altitude:s.altitude,speed:state.def.spec.spawnSpeed},state.world);
     state.view.setAssist?.(state.settings?.assist===true);
@@ -82,8 +82,16 @@ export function createDuel(ctx) {
     hud.start();hud.countdown(countdown);
     state.cameraRig.select('chase');
   }
+  function stopGun() {
+    if (!match) return;
+    match.you.trigger=match.you.tap=false;
+  }
+  window.addEventListener('blur',stopGun);
+  document.addEventListener('visibilitychange',stopGun);
   function command(action) {
+    if (action==='release') { if(match)trigger(match,false);return; }
     if (phase!=='run' || obscured() || !placed || state.view.crashed) return;
+    if (action==='gun') trigger(match,true);
     if (action==='fire') fire(match,p);
     if (action==='flare') flare(match,p);
   }
@@ -96,6 +104,7 @@ export function createDuel(ctx) {
     hud.cards(match,record,awards);
   }
   function key(e) {
+    if (actions[e.code]==='gun' && e.type==='keyup') command('release');
     // (Ctrl only over the cards: in the round a Mac's player holds it to throttle back, src/flight/input.js)
     if(phase==='loading'||obscured()||e.metaKey||e.altKey||e.ctrlKey&&phase!=='run'&&phase!=='countdown') return;
     if(phase==='brief' || phase==='result'){
@@ -124,11 +133,12 @@ export function createDuel(ctx) {
       if (e.type==='keydown' && !e.repeat) command(action);
     }
   }
-  const actions={Backspace:'fire',Enter:'flare',NumpadEnter:'flare'};
+  const actions={Digit1:'gun',Numpad1:'gun',Backspace:'fire',Enter:'flare',NumpadEnter:'flare'};
   window.addEventListener('keydown',key,true);
   window.addEventListener('keyup',key,true);
   input.setExtraBindings([
-    {keys:'Backspace',touch:$t('ATEŞ'),label:$t('Dogfight · kilitli hedefe füze at')},
+    {keys:'1',touch:$t('TOP','weapon'),label:$t('Dogfight · seri top atışı için basılı tut')},
+    {keys:'Backspace',touch:$t('FÜZE'),label:$t('Dogfight · kilitli hedefe füze at')},
     {keys:'Enter',touch:'FLARE',label:$t('Dogfight · gelen füzeyi flare ile şaşırt')}
   ],'duel');
   return {
@@ -148,7 +158,7 @@ export function createDuel(ctx) {
       if (phase==='loading')return;
       const covered=paused||obscured();
       hud.hide(covered);
-      if (covered || !placed) {effects.silence();return;}
+      if (covered || !placed) {stopGun();effects.silence();return;}
       if (phase==='countdown'){
         countdown-=dt;
         if(countdown>0){hud.countdown(countdown);return;}
@@ -167,6 +177,7 @@ export function createDuel(ctx) {
       else hud.draw(match,p);
     },
     status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,elapsed:match.elapsed,
+      health:match.you.hp,rivalHealth:match.enemy.hp,rounds:match.you.rounds,unlimited:match.unlimited,
       locked:match.you.lock===1,missiles:match.you.missiles,flares:match.you.flares};}
   };
 }

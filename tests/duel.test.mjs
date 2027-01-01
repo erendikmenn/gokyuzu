@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { createMatch, launchMatch, stepMatch, duelChoice, fire, flare, STEP, GOAL, LIMIT } from '../src/duel/rules.js';
+import { createMatch, launchMatch, stepMatch, duelChoice, fire, flare, STEP, trigger } from '../src/duel/rules.js';
+import { HEALTH, IR_DAMAGE } from '../src/duel/engagement.js';
 import { createRacer } from '../src/duel/racer.js';
 import * as THREE from 'three';
 
@@ -32,7 +33,7 @@ assert.equal(a.s.you.lock,1);assert.equal(a.s.score,0);
 assert.ok(fire(a.s,a.p));assert.equal(a.s.you.missiles,3);
 assert.ok(!fire(a.s,a.p));
 advance(a,1);assert.equal(a.s.score,0,'no damage until impact');
-advance(a,1.5);assert.equal(a.s.score,1);
+advance(a,1.5);assert.equal(a.s.score,IR_DAMAGE);
 const b=init();
 advance(b,.2);assert.ok(b.s.you.lock>0);
 b.p.fz=1;advance(b,.5);assert.equal(b.s.you.lock,0);
@@ -44,17 +45,58 @@ const e=init();assert.equal(flare(e.s,e.p),true);assert.equal(e.s.you.saves,0);
 assert.equal(flare(e.s,e.p),false);advance(e,3);assert.equal(flare(e.s,e.p),true);
 const crash=init();crash.p.crashed=true;advance(crash,1);
 assert.equal(crash.s.result.reason,'crash');assert.equal(crash.s.result.winner,'bot');
-const over=init();over.s.elapsed=LIMIT-STEP;advance(over,STEP);
-assert.equal(over.s.bonusTime,true);
-const tie=init();tie.s.elapsed=LIMIT+30-STEP;advance(tie,STEP);assert.equal(tie.s.result.winner,'draw');
-const lead=init();lead.s.you.hits=2;lead.s.elapsed=LIMIT-STEP;advance(lead,STEP);assert.equal(lead.s.result.winner,'you');
+for(const seconds of [120,150,3600]){
+  const game=init();
+  game.s.elapsed=seconds-STEP;
+  game.s.enemy.hp=5;
+  advance(game,STEP);
+  assert.equal(game.s.result,null,'no timer or sudden death');
+}
+for(const ammo of ['limited','unlimited']){
+  const {p}=init(),s=createMatch('normal',7,ammo);
+  launchMatch(s,p);
+  assert.equal(s.you.unlimited,ammo==='unlimited');
+  assert.equal(s.enemy.unlimited,s.you.unlimited);
+  trigger(s,true);
+  for(let i=0;i<150&&!s.result;i++) {
+    const b=s.bot;
+    p.z-=p.speed*STEP;
+    p.fx=b.x-p.x;p.fy=b.y-p.y;p.fz=b.z-p.z;
+    stepMatch(s,p);
+    if(!i)assert.equal(s.enemy.hp,97,'guns fire before radar lock');
+  }
+  assert.equal(s.result.winner,'you');
+  assert.equal(s.result.reason,'down');
+  assert.equal(s.you.fired,0);
+  assert.equal(s.enemy.hp,0);
+  assert.equal(s.you.rounds,480-(s.unlimited?0:s.you.spent));
+}
+const dry=init();
+for(const a of [dry.s.you,dry.s.enemy])a.rounds=a.missiles=0;
+advance(dry,STEP);
+assert.equal(dry.s.result.reason,'empty');
+assert.equal(dry.s.result.winner,'draw');
+const last=init();
+advance(last,1);last.s.enemy.hp=1;
+last.s.you.missiles=1;
+last.s.you.rounds=last.s.enemy.missiles=last.s.enemy.rounds=0;
+assert.ok(fire(last.s,last.p));
+advance(last,1);assert.equal(last.s.result,null);
+advance(last,2);assert.equal(last.s.result.winner,'you');
+const mutual=init();
+Object.assign(mutual.s.bot,{x:0,z:-100,y:1150,heading:Math.PI,pitch:0});
+mutual.s.phase='chase';mutual.s.enemy.missiles=0;
+mutual.s.enemy.hp=mutual.s.you.hp=1;
+trigger(mutual.s,true);advance(mutual,STEP);
+assert.equal(mutual.s.result.winner,'draw');
+assert.equal(mutual.s.enemy.strikes,3);
 for(const level of ['easy','normal','hard']) {
   const game=init(level);advance(game,151);
-  assert.equal(game.s.result.winner,'bot'); assert.equal(game.s.rivalScore,GOAL);
-  assert.equal(game.s.result.reason,'points');
+  assert.equal(game.s.result.winner,'bot'); assert.equal(game.s.rivalScore,HEALTH);
+  assert.equal(game.s.result.reason,'down');
 }
 const win=init('easy');advance(win,151,true);
-assert.equal(win.s.score,GOAL);assert.equal(win.s.result.winner,'you');
+assert.equal(win.s.score,HEALTH);assert.equal(win.s.result.winner,'you');
 const before=JSON.stringify(win.s);fire(win.s,win.p);flare(win.s,win.p);stepMatch(win.s,win.p);assert.equal(before,JSON.stringify(win.s));
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),racer=createRacer(scene,false,camera);
 racer.update(a.s.bot,0,true);
@@ -78,4 +120,4 @@ assert.equal(racer.plane.geometry,model.geometry);
 for (const obj of scene.children) {
   assert.ok(!obj.castShadow && obj.geometry.attributes.position.array.every(Number.isFinite));
 }
-console.log('PASS dogfight selection, movement, impact, flares, results, time limit, overtime, three pilots and visuals');
+console.log('PASS dogfight selection, movement, impact, flares, results, untimed combat, hull damage, three pilots and visuals');

@@ -1,7 +1,7 @@
 // Arcade duel. Each pilot has one tracking channel, one missile in flight,
 // and a separate supply of decoys. All times are on the match clock.
 export const RACK = 4, FLARES = 6, BELT = 480, FLARE_DELAY = 2.4;
-export const RANGE = 1800, MIN_RANGE = 70, HEALTH = 3;
+export const RANGE = 1800, MIN_RANGE = 70, HEALTH = 100, IR_DAMAGE = 45;
 
 export function station(unlimited=false) {
   return { hp:HEALTH, unlimited, rounds:BELT, spent:0, strikes:0, salvos:0,

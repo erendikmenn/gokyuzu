@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {
-  LIMIT, GOAL, EXTRA, STEP, PILOTS,
+  STEP, PILOTS,
   launchMatch, createMatch, stepFrame, stepMatch, fire, flare, roundNumber, newRound
 } from '../src/duel/rules.js';
 
-assert.deepEqual([LIMIT,GOAL,EXTRA,STEP],[120,3,30,1/60]);
+import { IR_DAMAGE } from '../src/duel/engagement.js';
+assert.equal(STEP,1/60);
 const straight=(t,speed=180)=>({x:0,y:1150,z:-speed*t,heading:0,speed,fx:0,fy:0,fz:-1});
 function run(fps,seed) {
   const s=createMatch('normal',seed);
@@ -83,17 +84,18 @@ for(const defend of [false,true]) {
   assert.equal(s.rivalScore,0);
   if (defend) assert.ok(flare(s,p));
   for(let i=0;i<135;i++) stepMatch(s,p);
-  assert.equal(s.rivalScore,defend?0:1);
+  assert.equal(s.rivalScore,defend?0:IR_DAMAGE);
   assert.equal(s.you.saves,defend?1:0);
 }
 const finish=createMatch('easy',7);
 launchMatch(finish,straight(0));
-finish.elapsed=LIMIT-STEP;
+finish.elapsed=3600-STEP;
+finish.enemy.hp=IR_DAMAGE;
 stepMatch(finish,straight(0));
-assert.equal(finish.cue,'golden');
+assert.equal(finish.result,null);
 for(let i=0;i<40;i++)stepMatch(finish,straight(i*STEP));
 assert.ok(fire(finish,straight(40*STEP)));
 for(let i=40;i<220;i++)stepMatch(finish,straight(i*STEP));
 assert.equal(finish.result.seed,7);
-assert.equal(finish.result.reason,'golden');
-console.log('PASS seeded replay, 24–144 fps, '+trials+' openings, radar break, flare and overtime');
+assert.equal(finish.result.reason,'down');
+console.log('PASS seeded replay, 24–144 fps, '+trials+' openings, radar break, flare and untimed shootdown');

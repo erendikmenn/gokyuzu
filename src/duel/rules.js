@@ -1,5 +1,5 @@
 // Local duel in world coordinates. Combat never mutates the player's flight model.
-import { station, tickStation, track, ready, launch, dispense, flyShot, RANGE, MIN_RANGE, HEALTH } from './engagement.js';
+import { station, tickStation, track, ready, launch, dispense, flyShot, RANGE, MIN_RANGE, HEALTH, IR_DAMAGE, cannon } from './engagement.js';
 import { $t } from '../i18n/index.js';
 export const AIRFRAMES = { f16: 'F-16C', f22: 'F-22A', kaan: 'KAAN', f35: 'F-35A', f4: 'F-4E 2020' };
 export const PILOTS = {
@@ -7,8 +7,7 @@ export const PILOTS = {
   normal: { name:'Poyraz', level:'Pilot', turn:.78, pace:1.04, arc:13, charge:.62, danger:1.6, breakTime:3.4, grace:4.8 },
   hard:   { name:'Bora', level:$t('As'), turn:1.02, pace:1.15, arc:10, charge:.74, danger:1.18, breakTime:2.8, grace:3.5 }
 };
-export const LIMIT=120, GOAL=HEALTH, STEP=1/60;
-export const EXTRA=30;
+export const STEP=1/60;
 export const DEG=Math.PI/180;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const relative=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -50,15 +49,16 @@ export function duelChoice(map, aircraft, difficulty) {
   return {map:ist?'ist':'sf',aircraftId:jet,spawnId:spawn.id,spawn,level};
 }
 
-export function createMatch(level='normal',seed=1) {
+export function createMatch(level='normal',seed=1,ammo='limited') {
   if (!Object.hasOwn(PILOTS,level)) level='normal';
   const pilot=PILOTS[level];
   seed=roundNumber(seed);
-  return {pilot, level, seed, tick:0, pass:0, pattern:pattern(seed,0), elapsed:0,
-    you:station(), enemy:station(), launchIn:0, cue:'', serial:0, pendingTime:0, floor:0,
-    get score(){return this.you.hits;}, get rivalScore(){return this.enemy.hits;},
+  const unlimited=ammo==='unlimited';
+  return {pilot, level, seed, unlimited, tick:0, pass:0, pattern:pattern(seed,0), elapsed:0,
+    you:station(unlimited), enemy:station(unlimited), launchIn:0, cue:'', serial:0, pendingTime:0, floor:0,
+    get score(){return HEALTH-this.enemy.hp;}, get rivalScore(){return HEALTH-this.you.hp;},
     distance:0, inScan:false, threatened:false, phase:'pass', age:0, side:seed%2?1:-1,
-    course:0, altitude:0, result:null, combo:0, bestCombo:0, bonusTime:false,
+    course:0, altitude:0, result:null, combo:0, bestCombo:0,
     bot:{x:0,y:0,z:0,heading:0,pitch:0,roll:0,speed:175}};
 }
 
@@ -135,11 +135,18 @@ function steer(s,p,dt,floor) {
 function cue(s,kind) { s.serial++; s.cue=kind; }
 
 function end(s,reason) {
-  const winner=reason==='crash'?'bot':s.score>s.rivalScore?'you':s.score<s.rivalScore?'bot':'draw';
+  const winner=reason==='empty' || (!s.you.hp && !s.enemy.hp) ? 'draw' : !s.you.hp ? 'bot' : 'you';
   s.result={winner,reason,score:s.score,rivalScore:s.rivalScore,seconds:s.elapsed,bestCombo:s.bestCombo,
-    evades:s.you.evades,saves:s.you.saves,shots:s.you.fired,seed:s.seed};
+    evades:s.you.evades,saves:s.you.saves,shots:s.you.fired,rounds:s.you.spent,strikes:s.you.strikes,seed:s.seed};
   s.inScan=s.threatened=false;
   s.you.shot=s.enemy.shot=null;
+  s.you.trigger=s.enemy.trigger=false;
+}
+
+export function trigger(s,down) {
+  if (s.result) return;
+  if (down && !s.you.trigger) s.you.tap=true;
+  s.you.trigger=down;
 }
 
 export function fire(s,p) {
@@ -190,25 +197,38 @@ function engage(s,p,dt) {
   const out=flyShot(you,b,dt), incoming=flyShot(enemy,p,dt);
   if (out==='miss') cue(s,'miss');
   if (incoming==='miss') {you.evades++;cue(s,'evade');}
-  if (out==='hit') {s.combo++;s.bestCombo=Math.max(s.bestCombo,s.combo);cue(s,'hit');}
-  if (incoming==='hit') {s.combo=0;cue(s,'damage');}
-  // Resolve both impacts on the same tick before settling a round.
-  if (s.score>=GOAL || s.rivalScore>=GOAL) end(s,'points');
-  else if (s.bonusTime && s.score!==s.rivalScore) end(s,'golden');
+  // The rival fires short aimed bursts after its first missile pass, or
+  // uses the gun alone at close range when its missile rack runs dry.
+  const burstTime=s.level==='hard' ? .4 : s.level==='normal' ? .3 : .2;
+  const gunPass=s.age>5.6 || !enemy.missiles || distance<MIN_RANGE;
+  enemy.trigger=s.phase==='chase' && gunPass && distance<780 &&
+    facing>distance*.992 && s.age%1.4<burstTime;
+  const cp=Math.cos(b.pitch);
+  const given=cannon(you,p,p.fx,p.fy,p.fz,b)+(out==='hit'?IR_DAMAGE:0);
+  const taken=cannon(enemy,b,Math.sin(b.heading)*cp,Math.sin(b.pitch),-Math.cos(b.heading)*cp,p)+
+    (incoming==='hit'?IR_DAMAGE:0);
+  if (given) {
+    enemy.hp=Math.max(0,enemy.hp-given);
+    s.combo++;s.bestCombo=Math.max(s.bestCombo,s.combo);
+    if (out==='hit') cue(s,'hit');
+  }
+  if (taken) {
+    you.hp=Math.max(0,you.hp-taken);
+    s.combo=0;
+    if (incoming==='hit') cue(s,'damage');
+  }
+  // Resolve both weapons for both pilots before deciding a simultaneous loss.
+  if (!you.hp || !enemy.hp) end(s,'down');
+  else if (!you.rounds && !enemy.rounds && !you.missiles && !enemy.missiles && !you.shot && !enemy.shot) end(s,'empty');
 }
 
 export function stepMatch(s,p,dt=STEP,floor=0) {
   if (s.result) return;
-  if (p.crashed) {end(s,'crash');return;}
+  if (p.crashed) {s.you.hp=0;end(s,'crash');return;}
   s.tick++;
   s.elapsed+=dt;
   steer(s,p,dt,floor);
   engage(s,p,dt);
-  if (!s.result && s.elapsed+1e-6>=LIMIT) {
-    if(s.score!==s.rivalScore) end(s,'time');
-    else if(s.elapsed+1e-6>=LIMIT+EXTRA) end(s,'tie');
-    else if (!s.bonusTime) {s.bonusTime=true;cue(s,'golden');}
-  }
 }
 
 // Use simulation ticks for both the rival and terrain reads. No frame-rate
