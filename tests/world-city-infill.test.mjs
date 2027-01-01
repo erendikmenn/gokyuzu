@@ -1,6 +1,7 @@
 // A house of the infill has a guessed height. It must not take the place of a
 // building that the map knows: the near view and the skyline stop at a rank.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 
@@ -20,3 +21,7 @@ assert.equal(order(...wide).length,2);
 assert.ok(order(...wide)[0]>order(...wide)[1],'the larger of two unknown ones first');
 const [house]=footprints({length:1,extent,feature:()=>({type:3,properties:guess,loadGeometry:()=>[box(100,w)]})},span,8192,8192,cityZones({},span),false);
 assert.equal(house.height,16,'its height stays');
+assert.equal(rank(0,w,[[w,{...guess,source:'Microsoft'}],[w,{render_height:10}]]),0,'a measured height of another source counts');
+// Both tools must name the source alike, or the rule is never used.
+assert.ok(readFileSync(new URL('../tools/geo/world/overture_infill.py',import.meta.url),'utf8').includes(`CREDIT = '${source}'`));
+assert.ok(readFileSync(new URL('../src/maps/world/city-footprints.js',import.meta.url),'utf8').includes(`infill='${source}'`));

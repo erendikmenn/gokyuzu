@@ -265,7 +265,7 @@ if __name__ == '__main__':
     ap.add_argument('--archive', type=Path, nargs='+', required=True)
     ap.add_argument('--places', type=Path, nargs='+', required=True)
     ap.add_argument('--limit', type=int, default=6400)
-    ap.add_argument('--gain', type=float, default=0., 
+    ap.add_argument('--gain', type=float, default=0.,
                     help='least share of a tile that the new outlines cover; also a fifth of what is there')
     ap.add_argument('--skip', nargs='*', default=[], help='tiles that stay as they are, as x-y')
     ap.add_argument('--clear', action='append', default=[], metavar='LON,LAT,METRES',
