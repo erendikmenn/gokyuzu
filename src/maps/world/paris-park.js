@@ -2,6 +2,7 @@
 // Bridge and mooring locations measured on IGN BD ORTHO, Licence Ouverte 2.0,
 // using the pixel transform from tools/geo/world/paris-ortho.mjs.
 import * as T from 'three';
+import { lowSun } from './landmark-light.js';
 import { parisTrees } from './paris-trees.js';
 import { drain } from '../../core/slices.js';
 
@@ -133,7 +134,11 @@ const shows=7000**2, starts=8800**2, ends=9000**2, links=30000**2;
 
 export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
   const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-  material.color.setScalar(1-.9*T.MathUtils.clamp(nightK,0,1));
+  if(nightK>0)material.color.setScalar(.1);
+  else if(ctx?.sunDirection) {
+    const {sun,sky}=lowSun(ctx.sunDirection.y,ctx.air?.cover);
+    material.color.fromArray(sun.map((v,i)=>.6*v+.4*sky[i]));
+  }
   let x,z;
   let trees,bridge,work;
   let frame=0,shown=false,linked=false,done=false;

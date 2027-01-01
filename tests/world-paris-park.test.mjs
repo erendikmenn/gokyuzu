@@ -101,7 +101,7 @@ for(const night of [0,1]) {
   for(const name of ['position','color'])
     for(const [a,b] of [[flat,bridge],[tree,trees]])
       assert.equal(a.geometry.attributes[name].itemSize,b.geometry.attributes[name].itemSize);
-  assert.ok(Math.abs(material.color.r-.55)<1e-9);
+  assert.ok(Math.abs(material.color.r-.1)<1e-9);
   // Heights which come while it is hidden are there when it shows.
   h=42;
   fly(7100,24);

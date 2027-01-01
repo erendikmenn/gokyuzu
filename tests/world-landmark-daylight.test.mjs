@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Group, Vector3 } from 'three';
 import { gameLandmarks, landmarkGeometry } from '../src/maps/world/game-landmarks.js';
+import { lowSun } from '../src/maps/world/landmark-light.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 
 const up=new Vector3(0,1,0),west=new Vector3(-.91,.34,.23).normalize();
@@ -53,4 +54,45 @@ for(const [options,expected] of [[{},true],[{cloud:1},false],[{shadows:false},fa
   dispose();
   assert.equal(group.children.length,0);
 }
-console.log('PASS landmark daylight, LOD, grid convergence, shared city shadow budget and night lamps');
+// The light goes down with the sun, blue first, and nothing changes from the
+// default sun (20 degrees) upward, under a closed sky or at night.
+const at=el=>{const e=el*Math.PI/180;return new Vector3(-Math.cos(e),Math.sin(e),0);};
+const light=(el,options)=>{
+  const {move,dispose}=layer(0,at(el),options),{array}=move('taj-mahal').geometry.attributes.color;
+  const sum=[0,0,0],full=array instanceof Uint16Array?65535:255;
+  array.forEach((v,i)=>{sum[i%3]+=v;});
+  dispose();
+  return sum.map(v=>v/full/(array.length/3));
+};
+const shares=el=>Object.values(lowSun(Math.sin(el*Math.PI/180))).flat();
+assert.ok([20,35,70].every(el=>shares(el).every(v=>v===1)));
+assert.ok(shares(19.99).every(v=>v>.99&&v<=1),'no step at the default sun');
+assert.ok(shares(-.01).every(v=>v>=0&&v<.3));
+const day=light(20);
+let last=day;
+for(const el of [12,6,3,1]) {
+  const now=light(el);
+  assert.ok(now.every((v,i)=>v<last[i]),'darker at '+el);
+  assert.ok(now[2]/now[0]<last[2]/last[0]||el<3,'redder at '+el);
+  last=now;
+}
+// Measured on a white wall and roof in the game at 3 degrees: about half of
+// the red and a quarter of the green are left.
+const low=light(3).map((v,i)=>v/day[i]);
+assert.ok(low[0]>.4&&low[0]<.6&&low[1]>.2&&low[1]<.4&&low[2]>.1&&low[2]<.3,low.join(' '));
+assert.deepEqual(lowSun(.05,.5),lowSun(1));
+assert.ok(light(3,{cloud:.5}).every((v,i)=>v>light(3)[i]));
+// Dusk has the unlit stone of the night, not that of the day.
+const dusk=light(-1,{night:1/8}),studio=light(20,{night:0});
+assert.ok(dusk.every((v,i)=>v<.4*studio[i]),'dark after sunset');
+for(const id of ['empire-state','chrysler']) {
+  const {move,group,dispose}=layer(0,at(3));
+  move('empire-state');move('chrysler');
+  const batch=group.getObjectByName('world-landmark-manhattan').geometry.attributes.color;
+  const own=group.getObjectByName('world-landmark-'+id).geometry.attributes.color;
+  assert.equal(batch.array.constructor,own.array.constructor);
+  assert.ok(batch.normalized);
+  assert.ok(batch.array.join().includes(own.array.subarray(0,60).join()),id+' keeps its colours in the shared draw');
+  dispose();
+}
+console.log('PASS landmark daylight, low sun, LOD, grid convergence, shared city shadow budget and night lamps');
