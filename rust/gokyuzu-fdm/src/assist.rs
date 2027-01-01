@@ -584,6 +584,7 @@ impl FwAssist {
             let vr = or(m.v_speeds.vr, 60.0);
             // (a lever pushed part of the way before the nose came round to the runway: nothing gave it the take-off power, the next push does)
             if !dead && (if lever < 0.1 { gs < 5.0 } else { !self.to_set && gs < 25.0 && Self::rolls(m, w, Some(ad.psi)) }) { self.cue = Cue::Thr; }
+            let mut pull = false;   // the player's own, before the limits below
             if self.out.pitch < 0.0 && gs > 10.0 { self.out.pitch = 0.0; }
             if m.ias < vr - 3.0 * KT {
                 if self.out.pitch > 0.0 { self.out.pitch = 0.0; }
@@ -595,7 +596,8 @@ impl FwAssist {
                     short = rw.length - along < m::max2(600.0, 0.3 * rw.length);
                 } }
                 if short && !self.rot_auto { self.rot_auto = true; Self::emit(m, AssistEv::Rotate, &[]); }
-                if self.out.pitch > 0.15 || self.rot_auto && !dead {
+                pull = self.out.pitch > 0.15;
+                if pull || self.rot_auto && !dead {
                     let (th, q) = (ad.theta / DEG, ad.q / DEG);
                     self.out.pitch = clamp(0.25 * (self.rot_pitch - th) - 0.15 * q + 0.15, 0.0, 1.0);
                     if th > self.rot_pitch + 0.5 { self.out.pitch = m::min2(self.out.pitch, 0.0); }
@@ -603,7 +605,7 @@ impl FwAssist {
             }
             // every engine out: the take-off is given up, brakes to a stop (the lever stays the player's, and so does a pull: the brakes wait for it).
             // A fighter steered hard below 50 kt gets half of them at least: on all of them the F-16 rolls onto a wing tip
-            if dead && self.gnd_t > 1.0 && self.out.pitch <= 0.15 && ad.theta < 3.0 * DEG { self.out.brake = m::max2(self.out.brake, if self.fighter && gs < 26.0 { 1.0 - 0.5 * m::abs(steer) } else { 1.0 }); }
+            if dead && self.gnd_t > 1.0 && !pull && ad.theta < 3.0 * DEG { self.out.brake = m::max2(self.out.brake, if self.fighter && gs < 26.0 { 1.0 - 0.5 * m::abs(steer) } else { 1.0 }); }
         } else if self.phase == Phase::Rollout {
             if !self.idle_set { self.idle_set = true; if lever > 0.08 { m.pending_throttle = Some(0.0); } self.out.throttle = 0.0; }
             // (the touchdown with the lever still up switched the autobrake and the ground spoilers off: both again, once it is at idle)

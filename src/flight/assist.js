@@ -484,6 +484,7 @@ class FixedWingAssist {
       const vr = m.vSpeeds.vr || 60;
       // (a lever pushed part of the way before the nose came round to the runway: nothing gave it the take-off power, the next push does)
       if (!dead && (lever < 0.1 ? gs < 5 : !this.toSet && gs < 25 && this._rolls(world, ad.psi))) this.cue = 'thr';
+      let pull = false;                         // the player's own, before the limits below
       if (o.pitch < 0 && gs > 10) o.pitch = 0;  // no push on the roll (the nose wheel carries it: "wheelbarrowing")
       if (m.ias < vr - 3 * KT) {
         if (o.pitch > 0) o.pitch = 0;           // no early rotation (tail strike, a stall just after lift-off)
@@ -496,7 +497,8 @@ class FixedWingAssist {
           short = this.rw.length - along < Math.max(600, 0.3 * this.rw.length);
         }
         if (short && !this.rotAuto) { this.rotAuto = true; this._emit('rotate'); }
-        if (o.pitch > 0.15 || this.rotAuto && !dead) {
+        pull = o.pitch > 0.15;
+        if (pull || this.rotAuto && !dead) {
           const th = ad.theta / DEG, q = ad.q / DEG;
           o.pitch = clamp(0.25 * (this.rotPitch - th) - 0.15 * q + 0.15, 0, 1);
           if (th > this.rotPitch + 0.5) o.pitch = Math.min(o.pitch, 0);
@@ -504,7 +506,7 @@ class FixedWingAssist {
       }
       // every engine out: the take-off is given up, brakes to a stop. The lever stays the player's, and so does a pull (the brakes wait for it).
       // A fighter steered hard below 50 kt gets half of them at least: on all of them the F-16 rolls onto a wing tip
-      if (dead && this.gndT > 1 && o.pitch <= 0.15 && ad.theta < 3 * DEG) o.brake = Math.max(o.brake, this.cat === 'fighter' && gs < 26 ? 1 - 0.5 * Math.abs(steer) : 1);
+      if (dead && this.gndT > 1 && !pull && ad.theta < 3 * DEG) o.brake = Math.max(o.brake, this.cat === 'fighter' && gs < 26 ? 1 - 0.5 * Math.abs(steer) : 1);
     } else if (this.phase === 'rollout') {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
