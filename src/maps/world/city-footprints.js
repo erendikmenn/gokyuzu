@@ -4,7 +4,7 @@
 import { heightSurvey,heightTags } from './city-height-survey.js';
 import { classifyRings } from '@mapbox/vector-tile';
 import { dimensions, featureSeed } from './city-styles.js';
-import { regionalHeight,wallShape,wholePalace } from './city-regions.js';
+import { regionalHeight,underground,wallShape,wholePalace } from './city-regions.js';
 
 function signedArea(ring) {
   let sum=0;
@@ -67,9 +67,7 @@ export function footprints(layer,span,x,y,zones,sets=true) {
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
     const hidden=tags.hide_3d===true||tags.hide_3d===1;
-    // No height at all marks what lies under the ground: a metro station, the
-    // bazaar below the park of Connaught Place. The archive keeps its ranks.
-    if(f.type!==3||hidden&&!sets||sets&&tags.render_height===0)continue;
+    if(f.type!==3||hidden&&!sets)continue;
     for(const rings of classifyRings(f.loadGeometry())) {
       const exterior=rings[0];
       if(exterior.length<4)continue;
@@ -79,6 +77,8 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
       const u=(x0+x1)/2,v=(z0+z1)/2;
+      // No roof over a metro station below a park. The archive keeps its rank.
+      if(sets&&tags.render_height===0&&underground({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon))continue;
       (hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
       // A palace of which the map has only a few parts keeps its outline.
       const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);

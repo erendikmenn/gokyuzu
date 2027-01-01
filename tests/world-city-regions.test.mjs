@@ -509,8 +509,17 @@ assert.equal(wholePalace({cx:0,cz:0},55.75253,37.62138),undefined);
 // The gates around the National Stadium in Warsaw stay low, the houses beyond do not.
 for(const [lat,lon,low] of [[52.23943,21.04323,true],[52.23886,21.04827,true],[52.2365,21.0385,false]])
   assert.equal(Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon)).every(h=>h===5),low,lat+','+lon);
+// Nothing is drawn over the metro below Connaught Place. Carnegie Hall has no
+// height on the map either and stands all the same.
+for(const [lat,lon,drawn] of [[28.63317,77.21932,0],[28.6414,77.22053,0],[12.97539,77.57229,0],[40.76534,-73.97997,1]]) {
+  const fx=(lon+180)/360*16384,fy=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192,x=Math.floor(fx),y=Math.floor(fy);
+  const span=40030228.88*Math.cos(lat*Math.PI/180)/16384,u=(fx-x)*4096,v=(fy-y)*4096;
+  const ring=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]].map(([a,b])=>({x:u+a,y:v+b}));
+  const plans=(height,sets)=>footprints({length:1,extent:4096,feature:()=>({type:3,properties:{render_height:height,render_min_height:0},loadGeometry:()=>[ring]})},span,x,y,cityZones({},span),sets).length;
+  assert.deepEqual([plans(0),plans(0,false),plans(5)],[drawn,1,1],'outline without a height at '+lat);
+}
 // Every core and monument lies in its own country.
-for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
+for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters,...r.under])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
 for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9],[51.4992,-.1535,{},'uk_stucco',.9,1],[51.4945,-.178,{},'uk_stucco',.6,.9],[48.8556,2.3655,{},'france_brick',.6,.8],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-760,cz:1890},'uk_stucco',.7,.9],
   [40.692,-73.995,{},'us_northeast_brownstone',.6,.8],[40.721,-73.986,{},'us_northeast_tenement',.6,.8],[25.781,-80.132,{},'us_florida_deco',.6,.8],[25.787,-80.1335,{},'us_florida_mediterranean',.85,1],[25.75,-80.263,{},'us_florida_mediterranean',.6,.8],
@@ -1160,9 +1169,6 @@ try {
   const wet=plans.filter(p=>p.area<2000&&zones.submerged(p.cx/zones.step+zones.width/2,p.cz/zones.step+zones.width/2)),dry=plans.filter(p=>p.area<2000&&!wet.includes(p));
   assert.ok(wet.length===8&&wet.every(p=>p.height===5),'boats '+wet.map(p=>p.height));
   assert.ok(dry.length===8&&dry.filter(p=>p.height>5).length>4,'bank '+dry.map(p=>p.height));
-  // A metro station under a park has no height at all. Only the archive keeps its rank.
-  const below=layer([[square(3000,3000,300),{render_height:0,render_min_height:0}],buildings[0]]);
-  assert.deepEqual([true,false].map(sets=>footprints(below,span,x,y,zones,sets).length),[1,2]);
   // Low parts of the palace go with its outline, tall ones stand on it.
   const parts=[[...buildings.at(-2)],[square(...palace,60),{render_height:19}],[square(...palace,50),{render_height:30}],[square(...other,40),{render_height:19}]];
   assert.deepEqual(footprints(layer(parts),span,x,y,zones).map(p=>p.height).sort(),[19,21,30]);

@@ -396,6 +396,8 @@ const karakoram=[
  *          one is for the old buildings higher than `pitched` allows
  * palaces  [lat, lon, metres, height]: buildings whose outline the map hides
  *          though their parts are incomplete. It is drawn from the ground up
+ * under    [lat, lon, metres]: stations and a bazaar below the ground. The map
+ *          gives their outline no height, and none is drawn there
  * clay     true: the roof's picture itself is red and its tints are nearly
  *          neutral. Until it is there the roof is of red tiles, otherwise of
  *          grey gravel, which takes the red of a tint as well as that of slate
@@ -2331,6 +2333,8 @@ export const regions=[{
   // General Post Office, the Museum, Crawford Market; Mysore Palace, the
   // Vidhana Soudha, the High Court of Chennai and its Central Station.
   places:[[18.9298,72.8301,70,'stone'],[18.9312,72.8302,60,'stone'],[18.9408,72.834,60,'stone'],[18.9388,72.8371,50,'stone'],[18.9269,72.8327,60,'stone'],[18.9474,72.8345,60,'stone'],[12.3053,76.6543,75,'stone'],[12.9796,77.5907,110,'stone'],[13.0869,80.288,110,'stone'],[13.0825,80.2755,90,'stone']],
+  // Bengaluru: six metro stations and the Palike Bazaar.
+  under:[[12.97594,77.56581,60],[12.96678,77.57468,60],[12.97424,77.58379,90],[12.9613,77.57506,120],[12.97539,77.57229,90],[12.97177,77.53771,50]],
   age:.14,
   rise:[5,12],
   tiled:[.28,.05,.35,.03],
@@ -2392,6 +2396,8 @@ export const regions=[{
   // one, the National Museum, Akshardham; the fort of Agra; the City Palace and the Hawa Mahal of Jaipur;
   // the Bara Imambara; the High Court of Allahabad.
   places:[[28.6562,77.241,260,'castle'],[28.653,77.2412,260,'castle'],[28.659,77.2412,260,'castle'],[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,'castle'],[26.9258,75.8237,80,'stone'],[26.9239,75.8267,25,'stone'],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone']],
+  // Metro stations: New Delhi, Rajiv Chowk below the park of Connaught Place, Chandni Chowk.
+  under:[[28.6414,77.22053,90],[28.6328,77.21932,90],[28.65751,77.23662,60]],
   age:.14,
   rise:[5,12],
   tiled:[.97,.93,.97],
@@ -2450,6 +2456,7 @@ for(const r of regions) {
   r.age??=.2;
   r.places??=[];
   r.palaces??=[];
+  r.under??=[];
   r.quarters??=[];
   r.pitched??=[450,16];
   r.cells=r.cells.map(([name,width,height,floors,tints=pale,side='blank_stucco'],slot)=>
@@ -2582,6 +2589,12 @@ export function regionalPlace(r,plan,lat,lon) {
 export const wholePalace=(plan,lat,lon)=>{
   const r=regionAt(lat,lon);
   return r&&around(r.palaces,lat,lon,plan);
+};
+/** An outline without a height lies under the ground here. Elsewhere most of
+ * them are ordinary buildings whose height was left at zero. */
+export const underground=(plan,lat,lon)=>{
+  const r=regionAt(lat,lon);
+  return !!r&&!!around(r.under,lat,lon,plan,undefined,2);
 };
 export const noFactory=noHall;
 
