@@ -32,7 +32,7 @@ const CSS = `
 .gkh-touch .gko button{min-height:44px;min-width:44px}
 .gko-tag{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 7px;border-radius:7px;background:rgba(6,14,24,.8);will-change:transform}
 .gko-tag b{font-weight:750}.gko-tag i{font-style:normal;color:#b9cadb;margin-left:5px}
-.gko-tag u{text-decoration:none;color:#ff9d8a;margin-left:5px}
+.gko-tag u{text-decoration:none;color:#ff9d8a;margin-left:5px}.gko-tag u:empty,.gko-tag i:empty{display:none}
 .gko-tag[data-mode=ghost]{color:#cfd6ff}.gko-tag[data-mode=armed]{color:#ffd2b3}
 .gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(300px,80vw)}
 .gkh-touch .gko-box{left:calc(env(safe-area-inset-left,0px) + 52px);top:max(calc(env(safe-area-inset-top,0px) + 64px),var(--gkx-top,0px))}
@@ -47,9 +47,9 @@ const CSS = `
 .gko-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gko-row small{grid-column:2;color:#a9bccd;font-weight:550}
 .gko-row em{font-style:normal;display:inline-block;width:14px;text-align:center;color:#71eddf}
-.gko-row div{grid-row:1/3;grid-column:3;display:flex;gap:5px}
+.gko-row div{grid-column:2/4;display:flex;gap:5px}
 .gko-row button[aria-pressed=true]{background:#5a2a20;color:#ffd2b3}
-.gko-row button{padding:6px 8px;border-radius:8px;background:#1d3348}
+.gko-row button{flex:0 1 auto;padding:5px 9px;border-radius:8px;background:#1d3348}
 .gko-people{display:grid;gap:8px}
 .gko-modes{display:flex;gap:5px}
 .gko-modes button{flex:1;padding:7px 8px;border-radius:8px;background:#142232;border:1px solid #2d4054}
