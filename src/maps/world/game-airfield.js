@@ -4,16 +4,17 @@ import * as THREE from 'three';
 import { drain } from '../../core/slices.js';
 import { airfieldPlans } from '../../../data/world/airfield-plans.js';
 import { worldAirfieldPlan } from './world-airfield-plans.js';
-import { apronSpill, fieldFixtures, runwayLights, standLighting, taxiLights } from './world-airfield-lights.js';
+import { apronSpill, fieldFixtures, papiProgram, runwayLights, standLighting, standPrograms, taxiLights } from './world-airfield-lights.js';
 import { airportSignMaterial } from '../../world-sf/airports_signs.js';
 import { faceUp, taxiMarkingSteps, taxiPaintMaterial, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
+import { rampProgram } from '../../world-sf/airfield-ramp.js';
 import { clipTaxi, taxiJoins } from './taxi-joins.js';
 import { cutTaxiEdge, taxiRibbons, taxiFillets } from './taxi-ribbons.js';
 import { taxiSigns } from './world-airfield-signs.js';
 import { roofFrame, terminalMaterial } from './world-airfield-terminal.js';
-import { terminalFronts } from './world-airfield-fronts.js';
+import { frameProgram, terminalFronts } from './world-airfield-fronts.js';
 import { regionalApproach } from './regional-approach.js';
 import { ownStrips, surveyOwner } from './world-airfield-ownership.js';
 import { cityConflicts, clearStand, inside, protectedAreas, rectangle } from './world-airfield-clearance.js';
@@ -405,7 +406,18 @@ export function airfieldPrograms(night=0,renderer) {
     paint.receiveShadow=true;
     const signs=new THREE.Mesh(geometry,airportSignMaterial(map,renderer));
     signs.castShadow=true;
-    root.add(paint,signs);
+    root.add(paint,signs,frameProgram(geometry),papiProgram(geometry),
+      standPrograms(geometry,map,night,renderer));
+    // After dark the lamps of a terminal front also light the pavement and
+    // its paint, with programs of their own (apronSpill).
+    if (night>.04 && fieldNight({nightK:night,renderer})) {
+      for (const material of [pavementMaterial(night,map,true,renderer),
+        pavementMaterial(night,map,false,renderer),taxiPaintMaterial(night,map)]) {
+        const mesh=new THREE.Mesh(geometry,rampProgram(material));
+        mesh.receiveShadow=true;
+        root.add(mesh);
+      }
+    }
   }
   return root;
 }
