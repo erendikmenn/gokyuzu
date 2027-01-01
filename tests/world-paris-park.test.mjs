@@ -49,4 +49,65 @@ for(const night of [0,1]) {
   park.update({x,z});
   assert.equal(scene.children.length,0);
 }
+{
+  // In flight: built a part a frame, linked while hidden, shown at 7 km.
+  const scene=new Group(),asked=[];
+  let h=30,samples=0,most=0;
+  const ctx={playable:true,renderer:{isWebGLRenderer:true},precompile:mesh=>new Promise(done=>asked.push({mesh,done}))};
+  const park=parisPark(scene,utm,0,()=>{samples++;return h;},ctx);
+  const turn=async(d,frames=1)=>{for(let i=0;i<frames;i++){samples=0;park.update({x:x+d,z});most=Math.max(most,samples);await new Promise(setImmediate);}};
+  await turn(8900,3);
+  assert.equal(scene.children.length,0);
+  await turn(8700);
+  assert.equal(scene.children.length,0,'not all in the first frame');
+  await turn(8600,40);
+  const [trees,bridge]=scene.children;
+  assert.ok(most<=180,'heights asked for in one frame: '+most);
+  assert.ok(!trees.visible&&!bridge.visible);
+  assert.deepEqual(asked.map(a=>a.mesh.name),['world-pont-iena']);
+  // What changes while nothing is drawn goes up whole.
+  trees.instanceMatrix.onUploadCallback();
+  h=41;
+  await turn(7100,24);
+  assert.ok(trees.instanceMatrix.array.filter((v,i)=>i%16===13).every(v=>v===41));
+  assert.equal(trees.instanceMatrix.updateRanges.length,0);
+  await turn(6900);
+  assert.ok(!trees.visible,'not before its programs are there');
+  asked[0].done();await turn(6900,2);
+  assert.equal(asked[1].mesh,trees);
+  asked[1].done();await turn(6900,2);
+  assert.ok(trees.visible&&bridge.visible);
+  h=42;await turn(6900);
+  assert.equal(trees.instanceMatrix.updateRanges.length,0,'still waiting for the whole');
+  trees.instanceMatrix.onUploadCallback();
+  await turn(6900);
+  assert.equal(trees.instanceMatrix.updateRanges.length,1);
+  // The same as built at once.
+  const plain=new Group(),other=parisPark(plain,utm,0,()=>42);
+  await turn(6900,30);other.update({x:x+6900,z});
+  assert.deepEqual(trees.instanceMatrix.array,plain.children[0].instanceMatrix.array);
+  assert.deepEqual(trees.instanceColor.array,plain.children[0].instanceColor.array);
+  other.dispose();
+  // A new origin keeps what is in view and its material.
+  const {material}=trees;
+  let gone=0;
+  material.addEventListener('dispose',()=>gone++);
+  park.reproject();
+  await turn(6900);
+  assert.equal(scene.children.length,2);
+  assert.notEqual(scene.children[0],trees);
+  assert.ok(scene.children[0].visible&&scene.children[0].material===material&&!gone);
+  await turn(9100);
+  assert.equal(scene.children.length,0);
+  assert.equal(gone,1);
+  // Left while it is half built, and a driver that never answers.
+  await turn(8700,3);park.dispose();
+  const slow=parisPark(scene,utm,0,()=>30,{...ctx,precompile:()=>new Promise(()=>{})});
+  for(let i=0;i<40;i++)slow.update({x:x+6900,z});
+  assert.ok(!scene.children[0].visible);
+  slow.update({x:x+4900,z});
+  assert.ok(scene.children[0].visible);
+  slow.dispose();
+  assert.equal(scene.children.length,0);
+}
 console.log('Paris park placement, streaming and cleanup OK');
