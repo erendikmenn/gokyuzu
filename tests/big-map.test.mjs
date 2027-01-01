@@ -64,7 +64,7 @@ function open(ac, M, { start = null, W = 900, H = 640 } = {}) {
 }
 const near = (a, b, e) => Math.abs(a - b) <= e;
 
-// The world's card is drawn and read back by the page. Only a view that the sheet round the aircraft does not fill asks for it: once, and again
+// The world's card is drawn by the page. Only a view that the sheet round the aircraft does not fill asks for it: once, and again
 // after a failure when the map is opened anew.
 {
   const { MAPS: registry, useMap } = await import('../src/maps/index.js'), saved = registry.world, turn = () => new Promise(setImmediate);
