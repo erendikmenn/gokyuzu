@@ -2,7 +2,7 @@
 // switch between them; that the places lie far from the holy places, landmarks, towns and airports in our lists; and that only stream.js brings them into a flight. Run: node tests/targets.test.mjs
 import * as THREE from 'three';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createTarget, TARGETS } from '../src/targets/index.js';
+import { createTarget, HURT_URL, TARGETS, TARGETS_URL } from '../src/targets/index.js';
 import { PLACES } from '../src/targets/places.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { cells } from '../src/maps/world/chart-cities-data.js';
@@ -13,37 +13,41 @@ let fail = 0;
 const V = () => new THREE.Vector3(), check = (name, ok, note = '') => { if (!ok) fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${note ? `  (${note})` : ''}`); };
 
 // ---- the file
-const file = readFileSync(new URL('../src/targets/models/targets.glb', import.meta.url)), jsonEnd = 20 + file.readUInt32LE(12), gltf = JSON.parse(file.subarray(20, jsonEnd).toString());
-const binary = file.subarray(jsonEnd + 8), views = gltf.bufferViews, TYPES = { 5120: Int8Array, 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
-check('the whole ones and the damaged ones, near and far, and the dish', gltf.nodes.length === 32, `${gltf.nodes.length}`);
-check('file at most 3.5 MB', file.length <= 3.5 * 1024 * 1024, `${(file.length / 1048576).toFixed(2)} MB`);
-check('the file is whole', file.toString('latin1', 0, 4) === 'glTF' && file.readUInt32LE(4) === 2 && file.readUInt32LE(8) === file.length && file.readUInt32LE(jsonEnd) === binary.length && gltf.buffers[0].byteLength === binary.length && views.every((v) => v.byteOffset % 4 === 0 && v.byteOffset + v.byteLength <= binary.length));
-check('one material with one texture, seen from both sides', gltf.materials.length === 1 && gltf.images.length === 1 && gltf.materials[0].doubleSided === true && gltf.materials[0].pbrMetallicRoughness.baseColorTexture?.index === 0);
-check('nothing the loader would need a decoder for', (gltf.extensionsRequired || []).join() === 'KHR_mesh_quantization', (gltf.extensionsRequired || []).join());
-/** An accessor as numbers, [x, y, ...] of each, normalized ones as 0..1 or -1..1. */
-function read(i) {
-  const a = gltf.accessors[i], v = views[a.bufferView], T = TYPES[a.componentType], w = WIDE[a.type], step = (v.byteStride || w * T.BYTES_PER_ELEMENT) / T.BYTES_PER_ELEMENT, top = { 5120: 127, 5121: 255, 5123: 65535 }[a.componentType];
-  if (!Number.isInteger(step) || step < w || (v.byteStride || 4) % 4 || (a.count - 1) * step * T.BYTES_PER_ELEMENT + w * T.BYTES_PER_ELEMENT > v.byteLength) return null;
-  const all = new T(binary.buffer.slice(binary.byteOffset + v.byteOffset, binary.byteOffset + v.byteOffset + v.byteLength)), out = new Float32Array(a.count * w);
-  for (let n = 0; n < a.count; n++) for (let k = 0; k < w; k++) out[n * w + k] = a.normalized ? all[n * step + k] / top : all[n * step + k];
-  return out;
-}
 const NEAR = 9000, FAR = 1600, scene = new THREE.Group(), box = new Map(), material = new THREE.MeshStandardMaterial(), light = new Map();
-for (const node of gltf.nodes) {
-  const p = gltf.meshes[node.mesh].primitives, at = gltf.accessors[p[0].attributes.POSITION], n = gltf.accessors[p[0].indices].count / 3, coarse = node.name.endsWith('_lod');
-  check(`${node.name}: one part in its own frame, triangles`, p.length === 1 && !node.translation && !node.rotation && !node.scale && n <= (coarse ? FAR : NEAR), `${n}`);
-  const { POSITION, NORMAL, TEXCOORD_0, COLOR_0 } = p[0].attributes, pos = read(POSITION), nor = read(NORMAL), uv = read(TEXCOORD_0), col = read(COLOR_0), index = read(p[0].indices), N = at.count, geometry = new THREE.BufferGeometry();
-  check(`${node.name}: its data can be read`, !!(pos && nor && uv && col && index) && nor.length === 3 * N && uv.length === 2 * N && col.length >= 3 * N && index.every((i) => i < N) && uv.every((v) => v >= 0 && v <= 1) && p[0].material === 0); if (!pos || !nor || !uv || !col || !index) continue;
-  let along = 0, area = 0, unit = 0, plain = 0, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], sum = 0; const A = V(), B = V(), C = V(), D = V(), wide = col.length / N, spread = new Set();
-  for (let i = 0; i < N; i++) { if (Math.abs(Math.hypot(nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]) - 1) < 0.02) unit++; for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k], pos[3 * i + k]); high[k] = Math.max(high[k], pos[3 * i + k]); } spread.add(`${uv[2 * i].toFixed(2)},${uv[2 * i + 1].toFixed(2)}`); }
-  for (let i = 0; i < index.length; i += 3) {
-    const [a, b, c] = index.subarray(i, i + 3); A.fromArray(pos, 3 * a); B.fromArray(pos, 3 * b).sub(A); C.fromArray(pos, 3 * c).sub(A); B.cross(C); const s = B.length() / 2; area += s; D.fromArray(nor, 3 * a); if (B.dot(D) > 0) along += s;
-    sum += s * (col[wide * a] + col[wide * a + 1] + col[wide * a + 2]) / 3; if (!s) plain++;
+const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+for (const [url, count] of [[TARGETS_URL, 18], [HURT_URL, 14]]) {
+  const name = url.split('/').pop();
+  const file = readFileSync(new URL(url)), jsonEnd = 20 + file.readUInt32LE(12), gltf = JSON.parse(file.subarray(20, jsonEnd).toString());
+  const binary = file.subarray(jsonEnd + 8), views = gltf.bufferViews;
+  check(`${name}: what belongs in it, near and far`, gltf.nodes.length === count && gltf.nodes.every((n) => n.name.includes('_hurt') === (url === HURT_URL)), `${gltf.nodes.length}`);
+  check(`${name}: at most 2 MB`, file.length <= 2 * 1024 * 1024, `${(file.length / 1048576).toFixed(2)} MB`);
+  check(`${name}: nothing is cut off`, file.toString('latin1', 0, 4) === 'glTF' && file.readUInt32LE(4) === 2 && file.readUInt32LE(8) === file.length && file.readUInt32LE(jsonEnd) === binary.length && gltf.buffers[0].byteLength === binary.length && views.every((v) => v.byteOffset % 4 === 0 && v.byteOffset + v.byteLength <= binary.length));
+  check(`${name}: one material with one texture, seen from both sides`, gltf.materials.length === 1 && gltf.images.length === 1 && gltf.materials[0].doubleSided === true && gltf.materials[0].pbrMetallicRoughness.baseColorTexture?.index === 0);
+  check(`${name}: nothing the loader would need a decoder for`, (gltf.extensionsRequired || []).join() === 'KHR_mesh_quantization', (gltf.extensionsRequired || []).join());
+  /** An accessor as numbers, [x, y, ...] of each, normalized ones as 0..1 or -1..1. */
+  const read = (i) => {
+    const a = gltf.accessors[i], v = views[a.bufferView], T = TYPES[a.componentType], w = WIDE[a.type], step = (v.byteStride || w * T.BYTES_PER_ELEMENT) / T.BYTES_PER_ELEMENT, top = { 5120: 127, 5121: 255, 5123: 65535 }[a.componentType];
+    if (!Number.isInteger(step) || step < w || (v.byteStride || 4) % 4 || (a.count - 1) * step * T.BYTES_PER_ELEMENT + w * T.BYTES_PER_ELEMENT > v.byteLength) return null;
+    const all = new T(binary.buffer.slice(binary.byteOffset + v.byteOffset, binary.byteOffset + v.byteOffset + v.byteLength)), out = new Float32Array(a.count * w);
+    for (let n = 0; n < a.count; n++) for (let k = 0; k < w; k++) out[n * w + k] = a.normalized ? all[n * step + k] / top : all[n * step + k];
+    return out;
+  };
+  for (const node of gltf.nodes) {
+    const p = gltf.meshes[node.mesh].primitives, at = gltf.accessors[p[0].attributes.POSITION], n = gltf.accessors[p[0].indices].count / 3, coarse = node.name.endsWith('_lod');
+    check(`${node.name}: one part in its own frame, triangles`, p.length === 1 && !node.translation && !node.rotation && !node.scale && n <= (coarse ? FAR : NEAR), `${n}`);
+    const { POSITION, NORMAL, TEXCOORD_0, COLOR_0 } = p[0].attributes, pos = read(POSITION), nor = read(NORMAL), uv = read(TEXCOORD_0), col = read(COLOR_0), index = read(p[0].indices), N = at.count, geometry = new THREE.BufferGeometry();
+    check(`${node.name}: its data can be read`, !!(pos && nor && uv && col && index) && nor.length === 3 * N && uv.length === 2 * N && col.length >= 3 * N && index.every((i) => i < N) && uv.every((v) => v >= 0 && v <= 1) && p[0].material === 0); if (!pos || !nor || !uv || !col || !index) continue;
+    let along = 0, area = 0, unit = 0, plain = 0, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], sum = 0; const A = V(), B = V(), C = V(), D = V(), wide = col.length / N, spread = new Set();
+    for (let i = 0; i < N; i++) { if (Math.abs(Math.hypot(nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]) - 1) < 0.02) unit++; for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k], pos[3 * i + k]); high[k] = Math.max(high[k], pos[3 * i + k]); } spread.add(`${uv[2 * i].toFixed(2)},${uv[2 * i + 1].toFixed(2)}`); }
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = index.subarray(i, i + 3); A.fromArray(pos, 3 * a); B.fromArray(pos, 3 * b).sub(A); C.fromArray(pos, 3 * c).sub(A); B.cross(C); const s = B.length() / 2; area += s; D.fromArray(nor, 3 * a); if (B.dot(D) > 0) along += s;
+      sum += s * (col[wide * a] + col[wide * a + 1] + col[wide * a + 2]) / 3; if (!s) plain++;
+    }
+    check(`${node.name}: normals one long and on the side of the faces, a skin with a texture`, unit === N && along > 0.97 * area && plain < n * 0.02 && (spread.size > 8 || node.name.startsWith('drone')), `${(100 * along / area).toFixed(1)} %`);
+    check(`${node.name}: as large as its header says`, low.every((v, k) => Math.abs(v - at.min[k]) < 1e-3) && high.every((v, k) => Math.abs(v - at.max[k]) < 1e-3));
+    light.set(node.name, sum / area); box.set(node.name, { min: at.min, max: at.max, size: at.max.map((v, i) => v - at.min[i]) });
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geometry.setIndex([...index]); const mesh = new THREE.Mesh(geometry, material); mesh.name = node.name; scene.add(mesh);
   }
-  check(`${node.name}: normals one long and on the side of the faces, a skin with a texture`, unit === N && along > 0.97 * area && plain < n * 0.02 && (spread.size > 8 || node.name.startsWith('drone')), `${(100 * along / area).toFixed(1)} %`);
-  check(`${node.name}: as large as its header says`, low.every((v, k) => Math.abs(v - at.min[k]) < 1e-3) && high.every((v, k) => Math.abs(v - at.max[k]) < 1e-3));
-  light.set(node.name, sum / area); box.set(node.name, { min: at.min, max: at.max, size: at.max.map((v, i) => v - at.min[i]) });
-  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geometry.setIndex([...index]); const mesh = new THREE.Mesh(geometry, material); mesh.name = node.name; scene.add(mesh);
 }
 for (const [kind, { size, dish, wholeOnly }] of Object.entries(TARGETS)) {
   const names = [kind, `${kind}_lod`, ...(wholeOnly ? [] : [`${kind}_hurt`, `${kind}_hurt_lod`]), ...(dish ? [`${kind}_dish`, `${kind}_dish_lod`] : [])], have = names.every((n) => box.has(n)); check(`${kind}: all its models`, have); if (!have) continue;
@@ -59,8 +63,8 @@ const NAME = new Map(scene.children.map((m) => [m.geometry, m.name])), eye = new
 /** The models that are drawn from so far away. */
 const seen = (t, away) => { eye.position.set(away, 0, 0); eye.updateMatrixWorld(); t.object.updateMatrixWorld(true); const out = []; t.object.traverse((o) => { if (o.isLOD) o.update(eye); }); t.object.traverseVisible((m) => { if (m.isMesh) out.push(NAME.get(m.geometry)); }); return out.sort().join(); };
 for (const [kind, { far, dish, wholeOnly }] of Object.entries(TARGETS)) {
-  if (wholeOnly) { const t = createTarget({ scene }, kind); t.hurt = true; check(`${kind}: whole whatever it is told, coarse from afar`, !t.hurt && seen(t, far * 0.9) === kind && seen(t, far * 1.1) === `${kind}_lod`); continue; }
-  const t = createTarget({ scene }, kind), u = createTarget({ scene }, kind), whole = (e) => [kind, ...(dish ? [`${kind}_dish`] : [])].map((n) => n + e).sort().join(), first = [seen(t, far * 0.9), seen(t, far * 1.1)];
+  if (wholeOnly) { const t = createTarget({ scene }, kind, { scene }); t.hurt = true; check(`${kind}: whole whatever it is told, coarse from afar`, !t.hurt && seen(t, far * 0.9) === kind && seen(t, far * 1.1) === `${kind}_lod`); continue; }
+  const t = createTarget({ scene }, kind, { scene }), u = createTarget({ scene }, kind, { scene }), whole = (e) => [kind, ...(dish ? [`${kind}_dish`] : [])].map((n) => n + e).sort().join(), first = [seen(t, far * 0.9), seen(t, far * 1.1)];
   t.hurt = true; const then = [seen(t, far * 0.9), seen(t, far * 1.1)], on = t.hurt; t.hurt = false;
   check(`${kind}: whole at first, damaged when told, coarse from afar`, first[0] === whole('') && first[1] === whole('_lod') && then[0] === `${kind}_hurt` && then[1] === `${kind}_hurt_lod` && on && !t.hurt && seen(t, 1) === whole(''), [...first, ...then].join(' '));
   const parts = (o) => { const out = []; o.object.traverse((m) => { if (m.isMesh) out.push(m); }); return out; }, a = parts(t), b = parts(u);
@@ -69,10 +73,11 @@ for (const [kind, { far, dish, wholeOnly }] of Object.entries(TARGETS)) {
   check(`${kind}: the damaged one is darker, near and far, and the coarse ones as bright as the near`, light.get(`${kind}_hurt`) < light.get(kind) && light.get(`${kind}_hurt_lod`) < light.get(`${kind}_lod`) && ['', '_hurt'].every((e) => Math.abs(light.get(kind + e + '_lod') - light.get(kind + e)) < 0.08), ['', '_lod', '_hurt', '_hurt_lod'].map((e) => light.get(kind + e).toFixed(2)).join(' '));
 }
 {
-  const t = createTarget({ scene }, 'radar'); let d = null; t.object.traverse((o) => { if (o.isLOD && o.name === 'radar_dish') d = o; }); t.object.updateMatrixWorld(true); const foot = d.getWorldPosition(V());
+  const t = createTarget({ scene }, 'radar', { scene }); let d = null; t.object.traverse((o) => { if (o.isLOD && o.name === 'radar_dish') d = o; }); t.object.updateMatrixWorld(true); const foot = d.getWorldPosition(V());
   check('radar: the dish stands on the tower', Math.abs(foot.y - box.get('radar').max[1]) < 1 && Math.abs(foot.y - 6.6) < 1e-6 && foot.x === 0 && foot.z === 0);
   t.turn(1); const a = d.rotation.y; t.hurt = true; t.turn(1); check('radar: the dish turns clockwise from above, a fallen one does not', a < 0 && d.rotation.y === a);
 }
+{ const t = createTarget({ scene }, 'truck'); t.hurt = true; check('without the damaged file it stays whole, and has no damaged model at all', !t.hurt && seen(t, 1) === 'truck' && t.object.children.length === 1); }
 let threw = 0; for (const k of ['tower', '', 'constructor']) try { createTarget({ scene }, k); } catch (e) { threw += e instanceof RangeError; } check('an unknown kind is an error', threw === 3);
 
 // ---- the places
@@ -111,10 +116,11 @@ const text = readFileSync(new URL('../src/targets/index.js', import.meta.url), '
 check('the models know nothing of the effects, nor the effects of them', (text.match(/\bimport\b[^.]/g) || []).length === 1 && !/weapons|places\.js'/.test(text.replace(/\/\/.*/g, '')) && !/targets\//.test(readFileSync(new URL('../src/weapons/fx/index.js', import.meta.url), 'utf8')));
 
 const root = new URL('../', import.meta.url), code = [...readdirSync(root).filter((f) => f.endsWith('.html')), ...readdirSync(new URL('src/', root), { recursive: true }).map((f) => `src/${f.replaceAll('\\', '/')}`).filter((f) => /\.(m?js|html)$/.test(f) && !f.startsWith('src/targets/'))];
-const users = code.filter((f) => /\btargets\/(index|places|stream)\.js|targets\.glb/.test(readFileSync(new URL(f, root), 'utf8')));
-check('no page loads them, and no module of the game but through stream.js, which the World terrain alone asks', code.length > 300 && users.join() === 'src/maps/world/game-terrain.js', users.join(', '));
+const naming = (what) => code.filter((f) => what.test(readFileSync(new URL(f, root), 'utf8'))).join();
+check('no page and no module of the game names the models, the places or their files', code.length > 300 && naming(/\btargets\/(index|places)\b|targets(-hurt)?\.glb/) === '', naming(/\btargets\/(index|places)\b|targets(-hurt)?\.glb/));
+check('only the World terrain brings them into a flight, through stream.js', naming(/\btargets\/stream\b/) === 'src/maps/world/game-terrain.js', naming(/\btargets\/stream\b/));
 const flown = readFileSync(new URL('../src/targets/stream.js', import.meta.url), 'utf8');
-check('in a flight they are a picture: whole, and nothing there knows of weapons or effects', !/\.hurt\b|_hurt|weapons/.test(flown.replace(/\/\/.*/g, '')));
+check('in a flight they are a picture: whole, and nothing there knows of weapons or effects', !/\.hurt\b|_hurt|HURT_URL|weapons/.test(flown.replace(/\/\/.*/g, '')));
 
 console.log(fail ? `\n${fail} failed` : '\nall passed');
 process.exit(fail ? 1 : 0);

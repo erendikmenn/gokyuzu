@@ -15,7 +15,7 @@ import { PLACES } from './places.js';
 export const LOAD = 30000, DROP = 40000;
 const SHOW = 15000;                    // m: a hangar is some 3 px wide there at 1080p
 const NEAR = 1100, BACK = 1.15;        // the near models, and how much farther away they are left again
-const SMALL = 4000;                    // the dish and the drone
+const SMALL = 4000;                    // the drone
 const RETRY = 30000;                   // ms after a failed download
 const CIRCLE = 900, SPEED = 70;        // the drone's circle (m, m/s)
 const BANK = Math.atan(SPEED * SPEED / (9.81 * CIRCLE));
@@ -123,7 +123,7 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
         if (d < DROP) within = within || d < LOAD || !!gltf;
         if (!(d < DROP)) { clear(s); continue; }
         if (d < LOAD) ask();
-        if (!gltf || d > LOAD) continue;
+        if (!gltf || d > LOAD) { if (s.root) s.root.visible = false; continue; }
         if (!s.root) { if (!built && d < SHOW * 1.3) { build(s); built = true; } continue; }
         if (!s.ready) continue;
         const eye = Math.hypot(d, point.altitudeM ?? 0), close = eye < NEAR * (s.near?.visible ? BACK : 1);

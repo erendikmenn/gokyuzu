@@ -4,15 +4,15 @@ Models to look at and places for them. They are seen on `dev/targets.html` and, 
 
 | Part | File |
 |---|---|
-| Models | `src/targets/models/targets.glb`, built by `blender/targets/build.py` (`--renders` for pictures) |
+| Models | `src/targets/models/targets.glb` (whole) and `targets-hurt.glb` (damaged: no flight loads it), built by `blender/targets/build.py` (`--renders` for pictures) |
 | A target for a scene, whole or damaged | `src/targets/index.js` |
 | Where they stand on the World map | `src/targets/places.js` |
 | Loading and drawing near by | `src/targets/stream.js` |
 | Tests | `tests/targets.test.mjs`, `tests/targets-stream.test.mjs` |
 
-A hangar, a radar with a dish that turns, a fuel depot, a truck, a fuel truck, a freighter, a target drone and a floating platform. They are made-up things of
-common kinds and sizes: no real site, vehicle or ship, no marks, flags or numbers, no people. Each has a whole and a damaged model in the
-same place and a coarse copy of both for afar; the platform is never damaged.
+A hangar, a radar with a dish that turns, a fuel depot, a truck, a fuel truck, a freighter, a target drone and a floating platform. They are
+made-up things of common kinds and sizes: no real site, vehicle or ship, no marks, flags or numbers, no people. Each has a whole and a
+damaged model in the same place and a coarse copy of both for afar; the platform is never damaged.
 
 ## What they do not do
 
@@ -52,10 +52,10 @@ shows them, and an aircraft flies through them.
 | Distance | What happens |
 |---|---|
 | over 30 km | nothing: no download, no draw (the model file is let go 40 km from the last place) |
-| 30 km | the model file is loaded (3.5 MB) |
+| 30 km | the model file is loaded (1.8 MB) |
 | 15 km | one draw: the whole place in coarse models |
 | 4 km | the drone flies its circle |
 | 1.1 km | the near models in one draw, and the radar's dish, which turns |
 
-A material of the night sky (`src/aircraft/night-skin.js`) lights them after dark. Shadows are thrown by the near models only, by day and where
-the graphics setting has shadows for the city. Whoever adds a burst has to ask `src/maps/world/holy-places.js` first.
+A material of the night sky (`src/aircraft/night-skin.js`) lights them after dark. Shadows are thrown by the near models and the drone, by
+day and where the graphics setting has shadows for the city. Whoever adds a burst has to ask `src/maps/world/holy-places.js` first.

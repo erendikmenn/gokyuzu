@@ -1,4 +1,4 @@
-"""Target models -> src/targets/models/targets.glb (one material, one texture) and test renders in renders/targets/ (not in git).
+"""Target models -> src/targets/models/targets.glb (whole) and targets-hurt.glb (damaged; each one material, one texture) and test renders in renders/targets/ (not in git).
 
     /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/targets/build.py -- [--renders [name,name,...]]
 
@@ -148,8 +148,8 @@ def build():
     return out
 
 
-def export(objs):
-    path = os.path.join(REPO, 'src', 'targets', 'models', 'targets.glb')
+def export(objs, file):
+    path = os.path.join(REPO, 'src', 'targets', 'models', file)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs.values():
@@ -252,7 +252,8 @@ def renders(objs, only):
 
 reset_scene()
 objs = build()
-export(objs)
+export({k: o for k, o in objs.items() if '_hurt' not in k}, 'targets.glb')
+export({k: o for k, o in objs.items() if '_hurt' in k}, 'targets-hurt.glb')
 if '--renders' in sys.argv:
     i = sys.argv.index('--renders') + 1
     renders(objs, sys.argv[i].split(',') if i < len(sys.argv) and not sys.argv[i].startswith('--') else None)

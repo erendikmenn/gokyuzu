@@ -13,7 +13,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 function file() {
   const scene = new THREE.Group(), material = new THREE.MeshStandardMaterial(), gone = new Set();
   material.addEventListener('dispose', () => gone.add('material'));
-  for (const [kind, { size: [w, h, l], dish, wholeOnly }] of Object.entries(TARGETS)) for (const name of [kind, ...(wholeOnly ? [] : [`${kind}_hurt`]), ...(dish ? [`${kind}_dish`] : [])]) for (const end of ['', '_lod']) {
+  for (const [kind, { size: [w, h, l], dish }] of Object.entries(TARGETS)) for (const name of [kind, ...(dish ? [`${kind}_dish`] : [])]) for (const end of ['', '_lod']) {
     const g = new THREE.BoxGeometry(w, h, l, end ? 1 : 3).translate(0, kind === 'drone' ? 0 : h / 2, 0), m = new THREE.Mesh(g, material);
     g.addEventListener('dispose', () => gone.add(name + end)); m.name = name + end; scene.add(m);
   }
@@ -61,10 +61,12 @@ const land = PLACES.find((p) => p.things[0][0] === 'platform'), sea = PLACES.fin
   check('a failed download is not asked for again at once, and nothing breaks', f.asked.length === 1 && f.group.children.length === 0); f.stream.dispose();
 }
 {
-  const f = flight(sea); await f.at(1500, 300, 0.1, 10);
+  const f = flight(sea); check('it tells nobody where they are', Object.keys(f.stream).join() === 'update,reproject,dispose' && f.stream.update({ x: f.x, z: f.z }, 0) === undefined && f.stream.reproject() === undefined);
+  await f.at(1500, 300, 0.1, 10);
   const o = f.group.getObjectByName('target-drone'), a = o.position.clone(), t = new THREE.Vector3(0, 0, -1);
   f.stream.update({ x: f.x + 1500, z: f.z, altitudeM: 300 }, 0.1); const step = o.position.clone().sub(a), long = step.length();
   check('the drone flies its circle, nose ahead', Math.abs(long - 7) < 0.1 && t.applyQuaternion(o.quaternion).normalize().dot(step.normalize()) > 0.99, `${long.toFixed(2)} m`);
+  await f.at(LOAD + 5000); check('after a jump to where nothing is drawn, nothing is', seen(f.group).length === 0); await f.at(1500);
   f.stream.reproject(); check('a new grid takes them down first', f.group.children.length === 0);
   await f.at(1500); check('and they come back without a second download', f.group.children.length === 1 && f.asked.length === 1); f.stream.dispose();
 }
