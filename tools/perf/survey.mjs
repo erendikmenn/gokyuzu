@@ -182,6 +182,7 @@ for (const pg of plan.pages) {
     for (const p of poses) {
       const key = `${pg.id}/${p.id}`, ts = Date.now(); await page.evaluate((x) => window.__sv.go(x), p); await sleep(1200); await page.evaluate((x) => window.__sv.go(x), p);
       let quiet = Date.now(), sig = ''; const max = p.settle || pg.settle || 30000, min = p.min || 3500; while (Date.now() - ts < max) { const s = await page.evaluate(() => window.__sv.quiet()); if (s.busy || s.sig !== sig) { sig = s.sig; quiet = Date.now(); } if (Date.now() - ts > min && Date.now() - quiet > 1200) break; await sleep(250); }
+      let held = null; if (p.until) { const t = Date.now(); held = { ok: false }; while (Date.now() - t < (p.untilMax || 15000)) { if (await page.evaluate(p.until)) { held.ok = true; break; } await sleep(100); } held.ms = Date.now() - t; }   // (p.until: a page expression that must come true before the flight starts)
       const settled = Date.now() - ts, ms = p.ms || 8000, v = p.v ?? (p.agl != null || p.alt != null ? 130 : 8); await clear(ms + (p.gpu || 0) + 6000);
       await page.evaluate((x) => { window.__sv.v = x; window.__sv.far = []; window.__sv.sets = []; }, v); await sleep(700);
       const rec = early || (pg.record && o.cdp && root) ? early || await record(o.cdp, root, path.join(shots, key.replace(/\W+/g, '-'))) : null;   // (slows the flight down: its times are no result)
@@ -203,7 +204,7 @@ for (const pg of plan.pages) {
         const { profile } = await o.cdp.send('Profiler.stop'); fs.writeFileSync(path.join(shots, `${(plan.label ? plan.label + '-' : '') + key.replace(/\W+/g, '-')}.cpuprofile`), JSON.stringify(profile));
       }
       if (p.shot !== false) await page.screenshot({ path: path.join(shots, `${(plan.label ? plan.label + '-' : '') + key.replace(/\W+/g, '-')}.jpg`), type: 'jpeg', quality: 82, timeout: 20000 }).catch((e) => log.errors.push(`screenshot: ${e.message.slice(0, 80)}`));
-      write({ key, ...base, pose: p.id, cam: p.cam || 'chase', at: new Date().toISOString(), settled, load, loadMs, ...round({ play, gpuMs: gpu, burst, layers, cores, card, facts, note }), side: S.at(-1) || null, user, errors: log.errors.splice(0), http: log.http.splice(0) });
+      write({ key, ...base, pose: p.id, cam: p.cam || 'chase', at: new Date().toISOString(), settled, ...(held ? { held } : {}), load, loadMs, ...round({ play, gpuMs: gpu, burst, layers, cores, card, facts, note }), side: S.at(-1) || null, user, errors: log.errors.splice(0), http: log.http.splice(0) });
       console.log(new Date().toLocaleTimeString('sv'), key.padEnd(34), `${play.fps.toFixed(0)} fps  1% ${play.low1?.toFixed(0)}  p99 ${play.p99?.toFixed(1)}  >50 ${play.over50}  js ${play.cpu?.toFixed(1)}  gpu ${gpu ? gpu.ms.toFixed(1) : '-'}  burst ${burst ? burst.ms.toFixed(1) : '-'}  ${Math.round(play.draws)} draws ${(play.ktris / 1000).toFixed(2)} M  pr ${facts.pr}${user ? '  USER' : ''}`);
       if (user) break;
     }
