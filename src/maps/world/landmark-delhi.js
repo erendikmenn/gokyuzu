@@ -104,7 +104,7 @@ export function indiaGate(m) {
     panel(m,p,0,top+9.4,9,2,.06,shade);
     for(const t of sides)panel(m,p,t*6.6,top+9.4,2.2,2.4,.1,pale);
   }
-  lathe(m,0,0,[[top+13.8,4.5],[top+14.7,4.5,stone],[top+15.4,3.6,pale],[top+15.9,2,pale],[top+16,1.3,pale],[top+15.7,1,night?glow(0xffb65a):shade]],detail?20:8);
+  lathe(m,0,0,[[top+13.8,4.5],[top+14.7,4.5,stone],[top+15.4,3.6,pale],[top+15.9,2,pale],[top+16,1.3,pale],[top+15.7,1,night?glow(0xffb65a):shade]].filter((q,i)=>detail||i<5),detail?20:8);
 }
 
 // Fariborz Sahba's Bahá'í temple: twenty-seven petals in ranks of nine. An
@@ -157,7 +157,7 @@ export function lotusTemple(m) {
     },detail?8:4,detail?3:1,white);
     petal(b,{r:t=>29.6+1.2*Math.sin(Math.PI*t)-12.6*t*t,h:22.5,w:outer,c:t=>5.2*(outer(t)/8.4)**1.5},cols,rows);
     // Inner petals close over the hall like a bud. Slits open near the top.
-    petal(b,{r:spine,h:33.6,w:t=>tan*(spine(t)-fold(t))*(t<.84?1:1-((t-.84)/.16)**1.4),c:fold},cols,rows);
+    petal(b,{r:spine,h:33.6,w:t=>.99*tan*(spine(t)-fold(t))*(t<.84?1:1-((t-.84)/.16)**1.4),c:fold},cols,rows);
     ogive(m,wall(24.5*u,24.5*v,u,v),0,floor,13,7,0,night?glow(0xffd596):0x3f4f55);
   }
   // Dark hall behind the doors and its glass roof, hidden between the tips.
