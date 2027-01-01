@@ -7,45 +7,50 @@ const src = new URL('./rearm.mp3', import.meta.url).href;
 const rate = 24000;
 // Start and length in mono samples. Guard gaps are not part of the spoken clips.
 const cues = {
-  inbound:[0,76089], repeat:[79929,45288], f16air:[129057,73521], f16strike:[206418,85617],
-  f4air:[295875,75154], f4strike:[374869,57817], kaanair:[436526,64977], kaanstrike:[505343,79603],
-  amend:[588786,51673], withdraw:[644299,57178], park:[705317,55147], repeatCopy:[764304,84474],
-  airCopy:[852618,83770], strikeCopy:[940228,76048], copyAll:[1020116,77112], hold:[1101068,75046],
-  ready:[1179954,71741], air:[1255535,51104], mixed:[1310479,49196], bomb:[1363515,40548],
-  missile:[1407903,48750], cancel:[1460493,47731],
+  'inbound':[0,76089], 'repeat':[79209,45288], 'park':[127617,55147], 'amend':[185884,51673],
+  'withdraw':[240677,57178], 'hold':[300975,75046], 'ready':[379141,71741], 'cancel':[454002,47731],
+  'request':[504853,22108], 'readback':[1215514,48370], 'confirm':[1267004,28741],
+  'p:2':[530081,9994], 'p:aim9x':[543195,30325], 'p:4':[576640,12043], 'p:aim120c':[591803,37918],
+  'p:1':[632841,11908], 'p:aim7':[647869,31617], 'p:3':[682606,11145], 'p:aim9m':[696871,29608],
+  'p:5':[729599,12254], 'p:mk82':[744973,28690], 'p:6':[776783,13179], 'p:mk84':[793082,29432],
+  'p:8':[825634,10231], 'p:gbu12':[838985,32446], 'p:7':[874551,11621], 'p:lgk82':[889292,36232],
+  'p:hgk82':[928644,36812], 'p:kgk82':[968576,35552], 'p:hgk84':[1007248,37607], 'p:teber82':[1047975,35231],
+  'p:som':[1086326,14315], 'p:somj':[1103761,28406], 'p:bozdogan':[1135287,30058], 'p:and':[1168465,10630],
+  'p:gokdogan':[1182215,30179],
+  'g:1':[1298865,11052], 'g:2':[1313037,11143], 'g:3':[1327300,11626], 'g:4':[1342046,12151],
+  'g:5':[1357317,12946], 'g:6':[1373383,14097], 'g:7':[1390600,13546], 'g:8':[1407266,10657],
+  'g:and':[1421043,10354], 'g:aim9x':[1434517,30559], 'g:aim9m':[1468196,29666], 'g:aim120c':[1500982,37946],
+  'g:aim7':[1542048,31619], 'g:mk82':[1576787,29708], 'g:mk84':[1609615,30461], 'g:gbu12':[1643196,31493],
+  'g:lgk82':[1677809,36417], 'g:hgk82':[1717346,36017], 'g:kgk82':[1756483,36300], 'g:hgk84':[1795903,35219],
+  'g:teber82':[1834242,33098], 'g:som':[1870460,12058], 'g:somj':[1885638,22939], 'g:bozdogan':[1911697,30907],
+  'g:gokdogan':[1945724,32371],
 };
-const gap = .065, edge = .11;
-const span = keys => keys.reduce((n,key)=>n+cues[key][1]/rate+gap,2*edge-gap);
-function assemble(ctx, bank, keys) {
+const edge = .11;
+function pause(key, next) {
+  if (/^[pg]:\d+$/.test(key)) return 0; // keep the quantity with the name
+  if (key.endsWith(':and') || key === 'request') return .025;
+  if (next === 'confirm') return .18;
+  return .105;
+}
+function schedule(keys) {
+  let time = edge;
+  const clips = keys.map((key,i) => {
+    const [start,length] = cues[key];
+    const at = time;
+    time += length / rate + (i+1 < keys.length ? pause(key,keys[i+1]) : 0);
+    return { start, length, at };
+  });
+  return { clips, duration:time + edge };
+}
+function assemble(ctx, bank, plan) {
   const hz = bank.sampleRate, pcm = bank.getChannelData(0);
-  const out = ctx.createBuffer(1,Math.ceil(hz*span(keys)),hz);
-  let offset = edge;
-  for (const key of keys) {
-    const [p,n] = cues[key], start = Math.round(p*hz/rate);
-    out.getChannelData(0).set(pcm.subarray(start,start+Math.round(n*hz/rate)), Math.round(offset*hz));
-    offset += n/rate+gap;
+  const out = ctx.createBuffer(1,Math.ceil(hz*plan.duration),hz);
+  for (const clip of plan.clips) {
+    const start = Math.round(clip.start*hz/rate);
+    const samples = pcm.subarray(start,start+Math.round(clip.length*hz/rate));
+    out.getChannelData(0).set(samples, Math.round(clip.at*hz));
   }
   return out;
-}
-
-// Keep the exact calls tied to the manifest. A custom mix must never read back
-// the counts of a different preset, even if the two use the same ammunition.
-const specific = {
-  'aim120c:4,aim9x:2':'f16air',
-  'aim120c:2,aim9x:2,mk82:6':'f16strike',
-  'aim7:4,aim9m:4':'f4air',
-  'mk82:6':'f4strike',
-  'bozdogan:4,gokdogan:4':'kaanair',
-  'bozdogan:2,gokdogan:2,hgk84:4':'kaanstrike',
-};
-export function requestLine({same,list}) {
-  if (same) return 'repeat';
-  const match = specific[list.map(p=>p.id+':'+p.count).sort().join(',')];
-  if (match) return match;
-  const missiles = list.filter(p => /^(aim|som|gokdogan|bozdogan)/.test(p.id));
-  if (!missiles.length) return 'bomb';
-  if (missiles.length < list.length) return 'mixed';
-  return missiles.some(p => p.id.startsWith('som')) ? 'missile' : 'air';
 }
 
 // Audio and captions share one turn. A pilot can interrupt an earlier request.
@@ -71,7 +76,8 @@ export function rearmRadio(audio, caption, send = transmit) {
   function advance() {
     const turn = waiting.shift();
     if (!turn) { current = null; return; }
-    current = { ...turn, delay:0, left:Math.max(2.6,span(turn.keys)+.3), textOnly:silent() || !turn.keys.length };
+    const plan = schedule(turn.keys);
+    current = { ...turn, plan, delay:0, left:Math.max(2.6,plan.duration+.3), textOnly:silent() || !turn.keys.length };
     caption(turn);
   }
   function play(turns, serviceUpdate = false) {
@@ -109,7 +115,7 @@ export function rearmRadio(audio, caption, send = transmit) {
         c.textOnly = true;
       } else {
         try {
-          const buffer = assemble(audio.context,decoded,c.keys);
+          const buffer = assemble(audio.context,decoded,c.plan);
           c.started = true;
           c.cut = send(audio,c.role,buffer,()=>{ c.cut = null; c.left = .28; });
         } catch (error) {

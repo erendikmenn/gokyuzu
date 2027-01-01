@@ -1,35 +1,61 @@
 import assert from 'node:assert/strict';
-import { requestLine, rearmRadio } from '../src/weapons/rearm-radio.js';
+import { rearmRadio } from '../src/weapons/rearm-radio.js';
 import { exchange } from '../src/weapons/rearm-calls.js';
 import { readLoad } from '../src/weapons/carry.js';
 import { manifest } from '../src/weapons/rearm.js';
+import { countOf, stationsOf, storeOf } from '../src/weapons/mounts.js';
 
 const base = {icao:'TEST'};
 const order = (id, preset) => ({base,list:manifest(id,readLoad(id,preset))});
-for (const [id,preset,key,reply] of [
-  ['f16','mk82','f16strike','strikeCopy'],['f16','hava','f16air','airCopy'],
-  ['f4','mk82','f4strike','copyAll'],['f4','hava','f4air','airCopy'],
-  ['kaan','ic','kaanair','airCopy'],['kaan','hgk84','kaanstrike','strikeCopy'],
-  ['f16','yerli','air','airCopy'],['f4','som','missile','copyAll'],
-  ['f16','3:mk82','bomb','copyAll'],['f16','1:aim120c,3:mk82','mixed','strikeCopy']
-]) {
-  const o = order(id,preset);
-  assert.equal(requestLine(o),key);
-  const [a,b] = exchange('request',o);
-  assert.deepEqual(a.keys,['inbound',key]);
-  assert.deepEqual(b.keys,[reply]);
-  assert.equal(a.list,o.list);
-  assert.ok(a.text && b.text);
+function check(o, words, lead = 'inbound') {
+  const [pilot, reply] = exchange('request',o,lead === 'park');
+  assert.deepEqual(pilot.keys,[lead,o.same ? 'repeat' : 'request',...words.map(k=>'p:'+k)]);
+  assert.deepEqual(reply.keys,['readback',...words.map(k=>'g:'+k),'confirm']);
+  assert.equal(reply.readback,true);
+  assert.equal(pilot.list,o.list);
+  assert.equal(reply.list,o.list);
+  assert.ok(pilot.text && reply.text);
 }
+const custom = order('f16','1:aim120c,9:aim120c,2:aim9x,3:mk82,4:tank370');
+check(custom,[2,'aim120c',1,'aim9x','and',3,'mk82']);
+check(order('f16','3:mk82,4:mk82,6:mk82,7:mk82'),[8,'mk82']);
+check(order('f4','hava'),[4,'aim9m','and',4,'aim7']);
+check(order('kaan','hgk84'),[4,'hgk84',2,'gokdogan','and',2,'bozdogan']);
 const o = {...order('f16','hava'),same:true};
-assert.equal(requestLine(o),'repeat');
-assert.deepEqual(exchange('request',{...o, updated:true})[0].keys,['amend','repeat']);
-assert.deepEqual(exchange('request',o,true).map(t=>t.keys),[['park','repeat'],['repeatCopy']]);
+for (const lead of ['inbound','park','amend']) {
+  check({...o,updated:lead==='amend'},[4,'aim120c','and',2,'aim9x'],lead);
+}
 assert.deepEqual(exchange('cancel',o).map(t=>t.keys),[['withdraw'],['cancel']]);
-console.log('PASS six quick loads, precise counts, custom categories, same, updated, parked and cancelled calls');
+console.log('PASS exact readback, asymmetric stations, triple racks, tanks, same, updated, parked and cancelled calls');
+
+// Exercise every reachable quantity for both voices. Any missing clip must fail here
+// when the aircraft catalog or a station's capacity changes.
+const quiet = rearmRadio({muted:true},()=>{});
+const weapons = new Set();
+for (const jet of ['f16','f4','kaan']) {
+  const stations = stationsOf(jet);
+  for (const id of new Set(stations.flatMap(s=>s.takes))) {
+    if (storeOf(id).fuelKg) continue;
+    weapons.add(id);
+    const counts = new Set([0]);
+    for (const s of stations.filter(s=>s.takes.includes(id))) {
+      for (const count of [...counts]) counts.add(count + countOf(s,id));
+    }
+    counts.delete(0);
+    for (const count of counts) {
+      const single = {base,list:[{id,count}]};
+      check(single,[count,id]);
+      quiet.play(exchange('request',single));
+      quiet.update(30);
+      quiet.update(30);
+      assert.equal(quiet.active,false);
+    }
+  }
+}
+console.log('PASS pilot and ground recordings cover all counts for',weapons.size,'weapon types');
 
 const previous = globalThis.fetch, plays = [], captions = [];
-const pcm = new Float32Array(64*24000).fill(.1);
+const pcm = new Float32Array(90*24000).fill(.1);
 globalThis.fetch = async()=>({arrayBuffer:async()=>new ArrayBuffer(1)});
 try {
   const context = {state:'running',decodeAudioData:async()=>({sampleRate:24000,getChannelData:()=>pcm}),
@@ -66,8 +92,10 @@ try {
   assert.equal(captions.at(-1).role,'Ground');
   radio.update(.05);
   assert.equal(plays[1].role,'Ground');
-  radio.play(exchange('cancel',o));
+  radio.play(exchange('request',{...custom,updated:true}));
   assert.ok(plays[1].cut);
+  assert.equal(captions.at(-1).list,custom.list);
+  assert.equal(captions.at(-1).keys[0],'amend');
   radio.update(.1);
   audio.alertActive = true;
   radio.update(.1);
@@ -75,9 +103,9 @@ try {
   audio.alertActive = false;
   audio.radioVoiceGain = 0;
   radio.play(request);
-  radio.update(9);
+  radio.update(15);
   assert.equal(captions.at(-1).role,'Ground');
-  radio.update(9);
+  radio.update(15);
   assert.equal(radio.active,false);
   assert.equal(plays.length,3);
   audio.radioVoiceGain = 1;
