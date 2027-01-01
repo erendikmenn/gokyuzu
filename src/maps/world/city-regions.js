@@ -456,9 +456,9 @@ export const regions=[{
     ...[[39.9197,116.3886],[39.9197,116.3930],[39.9168,116.3886],[39.9168,116.3930],[39.9139,116.3886],[39.9139,116.3930]].map(at=>[...at,250,'court']),   // as far as the moat
     // The gates and temples between the square and the palace, the monument and
     // the memorial hall on the square.
-    ...[[39.91,116.3912,200],[39.9101,116.3945,190],[39.9105,116.388,190]].map(at=>[...at,'court']),
+    ...[[39.91,116.3912,200],[39.908,116.3912,180],[39.9101,116.3943,170],[39.9105,116.388,190]].map(at=>[...at,'court']),
     [39.90318,116.39139,25,'arch'],[39.901,116.3917,70,'stone'],
-    [39.8995,116.3918,60,'shrine'],[39.8818,116.4066,260,'shrine'],
+    [39.8995,116.3918,60,'shrine'],[39.898,116.3917,30,'shrine'],[39.8818,116.4066,260,'shrine'],
     [39.90701,116.3901,30,'court'],[39.90703,116.39231,30,'court']],   // the red stands beside Tiananmen
   court:['china_courtyard',...imperial],
   shrine:['china_courtyard',imperial[0],greenGlaze],
