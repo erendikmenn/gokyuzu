@@ -130,13 +130,9 @@ function carriers(blocks,n,brought,near) {
       if(!beside&&(!over||over<.25*Math.min(a.box,b.box)))continue;
       if(thin||a.height<=b.height+gap)legs.push(j);
       // Not the one that covers most: a wide neighbour can cover a crown that
-      // stands on something else. The outlines are rounded, so one that stays
-      // just beside the crown will do where nothing meets it.
-      let match=over/(a.box+b.box-over);
-      if(match<=fit)continue;
-      const meets=adjoin(a.ring,b.ring,thin?near:0);
-      if(!meets)match*=.01;
-      if(match>fit&&(meets||adjoin(a.ring,b.ring,near))){fit=match;most=over;best=j;}
+      // stands on something else.
+      const match=over/(a.box+b.box-over);
+      if(match>fit&&adjoin(a.ring,b.ring,thin?near:0)){fit=match;most=over;best=j;}
     }
     take(best);
     // An arch stands on several legs. They can run up through it. The box of a
