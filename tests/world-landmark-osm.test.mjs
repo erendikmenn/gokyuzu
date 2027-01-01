@@ -477,7 +477,8 @@ const planet=manifest?.planet53&&await readPlanet(range(manifest.planet53),async
 const packed=new Map();
 async function unpack(key) {
   if(manifest[key]||packed.has(key)||!planet?.has(key))return;
-  try { packed.set(key,Buffer.from(await planet.bytes(key))); }
+  // An empty tile has no bytes.
+  try { const b=await planet.bytes(key);if(b)packed.set(key,Buffer.from(b)); }
   catch(e) { if(e.message!=='missing blob')throw e; } // not in this copy
 }
 const cache=new Map(),audited=new Set();

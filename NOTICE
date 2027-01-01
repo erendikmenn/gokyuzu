@@ -110,6 +110,11 @@ World flight map (staging)
   (https://github.com/microsoft/GlobalMLBuildingFootprints). The data is supplied under CDLA-Permissive-2.0.
   See data/world/CDLA-Permissive-2.0.txt and the copy next to the staged map at
   /js/dunya-2712-v1/CDLA-Permissive-2.0.txt. The outlines were selected, reprojected, clipped and deduplicated.
+  Towns in Africa, Arabia, India and Pakistan, from Kano, Luanda and Addis Ababa to Delhi, Lahore and Karachi, have
+  additional outlines from the buildings theme of the Overture Maps Foundation (https://overturemaps.org), release 2026-12-16.0,
+  licensed under ODbL 1.0. Overture took these outlines from Google Open Buildings
+  (https://sites.research.google/gr/open-buildings/, CC BY 4.0) and from Microsoft ML Buildings (ODbL 1.0 in this release).
+  They were selected by confidence, reprojected and deduplicated. Their heights are estimates of this project.
   The World imagery uses the modified ESA WorldCover Sentinel-2 annual composites described below. The same
   Copernicus GLO-90 notice applies to the World relief. USGS 3DEP one arc-second elevation supplements selected
   urban regions, with resampling and blending at their edges. Courtesy of the U.S. Geological Survey.

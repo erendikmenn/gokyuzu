@@ -201,7 +201,7 @@ const adjoin=(a,b,gap)=>a.some(p=>near(p,b,gap))||b.some(p=>near(p,a,gap))||
 // control tower or a monument can stand on shafts that are too thin for a
 // silhouette of their own: add those. What is left is a canopy, a bridge or a
 // crown without its tower: leave it out.
-const terrace=25,columns=35,shaft=12,shafts=8;
+const terrace=25,columns=35,shaft=6,shafts=8;
 function grounded(blocks,plans,gap,outlines,draw) {
   const kept=new Set(blocks.filter(b=>!(b.base>4)));
   for(const b of blocks)if(!b.bounds)envelope(b);
