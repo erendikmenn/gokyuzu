@@ -73,12 +73,28 @@ function spanned(rings,x0,z0,x1,z1,spans,extent,scale) {
   });
 }
 
+// The raised parts of a tile that are drawn, as [underside, rings]. Listed when
+// the first thin and tall outline asks: most tiles have none.
+function raisedParts(layer,scale) {
+  const list=[];
+  for(let i=0;i<layer.length;i++) {
+    const f=layer.feature(i),{render_min_height:base,hide_3d}=f.properties;
+    if(f.type!==3||!(base>=12)||hide_3d===true||hide_3d===1)continue;
+    for(const rings of classifyRings(f.loadGeometry())) {
+      const area=rings.reduce((sum,r,j)=>sum+(j?-1:1)*Math.abs(signedArea(r)),0)*scale*scale;
+      if(area>=12)list.push([base,rings]);
+    }
+  }
+  return list;
+}
+
 // The packer of the skyline archive keeps the source heights (sets=false).
 export function footprints(layer,span,x,y,zones,sets=true) {
   if(!layer)return [];
   const {extent}=layer, scale=span/extent, result=[],heights=heightSurvey(x,y);
   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI,lon=(x+.5)*360/16384-180;
   const palaces=[],boxes=[],raised=[],thin=[],concealed=[];
+  let heads;
   const wet=(a,b)=>zones.submerged?.(a/zones.step+zones.width/2,b/zones.step+zones.width/2);
   for(let i=0;i<layer.length;i++) {
     const f=layer.feature(i), tags=f.properties;
@@ -113,7 +129,10 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         for(let k=1;k<r.length;k++)perimeter+=Math.hypot(r[k].x-r[k-1].x,r[k].y-r[k-1].y)*scale;
       }
       area*=scale*scale;
-      if(!(area>=12)||corners>4096)continue;
+      // The shafts of a lookout tower are thinner than any house. They count
+      // where the map has a raised part on them, which would float without.
+      if(!(area>=12||area>=6&&tags.render_height>=60&&!(tags.render_min_height>0)&&
+        (heads??=raisedParts(layer,scale)).some(([base,top])=>base<=tags.render_height+4&&within(top,u,v)))||corners>4096)continue;
       const cx=(u-extent/2)*scale,cz=(v-extent/2)*scale;
       const key=featureSeed(2*x*extent+x0+x1,2*y*extent+z0+z1);
       const zone=zones.landUse(cx,cz);
