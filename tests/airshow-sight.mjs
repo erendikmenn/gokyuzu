@@ -49,6 +49,10 @@ try {
     const p = await newSilentPage(browser, {
       viewport: { width, height }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1
     });
+    // The runway and distance checks use the active assisted approach.
+    await p.addInitScript(() => localStorage.setItem('gokyuzu.settings', JSON.stringify({
+      assist: true, assistChosen: true, tutorial: false, muted: true, radio: 'off'
+    })));
     // Bundled builds have no import map. Supply the test's raycaster only
     // inside this page and cast against the actual in-game mesh objects.
     await p.route('**/__qa/three.core.js', route => route.fulfill({
