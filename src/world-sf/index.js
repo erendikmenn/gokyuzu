@@ -59,9 +59,9 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU); then
   // what the first use still costs (uniform queries, texture uploads) is spread over ticks too (warm-queue.js)
   const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
-  let dress = null;   // (world.beforeLinking)
+  let dress = null, undressed = new Set();   // (world.beforeLinking; what was linked behind the loading screen before somebody had asked for it)
   ctx.precompile = (obj, soon = false) => {
-    if (dress) { try { dress(obj); } catch (e) { dress = null; console.warn('[world] beforeLinking', e); } }
+    if (dress) { try { dress(obj); } catch (e) { dress = null; console.warn('[world] beforeLinking', e); } } else undressed?.add(obj);
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
     try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? inTime(compileAll(renderer, obj, camera, scene)).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
@@ -245,7 +245,13 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
      *  of the flight. Nothing waits for them: what is not there yet when the flight begins comes then, as before. */
     setEarly() { ctx.early = true; },
     /** fn(object): called with everything that comes in flight, before its programs are linked, to change its materials (clouds.js: their shade and the rain). */
-    beforeLinking(fn) { dress = fn; },
+    beforeLinking(fn) {
+      dress = fn;
+      // what has been linked as it was is linked again as it will be drawn, and that begins now, beside the download of the aircraft
+      const again = undressed; undressed = null;
+      if (again) for (const obj of again) ctx.precompile(obj);
+      link();
+    },
     /** The loading screen links the programs of the scene now: what comes later has to see to its own. (On every line and device.) */
     setLinking() { ctx.linking = true; },
     /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown.
@@ -259,6 +265,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
         if (ctx.playableAt) { if (performance.now() >= ctx.playableAt) ctx.playable = true; }
         else if ((typeof window !== 'undefined' && window.__game && window.__game.readyAt) || updateTime > 4) ctx.playable = true;
       }
+      if (ctx.playable) undressed = null;
       if (ctx.playable && prewarmGroup && prewarmGroup.visible) prewarmGroup.visible = false;
       if (ctx.playable && queue && (sweepIn -= dt) <= 0) {   // (programs linked behind the loading screen or by a layer itself, not drawn yet)
         sweepIn = 1;

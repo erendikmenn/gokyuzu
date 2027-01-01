@@ -173,5 +173,15 @@ for (const night of [false, true]) {
   assert.deepEqual(told.map((t) => t[0]), ['dress', 'link', 'dress', 'link'], `${JSON.stringify(told)} ${said.warn}`);
   assert.ok(said.warn.some((w) => /beforeLinking/.test(w)));
 }
+// ---- what was linked behind the loading screen before anybody had asked is shown to him, and linked again: the stand-ins of the city's two
+// materials are nowhere in the scene, and a tile would link its program in the frame that first shows it. Not in flight, where all of it is in use
+for (const flying of [false, true]) {
+  const asked = [], renderer = card(); renderer.compileAsync = async (o) => { asked.push(o); return o; };
+  const { world, scene, camera } = await make(some, { map: SF, renderer }), before = new Set(asked), dressed = [];
+  const loose = [...before].filter((o) => { let p = o; while (p.parent) p = p.parent; return p !== scene; }); assert.ok(loose.length, 'something is linked beside the scene');
+  if (flying) { world.setPlayable(); world.update(0.1, camera); }
+  asked.length = 0; world.beforeLinking((o) => { assert.ok(!asked.includes(o)); dressed.push(o); });
+  for (const o of loose) { assert.equal(dressed.includes(o), !flying); assert.equal(asked.includes(o), !flying); }
+}
 console.log('PASS the world is put together from what is there, says what is damaged and passes a lost connection on');
 process.exit(0);   // (the small world's clock never stops)

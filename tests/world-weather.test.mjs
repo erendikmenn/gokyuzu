@@ -156,6 +156,15 @@ async function rainFlight(night) {
     };
     const hall = put('hall'), runway = put('apt-runway');
     trace.dress(fields);
+    // With the clouds off a hall is dressed as well, like its stand-ins.
+    const late = new MeshStandardMaterial(), yard = new Group();
+    yard.name = 'ground-ops';
+    yard.add(new Mesh(new BufferGeometry(),late));
+    scene.add(yard);
+    state.quality.id = 'low';
+    draw(200);
+    assert.match(late.customProgramCacheKey(),/shade$/);
+    yard.removeFromParent();
     assert.match(hall.customProgramCacheKey(),/shade$/);
     assert.match(runway.customProgramCacheKey(),/shadewet$/);
     const resources = [rain.veil,rain.composite,drops.geometry,drops.material];

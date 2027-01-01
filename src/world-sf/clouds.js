@@ -164,9 +164,9 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
   if (stormy) storm = clouds.storm = createStorm({ scene, field, uniforms: bolts, front: () => march.composite.uniforms, groundAt: (x, z) => (state.world.getGroundHeight ? state.world.getGroundHeight(x, z) : 0), insideAt: (p) => insideAt(field, p), onStrike: (e) => sound.expect(e), onThunder: (s) => { const e = camera.matrixWorld.elements; sound.thunder(s, { x: camera.position.x, z: camera.position.z, right: { x: e[0], z: e[2] } }, !!state.cameraRig && state.cameraRig.view === 'cockpit'); } });
   // what is seen only later (the first rain, the first stroke) compiles now, not in the frame that needs it
   if (near) { const early = new THREE.Group(); early.add(new THREE.Mesh(near.mesh.geometry, near.mesh.material), new THREE.Mesh(new THREE.PlaneGeometry(), glass.material)); if (storm) early.add(new THREE.Mesh(storm.bolt.mesh.geometry, storm.bolt.material)); compile(early); }
-  const airports = rain && ground && (scene.getObjectByName('world-terrain') || scene.getObjectByName('airports')); if (airports) wetten = wetPavements(airports, ground);
+  const airports = rain && ground && (scene.getObjectByName('world-terrain') || scene.getObjectByName('airports')); if (airports) { wetten = wetPavements(airports, ground); wetten(); }
   // what comes in flight has all of that before its programs are linked, in the same order as here
   if (ground && state.world.beforeLinking) state.world.beforeLinking((part) => { standing(part); if (wetten) wetten(part); });
-  rest = () => { march.composite.uniforms.tLight.value = march.composite.uniforms.tFront.value = null; if (rain) rain.dry(); if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); sound.rest(); } if (ground && clearShade(ground)) { left = 1; env.sun.intensity = sun; } };
+  rest = () => { march.composite.uniforms.tLight.value = march.composite.uniforms.tFront.value = null; if (rain) rain.dry(); if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); sound.rest(); } if (ground) { standing(); if (clearShade(ground)) { left = 1; env.sun.intensity = sun; } } };   // (what comes in meanwhile is dressed as its stand-ins are)
   return clouds;
 }
