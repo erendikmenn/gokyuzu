@@ -29,6 +29,7 @@ let near = false;
 const weapons = createWeapons({ state, camera, scene, quality: {}, webgl: false, holy: () => near,
   hud: { element: document.body, showMessage() {} }, audio: { play() {} } });
 const press = (code = 'Backspace', opts = {}) => window.dispatchEvent(new Ev('keydown', { code, ...opts }));
+assert.match(document.body.querySelector('.gkw-select').textContent,/MK 82.*×6/);
 const before = stores.text;
 for (const key of ['paused','helpVisible','mission','duel','online','unarmed','warming','halted','leaving']) {
   state[key] = true; press(); state[key] = false;

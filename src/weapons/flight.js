@@ -114,6 +114,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     lock.hidden = lock.disabled = !a && !cannon;
     fire.hidden = fire.disabled = !a && !cannon;
   }
+  draw();
   function sync() {
     state.view.command('stores', s.flight);
     // The worker owns a separate copy. Keep the cockpit's copy in step with it.
