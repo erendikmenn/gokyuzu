@@ -101,6 +101,8 @@ pub struct FwFailState {
     pub gear: Option<FailOpts>, pub gear_alt: bool, pub gear_alt_pos: f64, pub gear_n: f64, pub unsafe_t: f64,
     /// hydraulics readout: G Y B (airbus) or A B (others) in hydSystems order
     pub h: [bool; 3],
+    /// the last engine running down on the ground: s left of its pumps, its index (fixedwing-failures.js S.down)
+    pub down: f64, pub down_i: usize,
     pub busy: bool,
     pub info: FailInfoOut,
     pub control_law: FxLaw,
@@ -110,11 +112,14 @@ pub struct FwFailState {
     pub n1_idle: f64,
 }
 
+/// s: hydraulics and generator of the last engine, stopped on the ground
+const RUN_DOWN: f64 = 2.0;
+
 impl Default for FwFailState {
     fn default() -> Self {
         FwFailState { t: B737, n: 1, e: Vec::new(), leak: 0, apu: Apu::Off, apu_t: 0.0, rat: false, rat_t: 0.0, rat_on: false,
             epu: false, epu_fuel: 0.0, gear: None, gear_alt: false, gear_alt_pos: 0.0, gear_n: 1.0, unsafe_t: 0.0, h: [true; 3],
-            busy: false, info: FailInfoOut::default(), control_law: FxLaw::Normal, flap_alt_max: 99.0, airliner: false,
+            down: 0.0, down_i: 0, busy: false, info: FailInfoOut::default(), control_law: FxLaw::Normal, flap_alt_max: 99.0, airliner: false,
             fighter_cat: false, n1_idle: 0.2 }
     }
 }
@@ -148,7 +153,7 @@ fn parse_systems(s: &str, sys: &[u8]) -> Option<u8> {
 }
 
 impl FixedWing {
-    pub(crate) fn run(&self, i: usize) -> bool { i < self.fl.n && !self.fl.e[i].out }
+    pub(crate) fn run(&self, i: usize) -> bool { i < self.fl.n && (!self.fl.e[i].out || self.fl.down > 0.0 && i == self.fl.down_i) }
     pub(crate) fn all_out(&self) -> bool { self.fl.e.iter().all(|e| e.out) }
     pub(crate) fn any_out(&self) -> bool { self.fl.e.iter().any(|e| e.out) }
     pub(crate) fn nose_failed(&self) -> bool { self.wheels.iter().any(|w| w.gear_fail && w.kind != WheelKind::Main) }
@@ -178,10 +183,12 @@ impl FixedWing {
 
     pub(crate) fn engine_out(&mut self, i: usize, src: Src, cause: FailCause, restartable: bool) {
         let e = &mut self.fl.e[i];
+        let ran = !e.out;
         e.out = true; e.src = src; e.cause = cause; e.restartable = restartable; e.relight = 0.0;
         let p = &mut self.pp.engines[i];
         p.out = true; p.failed = true; p.start_n1 = -1.0; p.xs = -1.0;
         self.pp.refresh();
+        if ran && self.all_out() && (self.wow || self.on_ground) { self.fl.down = RUN_DOWN; self.fl.down_i = i; }
     }
     pub(crate) fn engine_in(&mut self, i: usize, spool_from_idle: bool) {
         let e = &mut self.fl.e[i];
@@ -243,7 +250,7 @@ impl FixedWing {
                 fx.yaw_auth = if bb { t.yaw_damper } else { 0.0 };
             }
             Hyd::Fighter | Hyd::Fighter2 => {
-                let any_run = !self.all_out();
+                let any_run = !self.all_out() || self.fl.down > 0.0;
                 let epu_ok = self.fl.epu && self.fl.epu_fuel > 0.0;
                 let a = leak & 1 == 0 && (any_run || epu_ok);
                 let bb = leak & 2 == 0 && (any_run || (t.hyd == Hyd::Fighter2 && epu_ok));
@@ -374,7 +381,7 @@ impl FixedWing {
             if e.out { self.engine_in(i, false); }
         }
         let fs = &mut self.fl;
-        fs.leak = 0;
+        fs.leak = 0; fs.down = 0.0;
         fs.apu = Apu::Off; fs.apu_t = 0.0; fs.rat = false; fs.rat_t = 0.0; fs.rat_on = false;
         fs.epu = false; fs.epu_fuel = fs.t.epu_fuel.unwrap_or(0.0);
         fs.gear = None; fs.gear_alt = false; fs.gear_alt_pos = 0.0; fs.unsafe_t = 0.0;
@@ -422,6 +429,7 @@ impl FixedWing {
                 change = true;
             }
         }
+        if self.fl.down > 0.0 { self.fl.down -= dt; if self.fl.down <= 0.0 { self.fl.down = 0.0; change = true; } }
         if let Some((_, apu_time)) = t.apu {
             if self.fl.apu == Apu::Start { self.fl.apu_t += dt; if self.fl.apu_t >= apu_time { self.fl.apu = Apu::On; change = true; self.emit(Ev::Warning, Warn::Apu as u16, &[1.0]); } }
         }
