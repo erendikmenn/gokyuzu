@@ -252,14 +252,13 @@ export function createAutopilot(m) {
   const out = m.apOut;              // demands for the FCS / engines
   A.lnav = false;                   // lateral NAV (route) engaged
   if (A.approachRunway === undefined) A.approachRunway = null;
-  const circle = { clear: 0, top: 0, side: 0, x: 0, z: 0, R: 0, lead: 0, hdg: 0 };
   const st = {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, gust: 0, stallT: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0, bankT: 0,
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
-    missed: false, again: false, lookT: 0, hold: 0, holdX: 0, holdZ: 0, holdR: 0, holdLead: 0, holdHdg: NaN,
+    missed: false, again: false, lookT: 0, up: 0, upV: 0, hold: 0, holdX: 0, holdZ: 0, holdR: 0, holdLead: 0, holdHdg: NaN,
     down: false, downAlt: 0, downX: 0, downZ: 0,
     liftT: 0, liftSpeed: 0, lift: {},
     departureFlaps: 0, drag: 0, manualDrag: false, brake: false, brakeT: 0, brakeSet: 0, tas: 0, v: 0, vRate: 0, gate: 0, cfgT: 0, cfgGeo: {},
@@ -379,11 +378,25 @@ export function createAutopilot(m) {
 
   function groundTop(world, x, z) { const g = world.getGroundHeight(x, z); return Number.isFinite(g) ? g : 0; }
 
-  /** Slope of a climb: as steep as it climbs already, else as measured with gear and flaps down, less the higher it is; less over the ground with the wind behind. */
-  function climbSlope(V) {
-    const now = m.velocity.y / Math.max(m.groundSpeed, 50);
-    return (now > 0.03 ? Math.min(now, 0.11) : m.engines.some((e) => e.failed) ? 0.02 : clamp(0.11 - (fighter ? 0.00001 : 0.000018) * m.altitude, fighter ? 0.05 : 0.03, 0.11)) * (V / (V + windSpeed()));
+  /** Slope of a climb as measured, less the higher it is; a fighter's with the gear up is far steeper. */
+  function climbTable() {
+    if (m.engines.some((e) => e.failed)) return 0.02;
+    return fighter && m.sys.gear < 0.02 ? clamp(0.17 - 0.00001 * m.altitude, 0.05, 0.16) : clamp(0.11 - (fighter ? 0.00001 : 0.000018) * m.altitude, fighter ? 0.05 : 0.03, 0.11);
   }
+
+  /** The slope this climb really has, over some 15 s: of what goes into speed on the way a third counts as height to come, as measured; levelling off at the selected altitude does not count. */
+  function watchClimb(h) {
+    const V = Math.max(m.ad.V, 50), gain = (m.velocity.y + (0.3 * m.ad.V * (m.ad.V - st.upV)) / (G0 * h)) / V;
+    const fresh = st.up === 0; st.upV = m.ad.V;
+    if (fresh || m.velocity.y < -2) { st.up = climbTable(); return; }
+    if (m.engines.some((e) => e.failed)) st.up = Math.min(st.up, 0.05);
+    if (A.altitude > m.altitude + 150) st.up += (clamp(gain, climbFloor(), fighter ? 0.2 : 0.11) - st.up) * Math.min(1, h / 15);
+  }
+
+  function climbFloor() { return m.engines.some((e) => e.failed) ? 0.015 : 0.03; }
+
+  /** That slope, less over the ground with the wind behind. */
+  function climbSlope(V) { return (st.up || climbTable()) * (V / (V + windSpeed())); }
 
   /** Height (m) of a go-around `s` m after its start: 10 s level, then up. */
   function climbed(s, V) { return m.altitude + Math.max(0, s - 10 * V) * climbSlope(V); }
@@ -405,20 +418,10 @@ export function createAutopilot(m) {
    * ground by HOLD_CLEAR, else the one that clears it best; of the ways ahead in `courses` likewise. It ends HOLD_OVER above the highest ground around the circle.
    */
   function goRound(world, courses, hill) {
-    const c = findCircle(world, courses);
-    st.hold = c.side; st.holdX = c.x; st.holdZ = c.z; st.holdR = c.R; st.holdLead = c.lead; st.holdHdg = c.hdg;
-    A.altitude = Math.min(Math.max(A.altitude, Math.ceil((c.top + HOLD_OVER) / (100 * FT)) * 100 * FT), spec.serviceCeiling ?? 12500);
-    A.heading = st.holdHdg;
-    if (!A.athr) { A.athr = true; st.athrI = m._leverPower(); st.lastLever = null; }   // (a fighter's lever may be at idle: the climb needs thrust)
-    m._emit('nav', { type: 'hold', on: hill });
-  }
-
-  /** That circle, in `circle`; clear: what it clears the ground by, less than 0 where it does not. */
-  function findCircle(world, courses) {
     const V = Math.max(m.ad.V, 50), fast = 1.15 * V + windSpeed();
     const R = (fast * fast) / (G0 * Math.tan((fighter ? 35 : 22) * DEG));
     const x = m._pos.x, z = m._pos.z;
-    let best = -Infinity;
+    let best = -Infinity, bestTop = 0;
     for (const course of courses) {
       if (best >= HOLD_CLEAR) break;
       const dx = Math.sin(course), dz = -Math.cos(course);
@@ -440,12 +443,15 @@ export function createAutopilot(m) {
             top = Math.max(top, g);
           }
           // (further into a valley that the way there does not clear either: only for much)
-          if (clear > best + (lead > 0 && way < 0 ? 100 : 0)) { best = circle.clear = clear; circle.top = top; circle.side = side; circle.x = cx; circle.z = cz; circle.R = R; circle.lead = lead; circle.hdg = wrap360(course / DEG); }
+          if (clear > best + (lead > 0 && way < 0 ? 50 : 0)) { best = clear; bestTop = top; st.hold = side; st.holdX = cx; st.holdZ = cz; st.holdR = R; st.holdLead = lead; st.holdHdg = wrap360(course / DEG); }
         }
         if (best >= HOLD_CLEAR) break;
       }
     }
-    return circle;
+    A.altitude = Math.min(Math.max(A.altitude, Math.ceil((bestTop + HOLD_OVER) / (100 * FT)) * 100 * FT), spec.serviceCeiling ?? 12500);
+    A.heading = st.holdHdg;
+    if (!A.athr) { A.athr = true; st.athrI = m._leverPower(); st.lastLever = null; }   // (a fighter's lever may be at idle: the climb needs thrust)
+    m._emit('nav', { type: 'hold', on: hill });
   }
 
   /** In the circle: the next 90 s of it, as it is flown (the wind widens it), HOLD_OVER over the ground. On the way to it: that way and all of the circle. */
@@ -527,7 +533,8 @@ export function createAutopilot(m) {
   /**
    * A hill in the way within the next 35 s and 1.5 km: on the final, down to 1 km before the runway, less than 8 m under the way
    * to the glide path and along it; before it, less than 30 m under the legs with a height of their own, further on in a climb and
-   * on a route without an approach; less than 20 m under the next 14 s as it flies now, in turns, climbs and up to the final.
+   * on a route without an approach, climbing as steeply as it has been; less than 20 m (more in a fast descent) under the next 14 s as
+   * it flies now.
    */
   function hillAhead(world, navOk) {
     const gs = Math.max(m.groundSpeed, 50), far = 35 * gs + 1500, STEP = 200;
@@ -561,16 +568,15 @@ export function createAutopilot(m) {
       return false;
     }
     if (!navOk) return false;
-    let gap = Infinity;
     if (climb && m.nav.index < 1 && !st.again) return false;   // (the first leg of the way out is the plan's: only what is right ahead. Not of a route chosen after a go-around or a circle)
-    const up = climb ? Math.max(climbSlope(gs), sink / gs, fighter ? 0.16 : 0.05) : 0.05;
+    const up = ((st.up || climbTable()) * Math.max(m.ad.V, 50)) / gs;
     const LEG_STEP = 100, W = m.route.waypoints, all = !m.route.approach, reach = climb ? STRAIGHT : all ? Math.max(STRAIGHT_ON, (2 * gs * gs) / (G0 * Math.tan((fighter ? 35 : 22) * DEG))) : far;   // (a route without an approach is looked at all the way, and as far as a circle is wide: nobody plans its end. A climb further still: a valley that it does not get out of is wider here than there)
     let s = 0, ux = Math.sin(Math.atan2(vx, -vz)), uz = -Math.cos(Math.atan2(vx, -vz));
     for (let i = m.nav.index; i < W.length && s < reach; i++) {
-      // (far beside the present leg: first across to it, as LNAV flies, then along it)
+      // (far beside the present leg and already on the way back to it: first across to it, as LNAV flies, then along it)
       const b = W[i];
       let cx = x, cz = z, d1 = 0;
-      if (i === m.nav.index && Math.abs(m.nav.xtk) > 500 && !(b.kind === 'wpt' && b.fixedAlt && b.fixedSpd)) {
+      if (i === m.nav.index && Math.abs(m.nav.xtk) > 500 && Math.abs(wrap180((m.nav.trackCmd - Math.atan2(vx, -vz)) / DEG)) < 30 && !(b.kind === 'wpt' && b.fixedAlt && b.fixedSpd)) {
         const turn = m.nav.trackCmd - m.nav.course, toGo = m.nav.legLength - m.nav.along;
         if (Math.sin(turn) * m.nav.xtk < 0 && toGo > 0) {
           d1 = Math.min(-m.nav.xtk / Math.sin(turn), toGo / Math.max(Math.cos(turn), 0.1));
@@ -585,16 +591,14 @@ export function createAutopilot(m) {
         if (alt >= from) h = Math.min(alt, h + up * step);
         else h = !fighter && !all && len >= 3000 ? from + ((alt - from) * k) / n : Math.max(alt, h - 0.1 * step);
         const u = (len * k) / n, on = u < d1 ? u / d1 : d2 > 0 ? (u - d1) / d2 : 1;
-        const c = h - (u < d1 ? groundTop(world, x + (cx - x) * on, z + (cz - z) * on) : groundTop(world, cx + (b.x - cx) * on, cz + (b.z - cz) * on));
-        if (c < 30) { if (alt < from || st.again) return true; gap = Math.min(gap, c); }
+        if (h - (u < d1 ? groundTop(world, x + (cx - x) * on, z + (cz - z) * on) : groundTop(world, cx + (b.x - cx) * on, cz + (b.z - cz) * on)) < 30) return true;
       }
       if (d2 > 1) { ux = (b.x - cx) / d2; uz = (b.z - cz) / d2; }
       x = b.x; z = b.z;
     }
     // (such a route ends here: straight on from its last point, where only a circle begun before it may have room)
-    for (let d = STEP; all && s < reach && s + d <= reach; d += STEP) { const c = h - groundTop(world, x + ux * d, z + uz * d); if (c < 30) { if (!climb || st.again) return true; gap = Math.min(gap, c); } }
-    // (up along the plan the height is a guess: that way is left only for a circle that clears the ground better)
-    return gap < 30 && findCircle(world, [Math.atan2(vx, -vz)]).clear > gap;
+    for (let d = STEP; all && s < reach && s + d <= reach; d += STEP) if (h - groundTop(world, x + ux * d, z + uz * d) < 30) return true;
+    return false;
   }
 
   /**
@@ -659,6 +663,7 @@ export function createAutopilot(m) {
     st.app = null; st.phase = ''; st.retard = false; st.searchT = 0; st.gust = 0; st.stallT = 0;
     resetNav();
     if (m._liftoff && m._airTime < 120) st.again = false;   // (a new flight)
+    st.up = 0;
     // a route with a leg to fly: NAV, the first leg from the present position
     A.lnav = !!(m.route && m.route.hasActive);
     if (A.lnav) m.route.restartLeg();
@@ -803,6 +808,7 @@ export function createAutopilot(m) {
 
     // ---- approach arming / guidance
     if (st.phase === 'GS' && !stabilised(st.geo)) { breakOff(world); navOk = false; }
+    watchClimb(h);
     st.lookT -= h;
     if (st.lookT <= 0 && world && world.getGroundHeight) {
       st.lookT = 1;

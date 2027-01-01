@@ -197,13 +197,9 @@ pub struct ApState {
     /// approach gates passed (ap_stabilised)
     pub gate: u8,
     /// broken off, and the circle flown since (hold: side, 0 = none) or down to the glide path (down)
-    pub missed: bool, pub again: bool, pub look_t: f64, pub hold: f64, pub hold_x: f64, pub hold_z: f64, pub hold_r: f64, pub hold_lead: f64, pub hold_hdg: f64,
+    pub missed: bool, pub again: bool, pub look_t: f64, pub up: f64, pub up_v: f64, pub hold: f64, pub hold_x: f64, pub hold_z: f64, pub hold_r: f64, pub hold_lead: f64, pub hold_hdg: f64,
     pub down: bool, pub down_alt: f64, pub down_x: f64, pub down_z: f64,
 }
-
-/// A climb in circles (ap_find_circle).
-#[derive(Clone, Copy, Default)]
-struct Circle { clear: f64, top: f64, side: f64, x: f64, z: f64, r: f64, lead: f64, hdg: f64 }
 
 /// groundTop(): the ground's height, 0 where it is not known.
 fn ground_top(ww: &mut dyn World, x: f64, z: f64) -> f64 { let g = ww.ground_height(x, z); if g.is_finite() { g } else { 0.0 } }
@@ -371,10 +367,33 @@ impl FixedWing {
         }
     }
 
-    /// climbSlope(): of a climb, as steep as it climbs already, else as measured with gear and flaps down (less over the ground with the wind behind).
+    /// climbTable(): slope of a climb as measured, less the higher it is; a fighter's with the gear up is far steeper.
+    fn ap_climb_table(&self) -> f64 {
+        if self.ap_engine_failed() { return 0.02; }
+        if self.fighter && self.sys.gear < 0.02 { clamp(0.17 - 0.00001 * self.altitude, 0.05, 0.16) }
+        else { clamp(0.11 - (if self.fighter { 0.00001 } else { 0.000018 }) * self.altitude, if self.fighter { 0.05 } else { 0.03 }, 0.11) }
+    }
+
+    fn ap_engine_failed(&self) -> bool { self.pp.engines.iter().any(|e| e.failed) }
+
+    /// watchClimb(): the slope this climb really has, over some 15 s: of what goes into speed on the way a third counts as height
+    /// to come, as measured; levelling off at the selected altitude does not count.
+    fn ap_watch_climb(&mut self, h: f64) {
+        let gain = (self.velocity.y + (0.3 * self.ad.v * (self.ad.v - self.ap.up_v)) / (G0 * h)) / m::max2(self.ad.v, 50.0);
+        let fresh = self.ap.up == 0.0;
+        self.ap.up_v = self.ad.v;
+        if fresh || self.velocity.y < -2.0 { self.ap.up = self.ap_climb_table(); return; }
+        let out = self.ap_engine_failed();
+        if out { self.ap.up = m::min2(self.ap.up, 0.05); }
+        if self.autopilot.altitude > self.altitude + 150.0 {
+            let now = clamp(gain, if out { 0.015 } else { 0.03 }, if self.fighter { 0.2 } else { 0.11 });
+            self.ap.up += (now - self.ap.up) * m::min2(1.0, h / 15.0);
+        }
+    }
+
+    /// climbSlope(): that slope, less over the ground with the wind behind.
     fn ap_climb_slope(&self, v: f64) -> f64 {
-        let now = self.velocity.y / m::max2(self.ground_speed, 50.0);
-        (if now > 0.03 { m::min2(now, 0.11) } else if self.pp.engines.iter().any(|e| e.failed) { 0.02 } else { clamp(0.11 - (if self.fighter { 0.00001 } else { 0.000018 }) * self.altitude, if self.fighter { 0.05 } else { 0.03 }, 0.11) }) * (v / (v + self.ap_wind()))
+        (if self.ap.up != 0.0 { self.ap.up } else { self.ap_climb_table() }) * (v / (v + self.ap_wind()))
     }
 
     /// climbed(): height (m) of a go-around `s` m after its start: 10 s level, then up.
@@ -402,24 +421,12 @@ impl FixedWing {
     /// goRound(): a climb in circles. Of the circles on both sides of the way ahead, now or some km later, the first whose
     /// way clears the ground by HOLD_CLEAR, else the one that clears it best; of the ways ahead in `courses` likewise.
     fn ap_go_round(&mut self, w: W, courses: &[f64], hill: bool) {
-        let Some(c) = self.ap_find_circle(w, courses) else { return; };
-        let st = &mut self.ap;
-        st.hold = c.side; st.hold_x = c.x; st.hold_z = c.z; st.hold_r = c.r; st.hold_lead = c.lead; st.hold_hdg = c.hdg;
-        self.autopilot.altitude = m::min2(m::max2(self.autopilot.altitude, m::ceil((c.top + HOLD_OVER) / (100.0 * FT)) * 100.0 * FT), self.aps.service_ceiling);
-        self.autopilot.heading = self.ap.hold_hdg;
-        if !self.autopilot.athr { self.autopilot.athr = true; self.ap.athr_i = self.lever_power(); self.ap.last_lever = None; }   // (the climb needs thrust)
-        self.emit(Ev::Nav, NavEv::Hold as u16, &[b(hill)]);
-    }
-
-    /// findCircle(): that circle; clear: what it clears the ground by, less than 0 where it does not.
-    fn ap_find_circle(&self, w: W, courses: &[f64]) -> Option<Circle> {
         let v = m::max2(self.ad.v, 50.0);
         let fast = 1.15 * v + self.ap_wind();
         let r = (fast * fast) / (G0 * m::tan((if self.fighter { 35.0 } else { 22.0 }) * DEG));
         let (x, z) = (self.pos.x, self.pos.z);
-        let mut best = f64::NEG_INFINITY;
-        let mut found = Circle::default();
-        let ww = relief(w)?;
+        let (mut best, mut best_top) = (f64::NEG_INFINITY, 0.0);
+        let Some(ww) = relief(w) else { return; };
         for &course in courses {
             if best >= HOLD_CLEAR { break; }
             let (dx, dz) = (m::sin(course), -m::cos(course));
@@ -447,15 +454,19 @@ impl FixedWing {
                         top = m::max2(top, g);
                     }
                     // (further into a valley that the way there does not clear either: only for much)
-                    if clear > best + (if lead > 0.0 && way < 0.0 { 100.0 } else { 0.0 }) {
-                        best = clear;
-                        found = Circle { clear, top, side, x: cx, z: cz, r, lead, hdg: wrap360(course / DEG) };
+                    if clear > best + (if lead > 0.0 && way < 0.0 { 50.0 } else { 0.0 }) {
+                        best = clear; best_top = top;
+                        let st = &mut self.ap;
+                        st.hold = side; st.hold_x = cx; st.hold_z = cz; st.hold_r = r; st.hold_lead = lead; st.hold_hdg = wrap360(course / DEG);
                     }
                 }
                 if best >= HOLD_CLEAR { break; }
             }
         }
-        Some(found)
+        self.autopilot.altitude = m::min2(m::max2(self.autopilot.altitude, m::ceil((best_top + HOLD_OVER) / (100.0 * FT)) * 100.0 * FT), self.aps.service_ceiling);
+        self.autopilot.heading = self.ap.hold_hdg;
+        if !self.autopilot.athr { self.autopilot.athr = true; self.ap.athr_i = self.lever_power(); self.ap.last_lever = None; }   // (the climb needs thrust)
+        self.emit(Ev::Nav, NavEv::Hold as u16, &[b(hill)]);
     }
 
     /// holdAbove(): in the circle, the next 90 s of it as it is flown (the wind widens it), HOLD_OVER over the ground.
@@ -606,9 +617,8 @@ impl FixedWing {
         }
         if !nav_ok { return false; }
         let Some(route) = self.route.as_ref() else { return false; };
-        let mut gap = f64::INFINITY;
         if climb && self.lnav.out.index < 1 && !self.ap.again { return false; }   // (the first leg of the way out is the plan's: only what is right ahead. Not of a route chosen after a go-around or a circle)
-        let up = if climb { m::max2(m::max2(self.ap_climb_slope(gs), sink / gs), if self.fighter { 0.16 } else { 0.05 }) } else { 0.05 };
+        let up = ((if self.ap.up != 0.0 { self.ap.up } else { self.ap_climb_table() }) * m::max2(self.ad.v, 50.0)) / gs;
         // (a route without an approach is looked at all the way, and as far as a circle is wide: nobody plans its end. A climb further still: a valley that it does not get out of is wider here than there)
         let all = route.approach.is_none();
         let reach = if climb { STRAIGHT } else if all { m::max2(STRAIGHT_ON, (2.0 * gs * gs) / (G0 * m::tan((if self.fighter { 35.0 } else { 22.0 }) * DEG))) } else { far };
@@ -618,10 +628,10 @@ impl FixedWing {
         while i < route.len() && s < reach {
             let wp = route.wp(i);
             if !(wp.fixed_alt || all) || wp.kind == WpKind::Thr { return false; }
-            // (far beside the present leg: first across to it, as LNAV flies, then along it)
+            // (far beside the present leg and already on the way back to it: first across to it, as LNAV flies, then along it)
             let (mut cx, mut cz, mut d1) = (x, z, 0.0);
             let o = &self.lnav.out;
-            if i == o.index && m::abs(o.xtk) > 500.0 && !(wp.kind == WpKind::Wpt && wp.fixed_alt && wp.fixed_spd) {
+            if i == o.index && m::abs(o.xtk) > 500.0 && m::abs(wrap180((o.track_cmd - m::atan2(vx, -vz)) / DEG)) < 30.0 && !(wp.kind == WpKind::Wpt && wp.fixed_alt && wp.fixed_spd) {
                 let turn = o.track_cmd - o.course;
                 let to_go = o.leg_length - o.along;
                 if m::sin(turn) * o.xtk < 0.0 && to_go > 0.0 {
@@ -643,8 +653,7 @@ impl FixedWing {
                 let u = (len * k) / n;
                 let on = if u < d1 { u / d1 } else if d2 > 0.0 { (u - d1) / d2 } else { 1.0 };
                 let (gx, gz) = if u < d1 { (x + (cx - x) * on, z + (cz - z) * on) } else { (cx + (wp.x - cx) * on, cz + (wp.z - cz) * on) };
-                let c = h - ground_top(ww, gx, gz);
-                if c < 30.0 { if alt < from || self.ap.again { return true; } gap = m::min2(gap, c); }
+                if h - ground_top(ww, gx, gz) < 30.0 { return true; }
                 k += 1.0;
             }
             if d2 > 1.0 { ux = (wp.x - cx) / d2; uz = (wp.z - cz) / d2; }
@@ -653,16 +662,15 @@ impl FixedWing {
         // (such a route ends here: straight on from its last point, where only a circle begun before it may have room)
         let mut d = STEP;
         while all && s < reach && s + d <= reach {
-            let c = h - ground_top(ww, x + ux * d, z + uz * d);
-            if c < 30.0 { if !climb || self.ap.again { return true; } gap = m::min2(gap, c); }
+            if h - ground_top(ww, x + ux * d, z + uz * d) < 30.0 { return true; }
             d += STEP;
         }
-        // (up along the plan the height is a guess: that way is left only for a circle that clears the ground better)
-        gap < 30.0 && self.ap_find_circle(w, &[m::atan2(vx, -vz)]).is_some_and(|c| c.clear > gap)
+        false
     }
 
     /// The once-a-second look at the hills (update() of fixedwing-autopilot.js). True: the approach was broken off.
     fn ap_look(&mut self, h: f64, w: W, nav_ok: bool) -> bool {
+        self.ap_watch_climb(h);
         self.ap.look_t -= h;
         if self.ap.look_t > 0.0 || relief(w).is_none() { return false; }
         self.ap.look_t = 1.0;
@@ -739,6 +747,7 @@ impl FixedWing {
         st.app = None; st.phase = ApPhase::None; st.retard = false; st.search_t = 0.0; st.gust = 0.0; st.stall_t = 0.0;
         self.ap_reset_nav();
         if self.liftoff.is_some() && self.air_time < 120.0 { self.ap.again = false; }   // (a new flight)
+        self.ap.up = 0.0;
         // a route with a leg to fly: NAV, the first leg from the present position
         self.autopilot.lnav = self.route.as_ref().is_some_and(|r| r.has_active());
         if self.autopilot.lnav { self.route.as_mut().unwrap().restart_leg(); }
