@@ -16,6 +16,7 @@ import { loadCode } from '../../core/load-code.js';
 import { landingEnds } from '../../flight/assist.js';
 import { lookupUntil, resumeWindow } from '../../flight/long-haul-airports.js';
 import { onMap } from '../../flight/long-haul-save.js';
+import { holyPlaces } from './holy-places.js';
 import { shared } from '../../ui/shared.js';
 import { runwaySuitability } from '../world-airports/index.js';
 import { RAD, validPoint } from '../world-airports/geo.js';
@@ -73,7 +74,7 @@ function starts(field, data, utm, views, freeFlight) {
     ['LFPG', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
     ['LFPO', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
     ['EGLL', [$t('Londra · Thames'),51.504,-.143,90,680]],
-    ['RJTT', ['Tokyo · Minato',35.645,139.733,36,780]],
+    ['RJTT', ['Tokyo · Minato',35.6355,139.7245,36,780]],
     ['OMDB', ['Dubai · Downtown',25.184,55.263,37,1060]],
     ['YSSY', [$t('Sydney · Liman'),-33.867,151.197,54,690]],
     ['LTAI', ['Antalya · Kaleiçi',36.88,30.688,45,680]],
@@ -202,7 +203,7 @@ function install(map, hooks, anchor) {
     }
     return drawTowns;
   }
-  Object.assign(map, anchor, { chartTowns, module: { utm, activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, arrivalReminder, startRoute:startWorldRoute,
+  Object.assign(map, anchor, { chartTowns, module: { utm, holy: holyPlaces(utm), activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, arrivalReminder, startRoute:startWorldRoute,
     prepareRoute: anchor.arrival && (id=>prepareRoute(runways,utm,{all:AIRCRAFT.find(a=>a.id===id)?.category!=='airliner'})) }, title: $t('Dünya · Deneysel'), routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
     creditsLine: $t('USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · Microsoft Global ML Building Footprints (CDLA-Permissive-2.0) · © ESA WorldCover project 2021 · Copernicus Sentinel-2 (2020, 2021) ve DEM · OurAirports · SWISSIMAGE © swisstopo · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara, göller ve yerleşimler) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md'),
     regionName: () => name, bridges: [], labels: [], declination: 0 });

@@ -135,7 +135,8 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
     const part = (kind, baked) => { const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 7); mesh.count = 0; k.f4.parts.push({ kind, baked, rotor: -1, casts: true, mesh, geometry: mesh.geometry, material: mesh.material }); };
     part('tank', { station: '1', store: 'tank370' }); part('pod', { station: '4', unless: 'aim7' });
     const hung = () => { const a = []; crafts.root.traverse((o) => { if (o.isInstancedMesh && o.visible && o.parent.visible && o.count && o.parent !== crafts.root) a.push([o.count, o.geometry.index.count, o.castShadow]); }); return a; };
-    const show = (...list) => crafts.update(0.016, list, camera, at, 720), ready = async (...list) => { for (let i = 0; i < 40; i++) { show(...list); await wait(5); } show(...list); };
+    const picture = () => crafts.root.traverseVisible((o) => { if (o.isInstancedMesh && o.count) o.onAfterRender(); });
+    const show = (...list) => { crafts.update(0.016, list, camera, at, 720); picture(); }, ready = async (...list) => { for (let i = 0; i < 40; i++) { show(...list); await wait(5); } show(...list); };
     show(one(1, 50, '')); await wait(20); assert.equal(asked, 0, 'nobody carries anything: its file is not asked for'); assert.equal(drawn(k.f16), 'body arms shut');
     await ready(one(1, 50, load)); assert.equal(asked, 1);
     assert.equal(drawn(k.f16), 'body shut', 'the load brings its own wingtip missiles');
@@ -150,6 +151,43 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
     let groups = 0; for (const o of crafts.root.children) if (o.isGroup) groups++; assert.ok(groups <= MAX_PLAYERS, `${groups} loads kept`);
     crafts.dispose();
   }
+}
+// ---- new meshes are drawn for the first time one a frame, a frame without a picture (the big map is open) does not count; behind the loading screen all at once
+{
+  const from = new THREE.Group(), box = (n) => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, n), new THREE.MeshStandardMaterial());
+  for (const { id } of [...STORES, ...CARRIERS]) for (const [name, n] of [[id, 3], [`${id}_lod`, 1]]) from.add(Object.assign(box(n), { name }));
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1e6), at = new THREE.Vector3();
+  const list = [['f16', '1:aim120c'], ['f16', '9:aim120c'], ['f22', '']].map(([aircraft, stores], i) => ({ aircraft, slot: i + 1, pos: new THREE.Vector3(50, 0, 0), quat: new THREE.Quaternion(), armed: true, stores, flags: 0, gear: 0, burner: 0, throttle: 0, rotor: 0 }));
+  for (const loading of [false, true]) {
+    const seen = new Set(), linked = [];
+    const crafts = createCrafts({ scene: new THREE.Scene(), loader: { loadGLTF: async () => ({ scene: from }) }, read: async (_, id) => { const { ready, id: _id, of, ...k } = kit(id); return k; },
+      compile: async (o) => { assert.ok(!o.isGroup || !o.visible, 'hidden until linked'); if (o.isGroup) linked.push(...o.children.map((m) => m.castShadow)); } });
+    const step = (l = loading) => crafts.update(0.016, list, camera, at, 720, l), up = () => { const a = []; crafts.root.traverseVisible((o) => { if (o.isInstancedMesh && o.count && o.parent !== crafts.root) a.push(o); }); return a; };
+    const picture = () => { let n = 0; for (const o of up()) { if (!seen.has(o)) n++; seen.add(o); o.onAfterRender(); } return n; };
+    for (let i = 0; i < 120; i++) { step(); await wait(5); }      // (no picture all the while)
+    const all = 2 * 5 + 2 * 2;      // (two types of five parts, two loads near by and for afar: asked for before the types show)
+    assert.equal(linked.length, all); assert.ok(linked.every(Boolean), 'with their shadows');
+    assert.equal(up().length, loading ? all : 1, 'not one counts as drawn'); assert.ok(![...crafts.kits.values()].some((k) => k.ready));
+    if (loading) { assert.equal(picture(), all); step(false); }
+    else for (let i = 0; i < all; i++) { assert.equal(picture(), 1, 'one a frame'); step(); }
+    assert.ok([...crafts.kits.values()].every((k) => k.ready)); assert.equal(up().length, 2 + 2 + 3, 'and then they show'); assert.equal(picture(), 0);      // (each load near by; of each type its body and shut doors, and the missiles of the one without a load)
+    assert.ok([...seen].every((o) => !Object.hasOwn(o, 'onAfterRender')));
+    crafts.dispose();
+  }
+  // the stores' file never comes: who joins later is seen all the same; a load that goes before its first draw holds nobody up
+  {
+    let give; const late = new Promise((go) => { give = go; }), balls = [];
+    const crafts = createCrafts({ scene: new THREE.Scene(), loader: { loadGLTF: () => late }, read: async (_, id) => { const { ready, id: _id, of, ...k } = kit(id); return k; } }), seen = (id) => !!crafts.kits.get(id)?.ready;
+    const show = async (picture, n, ...who) => { for (let i = 0; i < n; i++) { crafts.update(0.016, who, camera, at, 720); if (picture) crafts.root.traverseVisible((o) => { if (o.isInstancedMesh && o.count) { if (!o.boundingSphere) o.computeBoundingSphere(); o.onAfterRender(); } }); await wait(4); } };
+    await show(true, 3, list[0]); await show(true, 40, list[0], list[2]); assert.ok(seen('f16') && seen('f22'), 'no aircraft waits for the stores');
+    for (const x of crafts.kits.get('f16').parts) if (x.mesh.count) balls.push(x.mesh.boundingSphere.center.x); assert.deepEqual([...new Set(balls)], [50], 'sorted by its place, not by the speck\'s');
+    give({ scene: from }); await show(false, 40, list[0]);      // (ready for their first draw, no picture)
+    for (let i = 0; i < 12; i++) await show(false, 2, { ...list[0], stores: `1:aim120c${i & 1 ? ',2:aim9x' : ''}${i & 2 ? ',3:aim120c' : ''}${i & 4 ? ',7:aim120c' : ''}${i & 8 ? ',9:aim120c' : ''}` });
+    await show(true, 60, { ...list[2], aircraft: 'uh60' }); assert.ok(seen('uh60'), 'what went meanwhile holds nobody up');
+    crafts.dispose();
+  }
+  const f = flight({ players: own }), g = flight(), told = []; for (const x of [f, g]) { x.online.crafts.update = (...a) => told.push(a[5]); x.online.show(clock(), 1 / 60); }
+  assert.deepEqual(told, [false, true], 'loading until the flight shows');
 }
 // ---- the line: a full one is not filled further, one that no longer answers is taken for dead and opened again
 {

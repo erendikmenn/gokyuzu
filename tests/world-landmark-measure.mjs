@@ -83,6 +83,12 @@ export function measure(id,detail=true,raised=true) {
     ray.set(new Vector3(...origin),new Vector3(...direction).normalize());
     return ray.intersectObject(mesh,false)[0]?.face.normal.dot(ray.ray.direction);
   }
+  // Colour of the first face a ray meets, linear.
+  function colour(origin,direction) {
+    ray.set(new Vector3(...origin),new Vector3(...direction).normalize());
+    const first=ray.intersectObject(mesh,false)[0]?.face.a,c=g.attributes.color;
+    return first===undefined?undefined:[c.getX(first),c.getY(first),c.getZ(first)];
+  }
   const roof=(x,z)=>hit([x,max.y+10,z],[0,-1,0])?.y;
   const count=predicate=>points.filter(predicate).length;
   function empty() {
@@ -92,7 +98,7 @@ export function measure(id,detail=true,raised=true) {
     return n;
   }
   function dispose(){ g.dispose(); mesh.material.dispose(); }
-  return {site,min,max,points,hit,face,roof,count,empty,dispose};
+  return {site,min,max,points,hit,face,colour,roof,count,empty,dispose};
 }
 
 // sinkM below zero lifts the whole model by just that much.
@@ -106,7 +112,7 @@ export function lifted(id,detail,metres) {
 // A face lit from behind looks black in daylight. Seen from above and from
 // all sides, level and from an aircraft, the surveyed models must turn
 // their front to the viewer.
-export function facing(m,id) {
+export function facing(m,id,least=2000) {
   let seen=0,back=0;
   const look=(origin,direction)=>{
     const p=m.face(origin,direction);
@@ -117,7 +123,7 @@ export function facing(m,id) {
   for(let i=0;i<40;i++)for(let j=0;j<40;j++) {
     const x=m.min.x+(m.max.x-m.min.x)*(i+.5)/40,z=m.min.z+(m.max.z-m.min.z)*(j+.5)/40;
     const y=1+(m.max.y-1)*(j+.5)/40;
-    look([x,300,z],[0,-1,0]);
+    look([x,Math.max(300,m.max.y+10),z],[0,-1,0]);
     look([x,y,400],[0,0,-1]);
     look([x,y,-400],[0,0,1]);
     look([400,y,z],[-1,0,0]);
@@ -127,6 +133,6 @@ export function facing(m,id) {
       look([x-500*u,289,z-500*v],[u,-.577,v]);
     }
   }
-  assert.ok(seen>2000,id+' probes '+seen);
+  assert.ok(seen>least,id+' probes '+seen);
   assert.ok(back/seen<.01,id+' faces turned inside out '+back+'/'+seen);
 }

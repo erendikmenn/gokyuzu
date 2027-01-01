@@ -1,4 +1,4 @@
-// Parts shared by the monuments of Berlin, Amsterdam, Brussels and Prague:
+// Parts shared by the monuments of Berlin, Vienna, Moscow and other cities:
 // rows of windows, roofs, spires and figures. Metres, y up.
 import { angle, gable, glow, panel, pipe, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
@@ -64,6 +64,54 @@ export function saddle(m,x,z,w,d,y,rise,axis,roof,end) {
   else gable(m,wall(x,z+d/2,0,1),w,d,y,rise,roof,end);
 }
 
+/** Roof with its ridge along `axis`, hipped by a and b metres at the ends of
+ * the lower and the higher coordinate. end: the colour of a gable. Returns the
+ * slopes: at(side, metres along the axis, share of the height, lift). */
+export function ridged(m,x,z,len,w,y,rise,axis,roof,{a=0,b=0,end}={}) {
+  const h=w/2,L=len/2,at=(s,t,v)=>axis==='z'?[x+s,v,z+t]:[x+t,v,z-s],top=y+rise;
+  m.face(roof,at(h,L,y),at(h,-L,y),at(0,a-L,top),at(0,L-b,top));
+  m.face(roof,at(-h,-L,y),at(-h,L,y),at(0,L-b,top),at(0,a-L,top));
+  if(b||end!==undefined)m.face(b?roof:end,at(-h,L,y),at(h,L,y),at(0,L-b,top));
+  if(a||end!==undefined)m.face(a?roof:end,at(h,-L,y),at(-h,-L,y),at(0,a-L,top));
+  const n=Math.hypot(h,rise);
+  return (s,t,v,lift=.08)=>at(s*(h*(1-v)+lift*rise/n),t,y+rise*v+lift*h/n);
+}
+
+/** A wing from point a to point b, each [x,z], w wide, with a saddle roof. The
+ * roof is hipped by hips[0] and hips[1] metres at its ends. only: the sides
+ * with windows, -1 on the left of the way from a to b, 1 on the right. */
+export function range(m,a,b,w,y,top,rise,col,roof,{hips=[0,0],only=sides,ends=true,cornice,out=.5,bay=4.4,rows=[],...style}={}) {
+  const l=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l,h=w/2;
+  const at=(t,o,v)=>[a[0]+dx*t-dz*o,v,a[1]+dz*t+dx*o],ring=(o,v)=>[at(-o,h+o,v),at(l+o,h+o,v),at(l+o,-h-o,v),at(-o,-h-o,v)];
+  m.skin(ring(0,y),ring(0,top+.1),col,false);
+  if(cornice)m.skin(ring(out,top-.8),ring(out,top+.1),cornice,false);
+  const e=cornice?out:.2,v=top+.1,A=at(hips[0]-(hips[0]?e:0),0,v+rise),B=at(l-hips[1]+(hips[1]?e:0),0,v+rise),[p,q,r,s]=ring(e,v);
+  if(rise) {
+    m.face(roof,p,q,B,A);m.face(roof,r,s,A,B);
+    m.face(hips[1]?roof:col,q,r,B);m.face(hips[0]?roof:col,s,p,A);
+  } else m.face(roof,p,q,r,s);
+  const list=only.map(o=>[at(l/2,o*h,0),-dz*o,dx*o,l]);
+  if(ends)list.push([at(l,0,0),dx,dz,w],[at(0,0,0),-dx,-dz,w]);
+  for(const [c,nx,nz,len] of list)if(rows.length)windows(m,wall(c[0],c[2],nx,nz),{w:len-1,n:Math.max(1,Math.round((len-1)/bay)),rows,...style});
+  return at;
+}
+
+/** Zigzag courses of glazed tiles on a slope of ridged(). bands: [share of
+ * the height, thickness, colour], amp: how far a course swings. */
+export function zigzag(m,at,t0,t1,n,bands,amp=.06) {
+  const d=(t1-t0)/n;
+  for(const s of sides)for(const [v,h,col] of bands)for(let i=0;i<n;i++) {
+    const p=(k,o)=>at(s,t0+k*d,v+(k%2?amp:0)+o),q=[p(i+1,0),p(i,0),p(i,h),p(i+1,h)];
+    m.face(col,...(s>0?q:q.reverse()));
+  }
+}
+
+/** lathe() on an oval plan. sections: [height, share of the radii, colour]. */
+export function oval(m,x,z,rx,rz,sections,n) {
+  const ring=([y,k])=>Array.from({length:n},(_,i)=>[x+rx*k*Math.sin(i*tau/n),y,z+rz*k*Math.cos(i*tau/n)]);
+  for(let j=1;j<sections.length;j++)m.skin(ring(sections[j-1]),ring(sections[j]),sections[j][2],j===sections.length-1);
+}
+
 /** Pointed roof with ball and rod. */
 export function spire(m,x,z,y,r,h,col,n=8,top=gilt(m)) {
   lathe(m,x,z,m.detail?[[y,r],[y+h*.94,r*.07,col],[y+h*.95,r*.17,top],[y+h*.965,r*.17,top],[y+h,.04,top]]:
@@ -126,6 +174,17 @@ export function lot(m,outline,y,top,col,roof=col,{bay=4.4,rows=[],shortest=5,...
     const p=wall((x+u)/2,(z+v)/2,(z-v)/w,(u-x)/w);
     windows(m,p,{w:w-1,n:Math.max(1,Math.round((w-1)/bay)),rows,...style});
     if(m.detail&&style.trim)panel(m,p,0,top-.9,w-.6,.9,.25,style.trim);
+  });
+}
+
+/** Outline moved d metres inwards, corners in either order. */
+export function inset(outline,d) {
+  const area=outline.reduce((a,[x,z],i)=>{const [u,v]=outline[(i+1)%outline.length];return a+x*v-u*z;},0);
+  const plan=area>0?outline.toReversed():outline;
+  const n=plan.length,normal=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1]);return [(b[1]-a[1])/l,-(b[0]-a[0])/l];};
+  return plan.map((p,i)=>{
+    const [a,b]=normal(plan[(i+n-1)%n],p),[c,e]=normal(p,plan[(i+1)%n]),k=d/Math.max(.35,1+a*c+b*e);
+    return [p[0]+(a+c)*k,p[1]+(b+e)*k];
   });
 }
 
