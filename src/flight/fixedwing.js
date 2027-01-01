@@ -24,7 +24,7 @@
 // Body axes (Three.js): nose -Z, up +Y, right wing +X. Internally p = -omega.z (roll right), q = omega.x (nose up),
 // r = -omega.y (yaw right). No DOM access: runs in Node (tests/fixedwing.test.mjs).
 import * as THREE from 'three';
-import { changeLoad } from '../weapons/loaded-spec.js';
+import { canReplaceLoad, changeLoad } from '../weapons/loaded-spec.js';
 import { DEG, KT, G0, clamp, lerp, smoothstep, moveToward, wrap360, turkishDative } from './fixedwing-util.js';
 import { isa, casFromTas, tasFromCas, RHO0 } from './fixedwing-atmosphere.js';
 import { createAero, flapConfig } from './fixedwing-aero.js';
@@ -562,7 +562,7 @@ export class FixedWingModel {
     const spec = this.spec, sys = this.sys;
     if (action === 'stores' || action === 'rearm') {
       const rearm = action === 'rearm', before = spec.mass.empty;
-      if (rearm && (!this.onGround || this.ditched || this.crashed || this.groundSpeed > 1)) return false;
+      if (rearm && !canReplaceLoad(this)) return false;
       if (!changeLoad(spec, fraction, null, rearm)) return false;
       this._zfw += spec.mass.empty - before;
       this.fuel = Math.min(this.fuel, spec.mass.fuelCapacity);

@@ -40,6 +40,12 @@ export function loadedSpec(spec, load) {
 
 export const airframe = spec => clean.get(spec) ?? spec;
 
+// Both flight models check the current simulation step, even when the HUD
+// still shows the previous worker snapshot.
+export function canReplaceLoad(model) {
+  return model.onGround && !model.ditched && !model.crashed && model.groundSpeed <= 1;
+}
+
 /** Apply to the same spec object read by the instruments and createAero. Only a ground replacement can swap tanks. */
 export function changeLoad(spec, load, apply, rearm = false) {
   const base = clean.get(spec);
