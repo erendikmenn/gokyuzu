@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 // Latitude, longitude and half the width in degrees. A fourth number marks a
 // low coast from ground-patch.mjs: metres per step of its stored heights.
-// Its centre lies between two posts of the survey, so no post is smoothed.
+// Its centre lies between two posts of the survey, so no row is smoothed.
+// Above 50 degrees the survey has fewer columns and those are interpolated.
 export const patches = {
   everest:[27.986,86.94,.27], andes:[-32.651,-70.005,.25],
   erciyes:[38.531,35.447,.2], alps:[45.94,6.91,.226],

@@ -66,6 +66,7 @@ async function survey([lat,lon,r],size) {
   await dem.load(Math.floor(column(0)),Math.floor(line(0)),Math.ceil(column(size-1)),Math.ceil(line(size-1)));
   for(let j=0;j<size;j++)for(let i=0;i<size;i++) {
     // Whole posts stay whole: the centre of a patch is chosen for that.
+    // Columns above 50 degrees are wider than a patch's and interpolate.
     const x=Math.round(column(i)*1e6)/1e6,y=Math.round(line(j)*1e6)/1e6,a=Math.floor(x),b=Math.floor(y),s=x-a,t=y-b;
     const row=k=>s ? dem.post(a,k)*(1-s)+dem.post(a+1,k)*s : dem.post(a,k);
     out[j*size+i]=t ? row(b)*(1-t)+row(b+1)*t : row(b);
@@ -84,7 +85,8 @@ async function water([lat,lon,r],size,reader) {
   let missing=0;
   async function work() {
     for(let job;(job=jobs.pop());) {
-      const [x,y]=job,raw=await reader.bytes(`osm/${x}-${y}`).catch(()=>null);
+      const [x,y]=job,raw=await reader.bytes(`osm/${x}-${y}`);
+      // Not in the archive: no map features there. A failed read throws.
       if(!raw) { missing++;continue; }
       const data=Buffer.from(raw),{layers}=new VectorTile(new PbfReader(data[0]===31 ? zlib.gunzipSync(data) : data));
       for(let k=0;k<layers.water?.length;k++) {
@@ -140,7 +142,7 @@ export function pack(heights,size,step) {
   for(let j=0,i=0;j<size;j++)for(let x=0;x<size;x++,i++) {
     const left=x ? value(i-1) : 0,up=j ? value(i-size) : 0,corner=x&&j ? value(i-size-1) : 0;
     const d=value(i)-left-up+corner,code=d<0 ? -2*d-1 : 2*d;
-    if(code>65535)throw Error('Height step');
+    if(code>65535||value(i)*step>4095.5||value(i)<0)throw Error('Height range');
     out[i]=code>>8;
     out[n+i]=code&255;
   }
@@ -160,6 +162,6 @@ if(process.argv[1]===import.meta.filename) {
     const data=zlib.gzipSync(pack(heights,size,patch[3]),{level:9}),top=heights.reduce((a,b)=>Math.max(a,b));
     fs.writeFileSync(path.join(dir,name+'.gz'),data);
     console.log(name,size,'posts, top',Math.round(top),'m, lowered at sea',moved.sea,'in lakes',moved.lake,
-      'missing tiles',missing,'bytes',data.length);
+      'tiles without map data',missing,'bytes',data.length);
   }
 }

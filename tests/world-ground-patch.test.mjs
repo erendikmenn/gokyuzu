@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { pack, settle } from '../tools/geo/world/ground-patch.mjs';
 import { patches, summitLayer } from '../src/maps/world/summit-layer.js';
 import { heightUploads, reliefSampler } from '../src/maps/world/game-terrain.js';
+import { reliefVertex } from '../src/maps/world/relief.js';
 import { gradeBounds } from '../src/maps/world/grade-bounds.js';
 
 const size=Math.round(patches.ness[2]*7200),[lat,lon,half,step]=patches.ness;
@@ -27,17 +28,22 @@ const uniforms={uRelief:{value:Array.from({length:9},()=>new Vector3(-1,-1,0))},
   uGeoWhole:{value:{}}};
 const layer=summitLayer(uploads.heightRenderer,uniforms),stats={};
 const sample=reliefSampler(uniforms,uploads);
-async function fly(p) {
+async function fly(p,key) {
   uniforms.uGeoWhole.value={x:Math.floor(p.lon+180),y:Math.floor(90-p.lat)};
-  for(let i=0;i<60;i++) {
+  // Until the patch is fully in, however slow the machine.
+  for(let i=0;i<2000&&(stats.summit!==key||uniforms.uPeakArea.value.w<1);i++) {
     layer.update(p,.1,stats);
     await new Promise(r=>setTimeout(r,i<20?5:0));
   }
 }
-await fly({lat,lon});
+await fly({lat,lon},'ness');
 assert.equal(stats.summit,'ness');
 assert.equal(uniforms.uPeakArea.value.w,1);
 assert.equal(uniforms.uPeakStep.value,1/16);
+// The drawn ground scales the same code as the sampler.
+assert.match(reliefVertex,/uniform float uPeakStep;/);
+assert.match(reliefVertex,/dot\(code\.rg,vec2\(65280\.,255\.\)\)\*uPeakStep-500\./);
+assert.throws(()=>pack(new Float32Array([3600]),1,step),/Height range/);
 let checked=0;
 for(let j=300;j<size-300;j+=23)for(let i=300;i<size-300;i+=29) {
   const h=sample({lon:lon-half+2*half*(i+.5)/size,lat:lat+half-2*half*(j+.5)/size});
@@ -62,7 +68,7 @@ assert.equal(near({lat:57.3,lon:lon-half-.005}),null,'across its edge');
 assert.ok(near({lat:57.3,lon:lon-half-.05}),'outside it');
 
 // Whole metres again over a peak, the old format.
-await fly({lat:46.534,lon:8.139});
+await fly({lat:46.534,lon:8.139},'ice');
 assert.equal(stats.summit,'ice');
 assert.equal(uniforms.uPeakStep.value,1);
 assert.equal(sample({lat:46.534,lon:8.139}),9*256+9-500);
