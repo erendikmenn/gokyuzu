@@ -1,7 +1,8 @@
 // The 90 metre survey of the ground sees roofs and building sites too. Where
 // that lifts a landmark onto a hill, or sinks it into a pit, which is not
 // there, the height of the streets around goes into the page before its
-// upload. The picture and every height query then read the same ground.
+// upload. The picture, the flight model, houses and landmarks then
+// read the same ground. Only the route planner keeps the raw survey.
 import { DataUtils } from 'three';
 
 // [latitude, longitude, metres of level ground, metres of slope, height]

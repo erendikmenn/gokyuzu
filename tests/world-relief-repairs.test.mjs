@@ -14,6 +14,7 @@ const {toHalfFloat,fromHalfFloat}=THREE.DataUtils,north=92.66;
 const page=metres=>new Uint16Array(1200*1200).fill(toHalfFloat(metres));
 const cell=([lat,lon])=>[Math.floor(lon+180),Math.floor(90-lat)];
 const centre=([lat,lon],[x,y])=>[(lon+180-x)*1200,(90-lat-y)*1200,north*Math.cos(lat*Math.PI/180)];
+assert.deepEqual(repairs.map(r=>r[4]),[46,48,39],'street level at the three places');
 for(const r of repairs) {
   const [,,flat,slope,level]=r,c=cell(r),[u,v,east]=centre(r,c),data=repairRelief(page(level+40),...c);
   const at=(e,s)=>fromHalfFloat(data[Math.round(v+s/north)*1200+Math.round(u+e/east)]);
@@ -67,7 +68,8 @@ if(existsSync(root+'manifest.json')) {
 } else console.log('SKIP airport catalog');
 
 // The whole game at the stadium: the array which goes to the graphics card is
-// the one the flight model, the houses and the landmarks ask.
+// the one the flight model and the landmarks ask. The houses get the same
+// terrain.getHeight (game-terrain.js).
 globalThis.matchMedia=()=>({matches:false});
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({},{get:()=>()=>{}})})};
 THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
@@ -81,7 +83,7 @@ const renderer=card();
 renderer.copyTextureToTexture=(src,dest,region,at)=>{ if(dest.isDataArrayTexture&&src.image.width===1200)pages[at.z]=src.image.data; };
 const origin={lat:stadium[0],lon:stadium[1]},scale=[111195*Math.cos(origin.lat*Math.PI/180),111195];
 const utm={inv:(e,n)=>({lon:origin.lon+e/scale[0],lat:origin.lat+n/scale[1]}),fwd:(lon,lat)=>[(lon-origin.lon)*scale[0],(lat-origin.lat)*scale[1]]};
-const map={id:'world',region:{origin,originUTM:[0,0]},field:{id:'TEST',elevationM:46},utm:{inv:utm.inv}};
+const map={id:'world',region:{origin,originUTM:[0,0]},field:{id:'TEST',elevationM:46},utm};
 const centerField={x:20000,z:0},strip={id:'09/27',elevation:46,width:45,length:3000,ends:[
   {x:18500,z:0,ident:'09',headingTrue:90},{x:21500,z:0,ident:'27',headingTrue:270}]};
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(55,1,.5,1e5);
@@ -96,9 +98,10 @@ for(let j=-6;j<=6;j++)for(let i=-6;i<=6;i++) {
   const a=Math.round(u)+i,b=Math.round(v)+j,p={lon:x-180+a/1200,lat:90-y-b/1200};
   const [e,n]=utm.fwd(p.lon,p.lat);
   assert.ok(Math.abs(world.getGroundHeight(e,-n)-uploaded(a,b))<.05,`flight and picture agree at ${i}/${j}`);
-  assert.ok(Math.abs(world.terrain.getHeight(e,-n)-uploaded(a,b))<.05,'houses ask the same');
+  assert.ok(Math.abs(world.terrain.getHeight(e,-n)-uploaded(a,b))<.05,'terrain.getHeight');
 }
 assert.ok(Math.abs(world.getGroundHeight(0,0)-46)<.1,'level under the stadium');
+const nest=scene.getObjectByName('world-landmark-birds-nest');assert.ok(nest&&Math.abs(nest.position.y-46)<.1,'the stadium stands on the level ground: '+nest?.position.y);
 assert.equal(world.getGroundHeight(20000,0),46,'the runway keeps its elevation');
-console.log('PASS repaired survey heights: level ground, all other samples, runways, one height for picture, flight and houses');
+console.log('PASS repaired survey heights: level ground, all other samples, runways, one height for picture, flight and landmarks');
 process.exit(0);
