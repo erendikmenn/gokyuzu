@@ -25,6 +25,7 @@ for (const id of ['kaan', 'f35']) {
     const snap = () => { camera.reset(); return frame(); };
     f.gear = 0;
     const base = snap(), fov = cam.fov;
+    const seatedZ = camera.cockpitEyeOffset.z;
     f.gear = 1;
     f.agl = 1400;
     assert.equal(snap(), base);
@@ -35,20 +36,27 @@ for (const id of ['kaan', 'f35']) {
     assert.equal(snap(), base);
     f.velocity.y = -4;
     const manual = snap();
+    const approachZ = camera.cockpitEyeOffset.z;
     assert.ok(manual > base + 0.08 && manual < base + 0.16);
+    // KAAN needs to lean over the nose. The F-35A still sits farther back.
+    assert.ok(id === 'kaan' ? approachZ < seatedZ : approachZ > seatedZ);
     f.agl = 10;
     f.velocity.y = 0;
     for (let i = 0; i < 60; i++) assert.equal(frame(), manual);
     f.assist = { app: { stage: 'final' } };
     assert.equal(snap(), manual);
+    assert.equal(camera.cockpitEyeOffset.z, approachZ);
     assert.equal(cam.fov, fov);
     camera.lookBack(true);
     const back = snap(), rotation = cam.quaternion.clone();
+    const backZ = camera.cockpitEyeOffset.z;
     f.gear = 0;
     assert.ok(Math.abs(snap() - back) < 1e-9);
+    assert.ok(Math.abs(camera.cockpitEyeOffset.z - backZ) < 1e-9);
     assert.ok(cam.quaternion.angleTo(rotation) < 1e-6);
     camera.lookBack(false);
     assert.ok(Math.abs(snap() - base) < 1e-9);
+    assert.ok(Math.abs(camera.cockpitEyeOffset.z - seatedZ) < 1e-9);
   });
 
   test(id + ' approach pose blends in and out continuously at different frame rates', () => {
