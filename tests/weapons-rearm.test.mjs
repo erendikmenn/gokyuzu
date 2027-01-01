@@ -75,7 +75,8 @@ assert.equal(projections,1,'project once per grid change');
 
 const {optionsFor} = await import('../src/weapons/rearm-menu.js');
 for (const [aircraft, initial, air, strike] of [
-  ['f16','yerli','hava','mk82'], ['f4','som','hava','mk82'], ['kaan','som','ic','hgk84']
+  ['f16','yerli','hava','mk82'], ['f4','som','hava','mk82'], ['kaan','som','ic','hgk84'],
+  ['f22','aim9m','hava','aim120c'], ['f35','ic','hava','gbu12']
 ]) {
   const {default:spec} = await import('../src/aircraft/'+aircraft+'/spec.js');
   const picks = optionsFor(aircraft, spec, initial);

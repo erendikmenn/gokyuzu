@@ -21,6 +21,8 @@ check(custom,[2,'aim120c',1,'aim9x','and',3,'mk82']);
 check(order('f16','3:mk82,4:mk82,6:mk82,7:mk82'),[8,'mk82']);
 check(order('f4','hava'),[4,'aim9m','and',4,'aim7']);
 check(order('kaan','hgk84'),[4,'hgk84',2,'gokdogan','and',2,'bozdogan']);
+check(order('f22','hava'),[2,'aim9x','and',6,'aim120c']);
+check(order('f35','gbu12'),[2,'aim9x',2,'gbu12','and',2,'aim120c']);
 const o = {...order('f16','hava'),same:true};
 for (const lead of ['inbound','park','amend']) {
   check({...o,updated:lead==='amend'},[4,'aim120c','and',2,'aim9x'],lead);
@@ -45,7 +47,7 @@ quiet.update(30);
 quiet.update(30);
 assert.equal(quiet.active,false);
 const weapons = new Set();
-for (const jet of ['f16','f4','kaan']) {
+for (const jet of ['f16','f4','kaan','f22','f35']) {
   const stations = stationsOf(jet);
   for (const id of new Set(stations.flatMap(s=>s.takes))) {
     if (storeOf(id).fuelKg) continue;

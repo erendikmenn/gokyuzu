@@ -61,6 +61,7 @@ export function openLoadout({ aircraft, spec, text, rearm = false }) {
   h.id = 'gkld-h'; box.setAttribute('aria-labelledby', h.id);
   el('p', null, box, rearm ? $t('Hazır bir yük seç veya istasyonları düzenle. En az bir füze veya bomba seçmelisin.') : $t('Yük uçağı ağırlaştırır ve yavaşlatır. Tek kişilik serbest uçuşta F7 ile mühimmat seç. Havada F8 ile kilitlen, ⌫ (Backspace) ile ateşle veya bırak. Mühimmat bitince F9 ile ikmal iste.'));
   if (id === 'kaan') el('p', null, box, $t('KAAN’ın istasyonları açıklanan bilgilere göre tahmindir; gövde içindeki yük görünmez.'));
+  else if (stations.some(s => s.bay)) el('p', null, box, $t('Gövde içindeki mühimmat ateşlenene kadar dışarıdan görünmez.'));
   const chips = el('div', 'gkld-presets', box), buttons = new Map();
   for (const p of [{ id: 'sade', name: bareName(id), load: {} }, ...PRESETS[id]]) {
     const b = el('button', null, chips, nameOf(p));
