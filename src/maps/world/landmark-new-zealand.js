@@ -77,7 +77,7 @@ export function aucklandMuseum(m) {
   for(const s of sides)box(s*18.1,1.6,-64,3,11.8,6.4,stone);
   box(0,13.4,-64,39.4,2.8,7.4,stone);box(0,16,-64,40.6,.9,8.6,pale);
   box(0,16.9,-57,38.4,2.3,20,stone);box(0,19,-54.5,31,2.6,16.5,stone);box(0,21.4,-54.5,32,.7,17.5,pale);
-  for(let j=0;j<(detail?8:3);j++) { const k=detail?8:3;box(0,-4,-68.6-6*j/k,38-.02*j,4+1.5*(1-j/k),6/k+.06,0xc2bdae); }
+  for(let j=0;j<(detail?8:3);j++) { const k=detail?8:3;box(0,-12,-68.6-9*j/k,38-.02*j,13.5-7*j/k,9/k+.06,0xc2bdae); }
   if(detail)for(const s of sides) { m.beam([s*12,21.8,-60],[s*12,31,-60],.11,0xe8e8e4); }
   // Undulating dome, 48 metres across, over the south court.
   const n=detail?48:20,rows=detail?7:3,cx=-.4,cz=30.5,copper=[0x8f7358,0x9a7d60,0x846a51];

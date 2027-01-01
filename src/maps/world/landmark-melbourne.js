@@ -110,7 +110,7 @@ export function artsCentre(m) {
 // An oval of 174 by 149 metres inside four stands, with six light towers.
 export function cricketGround(m) {
   const {detail,night,box,face,beam}=m, n=detail?72:28;
-  m.floodlight(0xe8eefc,(c,x,y)=>.45);
+  m.floodlight(0xe8eefc,(c,x,y)=>.24);
   // The field lies 5 metres east and the ring of stands 2 metres west.
   const at=(i,a,b,y)=>{ const t=i*tau/n,k=Math.max(0,Math.min(1,(a-87)/64));return [5-7*k+a*Math.sin(t),y,-1.5-8.5*k+b*Math.cos(t)]; };
   // North of the field glass and steel, in the south precast concrete.
@@ -118,8 +118,8 @@ export function cricketGround(m) {
   const shell=[[148,136,-12],[148,136,5],[150,138,5.4],[150,138,15],[148,136,15.4],[148,136,26],[149,137,26.4],[146,134,38]];
   for(let j=1;j<shell.length;j++)for(let i=0;i<n;i++) {
     const [a,b,y]=shell[j-1],[A,B,Y]=shell[j],s=south(i),open=j===1||j===3||j===5||j===7;
-    const lit=night&&open&&(i*3+j)%4;
-    face(lit?glow(0xd6c49a):!open?0xc9cbc6:s&&j>2&&i%3===1?0x4d5053:!s&&i%4===0?0x5e6d76:s?j===1?0x6d7174:[0xb9b2a4,0xaaa395][(i+j)%2]:j===1?0x616c73:[0x8fa2ac,0x9fb0b8,0x839aa6][(i+j)%3],at(i,a,b,y),at(i+1,a,b,y),at(i+1,A,B,Y),at(i,A,B,Y));
+    const lit=night&&j===1&&i%5;
+    face(lit?glow(0x8a7854):!open?0xc9cbc6:s&&j>2&&i%3===1?0x4d5053:!s&&i%4===0?0x5e6d76:s?j===1?0x6d7174:[0xb9b2a4,0xaaa395][(i+j)%2]:j===1?0x616c73:[0x8fa2ac,0x9fb0b8,0x839aa6][(i+j)%3],at(i,a,b,y),at(i+1,a,b,y),at(i+1,A,B,Y),at(i,A,B,Y));
   }
   // Roof: a ring of pale sheets over the upper tier, hung from masts.
   for(let i=0;i<n;i++) {
@@ -151,7 +151,7 @@ export function cricketGround(m) {
   const strips=detail?16:6;
   for(let i=0;i<strips;i++) {
     const u=-1+2*i/strips,v=-1+2*(i+1)/strips,y=t=>75*Math.sqrt(Math.max(0,1-t*t));
-    const at=(t,s)=>[5+87.5*t,.2,-1.5+s*y(t)],c=[0x4f7f3a,0x578a41][i%2];
+    const at=(t,s)=>[5+87.5*t,.2,-1.5+s*y(t)],c=night?glow([0x3f6a30,0x477537][i%2]):[0x4f7f3a,0x578a41][i%2];
     // The first and the last stripe run out to a point.
     if(i===0)face(c,at(u,0),at(v,1),at(v,-1));
     else if(i===strips-1)face(c,at(u,1),at(v,0),at(u,-1));
