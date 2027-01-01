@@ -2520,6 +2520,8 @@ export const regions=[{
   places:[[-33.87320,151.20618,52,'stone'],[-33.86641,151.21325,48,'stone'],[-33.86884,151.21730,70,'stone'],[-33.88273,151.20643,90,'stone'],[-33.86781,151.20768,45,'stone'],[-33.86221,151.21086,28,'stone'],[-33.87434,151.21325,60,'stone'],[-33.88595,151.18868,80,'stone'],
     // Melbourne: Parliament, Town Hall, State Library, St Paul's, the
     // General Post Office, the Old Treasury; Brisbane: City Hall, Treasury; Adelaide station.
+    // The platform roofs of Flinders Street stay below the station.
+    [-37.81851,144.96643,61,'steel'],[-37.81861,144.96552,34,'steel'],[-37.81911,144.96527,14,'steel'],
     [-37.81111,144.97378,62,'stone'],[-37.81498,144.96687,46,'stone'],[-37.80970,144.96548,100,'stone'],[-37.81680,144.96763,42,'stone'],[-37.81359,144.96330,50,'stone'],[-37.81318,144.97440,30,'stone'],[-27.46896,153.02349,70,'stone'],[-27.47164,153.02359,62,'stone'],[-34.92096,138.59726,68,'stone']],
   most:{australia_terrace:13},
   age:.03,
