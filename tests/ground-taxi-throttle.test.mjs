@@ -106,6 +106,35 @@ for(const smooth of [false,true])for(const fps of smooth?[60]:[60,30]){
 }
 if(models[1])taxi(models[1],'LTFM','36',wide,1350,60,{mass:282700});
 
+// Dur two metres before a line and on again: the jet reaches it under power.
+// The lever still runs down gently, also where the parking brake answers a
+// step later (?sim=worker), and nobody takes it for the pilot's.
+for(const late of [false,true]){
+  const g=groundGame('LTFM',{parkingBrake:false,configure(state){state.dispatch={mass:282700,fuel:95000};},
+    spawn({ends}){const r=ends.find(r=>r.ident==='36');return {x:r.px+r.dx*1350,z:r.pz+r.dz*1350,heading:r.course};}});
+  const {f,ops,press}=g,command=f.command.bind(f);
+  let brakes=[];
+  if(late)f.command=(name,order)=>name==='ground' && order.op==='brake' ? void brakes.push(order) : command(name,order);
+  const step=()=>{const now=brakes;brakes=[];g.step(1/60);for(const order of now)command('ground',order);};
+  const until=check=>{for(let n=0;n<60000;n++){if(check())return;step();}assert.fail('stuck in '+ops.active?.phase);};
+  assert.ok(g.request());
+  const t=ops.active;
+  press('planIn');until(()=>t.phase==='vacate');
+  press('atc');until(()=>g.button('atc-readback'));press('atc-readback');
+  until(()=>g.button('autoIn'));press('autoIn');
+  until(()=>t.driver.remaining<2.6);
+  press('stop');until(()=>t.phase==='taxiStop');
+  press('resume');
+  let was=0,worst=0;
+  const control=ops.control.bind(ops);
+  ops.control=(input,dt)=>{const cmd=control(input,dt);worst=Math.max(worst,(was-cmd.throttle)/dt);was=cmd.throttle;return cmd;};
+  for(let n=0;n<3000 && t.phase==='taxiIn';n++)step();
+  assert.equal(t.phase,'inbound','the next leg, not the pilot\'s controls');
+  assert.ok(worst>0 && worst<=FALL,'lever fell '+worst.toFixed(2)+'/s');
+  console.log('PASS on again just before a line',late?'late brake':'','fastest fall /s',worst.toFixed(2));
+  g.dispose();
+}
+
 // Rolling up to the stand by hand: the assist says once that it takes the
 // power off, eases the lever and still stops short of the line.
 for(const [spec,lever] of [[airbus,.15],[airbus,.25],[boeing,.2],[wide,.2]]){

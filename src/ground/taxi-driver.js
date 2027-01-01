@@ -202,7 +202,7 @@ export function taxiDriver(f,route,world,current=()=>true) {
     if(stop || left<1.1) {
       previous=stop?0:Math.max(0,previous-EASE*dt);
       rolled=speed;
-      if(speed<.09 && f.throttle<.05) {
+      if(speed<.09 && f.throttle<.05 && !previous) {
         if(!stop)checkHold(leg);
         if(!f.parkingBrake && !brake(1))pause($t('Park freni uygulanamadı'),true);
         return {...idle};

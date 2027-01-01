@@ -1,7 +1,7 @@
 import { BAG, BAGS } from './gate-load.js';
 import { baggageRun } from './baggage-transfer.js';
 import { straightTow, wheelbase } from './tow-path.js';
-import { guidance, PUSH, stopAssist } from './guidance.js';
+import { EASE, guidance, PUSH, stopAssist } from './guidance.js';
 import { $t } from '../i18n/index.js';
 
 // Compressed service times, in simulation seconds. Baggage is part of the actual
@@ -280,7 +280,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         t.manualGuide=null;
         t.inboundHint=$t('Hat değişti. Durup yeniden izin iste.');
       }
-      const out=stopAssist(f, t.guide, input, dt, aided);
+      const out=stopAssist(f, t.guide, input, dt, aided ?? input.throttle+EASE*dt);
       aided=out===input ? undefined : out.throttle;
       if(out.throttle<input.throttle)t.eased=true;
       return out;
