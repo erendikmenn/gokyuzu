@@ -20,12 +20,21 @@ was reached, and neither knows of the other. The demo page shows them together f
 
 ## Places
 
-Five groups on empty, level land (desert, steppe, salt flats) and five on the open sea. The test keeps each at least 500 km from the
-holy places (`sacred: true` in `game-landmark-sites.js`), 100 km from landmarks and bridges, 50 km from towns (Natural Earth) and, where
-the airport data is at hand, 30 km from airports. Natural Earth does not list villages or single farms.
+Three groups on empty, level land in the middle of the Sahara and five on the open sea. They were chosen by hand with public maps: no
+village, road, base, test range, sacred or memorial site, nature reserve, pipe or ferry line was found near them. The test checks what the
+data in the repository can show:
 
-`ground` and `rise` were read from the World map's relief pages (`relief42`, 1.2 km apart, steps of up to 20 m in high land), so they say
-that the land is level, not how high each thing stands. A flight that draws them has to ask its terrain, and to ask
-`src/maps/world/holy-places.js` before it shows a burst.
+| At least | From | List |
+|---|---|---|
+| 500 km | Mecca, Medina and the other sites with `sacred: true` | `src/maps/world/game-landmark-sites.js` |
+| 200 km | other holy and memorial places of many faiths | `HOLY` in the test: well-known ones, not all there are |
+| 100 km | landmarks with a model of their own | `game-landmark-sites.js` |
+| 50 km | towns | Natural Earth: no villages, and some small towns are missing |
+| 30 km | airports | only where the airport data is at hand (not in CI) |
 
-To do before a flight draws them: numbers of `tools/perf/` on a phone and a laptop, and the night's light on their material.
+`ground` and `rise` were read by hand from the World map's relief pages (`relief42`: 1.2 km apart; its steps grow with height, 12 to 15 m
+here), and that the sea places are sea is known from charts: the test does not check either. They say that the land is level, not how high
+each thing stands. A flight that draws them has to ask its terrain, and to ask `src/maps/world/holy-places.js` before it shows a burst.
+
+To do before a flight draws them: numbers of `tools/perf/` on a phone and a laptop, and the night's light on their material. The models
+are published with the rest of `src/`, but nobody loads them until then.

@@ -1,9 +1,9 @@
-// Where the targets could stand on the World map: made-up groups of them in empty desert, on dry lakes and on the open sea. Data only;
-// no flight reads it yet. None is a real installation. tests/targets.test.mjs keeps every one far from the holy places, landmarks,
-// bridges, towns and airports.
+// Where the targets could stand on the World map: made-up groups of them in the empty middle of the Sahara and on the open sea. Data only;
+// no flight reads it yet. None is a real installation. How they were chosen and what tests/targets.test.mjs can and cannot check:
+// docs/flight/targets.md.
 //
-// lat, lon: WGS84. ground: metres above the sea there, and `rise` how much the land goes up and down within 4 km, both read from the
-// World map's own relief (relief42, 1.2 km apart). Whoever draws them asks the terrain for the height under each thing.
+// lat, lon: WGS84. ground: metres above the sea there, and `rise` how much the land goes up and down within 4 km, both read by
+// hand from the World map's own relief (relief42, 1.2 km apart, here in steps of 12 to 15 m: a rise of one step is level land). Whoever draws them asks the terrain for the height under each thing.
 // things: [kind (index.js), metres east, metres north, heading in degrees, height over the ground or the sea if it flies]
 const CAMP = [
   ['hangar', 0, 0, 180], ['fuel', 140, 40, 90], ['radar', -160, 120, 0],
@@ -19,14 +19,12 @@ const SEA = [['ship', 0, 0, 60], ['drone', -700, 1200, 240, 600]];
 const PAIR = [['ship', 0, 0, 15], ['ship', 620, -410, 340], ['drone', 900, 1500, 120, 900]];
 
 export const PLACES = [
-  { id: 'selima', lat: 23.2, lon: 28.2, ground: 306, rise: 13, things: CAMP },
-  { id: 'ustyurt', lat: 43.6, lon: 56.9, ground: 133, rise: 1, things: DEPOT },
-  { id: 'uyuni', lat: -20.3, lon: -67.4, ground: 3677, rise: 1, things: COLUMN },
-  { id: 'makgadikgadi', lat: -20.85, lon: 25.7, ground: 908, rise: 1, things: DEPOT },
-  { id: 'betpak', lat: 45.6, lon: 69.6, ground: 268, rise: 12, things: CAMP },
-  { id: 'karadeniz', lat: 43, lon: 34.5, sea: true, things: SEA },
-  { id: 'akdeniz', lat: 34, lon: 29.6, sea: true, things: PAIR },
+  { id: 'hank', lat: 21.3, lon: -6.2, ground: 293, rise: 13, things: CAMP },
+  { id: 'majabat', lat: 19.6, lon: -8, ground: 360, rise: 14, things: DEPOT },
+  { id: 'juf', lat: 20.4, lon: -7.2, ground: 332, rise: 14, things: COLUMN },
+  { id: 'iyon', lat: 36.8, lon: 18.2, sea: true, things: PAIR },
   { id: 'umman', lat: 15, lon: 64, sea: true, things: SEA },
   { id: 'atlas', lat: 45.5, lon: -9.5, sea: true, things: PAIR },
+  { id: 'atlas-bati', lat: 41.5, lon: -17, sea: true, things: SEA },
   { id: 'pasifik', lat: 34.5, lon: -124.5, sea: true, things: PAIR },
 ];

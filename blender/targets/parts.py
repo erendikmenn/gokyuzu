@@ -6,7 +6,7 @@ did it.
 """
 import math
 
-from shapes import WHITE, Shape, srgb  # noqa: F401
+from shapes import Shape, srgb  # noqa: F401
 
 
 def hash3(x, y, z):

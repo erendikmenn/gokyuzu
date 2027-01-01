@@ -10,6 +10,7 @@ import os
 import struct
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -54,8 +55,9 @@ def material(A):
     return m
 
 
-def shade(o, burn, floor, reach):
-    """Soot, and the dark of corners (ambient occlusion), both into the vertex colours."""
+def shade(o, burn, floor, reach, least):
+    """Soot, and the dark of corners (ambient occlusion, `least` in the darkest), both into the vertex colours. Open skins get their normals
+    on the side that is more in the open: shadows are drawn by the normal, whichever side is seen."""
     me = o.data
     col = me.color_attributes['Color']
     n = len(me.loops)
@@ -76,7 +78,6 @@ def shade(o, burn, floor, reach):
     bpy.ops.object.select_all(action='DESELECT')
     o.select_set(True)
     bpy.context.view_layer.objects.active = o
-    sc.world.light_settings.distance = reach
     def bake():
         bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
         a, vert = np.empty(n * 4, np.float32), np.empty(n, np.int32)
@@ -85,19 +86,44 @@ def shade(o, burn, floor, reach):
         face = np.repeat(np.arange(len(me.polygons)), [f.loop_total for f in me.polygons])
         return a[::4], np.lexsort((vert, face))
     # thin skins are seen from both sides: the lighter one counts (flipping turns the corners of a face round, so they are matched by point)
-    one, at = bake()
-    me.flip_normals()
-    two, to = bake()
-    me.flip_normals()
-    a = one.copy()
-    a[at] = np.maximum(one[at], two[to])
-    a = a[:, None]
-    c[:, :3] *= 0.42 + 0.58 * np.clip(a, 0, 1) ** 0.8
+    def sides(far):
+        sc.world.light_settings.distance = far
+        one, at = bake()
+        me.flip_normals()
+        two, to = bake()
+        me.flip_normals()
+        other = one.copy()
+        other[at] = two[to]
+        return one, other
+    a = np.maximum(*sides(reach))[:, None]
+    one, other = sides(1000)                               # (a far look: the inside of a wide tank is not in the open)
+    c[:, :3] *= least + (1 - least) * np.clip(a, 0, 1) ** 0.8
     me.color_attributes['Color'].data.foreach_set('color', c.ravel())
     me.color_attributes.remove(me.color_attributes['AO'])
     me.color_attributes.active_color = me.color_attributes['Color']
     if ground:
         bpy.data.objects.remove(ground)
+    face = np.repeat(np.arange(len(me.polygons)), [f.loop_total for f in me.polygons])
+    more = np.bincount(face, other - one) / np.bincount(face) - [0.1 * f.normal.z for f in me.polygons]      # (equal: up)
+    more *= [f.area for f in me.polygons]
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    left, turn = set(range(len(bm.faces))), []
+    while left:
+        piece, todo = [], [left.pop()]
+        while todo:
+            piece.append(todo.pop())
+            for e in bm.faces[piece[-1]].edges:
+                for f in e.link_faces:
+                    if f.index in left:
+                        left.discard(f.index)
+                        todo.append(f.index)
+        if more[piece].sum() > 0 and any(len(e.link_faces) == 1 for i in piece for e in bm.faces[i].edges):      # (a closed body has its outside)
+            turn += [bm.faces[i] for i in piece]
+    bmesh.ops.reverse_faces(bm, faces=turn)
+    bm.to_mesh(me)
+    bm.free()
 
 
 def build():
@@ -108,14 +134,14 @@ def build():
     m, out = material(A), {}
     sc = setup_cycles(24)
     sc.world = bpy.data.worlds.new('dark')
-    made = [(name + hurt + lod, *make(not lod, bool(hurt), T)) for name, (make, *_) in TG.TARGETS.items() for hurt in ('', '_hurt') for lod in ('', '_lod')]
+    made = [(name + hurt + lod, *make(not lod, bool(hurt), T)) for name, make in TG.TARGETS.items() for hurt in ('', '_hurt') for lod in ('', '_lod')]
     made += [('radar_dish' + lod, TG.dish(not lod, False, T), None) for lod in ('', '_lod')]
     for name, shape, burn in made:
         o = out[name] = shape.object(name, m)
         for other in out.values():
             other.hide_render = other is not o
         big = max(o.dimensions)
-        shade(o, burn, not name.startswith(('ship', 'drone', 'radar_dish')), min(4.0, big / 6))
+        shade(o, burn, not name.startswith(('ship', 'drone', 'radar_dish')), min(4.0, big / 6), 0.8 if name.startswith('drone') else 0.66 if name.endswith('_lod') else 0.42)
         o.data.calc_loop_triangles()
         P = np.array([q.co for q in o.data.vertices])
         lo, hi = P.min(0), P.max(0)
@@ -214,7 +240,6 @@ def renders(objs, only):
                 o = bpy.data.objects.new('shot', objs[part].data)
                 sc.collection.objects.link(o)
                 o.location = (side, 0, TG.TOWER if part == 'radar_dish' else 0)
-                o.rotation_euler = (0, 0, math.radians(0))
                 shots.append(o)
         for view, (ax, ay, az) in {'': (0.9, 1.35, 0.85), '_2': (-1.3, -1.1, 0.55)}.items():
             at = Vector((ax, ay, az)).normalized() * d * 3.3
