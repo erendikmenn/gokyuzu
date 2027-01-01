@@ -39,6 +39,7 @@ const near=(a,b)=>Math.abs(a-b)<1e-9;
   const g={lined:true,left:5},pilot={throttle:.2,brake:0,yaw:0};
   const eased=stopAssist(f,g,pilot,.05);
   assert.ok(near(eased.throttle,.2) && eased.brake>.2,'the brakes first');
+  assert.ok(near(stopAssist(f,g,pilot,.05,.2).throttle,.2-EASE*.05),'then the lever');
   assert.ok(near(stopAssist(f,g,{...pilot,throttle:.2-EASE*.05},.05,.2).throttle,.2-EASE*.05),'two easings are one');
   assert.equal(stopAssist(f,g,{...pilot,throttle:.21},.05,.2).throttle,0,'pushed against the stop');
   assert.equal(stopAssist(f,g,{...pilot,throttle:.5},.05).throttle,0,'more than the brakes should hold');
