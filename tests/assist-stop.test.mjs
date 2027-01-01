@@ -41,19 +41,34 @@ for(const [n,make] of models.entries()) {
     const S=await spec(id);
     const probe=start(make,S,{});probe.go(()=>probe.f.ias>probe.f.vSpeeds.vr+20*KT);
     const from=Math.max(60,r.length-1200-(probe.along()-300));
-    for(const wait of [0,.1,.2,.3,.4,.5,.6,.8]) {
-      const s=start(make,S,{from}),f=s.f;
+    const hop=(wait,change)=>{
+      const s=start(make,S,{from}),f=s.f;let sink=0;
+      f.on('touchdown',e=>{sink=Math.max(sink,-e.verticalSpeed);});
       s.go(()=>s.said.includes('rotate'));
       s.until(()=>false,wait-1e-6);
-      const kt=f.ias/KT,nose=f.pitch,up=!f.onGround;s.fail('engineAll');
-      let air=0,high=0,peak=nose,drop=0,last=f.pitch;
+      const o={kt:f.ias/KT,nose:f.pitch,up:!f.onGround,air:0,high:0,peak:f.pitch,drop:0};s.fail('engineAll');
+      if(change)change(f);
+      let last=f.pitch,y=f.position.y;
       s.until(()=>{
-        if(!f.onGround)air+=1/60;
-        high=Math.max(high,f.position.y);peak=Math.max(peak,f.pitch);
-        if(f.onGround)drop=Math.max(drop,(last-f.pitch)*60);
+        if(!f.onGround)o.air+=1/60;
+        o.high=Math.max(o.high,f.position.y-y);o.peak=Math.max(o.peak,f.pitch);
+        if(f.onGround)o.drop=Math.max(o.drop,(last-f.pitch)*60);
         last=f.pitch;return f.onGround && f.groundSpeed<.3;
       },120);
-      row(wait>.4 || up || !air && !f.crashed,`${id}${on} nose up for ${wait} s, ${kt.toFixed(0)} kt, ${nose.toFixed(1)}°${up?', airborne before the failure':''}: ${air.toFixed(1)} s in the air, nose to ${peak.toFixed(1)}°, down at up to ${drop.toFixed(1)}°/s, ${f.crashed?'CRASH '+f.crashReason:'stopped at '+s.along().toFixed(0)+' m'}`);
+      return Object.assign(o,{sink,crash:f.crashed&&f.crashReason,end:s.along()});
+    };
+    for(const wait of [0,.1,.2,.3,.4,.5,.6,.8]) {
+      const o=hop(wait);
+      row(wait>.4 || o.up || !o.air && !o.crash,`${id}${on} nose up for ${wait} s, ${o.kt.toFixed(0)} kt, ${o.nose.toFixed(1)}°${o.up?', airborne before the failure':''}: ${o.air.toFixed(1)} s in the air, ${o.high.toFixed(1)} m high, nose to ${o.peak.toFixed(1)}°, down at up to ${o.drop.toFixed(1)}°/s, touched down at ${o.sink.toFixed(1)} m/s, ${o.crash?'CRASH '+o.crash:'stopped at '+o.end.toFixed(0)+' m'}`);
+    }
+    // (to choose by, the JS model only: the nose pushed down while the wheels carry, the nose held where it was at the lift-off or lower)
+    if(!n)for(const [name,push,hold] of [['as it is'],['push',.6],['hold',0,'lift'],['hold 4°',0,4],['hold 2°',0,2],['push + hold',.6,'lift'],['push + hold 4°',.6,4]]) {
+      const change=f=>{
+        const a=f.assist,ground=a._groundFrame.bind(a),air=a._initialFrame.bind(a),D=Math.PI/180;
+        a._groundFrame=(...x)=>{const o=ground(...x);if(push && a.phase==='takeoff' && f.wow && o.pitch<=.15 && f.pitch>.5)o.pitch=-push*Math.min(1,f.pitch/3);return o;};
+        a._initialFrame=dt=>{const c=a.climbout;if(hold!=null){a.climbout=false;if(hold!=='lift')a.theta0=hold*D;}air(dt);a.climbout=c;};
+      };
+      console.log(`  trial ${id} ${name}: `+[.2,.3,.4,.5,.6,.8].map(w=>{const o=hop(w,change);return `${w} s ${o.air.toFixed(1)} s ${o.high.toFixed(1)} m ${o.peak.toFixed(0)}° sink ${o.sink.toFixed(1)} drop ${o.drop.toFixed(0)}${o.crash?' CRASH':''} end ${o.end.toFixed(0)}`;}).join(' | '));
     }
   }
   // ---- 2. stopped on a slope, hands off: still there half a minute later
@@ -65,6 +80,16 @@ for(const [n,make] of models.entries()) {
     const went=s.along()-at;
     row(stopped && Math.abs(went)<1 && !f.crashed,`${id}${on} ${kind}, ${(grade*100).toFixed(0)} % slope, throttle ${cut?'cut':'up'}: ${stopped?'stopped':'NOT stopped'}, then ${went.toFixed(1)} m in 30 s, up to ${fast.toFixed(2)} m/s, parking brake ${f.parkingBrake??f.sys?.parkingBrake}, brakes ${f.brakes.toFixed(2)}`);
   }
+  // (the player lets it roll again: the brake pressed and let go, or the throttle moved; held to the stop, it is set when let go)
+  for(const id of ['a320neo','f16']) {
+    const park=async()=>{const s=start(make,await spec(id),{grade:-.03});s.go(()=>s.f.ias>90*KT);s.fail('engineAll');s.lever=0;return s;};
+    const tap=await park();tap.until(()=>tap.f.groundSpeed<.3,90);tap.until(()=>false,2);
+    const set=tap.f.parkingBrake,at=tap.along();tap.until(()=>false,1,{brake:1});tap.until(()=>false,10);
+    const push=await park();push.until(()=>push.f.groundSpeed<.3,90);push.until(()=>false,2);push.lever=.2;push.until(()=>false,2);
+    const held=await park();held.until(()=>held.f.groundSpeed<.3,90,{brake:1});held.until(()=>false,2,{brake:1});
+    const own=held.f.parkingBrake,here=held.along();held.until(()=>false,10);
+    row(set && !tap.f.parkingBrake && tap.along()-at>1 && !push.f.parkingBrake && !own && held.f.parkingBrake && Math.abs(held.along()-here)<1,`${id}${on} parking brake: set ${set}; after a tap of the brake ${tap.f.parkingBrake}, rolled ${(tap.along()-at).toFixed(1)} m; after the throttle ${push.f.parkingBrake}; the player's brake held ${own}, let go ${held.f.parkingBrake}, rolled ${(held.along()-here).toFixed(1)} m`);
+  }
   // ---- 3. a whole pedal held on the way to the stop
   const turn=(s,secs,raw)=>{let bank=0;s.until(()=>{bank=Math.max(bank,Math.abs(s.f.bank??s.f.roll??0));return false;},secs,raw);return `${s.f.crashed?'CRASH '+s.f.crashReason:'stays up'}, bank to ${bank.toFixed(1)}°`;};
   for(const id of ['f16','f22','f35','kaan','nf5','f4','a320neo','b737','a350'])for(const kind of n?['engineAll']:['fuel','engineAll']) {
@@ -73,7 +98,7 @@ for(const [n,make] of models.entries()) {
       const s=start(make,await spec(id),{}),f=s.f;
       s.go(()=>f.ias>70*KT);s.fail(kind);s.lever=0;
       s.until(()=>f.groundSpeed<kt*KT,60);
-      const text=turn(s,5,{yaw});over||=f.crashed;out.push(`${kt*yaw} kt ${text}`);
+      const text=turn(s,25,{yaw});over||=f.crashed;out.push(`${kt*yaw} kt ${text}`);
     }
     row(!over,`${id}${on} ${kind}, pedal at: ${out.join('; ')}`);
   }
