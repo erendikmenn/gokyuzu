@@ -519,6 +519,7 @@ export function createGroundOps({ state, hud, scene, loader, input, useControls,
       else {
         if (phase !== trip.phase) {
           if(trip.phase==='route') director.end();
+          if(trip.phase==='parked')guideIn(field.gate,false);
           atc.update(trip,0);
           onService?.(trip.phase);
         }
