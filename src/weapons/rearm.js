@@ -4,9 +4,19 @@ import { BASES } from '../refuel/bases.js';
 import { storeOf, countOf, stationsOf } from './mounts.js';
 import { shortName } from '../avionics/stores-page.js';
 
-const known = new Set('KNGZ LTBL LCGK LTAB LTAD LTAE LTAG LTAH LTAO LTAV LTBG LTBI LTBN LTBP LTBT LTBV LTBX LTFA LTFL LTFN LTBK'.split(' '));
-const military = a => BASES[a.icao]?.military || a.military === true || known.has(a.icao) ||
-  (a.military == null && /\b(?:air force base|air base|army airfield|naval air station|military airfield|AFB|RAF|hava üssü)\b/iu.test(a.name || ''));
+// Military and joint-use entries also have stable codes on the World map. Its
+// directory omits use flags, so recognise explicit service names in several languages.
+const known = new Set(('KNGZ LTBL LCGK LTAB LTAD LTAE LTAG LTAH LTAO LTAV LTBG LTBI LTBN LTBP LTBT LTBV LTBX LTFA LTFL LTFN LTBK ' +
+  'LTAI LTAN LTAP LTAT LTAU LTAY LTBF LTBO LTBQ LTBR LTBS LTBU LTCA LTCC LTCD LTCE LTCJ LTCK').split(' '));
+const serviceName = /\b(?:air (?:force |national guard |reserve |defen[cs]e force )?(?:base|station|airfield|airport|academy)|airbase|army (?:airfield|air field|air base|aviation)|naval air (?:station|field|facility|base)|naval airfield|marine corps air station|military (?:airfield|airport|aerodrome|base)|joint base|military air base|army flying|afb|raaf|rcaf|rnzaf|raf|jasdf|jmsdf|usaf|mcas|rnas|luftwaffe|fliegerhorst|militarflugplatz|flugplatz der bundeswehr|base (?:aerienne|aerea|aeronaval|aeronautica|militar)|aerodrom[oe] militai?re?|aeroporto militare|aeropuerto militar|air force|hava ussu|ana jet|vliegbasis|flygflottilj|flystasjon|avion militar|aerodromo militar|baza lotnicza)\b/i;
+export function military(a) {
+  const id = a.icao || a.provenance?.aipOwner?.icao || a.id;
+  if (BASES[id]?.military || a.use === 'askeri' || a.use === 'ortak') return true;
+  if (a.military != null) return a.military === true;
+  if (a.use === 'sivil' || (a.type && !a.type.endsWith('_airport'))) return false;
+  const name = (a.name || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+  return known.has(id) || serviceName.test(name);
+}
 const fields = runways => [...runways?.airports || [], ...runways?.nearby || []];
 
 function runway(a) {
@@ -32,20 +42,20 @@ export function nearestBase(airports, position) {
   }
   return best;
 }
-export async function findBase(runways, position, map) {
+export async function findBase(runways, position, map, signal) {
   const candidates = fields(runways);
   if (map?.id === 'world' && map.utm && map.projectField) {
-    // The World renderer streams only a small neighbourhood. Search the same game catalog beyond it.
-    const { nearbyFields } = await import('../maps/world/catalog.js');
+    const { nearestField } = await import('../maps/world/catalog.js');
     const here = map.utm.inv(position.x, -position.z);
-    for (const radius of [125, 500]) {
-      const records = await nearbyFields(here, radius).catch(() => []);
-      for (const record of records) {
-        if (!military(record)) continue;
-        const { airport } = map.projectField(record, map.utm);
-        if (airport.runways.length) candidates.push({ ...airport, military: true, record });
+    const record = await nearestField(here, military, signal);
+    if (record) {
+      const { airport } = map.projectField(record, map.utm);
+      const result = nearestBase([{ ...airport, military: true }], position);
+      if (result) {
+        result.record = record;
+        result.distance = record.distanceM;
+        return result;
       }
-      if (nearestBase(candidates, position)?.distance <= radius * 1000) break;
     }
   }
   return nearestBase(candidates, position);
@@ -76,9 +86,13 @@ export function rearmService({ world, map, deliver, notify }) {
     if (!order || !(dt > 0)) return;
     const { base } = order, p = view.position;
     // Use the current local grid, including any field that has just streamed in.
-    const actual = fields(world.runways).find(a => a.icao === base.icao);
+    const actual = base.record && fields(world.runways).find(a => a.icao === base.icao);
     if (actual && actual !== base.airport) base.airport = actual;
-    if (base.record && !actual) base.airport = map.projectField(base.record, map.utm).airport;
+    if (base.record && !actual) {
+      const [x, y] = map.utm.fwd(base.record.lon, base.record.lat);
+      if (Math.hypot(x - base.airport.center.x, y + base.airport.center.z) > 1)
+        base.airport = map.projectField(base.record, map.utm).airport;
+    }
     const strip = runway(base.airport);
     if (!strip) return;
     const dx = strip.x - p.x, dz = strip.z - p.z;
