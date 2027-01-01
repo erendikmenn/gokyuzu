@@ -542,7 +542,7 @@ export const regions=[{
   noHalls:true,
   most:{korea_hanok:9},
   towers:{office:['glass_blue','korea_office','glass_dark','glass_sky','korea_office','ribbon_light','glass_green','grid_precast'],
-    flats:['korea_apartment','korea_apartment','glass_res','korea_apartment','korea_apartment'],tints:bright},
+    flats:['korea_apartment'],tints:bright},   // painted concrete, never the sea green glass of glass_res
   age:.12,
   rise:[7,14],
   tiled:[.05,.02,.12],

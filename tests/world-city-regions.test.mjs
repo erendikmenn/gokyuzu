@@ -620,6 +620,7 @@ for(const [id,at,flat,office] of [['japan',[35.69,139.7],'japan_mansion','japan_
   const r=by(id),flats=town(...at,{area:700,height:95,tags:{building:'apartments'}}),offices=town(...at,{area:900,height:120,tags:{building:'office'}});
   assert.ok(part(flats,s=>s.wall.name===flat)>.3&&part(offices,s=>s.wall.name===office)>.08,id+' towers');
   assert.ok(new Set(offices.map(s=>s.wall.name)).size>4,id+' offices');
+  if(id==='korea')assert.ok(flats.every(s=>s.wall.name===flat),'blocks of flats in painted concrete, none in a curtain wall');
   for(const s of [...flats,...offices])assert.ok(s.wall.regional?s.wall.name.startsWith(id+'_'):r.towers.tints.includes(s.tint),id+' tower in the colour of everywhere');
 }
 // Spain and Greece: brown brick around Madrid, tile only on old roofs in
