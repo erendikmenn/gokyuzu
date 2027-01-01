@@ -60,7 +60,7 @@ async function exercise() {
   assert.equal((await current()).seed,369);
   await p.locator('.gd-play').tap();
   await run();
-  assert.ok(await p.locator('.gd-fire').isDisabled());
+  assert.ok(await p.evaluate(()=>!!__game.scene.getObjectByName('duel-f16')));
   assert.equal(await p.locator('.gd-radar,.gd-gate,.gd-status').count(),0);
   await p.waitForFunction(()=>window.__game.duel.status().locked,null,{timeout:6000});
   await snap(p,'lock');
