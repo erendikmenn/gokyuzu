@@ -2,7 +2,7 @@
 // and plans from OpenStreetMap, sizes as listed in docs/map/world-landmarks.md.
 import { glow, panel, prism, sides, tau, wall } from './landmark-architecture.js';
 import { lathe } from './landmark-classical.js';
-import { doorway, doubleRoof, flight, moved, storey, terrace, tiled, turned } from './landmark-eaves.js';
+import { doorway, doubleRoof, flight, moved, raised, storey, terrace, tiled, turned } from './landmark-eaves.js';
 import { edges, outwards } from './landmark-tower-kit.js';
 
 const yellow={tile:0xc08a35,seam:0xd6a44a,ridge:0xc9963d,trim:0x4f6f5c,gable:0x9c3b2c,under:0x3f5f58,glowing:0xe0a45a,lamp:0xf2c07a};
@@ -123,13 +123,6 @@ export function tiananmen(m) {
   double(m,0,0,y+.3,57,24,9,5,{h:6.4,low:2.9,neck:1.3,rise:7,n:12,lift:1.3,ribs:24});
   if(detail)for(const i of [-4,-3,-2,-1,1,2,3,4])lathe(m,i*6.33,12.8,[[y+3,.5],[y+3.4,1.15,0xb5301f],[y+4.6,1.15,night?glow(0xf0502c):0xc43a26],[y+5,.5,0xc79a45]],8);
 }
-
-// Draw higher up.
-const raised=(m,up)=>{
-  const q=([x,y,z])=>[x,y+up,z];
-  return {...m,face:(c,...p)=>m.face(c,...p.map(q)),skin:(a,b,c,cap)=>m.skin(a.map(q),b.map(q),c,cap),beam:(a,b,r,c)=>m.beam(q(a),q(b),r,c),
-    box:(x,y,...r)=>m.box(x,y+up,...r),tower:(x,y,...r)=>m.tower(x,y+up,...r)};
-};
 
 // Hall of Prayer for Good Harvests: three round roofs of blue tiles on three
 // round terraces, 38.2 metres. The height data has a part of the hall in its

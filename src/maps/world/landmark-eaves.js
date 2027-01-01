@@ -159,6 +159,8 @@ export function doorway(m,p,d,w,h,col,trim) {
 
 const through=(m,q,box,tower)=>({...m,face:(c,...p)=>m.face(c,...p.map(q)),skin:(a,b,c,cap)=>m.skin(a.map(q),b.map(q),c,cap),
   beam:(a,b,r,c)=>m.beam(q(a),q(b),r,c),box,tower});
+/** A model that draws higher up. */
+export const raised=(m,up)=>through(m,([x,y,z])=>[x,y+up,z],(x,y,...r)=>m.box(x,y+up,...r),(x,y,...r)=>m.tower(x,y+up,...r));
 /** Draw somewhere else. */
 export function moved(m,x,z,draw) {
   draw(through(m,([u,y,v])=>[u+x,y,v+z],(u,y,v,...r)=>m.box(u+x,y,v+z,...r),(u,y,v,...r)=>m.tower(u+x,y,v+z,...r)));
