@@ -2333,7 +2333,7 @@ export const regions=[{
   // General Post Office, the Museum, Crawford Market; Mysore Palace, the
   // Vidhana Soudha, the High Court of Chennai and its Central Station.
   places:[[18.9298,72.8301,70,'stone'],[18.9312,72.8302,60,'stone'],[18.9408,72.834,60,'stone'],[18.9388,72.8371,50,'stone'],[18.9269,72.8327,60,'stone'],[18.9474,72.8345,60,'stone'],[12.3053,76.6543,75,'stone'],[12.9796,77.5907,110,'stone'],[13.0869,80.288,110,'stone'],[13.0825,80.2755,90,'stone']],
-  // Bengaluru: six metro stations and the Palike Bazaar.
+  // Bengaluru: five metro stations and the Palike Bazaar.
   under:[[12.97594,77.56581,60],[12.96678,77.57468,60],[12.97424,77.58379,90],[12.9613,77.57506,120],[12.97539,77.57229,90],[12.97177,77.53771,50]],
   age:.14,
   rise:[5,12],
