@@ -124,7 +124,13 @@ for(const detail of [false,true]) {
   const l=measure('lotte-world-tower',detail),split=(x,z,y)=>{ const a=l.hit([200*x,y,200*z],[-x,0,-z]);return a?Math.hypot(a.x,a.z):0; };
   assert.ok(split(.926,.378,540)<5&&split(-.378,.926,540)>6,'seam of the tower');l.dispose();
 
-  const gold=measure('building-63',detail);close(gold.roof(28,0),249,1.5,'63 Building');gold.dispose();
+  const gold=measure('building-63',detail);close(gold.roof(26,9),249,1.5,'63 Building');
+  // Its long walls are one sheet of gold glass. Two pairs of dark belts and a
+  // grey core are on the narrow sides only.
+  const red=(x,y,z,...to)=>gold.colour([x,y,z],to)[0],sheet=[22,79.5,110,149.5,200].map(y=>red(7.3,y,-100,0,0,1));
+  assert.ok(Math.max(...sheet)<1.08*Math.min(...sheet),'smooth gold');
+  for(const y of [79.5,83.3,149.5,153.3])assert.ok(red(100,y,9,-1,0,0)<.3*red(100,110,9,-1,0,0),'belt at '+y);
+  const core=gold.colour([100,110,0],[-1,0,0]);assert.ok(core[0]<1.1*core[2],'grey core');gold.dispose();
   const ns=measure('n-seoul-tower',detail);close(across(ns,92.8)[0],24,1.5,'deck of N Seoul Tower');
   // The lattice mast next to it: 22 metres wide at the foot, 110 metres high.
   const mast=ns.points.filter(q=>q.x<-56);
