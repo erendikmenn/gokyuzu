@@ -62,7 +62,7 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','b737','f16','
   const late=roll(make,spec,{over:20,from:Math.max(60,r.length-1200-far)});
   check(name+' near the end',late,quiet(late));
   // The player's own pull still raises the nose, and no brake works against it.
-  // (the 737's stays down without engines, however long it is held)
+  // (not the 737's nose: both engines out leave it in manual reversion, with less than half the elevator)
   const own=roll(make,spec,{over:10,pitch:.6,secs:4});
   check(name+' own pull',own,(id==='b737' || own.air || own.nose>5) && !own.held);
   // With an engine left, and with all of them, the take-off goes on.
