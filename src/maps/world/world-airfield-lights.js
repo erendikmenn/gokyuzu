@@ -63,13 +63,13 @@ export function standLighting(strip,night,renderer) {
   }
 }
 
-// The programs of a stand: its painted lead-in, sign, posts and fixed bridge
+// The programs of a stand: its painted lead-in and pad, sign, posts and fixed bridge
 // (game-gate-sign.js, ground/gate-bridge.js). A flight over a city can meet
 // its first stand long after the loading screen.
 export function standPrograms(geometry,map,night,renderer) {
   const root=new THREE.Group();
   const add=(name,mesh)=>{mesh.name=name;root.add(mesh);return mesh;};
-  add('gate-lead-in',new THREE.Mesh(geometry,
+  for (const name of ['gate-lead-in','gate-underlay']) add(name,new THREE.Mesh(geometry,
     new THREE.MeshStandardMaterial({map,alphaTest:.42,roughness:.87}))).receiveShadow=true;
   for (const name of ['gate-sign-support','gate-fixed-bridge']) {
     const mesh=add(name,new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial(),0));

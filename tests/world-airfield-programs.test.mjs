@@ -21,8 +21,9 @@ for (const night of [0,.95]) {
   const hidden=new Set(),programs=airfieldPrograms(night,renderer);
   assert.equal(programs.visible,false);
   programs.traverse(o=>{if(o.isMesh && !o.material.isShaderMaterial)hidden.add(signature(o));});
-  for (const streamed of [false,true]) {
-    const record=sample('KJFK'),utm=freeGrid(record),{field,airport}=airportRecord(record,utm);
+  // An airport without a plan gets the provisional stand with its pad.
+  for (const [code,streamed] of [['KJFK',false],['KJFK',true],['TEST',true]]) {
+    const record={...sample('KJFK'),id:code},utm=freeGrid(record),{field,airport}=airportRecord(record,utm);
     const root=new Group(),site=gameAirfield(root,{...field,streamed},[airport],utm,night,{renderer});
     const names=new Set();
     root.traverse(o=>{
@@ -31,6 +32,8 @@ for (const night of [0,.95]) {
       names.add(name);
       assert.ok(hidden.has(signature(o)),name+' would link its program in flight, night '+night);
     });
+    assert.equal(names.has('gate-underlay'),code==='TEST');
+    if(code==='TEST'){site.dispose();continue;}
     // The terminal lamps reach the pavement and its paint after dark only.
     for (const name of ['aprons','taxiways','taxi-markings'])
       assert.equal(root.getObjectByName(name).material.customProgramCacheKey().endsWith('/apron'),night>0,name);
