@@ -148,10 +148,11 @@ const mosaic=paint([[224,220,208],[204,214,214],[218,202,172],[196,208,190],[222
 const veranda=paint([[232,228,218],[222,208,184],[206,190,168],[228,222,212],[214,196,176],[196,200,198],[224,212,178]],[236,232,222]);
 const fins=paint([[220,216,206],[204,202,196],[212,202,182],[190,196,198],[216,212,200],[198,190,176],[208,214,212]],[222,218,208]);
 const hillside=paint([[226,218,202],[212,204,188],[222,196,168],[190,200,196],[222,206,172],[208,188,170],[200,208,186]],[226,218,202]);
-// Buenos Aires: the grey render that looks like the stone of Paris; the
+// Buenos Aires: one rendered block in seven is the red of its brick, the grey render that looks like the stone of Paris; the
 // painted houses of San Telmo and of the towns.
+const balcon=paint([[232,228,218],[222,212,192],[204,194,176],[228,222,212],[192,128,100],[200,202,200],[224,214,188]],[236,232,222]);
 const symil=paint([[218,208,188],[204,194,174],[214,200,174],[194,186,170],[224,216,198],[208,196,180],[188,178,160]],[226,217,198]);
-const porteno=paint([[228,216,190],[222,200,158],[216,186,154],[232,226,212],[206,200,182],[220,178,146],[212,208,172]],[236,228,210]);
+const porteno=paint([[228,216,190],[222,200,158],[216,186,154],[232,226,212],[206,200,182],[220,178,146],[216,206,184]],[236,228,210]);
 const rational=paint([[216,210,196],[204,196,178],[222,214,194],[194,190,180],[212,198,174],[220,218,210],[186,180,168]],[224,218,204]);
 const litoral=[[242,238,230],[224,210,200],[246,232,218],[208,198,190],[232,222,206],[216,196,184],[238,226,220]];
 // Mexico: the volcanic stone of the capital is part of the picture, lime
@@ -2029,19 +2030,21 @@ export const regions=[{
     ['brazil_tijolo',8,5.6,2,hillside],
     ['brazil_palacio',8,9,2,[[250,250,250],[244,232,206],[236,214,178],[248,242,230],[226,216,202],[242,220,196],[234,232,222]]],
     ['brazil_lojas',8,4.4,1],
-    ['brazil_telha',5.5,5.5,0,canal],
+    ['brazil_telha',5,5,0,canal],
   ],
   old:['brazil_pastilha','brazil_sobrado','brazil_varanda','brazil_pastilha','brazil_brise','brazil_sobrado','brazil_pastilha','brazil_varanda'],
-  modern:['brazil_varanda','brazil_pastilha','brazil_varanda','brazil_brise','brazil_varanda','brazil_tijolo'],
+  modern:['brazil_varanda','brazil_pastilha','brazil_varanda','brazil_brise','brazil_varanda'],
   houses:['brazil_tijolo','brazil_varanda','brazil_tijolo','brazil_sobrado','brazil_varanda'],
   commerce:['brazil_brise','brazil_pastilha','brazil_sobrado','brazil_brise'],
   civic:['brazil_palacio'],
   rear:'brazil_pastilha',
   brick:'brick_warehouse',
+  house:12.5,
+  most:{brazil_tijolo:16,brazil_sobrado:16},
   cores:[[-22.905,-43.178,2.6],[-22.971,-43.186,1.7],[-22.984,-43.211,1.7],[-22.942,-43.18,1.4],[-22.924,-43.232,1.5],[-22.989,-43.248,.9],[-22.857,-43.245,1.3],[-22.8606,-43.2738,1.3],[-23.549,-46.637,3.2],[-23.563,-46.656,2],
     [-23.59,-46.675,2],[-23.615,-46.5925,.9,1],[-23.6165,-46.7265,.9,1],[-12.973,-38.509,1],[-8.063,-34.876,.9],[-8.014,-34.853,.9,1],[-20.386,-43.503,.9,1],[-19.92,-43.938,1.6],[-30.031,-51.229,1.2],
-    [-25.431,-49.271,1.2],[-3.727,-38.527,1],[-1.455,-48.503,1],[-3.132,-60.022,.9],[-2.53,-44.305,.8,1],[-23.935,-46.328,1],[-22.895,-43.119,1],[-22.51,-43.18,.8],[-23.22,-44.713,1,1],[-27.597,-48.55,.7],
-    [-20.319,-40.337,.6],[-5.785,-35.21,.6],[-7.115,-34.883,.7],[-9.666,-35.735,.88],[-16.679,-49.255,1],[-22.905,-47.06,1]],
+    [-25.431,-49.271,1.2],[-3.727,-38.527,1],[-1.455,-48.503,1],[-3.132,-60.022,.9,1],[-2.53,-44.305,.8,1],[-23.935,-46.328,1],[-22.895,-43.119,1],[-22.51,-43.18,.8],[-23.22,-44.713,1,1],[-27.597,-48.55,.7],
+    [-20.319,-40.337,.6],[-5.785,-35.21,.6,1],[-7.115,-34.883,.7,1],[-9.666,-35.735,.88,1],[-16.679,-49.255,1],[-22.905,-47.06,1]],
   // The beaches: twelve floors shoulder to shoulder. The hillsides: bare
   // brick of two to four. The colonial towns: painted fronts under tiles.
   quarters:[...[[-22.9665,-43.1795,520],[-22.9715,-43.1845,620],[-22.9785,-43.1905,560]].map(at=>[...at,['brazil_pastilha','brazil_pastilha','brazil_varanda','brazil_pastilha','brazil_brise'],[26,37],.04]),   // Copacabana
@@ -2049,11 +2052,13 @@ export const regions=[{
     ...[[-22.9885,-43.2485,520],[-22.9945,-43.233,330],[-22.985,-43.198,190],[-22.948,-43.1945,300],[-22.861,-43.2425,900],[-22.8606,-43.2738,900],[-22.8785,-43.245,500],[-23.615,-46.5925,800],[-23.6165,-46.7265,700]]
       .map(at=>[...at,['brazil_tijolo'],[6,12],.1]),                                          // Rocinha, Vidigal, Cantagalo, Santa Marta, Maré, Alemão, Manguinhos, Heliópolis, Paraisópolis
     [-22.9245,-43.232,1100,['brazil_pastilha','brazil_varanda','brazil_sobrado','brazil_pastilha'],[12,34],.2],                                                                    // Tijuca
-    [-22.921,-43.186,560,['brazil_sobrado','brazil_sobrado','brazil_palacio','brazil_sobrado'],[6,12],.85],[-22.9135,-43.18,260,['brazil_sobrado'],[7,13],.8],                      // Santa Teresa, Lapa
+    [-22.921,-43.186,560,[...Array(7).fill('brazil_sobrado'),'brazil_palacio'],[6,12],.85],[-22.9135,-43.18,260,['brazil_sobrado'],[7,13],.8],                      // Santa Teresa, Lapa
     [-22.904,-43.187,420,['brazil_sobrado','brazil_sobrado','brazil_pastilha'],[7,13],.8],[-22.8965,-43.1865,380,['brazil_sobrado','brazil_sobrado','brazil_tijolo'],[6,11],.8],  // Saara, Saúde
     [-23.5605,-46.6435,420,['brazil_sobrado','brazil_pastilha','brazil_sobrado'],[7,16],.6],                                                                                       // Bixiga
-    ...[[-12.9715,-38.5085,420],[-12.9665,-38.5045,420],[-8.0145,-34.8525,650],[-20.386,-43.504,1300],[-2.5295,-44.305,600],[-23.2205,-44.7135,450]]
-      .map(at=>[...at,['brazil_sobrado'],[6,12],.97])],                                       // the Pelourinho, Santo Antônio, Olinda, Ouro Preto, São Luís, Paraty
+    ...[[-12.9715,-38.5085,420],[-12.9665,-38.5045,420],[-2.5295,-44.305,600]].map(at=>[...at,['brazil_sobrado'],[8,15],.97]),       // the Pelourinho, Santo Antônio, São Luís
+    [-8.0145,-34.8525,650,['brazil_sobrado'],[4.5,8],.97],                                     // Olinda
+    // White walls with painted frames.
+    [-20.386,-43.504,1300,[['brazil_sobrado',lime]],[5.5,9.5],.97],[-23.2205,-44.7135,450,[['brazil_sobrado',lime]],[4.5,8],.97]],   // Ouro Preto, Paraty
   places:[// Kiosks and posts on the beaches.
     ...churches('low',[[-22.96533,-43.17317,11],[-22.96594,-43.17456,11],[-22.96668,-43.17610,11],[-22.96734,-43.17737,11],[-22.96779,-43.17814,15],[-22.96847,-43.17934,11],[-22.96927,-43.18064,15],
       [-22.96966,-43.18123,15],[-22.97054,-43.18252,15],[-22.97100,-43.18312,15],[-22.97152,-43.18374,15],[-22.97197,-43.18428,11],[-22.97249,-43.18481,11],[-22.97359,-43.18580,11],[-22.97418,-43.18624,11],
@@ -2120,20 +2125,21 @@ export const regions=[{
     ['argentina_paris',8.4,7.2,2,symil],
     ['argentina_italiana',8.4,7.6,2,porteno],
     ['argentina_racional',8,6,2,rational],
-    ['argentina_balcones',8,5.8,2,veranda],
+    ['argentina_balcones',8,5.8,2,balcon],
     ['argentina_ladrillo',8,5.8,2,litoral,'blank_brick'],
     ['argentina_piedra',8,9,2,[[250,250,250],[240,232,216],[228,218,200],[246,240,230],[218,208,194],[236,224,202],[232,230,224]]],
     ['argentina_locales',8,4.4,1],
     ['argentina_azotea',5.6,5.6,0,[[250,250,250],[232,222,216],[246,230,214],[214,204,200],[238,240,240],[226,206,194],[204,196,190]]],
   ],
   old:['argentina_racional','argentina_paris','argentina_italiana','argentina_balcones','argentina_racional','argentina_paris','argentina_italiana','argentina_ladrillo'],
-  modern:['argentina_balcones','argentina_racional','argentina_ladrillo','argentina_balcones','argentina_racional'],
+  modern:['argentina_balcones','argentina_racional','argentina_balcones'],
   houses:['argentina_ladrillo','argentina_italiana','argentina_racional','argentina_ladrillo','argentina_italiana'],
   commerce:['argentina_paris','argentina_racional','argentina_piedra','argentina_racional'],
   civic:['argentina_piedra'],
   rear:'argentina_racional',
   brick:'argentina_ladrillo',
-  cores:[[-34.608,-58.381,4],[-34.588,-58.404,3],[-34.562,-58.456,1.5],[-34.612,-58.43,2.5],[-34.635,-58.363,.8,1],[-31.417,-64.184,1.2],[-32.947,-60.638,1.3],[-32.89,-68.845,1],[-34.921,-57.954,1.4],
+  most:{argentina_italiana:16,argentina_ladrillo:13},
+  cores:[[-34.608,-58.381,4],[-34.588,-58.404,3],[-34.562,-58.456,1.5],[-34.612,-58.43,2.5],[-34.635,-58.363,.8,1],[-31.417,-64.184,1.2],[-32.947,-60.638,1.3],[-32.89,-68.845,1,1],[-34.921,-57.954,1.4],
     [-38.003,-57.545,1.2],[-24.789,-65.411,.8,1],[-26.83,-65.204,.9],[-31.645,-60.705,.8],[-38.718,-62.265,.7],[-41.134,-71.31,.5,1],[-54.806,-68.306,.6,1],[-34.906,-56.197,2],[-34.912,-56.152,1],
     [-34.963,-54.944,.7],[-34.471,-57.851,.85,1],[-31.388,-57.961,.75,1],[-24.186,-65.3,.95,1]],
   quarters:[[-34.6065,-58.376,900,['argentina_paris','argentina_racional','argentina_paris','argentina_piedra','argentina_racional'],[14,34]],                 // the Microcentro,
@@ -2189,7 +2195,7 @@ export const regions=[{
     [[-106.8,21.4],[-106.8,21.9],[-106.2,21.7],[-106.2,21.2]]],                       // Islas Marías
   cells:[
     ['mexico_tezontle',8.4,7.4,2,tezontle],
-    ['mexico_pintada',8.2,6.4,2,encalada],
+    ['mexico_pintada',8.2,7.6,2,encalada],
     ['mexico_porfiriana',8.4,7.2,2,litoral],
     ['mexico_funcional',8,5.8,2,funcional],
     ['mexico_autoconstruida',8,5.4,2,colonia],
@@ -2197,25 +2203,30 @@ export const regions=[{
     ['mexico_tiendas',8,4.4,1],
     ['mexico_azotea',6,6,0,coated],
   ],
-  old:['mexico_pintada','mexico_funcional','mexico_porfiriana','mexico_pintada','mexico_funcional','mexico_tezontle','mexico_pintada','mexico_autoconstruida'],
-  modern:['mexico_funcional','mexico_autoconstruida','mexico_funcional','mexico_funcional','mexico_autoconstruida'],
+  old:['mexico_pintada','mexico_funcional','mexico_porfiriana','mexico_pintada','mexico_funcional','mexico_pintada','mexico_pintada','mexico_autoconstruida'],
+  modern:['mexico_funcional'],
   houses:['mexico_autoconstruida','mexico_autoconstruida','mexico_pintada','mexico_autoconstruida','mexico_funcional'],
   commerce:['mexico_funcional','mexico_porfiriana','mexico_cantera','mexico_funcional'],
   civic:['mexico_cantera'],
-  rear:'mexico_autoconstruida',
+  rear:'mexico_funcional',
   brick:'brick_warehouse',
+  house:12.5,
+  most:{mexico_autoconstruida:13,mexico_pintada:13,mexico_tezontle:20,mexico_porfiriana:20},
   cores:[[19.433,-99.135,2.8],[19.415,-99.165,2],[19.433,-99.195,1.3],[19.39,-99.165,2.2],[19.349,-99.163,1,1],[19.346,-99.191,.6,1],[19.485,-99.117,.8,1],[19.262,-99.104,.7,1],[20.677,-103.347,1.8],
     [25.67,-100.31,1.4],[19.043,-98.198,1.3],[20.967,-89.624,1.3,1],[17.061,-96.725,.9,1],[21.017,-101.255,.8,1],[20.593,-100.39,.9,1],[20.914,-100.744,.83,1],[19.702,-101.192,.9,1],[22.775,-102.572,.9,1],
     [22.151,-100.977,.9],[21.122,-101.682,.9],[19.2,-96.137,.8],[16.849,-99.908,.95],[19.845,-90.537,.6,1],[16.737,-92.637,.95,1],[18.556,-99.605,.7,1],[18.921,-99.234,.7,1],[19.292,-99.657,.7,1],
     [23.199,-106.421,.7,1],[21.881,-102.296,.8,1],[28.635,-106.077,.7],[24.025,-104.67,.7,1],[19.528,-96.923,.72,1]],
-  quarters:[[19.4335,-99.133,950,['mexico_tezontle','mexico_cantera','mexico_tezontle','mexico_funcional','mexico_tezontle','mexico_pintada'],[10,18]],         // the centre of the capital,
-    [19.434,-99.145,650,['mexico_cantera','mexico_funcional','mexico_tezontle','mexico_funcional'],[12,26]],
-    ...[[19.4185,-99.162,900],[19.4115,-99.172,850]].map(at=>[...at,['mexico_porfiriana','mexico_funcional','mexico_porfiriana','mexico_funcional','mexico_pintada'],[7,19]]),   // Roma, Condesa,
-    [19.427,-99.167,600,['mexico_porfiriana','mexico_funcional','mexico_funcional'],[9,24]],[19.4325,-99.195,950,['mexico_funcional','mexico_funcional','mexico_porfiriana'],[9,24]],   // Juárez, Polanco,
-    ...[[19.3495,-99.1625,800],[19.346,-99.191,500]].map(at=>[...at,['mexico_pintada','mexico_pintada','mexico_tezontle'],[5,9]]),                              // Coyoacán, San Ángel
+  quarters:[[19.4335,-99.133,950,['mexico_cantera','mexico_pintada','mexico_tezontle','mexico_funcional','mexico_porfiriana'],[10,18]],         // the centre of the capital,
+    [19.434,-99.145,650,['mexico_cantera','mexico_funcional','mexico_porfiriana','mexico_funcional'],[12,26]],
+    [19.4185,-99.162,900,['mexico_porfiriana','mexico_funcional','mexico_porfiriana','mexico_funcional','mexico_pintada'],[7,19]],
+    [19.4115,-99.172,850,['mexico_funcional','mexico_funcional','mexico_pintada','mexico_funcional','mexico_porfiriana'],[7,19]],   // Roma, Condesa,
+    [19.427,-99.167,600,['mexico_porfiriana','mexico_funcional','mexico_funcional'],[9,24]],[19.4325,-99.195,950,['mexico_funcional','mexico_funcional','mexico_pintada'],[9,24]],   // Juárez, Polanco,
+    ...[[19.3495,-99.1625,800],[19.346,-99.191,500]].map(at=>[...at,['mexico_pintada','mexico_pintada','mexico_pintada','mexico_funcional'],[5,9]]),                              // Coyoacán, San Ángel
     // The painted towns of the silver road and of the south.
-    ...[[19.0435,-98.1985,1100],[17.0615,-96.7245,900],[21.017,-101.255,800],[20.914,-100.744,750],[20.593,-100.391,800],[22.775,-102.5725,650],[16.737,-92.6375,700],[18.5565,-99.605,500],[19.8455,-90.537,600],[20.967,-89.6235,900],[19.528,-96.923,500]]
+    ...[[19.0435,-98.1985,1100],[21.017,-101.255,800],[20.914,-100.744,750],[20.593,-100.391,800],[22.775,-102.5725,650],[19.528,-96.923,500]]
       .map(at=>[...at,['mexico_pintada','mexico_pintada','mexico_pintada','mexico_cantera'],[5,11]]),
+    ...[[17.0615,-96.7245,900],[16.737,-92.6375,700],[19.8455,-90.537,600],[20.967,-89.6235,900]].map(at=>[...at,['mexico_pintada','mexico_pintada','mexico_pintada','mexico_cantera'],[4.5,8]]),   // Oaxaca, San Cristóbal, Campeche, Mérida
+    [18.5565,-99.605,500,[['mexico_pintada',lime]],[5,9.5]],                                   // Taxco, all white
     [19.7025,-101.1925,800,['mexico_cantera','mexico_pintada','mexico_cantera'],[6,13]],[20.677,-103.345,900,['mexico_pintada','mexico_funcional','mexico_cantera','mexico_pintada'],[6,16]]],   // Morelia, Guadalajara
   places:[[19.4356,-99.1403,30,'stone'],[19.4365,-99.1394,33,'stone'],[19.4354,-99.1396,39,'stone'],[19.4360,-99.1308,38,'stone'],   // Palacio Postal, Museo Nacional de Arte, Palacio de Minería, Antiguo Colegio de San Ildefonso
     [19.4335,-99.1400,24,'stone'],[19.4323,-99.1346,26,'stone'],[19.4316,-99.1340,31,'stone'],[19.4381,-99.1520,21,'stone'],   // Templo de San Francisco, Gran Hotel Ciudad de México, Antiguo Palacio del Ayuntamiento, Museo Nacional de San Carlos
@@ -2229,6 +2240,7 @@ export const regions=[{
     [18.5563,-99.6047,20,'stone'],[19.4344,-99.1345,39,'stone']   // Santa Prisca, Monte de Piedad
   ],
   age:.2,
+  rise:[5,12],
   tiled:[.84,.66,.78],
   deck:'roof_concrete',
   noHalls:true,

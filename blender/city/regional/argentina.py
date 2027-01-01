@@ -47,19 +47,19 @@ def italian():
             if i in (0, 2, 3, 5):
                 box(x0 - 0.24, x1 + 0.24, -0.4, 0.0, z0 - 0.15, z0 - 0.02, trim)
                 rails(x0 - 0.21, x1 + 0.21, z0 - 0.02, -0.37, iron, h=0.98, step=0.1)
-        for x in (ox, ox + 2.8, ox + 5.6):
+        for x in (ox + 2.1, ox + 4.9, ox + 7.7):
             box(x - 0.2, x + 0.2, -0.09, 0.0, oz + 0.1, oz + fh - 0.3, trim)
             box(x - 0.2, x + 0.2, -0.09, 0.0, oz + fh + 0.1, oz + Cell.H - 0.3, trim)
             for f in range(2):
                 box(x - 0.27, x + 0.27, -0.15, 0.0, oz + f * fh + fh - 0.5, oz + f * fh + fh - 0.3, trim)
         course(ox, oz + fh - 0.3, 0.1, 0.12, trim)
         course(ox, oz + Cell.H - 0.3, 0.1, 0.12, trim)
-    front(162, wall, trim, frame, [(0.85, 1.1), (3.65, 1.1), (6.45, 1.1)], 1.0, 2.95, depth=0.22, lights=(2, 2), transom=0.74, w=0.15, out=0.07,
+    front(162, wall, trim, frame, [(0.15, 1.1), (2.95, 1.1), (5.75, 1.1)], 1.0, 2.95, depth=0.22, lights=(2, 2), transom=0.74, w=0.15, out=0.07,
           hoods=('flat',), doors=(0, 1, 2, 3, 4, 5), extra=more, strings=((-0.1, 0.16, 0.26),))
 
 
 def rational():
-    """1930-55, Corrientes, Libertador, the Rambla of Pocitos: smooth grey render, wide roller blinds, small curved-cheeked balconies."""
+    """1930-55, Corrientes, Libertador, the Rambla of Pocitos: smooth grey render, wide roller blinds, small balconies with solid cheeks."""
     wall, edge, frame = photo.plaster('wall', (224, 218, 204), dirt=0.2), m_plain('edge', (232, 227, 214), rough=0.85, tint=0.7, noise=0.06), m_plain('frame', (110, 84, 62), noise=0.02)
     roll, iron = blinds('roll', (170, 146, 112)), iron_mat()
 
@@ -75,32 +75,30 @@ def rational():
                 box(q, q + 0.08, -0.72, 0.0, z + 0.1, z + 0.62, edge)
             rails(x0 - 0.33, x1 + 0.33, z + 0.62, -0.77, iron, h=0.38, step=0.5)
             course(ox, z + 0.78, 0.07, 0.04, edge)
-    front(163, wall, edge, frame, [(0.4, 1.9), (3.2, 1.6), (5.7, 1.9)], 0.9, 2.4, depth=0.16, lights=[(3, 1), (2, 1), (3, 1)], transom=None, fw=0.05, w=0.04, out=0.03,
+    front(163, wall, edge, frame, [(0.3, 1.6), (2.4, 1.5), (5.15, 2.2)], 0.9, 2.4, depth=0.16, lights=[(3, 1), (2, 1), (3, 1)], transom=None, fw=0.05, w=0.04, out=0.03,
           doors=(1, 4), extra=more, strings=())
 
 
 def balconies():
-    """1958 to now, Belgrano, Caballito, Rosario, Punta del Este: a balcony from wall to wall, brick or render, blinds, awnings."""
-    wall = m_brick('wall', (172, 112, 84), mortar=(0.66, 0.62, 0.56), tint=0.65, var=0.14)
+    """1958 to now, Belgrano, Caballito, Rosario, Punta del Este: pale render, a deep balcony, blinds, a kitchen window over the cooler."""
+    wall = photo.plaster('wall', (236, 232, 222), dirt=0.2)
     edge, frame = m_plain('edge', (234, 230, 220), rough=0.9, tint=0.2, noise=0.08), m_plain('frame', (212, 212, 206), rough=0.4, metal=0.3, noise=0.0)
     inner, panel_ = photo.plaster('inner', (232, 226, 212), tint=0.2), m_plain('panel', (228, 222, 208), rough=0.85, tint=0.3, noise=0.07)
 
     def more(ox, z, fh, holes):
         course(ox, z - 0.12, 0.22, 0.06, edge)
-        box(ox + 7.3, ox + 7.85, -0.32, -0.02, z + 0.45, z + 0.95, frame)
-        box(ox + 5.12, ox + 5.3, -0.07, 0.0, z, z + fh, edge)
-    flats(164, wall, edge, frame, [(5.7, 1.3, 2)], (0.2, 4.8), front_mat=panel_, inner=inner, deep=1.05,
-          blind=blinds('blind', (206, 190, 160)), drops=(0.3, 0.8), extra=more, projecting=False)
+        box(ox + 7.3, ox + 7.85, -0.32, -0.02, z + 0.3, z + 0.75, frame)
+        box(ox + 4.1, ox + 4.26, -0.07, 0.0, z, z + fh, edge)
+    flats(164, wall, edge, frame, [(4.75, 1.5, 2), (6.75, 0.55, 1)], (0.2, 3.7), front_mat=panel_, inner=inner, deep=1.05,
+          blind=blinds('blind', (206, 190, 160)), drops=(0.3, 0.0, 0.8, 0.0), extra=more, projecting=False)
 
 
 def brick_house():
-    """Greater Buenos Aires, Córdoba, Rosario: common brick, some of it whitewashed, concrete lintels, grilles, a blind."""
+    """Greater Buenos Aires, Córdoba, Rosario: common brick, concrete lintels, grilles, a blind."""
     wall, trim = m_brick('wall', (178, 104, 76), mortar=(0.64, 0.6, 0.54), tint=0.75, var=0.2), m_plain('trim', (222, 216, 204), rough=0.9, tint=0.2, noise=0.1)
     frame, iron, roll = m_plain('frame', (232, 230, 224), noise=0.0), iron_mat(), blinds('roll', (222, 216, 200))
-    render_ = photo.plaster('render', (232, 226, 212), dirt=0.24, tint=0.6)
 
     def more(ox, oz, fh, holes):
-        box(ox, ox + Cell.W, -0.03, 0.0, oz, oz + 0.62, render_)
         for i, h in enumerate(holes):
             x0, x1, z0, z1 = h
             box(x0 - 0.18, x1 + 0.18, -0.04, 0.0, z1 + 0.02, z1 + 0.24, trim)
@@ -114,7 +112,7 @@ def brick_house():
             drop(h, (0.3, 0.0, 0.5, 0.0, 0.6, 0.2)[i], roll, y=0.03)
         course(ox, oz + fh - 0.12, 0.2, 0.035, trim)
         course(ox, oz + Cell.H - 0.12, 0.2, 0.035, trim)
-    front(165, wall, trim, frame, [(0.8, 1.4), (3.4, 0.7), (5.4, 1.4)], 0.95, 2.15, depth=0.12, lights=[(2, 1), (1, 1), (2, 1)], transom=None, fw=0.05, w=0.05, out=0.02,
+    front(165, wall, trim, frame, [(0.7, 1.4), (2.95, 0.7), (5.2, 1.4)], 0.95, 2.15, depth=0.12, lights=[(2, 1), (1, 1), (2, 1)], transom=None, fw=0.05, w=0.05, out=0.02,
           extra=more, strings=())
 
 

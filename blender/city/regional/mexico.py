@@ -8,7 +8,7 @@ import random
 from facade_kit import Cell, Mat, _math, _mul_color, box, m_brick, m_concrete, m_plain, m_stone, periodic, pnoise, quad, reveal, srgb, wall_with_holes
 import photo
 from france import iron_mat
-from italy import glass, pick, window
+from italy import arch, glass, pick, ring, window
 from central import blinds, course, drop, rails
 from north import balcony, civic, front, shopfront
 
@@ -32,12 +32,12 @@ def tezontle():
             for k in range(1, 7):
                 q = x0 + k * (x1 - x0) / 7
                 box(q - 0.012, q + 0.012, -0.05, -0.02, z0, z1, iron)
-        for x, w in ((ox, 0.26), (ox + 5.6, 0.16)):
+        for x, w in ((ox + 7.7, 0.26), (ox + 4.9, 0.16)):
             box(x - w, x + w, -0.1, 0.0, oz, oz + Cell.H, trim)
         for i, (x0, x1, z0, z1) in enumerate(holes):   # the frame runs on to the cornice
             for q in (x0 - 0.2, x1):
                 box(q, q + 0.2, -0.06, 0.0, z1, oz + (1 + i // 3) * fh - 0.12, trim)
-    front(171, wall, trim, frame, [(0.85, 1.15), (3.65, 1.15), (6.45, 1.15)], 1.05, 2.95, depth=0.26, lights=(2, 4), transom=None, w=0.2, out=0.08,
+    front(171, wall, trim, frame, [(0.15, 1.15), (2.95, 1.15), (5.75, 1.15)], 1.05, 2.95, depth=0.26, lights=(2, 4), transom=None, w=0.2, out=0.08,
           doors=(3, 4, 5), extra=more, strings=((-0.12, 0.2, 0.2),))
 
 
@@ -61,14 +61,14 @@ def painted():
                 box(x0 - 0.26, x1 + 0.26, -0.42, 0.0, z0 - 0.15, z0 - 0.02, trim)
                 rails(x0 - 0.23, x1 + 0.23, z0 - 0.02, -0.39, iron, h=0.96)
                 pots_on(x0 - 0.1, 3, 0.4, z0 - 0.02, -0.32, pot, leaf)
-        for x in (ox + 2.75, ox + 7.9):
+        for x in (ox + 2.25, ox + 7.4):
             box(x - 0.06, x + 0.06, -0.4, 0.0, oz + Cell.H - 0.62, oz + Cell.H - 0.52, trim)
-    front(172, wall, trim, frame, [(0.8, 1.0), (3.4, 1.0), (6.1, 1.0)], 1.0, 2.6, depth=0.24, lights=(2, 3), transom=None, w=0.16, out=0.05,
+    front(172, wall, trim, frame, [(0.3, 1.0), (2.9, 1.0), (5.6, 1.0)], 1.05, 2.85, depth=0.24, lights=(2, 3), transom=None, w=0.16, out=0.05,
           doors=(4, 5), extra=more, strings=((-0.1, 0.12, 0.1),))
 
 
 def porfirian():
-    """1885-1925, Roma, Juárez, Santa María: fine red or yellow brick between bands and quoins of carved stone."""
+    """1885-1925, Roma, Juárez, Santa María: fine red brick between bands and quoins of carved stone."""
     wall = m_brick('wall', (184, 112, 84), mortar=(0.62, 0.52, 0.44), tint=0.7, var=0.12)
     trim, frame, iron = cantera(value=(226, 218, 200)), m_plain('frame', (232, 226, 212), noise=0.02), iron_mat()
 
@@ -76,17 +76,20 @@ def porfirian():
         balcony(holes[5][0] - 0.5, holes[5][1] + 0.5, holes[5][2] - 0.01, iron, trim, out=0.7, step=0.1)
         for k in range(12):                          # quoins
             z, w = oz + k * Cell.H / 12, (0.32, 0.22)[k % 2]
-            box(ox - w, ox + w, -0.06, 0.0, z + 0.02, z + Cell.H / 12 - 0.02, trim)
+            box(ox + 7.7 - w, ox + 7.7 + w, -0.06, 0.0, z + 0.02, z + Cell.H / 12 - 0.02, trim)
         for z in (oz + 1.75, oz + fh + 1.75):
             for a, c in ((ox, holes[0][0]), (holes[0][1], holes[1][0]), (holes[1][1], holes[2][0]), (holes[2][1], ox + Cell.W)):
                 box(a, c, -0.03, 0.0, z, z + 0.14, trim)
         course(ox, oz + fh - 0.34, 0.1, 0.07, trim)
-    front(173, wall, trim, frame, [(0.85, 1.05), (3.65, 1.05), (6.45, 1.05)], 0.95, 2.75, depth=0.2, lights=(2, 2), transom=0.74, w=0.17, out=0.09,
+        for x0, x1, z0, z1 in holes[3:]:
+            arch(x0, x1, z1 - (x1 - x0) / 2, wall, 0.2)
+            ring(x0, x1, z1 - (x1 - x0) / 2, trim, w=0.17, out=0.09)
+    front(173, wall, trim, frame, [(0.15, 1.05), (2.95, 1.05), (5.75, 1.05)], 0.95, 2.75, depth=0.2, lights=(2, 2), transom=0.74, w=0.17, out=0.09,
           hoods=('flat', 'curve', 'flat', 'none', 'none', 'none'), arched=(3, 4, 5), doors=(1, 5), aprons=(0, 2, 3), extra=more, strings=((-0.12, 0.16, 0.2),))
 
 
 def functional():
-    """1935-75, Condesa, Narvarte, Del Valle, Guadalajara: smooth render, long steel windows, thin slabs, a rounded balcony, tiles below."""
+    """1935-75, Condesa, Narvarte, Del Valle, Guadalajara: smooth render, long steel windows, thin slabs, a balcony with a low parapet, tiles below."""
     wall, edge = photo.plaster('wall', (232, 226, 212), dirt=0.2), m_plain('edge', (238, 233, 220), rough=0.85, tint=0.6, noise=0.06)
     frame, tile = m_plain('frame', (62, 64, 64), rough=0.5, metal=0.4, noise=0.0), m_stone('tile', (176, 160, 138), tint=0.5, block=(0.2, 0.1), rough=0.5, var=0.14, joint=0.006)
     iron, roll = iron_mat(), blinds('curtain', (226, 218, 198))
@@ -122,7 +125,6 @@ def self_built():
     grey on others, square windows with bars."""
     paint, bare = photo.plaster('paint', (232, 224, 208), dirt=0.24), m_stone('bare', (164, 160, 152), tint=0.12, block=(0.4, 0.2), rough=0.95, var=0.1, joint=0.014)
     post, alu, iron = m_concrete('post', (176, 172, 162), tint=0.12, joints=(4.0, 3.0), stains=0.3), m_plain('alu', (190, 176, 140), rough=0.4, metal=0.4, noise=0.0), m_plain('iron', (232, 230, 222), rough=0.6, noise=0.0)
-    band_ = photo.plaster('band', (150, 112, 100), dirt=0.2)
     panes = glass(175)
 
     def b(ox, oz):
@@ -147,8 +149,6 @@ def self_built():
                             box(u - 0.01, u + 0.01, -0.09, -0.07, h[2], h[3], iron)
                         for v in (h[2] + 0.12, h[3] - 0.12):
                             box(h[0], h[1], -0.095, -0.065, v, v + 0.025, iron)
-                if not raw and not f:
-                    box(x + 0.12, x + 3.88, -0.015, 0.0, z + 0.1, z + 0.7, band_)
                 box(x - 0.13, x + 0.13, -0.03, 0.0, z, z + fh, post if raw or k else paint)
             box(ox, ox + Cell.W, -0.06, 0.0, z - 0.12, z + 0.1, post)
         box(ox + 3.7, ox + 3.76, -0.1, -0.05, oz, oz + Cell.H, iron)
@@ -191,7 +191,7 @@ def azotea():
 
 CELLS = [
     ('mexico_tezontle', tezontle, 'facade', 8.4, 7.4, 2),
-    ('mexico_pintada', painted, 'facade', 8.2, 6.4, 2),
+    ('mexico_pintada', painted, 'facade', 8.2, 7.6, 2),
     ('mexico_porfiriana', porfirian, 'facade', 8.4, 7.2, 2),
     ('mexico_funcional', functional, 'facade', 8.0, 5.8, 2),
     ('mexico_autoconstruida', self_built, 'facade', 8.0, 5.4, 2),

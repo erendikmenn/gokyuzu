@@ -4,11 +4,11 @@ Eight cells, in the order of the runtime's regional slots: the sobrado of the ol
 tiles from Copacabana and Higienópolis, the tower with balconies, the concrete sun screens of the modernists, the bare
 hollow brick of the hillsides, stone and stucco for public buildings, a street floor of roller doors, colonial tiles.
 """
-from facade_kit import Cell, _math, box, m_brick, m_concrete, m_corrugated, m_glass, m_plain, m_stone, quad, periodic, reveal, wall_with_holes
+from facade_kit import Cell, box, m_brick, m_concrete, m_corrugated, m_plain, m_stone, quad, periodic, reveal, wall_with_holes
 import random
 import photo
 from france import iron_mat
-from italy import glass, pick, shutters, window
+from italy import arch, glass, pick, ring, shutters, window
 from central import blinds, course, drop, rails
 from north import balcony, civic, flats, front, shopfront
 from spain import clay_roof
@@ -19,8 +19,8 @@ def white(name='trim', value=(242, 238, 228), tint=0.15):
 
 
 def pastilha(name, value=(232, 230, 222), tint=1.0):
-    """Ceramic tiles of 5 cm: from the air only a faint grid and slow stains remain."""
-    return m_stone(name, value, tint=tint, block=(0.4, 0.2), rough=0.5, var=0.05, joint=0.005)
+    """Ceramic tiles of 5 cm: no joint shows at this scale, only a slight gloss and slow stains."""
+    return m_plain(name, value, rough=0.5, noise=0.05, tint=tint)
 
 
 def sobrado():
@@ -31,6 +31,10 @@ def sobrado():
     def more(ox, oz, fh, holes):
         for a, c in ((0, 1), (2, 3)):
             balcony(holes[a][0] - 0.32, holes[c][1] + 0.32, holes[a][2] - 0.01, iron, trim, out=0.6, step=0.11)
+        for i in (0, 1, 2, 3):
+            x0, x1, z0, z1 = holes[i]
+            arch(x0, x1, z1 - (x1 - x0) / 2, wall, 0.2)
+            ring(x0, x1, z1 - (x1 - x0) / 2, trim, w=0.15, out=0.06)
         for i in (4, 7):
             shutters(*holes[i], 'open', slats, stile)
         for x in (ox, ox + Cell.W / 2):
@@ -50,7 +54,7 @@ def copacabana():
     def b(ox, oz):
         rnd = random.Random(152)
         fh = Cell.H / 2
-        holes = [(ox + x, ox + x + w, oz + f * fh + 0.92, oz + f * fh + 2.42) for f in range(2) for x, w in ((0.35, 2.5), (3.35, 1.3), (5.15, 2.5))]
+        holes = [(ox + x, ox + x + w, oz + f * fh + 0.92, oz + f * fh + 2.42) for f in range(2) for x, w in ((0.35, 2.5), (4.2, 1.1), (5.6, 2.2))]
         wall_with_holes(ox, ox + Cell.W, oz, oz + Cell.H, holes, wall)
         for i, h in enumerate(holes):
             reveal(*h, 0.14, edge)
@@ -63,23 +67,23 @@ def copacabana():
                 box(c - 0.26, c + 0.26, -0.37, -0.355, h[2] - 0.5, h[2] - 0.2, grille)
         for f in range(2):
             course(ox, oz + f * fh - 0.09, 0.18, 0.05, edge)
-        for x in (ox + 3.1, ox + 4.9):
+        for x in (ox + 3.5, ox + 7.95):
             box(x - 0.05, x + 0.05, -0.03, 0.0, oz, oz + Cell.H, edge)
     periodic(b)
 
 
 def towers():
-    """1975 to now, Barra, Leblon, Moema, every state capital: a deep balcony with green glass, small tiled piers, service windows."""
+    """1975 to now, Barra, Leblon, Moema, every state capital: a deep balcony behind a painted parapet, small tiled piers, service windows."""
     wall, edge = pastilha('wall', (236, 232, 222)), m_plain('edge', (244, 242, 236), rough=0.8, tint=0.2, noise=0.05)
     frame, inner = m_plain('frame', (236, 236, 232), rough=0.4, metal=0.2, noise=0.0), photo.plaster('inner', (226, 218, 202), tint=0.3)
-    pane = m_glass('parapet', 1537, style='plain', tint_color=(0.16, 0.25, 0.22), win=0.6, rough=0.05)
+    front_ = m_plain('parapet', (178, 196, 192), rough=0.15, tint=0.6, noise=0.04)
 
     def more(ox, z, fh, holes):
         course(ox, z - 0.1, 0.2, 0.04, edge)
-        box(ox + 7.25, ox + 7.75, -0.3, -0.02, z + 0.5, z + 0.95, frame)
-        for x in (ox + 0.04, ox + 4.5):
+        box(ox + 7.25, ox + 7.75, -0.3, -0.02, z + 0.3, z + 0.75, frame)
+        for x in (ox + 0.04, ox + 4.22):
             box(x - 0.12, x + 0.12, -0.12, 0.0, z, z + fh, edge)
-    flats(153, wall, edge, frame, [(5.05, 1.5, 2), (7.0, 0.55, 1)], (0.25, 4.0), front_mat=pane, inner=inner, deep=1.3,
+    flats(153, wall, edge, frame, [(5.05, 1.5, 2), (7.0, 0.55, 1)], (0.2, 3.7), front_mat=front_, inner=inner, deep=1.3,
           blind=blinds('blind', (228, 226, 218)), drops=(0.0, 0.0, 0.5, 0.0), glazed=(), extra=more)
 
 
@@ -117,7 +121,7 @@ def brise():
 
 def hillside():
     """Rocinha, Alemão, Paraisópolis and the edge of every city: hollow brick between a frame of raw concrete, one house
-    in three rendered, small aluminium windows, a door on to nothing."""
+    in four rendered, small aluminium windows, a door on to nothing."""
     brick, frame_ = m_brick('brick', (188, 108, 74), mortar=(0.58, 0.54, 0.48), tint=0.3, brick=(0.3, 0.2), var=0.16), m_concrete('beam', (170, 164, 152), tint=0.2, joints=(4.0, 3.0), stains=0.3)
     render_, alu = photo.plaster('render', (226, 218, 202), dirt=0.3), m_plain('alu', (206, 208, 208), rough=0.4, metal=0.4, noise=0.0)
     iron, tank = iron_mat(), m_plain('pipe', (222, 222, 216), rough=0.5)

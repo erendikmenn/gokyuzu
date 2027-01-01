@@ -483,6 +483,11 @@ for(const [lat,lon,least,most] of [[-22.9665,-43.1795,26,37],[-22.9885,-43.2485,
 }
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
+// Ouro Preto and Taxco are white, Salvador is not.
+for(const [lat,lon,white] of [[-20.386,-43.504,true],[18.5565,-99.605,true],[-12.9715,-38.5085,false]]) {
+  const tints=regionAt(lat,lon).quarters.find(q=>Math.hypot(q[0]-lat,q[1]-lon)<.001)[3][0].tints;
+  assert.equal(tints.every(t=>Math.min(...t)>170),white,lat+','+lon);
+}
 // Districts of one kind, also for a building away from the centre of its cell.
 for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9],[51.4992,-.1535,{},'uk_stucco',.9,1],[51.4945,-.178,{},'uk_stucco',.6,.9],[48.8556,2.3655,{},'france_brick',.6,.8],[51.5135,-.14,{},'uk_stucco',.2,.45],[51.5135,-.14,{cx:-760,cz:1890},'uk_stucco',.7,.9],
   [40.692,-73.995,{},'us_northeast_brownstone',.6,.8],[40.721,-73.986,{},'us_northeast_tenement',.6,.8],[25.781,-80.132,{},'us_florida_deco',.6,.8],[25.787,-80.1335,{},'us_florida_mediterranean',.85,1],[25.75,-80.263,{},'us_florida_mediterranean',.6,.8],
@@ -492,7 +497,7 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
   [48.2085,16.3725,{},'austria_baroque',.5,.8],[46.2535,20.148,{},'hungary_secession',.3,.5],[54.3485,18.6535,{},'poland_painted',.6,.85],[50.2437,19.0815,{},'poland_brick',.5,.8],
   [55.6798,12.5905,{},'denmark_harbour',.9,1],[59.325,18.0707,{},'scandinavia_ochre',.9,1],[56.9495,24.1055,{},'baltics_lime',.9,1],[56.959,24.109,{},'baltics_nouveau',.9,1],[59.437,24.745,{},'baltics_dolomite',.9,1],[59.935,30.325,{},'russia_classic',.6,.85],[56.42,40.445,{height:8},'russia_logs',.5,.9],[60.397,5.3235,{height:8},'scandinavia_boards',.6,.95],
   [-22.9665,-43.1795,{height:32},'brazil_pastilha',.5,.75],[-22.9885,-43.2485,{},'brazil_tijolo',.85,1],[-12.9715,-38.5085,{},'brazil_sobrado',.85,1],[-34.5905,-58.3955,{height:28},'argentina_paris',.4,.65],[-34.6205,-58.3715,{},'argentina_italiana',.6,.85],
-  [19.4335,-99.133,{},'mexico_tezontle',.4,.65],[17.0615,-96.7245,{},'mexico_pintada',.65,.9],
+  [19.4335,-99.133,{},'mexico_tezontle',.12,.3],[25.68,-100.31,{},'mexico_tezontle',0,0],[19.383,-99.165,{height:25},'mexico_funcional',1,1],[-15.79,-47.89,{height:20},'brazil_tijolo',0,0],[-34.618,-58.44,{height:22},'argentina_italiana',0,0],[17.0615,-96.7245,{height:8},'mexico_pintada',.65,.9],
   [30.0485,31.2395,{},'egypt_downtown',.6,.85],[33.6005,-7.6185,{},'maghreb_medina',.85,1],[33.592,-7.614,{},'maghreb_deco',.6,.85],[31.63,-7.99,{},'maghreb_earth',.6,.9],[36.768,3.056,{},'maghreb_front',.6,.85],[6.4555,3.3985,{},'west_africa_brazilian',.6,.85],
   [-6.1625,39.1895,{},'east_africa_swahili',.85,1],[-1.315,36.895,{},'east_africa_tenement',.6,.85],[-33.9205,18.4153,{},'south_africa_bokaap',.85,1],[-33.914,18.388,{},'south_africa_facebrick',.55,.8]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);

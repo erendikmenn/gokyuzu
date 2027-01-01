@@ -70,14 +70,16 @@ sürdürür. Otuz sekiz set vardır:
   dingbat, tek katlı ev, moderne kamu binası. San Francisco Körfezi bilerek dışarıdadır, kendi görünümünü korur.
 - **ABD orta** (Chicago ve geri kalan her yer, Alaska dahil): greystone, tuğla apartman, Loop'un pişmiş toprak cephesi,
   uluslararası üslup, ahşap ev, adliye taşı.
-- **Brezilya** (`brazil`: Rio, São Paulo, Salvador, Brasília): renkli sıvalı sobrado, cam mozaik kaplı 1950'ler bloğu, renkli
+- **Brezilya** (`brazil`: Rio, São Paulo, Salvador, Brasília): renkli sıvalı sobrado, cam mozaik kaplı 1950'ler bloğu, boyalı
   korkuluklu balkonlu blok, güneş kırıcılı ofis, sıvasız tuğla yamaç evi, kamu binası, dükkân katı, oluklu kiremit. Copacabana'da
-  ölçülmemiş bloklar 26–37 m, Rocinha ve öbür yamaç mahallelerinde 6–12 m'dir.
+  ölçülmemiş bloklar 26–37 m, Rocinha ve öbür yamaç mahallelerinde 6–12 m'dir. Sıvasız tuğla ve sobrado 16 m'nin üstündeki yapıya giydirilmez. Ouro Preto ile Paraty beyaz badanalıdır.
 - **Arjantin ve Uruguay** (`argentina`: Buenos Aires, Córdoba, Mendoza, Montevideo): Paris üslubu taş taklidi cephe, pilastrlı
   İtalyan evi, 1930'ların akılcı apartmanı, balkonlu blok, tuğla ev, kamu binası, dükkân katı, kırmızı karo döşeli teras.
+  La Boca'nın ahşap ve oluklu sac evleri çizilmedi, yerlerinde İtalyan evi durur.
   Bariloche ve Ushuaia'nın ahşap dağ evleri çizilmedi, bu setin cephelerini giyerler.
 - **Meksika** (`mexico`): kırmızı tezontle taşlı saray, boyalı kent evi, 1900'lerin tuğlalı evi, 1950 sonrası apartman, sahibinin
-  ekleyerek büyüttüğü briket ev, kamu binası, dükkân katı, kırmızı ya da beyaz yalıtım boyalı düz dam.
+  ekleyerek büyüttüğü briket ev, kamu binası, dükkân katı, kırmızı ya da beyaz yalıtım boyalı düz dam. Tezontle yalnız
+  başkentin merkezindedir. Taxco beyazdır, ama onun ve San Cristóbal'ın kiremit çatıları çizilmedi, düz dam giyerler.
 - **Mısır ve Sudan** (`egypt`): sıvasız tuğla dolgulu beton karkas, Hidivlik dönemi sıvalı merkez, 1955 sonrası balkonlu blok,
   yeni kentlerin taş şeritli apartmanı, kireç badanalı köy evi, iki renkli Memlük taşı, düz ve tozlu dam.
 - **Mağrip** (`maghreb`, Fas'tan Libya'ya): mavi panjurlu beyaz Fransız cephesi, medina evi, Kazablanka'nın iki savaş arası
