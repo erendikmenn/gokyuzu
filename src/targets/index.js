@@ -1,6 +1,6 @@
 // Things on the ground and at sea made to be targets: a hangar, a radar, a fuel depot, two trucks, a ship and a drone, each whole
-// and damaged. PICTURE ONLY: whoever calls says which of the two is seen; nothing here knows why, or what is near. No flight loads
-// this yet. Models: models/targets.glb (blender/targets/), to look at: dev/targets.html. Where they could stand: places.js.
+// and damaged. PICTURE ONLY: whoever calls says which of the two is seen; nothing here knows why, or what is near. In a flight:
+// stream.js. Models: models/targets.glb (blender/targets/), to look at: dev/targets.html. Where they could stand: places.js.
 //
 //   const gltf = await loader.loadAsync(TARGETS_URL)
 //   const t = createTarget(gltf, 'radar')      → { object, kind, hurt, turn(dt), ... }; add t.object to the scene, x right, -z its front

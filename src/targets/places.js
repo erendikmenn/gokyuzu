@@ -1,5 +1,5 @@
-// Where the targets could stand on the World map: made-up groups of them in an empty part of the Sahara and on the open sea. Data only;
-// no flight reads it yet. None is a real installation. How they were chosen and what tests/targets.test.mjs can and cannot check:
+// Where the targets stand on the World map: made-up groups of them in an empty part of the Sahara and on the open sea. Data only;
+// stream.js draws them. None is a real installation. How they were chosen and what tests/targets.test.mjs can and cannot check:
 // docs/flight/targets.md.
 //
 // lat, lon: WGS84. ground: metres above the sea there, and `rise` how much the land goes up and down within 4 km, both read by hand from
