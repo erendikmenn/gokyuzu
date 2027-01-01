@@ -220,7 +220,7 @@ export const landmarkSites = [
   { id: 'congreso-argentina', lon: -58.392678, lat: -34.609826, bearing: 85, bounds: [52,46], detailM: 2300, sinkM: 1.5, skirtM: 10 },
   { id: 'teatro-colon', lon: -58.383187, lat: -34.601093, bearing: 266.9, bounds: [28,56], detailM: 2000, sinkM: 1, skirtM: 9 },
   { id: 'palacio-barolo', lon: -58.385725, lat: -34.609661, bearing: 354.8, bounds: [29,20], detailM: 2100, skirtM: 6 },
-  { id: 'puente-de-la-mujer', lon: -58.3651292, lat: -34.6080151, bearing: 264.3, bounds: [3,20], detailM: 1700, span: 102.5, ends: [-81.5,81.5], halfWidth: 3.4 },
+  { id: 'puente-de-la-mujer', lon: -58.3651292, lat: -34.6080151, bearing: 264.3, bounds: [3.4,50], detailM: 1700, span: 102.5, ends: [-81.5,81.5], halfWidth: 3.4 },
   { id: 'kavanagh', lon: -58.3747, lat: -34.595412, bearing: 86.3, bounds: [30,20], detailM: 2300, skirtM: 9 },
   { id: 'bombonera', lon: -58.364891, lat: -34.635692, bearing: 63.2, bounds: [92,60], parts: [[2,-62,10,7]], detailM: 2500, skirtM: 6 },
   // Mexico City.

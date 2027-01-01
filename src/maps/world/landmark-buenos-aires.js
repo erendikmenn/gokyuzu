@@ -54,9 +54,8 @@ export function casaRosada(m) {
   for(const s of sides)box(c+s*8.4,-5,-32,6.8,24.4,12,pink);
   const n=detail?12:6,R=5,y0=9.6,at=i=>[R*Math.cos(Math.PI*i/n),y0+R*Math.sin(Math.PI*i/n)];
   for(let i=0;i<n;i++){const [a,b]=at(i),[d,e]=at(i+1);face(pink,p(a,b),p(a,19.4),p(d,19.4),p(d,e));face(trim,p(a,b,.1),p(a*1.14,(b-y0)*1.14+y0,.1),p(d*1.14,(e-y0)*1.14+y0,.1),p(d,e,.1));face(trim,p(a,b),p(d,e),p(d,e,-6),p(a,b,-6));}
-  for(const s of sides)face(pink,...(s>0?[p(R,y0),p(R,19.4),p(R,19.4),p(R,y0)]:[p(-R,19.4),p(-R,y0),p(-R,y0),p(-R,19.4)]));
   box(c,19.4,-32,24.6,1,13,trim);box(c,20.4,-32,21,2,11,pink);
-  face(trim,p(-8,22.4),p(8,22.4),p(0,26));ridged(m,c,-32.5,11,16,22.4,3.6,'z',slate,{end:trim});
+  ridged(m,c,-32.5,11,16,22.4,3.6,'z',slate,{end:trim});
   const q=wall(c,-36,0,-1);
   panel(m,q,0,-3,10.2,20,.12,0xb98272);
   if(detail)for(const y of [.4,7.4]){m.arch(...q(0,y,.3),angle(q),3.4,5.6,glass,trim);for(const s of sides)m.arch(...q(s*3.4,y,.3),angle(q),2,4.6,glass,trim);}

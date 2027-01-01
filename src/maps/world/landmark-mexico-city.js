@@ -301,7 +301,7 @@ export function azteca(m) {
   for(let i=0;i<n;i+=detail?2:5){const [a,b]=oval(111,128)(i),[c,d]=inner(i);beam([a,38,b],[c,36,d],detail?.42:.7,0x8d8b86);}
   if(detail)for(const [a,b,y] of [[96,115,37.6],[78,104,36.6]])for(let i=0;i<n;i++){const [c,d]=oval(a,b)(i),[e,f]=oval(a,b)(i+1);beam([c,y,d],[e,y,f],.25,0x8d8b86);}
   // Bowl sunk below the ground outside.
-  strip(low,field,8,1.6,seat(0));strip(low,low,8,8,concrete);for(let i=0;i<n;i++){const [a,b]=low(i),[c,d]=low(i+1);face(concrete,[c,8,d],[a,8,b],[a,11,b],[c,11,d]);}
+  strip(low,field,8,1.6,seat(0));for(let i=0;i<n;i++){const [a,b]=low(i),[c,d]=low(i+1);face(concrete,[c,8,d],[a,8,b],[a,11,b],[c,11,d]);}
   strip(oval(100,117),low,30,11,seat(1));
   prism(m,Array.from({length:n},(_,i)=>field(i)),-4,1.3,concrete,0x6f8a52);
   box(0,1.3,0,68,.08,105,grass);

@@ -9,16 +9,18 @@ const dark=0x2c2f33, granite=0x8d857a, white=0xeeece4;
 // The game's relief cuts the narrow peaks of Rio off by up to 190 m. This
 // puts the missing rock back. levels: [height, its radius in 18 directions,
 // from +Z towards +X]. The last ring lies below the relief on every side.
+// Near by the rock turns in half steps between them.
 function peak(m,levels,crown) {
-  const at=(j,i)=>{const [y,r]=levels[j],a=i*tau/18,q=r[i%18];return [q*Math.sin(a),y,q*Math.cos(a)];};
+  const k=m.detail?2:1,n=18*k;
+  const at=(j,i)=>{const [y,r]=levels[j],a=i*tau/n,c=Math.floor(i/k)%18,q=i%k?(r[c]+r[(c+1)%18])/2:r[c];return [q*Math.sin(a),y,q*Math.cos(a)];};
   const bare=[0x77716a,0x827b71,0x6c675f], green=[0x3f5232,0x4a5c38,0x37482d];
-  for(let j=1;j<levels.length;j++)for(let i=0;i<18;i++) {
+  for(let j=1;j<levels.length;j++)for(let i=0;i<n;i++) {
     // Forest holds on the gentle slopes, the cliffs are bare.
-    const run=(levels[j][1][i]-levels[j-1][1][i])/(levels[j-1][0]-levels[j][0]);
-    const a=at(j,i),b=at(j,i+1),c=at(j-1,i+1),d=at(j-1,i),tone=k=>(run>.66?green:bare)[(i*7+j*5+k)%3];
+    const c0=Math.floor(i/k),run=(levels[j][1][c0]-levels[j-1][1][c0])/(levels[j-1][0]-levels[j][0]);
+    const a=at(j,i),b=at(j,i+1),c=at(j-1,i+1),d=at(j-1,i),tone=t=>(run>.66?green:bare)[(c0*7+j*5+t)%3];
     m.face(tone(0),a,b,c);m.face(tone(1),a,c,d);
   }
-  for(let i=1;i<17;i++)m.face(crown,at(0,0),at(0,i),at(0,i+1));
+  for(let i=1;i<n-1;i++)m.face(crown,at(0,0),at(0,i),at(0,i+1));
 }
 
 // The statue looks east over the bay, towards -Z.
@@ -98,10 +100,11 @@ export function paoDeAcucar(m) {
   if(detail)for(let i=0;i<8;i++)for(const s of sides)beam([-49+i*3.2,1,2+s*7.7],[-49+i*3.2,5.2,2+s*7.7],.16,roof);
   // Two carrying cables to the map's own station on the Morro da Urca, and a
   // cabin on each.
-  const from=[-50,3,2], to=[-866,-177,267], sag=26, n=detail?20:8;
+  const from=[-50,3,2], to=[-866,-177,267], sag=26, n=detail?20:5;
   const at=(t,o)=>[from[0]+(to[0]-from[0])*t+o*.31,from[1]+(to[1]-from[1])*t-4*sag*t*(1-t),from[2]+(to[2]-from[2])*t+o*.95];
   for(const o of [-3.2,3.2]) {
     for(let i=0;i<n;i++)beam(at(i/n,o),at((i+1)/n,o),detail?.09:.22,0x33373a);
+    if(!detail)continue;
     const [x,y,z]=at(o<0?.34:.66,o);
     beam([x,y,z],[x,y-3,z],.12,0x44484a);
     box(x,y-6,z,6.4,3.2,2.8,night?glow(0xffe4ae):0x9fb4bd);box(x,y-2.8,z,6.6,.3,3,roof);box(x,y-6.3,z,6.6,.4,3,0xd8a83c);
@@ -140,7 +143,7 @@ export function maracana(m) {
     [8,[[-67.7,143.2],[-80,149.3],[-97.4,136.6],[-110,122.7],[-107.2,110.4],[-90.3,127.9]]],[8,[[67.9,-142.7],[80.7,-147.8],[107.5,-126.5],[111.1,-120.2],[107.4,-108.7],[89.5,-127]]],
     [8,[[-68.2,-137.3],[-67.7,-149.3],[-58.1,-156.6],[-28,-165.6],[-19.9,-157],[-45.4,-149.9]]],[4,[[128.6,-131.3],[91.8,-156.9],[95.7,-162],[129.7,-132.9]]],[4,[[-118.1,-142.4],[-78,-160.6],[-76,-155.5],[-116.5,-138.3]]]])lot(m,plan,-5,h,concrete,0x9a968c,{bay:6,rows:[[1,2.4]],size:.5,shortest:20});
   // Stands down to the pitch, with stairs in between.
-  const rim=i=>{const t=i*tau/n,s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/43)**6+Math.abs(c/63)**6)**(-1/6);return [r*s,r*c];};
+  const rim=i=>{const t=i*tau/n,s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/43)**4+Math.abs(c/63)**4)**(-1/4);return [r*s,r*c];};
   const mid=i=>{const [a,b]=rim(i),[c,d]=outer(.93)(i);return [a+(c-a)*.42,b+(d-b)*.42];};
   const tone=o=>i=>i%(detail?10:5)===0?0xb9b5aa:seats[(Math.floor(i/(n/40))*7+o)%3];
   strip(mid,rim,8.4,1.4,tone(0));for(let i=0;i<n;i++){const [a,b]=mid(i),[c,d]=mid(i+1);face(concrete,[c,8.4,d],[a,8.4,b],[a,11,b],[c,11,d]);}strip(outer(.925),mid,22.4,11,tone(1));
@@ -170,8 +173,7 @@ export function arcosDaLapa(m) {
   const at=(z,y,s)=>[s*w,y,z],top=17.6,floor=7.6;
   for(let i=0;i<=N;i++) {
     const z=-L/2+i*p;
-    box(0,-4,z,w*2,13.1,1.9,wallColour);
-    box(0,9.1,z,w*2,top-9.1,1.9,wallColour);
+    box(0,-4,z,w*2,top+4,1.9,wallColour);
     if(detail)box(0,-4,z,w*2+.7,5.4,2.3,wallColour);
   }
   for(let i=0;i<N;i++)for(const [spring,high] of [[3.9,floor+1.5],[13.4,top]]) {
@@ -419,7 +421,7 @@ export function theatroMunicipalRio(m) {
   for(let j=0;j<5;j++) {
     for(let i=0;i<k;i++){face(copper,at(i+1,j),at(i,j),at(i,j+1),at(i+1,j+1));if(i%2===0)beam(at(i,j),at(i,j+1),detail?.34:.5,gold);}
     face(copper,at(0,j),back(at(0,j)),back(at(0,j+1)),at(0,j+1));face(copper,back(at(k,j)),at(k,j),at(k,j+1),back(at(k,j+1)));
-    for(const t of detail?[0,.25,.5,.75,1]:[0,.5,1])for(const i of [0,k]){const q=o=>{const [x,y,z]=at(i,o);return [x,y,z+13*t];};beam(q(j),q(j+1),detail?.34:.5,gold);}
+    for(const t of detail?[0,.25,.5,.75,1]:[0,.5,1])for(const i of t?[0,k]:[k]){const q=o=>{const [x,y,z]=at(i,o);return [x,y,z+13*t];};beam(q(j),q(j+1),detail?.34:.5,gold);}
   }
   face(copper,at(0,5),back(at(0,5)),back(at(k,5)),at(k,5));{const q=Array.from({length:k+1},(_,i)=>at(i,5));for(let i=2;i<=k;i++)face(copper,q[0],q[i],q[i-1]);}
   // Gable which closes the vault towards the stage.
