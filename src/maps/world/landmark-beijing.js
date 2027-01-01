@@ -1,8 +1,7 @@
 // Modern Beijing: the CCTV loop, the CITIC Tower, the National Stadium and the
 // opera house. Sizes published by the engineers, places from OpenStreetMap.
 import { glow, sides, tau } from './landmark-architecture.js';
-import { lathe } from './landmark-classical.js';
-import { block, chance, haze, rect } from './landmark-tower-kit.js';
+import { chance, haze } from './landmark-tower-kit.js';
 
 // Two towers lean 6 degrees towards each other in both directions. An L on
 // the ground joins them round one corner, an L in the air round the other.

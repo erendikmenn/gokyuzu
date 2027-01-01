@@ -112,7 +112,7 @@ export function tiananmen(m) {
     doorway(m,p,20.95,w,h,night?glow(0xcf9350):0x33211d,0xc9a35e);
     if(s>0&&x===0) {
       // Framed picture over the middle passage, red boards on both sides.
-      panel(m,p,0,8,3.9,4.9,d(8)+.35,0xb99a58);panel(m,p,0,8.3,3.3,4.3,d(8)+.45,0x8f9a99);
+      panel(m,p,0,9.4,2.7,3.5,d(9.4)+.45,0xb99a58);panel(m,p,0,9.6,2.3,3.1,d(9.4)+.55,0x8f9a99);
       for(const k of sides) {
         panel(m,p,k*24.5,9.6,32,2.8,d(9.6)+.45,0xa3281f);
         for(let i=0;i<9;i++)if(detail||i%2===0)panel(m,p,k*24.5+(i-4)*3.4,10,detail?2.2:3,2,d(9.6)+.6,night?glow(0xf2e3c4):0xe4dccb);

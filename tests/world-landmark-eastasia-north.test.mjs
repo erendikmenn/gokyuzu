@@ -156,7 +156,9 @@ for(const detail of [false,true]) {
 
   // Tiananmen: the frame over the passage stands upright.
   const a=measure('tiananmen',detail),front=(x,y)=>a.hit([x,y,100],[0,0,-1]).z;
-  assert.ok(front(0,12.5)>front(3,12.5)+.2&&front(0,12.5)>front(2.4,10)+.2,'upright frame');a.dispose();
+  const step=(x,y,X,Y)=>{ for(let t=0;t<=5;t+=.05)if(Math.abs(front(x+X*(t+.05),y+Y*(t+.05))-front(x+X*t,y+Y*t))>.2)return t;return 5; };
+  const wide3=step(0,11,1,0)+step(0,11,-1,0),tall=step(0,11,0,1)+step(0,11,0,-1);
+  close(wide3,2.7,.2,'frame');assert.ok(tall>1.2*wide3&&tall<4,'upright frame, '+tall.toFixed(2)+' high');a.dispose();
 
   // Temple of Heaven: terraces 90.3, 79.3 and 68.2 metres across, 5.2 high.
   const h=measure('temple-of-heaven',detail);
