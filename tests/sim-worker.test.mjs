@@ -5,6 +5,7 @@ import { createFixedWingModel, createHelicopterModel, FDM, WASM_PATH } from './f
 import { createFixedWingModel as jsFixedWing } from '../src/flight/fixedwing.js';
 import { createHelicopterModel as jsHelicopter } from '../src/flight/helicopter.js';
 import { readFileSync } from 'node:fs';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { newSeed } from '../src/sim/host.js';
 import { NS } from '../src/world-sf/terrain-sampler.js';
@@ -499,14 +500,15 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   // Assist on (events, pendingThrottle, assist commands from the model itself): the same flight through both hosts
   {
     const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared: false });
-    const diffs = [];
+    const diffs = [], rw = runwayEnds(world.runways).find((e) => e.name === 'KSFO 01L');
+    const from = (id, air) => (air ? startOf(id, air) : { x: rw.px + rw.dx * 60, z: rw.pz + rw.dz * 60, heading: rw.course });   // (on a runway: nowhere else does a push give take-off power)
     for (const [id, air] of [['a320neo', false], ['f16', true], ['uh60', true]]) {
       const m = model(id);
-      m.reset(startOf(id, air), world); m.setAssist(true);
+      m.reset(from(id, air), world); m.setAssist(true);
       const evT = []; m.on('assist', (e) => evT.push(e.type));
       const hThread = await assistOffRun(id, air, m, { step: (inp) => m.step(1 / 60, inp, world) });
       const v = await host.create({ spec: SPECS[id] }, {});
-      v.reset(startOf(id, air)); v.setAssist(true);
+      v.reset(from(id, air)); v.setAssist(true);
       const evW = []; v.on('assist', (e) => evW.push(e.type));
       await host.flush();
       let lever = null;

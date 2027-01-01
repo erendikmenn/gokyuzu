@@ -47,7 +47,7 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
   const {default:spec}=await import(`../src/aircraft/${id}/spec.js`);
   const name=id+(n?' wasm':' js');
   const powered=g=>g.events.includes('takeoffPower');
-  for(const [where,start] of [['taxiway',taxiway],['crossing',crossing]]) {
+  for(const [where,start] of [['taxiway',taxiway],['crossing',crossing],['high-speed exit',exit]]) {
     const g=game(make,spec,start);
     for(const lever of [.1,.2,.3])g.run(.5,lever);
     assert.equal(g.lever,.3,name+' '+where);
@@ -79,6 +79,15 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
       g.run(.1,1,{pitch:1});most=Math.max(most,g.f.pitch);
       assert.ok(most<4,name+' no early rotation '+most);
     }
+    if(start!==taxiway)continue;
+    // Given up beside the runway: a take-off while it is fast, then a taxi.
+    while(g.f.groundSpeed>27 && g.t<260) {
+      g.run(.1,.2,{brake:1});
+      if(g.f.groundSpeed>25)assert.equal(g.f.assist.phase,'takeoff',name+' still fast');
+    }
+    while(g.f.groundSpeed>23 && g.t<260)g.run(.1,.2,{brake:1});
+    assert.ok(g.t<260);
+    assert.equal(g.f.assist.phase,'ground',name+' slow beside the runway');
   }
 
   // Once per roll: a weave on the runway does not arm the power again.
