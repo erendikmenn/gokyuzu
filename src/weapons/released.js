@@ -1,4 +1,4 @@
-// Local free-flight rounds. No target or guidance. The short motor burn, separation and lifetime
+// Local free-flight rounds. Free aim or a scripted arc to a training prop. The short motor burn, separation and lifetime
 // are game timings, independent of the real store. Positions are in the same frame as the player's view.
 import * as THREE from 'three';
 import { placeOf } from './hang.js';
@@ -7,11 +7,11 @@ import { storeOf } from './mounts.js';
 const NOSE = new THREE.Vector3(0, 0, -1);
 export const powered = id => /^(aim|som|bozdogan|gokdogan)/.test(id);
 
-export function releasedStores({ scene, world, holy, fx, sound }) {
+export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp }) {
   const live = [], nozzle = new THREE.Vector3(), direction = new THREE.Vector3(), offset = new THREE.Vector3();
   const turn = new THREE.Quaternion(), previous = new THREE.Vector3();
   let fallback, awake = false;
-  function launch(piece, view, gltf) {
+  function launch(piece, view, gltf, target) {
     awake = true;
     const data = storeOf(piece.model), rocket = powered(piece.model);
     const source = gltf?.scene.getObjectByName(piece.model);
@@ -35,7 +35,11 @@ export function releasedStores({ scene, world, holy, fx, sound }) {
     else v.addScaledVector(forward, 18);
     scene.add(mesh);
     sound?.clunk(mesh.position);
-    live.push({ mesh, v, forward, rocket, age: 0, ignition: drop ? 0.28 : 0,
+    // A short arcade animation bound to the prop picked at release. Cycling the sight cannot retarget it.
+    const duration = target && Math.min(6, Math.max(1.25, mesh.position.distanceTo(target.point) / (rocket ? 570 : 360)));
+    const arc = target && { target, duration, start: mesh.position.clone(),
+      control: mesh.position.clone().addScaledVector(v, duration * .45) };
+    live.push({ mesh, v, forward, rocket, arc, strength: rocket && !piece.model.startsWith('som') ? 1 : 3, age: 0, ignition: drop ? 0.28 : 0,
       tail: data.length + data.noseZ, size: data.massKg > 500 ? 1.5 : 1 });
   }
 
@@ -58,11 +62,20 @@ export function releasedStores({ scene, world, holy, fx, sound }) {
       previous.copy(p);
       r.age += h;
       const t = r.age - r.ignition;
-      if (r.rocket && t >= 0) {
-        if (t < 3) v.addScaledVector(forward, 110 * h);
-      } else v.y -= 9.81 * h;
-      p.addScaledVector(v, h);
+      if (r.arc?.target.live) {
+        const { duration, start, control, target } = r.arc;
+        const u = Math.min(1, r.age / duration);
+        p.copy(start).multiplyScalar((1 - u) ** 2).addScaledVector(control, 2 * u * (1 - u)).addScaledVector(target.point, u * u);
+        v.subVectors(p, previous).divideScalar(h);
+      } else {
+        r.arc = null;
+        if (r.rocket && t >= 0) {
+          if (t < 3) v.addScaledVector(forward, 110 * h);
+        } else v.y -= 9.81 * h;
+        p.addScaledVector(v, h);
+      }
       if (holy?.(p.x, p.z)) return 'stop';
+      if (hitProp?.(p, r.strength)) return 'air';
       const g = world.getGroundHeight(p.x, p.z);
       if (Number.isFinite(g) && p.y <= g) {
         if (previous.y > g) p.lerp(previous, (g - p.y) / (previous.y - p.y));
@@ -92,13 +105,13 @@ export function releasedStores({ scene, world, holy, fx, sound }) {
         sound?.explosion(p, r.size);
         continue;
       }
-      if (!r.rocket) {
+      if ((!r.rocket || r.arc) && r.v.lengthSq() > 0) {
         direction.copy(r.v).normalize();
         turn.setFromUnitVectors(r.forward, direction);
         r.mesh.quaternion.premultiply(turn);
         r.forward.copy(direction);
-        continue;
       }
+      if (!r.rocket) continue;
       const t = r.age - r.ignition;
       if (t < 0) continue;
       if (t >= 3) { stop(r); continue; }

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { fileURLToPath } from 'node:url';
 import { readScene } from '../tools/visual/rig-meshes.mjs';
 import { trainingRange } from '../src/targets/training.js';
+import { releasedStores } from '../src/weapons/released.js';
+import { inventory } from '../src/weapons/inventory.js';
 import { TARGETS_URL } from '../src/targets/index.js';
 const gltf = { scene: await readScene(fileURLToPath(TARGETS_URL)) };
 const scene = new THREE.Scene(), world = { getGroundHeight: () => 0 };
@@ -35,4 +37,18 @@ range.update(1, view);
 assert.equal(range.lock, null);
 assert.equal(range.cycle(view), null);
 assert.equal(scene.children.length, 0);
+zone = false;
+const track = releasedStores({ scene, world, holy: () => false, hit: range.hit });
+const inv = inventory('f16', 'yerli');
+const original = range.cycle(view);
+track.launch(inv.take(), view, null, original);
+const next = range.cycle(view);
+for (let i = 0; i < 100; i++) {
+  range.update(.05, view);
+  track.update(.05, view);
+}
+assert.ok(!original.live && next.live && range.lock === next);
+assert.equal(track.count, 0);
+track.dispose();
+range.clear();
 console.log('PASS local props, cycling, movement, damage, destruction and exclusions');

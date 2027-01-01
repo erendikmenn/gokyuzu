@@ -8,6 +8,7 @@ import { showRemaining } from './hang.js';
 import { changeLoad } from './loaded-spec.js';
 import { createFx } from './fx/index.js';
 import { createFxSound } from './fx/sound.js';
+import { createSight } from '../targets/sight.js';
 import { powered, releasedStores } from './released.js';
 
 const CSS = `
@@ -31,10 +32,10 @@ const CSS = `
 .gk-touch .gkw-select:enabled::after { content:'↻'; color:var(--gk-dim); font-size:15px; }
 `;
 
-export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl }) {
+export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl, loader }) {
   const s = state.stores;
   const fx = webgl ? createFx(scene, { quality, camera }) : null;
-  const rounds = releasedStores({ scene, world: state.world, holy, fx });
+  const rounds = releasedStores({ scene, world: state.world, holy, fx, hit: (p, damage) => sight.hit(p, damage) });
   // A direct link or a muted start may have no AudioContext until the first gesture.
   let sound, soundFailed = false;
   function connectSound() {
@@ -62,11 +63,18 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   select.setAttribute('aria-keyshortcuts', 'F7');
   const name = el('span', null, select), count = el('b', null, select);
   el('kbd', null, select, 'F7');
+  const lock = el('button', 'gkw-lock', bar, $t('KİLİT'));
+  lock.title = $t('Eğitim hedefine kilitlen veya hedef değiştir');
+  lock.setAttribute('aria-keyshortcuts', 'F8');
+  el('kbd', null, lock, 'F8');
+  const sight = createSight({ state, scene, camera, hud, holy, loader, button: lock, blocked, onSound: () => audio.play('switch') });
+  const target = () => sight.cycle(!powered(s.selected?.id) || s.selected?.id.startsWith('som'));
+  lock.addEventListener('click', target);
   const fire = el('button', 'gkw-fire', bar), label = el('span', null, fire);
   fire.title = $t('Füze ateşle veya bomba bırak') + ' (Backspace)';
   fire.setAttribute('aria-keyshortcuts', 'Backspace');
   el('kbd', null, fire, '⌫');
-  for (const b of [select, fire]) {
+  for (const b of [select, lock, fire]) {
     b.type = 'button';
     b.addEventListener('mousedown', e => e.preventDefault());
   }
@@ -77,7 +85,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     count.textContent = a ? '×' + a.count : '';
     label.textContent = !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
     select.disabled = !a || s.typesLeft < 2;
-    fire.disabled = !a;
+    lock.disabled = fire.disabled = !a;
   }
   draw();
   function sync() {
@@ -94,6 +102,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   function release() {
     if (blocked()) return;
     const f = state.view, p = f.position;
+    if (sight.pending) return hud.showMessage($t('Eğitim hedefleri hazırlanıyor…'), 1200);
     if (!s.selected) return hud.showMessage($t('Mühimmat bitti'), 1500);
     if (f.onGround) return hud.showMessage($t('Yalnızca havada ateş edebilirsin.'), 2000);
     if (holy(p.x, p.z)) return hud.showMessage($t('Kutsal yerlerin yakınında silahlar kapalı.'), 3000);
@@ -101,29 +110,31 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     sound?.update(camera, f.velocity, state.cameraRig.view === 'cockpit', 0);
     const what = shortName(s.selected.name), piece = s.take();
     sync();
-    rounds.launch(piece, f, s.gltf);
+    rounds.launch(piece, f, s.gltf, sight.lock);
     hud.showMessage(what + ' · ' + (powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı')), 1100);
   }
   function key(e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
         e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || blocked()) return;
-    if (e.code !== 'F7' && e.code !== 'Backspace') return;
+    if (e.code !== 'F8' && e.code !== 'F7' && e.code !== 'Backspace') return;
     e.preventDefault();
-    if (!e.repeat) (e.code === 'F7' ? cycle : release)();
+    if (!e.repeat) (e.code === 'F8' ? target : e.code === 'F7' ? cycle : release)();
   }
   window.addEventListener('keydown', key);
   select.addEventListener('click', cycle);
   fire.addEventListener('click', release);
   return {
     prepare: () => fx?.prepare(state.renderer),
+    get target() { return sight.lock; },
     get count() { return rounds.count; },
     update(dt) {
       if (!sound) connectSound();
       const hide = !!blocked() || hud.mode === 'off';
       if (bar.hidden !== hide) bar.hidden = hide;
+      sight.update(dt, hide);
       rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
     },
-    reset() { rounds.clear(); s.reset(); sync(); },
-    dispose() { window.removeEventListener('keydown', key); bar.remove(); rounds.dispose(); },
+    reset() { sight.reset(); rounds.clear(); s.reset(); sync(); },
+    dispose() { window.removeEventListener('keydown', key); bar.remove(); sight.dispose(); rounds.dispose(); },
   };
 }

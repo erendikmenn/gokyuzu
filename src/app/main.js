@@ -350,6 +350,7 @@ function flightShortcuts() {
   if (state.def?.spec.load) rows.push({ keys: 'F6', label: $t('Kokpit ekranında takılı yükler: aç / kapat') });
   if (state.weapons) {
     rows.push({ keys: 'F7', touch: $t('Mühimmat'), label: $t('Sıradaki mühimmat') });
+    rows.push({ keys: 'F8', touch: $t('KİLİT'), label: $t('Eğitim hedefine kilitlen veya hedef değiştir') });
     rows.push({ keys: 'Backspace', touch: $t('ATEŞ') + ' / ' + $t('BIRAK'), label: $t('Füze ateşle veya bomba bırak') });
   }
   input.setExtraBindings(rows);
@@ -653,7 +654,7 @@ async function start() {
   if (state.stores?.armed && !roomClient && !state.mission && !state.duel) {
     try {
       const { createWeapons } = await loadCode(() => import('../weapons/flight.js'));
-      state.weapons = createWeapons({ state, scene, camera, hud, audio, quality, webgl: !backend.isNode,
+      state.weapons = createWeapons({ state, scene, camera, hud, audio, quality, loader, webgl: !backend.isNode,
         holy: (x, z) => !!activeMap().module?.holy?.(x, z) });
       await inTime(state.weapons.prepare());
     } catch (e) {
