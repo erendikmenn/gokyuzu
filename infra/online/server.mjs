@@ -73,22 +73,23 @@ const HOME = { admit: (req) => (admitted(req) ? req.socket.remoteAddress : null)
 const isLoopback = (a) => a === '::1' || String(a).startsWith('127.');
 
 export function attachOnline(server, { helloMs, beatMs = BEAT_MS, log = null, gate = HOME, verify = null, members = null, ...options } = {}) {
-  const MAX = gate === HOME ? HOUSE : OPEN, rooms = createRooms({ ...options, ...(log && { log: log.event }) }), perIp = new Map(), outside = new Map();
+  const MAX = gate === HOME ? HOUSE : OPEN, rooms = createRooms({ ...options, ...(log && { log: log.event }) }), perIp = new Map(), outside = new Map(), waiting = new Set();      // waiting: lines that have not entered a room, the oldest first → lets one go
   let out = 0;
   const count = (map, ip, d) => { const n = (map.get(ip) || 0) + d; if (n > 0) map.set(ip, n); else map.delete(ip); };
   const wss = new WebSocketServer({ noServer: true, maxPayload: verify ? 6144 : 2048, perMessageDeflate: false, clientTracking: true });
   server.on('upgrade', (req, socket, head) => {
     const ip = gate.admit(req);
     socket.on('error', () => {});
-    if (req.url.split('?')[0] !== PATH || !ip || wss.clients.size >= MAX.lines || (perIp.get(ip) || 0) >= MAX.perIp || out >= MAX.outside || (outside.get(ip) || 0) >= MAX.outsidePerIp) {
+    if (req.url.split('?')[0] !== PATH || !ip || wss.clients.size >= MAX.lines || (perIp.get(ip) || 0) >= MAX.perIp || (out >= MAX.outside && !verify) || (outside.get(ip) || 0) >= MAX.outsidePerIp) {
       socket.once('finish', () => socket.destroy());      // (else it stays half open for as long as its other end likes)
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
+    if (out >= MAX.outside) { const [oldest] = waiting; oldest(); }      // (a player waits for a moment only: whoever has waited longest is the one that never comes in)
     wss.handleUpgrade(req, socket, head, (ws) => {
       socket.setNoDelay(true);
       count(perIp, ip, 1); count(outside, ip, 1); out++;
-      let waits = true; const inside = () => { if (waits) { waits = false; count(outside, ip, -1); out--; } };
+      let waits = true; const inside = () => { if (waits) { waits = false; waiting.delete(drop); count(outside, ip, -1); out--; } }, drop = () => { inside(); ws.terminate(); }; waiting.add(drop);
       let alive = true, asking = false, refusals = 0;
       const pass = (data, binary) => { try { link.message(data, binary); if (link.inside) inside(); } catch (e) { console.error('[online]', e); ws.close(1011); } };
       // Members only: who it is comes from the session, whatever name the message says.

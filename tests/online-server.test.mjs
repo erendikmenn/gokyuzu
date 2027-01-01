@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
+import { LIMITS } from '../infra/online/room.mjs';
 import { attachOnline, admitted, homeAddress, byHome, fromHome, isLocal, localHost } from '../infra/online/server.mjs';
 import { createClient } from '../src/online/client.js';
 import { RECORD, VERSION } from '../src/online/protocol.js';
@@ -95,6 +96,18 @@ c.leave(); mid.close();
   const [host, h] = member('ada'), [guest, g] = member('can'), r = await host.enter({ ...h, key: null, create: { map: 'ist', night: false, spawn: 'x' } }); await guest.enter({ ...g, room: r.room }); host.sendAway(host.players.find((p) => p.slot === guest.slot) || guest.players[1]); await until(() => guest.link === 'over', 'sent away');
   own.rooms.forget(r.room); for (const s of lines) s.destroy(); await until(() => host.link === 'off', 'off'); await until(() => host.link === 'on', 'brought back');
   await assert.rejects(guest.enter({ ...g, room: r.room }), { why: 'sent-away' }); host.leave(); guest.leave(); own.close(); shop.close(); shop.closeAllConnections?.();
+}
+
+// ---- who has not moved for long is told so, and their page does not come back by itself; what a line answers is measured
+{
+  const shop = http.createServer(), own = attachOnline(shop, { limits: { ...LIMITS, idleMs: 700 } }); shop.listen(0, '127.0.0.1'); await once(shop, 'listening'); const at = `ws://127.0.0.1:${shop.address().port}/online`;
+  const still = createClient({ url: at, WebSocket }); await still.enter({ create: { map: 'ist', night: false, spawn: 'x' }, name: 'Ada', aircraft: 'f16', mode: 'unarmed', token: null }); await until(() => still.link === 'over', 'taken out'); assert.equal(still.why, 'idle'); own.close(); shop.close(); shop.closeAllConnections?.();
+}
+{
+  const shop = http.createServer(), times = [], own = attachOnline(shop, { log: { event() {}, opened() {}, closed() {}, bytes() {}, tick() {}, rtt: (c, ms) => times.push(ms), close() {} } }); shop.listen(0, '127.0.0.1'); await once(shop, 'listening');
+  const ws = new WebSocket(`ws://127.0.0.1:${shop.address().port}/online`, { autoPong: false }), asked = []; let ended = false; ws.on('error', () => {}); ws.on('close', () => { ended = true; }); ws.on('ping', (d) => asked.push(String(d))); await once(ws, 'open');
+  await until(() => asked.length >= 4, 'asked'); ws.pong(asked[3]); await until(() => times.length === 1, 'the newest only'); ws.pong(asked[3]); ws.pong(asked[0]); ws.pong('x'); ws.pong(''); await new Promise((r) => setTimeout(r, 60)); assert.equal(times.length, 1, 'once, no older one, and no nonsense'); assert.ok(times[0] >= 0 && times[0] < 1000); assert.equal(ended, false);
+  for (let i = 0; i < 60; i++) ws.pong(asked[0]); await until(() => ended, 'a flood ends the line'); own.close(); shop.close(); shop.closeAllConnections?.();
 }
 
 // ---- what would have ended the server ends one line at most

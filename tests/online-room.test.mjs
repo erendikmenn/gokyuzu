@@ -210,6 +210,12 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
     m('help').enter({ room: w.room, reopen: { ...w.reopen, away: Array.from({ length: 10 }, (_, i) => digest(`q${i}`)) } }); for (let i = 0; i < 10; i++) assert.equal(m(`q${i}`).enter({ room: w.room }).why, 'sent-away'); m('help2').enter({ room: w.room, reopen: { ...w.reopen, away: junk(9) } }); assert.equal(list()[0], real, 'first of all still');
     rooms.forget(w.room); m('bad').enter({ room: w.room, reopen: { ...w.reopen, away: junk(4) } }); assert.equal(m('own').enter({ room: w.room, key: w.key, reopen: { ...w.reopen, away: [real] } }).reopen.away[0], real, 'whoever holds the key before all others'); }
   rooms = createRooms({ now: () => t }); { const again = m('ada'); again.enter({ ...back, reopen: told, key: r.key }); }
+  // whom somebody else sent away while the owner was gone may come again when the owner is back; whom the owner sent away may not
+  { rooms = createRooms({ now: () => t }); let o = m('own'); const w = o.enter({ create }), g = m('gast'); const gw = g.enter({ room: w.room }), one = m('one'), ow = one.enter({ room: w.room }), two = m('two'), tw = two.enter({ room: w.room }); o.say({ type: 'away', slot: ow.slot, name: 'one' });
+    const had = g.texts.findLast((q) => q.reopen).reopen; o.link.closed(); t += HOLD_MS + 1; rooms.tick(); assert.equal(g.texts.at(-1).owner, gw.slot); g.say({ type: 'away', slot: tw.slot, name: 'two' }); assert.equal(m('two').enter({ room: w.room }).why, 'sent-away'); const list = g.texts.findLast((q) => q.reopen).reopen; assert.equal(list.away.length, 2, 'kept over a restart too');
+    m('gast').enter({ room: w.room, token: gw.token, reopen: list }); o = m('own'); o.enter({ room: w.room, key: w.key, reopen: had }); m('gast').enter({ room: w.room, token: gw.token, reopen: list }); assert.equal(m('two').enter({ room: w.room }).type, 'welcome'); assert.equal(m('one').enter({ room: w.room }).why, 'sent-away');
+    o.say({ type: 'away', slot: m('two').enter({ room: w.room }).slot, name: 'two' }); m('gast').enter({ room: w.room, token: gw.token, reopen: list }); assert.equal(m('two').enter({ room: w.room }).why, 'sent-away'); }
+  rooms = createRooms({ now: () => t }); m('ada').enter({ ...back, reopen: told, key: r.key });
   // whoever opened it does not come: after a while it is the first one's
   rooms.forget(r.room); const first = m('ece'); assert.equal(first.enter({ ...back, reopen: told }).owner, -1); t += HOLD_MS + 1; rooms.tick(); assert.equal(first.texts.at(-1).owner, 0);
   // a made-up secret does not lift the limit on guesses
@@ -249,6 +255,9 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
   assert.equal(member('noisy').enter({ create }).why, 'slow'); const one = member('m1'); one.enter({ create }); assert.ok(one.any());
   const two = member('m2'); two.enter({ create }); assert.ok(two.any()); assert.equal(member('m3').enter({ create }).why, 'busy');
   const three = member('m3', '10.3.2.2'); three.enter({ create }); assert.ok(three.any(), 'another address');
+  // not by going into rooms that were left empty either; back into one's own, and to somebody who is there, is free
+  const at = three.any().room; three.link.message(Buffer.from('{"type":"leave"}'), false); const four = member('m4'); assert.equal(four.enter({ room: at }).why, 'busy'); const back = member('m3', '10.3.2.2'); back.enter({ room: at }); assert.ok(back.any()); four.enter({ room: at }); assert.ok(four.any());
+  two.link.message(Buffer.from('{"type":"leave"}'), false); const five = member('m5', '10.3.2.3'); five.enter({ room: two.any().room }); assert.ok(five.any()); const six = member('m6'); six.enter({ create }); assert.ok(six.any(), 'the room is that address\'s now');
 }
 // ---- one person and bots: the lines are told too, or the bots would be drawn late
 {

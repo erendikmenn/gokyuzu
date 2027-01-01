@@ -92,7 +92,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       const code = String(text).replace(/\D/g, '');
       if (!step) throw fail('old-code');
       if (step.kind === 'new') {
-        const { email } = step, confirm = (session) => ask('ConfirmSignUp', { ClientId: client, Username: email, ConfirmationCode: code, ...(session && { Session: session }) }, 2 * waitMs);
+        const { email } = step, confirm = (session) => ask('ConfirmSignUp', { ClientId: client, Username: email, ConfirmationCode: code, ...(session && { Session: session }) }, 4 * waitMs);      // (an answer that is not waited for costs a second code)
         // (the code outlives its session; and an address that is proved already, its answer lost on the way, needs no proof again)
         if (!step.proof) {
           let a; try { a = await confirm(step.session); } catch (e) { if (e.type !== 'NotAuthorizedException') throw e; a = step.session ? await confirm().catch((x) => { if (x.type !== 'NotAuthorizedException') throw x; return {}; }) : {}; }

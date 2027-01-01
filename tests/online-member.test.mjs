@@ -93,7 +93,7 @@ globalThis.fetch = async (url, o) => {
   asked.push(url); assert.ok(o.signal instanceof AbortSignal, `${url}: waited for without end`); if (!url.startsWith(POOL)) assert.equal(waits.at(-1), 5000);
   if (url.startsWith(POOL)) return poolFetch(url, o);
   if (url === 'https://rooms.example/online') return { ok: true, json: async () => ({ online: true, members: { url: POOL, client: 'app' } }) };
-  return { ok: true, status: 200, json: async () => ({ map: 'ist', night: false, spawn: 'x', free: 7, players: [] }) };
+  return { ok: true, status: 200, json: async () => ({ map: 'ist', night: false, spawn: 'x', free: full ? 0 : 7, players: [] }) };
 };
 globalThis.WebSocket = class {
   constructor(url) { WebSocket.last = this; sockets.push(url); this.readyState = 0; this.bufferedAmount = 0; setTimeout(() => { this.readyState = 1; this.onopen(); }, 0); }
@@ -104,7 +104,7 @@ globalThis.WebSocket = class {
     this.onmessage({ data: JSON.stringify(who ? { type: 'welcome', room: 'r'.repeat(22), token: 't', slot: 0, map: 'ist', night: false, spawn: 'x', players: [{ slot: 0, name: who.name, aircraft: e.aircraft, mode: e.mode, here: true }] } : { type: 'no', why: 'member' }) });
   }
 };
-let refuse = 0; t = Date.now();
+let refuse = 0, full = false; t = Date.now();
 const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
 const waits = [], timeout = AbortSignal.timeout; AbortSignal.timeout = (ms) => { waits.push(ms); return timeout.call(AbortSignal, ms); };
 const { openRoom, enterRoom } = await import('../src/online/lobby.js'), win = () => document.body.querySelector('dialog'), q = (s) => win().querySelector(s), all = (s) => win().querySelectorAll(s);
@@ -128,8 +128,11 @@ field('email').value = 'ece@mail.example'; await press(); field('code').value = 
 // the room server refuses a good session: a new one, once, and nobody is signed out
 r = openRoom(start); await settle(); refuse = 1; sent.length = 0; await press(); assert.equal(sent.length, 2); (await r).leave();
 r = openRoom(start); await settle(); refuse = 9; await press(); assert.equal(title(), 'Oda aç'); assert.match(bad(), /girilemedi/); refuse = 0; await press(); (await r).leave();
+// a full room: who is a member may be in it already, on another device; the room server says
+full = true; r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle(); assert.equal(title(), 'Odaya katıl'); assert.equal(bad(), ''); await press(); (await r).online.leave(); full = false;
 // signing out at an invitation leads to the same room's door, not to the menu; a room that is gone is said before any sign-up
 r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle(); all('.gkol-link').find((b) => b.textContent === 'Çıkış yap').onclick(); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
+full = true; r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle(); assert.match(bad(), /Oda dolu/, 'nobody signs up for it'); q('.gkol-x').onclick(); await r; full = false;
 r = enterRoom({ room: 'gone', loader: null }); await settle(); assert.match(bad(), /artık yok/); q('.gkol-x').onclick(); await r;
 r = openRoom(start); await settle(); all('.gkol-tabs button')[1].onclick(); field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); q('.gkol-x').onclick(); await r;
 // loaded again in flight with a session that has ended: signs in, and is in the room
@@ -149,10 +152,10 @@ const dropper = () => all('.gkol-link').find((b) => b.textContent === 'Üyeliği
 r = openRoom(start); await settle(); let drop = dropper(); await drop.onclick(); await drop.onclick(); assert.ok(pool.users.has('ece@mail.example'), 'a double click deletes nothing'); assert.match(drop.textContent, /yeniden bas/); assert.match(bad(), /yeniden bas/, 'said aloud too');
 for (let i = 0; i < 5; i++) { await new Promise((f) => setTimeout(f, 300)); await drop.onclick(); } assert.ok(pool.users.has('ece@mail.example'), 'nor do quick ones one after another');
 { let held = 0; for (const [repeat, key] of [[true, 'Enter'], [false, 'Enter'], [true, 'Tab']]) drop.onkeydown({ repeat, key, preventDefault() { held++; } }); assert.equal(held, 1, 'nor a key held down'); }
-await later(); cut = true; { const p = drop.onclick(); assert.equal(drop.textContent, 'Siliniyor…'); sent.length = 0; await press(); assert.equal(sent.length, 0, 'nobody flies off meanwhile'); await p; } cut = false; assert.equal(drop.textContent, 'Üyeliği sil'); assert.match(bad(), /ulaşılamıyor/); await later(); await drop.onclick(); assert.match(drop.textContent, /yeniden bas/, 'asked again after a failure'); assert.equal(title(), 'Oda aç'); await later(); slow = true; await drop.onclick(); slow = false; assert.match(bad(), /Çok fazla deneme/); await drop.onclick(); await later(); pool.refresh.clear(); t += 7200e3; await drop.onclick(); await settle(); assert.ok(pool.users.has('ece@mail.example')); assert.equal(title(), 'Giriş yap'); assert.match(bad(), /silinemedi/);
+await later(); cut = true; { const p = drop.onclick(); assert.equal(drop.textContent, 'Siliniyor…'); sent.length = 0; await press(); assert.equal(sent.length, 0, 'nobody flies off meanwhile'); await p; } cut = false; assert.equal(drop.textContent, 'Üyeliği sil'); assert.match(bad(), /ulaşılamıyor/); await later(); await drop.onclick(); assert.match(drop.textContent, /yeniden bas/, 'asked again after a failure'); assert.equal(title(), 'Oda aç'); await later(); slow = true; await drop.onclick(); slow = false; assert.match(bad(), /Çok fazla deneme/); await drop.onclick(); await later(); pool.refresh.clear(); t += 7200e3; await drop.onclick(); await settle(); assert.ok(pool.users.has('ece@mail.example')); assert.equal(title(), 'Giriş yap'); assert.match(bad(), /Girişin kapanmış/);
 field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç');
-drop = dropper(); await drop.onclick(); await later(); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(await r, null);
+drop = dropper(); await drop.onclick(); await later(); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(bad(), 'Üyeliğin silindi.'); assert.equal(all('input').length, 0); sent.length = 0; await press(); assert.equal(await r, null); assert.equal(sent.length, 0);
 r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
-assert.ok(waits.length > 20 && waits.every((ms) => ms <= 10000) && waits.filter((ms) => ms > 5000).length < 20, 'every question is given up, all but the codes before the line to the room is');
+assert.ok(waits.length > 20 && waits.every((ms) => ms <= 20000) && waits.filter((ms) => ms > 5000).length < 20, 'every question is given up, all but the codes before the line to the room is');
 console.log('online-member ok');
 process.exit(0);

@@ -50,10 +50,11 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   const goBtn = el('button', 'gkol-go', foot, blocked ? (again ? $t('Yeniden dene') : $t('Menüye dön')) : go); goBtn.type = 'submit';
   if (blocked) for (const f of form.querySelectorAll('fieldset')) f.remove();      // (nothing to fill in)
   return run((finish, over) => {
-    let busy = false;
+    let busy = false, gone = false;      // gone: the membership was deleted
     close.onclick = () => finish(null);
     form.onsubmit = async (e) => {
       e.preventDefault();
+      if (gone) { finish({ left: true }); return; }
       if (blocked) { if (again) location.reload(); else finish(null); return; }
       if (busy) return;
       const checked = cleanName(nameIn.value);
@@ -85,7 +86,11 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
         if (!asked) { drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); bad.textContent = $t('Üyeliğini silmek için “Silmek için yeniden bas” yazısına bas. Silinen üyelik geri gelmez.'); return; }
         if (sure - asked < SURE_MS) return;
         busy = true; bad.textContent = ''; drop.textContent = $t('Siliniyor…'); drop.setAttribute('aria-disabled', 'true');
-        try { await members.remove(); finish({ left: true }); } catch (e) {
+        try {
+          await members.remove(); if (over()) return;
+          gone = true; for (const f of form.querySelectorAll('fieldset')) f.remove();
+          bad.classList.add('gkol-good'); bad.textContent = $t('Üyeliğin silindi.'); goBtn.textContent = $t('Kapat'); goBtn.focus({ preventScroll: true });
+        } catch (e) {
           if (!members.now) { finish({ out: 'not-deleted' }); return; }
           busy = false; sure = 0; drop.textContent = name; drop.setAttribute('aria-disabled', 'false'); bad.textContent = whyText(e.why === 'line' ? 'silent' : e.why);
         }
@@ -111,7 +116,9 @@ export async function openRoom(wish, why) {
 
 export async function enterRoom(wish, why) {
   const { room, aircraftId, loader } = wish, last = lastEntry(room);
-  let info = null, blocked = '', again = false, who = {};
+  let info = null, blocked = '', again = false, who = {}, signed = false;
+  // (a member may be in the full room already, on another device: the room server knows, and tells whoever is not)
+  try { signed = !!(ROOM_RE.test(room) && (await theMembers())?.now); } catch { /* look() says it */ }
   const look = async () => {
     info = null; blocked = ''; again = false;
     if (!ROOM_RE.test(room)) blocked = whyText('gone');
@@ -119,7 +126,7 @@ export async function enterRoom(wish, why) {
       const res = await fetch(roomsUrl(room), { cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS) });
       if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(!again ? 'gone' : res.status === 403 ? 'outside' : 'silent'); }
     } catch { again = true; blocked = whyText('silent'); }
-    if (info && !info.free && !last) { again = true; blocked = whyText('full'); }
+    if (info && !info.free && !last && !signed) { again = true; blocked = whyText('full'); }
   };
   await look();
   // (nobody signs up for a room that is gone or full)

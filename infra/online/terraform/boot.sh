@@ -115,8 +115,9 @@ cat > /usr/local/bin/online-update <<'C'
 #!/bin/bash
 set -euo pipefail
 export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+exec 9> /run/online-update.lock; flock 9
 cd /opt/online
-aws s3 cp "s3://${bucket}/releases/server.mjs" server.new --only-show-errors
+for i in 1 2 3 4 5; do aws s3 cp "s3://${bucket}/releases/server.mjs" server.new --only-show-errors && break; [ $i != 5 ] || exit 1; sleep 5; done
 /usr/bin/node-22 --check --input-type=module < server.new
 [ ! -e server.mjs ] || cp server.mjs server.old
 mv server.new server.mjs
@@ -166,6 +167,8 @@ if curl -sf -m 10 https://${host}/health >/dev/null; then
     aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Answers --value 1
   fi
 fi
+# (it could not be fetched when the machine was set up, or there was none yet)
+[ -e /opt/online/server.mjs ] || timeout 120 /usr/local/bin/online-update
 # Ten minutes without the program on a machine where it has run: a new machine. (Where it never ran, the next one would be no better.)
 if curl -sf -m 5 http://127.0.0.1:8080/health >/dev/null; then echo 0 > /run/online-silent
 else

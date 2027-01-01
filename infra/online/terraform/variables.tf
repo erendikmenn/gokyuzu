@@ -65,8 +65,13 @@ variable "mail_from" {
 }
 variable "signups" {
   type        = number
-  default     = 300
-  description = "New members in ten minutes, from everywhere together (signup.tf)."
+  default     = 100
+  description = "New members, repeated codes and new names in ten minutes, from everywhere together (signup.tf)."
+}
+variable "bounces" {
+  type        = object({ hour = number, day = number })
+  default     = { hour = 15, day = 50 }
+  description = "Codes that come back: more than these, and the pool sends no mail until somebody turns it on again (mail.tf)."
 }
 variable "log_days" {
   type    = number

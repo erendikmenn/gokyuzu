@@ -65,5 +65,18 @@ try {
   // the room knows the member, not only the name: on another device, without the place's token, the same place
   const d = await line(); let went = 0; a.on('close', (x) => { went = x; }); enter(d, { create: undefined, room: a.said[1].room, session: token() }); await until(() => d.said.length); assert.deepEqual([d.said[0].type, d.said[0].slot], ['welcome', a.said[1].slot]); await until(() => went); assert.equal(went, 4001);
   d.close(); b.close();
+  // nobody is kept out by lines that never come in, from however many addresses: the oldest of them gives way
+  { const from = async (ip) => { const ws = new WebSocket(`ws://${base}/online`, { headers: { ...headers, 'X-Forwarded-For': ip } }); ws.on('error', () => {}); await once(ws, 'open'); return ws; }, held = []; for (let i = 0; i < 25; i++) held.push(...await Promise.all(Array.from({ length: 16 }, () => from(`198.51.100.${i + 1}`))));
+    const shut = Promise.race(held.slice(0, 16).map((w) => once(w, 'close'))), late = await from('192.0.2.7'); late.said = []; late.on('message', (x) => late.said.push(JSON.parse(x))); await shut; assert.ok(held.slice(16).every((w) => w.readyState === w.OPEN)); enter(late, { session: 'x' }); await until(() => late.said.length); assert.equal(late.said[0].why, 'member', 'and it is listened to'); for (const w of [...held, late]) w.terminate(); }
 } finally { run.kill(); keys.close(); }
+// ---- one address holds four rooms at most, whoever its members are
+{
+  const keys2 = http.createServer((q, r) => r.end(JSON.stringify({ keys: [jwk(good, 'a')] }))); keys2.listen(0, '127.0.0.1'); await once(keys2, 'listening'); const iss = `http://127.0.0.1:${keys2.address().port}`;
+  const two = spawn(process.execPath, [main], { env: { ...env, ROOMS: '10', AUTH_ISSUER: iss, AUTH_CLIENT: 'app' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await once(two.stdout, 'data'); const told = [], lines = [];
+    for (let i = 0; i < 5; i++) { const ws = new WebSocket(`ws://127.0.0.1:${port}/online`, { headers: { Origin: SITE, 'X-Forwarded-For': '203.0.113.9' } }); await once(ws, 'open'); lines.push(ws); ws.send(JSON.stringify({ type: 'enter', version: VERSION, name: 'x', aircraft: 'f16', mode: 'armed', create: { map: 'sf', night: false, spawn: 'x' }, session: token({ iss, sub: `m-${i}` }) })); const [m] = await once(ws, 'message'); told.push(JSON.parse(m).why || 'in'); }
+    assert.deepEqual(told, ['in', 'in', 'in', 'in', 'busy']); for (const w of lines) w.terminate();
+  } finally { two.kill(); keys2.close(); }
+}
 console.log('online-public ok');

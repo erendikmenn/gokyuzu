@@ -77,9 +77,8 @@ resource "aws_wafv2_web_acl" "members" {
           evaluation_window_sec = 600
           aggregate_key_type    = rule.value.by
           scope_down_statement { # (not the browser's own question before each call, OPTIONS: it has no such header)
-            byte_match_statement {
-              search_string         = rule.value.what
-              positional_constraint = rule.value.where
+            regex_match_statement {
+              regex_string = "^awscognitoidentityproviderservice\\.(${rule.value.what})$"
               field_to_match {
                 single_header { name = "x-amz-target" }
               }
@@ -110,12 +109,14 @@ resource "aws_wafv2_web_acl" "members" {
   }
 }
 
-# In ten minutes. A school or a mobile network is one address: twenty new members from it, and some hundred signing in.
+# In ten minutes. A school or a mobile network is one address: some thirty new members from it, and a hundred signing in or renewed.
+# The first three calls send a mail to any address somebody types (the third when a member changes theirs), so they share one limit: a
+# mail that comes back counts against the whole account (mail.tf).
 locals {
   asks = [
-    { name = "sign-up", by = "IP", what = ".signup", where = "ENDS_WITH", limit = 20 },
-    { name = "sign-up-all", by = "CONSTANT", what = ".signup", where = "ENDS_WITH", limit = var.signups },
-    { name = "any", by = "IP", what = "awscognito", where = "STARTS_WITH", limit = 600 },
+    { name = "mail", by = "IP", what = "signup|resendconfirmationcode|updateuserattributes", limit = 30 },
+    { name = "mail-all", by = "CONSTANT", what = "signup|resendconfirmationcode|updateuserattributes", limit = var.signups },
+    { name = "sign-in", by = "IP", what = "initiateauth", limit = 100 },
   ]
 }
 
