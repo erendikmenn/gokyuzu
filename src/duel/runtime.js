@@ -15,7 +15,7 @@ export function createDuel(ctx) {
   // statistics: start, win / lose / draw (why, score, seconds), quit = the page was left or the round restarted
   const area=ctx.map==='tr'?String(state.spawn?.city||'').toLowerCase():ctx.map;
   const track=(st,more)=>trackEvent('duel',{st,lv:level,ar:area,ac:state.choice?.aircraftId,...more});
-  const quit=why=>{if(phase==='run'||phase==='countdown'||phase==='impact')track('quit',{why,sec:Math.round(match.elapsed)});};
+  const quit=why=>{if(phase==='run'||phase==='countdown')track('quit',{why,sec:Math.round(match.elapsed)});};
   window.addEventListener('pagehide',()=>quit('page'));
   const record=readRecord(store);
   const racer=createRacer(scene,touch,ctx.camera);
@@ -23,7 +23,7 @@ export function createDuel(ctx) {
   const dir=new THREE.Vector3();
   const p={};
   let phase='loading', match, countdown=0, aftermath=0;
-  let replay=false, placed=false;
+  let replay=false, placed=false, awards;
   let seed=roundNumber(state.choice.round??1+Math.floor(Math.random()*9999));
   const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || state.warming || state.leaving || document.hidden);
   const hud=duelOverlay({...ctx,onPlay:play,onNew:()=>{seed=newRound(seed);play();},onCommand:command});
@@ -95,12 +95,14 @@ export function createDuel(ctx) {
     if (action==='fire') fire(match,p);
     if (action==='flare') flare(match,p);
   }
-  function finish() {
-    phase='result';stop(true);
+  function saveResult() {
     const r=match.result;
     track(r.winner==='you'?'win':r.winner==='draw'?'draw':'lose',{why:r.reason,sc:`${r.score}-${r.rivalScore}`,sec:Math.round(r.seconds)});
-    const awards=finishRecord(record,match.result);
+    awards=finishRecord(record,match.result);
     try{localStorage.setItem(store,JSON.stringify(record));}catch{/* private mode */}
+  }
+  function finish() {
+    phase='result';stop(true);
     hud.cards(match,record,awards);
   }
   function key(e) {
@@ -179,6 +181,8 @@ export function createDuel(ctx) {
       stepFrame(match,dt,currentPlayer,sampleFloor);
       racer.update(match.bot,match.elapsed);
       effects.update(match,match.elapsed-before);
+      // Credit the outcome at impact. Only the card waits for the animation.
+      if (match.result) saveResult();
       if (match.result?.reason==='down' && ctx.webgl) {
         phase='impact';aftermath=0;
         hud.draw(match,p);

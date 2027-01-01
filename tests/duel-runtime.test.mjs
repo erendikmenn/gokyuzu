@@ -20,7 +20,7 @@ const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 /** A flight and a page around one duel. `steer(p, bot, dt)` flies the player: p = { x, y, z, heading, pitch, speed }. */
-function game({ level = 'normal', round = 7, touch = false, autoStart = false, ammo, steer = () => {}, store } = {}) {
+function game({ level = 'normal', round = 7, touch = false, autoStart = false, ammo, webgl=false, steer = () => {}, store } = {}) {
   for (const n of [...document.body.children]) n.remove();
   page.window._l = [];
   if (store !== undefined) page.store.set(`gokyuzu.duel.v1.${level}`, store);
@@ -40,7 +40,7 @@ function game({ level = 'normal', round = 7, touch = false, autoStart = false, a
   const state = g.state = { view, spawn, paused: false, helpVisible: false, navMap: { isOpen: false }, world: { terrain: { getHeight: () => 40 } }, settings: { assist: true },
     def: { id: 'f16', spec: { spawnSpeed: 180 } }, choice: { aircraftId: 'f16', round, duelAmmo:ammo }, simHost: { afterSync: (f) => f() }, cameraRig: { view: 'chase', select(v) { g.cameraView = v; } } };
   view.reset({ ...spawn, speed: 180 });
-  const duel = g.duel = createDuel({ state, scene: new THREE.Scene(), camera, input: { setExtraBindings(b) { g.bindings = b; } }, touch, level, map: 'ist', autoStart,
+  const duel = g.duel = createDuel({ state, scene: new THREE.Scene(), camera, input: { setExtraBindings(b) { g.bindings = b; } }, touch, level, webgl, map: 'ist', autoStart,
     audio: { setPaused(v) { g.pausedAudio = v; }, play(n) { g.sounds.push(n); } }, goToMenu() { g.menu++; }, resetFlight() { g.resets++; duel.resetFlight(); } });
   g.frame = (dt = 1 / 60) => {   // as main.js: a held flight stands still, the duel comes after the flight's step
     if (!state.paused && !duel.hold) { steer(p, duel.match.bot, dt, g); p.x += Math.sin(p.heading) * Math.cos(p.pitch) * p.speed * dt; p.z -= Math.cos(p.heading) * Math.cos(p.pitch) * p.speed * dt; p.y += Math.sin(p.pitch) * p.speed * dt; g.sync(); }
@@ -154,6 +154,19 @@ const hunter = (p, b, dt) => {
   check('touch salvo and impact',g.duel.status().flares===5 && g.duel.match.score===IR_DAMAGE);
   g.state.view.crashed = true; g.frame();
   check('a crash loses the round, and the crash card of free flight stays away', g.duel.phase === 'result' && g.duel.match.result.winner === 'bot' && g.duel.match.result.reason === 'crash' && g.duel.claimCrash() === true);
+}
+
+// Leaving or restarting during the last explosion cannot erase a kill.
+{
+  const g=game({level:'easy',autoStart:true,steer:hunter,webgl:true,store:'{}'});
+  g.duel.begin();g.fly(3);
+  g.key('Digit1');
+  for(let i=0;i<360 && g.duel.phase==='run';i++) g.frame();
+  const saved=()=>JSON.parse(page.store.get('gokyuzu.duel.v1.easy'));
+  check('the shootdown is credited before the result card',g.duel.phase==='impact' && saved()?.wins===1);
+  page.window.dispatchEvent(new Ev('pagehide'));
+  g.duel.resetFlight();
+  check('reset during impact retains the single win',saved()?.played===1 && saved()?.wins===1);
 }
 
 // ---- the statistics ------------------------------------------------------------------------------------------------------
