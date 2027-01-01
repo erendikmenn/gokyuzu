@@ -1,0 +1,129 @@
+// Free-flight stores only. The mission, duel and multiplayer controllers keep their own keys and rules.
+import { $t } from '../i18n/index.js';
+import { shared } from '../ui/shared.js';
+import { el } from '../ui/util.js';
+import { injectCSS } from '../ui/styles.js';
+import { shortName } from '../avionics/stores-page.js';
+import { showRemaining } from './hang.js';
+import { changeLoad } from './loaded-spec.js';
+import { createFx } from './fx/index.js';
+import { createFxSound } from './fx/sound.js';
+import { powered, releasedStores } from './released.js';
+
+const CSS = `
+.gkw:not([hidden]) { display: flex; position: absolute; right: calc(14px * var(--ps)); top: calc(106px * var(--ps));
+  padding: 3px; gap: 4px; background: rgba(6,14,24,.82); border: 1px solid #ffffff29; border-radius: 12px;
+  box-shadow: 0 5px 16px #0003; pointer-events: auto; }
+.gkw button { display:flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; touch-action:manipulation;
+  font: 700 clamp(11px, calc(13px * var(--ps)), 16px) var(--gk-sans); color:var(--gk-fg);
+  border:0; background:transparent; border-radius:8px; min-height:32px; padding: 0 8px; }
+.gkw kbd { background:#ffffff12; border:1px solid #ffffff26; border-radius:4px; padding:1px 4px; font:600 11px var(--gk-mono); }
+.gkw b { color:var(--gk-teal); font:700 1em var(--gk-mono); }
+.gkw .gkw-fire { background:#ff8a432b; color:#ffb583; box-shadow:inset 0 0 0 1px #ff9c6652; }
+.gkw button:enabled:hover { background:#ffffff20; }
+.gkw .gkw-fire:enabled:active { color:#14181d; background:#ffac73; }
+.gkw button:focus-visible { outline:2px solid var(--gk-teal); }
+.gkw button:disabled { cursor:default; }
+.gkw .gkw-fire:disabled { opacity:.55; }
+.gk-touch .gkw { top:auto; bottom:var(--gkx-arms-b); right:var(--gkx-arms-r); }
+.gk-touch .gkw button { min-height:42px; padding:0 7px; font-size:11px; gap:4px; }
+.gk-touch .gkw kbd { display:none; }
+.gk-touch .gkw-select:enabled::after { content:'↻'; color:var(--gk-dim); font-size:15px; }
+`;
+
+export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl }) {
+  const s = state.stores;
+  const fx = webgl ? createFx(scene, { quality, camera }) : null;
+  const rounds = releasedStores({ scene, world: state.world, holy, fx });
+  // A direct link or a muted start may have no AudioContext until the first gesture.
+  let sound, soundFailed = false;
+  function connectSound() {
+    if (sound || soundFailed || !audio.context || !audio.input) return;
+    try {
+      sound = createFxSound({ context: audio.context, out: audio.input, phone: quality.deviceClass === 'phone' });
+      sound.ready.catch(e => console.warn('[stores] sound buffers', e));
+      rounds.setSound(sound);
+    } catch (e) {
+      soundFailed = true;
+      console.warn('[stores] sound unavailable', e);
+    }
+  }
+  connectSound();
+  const blocked = () => !state.readyAt || state.halted || state.leaving || state.paused || state.warming || state.view.crashed ||
+    state.helpVisible || state.navMap.isOpen || state.ffc?.panel?.isOpen || shared.modalOpen || state.simHost.resetting ||
+    state.mission || state.duel || state.online || state.unarmed || state.refuel?.filming;
+  injectCSS('gkw', CSS);
+  const bar = el('div', 'gkw', hud.element);
+  bar.hidden = true;
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', $t('Mühimmat'));
+  const select = el('button', 'gkw-select', bar);
+  select.title = $t('Sıradaki mühimmat');
+  select.setAttribute('aria-keyshortcuts', 'F7');
+  const name = el('span', null, select), count = el('b', null, select);
+  el('kbd', null, select, 'F7');
+  const fire = el('button', 'gkw-fire', bar), label = el('span', null, fire);
+  fire.title = $t('Füze ateşle veya bomba bırak') + ' (Backspace)';
+  fire.setAttribute('aria-keyshortcuts', 'Backspace');
+  el('kbd', null, fire, '⌫');
+  for (const b of [select, fire]) {
+    b.type = 'button';
+    b.addEventListener('mousedown', e => e.preventDefault());
+  }
+
+  function draw() {
+    const a = s.selected;
+    name.textContent = a ? shortName(a.name) : $t('Mühimmat bitti');
+    count.textContent = a ? '×' + a.count : '';
+    label.textContent = !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
+    select.disabled = !a || s.typesLeft < 2;
+    fire.disabled = !a;
+  }
+  draw();
+  function sync() {
+    state.view.command('stores', s.flight);
+    // The worker owns a separate copy. Keep the cockpit's copy in step with it.
+    if (state.simHost.kind === 'worker') changeLoad(state.def.spec, s.flight);
+    for (const rig of [state.rig, state.upgrade?.rig]) showRemaining(rig?.object.getObjectByName('stores_lod'), s.load, s.spent);
+    draw();
+  }
+  function cycle() {
+    if (blocked()) return;
+    if (!select.disabled && s.next()) { audio.play('switch'); draw(); hud.showMessage(s.selected.name + ' ×' + s.selected.count, 1300); }
+  }
+  function release() {
+    if (blocked()) return;
+    const f = state.view, p = f.position;
+    if (!s.selected) return hud.showMessage($t('Mühimmat bitti'), 1500);
+    if (f.onGround) return hud.showMessage($t('Yalnızca havada ateş edebilirsin.'), 2000);
+    if (holy(p.x, p.z)) return hud.showMessage($t('Kutsal yerlerin yakınında silahlar kapalı.'), 3000);
+    connectSound();
+    sound?.update(camera, f.velocity, state.cameraRig.view === 'cockpit', 0);
+    const what = shortName(s.selected.name), piece = s.take();
+    sync();
+    rounds.launch(piece, f, s.gltf);
+    hud.showMessage(what + ' · ' + (powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı')), 1100);
+  }
+  function key(e) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
+        e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || blocked()) return;
+    if (e.code !== 'F7' && e.code !== 'Backspace') return;
+    e.preventDefault();
+    if (!e.repeat) (e.code === 'F7' ? cycle : release)();
+  }
+  window.addEventListener('keydown', key);
+  select.addEventListener('click', cycle);
+  fire.addEventListener('click', release);
+  return {
+    prepare: () => fx?.prepare(state.renderer),
+    get count() { return rounds.count; },
+    update(dt) {
+      if (!sound) connectSound();
+      const hide = !!blocked() || hud.mode === 'off';
+      if (bar.hidden !== hide) bar.hidden = hide;
+      rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
+    },
+    reset() { rounds.clear(); s.reset(); sync(); },
+    dispose() { window.removeEventListener('keydown', key); bar.remove(); rounds.dispose(); },
+  };
+}

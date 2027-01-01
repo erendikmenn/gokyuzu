@@ -770,6 +770,10 @@ function createControls(hudRoot, { input, hud, getState }) {
     html.setProperty('--gkx-slot-t', `${Math.round(slotT)}px`);
     html.setProperty('--gkx-slot-s', `${B}px`);
     const colLeft = rt && rt.width > 0 ? rt.left : W - R - sw - gap - 70 * u;
+    // Above flaps and gear, clear of the altitude tape on a short screen.
+    const armsRight = rt && rt.bottom > row1 - gap - 56 ? colLeft - gap : colR + B;
+    html.setProperty('--gkx-arms-r', `${Math.round(W - armsRight)}px`);
+    html.setProperty('--gkx-arms-b', `${Math.round(H - row1 + gap)}px`);
     const sx1 = Math.min(colLeft, heli ? colR : colL) - gap;
     const ring = st.hx + st.R + 16 * u;
     const sx0 = Math.max(ring, Math.min(zW + gap, sx1 - 260 * u));

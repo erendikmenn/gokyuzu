@@ -348,6 +348,10 @@ function flightShortcuts() {
   if (state.refuel) rows.push(...state.refuel.shortcuts);
   if (ffc && ffc.panel) rows.push({ keys:'Enter', touch:$t('GÖREV'), label:$t('Serbest uçuş görevleri listesini aç veya kapat') });
   if (state.def?.spec.load) rows.push({ keys: 'F6', label: $t('Kokpit ekranında takılı yükler: aç / kapat') });
+  if (state.weapons) {
+    rows.push({ keys: 'F7', touch: $t('Mühimmat'), label: $t('Sıradaki mühimmat') });
+    rows.push({ keys: 'Backspace', touch: $t('ATEŞ') + ' / ' + $t('BIRAK'), label: $t('Füze ateşle veya bomba bırak') });
+  }
   input.setExtraBindings(rows);
 }
 // the cockpit's stores page (src/avionics/stores-page.js), only while something is carried
@@ -520,7 +524,7 @@ async function start() {
   // The mountains along the way, before the world reads the runway ends (it waits a few seconds at most).
   const reliefP = !spawn.final && !plan && !choice.duel && map.module?.prepareRoute?.(choice.aircraftId);
   const armed = !roomClient || roomClient.players.find((p) => p.slot === roomClient.slot)?.mode === 'armed';   // (in a room only an armed aircraft takes the chosen load)
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: roomClient ? !armed : !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || choice.duel || !armed ? '' : choice.stores || '' });   // (plan.paint: instead of the standard paint only)
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, restoring: !!resumed, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: roomClient ? !armed : !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || choice.duel || !armed ? '' : choice.stores || '' });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   await reliefP;
   if (!state.world) {
@@ -646,6 +650,17 @@ async function start() {
     await inTime(prepareGround(), 8000);
   }
   loading.setProgress(0.95, $t('Görüntü hazırlanıyor'));
+  if (state.stores?.armed && !roomClient && !state.mission && !state.duel) {
+    try {
+      const { createWeapons } = await loadCode(() => import('../weapons/flight.js'));
+      state.weapons = createWeapons({ state, scene, camera, hud, audio, quality, webgl: !backend.isNode,
+        holy: (x, z) => !!activeMap().module?.holy?.(x, z) });
+      await inTime(state.weapons.prepare());
+    } catch (e) {
+      console.warn('[stores] release effects', e);
+      if (!state.weapons) sayStores($t('Silah kontrolleri yüklenemedi.'));
+    }
+  }
   if (state.engineSmoke) compileInScene(state.engineSmoke.smoke.mesh).catch(() => {});   // (first drawn on the take-off run)
   await prewarm();
   checkCruiseMap();
@@ -759,7 +774,7 @@ function hangStores(rig, late = false) {
   const s = state.stores;
   if (!s) return;
   s.rig = rig;
-  const group = s.hang(rig, s.aircraft, s.load, s.gltf);
+  const group = s.hang(rig, s.aircraft, s.load, s.gltf, s.spent);
   if (group) group.visible = !state.unarmed;
   if (!group || !late) return;   // (else with the whole aircraft)
   if (state.night) rig.object.userData.nightDress?.(group);
@@ -785,14 +800,14 @@ async function fetchStores(s, url) {
 function sayStores(text) { if (state.readyAt) hud.showMessage(text, 8500); else state.storesNote = text; }
 /** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
-async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, stores = '' }) {
+async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, restoring = false, stores = '' }) {
   const def = await loadAircraftDefinition(id);
   // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed chunk: the aircraft as it is, and said
-  const storesP = stores && stores !== 'sade' && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(({ hang, isDrawn, STORES_URL, readLoad, writeLoad, overweight, flightLoad }) => {
-    const load = readLoad(def.id, stores);
+  const storesP = stores && stores !== 'sade' && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(({ hang, isDrawn, STORES_URL, inventory, overweight }) => {
+    const s = inventory(def.id, stores, restoring), load = s?.load;
     if (load && overweight(def.spec, def.id, load) > 0) { sayStores($t('Seçilen yük bu uçak için fazla ağır: yüksüz uçuyorsun.')); return null; }   // (a link; the menu does not offer it)
     if (!load) return null;
-    const s = { id: stores, text: writeLoad(load), aircraft: def.id, load, flight: flightLoad(def.id, load), hang, url: isDrawn(def.id, load) ? STORES_URL : null, gltf: null, rig: null };
+    Object.assign(s, { id: stores, hang, url: s.armed || isDrawn(def.id, load) ? STORES_URL : null, gltf: null, rig: null });
     return s;
   }).catch((e) => { console.warn('[app] stores unavailable:', e && e.message); sayStores($t('Yük takılamadı: yüksüz uçuyorsun.')); return null; }) : null;
   // The aircraft before the world, for the cards that shade triangle by triangle. No stencil attachment, no extra draw, no
@@ -1694,6 +1709,7 @@ function checkDisplayTip(fv, dt) {
 
 let placeAt = null;   // (online: next to another player instead of at the start)
 function resetFlight() {
+  state.weapons?.reset();
   storesPage.on = false;
   legMetrics?.restart();
   if (state.longHaulUsed) clearResume();
@@ -2067,6 +2083,7 @@ function simulate(dt, t0) {
     cameraRig.update(rdt, fv);
     const apronView=state.groundOps?.film(cameraRig,camera);
     guardCamera();   // robustness hook
+    state.weapons?.update(effectDt);
     state.online?.show(frameAt, rdt);
     const view = apronView || state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
     rig.setView(view);
