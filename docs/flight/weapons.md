@@ -41,8 +41,17 @@ advance with voices off. Changing or cancelling a request interrupts the previou
 warnings take priority. If ground service finishes during the readback, its report waits for the base
 to confirm the load.
 
-The return button shows the base code, bearing and distance. Press **J** to see the aircraft and the
-rearm field together. A dashed yellow line leads to the runway marked with a ring and the base code.
+After sending a request, follow the green **RTB** cue. The chevrons point toward the shortest
+turn from the aircraft's nose. The number beside them is how far to turn. For example, a right
+chevron with 20° means turn right 20°. The **F9** button shows the base code, absolute bearing
+on the screen compass and distance.
+
+When the runway enters view, a hollow diamond marks its centre. Once aligned, the cue shows
+remaining distance in kilometres. The bearing marker on the heading tape follows the same field.
+The F-16, F-4 and KAAN show **RTB** on their cockpit glass. The turn cue clears over the runway
+centre and on touchdown at the selected field.
+
+Press **J** to see the aircraft and the rearm field together. A dashed yellow line leads to the runway marked with a ring and the base code.
 Both the chart and the minimap show a direction arrow when the field is out of view. The marker leaves
 your flight plan and autopilot settings alone. It clears on cancellation, delivery or flight reset.
 
@@ -73,6 +82,7 @@ The preview uses a sample field and plays audio only on request.
 | Motion and impacts | `src/weapons/released.js`, [effects](weapons-fx.md) |
 | Base selection and ground service | `src/weapons/rearm.js`, `src/maps/world/catalog.js` |
 | Requests and station diagram | `src/weapons/rearm-panel.js`, `rearm-menu.js` |
+| Return steering | `src/avionics/return-cue.js`, `src/weapons/return-hud.js`, `src/ui/hud.js` |
 | Pilot and base calls | `src/weapons/rearm-calls.js`, `rearm-radio.js`, `rearm.mp3` |
 | HUD messages | `src/weapons/annunciator.js` |
 | Hung on the aircraft | `src/weapons/hang.js` |
