@@ -146,9 +146,10 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       if(whole){dims.height=whole;dims.base=0;palaces.push({rings,height:whole,slim});}
       // Keep a distant skyline first. A small stable variation prevents
       // identical one-storey neighbours from disappearing in source order.
-      // The height of an infilled outline is a guess: such a house comes among
-      // those of unknown height (5 m), after what the map knows to be higher.
-      const known=tags.source===infill?5:Math.max(4,dims.height);
+      // The height of an infilled outline is a guess, and a full tile ends with
+      // the last ones. Such a house counts as 1 m high, or it would take the
+      // place of old quarters whose houses have no height either (5 m).
+      const known=tags.source===infill?1:Math.max(4,dims.height);
       const score=Math.sqrt(area)*known*(.8+(key&255)/640);
       // The score keeps the height of the source: its order is the rank in
       // the skyline archive, which has the station as well.

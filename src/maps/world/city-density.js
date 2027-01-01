@@ -11,6 +11,14 @@ export function cityPrefix(total,range) {
   return Math.min(total,Math.max(keep,Math.ceil(total*Math.pow(inner/range,power))));
 }
 
+// The infill makes some towns several times as dense, which costs a weak card
+// its 60 frames per second. In such a tile it sees the small buildings from
+// less far, in the densest from about 900 m on. Other tiles stay as they are.
+const weak=new Set(['integrated','entry']),dense=1600;
+export function tileScale(scale,{added,ends},deviceClass) {
+  return added&&ends.length>dense&&weak.has(deviceClass)?scale*Math.pow(dense/ends.length,1/power):scale;
+}
+
 // How many buildings of the skyline archive the first n of a tile stand for.
 // The two lists differ only in a tile with a palace or an underground station
 // (city-footprints.js).

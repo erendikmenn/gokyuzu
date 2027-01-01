@@ -16,9 +16,9 @@ const rank=(i,w,list)=>at(i)(order(...list).map(x=>Math.round(x-w*span/extent/2)
 const w=102,guess={render_height:16,source};
 assert.ok(rank(1,w,[[w,guess],[w,{render_height:10}]])<rank(0,w,[[w,guess],[w,{render_height:10}]]),'a known height first');
 assert.equal(rank(0,w,[[w,{render_height:16}],[w,{render_height:10}]]),0,'the map itself by height');
-const wide=[[w,{}],[2*w,guess]];
-assert.equal(order(...wide).length,2);
-assert.ok(order(...wide)[0]>order(...wide)[1],'the larger of two unknown ones first');
+assert.equal(rank(1,w,[[1.5*w,guess],[w,{}]]),0,'a house of unknown height too');
+const wide=[[w,guess],[2*w,guess]];
+assert.ok(order(...wide)[0]>order(...wide)[1],'the larger of two guessed ones first');
 const [house]=footprints({length:1,extent,feature:()=>({type:3,properties:guess,loadGeometry:()=>[box(100,w)]})},span,8192,8192,cityZones({},span),false);
 assert.equal(house.height,16,'its height stays');
 assert.equal(rank(0,w,[[w,{...guess,source:'Microsoft'}],[w,{render_height:10}]]),0,'a measured height of another source counts');

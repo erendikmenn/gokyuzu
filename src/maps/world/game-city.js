@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
-import { archived,cityPrefix,radialCoverage } from './city-density.js';
+import { archived,cityPrefix,radialCoverage,tileScale } from './city-density.js';
 import { gradeBounds } from './grade-bounds.js';
 import { extendWalls, fitToGrade, followGrade, markWalls, settledSurface } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
@@ -232,7 +232,8 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       const range=Math.hypot(distance,agl)/scale;
       entry.distance=distance;
       entry.near=range<1300;
-      entry.target=cityPrefix(entry.ends.length,range);
+      entry.scale=tileScale(scale,entry.source,ctx.quality?.deviceClass);
+      entry.target=cityPrefix(entry.ends.length,range*scale/entry.scale);
       resize(entry);
       covered.set(entry.key,archived(entry.source,Math.min(entry.ready,entry.target)));
       visible.push(entry);
@@ -277,7 +278,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       if(e.distant)e.mesh.geometry.setDrawRange(start,e.ends[n-1]-start);
       e.mesh.material=materials.select(e.near);
       e.mesh.castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
-      const skip=e.distant?0:radialCoverage(e,n,agl,scale);
+      const skip=e.distant?0:radialCoverage(e,n,agl,e.scale);
       const count=e.mesh.geometry.drawRange.count;
       const mask=skip?e.mesh.geometry.userData.visibility.mask:null;
       units+=roofs.update(e,n,mask,agl,scale,clock);
