@@ -39,7 +39,7 @@ for(const r of regions) {
   // The red of a tiled roof is either in its picture or in its tints. A red
   // tint over red tiles is as wrong as slate over them.
   const roof=r.cells[7],neutral=roof.tints.every(t=>t[0]<1.5*t[2]);
-  assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|clay|telha|canal)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
+  assert.equal(!!r.clay,neutral&&/_(tiles|pantiles|coppi|teja|terrat|azotea|clay|telha|canal)$/.test(roof.name),r.id+' says whether the picture of its roof is red');
   for(const use of ['old','modern','houses','commerce','civic'])
     assert.ok(r[use].length&&r[use].every(c=>c&&c.index<cells.length+6),r.id+' '+use);
   assert.ok(r.age>=0&&r.age<=1&&r.rear?.index>=cells.length&&r.pitched.every(v=>v>0),r.id+' complete');
@@ -207,13 +207,27 @@ for(const [id,towns] of Object.entries({
     Uzhhorod 48.62,22.29; Osijek 45.555,18.695; Gagra 43.28,40.27;
     Chiasso 45.832,9.031; Stabio 45.85,8.937; Mendrisio 45.87,8.98; Lugano 46.005,8.95; Gibraltar 36.14,-5.353; Genève 46.204,6.143; Meyrin 46.234,6.08; Carouge 46.182,6.139; Thônex 46.195,6.2; Veyrier 46.165,6.185; Nyon 46.383,6.24; Versoix 46.284,6.166; Martigny 46.103,7.073; Montreux 46.433,6.911; Monthey 46.254,6.955;
     AndorraLaVella 42.507,1.522; PasDeLaCase 42.543,1.733; Ivaylovgrad 41.527,26.125; Edirne 41.677,26.556; İpsala 40.921,26.383; Bodrum 37.035,27.43; Çeşme 38.323,26.305; Datça 36.725,27.685; Sarandë 39.875,20.005; Bitola 41.03,21.335;
-    Tijuana 32.532,-117.038; Tecate 32.566,-116.632; Mexicali 32.652,-115.468; LosAlgodones 32.716,-114.729; SanLuisRíoColorado 32.456,-114.772; Sonoyta 31.861,-112.854; HeroicaNogales 31.319,-110.946; AguaPrieta 31.324,-109.549;
-    CiudadJuárez 31.72,-106.461; Ojinaga 29.564,-104.416; Jiménez 29.07,-100.679; PiedrasNegras 28.7,-100.523; NuevoLaredo 27.476,-99.516; CiudadMiguelAlemán 26.398,-99.029; Reynosa 26.081,-98.288; Matamoros 25.88,-97.504`,
+    CiudadDelEste -25.51,-54.611; Encarnación -27.33,-55.867; Asunción -25.283,-57.63; PedroJuan -22.55,-55.73; SaltoDelGuairá -24.06,-54.31; PuertoQuijarro -18.997,-57.72; Guayaramerín -10.815,-65.358; Iñapari -10.956,-69.58; Leticia -4.21,-69.945;
+    SantaRosa -4.22,-69.96; Lethem 3.38,-59.8; SantaElena 4.602,-61.11; StGeorges 3.89,-51.8; Bermejo -22.735,-64.343; Santiago -33.45,-70.66; PuertoNatales -51.73,-72.5; PuntaArenas -53.16,-70.91; Porvenir -53.295,-70.37;
+    PuertoWilliams -54.935,-67.61; Osorno -40.57,-73.13; Futaleufú -43.185,-71.868; ChileChico -46.54,-71.72; LosAndes -32.83,-70.6; CiudadTecúnUmán 14.677,-92.14; Malacatán 14.91,-92.06; LaMesilla 15.64,-91.98; CorozalBelize 18.39,-88.39;
+    SanPedroBelize 17.92,-87.96; Flores 16.93,-89.89; LaHabana 23.13,-82.38; Nanawa -25.267,-57.68; Alberdi -26.185,-58.145; Stanley -51.7,-57.85`,
+  brazil:`FozdoIguaçu -25.547,-54.588; Uruguaiana -29.76,-57.085; Livramento -30.89,-55.532; Jaguarão -32.566,-53.376; Quaraí -30.387,-56.451; Itaqui -29.125,-56.553; SãoBorja -28.66,-56.004; PortoXavier -27.906,-55.137; DionísioCerqueira -26.255,-53.64;
+    Barracão -26.254,-53.632; Guaíra -24.08,-54.257; BelaVista -22.108,-56.521; PortoMurtinho -21.699,-57.883; Corumbá -19.009,-57.653; Cáceres -16.07,-57.68; GuajaráMirim -10.783,-65.339; Brasiléia -11.01,-68.748; Assis -10.941,-69.567;
+    Tabatinga -4.24,-69.938; Bonfim 3.362,-59.833; Pacaraima 4.48,-61.148; Oiapoque 3.843,-51.835; Manaus -3.13,-60.02; Belém -1.455,-48.5; Noronha -3.84,-32.41; RioBranco -9.97,-67.81; SantaVitória -33.52,-53.368;
+    Recife -8.06,-34.88; Rio -22.9,-43.18; Cabo -22.97,-42.02; Florianópolis -27.6,-48.55`,
+  argentina:`BuenosAires -34.61,-58.38; PuertoIguazú -25.598,-54.573; PasoDeLosLibres -29.713,-57.088; Rivera -30.905,-55.55; Chuy -33.697,-53.46; RíoBranco -32.598,-53.385; Artigas -30.4,-56.468; BellaUnión -30.26,-57.599; Alvear -29.1,-56.55;
+    SantoTomé -28.55,-56.04; SanJavier -27.87,-55.137; Posadas -27.367,-55.896; Clorinda -25.284,-57.718; Formosa -26.185,-58.175; LaQuiaca -22.105,-65.6; AguasBlancas -22.725,-64.36; SalvadorMazza -22.05,-63.69; Mendoza -32.89,-68.845;
+    Bariloche -41.134,-71.31; Esquel -42.91,-71.32; ElCalafate -50.338,-72.265; RíoTurbio -51.535,-72.338; RíoGallegos -51.623,-69.218; RíoGrande -53.787,-67.71; Ushuaia -54.806,-68.306; Montevideo -34.906,-56.19; PuntaDelEste -34.963,-54.944;
+    Colonia -34.471,-57.85; MarDelPlata -38,-57.55; ComodoroRivadavia -45.865,-67.48; PuertoMadryn -42.77,-65.04; Salta -24.789,-65.41; SanMartínDeLosAndes -40.157,-71.353; VillaLaAngostura -40.762,-71.645; ElChaltén -49.331,-72.886; LosAntiguos -46.55,-71.625`,
+  mexico:`Tijuana 32.532,-117.038; Ensenada 31.865,-116.6; Tecate 32.566,-116.632; Mexicali 32.652,-115.468; LosAlgodones 32.716,-114.729; SanLuisRíoColorado 32.456,-114.772; Sonoyta 31.861,-112.854; HeroicaNogales 31.319,-110.946; AguaPrieta 31.324,-109.549;
+    CiudadJuárez 31.72,-106.461; Ojinaga 29.564,-104.416; CiudadAcuña 29.324,-100.93; PiedrasNegras 28.7,-100.523; NuevoLaredo 27.476,-99.516; CiudadMiguelAlemán 26.398,-99.029; Reynosa 26.081,-98.288; Matamoros 25.88,-97.504; Tapachula 14.905,-92.263;
+    Talismán 14.963,-92.148; CiudadCuauhtémoc 15.66,-92.0; Comitán 16.25,-92.13; Tenosique 17.475,-91.425; Chetumal 18.5,-88.305; Cancún 21.16,-86.85; Cozumel 20.51,-86.95; Tulum 20.21,-87.46; LaPaz 24.14,-110.31;
+    CaboSanLucas 22.89,-109.91; PuertoVallarta 20.61,-105.23; Mérida 20.97,-89.62; IslaMujeres 21.25,-86.75; CiudadDeMéxico 19.43,-99.13; Frontera 16.81,-90.89; Jiménez 29.066,-100.685`,
 }))for(const [,name,lat,lon] of towns.matchAll(/([^;\s]+) ([\d.]+),(-?[\d.]+)/g))
   assert.equal(at(...middleOf(+lat,+lon))||'none',id,name);
 // A cell asks once, at its middle. An old town smaller than its own cell must
 // still reach it, or its unmeasured houses stay 5 m flat.
-for(const {id,cores} of regions.filter(r=>/^(portugal|midi)$/.test(r.id)))for(const [lat,lon] of cores) {
+for(const {id,cores} of regions.filter(r=>/^(portugal|midi|brazil|argentina|mexico)$/.test(r.id)))for(const [lat,lon] of cores) {
   const middle=middleOf(lat,lon);
   assert.equal(at(...middle),id);
   const raised=Array.from({length:64},(_,seed)=>regionalHeight({area:300,height:5,base:0,seed,cx:900,cz:-900},...middle)).filter(h=>h>5).length;
@@ -232,9 +246,10 @@ for(const [id,...places] of [
     ['Fresno',36.74,-119.79],['Monterey',36.6,-121.89],['Eureka',40.8,-124.16],['Honolulu',21.31,-157.86],['Hilo',19.72,-155.08]],
   ['us_central',['Chicago',41.88,-87.63],['Detroit',42.331,-83.048],['Rivertown',42.334,-83.024],['Belle Isle',42.342,-82.965],['Port Huron',42.975,-82.43],['Sault Ste. Marie MI',46.49,-84.345],['Cleveland',41.5,-81.69],['Atlanta',33.75,-84.39],['Charleston',32.78,-79.93],['New Orleans',29.95,-90.07],['Houston',29.76,-95.37],['Dallas',32.78,-96.8],['El Paso',31.765,-106.485],['Laredo',27.51,-99.507],['Brownsville',25.905,-97.495],['Denver',39.74,-104.99],
     ['Salt Lake City',40.76,-111.89],['Minneapolis',44.98,-93.27],['International Falls',48.6,-93.405],['Seattle',47.61,-122.33],['Blaine',48.99,-122.745],['Port Angeles',48.118,-123.43],['Portland OR',45.52,-122.68],['Anchorage',61.22,-149.9],['Juneau',58.3,-134.42],['Haines',59.235,-135.445],['Skagway',59.458,-135.313],['Sitka',57.05,-135.33],['Utqiagvik',71.29,-156.79],['Ketchikan',55.34,-131.65],['Nome',64.5,-165.41],['Kodiak',57.79,-152.41]],
+  ['mexico',['Tijuana',32.525,-117.02],['Mexicali',32.65,-115.47],['Nogales',31.31,-110.945],['Ciudad Juárez',31.735,-106.485],['Nuevo Laredo',27.485,-99.515],['Matamoros',25.87,-97.505]],
   // San Francisco Bay keeps the walls it lends to the world.
   [undefined,['San Francisco',37.77,-122.42],['Oakland',37.8,-122.27],['San Jose',37.34,-121.89],['Palo Alto',37.44,-122.14],['Half Moon Bay',37.46,-122.43],['San Rafael',37.97,-122.53],['Vallejo',38.1,-122.26],['Concord',37.98,-122.03],
-    ['Tijuana',32.525,-117.02],['Mexicali',32.65,-115.47],['Nogales',31.31,-110.945],['Ciudad Juárez',31.735,-106.485],['Nuevo Laredo',27.485,-99.515],['Matamoros',25.87,-97.505],['San Juan',18.45,-66.07],['La Habana',23.13,-82.38],['Nassau',25.05,-77.35],['Bimini',25.73,-79.3],['Freeport',26.53,-78.7],['Hamilton BM',32.29,-64.78],
+    ['San Juan',18.45,-66.07],['La Habana',23.13,-82.38],['Nassau',25.05,-77.35],['Bimini',25.73,-79.3],['Freeport',26.53,-78.7],['Hamilton BM',32.29,-64.78],
     ['Saint-Pierre',46.78,-56.18],['Nuuk',64.18,-51.72],['Qaanaaq',77.47,-69.23]]])
   for(const [name,lat,lon] of places)assert.equal(at(lat,lon),id,name);
 
@@ -375,6 +390,12 @@ assert.equal(wholePalace({cx:0,cz:0},55.75253,37.62138),undefined);
 // The gates around the National Stadium in Warsaw stay low, the houses beyond do not.
 for(const [lat,lon,low] of [[52.23943,21.04323,true],[52.23886,21.04827,true],[52.2365,21.0385,false]])
   assert.equal(Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon)).every(h=>h===5),low,lat+','+lon);
+// The beach of Rio rises shoulder to shoulder, the hillside behind it stays low.
+for(const [lat,lon,least,most] of [[-22.9665,-43.1795,26,37],[-22.9885,-43.2485,6,12],[-34.5905,-58.3955,20,36],[-34.6365,-58.3625,5,9],[19.4335,-99.133,10,18]]) {
+  const middle=middleOf(lat,lon),k=Math.cos(lat*Math.PI/180)*111195,cx=(lon-middle[1])*k,cz=(middle[0]-lat)*111195;
+  const raised=Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx,cz},...middle)).filter(h=>h!==5);
+  assert.ok(raised.length>90&&raised.every(h=>h>=least&&h<=most),lat+','+lon+': '+raised.length);
+}
 // Every core and monument lies in its own country.
 for(const r of regions)for(const [lat,lon] of [...r.cores,...r.places,...r.quarters])assert.equal(at(lat,lon),r.id,lat+','+lon);
 // Districts of one kind, also for a building away from the centre of its cell.
@@ -384,7 +405,9 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
   [55.9505,-3.1935,{},'uk_portland',.45,.7],[50.6372,3.0634,{},'france_brick',.45,.7],[48.8698,2.3338,{},'france_brick',0,.05],
   [52.3715,4.8915,{},'netherlands_canal',.7,.9],[52.3465,4.884,{},'netherlands_school',.5,.75],[50.0885,14.4015,{},'czechia_baroque',.5,.75],[49.377,10.179,{},'germany_fachwerk',.6,.9],
   [48.2085,16.3725,{},'austria_baroque',.5,.8],[46.2535,20.148,{},'hungary_secession',.3,.5],[54.3485,18.6535,{},'poland_painted',.6,.85],[50.2437,19.0815,{},'poland_brick',.5,.8],
-  [55.6798,12.5905,{},'denmark_harbour',.9,1],[59.325,18.0707,{},'scandinavia_ochre',.9,1],[56.9495,24.1055,{},'baltics_lime',.9,1],[56.959,24.109,{},'baltics_nouveau',.9,1],[59.437,24.745,{},'baltics_dolomite',.9,1],[59.935,30.325,{},'russia_classic',.6,.85],[56.42,40.445,{height:8},'russia_logs',.5,.9],[60.397,5.3235,{height:8},'scandinavia_boards',.6,.95]]) {
+  [55.6798,12.5905,{},'denmark_harbour',.9,1],[59.325,18.0707,{},'scandinavia_ochre',.9,1],[56.9495,24.1055,{},'baltics_lime',.9,1],[56.959,24.109,{},'baltics_nouveau',.9,1],[59.437,24.745,{},'baltics_dolomite',.9,1],[59.935,30.325,{},'russia_classic',.6,.85],[56.42,40.445,{height:8},'russia_logs',.5,.9],[60.397,5.3235,{height:8},'scandinavia_boards',.6,.95],
+  [-22.9665,-43.1795,{height:32},'brazil_pastilha',.5,.75],[-22.9885,-43.2485,{},'brazil_tijolo',.85,1],[-12.9715,-38.5085,{},'brazil_sobrado',.85,1],[-34.5905,-58.3955,{height:28},'argentina_paris',.4,.65],[-34.6205,-58.3715,{},'argentina_italiana',.6,.85],
+  [19.4335,-99.133,{},'mexico_tezontle',.4,.65],[17.0615,-96.7245,{},'mexico_pintada',.65,.9]]) {
   const p=part(town(lat,lon,plan),s=>s.wall.name===name);
   assert.ok(p>=least&&p<=most,name+' at '+lat+': '+p);
 }
