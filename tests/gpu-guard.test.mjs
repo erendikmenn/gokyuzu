@@ -183,6 +183,8 @@ sessionStorage.removeItem('gokyuzu.gpuLosses'); localStorage.removeItem('gokyuzu
   location.search = '?aircraft=f4&spawn=OLD&stores=mk82&ammo=unlimited&token=1';
   assert.equal(lose({ stores: 'gbu12', ammo: 'unlimited' }).ammo, 'unlimited');
   assert.equal(lose({ duel: 'hard', stores: 'gbu12', ammo: 'unlimited' }).ammo, undefined);
+  assert.equal(lose({ duel: 'hard', duelAmmo: 'unlimited' }).ammo, 'unlimited');
+  assert.equal(lose({ duel: 'hard', duelAmmo: 'limited' }).ammo, undefined);
   assert.deepEqual(lose({ livery: '', stores: 'gbu12' }), { token: '1', map: 'ist', aircraft: 'f16', spawn: 'IST', livery: '', stores: 'gbu12' });
   for (const stores of ['sade', '', undefined]) assert.deepEqual(lose({ livery: '', stores }), { token: '1', map: 'ist', aircraft: 'f16', spawn: 'IST', livery: '' }, `stores ${stores}`);
   assert.equal(lose({ duel: 'hard', stores: 'gbu12' }).stores, undefined, 'a duel is flown clean');

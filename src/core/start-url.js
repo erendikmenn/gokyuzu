@@ -29,6 +29,7 @@ export function writeChoice(q, state) {
   if (state.night) q.set('night', '1');
   if (again && c.duel) {
     q.set('mode', 'dogfight'); q.set('difficulty', c.duel);
+    if (c.duelAmmo === 'unlimited') q.set('ammo', c.duelAmmo);
     if (c.round != null) q.set('round', String(c.round));
   }
   if (c.livery != null) q.set('livery', c.livery);   // ('' = the standard paint, kept: no livery= means the aircraft's own choice)
