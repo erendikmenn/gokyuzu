@@ -2,8 +2,10 @@
 // cannot take now is left out, and a line that goes down is opened again behind the running flight.
 //
 //   client = createClient({ url })
-//   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode, session })   → the welcome; rejects with { why }
+//   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode, session, pass })   → the welcome; rejects with { why }
 //   client.send(state)  client.setMode(mode)  client.setStores(text)  client.leave()      (text: src/weapons/carry.js; '' for nothing)
+//   client.mark(slot | null)  client.addBot({ aircraft, x, z, y, radius })  client.sendAway(slot)      (the last two: the owner's)
+//   client.owner, client.locked             whose room it is (slot), and whether it has a password
 //   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
 //   client.on('players' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
 //   client.report(numbers)                  what this page measured (protocol.js REPORT)
@@ -24,7 +26,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
 
   const client = {
-    players: [], slot: -1, room: null, link: 'new', why: null, rtt: null, lines: [], bytes: { in: 0, out: 0 },
+    players: [], owner: -1, locked: false, slot: -1, room: null, link: 'new', why: null, rtt: null, lines: [], bytes: { in: 0, out: 0 },
     on(type, f) { (handlers[type] ||= []).push(f); },
     enter(wish) {
       me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token };
@@ -57,6 +59,9 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       me.stores = stores;                             // (told again with every entry)
       if (client.link === 'on') ws.send(JSON.stringify({ type: 'stores', stores }));
     },
+    mark(slot) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'mark', slot })); },
+    addBot(o) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'bot', ...o })); },
+    sendAway(slot) { if (client.link === 'on') ws.send(JSON.stringify({ type: 'away', slot })); },
     /** → whether it was sent. */
     report(numbers) { if (client.link !== 'on' || ws.readyState !== 1 || ws.bufferedAmount > OWED) return false; ws.send(JSON.stringify({ type: 'report', ...numbers })); return true; },
     leave() {
@@ -66,10 +71,10 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     },
   };
   async function hello() {
-    const s = ws, { room, create, name, aircraft, mode, stores, token, reopen } = me;
+    const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass } = me;
     // (a member's session, made fresh for every entry: it may have run out during a long flight)
     let session; if (me.session) { try { session = await me.session(); } catch { if (ws === s) s.close(); return; } if (ws !== s || s.readyState !== 1) return; }
-    s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode, stores, session }));
+    s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
@@ -96,6 +101,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       if (waiting) { waiting(fail('silent')); return; }
       if (client.link === 'over' || client.link === 'new') return;
       if (e.code === 4001) { end('elsewhere'); return; }
+      if (e.code === 4002) { end('sent-away'); return; }
       if (client.link === 'on') { downAt = performance.now(); tries = 0; setLink('off'); }
       again();
     };
@@ -108,20 +114,20 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   }
   function text(m) {
     if (m.type === 'welcome') {
-      Object.assign(client, { room: m.room, slot: m.slot, players: m.players });
+      Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked });
       clearTimeout(late); tries = 0;
-      me = { ...me, room: m.room, token: m.token, create: undefined, reopen: { map: m.map, night: m.night, spawn: m.spawn } };
-      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, shown: client.players.find((p) => p.slot === client.slot)?.name });
+      me = { ...me, room: m.room, token: m.token, create: undefined, reopen: { map: m.map, night: m.night, spawn: m.spawn, locked: !!m.locked } };
+      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name });
       setLink('on'); waiting?.(m); say('players', m.players);
     } else if (m.type === 'players') {
-      client.players = m.players;
+      client.players = m.players; client.owner = m.owner ?? -1;
       const mine = m.players.find((p) => p.slot === client.slot);
-      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
+      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);
     } else if (m.type === 'lines') { client.lines = Array.isArray(m.ms) ? m.ms : []; say('lines', client.lines);
     } else if (m.type === 'no') {
       if (waiting) waiting(fail(m.why));
-      else if (m.why === 'wait') say('refused', m.why);
+      else if (client.link === 'on') say('refused', m.why);
       else if (client.link === 'off') { if (m.why === 'full' && performance.now() - downAt < HOLD_MS) ws.close(); else end(m.why); }
     }
   }

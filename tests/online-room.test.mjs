@@ -4,7 +4,7 @@ import { createRooms, LIMITS } from '../infra/online/room.mjs';
 import { HOLD_MS, PING, RECORD, STATE, STATES, VERSION, readState, writeState } from '../src/online/protocol.js';
 
 let t = 0;
-const rooms = createRooms({ now: () => t });
+let rooms = createRooms({ now: () => t });
 function player(ip = '10.0.0.2') {
   const p = { texts: [], states: [], closed: null, owes: 0 };
   p.link = rooms.open({ ip, waiting: () => p.owes, close: (code) => { p.closed = code; }, send: (d) => { if (typeof d === 'string') p.texts.push(JSON.parse(d)); else if (d[0] === STATES) { const v = new DataView(d.buffer); for (let i = 0; i < d[1]; i++) p.states.push(readState(v, 2 + i * RECORD)); } else p.pong = d; } });
@@ -87,7 +87,7 @@ const second = player('10.0.1.6').enter({ room: lost, token: 'old', reopen }); a
 
 // ---- what the others learn, and what is not believed
 const c1 = player('10.9.9.1').enter({ create }), c2 = player('10.9.9.2').enter({ room: c1.me.room });
-assert.deepEqual(Object.keys(c2.me.players[0]).sort(), ['aircraft', 'here', 'mode', 'name', 'slot', 'stores'], 'no address, no token');
+assert.deepEqual(Object.keys(c2.me.players[0]).sort(), ['aircraft', 'here', 'mark', 'mode', 'name', 'slot', 'stores'], 'no address, no token');
 assert.deepEqual(Object.keys(rooms.info(c1.me.room).players[0]).sort(), ['aircraft', 'mode', 'name']);
 assert.ok(!JSON.stringify([c2.texts, rooms.info(c1.me.room)]).includes('10.9.9.'));
 const got = () => { const n = c2.states.length; rooms.tick(); return c2.states.length - n; };
@@ -127,5 +127,52 @@ assert.equal(rooms.size, LIMITS.rooms, 'and not from many addresses either');
   const thief = member('ece', '10.1.0.5').enter({ room: second.room, token: again.token }); assert.notEqual(thief.slot, again.slot, "another member's token opens nothing");
   const many = createRooms({ now: () => t }), made = Array.from({ length: 5 }, (_, i) => { let said = null; const l = many.open({ ip: `10.2.0.${i}`, member: { id: 'x' }, waiting: () => 0, close: () => {}, send: (d) => { if (typeof d === 'string') said ||= JSON.parse(d); } }); l.message(Buffer.from(JSON.stringify({ type: 'enter', version: VERSION, name: 'x', aircraft: 'f16', mode: 'unarmed', create })), false); return said.type; });
   assert.deepEqual(made, ['welcome', 'welcome', 'welcome', 'no', 'no'], 'from whatever address');
+}
+rooms = createRooms({ now: () => t });      // (the one above is full)
+// ---- a password: asked of everybody but whoever is inside already, not to be guessed, nowhere to be read
+{
+  assert.equal(player('10.3.0.1').enter({ create, pass: 'ab' }).last('no').why, 'pass', 'too short'); assert.equal(player('10.3.0.1').enter({ create, pass: { toString: 1 } }).last('no').why, 'pass');
+  const host = player('10.3.0.2').enter({ create, pass: 'boğaz 42' }), at = host.me.room; assert.equal(host.me.locked, true); assert.equal(rooms.info(at).locked, true);
+  assert.ok(!JSON.stringify([host.texts, rooms.info(at)]).includes('boğaz'), 'the password is told to nobody');
+  const guest = player('10.3.0.3'); assert.equal(guest.enter({ room: at }).last('no').why, 'pass'); assert.equal(guest.enter({ room: at, pass: 'bogaz 42' }).last('no').why, 'pass');
+  assert.ok(guest.enter({ room: at, pass: 'boğaz 42'.normalize('NFD') }).me, 'however the keyboard writes its letters');
+  guest.link.closed(); assert.equal(player('10.3.0.3').enter({ room: at, token: guest.me.token }).me.slot, guest.me.slot, 'whoever was inside comes back without it');
+  const thief = player('10.3.0.4'); for (let i = 0; i < LIMITS.passTries; i++) assert.equal(thief.enter({ room: at, pass: `guess${i}` }).last('no').why, 'pass');
+  assert.equal(thief.enter({ room: at, pass: 'boğaz 42' }).last('no').why, 'slow', 'after five wrong ones even the right one waits'); assert.ok(player('10.3.0.5').enter({ room: at, pass: 'boğaz 42' }).me, 'but not somebody else\'s');
+  t += LIMITS.passMs + 1; assert.ok(thief.enter({ room: at, pass: 'boğaz 42' }).me);
+  rooms.forget(at); const back = { room: at, token: host.me.token, reopen: { map: 'ist', night: true, spawn: 'x', locked: true } };
+  assert.equal(player('10.3.0.6').enter(back).last('no').why, 'gone', 'never brought back open'); assert.equal(player('10.3.0.6').enter({ ...back, pass: 'boğaz 42' }).me.locked, true);
+}
+// ---- whose room it is: bots, and sending somebody away
+{
+  const host = player('10.4.0.1').enter({ create }), at = host.me.room, guest = player('10.4.0.2').enter({ room: at, name: 'Can' }), ring = { type: 'bot', aircraft: 'f16', x: 1000, z: -2000, y: 900, radius: 2500 };
+  assert.equal(guest.me.owner, 0); guest.say(ring); assert.equal(guest.last('no').why, 'wait', 'only the owner'); guest.say({ type: 'away', slot: 0 }); assert.equal(host.closed, null);
+  host.say(ring); const bot = guest.last('players').players[2]; assert.deepEqual([bot.name, bot.bot, bot.here, bot.mode], ['Bot 1', true, true, 'unarmed']);
+  for (const bad of [{ x: NaN }, { x: undefined }, { y: '900' }, { radius: null }, { aircraft: 'ufo' }]) host.say({ ...ring, ...bad }); assert.equal(host.last('players').players.length, 3, 'nonsense adds none');
+  // it flies: on its circle, nose first, as fast as it says, 60 times a second
+  guest.states.length = 0; for (let i = 0; i < 480; i++) { t += 1000 / 120; rooms.tick(); } const f = guest.states.filter((s) => s.slot === 2); assert.ok(Math.abs(f.length - 240) <= 2, `${f.length}`);
+  for (let i = 1; i < f.length; i++) {
+    const [p, s] = [f[i - 1], f[i]], dt = s.t - p.t, { x, y, z, w } = s.quat, nose = [-2 * (x * z + w * y), -2 * (y * z - w * x), -(1 - 2 * (x * x + y * y))], v = Math.hypot(s.vel.x, s.vel.z);
+    assert.ok(Math.abs(Math.hypot(s.pos.x - 1000, s.pos.z + 2000) - 2500) < 1); assert.ok(Math.hypot((s.pos.x - p.pos.x) / dt - s.vel.x, (s.pos.z - p.pos.z) / dt - s.vel.z) < 3); assert.ok((nose[0] * s.vel.x + nose[2] * s.vel.z) / v > 0.999 && Math.abs(nose[1]) < 0.02, 'nose first');
+    const lean = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z)]; if (i === 1) assert.ok(Math.sign(2 * (x * y + w * z)) === -Math.sign((1000 - s.pos.x) * lean[0] + (-2000 - s.pos.z) * 2 * (x * z - w * y)), 'it leans into its turn');
+  }
+  // full of bots: a person takes the place of one; nobody left but bots: an empty room
+  for (let i = 0; i < 9; i++) { t += 2000; host.say(ring); } assert.equal(host.last('players').players.length, 8); assert.equal(host.last('no').why, 'full'); assert.equal(rooms.info(at).free, 6);
+  const late = player('10.4.0.3').enter({ room: at, name: 'Ece' }); assert.equal(late.me.slot, 7); assert.equal(late.me.players.filter((p) => p.bot).length, 5);
+  host.say({ type: 'away', slot: 6 }); assert.equal(host.last('players').players.length, 7); host.say({ type: 'away', slot: 7 }); assert.equal(late.closed, 4002); host.say({ type: 'away', slot: 0 }); assert.equal(host.last('no').why, 'wait', 'not oneself');
+    rooms.tick(); host.say({ type: 'leave' }); assert.equal(guest.last('players').owner, 1, 'the room passes on, and never to a bot'); guest.say({ type: 'leave' });
+  t += LIMITS.emptyMs - 10; rooms.tick(); assert.ok(rooms.info(at)); t += 20; rooms.tick(); assert.equal(rooms.info(at), null, 'bots alone keep no room');
+  // a member sent away does not come back
+  const m = (id) => { const p = { texts: [], closed: null }; p.link = rooms.open({ ip: '10.4.1.1', member: { id }, waiting: () => 0, close: (c) => { p.closed = c; p.link.closed(); }, send: (d) => { if (typeof d === 'string') p.texts.push(JSON.parse(d)); } }); p.say = (o) => p.link.message(Buffer.from(JSON.stringify(o)), false); p.enter = (o) => { p.say({ type: 'enter', version: VERSION, name: id, aircraft: 'f16', mode: 'unarmed', ...o }); return p.texts.at(-2)?.type === 'welcome' ? p.texts.at(-2) : p.texts.at(-1); }; return p; };
+  const own = m('ada'), r = own.enter({ create }), bad = m('can'), b = bad.enter({ room: r.room }); own.say({ type: 'away', slot: b.slot }); assert.equal(bad.closed, 4002); assert.equal(m('can').enter({ room: r.room, token: b.token }).why, 'sent-away');
+}
+// ---- locked on to somebody: everybody is told, a ghost is never marked, and it ends with whoever it was on
+{
+  const p = player('10.5.0.1').enter({ create }), q = player('10.5.0.2').enter({ room: p.me.room }), at = (x) => q.last('players').players.find((o) => o.slot === x)?.mark;
+  p.say({ type: 'mark', slot: 1 }); assert.equal(at(0), 1); p.say({ type: 'mark', slot: null }); assert.equal(at(0), null);
+  for (const slot of [0, 5, -1, '1', 1.5]) { t += 1000; p.say({ type: 'mark', slot }); assert.equal(at(0), null, String(slot)); }
+  p.say({ type: 'mark', slot: 1 }); t += 60000; q.say({ type: 'mode', mode: 'ghost' }); assert.equal(at(0), null, 'gone when it turns into a ghost'); p.say({ type: 'mark', slot: 1 }); assert.equal(p.last('no').why, 'wait');
+  t += 60000; q.say({ type: 'mode', mode: 'unarmed' }); assert.equal(at(0), null, 'and not back by itself'); p.say({ type: 'mark', slot: 1 }); q.say({ type: 'leave' });
+  const s = player('10.5.0.3').enter({ room: p.me.room }); assert.equal(s.me.slot, 1); assert.equal(s.me.players[0].mark, null, 'not on whoever takes the place');
 }
 console.log('online-room ok');

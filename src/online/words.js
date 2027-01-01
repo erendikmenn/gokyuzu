@@ -86,6 +86,8 @@ export function whyText(why) {
     case 'full': return $t('Oda dolu: en çok 8 kişi uçabilir.');
     case 'busy': return $t('Şu an yeni oda açılamıyor: çok sayıda oda açık. Birkaç dakika sonra yeniden dene.');
     case 'elsewhere': return $t('Bu odaya başka bir sekmeden girdin.');
+    case 'pass': return $t('Oda şifreli. Doğru şifreyi yaz.');
+    case 'sent-away': return $t('Odayı açan kişi seni odadan çıkardı.');
     case 'member': return $t('Girişinin süresi doldu. Yeniden giriş yap.');
     case 'mail': return $t('Bu e-posta adresine kod gönderilemedi. Adresi denetle.');
     case 'unknown': return $t('Bu adresle üyelik yok. Kayıt ol.');

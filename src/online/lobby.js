@@ -12,7 +12,7 @@ import { storesKey } from '../aircraft/display-options.js';
 import { el, storageGet } from '../ui/util.js';
 import { $t } from '../i18n/index.js';
 import { createClient, lastEntry } from './client.js';
-import { AIRCRAFT as ALLOWED, ROOM_MAPS, ROOM_RE } from './protocol.js';
+import { AIRCRAFT as ALLOWED, PASS_MAX, PASS_MIN, ROOM_MAPS, ROOM_RE } from './protocol.js';
 import { door, theMembers } from './door.js';
 import { onlineReady, roomsAt, roomsUrl, socketUrl } from './where.js';
 import { MODE_TEXT, homeOnly, keepMode, lastMode, lobbyDialog, modeButtons, noFire, shortName, whyText } from './words.js';
@@ -21,7 +21,7 @@ const NAME = 'gokyuzu.online.name';
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked again next time */ } };
 
-function show({ title, intro, note, go, blocked, again, jets, name, mode, enter, members }) {
+function show({ title, intro, note, go, blocked, again, jets, name, mode, enter, members, pass }) {
   const { head, form, close, run } = lobbyDialog();
   el('h2', '', head, title).id = 'gkol-title'; el('p', '', head, intro); if (note && !blocked) el('p', 'gkol-home', head, note);
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
@@ -29,6 +29,8 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   const seen = el('p', 'gkol-say', nameField, $t('Odadaki herkes ismini ve uçağını görür. Hayalet değilsen yerini de görür.')); seen.id = 'gkol-seen'; nameIn.setAttribute('aria-describedby', 'gkol-seen');
   const me = members && el('div', 'gkol-me', nameField);
   nameIn.oninput = () => { if (!blocked) bad.textContent = ''; };
+  const passIn = pass && !blocked && el('input', '', field(pass === 'new' ? $t('ODA ŞİFRESİ') : $t('ODANIN ŞİFRESİ')));
+  if (passIn) { Object.assign(passIn, { name: 'room-pass', autocomplete: 'off', maxLength: PASS_MAX, spellcheck: false, placeholder: pass === 'new' ? $t('İstersen yaz, boş kalabilir') : '' }); passIn.setAttribute('aria-label', $t('Oda şifresi')); }
   let jet = jets, kind = MODE_TEXT[mode] ? mode : lastMode();
   const modeField = field($t('NASIL UÇACAKSIN')), modes = modeButtons(modeField, 'gkol-modes', (m) => { kind = m; modes.show(m); say.textContent = MODE_TEXT[m].long(); });
   const say = el('p', 'gkol-say', modeField, MODE_TEXT[kind].long()); modes.show(kind);
@@ -56,11 +58,13 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       if (busy) return;
       const checked = cleanName(nameIn.value);
       if (!checked.ok) { bad.textContent = whyText(`name-${checked.reason}`); nameIn.focus(); return; }
+      const word = passIn ? passIn.value.trim() : '';
+      if (passIn && (word ? word.length < PASS_MIN : pass !== 'new')) { bad.textContent = word ? $t`Şifre en az ${PASS_MIN} karakter olmalı.` : whyText('pass'); passIn.focus(); return; }
       busy = goBtn.disabled = true; bad.textContent = ''; goBtn.textContent = $t('Bağlanıyor…');
       const client = createClient({ url: socketUrl() });
       try {
         if (members && checked.name && checked.name !== members.now?.name) await members.rename(checked.name);
-        const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(members && { session: members.session }) });
+        const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(passIn && word && { pass: word }), ...(members && { session: members.session }) });
         if (over()) { client.leave(); return; }
         keep(NAME, checked.name || ''); keepMode(kind);
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
@@ -80,7 +84,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
         try { await members.remove(); finish(null); } catch { drop.disabled = false; bad.textContent = whyText('silent'); }
       });
     }
-    (nameIn.value || blocked ? goBtn : nameIn).focus({ preventScroll: true });
+    (!nameIn.value && !blocked ? nameIn : pass === 'ask' && passIn ? passIn : goBtn).focus({ preventScroll: true });
   });
 }
 
@@ -91,7 +95,7 @@ export async function openRoom(wish, why) {
   const who = blocked || !roomsAt() ? {} : await door(why);
   if (!who) return null;
   const r = await show({ members: who.members,
-    title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked,
+    title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked, pass: 'new',
     enter: { create: { map, night: !!night, spawn: spawnId }, aircraft: aircraftId },
   });
   return r?.out ? openRoom(wish, 'member') : r && r.client;
@@ -114,7 +118,7 @@ export async function enterRoom(wish, why) {
   const from = info && (await startName(info.map, info.spawn, loader));
   const jets = [aircraftId, last && last.aircraft, here[0] && here[0].aircraft, 'f16'].find((id) => ALLOWED.includes(id) && AIRCRAFT.some((a) => a.id === id));
   const r = await show({ members: who.members,
-    title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room },
+    title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room, ...(last?.pass && { pass: last.pass }) }, pass: info?.locked && !last && 'ask',
     intro: !info ? $t('Davet linkinin odası açılamadı.') : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
   if (r?.out) return enterRoom(wish, 'member');
@@ -134,5 +138,5 @@ export async function rejoin(room) {
   const client = createClient({ url: socketUrl() });
   try {
     const members = await theMembers();
-    await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode, ...(members && { session: members.session }) }); return { client }; } catch (e) { client.leave(); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
+    await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode, ...(last.pass && { pass: last.pass }), ...(members && { session: members.session }) }); return { client }; } catch (e) { client.leave(); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
 }

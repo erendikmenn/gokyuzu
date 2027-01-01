@@ -32,6 +32,7 @@ const CSS = `
 .gkh-touch .gko button{min-height:44px;min-width:44px}
 .gko-tag{position:absolute;left:0;top:0;white-space:nowrap;padding:2px 7px;border-radius:7px;background:rgba(6,14,24,.8);will-change:transform}
 .gko-tag b{font-weight:750}.gko-tag i{font-style:normal;color:#b9cadb;margin-left:5px}
+.gko-tag u{text-decoration:none;color:#ff9d8a;margin-left:5px}
 .gko-tag[data-mode=ghost]{color:#cfd6ff}.gko-tag[data-mode=armed]{color:#ffd2b3}
 .gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(300px,80vw)}
 .gkh-touch .gko-box{left:calc(env(safe-area-inset-left,0px) + 52px);top:max(calc(env(safe-area-inset-top,0px) + 64px),var(--gkx-top,0px))}
@@ -46,7 +47,9 @@ const CSS = `
 .gko-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gko-row small{grid-column:2;color:#a9bccd;font-weight:550}
 .gko-row em{font-style:normal;display:inline-block;width:14px;text-align:center;color:#71eddf}
-.gko-row button{grid-row:1/3;grid-column:3;padding:6px 8px;border-radius:8px;background:#1d3348}
+.gko-row div{grid-row:1/3;grid-column:3;display:flex;gap:5px}
+.gko-row button[aria-pressed=true]{background:#5a2a20;color:#ffd2b3}
+.gko-row button{padding:6px 8px;border-radius:8px;background:#1d3348}
 .gko-people{display:grid;gap:8px}
 .gko-modes{display:flex;gap:5px}
 .gko-modes button{flex:1;padding:7px 8px;border-radius:8px;background:#142232;border:1px solid #2d4054}
@@ -54,10 +57,12 @@ const CSS = `
 .gko-note{color:#b9cadb;font-weight:500}.gko-note b{display:block;color:#ffd2b3;font-weight:600;margin-bottom:3px}
 .gko-note:empty,.gko-people:empty,.gko-panel [hidden]{display:none}
 .gko-link{width:100%;font:550 12px var(--gk-mono);color:#f1f6fb;background:#142232;border:1px solid #2d4054;border-radius:8px;padding:8px;user-select:all}
+.gko-more{padding:8px;border-radius:9px;background:#1d3348!important}
 .gko-invite{padding:9px;border-radius:9px;background:linear-gradient(105deg,#ff7143,#ffae57)!important;color:#111924!important;font-weight:750!important}
 `;
 const WATCHED = 3000;                            // m: somebody who moves this near is something that moves in the picture (main.js: rate, shadows)
 const LABEL_FAR = 60000, GHOST_NEAR = 1200;      // m: a ghost's name shows only to those who see it anyway, and never how far
+const BOTS = ['f16', 'f35', 'kaan', 'f22', 'f4', 'nf5'];
 const ROWS = 4;                                  // names over each other: steps up before the farther one is left out
 const v = new THREE.Vector3(), ZERO = new THREE.Vector3();
 const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', DECIMAL)} km`);
@@ -66,6 +71,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const crafts = createCrafts({ scene, loader, compile, phone: quality.deviceClass === 'phone', night });
   const others = new Map();       // slot → { player, track, pose, tag, … }
   const mine = { slot: 0, epoch: Math.floor(Date.now() / 1000) & 255, flags: 0, t: 0, pos: null, vel: null, quat: null, gear: 1, burner: 0, throttle: 0, rotor: 0 };
+  const marked = new Map();       // slot → the slot it has locked on to, as last said
   let known = null, order = [], told = '', jumpedAt = 0, roof = 0;
   const touch = () => document.documentElement.classList.contains('gk-touch');
   let flying = false, due = -1, sent = 0, panelAt = -1, open = false, under = false, saidLink = client.link;
@@ -84,6 +90,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     try { await client.again(); } catch (e) { told = e.why; panelAt = -1; }
     back.disabled = false; back.textContent = $t('Odaya dön');
   };
+  const addBot = el('button', 'gko-more', panel, $t('Bot ekle')); addBot.type = 'button'; addBot.onclick = bot;
   const warn = el('div', 'gko-note', panel), people = el('div', 'gko-people', panel);
   invite.onclick = async () => {
     const url = inviteUrl({ room: client.room, map: state.choice.map, night }, undefined, true);
@@ -95,7 +102,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   pill.onclick = toggle;
   // (a click here is no click on the picture, and a key pressed over the panel still flies)
   for (const t of ['pointerdown', 'mousedown', 'touchstart', 'wheel']) box.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
-  for (const b of [invite, back, ...modes.buttons]) b.addEventListener('click', () => b.blur());
+  for (const b of [invite, back, addBot, ...modes.buttons]) b.addEventListener('click', () => b.blur());
   hud.mountLayer(root); hud.element.prepend(tags);       // (the names lie under the instruments and the lesson card)
 
   const self = () => client.players.find((p) => p.slot === client.slot);
@@ -108,9 +115,12 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       if (o && (o.player.name !== p.name || o.player.aircraft !== p.aircraft)) { drop(p.slot); o = null; }      // (somebody else in that place)
       if (!o) {
         others.set(p.slot, o = { player: p, track: createTrack(), pose: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() }, seen: false, d: 0 });
-        o.tag = el('div', 'gko-tag', tags); o.tag.style.display = 'none'; el('b', '', o.tag, p.name); o.tagFar = el('i', '', o.tag);
+        o.tag = el('div', 'gko-tag', tags); o.tag.style.display = 'none'; el('b', '', o.tag, p.name); o.tagFar = el('i', '', o.tag); o.tagMark = el('u', '', o.tag);
         o.row = el('div', 'gko-row', people); o.arrow = el('em', '', o.row); o.who = el('span', '', o.row); o.what = el('small', '', o.row);
-        o.go = el('button', '', o.row, $t('Yanına git')); o.go.type = 'button'; o.go.setAttribute('aria-label', `${$t('Yanına git')}: ${p.name}`); o.go.onclick = () => { o.go.blur(); join(o); };
+        const keys = el('div', '', o.row), key = (text, f) => { const b = el('button', '', keys, text); b.type = 'button'; b.setAttribute('aria-label', `${text}: ${p.name}`); b.onclick = () => { b.blur(); f(); }; return b; };
+        o.go = el('button', '', keys, $t('Yanına git')); o.go.type = 'button'; o.go.setAttribute('aria-label', `${$t('Yanına git')}: ${p.name}`); o.go.onclick = () => { o.go.blur(); join(o); };
+        o.lock = key($t('Kilitlen'), () => client.mark(self()?.mark === p.slot ? null : p.slot));
+        o.out = key($t('Çıkar'), () => { if (o.player.bot || o.sure > performance.now()) client.sendAway(p.slot); else { o.sure = performance.now() + 3000; hud.showMessage($t`${p.name} odadan çıkarılsın mı? Yeniden bas.`, 2500); } });
         crafts.want(p.aircraft);
       }
       if (p.here && !o.player.here) o.track.again();
@@ -119,6 +129,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       o.who.textContent = `${p.name} · ${shortName(p.aircraft)}`;
     }
     for (const slot of [...others.keys()]) if (!here.has(slot)) drop(slot);
+    marks();
     // who came and who went (nobody is announced to somebody who has just come in or come back)
     const now = new Map(client.players.filter((p) => p.slot !== client.slot).map((p) => [p.slot, p.name]));
     if (known && flying && client.link === 'on') {
@@ -133,6 +144,23 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       dress(me.mode === 'armed');
     }
     panelAt = -1; navMap.setOthers(others.size ? chart : null); hud.invalidateMinimap?.();
+  }
+  /** Who has locked on to whom: on the names over the aircraft and in the list, and said once. It is a sign for the others, no weapon's lock. */
+  function marks() {
+    const nameOf = new Map(client.players.map((p) => [p.slot, p.name])), on = new Map();
+    for (const p of client.players) if (p.mark !== null && p.mark !== undefined) on.set(p.mark, [...(on.get(p.mark) || []), p.slot === client.slot ? $t('sen') : p.name]);
+    for (const [slot, o] of others) { const by = (on.get(slot) || []).join(', '); if (o.by !== by) { o.by = by; o.tagMark.textContent = by ? `◎ ${by}` : ''; o.tagText = null; } }
+    for (const p of client.players) {
+      const was = marked.get(p.slot) ?? null, mark = p.mark ?? null;
+      if (mark !== was && mark !== null && p.slot !== client.slot && flying) { if (mark === client.slot) say($t`${p.name} sana kilitlendi`); else say($t`${p.name}, ${nameOf.get(mark)} hedefine kilitlendi`); }
+      marked.set(p.slot, mark);
+    }
+  }
+  /** One more bot, on a circle round here that is clear of the ground all the way. */
+  function bot() {
+    const n = client.players.filter((p) => p.bot).length, aircraft = BOTS[n % BOTS.length], { x, y, z } = state.view.position, radius = 2200 + 350 * n;
+    let low = 0; for (let i = 0; i < 48; i++) for (const r of [radius - 120, radius, radius + 120]) { const a = i / 48 * 2 * Math.PI, px = x + r * Math.cos(a), pz = z + r * Math.sin(a); low = Math.max(low, state.world.getGroundHeight(px, pz) || 0, state.world.getObstacleHeight?.(px, pz) ?? 0); }
+    client.addBot({ aircraft, x, z, y: Math.max(low + 250, state.view.onGround ? 0 : y) + 60 * n, radius });
   }
   /** How long the others' records are under way: half of their line there and back, and half of this one. */
   function ways() {
@@ -182,7 +210,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   client.on('players', people_);
   client.on('states', (list) => { const now = performance.now() / 1000; for (const s of list) { const o = others.get(s.slot); if (o) o.track.push(s, now); } });
   client.on('lines', ways);
-  client.on('refused', () => hud.showMessage($t('Biraz sonra yeniden değiştirebilirsin'), 1500));
+  client.on('refused', (why) => hud.showMessage(why === 'full' ? whyText('full') : $t('Biraz sonra yeniden değiştirebilirsin'), 1500));
   client.on('link', (link) => {
     root.dataset.link = link; panelAt = -1; if (link !== 'on') known = null;
     if (link === 'off') for (const o of others.values()) o.track.again();
@@ -216,18 +244,20 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     pillPing.textContent = client.link === 'on' && client.rtt !== null && (n > 1 || open) ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
     modes.group.hidden = invite.hidden = over; back.hidden = !over || told === 'gone' || told === 'version';
-    fire.hidden = over;
+    fire.hidden = over; addBot.hidden = over || client.owner !== client.slot || n >= MAX_PLAYERS;
     if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
-    const more = over ? '' : [!reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : n < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
+    const more = over ? '' : [!reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : n < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && n < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
     if (warn.textContent !== more) warn.textContent = more;
     seat();
     if (!open) return;
     const h = (state.view.heading || 0);
     for (const o of others.values()) {
       const p = o.player, t = o.track.newest, found = clear(o);
-      o.what.textContent = [MODE_TEXT[p.mode].short(), !p.here ? $t('bağlantısı koptu') : !t ? $t('yükleniyor') : t.flags & FLAG.away ? $t('beklemede') : o.track.link !== 'live' ? $t('bağlantısı zayıf') : found ? far(o.d) : '', p.here && o.ms !== undefined ? `${Math.max(1, Math.round(o.ms))} ms` : ''].filter(Boolean).join(' · ');
+      o.what.textContent = [p.bot ? 'Bot' : MODE_TEXT[p.mode].short(), !p.here ? $t('bağlantısı koptu') : !t ? $t('yükleniyor') : t.flags & FLAG.away ? $t('beklemede') : o.track.link !== 'live' ? $t('bağlantısı zayıf') : found ? far(o.d) : '', o.by && `◎ ${o.by}`, p.here && !p.bot && o.ms !== undefined ? `${Math.max(1, Math.round(o.ms))} ms` : ''].filter(Boolean).join(' · ');
       o.arrow.textContent = found ? '↑' : '';
       if (found) o.arrow.style.transform = `rotate(${Math.atan2(o.pose.pos.x - state.view.position.x, state.view.position.z - o.pose.pos.z) * 180 / Math.PI - h}deg)`;
+      o.lock.style.display = isTarget(p) ? '' : 'none'; const mineOn = self()?.mark === p.slot; if (o.mineOn !== mineOn) { o.mineOn = mineOn; o.lock.setAttribute('aria-pressed', String(mineOn)); o.lock.textContent = mineOn ? $t('Bırak') : $t('Kilitlen'); }
+      o.out.style.display = client.owner === client.slot ? '' : 'none';
       o.go.style.display = found && airborne(o) && state.def.spec.category !== 'helicopter' ? '' : 'none';
     }
   }
@@ -317,7 +347,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
           if (near && o.was > 4000 && at - jumpedAt > 3) say($t`${o.player.name} yanına geldi`);
           if (o.seen) o.was = o.d;
         }
-        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; o.w = touch() ? 14 + 5.9 * (o.player.name.length + t.length) : 20 + 7.4 * (o.player.name.length + t.length); } }
+        for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; const long = o.player.name.length + t.length + (o.by ? o.by.length + 2 : 0); o.w = touch() ? 14 + 5.9 * long : 20 + 7.4 * long; } }
       }
       report.frame(at);
       stack(dt, H);
