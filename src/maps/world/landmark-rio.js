@@ -37,7 +37,7 @@ function peak(m,levels,clear,wooded=run=>run>.66,[stone,ground,crowns]=[rock,for
     const a=at(row,i),b=at(row,i+1),c1=at(row-1,i+1),d=at(row-1,i),tone=t=>holds(t,.16)?ground[(c*7+j*5+t)%ground.length]:stone[Math.floor(stone.length*(.7*noise(i,7)+.3*noise(i,row,t)))];
     m.face(tone(0),a,b,c1);m.face(tone(1),a,c1,d);
     if(!m.detail||run<.05||!holds(4,.3))continue;
-    const area=Math.hypot(b[0]-a[0],b[2]-a[2])*Math.hypot(d[0]-a[0],d[1]-a[1],d[2]-a[2]),trees=area/(205-.4*a[1]);
+    const area=Math.hypot(b[0]-a[0],b[2]-a[2])*Math.hypot(d[0]-a[0],d[1]-a[1],d[2]-a[2]),trees=area/(212-.4*a[1]);
     for(let t=Math.floor(trees+noise(i,row,2));t-->0;) {
       const u=noise(i,row,t+3),v=noise(i,row,t+50),[x,y,z]=[0,1,2].map(q=>(a[q]*(1-u)+b[q]*u)*v+(d[q]*(1-u)+c1[q]*u)*(1-v));
       const size=3.4+3.4*noise(i,row,t+90)-y/150;
@@ -55,7 +55,7 @@ function tree(m,x,y,z,r,col) {
 
 // The statue looks east over the bay, towards -Z.
 export function cristoRedentor(m) {
-  const {box,face,beam,skin,detail,night}=m, stone=0xd6d2c4, fold=0xb9b5a8, stairs=0xa9a294, base=0x3a3634;
+  const {box,face,beam,skin,detail,night}=m, stone=0xd6d2c4, fold=0xb9b5a8, stairs=0xa9a294, base=0x373737;
   m.floodlight(0xf4f2ff,(code,x,y)=>code===stone||code===fold?.8:code===stairs||code===base?.3:0);
   // Where the relief begins, in the same 18 directions: no trees below.
   const relief=[-150,-335,-400,-430,-425,-412,-414,-401,-372,-285,-195,-167,-150,-170,-178,-172,-140,-100];
@@ -69,7 +69,7 @@ export function cristoRedentor(m) {
     [-230,[351,326,244,204,171,148,141,136,141,165,184,148,152,209,234,268,235,204]],
     [-300,[351,415,310,260,217,187,178,171,176,206,184,148,152,209,234,268,235,204]],
     [-445,[351,518,387,324,270,233,220,210,215,206,184,148,152,209,234,268,235,204]],
-  ],(x,top,z)=>Math.hypot(x,z-6)<31&&top>-24||top>-2||top<relief[Math.round(Math.atan2(x,z)/tau*18+18)%18],(run,j,c)=>run>.66||j>6.9&&run>.4&&c<5,night?moonlit:undefined);
+  ],(x,top,z)=>Math.hypot(x,z-6)<31&&top>-24||top>-2||top<relief[Math.round(Math.atan2(x,z)/tau*18+18)%18],(run,j,c)=>run>.66||c<.6&&run>.3||j>6.9&&run>.4&&c<5,night?moonlit:undefined);
   // Terraces with their parapets, the wide stairs and the lift house behind.
   const deck=(z,rx,rz,y0,y1)=>{
     const n=detail?20:10,ring=(k,y)=>Array.from({length:n},(_,i)=>[rx*k*Math.sin(i*tau/n),y,z+rz*k*Math.cos(i*tau/n)]);
