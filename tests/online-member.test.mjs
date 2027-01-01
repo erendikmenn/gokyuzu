@@ -90,7 +90,7 @@ Object.assign(location, { protocol: 'https:', host: 'game.example', origin: 'htt
 globalThis.__GK_ROOMS__ = 'https://rooms.example'; console.warn = () => {};
 const tab = shelf(); globalThis.sessionStorage = tab; const asked = [], sent = [], sockets = [];
 globalThis.fetch = async (url, o) => {
-  asked.push(url); assert.ok(o.signal instanceof AbortSignal, `${url}: waited for without end`);
+  asked.push(url); assert.ok(o.signal instanceof AbortSignal, `${url}: waited for without end`); if (!url.startsWith(POOL)) assert.equal(waits.at(-1), 5000);
   if (url.startsWith(POOL)) return poolFetch(url, o);
   if (url === 'https://rooms.example/online') return { ok: true, json: async () => ({ online: true, members: { url: POOL, client: 'app' } }) };
   return { ok: true, status: 200, json: async () => ({ map: 'ist', night: false, spawn: 'x', free: 7, players: [] }) };
@@ -148,8 +148,8 @@ r = openRoom(start); await settle(); all('.gkol-tabs button')[1].onclick(); fiel
 const dropper = () => all('.gkol-link').find((b) => b.textContent === 'Üyeliği sil'), later = () => new Promise((f) => setTimeout(f, 1050));
 r = openRoom(start); await settle(); let drop = dropper(); await drop.onclick(); await drop.onclick(); assert.ok(pool.users.has('ece@mail.example'), 'a double click deletes nothing'); assert.match(drop.textContent, /yeniden bas/); assert.match(bad(), /yeniden bas/, 'said aloud too');
 for (let i = 0; i < 5; i++) { await new Promise((f) => setTimeout(f, 300)); await drop.onclick(); } assert.ok(pool.users.has('ece@mail.example'), 'nor do quick ones one after another');
-{ let held = 0; drop.onkeydown({ repeat: true, preventDefault() { held++; } }); drop.onkeydown({ repeat: false, preventDefault() { held++; } }); assert.equal(held, 1, 'nor a key held down'); }
-await later(); cut = true; { const p = drop.onclick(); assert.equal(drop.textContent, 'Siliniyor…'); sent.length = 0; await press(); assert.equal(sent.length, 0, 'nobody flies off meanwhile'); await p; } cut = false; assert.equal(drop.textContent, 'Üyeliği sil'); assert.match(bad(), /ulaşılamıyor/); assert.equal(title(), 'Oda aç'); await drop.onclick(); await later(); slow = true; await drop.onclick(); slow = false; assert.match(bad(), /Çok fazla deneme/); await drop.onclick(); await later(); pool.refresh.clear(); t += 7200e3; await drop.onclick(); await settle(); assert.ok(pool.users.has('ece@mail.example')); assert.equal(title(), 'Giriş yap'); assert.match(bad(), /silinemedi/);
+{ let held = 0; for (const [repeat, key] of [[true, 'Enter'], [false, 'Enter'], [true, 'Tab']]) drop.onkeydown({ repeat, key, preventDefault() { held++; } }); assert.equal(held, 1, 'nor a key held down'); }
+await later(); cut = true; { const p = drop.onclick(); assert.equal(drop.textContent, 'Siliniyor…'); sent.length = 0; await press(); assert.equal(sent.length, 0, 'nobody flies off meanwhile'); await p; } cut = false; assert.equal(drop.textContent, 'Üyeliği sil'); assert.match(bad(), /ulaşılamıyor/); await later(); await drop.onclick(); assert.match(drop.textContent, /yeniden bas/, 'asked again after a failure'); assert.equal(title(), 'Oda aç'); await later(); slow = true; await drop.onclick(); slow = false; assert.match(bad(), /Çok fazla deneme/); await drop.onclick(); await later(); pool.refresh.clear(); t += 7200e3; await drop.onclick(); await settle(); assert.ok(pool.users.has('ece@mail.example')); assert.equal(title(), 'Giriş yap'); assert.match(bad(), /silinemedi/);
 field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç');
 drop = dropper(); await drop.onclick(); await later(); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(await r, null);
 r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);

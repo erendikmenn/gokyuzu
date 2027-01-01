@@ -82,7 +82,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       const name = $t('Üyeliği sil'), drop = link(name, async () => {
         if (busy) return;
         const asked = sure; sure = performance.now();
-        if (!asked) { bad.textContent = drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); return; }
+        if (!asked) { drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); bad.textContent = $t('Üyeliğini silmek için “Silmek için yeniden bas” yazısına bas. Silinen üyelik geri gelmez.'); return; }
         if (sure - asked < SURE_MS) return;
         busy = true; bad.textContent = ''; drop.textContent = $t('Siliniyor…'); drop.setAttribute('aria-disabled', 'true');
         try { await members.remove(); finish({ left: true }); } catch (e) {
@@ -90,7 +90,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
           busy = false; sure = 0; drop.textContent = name; drop.setAttribute('aria-disabled', 'false'); bad.textContent = whyText(e.why === 'line' ? 'silent' : e.why);
         }
       });
-      drop.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };
+      drop.onkeydown = (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
     }
     (!nameIn.value && !blocked ? nameIn : pass === 'ask' && passIn ? passIn : goBtn).focus({ preventScroll: true });
   });

@@ -2820,6 +2820,7 @@ export const texts = {
   'Silmek için yeniden bas: geri alınamaz': 'Press again to delete: it cannot be undone',
   'Girişinin süresi dolduğu için üyeliğin silinemedi. Yeniden giriş yap, sonra sil.': 'Your sign-in had expired, so your membership was not deleted. Sign in again, then delete it.',
   'Siliniyor…': 'Deleting…',
+  'Üyeliğini silmek için “Silmek için yeniden bas” yazısına bas. Silinen üyelik geri gelmez.': 'To delete your membership, press “Press again to delete”. A deleted membership does not come back.',
   'Girişinin süresi doldu. Yeniden giriş yap.': 'Your sign-in has expired. Sign in again.',
   'Bu e-posta adresine kod gönderilemedi. Adresi denetle.': 'No code could be sent to this e-mail address. Check the address.',
   'Bu adresle üyelik yok. Kayıt ol.': 'There is no membership with this address. Sign up.',
