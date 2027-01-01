@@ -3819,6 +3819,7 @@ export const texts = {
   'Mühimmat bitince en yakın askerî üsten ikmal iste': 'Request a reload at the nearest military base when empty',
   'Hazır bir yük seç veya istasyonları düzenle. En az bir füze veya bomba seçmelisin.': 'Choose a preset or edit the stations. Include at least one missile or bomb.',
   'Seçimi kullan': 'Use selection',
+  'İniş için uygun pist bulunamadı.': 'No suitable runway for landing.',
   'Kule, Falcon Bir. Yaklaşıyorum, iniş izni istiyorum.': 'Tower, Falcon One, inbound. Request landing clearance.',
   'Falcon Bir, Kule. Pist $0, iniş serbest.': 'Falcon One, Tower. Runway $0, cleared to land.',
   'İniş serbest, pist $0. Falcon Bir.': 'Cleared to land, runway $0. Falcon One.',

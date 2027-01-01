@@ -96,7 +96,7 @@ export function rearmRadio(audio, caption, send = transmit) {
   function play(turns, serviceUpdate = false) {
     // A parked aircraft may finish loading before the controller finishes
     // reading back a long list. Supersede queued service reports only.
-    if (serviceUpdate && (current?.role === 'Pilot' || current?.readback)) {
+    if (serviceUpdate && !current?.tower && (current?.role === 'Pilot' || current?.readback)) {
       const reply = waiting.filter(turn => turn.readback);
       waiting.splice(0,waiting.length,...reply,...turns);
       return;
@@ -148,5 +148,5 @@ export function rearmRadio(audio, caption, send = transmit) {
     c.left -= dt;
     if (!c.cut && c.left <= 0) advance();
   }
-  return { play, prepare, update, stop, get active() { return !!current; } };
+  return { play, prepare, update, stop, get active() { return !!current; }, get tower() { return !!current?.tower; } };
 }

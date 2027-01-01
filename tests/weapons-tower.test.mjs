@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { nearestBase, rearmService } from '../src/weapons/rearm.js';
+import { rearmRadio } from '../src/weapons/rearm-radio.js';
+import { exchange } from '../src/weapons/rearm-calls.js';
+
+const airport = (x,ident='36') => ({icao:'TEST',military:true,runways:[
+  {ends:[{ident,x,z:1000},{ident:'18',x,z:-1000}]}
+]});
+const world = {runways:{airports:[airport(0)]}};
+const view = {heading:0,position:{x:0,y:550,z:21000},onGround:false};
+const base = nearestBase(world.runways.airports,view.position);
+base.record = {};
+const events=[], roles=[];
+const radio = rearmRadio({muted:true},turn=>{
+  roles.push(turn.role);
+  if (turn.role==='Tower') service.order.approach.cleared = true;
+});
+const service = rearmService({world,notify(event,order) {
+  events.push(event);
+  if(event!=='unavailable')radio.play(exchange(event,order),event==='loading');
+}});
+const request = ()=>service.request(base,'hava',[{id:'aim9x',count:2}],true,view);
+const step = (dt=.05)=>{
+  service.update(dt,view,!radio.active);
+  if(radio.tower && !service.order?.approach?.end)radio.stop();
+  radio.update(dt);
+};
+request();
+step(20);step(20);step();
+assert.equal(service.order.approach,null,'outside tower range');
+view.position.z = 15000;
+request();
+step(20);step(20);
+assert.equal(service.order.approach,null,'let Ops finish');
+step();
+assert.equal(service.order.approach.end.ident,'36');
+assert.equal(service.order.approach.cleared,false);
+step(8);
+assert.equal(service.order.approach.cleared,true);
+view.heading = 180;
+world.runways.airports = [airport(1100)];
+step(8);step(8);
+assert.equal(service.order.approach.end.x,1100);
+assert.equal(service.order.approach.end.ident,'36');
+assert.deepEqual(roles.slice(-3),['Pilot','Tower','Pilot']);
+request();step(20);step(20);step();
+assert.equal(service.order.approach.cleared,true);
+assert.equal(events.filter(e=>e==='landing').length,1);
+world.runways.airports = [airport(500,'35')];
+step();
+assert.equal(service.order.approach.cleared,false);
+assert.ok(radio.tower);
+world.runways.airports = [airport(600,'--')];
+world.runways.airports[0].runways[0].ends[1].landing = false;
+step();step();step();
+assert.ok(!radio.active);
+assert.equal(events.filter(e=>e==='unavailable').length,1);
+assert.equal(roles.filter(r=>r==='Tower').length,1,'withdraw stale transmission');
+view.onGround = true;
+world.runways.airports = [airport(0)];
+view.groundSpeed = 50;
+step();
+assert.equal(service.order.approach,null);
+view.onGround = false;
+step();
+assert.ok(radio.tower);
+view.onGround = true;view.position.z = 0;view.groundSpeed = 0;
+step();
+assert.equal(roles.at(-1),'Ground');
+assert.equal(service.order.approach,null);
+assert.equal(events.at(-1),'loading');
+service.cancel();
+step(20);step(20);
+assert.ok(!radio.active && !service.order);
+console.log('PASS tower range, radio priority, stable assignment on amendment, grid replacement and touchdown');

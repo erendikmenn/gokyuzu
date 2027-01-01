@@ -1,5 +1,6 @@
 // Ground service uses the game's military fields and designated military aprons.
 // No diversion to an ordinary civil airport, even if it is much closer.
+import { assignRunway, resolveRunway, TOWER_RANGE } from './return-approach.js';
 import { wrap180 } from '../ui/util.js';
 import { BASES } from '../refuel/bases.js';
 import { storeOf, countOf, stationsOf } from './mounts.js';
@@ -103,7 +104,9 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
   function request(base, text, list, same, view) {
     if (!base || !list.length) return;
     const cue = { base, active:false, turn:0, bearing:0 };
-    order = { base, text, list, same, updated: !!order, timer: 0, distance: base.distance, course: 0, phase: 'return', cue };
+    // A load amendment after clearance must not change the assigned end.
+    const approach = order?.base === base && order.approach?.cleared ? order.approach : null;
+    order = { base, approach, text, list, same, updated: !!order, timer: 0, distance: base.distance, course: 0, phase: 'return', cue };
     markBase?.(base, cue);
     notify('request', order, view);
   }
@@ -113,7 +116,25 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     order = null;
     markBase?.(null);
   }
-  function update(dt, view) {
+  function updateTower(view, canCall) {
+    const {base,approach} = order;
+    if (view.onGround || view.crashed || view.ditched) {
+      order.approach = null;
+      return;
+    }
+    const airport = base.airport;
+    if (approach && approach.airport !== airport) {
+      const end = approach.end && resolveRunway(airport,approach.end.ident);
+      order.approach = end ? {...approach,airport,end} : null;
+    }
+    if (order.approach || !canCall || !Number.isFinite(view.heading) ||
+        order.distance > TOWER_RANGE || order.distance < 150) return;
+    const end = assignRunway(airport,view,world);
+    // Remember an unavailable approach too. Don't scan the terrain every frame.
+    order.approach = {airport,end,cleared:false};
+    notify(end ? 'landing' : 'unavailable',order);
+  }
+  function update(dt, view, canCall = false) {
     if (!order || !(dt > 0)) return;
     const { base } = order, p = view.position;
     // Use the current local grid, including any field that has just streamed in.
@@ -126,7 +147,7 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     }
     const strip = runway(base.airport);
     const cue = order.cue;
-    if (!strip) { cue.active = false; return; }
+    if (!strip) { order.approach = null; cue.active = false; return; }
     // The chart holds this same point, even after a World grid handoff.
     base.x = strip.x;
     base.z = strip.z;
@@ -134,6 +155,7 @@ export function rearmService({ world, map, deliver, notify, markBase }) {
     base.elev = strip.elev;
     const dx = strip.x - p.x, dz = strip.z - p.z;
     base.distance = order.distance = Math.hypot(dx, dz);
+    updateTower(view,canCall);
     const offset = world.runways?.headingOffset?.(p.x,p.z) ?? 0;
     // The F9 readout uses the same north as the on-screen compass. The
     // relative turn is unchanged on the cockpit's magnetic heading scale.

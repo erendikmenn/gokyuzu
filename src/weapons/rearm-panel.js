@@ -57,12 +57,16 @@ export function rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, a
     const pilot = turn.role === 'Pilot';
     dir.textContent = pilot ? 'TX' : 'RX';
     speech.setAttribute('data-dir',dir.textContent);
-    speaker.textContent = pilot ? 'FALCON 1  →  ' + turn.field : turn.field + '  →  FALCON 1';
+    const station = turn.field + (turn.tower ? ' TWR' : '');
+    speaker.textContent = pilot ? 'FALCON 1  →  ' + station : station + '  →  FALCON 1';
+    if (turn.role === 'Tower') service.order.approach.cleared = true;
     return showCall(line,list,turn);
   });
   const steering = createReturnHud(hud,camera);
   let pending, dialog;
   function notify(event, order, view) {
+    if (event === 'unavailable') return announce(order.base.icao + ' TWR',
+      $t('İniş için uygun pist bulunamadı.'), 'caution', 5);
     const parked = event === 'request' && view.onGround && atBase(order.base, view.position);
     // A parked pilot can request service and start loading in the same frame.
     // Let both speakers finish before announcing the latest service state.
@@ -130,7 +134,9 @@ export function rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, a
   button.addEventListener('click',open);
   function update(dt, hide) {
     if (radio.active && (state.view.crashed || state.leaving)) radio.stop();
-    service.update(dt,state.view);
+    service.update(dt,state.view,!radio.active && !blocked());
+    // Touchdown or a replacement grid can invalidate a pending reply.
+    if (radio.tower && !service.order?.approach?.end) radio.stop();
     radio.update(dt);
     steering.update(state.view,hide,radio.active);
     if (speech.hidden !== (hide || !radio.active)) speech.hidden = hide || !radio.active;
