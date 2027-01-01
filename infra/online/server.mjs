@@ -69,7 +69,7 @@ export function admitted(req, cards) {
 const HOME = { admit: (req) => (admitted(req) ? req.socket.remoteAddress : null), headers: () => ({}) };
 const isLoopback = (a) => a === '::1' || String(a).startsWith('127.');
 
-export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log = null, gate = HOME, verify = null, ...options } = {}) {
+export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log = null, gate = HOME, verify = null, members = null, ...options } = {}) {
   const rooms = createRooms({ ...options, ...(log && { log: log.event }) }), perIp = new Map();
   const wss = new WebSocketServer({ noServer: true, maxPayload: verify ? 6144 : 2048, perMessageDeflate: false, clientTracking: true });
   server.on('upgrade', (req, socket, head) => {
@@ -133,7 +133,7 @@ export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log
       else if (path === PATH) {
         // (a page opened at localhost has to give its friends another address; none where only this computer is served)
         const at = server.address(), home = gate === HOME && at && !isLoopback(at.address) && homeAddress();
-        send(200, { online: true, ...(home && { home: `http://${home}:${at.port}` }) });
+        send(200, { online: true, ...(members && { members }), ...(home && { home: `http://${home}:${at.port}` }) });
       }
       else { const info = rooms.info(path.slice(PATH.length + 1)); send(info ? 200 : 404, info || {}); }
       return true;

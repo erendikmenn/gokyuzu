@@ -72,7 +72,7 @@ resource "aws_launch_template" "rooms" {
   update_default_version = true
   user_data = base64encode(templatefile("${path.module}/boot.sh", {
     region = var.region, bucket = aws_s3_bucket.store.id, address = aws_eip.rooms.allocation_id, host = var.host, namespace = var.name
-    caddy  = var.caddy_version, origins = join(",", var.origins), rooms = var.rooms, open = var.open ? "1" : "", issuer = var.auth_issuer, client = var.auth_client
+    caddy  = var.caddy_version, origins = join(",", var.origins), rooms = var.rooms, open = var.open ? "1" : "", issuer = "https://${aws_cognito_user_pool.members.endpoint}", client = aws_cognito_user_pool_client.game.id
   }))
   iam_instance_profile { arn = aws_iam_instance_profile.rooms.arn }
   metadata_options {

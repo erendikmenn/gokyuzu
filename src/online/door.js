@@ -1,0 +1,82 @@
+// Who flies on the internet's rooms: members (member.js). Asks for an e-mail address and the code sent to it, before the room's own window.
+//
+//   await door(why)   why: said at the start ('member': the session has ended)
+//     → { members } signed in | { members: null } where nobody has to be a member (the home network) | null (closed)
+import { NAME_MAX, cleanName } from '../net/names.js';
+import { el } from '../ui/util.js';
+import { $t } from '../i18n/index.js';
+import { createMembers } from './member.js';
+import { membersAt, onlineReady, roomsAt } from './where.js';
+import { lobbyDialog, memberText, whyText } from './words.js';
+
+let members = null;
+/** The members of this page's rooms; null where there are none to sign in to. Throws { why: 'silent' } when the rooms do not answer. */
+export async function theMembers() {
+  if (!roomsAt()) return null;
+  if (!membersAt() && !await onlineReady()) throw Object.assign(new Error('online: silent'), { why: 'silent' });
+  const at = membersAt();
+  return at && (members ||= createMembers(at));
+}
+
+export async function door(why) {
+  let m, trouble = '';
+  try { m = await theMembers(); } catch (e) { trouble = whyText(e.why); }
+  if (m === null) return { members: null };
+  if (m && m.now) { try { if (await m.session()) return { members: m }; } catch { return { members: m }; } }   // (no line to the members' side: the room server says so at the button)
+  return ask(m, trouble, why);
+}
+
+function ask(m, trouble, why) {
+  const { dialog, head, form, close, run } = lobbyDialog();
+  const title = el('h2', '', head), intro = el('p', '', head); title.id = 'gkol-title';
+  const tabs = el('div', 'gkol-tabs gkol-wide', form); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', $t('Üyelik'));
+  const tab = (text, go) => { const b = el('button', '', tabs, text); b.type = 'button'; b.onclick = () => { step = go; draw(); }; return b; };
+  const tabNew = tab($t('Kayıt ol'), 'new'), tabIn = tab($t('Giriş yap'), 'in');
+  const field = (text, o) => { const f = el('fieldset', 'gkol-wide', form); el('legend', '', f, text); const i = el('input', '', f); i.setAttribute('aria-label', text); Object.assign(i, o); return { f, i }; };
+  const mail = field($t('E-POSTAN'), { type: 'email', name: 'email', autocomplete: 'email', maxLength: 254, spellcheck: false });
+  const name = field($t('İSMİN'), { name: 'nickname', autocomplete: 'nickname', maxLength: NAME_MAX, spellcheck: false });
+  el('p', 'gkol-say', name.f, $t('Odadakiler seni bu isimle görür. Sonra değiştirebilirsin.'));
+  const code = field($t('KOD'), { name: 'code', autocomplete: 'one-time-code', inputMode: 'numeric', maxLength: 12 });
+  const more = el('details', 'gkol-wide', form); el('summary', '', more, $t('Hangi bilgilerin saklanır?'));
+  for (const t of memberText()) el('p', 'gkol-say', more, t);
+  const foot = el('div', 'gkol-foot gkol-wide', form), bad = el('p', 'gkol-bad', foot); bad.setAttribute('role', 'alert');
+  const go = el('button', 'gkol-go', foot); go.type = 'submit';
+  const again = el('button', 'gkol-link', foot, $t('Kod gelmedi, yeniden dene')); again.type = 'button';
+  let step = why ? 'in' : 'new', from = 'new', busy = false;
+  const label = () => (trouble ? $t('Yeniden dene') : step === 'code' ? $t('Devam et') : $t('Kod gönder'));
+  function draw(note = '') {
+    const wait = step === 'code';
+    title.textContent = wait ? $t('Kodu yaz') : step === 'new' ? $t('Üye ol') : $t('Giriş yap');
+    intro.textContent = wait ? $t`${mail.i.value.trim()} adresine bir kod gönderdik. Gelmediyse spam klasörüne bak.` : $t('Online uçmak için üye olman gerekir. Şifre yok: e-postana gelen kodla girersin. Tek başına uçmak için üyelik gerekmez.');
+    tabs.hidden = mail.f.hidden = wait || !!trouble; name.f.hidden = more.hidden = step !== 'new' || !!trouble; code.f.hidden = again.hidden = !wait;
+    for (const [b, s] of [[tabNew, 'new'], [tabIn, 'in']]) b.setAttribute('aria-pressed', String(s === step));
+    bad.textContent = trouble || note; go.textContent = label(); go.disabled = busy = false;
+    (trouble ? go : wait ? code.i : mail.i).focus({ preventScroll: true });
+  }
+  again.onclick = () => { code.i.value = ''; step = from; draw(); };
+  return run((finish) => {
+    close.onclick = () => finish(null);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      if (trouble) { location.reload(); return; }
+      const to = mail.i.value.trim(), checked = cleanName(name.i.value);
+      if (step !== 'code' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { bad.textContent = whyText('mail'); mail.i.focus(); return; }
+      if (step === 'new' && (!checked.ok || !checked.name)) { bad.textContent = checked.ok ? $t('Bir isim yaz.') : whyText(`name-${checked.reason}`); name.i.focus(); return; }
+      if (step === 'code' && !/\d{4}/.test(code.i.value.replace(/\D/g, ''))) { bad.textContent = whyText('code'); code.i.focus(); return; }
+      busy = go.disabled = true; bad.textContent = ''; go.textContent = $t('Bekle…');
+      try {
+        if (step === 'code') {
+          if (await m.code(code.i.value)) { finish({ members: m }); return; }
+          code.i.value = ''; draw($t('Adresin doğrulandı. Girmek için bir kod daha gönderdik.')); return;
+        }
+        if (step === 'new') await m.join(to, checked.name); else await m.signIn(to);
+        from = step; step = 'code'; code.i.value = ''; draw();
+      } catch (err) {
+        if (err.why === 'taken') { step = 'in'; draw(whyText('taken')); return; }
+        bad.textContent = whyText(err.why === 'line' ? 'silent' : err.why); busy = go.disabled = false; go.textContent = label();
+      }
+    };
+    draw(why && whyText(why));
+  });
+}

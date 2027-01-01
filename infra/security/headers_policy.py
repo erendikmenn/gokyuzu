@@ -35,6 +35,7 @@ ignored on purpose (it may point at another account). No id is ever printed.
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,8 +69,23 @@ CSP = '; '.join([
     "frame-ancestors 'none'",
     'upgrade-insecure-requests',
 ])
-# upgrade-insecure-requests means nothing in a report-only policy (browsers ignore it there and warn)
-CSP_REPORT_ONLY = '; '.join(d for d in CSP.split('; ') if not d.startswith('upgrade-insecure'))
+
+
+def csp_for(target, report_only=False):
+    """The policy of one site: its online rooms and its members' sign-in (ROOMS_* in deploy.env) may be connected to as well."""
+    conf = deploy_config.load()
+    rooms, members = conf.get(f'ROOMS_{target.upper()}', ''), conf.get('ROOMS_MEMBERS', '')
+    parts = CSP.split('; ')
+    if rooms:
+        for url in filter(None, (rooms, members)):
+            if not re.fullmatch(r'https://[a-z0-9-]+(\.[a-z0-9-]+)+', url):
+                sys.exit('Deploy config: ROOMS_* must be https addresses without a path')
+        more = ' '.join(filter(None, (rooms, rooms.replace('https:', 'wss:', 1), members)))
+        parts = [f'{d} {more}' if d.startswith('connect-src ') else d for d in parts]
+    # (upgrade-insecure-requests means nothing in a report-only policy: browsers ignore it there and warn)
+    return '; '.join(d for d in parts if not (report_only and d.startswith('upgrade-insecure')))
+
+
 PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), browsing-topics=()'
 HSTS_DEFAULT = 31536000   # one year; production ramps up to it (see the audit report)
 
@@ -87,10 +103,10 @@ def policy_config(target, mode, hsts_max_age):
         {'Header': 'Cross-Origin-Opener-Policy', 'Value': 'same-origin', 'Override': True},
     ]
     if mode == 'enforce':
-        security['ContentSecurityPolicy'] = {'Override': True, 'ContentSecurityPolicy': CSP}
+        security['ContentSecurityPolicy'] = {'Override': True, 'ContentSecurityPolicy': csp_for(target)}
     else:
         custom.append({'Header': 'Content-Security-Policy-Report-Only',
-                       'Value': CSP_REPORT_ONLY, 'Override': True})
+                       'Value': csp_for(target, report_only=True), 'Override': True})
     return {
         'Name': f'gokyuzu-sf-headers-{target}',
         'Comment': f'Gokyuzu SF {target}: security headers (CSP {mode}); managed by infra/security/headers_policy.py',

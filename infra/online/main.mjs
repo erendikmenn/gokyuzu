@@ -23,7 +23,8 @@ const server = http.createServer((req, res) => {
 });
 const online = attachOnline(server, {
   log, gate: publicGate(String(E.ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)),
-  verify: E.AUTH_ISSUER ? createVerifier({ issuer: E.AUTH_ISSUER, client: E.AUTH_CLIENT }) : null,
+  members: E.AUTH_ISSUER && E.OPEN !== '1' ? { url: `${new URL(E.AUTH_ISSUER).origin}/`, client: E.AUTH_CLIENT } : null,
+  verify: E.AUTH_ISSUER && E.OPEN !== '1' ? createVerifier({ issuer: E.AUTH_ISSUER, client: E.AUTH_CLIENT }) : null,
   limits: { ...LIMITS, rooms: Number(E.ROOMS || 10) },
 });
 server.headersTimeout = 10000; server.requestTimeout = 15000;

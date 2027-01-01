@@ -2,4 +2,5 @@
 account_id = "000000000000"
 host       = "rooms.example.com"
 origins    = ["https://staging.example.com"]
+mail_domain = "example.com"
 mail       = "you@example.com"

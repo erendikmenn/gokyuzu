@@ -19,7 +19,7 @@ import { el } from '../ui/util.js';
 import { createCrafts } from './crafts.js';
 import { createReport } from './report.js';
 import { createSendClock, createTrack } from './track.js';
-import { inviteUrl, reachable } from './where.js';
+import { inviteUrl, reachable, roomsAt } from './where.js';
 import { sharedLoad } from '../weapons/carry.js';
 import { FLAG, MAX_PLAYERS, SEND_HZ, isTarget } from './protocol.js';
 import { MODE_TEXT, copyText, homeOnly, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
@@ -216,7 +216,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     modes.group.hidden = invite.hidden = over; back.hidden = !over || told === 'gone' || told === 'version';
     fire.hidden = over;
     if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
-    const more = over ? '' : [!reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : n < 2 && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
+    const more = over ? '' : [!reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : n < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');
     if (warn.textContent !== more) warn.textContent = more;
     seat();
     if (!open) return;

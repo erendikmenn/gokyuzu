@@ -8,59 +8,26 @@ import { AIRCRAFT } from '../aircraft/registry.js';
 import { assetUrl } from '../core/assets.js';
 import { MAPS, loadMap } from '../maps/index.js';
 import { NAME_MAX, cleanName } from '../net/names.js';
-import { injectCSS } from '../ui/styles.js';
 import { storesKey } from '../aircraft/display-options.js';
 import { el, storageGet } from '../ui/util.js';
 import { $t } from '../i18n/index.js';
 import { createClient, lastEntry } from './client.js';
-import { AIRCRAFT as ALLOWED, MAX_PLAYERS, PATH, ROOM_MAPS, ROOM_RE } from './protocol.js';
-import { onlineReady, socketUrl } from './where.js';
-import { MODE_TEXT, homeOnly, keepMode, lastMode, modeButtons, noFire, shortName, whyText } from './words.js';
+import { AIRCRAFT as ALLOWED, ROOM_MAPS, ROOM_RE } from './protocol.js';
+import { door, theMembers } from './door.js';
+import { onlineReady, roomsAt, roomsUrl, socketUrl } from './where.js';
+import { MODE_TEXT, homeOnly, keepMode, lastMode, lobbyDialog, modeButtons, noFire, shortName, whyText } from './words.js';
 
-const CSS = `
-.gkol{position:fixed;width:min(560px,94vw);max-height:94dvh;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;color:#f3f7fb;background:#0b1420;border:1px solid #526177;border-radius:20px;box-shadow:0 24px 90px #000b;font:500 15px/1.4 var(--gk-sans);color-scheme:dark}
-.gkol::backdrop{background:rgba(3,9,18,.78)}
-.gkol *{box-sizing:border-box}
-.gkol button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;touch-action:manipulation}
-.gkol button:focus-visible,.gkol input:focus-visible{outline:3px solid #fff;outline-offset:2px}
-.gkol header{padding:20px 24px 16px;background:linear-gradient(118deg,#233e58,#132437 58%,#1f2e3a);border-bottom:1px solid #334356}
-.gkol header small,.gkol legend{display:block;color:#71eddf;font:700 11px/1.2 var(--gk-mono);letter-spacing:1.4px}
-.gkol h2{font-size:34px;letter-spacing:-1px;line-height:1.05;margin:6px 0 6px;font-weight:850}
-.gkol p{margin:0;font-size:14px;color:#cfdde9}
-.gkol .gkol-x{position:absolute;top:12px;right:14px;background:#0c1826b8;border-radius:50%;font-size:22px;width:44px;height:44px;line-height:1}
-.gkol form{padding:18px 24px 22px;display:grid;gap:15px}
-.gkol fieldset{border:0;margin:0;padding:0;min-width:0}
-.gkol legend{color:#acbed3;padding:0;margin:0 0 7px}
-.gkol input{width:100%;font:650 17px var(--gk-sans);color:inherit;background:#142232;border:1px solid #2d4054;border-radius:10px;padding:11px 12px}
-.gkol-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.gkol-jets{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px}
-.gkol-modes button,.gkol-jets button{min-height:44px;border:1px solid #2d4054;background:#142232;border-radius:10px;font-weight:680;padding:10px 4px;overflow:hidden}
-.gkol-jets button{padding:0 0 6px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:5px}
-.gkol-jets img{display:block;width:100%;aspect-ratio:2.2;object-fit:cover}
-.gkol button[aria-pressed=true]{color:#ffbe99;border-color:#ff9568;background:#38251f}
-.gkol .gkol-say{margin-top:8px}.gkol header .gkol-home{margin-top:6px;color:#ffd2b3}
-.gkol .gkol-foot{position:sticky;bottom:0;margin:0 -24px -22px;padding:10px 24px 16px;background:#0b1420;display:grid;gap:8px}
-.gkol .gkol-bad{color:#ffb1a8;font-weight:650}.gkol .gkol-bad:empty{display:none}
-.gkol .gkol-fire{margin-top:3px;color:#ffd2b3}
-.gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800}
-.gkol .gkol-go:disabled{background:#4a5564;color:#cfdde9;cursor:default}
-@media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol .gkol-foot{margin:0 -18px -14px;padding:8px 18px 10px}.gkol-wide{grid-column:1/-1}}
-`;
 const NAME = 'gokyuzu.online.name';
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* asked again next time */ } };
 
-
-function show({ title, intro, note, go, blocked, again, jets, name, mode, enter }) {
-  injectCSS('online-lobby', CSS);
-  const dialog = el('dialog', 'gkol'), head = el('header', '', dialog);
-  dialog.setAttribute('aria-labelledby', 'gkol-title');
-  el('small', '', head, $t`ONLINE · EN ÇOK ${MAX_PLAYERS} KİŞİ`); el('h2', '', head, title).id = 'gkol-title'; el('p', '', head, intro); if (note && !blocked) el('p', 'gkol-home', head, note);
-  const close = el('button', 'gkol-x', head, '×'); close.type = 'button'; close.setAttribute('aria-label', $t('Kapat'));
-  const form = el('form', '', dialog); form.noValidate = true;
+function show({ title, intro, note, go, blocked, again, jets, name, mode, enter, members }) {
+  const { head, form, close, run } = lobbyDialog();
+  el('h2', '', head, title).id = 'gkol-title'; el('p', '', head, intro); if (note && !blocked) el('p', 'gkol-home', head, note);
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
-  const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = $t('Boş bırakırsan Pilot'); nameIn.value = name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
+  const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = $t('Boş bırakırsan Pilot'); nameIn.value = members ? members.now?.name || '' : name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
   const seen = el('p', 'gkol-say', nameField, $t('Odadaki herkes ismini ve uçağını görür. Hayalet değilsen yerini de görür.')); seen.id = 'gkol-seen'; nameIn.setAttribute('aria-describedby', 'gkol-seen');
+  const me = members && el('div', 'gkol-me', nameField);
   nameIn.oninput = () => { if (!blocked) bad.textContent = ''; };
   let jet = jets, kind = MODE_TEXT[mode] ? mode : lastMode();
   const modeField = field($t('NASIL UÇACAKSIN')), modes = modeButtons(modeField, 'gkol-modes', (m) => { kind = m; modes.show(m); say.textContent = MODE_TEXT[m].long(); });
@@ -80,14 +47,8 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter 
   const foot = el('div', 'gkol-foot gkol-wide', form), bad = el('p', 'gkol-bad', foot, blocked || ''); bad.setAttribute('role', 'alert');
   const goBtn = el('button', 'gkol-go', foot, blocked ? (again ? $t('Yeniden dene') : $t('Menüye dön')) : go); goBtn.type = 'submit';
   if (blocked) for (const f of form.querySelectorAll('fieldset')) f.remove();      // (nothing to fill in)
-  document.body.append(dialog);
-  return new Promise((done) => {
-    let busy = false, over = false;
-    // (a key pressed while nothing has the focus, after a click on the text or past the last button: not the game's, whose Tab leaves for the menu)
-    const beside = (e) => { if (!dialog.contains(e.target)) e.stopImmediatePropagation(); };
-    const finish = (r) => { if (over) return; over = true; for (const t of ['keydown', 'keyup']) removeEventListener(t, beside, true); dialog.close(); dialog.remove(); done(r); };
-    for (const t of ['keydown', 'keyup']) { dialog.addEventListener(t, (e) => e.stopPropagation()); addEventListener(t, beside, true); }
-    dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
+  return run((finish, over) => {
+    let busy = false;
     close.onclick = () => finish(null);
     form.onsubmit = async (e) => {
       e.preventDefault();
@@ -98,31 +59,51 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter 
       busy = goBtn.disabled = true; bad.textContent = ''; goBtn.textContent = $t('Bağlanıyor…');
       const client = createClient({ url: socketUrl() });
       try {
-        const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind });
-        if (over) { client.leave(); return; }
+        if (members && checked.name && checked.name !== members.now?.name) await members.rename(checked.name);
+        const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(members && { session: members.session }) });
+        if (over()) { client.leave(); return; }
         keep(NAME, checked.name || ''); keepMode(kind);
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
-      } catch (err) { client.leave(); bad.textContent = whyText(err.why); busy = goBtn.disabled = false; goBtn.textContent = go; }
+      } catch (err) {
+        client.leave();
+        if (members && ['member', 'old-code'].includes(err.why)) { members.signOut(); finish({ out: true }); return; }
+        bad.textContent = whyText(err.why === 'line' ? 'silent' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
+      }
     };
-    dialog.showModal(); (nameIn.value || blocked ? goBtn : nameIn).focus({ preventScroll: true });
+    if (me) {
+      const link = (text, f) => { const b = el('button', 'gkol-link', me, text); b.type = 'button'; b.onclick = f; return b; };
+      link($t('Çıkış yap'), () => { members.signOut(); finish(null); });
+      let sure = false;
+      const drop = link($t('Üyeliği sil'), async () => {
+        if (!sure) { sure = true; drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); return; }
+        drop.disabled = true;
+        try { await members.remove(); finish(null); } catch { drop.disabled = false; bad.textContent = whyText('silent'); }
+      });
+    }
+    (nameIn.value || blocked ? goBtn : nameIn).focus({ preventScroll: true });
   });
 }
 
-export async function openRoom({ map, spawnId, spawnName, aircraftId, aircraftName, night }) {
+export async function openRoom(wish, why) {
+  const { map, spawnId, spawnName, aircraftId, aircraftName, night } = wish;
   const blocked = !ROOM_MAPS.includes(map) ? $t('Dünya haritasında online uçuş henüz yok. San Francisco, İstanbul veya Türkiye haritasını seç.')
     : !ALLOWED.includes(aircraftId) ? $t('Bu uçakla online uçuş henüz yok.') : '';
-  const r = await show({
-    title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: homeOnly(), go: $t('Oda aç ve uç'), blocked,
+  const who = blocked || !roomsAt() ? {} : await door(why);
+  if (!who) return null;
+  const r = await show({ members: who.members,
+    title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked,
     enter: { create: { map, night: !!night, spawn: spawnId }, aircraft: aircraftId },
   });
-  return r && r.client;
+  return r?.out ? openRoom(wish, 'member') : r && r.client;
 }
 
-export async function enterRoom({ room, aircraftId, loader }) {
+export async function enterRoom(wish, why) {
+  const { room, aircraftId, loader } = wish, who = roomsAt() ? await door(why) : {};
+  if (!who) return null;
   let info = null, blocked = '', again = false;
   if (!ROOM_RE.test(room)) blocked = whyText('gone');
   else try {
-    const res = await fetch(`${PATH}/${room}`, { cache: 'no-store' });
+    const res = await fetch(roomsUrl(room), { cache: 'no-store' });
     if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(!again ? 'gone' : res.status === 403 ? 'outside' : 'silent'); }
   } catch { again = true; blocked = whyText('silent'); }
   onlineReady();                                         // (what the invitation may name)
@@ -132,10 +113,11 @@ export async function enterRoom({ room, aircraftId, loader }) {
   if (info && !info.free && !last) { again = true; blocked = whyText('full'); }
   const from = info && (await startName(info.map, info.spawn, loader));
   const jets = [aircraftId, last && last.aircraft, here[0] && here[0].aircraft, 'f16'].find((id) => ALLOWED.includes(id) && AIRCRAFT.some((a) => a.id === id));
-  const r = await show({
+  const r = await show({ members: who.members,
     title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room },
     intro: !info ? $t('Davet linkinin odası açılamadı.') : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
+  if (r?.out) return enterRoom(wish, 'member');
   return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, stores: storageGet(storesKey(r.aircraftId)) || '', online: r.client };
 }
 
@@ -150,5 +132,7 @@ export async function rejoin(room) {
   if (!last) return {};
   onlineReady();                                         // (what the invitation may name)
   const client = createClient({ url: socketUrl() });
-  try { await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode }); return { client }; } catch (e) { client.leave(); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
+  try {
+    const members = await theMembers();
+    await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode, ...(members && { session: members.session }) }); return { client }; } catch (e) { client.leave(); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
 }

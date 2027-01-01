@@ -50,13 +50,13 @@ variable "open" {
   default     = false
   description = "Let pages and tools in without a member's session: only for measuring, before there are members."
 }
-variable "auth_issuer" {
-  type    = string
-  default = ""
+variable "mail_domain" {
+  type        = string
+  description = "The domain the codes are sent from."
 }
-variable "auth_client" {
+variable "mail_from" {
   type    = string
-  default = ""
+  default = "kod"
 }
 variable "log_days" {
   type    = number

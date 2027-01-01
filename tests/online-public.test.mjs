@@ -46,7 +46,7 @@ try {
   const headers = { Origin: SITE, 'X-Forwarded-For': '203.0.113.9' }, base = `127.0.0.1:${port}`;
   const ask = (path, h) => new Promise((done) => http.get(`http://${base}${path}`, { headers: h }, (r) => { let t = ''; r.on('data', (d) => { t += d; }); r.on('end', () => done({ status: r.statusCode, allow: r.headers['access-control-allow-origin'], body: t })); }));
   assert.equal((await ask('/health', {})).status, 200);
-  assert.deepEqual(await ask('/online', headers), { status: 200, allow: SITE, body: '{"online":true}' });
+  assert.deepEqual(await ask('/online', headers), { status: 200, allow: SITE, body: JSON.stringify({ online: true, members: { url: `${issuer}/`, client: 'app' } }) });
   assert.deepEqual(await ask('/online', { ...headers, Origin: 'https://else.example' }), { status: 403, allow: undefined, body: '{}' });
   const line = async () => { const ws = new WebSocket(`ws://${base}/online`, { headers }); ws.said = []; ws.on('message', (d) => ws.said.push(JSON.parse(d))); await once(ws, 'open'); return ws; };
   const enter = (ws, o) => ws.send(JSON.stringify({ type: 'enter', version: VERSION, name: 'Somebody', aircraft: 'f16', mode: 'armed', create: { map: 'sf', night: false, spawn: 'KSFO-28R' }, ...o }));

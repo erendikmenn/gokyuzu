@@ -2,7 +2,7 @@
 // cannot take now is left out, and a line that goes down is opened again behind the running flight.
 //
 //   client = createClient({ url })
-//   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode })   → the welcome; rejects with { why }
+//   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode, session })   → the welcome; rejects with { why }
 //   client.send(state)  client.setMode(mode)  client.setStores(text)  client.leave()      (text: src/weapons/carry.js; '' for nothing)
 //   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
 //   client.on('players' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
@@ -64,9 +64,11 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       end('left');
     },
   };
-  function hello() {
-    const { room, create, name, aircraft, mode, stores, token, reopen } = me;
-    ws.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode, stores }));
+  async function hello() {
+    const s = ws, { room, create, name, aircraft, mode, stores, token, reopen } = me;
+    // (a member's session, made fresh for every entry: it may have run out during a long flight)
+    let session; if (me.session) { try { session = await me.session(); } catch { if (ws === s) s.close(); return; } if (ws !== s || s.readyState !== 1) return; }
+    s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode, stores, session }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
