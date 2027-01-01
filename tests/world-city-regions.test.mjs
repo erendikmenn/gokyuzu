@@ -471,7 +471,7 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
   const [LAT,LON,o]=here(18.954,72.828);
   assert.ok(part(town(LAT,LON,{height:15,area:300,...o}),s=>s.pitched)>.45,'roofs of Girgaum');
   const mean=(lat,lon)=>{const [LAT,LON,o]=here(lat,lon),l=town(LAT,LON,o).filter(s=>s.wall.name==='north_india_haveli');return [0,1,2].map(i=>l.reduce((n,s)=>n+s.tint[i],0)/l.length);};
-  const pink=mean(26.9225,75.822),blue=mean(26.298,73.02);
+  const pink=mean(26.9225,75.822),blue=mean(26.296,73.022);
   assert.ok(pink[0]>pink[2]*1.6,'Jaipur '+pink);assert.ok(blue[2]>blue[0]*1.25,'Jodhpur '+blue);
   // The blocks of the ring at Connaught Place are 11 m high; the bungalows,
   // Karol Bagh and the Post Office of Kolkata keep their kind; blocks of five floors have flat roofs.
@@ -501,8 +501,13 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
       ['egypt',30.05,31.24],['maghreb',33.58,-7.6],['west_africa',6.45,3.4],['east_africa',-1.285,36.82],['south_africa',-26.2,28.04]]) {
       assert.equal(regionAt(lat,lon)?.id,id);
       assert.ok(plain.includes(by(id))&&!/concrete/.test(by(id).deck),id);
-      for(const height of [8,20,34])assert.ok(town(lat,lon,{height,zone:'commercial'}).every(s=>s.roof.name!=='roof_concrete'),id+' parking bays at '+height);
+      for(const height of [8,20,34,45,90])assert.ok(town(lat,lon,{height,zone:'commercial'}).every(s=>s.roof.name!=='roof_concrete'),id+' parking bays at '+height);
       assert.equal(town(lat,lon,{height:12,tags:{building:'parking'}})[0].roof.name,'roof_concrete',id+' car park');
+    }
+    // Temples keep their carved wood above 16 m, the barracks of the Red Fort their windows.
+    for(const [name,lat,lon,height,wall] of [['Taleju',27.7049,85.30796,30,'himalaya_newar'],['Patan',27.6732,85.32522,20,'himalaya_newar'],['Patan, Degutale',27.67371,85.32513,20,'himalaya_newar'],['Gaddi Baithak',27.70402,85.30672,18,'himalaya_rana'],
+      ['barracks',28.65739,77.24205,11,'north_india_haveli'],['Diwan-i-Khas',28.65647,77.24357,5,'north_india_colonnade'],['Red Fort, south gate side',28.65447,77.24296,5,'blank_stucco'],['Mazar-e-Quaid, corner',24.87472,67.04027,5,'blank_stucco'],['Mehrangarh, inside',26.29755,73.01862,5,'blank_stucco']]) {
+      const [a,b,c]=here(lat,lon);assert.ok(town(a,b,{height,...c}).every(s=>s.wall.name===wall),name);
     }
     // The ruins beside the Qutub Minar are no blocks of flats.
     {const [a,b,c]=here(28.52474,77.18514);assert.ok(town(a,b,{height:5,...c}).every(s=>s.wall.name==='blank_stucco'),'Quwwat-ul-Islam');}

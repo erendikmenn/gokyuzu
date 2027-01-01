@@ -294,7 +294,7 @@ export function victoriaMemorial(m) {
 // Louis Kahn's parliament: an octagon of concrete banded with marble, with
 // circles, triangles and slots cut out of its outer walls.
 export function jatiyaSangsad(m) {
-  const {detail}=m,concrete=0xb0aca3,band=0xd6d3ca,dark=m.night?glow(0xc99a58):0x4b4a48,water=0x54705f;
+  const {detail}=m,concrete=0xb0aca3,band=0xd6d3ca,dark=m.night?glow(0xc99a58):0x4b4a48;
   m.floodlight(0xffe6c0,(code,x,y)=>.5-.004*Math.max(0,y));
   const bands=(p,w,y,top)=>{if(detail)for(let h=y+1.6;h<top-.4;h+=3.05)panel(m,p,0,h,w,.32,.06,band);};
   const mass=(ring,y,top,draw)=>{
@@ -336,7 +336,6 @@ export function jatiyaSangsad(m) {
     lathe(m,s*12-1,77+t*10.5,[[-7,5.4],[31.3,5.4,concrete]],detail?16:7);
     if(detail)for(let h=2.4;h<30;h+=3.05)lathe(m,s*12-1,77+t*10.5,[[h,5.46],[h+.32,5.46,band]],16,false);
   }
-  for(const s of sides)m.box(s*96-2,-7,-12,34,7.2,112,water);
 }
 
 // Nelum Kuluna in Colombo, 350 m: a lotus bud on a green stem.

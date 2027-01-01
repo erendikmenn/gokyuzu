@@ -43,7 +43,7 @@ export function qutubMinar(m) {
       const a=y+(Y-y)*j/rows,b=y+(Y-y)*(j+1)/rows,at=h=>r+(R-r)*(h-y)/(Y-y);
       m.skin(ring(a-(j||y?0:4),at(a),k),ring(b,at(b),k),tones[j%2],false);
       // Bands of Kufic lettering.
-      if(detail&&j)lathe(m,0,0,[[a-.55,at(a)+.14],[a+.55,at(a)+.1,0xc98a60]],24,false);
+      if(detail&&j)lathe(m,0,0,[[a-.55,at(a)+.14],[a+.55,at(a)+.1,0xbf7650]],24,false);
     }
     // Balcony on stalactite brackets.
     lathe(m,0,0,[[Y-1.4,R],[Y,R+1.35,0x8f4a33],[Y,R+1.5,red[0]],[Y+1.2,R+1.5,red[0]],[Y+1.2,R-.5,red[1]]],detail?24:12);

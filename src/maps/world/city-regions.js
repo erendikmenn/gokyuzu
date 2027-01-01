@@ -388,7 +388,7 @@ const karakoram=[
  *          an unmeasured one in a district of these stays low
  * rear     the wall in the courtyards of the other old buildings
  * deck     a flat roof in place of black tar, where that is rare
- * noBays   true: no painted parking bays on the roof of a shop or an office
+ * noBays   true: no painted parking bays on the roof of a shop, an office or a tower
  * noHalls  true: wide low blocks are shops, halls of worship and villas, not
  *          the brick warehouses of San Francisco. Works by land use stay so near by,
  *          the far layer does not know the use
@@ -2179,7 +2179,7 @@ export const regions=[{
     ...[[34.51,69.165,7000],[34.342,62.2,3500],[31.617,65.71,3500]].map(at=>[...at,['indus_mud','indus_mud','indus_karachi','indus_mud','indus_kothi'],[4,8],.95])],
   // Lahore: the Fort, the offices around its mosque, the Museum; Karachi: Frere Hall, the
   // Empress Market, the Mohatta Palace; Islamia College in Peshawar.
-  places:[[31.5882,74.3149,300,['blank_stucco',lakhauri]],[31.5881,74.3101,200,'low'],[31.5683,74.308,50,'stone'],[24.8476,67.033,30,'stone'],[24.8625,67.0295,40,['indus_gizri',yellowStone,8]],[24.8143,67.0327,35,'stone'],[33.9999,71.476,60,'stone']],
+  places:[[31.5882,74.3149,300,['blank_stucco',lakhauri]],[31.5881,74.3101,200,'low'],[31.5683,74.308,50,'stone'],[24.8476,67.033,30,'stone'],[24.8625,67.0295,40,['indus_gizri',yellowStone,8]],[24.8143,67.0327,35,'stone'],[24.87546,67.04095,115,'arch'],[33.9999,71.476,60,'stone']],
   age:.14,
   rise:[5,12],
   tiled:[.7,.6,.7],
@@ -2235,8 +2235,9 @@ export const regions=[{
     [34.164,77.585,3500,['himalaya_rabsel'],[5,9],.02],
     ...[[31.104,77.173,2500],[27.329,88.613,3000],[27.042,88.263,2500],[30.454,78.078,2500]].map(at=>[...at,['himalaya_hill','himalaya_hill','himalaya_valley'],[7,15],.8]),
     ...[[32.735,74.87,5000],[30.322,78.04,6000],[29.956,78.17,4000],[27.012,84.88,2500],[26.456,87.275,3500],[26.728,85.925,2500],[28.05,81.617,2500]].map(at=>[...at,['himalaya_hill','himalaya_valley','himalaya_hill'],[6,11],.06])],
-  // Singha Durbar and Kaiser Mahal in Kathmandu.
-  places:[[27.6977,85.324,90,'stone'],[27.7146,85.3143,35,'stone']],
+  // Singha Durbar, Kaiser Mahal and the white Gaddi Baithak in Kathmandu. The tiers of
+  // the temples of Taleju there and in Patan are of brick and carved wood at any height.
+  places:[[27.7049,85.30796,25,['himalaya_newar',daktichi]],[27.6732,85.32522,12,['himalaya_newar',daktichi]],[27.67371,85.32513,8,['himalaya_newar',daktichi]],[27.70402,85.30672,22,'stone'],[27.6977,85.324,90,'stone'],[27.7146,85.3143,35,'stone']],
   age:.2,
   rise:[6,12],
   most:{himalaya_newar:16},
@@ -2409,11 +2410,13 @@ export const regions=[{
     ...[[28.545,77.225,4800],[28.46,77.07,7500],[23.03,72.52,5000]].map(at=>[...at,['north_india_floors','north_india_floors','north_india_boards','north_india_floors'],[8,15]]),
     ...[[28.72,77.1,4800],[28.585,77.05,4500],[28.57,77.34,5500],[28.652,77.187,2800],[28.695,77.185,3500]].map(at=>[...at,['north_india_boards','north_india_boards','north_india_floors','north_india_boards'],[8,15]]),
     ...[[28.665,77.285,5500],[25.6,85.12,6000]].map(at=>[...at,['north_india_bare','north_india_boards','north_india_bare'],[6,13]])],
-  // Delhi: the Red Fort, the Secretariats, the round Parliament and the new
+  // Delhi: the Red Fort with its arched barracks and marble palaces, the Secretariats, the round Parliament and the new
   // one, the National Museum, Akshardham; the fort of Agra; the City Palace and the Hawa Mahal of Jaipur;
   // the ruins beside the Qutub Minar; the Bara Imambara; the High Court of Allahabad; the fort of Jodhpur, whose
   // palaces are no blue houses; the Jaipur Column.
-  places:[...[28.6562,28.653,28.659].map(lat=>[lat,77.2412,260,['blank_stucco',sandstone]]),[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,['blank_stucco',sandstone]],[26.9258,75.8237,80,['north_india_haveli',pinkCity,11]],[26.92374,75.82656,25,['north_india_haveli',pinkCity,15]],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[28.5245,77.1848,95,['blank_stucco',sandstone]],[26.2983,73.0192,60,['blank_stucco',roseStone,20]],[26.29944,73.01964,20,['blank_stucco',roseStone,20]],[28.61425,77.2018,10,'arch']],
+  places:[...[[28.65898,77.24217],[28.65819,77.24211],[28.65739,77.24205],[28.65659,77.24199],[28.65572,77.24232],[28.65482,77.24215],[28.65422,77.24212],[28.65326,77.24206]].map(at=>[...at,15,['north_india_haveli',sandstone]]),
+    ...[[28.65681,77.24351],[28.65647,77.24357],[28.65613,77.2436],[28.65568,77.24353],[28.65685,77.24314]].map(at=>[...at,12,['north_india_colonnade',civilLines]]),
+    ...[28.6562,28.653,28.659].map(lat=>[lat,77.2412,260,['blank_stucco',sandstone]]),[28.6153,77.2055,85,'stone'],[28.6132,77.2055,85,'stone'],[28.6172,77.2081,90,'stone'],[28.6177,77.21,80,'stone'],[28.6118,77.2193,60,'stone'],[28.6127,77.2773,70,'stone'],[27.1798,78.021,390,['blank_stucco',sandstone]],[26.9258,75.8237,80,['north_india_haveli',pinkCity,11]],[26.92374,75.82656,25,['north_india_haveli',pinkCity,15]],[26.869,80.9125,90,'stone'],[25.4534,81.8203,90,'stone'],[28.5245,77.1848,95,['blank_stucco',sandstone]],[26.2983,73.0192,60,['blank_stucco',roseStone,20]],[26.29944,73.01964,20,['blank_stucco',roseStone,20]],[26.2983,73.0192,95,['blank_stucco',roseStone,9]],[28.61425,77.2018,10,'arch']],
   quiet:[[28.6325,77.2195,430,true],[31.61996,74.8765,200,true]],
   // Metro stations: New Delhi, Rajiv Chowk below the park of Connaught Place and its platform, Chandni Chowk, Jama Masjid.
   under:[[28.6414,77.22053,90],[28.6328,77.21932,90],[28.63316,77.21943,8,5],[28.63238,77.21915,8,5],[28.65751,77.23662,60],[28.65001,77.23768,15,5]],
@@ -2682,6 +2685,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
     const {wall,tint,home}=regionalTower(r,style.wall,seed);
     style.wall=style.side=named[wall]||wall;style.tint=tint;style.tower={home};
   }
+  if(r?.noBays&&!place&&style.roof.name==='roof_concrete'&&style.wall.name!=='parking')style.roof=named[r.deck];
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
   // The archive took a wide low block for a factory. A higher one is a
@@ -2694,7 +2698,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
     else if(!roof&&/^roof_(shingle|tile)$/.test(style.roof.name))style.roof=named.roof_gravel;
   }
   if(style.roof.name==='roof_tile')style.roof=r.roof;
-  if(style.roof.name==='roof_tar'&&r.deck||style.roof.name==='roof_concrete'&&r.noBays&&style.wall.name!=='parking')style.roof=named[r.deck];
+  if(style.roof.name==='roof_tar'&&r.deck)style.roof=named[r.deck];
   if(style.roof.regional)style.roofTint=regionalTint(style.roof,seed);
   return style;
 }
