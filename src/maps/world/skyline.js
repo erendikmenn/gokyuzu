@@ -95,14 +95,12 @@ function adjoin(p,q,gap) {
     p.some((v,i)=>i&&q.some((w,j)=>j&&cross(p[i-1],v,q[j-1],w)));
 }
 // Move every wall of a ring inwards by d, a sharp corner up to 2.6 times as far.
+// All rings of the packer turn the same way.
 function inset(ring,d) {
   const n=ring.length-1,normal=ring.slice(1).map((b,i)=>{
     const a=ring[i],l=Math.hypot(b.x-a.x,b.y-a.y)||1;
     return [(a.y-b.y)/l,(b.x-a.x)/l];
   });
-  let area=0;
-  for(let i=0;i<n;i++)area+=ring[i].x*ring[i+1].y-ring[i].y*ring[i+1].x;
-  if(area<0)d=-d;
   return ring.map(({x,y},i)=>{
     const [a,b]=normal[(i+n-1)%n],[u,v]=normal[i%n],k=d/Math.max(.3,1+a*u+b*v);
     return {x:x+(a+u)*k,y:y+(b+v)*k};
@@ -113,7 +111,7 @@ function inset(ring,d) {
 // after n that carry block n, so that it does not hang in the air. Leave out
 // those that an earlier crown already brought: where the near layer draws that
 // crown, a later one on the same shaft waits for the shaft's own turn.
-const raised=20,gap=4;
+const raised=20,gap=4,slim=(a,b)=>a.box<.25*b.box;
 function carriers(blocks,n,brought,near) {
   const found=[],open=[n];
   const take=j=>{if(j>n&&!brought.has(j)){brought.add(j);found.push(j);open.push(j);}};
@@ -126,7 +124,7 @@ function carriers(blocks,n,brought,near) {
       const a=blocks[j];
       if(a.base>=b.base||a.height<b.base-gap)continue;
       const w=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0),h=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);
-      const thin=a.box<.25*b.box,over=w>0&&h>0?w*h:0;
+      const thin=slim(a,b),over=w>0&&h>0?w*h:0;
       // The packer keeps a thin shaft up to 3 m outside the part it carries.
       const beside=thin&&a.x0>=b.x0-near&&a.x1<=b.x1+near&&a.y0>=b.y0-near&&a.y1<=b.y1+near;
       if(!beside&&(!over||over<.25*Math.min(a.box,b.box)))continue;
@@ -134,12 +132,15 @@ function carriers(blocks,n,brought,near) {
       // Not the one that covers most: a wide neighbour can cover a crown that
       // stands on something else.
       const match=over/(a.box+b.box-over);
-      if(match>fit&&adjoin(a.ring,b.ring,near)){fit=match;most=over;best=j;}
+      if(match>fit&&adjoin(a.ring,b.ring,thin?near:0)){fit=match;most=over;best=j;}
     }
     take(best);
     // An arch stands on several legs. They can run up through it. The box of a
     // diagonal bridge covers a whole quarter: take only what meets its outline.
-    if(most<.75*b.box)for(const j of legs)if(j>n&&!brought.has(j)&&adjoin(blocks[j].ring,b.ring,near))take(j);
+    if(most<.75*b.box)for(const j of legs){
+      const a=blocks[j];
+      if(j>n&&!brought.has(j)&&adjoin(a.ring,b.ring,slim(a,b)?near:0))take(j);
+    }
   }
   return found;
 }

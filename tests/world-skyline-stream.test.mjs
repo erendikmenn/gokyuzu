@@ -88,6 +88,9 @@ const plans=Array.from({length:6},(_,k)=>{
     const ring=[[480,480],[540,480],[540,490],[490,490],[490,540],[480,540],[480,480]].map(([x,y])=>({x,y}));
     const bent={...block(480,0,120,60,480),rings:[ring],corners:6};
     assert.equal(lowest(mesh(block(500,100,140,16,500),house,bent,block(500,0,100,16,500)),1,-12,4),0);
+    // One that stands 2 m beside a deck does not carry it either.
+    const close=[[489,500],[499,500],[499,552],[540,552],[540,562],[489,562],[489,500]].map(([x,y])=>({x,y}));
+    feet(mesh(block(500,40,50,40),house,{...block(489,0,60,62,500),rings:[close],corners:6,cx:2.5},...around(6,40,...corners)),corners,6);
   }
   // A diagonal bridge over a quarter of low houses brings its two ends only.
   {
