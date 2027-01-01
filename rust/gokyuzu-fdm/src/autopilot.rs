@@ -454,7 +454,7 @@ impl FixedWing {
                         top = m::max2(top, g);
                     }
                     // (further into a valley that the way there does not clear either: only for much)
-                    if clear > best + (if lead > 0.0 && way < 0.0 { 50.0 } else { 0.0 }) {
+                    if clear > best + (if lead > 0.0 && way < 0.0 { 100.0 } else { 0.0 }) {
                         best = clear; best_top = top;
                         let st = &mut self.ap;
                         st.hold = side; st.hold_x = cx; st.hold_z = cz; st.hold_r = r; st.hold_lead = lead; st.hold_hdg = wrap360(course / DEG);

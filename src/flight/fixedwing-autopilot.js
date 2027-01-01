@@ -443,7 +443,7 @@ export function createAutopilot(m) {
             top = Math.max(top, g);
           }
           // (further into a valley that the way there does not clear either: only for much)
-          if (clear > best + (lead > 0 && way < 0 ? 50 : 0)) { best = clear; bestTop = top; st.hold = side; st.holdX = cx; st.holdZ = cz; st.holdR = R; st.holdLead = lead; st.holdHdg = wrap360(course / DEG); }
+          if (clear > best + (lead > 0 && way < 0 ? 100 : 0)) { best = clear; bestTop = top; st.hold = side; st.holdX = cx; st.holdZ = cz; st.holdR = R; st.holdLead = lead; st.holdHdg = wrap360(course / DEG); }
         }
         if (best >= HOLD_CLEAR) break;
       }
