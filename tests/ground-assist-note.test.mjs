@@ -37,6 +37,11 @@ function offered({turn=0,landed=false,setting=true,player=false,again=false,fast
   let count=0,at=Infinity;
   for(let t=0;t<seconds;t+=.05){
     hud.talking=t<talk;
+    if(!hud.talking && t<talk+.05){
+      const before=g.messages.length;
+      g.ops.frame(g.host.frame(),0);
+      assert.equal(g.messages.length,before,'not while paused');
+    }
     g.step(.05);
     const n=g.messages.filter(m=>/Destekli uçuş kapalı\. Kalkışta/.test(m)).length;
     if(n && !count)at=t;
