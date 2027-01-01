@@ -535,7 +535,7 @@ async function start() {
     if (quality !== madeFor) liveQuality.show(quality);   // (picked while the world was being made)
     state.slowLine = state.world.slowLine;   // (decided there when nothing was measured)
     perf.mark('world');   // load stages (telemetry `pl`)
-    if (!handheld && !state.slowLine) loadBayMap();   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
+    if (!handheld && !state.slowLine) loadBayMap(smallMap(focus));   // (the small map's picture: asked for by its first drawing it came as the flight began, and its first painting held up those frames)
     // A World restore can still roll back during the separate terrain pass.
     if (!plan && !choice.duel && !cruiseMap) await prepareClouds();
   }
@@ -1294,7 +1294,9 @@ function simpleInnerGlass(rig) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 250); });   // (hidden tab: no rAF)
 const afterFrames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => afterFrames(n - 1, fn)));
-const DECK_WAIT = 2500, CARD_WAIT = 700;   // ms
+const DECK_WAIT = 2500, CARD_WAIT = 700, SHEET_WAIT = 800;   // ms
+/** What the small map shows at `p`: the world's own sheet, or else the map's picture. */
+const smallMap = (p) => state.world?.terrain?.chartAt?.(p)?.image;
 /** Waits until the card has done everything it was sent so far, at most `most` ms. */
 async function cardDone(most) {
   const gl = backend.isNode ? null : renderer.getContext(), until = performance.now() + most;
@@ -1309,6 +1311,8 @@ async function prewarm() {
   let rehearsed = null;
   state.warming = true;   // the loop keeps streaming and places aircraft + camera, but neither steps the flight nor renders
   if (!handheld && !state.slowLine && params.get('early') !== '0') state.world?.setEarly?.();   // (what else the first seconds of the flight would read)
+  // On the world map the page draws the small map's sheet itself and reads it back: here, not in the flight's first seconds.
+  const sheet = handheld || state.slowLine ? null : loadBayMap(smallMap(state.view.position)).catch(() => {});
   try {
     await nextFrame();
     info.frameMs = Math.round(performance.now() - t);
@@ -1334,6 +1338,11 @@ async function prewarm() {
       // (the tanker's card too, where one can be called: without it the first call held the picture up for 0.2 s while the browser compiled
       // what the card is painted with)
       rehearsed = rehearse(hudRoot, RECEIVERS.has(state.def.id) && !state.mission && !state.duel && !shared.retentionIntent ? panelSample() : []);
+    }
+    if (sheet) {
+      const from = performance.now();
+      await Promise.race([sheet, sleep(SHEET_WAIT - (from - t))]);
+      info.mapMs = Math.round(performance.now() - from);
     }
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();

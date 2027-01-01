@@ -70,7 +70,7 @@ check('no box yet: nothing', rehearse(document.createElement('div'))() === undef
   document.createElement = make; globalThis.Image = was;
 }
 const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
-check('the small map\'s picture is asked for while the world loads, not by its first drawing', main.indexOf('loadBayMap()') > main.indexOf('await createSFWorld(') && main.indexOf('loadBayMap()') < main.indexOf('await prewarm()'));
+check('the small map\'s picture is asked for while the world loads, not by its first drawing', main.indexOf('loadBayMap(smallMap(focus))') > main.indexOf('await createSFWorld(') && main.indexOf('loadBayMap(smallMap(focus))') < main.indexOf('await prewarm()'));
 check('the big map\'s picture is rehearsed in the menu, or as the loading screen comes up', main.indexOf('rehearseChart(uiRoot)') > 0 && main.indexOf('rehearseChart(uiRoot)') < main.indexOf('createMenu(uiRoot'));
 check('the tanker\'s card is among them, and its file comes with the page', /rehearsed = rehearse\(hudRoot, RECEIVERS\.has\([^;]*\? panelSample\(\) : \[\]\);/.test(main) && /^import \{ panelSample \} from '\.\.\/refuel\/panel\.js';/m.test(main) && !/import\('\.\.\/refuel\/panel\.js'\)/.test(main));
 process.exit(failed ? 1 : 0);
