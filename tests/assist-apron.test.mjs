@@ -70,7 +70,9 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
 
   // A fast join: above 30 m/s on the way in, full lever on the runway. The
   // take-off is protected, as is one at the player's own full lever anywhere.
-  for(const start of [at(1000,-60,18),taxiway]) {
+  // (the second start lies beyond the crossing 01L and 01R)
+  const beside=at(1850,-150);
+  for(const start of [at(1000,-60,18),beside]) {
     const g=game(make,spec,start);
     while(g.f.groundSpeed<32 && g.t<150)g.run(.1,.4);
     g.run(.2,1);
@@ -79,7 +81,7 @@ for(const [n,make] of models.entries())for(const id of ['a320neo','f16','f22']) 
       g.run(.1,1,{pitch:1});most=Math.max(most,g.f.pitch);
       assert.ok(most<4,name+' no early rotation '+most);
     }
-    if(start!==taxiway)continue;
+    if(start!==beside)continue;
     // Given up beside the runway: a take-off while it is fast, then a taxi.
     while(g.f.groundSpeed>27 && g.t<260) {
       g.run(.1,.2,{brake:1});
