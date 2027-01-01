@@ -78,8 +78,12 @@ async function exercise() {
     await p.waitForTimeout(320);
     await snap(p,'phone-'+width);
     const issues=await p.evaluate(collisions);
-    const clearance=await p.evaluate(()=>document.querySelector('.gkx-stick').getBoundingClientRect().top-document.querySelector('.gd-edge span').getBoundingClientRect().bottom);
-    if(clearance<3)issues.push('range label too close to stick: '+clearance);
+    const clearance=await p.evaluate(()=>{
+      const range=document.querySelector('.gd-edge span').getBoundingClientRect();
+      return range.height ? document.querySelector('.gkx-stick').getBoundingClientRect().top-range.bottom : null;
+    });
+    if(clearance===null)issues.push('range label missing');
+    else if(clearance<3)issues.push('range label too close to stick: '+clearance);
     if(issues.length)layout.push({width,issues});
   }
   await p.locator('.gd-flare').tap();
