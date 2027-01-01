@@ -261,9 +261,9 @@ three flights each:
 | frames over 33 ms, a flight | 32, 30, 19 | 36, 46, 31 |
 | allocated on the card, peak | 760 MB | 608 MB |
 
-The price is in the fourth row: 113 instead of 81 frames over 33 ms in three flights, most of the new ones 33 to 40 ms, in all three pairs and with the card at the
-same clock. The mean rate did not change. The slow
-flight with 153 of them did not come again.
+Of the fourth row only the third pair can be compared: 31 instead of 19 frames over 33 ms, most of the new ones 33 to 40 ms. Whether they come from this
+change is not known. In the first two pairs the game had lowered its own limit to 41 frames per second (`main` in both, the new version in the second and
+probably in the first), where a small delay already passes 33 ms. The slow flight with 153 of them did not come again.
 
 Before, the turns counted callbacks of
 the browser. A game held at 30 leaves out every other one, and two writes could meet. On an M4 Max, held at 30, each of 15 steps and 8 cells now has its
