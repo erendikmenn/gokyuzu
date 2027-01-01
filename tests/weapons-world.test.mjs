@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { military } from '../src/weapons/rearm.js';
+import { military, nearestBase, atBase } from '../src/weapons/rearm.js';
 import { createWorldAirports, distanceM } from '../src/maps/world-airports/index.js';
 import { precise } from '../src/maps/world/catalog.js';
 
@@ -32,6 +32,8 @@ assert.equal(await dir.nearestMatching({lat:1,lon:135},()=>false),null);
 console.log('PASS joint bases, international designations, civilian exclusions, date line and distant fields');
 
 if (existsSync('.cache/world-airports/manifest.json')) {
+  const {airportRecord} = await import('../src/maps/world/game-map.js');
+  const {freeGrid} = await import('../src/maps/world/free-grid.js');
   const all = new Map(), reader = createWorldAirports({loadJSON:async p=>JSON.parse(readFileSync('.'+p))});
   const ok = f=>military(f) && f.runways.some(r=>precise(f,r)&&r.aIdent&&r.bIdent);
   const data = await reader.manifest();
@@ -45,6 +47,12 @@ if (existsSync('.cache/world-airports/manifest.json')) {
     if(actual && ok(actual))match.push(actual);
   }
   assert.ok(match.length>0);
+  // A directory match must also work as a landing site in the flight's local frame.
+  for (const f of match) {
+    const {airport} = airportRecord(f, freeGrid(f));
+    const base = nearestBase([{...airport, military:true}], {x:0,z:0});
+    assert.ok(base && Number.isFinite(base.distance) && atBase(base, base), f.id);
+  }
   const points = [[-36,146],[49,3],[45,-74],[-15,-47],[14,121],[38,33],[35,140],[-25,23],[0,-160],[70,24],[64,-152],[51,-2],[37,-122],[27,81]];
   for (const [lat,lon] of points) {
     const p={lat,lon}, result=await reader.nearestMatching(p,ok);
