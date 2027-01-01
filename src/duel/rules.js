@@ -72,6 +72,7 @@ export function launchMatch(s,p) {
   b.y=p.y+21;
   b.z=p.z-Math.cos(a)*520+Math.sin(a)*offset;
   b.heading=a; b.speed=clamp(p.speed,150,210);
+  s.distance=Math.hypot(b.x-p.x,b.y-p.y,b.z-p.z);
 }
 
 function change(s,phase) {
@@ -220,7 +221,8 @@ export function stepFrame(s, dt, readPlayer, sampleFloor) {
   s.pendingTime=Math.min(.15,s.pendingTime+dt);
   while (s.pendingTime+1e-9>=STEP && !s.result) {
     if (s.tick%15===0) s.floor=sampleFloor(s.bot);
-    stepMatch(s,readPlayer(s.elapsed),STEP,s.floor);
+    const fraction=clamp(1-(s.pendingTime-STEP)/dt,0,1);
+    stepMatch(s,readPlayer(s.elapsed,fraction),STEP,s.floor);
     s.pendingTime=Math.max(0,s.pendingTime-STEP);
   }
 }

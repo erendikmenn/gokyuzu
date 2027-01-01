@@ -28,7 +28,21 @@ export function createDuel(ctx) {
   const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || state.warming || state.leaving || document.hidden);
   const hud=duelOverlay({...ctx,onPlay:play,onNew:()=>{seed=newRound(seed);play();},onCommand:command});
   const sampleFloor=b=>state.world.terrain?.getHeight?.(b.x+Math.sin(b.heading)*280,b.z-Math.cos(b.heading)*280)||0;
-  const currentPlayer=()=>p;
+  const previous={}, sample={};
+  function currentPlayer(time,fraction) {
+    // The host publishes one snapshot per frame. Substeps need distinct
+    // positions at 24/30 Hz, notably when crossing the missile's path.
+    sample.x=previous.x+(p.x-previous.x)*fraction;
+    sample.y=previous.y+(p.y-previous.y)*fraction;
+    sample.z=previous.z+(p.z-previous.z)*fraction;
+    const turn=p.heading-previous.heading;
+    sample.heading=previous.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*fraction;
+    sample.fx=previous.fx+(p.fx-previous.fx)*fraction;
+    sample.fy=previous.fy+(p.fy-previous.fy)*fraction;
+    sample.fz=previous.fz+(p.fz-previous.fz)*fraction;
+    sample.speed=p.speed;sample.crashed=p.crashed;
+    return sample;
+  }
   hud.hide(true);
   function readPlayer(){
     const f=state.view, v=f.velocity;
@@ -140,9 +154,12 @@ export function createDuel(ctx) {
       if (phase==='countdown'){
         countdown-=dt;
         if(countdown>0){hud.countdown(countdown);return;}
-        phase='run';stop(false);
+        // The host still held the player for this entire frame. Advance
+        // both pilots together starting with the next flight snapshot.
+        phase='run';stop(false);hud.draw(match,p);return;
       }
       if(phase!=='run')return;
+      Object.assign(previous,p);
       readPlayer();
       const before=match.elapsed;
       stepFrame(match,dt,currentPlayer,sampleFloor);

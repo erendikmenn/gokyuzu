@@ -183,6 +183,17 @@ const hunter = (p, b, dt) => {
   check('24 games of random keys, pauses, restarts, crashes and frame lengths: every round ends, counts once and stays in its bounds', !bad.length && rounds >= 24 && winners.size >= 2, `${rounds} rounds, longest ${longest.toFixed(1)} s, ${[...winners].join('/')} ${bad.slice(0, 3).join(' | ')}`);
 }
 
+// Each video frame supplies only one position to the production adapter.
+// A fast pilot flying straight without decoys must be vulnerable at low FPS too.
+for(const level of ['easy','normal','hard']) {
+  let endTick;
+  for(const fps of [24,60,144]) {
+    const g=game({level,round:1,autoStart:true});
+    g.p.speed=280;g.sync();g.duel.begin();g.fly(155,1/fps);
+    endTick??=g.duel.match.tick;
+    check(`straight target at 280 m/s, ${level}, ${fps} fps`,g.duel.match.rivalScore===GOAL && g.duel.match.tick===endTick,JSON.stringify(g.duel.match.result));
+  }
+}
 // ---- the lobby -----------------------------------------------------------------------------------------------------------
 {
   const open = (o) => { for (const n of [...document.body.children]) n.remove(); const P = Object.getPrototypeOf(document.body); P.showModal ??= function () { this.open = true; }; P.close ??= function () { this.open = false; }; const p = chooseMatch({ map: 'ist', city: '', aircraft: 'f16', night: true, touch: false, ...o }); return { p, d: document.body.querySelector('dialog') }; };
