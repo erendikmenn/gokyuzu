@@ -39,10 +39,12 @@ export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain
   terrainMaterialState.clouds = (sh) => {
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);
-    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '') + (storm ? STORM_GLSL : '')).replaceAll(SUN, SUN + ' directLight.color *= sfCloudOpen( vSfWorld ) * uCloudSun.z;')
-      .replace(END, `{ float open = sfCloudOpen( vSfWorld ); reflectedLight.directSpecular *= sfCloudBeam( open ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( vSfWorld, 3.0e6) * 0.4;' : ''} }\n${END}`);
+    // (a surveyed region of World has vSfWorld in the survey's own metres; the clouds are where the scene is)
+    const here = sh.uniforms.uRegionView ? '( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition )' : 'vSfWorld';
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '') + (storm ? STORM_GLSL : '')).replaceAll(SUN, `${SUN} directLight.color *= sfCloudOpen( ${here} ) * uCloudSun.z;`)
+      .replace(END, `{ float open = sfCloudOpen( ${here} ); reflectedLight.directSpecular *= sfCloudBeam( open ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? `reflectedLight.directDiffuse += material.diffuseColor * stormLight( ${here}, 3.0e6) * 0.4;` : ''} }\n${END}`);
     // wet land: darker, and with a sheen of the grey sky at a low angle
-    if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( vSfWorld.xz ) * sfLandA; material.diffuseColor *= 1.0 - 0.34 * wet; material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
+    if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( ${here}.xz ) * sfLandA; material.diffuseColor *= 1.0 - 0.34 * wet; material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
   };
   const seen = new Set();
   terrain.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.name === 'sf-terrain' && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } });

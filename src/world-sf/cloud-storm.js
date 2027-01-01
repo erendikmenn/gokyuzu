@@ -15,8 +15,8 @@ vec3 stormLight(vec3 p, float near) {
 `;
 /** The most light at a point: seen from outside, a storm is a part of the picture; to an eye in the cloud it is all of it, and there the flash is a dull glow. */
 export const BRIGHTEST = { outside: 0.85, inside: 0.2 };
-/** The uniforms every shader with STORM_GLSL shares. */
-export const stormUniforms = (night) => ({ uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uBoltTop: { value: BRIGHTEST.outside }, uBoltC: { value: night ? new THREE.Vector3(0.95, 1.02, 1.42) : new THREE.Vector3(1.25, 1.35, 1.75) } });
+/** The uniforms every shader with STORM_GLSL shares. Dark until a storm lights them: rain without one has nobody to put them out (and w is 1 if not said). */
+export const stormUniforms = (night) => ({ uBolt: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uBoltTop: { value: BRIGHTEST.outside }, uBoltC: { value: night ? new THREE.Vector3(0.95, 1.02, 1.42) : new THREE.Vector3(1.25, 1.35, 1.75) } });
 
 const PIECES = 320;
 /** The channel: every piece of it a bar with round ends, worked out in pixels: a white core at least a pixel wide and the air that glows round it. */
