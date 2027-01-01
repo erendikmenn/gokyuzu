@@ -94,7 +94,7 @@ for (const place of PLACES) {
 }
 
 {
-  const p = PLACES.find((q) => q.things.filter((t) => !t[4] && t[3] % 90).length > 1 && q.things.length > 4), f = flight(p); await f.at(300, 50); const mesh = seen(f.group).find((m) => m.name === `targets-${p.id}`).geometry;
+  const p = PLACES.find((q) => q.things.filter((t) => !t[4] && t[3] % 90).length > 1 && q.things.length > 4), f = flight(p); await f.at(300, 50, { n: 30 }); const mesh = seen(f.group).find((m) => m.name === `targets-${p.id}`).geometry;
   const whole = mergeGeometries(p.things.filter((t) => !t[4]).map(([k, e, n, h]) => { const g = f.gltf.scene.getObjectByName(k).geometry.clone(); return g.applyMatrix4(new THREE.Matrix4().makeRotationY(-h * RAD).setPosition(e, TARGETS[k].deck ? 0 : TARGETS[p.things[0][0]].deck || 0, -n)); }));
   const same = (a, b, by) => a.count === b.count && a.itemSize === b.itemSize && Array.from({ length: a.count * a.itemSize }, (_, i) => Math.abs(a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize) - b.getComponent(Math.floor(i / a.itemSize), i % a.itemSize))).every((d) => d < by);
   check('the geometry of a place is that of its things: faces, normals, texture places, colours', same(mesh.index, whole.index, 0.5) && [['position', 1e-3], ['normal', 0.01], ['uv', 1e-4], ['color', 1e-3]].every(([k, by]) => same(mesh.attributes[k], whole.attributes[k], by))); f.stream.dispose();
