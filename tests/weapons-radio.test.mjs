@@ -54,17 +54,29 @@ for (const jet of ['f16','f4','kaan']) {
 }
 console.log('PASS pilot and ground recordings cover all counts for',weapons.size,'weapon types');
 
-const previous = globalThis.fetch, plays = [], captions = [];
+const silentMarks = [];
+const muted = rearmRadio({muted:true}, t=>i=>silentMarks.push([t.role,i]));
+muted.play(exchange('request',custom));
+muted.update(1);
+assert.deepEqual(silentMarks,[]);
+while (muted.active) muted.update(.2);
+assert.deepEqual(silentMarks,[['Pilot',0],['Pilot',1],['Pilot',2],['Ground',0],['Ground',1],['Ground',2],['Ground',3]]);
+console.log('PASS silent captions track every item before final confirmation');
+
+const previous = globalThis.fetch, plays = [], captions = [], marks = [];
 const pcm = new Float32Array(90*24000).fill(.1);
 globalThis.fetch = async()=>({arrayBuffer:async()=>new ArrayBuffer(1)});
 try {
-  const context = {state:'running',decodeAudioData:async()=>({sampleRate:24000,getChannelData:()=>pcm}),
+  const context = {state:'running',currentTime:0,decodeAudioData:async()=>({sampleRate:24000,getChannelData:()=>pcm}),
     createBuffer(_,length,rate) {
       const output = new Float32Array(length);
       return {duration:length/rate,getChannelData:()=>output};
     }};
   const audio = {input:{},context,radioVoiceGain:1};
-  const radio = rearmRadio(audio,t=>captions.push(t),(_,role,buf,end)=>{
+  const radio = rearmRadio(audio,t=>{
+    captions.push(t);
+    return i=>marks.push([t.role,i]);
+  },(_,role,buf,end)=>{
     const track={role,end,buf,cut:false};
     plays.push(track);
     return ()=>{track.cut=true;end();};
@@ -87,11 +99,18 @@ try {
   assert.ok(!signal[0] && signal[5000] && !signal.at(-1));
   radio.update(10);
   assert.equal(plays.length,1); // never talk over the pilot, even with accelerated sim time
+  assert.deepEqual(marks,[]); // audio clock hasn't moved
+  context.currentTime = plays[0].buf.duration - .15;
+  radio.update(.01);
+  assert.deepEqual(marks,[['Pilot',0],['Pilot',1]]);
   plays[0].end();
   radio.update(.3);
   assert.equal(captions.at(-1).role,'Ground');
   radio.update(.05);
   assert.equal(plays[1].role,'Ground');
+  context.currentTime += plays[1].buf.duration - 2;
+  radio.update(.01);
+  assert.deepEqual(marks.slice(2),[['Ground',0],['Ground',1]]);
   radio.play(exchange('request',{...custom,updated:true}));
   assert.ok(plays[1].cut);
   assert.equal(captions.at(-1).list,custom.list);
@@ -100,6 +119,7 @@ try {
   audio.alertActive = true;
   radio.update(.1);
   assert.ok(plays[2].cut);
+  assert.equal(marks.length,4); // an interrupted readback must never show 'confirmed'
   audio.alertActive = false;
   audio.radioVoiceGain = 0;
   radio.play(request);

@@ -26,21 +26,24 @@ const cues = {
   'g:gokdogan':[1945724,32371],
 };
 const edge = .11;
+const quantity = /^[pg]:\d+$/;
 function pause(key, next) {
-  if (/^[pg]:\d+$/.test(key)) return 0; // keep the quantity with the name
+  if (quantity.test(key)) return 0; // keep the quantity with the name
   if (key.endsWith(':and') || key === 'request') return .025;
   if (next === 'confirm') return .18;
   return .105;
 }
 function schedule(keys) {
+  const marks = [];
   let time = edge;
   const clips = keys.map((key,i) => {
     const [start,length] = cues[key];
     const at = time;
+    if (quantity.test(key) || key === 'confirm') marks.push(at);
     time += length / rate + (i+1 < keys.length ? pause(key,keys[i+1]) : 0);
     return { start, length, at };
   });
-  return { clips, duration:time + edge };
+  return { clips, marks, duration:time + edge };
 }
 function assemble(ctx, bank, plan) {
   const hz = bank.sampleRate, pcm = bank.getChannelData(0);
@@ -77,8 +80,8 @@ export function rearmRadio(audio, caption, send = transmit) {
     const turn = waiting.shift();
     if (!turn) { current = null; return; }
     const plan = schedule(turn.keys);
-    current = { ...turn, plan, delay:0, left:Math.max(2.6,plan.duration+.3), textOnly:silent() || !turn.keys.length };
-    caption(turn);
+    current = { ...turn, plan, delay:0, elapsed:0, next:0, left:Math.max(2.6,plan.duration+.3),
+      textOnly:silent() || !turn.keys.length, follow:caption(turn) };
   }
   function play(turns, serviceUpdate = false) {
     // A parked aircraft may finish loading before the controller finishes
@@ -100,7 +103,7 @@ export function rearmRadio(audio, caption, send = transmit) {
     if (silent() || (c.cut && priority)) {
       c.textOnly = true;
       if (c.cut) {
-        const remaining = c.left;
+        const remaining = c.plan.duration - c.elapsed + .28;
         c.cut();
         c.cut = null;
         c.left = Math.max(.28,remaining);
@@ -117,12 +120,20 @@ export function rearmRadio(audio, caption, send = transmit) {
         try {
           const buffer = assemble(audio.context,decoded,c.plan);
           c.started = true;
+          c.startAt = audio.context.currentTime;
           c.cut = send(audio,c.role,buffer,()=>{ c.cut = null; c.left = .28; });
         } catch (error) {
           c.textOnly = true;
           console.warn('[rearm] transmit',error);
         }
       }
+    }
+    // Match the receiver's clock even when the flight simulation speeds up.
+    // Muted calls keep the same highlights without needing an AudioContext.
+    c.elapsed = c.cut ? audio.context.currentTime - c.startAt : c.elapsed + dt;
+    while (c.next < c.plan.marks.length && c.elapsed >= c.plan.marks[c.next]) {
+      if (typeof c.follow === 'function') c.follow(c.next);
+      c.next++;
     }
     c.left -= dt;
     if (!c.cut && c.left <= 0) advance();

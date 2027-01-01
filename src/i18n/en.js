@@ -3820,7 +3820,7 @@ export const texts = {
   'Seçimi kullan': 'Use selection',
   'Harekât, Falcon Bir. Mühimmatım bitti. İkmal için dönüyorum.': 'Ops, Falcon One. Winchester. Inbound for rearm.',
   'Önceki yükün aynısını istiyorum.': 'Same load as last time.',
-  'Talebim şu.': 'Request.',
+  'Talebim…': 'Request…',
   'Harekât, Falcon Bir. Yük talebimi değiştiriyorum.': 'Ops, Falcon One. Change of load.',
   'Harekât, Falcon Bir. İkmal talebimi iptal edin.': 'Ops, Falcon One. Cancel rearm.',
   'Harekât, Falcon Bir. Park ettim, ikmale hazırım.': 'Ops, Falcon One. Parked, ready for rearm.',

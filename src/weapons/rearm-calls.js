@@ -4,7 +4,7 @@ import { $t } from '../i18n/index.js';
 const phrases = {
   inbound: $t('Harekât, Falcon Bir. Mühimmatım bitti. İkmal için dönüyorum.'),
   repeat: $t('Önceki yükün aynısını istiyorum.'),
-  request: $t('Talebim şu.'),
+  request: $t('Talebim…'),
   amend: $t('Harekât, Falcon Bir. Yük talebimi değiştiriyorum.'),
   withdraw: $t('Harekât, Falcon Bir. İkmal talebimi iptal edin.'),
   park: $t('Harekât, Falcon Bir. Park ettim, ikmale hazırım.'),
@@ -42,7 +42,7 @@ export function exchange(event, order, parked = false) {
   request.text += ' ' + phrases[lead];
   const reply = ground('readback', order.list);
   reply.keys.push(...words.map(word => 'g:' + word), 'confirm');
-  reply.text += ' ' + phrases.confirm;
+  reply.confirm = phrases.confirm;
   reply.readback = true;
   return [request, reply];
 }

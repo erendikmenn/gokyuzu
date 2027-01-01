@@ -70,7 +70,7 @@ document.documentElement.lang=say('tr','en');
 document.querySelectorAll('nav a')[Number(english)].classList.add('active');
 if(english)setEnglish(await import('../src/i18n/en.js'));
 const {exchange}=await import('../src/weapons/rearm-calls.js');
-const {chooseLoad,optionsFor,setupMenu}=await import('../src/weapons/rearm-menu.js');
+const {chooseLoad,optionsFor,setupMenu,showCall}=await import('../src/weapons/rearm-menu.js');
 const {openLoadout}=await import('../src/ui/loadout.js');
 const {summary}=await import('../src/weapons/rearm.js');
 const {readLoad,writeLoad}=await import('../src/weapons/carry.js');
@@ -95,7 +95,9 @@ const radio=rearmRadio(mixer,turn=>{
   const pilot=turn.role==='Pilot';
   status.textContent=pilot?'TX':'RX';
   el('b',pilot?'tx':'rx',lines,pilot?'TX　FALCON 1':'RX　LFPV OPS');
-  el('p',null,lines,turn.text);
+  const list=$('manifest');
+  list.style.setProperty('--signal',pilot?'#93f5b2':'#9ee5ff');
+  return showCall(el('p',null,lines),list,turn);
 });
 function listen() {
   if (!window.AudioContext) return;
@@ -112,11 +114,13 @@ function play(event,order=current,park=false){
   listen();
   lines.replaceChildren();
   current=order;
-  $('manifest').textContent=summary(order.list);
   radio.play(exchange(event,{base,...order},park));
 }
 const button=(id,text,action)=>{el('button',null,$(id),text).onclick=action;};
-function stop(){ radio.stop();status.textContent='STBY'; }
+function stop(){
+  radio.stop();status.textContent='STBY';
+  if(current)$('manifest').textContent=summary(current.list);
+}
 function reset(){
   stop();
   lines.replaceChildren();

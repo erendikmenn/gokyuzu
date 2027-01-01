@@ -6,8 +6,8 @@ import { openLoadout } from '../ui/loadout.js';
 import { activeMap } from '../maps/index.js';
 import { airframe } from './loaded-spec.js';
 import { readLoad, writeLoad } from './carry.js';
-import { atBase, findBase, summary, rearmService, LOAD_SECONDS } from './rearm.js';
-import { chooseLoad, setupMenu } from './rearm-menu.js';
+import { atBase, findBase, rearmService, LOAD_SECONDS } from './rearm.js';
+import { chooseLoad, setupMenu, showCall } from './rearm-menu.js';
 import { exchange } from './rearm-calls.js';
 import { rearmRadio } from './rearm-radio.js';
 
@@ -56,8 +56,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce 
     dir.textContent = pilot ? 'TX' : 'RX';
     speech.setAttribute('data-dir',dir.textContent);
     speaker.textContent = pilot ? 'FALCON 1  →  ' + turn.field : turn.field + '  →  FALCON 1';
-    line.textContent = turn.text;
-    list.textContent = turn.list ? summary(turn.list) : '';
+    return showCall(line,list,turn);
   });
   let pending, dialog;
   function notify(event, order, view) {

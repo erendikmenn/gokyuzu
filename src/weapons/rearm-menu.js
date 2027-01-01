@@ -4,7 +4,7 @@ import { el, fmtDec, svgEl } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 import { readLoad, writeLoad, overweight } from './carry.js';
 import { stationsOf, storeOf } from './mounts.js';
-import { manifest } from './rearm.js';
+import { manifest, summary } from './rearm.js';
 
 const quick = {
   f16: ['hava','mk82'],
@@ -46,7 +46,25 @@ function aircraftPlan(id, load) {
     '<path d="M0 14q-6 8 0 18q6-10 0-18ZM0 67V90" fill="#0b1915"/></g>'+slots+'</svg>');
 }
 
+// Each quantity starts one highlight. The last ground cue confirms the whole load.
+export function showCall(line, list, turn) {
+  line.textContent = turn.text;
+  list.replaceChildren();
+  if (!turn.list) return;
+  const items = turn.list.map((item,i) => {
+    if (i) list.append('  ·  ');
+    return el('span','gkw-store',list,summary([item]));
+  });
+  return index => {
+    items[index-1]?.classList.remove('spoken');
+    items[index]?.classList.add('spoken');
+    if (index === items.length && turn.confirm) line.textContent = turn.text + ' ' + turn.confirm;
+  };
+}
+
 const CSS = `
+.gkw-store {white-space:nowrap}
+.gkw-store.spoken {color:#051910;background:var(--signal,#9af9b2);box-shadow:0 0 0 2px var(--signal,#9af9b2)}
 .gkw-dialog { --lit:#99f8b1; --dim:#a2bcb0; --edge:#37574a; --mono:var(--gk-mono);
  box-sizing:border-box; width:min(614px,96vw); max-width:none; max-height:95dvh; padding:0;
  font:500 14px/1.35 var(--gk-sans); color:#edf7f0; border:1px solid #709783;
