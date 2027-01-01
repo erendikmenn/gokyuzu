@@ -43,9 +43,9 @@ if(!existsSync(new URL('manifest.json',baseURL))){
     assert.ok(g.request() && ops.active.stop.ref===gate.id && f.parkingBrake);
     const runway=({SBGR:'10R',LFPG:'08L',EGLL:'27L',OMDB:'12L',RJTT:'34L',LFPO:'07',YSSY:'16R'})[id];
     assert.equal(ops.active.canPlanIn(),!!runway,'ground survey availability at '+id);
-    assert.equal(gate.inbound,true);
+    assert.ok(!gate.inbound,id+' needs no arrow over its own stand');
     press('next');until('connect');press('skip');permit('push','next');
-    assert.equal(gate.inbound,false,id+' must retire its inbound arrow before the first drawn pushback frame');
+    assert.ok(!gate.inbound,id+' must not show it on the first drawn pushback frame');
     until('start');press('next');until('route');
     if (runway) {
       const t=ops.active;

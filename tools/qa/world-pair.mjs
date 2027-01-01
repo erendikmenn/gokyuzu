@@ -310,9 +310,12 @@ async function transfer(loading) {
 }
 
 async function depart() {
+  // A planned flight starts at the gate only with a surveyed stand and a runway that suits the aircraft.
+  const spawn = await page.evaluate(() => window.__game.spawn.id);
+  assert.equal(spawn, 'WORLD-GATE-' + from, from + ' has no surveyed stand or no runway for ' + aircraft + ', the flight starts at ' + spawn +
+    '. This run needs a gate start: choose another departure airport');
   await phase('connect');
   const start = await record('gate');
-  assert.equal(start.spawn, 'WORLD-GATE-' + from);
   assert.equal(start.destination, to);
   assert.ok(start.parking && start.speedKt < .3 && start.bags === 0);
   await press('watch');
