@@ -734,7 +734,7 @@ Yerler ve izler OSM'dendir. `tests/world-landmark-oceania.test.mjs` Avustralya v
 
 - **Gökyüzü Kulesi**, 328 m: 12 m'lik beton gövde, sekiz eğik ayak, 182–194 m arası seyir katları, 220 m'de üst kat, 92,6 m direk ([Engineering New Zealand](https://www.engineeringnz.org/programmes/heritage/engineering-heritage-records/buildings/auckland-sky-tower/)). Kumarhane ve otel şehirde kalır. 4.491 ve 1.410 üçgen.
 - **Savaş Anıtı Müzesi**: 1929'un sekiz sütunlu kuzey cephesi, 1960'ın güney eki, avlunun üstünde 48 m'lik dalgalı kubbe ([Engineering New Zealand](https://www.engineeringnz.org/programmes/heritage/engineering-heritage-records/buildings/auckland-war-memorial-museum/)). Yükseklikler fotoğraftan ölçüldü. 2.822 ve 758 üçgen.
-- **Teleferik istasyonu** (Skyline Queenstown), Bob's Peak'te. Ek bina [Mart 2026'da açıldı](https://skylineenterprises.co.nz/media-releases/skyline-queenstown-opens-new-extension/), eski üst yapının yerine yenisi yapılıyor ([proje](https://queenstown.skyline.co.nz/project-skyline/)). Model OSM'deki izi izleyen sade bir çizimdir, cephe ve boy yaklaşıktır. Dik yamaçta durduğu için temeli 40 m iner (`skirtM`). 554 ve 266 üçgen.
+- **Teleferik istasyonu** (Skyline Queenstown), Bob's Peak'te. Ek bina [Mart 2026'da açıldı](https://skylineenterprises.co.nz/media-releases/skyline-queenstown-opens-new-extension/), eski üst yapının yerine yenisi yapılıyor ([proje](https://queenstown.skyline.co.nz/project-skyline/)). Model OSM'deki izi izleyen sade bir çizimdir, cephe ve boy yaklaşıktır. Dik yamaçta durduğu için temeli 40 m iner (`skirtM`). 554 ve 238 üçgen.
 
 ## Ankara
 

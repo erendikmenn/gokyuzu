@@ -106,7 +106,7 @@ export function skylineQueenstown(m) {
   edges(wing,(p,w)=>{
     if(w<3)return;
     panel(m,p,0,-3.6,w-.8,3,.12,wood);panel(m,p,0,.5,w-.8,3,.14,glass);panel(m,p,0,4.5,w-.8,3,.14,glass);
-    panel(m,p,0,3.5,w,.8,.5,wood);panel(m,p,0,7.6,w+.6,1,.45,steel);
+    if(detail)panel(m,p,0,3.5,w,.8,.5,wood);panel(m,p,0,7.6,w+.6,1,.45,steel);
     if(detail)for(let i=0;i<=Math.round(w/3.2);i++)panel(m,p,(i/Math.round(w/3.2)-.5)*(w-.8),.5,.28,7,.3,steel);
   });
   // Raised hall with a pitched roof over the middle of the building.
