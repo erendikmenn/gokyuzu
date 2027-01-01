@@ -413,6 +413,118 @@ ve süslemeler görsel yaklaşımdır.
 - **Žižkov kulesi**: 216 m, tüpler 134 m, çapları 6,4 ve 4,8 m, kabinler 66 ve 93 m
   ([Prague.eu](https://prague.eu/cs/objevujte/prague-tv-tower-zizkov-television-tower/)).
 
+## Viyana, Budapeşte, Varşova, Kopenhag, Stockholm ve Moskova
+
+Yöntem yukarıdakiyle aynıdır: eksen ve planlar OpenFreeMap 20261227 paketindeki OSM duvarlarından ölçüldü, konum ve
+maske değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{vienna,budapest,warsaw,copenhagen,stockholm,moscow}.test.mjs`
+yirmi sekiz simgenin yüksekliğini, ana çatı kotlarını, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler.
+`tests/world-landmark-towers.test.mjs` kulelerin enlem ve boylamını OSM parçalarıyla karşılaştırır.
+Kaynağı yazılmayan ölçü OSM'den, süslemeler fotoğraf oranıdır.
+
+Oyunun yükseklik verisi büyük binaları tümsek olarak içerir, bu yüzden arazi simgenin altında düz değildir. Yirmi
+sekiz simgenin çevresindeki arazi oyunda ölçüldü. `skirtM` yazan kayıtlarda çizimin −4 m ve altındaki temelleri bu
+derinliğe iner ve yamaçta açık kalmaz. Budapeşte Parlamentosu altındaki tümsek kadar indirilir (`sinkM: 10`), Varşova'daki Kültür ve Bilim Sarayı da 8 m,
+Stephansdom kapısı gömülmesin diye 4 m yükseltilir. Testler yükseklikleri binanın kendi zemininden sayar.
+
+### Viyana
+
+- **Stephansdom**: güney kulesi 136,4 m ([austria.info](https://www.austria.info/en-gb/locations/st-stephens-cathedral/)).
+- **Schönbrunn**: ana yapı 175 m geniş, yan kanatlar haritadan gelir.
+- **Karlskirche**: haça kadar 72 m, yaygın değerdir, resmî kaynağı bulunamadı.
+- **Belediye Sarayı**: kule 97,9 m, Rathausmann ile 104,3 m ([Viyana Belediyesi](https://www.wien.gv.at/en/administration/city-hall-rathausmann)). Çizimin tepesi 104,3 m'dir.
+- **Riesenrad**: 64,75 m ([wien.info](https://www.wien.info/en/sightseeing/sights/giant-ferris-wheel-fun-facts-347044)).
+
+### Budapeşte
+
+- **Parlamento**: 268 × 123 m ([Vikipedi](https://en.wikipedia.org/wiki/Hungarian_Parliament_Building)), kubbe 96 m ([Parlamento](https://www.parlament.hu/en/web/visitors/house-of-parliament)). Parlamento nehir kanadına 271 m der.
+- **Buda Kalesi**: kubbe 62 m, kaynaksız yaygın değerdir.
+- **Zincirli Köprü**: 375 m ([Structurae](https://structurae.net/en/structures/szechenyi-chain-bridge)). Tabliyenin nehirden yüksekliği tahmindir.
+- **Aziz İstvan Bazilikası**: 96 m ([We Love Budapest](https://welovebudapest.com/en/toplist/2015/11/02/the-top-10-tallest-buildings-of-budapest)).
+- **Matthias Kilisesi**: kule 78,16 m ([Daily News Hungary](https://dailynewshungary.com/photos-on-top-of-the-buda-castle-and-inside-the-matthias-church/)), çizim tepe süsüyle 80 m'dir.
+
+### Varşova
+
+- **Kültür ve Bilim Sarayı**: 237 m ([saray](https://pkin.pl/en/trivia/), [Vikipedi](https://en.wikipedia.org/wiki/Palace_of_Culture_and_Science)).
+- **Kraliyet Şatosu**: saat kulesi 60 m, batı kanadı 90 m ([Vikipedi](https://en.wikipedia.org/wiki/Royal_Castle,_Warsaw)).
+- **Ulusal Stadyum**: çatı açıklığı 240 × 270 m, iğne sahadan 100 m yukarıda ([StadiumDB](https://stadiumdb.com/stadiums/pol/stadion_narodowy)).
+
+### Kopenhag
+
+- **Christiansborg**: kule 106 m ([Folketing](https://www.thedanishparliament.dk/en/the-tower/the-history)).
+- **Mermer Kilise**: 79 m ([Lex](https://lex.dk/Frederikskirken)), kubbe açıklığı 31 m ([kilise](https://www.marmorkirken.dk/history)). TV2 Kosmopol 76 m yazar.
+- **Kurtarıcımız Kilisesi**: 90 m, dıştaki merdiven dört tur döner ([Vikipedi](https://en.wikipedia.org/wiki/Church_of_Our_Saviour,_Copenhagen)).
+- **Rosenborg**: büyük kule 47 m, fotoğraftan tahmindir.
+
+### Stockholm
+
+- **Belediye Sarayı**: kule 106 m ([Visit Stockholm](https://www.visitstockholm.com/see--do/attractions/the-city-hall/)).
+- **Kraliyet Sarayı**: avlulu ana kütle 115 × 120 m, OSM taban izinden ölçüldü.
+- **Riddarholmen Kilisesi**: 86,6 m ([Skyscraper Center](https://www.skyscrapercenter.com/building/riddarholmen-church/46002)).
+- **Avicii Arena**: küre çapı 110 m, yükseklik 85 m ([Lex](https://lex.dk/Stockholms_arkitektur_og_museer), [Manchester History](https://manchesterhistory.net/architecture/1980/globe.html)). Tepedeki fener çizimi 86,2 m'ye çıkarır. SkyView rayı OSM'deki girişine göre 256° yönündedir.
+
+### Moskova
+
+- **Aziz Vasil Katedrali**: kaynaklar 47,5 m ([Structurae](https://structurae.net/en/structures/saint-basil-s-cathedral)), OSM 65–67 m verir. Çizim OSM'ye uyar, 65 m'dir. Kubbelerin renkleri fotoğraflardan alındı.
+- **Kremlin duvarı**: Kızıl Meydan yüzü, [Kremlin müzesinin yapı listesi](https://kremlin-architectural-ensemble.kreml.ru/en-Us/architecture). Spasskaya kulesi 71 m ([Vikipedi](https://en.wikipedia.org/wiki/Spasskaya_Tower)); Nikolskaya (70,4 m), Senato (34,3 m) ve Köşe Cephaneliği (60,2 m) kotları doğrulanmadı.
+- **Kremlin katedralleri**: Büyük İvan çan kulesi 81 m ([Fodor's](https://fodors.fodors.com/world/europe/russia/moscow/things-to-do/sights/reviews/ivan-the-great-bell-tower-154646) seksen metre der).
+- **Kurtarıcı İsa Katedrali**: 103,4 m ([Vikipedi](https://en.wikipedia.org/wiki/Cathedral_of_Christ_the_Saviour)).
+- **Bolşoy**: kotlar OSM bina parçalarından alındı, resmî yükseklik kaynağı bulunamadı. Çizimde atlı araba 39,4 m'ye çıkar.
+- **Moskova Üniversitesi**: 240 m, **Ostankino**: 540 m ([Skyscraper Center](https://www.skyscrapercenter.com/moscow/ostankino-tower/9387/)).
+
+## Afrika
+
+Ölçüler oyunun kullandığı paketlenmiş gezegen arşivindeki karelerden alındı. Cezayir'in 8334-6392 karesi bu yerel arşivde yok. Aynı sağlayıcının [20 Aralık 2026 karesi](https://tiles.openfreemap.org/planet/20261220_080001_pt/14/8334/6392.pbf) üzerinden ölçtüm, isteğe bağlı test karşılığı `ref/8334-6392.pbf`. `tests/world-landmark-africa.test.mjs` yükseklikleri, avlu ve geçit açıklıklarını iki ayrıntı düzeyinde, `tests/world-landmark-osm.test.mjs` kaldırılan parçaları ve komşu parselleri denetler. Aşağıda kaynağı verilmeyen ara kotlar, pencere aralıkları ve renkler görsel yaklaşımdır.
+
+### Büyük Sfenks
+
+[OSM 9609-6760](https://www.openstreetmap.org/#map=18/29.9753/31.1376) doğuya bakan gövdeyi üç parça hâlinde veriyor, yükseklikleri 11, 20 ve 4 m. Toplam 73 m uzunluk ve 20 m yükseklik için [Vikipedi](https://en.wikipedia.org/wiki/Great_Sphinx_of_Giza) esas alındı. Yumuşak ve sert kireç taşı yatakları gövde boyunca kuşak kuşak işlendi. Üç büyük piramit önceden çizilmişti.
+
+### Dahşur: Kızıl Piramit ve Eğik Piramit
+
+OSM iki piramidi 104 ve 102 m'lik düz bloklar olarak veriyor. [Kızıl Piramit](https://en.wikipedia.org/wiki/Red_Pyramid) 220 m tabanlı ve 105 m, [Eğik Piramit](https://en.wikipedia.org/wiki/Bent_Pyramid) 189,4 m tabanlı ve yaklaşık 105 m. Eğik Piramit'in yüzleri 47 m'de 54°'den 43°'ye kırılıyor, güneyindeki 26 m'lik uydu piramit ile birlikte çizildi. Uydunun eğimi 44,5°. Giza'nın taş sıraları kullanıldı, kaplamasının çoğu duran Eğik Piramit'te düz ve tek renge yakın.
+
+Arazi verisi her piramidin yerinde aşınmış bir tepe taşıyor. Model tepenin doruğuna oturursa eteği havada kalır: Kızıl Piramit'te çevre 29–46 m aşağıdadır. `sinkM` tabanı eteğin kotuna indirir, `giza()` da eğimi 17 m daha aşağı sürdürür. Kenarlarda kum taş sıralarının üstüne çıkar: taban kenarında Kızıl Piramit'te en çok 10 m, Eğik Piramit'te 5 m, Keops ve Kefren'de 4 m. Aynı düzeltme Keops, Kefren ve Mikerinos'a da uygulandı.
+
+### Kahire Kulesi
+
+[OSM 9613-6757](https://www.openstreetmap.org/#map=18/30.04603/31.224313) 0° eksende kulenin iki parçasını veriyor. [Kahire Valiliği](https://cairo.gov.eg/en/culture/cairo-history/modern-landmarks/cairo-tower/) yüksekliği 187 m olarak bildiriyor. Yukarı doğru daralan kafes gövde, lotus biçimli açılma, seyir katları ve anten çizildi. OSM'deki 20 m'lik giriş bloğu kuzeydeki kapısıyla çizildi. Bloğa değen altı alçak bahçe yapısının OSM'de yüksekliği yok: şehir katmanı onları 11–19 m'lik apartman yapıyordu, modelde 5 m'dir.
+
+### Mehmed Ali Paşa Camii
+
+[OSM 9614-6758](https://www.openstreetmap.org/#map=18/30.028898/31.259831) 133° eksende harim ve avluyu 21 parça hâlinde veriyor. [Structurae](https://structurae.net/en/structures/mohamed-ali-mosque) ana kubbeyi 21 m çap ve 52 m yükseklikte, minareleri 82 m olarak kaydediyor. [Mısır Turizm ve Eski Eserler Bakanlığı](https://egymonuments.gov.eg/en/monuments/muhammad-ali-mosque) minareler için 84 m veriyor. 82 m'yi seçtim. [Avlu cephesi](https://commons.wikimedia.org/wiki/File:Muhammad_Ali_mosque,_Cairo_citadel_-_facade.jpg), [genel görünüş](https://commons.wikimedia.org/wiki/File:Muhammad_Ali_Mosque_1.jpg) ve [yan cephe](https://commons.wikimedia.org/wiki/File:Muhammad_Ali_Mosque,_Citadel,_Cairo,_Egypt11.jpg) dört yarım kubbeye, revaklara ve kaplamalara temel oldu. Avlunun yan kolları, Kale'nin 9.368 m² bitişik çizgisine değmemesi için 30 cm içeride.
+
+### II. Hasan Camii
+
+[OSM 7844-6566](https://www.openstreetmap.org/#map=18/33.608001/-7.632794) 3,2° eksende harimi, minareyi, meydan revaklarını ve doğudaki yuvarlak kanadı 15 parça hâlinde veriyor. [Minare 210 m](https://en.wikipedia.org/wiki/Hassan_II_Mosque), tepesinde dilimli beyaz kubbe ve üç altın küre var. Harim kotları [Leiden Üniversitesi'ndeki çalışmadan](https://scholarlypublications.universiteitleiden.nl/access/item%3A2715805/download), 60 m'deki açılır çatı [yüklenicinin tanıtımından](https://www.bouygues-construction.com/en/activities/sports-tourism-and-leisure/places-of-worship/hassan-ii-mosque) alındı. Yapı denizdeki platformunda tek başına durduğundan denetimde komşu bina aranmaz.
+
+### Zeytune Camii
+
+[OSM 8654-6388](https://www.openstreetmap.org/#map=18/36.797415/10.171135) −35,7° eksende avlulu planı ve bitişik ek yapıyı veriyor. [Minare 43 m, 1894](https://en.wikipedia.org/wiki/Al-Zaytuna_Mosque). Harim, eksendeki iki dilimli kubbe, avlu revakları ve batı köşedeki minare ayrı çizildi. Medinanın geri kalanı şehir katmanından gelir.
+
+### Cezayir Büyük Camii ve Şehitler Anıtı
+
+[OSM 8334-6392](https://www.openstreetmap.org/#map=18/36.735802/3.13799) 15,7° eksende minare, avlu ve harimi dört parçada veriyor. [Structurae](https://structurae.net/en/structures/great-mosque-of-algiers-2019-algiers) ve [ENR](https://www.enr.com/articles/166-algeria-enlists-german-designer-chinese-contractor-to-build-huge-mosque) kaynaklarına göre minare 265 m boyunda ve 26,8 m eninde, harim 145 m kenarlı, kubbe 50 m çapında ve tepesi 70 m'de. [OSM 8331-6391](https://www.openstreetmap.org/#map=18/36.745705/3.069733) Şehitler Anıtı'nın (Makam Eş-Şehid) tabanını veriyor. [Üç palmiye yaprağı 92 m yüksekliğinde ve 47 m'de birleşiyor](https://fr.wikipedia.org/wiki/M%C3%A9morial_du_Martyr), [bütün yükseklik 96 m](https://en.wikipedia.org/wiki/Maqam_Echahid). Yaprakların eni OSM çizgisinden: ayakta 6 m, en geniş yerde 22 m. Aradaki kubbeli kule ve anten fotoğraflardan oranlandı.
+
+### Lagos
+
+[OSM 8346-7898](https://www.openstreetmap.org/#map=18/6.446233/3.397592) 33° eksende blok ile bazayı veriyor. [NECOM House 160 m ve 32 kat](https://en.wikipedia.org/wiki/NECOM_House). Bu yükseklik antenin ucudur: 109 m'lik bloğun önünde yuvarlak bir kule iki platformu ve kafes direği taşır. Blok ve platform kotları kat sayısı ile fotoğraflardan oranlandı. Bazanın arka ucu 628 m² komşu parselden 60 cm geride. [OSM 8345-7896](https://www.openstreetmap.org/#map=18/6.47634/3.369483) Ulusal Tiyatro'nun kasnağını ve dört yuvarlak kollu podyumunu veriyor, [yükseklik 31 m](https://structurae.net/en/structures/national-arts-theatre). [Ön](https://commons.wikimedia.org/wiki/File:The_National_Arts_Theatre_in_Lagos_(7099736099).jpg), [yan](https://commons.wikimedia.org/wiki/File:National_arts_theatre_(14981772010).jpg) ve [akşam](https://commons.wikimedia.org/wiki/File:Sunset_view_of_the_National_Theater_in_Iganmu,_Lagos_State-Nigeria.jpg) fotoğraflarından dışa yatık beyaz kaburgalar ve dalgalanan çatı kenarı işlendi.
+
+### KICC, Nairobi
+
+[OSM 9867-8250](https://www.openstreetmap.org/#map=18/-1.288725/36.823052) −27° eksende kuleyi, amfitiyatroyu ve kongre salonlarını dört parçada veriyor. [Kule 105 m ve 28 kat](https://en.wikipedia.org/wiki/Kenyatta_International_Convention_Centre). Her kattaki beton çıkma ve tepedeki geniş, koyu döner restoran tablası fotoğraflardan işlendi.
+
+### Johannesburg
+
+[OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.186989/28.049276) Hillbrow Tower'ı dokuz parçada veriyor. Ölçü olarak OSM'deki 269 m kullanıldı. [OSM 9468-9427](https://www.openstreetmap.org/#map=18/-26.190579/28.057164) Ponte City'nin ortası boş halkasını ve onu yarım saran 27 m'lik çarşı ve otopark katlarını veriyor. 54 kat ve 173 m de OSM kaydından.
+
+### Cape Town
+
+[OSM 9029-9833](https://www.openstreetmap.org/#map=18/-33.90345/18.411147) stadyumun 45.130 m² çizgisini veriyor. [Taşıyıcı sistemin tasarımcısı](https://www.sbp.de/en/project/cape-town-stadium/) ve [Dezeen](https://www.dezeen.com/2010/06/08/green-point-stadium-by-gmp-architekten/) 290 × 265 m eksenleri ve uçlardan yanlara doğru yükselen eyer biçimli çatıyı tarif ediyor. [OSM 9030-9833](https://www.openstreetmap.org/#map=18/-33.90648/18.422162) limandaki kırmızı saat kulesinin 65 m² sekizgenini veriyor, 27,6 m'lik boyu fotoğraftan oranlandı. Masa Dağı arazi verisinden gelir.
+
+### Yamoussoukro ve Dakar
+
+[OSM 7950-7881](https://www.openstreetmap.org/#map=18/6.811126/-5.297022) 31° eksende Barış Meryem Ana Bazilikası'nı ve sütunlu meydanı veriyor. 158 m yükseklik OSM kaydından. Meydanı saran iki sütunlu kol ve dört köşe pavyonu OSM çizgilerinden çıkarıldı, şehir katmanındaki karşılıkları kaldırıldı. [Cephe](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_19.jpg) ve [meydan](https://commons.wikimedia.org/wiki/File:Basilique_notre_Dame_de_la_Paix_de_Yamoussoukro_(2).jpg) fotoğrafları kubbe kaburgalarına ve sütun sırasına temel oldu. Dakar'daki [Afrika Rönesansı Anıtı](https://en.wikipedia.org/wiki/African_Renaissance_Monument) yaklaşık 50 m boyunda bronz bir heykeldir, modelin tepesi tabandan 50 m yukarıda. Kayadan yükselen erkek, sol kolundaki çocuk ve geride kalan kadın sadeleştirilmiş gövdelerdir. Bina karosunda izi olmadığından hiçbir parça kaldırılmaz.
+
 ## Dubai
 
 Üç yapının tepe, teras, boşluk ve cephe kesitleri `tests/world-landmark-dubai.test.mjs` ile denetlenir.
@@ -441,7 +553,7 @@ Ada, yerel havaalanı test paketinin dışındadır. [OSM otel çizgisi](https:/
 
 ## Arabistan
 
-Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi ve Şeyh Zayid Camii. İşaretli yerlerin 3 km çevresinde ısı fişeği ve gösteri dumanı kapalıdır, tuşa basan oyuncu kısa bir açıklama görür (`holy-places.js`). İleride silah ya da hedef ekleyen kod da oraya sormalıdır. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 3 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
+Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi, Şeyh Zayid Camii, Tokyo'da Sensō-ji ve Zōjō-ji. İşaretli yerlerin 3 km çevresinde ısı fişeği ve gösteri dumanı kapalıdır, tuşa basan oyuncu kısa bir açıklama görür (`holy-places.js`). İleride silah ya da hedef ekleyen kod da oraya sormalıdır. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 3 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
 
 ### Mescid-i Haram ve Kâbe
 
@@ -490,6 +602,41 @@ Bütün yapı modeldir. OSM ekseni 347,6°, kubbe yerleri OSM'dendir. [Cami yön
 [OSM ana salon izi](https://www.openstreetmap.org/#map=19/35.6574275/139.7482941) 14552-6452 karesinde 276,4° yönünde 51,7 × 54,7 m. [Kapı](https://www.openstreetmap.org/#map=20/35.6572619/139.7500009) 14552-6453 karesinde (−1,1, 155,3) m konumunda. 28,4 × 17,1 m saçak ve 21 m yükseklik ölçüldü. Çizimde kapı ayrı arazi örneği alır. [Tapınağın yerleşim planı](https://www.zojoji.or.jp/keidai/), [kapı açıklaması](https://www.zojoji.or.jp/mame/) ve [Sangedatsumon](https://www.zojoji.or.jp/sangedatsumon/) 19,5 × 9 m taşıyıcı, beş göz ve üç açık geçidi gösteriyor.
 
 [Tapınak](https://www.zojoji.or.jp/en/) 1974'te yeniden yapılan Daiden'i, [Nippon Steel](https://www.nipponsteel.com/en/news/20211129_100.html) titanyum çatı yenilemesini belgeliyor. Paketin ana salon yüksekliği varsayılan 5 m olduğu için [ikincil kaynakta verilen](https://19590410.blog.fc2.com/blog-entry-234.html) yaklaşık 23 m tepe kotunu kullandım. [Cephe](https://commons.wikimedia.org/wiki/File:Z%C5%8Dj%C5%8D-ji_20241021.jpg), [çatı planı](https://commons.wikimedia.org/wiki/File:Zojo-ji_temple_from_Tokyo_Tower.jpg) ve [kapı](https://commons.wikimedia.org/wiki/File:Zojo-ji_sanmon.jpg) fotoğrafları ahşap birleşim, kademeli saçak, mahya ve merdiven oranlarına temel oldu.
+
+### Tokyo Büyükşehir Belediyesi
+
+[Belediyenin yapısal belgesi](https://www.zaimu.metro.tokyo.lg.jp/documents/d/zaimu/20l5k201) 243,4 m yükseklik, 108,8 × 44,8 m plan ve 44,8 m genişliğinde iki kule verir, ekseni OSM'den 349°'dir. [Cepheyi üreten firma](https://t-cw.co.jp/archive/%E6%9D%B1%E4%BA%AC%E9%83%BD%E5%BA%81%E7%AC%AC%E4%B8%80%E6%9C%AC%E5%BA%81%E8%88%8E) kulelerin üst bölümünün gövdeye göre 45° döndüğünü yazar. Kademeler (133, 176, 207 m) OSM parçalarındandır. Tepedeki açık çerçevenin ölçüsü ve çanakların yeri fotoğraftan yaklaşıktır. Yakında 7.446, uzakta 1.234 üçgen.
+
+### Mode Gakuen Cocoon Tower
+
+[203,65 m](https://en.tangeweb.com/works/works_no-188/). [Arup Journal 2/2009](http://www.epab.bme.hu/oktatas/2014-2015-2/v-CA-B-MS/FreeForm/Examples/Cocoon.pdf) kabukların 24 m genişlikte, konferans yapısının 29,7 m yükseklikte olduğunu verir. Üç kabuğun yönü ve konferans kubbesinin izi OSM'dendir. Gövdenin yükseklik boyunca incelmesi ve kafesin aralığı fotoğraftan yaklaşıktır, kafes düzenli çizildi, gerçekte şeritlerin genişliği değişir. Yakında 7.836, uzakta 1.572 üçgen.
+
+### Sensō-ji
+
+Ana salon, Hōzōmon ve beş katlı pagoda. Ölçüler tapınağın sayfalarından ([salon](https://www.senso-ji.jp/guide/guide04.html), [kapı](https://www.senso-ji.jp/guide/guide03.html), [pagoda](https://www.senso-ji.jp/guide/guide06.html)): salon 34,5 × 32,7 m, mahyası 29,4 m; kapı 21,7 m; pagoda yerden 53,32 m, tepesindeki bronz direk 15,07 m. Yerler ve 5,65°'lik eksen OSM'dendir. Pagodanın çevresindeki yapı ve avludaki dükkânlar şehirde kalır, setin `places` kaydı onları 5 m'de tutar. Kaminarimon çizilmedi, hiçbir yazı çizilmedi. Tapınak `sacred: true` taşır. Yakında 8.258, uzakta 1.667 üçgen.
+
+### Tokyo İstasyonu, Marunouchi
+
+[JR East](https://www.jreast.co.jp/press/2001_2/20020208/data.html) 335 m cephe, 37,6 m kubbe ve 46,1 m tepe, [Kajima](https://www.kajima.co.jp/tech/tokyo_station/data/) 16,7 m saçak verir. OSM izinin ana gövdesi 305 m'dir, model onu izler. Kubbenin altındaki açıklık [20 m](https://www.jreast.co.jp/development/tech/pdf_52/tech-52-65-70.pdf)'dir. Bakır [yapay yeşillendirilmedi](https://www.ejrcf.or.jp/jrtr/jrtr61/6_15.html), modelde kahverengidir. Sekizgen salonlar, kırık güney kanadı ve ortadaki giriş OSM'dendir. Pencere aralığı, çatı pencereleri ve köşe kuleleri [fotoğraflardan](https://commons.wikimedia.org/wiki/File:Tokyo_Station_Marunouchi_Building_-_Tokyo,_2019_-_243.jpg) yaklaşıktır. Peronların çatıları şehirde kalır, meydandaki saçaklarla birlikte `places` kaydı onları 5 m'de tutar. En yakındaki haritada 20 m ölçülüdür, yüksek kalır. Yakında 9.205, uzakta 2.317 üçgen.
+
+## Hong Kong
+
+Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynaklardan veya CTBUH'dandır. Ölçüler `tests/world-landmark-eastasia.test.mjs` içinde denetlenir.
+
+- **International Commerce Centre**, 484 m ([KPF](https://www.kpf.com/project/international-commerce-centre), [Arup](https://www.arup.com/en-us/projects/international-commerce-center/)). Haritada kulenin yalnız gizli dış hattı ve ayağındaki parçalar vardır. Kuzeydeki uzun giriş holü ("kuyruk") OSM parçalarından çizildi. Güneydeki saçak, çevre yolu altından geçtiği için kısadır. Alttaki alışveriş merkezi ve istasyon şehirde kalır. 2.524 ve 764 üçgen.
+- **Bank of China**, 367,4 m, 52 m kenarlı karenin dört üçgen prizması bir, iki, üç ve beş çapraz modülde biter ([PCF](https://pcfarchitects.com/projects/bank-of-china-tower/), [LERA](https://www.lera.com/bank-of-china-tower), [CTBUH](https://www.skyscrapercenter.com/building/bank-of-china-tower/287)). 1.514 ve 630 üçgen.
+- **Two IFC**, 412 m, tepesi taç gibi dilimlidir. 6.330 ve 1.990 üçgen.
+- **Central Plaza**, 374 m, köşeleri kesik üçgen plan, gümüş cam, her yüzün ortasında beyaz çizgili altın alan, gri piramit ve direk. Renkler fotoğraftandır. 3.382 ve 1.170 üçgen.
+- **HSBC Merkez Binası**: 178,8 m, asma kirişler, dıştaki merdivenler ve çatı vinçleri. Batısındaki 185 m'lik kule Standard Chartered'ındır ve şehirde kalır. 6.252 ve 2.164 üçgen.
+
+## Singapur
+
+- **Marina Bay Sands**: 340 m uzunluğunda ve 38 m genişliğinde bir güverte üç kulenin üstündedir, kuzeyde 66,5 m boşlukta uzanır (modelde yaklaşık 58 m) ([Arup Journal 1/2012](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2012-issue-1.pdf)). Her kulenin batı dilimi dike yakındır, doğu dilimi aşağıda dışa açılır. Eğrinin biçimi fotoğraftandır. Alışveriş merkezi şehirde kalır. 6.410 ve 1.009 üçgen.
+- **ArtScience Müzesi**: on parmak. Uçların yeri OSM'dendir. Harita en yüksek ucu 26 m verir, yukarıdaki Arup Journal yaklaşık 62 m verir, model 60 m'dir. Öbür uçların boyları fotoğraf orantısından tahmindir. 1.654 ve 638 üçgen.
+- **Süper ağaçlar**: 18 ağacın 15'i, 32–51 m (en yüksek ağacın tepesindeki teras dahil), 22 m yüksekteki yürüyüş yolu OSM izindedir ve iki ağacı halka gibi sarar, köprü katmanı aynı yolu çizmez (`bridge-sites.js`) ([Ingenia](https://www.ingenia.org.uk/articles/singapores-supertrees/), [Atelier Ten](https://www.atelierten.com/articles/in-depth-gardens-by-the-bay/)). Kaynaklar 25–50 m verir, tek tek boylar haritadaki sıraya göre dağıtıldı. Kalan üç ağaç haritada yoktur, çizilmedi. 11.954 ve 2.059 üçgen.
+- **Cam kubbeler**: Flower Dome 38 m, Cloud Forest 58 m, camın dışında güneyde sık, kuzeyde açılan beyaz kemerler, gece ışıklıdır ([WilkinsonEyre](https://wilkinsoneyre.com/projects/cooled-conservatories-gardens-by-the-bay), [yapı bildirisi](https://rpsonline.com.sg/proceedings/9789810771379/pdf/304.pdf)). Süper ağaçların üçü bu kayıttadır. 6.073 ve 1.391 üçgen.
+- **Esplanade**: iki kabuğun izi ve 35 m'si OSM'dendir, güneşliklerin sayısı azaltıldı. 5.762 ve 570 üçgen.
+- **Singapore Flyer**: 165 m, kabinlerle 150 m'lik teker, 28 kabin (Arup Journal 2/2008). Üç katlı terminal OSM'deki açık avlulu halkadır, teker avlunun içinde döner. Tekerin düzlemi OSM'deki kabinlerden ölçüldü. 3.317 ve 1.481 üçgen.
 
 ## Ankara
 

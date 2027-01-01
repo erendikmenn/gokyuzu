@@ -8,6 +8,7 @@ import { terraceFrames,terraceWalls } from './city-terraces.js';
 import { towerFronts } from './city-facade-parts.js';
 import { surveyFronts,surveyPlan,surveyWall } from './city-survey-front.js';
 import { facadeBudget,crestCost } from './city-facade-budget.js';
+import { smallPlan } from './city-foundation.js';
 import { facadePlan,facadeWall,opaquePanel } from './city-facade.js';
 
 // Shops of a country's own set stand up to 26 m from the middle of a main road.
@@ -21,6 +22,15 @@ function flatten(rings,scale,half) {
     for(let j=0;j<r.length-1;j++)flat.push((r[j].x-half)*scale,(r[j].y-half)*scale);
   }
   return {flat,holes};
+}
+
+function planSize(flat) {
+  let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity;
+  for(let i=0;i<flat.length;i+=2) {
+    left=Math.min(left,flat[i]);right=Math.max(right,flat[i]);
+    back=Math.min(back,flat[i+1]);front=Math.max(front,flat[i+1]);
+  }
+  return Math.hypot(right-left,front-back);
 }
 
 const packed=x=>Math.round(Math.max(-1,Math.min(1,x))*127);
@@ -46,7 +56,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
   const roofLimit=ranks||size<=512||cityProfile==='software'||cityProfile==='low'?0:cityProfile==='medium'?230:640;
   const places=buildings.some(b=>b.place>=0)?new Uint32Array(buildings.length):null;
   const roofs=[],ramparts=[];
-  let n=0,f=0,count=0,seed=0,inferred=-1;
+  let n=0,f=0,count=0,seed=0,inferred=-1,alpha=255,gentle=0,walled=false;
   // The most that the outlines still to come can need, as in facadeBudget. A
   // plinth never takes the place of a building.
   const most=b=>9*b.corners+(b.corners===4&&b.height<=16?14:0);
@@ -58,7 +68,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     normal[n*3]=nx;normal[n*3+1]=ny;normal[n*3+2]=nz;
     uv[n*2]=toHalfFloat(u);uv[n*2+1]=toHalfFloat(v);
     layer[n*2]=cell.index;layer[n*2+1]=seed;
-    tint[n*4]=col[0];tint[n*4+1]=col[1];tint[n*4+2]=col[2];tint[n*4+3]=255;
+    tint[n*4]=col[0];tint[n*4+1]=col[1];tint[n*4+2]=col[2];tint[n*4+3]=alpha;
     n++;
   }
   function triangle(a,b,c) { faces[f++]=a;faces[f++]=b;faces[f++]=c; }
@@ -81,12 +91,21 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     triangle(first,first+1,first+2);
   }
 
-  function panel(x,z,X,Z,nx,nz,bottom,top,u,U,lo,hi,cell,low,high) {
+  function panel(x,z,X,Z,nx,nz,bottom,top,u,U,lo,hi,cell,low,high,ground=false) {
     const i=n;
+    // Windows which start at the ground: V is negative on their foundation
+    // and nowhere else. The alpha is how far below the entrance they keep
+    // their windows, in halves of a repeat: one floor at first, more on a deep
+    // drop, see extendWalls. 64 marks a picture of a single floor. A shop
+    // front has no windows there. A large plan has 128 more until its ground
+    // is known, see markWalls. A town wall follows the ground and has no
+    // foundation.
+    if(bottom<0&&lo<0&&cell.floors&&!walled)alpha=gentle+(ground?0:cell.floors>1?1:66);
     vertex(X,bottom,Z,nx,0,nz,-U,lo,cell,low);
     vertex(x,bottom,z,nx,0,nz,u?-u:0,lo,cell,low);
     vertex(x,top,z,nx,0,nz,u?-u:0,hi,cell,high);
     vertex(X,top,Z,nx,0,nz,-U,hi,cell,high);
+    alpha=255;
     quad(i);
   }
 
@@ -103,7 +122,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     const hi=ground?1:cell.floors?height:1;
     const lo=ground?0:hi-height;
     const skirt=lo-(base-bottom)*(hi-lo)/(top-base);
-    panel(x,z,X,Z,nx,nz,bottom,top,0,u,skirt,hi,cell,paint,paint);
+    panel(x,z,X,Z,nx,nz,bottom,top,0,u,skirt,hi,cell,paint,paint,ground);
   }
 
   const axis={};
@@ -117,6 +136,7 @@ export function extrudeCity({toHalfFloat,cut},buildings,zones,{lat,x=0,y,size,ci
     const front=height>=38&&fronts?.get(b);
     const style=b.style||front?.style||styleFor(b,lat,lon);
     const {flat,holes}=flatten(rings,scale,extent/2);
+    gentle=planSize(flat)>smallPlan?128:0;walled=!!style.rampart;
     const peak=style.pitched&&!holes.length&&n+corners*5+14<=capacity&&roofPitch(flat,height,style);
     const top=peak?peak.eave:height;
     seed=key>>>24;

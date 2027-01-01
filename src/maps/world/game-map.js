@@ -74,7 +74,7 @@ function starts(field, data, utm, views, freeFlight) {
     ['LFPG', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
     ['LFPO', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
     ['EGLL', [$t('Londra · Thames'),51.504,-.143,90,680]],
-    ['RJTT', ['Tokyo · Minato',35.645,139.733,36,780]],
+    ['RJTT', ['Tokyo · Minato',35.6355,139.7245,36,780]],
     ['OMDB', ['Dubai · Downtown',25.184,55.263,37,1060]],
     ['YSSY', [$t('Sydney · Liman'),-33.867,151.197,54,690]],
     ['LTAI', ['Antalya · Kaleiçi',36.88,30.688,45,680]],
