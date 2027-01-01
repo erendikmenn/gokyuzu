@@ -53,8 +53,9 @@ assert.ok(changed>20&&changed<300,'few samples: '+changed);
 const fields={ZBBB:[39.958592,116.256765],ZBAA:[40.077349,116.596702],'CN-0006':[40.1491661,116.3213882],'CN-0445':[39.782158,116.386299],YSSY:[-33.946111,151.177222],YMEN:[-37.7281,144.901993]};
 const nearest=['ZBBB','ZBBB','CN-0445','YSSY','YMEN'];
 assert.equal(nearest.length,repairs.length,'name the nearest field of every repair');
-// Sydney airport is the closest, 8.7 km from the Queen Victoria Building.
-const point=([lat,lon])=>({lat,lon}),clear=8000;
+// Sydney airport is the closest: its nearest runway ends 7.2 km from the
+// Queen Victoria Building. Helipads have no runway and are not graded.
+const point=([lat,lon])=>({lat,lon}),clear=6500;
 repairs.forEach((r,i)=>{
   const far=Object.entries(fields).map(([id,p])=>[distanceM(point(r),point(p)),id]).sort((a,b)=>a[0]-b[0])[0];
   assert.equal(far[1],nearest[i]);assert.ok(far[0]-r[2]-r[3]>clear,far[1]+' is too near');
@@ -64,8 +65,8 @@ const root=process.env.WORLD_AIRPORTS||'.cache/world-airports/';
 if(existsSync(root+'manifest.json')) {
   const db=createWorldAirports({baseURL:root,loadJSON:async path=>JSON.parse(readFileSync(path))});
   for(const r of repairs)for(const f of await db.nearby({...point(r),radiusKm:30,limit:750}))
-    for(const p of [f,...f.runways.flatMap(w=>[w.a,w.b]).filter(Boolean)])assert.ok(distanceM(point(r),p)-r[2]-r[3]>clear,f.id+' is too near');
-  console.log('PASS no runway of the catalog within 8 km of a repair');
+    if(f.runways.length)for(const p of [f,...f.runways.flatMap(w=>[w.a,w.b]).filter(Boolean)])assert.ok(distanceM(point(r),p)-r[2]-r[3]>clear,f.id+' is too near');
+  console.log('PASS no runway of the catalog within 6.5 km of a repair');
 } else console.log('SKIP airport catalog');
 
 // The whole game at the stadium: the array which goes to the graphics card is

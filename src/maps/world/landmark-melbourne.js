@@ -42,7 +42,6 @@ export function australia108(m) {
   white(38,43,1);white(128,134,1);
   // Starburst: out from the walls, upright for three storeys, and back in.
   const gold=[0xc89b45,0xb78a38,0xd6ae5c,0xa97f34], low=scale(star,.79), full=outwards(star), lower=outwards(low);
-  const at=(r,y)=>r.map(([x,z])=>[x,y,z]);
   const rings=[[lower,203],[full,210.5],[full,217.5],[lower,222]];
   for(let j=1;j<rings.length;j++)for(let i=0;i<full.length;i++) {
     const [a,y]=rings[j-1],[b,Y]=rings[j],k=(i+1)%full.length,parts=detail?4:1;
@@ -135,7 +134,7 @@ export function cricketGround(m) {
     face(0x8d9790,o(i,0),at(i,146,134,38),at(i+1,146,134,38),o(i+1,0));
     if(detail&&i%2===0) { beam(o(i,.02),o(i,1),.45,0xdfe3df);if(!south(i))beam([o(i,.3)[0],o(i,.3)[1]+9,o(i,.3)[2]],o(i,.95),.22,0xdfe3df),beam(o(i,.3),[o(i,.3)[0],o(i,.3)[1]+9,o(i,.3)[2]],.4,0xdfe3df); }
   }
-  // Four tiers of seats in green, blue and grey.
+  // Three tiers of seats in green, blue and grey.
   const tiers=[[87.5,75,1.6,109,97,8.6,0x5f7f86],[107,95,11.6,122,110,18.4,0x6b8790],[119,107,21.4,145,133,36,0x5f7b88]];
   let last;
   for(const [a,b,y,A,B,Y,c] of tiers) {

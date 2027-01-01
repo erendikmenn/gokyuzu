@@ -30,11 +30,17 @@ for(const [id,lat,lon,bearing,height] of all) {
 }
 // Width of a round model between two heights.
 const wide=(m,low,high,x=0,z=0,reach=1e9)=>2*Math.max(...m.points.filter(q=>q.y>low&&q.y<high&&Math.hypot(q.x-x,q.z-z)<reach).map(q=>Math.hypot(q.x-x,q.z-z)));
+// Groups of points round the axis, more than some degrees apart.
+const groups=(points,apart)=>{
+  const a=points.map(p=>Math.atan2(p.x,p.z)*180/Math.PI).sort((a,b)=>a-b);
+  return a.filter((v,i)=>v-(i?a[i-1]:a.at(-1)-360)>apart).length;
+};
 const high=(m,x,z,r)=>Math.max(...m.points.filter(q=>Math.hypot(q.x-x,q.z-z)<r).map(q=>q.y));
 for(const detail of [false,true]) {
   const t=measure('sydney-tower',detail);
   close(wide(t,245,262),31,1,'turret');close(wide(t,-13,-11),6.7,.3,'shaft');
   // The cables spread to the roof of the shops and are narrow at the waist.
+  assert.equal(groups(t.points.filter(q=>q.y>39&&q.y<41&&Math.hypot(q.x,q.z)>12),2),detail?56:18,'cables');
   assert.ok(wide(t,39,41)>25&&wide(t,188,196)<10,'hourglass of cables');t.dispose();
 
   const q=measure('queen-victoria',detail);
@@ -52,7 +58,7 @@ for(const detail of [false,true]) {
   close(c.roof(25,25),110,1,'petal of the hotel');close(c.roof(0,90),27,.1,'podium');
   // The three crests turn by sixty degrees.
   const crest=y=>{ let best=0,at=0;for(let a=0;a<120;a++){const r=a*Math.PI/180,p=c.hit([200*Math.sin(r+Math.PI),y,200*Math.cos(r+Math.PI)],[-Math.sin(r+Math.PI),0,-Math.cos(r+Math.PI)]),d=Math.hypot(p.x,p.z);if(d>best){best=d;at=a;}}return at; };
-  close((crest(240)-crest(120)+120)%120,60*120/271.3,7,'twist');c.dispose();
+  close((crest(250)-crest(40)+120)%120,60*210/271.3,4,'twist');c.dispose();
 
   const e=measure('eureka-tower',detail);
   const gold=e.colour([0,284,200],[0,0,-1]),blue=e.colour([10,150,200],[0,0,-1]),red=e.colour([-1,275,200],[0,0,-1]);
@@ -70,7 +76,7 @@ for(const detail of [false,true]) {
   // An arena of 174 by 149 metres under the sky, a ring of roofs round it.
   for(const [x,z] of [[5,10],[88,-1.5],[-78,-1.5],[5,70],[5,-72]])assert.ok(g.roof(x,z)<2,'open field at '+x+' '+z);
   for(const [x,z] of [[130,-5],[-130,-5],[0,105],[0,-125]])assert.ok(g.roof(x,z)>40,'roof at '+x+' '+z);
-  assert.equal(g.points.filter(p=>p.y>84.9).length>=12,true,'six light towers');
+  assert.equal(groups(g.points.filter(p=>p.y>84.9),20),6,'six light towers');
   const head=(low,high)=>g.points.filter(p=>p.y>low&&p.y<high&&p.x>140).map(p=>p.x);
   assert.ok(Math.min(...head(84.9,86))<Math.min(...head(71.9,72.1))-2,'the lamps look down on the field');g.dispose();
 
@@ -94,6 +100,7 @@ for(const detail of [false,true]) {
   close(u.roof(-.4,30.5),21.4,1.5,'dome over the court');close(u.roof(0,-54.5),22.1,.1,'attic');
   // Eight columns with daylight between them and the wall.
   const gaps=Array.from({length:7},(_,i)=>u.hit([-12.9+i*4.3,8,-200],[0,0,1]).z);
+  for(let i=0;i<8;i++)assert.ok(u.hit([-15.05+i*4.3,8,-200],[0,0,1]).z<-66,'column '+i);
   for(const z of gaps)assert.ok(z>-62.5,'open between the columns');u.dispose();
 }
 console.log('landmarks of Australia and New Zealand OK');

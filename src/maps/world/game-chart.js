@@ -62,7 +62,7 @@ export function airportChart(field,regions,utm,spawns) {
 }
 
 const names={
-  'sydney-opera':$t('Sydney Opera Binası'),
+  'sydney-opera':$t('Sidney Opera Binası'),
   'liberty':$t('Özgürlük Heykeli'),'one-wtc':'One World Trade Center',
   'empire-state':'Empire State Building',chrysler:'Chrysler Building',
   rockefeller:'Rockefeller Center','united-nations':$t('Birleşmiş Milletler'),'hudson-yards':'Hudson Yards',flatiron:'Flatiron Building',
@@ -116,7 +116,7 @@ const names={
   'eureka-tower':$t('Eureka Kulesi'),'australia-108':'Australia 108','arts-centre-melbourne':$t('Melbourne Sanat Merkezi'),mcg:$t('Melbourne Kriket Sahası'),
   'flinders-street':$t('Flinders Street İstasyonu'),'royal-exhibition':$t('Kraliyet Sergi Binası'),'shrine-melbourne':$t('Anma Anıtı'),
   'sky-tower':$t('Auckland Gökyüzü Kulesi'),'auckland-museum':$t('Auckland Savaş Anıtı Müzesi'),'skyline-queenstown':$t('Queenstown Teleferik İstasyonu'),
-  'sydney-harbour':$t('Sydney Liman Köprüsü')
+  'sydney-harbour':$t('Sidney Liman Köprüsü')
 };
 const places=[
   // An incomplete site must not turn into a literal “undefined” label

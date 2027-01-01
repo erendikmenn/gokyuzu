@@ -887,7 +887,7 @@ export const texts = {
   'Kolezyum': 'Colosseum',
   'San Pietro Bazilikası': 'St Peter’s Basilica',
   'San Pietro Meydanı': 'St Peter’s Square',
-  'Sydney Opera Binası': 'Sydney Opera House',
+  'Sidney Opera Binası': 'Sydney Opera House',
   'Özgürlük Heykeli': 'Statue of Liberty',
   'Eyfel Kulesi': 'Eiffel Tower',
   'Zafer Takı': 'Arc de Triomphe',
@@ -1021,7 +1021,7 @@ export const texts = {
   'Mikerinos Piramidi': 'Pyramid of Menkaure',
   'Kızıl Piramit': 'Red Pyramid',
   'Eğik Piramit': 'Bent Pyramid',
-  'Sydney Liman Köprüsü': 'Sydney Harbour Bridge',
+  'Sidney Liman Köprüsü': 'Sydney Harbour Bridge',
   // ---- src/maps/world/game-map.js ----
   '$0 · $1 (Parkta başla)': '$0 · $1 (Start on the stand)',
   'Paris · Eyfel Kulesi': 'Paris · Eiffel Tower',

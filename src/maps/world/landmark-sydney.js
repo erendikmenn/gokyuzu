@@ -41,7 +41,7 @@ export function queenVictoria(m) {
   const dark=0x39404a, warm=0xffd08a, W=29.4, L=187;
   const cupola=(x,z,y,r)=>{
     if(!detail)return lathe(m,x,z,[[y,r],[y+.8*r,r,stone],[y+1.5*r,r*.78,copper],[y+2.1*r,.1,copper]],5,false);
-    lathe(m,x,z,[[y,r],[y+1.5*r*.45,r,stone],[y+.75*r,r*1.1,pale],[y+.85*r,r*.98,pale],[y+1.25*r,r*.92,copper],[y+1.65*r,r*.66,copper],[y+1.9*r,r*.28,copper],[y+2.05*r,r*.16,rib],[y+2.5*r,.05,rib]],detail?10:6);
+    lathe(m,x,z,[[y,r],[y+1.5*r*.45,r,stone],[y+.75*r,r*1.1,pale],[y+.85*r,r*.98,pale],[y+1.25*r,r*.92,copper],[y+1.65*r,r*.66,copper],[y+1.9*r,r*.28,copper],[y+2.05*r,r*.16,rib],[y+2.5*r,.05,rib]],10);
   };
   // Long sides of 19 metres between a taller middle and two end pavilions.
   box(0,-12,0,W-1.6,31,L-2,stone);
@@ -154,7 +154,7 @@ export function stMarys(m) {
     rose(m,p,16.4,3.1,pale,detail?16:8);
     if(detail) { lancet(m,p,0,.2,3.6,7.4,night?glow(0xf3bd78):0x3b3027,pale,.7,2);for(const u of [-3.6,3.6])lancet(m,p,u,8.6,1.3,4.6,night?glow(warm):glass,pale,.2,1); }
     else panel(m,p,0,.2,3.4,6.4,.1,night?glow(0xc08a55):0x3b3027);
-    for(const t of sides)for(const [y,h] of [[-6,27]]) { box(X+s*18.9,y,cz+t*5.9,2,h,2,stone);pinnacle(X+s*18.9,cz+t*5.9,21,1.5,6.4); }
+    for(const t of sides) { box(X+s*18.9,-6,cz+t*5.9,2,27,2,stone);pinnacle(X+s*18.9,cz+t*5.9,21,1.5,6.4); }
     for(const z of [cz-9.6,cz-15.8])windows(m,wall(X+s*18.7,z,s,0),{w:4,n:1,rows:[[2.4,5.4]],size:.6,shape:'pointed',trim:pale,day:glass,warm});
   }
   // Tower over the crossing, 46.3 metres to the pinnacles.
@@ -202,7 +202,7 @@ export function stMarys(m) {
 }
 
 // Three petals turn by 60 degrees on their way up to 271 metres. The petal of
-// the hotel ends a third of the way, over a podium in a veil of white stone.
+// the hotel ends at 110 metres, over a podium in a veil of white stone.
 export function crownSydney(m) {
   const {detail,face,night,beam}=m, H=271.3, n=detail?36:18, rows=detail?56:16;
   const glass=[0x8fa9b8,0x8aa5b5,0x96afbd,0x85a0b0], frame=0xc4d0d5;
