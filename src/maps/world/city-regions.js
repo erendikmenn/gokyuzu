@@ -259,6 +259,26 @@ const reef=paint([[230,216,184],[222,200,164],[232,226,208],[212,190,156],[206,2
 const faceBrick=paint([[170,114,88],[154,96,74],[184,132,100],[142,90,72],[176,124,88],[160,108,90],[194,150,116]],[190,138,110]);
 const paintedSheets=[[176,96,78],[196,188,178],[122,140,126],[150,84,70],[142,142,144],[186,126,96],[110,112,118]];
 
+// Australia: the stucco of Paddington and Carlton, brick from blond to liver
+// red, yellow-block sandstone, tiles from orange to charcoal and steel sheet.
+const paddington=paint([[236,228,208],[222,206,172],[232,226,216],[196,202,194],[226,196,164],[214,198,178],[178,188,198]],[238,230,210]);
+const liverBrick=paint([[176,120,92],[150,92,72],[200,154,112],[138,84,68],[186,134,104],[162,104,84],[204,168,126]],[204,160,134]);
+const veneer=paint([[204,166,136],[186,138,108],[210,178,148],[170,118,92],[196,156,122],[152,104,84],[212,176,138]],[214,178,148]);
+const goldRush=paint([[186,128,100],[162,104,80],[198,146,114],[148,94,76],[176,118,92],[192,142,120],[134,90,74]],[200,148,120]);
+const meriton=paint([[214,210,202],[198,194,186],[186,170,148],[206,202,198],[160,162,164],[210,198,178],[190,178,166]],[214,210,202]);
+const yellowBlock=[[250,248,240],[234,222,206],[246,234,214],[220,210,200],[240,226,202],[226,206,180],[212,196,178]];
+const marseille=paint([[164,110,88],[144,99,83],[104,99,96],[156,121,101],[174,172,166],[122,89,79],[138,133,126]],[201,199,194]);
+const inner=paint([[160,158,153],[134,104,92],[174,172,166],[122,120,118],[148,140,130],[112,94,86],[184,180,174]],[201,199,194]);
+// New Zealand: painted boards, precast concrete, plaster, schist and cedar,
+// Oamaru stone; iron in red oxide, green, charcoal and bare zinc.
+const rusticated=paint([[238,236,228],[232,226,206],[216,220,216],[226,214,190],[190,200,196],[234,230,222],[206,190,166]],[238,236,228]);
+const precastGrey=paint([[226,224,216],[204,202,196],[186,186,182],[222,212,190],[168,170,170],[214,208,198],[196,182,164]],[228,226,220]);
+const dunedin=paint([[234,226,206],[222,206,172],[214,196,160],[228,224,214],[202,182,158],[216,190,164],[190,196,188]],[236,228,208]);
+const wakatipu=[[250,246,238],[222,212,200],[238,226,208],[204,198,190],[246,236,222],[214,200,182],[192,182,172]];
+const whitestone=[[250,250,244],[240,234,222],[232,224,208],[246,240,230],[224,216,204],[238,226,206],[216,210,200]];
+const corrugate=paint([[134,94,84],[128,130,130],[94,96,98],[170,170,166],[106,118,108],[146,108,96],[148,146,142]],[200,199,196]);
+const alpine=paint([[86,88,90],[112,112,110],[78,84,78],[134,132,128],[98,84,74]],[200,199,196]);
+
 // Africa: the borders between its five sets, thinned from Natural Earth 1:10m
 // to some 3 km. libyaEast runs south, darfur north, blueNile to the Red Sea,
 // rift south, ruvuma to the Indian Ocean, zambezi to the Atlantic, sahara from it.
@@ -2456,6 +2476,104 @@ export const regions=[{
   pitched:[700,11],
   towers:{office:['glass_blue','south_africa_streamline','office_concrete','ribbon_light','glass_dark','south_africa_facebrick','grid_precast','glass_sky'],
     flats:['south_africa_facebrick','south_africa_streamline','south_africa_facebrick'],tints:sandblown},
+},{
+  // Australia with Tasmania, Thursday Island and Horn Island.
+  id:'australia',
+  lands:[[[142.5,-10],[144.2,-11.5],[145.8,-14.5],[147.5,-18],[150.5,-20],[153.7,-24],[154,-28],[153.6,-32],[151.6,-35],[150.5,-38],[148.9,-40],[148.8,-43],[147,-44],[145,-43.6],[143.4,-40],[140,-39],[136,-36.6],[131,-33],[124,-34.5],[118,-35.7],[114.3,-35],[115.1,-32],[112.5,-26],[113.4,-21],[118,-19.5],[121.5,-17],[122,-15.5],[125.5,-13.3],[129.3,-13.5],[129.7,-11],[133,-10.7],[137.2,-10.8],[137.6,-15],[140,-16.9],[141,-15],[141.2,-12]]],
+  cells:[
+    ['australia_terrace',8,6.6,2,paddington],
+    ['australia_flats',8,5.6,2,liverBrick,'blank_brick'],
+    ['australia_apartment',8,6,2,meriton],
+    ['australia_warehouse',8,7,2,goldRush,'blank_brick'],
+    ['australia_house',8,5.6,2,veneer,'blank_brick'],
+    ['australia_sandstone',8,9,2,yellowBlock],
+    ['australia_shops',8,4.4,1],
+    ['australia_ribs',5,4.8,0,marseille],
+  ],
+  old:['australia_warehouse','australia_apartment','australia_warehouse','australia_flats','australia_warehouse'],
+  modern:['australia_flats','australia_apartment','australia_flats'],
+  houses:['australia_house'],
+  commerce:['australia_warehouse','australia_apartment','australia_sandstone','australia_apartment'],
+  civic:['australia_sandstone'],
+  rear:'australia_flats',
+  // Sydney with its inner suburbs, Manly and Parramatta; Melbourne, Carlton,
+  // South Melbourne, Richmond, St Kilda; Brisbane, Adelaide, Perth, Fremantle,
+  // Hobart, Launceston, Newcastle, Ballarat, Bendigo.
+  cores:[[-33.869,151.2085,1.4],[-33.886,151.226,1],[-33.89,151.211,1.1],[-33.879,151.186,.8],[-33.898,151.179,.9],[-33.858,151.182,.8],[-33.849,151.216,1],[-33.797,151.287,1],[-33.815,151.003,.8],
+    [-37.8145,144.963,1.3],[-37.799,144.974,1.3],[-37.838,144.957,1],[-37.823,144.997,1.3],[-37.866,144.979,.9],[-27.469,153.026,1],[-27.461,153.001,.9],[-34.928,138.6,1.2],[-31.953,115.858,.9],[-32.054,115.745,.7],
+    [-42.882,147.33,.9],[-41.437,147.139,.7],[-32.927,151.78,.7],[-37.562,143.857,1],[-36.759,144.28,.7]],
+  quarters:[
+    // The stores of the Rocks, Flinders Lane, Fremantle, Salamanca Place.
+    ...[[-33.8592,151.2085,330,[7,13]],[-37.8165,144.967,330,[14,26]],[-32.0545,115.743,450,[7,12]],[-42.887,147.332,260,[9,13]]].map(([lat,lon,m,low])=>[lat,lon,m,['australia_warehouse','australia_sandstone','australia_warehouse'],low]),
+    // Terraces: Paddington, Surry Hills, Redfern, Glebe, Newtown, Balmain,
+    // Millers Point; Carlton, Fitzroy, South Melbourne, Richmond.
+    ...[[-33.8845,151.2285,900],[-33.8865,151.2145,620],[-33.893,151.2075,560],[-33.8785,151.1855,700],[-33.8975,151.18,900],[-33.858,151.182,900],[-33.8585,151.2035,260],[-37.7985,144.9705,800],[-37.8,144.98,800],[-37.8355,144.957,950],[-37.823,144.997,800]].map(at=>[...at,['australia_terrace','australia_terrace','australia_terrace','australia_warehouse'],[6.5,9.5],.9,inner]),
+    // The timber houses of Queensland have the same verandah and an iron roof.
+    [-27.461,153.001,1200,['australia_terrace'],[5,7],.96,inner],
+    // Blocks of flats: Kirribilli, Potts Point, Manly, St Kilda.
+    ...[[-33.849,151.216,550],[-33.869,151.225,450],[-33.797,151.287,700],[-37.866,144.979,1000]].map(at=>[...at,['australia_flats','australia_flats','australia_apartment'],[9,16]])],
+  // Back streets only: Oxford, Darling and Clarendon Street have their shops,
+  // and so have the terraces of Paddington in Brisbane.
+  quiet:[[-33.8815,151.2315,330,true],[-33.8535,151.182,350,true]],
+  // Sydney: Town Hall, State Library, Art Gallery, Central Station, the General
+  // Post Office, Customs House, the Museum, the University.
+  places:[[-33.87320,151.20618,52,'stone'],[-33.86641,151.21325,48,'stone'],[-33.86884,151.21730,70,'stone'],[-33.88273,151.20643,90,'stone'],[-33.86781,151.20768,45,'stone'],[-33.86221,151.21086,28,'stone'],[-33.87434,151.21325,60,'stone'],[-33.88595,151.18868,80,'stone'],
+    // Melbourne: Parliament, Town Hall, State Library, St Paul's, the
+    // General Post Office, the Old Treasury; Brisbane: City Hall, Treasury; Adelaide station.
+    [-37.81111,144.97378,62,'stone'],[-37.81498,144.96687,46,'stone'],[-37.80970,144.96548,100,'stone'],[-37.81680,144.96763,42,'stone'],[-37.81359,144.96330,50,'stone'],[-37.81318,144.97440,30,'stone'],[-27.46896,153.02349,70,'stone'],[-27.47164,153.02359,62,'stone'],[-34.92096,138.59726,68,'stone']],
+  most:{australia_terrace:13},
+  age:.03,
+  rise:[6,14],
+  tiled:[.25,.17,.97,.05],
+  deck:'roof_membrane',
+  pitched:[700,11],
+  towers:{office:['glass_blue','australia_apartment','glass_dark','glass_sky','ribbon_light','grid_precast','glass_green','glass_blue'],
+    flats:['australia_apartment','glass_res','australia_apartment','highrise_res','australia_apartment'],tints:bright},
+},{
+  // New Zealand: both islands and Stewart Island.
+  id:'new_zealand',
+  lands:[[[172,-34],[174.5,-34.8],[176,-35.9],[178.9,-37.3],[178.6,-39.3],[177,-41],[175.5,-42],[174.2,-42.6],[173.8,-43.9],[171.6,-45],[171,-46.2],[168.8,-47.4],[167,-47.5],[165.9,-46],[168,-43.9],[170,-42.6],[171.1,-41.5],[172,-40.2],[173.4,-39.8],[173.5,-38.9],[174.3,-38],[174.2,-36.9],[172.8,-35.3]]],
+  cells:[
+    ['new_zealand_villa',8,6.2,2,rusticated],
+    ['new_zealand_weatherboard',8,5.6,2,rusticated],
+    ['new_zealand_apartment',8,5.8,2,precastGrey],
+    ['new_zealand_commercial',8,7,2,dunedin],
+    ['new_zealand_lodge',8,5.8,2,wakatipu],
+    ['new_zealand_oamaru',8,9,2,whitestone],
+    ['new_zealand_shops',8,4.4,1],
+    ['new_zealand_iron',4.8,4.8,0,corrugate],
+  ],
+  old:['new_zealand_commercial','new_zealand_apartment','new_zealand_commercial'],
+  modern:['new_zealand_apartment','new_zealand_commercial','new_zealand_apartment'],
+  houses:['new_zealand_weatherboard','new_zealand_weatherboard','new_zealand_villa','new_zealand_weatherboard','new_zealand_weatherboard'],
+  commerce:['new_zealand_commercial','new_zealand_apartment'],
+  civic:['new_zealand_oamaru'],
+  rear:'new_zealand_apartment',
+  house:10,
+  // Auckland, Ponsonby, Parnell, Devonport; Wellington with Mount Victoria,
+  // Christchurch, Dunedin, Oamaru, Nelson, Napier; Queenstown, Arrowtown, Wanaka.
+  cores:[[-36.849,174.765,1.1],[-36.852,174.743,1],[-36.855,174.782,.5],[-36.829,174.797,1],[-41.289,174.777,1],[-41.297,174.785,.8],[-43.532,172.636,.8],[-45.875,170.503,.9],[-45.098,170.97,1],[-41.273,173.284,.5],[-39.49,176.917,.8],
+    [-45.0315,168.662,1.1],[-45.033,168.636,1],[-45.022,168.69,1],[-44.938,168.835,.8],[-44.696,169.137,.7]],
+  quarters:[
+    // Shops of the gold years and after: Karangahape Road, Ponsonby Road, Cuba
+    // Street, Courtenay Place, Princes Street, Oamaru, Napier.
+    ...[[-36.8577,174.7595,330],[-36.848,174.744,150],[-36.8505,174.7445,150],[-36.853,174.7453,150],[-36.8558,174.7468,150],[-41.2935,174.7755,330],[-41.2936,174.7816,200],[-45.8775,170.5025,420],[-45.0985,170.971,300],[-39.4905,176.9175,350]].map(at=>[...at,['new_zealand_commercial','new_zealand_commercial','new_zealand_oamaru'],[7,12]]),
+    // Timber villas: Ponsonby and Grey Lynn, Parnell, Devonport, Mount Victoria.
+    ...[[-36.853,174.743,1400],[-36.8555,174.782,500],[-36.829,174.797,700],[-41.2945,174.7875,310],[-41.2995,174.787,310]].map(at=>[...at,['new_zealand_villa','new_zealand_villa','new_zealand_weatherboard'],[5,7.5],.95]),
+    // Schist and cedar under the mountains.
+    ...[[-45.0315,168.662,1300],[-45.033,168.636,1300],[-45.022,168.69,1300],[-44.938,168.835,1000],[-44.696,169.137,1300]].map(at=>[...at,['new_zealand_lodge','new_zealand_lodge','new_zealand_weatherboard'],[5.5,8.5],.9,alpine])],
+  quiet:[[-36.852,174.734,750,true],[-36.8255,174.8025,450,true],[-41.2975,174.7895,400,true],[-45.033,168.636,1300,true],[-45.022,168.69,1300,true]],
+  // Auckland: the Ferry Building, Town Hall, the Art Gallery; Parliament in
+  // Wellington, Dunedin station, the Arts Centre of Christchurch.
+  places:[[-36.84300,174.76688,32,'stone'],[-36.85290,174.76316,48,'stone'],[-36.85126,174.76640,48,'stone'],[-41.27782,174.77635,34,'stone'],[-45.87521,170.50889,45,'stone'],[-43.53148,172.62810,55,'stone']],
+  most:{new_zealand_villa:11,new_zealand_weatherboard:11},
+  age:.03,
+  rise:[6,13],
+  tiled:[.3,.17,.97,.05],
+  deck:'roof_membrane',
+  pitched:[700,11],
+  towers:{office:['glass_blue','new_zealand_apartment','glass_dark','ribbon_light','glass_green','grid_precast','glass_sky','glass_blue'],
+    flats:['new_zealand_apartment','highrise_res','new_zealand_apartment','glass_res','new_zealand_apartment'],tints:bright},
 },{
   // Pakistan and Afghanistan.
   id:'indus',

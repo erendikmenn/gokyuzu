@@ -38,6 +38,7 @@ import { budaCastle, chainBridge, hungarianParliament, matthiasChurch, stephenBa
 import { nationalStadium, palaceOfCulture, warsawRoyalCastle } from './landmark-warsaw.js';
 import { christiansborg, marbleChurch, ourSaviour, rosenborg } from './landmark-copenhagen.js';
 import { riddarholmenChurch, stockholmCityHall, stockholmGlobe, stockholmPalace } from './landmark-stockholm.js';
+import { crownSydney, queenVictoria, stMarys, sydneyTower } from './landmark-sydney.js';
 import { bolshoi, christSaviour, moscowUniversity, ostankino, saintBasil } from './landmark-moscow.js';
 import { kremlinCathedrals, kremlinWall } from './landmark-kremlin.js';
 import { belemTower, comercio, cristoRei, jeronimos, lisbonCathedral, santaJusta } from './landmark-lisbon.js';
@@ -46,6 +47,8 @@ import { carltonCannes, chateauIf, laMajor, negresco, notreDameGarde, velodrome 
 import { burjKhalifa } from './landmark-burj-khalifa.js';
 import { burjAlArab } from './landmark-burj-al-arab.js';
 import { makkahClock } from './landmark-makkah-clock.js';
+import { exhibitionBuilding, flindersStreet, shrineOfRemembrance } from './landmark-melbourne-halls.js';
+import { artsCentre, australia108, cricketGround, eureka } from './landmark-melbourne.js';
 import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
 import { sheikhZayed } from './landmark-sheikh-zayed.js';
 import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
@@ -78,6 +81,7 @@ import { antalyaClock } from './landmark-antalya-clock.js';
 import { hadrianGate } from './landmark-hadrian.js';
 import { hidirlik } from './landmark-hidirlik.js';
 import { kocatepe } from './landmark-kocatepe.js';
+import { aucklandMuseum, skylineQueenstown, skyTower } from './landmark-new-zealand.js';
 import { flatiron, hudsonYards, rockefeller, unitedNations } from './landmark-new-york.js';
 import { fontainebleau, freedomTower } from './landmark-miami.js';
 import { capitolRecords, griffithObservatory, hollywoodSign, losAngelesCityHall } from './landmark-hollywood.js';
@@ -828,6 +832,10 @@ function opera({box,skin,beam,face,night}) {
 }
 
 const build = {
+  'sydney-tower':sydneyTower, 'queen-victoria':queenVictoria, 'st-marys-sydney':stMarys, 'crown-sydney':crownSydney,
+  'eureka-tower':eureka, 'australia-108':australia108, 'arts-centre-melbourne':artsCentre, mcg:cricketGround,
+  'flinders-street':flindersStreet, 'royal-exhibition':exhibitionBuilding, 'shrine-melbourne':shrineOfRemembrance,
+  'sky-tower':skyTower, 'auckland-museum':aucklandMuseum, 'skyline-queenstown':skylineQueenstown,
   'sydney-opera':opera,
   'sydney-harbour':harbour,
   khufu:giza, khafre:giza, menkaure:giza, 'red-pyramid':giza, 'bent-pyramid':giza, sphinx,
