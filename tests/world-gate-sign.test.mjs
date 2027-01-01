@@ -37,12 +37,17 @@ for (const [icao,regional] of [['LTFM','ist'],['KSFO','sf']]) {
   let samples=0;
   const height=(x,z)=>{samples++;return 94+(x-gate.x)*.018-(z-gate.z)*.006;};
   field.update({x:gate.x+280,z:gate.z},height);
+  assert.ok(!marker.getObjectByName('gate-locator').visible,'no arrow for a fighter, a helicopter or a departure');
+  gate.inbound=true;
+  field.update({x:gate.x+280,z:gate.z},height);
   assert.ok(sign.visible && support.visible && marker.getObjectByName('gate-locator').visible);
   assert.ok(sign.geometry.parameters.width<6);
-  gate.departing=true;
+  gate.inbound=false;
   field.update({x:gate.x+1460,z:gate.z},height);
   assert.ok(sign.visible && support.visible && !marker.getObjectByName('gate-locator').visible);
+  gate.inbound=true;
   field.update({x:gate.x+3400,z:gate.z},height);
+  assert.ok(!marker.getObjectByName('gate-locator').visible);
   field.update({x:gate.x+1460,z:gate.z},height);
   assert.ok(marker.getObjectByName('gate-locator').visible,'returning to the field');
   for (let i=0;i<pos.count;i++) {
