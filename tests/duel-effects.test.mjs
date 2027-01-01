@@ -49,8 +49,12 @@ const context={state:'running',currentTime:0,
     start(){assert.ok(this.buffer.getChannelData().every(Number.isFinite));playing.add(this);},
     stop(){playing.delete(this);}})
 };
-const bus={context,input:{}}, loop=combatLoop(bus);
-for(const mode of ['seeker-search','seeker-lock','rwr-fighter','launch']){
+const bus={input:{}}, loop=combatLoop(bus);
+const modes=['seeker-search','seeker-lock','rwr-fighter','launch'];
+await loop.prepare(modes);
+assert.equal(playing.size,0);
+bus.context=context;
+for(const mode of modes){
   loop.update(mode);loop.update(mode);
   assert.equal(playing.size,1);
 }

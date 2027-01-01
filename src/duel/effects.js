@@ -24,7 +24,12 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
   const nose=new THREE.Vector3(0,0,-1), dir=new THREE.Vector3(), vel=new THREE.Vector3(), tip=new THREE.Vector3();
   const body=new THREE.CylinderGeometry(.04,.16,3,8).rotateX(-Math.PI/2);
   const material=new THREE.MeshStandardMaterial({color:0xdfe6e7});
-  let sound, failed=false, locked=false;
+  let sound, failed=false, locked=false, silenced=false;
+  function muteMotor(value) {
+    if (!sound || silenced===value) return;
+    silenced=value;
+    sound.bus.gain.setTargetAtTime(value?0:1,audio.context.currentTime,.012);
+  }
   function channel(name) {
     const mesh=new THREE.Mesh(body,material);
     mesh.name=name;mesh.visible=false;scene.add(mesh);
@@ -54,7 +59,7 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
     if (!mesh.visible) {
       mesh.visible=true;
       ch.motor=fx?.motor();ch.voice=sound?.motor();
-      sound?.clunk(mesh.position);
+      if (ch===own) sound?.clunk(mesh.position);
     }
     vel.set(m.vx,m.vy,m.vz);
     dir.copy(vel).normalize();
@@ -71,6 +76,7 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
       } catch(e) { failed=true;console.warn('[duel] audio unavailable',e); }
     }
     const {you,enemy}=s, f=state.view;
+    muteMotor(false);
     if (you.lock===1 && !locked) audio.radarLock?.();
     locked=you.lock===1;
     tone.update(s.result?null:warningTone(s));
@@ -95,5 +101,13 @@ export function duelEffects({scene,camera,state,audio,quality={},webgl,loader},r
     locked=false;
     tone.stop();fx?.clear();decoys?.clear();sound?.clear();
   }
-  return {update,clear,silence:tone.stop};
+  async function prepare() {
+    const tones=tone.prepare(['seeker-search','seeker-lock','rwr-fighter','launch']);
+    if (fx && state.renderer) {
+      try { await fx.prepare(state.renderer); }
+      catch(e) { console.warn('[duel] effect warmup',e); }
+    }
+    await tones;
+  }
+  return {prepare,update,clear,silence(){tone.stop();muteMotor(true);}};
 }

@@ -2,8 +2,17 @@
 import { combatSamples } from './combat-tones.js';
 
 export function combatLoop(audio) {
-  const buffers = new Map();
+  const buffers = new Map(), prepared = new Map();
   let playing;
+  // A direct launch can finish loading before the first user gesture.
+  // Synthesise without an AudioContext, then transfer once on first play.
+  async function prepare(modes) {
+    for (const mode of modes) {
+      if (buffers.has(mode) || prepared.has(mode)) continue;
+      await new Promise(resolve => setTimeout(resolve,0));
+      prepared.set(mode, combatSamples(mode,24000));
+    }
+  }
   function stop() {
     if (!playing) return;
     const { source, gain } = playing, t = source.context.currentTime;
@@ -17,10 +26,11 @@ export function combatLoop(audio) {
     if (playing?.mode === mode) return;
     stop();
     if (!buffers.has(mode)) {
-      const samples = combatSamples(mode,24000);
+      const samples = prepared.get(mode) || combatSamples(mode,24000);
       const buffer = ctx.createBuffer(1,samples.length,24000);
       buffer.getChannelData(0).set(samples);
       buffers.set(mode,buffer);
+      prepared.delete(mode);
     }
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = buffers.get(mode);
@@ -32,5 +42,5 @@ export function combatLoop(audio) {
     source.start();
     playing = {mode,source,gain};
   }
-  return {update,stop};
+  return {prepare,update,stop};
 }
