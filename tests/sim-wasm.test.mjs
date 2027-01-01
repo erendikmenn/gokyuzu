@@ -125,6 +125,8 @@ const offEnd = (ident) => runwayEnds(OFF_RUNWAYS).find((e) => e.name === `XOFF $
 const routeStart = (id) => ({ ...along(26000), heading: rw28L.course, altitude: 1200, speed: SPECS[id].spawnSpeed });
 const ROUTE_DYN = ['version', 'seq', 'active', 'finished', 'px', 'pz', 'ptrack', 'pValid', 'restarts'];
 // cmds: frame → command (both models; the return values are compared too)
+let upAt = Infinity;   // frame of the failure in 'assist take-off given up, nose coming up'
+const noseUp = new WeakSet();
 const SCEN = [
   { name: 'ground', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 60: 'flapsDown', 120: 'flapsDown', 180: 'speedbrake', 240: 'lights', 300: 'canopy', 360: 'reverser', 420: 'reverser', 480: 'speedbrake', 540: 'flapsUp', 600: 'autopilot' } },
   // full reverse, stowed with the lever full ahead (the model takes the lever to idle), then power again
@@ -187,6 +189,17 @@ const SCEN = [
   // … and one engine lost on the roll, at 20 s and at 7 s (too slow for the rudder of an airliner: the power comes off)
   ...[1200, 420].map((at, k) => ({ name: `assist take-off, one engine${k ? ' early' : ''}`, start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 1: (m) => !!m.setAssist(true), [at]: (m) => m.failures.inject('engine', { index: k, restartable: false }) },
     pilot: (i, inp) => { inp.throttle = i > 30 ? 1 : 0; inp.pitch = 0; inp.roll = 0; inp.yaw = i > at + 200 && i < at + 260 ? 1 : 0; }, secs: 45 })),
+  // … and every engine lost near the rotation speed: the take-off is given up, brakes to a stop
+  { name: 'assist take-off given up', start: () => ({ x: rw28L.x + rw28L.dx * 300, z: rw28L.z + rw28L.dz * 300, heading: rw28L.course }),
+    cmds: { 1: (m) => !!m.setAssist(true), ...Object.fromEntries(Array.from({ length: 300 }, (_, k) => [300 + 10 * k, (m) => m.ias > m.vSpeeds.vr - 1 && m.onGround && !m.engines.some((e) => e.failed) && m.failures.inject('engineAll', { restartable: false })])) },
+    pilot: (i, inp) => { inp.throttle = i > 30 && i < 3400 ? 0.95 : 0; inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; }, secs: 100,
+    expect: (ev, m) => m.engines.every((e) => e.failed) && !m.crashed && m.onGround && m.groundSpeed < 0.5 && !ev.some((e) => e[0] === 'takeoff' || e[0] === 'assist' && e[1].type === 'rotate'), expectWhat: 'a stop with every engine out' },
+  // … and lost as the assist raises the nose itself, the end of the runway near: a short pull, then the throttle cut, and a stop past the end
+  { name: 'assist take-off given up, nose coming up', start: () => { upAt = Infinity; return { x: rw28L.x + rw28L.dx * (rw28L.length - 1800), z: rw28L.z + rw28L.dz * (rw28L.length - 1800), heading: rw28L.course }; },
+    cmds: { 1: (m) => { m.on('assist', (e) => { if (e.type === 'rotate') noseUp.add(m); }); return !!m.setAssist(true); },
+      ...Object.fromEntries(Array.from({ length: 1000 }, (_, k) => [300 + 3 * k, (m) => { if (!noseUp.has(m) || m.engines.some((e) => e.failed)) return false; upAt = 300 + 3 * k; return m.failures.inject('engineAll', { restartable: false }); }])) },
+    pilot: (i, inp) => { inp.throttle = i > 30 && i < upAt + 60 ? 0.95 : 0; inp.brake = 0; inp.pitch = i > upAt + 20 && i < upAt + 40 ? 0.5 : 0; inp.roll = 0; inp.yaw = 0; }, secs: 110,
+    expect: (ev, m) => m.engines.every((e) => e.failed) && !m.crashed && m.onGround && m.groundSpeed < 0.5 && ev.some((e) => e[0] === 'assist' && e[1].type === 'rotate') && !ev.some((e) => e[0] === 'takeoff'), expectWhat: 'a stop after a short pull' },
   // "İnişe geç" from the air: the assisted approach to a picked runway (stages, auto thrust, configuration), cancel
   // ("İnişi bırak"), again; the noRunway answer before the layer is on
   { name: 'assist approach', start: (id) => onFinal(id, 16000), opts: () => ({ gearDown: false }),

@@ -443,7 +443,7 @@ class FixedWingAssist {
     } else if (this.phase === 'ground' && !dead && (lever >= this.toPower - 0.03 || lever > 0.12 && this._rolls(world, ad.psi))) {   // (a lever up there is the player's own take-off: protected anywhere)
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
-    } else if (this.phase === 'takeoff' && (gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway)
+    } else if (this.phase === 'takeoff' && (dead ? gs < 0.3 && lever < 0.1 : gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway; given up: braked to a stop, past the end too)
     // ---- throttle: the first push goes to take-off power (once per roll; not with every engine out)
     if (this.phase === 'takeoff' && !dead && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25 && this._rolls(world, ad.psi)) {
       this.toSet = true;
@@ -484,20 +484,22 @@ class FixedWingAssist {
       if (m.ias < vr - 3 * KT) {
         if (o.pitch > 0) o.pitch = 0;           // no early rotation (tail strike, a stall just after lift-off)
       } else {
-        this.cue = 'rotate';
+        if (!dead) this.cue = 'rotate';
         // runway running out at rotation speed: rotate anyway
         let short = false;
-        if (this.rw && m.ias > vr + 3 * KT) {
+        if (!dead && this.rw && m.ias > vr + 3 * KT) {
           const along = (m._pos.x - this.rw.px) * this.rw.dx + (m._pos.z - this.rw.pz) * this.rw.dz;
           short = this.rw.length - along < Math.max(600, 0.3 * this.rw.length);
         }
         if (short && !this.rotAuto) { this.rotAuto = true; this._emit('rotate'); }
-        if (o.pitch > 0.15 || this.rotAuto) {
+        if (o.pitch > 0.15 || this.rotAuto && !dead) {
           const th = ad.theta / DEG, q = ad.q / DEG;
           o.pitch = clamp(0.25 * (this.rotPitch - th) - 0.15 * q + 0.15, 0, 1);
           if (th > this.rotPitch + 0.5) o.pitch = Math.min(o.pitch, 0);
         }
       }
+      // every engine out: the take-off is given up, brakes to a stop. The lever stays the player's, and so does a pull (the brakes wait for it)
+      if (dead && gs > 0.3 && this.gndT > 1 && o.pitch <= 0.15 && ad.theta < 3 * DEG) o.brake = 1;
     } else if (this.phase === 'rollout') {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
       if (!this.idleSet) { this.idleSet = true; if (lever > 0.08) m.pendingThrottle = 0; o.throttle = 0; }
