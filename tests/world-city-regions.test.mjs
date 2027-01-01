@@ -373,6 +373,12 @@ for(const [id,cell,lat,lon,low,high] of [['japan','japan_machiya',35.0037,135.77
   assert.ok(r.deck&&!/concrete/.test(r.deck),id+' has no parking bays on its roofs');
   for(const name of Object.keys(r.most))assert.ok(r.cells.some(c=>c.name===name)&&!r.modern.some(c=>c.name===name),name);
 }
+// Courtyards line both sides of the Forbidden City as far as the blocks of
+// Wangfujing in the east.
+for(const [lat,lon,lane] of [[39.909,116.3985,1],[39.9125,116.3982,1],[39.918,116.3978,1],[39.9186,116.4022,1],[39.9125,116.3846,1],[39.9175,116.3845,1],[39.9125,116.4057,0],[39.9112,116.4036,0],[39.9148,116.4057,0]]) {
+  const share=Array.from({length:400},(_,i)=>styleFor({area:900,height:8,base:0,zone:'residential',tags:{},key:(i+1)*2654435761>>>0},lat,lon)).filter(s=>s.wall.name==='china_courtyard').length/400;
+  assert.ok(lane?share>.8:share<.3,'courtyards at '+lat+' '+lon+': '+share);
+}
 
 // Without `most` a wall has no limit: the other countries keep theirs.
 for(const [id,lat,lon] of [['italy',41.8986,12.4768],['france',48.8698,2.3338],['uk',51.5135,-.14],['gulf',25.268,55.31]]) {
