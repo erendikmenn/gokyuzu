@@ -98,4 +98,11 @@ const map = new THREE.Texture();
   check('programs that are ready are used beside the flight, once a second', /ctx\.playable && queue && \(sweepIn -= dt\) <= 0\) \{[^}]*sweepIn = 1;\s*queue\.sweep\(\);/.test(text('world-sf/index.js')));
   check('all that comes in flight waits so', /inTime\(compileAll\(renderer, obj, camera, scene\)\)\.then\(\(\) => queue\.warm\(obj, soon\)\)/.test(readFileSync(new URL('../src/world-sf/index.js', import.meta.url), 'utf8')));
 }
+// ---- both programs of a see-through material with two sides are waited for (three's own compileAsync asks for the last one alone) ----
+{
+  const program = (n) => ({ program: {}, n, isReady() { return --this.n < 0; } }), before = program(0), back = program(3), front = program(0), given = program(1e9);
+  const r = { info: { programs: [before] }, compileAsync(obj) { this.info.programs.push(back, front, given); setTimeout(() => { given.program = undefined; }, 15); return Promise.resolve(obj); } }, all = group(mesh(std()));
+  const got = await compileSeen(r, all, null, new THREE.Scene());
+  check('every side is linked before the first draw, and one that was given back holds nobody up', got === all && back.n < 0, String(back.n));
+}
 process.exit(failed ? 1 : 0);
