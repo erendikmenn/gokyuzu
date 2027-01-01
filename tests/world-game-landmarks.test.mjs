@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Group } from 'three';
 import { gameLandmarks } from '../src/maps/world/game-landmarks.js';
+import { PAINTED } from '../src/world-sf/cloud-ground.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 
 const group = new Group(), angle = .42, c = Math.cos(angle), s = Math.sin(angle);
@@ -25,6 +26,7 @@ for(const p of sites) {
   layer.update(p);
   const mesh=group.getObjectByName('world-landmark-'+p.id);
   assert.ok(mesh,p.id);
+  assert.equal(mesh.material.name,PAINTED,'known to the clouds');
   assert.equal(mesh.position.y,elevation);
   assert.ok(Math.abs(mesh.rotation.y-angle)<1e-7);
   const g=mesh.geometry;

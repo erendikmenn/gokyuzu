@@ -71,13 +71,18 @@ export function after(m, tag, change) {
 }
 
 /** Layers of things that stand on the ground, and the stand-ins that compile their materials early (index.js). */
-const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm'];
+const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm', 'world-terrain'];   // (World has all of it in one: its own cities and fields, and those of a surveyed region)
+/** World's landmarks are painted with the light of a clear day (maps/world/game-landmarks.js). What is left of that where the sun does not reach: about as much as on the ground beside them. */
+export const PAINTED = 'world-painted', SKY_SHARE = 0.35;
 const LIGHTS = '#include <lights_fragment_begin>';
 /** three's lights, each sun with the shade of the place. The game's sun is a SunLight, which has a loop of its own there; plain directional lights have another. */
 const SHADED = ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].reduce((t, sun) => t.replaceAll(sun, sun + ' directLight.color *= cloudOpen * uCloudSun.z;'), THREE.ShaderChunk.lights_fragment_begin);
 
-/** The ground's shade for the houses, trees, airports and ships on it. Returns look(): call it before a frame, for the materials that came in. */
-export function shadeStanding(scene, uniforms, { storm = false } = {}) {
+/**
+ * The ground's shade for the houses, trees, airports and ships on it. Returns look(): call it before a frame, for the materials that came in; with an
+ * object, for those of that object alone (before its programs are linked: one that was linked without the shade would be linked again when it is drawn).
+ */
+export function shadeStanding(scene, uniforms, { storm = false, night = false } = {}) {
   const seen = new WeakSet();
   const change = (sh) => {
     if (!sh.fragmentShader.includes(LIGHTS) || !sh.fragmentShader.includes('void main() {')) return;
@@ -94,10 +99,23 @@ export function shadeStanding(scene, uniforms, { storm = false } = {}) {
 #endif
 ${storm ? 'reflectedLight.directDiffuse += diffuseColor.rgb * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
   };
-  const visit = (o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!seen.has(m)) { seen.add(m); if (m.lights || m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) after(m, 'shade', change); } };
+  const painted = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vCloudView;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\n vCloudView = mvPosition.xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vCloudView;\n${PARS}void main() {`)
+      .replace('#include <opaque_fragment>', `outgoingLight *= mix( ${SKY_SHARE}, 1.0, sfCloudOpen( ( vec4( vCloudView, 0.0 ) * viewMatrix ).xyz + cameraPosition ) );\n#include <opaque_fragment>`);
+  };
+  const visit = (o) => {
+    if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!seen.has(m)) {
+      seen.add(m);
+      if (m.name === 'sf-terrain') continue;   // (shadeGround)
+      if (m.lights || m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) after(m, 'shade', change);
+      else if (m.name === PAINTED && !night) after(m, 'shade', painted);
+    }
+  };
   const ring = scene.getObjectByName('sf-horizon-ring'); if (ring) visit(ring);   // (the land beyond the terrain's tiles)
   const bank = scene.getObjectByName('sf-fogbank'); if (bank) shadeBank(bank.material, uniforms);
-  return () => { for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
+  return (part) => { if (part) part.traverse(visit); else for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
 }
 
 /** San Francisco's fog bank (environment-fogbank.js) lights itself with the sun of a clear day: under a cloud it is grey too. */
@@ -112,7 +130,7 @@ function shadeBank(m, uniforms) {
 
 /**
  * Wet runways, taxiways and aprons (airports_ground.js: the materials called apt-*, which come and go with the airports). They darken and
- * mirror the sky, in the puddles most, and the lamps on them (airports_lights.js) draw streaks towards the eye. `airports`: their layer's object. Returns look(): call it now and then for the ones that came in.
+ * mirror the sky, in the puddles most, and the lamps on them (airports_lights.js) draw streaks towards the eye. `airports`: what their layer is in (World puts one there with every region it reaches). Returns look(): call it now and then for the ones that came in, or with an object for its own.
  */
 export function wetPavements(airports, uniforms) {
   const seen = new WeakSet();
@@ -147,7 +165,7 @@ export function wetPavements(airports, uniforms) {
     const s = new THREE.Mesh(o.geometry, mirror); s.name = 'apt-lights-wet'; s.renderOrder = o.renderOrder - 1; s.frustumCulled = o.frustumCulled; o.add(s);
     m.addEventListener('dispose', () => mirror.dispose());
   };
-  return () => airports.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'apt-lights' && !seen.has(o)) streaks(o); if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^apt-/.test(m.name) && !seen.has(m)) { seen.add(m); if (/^apt-(runway|taxiway|apron|pad|blast|shoulder|paint)$/.test(m.name)) wet(m); } });
+  return (part = airports) => part.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'apt-lights' && !seen.has(o)) streaks(o); if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^apt-/.test(m.name) && !seen.has(m)) { seen.add(m); if (/^apt-(runway|taxiway|apron|pad|blast|shoulder|paint)$/.test(m.name)) wet(m); } });
 }
 
 /** How far a point is inside a cloud, 0 .. 1 (its lobes left out). */

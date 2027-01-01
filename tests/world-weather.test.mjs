@@ -1,5 +1,6 @@
 // node tests/world-weather.test.mjs [--webgl]
 import assert from 'node:assert/strict';
+import { BufferGeometry,Group,Mesh,MeshStandardMaterial } from 'three';
 
 // Playwright needs the host's clock before the SF CPU fixture installs its own.
 if (process.argv.includes('--webgl')) await import('./world-weather-webgl.mjs');
@@ -146,6 +147,17 @@ async function rainFlight(night) {
     assert.equal(clouds.ground.uCloudAt.value.w,1);
     assert.ok(trace.visible.includes(drops) && trace.visible.includes(shafts));
     assert.equal(scene.children.filter(o=>o.name==='clouds-rain').length,1);
+    // A region that comes in flight: its hall is in the clouds' shade and
+    // its runway gets wet before their programs are linked.
+    const fields = new Group(), put = name=>{
+      const m = new MeshStandardMaterial({name});
+      fields.add(new Mesh(new BufferGeometry(),m));
+      return m;
+    };
+    const hall = put('hall'), runway = put('apt-runway');
+    trace.dress(fields);
+    assert.match(hall.customProgramCacheKey(),/shade$/);
+    assert.match(runway.customProgramCacheKey(),/shadewet$/);
     const resources = [rain.veil,rain.composite,drops.geometry,drops.material];
     const freed = [];
     for (const o of resources) o.addEventListener('dispose',()=>freed.push(o));

@@ -31,6 +31,8 @@ export async function cloudFlight({origin={lat:36.59,lon:29.12},night=false,...o
     trace.passes.push({name,target,layer:trace.layer});
     if (name && name===trace.fail) throw Error('lost context');
   };
+  // What the world would call with everything that comes in flight.
+  game.world.beforeLinking = fn=>{ trace.dress = fn; };
   const {clouds,state} = gameWeather(game,options);
   function draw(y,dt=0) {
     camera.position.y = y;

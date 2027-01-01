@@ -142,7 +142,7 @@ function fading(y,cloud) {
 const shows=7000**2, starts=8800**2, ends=9000**2, links=30000**2;
 
 export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
-  const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  const material=new T.MeshBasicMaterial({name:'world-painted',vertexColors:true,side:T.DoubleSide});
   if(nightK>0)material.color.setScalar(.1);
   // By day the parts take the share of a low sun by the way they face.
   const fade=fading(nightK>0?undefined:ctx?.sunDirection?.y,ctx?.air?.cover);

@@ -1011,7 +1011,7 @@ function manhattanTowers(sites,group,material) {
 }
 
 export function gameLandmarks(group, utm, nightK=0, getHeight=()=>0, ctx) {
-  const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  const material=new T.MeshBasicMaterial({name:'world-painted',vertexColors:true,side:T.DoubleSide});
   const sun=nightK===0 && ctx?.sunDirection;
   const cloud=T.MathUtils.clamp(ctx?.air?.cover||0,0,1);
   const shadows=!!(sun && ctx.quality?.cityShadows && !cloud);
