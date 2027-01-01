@@ -39,7 +39,10 @@ resource "aws_cognito_user_pool" "members" {
       priority = 1
     }
   }
-  lambda_config { post_confirmation = aws_lambda_function.proved.arn } # (signup.tf)
+  lambda_config { # (signup.tf)
+    post_confirmation   = aws_lambda_function.proved.arn
+    post_authentication = aws_lambda_function.proved.arn
+  }
   user_attribute_update_settings { attributes_require_verification_before_update = ["email"] }
   schema {
     name                = "nickname"

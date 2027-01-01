@@ -1,13 +1,18 @@
-// Runs when somebody has proved their address (signup.tf): a password nobody knows, and no session from before.
+// Runs when somebody has proved their address, by the sign-up's code or by a sign-in's (signup.tf): a password nobody knows, and after
+// the sign-up's no session from before. At every sign-in, so that one time it did not work does not stay.
 import { randomBytes } from 'node:crypto';
 import { AdminSetUserPasswordCommand, AdminUserGlobalSignOutCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 
 const pool = new CognitoIdentityProviderClient({});
 
 export async function handler(event) {
-  if (event.triggerSource !== 'PostConfirmation_ConfirmSignUp') return event;
+  const signedUp = event.triggerSource === 'PostConfirmation_ConfirmSignUp';
+  if (!signedUp && event.triggerSource !== 'PostAuthentication_Authentication') return event;
   const who = { UserPoolId: event.userPoolId, Username: event.userName };
   await pool.send(new AdminSetUserPasswordCommand({ ...who, Password: `${randomBytes(48).toString('base64url')}aA1!`, Permanent: true }));
-  await pool.send(new AdminUserGlobalSignOutCommand(who));
+  if (signedUp) {
+    await pool.send(new AdminUserGlobalSignOutCommand(who));
+    await new Promise((done) => setTimeout(done, 1000));      // (a session made in the same second would count as ended too: the page's own is next)
+  }
   return event;
 }

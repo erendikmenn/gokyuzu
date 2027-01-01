@@ -17,6 +17,8 @@ try dnf -y install nodejs22 dnf-automatic
 sed -i 's/^apply_updates.*/apply_updates = yes/; s/^upgrade_type.*/upgrade_type = security/' /etc/dnf/automatic.conf
 systemctl enable --now dnf-automatic.timer
 
+# (no program reaches into another of its own user: some that root starts as `online` may ask for the machine's AWS rights)
+echo kernel.yama.ptrace_scope=2 > /etc/sysctl.d/99-ptrace.conf; sysctl -p /etc/sysctl.d/99-ptrace.conf
 useradd --system --home /var/lib/online --create-home online
 useradd --system --home /var/lib/caddy --create-home caddy
 install -d -o online -g online -m 700 /var/lib/online/log /var/lib/online/geo
@@ -148,7 +150,7 @@ own() { timeout 60 runuser -u online -- "$@"; }      # (that user's files: root 
 DAYS=$(date -u +%F); [ "$(date -u +%H)" != 00 ] || DAYS="$DAYS $(date -u -d yesterday +%F)"
 for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; own test -f "$F" && own gzip -c "$F" > "$T/day" && aws s3 cp "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
 S=/var/lib/online/log/summary.jsonl; own test -f $S && own cat $S > "$T/summary" && aws s3 cp "$T/summary" "s3://${bucket}/logs/summary.jsonl" --only-show-errors
-aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --no-follow-symlinks --exclude '*.lock' --only-show-errors
+timeout 120 aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --no-follow-symlinks --exclude '*.lock' --only-show-errors
 # (not Caddy's: it may name visitors' addresses)
 [ "$${1:-}" != journal ] || { journalctl -u online -n 2000 --no-pager | gzip > "$T/journal" && aws s3 cp "$T/journal" "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz" --only-show-errors; }
 rm -f "$T/day" "$T/summary" "$T/journal"; rmdir "$T"

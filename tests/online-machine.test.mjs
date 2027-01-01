@@ -34,4 +34,26 @@ assert.deepEqual(run('"bad 2";'), [1, '"good 1";', '1'], 'the one before it runs
 assert.deepEqual(run('"good 3";'), [0, '"good 3";', '1']);
 assert.deepEqual(run('not a program ('), [1, '"good 3";', '1'], 'one that cannot be read never starts');
 assert.equal(readFileSync(join(dir, 'ran'), 'utf8').split('\n').filter(Boolean).length, 4);
+
+// ---- what is kept: the rooms' own files are read as their user, never by root, which would follow a link there
+{
+  const logs = join(dir, 'log'), kept = join(dir, 'kept'), day = new Date().toISOString().slice(0, 10); mkdirSync(logs); mkdirSync(kept);
+  writeFileSync(join(logs, `${day}.jsonl`), 'today\n'); writeFileSync(join(logs, 'summary.jsonl'), 'all\n');
+  stand('timeout', 'shift; "$@"'); stand('runuser', `echo "$@" >> '${join(dir, 'asked')}'; [ "$1 $2 $3" = "-u online --" ] || exit 1; shift 3; "$@"`);
+  stand('aws', `echo "$@" >> '${join(dir, 'aws')}'; [ "$2" != cp ] || cp "$3" "${kept}/$(basename "$4")"`); stand('journalctl', 'echo said');
+  const keep = scripts['online-keep'].replaceAll('/var/lib/online/log', logs); assert.doesNotMatch(keep.replace(/own (test|gzip|cat)[^&;]*/g, '').replace(/[FS]=[^;]*;/g, ''), new RegExp(`${logs}|\\$F|\\$S`), 'nothing else touches them');
+  const r = spawnSync('bash', ['-c', keep, 'online-keep', 'journal'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }); assert.equal(r.status, 0, r.stderr);
+  const open = (f) => spawnSync('gzip', ['-dc', join(kept, f)], { encoding: 'utf8' }).stdout; assert.equal(open(`${day}.jsonl.gz`), 'today\n'); assert.equal(readFileSync(join(kept, 'summary.jsonl'), 'utf8'), 'all\n');
+  assert.match(readFileSync(join(dir, 'aws'), 'utf8'), /s3 sync \/var\/lib\/caddy\/ .*--no-follow-symlinks/);
+  const unit = text.match(/online-geo\.service <<'C'\n([\s\S]*?)\nC\n/)[1]; assert.match(unit, /^User=online$/m); assert.doesNotMatch(scripts['online-geo'], /chown/);
+}
+// ---- whoever proves an address gets a password nobody knows (proved.mjs), with a stand-in for Amazon's library
+{
+  const did = []; globalThis.__did = did;
+  const sdk = `data:text/javascript,${encodeURIComponent("const c = (n) => class { constructor(a) { Object.assign(this, { n, a }); } }; export const AdminSetUserPasswordCommand = c('password'), AdminUserGlobalSignOutCommand = c('out'); export class CognitoIdentityProviderClient { async send(x) { globalThis.__did.push([x.n, x.a]); } }").replaceAll("'", '%27')}`;
+  const source = readFileSync(new URL('../infra/online/terraform/proved.mjs', import.meta.url), 'utf8').replace('@aws-sdk/client-cognito-identity-provider', sdk), { handler } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  const e = (triggerSource) => ({ triggerSource, userPoolId: 'p', userName: 'u' }), run1 = async (t) => { did.length = 0; const ev = e(t), at = performance.now(); assert.equal(await handler(ev), ev); return [did.map(([n]) => n), performance.now() - at]; };
+  const [up, took] = await run1('PostConfirmation_ConfirmSignUp'); assert.deepEqual(up, ['password', 'out']); assert.ok(took > 900 && took < 4000); const first = did[0][1]; assert.ok(first.Permanent && first.Password.length > 60 && first.UserPoolId === 'p' && first.Username === 'u');
+  assert.deepEqual((await run1('PostAuthentication_Authentication'))[0], ['password'], 'its own session goes on'); assert.notEqual(did[0][1].Password, first.Password); assert.deepEqual((await run1('PostConfirmation_ConfirmForgotPassword'))[0], []);
+}
 console.log('online-machine: ok');

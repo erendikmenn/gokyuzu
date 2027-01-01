@@ -7,8 +7,55 @@ resource "aws_wafv2_web_acl" "members" {
   default_action {
     allow {}
   }
+  # Only what the page asks for (src/online/member.js). Not for other methods: a browser asks first whether it may (OPTIONS), and the
+  # room server fetches the pool's keys.
+  rule {
+    name     = "others"
+    priority = 0
+    action {
+      block {}
+    }
+    statement {
+      and_statement {
+        statement {
+          byte_match_statement {
+            search_string         = "POST"
+            positional_constraint = "EXACTLY"
+            field_to_match {
+              method {}
+            }
+            text_transformation {
+              priority = 0
+              type     = "NONE"
+            }
+          }
+        }
+        statement {
+          not_statement {
+            statement {
+              regex_match_statement {
+                regex_string = "^awscognitoidentityproviderservice\\.(signup|resendconfirmationcode|confirmsignup|initiateauth|respondtoauthchallenge|updateuserattributes|revoketoken|deleteuser)$"
+                field_to_match {
+                  single_header { name = "x-amz-target" }
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "LOWERCASE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    visibility_config {
+      metric_name                = "${var.name}-others"
+      cloudwatch_metrics_enabled = true
+      sampled_requests_enabled   = false
+    }
+  }
   dynamic "rule" {
-    for_each = { for i, r in local.asks : r.name => merge(r, { place = i }) }
+    for_each = { for i, r in local.asks : r.name => merge(r, { place = i + 1 }) }
     content {
       name     = rule.key
       priority = rule.value.place
@@ -97,7 +144,7 @@ resource "aws_cloudwatch_metric_alarm" "signups" {
 }
 
 # Signing up takes a password if somebody sends one: for a stranger's address it would stay theirs after that stranger has proved the
-# address. So whoever proves one gets a password nobody knows, and every session from before ends.
+# address. So whoever proves one, with the sign-up's code or a sign-in's, gets a password nobody knows, and the sessions from before end.
 data "archive_file" "proved" {
   type        = "zip"
   source_file = "${path.module}/proved.mjs"
@@ -143,7 +190,7 @@ resource "aws_cloudwatch_log_group" "proved" {
 resource "aws_lambda_function" "proved" {
   function_name    = "${var.name}-proved"
   role             = aws_iam_role.proved.arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   architectures    = ["arm64"]
   handler          = "proved.handler"
   filename         = data.archive_file.proved.output_path
@@ -158,4 +205,19 @@ resource "aws_lambda_permission" "proved" {
   function_name = aws_lambda_function.proved.function_name
   principal     = "cognito-idp.amazonaws.com"
   source_arn    = aws_cognito_user_pool.members.arn
+}
+
+resource "aws_cloudwatch_metric_alarm" "proved" {
+  alarm_name          = "${var.name}-proved"
+  alarm_description   = "Somebody proved their address and no new password was set: sign-ups fail, or a stranger's password stayed."
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  dimensions          = { FunctionName = aws_lambda_function.proved.function_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
 }

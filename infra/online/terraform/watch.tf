@@ -54,7 +54,7 @@ resource "aws_cloudwatch_metric_alarm" "complaints" {
   alarm_actions       = [aws_sns_topic.warn.arn]
 }
 
-# (what always runs is about 93 of the 100: a warning below that would come every month)
+# (what always runs is about 94 of the 100: a warning below that would come every month)
 resource "aws_budgets_budget" "month" {
   name         = var.name
   budget_type  = "COST"
