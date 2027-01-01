@@ -12,10 +12,10 @@ export const repairs=[
 ];
 
 /** Level a page of 1200 by 1200 half floats, one degree wide. x counts from
- * the date line, y from the north pole. */
+ * the date line, y from the north pole. Sample 0 lies on the edge itself. */
 export function repairRelief(heights,x,y) {
   for(const [lat,lon,flat,slope,level] of repairs) {
-    const u=(lon+180-x)*1200-.5,v=(90-lat-y)*1200-.5,south=92.66,east=south*Math.cos(lat*Math.PI/180),reach=flat+slope;
+    const u=(lon+180-x)*1200,v=(90-lat-y)*1200,south=92.66,east=south*Math.cos(lat*Math.PI/180),reach=flat+slope;
     const i0=Math.max(0,Math.ceil(u-reach/east)),i1=Math.min(1199,Math.floor(u+reach/east));
     const j0=Math.max(0,Math.ceil(v-reach/south)),j1=Math.min(1199,Math.floor(v+reach/south));
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++) {

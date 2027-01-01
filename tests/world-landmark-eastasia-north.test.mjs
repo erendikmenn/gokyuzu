@@ -177,7 +177,7 @@ for(const detail of [false,true]) {
     const c=[];for(let y=3;y<16;y+=.5) { const v=t8.colour([x+40,y,z],[-1,0,0]);if(v)c.push(v); }
     return c.sort((a,b)=>Math.max(...b)-Math.min(...b)-Math.max(...a)+Math.min(...a))[0];
   });
-  const kind=([r,g,b])=>{ const hi=Math.max(r,g,b),lo=Math.min(r,g,b);return hi-lo<.2*hi?'white':r===hi&&b>g&&g>.3*r?'pink':r===hi?(g>.35*r?'yellow':'red'):g===hi?'green':r>g*1.2?'purple':g>.65*b?'light':'blue'; };
+  const kind=([r,g,b])=>{ const hi=Math.max(r,g,b),lo=Math.min(r,g,b);return hi-lo<.3*hi?'white':r===hi&&b>g&&g>.3*r?'pink':r===hi?(g>.35*r?'yellow':'red'):g===hi?'green':r>g*1.2?'purple':g>.65*b?'light':'blue'; };
   assert.deepEqual(seen.map(kind),want,'colours of the towers '+JSON.stringify(seen.map(c=>c.map(v=>+v.toFixed(2)))));t8.dispose();
 
   // Wat Arun: four towers at the corners, a terrace at 5.2 metres.

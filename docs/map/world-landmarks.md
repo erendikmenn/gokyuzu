@@ -553,7 +553,7 @@ Yerler ve izler OSM'dendir, alt yapıların izi birkaç köşeyle sadeleştirild
 - **Kuş Yuvası**: 332 × 296 m, 40–69 m ([Tongji Üniversitesi](https://structure.tongji.edu.cn/info/1357/4193.htm)), 24 kolon ([Arup](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2009-issue-1.pdf)). Ara çeliklerin yeri rastgeledir. 9.876 ve 2.328 üçgen.
 - **Opera binası** (Ulusal Gösteri Sanatları Merkezi): 212 × 144 × 46 m titanyum kabuk ve ortasında açılan cam perde. Çevresindeki gölet haritanın kendi suyudur, suyun altından geçen giriş çizilmedi. 4.016 ve 544 üçgen.
 
-90 m'lik yükseklik verisi çatıları ve şantiyeleri de zemin sayar. Bu yüzden Kuş Yuvası 45 m'lik bir tepenin üstünde, CITIC Kulesi bir çukurun içinde duruyordu. `relief-repairs.js` bu yerlerde çevredeki sokakların yüksekliğini yazar. Resim ve bütün yükseklik sorguları aynı düzeltilmiş sayfayı okur (`tests/world-relief-repairs.test.mjs`).
+90 m'lik yükseklik verisi çatıları ve şantiyeleri de zemin sayar. Bu yüzden Kuş Yuvası 45 m'lik bir tepenin üstünde, CITIC Kulesi bir çukurun içinde duruyordu. `relief-repairs.js` bu yerlerde çevredeki sokakların yüksekliğini yazar. Liste üç noktadır, en geniş daire 400 m'dir ve toplam 169 örnek değişir. En yakın havaalanı 12 km uzaktadır. Resim, uçuş ve binalar aynı düzeltilmiş sayfayı okur, başka hiçbir örnek değişmez (`tests/world-relief-repairs.test.mjs`, `WORLD_AIRPORTS` bütün pist kataloğunu da denetler). Rota planlayıcısı ham veriyi okumayı sürdürür.
 
 ## Bangkok
 
