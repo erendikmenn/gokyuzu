@@ -133,7 +133,7 @@ export function createDuel(ctx) {
   ],'duel');
   return {
     mission:{id:'dogfight'},
-    prepare:effects.prepare,
+    prepare:()=>Promise.all([effects.prepare(),racer.prepare(ctx.loader)]),
     get hold(){return phase!=='run' || obscured();},
     get phase(){return phase;},
     get match(){return match;},

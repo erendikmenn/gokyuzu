@@ -1,6 +1,7 @@
-// A fictional twin-engine adversary. One opaque mesh plus one shared ribbon for
-// the two wingtip trails. Keep both out of the shadow maps and the traffic system.
+// Reuse the mission fleet's airborne F-16. Keep a procedural stand-in
+// available when its geometry or paint cannot be loaded.
 import * as THREE from 'three';
+import { inTime } from '../core/shadow-programs.js';
 
 function body() {
   const pos=[],rgb=[], colour=new THREE.Color();
@@ -68,19 +69,44 @@ export function createRacer(scene,small) {
   const trail=new THREE.Mesh(geo,mat);trail.name='duel-trail';trail.frustumCulled=false;
   scene.add(plane,trail);
   const tip=new THREE.Vector3();
-  let last=-1;
+  let last=-1, falcon=false;
+  async function prepare(loader) {
+    if (!loader) return;
+    const dir='assets/missions/air/';
+    const pair=await inTime(Promise.all([
+      loader.loadGLTF(dir+'f16.glb'),
+      loader.loadGLTF(dir+(small?'f16-tr.phone.glb':'f16-tr.glb'))
+    ]),4500).catch(()=>null);
+    if (!pair) return;
+    const model=pair[0].scene.getObjectByName('body');
+    let map;
+    pair[1].scene.traverse(o=>{if(o.isMesh && o.material.map)map=o.material.map;});
+    if (!model?.isMesh || !map) return;
+    plane.geometry.dispose();
+    plane.material.dispose();
+    plane.geometry=model.geometry;
+    plane.material=model.material.clone();
+    plane.material.map=map;
+    plane.name='duel-f16';
+    plane.scale.setScalar(1);
+    falcon=true;
+  }
   return {
-    plane,
+    plane,prepare,
     update(b,time,reset=false){
       plane.position.set(b.x,b.y,b.z);
       plane.rotation.set(b.pitch,-b.heading,b.roll,'YXZ');
+      trail.visible=Math.abs(b.roll)>.52;
       if(reset || time<last){last=-1;}
       if(time-last>=.04 || last<0){
         coords.copyWithin(stride,0,coords.length-stride);
         last=time;
       }
       for(let i=0;i<4;i++){
-        tip.set((i<2?-1:1)*(i%2?9.23:8.56),.02+(i%2)*.8,4.1).multiply(plane.scale).applyQuaternion(plane.quaternion).add(plane.position);
+        const side=i<2?-1:1;
+        if (falcon) tip.set(side*(i%2?4.94:4.64),.15*(i%2),1.3);
+        else tip.set(side*(i%2?9.23:8.56),.02+(i%2)*.8,4.1);
+        tip.multiply(plane.scale).applyQuaternion(plane.quaternion).add(plane.position);
         tip.toArray(coords,i*3);
       }
       if(reset)for(let i=1;i<count;i++)coords.copyWithin(i*stride,0,stride);

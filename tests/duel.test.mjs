@@ -59,6 +59,15 @@ const before=JSON.stringify(win.s);fire(win.s,win.p);flare(win.s,win.p);stepMatc
 const scene=new THREE.Scene(),racer=createRacer(scene,false);
 racer.update(a.s.bot,0,true);
 assert.equal(scene.children.length,2);
+await racer.prepare({loadGLTF:async()=>{throw new Error('offline');}});
+assert.equal(racer.plane.name,'duel-racer');
+const model=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+model.name='body';
+const paint=new THREE.Mesh(model.geometry,new THREE.MeshBasicMaterial({map:new THREE.Texture()}));
+await racer.prepare({loadGLTF:async url=>({scene:url.endsWith('/f16.glb')?model:paint})});
+assert.equal(racer.plane.name,'duel-f16');
+assert.equal(racer.plane.material.map,paint.material.map);
+assert.equal(model.material.map,null,'leave the cached mesh untouched');
 for (const obj of scene.children) {
   assert.ok(!obj.castShadow && obj.geometry.attributes.position.array.every(Number.isFinite));
 }
