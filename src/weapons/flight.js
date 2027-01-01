@@ -147,7 +147,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   let emptyNotice = false;
   function showEmpty() {
     emptyNotice = false;
-    announce($t('Mühimmat bitti'), 'F9 · ' + $t('ÜSSE DÖN'), 'caution', 2.5);
+    announce(s.gun ? $t('Füze ve bombalar tükendi') : $t('Mühimmat bitti'), 'F9 · ' + $t('ÜSSE DÖN'), 'caution', 2.5);
   }
   function release() {
     if (blocked()) return;

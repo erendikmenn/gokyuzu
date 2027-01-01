@@ -3833,6 +3833,7 @@ export const texts = {
   'TOP|weapon': 'GUN',
   'Seri atış için basılı tut': 'Hold to fire a burst',
   'Topu seç ve seri atış için basılı tut': 'Select the gun and hold to fire a burst',
+  'Füze ve bombalar tükendi': 'Missiles and bombs depleted',
   'Top mermisi bitti': 'Gun empty',
   'Kule, Falcon Bir. Yaklaşıyorum, iniş izni istiyorum.': 'Tower, Falcon One, inbound. Request landing clearance.',
   'Falcon Bir, Kule. Pist $0, iniş serbest.': 'Falcon One, Tower. Runway $0, cleared to land.',

@@ -114,7 +114,7 @@ group.levels.forEach(({ object }, i) => assert.deepEqual(object.geometry.index.a
 while (stores.selected) press();
 weapons.update(1.3);
 weapons.update(.01);
-assert.match(warning.textContent, /MÜHİMMAT BİTTİ/);
+assert.match(warning.textContent, /FÜZE VE BOMBALAR TÜKENDİ/);
 assert.match(warning.textContent, /F9/);
 weapons.reset();
 // The chart may be used before takeoff or while the aircraft faces away.
