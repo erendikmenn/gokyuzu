@@ -34,12 +34,12 @@ export function notreDameGarde(m) {
   // Nave with side chapels, transept and apse.
   banded(m,0,3.4,17,26.8,.9,12.4);
   banded(m,0,3.4,11,26.8,12.4,16.4);
-  ridged(m,0,3.4,27,11.6,16.4,3.2,'z',lead,{end:white});
+  ridged(m,0,3.4,27,11.6,16.4,3.2,'z',0xa5644c,{end:white});
   for(const s of sides) {
     const p=wall(s*8.5,3.4,s,0),q=wall(s*5.5,3.4,s,0);
-    windows(m,p,{w:26,n:4,rows:[[5.4,4.4]],size:.34,trim,shape:'round'});
+    windows(m,p,{w:26,n:3,rows:[[5.4,4.4]],size:.26,trim,shape:'round'});
     windows(m,q,{w:26,n:6,rows:[[13.2,2.2]],size:.3,trim,shape:'round'});
-    if(detail)for(let i=0;i<=4;i++)panel(m,p,(i-2)*6.5,1,1.1,11.6,.35,white);
+    if(detail)for(let i=0;i<=3;i++)panel(m,p,(i-1.5)*8.66,1,1.1,11.6,.35,white);
     box(s*7.2,12.4,3.4,3.4,.7,27,trim);
   }
   banded(m,0,-15.6,17.4,12,.9,16.8);
@@ -66,7 +66,7 @@ export function notreDameGarde(m) {
     if(detail) {
       m.arch(...p(0,18.6,.1),angle(p),2.8,4.4,dark,trim);
       for(const u of [-2.4,0,2.4])m.arch(...p(u,24.6,.1),angle(p),1.3,3.8,dark,trim);
-      for(const u of [-1.8,1.8])m.arch(...p(u,31.4,-.35),angle(p),2.4,6.6,dark,trim);
+      for(const u of [-2.3,0,2.3])m.arch(...p(u,31.4,-.35),angle(p),1.7,6.6,dark,trim);
       for(let i=0;i<7;i++)panel(m,p,(i-3)*1.35,40.4,.8,1,.25,trim);
     } else {panel(m,p,0,18.4,5,9,.1,dark);panel(m,p,0,31.4,5.6,6,-.3,dark);}
   }
@@ -158,7 +158,7 @@ export function laMajor(m) {
       if(detail) {
         m.arch(...p(0,19.4,.12),angle(p),3,6,dark,trim);
         for(const u of [-2,2])m.arch(...p(u,29,.12),angle(p),1.8,5,dark,trim);
-        if(i===2)m.arch(...p(0,2,.12),angle(p),3.4,9,stone,trim);
+        if(i===2)m.arch(...p(0,2,.12),angle(p),3.4,9,dark,trim);
       } else panel(m,p,0,19,4,14,.12,dark);
     });
     // Round belfry and stone cap, 60 m to the cross.
@@ -183,7 +183,7 @@ export function laMajor(m) {
   box(0,31.4,(z0+z1)/2,11.6,3,z1-z0-.6,white);
   if(detail)for(let i=-3;i<=3;i++){const o=p(i*1.6,31.6,.5);figure(m,o[0],o[1],o[2],2.8,trim);}
   const q=wall(0,z1,0,-1);
-  panel(m,q,0,-3,9.8,33,.05,stone);
+  panel(m,q,0,-3,9.8,33,.05,0x8f8674);
   if(detail){m.arch(...q(0,1,.2),angle(q),4.4,9,dark,trim);for(const u of [-2.6,0,2.6])m.arch(...q(u,13.4,.2),angle(q),1.5,5,pane(m,q,u,13),trim);}else panel(m,q,0,1,4.4,8,.3,dark);
   for(let i=0;i<(detail?6:2);i++)box(0,-4,-72-i*(detail?1.2:3),26-i*(detail?1:2.4),5-i*(detail?.75:1.8),detail?1.3:3.2,stone);
 }
@@ -295,7 +295,7 @@ export function velodrome(m) {
 }
 
 // A grand hotel: rows of balconied windows below a mansard roof.
-function hotel(m,outline,{top,ridge,wallColour,trimColour,roof,crest=0xa9a59c,rows,balcony,bay=3.6,deep=2.6}) {
+function hotel(m,outline,{top,ridge,wallColour,trimColour,roof,crest=0xa9a59c,rows,balcony,bay=3.6,deep=2.6,ends=.4}) {
   const area=outline.reduce((s,[x,z],i)=>{const [u,v]=outline[(i+1)%outline.length];return s+x*v-u*z;},0),plan=area>0?outline.toReversed():outline;
   prism(m,plan,-5,top,wallColour,roof);
   const inner=inset(plan,deep),up=(q,y)=>q.map(([x,z])=>[x,y,z]);
@@ -309,11 +309,12 @@ function hotel(m,outline,{top,ridge,wallColour,trimColour,roof,crest=0xa9a59c,ro
     windows(m,p,{w:w-.6,n,rows:m.detail?rows:[[rows[0][0],rows.at(-1)[0]+rows.at(-1)[1]-rows[0][0]]],size:m.detail?.4:.34,trim:trimColour,d:.12,lip:.22});
     if(!m.detail)return;
     panel(m,p,0,rows[1][0]-1,w,.5,.3,trimColour);
-    for(const y of balcony) {
-      const l=p(-w/2+.4,y,.95),r=p(w/2-.4,y,.95);
-      m.face(trimColour,p(-w/2+.4,y,.1),l,r,p(w/2-.4,y,.1));
-      m.beam(p(-w/2+.4,y+1,.9),p(w/2-.4,y+1,.9),.07,0x3b4442);
-      m.face(trimColour,p(-w/2+.4,y-.3,.95),p(w/2-.4,y-.3,.95),r,l);
+    const e=w/2-ends;
+    for(const y of e>1?balcony:[]) {
+      const l=p(-e,y,.95),r=p(e,y,.95);
+      m.face(trimColour,p(-e,y,.1),l,r,p(e,y,.1));
+      m.beam(p(-e,y+1,.9),p(e,y+1,.9),.07,0x3b4442);
+      m.face(trimColour,p(-e,y-.3,.95),p(e,y-.3,.95),r,l);
     }
     // Dormers in the mansard.
     if(w>6)for(let j=0;j<n;j+=2) {
@@ -351,7 +352,7 @@ export function negresco(m) {
   // Corner rotunda and its rose-coloured dome.
   const [x,z]=[-19.8,-26.2],n=detail?24:12;
   lathe(m,x,z,[[19,6.9],[23.9,6.7,ivory],[24.5,7.2,edge],[25,6.7,edge]],n);
-  around(x,z,6.62,8,(q,i)=>{if(detail)m.arch(...q(0,21.1,.1),angle(q),1.7,2.4,pane(m,q,i,20),edge);});
+  around(x,z,6.75,8,(q,i)=>{if(detail)m.arch(...q(0,21.1,.1),angle(q),1.7,2.4,pane(m,q,i,20),edge);});
   lathe(m,x,z,[[25,6.5],[27.1,6.45,pink],[28.9,5.9,pink],[30.5,4.9,pink],[31.9,3.4,pink],[32.7,1.8,pink],[32.8,2.1,copper],[33.3,1.5,copper],[34.9,1.3,copper],[35.3,1.7,copper],[36.5,.3,copper],[37.9,.06,gold]],n);
   // Round lights in copper frames at the foot of the dome.
   if(detail)around(x,z,6.4,8,q=>{m.arch(...q(0,25.5,.12),angle(q),1.2,1.8,dark,copper);panel(m,q,0,25.1,1.7,.4,.3,copper);});
@@ -359,20 +360,20 @@ export function negresco(m) {
 
 // The Croisette is at -Z. A dark dome stands at each end of the front.
 export function carltonCannes(m) {
-  const {box,beam,detail}=m, ivory=0xece7dc, edge=0xf8f5ed, slate=0x6d757b, night=m.night;
-  wash(m,[dark,slate],.95,0xffe8ca,.003);
+  const {box,beam,detail}=m, ivory=0xece7dc, edge=0xf8f5ed, slate=0x6d757b, tile=0x7c4a3d, night=m.night;
+  wash(m,[dark,slate,tile],.95,0xffe8ca,.003);
   hotel(m,[[45.1,-54.4],[45.2,48.7],[27.6,47.8],[27.5,-37.9],[-22.4,-38.6],[1.3,52.8],[-15.9,57.9],[-43.7,-50.7],[-45.1,-55.4],[-38.5,-57.9],[42.9,-55.2]],
-    {top:24.4,ridge:29,wallColour:ivory,trimColour:edge,roof:slate,rows:[[.6,3.8],[5.6,2.8],[9.4,2.6],[13.2,2.6],[17,2.5],[20.6,2.2]],balcony:[5.4,9.2,13,16.8]});
+    {top:24.4,ridge:29,wallColour:ivory,trimColour:edge,roof:tile,rows:[[.6,3.8],[5.6,2.8],[9.4,2.6],[13.2,2.6],[17,2.5],[20.6,2.2]],balcony:[5.4,9.2,13,16.8],ends:5});
   // New garden wings of 2023, one behind each side.
   hotel(m,[[45.2,48.9],[45.3,56.3],[42.6,61.8],[25.1,73.3],[1.5,85.1],[-9.8,81.3],[-15.8,58.1],[1.4,53],[3.6,59.8],[7.2,61.5],[26.5,51.6],[27.6,48]],
     {top:22.4,ridge:25.6,wallColour:ivory,trimColour:edge,roof:slate,rows:[[.6,3.8],[5.6,2.8],[9.4,2.6],[13.2,2.6],[17,2.5]],balcony:[5.4,9.2,13]});
   // Projecting middle of the front with columns and the name of the house.
   const at=u=>-57.9+(u+38.5)*2.7/81.4,mid=2;
-  box(mid,-4,at(mid)+1,26,29.4,4.4,ivory);box(mid,25.4,at(mid)+1,27,1,5.2,edge);
-  const p=wall(mid,at(mid)-1.2,0,-1);
+  box(mid,-4,at(mid)+.6,26,29.4,5.2,ivory);box(mid,25.4,at(mid)+.6,27,1,6,edge);
+  const p=wall(mid,at(mid)-2,0,-1);
   windows(m,p,{w:24.6,n:7,rows:detail?[[.6,3.8],[5.6,2.8],[9.4,2.6],[13.2,2.6],[17,2.5],[20.6,2.2]]:[[1,20]],size:.42,trim:edge});
   if(detail) {
-    for(const y of [5.4,9.2,13,16.8]){box(mid,y-.3,at(mid)-1.8,25,.3,1.2,edge);beam([mid-12.4,y+1,at(mid)-2.3],[mid+12.4,y+1,at(mid)-2.3],.07,0x3b4442);}
+    for(const y of [5.4,9.2,13,16.8]){box(mid,y-.3,at(mid)-2.6,25,.3,1.2,edge);beam([mid-12.4,y+1,at(mid)-3.1],[mid+12.4,y+1,at(mid)-3.1],.07,0x3b4442);}
     for(let i=0;i<=7;i++)panel(m,p,(i-3.5)*3.5,5,.6,19.6,.35,edge);
     m.arch(...p(0,26.4,-.3),angle(p),11,5.4,ivory,edge);
     for(let i=0;i<7;i++)panel(m,p,(i-3)*1.3,28,.8,1.2,-.1,night?glow(0xfff0cf):0x8b7b50);
@@ -381,12 +382,12 @@ export function carltonCannes(m) {
   box(mid,-4,-62.6,60,4.6,8,edge);if(detail){for(let i=0;i<14;i++)box(mid+(i-6.5)*4.2,.6,-65.8,.3,2.6,.3,edge);box(mid,3.2,-62.8,60,.25,7,0xe9e4d6);}
   // Corner domes.
   const n=detail?24:12;
-  for(const [x,z] of [[-39,-52.2],[39.6,-49.6]]) {
-    lathe(m,x,z,[[-4,6.7],[24.2,6.6,ivory],[24.8,7.2,edge],[25.6,7,edge],[25.6,6.1,edge],[28.4,6,ivory],[28.9,6.5,edge],[29.3,6,edge]],n);
+  for(const [x,z] of [[-41.3,-53.9],[42,-51.7]]) {
+    lathe(m,x,z,[[-4,4.5],[24.2,4.4,ivory],[24.8,4.9,edge],[25.6,4.7,edge],[25.6,4.1,edge],[28.4,4,ivory],[28.9,4.4,edge],[29.3,4,edge]],n);
     for(const [y,h] of detail?[[.6,3.8],[5.6,2.8],[9.4,2.6],[13.2,2.6],[17,2.5],[20.6,2.2]]:[[1,20]])
-      around(x,z,6.55,12,(q,i,a)=>{if(-Math.cos(a)*2+Math.sin(a)*Math.sign(x)>.4)panel(m,q,0,y,1.5,h,.14,pane(m,q,i,y));});
-    if(detail)around(x,z,5.95,12,(q,i)=>m.arch(...q(0,25.9,.1),angle(q),1.3,2.1,pane(m,q,i,26),edge));
-    lathe(m,x,z,[[29.3,5.9],[31,5.95,slate],[33,5.3,slate],[34.8,3.9,slate],[36,2.2,slate],[36.6,1,slate],[37,1.1,edge],[38.4,.7,edge],[39,.2,slate],[41,.05,edge]],n);
-    if(detail)around(x,z,5.9,8,(q,i,a)=>{const rib=[[29.4,6],[31,6.05],[33,5.4],[34.8,4],[36,2.3],[36.6,1.05]].map(([y,r])=>[x+r*Math.sin(a),y,z+r*Math.cos(a)]);for(let j=1;j<rib.length;j++)beam(rib[j-1],rib[j],.12,edge);});
+      around(x,z,4.35,12,(q,i,a)=>{if(-Math.cos(a)*2+Math.sin(a)*Math.sign(x)>.4)panel(m,q,0,y,1.1,h,.14,pane(m,q,i,y));});
+    if(detail)around(x,z,4.05,12,(q,i)=>m.arch(...q(0,25.9,.1),angle(q),1,2.1,pane(m,q,i,26),edge));
+    lathe(m,x,z,[[29.3,3.3],[30.6,3.2,slate],[32.4,2.8,slate],[34.2,2.1,slate],[35.6,1.3,slate],[36.4,.7,slate],[37,.9,edge],[38.4,.5,edge],[39,.2,slate],[41,.05,edge]],n);
+    if(detail)around(x,z,3.3,8,(q,i,a)=>{const rib=[[29.4,3.4],[30.6,3.3],[32.4,2.9],[34.2,2.2],[35.6,1.4],[36.4,.8]].map(([y,r])=>[x+r*Math.sin(a),y,z+r*Math.cos(a)]);for(let j=1;j<rib.length;j++)beam(rib[j-1],rib[j],.12,edge);});
   }
 }

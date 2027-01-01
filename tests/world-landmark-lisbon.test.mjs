@@ -9,7 +9,7 @@ import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs'
 import { close, measure } from './world-landmark-measure.mjs';
 
 checkLandmarks({
-  'belem-tower':[30,.4],
+  'belem-tower':[32.2,.4],
   jeronimos:[50,.1,-2.5,6],
   'praca-do-comercio':[38.8,.1,0,9],
   'lisbon-cathedral':[31.8,.6,4,14],
@@ -38,10 +38,10 @@ for(const detail of [false,true]) {
   christ.dispose();
 
   const site=landmarkSites.find(s=>s.id==='abril-bridge'),bridge=measure('abril-bridge',detail);
-  // Ships pass below the truss, 70 m under the road at the towers.
-  for(const z of [-400,-200,0,200,400])assert.equal(bridge.hit([-60,50,z],[1,0,0]),undefined,'clear at '+z);
-  close(bridge.roof(0,0),75,.6,'road in mid-river');
-  for(const z of [-980,980])close(bridge.roof(1,z),70,.6,'road at the anchorage '+z);
+  // Ships have 70 m below the truss. The road is 10.7 m above its lower edge.
+  for(const z of [-400,-200,0,200,400])assert.equal(bridge.hit([-60,70,z],[1,0,0]),undefined,'clear at '+z);
+  close(bridge.roof(0,0),85.7,.6,'road in mid-river');
+  for(const z of [-980,980])close(bridge.roof(1,z),71.8,.6,'road at the river piers '+z);
   for(const z of [1500,1850])assert.ok(bridge.roof(offset(site.bend,z),z)>40,'bent viaduct at '+z);
   for(const s of [-1,1])assert.ok(bridge.count(p=>Math.abs(p.y-190.47)<.1&&Math.abs(p.z-s*506.44)<4)>0,'tower '+s);
   bridge.dispose();

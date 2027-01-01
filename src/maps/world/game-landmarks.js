@@ -52,6 +52,11 @@ import { makkahClock } from './landmark-makkah-clock.js';
 import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
 import { sheikhZayed } from './landmark-sheikh-zayed.js';
 import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
+import { icc, bankOfChina, ifcTwo, centralPlaza, hsbc } from './landmark-hongkong.js';
+import { tokyoGovernment, cocoonTower } from './landmark-tokyo-towers.js';
+import { sensoji } from './landmark-sensoji.js';
+import { tokyoStation } from './landmark-tokyo-station.js';
+import { marinaBaySands, artScience, supertreeGrove, cooledConservatories, esplanade, singaporeFlyer } from './landmark-singapore.js';
 import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
 import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -75,6 +80,9 @@ import { fontainebleau, freedomTower } from './landmark-miami.js';
 import { capitolRecords, griffithObservatory, hollywoodSign, losAngelesCityHall } from './landmark-hollywood.js';
 import { gatewayArch, hancock, marinaCity, spaceNeedle, willis } from './landmark-chicago.js';
 import { cnTower, rogersCentre, torontoCityHall } from './landmark-toronto.js';
+import { cairoTower, muhammadAli, sphinx } from './landmark-cairo.js';
+import { djamaa, hassanII, maqam, zaytuna } from './landmark-maghreb.js';
+import { capeTownStadium, clockTower, hillbrow, kicc, nationalTheatre, necom, ponte, renaissance, yamoussoukro } from './landmark-africa.js';
 import { usCapitol, washingtonMonument } from './landmark-washington.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
@@ -580,11 +588,17 @@ function elizabeth({box,beam,face,night,arch,tower,floodlight}) {
 // Dimensions in metres. Group several courses into a single ledge for flight
 // distances, then split the risers into uneven lengths of weathered masonry.
 function giza({box,face,beam,night},site) {
-  const tones=[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
-  function courses(x,z,base,width,original,h,rows,casement=false) {
-    const radius=y=>width*.5*(1-y/original);
-    const finish=casement?h*.77:h;
-    box(x,base-17,z,width+4,17,width+4,0xbda078,width,width);
+  // The core of the Red Pyramid is a limestone stained by iron.
+  // The Bent Pyramid has kept most of its smooth casing.
+  const tones=site.id==='red-pyramid'?[0xcf9f76,0xd4a67c,0xc99870,0xd9ae86,0xcda077,0xd6a981]:site.bend?[0xd0b088,0xd2b28a,0xcfae86,0xd3b48d,0xd1b189,0xceae87]:[0xd8b582,0xdcb987,0xd6af7e,0xe3c191,0xdab483,0xe1bf8e];
+  function courses(x,z,base,width,original,h,rows,casement=false,bend) {
+    // bend: height and half width where a bent pyramid changes its slope.
+    const radius=y=>!bend?width*.5*(1-y/original):y<bend[0]?width*.5-(width*.5-bend[1])*y/bend[0]:bend[1]*(original-y)/(original-bend[0]);
+    const finish=casement?h*.77:h,lip=bend?.08:.46;
+    // The relief holds a worn hill in place of the pyramid, and falls away
+    // below its foot. The slope goes on down to the sand.
+    const foot=width+34*(width*.5-radius(1));
+    box(x,base-17,z,foot,17,foot,site.id==='red-pyramid'?0xb98d68:0xbda078,width,width);
     for(let j=0;j<rows;j++) {
       const a=j*finish/rows, b=(j+1)*finish/rows;
       const r=radius(a), t=radius(b), count=Math.max(2,Math.ceil(r/6));
@@ -595,9 +609,9 @@ function giza({box,face,beam,night},site) {
         for(let i=0;i<count;i++) {
           const colour=tones[(i*13+j*j+side*7+Math.floor(i*j*.43))%tones.length];
           const granite=site.id==='menkaure' && a<9;
-          face(granite?0xba876b:colour,edge(i,a,r),edge(i+1,a,r),edge(i+1,b,t+.46),edge(i,b,t+.46));
+          face(granite?0xba876b:colour,edge(i,a,r),edge(i+1,a,r),edge(i+1,b,t+lip),edge(i,b,t+lip));
         }
-        face(0xe0c495,pt(-t-.46,b,t+.46),pt(t+.46,b,t+.46),pt(t,b,t),pt(-t,b,t));
+        face(0xe0c495,pt(-t-lip,b,t+lip),pt(t+lip,b,t+lip),pt(t,b,t),pt(-t,b,t));
       }
     }
     if(casement) {
@@ -609,17 +623,18 @@ function giza({box,face,beam,night},site) {
       box(x,base+h-.1,z,w,.1,w,0xb4916a);
     }
   }
-  const {width,original,top,queens=[]}=site;
-  courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre');
-  for(const [x,z,w,h,base] of queens) courses(x,z,base,w,w*.64,h,9);
+  const {width,original,top,queens=[],bend}=site;
+  courses(0,0,0,width,original,top,Math.round(top/2.5),site.id==='khafre',bend);
+  for(const [x,z,w,h,base,original=w*.64] of queens) courses(x,z,base,w,original,h,9);
   // Menkaure's north face has a conspicuous scar. Khufu's chevron entrance
-  // sits slightly east of its centre axis.
-  if(site.id!=='khafre') {
-    const scar=site.id==='menkaure', x=scar?0:7, y=scar?23:15;
+  // sits slightly east of its centre axis, the plain one of the Red Pyramid
+  // 28 m up.
+  if(site.id!=='khafre'&&!bend) {
+    const scar=site.id==='menkaure', plain=site.id==='red-pyramid', x=scar?0:plain?4:7, y=scar?23:plain?28:15;
     const p=(u,v)=>[x+u,v,-width*.5*(1-v/original)-.64];
-    const top=scar?44:20;
-    face(0x71543b,p(-2,y),p(2,y),p(3.1,top),p(-2.4,top));
-    if(!scar) for(const side of sides) beam(p(5*side,18),p(0,22),.89,limestone);
+    const top=scar?44:plain?30.5:20;
+    face(0x71543b,p(plain?-1.2:-2,y),p(plain?1.2:2,y),p(plain?1.2:3.1,top),p(plain?-1.2:-2.4,top));
+    if(!scar&&!plain) for(const side of sides) beam(p(5*side,18),p(0,22),.89,limestone);
   }
   if(night) for(const x of sides) for(const z of sides) box(x*width*.5,1,z*width*.5,1,1,1,amber);
 }
@@ -800,7 +815,10 @@ function opera({box,skin,beam,face,night}) {
 const build = {
   'sydney-opera':opera,
   'sydney-harbour':harbour,
-  khufu:giza, khafre:giza, menkaure:giza,
+  khufu:giza, khafre:giza, menkaure:giza, 'red-pyramid':giza, 'bent-pyramid':giza, sphinx,
+  'cairo-tower': cairoTower, 'muhammad-ali': muhammadAli, 'hassan-ii': hassanII, zaytuna, 'djamaa-el-djazair': djamaa, 'maqam-echahid': maqam,
+  'necom-house': necom, 'national-theatre': nationalTheatre, kicc, 'hillbrow-tower': hillbrow, 'ponte-city': ponte,
+  'cape-town-stadium': capeTownStadium, 'clock-tower': clockTower, yamoussoukro, 'renaissance-monument': renaissance,
   liberty, 'one-wtc': worldTrade,
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
@@ -843,6 +861,10 @@ const build = {
   'dubai-frame': dubaiFrame,
   'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,
   'kingdom-centre': kingdomCentre, 'al-faisaliah': alFaisaliah,
+  icc, 'bank-of-china': bankOfChina, 'ifc-two': ifcTwo, 'central-plaza': centralPlaza, 'hsbc-main': hsbc,
+  'tokyo-government': tokyoGovernment, 'cocoon-tower': cocoonTower, 'senso-ji': sensoji, 'tokyo-station': tokyoStation,
+  'marina-bay-sands': marinaBaySands, 'artscience-museum': artScience, 'supertree-grove': supertreeGrove,
+  'cooled-conservatories': cooledConservatories, esplanade, 'singapore-flyer': singaporeFlyer,
   'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,
