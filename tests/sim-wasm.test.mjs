@@ -126,7 +126,8 @@ const routeStart = (id) => ({ ...along(26000), heading: rw28L.course, altitude: 
 const ROUTE_DYN = ['version', 'seq', 'active', 'finished', 'px', 'pz', 'ptrack', 'pValid', 'restarts'];
 // cmds: frame → command (both models; the return values are compared too)
 let upAt = Infinity;   // frame of the failure in 'assist take-off given up, nose coming up'
-const noseUp = new WeakSet();
+const noseUp = new WeakSet(), noseWait = new WeakMap();
+let turnAt = Infinity;   // frame of the turn in 'assist take-off given up, tanks dry'
 const SCEN = [
   { name: 'ground', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 60: 'flapsDown', 120: 'flapsDown', 180: 'speedbrake', 240: 'lights', 300: 'canopy', 360: 'reverser', 420: 'reverser', 480: 'speedbrake', 540: 'flapsUp', 600: 'autopilot' } },
   // full reverse, stowed with the lever full ahead (the model takes the lever to idle), then power again
@@ -193,13 +194,24 @@ const SCEN = [
   { name: 'assist take-off given up', start: () => ({ x: rw28L.x + rw28L.dx * 300, z: rw28L.z + rw28L.dz * 300, heading: rw28L.course }),
     cmds: { 1: (m) => !!m.setAssist(true), ...Object.fromEntries(Array.from({ length: 300 }, (_, k) => [300 + 10 * k, (m) => m.ias > m.vSpeeds.vr - 1 && m.onGround && !m.engines.some((e) => e.failed) && m.failures.inject('engineAll', { restartable: false })])) },
     pilot: (i, inp) => { inp.throttle = i > 30 && i < 3400 ? 0.95 : 0; inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; }, secs: 100,
-    expect: (ev, m) => m.engines.every((e) => e.failed) && !m.crashed && m.onGround && m.groundSpeed < 0.5 && !ev.some((e) => e[0] === 'takeoff' || e[0] === 'assist' && e[1].type === 'rotate'), expectWhat: 'a stop with every engine out' },
+    expect: (ev, m) => m.engines.every((e) => e.failed) && !m.crashed && m.onGround && m.groundSpeed < 0.5 && m.parkingBrake && !ev.some((e) => e[0] === 'takeoff' || e[0] === 'assist' && e[1].type === 'rotate'), expectWhat: 'a stop with every engine out, the parking brake set' },
   // … and lost as the assist raises the nose itself, the end of the runway near: a short pull, then the throttle cut, and a stop past the end
   { name: 'assist take-off given up, nose coming up', start: () => { upAt = Infinity; return { x: rw28L.x + rw28L.dx * (rw28L.length - 1800), z: rw28L.z + rw28L.dz * (rw28L.length - 1800), heading: rw28L.course }; },
     cmds: { 1: (m) => { m.on('assist', (e) => { if (e.type === 'rotate') noseUp.add(m); }); return !!m.setAssist(true); },
       ...Object.fromEntries(Array.from({ length: 1000 }, (_, k) => [300 + 3 * k, (m) => { if (!noseUp.has(m) || m.engines.some((e) => e.failed)) return false; upAt = 300 + 3 * k; return m.failures.inject('engineAll', { restartable: false }); }])) },
     pilot: (i, inp) => { inp.throttle = i > 30 && i < upAt + 60 ? 0.95 : 0; inp.brake = 0; inp.pitch = i > upAt + 20 && i < upAt + 40 ? 0.5 : 0; inp.roll = 0; inp.yaw = 0; }, secs: 110,
     expect: (ev, m) => m.engines.every((e) => e.failed) && !m.crashed && m.onGround && m.groundSpeed < 0.5 && ev.some((e) => e[0] === 'assist' && e[1].type === 'rotate') && !ev.some((e) => e[0] === 'takeoff'), expectWhat: 'a stop after a short pull' },
+  // … half a second later still: the nose is up, some lift off; the pumps of the last engine run down meanwhile
+  { name: 'assist take-off given up, nose up', start: () => ({ x: rw28L.x + rw28L.dx * (rw28L.length - 1800), z: rw28L.z + rw28L.dz * (rw28L.length - 1800), heading: rw28L.course }),
+    cmds: { 1: (m) => { m.on('assist', (e) => { if (e.type === 'rotate') noseUp.add(m); }); return !!m.setAssist(true); },
+      ...Object.fromEntries(Array.from({ length: 1000 }, (_, k) => [300 + 3 * k, (m) => { if (!noseUp.has(m) || m.engines.some((e) => e.failed)) return -1; const t = (noseWait.get(m) ?? 0) + 1; noseWait.set(m, t); return t < 10 ? t : m.failures.inject('engineAll', { restartable: false }); }])) },
+    pilot: (i, inp) => { inp.throttle = i > 30 ? 0.95 : 0; inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; }, secs: 120,
+    expect: (ev, m) => m.engines.every((e) => e.failed), expectWhat: 'the engines lost with the nose up' },
+  // … and the tanks run dry on the roll: the throttle cut, a whole pedal below 43 kt, the parking brake at the stop
+  { name: 'assist take-off given up, tanks dry', start: () => { turnAt = Infinity; return { x: rw28L.x + rw28L.dx * 300, z: rw28L.z + rw28L.dz * 300, heading: rw28L.course }; }, opts: () => ({ fuel: 60 }),
+    cmds: { 1: (m) => !!m.setAssist(true), ...Object.fromEntries(Array.from({ length: 1700 }, (_, k) => [300 + 3 * k, (m) => { if (turnAt < Infinity && turnAt < 300 + 3 * k || m.fuel > 0 || m.groundSpeed > 22) return false; turnAt = 300 + 3 * k; return true; }])) },
+    pilot: (i, inp) => { inp.throttle = i > 30 && i < 2400 ? 0.95 : 0; inp.brake = 0; inp.pitch = 0; inp.roll = 0; inp.yaw = i > turnAt && i < turnAt + 900 ? 1 : 0; }, secs: 100,
+    expect: (ev, m) => m.fuel === 0 && turnAt < Infinity && !m.crashed && m.onGround && m.groundSpeed < 0.5 && m.parkingBrake, expectWhat: 'the tanks dry, a turn on the brakes and a stop, the parking brake set' },
   // "İnişe geç" from the air: the assisted approach to a picked runway (stages, auto thrust, configuration), cancel
   // ("İnişi bırak"), again; the noRunway answer before the layer is on
   { name: 'assist approach', start: (id) => onFinal(id, 16000), opts: () => ({ gearDown: false }),

@@ -36,18 +36,17 @@ const bad=[],row=(ok,text)=>{console.log((ok?'  ':'! ')+text);if(!ok)bad.push(te
 
 for(const [n,make] of models.entries()) {
   const on=n?' wasm':' js';
-  // ---- 1. the engines lost `wait` seconds after the assist has begun to raise the nose
+  // ---- 1. the engines lost `wait` seconds after the assist has begun to raise the nose: later than 0.3 s it may still lift off
   for(const id of ['a320neo','b737','a350','f16','f22','f35','kaan','nf5','f4']) {
     const S=await spec(id);
     const probe=start(make,S,{});probe.go(()=>probe.f.ias>probe.f.vSpeeds.vr+20*KT);
     const from=Math.max(60,r.length-1200-(probe.along()-300));
-    const hop=(wait,change,own)=>{
+    const hop=wait=>{
       const s=start(make,S,{from}),f=s.f;let sink=0;
       f.on('touchdown',e=>{sink=Math.max(sink,-e.verticalSpeed);});
       s.go(()=>s.said.includes('rotate'));
       s.until(()=>false,wait-1e-6);
-      const o={kt:f.ias/KT,nose:f.pitch,up:!f.onGround,air:0,high:0,peak:f.pitch,drop:0};if(!own)s.fail('engineAll');
-      if(change)change(f);
+      const o={kt:f.ias/KT,nose:f.pitch,up:!f.onGround,air:0,high:0,peak:f.pitch,drop:0};s.fail('engineAll');
       let last=f.pitch,y=f.position.y;
       s.until(()=>{
         if(!f.onGround)o.air+=1/60;
@@ -57,27 +56,9 @@ for(const [n,make] of models.entries()) {
       },120);
       return Object.assign(o,{sink,crash:f.crashed&&f.crashReason,end:s.along()});
     };
-    for(const wait of [0,.1,.2,.3,.4,.5,.6,.8]) {
+    for(const wait of [0,.1,.2,.3,.4,.5,.6,.8,1,1.3]) {
       const o=hop(wait);
-      row(wait>.4 || o.up || !o.air && !o.crash,`${id}${on} nose up for ${wait} s, ${o.kt.toFixed(0)} kt, ${o.nose.toFixed(1)}°${o.up?', airborne before the failure':''}: ${o.air.toFixed(1)} s in the air, ${o.high.toFixed(1)} m high, nose to ${o.peak.toFixed(1)}°, down at up to ${o.drop.toFixed(1)}°/s, touched down at ${o.sink.toFixed(1)} m/s, ${o.crash?'CRASH '+o.crash:'stopped at '+o.end.toFixed(0)+' m'}`);
-    }
-    // (to choose by, the JS model only: the hydraulics kept for a while after the engines stop, as their pumps run down; with the tanks empty they stay)
-    if(!n)for(const [name,kind,keep,push,hold] of [['hydraulics kept','fuel',0,0],['kept, push','fuel',0,.6],['kept, hold','fuel',0,0,1],['kept, push + hold','fuel',0,.6,1],['kept 1 s','engineAll',1,0],['kept 2 s','engineAll',2,0],['kept 3 s','engineAll',3,0],['kept 2 s, push','engineAll',2,.6]]) {
-      const change=f=>{
-        const a=f.assist,ground=a._groundFrame.bind(a),air=a._initialFrame.bind(a);
-        a._groundFrame=(...x)=>{const o=ground(...x);if(push && a.phase==='takeoff' && f.wow && o.pitch<=.15 && f.pitch>.5)o.pitch=-push*Math.min(1,f.pitch/3);return o;};
-        a._initialFrame=dt=>{const c=a.climbout;if(hold)a.climbout=false;air(dt);a.climbout=c;};
-        if(kind==='fuel')f.fuel=0;
-        else {   // the engines stop now, their effects on the controls come `keep` seconds later
-          f.failures.inject('engineAll',{index:0,restartable:false});
-          const lost={...f.fx},was=a.input.bind(a);let t=0;
-          const set=v=>{for(const k of ['law','pitchAuth','rollAuth','rateScale','assistScale','trimRate','trimFrozen','brakeScale','steer'])f.fx[k]=v[k];};
-          const good={law:'normal',pitchAuth:1,rollAuth:1,rateScale:1,assistScale:1,trimRate:1,trimFrozen:false,brakeScale:1,steer:true};
-          set(good);
-          a.input=(dt,...x)=>{t+=dt;if(t<keep)set(good);else if(t-dt<keep)set(lost);return was(dt,...x);};
-        }
-      };
-      console.log(`  trial ${id} ${name}: `+[.2,.3,.4,.5,.6,.8,1,1.3].map(w=>{const o=hop(w,change,true);return `${w} s ${o.up?'UP ':''}${o.air.toFixed(1)} s ${o.high.toFixed(1)} m ${o.peak.toFixed(0)}° sink ${o.sink.toFixed(1)} drop ${o.drop.toFixed(0)}${o.crash?' CRASH':''}`;}).join(' | '));
+      row(wait>.3 || o.up || !o.air && !o.crash,`${id}${on} nose up for ${wait} s, ${o.kt.toFixed(0)} kt, ${o.nose.toFixed(1)}°${o.up?', airborne before the failure':''}: ${o.air.toFixed(1)} s in the air, ${o.high.toFixed(1)} m high, nose to ${o.peak.toFixed(1)}°, down at up to ${o.drop.toFixed(1)}°/s, touched down at ${o.sink.toFixed(1)} m/s, ${o.crash?'CRASH '+o.crash:'stopped at '+o.end.toFixed(0)+' m'}`);
     }
   }
   // ---- 2. stopped on a slope, hands off: still there half a minute later
