@@ -179,7 +179,7 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
   const {cityMaterials:packing}=await import('../src/maps/world/city-materials.js?packing');
   hooks.deregister();
   const settle=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
-  const key=m=>m.customProgramCacheKey()+!!m.defines?.CITY_PACKED;
+  const key=m=>[m.customProgramCacheKey(),m.side,m.alphaTest,JSON.stringify(m.defines),!!m.defines?.CITY_PACKED].join();
   const bc={family:'bc'};
   const hours=[[false,{}],[false,{daylight:{}}],[false,{nightK:.4}],[true,{}],[true,{nightK:.6}]];
   for(const [night,hour] of hours) for(const way of ['first','block','given up','both wait','waiting on','plain atlas']) {

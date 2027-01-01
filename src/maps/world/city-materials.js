@@ -127,7 +127,7 @@ export function cityMaterials(ctx,night,stats,holder) {
     if(warmed||closed||ctx.playable||programs)return;
     warmed=true;
     if(!renderer?.isWebGLRenderer||!ctx.precompile)return;
-    // A block asks for itself. Its answer is the newer one, so it counts.
+    // A block asks for itself. What it was told counts for its atlas.
     ask().then(encoder=>{if(!closed&&!answered)standIns(encoder);}).catch(()=>{});
   }
   const ask=()=>textureEncoder(renderer,quality).catch(()=>null);

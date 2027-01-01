@@ -59,7 +59,7 @@ export function cityPrograms(ctx,holder,atlas,night,shown) {
     update(){
       if(closed||ctx.closed)return;
       const missing=!roofs&&wantsRoof();
-      // A start without that pass (a hidden tab) ends here.
+      // A start without that pass (a hidden tab) is caught up with here.
       if(!missing&&!(unsure&&ctx.playable&&!ctx.linking))return;
       if(renderer.getContext?.()?.isContextLost?.())return;
       if(missing)addRoof();
