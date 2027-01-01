@@ -88,8 +88,7 @@ export function terminalFronts(walls,gates,field,resident) {
     }
   }
   if (!pieces.length) return {boards,fronts};
-  const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),
-    new THREE.MeshStandardMaterial({roughness:.62,metalness:.18}),pieces.length);
+  const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),frameMaterial(),pieces.length);
   const matrix=new THREE.Matrix4(), tint=new THREE.Color();
   pieces.forEach(({u,v,x,z,y,width,height,depth,color},i)=>{
     mesh.setMatrixAt(i,matrix.set(u*width,0,-v*depth,x, 0,height,0,y, v*width,0,u*depth,z, 0,0,0,1));
@@ -98,4 +97,14 @@ export function terminalFronts(walls,gates,field,resident) {
   mesh.name='terminal-frame';
   mesh.receiveShadow=true;
   return {trim:mesh,boards,fronts};
+}
+
+const frameMaterial=()=>new THREE.MeshStandardMaterial({roughness:.62,metalness:.18});
+
+// The program of the frame above, without a terminal.
+export function frameProgram(geometry) {
+  const mesh=new THREE.InstancedMesh(geometry,frameMaterial(),0);
+  mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(0),3);
+  mesh.receiveShadow=true;
+  return mesh;
 }

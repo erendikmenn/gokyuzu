@@ -168,6 +168,12 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
   assert.deepEqual(choices({category:'helicopter'}),data.spawns.filter(s=>!s.gate));
   assert.deepEqual(choices({category:'fighter'}).filter(s=>s.gate),[]);
   for(const a of AIRCRAFT)assert.ok(a.category==='airliner' || !data.spawns.find(s=>s.id===data.defaultSpawns[a.id]).gate,a.id);
+  // Paris has a surveyed stand. Elsewhere the world draws a pad, except at a
+  // field with its own ground mesh, where the start is only kept for saves.
+  const kind=more=>worldAnchor({...record,...more}).spawns.find(s=>s.gate).stand;
+  assert.equal(stand.stand,'surveyed');
+  assert.equal(kind({id:'ZZZZ',icao:'ZZZZ'}),'pad');
+  assert.equal(kind({id:'ZZZZ',icao:'ZZZZ',regional:'tr'}),'bare');
   const link=(a,id)=>linkedStart(data.spawns,apt,a,id);
   assert.equal(link(airliner,stand.id),stand.id);
   assert.equal(link({category:'fighter'},stand.id),null,'a link does not put a fighter at a stand');
