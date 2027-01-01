@@ -135,7 +135,8 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
     const part = (kind, baked) => { const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 7); mesh.count = 0; k.f4.parts.push({ kind, baked, rotor: -1, casts: true, mesh, geometry: mesh.geometry, material: mesh.material }); };
     part('tank', { station: '1', store: 'tank370' }); part('pod', { station: '4', unless: 'aim7' });
     const hung = () => { const a = []; crafts.root.traverse((o) => { if (o.isInstancedMesh && o.visible && o.parent.visible && o.count && o.parent !== crafts.root) a.push([o.count, o.geometry.index.count, o.castShadow]); }); return a; };
-    const show = (...list) => crafts.update(0.016, list, camera, at, 720), ready = async (...list) => { for (let i = 0; i < 40; i++) { show(...list); await wait(5); } show(...list); };
+    const picture = () => crafts.root.traverseVisible((o) => { if (o.isInstancedMesh && o.count) o.onAfterRender(); });
+    const show = (...list) => { crafts.update(0.016, list, camera, at, 720); picture(); }, ready = async (...list) => { for (let i = 0; i < 40; i++) { show(...list); await wait(5); } show(...list); };
     show(one(1, 50, '')); await wait(20); assert.equal(asked, 0, 'nobody carries anything: its file is not asked for'); assert.equal(drawn(k.f16), 'body arms shut');
     await ready(one(1, 50, load)); assert.equal(asked, 1);
     assert.equal(drawn(k.f16), 'body shut', 'the load brings its own wingtip missiles');
@@ -148,6 +149,23 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
     await ready(one(1, 300, '4:gokdogan', { aircraft: 'kaan' })); assert.deepEqual(hung(), [], 'inside its body');
     for (let i = 0; i < 12; i++) await ready(one(1, 300, `1:aim120c${i & 1 ? ',2:aim9x' : ''}${i & 2 ? ',3:aim120c' : ''}${i & 4 ? ',7:aim120c' : ''}${i & 8 ? ',9:aim120c' : ''}`));
     let groups = 0; for (const o of crafts.root.children) if (o.isGroup) groups++; assert.ok(groups <= MAX_PLAYERS, `${groups} loads kept`);
+    crafts.dispose();
+  }
+}
+// ---- new meshes are drawn for the first time one a frame, a frame without a picture (the big map is open) does not count; behind the loading screen all at once
+{
+  const from = new THREE.Group(), box = (n) => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, n), new THREE.MeshStandardMaterial());
+  for (const { id } of [...STORES, ...CARRIERS]) for (const [name, n] of [[id, 3], [`${id}_lod`, 1]]) from.add(Object.assign(box(n), { name }));
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1e6), at = new THREE.Vector3(), texts = ['1:aim120c', '9:aim120c', '1:gokdogan'];
+  const list = texts.map((stores, i) => ({ aircraft: 'f16', slot: i + 1, pos: new THREE.Vector3(50, 0, 0), quat: new THREE.Quaternion(), armed: true, stores, flags: 0, gear: 0, burner: 0, throttle: 0, rotor: 0 }));
+  for (const loading of [false, true]) {
+    const crafts = createCrafts({ scene: new THREE.Scene(), loader: { loadGLTF: async () => ({ scene: from }) } }), seen = new Set(); crafts.kits.set('f16', kit('f16'));
+    const step = (l = loading) => crafts.update(0.016, list, camera, at, 720, l), up = () => { const a = []; crafts.root.traverseVisible((o) => { if (o.isInstancedMesh && o.count && o.parent !== crafts.root && o.parent.parent === crafts.root) a.push(o); }); return a; };
+    const picture = () => { const now = up().filter((o) => !seen.has(o)); for (const o of up()) { seen.add(o); o.onAfterRender(); } return now.length; };
+    for (let i = 0; i < 80; i++) { step(); await wait(5); }      // (no picture all the while)
+    assert.equal(up().length, loading ? 6 : 1, 'not one counts as drawn');
+    if (loading) { assert.equal(picture(), 6); step(false); assert.equal(up().length, 3, 'there when the flight shows'); }
+    else { for (let i = 0; i < 6; i++) { assert.equal(picture(), 1, 'one a frame'); step(); } assert.equal(up().length, 3, 'and then they show'); assert.equal(picture(), 0); }
     crafts.dispose();
   }
 }

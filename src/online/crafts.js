@@ -148,18 +148,25 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
   // Programs first, picture after: hidden until they are linked. (Drawing none of them is not enough: the card is asked for
   // the program all the same, and the frame waits for it.) One type after the other, or they would link in each other's way.
   // What the first draw of a mesh still costs (its triangles and pictures go up, Direct3D fits the program to them) comes one mesh a frame: too
-  // small to be seen, before the type is shown. All parts of a type at once, or of several, made one long frame.
+  // small to be seen, before the type is shown. All parts of a type at once, or of several, made one long frame. A frame counts when it was
+  // drawn: under the big map the flight goes on without a picture. Behind the loading screen all of them take the same one.
   const first = [], speck = new THREE.Matrix4().makeScale(1e-6, 1e-6, 1e-6);
-  let drawn = null;      // the mesh whose first draw is this frame's
   function warm(group, meshes, ready) {
-    for (const m of meshes) { m.visible = false; m.count = 1; speck.toArray(m.instanceMatrix.array); m.instanceMatrix.needsUpdate = true; }
+    meshes.forEach((mesh, i) => {
+      const x = { group, mesh, done: false, ready: i === meshes.length - 1 && ready };
+      mesh.visible = false; mesh.count = 1; speck.toArray(mesh.instanceMatrix.array); mesh.instanceMatrix.needsUpdate = true;
+      mesh.onAfterRender = () => { x.done = true; };
+      first.push(x);
+    });
     group.visible = true;
-    first.push(...meshes.map((mesh, i) => ({ group, mesh, ready: i === meshes.length - 1 && ready })));
   }
-  function nextFirst() {
-    if (drawn) { drawn.mesh.visible = false; drawn.mesh.count = 0; if (drawn.ready && drawn.group.parent) drawn.ready(); }
-    do drawn = first.shift(); while (drawn && !drawn.group.parent);      // (gone meanwhile)
-    if (drawn) drawn.mesh.visible = true;
+  function nextFirst(loading) {
+    while (first.length && (first[0].done || !first[0].group.parent)) {      // (drawn, or gone meanwhile)
+      const { group, mesh, ready } = first.shift();
+      mesh.visible = false; mesh.count = 0; delete mesh.onAfterRender;
+      if (ready && group.parent) ready();
+    }
+    first.forEach((x, i) => { x.mesh.visible = loading || i === 0; });
   }
   let queue = Promise.all([compile(flames), compile(lamps)]).catch(() => {});
 
@@ -230,9 +237,10 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
       const mine = kit; queue = queue.then(() => load(mine)).catch((e) => { mine.failed = performance.now(); console.warn('[online] aircraft', id, e && e.message); });
       return kit;
     },
-    update(dt, list, camera, anchor, height) {
+    /** `loading`: the flight does not show yet. */
+    update(dt, list, camera, anchor, height, loading = false) {
       time += dt;
-      nextFirst();
+      nextFirst(loading);
       root.matrix.makeTranslation(anchor.x, anchor.y, anchor.z); root.matrixWorldNeedsUpdate = true;
       camera.getWorldPosition(eye);
       const px = height / (2 * Math.tan(camera.fov * Math.PI / 360)) * (camera.zoom || 1);
