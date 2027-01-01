@@ -78,11 +78,12 @@ export function createSight({ state, scene, camera, hud, holy, loader, button, b
       last = t;
     }
     capture = Math.max(0, capture - dt);
-    if (!t || hide) { reticle.hidden = true; return; }
+    if (!t || hide) { if (!reticle.hidden) reticle.hidden = true; return; }
     camera.updateMatrixWorld();
     projected.copy(t.point).project(camera);
-    reticle.hidden = projected.z > 1 || projected.z < -1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1;
-    if (reticle.hidden) return;
+    const outside = projected.z > 1 || projected.z < -1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1;
+    if (reticle.hidden !== outside) reticle.hidden = outside;
+    if (outside) return;
     reticle.classList.toggle('left', projected.x > .39 || (projected.y < -.1 && projected.x > -.4));
     reticle.classList.toggle('deck', state.cameraRig.view === 'cockpit');
     reticle.classList.toggle('seek', capture > 0);
