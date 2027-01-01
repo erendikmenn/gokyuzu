@@ -51,7 +51,7 @@ export function cathedralMexico(m) {
   const c=wall(X,-63.5,0,-1),disc=[];for(let i=0;i<12;i++)disc.push(c(1.7*Math.sin(i*tau/12),29.4+1.7*Math.cos(i*tau/12),.12));
   for(let i=2;i<12;i++)face(0xefe8d6,disc[0],disc[i],disc[i-1]);
   if(detail)for(const u of [-3.6,0,3.6])figure(m,X+u,33.3,-61.6,u?2.6:3.4,trim);
-  flag(m,X,41,-60,mexico,4.8,2.8);
+  flag(m,X,41,-60,mexico,4.8,2.8,true);
   // Bell towers, 67 m, with their bell-shaped tops.
   for(const x of [-32,18.2]) {
     const z=-61.4;
@@ -410,7 +410,7 @@ export function palacioNacional(m) {
     // The bell of Dolores hangs over the central gate.
     const q=wall(0,-99.4,0,-1);m.arch(...q(0,21.6,.1),angle(q),1.8,2.8,dark,chiluca);
   }
-  m.beam([0,21.3,-95],[0,29,-95],.09,0xd8dadb);flag(m,0,37,-95,mexico,6.4,3.7);
+  m.beam([0,21.3,-95],[0,29,-95],.09,0xd8dadb);flag(m,0,37,-95,mexico,6.4,3.7,true);
 }
 
 // The castle on its rock, with the terraces and the Alcázar at -Z.
@@ -440,7 +440,7 @@ export function chapultepec(m) {
   lathe(m,0,-51,[[14.8,3.6],[19.6,3.4,wallColour],[20.2,4,trim],[21,3.6,trim],[22.6,1.4,rust],[23.4,.2,trim]],detail?12:7);
   if(detail)for(let i=0;i<6;i++){const a=(i+.5)*tau/6,q=wall(3.45*Math.sin(a),-51+3.45*Math.cos(a),Math.sin(a),Math.cos(a));m.arch(...q(0,15.4,.1),angle(q),1.5,3.4,dark,trim);}
   for(const [x,z] of [[-25,-52],[27,-53]]){lathe(m,x,z,[[.5,4.1],[14.6,4,wallColour],[15.2,4.5,trim],[16.6,4.2,trim]],detail?12:7);}
-  flag(m,0,31,-51,mexico,6,3.5);
+  flag(m,0,31,-51,mexico,6,3.5,true);
   // Colonnade of the east terrace.
   if(detail)for(let i=0;i<9;i++)beam([-20+i*4.2,.7,-88.4],[-20+i*4.2,6,-88.4],.32,trim);
   box(-3.4,6,-87.6,37,.5,3.4,trim);

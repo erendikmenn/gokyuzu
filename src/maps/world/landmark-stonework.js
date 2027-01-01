@@ -131,13 +131,15 @@ export function ledge(m,p,w,y,h,d,col) {
   if(m.detail)m.face(col,p(-w/2,y+h,d),p(w/2,y+h,d),p(w/2,y+h),p(-w/2,y+h));
 }
 
-/** A flag seen from both sides, stripes from top to bottom. */
-export function flag(m,x,y,z,colours,w=4.2,h=2.6) {
+/** A flag seen from both sides, stripes from top to bottom or, with
+ * `upright`, bands from the pole outwards. */
+export function flag(m,x,y,z,colours,w=4.2,h=2.6,upright=false) {
   m.beam([x,y-8,z],[x,y+h,z],.09,0xd8dadb);
   if(!m.detail)return;
-  const s=h/colours.length;
+  const n=colours.length,at=(u,v)=>[x+w*u,y+h*v-.35*u,z+.05+.45*u];
   colours.forEach((c,i)=>{
-    const a=y+h-(i+1)*s,q=[[x,a,z+.05],[x+w,a-.35,z+.5],[x+w,a+s-.35,z+.5],[x,a+s,z+.05]];
+    const [a,b,low,top]=upright?[i/n,(i+1)/n,0,1]:[0,1,1-(i+1)/n,1-i/n];
+    const q=[at(a,low),at(b,low),at(b,top),at(a,top)];
     m.face(c,...q);
     m.face(c,...q.toReversed().map(([u,v,k])=>[u,v,k-.04]));
   });

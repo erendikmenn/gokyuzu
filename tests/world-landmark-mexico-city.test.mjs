@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
 import { checkStanding } from './world-landmark-standing.mjs';
+import { landmarkGeometry } from '../src/maps/world/game-landmarks.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 
 checkLandmarks({
@@ -54,5 +55,19 @@ for(const detail of [false,true]) {
   assert.ok(stadium.roof(20,20)<6,'pitch in the open');
   close(stadium.max.z-stadium.min.z,262.6,1.5,'length');
   stadium.dispose();
+}
+
+// Green at the pole, red at the free end, not from top to bottom.
+for(const [id,px,y,z,w] of [['mexico-cathedral',,41,-60,4.8],['palacio-nacional-mexico',0,37,-95,6.4],['chapultepec',0,31,-51,6]]) {
+  const g=landmarkGeometry({...landmarkSites.find(s=>s.id===id),bearing:0,sinkM:0,skirtM:0},0,true),{position,color}=g.attributes,green=[],red=[];
+  for(let i=0;i<position.count;i++) {
+    const r=color.getX(i),v=color.getY(i),h=position.getY(i);
+    if(h<y-.4||h>y+4||Math.abs(position.getZ(i)-z)>.6)continue;
+    if(v>2*r)green.push(position.getX(i));else if(r>3*v)red.push(position.getX(i));
+  }
+  const pole=px??Math.min(...green);
+  close(Math.min(...green),pole,.01,id+' green at the pole');close(Math.max(...green),pole+w/3,.01,id+' green');
+  close(Math.min(...red),pole+w*2/3,.01,id+' red');close(Math.max(...red),pole+w,.01,id+' red at the end');
+  g.dispose();
 }
 console.log('PASS Mexico City: cathedral, palaces, monuments, towers, museum, stadium and basilicas');
