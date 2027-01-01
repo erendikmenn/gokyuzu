@@ -4,7 +4,8 @@ import { shared } from '../ui/shared.js';
 import { el } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 import { shortName } from '../avionics/stores-page.js';
-import { showRemaining } from './hang.js';
+import { rearmPanel } from './rearm-panel.js';
+import { inventory, showRemaining } from './hang.js';
 import { changeLoad } from './loaded-spec.js';
 import { createFx } from './fx/index.js';
 import { createFxSound } from './fx/sound.js';
@@ -32,8 +33,8 @@ const CSS = `
 .gk-touch .gkw-select:enabled::after { content:'↻'; color:var(--gk-dim); font-size:15px; }
 `;
 
-export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl, loader }) {
-  const s = state.stores;
+export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl, loader, rehang }) {
+  let s = state.stores;
   const fx = webgl ? createFx(scene, { quality, camera }) : null;
   const rounds = releasedStores({ scene, world: state.world, holy, fx, hit: (p, damage) => sight.hit(p, damage) });
   // A direct link or a muted start may have no AudioContext until the first gesture.
@@ -79,12 +80,24 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     b.addEventListener('mousedown', e => e.preventDefault());
   }
 
+  function deliver(text) {
+    const next = inventory(s.aircraft, text);
+    if (!next?.armed || state.view.command('rearm', next.flight) === false) return false;
+    if (state.simHost.kind === 'worker') changeLoad(state.def.spec, next.flight, null, true);
+    state.stores = s = Object.assign(next, { id:text, hang:s.hang, url:s.url, gltf:s.gltf, rig:s.rig });
+    rehang?.();
+    draw();
+    return true;
+  }
+  const base = rearmPanel({ state, hud, bar, audio, blocked, deliver });
   function draw() {
     const a = s.selected;
     name.textContent = a ? shortName(a.name) : $t('Mühimmat bitti');
     count.textContent = a ? '×' + a.count : '';
     label.textContent = !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
     select.disabled = !a || s.typesLeft < 2;
+    select.hidden = !a && !!base.order;
+    lock.hidden = fire.hidden = !a;
     lock.disabled = fire.disabled = !a;
   }
   draw();
@@ -116,6 +129,11 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   function key(e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
         e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || blocked()) return;
+    if (e.code === 'F9' && !s.selected) {
+      e.preventDefault();
+      if (!e.repeat) base.open();
+      return;
+    }
     if (e.code !== 'F8' && e.code !== 'F7' && e.code !== 'Backspace') return;
     e.preventDefault();
     if (!e.repeat) (e.code === 'F8' ? target : e.code === 'F7' ? cycle : release)();
@@ -125,16 +143,19 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   fire.addEventListener('click', release);
   return {
     prepare: () => fx?.prepare(state.renderer),
+    get order() { return base.order; },
     get target() { return sight.lock; },
     get count() { return rounds.count; },
     update(dt) {
       if (!sound) connectSound();
       const hide = !!blocked() || hud.mode === 'off';
       if (bar.hidden !== hide) bar.hidden = hide;
+      base.update(state.view.crashed ? 0 : dt, hide);
+      select.hidden = !s.selected && !!base.order;
       sight.update(dt, hide);
       rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
     },
-    reset() { sight.reset(); rounds.clear(); s.reset(); sync(); },
-    dispose() { window.removeEventListener('keydown', key); bar.remove(); sight.dispose(); rounds.dispose(); },
+    reset() { base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
+    dispose() { window.removeEventListener('keydown', key); bar.remove(); base.dispose(); sight.dispose(); rounds.dispose(); },
   };
 }

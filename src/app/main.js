@@ -350,6 +350,7 @@ function flightShortcuts() {
   if (state.def?.spec.load) rows.push({ keys: 'F6', label: $t('Kokpit ekranında takılı yükler: aç / kapat') });
   if (state.weapons) {
     rows.push({ keys: 'F7', touch: $t('Mühimmat'), label: $t('Sıradaki mühimmat') });
+    rows.push({ keys: 'F9', touch: $t('ÜSSE DÖN'), label: $t('Mühimmat bitince en yakın askerî üsten ikmal iste') });
     rows.push({ keys: 'F8', touch: $t('KİLİT'), label: $t('Eğitim hedefine kilitlen veya hedef değiştir') });
     rows.push({ keys: 'Backspace', touch: $t('ATEŞ') + ' / ' + $t('BIRAK'), label: $t('Füze ateşle veya bomba bırak') });
   }
@@ -655,6 +656,10 @@ async function start() {
     try {
       const { createWeapons } = await loadCode(() => import('../weapons/flight.js'));
       state.weapons = createWeapons({ state, scene, camera, hud, audio, quality, loader, webgl: !backend.isNode,
+        rehang() {
+          for (const rig of new Set([state.rig, state.upgrade?.rig])) if (rig) hangStores(rig, true);
+          if (!state.stores.gltf) fetchStores(state.stores, state.stores.url);
+        },
         holy: (x, z) => !!activeMap().module?.holy?.(x, z) });
       await inTime(state.weapons.prepare());
     } catch (e) {
