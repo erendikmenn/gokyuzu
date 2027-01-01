@@ -468,17 +468,25 @@ function checkSkirt(site,grid,angle) {
 // World Tower, and low rooms hide under the steel of the National Stadium.
 const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
   'shanghai-tower':[129,166,170],'lotte-world-tower':[518],'birds-nest':[167,169,174,184]};
-// Ramps, guard rooms and side gates of less than 130 m² between the halls of a
-// palace are left out. The map splits its roofs into rims and steps which no
-// model repeats, so a hall need only stand there; its height has a test of its own.
-const palaces=['forbidden-city','meridian-gate','tiananmen','gyeongbokgung'];
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
-// at the foot of its part. Shanghai Tower turns where the map has straight
+// at the foot of its part.
+const open=[10437,21260,1003];
+// The same for one site each. Shanghai Tower turns where the map has straight
 // steps, and its crown is open. The bowl of the stadium, the podium round the
-// World Financial Center, the yards of two palaces, the lake side of the opera,
-// the sloping roof of CCTV and the seams of Lotte differ by some metres.
-const open=[10437,21260,1003,486,1817,2877,6534,928,2293,2684,4554,8577,9628,12820,12545,1787,1628,4641,27681,9296,4208,4463];
+// World Financial Center, the yards of two palaces, the neck of the main roof
+// of the Meridian Gate, the lake side of the opera, the sloping roof of CCTV
+// and the seams of Lotte differ by some metres.
+const loose={'shanghai-tower':[486,1817,2877,6534],'birds-nest':[928,2293,2684,4554,8577,9628,12820],'shanghai-wfc':[12545],
+  'forbidden-city':[1787],'meridian-gate':[1628],gyeongbokgung:[4641],'grand-theatre':[27681],'cctv-headquarters':[9296],'lotte-world-tower':[4208,4463]};
+// Ramps, guard rooms and side gates of less than 130 m² between the halls of a
+// palace are left out. The map puts the Meridian Gate at 45 m in place of 38
+// and the other halls too high as well, so three quarters of a height will do.
+const palaces=['forbidden-city','meridian-gate','tiananmen','gyeongbokgung'];
+// Less for the rims of roofs. Those of the galleries over the Meridian Gate are
+// 4.5 m wide on the map and 1.9 m in the model, which shows the wall there.
+// 325, 173 and 136 are the eaves of the next gate to the north.
+const rims={'meridian-gate':{1009:.6,335:.7,344:.7,482:.7,521:.7,301:.5,422:.5,316:.5,373:.5,325:.6,173:.65,136:.2},tiananmen:{371:.65}};
 function checkReplacement(site,parts) {
   // A close neighbour of the site may be the one that stands on a part.
   const grid=freeGrid(site);
@@ -505,7 +513,7 @@ function checkReplacement(site,parts) {
     assert.ok(Math.abs(total-area)<=1+.05*area,site.id+' '+area+' m² part measures '+total);
     return {area,base,points,total};
   });
-  const share=palaces.includes(site.id)?0:1;
+  const share=area=>rims[site.id]?.[area]||(palaces.includes(site.id)?.75:1);
   const ray=new Raycaster(new Vector3(0,1500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const detail of [false,true]) {
@@ -519,11 +527,12 @@ function checkReplacement(site,parts) {
       let covered=0;
       for(const [x,z,weight] of points) {
         ray.ray.origin.set(x,1500,z);
-        if(ray.intersectObjects(models,false)[0]?.point.y>base*share+.1)covered+=weight;
+        if(ray.intersectObjects(models,false)[0]?.point.y>base*share(area)+.1)covered+=weight;
       }
       // Slender parts are drawn more slender still. A large one is a building.
-      const least=area>250&&!open.includes(area)?.6:.35;
-      const whole=open.includes(area)||total-covered<=300;
+      const part=open.includes(area)||loose[site.id]?.includes(area);
+      const least=area>250&&!part?.6:.35;
+      const whole=part||total-covered<=300;
       assert.ok(covered>=total*least&&whole,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
     for(const mesh of models)mesh.geometry.dispose();

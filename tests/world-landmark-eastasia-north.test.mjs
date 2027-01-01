@@ -152,7 +152,12 @@ for(const detail of [false,true]) {
   assert.ok(f.roof(30,73)>2&&!(f.roof(30,79)>1),'front of the lowest terrace');f.dispose();
 
   // Meridian Gate: the main hall is 60 metres wide.
-  const e=measure('meridian-gate',detail);close(e.hit([41,16,2],[-1,0,0]).x-e.hit([-41,16,2],[1,0,0]).x,60,1.2,'hall over the gate');e.dispose();
+  const e=measure('meridian-gate',detail);close(e.hit([41,16,2],[-1,0,0]).x-e.hit([-41,16,2],[1,0,0]).x,60,1.2,'hall over the gate');
+  for(const x of [-51,51]) {
+    for(const z of [20,41.5,62])close(e.roof(x,z),21.5,.5,'gallery on the arm');
+    for(const z of [0,83])close(e.roof(x,z),30.4,.8,'pavilion on the arm');
+  }
+  e.dispose();
 
   // Tiananmen: the frame over the passage stands upright.
   const a=measure('tiananmen',detail),front=(x,y)=>a.hit([x,y,100],[0,0,-1]).z;
