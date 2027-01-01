@@ -173,7 +173,7 @@ for(const detail of [false,true]) {
 // (holy-places.test.mjs). That no mission or target names them today is what is
 // checked here. The Clock Tower is a hotel, marked for where it stands.
 const holy=landmarkSites.filter(s=>s.sacred).map(s=>s.id);
-assert.deepEqual(holy.sort(),['makkah-clock','masjid-al-haram','masjid-an-nabawi','senso-ji','sheikh-zayed-mosque','zojo-ji']);
+assert.deepEqual(holy.sort(),['harmandir-sahib','makkah-clock','masjid-al-haram','masjid-an-nabawi','senso-ji','sheikh-zayed-mosque','zojo-ji']);
 const root=new URL('../src/',import.meta.url);
 // The map itself draws and names them, in these files and nowhere else.
 const own=/^maps[\\/]world[\\/](city-regions|game-chart|game-landmarks|game-landmark-sites)\.js$/;

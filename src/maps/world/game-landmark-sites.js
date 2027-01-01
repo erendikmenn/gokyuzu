@@ -319,7 +319,7 @@ export const landmarkSites = [
   { id: 'faisal-mosque', lon: 73.03712, lat: 33.729676, bearing: -14.3, bounds: [55,53], detailM: 2400, parts: [[110,-2,60,60]] },
   // The mask is as small as the temple's anchor allows: that of the arcades
   // all round the tank lies half a metre away.
-  { id: 'harmandir-sahib', lon: 74.876522, lat: 31.619963, bearing: 31, bounds: [3,1.35,-1.05], detailM: 1400 },
+  { id: 'harmandir-sahib', lon: 74.876522, lat: 31.619963, bearing: 31, bounds: [3,1.35,-1.05], detailM: 1400, sacred: true },
   // Hyderabad, Kolkata, Dhaka, Colombo and Kathmandu.
   { id: 'charminar', lon: 78.474642, lat: 17.361603, bearing: 10, bounds: [15,15], detailM: 1600 },
   { id: 'victoria-memorial', lon: 88.342555, lat: 22.54496, bearing: 9.7, bounds: [50,40], detailM: 2100 },

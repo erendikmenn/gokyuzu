@@ -8,7 +8,7 @@ import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { createFlareLogic } from '../src/app/flares.js';
 
 // ---- where: whatever airport the flight's grid belongs to
-const sacred = landmarkSites.filter((s) => s.sacred); assert.equal(sacred.length, 6);
+const sacred = landmarkSites.filter((s) => s.sacred); assert.equal(sacred.length, 7);
 for (const from of [{ lat: 21.6796, lon: 39.1565 }, { lat: 24.5534, lon: 39.7051 }, { lat: 41.2753, lon: 28.7519 }, { lat: -36.85, lon: 174.79 }]) {
   const utm = freeGrid(from), near = holyPlaces(utm), at = (lat, lon) => { const [x, n] = utm.fwd(lon, lat); return near(x, -n); };
   assert.equal(at(from.lat, from.lon), false, 'not at the airport');
