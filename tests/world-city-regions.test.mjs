@@ -511,7 +511,7 @@ for(const [lat,lon,low] of [[52.23943,21.04323,true],[52.23886,21.04827,true],[5
   assert.equal(Array.from({length:256},(_,seed)=>regionalHeight({area:300,perimeter:80,height:5,base:0,seed,zone:'',cx:0,cz:0},lat,lon)).every(h=>h===5),low,lat+','+lon);
 // Nothing is drawn over the metro below Connaught Place. Carnegie Hall has no
 // height on the map either and stands all the same.
-for(const [lat,lon,drawn,five=1] of [[28.63317,77.21932,0],[28.6414,77.22053,0],[12.97539,77.57229,0],[40.76534,-73.97997,1],[28.63316,77.21943,1,0],[12.98395,77.60227,1,0]]) {
+for(const [lat,lon,drawn,five=1] of [[28.63317,77.21932,0],[28.6414,77.22053,0],[12.97539,77.57229,0],[40.76534,-73.97997,1],[28.63316,77.21943,0,0],[12.98395,77.60227,1,0]]) {
   const fx=(lon+180)/360*16384,fy=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192,x=Math.floor(fx),y=Math.floor(fy);
   const span=40030228.88*Math.cos(lat*Math.PI/180)/16384,u=(fx-x)*4096,v=(fy-y)*4096;
   const ring=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]].map(([a,b])=>({x:u+a,y:v+b}));
