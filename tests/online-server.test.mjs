@@ -77,6 +77,14 @@ online.rooms.forget(cw.room); for (const s of pipes) s.destroy();
 await until(() => c.link === 'off', 'off again'); await until(() => c.link === 'on', 'the room is there again'); assert.equal(c.room, cw.room);
 c.leave(); mid.close();
 
+// ---- back from a lost line while the server has no room to spare: tried again until it has
+{
+  const small = http.createServer(), one = attachOnline(small, { limits: { ...LIMITS, rooms: 1 } }); const lines = new Set(); small.on('connection', (s) => { lines.add(s); s.on('close', () => lines.delete(s)); }); small.listen(0, '127.0.0.1'); await once(small, 'listening');
+  const at = `ws://127.0.0.1:${small.address().port}/online`, who = (name, o) => ({ name, aircraft: 'f16', mode: 'unarmed', token: null, ...o }), make = { create: { map: 'ist', night: true, spawn: 'x' } };
+  const x = createClient({ url: at, WebSocket }), xw = await x.enter(who('Ece', make)); one.rooms.forget(xw.room); const y = createClient({ url: at, WebSocket }); await y.enter(who('Can', make));
+  let tries = 0; small.on('upgrade', () => tries++); [...lines][0].destroy(); await until(() => tries >= 2, 'tried more than once'); assert.equal(x.link, 'off'); y.leave(); await until(() => x.link === 'on', 'in again'); assert.equal(x.room, xw.room); x.leave(); one.close?.(); small.close(); for (const s of lines) s.destroy();
+}
+
 // ---- a locked room: the line drops, the server is started again, somebody is sent away
 {
   const enter = { aircraft: 'f16', mode: 'unarmed', token: null, key: null }, host = createClient({ url, WebSocket }), guest = createClient({ url, WebSocket }), make = { map: 'ist', night: false, spawn: 'x' };

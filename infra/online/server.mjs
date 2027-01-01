@@ -85,11 +85,12 @@ export function attachOnline(server, { helloMs, beatMs = BEAT_MS, log = null, ga
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
-    if (out >= MAX.outside) { const [oldest] = waiting; oldest(); }      // (a player waits for a moment only: whoever has waited longest is the one that never comes in)
     wss.handleUpgrade(req, socket, head, (ws) => {
+      // (one that waits makes room: the oldest of the address that has the most of them, or those who keep opening lines would push out a player's)
+      if (out >= MAX.outside) { const most = Math.max(...outside.values()); for (const d of waiting) if (outside.get(d.ip) === most) { d(); break; } }
       socket.setNoDelay(true);
       count(perIp, ip, 1); count(outside, ip, 1); out++;
-      let waits = true; const inside = () => { if (waits) { waits = false; waiting.delete(drop); count(outside, ip, -1); out--; } }, drop = () => { inside(); ws.terminate(); }; waiting.add(drop);
+      let waits = true; const inside = () => { if (waits) { waits = false; waiting.delete(drop); count(outside, ip, -1); out--; } }, drop = () => { inside(); ws.terminate(); }; drop.ip = ip; waiting.add(drop);
       let alive = true, asking = false, refusals = 0;
       const pass = (data, binary) => { try { link.message(data, binary); if (link.inside) inside(); } catch (e) { console.error('[online]', e); ws.close(1011); } };
       // Members only: who it is comes from the session, whatever name the message says.

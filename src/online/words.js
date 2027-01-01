@@ -84,7 +84,7 @@ export function whyText(why) {
     case 'version': return $t('Oyunun bu sürümü odayla uyuşmuyor. Sayfayı yenile.');
     case 'gone': return $t('Bu oda artık yok.');
     case 'full': return $t('Oda dolu: en çok 8 kişi uçabilir.');
-    case 'busy': return $t('Şu an yeni oda açılamıyor: çok sayıda oda açık. Birkaç dakika sonra yeniden dene.');
+    case 'busy': return $t('Şu an oda açılamıyor: çok sayıda oda açık. Birkaç dakika sonra yeniden dene.');
     case 'elsewhere': return $t('Başka bir sekmeden veya cihazdan uçmaya başladın.');
     case 'pass': return $t('Oda şifreli. Doğru şifreyi yaz.');
     case 'sent-away': return $t('Odayı açan kişi seni odadan çıkardı.');

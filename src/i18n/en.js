@@ -2858,7 +2858,7 @@ export const texts = {
   'Helikopterle kimsenin yanına ışınlanamazsın.': 'A helicopter cannot jump to another player.',
   'Davet linki': 'Invite link',
   'Odada değilsin': 'Not in the room',
-  'Şu an yeni oda açılamıyor: çok sayıda oda açık. Birkaç dakika sonra yeniden dene.': 'No new room can be opened right now: many are open. Try again in a few minutes.',
+  'Şu an oda açılamıyor: çok sayıda oda açık. Birkaç dakika sonra yeniden dene.': 'No room can be opened right now: many are open. Try again in a few minutes.',
   '$0 odaya katıldı': '$0 joined the room',
   '$0 odadan ayrıldı': '$0 left the room',
   '$0 yanına geldi': '$0 is next to you now',
