@@ -34,7 +34,7 @@ const through={
   // Malls and garages under the towers.
   'lotte-world-tower':{8734:5},
   // The map draws the hall twice, once with the forecourt round it.
-  'shanghai-wfc':{8949:11.8},
+  'shanghai-wfc':{8949:5},
   'citic-tower':{9102:5},
   // Side gates which lean on the terrace, and the walls which end at the gates.
   'forbidden-city':{369:13,507:[5,12.9,14.7],14:11,18:11},

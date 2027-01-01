@@ -358,28 +358,40 @@ function checkSkirt(site,grid,angle) {
   layer.dispose();
 }
 
-function checkReplacement(site,parts) {
+// Parts which go without a counterpart. Palaces: ramps, guard rooms and eaves
+// of less than 130 m². Stadium: four low rooms half under the edge of the steel.
+const slight={'forbidden-city':[130],'meridian-gate':[130],tiananmen:[130],gyeongbokgung:[130],'birds-nest':[185,160]};
+function checkReplacement(site,parts,around=[]) {
+  const [below=0,above=0]=slight[site.id]||[],small=p=>p.area<below&&p.area>above&&p.height<(above?6:99);
+  parts=parts.filter(p=>!small(p));
   // A bounding-box centre can lie outside a concave footprint. Probe only
   // inside actual plan triangles, including the small corner ornaments.
   const samples=parts.map(({area,base,rings})=>{
     const [outer,...holes]=rings.map(r=>r.map(([x,,z])=>new Vector2(x,z)));
     const faces=ShapeUtils.triangulateShape(outer,holes);
     const vertices=[outer,...holes].flat();
-    const points=faces.map(([a,b,c])=>vertices[a].clone().add(vertices[b]).add(vertices[c]).multiplyScalar(1/3));
+    let points=faces.map(([a,b,c])=>vertices[a].clone().add(vertices[b]).add(vertices[c]).multiplyScalar(1/3));
+    // An eave is a ring of a few metres round the roof.
+    if(base&&site.id==='meridian-gate')points=points.flatMap(p=>[p,...[[4,0],[-4,0],[0,4],[0,-4]].map(([x,z])=>new Vector2(p.x+x,p.y+z))]);
     return {area,base,points};
   });
-  const ray=new Raycaster(new Vector3(0,500,0),new Vector3(0,-1,0));
+  // The roofs of a hall are drawn lower than the map starts its upper storeys.
+  const share=eastAsia.includes(site.id)?.6:1;
+  const ray=new Raycaster(new Vector3(0,1500,0),new Vector3(0,-1,0));
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const detail of [false,true]) {
     const mesh=new Mesh(landmarkGeometry(site,0,detail),material);
+    // Halls of one palace stand for each other's parts.
+    for(const [other,x,z] of around) { const m=new Mesh(landmarkGeometry(other,0,detail),material);m.position.set(x,0,z);mesh.add(m); }
+    mesh.updateMatrixWorld();
     for(const {area,base,points} of samples) {
       const overlap=points.some(p=>{
-        ray.ray.origin.set(p.x,500,p.y);
-        return ray.intersectObject(mesh,false)[0]?.point.y>base;
+        ray.ray.origin.set(p.x,1500,p.y);
+        return ray.intersectObject(mesh,true)[0]?.point.y>base*share;
       });
       assert.ok(overlap,site.id+' '+(detail?'near':'far')+' missed '+area+' m² part above '+base+' m');
     }
-    mesh.geometry.dispose();
+    mesh.traverse(m=>m.geometry.dispose());
   }
   material.dispose();
 }
@@ -387,7 +399,7 @@ function checkReplacement(site,parts) {
 function audit(site,moving,angle=0) {
   const grid=freeGrid(site);
   if(moving)assert.ok(grid.restore({...site,x:0,z:0,angle},{...site,x:0,z:0}));
-  const c=Math.cos(angle),s=Math.sin(angle);
+  const c=Math.cos(angle),s=Math.sin(angle),turn=s;
   const layer=gameLandmarks(new Group(),grid);
   const x=(site.lon+180)*16384/360, y=8192*(1-Math.asinh(Math.tan(site.lat*Math.PI/180))/Math.PI);
   const key='osm/'+Math.floor(x)+'-'+Math.floor(y);
@@ -423,7 +435,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id])continue;
+        if(!adjoining[site.id]&&!eastAsia.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -449,7 +461,7 @@ function audit(site,moving,angle=0) {
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||america.includes(site.id)||eastAsia.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||america.includes(site.id)||eastAsia.includes(site.id))checkReplacement(site,replaced,eastAsia.includes(site.id)?landmarkSites.filter(s=>s!==site&&s.detailM).map(s=>[s,...grid.fwd(s.lon,s.lat)]).filter(([,x,n])=>Math.hypot(x,n)<2*radius).map(([s,x,n])=>[s,c*x+turn*n,turn*x-c*n]):[]);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }

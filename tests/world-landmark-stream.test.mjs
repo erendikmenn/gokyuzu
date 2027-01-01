@@ -81,7 +81,7 @@ for(const site of surveys) {
   assert.equal(group.children.length,0);
   // Bounds beside the origin leave it to the city: the gallery round Wat Phra Kaew.
   const middle=Math.abs(site.bounds[2]||0)<=site.bounds[1];
-  assert.ok(layer.excludes(0,0)||!middle,site.id+' excludes its own ground');
+  assert.ok(layer.excludes(0,middle?0:site.bounds[2]),site.id+' excludes its own ground');
   const tick=(x,altitudeM=level+25)=>{
     const point={x,z:0,altitudeM};
     // Nearest first, at most one new mesh or one LOD swap per frame.
@@ -119,7 +119,7 @@ for(const site of surveys) {
   tick(20700);
   assert.ok(!mesh.visible && mesh.parent===group);
   assert.equal(tick(24400),undefined);
-  assert.ok(layer.excludes(0,0)||!middle);
+  assert.ok(layer.excludes(0,middle?0:site.bounds[2]));
   layer.dispose();
   assert.ok(!layer.excludes(0,0) && !group.children.length);
   console.log('PASS',site.id,near,'near /',far,'far, day, night, chart and streaming');
