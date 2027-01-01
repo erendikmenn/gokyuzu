@@ -89,6 +89,10 @@ import { cnTower, rogersCentre, torontoCityHall } from './landmark-toronto.js';
 import { cairoTower, muhammadAli, sphinx } from './landmark-cairo.js';
 import { djamaa, hassanII, maqam, zaytuna } from './landmark-maghreb.js';
 import { capeTownStadium, clockTower, hillbrow, kicc, nationalTheatre, necom, ponte, renaissance, yamoussoukro } from './landmark-africa.js';
+import { humayun, jamaMasjid, tajMahal } from './landmark-mughal.js';
+import { indiaGate, lahoriGate, lotusTemple, qutubMinar, rashtrapati } from './landmark-delhi.js';
+import { antilia, csmt, gatewayOfIndia, tajPalace } from './landmark-mumbai.js';
+import { badshahi, boudhanath, charminar, faisalMosque, harmandir, jatiyaSangsad, lotusTower, mazarQuaid, minarPakistan, victoriaMemorial } from './landmark-south-asia.js';
 import { usCapitol, washingtonMonument } from './landmark-washington.js';
 
 const TAU = 2 * Math.PI, sides = [-1, 1];
@@ -825,6 +829,10 @@ const build = {
   'cairo-tower': cairoTower, 'muhammad-ali': muhammadAli, 'hassan-ii': hassanII, zaytuna, 'djamaa-el-djazair': djamaa, 'maqam-echahid': maqam,
   'necom-house': necom, 'national-theatre': nationalTheatre, kicc, 'hillbrow-tower': hillbrow, 'ponte-city': ponte,
   'cape-town-stadium': capeTownStadium, 'clock-tower': clockTower, yamoussoukro, 'renaissance-monument': renaissance,
+  'taj-mahal': tajMahal, humayun, 'jama-masjid': jamaMasjid, 'qutub-minar': qutubMinar, 'india-gate': indiaGate, 'lotus-temple': lotusTemple, 'lahori-gate': lahoriGate, rashtrapati,
+  'gateway-of-india': gatewayOfIndia, csmt, 'taj-palace': tajPalace, antilia,
+  badshahi, 'minar-e-pakistan': minarPakistan, 'mazar-e-quaid': mazarQuaid, 'faisal-mosque': faisalMosque, 'harmandir-sahib': harmandir,
+  charminar, 'victoria-memorial': victoriaMemorial, 'jatiya-sangsad': jatiyaSangsad, 'lotus-tower': lotusTower, boudhanath,
   liberty, 'one-wtc': worldTrade,
   'empire-state': empireState, chrysler,
   'us-bank-tower': usBankTower, 'wilshire-grand': wilshireGrand, 'crypto-arena': cryptoArena,
