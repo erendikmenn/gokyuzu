@@ -11,6 +11,7 @@
 //        pair: a whole flight from the first city's `from` to its `dest` (ICAO), gate to gate, job.rate × in the cruise; job.pick: runway picked on the map
 // versions are folders of <base>/surum (version.sh). Results: <base>/sonuc/<B>/<name>/ with log.txt, the tool's own files and job.json (exit code, missing
 // files, who else used the machine). Survey measures A and B in turn (A B B A …), everything else B alone.
+// job.alternate (survey): A B A B … instead. job.clock (Windows, AMD card): the card's own clock, temperature and power every 2 s, into clock.csv (card-clock.ps1)
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,7 +46,7 @@ function surveyPlan() {
   const pages = [], poses = (c) => { const h = c.hdg ?? 45, p = { lat: c.lat, lon: c.lon }; return [
     { id: 'alcak', ...p, hdg: h, back: 1200, agl: 130, v: 120, ms: 15000 }, { id: 'orta', ...p, hdg: h + 90, back: 2500, agl: 450, v: 160, ms: 15000 },
     { id: 'hizli', ...p, hdg: h, back: 10000, agl: 600, v: 250, ms: 40000 }, { id: 'duran', ...p, hdg: h, back: 700, agl: 90, v: 0, ms: 8000 }]; };
-  const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 ? ['B', 'A'] : ['A', 'B'])).flat(), n = {};
+  const turn = Array.from({ length: job.reps || 2 }, (_, i) => (i % 2 && !job.alternate ? ['B', 'A'] : ['A', 'B'])).flat(), n = {};
   for (const c of job.cities) for (const k of turn) { const key = c.id + k; n[key] = (n[key] || 0) + 1; pages.push({ id: `${c.id}-${k}${n[key]}`, base: URLS[k], map: 'world', spawn: '', aircraft: c.aircraft || 'f16', ...(job.phone ? { quality: 'auto', w: 844, h: 390, dpr: 3, touch: true, cpu: 4 } : { quality: job.quality, w: 1920, h: 1080, dpr: 1 }), extra: `&live=0&from=${c.from}${job.phone ? '&device=phone&touch=1' : ''}${c.extra?.[k] || ''}`, ...(c.init?.[k] ? { init: c.init[k] } : {}), timeout: 240000, settle: 45000, ...(job.pin ? { pr: job.pin } : {}), ...(job.trace ? { trace: job.trace } : {}), ...(job.stacks ? { stacks: 1 } : {}), poses: c.poses ? c.poses.map((p) => ({ lat: c.lat, lon: c.lon, hdg: c.hdg, ...p })) : poses(c) }); }
   return { base: URLS.B, label: '', gpu: job.card || 'default', browser: {}, pages };
 }
@@ -70,6 +71,7 @@ if (world) for (const st of new Set(servers.map((s) => (job.stages?.[s.key] ? pa
   const f = path.join(out, 'cities.json'); fs.writeFileSync(f, JSON.stringify(job.cities)); let t; try { t = execFileSync(process.execPath, [path.join(here, 'blocks.mjs'), st, f, '--check', path.join(base, 'bloklar.json')], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 24 }); } catch (e) { t = String(e.stdout || e.message); lack.push(t.trim()); } say(`data ${path.basename(st)}: ${t.trim()}`);
 }
 if (lack.length) { meta.lack = lack; meta.code = 5; fs.writeFileSync(path.join(out, 'job.json'), JSON.stringify(meta, null, 1)); say('DATA MISSING, not started'); process.exit(5); }
+const clock = WIN && job.clock && spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'card-clock.ps1'), path.join(out, 'clock.csv')], { stdio: 'ignore', windowsHide: true });
 for (let i = 0; i < tries; i++) {
   if (!job.anyway) await quiet(); const t0 = Date.now(), todo = T[job.kind](), list = Array.isArray(todo[0]) ? todo : [todo]; if (i && job.kind === 'survey') list[0].push('--again');
   say(`${job.name} (${job.kind}), try ${i + 1}`); const fd = fs.openSync(logFile, 'a'), seen = []; code = 0;
@@ -81,7 +83,7 @@ for (let i = 0; i < tries; i++) {
   const disturbed = timed && (med > 200 || p90 > 400 || busy > 0.05); meta.runs.push({ secs: Math.round((Date.now() - t0) / 1000), code, othersCpu: Math.round(med), othersP90: Math.round(p90), busyShare: +busy.toFixed(2), disturbed });
   if (!disturbed) break; say(`disturbed (others ${Math.round(med)} %, p90 ${Math.round(p90)} %, busy ${busy.toFixed(2)})`);
 }
-for (const s of servers) if (s.log) fs.writeFileSync(path.join(out, `istek-${s.key}.jsonl`), s.log.map((l) => JSON.stringify(l)).join('\n') + '\n');
+if (clock) clock.kill(); for (const s of servers) if (s.log) fs.writeFileSync(path.join(out, `istek-${s.key}.jsonl`), s.log.map((l) => JSON.stringify(l)).join('\n') + '\n');
 meta.missing = Object.fromEntries(servers.map((s) => [s.key, [...s.missing].sort((a, b) => b[1] - a[1]).slice(0, 40)])); meta.ended = new Date().toISOString();
 const asked = Object.values(meta.missing).flat().filter(([f]) => /\/map\/[0-9a-f]{24}\.bin$/.test(f)); if (asked.length) { say(`DATA MISSING: ${asked.length} blocks were asked for and are not here`); code ||= 5; } meta.code = code;
 fs.writeFileSync(path.join(out, 'job.json'), JSON.stringify(meta, null, 1)); say(`ended with ${code}`);
