@@ -71,14 +71,15 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   let asked = 0, card = null;
   registry.world = { id: 'world', mapImage: async () => { asked++; return card; } };
   useMap('world');
-  const g = open('a320neo', MAPS[0]), picture = (r) => ({ img: new Canvas(), meta: { width: 300, height: 150, minX: -r, maxX: r, minZ: -r, maxZ: r } });
-  g.map.close(); const before = asked;
-  const sheet = { geo: { lon: 0, lat: 0 }, axes: [1, 0, 0, 1, 2000, -9000], image: async () => { await turn(); return picture(60000); } };
+  const g = open('a320neo', MAPS[0]), picture = (r) => ({ img: new Canvas(), meta: { width: 300, height: 150, minX: -r, maxX: r, minZ: -r, maxZ: r, opaque: true } });
+  await turn(); g.map.close(); const before = asked;
+  const sheetAt = (x, z) => ({ geo: { lon: 0, lat: 0 }, axes: [1, 0, 0, 1, x, z], image: async () => { await turn(); return picture(60000); } });
+  let sheet = sheetAt(2000, -9000);
   g.world.terrain = { chartAt: () => sheet };
   g.map.open(); for (let k = 0; k < 4; k++) { g.frame(); await turn(); }
   const inside = asked; for (let k = 0; k < 4; k++) { g.frame(); await turn(); }
   check('J on the world map: no card under a sheet that fills the view', asked === before && inside === before, `${before} ${inside} ${asked}`);
-  sheet.axes = [1, 0, 0, 1, 400000, 400000]; asked = 0;
+  sheet = sheetAt(400000, 400000); asked = 0;
   g.map.close(); g.map.open(); for (let k = 0; k < 5; k++) { g.frame(); await turn(); }
   check('... beside the sheet it is asked for, not in every frame', asked === 1, `${asked}`);
   card = picture(30000);
