@@ -279,10 +279,10 @@ export function museuDoAmanha(m) {
   // Glazed hall below, between z -84 and 84, on a stone base.
   const hall=(k,q=[-84,-40,0,40,84])=>[...q.map(z=>[X(z)+S(z)[1]*k,z]),...q.toReversed().map(z=>[X(z)-S(z)[1]*k,z])];
   prism(m,hall(.86),1.2,4.6,stone,stone);
-  const ring=y=>hall(.8).map(([x,z])=>[x,typeof y==='number'?y:S(z)[2]+2.4,z]);
+  const ring=y=>hall(.8).map(([x,z])=>[x,typeof y==='number'?y:S(z)[2]+.5,z]);
   m.skin(ring(4.6).reverse(),ring('roof').reverse(),glass,false);
-  for(const e of sides){const q=S(84*e),y=q[2]+2.4,k=q[1]*.8,t=[[X(84*e)-k,y,84*e],[X(84*e)+k,y,84*e],[X(84*e),q[3]-.5,84*e]];face(glass,...(e>0?t:t.reverse()));}
-  if(detail)for(const s of sides)for(let i=0;i<=20;i++){const z=-84+i*8.4,q=S(z);beam([X(z)+s*q[1]*.82,4.6,z],[X(z)+s*q[1]*.82,q[2]+2.2,z],.18,steel);}
+  for(const e of sides){const q=S(84*e),y=q[2]+.5,k=q[1]*.8,t=[[X(84*e)-k,y,84*e],[X(84*e)+k,y,84*e],[X(84*e),q[3]-2.9,84*e]];face(glass,...(e>0?t:t.reverse()));}
+  if(detail)for(const s of sides)for(let i=0;i<=20;i++){const z=-84+i*8.4,q=S(z);beam([X(z)+s*q[1]*.82,4.6,z],[X(z)+s*q[1]*.82,q[2]+.6,z],.18,steel);}
   // Gardens with palms at both ends of the pier.
   for(const q of [[[12,-152],[20,-152],[21.4,-96],[17,-96]],[[9.6,104],[12.2,98],[6,128],[1.4,150],[-1,150],[3.4,128]]])prism(m,q,1.3,1.7,green,green);
   for(const [x,z] of detail?[[15,-147],[17.5,-138],[16,-128],[19,-118],[18,-107],[9,110],[7,120],[3.6,134],[1,144]]:[]) {
