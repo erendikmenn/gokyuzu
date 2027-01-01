@@ -416,7 +416,7 @@ for(const [lat,lon,plan,name,least,most] of [[51.4965,-.151,{},'uk_stucco',.7,.9
 for(const r of regions)for(const name of r.lowRise??[])assert.ok(r.named[name]&&!r.modern.some(w=>w.name===name),name);
 for(const [lat,lon,name] of [[24.805,67.06,'indus_kothi'],[33.71,73.06,'indus_kothi'],[28.6,77.212,'north_india_colonnade'],[7.293,80.637,'sri_lanka_bungalow']]) {
   assert.ok(part(town(lat,lon,{height:6}),s=>s.wall.name===name)>.2,name+' on two storeys');
-  for(const zone of ['residential','commercial','school'])for(const height of [11,16,28])assert.equal(part(town(lat,lon,{height,zone}),s=>s.wall.name===name),0,name+' at '+height+' m');
+  for(const use of [{},{zone:'commercial'},{tags:{building:'school'}}])for(const height of [11,16,28])assert.equal(part(town(lat,lon,{height,...use}),s=>s.wall.name===name),0,name+' at '+height+' m');
 }
 {
   // Half a front fits a narrow house. A shared cell keeps its exact scale.
