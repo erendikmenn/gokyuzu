@@ -106,5 +106,8 @@ const map = new THREE.Texture();
   const got = await Promise.race([compileSeen(r, all, null, new THREE.Scene()), new Promise((go) => setTimeout(go, 5000, 'late'))]);
   check('every side is linked before the first draw, and one that was given back holds nobody up', got === all && back.n < 0, String(back.n));
   check('the program of something else is not waited for', got === all && other.n === 1e9, String(other.n));
+  let n = 0; const caster = mesh(std()); caster.castShadow = true;      // (the depth materials are everybody's: three's own wait)
+  const s = { ...r, isWebGLRenderer: true, shadowMap: { enabled: true }, getRenderTarget: () => null, setRenderTarget() {}, properties: { get: () => ({ programs: new Map([['other', other]]) }) }, compileAsync: async () => { n++; } };
+  check('nor somebody else\'s shadow', await Promise.race([compileShadows(s, group(caster), null, new THREE.Scene()).then(() => 'there'), new Promise((go) => setTimeout(go, 2000, 'late'))]) === 'there' && n === 1);
 }
 process.exit(failed ? 1 : 0);
