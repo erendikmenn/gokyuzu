@@ -24,7 +24,7 @@ for (const [id,preset,key,reply] of [
 const o = {...order('f16','hava'),same:true};
 assert.equal(requestLine(o),'repeat');
 assert.deepEqual(exchange('request',{...o, updated:true})[0].keys,['amend','repeat']);
-assert.deepEqual(exchange('request',o,true).map(t=>t.keys),[['park','repeat']]);
+assert.deepEqual(exchange('request',o,true).map(t=>t.keys),[['park','repeat'],['repeatCopy']]);
 assert.deepEqual(exchange('cancel',o).map(t=>t.keys),[['withdraw'],['cancel']]);
 console.log('PASS six quick loads, precise counts, custom categories, same, updated, parked and cancelled calls');
 
@@ -88,7 +88,16 @@ try {
   radio.play(exchange('loaded',o),true);
   plays.at(-1).end();
   radio.update(.5);
+  assert.equal(captions.at(-1).readback,true);
+  assert.deepEqual(captions.at(-1).list,o.list);
+  radio.update(.1);
+  const reply = plays.at(-1);
+  radio.play(exchange('loaded',o),true);
+  assert.equal(reply.cut,false);
+  reply.end();
+  radio.update(.5);
   assert.deepEqual(captions.at(-1).keys,['ready']);
+  assert.equal(captions.some(turn=>turn.keys.includes('hold')),false);
   radio.stop();
   assert.equal(radio.active,false);
 } finally { globalThis.fetch = previous; }

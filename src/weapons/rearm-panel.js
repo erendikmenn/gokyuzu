@@ -63,7 +63,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce 
   function notify(event, order, view) {
     const parked = event === 'request' && view.onGround && atBase(order.base, view.position);
     // A parked pilot can request service and start loading in the same frame.
-    // Preserve that first transmission and suppress the stale inbound reply.
+    // Let both speakers finish before announcing the latest service state.
     radio.play(exchange(event,order,parked), event === 'loading' || event === 'loaded');
   }
   const service = rearmService({ world:state.world, map:activeMap(), deliver, notify });

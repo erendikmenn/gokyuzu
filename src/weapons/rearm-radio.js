@@ -74,9 +74,12 @@ export function rearmRadio(audio, caption, send = transmit) {
     current = { ...turn, delay:0, left:Math.max(2.6,span(turn.keys)+.3), textOnly:silent() || !turn.keys.length };
     caption(turn);
   }
-  function play(turns, finishPilot = false) {
-    if (finishPilot && current?.role === 'Pilot') {
-      waiting.splice(0,waiting.length,...turns);
+  function play(turns, serviceUpdate = false) {
+    // A parked aircraft may finish loading before the controller finishes
+    // reading back a long list. Supersede queued service reports only.
+    if (serviceUpdate && (current?.role === 'Pilot' || current?.readback)) {
+      const reply = waiting.filter(turn => turn.readback);
+      waiting.splice(0,waiting.length,...reply,...turns);
       return;
     }
     stop();

@@ -41,5 +41,5 @@ export function exchange(event, order, parked = false) {
     ['f16air','f4air','kaanair','air'].includes(load) ? 'airCopy' :
     ['f16strike','kaanstrike','mixed'].includes(load) ? 'strikeCopy' : 'copyAll';
   const request = pilot([parked ? 'park' : order.updated ? 'amend' : 'inbound',load],order.list);
-  return parked ? [request] : [request,ground(answer)];
+  return [request,{...ground(answer,order.list),readback:true}];
 }
