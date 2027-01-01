@@ -32,10 +32,10 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   sync();
   try { const s = JSON.parse(tab.getItem(STEP) || 'null'); if (s && now() - s.at < STEP_MS) step = s; } catch { /* asks for another code */ }
 
-  async function ask(what, body) {
+  async function ask(what, body, wait = waitMs) {
     let r, answer;
     try {
-      r = await get(url, { method: 'POST', headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${what}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(waitMs) });
+      r = await get(url, { method: 'POST', headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${what}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(wait) });
       const text = await r.text(); try { answer = JSON.parse(text); } catch { answer = {}; }      // (some answers are empty)
     } catch { throw fail('line'); }
     if (r.ok) return answer;
@@ -92,7 +92,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       const code = String(text).replace(/\D/g, '');
       if (!step) throw fail('old-code');
       if (step.kind === 'new') {
-        const { email } = step, confirm = (session) => ask('ConfirmSignUp', { ClientId: client, Username: email, ConfirmationCode: code, ...(session && { Session: session }) });
+        const { email } = step, confirm = (session) => ask('ConfirmSignUp', { ClientId: client, Username: email, ConfirmationCode: code, ...(session && { Session: session }) }, 2 * waitMs);
         // (the code outlives its session; and an address that is proved already, its answer lost on the way, needs no proof again)
         if (!step.proof) {
           let a; try { a = await confirm(step.session); } catch (e) { if (e.type !== 'NotAuthorizedException') throw e; a = step.session ? await confirm().catch((x) => { if (x.type !== 'NotAuthorizedException') throw x; return {}; }) : {}; }
@@ -103,7 +103,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
         go({ email, name: step.name, kind: 'in', session: b.Session }); return false;
       }
       try {
-        const a = await ask('RespondToAuthChallenge', { ClientId: client, ChallengeName: 'EMAIL_OTP', Session: step.session, ChallengeResponses: { USERNAME: step.email, EMAIL_OTP_CODE: code } });
+        const a = await ask('RespondToAuthChallenge', { ClientId: client, ChallengeName: 'EMAIL_OTP', Session: step.session, ChallengeResponses: { USERNAME: step.email, EMAIL_OTP_CODE: code } }, 2 * waitMs);      // (the pool sets a new password first, proved.mjs)
         if (!a.AuthenticationResult) { go({ ...step, session: a.Session || step.session }); throw fail('code'); }
         await named(a.AuthenticationResult); return true;
       } catch (e) { if (e.type === 'NotAuthorizedException') go(null); throw e; }

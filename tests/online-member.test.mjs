@@ -153,6 +153,6 @@ await later(); cut = true; { const p = drop.onclick(); assert.equal(drop.textCon
 field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç');
 drop = dropper(); await drop.onclick(); await later(); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(await r, null);
 r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
-assert.ok(waits.length > 20 && Math.max(...waits) < 8000, 'every question is given up before the line to the room is');
+assert.ok(waits.length > 20 && waits.every((ms) => ms <= 10000) && waits.filter((ms) => ms > 5000).length < 20, 'every question is given up, all but the codes before the line to the room is');
 console.log('online-member ok');
 process.exit(0);

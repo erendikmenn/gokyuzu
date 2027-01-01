@@ -206,6 +206,9 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
     m('n2').enter({ room: w.room, reopen: { ...told, away: [sha1('own')] } }); assert.ok(m('n3').enter({ room: w.room }).players.some((p) => p.name === 'own'), 'nor by anybody else\'s');
     // those who mark themselves do not push the owner's out
     for (let i = 0; i < 10; i++) { m(`p${i}`).enter({ room: w.room, reopen: { ...told, away: [sha1(`p${i}`)] } }); } assert.equal(m('p3').enter({ room: w.room }).why, 'sent-away'); }
+  { rooms = createRooms({ now: () => t }); const o = m('own'), w = o.enter({ create }), xw = m('bad').enter({ room: w.room }), list = () => o.texts.findLast((q) => q.reopen).reopen.away; o.say({ type: 'away', slot: xw.slot, name: 'bad' }); const [real] = list(), digest = (id) => createHash('sha256').update(`${w.reopen.secret.length}:`).update(w.reopen.secret).update(`${id.length}:`).update(id).digest('base64url').slice(0, 16);
+    m('help').enter({ room: w.room, reopen: { ...w.reopen, away: Array.from({ length: 10 }, (_, i) => digest(`q${i}`)) } }); for (let i = 0; i < 10; i++) assert.equal(m(`q${i}`).enter({ room: w.room }).why, 'sent-away'); m('help2').enter({ room: w.room, reopen: { ...w.reopen, away: junk(9) } }); assert.equal(list()[0], real, 'first of all still');
+    rooms.forget(w.room); m('bad').enter({ room: w.room, reopen: { ...w.reopen, away: junk(4) } }); assert.equal(m('own').enter({ room: w.room, key: w.key, reopen: { ...w.reopen, away: [real] } }).reopen.away[0], real, 'whoever holds the key before all others'); }
   rooms = createRooms({ now: () => t }); { const again = m('ada'); again.enter({ ...back, reopen: told, key: r.key }); }
   // whoever opened it does not come: after a while it is the first one's
   rooms.forget(r.room); const first = m('ece'); assert.equal(first.enter({ ...back, reopen: told }).owner, -1); t += HOLD_MS + 1; rooms.tick(); assert.equal(first.texts.at(-1).owner, 0);

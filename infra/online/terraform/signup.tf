@@ -205,10 +205,11 @@ resource "aws_lambda_permission" "proved" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "proved" {
-  alarm_name          = "${var.name}-proved"
-  alarm_description   = "Somebody proved their address and no new password was set: sign-ups fail, or a stranger's password stayed."
+  for_each            = toset(["Errors", "Throttles"])
+  alarm_name          = "${var.name}-proved-${lower(each.key)}"
+  alarm_description   = "Somebody proved their address and no new password was set: signing in fails, or a stranger's password stayed. The function's log names the member; see docs/arch/online-server.md."
   namespace           = "AWS/Lambda"
-  metric_name         = "Errors"
+  metric_name         = each.key
   dimensions          = { FunctionName = aws_lambda_function.proved.function_name }
   statistic           = "Sum"
   period              = 300
