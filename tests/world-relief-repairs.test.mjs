@@ -16,9 +16,15 @@ const page=metres=>new Uint16Array(1200*1200).fill(toHalfFloat(metres));
 const cell=([lat,lon])=>[Math.floor(lon+180),Math.floor(90-lat)];
 const centre=([lat,lon],[x,y])=>[(lon+180-x)*1200,(90-lat-y)*1200,north*Math.cos(lat*Math.PI/180)];
 assert.deepEqual(repairs.map(r=>r[4]),[46,48,39,26,10.5,10],'street level at the six places');
+// Metres from a point to the plan of a landmark. Flinders Street Station is
+// 300 m long and needs its repair 80 m from the middle.
+const outside=({lat,lon,bearing,bounds},r)=>{
+  const a=bearing*Math.PI/180,e=(r[1]-lon)*Math.cos(lat*Math.PI/180)*111195,s=(lat-r[0])*111195;
+  return Math.hypot(Math.max(0,Math.abs(e*Math.cos(a)+s*Math.sin(a))-bounds[0]),Math.max(0,Math.abs(s*Math.cos(a)-e*Math.sin(a))-bounds[1]));
+};
 for(const r of repairs) {
   // A mistyped place would level a neighbourhood that needs no repair.
-  assert.ok(landmarkSites.some(s=>distanceM(s,{lat:r[0],lon:r[1]})<50),'a landmark stands at '+r.slice(0,2));
+  assert.ok(landmarkSites.some(s=>outside(s,r)<20),'a landmark stands at '+r.slice(0,2));
   const [,,flat,slope,level]=r,c=cell(r),[u,v,east]=centre(r,c),data=repairRelief(page(level+40),...c);
   const at=(e,s)=>fromHalfFloat(data[Math.round(v+s/north)*1200+Math.round(u+e/east)]);
   assert.ok(Math.abs(at(0,0)-level)<.1,'level in the middle');
