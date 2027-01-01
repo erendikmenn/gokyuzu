@@ -10,7 +10,8 @@ HOST=$(sed -n 's/^host *= *"\(.*\)"/\1/p' "$VARS"); REGION=$(sed -n 's/^region *
 BUCKET=$(terraform -chdir=$TF output -raw bucket); GROUP=$(terraform -chdir=$TF output -raw group)
 if [ "${1:-}" != --even-with-players ]; then
   ROOMS=$(curl -sf -m 8 "https://$HOST/health" | sed -n 's/.*"rooms":\([0-9]*\).*/\1/p' || true)
-  [ "${ROOMS:-0}" = 0 ] || { echo "$ROOMS rooms are open: later, or --even-with-players"; exit 1; }
+  [ -n "$ROOMS" ] || { echo "https://$HOST/health gives no answer, so who is flying is not known: --even-with-players to go on"; exit 1; }
+  [ "$ROOMS" = 0 ] || { echo "$ROOMS rooms are open: later, or --even-with-players"; exit 1; }
 fi
 OUT=$(mktemp -d); trap 'rm -r "$OUT"' EXIT
 node infra/online/build.mjs "$OUT/server.mjs"
@@ -18,7 +19,8 @@ aws s3 cp "s3://$BUCKET/releases/server.mjs" "s3://$BUCKET/releases/old/$(date -
 aws s3 cp "$OUT/server.mjs" "s3://$BUCKET/releases/server.mjs" --region "$REGION" --only-show-errors
 ID=$(aws autoscaling describe-auto-scaling-groups --region "$REGION" --auto-scaling-group-names "$GROUP" --query 'AutoScalingGroups[0].Instances[?LifecycleState==`InService`]|[0].InstanceId' --output text)
 [ "$ID" != None ] || { echo "no machine is running: the next one starts with this version"; exit 0; }
-CMD=$(aws ssm send-command --region "$REGION" --instance-ids "$ID" --document-name AWS-RunShellScript --parameters 'commands=["/usr/local/bin/online-update"]' --query Command.CommandId --output text)
+# (the agent makes its region out of the zone's name, and a Local Zone's name gives one that does not exist)
+CMD=$(aws ssm send-command --region "$REGION" --instance-ids "$ID" --document-name AWS-RunShellScript --parameters "commands=[\"AWS_REGION=$REGION AWS_DEFAULT_REGION=$REGION /usr/local/bin/online-update\"]" --query Command.CommandId --output text)
 aws ssm wait command-executed --region "$REGION" --command-id "$CMD" --instance-id "$ID"
 for _ in $(seq 20); do curl -sf -m 5 "https://$HOST/health" && { echo; exit 0; }; sleep 2; done
 echo "it does not answer at https://$HOST/health"; exit 1
