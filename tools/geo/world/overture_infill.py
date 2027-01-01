@@ -66,6 +66,7 @@ def usual(storeys, lon, lat, least=12):
     """Lower and upper quarter of the known storeys around a tile."""
     k = 111200*math.cos(math.radians(lat))
     near = sorted((math.hypot((a-lon)*k, (b-lat)*111200), n) for a, b, n in storeys)
+    near = [v for v in near if v[0] < 15000]
     # The nearest ones within 1.5 km. A town with too few is taken as a whole.
     close = [n for d, n in near if d < 1500]
     floors = close if len(close) >= least else [n for _, n in near]

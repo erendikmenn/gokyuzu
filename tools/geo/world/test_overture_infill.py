@@ -44,6 +44,8 @@ class Overture(unittest.TestCase):
         self.assertEqual(oi.usual(near+[(1, 0, 40)]*99, 0, 0), (3, 3), 'far towers do not count')
         self.assertEqual(oi.usual([(0, 0, 40)]*50, 0, 0), (5, 5), 'no tower from a guess')
         self.assertEqual(oi.usual([(0, 0, 9)]*3, 0, 0), (2, 3), 'too few to tell')
+        self.assertEqual(oi.usual([(1, 0, 5)]*50, 0, 0), (2, 3), 'another town')
+        self.assertEqual(oi.usual([(.1, 0, 4)]*50, 0, 0), (4, 4), 'the same town')
 
     def test_heights(self):
         got = {oi.height(square(i, 2*i), 200, (2, 5)) for i in range(200)}
