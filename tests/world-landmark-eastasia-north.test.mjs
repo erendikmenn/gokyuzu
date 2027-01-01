@@ -154,8 +154,10 @@ for(const detail of [false,true]) {
   // Meridian Gate: the main hall is 60 metres wide.
   const e=measure('meridian-gate',detail);close(e.hit([41,16,2],[-1,0,0]).x-e.hit([-41,16,2],[1,0,0]).x,60,1.2,'hall over the gate');
   for(const x of [-51,51]) {
-    for(const z of [20,41.5,62])close(e.roof(x,z),21.5,.5,'gallery on the arm');
-    for(const z of [0,83])close(e.roof(x,z),30.4,.8,'pavilion on the arm');
+    // Three metres beside the ridge and the finial.
+    const side=x+(x<0?3:-3);
+    for(const z of [20,41.5,62])close(e.roof(side,z),19.2,.3,'gallery on the arm');
+    for(const z of [0,83])close(e.roof(side,z),26,.5,'pavilion on the arm');
   }
   e.dispose();
 
@@ -175,7 +177,9 @@ for(const detail of [false,true]) {
   // Throne hall in Seoul: two tiers of 1.36 metres; the banquet hall is open below.
   const g=measure('gyeongbokgung',detail);
   close(g.roof(19.5,14),2.72,.1,'royal terrace');assert.ok(g.roof(0,-37.5)>7,'corridor closes the yard');assert.ok(g.roof(-95.8,-130)>21,'Gyeonghoeru');
-  assert.ok(g.hit([0,2.86,13.5],[0,0,-1]).z>5,'throne hall on its terrace');assert.ok(g.hit([-88.5,2,-127.4],[0,1,0]).y>5.5,'open under Gyeonghoeru');g.dispose();
+  assert.ok(g.hit([0,2.86,13.5],[0,0,-1]).z>5,'throne hall on its terrace');assert.ok(g.hit([-88.5,2,-127.4],[0,1,0]).y>5.5,'open under Gyeonghoeru');
+  for(const [x,z,y] of [[-1,-58,13.6],[0,90,17],[54,26,7.6],[-54,26,7.6],[33,90,7.6],[-33,90,7.6]])close(g.roof(x,z),y,.3,'hall or corridor of Gyeongbokgung at '+x+' '+z);
+  g.dispose();
 
   // MahaNakhon: 39.4 metres square under the spiral, less at the top.
   const k=measure('maha-nakhon',detail);
