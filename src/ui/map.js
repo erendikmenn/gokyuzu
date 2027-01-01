@@ -365,7 +365,7 @@ export function createNavMap({ hud, route }) {
   const frame = createChartFrame();
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
   const navHeading=(degrees,p)=>pad3(degrees+(world?.runways?.headingOffset?.(p.x,p.z)||0));
-  let localChart, localImage, overview, wideSheet, wideImage, requestedWide, reopened=false;
+  let localChart, localImage, localComing=false, overview, wideSheet, wideImage, requestedWide, reopened=false;
   const airportInfo = code => localChart?.airportNames?.[code] || AIRPORTS[code];
   function cancelWide(){
     if (requestedWide?.cancel?.()) requestedWide = null;
@@ -402,9 +402,15 @@ export function createNavMap({ hud, route }) {
       tiles.setWorld(chart || world);
       chartRevision++;
     }
-    if(chart && (changed || repair || retryEmpty)) loadBayMap(chart.image).then(img=>{
-      if(localChart===chart) { localImage=img; sourceChart=null; chartRevision++; dirty=true; }
-    });
+    if(!chart)localComing=false;
+    if(chart && (changed || repair || retryEmpty)) {
+      localComing=true;
+      // (one that never comes must not keep the card below it away)
+      setTimeout(()=>{if(localChart===chart&&localComing){localComing=false;chartRevision++;dirty=true;}},3000);
+      loadBayMap(chart.image).then(img=>{
+        if(localChart===chart) { localComing=false; localImage=img; sourceChart=null; chartRevision++; dirty=true; }
+      });
+    }
   }
   // Feather only the J overlay, never the original menu or navigation
   // assets. Cache one masked image while zooming; no per-frame readbacks.
@@ -446,17 +452,24 @@ export function createNavMap({ hud, route }) {
     tiles.draw(...args);
     c.restore();
   }
-  let base = null, baseName = '', baseLoading = false;                // { img, meta } baked bay map (maps hook: of the flight's map)
+  let base = null, baseName = '', baseLoading = false, baseAsked = false;   // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
   function loadBase(name) {
     const atlas=activeMap().routeChart;
     overview?.cancel?.();
     overview=null;
     if(atlas) atlas().then(m=>{if(baseName===name){overview=m; chartRevision++;dirty=true;}});
-    baseName = name; base = null; baseLoading = true; chartRevision++;
+    baseName = name; base = null; baseLoading = baseAsked = false; chartRevision++;
+    if (typeof name !== 'function') readBase();
+  }
+  // The world's card is drawn by the page itself, and the sheet
+  // of the small map mostly hides it: only for a view which that does not fill, and once.
+  function readBase() {
+    const name = baseName;
+    baseLoading = baseAsked = true;
     loadBayMap(name).then((m) => { if (baseName === name) { base = m; baseLoading = false; chartRevision++; dirty = true; } });
-  }   // (first asked for by setFlight: the flight's map is known then; one that failed again when the map is opened, not by
-  //      draw(), which would ask in every frame)
+  }   // (a picture is first asked for by setFlight: the flight's map is known then; one that failed again when the map is
+  //      opened, not in every frame)
   // Multiple pages arrive within a few frames. Updating symbols must not
   // wait for them, nor should every page trigger another full raster pass.
   let pendingTiles = false, nextPaint = 0;
@@ -1209,9 +1222,10 @@ export function createNavMap({ hud, route }) {
       c.restore();
     }
     if(!localChart) tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
-    if (!inside && base && !(localImage && wideSheet && s<.032)) {
-      const m = base.meta;
-      c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
+    if (!inside && !(localImage && wideSheet && s<.032)) {
+      const m = base?.meta;
+      if (m) c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
+      else if (isOpen && !baseAsked && !localComing) readBase();
     }
     const at=isOpen && surveyFrame(localChart,requestedWide,localImage?.meta,bounds,s);
     if(!at)survey.pause();
@@ -1562,7 +1576,7 @@ export function createNavMap({ hud, route }) {
     open(src = 'key') {
       if (isOpen || !flight) return;                     // only in flight (J is live in the menu too)
       isOpen = true;
-      if (!base && !baseLoading) baseName = '';
+      if (!base && baseAsked && !baseLoading) baseName = '';
       // A failed HUD sheet can recover without moving the aircraft.
       // The terrain still deduplicates reads if one is in progress.
       if (localChart?.geo && !localImage) localChart = null;
