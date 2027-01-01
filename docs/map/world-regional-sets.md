@@ -129,7 +129,7 @@ Chiang Khan, Chiang Khong ve Ko Lipe kasabaları da ortak dokularda kalır.
 
 Latin Amerika'nın kara sınırları da Natural Earth 1:10m çizgileridir ve seksenden çok sınır kasabasında kare ortasına göre
 ayarlandı. Meksika kayıtta ABD'den sonra gelir, Rio Grande'nin kuzeyi Roma dışında ABD setlerinde kalır. Aynı kareyi paylaşan ikiz kasabalardan
-Chuí Uruguay'ın, Bernardo de Irigoyen ve Capitán Bado Brezilya'nın, Villazón Arjantin'in setini; Ponta Porã ve Ciudad Hidalgo ortak dokuları giyer. Şili, Peru, Kolombiya ve
+Chuí Uruguay'ın, Bernardo de Irigoyen, Capitán Bado ve Alba Posse Brezilya'nın, Villazón ile Santo Antônio do Sudoeste Arjantin'in, Otay Mesa'nın sınır boyu Meksika'nın setini; Ponta Porã ve Ciudad Hidalgo ortak dokuları giyer. Şili, Peru, Kolombiya ve
 bölgenin öbür ülkelerinin henüz seti yoktur.
 
 ## Nasıl çalışır
