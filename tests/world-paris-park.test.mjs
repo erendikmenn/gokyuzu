@@ -188,10 +188,35 @@ for(const night of [0,1]) {
   utm.fwd=(f=>(lon,lat)=>{const [a,b]=f(lon,lat);return [a,b-700];})(utm.fwd);
   park.reproject();
   // A jump while it is half built, and leaving then.
+  const comes=()=>{
+    let n=0;
+    most=0;
+    while(!seen()&&n<20){n++;fly(1500);}
+    assert.ok(most<=900,'trees placed in one frame after a jump: '+most);
+    return n;
+  };
   fly(9600);fly(8600,3);
   assert.equal(scene.children.length,0);
+  assert.ok(comes()>1);
+  // A jump from afar: some frames later, and never half.
+  fly(90000);
+  assert.ok(comes()<=12);
+  // In view it does not go away for a new origin, nor for two in a row.
+  park.reproject();park.reproject();
   fly(1500);
   assert.ok(seen());
+  // That holds for the park which was in view, not for the next one.
+  park.reproject();
+  fly(90000);
+  assert.ok(comes()>1);
+  fly(1500,1,4900);
+  park.reproject();
+  assert.ok(comes()>1,'hidden above it was not in view');
+  // Behind the loading screen nobody waits for a frame.
+  ctx.playable=false;
+  fly(90000);fly(1500);
+  assert.ok(seen());
+  ctx.playable=true;
   fly(9600);fly(8600,3);fly(20000);fly(9400,20);
   assert.equal(scene.children.length,0);
   assert.equal(gone,0);
@@ -218,7 +243,7 @@ for(const night of [0,1]) {
     at(20000);
     assert.ok(!trees());
     assert.ok(asked.some(o=>o.children?.some(m=>m.isInstancedMesh)),'linked ahead');
-    at(3000);
+    for(let i=0;i<12;i++)at(3000);
     assert.ok(Math.abs(trees().position.x)<5);
     shift=5000;
     terrain.reproject();
