@@ -543,19 +543,19 @@ düzeylidir, sayfalarında uzak düzey ve ölçü kaynağı yoktur. Kurtarıcı 
 - **Casa Rosada**: plan ve kotlar haritadan. **Kongre**: kubbe 80 m ([Vikipedi](https://en.wikipedia.org/wiki/Palace_of_the_Argentine_National_Congress)), İspanyolca sayfa 82 m yazar.
 - **Teatro Colón**: salon 28 m yüksek ([Vikipedi](https://en.wikipedia.org/wiki/Teatro_Col%C3%B3n)), sahne kulesi haritadan.
 - **Palacio Barolo**: 100 m, 22 kat ([Vikipedi](https://en.wikipedia.org/wiki/Palacio_Barolo)). Doğudaki bitişik komşusu da modeldedir.
-- **Kadın Köprüsü**: tabliye 6,2 m geniş, iğne 34 m ([Vikipedi](https://en.wikipedia.org/wiki/Puente_de_la_Mujer)). Boyu haritada 163 m, sayfada 170 m'dir, çizim haritaya uyar.
+- **Kadın Köprüsü**: tabliye 6,2 m geniş, iğne 34 m ([Vikipedi](https://en.wikipedia.org/wiki/Puente_de_la_Mujer)). Boyu haritada 163 m, sayfada 170 m'dir, çizim haritaya uyar. İğne tabliyenin kuzey kenarında durur, yürüyüş yolu yanından geçer.
 - **Kavanagh**: son kat 120 m ([Vikipedi](https://en.wikipedia.org/wiki/Kavanagh_Building)), direğiyle 132 m.
-- **La Bombonera**: üç dik tribün ve düz loca duvarı, ölçüler haritadan.
+- **La Bombonera**: mavi, sarı, mavi üç dik tribün ve düz loca duvarı. Ölçüler haritadan, renkler uydu görüntüsündendir.
 
 ### Mexico City
 
 - **Metropolitan Katedrali**: 128 m uzun, kuleler 67 m ([Vikipedi](https://en.wikipedia.org/wiki/Mexico_City_Metropolitan_Cathedral)). Yanındaki Sagrario aynı modeldedir.
 - **Bellas Artes**: 53 m ([Vikipedi](https://es.wikipedia.org/wiki/Palacio_de_Bellas_Artes_(Ciudad_de_M%C3%A9xico))).
 - **Bağımsızlık Meleği**: 36 m sütun, 6,7 m heykel ([Vikipedi](https://en.wikipedia.org/wiki/Angel_of_Independence)). Heykelin yönü (63°) fotoğraflardan ve yollardan bulundu.
-- **Torre Latinoamericana**: çatı 166 m, direk ucu 182 m ([Vikipedi](https://en.wikipedia.org/wiki/Torre_Latinoamericana)).
-- **Devrim Anıtı**: 67 m ([Vikipedi](https://en.wikipedia.org/wiki/Monumento_a_la_Revoluci%C3%B3n)), dört yanı açıktır. **Museo Soumaya**: 46 m ([Vikipedi](https://en.wikipedia.org/wiki/Museo_Soumaya)).
+- **Torre Latinoamericana**: gövde 134 m'de biter, seyir katları 145 m'ye, taç 153 m'ye çıkar, kafes direğin ucu 182 m'dir. Ara kotlar fotoğraf oranındandır, haritanın parça kotları (160 ve 176 m) gerçeğe uymaz ([Vikipedi](https://en.wikipedia.org/wiki/Torre_Latinoamericana)).
+- **Devrim Anıtı**: 67 m ([Vikipedi](https://en.wikipedia.org/wiki/Monumento_a_la_Revoluci%C3%B3n)), dört yanı açıktır. **Museo Soumaya**: 46 m, kapısı ve merdiveni güney köşesindedir ([Vikipedi](https://en.wikipedia.org/wiki/Museo_Soumaya)).
 - **Azteca**: plan haritadan, yükseklik OSM'den. Kırmızı kuşak fotoğraftandır.
-- **Guadalupe**: yeni bazilikanın çatısı 42 m'de biter, haç 47 m'dedir; 1709 tarihli eski bazilika ayrı modeldir. Ölçüler haritadan ve fotoğraftandır.
+- **Guadalupe**: yeni bazilikanın çatısı 42 m'de biter, haç 47 m'dedir. Önü 108° ile güneydoğudaki meydana bakar, çatının tepesi merkezin 26 m arkasındadır (uydu görüntüsünden). 1709 tarihli eski bazilika ayrı modeldir. Ölçüler haritadan ve fotoğraftandır.
 - **Ulusal Saray** ve **Chapultepec Şatosu**: plan haritadan, kotlar OSM'den ve fotoğraf oranındandır. Saraydaki avlular açıktır.
 
 ## Dubai

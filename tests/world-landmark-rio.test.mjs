@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { checkLandmarks, checkRoofs } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
+import { checkStanding } from './world-landmark-standing.mjs';
 
 // The terrain of the game cuts both peaks off. The two models bring their
 // own rock: 704 m at the feet of the statue, 392 m on the Sugarloaf.
@@ -20,6 +21,13 @@ checkLandmarks({
 });
 // A tram of the bonde stands on the arches close by.
 checkLandmarks({'arcos-da-lapa':[21.3,2.4,0,8]});
+
+// The bell tower stands apart from the church, low wings around the stadium
+// and the pool of the hotel lie where the survey has them.
+checkRoofs('catedral-rio',[[-80.6,46,74]]);
+checkRoofs('copacabana-palace',[[48,15,.55],[68,10,4.6],[17,58,17.2],[-30,52,17.2]]);
+checkRoofs('maracana',[[95,-130,8],[-95,130,8],[45,158,8]]);
+checkStanding('cristo-redentor','pao-de-acucar','maracana','arcos-da-lapa','catedral-rio','museu-do-amanha','candelaria','copacabana-palace','theatro-municipal-rio','mac-niteroi','ponte-estaiada','theatro-municipal-sao-paulo');
 
 for(const detail of [false,true]) {
   const christ=measure('cristo-redentor',detail);
@@ -47,9 +55,12 @@ for(const detail of [false,true]) {
   for(const y of [6.5,9,12,16,20,30])assert.ok(!through(y),'free for the roads at '+y);
   bridge.dispose();
 
-  // The saucer is wider than its foot.
+  // A wide saucer on a narrow foot, and the ramp reaches its door.
   const mac=measure('mac-niteroi',detail);
   assert.equal(mac.hit([-60,2.5+5,20],[1,0,0]),undefined,'free below the saucer');
+  assert.ok(mac.hit([-60,15+5,0],[1,0,0]).x<-24,'rim of the saucer');
+  close(mac.hit([-60,3+5,0],[1,0,0]).x,-4.6,.3,'foot of the saucer');
+  close(mac.hit([8.7,6+5,-16.1],[0,1,0]).y-5,8.6,.3,'ramp at the door');
   mac.dispose();
 }
 // The models bring their own tram line and ramp, the map's bridges there go.

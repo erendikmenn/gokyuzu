@@ -22,7 +22,7 @@ function cupola(m,x,z,y,r,drum,rise,col,{trim=pale,wallColour=chiluca,n=8,lanter
 // The front faces the Zócalo at -Z. The Sagrario is its eastern neighbour,
 // at -X.
 export function cathedralMexico(m) {
-  const {box,face,beam,detail}=m, stone=0xa99d86, trim=0xc6baa0, tile=0xb9ae99, gold=gilt(m), X=-6.6;
+  const {box,face,beam,detail}=m, stone=0xa99d86, trim=0xc6baa0, tile=0xb0805f, gold=gilt(m), X=-6.6;
   wash(m,[dark],.8,0xffd9a2,.004);
   // Side chapels, aisles and nave, one above the other.
   const o={cornice:trim,trim,shape:'round',out:.4,bay:7.4,size:.26};
@@ -37,7 +37,7 @@ export function cathedralMexico(m) {
   prism(m,[[-15.6,49],[-15.6,55],[-11.8,60.8],[-2.4,60.8],[1.8,54.6],[1.8,49]],-5,26,stone,tile);
   if(detail)for(const s of sides)for(let i=0;i<7;i++){const x=X+s*19,z=-48+i*15;if(Math.abs(z)<9)continue;const q=[[x,14.4,z-.7],[x,14.4,z+.7],[x-s*9.4,25,z+.7],[x-s*9.4,25,z-.7]];face(trim,...(s>0?q.reverse():q));}
   // Dome of Tolsá over the crossing.
-  box(X,27,0,16,4.4,16,stone);cupola(m,X,0,31.2,7,6.6,7.4,tile,{trim,wallColour:stone,lantern:.36});
+  box(X,27,0,16,4.4,16,stone);cupola(m,X,0,31.2,7,6.6,7.4,0xcdc6b4,{trim,wallColour:stone,lantern:.36});
   // Front between the towers: three doors, three orders, the clock on top.
   const p=wall(X,-64.6,0,-1);
   box(X,-5,-60,38,30,9,stone);
@@ -147,7 +147,7 @@ export function angelIndependencia(m) {
   for(const a of sides)for(const b of sides) {
     box(a*5.6,3,b*5.6,3,2.8,3,base);
     if(detail){figure(m,a*5.6,5.8,b*5.6,3.4,bronze);const [x,z]=[a*15.6,b*15.6];box(x,.4,z,3,2.6,3,base);box(x,3,z,1.9,8.6,1.9,stone,1,1);lathe(m,x,z,[[11.6,.7],[12.4,.8,base],[13.2,.1,base]],6);}
-    else box(a*5.6,5.8,b*5.6,1.2,3.2,1.2,bronze);
+    else {box(a*5.6,5.8,b*5.6,1.2,3.2,1.2,bronze);box(a*15.6,.4,b*15.6,2.2,12.6,2.2,stone,.8,.8);}
   }
   const marble=0xeae7de;box(0,11.4,-1.2,5.6,1,5,marble);
   if(detail){for(const [x,z,h] of [[0,-2.6,4.6],[-1.7,-2.4,3],[1.7,-2.4,3],[0,-3.4,2.4]])figure(m,x,12.4,z,h,marble);for(const s of sides)figure(m,s*3.2,10.9,-2.4,2.6,marble);}else box(0,12.4,-2.4,3,3.4,1,marble,1,.6);
@@ -182,14 +182,22 @@ export function torreLatino(m) {
     box(0,top-.5,0,w+.5,.7,d+.5,frame);
   };
   box(0,-5,0,33.6,9.6,38.4,0x4c5459);box(0,4.2,0,35,.6,39.8,frame);
-  tier(33.4,38.2,4.6,33);tier(27.3,26.8,33,54);tier(24.4,23,54,160);
-  tier(20.2,18.8,160.2,168);
-  if(detail)for(const [p,l] of walls(0,0,24.4,23))beam(p(-l/2+.2,161.4),p(l/2-.2,161.4),.1,metal);
-  box(0,168,0,14,3.6,13,metal);box(0,171.6,0,10.6,4.6,9.6,spandrel);
-  // Lattice mast, 182 m.
-  for(const a of sides)for(const b of sides)beam([a*3.4,176,b*3.2],[a*.5,182,b*.5],.22,metal);
-  beam([0,176,0],[0,182,0],.3,metal);
-  if(detail)for(let i=1;i<4;i++){const h=3.4-.72*i,y=176+i*1.5;for(const [p,l] of walls(0,0,2*h,2*h))beam(p(-l/2,y),p(l/2,y),.12,metal);}
+  tier(33.4,38.2,4.6,33);tier(27.3,26.8,33,54);tier(24.4,23,54,134);
+  // Viewing floors under the crown.
+  tier(20.2,18.8,134.2,145);
+  if(detail)for(const [p,l] of walls(0,0,24.4,23)){beam(p(-l/2+.2,135.4),p(l/2-.2,135.4),.1,metal);for(let i=0;i<=8;i++)beam(p((i/8-.5)*(l-.4),134.1),p((i/8-.5)*(l-.4),135.4),.08,metal);}
+  box(0,145,0,15,4.4,14,metal,13,12);box(0,149.4,0,10.6,3.6,9.6,spandrel,7,6.4);
+  // Slender lattice mast, 29 m, up to 182 m.
+  const half=y=>2.3-1.95*(y-153)/29,steps=detail?9:3;
+  for(const a of sides)for(const b of sides)beam([a*2.3,153,b*2.3],[a*.35,182,b*.35],detail?.3:.42,metal);
+  for(let i=0;i<steps;i++) {
+    const y=153+i*29/steps,v=y+29/steps,h=half(y),k=half(v);
+    for(const [c,s] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+      const q=(t,r,o)=>[c*t*r+s*r,o,c*r-s*t*r];
+      if(detail&&i)beam(q(-1,h,y),q(1,h,y),.14,metal);
+      beam(q(i%2?1:-1,h,y),q(i%2?-1:1,k,v),.14,metal);
+    }
+  }
   box(0,181.1,0,.9,.9,.9,night?glow(0xff3c28):0x8c2f26);
   // Lower wing behind.
   lot(m,[[-16.4,51.9],[-16.2,20],[32.1,19.9],[35.9,45.9],[22,48],[22,49.2],[12.6,49.5]],-5,16,0x9aa1a3,0x8b9092,{bay:3.6,rows:[[1,2.6],[5,2],[8.6,2],[12.2,2]],size:.7});
@@ -225,7 +233,8 @@ export function monumentoRevolucion(m) {
   box(0,40.4,0,24,.6,24,stone);
 }
 
-// A waisted body clad in 16,000 shining hexagons. The steps are at -Z.
+// A waisted body clad in 16,000 shining hexagons. The door is at the
+// southern corner, +X and +Z.
 export function soumaya(m) {
   const {face,beam,skin,detail,night}=m, tones=night?[0x7f8b95,0x8b97a1,0x74808a]:[0xaeb7bd,0xc1c8cc,0x9ba6ad], joint=0x59636a;
   wash(m,[joint],.7,0xdfeaff,.006);
@@ -261,10 +270,18 @@ export function soumaya(m) {
     if(detail&&j>1&&j<ring.length-1)for(let i=0;i<n;i+=1)beam(mix(i,.5),mix(i+1,.5),.07,joint);
   }
   const lid=ring.at(-1);for(let i=2;i<n;i++)face(0xc9d3d8,lid[0],lid[i-1],lid[i]);
-  // Entrance under the raised hem at the head of the stairs.
-  const p=wall(8,-27.9,-.12,-.993);
-  panel(m,p,0,.6,15,4.4,1.6,night?glow(0xfff0cc):0x35393c);
-  for(let i=0;i<(detail?6:2);i++)m.box(8,-5,-31-i*(detail?1:2.6),40,5.4-i*(detail?.8:2),detail?1.2:2.8,0xcfcdc7);
+  // Glass door in the hem of the skin at the head of the stairs.
+  const [low,high]=[ring[1],ring[2]],out=([x,y,z],d)=>{const r=Math.hypot(x-cx,z-cz);return [x+(x-cx)/r*d,y,z+(z-cz)/r*d];};
+  const spot=(a,t,d=.35)=>{const f=a/tau*n,i=Math.floor(f),g=r=>r[i%n].map((v,q)=>v+(r[(i+1)%n][q]-v)*(f-i)),[u,v]=[g(low),g(high)];return out(u.map((w,q)=>w+(v[q]-w)*t),d);};
+  const A=Math.atan2(32.8-cx,19.1-cz),parts=detail?6:3,step=.5/parts;
+  for(let i=0;i<parts;i++) {
+    const a=A-.25+i*step,b=a+step;
+    face(night?glow(0xfff0cc):0x35393c,spot(a,.02),spot(b,.02),spot(b,.86),spot(a,.86));
+    if(detail&&i)beam(spot(a,.02,.4),spot(a,.86,.4),.12,joint);
+  }
+  for(const [a,b] of [[[A-.25,0],[A-.25,.9]],[[A+.25,0],[A+.25,.9]],[[A-.25,.9],[A,.9]],[[A,.9],[A+.25,.9]]])beam(spot(...a),spot(...b),.5,tones[1]);
+  const nx=.57,nz=.822,tread=(a,b,y)=>m.skin(...[-5,y].map(h=>[[-9,a],[-9,b],[9,b],[9,a]].map(([t,o])=>[32.8+t*nz+o*nx,h,19.1-t*nx+o*nz])),0xcfcdc7);
+  for(let i=0;i<(detail?7:3);i++){const d=detail?1:2.4;tread(i?2.4+i*d:-3,3.4+i*d+(detail?0:1.4),1-i*(detail?.16:.4));}
 }
 
 // The pitch runs along Z. The rim with its red band leans far out.
@@ -293,22 +310,30 @@ export function azteca(m) {
   for(const [x,z,w,d] of [[0,0,68,.3],[0,52.4,68,.3],[0,-52.4,68,.3],[33.9,0,.3,105],[-33.9,0,.3,105]])box(x,1.43,z,w,.02,d,0xf0f2f0);
 }
 
-// Round tent of green copper by Pedro Ramírez Vázquez. The square is at -Z.
+// Round tent of green copper by Pedro Ramírez Vázquez. The square is at -Z,
+// the peak of the roof at the back.
 export function basilicaGuadalupe(m) {
   const {box,face,beam,detail,night}=m, copper=0x8fb5a0, seam=0x6f9785, concrete=0xc3bba9, glass=night?glow(0xffd99c):0x4a5458, gold=gilt(m);
   wash(m,[dark],.75,0xf4ffe6,.004);
   const n=detail?48:20;
   lathe(m,0,0,[[-5,48.6],[1.6,48.6,concrete],[1.6,46.6,concrete],[7.4,46.6,glass],[7.4,49.4,concrete],[10.6,50.4,concrete],[11.4,50.2,concrete],[11.4,48.6,concrete]],n);
   if(detail)for(let i=0;i<n;i+=2){const a=i*tau/n,q=(r,y)=>[r*Math.sin(a),y,r*Math.cos(a)];beam(q(47.2,1.6),q(49.6,8.6),.7,concrete);}
-  // The roof climbs in a hollow curve to a top off the middle.
-  const top=[0,9],curve=[[11.4,48.6],[14.6,40],[18.6,31],[23.2,22.4],[28.4,14.6],[34,8.4],[38.6,5]];
+  // The roof sweeps up from the front in a hollow curve and falls steeply
+  // behind its peak.
+  const top=[0,26],curve=[[11.4,48.6],[14.6,40],[18.6,31],[23.2,22.4],[28.4,14.6],[34,8.4],[38.6,5]];
   const at=(i,[y,r])=>{const a=i*tau/n,k=1-r/48.6;return [top[0]*k+r*Math.sin(a),y,top[1]*k+r*Math.cos(a)];};
   for(let j=1;j<curve.length;j++)for(let i=0;i<n;i++) {
     face(i%2?copper:0x9bbfab,at(i,curve[j-1]),at(i+1,curve[j-1]),at(i+1,curve[j]),at(i,curve[j]));
     if(detail||i%3===0){const lift=([x,y,z])=>[x,y+.15,z];beam(lift(at(i,curve[j-1])),lift(at(i,curve[j])),detail?.26:.4,seam);}
   }
   lathe(m,top[0]*.9,top[1]*.9,[[38.4,5],[39.4,4.2,concrete],[41,3.4,concrete],[42,1,concrete]],detail?16:8);
-  beam([0,41,8],[0,47,8],.22,gold);beam([-1.5,45,8],[1.5,45,8],.22,gold);
+  beam([0,41,top[1]*.9],[0,47,top[1]*.9],.22,gold);beam([-1.5,45,top[1]*.9],[1.5,45,top[1]*.9],.22,gold);
+  // Pale louvres light the altar from the front of the peak.
+  for(let i=0;i<n;i++) {
+    const a=(i+.5)*tau/n;if(Math.cos(a)>.1)continue;
+    const lift=([x,y,z],d)=>[x,y+d,z];
+    face(i%2?concrete:glass,lift(at(i,curve[4]),.3),lift(at(i+1,curve[4]),.3),lift(at(i+1,curve[6]),.3),lift(at(i,curve[6]),.3));
+  }
   // Open chapel above the doors, seven gates below it.
   const p=wall(0,-47.4,0,-1);
   box(0,-5,-48.6,30,12,6,concrete);box(0,7,-48.4,34,4.6,7,concrete);
@@ -331,7 +356,7 @@ export function basilicaVieja(m) {
   box(0,-5,-29.4,17,31,3.4,stone);box(0,26,-29.4,12,3.2,3.4,stone);box(0,29.2,-29.4,6,2,3.4,stone);
   for(const y of [10.4,19.6])box(0,y,-29.8,18,.8,4.4,pale);
   if(detail){m.arch(...p(0,.2,2.05),angle(p),4.4,8.4,0x5c402c,pale);panel(m,p,0,12,5.4,5.6,2,pale);m.arch(...p(0,21,2.05),angle(p),2.6,3.6,dark,pale);for(const u of [-6.8,-4.6,4.6,6.8])for(const y of [0,11.2]){const q=p(u,0,2.2);m.tower(q[0],y,q[2],.55,8.6,.46,pale,7);}}
-  else {panel(m,p,0,.2,4.4,8,1.9,dark);panel(m,p,0,12,4.4,5,1.9,dark);}
+  else {panel(m,p,0,.2,4.4,8,2.1,dark);panel(m,p,0,12,4.4,5,2.1,dark);}
   // Eight-sided towers on all four corners.
   for(const a of sides)for(const b of sides) {
     const x=a*13,z=b*26.2,n=8;
@@ -343,17 +368,21 @@ export function basilicaVieja(m) {
 
 // The long red front on the Zócalo is at -Z. Large courts lie behind it.
 export function palacioNacional(m) {
-  const {box,detail,night}=m, court=0xb3a893, roof=0xa89d8a, garden=0x5f7443, awning=0x9c2f35;
+  const {box,detail,night}=m, court=0xb3a893, roof=0xa5563f, garden=0x5f7443, awning=0x9c2f35;
   wash(m,[dark,roof,court,garden],.85,0xffcf9c,.005);
   const rows=detail?[[1.4,2],[7,3.2],[13.6,2.4]]:[[1.4,13]],low=detail?[[1.4,3],[7.6,3.4]]:[[1.4,10]],o={cornice:pale,out:.5,bay:5.2,size:.3,trim:pale,rows};
-  const part=(x0,x1,z0,z1,h,only)=>{const x=(x0+x1)/2,z=(z0+z1)/2;block(m,x,z,x1-x0,z1-z0,-5,h,tezontle,{...o,only,rows:h<16?low:rows});box(x,h+.1,z,x1-x0-1.6,.35,z1-z0-1.6,roof);};
+  const part=(x0,x1,z0,z1,h,only)=>{const x=(x0+x1)/2,z=(z0+z1)/2;block(m,x,z,x1-x0,z1-z0,-5,h,tezontle,{...o,only,rows:h<8?[[1,2.6]]:h<16?low:rows});box(x,h+.1,z,x1-x0-1.6,.35,z1-z0-1.6,roof);};
   // Front range and the wings between the courts.
   part(-97,97.6,-98.6,-84,18,[1,2,3]);
   part(-97.8,-83,-84,101.6,16.4,[0,1,3]);part(83,97.4,-84,38.6,16.4,[0,1,3]);
   part(-50,-29,-84,-36,15.4,[1,3]);part(17.6,68,-84,-36,15.4,[3]);part(-83,83,-36,-11.6,15.4,[0,2]);
-  part(-83,-50,-59,-36,15.4,[]);part(-83,-77.4,-11.6,57,14,[1]);part(-83,12.4,57.2,71.4,14,[2]);part(-83,12.4,95.4,101.6,14,[0]);part(-5,12.6,71.4,95.4,14,[1]);
+  part(-83,-50,-59,-36,15.4,[]);part(-83,-77.4,-11.6,57,14,[1]);part(-83,12.4,57.2,71.4,14,[2]);part(-83,12.4,95.4,101.6,14,[0]);part(-5,12.6,71.4,95.4,14,[1]);part(-83,-68.3,71.4,95.4,14,[1]);
+  // Cloister and wings in the south-eastern quarter, and the range in the garden.
+  part(33,97.2,25.6,42,12,[0,2]);part(33,52.4,42,77,12,[1,3]);part(76.6,97.2,42,77,12,[1,3]);part(33,97.2,77,102.6,12,[0,2]);
+  part(12.6,33,63.2,76.6,12,[2]);part(12.6,19.4,76.6,88.6,12,[]);part(32,33,76.6,88.6,12,[]);part(12.6,33,88.6,102,12,[0]);
+  part(10.9,21.7,12,55.2,5.6,[1,3]);
   for(const [z0,z1] of [[-66,-55],[-40.4,-36],[-84,-80]])part(68,83,z0,z1,15.4,[]);
-  for(const [x,z,w,d,c] of [[-5.7,-60,46.6,48,court],[-66.5,-71.4,33,25,court],[75.4,-60,15,47,court],[-36.6,83.4,63,24,court],[-1,23,152,69,garden]])box(x,-5,z,w,5.7,d,c);
+  for(const [x,z,w,d,c] of [[-5.7,-60,46.6,48,court],[-66.5,-71.4,33,25,court],[75.4,-60,15,47,court],[-36.6,83.4,63,24,court],[-1,23,152,69,garden],[64.5,59.5,26,37,garden],[25.7,82.6,14,13,court]])box(x,-5,z,w,5.7,d,c);
   // Arcades of the great court with its fountain.
   const p=wall(-5.8,-36,0,-1);
   if(detail) {
@@ -362,8 +391,8 @@ export function palacioNacional(m) {
   }
   // Ground floor in pale stone.
   const f=wall(0,-98.6,0,-1);
-  panel(m,f,0,-4,194,10.2,.1,pale);
-  if(detail)windows(m,f,{w:193.6,n:37,rows:[[1.4,2]],size:.3,trim:chiluca,d:.14});
+  panel(m,f,0,-4,194,10.2,.24,pale);
+  windows(m,f,{w:193.6,n:37,rows:[[1.4,2]],size:.3,trim:chiluca,d:.36});
   // Stone gate bays, windows with red blinds, a row of pinnacles on top.
   for(const [u,w,h] of [[0,13,27],[-58,12,23.6],[58,12,23.6],[-92,10.6,22],[92,10.6,22]]) {
     box(u,-5,-94,w,h>25?25.6:26,10.4,pale);box(u,20.6,-94,w+1,.8,11.2,chiluca);
@@ -379,7 +408,7 @@ export function palacioNacional(m) {
     // The bell of Dolores hangs over the central gate.
     const q=wall(0,-99.4,0,-1);m.arch(...q(0,21.6,.1),angle(q),1.8,2.8,dark,chiluca);
   }
-  flag(m,0,37,-95,mexico,6.4,3.7);
+  m.beam([0,21.3,-95],[0,29,-95],.09,0xd8dadb);flag(m,0,37,-95,mexico,6.4,3.7);
 }
 
 // The castle on its rock, with the terraces and the Alcázar at -Z.

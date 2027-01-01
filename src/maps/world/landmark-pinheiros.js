@@ -40,7 +40,7 @@ export function ponteEstaiada(m) {
 
 // The front with its loggia faces the Praça Ramos de Azevedo at -Z.
 export function theatroMunicipalSaoPaulo(m) {
-  const {box,face,beam,detail,night}=m, stone=0xcda97e, pale=0xe0c49c, deep=0x9c7a55, roof=0x7b7a70, bronze=0x4a4a3c, glass=night?glow(0xffc36e):0x43413d;
+  const {box,face,beam,detail,night}=m, stone=0xcda97e, pale=0xe0c49c, deep=0x9c7a55, roof=0x6e9482, bronze=0x4a4a3c, glass=night?glow(0xffc36e):0x43413d;
   wash(m,[dark,roof],1,0xffc987,.003);
   const rows=detail?[[1.6,3.6],[7.6,5.4],[15.4,2.4]]:[[2,16]];
   // Long body, narrower stage at the back.

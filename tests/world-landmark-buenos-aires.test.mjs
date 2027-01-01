@@ -3,7 +3,9 @@ import { unclaimed } from '../src/maps/world/bridge-sites.js';
 import { landmarkSites } from '../src/maps/world/game-landmark-sites.js';
 import { checkLandmarks } from './world-landmark-central-europe.mjs';
 import { close, measure } from './world-landmark-measure.mjs';
+import { checkStanding } from './world-landmark-standing.mjs';
 
+checkStanding('obelisco','casa-rosada','congreso-argentina','teatro-colon','palacio-barolo','puente-de-la-mujer','kavanagh','bombonera');
 checkLandmarks({
   obelisco:[67.5,.1],
   'casa-rosada':[37.2,.3,0,9],
@@ -19,14 +21,24 @@ checkLandmarks({
 for(const detail of [false,true]) {
   const obelisk=measure('obelisco',detail);
   close(obelisk.roof(0,0),67.5,.2,'apex');
+  // One door, in the west.
+  assert.ok(obelisk.colour([-20,2.4,0],[1,0,0])[0]<.1&&obelisk.colour([20,2.4,0],[-1,0,0])[0]>.3,'door in the west');
   close(obelisk.hit([-20,30,0],[1,0,0]).x,-obelisk.hit([20,30,0],[-1,0,0]).x,.05,'middle of the shaft');
   obelisk.dispose();
   const stadium=measure('bombonera',detail);
   assert.ok(stadium.roof(0,0)<5,'pitch');
+  // Blue, yellow and blue seats in whole rings, one tier above the other.
+  for(const [x,z] of [[-60,18],[2,37],[80,10]]) {
+    const tone=k=>{const [u,v]=[x<0?[-51,12]:x>50?[59,-2]:[2,18.6],x<0?[-88,27]:x>50?[92,10]:[2,57]].reduce((a,b)=>a.map((q,i)=>q+(b[i]-q)*k));const [r,,b]=stadium.colour([u,90,v],[0,-1,0]);return r>b?'yellow':'blue';};
+    assert.deepEqual([.18,.47,.78].map(tone),['blue','yellow','blue'],'seats near '+x+','+z);
+  }
   stadium.dispose();
   const bridge=measure('puente-de-la-mujer',detail);
   close(bridge.max.z-bridge.min.z,163.4,.6,'length');
   for(const z of [-60,0,20,60])assert.ok(bridge.roof(1.6,z)>5,'deck at '+z);
+  // The needle stands on the north edge, beside a free walkway.
+  for(const x of [-2.6,0,2])assert.ok(bridge.roof(x,28)<7,'walkway at '+x);
+  assert.ok(bridge.roof(4.6,27)>9,'foot of the needle');
   bridge.dispose();
 }
 {

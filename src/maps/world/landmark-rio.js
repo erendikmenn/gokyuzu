@@ -135,6 +135,10 @@ export function maracana(m) {
   for(const [y0,y1,col,k] of [[0,3.4,shade,.93],[3.4,5,concrete,.955],[5,9.6,shade,.93],[9.6,11,concrete,.96],[11,15.4,shade,.935],[15.4,17,concrete,.965]])strip(outer(k),outer(k),y0,y1,col);
   strip(outer(.965),v,17,20.4,concrete);strip(v,outer(.97),20.4,21.2,concrete);strip(outer(.965),outer(.965),20,23.4,shade);
   if(detail)for(let i=0;i<n;i+=2){const [a,b]=w(i),[c,d]=v(i);beam([a*1.012,0,b*1.012],[a*1.02,17,b*1.02],.55,concrete);beam([a*1.02,16,b*1.02],[c*.995,20.2,d*.995],.5,concrete);}
+  // Low service buildings around the foot, as surveyed.
+  for(const [h,plan] of [[8,[[-187.5,-38.6],[-184.8,-55.7],[-133.2,-47.7],[-137.4,-30.1]]],[8,[[69,137.5],[69.3,150.4],[58.8,158.1],[31.3,167.8],[26.1,168.1],[16.2,157.9],[39.8,152]]],
+    [8,[[-67.7,143.2],[-80,149.3],[-97.4,136.6],[-110,122.7],[-107.2,110.4],[-90.3,127.9]]],[8,[[67.9,-142.7],[80.7,-147.8],[107.5,-126.5],[111.1,-120.2],[107.4,-108.7],[89.5,-127]]],
+    [8,[[-68.2,-137.3],[-67.7,-149.3],[-58.1,-156.6],[-28,-165.6],[-19.9,-157],[-45.4,-149.9]]],[4,[[128.6,-131.3],[91.8,-156.9],[95.7,-162],[129.7,-132.9]]],[4,[[-118.1,-142.4],[-78,-160.6],[-76,-155.5],[-116.5,-138.3]]]])lot(m,plan,-5,h,concrete,0x9a968c,{bay:6,rows:[[1,2.4]],size:.5,shortest:20});
   // Stands down to the pitch, with stairs in between.
   const rim=i=>{const t=i*tau/n,s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/43)**6+Math.abs(c/63)**6)**(-1/6);return [r*s,r*c];};
   const mid=i=>{const [a,b]=rim(i),[c,d]=outer(.93)(i);return [a+(c-a)*.42,b+(d-b)*.42];};
@@ -226,13 +230,14 @@ export function catedralRio(m) {
   lathe(m,0,0,[[top,16.6],[top+3,16.2,ledge],[top+3,15,ledge],[top+1.4,15,concrete]],24);
   const sky=night?glow(0xdfeaff):0xa9c3cf;
   box(0,top+1.4,0,9.8,1.5,31,sky,8.6,30);box(0,top+1.45,0,31,1.5,9.8,sky,30,8.6);
-  // Porch over the main steps, and the open bell tower beside them.
+  // Porch over the main steps.
   box(0,-4,-50,21,9.4,12,concrete);box(0,5.4,-51,24,1.1,15,ledge);
   panel(m,wall(0,-56,0,-1),0,.4,15,4.6,.1,night?glow(0xffd894):dark);
-  const [x,z]=[-49,-50];
-  for(const a of sides)for(const b of sides)beam([x+a*4.6,-4,z+b*4.6],[x+a*1,46,z+b*1],.55,concrete);
-  for(let j=0;j<(detail?8:3);j++){const y=(j+1)*46/(detail?9:4),o=4.6-3.6*(y+4)/50;box(x,y,z,2*o+.9,.6,2*o+.9,ledge);}
-  beam([x,46,z],[x,54,z],.2,concrete);beam([x-1.7,51.4,z],[x+1.7,51.4,z],.2,concrete);
+  // Round bell tower behind the church, open between its ring floors.
+  const [x,z]=[-80.6,50.7],k=detail?16:8;
+  lathe(m,x,z,[[-5,2.2],[73,2.2,rib]],k,false);
+  for(let i=0;i<8;i++){const a=i*tau/8;beam([x+6.2*Math.sin(a),-5,z+6.2*Math.cos(a)],[x+6.2*Math.sin(a),74,z+6.2*Math.cos(a)],.55,concrete);}
+  for(let j=0;j<(detail?10:5);j++){const y=(j+1)*74/(detail?10:5);lathe(m,x,z,[[y-.9,.5],[y-.9,6.9,rib],[y,6.9,ledge],[y,.5,ledge]],k);}
 }
 
 // The long roof lies along Z over the pier, its northern end over the bay.
@@ -241,7 +246,8 @@ export function museuDoAmanha(m) {
   wash(m,[water],.8,0xe6efff,.004);
   const deck=[[-8.4,168.6],[-14.6,163.5],[-22.5,43.6],[1.4,-162],[11.5,-168.5],[22.4,-160.9],[22.6,46.4],[-.9,165.1]];
   prism(m,deck,-5,1.4,stone,stone);
-  prism(m,inset(deck,3.4),1.3,1.6,water,water);
+  // The long pool lies on the western side only.
+  prism(m,inset([[-7,163],[-14.6,163],[-22.5,43.6],[1,-152],[9,-152],[-5,150]],2.6),1.3,1.6,water,water);
   // Axis of the hall leans a little against the pier.
   const X=z=>3+(-z)*.048;
   // [z, half width, height of the edge, height of the ridge]
@@ -276,17 +282,17 @@ export function museuDoAmanha(m) {
 
 // The front with its two towers looks to the bay, at -Z.
 export function candelaria(m) {
-  const {box,beam,face,detail}=m, stone=0xd8cbb2, frame=0x8c7763, lead=0xc9c9c0, gold=gilt(m);
-  wash(m,[dark],.8,0xffe0b0,.004);
+  const {box,beam,face,detail}=m, stone=0xd8cbb2, frame=0x8c7763, lead=0xc9c9c0, tile=0xb0684a, gold=gilt(m);
+  wash(m,[dark,tile],.8,0xffe0b0,.004);
   const long={bay:6.2,rows:[[3,4],[11,4.2]],size:.3,trim:frame,shape:'round',cornice:frame,out:.4};
   block(m,0,3.4,37,65,-5,17.4,stone,{...long,only:[0,1,3]});
   block(m,0,4.9,42.4,16.4,-5,17.4,stone,{...long,only:[1,3],bay:5});
-  box(0,17.6,3.4,35.6,.12,63.6,0x8f8d86);
+  box(0,17.6,3.4,35.6,.12,63.6,tile);
   // High nave, crossing and choir.
   block(m,0,6,15,59,17,24,stone,{bay:6,rows:[[18.6,3]],size:.3,trim:frame,cornice:frame,out:.3});
-  ridged(m,0,6,59.6,15.6,24.2,3.6,'z',lead,{end:stone});
+  ridged(m,0,6,59.6,15.6,24.2,3.6,'z',tile,{end:stone});
   block(m,0,4.9,38,13,17,24,stone,{bay:5,rows:[[18.6,3]],size:.3,trim:frame,cornice:frame,out:.3,only:[1,3]});
-  ridged(m,0,4.9,38.6,13.6,24.2,3.6,'x',lead,{end:stone});
+  ridged(m,0,4.9,38.6,13.6,24.2,3.6,'x',tile,{end:stone});
   // Dome of Lisbon marble on its drum, 63 m to the cross.
   const n=detail?24:10,z=4.9,marble=0xe6e1d2;
   box(0,22,z,17,6,17,stone);
@@ -299,7 +305,7 @@ export function candelaria(m) {
   shell(m,0,z,39.8,7.4,10.4,marble,{n,rows:detail?6:3,rib:lead,ribs:3,top:.88});
   lathe(m,0,z,[[49.8,1.9],[54.6,1.7,marble],[55.2,2.2,marble],[57.6,.4,lead],[58.4,.5,gold],[59,.15,gold]],8);
   beam([0,58.6,z],[0,63,z],.14,gold);beam([-1.2,61.4,z],[1.2,61.4,z],.14,gold);
-  // West front in two orders, with a pediment between the towers.
+  // Main front in two orders, with a pediment between the towers.
   const Z=-31.6,p=wall(0,-35.8,0,-1);
   box(0,-5,Z,37.4,25.6,8.4,stone);
   for(const [y,h] of [[9.4,1],[18.6,1.2]])box(0,y,Z,38.4,h,9.4,frame);
@@ -310,7 +316,7 @@ export function candelaria(m) {
   box(0,-5,-37.6,26,5.4,3.6,frame);
   face(stone,p(-10.6,19.8,.2),p(10.6,19.8,.2),p(0,26,.2));
   for(const s of sides)beam(p(s*11,19.8,.3),p(0,26.4,.3),.5,frame);
-  ridged(m,0,-32,8,21,19.8,6,'z',lead,{end:stone});
+  ridged(m,0,-32,8,21,19.8,6,'z',tile,{end:stone});
   if(detail)m.arch(...p(0,20.8,.3),angle(p),2.4,2.8,dark,frame);
   beam(p(0,26,0),p(0,30.4,0),.14,gold);beam(p(-1,29,0),p(1,29,0),.14,gold);
   for(const s of sides) {
@@ -330,8 +336,8 @@ export function candelaria(m) {
 
 // The beach and the Avenida Atlântica are at -Z.
 export function copacabanaPalace(m) {
-  const {box,beam,detail,night}=m, plaster=0xf5f3ec, trim=0xe5e1d6, pool=night?glow(0x67b9cc):0x3f9db4, paving=0xcdc5b4;
-  wash(m,[dark,pool,paving],.75,0xfff0d0,.004);
+  const {box,beam,detail,night}=m, plaster=0xf5f3ec, trim=0xe5e1d6, pool=night?glow(0x67b9cc):0x3f9db4, paving=0xcdc5b4, tile=0xc2704e, court=0x454a86, green=0x8d9a5c;
+  wash(m,[dark,pool,paving,tile,court,green],.75,0xfff0d0,.004);
   const rows=detail?[[1,3.4],[6,2.6],[9.8,2.5],[13.4,2.5],[17,2.5],[20.6,2.4],[24.2,2.2]]:[[1,4],[6,20]];
   const main=[[-38.6,-4.4],[-36.4,-12.5],[-34.4,-17.9],[-9.7,-15],[14.7,-11.7],[35,-9.5],[39.1,-7.7],[38.4,4.2],[36.2,19],[34.6,24.7],[9,20.6],[-4.8,17.6],[-26.4,17.1],[-38.8,15.3]];
   lot(m,main,-5,27.4,plaster,trim,{bay:3.7,rows,size:.36,trim,shortest:6});
@@ -339,6 +345,7 @@ export function copacabanaPalace(m) {
   // Two set-back storeys, then the crest with the name.
   const attic=[[-35,-13.4],[-6.6,-10],[10.5,-8],[35.2,-4.8],[33.6,11],[-6,8.4],[-26.5,12.6],[-36,11.4]];
   lot(m,attic,27.4,33.6,plaster,trim,{bay:3.7,rows:[[28.4,1.9],[31,1.7]],size:.36,trim,shortest:8});
+  for(const q of [[[-32,-11.6],[-7.4,-8.6],[-8.2,-2.4],[-32.8,-5.4]],[[-5.4,-8.6],[8.6,-6.8],[7.8,1.6],[-6.2,-.4]],[[11.2,-6.6],[34.2,-3.4],[33.2,4.4],[10.2,1.4]]])m.skin(q.toReversed().map(([x,z])=>[x,33.6,z]),inset(q,1.6).map(([x,z])=>[x,35,z]),tile);
   // Local frame of the front, which runs a few degrees off the site axis.
   const t=Math.atan2(8.4,73.5),p=wall(.4,-13.9,Math.sin(t),-Math.cos(t));
   const slab=(u,y,w,h,d,o,col)=>{const c=[[-w/2,o],[w/2,o],[w/2,o+d],[-w/2,o+d]].map(([a,b])=>{const q=p(u+a,0,b);return [q[0],q[2]];});prism(m,c,y,y+h,col,col);};
@@ -348,12 +355,18 @@ export function copacabanaPalace(m) {
   flag(m,p(0,0,-3)[0],42,p(0,0,-3)[2],[0x2f8a4a,0xe8c840,0x2f8a4a],3.4,2.2);
   for(const s of sides){slab(s*26,-5,12,33.6,3,-2.1,plaster);windows(m,(u,y,d=0)=>p(u,y,d+.92),{x:s*26,w:11,n:3,rows,size:.4,trim});slab(s*26,28.6,12.8,.8,3.6,-2.4,trim);}
   if(detail)for(const y of [9.4,13,16.6])for(const u of [-14,-10.5,10.5,14,18,-18]){slab(u,y,2.8,.25,1,-.1,trim);beam(p(u-1.4,y+1,.85),p(u+1.4,y+1,.85),.06,trim);}
-  // Entrance terrace, the rear wing around the pool, and the annex.
+  // Entrance terrace, the rear wings around the tennis court, and the annex.
   slab(0,-5,58,8.6,6.4,.2,plaster);slab(0,3.6,59,.5,7,0,trim);
   windows(m,(u,y,d=0)=>p(u,y,d+6.7),{w:56,n:14,rows:[[.4,2.8]],size:.6,trim});
   lot(m,[[-37.6,16.8],[-26.4,17.4],[-4.8,17.9],[9,20.9],[34.4,25],[30,50.8],[32,50.9],[29.8,69],[1.2,66.2],[-16.9,62.8],[-46,59.4],[-43.4,41.4],[-41.5,41.5]],-5,10.4,plaster,paving,{bay:4,rows:[[.8,3],[5.6,2.8]],size:.4,trim,shortest:8});
-  prism(m,[[-34,22.4],[-1.8,27],[-3.8,39.2],[-36,34.8]],10.4,10.6,pool,pool);
+  prism(m,[[-36,21.2],[-.6,25.9],[-2.8,40.2],[-38,35.8]],10.4,10.55,green,green);prism(m,[[-31,24.6],[-8,27.6],[-9.6,38],[-32.6,35]],10.5,10.65,court,court);
+  for(const q of [[[1.8,62.6],[2.9,50.3],[29.8,53.6],[28.2,66.7]],[[-45.6,57],[-43.8,44.6],[-14.7,48],[-16.5,60.4]]]){lot(m,q,10.4,15,plaster,tile,{bay:4,rows:[[11.6,2.2]],size:.4,trim});m.skin(inset(q,-.3).map(([x,z])=>[x,15,z]),inset(q,4).map(([x,z])=>[x,17.2,z]),tile);}
   lot(m,[[-13.5,39.2],[4.5,41.8],[1.4,66],[-16.9,62.6]],10.4,16,plaster,trim,{bay:4,rows:[[12,2.4]],size:.4,trim});
+  // The pool in its court beside the hotel, with low terraces around it.
+  prism(m,[[38,-7],[66,-4.4],[60.4,33.6],[35.6,32]],-5,.4,paving,paving);
+  prism(m,[[44,1.9],[55.6,3.5],[52.1,28.8],[40.5,27.2]],.4,.55,pool,pool);
+  lot(m,[[29,-21.6],[74.2,-16.2],[67.2,36.3],[62.8,35.7],[69.6,-10],[40.4,-13],[30,-14.3]],-5,4.6,plaster,paving,{bay:4,rows:[[.8,2.8]],size:.5,trim,shortest:12});
+  prism(m,[[39.9,-12.9],[66.3,-9.9],[65.8,-4.7],[40.6,-7.7]],-5,3.8,plaster,trim);
 }
 
 // The great steps and the eagle face the square at -Z.
@@ -362,30 +375,31 @@ export function theatroMunicipalRio(m) {
   wash(m,[dark],.75,0xffe0ae,.004);
   const col={bay:4.4,rows:[[7,3.6],[13,3.4]],size:.36,trim:0xf3edde,shape:'round'};
   // Wider and wider towards the stage behind.
-  lot(m,[[-30.2,40],[-33.6,37],[-33.2,22.2],[-32.4,13],[-30.6,-12],[-31,-29.5],[-29.4,-34.5],[-24,-37],[4.4,-39],[8.4,-30],[12.4,-19],[17.6,4.5],[23.7,12.8],[28.9,22],[33.8,35.2],[30.9,39.4]],-5,17.6,stone,0xb9b2a2,col);
+  lot(m,[[-30.2,40],[-33.6,37],[-33.2,22.2],[-32.4,13],[-30.6,-12],[-31,-29.5],[-29.4,-34.5],[-24,-37],[4.4,-39],[8.4,-30],[12.4,-19],[17.6,4.5],[23.7,12.8],[28.9,22],[33.8,35.2],[30.9,39.4]],-5,17.6,stone,0x93a79b,col);
   // Foyer front between two round pavilions, square to the axis.
-  const F=-37.4,c=-10.6,p=wall(c,F-4,0,-1);
-  box(c,-5,F,31,26.4,8,stone);
-  box(c,-5,F-.2,33,10.6,8.8,base);box(c,5.4,F-.2,33.4,.7,9.2,stone);
-  box(c,18.6,F,33,1.2,9.4,stone);box(c,19.8,F,31.6,1.6,8.4,stone);
-  for(let i=0;i<(detail?6:3);i++)box(c,-5,F-5-i*(detail?.8:1.8),24,8.4-i*(detail?1.2:2.6),detail?1:2,0xb9b2a5);
-  for(let i=-2;i<=2;i++) {
+  const F=-37.4,c=-12.2,p=wall(c,F-4,0,-1);
+  box(c,-5,F,17,26.4,8,stone);box(c,-5,-28,30,24.2,14,stone);
+  box(c,-5,F-.2,17.6,10.6,8.8,base);box(c,5.4,F-.2,18,.7,9.2,stone);
+  box(c,18.6,F,18,1.2,9.4,stone);box(c,19.8,F,17.4,1.6,8.4,stone);
+  for(let i=0;i<(detail?6:3);i++)box(c,-5,F-5-i*(detail?.8:1.8),17,8.4-i*(detail?1.2:2.6),detail?1:2,0xb9b2a5);
+  for(const i of [-1,0,1]) {
     const u=i*4.9;
     if(detail)m.arch(...p(u,.6,.4),angle(p),2.8,4.2,glass,stone);
     m.arch(...p(u,7.2,.12),angle(p),3,8.6,glass,gold);
   }
-  for(let i=-3;i<=3;i++)for(const s of detail?[-.75,.75]:[0]) {
-    const q=p(i*4.9*.98+s*.62,0,1.1);
+  for(const i of [-1.5,-.5,.5,1.5])for(const s of detail?[-.75,.75]:[0]) {
+    const q=p(i*4.9+s*.62,0,1.1);
     lathe(m,q[0],q[2],detail?[[6.1,.6],[6.6,.5,stone],[16.6,.42,0xe9e4d8],[17.4,.7,gold],[18.6,.72,stone]]:[[6.1,.6],[18.6,.6,stone]],detail?8:4,false);
   }
-  if(detail){for(let i=0;i<13;i++)panel(m,p(0,0)&&p,(i-6)*1.2,19,.8,.8,.75,gold);for(let i=-2;i<=2;i++)figure(m,...p(i*5.4,21.4,-.6),2.6,i%2?stone:gold);}
+  if(detail){for(let i=0;i<13;i++)panel(m,p,(i-6)*1.2,19,.8,.8,.75,gold);for(const i of [-1,0,1])figure(m,...p(i*6,21.4,-.6),2.6,i?stone:gold);}
   // Domes of green copper with gilded ribs over the pavilions.
   const n=detail?20:10;
   for(const s of sides) {
-    const x=c+s*18.4,z=F+.6,r=6.2;
+    const x=c+s*13,z=F+3.4,r=5.2;
     lathe(m,x,z,[[-5,r+.4],[5.6,r+.4,base],[5.6,r,stone],[18.4,r,stone],[19,r+.9,stone],[20,r+.7,stone],[20,r-.2,stone],[22.4,r-.3,stone]],n);
     for(let i=0;i<8;i++) {
       const a=(i+.5)*tau/8;if(Math.cos(a)>.5)continue;
+      if(s*Math.sin(a)<-.5&&Math.cos(a)>-.5)continue;
       const q=wall(x+(r-.12)*Math.sin(a),z+(r-.12)*Math.cos(a),Math.sin(a),Math.cos(a));
       m.arch(...q(0,7.2,.25),angle(q),2.4,8.4,glass,gold);
       if(detail){const e=wall(x+r*Math.sin(a+tau/16),z+r*Math.cos(a+tau/16),0,1)(0,0);lathe(m,e[0]+.4*Math.sin(a+tau/16),e[2]+.4*Math.cos(a+tau/16),[[6,.5],[17.4,.42,0xe9e4d8],[18.4,.7,gold]],8,false);m.arch(...q(0,.4,.6),angle(q),1.8,3.8,dark,base);}
@@ -393,15 +407,24 @@ export function theatroMunicipalRio(m) {
     shell(m,x,z,22.4,r-.4,6.6,copper,{n,rows:detail?6:3,rib:gold,ribs:2,top:.86});
     lathe(m,x,z,[[28.9,1.4],[30.6,1.2,gold],[31,1.6,gold],[32.4,.5,gold],[33.2,.1,gold]],8);
   }
-  // Great roof over the hall with the eagle above the front.
-  box(c,21.4,-24,22,4,18,stone);
-  const vault=(z0,z1,w,y,h)=>{const k=detail?10:5,q=(i,z)=>[c+w*Math.cos(Math.PI*i/k),y+h*Math.sin(Math.PI*i/k),z];for(let i=0;i<k;i++)face(copper,q(i,z1),q(i,z0),q(i+1,z0),q(i+1,z1));for(const [z,o] of [[z0,-1],[z1,1]])for(let i=1;i<k-1;i++){const t=[q(0,z),q(i,z),q(i+1,z)];face(stone,...(o>0?t:t.reverse()));}if(detail)for(let j=0;j<=3;j++)for(let i=0;i<k;i++)beam(q(i,z0+(z1-z0)*j/3),q(i+1,z0+(z1-z0)*j/3),.16,gold);};
-  vault(-33,-15,11,25.4,5.4);
-  box(c,30.4,-32,3,2.2,3,gold);lathe(m,c,-32,[[32.6,.3],[33.2,.9,gold],[34.2,.9,gold],[34.8,.2,gold]],8);
-  pipe(m,[c,34.7,-31.4],[c,36.4,-32.8],.55,gold,6,.3);
-  for(const s of sides){const q=[[c+s*.3,35.2,-32],[c+s*3,38,-31.6],[c+s*1.6,34.8,-31.2]];if(s<0)q.reverse();face(gold,...q);face(gold,...q.toReversed().map(([x,y,z])=>[x,y,z+.06]));}
-  // Auditorium and the high stage house.
-  lathe(m,-6.8,-1,[[17.4,13],[25,13,stone],[25.8,13.6,stone],[29.6,5,copper],[30.6,1,copper]],detail?20:10);
+  // Low lantern roof over the foyer stairs.
+  box(c,19,-26,17,2.2,13,stone);box(c,21.2,-26,12,2.6,10,copper,8,6);
+  // The great dome over the auditorium: green copper under broad gilded ribs,
+  // drawn out towards the stage. The eagle spreads its wings on the lantern.
+  const X=-7,Z=-3,R=12,k=detail?24:12,at=(i,j)=>{const a=i*Math.PI/k,t=j/5*.86*Math.PI/2;return [X-R*Math.cos(t)*Math.cos(a),24.6+8*Math.sin(t)/Math.sin(.86*Math.PI/2),Z-R*Math.cos(t)*Math.sin(a)];};
+  lathe(m,X,Z,[[17.4,R+.4],[24,R+.4,stone],[24.6,R+1,stone],[24.6,R-.2,stone]],detail?24:12);
+  box(X,17.4,Z+6.5,2*R+.8,7.2,13,stone);
+  const back=([x,y])=>[x,y,Z+13];
+  for(let j=0;j<5;j++) {
+    for(let i=0;i<k;i++){face(copper,at(i+1,j),at(i,j),at(i,j+1),at(i+1,j+1));if(i%2===0)beam(at(i,j),at(i,j+1),detail?.34:.5,gold);}
+    face(copper,at(0,j),back(at(0,j)),back(at(0,j+1)),at(0,j+1));face(copper,back(at(k,j)),at(k,j),at(k,j+1),back(at(k,j+1)));
+    for(const t of detail?[0,.25,.5,.75,1]:[0,.5,1])for(const i of [0,k]){const q=o=>{const [x,y,z]=at(i,o);return [x,y,z+13*t];};beam(q(j),q(j+1),detail?.34:.5,gold);}
+  }
+  face(copper,at(0,5),back(at(0,5)),back(at(k,5)),at(k,5));{const q=Array.from({length:k+1},(_,i)=>at(i,5));for(let i=2;i<=k;i++)face(copper,q[0],q[i],q[i-1]);}
+  lathe(m,X,Z,[[32.2,2.3],[34,2,stone],[34.3,2.6,gold],[35,1,gold],[35.3,.9,gold]],detail?12:6);
+  pipe(m,[X,35.6,Z+.6],[X,37,Z-.8],.55,gold,6,.3);
+  for(const s of sides){const q=[[X+s*.3,35.8,Z],[X+s*3,38,Z+.4],[X+s*1.6,35.4,Z+.8]];if(s<0)q.reverse();face(gold,...q);face(gold,...q.toReversed().map(([x,y,z])=>[x,y,z+.06]));}
+  // High stage house behind it.
   const stage=[[-22.6,14],[13.1,8.6],[17.2,33.4],[-18.6,39]];
   prism(m,stage,17.4,28.6,stone,copper);
   const lift=(k,y)=>inset(stage,k).map(([x,z])=>[x,y,z]);
@@ -422,7 +445,7 @@ export function macNiteroi(m) {
   if(detail)for(let i=0;i<n;i++){const a=i*tau/n,q=(r,y)=>[r*Math.sin(a),y,r*Math.cos(a)];beam(q(17.5,9),q(21.1,11.9),.14,shellColour);}
   lathe(m,0,0,[[11.9,21],[12,21.8,shellColour],[14.8,25,shellColour],[15.1,25,shellColour],[15.5,22,shellColour],[16,8,shellColour],[16,.3,shellColour]],n);
   // Ramp: surveyed from the street in the north, in two bends up to the door.
-  const way=[[-7,-63],[3,-62],[8,-60],[10,-56],[6,-48],[2,-44],[.5,-38],[4,-28.5],[9,-31],[13,-37],[15,-42],[13,-45.6],[10,-46.4],[7,-44],[6.4,-39],[11,-27],[9.6,-18.4]],path=[];
+  const way=[[-7,-63],[3,-62],[8,-60],[10,-56],[6,-48],[2,-44],[.5,-38],[4,-28.5],[9,-31],[13,-37],[15,-42],[13,-45.6],[10,-46.4],[7,-44],[6.4,-39],[11,-27],[8.5,-15.5]],path=[];
   const k=detail?4:1,mix=(a,b,c,d,f)=>b+f/2*(c-a+f*(2*a-5*b+4*c-d+f*(3*b-a-3*c+d)));
   for(let i=0;i<way.length-1;i++)for(let j=0;j<k;j++)path.push([0,1].map(o=>mix(way[Math.max(0,i-1)][o],way[i][o],way[i+1][o],way[Math.min(way.length-1,i+2)][o],j/k)));
   path.push(way.at(-1));
@@ -435,5 +458,5 @@ export function macNiteroi(m) {
     face(red,a,c,d,b);face(shellColour,drop(a,-.7),drop(b,-.7),drop(d,-.7),drop(c,-.7));
     for(const [e,f] of [[a,c],[d,b]]){face(shellColour,drop(e,-.7),drop(f,-.7),drop(f,1.05),drop(e,1.05));const o=(p,q)=>[p[0]+(q[0]-p[0])*.06,p[1],p[2]+(q[2]-p[2])*.06],g=o(e,e===a?b:c),h=o(f,f===c?d:a);face(shellColour,drop(h,0),drop(g,0),drop(g,1.05),drop(h,1.05));}
   }
-  if(detail)for(const i of [42,58]){const [x,z]=path[i];lathe(m,x,z,[[-4,.8],[climb(i)-.7,.8,shellColour]],10,false);}
+  if(detail)for(const i of [42,60]){const [x,z]=path[i];lathe(m,x,z,[[-4,.8],[climb(i)-.7,.8,shellColour]],10,false);}
 }

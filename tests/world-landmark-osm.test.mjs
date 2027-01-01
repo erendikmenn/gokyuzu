@@ -232,7 +232,7 @@ const surveyed={
   'pao-de-acucar':[215,454],
   'maracana':[33,242,280,522,551,553,663,910,1482,1656,12961,13919,14278,14933,56077],
   'arcos-da-lapa':[50,50,77,77,982,982],
-  'catedral-rio':{count:174,total:9447},
+  'catedral-rio':{count:175,total:9594},
   'museu-do-amanha':[33,39,72,365,407,425,511,674,10488],
   'candelaria':[2741],
   'copacabana-palace':[50,52,61,73,101,189,244,367,372,443,1098,1183,2225,2867],
@@ -351,6 +351,8 @@ const optional={'us-bank-tower':'osm/2810-6542','wilshire-grand':'osm/2809-6542'
   colosseum:'osm/8760-6088',pantheon:'osm/8759-6088','st-peters':'osm/8758-6088','st-peters-square':'osm/8758-6088'};
 // Surveyed on the packed planet. The older archives have other revisions of
 // these tiles, or none.
+// Every building these models replace has to be covered by them.
+const latin=['cristo-redentor','pao-de-acucar','maracana','arcos-da-lapa','catedral-rio','museu-do-amanha','candelaria','copacabana-palace','theatro-municipal-rio','mac-niteroi','ponte-estaiada','theatro-municipal-sao-paulo','obelisco','casa-rosada','congreso-argentina','teatro-colon','palacio-barolo','puente-de-la-mujer','kavanagh','bombonera','mexico-cathedral','bellas-artes','angel-independencia','torre-latinoamericana','monumento-revolucion','soumaya','azteca','basilica-guadalupe','basilica-vieja','palacio-nacional-mexico','chapultepec'];
 const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-tower','rogers-centre','toronto-city-hall','us-capitol','washington-monument',
   'willis-tower','john-hancock','marina-city','gateway-arch','space-needle','freedom-tower','fontainebleau','los-angeles-city-hall','capitol-records',
   'griffith-observatory','hollywood-sign'];
@@ -487,11 +489,16 @@ function checkSkirt(site,grid,angle) {
 // visitor centre lie in the pavement. The thin rim around the crown of the
 // Chrysler Building and the last sections of the CN Tower's mast are drawn
 // more slender than their outlines.
-const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92]};
+const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower':[38,92],
+  // The survey lets the two ramps of the Maracanã hang at roof height, and
+  // gives the Torre Latinoamericana too many floors. Small porches besides.
+  maracana:[33,1482,1656],'torre-latinoamericana':[103,274],'theatro-municipal-rio':[147],'bellas-artes':[35]};
 // Of these large parts more stays open: the 1 m terrace of the Capitol, the
 // deck around the pools of the Fontainebleau and the Edge, whose floor lies
 // at the foot of its part.
-const open=[10437,21260,1003];
+const open=[10437,21260,1003,
+  // Edges of the three stadiums, the palace of Bellas Artes and the Congress.
+  13919,14278,56077,27947,39227,5067,8266];
 function checkReplacement(site,parts) {
   // A close neighbour of the site may be the one that stands on a part.
   const grid=freeGrid(site);
@@ -582,7 +589,7 @@ function audit(site,moving,angle=0) {
       if(covered) {
         if(nearby.some(([x,n])=>Math.hypot(east-x,south+n)<distance))continue;
         masked.push(area);
-        if(!adjoining[site.id]&&!america.includes(site.id))continue;
+        if(!adjoining[site.id]&&!america.includes(site.id)&&!latin.includes(site.id))continue;
       }
       const project=p=>{
         const u=(p.x-half)*scale,v=(p.y-half)*scale;
@@ -610,7 +617,7 @@ function audit(site,moving,angle=0) {
   assert.equal(own.length,site.id==='louvre-pyramid'?1:0);
   if(own.length&&!moving)checkPalace(site,grid,own[0].rings);
   checkClearance(site,kept.filter(p=>!own.includes(p)));
-  if(adjoining[site.id]||america.includes(site.id))checkReplacement(site,replaced);
+  if(adjoining[site.id]||america.includes(site.id)||latin.includes(site.id))checkReplacement(site,replaced);
   if(adjoining[site.id]&&relief) {
     checkSkirt(site,grid,angle);
   }

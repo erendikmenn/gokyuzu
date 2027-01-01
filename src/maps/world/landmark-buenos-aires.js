@@ -16,21 +16,24 @@ export function obelisco(m) {
   for(let i=1;i<cuts.length;i++)skin(ring(half(cuts[i-1]),cuts[i-1]),ring(half(cuts[i]),cuts[i]),stone,false);
   if(detail)for(const y of [13,26,38,51]){const h=half(y);skin(ring(h+.05,y-.12),ring(h+.05,y+.12),joint,false);}
   skin(ring(half(63),63),ring(.2,67.5),stone);
+  // The only door is on the west side.
+  panel(m,walls(0,0,0,0)[3][0],0,1,1.5,2.6,3.45,dark);
   for(const [p] of walls(0,0,0,0)) {
-    panel(m,p,0,1,1.5,2.6,3.45,dark);
     panel(m,p,0,60.4,.9,1.4,half(60.4)+.06,m.night?glow(0xffd58c):dark);
   }
 }
 
 // The arch and the Plaza de Mayo are at -Z, the river side at +Z.
 export function casaRosada(m) {
-  const {box,face,beam,detail,night}=m, pink=0xd99a86, trim=0xf0d9cb, slate=0x6a6c70, court=0x9a9284, glass=night?glow(0xffcf8a):0x41434a;
-  wash(m,[dark,slate,court],.95,0xffb9a0,.003);
+  const {box,face,beam,detail,night}=m, pink=0xd99a86, trim=0xf0d9cb, slate=0x5f8a78, red=0xb0604a, court=0x9a9284, glass=night?glow(0xffcf8a):0x41434a;
+  wash(m,[dark,slate,court,red],.95,0xffb9a0,.003);
   const rows=detail?[[.8,3.6],[6.6,4],[12.8,3.6]]:[[1,5],[8,8]],o={cornice:trim,rows,bay:4.7,size:.4,trim,out:.5};
   const part=(x0,x1,z0,z1,h,only,mansard=2.6)=>{
     const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
     block(m,x,z,w,d,-5,h,pink,{...o,only});
+    // Flat roofs of red tiles inside green mansards.
     if(mansard)hip(m,x,z,w+.4,d+.4,h+.2,mansard,slate,1.7);
+    box(x,h+mansard+.2,z,w-(mansard?4:1),.15,d-(mansard?4:1),red);
   };
   // West range with its two higher ends, then the wings around the courts.
   part(-31,18,-36,-19,17.4,[2]);
@@ -42,6 +45,8 @@ export function casaRosada(m) {
   box(15.2,-5,3.6,14.4,5.8,28.2,court);box(-40,-5,-12.8,26,5.6,12.6,court);box(-45,-5,14,18,5.6,7.4,court);
   // North entrance on the Calle Rivadavia.
   part(28,52.4,-10.6,12,20.6,[1],3.4);
+  // Green skylights over the hall behind it.
+  box(40.2,24.1,.7,19.6,.4,17.8,slate);if(detail)for(let i=0;i<5;i++)box(32.6+i*3.8,24.5,.7,1.5,.3,16.4,glass);
   const r=wall(52.4,.7,1,0);
   for(const u of detail?[-6,-2,2,6]:[-4,4]){const q=r(u,0,.9);column(m,q[0],6.2,q[2],.55,10.4,trim,trim,8);}
   // Middle of the west front: one tall arch joins the two older houses.
@@ -59,7 +64,7 @@ export function casaRosada(m) {
   if(detail){for(const s of sides)for(const y of [.8,6.8,13])windows(m,wall(c,-38,0,-1),{x:s*8.4,w:5,n:1,rows:[[y,3.6]],size:.46,trim,shape:'round'});figure(m,...p(0,26,-1),3,trim);}
   // Corner domes of the two ends and the flag.
   for(const x of [-41.6,29.4]){box(x,22.6,-31,9,2.4,9,trim);hip(m,x,-31,9,9,25,3.6,slate,2.6);}
-  flag(m,c,34,-26,[0x74acdf,0xf4f4f0,0x74acdf],5,3.2);
+  flag(m,c,34,-30,[0x74acdf,0xf4f4f0,0x74acdf],5,3.2);
   // Loggia of two storeys towards the river.
   if(detail){const e=wall(-6.8,40,0,1);for(let i=0;i<9;i++)for(const y of [.6,7])m.arch(...e((i-4)*5.4,y,.2),angle(e),3.4,5,glass,trim);}
 }
@@ -92,7 +97,7 @@ export function congresoArgentina(m) {
   for(let i=0;i<(detail?8:3);i++)box(cx,-5,-49-i*(detail?1:2.6),25-i*(detail?.4:1),10.6-i*(detail?1.3:3.4),detail?1.1:2.7,0xb7b4ab);
   // Attic with the bronze four-horse chariot, 8 m high.
   box(cx,28,-33,20,3.4,14,stone);box(cx,31.4,-33,21,.8,15,stone);box(cx,32.2,-36,7,1.8,6,stone);
-  quadriga(m,[cx,34,-36],Math.PI,1.3,bronze);
+  quadriga(m,[cx,34,-36],Math.PI,1.3,bronze);if(!detail){box(cx,34,-38.4,5,1.7,3,bronze);box(cx,34,-34.4,3.4,.6,3,bronze);}
   // Dome, 80 m to the tip of its spire.
   const x=-4.9,z=-11.6,k=detail?28:12;
   box(x,20,z,27,14,27,stone);box(x,34,z,27.8,.8,27.8,stone);
@@ -208,20 +213,25 @@ export function puenteDeLaMujer(m,site) {
   // Section of the deck at both ends.
   for(const z of [a,b]){const y=H(z),q=[[-w,y,z],[-w,y-.4,z],[-w*.35,y-1.5,z],[w*.35,y-1.5,z],[w,y-.4,z],[w,y,z]];if(z===a)q.reverse();for(let i=2;i<6;i++)face(side,q[0],q[i-1],q[i]);}
   // Piers in the dock: the pivot below the mast and the two fixed ends.
-  const P=18;
-  for(const [z,r] of [[P,3.6],[48.5,1.9],[-54,1.9]])lathe(m,0,z,[[-7,r],[1.4,r,footing],[1.4,r*.96,footing],[H(z)-2,r*1.05,white],[H(z)-.9,r*1.35,white]],detail?16:8);
-  // The needle leans 39 degrees to the west, its foot spread over the deck.
-  const tip=[0,H(-24)+34,P-41.5],foot=H(P),line=[[0,3.4,2.2,P+15,foot-.2],[.1,2.6,1.7,P+5,foot+3.4],[.28,1.6,1.3,0,0],[.62,1,.9,0,0],[1,.22,.22,0,0]];
-  const base=[0,foot+.4,P+4.6],mid=t=>[0,base[1]+(tip[1]-base[1])*t,base[2]+(tip[2]-base[2])*t];
+  const P=28,E=4.6;
+  for(const [x,z,r,t] of [[1.6,P,4.2,.1],[0,48.5,1.9,.9],[0,-54,1.9,.9]])lathe(m,x,z,[[-7,r],[1.4,r,footing],[1.4,r*.96,footing],[H(z)-2,r*1.05,white],[H(z)-t,r*1.35,white]],detail?16:8);
+  // The needle stands on the north edge of the deck, +X, and leans to the
+  // west. The walkway passes beside it.
+  const tip=[2.6,H(-24)+34,P-38],foot=H(P),line=[[0,3.2,1.9],[.1,2.6,1.7],[.28,1.6,1.3],[.62,1,.9],[1,.22,.22]];
+  const base=[E,foot+.4,P+1],mid=t=>[E+(tip[0]-E)*t,base[1]+(tip[1]-base[1])*t,base[2]+(tip[2]-base[2])*t];
   const u=[0,tip[2]-base[2],-(tip[1]-base[1])],l=Math.hypot(u[1],u[2]);
   const ring=([t,h,s])=>{const c=mid(t),d=[0,-u[1]/l*h,-u[2]/l*h];return [[c[0],c[1]+d[1],c[2]+d[2]],[c[0]+s,c[1],c[2]],[c[0],c[1]-d[1],c[2]-d[2]],[c[0]-s,c[1],c[2]]];};
   for(let i=1;i<line.length;i++)m.skin(ring(line[i-1]),ring(line[i]),white,i===line.length-1);
   face(white,...ring(line[0]).reverse());
-  // Fin which runs the thrust into the eastern half of the deck.
-  for(const s of sides){const q=[[s*.6,foot,P+4],[s*.3,foot+.2,P+20],[s*.5,mid(.16)[1]+1.6,mid(.16)[2]+1.4]];face(white,...(s>0?q.reverse():q));}
-  {const t=mid(.16),y=t[1]+1.6,z=t[2]+1.4;face(white,[-.3,foot+.2,P+20],[.3,foot+.2,P+20],[.5,y,z],[-.5,y,z]);}
+  // A tapering back runs the thrust into the eastern half of the deck.
+  {
+    const back=H(P+22)-1.2,rib=([x,w,y0,y1,z])=>[[x-w,y0,z],[x+w,y0,z],[x+w*.3,y1,z],[x-w*.3,y1,z]];
+    const list=[[E,1.9,foot-1,foot+4.4,P-1.5],[E,1.8,foot-1,foot+3.2,P+5],[E-.6,1.2,foot-1.1,foot+1.2,P+13],[E-1.1,.4,back,back+1.1,P+22]].map(rib);
+    for(let i=1;i<list.length;i++)m.skin(list[i-1],list[i],white,false);
+    face(white,...list.at(-1));face(white,...list[0].toReversed());
+  }
   const c=detail?19:6;
-  for(let i=0;i<c;i++){const t=.3+.68*i/(c-1),d=mid(t),z=P-15-(P-15+76)*(i+1)/(c+1)*.98;beam([0,d[1],d[2]],[0,H(z)+.1,z],detail?.05:.1,night?0xdfe4ea:0xc9ccce);}
+  for(let i=0;i<c;i++){const t=.3+.68*i/(c-1),d=mid(t),z=P-22-(P-22+51.5)*(i+1)/c;beam(d,[w-.3,H(z)+.1,z],detail?.05:.1,night?0xdfe4ea:0xc9ccce);}
 }
 
 // Two wings meet in a stepped tower. The Plaza San Martín is at -X.
@@ -255,11 +265,11 @@ export function bombonera(m) {
   const walk=path=>{const s=[0];for(let i=1;i<path.length;i++)s.push(s[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));return Array.from({length:n+1},(_,k)=>{const d=s.at(-1)*k/n;let i=1;while(i<s.length-1&&d>s[i])i++;const t=(d-s[i-1])/(s[i]-s[i-1]);return path[i-1].map((v,j)=>v+(path[i][j]-v)*t);});};
   const A=walk(inner),B=walk(outer),at=(k,t,y)=>[A[k][0]+(B[k][0]-A[k][0])*t,y,A[k][1]+(B[k][1]-A[k][1])*t];
   const strip=(t0,y0,t1,y1,col)=>{for(let k=0;k<n;k++)face(typeof col==='function'?col(k):col,at(k+1,t0,y0),at(k,t0,y0),at(k,t1,y1),at(k+1,t1,y1));};
-  const seat=(c,o)=>k=>detail&&k%6===0?concrete:(Math.floor(k/6)+o)%3?c:c===blue?yellow:blue;
-  // Three tiers, each steeper than the one below.
-  strip(0,-4,0,2.4,concrete);strip(0,2.4,.34,9.4,seat(blue,0));strip(.34,9.4,.34,12.4,deep);
-  strip(.3,12.4,.62,21,seat(yellow,1));strip(.62,21,.62,24,deep);
-  strip(.56,24,.95,37.4,seat(blue,2));strip(.95,37.4,.95,38.6,yellow);
+  const seat=c=>k=>detail&&k%6===0?concrete:c;
+  // Three tiers, each steeper than the one below: blue, yellow, blue.
+  strip(0,-4,0,2.4,concrete);strip(0,2.4,.34,9.4,seat(blue));strip(.34,9.4,.34,12.4,deep);
+  strip(.3,12.4,.62,21,seat(yellow));strip(.62,21,.62,24,deep);
+  strip(.56,24,.95,37.4,seat(blue));strip(.95,37.4,.95,38.6,yellow);
   for(const [t0,y0,t1,y1] of [[.34,9.4,.3,12.4],[.62,21,.56,24]])strip(t0,y1-.02,t1,y1,deep);
   // Outside: a blue base, the open yellow ramps, a blue crown.
   const out=(t0,y0,t1,y1,col)=>{for(let k=0;k<n;k++)face(col,at(k,t0,y0),at(k+1,t0,y0),at(k+1,t1,y1),at(k,t1,y1));};
@@ -274,8 +284,8 @@ export function bombonera(m) {
   if(detail){for(let i=0;i<=18;i++)panel(m,p,(i-9)*6,2,.5,23,.24,blue);panel(m,p,0,.2,110,1.8,.2,yellow);}
   windows(m,wall(2,-67,0,-1),{w:110,n:22,rows:[[3,3],[9,3],[15,3],[21,3]],size:.5});
   // Score board and floodlights.
-  for(const x of [-66,69]){box(x,30,-55,12,11,2.4,deep);panel(m,wall(x,-53.8,0,1),0,31.4,10.4,8,.1,night?glow(0x6f9ad8):0x23303f);}
-  for(const [x,z] of [[-76,38],[78,34],[-70,-60],[74,-60]]){beam([x,20,z],[x,52,z],.5,concrete);box(x,51,z,7,4,.9,night?glow(0xf4f8ff):0xd9dde0);}
+  for(const x of [-66,69]){for(const s of sides)box(x+s*4.4,4,-55,.8,26,.8,concrete);box(x,30,-55,12,11,2.4,deep);panel(m,wall(x,-53.8,0,1),0,31.4,10.4,8,.1,night?glow(0x6f9ad8):0x23303f);}
+  for(const [x,z] of [[-76,38],[78,34],[-70,-60],[74,-60]]){beam([x,z<0?-5:20,z],[x,52,z],.5,concrete);box(x,51,z,7,4,.9,night?glow(0xf4f8ff):0xd9dde0);}
   prism(m,inner,-4,1,concrete,0x6f8a55);box(2.4,1,-20,105,.08,66,grass);
   if(!detail)return;
   for(let i=0;i<6;i++)box(2.4-43.75+i*17.5,1.09,-20,8.75,.02,66,0x5a9b47);
