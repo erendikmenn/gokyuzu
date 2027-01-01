@@ -5,7 +5,7 @@ import { practiceStart } from './approach-clearance.js';
 import { regionCatalog } from './region-grid.js';
 import { regionalViews } from './region-starts.js';
 // Adapt catalog anchors to the existing game, HUD and sim worker contracts.
-import { planGate, plannedDeparture, followDeparture, startOptions } from './plan-gate.js';
+import { planGate, plannedDeparture, followDeparture, linkedStart, startOptions } from './plan-gate.js';
 import { worldGate } from './game-gate.js';
 import { routeProjection, startWorldRoute, routeLoad, routeWarning, arrivalReminder } from './game-route.js';
 import { prepareRoute } from './route-relief.js';
@@ -66,9 +66,11 @@ function starts(field, data, utm, views, freeFlight) {
       airport: icao, runwayEnd: e.ident, heading: start.heading, x: start.x, z: start.z });
   }
   if(!plannedDeparture(data.airports[0],'a350'))out.push(orbit);
+  // Without a surveyed stand worldGate places one beside a runway. The world
+  // draws a concrete pad there; a field with its own ground mesh does not.
   const gate=worldGate(data.airports[0],utm);
   if (gate) out.push({id:'WORLD-GATE-'+field.id,name:$t`${name} · ${tr(gate.label)} (Parkta başla)`,
-    airport:icao,gate:true,x:gate.x,z:gate.z,heading:gate.heading});
+    airport:icao,gate:true,stand:gate.mapped?'surveyed':field.regional?'bare':'pad',x:gate.x,z:gate.z,heading:gate.heading});
   const city = new Map([
     ['KJFK', ['New York · Manhattan',40.697,-74.014,19,790]],
     ['LFPG', [$t('Paris · Eyfel Kulesi'),48.841,2.266,67,670]],
@@ -203,7 +205,7 @@ function install(map, hooks, anchor) {
     }
     return drawTowns;
   }
-  Object.assign(map, anchor, { chartTowns, module: { utm, holy: holyPlaces(utm), activate, startOptions, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, arrivalReminder, startRoute:startWorldRoute,
+  Object.assign(map, anchor, { chartTowns, module: { utm, holy: holyPlaces(utm), activate, startOptions, linkedStart, practiceStart, plannedDeparture, followDeparture, routeLoad, routeWarning, arrivalReminder, startRoute:startWorldRoute,
     prepareRoute: anchor.arrival && (id=>prepareRoute(runways,utm,{all:AIRCRAFT.find(a=>a.id===id)?.category!=='airliner'})) }, title: $t('Dünya · Deneysel'), routeChart: routeChart(anchor), mapImage: airportChart(field,map.regions,utm,anchor.spawns),
     creditsLine: $t('USGS 3DEP · USDA NAIP · NOAA NCEI · DataSF · Overture Maps · EMODnet (CC BY 4.0) · DHMİ · © OpenStreetMap katkıcıları · OpenFreeMap · © OpenMapTiles · Microsoft Global ML Building Footprints (CDLA-Permissive-2.0) · © ESA WorldCover project 2021 · Copernicus Sentinel-2 (2020, 2021) ve DEM · OurAirports · SWISSIMAGE © swisstopo · Paris © IGN BD ORTHO® (27.12.2026 erişimi, Licence Ouverte 2.0) · © Ville de Paris, Les arbres (ODbL 1.0) · Natural Earth (kara, göller ve yerleşimler) · Blue Marble (07.2004), Reto Stöckli, NASA Earth Observatory · Mapzen Terrain Tiles (27.12.2026), kaynaklar https://github.com/tilezen/joerd/blob/master/docs/attribution.md'),
     regionName: () => name, bridges: [], labels: [], declination: 0 });

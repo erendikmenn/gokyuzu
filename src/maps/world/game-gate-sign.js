@@ -171,10 +171,9 @@ export function* gateSignSteps(strip, gate, detailed = false, native = false) {
   return (p, height) => {
     const dx = p.x - gate.x, dz = p.z - gate.z, d = Math.hypot(dx, dz);
     root.visible = d < 3300;
-    // The permanent sign stays at the stand. Retire only its inbound
-    // guidance arrow when towing out, including after a manual handoff.
-    if (d >= 3200) gate.departing = false;
-    locator.visible = !gate.departing && d > 160 && d < 3200;
+    // The permanent sign stays at the stand. The arrow is for an airliner on
+    // its way in (src/ground/runtime.js), not for one leaving the runway end.
+    locator.visible = !!gate.inbound && d > 160 && d < 3200;
     if (native && height && d < 750 && (Math.abs(base - gate.elevation) > .04 || ++ticks % 30 === 0)) {
       base = gate.elevation;
       drape(paint, sign, support, gate, height);
