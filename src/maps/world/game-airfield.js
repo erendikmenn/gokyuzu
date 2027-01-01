@@ -9,7 +9,7 @@ import { airportSignMaterial } from '../../world-sf/airports_signs.js';
 import { faceUp, taxiMarkingSteps, taxiPaintMaterial, taxiSpace } from './world-airfield-taxi.js';
 import { stockPaving } from './world-airfield-stock.js';
 import { fieldNight, fieldReceiver } from '../../world-sf/airfield-night.js';
-import { rampProgram } from '../../world-sf/airfield-ramp.js';
+import { rampReceiver } from '../../world-sf/airfield-ramp.js';
 import { clipTaxi, taxiJoins } from './taxi-joins.js';
 import { cutTaxiEdge, taxiRibbons, taxiFillets } from './taxi-ribbons.js';
 import { taxiSigns } from './world-airfield-signs.js';
@@ -409,11 +409,13 @@ export function airfieldPrograms(night=0,renderer) {
     root.add(paint,signs,frameProgram(geometry),papiProgram(geometry),
       ...standPrograms(geometry,map,night,renderer));
     // After dark the lamps of a terminal front also light the pavement and
-    // its paint, with programs of their own (apronSpill).
+    // its paint, with programs of their own (apronSpill). A touch device only
+    // ever draws the compact pavement.
     if (night>.04 && fieldNight({nightK:night,renderer})) {
-      for (const material of [pavementMaterial(night,map,true,renderer),
-        pavementMaterial(night,map,false,renderer),taxiPaintMaterial(night,map)]) {
-        const mesh=new THREE.Mesh(geometry,rampProgram(material));
+      const touch=globalThis.matchMedia?.('(pointer:coarse)').matches;
+      for (const material of [pavementMaterial(night,map,true,renderer),taxiPaintMaterial(night,map),
+        ...touch ? [] : [pavementMaterial(night,map,false,renderer)]]) {
+        const mesh=new THREE.Mesh(geometry,rampReceiver(material));
         mesh.receiveShadow=true;
         root.add(mesh);
       }

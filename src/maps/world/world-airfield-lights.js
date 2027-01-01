@@ -76,8 +76,12 @@ export function standPrograms(geometry,map,night,renderer) {
     mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(0),3);
     mesh.castShadow=true;
   }
-  for (const picture of [map,null]) add('gate-sign',new THREE.Mesh(geometry,
-    new THREE.MeshBasicMaterial({map:picture,toneMapped:false,fog:false})));
+  add('gate-sign',new THREE.Mesh(geometry,
+    new THREE.MeshBasicMaterial({map,toneMapped:false,fog:false})));
+  // The approach arrow has no normals, and three keys its programs by that.
+  add('gate-arrow',new THREE.Mesh(
+    new THREE.BufferGeometry().setAttribute('position',geometry.getAttribute('position')),
+    new THREE.MeshBasicMaterial({toneMapped:false,fog:false})));
   standLighting(root,night,renderer);
   return root.children.slice();
 }

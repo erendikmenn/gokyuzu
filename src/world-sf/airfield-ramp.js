@@ -59,7 +59,7 @@ function receive(mat, { map, grid }) {
 }
 
 // The same program without a survey, to be linked before an apron needs it.
-export function rampProgram(material) {
+export function rampReceiver(material) {
   receive(material, { map: new THREE.Texture(), grid: new THREE.Vector4() });
   return material;
 }

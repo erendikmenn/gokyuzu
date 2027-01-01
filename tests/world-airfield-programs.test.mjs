@@ -1,33 +1,35 @@
 // Whatever a nearby airport draws must find its program linked before the
 // flight: compare every mesh of a real field with the hidden stand-ins.
+// three's own code says which program a mesh gets.
 import assert from 'node:assert/strict';
-import { Group, ShaderLib } from 'three';
+import * as THREE from 'three';
+import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js';
 import { airfieldPrograms, gameAirfield } from '../src/maps/world/game-airfield.js';
 import { airportRecord } from '../src/maps/world/game-map.js';
 import { freeGrid } from '../src/maps/world/free-grid.js';
 import { sample } from './world-airfield-fixtures.mjs';
 
 const renderer={isWebGLRenderer:true,capabilities:{maxTextureSize:16384}};
-function signature(mesh) {
-  const m=mesh.material,lib=m.isMeshBasicMaterial?ShaderLib.basic:ShaderLib.standard;
-  const shader={...lib,uniforms:{}};
-  m.onBeforeCompile(shader);
-  return JSON.stringify([m.type,m.customProgramCacheKey(),m.defines,m.side,m.transparent,!!m.map,!!m.emissiveMap,
-    !!m.roughnessMap,m.toneMapped,m.fog,!!mesh.isInstancedMesh,!!mesh.instanceColor,
-    m.vertexColors,m.vertexColors && mesh.geometry.getAttribute('color')?.itemSize===4,
-    shader.vertexShader,shader.fragmentShader]);
-}
+const lights=Object.fromEntries(['sun','directional','point','spot','spotLightMap','rectArea','hemi',
+  'sunShadowMap','directionalShadowMap','pointShadowMap','spotShadowMap'].map(k=>[k,[]]));
+Object.assign(lights,{numSpotLightShadowsWithMaps:0,numLightProbes:0});
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0,1e-5);
+const three=WebGLPrograms({getRenderTarget:()=>null,state:{buffers:{depth:{getReversed:()=>false}}},
+  outputColorSpace:THREE.SRGBColorSpace,toneMapping:THREE.ACESFilmicToneMapping,shadowMap:{enabled:true,type:0}},
+  {get:()=>null},{has:()=>false},{precision:'highp',getMaxPrecision:p=>p},{},{numPlanes:0,numIntersection:0});
+const signature=mesh=>three.getProgramCacheKey(three.getParameters(mesh.material,lights,[],scene,mesh,[]));
 for (const night of [0,.95]) {
   const hidden=new Set(),programs=airfieldPrograms(night,renderer);
   assert.equal(programs.visible,false);
-  programs.traverse(o=>{if(o.isMesh && !o.material.isShaderMaterial)hidden.add(signature(o));});
+  programs.traverse(o=>{if(o.isMesh)hidden.add(signature(o));});
   // An airport without a plan gets the provisional stand with its pad.
   for (const [code,streamed] of [['KJFK',false],['KJFK',true],['TEST',true]]) {
     const record={...sample('KJFK'),id:code},utm=freeGrid(record),{field,airport}=airportRecord(record,utm);
-    const root=new Group(),site=gameAirfield(root,{...field,streamed},[airport],utm,night,{renderer});
+    const root=new THREE.Group(),site=gameAirfield(root,{...field,streamed},[airport],utm,night,{renderer});
     const names=new Set();
     root.traverse(o=>{
-      if(!o.isMesh || o.material.isShaderMaterial)return;
+      if(!o.isMesh)return;
       const name=o.name || o.parent.name;
       names.add(name);
       assert.ok(hidden.has(signature(o)),name+' would link its program in flight, night '+night);
