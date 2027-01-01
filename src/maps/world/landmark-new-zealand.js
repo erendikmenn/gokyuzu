@@ -58,7 +58,7 @@ export function aucklandMuseum(m) {
   lot(m,plan,-12,14.4,stone,roof,{bay:5,rows:[[2.2,3],[8,3.4]],size:.36,...style,shortest:4});
   edges(outwards(plan),(p,w)=>{ panel(m,p,0,13,w+.5,1.8,.55,pale);panel(m,p,0,-4,w+.4,5,.4,shade); });
   // North range with its slightly raised ends.
-  box(0,-12,-52,86.6,26.3,18.6,stone);box(0,13,-52,87.8,1.2,19.8,pale);box(0,14.2,-52,84,1.4,16.4,stone);
+  box(0,-12,-52,86.6,26.5,18.6,stone);box(0,13,-52,87.8,1.2,19.8,pale);box(0,14.2,-52,84,1.4,16.4,stone);
   for(const s of sides) {
     const p=wall(s*31,-61.3,0,-1);
     windows(m,p,{w:23,n:5,rows:[[2.2,3.2],[8,3.6]],size:.34,...style});
