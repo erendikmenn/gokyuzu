@@ -26,7 +26,8 @@
 // and the Tjörn bridge (113.6 m) are tagged with feet; the metres are from
 // the Swedish Wikipedia.
 // The elevator in Korotoyak has its 40 m as storeys. Montalbán in Caracas is
-// tagged with 5 m and more for each storey, without a survey.
+// tagged with 5 m and more for each storey, without a survey. Four huts of
+// Rocinha carry the height above the sea, like the `ele` of their neighbours.
 const rows=[
   [2539,6095,1082487390,2051,1572300738,0,0],
   [2554,5618,2823591673,1977,1578358320,0,2],
@@ -1599,6 +1600,10 @@ const rows=[
   [14360,6512,82591385,122,694983043,0,7],
   [14541,6441,466354887,85,564744256,0,0],
   [14545,6446,2539204361,451,435091318,0,3],
+  [6223,9267,384588791,60,1229542822,0,0],
+  [6223,9267,2276992648,70,1229542820,0,0],
+  [6223,9267,3798691181,50,1229542821,0,0],
+  [6223,9267,3980386104,60,1229542819,0,0],
   [14603,6306,827593499,83,711615361,0,5],
   [14697,5291,3558010130,92,1155180486,0,3],
   [14869,8508,1963587705,451,1181520233,0,3],

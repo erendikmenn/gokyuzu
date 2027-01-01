@@ -25,13 +25,13 @@ export function obelisco(m) {
 
 // The arch and the Plaza de Mayo are at -Z, the river side at +Z.
 export function casaRosada(m) {
-  const {box,face,beam,detail,night}=m, pink=0xd99a86, trim=0xf0d9cb, slate=0x5f8a78, red=0xb0604a, court=0x9a9284, glass=night?glow(0xffcf8a):0x41434a;
-  wash(m,[dark,slate,court,red],.95,0xffb9a0,.003);
+  const {box,face,beam,detail,night}=m, pink=0xcf8575, trim=0xf0d9cb, slate=0x6f7f7c, red=0xb0604a, court=0x9a9284, glass=night?glow(0xffcf8a):0x41434a;
+  wash(m,[dark,slate,court,red],.75,0xffb9a0,.003);
   const rows=detail?[[.8,3.6],[6.6,4],[12.8,3.6]]:[[1,5],[8,8]],o={cornice:trim,rows,bay:4.7,size:.4,trim,out:.5};
   const part=(x0,x1,z0,z1,h,only,mansard=2.6)=>{
     const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
     block(m,x,z,w,d,-5,h,pink,{...o,only});
-    // Flat roofs of red tiles inside green mansards.
+    // Flat roofs of red tiles inside slate mansards.
     if(mansard)hip(m,x,z,w+.4,d+.4,h+.2,mansard,slate,1.7);
     box(x,h+mansard+.2,z,w-(mansard?4:1),.15,d-(mansard?4:1),red);
   };
@@ -55,14 +55,16 @@ export function casaRosada(m) {
   const n=detail?12:6,R=5,y0=9.6,at=i=>[R*Math.cos(Math.PI*i/n),y0+R*Math.sin(Math.PI*i/n)];
   for(let i=0;i<n;i++){const [a,b]=at(i),[d,e]=at(i+1);face(pink,p(a,b),p(a,19.4),p(d,19.4),p(d,e));face(trim,p(a,b,.1),p(a*1.14,(b-y0)*1.14+y0,.1),p(d*1.14,(e-y0)*1.14+y0,.1),p(d,e,.1));face(trim,p(a,b),p(d,e),p(d,e,-6),p(a,b,-6));}
   box(c,19.4,-32,24.6,1,13,trim);box(c,20.4,-32,21,2,11,pink);
-  ridged(m,c,-32.5,11,16,22.4,3.6,'z',slate,{end:trim});
+  // Flat attic with a loggia under the coat of arms.
+  box(c,22.4,-32.5,13,3.4,9,pink);box(c,25.8,-32.5,14,.6,10,trim);box(c,26.4,-36.4,4.6,1.6,1,trim);
+  for(let i=-2;i<=2;i++)panel(m,wall(c,-37,0,-1),i*2.4,22.9,1.5,2.4,.1,glass);
   const q=wall(c,-36,0,-1);
   panel(m,q,0,-3,10.2,20,.12,0xb98272);
   if(detail)for(const y of [.4,7.4]){m.arch(...q(0,y,.3),angle(q),3.4,5.6,glass,trim);for(const s of sides)m.arch(...q(s*3.4,y,.3),angle(q),2,4.6,glass,trim);}
   else panel(m,q,0,.4,7,12,.3,glass);
-  if(detail){for(const s of sides)for(const y of [.8,6.8,13])windows(m,wall(c,-38,0,-1),{x:s*8.4,w:5,n:1,rows:[[y,3.6]],size:.46,trim,shape:'round'});figure(m,...p(0,26,-1),3,trim);}
+  if(detail){for(const s of sides)for(const y of [.8,6.8,13])windows(m,wall(c,-38,0,-1),{x:s*8.4,w:5,n:1,rows:[[y,3.6]],size:.46,trim,shape:'round'});figure(m,...p(0,28,-1.6),2.4,trim);}
   // Corner domes of the two ends and the flag.
-  for(const x of [-41.6,29.4]){box(x,22.6,-31,9,2.4,9,trim);hip(m,x,-31,9,9,25,3.6,slate,2.6);}
+  for(const x of [-41.6,29.4]){box(x,22.6,-31,9,2.4,9,trim);shell(m,x,-31,25,4.4,4,slate);lathe(m,x,-31,[[28.6,1],[30,.9,trim],[30.8,.2,slate]],8);}
   flag(m,c,34,-30,[0x74acdf,0xf4f4f0,0x74acdf],5,3.2);
   // Loggia of two storeys towards the river.
   if(detail){const e=wall(-6.8,40,0,1);for(let i=0;i<9;i++)for(const y of [.6,7])m.arch(...e((i-4)*5.4,y,.2),angle(e),3.4,5,glass,trim);}
@@ -70,7 +72,7 @@ export function casaRosada(m) {
 
 // The steps and the plaza are at -Z, the half-round end at +Z.
 export function congresoArgentina(m) {
-  const {box,face,beam,detail}=m, stone=0xcfcbc0, base=0x9b9a96, copper=0x86b7a0, roof=0x8a8c8b, bronze=0x4c5a50, gold=gilt(m);
+  const {box,face,beam,detail}=m, stone=0xcfcbc0, base=0x9b9a96, copper=0x9cc8b3, roof=0x8a8c8b, bronze=0x4c5a50, gold=gilt(m);
   wash(m,[dark,roof],.85,0xffe7c2,.0035);
   const rows=detail?[[1.2,3.8],[8.4,5],[16.4,2.8]]:[[1.2,4],[8.4,10]],o={cornice:stone,rows,bay:4.6,size:.36,trim:0xe3dfd4,out:.6};
   const part=(x0,x1,z0,z1,h,only,top=1.6)=>{const x=(x0+x1)/2,z=(z0+z1)/2;block(m,x,z,x1-x0,z1-z0,-5,h,stone,{...o,only});if(top)hip(m,x,z,x1-x0-.6,z1-z0-.6,h+.2,top,roof,2.4);box(x,-5,z,x1-x0+.7,5.6,z1-z0+.7,base);};
@@ -109,7 +111,7 @@ export function congresoArgentina(m) {
   }
   const profile=[[51,9.2],[53,9.25],[56,8.8],[59,7.8],[62,6.2],[64.4,4.2],[66,2.2]];
   lathe(m,x,z,profile.map(([y,r])=>[y,r,copper]),k);
-  if(detail)for(let i=0;i<14;i++){const a=i*tau/14,at=([y,r])=>[x+(r+.08)*Math.sin(a),y,z+(r+.08)*Math.cos(a)];for(let j=1;j<profile.length;j++)beam(at(profile[j-1]),at(profile[j]),.17,0xa5cdb9);}
+  if(detail)for(let i=0;i<14;i++){const a=i*tau/14,at=([y,r])=>[x+(r+.08)*Math.sin(a),y,z+(r+.08)*Math.cos(a)];for(let j=1;j<profile.length;j++)beam(at(profile[j-1]),at(profile[j]),.17,0xb5dac8);}
   lathe(m,x,z,[[65.6,2.6],[66.2,2.6,copper],[66.2,1.7,copper],[70,1.5,copper],[70.4,2,copper],[72.6,.6,copper],[74,.35,copper],[80,.04,gold]],10);
 }
 
@@ -273,11 +275,12 @@ export function bombonera(m) {
   // Outside: a blue base, the open yellow ramps, a blue crown.
   const out=(t0,y0,t1,y1,col)=>{for(let k=0;k<n;k++)face(col,at(k,t0,y0),at(k+1,t0,y0),at(k+1,t1,y1),at(k,t1,y1));};
   out(1,-5,1,11,blue);out(.985,11,.985,24,deep);out(1,24,1,31,blue);out(1,31,.95,38.6,blue);
-  out(1.004,13,1.004,16.4,yellow);out(1.004,19.4,1.004,22.6,yellow);
-  if(detail){for(let k=0;k<=n;k+=2)beam(at(k,1.01,-4),at(k,1.01,31),.5,k%4?blue:yellow);for(let k=0;k<n;k++)beam(at(k,1.006,k%2?16.4:19.4),at(k+1,1.006,k%2?19.4:16.4),.28,yellow);}
+  // One broad yellow band behind blue trusses.
+  out(1.004,13,1.004,21.6,yellow);
+  if(detail){for(let k=0;k<=n;k+=2)beam(at(k,1.01,-4),at(k,1.01,31),.5,blue);for(let k=0;k<n;k++)beam(at(k,1.01,k%2?13.4:21.2),at(k+1,1.01,k%2?21.2:13.4),.28,blue);}
   for(const k of [0,n]){const q=[at(k,0,-4),at(k,1,-5),at(k,1,31),at(k,.95,38.6),at(k,.56,24),at(k,.3,12.4),at(k,0,2.4)];for(let i=2;i<q.length;i++)face(deep,...(k?[q[0],q[i],q[i-1]]:[q[0],q[i-1],q[i]]));}
   // Boxes on the Calle Del Valle Iberlucea, steep as a wall.
-  box(2,-5,-62,113,31,10,blue);box(2,26,-61.4,113,1,12,yellow);
+  box(2,-5,-62,113,31,10,blue);box(2,26,-61.4,113,1,12,0xa9adae);
   const p=wall(2,-57,0,1);
   for(let i=0;i<(detail?6:2);i++)panel(m,p,0,3+i*(detail?3.7:10),108,detail?2.5:8,.12,night?glow(0xffe2a2):0x59707f);
   if(detail){for(let i=0;i<=18;i++)panel(m,p,(i-9)*6,2,.5,23,.24,blue);panel(m,p,0,.2,110,1.8,.2,yellow);}

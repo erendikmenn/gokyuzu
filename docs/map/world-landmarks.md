@@ -523,7 +523,7 @@ düzeylidir, sayfalarında uzak düzey ve ölçü kaynağı yoktur. Kurtarıcı 
 
 - **Kurtarıcı İsa**: 30 m heykel, 8 m kaide, kollar 28 m açık, doğuya bakar ([Vikipedi](https://en.wikipedia.org/wiki/Christ_the_Redeemer_(statue))). Oyunun
   yükseklik verisi Corcovado'nun sivri tepesini yaklaşık 185 m alçaltır. Model eksik kayayı kendisi getirir, heykel gerçek kotunda durur.
-- **Pão de Açúcar**: 396 m ([Vikipedi](https://en.wikipedia.org/wiki/Sugarloaf_Cable_Car)). Eksik olan üst 126 m yine modelin kayasıdır. İstasyon fotoğraftandır. Morro da Urca'ya inen iki halat çizilir ve haritanın kendi istasyonunda biter, alttaki hat çizilmedi.
+- **Pão de Açúcar**: 396 m ([Vikipedi](https://en.wikipedia.org/wiki/Sugarloaf_Cable_Car)). Eksik olan üst 126 m yine modelin kayasıdır. Batısı dik, doğusu denize inen uzun bir omuzdur; omzun eğimi ve genişliği fotoğraflardan yaklaşık ±%20 ile ölçüldü. İstasyon fotoğraftandır. Morro da Urca'ya inen iki halat çizilir ve haritanın kendi istasyonunda biter, alttaki hat çizilmedi.
 - **Maracanã**: plan, rampalar ve çatı halkası haritadan, yüksekliği OSM'dendir.
 - **Arcos da Lapa**: iki katta 42 kemer ([Vikipedi](https://en.wikipedia.org/wiki/Carioca_Aqueduct)). Aynı sayfa yükseklik için 64 m ve 17,6 m yazar, çizim ikincisine uyar.
 - **Rio Katedrali**: 75 m yüksek, dıştan 106 m çap ([Vikipedi](https://en.wikipedia.org/wiki/Rio_de_Janeiro_Cathedral)).
@@ -553,10 +553,10 @@ düzeylidir, sayfalarında uzak düzey ve ölçü kaynağı yoktur. Kurtarıcı 
 - **Bellas Artes**: 53 m ([Vikipedi](https://es.wikipedia.org/wiki/Palacio_de_Bellas_Artes_(Ciudad_de_M%C3%A9xico))).
 - **Bağımsızlık Meleği**: 36 m sütun, 6,7 m heykel ([Vikipedi](https://en.wikipedia.org/wiki/Angel_of_Independence)). Heykelin yönü (63°) fotoğraflardan ve yollardan bulundu.
 - **Torre Latinoamericana**: gövde 134 m'de biter, seyir katları 145 m'ye, taç 153 m'ye çıkar, kafes direğin ucu 182 m'dir. Ara kotlar fotoğraf oranındandır, haritanın parça kotları (160 ve 176 m) gerçeğe uymaz ([Vikipedi](https://en.wikipedia.org/wiki/Torre_Latinoamericana)).
-- **Devrim Anıtı**: 67 m ([Vikipedi](https://en.wikipedia.org/wiki/Monumento_a_la_Revoluci%C3%B3n)), dört yanı açıktır. **Museo Soumaya**: 46 m, kapısı ve merdiveni güney köşesindedir ([Vikipedi](https://en.wikipedia.org/wiki/Museo_Soumaya)).
+- **Devrim Anıtı**: 67 m ([Vikipedi](https://en.wikipedia.org/wiki/Monumento_a_la_Revoluci%C3%B3n)), dört yanı açıktır. **Museo Soumaya**: 46 m, üst kenara kadar genişliğini korur ve çatısı neredeyse düzdür. Kapısı ve merdiveni güney köşesindedir ([Vikipedi](https://en.wikipedia.org/wiki/Museo_Soumaya)).
 - **Azteca**: plan haritadan, yükseklik OSM'den. Kırmızı kuşak fotoğraftandır.
 - **Guadalupe**: yeni bazilikanın çatısı 42 m'de biter, haç 47 m'dedir. Önü 108° ile güneydoğudaki meydana bakar, çatının tepesi merkezin 26 m arkasındadır (uydu görüntüsünden). 1709 tarihli eski bazilika ayrı modeldir. Ölçüler haritadan ve fotoğraftandır.
-- **Ulusal Saray** ve **Chapultepec Şatosu**: plan haritadan, kotlar OSM'den ve fotoğraf oranındandır. Saraydaki avlular açıktır.
+- **Ulusal Saray** ve **Chapultepec Şatosu**: plan haritadan, kotlar OSM'den ve fotoğraf oranındandır. Saraydaki avlular açıktır. Şatonun güney yamacındaki alçak dizi, haritada yüksekliği olmadığı için modelde çizilir.
 
 ## Afrika
 

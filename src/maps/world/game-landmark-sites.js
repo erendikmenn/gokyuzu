@@ -209,7 +209,7 @@ export const landmarkSites = [
   { id: 'catedral-rio', lon: -43.180692, lat: -22.910799, bearing: 71.5, bounds: [53,53], parts: [[-80.6,50.7,8,8]], detailM: 2400, skirtM: 6 },
   { id: 'museu-do-amanha', lon: -43.179411, lat: -22.894032, bearing: 17, bounds: [23,166], detailM: 2300, sinkM: -1, skirtM: 8 },
   { id: 'candelaria', lon: -43.177791, lat: -22.900852, bearing: 69.9, bounds: [21,37], detailM: 1900, skirtM: 8 },
-  { id: 'copacabana-palace', lon: -43.178853, lat: -22.967066, bearing: 142.9, bounds: [36,18], parts: [[-2,44,38,26],[51,0,4,4]], detailM: 1700, skirtM: 9 },
+  { id: 'copacabana-palace', lon: -43.178853, lat: -22.967066, bearing: 142.9, bounds: [36,18], parts: [[-2,44,38,26],[51,0,4,4],[55,-22,4,4]], detailM: 1700, skirtM: 9 },
   { id: 'theatro-municipal-rio', lon: -43.176668, lat: -22.909048, bearing: 158.4, bounds: [30,40], detailM: 1900, sinkM: 3, skirtM: 9 },
   { id: 'mac-niteroi', lon: -43.125868, lat: -22.907934, bearing: 0, bounds: [25,25], detailM: 1700, sinkM: -5, skirtM: 14 },
   // São Paulo and Buenos Aires.
@@ -234,7 +234,7 @@ export const landmarkSites = [
   { id: 'basilica-guadalupe', lon: -99.117856, lat: 19.484844, bearing: 108, bounds: [47,47], detailM: 2100, skirtM: 8 },
   { id: 'basilica-vieja', lon: -99.116857, lat: 19.485219, bearing: 203.7, bounds: [17,30], detailM: 1800, skirtM: 8 },
   { id: 'palacio-nacional-mexico', lon: -99.131072, lat: 19.432534, bearing: 276.4, bounds: [97,98], detailM: 2200, skirtM: 9 },
-  { id: 'chapultepec', lon: -99.181797, lat: 19.420486, bearing: 72, bounds: [29,86], detailM: 2100, skirtM: 18 },
+  { id: 'chapultepec', lon: -99.181797, lat: 19.420486, bearing: 72, bounds: [29,86], parts: [[55.5,-6,4,4]], detailM: 2100, skirtM: 18 },
   { id: 'burj-khalifa', lon: 55.2741614, lat: 25.197209, bearing: 6.8, bounds: [33,31], detailM: 4600,
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },

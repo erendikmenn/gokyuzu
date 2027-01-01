@@ -10,14 +10,14 @@ const dark=0x2c2f33, granite=0x8d857a, white=0xeeece4;
 // puts the missing rock back. levels: [height, its radius in 18 directions,
 // from +Z towards +X]. The last ring lies below the relief on every side.
 // Near by the rock turns in half steps between them.
-function peak(m,levels,crown) {
+function peak(m,levels,crown,gentle=.66) {
   const k=m.detail?2:1,n=18*k;
   const at=(j,i)=>{const [y,r]=levels[j],a=i*tau/n,c=Math.floor(i/k)%18,q=i%k?(r[c]+r[(c+1)%18])/2:r[c];return [q*Math.sin(a),y,q*Math.cos(a)];};
-  const bare=[0x77716a,0x827b71,0x6c675f], green=[0x3f5232,0x4a5c38,0x37482d];
+  const bare=[0x78726a,0x7d766d,0x736d65], green=[0x324529,0x384b2d,0x2e4027];
   for(let j=1;j<levels.length;j++)for(let i=0;i<n;i++) {
     // Forest holds on the gentle slopes, the cliffs are bare.
     const c0=Math.floor(i/k),run=(levels[j][1][c0]-levels[j-1][1][c0])/(levels[j-1][0]-levels[j][0]);
-    const a=at(j,i),b=at(j,i+1),c=at(j-1,i+1),d=at(j-1,i),tone=t=>(run>.66?green:bare)[(c0*7+j*5+t)%3];
+    const a=at(j,i),b=at(j,i+1),c=at(j-1,i+1),d=at(j-1,i),tone=t=>(run>gentle?green:bare)[(c0*7+j*5+t)%3];
     m.face(tone(0),a,b,c);m.face(tone(1),a,c,d);
   }
   for(let i=1;i<n-1;i++)m.face(crown,at(0,0),at(0,i),at(0,i+1));
@@ -26,9 +26,9 @@ function peak(m,levels,crown) {
 // The statue looks east over the bay, towards -Z.
 export function cristoRedentor(m) {
   const {box,face,beam,skin,detail,night}=m, stone=0xd6d2c4, fold=0xb9b5a8, stairs=0xa9a294, base=0x3a3634;
-  m.floodlight(0xf4f2ff,(code,x,y)=>code===stone||code===fold?.8:y>-6?.3:0);
+  m.floodlight(0xf4f2ff,(code,x,y)=>code===stone||code===fold?.8:code===stairs||code===base?.3:0);
   peak(m,[
-    [0,[34,30,25,21,19,19,21,25,30,34,30,25,21,19,19,21,25,30]],
+    [-1.6,[24,21,18,15,13,14,15,17,20,22,20,17,15,13,13,15,18,21]],
     [-12,[56,46,36,29,25,24,25,29,35,39,36,32,29,29,30,34,40,48]],
     [-35,[99,75,58,48,41,37,38,40,46,52,52,49,47,48,52,59,68,83]],
     [-70,[165,120,91,76,64,57,56,57,63,73,76,74,74,77,85,96,111,136]],
@@ -37,16 +37,16 @@ export function cristoRedentor(m) {
     [-230,[351,326,244,204,171,148,141,136,141,165,184,148,152,209,234,268,235,204]],
     [-300,[351,415,310,260,217,187,178,171,176,206,184,148,152,209,234,268,235,204]],
     [-445,[351,518,387,324,270,233,220,210,215,206,184,148,152,209,234,268,235,204]],
-  ],stairs);
+  ],0x324529);
   // Terraces with their parapets, the wide stairs and the lift house behind.
   const deck=(z,rx,rz,y0,y1)=>{
     const n=detail?20:10,ring=(k,y)=>Array.from({length:n},(_,i)=>[rx*k*Math.sin(i*tau/n),y,z+rz*k*Math.cos(i*tau/n)]);
     skin(ring(1.04,y0),ring(1,y1),stairs);
     if(detail)for(let i=0;i<n;i++){const a=ring(.98,y1+1)[i],b=ring(.98,y1+1)[(i+1)%n];beam(a,b,.12,fold);beam([a[0],y1,a[2]],a,.1,fold);}
   };
-  deck(-2,15,17,-3,.6);deck(17,12,13,-3,-.6);
-  for(let i=0;i<(detail?6:2);i++)box(0,-3,8.6+i*(detail?.9:2.4),9,3.5-i*(detail?.2:.5),detail?1:2.5,stairs);
-  box(-7.4,-3,24,5,6.4,5,0xc9c4b6);
+  deck(-3,11,12.5,-9,.6);deck(17,7.5,8.5,-11,-1);
+  for(let i=0;i<(detail?6:2);i++)box(0,-4,8.6+i*(detail?.9:2.4),7,4.5-i*(detail?.28:.7),detail?1:2.5,stairs);
+  box(-7.4,-10,22,4.4,12.6,4.4,0xc9c4b6);
   // Pedestal of black granite, 8 m, with the chapel door behind.
   box(0,0,0,9.6,1.2,9.6,base);box(0,1.2,0,8.4,6,8.4,base,7.6,7.6);box(0,7.2,0,8.4,.8,8.4,base,7.4,7.4);
   panel(m,wall(0,4.3,0,1),0,.6,2,3.6,.12,night?glow(0xffd9a0):0x6b5c45);
@@ -81,21 +81,23 @@ export function cristoRedentor(m) {
 // The summit is seen from the Morro da Urca along +X.
 export function paoDeAcucar(m) {
   const {box,beam,detail,night}=m, roof=0xcfd3d2, glass=0x5b7078, wallColour=0xd8d2c4;
-  wash(m,[0x3f5232,0x4a5c38,0x37482d],.5,0xffe2b8,0);
+  wash(m,[0x324529,0x384b2d,0x2e4027],.5,0xffe2b8,0);
+  // One mass: steep to the west, a long shoulder to the sea in the east.
   peak(m,[
-    [0,[32,32,35,42,54,62,54,42,35,32,32,35,42,54,62,54,42,35]],
-    [-8,[37,37,41,48,60,69,60,48,41,38,38,42,50,62,70,61,48,41]],
-    [-25,[41,42,46,54,67,75,67,55,47,43,45,49,57,70,78,68,55,46]],
-    [-60,[47,49,54,62,75,84,75,63,55,51,53,58,67,81,89,78,63,53]],
-    [-110,[64,66,71,80,93,102,93,81,73,69,71,76,86,99,107,95,80,70]],
-    [-170,[83,86,91,101,93,102,115,103,95,91,93,98,107,121,128,116,101,90]],
-    [-230,[83,86,91,101,93,102,115,124,117,113,115,120,129,143,150,137,121,110]],
-    [-300,[83,86,91,101,93,102,115,124,142,138,140,146,155,143,150,137,121,110]],
-    [-380,[83,86,91,101,93,102,115,124,142,138,140,146,155,143,150,137,121,110]],
-  ],0x46573a);
+    [0,[20,22,26,34,40,36,27,21,18,18,20,24,34,44,40,30,23,21]],
+    [-5,[37,40,47,57,64,60,49,40,36,35,38,44,53,58,56,49,42,38]],
+    [-14,[53,57,66,77,84,81,69,58,52,51,54,60,66,68,67,63,58,54]],
+    [-30,[70,75,86,102,110,106,91,77,70,68,71,74,75,75,76,75,73,71]],
+    [-60,[90,97,113,137,152,144,119,99,88,86,88,88,86,84,85,88,91,91]],
+    [-110,[114,123,148,190,223,205,157,126,111,108,109,106,102,99,101,106,111,113]],
+    [-170,[133,145,177,241,304,267,189,146,127,124,126,126,123,120,122,127,132,133]],
+    [-230,[151,165,203,281,365,315,216,165,144,140,143,144,143,140,142,147,151,151]],
+    [-300,[169,185,229,323,436,367,244,185,160,156,159,159,156,152,155,161,167,169]],
+    [-400,[187,205,254,363,500,418,276,208,181,176,177,172,165,160,163,172,182,186]],
+  ],0x34452a,1.6);
   // Cable car station on the western lip, with terraces and a flat roof.
-  box(-38,-6,2,26,7,18,wallColour);box(-38,1,2,22,4.2,15,glass);box(-38,5.2,2,27,.8,19,roof);
-  box(-18,-3,8,18,4,14,wallColour);box(-18,1,8,13,3.4,10,glass);box(-18,4.4,8,16,.6,13,roof);
+  box(-38,-14,2,26,15,18,wallColour);box(-38,1,2,22,4.2,15,glass);box(-38,5.2,2,27,.8,19,roof);
+  box(-18,-9,8,18,10,14,wallColour);box(-18,1,8,13,3.4,10,glass);box(-18,4.4,8,16,.6,13,roof);
   box(22,-3,-4,26,3.6,12,wallColour);
   if(detail)for(let i=0;i<8;i++)for(const s of sides)beam([-49+i*3.2,1,2+s*7.7],[-49+i*3.2,5.2,2+s*7.7],.16,roof);
   // Two carrying cables to the map's own station on the Morro da Urca, and a
@@ -113,7 +115,7 @@ export function paoDeAcucar(m) {
 
 // The pitch runs along Z. A white roof of cables and cloth rings it.
 export function maracana(m) {
-  const {box,face,beam,detail,night}=m, cloth=night?0xb9c6d8:0xf0f1ee, valley=night?0x9aa9bf:0xd9dcdb, concrete=0xc2bdb1, shade=0x7f7b73, seats=[0x2f6fae,0xe0c14b,0xdfe4e6], grass=0x4b8a3b;
+  const {box,face,beam,detail,night}=m, cloth=night?0xb9c6d8:0xf0f1ee, valley=night?0x9aa9bf:0xd9dcdb, concrete=0xc2bdb1, shade=0x7f7b73, lower=[0xe0c14b,0xe0c14b,0xd8b23c,0xdfe4e6,0x2f6fae], upper=[0x2f6fae,0x2f6fae,0x3d7ab5,0x5a90c2,0xdfe4e6], grass=0x4b8a3b;
   wash(m,[dark],.9,0xdbe6ff,.0006);
   const n=detail?120:40,skew=-11*Math.PI/180;
   // The bowl of 1950 is an ellipse turned 11 degrees from the pitch.
@@ -145,8 +147,9 @@ export function maracana(m) {
   // Stands down to the pitch, with stairs in between.
   const rim=i=>{const t=i*tau/n,s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/43)**4+Math.abs(c/63)**4)**(-1/4);return [r*s,r*c];};
   const mid=i=>{const [a,b]=rim(i),[c,d]=outer(.93)(i);return [a+(c-a)*.42,b+(d-b)*.42];};
-  const tone=o=>i=>i%(detail?10:5)===0?0xb9b5aa:seats[(Math.floor(i/(n/40))*7+o)%3];
-  strip(mid,rim,8.4,1.4,tone(0));for(let i=0;i<n;i++){const [a,b]=mid(i),[c,d]=mid(i+1);face(concrete,[c,8.4,d],[a,8.4,b],[a,11,b],[c,11,d]);}strip(outer(.925),mid,22.4,11,tone(1));
+  // Yellow seats below, blue ones above, mixed with others as if at random.
+  const stand=(f,g,y0,y1,set,rows=detail?3:1)=>{const at=t=>i=>f(i).map((v,q)=>v+(g(i)[q]-v)*t);for(let j=0;j<rows;j++)strip(at(j/rows),at((j+1)/rows),y0+(y1-y0)*j/rows,y0+(y1-y0)*(j+1)/rows,i=>i%(detail?10:5)===0?0xb9b5aa:set[(i*i*3+i*j*5+j*7+(i>>2))%5]);};
+  stand(mid,rim,8.4,1.4,lower);for(let i=0;i<n;i++){const [a,b]=mid(i),[c,d]=mid(i+1);face(concrete,[c,8.4,d],[a,8.4,b],[a,11,b],[c,11,d]);}stand(outer(.925),mid,22.4,11,upper);
   prism(m,Array.from({length:n},(_,i)=>rim(i)),-4,1.2,concrete,0x7b8f62);
   box(0,1.2,0,68,.08,105,grass);
   if(detail) {
@@ -244,10 +247,10 @@ export function catedralRio(m) {
 
 // The long roof lies along Z over the pier, its northern end over the bay.
 export function museuDoAmanha(m) {
-  const {box,face,beam,detail,night}=m, steel=0xeff1f0, pale=0xd3d9da, shade=0x7f8c91, under=0xb9c0c2, glass=night?glow(0xcfe4ff):0x54707c, water=0x5d8791, stone=0xd3cec1;
-  wash(m,[water],.8,0xe6efff,.004);
+  const {box,face,beam,detail,night}=m, steel=0xeff1f0, pale=0xd3d9da, shade=0x7f8c91, under=0xb9c0c2, glass=night?glow(0xcfe4ff):0x54707c, water=0x5d8791, stone=0xd3cec1, paving=0xcfcabd, green=0x4a6a38;
+  wash(m,[water,paving,green],.8,0xe6efff,.004);
   const deck=[[-8.4,168.6],[-14.6,163.5],[-22.5,43.6],[1.4,-162],[11.5,-168.5],[22.4,-160.9],[22.6,46.4],[-.9,165.1]];
-  prism(m,deck,-5,1.4,stone,stone);
+  prism(m,deck,-5,1.4,paving,paving);
   // The long pool lies on the western side only.
   prism(m,inset([[-7,163],[-14.6,163],[-22.5,43.6],[1,-152],[9,-152],[-5,150]],2.6),1.3,1.6,water,water);
   // Axis of the hall leans a little against the pier.
@@ -255,9 +258,11 @@ export function museuDoAmanha(m) {
   // [z, half width, height of the edge, height of the ridge]
   const line=[[-152,2,17.6,18.2],[-120,8,14.8,18.6],[-80,13,10.4,19.8],[-30,16,8.4,20.85],[30,16.6,8.2,20.85],[80,14,9.6,19.6],[118,9,13.4,18.2],[152,2,17,17.6]];
   const S=z=>{let i=1;while(i<line.length-1&&z>line[i][0])i++;const [a,b]=[line[i-1],line[i]],t=(z-a[0])/(b[0]-a[0]);return a.map((v,k)=>v+(b[k]-v)*t);};
-  const n=detail?26:10,z0=-152,step=304/n;
+  // Seven waves of white fins run along the roof.
+  const n=detail?42:14,z0=-152,step=304/n,wave=z=>Math.abs(Math.sin(Math.PI*(z-z0)/304*7));
+  const roofAt=z=>{const q=S(z),h=wave(z);return [q[0],q[1]*(.94+.1*h),q[2]-.5+h,q[3]-2.4+2.6*h];};
   for(let i=0;i<n;i++) {
-    const a=S(z0+i*step),b=S(z0+(i+1)*step),p=(q,s,k,o=0)=>[X(q[0])+s*q[1]*k,q[3]+(q[2]-q[3])*k+o,q[0]];
+    const a=roofAt(z0+i*step),b=roofAt(z0+(i+1)*step),p=(q,s,k,o=0)=>[X(q[0])+s*q[1]*k,q[3]+(q[2]-q[3])*k+o,q[0]];
     for(const s of sides) {
       // Fixed roof near the ridge, then the wings that follow the sun.
       const f=(c,...q)=>face(c,...(s>0?q.reverse():q));
@@ -265,8 +270,8 @@ export function museuDoAmanha(m) {
       f(under,p(a,s,.42,-.6),p(a,s,0,-.6),p(b,s,0,-.6),p(b,s,.42,-.6));
       f(under,p(a,s,1,-.1),p(a,s,.42,-.6),p(b,s,.42,-.6),p(b,s,1,-.1));
       f(shade,p(b,s,1),p(b,s,.42),p(a,s,.42),p(a,s,1));
-      const lift=i%2?1.7:.3,wing=[p(a,s,.44,.3),p(b,s,.44,lift+.3),p(b,s,1.18,lift+.9),p(a,s,1.06,.2)];
-      f(i%2?steel:pale,wing[0],wing[3],wing[2],wing[1]);const low=wing.map(([x,y,z])=>[x,y-.25,z]);f(under,...low);f(pale,wing[2],wing[3],low[3],low[2]);
+      const lift=i%2?1.2:.3,wing=[p(a,s,.44,.3),p(b,s,.44,lift+.3),p(b,s,1.18,lift+.9),p(a,s,1.06,.2)];
+      f(i%2?steel:pale,wing[0],wing[3],wing[2],wing[1]);const low=wing.map(([x,y,z])=>[x,y-.25,z]);f(under,...low);f(pale,wing[2],wing[3],low[3],low[2]);f(under,wing[1],wing[2],low[2],low[1]);f(under,wing[3],wing[0],low[0],low[3]);
       if(detail){beam(p(a,s,.44,.1),p(a,s,1.1,.1),.22,steel);beam(p(a,s,0,-.3),p(b,s,1,-.4),.2,under);}
     }
     beam(p(a,0,0),p(b,0,0),detail?.45:.7,steel);
@@ -278,6 +283,12 @@ export function museuDoAmanha(m) {
   m.skin(ring(4.6).reverse(),ring('roof').reverse(),glass,false);
   for(const e of sides){const q=S(84*e),y=q[2]+2.4,k=q[1]*.8,t=[[X(84*e)-k,y,84*e],[X(84*e)+k,y,84*e],[X(84*e),q[3]-.5,84*e]];face(glass,...(e>0?t:t.reverse()));}
   if(detail)for(const s of sides)for(let i=0;i<=20;i++){const z=-84+i*8.4,q=S(z);beam([X(z)+s*q[1]*.82,4.6,z],[X(z)+s*q[1]*.82,q[2]+2.2,z],.18,steel);}
+  // Gardens with palms at both ends of the pier.
+  for(const q of [[[12,-152],[20,-152],[21.4,-96],[17,-96]],[[9.6,104],[12.2,98],[7,128],[1.4,150],[-1,150],[3.4,128]]])prism(m,q,1.3,1.7,green,green);
+  for(const [x,z] of detail?[[15,-147],[17.5,-138],[16,-128],[19,-118],[18,-107],[9,110],[7,120],[3.6,134],[1,144]]:[]) {
+    beam([x,1.5,z],[x+.3,8.4,z],.16,0x85786a);
+    for(let i=0;i<7;i++){const a=i*tau/7,c=Math.sin(a),s=Math.cos(a);const q=[[x+.3,8.6,z],[x+c*1.6+s*.5,9.1,z+s*1.6-c*.5],[x+c*3,7.4,z+s*3],[x+c*1.6-s*.5,9.1,z+s*1.6+c*.5]];face(green,...q);face(green,...q.map(([u,y,v])=>[u,y-.05,v]).reverse());}
+  }
   // Slanted legs carry the two long ends.
   for(const s of sides)for(const e of sides)beam([X(e*84)+s*4,1.4,e*82],[X(e*100)+s*2,S(e*100)[2]+3,e*100],.6,steel);
 }
@@ -369,6 +380,7 @@ export function copacabanaPalace(m) {
   prism(m,[[38,-7],[66,-4.4],[60.4,33.6],[35.6,32]],-5,.4,paving,paving);
   prism(m,[[44,1.9],[55.6,3.5],[52.1,28.8],[40.5,27.2]],.4,.55,pool,pool);
   lot(m,[[29,-21.6],[74.2,-16.2],[67.2,36.3],[62.8,35.7],[69.6,-10],[40.4,-13],[30,-14.3]],-5,4.6,plaster,paving,{bay:4,rows:[[.8,2.8]],size:.5,trim,shortest:12});
+  lot(m,[[39.7,-26.6],[71.9,-22.8],[71.1,-16.6],[38.9,-20.4]],-5,3.8,plaster,paving,{bay:4,rows:[[.6,2.4]],size:.5,trim,shortest:12});
   prism(m,[[39.9,-12.9],[66.3,-9.9],[65.8,-4.7],[40.6,-7.7]],-5,3.8,plaster,trim);
 }
 

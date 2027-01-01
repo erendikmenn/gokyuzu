@@ -22,7 +22,7 @@ function cupola(m,x,z,y,r,drum,rise,col,{trim=pale,wallColour=chiluca,n=8,lanter
 // The front faces the Zócalo at -Z. The Sagrario is its eastern neighbour,
 // at -X.
 export function cathedralMexico(m) {
-  const {box,face,beam,detail}=m, stone=0xa99d86, trim=0xc6baa0, tile=0xb0805f, gold=gilt(m), X=-6.6;
+  const {box,face,beam,detail}=m, stone=0xa99d86, trim=0xc6baa0, tile=0xb0805f, bell=0xcfc6b0, gold=gilt(m), X=-6.6;
   wash(m,[dark],.8,0xffd9a2,.004);
   // Side chapels, aisles and nave, one above the other.
   const o={cornice:trim,trim,shape:'round',out:.4,bay:7.4,size:.26};
@@ -61,7 +61,7 @@ export function cathedralMexico(m) {
     for(const [q] of walls(x,z,11,11))if(detail){for(const u of [-2.7,2.7])m.arch(...q(u,28,.12),angle(q),2,8,dark,trim);for(const u of [-5,0,5])panel(m,q,u,26.4,.9,11.4,.4,trim);}else panel(m,q,0,28,7,8,.1,dark);
     for(const [q] of walls(x,z,9,9))if(detail){m.arch(...q(0,40.6,.12),angle(q),2.6,6.6,dark,trim);for(const u of sides)panel(m,q,u*3.6,39.4,1,8.8,.4,trim);}else panel(m,q,0,40.4,4,6.6,.1,dark);
     if(detail)for(const [r,y] of [[5.4,39],[4.4,49.4]])for(const a of sides)for(const b of sides)figure(m,x+a*r,y,z+b*r,2.6,trim);
-    lathe(m,x,z,[[49.4,4],[51,4.3,tile],[54,3.9,tile],[56.4,2.7,tile],[57.8,1.9,tile],[58,2.2,trim],[61,1.8,stone],[61.4,2.2,trim],[63,.7,tile],[64,.9,trim],[64.8,.2,trim]],detail?12:6);
+    lathe(m,x,z,[[49.4,4],[49.7,5.1,bell],[50.9,4.5,bell],[52.4,4,bell],[54.4,3.6,bell],[56.4,2.8,bell],[57.8,1.9,bell],[58,2.2,trim],[61,1.8,stone],[61.4,2.2,trim],[63,.7,bell],[64,.9,trim],[64.8,.2,trim]],detail?12:6);
     beam([x,64.6,z],[x,67,z],.14,gold);beam([x-.8,66,z],[x+.8,66,z],.14,gold);
   }
   // Annexes along the west side.
@@ -165,7 +165,7 @@ export function angelIndependencia(m) {
 
 // Setbacks from the survey: 33 storeys of tower above a wide base.
 export function torreLatino(m) {
-  const {box,beam,detail,night}=m, glassA=0x5f87a3, glassB=0x7ea4bb, frame=0xb7c4cb, spandrel=0x3f6079, metal=0xc2c8cb;
+  const {box,beam,detail,night}=m, glassA=0x869daa, glassB=0x9bb0bb, frame=0xcfd5d7, spandrel=0xa3b0b7, metal=0xc2c8cb;
   // Alternating bands of glass and blue panels, dark where a floor sleeps.
   const tier=(w,d,y,top)=>{
     const h=3.62,k=Math.round((top-y)/h);
@@ -236,21 +236,21 @@ export function monumentoRevolucion(m) {
 // A waisted body clad in 16,000 shining hexagons. The door is at the
 // southern corner, +X and +Z.
 export function soumaya(m) {
-  const {face,beam,skin,detail,night}=m, tones=night?[0x7f8b95,0x8b97a1,0x74808a]:[0xaeb7bd,0xc1c8cc,0x9ba6ad], joint=0x59636a;
+  const {box,face,beam,detail,night}=m, tones=night?[0x7f8b95,0x858f99,0x79858f]:[0xb6bec3,0xbec5c9,0xaeb7bc], joint=0x8b959b;
   wash(m,[joint],.7,0xdfeaff,.006);
-  // Plans at rising heights, from the survey.
+  // Plans from the survey. Its steps become one smooth flare up to the roof.
   const plans=[
     [-4,[[-38.1,9],[-40.3,4.9],[-40.6,2.1],[-38.7,-2.6],[-15.4,-22.9],[-10.9,-25.5],[28.4,-30.7],[35.6,-30.3],[37.9,-28.6],[40.1,-25.3],[40.6,-19.7],[33.6,17],[30.8,24.8],[25.4,28.9],[19.3,30.6],[-4.2,30.6],[-17.6,28.3],[-25.4,24.8]]],
     [1,0],
     [5,[[-32,6.5],[-32.6,1.7],[-31.2,-1.8],[-15.7,-16.6],[-9.6,-19.8],[22.9,-25],[27.7,-23.9],[31,-19.4],[31.5,-13.8],[28.9,7.6],[26,16.2],[21,20.7],[18.6,22.2],[5.8,22.4],[-7.7,22.5],[-16.8,20.8],[-22.7,18.5],[-26.9,14.7]]],
     [9,[[-26.8,4.8],[-26.1,.4],[-24.8,-2.3],[-17.2,-9.9],[-9.8,-15.1],[3.2,-20],[18.9,-23.6],[25.6,-22.8],[28.3,-19.9],[29,-11.5],[27.4,5.1],[24.6,12.9],[20.4,16.7],[-.4,19.6],[-7.6,20.1],[-14.7,18.9],[-20.5,15]]],
     [13.5,[[-22.4,5.4],[-21.3,-.1],[-19.2,-2.8],[-7.2,-12.2],[18.9,-23.6],[21.7,-23.8],[26.3,-19.6],[26.6,5.1],[24.7,10.6],[18.9,15.1],[-.4,19.6],[-12,19.5],[-16.6,16],[-20.7,10.7]]],
-    [18,[[-20.9,7.1],[-20.2,1.9],[-18.1,-.8],[-4.4,-12.4],[13,-25.1],[19,-26.6],[22,-25.9],[26,-17.4],[28.4,2.8],[27.6,7],[23,12.4],[6,20.8],[-7,24],[-11.2,21.8],[-19.5,10.3]]],
-    [22.5,[[-22,8.6],[-21.8,5],[8,-31],[14.8,-34],[18.2,-34.2],[21.4,-31],[37,1.4],[37.8,4.4],[36.8,8],[4,35.4],[-.4,38.6],[-3.8,38.4],[-7.4,35]]],
-    [27,[[-23.8,8.9],[-23.6,4.9],[11.8,-33.9],[15.6,-36.5],[18.4,-36.7],[21.8,-33],[40.7,2.2],[41.4,4.6],[40.7,9],[1.2,42.4],[0,43.6],[-3.2,43.4],[-7,40]]],
-    [33,.93],[38,.8],[42,.64],[44.6,.44],[46,.18],
+    [17,[[-20.9,7.1],[-20.2,1.9],[-18.1,-.8],[-4.4,-12.4],[13,-25.1],[19,-26.6],[22,-25.9],[26,-17.4],[28.4,2.8],[27.6,7],[23,12.4],[6,20.8],[-7,24],[-11.2,21.8],[-19.5,10.3]]],
+    [23.5,[[-22,8.6],[-21.8,5],[8,-31],[14.8,-34],[18.2,-34.2],[21.4,-31],[37,1.4],[37.8,4.4],[36.8,8],[4,35.4],[-.4,38.6],[-3.8,38.4],[-7.4,35]]],
+    [31,[[-23.8,8.9],[-23.6,4.9],[11.8,-33.9],[15.6,-36.5],[18.4,-36.7],[21.8,-33],[40.7,2.2],[41.4,4.6],[40.7,9],[1.2,42.4],[0,43.6],[-3.2,43.4],[-7,40]]],
+    [36.6,1.005],[42.4,.985],[44.6,.95],[45.3,.9],
   ];
-  const cx=7.6,cz=3,n=detail?54:20,ring=[];
+  const cx=7.6,cz=3,n=detail?72:20,ring=[];
   let shape;
   // Distance from the middle to the outline, for every direction.
   const reach=(poly,a)=>{const s=Math.sin(a),c=Math.cos(a);let best=1;poly.forEach(([x,z],i)=>{const [u,v]=poly[(i+1)%poly.length],ax=x-cx,az=z-cz,dx=u-x,dz=v-z,d=s*dz-c*dx;if(Math.abs(d)<1e-9)return;const t=(ax*dz-az*dx)/d,w=(ax*c-az*s)/d;if(t>0&&w>=-1e-6&&w<=1+1e-6)best=Math.max(best,t);});return best;};
@@ -260,7 +260,7 @@ export function soumaya(m) {
     ring.push(shape.map((r,i)=>{const a=i*tau/n,q=(r*(1-round)+mean*round)*k;return [cx+q*Math.sin(a),y,cz+q*Math.cos(a)];}));
   }
   for(let j=1;j<ring.length;j++) {
-    const a=ring[j-1],b=ring[j],steps=detail?Math.max(1,Math.round((b[0][1]-a[0][1])/2.3)):1;
+    const a=ring[j-1],b=ring[j],steps=detail?Math.max(1,Math.round((b[0][1]-a[0][1])/2)):1;
     const mix=(i,t)=>a[i%n].map((v,q)=>v+(b[i%n][q]-v)*t);
     for(let k=0;k<steps;k++)for(let i=0;i<n;i++) {
       const t0=k/steps,t1=(k+1)/steps,tone=tones[(i*5+(j*3+k)*7+(i>>1))%3];
@@ -269,7 +269,10 @@ export function soumaya(m) {
     // Joints that mark the rows of hexagons.
     if(detail&&j>1&&j<ring.length-1)for(let i=0;i<n;i+=1)beam(mix(i,.5),mix(i+1,.5),.07,joint);
   }
-  const lid=ring.at(-1);for(let i=2;i<n;i++)face(0xc9d3d8,lid[0],lid[i-1],lid[i]);
+  // An almost flat white roof with a small skylight.
+  const lid=ring.at(-1);
+  for(let i=0;i<n;i++)face(0xe4e7e7,lid[i],lid[(i+1)%n],[cx,45.8,cz]);
+  box(cx,45.2,cz,9,.8,6,night?glow(0xdfeaff):0x8fa3ad);
   // Glass door in the hem of the skin at the head of the stairs.
   const [low,high]=[ring[1],ring[2]],out=([x,y,z],d)=>{const r=Math.hypot(x-cx,z-cz);return [x+(x-cx)/r*d,y,z+(z-cz)/r*d];};
   const spot=(a,t,d=.35)=>{const f=a/tau*n,i=Math.floor(f),g=r=>r[i%n].map((v,q)=>v+(r[(i+1)%n][q]-v)*(f-i)),[u,v]=[g(low),g(high)];return out(u.map((w,q)=>w+(v[q]-w)*t),d);};
@@ -286,11 +289,11 @@ export function soumaya(m) {
 
 // The pitch runs along Z. The rim with its red band leans far out.
 export function azteca(m) {
-  const {box,face,beam,detail,night}=m, concrete=0xb4aea3, shade=0x6f6b66, red=0xb93a35, sheet=0xc9c6bd, seats=[0xb8433c,0xc9c4b8,0x9d3530], grass=0x4c8c3b;
+  const {box,face,beam,detail,night}=m, concrete=0xb4aea3, shade=0x6f6b66, red=0xb93a35, sheet=0xc9c6bd, seats=[0xb8433c,0xb8433c,0x9d3530,0xa63a34,0xc9c4b8], grass=0x4c8c3b;
   wash(m,[dark],.85,0xffe6d0,.001);
   const n=detail?112:40,oval=(a,b)=>i=>{const t=i*tau/n,s=Math.sin(t),c=Math.cos(t),r=(Math.abs(s/a)**2.3+Math.abs(c/b)**2.3)**(-1/2.3);return [r*s,r*c];};
   const strip=(f,g,y0,y1,col)=>{for(let i=0;i<n;i++){const [a,b]=f(i),[c,d]=f(i+1),[u,v]=g(i),[w,e]=g(i+1);face(typeof col==='function'?col(i):col,[a,y0,b],[c,y0,d],[w,y1,e],[u,y1,v]);}};
-  const wallLine=oval(106,122),rim=oval(114,131),inner=oval(60,92),field=oval(41,60),low=oval(66,86),seat=o=>i=>i%(detail?7:5)===0?concrete:seats[(Math.floor(i/(n/28))+o)%3];
+  const wallLine=oval(106,122),rim=oval(114,131),inner=oval(60,92),field=oval(41,60),low=oval(66,86),stand=(f,g,y0,y1,rows=detail?3:1)=>{const at=k=>i=>f(i).map((v,q)=>v+(g(i)[q]-v)*k);for(let j=0;j<rows;j++)strip(at(j/rows),at((j+1)/rows),y0+(y1-y0)*j/rows,y0+(y1-y0)*(j+1)/rows,i=>i%(detail?7:5)===0?concrete:seats[(i*i*3+i*j*5+j*7+(i>>2))%5]);};
   // Outside: open galleries behind tall ribs, then the red rim.
   strip(wallLine,wallLine,-5,4,concrete);strip(oval(103,119),oval(103,119),4,30,shade);
   for(const y of detail?[8.6,14,19.4,24.8]:[11,20])strip(wallLine,wallLine,y,y+1.3,concrete);
@@ -301,8 +304,8 @@ export function azteca(m) {
   for(let i=0;i<n;i+=detail?2:5){const [a,b]=oval(111,128)(i),[c,d]=inner(i);beam([a,38,b],[c,36,d],detail?.42:.7,0x8d8b86);}
   if(detail)for(const [a,b,y] of [[96,115,37.6],[78,104,36.6]])for(let i=0;i<n;i++){const [c,d]=oval(a,b)(i),[e,f]=oval(a,b)(i+1);beam([c,y,d],[e,y,f],.25,0x8d8b86);}
   // Bowl sunk below the ground outside.
-  strip(low,field,8,1.6,seat(0));for(let i=0;i<n;i++){const [a,b]=low(i),[c,d]=low(i+1);face(concrete,[c,8,d],[a,8,b],[a,11,b],[c,11,d]);}
-  strip(oval(100,117),low,30,11,seat(1));
+  stand(low,field,8,1.6);for(let i=0;i<n;i++){const [a,b]=low(i),[c,d]=low(i+1);face(concrete,[c,8,d],[a,8,b],[a,11,b],[c,11,d]);}
+  stand(oval(100,117),low,30,11);
   prism(m,Array.from({length:n},(_,i)=>field(i)),-4,1.3,concrete,0x6f8a52);
   box(0,1.3,0,68,.08,105,grass);
   if(!detail)return;
@@ -316,7 +319,7 @@ export function basilicaGuadalupe(m) {
   const {box,face,beam,detail,night}=m, copper=0x8fb5a0, seam=0x6f9785, concrete=0xc3bba9, glass=night?glow(0xffd99c):0x4a5458, gold=gilt(m);
   wash(m,[dark],.75,0xf4ffe6,.004);
   const n=detail?48:20;
-  lathe(m,0,0,[[-5,48.6],[1.6,48.6,concrete],[1.6,46.6,concrete],[7.4,46.6,glass],[7.4,49.4,concrete],[10.6,50.4,concrete],[11.4,50.2,concrete],[11.4,48.6,concrete]],n);
+  lathe(m,0,0,[[-5,48.6],[1.6,48.6,concrete],[1.6,46.6,concrete],[7.4,46.6,0xaea592],[7.4,49.4,concrete],[10.6,50.4,concrete],[11.4,50.2,concrete],[11.4,48.6,concrete]],n);
   if(detail)for(let i=0;i<n;i+=2){const a=i*tau/n,q=(r,y)=>[r*Math.sin(a),y,r*Math.cos(a)];beam(q(47.2,1.6),q(49.6,8.6),.7,concrete);}
   // The roof sweeps up from the front in a hollow curve and falls steeply
   // behind its peak.
@@ -413,11 +416,22 @@ export function palacioNacional(m) {
 
 // The castle on its rock, with the terraces and the Alcázar at -Z.
 export function chapultepec(m) {
-  const {box,face,beam,detail,night}=m, wallColour=0xd6c6ac, trim=0xeae0ca, rust=0xa86a52, paving=0xc3b69f, rock=0x7d7363, garden=0x5d7443, glassRoof=night?glow(0xcfe2ee):0xc3d2d8;
+  const {box,face,beam,detail,night}=m, wallColour=0xd6c6ac, trim=0xeae0ca, rust=0xa86a52, paving=0xc3b69f, rock=0x83695a, garden=0x5d7443, glassRoof=night?glow(0xcfe2ee):0xc3d2d8;
   wash(m,[dark,rock,garden],.9,0xffdfae,.004);
   const o={cornice:trim,out:.5,trim,bay:4.4,size:.34,rows:detail?[[1,3.6],[6.6,3.6]]:[[1,9]],shape:'round'};
   // Terrace wall on the crest of the hill.
   prism(m,[[-31,-54],[-29,-82],[-22,-89],[17,-90],[28,-78],[31,-56],[31,-26],[25,-22],[25,88],[-22,89.6],[-25,30],[-31,25],[-31,8]],-5,.7,rock,paving);
+  // Low ranges below the southern edge of the terrace, each a step further
+  // down the hill, on walls of the same stone.
+  for(const [top,q] of [
+    [-1,[[47,-62.2],[50.6,-62.2],[58.5,-55.5],[58.4,-49.7],[54.7,-43.8],[55.3,-31.1],[48.9,-31.4],[47.9,-43],[49.5,-49.6]]],
+    [5,[[41.6,-23.7],[48.9,-31.4],[56.8,-30.6],[56.4,-27.2],[46.7,-19.2],[47.3,-6.5],[50.9,-1.2],[52.9,3.6],[54.3,21.2],[46.8,19.5],[45.6,11.3],[42,.6]]],
+    [8.2,[[46.8,18.7],[54.3,21.2],[67.4,22.5],[70.8,24.8],[67.3,28.4],[66.9,38.9],[66.4,44],[64.6,42.3],[48,42.2],[46.7,50],[40.4,49.2],[43.7,35.5],[43.5,32.5]]],
+  ]) {
+    const foot=top<3?-5:top-3.8;
+    if(foot>-5)prism(m,q,-5,foot,rock,rock);
+    lot(m,q,foot,top,wallColour,rust,{bay:4.4,rows:[[top-2.9,1.7]],size:.34,trim,shortest:6});
+  }
   // Alcázar around the garden court with its tall lookout.
   const wing=(x0,x1,z0,z1,h,only)=>{const x=(x0+x1)/2,z=(z0+z1)/2;block(m,x,z,x1-x0,z1-z0,.6,h,wallColour,{...o,only});box(x,h+.1,z,x1-x0-1.2,.35,z1-z0-1.2,rust);};
   wing(-23,15.4,-86.6,-73,11.8,[0,1,2,3]);wing(-27,-20.6,-73,-31,11.8,[1,3]);wing(20.4,28,-76,-28,11.8,[1,3]);wing(-27,28,-31,-26.4,11.8,[0]);wing(11.2,25.8,-76,-61.4,11.8,[2]);wing(-20.6,-10.8,-73,-60,11.8,[0]);
