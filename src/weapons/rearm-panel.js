@@ -10,6 +10,7 @@ import { readLoad, writeLoad } from './carry.js';
 import { atBase, findBase, rearmService, LOAD_SECONDS } from './rearm.js';
 import { chooseLoad, setupMenu, showCall } from './rearm-menu.js';
 import { exchange } from './rearm-calls.js';
+import { createReturnHud } from './return-hud.js';
 import { rearmRadio } from './rearm-radio.js';
 
 const CSS = `
@@ -36,7 +37,7 @@ const CSS = `
 }
 `;
 
-export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce }) {
+export function rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, announce }) {
   injectCSS('gkw-rearm', CSS);
   setupMenu();
   const button = el('button', 'gkw-base', bar), title = el('span', null, button);
@@ -59,6 +60,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce 
     speaker.textContent = pilot ? 'FALCON 1  →  ' + turn.field : turn.field + '  →  FALCON 1';
     return showCall(line,list,turn);
   });
+  const steering = createReturnHud(hud,camera);
   let pending, dialog;
   function notify(event, order, view) {
     const parked = event === 'request' && view.onGround && atBase(order.base, view.position);
@@ -130,6 +132,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce 
     if (radio.active && (state.view.crashed || state.leaving)) radio.stop();
     service.update(dt,state.view);
     radio.update(dt);
+    steering.update(state.view,hide,radio.active);
     if (speech.hidden !== (hide || !radio.active)) speech.hidden = hide || !radio.active;
     const o = service.order;
     if (button.hidden !== !!state.stores.selected) button.hidden = !!state.stores.selected;
@@ -140,7 +143,8 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce 
   }
   function reset() {
     pending?.abort(); dialog?.close(); service.cancel(true); radio.stop();
+    steering.update(state.view,true);
     speech.hidden = true;
   }
-  return { open, update, reset, get speaking() { return radio.active; }, get order() { return service.order; }, dispose() { reset(); speech.remove(); button.remove(); } };
+  return { open, update, reset, get speaking() { return radio.active; }, get order() { return service.order; }, dispose() { reset(); steering.dispose(); speech.remove(); button.remove(); } };
 }
