@@ -197,7 +197,7 @@ for (const regionView of [null, { value: new THREE.Matrix4() }]) {
   const region = 'APT_REGION' in defines, seen = vertexShader.replace(/#ifdef APT_REGION\n([^#]*)(?:#else\n([^#]*))?#endif/g, (_, a, b = '') => region ? a : b);
   assert.ok(vertexShader.includes('vCol *= 0.42 * wet;'), 'damp ground mirrors less');
   assert.equal(region, !!regionView); assert.equal(uniforms.uRegionView, regionView || undefined);
-  assert.equal(seen.includes('vec3 toCam = -(mat3(uRegionView) * eye);'), region); assert.equal(seen.includes('off = off * mat3(uRegionView);'), region);
+  assert.equal(seen.includes('vec3 toCam = -(mat3(uRegionView) * eye);'), region); assert.equal(seen.includes('off = inverse(mat3(uRegionView)) * off;'), region);
   assert.equal(seen.includes('vec3 toCam = -(transpose(mat3(viewMatrix)) * eye) / dist0;'), !region); assert.equal(seen.includes('off = mat3(viewMatrix) * off;'), !region);
 }
 // (clouds off: no shade, no grey under it, and the sun as it is)

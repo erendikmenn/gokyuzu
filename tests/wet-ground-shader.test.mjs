@@ -12,7 +12,7 @@ const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0), T = (M) => ({ m: M
 const mul = (a, b) => isM(a) ? isM(b) ? { m: b.m.map((c) => mul(a, c)) } : T(a).m.map((r) => dot(r, b)) : isM(b) ? b.m.map((c) => dot(a, c)) : zip(a, b, (x, y) => x * y);
 const op = { '*': mul, '+': (a, b) => zip(a, b, (x, y) => x + y), '-': (a, b) => zip(a, b, (x, y) => x - y), '/': (a, b) => zip(a, b, (x, y) => x / y), '<': (a, b) => a < b, '>': (a, b) => a > b };
 const vec = (n) => (...a) => { const f = a.flat(); return f.length === 1 ? Array(n).fill(f[0]) : f.slice(0, n); };
-const fn = { vec2: vec(2), vec3: vec(3), vec4: vec(4), mat3: (M) => ({ m: M.m.slice(0, 3).map((c) => c.slice(0, 3)) }), transpose: T, length: (v) => Math.hypot(...v), normalize: (v) => v.map((x) => x / Math.hypot(...v)),
+const fn = { vec2: vec(2), vec3: vec(3), vec4: vec(4), mat3: (M) => ({ m: M.m.slice(0, 3).map((c) => c.slice(0, 3)) }), transpose: T, inverse: (M) => { const e = new THREE.Matrix3().fromArray(M.m.flat()).invert().elements; return { m: [0, 3, 6].map((i) => e.slice(i, i + 3)) }; }, length: (v) => Math.hypot(...v), normalize: (v) => v.map((x) => x / Math.hypot(...v)),
   min: (a, b) => zip(a, b, Math.min), max: (a, b) => zip(a, b, Math.max), abs: Math.abs, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), smoothstep: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix: (a, b, t) => zip(a, zip(zip(b, a, (x, y) => x - y), t, (x, y) => x * y), (x, y) => x + y) };
 const SW = 'xyzw', RGB = 'rgba', part = (v, k) => { if (!Array.isArray(v) && k in v) return v[k]; const r = [...k].map((c) => v[Math.max(SW.indexOf(c), RGB.indexOf(c))]); return r.length === 1 ? r[0] : r; };
 function run(text, env, extra = {}) {
@@ -42,8 +42,8 @@ const cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); assert.o
 // ---- a lamp's streak ends on the ground line from the lamp to the eye, in the scene and in a turned region
 const sun = new THREE.Vector3(0.2, 0.95, 0.2).normalize(), rain = { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } };
 const wetU = shadeGround(new THREE.Group(), { texture: null, at: new THREE.Vector4() }, sun, { rain });
-for (const turn of [null, 2.35, -1.1]) {
-  const chart = new THREE.Matrix4(); if (turn !== null) chart.makeRotationY(turn).setPosition(900, 0, -400);
+for (const [turn, ...size] of [[null], [2.35, 1, 1, 1], [-1.1, 1, 1, 1], [0.4, 1.04, 1, 0.98]]) {
+  const chart = new THREE.Matrix4(); if (turn !== null) chart.makeRotationY(turn).scale(new THREE.Vector3(...size)).setPosition(900, 0, -400);   // (a survey's metres differ a little from the scene's, and not the same both ways)
   const camera = new THREE.PerspectiveCamera(); camera.position.set(300, 60, 500); camera.rotation.set(-0.2, 0.7, 0.05, 'YXZ'); camera.updateMatrixWorld(true);
   const view = camera.matrixWorldInverse, lamp = new THREE.Vector3(40, 2, -90), regionView = turn === null ? null : { value: chart.clone().invert().multiply(camera.matrixWorld) };
   const lamps = buildLights({ origin: [0, 0], icao: 'TEST', radius: 200 }, { 'lights.pos': new Float32Array(3), 'lights.type': Uint8Array.of(11), 'lights.hdg': Float32Array.of(-1), 'lights.param': new Float32Array(1), 'lights.mode': new Uint8Array(1) }, { nightK: 1, regionView, renderer: {}, terrain: { getHeight: () => 0 } });

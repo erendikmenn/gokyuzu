@@ -135,7 +135,7 @@ export function wetPavements(airports, uniforms) {
   float wet = kind < 1.5 ? sfWetAt( (modelMatrix * vec4(iPos, 1.0)).xz ) : 0.0; I *= wet;
   vec3 off = toCam * min(1.5 + 0.012 * dist0, dist0 * 0.5); off.xz += normalize(toCam.xz + 1e-5) * dist0 * (corner.y < 0.0 ? 0.42 * (1.0 - abs(toCam.y)) : -0.01);
 #ifdef APT_REGION
-  off = off * mat3(uRegionView);   // (toCam is in the survey's axes there)
+  off = inverse(mat3(uRegionView)) * off;   // (toCam is in the survey's axes there, and its metres are not quite the scene's)
 #else
   off = mat3(viewMatrix) * off;
 #endif
