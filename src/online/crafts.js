@@ -20,14 +20,12 @@ import { BAKED, piecesOf } from '../weapons/mounts.js';
 import { loadCode } from '../core/load-code.js';
 import { nightCoat } from '../aircraft/night-skin.js';
 import { flameGeometry } from '../aircraft/airshow-rig.js';
-import { loadGlbJson, parseSkeleton, graftLod } from '../app/aircraft-lod.js';
+import { loadGlbJson, parseSkeleton, graftLod, standRig, LEG_PAINT } from '../app/aircraft-lod.js';
 import { FLAME, LIGHT_FS, LIGHT_VS, instancedFlame } from '../missions/systems/air/fleet.js';
 import { FLAG, MAX_PLAYERS } from './protocol.js';
 
 const OTHERS = MAX_PLAYERS - 1;
 const LEGS = /^(gear|wheel|leg|brace|link)_/, DOORS = /^gear_(door_|slots)/;
-const LEG_PAINT = /^(gear_(strut|piston)|tire|wheel_hub|f22_(gear|tire|hub|chrome))$/;      // (rods and struts that reach past the boxes of the legs)
-const STANDING = { gear: 1, gearCompression: [0.35, 0.35, 0.35], wheelSpeed: 0, airspeed: 0, canopy: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {}, rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 } };
 const FLAMES = { f16: 1, f4: 1, f22: 0.95, f35: 1, kaan: 1.1, nf5: 0.62 };        // size against FLAME (fighters only)
 const COLOR = { red: [1, 0.08, 0.04], green: [0.06, 1, 0.3], white: [1, 0.97, 0.9] };
 const LAMPS = [['light_nav_L', 'red', 'nav'], ['light_nav_R', 'green', 'nav'], ['light_tail', 'white', 'nav'],
@@ -77,10 +75,10 @@ async function readKit(loader, id, night) {
   const root = await parseSkeleton(json, loader.draco);
   await breath();
   // The type's own rig knows how its legs and doors stand: read once with the gear down, the doors once more with it up.
-  const rig = def.createRig(root), stand = (gear) => { for (let i = 0; i < 4; i++) rig.update(1, { ...STANDING, gear }); root.updateMatrixWorld(true); };
+  const rig = def.createRig(root), stand = (gear) => standRig(rig, root, gear);
   stand(1);
   await breath();
-  const { legs } = graftLod(root, lod.scene, { airborne: true, doors: true });
+  const { legs } = graftLod(root, lod.scene, { airborne: true });
   root.updateMatrixWorld(true);
   await breath();
   const node = (name) => root.getObjectByName(name), at = (name) => node(name)?.getWorldPosition(new THREE.Vector3());

@@ -2,7 +2,7 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Japonya, Hong Kong ve Singapur) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Yirmi bir set vardır:
+sürdürür. Yirmi sekiz set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
@@ -18,6 +18,19 @@ sürdürür. Yirmi bir set vardır:
   apartmanı, iki savaş arası tuğla evi, taş kamu binası, dükkân katı, küçük koyu kiremit.
 - **Çekya**: barok kent evi, düz sıvalı ev, 1890–1914 süslü apartmanı, yenilenmiş panel blok, iki savaş arası düz
   cephe, kumtaşı kamu binası, kemerli sokak katı, kırmızı düz kiremit.
+- **Avusturya**: Gründerzeit apartmanı, barok kent evi, düz sıvalı ev, belediye bloğu, ahşap balkonlu dağ evi,
+  Ringstrasse taşı, sokak katı, düz kiremit.
+- **Macaristan**: eklektik apartman, sezesyon cephesi, düz sıvalı ev, panel blok, 1930'ların düz cephesi, taş kamu
+  binası, sokak katı, düz kiremit.
+- **Polonya**: eklektik apartman, boyalı meydan evi, düz sıvalı ev, yalıtılıp boyanmış panel blok, tuğla fabrika ve
+  işçi evi, 1950'lerin kireçtaşı, sokak katı, oluklu kiremit.
+- **Danimarka**: tuğla konut bloğu, boyalı liman evi, sarı tuğla villa, balkonlu blok, ahşap karkas,
+  kumtaşı kamu binası, dükkân katı, oluklu kiremit.
+- **İskandinavya** (İsveç, Norveç, Finlandiya): aşı boyalı sıva, ağır 1900 apartmanı, ahşap kaplama, düz sıvalı blok,
+  tuğla, granit, sokak katı, kenetli sac çatı.
+- **Baltık ülkeleri**: Art Nouveau apartman, kireç sıvalı eski kent evi, ahşap ev, panel blok, silikat tuğla, dolomit,
+  sokak katı, oluklu kiremit.
+- **Rusya**: klasik sıva, Stalin dönemi, beş katlı Kruşçev bloğu, panel, kütük ev, taş kamu binası, sokak katı, sac çatı.
 - **Barselona** (Llobregat ile Besòs arası ve komşuları, `barcelona`): Eixample'ın taş balkonlu cephesi, kapalı cumbalı
   modernist ev, panjurlu Gotik mahalle evi, tuğla ve seramik kaplı bloklar, Montjuïc taşı kamu binası, kırmızı karo
   döşeli düz teras çatı. İspanya'nın içinde kaldığı için kayıtta ondan önce gelir.
@@ -54,11 +67,13 @@ sürdürür. Yirmi bir set vardır:
 - **ABD orta** (Chicago ve geri kalan her yer, Alaska dahil): greystone, tuğla apartman, Loop'un pişmiş toprak cephesi,
   uluslararası üslup, ahşap ev, adliye taşı.
 
-Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Kanada ve ABD'nin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
+Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Avusturya'dan Rusya'ya kadarki yedi set, Kanada ve ABD'nin sınırları Natural Earth 1:10m ülke çizgilerinden (kamu malı) sadeleştirildi, kıyılar elle çizildi. İki
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
-karesinin ortasına bakar, bu yüzden çizgi sınır kasabalarında kare ortasına göre ayarlandı (312 kasaba,
-`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Słubice, Madawaska ve Calais
-komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
+karesinin ortasına bakar, bu yüzden çizgi 450'den çok sınır kasabasında kare ortasına göre ayarlandı
+(`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf, České Velenice, Madawaska ve Calais
+komşunun setini, Teksas'taki Roma ortak dokuları giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
+
+İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer.
 
 ## Nasıl çalışır
 
@@ -105,8 +120,12 @@ komşunun setini, České Velenice ile Teksas'taki Roma ortak dokuları giyer.
   (`lakes`, `seaway`, `alaska`) okur, test de her büyük kentin üstünde öbür bütün setlerin bırakıldığını denetler.
 - `quiet` (isteğe bağlı) ana yola baksa da dükkânı olmayan konut semtlerini daire olarak listeler.
 - Eğimde açıkta kalan dükkân kaidesi düz sıvadır; karo sınırda doluysa yapı düşürmemek için kaide çizilmez.
-- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `keep` Japon kalesinin ana kulesi için (Sensō-ji çevresindeki dükkânlar ve revak da bunu giyer) evin en açık renkli duvarını ve kiremidi verir. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
-- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un ve Amsterdam'daki A'DAM kulesinin parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik.
+- Karolarda sur etiketi yoktur. `wallShape` ince uzun tabanı bulur: 35 m'den uzun ve 2 m'den ince, 45 m'den uzun ve 2,6 m'den ince, 100 m'den uzun ve 4 m'den ince ya da 300 m'den uzun ve 4,6 m'den ince. 14 m'den yüksek, yerden yukarıda başlayan, rengi yazılı ve avlulu yapılar elenir. Bu biçim çoğu zaman bir binanın sokak yüzüdür. O yüzden `footprints` tabanın çevresini dolaşır (`standsFree`): çevrenin en az %65'i boş zemine bakmalı, 7 m'den yüksek yapıda bu 6 m öteye kadar aranır, 10 m'den yüksek yapının bitişiğinde en çok %12 bina olmalı, kuleler dışında kalın yeri olmamalı, peron ya da su üstünde durmamalıdır. 300 m'den uzun yapı ev olamaz, orada %25'e kadar bina ve daha sık kule kabul edilir (Ávila). Sanayi ve demiryolu alanları da dışarıdadır. Harita bir suru çoğu zaman parçalara böler: sura değen, en az 20 m uzun ve 4,6 m'den ince parça da surdur. Kalan yapı bütün dünyada derzsiz, penceresiz taş (`roof_gravel` dokusu) olur, haritadaki yüksekliğini korur ve tepesi yamacı izler (`followGrade`). `places` kaydı olan yerde kaydın cephesi kalır. Uzak katmanda bu ayrım yoktur: 7 m'den yüksek birkaç sur orada hâlâ pencereli ve düz tepelidir.
+- `places` tek tek anıtları listeler: `stone` taş cephe ve düz çatı, `brick` kaydın `brick` alanındaki tuğla cephe ve düz çatı, `ruin` penceresiz duvar verir (12 m'ye kadar). `rampart` her yükseklikte penceresiz kırmızı tuğladır (Kremlin surları). `arch` zafer takları için her yükseklikte penceresiz açık taştır. `keep` Japon kalesinin ana kulesi için (Sensō-ji çevresindeki dükkânlar ve revak da bunu giyer) evin en açık renkli duvarını ve kiremidi verir. `low` ölçülmemiş ama gerçekten alçak bir yapıyı 5 m'de bırakır. `palace` taş cephe ile bölgenin çatısını, `castle` penceresiz sur ve pencereli ana kuleyi, `concrete`, `steel` ve `glass` ortak dokulardan beton, sac ve cam cepheyi verir. Tablo `finishes` içindedir.
+- Harita, parçaları çizilmiş büyük yapıların dış hattını gizler (`hide_3d`). Louvre'un, Amsterdam'daki A'DAM kulesinin ve Kremlin'in on bir surunun parçaları eksik olduğundan hatları `palaces` ile yine çizilir: enlem, boylam, yarıçap, yükseklik. Bunlardan ince uzun olanın, yani surun tepesi yamacı izler.
+- 38 m ve üstü ofis kulesi sayılır. Kilisenin kulesi `places` dairesinin dışında kalıyorsa ayrı bir kayıt ister.
+- `cores` kaydının dördüncü sayısı küçük kasabayı işaretler: ölçülmemiş ev orada 5–9 m olur. `low` ahşap cepheleri
+  listeler: 10 m'den yüksek ev bu cepheler yerine `rear` duvarını giyer, bu cephelerin semtinde ölçülmemiş ev 5–7,6 m kalır.
 - Bilinen eksikler: 38 m'den yüksek ve `places` içinde olmayan taş yapılar ortak gökdelen dokularını giyer. İtalya'da düz çatıların bir
   kısmı siyah kalır (`deck` yok, eklemek Roma'yı da değiştirir). Kendi renkleri verilen cephelerin avlu yüzü ayrı çizilmez.
 - Suyun üstündeki iskele ve tekneler yükselmez.
@@ -180,6 +199,14 @@ araba yok), 37.942, 390.218, 997.483; Reichstag 1.952 (CC BY, çok kaba) ve 1.03
 Vitus 512.839; Rijksmuseum 716.727; Amsterdam Centraal 1.130.377. Týn Kilisesi, Karl Köprüsü ve Brüksel Belediye Sarayı
 için uygun model çıkmadı. Bütçeye sığanlar oyundaki öteki anıtlardan belirgin biçimde kaba olduğundan on dokuz simge de
 koddan kuruldu.
+
+Viyana, Budapeşte, Varşova, Kopenhag, Stockholm ve Moskova için Sketchfab'da indirilebilir modellerin üçgen sayıları ve
+lisansları: Stephansdom 315.794 (CC BY), Karlskirche 13.786 (CC BY-NC-SA), Macaristan Parlamentosu 36.801 ve 61.146, Buda
+Kalesi 1.464.585, Aziz İstvan 35.652 ve 259.247, Rosenborg 5.700.664 (hepsi CC BY), Stockholm Belediye Sarayı 461.271
+(CC BY-NC), 17. yüzyılın Stockholm Sarayı 688.530, Aziz Vasil 44.442–164.402 (CC BY), Spasskaya 482.512 (CC BY-NC-SA),
+Büyük İvan 13.200 (CC BY) ve 27.572 (CC BY-NC-SA), Bolşoy 1.581 (CC BY-SA, çok kaba), Moskova Üniversitesi 4.945 (CC BY-SA,
+kaba), 52.312 ve 2.054.282, Ostankino 254.379 (CC BY). Ötekiler için model çıkmadı. Uygun lisanslı olanlar bütçeyi aşar ya da
+çok kabadır, yirmi sekiz simge de koddan kuruldu.
 
 Arabistan için de tarandı (Sketchfab). Üçgen sayıları:
 

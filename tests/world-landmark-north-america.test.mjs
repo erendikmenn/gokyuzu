@@ -19,7 +19,7 @@ const probe=(id,check)=>{
 const sizes={
   'united-nations':[155.3,,],'hudson-yards':[387,,],
   'cn-tower':[553.3,,],'us-capitol':[87.8,,],'washington-monument':[169.3,,],
-  'willis-tower':[527,70,70],'john-hancock':[457.2,81.6,51],'gateway-arch':[192,,192],
+  'willis-tower':[527,75,76.7],'john-hancock':[457.2,81.6,51],'gateway-arch':[192,,192],
   'space-needle':[184.2,42,42],'los-angeles-city-hall':[138.4,80,131],'capitol-records':[73.9,,55],
   'griffith-observatory':[23.5,72,],
 };
@@ -40,6 +40,7 @@ probe('united-nations',m=>{
   close(m.roof(-42,-126),32.4,.5,'dome');
   close(m.roof(-42,-180),25,1.5,'north end');
   close(m.roof(-81,-88),4,.1,'pavilion');
+  for(const z of [5,-111])close(m.roof(20,z),19.3,.1,'both ends of the Conference Building');
 });
 probe('hudson-yards',m=>{
   // The crown falls from the corner above the deck, which hangs on a wall.
@@ -61,10 +62,14 @@ probe('cn-tower',m=>{
 probe('rogers-centre',m=>{
   close(m.max.y,86,1.5,'282 feet');
   for(const z of [-60,-20,15,60])assert.ok(m.roof(0,z)>65,'closed roof at '+z);
+  for(const [x,z] of [[-104,-6.5],[-101.4,-40],[-98,-94],[104,-98]])assert.ok(m.roof(x,z)>31,'no gap in the walls at '+x+','+z);
 });
 probe('toronto-city-hall',m=>{
   close(m.max.y,99.5,1.8,'the taller of two shells');
   for(const [x,z,y] of [[46,0,99.5],[-27,0,79.4]])close(m.roof(x,z),y,1.8,'shell at '+x);
+  // The shells end in concrete, beside a strip of glass.
+  for(const [x,z,u,v] of [[-21.8,18.8,.64,.77],[-.6,-38.6,.97,-.24],[34.5,26.75,-.74,.68],[10.35,-42,-.99,-.13]])
+    for(let y=20;y<70;y+=1.7)assert.ok(m.colour([x+2*u,y,z+2*v],[-u,0,-v])[0]>.25,'blank end of the shell at '+x+','+y);
 });
 probe('us-capitol',m=>{
   // The colonnades of the wings stand on their basement, not in the air.
@@ -136,7 +141,7 @@ for(const detail of [false,true])lifted('griffith-observatory',detail,3.4);
 // The pavilion and the flags on First Avenue stand on their own ground.
 for(const detail of [false,true]) {
   const g=landmarkGeometry(landmarkSites.find(s=>s.id==='united-nations'),0,detail);
-  assert.equal(g.userData.footings?.length,detail?31:1,'pavilion and flags');
+  assert.equal(g.userData.footings?.length,detail?32:2,'pavilion, strip and flags');
   g.dispose();
 }
 

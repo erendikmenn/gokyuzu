@@ -32,6 +32,7 @@ export function willis(m) {
   });
   // The lobby glass on Wacker Drive. The Catalog around the foot is a
   // building of the city.
+  block(m,[[34.9,-12.4],[34.9,-35],[20.8,-35],[20.6,-42.4],[40.1,-42.2],[40,-12.4]],-8,10,{...s,floor:5,foot:1},9); // its corner on Franklin Street
   if(detail)for(const [x,z] of [[0,1],[0,-1],[1,0],[-1,0]])panel(m,wall(x*34.3,z*34.3,x,z),0,0,60,8,.2,night?glow(0xe9d2a0):0x59646c);
   m.box(-t/2,442.1,0,40,3.2,16,frame);
   for(const x of [-1,0]) {
