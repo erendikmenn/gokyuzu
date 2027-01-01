@@ -1045,7 +1045,7 @@ export const texts = {
   '$0 · $1 (Parkta başla)': '$0 · $1 (Start on the stand)',
   'Paris · Eyfel Kulesi': 'Paris · Eiffel Tower',
   'Londra · Thames': 'London · Thames',
-  'Sydney · Liman': 'Sydney · Harbour',
+  'Sidney · Liman': 'Sydney · Harbour',
   'İzmir · Körfez': 'Izmir · Gulf',
   '$0 $1 son yaklaşma (özgün)': '$0 $1 final approach (original)',
   '$0 $1 son yaklaşma': '$0 $1 final approach',
