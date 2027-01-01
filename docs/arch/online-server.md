@@ -22,7 +22,7 @@ There is no load balancer: a room lives in one machine's memory, and a balancer 
 
 ## Setting it up
 
-**Once for each account**, by its owner: `infra/online/terraform/bootstrap` makes the bucket for the state and the user `irtifa-online-deploy`, who can make and change what carries this project's tag and name and nothing else in the account. The machine's role can never get more than a fixed limit (a permissions boundary). The user has no key: its owner gives it a password and a second factor in the console, then `aws login --profile irtifa-online`.
+**Once for each account**: `infra/online/terraform/bootstrap` makes the bucket for the state and a fixed limit (a permissions boundary) for the machine's role. Whoever applies needs the rights of an administrator; this is run with the owner's own session.
 
 ```
 terraform -chdir=infra/online/terraform/bootstrap init
