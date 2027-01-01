@@ -157,11 +157,12 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     }else{
       if (Math.abs(dx)+Math.abs(dy)<.001) dy=1;
       const f=Math.min((w/2-safeX)/Math.max(.001,Math.abs(dx)),(h/2-safeY)/Math.max(.001,Math.abs(dy)));
-      // Leave room for the complete arrow and label between the warning
-      // above and the two rows of controls on small landscape screens.
+      // The idle stick can reach higher than the gear and flap buttons.
+      // Leave 18px below the arrow centre, a line of text and 4px clearance.
       const top=deck?Math.min(h*.18,85)+57:Math.min(h*.51,h>570?210:165);
-      const bottom=touch && w<=640 ? 145 : 112;
-      const edgeY=clamp(h*.5+dy*f,top,Math.max(top,h-bottom));
+      const controlsTop=touch && parseFloat(document.documentElement.style.getPropertyValue('--gkx-controls-top'));
+      const limit=controlsTop ? controlsTop-38 : Math.max(top,h-112);
+      const edgeY=clamp(h*.5+dy*f,Math.min(top,limit),limit);
       edge.style.transform=cap(w*.5+dx*f,edgeY);
       arrow.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
       set(edgeText,(behind?$t('Arkada · '):'')+dist);

@@ -77,6 +77,7 @@ export const DUEL_CSS=`
  .gd-match{margin:9px 0;padding:6px 0;font-size:13px}.gd-brief div{font-size:12px;padding:3px 0}
  .gd-buttons{margin-top:10px}.gd-count{font-size:36px}
 }
+body:has(.gd-touch) .gkx-stick em{top:10%;bottom:auto;transform:translateX(-50%)}
 .gd-touch .gd-score{top:var(--gkx-top,60px)}
 .gd-touch.gd-deck .gd-score{top:calc(var(--gkx-top,60px)*.5);transform:translate(-50%,-50%);gap:6px}
 .gd-touch.gd-deck .gd-threat{top:var(--gkx-top,60px);left:calc(env(safe-area-inset-left) + 9px)}

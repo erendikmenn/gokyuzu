@@ -24,12 +24,12 @@ const pages=async (touch,width,height)=>{
 const snap=(p,name)=>shots?p.screenshot({path:join(shots,name+'.png')}):undefined;
 async function open(page,query){
   const url=new URL(base);
-  url.search='map=ist&telemetry=0&quality=low&'+query;
+  url.search='map=ist&lang=tr&telemetry=0&quality=low&'+query;
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
 }
 function collisions() {
   const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
-  const controls=Array.from(document.querySelectorAll('.gd-flare,.gd-fire,.gd-score,.gd-threat,.gd-edge b,.gd-edge span,.gkx-btn,.gkx-stick')).filter(visible);
+  const controls=Array.from(document.querySelectorAll('.gd-flare,.gd-fire,.gd-score,.gd-threat,.gd-edge b,.gd-edge span,.gkx-btn,.gkx-stick,.gkx-stick em')).filter(visible);
   const issues=[];
   for(const el of controls.filter(e=>e.closest('.gd'))){
     const box=el.getBoundingClientRect();
@@ -42,7 +42,8 @@ function collisions() {
       if(el===other)continue;
       const b=other.getBoundingClientRect();
       if(Math.min(box.bottom,b.bottom)-Math.max(box.top,b.top)>1 && Math.min(box.right,b.right)-Math.max(box.left,b.left)>1) {
-        issues.push(el.className+' overlaps '+other.className+' '+other.textContent);
+        const name=e=>e.className||e.parentElement.className+' '+e.tagName;
+        issues.push(name(el)+' overlaps '+name(other)+' '+other.textContent);
       }
     }
   }
@@ -70,11 +71,15 @@ async function exercise() {
   await p.waitForFunction(()=>window.__game.duel.match.score===1,null,{timeout:8000});
   await snap(p,'hit');
   const layout=[];
+  // Sample the first pass with the range label visible, including its rear aspect.
+  await p.waitForFunction(()=>!document.querySelector('.gd-edge').hidden && document.querySelector('.gd-edge span').textContent.includes('Arkada'));
   for(const [width,height] of [[568,320],[640,360],[667,375],[844,390],[932,430],[1024,768]]){
     await p.setViewportSize({width,height});
     await p.waitForTimeout(320);
     await snap(p,'phone-'+width);
     const issues=await p.evaluate(collisions);
+    const clearance=await p.evaluate(()=>document.querySelector('.gkx-stick').getBoundingClientRect().top-document.querySelector('.gd-edge span').getBoundingClientRect().bottom);
+    if(clearance<3)issues.push('range label too close to stick: '+clearance);
     if(issues.length)layout.push({width,issues});
   }
   await p.locator('.gd-flare').tap();
