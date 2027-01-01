@@ -70,10 +70,12 @@ for(const detail of [false,true]) {
   // An arena of 174 by 149 metres under the sky, a ring of roofs round it.
   for(const [x,z] of [[5,10],[88,-1.5],[-78,-1.5],[5,70],[5,-72]])assert.ok(g.roof(x,z)<2,'open field at '+x+' '+z);
   for(const [x,z] of [[130,-5],[-130,-5],[0,105],[0,-125]])assert.ok(g.roof(x,z)>40,'roof at '+x+' '+z);
-  assert.equal(g.points.filter(p=>p.y>84.9).length>=12,true,'six light towers');g.dispose();
+  assert.equal(g.points.filter(p=>p.y>84.9).length>=12,true,'six light towers');
+  const head=(low,high)=>g.points.filter(p=>p.y>low&&p.y<high&&p.x>140).map(p=>p.x);
+  assert.ok(Math.min(...head(84.9,86))<Math.min(...head(71.9,72.1))-2,'the lamps look down on the field');g.dispose();
 
   const f=measure('flinders-street',detail);
-  close(f.roof(137.6,5.4),50,.2,'dome');close(f.roof(-53.9,-5.8),49.5,.2,'clock tower');
+  close(f.roof(137.6,5.4),50,.2,'dome');close(wide(f,20.9,26.5,137.6,5.4,10),18,1.2,'drum of the dome');close(f.roof(-53.9,-5.8),49.5,.2,'clock tower');
   assert.ok(f.roof(-120,-5)<21&&f.roof(100,-5)<25,'long wings');f.dispose();
 
   const x=measure('royal-exhibition',detail);

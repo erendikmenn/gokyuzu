@@ -94,18 +94,18 @@ export function flindersStreet(m) {
   dial(m,front,25.2,1.1,night?glow(0xfff0c8):0xeee6d0,pale,0x2b2b2b);
   // Ribbed copper dome over the hall and its four small companions.
   const X=137.6,Z=5.4,n=detail?24:12;
-  lathe(m,X,Z,[[21,10.6],[25.4,10.6,cream],[26,11.2,pale],[26.8,9.9,pale],[29.4,9.9,cream],[30,10.4,pale],[30.8,9.5,pale],[33.2,9.1,copper],[36.2,7.7,copper],[38.8,5.5,copper],[40.4,3,copper],[40.8,2.3,rib],[43.4,2,night?glow(0xf0c988):0x8fa294],[43.8,2.6,rib],[45.4,1.4,copper],[46.6,.3,rib],[50,.05,rib]],n);
+  lathe(m,X,Z,[[21,9],[25.4,9,cream],[26,9.5,pale],[26.8,8.4,pale],[29.4,8.4,cream],[30,8.9,pale],[30.8,8.1,pale],[33.2,7.8,copper],[36.2,6.6,copper],[38.8,4.7,copper],[40.4,2.7,copper],[40.8,2.3,rib],[43.4,2,night?glow(0xf0c988):0x8fa294],[43.8,2.6,rib],[45.4,1.4,copper],[46.6,.3,rib],[50,.05,rib]],n);
   for(let i=0;i<n;i+=detail?1:2) {
-    const a=tau*(i+.5)/n,c=9.9*Math.cos(tau/2/n);
+    const a=tau*(i+.5)/n,c=8.4*Math.cos(tau/2/n);
     panel(m,wall(X+c*Math.sin(a),Z+c*Math.cos(a),Math.sin(a),Math.cos(a)),0,27.1,detail?1.3:2.2,1.9,.1,night?glow(warm):dark);
   }
   if(detail)for(let i=0;i<24;i++) {
     const a=tau*i/24,p=(r,y)=>[X+r*Math.sin(a),y,Z+r*Math.cos(a)];
-    for(const [[r,y],[R,Y]] of [[[9.55,30.8],[9.15,33.2]],[[9.15,33.2],[7.75,36.2]],[[7.75,36.2],[5.55,38.8]],[[5.55,38.8],[3.05,40.4]]])m.beam(p(r,y),p(R,Y),.15,rib);
+    for(const [[r,y],[R,Y]] of [[[8.15,30.8],[7.85,33.2]],[[7.85,33.2],[6.65,36.2]],[[6.65,36.2],[4.75,38.8]],[[4.75,38.8],[2.75,40.4]]])m.beam(p(r,y),p(R,Y),.15,rib);
   }
-  for(const [x,z] of [[146.6,15.6],[113,15.6],[113,-5.4],[129,-5.4],[149,6.6]])
+  for(const [x,z] of [[146.6,15.6],[113,15.6],[113,-5.4],[129,-5.4]])
     lathe(m,x,z,[[21,2.5],[23,2.5,cream],[23.5,2.9,pale],[24.4,2.5,copper],[26,1.6,copper],[26.8,.6,copper],[28.6,.05,rib]],detail?10:5);
-  if(detail)flag(m,X,50,Z,[0x1f3a7a,0xd9dde2,0x1f3a7a]);
+  if(detail)flag(m,X,50,Z,[0x1f3a7a]);
 }
 
 // A great hall of 1880 on a cross plan. An eight-sided dome of slate rises 68
@@ -177,11 +177,12 @@ export function exhibitionBuilding(m) {
   }
   const gold=night?glow(0xf0c060):0xd5ad4e;
   lathe(m,0,0,[[61.4,1.9],[64,1.7,night?glow(0xf3cf92):pale],[64.5,2.2,pale],[65.6,1.5,gold],[66.6,.5,gold],[68,.05,gold]],8);
-  if(detail) { m.beam([0,67.6,0],[0,76,0],.08,0xe8e8e4);flag(m,0,75.8,0,[0x1f3a7a,0xd9dde2,0x1f3a7a]); }
+  if(detail) { m.beam([0,67.6,0],[0,76,0],.08,0xe8e8e4);flag(m,0,75.8,0,[0x1f3a7a]); }
 }
 
 // The temple front of the Parthenon on two sides of a cube with a stepped
-// pyramid. The light in its crown is 67 feet above the floor.
+// pyramid. The light inside is 67 feet above the floor,
+// the roof over it ends a little higher.
 export function shrineOfRemembrance(m) {
   const {detail,night,box,face}=m, granite=0xb9b3a4, pale=0xcac5b6, shade=0x9b9688, copper=0x4f5451;
   m.floodlight(0xffe6bd,(c,x,y)=>(detail?.52:.62)*Math.max(.2,1-y/50));

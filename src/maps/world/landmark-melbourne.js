@@ -37,7 +37,7 @@ export function australia108(m) {
   const star=[[14.5,-12.8],[27.2,-13.5],[21.5,-.5],[27.8,11.8],[3.5,12.8],[4.5,30.5],[-4.8,27.2],[-14.2,31.2],[-14.8,13.2],[-28.2,13.8],[-22.5,.8],[-28.8,-11.5],[-3.8,-12.5],[-4.2,-30.1],[5.2,-26.8],[13.8,-30.8]];
   const scale=(r,k)=>r.map(([x,z])=>[x*k,z*k]);
   const glass={wall:0x4c6a80,roof:0x808a8f,glass:[0x436680,0x4b6f89,0x3b5d77],floor:3.15,sill:.16,band:0x7d98a8,bay:3.2,lit:.12,far:7,blind:0x7292a6,blank:2.4};
-  const white=(y,Y,k)=>edges(outwards(scale(plan,k)),(p,w)=>panel(m,p,0,y,w+.5,Y-y,.5,0xd9dedf));
+  const white=(y,Y,k)=>edges(outwards(scale(plan,k)),(p,w)=>panel(m,p,0,y,w+.5,Y-y,.5,night?glow(0x93a3ad):0xd9dedf));
   block(m,plan,-12,210,glass,1);
   white(38,43,1);white(128,134,1);
   // Starburst: out from the walls, upright for three storeys, and back in.
@@ -87,7 +87,11 @@ export function artsCentre(m) {
     beam(a,b,j?detail?.13:.24:.36,gold);beam(a,d,detail?.13:.24,gold);
     if(detail)beam((i+j)%2?a:b,(i+j)%2?c:d,.11,gold);
     // White ribs along the four hips.
-    if(i%(n/4)===n/8)beam(a,d,.42,0xdfe0dc);
+    if(i%(n/4)===n/8) {
+      beam(a,d,.42,0xdfe0dc);
+      // Each corner stands on a pair of feet on the terrace.
+      if(!j)for(const u of sides)beam(a,[a[0]*.87+u*1.6,6.2,a[2]*.87-u*1.6*Math.sign(a[0]*a[2])],.34,0xdfe0dc);
+    }
   }
   // Lattice spire: four legs on a concave curve, braced crosswise.
   const mast=[[27,8.6],[33,6.2],[40,4.7],[48,3.8],[57,3.2],[67,2.75],[78,2.35],[90,1.95],[103,1.55],[117,1.15],[132,.8],[152,.35]];
@@ -166,8 +170,8 @@ export function cricketGround(m) {
     lathe(m,x,z,[[-12,2.1],[0,2.1,0xb9bdbb],[75,1,0xd4d8d6]],detail?10:5);
     const p=(u,y,d)=>[x+sx*d+sz*u,y,z+sz*d-sx*u];
     const lamp=night?glow(0xfbfbf2):0xc4cacb;
-    face(lamp,p(-7,72,3),p(7,72,3),p(7,85,-.5),p(-7,85,-.5));
-    face(0x8e9694,p(7,72,2.5),p(-7,72,2.5),p(-7,85,-1),p(7,85,-1));
-    for(const u of sides){beam(p(0,68,0),p(u*7,73,2.6),.35,0xb9bdbb);beam(p(0,75,0),p(u*7,84,-.6),.3,0xb9bdbb);}
+    face(lamp,p(-7,72,-.5),p(7,72,-.5),p(7,85,3),p(-7,85,3));
+    face(0x8e9694,p(7,72,-1),p(-7,72,-1),p(-7,85,2.5),p(7,85,2.5));
+    for(const u of sides){beam(p(0,68,0),p(u*7,73,-.8),.35,0xb9bdbb);beam(p(0,75,0),p(u*7,84,2.3),.3,0xb9bdbb);}
   }
 }
