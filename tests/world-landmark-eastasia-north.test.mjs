@@ -194,6 +194,9 @@ for(const detail of [false,true]) {
 
   // The eight towers east of Wat Phra Kaew, from north to south.
   const t8=measure('wat-phra-kaew',detail),want=['white','blue','pink','green','purple','light','red','yellow'];
+  // The gates have hipped roofs: beyond the end of the ridge the roof slopes
+  // down evenly, where a gable would fall off.
+  for(const [x,z,y] of [[5,291,17.7],[5.5,90,13.9],[5.2,177,12.7]])close(g.roof(x,z),y,.4,'hip of the gate at '+z);
   const seen=[[52.4,-63.9],[54.1,-44],[53.6,-26],[55.5,-6.5],[58.3,10.5],[60.1,28.9],[62.7,43],[64.1,62]].map(([x,z])=>{
     const c=[];for(let y=3;y<16;y+=.5) { const v=t8.colour([x+40,y,z],[-1,0,0]);if(v)c.push(v); }
     return c.sort((a,b)=>Math.max(...b)-Math.min(...b)-Math.max(...a)+Math.min(...a))[0];

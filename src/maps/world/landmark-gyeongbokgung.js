@@ -8,6 +8,7 @@ import { outwards } from './landmark-tower-kit.js';
 const grey={tile:0x5b6062,seam:0x73797a,ridge:0xc6c4bc,trim:0x47806e,gable:0x9a4a38,under:0x3f7564,glowing:0xd9a060,lamp:0xf0c480};
 const rooms={wall:0x86402f,post:0x93402f,doors:[0x4b7f6c,0x43735f],frieze:[0x3c7a68,0x9b4b3a,0x4a6f9a]};
 const stone={stone:0xb7b2a6,floor:0xa49e92,rail:0xc6c1b5};
+// The halls have gables. The three gates have hipped roofs, without any.
 const box=(w,z0,z1)=>[[-w,z1],[w,z1],[w,z0],[-w,z0]];
 
 // Roofed corridor along x: an open row of posts towards the yard.
@@ -49,13 +50,13 @@ export function gyeongbokgung(m) {
   m.footing(()=>{
     terrace(m,outwards(box(12,83,97)),-5,1.5,stone,[[0,97,4],[0,83,4]]);
     flight(m,0,8,100,.1,96.6,1.5,0xc9c4b8,0xb2ada1);
-    doubleRoof(m,0,90,1.5,19,10.5,3,2,{h:5.4,low:2.4,neck:1.5,rise:5.4,over:2.6,n:8,lift:1.3,ribs:14,colours:grey,rooms});
+    doubleRoof(m,0,90,1.5,19,10.5,3,2,{h:5.4,low:2.4,neck:1.5,rise:5.4,over:2.6,knee:1,ridge:.42,n:8,lift:1.3,ribs:14,colours:grey,rooms});
   },0,90);
   // Outer yard and its gate.
   m.footing(()=>{
     for(const s of sides) { range(m,s*54.5,136,72,-s);corridor(m,s*35,177,46,-1); }
     terrace(m,outwards(box(11.5,170,184)),-5,1.3,stone,[[0,184,4],[0,170,4]]);
-    doubleRoof(m,0,177,1.3,18,10,3,2,{h:5,low:2.2,neck:1.4,rise:5,over:2.5,n:8,lift:1.2,ribs:14,colours:grey,rooms});
+    doubleRoof(m,0,177,1.3,18,10,3,2,{h:5,low:2.2,neck:1.4,rise:5,over:2.5,knee:1,ridge:.42,n:8,lift:1.2,ribs:14,colours:grey,rooms});
   },0,177);
   // Council hall behind the throne hall.
   m.footing(()=>{
@@ -85,6 +86,6 @@ export function gyeongbokgung(m) {
       panel(m,wall(x,z,0,s),0,y-.2,33,1.5,5.7,0xa79f94);
       panel(m,wall(x+s*16.2,z,s,0),0,y-.2,11.8,1.5,.1,0xa79f94);
     }
-    doubleRoof(m,x,z,y+.2,23,9.5,3,2,{h:4,low:2,neck:1.7,rise:4.9,over:2.5,n:8,lift:1.3,ribs:16,colours:grey,rooms});
+    doubleRoof(m,x,z,y+.2,23,9.5,3,2,{h:4,low:2,neck:1.7,rise:4.9,over:2.5,knee:1,ridge:.56,n:8,lift:1.3,ribs:16,colours:grey,rooms});
   },-3,291);
 }
