@@ -25,6 +25,14 @@ for (const display of [F16['f16.hud'],F22['f22.hud'],F35['f35.hud'],F4['f4.hud']
   assert.match(during,/RTB/);
   assert.match(during,/TEST/);
   if (display !== AIRSHOW['airshow.hud']) assert.match(during,/1\.0 NM/);
+  if (display === F22['f22.hud'] || display === F35['f35.hud']) {
+    state.gearHandleDown = true;
+    setReturnCue(flight,{ ...cue,target:{ident:'09R',final:true,loc:0,gs:0} });
+    const assigned = render();
+    assert.match(assigned,/RWY/);
+    assert.equal(assigned.split('09R').length,2);
+    state.gearHandleDown = false;
+  }
   setReturnCue(flight,null);
   assert.equal(render(),before);
 }

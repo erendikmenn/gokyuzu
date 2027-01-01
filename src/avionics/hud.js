@@ -144,7 +144,7 @@ export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
         const lx = fx + clamp(ils.loc, -2.5, 2.5) * 36;
         line(g, lx, fy - 110, lx, fy + 110);
         if (ils.gsValid) { const gy = fy - clamp(ils.gs, -2.5, 2.5) * 36; line(g, fx - 110, gy, fx + 110, gy); }
-        text(g, ils.ident + ' ' + ils.dme.toFixed(1), 826, 780, col, 'left', font(26));
+        if (style !== 'f22' || !rtb) text(g, ils.ident + ' ' + ils.dme.toFixed(1), 826, 780, col, 'left', font(26));
       }
     }
     // AoA bracket (gear down)
