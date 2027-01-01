@@ -24,9 +24,11 @@ Three groups close together in the Algerian Sahara, west-south-west of Reggane, 
 OpenStreetMap shows no village, road, airfield, camp or border within 60 km of the three; that does not prove that nothing is there. They
 lie inside the Touat-Gourara-Tidikelt Cultural Park, which covers about 300,000 km² of that desert; old burial mounds are about 74 km away,
 the nuclear test site near Reggane more than 270 km, the border of Mali more than 200 km. The sea places are in water more than 3,000 m
-deep, more than 40 km from the cables, pipes and sea borders we found. Places near a shrine, a tourist route, a missile range, a closed
-military zone, a gas pipe, a cable and a boat that was lost with its people were tried and left. None of the groups stands for a real
-installation or a real attack. Before a flight draws the sea places, look once more for wrecks and lost boats there.
+deep, more than 60 km from the cables on the public cable map (its lines are approximate) and about 100 km or more from any sea border.
+Places near a shrine, a tourist route, a missile range, a closed military zone, a gas pipe, a cable and a boat that was lost with most of
+its people were tried and left. None of the groups stands for a real installation or a real attack. For the sea places we searched lists of
+wrecks since 1900, U-boat losses and reports of recent attacks and lost migrant boats: no wreck with known deaths was found within 60 km.
+Such lists are not complete; look again for new events before a flight draws them.
 
 The test checks what the data in the repository can show:
 
