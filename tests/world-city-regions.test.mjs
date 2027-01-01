@@ -539,12 +539,9 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
       const ring=town(LAT,LON,{height,zone:use,...o});
       assert.ok(ring.every(s=>/^north_india_(colonnade|floors)$/.test(s.wall.name)&&Math.min(...s.tint)>=180),use+' of the ring at '+height+' m');
     }
-    const plain=regions.filter(r=>r.noBays);
-    assert.equal(plain.length,11);
-    for(const [id,lat,lon] of [['north_india',28.5,77.1],['south_india',19.1,72.87],['bengal',23.79,90.41],['himalaya',27.7,85.32],['indus',24.82,67.03],['sri_lanka',6.9,79.86],
-      ['egypt',30.05,31.24],['maghreb',33.58,-7.6],['west_africa',6.45,3.4],['east_africa',-1.285,36.82],['south_africa',-26.2,28.04]]) {
-      assert.equal(regionAt(lat,lon)?.id,id);
-      assert.ok(plain.includes(by(id))&&!/concrete/.test(by(id).deck),id);
+    for(const r of regions) {
+      const [lat,lon]=r.cores[0],{id}=r;
+      assert.notEqual(r.deck,'roof_concrete',id);
       for(const height of [8,20,34,45,90])assert.ok(town(lat,lon,{height,zone:'commercial'}).every(s=>s.roof.name!=='roof_concrete'),id+' parking bays at '+height);
       assert.equal(town(lat,lon,{height:12,tags:{building:'parking'}})[0].roof.name,'roof_concrete',id+' car park');
     }
@@ -923,7 +920,7 @@ for(const [lat,lon,colours] of [[28.6562,77.241,3],[31.5882,74.3149,3],[26.29868
   }
   assert.ok(seen.size>=Math.min(colours,tints.length));
 }
-for(const r of regions.filter(r=>r.noBays)) {
+for(const r of regions) {
   const [lat,lon]=r.cores[0];
   for(const height of [8,20,60])assert.equal(far('glass_blue','roof_concrete',height,lat,lon).roof.name==='roof_concrete',false,r.id+' from afar at '+height);
   assert.equal(far('parking','roof_concrete',12,lat,lon).roof.name,'roof_concrete',r.id+' car park from afar');
