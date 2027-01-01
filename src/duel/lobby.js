@@ -39,6 +39,15 @@ const CSS = `
 }
 @media(max-width:540px){.gkd-lhead{padding:22px 16px 16px}.gkd-lhead h2{font-size:27px}.gkd-lhead p{max-width:95%;font-size:13px}
 .gkd-body{padding:16px;gap:15px}.gkd-options button{font-size:13px}.gkd-options img{aspect-ratio:1.45}.gkd-options{gap:6px}.gkd-lobby .gkd-help{font-size:13px}}
+@media(max-width:760px){
+ .gkd-options button{font:600 clamp(11px,2vw,13px)/1.15 var(--gk-sans);padding-inline:1px;white-space:normal}
+ .gkd-options[data-group=area]{grid-template-columns:1fr .94fr .75fr 1.26fr}
+ .gkd-options button small{font-size:11px}
+}
+@media(max-width:760px) and (orientation:landscape){
+ .gkd-lhead p{left:46%;top:50%;transform:translateY(-50%);max-width:43%;font-size:12px}
+ .gkd-lhead small{letter-spacing:.07em;font-size:10px}
+}
 `;
 
 export function chooseMatch({map,city,aircraft,night,touch}) {
