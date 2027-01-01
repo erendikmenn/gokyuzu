@@ -10,7 +10,7 @@ const rock=[0x78726a,0x6a655e,0x5c5852], forest=[0x324529,0x35492b,0x304328], le
 // Corcovado is not lit at night. The moon gives its hills one tone of blue
 // and leaves the trees black. Anything finer is lost in the eight bits of a
 // dark colour and turns into a patchwork.
-const moonlit=[[0x2b6a86],[0x1f5a72],[0x06090a]];
+const moonlit=[[0x376a86],[0x375a72],[0x06090a]];
 const noise=(a,b,c=0)=>{const s=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return s-Math.floor(s);};
 
 // The game's relief cuts the narrow peaks of Rio off by up to 190 m. This

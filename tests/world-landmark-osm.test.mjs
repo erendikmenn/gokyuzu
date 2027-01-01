@@ -584,7 +584,8 @@ const bare={'us-capitol':[19,20,36,36,36,36,524,538],chrysler:[19,21],'cn-tower'
   'hassan-ii':[285],
   // The survey lets the two ramps of the Maracanã hang at roof height, and
   // gives the Torre Latinoamericana too many floors. Small porches besides.
-  // The museum behind the Casa Rosada lies under its garden.
+  // The museum behind the Casa Rosada is underground. Its glass roof, 1 m high,
+  // is not drawn.
   maracana:[33,1482,1656],'torre-latinoamericana':[103,274],'bellas-artes':[35,36],'casa-rosada':[2152],
   // Three metres taller on the map than the published heights.
   'india-gate':[216,344],boudhanath:[22],
