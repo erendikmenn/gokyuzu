@@ -62,9 +62,14 @@ function standing(f, place, mesh) {
   for (const t of place.things.filter((x) => !x[4])) {
     const count = f.gltf.scene.getObjectByName(t[0] + end).geometry.attributes.position.count; off = Math.max(off, astray(f, place, mesh, t, o, count));
     let low = Infinity; for (let i = 0; i < count; i++) low = Math.min(low, P.getY(o + i)); foot = Math.max(foot, Math.abs(low - (TARGETS[t[0]].deck ? 0 : deck)));
-    o += count; if (end && TARGETS[t[0]].dish) o += f.gltf.scene.getObjectByName(`${t[0]}_dish_lod`).geometry.attributes.position.count;
+    o += count;
+    if (end && TARGETS[t[0]].dish) {
+      const g = f.gltf.scene.getObjectByName(`${t[0]}_dish_lod`).geometry.attributes.position, v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), [x, y, z] = TARGETS[t[0]].dish;
+      for (let i = 0; i < g.count; i++) { a.add(v.fromBufferAttribute(P, o + i)); b.add(v.fromBufferAttribute(g, i).applyAxisAngle(new THREE.Vector3(0, 1, 0), -t[3] * RAD)); }
+      off = Math.max(off, a.sub(b).divideScalar(g.count).distanceTo(new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -t[3] * RAD).add(new THREE.Vector3(t[1], deck, -t[2])))); o += g.count;
+    }
   }
-  return { ok: off < 1.5 && foot < 1e-3 && o === P.count && mesh.geometry.boundingSphere.radius > 1, note: `${off.toFixed(2)} m, ${foot.toFixed(2)} m, ${P.count - o}` };
+  return { ok: off < 1.5 && foot < 1e-3 && o === P.count && Array.from({ length: P.count }, (_, i) => mesh.geometry.boundingSphere.distanceToPoint(new THREE.Vector3().fromBufferAttribute(P, i))).every((d) => d < 0.01) && mesh.geometry.boundingSphere.radius < 900, note: `${off.toFixed(2)} m, ${foot.toFixed(2)} m, ${P.count - o}` };
 }
 
 check('it tells nobody where they are', Object.keys(streaming).sort().join() === 'DROP,LOAD,targetStream');
@@ -81,8 +86,8 @@ for (const place of PLACES) {
   const s = standing(f, place, far[0]); check(`${place.id}: every thing is where the list says and looks where it says, from afar`, s.ok, s.note);
   await f.at(NEAR + reach + 60); const still_coarse = names(f.group); await f.at(50, NEAR + reach + 60); const above = names(f.group);
   check(`${place.id}: coarse until the near models are worth it, from the side and from above`, still_coarse === draws(coarse) && above === draws(coarse), `${still_coarse} ${above}`);
-  await f.at(NEAR + reach - 60, 0, { n: 1 }); const first = names(f.group); await f.at(NEAR + reach - 60, 0, { n: still.length });
-  check(`${place.id}: the near one is put together one thing a frame, the coarse one stays until then`, first === draws(coarse) && names(f.group) === draws(fine, ...dishes), `${first} ${names(f.group)}`);
+  await f.at(NEAR + reach - 60, 0, { n: 1 }); const first = names(f.group); await f.at(NEAR + reach - 60, 0, { n: Math.max(0, still.length - 2) }); const last = names(f.group); await f.at(NEAR + reach - 60, 0, { n: 2 });
+  check(`${place.id}: the near one is put together one thing a frame, the coarse one stays until then`, first === draws(coarse) && (still.length < 3 || last === draws(coarse)) && names(f.group) === draws(fine, ...dishes), `${first} ${names(f.group)}`);
   const near = seen(f.group).find((m) => m.name === fine), t = near && standing(f, place, near);
   check(`${place.id}: and near by, with shadows`, t?.ok && near.castShadow && near.receiveShadow, t?.note);
   await f.at(NEAR + reach + 60); const held = names(f.group); await f.at((NEAR + reach) * 1.15 + 60);
@@ -144,6 +149,14 @@ for (const [how, precompile] of [['is linked', () => Promise.resolve()], ['could
 {
   let let_go; const wait = new Promise((r) => { let_go = r; }), f = flight(land, { playable: true, renderer: { isWebGLRenderer: true }, precompile: () => wait });
   await f.at(5000); f.stream.dispose(); let_go(); await tick(); await tick(); check('the end while its program is linked: it does not come up afterwards', f.group.children.length === 0);
+}
+{
+  const go = [], f = flight(land, { playable: true, renderer: { isWebGLRenderer: true }, precompile: () => new Promise((r) => { go.push(r); }) });
+  await f.at(5000); await f.at(DROP + 1000); await f.at(5000); go[0](); await tick(); await tick(); const early = f.group.children.length; go[1](); await tick(); await tick();
+  check('away and back while it is linked: only the new one comes up', go.length === 2 && early === 0 && f.group.children.length === 1); f.stream.dispose();
+}
+{
+  const f = flight(land, { quality: { cityShadows: false } }); await f.at(300, 50); check('no shadows where the setting has none', seen(f.group).length > 1 && seen(f.group).every((m) => !m.castShadow)); f.stream.dispose();
 }
 
 // ---- the World terrain

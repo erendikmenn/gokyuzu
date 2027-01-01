@@ -32,9 +32,12 @@ function merging(parts) {
   let n = 0, m = 0, v = 0, f = 0, done = 0;
   for (const [g] of parts) { n += g.attributes.position.count; m += g.index.count; }
   const out = { position: [new Float32Array(3 * n), 3], normal: [new Int8Array(3 * n), 3, true], uv: [new Uint16Array(2 * n), 2, true], color: [new Uint8Array(4 * n), 4, true] }, index = new Uint32Array(m);
+  const round = new THREE.Sphere(), one = new THREE.Sphere();                          // (around the things' own: no last look at every point)
   const P = out.position[0], N = out.normal[0], T = out.uv[0], C = out.color[0];
   return () => {
     const [g, matrix] = parts[done++], { position, normal, uv, color } = g.attributes, count = position.count;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    round.union(one.copy(g.boundingSphere).applyMatrix4(matrix));
     normals.getNormalMatrix(matrix);
     for (let i = 0, o = v; i < count; i++, o++) {
       at.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(P, 3 * o);
@@ -48,7 +51,7 @@ function merging(parts) {
     if (done < parts.length) return null;
     const whole = new THREE.BufferGeometry();
     for (const k of Object.keys(out)) whole.setAttribute(k, new THREE.BufferAttribute(...out[k]));
-    whole.setIndex(new THREE.BufferAttribute(index, 1)); whole.computeBoundingSphere();
+    whole.setIndex(new THREE.BufferAttribute(index, 1)); whole.boundingSphere = round;
     return whole;
   };
 }
