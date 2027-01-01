@@ -1,7 +1,8 @@
 // A local mission adapter: the existing SimHost continues to own all player physics.
 // Keep the computer pilot, score, visuals and replay entirely in the browser.
 import * as THREE from 'three';
-import { createMatch, launchMatch, stepFrame, shield, DEG, roundNumber, newRound } from './rules.js';
+import { createMatch, launchMatch, stepFrame, radar, fire, flare, DEG, roundNumber, newRound } from './rules.js';
+import { duelEffects } from './effects.js';
 import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
 import { finishRecord, readRecord } from './record.js';
@@ -18,17 +19,17 @@ export function createDuel(ctx) {
   window.addEventListener('pagehide',()=>quit('page'));
   const record=readRecord(store);
   const racer=createRacer(scene,touch);
+  const effects=duelEffects(ctx,racer.plane);
   const dir=new THREE.Vector3();
   const p={};
   let phase='loading', match, countdown=0;
-  let held=false, pointer=false, auto=state.choice.autoLight??touch, replay=false, placed=false, heard=0;
+  let replay=false, placed=false;
   let seed=roundNumber(state.choice.round??1+Math.floor(Math.random()*9999));
-  const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || document.hidden);
-  const hud=duelOverlay({...ctx,onPlay:play,onNew:()=>{seed=newRound(seed);play();},onAuto:toggleAuto,onShield:protect,
-    onLight:down=>{pointer=down&&phase==='run'&&!obscured();}});
+  const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || state.warming || state.leaving || document.hidden);
+  const hud=duelOverlay({...ctx,onPlay:play,onNew:()=>{seed=newRound(seed);play();},onCommand:command});
   const sampleFloor=b=>state.world.terrain?.getHeight?.(b.x+Math.sin(b.heading)*280,b.z-Math.cos(b.heading)*280)||0;
-  const currentPlayer=()=>p, lightPressed=()=>held||pointer||auto;
-  hud.hide(true);hud.setAuto(auto);
+  const currentPlayer=()=>p;
+  hud.hide(true);
   function readPlayer(){
     const f=state.view, v=f.velocity;
     dir.set(0,0,-1).applyQuaternion(f.quaternion);
@@ -44,11 +45,12 @@ export function createDuel(ctx) {
     placed=true;
   }
   function stop(value) {
-    held=pointer=false;audio.setPaused(value,'mission');
+    if (value) effects.silence();
+    audio.setPaused(value,'mission');
   }
   function prepare(){
     quit('restart');
-    match=createMatch(level,seed);placed=false;heard=0;
+    match=createMatch(level,seed);placed=false;effects.clear();
     const s=state.spawn;
     state.view.reset({x:s.x,z:s.z,heading:s.heading,altitude:s.altitude,speed:state.def.spec.spawnSpeed},state.world);
     state.view.setAssist?.(state.settings?.assist===true);
@@ -63,15 +65,14 @@ export function createDuel(ctx) {
     if (phase!=='brief')return;
     phase='countdown';countdown=2.7;
     track('start');
-    hud.start();hud.countdown(countdown);hud.setAuto(auto);
+    hud.start();hud.countdown(countdown);
     state.cameraRig.select('chase');
   }
-  function toggleAuto(){
-    if ((phase!=='run' && phase!=='brief') || obscured()) return;
-    auto=!auto;pointer=false;hud.setAuto(auto);
-  }
-  function protect(){
-    if(phase==='run'&&!obscured()&&shield(match)) audio.play('click');
+  function command(action) {
+    if (phase!=='run' || obscured() || !placed || state.view.crashed) return;
+    if (action==='radar') radar(match);
+    if (action==='fire') fire(match,p);
+    if (action==='flare') flare(match,p);
   }
   function finish() {
     phase='result';stop(true);
@@ -82,7 +83,6 @@ export function createDuel(ctx) {
     hud.cards(match,record,awards);
   }
   function key(e) {
-    if(e.code==='Space' && e.type==='keyup')held=false;
     // (Ctrl only over the cards: in the round a Mac's player holds it to throttle back, src/flight/input.js)
     if(phase==='loading'||obscured()||e.metaKey||e.altKey||e.ctrlKey&&phase!=='run'&&phase!=='countdown') return;
     if(phase==='brief' || phase==='result'){
@@ -104,17 +104,21 @@ export function createDuel(ctx) {
       if(e.type==='keydown') e.stopImmediatePropagation();
       return;
     }
-    if (e.code==='Space' || e.code==='Enter' || e.code==='NumpadEnter'){
+    if (e.isComposing || e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+    const action=actions[e.code];
+    if (action) {
       e.preventDefault();e.stopImmediatePropagation();
-      if (e.code==='Space') held=e.type==='keydown';
-      else if (e.type==='keydown'&&!e.repeat) protect();
+      if (e.type==='keydown' && !e.repeat) command(action);
     }
   }
+  const actions={F8:'radar',Backspace:'fire',Enter:'flare',NumpadEnter:'flare'};
   window.addEventListener('keydown',key,true);
   window.addEventListener('keyup',key,true);
-  window.addEventListener('blur',()=>{held=pointer=false;});
-  input.setExtraBindings([{keys:$t('Boşluk'),touch:$t('Işık'),label:$t('Dogfight · çemberde ışık darbesi')},
-    {keys:'Enter',touch:$t('Kalkan'),label:$t('Dogfight · kısa süreli kalkan')}]);
+  input.setExtraBindings([
+    {keys:'F8',touch:'RADAR',label:$t('Dogfight · radarı aç veya kapat')},
+    {keys:'Backspace',touch:$t('ATEŞ'),label:$t('Dogfight · kilitli hedefe füze at')},
+    {keys:'Enter',touch:'FLARE',label:$t('Dogfight · gelen füzeyi flare ile şaşırt')}
+  ]);
   return {
     mission:{id:'dogfight'},
     get hold(){return phase!=='run' || obscured();},
@@ -131,25 +135,22 @@ export function createDuel(ctx) {
       if (phase==='loading')return;
       const covered=paused||obscured();
       hud.hide(covered);
-      if (covered || !placed) {held=pointer=false;return;}
+      if (covered || !placed) {effects.silence();return;}
       if (phase==='countdown'){
         countdown-=dt;
         if(countdown>0){hud.countdown(countdown);return;}
-        const down=held;
-        phase='run';stop(false);held=down;
+        phase='run';stop(false);
       }
       if(phase!=='run')return;
       readPlayer();
-      stepFrame(match,dt,currentPlayer,lightPressed,sampleFloor);
+      const before=match.elapsed;
+      stepFrame(match,dt,currentPlayer,sampleFloor);
       racer.update(match.bot,match.elapsed);
-      racer.light(match,p);
-      if(heard!==match.serial) {
-        heard=match.serial;
-        if(match.cue!=='save') audio.play('click');
-      }
+      effects.update(match,match.elapsed-before);
       if(match.result)finish();
-      else hud.draw(match,p,lightPressed());
+      else hud.draw(match,p);
     },
-    status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,auto,held:held||pointer,elapsed:match.elapsed};}
+    status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,elapsed:match.elapsed,
+      radar:match.you.radar,locked:match.you.lock===1,missiles:match.you.missiles,flares:match.you.flares};}
   };
 }

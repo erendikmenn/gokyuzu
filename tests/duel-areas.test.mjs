@@ -20,4 +20,4 @@ assert.equal(arenaChoice('tr','f35').spawnId,'TR-AIR-IZM');
 assert.equal(arenaChoice('tr','kaan','easy','__proto__').spawnId,'TR-AIR-ANK');
 assert.equal(arenaChoice('sf','f16','normal','ANK').spawnId,'SF-DUEL');
 assert.equal(arenaChoice('ist','b737','easy','IZM').spawnId,'IST-DUEL');
-console.log('PASS light-tag arenas and deep links preserve regional locations and city selections');
+console.log('PASS dogfight arenas and deep links preserve regional locations and city selections');

@@ -12,7 +12,7 @@ const CSS = `
 .gkd-lobby button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .gkd-lhead{padding:25px 28px 20px;position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(118deg,#233e58,#132437 58%,#1f2e3a);border-bottom:1px solid #334356}
 .gkd-lhead>svg{position:absolute;width:47%;top:0;right:0;height:100%;z-index:-1}
-.gkd-lhead h2{font-size:48px;letter-spacing:-2px;line-height:1;margin:7px 0 10px;font-weight:850}
+.gkd-lhead h2{font-size:42px;letter-spacing:-2px;line-height:1;margin:7px 0 10px;font-weight:850}
 .gkd-lhead p,.gkd-lobby p{margin:0}
 .gkd-lhead p{font-size:14px;color:#dde9f2;max-width:65%}
 .gkd-lhead small,.gkd-lobby legend{display:block;color:var(--ice);font:700 11px/1.2 var(--gk-mono);letter-spacing:1.65px}
@@ -27,7 +27,7 @@ const CSS = `
 .gkd-options button small{display:block;line-height:1.2;color:#b0c4d6;font-size:12px;font-weight:500;margin:2px 0}
 .gkd-options .gkd-jet{padding:0 0 7px}
 .gkd-options img{display:block;width:100%;aspect-ratio:2.6;object-fit:cover;margin-bottom:6px}
-.gkd-lobby .gkd-help{border-left:2px solid var(--ice);padding-left:11px;font-size:14px;color:#c7d6e4}
+.gkd-lobby .gkd-help{font-size:14px;color:#c7d6e4}
 .gkd-lobby .gkd-submit{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;text-align:left;display:flex;justify-content:space-between;align-items:center;padding:13px 18px;font-size:18px;font-weight:800}
 .gkd-submit span{font:700 13px var(--gk-mono)}
 @media(max-height:640px) and (orientation:landscape){
@@ -57,14 +57,15 @@ export function chooseMatch({map,city,aircraft,night,touch}) {
       <g transform="translate(104 85) rotate(164) scale(.78)"><path fill="#ff9264" d="M0-25L4-6L23 6V10L5 6L4 14L11 20H-11L-4 14L-5 6L-23 10V6L-4-6Z"/></g>
     </svg>
     <small>${$t('1 × 1 · BİLGİSAYARA KARŞI')}</small><h2 id="gkd-title">${'Dogfight'}</h2>
-    <p>${$t`Havada ışık düellosu. İlk ${GOAL} puanı alan kazanır.`}</p>
+    <p>${$t`Rakibe ${GOAL} füze isabet ettir veya süre bitene kadar üstünlüğünü koru.`}</p>
     <button type="button" class="gkd-close" aria-label="${$t('Kapat')}">×</button>
   </div>
   <div class="gkd-body">
     <fieldset class="gkd-planes"><legend>${$t('UÇAĞIN')}</legend><div class="gkd-options" data-group="jet"></div></fieldset>
     <fieldset><legend>${$t('UÇUŞ BÖLGESİ')}</legend><div class="gkd-options" data-group="area"></div></fieldset>
     <fieldset><legend>${$t('RAKİP PİLOT')}</legend><div class="gkd-options" data-group="level"></div></fieldset>
-    <p class="gkd-help">${$t`${touch?$t('Oto ışık açık.'):$t('Boşluk tuşunu basılı tut.')} Rakibi çemberde tutarak puan kazan. Turuncu çubuk dolmadan ${touch?$t('kalkanı aç.'):$t('Enter ile kalkanı aç.')}`}</p>
+    <p class="gkd-help">${touch?$t('RADAR ile hedefi izle. Yeşil kare kapanınca ATEŞ’e dokun. Füze uyarısında FLARE kullan.'):
+      $t('F8 ile radarı aç. Yeşil kare kapanınca Backspace ile ateş et. Füze uyarısında Enter ile flare at.')}</p>
     <button type="button" class="gkd-submit">${$t('Düelloya başla')} <span>${LIMIT/60}:00 &nbsp; →</span></button>
   </div>`;
   function options(key,choices,value,change) {
