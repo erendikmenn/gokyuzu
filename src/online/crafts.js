@@ -4,7 +4,7 @@
 //
 //   crafts = createCrafts({ scene, loader, compile, phone, night })
 //   crafts.want(id)                                  a type somebody flies: starts loading it
-//   crafts.update(dt, list, camera, anchor, height)  list: { aircraft, pos, quat, gear, burner, throttle, rotor, flags, armed, stores, slot }
+//   crafts.update(dt, list, camera, anchor, height, loading)  list: { aircraft, pos, quat, gear, burner, throttle, rotor, flags, armed, stores, slot }; loading: the flight does not show yet
 //
 // What hangs under the wings (`stores`, checked text: src/weapons/carry.js) is one more instanced draw for each different load, near by its
 // models, else and on a phone their copies for afar. Its file is asked for when the first armed player with a load is in the room.
@@ -126,7 +126,7 @@ async function readKit(loader, id, night) {
     flames, size: FLAMES[id] || 1, fixedGear: def.category === 'helicopter' };
 }
 
-export function createCrafts({ scene, loader, compile = async () => {}, phone = false, night = false }) {
+export function createCrafts({ scene, loader, compile = async () => {}, phone = false, night = false, read = readKit }) {
   const root = new THREE.Group(); root.name = 'online_crafts'; root.matrixAutoUpdate = false;
   const kits = new Map(), blades = new Float64Array(MAX_PLAYERS);
   let time = 0;
@@ -145,8 +145,6 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
   lamps.frustumCulled = false; lamps.matrixAutoUpdate = false; lamps.renderOrder = 6; lamps.visible = false;
   root.add(flames, lamps);
   scene.add(root);
-  // Programs first, picture after: hidden until they are linked. (Drawing none of them is not enough: the card is asked for
-  // the program all the same, and the frame waits for it.) One type after the other, or they would link in each other's way.
   // What the first draw of a mesh still costs (its triangles and pictures go up, Direct3D fits the program to them) comes one mesh a frame: too
   // small to be seen, before the type is shown. All parts of a type at once, or of several, made one long frame. A frame counts when it was
   // drawn: under the big map the flight goes on without a picture. Behind the loading screen all of them take the same one.
@@ -168,6 +166,8 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     }
     first.forEach((x, i) => { x.mesh.visible = loading || i === 0; });
   }
+  // Programs first, picture after: hidden until they are linked. (Drawing none of them is not enough: the card is asked for
+  // the program all the same, and the frame waits for it.) One type after the other, or they would link in each other's way.
   let queue = Promise.all([compile(flames), compile(lamps)]).catch(() => {});
 
   // ---- what they carry
@@ -209,11 +209,11 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
   }
 
   async function load(kit) {
-    const read = await readKit(loader, kit.id, night);
+    const made = await read(loader, kit.id, night);
     if (kit.gone) return;
     const group = new THREE.Group(); group.matrixAutoUpdate = false; group.visible = false;
     const rows = {};      // (parts of one kind stand in the same places: one copy of them goes to the card, not one for each part)
-    for (const x of read.parts) {
+    for (const x of made.parts) {
       x.mesh = instanced(x.geometry, x.material, OTHERS); x.mesh.visible = true;
       x.mesh.instanceMatrix = rows[`${x.kind} ${x.rotor}`] ||= x.mesh.instanceMatrix;
       x.mesh.receiveShadow = !phone; x.mesh.castShadow = x.casts = !phone && x.kind !== 'rotor' && !x.material.transparent;
@@ -222,8 +222,8 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
     root.add(group);
     try { await compile(group); } catch { /* the first draw links them */ }
     if (kit.gone) return;
-    Object.assign(kit, read, { group });
-    warm(group, read.parts.map((x) => x.mesh), () => { kit.ready = true; });
+    Object.assign(kit, made, { group });
+    warm(group, made.parts.map((x) => x.mesh), () => { kit.ready = true; });
   }
   const put = (mesh, m) => { m.toArray(mesh.instanceMatrix.array, mesh.count * 16); mesh.count++; };
   const close = (mesh) => { mesh.visible = mesh.count > 0; if (mesh.count) mesh.instanceMatrix.needsUpdate = true; };
@@ -237,7 +237,6 @@ export function createCrafts({ scene, loader, compile = async () => {}, phone = 
       const mine = kit; queue = queue.then(() => load(mine)).catch((e) => { mine.failed = performance.now(); console.warn('[online] aircraft', id, e && e.message); });
       return kit;
     },
-    /** `loading`: the flight does not show yet. */
     update(dt, list, camera, anchor, height, loading = false) {
       time += dt;
       nextFirst(loading);
