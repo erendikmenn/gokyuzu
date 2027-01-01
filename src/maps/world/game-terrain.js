@@ -258,7 +258,7 @@ export function createGameTerrain(ctx) {
   });
   let landmarks=utm.fwd && map.field?.id ? gameLandmarks(object,utm,nightK,getHeight,ctx) : null;
   const park=utm.fwd && map.field?.id ? parisPark(object,utm,nightK,getHeight,ctx) : null;
-  const targets=utm.fwd && map.field?.id ? targetStream(object,utm,getHeight,ctx) : null;
+  const targets=utm.fwd && map.field?.id ? targetStream(object,utm,ctx) : null;
   let supplement=null;
   const detailHeight=(x,z)=>supplement?supplement.height(x,z):getHeight(x,z);
   const bridges=utm.fwd ? gameBridges(overlay,utm,detailHeight,floor.stats,floor.mesh.material.uniforms,ctx) : null;

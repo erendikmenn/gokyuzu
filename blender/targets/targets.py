@@ -621,5 +621,68 @@ def drone(near, hurt, T):
     return p, Burn((-0.4, 0.3, 0, 0.75, 1), (0.1, 1.9, 0.1, 0.8, 0.9), (-0.3, 2.3, 0, 0.5, 0.8))
 
 
+# ------------------------------------------------------------------------------------------------ platform
+DECK = 12.0
+
+
+def platform(near, hurt, T):
+    """A floating platform for the things of the land: a flat deck 76 m wide and 130 m long on eight columns; its pontoons are under water."""
+    p, W, L = Part(), 38.0, 65.0
+    steel, side, band = srgb('#9a9d98'), srgb('#5d6a70'), srgb('#6e3a30')
+    p.block(-W, W, -L, L, DECK - 2.2, DECK, side, T['ribs'], (8, 13, 1) if near else (3, 5, 1), True)
+    p.sheet((-W + 0.6, L - 0.6, DECK + 0.02), (W - 0.6, L - 0.6, DECK + 0.02), (W - 0.6, -L + 0.6, DECK + 0.02), (-W + 0.6, -L + 0.6, DECK + 0.02), 8 if near else 4, 13 if near else 7, steel, T['deck'])
+    for a in (-1, 1):
+        x = a * 26
+        for s in (-50, -17, 17, 50):
+            p.drum(x, s, -3, 1.2, 5.0, 16 if near else 8, band)
+            p.drum(x, s, 1.2, DECK - 2.2, 5.0, 16 if near else 8, side)
+            if near:
+                p.drum(x, s, DECK - 3.6, DECK - 2.2, 5.0, 16, side, 7.0)
+                ring = [(x + 5.3 * math.cos(k * math.pi / 6), s + 5.3 * math.sin(k * math.pi / 6)) for k in range(13)]
+                for h in (4.7, 5.2):
+                    p.tube([(*q, h) for q in ring], 0.05, YELLOW, 3)
+                for q in ring[:12:2]:
+                    p.bar((*q, 4.2), (*q, 5.2), 0.08, YELLOW)
+                p.drum(x, s, 4.05, 4.2, 5.7, 16, DARK)
+        for s in (-50, -17, 17):                           # bracing along the sides
+            p.bar((x, s + 4, 2.2), (x, s + 29, DECK - 2.6), 1.1, side)
+            if near:
+                p.bar((x, s + 4, DECK - 2.6), (x, s + 29, 2.2), 1.1, side)
+    for s in (-50, -17, 17, 50):                           # and across
+        p.bar((-22, s, 3.0), (22, s, 3.0), 1.3, side)
+        if near:
+            p.bar((-22, s, 3.4), (0, s, DECK - 2.4), 0.9, side)
+            p.bar((22, s, 3.4), (0, s, DECK - 2.4), 0.9, side)
+    edge = [(-W + 0.3, -L + 0.3), (W - 0.3, -L + 0.3), (W - 0.3, L - 0.3), (-W + 0.3, L - 0.3), (-W + 0.3, -L + 0.3)]
+    for (x0, s0), (x1, s1) in zip(edge, edge[1:]):
+        p.bar((x0, s0, DECK + 0.15), (x1, s1, DECK + 0.15), 0.3, YELLOW)
+        if near:
+            p.rail([(x0, s0, DECK + 0.3), (x1, s1, DECK + 0.3)], 1.0, YELLOW, 6, 0.04)
+    # a crane on a post at the corner, its boom laid along the side
+    p.drum(34.5, 58, DECK, DECK + 7, 1.1, 14 if near else 6, WHITE_)
+    p.block(32.7, 36.3, 56.4, 60.6, DECK + 7, DECK + 9.6, YELLOW, T['plate'], (2, 2, 1) if near else (1, 1, 1), True)
+    for a in (-1, 1) if near else (0,):
+        p.bar((34.5 + a * 0.8, 56.6, DECK + 8.2), (34.5 + a * 0.3, 27, DECK + 10.4), 0.35 if near else 0.9, YELLOW)
+    if near:
+        for k in range(10):
+            s, t = 56.6 - 29.6 * k / 10, k / 10
+            p.bar((34.5 - 0.8 + 0.5 * t, s, DECK + 8.2 + 2.2 * t), (34.5 + 0.8 - 0.5 * t, s - 2.9, DECK + 8.4 + 2.2 * t), 0.14, YELLOW)
+        p.tube([(34.5, 58, DECK + 12.2), (34.5, 27.2, DECK + 10.5)], 0.05, BLACK, 4)
+        p.bar((34.5, 58, DECK + 9.6), (34.5, 58, DECK + 12.3), 0.3, YELLOW)
+        p.tube([(34.5, 27.3, DECK + 10.3), (34.5, 27.3, DECK + 4)], 0.04, BLACK, 4)
+        p.block(34.2, 34.8, 27.0, 27.6, DECK + 3.3, DECK + 4, RED, bottom=True)
+        for a in (-1, 1):                                  # ladders down to the water, lamps at the corners
+            for s in (-4, -3.2):
+                p.bar((a * 37, s, -1), (a * 37, s, DECK - 2), 0.1, YELLOW)
+            for k in range(13):
+                p.bar((a * 37, -4, 0.3 + k * 0.75), (a * 37, -3.2, 0.3 + k * 0.75), 0.06, YELLOW)
+            for s in (-64, 64):
+                if not (a > 0 and s > 0):
+                    p.drum(a * 37.2, s, DECK, DECK + 6, 0.12, 8, STEEL, 0.07)
+                    p.block(a * 37.2 - 0.3, a * 37.2 + 0.3, s - 0.2, s + 0.2, DECK + 6, DECK + 6.3, DARK, bottom=True)
+    return p, None
+
+
 # (their sizes: src/targets/index.js, which tests/targets.test.mjs compares with the file)
-TARGETS = {'hangar': hangar, 'radar': radar, 'fuel': fuel, 'truck': truck, 'tanker': tanker, 'ship': ship, 'drone': drone}
+TARGETS = {'hangar': hangar, 'radar': radar, 'fuel': fuel, 'truck': truck, 'tanker': tanker, 'ship': ship, 'drone': drone, 'platform': platform}
+WHOLE_ONLY = ('platform',)

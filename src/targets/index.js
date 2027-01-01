@@ -1,5 +1,5 @@
 // Things on the ground and at sea made to be targets: a hangar, a radar, a fuel depot, two trucks, a ship and a drone, each whole
-// and damaged. PICTURE ONLY: whoever calls says which of the two is seen; nothing here knows why, or what is near. In a flight:
+// and damaged, and a floating platform that carries those of the land (whole only). PICTURE ONLY: whoever calls says which of the two is seen; nothing here knows why, or what is near. In a flight:
 // stream.js. Models: models/targets.glb (blender/targets/), to look at: dev/targets.html. Where they could stand: places.js.
 //
 //   const gltf = await loader.loadAsync(TARGETS_URL)
@@ -13,7 +13,8 @@ import * as THREE from 'three';
 
 export const TARGETS_URL = new URL('./models/targets.glb', import.meta.url).href;
 
-/** size: [width, height, length] in metres of the whole one; far: from there on the coarse copy (m); it keeps the outline and the damage. */
+/** size: [width, height, length] in metres of the whole one; far: from there on the coarse copy (m); it keeps the outline and the damage;
+ *  deck: the height things stand at on it. */
 export const TARGETS = {
   hangar: { size: [32, 11.5, 44.1], far: 900 },
   radar: { size: [16, 11.05, 12], far: 700, dish: [0, 6.6, 0] },
@@ -22,6 +23,7 @@ export const TARGETS = {
   tanker: { size: [3.1, 3.1, 8], far: 320 },
   ship: { size: [12.9, 17, 76], far: 1500 },
   drone: { size: [3.7, 1.4, 5.7], far: 250 },
+  platform: { size: [76, 24.4, 130], far: 1500, deck: 12, wholeOnly: true },
 };
 const DISH = 2 * Math.PI / 10;          // rad/s: once round in ten seconds
 
@@ -40,13 +42,13 @@ export function createTarget(gltf, kind) {
     }
     return lod;
   };
-  const whole = new THREE.Group(), damaged = level(`${kind}_hurt`), dish = spec.dish ? level(`${kind}_dish`) : null;
+  const whole = new THREE.Group(), damaged = spec.wholeOnly ? new THREE.Group() : level(`${kind}_hurt`), dish = spec.dish ? level(`${kind}_dish`) : null;
   whole.add(level(kind)); if (dish) { dish.position.fromArray(spec.dish); whole.add(dish); }
   damaged.visible = false; object.add(whole, damaged);
   return {
     object, kind,
     get hurt() { return damaged.visible; },
-    set hurt(on) { damaged.visible = !!on; whole.visible = !on; },
+    set hurt(on) { if (spec.wholeOnly) return; damaged.visible = !!on; whole.visible = !on; },
     turn(dt) { if (dish && whole.visible) dish.rotation.y = (dish.rotation.y - DISH * dt) % (2 * Math.PI); },
   };
 }

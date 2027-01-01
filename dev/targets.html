@@ -40,9 +40,9 @@ let sound = null, name = '', time = 0, cue = [], smoke = [], shown = [], hurt = 
 /** One kind in the middle, or a whole place with north to -z. */
 function show(k) {
   name = k; clear(); stage.clear(); shown = [];
-  const place = PLACES.find((p) => p.id === k), things = place ? place.things : [[k, 0, 0, 0, k === 'drone' ? 30 : 0]], sea = place ? place.sea : k === 'ship'; let reach = 0;
+  const place = PLACES.find((p) => p.id === k), things = place ? place.things : [[k, 0, 0, 0, k === 'drone' ? 30 : 0]], sea = place || k === 'ship' || k === 'platform', deck = place && TARGETS[place.things[0][0]].deck || 0; let reach = 0;
   for (const [kind, east, north, heading, up = 0] of things) {
-    const t = createTarget(gltf, kind); t.object.position.set(east, up, -north); t.object.rotation.y = -heading * Math.PI / 180; t.hurt = hurt; stage.add(t.object); shown.push(t);
+    const t = createTarget(gltf, kind); t.object.position.set(east, up || (TARGETS[kind].deck ? 0 : deck), -north); t.object.rotation.y = -heading * Math.PI / 180; t.hurt = hurt; stage.add(t.object); shown.push(t);
     if (q.has('coarse')) t.object.traverse((o) => { if (o.isLOD) { o.autoUpdate = false; o.levels[0].object.visible = false; o.levels[1].object.visible = true; } });
     if (!up || !place) reach = Math.max(reach, Math.hypot(east, north) + Math.max(...TARGETS[kind].size) * 0.55);
   }

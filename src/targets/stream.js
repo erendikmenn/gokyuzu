@@ -1,7 +1,7 @@
-// The targets of places.js in a flight over the World map. PICTURE ONLY: whole models that stand there, a ship that lies there, a drone
-// that flies its circle. Nothing can touch them and they tell nobody where they are.
+// The targets of places.js in a flight over the World map. PICTURE ONLY: whole models on a platform at sea, a ship that lies there, a
+// drone that flies its circle. Nothing can touch them and they tell nobody where they are.
 //
-//   const t = targetStream(group, utm, getHeight, ctx)      → { update(point, dt), reproject(), dispose() }; point: x, z and altitudeM of the eye
+//   const t = targetStream(group, utm, ctx)      → { update(point, dt), reproject(), dispose() }; point: x, z and altitudeM of the eye
 //
 // Nothing is asked for before a place is within LOAD metres; the model file leaves the memory again when the last one is DROP away.
 // A place is one draw: everything that stands there in one geometry, coarse from NEAR on, the near one only built when it is needed.
@@ -17,22 +17,18 @@ const SHOW = 15000;                    // m: a hangar is some 3 px wide there at
 const NEAR = 1100, BACK = 1.15;        // the near models, and how much farther away they are left again
 const SMALL = 4000;                    // the dish and the drone
 const RETRY = 30000;                   // ms after a failed download
-const LOOK = 2;                        // s between two looks at the ground below
 const CIRCLE = 900, SPEED = 70;        // the drone's circle (m, m/s)
 const BANK = Math.atan(SPEED * SPEED / (9.81 * CIRCLE));
-const RAD = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0);
+const RAD = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3(), turn = new THREE.Quaternion();
 
-/** Where a thing stands, on the ground's slope: y up, about the middle of its place. */
-function stand([kind, east, north, heading], place, height, out) {
-  const { cos, sin, x, z } = place, px = cos * east - sin * north, pz = -sin * east - cos * north, [w, , l] = TARGETS[kind].size;
-  const r = Math.max(w, l) / 2, h = (dx, dz) => height(x + px + dx, z + pz + dz);
-  const normal = place.sea ? UP : new THREE.Vector3(h(-r, 0) - h(r, 0), 2 * r, h(0, -r) - h(0, r)).normalize();
-  const turn = new THREE.Quaternion().setFromUnitVectors(UP, normal).multiply(new THREE.Quaternion().setFromAxisAngle(UP, place.angle - heading * RAD));
-  return out.compose(new THREE.Vector3(px, place.sea ? 0 : h(0, 0), pz), turn, new THREE.Vector3(1, 1, 1));
+/** Where a thing stands: y up, about the middle of its place; on the deck if there is one. */
+function stand([kind, east, north, heading, up = 0], { cos, sin, angle, deck }, out) {
+  turn.setFromAxisAngle(UP, angle - heading * RAD);
+  return out.compose(at.set(cos * east - sin * north, up || (TARGETS[kind].deck ? 0 : deck), -sin * east - cos * north), turn, ONE);
 }
 
-export function targetStream(group, utm, getHeight = () => 0, ctx = {}, places = PLACES) {
-  const night = ctx.nightK > 0, sites = places.map((p) => ({ ...p, root: null, near: null, far: null, dish: [], drone: [], ground: null, look: 0, ready: false }));
+export function targetStream(group, utm, ctx = {}, places = PLACES) {
+  const night = ctx.nightK > 0, sites = places.map((p) => ({ ...p, deck: TARGETS[p.things[0][0]].deck ?? 0, root: null, near: null, far: null, dish: [], drone: [], ready: false }));
   /** Into the flight's grid; its north is not the map's. */
   function locate() {
     for (const s of sites) {
@@ -63,7 +59,7 @@ export function targetStream(group, utm, getHeight = () => 0, ctx = {}, places =
     const parts = [];
     for (const thing of s.things) {
       if (thing[4]) continue;
-      stand(thing, s, getHeight, matrix);
+      stand(thing, s, matrix);
       const add = (name, m) => parts.push(gltf.scene.getObjectByName(name + end).geometry.clone().applyMatrix4(m));
       const { dish } = TARGETS[thing[0]];
       add(thing[0], matrix);
@@ -81,23 +77,19 @@ export function targetStream(group, utm, getHeight = () => 0, ctx = {}, places =
     s.root.add(m);
     return m;
   }
-  /** The heights under the things: their places are mended when the finer relief has come in. */
-  const heights = (s) => (s.sea ? [] : s.things.map(([, e, n]) => getHeight(s.x + s.cos * e - s.sin * n, s.z - s.sin * e - s.cos * n)));
   function build(s) {
-    const ground = heights(s);
-    if (!ground.every(Number.isFinite)) return;
-    s.ground = ground; s.ready = false;
+    s.ready = false;
     s.root = new THREE.Group(); s.root.name = `targets-${s.id}`; s.root.position.set(s.x, 0, s.z);
     s.far = mesh(s, '_lod');
     for (const thing of s.things) {
       const [kind, , , , up] = thing, { dish } = TARGETS[kind];
       if (!up && !dish) continue;
       const t = createTarget(gltf, kind);
-      stand(thing, s, getHeight, matrix).decompose(t.object.position, t.object.quaternion, t.object.scale);
-      if (up) { s.drone.push({ t, x: t.object.position.x, y: t.object.position.y + up, z: t.object.position.z, turn: 0 }); } else {
+      stand(thing, s, matrix).decompose(t.object.position, t.object.quaternion, t.object.scale);
+      if (up) { s.drone.push({ t, x: t.object.position.x, y: t.object.position.y, z: t.object.position.z, turn: 0 }); } else {
         // (the radar's foot is in the merged geometry: only its dish is taken from here)
         t.object.traverse((o) => { if (o.isLOD && o.name === kind) o.visible = false; });
-        s.dish.push({ t, thing });
+        s.dish.push(t);
       }
       t.object.traverse((o) => { if (o.isMesh) o.castShadow = !night && !!ctx.quality?.cityShadows; });
       t.object.visible = false; s.root.add(t.object);
@@ -109,21 +101,13 @@ export function targetStream(group, utm, getHeight = () => 0, ctx = {}, places =
       job.catch(() => {}).then(show);
     } else show();
   }
-  function settle(s) {
-    const ground = heights(s);
-    if (ground.every((h, i) => Number.isFinite(h) && Math.abs(h - s.ground[i]) < 0.05)) return;
-    if (!ground.every(Number.isFinite)) return;
-    s.ground = ground;
-    for (const [m, end] of [[s.far, '_lod'], [s.near, '']]) if (m) { m.geometry.dispose(); m.geometry = merged(s, end); }
-    for (const { t, thing } of s.dish) stand(thing, s, getHeight, matrix).decompose(t.object.position, t.object.quaternion, t.object.scale);
-  }
   function clear(s) {
     if (!s.root) return;
     s.root.removeFromParent(); s.far.geometry.dispose(); s.near?.geometry.dispose();
     s.root = s.near = s.far = null; s.dish.length = s.drone.length = 0;
   }
   function move(s, dt) {
-    for (const { t } of s.dish) t.turn(dt);
+    for (const t of s.dish) t.turn(dt);
     for (const d of s.drone) {
       d.turn = (d.turn + dt * SPEED / CIRCLE) % (2 * Math.PI);
       const o = d.t.object; o.position.set(d.x + Math.cos(d.turn) * CIRCLE, d.y, d.z - Math.sin(d.turn) * CIRCLE);
@@ -142,14 +126,13 @@ export function targetStream(group, utm, getHeight = () => 0, ctx = {}, places =
         if (!gltf || d > LOAD) continue;
         if (!s.root) { if (!built && d < SHOW * 1.3) { build(s); built = true; } continue; }
         if (!s.ready) continue;
-        if ((s.look += dt) > LOOK) { s.look = 0; if (!s.sea) settle(s); }
-        const eye = Math.hypot(d, (point.altitudeM ?? 0) - (s.ground[0] ?? 0)), close = eye < NEAR * (s.near?.visible ? BACK : 1);
+        const eye = Math.hypot(d, point.altitudeM ?? 0), close = eye < NEAR * (s.near?.visible ? BACK : 1);
         if (close && !s.near) { if (built) continue; s.near = mesh(s, ''); built = true; }
         s.root.visible = eye < SHOW;
         if (!s.root.visible) continue;
         if (s.near) s.near.visible = close;
         s.far.visible = !close;
-        for (const { t } of s.dish) t.object.visible = close;
+        for (const t of s.dish) t.object.visible = close;
         for (const v of s.drone) v.t.object.visible = eye < SMALL;
         if (eye < SMALL) move(s, dt);
       }
