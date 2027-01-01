@@ -93,7 +93,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     draw();
     return true;
   }
-  const base = rearmPanel({ state, hud, bar, audio, blocked, deliver });
+  const base = rearmPanel({ state, hud, bar, audio, blocked, deliver, announce });
   function draw() {
     const a = s.selected;
     name.textContent = a ? shortName(a.name) : $t('Mühimmat bitti');

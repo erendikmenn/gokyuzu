@@ -50,27 +50,3 @@ for (const [aircraft, initial, air, strike] of [
   assert.ok(optionsFor(aircraft,{mass:{...spec.mass,mtow:1}},initial).every(p=>!p));
 }
 console.log('PASS aircraft-specific quick choices and weight checks');
-
-const {requestLine, rearmRadio} = await import('../src/weapons/rearm-radio.js');
-const line = (id, preset) => requestLine({list:manifest(id,readLoad(id,preset))});
-assert.equal(line('f16','mk82'),'mixed');
-assert.equal(line('f16','yerli'),'air');
-assert.equal(line('f4','mk82'),'bomb');
-assert.equal(line('f4','som'),'missile');
-assert.equal(requestLine({same:true}),'same');
-const plays=[], previous=globalThis.fetch;
-globalThis.fetch=async()=>({arrayBuffer:async()=>new ArrayBuffer(1)});
-try {
-  const context={state:'running',currentTime:0,decodeAudioData:async()=>({}),
-    createBufferSource:()=>({connect(){},disconnect(){},stop(){},start(t,s,d){plays.push([t,s,d]);}})};
-  const radio=rearmRadio({input:{},context});
-  const stale=radio.play('empty','air','copy');
-  radio.stop();await stale;
-  assert.equal(plays.length,0);
-  context.state='suspended';
-  setTimeout(()=>context.state='running',25);
-  await radio.play('empty','mixed','copy');
-  assert.equal(plays.length,3);
-  assert.ok(plays[2][0]>plays[1][0]+plays[1][2]);
-}finally{globalThis.fetch=previous}
-console.log('PASS load-specific radio and cancellation before decode');

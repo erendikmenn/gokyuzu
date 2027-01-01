@@ -100,7 +100,7 @@ export function rearmService({ world, map, deliver, notify }) {
   let order = null;
   function request(base, text, list, same, view) {
     if (!base || !list.length) return;
-    order = { base, text, list, same, timer: 0, distance: base.distance, course: 0, phase: 'return' };
+    order = { base, text, list, same, updated: !!order, timer: 0, distance: base.distance, course: 0, phase: 'return' };
     notify('request', order, view);
   }
   function cancel(silent = false) {

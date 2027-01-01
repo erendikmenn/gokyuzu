@@ -1,6 +1,6 @@
 import { $t } from '../i18n/index.js';
 import { shared } from '../ui/shared.js';
-import { el } from '../ui/util.js';
+import { el, fmtDec } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 import { openLoadout } from '../ui/loadout.js';
 import { activeMap } from '../maps/index.js';
@@ -8,20 +8,34 @@ import { airframe } from './loaded-spec.js';
 import { readLoad, writeLoad } from './carry.js';
 import { atBase, findBase, summary, rearmService, LOAD_SECONDS } from './rearm.js';
 import { chooseLoad, setupMenu } from './rearm-menu.js';
-import { rearmRadio, requestLine } from './rearm-radio.js';
+import { exchange } from './rearm-calls.js';
+import { rearmRadio } from './rearm-radio.js';
 
 const CSS = `
 .gkw button[hidden] {display:none}
 .gkw .gkw-base {color:var(--gk-teal);background:#47e6d41c;box-shadow:inset 0 0 0 1px #4cf7db45}
 .gkw-base span {white-space:pre-line}
-.gkw-radio {position:absolute;left:50%;top:22%;transform:translateX(-50%);pointer-events:none;
- width:max-content;max-width:min(510px,60vw);padding:9px 14px;border-radius:9px;
- background:#06101ee6;box-shadow:inset 3px 0 #54e7cf;font:600 14px/1.42 var(--gk-sans);color:white;white-space:pre-line}
-.gkw-radio strong{display:block;color:var(--gk-teal);font:700 12px var(--gk-mono);margin-bottom:3px}
-.gk-touch .gkw-radio {top:29%;font-size:11px;max-width:48vw}
+.gkw-radio:not([hidden]) {--signal:#9af9b2; position:absolute;left:50%;top:19%;transform:translateX(-50%);
+ width:max-content;max-width:min(470px,51vw);padding:10px 15px;pointer-events:none;
+ color:#f4fff6;background:#071614ed;border:1px solid #69948094;border-left:3px solid var(--signal);
+ box-shadow:0 3px 14px #020f1426;font:600 14px/1.35 var(--gk-sans);text-wrap:pretty}
+.gkw-radio[data-dir="RX"] {--signal:#99e3ff;background:#07191fed}
+.gkw-radio header {display:flex;align-items:center;gap:10px;color:var(--signal);font:700 12px var(--gk-mono);letter-spacing:.05em;margin-bottom:6px}
+.gkw-radio header b {font:inherit;color:#071611;background:var(--signal);padding:2px 5px}
+.gkw-radio header i {margin-left:auto;width:16px;height:13px;background:currentColor;clip-path:polygon(0 75%,15% 75%,15% 100%,28% 100%,28% 50%,43% 50%,43% 100%,57% 100%,57% 25%,72% 25%,72% 100%,85% 100%,85% 0,100% 0,100% 100%,0 100%)}
+.gkw-radio small:not(:empty) {display:block;border-top:1px solid #87d4b340;padding-top:6px;margin-top:7px;color:var(--signal);
+ font:600 12px/1.35 var(--gk-mono);white-space:normal}
+@media(max-height:540px), (max-width:800px) {
+ .gkw-radio:not([hidden]) {top:30%;left:10px;transform:none;font-size:11px;max-width:36vw;padding:6px 8px}
+ .gkw-radio header {margin-bottom:3px;font-size:10px;gap:6px}
+ .gkw-radio small:not(:empty){font-size:10px;padding-top:3px;margin-top:3px}
+}
+@media(max-width:490px) {
+ .gkw-radio:not([hidden]) {max-width:78vw;left:50%;top:22%;transform:translateX(-50%)}
+}
 `;
 
-export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
+export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce }) {
   injectCSS('gkw-rearm', CSS);
   setupMenu();
   const button = el('button', 'gkw-base', bar), title = el('span', null, button);
@@ -30,38 +44,30 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   button.setAttribute('aria-keyshortcuts', 'F9');
   button.addEventListener('mousedown', e => e.preventDefault());
   el('kbd', null, button, 'F9');
-  const speech = el('div', 'gkw-radio', hud.element), speaker = el('strong', null, speech), line = el('span', null, speech);
+  const speech = el('div', 'gkw-radio', hud.element);
+  const header = el('header', null, speech), dir = el('b',null,header), speaker = el('strong', null, header);
+  el('i',null,header).setAttribute('aria-hidden','true');
+  const line = el('span', null, speech), list = el('small', null, speech);
   speech.hidden = true;
   speech.setAttribute('role', 'status');
-  const radio = rearmRadio(audio);
-  let time = 0, next, pending, dialog, groundCall = false;
-  function say(who, text, duration) {
-    speaker.textContent = who;
-    line.textContent = text;
-    time = duration;
-  }
+  speech.setAttribute('aria-atomic','true');
+  const radio = rearmRadio(audio, turn => {
+    const pilot = turn.role === 'Pilot';
+    dir.textContent = pilot ? 'TX' : 'RX';
+    speech.setAttribute('data-dir',dir.textContent);
+    speaker.textContent = pilot ? 'FALCON 1  →  ' + turn.field : turn.field + '  →  FALCON 1';
+    line.textContent = turn.text;
+    list.textContent = turn.list ? summary(turn.list) : '';
+  });
+  let pending, dialog;
   function notify(event, order, view) {
-    next = null;
-    const field = order.base.icao, list = summary(order.list);
-    if (event === 'request') {
-      const onSite = groundCall = view.onGround && atBase(order.base, view.position);
-      const msg = onSite ? $t('Yerdeyim, mühimmat ikmali istiyorum.') : $t('Mühimmatım bitti. Üsse dönüyorum.');
-      say('FALCON 1 → ' + field, msg + '\n' + (order.same ? $t('Önceki yükün aynısı') : $t('İstenen mühimmat')) + ' · ' + list, 6);
-      radio.play(onSite ? 'parked' : 'empty', requestLine(order), ...(onSite ? [] : ['copy']));
-      if (!onSite) next = () => say(field + ' → FALCON 1', $t('Anlaşıldı. İnişten sonra tamamen dur. Yükün hazır olacak.'), 4.5);
-    } else {
-      // A parked pilot can be served immediately. Let the request finish instead of
-      // replacing its first syllable with the loading acknowledgement.
-      if (event === 'loading' && groundCall && time > 0) { groundCall = false; return; }
-      groundCall = false;
-      const messages = { loading:$t('Konumunu koru. Mühimmat yükleniyor.'), loaded:$t('İkmal tamamlandı. Kalkışa hazırsın.'),
-        cancel:$t('İkmal talebi iptal edildi.'), failed:$t('Yük takılamadı. Yerde durup tekrar dene.') };
-      say(field + ' → FALCON 1', messages[event] + (event === 'loaded' ? '\n' + list : ''), 4);
-      if (event !== 'failed') radio.play(event);
-    }
+    const parked = event === 'request' && view.onGround && atBase(order.base, view.position);
+    // A parked pilot can request service and start loading in the same frame.
+    // Preserve that first transmission and suppress the stale inbound reply.
+    radio.play(exchange(event,order,parked), event === 'loading' || event === 'loaded');
   }
   const service = rearmService({ world:state.world, map:activeMap(), deliver, notify });
-  const km = m => (m/1000).toFixed(1) + ' km';
+  const km = m => fmtDec(m/1000) + ' km';
   async function open() {
     if (pending || blocked() || state.stores.selected) return;
     const abort = pending = new AbortController();
@@ -90,7 +96,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
         finally { dialog?.close(); dialog?.remove(); dialog = null; }
         if (abort.signal.aborted) return;
       }
-      if (!base) return hud.showMessage($t('Bu haritada ikmal yapabilen askerî üs bulunamadı.'),4500);
+      if (!base) return announce($t('Mühimmat ikmali'), $t('Bu haritada ikmal yapabilen askerî üs bulunamadı.'), 'caution',4.5);
       while (!abort.signal.aborted) {
         dialog = el('dialog','gkw-dialog',document.body);
         try {
@@ -103,7 +109,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
         if (chosen) { text = chosen; same = writeLoad(readLoad(s.aircraft,text)) === original; }
       }
     } catch (e) {
-      if (!abort.signal.aborted) { console.warn('[rearm]',e); hud.showMessage($t('Üs bilgisi alınamadı. Tekrar dene.'),3500); }
+      if (!abort.signal.aborted) { console.warn('[rearm]',e); announce($t('Mühimmat ikmali'), $t('Üs bilgisi alınamadı. Tekrar dene.'), 'caution',3.5); }
       return;
     } finally {
       shared.modalOpen--;
@@ -117,9 +123,10 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   }
   button.addEventListener('click',open);
   function update(dt, hide) {
+    if (radio.active && (state.view.crashed || state.leaving)) radio.stop();
     service.update(dt,state.view);
-    if (time > 0 && (time -= dt) <= 0 && next) { const call = next; next = null; call(); }
-    if (speech.hidden !== (hide || time <= 0)) speech.hidden = hide || time <= 0;
+    radio.update(dt);
+    if (speech.hidden !== (hide || !radio.active)) speech.hidden = hide || !radio.active;
     const o = service.order;
     if (button.hidden !== !!state.stores.selected) button.hidden = !!state.stores.selected;
     if (button.hidden) return;
@@ -129,7 +136,7 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver }) {
   }
   function reset() {
     pending?.abort(); dialog?.close(); service.cancel(true); radio.stop();
-    time = 0; next = null; speech.hidden = true;
+    speech.hidden = true;
   }
-  return { open, update, reset, get order() { return service.order; }, dispose() { reset(); speech.remove(); button.remove(); } };
+  return { open, update, reset, get speaking() { return radio.active; }, get order() { return service.order; }, dispose() { reset(); speech.remove(); button.remove(); } };
 }
