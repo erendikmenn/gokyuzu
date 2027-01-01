@@ -78,13 +78,19 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
     if (me) {
       const link = (text, f) => { const b = el('button', 'gkol-link', me, text); b.type = 'button'; b.onclick = f; return b; };
       link($t('Çıkış yap'), () => { members.signOut(); finish({ left: true }); });
-      let sure = 0;      // (when it was asked: a double click is no answer)
-      const drop = link($t('Üyeliği sil'), async () => {
-        if (!sure) { sure = performance.now(); drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); return; }
-        if (performance.now() - sure < SURE_MS) return;
-        drop.disabled = true;
-        try { await members.remove(); finish({ left: true }); } catch { if (!members.now) { finish({ out: 'not-deleted' }); return; } drop.disabled = false; bad.textContent = whyText('silent'); }
+      let sure = 0;      // (when it was pressed last: neither a double click nor a key held down is an answer)
+      const name = $t('Üyeliği sil'), drop = link(name, async () => {
+        if (busy) return;
+        const asked = sure; sure = performance.now();
+        if (!asked) { bad.textContent = drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); return; }
+        if (sure - asked < SURE_MS) return;
+        busy = true; bad.textContent = ''; drop.textContent = $t('Siliniyor…'); drop.setAttribute('aria-disabled', 'true');
+        try { await members.remove(); finish({ left: true }); } catch (e) {
+          if (!members.now) { finish({ out: 'not-deleted' }); return; }
+          busy = false; sure = 0; drop.textContent = name; drop.setAttribute('aria-disabled', 'false'); bad.textContent = whyText(e.why === 'line' ? 'silent' : e.why);
+        }
       });
+      drop.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };
     }
     (!nameIn.value && !blocked ? nameIn : pass === 'ask' && passIn ? passIn : goBtn).focus({ preventScroll: true });
   });

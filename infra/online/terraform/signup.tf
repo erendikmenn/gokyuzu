@@ -76,19 +76,16 @@ resource "aws_wafv2_web_acl" "members" {
           limit                 = rule.value.limit
           evaluation_window_sec = 600
           aggregate_key_type    = rule.value.by
-          dynamic "scope_down_statement" {
-            for_each = rule.value.what == null ? [] : [rule.value.what]
-            content {
-              byte_match_statement {
-                search_string         = scope_down_statement.value
-                positional_constraint = "ENDS_WITH"
-                field_to_match {
-                  single_header { name = "x-amz-target" }
-                }
-                text_transformation {
-                  priority = 0
-                  type     = "LOWERCASE"
-                }
+          scope_down_statement { # (not the browser's own question before each call, OPTIONS: it has no such header)
+            byte_match_statement {
+              search_string         = rule.value.what
+              positional_constraint = rule.value.where
+              field_to_match {
+                single_header { name = "x-amz-target" }
+              }
+              text_transformation {
+                priority = 0
+                type     = "LOWERCASE"
               }
             }
           }
@@ -116,9 +113,9 @@ resource "aws_wafv2_web_acl" "members" {
 # In ten minutes. A school or a mobile network is one address: twenty new members from it, and some hundred signing in.
 locals {
   asks = [
-    { name = "sign-up", by = "IP", what = ".signup", limit = 20 },
-    { name = "sign-up-all", by = "CONSTANT", what = ".signup", limit = var.signups },
-    { name = "any", by = "IP", what = null, limit = 600 },
+    { name = "sign-up", by = "IP", what = ".signup", where = "ENDS_WITH", limit = 20 },
+    { name = "sign-up-all", by = "CONSTANT", what = ".signup", where = "ENDS_WITH", limit = var.signups },
+    { name = "any", by = "IP", what = "awscognito", where = "STARTS_WITH", limit = 600 },
   ]
 }
 

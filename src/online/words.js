@@ -21,7 +21,7 @@ const CSS = `
 .gkol fieldset{border:0;margin:0;padding:0;min-width:0}
 .gkol legend{color:#acbed3;padding:0;margin:0 0 7px}
 .gkol input{width:100%;font:650 17px var(--gk-sans);color:inherit;background:#142232;border:1px solid #2d4054;border-radius:10px;padding:11px 12px}
-.gkol .gkol-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gkol [hidden]{display:none}.gkol .gkol-me{display:flex;gap:18px;flex-wrap:wrap}.gkol .gkol-link{min-height:44px;color:#9fe9df;text-decoration:underline;font-size:14px;padding:0}.gkol summary{cursor:pointer;min-height:44px;line-height:44px;color:#9fe9df;font-size:14px}
+.gkol .gkol-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gkol [hidden]{display:none}.gkol .gkol-me{display:flex;gap:18px;flex-wrap:wrap}.gkol .gkol-link{min-height:44px;color:#9fe9df;text-decoration:underline;font-size:14px;padding:0}.gkol .gkol-link[aria-disabled=true]{color:#8b9bab;text-decoration:none;cursor:default}.gkol summary{cursor:pointer;min-height:44px;line-height:44px;color:#9fe9df;font-size:14px}
 .gkol-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .gkol-jets{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px}
 .gkol-tabs button,.gkol-modes button,.gkol-jets button{min-height:44px;border:1px solid #2d4054;background:#142232;border-radius:10px;font-weight:680;padding:10px 4px;overflow:hidden}
@@ -90,7 +90,7 @@ export function whyText(why) {
     case 'sent-away': return $t('Odayı açan kişi seni odadan çıkardı.');
     case 'idle': return $t('Uzun süredir kıpırdamadığın için odadan çıkarıldın.');
     case 'member': return $t('Girişinin süresi doldu. Yeniden giriş yap.');
-    case 'not-deleted': return $t('Üyeliğin silinmedi: girişinin süresi dolmuş. Yeniden giriş yap, sonra sil.');
+    case 'not-deleted': return $t('Girişinin süresi dolduğu için üyeliğin silinemedi. Yeniden giriş yap, sonra sil.');
     case 'mail': return $t('Bu e-posta adresine kod gönderilemedi. Adresi denetle.');
     case 'unknown': return $t('Bu adresle üyelik yok. Kayıt ol.');
     case 'taken': return $t('Bu adresle bir üyelik var. Giriş yap.');

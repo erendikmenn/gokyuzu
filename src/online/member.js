@@ -10,7 +10,8 @@
 //   await members.session(anew)                   what the room server is shown, fresh; null: has to sign in again. anew: whatever its age
 //   await members.rename(name)  members.signOut()  await members.remove()      remove: rejects when it was not deleted, also when the session has ended (now: null)
 // why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line'
-const KEY = 'gokyuzu.online.member', STEP = 'gokyuzu.online.code', FRESH_MS = 300000, WAIT_MS = 8000, STEP_MS = 15 * 60e3;      // (a code's time: members.tf)
+const KEY = 'gokyuzu.online.member', STEP = 'gokyuzu.online.code', FRESH_MS = 300000, WAIT_MS = 5000,      // (shorter than the room's line waits, client.js: a session that is still good goes out when its renewal is not answered)
+  STEP_MS = 15 * 60e3;      // (a code's time: members.tf)
 const WHY = {
   UsernameExistsException: 'taken', CodeMismatchException: 'code', ExpiredCodeException: 'old-code', LimitExceededException: 'slow', TooManyRequestsException: 'slow', TooManyFailedAttemptsException: 'slow',
   CodeDeliveryFailureException: 'mail', InvalidParameterException: 'mail', InvalidEmailRoleAccessPolicyException: 'mail', ForbiddenException: 'slow', UserNotFoundException: 'unknown', UserNotConfirmedException: 'unconfirmed', NotAuthorizedException: 'old-code',
@@ -22,7 +23,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   // (a browser may forbid both stores: then it holds for this page only)
   try { store ??= globalThis.localStorage; } catch { /* none */ }
   try { tab ??= globalThis.sessionStorage; } catch { /* none */ }
-  let kept = null, step = null, renewing = null, stored = false;      // step: { email, kind: 'new' | 'in', session, at, proof: the address is proved }
+  let kept = null, step = null, renewing = null, stored = false, deleted = false;      // step: { email, kind: 'new' | 'in', session, at, proof: the address is proved }
   const read = () => { try { const k = JSON.parse(store.getItem(KEY) || 'null'); return k?.client === client ? k : null; } catch { return null; } };
   const keep = (k) => { kept = k; try { if (k) store.setItem(KEY, JSON.stringify(k)); else store.removeItem(KEY); stored = !!k; } catch { stored = false; } };
   /** What another tab did meanwhile holds here too: signed in anew, renewed, signed out. */
@@ -38,7 +39,8 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       const text = await r.text(); try { answer = JSON.parse(text); } catch { answer = {}; }      // (some answers are empty)
     } catch { throw fail('line'); }
     if (r.ok) return answer;
-    const type = String(answer.__type || '').split('#').at(-1);
+    let type = String(answer.__type || '').split('#').at(-1);
+    if (type === 'NotAuthorizedException' && /deleted/i.test(answer.message)) type = 'UserNotFoundException';      // (a renewal says it in words only)
     throw Object.assign(fail(type === 'InvalidParameterException' && /nickname/i.test(answer.message) ? 'name-bad' : WHY[type] || 'line'), { type });
   }
   function signed(result) {
@@ -112,7 +114,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       if (!anew && kept.until - now() > FRESH_MS) return kept.id;
       const { refresh } = kept;
       try { await renew(); } catch (e) {
-        if (gone(e)) { sync(); if (!kept || kept.refresh === refresh) keep(null); else return members.session(anew); }      // (not the one another tab has signed in with since)
+        if (gone(e)) { deleted = e.type === 'UserNotFoundException'; sync(); if (!kept || kept.refresh === refresh) keep(null); else return members.session(anew); }      // (not the one another tab has signed in with since)
         else if (!anew && kept && kept.until > now()) return kept.id; else if (kept) throw e;
       }
       return kept ? kept.id : null;
@@ -126,9 +128,10 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
     },
     signOut() { const k = kept; keep(null); if (k?.refresh) ask('RevokeToken', { ClientId: client, Token: k.refresh }).catch(() => {}); },
     async remove() {
-      if (!await members.session()) throw fail('old-code');
+      deleted = false;
+      if (!await members.session()) { if (deleted) return; throw fail('old-code'); }
       const drop = () => ask('DeleteUser', { AccessToken: kept.access }).catch((e) => { if (e.type !== 'UserNotFoundException') throw e; });      // (deleted elsewhere already)
-      try { await drop(); } catch (e) { if (!gone(e)) throw e; if (!await members.session(true)) throw fail('old-code'); await drop(); }
+      try { await drop(); } catch (e) { if (!gone(e)) throw e; if (!await members.session(true)) { if (deleted) return; throw fail('old-code'); } await drop(); }
       keep(null);
     },
   };

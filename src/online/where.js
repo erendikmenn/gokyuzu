@@ -8,7 +8,7 @@ const HERE = /^(localhost|127\.\d+\.\d+\.\d+)$/;
 export const roomsAt = (host = location.hostname) => (isHome(host) ? '' : globalThis.__GK_ROOMS__ || '');
 export const onlineHere = (host = location.hostname) => isHome(host) || !!roomsAt(host);
 /** A server that says nothing: after this long nobody waits for it any more (also under a flight, and in the menu). */
-export const WAIT_MS = 8000;
+export const WAIT_MS = 5000;
 let home, pool = null;      // this computer's address in the home network, as its server says (null: it serves this computer alone); who keeps the members
 /** Does this page have rooms? */
 export async function onlineReady() {

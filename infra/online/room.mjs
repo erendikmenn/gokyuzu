@@ -59,17 +59,17 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   const idOf = ({ secret, map, night, spawn, owner }, pass) => sha(secret, map, night ? '1' : '0', spawn, owner, pass ? digest(pass, secret).toString('base64url') : '').toString('base64url').slice(0, 22);
   // Who was sent away stays away when the room is brought back: everybody inside is told a digest for each and brings them along. A
   // member's number is told to nobody, so nobody can make one up that fits somebody; those that fit nobody are kept apart (`brought`, ten
-  // from each member), so that they push out none of the owner's (`away`).
+  // from each member, the first ones they brought), so that they push out none of the owner's (`away`, the oldest first).
   const awayMark = (room, member) => sha(room.back.secret, member.id).toString('base64url').slice(0, 16);
   function isAway(room, member) {
     if (!member) return false;
     const mark = awayMark(room, member); if (room.away.has(mark)) return true;
-    for (const marks of room.brought.values()) if (marks.includes(mark)) { room.away.add(mark); return true; }      // (it fits somebody: a true one)
+    for (const marks of room.brought.values()) if (marks.includes(mark)) { room.away = new Set([mark, ...room.away]); return true; }      // (it fits somebody: a true one)
     return false;
   }
   const holdsKey = (room, key) => typeof key === 'string' && key.length < 50 && same(sha(key).toString('base64url'), room.back.owner);
   function tellAway(room) {
-    const away = [...new Set([...[...room.away].reverse(), ...[...room.brought.values()].flat()])].slice(0, AWAY_TOLD);
+    const away = [...new Set([...[...room.away].reverse(), ...Array.from({ length: AWAY_TOLD }, (_, k) => [...room.brought.values()].flatMap((l) => l[k] ?? [])).flat()])].slice(0, AWAY_TOLD);
     if (JSON.stringify(away) === JSON.stringify(room.back.away || [])) return;
     room.back = { ...room.back, away }; tell(room, { type: 'reopen', reopen: room.back });
   }
@@ -77,10 +77,10 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   function bringAway(room, old, member, owns) {
     if (!member || !old || typeof old !== 'object' || typeof old.secret !== 'string' || !same(old.secret, room.back.secret) || !Array.isArray(old.away)) return;
     const marks = old.away.slice(0, AWAY_TOLD).filter((x) => typeof x === 'string' && AWAY_RE.test(x));
-    if (owns) { for (const x of marks.reverse()) if (room.away.size < 200) room.away.add(x); }
-    else if (marks.length && (room.brought.has(member.id) || room.brought.size < 200)) room.brought.set(member.id, marks);
+    if (owns) room.away = new Set([...marks.filter((x) => !room.away.has(x)).reverse().slice(0, Math.max(0, 200 - room.away.size)), ...room.away]);
+    else if (marks.length && !room.brought.has(member.id) && room.brought.size < 200) room.brought.set(member.id, marks);
     let out = false;
-    for (const p of room.places) if (p?.member && !p.owns && isAway(room, { id: p.member })) { const c = p.conn; p.conn = null; room.places[p.slot] = null; out = true; c?.close(4002); }
+    for (const p of room.places) if (p?.member && !p.owns && !(owns && p.member === member.id) && isAway(room, { id: p.member })) { const c = p.conn; p.conn = null; room.places[p.slot] = null; out = true; c?.close(4002); }
     tellAway(room); if (out) everyone(room);
   }
   const passOk = (v) => typeof v === 'string' && v.length >= PASS_MIN && v.length <= PASS_MAX;
