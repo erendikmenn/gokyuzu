@@ -7,7 +7,7 @@ const dark=0x2c2f33;
 // The two curved decks are the city's own bridges. This is their mast and
 // the yellow stays. -Z points west along the middle of both roads.
 export function ponteEstaiada(m) {
-  const {box,face,beam,skin,detail,night}=m, concrete=0xc9c6bd, stay=night?glow(0xd9c23c):0xe3b81f;
+  const {box,face,beam,skin,detail,night}=m, concrete=0xc9c6bd, stay=0xe3b81f;
   wash(m,[],1,0x9fe08c,.001);
   // Legs from 76 m apart at the ground to 35 m apart at 138 m, crossed.
   const leg=(s,y)=>s*(-38+55.7*(y+4)/142);
@@ -35,8 +35,7 @@ export function ponteEstaiada(m) {
       for(const o of sides)beam([leg(mast,top)+o*.9,top,e*2.4],[x-v*o*7.6,y,z+u*o*7.6],detail?.13:.26,stay);
     }
   }
-  if(night)for(const s of sides)beam([leg(s,138),138,0],[leg(s,138),140,0],.5,glow(0xff4a30));
-  else if(detail)for(const s of sides)beam([leg(s,138),138,0],[leg(s,138),140,0],.2,0xb04a3a);
+  for(const s of sides)beam([leg(s,138),138,0],[leg(s,138),140,0],.5,night?glow(0xff4a30):0x8c2f26);
 }
 
 // The front with its loggia faces the Praça Ramos de Azevedo at -Z.

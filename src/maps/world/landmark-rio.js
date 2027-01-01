@@ -24,7 +24,7 @@ function peak(m,levels,crown) {
 // The statue looks east over the bay, towards -Z.
 export function cristoRedentor(m) {
   const {box,face,beam,skin,detail,night}=m, stone=0xd6d2c4, fold=0xb9b5a8, stairs=0xa9a294, base=0x3a3634;
-  m.floodlight(0xf4f2ff,(code,x,y)=>code===stone||code===fold?.95:y>-6?.3:0);
+  m.floodlight(0xf4f2ff,(code,x,y)=>code===stone||code===fold?.8:y>-6?.3:0);
   peak(m,[
     [0,[34,30,25,21,19,19,21,25,30,34,30,25,21,19,19,21,25,30]],
     [-12,[56,46,36,29,25,24,25,29,35,39,36,32,29,29,30,34,40,48]],
@@ -79,7 +79,7 @@ export function cristoRedentor(m) {
 // The summit is seen from the Morro da Urca along +X.
 export function paoDeAcucar(m) {
   const {box,beam,detail,night}=m, roof=0xcfd3d2, glass=0x5b7078, wallColour=0xd8d2c4;
-  wash(m,[0x77716a,0x827b71,0x6c675f,0x3f5232,0x4a5c38,0x37482d],.5,0xffe2b8,0);
+  wash(m,[0x3f5232,0x4a5c38,0x37482d],.5,0xffe2b8,0);
   peak(m,[
     [0,[32,32,35,42,54,62,54,42,35,32,32,35,42,54,62,54,42,35]],
     [-8,[37,37,41,48,60,69,60,48,41,38,38,42,50,62,70,61,48,41]],
@@ -256,9 +256,10 @@ export function museuDoAmanha(m) {
       const f=(c,...q)=>face(c,...(s>0?q.reverse():q));
       f(steel,p(b,s,.42),p(b,s,0),p(a,s,0),p(a,s,.42));
       f(under,p(a,s,.42,-.6),p(a,s,0,-.6),p(b,s,0,-.6),p(b,s,.42,-.6));
+      f(under,p(a,s,1,-.1),p(a,s,.42,-.6),p(b,s,.42,-.6),p(b,s,1,-.1));
       f(shade,p(b,s,1),p(b,s,.42),p(a,s,.42),p(a,s,1));
       const lift=i%2?1.7:.3,wing=[p(a,s,.44,.3),p(b,s,.44,lift+.3),p(b,s,1.18,lift+.9),p(a,s,1.06,.2)];
-      f(i%2?steel:pale,wing[0],wing[3],wing[2],wing[1]);f(under,...wing.map(([x,y,z])=>[x,y-.25,z]));
+      f(i%2?steel:pale,wing[0],wing[3],wing[2],wing[1]);const low=wing.map(([x,y,z])=>[x,y-.25,z]);f(under,...low);f(pale,wing[2],wing[3],low[3],low[2]);
       if(detail){beam(p(a,s,.44,.1),p(a,s,1.1,.1),.22,steel);beam(p(a,s,0,-.3),p(b,s,1,-.4),.2,under);}
     }
     beam(p(a,0,0),p(b,0,0),detail?.45:.7,steel);
@@ -268,6 +269,7 @@ export function museuDoAmanha(m) {
   prism(m,hall(.86),1.2,4.6,stone,stone);
   const ring=y=>hall(.8).map(([x,z])=>[x,typeof y==='number'?y:S(z)[2]+2.4,z]);
   m.skin(ring(4.6).reverse(),ring('roof').reverse(),glass,false);
+  for(const e of sides){const q=S(84*e),y=q[2]+2.4,k=q[1]*.8,t=[[X(84*e)-k,y,84*e],[X(84*e)+k,y,84*e],[X(84*e),q[3]-.5,84*e]];face(glass,...(e>0?t:t.reverse()));}
   if(detail)for(const s of sides)for(let i=0;i<=20;i++){const z=-84+i*8.4,q=S(z);beam([X(z)+s*q[1]*.82,4.6,z],[X(z)+s*q[1]*.82,q[2]+2.2,z],.18,steel);}
   // Slanted legs carry the two long ends.
   for(const s of sides)for(const e of sides)beam([X(e*84)+s*4,1.4,e*82],[X(e*100)+s*2,S(e*100)[2]+3,e*100],.6,steel);
@@ -330,7 +332,7 @@ export function candelaria(m) {
 // The beach and the Avenida Atlântica are at -Z.
 export function copacabanaPalace(m) {
   const {box,beam,detail,night}=m, plaster=0xf5f3ec, trim=0xe5e1d6, pool=night?glow(0x67b9cc):0x3f9db4, paving=0xcdc5b4;
-  wash(m,[dark,pool,paving],.95,0xfff0d0,.004);
+  wash(m,[dark,pool,paving],.75,0xfff0d0,.004);
   const rows=detail?[[1,3.4],[6,2.6],[9.8,2.5],[13.4,2.5],[17,2.5],[20.6,2.4],[24.2,2.2]]:[[1,4],[6,20]];
   const main=[[-38.6,-4.4],[-36.4,-12.5],[-34.4,-17.9],[-9.7,-15],[14.7,-11.7],[35,-9.5],[39.1,-7.7],[38.4,4.2],[36.2,19],[34.6,24.7],[9,20.6],[-4.8,17.6],[-26.4,17.1],[-38.8,15.3]];
   lot(m,main,-5,27.4,plaster,trim,{bay:3.7,rows,size:.36,trim,shortest:6});
@@ -357,8 +359,8 @@ export function copacabanaPalace(m) {
 
 // The great steps and the eagle face the square at -Z.
 export function theatroMunicipalRio(m) {
-  const {box,face,beam,detail,night}=m, stone=0xe7dfcb, base=0x7a706a, copper=0x5f9c8c, gold=gilt(m), glass=night?glow(0xffcf86):0x3a4a50;
-  wash(m,[dark],.95,0xffe0ae,.004);
+  const {box,face,beam,detail,night}=m, stone=0xe7dfcb, base=0x7a706a, copper=0x5f9c8c, gold=0xe2b03c, glass=night?glow(0xffcf86):0x3a4a50;
+  wash(m,[dark],.75,0xffe0ae,.004);
   const col={bay:4.4,rows:[[7,3.6],[13,3.4]],size:.36,trim:0xf3edde,shape:'round'};
   // Wider and wider towards the stage behind.
   lot(m,[[-30.2,40],[-33.6,37],[-33.2,22.2],[-32.4,13],[-30.6,-12],[-31,-29.5],[-29.4,-34.5],[-24,-37],[4.4,-39],[8.4,-30],[12.4,-19],[17.6,4.5],[23.7,12.8],[28.9,22],[33.8,35.2],[30.9,39.4]],-5,17.6,stone,0xb9b2a2,col);
@@ -410,7 +412,7 @@ export function theatroMunicipalRio(m) {
 // A white saucer on a stem above the bay. The ramp starts at -Z.
 export function macNiteroi(m) {
   const {box,face,beam,skin,detail,night}=m, shellColour=0xf3f3ee, red=0xb5403a, floor=0xc9c4b6, pool=night?glow(0x6fb0c4):0x5f97a5, glass=night?glow(0xffe2a6):0x353c42;
-  wash(m,[dark,red],.9,0xf2f4ff,.004);
+  wash(m,[dark,red],.75,0xf2f4ff,.004);
   const n=detail?48:20;
   // Forecourt on the headland and the pool below the stem.
   lathe(m,0,0,[[-8,33],[-4,31.5,0x8b8375],[0,31,0x8b8375],[.1,31,floor]],n);

@@ -87,7 +87,7 @@ export function cathedralMexico(m) {
 // The Alameda side is at +X, the square with the flying horses at -Z.
 export function bellasArtes(m) {
   const {box,face,beam,detail,night}=m, marble=0xe6e1d5, trim=0xf3efe6, roof=0xc6c1b5, amber=0xd98a2b, honey=0xe8b04a, copper=0x9c5a2c, bronze=0x4a4238, glass=night?glow(0xffd38c):0x3f464c;
-  wash(m,[dark,roof],1,0xffedd0,.003);
+  wash(m,[dark,roof],.8,0xffedd0,.003);
   const rows=detail?[[1.4,4.6],[9.4,7]]:[[1.4,14]],o={rows,bay:4.6,size:.42,trim,cornice:trim,out:.6};
   // House and stage, stepping up to the rear.
   block(m,.6,15,58,66,-5,20.4,marble,{...o,only:[0,1,3]});box(.6,20.5,15,56,.35,64,roof);
@@ -175,8 +175,7 @@ export function torreLatino(m) {
       if(!detail){for(let i=0;i<k;i+=3)panel(m,p,0,y+i*(top-y)/k+.8,l-.6,(top-y)/k*2,.12,night?((i*7+l)%5<3?glow(0xf3dba6):0x2a3036):glassB);continue;}
       for(let i=0;i<k;i++) {
         const v=y+i*(top-y)/k+1.05;
-        if(night)for(let j=0;j<4;j++){const u=(j-1.5)*l/4;panel(m,p,u,v,l/4-.3,2.1,.1,pane(m,p,u,v,glassA,0xf3dba6));}
-        else panel(m,p,0,v,l-.5,2.1,.1,(i*5+Math.round(l))%3?glassA:glassB);
+        for(let j=0;j<4;j++){const u=(j-1.5)*l/4;panel(m,p,u,v,l/4-.1,2.1,.1,night&&(i*7+j*3)%4===0?0x2a3036:pane(m,p,u,v,(i*5+Math.round(l))%3?glassA:glassB,0xf3dba6));}
       }
       for(let j=0;j<=bays;j++){const u=(j-bays/2)*(l-.4)/bays;panel(m,p,u,y+.3,.24,top-y-.4,.2,frame);}
     }
@@ -189,9 +188,9 @@ export function torreLatino(m) {
   box(0,168,0,14,3.6,13,metal);box(0,171.6,0,10.6,4.6,9.6,spandrel);
   // Lattice mast, 182 m.
   for(const a of sides)for(const b of sides)beam([a*3.4,176,b*3.2],[a*.5,182,b*.5],.22,metal);
-  beam([0,176,0],[0,184,0],.3,metal);
+  beam([0,176,0],[0,182,0],.3,metal);
   if(detail)for(let i=1;i<4;i++){const h=3.4-.72*i,y=176+i*1.5;for(const [p,l] of walls(0,0,2*h,2*h))beam(p(-l/2,y),p(l/2,y),.12,metal);}
-  if(night)box(0,184,0,.9,.9,.9,glow(0xff3c28));
+  box(0,181.1,0,.9,.9,.9,night?glow(0xff3c28):0x8c2f26);
   // Lower wing behind.
   lot(m,[[-16.9,52.4],[-16.7,19.8],[32.7,19.4],[36.6,46.4]],-5,16,0x9aa1a3,0x8b9092,{bay:3.6,rows:[[1,2.6],[5,2],[8.6,2],[12.2,2]],size:.7});
 }
@@ -369,7 +368,7 @@ export function palacioNacional(m) {
   for(const [u,w,h] of [[0,13,27],[-58,12,23.6],[58,12,23.6],[-92,10.6,22],[92,10.6,22]]) {
     box(u,-5,-94,w,h>25?25.6:26,10.4,pale);box(u,20.6,-94,w+1,.8,11.2,chiluca);
     const q=wall(u,-99.2,0,-1);
-    if(detail){if(Math.abs(u)<60)m.arch(...q(0,.2,.12),angle(q),4,7,0x6d4027,chiluca);panel(m,q,0,8.4,3.2,4.4,.12,dark);if(night===false)panel(m,q,0,11.4,3.6,1.6,.7,awning);m.arch(...q(0,14.6,.12),angle(q),2.4,3.4,dark,chiluca);}
+    if(detail){if(Math.abs(u)<60)m.arch(...q(0,.2,.12),angle(q),4,7,0x6d4027,chiluca);panel(m,q,0,8.4,3.2,4.4,.12,dark);panel(m,q,0,11.4,3.6,1.6,.7,awning);m.arch(...q(0,14.6,.12),angle(q),2.4,3.4,dark,chiluca);}
     else panel(m,q,0,1,4,12,.12,dark);
     if(h>22.5){const e=(t,y)=>[t,y];const g=[e(-w*.42,21.4),e(w*.42,21.4),e(w*.3,h-2),e(w*.12,h),e(-w*.12,h),e(-w*.3,h-2)];for(const d of [.1,-3]){const r=g.map(([t,y])=>q(t,y,d));for(let i=2;i<r.length;i++)m.face(pale,...(d>0?[r[0],r[i-1],r[i]]:[r[0],r[i],r[i-1]]));}for(let i=1;i<g.length;i++){const [a,b]=g[i],[c,k]=g[(i+1)%g.length];if(i<g.length-1)m.face(pale,q(a,b,.1),q(a,b,-3),q(c,k,-3),q(c,k,.1));}}
   }

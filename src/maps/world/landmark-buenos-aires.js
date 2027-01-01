@@ -190,7 +190,7 @@ export function palacioBarolo(m) {
 // The deck runs along Z from the old docks at -Z to the new side at +Z.
 export function puenteDeLaMujer(m,site) {
   const {box,face,beam,detail,night}=m, white=0xf0efea, side=0xd5d4cd, wood=0x9a8468, footing=0x4a4a4c;
-  wash(m,[footing],.95,0xe9f0ff,.004);
+  wash(m,[footing],.7,0xe9f0ff,.004);
   const [a,b]=site.ends,H=z=>4.4+1.6*(1-((z-a)/(b-a)*2-1)**2),w=site.halfWidth,n=detail?40:12;
   for(let i=0;i<n;i++) {
     const p=a+(b-a)*i/n,q=a+(b-a)*(i+1)/n,y=H(p),v=H(q);
@@ -198,12 +198,14 @@ export function puenteDeLaMujer(m,site) {
     face(side,[-w*.35,y-1.5,p],[w*.35,y-1.5,p],[w*.35,v-1.5,q],[-w*.35,v-1.5,q]);
     for(const s of sides) {
       const f=(c,...r)=>face(c,...(s>0?r:r.reverse()));
-      f(white,[s*w,y-.4,p],[s*w,y+.12,p],[s*w,v+.12,q],[s*w,v-.4,q]);
+      f(white,[s*w,y-.4,p],[s*w,y,p],[s*w,v,q],[s*w,v-.4,q]);
       f(side,[s*w*.35,y-1.5,p],[s*w,y-.4,p],[s*w,v-.4,q],[s*w*.35,v-1.5,q]);
       beam([s*(w-.15),y+1.1,p],[s*(w-.15),v+1.1,q],.06,side);
       if(detail)for(const t of [0,.5])beam([s*(w-.15),y+(v-y)*t,p+(q-p)*t],[s*(w-.15),y+(v-y)*t+1.1,p+(q-p)*t],.05,side);
     }
   }
+  // Section of the deck at both ends.
+  for(const z of [a,b]){const y=H(z),q=[[-w,y,z],[-w,y-.4,z],[-w*.35,y-1.5,z],[w*.35,y-1.5,z],[w,y-.4,z],[w,y,z]];if(z===a)q.reverse();for(let i=2;i<6;i++)face(side,q[0],q[i-1],q[i]);}
   // Piers in the dock: the pivot below the mast and the two fixed ends.
   const P=18;
   for(const [z,r] of [[P,3.6],[48.5,1.9],[-54,1.9]])lathe(m,0,z,[[-7,r],[1.4,r,footing],[1.4,r*.96,footing],[H(z)-2,r*1.05,white],[H(z)-.9,r*1.35,white]],detail?16:8);
@@ -213,8 +215,10 @@ export function puenteDeLaMujer(m,site) {
   const u=[0,tip[2]-base[2],-(tip[1]-base[1])],l=Math.hypot(u[1],u[2]);
   const ring=([t,h,s])=>{const c=mid(t),d=[0,-u[1]/l*h,-u[2]/l*h];return [[c[0],c[1]+d[1],c[2]+d[2]],[c[0]+s,c[1],c[2]],[c[0],c[1]-d[1],c[2]-d[2]],[c[0]-s,c[1],c[2]]];};
   for(let i=1;i<line.length;i++)m.skin(ring(line[i-1]),ring(line[i]),white,i===line.length-1);
+  face(white,...ring(line[0]).reverse());
   // Fin which runs the thrust into the eastern half of the deck.
   for(const s of sides){const q=[[s*.6,foot,P+4],[s*.3,foot+.2,P+20],[s*.5,mid(.16)[1]+1.6,mid(.16)[2]+1.4]];face(white,...(s>0?q.reverse():q));}
+  {const t=mid(.16),y=t[1]+1.6,z=t[2]+1.4;face(white,[-.3,foot+.2,P+20],[.3,foot+.2,P+20],[.5,y,z],[-.5,y,z]);}
   const c=detail?19:6;
   for(let i=0;i<c;i++){const t=.3+.68*i/(c-1),d=mid(t),z=P-15-(P-15+76)*(i+1)/(c+1)*.98;beam([0,d[1],d[2]],[0,H(z)+.1,z],detail?.05:.1,night?0xdfe4ea:0xc9ccce);}
 }
@@ -224,7 +228,7 @@ export function kavanagh(m) {
   const {box,detail}=m, plaster=0xc4c0b6, trim=0xd4d1c8;
   wash(m,[dark],.45,0xffe9c8,.002);
   const floors=(from,to)=>detail?Array.from({length:Math.floor((to-from-1)/3.65)},(_,i)=>[from+1.2+i*3.65,1.9]):[[from+2,to-from-4]];
-  const mass=(plan,y,top,bay=3.7)=>{lot(m,plan,y,top,plaster,trim,{bay,rows:floors(Math.max(0,y),top),size:.4,shortest:3});m.skin(inset(plan,-.12).map(([x,z])=>[x,top-.2,z]),inset(plan,-.12).map(([x,z])=>[x,top+.9,z]),trim,false);};
+  const mass=(plan,y,top,bay=3.7)=>{lot(m,plan,y,top,plaster,trim,{bay,rows:floors(Math.max(0,y),top),size:.4,lip:.14,trim,shortest:3});m.skin(inset(plan,-.12).map(([x,z])=>[x,top-.2,z]),inset(plan,-.12).map(([x,z])=>[x,top+.9,z]),trim,false);};
   // Steps rise from the ends of both wings to the tower at their meeting.
   mass([[31.9,-21.9],[32.5,-7.6],[21,-8.1],[21,-21.9]],-5,49);
   mass([[21,-21.9],[21,-8.1],[11.4,-8.5],[11,-21.9]],-5,63);
@@ -261,7 +265,7 @@ export function bombonera(m) {
   out(1,-5,1,11,blue);out(.985,11,.985,24,deep);out(1,24,1,31,blue);out(1,31,.95,38.6,blue);
   out(1.004,13,1.004,16.4,yellow);out(1.004,19.4,1.004,22.6,yellow);
   if(detail){for(let k=0;k<=n;k+=2)beam(at(k,1.01,-4),at(k,1.01,31),.5,k%4?blue:yellow);for(let k=0;k<n;k++)beam(at(k,1.006,k%2?16.4:19.4),at(k+1,1.006,k%2?19.4:16.4),.28,yellow);}
-  for(const k of [0,n]){const q=[at(k,0,-4),at(k,1,-5),at(k,1,31),at(k,.95,38.6),at(k,.56,24),at(k,.3,12.4),at(k,0,2.4)];for(let i=2;i<q.length;i++)face(deep,...(k?[q[0],q[i-1],q[i]]:[q[0],q[i],q[i-1]]));}
+  for(const k of [0,n]){const q=[at(k,0,-4),at(k,1,-5),at(k,1,31),at(k,.95,38.6),at(k,.56,24),at(k,.3,12.4),at(k,0,2.4)];for(let i=2;i<q.length;i++)face(deep,...(k?[q[0],q[i],q[i-1]]:[q[0],q[i-1],q[i]]));}
   // Boxes on the Calle Del Valle Iberlucea, steep as a wall.
   box(2,-5,-62,113,31,10,blue);box(2,26,-61.4,113,1,12,yellow);
   const p=wall(2,-57,0,1);
