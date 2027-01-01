@@ -252,6 +252,7 @@ export function createAutopilot(m) {
   const out = m.apOut;              // demands for the FCS / engines
   A.lnav = false;                   // lateral NAV (route) engaged
   if (A.approachRunway === undefined) A.approachRunway = null;
+  const circle = { clear: 0, top: 0, side: 0, x: 0, z: 0, R: 0, lead: 0, hdg: 0 };
   const st = {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, gust: 0, stallT: 0, retard: false, rolloutT: 0,
@@ -404,10 +405,20 @@ export function createAutopilot(m) {
    * ground by HOLD_CLEAR, else the one that clears it best; of the ways ahead in `courses` likewise. It ends HOLD_OVER above the highest ground around the circle.
    */
   function goRound(world, courses, hill) {
+    const c = findCircle(world, courses);
+    st.hold = c.side; st.holdX = c.x; st.holdZ = c.z; st.holdR = c.R; st.holdLead = c.lead; st.holdHdg = c.hdg;
+    A.altitude = Math.min(Math.max(A.altitude, Math.ceil((c.top + HOLD_OVER) / (100 * FT)) * 100 * FT), spec.serviceCeiling ?? 12500);
+    A.heading = st.holdHdg;
+    if (!A.athr) { A.athr = true; st.athrI = m._leverPower(); st.lastLever = null; }   // (a fighter's lever may be at idle: the climb needs thrust)
+    m._emit('nav', { type: 'hold', on: hill });
+  }
+
+  /** That circle, in `circle`; clear: what it clears the ground by, less than 0 where it does not. */
+  function findCircle(world, courses) {
     const V = Math.max(m.ad.V, 50), fast = 1.15 * V + windSpeed();
     const R = (fast * fast) / (G0 * Math.tan((fighter ? 35 : 22) * DEG));
     const x = m._pos.x, z = m._pos.z;
-    let best = -Infinity, bestTop = 0;
+    let best = -Infinity;
     for (const course of courses) {
       if (best >= HOLD_CLEAR) break;
       const dx = Math.sin(course), dz = -Math.cos(course);
@@ -417,7 +428,7 @@ export function createAutopilot(m) {
           const g = groundTop(world, x + dx * s - dz * k * 200, z + dz * s + dx * k * 200);
           way = Math.min(way, climbed(s, V) - g); wayTop = Math.max(wayTop, g);
         }
-        if (way <= best || (lead > 0 && way < 0)) break;   // (further on it only gets worse; and never straight through a hill)
+        if (way <= best) break;   // (further on it only gets worse)
         for (let side = -1; side <= 1; side += 2) {
           const cx = x + dx * lead - dz * side * R, cz = z + dz * lead + dx * side * R;
           let clear = way, top = wayTop;
@@ -428,15 +439,12 @@ export function createAutopilot(m) {
             clear = Math.min(clear, climbed(lead + a * R, V) - g);
             top = Math.max(top, g);
           }
-          if (clear > best) { best = clear; bestTop = top; st.hold = side; st.holdX = cx; st.holdZ = cz; st.holdR = R; st.holdLead = lead; st.holdHdg = wrap360(course / DEG); }
+          if (clear > best) { best = circle.clear = clear; circle.top = top; circle.side = side; circle.x = cx; circle.z = cz; circle.R = R; circle.lead = lead; circle.hdg = wrap360(course / DEG); }
         }
         if (best >= HOLD_CLEAR) break;
       }
     }
-    A.altitude = Math.min(Math.max(A.altitude, Math.ceil((bestTop + HOLD_OVER) / (100 * FT)) * 100 * FT), spec.serviceCeiling ?? 12500);
-    A.heading = st.holdHdg;
-    if (!A.athr) { A.athr = true; st.athrI = m._leverPower(); st.lastLever = null; }   // (a fighter's lever may be at idle: the climb needs thrust)
-    m._emit('nav', { type: 'hold', on: hill });
+    return circle;
   }
 
   /** In the circle: the next 90 s of it, as it is flown (the wind widens it), HOLD_OVER over the ground. On the way to it: that way and all of the circle. */
@@ -527,13 +535,15 @@ export function createAutopilot(m) {
     // the turn as it is flown, onto the final too: a fast aircraft swings wide of the legs
     const climb = A.altitude >= m.altitude + 60, vx = m.velocity.x, vz = m.velocity.z, sink = climb ? m.velocity.y : Math.min(m.velocity.y, 0), rate = (G0 * Math.tan(Math.min(Math.abs(m.ad.phi), 60 * DEG))) / gs;
     let track = Math.atan2(vx, -vz), left = wrap180(((navOk ? m.nav.trackCmd : track) - track) / DEG) * DEG, px = x, pz = z;
-    const turning = Math.abs(left) > 10 * DEG && (!st.app || Math.abs(m.ad.phi) > 10 * DEG), look = turning || climb || !!st.app;   // (onto the final: round once it is banked, until then straight on)
-    for (let t = 1; navOk && !st.phase && t <= 14 && look; t++) {
+    const turning = Math.abs(left) > 10 * DEG && (!st.app || Math.abs(m.ad.phi) > 10 * DEG);   // (onto the final: round once it is banked, until then straight on)
+    let low = h;
+    for (let t = 1; navOk && !st.phase && t <= 14; t++) {
       const turn = turning || !st.app ? clamp(left, -rate, rate) : 0;
       track += turn; left -= turn;
       px += Math.sin(track) * gs; pz -= Math.cos(track) * gs;
-      // (a climb selected in a descent: that ends in some 4 s)
-      if ((climb ? h + sink * (sink < 0 ? Math.min(t, 4) : t) : Math.max(Math.min(h, A.altitude), h + sink * t)) - groundTop(world, px, pz) < 20) return true;
+      // (a climb selected in a descent: that ends in some 4 s; the faster it sinks the less sure the height. Down to the selected altitude the descent eases over the last 7 s)
+      low = climb ? h + sink * (sink < 0 ? Math.min(t, 4) : t) : low + Math.max(sink, Math.min(0, (A.altitude - low) / 7));
+      if (low - groundTop(world, px, pz) < 20 + 0.5 * Math.max(0, -m.velocity.y - 10)) return true;
     }
     if (st.app) {
       const rw = st.app, g = approachGeometry(rw, x, z, st.geo), tan = rw.gsTan ?? GS_TAN;
@@ -550,26 +560,40 @@ export function createAutopilot(m) {
       return false;
     }
     if (!navOk) return false;
+    let gap = Infinity;
     if (climb && m.nav.index < 1 && !st.again) return false;   // (the first leg of the way out is the plan's: only what is right ahead. Not of a route chosen after a go-around or a circle)
-    const up = climb ? Math.max(climbSlope(gs), sink / gs) : 0.05;
+    const up = climb ? Math.max(climbSlope(gs), sink / gs, fighter ? 0.16 : 0.05) : 0.05;
     const LEG_STEP = 100, W = m.route.waypoints, all = !m.route.approach, reach = climb ? STRAIGHT : all ? Math.max(STRAIGHT_ON, (2 * gs * gs) / (G0 * Math.tan((fighter ? 35 : 22) * DEG))) : far;   // (a route without an approach is looked at all the way, and as far as a circle is wide: nobody plans its end. A climb further still: a valley that it does not get out of is wider here than there)
     let s = 0, ux = Math.sin(Math.atan2(vx, -vz)), uz = -Math.cos(Math.atan2(vx, -vz));
     for (let i = m.nav.index; i < W.length && s < reach; i++) {
-      const b = W[i], len = Math.hypot(b.x - x, b.z - z), alt = b.kind === 'thr' ? h : i === m.nav.index ? A.altitude : m.route.altFor(b) ?? h, from = h;
+      // (far beside the present leg: first across to it, as LNAV flies, then along it)
+      const b = W[i];
+      let cx = x, cz = z, d1 = 0;
+      if (i === m.nav.index && Math.abs(m.nav.xtk) > 500 && !(b.kind === 'wpt' && b.fixedAlt && b.fixedSpd)) {
+        const turn = m.nav.trackCmd - m.nav.course, toGo = m.nav.legLength - m.nav.along;
+        if (Math.sin(turn) * m.nav.xtk < 0 && toGo > 0) {
+          d1 = Math.min(-m.nav.xtk / Math.sin(turn), toGo / Math.max(Math.cos(turn), 0.1));
+          cx += d1 * Math.sin(m.nav.trackCmd); cz -= d1 * Math.cos(m.nav.trackCmd);
+        }
+      }
+      const d2 = Math.hypot(b.x - cx, b.z - cz), len = d1 + d2, alt = b.kind === 'thr' ? h : i === m.nav.index ? A.altitude : m.route.altFor(b) ?? h, from = h;
       if (!(b.fixedAlt || all) || b.kind === 'thr') return false;
       const n = Math.max(1, Math.ceil(len / LEG_STEP)), step = len / n;
       for (let k = 1; k <= n && s < reach; k++) {
         s += step;
         if (alt >= from) h = Math.min(alt, h + up * step);
         else h = !fighter && !all && len >= 3000 ? from + ((alt - from) * k) / n : Math.max(alt, h - 0.1 * step);
-        if (h - groundTop(world, x + ((b.x - x) * k) / n, z + ((b.z - z) * k) / n) < 30) return true;
+        const u = (len * k) / n, on = u < d1 ? u / d1 : d2 > 0 ? (u - d1) / d2 : 1;
+        const c = h - (u < d1 ? groundTop(world, x + (cx - x) * on, z + (cz - z) * on) : groundTop(world, cx + (b.x - cx) * on, cz + (b.z - cz) * on));
+        if (c < 30) { if (alt < from || st.again) return true; gap = Math.min(gap, c); }
       }
-      if (len > 1) { ux = (b.x - x) / len; uz = (b.z - z) / len; }
+      if (d2 > 1) { ux = (b.x - cx) / d2; uz = (b.z - cz) / d2; }
       x = b.x; z = b.z;
     }
     // (such a route ends here: straight on from its last point, where only a circle begun before it may have room)
-    for (let d = STEP; all && s < reach && s + d <= reach; d += STEP) if (h - groundTop(world, x + ux * d, z + uz * d) < 30) return true;
-    return false;
+    for (let d = STEP; all && s < reach && s + d <= reach; d += STEP) { const c = h - groundTop(world, x + ux * d, z + uz * d); if (c < 30) { if (!climb || st.again) return true; gap = Math.min(gap, c); } }
+    // (up along the plan the height is a guess: that way is left only for a circle that clears the ground better)
+    return gap < 30 && findCircle(world, [Math.atan2(vx, -vz)]).clear > gap;
   }
 
   /**
@@ -662,7 +686,7 @@ export function createAutopilot(m) {
     if (!A.on) return;
     A.on = false; A.athr = false; A.lnav = false;
     out.active = false; st.drag = 0; st.brake = false; st.brakeSet = 0;
-    st.phase = ''; st.app = null; st.routeApp = false; st.again = st.again || st.missed; st.missed = false; st.hold = 0; st.down = false;
+    st.phase = ''; st.app = null; st.routeApp = false; st.again = !m.wow && (st.again || st.missed); st.missed = false; st.hold = 0; st.down = false;
     // hand the thrust back without a jump: the input lever is synced to the current autothrust setting
     m.pendingThrottle = m._effectiveLever();
     m._leverTarget = m.pendingThrottle;

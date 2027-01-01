@@ -160,6 +160,34 @@ for (const id of ['a320neo', 'b737']) for (const [ridgeAt, top] of [[-18000, 300
   assert.ok(!r.crash && r.events.join().startsWith('nav:unstable,nav:hold') && lowest(r) > 300, `${id}: ${lowest(r).toFixed(0)} m on the new route to the ridge (${r.crash} ${r.events})`);
 }
 
+// a fighter that comes down steeply to a low point, over a ridge: seen from as high as it will be there
+for (const id of ['f16', 'f35']) {
+  const r = await flyApproach(id, { over: { at: 10000, alt: 300 }, high: 2000, fast: 100, nm: 15, seconds: 150, relief: ridge(20000, 1500, 700) });
+  assert.ok(!r.crash && at(r, 'hold') === 0 && lowest(r) > 300, `${id}: ${lowest(r).toFixed(0)} m over the ridge in a steep descent (${r.crash} ${r.events})`);
+}
+
+// back to a leg after a wide turn, a hill beside the leg but on the way across to it
+for (const id of ['f16', 'f35', 'f4', 'nf5']) {
+  let begun = false;
+  const r = await flyApproach(id, { high: 200, fast: 50, nm: 16, seconds: 200, from: { side: -4000, turn: 180 },
+    relief: (along, side) => 1400 * Math.exp(-(((along - 23900) ** 2 + (side - 1280) ** 2) / 500 ** 2)), act: (t, f) => {
+      if (begun) return;
+      begun = true;
+      f.route.addSteps([22000, 18000].map((m) => ({ x: END.x - m * END.dx, z: END.z - m * END.dz, alt: 1150 })));
+      f.command('nav');
+      if (f.gearHandleDown) f.command('gear');
+      for (let i = 0; i < 6; i++) f.command('flapsUp');
+    } });
+  assert.ok(!r.crash && at(r, 'hold') === 0 && lowest(r) > 500, `${id}: ${lowest(r).toFixed(0)} m over the hill beside the leg (${r.crash} ${r.events})`);
+}
+
+// up a valley too narrow for a circle, level on the way for a moment: on along the plan, which clears the ridge ahead
+for (const id of ['a320neo', 'b737', 'a350']) {
+  const r = await flyApproach(id, { over: { via: 24000, viaAlt: 700, at: 3000, alt: 2400 }, high: -1350, fast: 40, nm: 17.5, seconds: 200,
+    relief: (along, side) => Math.max(Math.abs(side) > 1500 && along < 29500 ? 2600 : 0, ridge(15000, 1300, 700)(along)) });
+  assert.ok(!r.crash && at(r, 'hold') < 0 && lowest(r) > 120, `${id}: ${lowest(r).toFixed(0)} m over the ridge in the valley (${r.crash} ${r.events})`);
+}
+
 // flat land is no hill: on the way down to a low point with a high one after it, nor at a low altitude after the route's end
 for (const id of ['f16', 'f4', 'a320neo']) {
   for (const via of [28000, 30000, 32000, 34000]) {
