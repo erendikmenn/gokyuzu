@@ -1,0 +1,172 @@
+[
+ {
+  "id": "seul",
+  "from": "RKSS",
+  "start": [
+   37.5583,
+   126.7906
+  ],
+  "lat": 37.574,
+  "lon": 126.9769,
+  "hdg": 0,
+  "poses": [
+   {
+    "id": "alcak",
+    "back": 1200,
+    "agl": 130,
+    "v": 120,
+    "ms": 15000
+   },
+   {
+    "id": "hizli",
+    "back": 10000,
+    "agl": 600,
+    "v": 250,
+    "ms": 40000
+   }
+  ]
+ },
+ {
+  "id": "seul-lotte",
+  "from": "RKSS",
+  "start": [
+   37.5583,
+   126.7906
+  ],
+  "lat": 37.5126,
+  "lon": 127.1025,
+  "hdg": 90,
+  "poses": [
+   {
+    "id": "alcak",
+    "back": 1200,
+    "agl": 130,
+    "v": 120,
+    "ms": 15000
+   }
+  ],
+  "open": true
+ },
+ {
+  "id": "pekin-yasak-sehir",
+  "from": "ZBAA",
+  "start": [
+   40.0801,
+   116.5846
+  ],
+  "lat": 39.913,
+  "lon": 116.3972,
+  "hdg": 0,
+  "poses": [
+   {
+    "id": "alcak",
+    "back": 1200,
+    "agl": 130,
+    "v": 120,
+    "ms": 15000
+   },
+   {
+    "id": "hizli",
+    "back": 10000,
+    "agl": 600,
+    "v": 250,
+    "ms": 40000
+   }
+  ]
+ },
+ {
+  "id": "pekin-is-merkezi",
+  "from": "ZBAA",
+  "start": [
+   40.0801,
+   116.5846
+  ],
+  "lat": 39.9125,
+  "lon": 116.46,
+  "hdg": 90,
+  "poses": [
+   {
+    "id": "alcak",
+    "back": 1200,
+    "agl": 130,
+    "v": 120,
+    "ms": 15000
+   }
+  ],
+  "open": true
+ },
+ {
+  "id": "sanghay",
+  "from": "ZSSS",
+  "start": [
+   31.1979,
+   121.3363
+  ],
+  "lat": 31.237,
+  "lon": 121.5,
+  "hdg": 120,
+  "poses": [
+   {
+    "id": "alcak",
+    "back": 1200,
+    "agl": 130,
+    "v": 120,
+    "ms": 15000
+   },
+   {
+    "id": "hizli",
+    "back": 10000,
+    "agl": 600,
+    "v": 250,
+    "ms": 40000
+   }
+  ]
+ },
+ {
+  "id": "bangkok",
+  "from": "VTBD",
+  "start": [
+   13.9126,
+   100.6067
+  ],
+  "lat": 13.7475,
+  "lon": 100.4905,
+  "hdg": 170,
+  "poses": [
+   {
+    "id": "alcak",
+    "back": 1200,
+    "agl": 130,
+    "v": 120,
+    "ms": 15000
+   },
+   {
+    "id": "hizli",
+    "back": 10000,
+    "agl": 600,
+    "v": 250,
+    "ms": 40000
+   }
+  ]
+ },
+ {
+  "id": "bangkok-mahanakhon",
+  "from": "VTBD",
+  "start": [
+   13.9126,
+   100.6067
+  ],
+  "lat": 13.7236,
+  "lon": 100.5283,
+  "hdg": 60,
+  "poses": [
+   {
+    "id": "alcak",
+    "back": 1200,
+    "agl": 130,
+    "v": 120,
+    "ms": 15000
+   }
+  ]
+ }
+]

@@ -3,6 +3,7 @@
 // these cities read: everything map.json names itself, and what the survey and planet directories name within --km of the city and of its start (vectors, fine
 // photos), and further out for the coarse layers. Prints the coverage; --list writes "map/<hash>.bin" lines for tar -T; --have: what a machine already holds.
 // --check <file>: does this computer hold them all, each with the contents its name says (SHA-256)? Exit code 4 if not. The file remembers what was read before (size and time).
+// --towns: is the centre of every city listed in the archive (with --check always).
 // A city with `to: [lat, lon]` is a flight from its start: the great circle, a point every 25 km. Reads the archive only.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +14,7 @@ const [dir, file] = process.argv.slice(2), arg = (n, d) => { const i = process.a
 const index = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8')), used = new Set(), check = arg('--check'), at = (h) => path.join(dir, 'map', h + '.bin');
 const range = async ([h, lo, n]) => { used.add(h); if (check && !fs.existsSync(at(h))) verify(' (at least: a directory or a cell of the planet is not there, the search ends at the first)'); const b = Buffer.alloc(n), fd = fs.openSync(at(h), 'r'); try { if (fs.readSync(fd, b, 0, n, lo) !== n) throw new Error('short block ' + h); } finally { fs.closeSync(fd); } return b.buffer.slice(b.byteOffset, b.byteOffset + n); };
 for (const r of Object.values(index)) used.add(r[0]);
-const core = used.size, surveys = await readSurveys(await range(index.survey52)), planet = await readPlanet(await range(index.planet53), range);
+const towns = [], bare = [], core = used.size, surveys = await readSurveys(await range(index.survey52)), planet = await readPlanet(await range(index.planet53), range);
 const wrap = (x, n) => ((x % n) + n) % n, counts = {}, note = (c, k, ok) => { const v = (counts[c] ??= {})[k] ??= [0, 0]; v[1]++; if (ok) v[0]++; };
 function* cells(lat, lon, r, n, row, step) {   // the cells of a grid within r km of a point: n columns round the world, row(lat) → row
   const dy = r / 111.2, dx = dy / Math.cos(lat * Math.PI / 180), x0 = Math.floor((lon - dx + 180) / 360 * n), x1 = Math.floor((lon + dx + 180) / 360 * n);
@@ -31,12 +32,15 @@ for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) for (const [lat, lon]
   for (const [x, y] of cells(lat, lon, 300, 360, flat(1))) await key('height', `h52/${x}-${y}`);
   for (const [x, y] of cells(lat, lon, km + 60, 2048, merc(2048))) await key('skyline', `skyline52/${x}-${y}`);
 }
+// A cell the archive does not list at all is no missing block, and yet there is no town (1 Jan, Cannes: bare hills). The cell of the town's centre must be listed, unless the city says `open: true` (a border, a lake) or is a long flight.
+for (const c of JSON.parse(fs.readFileSync(file, 'utf8'))) { const near = [...cells(c.lat, c.lon, 4, 16384, merc(16384))].map(([x, y]) => index[`osm/${x}-${y}`] || surveys.range(`osm/${x}-${y}`)), id = `osm/${Math.floor((c.lon + 180) / 360 * 16384)}-${Math.floor(merc(16384)(c.lat))}`, own = index[id] || surveys.range(id); towns.push(`${c.id} ${own ? Math.round(own[2] / 1024) + ' KB' : 'NONE'}, around ${near.filter(Boolean).length}/${near.length}`); if (!own && !c.open && !c.to) bare.push(c.id); }
+if (check || process.argv.includes('--towns')) console.log(`town data at the centre: ${towns.join('; ')}`); if (check && bare.length) { console.log(`NO TOWN in the archive: ${bare.join(', ')}`); process.exitCode = 4; }
 if (check) verify();
 function verify(note = '') {
   let known = {}; try { known = JSON.parse(fs.readFileSync(check, 'utf8')); } catch { /* the first time */ }
   const gone = [], bad = [];
   for (const h of used) { let s; try { s = fs.statSync(at(h)); } catch { gone.push(h); continue; } const mark = `${s.size} ${Math.round(s.mtimeMs)}`; if (known[h] === mark) continue; if (createHash('sha256').update(fs.readFileSync(at(h))).digest('hex').startsWith(h)) known[h] = mark; else bad.push(h); }
-  fs.writeFileSync(check, JSON.stringify(known)); console.log(`${used.size} blocks needed, ${gone.length} missing, ${bad.length} damaged${note} ${[...gone, ...bad].slice(0, 20).join(' ')}`); process.exit(gone.length || bad.length ? 4 : 0);
+  fs.writeFileSync(check, JSON.stringify(known)); console.log(`${used.size} blocks needed, ${gone.length} missing, ${bad.length} damaged${note} ${[...gone, ...bad].slice(0, 20).join(' ')}`); process.exit(gone.length || bad.length || bare.length ? 4 : 0);
 }
 const size = (h) => fs.statSync(at(h)).size, sum = (l) => (l.reduce((a, h) => a + size(h), 0) / 1e9).toFixed(2), have = arg('--have'), all = [...used].sort(), held = have ? new Set(fs.readFileSync(have, 'utf8').split('\n').map((l) => l.split('.')[0])) : new Set(), send = all.filter((h) => !held.has(h));
 console.log(`${km} km: ${all.length} blocks ${sum(all)} GB (map.json itself ${core}), to send ${send.length}, ${sum(send)} GB`);

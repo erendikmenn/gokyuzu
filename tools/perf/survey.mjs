@@ -149,7 +149,7 @@ const round = (o) => (typeof o === 'number' ? r2(o) : Array.isArray(o) ? o.map(r
 
 // pg.record: processor profile (.cpuprofile), Chrome trace (.trace.json.gz, for ui.perfetto.dev) and every frame (.frames.json: also every upload of any size, and with p.card [from ms, for ms] the card's time frame by frame there) of one flight. The mark `survey-start` in the trace is time 0 of the frames.
 async function record(cdp, root, file) {
-  await root.send('Tracing.start', { transferMode: 'ReturnAsStream', streamCompression: 'gzip', traceConfig: { recordMode: 'recordUntilFull', traceBufferSizeInKb: 400000, includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'toplevel', 'gpu', 'viz', 'v8', 'disabled-by-default-v8.gc', 'loading'], excludedCategories: ['*'] } });
+  await root.send('Tracing.start', { transferMode: 'ReturnAsStream', streamCompression: 'gzip', traceConfig: { recordMode: 'recordUntilFull', traceBufferSizeInKb: 1200000, includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'toplevel', 'gpu', 'viz', 'v8', 'disabled-by-default-v8.gc', 'loading'], excludedCategories: ['*'] } });
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
   return async (frames) => {
     const { profile } = await cdp.send('Profiler.stop'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.cpuprofile`, JSON.stringify(profile)); fs.writeFileSync(`${file}.frames.json`, JSON.stringify(frames));
