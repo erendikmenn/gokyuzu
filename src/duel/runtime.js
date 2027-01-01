@@ -118,9 +118,10 @@ export function createDuel(ctx) {
     {keys:'F8',touch:'RADAR',label:$t('Dogfight · radarı aç veya kapat')},
     {keys:'Backspace',touch:$t('ATEŞ'),label:$t('Dogfight · kilitli hedefe füze at')},
     {keys:'Enter',touch:'FLARE',label:$t('Dogfight · gelen füzeyi flare ile şaşırt')}
-  ]);
+  ],'duel');
   return {
     mission:{id:'dogfight'},
+    prepare:effects.prepare,
     get hold(){return phase!=='run' || obscured();},
     get phase(){return phase;},
     get match(){return match;},

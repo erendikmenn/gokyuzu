@@ -254,6 +254,7 @@ if (kind === 'duel') {
   page.find('Düelloya başla').click();
   await page.until(() => page.game?.readyAt, 60, 'the duel');
   assert.ok(page.game.choice.duel, 'a duel'); look(page, 'the duel starts');
+  assert.deepEqual(page.game.input.bindings.filter(b=>b.label.startsWith('Dogfight')).map(b=>b.keys),['F8','Backspace','Enter']);
   await lesson(page, false, 'a duel');
   page.key('Digit9'); await page.fly(3); page.key('F8'); await page.fly(1); page.key('Backspace');
   assert.equal(page.game.duel.match.you.fired,1,'one launch from the menu flight');
