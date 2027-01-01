@@ -101,7 +101,7 @@ for(const night of [0,1]) {
   for(const name of ['position','color'])
     for(const [a,b] of [[flat,bridge],[tree,trees]])
       assert.equal(a.geometry.attributes[name].itemSize,b.geometry.attributes[name].itemSize);
-  assert.ok(Math.abs(material.color.r-.55)<1e-9);
+  assert.ok(Math.abs(material.color.r-.1)<1e-9);
   // Heights which come while it is hidden are there when it shows.
   h=42;
   fly(7100,24);
@@ -265,5 +265,27 @@ for(const night of [0,1]) {
     at(8000);
     assert.ok(Math.abs(trees().position.x-5000)<5);
   } finally { terrain.dispose(); }
+}
+// A low sun dims the crowns, and the level deck still more. The default sun
+// and everything above it leave them alone.
+{
+  const at=(el,{night=0,cover=0}={})=>{
+    const scene=new Group(),y=el===undefined?undefined:Math.sin(el*Math.PI/180);
+    parisPark(scene,utm,night,()=>30,y===undefined?undefined:{sunDirection:{x:0,y,z:-1},air:{cover}}).update({x,z});
+    const [trees,bridge]=scene.children;
+    const {array}=bridge.geometry.attributes.color;
+    // The first slab: its top, then its sides.
+    return {crown:[...trees.instanceColor.array.slice(0,3)],deck:[...array.slice(0,3)],wall:[...array.slice(12,15)]};
+  };
+  const plain=at(),low=at(3);
+  for(const el of [20,50])assert.deepEqual(at(el),plain);
+  // A closed sky keeps its brightness. At night the material alone is dim.
+  assert.deepEqual(at(3,{cover:.5}),plain);
+  assert.deepEqual(at(-10,{night:1}),plain);
+  for(let i=0;i<3;i++) {
+    assert.ok(low.crown[i]<.4*plain.crown[i]);
+    assert.ok(low.wall[i]<.6*plain.wall[i]);
+    assert.ok(low.deck[i]/plain.deck[i]<low.crown[i]/plain.crown[i]);
+  }
 }
 console.log('Paris park placement, streaming and cleanup OK');
