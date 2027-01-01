@@ -45,6 +45,11 @@ import { makkahClock } from './landmark-makkah-clock.js';
 import { masjidAnNabawi } from './landmark-masjid-an-nabawi.js';
 import { sheikhZayed } from './landmark-sheikh-zayed.js';
 import { kingdomCentre, alFaisaliah } from './landmark-riyadh-towers.js';
+import { icc, bankOfChina, ifcTwo, centralPlaza, hsbc } from './landmark-hongkong.js';
+import { tokyoGovernment, cocoonTower } from './landmark-tokyo-towers.js';
+import { sensoji } from './landmark-sensoji.js';
+import { tokyoStation } from './landmark-tokyo-station.js';
+import { marinaBaySands, artScience, supertreeGrove, cooledConservatories, esplanade, singaporeFlyer } from './landmark-singapore.js';
 import { emiratesTower, dohaTower, tornadoTower } from './landmark-gulf-towers.js';
 import { masjidAlHaram } from './landmark-masjid-al-haram.js';
 import { dubaiFrame } from './landmark-dubai-frame.js';
@@ -826,6 +831,10 @@ const build = {
   'dubai-frame': dubaiFrame,
   'masjid-al-haram': masjidAlHaram, 'makkah-clock': makkahClock, 'masjid-an-nabawi': masjidAnNabawi, 'sheikh-zayed-mosque': sheikhZayed,
   'kingdom-centre': kingdomCentre, 'al-faisaliah': alFaisaliah,
+  icc, 'bank-of-china': bankOfChina, 'ifc-two': ifcTwo, 'central-plaza': centralPlaza, 'hsbc-main': hsbc,
+  'tokyo-government': tokyoGovernment, 'cocoon-tower': cocoonTower, 'senso-ji': sensoji, 'tokyo-station': tokyoStation,
+  'marina-bay-sands': marinaBaySands, 'artscience-museum': artScience, 'supertree-grove': supertreeGrove,
+  'cooled-conservatories': cooledConservatories, esplanade, 'singapore-flyer': singaporeFlyer,
   'emirates-office': emiratesTower, 'emirates-hotel': emiratesTower, 'doha-tower': dohaTower, 'tornado-tower': tornadoTower,
   'tokyo-tower': tokyoTower, 'tokyo-skytree': tokyoSkytree, 'zojo-ji': zojoji,
   anitkabir, atakule, kocatepe,

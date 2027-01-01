@@ -499,7 +499,7 @@ Ada, yerel havaalanı test paketinin dışındadır. [OSM otel çizgisi](https:/
 
 ## Arabistan
 
-Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi ve Şeyh Zayid Camii. İşaretli yerlerin 3 km çevresinde ısı fişeği ve gösteri dumanı kapalıdır, tuşa basan oyuncu kısa bir açıklama görür (`holy-places.js`). İleride silah ya da hedef ekleyen kod da oraya sormalıdır. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 3 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
+Kutsal yapılar `sacred: true` taşır: Mescid-i Haram, Saat Kulesi, Mescid-i Nebevi, Şeyh Zayid Camii, Tokyo'da Sensō-ji ve Zōjō-ji. İşaretli yerlerin 3 km çevresinde ısı fişeği ve gösteri dumanı kapalıdır, tuşa basan oyuncu kısa bir açıklama görür (`holy-places.js`). İleride silah ya da hedef ekleyen kod da oraya sormalıdır. Saat Kulesi bir otel yapısıdır, Harem'in yanında durduğu için işaretlidir. `tests/world-landmark-arabia.test.mjs` ölçüleri denetler ve görevlerin, hedeflerin, fotoğraf görevlerinin ve harita kataloğunun bu yapıların kimliğini anmadığını ve hiçbirinin 3 km yakınına koordinatla bir şey koymadığını doğrular. Hiçbirinde yazı, hat veya ayet çizilmedi, kuşak ve alınlıklar düz altındır.
 
 ### Mescid-i Haram ve Kâbe
 
@@ -548,6 +548,41 @@ Bütün yapı modeldir. OSM ekseni 347,6°, kubbe yerleri OSM'dendir. [Cami yön
 [OSM ana salon izi](https://www.openstreetmap.org/#map=19/35.6574275/139.7482941) 14552-6452 karesinde 276,4° yönünde 51,7 × 54,7 m. [Kapı](https://www.openstreetmap.org/#map=20/35.6572619/139.7500009) 14552-6453 karesinde (−1,1, 155,3) m konumunda. 28,4 × 17,1 m saçak ve 21 m yükseklik ölçüldü. Çizimde kapı ayrı arazi örneği alır. [Tapınağın yerleşim planı](https://www.zojoji.or.jp/keidai/), [kapı açıklaması](https://www.zojoji.or.jp/mame/) ve [Sangedatsumon](https://www.zojoji.or.jp/sangedatsumon/) 19,5 × 9 m taşıyıcı, beş göz ve üç açık geçidi gösteriyor.
 
 [Tapınak](https://www.zojoji.or.jp/en/) 1974'te yeniden yapılan Daiden'i, [Nippon Steel](https://www.nipponsteel.com/en/news/20211129_100.html) titanyum çatı yenilemesini belgeliyor. Paketin ana salon yüksekliği varsayılan 5 m olduğu için [ikincil kaynakta verilen](https://19590410.blog.fc2.com/blog-entry-234.html) yaklaşık 23 m tepe kotunu kullandım. [Cephe](https://commons.wikimedia.org/wiki/File:Z%C5%8Dj%C5%8D-ji_20241021.jpg), [çatı planı](https://commons.wikimedia.org/wiki/File:Zojo-ji_temple_from_Tokyo_Tower.jpg) ve [kapı](https://commons.wikimedia.org/wiki/File:Zojo-ji_sanmon.jpg) fotoğrafları ahşap birleşim, kademeli saçak, mahya ve merdiven oranlarına temel oldu.
+
+### Tokyo Büyükşehir Belediyesi
+
+[Belediyenin yapısal belgesi](https://www.zaimu.metro.tokyo.lg.jp/documents/d/zaimu/20l5k201) 243,4 m yükseklik, 108,8 × 44,8 m plan ve 44,8 m genişliğinde iki kule verir, ekseni OSM'den 349°'dir. [Cepheyi üreten firma](https://t-cw.co.jp/archive/%E6%9D%B1%E4%BA%AC%E9%83%BD%E5%BA%81%E7%AC%AC%E4%B8%80%E6%9C%AC%E5%BA%81%E8%88%8E) kulelerin üst bölümünün gövdeye göre 45° döndüğünü yazar. Kademeler (133, 176, 207 m) OSM parçalarındandır. Tepedeki açık çerçevenin ölçüsü ve çanakların yeri fotoğraftan yaklaşıktır. Yakında 7.446, uzakta 1.234 üçgen.
+
+### Mode Gakuen Cocoon Tower
+
+[203,65 m](https://en.tangeweb.com/works/works_no-188/). [Arup Journal 2/2009](http://www.epab.bme.hu/oktatas/2014-2015-2/v-CA-B-MS/FreeForm/Examples/Cocoon.pdf) kabukların 24 m genişlikte, konferans yapısının 29,7 m yükseklikte olduğunu verir. Üç kabuğun yönü ve konferans kubbesinin izi OSM'dendir. Gövdenin yükseklik boyunca incelmesi ve kafesin aralığı fotoğraftan yaklaşıktır, kafes düzenli çizildi, gerçekte şeritlerin genişliği değişir. Yakında 7.836, uzakta 1.572 üçgen.
+
+### Sensō-ji
+
+Ana salon, Hōzōmon ve beş katlı pagoda. Ölçüler tapınağın sayfalarından ([salon](https://www.senso-ji.jp/guide/guide04.html), [kapı](https://www.senso-ji.jp/guide/guide03.html), [pagoda](https://www.senso-ji.jp/guide/guide06.html)): salon 34,5 × 32,7 m, mahyası 29,4 m; kapı 21,7 m; pagoda yerden 53,32 m, tepesindeki bronz direk 15,07 m. Yerler ve 5,65°'lik eksen OSM'dendir. Pagodanın çevresindeki yapı ve avludaki dükkânlar şehirde kalır, setin `places` kaydı onları 5 m'de tutar. Kaminarimon çizilmedi, hiçbir yazı çizilmedi. Tapınak `sacred: true` taşır. Yakında 8.258, uzakta 1.667 üçgen.
+
+### Tokyo İstasyonu, Marunouchi
+
+[JR East](https://www.jreast.co.jp/press/2001_2/20020208/data.html) 335 m cephe, 37,6 m kubbe ve 46,1 m tepe, [Kajima](https://www.kajima.co.jp/tech/tokyo_station/data/) 16,7 m saçak verir. OSM izinin ana gövdesi 305 m'dir, model onu izler. Kubbenin altındaki açıklık [20 m](https://www.jreast.co.jp/development/tech/pdf_52/tech-52-65-70.pdf)'dir. Bakır [yapay yeşillendirilmedi](https://www.ejrcf.or.jp/jrtr/jrtr61/6_15.html), modelde kahverengidir. Sekizgen salonlar, kırık güney kanadı ve ortadaki giriş OSM'dendir. Pencere aralığı, çatı pencereleri ve köşe kuleleri [fotoğraflardan](https://commons.wikimedia.org/wiki/File:Tokyo_Station_Marunouchi_Building_-_Tokyo,_2019_-_243.jpg) yaklaşıktır. Peronların çatıları şehirde kalır, meydandaki saçaklarla birlikte `places` kaydı onları 5 m'de tutar. En yakındaki haritada 20 m ölçülüdür, yüksek kalır. Yakında 9.205, uzakta 2.317 üçgen.
+
+## Hong Kong
+
+Beş kulenin yeri ve planı OSM'den, boyları ve kademeleri aşağıdaki kaynaklardan veya CTBUH'dandır. Ölçüler `tests/world-landmark-eastasia.test.mjs` içinde denetlenir.
+
+- **International Commerce Centre**, 484 m ([KPF](https://www.kpf.com/project/international-commerce-centre), [Arup](https://www.arup.com/en-us/projects/international-commerce-center/)). Haritada kulenin yalnız gizli dış hattı ve ayağındaki parçalar vardır. Kuzeydeki uzun giriş holü ("kuyruk") OSM parçalarından çizildi. Güneydeki saçak, çevre yolu altından geçtiği için kısadır. Alttaki alışveriş merkezi ve istasyon şehirde kalır. 2.524 ve 764 üçgen.
+- **Bank of China**, 367,4 m, 52 m kenarlı karenin dört üçgen prizması bir, iki, üç ve beş çapraz modülde biter ([PCF](https://pcfarchitects.com/projects/bank-of-china-tower/), [LERA](https://www.lera.com/bank-of-china-tower), [CTBUH](https://www.skyscrapercenter.com/building/bank-of-china-tower/287)). 1.514 ve 630 üçgen.
+- **Two IFC**, 412 m, tepesi taç gibi dilimlidir. 6.330 ve 1.990 üçgen.
+- **Central Plaza**, 374 m, köşeleri kesik üçgen plan, gümüş cam, her yüzün ortasında beyaz çizgili altın alan, gri piramit ve direk. Renkler fotoğraftandır. 3.382 ve 1.170 üçgen.
+- **HSBC Merkez Binası**: 178,8 m, asma kirişler, dıştaki merdivenler ve çatı vinçleri. Batısındaki 185 m'lik kule Standard Chartered'ındır ve şehirde kalır. 6.252 ve 2.164 üçgen.
+
+## Singapur
+
+- **Marina Bay Sands**: 340 m uzunluğunda ve 38 m genişliğinde bir güverte üç kulenin üstündedir, kuzeyde 66,5 m boşlukta uzanır (modelde yaklaşık 58 m) ([Arup Journal 1/2012](https://www.arup.com/globalassets/downloads/arup-journal/the-arup-journal-2012-issue-1.pdf)). Her kulenin batı dilimi dike yakındır, doğu dilimi aşağıda dışa açılır. Eğrinin biçimi fotoğraftandır. Alışveriş merkezi şehirde kalır. 6.410 ve 1.009 üçgen.
+- **ArtScience Müzesi**: on parmak. Uçların yeri OSM'dendir. Harita en yüksek ucu 26 m verir, yukarıdaki Arup Journal yaklaşık 62 m verir, model 60 m'dir. Öbür uçların boyları fotoğraf orantısından tahmindir. 1.654 ve 638 üçgen.
+- **Süper ağaçlar**: 18 ağacın 15'i, 32–51 m (en yüksek ağacın tepesindeki teras dahil), 22 m yüksekteki yürüyüş yolu OSM izindedir ve iki ağacı halka gibi sarar, köprü katmanı aynı yolu çizmez (`bridge-sites.js`) ([Ingenia](https://www.ingenia.org.uk/articles/singapores-supertrees/), [Atelier Ten](https://www.atelierten.com/articles/in-depth-gardens-by-the-bay/)). Kaynaklar 25–50 m verir, tek tek boylar haritadaki sıraya göre dağıtıldı. Kalan üç ağaç haritada yoktur, çizilmedi. 11.954 ve 2.059 üçgen.
+- **Cam kubbeler**: Flower Dome 38 m, Cloud Forest 58 m, camın dışında güneyde sık, kuzeyde açılan beyaz kemerler, gece ışıklıdır ([WilkinsonEyre](https://wilkinsoneyre.com/projects/cooled-conservatories-gardens-by-the-bay), [yapı bildirisi](https://rpsonline.com.sg/proceedings/9789810771379/pdf/304.pdf)). Süper ağaçların üçü bu kayıttadır. 6.073 ve 1.391 üçgen.
+- **Esplanade**: iki kabuğun izi ve 35 m'si OSM'dendir, güneşliklerin sayısı azaltıldı. 5.762 ve 570 üçgen.
+- **Singapore Flyer**: 165 m, kabinlerle 150 m'lik teker, 28 kabin (Arup Journal 2/2008). Üç katlı terminal OSM'deki açık avlulu halkadır, teker avlunun içinde döner. Tekerin düzlemi OSM'deki kabinlerden ölçüldü. 3.317 ve 1.481 üçgen.
 
 ## Ankara
 
