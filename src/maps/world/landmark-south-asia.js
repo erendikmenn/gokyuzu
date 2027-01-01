@@ -352,7 +352,7 @@ export function jatiyaSangsad(m) {
   // North entrance from the presidential plaza.
   mass([[-19.3,-47],[-18.4,-79.3],[-5.7,-79.5],[-5.6,-74],[1,-74.1],[1.4,-79.6],[14,-79.2],[12.5,-47]],-7,33.5,(p,w)=>{
     if(w>25)tri(p,0,4,14,20);
-    else if(w<8)panel(m,p,0,0,w,33.5,.05,dark);
+    else if(w<8)panel(m,p,0,0,w,33.5,.12,dark);
   });
   // The mosque over the south entrance, turned a little towards Mecca, and
   // the half-round hall before it.
