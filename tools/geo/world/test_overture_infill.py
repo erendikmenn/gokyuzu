@@ -85,6 +85,15 @@ class Overture(unittest.TestCase):
         self.assertIsNone(out)
         self.assertEqual((stats['added'], stats['littleGain']), (0, 2))
 
+    def test_grounds_of_monuments_stay_clear(self):
+        q = 360/(oi.fi.N*oi.fi.EXTENT)
+        at = lambda u, v, m: (u*q, -v*q, m)
+        records = [[700, 0, square(1000, 1000, 40)], [700, 0, square(2000, 1000, 40)]]
+        self.assertEqual(oi.outside(records, 8192, 8192, [at(1000, 1000, 50)], .6), records[1:])
+        self.assertEqual(oi.outside(records, 8192, 8192, [at(1080, 1020, 23)], .6), records)
+        self.assertEqual(oi.outside(records, 8192, 8192, [at(1080, 1020, 25)], .6), records[1:], 'touches it')
+        self.assertEqual(oi.outside(records, 8192, 8192, [], .6), records)
+
     def test_a_tile_can_stay(self):
         rows = [self.feature(300, 'Google Open Buildings', confidence=.9)]
         with tempfile.TemporaryDirectory() as d:

@@ -95,6 +95,16 @@ def height(points, area, floors, alone=False):
     return metres if metres != 5 else 4
 
 
+def outside(records, x, y, clear, unit):
+    """Leave the grounds of surveyed monuments as they are."""
+    circles = []
+    for lon, lat, metres in clear:
+        u = ((lon+180)*fi.N/360-x)*fi.EXTENT
+        v = ((1-math.asinh(math.tan(math.radians(lat)))/math.pi)*fi.N/2-y)*fi.EXTENT
+        circles.append(geo.Point(u, v).buffer(metres/unit))
+    return [r for r in records if not any(c.intersects(geo.Polygon(r[2])) for c in circles)]
+
+
 def solitary(tile, records, unit, gap=15.):
     """Which outlines have no other building within gap metres."""
     shapes = np.asarray([geo.Polygon(r[2]) for r in records], dtype=object)
@@ -133,14 +143,16 @@ def covered(tile, unit):
     return geo.union_all(shapes).intersection(geo.box(0, 0, fi.EXTENT, fi.EXTENT)).area/fi.EXTENT**2
 
 
-def supplement(raw, key, records, floors, capacity, gain=0.):
+def supplement(raw, key, records, floors, capacity, gain=0., clear=()):
     x, y = map(int, key.split('-'))
     unit = (40030228.88/(fi.EXTENT*fi.N))/math.cosh(math.pi*(1-(y+.5)/(fi.N/2)))
     tile = fi.vt.tile.FromString(fi.gzip.decompress(raw))
     layers = [l for l in tile.layers if l.name == 'building']
     if len(layers) > 1:
         raise ValueError('Duplicate building layer')
-    accepted, stats = fi.select(tile, records, unit, len(records) or 1)
+    free = outside(records, x, y, clear, unit)
+    accepted, stats = fi.select(tile, free, unit, len(free) or 1)
+    stats['monument'] = len(records)-len(free)
     # A lone outline that the survey is not sure about is often a tree or a
     # vehicle in a park.
     if accepted:
@@ -167,7 +179,7 @@ def supplement(raw, key, records, floors, capacity, gain=0.):
     return fi.gzip.compress(out, compresslevel=9, mtime=0), stats
 
 
-def build(rows, archives, places, out, capacity, gain=0., skip=()):
+def build(rows, archives, places, out, capacity, gain=0., skip=(), clear=()):
     records, storeys, stats = defaultdict(list), [], Counter()
     for path in places:
         r, s, n = outlines(path)
@@ -207,7 +219,7 @@ def build(rows, archives, places, out, capacity, gain=0., skip=()):
         lon = (x+.5)*360/fi.N-180
         lat = math.degrees(math.atan(math.sinh(math.pi*(1-2*(y+.5)/fi.N))))
         floors = usual(storeys, lon, lat)
-        extra, counts = supplement(raw, cell, list(unique.values()), floors, capacity, gain)
+        extra, counts = supplement(raw, cell, list(unique.values()), floors, capacity, gain, clear)
         stats.update(counts)
         if extra:
             if len(buf)+len(extra) > fi.PAGE:
@@ -222,7 +234,7 @@ def build(rows, archives, places, out, capacity, gain=0., skip=()):
     for k in ('coverBefore', 'coverAdded'):
         stats[k] = round(100*stats[k]/max(1, stats['tiles']), 2)
     fi.save_json(out/'pages.json', pages)
-    fi.save_json(out/'source.json', dict(stats=stats, credit=CREDIT, license=LICENSE, limit=capacity, gain=gain, skip=sorted(skip)))
+    fi.save_json(out/'source.json', dict(stats=stats, credit=CREDIT, license=LICENSE, limit=capacity, gain=gain, skip=sorted(skip), clear=clear))
     print(orjson.dumps(stats, option=orjson.OPT_INDENT_2).decode())
 
 
@@ -235,7 +247,8 @@ if __name__ == '__main__':
     ap.add_argument('--limit', type=int, default=6400)
     ap.add_argument('--gain', type=float, default=0., help='least share of a tile that the new outlines cover')
     ap.add_argument('--skip', nargs='*', default=[], help='tiles that stay as they are, as x-y')
+    ap.add_argument('--clear', nargs='*', default=[], help='grounds without new outlines, as lon,lat,metres')
     a = ap.parse_args()
     if a.limit < 1:
         raise SystemExit('Invalid limit')
-    build(orjson.loads(a.rows.read_bytes()), a.archive, a.places, a.output, a.limit, a.gain, set(a.skip))
+    build(orjson.loads(a.rows.read_bytes()), a.archive, a.places, a.output, a.limit, a.gain, set(a.skip), [tuple(map(float, c.split(','))) for c in a.clear])
