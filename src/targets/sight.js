@@ -6,7 +6,8 @@ import { HURT_URL, TARGETS_URL } from './index.js';
 import { activeMap } from '../maps/index.js';
 import { trainingRange } from './training.js';
 
-const label = kind => ({ drone: $t('Hedef İHA'), ship: $t('Hedef gemi'), hangar: $t('Hangar maketi'), radar: $t('Radar maketi') })[kind];
+const labels = { drone: $t('Hedef İHA'), ship: $t('Hedef gemi'), hangar: $t('Hangar maketi'), radar: $t('Radar maketi') };
+const codes = { drone: $t('İHA'), ship: $t('GEMİ'), hangar: $t('HANGAR'), radar: $t('RADAR') };
 const CSS = `
 .gkw .gkw-lock {color:var(--gk-teal);background:#47e6d417}
 .gkw .gkw-lock[aria-pressed=true] {color:#82ff9d;box-shadow:inset 0 0 0 1px #50ff7c80;background:#24ff531a}
@@ -59,7 +60,7 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
   const caution = text => announce($t('Emniyet'), text, 'caution', 2.5);
   const onHit = t => {
     announce(t.live ? $t('İsabet') : $t('Hedef imha edildi'),
-      label(t.kind) + (t.live ? ' · ' + Math.ceil(100 * t.hp / t.max) + '%' : ''));
+      labels[t.kind] + (t.live ? ' · ' + Math.ceil(100 * t.hp / t.max) + '%' : ''));
   };
   let tracking;
   async function prepare() {
@@ -122,7 +123,7 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
       return;
     }
     onSound(!!t);
-    if (t) announce($t('Kilitlendi'), label(t.kind));
+    if (t) announce($t('Kilitlendi'), labels[t.kind]);
     else announce($t('Serbest nişan'), '', 'info');
   }
   function update(dt, hide) {
@@ -149,7 +150,7 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
     }
     const seeking = capture > 0;
     capture = Math.max(0, capture - dt);
-    if (t && seeking && capture === 0 && tracking==='ir') announce($t('Isı kilidi'),label(t.kind));
+    if (t && seeking && capture === 0 && tracking==='ir') announce($t('Isı kilidi'),labels[t.kind]);
     if (!t || hide) { if (!reticle.hidden) reticle.hidden = true; return; }
     camera.updateMatrixWorld();
     projected.copy(t.point).project(camera);
@@ -179,7 +180,7 @@ export function createSight({ state, mode, hasSurface, selectSurface, scene, cam
     const tag = mark ? 'TGT' : (tracking==='ir' ? 'IR ' : '') + (capture > 0 ? 'ACQ' : 'TRK');
     const distance = (t.point.distanceTo(state.view.position) / 1000).toFixed(1);
     const text = state.cameraRig.view === 'cockpit' ? tag + ' ' + id + '\n' + distance + ' KM'
-      : tag + ' ' + id + '\n' + t.kind.toUpperCase() + '\n' + distance + ' KM';
+      : tag + ' ' + id + '\n' + codes[t.kind] + '\n' + distance + ' KM';
     if (caption.textContent !== text) caption.textContent = text;
     health.style.width = (100 * t.hp / t.max) + '%';
   }
