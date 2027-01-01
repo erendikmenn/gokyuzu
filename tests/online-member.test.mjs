@@ -38,6 +38,35 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
 back.signOut(); assert.equal(back.now, null); assert.equal(await back.session(), null);
 await other.remove(); assert.equal(pool.users.has('ada@mail.example'), false); t += 3600e3; assert.equal(await m.session(), null, 'the other device is out too'); assert.equal(m.now, null); assert.equal(store.m.size, 0);
 
+// ---- the code's fifteen minutes: the sign-up code outlives its session, a sign-in code does not
+{
+  const late = make({ store: shelf() }); await late.join('late@mail.example', 'Geç'); t += 16 * 60e3; assert.equal(late.waiting, null);
+  assert.equal(await late.code(last().code), false, 'the address is proved all the same'); t += 14 * 60e3; assert.equal(await late.code(last().code), true); late.signOut();
+  await late.signIn('late@mail.example'); t += 16 * 60e3; assert.equal(await why(late.code(last().code)), 'old-code');
+}
+// ---- the page is loaded again while the mail is read; an answer lost on the way; a browser that keeps nothing
+{
+  const tab = shelf(), own = shelf(); await make({ store: own, tab }).join('deniz@mail.example', 'Deniz'); const n = pool.mails.length, again = make({ store: own, tab });
+  assert.equal(again.waiting, 'deniz@mail.example'); assert.equal(await again.code(last().code), true); assert.equal(pool.mails.length, n, 'no second mail'); assert.equal(make({ store: own, tab }).waiting, null);
+  let drop = ''; const torn = make({ store: shelf(), fetch: async (u, o) => { const r = await poolFetch(u, o); if (drop && o.headers['X-Amz-Target'].endsWith(drop)) { drop = ''; throw new Error('lost'); } return r; } });
+  await torn.join('ege@mail.example', 'Ege'); const c = last().code; drop = 'ConfirmSignUp'; assert.equal(await why(torn.code(c)), 'line'); assert.equal(await torn.code(c), false, 'proved already: on with a sign-in code'); assert.equal(await torn.code(last().code), true);
+  const shut = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } }, bare = make({ store: shut, tab: shut });
+  await bare.join('fuat@mail.example', 'Fuat'); assert.equal(await bare.code(last().code), true); assert.ok(await bare.session());
+}
+// ---- two tabs: what one does holds in the other, and the older session's end does not take the newer one
+{
+  const own = shelf(), a = make({ store: own }); await a.join('gul@mail.example', 'Gül'); await a.code(last().code); const b = make({ store: own }); b.signOut(); await new Promise((r) => setTimeout(r)); assert.equal(await a.session(), null);
+  await a.signIn('gul@mail.example'); await a.code(last().code); assert.ok(await b.session(), 'signed in there too'); const old = own.getItem('gokyuzu.online.member');
+  const c = make({ store: shelf() }); await c.signIn('gul@mail.example'); await c.code(last().code); await c.remove(); await a.remove(); assert.equal(a.now, null, 'deleted elsewhere already: no error'); assert.ok(old);
+}
+// ---- the room server cannot get the keys: nobody is called a stranger for that
+{
+  let up = false, n = 0; const blind = createVerifier({ issuer: ISSUER, client: 'app', fetch: async () => { n++; return { ok: up, status: 503, json: async () => pool.keys() }; }, now: () => t }), err = console.error; console.error = () => {};
+  const h = make({ store: shelf() }); await h.join('han@mail.example', 'Han'); await h.code(last().code); const s = await h.session();
+  await assert.rejects(blind(s)); await assert.rejects(blind(s)); assert.equal(n, 1, 'not asked again at once'); assert.equal(await blind('x.y.z'), null); up = true; t += 2001; assert.equal((await blind(s)).name, 'Han'); console.error = err;
+  assert.notEqual(await h.session(true), undefined); cut = true; assert.equal(await why(h.session(true)), 'line'); cut = false; assert.ok(h.now);
+}
+
 // ---- the windows, on a page of the internet
 setupPage({ host: 'game.example', search: '?map=ist' });
 Object.assign(SmallNode.prototype, { showModal() { this.open = true; }, close() { this.open = false; }, focus() { document.activeElement = this; } });
@@ -55,17 +84,17 @@ globalThis.WebSocket = class {
   close() { this.readyState = 3; }
   async send(data) {
     if (typeof data !== 'string') return; const e = JSON.parse(data); sent.push(e); if (e.type !== 'enter') return;
-    const who = await verify(e.session);
+    const who = refuse > 0 ? (refuse--, null) : await verify(e.session);
     this.onmessage({ data: JSON.stringify(who ? { type: 'welcome', room: 'r'.repeat(22), token: 't', slot: 0, map: 'ist', night: false, spawn: 'x', players: [{ slot: 0, name: who.name, aircraft: e.aircraft, mode: e.mode, here: true }] } : { type: 'no', why: 'member' }) });
   }
 };
-t = Date.now();
+let refuse = 0; t = Date.now();
 const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
 const { openRoom, enterRoom } = await import('../src/online/lobby.js'), win = () => document.body.querySelector('dialog'), q = (s) => win().querySelector(s), all = (s) => win().querySelectorAll(s);
 const field = (name) => all('input').find((i) => i.name === name), press = async () => { q('form').onsubmit({ preventDefault() {} }); await settle(); }, bad = () => q('.gkol-bad').textContent, title = () => q('h2').textContent;
 const start = { map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false };
 let r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle();
-assert.equal(title(), 'Üye ol'); assert.deepEqual(sockets, [], 'no line to the rooms before signing in'); assert.ok(!asked.some((u) => u.includes('rrr')));
+assert.equal(title(), 'Üye ol'); assert.deepEqual(sockets, [], 'no line to the rooms before signing in');
 await press(); assert.match(bad(), /E-posta|e-posta/); field('email').value = 'ece@mail.example'; await press(); assert.match(bad(), /Bir isim yaz/);
 field('nickname').value = 'siktir'; await press(); assert.match(bad(), /Bu ismi kullanamazsın/);
 field('nickname').value = 'Ece'; await press(); assert.equal(title(), 'Kodu yaz'); assert.match(win().textContent, /ece@mail\.example/);
@@ -79,6 +108,13 @@ const good = pool.refresh.size; assert.ok(good); pool.refresh.clear(); t += 7200
 assert.equal(title(), 'Giriş yap'); assert.match(bad(), /süresi doldu/);
 field('email').value = 'yok@mail.example'; await press(); assert.match(bad(), /üyelik yok/);
 field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç'); await press(); (await r).leave();
+// the room server refuses a good session: a new one, once, and nobody is signed out
+r = openRoom(start); await settle(); refuse = 1; sent.length = 0; await press(); assert.equal(sent.length, 2); (await r).leave();
+r = openRoom(start); await settle(); refuse = 9; await press(); assert.equal(title(), 'Oda aç'); assert.match(bad(), /girilemedi/); refuse = 0; await press(); (await r).leave();
+// signing out at an invitation leads to the same room's door, not to the menu; a room that is gone is said before any sign-up
+r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle(); all('.gkol-link').find((b) => b.textContent === 'Çıkış yap').onclick(); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
+r = enterRoom({ room: 'gone', loader: null }); await settle(); assert.match(bad(), /artık yok/); q('.gkol-x').onclick(); await r;
+r = openRoom(start); await settle(); all('.gkol-tabs button')[1].onclick(); field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); q('.gkol-x').onclick(); await r;
 // deleted only when pressed twice
 r = openRoom(start); await settle(); const drop = all('.gkol-link').find((b) => b.textContent === 'Üyeliği sil'); await drop.onclick(); assert.ok(pool.users.has('ece@mail.example')); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(await r, null);
 r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);

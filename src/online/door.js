@@ -22,7 +22,7 @@ export async function door(why) {
   let m, trouble = '';
   try { m = await theMembers(); } catch (e) { trouble = whyText(e.why); }
   if (m === null) return { members: null };
-  if (m && m.now) { try { if (await m.session()) return { members: m }; } catch { return { members: m }; } }   // (no line to the members' side: the room server says so at the button)
+  if (m && m.now) { try { if (await m.session()) return { members: m }; why = 'member'; } catch { return { members: m }; } }   // (no line to the members' side: the room server says so at the button)
   return ask(m, trouble, why);
 }
 
@@ -39,18 +39,21 @@ function ask(m, trouble, why) {
   const code = field($t('KOD'), { name: 'code', autocomplete: 'one-time-code', inputMode: 'numeric', maxLength: 12 });
   const more = el('details', 'gkol-wide', form); el('summary', '', more, $t('Hangi bilgilerin saklanır?'));
   for (const t of memberText()) el('p', 'gkol-say', more, t);
+  more.ontoggle = () => { if (more.open) more.scrollIntoView({ block: 'nearest' }); };
   const foot = el('div', 'gkol-foot gkol-wide', form), bad = el('p', 'gkol-bad', foot); bad.setAttribute('role', 'alert');
   const go = el('button', 'gkol-go', foot); go.type = 'submit';
-  const again = el('button', 'gkol-link', foot, $t('Kod gelmedi, yeniden dene')); again.type = 'button';
-  let step = why ? 'in' : 'new', from = 'new', busy = false;
+  const again = el('button', 'gkol-link', foot, $t('Yeni kod iste')); again.type = 'button';
+  const sent = m && m.waiting;      // (a phone that read its mail in between may have loaded the page again)
+  let step = sent ? 'code' : why ? 'in' : 'new', from = sent || why ? 'in' : 'new', busy = false;
+  if (sent) mail.i.value = sent;
   const label = () => (trouble ? $t('Yeniden dene') : step === 'code' ? $t('Devam et') : $t('Kod gönder'));
-  function draw(note = '') {
+  function draw(note = '', good = false) {
     const wait = step === 'code';
     title.textContent = wait ? $t('Kodu yaz') : step === 'new' ? $t('Üye ol') : $t('Giriş yap');
-    intro.textContent = wait ? $t`${mail.i.value.trim()} adresine bir kod gönderdik. Gelmediyse spam klasörüne bak.` : $t('Online uçmak için üye olman gerekir. Şifre yok: e-postana gelen kodla girersin. Tek başına uçmak için üyelik gerekmez.');
+    intro.textContent = wait ? $t`${mail.i.value.trim()} adresine bir kod gönderdik. 15 dakika içinde yaz. Gelmediyse spam klasörüne bak.` : $t('Online uçmak için üye olman gerekir. Şifre yok: e-postana gelen kodla girersin. Tek başına uçmak için üyelik gerekmez.');
     tabs.hidden = mail.f.hidden = wait || !!trouble; name.f.hidden = more.hidden = step !== 'new' || !!trouble; code.f.hidden = again.hidden = !wait;
     for (const [b, s] of [[tabNew, 'new'], [tabIn, 'in']]) b.setAttribute('aria-pressed', String(s === step));
-    bad.textContent = trouble || note; go.textContent = label(); go.disabled = busy = false;
+    bad.textContent = trouble || note; bad.classList.toggle('gkol-good', good); go.textContent = label(); go.disabled = busy = false;
     (trouble ? go : wait ? code.i : mail.i).focus({ preventScroll: true });
   }
   again.onclick = () => { code.i.value = ''; step = from; draw(); };
@@ -64,11 +67,11 @@ function ask(m, trouble, why) {
       if (step !== 'code' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { bad.textContent = whyText('mail'); mail.i.focus(); return; }
       if (step === 'new' && (!checked.ok || !checked.name)) { bad.textContent = checked.ok ? $t('Bir isim yaz.') : whyText(`name-${checked.reason}`); name.i.focus(); return; }
       if (step === 'code' && !/\d{4}/.test(code.i.value.replace(/\D/g, ''))) { bad.textContent = whyText('code'); code.i.focus(); return; }
-      busy = go.disabled = true; bad.textContent = ''; go.textContent = $t('Bekle…');
+      busy = go.disabled = true; bad.textContent = ''; bad.classList.remove('gkol-good'); go.textContent = $t('Bekle…');
       try {
         if (step === 'code') {
           if (await m.code(code.i.value)) { finish({ members: m }); return; }
-          code.i.value = ''; draw($t('Adresin doğrulandı. Girmek için bir kod daha gönderdik.')); return;
+          code.i.value = ''; draw($t('Adresin doğrulandı. Girmek için bir kod daha gönderdik.'), true); return;
         }
         if (step === 'new') await m.join(to, checked.name); else await m.signIn(to);
         from = step; step = 'code'; code.i.value = ''; draw();

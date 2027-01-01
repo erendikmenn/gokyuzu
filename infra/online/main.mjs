@@ -18,6 +18,8 @@ setInterval(() => { const newer = (f) => { try { return statSync(f).mtimeMs > ge
 const place = (ip) => { const c = cities?.get(ip), n = nets?.get(ip); return { city: c?.city?.names?.en ?? null, country: c?.country?.iso_code ?? null, net: n?.autonomous_system_organization ?? null }; };
 if (!E.AUTH_ISSUER && E.OPEN !== '1') { console.error('[online] AUTH_ISSUER is missing'); process.exit(1); }
 
+const verify = E.AUTH_ISSUER && E.OPEN !== '1' ? createVerifier({ issuer: E.AUTH_ISSUER, client: E.AUTH_CLIENT }) : null;
+verify?.ready();
 const log = E.LOG_DIR ? createLog({ dir: E.LOG_DIR, place }) : null;
 const server = http.createServer((req, res) => {
   if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ok: true, rooms: online.rooms.size })); return; }
@@ -26,7 +28,7 @@ const server = http.createServer((req, res) => {
 const online = attachOnline(server, {
   log, gate: publicGate(String(E.ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)),
   members: E.AUTH_ISSUER && E.OPEN !== '1' ? { url: `${new URL(E.AUTH_ISSUER).origin}/`, client: E.AUTH_CLIENT } : null,
-  verify: E.AUTH_ISSUER && E.OPEN !== '1' ? createVerifier({ issuer: E.AUTH_ISSUER, client: E.AUTH_CLIENT }) : null,
+  verify,
   limits: { ...LIMITS, rooms: Number(E.ROOMS || 10) },
 });
 server.headersTimeout = 10000; server.requestTimeout = 15000;

@@ -21,7 +21,7 @@ const CSS = `
 .gkol fieldset{border:0;margin:0;padding:0;min-width:0}
 .gkol legend{color:#acbed3;padding:0;margin:0 0 7px}
 .gkol input{width:100%;font:650 17px var(--gk-sans);color:inherit;background:#142232;border:1px solid #2d4054;border-radius:10px;padding:11px 12px}
-.gkol .gkol-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gkol [hidden]{display:none}.gkol .gkol-me{display:flex;gap:18px;flex-wrap:wrap}.gkol .gkol-link{min-height:44px;color:#9fe9df;text-decoration:underline;font-size:14px;padding:0}.gkol summary{cursor:pointer;min-height:32px;color:#9fe9df;font-size:14px}
+.gkol .gkol-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gkol [hidden]{display:none}.gkol .gkol-me{display:flex;gap:18px;flex-wrap:wrap}.gkol .gkol-link{min-height:44px;color:#9fe9df;text-decoration:underline;font-size:14px;padding:0}.gkol summary{cursor:pointer;min-height:44px;line-height:44px;color:#9fe9df;font-size:14px}
 .gkol-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .gkol-jets{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px}
 .gkol-tabs button,.gkol-modes button,.gkol-jets button{min-height:44px;border:1px solid #2d4054;background:#142232;border-radius:10px;font-weight:680;padding:10px 4px;overflow:hidden}
@@ -30,7 +30,7 @@ const CSS = `
 .gkol button[aria-pressed=true]{color:#ffbe99;border-color:#ff9568;background:#38251f}
 .gkol .gkol-say{margin-top:8px}.gkol header .gkol-home{margin-top:6px;color:#ffd2b3}
 .gkol .gkol-foot{position:sticky;bottom:0;margin:0 -24px -22px;padding:10px 24px 16px;background:#0b1420;display:grid;gap:8px}
-.gkol .gkol-bad{color:#ffb1a8;font-weight:650}.gkol .gkol-bad:empty{display:none}
+.gkol .gkol-bad{color:#ffb1a8;font-weight:650}.gkol .gkol-bad:empty{display:none}.gkol .gkol-bad.gkol-good{color:#9fe9df}
 .gkol .gkol-fire{margin-top:3px;color:#ffd2b3}
 .gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800}
 .gkol .gkol-go:disabled{background:#4a5564;color:#cfdde9;cursor:default}
@@ -85,7 +85,7 @@ export function whyText(why) {
     case 'gone': return $t('Bu oda artık yok.');
     case 'full': return $t('Oda dolu: en çok 8 kişi uçabilir.');
     case 'busy': return $t('Şu an yeni oda açılamıyor: çok sayıda oda açık. Birkaç dakika sonra yeniden dene.');
-    case 'elsewhere': return $t('Bu odaya başka bir sekmeden girdin.');
+    case 'elsewhere': return $t('Başka bir sekmeden veya cihazdan uçmaya başladın.');
     case 'pass': return $t('Oda şifreli. Doğru şifreyi yaz.');
     case 'sent-away': return $t('Odayı açan kişi seni odadan çıkardı.');
     case 'member': return $t('Girişinin süresi doldu. Yeniden giriş yap.');
@@ -103,8 +103,8 @@ export function whyText(why) {
 /** What is kept of a member, for the sign-up window. */
 export const memberText = () => [
   $t('Üyelik için e-posta adresin, ismin ve kayıt tarihin Amazon Web Services’in Frankfurt’taki sunucularında saklanır. E-postan yalnız giriş kodu göndermek için kullanılır, odadakiler onu görmez.'),
-  $t('Online uçarken bağlantını iyileştirmek için üye numaran, yaklaşık şehrin, internet sağlayıcın, gecikmen ve bağlantı kopmaların ölçülür. Bu kayıtlarda e-postan olmaz, kayıtlar 30 gün sonra silinir.'),
-  $t('Üyeliğini oda penceresindeki “Üyeliği sil” ile istediğin an silebilirsin: e-postan ve ismin hemen silinir.'),
+  $t('Online uçarken bağlantını iyileştirmek için ismin, üye numaran, uçağın, uçuş türün, haritan, yaklaşık şehrin, internet sağlayıcın, tarayıcın ve cihaz türün, kare hızın, gecikmen ve bağlantı kopmaların kaydedilir. E-postan ve IP adresin bu kayıtlara yazılmaz. Kayıtlar en geç 35 gün içinde silinir.'),
+  $t('Üyeliğini oda penceresindeki “Üyeliği sil” ile istediğin an silebilirsin: e-postan ve ismin üyelikten hemen silinir, bağlantı kayıtlarındaki ismin en geç 35 gün içinde.'),
 ];
 /** Copies, also where the page has no clipboard of its own (plain http on the home network). */
 export async function copyText(text, near) {

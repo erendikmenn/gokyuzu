@@ -21,6 +21,7 @@ import { createReport } from './report.js';
 import { createSendClock, createTrack } from './track.js';
 import { inviteUrl, reachable, roomsAt } from './where.js';
 import { sharedLoad } from '../weapons/carry.js';
+import { door } from './door.js';
 import { FLAG, MAX_PLAYERS, SEND_HZ, isTarget } from './protocol.js';
 import { MODE_TEXT, copyText, homeOnly, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
 
@@ -87,8 +88,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const invite = el('button', 'gko-invite', panel, $t('Davet linkini kopyala')); invite.type = 'button';
   const back = el('button', 'gko-invite', panel, $t('Odaya dön')); back.type = 'button'; back.hidden = true; back.onclick = async () => {      // (under the running flight)
     back.blur(); back.disabled = true; back.textContent = $t('Bağlanıyor…');
-    try { await client.again(); } catch (e) { told = e.why; panelAt = -1; }
-    back.disabled = false; back.textContent = $t('Odaya dön');
+    try { if (told !== 'member' || await door('member')) await client.again(); } catch (e) { told = e.why; panelAt = -1; }
+    back.disabled = false; back.textContent = told === 'member' ? $t('Giriş yap') : $t('Odaya dön');
   };
   const addBot = el('button', 'gko-more', panel, $t('Bot ekle')); addBot.type = 'button'; addBot.onclick = bot;
   const warn = el('div', 'gko-note', panel), people = el('div', 'gko-people', panel);
@@ -243,7 +244,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     pillText.textContent = client.link === 'on' ? $t`Online ${n}/${MAX_PLAYERS}` + (n < 2 && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
     pillPing.textContent = client.link === 'on' && client.rtt !== null && (n > 1 || open) ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
-    modes.group.hidden = invite.hidden = over; back.hidden = !over || told === 'gone' || told === 'version';
+    modes.group.hidden = invite.hidden = over; back.hidden = !over || ['gone', 'version', 'sent-away'].includes(told); if (!back.disabled) back.textContent = told === 'member' ? $t('Giriş yap') : $t('Odaya dön');
     fire.hidden = over; addBot.hidden = over || client.owner !== client.slot || n >= MAX_PLAYERS;
     if (over) { noteText.textContent = `${whyText(told)} ${$t('Uçuşun tek başına sürüyor.')}`; }
     const more = over ? '' : [!reachable() ? $t('Bu sayfa yalnız bu bilgisayarda açılıyor. Link başka bir cihazda çalışmaz.') : n < 2 && !roomsAt() && `${homeOnly()} ${$t('Açılmazsa VPN’i kapat, bu bilgisayarın güvenlik duvarında izin ver.')}`, client.locked && n < 2 && $t('Oda şifreli: arkadaşlarına şifreyi de söyle.'), others.size && state.def.spec.category === 'helicopter' && $t('Helikopterle kimsenin yanına ışınlanamazsın.')].filter(Boolean).join(' ');

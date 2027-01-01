@@ -25,6 +25,21 @@ resource "aws_cloudwatch_metric_alarm" "silent" {
   ok_actions          = [aws_sns_topic.warn.arn]
 }
 
+# Mail that comes back: at 5 % Amazon looks at the account, at 10 % it may stop its mail. The rate is the whole account's.
+resource "aws_cloudwatch_metric_alarm" "bounces" {
+  alarm_name          = "${var.name}-bounces"
+  alarm_description   = "More than 3 % of the account's mail comes back."
+  namespace           = "AWS/SES"
+  metric_name         = "Reputation.BounceRate"
+  statistic           = "Maximum"
+  period              = 3600
+  evaluation_periods  = 1
+  threshold           = 0.03
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
 resource "aws_budgets_budget" "month" {
   name         = var.name
   budget_type  = "COST"

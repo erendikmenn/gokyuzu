@@ -22,13 +22,14 @@ export const fail = (why) => Object.assign(new Error(`online: ${why}`), { why })
 
 export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, answerMs = ANSWER_MS }) {
   const handlers = {}, out = new Uint8Array(1 + RECORD), view = new DataView(out.buffer), ping = new DataView(new ArrayBuffer(5));
-  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, late = 0, beat = 0, unanswered = 0;
+  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, late = 0, beat = 0, unanswered = 0, renewed = false;
   const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
 
   const client = {
     players: [], owner: -1, locked: false, slot: -1, room: null, link: 'new', why: null, rtt: null, lines: [], bytes: { in: 0, out: 0 },
     on(type, f) { (handlers[type] ||= []).push(f); },
     enter(wish) {
+      renewed = false;
       me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token };
       return new Promise((done, bad) => {
         const late = setTimeout(() => settle(fail('silent')), ANSWER_MS);
@@ -70,10 +71,10 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       end('left');
     },
   };
-  async function hello() {
+  async function hello(fresh = false) {
     const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass } = me;
     // (a member's session, made fresh for every entry: it may have run out during a long flight)
-    let session; if (me.session) { try { session = await me.session(); } catch { if (ws === s) s.close(); return; } if (ws !== s || s.readyState !== 1) return; }
+    let session; if (me.session) { try { session = await me.session(fresh); } catch { if (ws === s) s.close(); return; } if (ws !== s || s.readyState !== 1) return; }
     s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
@@ -115,7 +116,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   function text(m) {
     if (m.type === 'welcome') {
       Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked });
-      clearTimeout(late); tries = 0;
+      clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: { map: m.map, night: m.night, spawn: m.spawn, locked: !!m.locked } };
       remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name });
       setLink('on'); waiting?.(m); say('players', m.players);
@@ -126,6 +127,8 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       say('players', m.players);
     } else if (m.type === 'lines') { client.lines = Array.isArray(m.ms) ? m.ms : []; say('lines', client.lines);
     } else if (m.type === 'no') {
+      // (the session is not taken: a new one from the members' side, and only when that has none the player is asked)
+      if (m.why === 'member' && me.session && !renewed && client.link !== 'on') { renewed = true; hello(true); return; }
       if (waiting) waiting(fail(m.why));
       else if (client.link === 'on') say('refused', m.why);
       else if (client.link === 'off') { if (m.why === 'full' && performance.now() - downAt < HOLD_MS) ws.close(); else end(m.why); }

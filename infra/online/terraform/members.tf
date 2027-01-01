@@ -15,20 +15,31 @@ resource "aws_cognito_user_pool" "members" {
   user_pool_tier           = "ESSENTIALS"
   username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
-  mfa_configuration        = "OFF"
+  mfa_configuration        = "OPTIONAL" # (nobody has it on; only this way the sign-in code's mail can have our own text)
   deletion_protection      = "ACTIVE"
   username_configuration { case_sensitive = false }
   sign_in_policy { allowed_first_auth_factors = ["PASSWORD", "EMAIL_OTP"] } # (PASSWORD cannot be left out; nobody has one)
   email_configuration {
     email_sending_account = "DEVELOPER"
     source_arn            = aws_sesv2_email_identity.mail.arn
-    from_email_address    = "İrtifa <${var.mail_from}@${var.mail_domain}>"
+    from_email_address    = "=?UTF-8?B?${base64encode("İrtifa")}?= <${var.mail_from}@${var.mail_domain}>"
   }
   verification_message_template {
     default_email_option = "CONFIRM_WITH_CODE"
     email_subject        = "İrtifa kodun / your code"
     email_message        = "İrtifa'ya kayıt kodun: {####}<br>Bunu sen istemediysen bu e-postayı sil.<br><br>Your İrtifa sign-up code: {####}<br>If you did not ask for it, ignore this mail."
   }
+  email_mfa_configuration {
+    subject = "İrtifa kodun / your code"
+    message = "İrtifa'ya giriş kodun: {####}<br>15 dakika geçerli. Bunu sen istemediysen bu e-postayı sil.<br><br>Your İrtifa sign-in code: {####}<br>It works for 15 minutes. If you did not ask for it, ignore this mail."
+  }
+  account_recovery_setting { # (there is no password to forget)
+    recovery_mechanism {
+      name     = "admin_only"
+      priority = 1
+    }
+  }
+  user_attribute_update_settings { attributes_require_verification_before_update = ["email"] }
   schema {
     name                = "nickname"
     attribute_data_type = "String"
@@ -52,7 +63,8 @@ resource "aws_cognito_user_pool_client" "game" {
   id_token_validity             = 60
   access_token_validity         = 60
   refresh_token_validity        = 90
-  read_attributes               = ["email", "nickname"]
+  auth_session_validity         = 15
+  read_attributes               = ["nickname"]
   write_attributes              = ["email", "nickname"]
   token_validity_units {
     id_token      = "minutes"

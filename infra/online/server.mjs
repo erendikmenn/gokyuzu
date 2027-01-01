@@ -96,7 +96,7 @@ export function attachOnline(server, { helloMs, beatMs = BEAT_MS, log = null, ga
         if (asking) return;
         asking = true;
         let m = null; try { m = JSON.parse(data.toString()); } catch { /* no entry */ }
-        const member = m && m.type === 'enter' ? await verify(m.session) : null;
+        let member = null; try { if (m && m.type === 'enter') member = await verify(m.session); } catch { log?.event('refused', conn, { why: 'keys' }); ws.close(1013); return; }      // (the page tries again)
         asking = false;
         if (ws.readyState !== ws.OPEN) return;
         if (!member) { log?.event('refused', conn, { why: 'member' }); ws.send('{"type":"no","why":"member"}'); if (++refusals > 4) ws.close(1008); return; }

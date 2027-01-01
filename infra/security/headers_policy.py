@@ -77,6 +77,8 @@ def csp_for(target, report_only=False):
     rooms, members = conf.get(f'ROOMS_{target.upper()}', ''), conf.get('ROOMS_MEMBERS', '')
     parts = CSP.split('; ')
     if rooms:
+        if not members:
+            sys.exit('Deploy config: ROOMS_MEMBERS is missing, nobody could sign in')
         for url in filter(None, (rooms, members)):
             if not re.fullmatch(r'https://[a-z0-9-]+(\.[a-z0-9-]+)+', url):
                 sys.exit('Deploy config: ROOMS_* must be https addresses without a path')

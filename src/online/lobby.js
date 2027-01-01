@@ -25,7 +25,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   const { head, form, close, run } = lobbyDialog();
   el('h2', '', head, title).id = 'gkol-title'; el('p', '', head, intro); if (note && !blocked) el('p', 'gkol-home', head, note);
   const field = (text, wide) => { const f = el('fieldset', wide ? 'gkol-wide' : '', form); el('legend', '', f, text); return f; };
-  const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = $t('Boş bırakırsan Pilot'); nameIn.value = members ? members.now?.name || '' : name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
+  const nameField = field($t('İSMİN')), nameIn = el('input', '', nameField); nameIn.maxLength = NAME_MAX; nameIn.autocomplete = 'off'; nameIn.spellcheck = false; nameIn.placeholder = members ? '' : $t('Boş bırakırsan Pilot'); nameIn.value = members ? members.now?.name || '' : name || read(NAME); nameIn.setAttribute('aria-label', $t('İsmin'));
   const seen = el('p', 'gkol-say', nameField, $t('Odadaki herkes ismini ve uçağını görür. Hayalet değilsen yerini de görür.')); seen.id = 'gkol-seen'; nameIn.setAttribute('aria-describedby', 'gkol-seen');
   const me = members && el('div', 'gkol-me', nameField);
   nameIn.oninput = () => { if (!blocked) bad.textContent = ''; };
@@ -57,6 +57,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       if (blocked) { if (again) location.reload(); else finish(null); return; }
       if (busy) return;
       const checked = cleanName(nameIn.value);
+      if (members && checked.ok && !checked.name) { bad.textContent = $t('Bir isim yaz.'); nameIn.focus(); return; }
       if (!checked.ok) { bad.textContent = whyText(`name-${checked.reason}`); nameIn.focus(); return; }
       const word = passIn ? passIn.value.trim() : '';
       if (passIn && (word ? word.length < PASS_MIN : pass !== 'new')) { bad.textContent = word ? $t`Şifre en az ${PASS_MIN} karakter olmalı.` : whyText('pass'); passIn.focus(); return; }
@@ -70,18 +71,18 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
       } catch (err) {
         client.leave();
-        if (members && ['member', 'old-code'].includes(err.why)) { members.signOut(); finish({ out: true }); return; }
-        bad.textContent = whyText(err.why === 'line' ? 'silent' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
+        if (members && !members.now) { finish({ out: true }); return; }      // (the members' side has ended the session)
+        bad.textContent = whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
       }
     };
     if (me) {
       const link = (text, f) => { const b = el('button', 'gkol-link', me, text); b.type = 'button'; b.onclick = f; return b; };
-      link($t('Çıkış yap'), () => { members.signOut(); finish(null); });
+      link($t('Çıkış yap'), () => { members.signOut(); finish({ left: true }); });
       let sure = false;
       const drop = link($t('Üyeliği sil'), async () => {
         if (!sure) { sure = true; drop.textContent = $t('Silmek için yeniden bas: geri alınamaz'); return; }
         drop.disabled = true;
-        try { await members.remove(); finish(null); } catch { drop.disabled = false; bad.textContent = whyText('silent'); }
+        try { await members.remove(); finish({ left: true }); } catch { if (!members.now) { finish({ left: true }); return; } drop.disabled = false; bad.textContent = whyText('silent'); }
       });
     }
     (!nameIn.value && !blocked ? nameIn : pass === 'ask' && passIn ? passIn : goBtn).focus({ preventScroll: true });
@@ -98,30 +99,35 @@ export async function openRoom(wish, why) {
     title: $t('Oda aç'), intro: $t`${aircraftName} · ${spawnName}. Oda açılınca davet linkini arkadaşlarına gönderirsin.`, note: roomsAt() ? '' : homeOnly(), go: $t('Oda aç ve uç'), blocked, pass: 'new',
     enter: { create: { map, night: !!night, spawn: spawnId }, aircraft: aircraftId },
   });
-  return r?.out ? openRoom(wish, 'member') : r && r.client;
+  return r?.out ? openRoom(wish, 'member') : (r && r.client) || null;
 }
 
 export async function enterRoom(wish, why) {
-  const { room, aircraftId, loader } = wish, who = roomsAt() ? await door(why) : {};
-  if (!who) return null;
-  let info = null, blocked = '', again = false;
-  if (!ROOM_RE.test(room)) blocked = whyText('gone');
-  else try {
-    const res = await fetch(roomsUrl(room), { cache: 'no-store' });
-    if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(!again ? 'gone' : res.status === 403 ? 'outside' : 'silent'); }
-  } catch { again = true; blocked = whyText('silent'); }
+  const { room, aircraftId, loader } = wish, last = lastEntry(room);
+  let info = null, blocked = '', again = false, who = {};
+  const look = async () => {
+    info = null; blocked = ''; again = false;
+    if (!ROOM_RE.test(room)) blocked = whyText('gone');
+    else try {
+      const res = await fetch(roomsUrl(room), { cache: 'no-store' });
+      if (res.ok) info = await res.json(); else { again = res.status !== 404; blocked = whyText(!again ? 'gone' : res.status === 403 ? 'outside' : 'silent'); }
+    } catch { again = true; blocked = whyText('silent'); }
+    if (info && !info.free && !last) { again = true; blocked = whyText('full'); }
+  };
+  await look();
+  // (nobody signs up for a room that is gone or full)
+  if (roomsAt() && !blocked) { const since = performance.now(); who = await door(why); if (!who) return null; if (performance.now() - since > 3000) await look(); }
   onlineReady();                                         // (what the invitation may name)
-  const last = lastEntry(room), here = info ? [...info.players] : [];
+  const here = info ? [...info.players] : [];
   const own = last ? here.findIndex((p) => p.name === last.shown) : -1;
   if (own >= 0) here.splice(own, 1);                     // (a page loaded again: its own place is kept for it)
-  if (info && !info.free && !last) { again = true; blocked = whyText('full'); }
   const from = info && (await startName(info.map, info.spawn, loader));
   const jets = [aircraftId, last && last.aircraft, here[0] && here[0].aircraft, 'f16'].find((id) => ALLOWED.includes(id) && AIRCRAFT.some((a) => a.id === id));
   const r = await show({ members: who.members,
     title: last ? $t('Odaya dön') : $t('Odaya katıl'), go: $t('Katıl ve uç'), blocked, again, jets, name: last && last.name, mode: last && last.mode, enter: { room, ...(last?.pass && { pass: last.pass }) }, pass: info?.locked && !last && 'ask',
     intro: !info ? $t('Davet linkinin odası açılamadı.') : here.length ? $t`${from} · Odada: ${here.map((p) => `${p.name} (${shortName(p.aircraft)})`).join(', ')}` : $t`${from} · Odada şu an kimse yok`,
   });
-  if (r?.out) return enterRoom(wish, 'member');
+  if (r?.out || r?.left) return enterRoom(wish, r.out && 'member');      // (signed out: somebody else may sign in for the same room)
   return r && { aircraftId: r.aircraftId, spawnId: r.welcome.spawn, map: r.welcome.map, night: r.welcome.night, livery: null, stores: storageGet(storesKey(r.aircraftId)) || '', online: r.client };
 }
 
@@ -131,12 +137,12 @@ async function startName(map, id, loader) {
   try { const { spawns } = await loadMap(map, loader), s = spawns.find((x) => x.id === id); return s ? `${name}, ${s.name}` : name; } catch { return name; }
 }
 
-export async function rejoin(room) {
+export async function rejoin(room, asked) {
   const last = lastEntry(room);
   if (!last) return {};
   onlineReady();                                         // (what the invitation may name)
   const client = createClient({ url: socketUrl() });
   try {
     const members = await theMembers();
-    await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode, ...(last.pass && { pass: last.pass }), ...(members && { session: members.session }) }); return { client }; } catch (e) { client.leave(); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
+    await client.enter({ room, name: last.name, aircraft: last.aircraft, mode: last.mode, ...(last.pass && { pass: last.pass }), ...(members && { session: members.session }) }); return { client }; } catch (e) { client.leave(); if (e.why === 'member' && !asked && roomsAt() && await door('member')) return rejoin(room, true); return { lost: `${whyText(e.why)} ${$t('Uçuşun tek başına sürüyor.')}` }; }
 }
