@@ -54,9 +54,9 @@ shows them, and an aircraft flies through them.
 |---|---|
 | over 30 km | nothing: no download, no draw (the model file is let go 40 km from the last place) |
 | 30 km | the model file is loaded (1.8 MB) |
-| 15 km | one draw: the whole place in coarse models |
-| 4 km | the drone flies its circle |
-| 1.1 km from the nearest thing | the near models in one draw, put together one thing a frame, and the radar's dish, which turns |
+| 15 km | one draw: the whole place in coarse models, without the radar's dish |
+| 4 km | the drone flies its circle, the radar's dish turns |
+| 1.1 km from the nearest thing | the near models in one draw, put together one thing a frame |
 
-A material of the night sky (`src/aircraft/night-skin.js`) lights them after dark. Shadows are thrown by the near models and the drone, by
+A material of the night sky (`src/aircraft/night-skin.js`) lights them after dark. Shadows are thrown by the near models (the dish with them) and the drone, by
 day and where the graphics setting has shadows for the city. Whoever adds a burst has to ask `src/maps/world/holy-places.js` first.

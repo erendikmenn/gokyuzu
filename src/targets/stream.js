@@ -15,7 +15,7 @@ import { PLACES } from './places.js';
 export const LOAD = 30000, DROP = 40000;
 const SHOW = 15000;                    // m: a hangar is some 3 px wide there at 1080p
 const NEAR = 1100, BACK = 1.15;        // the near models, from the nearest thing on; how much farther away they are left again
-const SMALL = 4000;                    // the drone
+const SMALL = 4000;                    // the dish and the drone
 const RETRY = 30000;                   // ms after a failed download
 const CIRCLE = 900, SPEED = 70;        // the drone's circle (m, m/s)
 const BANK = Math.atan(SPEED * SPEED / (9.81 * CIRCLE));
@@ -86,16 +86,18 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
       if (night) nightCoat(material());
     }).catch(() => { if (asked === mine) { asked = null; again = performance.now() + RETRY; } });
   }
-  /** All that stands still, in one geometry; the dishes only in the coarse one, where they do not turn. */
+  /** All that stands still, in one geometry; without the dishes, which turn. */
   function start(s, end) {
-    const parts = [], add = (name, m) => parts.push([gltf.scene.getObjectByName(name + end).geometry, m]);
+    job = { s, end, step: () => (job.step = merging(list(s, end)))() };
+  }
+  function list(s, end) {
+    const parts = [];
     for (const thing of s.things) {
       if (thing[4]) continue;
-      const m = stand(thing, s.deck, new THREE.Matrix4()), { dish } = TARGETS[thing[0]];
-      add(thing[0], m);
-      if (dish && end) add(`${thing[0]}_dish`, new THREE.Matrix4().makeTranslation(...dish).premultiply(m));
+      const name = thing[0] + end, model = gltf.scene.getObjectByName(name); if (!model) throw new Error(`no model ${name}`);
+      parts.push([model.geometry, stand(thing, s.deck, new THREE.Matrix4())]);
     }
-    job = { s, end, step: merging(parts) };
+    return parts;
   }
   function work() {
     const { s, end, step } = job, geometry = step();
@@ -106,8 +108,13 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
     m.castShadow = !night && !end && !!ctx.quality?.cityShadows;
     if (end) build(s, m); else { s.near = m; s.root.add(m); }
   }
+  /** A model that is missing or cannot be read: said once, not tried again every frame. What is there already stays. */
+  function tryWork() {
+    const { s, end } = job;
+    try { work(); } catch (e) { job = null; if (end) clear(s); s.broken = true; console.warn(`targets: ${s.id}${end} cannot be drawn`, e); }
+  }
   function build(s, far) {
-    s.ready = false;
+    s.ready = false; s.casts = null;
     s.root = new THREE.Group(); s.root.name = `targets-${s.id}`; put(s);
     s.far = far; s.root.add(far);
     for (const thing of s.things) {
@@ -132,12 +139,13 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
   }
   function clear(s) {
     if (job?.s === s) job = null;
+    s.broken = false;
     if (!s.root) return;
     s.root.removeFromParent(); s.far.geometry.dispose(); s.near?.geometry.dispose();
     s.root = s.near = s.far = null; s.dish.length = s.drone.length = 0;
   }
   function move(s, dt) {
-    for (const t of s.dish) if (t.object.visible) t.turn(dt);                        // (it starts from where the coarse one stands)
+    for (const t of s.dish) t.turn(dt);
     for (const d of s.drone) {
       d.turn = (d.turn + dt * SPEED / CIRCLE) % (2 * Math.PI);
       const o = d.t.object; o.position.set(d.x + Math.cos(d.turn) * CIRCLE, d.y, d.z - Math.sin(d.turn) * CIRCLE);
@@ -154,20 +162,21 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
         if (!(d < DROP)) { clear(s); continue; }
         if (d < LOAD) ask();
         if (!gltf || d > LOAD) { if (s.root) s.root.visible = false; continue; }
-        if (!s.root) { if (!job && d < SHOW * 1.3) start(s, '_lod'); continue; }
+        if (!s.root) { if (!job && !s.broken && d < SHOW * 1.3) start(s, '_lod'); continue; }
         if (!s.ready) continue;
         const eye = Math.hypot(d, point.altitudeM ?? 0), close = eye < NEAR * (s.near?.visible ? BACK : 1) + s.reach;
-        if (close && !s.near && !job) start(s, '');
+        if (close && !s.near && !job && !s.broken) start(s, '');
         s.root.visible = eye < SHOW;
         if (!s.root.visible) continue;
         const fine = close && !!s.near;                                             // (the coarse one until the near one is there)
         if (s.near) s.near.visible = fine;
         s.far.visible = !fine;
-        for (const t of s.dish) t.object.visible = fine;
+        for (const t of s.dish) t.object.visible = eye < SMALL;
+        if (s.casts !== fine) { s.casts = fine; for (const t of s.dish) if (!night && ctx.quality?.cityShadows) t.object.traverse((o) => { if (o.isMesh) o.castShadow = fine; }); }      // (no shadow of a dish alone: the coarse place throws none)
         for (const v of s.drone) v.t.object.visible = eye < SMALL;
         if (eye < SMALL) move(s, dt);
       }
-      if (job) work();
+      if (job) tryWork();
       if (gltf && !within) { free(gltf); gltf = null; }
     },
     /** The flight's grid has a new origin: what stands there is moved along. */
