@@ -17,8 +17,8 @@
 //
 // Fixed wing, phase by phase:
 //   ground      stick sideways = nose-wheel steering (no aileron on the wheels: wing-tip strikes on the take-off roll
-//               were the most common phone crash); the first throttle push goes to take-off power (lever moved, the
-//               player sees it); centreline tracking on the take-off roll and the landing roll-out; no nose-up before
+//               were the most common phone crash); the first throttle push on a runway goes to take-off power (lever moved,
+//               the player sees it; on the apron and the taxiways the lever stays the player's); centreline tracking on the take-off roll and the landing roll-out; no nose-up before
 //               VR − 3 kt; at VR "Burnu kaldır": holding pitch-up rotates to a safe attitude (below the tail-strike
 //               angle), a runway running out rotates by itself.
 //   initial     lift-off → the flight law: climb attitude, wings level (≤ 10°), gear-up cue at a positive rate.
@@ -126,6 +126,20 @@ export function runwayUnder(runways, x, z, psi) {
     if (Math.abs(lat) < bestLat) { bestLat = Math.abs(lat); best = e; }
   }
   return best;
+}
+
+/**
+ * A take-off roll begins on a runway, pointing along it. On the apron and the taxiways the lever stays where the player puts it. Where no runway
+ * is known within 5 km (an empty world, a field without data) nothing tells a taxiway from a runway: any ground will do.
+ */
+export function rollsFrom(runways, x, z, psi) {
+  const ends = runwayEnds(runways);
+  let near = false;
+  for (let i = 0; i < ends.length && !near; i++) {
+    const e = ends[i], vx = x - e.px, vz = z - e.pz, along = vx * e.dx + vz * e.dz;
+    near = along > -5000 && along < e.length + 5000 && Math.abs(vx * -e.dz + vz * e.dx) < 5000;
+  }
+  return !near || runwayUnder(runways, x, z, psi) !== null;
 }
 
 /**
@@ -424,10 +438,10 @@ class FixedWingAssist {
         if (lever < 0.08) m.sys.parkingBrake = true;          // stays put until the throttle moves (the model releases it)
         if (this.app) { this.app = null; this._emit('landed', { runway: this.rw ? this.rw.name : '' }); }
       }
-    } else if (this.phase === 'ground' && lever > 0.12 && gs < 30 && !dead) {
+    } else if (this.phase === 'ground' && lever > 0.12 && gs < 30 && !dead && this._rolls(world)) {
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
-    } else if (this.phase === 'takeoff' && gs < 2 && lever < 0.1) this.phase = 'ground';
+    } else if (this.phase === 'takeoff' && (gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway)
     // ---- throttle: the first push goes to take-off power (once per roll)
     if (this.phase === 'takeoff' && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25) {
       this.toSet = true;
@@ -491,8 +505,13 @@ class FixedWingAssist {
       else if (dead) { if (this.touchT > 1 && gs > 0.3) o.brake = 1; }   // (a fast touchdown, and no reverser)
       else if (!m.sys.autobrake && this.touchT > 1 && gs > 0.3 && o.brake < 0.6) o.brake = 0.6;   // wheel brakes to a stop
       if (o.pitch > 0 && m.ias < (m.vSpeeds.vr || 60) - 10 * KT) o.pitch *= 0.5;
-    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world)) this.cue = 'thr';
+    } else if (lever < 0.1 && gs < 3 && this.gndT > 3 && !dead && this._onRunway(world) && this._rolls(world)) this.cue = 'thr';
     return o;
+  }
+
+  _rolls(world) {
+    const m = this.m;
+    return !(world && world.runways) || rollsFrom(world.runways, m._pos.x, m._pos.z, m.ad.psi);
   }
 
   _onRunway(world) {

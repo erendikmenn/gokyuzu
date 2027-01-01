@@ -176,6 +176,9 @@ const SCEN = [
   // assisted flight: the take-off (power, rotation, gear and the climb-out with their cues / events)
   { name: 'assist take-off', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 1: (m) => !!m.setAssist(true) },
     pilot: (i, inp) => { inp.throttle = i > 30 ? 0.95 : 0; inp.pitch = 0; inp.roll = 0; }, secs: 60 },
+  // … the same lever on the apron, over the runway at a shallow angle and off it again: the power comes on the runway only
+  { name: 'assist taxi', start: () => ({ x: rw28L.x + rw28L.dx * 1000 + rw28L.dz * 80, z: rw28L.z + rw28L.dz * 1000 - rw28L.dx * 80, heading: rw28L.course + 30 * Math.PI / 180 }), cmds: { 1: (m) => !!m.setAssist(true) },
+    pilot: (i, inp) => { inp.throttle = i < 30 ? 0 : i % 1200 < 600 ? 0.18 : 0.2; inp.brake = 0; inp.pitch = 0; inp.roll = 0; }, secs: 60 },
   // … and one engine lost on the roll, at 20 s and at 7 s (too slow for the rudder of an airliner: the power comes off)
   ...[1200, 420].map((at, k) => ({ name: `assist take-off, one engine${k ? ' early' : ''}`, start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 1: (m) => !!m.setAssist(true), [at]: (m) => m.failures.inject('engine', { index: k, restartable: false }) },
     pilot: (i, inp) => { inp.throttle = i > 30 ? 1 : 0; inp.pitch = 0; inp.roll = 0; inp.yaw = i > at + 200 && i < at + 260 ? 1 : 0; }, secs: 45 })),
