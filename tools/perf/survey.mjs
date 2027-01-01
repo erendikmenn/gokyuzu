@@ -93,6 +93,10 @@ function inPage() {
     own('compressedTexImage2D', (a) => `${a[3]}x${a[4]}`, (a) => len(a[6])); own('compressedTexSubImage2D', (a) => `${a[4]}x${a[5]}`, (a) => len(a[7]));
     own('bufferData', (a) => (a[0] === gl.ELEMENT_ARRAY_BUFFER ? 'index' : 'vertex'), (a) => len(a[1])); own('bufferSubData', (a) => (a[0] === gl.ELEMENT_ARRAY_BUFFER ? 'index' : 'vertex'), (a) => (a[4] ? a[4] * (a[2].BYTES_PER_ELEMENT || 1) : len(a[2])));
   };
+  S.pace = [];   // pg.record: every change of the game's own frame limit (time, held below 60, limit, mode), and a mark in the Chrome trace
+  S.record = () => { let last = ''; const look = () => { const p = g.pacing; if (p) { const k = [!!p.locked30, Math.round(p.cap), p.mode].join(); if (k !== last) { last = k; S.pace.push([now(), !!p.locked30, +(+p.cap).toFixed(1), p.mode]); } } setTimeout(look, 50); }; look(); };
+  S.all = (from, to) => ({ cols: ['t', 'dt', 'cpu', 'drawn', 'draws', 'upMB', 'links', 'heapMB'], origin: Math.round(performance.timeOrigin), from, to, frames: P.frames.filter((f) => f.t >= from && f.t <= to).map((f) => [+(f.t - from).toFixed(1), +(+f.dt).toFixed(1), +f.cpu.toFixed(1), f.drawn ? 1 : 0, f.draws, +(f.upBytes / 1048576).toFixed(2), f.linkCount || 0, +((f.heapDelta || 0) / 1048576).toFixed(1)]),
+    pace: S.pace.filter((x, i, a) => x[0] <= to && !(a[i + 1]?.[0] <= from)).map(([t, ...x]) => [Math.round(t - from), ...x]), tasks: P.longTasks.filter((l) => l.t + l.ms > from && l.t < to).map((l) => [Math.round(l.t - from), Math.round(l.ms)]), uploads: (S.ev || []).filter((e) => e[0] >= from && e[0] <= to).map(([t, ...x]) => [+(t - from).toFixed(1), ...x]), programs: (P.links || []).filter((l) => l.t >= from && l.t <= to).map((l) => [Math.round(l.t - from), l.type, l.name, l.flags]) });
   const detail = (f, F, from) => { const a = f.t - f.gap, i = F.indexOf(f), near = (t, b) => t > a - b && t <= f.t; return { at: Math.round(f.t - from), gap: Math.round(f.gap), cpu: Math.round(f.cpu), compileMs: Math.round(f.compileMs), wall: Math.round(performance.timeOrigin + f.t),
     before: F.slice(Math.max(0, i - 4), i).map((x) => [Math.round(x.t - f.t), +(x.upBytes / 1048576).toFixed(1), Math.round(x.cpu)]), uploads: S.ev.filter((e) => near(e[0], 70)).map(([t, k, s, n, ms]) => [Math.round(t - f.t), k, s, +(n / 1048576).toFixed(2), ms]).slice(0, 60),
     links: (P.links || []).filter((l) => near(l.t, 1000)).map((l) => [Math.round(l.t - f.t), l.type, l.name, l.flags]), tasks: P.longTasks.filter((l) => l.t + l.ms > a && l.t < f.t).map((l) => [Math.round(l.t - f.t), Math.round(l.ms)]) }; };
@@ -142,6 +146,17 @@ function inPage() {
 }
 const round = (o) => (typeof o === 'number' ? r2(o) : Array.isArray(o) ? o.map(round) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)])) : o);
 
+// pg.record: processor profile (.cpuprofile), Chrome trace (.trace.json.gz, for ui.perfetto.dev) and every frame (.frames.json) of one flight. The mark `survey-start` in the trace is time 0 of the frames.
+async function record(cdp, root, file) {
+  await root.send('Tracing.start', { transferMode: 'ReturnAsStream', streamCompression: 'gzip', traceConfig: { recordMode: 'recordUntilFull', traceBufferSizeInKb: 400000, includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'toplevel', 'gpu', 'viz', 'v8', 'disabled-by-default-v8.gc', 'loading'], excludedCategories: ['*'] } });
+  await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
+  return async (frames) => {
+    const { profile } = await cdp.send('Profiler.stop'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.cpuprofile`, JSON.stringify(profile)); fs.writeFileSync(`${file}.frames.json`, JSON.stringify(frames));
+    const done = new Promise((k) => root.once('Tracing.tracingComplete', k)); await root.send('Tracing.end'); const { stream, dataLossOccurred } = await done, fd = fs.openSync(`${file}.trace.json.gz`, 'w');
+    for (;;) { const c = await root.send('IO.read', { handle: stream, size: 1 << 20 }); fs.writeSync(fd, Buffer.from(c.data, c.base64Encoded ? 'base64' : 'utf8')); if (c.eof) break; } fs.closeSync(fd); await root.send('IO.close', { handle: stream }); if (dataLossOccurred) console.log('trace: the buffer was full, its end is missing');
+  };
+}
+
 // ------------------------------------------------------------------------------------------------ the plan
 const write = (o) => fs.appendFileSync(out, JSON.stringify(o) + '\n'); let failedInRow = 0;
 for (const pg of plan.pages) {
@@ -152,7 +167,7 @@ for (const pg of plan.pages) {
     o = await open(pg); const { page, root, log } = o, q = new URLSearchParams({ aircraft: pg.aircraft, spawn: pg.spawn, map: pg.map, telemetry: '0' }); if (pg.quality && pg.quality !== 'auto') q.set('quality', pg.quality); if (pg.pr) q.set('pr', pg.pr);
     const tl = Date.now(); await page.goto(`${pg.base || plan.base}${pg.page || 'index.html'}?${q}${pg.extra || ''}`, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__game?.readyAt && window.__game.flight, null, { timeout: pg.timeout || 180000, polling: 100 }); const loadMs = Date.now() - tl;
-    const readyAt = await page.evaluate(() => window.__game.readyAt); await page.waitForFunction(() => !window.__game.standIn && !window.__game.upgrade, null, { timeout: 60000, polling: 200 }).catch(() => {}); await page.evaluate(inPage); if (pg.trace) await page.evaluate(([ms, stacks]) => { window.__sv.stacks = stacks; window.__sv.trace(ms); }, [pg.trace, !!pg.stacks]);
+    const readyAt = await page.evaluate(() => window.__game.readyAt); await page.waitForFunction(() => !window.__game.standIn && !window.__game.upgrade, null, { timeout: 60000, polling: 200 }).catch(() => {}); await page.evaluate(inPage); if (pg.trace) await page.evaluate(([ms, stacks]) => { window.__sv.stacks = stacks; window.__sv.trace(ms); }, [pg.trace, !!pg.stacks]); if (pg.record) await page.evaluate(() => window.__sv.record());
     const load = await page.evaluate((rd) => { const e = performance.getEntriesByType('resource'), b = e.filter((x) => x.responseEnd <= rd); return { readyMs: Math.round(rd), requests: b.length, MB: +(b.reduce((a, x) => a + (x.transferSize || x.encodedBodySize || 0), 0) / 1048576).toFixed(1), links: window.__perf.links.filter((l) => l.t <= rd).length, compileMs: Math.round(window.__perf.frames.filter((f) => f.t <= rd).reduce((a, f) => a + f.compileMs, 0)) }; }, readyAt);
     for (const p of poses) if (p.lat != null) {   // World map: where that is in this flight's metres
       const [x, z] = await page.evaluate(async ([lat, lon]) => { const { activeMap } = await import('/src/maps/index.js'), [x, n] = activeMap().module.utm.fwd(lon, lat); return [x, -n]; }, [p.lat, p.lon]), h = p.hdg * Math.PI / 180, d = p.back || 0;
@@ -163,9 +178,11 @@ for (const pg of plan.pages) {
       let quiet = Date.now(), sig = ''; const max = p.settle || pg.settle || 30000, min = p.min || 3500; while (Date.now() - ts < max) { const s = await page.evaluate(() => window.__sv.quiet()); if (s.busy || s.sig !== sig) { sig = s.sig; quiet = Date.now(); } if (Date.now() - ts > min && Date.now() - quiet > 1200) break; await sleep(250); }
       const settled = Date.now() - ts, ms = p.ms || 8000, v = p.v ?? (p.agl != null || p.alt != null ? 130 : 8); await clear(ms + (p.gpu || 0) + 6000);
       await page.evaluate((x) => { window.__sv.v = x; window.__sv.far = []; window.__sv.sets = []; }, v); await sleep(700);
-      const c0 = await cpuTimes(root), a = await page.evaluate(() => window.__perf.realNow()), w0 = Date.now(); await sleep(ms / 2); const card = smi() || (WIN ? null : { busy: macGpu() }); await sleep(ms / 2 - (Date.now() - w0 - ms / 2));
+      const rec = pg.record && o.cdp && root ? await record(o.cdp, root, path.join(shots, key.replace(/\W+/g, '-'))) : null;   // (slows the flight down: its times are no result)
+      const c0 = await cpuTimes(root), a = await page.evaluate(() => { performance.mark('survey-start'); return window.__perf.realNow(); }), w0 = Date.now(); await sleep(ms / 2); const card = smi() || (WIN ? null : { busy: macGpu() }); await sleep(ms / 2 - (Date.now() - w0 - ms / 2));
       const b = await page.evaluate(() => window.__perf.realNow()), c1 = await cpuTimes(root), play = await page.evaluate(([a, b]) => window.__sv.stats(a, b), [a, b]), secs = (b - a) / 1000, facts = await page.evaluate(() => window.__sv.facts());
       const cores = c0 && c1 ? Object.fromEntries(Object.keys(c1).map((k) => [k, (c1[k] - (c0[k] || 0)) / secs])) : null, S = side(6).filter((x) => x.t > w0 - 1000), user = S.some((x) => x.idle < 5);
+      if (rec) await rec(await page.evaluate(([a, b]) => window.__sv.all(a, b), [a, b]));
       const gpu = p.gpu === 0 ? null : await page.evaluate((m) => window.__sv.gpu(m), p.gpu || 2200), burst = p.burst === 0 ? null : await page.evaluate((n) => window.__sv.burst(n), p.burst || 60), layers = p.layers ? await page.evaluate((n) => window.__sv.layers(n), p.layers) : undefined;
       // Sample after the measured flight. Windows can keep WebGL on hardware while the compositor falls back.
       if (WIN && root) {
