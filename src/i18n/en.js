@@ -3815,6 +3815,7 @@ export const texts = {
   'Kilitlendi': 'Locked',
   'Serbest nişan': 'Free aim',
   'ÜSSE DÖN': 'RETURN TO BASE',
+  'İKMAL|weapons': 'REARM',
   'Mühimmat bitince en yakın askerî üsten ikmal iste': 'Request a reload at the nearest military base when empty',
   'Hazır bir yük seç veya istasyonları düzenle. En az bir füze veya bomba seçmelisin.': 'Choose a preset or edit the stations. Include at least one missile or bomb.',
   'Seçimi kullan': 'Use selection',

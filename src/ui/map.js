@@ -22,7 +22,7 @@ import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
-import { drawRoute, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
+import { drawRoute, drawReturnBase, drawAircraft, drawTrail, fmtFt, chartLeg, chartUnderlay } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
 import { createChartPages, surveyFrame } from './chart-pages.js';
 import { createChartFrame } from './chart-frame.js';
@@ -358,6 +358,7 @@ export function createNavMap({ hud, route }) {
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
   let refuel = null, others = null;
+  let returnBase = null, frameReturn = false;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false, useSheet = true;
@@ -498,6 +499,7 @@ export function createNavMap({ hud, route }) {
   const bounds = REGION.bounds;
 
   function sMin() {
+    if (returnBase && activeMap().id === 'world') return Math.min(W,H) / 41000000;
     if (route.approach?.profile || route.user.some(w => w.via)) return Math.min(W,H) / 41000000;
     return Math.min(W / (bounds.maxX - bounds.minX), H / (bounds.maxZ - bounds.minZ)) * 0.82;
   }
@@ -550,6 +552,7 @@ export function createNavMap({ hud, route }) {
       z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z);
     }
     for (const w of route.waypoints) include(w);
+    if (returnBase) include(returnBase);
     // Departure legs can disappear behind the aircraft in cruise. Keep
     // the same airport positions that are drawn on the planned chart.
     if (activeMap().id === 'world' && activeMap().arrival) {
@@ -558,7 +561,7 @@ export function createNavMap({ hud, route }) {
         if (point) include(point);
       }
     }
-    if (route.waypoints.length) fit(x0, z0, x1, z1);
+    if (route.waypoints.length || returnBase) fit(x0, z0, x1, z1);
     else fit(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, 20);
     fitted = { ...view };
   }
@@ -1375,6 +1378,7 @@ export function createNavMap({ hud, route }) {
         }
       }
     }
+    if (returnBase && flight?.position) drawReturnBase(ctx, returnBase, flight.position, PX, PY, W, H, false, placed);
     if (hubs) for (const c of hubs) label(tr(c.name), PX(c.x,c.z), PY(c.z,c.x), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
     const appRw = route.approach ? route.approach.rw.name : null;
@@ -1402,6 +1406,7 @@ export function createNavMap({ hud, route }) {
     // and use spare slots around each endpoint if a fix blocks the top.
     const planned=worldChart && overview && activeMap().arrival && world?.runways?.airports;
     for (const a of planned || apts) {
+      if (returnBase && a.icao === returnBase.icao) continue; // the rearm tag replaces this airport label
       const c = chartAirportCenter(a,localChart); if (!c) continue;
       const x = PX(c.x,c.z), y = PY(c.z,c.x);
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
@@ -1590,7 +1595,17 @@ export function createNavMap({ hud, route }) {
         chartBox.observe(mapEl);
         if (notice && !noticeText) chartBox.observe(notice);
       }
-      if (!viewInit && flight) {
+      if (frameReturn && returnBase) {
+        // On the first open after a call, show both ends, including on a
+        // rotated chart. Later opens respect the pilot's pan and zoom.
+        frameReturn = false;
+        viewInit = follow = useSheet = true;
+        fitted = null;
+        view.cx = flight.position.x;
+        view.cz = flight.position.z;
+        const radius = Math.hypot(returnBase.x - view.cx, returnBase.z - view.cz);
+        view.s = Math.min(W,H) / Math.max(22000, radius * 3);
+      } else if (!viewInit && flight) {
         viewInit = true;
         if (route.waypoints.length) { follow = false; fitRoute(); }
         else { view.cx = flight.position.x; view.cz = flight.position.z; view.s = clamp(Math.min(W, H) / 22000, sMin(), S_MAX); follow = true; }
@@ -1690,12 +1705,20 @@ export function createNavMap({ hud, route }) {
     lookAt(x, z, s) { follow = false; bFollow.classList.remove('on'); if (s) view.s = s; centerOn(x, z); },
     /** Test hook: client (page) coordinates of a world point on the open map. */
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + PX(x,z), y: r.top + PY(z,x) }; },
-    /** HUD minimap hook: the route over the minimap (projection of the minimap). */
+    /** A temporary display point, independent of the flight plan and autopilot. */
+    setReturnBase(base) {
+      if (returnBase === base) return;
+      returnBase = base;
+      frameReturn = !!base;
+      dirty = true;
+      hud?.invalidateMinimap?.();
+    },
     setRefuelOverlay(draw) { refuel = draw; dirty = true; },
     /** The other players of an online room (src/online/runtime.js): draw(ctx, PX, PY, big). */
     setOthers(draw) { others = draw; dirty = true; },
-    drawMinimapOverlay(c, PX, PY) {
+    drawMinimapOverlay(c, PX, PY, scale, size) {
       if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
+      if (returnBase && flight?.position) drawReturnBase(c, returnBase, flight.position, PX, PY, size, size, true);
       if (refuel) refuel(c, PX, PY);
       others?.(c, PX, PY, false);
     },

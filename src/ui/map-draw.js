@@ -1,7 +1,8 @@
 // Canvas drawing shared by the navigation map (src/ui/map.js) and the HUD minimap overlay: the route (legs,
 // waypoints, approach points), the aircraft symbol and its track trail. Coordinates go through projection closures
 // X(x,z) / Y(z,x) (the second argument turns the chart, local meters → CSS px), so both maps keep their own view. No allocations per call.
-import { tr, THOUSANDS } from '../i18n/index.js';
+import { chartOccupied } from './chart-symbols.js';
+import { $t, tr, THOUSANDS } from '../i18n/index.js';
 
 export const ROUTE_COLOR = '#ff6ee7';          // magenta: the route (HUD / avionics convention)
 export const ROUTE_DIM = 'rgba(255,110,231,0.34)';
@@ -296,5 +297,89 @@ export function drawTrail(ctx, buf, head, count, cap, X, Y, width = 2.4) {
     ctx.lineWidth = width; ctx.strokeStyle = TRAIL_COLORS[b];
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+// The rearm bearing is separate from the magenta flight plan. On a panned
+// chart the base can be off screen even when the aircraft is off screen too.
+const RETURN_DASH = [7, 5], MINI_DASH = [4, 3];
+export function drawReturnBase(ctx, base, player, X, Y, width, height, mini = false, occupied) {
+  if (!(width > 48 && height > 48)) return;
+  const px = X(player.x, player.z), py = Y(player.z, player.x);
+  const bx = X(base.x, base.z), by = Y(base.z, base.x);
+  const ink = '#ffdc78', dark = '#171c21', r = mini ? 7 : 13;
+  const cx = width / 2, cy = height / 2;
+  const off = bx < r || by < r || bx > width - r || by > height - r;
+  let x = bx, y = by, angle = 0;
+  const padding = mini ? 19 : 22;
+  const fromPlane = px > padding && px < width-padding && py > padding && py < height-padding;
+  if (off) {
+    // Clip along the actual bearing. Fall back to the chart centre when
+    // the pilot has panned the aircraft outside the visible area.
+    const ox = fromPlane ? px : cx, oy = fromPlane ? py : cy;
+    const dx = bx - ox, dy = by - oy;
+    angle = Math.atan2(dy,dx);
+    const edgeX = dx > 0 ? width-padding : padding;
+    const edgeY = dy > 0 ? height-padding : padding;
+    let t = Math.min(dx ? (edgeX-ox)/dx : Infinity, dy ? (edgeY-oy)/dy : Infinity);
+    // Step back along the same line to clear the expand and zoom controls.
+    const step = (r+3) / Math.hypot(dx,dy);
+    for (let i = 0; i < 6; i++) {
+      x = ox + dx*t;
+      y = oy + dy*t;
+      const covered = mini ? x > width-43 && y < 43 :
+        occupied && chartOccupied(occupied,x-r,y-r,x+r,y+r);
+      if (!covered || t < step*3) break;
+      t -= step;
+    }
+  }
+  ctx.save();
+  ctx.lineJoin = 'round';
+  if (Math.hypot(x-px,y-py) > r*2) {
+    ctx.beginPath();
+    ctx.moveTo(px,py);
+    ctx.lineTo(fromPlane ? x : bx, fromPlane ? y : by);
+    ctx.setLineDash(mini ? MINI_DASH : RETURN_DASH);
+    ctx.strokeStyle = HALO; ctx.lineWidth = mini ? 3 : 4; ctx.stroke();
+    ctx.strokeStyle = ink; ctx.lineWidth = mini ? 1.4 : 2; ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.beginPath();
+  if (off) {
+    ctx.rotate(angle);
+    ctx.moveTo(r,0); ctx.lineTo(-r,r*.72); ctx.lineTo(-r*.55,0); ctx.lineTo(-r,-r*.72); ctx.closePath();
+    ctx.fillStyle = ink; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = dark; ctx.stroke();
+  } else {
+    ctx.arc(0,0,r,0,2*Math.PI);
+    ctx.lineWidth = mini ? 4 : 5; ctx.strokeStyle = dark; ctx.stroke();
+    ctx.lineWidth = mini ? 2 : 2.5; ctx.strokeStyle = ink; ctx.stroke();
+  }
+  ctx.restore();
+
+  // Keep the tag on the chart and on the side away from the aircraft.
+  const text = mini ? base.icao : base.icao + ' · ' + $t('İKMAL','weapons');
+  ctx.font = (mini ? '800 10px ' : '800 13px ') + MONO;
+  const w = Math.ceil(ctx.measureText(text).width) + (mini ? 8 : 16), h = mini ? 15 : 22;
+  const gap = r + 5;
+  const left = Math.round(Math.max(4,Math.min(width-w-4,x-w/2)));
+  const above = Math.round(y - gap - h), below = Math.round(y + gap);
+  let tx = left, ty = above >= 4 && (y < py || below+h > height-4) ? above : below;
+  for (let i = 0; i < 4; i++) {
+    const u = i < 2 ? left : Math.round(i === 2 ? x-gap-w : x+gap);
+    const v = i < 2 ? (i === 0 ? ty : ty === above ? below : above) : Math.round(y-h/2);
+    if (u < 4 || u+w > width-4 || v < 4 || v+h > height-4) continue;
+    if (mini && ((v < 43 && u+w > width-43) || (v+h > height-32 && u+w > width-64))) continue;
+    if (occupied && chartOccupied(occupied,u,v,u+w,v+h)) continue;
+    if (px >= u-r && px <= u+w+r && py >= v-r && py <= v+h+r) continue;
+    tx = u; ty = v; break;
+  }
+  occupied?.push(tx-3,ty-3,tx+w+3,ty+h+3,x-r-2,y-r-2,x+r+2,y+r+2);
+  ctx.fillStyle = dark; ctx.fillRect(tx,ty,w,h);
+  ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.strokeRect(tx+.5,ty+.5,w-1,h-1);
+  ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text,tx+w/2,ty+h/2+.5);
   ctx.restore();
 }
