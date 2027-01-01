@@ -54,15 +54,16 @@ export function createMembers({ url, client, fetch: get = (...a) => globalThis.f
     return a;
   };
   function renew() {
-    return renewing ||= ask('InitiateAuth', { ClientId: client, AuthFlow: 'REFRESH_TOKEN_AUTH', AuthParameters: { REFRESH_TOKEN: kept.refresh } })
-      .then((a) => { if (kept) signed(a.AuthenticationResult); })
+    const { refresh } = kept;
+    return renewing ||= ask('InitiateAuth', { ClientId: client, AuthFlow: 'REFRESH_TOKEN_AUTH', AuthParameters: { REFRESH_TOKEN: refresh } })
+      .then((a) => { sync(); if (kept?.refresh === refresh) signed(a.AuthenticationResult); })      // (signed out, or somebody else in, meanwhile)
       .finally(() => { renewing = null; });
   }
   const clean = (email) => String(email).trim().toLowerCase();
 
   const members = {
     get waiting() { return step && now() - step.at < STEP_MS ? step.email : null; },
-    get now() { return kept ? { name: kept.name } : null; },
+    get now() { sync(); return kept ? { name: kept.name } : null; },
     async join(email, name) {
       const to = clean(email);
       try {

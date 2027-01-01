@@ -59,6 +59,12 @@ await other.remove(); assert.equal(pool.users.has('ada@mail.example'), false); t
   await a.signIn('gul@mail.example'); await a.code(last().code); assert.ok(await b.session(), 'signed in there too'); const old = own.getItem('gokyuzu.online.member');
   const c = make({ store: shelf() }); await c.signIn('gul@mail.example'); await c.code(last().code); await c.remove(); await a.remove(); assert.equal(a.now, null, 'deleted elsewhere already: no error'); assert.ok(old);
 }
+// ---- signed out in one tab while the other renews: out it stays; a tab opened before sees who signed in since
+{
+  const own = shelf(), early = make({ store: own }); let wait = null; const slowly = make({ store: own, fetch: async (u, o) => { const r = await poolFetch(u, o); if (wait) await wait; return r; } });
+  await slowly.join('ilk@mail.example', 'İlk'); await slowly.code(last().code); assert.deepEqual(early.now, { name: 'İlk' });
+  t += 3600e3; let free; wait = new Promise((r) => { free = r; }); const s = slowly.session(); early.signOut(); free(); wait = null; assert.equal(await s, null); assert.equal(early.now, null); assert.equal(own.m.has('gokyuzu.online.member'), false);
+}
 // ---- the room server cannot get the keys: nobody is called a stranger for that
 {
   let up = false, n = 0; const blind = createVerifier({ issuer: ISSUER, client: 'app', fetch: async () => { n++; return { ok: up, status: 503, json: async () => pool.keys() }; }, now: () => t }), err = console.error; console.error = () => {};
@@ -80,7 +86,7 @@ globalThis.fetch = async (url, o) => {
   return { ok: true, status: 200, json: async () => ({ map: 'ist', night: false, spawn: 'x', free: 7, players: [] }) };
 };
 globalThis.WebSocket = class {
-  constructor(url) { sockets.push(url); this.readyState = 0; this.bufferedAmount = 0; setTimeout(() => { this.readyState = 1; this.onopen(); }, 0); }
+  constructor(url) { WebSocket.last = this; sockets.push(url); this.readyState = 0; this.bufferedAmount = 0; setTimeout(() => { this.readyState = 1; this.onopen(); }, 0); }
   close() { this.readyState = 3; }
   async send(data) {
     if (typeof data !== 'string') return; const e = JSON.parse(data); sent.push(e); if (e.type !== 'enter') return;
@@ -115,6 +121,18 @@ r = openRoom(start); await settle(); refuse = 9; await press(); assert.equal(tit
 r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle(); all('.gkol-link').find((b) => b.textContent === 'Çıkış yap').onclick(); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
 r = enterRoom({ room: 'gone', loader: null }); await settle(); assert.match(bad(), /artık yok/); q('.gkol-x').onclick(); await r;
 r = openRoom(start); await settle(); all('.gkol-tabs button')[1].onclick(); field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); q('.gkol-x').onclick(); await r;
+// loaded again in flight with a session that has ended: signs in, and is in the room
+{
+  const { rejoin } = await import('../src/online/lobby.js'); r = openRoom(start); await settle(); await press(); const was = await r; pool.refresh.clear(); t += 7200e3;
+  const p = rejoin(was.room); await settle(); assert.equal(title(), 'Giriş yap'); field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); const { client: back } = await p; assert.equal(back.link, 'on');
+  // and the same from the panel, under the flight, which waits meanwhile
+  const THREE = await import('three'), { createOnline } = await import('../src/online/runtime.js'), hud = { mode: 'full', element: document.createElement('div'), mountLayer(n) { this.element.append(n); }, showMessage() {} }, held = [];
+  const state = { paused: false, choice: { map: 'ist' }, view: { position: new THREE.Vector3(), heading: 0 }, def: { spec: { category: 'fighter' } }, world: {}, simHost: {} }, camera = new THREE.PerspectiveCamera();
+  const online = createOnline({ client: back, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud, navMap: { isOpen: false, setOthers() {} }, quality: {}, night: false, hold: (on) => held.push(on), place() {}, dress() {} });
+  online.begin(); pool.refresh.clear(); t += 7200e3; const ws = WebSocket.last; ws.onclose({ code: 1006 }); for (let i = 0; i < 100 && back.link !== 'over'; i++) await new Promise((f) => setTimeout(f, 10)); assert.equal(back.why, 'member');
+  hud.element.querySelector('.gko-pill').onclick(); online.show(1, 0.016); const key = hud.element.querySelectorAll('.gko-invite')[1]; assert.equal(key.textContent, 'Giriş yap'); key.onclick(); await settle(); assert.equal(title(), 'Giriş yap'); assert.equal(state.paused, true);
+  field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(back.link, 'on'); assert.equal(state.paused, false); assert.deepEqual(held, [true, false]); online.dispose(); back.leave(); was.leave();
+}
 // deleted only when pressed twice
 r = openRoom(start); await settle(); const drop = all('.gkol-link').find((b) => b.textContent === 'Üyeliği sil'); await drop.onclick(); assert.ok(pool.users.has('ece@mail.example')); await drop.onclick(); await settle(); assert.ok(!pool.users.has('ece@mail.example')); assert.equal(await r, null);
 r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);

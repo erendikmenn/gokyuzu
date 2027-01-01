@@ -48,8 +48,8 @@ export function lobbyDialog() {
     let over = false;
     // (a key pressed while nothing has the focus, after a click on the text or past the last button: not the game's, whose Tab leaves for the menu)
     const beside = (e) => { if (!dialog.contains(e.target)) e.stopImmediatePropagation(); };
-    const finish = (r) => { if (over) return; over = true; for (const t of ['keydown', 'keyup']) removeEventListener(t, beside, true); dialog.close(); dialog.remove(); done(r); };
-    for (const t of ['keydown', 'keyup']) { dialog.addEventListener(t, (e) => e.stopPropagation()); addEventListener(t, beside, true); }
+    const finish = (r) => { if (over) return; over = true; removeEventListener('keydown', beside, true); dialog.close(); dialog.remove(); done(r); };
+    dialog.addEventListener('keydown', (e) => e.stopPropagation()); addEventListener('keydown', beside, true);      // (a key let go is the game's too: one held when this opened must not stick)
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     document.body.append(dialog); dialog.showModal();
     setUp(finish, () => over);

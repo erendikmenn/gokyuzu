@@ -21,6 +21,7 @@ import { createReport } from './report.js';
 import { createSendClock, createTrack } from './track.js';
 import { inviteUrl, reachable, roomsAt } from './where.js';
 import { sharedLoad } from '../weapons/carry.js';
+import { shared } from '../ui/shared.js';
 import { door } from './door.js';
 import { FLAG, MAX_PLAYERS, SEND_HZ, isTarget } from './protocol.js';
 import { MODE_TEXT, copyText, homeOnly, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
@@ -70,7 +71,7 @@ const ROWS = 4;                                  // names over each other: steps
 const v = new THREE.Vector3(), ZERO = new THREE.Vector3();
 const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', DECIMAL)} km`);
 
-export function createOnline({ client, state, scene, camera, canvas, loader, compile, hud, navMap, quality, night, view = () => 'exterior', place, dress }) {
+export function createOnline({ client, state, scene, camera, canvas, loader, compile, hud, navMap, quality, night, view = () => 'exterior', hold = () => {}, place, dress }) {
   const crafts = createCrafts({ scene, loader, compile, phone: quality.deviceClass === 'phone', night });
   const others = new Map();       // slot → { player, track, pose, tag, … }
   const mine = { slot: 0, epoch: Math.floor(Date.now() / 1000) & 255, flags: 0, t: 0, pos: null, vel: null, quat: null, gear: 1, burner: 0, throttle: 0, rotor: 0 };
@@ -89,9 +90,14 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const modes = modeButtons(panel, 'gko-modes', (mode) => { keepMode(mode); client.setMode(mode); });
   const note = el('div', 'gko-note', panel); const fire = el('b', '', note, noFire()), noteText = el('span', '', note);
   const invite = el('button', 'gko-invite', panel, $t('Davet linkini kopyala')); invite.type = 'button';
+  /** The sign-in under a flight: it waits meanwhile, as for the game's own questions (ui/flight-confirm.js). */
+  async function signIn() {
+    shared.modalOpen = (shared.modalOpen || 0) + 1; state.pauseAfterConfirm = state.paused; state.paused = true; hold(true);
+    try { return await door('member'); } finally { shared.modalOpen--; state.paused = !!state.pauseAfterConfirm; state.pauseAfterConfirm = null; hold(false); }
+  }
   const back = el('button', 'gko-invite', panel, $t('Odaya dön')); back.type = 'button'; back.hidden = true; back.onclick = async () => {      // (under the running flight)
     back.blur(); back.disabled = true; back.textContent = $t('Bağlanıyor…');
-    try { if (told !== 'member' || await door('member')) await client.again(); } catch (e) { told = e.why; panelAt = -1; }
+    try { if (told !== 'member' || await signIn()) await client.again(); } catch (e) { told = e.why; panelAt = -1; }
     back.disabled = false; back.textContent = told === 'member' ? $t('Giriş yap') : $t('Odaya dön');
   };
   const addBot = el('button', 'gko-more', panel, $t('Bot ekle')); addBot.type = 'button'; addBot.onclick = bot;
