@@ -2,12 +2,14 @@
 
 Dünya haritasında 38 metreden alçak sıradan yapılar, ülkesinin bir seti varsa San Francisco'nun ortak cepheleri yerine
 o setin cephelerini giyer. Gökdelenlerin cephesini ancak `towers` alanı olan setler (Kanada, ABD, Körfez, Arabistan, Afrika, Japonya, Hong Kong ve Singapur) seçer. Öbür gökdelenler, fabrikalar, otoparklar ve seti olmayan ülkeler ortak dokuları kullanmayı
-sürdürür. Otuz üç set vardır:
+sürdürür. Otuz beş set vardır:
 
 - **İtalya** (Roma). Capri ve Anacapri badanalı ve iki katlıdır, Bellagio, Varenna ve Menaggio üç dört katlıdır.
 - **Fransa** (Paris ve kuzey): Haussmann taş cephesi, eski sıvalı ev, 1920'lerin tuğla blokları, 1955 sonrası panel
-  blok, 1930'lar, taş kamu binası, kafeli sokak katı, çinko çatı. Güneyin kiremit çatılı kentleri (Lyon, Marsilya,
-  Bordeaux, Nice) bilerek sınırın dışında kalır, orada ortak dokular sürer. Güney için ayrı bir set gerekir.
+  blok, 1930'lar, taş kamu binası, kafeli sokak katı, çinko çatı. Poitiers, Montluçon ve Moulins'in güneyi `midi` setini giyer.
+- **Güney Fransa** (`midi`: Marsilya, Nice, Cannes, Monako, Lyon, Toulouse, Bordeaux, Korsika): panjurlu boyalı Nice evi, kaba
+  sıvalı Provence evi, açık taşlı Marsilya cephesi, boydan boya teraslı kıyı bloğu, 1900'lerin sahil oteli, kireçtaşı
+  kamu binası, tenteli dükkân katı, oluklu kiremit. Toulouse, Albi ve Montauban'da aynı cepheler tuğla pembesidir.
 - **Birleşik Krallık** (Londra ve ülkenin tamamı): sarı tuğlalı Georgian sıra ev, beyaz sıvalı teras, cumbalı Victoria
   dönemi kırmızı tuğla, belediye bloğu, ikiz banliyö evi, Portland taşı kamu binası, ahşap dükkân katı, arduvaz çatı.
 - **Almanya**: Gründerzeit sıvalı cephesi, her kentte görülen düz sıvalı ev, kuzeyin tuğlası, doğunun panel bloğu, eski
@@ -36,6 +38,8 @@ sürdürür. Otuz üç set vardır:
   döşeli düz teras çatı. İspanya'nın içinde kaldığı için kayıtta ondan önce gelir.
 - **İspanya** (Balear ve Kanarya adaları, Ceuta ve Melilla ile): Madrid'in demir balkonlu sıvalı cephesi, eski sıvalı ev,
   çıplak tuğla blok, 1960'lar bloğu, güneyin badanalı evi, granit kamu binası, dükkân katı, kiremit çatı.
+- **Portekiz** (Madeira ve Azor adalarıyla): 1755 sonrası Pombal cephesi, sıvalı eski ev, çini kaplı cephe, camla kapatılmış
+  balkonlu blok, güneyin renk kuşaklı badanalı evi, lioz taşı kamu binası, kemerli sokak katı, oluklu kiremit.
 - **Yunanistan** (`greece`): boydan boya balkonlu ve tenteli apartman, 1930-55 cumbalı apartman, mermer söveli
   neoklasik ev, 1985 sonrası blok, boyalı panjurlu ev, mermer kamu binası, stoalı dükkân katı, kiremit. Atina'nın çatıları
   çoğunlukla düz betondur.
@@ -81,7 +85,7 @@ Almanya, Hollanda, Belçika-Lüksemburg, Çekya, Avusturya'dan Rusya'ya kadarki 
 ülke arasındaki çizgi iki kayıtta aynı noktalardan geçer. Oyun, haritanın en çok 1,7 km'lik
 karesinin ortasına bakar, bu yüzden çizgi 450'den çok sınır kasabasında kare ortasına göre ayarlandı
 (`tests/world-city-regions.test.mjs`). Karşı kıyıyla aynı kareyi paylaşan Echternacherbrück, Halluin, Cieszyn, Gartz, Schattendorf, České Velenice, Madawaska ve Calais
-komşunun setini, Teksas'taki Roma ortak dokuları giyer. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
+komşunun setini, Teksas'taki Roma ortak dokuları giyer. Alcoutim, Bourg-Madame, Osséja, Palau-de-Cerdagne ve Saint-Étienne-de-Baïgorry İspanya'nın; Montgenèvre, Val-d'Isère, Tignes, Sainte-Foy-Tarentaise ve Montvalezan İtalya'nın; Llívia, Airole ve Olivetta San Michele `midi` setindedir. Gaillard karesini Thônex ile paylaşır ve ortak dokuları giyer, Soral ve Chancy `midi` setini, Portekiz'in Vila köyü (42,03, -8,16) İspanya'nın setini giyer, Saint-Gingolph'un Fransız yakası ortak dokulardadır. Belarus, Ukrayna, Slovakya, Moldova ve Slovenya'nın henüz seti yoktur.
 
 İzlanda, Faroe Adaları ve Svalbard'ın seti yoktur, ortak dokuları giyer.
 

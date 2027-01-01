@@ -89,6 +89,8 @@ const names={
   christiansborg:'Christiansborg','marble-church-copenhagen':$t('Mermer Kilise'),'our-saviour-copenhagen':$t('Kurtarıcımız Kilisesi'),rosenborg:$t('Rosenborg Şatosu'),
   'stockholm-city-hall':$t('Stockholm Belediye Sarayı'),'stockholm-palace':$t('Stockholm Kraliyet Sarayı'),'riddarholmen-church':$t('Riddarholmen Kilisesi'),'stockholm-globe':'Avicii Arena',
   'saint-basil':$t('Aziz Vasil Katedrali'),'kremlin-wall':$t('Kremlin Surları ve Kuleleri'),'kremlin-cathedrals':$t('Kremlin Katedralleri'),'christ-the-saviour':$t('Kurtarıcı İsa Katedrali'),bolshoi:$t('Bolşoy Tiyatrosu'),'moscow-university':$t('Moskova Devlet Üniversitesi'),ostankino:$t('Ostankino Kulesi'),
+  'belem-tower':$t('Belém Kulesi'),jeronimos:$t('Jerónimos Manastırı'),'praca-do-comercio':$t('Ticaret Meydanı'),'lisbon-cathedral':$t('Lizbon Katedrali'),'santa-justa':$t('Santa Justa Asansörü'),'cristo-rei':'Cristo Rei','abril-bridge':$t('25 Nisan Köprüsü'),
+  'notre-dame-de-la-garde':'Notre-Dame de la Garde','la-major':$t('La Major Katedrali'),'chateau-dif':$t('If Şatosu'),velodrome:'Vélodrome',negresco:$t('Negresco Oteli'),'carlton-cannes':'Carlton Cannes',
   'burj-khalifa':'Burj Khalifa','burj-al-arab':'Burj Al Arab','dubai-frame':'Dubai Frame','emirates-office':'Emirates Office Tower','emirates-hotel':'Jumeirah Emirates Towers',
   'sheikh-zayed-mosque':$t('Şeyh Zayid Camii'),'doha-tower':$t('Doha Kulesi'),'tornado-tower':'Tornado Tower','kingdom-centre':'Kingdom Centre','al-faisaliah':'Al Faisaliah',
   'masjid-al-haram':$t('Mescid-i Haram ve Kâbe'),'makkah-clock':$t('Mekke Saat Kulesi'),'masjid-an-nabawi':$t('Mescid-i Nebevi'),

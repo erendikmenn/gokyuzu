@@ -65,6 +65,23 @@ const village=paint([[238,234,225],[236,228,206],[234,214,172],[232,200,168],[23
 const lime=paint([[240,239,234],[236,235,230],[238,236,226],[234,230,218],[231,231,228],[234,226,206],[238,234,220]],[240,239,234]);
 const schist=[[246,242,234],[226,218,208],[206,198,190],[236,224,206],[190,184,178],[220,206,190],[212,212,208]];
 
+// Lisbon and Porto: the rose, straw and grey washes of the Baixa, tiles that
+// read blue, green or ochre from the street, whitewash with coloured bands.
+const baixa=paint([[228,202,145],[224,178,148],[228,218,193],[206,212,204],[222,190,120],[238,232,218],[212,170,140]],[236,230,217]);
+const alfama=paint([[238,234,222],[228,204,158],[226,184,156],[228,218,189],[204,213,211],[218,176,110],[232,216,204]],[236,231,219]);
+const azulejos=paint([[171,194,212],[197,210,212],[190,206,176],[218,199,145],[232,232,224],[156,182,206],[214,188,164]],[226,225,220]);
+const mainland=paint([[230,222,204],[222,206,176],[236,232,222],[214,196,170],[226,210,194],[206,204,196],[226,210,175]],[234,230,219]);
+const cal=paint([[241,239,232],[238,236,228],[240,236,222],[234,232,226],[241,238,230],[233,227,211],[238,238,236]],[241,239,232]);
+// The south of France: the ochres and Sardinian red of Nice, sand and rose
+// render, the pale stone of Marseille, brick rose for Toulouse.
+const nicois=paint([[230,184,111],[222,150,108],[230,205,151],[206,116,88],[230,192,157],[226,170,120],[230,216,184]],[238,230,214]);
+const provence=paint([[226,206,166],[216,190,148],[232,220,194],[210,176,136],[222,198,172],[204,190,166],[226,204,149]],[234,226,208]);
+const calissanne=paint([[228,216,190],[218,202,172],[236,228,208],[206,188,160],[224,208,178],[196,182,158],[214,204,186]],[236,229,213]);
+const riviera=paint([[232,228,216],[230,216,189],[228,204,170],[235,232,222],[222,212,196],[230,208,181],[214,206,192]],[238,235,226]);
+const casino=paint([[240,232,210],[232,216,179],[232,202,173],[242,238,226],[230,218,198],[232,208,191],[226,206,166]],[240,235,222]);
+const toulouse=paint([[208,150,126],[196,136,112],[216,166,140],[202,152,130],[222,180,154],[186,128,106],[212,160,132]],[234,226,208]);
+const canal=[[250,250,250],[240,226,210],[250,238,218],[224,206,194],[214,208,200],[240,216,194],[206,190,178]];
+
 // Coats of the north and east: imperial yellow and grey, the ochre and rose
 // of Stockholm, the reds of iron oxide, the green, red and grey of sheet roofs.
 const imperial=paint([[232,206,142],[222,212,190],[214,186,130],[204,206,196],[230,222,200],[218,176,140],[196,204,186]],[226,223,213]);
@@ -1342,7 +1359,7 @@ export const regions=[{
   // eastern line runs a few km into the countries before it, so that no town
   // on the border is left without a set.
   id:'france',
-  lands:[[[-5.3,48.7],[-5.3,47.7],[-3.2,46.9],[-2.4,46.6],[-.5,46.7],[1.5,46.4],[3,46.3],[4.6,46.5],[5.9,46.5],[6.1,46.6],[6.45,46.95],[7.04,47.33],[6.88,47.37],[6.99,47.5],[7.17,47.49],[7.2,47.435],[7.4,47.44],[7.5,47.53],[7.585,47.577],
+  lands:[[[-5.3,48.7],[-5.3,47.7],[-3.2,46.9],[-2.4,46.6],[-.5,46.6],[.2,46.46],[.6,46.46],[1.5,46.35],[2.6,46.24],[3,46.27],[4.6,46.5],[5.9,46.5],[6.1,46.6],[6.45,46.95],[7.04,47.33],[6.88,47.37],[6.99,47.5],[7.17,47.49],[7.2,47.435],[7.4,47.44],[7.5,47.53],[7.585,47.577],
     [7.6,47.66],[7.68,47.72],[7.68,48.1],[7.88,48.5],[8.28,48.96],[7.4,49.26],[6.6,49.3],[6.5,49.53],[5.97,49.58],[5.4,49.62],[4.96,49.86],[4.95,50.2],[4.3,50.15],[4.2,50.36],
     [3.7,50.5],[3.36,50.6],[3.3,50.8],[2.75,50.88],[2.62,51.1],[2.56,51.1],[1.75,51.05],[1.45,50.85],[.6,50.2],[-.5,49.95],[-1.8,49.85],[-2,49.75],[-1.98,49.6],[-1.75,48.95],[-2.3,48.85],[-3.5,49]]],
   cells:[
@@ -1538,6 +1555,132 @@ export const regions=[{
   deck:'roof_gravel',
   clay:true,
   pitched:[700,22],
+},{
+  // With Madeira and the Azores. Spain comes first and keeps its side of the
+  // border, so this outline may cross it.
+  id:'portugal',
+  lands:[[[-9.6,42],[-8.9,41.88],[-8.6,42.2],[-8.1,42.2],[-7,42.05],[-6.1,41.7],[-6.4,41.2],[-6.6,40.3],[-6.8,39.7],[-6.85,38.9],[-6.8,38.1],[-7.2,37.4],[-7.38,37.1],[-7.8,36.9],[-9.1,36.9],[-9.9,38.7]],
+    [[-17.4,32.6],[-17.4,33.2],[-16.1,33.2],[-16.1,32.3],[-17,32.4]],             // Madeira
+    [[-31.6,39.2],[-31.3,39.9],[-27.7,39.4],[-26.6,38.6],[-24.8,37.95],[-24.8,36.8],[-26,36.8]]],              // the Azores
+  cells:[
+    ['portugal_pombaline',8.4,7.2,2,baixa],
+    ['portugal_plain',7.8,6.2,2,alfama],
+    ['portugal_azulejo',8,6.8,2,azulejos],
+    ['portugal_verandas',8,5.8,2,mainland],
+    ['portugal_south',8,6,2,cal],
+    ['portugal_lioz',8,9,2,[[250,250,250],[242,236,222],[230,222,206],[248,242,230],[220,212,198],[238,228,208],[234,232,226]]],
+    ['portugal_shops',8,4.4,1],
+    ['portugal_telha',5,5,0,canal],
+  ],
+  old:['portugal_pombaline','portugal_plain','portugal_azulejo','portugal_pombaline','portugal_plain','portugal_azulejo','portugal_plain','portugal_verandas'],
+  modern:['portugal_verandas','portugal_verandas','portugal_plain','portugal_verandas','portugal_azulejo'],
+  houses:['portugal_plain','portugal_plain','portugal_south','portugal_plain','portugal_azulejo'],
+  commerce:['portugal_pombaline','portugal_azulejo','portugal_lioz','portugal_pombaline'],
+  civic:['portugal_lioz'],
+  rear:'portugal_plain',
+  brick:'brick_warehouse',
+  cores:[[38.7135,-9.1395,3.2],[41.1475,-8.6115,1.9],[41.1365,-8.6125,.8],[40.2085,-8.4285,.9],[41.5505,-8.4235,.9],[41.4425,-8.2925,.6],[38.524,-8.893,.7],[40.641,-8.6535,.7],[40.659,-7.9115,.6],[39.744,-8.807,.81],
+    [32.6485,-16.9085,.9],[37.7405,-25.668,.7],[41.693,-8.828,.5],[38.6835,-9.158,.6],[37.0145,-7.935,.6,1],[38.6965,-9.4205,.5],[39.2365,-8.6855,.6],[39.6035,-8.414,1.01],[41.2955,-7.746,.5],[41.806,-6.757,.5],
+    [38.571,-7.909,.8,1],[38.6975,-9.206,.72,1],[38.8805,-7.163,.71,1],[37.1015,-8.673,.5,1],[37.126,-7.6495,.83,1],[38.7975,-9.3905,.4,1],[39.3605,-9.1575,.37,1],[38.0145,-7.8645,.86,1],[38.655,-27.2175,.6,1],[37.088,-8.251,.53,1],[37.189,-8.4385,.68,1],[37.6435,-7.6615,.37,1],[38.4435,-9.1015,.7,1],[38.444,-7.3795,.79,1]],
+  quarters:[[38.7105,-9.1375,330,['portugal_pombaline','portugal_pombaline','portugal_pombaline','portugal_azulejo'],[16,21]],            // the Baixa,
+    [38.711,-9.1422,230,['portugal_pombaline','portugal_azulejo','portugal_pombaline','portugal_pombaline'],[14,20]],                     // the Chiado,
+    [38.7125,-9.1305,400,['portugal_plain','portugal_plain','portugal_azulejo','portugal_plain','portugal_plain'],[7,13]],                // Alfama and Mouraria,
+    [38.7165,-9.134,280,['portugal_plain','portugal_plain','portugal_azulejo','portugal_plain'],[7,13]],
+    [38.7135,-9.146,300,['portugal_plain','portugal_azulejo','portugal_plain','portugal_pombaline'],[9,14]],                              // the Bairro Alto,
+    [38.7175,-9.166,550,['portugal_azulejo','portugal_plain','portugal_verandas','portugal_azulejo'],[10,16]],                            // Campo de Ourique
+    [41.1415,-8.6135,420,['portugal_azulejo','portugal_plain','portugal_azulejo','portugal_azulejo','portugal_plain'],[9,17]],            // Porto: Ribeira and Sé
+    [41.1485,-8.6115,900,['portugal_azulejo','portugal_plain','portugal_azulejo','portugal_pombaline']],
+    // Whitewash south of the Tagus, in Óbidos and in the islands.
+    ...[[38.571,-7.909,900],[37.0145,-7.935,600],[38.8805,-7.163,600],[37.1015,-8.673,600],[37.126,-7.6495,600],[39.3605,-9.1575,350],[38.0145,-7.8645,600],[37.088,-8.251,500],[37.189,-8.4385,500],[37.6435,-7.6615,400],[38.4435,-9.1015,450],[38.444,-7.3795,350],
+      [38.655,-27.2175,700],[37.7405,-25.668,700]].map(at=>[...at,['portugal_south','portugal_south','portugal_south','portugal_plain','portugal_south']])],
+  places:[[38.7131,-9.1609,50,'stone'],[38.715,-9.1277,60,'stone'],[38.7149,-9.1249,34,'stone'],[38.7126,-9.1535,75,'stone'],       // the Estrela, São Vicente, the Pantheon, parliament
+    [38.7077,-9.1978,75,'palace'],[38.7143,-9.1409,30,'stone'],[38.7148,-9.1398,35,'stone'],[38.7134,-9.1337,110,'castle'],         // Ajuda, Rossio station and theatre, the castle of São Jorge
+    [38.6936,-9.2057,20,'stone'],[38.7121,-9.1404,24,'ruin'],[38.6955,-9.2085,110,'stone'],[38.7425,-9.1452,50,'brick'],           // the Discoveries, the Carmo, the cultural centre, the bullring
+    [38.7059,-9.1446,45,'steel'],[38.7679,-9.0991,120,'steel'],                                       // Cais do Sodré, Oriente station
+    [41.1457,-8.6143,30,'stone'],[41.1428,-8.6111,42,'stone'],[41.1414,-8.6157,42,'stone'],[41.1455,-8.6099,45,'stone'],           // Porto: Clérigos, the cathedral, the Bolsa, São Bento,
+    [41.15,-8.6108,46,'stone'],[41.1589,-8.6307,45,'concrete'],[41.1476,-8.6163,26,'stone'],[41.1384,-8.6078,45,'stone'],         // city hall, Casa da Música, Carmo, Serra do Pilar
+    [39.6593,-8.8259,85,'stone'],[39.5483,-8.9799,90,'stone'],[38.937,-9.3264,130,'palace'],[38.7876,-9.3906,45,'palace'],[38.7976,-9.3907,35,'palace'],   // Batalha, Alcobaça, Mafra, Pena, Sintra
+    [39.6036,-8.4192,80,'stone'],[38.5717,-7.9067,34,'stone'],[40.2075,-8.4265,75,'palace'],[41.5499,-8.4269,42,'stone'],         // Tomar, Évora, the university of Coimbra, Braga
+    [41.5547,-8.377,30,'stone'],[41.7016,-8.8353,28,'stone'],[39.6323,-8.6723,55,'stone'],[41.4479,-8.2905,42,'castle'],[41.4465,-8.291,45,'palace'],   // Bom Jesus, Santa Luzia, Fátima, Guimarães
+    [38.69894,-9.17917,60,'low'],[38.7065,-9.13707,15,'low'],[38.7068,-9.1335,60,'low'],[38.70735,-9.1325,35,'low'],[41.14019,-8.6139,12,'low'],   // quays: Santo Amaro, the square, the ferries, Porto
+    [38.70824,-9.13197,12,'low'],[38.70827,-9.13321,12,'low'],[38.71426,-9.13266,10,'castle'],[38.4429,-9.1011,35,'castle'],                  // the river wall and its canopy, the medieval wall, the fort of Sesimbra
+    [38.7025,-9.2075,130,'concrete'],[38.69717,-9.20933,30,'concrete'],                               // Belém: the Restelo stadium, the pavilion of the royal barges
+    // 38 m and more needs a place.
+    ...churches('stone',[[38.7203,-9.1473,26],[38.7153,-9.1421,24],[38.7253,-9.15,14],[41.5485,-8.4333,16],[32.6483,-16.9082,24]]),   // Alves Machado, the sports museum, Marquês de Pombal, Braga, Funchal
+    [38.0174,-7.8655,18,'castle'],[37.1256,-7.652,12,'concrete']],                                                                   // the keep of Beja, the water tower of Tavira
+  age:.28,
+  tiled:[.92,.5,.95],
+  deck:'roof_gravel',
+  clay:true,
+  pitched:[620,21],
+},{
+  // France south of the set of Paris: Provence, the Riviera and Monaco, the
+  // Rhône from Lyon, Languedoc, Toulouse, Bordeaux, Corsica. The northern
+  // set, Spain and Italy come first and keep their side of the line. The
+  // Swiss side is drawn town by town (Natural Earth 1:10m, simplified).
+  id:'midi',
+  lands:[[[-2.6,46.8],[-.5,46.72],[1.5,46.45],[3,46.35],[4.6,46.55],[5.9,46.55],[6.118,46.583],[6.146,46.552],[6.064,46.471],[6.054,46.419],[6.15,46.362],[6.15,46.345],[6.127,46.28],[6.127,46.257],[6.09,46.246],[5.959,46.212],[5.983,46.171],[5.959,46.13],[6.028,46.148],[6.108,46.139],[6.15,46.142],[6.152,46.16],[6.172,46.163],[6.196,46.17],[6.197,46.18],[6.235,46.206],[6.285,46.222],[6.305,46.25],[6.262,46.257],[6.262,46.32],[6.214,46.315],[6.302,46.394],[6.547,46.457],[6.763,46.429],[6.789,46.395],
+      [6.75,46.346],[6.855,46.272],[6.85,46.255],[6.82,46.24],[6.766,46.152],[6.869,46.112],[6.851,46.05],[6.915,46.049],[6.988,45.993],[7.022,45.925],[6.95,45.7],[7.1,45.2],[6.8,44.9],[7.2,44.3],[7.75,44.15],[7.6,43.75],[7.45,43.5],[6.6,42.85],[3.4,42.9],[3.35,42.434],
+      [3.17,42.4],[2.5,42.3],[2,42.4],[1.74,42.49],[1.735,42.549],[1.765,42.563],[1.713,42.59],[1.722,42.61],[1.608,42.618],[1.543,42.649],[1.467,42.641],[1.429,42.595],[.6,42.6],[-.5,42.7],[-1.4,43],[-1.8,43.3],[-1.79,43.4],[-1.7,44.5],[-1.6,45.8]],
+    [[8.4,41.3],[9.15,41.32],[9.7,41.6],[9.8,42.6],[9.5,43.1],[9.2,43.1],[8.4,42.6]]],
+  cells:[
+    ['midi_nice',8.4,6.8,2,nicois],
+    ['midi_village',8,6,2,provence],
+    ['midi_marseille',8.4,6.8,2,calissanne],
+    ['midi_terraces',8,5.8,2,riviera],
+    ['midi_seaside',8.4,7.4,2,casino],
+    ['midi_palais',8,9,2,[[250,250,250],[244,238,226],[234,226,210],[250,246,236],[224,216,200],[240,230,212],[236,234,228]]],
+    ['midi_shops',8,4.4,1],
+    ['midi_canal',5,5,0,canal],
+  ],
+  old:['midi_marseille','midi_village','midi_nice','midi_marseille','midi_village','midi_seaside','midi_marseille','midi_village'],
+  modern:['midi_terraces','midi_terraces','midi_village','midi_terraces','midi_seaside'],
+  houses:['midi_village','midi_nice','midi_village','midi_village','midi_seaside'],
+  commerce:['midi_marseille','midi_seaside','midi_palais','midi_marseille'],
+  civic:['midi_palais'],
+  rear:'midi_village',
+  brick:'brick_warehouse',
+  cores:[[43.2965,5.376,2.6],[43.6995,7.2705,1.9],[43.551,7.014,1],[43.7385,7.4245,.9],[43.7755,7.5035,.7],[43.5808,7.1255,.6],[43.1225,5.9315,.9],[43.5285,5.449,.9],[43.949,4.8065,1],[43.837,4.3595,1],[43.6105,3.877,1.2],
+    [43.6035,1.4435,1.6],[44.8395,-.5765,2.2],[45.7635,4.8345,2.6],[42.6985,2.8955,.8],[45.19,5.729,1],[45.439,4.388,1],[45.779,3.0865,.9],[45.83,1.261,.9],[43.491,-1.475,.7],[43.4815,-1.5585,.95],[43.295,-.37,.7],
+    [41.9195,8.738,.8],[42.698,9.4505,.95],[43.343,3.2145,.7],[43.184,3.004,.6],[43.402,3.696,.6],[45.8995,6.1285,.6],[45.5655,5.9205,.6],[45.6485,.1555,.6],[46.16,-1.1515,.7],[44.9335,4.8915,.6],[44.0175,1.3545,.6],[43.928,2.1435,.6],
+    [43.6585,6.9235,.96],[43.6775,4.628,.7,1],[43.2125,2.353,.8,1],[43.272,6.6395,.5,1],[43.12,6.1285,.68,1],[43.175,5.6055,.5,1],[43.2145,5.538,.81,1],[43.4055,5.054,.88,1],[43.433,6.7365,.5,1],[43.7045,7.311,.5,1],[43.697,7.122,.52,1],[43.6635,7.1485,.4,1],
+    [41.3875,9.1595,.52,1],[42.5675,8.757,.52,1],[43.6415,5.097,.75,1],[45.184,.7215,.6,1],[43.71,7.2985,.63,1],
+    [43.9113,5.2002,.55,1],[43.9022,5.2927,.65,1],[43.8237,5.3072,.3,1],[43.8328,5.2064,.85,1],[43.764,5.3627,.65,1],[43.744,4.795,.5,1],[43.7281,7.3617,.75,1],[43.8467,6.2218,.65,1],   // villages of Provence,
+    [44.064,1.953,.55,1],[44.7992,1.6173,.25,1],[44.4648,1.6706,.95,1]],   // Cordes, Rocamadour, Saint-Cirq
+  quarters:[
+    ...[[43.697,7.2765,330,[13,19]],[43.7015,7.283,420,[12,18]],[43.7755,7.5045,520,[11,18]],[43.7045,7.311,350],[43.731,7.4225,260,[9,15]],[43.5505,7.0095,230,[7,13]],[43.5808,7.1265,350,[8,14]],[43.272,6.6395,450],[41.9195,8.738,500,[11,18]],[42.698,9.4505,600,[13,21]],[43.6585,6.9235,400,[11,17]]]
+      .map(([a,b,m,h])=>[a,b,m,['midi_nice','midi_nice','midi_village','midi_nice','midi_nice'],h]),          // the old towns of the coast and of Corsica
+    ...[[43.6965,7.2585,900],[43.708,7.268,900],[43.5515,7.0225,800],[43.739,7.4275,600],[43.4815,-1.5585,700]]
+      .map(at=>[...at,['midi_seaside','midi_seaside','midi_nice','midi_seaside','midi_marseille'],[14,22]]),    // hotels and villas of the season
+    [43.2988,5.3678,300,['midi_village','midi_nice','midi_village','midi_marseille','midi_village'],[8,14]],    // the Panier of Marseille
+    ...[[45.7615,4.8272,380],[45.7715,4.831,420]].map(at=>[...at,['midi_nice','midi_marseille','midi_nice','midi_village'],[14,21]]),   // the old town of Lyon, the Croix-Rousse
+    ...[[43.2955,5.38,1500],[44.8395,-.5765,1700],[43.6105,3.877,900],[45.7635,4.8345,1700]]
+      .map(at=>[...at,['midi_marseille','midi_marseille','midi_village','midi_marseille','midi_marseille']]),   // stone: Marseille, Bordeaux, Montpellier, Lyon
+    ...[[43.6035,1.4435,1300],[43.928,2.1435,600],[44.0175,1.3545,500]]
+      .map(at=>[...at,[['midi_village',toulouse],['midi_marseille',toulouse],'midi_village',['midi_village',toulouse],['midi_marseille',toulouse]]])],   // brick: Toulouse, Albi, Montauban
+  places:[[43.6971,7.2757,20,'stone'],[43.6955,7.2724,26,'stone'],[43.6963,7.2752,34,'stone'],[43.7033,7.2657,26,'stone'],[43.7038,7.2539,20,'brick'],   // Nice: cathedral, opera, prefecture, Notre-Dame, the Russian church,
+    [43.7014,7.2785,50,'stone'],[43.7197,7.2757,45,'ruin'],[43.7302,7.4226,30,'stone'],[43.7314,7.4202,55,'palace'],[43.7308,7.4254,38,'stone'],[43.7391,7.4278,55,'stone'],   // museum, arena; Monaco: cathedral, palace, aquarium, casino
+    [43.3043,5.3946,75,'stone'],[43.2942,5.3581,60,'stone'],[43.2901,5.3798,45,'stone'],[43.2955,5.3622,85,'castle'],[43.2968,5.361,42,'glass'],     // Marseille: Longchamp, Pharo, prefecture, Saint-Jean, MuCEM,
+    [43.2924,5.3638,110,'castle'],[43.2903,5.3655,30,'castle'],[43.2963,5.3699,22,'stone'],[43.3003,5.3677,45,'stone'],[43.3032,5.3807,62,'stone'],   // Saint-Nicolas, Saint-Victor, city hall, Charité, station,
+    [43.2613,5.3962,72,'concrete'],                                                                                                                                            // Le Corbusier's Cité Radieuse
+    [43.2839,5.3713,65,'castle'],[43.2993,5.36406,25,'low'],[43.30055,5.36459,25,'low'],[43.2798,5.326,60,'low'],                                   // the fort below the Garde, the vaults of La Major, If
+    [43.29464,5.37414,26,'steel'],[43.29498,5.37465,12,'steel'],[43.29449,5.37477,12,'steel'],[43.5496,7.0177,60,'low'],[43.55009,7.01709,12,'low'],   // canopies of the Old Port, the Rotonde Lérins
+    [43.6939,7.2596,60,'low'],[43.6941,7.2614,45,'low'],[43.6946,7.2698,35,'low'],[43.54992,7.0239,12,'low'],[43.54954,7.02538,12,'low'],[43.55122,7.01612,20,'low'],                                                                  // beach clubs of Nice and of the Croisette, the ferries of Cannes
+    ...[[43.5501,7.0213],[43.5499,7.0231],[43.5495,7.0245],[43.5491,7.0261],[43.5487,7.0273],[43.5482,7.0284],[43.5477,7.0296],[43.5471,7.0308],[43.5465,7.0321]].map(at=>[...at,60,'low']),
+    [43.5502,7.0102,30,'castle'],[43.551,7.0177,75,'concrete'],[43.5809,7.1284,38,'castle'],[43.1217,5.934,20,'stone'],[43.1245,5.9325,32,'stone'],                         // Cannes: Le Suquet, festival palace; Antibes; Toulon
+    [43.9508,4.8076,58,'castle'],[43.9516,4.8076,20,'stone'],[43.6778,4.631,72,'arch'],[43.8349,4.3596,72,'arch'],[43.8383,4.3562,18,'stone'],     // Avignon, the arenas of Arles and Nîmes, Maison Carrée
+    [43.6132,3.8742,42,'stone'],[43.6045,1.444,50,'brick'],[43.6084,1.4419,55,'brick'],[43.5999,1.4504,45,'brick'],[43.6036,1.4404,35,'brick'],[43.9285,2.1425,55,'brick'],    // Montpellier; Toulouse: Capitole, Saint-Sernin, cathedral, Jacobins; Albi
+    [43.2072,2.3632,50,'castle'],[43.2052,2.3629,25,'stone'],[42.6938,2.8959,65,'castle'],[42.7006,2.8972,30,'stone'],                                                                                   // Carcassonne, Perpignan
+    [44.8378,-.5778,55,'stone'],[44.8344,-.5654,40,'stone'],[44.8425,-.5741,45,'stone'],[44.842,-.5705,30,'stone'],[44.8408,-.5699,32,'stone'],                                                           // Bordeaux: cathedral, Saint-Michel, theatre, exchange
+    [45.7623,4.8225,45,'stone'],[45.7607,4.8274,36,'stone'],[45.759,4.8364,90,'stone'],[45.7677,4.8364,34,'stone'],[45.7674,4.8352,60,'stone'],[45.7668,4.8336,45,'stone'],     // Lyon: Fourvière, Saint-Jean, Hôtel-Dieu, opera, city hall, museum
+    [45.7787,3.0856,42,'stone'],[45.8289,1.2666,40,'stone'],[45.6489,.1515,32,'stone'],[45.1836,.7228,36,'stone'],[43.4905,-1.4773,32,'stone'],[41.9174,8.7379,18,'stone'],
+    ...churches('stone',[[43.2888,5.358,24],[43.8383,4.3604,30],[43.8365,4.356,28],[43.8397,4.364,30],[43.8357,4.3635,28],[44.8376,-.5766,14],[44.8354,-.5714,12],[45.1803,5.7217,20],[45.4411,4.385,24],[45.8925,6.1276,26],[46.1558,-1.1571,12],[43.2147,2.3504,16],[43.6435,5.0971,26],[43.69688,7.27369,10],[44.83436,-.56594,14],[43.53193,5.44704,12]]),
+    [45.1849,5.7354,14,'concrete']],   // more churches, the Tour Perret of Grenoble
+  age:.28,
+  tiled:[.9,.36,.95],
+  deck:'roof_gravel',
+  clay:true,
+  pitched:[620,21],
 },{
   // The Cyclades. Before Greece, whose outline surrounds them. Few houses
   // are measured, and two floors are the rule. An age above the limit of a
