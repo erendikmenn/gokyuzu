@@ -23,6 +23,9 @@ export function loadoutName(aircraftId, text) {
   return p ? nameOf(p) : readLoad(aircraftId, text) ? $t('Kendi seçimim') : bareName(aircraftId);
 }
 
+const armed = load => Object.values(load || {}).some(k => k && !storeOf(k).fuelKg);
+export const hasAmmo = (id, text) => armed(readLoad(id, text));
+
 const CSS = `
 .gkld { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 18px 20px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px;
   background: #0d141f; color: #e8f0fc; font: 500 14px/1.4 var(--gk-font, system-ui, sans-serif); overflow: auto; }
@@ -40,18 +43,26 @@ const CSS = `
 .gkld label.st b { text-align: center; padding: 6px 0; border-radius: 8px; background: rgba(255, 255, 255, .07); font-size: 13px; }
 .gkld select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: #162131; color: inherit; font: inherit; }
 .gkld label.bad select { border-color: #ff6b5e; }
-.gkld-same { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.gkld-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 24px; margin: 10px 0; }
+.gkld-same { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 .gkld-same input { width: 18px; height: 18px; }
+.gkld:not(.gkw-editor) { accent-color: #ff8250; }
+.gkld-same:has(:disabled) { color: #98a7ba; cursor: default; }
+.gkld-same:has(:checked:enabled).gkld-ammo { color: #ffb48e; }
 .gkld-sum { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; }
 .gkld-warn { min-height: 1.4em; margin-top: 8px !important; color: #ffb09f !important; }
 .gkld-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gkld-end .go { background: #ff6b3d; border-color: #ff6b3d; color: #1a0b04; font-weight: 700; }
 .gkld-end .go:disabled { opacity: .45; cursor: default; }
 @media (pointer: coarse) { .gkld button, .gkld select, .gkld-same { min-height: 44px; } }
+@media (max-height: 620px) {
+  .gkld:not(.gkw-editor) { scroll-padding-bottom: 66px; }
+  .gkld:not(.gkw-editor) .gkld-end { position: sticky; bottom: -18px; padding: 8px 0; background: #0d141f; border-top: 1px solid #ffffff20; }
+}
 @media (max-width: 520px) { .gkld { padding: 14px 12px; } .gkld-wings { gap: 6px 8px; } .gkld label.st { grid-template-columns: 26px minmax(0, 1fr); gap: 5px; } .gkld select { font-size: 12.5px; padding: 6px 4px; } }
 `;
 
-export function openLoadout({ aircraft, spec, text, rearm = false }) {
+export function openLoadout({ aircraft, spec, text, rearm = false, ammo, onAmmo }) {
   injectCSS('gk-loadout', CSS);
   const id = aircraft.id, stations = stationsOf(id), box = el('dialog', 'gkld', document.body), back = document.activeElement;
   if (rearm) box.classList.add('gkw-editor');
@@ -69,6 +80,7 @@ export function openLoadout({ aircraft, spec, text, rearm = false }) {
     b.addEventListener('click', () => { load = { ...p.load }; paint(); });
     buttons.set(b, writeLoad(p.load));
   }
+  const options = el('div', 'gkld-options', box);
   const wings = el('div', 'gkld-wings', box), left = el('div', null, wings), right = el('div', null, wings), middle = el('div', 'gkld-mid', wings);
   const picks = new Map();
   for (const s of [...stations].sort((a, b) => Math.abs(b.x) - Math.abs(a.x))) {
@@ -85,7 +97,7 @@ export function openLoadout({ aircraft, spec, text, rearm = false }) {
     });
     picks.set(s.id, { row, pick });
   }
-  const sameRow = el('label', 'gkld-same', box), tick = el('input', null, sameRow);
+  const sameRow = el('label', 'gkld-same', options), tick = el('input', null, sameRow);
   tick.type = 'checkbox'; tick.checked = same;
   el('span', null, sameRow, $t('İki kanat aynı'));
   tick.addEventListener('change', () => {
@@ -93,6 +105,16 @@ export function openLoadout({ aircraft, spec, text, rearm = false }) {
     if (same) for (const s of stations) if (s.side < 0) { const t = twin(s); if (t) { if (load[s.id]) load[t.id] = load[s.id]; else delete load[t.id]; } }
     paint();
   });
+  let infinite;
+  if (!rearm) {
+    const row = el('label', 'gkld-same gkld-ammo', options);
+    infinite = el('input', null, row);
+    infinite.type = 'checkbox';
+    infinite.checked = ammo === 'unlimited';
+    el('span', null, row, $t('Sınırsız mühimmat'));
+    el('b', null, row, '∞').setAttribute('aria-hidden', 'true');
+    row.title = $t('Tek kişilik serbest uçuşta füzeler, bombalar ve top mermileri tükenmez.');
+  }
   const sum = el('div', 'gkld-sum', box), warn = el('p', 'gkld-warn', box), end = el('div', 'gkld-end', box);
   warn.setAttribute('role', 'status');
   const no = el('button', null, end, $t('Vazgeç')), ok = el('button', 'go', end, rearm ? $t('Seçimi kullan') : $t('Tak'));
@@ -110,7 +132,8 @@ export function openLoadout({ aircraft, spec, text, rearm = false }) {
     el('span', null, sum, $t`Sürükleme: +%${Math.round(100 * loadDrag(id, load) / (spec.wingArea * (spec.aero.CD0Mach ? spec.aero.CD0Mach.y[0] : spec.aero.CD0)))}`);
     warn.textContent = over > 0 ? $t`${kg(over)} fazla: bu ağırlıkla kalkamaz` : bad.length ? $t`İstasyon ${bad[0].station}: buraya takılmaz`
       : stations.some((s) => s.side && load[s.id] !== load[twin(s)?.id]) ? $t('Tek yana takılan yük uçağı yana yatırmaz.') : id === 'f4' && !now ? $t('Hiçbir şey seçmezsen üç boş tank takılı kalır.') : '';
-    ok.disabled = over > 0 || bad.length > 0 || (rearm && !Object.values(load).some(k => k && !storeOf(k).fuelKg));
+    if (infinite) infinite.disabled = !armed(load);
+    ok.disabled = over > 0 || bad.length > 0 || (rearm && !armed(load));
   }
   paint();
   box.addEventListener('keydown', (e) => e.stopPropagation());   // (not on to the game; the menu listens before this and rests by shared.modalOpen; Esc closes the dialog by itself)
@@ -120,6 +143,7 @@ export function openLoadout({ aircraft, spec, text, rearm = false }) {
     ok.addEventListener('click', () => {
       const now = writeLoad(load), p = PRESETS[id].find((k) => writeLoad(k.load) === now);
       result = !now ? 'sade' : p ? p.id : now;
+      if (infinite && !infinite.disabled) onAmmo?.(infinite.checked ? 'unlimited' : 'limited');
       box.close();
     });
     box.addEventListener('click', (e) => { if (e.target === box) box.close(); });

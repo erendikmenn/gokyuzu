@@ -3799,6 +3799,8 @@ export const texts = {
   'Flare': 'Flares',
   'Yük': 'Load',
   'Mühimmat': 'Stores',
+  'Sınırsız mühimmat': 'Unlimited ammo',
+  'Tek kişilik serbest uçuşta füzeler, bombalar ve top mermileri tükenmez.': 'In solo free flight, missiles, bombs and gun rounds never run out.',
   'Sıradaki mühimmat': 'Next weapon',
   'Füze ateşle veya bomba bırak': 'Launch a missile or drop a bomb',
   'ATEŞ': 'FIRE',

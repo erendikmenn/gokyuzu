@@ -924,6 +924,10 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     loadBtn.type = 'button'; loadBtn.setAttribute('aria-haspopup', 'dialog');
     let loadMod = null;
     const askedStores = new URLSearchParams(location.search).get('stores');
+    const askedAmmo = new URLSearchParams(location.search).get('ammo');
+    const ammoChoices = new Map();
+    const ammoKey = id => `${STORE_KEY}.ammo.${id}`;
+    const ammoFor = id => ammoChoices.get(id) || (['limited', 'unlimited'].includes(askedAmmo) ? askedAmmo : storageGet(ammoKey(id))) || 'limited';
     const own = new Set();   // aircraft that keep their own load: chosen since, or the link's does not fit them
     const fitting = new Set();   // (asked already)
     const storesFor = (a) => (a && carriesStores(a.id, liveryFor(a)) ? (!own.has(a.id) && askedStores) || storageGet(storesKey(a.id)) || 'sade' : '');
@@ -934,6 +938,10 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (!text) { loadBtn.textContent = $t('Bu boyada takılmaz'); loadBtn.removeAttribute('aria-label'); return; }
       loadBtn.textContent = text === 'sade' ? (a.id === 'f4' ? $t('Boş tanklarla') : $t('Temiz')) : loadMod ? loadMod.loadoutName(a.id, text) : '…';
       loadBtn.setAttribute('aria-label', $t`Mühimmat: ${loadBtn.textContent}`);
+      if (ammoFor(a.id) === 'unlimited' && loadMod?.hasAmmo(a.id, text)) {
+        loadBtn.setAttribute('aria-label', loadBtn.getAttribute('aria-label') + ' · ' + $t('Sınırsız mühimmat'));
+        loadBtn.textContent = '∞ ' + loadBtn.textContent;
+      }
       loadBtn.textContent += ' ›';
       if (text !== 'sade' && !loadMod) openStores().then((m) => { if (m) paintStores(); });
       else if (text !== 'sade' && !fitting.has(a.id + text)) {   // (a link's, or one stored before a store's weight changed; the limit is in the aircraft's own chunk)
@@ -956,7 +964,13 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (!m || !def) { loadBtn.textContent = $t('Tekrar dene'); loadBtn.removeAttribute('aria-label'); return; }
       shared.modalOpen = (shared.modalOpen || 0) + 1;   // (the menu's keys rest: arrows, digits and Enter are the page's)
       let text = null;
-      try { text = await m.openLoadout({ aircraft: a, spec: def.spec, text: storesFor(a) }); } finally { shared.modalOpen = Math.max(0, (shared.modalOpen || 1) - 1); }
+      try {
+        text = await m.openLoadout({ aircraft: a, spec: def.spec, text: storesFor(a), ammo: ammoFor(a.id),
+          onAmmo(mode) {
+            ammoChoices.set(a.id, mode);
+            storageSet(ammoKey(a.id), mode);
+          } });
+      } finally { shared.modalOpen = Math.max(0, (shared.modalOpen || 1) - 1); }
       if (text) { storageSet(storesKey(a.id), text); own.add(a.id); }
       paintStores();
     });
@@ -1420,6 +1434,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const s = currentSpawn();
       const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares'), stores: storesFor(a) };
       if (online && online.room) result.online = online;   // (a room just opened; a button hands in its event)
+      else if (result.stores && result.stores !== 'sade' && ammoFor(a.id) === 'unlimited') result.ammo = 'unlimited';
       if (destination) result.destination = destination;
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();
