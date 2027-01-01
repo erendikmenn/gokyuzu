@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { surfaceFrame, placeSurface } from './surface-frame.js';
-import { archived,cityPrefix,radialCoverage,tileScale } from './city-density.js';
+import { archived,cityPrefix,radialCoverage,tileScale,weakCard } from './city-density.js';
 import { gradeBounds } from './grade-bounds.js';
 import { extendWalls, fitToGrade, followGrade, markWalls, settledSurface } from './building-grade.js';
 import { gameRoofs } from './game-roof.js';
@@ -268,6 +268,12 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       if(clock<e.next||performance.now()>=deadline)continue;
       refresh(e,deadline,96);
     }
+    // No building leaves the list nearer than 1450 m times the scale, so on a
+    // weak card the list may be 3 % late. A few tiles in each frame, the
+    // nearest first, or all of them would be sent to the card in the same one.
+    const slow=weakCard(ctx.quality?.deviceClass);
+    let turns=3;
+    const turn=slow?()=>turns-->0:null;
     let buildings=0,triangles=0,near=0,distant=0,drawn=0,farTriangles=0,culled=0,units=0;
     for(const e of visible) {
       const n=Math.min(e.ready,e.target);
@@ -278,7 +284,7 @@ export function gameCity(group,utm,getHeight,excluded,night,stats,uniforms,ctx={
       if(e.distant)e.mesh.geometry.setDrawRange(start,e.ends[n-1]-start);
       e.mesh.material=materials.select(e.near);
       e.mesh.castShadow=e.near&&!night&&!!ctx.quality?.cityShadows;
-      const skip=e.distant?0:radialCoverage(e,n,agl,e.scale);
+      const skip=e.distant?0:radialCoverage(e,n,agl,e.scale,slow?48*Math.min(1,e.scale):12,turn);
       const count=e.mesh.geometry.drawRange.count;
       const mask=skip?e.mesh.geometry.userData.visibility.mask:null;
       units+=roofs.update(e,n,mask,agl,scale,clock);

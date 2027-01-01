@@ -11,15 +11,17 @@ export function cityPrefix(total,range) {
   return Math.min(total,Math.max(keep,Math.ceil(total*Math.pow(inner/range,power))));
 }
 
-// The infill makes some towns several times as dense, which costs a weak card
-// its 60 frames per second. In such a tile it sees the small buildings from
-// less far: as many as a tile of 1600 would show, but never fewer than without
-// the infill. A quality that sees less far than this already keeps its range.
-const weak=new Set(['integrated','entry']),dense=1600;
+// A weak card cannot draw a dense town to the full range at 60 frames per
+// second. There a tile shows its small buildings from less far: of the infill
+// as many as a tile of 1600 would, and never more triangles than `solid`.
+// A quality that sees less far than this already keeps its range.
+const weak=new Set(['integrated','entry']),dense=1600,solid=32000;
+export const weakCard=deviceClass=>weak.has(deviceClass);
 export function tileScale(scale,{added,ends},deviceClass) {
-  if(!added||!weak.has(deviceClass))return scale;
-  const most=Math.max(dense,ends.length-added[0]);
-  return Math.min(scale,Math.max(1,scale)*Math.pow(most/ends.length,1/power));
+  if(!weak.has(deviceClass))return scale;
+  const n=ends.length,most=added?Math.max(dense,n-added[0])/n:1;
+  const share=Math.min(1,most,3*solid/ends[n-1]);
+  return Math.min(scale,Math.max(1,scale)*Math.pow(share,1/power));
 }
 
 // How many buildings of the skyline archive the first n of a tile stand for.
@@ -30,8 +32,12 @@ export const archived=({places},n)=>places&&n?places[n-1]:n;
 // Keep all three indices of each visible triangle adjacent in draw order.
 // Rebuild only from the first changed building. The prefix never references
 // unsampled terrain, and shadows see the same compact list as the camera.
-export function radialCoverage(entry,count,agl,scale) {
-  const {cameraX:x,cameraZ:z,mesh,anchors,ends,source}=entry;
+// The list holds for `step` metres of flight, or as long as `turn` says no.
+// Meanwhile the count may change: houses come and go at the end of the list,
+// measured from the same point, and nothing before them is written again.
+export function radialCoverage(entry,count,agl,scale,step=12,turn=null) {
+  let {cameraX:x,cameraZ:z}=entry;
+  const {mesh,anchors,ends,source}=entry;
   const g=mesh.geometry,attr=g.index,dst=attr.array;
   // An exclusion can be inside the normally permanent 160-building
   // prefix. Once compacted, keep tracking its original indices even if
@@ -43,19 +49,34 @@ export function radialCoverage(entry,count,agl,scale) {
     g.setDrawRange(0,ends[count-1]);
     return 0;
   }
-  if(old&&old.revision===revision&&old.ranks===ranks&&old.n===count&&old.scale===scale&&Math.abs(old.agl-agl)<8&&Math.abs(old.x-x)<12&&Math.abs(old.z-z)<12) {
+  const same=old&&old.revision===revision&&old.ranks===ranks&&old.scale===scale;
+  const held=same&&(Math.abs(old.agl-agl)<step*2/3&&Math.abs(old.x-x)<step&&Math.abs(old.z-z)<step||turn&&!turn());
+  if(held&&old.n===count) {
     g.setDrawRange(0,old.size);
     return old.rejected;
   }
-  const mask=old?.mask||new Uint8Array(entry.capacity),step=bins/ends.length;
+  const partly=held&&turn&&!filter;
+  if(partly) {
+    ({x,z,agl}=old);
+    if(count<old.n) {
+      for(let j=count;j<old.n;j++) {
+        if(old.mask[j])old.rejected--;
+        else old.size-=ends[j]-ends[j-1];
+      }
+      old.n=count;
+      g.setDrawRange(0,old.size);
+      return old.rejected;
+    }
+  }
+  const mask=old?.mask||new Uint8Array(entry.capacity),share=bins/ends.length;
   const {faces,places}=source;
   const h2=agl*agl,s2=scale*scale,stable=old?.n??count;
-  let first=Infinity,write=filter?0:ends[keep-1],rejected=0,run=-1;
-  for(let j=filter?0:keep;j<count;j++) {
+  let first=Infinity,write=partly?old.size:filter?0:ends[keep-1],rejected=partly?old.rejected:0,run=-1;
+  for(let j=partly?old.n:filter?0:keep;j<count;j++) {
     const dx=anchors[j*3]-x,dz=anchors[j*3+1]-z;
     const rank=!places?j:places[j]>(j?places[j-1]:0)?places[j]-1:4096;
     const tower=ranks&&rank<4096&&(ranks[rank>>>3]&(1<<(rank&7)));
-    const distant=j>=keep&&!tower&&dx*dx+dz*dz+h2>cut[(j*step)|0]*s2;
+    const distant=j>=keep&&!tower&&dx*dx+dz*dz+h2>cut[(j*share)|0]*s2;
     const off=(distant||(filter&&entry.hidden.has(j)))?1:0;
     if(j>=stable||mask[j]!==off) {
       if(first===Infinity)first=write;
