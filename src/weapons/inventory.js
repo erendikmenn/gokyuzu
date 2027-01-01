@@ -72,6 +72,8 @@ export function inventory(aircraft, text, restoring = false) {
     }).join(',') + (gun < MAGAZINE ? ',gun:' + (MAGAZINE-gun) : ''); },
     get gun() { return gun; },
     get canRearm() { return !selected || gun === 0; },
+    findType(test) { return types.findIndex(id => remaining(id) && test(id)); },
+    selectType(index) { if (index >= 0 && index < types.length) choose(index); },
     get lastType() {
       // Named presets can start in the middle of the station list.
       for (let i = 1; i <= types.length; i++) {

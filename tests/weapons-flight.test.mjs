@@ -26,7 +26,10 @@ const state = { stores, simHost, view, world, rig, def: { spec }, readyAt: 1, ca
 const group = hang(rig, 'f16', stores.load, gltf);
 const indices = group.levels.map(l => l.object.geometry.index.array.slice());
 let near = false;
-const weapons = createWeapons({ state, camera, scene, quality: {}, webgl: false, holy: () => near,
+let chart;
+state.navMap.setTargeting = handler => { chart = handler; };
+const loader = { async loadGLTF(url) { return {scene:await readScene(fileURLToPath(url))}; } };
+const weapons = createWeapons({ state, loader, camera, scene, quality: {}, webgl: false, holy: () => near,
   hud: { element: document.body, showMessage() {} }, audio: { play() {} } });
 const press = (code = 'Backspace', opts = {}) => window.dispatchEvent(new Ev('keydown', { code, ...opts }));
 assert.match(document.body.querySelector('.gkw-select').textContent,/MK 82.*×6/);
@@ -114,7 +117,30 @@ weapons.update(.01);
 assert.match(warning.textContent, /MÜHİMMAT BİTTİ/);
 assert.match(warning.textContent, /F9/);
 weapons.reset();
+// The chart may be used before takeoff or while the aircraft faces away.
+press('F7');
+assert.equal(stores.selected.id,'aim120c');
+state.navMap.isOpen = true;
+assert.ok(chart.available);
+assert.equal(await chart.pick(0,2000,()=>false),false,'cancelled chart operation');
+assert.ok(await chart.pick(0,2000,()=>true));
+assert.equal(stores.selected.id,'mk82');
+state.navMap.isOpen = false;
+weapons.update(.1);
+const marked = weapons.target;
+assert.ok(marked && chart.point === marked.point);
+press();
+assert.equal(stores.selected.count,6,'do not spend a store on a mark behind us');
+press('F7'); weapons.update(.05);
+assert.ok(!weapons.target && chart.point === marked.point);
+for(let i=0;i<3;i++) press('F7');
+weapons.update(.05);
+assert.equal(weapons.target,marked);
+chart.clear();
+assert.ok(!weapons.target && !chart.point);
+weapons.reset();
 weapons.dispose(); press();
+assert.equal(chart,null);
 assert.equal(stores.text, before);
 
 // A dropped store meets terrain, water or a solid object once. A protected sector stops it without a burst.

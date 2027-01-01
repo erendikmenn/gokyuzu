@@ -124,6 +124,14 @@ const CSS = `
 .gkn-map.over-wp { cursor: grab; }
 .gkn-map.over-rw, .gkn-map.over-leg { cursor: pointer; }
 .gkn-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.gkn-ground:not([hidden]) {position:absolute;top:10px;left:12px;display:flex;
+  align-items:center;gap:3px;background:#071316ec;border:1px solid #64756c;border-radius:4px;padding:2px;white-space:nowrap}
+.gkn-ground button {color:#ffcf83;cursor:pointer;border:0;background:transparent;padding:8px 10px;
+  font:700 12px var(--gk-mono);border-radius:2px}
+.gkn-ground button[aria-pressed=true] {background:#ffcf83;color:#0e171b}
+.gkn-ground button:focus-visible {outline:2px solid currentColor}
+.gkn-map:has(.gkn-ground:not([hidden])) .gkn-cur {top:56px}
+.gkn-map:has(.gkn-ground button[aria-pressed=true]) .gkn-cur {opacity:0}
 .gkn-ctl { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .gkn-ctl button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .14);
   background: rgba(8, 14, 26, .78); color: var(--gk-fg); cursor: pointer; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background .15s, border-color .15s; }
@@ -346,6 +354,70 @@ export function createNavMap({ hud, route }) {
   const zIn = mkCtl(ICON.plus, $t('Yakınlaştır')), zOut = mkCtl(ICON.minus, $t('Uzaklaştır'));
   el('hr', null, ctl);
   const bFollow = mkCtl(ICON.target, $t('Uçağı ortala ve takip et')), bFit = mkCtl(ICON.fit, $t('Tüm harita / rota'));
+  const ground = el('div','gkn-ground',mapEl);
+  const pick = el('button','gkn-pick',ground), remove = el('button','gkn-remove',ground,'×');
+  pick.type = remove.type = 'button';
+  remove.setAttribute('aria-label',$t('Yer hedefini kaldır'));
+  ground.hidden = true;
+  let targeting = null, picking = false, pickVersion = 0;
+  function showPick(message) {
+    const marked = targeting?.point;
+    ground.hidden = !targeting || (!targeting.available && !marked);
+    pick.setAttribute('aria-pressed',String(picking));
+    pick.textContent = message || (picking ? $t('Haritada hedef seç') : marked ? $t('Hedefi değiştir') : $t('Yer hedefi'));
+    remove.hidden = !marked;
+    dirty = true;
+    hud?.invalidateMinimap?.();
+  }
+  pick.addEventListener('click',()=>{
+    if (!isOpen || !targeting?.available || pick.disabled) return;
+    picking = !picking;
+    closePop();
+    if (picking && view.s < .028) {
+      const focus = targeting.point || flight.position;
+      api.lookAt(focus.x,focus.z,.035);
+    }
+    showPick();
+  });
+  remove.addEventListener('click',()=>{
+    if (!isOpen || !targeting?.point) return;
+    ++pickVersion;
+    pick.disabled = false;
+    targeting.clear();
+    picking = false;
+    showPick();
+  });
+  async function pickPoint(x,z) {
+    const v = ++pickVersion;
+    pick.disabled = true;
+    showPick($t('Eğitim hedefleri hazırlanıyor…'));
+    let result;
+    try { result = await targeting.pick(x,z,()=>v===pickVersion); }
+    catch (error) { console.warn('[map] target',error); }
+    if (v !== pickVersion) return;
+    pick.disabled = false;
+    picking = !result;
+    showPick(result ? null : $t('Uygun alan seç'));
+  }
+  function drawGround(c,X,Y,mini) {
+    const p = targeting?.point;
+    if (!p) return;
+    const r = mini ? 5 : 10;
+    c.save();
+    c.translate(X(p.x,p.z),Y(p.z,p.x));
+    c.strokeStyle='#16100d'; c.lineWidth=4;
+    c.strokeRect(-r,-r,r*2,r*2);
+    c.strokeStyle='#ffbd68'; c.lineWidth=2;
+    c.strokeRect(-r,-r,r*2,r*2);
+    c.fillStyle='#ffbd68';
+    c.fillRect(-2,-2,4,4);
+    if (!mini) {
+      c.font='800 13px '+MONO; c.textAlign='left'; c.textBaseline='middle';
+      c.strokeStyle='#16100d'; c.lineWidth=4;
+      c.strokeText('TGT',r+6,0); c.fillText('TGT',r+6,0);
+    }
+    c.restore();
+  }
   const cur = el('div', 'gkn-cur', mapEl);
   const hint = el('div', 'gkn-hint', mapEl);
   const touch = touchMode;   // (this map is made before the on-screen controls set html.gk-touch)
@@ -1052,7 +1124,7 @@ export function createNavMap({ hud, route }) {
       gesture = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), s0: view.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, wx: wx((a.x + b.x) / 2), wz: wz((a.y + b.y) / 2) };
       return;
     }
-    gesture = { mode: 'maybe', x0: px, y0: py, cx: view.cx, cz: view.cz, hit: hitTest(px, py), id: e.pointerId };
+    gesture = { mode: 'maybe', x0: px, y0: py, cx: view.cx, cz: view.cz, hit: picking ? null : hitTest(px, py), id: e.pointerId };
   });
   mapEl.addEventListener('pointermove', (e) => {
     const [px, py] = localXY(e);
@@ -1110,6 +1182,11 @@ export function createNavMap({ hud, route }) {
     if (e.type === 'pointercancel') return;
     if (g.mode === 'drag') { sel = { type: 'wpt', id: g.hit.id }; lastPanelKey = ''; return; }
     if (g.mode !== 'maybe') return;
+    // Ground selection consumes one tap without inserting or moving a waypoint.
+    if (picking) {
+      if (!pick.disabled) { const [px,py] = localXY(e); pickPoint(wx(px),wz(py)); }
+      return;
+    }
     // a click
     const h = g.hit;
     // (a click on the empty map while a popup is open only dismisses it; otherwise it adds a point — no popup, so a
@@ -1495,6 +1572,7 @@ export function createNavMap({ hud, route }) {
       }
       drawAircraft(ctx, px, py, frame.heading((f.heading || 0) * DEG) / DEG, 28, heli());
     }
+    drawGround(ctx,PX,PY,false);
     // north arrow + scale bars (km and NM)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
@@ -1581,6 +1659,7 @@ export function createNavMap({ hud, route }) {
     open(src = 'key') {
       if (isOpen || !flight) return;                     // only in flight (J is live in the menu too)
       isOpen = true;
+      if (targeting) showPick();
       if (!base && baseAsked && !baseLoading) baseName = '';
       // A failed HUD sheet can recover without moving the aircraft.
       // The terrain still deduplicates reads if one is in progress.
@@ -1619,6 +1698,7 @@ export function createNavMap({ hud, route }) {
     close() {
       if (!isOpen) return;
       isOpen = false;
+      picking = false; pick.disabled = false; ++pickVersion;
       reopened = false;
       noticeText?.disconnect();
       if (chartBox) chartBox.disconnect();
@@ -1706,6 +1786,13 @@ export function createNavMap({ hud, route }) {
     /** Test hook: client (page) coordinates of a world point on the open map. */
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + PX(x,z), y: r.top + PY(z,x) }; },
     /** A temporary display point, independent of the flight plan and autopilot. */
+    setTargeting(controller) {
+      targeting = controller;
+      picking = false;
+      pick.disabled = false;
+      ++pickVersion;
+      showPick();
+    },
     setReturnBase(base) {
       if (returnBase === base) return;
       returnBase = base;
@@ -1719,6 +1806,7 @@ export function createNavMap({ hud, route }) {
     drawMinimapOverlay(c, PX, PY, scale, size) {
       if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
       if (returnBase && flight?.position) drawReturnBase(c, returnBase, flight.position, PX, PY, size, size, true);
+      drawGround(c,PX,PY,true);
       if (refuel) refuel(c, PX, PY);
       others?.(c, PX, PY, false);
     },

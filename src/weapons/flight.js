@@ -75,10 +75,20 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   el('kbd', null, lock, 'F8');
   let gunMode = false;
   const usingGun = () => s.gun > 0 && (gunMode || !s.selected);
+  const surface = id => !powered(id) || id.startsWith('som');
   const mode = () => usingGun() ? 'gun' : !s.selected ? null : infrared(s.selected.id) ? 'ir' :
-    !powered(s.selected.id) || s.selected.id.startsWith('som') ? 'ground' : 'air';
+    surface(s.selected.id) ? 'ground' : 'air';
   const seeker = seekerAudio(audio);
-  const sight = createSight({ state, mode, scene, camera, hud, holy, loader, button: lock, blocked, announce,
+  const sight = createSight({ state, mode,
+    hasSurface: () => s.findType(surface) >= 0,
+    selectSurface() {
+      if (mode() !== 'ground') {
+        gunMode = false;
+        gun.stop();
+        s.selectType(s.findType(surface));
+        draw();
+      }
+    }, scene, camera, hud, holy, loader, button: lock, blocked, announce,
     onSound: locked => { if (!locked || !audio.radarLock?.()) audio.play('switch'); } });
   const target = () => sight.cycle();
   lock.addEventListener('click', target);
@@ -140,6 +150,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     if (blocked()) return;
     const f = state.view, p = f.position;
     if (sight.pending) return announce($t('Eğitim hedefleri hazırlanıyor…'), '', 'info', 1.2);
+    if (sight.outside) return announce($t('Hedef kayıtlı'),$t('Hedefe dön ve 6 km içine gir.'),'caution');
     if (sight.acquiring) return announce($t('Isı aranıyor'), 'IR · ACQ', 'info', .65);
     if (!s.selected && !usingGun()) return showEmpty();
     if (f.onGround) return announce($t('Emniyet'), $t('Yalnızca havada ateş edebilirsin.'), 'caution');
