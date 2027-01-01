@@ -33,6 +33,11 @@ const CSS = `
  .gkw-radio header {margin-bottom:3px;font-size:10px;gap:6px}
  .gkw-radio small:not(:empty){font-size:10px;padding-top:3px;margin-top:3px}
 }
+@media (orientation:landscape) and (max-height:440px) {
+ .gk-touch .gkw-radio:not([hidden]):has(small:not(:empty)) {
+   top:auto;bottom:calc(var(--gkx-arms-b) + 55px);max-width:42vw;line-height:1.23;
+ }
+}
 @media(max-width:490px) {
  .gkw-radio:not([hidden]) {max-width:78vw;left:50%;top:22%;transform:translateX(-50%)}
 }
