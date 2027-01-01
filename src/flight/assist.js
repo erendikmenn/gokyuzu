@@ -443,7 +443,7 @@ class FixedWingAssist {
     } else if (this.phase === 'ground' && !dead && (lever >= this.toPower - 0.03 || lever > 0.12 && this._rolls(world, ad.psi))) {   // (a lever up there is the player's own take-off: protected anywhere)
       this.phase = 'takeoff'; this.toSet = false; this.landedApp = false;
       this.rw = world && world.runways ? runwayUnder(world.runways, m._pos.x, m._pos.z, ad.psi) : null;
-    } else if (this.phase === 'takeoff' && (gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway)
+    } else if (this.phase === 'takeoff' && (dead ? gs < 0.3 && lever < 0.1 : gs < 2 && lever < 0.1 || gs < 25 && lever < this.toPower - 0.03 && !this._rolls(world))) this.phase = 'ground';   // (stopped, or taxied off the runway; given up: braked to a stop, past the end too)
     // ---- throttle: the first push goes to take-off power (once per roll; not with every engine out)
     if (this.phase === 'takeoff' && !dead && !this.toSet && lever < this.toPower - 0.03 && lever > this.lastLever && gs < 25 && this._rolls(world, ad.psi)) {
       this.toSet = true;
@@ -498,7 +498,7 @@ class FixedWingAssist {
           if (th > this.rotPitch + 0.5) o.pitch = Math.min(o.pitch, 0);
         }
       }
-      // every engine out: the take-off is given up, brakes to a stop. The lever stays the player's, and so does a pull that raises the nose
+      // every engine out: the take-off is given up, brakes to a stop. The lever stays the player's, and so does a pull (the brakes wait for it)
       if (dead && gs > 0.3 && this.gndT > 1 && o.pitch <= 0.15 && ad.theta < 3 * DEG) o.brake = 1;
     } else if (this.phase === 'rollout') {
       // idle once (ground spoilers / autobrake); wheel brakes for types without autobrake
