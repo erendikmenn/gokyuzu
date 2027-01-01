@@ -63,6 +63,7 @@ export async function fillRegion(renderer,encoder,atlas,id,{gentle=()=>false,liv
       if(gentle())for(let l=0;l<depth;l++) {
         await nextWrite(renderer);
         if(!(l?open():live()))return false;
+        atlas.writing=true;
         jobs.forEach((job,i)=>job.copyTo(atlas.textures[i],regionalLayer+l,{first:l,count:1}));
       } else jobs.forEach((job,i)=>job.copyTo(atlas.textures[i],regionalLayer));
     } else {
@@ -79,6 +80,7 @@ export async function fillRegion(renderer,encoder,atlas,id,{gentle=()=>false,liv
     }
     return true;
   } finally {
+    atlas.writing=false;
     for(const job of jobs)job.free();
     for(const t of whole)t.dispose();
     for(const b of bitmaps)b.close?.();

@@ -150,6 +150,8 @@ export function cityMaterials(ctx,night,stats,holder) {
         // Behind the loading screen wait for the country's set as well, and
         // before a better atlas replaces one which shows it already. In
         // flight the city comes first.
+        // A set half written is on the walls already: let it be finished.
+        if(atlas?.writing){await regionBusy;if(closed){release(next);return;}}
         const dressed=!!atlas?.region;
         if(below&&below===region&&(dressed||!ctx.playable)){
           let waiting=true;
