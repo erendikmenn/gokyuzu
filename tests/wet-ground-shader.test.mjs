@@ -68,10 +68,12 @@ for (const [what, fs, share] of [['runway', pave.fragmentShader, 0.5], ['land', 
   let depth = 0, e = at; do { if (fs[e] === '{') depth++; if (fs[e] === '}') depth--; e++; } while (depth);
   const block = fs.slice(at + 1, e - 1).replace(/[{}]/g, '');
   for (const [wet, sfSnow] of [[0, 0], [1, 0], ...(what === 'runway' ? [] : [[1, 1]])]) {
-    let asked = null; const material = { diffuseColor: [1, 1, 1], diffuseContribution: [1, 1, 1], roughness: 0.9, specularColor: [0.04, 0.04, 0.04], specularColorBlended: [0, 0, 0], specularF90: 1 };
+    let asked = null; const material = { diffuseColor: [1, 1, 1], diffuseContribution: [1, 1, 1], roughness: 0.9, specularColor: [0.2, 0.2, 0.2], specularColorBlended: [0, 0, 0], specularF90: 1 };
     run(block, { material, sfLandA: 1, sfSnow, vSfWorld: what === 'land' ? place.toArray() : [1, 2, 3], vWxz: [7, 8], tMacro: 0, vViewPosition: v, viewMatrix: M4(camera.matrixWorldInverse), cameraPosition: camera.position.toArray() }, { sfWetAt: (xz) => { asked = xz; return wet; }, texture2D: () => [0.5, 0.5, 0.5, 1] });
     assert.ok(Math.hypot(asked[0] - place.x, asked[1] - place.z) < 1e-6, `${what}: asks at ${asked}`);
     for (const k of ['diffuseColor', 'diffuseContribution']) assert.ok(Math.abs(material[k][0] - (1 - share * wet * (1 - sfSnow))) < 1e-9, `${what}: ${k} ${material[k][0]} at wet ${wet}, snow ${sfSnow}`);
+    const k = wet * (1 - sfSnow), near = (x, lo, hi = lo) => x >= lo - 1e-9 && x <= hi + 1e-9, { roughness: r, specularF90: f90, specularColor: [c], specularColorBlended: [b] } = material;
+    assert.ok(what === 'runway' ? (k ? near(r, 0.03, 0.2) && near(c, 0.03, 0.06) : near(r, 0.9) && near(c, 0.2)) && b === c : near(r, k ? 0.42 : 0.9) && near(f90, k ? 0.55 : 1), `${what}: sheen at wet ${wet}, snow ${sfSnow}: ${[r, f90, c, b]}`);
   }
 }
 console.log('PASS wet ground: asked at its place in the scene, darker by its share, snow left alone; the streak of a lamp runs towards the eye in every frame');
