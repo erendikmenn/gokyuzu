@@ -77,6 +77,7 @@ export function validCheckpoint(s) {
       !Number.isSafeInteger(s.t) || !range(s.t, 1, 8.64e15) || !isMapId(s.map) || !id(s.spawn) ||
       !AIRCRAFT.some((a) => a.id === s.aircraft && a.category !== 'helicopter') ||
       !(s.stores === undefined || (typeof s.stores === 'string' && /^[a-z0-9:,]{3,200}$/.test(s.stores))) ||
+      !(s.ammo === undefined || (s.stores && s.ammo === 'unlimited')) ||
       !(s.livery === '' || id(s.livery)) || !flag(s.night) || !flag(s.fuelUnlimited) ||
       !point(s,limit) || !range(s.lat, -90, 90) || !range(s.lon, -180, 180) || !range(s.y, 500, 30000) ||
       !range(s.speed, 30, 1100) || !range(s.heading, 0, 360) || !range(s.roll, -45, 45) ||
@@ -125,6 +126,7 @@ export function checkpoint(state) {
     ...(state.choice.map==='world' && {worldFields: MAPS.world.fields.map(f=>f.id)}),
     ...(state.choice.map==='world' && MAPS.world.utm?.frame && {worldFrame:MAPS.world.utm.frame}),
     ...(state.stores && { stores: state.stores.text }),   // (src/weapons/carry.js: its weight and tanks are in mass and fuel)
+    ...(state.stores?.unlimited && { ammo: 'unlimited' }),
     livery: state.livery?.spec?.id || '', night: !!state.night, fuelUnlimited: !!state.fuelUnlimited,
     x, y, z, ...localToLonLat(x, z), heading: f.heading, roll: f.roll, speed: f.airspeed,
     motion: [...f.quaternion.toArray(), ...f.velocity.toArray(), ...f.angularVelocity.toArray()],

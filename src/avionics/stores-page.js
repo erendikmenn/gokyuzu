@@ -28,7 +28,7 @@ export function createStoresPage(env, { colors: C, frame, title = 'SMS' }) {
   return (g, S) => {
     frame.blit(g);
     const load = S.spec && S.spec.load;
-    text(g, title === 'SMS' ? 'INV' : 'STORES', CX, 128, C.white, 'center', font(38));
+    text(g, (title === 'SMS' ? 'INV' : 'STORES') + (load?.unlimited ? ' ∞' : ''), CX, 128, C.white, 'center', font(38));
     if (!load || !load.list || !load.list.length) { text(g, 'NO STORES', CX, 500, C.green, 'center', font(48)); return; }
     if (of !== load) { of = load; places = placeStations(load.list); }
     for (const { e, x, y } of places) {

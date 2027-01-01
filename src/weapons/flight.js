@@ -40,6 +40,8 @@ const CSS = `
 export function createWeapons({ state, scene, camera, hud, audio, quality, holy, webgl, loader, rehang }) {
   const note = annunciator(hud), announce = note.show;
   let s = state.stores;
+  // Limit per-frame collision work without retiring earlier shots in flight.
+  const maxAirborne = quality.deviceClass === 'phone' ? 32 : 64;
   const fx = webgl ? createFx(scene, { quality, camera }) : null;
   const rounds = releasedStores({ scene, world: state.world, holy, fx, hit: (p, damage) => sight.hit(p, damage),
     obstructed(t) {
@@ -133,7 +135,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     showGun();
     const cannon = usingGun(), a = s.selected;
     name.textContent = cannon ? $t('TOP','weapon') : a ? shortName(a.name) : $t('Mühimmat bitti');
-    count.textContent = cannon ? '×' + s.gun : a ? '×' + a.count : '';
+    count.textContent = s.unlimited ? '∞' : cannon ? '×' + s.gun : a ? '×' + a.count : '';
     label.textContent = cannon || !a || powered(a.id) ? $t('ATEŞ') : $t('BIRAK');
     fire.title = cannon ? $t('Seri atış için basılı tut') : $t('Füze ateşle veya bomba bırak') + ' (Backspace)';
     bar.classList.toggle('empty', !a && !cannon);
@@ -179,9 +181,12 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       updateMagazine();
       return;
     }
+    if (s.unlimited && rounds.count >= maxAirborne) {
+      return announce($t('Atış için bekle'), $t`Havada ${maxAirborne} mühimmat var`, 'caution', 1.5);
+    }
     const locked = sight.lock;
     const what = shortName(s.selected.name), piece = s.take();
-    sync();
+    if (!s.unlimited) sync();
     rounds.launch(piece, f, s.gltf, locked);
     emptyNotice = !s.selected;
     announce(powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı'), what, 'info', 1.25);
@@ -192,7 +197,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       gunMode = false;
       draw();
       announce($t('Top mermisi bitti'), 'F9 · ' + $t('ÜSSE DÖN'), 'caution');
-    } else count.textContent = '×' + s.gun;
+    } else if (!s.unlimited) count.textContent = '×' + s.gun;
   }
   function key(e) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||

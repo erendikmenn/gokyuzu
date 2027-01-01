@@ -140,7 +140,36 @@ check('on all three maps, with every way to choose', Object.values(flown).every(
   await card('f4'); g.key('Enter'); await sleep(5);
   check('"Uç" takes the load along', g.choice?.stores === 'som', JSON.stringify(g.choice));
   g = await open('sf'); await card('f4'); await until(() => button().textContent === 'SOM ›');
-  check('the next visit has it still', button().textContent === 'SOM ›', button().textContent); stays = false;
+  check('the next visit has it still', button().textContent === 'SOM ›', button().textContent);
+  const edit = async () => {
+    button().click();
+    await until(() => boxes().length);
+    return boxes()[0].querySelector('.gkld-ammo').querySelector('input');
+  };
+  const ammo = await edit();
+  check('ammunition is limited by default', !ammo.checked && !ammo.disabled);
+  ammo.checked = true; press('Vazgeç'); await sleep(5);
+  const again = await edit();
+  check('cancel keeps the old supply', !again.checked);
+  again.checked = true; press('Tak'); await sleep(5);
+  check('unlimited is marked on the chosen load', button().textContent.includes('∞') && button().getAttribute('aria-label').includes('Sınırsız mühimmat'));
+  await card('kaan');
+  const empty = await edit();
+  check('a clean aircraft has no ammunition, and each aircraft keeps its own mode', empty.disabled && !empty.checked);
+  press('Vazgeç'); await sleep(5);
+  await card('f4'); g.key('Enter'); await sleep(5);
+  check('practice follows the selected load into flight', g.choice?.ammo === 'unlimited' && g.choice?.stores === 'som');
+  g = await open('sf'); await card('f4');
+  const remembered = await edit();
+  check('the next visit remembers practice', remembered.checked);
+  remembered.checked = false; press('Tak'); await sleep(5);
+  check('the pilot can return to limited ammunition', button().textContent === 'SOM ›');
+  g.key('Enter'); await sleep(5);
+  localStorage.setItem('gokyuzu-sf.menu.stores.f4', JSON.stringify('1:tank370,9:tank370'));
+  localStorage.setItem('gokyuzu-sf.menu.ammo.f4', JSON.stringify('unlimited'));
+  g = await open('sf'); await card('f4'); g.key('Enter'); await sleep(30);
+  check('tank-only loads stay outside practice', g.choice?.stores === '1:tank370,9:tank370' && !g.choice.ammo, JSON.stringify(g.choice));
+  stays = false;
 }
 // Opening an old world choice and switching to a helicopter and back
 // must use the same filtered list as clicking "Uç".

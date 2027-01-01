@@ -249,6 +249,12 @@ the ground. Both return a boolean in-thread. When the model runs in a worker, gr
 `await host.commandResult('rearm', load)` to receive that command's boolean before updating the cockpit and radio.
 A release keeps current fuel. Changing tanks caps it at the new capacity.
 
+Armed solo free flight can opt into unlimited ammunition. With `load.unlimited === true` the pilot
+can repeat the fitted stores in station order and fire the gun without depleting it. Releases leave
+the mounted list, store mass and drag unchanged and send no `stores` command. The cockpit shows ∞.
+Graphics recovery snapshots and v1 long-haul checkpoints keep `ammo: 'unlimited'` alongside `stores`.
+The absence of `ammo` means limited ammunition, including in older saves.
+
 Fixed-wing long-haul saves (v1) keep `ap.speed` as the effective IAS in m/s. In NAV, `ap.selected` is a boolean.
 Only a true value carries `ap.speedRequest`, the pilot's IAS before temporary limits. Older records omit both
 fields and follow the route speed, including Mach conversion. The saved altitude and any selected IAS apply
@@ -305,6 +311,9 @@ export function createMenu(container, { aircraft /* registry entries */, spawns 
 //  a mission result carries mission instead and always flies with real fuel, so does a challenge start from the menu
 //  (Günün inişi, Haftanın görevi); with unlimited fuel src/missions/ff-runtime.js runs no challenge: no personal best,
 //  nothing submitted, its panel says "Sınırsız yakıt: skor kaydedilmez")
+// A solo loadout can include stores and ammo: 'unlimited'. The loadout dialog remembers the
+// choice per aircraft in gokyuzu-sf.menu.ammo.<id>. A direct link may set ?ammo=unlimited.
+// Missions, duels and online rooms ignore this option.
 export function createLoadingScreen(container): { setProgress(p /*0..1*/, text), hide() }
 export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view, taxiReturn? } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
 // taxiReturn is true while ground ops holds a suspended trip after manual takeover.
