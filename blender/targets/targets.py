@@ -629,8 +629,8 @@ def platform(near, hurt, T):
     """A floating platform for the things of the land: a flat deck 76 m wide and 130 m long on eight columns; its pontoons are under water."""
     p, W, L = Part(), 38.0, 65.0
     steel, side, band = srgb('#9a9d98'), srgb('#5d6a70'), srgb('#6e3a30')
-    p.block(-W, W, -L, L, DECK - 2.2, DECK, side, T['ribs'], (8, 13, 1) if near else (3, 5, 1), True)
-    p.sheet((-W + 0.6, L - 0.6, DECK + 0.02), (W - 0.6, L - 0.6, DECK + 0.02), (W - 0.6, -L + 0.6, DECK + 0.02), (-W + 0.6, -L + 0.6, DECK + 0.02), 8 if near else 4, 13 if near else 7, steel, T['deck'])
+    p.block(-W, W, -L, L, DECK - 2.2, DECK, side, T['ribs'], (8, 13, 1) if near else (3, 5, 1), True, top=False)
+    p.sheet((-W, L, DECK), (W, L, DECK), (W, -L, DECK), (-W, -L, DECK), 8 if near else 4, 13 if near else 7, steel, T['deck'])
     for a in (-1, 1):
         x = a * 26
         for s in (-50, -17, 17, 50):

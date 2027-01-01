@@ -21,11 +21,11 @@ const PAIR = [['ship', 0, 0, 15], ['ship', 620, -410, 340], ['drone', 900, 1500,
 
 export const PLACES = [
   { id: 'hint', lat: -22, lon: 80, things: SEA },
-  { id: 'hint-platform', lat: -22.07, lon: 80.03, things: CAMP },
   { id: 'guney-atlas', lat: -28, lon: -22, things: PAIR },
-  { id: 'guney-atlas-platform', lat: -28.07, lon: -21.97, things: DEPOT },
   { id: 'atlas', lat: 41.5, lon: -17, things: SEA },
+  { id: 'atlas-platform', lat: 41.43, lon: -16.97, things: CAMP },
   { id: 'pasifik', lat: 23, lon: -122, things: PAIR },
+  { id: 'pasifik-platform', lat: 22.93, lon: -121.97, things: DEPOT },
   { id: 'guney-pasifik', lat: -30, lon: -100, things: SEA },
   { id: 'guney-pasifik-platform', lat: -30.07, lon: -99.97, things: COLUMN },
 ];

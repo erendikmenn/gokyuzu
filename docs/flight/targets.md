@@ -41,7 +41,8 @@ The test checks what the data in the repository can show:
 | 50 km | towns | Natural Earth: no villages, and some small towns are missing |
 | 30 km | airports | only where the airport data is at hand (not in CI) |
 
-That the places are sea is known from charts: the test does not check it.
+That the places are sea is known from charts: the test does not check it. They are far away: about 700 km from the nearest long runway
+(Porto) in the North Atlantic, 1,000 km in the Pacific and the South Pacific, 1,800 km and more in the others.
 
 ## In a flight
 
@@ -51,7 +52,7 @@ shows them, and an aircraft flies through them.
 | Distance | What happens |
 |---|---|
 | over 30 km | nothing: no download, no draw (the model file is let go 40 km from the last place) |
-| 30 km | the model file is loaded (3.3 MB) |
+| 30 km | the model file is loaded (3.5 MB) |
 | 15 km | one draw: the whole place in coarse models |
 | 4 km | the drone flies its circle |
 | 1.1 km | the near models in one draw, and the radar's dish, which turns |
