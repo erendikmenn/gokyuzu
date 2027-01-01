@@ -227,7 +227,7 @@ Two rounds, at most 1 fps apart. No Intel card was at hand; most of the players'
 
 ### 18. The full facades arrive in flight in small pieces (Windows, Radeon)
 
-On a slow line the cities start with small facades and take the full ones a few seconds into the flight. Each arrival had three long frames: 90 to
+On a slow line the cities start with small facades and take the full ones a few seconds into the flight. Each arrival had three long frames (one traced flight; the table below has others): 90 to
 97 ms after one array of 17.5 MB, 75 to 104 ms after two more in one frame, 66 to 69 ms after the country's set (8 layers of three arrays).
 
 `3f24dc1c`, `b756b480`. The pictures go to the card by rows of cells, are encoded and let go; an array is written level by level, each level whole; a
@@ -244,8 +244,8 @@ country's set is exchanged one cell a frame. `c8e2ba2b` is an older main, so oth
 Across a border, Kehl to Strasbourg, high, three flights each, `6cf47d9c` and `a19e4adf`: the exchange of the set was one frame of 72 to 80 ms in every
 flight, now none passes 50 (five of 44 to 48 ms in two of the flights, each after one cell). All frames over 50 ms 6 -> 1, peak 597 -> 496 MB.
 
-Paris again with `a19e4adf` was less clean: two frames of 51 ms at the change, and two of the three flights had more frames over 33 ms (16, 153 and
-45; the old version 20 to 26), the one of 153, also long after the change, with the card at 17.9 instead of about 15 ms. Not explained yet.
+Paris again with `a19e4adf` was less clean: two frames of 51 ms at the change, and more frames over 33 ms in two of the three flights (16, 153 and 45; the
+old version 20 to 26). The flight with 153 had them long after the change, too, with the card at 17.9 instead of about 15 ms. Not explained.
 
 The largest single write is 13.1 MB (level 0 of 50 layers); no frame over 44 ms followed one in the first Paris flights. The seven frames left there come
 at the same places in both versions; their causes are not known.
