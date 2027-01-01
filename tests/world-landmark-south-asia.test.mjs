@@ -31,7 +31,7 @@ function sound(m,detail,id) {
         const x=m.min.x+i*step+.013,z=m.min.z+j*step+.017;
         const u=((b.x-x)*(c.z-z)-(b.z-z)*(c.x-x))/area,v=((c.x-x)*(a.z-z)-(c.z-z)*(a.x-x))/area,w=1-u-v;
         if(u<0||v<0||w<0)continue;
-        const y=u*a.y+v*b.y+w*c.y,key=j*wide+i,list=top.get(key)??Object.assign([],{at:x.toFixed(1)+', '+y.toFixed(1)+', '+z.toFixed(1)});
+        const y=u*a.y+v*b.y+w*c.y,key=j*wide+i,list=top.get(key)??Object.assign([],{at:x.toFixed(1)+', '+z.toFixed(1)});
         list.push([y,tone,slope]);top.set(key,list);
       }
   }
@@ -39,7 +39,7 @@ function sound(m,detail,id) {
   for(const list of top.values()) {
     list.sort((p,q)=>q[0]-p[0]);
     const [p,q]=list;
-    if(q&&p[0]-q[0]<.02&&Math.hypot(p[2][0]-q[2][0],p[2][1]-q[2][1])<.02&&p[1].reduce((s,c,k)=>s+Math.abs(c-q[1][k]),0)>6){fights++;where??=list.at;}
+    if(q&&p[0]-q[0]<.02&&Math.hypot(p[2][0]-q[2][0],p[2][1]-q[2][1])<.02&&p[1].reduce((s,c,k)=>s+Math.abs(c-q[1][k]),0)>6){fights++;where??=list.at+' at '+p[0].toFixed(1)+' m';}
   }
   assert.ok(fights*step*step<3,id+(detail?'':' from afar')+' roofs in one plane over '+(fights*step*step).toFixed(0)+' square metres, first at '+where);
   // Parts: triangles joined at their corners. Each must touch the ground or
@@ -70,7 +70,7 @@ const sizes={
   'taj-mahal':[73,312,103],humayun:[47,98,98],'jama-masjid':[50.4,,],'qutub-minar':[72.5,14.3,14.3],'india-gate':[42,22,31],
   'lotus-temple':[40.8,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[26,46,22],csmt:[60,76,106],
   'taj-palace':[76,80,159],antilia:[173,,],badshahi:[60.5,,186],'minar-e-pakistan':[70,56,56],'mazar-e-quaid':[43,,],
-  'faisal-mosque':[90,282,163],'harmandir-sahib':[19.1,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
+  'faisal-mosque':[90,282,163],'harmandir-sahib':[17.1,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
   'jatiya-sangsad':[46.6,,],'lotus-tower':[350,82.8,82.8],boudhanath:[36,83,83],
 };
 for(const [id,[h,w,l]] of Object.entries(sizes))probe(id,(m,detail)=>{
@@ -163,6 +163,8 @@ probe('faisal-mosque',m=>{
 });
 probe('harmandir-sahib',m=>{
   close(m.roof(-43,0),.5,.1,'causeway');
+  close(m.roof(-2.9,0),17.1,.9,'dome over the western part');
+  assert.ok(m.roof(10.5,0)>9&&m.roof(10.5,4)<9,'half a hexagon to the east');
   assert.ok(m.roof(-40,20)===undefined&&m.roof(0,20)===undefined,'open water around');
 });
 probe('charminar',m=>assert.ok(m.hit([0,5,40],[0,0,-1])===undefined&&m.hit([40,5,0],[-1,0,0])===undefined,'four open arches'));

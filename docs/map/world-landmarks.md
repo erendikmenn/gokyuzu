@@ -498,7 +498,7 @@ Tabanlar ve yönler aynı sağlayıcının [20 Aralık 2026 kareleri](https://ti
 - [Pakistan Minaresi](https://en.wikipedia.org/wiki/Minar-e-Pakistan): yıldız biçimli 8 m kaide ve 62 m kule, toplam 70 m.
 - [Cinnah'ın Türbesi](https://en.wikipedia.org/wiki/Mazar-e-Quaid): 43 m, 4 m'lik platformun üstünde.
 - [Faysal Camii](https://en.wikipedia.org/wiki/Faisal_Mosque): minareler 90 m. Kaynaklar 79 ile 90 m arasında değişir, en yaygın olanı kullanıldı. Kabuk [ArchNet](https://www.archnet.org/sites/649)'te 40 m.
-- [Altın Tapınak](https://sgpc.net/sri-harmandir-sahib/): 12,3 m kenarlı tapınak, 20 m kenarlı platform. Batıdaki kapıdan geçit uzanır. Tepesi 19 m, [oran çalışmasındaki](https://sikhnet.com/files/atoms/files/%282%29GoldenTemple_Text_ThirdPhD.pdf) 8'e 12,5 ölçüsünden.
+- [Altın Tapınak](https://sgpc.net/sri-harmandir-sahib/): 12,3 m genişlik, ilk katın tavanı 8,15 m. Uzunluk OSM'den 20,7 m: doğu ucu yarım altıgendir, kubbe batı bölümünün üstündedir. Batıdaki kapıdan geçit uzanır. Tepesi tabandan 16,5 m, tavan ölçüsü ve fotoğraf oranından.
 
 ### Haydarabad, Kalküta, Dakka, Kolombo ve Katmandu
 

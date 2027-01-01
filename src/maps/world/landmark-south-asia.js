@@ -78,7 +78,7 @@ export function minarPakistan(m) {
   }
   // Ribs and rings stand before the dark well of the stairs.
   const prof=[[18,5.1],[28,4.1],[40,3.3],[52,2.8]],n=detail?10:8,core=detail?.84:1;
-  lathe(m,0,0,prof.map(([y,r])=>[y,r*core,detail?dark:concrete]),n,false);
+  lathe(m,0,0,prof.map(([y,r])=>[y,r*core,detail?dark:0xbdb9ae]),n,false);
   if(detail) {
     for(let i=0;i<n;i++)for(let j=1;j<prof.length;j++) {
       const a=(i+.5)*tau/n,at=([y,r])=>[r*.94*Math.sin(a),y,r*.94*Math.cos(a)];
@@ -171,36 +171,39 @@ export function faisalMosque(m) {
 }
 
 // The Golden Temple stands in its pool, on a causeway from the west (-X).
-// The shrine is 12.3 m wide on a platform of 20 m, its roof 10 m and its
-// finial 19 m above the water.
+// The shrine is 12.3 m wide and ends in half a hexagon to the east, where
+// steps lead to the water. The dome stands over its western part.
 export function harmandir(m) {
-  const {detail,box,night}=m,gold=night?glow(0xe9ad48):0xdca63a,deep=night?glow(0xa9701f):0xb07c22,pane=night?glow(0xffe2a0):0x5a4320;
+  const {detail,box,night}=m,gold=night?glow(0xe9ad48):0xdca63a,deep=night?glow(0xa9701f):0xb07c22,pane=night?glow(0xffe2a0):0x5a4320,X=-2.9;
   m.floodlight(0xffdf9c,(code,x,y)=>.55-.004*y);
-  box(0,-6,0,20,6.6,20,0xe5dfd2);
-  // Marble below, gilt copper above.
-  box(0,.6,0,12.3,3.8,12.3,marble);
-  box(0,4.4,0,12.3,5.5,12.3,gold);
-  // Steps to the water run round a bay of half a hexagon on the east side.
-  const bay=(r,y,top,col)=>prism(m,outwards([[6,-3.6-r],[8.4+r,-2-r*.6],[8.4+r,2+r*.6],[6,3.6+r]]),y,top,col);
-  bay(0,.6,4.4,marble);bay(0,4.4,9.2,gold);
-  box(0,4.2,0,13.6,.35,13.6,gold);box(0,9.5,0,13.4,.45,13.4,gold);
-  for(let i=0;i<4;i++) {
-    const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),o=i===1?8.4:6.15,p=wall(o*u,o*v,u,v),q=wall(6.15*u,6.15*v,u,v);
-    ogive(m,p,0,.7,2.5,3.2,.1,0xb9b2a4);ogive(m,p,0,.7,1.8,2.7,.18,pane);
-    panel(m,p,0,5.2,3.2,3.4,i===1?.1:.4,deep);panel(m,p,0,5.6,2.5,2.5,i===1?.16:.46,pane);
-    if(detail)for(const s of sides)for(const x of i===1?[4.9]:[3,4.9]){panel(m,q,s*x,5.5,1.1,2.7,.1,deep);panel(m,q,s*x,5.9,.7,1.8,.16,pane);panel(m,q,s*x,1.2,1,2.4,.08,0xcfc6b4);}
-    const c=a+tau/8;
-    chhatri(m,5.9*Math.sign(Math.sin(c)),9.95,5.9*Math.sign(Math.cos(c)),1.1,1.8,gold,gold,{rise:1.6,tip:1});
-    if(detail)for(let j=-3;j<=3;j++){const e=q(j*1.25,0,.1);onion(m,e[0],9.95,e[2],.32,.7,gold,{n:6,tip:.3});}
+  box(1.5,-6,0,26,6.6,20,0xe5dfd2);
+  const plan=o=>outwards([[X-6.15-o,-6.15-o],[X-6.15-o,6.15+o],[X+10+o*.4,6.15+o],[X+14.5+o,2.1+o*.4],[X+14.5+o,-2.1-o*.4],[X+10+o*.4,-6.15-o]]);
+  // Marble below, gilt copper above, its parapet 9.4 m over the floor.
+  prism(m,plan(0),.6,4.4,marble);
+  prism(m,plan(0),4.4,9.7,gold);
+  prism(m,plan(.6),4.2,4.55,gold);prism(m,plan(.5),9.5,9.95,gold);
+  const bay=(p,w,xs)=>{
+    ogive(m,p,0,.7,w*.78,3.2,.1,0xb9b2a4);ogive(m,p,0,.7,w*.56,2.7,.18,pane);
+    panel(m,p,0,5.2,w,3.4,.4,deep);panel(m,p,0,5.6,w*.78,2.5,.46,pane);
+    if(detail)for(const s of sides)for(const x of xs){panel(m,p,s*x,5.5,1.1,2.7,.1,deep);panel(m,p,s*x,5.9,.7,1.8,.16,pane);panel(m,p,s*x,1.2,1,2.4,.08,0xcfc6b4);}
+    if(detail)for(let j=xs.length?-3:-1;j<=(xs.length?3:1);j++){const e=p(j*(xs.length?xs.at(-1)/3.4:1.3),0,-.1);onion(m,e[0],9.95,e[2],.3,.7,gold,{n:6,tip:.3});}
+  };
+  bay(wall(X-6.15,0,-1,0),3.2,[3,4.9]);
+  bay(wall(X+14.5,0,1,0),2.6,[]);
+  for(const s of sides) {
+    bay(wall(X+1.9,s*6.15,0,s),3.2,[3,5,7]);
+    bay(wall(X+12.25,s*4.125,.669,s*.743),2.2,[]);
+    chhatri(m,X-5.5,9.95,s*5.5,1.1,1.8,gold,gold,{rise:1.6,tip:1});
+    chhatri(m,X+11.3,9.95,s*3.9,1.1,1.8,gold,gold,{rise:1.6,tip:1});
   }
-  box(0,9.95,0,7,2.5,7,gold);
-  if(detail)for(let i=0;i<4;i++){const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(3.5*u,3.5*v,u,v);for(const x of [-2.1,0,2.1])ogive(m,p,x,10.3,1.25,1.9,.08,pane);}
-  lathe(m,0,0,[[12.45,3.2],[13,3.3,gold]],detail?20:8,false);
-  onion(m,0,13,0,3.05,3.7,gold,{n:detail?20:8,tip:2.4,lotus:gold});
+  box(X,9.95,0,5.9,2,5.9,gold);
+  if(detail)for(let i=0;i<4;i++){const a=i*tau/4,u=Math.round(Math.sin(a)),v=Math.round(Math.cos(a)),p=wall(X+2.95*u,2.95*v,u,v);for(const x of [-1.8,0,1.8])ogive(m,p,x,10.2,1.05,1.5,.08,pane);}
+  lathe(m,X,0,[[11.95,2.55],[12.35,2.65,gold]],detail?20:8,false);
+  onion(m,X,12.35,0,2.45,3,gold,{n:detail?20:8,tip:1.85,lotus:gold});
   // Causeway and its gate, the Darshani Deori.
-  box(-41.4,-6,0,63.2,6.5,6.4,0xe8e2d5);
+  box(-42.2,-6,0,61.6,6.5,6.4,0xe8e2d5);
   for(const s of sides)for(let j=0;j<(detail?13:4);j++) {
-    const x=-11.5-j*(detail?4.9:18);
+    const x=-12-j*(detail?4.9:18);
     m.beam([x,.5,s*2.9],[x,3.4,s*2.9],.12,gold);
   }
   box(-77,-6,0,9,16,17,marble);
@@ -266,7 +269,7 @@ export function victoriaMemorial(m) {
     const x=0,p=wall(x,z,0,s);
     box(x,-5,z-s*4,18.6,24,8,white);
     if(detail){m.arch(...p(0,.5,.1),angle(p),8.6,13.6,pane,shade);panel(m,p,0,.5,8.6,5.2,.16,shade);for(const t of [-2.6,0,2.6])panel(m,p,t,.5,1.7,4.4,.22,pane);}
-    else ogive(m,p,0,.5,8.2,13.6,.1,pane);
+    else {panel(m,p,0,.5,8.2,9.6,.1,pane);m.face(pane,p(-4.1,10.1,.1),p(4.1,10.1,.1),p(2.6,13.1,.1),p(-2.6,13.1,.1));}
     if(detail)panel(m,p,0,17.6,18.6,.7,.4,shade);
     for(const t of sides)chhatri(m,t*7.4,19,z-s*4,1.6,2.4,white,white,{rise:2,tip:.8});
   }
