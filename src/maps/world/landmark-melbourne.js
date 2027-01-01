@@ -89,7 +89,7 @@ export function artsCentre(m) {
     if(i%(n/4)===n/8) {
       beam(a,d,.42,0xdfe0dc);
       // Each corner stands on a pair of feet on the terrace.
-      if(!j)for(const u of sides)beam(a,[a[0]*.84+u*1.6,6.2,a[2]*.84-u*1.6*Math.sign(a[0]*a[2])],.34,0xdfe0dc);
+      if(!j)for(const u of sides)beam(a,[a[0]*.86+u*1.5,6.2,a[2]*.86-u*1.6*Math.sign(a[0]*a[2])],.34,0xdfe0dc);
     }
   }
   // Lattice spire: four legs on a concave curve, braced crosswise.
