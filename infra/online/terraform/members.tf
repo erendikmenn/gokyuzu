@@ -22,7 +22,7 @@ resource "aws_cognito_user_pool" "members" {
   email_configuration {
     email_sending_account = "DEVELOPER"
     source_arn            = aws_sesv2_email_identity.mail.arn
-    from_email_address    = "=?UTF-8?B?${base64encode("İrtifa")}?= <${var.mail_from}@${var.mail_domain}>"
+    from_email_address    = "=?UTF-8?Q?=C4=B0rtifa?= <${var.mail_from}@${var.mail_domain}>"
   }
   verification_message_template {
     default_email_option = "CONFIRM_WITH_CODE"
