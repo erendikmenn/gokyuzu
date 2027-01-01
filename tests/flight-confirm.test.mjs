@@ -26,7 +26,15 @@ input.on('reset', source => {
 });
 input.on('menu', () => { count++; pending = ask('menu',state,audio); });
 const box = () => document.querySelector('dialog');
+let holds = 0;
+input.on('speedbrakeHold', () => holds++);
+const throttle = input.state.throttle;
+for (const code of ['KeyX','KeyK']) window.dispatchEvent({type:'keydown',code});
 key('KeyR');
+for (let i = 0; i < 10; i++) input.update(.1, state.paused && !!shared.modalOpen);
+for (const code of ['KeyX','KeyK']) window.dispatchEvent({type:'keyup',code});
+assert.equal(input.state.throttle, throttle);
+assert.equal(holds,0);
 assert.match(box().textContent,/yeniden başlatılsın/);
 assert.ok(state.paused && shared.modalOpen);
 assert.equal(document.activeElement,box().querySelector('button'));
@@ -59,3 +67,25 @@ state.halted = true;
 assert.equal(await ask('reset',state,audio),false);
 assert.equal(box(),null);
 console.log('PASS R and Tab require a choice, keep existing pauses, block repeats and restore sound');
+
+// Pad presses made in the dialog must not take effect when the simulation resumes.
+const pad = { index:0, id:'test', connected:true, mapping:'standard', axes:[0,0,0,0],
+  buttons:Array.from({length:17}, () => ({pressed:false,value:0})) };
+Object.defineProperty(globalThis,'navigator',{value:{getGamepads:() => [pad]},configurable:true});
+const controls = createInput(null);
+let resets = 0;
+controls.on('reset', () => resets++);
+controls.setThrottle(.25);
+controls.update(.1);
+pad.buttons[7] = pad.buttons[8] = {pressed:true,value:1};
+for (let i = 0; i < 10; i++) controls.update(.1,true);
+assert.equal(controls.state.throttle,.25);
+pad.buttons[7] = {pressed:false,value:0};
+controls.update(.1);
+assert.equal(resets,0);
+pad.buttons[8] = {pressed:false,value:0};
+controls.update(.1);
+pad.buttons[8] = {pressed:true,value:1};
+controls.update(.1);
+assert.equal(resets,1);
+console.log('PASS a gamepad held during confirmation sends no delayed reset or throttle change');

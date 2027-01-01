@@ -268,7 +268,12 @@ export function createInput(target = globalThis.window) {
     return pad;
   }
 
-  function readGamepad(dt) {
+  function rememberButtons(buttons) {
+    gpPrev.length = buttons.length;
+    for (let i = 0; i < buttons.length; i++) gpPrev[i] = buttons[i].pressed;
+  }
+
+  function readGamepad(dt, frozen = false) {
     // navigator.getGamepads() costs a snapshot of every pad per call: before the page has seen a pad (the
     // 'gamepadconnected' event, which browsers fire with the first input from a pad; getGamepads() lists nothing
     // before that either) it is asked once a second, not every frame
@@ -284,6 +289,9 @@ export function createInput(target = globalThis.window) {
     gamepadConnected = !!pad;
     if (pad) padSeen = true;
     if (!pad) { gpPrev.length = 0; return null; }
+    // Consume edges while the confirmation owns the controls. No delayed
+    // reset, flare or throttle movement when the player cancels.
+    if (frozen) { rememberButtons(pad.buttons); padFlare = false; return null; }
     // A joystick or wheel the browser has no standard layout for: its third and fourth axes are as often a throttle or
     // pedals that rest at one end (full rudder, a throttle that runs away), so only the stick's two count, and of those
     // none that is at an end when first read (a wheel with its pedals there), until it has stood in the middle for a second
@@ -310,9 +318,7 @@ export function createInput(target = globalThis.window) {
     // gpPrev takes this refresh's buttons.)
     if (edge(GP.A)) { padFlare = flareKey(); if (padFlare) flareTap = true; lastKind = 'pad'; }
     if (!pressed(GP.A)) padFlare = false;
-    const bs = pad.buttons;
-    gpPrev.length = bs.length;
-    for (let i = 0; i < bs.length; i++) gpPrev[i] = bs[i].pressed;
+    rememberButtons(pad.buttons);
     if (Math.abs(ax(0)) + Math.abs(ax(1)) + rt + lt > 0.3) lastKind = 'pad';
     return {
       flare: padFlare,
@@ -333,8 +339,9 @@ export function createInput(target = globalThis.window) {
     }
   }
 
-  function update(dt) {
+  function update(dt, frozen = false) {
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
+    if (frozen) { readGamepad(dt, true); return; }
     clock += dt;
     // Tap toggles immediately. A long press applies until released even
     // when its first edge retracted a previously deployed speedbrake.
