@@ -5,8 +5,9 @@
 //   await client.enter({ room | create: { map, night, spawn }, name, aircraft, mode })   → the welcome; rejects with { why }
 //   client.send(state)  client.setMode(mode)  client.setStores(text)  client.leave()      (text: src/weapons/carry.js; '' for nothing)
 //   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
-//   client.on('players' | 'states' | 'link' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
-//   client.players, slot, room, rtt (ms), bytes { in, out }
+//   client.on('players' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
+//   client.report(numbers)                  what this page measured (protocol.js REPORT)
+//   client.players, slot, room, rtt (ms), lines [ms by slot], bytes { in, out }
 import { VERSION, STATE, STATES, PING, RECORD, HOLD_MS, writeState, readState } from './protocol.js';
 
 const KEY = 'gokyuzu.online';
@@ -23,7 +24,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
 
   const client = {
-    players: [], slot: -1, room: null, link: 'new', why: null, rtt: null, bytes: { in: 0, out: 0 },
+    players: [], slot: -1, room: null, link: 'new', why: null, rtt: null, lines: [], bytes: { in: 0, out: 0 },
     on(type, f) { (handlers[type] ||= []).push(f); },
     enter(wish) {
       me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token };
@@ -56,6 +57,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       me.stores = stores;                             // (told again with every entry)
       if (client.link === 'on') ws.send(JSON.stringify({ type: 'stores', stores }));
     },
+    report(numbers) { if (client.link === 'on' && ws.readyState === 1 && ws.bufferedAmount <= OWED) ws.send(JSON.stringify({ type: 'report', ...numbers })); },
     leave() {
       if (client.room) remember(null);               // (never let in: the place kept for this tab is still its own)
       if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'leave' })); }
@@ -83,7 +85,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       client.bytes.in += e.data.byteLength;
       const v = new DataView(e.data), kind = v.getUint8(0);
       if (kind === STATES) { const list = []; for (let i = 0, n = v.getUint8(1); i < n; i++) list.push(readState(v, 2 + i * RECORD)); say('states', list); }
-      else if (kind === PING) { const ms = (performance.now() - v.getUint32(1, true) / 10) ; client.rtt = client.rtt === null ? ms : client.rtt + (ms - client.rtt) * 0.25; }
+      else if (kind === PING) { const ms = (performance.now() - v.getUint32(1, true) / 10) ; client.rtt = client.rtt === null ? ms : client.rtt + (ms - client.rtt) * 0.25; say('rtt', ms); }
     };
     s.onclose = (e) => {
       if (ws !== s) return;
@@ -113,6 +115,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       const mine = m.players.find((p) => p.slot === client.slot);
       if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);
+    } else if (m.type === 'lines') { client.lines = Array.isArray(m.ms) ? m.ms : []; say('lines', client.lines);
     } else if (m.type === 'no') {
       if (waiting) waiting(fail(m.why));
       else if (m.why === 'wait') say('refused', m.why);

@@ -17,6 +17,7 @@ import { beforeGoing } from '../core/leave.js';
 import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
 import { createCrafts } from './crafts.js';
+import { createReport } from './report.js';
 import { createSendClock, createTrack } from './track.js';
 import { inviteUrl, reachable } from './where.js';
 import { sharedLoad } from '../weapons/carry.js';
@@ -132,6 +133,11 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     }
     panelAt = -1; navMap.setOthers(others.size ? chart : null); hud.invalidateMinimap?.();
   }
+  /** How long the others' records are under way: half of their line there and back, and half of this one. */
+  function ways() {
+    const own = client.lines[client.slot];
+    for (const [slot, o] of others) { const ms = client.lines[slot]; if (Number.isFinite(own) && Number.isFinite(ms)) { o.ms = ms; o.track.way = (own + ms) / 2000; } }
+  }
   const say = (text) => { if (hud.mode !== 'off') hud.showMessage(text, 2500); };
   function drop(slot) { const o = others.get(slot); if (!o) return; o.tag.remove(); o.row.remove(); others.delete(slot); }
 
@@ -154,6 +160,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     if (open) toggle();      // (it lies over the stick on a phone)
     hud.showMessage($t`${o.player.name} ile yan yanasın`, 2000);
   }
+  const report = createReport({ client, others });
   const clock = createSendClock(), nextEpoch = () => { mine.epoch = (mine.epoch + 1) & 255; sentAt = -1; };
   const airborne = (o) => o.track.newest && !(o.track.newest.flags & (FLAG.ground | FLAG.crashed));
 
@@ -173,6 +180,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   client.on('players', people_);
   client.on('states', (list) => { const now = performance.now() / 1000; for (const s of list) { const o = others.get(s.slot); if (o) o.track.push(s, now); } });
+  client.on('lines', ways);
   client.on('refused', () => hud.showMessage($t('Biraz sonra yeniden değiştirebilirsin'), 1500));
   client.on('link', (link) => {
     root.dataset.link = link; panelAt = -1; if (link !== 'on') known = null;
@@ -215,7 +223,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     const h = (state.view.heading || 0);
     for (const o of others.values()) {
       const p = o.player, t = o.track.newest, found = clear(o);
-      o.what.textContent = [MODE_TEXT[p.mode].short(), !p.here ? $t('bağlantısı koptu') : !t ? $t('yükleniyor') : t.flags & FLAG.away ? $t('beklemede') : o.track.link !== 'live' ? $t('bağlantısı zayıf') : found ? far(o.d) : ''].filter(Boolean).join(' · ');
+      o.what.textContent = [MODE_TEXT[p.mode].short(), !p.here ? $t('bağlantısı koptu') : !t ? $t('yükleniyor') : t.flags & FLAG.away ? $t('beklemede') : o.track.link !== 'live' ? $t('bağlantısı zayıf') : found ? far(o.d) : '', p.here && o.ms !== undefined ? `${Math.max(1, Math.round(o.ms))} ms` : ''].filter(Boolean).join(' · ');
       o.arrow.textContent = found ? '↑' : '';
       if (found) o.arrow.style.transform = `rotate(${Math.atan2(o.pose.pos.x - state.view.position.x, state.view.position.z - o.pose.pos.z) * 180 / Math.PI - h}deg)`;
       o.go.style.display = found && airborne(o) && state.def.spec.category !== 'helicopter' ? '' : 'none';
@@ -308,6 +316,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         }
         for (const o of order) { const t = isTarget(o.player) ? far(o.d) : ''; if (o.tagText !== t) { o.tagFar.textContent = o.tagText = t; o.w = touch() ? 14 + 5.9 * (o.player.name.length + t.length) : 20 + 7.4 * (o.player.name.length + t.length); } }
       }
+      report.frame(at);
       stack(dt, H);
       crafts.update(dt, list, camera, own, H, !flying);
       const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)

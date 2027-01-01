@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { attachOnline, admitted, homeAddress, byHome, fromHome, isLocal, localHost } from '../infra/online/server.mjs';
 import { createClient } from '../src/online/client.js';
+import { VERSION } from '../src/online/protocol.js';
 import { onlineHere } from '../src/online/where.js';
 
 // ---- who is let in
@@ -76,12 +77,12 @@ await until(() => c.link === 'off', 'off again'); await until(() => c.link === '
 c.leave(); mid.close();
 
 // ---- what would have ended the server ends one line at most
-const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: 1, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
+const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: VERSION, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
 assert.equal(JSON.parse((await once(bad, 'message'))[0]).why, 'gone'); bad.close();
 
 // ---- frames: size, compression, a line that was told to go, silent ones, too many from one address
 const line = async (at = url, o) => { const s = new WebSocket(at, o); s.on('error', () => {}); s.on('message', (d, binary) => { if (!binary) (s.texts ||= []).push(JSON.parse(d)); else (s.bins ||= []).push(d); }); await once(s, 'open'); return s; };
-const entry = (o) => JSON.stringify({ type: 'enter', version: 1, name: 'Ada', aircraft: 'f16', mode: 'unarmed', ...o });
+const entry = (o) => JSON.stringify({ type: 'enter', version: VERSION, name: 'Ada', aircraft: 'f16', mode: 'unarmed', ...o });
 const big = await line(); assert.equal(big.extensions, '', 'no compression'); big.send(Buffer.alloc(3000)); assert.equal((await once(big, 'close'))[0], 1009, 'over 2 KB');
 const watch = await line(); watch.send(entry({ create: { map: 'sf', night: false, spawn: 'x' } })); await until(() => watch.texts?.[0], 'in');
 const loud = await line(); loud.send(entry({ room: watch.texts[0].room })); await until(() => loud.texts?.[0], 'in');

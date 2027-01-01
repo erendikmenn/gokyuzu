@@ -1,21 +1,31 @@
 // The online room's messages: one module for both sides, like src/net/names.js (the page, and infra/online/ on the server).
 //
 // Everything that happens now and then (coming, going, names, choices) is a JSON text message. Where an aircraft is goes
-// 30 times a second as a fixed binary record of RECORD bytes, little endian:
+// 60 times a second as a fixed binary record of RECORD bytes, little endian:
 //   client → server   [ STATE, record ]
 //   server → client   [ STATES, count, record × count ]      the records that came in since the last tick, one per player
 //   both ways         [ PING, u32 ]                           the server sends it back as it is
 // A record's place is in centimetres of the map's own frame (every player of a room flies on the same map), its time in
 // tenths of a millisecond of the sender's flight clock: at 250 m/s one whole millisecond would already be 25 cm.
-export const VERSION = 1;
+export const VERSION = 2;
 export const MAX_PLAYERS = 8;
-export const SEND_HZ = 30;
+export const SEND_HZ = 60;
 export const HOLD_MS = 30000;          // a lost connection's place is kept this long
 export const MODES = ['unarmed', 'armed', 'ghost'];
 export const ROOM_MAPS = ['sf', 'ist', 'tr'];   // (World's grid belongs to each flight: two players' x and z cannot be compared there)
 export const AIRCRAFT = ['a320neo', 'b737', 'f16', 'f22', 'uh60', 'nf5', 'kaan', 'f35', 'f4'];   // = src/sim/schema.js AIRCRAFT_IDS
 export const ROOM_RE = /^[A-Za-z0-9_-]{22}$/;    // 128 random bits
 export const PATH = '/online';
+export const LINES_MS = 2000;          // the server tells everybody how long each player's line takes, there and back ({ type: 'lines', ms: [by slot] })
+export const REPORT_MS = 10000;        // what a page measured goes to the server this often ({ type: 'report', … }: REPORT)
+/** What a report may hold, and the most each number can be. */
+export const REPORT = {
+  rtt50: 60000, rtt95: 60000, rttMax: 60000, jitter: 60000,       // ms
+  behind50: 10000, behind95: 10000, uneven95: 10000, guess95: 10000,   // ms: the others' aircraft as drawn
+  weak: 1000, lost: 1000, cuts: 1000, missing: 100,                // times somebody stood still on the screen or went, own line down, % of the others' records that never came
+  fps: 1000, frame95: 60000, frameMax: 60000, slow: 100000, hidden: 100,   // frames a second, ms, frames over 50 ms, % of the time
+  others: 8, near: 1e7, inKB: 1e6, outKB: 1e6,
+};
 
 export const STATE = 1, STATES = 2, PING = 3;
 export const RECORD = 36;

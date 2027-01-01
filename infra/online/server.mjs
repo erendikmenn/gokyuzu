@@ -2,15 +2,17 @@
 // home network. Nobody else is let in: the address a connection comes from has to be a private one, and so has the one the page
 // was opened at (a page of the internet cannot reach the room through a visitor's browser, nor by a name that points here).
 //
-//   attachOnline(httpServer)  →  { handle(req, res) → true when it was a request for the rooms, rooms, close() }
+// log (metrics.mjs createLog): what happens and how each line does is written down; nothing is without it.
+//
+//   attachOnline(httpServer, { log })  →  { handle(req, res) → true when it was a request for the rooms, rooms, close() }
 import net from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer } from 'ws';
 import { PATH } from '../../src/online/protocol.js';
 import { createRooms } from './room.mjs';
 
-export const TICK_HZ = 60;
-const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, OWED = 1 << 20, GOING_MS = 2000;
+export const TICK_HZ = 120;
+const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, RTT_MS = 1000, RTTS = 8, OWED = 1 << 20, GOING_MS = 2000;
 
 const local = new net.BlockList();
 for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);
@@ -65,8 +67,8 @@ export function admitted(req, cards) {
 
 const isLoopback = (a) => a === '::1' || String(a).startsWith('127.');
 
-export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, ...options } = {}) {
-  const rooms = createRooms(options), perIp = new Map();
+export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, log = null, ...options } = {}) {
+  const rooms = createRooms({ ...options, ...(log && { log: log.event }) }), perIp = new Map();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false, clientTracking: true });
   server.on('upgrade', (req, socket, head) => {
     const ip = req.socket.remoteAddress;
@@ -80,24 +82,31 @@ export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, ...
       socket.setNoDelay(true);
       perIp.set(ip, (perIp.get(ip) || 0) + 1);
       let alive = true;
-      const link = rooms.open({ ip, send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else ws.send(data); }, close: (code) => { ws.close(code); if (code === 1008) setTimeout(() => ws.terminate(), GOING_MS).unref(); }, waiting: () => ws.bufferedAmount });
+      const rtts = [];      // ms, the newest ones: the quickest of them is the line's own, the rest had to wait somewhere
+      const conn = { ip, rtt: () => (rtts.length ? Math.round(Math.min(...rtts) * 10) / 10 : null), send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else { ws.send(data); log?.bytes(conn, 'out', data.length); } }, close: (code) => { ws.close(code); if (code === 1008) setTimeout(() => ws.terminate(), GOING_MS).unref(); }, waiting: () => ws.bufferedAmount }, link = rooms.open(conn);
+      log?.opened(conn, req);
+      const timing = setInterval(() => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < OWED / 16) ws.ping(String(performance.now())); }, RTT_MS);
       const hello = setTimeout(() => { if (!link.inside) ws.terminate(); }, helloMs);
       // (the browser answers this one by itself, also in a tab at the back whose timers sleep)
       const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, beatMs);
-      ws.on('pong', () => { alive = true; });
+      ws.on('pong', (data) => {
+        alive = true;
+        const ms = performance.now() - Number(data.toString() || NaN);
+        if (ms >= 0 && ms < 60000) { rtts.push(ms); if (rtts.length > RTTS) rtts.shift(); log?.rtt(conn, ms); }
+      });
       ws.on('error', () => {});
       ws.on('message', (data, binary) => {
         if (ws.readyState !== ws.OPEN) return;      // (told to go: it has no say while its line closes)
-        alive = true;
+        alive = true; log?.bytes(conn, 'in', data.length);
         try { link.message(data, binary); } catch (e) { console.error('[online]', e); ws.close(1011); }      // (one player's nonsense never ends the others' flight)
       });
-      ws.on('close', () => {
-        clearTimeout(hello); clearInterval(beat); link.closed();
+      ws.on('close', (code) => {
+        clearTimeout(hello); clearInterval(beat); clearInterval(timing); link.closed(); log?.closed(conn, code);
         const n = perIp.get(ip) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip);
       });
     });
   });
-  const clock = setInterval(() => rooms.tick(), 1000 / TICK_HZ);
+  const clock = setInterval(() => { const t = performance.now(); rooms.tick(); log?.tick(performance.now() - t, rooms.size, wss.clients.size); }, 1000 / TICK_HZ);
   return {
     rooms,
     handle(req, res) {
@@ -113,6 +122,6 @@ export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, ...
       else { const info = rooms.info(path.slice(PATH.length + 1)); send(info ? 200 : 404, info || {}); }
       return true;
     },
-    close() { clearInterval(clock); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { clearInterval(clock); log?.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }

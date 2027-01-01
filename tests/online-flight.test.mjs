@@ -51,7 +51,7 @@ for (const hz of [30, 60, 144]) {
   assert.equal(f.sent.length, 0, 'nobody is seen before the flight begins');
   f.online.begin();
   for (let i = 0; i < hz * 4; i++) f.online.fly(1 / hz, at += 1 / hz);
-  assert.ok(f.sent.length <= 4 * SEND_HZ + 2 && f.sent.length >= 4 * 24, `${hz} pictures a second: ${f.sent.length / 4} records a second`);
+  assert.ok(f.sent.length <= 4 * 75 + 2 && f.sent.length >= 4 * 29, `${hz} pictures a second: ${f.sent.length / 4} records a second`);
   assert.ok(f.sent.every((s, i) => !i || s.t > f.sent[i - 1].t), 'each one later than the one before');
   assert.equal(f.sent.at(-1).vel.x, 200); assert.equal(f.sent.at(-1).flags & FLAG.nav, FLAG.nav);
   f.state.paused = true; f.online.fly(0, at += 0.1);

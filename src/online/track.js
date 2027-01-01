@@ -2,10 +2,14 @@
 //
 //   track.push(state, now)      a record (protocol.js readState) and when it came, s
 //   track.sample(now, out)      out.pos, out.vel, out.quat at the moment being shown → false while nothing is known
+//   track.way                   how long a record is under way at the quickest, s (null: not known yet). Set it and the aircraft is
+//                               drawn where it is now, not where it was
+//   track.behind, track.uneven   s: how late it is drawn (null without `way`), and what nearly all records are late by
 //   track.link                  'live' | 'weak' (nothing for a second) | 'lost' (three seconds)
 //
-// The moment shown is the sender's own flight clock less an allowance that follows the connection: one record's interval plus
-// what nearly all of them (98 %) are late by, 60 ms to 300 ms. It is changed by running the clock a little faster or slower,
+// The moment shown is the present one of the sender's own flight clock, up to AHEAD_MAX past what its records can tell on this
+// line. Without `way` it is an allowance behind the newest record: one record's interval plus what nearly all of them (98 %) are
+// late by, 25 ms to 300 ms. It is changed by running the clock a little faster or slower,
 // never by a jump. Between two records the path is a cubic through both places with both speeds; past the last one the
 // aircraft goes on turning as it did, and when the next record says otherwise the difference fades out over a few frames.
 //   const clock = createSendClock()                       the other end of it: what a player's own records are stamped with
@@ -13,8 +17,9 @@
 import * as THREE from 'three';
 import { FLAG, SEND_HZ } from './protocol.js';
 
-export const DELAY_MIN = 0.06, DELAY_MAX = 0.3;
-const WINDOW = SEND_HZ * 8, KEEP = 64;     // records the lateness is judged by (8 s), records kept to draw from
+export const DELAY_MIN = 0.025, DELAY_MAX = 0.3;
+export const AHEAD_MAX = 0.15;             // s: no further past its newest records than this is an aircraft drawn to have it where it is now
+const WINDOW = SEND_HZ * 8, EVERY = 8, KEEP = 64;     // records the lateness is judged by (8 s), records kept to draw from
 const TURN_MAX = 1, GUESS_MAX = 3;         // s past the last record: turning on, and flying on at all
 const EASE = 0.4;                          // s: how gently that clock changes its pace
 const FADE = 0.12, SNAP = 250;             // s (time constant), m
@@ -49,7 +54,7 @@ export function createTrack() {
   const list = [], late = [], sorted = [];
   const spin = new THREE.Vector3();            // rad/s about the world's axes, between the last two records
   const errP = new THREE.Vector3(), errQ = new THREE.Quaternion();
-  let epoch = -1, offset = null, target = 0, rate = 0, last = 0, heard = 0;
+  let epoch = -1, offset = null, target = 0, base = 0, most = 0, judged = 0, rate = 0, last = 0, heard = 0;
 
   /** Is `e` a later start than the one flown, or an earlier one whose record comes late? */
   const older = (e) => epoch >= 0 && ((e - epoch) & 255) >= 128;
@@ -67,11 +72,14 @@ export function createTrack() {
   }
   function judge(transit) {
     late.push(transit); if (late.length > WINDOW) late.shift();
-    sorted.length = 0; for (const v of late) sorted.push(v);
-    sorted.sort((a, b) => a - b);
-    const base = sorted[0], most = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))] - base;
+    if (late.length < EVERY * 4 || ++judged >= EVERY || transit < base) {      // (sorting eight seconds of records for each one that comes would cost a frame its time)
+      judged = 0; sorted.length = 0; for (const v of late) sorted.push(v);
+      sorted.sort((a, b) => a - b);
+      base = sorted[0]; most = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))] - base;
+    }
     track.delay = THREE.MathUtils.clamp(1 / SEND_HZ + most + EXTRA, DELAY_MIN, DELAY_MAX);
-    target = base + track.delay;
+    // (way: how long the quickest record was under way. So much less, and the moment shown is the present one.)
+    target = base + (track.way === null ? track.delay : Math.max(-track.way, track.delay - AHEAD_MAX));
   }
   /** Where the records say it is at `t` (no fading). */
   function at(t, out) {
@@ -112,7 +120,9 @@ export function createTrack() {
   const chord = (half) => (half > 1e-3 ? Math.sin(half) / half : 1);
 
   const track = {
-    delay: DELAY_MIN, link: 'live', newest: null, guess: 0, shown: 0,
+    get behind() { return track.way === null || offset === null ? null : Math.max(0, offset - base + track.way); },
+    get uneven() { return most; },
+    delay: DELAY_MIN, way: null, link: 'live', newest: null, guess: 0, shown: 0,
     push(s, now) {
       if (older(s.epoch) && now - heard < 1) return;                      // (long after: a page loaded again, its count starts anywhere)
       heard = now;
