@@ -274,6 +274,20 @@ const surveyed={
   'wat-phra-kaew':[66,66,67,67,68,68,69,70,70,70,186,194,579,702,1664],
   'chakri-maha-prasat':[442,1257],
   'maha-nakhon':{count:69,total:99167},
+  'sydney-tower':[164,657],
+  'queen-victoria':[17,26,27,27,27,28,28,28,29,30,30,31,31,31,32,32,32,32,33,33,36,366,553,609,5519],
+  'st-marys-sydney':[3699],
+  'crown-sydney':[670,1248,6580],
+  'eureka-tower':[368,380,602,733,5491],
+  'australia-108':[1268,1852],
+  'arts-centre-melbourne':[38,453,4223],
+  mcg:[21,65,6649,8330,10743,16241],
+  'flinders-street':[43,71,238,242,346,763,1135,4137],
+  'royal-exhibition':[81,83,114,117,117,120,252,304,874,935,1309,1332],
+  'shrine-melbourne':[921],
+  'sky-tower':[13,80,89,108,130,159,183,192,275,331,341,359,418,572,770,846],
+  'auckland-museum':[126,147,198,281,632,1720,9034],
+  'skyline-queenstown':[18,22,640,3462],
   'tokyo-government':[27,121,1198,1233,1291,1339,1531,1583],
   'cocoon-tower':[276,411,415,433,1171,1590],
   'senso-ji':[329,559,2322],
@@ -392,10 +406,12 @@ const america=['rockefeller','united-nations','hudson-yards','flatiron','cn-towe
   'griffith-observatory','hollywood-sign'];
 const africa=['sphinx','cairo-tower','muhammad-ali','hassan-ii','zaytuna','djamaa-el-djazair','maqam-echahid','necom-house','national-theatre','kicc',
   'hillbrow-tower','ponte-city','cape-town-stadium','clock-tower','yamoussoukro','renaissance-monument'];
+const oceania=['sydney-tower','queen-victoria','st-marys-sydney','crown-sydney','eureka-tower','australia-108','arts-centre-melbourne',
+  'mcg','flinders-street','royal-exhibition','shrine-melbourne','sky-tower','auckland-museum','skyline-queenstown'];
 const southAsia=['taj-mahal','humayun','jama-masjid','qutub-minar','india-gate','lotus-temple','lahori-gate','rashtrapati','gateway-of-india','csmt','taj-palace',
   'antilia','badshahi','minar-e-pakistan','mazar-e-quaid','faisal-mosque','harmandir-sahib','charminar','victoria-memorial','jatiya-sangsad','lotus-tower','boudhanath'];
 // Cities whose tiles come from an archive of the whole planet.
-const onPlanet=[...america,...africa,...eastAsia,...southAsia];
+const onPlanet=[...america,...africa,...eastAsia,...southAsia,...oceania];
 // A tile this copy of the planet lacks may lie beside it, fetched from
 // tiles.openfreemap.org/planet/20261220_080001_pt/14.
 const spare=key=>extra[key]||root+'ref/'+key.slice(4)+'.pbf';
@@ -555,7 +571,9 @@ const open=[10437,21260,1003,45130];
 // N Seoul Tower are an open lattice below its first landing.
 const loose={'shanghai-tower':{486:310,1817:1120,2877:320,6534:440},'birds-nest':{8577:380,12820:390},
   'shanghai-wfc':{12545:465},'forbidden-city':{1787:430},'meridian-gate':{1628:420},gyeongbokgung:{4641:450},'grand-theatre':{27681:3080},
-  'cctv-headquarters':{9296:3420},'n-seoul-tower':{473:225},'lotte-world-tower':{4208:445,4463:635}};
+  'cctv-headquarters':{9296:3420},'n-seoul-tower':{473:225},'lotte-world-tower':{4208:445,4463:635},
+  // The open lattice of the spire, and stairs and gates outside the oval.
+  'arts-centre-melbourne':{453:240},mcg:{8330:900}};
 // Parts of a palace of less than 130 m² are left out: ramps, guard rooms, side
 // gates, and the small pieces into which the map cuts eaves and roofs. The map
 // has the Meridian Gate at 45 m in place of 38 and the Hall of Supreme Harmony
@@ -633,7 +651,7 @@ function audit(site,moving,angle=0) {
   if(absent) {
     // An archive with one American city has the tiles of all, and so for the
     // other continents.
-    const peers=[america,africa,eastAsia,southAsia].find(list=>list.includes(site.id));
+    const peers=[america,africa,eastAsia,southAsia,oceania].find(list=>list.includes(site.id));
     assert.ok(!process.env.LANDMARK_OSM||!peers?.some(id=>audited.has(id)),site.id+': no surveyed tile '+key);
     layer.dispose();
     if(!moving)console.log('SKIP',site.id,'without its surveyed tile',key);

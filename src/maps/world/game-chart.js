@@ -62,7 +62,7 @@ export function airportChart(field,regions,utm,spawns) {
 }
 
 const names={
-  'sydney-opera':$t('Sydney Opera Binası'),
+  'sydney-opera':$t('Sidney Opera Binası'),
   'liberty':$t('Özgürlük Heykeli'),'one-wtc':'One World Trade Center',
   'empire-state':'Empire State Building',chrysler:'Chrysler Building',
   rockefeller:'Rockefeller Center','united-nations':$t('Birleşmiş Milletler'),'hudson-yards':'Hudson Yards',flatiron:'Flatiron Building',
@@ -112,11 +112,15 @@ const names={
   'hassan-ii':$t('II. Hasan Camii'),zaytuna:$t('Zeytune Camii'),'djamaa-el-djazair':$t('Cezayir Büyük Camii'),'maqam-echahid':$t('Şehitler Anıtı'),
   'necom-house':'NECOM House','national-theatre':$t('Nijerya Ulusal Tiyatrosu'),kicc:'KICC','hillbrow-tower':'Hillbrow Tower','ponte-city':'Ponte City',
   'cape-town-stadium':$t('Cape Town Stadyumu'),'clock-tower':$t('Cape Town Saat Kulesi'),yamoussoukro:$t('Barış Meryem Ana Bazilikası'),'renaissance-monument':$t('Afrika Rönesansı Anıtı'),
+  'sydney-tower':$t('Sidney Kulesi'),'queen-victoria':$t('Kraliçe Victoria Çarşısı'),'st-marys-sydney':$t('Sidney Aziz Meryem Katedrali'),'crown-sydney':'Crown Sydney',
+  'eureka-tower':$t('Eureka Kulesi'),'australia-108':'Australia 108','arts-centre-melbourne':$t('Melbourne Sanat Merkezi'),mcg:$t('Melbourne Kriket Sahası'),
+  'flinders-street':$t('Flinders Street İstasyonu'),'royal-exhibition':$t('Kraliyet Sergi Binası'),'shrine-melbourne':$t('Anma Anıtı'),
+  'sky-tower':$t('Auckland Gökyüzü Kulesi'),'auckland-museum':$t('Auckland Savaş Anıtı Müzesi'),'skyline-queenstown':$t('Queenstown Teleferik İstasyonu'),
   'taj-mahal':$t('Tac Mahal'),humayun:$t('Hümayun Türbesi'),'jama-masjid':$t('Delhi Cuma Camii'),'qutub-minar':$t('Kutub Minar'),'india-gate':$t('Hindistan Kapısı'),'lotus-temple':$t('Lotus Tapınağı'),'lahori-gate':$t('Kızıl Kale, Lahor Kapısı'),rashtrapati:'Rashtrapati Bhavan',
   'gateway-of-india':$t('Hindistan Geçidi'),csmt:$t('Chhatrapati Shivaji Garı'),'taj-palace':'Taj Mahal Palace',antilia:'Antilia',
   badshahi:$t('Badşahi Camii'),'minar-e-pakistan':$t('Pakistan Minaresi'),'mazar-e-quaid':$t('Cinnah’ın Türbesi'),'faisal-mosque':$t('Faysal Camii'),'harmandir-sahib':$t('Altın Tapınak'),
   charminar:$t('Çarminar'),'victoria-memorial':$t('Victoria Anıtı'),'jatiya-sangsad':$t('Bangladeş Ulusal Meclisi'),'lotus-tower':$t('Lotus Kulesi'),boudhanath:$t('Boudhanath Stupası'),
-  'sydney-harbour':$t('Sydney Liman Köprüsü')
+  'sydney-harbour':$t('Sidney Liman Köprüsü')
 };
 const places=[
   // An incomplete site must not turn into a literal “undefined” label
