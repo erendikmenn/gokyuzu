@@ -31,6 +31,19 @@ export function exchange(event, order, parked = false) {
   const turn = (role, key, list) => ({ role, field, keys:[key], list, text:phrases[key] });
   const ground = (key, list) => turn('Ground',key,list);
   const pilot = (key, list) => turn('Pilot',key,list);
+  if (event === 'landing') {
+    const {ident} = order.approach.end;
+    // T marks a true bearing in the world data. Only parallel runway
+    // suffixes are spoken as part of the number.
+    const number = [...ident.replace(/T$/,'')];
+    return [
+      {role:'Pilot',field,tower:true,keys:['landing'],text:$t('Kule, Falcon Bir. Yaklaşıyorum, iniş izni istiyorum.')},
+      {role:'Tower',field,tower:true,keys:['assign',...number.map(k=>'tower:'+k),'cleared'],
+        text:$t`Falcon Bir, Kule. Pist ${ident}, iniş serbest.`},
+      {role:'Pilot',field,tower:true,keys:['repeatLanding',...number.map(k=>'pilot:'+k),'sign'],
+        text:$t`İniş serbest, pist ${ident}. Falcon Bir.`},
+    ];
+  }
   if (event === 'cancel') return [pilot('withdraw'), ground('cancel')];
   if (event === 'loading') return [ground('hold')];
   if (event === 'loaded') return [ground('ready',order.list)];

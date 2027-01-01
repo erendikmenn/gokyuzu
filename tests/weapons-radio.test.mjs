@@ -150,3 +150,20 @@ try {
   assert.equal(radio.active,false);
 } finally { globalThis.fetch = previous; }
 console.log('PASS receiver handoff, captions, cold mixer, alerts, mute, stale calls and parked service');
+
+for (const suffix of ['', 'L', 'R', 'C', 'T']) {
+  for (let n=1; n<=36; n++) {
+    const ident = String(n).padStart(2,'0') + suffix;
+    const turns = exchange('landing',{base,approach:{end:{ident}}});
+    assert.deepEqual(turns.map(t=>t.role),['Pilot','Tower','Pilot']);
+    assert.ok(turns.every(t=>t.tower && t.field === base.icao));
+    const spoken = [...ident.replace(/T$/,'')];
+    assert.deepEqual(turns[1].keys,['assign',...spoken.map(k=>'tower:'+k),'cleared']);
+    assert.deepEqual(turns[2].keys,['repeatLanding',...spoken.map(k=>'pilot:'+k),'sign']);
+    assert.ok(turns[1].text.includes(ident) && turns[2].text.includes(ident));
+    quiet.play(turns);
+    for (const _ of turns) quiet.update(30);
+    assert.ok(!quiet.active);
+  }
+}
+console.log('PASS landing clearance, runway digits and parallel runway readback for both speakers');

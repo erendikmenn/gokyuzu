@@ -24,10 +24,20 @@ const cues = {
   'g:lgk82':[1677809,36417], 'g:hgk82':[1717346,36017], 'g:kgk82':[1756483,36300], 'g:hgk84':[1795903,35219],
   'g:teber82':[1834242,33098], 'g:som':[1870460,12058], 'g:somj':[1885638,22939], 'g:bozdogan':[1911697,30907],
   'g:gokdogan':[1945724,32371],
+  'landing':[1981215,68926], 'repeatLanding':[2053261,37529], 'sign':[2093910,20383], 'pilot:0':[2117413,13395],
+  'pilot:1':[2133928,9235], 'pilot:2':[2146283,10008], 'pilot:3':[2159411,12183], 'pilot:4':[2174714,12027],
+  'pilot:5':[2189861,12382], 'pilot:6':[2205363,14261], 'pilot:7':[2222744,11286], 'pilot:8':[2237150,9388],
+  'pilot:9':[2249658,13008], 'pilot:L':[2265786,11527], 'pilot:R':[2280433,12027], 'pilot:C':[2295580,12608],
+  'assign':[2311308,45164], 'cleared':[2359592,26078], 'tower:0':[2388790,12075], 'tower:1':[2403985,10299],
+  'tower:2':[2417404,10858], 'tower:3':[2431382,11663], 'tower:4':[2446165,12379], 'tower:5':[2461664,13601],
+  'tower:6':[2478385,14114], 'tower:7':[2495619,12405], 'tower:8':[2511144,9429], 'tower:9':[2523693,12567],
+  'tower:L':[2539380,10811], 'tower:R':[2553311,10109], 'tower:C':[2566540,12868],
 };
 const edge = .11;
 const quantity = /^[pg]:\d+$/;
 function pause(key, next) {
+  if (next === 'cleared' || next === 'sign') return .12;
+  if (next.startsWith('tower:') || next.startsWith('pilot:')) return 0;
   if (quantity.test(key)) return 0; // keep the quantity with the name
   if (key.endsWith(':and') || key === 'request') return .025;
   if (next === 'confirm') return .18;

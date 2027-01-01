@@ -100,7 +100,7 @@ const mixer={};
 const radio=rearmRadio(mixer,turn=>{
   const pilot=turn.role==='Pilot';
   status.textContent=pilot?'TX':'RX';
-  el('b',pilot?'tx':'rx',lines,pilot?'TX　FALCON 1':'RX　LFPV OPS');
+  el('b',pilot?'tx':'rx',lines,pilot?'TX　FALCON 1':turn.tower?'RX　LFPV TWR':'RX　LFPV OPS');
   const list=$('manifest');
   list.style.setProperty('--signal',pilot?'#93f5b2':'#9ee5ff');
   return showCall(el('p',null,lines),list,turn);
@@ -143,6 +143,7 @@ $('jet').onchange=reset;
 reset();
 button('service',say('Talebi değiştir','Amend'),()=>play('request',{...current,updated:true}));
 button('service',say('İptal','Cancel'),()=>play('cancel'));
+button('service',say('İniş izni · 09','Landing clearance · 09'),()=>play('landing',{...current,approach:{end:{ident:'09'}}}));
 button('service',say('Park ettim','Parked'),()=>play('request',current,true));
 button('service',say('Yükleniyor','Loading'),()=>play('loading'));
 button('service',say('İkmal tamam','Rearm complete'),()=>play('loaded'));
