@@ -1,6 +1,6 @@
 // Ground service uses the game's military fields and designated military aprons.
 // No diversion to an ordinary civil airport, even if it is much closer.
-import { assignRunway, guideToRunway, resolveRunway, TOWER_RANGE } from './return-approach.js';
+import { assignRunway, guideToRunway, hasLandingEnd, MIN_LANDING_LENGTH, resolveRunway, TOWER_RANGE } from './return-approach.js';
 import { wrap180 } from '../ui/util.js';
 import { BASES } from '../refuel/bases.js';
 import { storeOf, countOf, stationsOf } from './mounts.js';
@@ -60,22 +60,33 @@ export function atBase(base, p) {
   });
 }
 export function nearestBase(airports, position) {
-  let best = null;
+  let best = null, fallback = null;
   for (const a of airports) {
     if (!a.icao || !military(a)) continue;
     const r = runway(a);
     if (!r) continue;
     const distance = Math.hypot(r.x - position.x, r.z - position.z);
-    if (!best || distance < best.distance) best = { ...r, icao: a.icao, name: BASES[a.icao]?.name || a.name || a.icao, distance, airport: a };
+    if (best && distance >= best.distance) continue;
+    const field = { ...r, icao: a.icao, name: BASES[a.icao]?.name || a.name || a.icao, distance, airport: a };
+    if (hasLandingEnd(a)) best = field;
+    else if (!fallback || distance < fallback.distance) fallback = field;
   }
-  return best;
+  return best || fallback;
 }
-export async function findBase(runways, position, map, signal) {
+export async function findBase(runways, position, map, signal, onGround = false) {
   const candidates = fields(runways);
+  // A pilot already parked at a military field can use its ground crew.
+  if (onGround) for (const a of candidates) {
+    if (!a.icao || !military(a)) continue;
+    const local = nearestBase([a],position);
+    if (local && atBase(local,position)) return local;
+  }
   if (map?.id === 'world' && map.utm && map.projectField) {
     const { nearestField } = await import('../maps/world/catalog.js');
     const here = map.utm.inv(position.x, -position.z);
-    const record = await nearestField(here, military, signal);
+    // Filter before the nearest-neighbour search stops at a short strip.
+    const record = await nearestField(here, military, signal, MIN_LANDING_LENGTH)
+      ?? await nearestField(here, military, signal);
     if (record) {
       const { airport } = map.projectField(record, map.utm);
       const result = nearestBase([{ ...airport, military: true }], position);

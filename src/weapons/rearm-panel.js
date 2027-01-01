@@ -108,7 +108,7 @@ export function rearmPanel({ state, camera, hud, bar, audio, blocked, deliver, a
           el('button',null,box,$t('Vazgeç')).addEventListener('click',()=>abort.abort());
           box.showModal();
         }
-        try { base = await findBase(state.world.runways, state.view.position, map, abort.signal); }
+        try { base = await findBase(state.world.runways, state.view.position, map, abort.signal, state.view.onGround); }
         finally { dialog?.close(); dialog?.remove(); dialog = null; }
         if (abort.signal.aborted) return;
       }

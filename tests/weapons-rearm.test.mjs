@@ -12,8 +12,15 @@ assert.ok(!atBase(base,origin));
 assert.ok(atBase({airport:{runways:[...base.airport.runways,annex]}},origin));
 assert.equal((await findBase(data('ist'),origin)).icao,'LTBA');
 const tr = data('tr'), m = tr.airports.filter(a=>a.military || a.use === 'ortak' || a.icao === 'LTBA');
-for(const a of m) assert.equal((await findBase(tr,a.runways[0].center)).icao,a.icao);
+for(const a of m) assert.equal((await findBase(tr,a.runways[0].center,null,null,true)).icao,a.icao);
 assert.equal(await findBase({airports:world.runways.airports.filter(a=>!a.military)},origin),null);
+assert.equal((await findBase(tr,tr.airports.find(a=>a.icao==='LTBK').runways[0].center)).icao,'LTBL');
+const site = (icao,x,length) => ({icao,military:true,runways:[
+  {ends:[{x,z:-length/2,ident:'18'},{x,z:length/2,ident:'36'}]}
+]});
+const short = site('SHRT',1000,900), suitable = site('LONG',5000,2000);
+assert.equal((await findBase({airports:[short,suitable]},origin)).icao,'LONG');
+assert.equal((await findBase({airports:[short]},origin)).icao,'SHRT','ground service fallback');
 const list=manifest('f16',readLoad('f16','mk82'));
 assert.ok(summary(list).includes('6 × MK 82'));
 assert.equal(list.length,3);

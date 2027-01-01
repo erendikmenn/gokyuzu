@@ -6,7 +6,8 @@ import { wrap180 } from '../ui/util.js';
 
 export const TOWER_RANGE = 20000;
 const DEG = Math.PI / 180;
-const gate = 5500, minLength = 1400; // fighter configuration in flight/assist
+const gate = 5500;
+export const MIN_LANDING_LENGTH = 1400; // fighter configuration in flight/assist
 const runwayNumber = /^(?:0[1-9]|[12]\d|3[0-6])[LRCT]?$/;
 
 function localRunways(airport) {
@@ -24,15 +25,19 @@ function localRunways(airport) {
   return { airports:[{...airport,runways}] };
 }
 
+export function hasLandingEnd(airport) {
+  return landingEnds(localRunways(airport),MIN_LANDING_LENGTH).length > 0;
+}
+
 export function assignRunway(airport, view, world) {
   const {x,z} = view.position;
-  return pickRunway(localRunways(airport),x,z,view.heading*DEG,{gate,minLength,world});
+  return pickRunway(localRunways(airport),x,z,view.heading*DEG,{gate,minLength:MIN_LANDING_LENGTH,world});
 }
 
 // Re-resolve by designator only when the local grid has changed. Flying
 // across a parallel or passing the field must never switch a clearance.
 export function resolveRunway(airport, ident) {
-  return landingEnds(localRunways(airport),minLength).find(e => e.ident === ident);
+  return landingEnds(localRunways(airport),MIN_LANDING_LENGTH).find(e => e.ident === ident);
 }
 
 export function guideToRunway(end, view, out = {}) {

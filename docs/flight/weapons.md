@@ -106,6 +106,8 @@ Press **F9** again to change or cancel the request. Land at the chosen field and
 any of its open runways for six seconds. Rolling away resets the countdown. The crew can swap tanks. The aircraft keeps its remaining fuel
 up to the new capacity. Refuelling is a separate service.
 
+Prefer the nearest field with enough runway for the fighter. A shorter strip can still offer
+ground service where no suitable alternative exists. Tower checks terrain during approach.
 Regional maps search their military and joint-use fields. The staged World map searches the full local directory,
 including fields outside the current view, and requires precise runway geometry. Where use flags are missing,
 the game matches known regional codes and military names in several languages. These matches can miss unlabelled
