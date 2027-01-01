@@ -114,8 +114,8 @@ try {
     // queue goes on.
     start();
     const {render}=renderer.info,job=encoder.collect('bc5',{...size,count:8});
-    renderer.info.render={frame:0};
-    const late=timer(()=>assert.fail('the queue waits for a picture that never comes'),5000);
+    renderer.info.render={get frame(){return 7;},set frame(n){}};
+    const late=timer(()=>{console.error('the queue waits for a picture that never comes');process.exit(1);},5000);
     await Promise.all([nextWrite(renderer),nextWrite(renderer),job.add([{}],[[0,0,0]])]);
     clearTimeout(late);
     renderer.info.render=render;
