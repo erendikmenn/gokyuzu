@@ -65,7 +65,8 @@ export function rearmPanel({ state, hud, bar, audio, blocked, deliver, announce 
     // Let both speakers finish before announcing the latest service state.
     radio.play(exchange(event,order,parked), event === 'loading' || event === 'loaded');
   }
-  const service = rearmService({ world:state.world, map:activeMap(), deliver, notify });
+  const service = rearmService({ world:state.world, map:activeMap(), deliver, notify,
+    markBase:base=>state.navMap.setReturnBase(base) });
   const km = m => fmtDec(m/1000) + ' km';
   async function open() {
     if (pending || blocked() || state.stores.selected) return;

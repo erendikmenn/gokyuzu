@@ -41,8 +41,13 @@ advance with voices off. Changing or cancelling a request interrupts the previou
 warnings take priority. If ground service finishes during the readback, its report waits for the base
 to confirm the load.
 
-The return button shows the base code, bearing and distance. Press **F9** again to change or cancel the
-request. Land at the chosen field and stop on or beside any of its open runways for six seconds. Rolling away resets the countdown. The crew can swap tanks. The aircraft keeps its remaining fuel
+The return button shows the base code, bearing and distance. Press **J** to see the aircraft and the
+rearm field together. A dashed yellow line leads to the runway marked with a ring and the base code.
+Both the chart and the minimap show a direction arrow when the field is out of view. The marker leaves
+your flight plan and autopilot settings alone. It clears on cancellation, delivery or flight reset.
+
+Press **F9** again to change or cancel the request. Land at the chosen field and stop on or beside
+any of its open runways for six seconds. Rolling away resets the countdown. The crew can swap tanks. The aircraft keeps its remaining fuel
 up to the new capacity. Refuelling is a separate service.
 
 Regional maps search their military and joint-use fields. The staged World map searches the full local directory,

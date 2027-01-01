@@ -17,8 +17,8 @@ assert.equal(await findBase({airports:world.runways.airports.filter(a=>!a.milita
 const list=manifest('f16',readLoad('f16','mk82'));
 assert.ok(summary(list).includes('6 × MK 82'));
 assert.equal(list.length,3);
-const calls=[], loads=[];
-const service=rearmService({world,deliver:txt=>loads.push(txt),notify:e=>calls.push(e)});
+const calls=[], loads=[], marked=[];
+const service=rearmService({world,deliver:txt=>loads.push(txt),notify:e=>calls.push(e),markBase:b=>marked.push(b?.icao ?? null)});
 const view={position:origin,onGround:false,groundSpeed:0};
 service.request(base,'mk82',list,false,view);
 service.update(60,view);
@@ -37,6 +37,25 @@ assert.deepEqual(calls,['request','loading','loading','loaded']);
 service.request(base,'yerli',manifest('f16',readLoad('f16','yerli')),true,view);
 service.cancel(); service.update(30,view);
 assert.equal(loads.length,1);
+assert.deepEqual(marked,['KNGZ',null,'KNGZ',null]);
+
+// A field can move from a projected catalogue record into the live World grid.
+// The marker and bearing must use the same reference as ground service.
+const live = {icao:'TEST',runways:[{id:'04/22',ends:[{x:1000,z:4000},{x:3000,z:2000}]}]};
+let point;
+const streamed = rearmService({world:{runways:{airports:[live]}},deliver:()=>false,notify:()=>{},markBase:b=>point=b});
+const distant = {icao:'TEST',record:{},x:99,z:55,distance:83};
+streamed.request(distant,'mk82',list,false,view);
+streamed.update(.1,{position:origin,onGround:false});
+assert.equal(point,distant);
+assert.deepEqual([point.x,point.z,point.id],[2000,3000,'04/22']);
+assert.equal(streamed.order.distance,Math.hypot(point.x,point.z));
+streamed.update(6,{position:point,onGround:true,groundSpeed:0});
+assert.equal(point,null,'failed delivery clears the marker');
+streamed.request(distant,'mk82',list,false,view);
+streamed.cancel(true);
+assert.equal(point,null,'reset clears the marker');
+console.log('PASS live runway handoff, rearm map marker and cleanup');
 console.log('PASS nearest military runway, inventory text, flight and wrong field rejection, hold, cancellation and delivery');
 
 const {optionsFor} = await import('../src/weapons/rearm-menu.js');

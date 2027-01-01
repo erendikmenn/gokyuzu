@@ -96,16 +96,19 @@ export function manifest(aircraft, load) {
 export const summary = list => list.map(p => p.count + ' × ' + p.name).join('  ·  ');
 
 export const LOAD_SECONDS = 6;
-export function rearmService({ world, map, deliver, notify }) {
+export function rearmService({ world, map, deliver, notify, markBase }) {
   let order = null;
   function request(base, text, list, same, view) {
     if (!base || !list.length) return;
     order = { base, text, list, same, updated: !!order, timer: 0, distance: base.distance, course: 0, phase: 'return' };
+    markBase?.(base);
     notify('request', order, view);
   }
   function cancel(silent = false) {
-    if (order && !silent) notify('cancel', order);
+    if (!order) return;
+    if (!silent) notify('cancel', order);
     order = null;
+    markBase?.(null);
   }
   function update(dt, view) {
     if (!order || !(dt > 0)) return;
@@ -120,6 +123,10 @@ export function rearmService({ world, map, deliver, notify }) {
     }
     const strip = runway(base.airport);
     if (!strip) return;
+    // The chart holds this same point, even after a World grid handoff.
+    base.x = strip.x;
+    base.z = strip.z;
+    base.id = strip.id;
     const dx = strip.x - p.x, dz = strip.z - p.z;
     base.distance = order.distance = Math.hypot(dx, dz);
     const correction = world.runways?.variationAt?.(p.x, p.z) ?? world.runways?.magneticDeclination ?? 0;
@@ -134,7 +141,7 @@ export function rearmService({ world, map, deliver, notify }) {
     order.timer += dt;
     if (order.timer >= LOAD_SECONDS) {
       const latest = order;
-      order = null;
+      cancel(true);
       notify(deliver(latest.text) ? 'loaded' : 'failed', latest);
     }
   }
