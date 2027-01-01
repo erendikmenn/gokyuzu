@@ -56,18 +56,25 @@ for(const level of ['easy','normal','hard']) {
 const win=init('easy');advance(win,151,true);
 assert.equal(win.s.score,GOAL);assert.equal(win.s.result.winner,'you');
 const before=JSON.stringify(win.s);fire(win.s,win.p);flare(win.s,win.p);stepMatch(win.s,win.p);assert.equal(before,JSON.stringify(win.s));
-const scene=new THREE.Scene(),racer=createRacer(scene,false);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(),racer=createRacer(scene,false,camera);
 racer.update(a.s.bot,0,true);
 assert.equal(scene.children.length,2);
 await racer.prepare({loadGLTF:async()=>{throw new Error('offline');}});
 assert.equal(racer.plane.name,'duel-racer');
 const model=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
 model.name='body';
+const far=new THREE.Mesh(new THREE.BoxGeometry(),model.material);
+far.name='far';model.add(far);
 const paint=new THREE.Mesh(model.geometry,new THREE.MeshBasicMaterial({map:new THREE.Texture()}));
 await racer.prepare({loadGLTF:async url=>({scene:url.endsWith('/f16.glb')?model:paint})});
 assert.equal(racer.plane.name,'duel-f16');
 assert.equal(racer.plane.material.map,paint.material.map);
 assert.equal(model.material.map,null,'leave the cached mesh untouched');
+racer.update(a.s.bot,1);
+assert.equal(racer.plane.geometry,far.geometry);
+camera.position.copy(racer.plane.position);
+racer.update(a.s.bot,2);
+assert.equal(racer.plane.geometry,model.geometry);
 for (const obj of scene.children) {
   assert.ok(!obj.castShadow && obj.geometry.attributes.position.array.every(Number.isFinite));
 }

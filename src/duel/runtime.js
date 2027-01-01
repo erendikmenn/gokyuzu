@@ -18,7 +18,7 @@ export function createDuel(ctx) {
   const quit=why=>{if(phase==='run'||phase==='countdown')track('quit',{why,sec:Math.round(match.elapsed)});};
   window.addEventListener('pagehide',()=>quit('page'));
   const record=readRecord(store);
-  const racer=createRacer(scene,touch);
+  const racer=createRacer(scene,touch,ctx.camera);
   const effects=duelEffects(ctx,racer.plane);
   const dir=new THREE.Vector3();
   const p={};

@@ -50,7 +50,7 @@ function body() {
   return plane;
 }
 
-export function createRacer(scene,small) {
+export function createRacer(scene,small,camera) {
   const plane=body(), count=small?24:44, stride=12;
   plane.scale.setScalar(1.14);
   const coords=new Float32Array(count*stride), col=[], idx=[];
@@ -69,7 +69,8 @@ export function createRacer(scene,small) {
   const trail=new THREE.Mesh(geo,mat);trail.name='duel-trail';trail.frustumCulled=false;
   scene.add(plane,trail);
   const tip=new THREE.Vector3();
-  let last=-1, falcon=false;
+  const nearLimit=(small?130:280)**2;
+  let last=-1, near, far;
   async function prepare(loader) {
     if (!loader) return;
     const dir='assets/missions/air/';
@@ -84,17 +85,18 @@ export function createRacer(scene,small) {
     if (!model?.isMesh || !map) return;
     plane.geometry.dispose();
     plane.material.dispose();
-    plane.geometry=model.geometry;
+    plane.geometry=near=model.geometry;
+    far=pair[0].scene.getObjectByName('far')?.geometry;
     plane.material=model.material.clone();
     plane.material.map=map;
     plane.name='duel-f16';
     plane.scale.setScalar(1);
-    falcon=true;
   }
   return {
     plane,prepare,
     update(b,time,reset=false){
       plane.position.set(b.x,b.y,b.z);
+      if (far && camera) plane.geometry=camera.position.distanceToSquared(plane.position)<nearLimit?near:far;
       plane.rotation.set(b.pitch,-b.heading,b.roll,'YXZ');
       trail.visible=Math.abs(b.roll)>.52;
       if(reset || time<last){last=-1;}
@@ -104,7 +106,7 @@ export function createRacer(scene,small) {
       }
       for(let i=0;i<4;i++){
         const side=i<2?-1:1;
-        if (falcon) tip.set(side*(i%2?4.94:4.64),.15*(i%2),1.3);
+        if (near) tip.set(side*(i%2?4.94:4.64),.15*(i%2),1.3);
         else tip.set(side*(i%2?9.23:8.56),.02+(i%2)*.8,4.1);
         tip.multiply(plane.scale).applyQuaternion(plane.quaternion).add(plane.position);
         tip.toArray(coords,i*3);
