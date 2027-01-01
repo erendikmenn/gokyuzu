@@ -12,11 +12,14 @@
 //   client.players, slot, room, rtt (ms), lines [ms by slot], bytes { in, out }
 import { VERSION, STATE, STATES, PING, RECORD, HOLD_MS, writeState, readState } from './protocol.js';
 
-const KEY = 'gokyuzu.online';
+const KEY = 'gokyuzu.online', MINE = 'gokyuzu.online.mine';
 const RETRY = [300, 700, 1500, 3000, 5000], TRIES = 64, ANSWER_MS = 8000, SILENT_PINGS = 4, OWED = 4 * RECORD;
 /** What a page loaded again needs to take its own place back (this tab only). */
 export function lastEntry(room) { try { const e = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return e && e.room === room ? e : null; } catch { return null; } }
 const remember = (e) => { try { if (e) sessionStorage.setItem(KEY, JSON.stringify(e)); else sessionStorage.removeItem(KEY); } catch { /* no storage: a reload enters as somebody new */ } };
+
+/** The key of the room this browser opened last: its owner, also after leaving for the menu. */
+const mine = (room, key) => { try { if (key) localStorage.setItem(MINE, JSON.stringify({ room, key })); const m = JSON.parse(localStorage.getItem(MINE) || 'null'); return m?.room === room ? m.key : undefined; } catch { return undefined; } };
 
 export const fail = (why) => Object.assign(new Error(`online: ${why}`), { why });
 
@@ -30,7 +33,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     on(type, f) { (handlers[type] ||= []).push(f); },
     enter(wish) {
       renewed = false;
-      me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token, key: 'key' in wish ? wish.key : lastEntry(wish.room)?.key };
+      me = { ...wish, token: 'token' in wish ? wish.token : lastEntry(wish.room)?.token, key: 'key' in wish ? wish.key : wish.room && mine(wish.room) };
       return new Promise((done, bad) => {
         const late = setTimeout(() => settle(fail('silent')), ANSWER_MS);
         const settle = (r) => { if (waiting !== settle) return; clearTimeout(late); waiting = null; if (r instanceof Error) { bad(r); } else done(r); };
@@ -118,12 +121,13 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked });
       clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };
-      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, key: me.key, shown: client.players.find((p) => p.slot === client.slot)?.name });
+      if (m.key) mine(m.room, m.key);
+      remember({ room: m.room, token: m.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name });
       setLink('on'); waiting?.(m); say('players', m.players);
     } else if (m.type === 'players') {
       client.players = m.players; client.owner = m.owner ?? -1;
       const mine = m.players.find((p) => p.slot === client.slot);
-      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, key: me.key, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
+      if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);
     } else if (m.type === 'lines') { client.lines = Array.isArray(m.ms) ? m.ms : []; say('lines', client.lines);
     } else if (m.type === 'no') {

@@ -23,7 +23,7 @@ globalThis.WebSocket = class {
     const m = JSON.parse(data); sent.push(m); WebSocket.last = this;
     if (m.type === 'enter' && !hold) setTimeout(() => this.welcome(m), 0);
   }
-  welcome(m) { this.onmessage({ data: JSON.stringify(refuse ? { type: 'no', why: refuse } : { type: 'welcome', room: ROOM, token: 't', slot: 0, owner: 0, locked: !!m.pass, map: 'ist', night: false, spawn: 'x', players: [{ slot: 0, name: m.name || 'Pilot 1', aircraft: m.aircraft, mode: m.mode, here: true }, ...players] }) }); }
+  welcome(m) { this.onmessage({ data: JSON.stringify(refuse ? { type: 'no', why: refuse } : { type: 'welcome', room: ROOM, token: 't', slot: 0, owner: 0, ...(m.create && { key: 'mine' }), locked: !!m.pass, map: 'ist', night: false, spawn: 'x', players: [{ slot: 0, name: m.name || 'Pilot 1', aircraft: m.aircraft, mode: m.mode, here: true }, ...players] }) }); }
 };
 const { openRoom, enterRoom } = await import('../src/online/lobby.js'), { whyText } = await import('../src/online/words.js');
 const win = () => document.body.querySelector('dialog'), q = (s) => win().querySelector(s), text = () => win().textContent, bad = () => q('.gkol-bad').textContent;
@@ -66,7 +66,8 @@ let [all, why, fields] = await shown(200, info); assert.match(why, /Oda dolu/); 
 // the page is loaded again in flight: the same tab knows the password
 {
   const { rejoin } = await import('../src/online/lobby.js'); r = openRoom(start); win().querySelectorAll('input')[1].value = 'boğaz'; press(); await settle(); const first = await r; assert.equal(first.locked, true); sent.length = 0;
-  const { client: back } = await rejoin(ROOM); assert.equal(sent[0].pass, 'boğaz'); assert.equal(sent[0].token, 't'); back.leave(); first.leave();
+  const { client: back } = await rejoin(ROOM); assert.equal(sent[0].pass, 'boğaz'); assert.equal(sent[0].token, 't'); assert.equal(sent[0].key, 'mine'); back.leave(); first.leave();
+  sent.length = 0; const p = enter(200, { ...info, free: 7 }); await settle(); press(); await settle(); assert.equal(sent[0].key, 'mine', 'back by the link, after leaving for the menu'); (await p).online.leave();
 }
 
 // ---- every reason has its own words
@@ -101,7 +102,7 @@ rows[1].querySelector('button').onclick(); assert.equal(placed, null, 'nobody fl
   say([1, 0]); assert.match(tags[0].textContent, /◎ sen/); assert.ok(said.includes('Ada sana kilitlendi')); assert.equal(btn(rows[0], 'Kilitlen').textContent, 'Bırak'); sent.length = 0; btn(rows[0], 'Kilitlen').onclick(); assert.deepEqual(sent, [{ type: 'mark', slot: null }]); const n = said.length; say([null, 0]); assert.equal(said.length, n, 'said once'); assert.doesNotMatch(tags[0].textContent, /◎/);
   sent.length = 0; btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [], 'a person: asked again first'); btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [{ type: 'away', slot: 1, name: 'Ada' }]);
   state.world.getGroundHeight = (x) => (x > 2000 ? 1500 : 0); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].type, 'bot'); assert.ok(sent[0].y >= 1950, 'clear of the hill on its way');
-  state.world.getGroundHeight = () => 0; state.world.getObstacleHeight = (x, z) => (Math.hypot(x - 2200 * Math.cos(1), z - 2200 * Math.sin(1)) < 30 ? 326 : null); panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.ok(sent[1].y >= 776, 'and of a tower'); delete state.world.getObstacleHeight;
+  state.world.getGroundHeight = () => 0; state.view.onGround = true; state.world.getObstacleHeight = (x, z) => (Math.hypot(x - 2200 * Math.cos(1), z - 2200 * Math.sin(1)) < 30 ? 326 : null); panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.ok(sent[1].y >= 776, 'and of a tower'); assert.ok(sent[1].y < 1000); delete state.world.getObstacleHeight; state.view.onGround = false;
   say([null, 0], [{ slot: 3, name: 'Bot 2', aircraft: 'f35', mode: 'unarmed', here: true, bot: true, mark: null }]); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].aircraft, 'f16', 'the first number that is free'); const pillText = () => hud.element.querySelector('.gko-pill').textContent; assert.match(pillText(), /◎ Ada/); assert.match(panel.textContent, /Sana kilitlenen: Ada/);
   WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 1, players: client.players }) }); now += 1; online.show(now, 0.016); assert.equal(btn(rows[0], 'Çıkar').style.display, 'none', 'only the owner'); assert.equal(panel.children.find((b) => b.textContent === 'Bot ekle').hidden, true);
   state.world.getGroundHeight = () => 0;

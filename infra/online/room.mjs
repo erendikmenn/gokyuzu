@@ -56,11 +56,11 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   const idOf = ({ secret, map, night, spawn, owner }, pass) => sha(secret, map, night ? '1' : '0', spawn, owner, pass ? digest(pass, secret).toString('base64url') : '').toString('base64url').slice(0, 22);
   const passOk = (v) => typeof v === 'string' && v.length >= PASS_MIN && v.length <= PASS_MAX;
   /** → null: may come in, or why not */
-  function opens(room, pass, who) {
+  function opens(room, pass, who, secret) {
     if (!room.lock) return null;
     const t = now(), tries = (room.tries.get(who) || []).filter((x) => t - x < L.passMs);
     room.wrong = room.wrong.filter((x) => t - x < L.passMs);
-    if (tries.length >= L.passTries || room.wrong.length >= L.passTriesAll) return 'slow';      // (many accounts guess no faster than a few)
+    if (tries.length >= L.passTries || (room.wrong.length >= L.passTriesAll && !(typeof secret === 'string' && same(secret, room.back.secret)))) return 'slow';      // (many accounts guess no faster than a few; who was inside is not guessing)
     if (passOk(pass) && timingSafeEqual(digest(pass, room.back.secret), room.lock)) return null;
     if (pass !== undefined) { tries.push(t); room.wrong.push(t); if (room.tries.size > 1000) room.tries.clear(); room.tries.set(who, tries); }
     return 'pass';
@@ -133,7 +133,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
       let place = target.places.find((p) => p && typeof m.token === 'string' && same(m.token, p.token) && (!conn.member || p.member === conn.member.id));
       if (conn.member && target.away.has(conn.member.id)) return no('sent-away');
       const mineAlready = place || (conn.member && target.places.find((p) => p && p.member === conn.member.id));
-      if ((!mineAlready || (m.pass !== undefined && !place)) && !c) { const shut = opens(target, m.pass, conn.member?.id ?? conn.ip); if (shut) return no(shut); }
+      if ((!mineAlready || (m.pass !== undefined && !place)) && !c) { const shut = opens(target, m.pass, conn.member?.id ?? conn.ip, m.reopen?.secret); if (shut) return no(shut); }
       if (!mineAlready && !target.places.some((p) => !p || p.bot)) return no('full');
       if (conn.member) place = onlyHere(conn.member, target) || place;
       if (place) { const old = place.conn; place.conn = null; old?.close(4001); place.last = null; if (old) everyone(target); }        // (the same player again: the older line is dead or another tab; the others hear of it, a new line has a new length)
@@ -257,7 +257,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
 
   function info(id) {
     const room = ROOM_RE.test(id) && rooms.get(id);
-    return !room ? null : { map: room.map, night: room.night, spawn: room.spawn, free: room.places.filter((p) => !p || p.bot).length, locked: !!room.lock, inside: listOf(room).length, players: room.lock ? [] : listOf(room).map(({ name, aircraft, mode }) => ({ name, aircraft, mode })) };      // (a locked room does not say who is in it)
+    return !room ? null : { map: room.map, night: room.night, spawn: room.spawn, free: room.places.filter((p) => !p || p.bot).length, locked: !!room.lock, inside: listOf(room).filter((p) => !p.bot).length, players: room.lock ? [] : listOf(room).map(({ name, aircraft, mode }) => ({ name, aircraft, mode })) };      // (a locked room does not say who is in it)
   }
   return { open, tick, info, forget: (id) => rooms.delete(id), get size() { return rooms.size; } };
 }
