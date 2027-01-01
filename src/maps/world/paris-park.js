@@ -169,7 +169,9 @@ export function parisPark(group,utm,nightK=0,getHeight=()=>0,ctx) {
     trees=bridge=work=null;
   }
   function* build() {
-    trees=yield* grove(utm,material,x,z,height);
+    const grown=yield* grove(utm,material,x,z,height);
+    yield;
+    trees=grown;
     bridge=crossing(utm,material);
     trees.visible=bridge.visible=false;
     group.add(trees,bridge);
