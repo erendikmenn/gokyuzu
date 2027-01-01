@@ -2322,10 +2322,11 @@ export const regions=[{
     [-20.319,-40.337,.6],[-5.785,-35.21,.6,1],[-7.115,-34.883,.7,1],[-9.666,-35.735,.88,1],[-16.679,-49.255,1],[-22.905,-47.06,1]],
   // The beaches: twelve floors shoulder to shoulder. The hillsides: bare
   // brick of two to four. The colonial towns: painted fronts under tiles.
-  quarters:[...[[-22.9665,-43.1795,520],[-22.9715,-43.1845,620],[-22.9785,-43.1905,560]].map(at=>[...at,['brazil_pastilha','brazil_pastilha','brazil_varanda','brazil_pastilha','brazil_brise'],[26,37],.04]),   // Copacabana
+  quarters:[...[[-22.9954,-43.2402,480],[-22.9797,-43.1938,260],[-22.9815,-43.1968,230]].map(at=>[...at,['brazil_tijolo'],[6,12],.1]),   // Vidigal, Cantagalo and Pavão-Pavãozinho, before the beaches below them
+    ...[[-22.9665,-43.1795,520],[-22.9715,-43.1845,620],[-22.9785,-43.1905,560]].map(at=>[...at,['brazil_pastilha','brazil_pastilha','brazil_varanda','brazil_pastilha','brazil_brise'],[26,37],.04]),   // Copacabana
     ...[[-22.9838,-43.2045,620],[-22.9845,-43.2165,600],[-22.9845,-43.2255,420]].map(at=>[...at,['brazil_varanda','brazil_varanda','brazil_pastilha','brazil_varanda'],[14,36],.06]),                              // Ipanema, Leblon
-    ...[[-22.9885,-43.2485,520],[-22.9945,-43.233,330],[-22.985,-43.198,190],[-22.948,-43.1945,300],[-22.861,-43.2425,900],[-22.8606,-43.2738,900],[-22.8785,-43.245,500],[-23.615,-46.5925,800],[-23.6165,-46.7265,700]]
-      .map(at=>[...at,['brazil_tijolo'],[6,12],.1]),                                          // Rocinha, Vidigal, Cantagalo, Santa Marta, Maré, Alemão, Manguinhos, Heliópolis, Paraisópolis
+    ...[[-22.9885,-43.2485,520],[-22.948,-43.1945,300],[-22.861,-43.2425,900],[-22.8606,-43.2738,900],[-22.8785,-43.245,500],[-23.615,-46.5925,800],[-23.6165,-46.7265,700]]
+      .map(at=>[...at,['brazil_tijolo'],[6,12],.1]),                                          // Rocinha, Santa Marta, Maré, Alemão, Manguinhos, Heliópolis, Paraisópolis
     [-22.9245,-43.232,1100,['brazil_pastilha','brazil_varanda','brazil_sobrado','brazil_pastilha'],[12,34],.2],                                                                    // Tijuca
     [-22.921,-43.186,560,[...Array(7).fill('brazil_sobrado'),'brazil_palacio'],[6,12],.85],[-22.9135,-43.18,260,['brazil_sobrado'],[7,13],.8],                      // Santa Teresa, Lapa
     [-22.904,-43.187,420,['brazil_sobrado','brazil_sobrado','brazil_pastilha'],[7,13],.8],[-22.8965,-43.1865,380,['brazil_sobrado','brazil_sobrado','brazil_tijolo'],[6,11],.8],  // Saara, Saúde
