@@ -63,7 +63,7 @@ for(const landed of [true,false]) {
   assert.ok(g.request());
   assert.ok(arrow(),'on the way to the stand');
   lever.throttle=.15;
-  for(let i=0;i<9000 && !g.ops.active.guide.ready;i++)step(1/60);
+  for(let i=0;i<9000 && !g.button('next');i++)step(1/60);
   assert.ok(arrow() && g.ops.active.phase==='taxi','at the line, not yet parked');
   g.press('next');
   assert.equal(g.ops.active.phase,'parked');
@@ -71,7 +71,7 @@ for(const landed of [true,false]) {
   g.press('cancel');
   lever.throttle=.15;
   for(let i=0;i<30;i++)step(.05);
-  assert.ok(!g.ops.active && !arrow(),'left the stand again');
+  assert.ok(!g.ops.active && !arrow(),'still out once the service is gone');
   g.dispose();
 }
 // Parked by the automatic taxi, then pushed back: out from the stop to the tow.
@@ -100,7 +100,9 @@ for(const landed of [true,false]) {
 {
   const g=groundGame('LTFM');
   assert.ok(g.request());
-  assert.ok(g.ops.active.phase!=='taxi' && !g.gate.inbound,'starts parked');
+  assert.ok(g.ops.active.phase==='parked' && !g.gate.inbound,'starts parked');
+  g.press('next');g.until('connect');g.press('skip');g.permit('push','next');
+  assert.ok(g.ops.active.phase==='towing' && !g.gate.inbound,'pushed back');
   g.dispose();
 }
 // Without a surveyed stand a field of the region has bare ground at "Park 01".
@@ -113,11 +115,18 @@ for(const [id,surveyed] of [['LTAC',true],['LTAG',false]]) {
   g.f._dispatch('touchdown',{onRunway:true});
   for(let i=0;i<30;i++)g.step(.05);
   assert.equal(!!g.gate.inbound,surveyed,id+' after the landing');
-  if(!surveyed) {
+  if(surveyed)assert.ok(g.request(),id+' takes the call');
+  else {
     assert.ok(!g.request() && g.ops.label(id)===null,id+' has no pavement at '+g.gate.label);
     g.gate.paved=null;
     assert.ok(!g.request() && !g.gate.inbound,id+' without its pavement probe');
   }
+  g.dispose();
+}
+// An invented stand outside the regions has a drawn pad and keeps both.
+{
+  const g=groundGame('ZZGR',{spawn:atRunway});
+  assert.ok(!g.gate.mapped && g.request() && g.gate.inbound);
   g.dispose();
 }
 console.log('PASS the stand arrow shows on the way in only');
