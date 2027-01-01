@@ -591,7 +591,7 @@ async function start() {
   }
   if (roomClient) {
     const { createOnline } = await loadCode(() => import('../online/runtime.js'));
-    state.online = createOnline({ client: roomClient, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view,
+    state.online = createOnline({ client: roomClient, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view, hold: (on) => audio.setPaused(on, 'confirm'),
       place: (s) => { placeAt = s; try { resetFlight(); } finally { placeAt = null; } },
       dress: (armed) => {   // (a chosen load brings its own wingtip missiles; put away in flight its weight stays until the next one)
         const bare = !armed || !!state.stores, rigs = [state.rig, state.upgrade?.rig];
@@ -2106,7 +2106,7 @@ function simulate(dt, t0) {
     const apronView=state.groundOps?.film(cameraRig,camera);
     guardCamera();   // robustness hook
     state.weapons?.update(effectDt);
-    state.online?.show(frameAt, rdt);
+    state.online?.show(frameAt, rdt, pacer.stats.mode !== 'flight');
     const view = apronView || state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
     rig.setView(view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);

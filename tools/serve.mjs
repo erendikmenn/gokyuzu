@@ -2,7 +2,7 @@
 // Static dev server for the repo root with correct MIME types, byte ranges and no caching.
 // Handles many parallel requests (several agents screenshot at once).
 //
-//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate] [--online]
+//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate] [--online [--online-log <dir>]]
 //
 //   port                 default 5173
 //   --root <dir>         default: the repo; e.g. --root dist to test the publish build
@@ -234,7 +234,7 @@ const server = http.createServer(async (req, res) => {
     res.end(String(e));
   }
 });
-const online = argv.includes('--online') ? (await import('../infra/online/server.mjs')).attachOnline(server) : null;
+const online = argv.includes('--online') ? (await import('../infra/online/server.mjs')).attachOnline(server, argv.includes('--online-log') ? { log: (await import('../infra/online/metrics.mjs')).createLog({ dir: argv[argv.indexOf('--online-log') + 1] }) } : {}) : null;
 const host = argv.includes('--loopback') ? '127.0.0.1' : undefined;
 server.listen(port, host, () => {
   console.log(`serving ${root} on http://${host || 'localhost'}:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);

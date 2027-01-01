@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { siteFile } from '../deploy/staging_plan.mjs';
+import { roomsFor } from '../deploy/rooms.mjs';
 
 const root = process.cwd();
 // --base <page>: the page staging serves now (tools/deploy/staging_add.mjs snapshot). Only code and site files are built
@@ -36,7 +37,7 @@ const coverURL = '/js/' + path.basename(Object.keys(cover.metafile.outputs)[0]);
 // literal stays in the one module that references it, loaded only near TR.
 const occupancy=JSON.stringify(worldOccupancy());
 const define = { 'globalThis.__GK_TR_COVERAGE__':JSON.stringify(occupancy),
-  'globalThis.__GK_COVER__':JSON.stringify(coverURL), 'globalThis.__GK_WORKER__':JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(wasmName), 'globalThis.irtifaStageGame':'true' };
+  'globalThis.__GK_COVER__':JSON.stringify(coverURL), 'globalThis.__GK_WORKER__':JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(wasmName), 'globalThis.irtifaStageGame':'true', 'globalThis.__GK_ROOMS__':JSON.stringify(roomsFor('staging')) };
 const r = await bundlePage({root,dist,page:'index.html',define});
 const district=r.outputs.find(file=>file.startsWith('tr-occupancy-data-')&&file.endsWith('.js'));
 if(!district||r.preload.includes(district)||fs.statSync(path.join(js,district)).size<occupancy.length)

@@ -2,15 +2,20 @@
 // home network. Nobody else is let in: the address a connection comes from has to be a private one, and so has the one the page
 // was opened at (a page of the internet cannot reach the room through a visitor's browser, nor by a name that points here).
 //
-//   attachOnline(httpServer)  →  { handle(req, res) → true when it was a request for the rooms, rooms, close() }
+// log (metrics.mjs createLog): what happens and how each line does is written down; nothing is without it.
+//
+//   attachOnline(httpServer, { log })  →  { handle(req, res) → true when it was a request for the rooms, rooms, close() }
 import net from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer } from 'ws';
 import { PATH } from '../../src/online/protocol.js';
 import { createRooms } from './room.mjs';
 
-export const TICK_HZ = 60;
-const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, OWED = 1 << 20, GOING_MS = 2000;
+export const TICK_HZ = 120;
+const CONNECTIONS = 200, PER_IP = 24, HELLO_MS = 30000, BEAT_MS = 10000, RTT_MS = 250, RTTS = 32, OWED = 1 << 20, GOING_MS = 2000, ASKED = 256, UNASKED = 50;
+
+// On the internet: lines that have not entered a room yet have little time and a share of their own, so that they shut nobody out.
+const OPEN = { helloMs: 10000, lines: 600, perIp: 40, outside: 400, outsidePerIp: 16 }, HOUSE = { helloMs: HELLO_MS, lines: CONNECTIONS, perIp: PER_IP, outside: CONNECTIONS, outsidePerIp: PER_IP };
 
 const local = new net.BlockList();
 for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) local.addSubnet(a, n);
@@ -63,56 +68,87 @@ export function admitted(req, cards) {
   try { return new URL(origin).host === req.headers.host; } catch { return false; }
 }
 
+/** The home's gate: gate.mjs has the one for the internet. */
+const HOME = { admit: (req) => (admitted(req) ? req.socket.remoteAddress : null), headers: () => ({}) };
 const isLoopback = (a) => a === '::1' || String(a).startsWith('127.');
 
-export function attachOnline(server, { helloMs = HELLO_MS, beatMs = BEAT_MS, ...options } = {}) {
-  const rooms = createRooms(options), perIp = new Map();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false, clientTracking: true });
+export function attachOnline(server, { helloMs, beatMs = BEAT_MS, log = null, gate = HOME, verify = null, members = null, ...options } = {}) {
+  const MAX = gate === HOME ? HOUSE : OPEN, rooms = createRooms({ ...options, ...(log && { log: log.event }) }), perIp = new Map(), outside = new Map();
+  let out = 0;
+  const count = (map, ip, d) => { const n = (map.get(ip) || 0) + d; if (n > 0) map.set(ip, n); else map.delete(ip); };
+  const wss = new WebSocketServer({ noServer: true, maxPayload: verify ? 6144 : 2048, perMessageDeflate: false, clientTracking: true });
   server.on('upgrade', (req, socket, head) => {
-    const ip = req.socket.remoteAddress;
+    const ip = gate.admit(req);
     socket.on('error', () => {});
-    if (req.url.split('?')[0] !== PATH || !admitted(req) || wss.clients.size >= CONNECTIONS || (perIp.get(ip) || 0) >= PER_IP) {
+    if (req.url.split('?')[0] !== PATH || !ip || wss.clients.size >= MAX.lines || (perIp.get(ip) || 0) >= MAX.perIp || out >= MAX.outside || (outside.get(ip) || 0) >= MAX.outsidePerIp) {
       socket.once('finish', () => socket.destroy());      // (else it stays half open for as long as its other end likes)
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       socket.setNoDelay(true);
-      perIp.set(ip, (perIp.get(ip) || 0) + 1);
-      let alive = true;
-      const link = rooms.open({ ip, send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else ws.send(data); }, close: (code) => { ws.close(code); if (code === 1008) setTimeout(() => ws.terminate(), GOING_MS).unref(); }, waiting: () => ws.bufferedAmount });
-      const hello = setTimeout(() => { if (!link.inside) ws.terminate(); }, helloMs);
+      count(perIp, ip, 1); count(outside, ip, 1); out++;
+      let waits = true; const inside = () => { if (waits) { waits = false; count(outside, ip, -1); out--; } };
+      let alive = true, asking = false, refusals = 0;
+      const pass = (data, binary) => { try { link.message(data, binary); if (link.inside) inside(); } catch (e) { console.error('[online]', e); ws.close(1011); } };
+      // Members only: who it is comes from the session, whatever name the message says.
+      async function enter(data) {
+        if (asking) return;
+        asking = true;
+        let m = null; try { m = JSON.parse(data.toString()); } catch { /* no entry */ }
+        let member = null; try { if (m && m.type === 'enter') member = await verify(m.session); } catch { log?.event('refused', conn, { why: 'keys' }); ws.close(1013); return; }      // (the page tries again)
+        asking = false;
+        if (ws.readyState !== ws.OPEN) return;
+        if (!member) { log?.event('refused', conn, { why: 'member' }); ws.send('{"type":"no","why":"member"}'); if (++refusals > 4) ws.close(1008); return; }
+        conn.member = member; delete m.session; m.name = member.name;
+        pass(Buffer.from(JSON.stringify(m)), false);
+      }
+      // (only what was asked is an answer, and only once: anything else is no measurement, and a flood of it ends the line)
+      const asked = new Map(); let asks = 0, unasked = 0;      // question → when
+      const ask = () => { asked.set(++asks, performance.now()); if (asked.size > ASKED) asked.delete(asked.keys().next().value); ws.ping(String(asks)); };
+      const rtts = [];      // ms, the newest ones: the quickest of them is the line's own, the rest had to wait somewhere
+      const conn = { ip, rtt: () => (rtts.length ? Math.round(Math.min(...rtts) * 10) / 10 : null), send: (data) => { if (ws.readyState !== ws.OPEN) return; if (ws.bufferedAmount > OWED) ws.terminate(); else { ws.send(data); log?.bytes(conn, 'out', data.length); } }, close: (code) => { ws.close(code); if (code === 1008) setTimeout(() => ws.terminate(), GOING_MS).unref(); }, waiting: () => ws.bufferedAmount }, link = rooms.open(conn);
+      log?.opened(conn, req);
+      const timing = setInterval(() => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < OWED / 16) ask(); }, RTT_MS);
+      const hello = setTimeout(() => { if (!link.inside) ws.terminate(); }, helloMs ?? MAX.helloMs);
       // (the browser answers this one by itself, also in a tab at the back whose timers sleep)
-      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, beatMs);
-      ws.on('pong', () => { alive = true; });
+      const beat = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; unasked = Math.max(0, unasked - 10); ask(); }, beatMs);
+      ws.on('pong', (data) => {
+        const n = data.length < 16 ? Number(data.toString() || NaN) : NaN, at = asked.get(n);
+        if (at === undefined) { if (++unasked > UNASKED) ws.terminate(); return; }      // (a beat forgets ten)
+        for (const k of asked.keys()) { if (k > n) break; asked.delete(k); }      // (a browser may answer the newest only)
+        alive = true;
+        const ms = performance.now() - at; rtts.push(ms); if (rtts.length > RTTS) rtts.shift(); log?.rtt(conn, ms);
+      });
       ws.on('error', () => {});
       ws.on('message', (data, binary) => {
         if (ws.readyState !== ws.OPEN) return;      // (told to go: it has no say while its line closes)
-        alive = true;
-        try { link.message(data, binary); } catch (e) { console.error('[online]', e); ws.close(1011); }      // (one player's nonsense never ends the others' flight)
+        alive = true; log?.bytes(conn, 'in', data.length);
+        if (verify && !link.inside && !binary) { enter(data); return; }
+        pass(data, binary);      // (one player's nonsense never ends the others' flight)
       });
-      ws.on('close', () => {
-        clearTimeout(hello); clearInterval(beat); link.closed();
-        const n = perIp.get(ip) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip);
+      ws.on('close', (code) => {
+        clearTimeout(hello); clearInterval(beat); clearInterval(timing); link.closed(); log?.closed(conn, code);
+        count(perIp, ip, -1); inside();
       });
     });
   });
-  const clock = setInterval(() => rooms.tick(), 1000 / TICK_HZ);
+  const clock = setInterval(() => { const t = performance.now(); rooms.tick(); log?.tick(performance.now() - t, rooms.size, wss.clients.size); }, 1000 / TICK_HZ);
   return {
     rooms,
     handle(req, res) {
       const path = req.url.split('?')[0];
       if (path !== PATH && !path.startsWith(`${PATH}/`)) return false;
-      const send = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
-      if (!admitted(req)) send(403, {});
+      const send = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...gate.headers(req) }).end(JSON.stringify(body));
+      if (!gate.admit(req)) send(403, {});
       else if (path === PATH) {
         // (a page opened at localhost has to give its friends another address; none where only this computer is served)
-        const at = server.address(), home = at && !isLoopback(at.address) && homeAddress();
-        send(200, { online: true, ...(home && { home: `http://${home}:${at.port}` }) });
+        const at = server.address(), home = gate === HOME && at && !isLoopback(at.address) && homeAddress();
+        send(200, { online: true, ...(members && { members }), ...(home && { home: `http://${home}:${at.port}` }) });
       }
       else { const info = rooms.info(path.slice(PATH.length + 1)); send(info ? 200 : 404, info || {}); }
       return true;
     },
-    close() { clearInterval(clock); for (const ws of wss.clients) ws.terminate(); wss.close(); },
+    close() { clearInterval(clock); log?.close(); for (const ws of wss.clients) ws.terminate(); wss.close(); },
   };
 }

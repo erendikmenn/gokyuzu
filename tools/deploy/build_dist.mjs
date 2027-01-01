@@ -14,6 +14,7 @@ import { nightDistError } from './night_pair_check.mjs';
 import { checkPublicLiveries } from '../assets/lib/public-liveries.mjs';
 import { checkContacts } from '../assets/lib/glb-contacts.mjs';
 import { creditsPage, LICENCE_FILE, PAGE_FILES } from '../make_credits.mjs';
+import { roomsFor } from './rooms.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const outIdx = process.argv.indexOf('--out');
@@ -194,7 +195,7 @@ function wasmCore(jsDir) {
   const worker = await bundleWorker({ root, dist });
   const fdmWasm = noWasm ? '' : wasmCore(jsDir);
   if (fdmWasm) { files++; bytes += fs.statSync(path.join(jsDir, fdmWasm)).size; }
-  const define = { 'globalThis.__GK_WORKER__': JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(fdmWasm) };
+  const define = { 'globalThis.__GK_WORKER__': JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(fdmWasm), 'globalThis.__GK_ROOMS__': JSON.stringify(roomsFor(process.env.DEPLOY_TARGET)) };
   summary.push(`${worker}, ${fdmWasm || 'no WASM core'}`);
   for (const page of ['index.html', 'ada.html']) {
     if (!fs.existsSync(path.join(root, page))) continue;

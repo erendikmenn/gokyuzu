@@ -30,6 +30,7 @@
     "@mapbox/vector-tile": "^3.0.0",
     "3d-tiles-renderer": "^0.5.4",
     "esbuild": "^0.28.2",
+    "mmdb-lib": "^3.0.7",
     "pbf": "^5.2.1",
     "playwright": "^1.63.0"
   }

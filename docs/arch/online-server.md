@@ -1,0 +1,66 @@
+# The room server on the internet
+
+One machine in the AWS Local Zone in Istanbul runs the rooms of `docs/arch/online.md`. Everything is made by Terraform (`infra/online/terraform`), so the same files make it again in another account.
+
+| Part | What |
+| --- | --- |
+| Machine | `c7i.large`, 2 processors, 4 GB, Amazon Linux 2023, in an Auto Scaling group of exactly one: a broken machine, one whose set-up failed, or one whose program has been silent for ten minutes after it once ran, is replaced in a few minutes, and the rooms on it end. Without room for a `c7i.large` it is an `m7i.large` (somewhat dearer). A changed setting replaces it too |
+| Address | An Elastic IP of the Istanbul network. Each new machine takes it over as it starts, so the name never changes |
+| TLS | Caddy, with a Let's Encrypt certificate kept in the bucket |
+| Storage | One private S3 bucket in the region: the program, the certificate, the measurements (30 days) |
+| Way in | 443, and 80 for the certificate. No SSH: Systems Manager |
+| Updates | The system's security updates every day; on Tuesday night a restart, in an hour when no room is open. **Not** Caddy (`caddy_version` and `caddy_sha512` in `variables.tf`) and `ws`, which is built into the program: follow their releases |
+| Warnings | By mail (tried in January 2027: eleven minutes after the program was stopped, because CloudWatch waits longer where nothing comes at all; the machine was being replaced by then and its successor answered a minute and a half later): the rooms do not answer at their name, or the certificate ends within a week, or the disk is nearly full; mail that comes back or is reported as spam; more than 1,000 sign-ups in a day, or one that kept a password (below); the month's budget used up once, one and a half, two and three times, or expected to go a fifth over |
+
+There is no load balancer: a room lives in one machine's memory, and a balancer would send its players to different ones. When one machine is too small, a small directory has to name the machine of each room, and the link leads there.
+
+**Who is let in.** Only pages of the addresses in `origins` (`gate.mjs`), and only members: the page sends the session it signed in with, and the server checks it with the user pool's public keys (`auth.mjs`). The name comes from the account, whatever the page says. `open = true` lets everybody in and is only for measuring the line before the game's pages know the address.
+
+**Members** (`members.tf`, `src/online/{member,door}.js`). An Amazon Cognito user pool keeps an e-mail address and a name; there is no password, a code is sent by mail through Amazon SES. The page talks to the pool by itself and learns from `GET /online` which pool it is, so nothing about it is built into the page. The session lasts an hour and is renewed by the page for 90 days. Signing up, signing in, a new name, signing out and deleting the membership are all in the room's window. The measurements hold the member's number, never the address. At home (`tools/serve.mjs --online`) nobody has to be a member. `tests/fake-pool.mjs` stands in for the pool. The sign-in code works for 15 minutes, the sign-up one for a day (the page says 15 minutes for both); both mails have our text, the sign-in one by way of `email_mfa_configuration` (Amazon sends its own otherwise), which needs `mfa_configuration = "OPTIONAL"`: nobody has it on. (On a pool that exists already, `account_recovery_setting` has to be applied by itself before that block: provider issue 41049.) When the room server cannot fetch the pool's keys it closes the line instead of refusing the session, and a page whose session is refused renews it once before anybody has to sign in again.
+
+**Who may sign up, and how often** (`signup.tf`). Every address that signs up counts as a member of the month, confirmed or not, and past 10,000 each costs 0.015 $. AWS WAF stands before the pool: in ten minutes twenty sign-ups from one address, 300 from everywhere together (`signups`), 600 calls of any kind from one address, and no calls but the eight the page makes. Who is over it is told to try again later; members who are signed in already are not touched by the sign-up limits. Calls that fail count too, so fifteen addresses are enough to close signing up for everybody while they go on. Made-up sign-ups without a pause cost about 650 $ a day at 300 every ten minutes, and several times that if they come in bursts, because WAF takes half a minute or more to notice: a mail comes at 1,000 in a day, and `-var signups=10` (the least WAF takes) all but closes the door until it is over. `SignUp` also takes a password, although the page never sends one: whoever registered a stranger's address with one would hold it after that stranger has confirmed the account. So a function (`proved.mjs`) gives every address a password nobody knows when it is proved and again at every sign-in by code, and ends the sessions from before the proof. A mail comes when it fails: its log (`/aws/lambda/irtifa-online-proved`) names the member's number, and `aws cognito-idp admin-set-user-password` with a random one, then `admin-user-global-sign-out`, does by hand what it did not.
+
+**Before the game is announced widely:** (1) nothing clears away addresses that were never confirmed, and a flood of mails to addresses that exist shows only in the number of mails sent (`bounces` and `complaints` warn of the rest). (2) The rooms are few: members at several addresses can hold them all by flying in them (one address holds at most four; who has not moved for 20 minutes is taken out). More rooms (`rooms`) is the answer.
+
+**A member who has to go.** Disabling or deleting somebody in the pool keeps them out after an hour at the latest, when the session they have runs out; a flight that is on goes on until its line closes. `systemctl restart online` closes all lines.
+
+**Where the pages find it.** `ROOMS_STAGING` and `ROOMS_PRODUCTION` in `~/.config/gokyuzu/deploy.env` are built into that site's pages (`tools/deploy/rooms.mjs`), and `infra/security/headers_policy.py` lets the pages connect there and to `ROOMS_MEMBERS`, where members sign in. Empty: no online button.
+
+## Setting it up
+
+**Once for each account**: `infra/online/terraform/bootstrap` makes the bucket for the state and a fixed limit (a permissions boundary) for the machine's role. Whoever applies needs the rights of an administrator; this is run with the owner's own session.
+
+```
+terraform -chdir=infra/online/terraform/bootstrap init -backend-config=path=$HOME/.config/gokyuzu/online-bootstrap.tfstate
+terraform -chdir=infra/online/terraform/bootstrap apply -var-file=$HOME/.config/gokyuzu/online.tfvars      # (it warns of values it does not use)
+```
+
+The values of one account are in `~/.config/gokyuzu/online.tfvars` (from `online.tfvars.example`) and `~/.config/gokyuzu/online.backend` (`bucket`, `key`, `region`, `profile`), never in the repository. The state is in an S3 bucket of its own with versions and a lock; it holds the warning address, so the bucket is private.
+
+```
+export AWS_PROFILE=<profile>
+cd infra/online/terraform
+terraform init -backend-config=$HOME/.config/gokyuzu/online.backend
+terraform plan -var-file=$HOME/.config/gokyuzu/online.tfvars -out=online.plan
+terraform apply online.plan
+```
+
+The first time, the mail domain comes before the rest, because the pool is refused an address that is not proved: `terraform apply -var-file=… -target=aws_sesv2_email_identity_mail_from_attributes.mail`, put the records of the output `mail_records` into the domain's DNS, wait until SES says *verified*, then apply everything. A new SES account only sends to addresses it knows: ask for production access in the console early, it is answered within about a day.
+
+Do it with `-var running=false` at first: a machine that starts before its name points at it asks for a certificate in vain, and waits longer after each try. Point the host's A record at the output `address` (DNS only, not proxied), apply again without it, and run `tools/online/deploy.sh`. Confirm the mail AWS sends for the warnings. **The budget warns of nothing until the cost allocation tag `project` is active**: it appears in the billing console up to a day after the first apply, is switched on there once, and counts up to a day later.
+
+`running = false` takes the machine away; the address is still paid for. `tools/online/deploy.sh` puts a new version on the machine and refuses while rooms are open. A version that does not answer within 20 seconds gives way to the one before it, on the machine and in the bucket; older ones are in `releases/old/` for 30 days: copy one over `releases/server.mjs` and run `/usr/local/bin/online-update` through Systems Manager.
+
+**When the warning mail comes:** look at `https://<host>/health` first, then `journalctl -u online -u caddy` through Systems Manager. The program's own journal of a machine that was replaced is in `logs/journal/`. Ending the instance by hand ends the rooms on it and nothing else: a new one takes its place.
+
+**Trying it as players have it.** `AWS_PROFILE=… node tools/online/live.mjs https://<host> https://<a page's address> --rooms 3` flies full rooms from one computer: password, bots, marks, a dropped line, sending away, then ping and how late the others are drawn. Its players are members made through the pool's administration (`test-members.mjs`), with addresses nobody has and no mail, removed at the end; `--remove` takes away any that stayed. One address may hold 40 lines and four rooms, and open ten rooms in ten minutes.
+
+## Another account
+
+Set up as above with the other account's values and `-var running=false`, copy `logs/` and `certificate/` into the new bucket **before** the first machine starts (it reads them only then, and writes its own over them later), move the A record, start the machine, then empty the bucket and `terraform destroy` in the old one (the pool is protected: `prevent_destroy` and `deletion_protection` are taken out by hand). Members move as a list of addresses and names imported into the new pool; with no passwords to lose, they only sign in once more. Their numbers change.
+
+## Cost
+
+Istanbul, from AWS's price files of December 2026, without tax: machine 78 $, disk 2.8 $, address 3.7 $ a month when it always runs; WAF 9 $ (7.3 $ from February 2027, when AWS changes its prices), and 0.6 $ for each million calls of the pool. Together about 94 $. Traffic out is 0.09 $ a GB after the account's first 100 GB. A full room sends about 0.45 to 0.65 GB an hour. Members are free up to 10,000 a month, everybody counted who signed up, signed in or was renewed in it; each one more is 0.015 $, so 20,000 cost 150 $; the mails are about 0.1 $ a thousand.
+
+Cities and providers come from [DB-IP](https://db-ip.com) Lite (CC BY 4.0), looked up on the machine. The files are new every month and have no published checksum, so they cannot be pinned: they are fetched over TLS by a service that runs as the rooms' user, may write to their folder only and cannot reach the machine's AWS rights; they are data, and one that cannot be read leaves the cities empty.

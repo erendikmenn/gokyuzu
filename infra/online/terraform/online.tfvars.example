@@ -1,0 +1,6 @@
+# Copy to ~/.config/gokyuzu/online.tfvars (chmod 600): the filled-in one never goes into the repository.
+account_id = "000000000000"
+host       = "rooms.example.com"
+origins    = ["https://staging.example.com"]
+mail_domain = "example.com"
+mail       = "you@example.com"

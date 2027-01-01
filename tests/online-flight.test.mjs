@@ -23,9 +23,9 @@ function kit(id) {
 }
 const drawn = (k) => k.parts.filter((x) => x.mesh.visible).map((x) => x.kind).join(' ');
 
-function flight({ slot = 0, players = [person(0)], stores = null } = {}) {
+function flight({ slot = 0, players = [person(0)], stores = null, link = 'on', why = null, latest } = {}) {
   const on = {}, sent = [], said = [], placed = [], dressed = [], carries = [];
-  const client = { slot, players: [person(slot)], link: 'on', room: 'x', rtt: 1, left: 0, on(t, f) { (on[t] ||= []).push(f); }, send(s) { sent.push({ ...s, pos: { ...s.pos }, vel: { x: s.vel.x, y: s.vel.y, z: s.vel.z } }); return true; }, setMode() {}, setStores(t) { carries.push(t); }, leave() { client.left++; } };
+  const client = { slot, players: latest || link === 'over' ? players : [person(slot)], link, why, latest, lines: [], bytes: { in: 0, out: 0 }, room: 'x', rtt: 1, left: 0, told: [], report(m) { client.told.push(m); return true; }, on(t, f) { (on[t] ||= []).push(f); }, send(s) { sent.push({ ...s, pos: { ...s.pos }, vel: { x: s.vel.x, y: s.vel.y, z: s.vel.z } }); return true; }, setMode() {}, setStores(t) { carries.push(t); }, leave() { client.left++; } };
   const say = (t, x) => { if (t === 'players') client.players = x; if (t === 'link') client.link = x; for (const f of on[t] || []) f(x); };
   const view = { position: new THREE.Vector3(0, 500, 0), quaternion: new THREE.Quaternion(), velocity: new THREE.Vector3(200, 0, 0), heading: 90, onGround: false, crashed: false, visual: { gear: 0, engines: [{ throttle: 0.7, afterburner: 0 }], lights: { nav: true } } };
   const state = { view, choice: { map: 'ist' }, def: { spec: { category: 'fighter', spawnSpeed: 180 } }, simHost: { kind: 'thread', resetting: false }, world: { getGroundHeight: () => 0 }, paused: false, halted: false, stores };
@@ -33,9 +33,9 @@ function flight({ slot = 0, players = [person(0)], stores = null } = {}) {
   const chart = { draw: null }, navMap = { isOpen: false, setOthers(f) { chart.draw = f; } };
   const hud = { mode: 'full', element: document.createElement('div'), mountLayer(n) { hud.element.appendChild(n); }, showMessage(t) { said.push(t); } };
   document.body.appendChild(hud.element);
-  const kits = { f16: kit('f16'), uh60: kit('uh60') }, make = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: {}, hud, navMap, quality: { deviceClass: 'desktop' }, night: false, place: (s) => placed.push(s), dress: (armed) => dressed.push(armed) });
+  const kits = { f16: kit('f16'), uh60: kit('uh60') }, make = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: { loadGLTF: async () => { throw new Error('no models here'); } }, hud, navMap, quality: { deviceClass: 'desktop' }, night: false, place: (s) => placed.push(s), dress: (armed) => dressed.push(armed) });
   for (const [id, k] of Object.entries(kits)) make.crafts.kits.set(id, k);
-  if (players.length > 1) { make.begin(); say('players', players); }      // (begun alone: the panel is open)
+  if (players.length > 1 && link === 'on' && !latest) { make.begin(); say('players', players); }      // (begun alone: the panel is open)
   /** Everybody's names on the small map. */
   const onChart = (big = true) => { const names = []; const c = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => names.push(t) : () => {}), set: () => true }); chart.draw?.(c, (x) => x, (z) => z, big); return names; };
   const rec = (slot, t, o = {}) => ({ slot, epoch: 1, flags: 0, t, pos: { x: 300, y: 500, z: -50 }, vel: { x: 200, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0.5, rotor: 0, ...o });
@@ -44,14 +44,14 @@ function flight({ slot = 0, players = [person(0)], stores = null } = {}) {
 const clock = () => performance.now() / 1000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const own = [person(0), person(1)];
 
-// ---- what is sent: nothing before the flight shows, then thirty a second whatever the screen does, and in a pause that it stands
+// ---- what is sent: nothing before the flight shows, then one with each picture, sixty a second at most, and in a pause that it stands
 for (const hz of [30, 60, 144]) {
   const f = flight(); let at = 100;
   for (let i = 0; i < hz; i++) f.online.fly(1 / hz, at += 1 / hz);
   assert.equal(f.sent.length, 0, 'nobody is seen before the flight begins');
   f.online.begin();
   for (let i = 0; i < hz * 4; i++) f.online.fly(1 / hz, at += 1 / hz);
-  assert.ok(f.sent.length <= 4 * SEND_HZ + 2 && f.sent.length >= 4 * 24, `${hz} pictures a second: ${f.sent.length / 4} records a second`);
+  assert.ok(Math.abs(f.sent.length - 4 * Math.min(hz, SEND_HZ)) <= 4 && f.sent.every((s, i) => !i || s.count === ((f.sent[i - 1].count + 1) & 255)), `${hz} pictures a second: ${f.sent.length / 4} records a second`);
   assert.ok(f.sent.every((s, i) => !i || s.t > f.sent[i - 1].t), 'each one later than the one before');
   assert.equal(f.sent.at(-1).vel.x, 200); assert.equal(f.sent.at(-1).flags & FLAG.nav, FLAG.nav);
   f.state.paused = true; f.online.fly(0, at += 0.1);
@@ -94,6 +94,33 @@ for (const spawn of [{ x: 10, z: 20, heading: 0.7 }, { x: 10, z: 20, heading: 0.
   hear(1, { flags: FLAG.ground }); go.onclick(); assert.equal(f.placed.length, 0);
   hear(1.04); go.onclick(); assert.equal(f.placed.length, 1);
   const s = f.placed[0]; assert.ok(Math.hypot(s.x - 300, s.z + 50) < 250 && s.altitude >= 500 && s.speed > 0 && Number.isFinite(s.heading));
+}
+// ---- told how long the lines are, the others are drawn where they are now; a new line, theirs or ours, is measured anew; and it is all reported
+{
+  const f = flight({ players: own }), o = f.online.others.get(1), t0 = clock() + 100;
+  f.client.lines = [20, 60]; f.say('lines'); assert.equal(o.track.way, 0.04, 'half of each line');
+  for (let i = 0; i < 60 * 12; i++) { const now = t0 + i / 60, real = performance.now; performance.now = () => now * 1000; f.say('states', [f.rec(1, i / 60 - 0.04, { count: i & 255, pos: { x: 200 * (i / 60 - 0.04), y: 500, z: -50 } })]); performance.now = real; f.online.show(now, 1 / 60); }
+  assert.ok(Math.abs(o.pose.pos.x - 200 * (12 - 1 / 60)) < 1, `drawn at ${o.pose.pos.x}`);
+  assert.equal(f.client.told.length, 1); assert.ok(Math.abs(f.client.told[0].behind50) < 3 && f.client.told[0].fps > 59 && f.client.told[0].others === 1, JSON.stringify(f.client.told[0]));
+  f.say('players', [person(0), person(1, { here: false })]); f.say('players', own); assert.equal(o.track.way, null, 'their line is a new one');
+  f.say('lines'); assert.equal(o.track.way, 0.04); f.say('link', 'off'); assert.equal(o.track.way, null, 'ours is');
+}
+// ---- the room is over before the flight shows: said, and nobody stays in the list; the sign of a lock goes with the room
+{
+  const f = flight({ players: own, link: 'over', why: 'sent-away' }); assert.equal(f.online.others.size, 0); f.online.begin(); f.online.show(clock(), 1 / 60);
+  assert.match(f.said.at(-1), /odadan çıkardı/); assert.match(f.hud.element.querySelector('.gko-panel').textContent, /odadan çıkardı/);
+  const g = flight({ players: own }), sign = () => g.hud.element.querySelector('.gko-pill').textContent; g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/); g.say('link', 'off'); assert.ok(!sign().includes('◎')); g.say('players', [person(0), person(1, { mark: 0 })]); assert.ok(!sign().includes('◎'), 'nor from an old list'); g.say('link', 'on'); g.say('players', [person(0), person(1, { mark: 0 })]); assert.match(sign(), /◎ P1/);
+}
+// ---- the page goes to the back for a while and comes back: no slow frame of it
+{
+  const f = flight({ players: own }); let at = clock() + 50; const go = (n) => { for (let i = 0; i < n; i++) f.online.show(at += 1 / 60, 1 / 60); };
+  go(120); document.hidden = true; document._fire({ type: 'visibilitychange' }); document.hidden = false; at += 20; go(60);
+  const [m] = f.client.told; assert.ok(m.hidden > 80 && m.slow === 0 && m.frameMax < 20 && Math.abs(m.secs - 22) < 1, JSON.stringify(m));
+}
+// ---- somebody whose page is at the back said their last word while this one was loading: they stand there
+{
+  const s = { slot: 1, epoch: 1, flags: FLAG.away, t: 5, pos: { x: 300, y: 500, z: -50 }, vel: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0, rotor: 0 }, f = flight({ players: own, latest: new Map([[1, { s, at: clock() - 30 }]]) });
+  f.online.begin(); f.online.show(clock(), 1 / 60); assert.ok(f.online.others.get(1).seen); assert.match(f.hud.element.querySelector('.gko-people').textContent + (f.hud.element.querySelector('.gko-pill').onclick(), f.online.show(clock() + 1, 1 / 60), f.hud.element.querySelector('.gko-people').textContent), /beklemede/);
 }
 // ---- the line is over: the others go, the flight does not
 {

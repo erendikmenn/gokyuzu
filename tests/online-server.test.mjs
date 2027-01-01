@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { attachOnline, admitted, homeAddress, byHome, fromHome, isLocal, localHost } from '../infra/online/server.mjs';
 import { createClient } from '../src/online/client.js';
+import { RECORD, VERSION } from '../src/online/protocol.js';
 import { onlineHere } from '../src/online/where.js';
 
 // ---- who is let in
@@ -75,18 +76,39 @@ online.rooms.forget(cw.room); for (const s of pipes) s.destroy();
 await until(() => c.link === 'off', 'off again'); await until(() => c.link === 'on', 'the room is there again'); assert.equal(c.room, cw.room);
 c.leave(); mid.close();
 
+// ---- a locked room: the line drops, the server is started again, somebody is sent away
+{
+  const enter = { aircraft: 'f16', mode: 'unarmed', token: null, key: null }, host = createClient({ url, WebSocket }), guest = createClient({ url, WebSocket }), make = { map: 'ist', night: false, spawn: 'x' };
+  const r = await host.enter({ ...enter, create: make, name: 'Ada', pass: 'boğaz 1' }); await guest.enter({ ...enter, room: r.room, name: 'Can', pass: 'boğaz 1' }); assert.ok(host.locked && guest.locked && guest.owner === host.slot);
+  for (const s of sockets) s.destroy(); await until(() => host.link === 'off' && guest.link === 'off', 'off'); await until(() => host.link === 'on' && guest.link === 'on', 'back');
+  online.rooms.forget(r.room); for (const s of sockets) s.destroy(); await until(() => host.link === 'off', 'off'); await until(() => host.link === 'on' && guest.link === 'on' && guest.players.length === 2, 'the locked room is there again');
+  assert.ok(host.locked && host.room === r.room); await until(() => host.owner === host.slot && guest.owner === host.slot, 'and the one who opened it has it');
+  await assert.rejects(createClient({ url, WebSocket }).enter({ ...enter, room: r.room, name: 'Eve', pass: 'bogaz' }), { why: 'pass' });
+  host.addBot({ aircraft: 'f16', x: 0, z: 0, y: 900, radius: 2000 }); await until(() => guest.players.length === 3, 'a bot'); host.mark(guest.slot); await until(() => guest.players.find((p) => p.slot === host.slot).mark === guest.slot, 'marked');
+  host.sendAway(host.players.find((p) => p.slot === guest.slot)); await until(() => guest.link === 'over', 'sent away'); assert.equal(guest.why, 'sent-away'); await new Promise((f) => setTimeout(f, 500)); assert.equal(guest.link, 'over', 'and does not come back by itself'); host.leave();
+}
+
+// ---- the page brings the sent-away along when the server is started again
+{
+  const shop = http.createServer(), own = attachOnline(shop, { verify: async (s) => ({ id: s, name: s }) }); shop.listen(0, '127.0.0.1'); await once(shop, 'listening');
+  const at = `ws://127.0.0.1:${shop.address().port}/online`, lines = new Set(); shop.on('connection', (s) => lines.add(s)); const member = (id) => [createClient({ url: at, WebSocket }), { aircraft: 'f16', mode: 'unarmed', token: null, session: async () => id }];
+  const [host, h] = member('ada'), [guest, g] = member('can'), r = await host.enter({ ...h, key: null, create: { map: 'ist', night: false, spawn: 'x' } }); await guest.enter({ ...g, room: r.room }); host.sendAway(host.players.find((p) => p.slot === guest.slot) || guest.players[1]); await until(() => guest.link === 'over', 'sent away');
+  own.rooms.forget(r.room); for (const s of lines) s.destroy(); await until(() => host.link === 'off', 'off'); await until(() => host.link === 'on', 'brought back');
+  await assert.rejects(guest.enter({ ...g, room: r.room }), { why: 'sent-away' }); host.leave(); guest.leave(); own.close(); shop.close(); shop.closeAllConnections?.();
+}
+
 // ---- what would have ended the server ends one line at most
-const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: 1, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
+const bad = new WebSocket(url); await once(bad, 'open'); bad.send(JSON.stringify({ type: 'enter', version: VERSION, name: 'A', aircraft: 'f16', mode: 'armed', room: { toString: 1 } }));
 assert.equal(JSON.parse((await once(bad, 'message'))[0]).why, 'gone'); bad.close();
 
 // ---- frames: size, compression, a line that was told to go, silent ones, too many from one address
 const line = async (at = url, o) => { const s = new WebSocket(at, o); s.on('error', () => {}); s.on('message', (d, binary) => { if (!binary) (s.texts ||= []).push(JSON.parse(d)); else (s.bins ||= []).push(d); }); await once(s, 'open'); return s; };
-const entry = (o) => JSON.stringify({ type: 'enter', version: 1, name: 'Ada', aircraft: 'f16', mode: 'unarmed', ...o });
+const entry = (o) => JSON.stringify({ type: 'enter', version: VERSION, name: 'Ada', aircraft: 'f16', mode: 'unarmed', ...o });
 const big = await line(); assert.equal(big.extensions, '', 'no compression'); big.send(Buffer.alloc(3000)); assert.equal((await once(big, 'close'))[0], 1009, 'over 2 KB');
 const watch = await line(); watch.send(entry({ create: { map: 'sf', night: false, spawn: 'x' } })); await until(() => watch.texts?.[0], 'in');
 const loud = await line(); loud.send(entry({ room: watch.texts[0].room })); await until(() => loud.texts?.[0], 'in');
-const record = Buffer.alloc(37); record[0] = 1; loud._receiver.removeAllListeners('conclude');      // (one that does not answer the close)
-const t0 = performance.now(); for (let i = 0; i < 400; i++) loud.send(record);
+const record = Buffer.alloc(1 + RECORD); record[0] = 1; loud._receiver.removeAllListeners('conclude');      // (one that does not answer the close)
+const t0 = performance.now(); for (let i = 0; i < 720; i++) loud.send(record);
 await new Promise((r) => setTimeout(r, 300)); const n0 = watch.bins.length; for (let i = 0; i < 20; i++) { if (loud.readyState === 1) loud.send(record); await new Promise((r) => setTimeout(r, 30)); }
 assert.equal(watch.bins.length, n0, 'told to go: flies on for nobody');
 await until(() => loud.readyState === 3, 'and is put out'); assert.ok(performance.now() - t0 < 5000);

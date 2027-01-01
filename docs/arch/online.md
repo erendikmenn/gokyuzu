@@ -28,6 +28,12 @@ A page opened through a private network that runs over the internet (Tailscale, 
 ## What it does and does not do
 
 - **Unarmed, armed, ghost.** Everyone chooses, and may change it in flight. *Armed* only shows the load: the stores chosen in the menu (`docs/flight/weapons.md`; F-16, F-22, F-35, F-4, KAAN), or the F-16's own wingtip missiles where none were chosen. Unarmed and ghost aircraft start without them. Put away in flight, a load is no longer seen but its weight stays until the next flight. **Nothing can be fired yet and nobody can be hit**. The window and the panel say so. A *ghost* is on nobody's map and has no distance or "Fly there" in the list; those within 1.2 km see its name, without a distance. The page hides it, not the server: every page in the room receives a ghost's place, so somebody with a changed page can read it. That has to move to the server before anything can be fired. Whatever finds or hits players later has to ask `isTarget()` (`src/online/protocol.js`).
+- **A password** (6 to 24 characters) may be set by whoever opens the room. The server keeps its salted digest only, asks everybody who is not inside already, and makes somebody wait a minute after five wrong ones. After forty in a minute from everybody together each has one try a minute, so who knows it is never kept out by those who guess. Who is inside is not told to those outside.
+- **After a restart** the first page that was inside brings the room back. The room's id is a digest of a secret (told only inside), the map, the password and the digest of its owner's key, so nobody can bring it back with another password or owner. Until its owner comes, or for as long as a place is kept, nobody is its owner. Who was sent away stays away: the page of everybody inside keeps a digest for each of the last ten (not across a reload), and the first to come back with them takes those players out again. If only the player who was sent away comes back, the room is theirs after that while. Whoever opened a room is never shut out of it. Bots and marks are gone.
+- **The room's owner** is whoever opened it, then the lowest place still taken. The one who opened it holds a key and is its owner again whenever they come back. The owner adds bots and sends somebody away; a member who was sent away does not come back into that room. At home, where nobody is a member, the link lets them in again.
+- **Somebody who has not moved for 20 minutes** is taken out, so that a forgotten tab does not keep a room. A name somebody there already has gets a number.
+- **Bots** (`infra/online/bot.mjs`) take places like players, but make way for a person when the room is full. The server flies each round a circle; the owner's page has looked along it and chosen a height 450 m above the highest ground and building it found there (buildings further off may not be loaded yet). They aim at nobody.
+- **Locking on** is a sign for the others: everybody sees over the aircraft and in the list who has marked it, and the one it is on is told. It is no weapon's lock. A ghost cannot be marked, and turning into one ends it.
 - **No chat.** Names go through the leaderboard's filter (`src/net/names.js`), on both sides.
 - **Not yet:** the World map (its grid is laid out per flight, so two players' coordinates cannot be compared), collisions between players, the others' engine sound and paint, smoke, flares and the tanker. A pause shows as "paused" to the others; that has to change with combat.
 
@@ -35,18 +41,20 @@ A page opened through a private network that runs over the internet (Tailscale, 
 
 | Part | File |
 | --- | --- |
-| Messages, the 36 byte record | `src/online/protocol.js` |
+| Messages, the 37 byte record | `src/online/protocol.js` |
 | Rooms, limits, passing on | `infra/online/room.mjs` |
+| Bots | `infra/online/bot.mjs` |
 | Socket, who is let in | `infra/online/server.mjs` |
+| What is measured, written down | `infra/online/metrics.mjs`, `src/online/report.js`, `tools/online/report.mjs` |
 | Connection, coming back | `src/online/client.js` |
 | Smooth path of another player | `src/online/track.js` |
 | Drawing them | `src/online/crafts.js` |
 | Panel, names, map marks, sending | `src/online/runtime.js` |
 | Window before the flight | `src/online/lobby.js` |
 
-**The own aircraft never waits.** It flies on the same local model as alone; 30 times a second its place, speed, attitude and a few settings are handed to the socket. If the line cannot take them they are left out.
+**The own aircraft never waits.** It flies on the same local model as alone; 60 times a second its place, speed, attitude and a few settings are handed to the socket. If the line cannot take them they are left out.
 
-**The others are drawn a little in the past.** Records are stamped with the flight's own clock, and start anew where a slow frame or a hidden page made the flight fall behind the time. The server passes records on 60 times a second. Each page shows a player one record interval plus the line's own unevenness behind the newest record, 60 to 300 ms, and moves between records on a cubic through both places and speeds. Past the newest record the aircraft goes on turning for a second, flies straight for two more, then is hidden until something comes.
+**The others are drawn where they are now.** Records are stamped with the flight's own clock, and start anew where a slow frame or a hidden page made the flight fall behind the time. The server passes records on 120 times a second and tells everybody, every two seconds, how long each player's line takes there and back (its own WebSocket pings, the quickest of the last eight). Half of both lines is how long a record was under way, so the page knows what the sender's clock says now and draws the aircraft there: on from its newest record by speed and turn. On a line where that would be more than 150 ms past what nearly all records can tell it stays so much behind. Until the times are known a player is shown one record interval plus the line's own unevenness behind the newest record, 25 to 300 ms, on a cubic through both places and speeds. What a new record changes fades in over a tenth of a second. Past the newest record the aircraft goes on turning for a second, flies straight for two more, then is hidden until something comes.
 
 **Drawing.** Everybody who flies the same type shares its small model (0.2 to 1.5 MB): one instanced draw per material, however many they are, and none for a type that is a speck. Somebody moving within 3 km keeps the picture at its full rate and the shadows going while the own aircraft stands. No light is added to the scene. Other players never ask for a piece of the map; the world streams around the own aircraft only, also after "Fly there". A new type is read and linked beside the flight, both sides of its canopy included, and then drawn for the first time one mesh a frame, too small to be seen, before it shows (behind the loading screen all in one): what the first draw still costs does not fall into one frame, also not into the one after the big map closes.
 
@@ -60,7 +68,7 @@ The WebGPU trial page (`gpu.html`) draws the others without flames and lamps.
 
 ## Limits
 
-Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 60 entries at once and then one a second from an address, 40 records and 2 texts a second for a player, texts of at most 1 KB. A connection that goes on over them is closed, within two seconds. A room without players is gone after five minutes.
+Eight in a room, 100 rooms, ten new rooms from an address in ten minutes, 60 entries at once and then one a second from an address, 80 records and 2 texts a second for a player, texts of at most 1.5 KB. A connection that goes on over them is closed, within two seconds. A room without players is gone after five minutes.
 
 Only private addresses are let in, only through a network card of the home and from that card's own network (not a VPN's: known by its name, or by having no hardware address), never through a proxy or a public tunnel that says so in its headers, and only pages opened at such an address (`infra/online/server.mjs`). A VPN router elsewhere in the home that hides where its visitors come from cannot be told apart. A device in another routed part of the home, or one that comes by a public IPv6 address, is turned away: open the numeric address of the invitation. Do not forward the port: this is a development server.
 
@@ -86,23 +94,38 @@ About 110 to 200 more draw calls. The card's times come from a browser that lowe
 
 **Seven coming at once on Windows** (Chrome, Direct3D 11, 1920 × 1080, 1 January 2027, three entries each way, ten seconds from the first one): the longest frame was 145 to 158 ms on a GeForce RTX 3060 at high and 121 to 182 ms on the processor's own Radeon at low, and is 30 to 36 ms in four of six and 49 and 55 ms in the others. Joined while the big map was open, they cost 61 and 30 ms when it closed. three's `compileAsync` waits for the last program of a material only; the NF-5's canopy has two, and the frame that first drew it waited for the other (`src/core/shadow-programs.js`).
 
-**The line** (`tools/online/measure.mjs`, eight players weaving at up to 11 g, 20 s for each line, one run, loss made as TCP shows it, in both directions). Off the path and attitude are against the moment that was meant to be shown:
+**The line** (`tools/online/measure.mjs`, 1 January 2027, eight players weaving at up to 11 g, 15 s for each line, one run, loss made as TCP shows it, in both directions). "Behind" is how long ago an aircraft was where it is drawn, "from where it is" the distance to its true place at that moment, "off the path" the distance to the moment meant to be shown:
 
-| Delay there and back | Loss | Shown behind, p50 / p95 | Off the path, p99 | Attitude off, p99 |
-| --- | --- | --- | --- | --- |
-| 0 ms | 0 % | 67 / 67 ms | 0.01 m | 0.2° |
-| 50 ms | 0 % | 120 / 124 ms | 0.01 m | 0.2° |
-| 100 ms | 0 % | 176 / 178 ms | 0.01 m | 0.2° |
-| 200 ms | 0 % | 295 / 300 ms | 0.01 m | 0.2° |
-| 0 ms | 2 % | 217 / 249 ms | 0.07 m | 1.6° |
-| 50 ms | 2 % | 296 / 350 ms | 0.10 m | 2.0° |
-| 100 ms | 2 % | 353 / 371 ms | 0.04 m | 0.8° |
-| 200 ms | 2 % | 456 / 483 ms | 0.04 m | 2.2° |
-| 0 ms | 5 % | 251 / 302 ms | 0.12 m | 3.1° |
-| 50 ms | 5 % | 347 / 352 ms | 0.24 m | 5.8° |
-| 100 ms | 5 % | 391 / 404 ms | 0.18 m | 4.5° |
-| 200 ms | 5 % | 479 / 507 ms | 0.18 m | 2.7° |
+| Delay there and back | Loss | Behind, p50 / p95 | From where it is, p50 / p99 | Off the path, p99 | Attitude off, p99 |
+| --- | --- | --- | --- | --- | --- |
+| 0 ms | 0 % | 0 / 1 ms | 0.1 / 0.32 m | 0.066 m | 3.13° |
+| 0 ms | 2 % | 65 / 89 ms | 13.97 / 29.03 m | 1.554 m | 13.1° |
+| 0 ms | 5 % | 110 / 152 ms | 23.72 / 33.99 m | 2.928 m | 33.27° |
+| 50 ms | 0 % | 0 / 1 ms | 0.18 / 0.67 m | 0.603 m | 11.17° |
+| 50 ms | 2 % | 124 / 138 ms | 26.5 / 30.77 m | 1.036 m | 17.06° |
+| 50 ms | 5 % | 202 / 203 ms | 43.53 / 45.79 m | 1.71 m | 22.51° |
+| 100 ms | 0 % | 3 / 3 ms | 0.62 / 2.43 m | 1.853 m | 21.09° |
+| 100 ms | 2 % | 185 / 247 ms | 39.72 / 55.59 m | 0.632 m | 13.56° |
+| 100 ms | 5 % | 251 / 255 ms | 53.3 / 57.18 m | 1.352 m | 24.7° |
+| 200 ms | 0 % | 120 / 121 ms | 25.91 / 28.06 m | 1.643 m | 19.71° |
+| 200 ms | 2 % | 304 / 315 ms | 64.62 / 69.96 m | 1.264 m | 19.1° |
+| 200 ms | 5 % | 354 / 357 ms | 75.75 / 79.89 m | 1.216 m | 21.06° |
 
-A player receives about 7 KB/s and sends 1.1 KB/s (target: under 20). The server's step took 0.4 ms at p95 and 7 ms at the worst (target: p95 under 4), 1.5 to 3 % of one core for a full room. With loss the numbers change from run to run by up to a third.
+Before (30 records a second, at least 60 ms behind) a line of 10 ms showed the others 82 ms and 17.6 m behind; it is 1 ms and 0.13 m now. That holds on a quiet line that is equally long both ways, as the ones made here are; nobody can measure the two ways of a real line apart, and half of their difference is an error that stays. An uneven line, after the quickest of 8 s of pings (four a second): 20 ms with up to 10 ms more each way 0 / 2 ms and 0.24 / 0.71 m, 30 ms with up to 30 ms more 5 ms *ahead* and 1.06 / 3.35 m. A player receives about 15 KB/s and sends 2.3 KB/s (target: under 20). The server's step took 0.2 to 0.4 ms at p95 and 1.6 ms at the worst (target: p95 under 4), 4 to 6 % of one core of an M4 for a full room. With loss the numbers change from run to run by up to a third.
 
-With loss the others stay on their path but are shown up to 0.5 s late, over the plan's 200 ms: on a WebSocket every lost piece holds up all that follow it. That is what the plan's second stage (WebTransport) is for. On a home network it does not matter.
+With loss the others are up to 0.35 s late: on a WebSocket every lost piece holds up all that follow it. That is what WebRTC is for, later.
+
+## Measuring
+
+`node tools/serve.mjs --online --online-log <dir>` writes down what happens, a JSON line each, a file a day (UTC). Nothing is written without it.
+
+| Line | When | Holds |
+| --- | --- | --- |
+| `open`, `enter`, `mode`, `leave`, `closed`, `refused` | as it happens | name, member's number (on the internet), aircraft, map, city, provider, browser and system by name; why a line closed and how long it was open |
+| `line` | every 10 s for each player | the server's own pings (quickest, p50, p95, worst, jitter), records a second, bytes, bytes owed |
+| `report` | every 10 s from each page | its pings, how late the others were drawn (`behind`: an estimate that takes both ways as equal, below 0 when ahead), how far each new record moved the picture (`off`, metres: measured), how far past their records, records that never came (by their count), times somebody froze or went, frames a second, longest frame (`REPORT` in `src/online/protocol.js`: numbers only, within limits) |
+| `server` | every 10 s | rooms, connections, processor, memory, step, event loop, traffic |
+
+An address is never written: on the internet's server the city and the provider are looked up as somebody comes in, and only those are kept (at home they stay empty). A page whose line is down keeps its numbers and sends them when it is back, so a break is always in them. More than 20 refusals a minute from one address are not written. A room and a player's place are written as a short hash, so that the file lets nobody in. A file is deleted after 30 days, looked for at the start and every hour while the server runs; a line without names stays in `summary.jsonl`.
+
+`node tools/online/report.mjs <dir> --out <file.html>` makes a page of it (`--text`: a table). It holds names: do not publish it.
