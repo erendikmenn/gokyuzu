@@ -679,7 +679,7 @@ Yerler ve izler OSM'dendir, alt yapıların izi birkaç köşeyle sadeleştirild
 
 - **Doğu İncisi Kulesi**, 468 m: 50, 45 ve 14 m'lik üç küre, 9 m'lik üç sütun, 60 derece yatık üç ayak ([Structurae](https://structurae.net/en/structures/oriental-pearl-radio-television-tower)). Tabandaki üç süs küresi çizilmedi. Nehrin kıyısındadır, temelleri 12 m iner. 11.492 ve 1.473 üçgen.
 - **Şanghay Kulesi**, 632 m: dış cam 45 ve 605 m arasında 120 derece döner ve %55,86'ya küçülür ([Gensler](https://www.gensler.com/uploads/document/242/file/Shanghai_Tower_Facade_Design_Process_11_10_2011.pdf)). Köşedeki yarık güneybatıda başlar, saat yönünde dönüp kuzeyde biter, taç yarıktan saat yönünde yükselir (OSM'nin çatı kademeleri). 8.268 ve 1.169 üçgen.
-- **Şanghay Dünya Finans Merkezi**, 492 m, tepesindeki yamuk açıklık gerçektir, içinden gökyüzü görünür. Alışveriş salonu OSM izindedir. 3.304 ve 724 üçgen.
+- **Şanghay Dünya Finans Merkezi**, 492 m, tepesindeki yamuk açıklık gerçektir, içinden gökyüzü görünür. Açıklık altta 51 m, üstte 65 m geniştir. Önden çekilmiş bir fotoğrafta bu değerler kulenin genişliğinin %60'ı ve %77'si çıktı. Alışveriş salonu OSM izindedir. 3.876 ve 878 üçgen.
 - **Jin Mao**, 420,5 m, yukarı çıktıkça sıklaşan pagoda kademeleri ([Britannica](https://kids.britannica.com/scholars/article/Jin-Mao-Tower/571055)). Kademelerin aralığı yaklaşıktır. 9.547 ve 2.173 üçgen.
 
 ## Seul

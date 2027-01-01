@@ -115,6 +115,9 @@ for(const detail of [false,true]) {
   // The World Financial Center ends in a blade along 50 degrees.
   const b=measure('shanghai-wfc',detail),blade=(x,z)=>{ const a=b.hit([200*x,485,200*z],[-x,0,-z]);return 2*Math.hypot(a.x,a.z); };
   assert.ok(blade(.641,-.768)>60&&blade(.768,.641)<20,'blade');assert.ok(b.hit([200*.768,457,200*.641],[-.768,0,-.641])===undefined,'opening');
+  // The opening is 60 % of the blade wide at the sill, 77 % at the head.
+  for(const [y,w] of [[441,51.4],[457,58],[473,64.6]]) { const q=k=>b.hit([0,y,0],[k*.641,0,-k*.768]);close(Math.hypot(q(1).x-q(-1).x,q(1).z-q(-1).z),w,.6,'opening at '+y); }
+  close(blade(.641,-.768),84.8,.6,'width of the blade');
   close(b.roof(60,40),19,.5,'shopping hall');b.dispose();
 
   // Lotte World Tower opens at its two sharp corners.

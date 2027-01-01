@@ -125,23 +125,26 @@ export function shanghaiTower(m) {
 export function shanghaiWfc(m) {
   const {detail,face,night}=m, H=492, R=42.4, e=[.641,-.768], f=[.768,.641];
   const p=(a,b)=>[a*e[0]+b*f[0],a*e[1]+b*f[1]];
-  const cut=y=>Math.max(7.4,R-.6-(R-8)*(Math.max(0,y)/H)**1.42);
-  const plan=y=>{ const c=cut(y),r=R-c; return outwards([p(R,0),p(r,c),p(-r,c),p(-R,0),p(-r,-c),p(r,-c)]); };
+  // The two corners which stay end in a flat edge, 7 metres wide. The blade
+  // is as wide as the square, its faces narrow from the roof down.
+  const E=3.5, cut=y=>Math.max(4.6,R-.6-(R-5.2)*(Math.max(0,y)/H)**1.5), flank=y=>R+E-cut(y);
+  const plan=y=>{ const c=cut(y),r=flank(y); return outwards([p(R,-E),p(R,E),p(r,c),p(-r,c),p(-R,E),p(-R,-E),p(-r,-c),p(r,-c)]); };
   const skinStyle={wall:0x8ba0ac,glass:[0x7b95a4,0x86a0ae,0x708b9b],floor:4.3,sill:.24,band:0xa9b9c1,bay:3.4,open:.8,lit:.14,far:5,blind:0x9db0ba};
   // Leaning walls between two levels, without a lid.
   const loft=(low,high,y,Y,seed)=>{
     m.skin(low.map(([x,z])=>[x,y,z]),high.map(([x,z])=>[x,Y,z]),skinStyle.wall,false);
     low.forEach((a,i)=>{ const j=(i+1)%low.length,b=low[j],w=Math.min(Math.hypot(b[0]-a[0],b[1]-a[1]),Math.hypot(high[j][0]-high[i][0],high[j][1]-high[i][1]));if(w>3)curtain(m,slant(a,b,high[i],high[j],y,Y),w,Math.max(0,y),Y,skinStyle,seed+i); });
   };
-  const sillY=440, headY=474;
+  // The opening takes 60 % of the width at its sill and 77 % at its head.
+  const sillY=440, headY=474, sillW=25.5, headW=32.5;
   const levels=detail?[-6,40,80,120,160,200,240,280,320,360,400,sillY]:[-6,110,220,330,sillY];
   for(let i=1;i<levels.length;i++)loft(plan(levels[i-1]),plan(levels[i]),levels[i-1],levels[i],i*7);
   const lid=(r,y,col,down)=>{ const q=r.map(([x,z])=>[x,y,z]);if(down)q.reverse();for(let i=2;i<q.length;i++)face(col,q[0],q[i-1],q[i]); };
   lid(plan(sillY),sillY,night?glow(0xbfd6e4):0x93a3aa);
   // Two horns either side of the opening, which is wider at the top.
   for(const s of sides) {
-    const horn=(y,u)=>{ const c=cut(y),r=R-c; return outwards([p(s*R,0),p(s*r,c),p(s*u,c),p(s*u,-c),p(s*r,-c)]); };
-    loft(horn(sillY,17.5),horn(headY,23.5),sillY,headY,s+9);
+    const horn=(y,u)=>{ const c=cut(y),r=flank(y); return outwards([p(s*R,-E),p(s*R,E),p(s*r,c),p(s*u,c),p(s*u,-c),p(s*r,-c)]); };
+    loft(horn(sillY,sillW),horn(headY,headW),sillY,headY,s+9);
   }
   lid(plan(headY),headY,night?glow(0xd9e6ee):0x8a979d,true);
   loft(plan(headY),plan(H),headY,H,3);
@@ -150,9 +153,9 @@ export function shanghaiWfc(m) {
   const edge=night?glow(0xb9d3e6):0xc7d2d7;
   for(const s of sides)for(const c of sides) {
     const u=(y,a)=>{ const [x,z]=p(s*a,c*(cut(y)+.15)); return [x,y,z]; };
-    m.beam(u(sillY,17.5),u(headY,23.5),detail?.5:.8,edge);
+    m.beam(u(sillY,sillW),u(headY,headW),detail?.5:.8,edge);
   }
-  for(const c of sides)for(const [y,a] of [[sillY,17.5],[headY,23.5]]) {
+  for(const c of sides)for(const [y,a] of [[sillY,sillW],[headY,headW]]) {
     const q=s=>{ const [x,z]=p(s*a,c*(cut(y)+.15)); return [x,y,z]; };
     m.beam(q(-1),q(1),detail?.5:.8,edge);
   }
