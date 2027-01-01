@@ -130,6 +130,31 @@ try {
     assert.equal(strips.length,6);
     for(const [,cells] of jobs)assert.deepEqual(cells,[[0,0,0],[1,512,0],[2,0,512],[3,512,512]]);
   }
+  // The line fails: what the first pictures became goes again, all of it.
+  for(const at of ['the third picture','a strip of it']) {
+    const open=new Set(),arrays=[],held=new Set(),fetched=globalThis.fetch,bitmap=globalThis.createImageBitmap;
+    const offline=()=>Object.assign(new TypeError('Failed to fetch'),{network:true});
+    Object.assign(metadata,{size:4096,cell:2048});
+    globalThis.fetch=async url=>{if(at==='the third picture'&&String(url).endsWith('n'))throw offline();return fetched(url);};
+    globalThis.createImageBitmap=async(image,...crop)=>{
+      if(at!=='the third picture'&&!(image instanceof Blob)&&image.id==='n')throw offline();
+      const b=await bitmap(image,...crop),close=b.close;
+      open.add(b);b.close=function(){open.delete(b);close.call(this);};
+      return b;
+    };
+    const careful={family:'bc',collect(kind){
+      const job={async add(){},close(){},done:Promise.resolve(),free(){held.delete(job);},
+        async copyPaced(t){t.addEventListener('dispose',()=>arrays.splice(arrays.indexOf(t),1));arrays.push(t);}};
+      held.add(job);
+      return job;
+    }};
+    live.clear();
+    try {
+      await assert.rejects(createCityMaterial(renderer,'city/',8,null,careful,{nightWin:false,litSpread:false,winGain:1.6,gentleUpload:true}));
+      await new Promise(setImmediate);
+      assert.deepEqual([arrays.length,held.size,live.size,open.size],[0,0,0,0],'left after '+at+' failed');
+    } finally {globalThis.fetch=fetched;globalThis.createImageBitmap=bitmap;}
+  }
 }finally{
   globalThis.fetch=old.fetch;
   if(old.bitmap)globalThis.createImageBitmap=old.bitmap;else delete globalThis.createImageBitmap;

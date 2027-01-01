@@ -231,7 +231,7 @@ On a slow line the cities start with small facades and take the full ones a few 
 97 ms after one array of 16.6 MB, 75 to 104 ms after two more in one frame, 66 to 69 ms after the country's set (8 layers of three arrays).
 
 `3f24dc1c`, `b756b480`. The pictures go to the card by rows of cells, are encoded and let go; an array is written level by level, each level whole; a
-country's set is exchanged one cell a frame. Paris on a simulated slow line, high, three flights each, `f889799b` against `c8e2ba2b`:
+country's set is exchanged one cell a frame. Paris on a simulated slow line, high, three flights each, `c8e2ba2b` and `f889799b`:
 
 | | before | after |
 |---|---|---|
