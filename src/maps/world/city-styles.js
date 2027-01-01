@@ -137,7 +137,8 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
   const place=regionalPlace(country,{cx,cz,height},lat,lon);
   if(place) {
     wall=named[place.wall]||place.wall;roof=named[place.roof]||place.roof;
-    if(place.tints)paint=place.tints;
+    // The same top 8 bits as in the far layer.
+    if(place.tints)paint=[place.tints[(key>>>24)%place.tints.length]];
   } else if(freeWall) {
     wall=named.roof_gravel;roof=named.roof_gravel;paint=[rampart[(key>>>24)%rampart.length]];
   } else if(area<30&&height<4||/^(garage|shed|carport|hut)$/.test(kind)) {

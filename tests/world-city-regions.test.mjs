@@ -848,6 +848,21 @@ assert.ok(far('house_siding','roof_tile',12,41.9,12.48).wall.regional);
 assert.equal(far('house_siding','roof_tile',12,41.9,12.48).roof,italy.roof);
 assert.equal(far('glass_blue','roof_membrane',60,41.9,12.48).wall,named.glass_blue);
 assert.equal(far('house_siding','roof_tile',12,37.8,-122.4).wall,named.house_siding);
+// A fort has its own colours, the same near and far, and no roof has parking bays.
+for(const [lat,lon,colours] of [[28.6562,77.241,3],[31.5882,74.3149,3],[26.29868,73.0193,3]]) {
+  const [LAT,LON]=middleOf(lat,lon),at={cx:(lon-LON)*Math.cos(LAT*Math.PI/180)*111195,cz:(LAT-lat)*111195},tints=regionalPlace(regionAt(LAT,LON),{height:9,...at},LAT,LON).tints,seen=new Set();
+  for(let i=1;i<=300;i++) {
+    const key=rnd(i),near=styleFor({area:900,height:9,base:0,key,zone:'',tags:{},...at},LAT,LON),away=far('civic_stone','roof_gravel',9,LAT,LON,key>>>24,900,at);
+    assert.ok(tints.includes(near.tint)&&near.tint===away.tint&&near.wall===away.wall,'fort near and far at '+lat);
+    seen.add(near.tint);
+  }
+  assert.ok(seen.size>=Math.min(colours,tints.length));
+}
+for(const r of regions.filter(r=>r.noBays)) {
+  const [lat,lon]=r.cores[0];
+  for(const height of [8,20,60])assert.equal(far('glass_blue','roof_concrete',height,lat,lon).roof.name==='roof_concrete',false,r.id+' from afar at '+height);
+  assert.equal(far('parking','roof_concrete',12,lat,lon).roof.name,'roof_concrete',r.id+' car park from afar');
+}
 // The building which replaces a far block has its wall, roof and colours.
 for(const [lat,lon] of [[41.8986,12.4768],[41.85,12.6],[45.2,10.5],[48.8698,2.3338],[48.93,2.49],[51.5135,-.15],[51.4985,-.153],[51.6,-.33],[52.496,13.42],[52.45,13.62],[52.3715,4.8915],[52.3,4.85],[50.832,4.36],[50.93,4.43],[50.0865,14.4185],[50.03,14.53],
   [35.7135,139.7945],[35.0037,135.7755],[35.75,139.63],[22.3305,114.1625],[22.54,114.06],[1.2815,103.8445],[1.35,103.85],

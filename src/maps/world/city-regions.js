@@ -2834,7 +2834,7 @@ export function regionalSkyline(style,lat,lon,{area,height,seed,cx,cz},named,pla
     const {wall,tint,home}=regionalTower(r,style.wall,seed);
     style.wall=style.side=named[wall]||wall;style.tint=tint;style.tower={home};
   }
-  if(r?.noBays&&!place&&style.roof.name==='roof_concrete'&&style.wall.name!=='parking')style.roof=named[r.deck];
+  if(r?.noBays&&style.roof.name==='roof_concrete'&&style.wall.name!=='parking')style.roof=named[r.deck];
   if(!r||height>=38)return style;
   const civic=style.wall.name==='civic_stone',commercial=style.wall.name==='deco_stone'||height>23&&office.test(style.wall.name);
   // The archive took a wide low block for a factory. A higher one is a
