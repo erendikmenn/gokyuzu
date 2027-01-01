@@ -104,8 +104,17 @@ const S = {
   'otopilot ve otomatik iniş': async (W) => { await W.fly('&map=ist&aircraft=a320neo&spawn=IST-AIR-BOGAZ'); await sleep(1500); await W.tap('KeyO'); await sleep(2500); const a = await W.st(); need(a.ap, 'otopilot açılmadı'); await sleep(20000); const b = await W.st(); need(!b.crashed && Math.abs(b.y - a.y) < 120 && Math.abs(b.roll) < 35, `tutmadı: ${JSON.stringify({ a: Math.round(a.y), b: Math.round(b.y), roll: Math.round(b.roll) })}`); return `20 sn: irtifa ${Math.round(a.y)} → ${Math.round(b.y)} m (otomatik iniş: "iniş" senaryosu)`; },
   'düello': async (W) => { await W.fly('&map=sf&mode=dogfight&aircraft=f16&difficulty=normal'); const d = () => W.p.evaluate(() => { const g = window.__game; return g.duel ? { phase: g.duel.phase, ...g.duel.status() } : null; }); const until = async (f, ms, what) => { const e = Date.now() + ms; let s; while (Date.now() < e) { s = await d(); if (s && f(s)) return s; await sleep(200); } throw new Error(`${what}: ${JSON.stringify(s)}`); };
     await until((s) => s.phase === 'brief', 30000, 'kart gelmedi'); await W.tap('Enter'); await until((s) => s.phase === 'run', 12000, 'başlamadı'); const K = ['KeyA', 'KeyD', 'KeyS', 'KeyW']; let i = 0, s = await d(), low = 999; const e = Date.now() + 240000;
-    while (Date.now() < e && s.phase === 'run') { const k = K[(i * 7 + 3 * (i >> 2)) % 4]; await W.p.keyboard.down('Space'); await W.hold(k, 700); await W.p.keyboard.up('Space'); if (i++ % 12 === 0) low = Math.min(low, (await W.frames(1500)).fps); s = await d(); }
-    need(s.phase === 'result', `dört dakikada bitmedi: ${JSON.stringify(s)}`); return `${Math.round(s.elapsed)} sn sürdü, ${s.score} – ${s.rival}, en düşük ${low} fps`; },
+    while (Date.now() < e && s.phase === 'run') {
+      const k = K[(i * 7 + 3 * (i >> 2)) % 4];
+      if (s.locked) await W.tap('Backspace');
+      await W.p.keyboard.down('Digit1');
+      try { await W.hold(k, 700); } finally { await W.p.keyboard.up('Digit1'); }
+      if (i++ % 12 === 0) low = Math.min(low, (await W.frames(1500)).fps);
+      s = await d();
+    }
+    if (s.phase === 'impact') s = await until((x) => x.phase === 'result', 12000, 'sonuç kartı gelmedi');
+    need(['run','result'].includes(s.phase), `beklenmeyen durum ${JSON.stringify(s)}`);
+    return `${Math.round(s.elapsed)} sn, ${s.health}% – ${s.rivalHealth}%, en düşük ${low} fps`; },
   'havada ikmal': async (W) => { await W.fly(); await W.put({ x: 975, z: 9000, alt: 3000, hdg: 180, v: 210 }); await W.p.evaluate(() => { window.__game.flight.fuel = 1200; }); await sleep(1500); const a = await W.st(); need(a.fuel > 1000 && a.fuel < 1250, `depo azaltılamadı: ${a.fuel}`); await W.tap('F2'); const r = () => W.p.evaluate(() => { const g = window.__game, t = g.refuel && g.refuel.trip; return t ? { stage: t.unit.boom.stage, way: t.way.stage, range: Math.round(t.range), level: t.transfer.level, full: !!t.full } : null; });
     const e = Date.now() + 420000; let t, met = 0, low = 0; while (Date.now() < e) { t = await r(); const s = await W.st(); need(!s.crashed, `düştü: ${s.reason}`); if (t && t.stage === 'contact' && !met) { met = Date.now(); low = s.fuel; } if (met && Date.now() - met > 20000) break; await sleep(500); }
     need(t, 'tanker gelmedi'); need(met, `yedi dakikada temas yok: ${JSON.stringify(t)}`); const b = await W.st(), f = await W.frames(3000), kg = (v) => (+v).toFixed(0); need(b.fuel > low + 100, `temas var, yakıt akmıyor: ${kg(low)} → ${kg(b.fuel)}`); return `temas ${Math.round((met - e + 420000) / 1000)} sn sonra, 20 sn'de yakıt ${kg(low)} → ${kg(b.fuel)} kg, ${f.fps} fps`; },

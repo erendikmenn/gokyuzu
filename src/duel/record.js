@@ -5,7 +5,7 @@ export const HONOURS=[
   {name:$t('Seri'),test:r=>r.bestCombo>=3},
   {name:$t('Çevik'),test:r=>r.evades>0},
   {name:$t('Çifte kaçış'),test:r=>r.saves>=2},
-  {name:$t('Kusursuz'),test:r=>r.winner==='you' && !r.rivalScore && r.reason==='points'}
+  {name:$t('Kusursuz'),test:r=>r.winner==='you' && !r.rivalScore && (r.reason==='down' || r.reason==='points')}
 ];
 const valid=v=>Number.isSafeInteger(v)&&v>=0?v:0;
 export function readRecord(key) {

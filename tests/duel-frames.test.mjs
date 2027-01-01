@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {
-  LIMIT, GOAL, EXTRA, STEP, PILOTS,
+  STEP, PILOTS,
   launchMatch, createMatch, stepFrame, stepMatch, fire, flare, roundNumber, newRound
 } from '../src/duel/rules.js';
 
-assert.deepEqual([LIMIT,GOAL,EXTRA,STEP],[120,3,30,1/60]);
+import { IR_DAMAGE } from '../src/duel/engagement.js';
+assert.equal(STEP,1/60);
 const straight=(t,speed=180)=>({x:0,y:1150,z:-speed*t,heading:0,speed,fx:0,fy:0,fz:-1});
 function run(fps,seed) {
   const s=createMatch('normal',seed);
@@ -83,17 +84,55 @@ for(const defend of [false,true]) {
   assert.equal(s.rivalScore,0);
   if (defend) assert.ok(flare(s,p));
   for(let i=0;i<135;i++) stepMatch(s,p);
-  assert.equal(s.rivalScore,defend?0:1);
+  assert.equal(s.rivalScore-s.enemy.strikes,defend?0:IR_DAMAGE);
   assert.equal(s.you.saves,defend?1:0);
 }
 const finish=createMatch('easy',7);
 launchMatch(finish,straight(0));
-finish.elapsed=LIMIT-STEP;
+finish.elapsed=3600-STEP;
+finish.enemy.hp=IR_DAMAGE;
 stepMatch(finish,straight(0));
-assert.equal(finish.cue,'golden');
+assert.equal(finish.result,null);
 for(let i=0;i<40;i++)stepMatch(finish,straight(i*STEP));
 assert.ok(fire(finish,straight(40*STEP)));
 for(let i=40;i<220;i++)stepMatch(finish,straight(i*STEP));
 assert.equal(finish.result.seed,7);
-assert.equal(finish.result.reason,'golden');
-console.log('PASS seeded replay, 24–144 fps, '+trials+' openings, radar break, flare and overtime');
+assert.equal(finish.result.reason,'down');
+console.log('PASS seeded replay, 24–144 fps, '+trials+' openings, radar break, flare and untimed shootdown');
+
+// A fast or high player used to get permanently stranded outside contact
+// after defeating the fourth missile. The rival must be able to close again.
+for(const speed of [110,180,350,390,420,445,520]) {
+  for(const level of ['easy','normal','hard']) {
+    const s=createMatch(level,1);
+    launchMatch(s,straight(0,speed));
+    for(let i=1;i<=60*420 && !s.result;i++){
+      const p=straight(i*STEP,speed);
+      p.y+=Math.min(7350,i*STEP*120);
+      if (s.enemy.shot?.age>.3 && !s.enemy.shot.diverted) flare(s,p);
+      stepMatch(s,p);
+    }
+    assert.equal(s.enemy.hits,0);
+    assert.ok(s.enemy.strikes>0 && s.result?.winner==='bot',level+' at '+speed);
+  }
+}
+const close=createMatch('easy',1);
+const slow=straight(0,110);
+launchMatch(close,slow);
+Object.assign(close.bot,{x:0,y:slow.y,z:65,heading:0});
+close.phase='chase';
+stepMatch(close,slow);
+assert.equal(close.enemy.strikes,3);
+for(const [speed,altitude] of [[180,230],[400,150],[665,8500]]) {
+  const s=createMatch('normal',1);
+  launchMatch(s,straight(0,speed));
+  for(let i=1;i<=60*300 && !s.result;i++){
+    const p=straight(i*STEP,speed);
+    p.y=1150+Math.sign(altitude-1150)*Math.min(Math.abs(altitude-1150),i*STEP*90);
+    if (s.enemy.shot?.age>.3 && !s.enemy.shot.diverted) flare(s,p);
+    stepMatch(s,p);
+    assert.ok(s.bot.y>0,'maintain ground clearance');
+  }
+  assert.ok(!s.enemy.hits && s.enemy.strikes>0 && s.result?.winner==='bot',speed+' m/s at '+altitude+' m');
+}
+console.log('PASS close-range, low and high altitude and fast gun passes after decoys');

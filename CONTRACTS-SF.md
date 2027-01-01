@@ -313,7 +313,8 @@ export function createMenu(container, { aircraft /* registry entries */, spawns 
 //  nothing submitted, its panel says "Sınırsız yakıt: skor kaydedilmez")
 // A solo loadout can include stores and ammo: 'unlimited'. The loadout dialog remembers the
 // choice per aircraft in gokyuzu-sf.menu.ammo.<id>. A direct link may set ?ammo=unlimited.
-// Missions, duels and online rooms ignore this option.
+// Missions and online rooms ignore this option. Dogfight reads ?ammo=unlimited into choice.duelAmmo
+// for both pilots (gun, missiles and flares), independent of free-flight stores. Default: limited.
 export function createLoadingScreen(container): { setProgress(p /*0..1*/, text), hide() }
 export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view, taxiReturn? } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
 // taxiReturn is true while ground ops holds a suspended trip after manual takeover.
@@ -420,7 +421,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     `mo` = what the page was doing: menu · load · card (briefing / result) · fly · pause · map · crash.
   - `ld`: the page was left while a flight loaded: `ph` world · aircraft · warm, `sec` waited, `hid` = 1 in the background.
   - `duel` (src/duel/runtime.js): `st` start · win · lose · draw · quit, `lv` rival, `ar` area, `ac`, `sec`; results add `why`
-    (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart.
+    (down · empty · crash) and `sc` damage dealt–received (0–100 each), quit `why` page · restart.
   - `ap` (src/core/flight-stats.js apOff): `st` off · refused · unstable (an approach broken off), `ac`; `off` adds `why` (pilot ·
     limit · stick · ground · touchdown · rollout · failure · ditch · assist · other), `md` hdg · nav · app · hov, `sec` engaged,
     `dv` / `dh` speed / height left to the selected one: b below · 0 there · 1 over · 2 far over (10 / 40 kt, 300 / 2000 ft).

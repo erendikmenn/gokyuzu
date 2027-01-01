@@ -87,7 +87,10 @@ globalThis.AudioContext = class { constructor() { this.state = 'running'; this.s
 
 // ---------------------------------------------------------------- the aircraft: a box on its wheels, as a real GLB file
 /** The box for an aircraft's spec: its wheels, the pilot's eyes. */
-export const aircraftGlb = (spec) => boxGlb({ eye_pilot: [-0.4, 1.2, -4], eye_copilot: [0.4, 1.2, -4], ...Object.fromEntries((spec.contacts || []).map((c) => [c.name || `contact_${c.kind}`, [c.position.x, c.position.y, c.position.z]])) });
+export const aircraftGlb = (spec) => boxGlb({
+  // The UH-60 night strips attach to this moving surface.
+  ...(spec.stabilator ? { ctl_stabilator: [0, 0, 6] } : {}),
+  eye_pilot: [-0.4, 1.2, -4], eye_copilot: [0.4, 1.2, -4], ...Object.fromEntries((spec.contacts || []).map((c) => [c.name || `contact_${c.kind}`, [c.position.x, c.position.y, c.position.z]])) });
 export function boxGlb(contacts) {
   const s = [7, 1.5, 7], p = [], idx = [];
   for (const [n, u, v] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]]) {

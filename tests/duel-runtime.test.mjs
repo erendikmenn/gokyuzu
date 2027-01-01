@@ -13,14 +13,14 @@ globalThis.fetch = (u) => { sent.push(new URLSearchParams(String(u).split('?')[1
 const { createDuel } = await import('../src/duel/runtime.js');
 const { chooseMatch } = await import('../src/duel/lobby.js');
 const { arenaChoice } = await import('../src/duel/areas.js');
-const { LIMIT, EXTRA, GOAL } = await import('../src/duel/rules.js');
+const { HEALTH, IR_DAMAGE } = await import('../src/duel/engagement.js');
 
 let failed = 0;
 const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok && !detail ? '' : `  ${detail}`}`); };
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 /** A flight and a page around one duel. `steer(p, bot, dt)` flies the player: p = { x, y, z, heading, pitch, speed }. */
-function game({ level = 'normal', round = 7, touch = false, autoStart = false, steer = () => {}, store } = {}) {
+function game({ level = 'normal', round = 7, touch = false, autoStart = false, ammo, webgl=false, steer = () => {}, store } = {}) {
   for (const n of [...document.body.children]) n.remove();
   page.window._l = [];
   if (store !== undefined) page.store.set(`gokyuzu.duel.v1.${level}`, store);
@@ -38,9 +38,9 @@ function game({ level = 'normal', round = 7, touch = false, autoStart = false, s
     camera.position.copy(view.position); camera.quaternion.copy(view.quaternion);
   };
   const state = g.state = { view, spawn, paused: false, helpVisible: false, navMap: { isOpen: false }, world: { terrain: { getHeight: () => 40 } }, settings: { assist: true },
-    def: { id: 'f16', spec: { spawnSpeed: 180 } }, choice: { aircraftId: 'f16', round }, simHost: { afterSync: (f) => f() }, cameraRig: { view: 'chase', select(v) { g.cameraView = v; } } };
+    def: { id: 'f16', spec: { spawnSpeed: 180 } }, choice: { aircraftId: 'f16', round, duelAmmo:ammo }, simHost: { afterSync: (f) => f() }, cameraRig: { view: 'chase', select(v) { g.cameraView = v; } } };
   view.reset({ ...spawn, speed: 180 });
-  const duel = g.duel = createDuel({ state, scene: new THREE.Scene(), camera, input: { setExtraBindings(b) { g.bindings = b; } }, touch, level, map: 'ist', autoStart,
+  const duel = g.duel = createDuel({ state, scene: new THREE.Scene(), camera, input: { setExtraBindings(b) { g.bindings = b; } }, touch, level, webgl, map: 'ist', autoStart,
     audio: { setPaused(v) { g.pausedAudio = v; }, play(n) { g.sounds.push(n); } }, goToMenu() { g.menu++; }, resetFlight() { g.resets++; duel.resetFlight(); } });
   g.frame = (dt = 1 / 60) => {   // as main.js: a held flight stands still, the duel comes after the flight's step
     if (!state.paused && !duel.hold) { steer(p, duel.match.bot, dt, g); p.x += Math.sin(p.heading) * Math.cos(p.pitch) * p.speed * dt; p.z -= Math.cos(p.heading) * Math.cos(p.pitch) * p.speed * dt; p.y += Math.sin(p.pitch) * p.speed * dt; g.sync(); }
@@ -64,7 +64,7 @@ const hunter = (p, b, dt) => {
   check('while it loads the flight is held', g.duel.hold && g.duel.phase === 'loading');
   g.duel.begin();
   check('the first card: rival, round, held flight, silent flight sounds', g.duel.phase === 'brief' && g.duel.hold && g.pausedAudio === true && !g.el('.gd-cover').hidden && /Poyraz/.test(g.el('.gd-card').textContent) && /TUR 0007/.test(g.el('.gd-kicker').textContent));
-  check('the keys are named', g.bindings.length === 2 && g.bindings.every((b) => b.keys && b.touch && b.label));
+  check('the keys are named', g.bindings.length === 3 && g.bindings.every((b) => b.keys && b.touch && b.label));
   const x = g.p.x; g.fly(3);
   check('nothing moves behind the card', g.p.x === x && g.duel.match.elapsed === 0);
   const e = g.key('Enter');
@@ -79,21 +79,45 @@ const hunter = (p, b, dt) => {
   check('automatic track without light tag or radar prompts',g.duel.status().locked && !g.el('.gd-radar') && !g.el('.gd-status') && !g.duel.match.you.fired && !g.duel.match.score);
   g.key('Backspace','keydown',{repeat:true});
   check('no auto-fire',g.duel.status().locked && !g.duel.match.you.fired);
-  for(let i=0;i<1500 && g.duel.phase==='run';i++){g.key('Backspace');g.fly(.1);}
+  g.key('Backspace');g.fly(2.4);
+  check('one missile damages an intact target',g.duel.status().rivalHealth===HEALTH-IR_DAMAGE && g.duel.phase==='run');
+  g.key('Digit1');
+  g.fly(5);
   const r = g.duel.match.result;
-  check('tracking and firing wins by missile hits', g.duel.phase === 'result' && r.winner === 'you' && r.score === GOAL, JSON.stringify(r));
-  check('the result card says it and the flight is held', g.duel.hold && g.pausedAudio === true && /kazandın/.test(g.el('#gd-title').textContent) && g.el('.gd-match b').textContent === `${r.score} – ${r.rivalScore}` && /1 maç · 1 galibiyet/.test(g.el('.gd-brief').textContent) && !g.el('.gd-new').hidden);
+  check('mixed weapons down a tracked aircraft', g.duel.phase === 'result' && r.winner === 'you' && r.score === HEALTH, JSON.stringify(r));
+  check('the result card says it and the flight is held', g.duel.hold && g.pausedAudio === true && /kazandın/.test(g.el('#gd-title').textContent) && g.el('.gd-match b').textContent === `${g.duel.match.you.hp}% – 0%` && /1 maç · 1 galibiyet/.test(g.el('.gd-brief').textContent) && !g.el('.gd-new').hidden);
   const kept = JSON.parse(page.store.get('gokyuzu.duel.v1.normal'));
   check('the record is kept', kept.played === 1 && kept.wins === 1, JSON.stringify(kept));
   g.fly(5); check('a finished round counts once', JSON.parse(page.store.get('gokyuzu.duel.v1.normal')).played === 1);
   // rematch, a new round
   g.key('Enter');
   check('Enter on the result: the same round again, straight to the countdown', g.resets === 1 && g.duel.phase === 'countdown' && g.duel.match.seed === 7 && g.duel.match.score === 0);
-  g.fly(200);
+  g.state.view.crashed=true;g.fly(4);
   g.el('.gd-new').click();
   check('"Yeni tur": another round', g.duel.phase === 'countdown' && g.duel.match.seed !== 7);
-  g.fly(200); g.key('Escape');
+  g.state.view.crashed=true;g.fly(4); g.key('Escape');
   check('Escape on the result: the menu', g.menu === 1);
+}
+
+// No sticky trigger on pause, blur, release or rematch.
+{
+  const g=game({autoStart:true,steer:hunter,ammo:'unlimited'});
+  g.duel.begin();g.fly(3);
+  const {you,enemy}=g.duel.match;
+  g.key('Digit1');g.fly(.25);
+  check('both pilots have unlimited ammo',you.unlimited && enemy.unlimited && you.rounds===480 && you.spent>0);
+  g.state.paused=true;g.fly(.1);g.state.paused=false;
+  const n=you.spent;g.fly(.2);
+  check('no resumption of a held gun',you.spent===n);
+  g.key('Digit1');g.fly(.1);page.window.dispatchEvent(new Ev('blur'));g.fly(.2);
+  check('focus loss releases the trigger',!you.trigger && !you.burst);
+  g.key('Digit1');g.key('Digit1','keyup');g.fly(.1);
+  check('tap fires a pulse and releases',!you.trigger && you.spent>n);
+  g.key('Digit1');g.fly(5);
+  check('gun-only win',g.duel.match.result?.winner==='you' && !you.fired && you.rounds===480);
+  g.key('Enter');
+  check('rematch resets health and keeps mode',g.duel.match.enemy.hp===HEALTH && g.duel.match.enemy.unlimited && !g.duel.match.you.spent);
+  page.window.dispatchEvent(new Ev("pagehide"));
 }
 
 // ---- pause, the map, another tab, R -------------------------------------------------------------------------------------
@@ -127,9 +151,22 @@ const hunter = (p, b, dt) => {
   g.el('.gd-fire').click();g.fly(.4);
   check('touch launch in flight',g.duel.match.you.shot && !g.duel.match.score && g.duel.status().missiles===3);
   g.el('.gd-flare').click();g.fly(2);
-  check('touch salvo and impact',g.duel.status().flares===5 && g.duel.match.score===1);
+  check('touch salvo and impact',g.duel.status().flares===5 && g.duel.match.score===IR_DAMAGE);
   g.state.view.crashed = true; g.frame();
   check('a crash loses the round, and the crash card of free flight stays away', g.duel.phase === 'result' && g.duel.match.result.winner === 'bot' && g.duel.match.result.reason === 'crash' && g.duel.claimCrash() === true);
+}
+
+// Leaving or restarting during the last explosion cannot erase a kill.
+{
+  const g=game({level:'easy',autoStart:true,steer:hunter,webgl:true,store:'{}'});
+  g.duel.begin();g.fly(3);
+  g.key('Digit1');
+  for(let i=0;i<360 && g.duel.phase==='run';i++) g.frame();
+  const saved=()=>JSON.parse(page.store.get('gokyuzu.duel.v1.easy'));
+  check('the shootdown is credited before the result card',g.duel.phase==='impact' && saved()?.wins===1);
+  page.window.dispatchEvent(new Ev('pagehide'));
+  g.duel.resetFlight();
+  check('reset during impact retains the single win',saved()?.played===1 && saved()?.wins===1);
 }
 
 // ---- the statistics ------------------------------------------------------------------------------------------------------
@@ -162,6 +199,9 @@ const hunter = (p, b, dt) => {
         g.state.paused=false;
         chase=k%4===0;
         if (chase && g.duel.status().locked) g.key('Backspace');
+        if (chase && g.duel.match.you.aligned) g.key('Digit1');
+        else g.key('Digit1','keyup');
+        if (i===25000) g.state.view.crashed=true;
       }
       else if (x < 0.02) g.key(['F8', 'Enter', 'Backspace', 'Tab', 'KeyA', 'Space'][Math.floor(rnd() * 6)], rnd() < 0.6 ? 'keydown' : 'keyup', { repeat: rnd() < 0.2 });
       else if (x < 0.022) g.state.paused = !g.state.paused;
@@ -174,10 +214,10 @@ const hunter = (p, b, dt) => {
       if (now === 'result' && was !== 'result') { finished++; rounds++; winners.add(m.result.winner); longest = Math.max(longest, m.result.seconds); const kept = JSON.parse(page.store.get(`gokyuzu.duel.v1.${level}`)); if (kept.played !== finished || kept.wins > kept.played) bad.push(`game ${k}: ${finished} rounds, kept ${JSON.stringify(kept)}`); }
       was = now;
       if (![m.bot.x, m.bot.y, m.bot.z, m.bot.heading, m.bot.pitch, m.bot.roll, m.bot.speed, m.you.lock, m.enemy.lock].every(Number.isFinite)) { bad.push(`game ${k}: not a number at ${i}`); break; }
-      if (s.score > GOAL || s.rival > GOAL || m.elapsed > LIMIT + EXTRA + 0.1 || (now !== 'run' && !g.duel.hold) || m.bot.y < 200) { bad.push(`game ${k}: ${JSON.stringify(s)} y ${m.bot.y.toFixed(0)}`); break; }
+      if (s.score > HEALTH || s.rival > HEALTH || s.health<0 || s.rivalHealth<0 || (now !== 'run' && !g.duel.hold) || m.bot.y < 200) { bad.push(`game ${k}: ${JSON.stringify(s)} y ${m.bot.y.toFixed(0)}`); break; }
     }
   }
-  check('24 games of random keys, pauses, restarts, crashes and frame lengths: every round ends, counts once and stays in its bounds', !bad.length && rounds >= 24 && winners.size >= 2, `${rounds} rounds, longest ${longest.toFixed(1)} s, ${[...winners].join('/')} ${bad.slice(0, 3).join(' | ')}`);
+  check('24 games of random keys, pauses, restarts, crashes and frame lengths: single result per shootdown or crash and bounded hp', !bad.length && rounds >= 24 && winners.size >= 2, `${rounds} rounds, longest ${longest.toFixed(1)} s, ${[...winners].join('/')} ${bad.slice(0, 3).join(' | ')}`);
 }
 
 // Each video frame supplies only one position to the production adapter.
@@ -188,7 +228,7 @@ for(const level of ['easy','normal','hard']) {
     const g=game({level,round:1,autoStart:true});
     g.p.speed=280;g.sync();g.duel.begin();g.fly(155,1/fps);
     endTick??=g.duel.match.tick;
-    check(`straight target at 280 m/s, ${level}, ${fps} fps`,g.duel.match.rivalScore===GOAL && g.duel.match.tick===endTick,JSON.stringify(g.duel.match.result));
+    check(`straight target at 280 m/s, ${level}, ${fps} fps`,g.duel.match.rivalScore===HEALTH && g.duel.match.tick===endTick,JSON.stringify(g.duel.match.result));
   }
 }
 // ---- the lobby -----------------------------------------------------------------------------------------------------------
@@ -196,10 +236,10 @@ for(const level of ['easy','normal','hard']) {
   const open = (o) => { for (const n of [...document.body.children]) n.remove(); const P = Object.getPrototypeOf(document.body); P.showModal ??= function () { this.open = true; }; P.close ??= function () { this.open = false; }; const p = chooseMatch({ map: 'ist', city: '', aircraft: 'f16', night: true, touch: false, ...o }); return { p, d: document.body.querySelector('dialog') }; };
   const pick = (d, g, id) => d.querySelector(`[data-group=${g}]`).children.find((b) => b.dataset.id === id).click();
   {
-    const { p, d } = open({}); pick(d, 'jet', 'kaan'); pick(d, 'level', 'hard'); pick(d, 'area', 'sf'); d.querySelector('.gkd-submit').click(); const c = await p;
-    check('the lobby: aircraft, rival and place as chosen; San Francisco by day only', c.aircraftId === 'kaan' && c.level === 'hard' && c.map === 'sf' && c.night === false && c.fromLobby && !d.isConnected, JSON.stringify(c));
+    const { p, d } = open({}); pick(d, 'ammo', 'unlimited'); pick(d, 'jet', 'kaan'); pick(d, 'level', 'hard'); pick(d, 'area', 'sf'); d.querySelector('.gkd-submit').click(); const c = await p;
+    check('the lobby: aircraft, rival and place as chosen; San Francisco by day only', c.duelAmmo === 'unlimited' && c.aircraftId === 'kaan' && c.level === 'hard' && c.map === 'sf' && c.night === false && c.fromLobby && !d.isConnected, JSON.stringify(c));
   }
-  { const { p, d } = open({}); pick(d, 'area', 'izm'); d.querySelector('.gkd-submit').click(); const c = await p; check('İzmir: on the map of Türkiye, at night too', c.map === 'tr' && c.spawnId === 'TR-AIR-IZM' && c.night === true, JSON.stringify(c)); }
+  { const { p, d } = open({}); pick(d, 'area', 'izm'); d.querySelector('.gkd-submit').click(); const c = await p; check('İzmir: on the map of Türkiye, at night too', c.duelAmmo === 'limited' && c.map === 'tr' && c.spawnId === 'TR-AIR-IZM' && c.night === true, JSON.stringify(c)); }
   { const { p, d } = open({ aircraft: 'a320neo' }); const on = d.querySelector('[data-group=jet]').children.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.id); d.dispatchEvent(new Ev('cancel')); check('an airliner is no fighter: F-16; Escape: no duel', on.join() === 'f16' && (await p) === null && !d.isConnected); }
 }
 await settle();
