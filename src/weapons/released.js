@@ -2,6 +2,7 @@
 // are game timings, independent of the real store. Positions are in the same frame as the player's view.
 import * as THREE from 'three';
 import { placeOf } from './hang.js';
+import { infrared } from './seeker.js';
 import { storeOf } from './mounts.js';
 
 const NOSE = new THREE.Vector3(0, 0, -1);
@@ -36,8 +37,10 @@ export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp }) 
     scene.add(mesh);
     sound?.clunk(mesh.position);
     // A short arcade animation bound to the prop picked at release. Cycling the sight cannot retarget it.
+    const heat = infrared(piece.model);
+    if (heat && !target?.hot) target = null;
     const duration = target && Math.min(6, Math.max(1.25, mesh.position.distanceTo(target.point) / (rocket ? 570 : 360)));
-    const arc = target && { target, duration, start: mesh.position.clone(),
+    const arc = target && { target, heat, duration, start: mesh.position.clone(),
       control: mesh.position.clone().addScaledVector(v, duration * .45) };
     live.push({ mesh, v, forward, rocket, arc, strength: rocket && !piece.model.startsWith('som') ? 1 : 3, age: 0, ignition: drop ? 0.28 : 0,
       tail: data.length + data.noseZ, size: data.massKg > 500 ? 1.5 : 1 });
@@ -62,7 +65,7 @@ export function releasedStores({ scene, world, holy, fx, sound, hit: hitProp }) 
       previous.copy(p);
       r.age += h;
       const t = r.age - r.ignition;
-      if (r.arc?.target.live) {
+      if (r.arc?.target.live && (!r.arc.heat || r.arc.target.hot)) {
         const { duration, start, control, target } = r.arc;
         const u = Math.min(1, r.age / duration);
         p.copy(start).multiplyScalar((1 - u) ** 2).addScaledVector(control, 2 * u * (1 - u)).addScaledVector(target.point, u * u);

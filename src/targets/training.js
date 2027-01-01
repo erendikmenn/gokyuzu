@@ -5,14 +5,15 @@ import { createTarget, TARGETS } from './index.js';
 
 const DURABILITY = { drone: 1, radar: 2, ship: 3, hangar: 3, truck: 1 };
 const front = new THREE.Vector3(), delta = new THREE.Vector3();
-const ahead = (view, t) => {
+const ahead = (view, t, heat = false) => {
+  if (heat && !t.hot) return false;
   delta.subVectors(t.point, view.position);
-  return delta.lengthSq() < 6000 ** 2 && delta.dot(front) > 0.15 * delta.length();
+  return delta.lengthSq() < 6000 ** 2 && delta.dot(front) > (heat ? .92 : .15) * delta.length();
 };
 
 export function trainingRange({ scene, world, holy, gltf, onHit }) {
   const targets = [];
-  let lock = null;
+  let lock = null, trackingHeat = false;
   function clear() {
     for (const t of targets) { t.live = false; t.model.object.removeFromParent(); }
     targets.length = 0;
@@ -29,7 +30,7 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     const motion = new THREE.Vector3(-Math.sin(angle) * speed, 0, -Math.cos(angle) * speed);
     const radius = speed ? 8 : Math.max(6, Math.min(25, Math.max(size[0], size[2]) / 2));
     const hp = DURABILITY[kind];
-    targets.push({ kind, point, motion, model, radius, hp, max: hp, live: true, fall: 0 });
+    targets.push({ kind, point, motion, model, radius, hp, max: hp, live: true, hot:kind === 'drone', fall: 0 });
   }
   function start(view, surface) {
     clear();
@@ -52,13 +53,14 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     add('drone', xx, Math.max(world.getGroundHeight(xx, zz) + 150, p.y + 110), zz, dir - .12, 88);
     if (surface) targets.sort((a, b) => Number(a.kind === 'drone') - Number(b.kind === 'drone'));
   }
-  function cycle(view, surface = false) {
+  function cycle(view, surface = false, heat = false) {
+    trackingHeat = heat;
     if (view.onGround || holy(view.position.x, view.position.z)) return null;
     front.set(0, 0, -1).applyQuaternion(view.quaternion);
-    let options = targets.filter(t => t.live && ahead(view, t));
+    let options = targets.filter(t => t.live && ahead(view, t, heat));
     if (!options.length) {
       start(view, surface);
-      options = targets.filter(t => ahead(view, t));
+      options = targets.filter(t => ahead(view, t, heat));
     }
     lock = options[options.indexOf(lock) + 1] || null;  // final press returns to free aim
     return lock;
@@ -84,7 +86,7 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
       }
       if (holy(t.point.x, t.point.z) || t.point.distanceToSquared(view.position) > 8000 ** 2) t.live = o.visible = false;
     }
-    if (lock && (!lock.live || view.onGround || !ahead(view, lock))) lock = null;
+    if (lock && (!lock.live || view.onGround || !ahead(view, lock, trackingHeat))) lock = null;
   }
   // The flight samples the path at most four metres apart. Only one hit per round.
   function hit(point, strength) {

@@ -52,3 +52,25 @@ assert.equal(track.count, 0);
 track.dispose();
 range.clear();
 console.log('PASS local props, cycling, movement, damage, destruction and exclusions');
+
+// Heat tracking skips cold surface props, even over open water.
+const firstHeat = range.cycle(view,false,true);
+assert.ok(firstHeat.hot);
+const otherHeat = range.cycle(view,false,true);
+assert.ok(otherHeat.hot && firstHeat !== otherHeat);
+assert.equal(range.cycle(view,false,true),null);
+range.cycle(view,false,true);
+firstHeat.hot = false;
+range.update(.04,view);
+assert.equal(range.lock,null);
+range.clear();
+
+const ir = releasedStores({ scene, world, holy:()=>false, hit:range.hit });
+const hot = range.cycle(view,false,true);
+ir.launch(inventory('f16','2:aim9x').take(),view,null,hot);
+range.cycle(view,false,true);
+for(let i=0;i<80;i++){ range.update(.05,view); ir.update(.05,view); }
+assert.ok(!hot.live && range.lock.live);
+ir.dispose();
+range.clear();
+console.log('PASS IR selection, loss of heat and independent tracking after launch');

@@ -34,7 +34,7 @@ const CSS = `
 `;
 
 // First lock requests the models. Flying unarmed or firing freely incurs no target asset download.
-export function createSight({ state, scene, camera, hud, holy, loader, button, blocked, announce, onSound }) {
+export function createSight({ state, mode, scene, camera, hud, holy, loader, button, blocked, announce, onSound }) {
   injectCSS('gkw-sight', CSS);
   const reticle = el('div', 'gkw-sight', hud.element), info = el('span', null, reticle);
   el('div', 'gkw-box', reticle);
@@ -47,9 +47,10 @@ export function createSight({ state, scene, camera, hud, holy, loader, button, b
     announce(t.live ? $t('İsabet') : $t('Hedef imha edildi'),
       label(t.kind) + (t.live ? ' · ' + Math.ceil(100 * t.hp / t.max) + '%' : ''));
   };
-  async function cycle(surface) {
+  let tracking;
+  async function cycle() {
     const view = state.view;
-    if (blocked() || pending || !state.stores.selected) return;
+    if (blocked() || pending || !mode()) return;
     if (view.onGround) return caution($t('Hedef kilidi için önce havalan.'));
     if (holy(view.position.x, view.position.z)) return caution($t('Kutsal yerlerin yakınında silahlar kapalı.'));
     if (!range) {
@@ -66,20 +67,29 @@ export function createSight({ state, scene, camera, hud, holy, loader, button, b
         return;
       } finally { if (request === sequence) pending = false; }
     }
-    const t = range.cycle(view, surface);
+    tracking = mode();
+    const t = range.cycle(view,tracking==='ground',tracking==='ir');
+    if (t && tracking==='ir') {
+      capture = .65;
+      announce($t('Isı aranıyor'), 'IR · ACQ', 'info', .65);
+      return;
+    }
     onSound(!!t);
     if (t) announce($t('Kilitlendi'), label(t.kind));
     else announce($t('Serbest nişan'), '', 'info');
   }
   function update(dt, hide) {
+    if (tracking !== mode()) range?.unlock();
     range?.update(dt, state.view);
     const t = range?.lock;
     if (last !== t) {
       button.setAttribute('aria-pressed', String(!!t));
-      capture = .48;
+      capture = tracking === 'ir' ? .65 : .48;
       last = t;
     }
+    const seeking = capture > 0;
     capture = Math.max(0, capture - dt);
+    if (t && seeking && capture === 0 && tracking==='ir') announce($t('Isı kilidi'),label(t.kind));
     if (!t || hide) { if (!reticle.hidden) reticle.hidden = true; return; }
     camera.updateMatrixWorld();
     projected.copy(t.point).project(camera);
@@ -92,14 +102,15 @@ export function createSight({ state, scene, camera, hud, holy, loader, button, b
     reticle.style.left = (50 + projected.x * 50) + '%';
     reticle.style.top = (50 - projected.y * 50) + '%';
     const id = String(range.targets.indexOf(t) + 1).padStart(2, '0');
-    const mode = capture > 0 ? 'ACQ' : 'TRK';
+    const tag = (tracking==='ir' ? 'IR ' : '') + (capture > 0 ? 'ACQ' : 'TRK');
     const distance = (t.point.distanceTo(state.view.position) / 1000).toFixed(1);
-    const text = state.cameraRig.view === 'cockpit' ? mode + ' ' + id + '\n' + distance + ' KM'
-      : mode + ' ' + id + '\n' + t.kind.toUpperCase() + '\n' + distance + ' KM';
+    const text = state.cameraRig.view === 'cockpit' ? tag + ' ' + id + '\n' + distance + ' KM'
+      : tag + ' ' + id + '\n' + t.kind.toUpperCase() + '\n' + distance + ' KM';
     if (caption.textContent !== text) caption.textContent = text;
     health.style.width = (100 * t.hp / t.max) + '%';
   }
   function reset() { ++sequence; pending = false; range?.clear(); reticle.hidden = true; }
-  return { cycle, update, reset, get lock() { return range?.lock; }, get pending() { return pending; },
+  return { cycle, update, reset, get lock() { return tracking === mode() ? range?.lock : null; },
+    get acquiring() { return !!this.lock && tracking==='ir' && capture > 0; }, get pending() { return pending; },
     hit: (point, strength) => range?.hit(point, strength), dispose() { reset(); reticle.remove(); } };
 }

@@ -10,6 +10,7 @@ import { inventory, showRemaining } from './hang.js';
 import { changeLoad } from './loaded-spec.js';
 import { createFx } from './fx/index.js';
 import { createFxSound } from './fx/sound.js';
+import { infrared, seekerAudio } from './seeker.js';
 import { createCannon } from './cannon.js';
 import { createSight } from '../targets/sight.js';
 import { powered, releasedStores } from './released.js';
@@ -72,9 +73,14 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   lock.title = $t('Eğitim hedefine kilitlen veya hedef değiştir');
   lock.setAttribute('aria-keyshortcuts', 'F8');
   el('kbd', null, lock, 'F8');
-  const sight = createSight({ state, scene, camera, hud, holy, loader, button: lock, blocked, announce,
+  let gunMode = false;
+  const usingGun = () => s.gun > 0 && (gunMode || !s.selected);
+  const mode = () => usingGun() ? 'gun' : !s.selected ? null : infrared(s.selected.id) ? 'ir' :
+    !powered(s.selected.id) || s.selected.id.startsWith('som') ? 'ground' : 'air';
+  const seeker = seekerAudio(audio);
+  const sight = createSight({ state, mode, scene, camera, hud, holy, loader, button: lock, blocked, announce,
     onSound: locked => { if (!locked || !audio.radarLock?.()) audio.play('switch'); } });
-  const target = () => sight.cycle(!powered(s.selected?.id) || s.selected?.id.startsWith('som'));
+  const target = () => sight.cycle();
   lock.addEventListener('click', target);
   const fire = el('button', 'gkw-fire', bar), label = el('span', null, fire);
   fire.title = $t('Füze ateşle veya bomba bırak') + ' (Backspace)';
@@ -86,8 +92,6 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
   }
 
   const gun = createCannon({fx,world:state.world,holy,sound:()=>sound,hit:sight.hit});
-  let gunMode = false;
-  const usingGun = () => s.gun > 0 && (gunMode || !s.selected);
   function deliver(text) {
     const next = inventory(s.aircraft, text);
     if (!next?.armed || state.view.command('rearm', next.flight) === false) return false;
@@ -135,6 +139,7 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
     if (blocked()) return;
     const f = state.view, p = f.position;
     if (sight.pending) return announce($t('Eğitim hedefleri hazırlanıyor…'), '', 'info', 1.2);
+    if (sight.acquiring) return announce($t('Isı aranıyor'), 'IR · ACQ', 'info', .65);
     if (!s.selected && !usingGun()) return showEmpty();
     if (f.onGround) return announce($t('Emniyet'), $t('Yalnızca havada ateş edebilirsin.'), 'caution');
     if (holy(p.x, p.z)) return announce($t('Emniyet'), $t('Kutsal yerlerin yakınında silahlar kapalı.'), 'caution', 3);
@@ -145,9 +150,10 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       updateMagazine();
       return;
     }
+    const locked = sight.lock;
     const what = shortName(s.selected.name), piece = s.take();
     sync();
-    rounds.launch(piece, f, s.gltf, sight.lock);
+    rounds.launch(piece, f, s.gltf, locked);
     emptyNotice = !s.selected;
     announce(powered(piece.model) ? $t('Ateşlendi') : $t('Bırakıldı'), what, 'info', 1.25);
   }
@@ -207,17 +213,18 @@ export function createWeapons({ state, scene, camera, hud, audio, quality, holy,
       if (before !== s.gun) updateMagazine();
       select.hidden = returning && !s.gun;
       sight.update(dt, hide);
+      seeker.update(!hide && !base.speaking && mode()==='ir' && sight.lock && (sight.acquiring ? 'search' : 'lock'));
       rounds.update(dt, state.view, camera, state.cameraRig.view === 'cockpit');
       if (returning || s.selected) emptyNotice = false;
       // Let the release message finish. An impact can still replace this cue.
       if (emptyNotice && !hide && !base.speaking && note.idle) showEmpty();
       note.update(dt, hide || base.speaking);
     },
-    reset() { gun.reset(); gunMode = false; emptyNotice = false; note.reset(); base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
+    reset() { seeker.stop(); gun.reset(); gunMode = false; emptyNotice = false; note.reset(); base.reset(); sight.reset(); rounds.clear(); s.reset(); sync(); },
     dispose() {
       window.removeEventListener('keyup',keyUp);
       window.removeEventListener('blur',gun.stop);
-      gun.reset();
+      seeker.stop(); gun.reset();
       window.removeEventListener('keydown', key); bar.remove(); note.dispose(); base.dispose(); sight.dispose(); rounds.dispose(); },
   };
 }
