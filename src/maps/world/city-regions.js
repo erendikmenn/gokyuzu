@@ -2925,7 +2925,7 @@ export function wallShape({area,perimeter=0,height,base=0,rings,tags},joined=fal
 const finishes={
   stone:['civic','roof_membrane'],brick:['brick','roof_membrane'],palace:['civic','roof'],court:['court','courtRoof'],shrine:['shrine','shrineRoof'],
   low:['civic','roof_membrane'],arch:['blank_stucco','roof_membrane'],ruin:['blank_brick','roof_gravel'],rampart:['blank_brick','roof_gravel'],castle:['blank_stucco','roof_gravel'],keep:['house','roof'],
-  concrete:['industrial_concrete','roof_concrete'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
+  concrete:['industrial_concrete','roof_membrane'],steel:['industrial_metal','roof_metal'],glass:['glass_blue','roof_membrane'],
 };
 /** A monument, or a wide low block of an old town, which is no factory. */
 export function regionalPlace(r,plan,lat,lon) {

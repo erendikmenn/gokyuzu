@@ -544,6 +544,11 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
       assert.notEqual(r.deck,'roof_concrete',id);
       for(const height of [8,20,34,45,90])assert.ok(town(lat,lon,{height,zone:'commercial'}).every(s=>s.roof.name!=='roof_concrete'),id+' parking bays at '+height);
       assert.equal(town(lat,lon,{height:12,tags:{building:'parking'}})[0].roof.name,'roof_concrete',id+' car park');
+      // Nor on a monument: the National Theatre, the opera of Oslo.
+      for(const [lat,lon] of r.places||[]) {
+        const [a,b,o]=here(lat,lon);
+        for(const height of [8,20,45])assert.notEqual(styleFor({area:900,height,base:0,key:5,zone:'',tags:{},...o},a,b).roof.name,'roof_concrete',id+' parking bays on the place at '+lat+','+lon);
+      }
     }
     // Temples keep their carved wood above 16 m, the barracks of the Red Fort their windows.
     for(const [name,lat,lon,height,wall] of [['Taleju',27.7049,85.30796,30,'himalaya_newar'],['Patan',27.6732,85.32522,20,'himalaya_newar'],['Patan, Degutale',27.67371,85.32513,20,'himalaya_newar'],['Gaddi Baithak',27.70402,85.30672,18,'himalaya_rana'],
@@ -1142,7 +1147,7 @@ for(const [lat,lon,height,wall] of [[41.8946,12.4831,60,'italy_travertine'],[41.
   assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
 }
 for(const [lat,lon,height,wall,roof] of [[51.508,-.0759,5,'blank_stucco','roof_gravel'],[51.508,-.0759,27,'uk_portland','roof_membrane'],[48.861,2.3352,21,'france_civic','france_zinc'],
-  [51.5066,-.0813,8,'industrial_metal','roof_metal'],[51.5048,-.0787,30,'glass_blue','roof_membrane'],[51.5072,-.1139,22,'industrial_concrete','roof_concrete']]) {
+  [51.5066,-.0813,8,'industrial_metal','roof_metal'],[51.5048,-.0787,30,'glass_blue','roof_membrane'],[51.5072,-.1139,22,'industrial_concrete','roof_membrane']]) {
   const near=styleFor({area:900,height,base:0,key:9<<24,zone:'',tags:{},cx:3,cz:-3},lat,lon),b=far('glass_blue','roof_tile',height,lat,lon,9,900,{cx:3,cz:-3});
   assert.equal(near.wall.name,wall);assert.equal(near.roof.name,roof);assert.equal(b.wall,near.wall);assert.equal(b.roof,near.roof);
   if(b.roof.regional)assert.deepEqual(b.roofTint,near.roofTint);
