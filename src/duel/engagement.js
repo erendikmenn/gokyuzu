@@ -55,7 +55,7 @@ export function dispense(a, incoming, target) {
   return true;
 }
 
-// Move toward a bounded, moving aim point. A sharp turn across the seeker
+// Move toward a moving aim point. A sharp turn across the seeker
 // near the end of a pass can leave the missile behind. Resolve against
 // actual separation; a complete radar track never deals damage on its own.
 export function flyShot(a, target, dt) {
@@ -64,11 +64,9 @@ export function flyShot(a, target, dt) {
   m.age += dt;
   if (!m.diverted && !m.lost && Math.cos(target.heading - m.heading) < .55) m.lost = true;
   if (!m.diverted && !m.lost) {
-    const dx = target.x - m.aimX, dy = target.y - m.aimY, dz = target.z - m.aimZ;
-    const chase = Math.min(1, dt * 380 / Math.max(.001, Math.hypot(dx, dy, dz)));
-    m.aimX += dx * chase;
-    m.aimY += dy * chase;
-    m.aimZ += dz * chase;
+    m.aimX = target.x;
+    m.aimY = target.y;
+    m.aimZ = target.z;
   } else {
     m.aimY -= 8 * dt;
   }

@@ -55,7 +55,7 @@ for(let i=0;i<FLARES-2;i++){tickStation(b,5);assert.ok(dispense(b,null,target));
 tickStation(b,5);
 assert.ok(!dispense(b,null,target));
 assert.equal(b.flares,0);
-for (const speed of [180,220,260,280,350]) {
+for (const speed of [180,220,260,280,350,390,416,550]) {
   const pilot=station(), moving={...target,heading:0};
   pilot.lock=1;
   assert.ok(launch(pilot,{...from,speed,heading:0},moving,400));
