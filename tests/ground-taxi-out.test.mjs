@@ -125,7 +125,7 @@ function run(make,region,id,spec,mode='full') {
       if(phase==='lineUp' && strip(nose.x,nose.z))assert.ok(strip(nose.x,nose.z).ends.some(e=>e.ident===assigned.ident));
     }
     host.step(dt,cmd);
-    input.throttle=cmd.throttle;
+    throttle.fly(cmd.throttle);
     ops.frame(host.frame(),dt);
     time+=dt;
     assert.ok(!f.crashed && !f.ditched,f.crashReason);

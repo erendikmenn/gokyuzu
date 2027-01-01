@@ -360,7 +360,7 @@ export function createInput(target = globalThis.window) {
     state.roll = clamp(kb.roll + (gp ? gp.roll : 0) + touch.roll, -1, 1);
     state.yaw = clamp(kb.yaw + (gp ? gp.yaw : 0) + touch.yaw, -1, 1);
     state.brake = clamp(Math.max(kb.brake, gp ? gp.brake : 0, touch.brake), 0, 1);
-    if (easing) {
+    if (easing && !globalThis.__game?.paused) {
       state.throttle = state.brake > 0.05 ? 0 : Math.max(0, state.throttle - easing * dt);
       if (!state.throttle) easing = 0;
     }

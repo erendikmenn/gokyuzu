@@ -23,12 +23,14 @@ const wasm = process.env.GK_FDM_WASM || new URL('../rust/target/wasm32-unknown-u
 export const models = [createFixedWingModel];
 if (existsSync(wasm)) models.push((await loadWasmFactories(readFileSync(wasm))).fixedWing);
 // The lever of src/flight/input.js, without a keyboard: the game may put it
-// somewhere or let it run back to idle until somebody moves it.
+// somewhere or let it run back to idle until somebody moves it. The host
+// writes the flown lever back after each step, which is nobody's move.
 export function leverInput(lever) {
   let rate=0,last;
   return {
     setThrottle(v){lever.throttle=v;rate=0;},
     easeThrottle(v){rate=v;last=lever.throttle;},
+    fly(v){if(rate && Math.abs(lever.throttle-last)>1e-9)rate=0;last=lever.throttle=v;},
     tick(dt){
       if(rate && Math.abs(lever.throttle-last)>1e-9)rate=0;
       if(!rate)return;
@@ -203,7 +205,7 @@ export function groundGame(id,{make=models[0],spec=jet,record,spawn,configure,pa
     const trip=observeMotion && ops.active, phase=trip?.phase;
     const cmd=state.owner?.control(lever,dt) || lever;
     host.step(dt,cmd);
-    lever.throttle=cmd.throttle;
+    input.fly(cmd.throttle);
     // Publish and sync the physics pose before measuring that tick.
     const visual=host.frame();
     if(trip)observeMotion(trip,f,phase);

@@ -268,6 +268,7 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
     }
   }
 
+  let aided;   // the stop assist's own lever, while it works
   function control(input, dt) {
     if (t.phase === 'done') return input;
     if (f.crashed || !f.onGround || f.ditched) { cancel(); return input; }
@@ -279,7 +280,8 @@ export function turnaround(f, stop, { unlimited, canTow, planTow, watchTow, plan
         t.manualGuide=null;
         t.inboundHint=$t('Hat değişti. Durup yeniden izin iste.');
       }
-      const out=stopAssist(f, t.guide, input, dt);
+      const out=stopAssist(f, t.guide, input, dt, aided);
+      aided=out===input ? undefined : out.throttle;
       if(out.throttle<input.throttle)t.eased=true;
       return out;
     }

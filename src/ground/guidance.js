@@ -26,14 +26,17 @@ export function guidance(f, stop) {
 
 // Only retard the lever and brake, never steer or accelerate. The pilot taxis on marked
 // pavement. Outside the final aligned metres there is no assumption of a route to the gate.
-export function stopAssist(f, g, input, dt = 1 / 60) {
+// `last` is the lever this returned a step ago, while it is at work.
+export function stopAssist(f, g, input, dt = 1 / 60, last = input.throttle) {
   if (!g.lined || g.left < -3 || g.left > 20 || !f.onGround || f.reverserCmd) return input;
   const v = f.groundSpeed;
   const limit = Math.sqrt(Math.max(0, 2 * 0.8 * (g.left - 0.7)));
   if (v < limit && g.left > 1.4) return input;
-  // Ease the lever back. Well above the braking curve the pilot is still adding
-  // power towards the terminal, and that one is cut.
-  const throttle = v > limit + 0.8 ? 0 : Math.max(0, input.throttle - EASE * dt);
+  // Ease a taxiing lever back. Cut one that the pilot is pushing towards the
+  // terminal, that is above breakaway thrust or that has the jet far too fast:
+  // the brakes alone would not hold it.
+  const push = input.throttle > last + 1e-6 || input.throttle > 0.31 || v > limit + 0.8;
+  const throttle = push ? 0 : Math.max(0, Math.min(input.throttle, last - EASE * dt));
   return { ...input, throttle, brake: Math.max(input.brake, g.left <= 1.4 ? 1 : Math.min(1, 0.28 + (v - limit) * 0.4)) };
 }
 

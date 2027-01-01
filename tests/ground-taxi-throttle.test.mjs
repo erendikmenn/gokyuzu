@@ -28,12 +28,19 @@ const near=(a,b)=>Math.abs(a-b)<1e-9;
   input.easeThrottle(EASE);input.update(.05);
   input.setTouchLever(.4);input.update(.05);
   assert.equal(input.state.throttle,.4,'a moved lever is the pilot\'s again');
+  globalThis.__game={paused:true};
+  input.easeThrottle(EASE);input.update(.05);
+  assert.equal(input.state.throttle,.4,'not while paused');
+  delete globalThis.__game;
   input.easeThrottle(EASE);input.touch.brake=1;input.update(.05);
   assert.equal(input.state.throttle,0,'the brakes close it');
 
   const g={lined:true,left:5},pilot={throttle:.2,brake:0,yaw:0};
   const eased=stopAssist(f,g,pilot,.05);
   assert.ok(near(eased.throttle,.2-EASE*.05) && eased.brake>.2);
+  assert.ok(near(stopAssist(f,g,{...pilot,throttle:.2-EASE*.05},.05,.2).throttle,.2-EASE*.05),'two easings are one');
+  assert.equal(stopAssist(f,g,{...pilot,throttle:.21},.05,.2).throttle,0,'pushed against the stop');
+  assert.equal(stopAssist(f,g,{...pilot,throttle:.5},.05).throttle,0,'more than the brakes should hold');
   assert.equal(stopAssist({...f,groundSpeed:6},g,pilot,.05).throttle,0,'far too fast for the line');
 }
 
@@ -119,4 +126,32 @@ for(const [spec,lever] of [[airbus,.15],[airbus,.25],[boeing,.2],[wide,.2]]){
   assert.equal(g.messages.filter(m=>/Destek gazı kısıyor/.test(m)).length,1);
   console.log('PASS manual roll to the stand',spec.id,lever,'stop m',t.guide.left.toFixed(2));
   g.dispose();
+}
+
+// A pilot who keeps the throttle key pressed, or taps it for a while, still
+// stops short: from a roll, and standing just before the line.
+const before=(spec,metres)=>groundGame('LTFM',{spec,parkingBrake:false,spawn({gate}){
+  return {...atStand({...gate.stop,h:gate.headingDeg},-metres),heading:gate.heading};
+}});
+for(const spec of [airbus,boeing,wide]){
+  const probe=before(spec,80);
+  assert.ok(probe.request());
+  const nose=80-probe.ops.active.guide.left;
+  probe.dispose();
+  for(const [start,from,lever,push] of [[15,6,.25,60],[1.2,1.2,0,60],[3,3,0,3],[3,3,.6,0]]){
+    const g=before(spec,nose+start),name=`${spec.id} ${from} m, lever ${lever}, pushed ${push} s`;
+    assert.ok(g.request());
+    const t=g.ops.active;
+    assert.ok(Math.abs(t.guide.left-start)<.1,name+' '+t.guide.left);
+    g.lever.throttle=lever;
+    for(let i=0,pushing=0;pushing<60*45;i++){
+      assert.ok(i<60*90,name+' never got there');
+      if(t.guide.left<=from+.1 && pushing++<push*60)g.lever.throttle=Math.min(1,g.lever.throttle+.45/60);
+      g.step(1/60);
+      assert.ok(t.guide.left>0,name+' over the line');
+    }
+    assert.ok(g.f.groundSpeed<.1);
+    console.log('PASS',name,'stop m',t.guide.left.toFixed(2));
+    g.dispose();
+  }
 }
