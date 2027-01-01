@@ -178,7 +178,7 @@ for(const detail of [false,true]) {
   const g=measure('gyeongbokgung',detail);
   close(g.roof(19.5,14),2.72,.1,'royal terrace');assert.ok(g.roof(0,-37.5)>7,'corridor closes the yard');assert.ok(g.roof(-95.8,-130)>21,'Gyeonghoeru');
   assert.ok(g.hit([0,2.86,13.5],[0,0,-1]).z>5,'throne hall on its terrace');assert.ok(g.hit([-88.5,2,-127.4],[0,1,0]).y>5.5,'open under Gyeonghoeru');
-  for(const [x,z,y] of [[-1,-58,13.6],[0,90,17],[54,26,7.6],[-54,26,7.6],[33,90,7.6],[-33,90,7.6]])close(g.roof(x,z),y,.3,'hall or corridor of Gyeongbokgung at '+x+' '+z);
+  for(const [x,z,y] of [[-1,-58,13.6],[0,90,17],[54,26,7.6],[-54,26,7.6],[33,90,7.6],[-33,90,7.6],[33,-37.5,7.6],[-33,-37.5,7.6]])close(g.roof(x,z),y,.3,'hall or corridor of Gyeongbokgung at '+x+' '+z);
   g.dispose();
 
   // MahaNakhon: 39.4 metres square under the spiral, less at the top.

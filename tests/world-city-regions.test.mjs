@@ -174,7 +174,7 @@ for(const [id,towns] of Object.entries({
     Chernyakhovsk 54.63,21.82; Vyborg 60.714,28.734; Svetogorsk 61.108,28.86; Nikel 69.413,30.23; Murmansk 68.97,33.075; SaintPetersburg 59.934,30.325;
     Smolensk 54.78,32.045; Bryansk 53.24,34.37; Belgorod 50.6,36.58; Kursk 51.73,36.19; Taganrog 47.21,38.93; Rostov 47.222,39.718; Sochi 43.585,39.72; Adler 43.43,39.92;
     Vladikavkaz 43.025,44.68; Derbent 42.06,48.29; Astrakhan 46.35,48.04; Orenburg 51.77,55.1; Orsk 51.23,58.47; Omsk 54.985,73.37; Kyakhta 50.355,106.45;
-    Blagoveshchensk 50.262,127.535; BlagoveshchenskWest 50.282,127.43; Verkhneblagoveshchenskoye 50.296,127.386; Staroturukhaysk 50.19,119.33; Ushakovo 51.88,126.57; Khabarovsk 48.476,135.06; Vladivostok 43.117,131.886; Khasan 42.43,130.645; Yuzhno 46.96,142.73; Korsakov 46.63,142.78; Zabaikalsk 49.65,117.33; Petropavlovsk 53.02,158.65;
+    Blagoveshchensk 50.262,127.535; BlagoveshchenskWest 50.282,127.43; Verkhneblagoveshchenskoye 50.296,127.386; ArgunVillage 50.19,119.33; AmurVillage 51.11,126.925; Ushakovo 51.88,126.57; Khabarovsk 48.476,135.06; Vladivostok 43.117,131.886; Khasan 42.43,130.645; Yuzhno 46.96,142.73; Korsakov 46.63,142.78; Zabaikalsk 49.65,117.33; Petropavlovsk 53.02,158.65;
     Magadan 59.56,150.8; Anadyr 64.735,177.51; Provideniya 64.42,-173.23; Norilsk 69.35,88.2`,
   italy:`Cernobbio 45.843,9.072; Porlezza 46.037,9.129; PortoCeresio 45.913,8.897; Viggiù 45.871,8.909; Como 45.81,9.085; Luino 46,8.745; Tirano 46.216,10.169; Ventimiglia 43.79,7.608`,
   spain:`Tui 42.047,-8.644; Bera 43.282,-1.686; Irun 43.338,-1.789; LaLínea 36.168,-5.348; Portbou 42.427,3.159; Puigcerdà 42.432,1.928; Ayamonte 37.213,-7.404; Badajoz 38.879,-6.97; Verín 41.94,-7.44`,
