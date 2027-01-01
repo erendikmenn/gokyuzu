@@ -6,7 +6,7 @@ import { LOCALE } from '../i18n/index.js';
 
 const CSS = `
 .gkw-armed .gkh-toast:not(.gkh-quality-tip),.gkw-armed .gkh-chip {
-  border-radius:2px;border:1px solid #749e8a80;border-left:3px solid #87cfaf;background:#091915dd;
+  border-radius:2px;border:1px solid #749e8a80;background:#091915dd;
   box-shadow:0 2px 8px #0002;font:600 clamp(11px,calc(15px * var(--s)),16px)/1.3 var(--gk-mono);letter-spacing:.02em;
   padding:6px 12px;color:#e5f6eb}
 .gkw-armed .gkh-w,.gkw-armed .gkh-terrain {border-radius:2px;border-width:1px 4px;font-family:var(--gk-mono)}
@@ -20,9 +20,6 @@ const CSS = `
   padding:8px 17px; background:#081915e6; color:var(--ink); font:700 14px/1.25 var(--gk-mono);
   letter-spacing:.055em; font-variant-numeric:tabular-nums; box-shadow:0 2px 8px #00130e26;
 }
-.gkw-note::before,.gkw-note::after {content:'';position:absolute;inset:0 auto 0 0;width:6px;
- border:2px solid var(--ink);border-right:none}
-.gkw-note::after {left:auto;right:0;transform:rotate(180deg)}
 .gkw-note[data-tone="caution"] {--ink:#ffca6c;background:#201906ed}
 .gkw-note[data-tone="info"] {--ink:#ace4ff}
 .gkw-note strong {font:inherit;text-shadow:0 0 8px color-mix(in srgb,var(--ink) 28%,transparent)}

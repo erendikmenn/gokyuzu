@@ -17,7 +17,7 @@ const CSS = `
 .gkw-base span {white-space:pre-line}
 .gkw-radio:not([hidden]) {--signal:#9af9b2; position:absolute;left:50%;top:19%;transform:translateX(-50%);
  width:max-content;max-width:min(470px,51vw);padding:10px 15px;pointer-events:none;
- color:#f4fff6;background:#071614ed;border:1px solid #69948094;border-left:3px solid var(--signal);
+ color:#f4fff6;background:#071614ed;border:1px solid #69948094;
  box-shadow:0 3px 14px #020f1426;font:600 14px/1.35 var(--gk-sans);text-wrap:pretty}
 .gkw-radio[data-dir="RX"] {--signal:#99e3ff;background:#07191fed}
 .gkw-radio header {display:flex;align-items:center;gap:10px;color:var(--signal);font:700 12px var(--gk-mono);letter-spacing:.05em;margin-bottom:6px}

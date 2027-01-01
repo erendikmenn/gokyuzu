@@ -88,7 +88,7 @@ const CSS = `
  color:inherit;background:none;border:1px solid transparent;border-radius:3px;min-height:40px}
 .gkw-dialog .choices button,.gkw-dialog .send {display:flex;align-items:center;gap:12px;text-align:left}
 .gkw-dialog .choices button {background:#132520;border-color:var(--edge);min-height:48px;}
-.gkw-dialog .choices button[aria-pressed=true] {background:#1b3b2c;border-color:var(--lit);color:var(--lit);box-shadow:inset 3px 0 var(--lit)}
+.gkw-dialog .choices button[aria-pressed=true] {background:#1b3b2c;border-color:var(--lit);color:var(--lit)}
 .gkw-dialog .choices button[aria-pressed=true]::after {content:'✓';margin-left:auto}
 .gkw-dialog .choices .custom:not([aria-pressed=true])::after {content:'›';font-size:22px;margin-left:auto;line-height:1;}
 .gkw-dialog kbd {color:var(--dim);font:600 12px var(--mono);border:1px solid #93b8a260;
