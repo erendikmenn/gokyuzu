@@ -2,7 +2,7 @@
 // z14 cell with the attributes consumed by world-sf/city_material.js.
 import { styleFor,repeats,storeys,tooNarrow,named } from './city-styles.js';
 import { regionAt } from './city-regions.js';
-import { infill } from './city-footprints.js';
+import { infill } from './city-infill.js';
 import { roofPitch } from './city-pitch.js';
 import { roofAxis, roofPlan } from './city-roof.js';
 import { terraceFrames,terraceWalls } from './city-terraces.js';

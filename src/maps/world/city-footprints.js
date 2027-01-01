@@ -5,6 +5,7 @@ import { heightSurvey,heightTags } from './city-height-survey.js';
 import { classifyRings } from '@mapbox/vector-tile';
 import { dimensions, featureSeed } from './city-styles.js';
 import { regionalHeight,underground,wallShape,wholePalace } from './city-regions.js';
+import { infill } from './city-infill.js';
 
 function signedArea(ring) {
   let sum=0;
@@ -74,7 +75,6 @@ function spanned(rings,x0,z0,x1,z1,spans,extent,scale) {
 }
 
 // The source that overture_infill.py writes.
-export const infill='Overture Maps Foundation';
 
 // The raised parts of a tile that are drawn, as [underside, rings]. Listed when
 // the first thin and tall outline asks: most tiles have none.

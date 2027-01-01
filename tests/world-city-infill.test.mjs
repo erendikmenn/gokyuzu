@@ -19,9 +19,12 @@ assert.equal(rank(0,w,[[w,{render_height:16}],[w,{render_height:10}]]),0,'the ma
 assert.equal(rank(1,w,[[1.5*w,guess],[w,{}]]),0,'a house of unknown height too');
 const wide=[[w,guess],[2*w,guess]];
 assert.ok(order(...wide)[0]>order(...wide)[1],'the larger of two guessed ones first');
+// 1 m and no more: a small old house without a height (5 m) comes before a guessed one of thrice its area, not of sixty times.
+assert.equal(rank(0,40,[[40,{}],[70,guess]]),0);
+assert.ok(order([40,{}],[400,guess])[0]>order([40,{}],[400,guess])[1]);
 const [house]=footprints({length:1,extent,feature:()=>({type:3,properties:guess,loadGeometry:()=>[box(100,w)]})},span,8192,8192,cityZones({},span),false);
 assert.equal(house.height,16,'its height stays');
 assert.equal(rank(0,w,[[w,{...guess,source:'Microsoft'}],[w,{render_height:10}]]),0,'a measured height of another source counts');
 // Both tools must name the source alike, or the rule is never used.
 assert.ok(readFileSync(new URL('../tools/geo/world/overture_infill.py',import.meta.url),'utf8').includes(`CREDIT = '${source}'`));
-assert.ok(readFileSync(new URL('../src/maps/world/city-footprints.js',import.meta.url),'utf8').includes(`infill='${source}'`));
+assert.ok(readFileSync(new URL('../src/maps/world/city-infill.js',import.meta.url),'utf8').includes(`infill='${source}'`));

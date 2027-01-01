@@ -13,10 +13,13 @@ export function cityPrefix(total,range) {
 
 // The infill makes some towns several times as dense, which costs a weak card
 // its 60 frames per second. In such a tile it sees the small buildings from
-// less far, in the densest from about 900 m on. Other tiles stay as they are.
+// less far: as many as a tile of 1600 would show, but never fewer than without
+// the infill. A quality that sees less far than this already keeps its range.
 const weak=new Set(['integrated','entry']),dense=1600;
 export function tileScale(scale,{added,ends},deviceClass) {
-  return added&&ends.length>dense&&weak.has(deviceClass)?scale*Math.pow(dense/ends.length,1/power):scale;
+  if(!added||!weak.has(deviceClass))return scale;
+  const most=Math.max(dense,ends.length-added[0]);
+  return Math.min(scale,Math.max(1,scale)*Math.pow(most/ends.length,1/power));
 }
 
 // How many buildings of the skyline archive the first n of a tile stand for.
