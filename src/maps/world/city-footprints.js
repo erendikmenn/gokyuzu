@@ -93,13 +93,13 @@ export function footprints(layer,span,x,y,zones,sets=true) {
         z0=Math.min(z0,p.y); z1=Math.max(z1,p.y);
       }
       const u=(x0+x1)/2,v=(z0+z1)/2;
-      // No roof over a metro station below a park. The archive keeps its rank.
-      if(sets&&tags.render_height<=5&&underground({height:tags.render_height,cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon))continue;
-      (hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
+      // No roof over a metro station below a park.
+      const sunken=sets&&tags.render_height<=5&&underground({height:tags.render_height,cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
+      if(!sunken)(hidden?concealed:boxes).push([x0,z0,x1,z1,rings]);
       // A palace of which the map has only a few parts keeps its outline.
       const whole=hidden&&wholePalace({cx:(u-extent/2)*scale,cz:(v-extent/2)*scale},lat,lon);
       if(hidden&&!whole)continue;
-      zones.clearBuilding(x0,z0,x1,z1,extent);
+      if(!sunken)zones.clearBuilding(x0,z0,x1,z1,extent);
       // MVT has an overlap margin. Exactly one cell owns the centre, even
       // when a building straddles 180 degrees or a north/south cell edge.
       if(u<0||v<0||u>=extent||v>=extent)continue;
@@ -126,7 +126,8 @@ export function footprints(layer,span,x,y,zones,sets=true) {
       // identical one-storey neighbours from disappearing in source order.
       const score=Math.sqrt(area)*Math.max(4,dims.height)*(.8+(key&255)/640);
       // The score keeps the height of the source: its order is the rank in
-      // the skyline archive.
+      // the skyline archive, which has the station as well.
+      if(sunken){result.push({tags,key,score,sunken});continue;}
       // A pontoon or a boat on a river stays as low as it is. A courtyard
       // with a pool belongs to no boat. Nor does a house grow through a bridge.
       let height=sets&&!whole&&dims.height<=5&&!(within(rings,u,v)&&wet(cx,cz))?regionalHeight({area,perimeter,...dims,seed:key>>>24,zone,cx,cz},lat,lon):dims.height;
@@ -176,14 +177,16 @@ export function footprints(layer,span,x,y,zones,sets=true) {
     });
   }
   result.sort((a,b)=>b.score-a.score||a.key-b.key);
-  if(!palaces.length)return result;
-  // The skyline archive has no outline of a palace, but its lower parts:
-  // place counts the buildings of the archive up to this one.
+  if(!palaces.length&&!result.some(p=>p.sunken))return result;
+  // The skyline archive has no outline of a palace, but its lower parts, and
+  // it has what lies underground: place counts the buildings of the archive
+  // up to this one.
   let place=0;
   for(const p of result)p.place=p.tags.hide_3d?place:++place;
   // The lower parts of a palace share the walls of its outline. Battlements
   // go up and down with the wall below them.
   return result.filter(p=>{
+    if(p.sunken)return false;
     if(p.tags.hide_3d)return true;
     const q=palaces.find(q=>within(q.rings,p.cx/scale+extent/2,p.cz/scale+extent/2));
     if(q?.slim&&p.base>=q.height-1)p.freeWall=true;

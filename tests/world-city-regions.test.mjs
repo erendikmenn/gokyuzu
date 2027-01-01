@@ -6,7 +6,7 @@ import {extrudeCity} from '../src/maps/world/city-extrusion.js';
 import {footprints} from '../src/maps/world/city-footprints.js';
 import {cityZones} from '../src/maps/world/city-zones.js';
 import {cells,named,repeats,storeys,styleFor,tooNarrow,layerName} from '../src/maps/world/city-styles.js';
-import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,standIns,regionalSkyline,regionalStyle,regionalPlace,wholePalace} from '../src/maps/world/city-regions.js';
+import {regions,regionAt,leftRegion,regionalHeight,regionalLayer,fallbacks,standIns,regionalSkyline,regionalStyle,regionalPlace,wholePalace,buried} from '../src/maps/world/city-regions.js';
 import {spareLayers,sheetLayers,regionalFolder,fillRegion} from '../src/maps/world/city-regional.js';
 import {mineral} from '../src/maps/world/city-facade-palette.js';
 import {facadePlan} from '../src/maps/world/city-facade.js';
@@ -577,7 +577,18 @@ for(const [lat,lon,drawn,five=1] of [[28.63317,77.21932,0],[28.6414,77.22053,0],
   const ring=[[-30,-30],[30,-30],[30,30],[-30,30],[-30,-30]].map(([a,b])=>({x:u+a,y:v+b}));
   const plans=(height,sets)=>footprints({length:1,extent:4096,feature:()=>({type:3,properties:{render_height:height,render_min_height:0},loadGeometry:()=>[ring]})},span,x,y,cityZones({},span),sets).length;
   assert.deepEqual([plans(0),plans(0,false),plans(5)],[drawn,1,five],'outline without a height at '+lat);
+  // The skyline archive keeps the station, so the others keep their ranks.
+  const beside=[[300,9],[500,30],[-400,12]].map(([a,height])=>[ring.map(p=>({x:p.x+a,y:p.y+200})),height]);
+  for(const list of [[[ring,0],...beside],beside]) {
+    const layer={length:list.length,extent:4096,feature:i=>({type:3,properties:{render_height:list[i][1],render_min_height:0},loadGeometry:()=>[list[i][0]]})};
+    const shown=footprints(layer,span,x,y,cityZones({},span)),packed=footprints(layer,span,x,y,cityZones({},span),false);
+    assert.equal(packed.length-shown.length,list.length>3&&!drawn?1:0);
+    shown.forEach((p,i)=>assert.equal(packed[(p.place??i+1)-1].key,p.key,'rank of a building beside '+lat));
+  }
 }
+// The far layer leaves the same stations out. It knows only the height given there.
+for(const [name,lat,lon,height,gone] of [['Rajiv Chowk',28.63317,77.21932,10.5,true],['a tower there',28.63317,77.21932,14,false],['Majestic',12.97539,77.57229,7.2,true],['a house at the platform',12.98395,77.60227,9,false],['Carnegie Hall',40.76534,-73.97997,10.5,false]])
+  assert.equal(buried({cx:0,cz:0,height},lat,lon),gone,name);
 // A house under an elevated road does not grow through it, its neighbours do.
 {
   const lat=6.9345,lon=79.847,fx=(lon+180)/360*16384,fy=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192,x=Math.floor(fx),y=Math.floor(fy);

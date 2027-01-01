@@ -2770,6 +2770,12 @@ export const underground=(plan,lat,lon)=>{
   const r=regionAt(lat,lon);
   return !!r&&!!around(r.under,lat,lon,plan,(high=0)=>high===plan.height,2);
 };
+/** The same in the far layer. It has no height of the source, but the 7 to
+ * 12 m that a wide outline without one is given there. */
+export const buried=(plan,lat,lon)=>{
+  const r=regionAt(lat,lon);
+  return plan.height<=12&&!!r&&!!around(r.under,lat,lon,plan,high=>!high,2);
+};
 export const noFactory=noHall;
 
 /** Wall, street floor and roof of an ordinary building in region r, which

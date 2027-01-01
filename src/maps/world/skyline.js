@@ -1,6 +1,6 @@
 import { cells,named } from './city-styles.js';
 import { mineral } from './city-facade-palette.js';
-import { regionalSkyline } from './city-regions.js';
+import { buried,regionalSkyline } from './city-regions.js';
 import { DataUtils,ShapeUtils,Vector2 } from 'three';
 import { extrudeCity } from './city-extrusion.js';
 
@@ -179,6 +179,7 @@ export function skylineMesh({x,y,data,count},length=count) {
   // block can follow later, so keep the copy just inside to avoid flicker.
   const add=({height,base,wall,roof,seed,col,roofTint,corners,ring,x0,y0,x1,y1,box},rank,copy)=>{
     const cx=((x0+x1)/2048-.5)*span,cz=((y0+y1)/2048-.5)*span;
+    if(buried({cx,cz,height},lat,lon))return;
     const area=box*(span/1024)**2;
     const style=regionalSkyline({wall,side:wall,roof,tint:col,roofTint},lat,lon,{area,height,seed,cx,cz},named,mineral);
     if(copy) {
