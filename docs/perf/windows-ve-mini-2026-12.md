@@ -241,8 +241,12 @@ country's set is exchanged one cell a frame. Paris on a simulated slow line, hig
 | allocated on the card, peak | 760 MB | 608 MB |
 | full facades there after | 9.8 to 11.2 s | 10.3 to 12.4 s |
 
+Across a border, Kehl to Strasbourg, high, three flights each, `6cf47d9c` and `a19e4adf`: the exchange of the set was one frame of 72 to 80 ms in every
+flight, now none passes 50 (five of 44 to 48 ms in two of the flights, each after one cell). All frames over 50 ms 6 -> 1, peak 597 -> 496 MB.
+Not tried: an empty frame between two cells.
+
 The largest single write is 13.1 MB (level 0 of 50 layers) and no frame over 44 ms followed one. The seven frames that are left come at the same places in both
-versions and have other causes. Measured before `a19e4adf`, which only moves the writes further apart: one in a drawn frame. On an M4 Max the upload alone peaks at 75 instead of 249 MB; the blocks are the same.
+versions and have other causes. Paris was measured before `a19e4adf`, which only moves the writes further apart: one in a drawn frame. On an M4 Max the upload alone peaks at 75 instead of 249 MB; the blocks are the same.
 
 ### Direct3D 11: what writing one layer of a texture array costs
 
