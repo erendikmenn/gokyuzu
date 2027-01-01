@@ -496,6 +496,7 @@ def ship(near, hurt, T):
     for i in range(nu + 1):
         x, s, z = inside(i / nu, dz(along(i / nu)))
         x = max(0, x * 0.985 - 0.06)
+        s += 0.35 if not i else 0                          # (the stem itself is plating)
         rows.append([(k, s, z) for k in (-x, -min(4, x * 0.66), 0, min(4, x * 0.66), x)])
     open_ = lambda i, j: hurt and j in (1, 2) and rows[i][0][1] > -7.1 and rows[i + 1][0][1] < 5.1      # the burnt hold has no deck over it
     u, v, w, h = T['deck']
@@ -568,7 +569,7 @@ def ship(near, hurt, T):
     if near:
         for a in (-1, 1):
             # what stands along the sides
-            line = [(a * max(0.02, rib(i / nu, None)[0] - 0.03), *rib(i / nu, None)[1:]) for i in range(0, nu + 1, 2)]
+            line = [(a * max(0.02, rib(i / nu, None)[0] - 0.03), *rib(i / nu, None)[1:]) for i in range(nu + 1)]
             p.tube(line, 0.09, hull, 4)
             for s in (-32, -28.5, 19.6, 35.5):
                 for d in (-0.35, 0.35):
