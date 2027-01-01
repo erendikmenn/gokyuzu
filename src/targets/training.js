@@ -11,12 +11,27 @@ const ahead = (view, t, heat = false) => {
   return delta.lengthSq() < 6000 ** 2 && delta.dot(front) > (heat ? .92 : .15) * delta.length();
 };
 
-export function trainingRange({ scene, world, holy, gltf, onHit }) {
+export function trainingRange({ scene, world, holy, gltf, onHit, map }) {
   const targets = [];
   let lock = null, trackingHeat = false;
-  function clear() {
-    for (const t of targets) { t.live = false; t.model.object.removeFromParent(); }
+  let marked = null;
+  function unmark() {
+    if (!marked) return;
+    if (lock === marked) lock = null;
+    marked.live = false;
+    marked.model.object.removeFromParent();
+    targets.splice(targets.indexOf(marked),1);
+    marked = null;
+  }
+  function clear(keepMark = false) {
+    if (!keepMark) unmark();
+    for (const t of targets) {
+      if (t === marked) continue;
+      t.live = false;
+      t.model.object.removeFromParent();
+    }
     targets.length = 0;
+    if (marked) targets.push(marked);
     lock = null;
   }
   function add(kind, x, y, z, angle, speed = 0) {
@@ -32,8 +47,30 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     const hp = DURABILITY[kind];
     targets.push({ kind, point, motion, model, radius, hp, max: hp, live: true, hot:kind === 'drone', fall: 0 });
   }
+  function surfaceAt(x,z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || holy(x,z) || world.isOnRunway?.(x,z)) return;
+    const g = world.getGroundHeight(x,z);
+    if (!Number.isFinite(g) || world.hitTest?.(x,g+10,z,40)) return;
+    const sea = world.isWater?.(x,z);
+    if (!sea) for (const dx of [-25,25]) for (const dz of [-25,25]) {
+      const y = world.getGroundHeight(x+dx,z+dz);
+      if (!Number.isFinite(y) || Math.abs(y-g)>3) return;
+    }
+    return {g,sea};
+  }
+  // The mark is an actual range prop. A rejected pick leaves the old one intact.
+  function designate(x,z) {
+    const site = surfaceAt(x,z);
+    if (!site) return null;
+    unmark();
+    lock = null;
+    add(site.sea ? 'ship' : 'radar',x,site.g,z,0);
+    marked = targets.at(-1);
+    if (map?.id === 'world') marked.geo = map.utm.inv(x,-z);
+    return marked;
+  }
   function start(view, surface) {
-    clear();
+    clear(true);
     const p = view.position, dir = Math.atan2(-front.x, -front.z);
     const point = (d, offset) => [p.x - d * Math.sin(dir) + offset * Math.cos(dir), p.z - d * Math.cos(dir) - offset * Math.sin(dir)];
     const [x, z] = point(1500, 61);
@@ -44,10 +81,8 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     const d = Math.min(3750, Math.max(1050, Math.hypot(front.x, front.z) * Math.sqrt(height / 5) * view.velocity.length()));
     for (const [offset, kind] of [[-120, 'radar'], [230, 'hangar']]) {
       const [sx, sz] = point(d + (offset > 0 ? 350 : 0), offset);
-      const g = world.getGroundHeight(sx, sz), sea = world.isWater?.(sx, sz);
-      if (world.isOnRunway?.(sx, sz) || world.hitTest?.(sx, g + 10, sz, 40)) continue;
-      if (!sea && [0, 1, 2, 3].some(i => Math.abs(world.getGroundHeight(sx + (i & 1 ? 25 : -25), sz + (i & 2 ? 25 : -25)) - g) > 3)) continue;
-      add(sea ? 'ship' : kind, sx, g, sz, dir + .8);
+      const site = surfaceAt(sx,sz);
+      if (site) add(site.sea ? 'ship' : kind,sx,site.g,sz,dir+.8);
     }
     const [xx, zz] = point(2310, -340);
     add('drone', xx, Math.max(world.getGroundHeight(xx, zz) + 150, p.y + 110), zz, dir - .12, 88);
@@ -57,10 +92,11 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     trackingHeat = heat;
     if (view.onGround || holy(view.position.x, view.position.z)) return null;
     front.set(0, 0, -1).applyQuaternion(view.quaternion);
-    let options = targets.filter(t => t.live && ahead(view, t, heat));
+    const suitable = t => t !== marked && t.live && ahead(view,t,heat);
+    let options = targets.filter(suitable);
     if (!options.length) {
       start(view, surface);
-      options = targets.filter(t => ahead(view, t, heat));
+      options = targets.filter(suitable);
     }
     lock = options[options.indexOf(lock) + 1] || null;  // final press returns to free aim
     return lock;
@@ -71,6 +107,15 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     front.set(0, 0, -1).applyQuaternion(view.quaternion);
     for (const t of targets) {
       const o = t.model.object;
+      if (t === marked && t.geo) {
+        const [x,y] = map.utm.fwd(t.geo.lon,t.geo.lat);
+        if (Math.hypot(t.point.x-x,t.point.z+y)>1) {
+          const site = surfaceAt(x,-y);
+          if (!site) { unmark(); break; }
+          o.position.set(x,site.g,-y);
+          t.point.set(x,site.g + TARGETS[t.kind].size[1]*.45,-y);
+        }
+      }
       if (!o.visible) continue;
       t.model.turn(dt);
       if (t.kind === 'drone') {
@@ -84,7 +129,7 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
         o.position.copy(t.point);
         if (t.point.y <= world.getGroundHeight(t.point.x, t.point.z)) t.live = o.visible = false;
       }
-      if (holy(t.point.x, t.point.z) || t.point.distanceToSquared(view.position) > 8000 ** 2) t.live = o.visible = false;
+      if (holy(t.point.x, t.point.z) || (t !== marked && t.point.distanceToSquared(view.position) > 8000 ** 2)) t.live = o.visible = false;
     }
     if (lock && (!lock.live || view.onGround || !ahead(view, lock, trackingHeat))) lock = null;
   }
@@ -104,5 +149,6 @@ export function trainingRange({ scene, world, holy, gltf, onHit }) {
     }
     return false;
   }
-  return { get lock() { return lock; }, targets, cycle, update, hit, clear, unlock() { lock = null; } };
+  return { designate, unmark, get marked() { return marked?.live ? marked : null; },
+    get lock() { return lock; }, targets, cycle, update, hit, clear, unlock() { lock = null; } };
 }
