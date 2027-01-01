@@ -11,11 +11,11 @@ import { gameRoofs } from '../src/maps/world/game-roof.js';
 import { cityMaterialLayers } from '../src/world-sf/city_material.js';
 import { depthStandIns } from '../src/core/shadow-programs.js';
 
-function setup({playable=true,early=false,id='high',width=8192,soft=false,lost=false,night=false}={}) {
+function setup({playable=true,linking=false,id='high',width=8192,soft=false,lost=false,night=false}={}) {
   const holder=new Group(),material=new MeshStandardMaterial(),calls=[];
   let disposed=0;
   material.addEventListener('dispose',()=>disposed++);
-  const ctx={playable,early,quality:{id,cityShadows:true,deviceClass:soft?'software':'desktop'},
+  const ctx={playable,linking,quality:{id,cityShadows:true,deviceClass:soft?'software':'desktop'},
     renderer:{isWebGLRenderer:true,capabilities:{maxTextureSize:width},
       getContext:()=>({isContextLost:()=>lost})},
     precompile(group,warm){
@@ -98,7 +98,7 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
 // Behind the loading screen the pass over the whole scene links them, if it
 // is still to come. It may be over, or never run at all.
 {
-  const {job,holder,calls,ctx}=setup({playable:false,early:true});
+  const {job,holder,calls,ctx}=setup({playable:false,linking:true});
   assert.equal(holder.children.length,1,'for the pass');
   assert.equal(calls.length,1,'and not left to it');
   assert.ok(calls[0].some(o=>o.isInstancedMesh),'the rooftops first show in flight');
@@ -124,7 +124,7 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
 {
   const holder=new Group(),links=[],stats={};
   globalThis.fetch=async()=>assert.fail('nothing is downloaded');
-  const ctx={playable:false,early:true,quality:{id:'high',cityShadows:true,deviceClass:'software'},
+  const ctx={playable:false,linking:true,quality:{id:'high',cityShadows:true,deviceClass:'software'},
     renderer:{isWebGLRenderer:true,capabilities:{maxTextureSize:8192},getContext:()=>({isContextLost:()=>false})},
     precompile:async group=>links.push(group)};
   const materials=cityMaterials(ctx,false,stats,holder);
@@ -166,7 +166,7 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
   const {cityMaterials:packing}=await import('../src/maps/world/city-materials.js?packing');
   hooks.deregister();
   for(const before of [true,false]) {
-    const links=[],ctx={playable:false,early:true,quality:{id:'high',deviceClass:'desktop'},
+    const links=[],ctx={playable:false,linking:true,quality:{id:'high',deviceClass:'desktop'},
       renderer:{isWebGLRenderer:true,capabilities:{maxTextureSize:8192},getContext:()=>({isContextLost:()=>false})},
       precompile:async group=>links.push(group)};
     const materials=packing(ctx,false,{},new Group());
@@ -195,7 +195,7 @@ assert.equal(cityPrograms({renderer:{isWebGPURenderer:true}}),undefined);
     const state={nightWin:night,litSpread:true,winGain:1.38,streetBounce:night};
     const shown=cityPreview(state,false),atlas=cityMaterialLayers(shown.textures,state,true);
     assert.notEqual(shown.material.customProgramCacheKey(),atlas.material.customProgramCacheKey());
-    const holder=new Group(),ctx={playable:false,early:false,quality:{id:'high',cityShadows:true,deviceClass:'desktop'},
+    const holder=new Group(),ctx={playable:false,linking:false,quality:{id:'high',cityShadows:true,deviceClass:'desktop'},
       renderer:{isWebGLRenderer:true,capabilities:{maxTextureSize:8192},getContext:()=>({isContextLost:()=>false})},precompile(){}};
     const job=cityPrograms(ctx,holder,atlas,night,shown),linked=new Set(),shadows=new Set(depthStandIns(holder).map(key));
     holder.traverse(o=>{if(o.isMesh)linked.add(key(o));});

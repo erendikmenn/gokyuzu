@@ -39,10 +39,10 @@ export function cityPrograms(ctx,holder,atlas,night,shown) {
     // final light setup. Streamed arrivals have no such loading screen.
     if(!ctx.playable&&holder) {
       holder.add(group);
-      // That pass runs once the world is ready (`early`) and may be over:
+      // That pass runs once the world is ready (`linking`) and may be over:
       // the walls would then link in their first draw and the rooftops in
       // flight. What it did link is found again at no cost.
-      unsure=!ctx.early;
+      unsure=!ctx.linking;
       if(unsure)return;
     }
     try {Promise.resolve(ctx.precompile(group,false)).catch(()=>{});}
@@ -54,7 +54,7 @@ export function cityPrograms(ctx,holder,atlas,night,shown) {
     update(){
       if(closed||ctx.closed)return;
       const missing=!roofs&&wantsRoof();
-      // A start without that pass (a hidden tab, a slow line) ends here.
+      // A start without that pass (a hidden tab) ends here.
       if(!missing&&!(unsure&&ctx.playable))return;
       if(renderer.getContext?.()?.isContextLost?.())return;
       if(missing)addRoof();

@@ -1307,6 +1307,7 @@ async function prewarm() {
   if (document.hidden || params.get('prewarm') === '0') return;
   const t = performance.now(), info = { programs0: backend.programCount() };
   let rehearsed = null;
+  state.world?.setLinking?.();
   state.warming = true;   // the loop keeps streaming and places aircraft + camera, but neither steps the flight nor renders
   if (!handheld && !state.slowLine && params.get('early') !== '0') state.world?.setEarly?.();   // (what else the first seconds of the flight would read)
   try {
