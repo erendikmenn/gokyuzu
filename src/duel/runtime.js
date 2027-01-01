@@ -1,7 +1,7 @@
 // A local mission adapter: the existing SimHost continues to own all player physics.
 // Keep the computer pilot, score, visuals and replay entirely in the browser.
 import * as THREE from 'three';
-import { createMatch, launchMatch, stepFrame, radar, fire, flare, DEG, roundNumber, newRound } from './rules.js';
+import { createMatch, launchMatch, stepFrame, fire, flare, DEG, roundNumber, newRound } from './rules.js';
 import { duelEffects } from './effects.js';
 import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
@@ -84,7 +84,6 @@ export function createDuel(ctx) {
   }
   function command(action) {
     if (phase!=='run' || obscured() || !placed || state.view.crashed) return;
-    if (action==='radar') radar(match);
     if (action==='fire') fire(match,p);
     if (action==='flare') flare(match,p);
   }
@@ -125,11 +124,10 @@ export function createDuel(ctx) {
       if (e.type==='keydown' && !e.repeat) command(action);
     }
   }
-  const actions={F8:'radar',Backspace:'fire',Enter:'flare',NumpadEnter:'flare'};
+  const actions={Backspace:'fire',Enter:'flare',NumpadEnter:'flare'};
   window.addEventListener('keydown',key,true);
   window.addEventListener('keyup',key,true);
   input.setExtraBindings([
-    {keys:'F8',touch:'RADAR',label:$t('Dogfight · radarı aç veya kapat')},
     {keys:'Backspace',touch:$t('ATEŞ'),label:$t('Dogfight · kilitli hedefe füze at')},
     {keys:'Enter',touch:'FLARE',label:$t('Dogfight · gelen füzeyi flare ile şaşırt')}
   ],'duel');
@@ -169,6 +167,6 @@ export function createDuel(ctx) {
       else hud.draw(match,p);
     },
     status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,elapsed:match.elapsed,
-      radar:match.you.radar,locked:match.you.lock===1,missiles:match.you.missiles,flares:match.you.flares};}
+      locked:match.you.lock===1,missiles:match.you.missiles,flares:match.you.flares};}
   };
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   LIMIT, GOAL, EXTRA, STEP, PILOTS,
-  launchMatch, createMatch, stepFrame, stepMatch, radar, fire, flare, roundNumber, newRound
+  launchMatch, createMatch, stepFrame, stepMatch, fire, flare, roundNumber, newRound
 } from '../src/duel/rules.js';
 
 assert.deepEqual([LIMIT,GOAL,EXTRA,STEP],[120,3,30,1/60]);
@@ -54,7 +54,6 @@ for(const level of Object.keys(PILOTS)) for (const speed of [160,180]) {
   launchMatch(s,p);
   stepFrame(s,30,()=>p,()=>0);
   assert.equal(s.tick,9,'no catch-up of an entire hidden period');
-  radar(s);
   for(let i=0;i<50;i++)stepMatch(s,p);
   assert.equal(s.you.lock,1);
   assert.equal(s.score,0);
@@ -92,7 +91,6 @@ launchMatch(finish,straight(0));
 finish.elapsed=LIMIT-STEP;
 stepMatch(finish,straight(0));
 assert.equal(finish.cue,'golden');
-radar(finish);
 for(let i=0;i<40;i++)stepMatch(finish,straight(i*STEP));
 assert.ok(fire(finish,straight(40*STEP)));
 for(let i=40;i<220;i++)stepMatch(finish,straight(i*STEP));

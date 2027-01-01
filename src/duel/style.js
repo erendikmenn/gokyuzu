@@ -41,13 +41,11 @@ export const DUEL_CSS=`
 .gd-event{top:calc(50% + 88px);color:var(--phosphor);letter-spacing:.07em;white-space:nowrap}
 .gd-event.lost{color:var(--hot)}
 .gd-dock{display:flex;align-items:stretch;position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#0a1519cf;border-block:1px solid #bdc9c85c}
-.gd-dock button,.gd-status{display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;font:600 12px var(--gk-mono);letter-spacing:.04em}
-.gd-status,.gd-dock button+button{border-left:1px solid #abbcb536}
-.gd-status{width:130px;display:grid;text-align:center;align-content:center;gap:1px;border-right:1px solid #abbcb536}
-.gd-status strong{font-weight:600}
-.gd-status small,.gd-dock kbd{font:500 11px var(--gk-mono);color:#b9c8c6;letter-spacing:.02em}
+.gd-dock button{display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;font:600 12px var(--gk-mono);letter-spacing:.04em}
+.gd-dock button+button{border-left:1px solid #abbcb536}
+.gd-dock kbd{font:500 11px var(--gk-mono);color:#b9c8c6;letter-spacing:.02em}
 .gd-dock kbd{text-transform:uppercase}
-.gd-in .gd-status,.gd button.gd-radar[aria-pressed=true],.gd button.gd-fire:enabled{color:var(--phosphor)}
+.gd button.gd-fire:enabled{color:var(--phosphor)}
 .gd-dock button:disabled{cursor:default;color:#99aaa9}
 .gd-dock span{color:var(--chalk)}
 .gd button.gd-urgent{color:var(--amber);box-shadow:inset 0 -2px var(--amber)}
@@ -73,8 +71,8 @@ export const DUEL_CSS=`
  .gd-time b{font-size:13px}.gd-time small{display:none}
  .gd-threat{gap:4px;left:15%;top:24%}.gd-threat svg{width:40px}.gd-threat span,.gd-threat em{font-size:10px}
  .gd-mark{--size:34px}.gd-event{top:66%;font-size:11px}
- .gd-dock button,.gd-status{font-size:11px;padding-inline:7px;gap:4px}.gd-status{width:105px}
- .gd-dock kbd,.gd-status small{font-size:10px}
+ .gd-dock button{font-size:11px;padding-inline:7px;gap:4px}
+ .gd-dock kbd{font-size:10px}
  .gd-card{padding:14px 18px}.gd-card h1{font-size:22px;margin:7px 0 3px}.gd-card p{font-size:12px}
  .gd-match{margin:9px 0;padding:6px 0;font-size:13px}.gd-brief div{font-size:12px;padding:3px 0}
  .gd-buttons{margin-top:10px}.gd-count{font-size:36px}
@@ -83,15 +81,13 @@ export const DUEL_CSS=`
 .gd-touch.gd-deck .gd-score{top:calc(var(--gkx-top,60px)*.5);transform:translate(-50%,-50%);gap:6px}
 .gd-touch.gd-deck .gd-threat{top:var(--gkx-top,60px);left:calc(env(safe-area-inset-left) + 9px)}
 .gd-touch .gd-dock{display:contents}
-.gd-touch .gd-status,.gd-touch .gd-dock button{position:absolute;border:0}
+.gd-touch .gd-dock button{position:absolute;border:0}
 .gd-touch .gd-dock button{padding:3px;display:flex;flex-direction:column;gap:3px;min-height:44px;min-width:44px;background:#0d1923c9;border:1px solid #c0d3ce50;border-radius:6px}
-.gd-touch kbd,.gd-touch .gd-status small{display:none}
-.gd-touch button.gd-radar{left:var(--gkx-slot-l,10px);top:var(--gkx-slot-t,10px);width:var(--gkx-slot-s,48px);height:var(--gkx-slot-s,48px);font-size:10px}
+.gd-touch kbd{display:none}
 .gd-touch .gd-fire,.gd-touch .gd-flare{bottom:max(8px,var(--gkx-mid-b,0px),env(safe-area-inset-bottom));width:62px;height:54px}
 .gd-touch .gd-fire{right:calc(100% - var(--gkx-mid-x,50%) + 3px)}
 .gd-touch .gd-flare{left:calc(var(--gkx-mid-x,50%) + 3px)}
-.gd-touch .gd-status{bottom:calc(max(8px,var(--gkx-mid-b,0px),env(safe-area-inset-bottom)) + 59px);left:var(--gkx-mid-x,50%);transform:translateX(-50%);width:auto}
-.gd-touch .gd-event{top:auto;bottom:calc(max(8px,var(--gkx-mid-b,0px),env(safe-area-inset-bottom)) + 79px)}
+.gd-touch .gd-event{top:auto;bottom:calc(max(8px,var(--gkx-mid-b,0px),env(safe-area-inset-bottom)) + 63px)}
 @media(max-width:710px){.gd-touch.gd-deck .gd-side strong{display:none}.gd-touch.gd-deck .gd-score{left:53%}}
 @media(max-width:640px){.gd-threat{top:calc(var(--gkx-top,48px) + 22px);left:12%}}
 @media(max-width:490px){.gd-dock kbd{display:none}.gd .gd-buttons button{font-size:12px;padding-inline:7px}.gd-card{padding-inline:13px}}

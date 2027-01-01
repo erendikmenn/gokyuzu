@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { injectCSS } from '../ui/styles.js';
-import { MIN_RANGE, RANGE, ready } from './engagement.js';
+import { ready } from './engagement.js';
 import { LIMIT, GOAL, AIRFRAMES, EXTRA } from './rules.js';
 import { DUEL_CSS } from './style.js';
 import { $t, DECIMAL } from '../i18n/index.js';
@@ -43,8 +43,6 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     </div>
     <div class="gd-event" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="gd-dock">
-      <button type="button" class="gd-radar" aria-pressed="false"><kbd>F8</kbd>RADAR</button>
-      <div class="gd-status"><strong></strong><small></small></div>
       <button type="button" class="gd-fire"><kbd>⌫</kbd><b>${$t('ATEŞ')}</b><span></span></button>
       <button type="button" class="gd-flare"><kbd>Enter</kbd>FLARE<span></span></button>
     </div>
@@ -67,11 +65,11 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
   const el=sel=>root.querySelector(sel);
   const flight=el('.gd-flight'), count=el('.gd-count'), cover=el('.gd-cover'),play=el('.gd-play');
   const me=el('.gd-me'),them=el('.gd-them'),time=el('.gd-time b'),clockTitle=el('.gd-time small');
-  const radar=el('.gd-radar'),nose=el('.gd-nose'),marker=el('.gd-mark'),label=el('.gd-mark span');
+  const nose=el('.gd-nose'),marker=el('.gd-mark'),label=el('.gd-mark span');
   const newRound=el('.gd-new'),fire=el('.gd-fire'),flare=el('.gd-flare');
   const ammo=el('.gd-fire span'),left=el('.gd-flare span'),warning=el('.gd-threat b'),bearing=el('.gd-threat span');
   const edge=el('.gd-edge'),arrow=el('.gd-edge b'),edgeText=el('.gd-edge span'),threat=el('.gd-threat'),vector=el('.gd-vector'),action=el('.gd-threat em');
-  const status=el('.gd-status strong'),small=el('.gd-status small'),flash=el('.gd-event');
+  const flash=el('.gd-event');
   const a=new THREE.Vector3(), b=new THREE.Vector3();
   let w,h,last=0,held=0;
   const resize=()=>{w=innerWidth;h=innerHeight;};
@@ -79,7 +77,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
   el('.gd-exit').onclick=goToMenu;
   play.onclick=onPlay;
   newRound.onclick=onNew;
-  for (const [button,action] of [[radar,'radar'],[fire,'fire'],[flare,'flare']]) {
+  for (const [button,action] of [[fire,'fire'],[flare,'flare']]) {
     button.onclick=()=>{button.blur();onCommand(action);};
   }
   const cards=(s,record,awards=[])=>{
@@ -96,8 +94,8 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     set(row.firstElementChild,$t('Sen'));set(row.lastElementChild,s.pilot.name);set(row.querySelector('b'),result?result.score+' – '+result.rivalScore:'VS');
     const note=el('.gd-brief');
     if (!result) {
-      note.innerHTML=`<div><b>${touch?'RADAR':'F8'}</b><span>${$t('Radarı aç ve rakibi nişangâhta tut.')}</span></div>
-        <div><b>${touch?$t('ATEŞ'):'Backspace'}</b><span>${$t('Yeşil kare kapanınca ısı güdümlü füze at.')}</span></div>
+      note.innerHTML=`<div><b>ACM</b><span>${$t('Radar, burun hattındaki hedefi otomatik izler.')}</span></div>
+        <div><b>${touch?$t('ATEŞ'):'Backspace'}</b><span>${$t('Kare içinde baklava belirdiğinde ısı güdümlü füze atılabilir.')}</span></div>
         <div><b>${touch?'FLARE':'Enter'}</b><span>${$t('Radar kilidinden manevrayla çık. Füze gelince flare at.')}</span></div>
         <div><b>${stamp(LIMIT)}</b><span>${$t`${GOAL} isabet kaydeden veya süre bitince önde olan kazanır.`}</span></div>`;
     } else {
@@ -172,7 +170,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     // aircraft's nose even while the pilot looks around the cockpit.
     const d=clamp(s.distance,120,1100);
     b.set(p.x+p.fx*d,p.y+p.fy*d,p.z+p.fz*d).applyMatrix4(camera.matrixWorldInverse);
-    const visible=you.radar && b.z<-1;
+    const visible=b.z<-1;
     if(visible) b.applyMatrix4(camera.projectionMatrix);
     const x=w*(.5+b.x*.5),y=h*(.5-b.y*.5);
     hide(nose,!visible || (onScreen && Math.hypot(mx-x,my-y)<30));
@@ -184,7 +182,6 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
     const danger=!!(incoming || tracking);
     root.classList.toggle('gd-in',you.lock>0);
     root.classList.toggle('gd-active',locked);
-    if (radar.getAttribute('aria-pressed')!==String(you.radar)) radar.setAttribute('aria-pressed',String(you.radar));
     root.classList.toggle('gd-ready',ready(you));
     hide(threat,!danger);
     if(danger) {
@@ -194,21 +191,16 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onCommand}
       vector.setAttribute('transform','rotate('+Math.round(angle*180/Math.PI)+')');
       threat.classList.toggle('gd-incoming',!!incoming);
       set(warning,incoming?$t('FÜZE') : enemy.lock===1?$t('RADAR KİLİDİ'):$t('RADAR TAKİBİ'));
-      const advice=incoming && you.flares && !you.rest?'FLARE':$t('MANEVRA');
+      const mode=incoming?'IR':enemy.lock===1?'STT':'RWR';
       const gap=incoming ? Math.round(Math.hypot(source.x-p.x,source.y-p.y,source.z-p.z)/10)*10 : 0;
       set(bearing,$t`Saat ${clock}`+(incoming?'  '+gap+' m':''));
-      set(action,advice);
+      set(action,mode);
     }
     fire.disabled=!ready(you);
     flare.disabled=!!you.rest || !you.flares;
     flare.classList.toggle('gd-urgent',!!incoming && !flare.disabled);
-    set(ammo,'IR ×'+you.missiles);
-    set(left,you.rest ? Math.ceil(you.rest)+$t(' sn') : '×'+you.flares);
-    const msg=!you.missiles?$t`İkmal ${Math.ceil(you.reload)} sn`:you.shot?$t('Füze havada'):
-      !you.radar?$t('Radarı aç'):locked?$t('Kilit tamam'):you.lock?$t('Kilitleniyor'):
-      s.distance<MIN_RANGE?$t('Çok yakın'):s.distance>RANGE?$t('Rakibe yaklaş'):$t('Hedefe dön');
-    set(status,msg);
-    set(small,locked?'TRK  /  IR':you.lock?'ACQ  /  IR':you.radar?'RDR  /  SCAN':'RDR  /  OFF');
+    set(ammo,you.missiles?'IR '+String(you.missiles).padStart(2,'0'):'IR – '+Math.ceil(you.reload)+$t(' sn'));
+    set(left,you.rest ? Math.ceil(you.rest)+$t(' sn') : String(you.flares).padStart(2,'0'));
     if(last!==s.serial){
       last=s.serial;held=t;flash.hidden=false;
       const lost=s.cue==='damage';

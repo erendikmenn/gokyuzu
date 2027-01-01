@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createMatch, launchMatch, stepMatch, duelChoice, radar, fire, flare, STEP, GOAL, LIMIT } from '../src/duel/rules.js';
+import { createMatch, launchMatch, stepMatch, duelChoice, fire, flare, STEP, GOAL, LIMIT } from '../src/duel/rules.js';
 import { createRacer } from '../src/duel/racer.js';
 import * as THREE from 'three';
 
@@ -26,20 +26,20 @@ assert.equal(duelChoice('ist','f4','normal').aircraftId,'f4');
 assert.equal(duelChoice('ist','f22','__proto__').level,'normal');
 assert.equal(createMatch('constructor').pilot,createMatch().pilot);
 assert.equal(duelChoice('ist','f22','easy').spawn.altitude,1150);
-const a=init();radar(a.s);
+const a=init();
 advance(a,1);
 assert.equal(a.s.you.lock,1);assert.equal(a.s.score,0);
 assert.ok(fire(a.s,a.p));assert.equal(a.s.you.missiles,3);
 assert.ok(!fire(a.s,a.p));
 advance(a,1);assert.equal(a.s.score,0,'no damage until impact');
 advance(a,1.5);assert.equal(a.s.score,1);
-const b=init(); radar(b.s);
+const b=init();
 advance(b,.2);assert.ok(b.s.you.lock>0);
-radar(b.s);advance(b,.5);assert.equal(b.s.you.lock,0);
-const c=init();radar(c.s);
+b.p.fz=1;advance(b,.5);assert.equal(b.s.you.lock,0);
+const c=init();
 c.p.fz=1;
 advance(c,1,true); assert.equal(c.s.you.fired,0,'looking away');
-const d=init();radar(d.s);d.s.bot.z=-2100;advance(d,1,true);assert.equal(d.s.you.fired,0,'outside radar range');
+const d=init();d.s.bot.z=-2100;advance(d,1,true);assert.equal(d.s.you.fired,0,'outside radar range');
 const e=init();assert.equal(flare(e.s,e.p),true);assert.equal(e.s.you.saves,0);
 assert.equal(flare(e.s,e.p),false);advance(e,3);assert.equal(flare(e.s,e.p),true);
 const crash=init();crash.p.crashed=true;advance(crash,1);
@@ -53,9 +53,9 @@ for(const level of ['easy','normal','hard']) {
   assert.equal(game.s.result.winner,'bot'); assert.equal(game.s.rivalScore,GOAL);
   assert.equal(game.s.result.reason,'points');
 }
-const win=init('easy');radar(win.s);advance(win,151,true);
+const win=init('easy');advance(win,151,true);
 assert.equal(win.s.score,GOAL);assert.equal(win.s.result.winner,'you');
-const before=JSON.stringify(win.s);fire(win.s,win.p);flare(win.s,win.p);radar(win.s);stepMatch(win.s,win.p);assert.equal(before,JSON.stringify(win.s));
+const before=JSON.stringify(win.s);fire(win.s,win.p);flare(win.s,win.p);stepMatch(win.s,win.p);assert.equal(before,JSON.stringify(win.s));
 const scene=new THREE.Scene(),racer=createRacer(scene,false);
 racer.update(a.s.bot,0,true);
 assert.equal(scene.children.length,2);

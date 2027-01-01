@@ -64,8 +64,8 @@ export function chooseMatch({map,city,aircraft,night,touch}) {
     <fieldset class="gkd-planes"><legend>${$t('UÇAĞIN')}</legend><div class="gkd-options" data-group="jet"></div></fieldset>
     <fieldset><legend>${$t('UÇUŞ BÖLGESİ')}</legend><div class="gkd-options" data-group="area"></div></fieldset>
     <fieldset><legend>${$t('RAKİP PİLOT')}</legend><div class="gkd-options" data-group="level"></div></fieldset>
-    <p class="gkd-help">${touch?$t('RADAR ile hedefi izle. Yeşil kare kapanınca ATEŞ’e dokun. Füze uyarısında FLARE kullan.'):
-      $t('F8 ile radarı aç. Yeşil kare kapanınca Backspace ile ateş et. Füze uyarısında Enter ile flare at.')}</p>
+    <p class="gkd-help">${touch?$t('Otomatik takip · ATEŞ ile ısı güdümlü füze · FLARE ile savunma'):
+      $t('Otomatik takip · Backspace ile ısı güdümlü füze · Enter ile flare')}</p>
     <button type="button" class="gkd-submit">${$t('Düelloya başla')} <span>${LIMIT/60}:00 &nbsp; →</span></button>
   </div>`;
   function options(key,choices,value,change) {

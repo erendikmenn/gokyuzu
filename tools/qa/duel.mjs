@@ -29,7 +29,7 @@ async function open(page,query){
 }
 function collisions() {
   const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
-  const controls=Array.from(document.querySelectorAll('.gd-radar,.gd-flare,.gd-fire,.gd-status,.gd-score,.gd-threat,.gd-edge b,.gd-edge span,.gkx-btn,.gkx-stick')).filter(visible);
+  const controls=Array.from(document.querySelectorAll('.gd-flare,.gd-fire,.gd-score,.gd-threat,.gd-edge b,.gd-edge span,.gkx-btn,.gkx-stick')).filter(visible);
   const issues=[];
   for(const el of controls.filter(e=>e.closest('.gd'))){
     const box=el.getBoundingClientRect();
@@ -61,7 +61,7 @@ async function exercise() {
   await p.locator('.gd-play').tap();
   await run();
   assert.ok(await p.locator('.gd-fire').isDisabled());
-  await p.locator('.gd-radar').tap();
+  assert.equal(await p.locator('.gd-radar,.gd-gate,.gd-status').count(),0);
   await p.waitForFunction(()=>window.__game.duel.status().locked,null,{timeout:6000});
   await snap(p,'lock');
   await p.locator('.gd-fire').tap();

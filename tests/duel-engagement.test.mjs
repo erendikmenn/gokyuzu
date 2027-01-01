@@ -14,9 +14,8 @@ function resolve() {
   }
   assert.fail('missile never retired');
 }
-track(a,true,3,1);
+track(a,false,3,1);
 assert.equal(a.lock,0);
-a.radar=true;
 track(a,true,.5,1);
 assert.ok(!launch(a,from,target,400));
 assert.equal(a.missiles,RACK);

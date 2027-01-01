@@ -4,7 +4,7 @@ export const RACK = 4, FLARES = 6, RELOAD = 10, FLARE_DELAY = 2.4;
 export const RANGE = 1800, MIN_RANGE = 70, HEALTH = 3;
 
 export function station() {
-  return { radar:false, lock:0, shot:null, fired:0, missiles:RACK, reload:0,
+  return { lock:0, shot:null, fired:0, missiles:RACK, reload:0,
     flares:FLARES, rest:0, hits:0, saves:0, evades:0 };
 }
 
@@ -16,7 +16,7 @@ export function tickStation(a, dt) {
 
 export function track(a, inCone, dt, duration) {
   // A stale full track must never authorise a shot outside the cone.
-  a.lock = a.radar && inCone ? Math.min(1, a.lock + dt / duration) : 0;
+  a.lock = inCone ? Math.min(1, a.lock + dt / duration) : 0;
 }
 
 export function ready(a) {

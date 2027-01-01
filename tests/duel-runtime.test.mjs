@@ -64,7 +64,7 @@ const hunter = (p, b, dt) => {
   check('while it loads the flight is held', g.duel.hold && g.duel.phase === 'loading');
   g.duel.begin();
   check('the first card: rival, round, held flight, silent flight sounds', g.duel.phase === 'brief' && g.duel.hold && g.pausedAudio === true && !g.el('.gd-cover').hidden && /Poyraz/.test(g.el('.gd-card').textContent) && /TUR 0007/.test(g.el('.gd-kicker').textContent));
-  check('the keys are named', g.bindings.length === 3 && g.bindings.every((b) => b.keys && b.touch && b.label));
+  check('the keys are named', g.bindings.length === 2 && g.bindings.every((b) => b.keys && b.touch && b.label));
   const x = g.p.x; g.fly(3);
   check('nothing moves behind the card', g.p.x === x && g.duel.match.elapsed === 0);
   const e = g.key('Enter');
@@ -72,14 +72,11 @@ const hunter = (p, b, dt) => {
   g.key('Space'); g.key('F8'); g.key('Backspace'); g.key('Enter'); g.fly(2.65);
   check('the flight is held through the countdown', g.duel.phase === 'countdown' && g.duel.hold && g.p.x === x && g.el('.gd-count').textContent === '1');
   g.fly(0.1);
-  check('no commands leak from the countdown', g.duel.phase === 'run' && !g.duel.hold && g.pausedAudio === false && !g.duel.status().radar && g.duel.status().flares===6 && !g.el('.gd-flight').hidden);
-  g.key('Space'); g.fly(1);
-  check('compact target cues replace the wide ring and shield',!g.el('.gd-gate') && !g.el('.gd-guard') && g.el('.gd-nose').hidden);
-  check('Space cannot arm or score', !g.duel.status().radar && g.duel.match.you.fired===0 && g.duel.match.score===0);
-  g.key('F8'); g.key('F8','keydown',{repeat:true});
-  g.key('Backspace');
-  check('the seeker must acquire first',g.duel.status().radar && g.duel.match.you.fired===0);
-  g.fly(.8);
+  check('no commands leak from the countdown', g.duel.phase === 'run' && !g.duel.hold && g.pausedAudio === false && g.duel.status().flares===6 && !g.el('.gd-flight').hidden);
+  g.key('Space');g.key('Backspace');
+  check('the automatic seeker must acquire before firing',!g.duel.status().locked && !g.duel.match.you.fired);
+  g.fly(1);
+  check('automatic track without light tag or radar prompts',g.duel.status().locked && !g.el('.gd-radar') && !g.el('.gd-status') && !g.duel.match.you.fired && !g.duel.match.score);
   g.key('Backspace','keydown',{repeat:true});
   check('no auto-fire',g.duel.status().locked && !g.duel.match.you.fired);
   for(let i=0;i<1500 && g.duel.phase==='run';i++){g.key('Backspace');g.fly(.1);}
@@ -109,12 +106,12 @@ const hunter = (p, b, dt) => {
     ['map', () => { g.state.navMap.isOpen = true; }, () => { g.state.navMap.isOpen = false; }], ['another tab', () => { document.hidden = true; }, () => { document.hidden = false; }]]) {
     on(); const t = g.duel.match.elapsed; g.fly(4); const still = g.duel.match.elapsed === t && g.duel.hold && g.el('.gd').hidden;
     g.key('Enter');g.key('F8');g.key('Backspace');
-    const blocked = g.duel.status().flares===6 && !g.duel.status().radar && !g.duel.match.you.fired;
+    const blocked = g.duel.status().flares===6 && !g.duel.match.you.fired;
     off(); g.fly(.5);
     check(`${name}: time and combat controls pause together`,still && blocked && Math.abs(g.duel.match.elapsed-t-.5)<.05 && !g.el('.gd').hidden);
   }
-  const e=g.key('F8','keydown',{ctrlKey:true});
-  check('Mac throttle modifier does not suppress radar',e.defaultPrevented && e._s && g.duel.status().radar);
+  const e=g.key('Enter','keydown',{ctrlKey:true});
+  check('Mac throttle modifier does not suppress flares',e.defaultPrevented && e._s && g.duel.status().flares===5);
   g.key('Enter');g.key('Enter','keydown',{repeat:true});g.fly(.2);
   check('one salvo per press, no save for an early release',g.duel.status().flares===5 && !g.duel.match.you.saves && g.sounds.includes('flare'));
   g.duel.resetFlight();
@@ -125,7 +122,7 @@ const hunter = (p, b, dt) => {
 {
   const g = game({ level: 'easy', touch: true, autoStart: true });
   g.duel.begin();g.fly(3);
-  g.el('.gd-radar').click();g.fly(1);
+  g.fly(1);
   check('touch radar and lock',g.duel.status().locked && g.el('.gd').classList.contains('gd-active'));
   g.el('.gd-fire').click();g.fly(.4);
   check('touch launch in flight',g.duel.match.you.shot && !g.duel.match.score && g.duel.status().missiles===3);
@@ -164,7 +161,6 @@ const hunter = (p, b, dt) => {
       if(k%4===0 || i>14000) {
         g.state.paused=false;
         chase=k%4===0;
-        if (chase && !g.duel.status().radar) g.key('F8');
         if (chase && g.duel.status().locked) g.key('Backspace');
       }
       else if (x < 0.02) g.key(['F8', 'Enter', 'Backspace', 'Tab', 'KeyA', 'Space'][Math.floor(rnd() * 6)], rnd() < 0.6 ? 'keydown' : 'keyup', { repeat: rnd() < 0.2 });

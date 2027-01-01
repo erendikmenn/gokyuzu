@@ -55,7 +55,7 @@ export function createMatch(level='normal',seed=1) {
   const pilot=PILOTS[level];
   seed=roundNumber(seed);
   return {pilot, level, seed, tick:0, pass:0, pattern:pattern(seed,0), elapsed:0,
-    you:station(), enemy:{ ...station(), radar:true }, launchIn:0, cue:'', serial:0, pendingTime:0, floor:0,
+    you:station(), enemy:station(), launchIn:0, cue:'', serial:0, pendingTime:0, floor:0,
     get score(){return this.you.hits;}, get rivalScore(){return this.enemy.hits;},
     distance:0, inScan:false, threatened:false, phase:'pass', age:0, side:seed%2?1:-1,
     course:0, altitude:0, result:null, combo:0, bestCombo:0, bonusTime:false,
@@ -140,12 +140,6 @@ function end(s,reason) {
     evades:s.you.evades,saves:s.you.saves,shots:s.you.fired,seed:s.seed};
   s.inScan=s.threatened=false;
   s.you.shot=s.enemy.shot=null;
-}
-
-export function radar(s) {
-  if (s.result) return;
-  s.you.radar=!s.you.radar;
-  s.you.lock=0;
 }
 
 export function fire(s,p) {
