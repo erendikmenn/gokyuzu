@@ -27,12 +27,6 @@ function stand([kind, east, north, heading, up = 0], deck, out) {
   return out.compose(at.set(east, up || (TARGETS[kind].deck ? 0 : deck), -north), turn, ONE);
 }
 
-/** At the edge of a thin part a colour per corner can fall below nothing: a white dot that twinkles (at night night-skin.js sees to it). */
-function dayCoat(m) {
-  m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = max( diffuseColor.rgb, 0.0 );'); };
-  m.customProgramCacheKey = () => 'targets-day';
-}
-
 /** One geometry of many, `parts`: [[geometry, matrix]]. Every call of the function it returns adds one of them; the last call returns the whole. */
 function merging(parts) {
   let n = 0, m = 0, v = 0, f = 0, done = 0;
@@ -89,7 +83,7 @@ export function targetStream(group, utm, ctx = {}, places = PLACES) {
     const mine = asked = ctx.loader.loadGLTF(TARGETS_URL, { cache: false, pause: nextFrame }).then((model) => {
       if (closed || asked !== mine) return free(model);
       gltf = model; asked = null;
-      if (night) nightCoat(material()); else dayCoat(material());
+      if (night) nightCoat(material());
     }).catch(() => { if (asked === mine) { asked = null; again = performance.now() + RETRY; } });
   }
   /** All that stands still, in one geometry; without the dishes, which turn. */

@@ -163,10 +163,6 @@ for (const [how, precompile] of [['is linked', () => Promise.resolve()], ['could
     m.name = lost; m.geometry = whole; await f.at(DROP + 1000); await f.at(300, 50, { n: 30 }); check(`and with the next download it is tried again (${what})`, f.asked.length === 2 && place(f)?.name === `targets-${land.id}`); f.stream.dispose();
   }
 }
-{
-  const f = flight(land), shader = { fragmentShader: 'a\n#include <color_fragment>\nb' }; await f.at(5000); const { material } = place(f); material.onBeforeCompile(shader);
-  check('by day no colour below nothing: no white dots on thin parts', /#include <color_fragment>\s+diffuseColor\.rgb = max\( diffuseColor\.rgb, 0\.0 \);/.test(shader.fragmentShader) && material.customProgramCacheKey() === 'targets-day'); f.stream.dispose();
-}
 
 // ---- the World terrain
 {
