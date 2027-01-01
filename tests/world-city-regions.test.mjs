@@ -544,6 +544,11 @@ for(const [lat,lon] of [[29.8712,31.2166],[29.8693,31.2195],[25.7188,32.6573],[2
     const [LAT,LON,o]=here(lat,lon);
     assert.equal(regionalHeight({area:3000,perimeter:260,height,base:0,seed:9,zone:'',...o},LAT,LON),want,name);
   }
+  // A kiosk in the yard is not raised above the walls of the fort.
+  for(const [lat,lon] of [[28.6562,77.241],[31.5882,74.3149],[26.29868,73.0193]]) {
+    const [LAT,LON,o]=here(lat,lon);
+    for(let seed=0;seed<256;seed++)assert.equal(regionalHeight({area:80,perimeter:36,height:5,base:0,seed,zone:'',...o},LAT,LON),5,'kiosk at '+lat);
+  }
   // Suburbs whose blocks nobody measured stand as high as they really do.
   for(const [name,lat,lon,low,high] of [['Ghatkopar',19.078,72.893,9,19],['Nepalgunj',28.05,81.617,6,11],['Gulshan',23.79,90.4145,9,20]]) {
     const [LAT,LON,o]=here(lat,lon),up=Array.from({length:256},(_,seed)=>regionalHeight({area:200,height:5,base:0,seed,zone:'',...o},LAT,LON));

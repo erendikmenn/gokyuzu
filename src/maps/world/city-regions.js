@@ -2715,8 +2715,9 @@ export const regionalTint=(cell,seed)=>cell.tints[draw(seed,cell.floors?4:7)%cel
  * The low parts of a monument rise too. A ruin stays as it is, and so does
  * anything long and thin: a city wall, a greenhouse. */
 export function regionalHeight({area,perimeter=0,height,base,seed,zone,cx,cz},lat,lon) {
-  const own=height<=5&&!base&&area>=100&&placeAt(regionAt(lat,lon),lat,lon,{cx,cz,height});
-  if(Array.isArray(own))return own[2]||height;
+  const own=height<=5&&!base&&placeAt(regionAt(lat,lon),lat,lon,{cx,cz,height});
+  // A kiosk in the yard of a fort stays below its walls.
+  if(Array.isArray(own))return area>=100&&own[2]||height;
   if(height!==5||base||area<60||area>430&&2*area<4.5*perimeter||/^(industrial|railway|parking)$/.test(zone))return height;
   const r=regionAt(lat,lon);
   if(!core(r)||draw(seed,1)/256>=share||/^(ruin|rampart|castle|keep|low|steel|glass)$/.test(placeAt(r,lat,lon,{cx,cz,height})))return height;
