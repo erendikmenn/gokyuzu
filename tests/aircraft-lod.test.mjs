@@ -79,8 +79,19 @@ const height = (m) => m.geometry.attributes.position.getY(m.geometry.index.array
   legged.rig.update(0.1, state);
   check('air start: the legs show with the gear down, the struts of the rig stay beside them', leg.visible && told.gearCompression[1] === 0.35 && state.gearCompression[1] === 0, told.gearCompression);
   legged.rig.update(0.1, { ...state, gear: 0 }); const up = !leg.visible;
-  legged.rig.update(0.1, { gear: 1, onGround: true, gearCompression: [0, 0.6, 0.6] });
-  check('air start: the legs go with the gear up; on the ground the struts stay beside them too', up && told.gearCompression[1] === 0.35 && told.loads[0] === 0 && told.loads[1] === 0.6, [told.gearCompression, told.loads]);
+  legged.rig.update(0.1, { gear: 1, onGround: true, gearCompression: [0.2, 0.6, 0.5] });
+  check('air start: the legs go with the gear up; on the ground the struts stay beside them too', up && told.gearCompression.every((c) => c === 0.35) && told.loads?.join() === '0.2,0.6,0.5', [told.gearCompression, told.loads]);
+  {
+    // (the F-4's rig on its empty nodes, without its file: the chute waits for the nose wheel, by `loads` where the struts are held)
+    const root = new THREE.Group(), node = {};
+    for (const n of ['eye_pilot', 'contact_nose', 'contact_main_L', 'contact_main_R', 'chute', 'chute_door']) { root.add(node[n] = new THREE.Group()); node[n].name = n; }
+    node.chute_door.userData.open_angle = 1;
+    const rig = (await import('../src/aircraft/f4/model.js')).createRig(root), held = [0.35, 0.35, 0.35];
+    const go = (seconds, v) => { for (let t = 0; t < seconds; t += 0.05) rig.update(0.05, { gear: 1, airspeed: 75, wheelSpeed: 75, engines: [{ throttle: 0 }, { throttle: 0 }], lights: {}, ...v }); return node.chute.visible; };
+    const land = (...states) => { go(1, { onGround: true, airspeed: 0, wheelSpeed: 0, gearCompression: held }); go(6, { onGround: false, wheelSpeed: 0, gearCompression: [0, 0, 0] }); return states.map((v) => go(1, { onGround: true, ...v })).join(); };
+    check('F-4: the brake chute waits for the nose wheel', land({ gearCompression: [0, 0.6, 0.6] }, { gearCompression: [0.2, 0.4, 0.4] }) === 'false,true');
+    check('F-4 stand-in: so it does with its struts held', land({ gearCompression: held, loads: [0, 0.6, 0.6] }, { gearCompression: held, loads: [0.2, 0.4, 0.4] }) === 'false,true');
+  }
   // (the F-4's leg doors close half of each main well: nothing above them may be hidden with the legs)
   const { have, build, settle } = await import('./real-rigs.mjs');
   if (have('f4')) {

@@ -262,6 +262,7 @@ export function createRig(scene) {
     st.speed = through;
     st.air = ground ? 0 : st.air + dt;
     st.flown = !ground ? Math.min(st.flown + dt, 10) : speed < CHUTE.slowest ? 0 : st.flown;
+    // (loads: a stand-in with stiff legs holds its struts and tells apart what the wheels carry, rigStandIn in aircraft-lod.js)
     if (!ground && st.flown > 4) st.chute = 0;
     else if (ground && !st.chute && st.flown > 4 && speed > CHUTE.slowest + 8 && speed < CHUTE.fastest && lever < .3 && ((v.loads ?? v.gearCompression)?.[0] ?? 0) > .05) {
       st.chute = 1; st.chuteAge = st.dropped = st.behind = st.flown = 0;
