@@ -3,7 +3,9 @@
 // [x,z,halfWidth,halfLength] masks for building anchors only. detailM is the
 // near-model approach range. sinkM lowers the finished model by that many
 // metres, for heights counted from below the ground around. A negative value
-// raises it. skirtM is the depth of its foundations on a slope. See docs/map/world-landmarks.md for surveys.
+// raises it. skirtM is the depth of its foundations on a slope.
+// A bridge has span, the distance of its towers, ends, where its road meets the
+// ground, deck, the height of the road there, and bend, see bridge-bend.js. See docs/map/world-landmarks.md for surveys.
 // NYC: https://www.loc.gov/pictures/item/ny1251/
 // https://www.latlong.net/place/one-world-trade-center-ny-usa-22785.html
 export const landmarkSites = [
@@ -181,6 +183,24 @@ export const landmarkSites = [
     parts: [[0,-112,12,16]] },
   { id: 'ostankino', lon: 37.6116556, lat: 55.8197298, bearing: 44.72, bounds: [32,32], detailM: 3200,
     parts: [[42.8,-5.8,4,4],[-15.8,53.7,4,4]] },
+  // Lisbon and the French Riviera. The bridge follows its own bent road.
+  { id: 'belem-tower', lon: -9.2158986, lat: 38.6917215, bearing: 9.1, bounds: [15,8], detailM: 1500, parts: [[0,19,14.5,18]] },
+  { id: 'jeronimos', lon: -9.2065, lat: 38.6979, bearing: 162, bounds: [92,46], detailM: 2100, sinkM: -2.5, skirtM: 6 },
+  { id: 'praca-do-comercio', lon: -9.1366, lat: 38.7078, bearing: 162.8, bounds: [10,44], detailM: 2200, skirtM: 9,
+    parts: [[-3.5,73.5,10,9],[-103.6,-87.8,6,6],[97.1,-88.1,6,6],[-122.4,-38.6,6,6],[-122.6,27.2,6,6],[178.2,13.9,6,5],[34.2,85.1,6,6],[-40.8,84.8,6,6],[96.3,91.5,6,6]] },
+  { id: 'lisbon-cathedral', lon: -9.1325958, lat: 38.7098384, bearing: 84, bounds: [30,64], detailM: 1900, sinkM: 4, skirtM: 14 },
+  { id: 'santa-justa', lon: -9.1393751, lat: 38.7121179, bearing: 73.81, bounds: [4,7], detailM: 1400 },
+  { id: 'cristo-rei', lon: -9.1713363, lat: 38.6786023, bearing: 0, bounds: [13,13], detailM: 2300, skirtM: 6 },
+  { id: 'abril-bridge', lon: -9.1770853, lat: 38.6895243, bearing: 170.23, bounds: [24,520], detailM: 3600,
+    span: 1012.88, ends: [-1134,2079], halfWidth: 10.6, deck: [69.5,44],
+    parts: [[0,987.4,3,3],[-1.7,-992.1,3,3],[-10.1,1088.3,2,2],[10.5,1088.3,2,2],[1.3,1191.4,3,3]],
+    bend: [[1189,0],[1270,-1.2],[1346.5,-3],[1422.5,-10.9],[1497.5,-25.3],[1571.5,-45.6],[1641.5,-72],[1710.5,-100.9],[1776.5,-136.7],[1980.5,-239.3],[2041.5,-269.6],[2079.5,-281.8]] },
+  { id: 'notre-dame-de-la-garde', lon: 5.3712222, lat: 43.2839546, bearing: 131.19, bounds: [10,27], detailM: 1900, sinkM: -4, skirtM: 18, parts: [[-4.3,39.5,4,4]] },
+  { id: 'la-major', lon: 5.3648799, lat: 43.299859, bearing: 191.9, bounds: [31,82,-6], detailM: 2300, skirtM: 8 },
+  { id: 'chateau-dif', lon: 5.3251388, lat: 43.2798555, bearing: 83.66, bounds: [12,12], detailM: 1700, skirtM: 9 },
+  { id: 'velodrome', lon: 5.3959087, lat: 43.2698433, bearing: 337.8, bounds: [100,100], detailM: 2700, sinkM: -4.5, skirtM: 8 },
+  { id: 'negresco', lon: 7.2580041, lat: 43.69471, bearing: 163.3, bounds: [20,29], detailM: 1600, sinkM: 1.5, skirtM: 8, parts: [[7.6,-32.2,4,3],[1.7,-37,3,3]] },
+  { id: 'carlton-cannes', lon: 7.0274438, lat: 43.549924, bearing: 204.83, bounds: [16,12], detailM: 1700, sinkM: 1.5, skirtM: 8, parts: [[16,60.9,6,6],[0,-60,45,4]] },
   { id: 'burj-khalifa', lon: 55.2741614, lat: 25.197209, bearing: 6.8, bounds: [33,31], detailM: 4600,
     parts: [[0,45,15,16],[-44,-24,12,12],[44,-24,12,12]] },
   { id: 'burj-al-arab', lon: 55.185316, lat: 25.1413242, bearing: 306.9, bounds: [31,43,-8], detailM: 2850 },

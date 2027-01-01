@@ -471,6 +471,41 @@ Stephansdom kapısı gömülmesin diye 4 m yükseltilir. Testler yükseklikleri 
 - **Bolşoy**: kotlar OSM bina parçalarından alındı, resmî yükseklik kaynağı bulunamadı. Çizimde atlı araba 39,4 m'ye çıkar.
 - **Moskova Üniversitesi**: 240 m, **Ostankino**: 540 m ([Skyscraper Center](https://www.skyscrapercenter.com/moscow/ostankino-tower/9387/)).
 
+## Lizbon, Marsilya ve Fransa Rivierası
+
+Yöntem yukarıdakiyle aynıdır: eksen ve planlar OpenFreeMap 20261227 paketindeki OSM duvarlarından ölçüldü, konum ve maske
+değerleri `game-landmark-sites.js` içindedir. `tests/world-landmark-{lisbon,riviera}.test.mjs` on üç simgenin yüksekliğini, ana
+kotlarını, üçgen bütçesini ve gece ışığını iki ayrıntı düzeyinde denetler. Kaynağı yazılmayan ölçü OSM'den, süslemeler fotoğraf oranıdır.
+Yerel sahnede ayrıntılı yükseklik karoları bulunmadığı için arazi, oyunun da kullandığı Copernicus GLO-90 karolarından ölçüldü.
+`sinkM` ve `skirtM` bu ölçüden gelir. Ticaret Meydanı'nın dört yanı ve heykeli kendi zeminlerine ayrı ayrı oturur.
+
+Hazır modeller (31 Aralık 2026, Sketchfab): Belém Kulesi için CC BY lisanslı en küçük model 14.447 üçgen (leesersjark), Notre-Dame
+de la Garde için 20.297 (ishan.bs2015), Cristo Rei için 14.563 üçgendir (six1fivemedia). Yakın bütçe 12.000'dir ve üçünün de uzak
+düzeyi yoktur. La Major'un CC BY modeli yapay zekâ üretimi ve 3.280.396 üçgendir. Öbür dokuz yapı için yeniden dağıtılabilen bir
+model bulamadım. Bu yüzden hepsi koddan kuruldu.
+
+### Lizbon
+
+- **Belém Kulesi**: mazgallara kadar 30 m, köşe kulecikleriyle 32 m (fotoğraf oranı), altıgen burç ([Vikipedi](https://en.wikipedia.org/wiki/Bel%C3%A9m_Tower)).
+- **Jerónimos Manastırı**: güney kapısı 32 × 12 m, avlu 55 × 55 m ([Vikipedi](https://en.wikipedia.org/wiki/Jer%C3%B3nimos_Monastery)), kilise yaklaşık 70 × 40 m ([yapısal inceleme](https://core.ac.uk/download/55604419.pdf)). Kulenin 50 m'si haritadandır. Batı ucundaki iki sivri kulenin 31 m'si fotoğraf oranıdır.
+- **Ticaret Meydanı ve Rua Augusta Kemeri**: sütunlar 11 m, saçak 30 m'nin üstünde, tepedeki heykel 7 m ([Vikipedi](https://en.wikipedia.org/wiki/Rua_Augusta_Arch)). Kemerin altı açıktır. Nehir kıyısındaki iki köşe yapısı çıplak taştır, kanatlar sarıdır; ikisi de fotoğraftan.
+- **Lizbon Katedrali**: 90 × 40 m ([Vikipedi](https://en.wikipedia.org/wiki/Lisbon_Cathedral)). Kulelerin 32 m'si tahmindir, yayımlanmış bir ölçü bulunamadı.
+- **Santa Justa Asansörü**: 45 m, yedi kat ([Vikipedi](https://en.wikipedia.org/wiki/Santa_Justa_Lift)).
+- **Cristo Rei**: 82 m kaide ve 28 m heykel, kollar 28 m açık ([Vikipedi](https://en.wikipedia.org/wiki/Christ_the_King_(Almada))). Kaidenin dört yanı açıktır.
+- **25 Nisan Köprüsü**: ana açıklık 1.012,9 m, kuleler 190,47 m, kirişin altında gemilere 70 m açıklık, yol kulelerde 82 m'de, alt katta demiryolu ([Vikipedi](https://en.wikipedia.org/wiki/25_de_Abril_Bridge)). Kenar açıklıklarının 483,4 m'si ve kara açıklıklarının 99,64 m'si haritadaki kafes düğümlerinden ölçüldü. Kuzey viyadüğü doğuya döner; `bend` bu eğriyi verir ve haritanın kendi yolunu modelin altından kaldırır (`bridge-bend.js`).
+
+### Marsilya
+
+- **Notre-Dame de la Garde**: 41 m kule, 12,5 m kaide ve 11,2 m heykel ([Vikipedi](https://fr.wikipedia.org/wiki/Basilique_Notre-Dame-de-la-Garde)). Kubbenin 42 m'si tahmindir.
+- **La Major**: 142 m uzun, çapraz sahın 54 m, kubbe 70 m ([DRAC PACA](https://www.culture.gouv.fr/Media/Regions/Drac-Paca/Files/Actualites/Portraits-de-relance/Rapport-de-presentation-de-l-ACMH)), ön kuleler 60 m ([Made in Marseille](https://madeinmarseille.net/actualite/3492-cathedrale-major-marseille-histoire-archive/)).
+- **If Şatosu**: 28 m kare, en yüksek kule 22 m ([Vikipedi](https://fr.wikipedia.org/wiki/Ch%C3%A2teau_d%27If)).
+- **Vélodrome**: sahadan çatıya 65 m'ye varan dalgalı örtü ([Batiweb](https://www.batiweb.com/actualites/evenements-du-batiment/embleme-pour-ses-architectes-le-nouveau-velodrome-est-inaugure-ce-jeudi-2014-10-15-25211)), dört taşıyıcı bölge üstünde PTFE zar ([Elioth](https://elioth.com/en/velodrome-stadium-renovation/)). Çizimin tepesi haritaya göre 60 m'dir.
+
+### Nice ve Cannes
+
+- **Negresco**: pembe kubbe ([Vikipedi](https://fr.wikipedia.org/wiki/H%C3%B4tel_Negresco)). Kubbenin köşesi haritadan, pembe çatı, bakır yeşili kenarlar ve yükseklikler haritadan ve fotoğraftandır.
+- **Carlton Cannes**: yedi kat ([Structurae](https://structurae.net/structures/carlton-hotel)), 2023'te eklenen bahçe kanatları haritadan. Avlu açıktır.
+
 ## Afrika
 
 Ölçüler oyunun kullandığı paketlenmiş gezegen arşivindeki karelerden alındı. Cezayir'in 8334-6392 karesi bu yerel arşivde yok. Aynı sağlayıcının [20 Aralık 2026 karesi](https://tiles.openfreemap.org/planet/20261220_080001_pt/14/8334/6392.pbf) üzerinden ölçtüm, isteğe bağlı test karşılığı `ref/8334-6392.pbf`. `tests/world-landmark-africa.test.mjs` yükseklikleri, avlu ve geçit açıklıklarını iki ayrıntı düzeyinde, `tests/world-landmark-osm.test.mjs` kaldırılan parçaları ve komşu parselleri denetler. Aşağıda kaynağı verilmeyen ara kotlar, pencere aralıkları ve renkler görsel yaklaşımdır.

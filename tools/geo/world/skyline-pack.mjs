@@ -9,9 +9,7 @@ import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { footprints } from '../../../src/maps/world/city-footprints.js';
-import { cityZones } from '../../../src/maps/world/city-zones.js';
-import { skylineBlocks, packPage, packCell } from './skyline-layout.mjs';
+import { tileSilhouettes, packPage, packCell } from './skyline-layout.mjs';
 import { skylineUpdates } from './skyline-updates.mjs';
 
 const [map,files,output,...roots]=process.argv.slice(2);
@@ -59,11 +57,8 @@ for(const [hash,entries] of sources) {
     const layers=new VectorTile(new PbfReader(bytes)).layers;
     stats.tiles++;
     if(!layers.building)continue;
-    const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/16384)))*180/Math.PI;
-    const lon=(x+.5)*360/16384-180,span=40030228.88*Math.cos(lat*Math.PI/180)/16384;
-    const plans=footprints(layers.building,span,x,y,cityZones(layers,span),false);
+    const {plans,blocks}=tileSilhouettes(layers,x,y);
     if(!supplemented) supplemented=plans.some(p=>p.tags.source===supplier);
-    const blocks=skylineBlocks(plans,layers.building.extent,span,lat,lon);
     const cell=packCell(x,y,blocks);
     if(!cell)continue;
     const id=(x>>3)+(y>>3)*2048;

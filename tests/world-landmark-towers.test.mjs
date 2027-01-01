@@ -1,4 +1,4 @@
-// Towers from Vienna to Moscow at their surveyed longitude and latitude.
+// Towers from Lisbon to Moscow at their surveyed longitude and latitude.
 // A model that is mirrored, turned, moved or short of a tower fails here,
 // also where the map archive of world-landmark-osm.test.mjs is missing.
 import assert from 'node:assert/strict';
@@ -25,6 +25,10 @@ const towers={
   'kremlin-wall':[[37.621358,55.752513,71],[37.617777,55.754497,70.4],[37.619566,55.753502,34.3]],
   'kremlin-cathedrals':[[37.618213,55.750715,81]],
   'moscow-university':[[37.530765,55.702925,239.8]],
+  'belem-tower':[[-9.215899,38.691722,29],[-9.215928,38.691577,8.5]],
+  'lisbon-cathedral':[[-9.133227,38.709901,30],[-9.133198,38.709742,30]],
+  'notre-dame-de-la-garde':[[5.371027,43.284083,64.7],[5.371376,43.28385,42]],
+  'la-major':[[5.364879,43.299859,70],[5.364839,43.299258,60],[5.364576,43.299297,60]],
 };
 for(const [id,list] of Object.entries(towers))for(const detail of [false,true]) {
   const m=measure(id,detail,false),{lon,lat,bearing}=m.site,a=bearing*Math.PI/180,k=lat*Math.PI/180;
@@ -81,4 +85,4 @@ for(const detail of [false,true]) {
   close(d.roof(0,-7),d.roof(1.9,-6.7)+.25,.25,'ray of the dome');
   d.dispose();
 }
-console.log('PASS towers from Vienna to Moscow, stair, domes and fronts');
+console.log('PASS towers from Lisbon to Moscow, stair, domes and fronts');
