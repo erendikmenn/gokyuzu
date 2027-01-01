@@ -178,7 +178,7 @@ export function styleFor({area,height,base,key,zone,tags,cx,cz,freeWall},lat,lon
   roof=roofMaterials.get(tags['roof:material'])||roof||pick(height>=30||commercial?officeDeck:deck,key>>>11);
   if(region&&!place&&roof===named.roof_tile)roof=region.roof;
   if(region?.deck&&roof===named.roof_tar&&!tags['roof:material'])roof=named[region.deck];
-  const painted=!place&&!tags['roof:material']&&deckTint(region,roof,key>>>24);
+  const painted=!place&&!freeWall&&!tags['roof:material']&&deckTint(region,roof,key>>>24);
   if(painted)roof=named[region.deck];
   const [most,highest]=region?.pitched||[450,16];
   // SF's non-LiDAR branch selects a hip or gable on compact homes.
