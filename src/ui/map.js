@@ -1613,7 +1613,8 @@ export function createNavMap({ hud, route }) {
     /** The flight model changed (aircraft loaded): route messages, category. */
     setFlight(f, d) {
       flight = f; def = d || def;
-      if (baseName !== bakeOf()) loadBase(bakeOf());
+      // (the world's card is drawn and read back by the page itself: not before the map is opened, draw() asks then)
+      if (baseName !== bakeOf() && typeof bakeOf() !== 'function') loadBase(bakeOf());
       category = (f && f.spec && f.spec.category) || 'airliner';
       // another aircraft category: its own approach procedure to the same runway (airliner ILS ↔ helicopter hover)
       if (route.approach && route.approach.category !== category) route.setApproach(route.approach.rw, category);
