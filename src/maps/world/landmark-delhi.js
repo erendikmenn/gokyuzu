@@ -68,7 +68,7 @@ export function indiaGate(m) {
   m.floodlight(0xffd08a,(code,x,y)=>.66-.004*y);
   box(0,-6,0,22,6.8,31,0xb7604a,20,29.4);
   box(0,.8,0,18.6,2.6,28,pale);
-  const w=9.1,h=22.9,top=30.4,q=wall(0,14,0,1);
+  const w=9.1,h=22.9,top=26,q=wall(0,14,0,1);
   for(const s of sides) {
     const p=wall(s*9,0,s,0);
     spandrel(m,p,3.4,top,27.4,w,h-3.4,0,stone);
@@ -78,7 +78,6 @@ export function indiaGate(m) {
         panel(m,p,t*9.3,5,5.4,13,.06,pale);panel(m,p,t*9.3,5.6,4.6,11.8,.1,stone);
       }
       panel(m,p,0,24.2,26,.5,.35,pale);
-      panel(m,p,0,26.3,8,2.2,.2,shade);
     }
   }
   vault(m,wall(9,0,1,0),3.4,w,h-3.4,18,shade);
@@ -95,15 +94,17 @@ export function indiaGate(m) {
   }
   box(0,top,0,19.6,1.4,29,pale,20.4,30);
   box(0,top+1.4,0,20.4,.6,30,pale);
-  // Steps of the attic: wide ones first, then a narrow block under a low dome
-  // with a sunken eye for the flame that was never lit.
-  for(const [y,Y,x,z] of [[2,4.2,17.5,26.6],[4.2,6,16.4,24.4],[6,10,14.6,21.9],[10,10.6,9,11.5]])box(0,top+y,0,x,Y-y,z,stone);
+  // Steps of the attic under a low dome with a sunken eye, for the flame that
+  // was never lit. Half-round niches are cut into both ends of the third step.
+  for(const [y,Y,x,z] of [[2,4.4,17.5,26.6],[4.4,7.6,16.4,24.4],[13.4,13.9,10,11.5]])box(0,top+y,0,x,Y-y,z,stone);
+  const k=detail?10:4,niche=s=>Array.from({length:k+1},(_,i)=>{const a=(i/k-.5)*Math.PI;return [-s*4.4*Math.sin(a),s*(10.95-4.4*Math.cos(a))];});
+  prism(m,outwards([[-7.3,-10.95],...niche(-1),[7.3,-10.95],[7.3,10.95],...niche(1),[-7.3,10.95]]),top+7.6,top+13.4,stone);
   if(detail)for(const s of sides) {
     const p=wall(s*7.3,0,s,0);
-    panel(m,p,0,top+6.9,9,1.6,.06,shade);
-    for(const t of sides)panel(m,p,t*6.6,top+6.9,2.2,2,.1,pale);
+    panel(m,p,0,top+9.4,9,2,.06,shade);
+    for(const t of sides)panel(m,p,t*6.6,top+9.4,2.2,2.4,.1,pale);
   }
-  lathe(m,0,0,[[top+10.5,3.1],[top+10.9,3.1,stone],[top+11.35,2.4,pale],[top+11.6,1.2,pale],[top+11.45,.9,night?glow(0xffb65a):shade]],detail?20:8);
+  lathe(m,0,0,[[top+13.8,4.5],[top+14.7,4.5,stone],[top+15.4,3.6,pale],[top+15.9,2,pale],[top+16,1.3,pale],[top+15.7,1,night?glow(0xffb65a):shade]],detail?20:8);
 }
 
 // Fariborz Sahba's Bahá'í temple: twenty-seven petals in ranks of nine. An
@@ -135,11 +136,12 @@ export function lotusTemple(m) {
     if(detail)for(const i of [0,1])for(let j=0;j<rows-1;j++)m.beam(at(i,j/rows),at(i,(j+1)/rows),.16,shade);
   };
   const cols=detail?6:4,rows=detail?10:5,tan=Math.tan(step/2);
-  // Podium of red sandstone. Its corners reach out between the pools, which
-  // the map draws.
+  // The podium: a white parapet over walls in its shade. Its corners reach out
+  // between the pools, which the map draws.
   const ring=Array.from({length:18},(_,i)=>{const a=phase+i*step/2,r=i%2?32:36;return [r*Math.sin(a),r*Math.cos(a)];});
-  prism(m,ring,-5,floor-1,0xa4614c);
-  prism(m,ring.map(([x,z])=>[x*1.012,z*1.012]),floor-1,floor,0xdcd6c8,0xb98a74);
+  prism(m,ring.map(([x,z])=>[x*.95,z*.95]),-5,floor-2.8,0x6b4a3e);
+  prism(m,ring,floor-3,floor,0xe2dfd6,0xb98a74);
+  outwards(ring).forEach(([x,z],i,r)=>{const [u,v]=r[(i+1)%18],y=floor-3,k=.94;face(0x8a8276,[x*k,y,z*k],[u*k,y,v*k],[u,y,v],[x,y,z]);});
   // Half the width of an outer petal: narrow at the foot, where two leaves
   // meet, and widest where it touches its neighbours over the doors.
   const outer=t=>t<.4?1.6+6.8*Math.sin(Math.PI*t/.8):8.4*(1-((t-.4)/.6)**1.7);
@@ -156,13 +158,10 @@ export function lotusTemple(m) {
     petal(b,{r:t=>29.6+1.2*Math.sin(Math.PI*t)-12.6*t*t,h:22.5,w:outer,c:t=>5.2*(outer(t)/8.4)**1.5},cols,rows);
     // Inner petals close over the hall like a bud. Slits open near the top.
     petal(b,{r:spine,h:33.6,w:t=>tan*(spine(t)-fold(t))*(t<.84?1:1-((t-.84)/.16)**1.4),c:fold},cols,rows);
-    if(detail) {
-      const p=wall(24.5*u,24.5*v,u,v);
-      ogive(m,p,0,floor,13,7,0,night?glow(0xffd596):0x51646b);
-    }
+    ogive(m,wall(24.5*u,24.5*v,u,v),0,floor,13,7,0,night?glow(0xffd596):0x3f4f55);
   }
-  // Glass roof hidden between the tips.
-  lathe(m,0,0,[[floor-.2,19],[22,12.5,night?glow(0xf5cf94):0x6d8088],[34.6,2.2,night?glow(0xf5cf94):0x6d8088]],detail?18:9);
+  // Dark hall behind the doors and its glass roof, hidden between the tips.
+  lathe(m,0,0,[[floor-.2,23.4],[floor+5.6,23.4,0x4a4d4c],[floor+5.6,18,0x4a4d4c],[22,12.5,night?glow(0xf5cf94):0x6d8088],[34.6,2.2,night?glow(0xf5cf94):0x6d8088]],detail?18:9);
 }
 
 // The Lahori Gate looks west (-X) down Chandni Chowk from behind the

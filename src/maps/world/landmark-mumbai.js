@@ -10,15 +10,18 @@ import { chhatri } from './landmark-mughal.js';
 const basalt=0xd2ab7c, light=0xe3c79c, deepShade=0x77583c, white=0xece9e0;
 
 // George Wittet's arch of yellow basalt. The harbour lies to the south-east (+Z).
-// Low white domes cover the three halls. Parapets hide them from the street.
+// White domes cover the three halls. They sit in wells below the parapets,
+// so that they show from the air and not from the quay. The middle one rises
+// to 83 feet over the ground.
 export function gatewayOfIndia(m) {
   const {detail,box,night,face}=m,dark=night?glow(0x8a5c30):0x54402e;
-  m.floodlight(0xffcf90,(code,x,y)=>.66-.008*Math.max(0,y));
+  m.floodlight(0xffcf90,(code,x,y)=>.66-.007*Math.max(0,y));
   box(0,-6,0,46,7,22,0xa98a68);
   // Middle hall, open from the city to the sea under a pointed arch.
-  const w=8.2,h=11.4,rise=4.4,top=13.2,n=detail?12:4,arc=j=>{const t=2*j/n-1;return [t*w/2,h-rise*Math.abs(t)**1.8];};
+  const w=8.2,h=13.3,rise=5.2,top=15.4,rim=25.4,well=21.6,n=detail?12:4,arc=j=>{const t=2*j/n-1;return [t*w/2,h-rise*Math.abs(t)**1.8];};
+  const sideRim=20,sideWell=17;
   for(const s of sides)box(s*(10+w/2)/2,1,0,10-w/2,top-1,19.6,basalt);
-  box(0,top,0,20,7.4,19.6,basalt);
+  box(0,top,0,20,well-top,19.6,basalt);
   for(const s of sides) {
     const f=wall(0,s*9.8,0,s);
     for(let j=0;j<n;j++) {
@@ -26,39 +29,47 @@ export function gatewayOfIndia(m) {
       face(basalt,f(x,y),f(X,Y),f(X,top),f(x,top));
       face(deepShade,f(x,y),f(x,y,-9.8),f(X,Y,-9.8),f(X,Y));
       // Moulding round the arch.
-      if(detail)face(light,f(x,y,.15),f(X,Y,.15),f(X*1.12,Y+.7,.15),f(x*1.12,y+.7,.15));
+      if(detail)face(light,f(x,y,.15),f(X,Y,.15),f(X*1.12,Y+.8,.15),f(x*1.12,y+.8,.15));
     }
     for(const t of sides)if(detail)panel(m,f,t*(w/2+.35),1,.7,h-rise-.3,.15,light);
-    box(0,20.6,s*9.5,20,1.1,.6,light);box(s*9.7,20.6,0,.6,1.1,18.4,light);
+    for(const [y,Y,col] of [[well,rim-1.1,basalt],[rim-1.1,rim,light]]) {
+      box(0,y,s*9.5,20,Y-y,.6,col);box(s*9.7,y,0,.6,Y-y,18.4,col);
+    }
     if(detail) {
-      panel(m,f,0,16.6,11,2.9,.12,light);
-      for(let j=0;j<11;j++)panel(m,f,(j-5)*1.3,13.4,.6,1,.5,light);
+      panel(m,f,0,19.4,11,3.5,.12,light);
+      for(let j=0;j<11;j++)panel(m,f,(j-5)*1.3,15.6,.6,1.2,.5,light);
     }
   }
-  box(0,14.4,0,21.2,.9,20.8,light);
-  const dome=(x,y,r,h)=>{lathe(m,x,0,[[y-.2,r+.25],[y+.4,r+.25,light],[y+.4,r,white]],detail?24:10,false);lathe(m,x,0,Array.from({length:detail?7:4},(_,i,n=detail?6:3)=>[y+.4+h*Math.sin(i/n*1.45)/Math.sin(1.45),r*Math.cos(i/n*1.45),white]),detail?24:10);};
-  dome(0,20.6,6.35,3.5);
+  box(0,16.8,0,21.2,1,20.8,light);
+  const dome=(x,y,r,tip)=>{
+    const k=detail?6:3,g=detail?24:10;
+    lathe(m,x,0,[[y-.2,r+.15],[y+.4,r+.15,light],[y+.4,r,white]],g,false);
+    lathe(m,x,0,Array.from({length:k+1},(_,i)=>[y+.4+(tip-y-.4)*Math.sin(i/k*1.5)/Math.sin(1.5),r*Math.cos(i/k*1.5),white]),g);
+  };
+  dome(0,well,6.35,25.3);
   for(const s of sides) {
     // Side halls: blind arches with a stone lattice over a small door.
     const X=s*15.7,e=wall(s*21.5,0,s,0);
-    box(X,1,0,11.6,15.2,14,basalt);
-    box(X,11.8,0,13,.8,15.4,light);
-    dome(X,16.2,5.4,2.2);
-    for(const t of sides) {
-      box(X,16.2,t*6.75,11.6,.9,.5,light);
-      const p=wall(X,t*7,0,t);
-      ogive(m,p,0,1,5.6,9.9,.1,light);
-      if(detail){ogive(m,p,0,6,3.9,4.2,.17,deepShade);panel(m,p,0,1,3.6,5,.17,basalt);panel(m,p,0,13.7,8.6,1.5,.1,light);}
-      ogive(m,p,0,1,2.2,4.2,.24,dark);
-      // Turrets at the four corners of the hall.
-      const x=t*8.9;
-      lathe(m,x,s*8.9,[[1,2.1],[3.2,2.1,basalt],[3.2,1.75,light],[20.6,1.55,basalt],[20.6,2,light],[21.4,2,light],[21.4,1.45,basalt],[23.8,1.4,basalt],[24,1.8,light],[24.4,1.4,light],[25.7,.8,basalt],[26.3,.1,light]].filter((q,i)=>detail||[0,3,7,8,11].includes(i)),detail?8:5);
-      if(detail)for(let i=0;i<4;i++){const a=i*tau/4;ogive(m,wall(x,s*8.9,Math.sin(a),Math.cos(a)),0,21.7,.8,1.8,1.46,dark);}
+    box(X,1,0,11.6,sideWell-1,14,basalt);
+    box(X,13.7,0,13,.9,15.4,light);
+    dome(s*15.45,sideWell,5.35,19.8);
+    for(const [y,Y,col] of [[sideWell,sideRim-1,basalt],[sideRim-1,sideRim,light]]) {
+      for(const t of sides)box(X,y,t*6.75,11.6,Y-y,.5,col);
+      box(s*21.25,y,0,.5,Y-y,13,col);
     }
-    box(s*21.25,16.2,0,.5,.9,13,light);
-    ogive(m,e,0,1,6,9.9,.1,light);
-    if(detail){ogive(m,e,0,6,4.3,4.2,.17,deepShade);panel(m,e,0,1,4,5,.17,basalt);panel(m,e,0,13.7,10.4,1.5,.1,light);}
-    ogive(m,e,0,1,2.6,4.4,.24,dark);
+    for(const t of sides) {
+      const p=wall(X,t*7,0,t);
+      ogive(m,p,0,1,5.6,11.7,.1,light);
+      if(detail){ogive(m,p,0,6.9,3.9,5,.17,deepShade);panel(m,p,0,1,3.6,5.9,.17,basalt);panel(m,p,0,16,8.6,1.8,.1,light);}
+      ogive(m,p,0,1,2.2,5,.24,dark);
+      // Turrets at the four corners of the hall.
+      const x=t*8.9,up=y=>1+(y-1)*1.18;
+      lathe(m,x,s*8.9,[[1,2.1],[3.2,2.1,basalt],[3.2,1.75,light],[20.6,1.55,basalt],[20.6,2,light],[21.4,2,light],[21.4,1.45,basalt],[23.8,1.4,basalt],[24,1.8,light],[24.4,1.4,light],[25.7,.8,basalt],[26.3,.1,light]].filter((q,i)=>detail||[0,3,7,8,11].includes(i)).map(([y,...q])=>[up(y),...q]),detail?8:5);
+      if(detail)for(let i=0;i<4;i++){const a=i*tau/4;ogive(m,wall(x,s*8.9,Math.sin(a),Math.cos(a)),0,up(21.7),.8,2.1,1.46,dark);}
+    }
+    ogive(m,e,0,1,6,11.7,.1,light);
+    if(detail){ogive(m,e,0,6.9,4.3,5,.17,deepShade);panel(m,e,0,1,4,5.9,.17,basalt);panel(m,e,0,16,10.4,1.8,.1,light);}
+    ogive(m,e,0,1,2.6,5.2,.24,dark);
   }
 }
 
@@ -172,16 +183,16 @@ export function tajPalace(m) {
   const D=sea-9;
   box(D,25,0,20.4,18.6,20.4,grey);
   box(D,43.2,0,21.2,.8,21.2,pale);
-  box(D,44,0,16.4,10.4,16.4,grey);
-  box(D,54.1,0,17.2,.8,17.2,pale);
+  box(D,44,0,17.2,10.4,17.2,grey);
+  box(D,54.1,0,18,.8,18,pale);
   if(detail)for(let i=0;i<4;i++) {
-    const a=i*tau/4,u=Math.sin(a),v=Math.cos(a),p=wall(D+10.2*u,10.2*v,u,v),q=wall(D+8.2*u,8.2*v,u,v);
+    const a=i*tau/4,u=Math.sin(a),v=Math.cos(a),p=wall(D+10.2*u,10.2*v,u,v),q=wall(D+8.6*u,8.6*v,u,v);
     for(const x of [-6,0,6]){ogive(m,p,x,26.6,3.2,4.6,.1,pane);ogive(m,p,x,32,2.8,4.4,.1,pane);ogive(m,p,x,37.6,2.8,4.4,.1,pane);}
     for(const x of [-1.6,1.6]){ogive(m,q,x,46.6,2.5,5.6,.08,pale);ogive(m,q,x,46.9,1.8,4.9,.16,pane);}
   }
-  for(const s of sides)for(const t of sides)chhatri(m,D+s*8.2,44,t*8.2,2.1,8.2,pale,red,{rise:3,tip:2});
+  for(const s of sides)for(const t of sides)chhatri(m,D+s*8.9,44,t*8.9,2,8.2,pale,red,{rise:3,tip:2});
   const n=detail?24:10;
-  lathe(m,D,0,[[54.9,7.5],[55.8,7.5,pale],[55.8,7.9,red],[58.4,7.6,red],[60.8,6.1,red],[62.6,3.9,red],[63.4,2.2,pale],[63.8,2.2,pale],[63.8,1.5,pale],[68.2,1.5,pale],[68.4,2.3,pale],[68.8,2,red],[70.2,1.6,red],[71.2,.5,red],[73,.05,pale]],n);
+  lathe(m,D,0,[[54.9,8.2],[55.6,8.2,pale],[55.6,8.6,red],[58.4,8.3,red],[61.2,6.9,red],[63.4,4.8,red],[65,2.3,pale],[65.4,2.3,pale],[65.4,1.5,pale],[68.9,1.5,pale],[69.1,2.3,pale],[69.5,2,red],[70.7,1.5,red],[71.5,.5,red],[73,.05,pale]],n);
   // Tower wing: a white lattice of pointed arches, 76 m.
   const ring=outwards([[-55.8,-53.1],[-56,-75.1],[-50,-86.4],[-27.8,-86.2],[-28.1,-52.9]].map(([x,z])=>[x+X,z-Z]));
   prism(m,ring,14,72.4,0xe6dfd1,0xb7afa3);
@@ -194,11 +205,11 @@ export function tajPalace(m) {
 // Antilia: 27 tall storeys, stacked in slipped trays on columns, with
 // planted terraces between them. 173 m.
 export function antilia(m) {
-  const {detail,night}=m,white=0xd9dcd9,glass=[0x40545e,0x4f6670],steel=0x8f9696,green=0x5d7a46;
+  const {detail,night}=m,white=0xbfb19d,glass=[0x40545e,0x4f6670],steel=0x857a6c,green=0x5d7a46;
   m.floodlight(0xdfe8ff,()=>.12);
   const slab=(x,z,w,d,y,top,s={})=>{
     const ring=[[x-w/2,z+d/2],[x+w/2,z+d/2],[x+w/2,z-d/2],[x-w/2,z-d/2]];
-    prism(m,ring,y,top,white,0xaeb3b0);
+    prism(m,ring,y,top,white,0x8f8475);
     edges(ring,(p,l,i)=>curtain(m,p,l,y,top,{glass,floor:5.2,sill:.2,band:white,bay:4,open:.86,pier:steel,lit:.35,far:4,...s},i));
   };
   // Court and ramps inside the walls of the plot.
@@ -210,7 +221,7 @@ export function antilia(m) {
   let last=34;
   levels.forEach(([x,z,w,d,y,top],i)=>{
     slab(x,z,w,d,y,top,{},i);
-    m.box(x,y-1,z,w+3,1,d+3,0xc6cac7);
+    m.box(x,y-1,z,w+3,1,d+3,0xa79a87);
     // Raking columns and trees in the open storeys.
     m.box(0,last,0,15,y-last,14,0x7e8786);
     for(const s of sides)for(const t of sides) {
@@ -222,6 +233,6 @@ export function antilia(m) {
   });
   m.box(0,156,0,30,8,22,white);
   for(const [x,y] of [[-9,164],[9,164]])m.box(x,y,0,13,5,17,steel);
-  for(const [x,z] of [[-10,0],[10,0],[0,7]])m.tower(x,x?169:164,z,detail?6.6:6.6,1,6.6,0xb8bcb9,detail?20:8);
+  for(const [x,z] of [[-10,0],[10,0],[0,7]])m.tower(x,x?169:164,z,detail?6.6:6.6,1,6.6,0x9aa08f,detail?20:8);
   m.tower(0,164,-6,1.4,9,.4,night?glow(0xff4030):steel,6);
 }

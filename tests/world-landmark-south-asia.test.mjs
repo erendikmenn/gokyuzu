@@ -68,7 +68,7 @@ function sound(m,detail,id) {
 // id: height, width east-west, length north-south, in the site's own axes.
 const sizes={
   'taj-mahal':[73,312,103],humayun:[47,98,98],'jama-masjid':[50.4,,],'qutub-minar':[72.5,14.3,14.3],'india-gate':[42,22,31],
-  'lotus-temple':[40.8,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[26,46,22],csmt:[57,76,106],
+  'lotus-temple':[40.8,,],'lahori-gate':[,,],rashtrapati:[64,,200],'gateway-of-india':[30.9,46,22],csmt:[57,76,106],
   'taj-palace':[76,80,159],antilia:[173,,],badshahi:[60.5,,186],'minar-e-pakistan':[70,56,56],'mazar-e-quaid':[43,,],
   'faisal-mosque':[90,282,163],'harmandir-sahib':[17.1,,],charminar:[48.7,28.5,28.5],'victoria-memorial':[56,106,80],
   'jatiya-sangsad':[46.6,,],'lotus-tower':[350,82.8,82.8],boudhanath:[36,83,83],
@@ -98,7 +98,7 @@ for(const [id,bearing,part] of [
   ['lahori-gate',93,(r,y)=>y>25],               // the gatehouse, behind its barbican
   ['rashtrapati',126,(r,y)=>y>43],              // the dome, towards the forecourt
   ['csmt',264,(r,y)=>y>45],                     // the dome, over the street
-  ['taj-palace',359,(r,y)=>y>65],               // the tower, north of the old wing
+  ['taj-palace',359,(r,y)=>y>73.1],               // the tower, north of the old wing
   ['badshahi',259,(r,y)=>y>26&&r<85],           // domes on the side of Mecca
   ['mazar-e-quaid',237,(r,y)=>y>4.1&&y<4.3&&r>40],// the terrace
   ['faisal-mosque',72,(r,y)=>y>0&&y<7&&r>110],  // the court, to the east
@@ -138,10 +138,11 @@ probe('qutub-minar',m=>{
 });
 probe('india-gate',m=>{
   assert.ok(m.hit([40,12,0],[-1,0,0])===undefined,'arch from east to west');
-  assert.ok(m.hit([40,29,0],[-1,0,0]).x>8.5,'attic');
-  // Three steps of the attic, as shares of the 27.4 m body, and the low dome.
-  for(const [y,share] of [[33.5,.97],[39,.8],[40.7,.42]])close(m.hit([0,y,40],[0,0,-1]).z,share*13.7,.15,'attic at '+y+' m');
-  assert.ok(m.hit([0,41.3,40],[0,0,-1]).z<3.2&&m.roof(0,2.5)<41.9,'flat dome, no wider than 6.2 m');
+  assert.ok(m.hit([40,25,0],[-1,0,0]).x>8.5,'wall over the arch');
+  // Steps of the attic, as shares of the 27.4 m body, and the low dome.
+  for(const [y,x,share] of [[29,0,.97],[32,0,.89],[36,6,.8],[39.7,0,.42]])close(m.hit([x,y,40],[0,0,-1]).z,share*13.7,.15,'attic at '+y+' m');
+  for(const s of [-1,1])close(m.hit([0,36,s*40],[0,0,-s]).z*s,6.55,.3,'half-round niche');
+  close(m.hit([0,40.3,40],[0,0,-1]).z,4.5,.2,'low dome');
 });
 probe('lotus-temple',(m,detail)=>{
   const up=-m.site.sinkM,turn=73.9*Math.PI/180,at=(r,k)=>[r*Math.sin(turn+k*Math.PI/9),r*Math.cos(turn+k*Math.PI/9)];
@@ -165,13 +166,16 @@ probe('rashtrapati',m=>{
   for(const [x,z] of [[0,-80],[0,-30],[-40,0],[36.5,-50],[-36,-50],[-19,2]])assert.ok(m.roof(x,z)>18,'wing at '+x+', '+z);
 });
 probe('gateway-of-india',m=>{
-  // White domes, hidden behind the parapets from the street.
-  for(const [x,r,roof] of [[0,6.35,20.6],[15.7,5.4,16.2],[-15.7,5.4,16.2]]) {
-    assert.ok(m.roof(x+.1,.1)>roof+2.3&&m.roof(x+.1,.1)<roof+4.2,'dome');
-    assert.ok(m.roof(x+.1,r-.5)>roof+.4&&m.roof(x+.1,r+.4)<roof+.1,'dome no wider than '+2*r+' m');
+  // Three white domes in wells below the parapets: none of them breaks the
+  // outline of the walls, seen from the quay. The middle one reaches 83 feet.
+  for(const [x,z,r,well,rim,tip] of [[0,9.5,6.35,21.6,25.4,25.3],[15.45,6.75,5.35,17,20,19.8],[-15.45,6.75,5.35,17,20,19.8]]) {
+    close(m.roof(x+.1,.1),tip,.15,'tip of a dome');
+    for(const s of [-1,1])close(m.roof(x+.1,s*z),rim,.1,'parapet');
+    assert.ok(m.roof(x+.1,.1)<rim,'dome stays below its parapet');
+    assert.ok(m.roof(x+.1,r-.3)>well+.3&&m.roof(x+.1,r+.4)<well+.1,'dome no wider than '+2*r+' m');
   }
   assert.ok(m.hit([0,6,40],[0,0,-1])===undefined,'arch open to the sea');
-  for(const s of [-1,1])for(const t of [-1,1])assert.ok(m.roof(s*8.9+.1,t*8.9)>25,'turret');
+  for(const s of [-1,1])for(const t of [-1,1])assert.ok(m.roof(s*8.9+.1,t*8.9)>29.5,'turret');
 });
 probe('taj-palace',m=>{
   assert.ok(m.roof(-34,20)===undefined,'court with the pool');
@@ -200,6 +204,7 @@ probe('jatiya-sangsad',m=>{
   for(const [x,z] of [[-41,-39.5],[-40.6,38.3],[37.4,37],[36,-40.7]])close(m.roof(x,z),33.6,.15,'offices on the diagonals');
   // One mass: roof all the way round, between the blocks as well.
   for(let i=0;i<72;i++)assert.ok(m.roof(40*Math.sin(i*Math.PI/36),40*Math.cos(i*Math.PI/36))>26.9,'ring roof at '+i*5+' degrees');
+  close(m.roof(-24.2,10.5)??0,43.5,.1,'light well');
   // Lake between the arms, inside the old slab.
   for(const [x,z] of [[-70,-60],[65,-60],[-72,50],[68,45],[-40,62],[40,62],[-22,75],[22,75]])assert.equal(m.roof(x,z),undefined,'water at '+x+', '+z);
 });
