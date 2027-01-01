@@ -8,11 +8,13 @@ import { manifest, summary } from './rearm.js';
 
 const quick = {
   f16: ['hava','mk82'],
+  f22: ['hava','aim120c'],
+  f35: ['hava','gbu12'],
   f4: ['hava','mk82'],
   kaan: ['ic','hgk84'],
 };
 export function optionsFor(aircraft, spec, original) {
-  const names = [$t('Önceki yükün aynısı'), $t('Hava-hava'), aircraft === 'f4' ? $t('Bomba') : $t('Karma yük')];
+  const names = [$t('Önceki yükün aynısı'), $t('Hava-hava'), aircraft === 'f22' ? '6 × AIM-120C' : aircraft === 'f4' ? $t('Bomba') : $t('Karma yük')];
   return [original, ...quick[aircraft]].map((text, i) => {
     const load = readLoad(aircraft, text);
     if (!load || overweight(spec, aircraft, load) > 0) return null;
@@ -22,6 +24,8 @@ export function optionsFor(aircraft, spec, original) {
 
 // Top-down silhouettes. Slots are spaced for readability, in left-to-right station order.
 const profiles = {
+  f22:'M0 2 L7 20 8 27 17 26 18 37 52 59 47 68 18 64 15 71 29 83 26 92 10 87 9 92 H0',
+  f35:'M0 2 Q6 9 8 24 L13 28 15 40 45 62 43 69 13 64 10 73 24 86 21 91 7 86 5 94 H0',
   f16:'M0 2 Q5 6 6 23 L9 34 49 58 49 65 10 60 7 74 23 86 23 92 5 88 5 94 H0',
   f4:'M0 2 Q5 4 6 24 L10 22 12 34 39 53 52 57 52 64 13 61 8 78 24 87 24 92 6 88 4 92 H0',
   kaan:'M0 3 L8 22 8 28 15 31 16 37 54 62 48 71 16 63 12 70 29 84 25 91 9 86 9 92 2 92 0 88',
@@ -30,10 +34,11 @@ function aircraftPlan(id, load) {
   const side = profiles[id];
   const stations = stationsOf(id).slice().sort((a,b) => a.x-b.x || a.z-b.z);
   const slots = stations.map((s, i) => {
-    const x = id === 'kaan' && s.bay ? Math.sign(s.x) * (Math.abs(s.x) > .6 ? 11 : 3.6) :
-      (i - (stations.length-1)/2) * ({ f16:14, f4:8, kaan:8 })[id];
+    const x = id === 'f35' && !s.bay ? s.side * 37 :
+      id === 'kaan' && s.bay ? s.side * (Math.abs(s.x) > .6 ? 11 : 3.6) :
+      (i - (stations.length-1)/2) * (id === 'f16' ? 14 : 8);
     const store = load[s.id], tank = store && storeOf(store).fuelKg;
-    const y = s.bay ? (s.z < 0 ? 38 : 60) : 61 - Math.max(0, 42 - Math.abs(x)) * .22;
+    const y = s.bay ? (id === 'kaan' ? (s.z < 0 ? 38 : 60) : 51) : 61 - Math.max(0, 42 - Math.abs(x)) * .22;
     const shape = !store ? '<path d="M-2 0H2" stroke="#749588"/>' :
       tank ? '<ellipse rx="2.4" ry="10" fill="#93c3be"/>' :
       '<path d="M0 -10 1.6 -5 1.6 3 3 7 3 9 0 8 -3 9 -3 7 -1.6 3 -1.6 -5Z" fill="currentColor"/>';
@@ -191,7 +196,7 @@ export function chooseLoad({ box, base, aircraft, spec, original, text, same, ch
   el('small',null,field,fmtDec(base.distance/1000)+' km  ·  '+$t('Pist')+' '+base.id);
   const layout = el('div','gkw-layout',body);
   const row = el('div','choices',layout), display = el('div','gkw-readout',layout);
-  const type = el('div','gkw-type',display,({f16:'F-16C',f4:'F-4E',kaan:'KAAN'})[aircraft]);
+  const type = el('div','gkw-type',display,({f16:'F-16C',f22:'F-22A',f35:'F-35A',f4:'F-4E',kaan:'KAAN'})[aircraft]);
   el('span',null,type,$t('YÜK'));
   const drawing = el('div',null,display);
   const contents = el('div','gkw-list',display);

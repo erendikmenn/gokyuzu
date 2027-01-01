@@ -49,6 +49,7 @@ import { AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS } from '../ui/data.js';
 import { TOWERS } from '../ui/camera.js';
 import { storageGet } from '../ui/util.js';
 import { shared } from '../ui/shared.js';
+import { createFlightConfirmation } from '../ui/flight-confirm.js';
 import { rehearse, rehearseChart } from '../ui/page-rehearsal.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
@@ -255,10 +256,11 @@ let gpu = null;
 loader.gltf.register(() => gpu.plugin());
 let decoders = null;
 if (quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') { loader.draco.setWorkerLimit(2); decoders = restDecoders(loader); }   // fewer decoder WASM heaps on mobile, one of each in flight, none while nothing is decoded
+const confirmFlight = createFlightConfirmation(window);
 const input = createInput(window);
 input.setPadActions(false);   // (the menu has no use for a pad: START paused the flight to come, → changed the HUD for good)
 const audio = createAudioSystem({ camera });
-const hud = createHUD(hudRoot, null);
+const hud = createHUD(hudRoot, () => input.trigger('reset'));
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
@@ -331,7 +333,7 @@ const navMap = createNavMap({ hud, route: navRoute });
 hud.setNavMap({ open: (src) => navMap.open(src), overlay: navMap.drawMinimapOverlay });
 Object.assign(state, { navRoute, navMap });   // test hooks
 // mobile hook (src/ui/touch.js): stick, throttle slider and buttons on touch devices (nothing is built on desktops)
-const touchUI = createTouchControls(hud.element, { input, hud, getState: () => ({ flying: !!(state.flight && state.readyAt), paused: state.paused, mapOpen: navMap.isOpen }) });
+const touchUI = createTouchControls(hud.element, { input, hud, getState: () => ({ flying: !!(state.flight && state.readyAt), paused: state.pauseAfterConfirm ?? state.paused, mapOpen: navMap.isOpen }) });
 state.touch = touchUI;   // test hook
 
 let loading = null;   // loading screen (also used by startFailed)
@@ -474,7 +476,7 @@ async function start() {
   if (missionReq) plan = await planMissionFor(missionReq, runways, mapId);
   // (in the menu when it stands: the browser's drawing waits 0.2 s for this once)
   if (!handheld && params.get('prewarm') !== '0') setTimeout(() => rehearseChart(uiRoot).catch(() => {}), direct || resumed || plan ? 0 : 1500);
-  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '', stores: resumed.stores || '' };
+  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '', stores: resumed.stores || '', ammo: resumed.ammo };
   else if (plan) choice = { aircraftId: plan.aircraft, spawnId: plan.spawn.id, mission: missionReq };
   else if (params.get('mode') === 'dogfight') {
     const { arenaChoice } = await loadCode(() => import('../duel/areas.js'));
@@ -485,7 +487,7 @@ async function start() {
     choice = await loadCode(() => import('../online/lobby.js')).then((m) => m.enterRoom({ room, aircraftId: params.get('aircraft'), loader }));
     if (!choice) { goToMenu(); await new Promise(() => {}); }
   }
-  else if (direct) choice = { aircraftId: direct.id, spawnId: directStart({ map, spawns, runways }, direct, params, (q) => history.replaceState(history.state, '', location.pathname + q + location.hash)), livery: params.has('livery') ? params.get('livery') : null, stores: params.get('stores') || '' };
+  else if (direct) choice = { aircraftId: direct.id, spawnId: directStart({ map, spawns, runways }, direct, params, (q) => history.replaceState(history.state, '', location.pathname + q + location.hash)), livery: params.has('livery') ? params.get('livery') : null, stores: params.get('stores') || '', ammo: params.get('ammo') };
   else {
     let stop = null;
     const load = (id) => { if (stop && id !== mapId) { stop(); stop = null; } return loadMap(id, loader); };   // (another map is looked at)
@@ -533,7 +535,9 @@ async function start() {
   // The mountains along the way, before the world reads the runway ends (it waits a few seconds at most).
   const reliefP = !spawn.final && !plan && !choice.duel && map.module?.prepareRoute?.(choice.aircraftId);
   const armed = !roomClient || roomClient.players.find((p) => p.slot === roomClient.slot)?.mode === 'armed';   // (in a room only an armed aircraft takes the chosen load)
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, restoring: !!resumed, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: roomClient ? !armed : !!(plan && (plan.mission.tribute || plan.mission.memory)), stores: plan || choice.duel || !armed ? '' : choice.stores || '' });   // (plan.paint: instead of the standard paint only)
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !choice.duel, airborne: !!spawn.altitude, restoring: !!resumed, livery: plan && plan.livery != null ? plan.livery : choice.livery || (plan && plan.paint) || choice.livery, bare: roomClient ? !armed : !!(plan && (plan.mission.tribute || plan.mission.memory)),
+    stores: plan || choice.duel || !armed ? '' : choice.stores || '',
+    ammo: roomClient || plan || choice.duel ? 'limited' : choice.ammo });   // (plan.paint: instead of the standard paint only)
   aircraftP.catch(() => {});   // (awaited below, after the world)
   await reliefP;
   if (!state.world) {
@@ -577,7 +581,7 @@ async function start() {
   perf.mark('aircraft');
   if (choice.duel) {
     const { createDuel } = await loadCode(() => import('../duel/runtime.js'));
-    state.duel = state.mission = createDuel({ state, scene, camera, input, audio, goToMenu, resetFlight,
+    state.duel = state.mission = createDuel({ state, scene, camera, input, audio, goToMenu, resetFlight, quality, loader, webgl: !backend.isNode,
       touch:touchUI.active, level:choice.duel, map:mapId, autoStart:!!choice.fromLobby });
   } else if (plan) {   // missions hook: the runtime drives resetFlight (start state), holds the flight for the briefing / results
     await landingP;
@@ -696,7 +700,7 @@ async function start() {
   state.remindArrival = state.choice.destination && !resumed ? map.module?.arrivalReminder?.(runways) : null;
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   if (state.storesNote) setTimeout(() => { if (!state.leaving) hud.showMessage(state.storesNote, 8500); }, 9000);   // (the HUD shows only the last one: after the start, route or resume message)
-  input.setPadActions(() => !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
+  input.setPadActions(() => !shared.modalOpen && !document.querySelector('.gkp:not(.gkp-out)'));   // (nor under the settings over the pause: START went on with the flight behind them)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   state.aircraftId = choice.aircraftId;
   state.refuelUsed = !!resumed?.refuelUsed;
@@ -813,11 +817,11 @@ async function fetchStores(s, url) {
 function sayStores(text) { if (state.readyAt) hud.showMessage(text, 8500); else state.storesNote = text; }
 /** Low and medium draw an aircraft's lamps together (src/core/rig-lamps.js). */
 function plainLamps() { return quality.id === 'low' || quality.id === 'medium'; }
-async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, restoring = false, stores = '' }) {
+async function prepareAircraft(id, { lodOk, airborne = false, livery = null, bare = false, restoring = false, stores = '', ammo }) {
   const def = await loadAircraftDefinition(id);
   // what hangs under the wings (free flight; src/weapons/carry.js, hang.js); a failed chunk: the aircraft as it is, and said
   const storesP = stores && stores !== 'sade' && carriesStores(def.id) ? loadCode(() => import('../weapons/hang.js')).then(({ hang, isDrawn, STORES_URL, inventory, overweight }) => {
-    const s = inventory(def.id, stores, restoring), load = s?.load;
+    const s = inventory(def.id, stores, restoring, ammo), load = s?.load;
     if (load && overweight(def.spec, def.id, load) > 0) { sayStores($t('Seçilen yük bu uçak için fazla ağır: yüksüz uçuyorsun.')); return null; }   // (a link; the menu does not offer it)
     if (!load) return null;
     Object.assign(s, { id: stores, hang, url: s.armed || isDrawn(def.id, load) ? STORES_URL : null, gltf: null, rig: null });
@@ -1811,20 +1815,27 @@ for (const a of ['camera', 'cameraPrev', 'view', 'cameraSelect']) input.on(a, ()
     hud.showMessage(state.cockpitFailed ? $t('Kokpit yüklenemedi.') : $t('Kokpit yükleniyor…'), 1500);
 });
 input.on('lookBack', () => cameraRig.lookBack(true));
-input.on('reset', () => { if (state.flight) { resetFlight(); hud.showMessage($t('Yeniden başlatıldı'), 1000); } });
+input.on('reset', async source => {
+  if (!state.flight || (source === 'keyboard' && !await confirmFlight('reset', state, audio))) return;
+  simAcc = 0;
+  resetFlight();
+  hud.showMessage($t('Yeniden başlatıldı'), 1000);
+});
 input.on('pause', () => {
   if (savedCruise && !state.readyAt) return;
-  state.paused = !state.paused;
+  const paused = !(state.pauseAfterConfirm ?? state.paused);
+  if (state.pauseAfterConfirm != null) state.pauseAfterConfirm = paused;
+  else state.paused = paused;
   simAcc = 0;
-  hud.setPaused(state.paused); audio.setPaused(state.paused);
-  if (state.paused) { state.cruise?.stop(); state.longHaul?.refresh(state.longHaul.recorder.flush()); }
+  hud.setPaused(paused); audio.setPaused(paused);
+  if (paused) { state.cruise?.stop(); state.longHaul?.refresh(state.longHaul.recorder.flush()); }
   else if (state.helpVisible) hud.showHelp(input.bindings, state.helpVisible = false);
 });
 input.on('hud', () => { if (hud.cycleMode) hud.cycleMode(); else { state.hudVisible = !state.hudVisible; hud.setVisible(state.hudVisible); } });   // full → compact → off
 // M and Ayarlar → "Sesi kapat" are one persisted switch (src/audio/index.js toggleMute; state.userMuted mirrors it)
 input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio.setMuted((state.userMuted = !state.userMuted)); hud.showMessage(m ? $t('Ses kapalı') : $t('Ses açık'), 900); });
 input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(input.bindings, state.helpVisible); });
-input.on('menu', goToMenu);
+input.on('menu', async () => { if (await confirmFlight('menu', state, audio)) goToMenu(); });
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
 input.on('refuel', () => { if (state.refuel) state.refuel.toggle(); else if (state.refuelSoon && listens(state, navMap.isOpen)) state.refuelSoon.call(); else askedInVain(state, navMap.isOpen); });
 input.on('refuelPilot', () => state.refuel?.swap());
@@ -1951,7 +1962,7 @@ function frame(ts) {
   // touch axes (stick / tilt / pedals) sampled here, right before the input module folds them in: the flight step below
   // uses the finger position of this refresh (they used to be written after the step: one step later, +33 ms at 30 fps)
   touchUI.sample();
-  input.update(Math.min(rawDt, 0.1));   // every refresh: keyboard ramps and gamepad edges stay exactly as before
+  input.update(Math.min(rawDt, 0.1), state.paused && !!shared.modalOpen);
   if (state.halted) return;   // robustness: graphics failure being handled (notice shown, page reloading)
   simAcc += rawDt;
   frameAt = ts / 1000;

@@ -19,6 +19,13 @@ const HEAD_YAW_MAX = 150 * DEG, HEAD_PITCH_MAX = 80 * DEG;
 // terrain / city LODs), with a few dozen tile requests per zoom step.
 const BIRD_MIN = 150, BIRD_MAX = 5000, BIRD_FOV = 45;
 const COCKPIT_FOV_MIN = 22, COCKPIT_FOV_MAX = 100;     // [deg], vertical
+// Eye displacement on final, in aircraft metres. Lean forward in KAAN to see
+// over the raised nose at restart. More lift alone hides the heading behind
+// the canopy bow. F-35A needs room behind its instrument hood instead.
+const APPROACH_EYE = {
+  kaan: new THREE.Vector3(0, 0.15, -0.20),
+  f35: new THREE.Vector3(0, 0.14, 0.06),
+};
 const BIRD_PAN = 0.8;              // the aircraft stays within 80 % of the half screen when the view is dragged
 const BIRD_KEY = 'gokyuzu.birdseye';   // localStorage: { trackUp }
 
@@ -66,7 +73,7 @@ export function createCameraRig(camera, dom, world) {
   let cockpitFov = COCKPIT_FOV_MAX, cockpitFovT = COCKPIT_FOV_MAX;
   const headOff = new THREE.Vector3(), headVel = new THREE.Vector3(), headTarget = new THREE.Vector3();
   const cockpitEyeOffset = new THREE.Vector3();  // final displacement from eye.pilot in aircraft coordinates, metres
-  let approachLift = 0, approachBlend = 0;
+  let approachEye = null, approachBlend = 0;
   let lookBackOn = false, lookBackT = 0;
 
   // orbit
@@ -480,12 +487,10 @@ export function createCameraRig(camera, dom, world) {
     const g = Number.isFinite(f.gForce) ? f.gForce : 1;
     const gPitch = clamp(-(g - 1) * 0.0045, -0.03, 0.012);
 
-    // The two deep airshow instrument hoods hide the runway on final. Sit
-    // higher and slightly back to keep the panel in view as well. Ease
-    // back to the normal eye position for a side or rearward glance.
+    // Ease back to the normal eye position for a side or rearward glance.
     const ay = Math.abs(hYaw);
     let raised = 0;
-    if (approachLift) {
+    if (approachEye) {
       let target = 0;
       if (!f.onGround && !f.crashed && f.gear > 0.8) {
         if (f.assist?.app?.stage === 'final') target = 1;
@@ -505,10 +510,10 @@ export function createCameraRig(camera, dom, world) {
     eul.set(pitch, hYaw, 0, 'YXZ');
     qA.setFromEuler(eul);
     tmp.applyQuaternion(qA);
-    tmp.z += 0.1 + raised * 0.06;
+    tmp.z += 0.1;
     tmp.x -= lean;
     tmp.add(headOff);
-    tmp.y += raised * approachLift;
+    if (raised) tmp.addScaledVector(approachEye, raised);
     tmp.x += noise(time, 9.2) * 0.003 * sh;
     tmp.y += noise(time, 2.6) * 0.004 * sh;
     cockpitEyeOffset.copy(tmp);
@@ -850,7 +855,7 @@ export function createCameraRig(camera, dom, world) {
     names: CAMERA_NAMES,
     setMode,
     setAircraft(r, d) {
-      approachLift = d?.id === 'kaan' ? 0.125 : d?.id === 'f35' ? 0.14 : 0;
+      approachEye = APPROACH_EYE[d?.id];
       approachBlend = 0;
       rig = r || null; def = d || null;
       category = (d && d.spec && d.spec.category) || (d && d.category) || 'airliner';

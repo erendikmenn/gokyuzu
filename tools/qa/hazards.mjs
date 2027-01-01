@@ -103,7 +103,7 @@ try {
     results.escape = e1;
     // reset
     await sleep(3000);
-    const before = await st(); await tap(page, 'KeyR'); await sleep(500); const after = await st();
+    const before = await st(); await tap(page, 'KeyR'); await page.click('.gk-flight-confirm .accept'); await sleep(500); const after = await st();
     const spawn = await page.evaluate(() => window.__game.spawn);
     results.reset = { movedBack: Math.hypot(after.x - spawn.x, after.z - spawn.z) < 150, from: [before.x, before.z], to: [after.x, after.z] };
     note(`reset: ${JSON.stringify(results.reset)}`);
@@ -130,7 +130,7 @@ try {
     // H hides the HUD
     await tap(page, 'KeyH'); await sleep(400); await shot(page, 'haz-ui-hudhidden'); await tap(page, 'KeyH');
     // Tab -> menu
-    await tap(page, 'Tab'); await sleep(2500);
+    await tap(page, 'Tab'); await page.click('.gk-flight-confirm .accept'); await sleep(2500);
     results.menu = await page.evaluate(() => ({ url: location.href, menu: !!document.querySelector('.gkm-fly') }));
     note(`menu: ${JSON.stringify(results.menu)}`);
     await shot(page, 'haz-ui-menu');

@@ -372,7 +372,7 @@ function attitude(f, out) {
 // all speeds are SI (m/s) by contract
 const toKt = (v) => (Number.isFinite(v) && v > 0 ? v * KT : null);
 
-export function createHUD(container) {
+export function createHUD(container, restart = () => pressKey('KeyR')) {
   injectCSS('base', BASE_CSS);
   injectCSS('hud', CSS);
   const root = el('div', 'gkh', container);
@@ -471,7 +471,7 @@ export function createHUD(container) {
   menuBtn.append($t('Ana menü'));
   // touch hook: no R key on a phone — restart from the pause screen (reset, then resume)
   const restartBtn = el('button', 'gkh-pbtn', null, $t('Yeniden başla'));
-  restartBtn.addEventListener('click', () => { pressKey('KeyR'); setTimeout(() => pressKey(pauseCode), 80); });
+  restartBtn.addEventListener('click', () => { restart(); setTimeout(() => pressKey(pauseCode), 80); });
   const credLink = el('button', 'gkh-plink', pause, $t('Künye'));
   const pinfo = el('div', 'gkh-pinfo', pause);
   let pauseCode = 'KeyP', helpCode = 'F1';

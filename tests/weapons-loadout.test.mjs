@@ -22,7 +22,7 @@ function open(id, spec, text) {
   return { p, box, button, pick, ok: button('Tak'), no: button('Vazgeç') };
 }
 
-for (const id of ['f16', 'f4', 'kaan']) {
+for (const id of Object.keys(PRESETS)) {
   const { spec } = await loadAircraftDefinition(id);
   for (const preset of PRESETS[id]) {
     const d = open(id, spec, preset.id);
@@ -36,6 +36,10 @@ for (const id of ['f16', 'f4', 'kaan']) {
 }
 {
   const { spec } = await loadAircraftDefinition('f16');
+  const rearm = openLoadout({ aircraft: { id:'f16', name:'F-16' }, spec, text:'hava', rearm:true });
+  const box = document.body.querySelector('dialog');
+  check(!box.querySelector('.gkld-ammo'), 'the radio rearm editor cannot change practice mode');
+  box.close(); await rearm;
   let d = open('f16', spec, 'sade');
   d.pick('3', 'som'); d.ok.click();
   check(await d.p === '3:som,7:som', 'both wings alike: the other wing follows');

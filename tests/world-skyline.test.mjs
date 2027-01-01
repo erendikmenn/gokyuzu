@@ -31,7 +31,7 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   const part=(w,base,height,x=400,y=400)=>({...plan(x-w/2,y-w/2,w,w,height,9),base});
   const all=list=>skylineBlocks(list,1024,1024,48,2).map(b=>[b.base,b.height]);
   assert.deepEqual(all([part(30,140,200),part(30,6,141),part(20,200,215),part(60,0,6.5),
-    part(40,30,36,700),part(3,0,31,700)]),[[140,200],[0,141],[200,215]]);
+    part(40,30,36,700),part(2,0,31,700)]),[[140,200],[0,141],[200,215]]);
   assert.deepEqual(all([part(30,80,200),part(30,0,60)]),[[80,200],[0,60]],'open terrace');
   assert.deepEqual(all([part(30,30,200),part(30,0,10)]),[[0,200],[0,10]],'too low for drawn columns');
   assert.deepEqual(all([part(30,80,200),part(30,0,40)]),[[0,200],[0,40]]);
@@ -39,12 +39,13 @@ assert.equal(blocks[3].members,1,'preserve the street gap');
   // below a low roof, not from beside it and not as a mere pole.
   assert.deepEqual(all([part(30,140,200),part(5,0,141)]),[[140,200],[0,141]]);
   assert.deepEqual(all([part(30,38,39),part(5,0,38,390,390),part(5,0,38,410,410)]),[[38,39],[0,38],[0,38]],'a monument on legs');
-  for(const list of [[part(30,20,21),part(5,0,20)],[part(30,38,39),part(5,0,38,440,400)],[part(30,38,39),part(3,0,38)],[part(30,38,39),part(5,0,30)],
+  for(const list of [[part(30,20,21),part(5,0,20)],[part(30,38,39),part(5,0,38,440,400)],[part(30,38,39),part(2,0,38)],[part(30,38,39),part(5,0,30)],
     [part(30,38,39),{...part(5,8,38)}]])assert.deepEqual(all(list),[]);
   assert.deepEqual(all([part(30,38,39),part(5,0,38),part(20,39,45)]),[[38,39],[0,38],[39,45]],'a crown on it');
   assert.deepEqual(all([part(30,38,39),plan(398,412,4,9,38,9)]),[],'only half below');
   assert.deepEqual([all([part(30,26,27),part(5,0,26)]).length,all([part(30,24,25),part(5,0,24)]).length],[2,0],'a roof from 25 m up');
   assert.deepEqual(all([part(30,36,37),part(4,0,36)]),[[36,37],[0,36]],'16 square metres');
+  assert.deepEqual(all([part(30,105,115),part(3,0,132)]),[[105,115],[0,132]],'9 square metres, the Olympic tower in Beijing');
   const columns=all([part(90,38,39),...Array.from({length:10},(_,i)=>part(5,0,38,365+i%5*15,380+Math.floor(i/5)*30))]);
   assert.deepEqual([columns.length,columns.filter(b=>!b[0]).length],[9,8]);
   assert.deepEqual(all([part(30,38,39),...Array(4095).fill(plan(0,0,5,5,5,1)),part(5,0,38)]),[],'the game reads 4096 ranks');

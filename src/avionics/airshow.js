@@ -230,7 +230,7 @@ function chart(g, s, nav, map, relief, compact) {
 /** In place of the engines (F6): what is carried, station by station from the left wing to the right one. The fuel stays in sight. */
 function stores(g, s) {
   const { list, mass } = s.spec.load;
-  label(g, $t('YÜK'), 918, 35, 21, cyan, 'left');
+  label(g, $t('YÜK') + (s.spec.load.unlimited ? ' ∞' : ''), 918, 35, 21, cyan, 'left');
   label(g, Math.round(mass / 10) * 10 + ' KG', 1230, 36, 23, mint, right);
   const step = Math.min(38, 350 / list.length);
   list.forEach((e, i) => {

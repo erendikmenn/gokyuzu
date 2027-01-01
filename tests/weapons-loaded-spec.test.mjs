@@ -11,7 +11,7 @@ const IDLE = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, trim: 0 }, WORL
 };
 const LOAD = { mass: 1900, drag: 0.35, fuel: 2200 };
 
-for (const id of ['f16', 'f4', 'kaan']) {
+for (const id of ['f16', 'f4', 'kaan', 'f22', 'f35']) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, before = JSON.stringify(spec);
   check(loadedSpec(spec, null) === spec && loadedSpec(spec, {}) === spec, `${id}: nothing carried, the same data`);
   const heavy = loadedSpec(spec, LOAD);

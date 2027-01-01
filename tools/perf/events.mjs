@@ -51,7 +51,7 @@ try {
   if (wanted('bridge') && map === 'ist') { await hold({ x: 3300, z: -960, alt: 38, hdg: 50.5, v: 130 }); await settle(page).catch(() => {}); await hold({ x: 3300, z: -960, alt: 38, hdg: 50.5, v: 130 }); await event('under the Bosphorus bridge', 14, async () => { await sleep(11500); await page.screenshot({ path: path.join(OUT, `${tag}-kopru.jpg`), type: 'jpeg', quality: 80 }); }); }
   if (wanted('crash')) {
     await event('crash', 8, () => page.evaluate(() => { const f = window.__game.flight; if (f.__step) f.step = f.__step; f.reset({ x: f.position.x, z: f.position.z, heading: 0, altitude: 420, speed: 180 }, window.__game.world); f.quaternion.multiply(new f.quaternion.constructor().setFromAxisAngle({ x: 1, y: 0, z: 0 }, -0.9)); f.velocity?.set(0, -140, -110); }));
-    await page.screenshot({ path: path.join(OUT, `${tag}-kaza.jpg`), type: 'jpeg', quality: 80 }); await event('start again', 6, () => key('KeyR')); await hold(LINE);
+    await page.screenshot({ path: path.join(OUT, `${tag}-kaza.jpg`), type: 'jpeg', quality: 80 }); await event('start again', 6, async () => { await key('KeyR'); await page.click('.gk-flight-confirm .accept'); }); await hold(LINE);
   }
   if (wanted('context')) {   // the game saves the flight and loads itself again
     const t = Date.now(); let back = null; await page.evaluate(() => { window.__old = 1; window.__game.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });

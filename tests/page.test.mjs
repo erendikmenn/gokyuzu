@@ -27,6 +27,13 @@ const { Ev } = await import('./small-dom.mjs');
 const { net } = await import('./small-world.mjs');
 const [kind, a, b, c] = which.split(':');
 const spec = async (id) => (await import(`../src/aircraft/${id}/spec.js`)).default;
+function confirmShortcut(page, key) {
+  page.key(key);
+  const prompt = page.document.body.querySelector('.gk-flight-confirm');
+  assert.ok(prompt && page.game.paused, key + ' pauses for confirmation');
+  prompt.querySelector('.accept').click();
+}
+
 const pass = (text) => { console.log(`PASS ${which}: ${text}`); process.exit(0); };
 
 // what a fresh clone has no files for, and says so
@@ -145,7 +152,7 @@ if (kind === 'again') {
   const OWN = /^flight\.(sys\.lightsOn|lights\.|doors$|_visual\.(canopy|time)|_time$|_stepCount|_emergAt|_decel|_abWas|_warnTimer|_runwayTimer|_govI|autopilot\.(altitude|heading|speed)$)|synced/;   // the clock, what only counts while it is on
   const flat = (o, at, out, d = 0) => { for (const [k, v] of Object.entries(o || {})) { if (OWN.test(`${at}.${k}`)) continue; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') out[`${at}.${k}`] = v; else if (v && d < 1 && Object.getPrototypeOf(v) === Object.prototype) flat(v, `${at}.${k}`, out, d + 1); } return out; };
   const again = async () => { for (let k = 0; k < 6 && (g.paused || g.helpVisible || page.document.body.querySelectorAll('.gkp').length); k++) { page.key('Escape'); await page.fly(0.5); } assert.equal(g.paused, false, 'Esc leads back to the flight');
-    patchSettings({ assist: true, invertPitch: false, muted: false, hudMode: null }); await page.fly(0.3); page.key('KeyR'); await page.fly(4); return flat(g.flight, 'flight', flat(g.input, 'input', {})); };
+    patchSettings({ assist: true, invertPitch: false, muted: false, hudMode: null }); await page.fly(0.3); confirmShortcut(page, 'KeyR'); await page.fly(4); return flat(g.flight, 'flight', flat(g.input, 'input', {})); };
   await page.fly(1); await again(); const fresh = await again(), HELD = ['KeyS', 'KeyW', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'KeyZ', 'KeyX', 'KeyB', 'Space'], did = [];
   const KEYS = [...'CFGHIJKLMNOTUVY'].map((k) => `Key${k}`).concat([...'0123456789'].map((k) => `Digit${k}`), ['F1', 'F2', 'Comma', 'Period', 'Enter', 'Escape', 'KeyP']);
   for (let n = 0; n < 4; n++) {
@@ -190,7 +197,11 @@ if (kind === 'menu') {
   page.document.body.querySelector('.gkm-fly').click();
   await page.until(() => page.game.readyAt, 60, 'the flight');
   assert.equal(page.game.choice.aircraftId, 'b737'); await page.fly(5); look(page, 'after the menu');
-  page.key('Tab'); await page.fly(0.5);
+  page.key('Tab');
+  assert.equal(page.left.length, 0, 'Tab alone cannot end the flight');
+  page.key('Escape'); await page.fly(0.5);
+  assert.equal(page.left.length, 0);
+  confirmShortcut(page, 'Tab'); await page.fly(0.5);
   assert.equal(page.left.length, 1, 'Tab leads back to the menu');
   pass(`the chosen aircraft at ${page.game.choice.spawnId}`);
 }
@@ -229,24 +240,26 @@ if (kind === 'mission') {
   await lesson(page, false, 'a mission');
   const told = [], ask = globalThis.fetch, flown = g.mission.debug();
   globalThis.fetch = (u, i) => { if (/_e\?/.test(u)) told.push(Object.fromEntries(new URLSearchParams(String(u).split('?')[1]))); return ask(u, i); };
-  page.key('KeyR'); await page.fly(3); look(page, 'once more'); assert.ok(g.mission, 'R starts it again');
+  confirmShortcut(page, 'KeyR'); await page.fly(3); look(page, 'once more'); assert.ok(g.mission, 'R starts it again');
   const quit = told.find((e) => e.t === 'mission' && e.st === 'quit');
   assert.ok(flown.phase === 'run' && flown.t > 5 && quit?.why === 'restart' && Math.abs(quit.sec - flown.t) < 0.2, `given up after ${flown.t} s (${flown.phase}), counted ${JSON.stringify(quit)}`);
   pass('started, flown, started again');
 }
 
 if (kind === 'duel') {
-  // the duel window of the menu, a round to its end with the gun going, the score
+  // the duel window of the menu, a round to its end with the radar on and a missile fired
   const page = await openPage('?telemetry=0&map=sf', { files: await glb('f16'), store: seen });
   await page.until(() => page.document.body.querySelector('.gkm-fly'), 30, 'the menu'); await page.fly(1);
   page.find('Dogfight').click(); await page.until(() => page.modal, 20, 'the duel window'); look(page, 'the duel window');
   page.find('Düelloya başla').click();
   await page.until(() => page.game?.readyAt, 60, 'the duel');
   assert.ok(page.game.choice.duel, 'a duel'); look(page, 'the duel starts');
+  assert.deepEqual(page.game.input.bindings.filter(b=>b.label.startsWith('Dogfight')).map(b=>b.keys),['Backspace','Enter']);
   await lesson(page, false, 'a duel');
-  page.key('Digit9'); page.key('Space', 'down');
+  page.key('Digit9'); await page.fly(4); page.key('Backspace');
+  assert.equal(page.game.duel.match.you.fired,1,'one launch from the menu flight');
   for (let k = 0; k < 40 && !page.left.length; k++) { const turn = k % 4 < 2 ? 'KeyA' : 'KeyS'; page.key(turn, 'down'); await page.fly(1.5); page.key(turn, 'up'); await page.fly(1.5); look(page, `${3 * k} s of the duel`); }
-  page.key('Space', 'up'); await page.fly(1); look(page, 'after the duel');
+  await page.fly(1); look(page, 'after the duel');
   pass('two minutes of it');
 }
 

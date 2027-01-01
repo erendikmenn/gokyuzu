@@ -35,7 +35,7 @@ const SCENES = {
         // a beginner's crash: the nose down until the card comes; an aircraft on the ground takes the restart key after a while
         await L.page.evaluate(() => { window.__fly.stop(); const g = window.__game, h = window.__pilot.createHands('pad', { target: window, doc: document, state: () => g.input.state, detent: () => null, category: g.def.spec.category }); window.__crash = setInterval(() => h.move({ pitch: -1, roll: 0.3, yaw: 0, lever: 0.9, brake: 0, press: [] }), 30); });
         s = await untilCard(L, { limit: 25, real: 120 }); await L.page.evaluate(() => clearInterval(window.__crash));
-        if (s.gaveUp) { await L.page.keyboard.press('KeyR'); s = await until(L, (x) => x.phase === 'brief' && x.card, 20); if (s.phase === 'brief') { byKey = true; keys++; } else R.problems.push(`round ${k}: R does not start it again`); }      // (the assisted flight does not let it crash)
+        if (s.gaveUp) { await L.page.keyboard.press('KeyR'); await L.page.click('.gk-flight-confirm .accept'); s = await until(L, (x) => x.phase === 'brief' && x.card, 20); if (s.phase === 'brief') { byKey = true; keys++; } else R.problems.push(`round ${k}: R does not start it again`); }      // (the assisted flight does not let it crash)
       }
     }
     await sleep(500); R.rounds.push({ k: n + 1, ...(await count(L)) }); R.shots.push(await L.shot(`${R.name}-last`));
@@ -69,7 +69,7 @@ const SCENES = {
     const b = new URL(L.url); b.searchParams.delete('mission'); await page.goto(b.href, { waitUntil: 'load' }); await pick('list');
     await L.press('Başla'); await fly(L, o); await until(L, (x) => x.t > 15 || x.phase !== 'run', 200);
     page.on('dialog', (d) => { R.problems.push(`a dialog on leaving: ${d.type()}`); d.accept().catch(() => {}); });
-    await page.keyboard.press('Tab'); await pick('list2');
+    await page.keyboard.press('Tab'); await page.click('.gk-flight-confirm .accept'); await pick('list2');
     await L.press('Başla'); await fly(L, o); const s = await untilCard(L, { limit: +o.limit || 900 }); R.result = s.result; R.tribute = s.tribute; if (s.gaveUp) R.problems.push(s.gaveUp); if (!s.result?.ok && !s.tribute) R.problems.push(`lost: ${s.result?.reason}`);
     R.shots.push(await L.shot(`${R.name}-card`));
     await L.press('Menü'); await page.waitForSelector('.gkmm-eb.main', { state: 'visible', timeout: 120000 }); await sleep(500); R.shots.push(await L.shot(`${R.name}-back`));
