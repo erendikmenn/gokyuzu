@@ -311,7 +311,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
 
   function panelNow() {
     const n = client.players.length;
-    pillText.textContent = client.link === 'on' ? (touch() && n > 1 && !open ? `${n}/${MAX_PLAYERS}` : $t`Online ${n}/${MAX_PLAYERS}`) + (!pillMark.textContent && client.players.every((p) => p.bot || p.slot === client.slot) && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
+    const brief = touch() && !open && view() === 'cockpit';      // (the speed scale is right beside it there)
+    pillText.textContent = client.link === 'on' ? (brief || (touch() && n > 1 && !open) ? `${n}/${MAX_PLAYERS}` : $t`Online ${n}/${MAX_PLAYERS}`) + (!brief && !pillMark.textContent && client.players.every((p) => p.bot || p.slot === client.slot) && !open ? ` · ${$t('Davet et')}` : '') : client.link === 'off' ? $t('Bağlanıyor…') : $t('Odada değilsin');
     pillPing.textContent = client.link === 'on' && client.rtt !== null && (open || (n > 1 && !touch())) ? `${Math.max(1, Math.round(client.rtt))} ms` : '';
     const over = client.link === 'over';
     modes.group.hidden = invite.hidden = over; back.hidden = !over || ['gone', 'version', 'sent-away'].includes(told); if (!back.disabled) back.textContent = told === 'member' ? $t('Giriş yap') : $t('Odaya dön');
@@ -336,6 +337,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       o.lock.style.display = isTarget(p) ? '' : 'none'; const mineOn = self()?.mark === p.slot; if (o.mineOn !== mineOn) { o.mineOn = mineOn; o.lock.setAttribute('aria-pressed', String(mineOn)); o.lock.textContent = mineOn ? $t('Bırak') : $t('Kilitlen'); }
       o.out.style.display = client.owner === client.slot ? '' : 'none';
       o.move.style.display = client.teams && client.owner === client.slot ? '' : 'none';
+      for (const b of [o.lock, o.out, o.move]) b.disabled = !on;
       o.go.style.display = found && airborne(o) && state.def.spec.category !== 'helicopter' ? '' : 'none';
     }
   }

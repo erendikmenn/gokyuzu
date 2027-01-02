@@ -85,7 +85,7 @@ const { createOnline } = await import('../src/online/runtime.js'), hud = { mode:
 document.body.append(hud.element);
 const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 1e5), state = { choice: { map: 'ist' }, view: { position: new THREE.Vector3(0, 1000, 0), heading: 0 }, def: { spec: { category: 'fighter', spawnSpeed: 200 } }, world: { getGroundHeight: () => 0 }, simHost: {} };
 camera.position.set(0, 1000, 0);
-const online = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud, navMap: { isOpen: false, setOthers(f) { chart = f; } }, quality: {}, night: false, place(s) { placed = s; }, dress() {} });
+let eye = 'exterior'; const online = createOnline({ view: () => eye, client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud, navMap: { isOpen: false, setOthers(f) { chart = f; } }, quality: {}, night: false, place(s) { placed = s; }, dress() {} });
 online.begin();
 let now = performance.now() / 1000; const record = (slot, x) => ({ slot, epoch: 1, flags: 0, t: now, pos: { x, y: 1000, z: -500 }, vel: { x: 0, y: 0, z: -200 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0, rotor: 0 });
 for (let i = 0; i < 4; i++) { for (const [s, x] of [[1, -200], [2, 200]]) online.others.get(s).track.push(record(s, x), now); now += 0.033; }
@@ -144,6 +144,8 @@ for (const b of hud.element.querySelectorAll('.gko button')) assert.equal(b.type
 // the corner can be closed, stays so in the next flight, and comes back
 {
   const box = hud.element.querySelector('.gko-box'), head = box.querySelector('.gko-top'), back = box.querySelector('.gko-show'), close = box.querySelector('.gko-hide'); assert.equal(head.hidden, false); assert.equal(back.hidden, true); if (panel.hidden) pill.onclick();
+  // on a phone in the cockpit the speed scale is right beside it: the number alone
+  { const word = () => { now += 1; online.show(now, 0.016); return pill.textContent; }, page = document.documentElement.classList; pill.onclick(); assert.match(word(), /Online 3\/8 · Davet et/); page.add('gk-touch'); eye = 'cockpit'; const brief = word(); page.remove('gk-touch'); eye = 'exterior'; pill.onclick(); assert.match(brief, /^3\/8/); assert.doesNotMatch(brief, /Online|Davet|ms/); }
   close.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [true, true, false]); now += 1; online.show(now, 0.016); assert.equal(back.textContent, '3'); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '1'); assert.match(back.getAttribute('aria-label'), /aç, 3\/8/);
   back.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [false, false, true]); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '');
 }
