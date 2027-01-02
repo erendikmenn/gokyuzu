@@ -28,5 +28,5 @@ try {
     await wait(2500); const lines = readdirSync(logs).flatMap((f) => readFileSync(join(logs, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).filter((l) => l.type === 'server' && Date.parse(l.at ?? l.t) > from), most = (k) => Math.max(...lines.map((l) => l[k] ?? 0));
     console.log(JSON.stringify({ rooms: n, lines: n * 8, lost, cpu: most('cpu'), step95: most('step95'), stepMax: most('stepMax'), memMB: most('memMB'), outKBs: Math.round(at(lines.map((l) => l.outKB ?? 0), 0.5) / 10), late50: +at(late, 0.5).toFixed(1), late95: +at(late, 0.95).toFixed(1), late99: +at(late, 0.99).toFixed(1), playersCpu: +((used.user + used.system) / 10 / ms).toFixed(0) }));
   }
-} finally { for (const r of rooms) for (const b of r.bots) b.stop(); await wait(300); if (server.exitCode === null) { server.kill(); await once(server, 'exit'); } rmSync(logs, { recursive: true, force: true }); }
+} finally { for (const r of rooms) for (const b of r.bots) b.stop(); await wait(300); if (server.exitCode === null && !server.signalCode) { server.kill(); await once(server, 'exit'); } rmSync(logs, { recursive: true, force: true }); }
 process.exit(0);

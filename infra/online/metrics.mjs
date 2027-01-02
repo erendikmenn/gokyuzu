@@ -11,7 +11,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { join } from 'node:path';
 
-export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20, ENTERED = 60, DONE = 120, DAY_MAX = 450e6;
+export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20, ENTERED = 60, DONE = 120, REPORTS = 300, DAY_MAX = 450e6;
 const FILE = /^(\d{4}-\d\d-\d\d)\.jsonl$/;
 export const at = (list, p) => { if (!list.length) return null; const s = [...list].sort((a, b) => a - b); return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))] * 100) / 100; };
 
@@ -106,7 +106,7 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
   }
   const clock = setInterval(everyone, everyMs), writing = setInterval(flush, 1000), cleaning = setInterval(tidy, TIDY_MS); for (const t of [clock, writing, cleaning]) t.unref();
   const ready = write ? null : tidy();
-  const often = { refused: new Map(), entered: new Map(), done: new Map() }; let minute = -1;      // address → how often in this minute it was turned away or put out, came in, did something (in memory only): one address does not fill the day, whoever keeps knocking or a room full of people who do
+  const often = { refused: new Map(), entered: new Map(), done: new Map(), reports: new Map() }; let minute = -1;      // address → how often in this minute it was turned away or put out, came in, did something (in memory only): one address does not fill the day, whoever keeps knocking or a room full of people who do
   const times = (what, ip) => { const m = Math.floor(performance.now() / 60000), of = often[what]; if (m !== minute) { minute = m; for (const k of Object.values(often)) k.clear(); } const n = (of.get(ip) || 0) + 1; if (n === 1 && of.size >= 10000) return Infinity; of.set(ip, n); return n; };
   function gone(conn, c, code) { line(c, conn); conns.delete(conn); if (c.inside) put({ type: 'closed', session: c.session, code, secs: Math.round((performance.now() - c.since) / 1000) }); }
 
@@ -121,7 +121,7 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
       const c = conns.get(conn); if (!c) return;
       if (type === 'refused' || type === 'struck') { if (times('refused', conn.ip) > REFUSED) return; }
       else if (type === 'enter') { if (times('entered', conn.ip) > ENTERED) { c.inside = false; return; } }      // (then nothing of it is written, its end neither)
-      else if (type !== 'report' ? times('done', conn.ip) > DONE : !c.inside) return;      // (a report comes every ten seconds at most, room.mjs)
+      else if ((type !== 'open' && !c.inside) || (type === 'report' ? times('reports', conn.ip) > REPORTS : times('done', conn.ip) > DONE)) return;      // (forty pages at one address, one report every ten seconds: 240)
       if (type === 'enter') { c.inside = true; details = { ...details, room: short(details.room), player: short(details.player), ...c.from }; }
       if (type === 'refused') details = { ...details, ...c.from };
       put({ type, session: c.session, ...details });
