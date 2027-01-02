@@ -8,6 +8,8 @@ const pool = new CognitoIdentityProviderClient({});
 export async function handler(event) {
   const signedUp = event.triggerSource === 'PostConfirmation_ConfirmSignUp';
   if (!signedUp && event.triggerSource !== 'PostAuthentication_Authentication') return event;
+  const failed = (e) => console.error(event.triggerSource, event.userName, e);      // (the member's number: docs/arch/online-server.md says what to do for them)
+  const late = setTimeout(failed, 4000, 'no answer');      // (after five seconds it is ended without a word)
   const who = { UserPoolId: event.userPoolId, Username: event.userName };
   try {
     await pool.send(new AdminSetUserPasswordCommand({ ...who, Password: `${randomBytes(48).toString('base64url')}aA1!`, Permanent: true }));
@@ -15,6 +17,6 @@ export async function handler(event) {
       await pool.send(new AdminUserGlobalSignOutCommand(who));
       await new Promise((done) => setTimeout(done, 1000));      // (a session made in the same second would count as ended too: the page's own is next)
     }
-  } catch (e) { console.error(event.triggerSource, event.userName, e.name); throw e; }      // (the member's number: docs/arch/online-server.md says what to do for them)
+  } catch (e) { failed(e.name); throw e; } finally { clearTimeout(late); }
   return event;
 }

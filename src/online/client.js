@@ -138,7 +138,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       if (m.why === 'member' && me.session && !renewed && client.link !== 'on') { renewed = true; hello(true); return; }
       if (waiting) waiting(fail(m.why));
       else if (client.link === 'on') say('refused', m.why);
-      else if (client.link === 'off') { if (m.why === 'full' && performance.now() - downAt < HOLD_MS) ws.close(); else end(m.why); }
+      else if (client.link === 'off') { if (m.why === 'busy' || (m.why === 'full' && performance.now() - downAt < HOLD_MS)) ws.close(); else end(m.why); }
     }
   }
   // a ping a second; a line that leaves four unanswered is dead, whatever the browser still believes (a changed Wi-Fi)

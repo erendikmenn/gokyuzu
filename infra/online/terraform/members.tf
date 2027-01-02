@@ -21,6 +21,7 @@ resource "aws_cognito_user_pool" "members" {
   sign_in_policy { allowed_first_auth_factors = ["PASSWORD", "EMAIL_OTP"] } # (PASSWORD cannot be left out; nobody has one)
   email_configuration {
     email_sending_account = "DEVELOPER"
+    configuration_set     = aws_sesv2_configuration_set.codes.configuration_set_name # (mail.tf)
     source_arn            = aws_sesv2_email_identity.mail.arn
     from_email_address    = "=?UTF-8?Q?=C4=B0rtifa?= <${var.mail_from}@${var.mail_domain}>"
   }
