@@ -11,6 +11,7 @@ const PARS = /* glsl */`
 uniform sampler2D uCloudShade; uniform vec4 uCloudAt; uniform vec4 uCloudSun;   // x0, z0, 1 / size, on; metres sideways per metre up to the sun, 1 / the light left at the aircraft, the light left beyond the map
 uniform float uCloudOver;   // how much of the sky a sheet of cloud covers
 float sfCloudOpen(vec3 w) {   // the share of the sun's light that gets through
+  if (uCloudAt.w <= 0.0) return 1.0;   // (clouds off: nothing to look up)
   vec2 uv = (w.xz + uCloudSun.xy * (${FLOOR.toFixed(1)} - w.y) - uCloudAt.xy) * uCloudAt.z, e = min(uv, 1.0 - uv);
   return mix(1.0, mix(uCloudSun.w, texture2D(uCloudShade, uv).r, smoothstep(0.0, 0.08, min(e.x, e.y))), uCloudAt.w);
 }
@@ -44,9 +45,23 @@ export function clearShade({ uCloudAt, uCloudSun }) {
  * Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already; beyond: the mean light outside
  * the map; over: how much of the sky is covered by a sheet; rain: the map's uniforms (cloud-rain.js), or null where it never rains; storm: those of cloud-storm.js.
  */
-export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null, storm = null } = {}) {
-  const uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(0, 0, 1, beyond) }, uCloudOver: { value: over }, ...rain, ...storm };
+export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null, storm = null, uniforms = null, late = false } = {}) {   // uniforms: those of a plan (cloud-plan.js), whose hook is there already; late: but the terrain's materials were there before it
+  const planned = !!uniforms;
+  uniforms ??= groundUniforms({ rain, storm });
+  uniforms.uCloudShade.value = shade.texture; uniforms.uCloudAt.value = shade.at; uniforms.uCloudSun.value.set(0, 0, 1, beyond); uniforms.uCloudOver.value = over;
   aimShade(uniforms, sunDir);
+  if (planned && !late) return uniforms;
+  if (!planned) hookGround(uniforms, { rain: !!rain, storm: !!storm });
+  const seen = new Set();
+  terrain.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.name === 'sf-terrain' && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } });
+  return uniforms;
+}
+
+/** What the materials of the ground and of all that stands on it ask: no cloud yet. */
+export const groundUniforms = ({ rain = null, storm = null } = {}) => ({ uCloudShade: { value: null }, uCloudAt: { value: NO_SHADE }, uCloudSun: { value: new THREE.Vector4(0, 0, 1, 1) }, uCloudOver: { value: 0 }, ...rain, ...storm });
+
+/** The terrain's part of it: for every material of the ground whose program is made from now on. */
+export function hookGround(uniforms, { rain = false, storm = false } = {}) {
   terrainMaterialState.clouds = (sh) => {
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);
@@ -57,9 +72,6 @@ export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain
     // wet land: darker, and with a sheen of the grey sky at a low angle (snow stays as it is: up there it falls as snow)
     if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( ${here}.xz ) * sfLandA * ( 1.0 - sfSnow ); ${darker( '0.34 * wet' )} material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
   };
-  const seen = new Set();
-  terrain.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.name === 'sf-terrain' && !seen.has(m)) { seen.add(m); m.needsUpdate = true; } });
-  return uniforms;
 }
 
 /** Put a change behind whatever else a material does to its shader; `tag` keeps its program apart from the unchanged one's. */
@@ -71,20 +83,26 @@ export function after(m, tag, change) {
 }
 
 /** Layers of things that stand on the ground, and the stand-ins that compile their materials early (index.js). */
-const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm'];
+const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm', 'ground-ops', 'world-terrain'];   // (World has all of it in one: its own cities and fields, those of a surveyed region, and the stand-ins of the vehicles in ground-ops)
+/** World's landmarks are painted with the light of a clear day (maps/world/game-landmarks.js). What is left of that where the sun does not reach: about as much as on the ground beside them. */
+export const PAINTED = 'world-painted', SKY_SHARE = 0.35;
 const LIGHTS = '#include <lights_fragment_begin>';
 /** three's lights, each sun with the shade of the place. The game's sun is a SunLight, which has a loop of its own there; plain directional lights have another. */
 const SHADED = ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].reduce((t, sun) => t.replaceAll(sun, sun + ' directLight.color *= cloudOpen * uCloudSun.z;'), THREE.ShaderChunk.lights_fragment_begin);
 
-/** The ground's shade for the houses, trees, airports and ships on it. Returns look(): call it before a frame, for the materials that came in. */
-export function shadeStanding(scene, uniforms, { storm = false } = {}) {
+/**
+ * The ground's shade for the houses, trees, airports and ships on it. Returns look(): call it before a frame, for the materials that came in; with an
+ * object, for those of that object alone (before its programs are linked: one that was linked without the shade would be linked again when it is drawn).
+ */
+export function shadeStanding(scene, uniforms, { storm = false, night = false } = {}) {
   const seen = new WeakSet();
   const change = (sh) => {
     if (!sh.fragmentShader.includes(LIGHTS) || !sh.fragmentShader.includes('void main() {')) return;
     Object.assign(sh.uniforms, uniforms);
     if (!sh.fragmentShader.includes('float sfCloudOpen(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', PARS + 'void main() {');
     if (storm && !sh.fragmentShader.includes('vec3 stormLight(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', STORM_GLSL + 'void main() {');
-    sh.fragmentShader = sh.fragmentShader.replace(LIGHTS, `vec3 cloudAt = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition; float cloudOpen = sfCloudOpen( cloudAt );\n${SHADED}`)
+    // (World's houses get what the street throws back, worked out from the sun after the lights: city-daylight.js)
+    sh.fragmentShader = sh.fragmentShader.replaceAll('sunLights[0].color', '( sunLights[0].color * cloudOpen * uCloudSun.z )').replace(LIGHTS, `vec3 cloudAt = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition; float cloudOpen = sfCloudOpen( cloudAt );\n${SHADED}`)
       .replace(END, `reflectedLight.directSpecular *= sfCloudBeam( cloudOpen );
 #if defined( RE_IndirectSpecular )
   radiance = sfUnderCloud( radiance, cloudOpen ) * mix( 1.0, 0.75 + 0.25 * cloudOpen, uCloudOver );
@@ -92,12 +110,31 @@ export function shadeStanding(scene, uniforms, { storm = false } = {}) {
 #if defined( RE_IndirectDiffuse )
   iblIrradiance = sfUnderCloud( iblIrradiance, cloudOpen );
 #endif
-${storm ? 'reflectedLight.directDiffuse += diffuseColor.rgb * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
+${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
   };
-  const visit = (o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!seen.has(m)) { seen.add(m); if (m.lights || m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) after(m, 'shade', change); } };
-  const ring = scene.getObjectByName('sf-horizon-ring'); if (ring) visit(ring);   // (the land beyond the terrain's tiles)
-  const bank = scene.getObjectByName('sf-fogbank'); if (bank) shadeBank(bank.material, uniforms);
-  return () => { for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
+  const painted = (sh) => {
+    if (sh.fragmentShader.includes('vCloudView')) return;
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vCloudView;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\n vCloudView = mvPosition.xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vCloudView;\n${PARS}void main() {`)
+      .replace('#include <opaque_fragment>', `outgoingLight *= mix( ${SKY_SHARE}, 1.0, sfCloudOpen( ( vec4( vCloudView, 0.0 ) * viewMatrix ).xyz + cameraPosition ) );\n#include <opaque_fragment>`);
+  };
+  const visit = (o) => {
+    if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!seen.has(m)) {
+      seen.add(m);
+      if (m.name === 'sf-terrain') continue;   // (shadeGround)
+      if (m.lights || m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) after(m, 'shade', change);
+      else if (m.name === PAINTED && !night) after(m, 'shade', painted);
+    }
+  };
+  const look = (part) => { if (part) part.traverse(visit); else for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
+  /** The land beyond the terrain's tiles and San Francisco's fog bank: once, when they are there. */
+  look.edges = () => {
+    const ring = scene.getObjectByName('sf-horizon-ring'); if (ring) visit(ring);
+    const bank = scene.getObjectByName('sf-fogbank'); if (bank && !seen.has(bank.material)) { seen.add(bank.material); shadeBank(bank.material, uniforms); }
+  };
+  look.edges();
+  return look;
 }
 
 /** San Francisco's fog bank (environment-fogbank.js) lights itself with the sun of a clear day: under a cloud it is grey too. */
@@ -112,12 +149,12 @@ function shadeBank(m, uniforms) {
 
 /**
  * Wet runways, taxiways and aprons (airports_ground.js: the materials called apt-*, which come and go with the airports). They darken and
- * mirror the sky, in the puddles most, and the lamps on them (airports_lights.js) draw streaks towards the eye. `airports`: their layer's object. Returns look(): call it now and then for the ones that came in.
+ * mirror the sky, in the puddles most, and the lamps on them (airports_lights.js) draw streaks towards the eye. `airports`: what their layer is in (World puts one there with every region it reaches). Returns look(): call it now and then for the ones that came in, or with an object for its own.
  */
 export function wetPavements(airports, uniforms) {
   const seen = new WeakSet();
   const wet = (m) => after(m, 'wet', (sh) => {
-      if (!sh.fragmentShader.includes('varying vec2 vWxz;')) return;
+      if (!sh.fragmentShader.includes('varying vec2 vWxz;') || sh.fragmentShader.includes('float sfWetAt(')) return;
       Object.assign(sh.uniforms, uniforms);
       sh.fragmentShader = sh.fragmentShader.replace('varying vec2 vWxz;', 'varying vec2 vWxz;' + WET)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
@@ -147,7 +184,7 @@ export function wetPavements(airports, uniforms) {
     const s = new THREE.Mesh(o.geometry, mirror); s.name = 'apt-lights-wet'; s.renderOrder = o.renderOrder - 1; s.frustumCulled = o.frustumCulled; o.add(s);
     m.addEventListener('dispose', () => mirror.dispose());
   };
-  return () => airports.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'apt-lights' && !seen.has(o)) streaks(o); if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^apt-/.test(m.name) && !seen.has(m)) { seen.add(m); if (/^apt-(runway|taxiway|apron|pad|blast|shoulder|paint)$/.test(m.name)) wet(m); } });
+  return (part = airports) => part.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'apt-lights' && !seen.has(o)) streaks(o); if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^apt-/.test(m.name) && !seen.has(m)) { seen.add(m); if (/^apt-(runway|taxiway|apron|pad|blast|shoulder|paint)$/.test(m.name)) wet(m); } });
 }
 
 /** How far a point is inside a cloud, 0 .. 1 (its lobes left out). */

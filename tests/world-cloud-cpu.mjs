@@ -2,7 +2,7 @@ import { sceneCard,worldScene } from './world-scene-cpu.mjs';
 import { gameWeather } from './world-cloud-fixture.mjs';
 
 // Record render requests, not pictures. Only the renderer boundary is fake.
-export async function cloudFlight({origin={lat:36.59,lon:29.12},night=false,...options}={}) {
+export async function cloudFlight({origin={lat:36.59,lon:29.12},night=false,before,...options}={}) {
   const renderer = sceneCard();
   const game = await worldScene({renderer,archive:false,width:640,height:360,fov:48,origin,night});
   const {scene,camera} = game;
@@ -31,6 +31,9 @@ export async function cloudFlight({origin={lat:36.59,lon:29.12},night=false,...o
     trace.passes.push({name,target,layer:trace.layer});
     if (name && name===trace.fail) throw Error('lost context');
   };
+  // What the world would call with everything that comes in flight.
+  game.world.beforeLinking = fn=>{ trace.dress = fn; };
+  before?.(game);
   const {clouds,state} = gameWeather(game,options);
   function draw(y,dt=0) {
     camera.position.y = y;

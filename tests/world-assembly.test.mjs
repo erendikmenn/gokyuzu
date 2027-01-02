@@ -159,5 +159,42 @@ for (const night of [false, true]) {
   assert.deepEqual(far, { names: 'tree', n: 1 }, '20 km from the only field: nothing of airports');
   assert.deepEqual(alone, at, 'a browser without parallel linking: as before');
 }
+// ---- what comes in flight is shown to whoever asked for it before its programs are linked; if that fails it is linked all the same
+{
+  const packs = () => { onlyRegion(); net.files.set('packs.json', { prewarm: 'packs/prewarm.glb' }); net.files.set('prewarm.glb', 'x'); };
+  const stand = (x, name) => { const m = building().children[0]; m.name = name; m.userData = { prewarm: 'landmark', lod: 0, at: [[x, 0]] }; return m; };
+  const given = { ...loader, loadGLTF: async (p) => { await assetData(p); return { scene: new THREE.Group().add(stand(40000, 'first'), stand(80000, 'second'), stand(120000, 'third')) }; } };
+  const { world, camera, renderer } = await make(packs, { loader: given }), told = [];
+  const mark = (what) => (o) => { const f = []; o.traverse((k) => { if (k.isMesh) f.push(k); }); told.push([what, f.length]); };
+  renderer.compileAsync = async (o) => { mark('link')(o); return o; };
+  world.beforeLinking((o) => { mark('dress')(o); if (told.length > 2) throw new Error('no'); });   // (fails once, and is not asked again)
+  world.setPlayable(); told.length = 0;
+  for (const x of [40000, 80000, 120000]) { camera.position.set(x, 300, 0); camera.updateMatrixWorld(true); for (let k = 0; k < 60; k++) { world.update(0.1, camera); await seconds(0.1); } }
+  assert.deepEqual(told.map((t) => t[0]), ['dress', 'link', 'dress', 'link', 'link'], `${JSON.stringify(told)} ${said.warn}`);
+  assert.ok(said.warn.some((w) => /beforeLinking/.test(w)));
+}
+// ---- what was linked behind the loading screen before anybody had asked is shown to him, and linked again: the stand-ins of the city's two
+// materials are nowhere in the scene, and a tile would link its program in the frame that first shows it. Not in flight, where all of it is in use
+for (const flying of [false, true]) {
+  const asked = [], renderer = card(); renderer.compileAsync = async (o) => { asked.push(o); return o; };
+  const { world, scene, camera } = await make(some, { map: SF, renderer }), before = new Set(asked), dressed = [];
+  const loose = [...before].filter((o) => { let p = o; while (p.parent) p = p.parent; return p !== scene; }); assert.ok(loose.length, 'something is linked beside the scene');
+  if (flying) { world.setPlayable(); world.update(0.1, camera); }
+  asked.length = 0; world.beforeLinking((o) => { assert.ok(!asked.includes(o)); dressed.push(o); });
+  for (const o of loose) { assert.equal(dressed.includes(o), !flying); assert.equal(asked.includes(o), !flying); }
+}
+// ---- a world that is told of its clouds as it is made: everything is dressed before it is linked, the first time already, and nothing has to be again
+for (const night of [false, true]) {
+  const order = [], known = new Set(), renderer = card(), begun = [];
+  renderer.extensions.has = (n) => n === 'KHR_parallel_shader_compile';
+  renderer.compileAsync = async (o) => { order.push(['link', o]); return o; };
+  renderer.compile = (o) => { order.push(['link', o]); return new Set(); };
+  const plan = { begin(scene, dark) { begun.push([scene, dark]); return (o = scene) => { known.add(o); order.push(['dress', o]); }; } };
+  const { world, scene } = await make(some, { map: SF, renderer, night, lights: Promise.resolve(), clouds: Promise.resolve(plan) });
+  assert.deepEqual(begun, [[scene, night]]);
+  const links = order.filter(([what]) => what === 'link').length; assert.ok(links > 1);
+  const so = new Set(); for (const [what, o] of order) if (what === 'dress') so.add(o); else assert.ok(so.has(o) || o === scene && so.has(scene) || [...so].some((d) => { let p = o; while (p && p !== d) p = p.parent; return p === d; }), 'dressed before it is linked');
+  order.length = 0; world.beforeLinking(() => {}); assert.ok(order.every(([, o]) => o === scene), 'only the scene is looked at once more');
+}
 console.log('PASS the world is put together from what is there, says what is damaged and passes a lost connection on');
 process.exit(0);   // (the small world's clock never stops)

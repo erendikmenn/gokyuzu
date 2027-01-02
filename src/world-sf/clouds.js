@@ -9,10 +9,11 @@ import { cityLights } from './night_sky.js';
 import { createCloudVolume, SLICES } from './cloud-volume.js';
 import { createCloudMarch } from './cloud-march.js';
 import { createLandDepth } from './cloud-land.js';
-import { shadeGround, aimShade, clearShade, shadeStanding, wetPavements, sunAt, insideAt } from './cloud-ground.js';
+import { shadeGround, aimShade, clearShade, sunAt, insideAt } from './cloud-ground.js';
 import { hideBehind } from './cloud-behind.js';
+import { planClouds } from './cloud-plan.js';
 import { createCloudRain, rainTriangles } from './cloud-rain.js';
-import { createStorm, stormUniforms } from './cloud-storm.js';
+import { createStorm } from './cloud-storm.js';
 import { createNearRain } from './rain-near.js';
 import { createWetGlass } from './rain-glass.js';
 import { createGreySky } from './cloud-sky.js';
@@ -49,8 +50,8 @@ function createPeaks(terrain, field) {
   };
 }
 
-/** @param {{renderer, state, wanted: {kind: string, seed: number}, params: URLSearchParams, fine?: boolean}} o  fine: a ray for 2 x 2 pixels instead of 3 x 3 (ultra); state: main.js's (world, rig) */
-export function installClouds({ renderer, state, wanted, params, fine = false }) {
+/** @param {{renderer, state, wanted: {kind: string, seed: number}, params: URLSearchParams, fine?: boolean, plan?: object}} o  plan: what the world was made with (cloud-plan.js); fine: a ray for 2 x 2 pixels instead of 3 x 3 (ultra); state: main.js's (world, rig) */
+export function installClouds({ renderer, state, wanted, params, fine = false, plan = null }) {
   const { scene, camera } = state, env = state.world.environment, clouds = { kind: wanted.kind, seed: wanted.seed, enabled: true };
   /** Up to here (m along the view) things belong to the own aircraft: clouds are neither ended by them nor drawn over them. */
   function own() {
@@ -149,7 +150,8 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
   }
   noise = clouds.noise = createCloudNoise(clouds.stage);
   volume = clouds.volume = createCloudVolume({ stage: clouds.stage, field, sunDir: env.lightDirection });
-  const bolts = field.rains ? stormUniforms(env.night > 0) : null, stormy = field.recipe.lattices.some((l) => l.kind === 'storm');
+  if (!plan?.dress) { plan = planClouds(wanted); plan.begin(scene, env.night > 0); plan.late = true; }   // (the world was made without one: its materials change now)
+  const bolts = plan.storm, stormy = field.recipe.lattices.some((l) => l.kind === 'storm');
   march = clouds.march = createCloudMarch({ stage: clouds.stage, volume, noise, env: { ...env, night: env.night, keyAt }, storm: bolts });
   march.divide = raysOf(fine ? 'ultra' : 'high');
   if (state.world.terrain && state.world.terrain.object) land = clouds.land = createLandDepth({ stage: clouds.stage, terrain: state.world.terrain.object });
@@ -157,14 +159,16 @@ export function installClouds({ renderer, state, wanted, params, fine = false })
   const compile = (o) => { if (renderer.compileAsync) Promise.resolve(renderer.compileAsync(o, camera, scene)).catch(() => {}); };
   behind = hideBehind(scene, march.composite.uniforms, { compile, skip: (o) => GROUND_LAYERS.has(o.name) || SKY_LAYERS.has(o.name) || o.name === 'prewarm' || o.name === 'mission-markers' || /^(clouds|rain)|_rig$/.test(o.name) || !!(state.rig && o === state.rig.object) });
   const closed = Math.min(1, Math.max(0, ...field.recipe.decks.map((d) => (d.cover - 0.3) * 1.45)));   // (how much of the sky the sheets close)
-  if (rainMesh) { rain = clouds.rain = createCloudRain({ stage: clouds.stage, field, march, volume, noise, env: { night: env.night, lightDirection: env.lightDirection, keyAt }, closed, storm: bolts, terrain: state.world.terrain && state.world.terrain.getHeight ? state.world.terrain : null }); rainMesh.material = rain.composite; }
+  if (rainMesh) { rain = clouds.rain = createCloudRain({ stage: clouds.stage, field, march, volume, noise, env: { night: env.night, lightDirection: env.lightDirection, keyAt }, closed, storm: bolts, map: plan.rain, terrain: state.world.terrain && state.world.terrain.getHeight ? state.world.terrain : null }); rainMesh.material = rain.composite; }
   if (closed > 0.5 && !(env.night > 0)) { const d = field.recipe.decks[0]; over = clouds.over = createGreySky({ renderer, scene, at: d.base + d.thick * 0.5 }); }
-  if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection, { beyond: 1 - 0.62 * Math.max(0.12, closed), over: Math.max(0.7, closed), rain: rain && rain.map, storm: bolts }); if (ground) { standing = shadeStanding(scene, ground, { storm: !!bolts }); outside = sun * Math.max(0.12, 1 - 0.9 * Math.max(0, closed - 0.5) * 2); standing(); }
+  if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection, { beyond: 1 - 0.62 * Math.max(0.12, closed), over: Math.max(0.7, closed), uniforms: plan.uniforms, late: plan.late }); if (ground) { standing = plan.standing; outside = sun * Math.max(0.12, 1 - 0.9 * Math.max(0, closed - 0.5) * 2); }
   if (rain) { near = clouds.near = createNearRain({ scene, sky: march.sky.texture, storm: bolts, wind: field.wind }); glass = clouds.glass = createWetGlass({ sky: march.sky.texture, fine: noise.fine }); sound = clouds.sound = createWeatherSound({ audio: state.audio }); }
   if (stormy) storm = clouds.storm = createStorm({ scene, field, uniforms: bolts, front: () => march.composite.uniforms, groundAt: (x, z) => (state.world.getGroundHeight ? state.world.getGroundHeight(x, z) : 0), insideAt: (p) => insideAt(field, p), onStrike: (e) => sound.expect(e), onThunder: (s) => { const e = camera.matrixWorld.elements; sound.thunder(s, { x: camera.position.x, z: camera.position.z, right: { x: e[0], z: e[2] } }, !!state.cameraRig && state.cameraRig.view === 'cockpit'); } });
   // what is seen only later (the first rain, the first stroke) compiles now, not in the frame that needs it
   if (near) { const early = new THREE.Group(); early.add(new THREE.Mesh(near.mesh.geometry, near.mesh.material), new THREE.Mesh(new THREE.PlaneGeometry(), glass.material)); if (storm) early.add(new THREE.Mesh(storm.bolt.mesh.geometry, storm.bolt.material)); compile(early); }
-  const airports = rain && ground && scene.getObjectByName('airports'); if (airports) wetten = wetPavements(airports, ground);
-  rest = () => { march.composite.uniforms.tLight.value = march.composite.uniforms.tFront.value = null; if (rain) rain.dry(); if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); sound.rest(); } if (ground && clearShade(ground)) { left = 1; env.sun.intensity = sun; } };
+  if (ground) { wetten = plan.wetten; plan.dress(); }   // (what has come into the scene since the plan was made)
+  // what comes in flight has all of that before its programs are linked, in the same order as here
+  if (ground && state.world.beforeLinking) state.world.beforeLinking(plan.dress);
+  rest = () => { march.composite.uniforms.tLight.value = march.composite.uniforms.tFront.value = null; if (rain) rain.dry(); if (over) over.rest(); if (storm) storm.rest(); if (near) { near.mesh.visible = false; glass.rest(); sound.rest(); } if (ground) { standing(); if (clearShade(ground)) { left = 1; env.sun.intensity = sun; } } };   // (what comes in meanwhile is dressed as its stand-ins are)
   return clouds;
 }

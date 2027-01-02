@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { RECIPES, TOP, CEILING, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, insideAt, aimShade, clearShade, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { applyCityDaylight } from '../src/maps/world/city-daylight.js';
+import { sunAt, insideAt, aimShade, clearShade, shadeGround, shadeStanding, wetPavements, PAINTED } from '../src/world-sf/cloud-ground.js';
 import { buildLights } from '../src/world-sf/airports_lights.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
@@ -215,13 +216,34 @@ for (const regionView of [null, { value: new THREE.Matrix4() }]) {
   assert.ok(skin.customProgramCacheKey() === own && lamp.customProgramCacheKey() === plainLamp);
   for (const [m, lib] of [[one, 'standard'], [wake, 'lambert']]) {
     const sh = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib[lib].fragmentShader }; m.onBeforeCompile(sh, null);
-    assert.ok(sh.fragmentShader.split('float sfCloudOpen(').length === 2 && ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].every((l) => sh.fragmentShader.split(l).length === 2 && sh.fragmentShader.includes(l + ' directLight.color *= cloudOpen * uCloudSun.z;')) && sh.fragmentShader.includes('stormLight( cloudAt') && sh.uniforms.uCloudSun === wetU.uCloudSun, `${lib}: three's sun is where the change expects it`);
+    assert.ok(sh.fragmentShader.split('float sfCloudOpen(').length === 2 && ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].every((l) => sh.fragmentShader.split(l).length === 2 && sh.fragmentShader.includes(l + ' directLight.color *= cloudOpen * uCloudSun.z;')) && sh.fragmentShader.includes('+= material.diffuseColor * stormLight( cloudAt')   // (the colour a wet runway has got darker in)
+       && sh.uniforms.uCloudSun === wetU.uCloudSun, `${lib}: three's sun is where the change expects it`);
   }
   // (the land beyond the tiles and San Francisco's fog bank are no layers of standing things, but the sun is theirs too)
   const { createFogBank } = await import('../src/world-sf/environment-fogbank.js'), bank = createFogBank({ sunDir: sun, sunE: [1, 1, 1], amb: [0.1, 0.1, 0.1] }).mesh, ringM = new THREE.MeshStandardMaterial(), ring = new THREE.Mesh(new THREE.BufferGeometry(), ringM);
   ring.name = 'sf-horizon-ring'; layer('sf-terrain').add(ring); world.add(bank); shadeStanding(world, wetU);
   const fog = { uniforms: {}, vertexShader: '', fragmentShader: bank.material.fragmentShader }; bank.material.onBeforeCompile(fog, null);
   assert.ok(fog.fragmentShader.includes('uSunE * bankOpen') && fog.fragmentShader.split('uSunE').length === 3 && fog.uniforms.uCloudShade === wetU.uCloudShade && /shade$/.test(bank.material.customProgramCacheKey()) && /shade$/.test(ringM.customProgramCacheKey()));
+  // (World: everything below one layer, a surveyed region two deeper; its ground has the shade from shadeGround, its painted landmarks a light of their own)
+  {
+    const earth = layer('world-terrain'), survey = new THREE.Group(), fields = new THREE.Group(), house = new THREE.MeshStandardMaterial(), hall = new THREE.MeshStandardMaterial(), soil = new THREE.MeshStandardMaterial({ name: 'sf-terrain' });
+    const tower = new THREE.MeshBasicMaterial({ name: PAINTED, vertexColors: true }), board = new THREE.MeshBasicMaterial({ toneMapped: false }), put = (g, m) => g.add(new THREE.Mesh(new THREE.BufferGeometry(), m)), keys = (...m) => m.map((x) => /shade$/.test(x.customProgramCacheKey()));
+    survey.name = 'native-region-tr'; fields.name = 'airports'; survey.add(fields); earth.add(survey); put(earth, house); put(earth, soil); put(earth, tower); put(earth, board); put(fields, hall);
+    shadeStanding(world, wetU, { night: true })(earth); assert.deepEqual(keys(house, hall, soil, tower, board), [true, true, false, false, false], 'at night a landmark is lit by its lamps');
+    const cart = new THREE.MeshStandardMaterial(); layer('ground-ops', cart);
+    look(); assert.deepEqual(keys(soil, tower, board, cart), [false, true, false, true], 'the vehicles at a stand like their stand-ins in World');
+    // (the light a street throws on World's walls is the sun of that street, not the one at the aircraft)
+    const wall = new THREE.MeshStandardMaterial(); applyCityDaylight(wall); put(earth, wall); look();
+    const day = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.standard.fragmentShader }; wall.onBeforeCompile(day, null);
+    const at = day.fragmentShader.indexOf('vec3 bounce = ( sunLights[0].color * cloudOpen * uCloudSun.z ) *'); assert.ok(at > day.fragmentShader.indexOf('float cloudOpen =') && day.fragmentShader.split('sunLights[0].color').length === 2);
+    const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader }; tower.onBeforeCompile(sh, null);
+    assert.ok(sh.uniforms.uCloudAt === wetU.uCloudAt && sh.vertexShader.includes('#include <project_vertex>\n vCloudView = mvPosition.xyz;')
+      && sh.fragmentShader.includes('outgoingLight *= mix( 0.35, 1.0, sfCloudOpen( ( vec4( vCloudView, 0.0 ) * viewMatrix ).xyz + cameraPosition ) );\n#include <opaque_fragment>'));
+    for (const [text, one] of [[sh.vertexShader, 'varying vec3 vCloudView;'], [sh.fragmentShader, 'varying vec3 vCloudView;'], [sh.fragmentShader, 'float sfCloudOpen('], [sh.fragmentShader, 'uniform sampler2D uCloudShade;']]) assert.ok(text.split(one).length === 2 && text.indexOf(one) < text.indexOf('void main() {'), one);
+    // (what is asked about before it is in the scene, and the same material is not changed again when it comes)
+    const soon = new THREE.Group(), pier = new THREE.MeshStandardMaterial(); put(soon, pier); const other = new THREE.MeshStandardMaterial(); put(earth, other); look(soon); assert.deepEqual(keys(other), [false], 'only what was asked about'); const v = pier.version; assert.deepEqual(keys(pier), [true]); earth.add(soon); look(); assert.equal(pier.version, v);
+    const strip = new THREE.Group(), tar = new THREE.MeshStandardMaterial({ name: 'apt-runway' }), wets = wetPavements(earth, wetU); wets(); put(strip, tar); look(strip); wets(strip); assert.ok(tar.customProgramCacheKey().endsWith('shadewet')); const w = tar.version; fields.add(strip); look(); wets(); assert.equal(tar.version, w);
+  }
   const late = new THREE.MeshStandardMaterial(); city.add(new THREE.Mesh(new THREE.BufferGeometry(), late)); look(); assert.ok(late.customProgramCacheKey().endsWith('shade'), 'what comes in later too');
 }
 terrainMaterialState.clouds = null;

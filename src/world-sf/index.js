@@ -29,7 +29,7 @@ import { $t } from '../i18n/index.js';
 export const airportsSoon = (renderer, runways, focus, r) => !renderer?.extensions?.has('KHR_parallel_shader_compile')
   || !!runways?.airports?.some((a) => Math.hypot(a.center.x - focus.x, a.center.z - focus.z) < r);
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, sun = null, air = null, slowLine = false, player = null, lights = null }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined, sun = null, air = null, slowLine = false, player = null, lights = null, clouds = null }) {
   const world = map?.id === 'world';
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
@@ -59,7 +59,11 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU); then
   // what the first use still costs (uniform queries, texture uploads) is spread over ticks too (warm-queue.js)
   const queue = renderer ? createWarmQueue(renderer, { active: () => ctx.playable, textures: () => (ctx.quality?.gpuBudgetMB ?? 0) >= 1700 }) : null;
+  /** part: about to be linked; without one: the scene is. */
+  const tell = (part) => { try { dress(part); } catch (e) { dress = null; console.warn('[world] beforeLinking', e); } };
+  let dress = null, planned = false, undressed = new Set();   // (world.beforeLinking; planned: only a plan has been given so far; what was linked behind the loading screen before somebody had asked for it)
   ctx.precompile = (obj, soon = false) => {
+    if (dress) tell(obj); else undressed?.add(obj);
     const gl = renderer && renderer.getContext && renderer.getContext();   // (node path on WebGPU: a GPUCanvasContext)
     try { return renderer && renderer.compileAsync && !(gl && gl.isContextLost && gl.isContextLost()) ? inTime(compileAll(renderer, obj, camera, scene)).then(() => queue.warm(obj, soon)).then(() => obj, () => obj) : Promise.resolve(obj); } catch { return Promise.resolve(obj); }
   };
@@ -75,7 +79,12 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages. Started
   // here and awaited below, so the prewarm download still overlaps the environment; the stand-ins wait for it (the
   // bridge night materials need ctx.nightK).
-  const environmentP = createEnvironment(ctx).then((e) => { ctx.nightK = e.night; return e; });
+  // clouds: the promise of a plan (cloud-plan.js) or of null. From here on every material has the clouds' part in its program.
+  const environmentP = Promise.all([createEnvironment(ctx), clouds]).then(([e, plan]) => {
+    ctx.nightK = e.night;
+    if (plan) try { dress = plan.begin(scene, e.night > 0); planned = true; } catch (err) { console.warn('[world] clouds', err); }   // (a world without clouds is still one)
+    return e;
+  });
   const prewarmP = packs && packs.prewarm ? loader.loadGLTF(A + packs.prewarm).then(async (g) => {
     await environmentP;
     const nightBridge = bridgeNightEnabled(ctx);
@@ -148,7 +157,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // scene), and go on beside the downloads of the ground, the city and the landmarks, while the card has nothing to do. They used to be
   // asked for when all of that was there, and the loading screen waited for them alone: 1.1 to 1.9 s on Windows.
   let lit = false;
-  const link = () => { if (lit) beginLinking(renderer, scene, camera, scene); };
+  const link = () => { if (!lit) return; if (dress) tell(); beginLinking(renderer, scene, camera, scene); };
   if (lights && renderer?.extensions?.has('KHR_parallel_shader_compile')) Promise.all([lights, environmentP, prewarmP]).then(() => { lit = true; link(); }, () => {});
   const environment = await environmentP;
   onProgress(0.15, $t('Arazi ve hava fotoğrafları'));
@@ -242,6 +251,14 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
      *  idle, so the far city, the buildings of the fields and the ground's detail pictures come in this time instead of in the first seconds
      *  of the flight. Nothing waits for them: what is not there yet when the flight begins comes then, as before. */
     setEarly() { ctx.early = true; },
+    /** fn(object): called with everything that comes, before its programs are linked, to change its materials (clouds.js: their shade and the rain); fn() when the scene's are about to be. */
+    beforeLinking(fn) {
+      dress = fn; planned = false;
+      // what has been linked as it was is linked again as it will be drawn, and that begins now, beside the download of the aircraft
+      const again = undressed; undressed = null;
+      if (again) for (const obj of again) ctx.precompile(obj);
+      link();
+    },
     /** The loading screen links the programs of the scene now: what comes later has to see to its own. (On every line and device.) */
     setLinking() { ctx.linking = true; },
     /** The programs of an object whose compiling is over, used for the first time one a tick (warm-queue.js): the full aircraft before it is shown.
@@ -255,6 +272,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
         if (ctx.playableAt) { if (performance.now() >= ctx.playableAt) ctx.playable = true; }
         else if ((typeof window !== 'undefined' && window.__game && window.__game.readyAt) || updateTime > 4) ctx.playable = true;
       }
+      if (ctx.playable) undressed = null;
       if (ctx.playable && prewarmGroup && prewarmGroup.visible) prewarmGroup.visible = false;
       if (ctx.playable && queue && (sweepIn -= dt) <= 0) {   // (programs linked behind the loading screen or by a layer itself, not drawn yet)
         sweepIn = 1;
@@ -276,6 +294,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       if (!terrain.skyFrame) terrain.update(dt, cam);
       if (ships) ships.update(dt, cam);
       for (const l of layers) l.update(dt, cam);
+      if (planned && dress) tell();   // (no clouds came after all: what comes in has to look for the programs of its stand-ins, which have their part)
     },
   };
 }
