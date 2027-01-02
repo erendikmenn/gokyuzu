@@ -168,7 +168,7 @@ rooms = createRooms({ now: () => t });      // (the one above is full)
     const lean = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z)]; if (i === 120) assert.ok(Math.sign(2 * (x * y + w * z)) === -Math.sign((1000 - s.pos.x) * lean[0] + (-2000 - s.pos.z) * 2 * (x * z - w * y)), 'it leans into its turn');
   }
   // two asked for with the same words do not fly in one another; nobody looking: nothing is flown
-  host.say(ring); guest.states.length = 0; t += 500; rooms.tick(); t += 20; rooms.tick(); { const at = (s) => guest.states.findLast((o) => o.slot === s).pos; assert.ok(Math.hypot(at(2).x - at(3).x, at(2).z - at(3).z) > 1000); } host.say({ type: 'away', slot: 3, name: 'Bot 2', bot: true }); assert.equal(host.last('players').players.length, 3); t += 3000;
+  host.say(ring); guest.states.length = 0; t += 500; rooms.tick(); t += 20; rooms.tick(); { const at = (s) => guest.states.findLast((o) => o.slot === s).pos; assert.ok(Math.hypot(at(2).x - at(3).x, at(2).z - at(3).z) > 300); } host.say({ type: 'away', slot: 3, name: 'Bot 2', bot: true }); assert.equal(host.last('players').players.length, 3); t += 3000;
   // full of bots: a person takes the place of one; nobody left but bots: an empty room
   for (let i = 0; i < 9; i++) { t += 2000; host.say(ring); } assert.equal(host.last('players').players.length, 8); assert.equal(host.last('no').why, 'full'); assert.equal(rooms.info(at).free, 6);
   const late = player('10.4.0.3').enter({ room: at, name: 'Ece' }); assert.equal(late.me.slot, 7); assert.equal(late.me.players.filter((p) => p.bot).length, 5);

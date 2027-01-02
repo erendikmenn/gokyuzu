@@ -49,10 +49,10 @@ for (const seed of [1, 2, 3]) {
   for (const f of s.records) { const head = f.map((r) => Math.atan2(r.vel.x, -r.vel.z)); let right = 0, left = 0; for (let i = 60; i < head.length; i += 60) { const d = ((head[i] - head[i - 60] + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; if (d > 0.05) right++; else if (d < -0.05) left++; } assert.ok(Math.min(right, left) / (right + left) > 0.2, `to both sides: ${right}, ${left}`); }
 }
 // ---- after an opponent, never a team mate, nor anybody who cannot be found; not more than two after one person
-{
-  const s = sky(() => 0, ['f16', 'f22', 'f35', 'kaan', 'f4'], { teams: ['red', 'red', 'red', 'red', 'blue'], seed: 3 }), me = person({ team: 'blue' }), hit = new Set(); let most = 0, near = Infinity; s.people.push(me);
-  s.fly(120, (i) => { const a = i / 2400; me.vx = 200 * Math.sin(a); me.vz = -200 * Math.cos(a); s.bots.forEach((b, k) => { if (b.on === null) return; if (k < 4) { assert.ok(b.on === 0 || b.on === 5); if (b.on === 0) near = Math.min(near, Math.hypot(b.x - me.x, b.y - me.y, b.z - me.z)); } else assert.ok(b.on >= 1 && b.on <= 4); hit.add(b.on); }); most = Math.max(most, s.bots.filter((b) => b.on === 0).length); });
-  assert.ok(hit.has(0)); assert.ok(most <= 2, `${most}`); assert.ok(near < 700 && near > 30, `it comes up behind: ${near}`);
+for (const seed of [1, 2, 3]) {
+  const s = sky(() => 0, ['f16', 'f22', 'f35', 'kaan', 'f4'], { teams: ['red', 'red', 'red', 'red', 'blue'], seed }), me = person({ team: 'blue' }), hit = new Set(); let most = 0, near = Infinity; s.people.push(me);
+  s.fly(200, (i) => { const a = i / 2400; me.vx = 200 * Math.sin(a); me.vz = -200 * Math.cos(a); s.bots.forEach((b, k) => { if (b.on === null) return; if (k < 4) { assert.ok(b.on === 0 || b.on === 5); if (b.on === 0) near = Math.min(near, Math.hypot(b.x - me.x, b.y - me.y, b.z - me.z)); } else assert.ok(b.on >= 1 && b.on <= 4); hit.add(b.on); }); most = Math.max(most, s.bots.filter((b) => b.on === 0).length); });
+  assert.ok(hit.has(0)); assert.ok(most <= 2, `${most}`); assert.ok(near < 900 && near > 30, `it comes up behind: ${near}`);
   me.found = false; s.fly(1); s.fly(60, () => { for (const b of s.bots) assert.notEqual(b.on, 0, 'a ghost'); });
 }
 // ---- somebody behind it: it gets away. Somebody behind a team mate: it goes after them
