@@ -5,7 +5,10 @@ import { GetRegexPatternSetCommand, UpdateRegexPatternSetCommand, WAFV2Client } 
 const waf = new WAFV2Client({});
 
 export async function handler(event) {
-  const it = { Name: process.env.NAME, Id: process.env.SET, Scope: 'REGIONAL' }, { LockToken } = await waf.send(new GetRegexPatternSetCommand(it));
-  await waf.send(new UpdateRegexPatternSetCommand({ ...it, LockToken, RegularExpressionList: [{ RegexString: process.env.CALLS }] }));
+  const it = { Name: process.env.NAME, Id: process.env.SET, Scope: 'REGIONAL' };
+  for (let left = 3; ; left--) {
+    const { LockToken, RegexPatternSet } = await waf.send(new GetRegexPatternSetCommand(it));
+    try { await waf.send(new UpdateRegexPatternSetCommand({ ...it, LockToken, Description: RegexPatternSet.Description, RegularExpressionList: [{ RegexString: process.env.CALLS }] })); break; } catch (e) { if (e.name !== 'WAFOptimisticLockException' || !left) throw e; }      // (two alarms at once)
+  }
   console.log('stopped', event?.alarmData?.alarmName ?? 'by hand');
 }

@@ -81,8 +81,11 @@ resource "aws_lambda_permission" "count" {
 }
 
 # Stops when too many came back both as a number and as a share of what was sent: Amazon looks at the share, at 5 % of the account's mail,
-# and a few among few say nothing. `half` and `lost` only warn.
+# and a few among few say nothing. What Amazon held back is not in that share, or mails to such addresses would hide the others.
+# `half` and `lost` only warn.
 locals {
+  all   = "FILL(sent, 0)"
+  tried = "(FILL(sent, 0) - FILL(lost, 0))"
   codes = {
     bounces-hour = { metric = "Back", hours = 1, most = var.bounces.hour, share = 0.05, stop = true }
     bounces-day  = { metric = "Back", hours = 24, most = var.bounces.day, share = 0.04, stop = true }
@@ -104,12 +107,12 @@ resource "aws_cloudwatch_metric_alarm" "codes" {
   alarm_actions       = concat(each.value.stop ? [aws_lambda_function.mail["stop"].arn] : [], [aws_sns_topic.warn.arn])
   metric_query {
     id          = "many"
-    label       = "${each.value.metric}, when more than ${each.value.share * 100} % of what was sent"
-    expression  = "IF(FILL(some, 0) > ${each.value.share} * FILL(sent, 0), FILL(some, 0), 0)"
+    label       = "${each.value.metric}, when more than ${format("%.3g", each.value.share * 100)} % of what was sent"
+    expression  = "IF(FILL(some, 0) > ${each.value.share} * ${each.key == "lost" ? local.all : local.tried}, FILL(some, 0), 0)"
     return_data = true
   }
   dynamic "metric_query" {
-    for_each = { some = each.value.metric, sent = "Sent" }
+    for_each = merge({ some = each.value.metric, sent = "Sent" }, each.key == "lost" ? {} : { lost = "Lost" })
     content {
       id = metric_query.key
       metric {
@@ -130,7 +133,7 @@ locals {
 }
 resource "aws_wafv2_regex_pattern_set" "stopped" {
   name        = "${var.name}-stopped"
-  description = "The calls that are turned away at present (tools/online/signups.mjs)."
+  description = "The calls that are turned away at present: tools/online/signups.mjs" # (WAF takes no brackets)
   scope       = "REGIONAL"
   regular_expression { regex_string = "^-$" } # (nothing: an empty set is not taken)
   lifecycle { ignore_changes = [regular_expression] }

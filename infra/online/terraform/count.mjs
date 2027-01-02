@@ -13,12 +13,12 @@ export function counts({ eventType, bounce, complaint, mail }) {
   return eventType === 'Complaint' && !HELD.includes(sub) ? 'Spam' : null;
 }
 
-const seen = new Set();      // (the same event may come twice; this function is one or two machines, and each keeps what it had last)
+const seen = new Set();      // (the same may come twice; this function is one or two machines, and each keeps what it had last)
 
 export async function handler(event) {
   for (const { Sns } of event.Records) {
     if (!Sns.Message.startsWith('{')) { console.log('no event'); continue; }      // (Amazon tries the topic with a sentence)
-    const e = JSON.parse(Sns.Message), name = counts(e), what = e.bounce || e.complaint || {}, id = e.mail?.messageId && `${e.mail.messageId} ${e.eventType}`;
+    const e = JSON.parse(Sns.Message), name = counts(e), what = e.bounce || e.complaint || {}, id = name && e.mail?.messageId && `${e.mail.messageId} ${name}`;
     if (id && seen.has(id)) continue;
     const line = { event: e.eventType, type: what.bounceType, sub: what.bounceSubType || what.complaintSubType };
     if (name) Object.assign(line, { [name]: 1, _aws: { Timestamp: Date.now(), CloudWatchMetrics: [{ Namespace: process.env.NAME, Dimensions: [[]], Metrics: [{ Name: name, Unit: 'Count' }] }] } });

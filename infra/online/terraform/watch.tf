@@ -40,6 +40,20 @@ resource "aws_cloudwatch_metric_alarm" "bounces" {
   treat_missing_data  = "ignore"
   alarm_actions       = [aws_sns_topic.warn.arn]
 }
+# Signing up is closed by now if it was the codes (mail.tf). What may go on is a member who lets their own addresses bounce.
+resource "aws_cloudwatch_metric_alarm" "bounces_many" {
+  alarm_name          = "${var.name}-bounces-many"
+  alarm_description   = "More than 4 % of the account's mail comes back, at 5 % Amazon looks at it. If it is the codes, stop all of them by hand: aws sesv2 put-configuration-set-sending-options --configuration-set-name ${var.name}-codes --no-sending-enabled. See docs/arch/online-server.md, Codes that come back."
+  namespace           = "AWS/SES"
+  metric_name         = "Reputation.BounceRate"
+  statistic           = "Maximum"
+  period              = 3600
+  evaluation_periods  = 1
+  threshold           = 0.04
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "ignore"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
 resource "aws_cloudwatch_metric_alarm" "complaints" {
   alarm_name          = "${var.name}-complaints"
   alarm_description   = "More than 0.1 % of the account's mail is reported as spam."
