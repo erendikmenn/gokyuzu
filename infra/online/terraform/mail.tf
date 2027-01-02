@@ -86,7 +86,7 @@ resource "aws_lambda_permission" "count" {
 # went to addresses somebody proved (the pool refuses a sign-in to any other before it sends a code: tried) and then let bounce: made-up addresses close signing up
 # and nothing more, however many they are. Each address counts once: Amazon writes to none of them again, but many codes may be under way by
 # then and come back late. `all-mails` counts those too, but only while they are of several addresses: one member alone never stops the others.
-# few.tf lets one address have so few that it takes eleven of them in a day, or six around midnight, whatever members they are.
+# few.tf lets one address have so few that it takes eleven of them in a day, or six around midnight, whatever members they are (not one that was freed by hand, tools/online/free.mjs: at most 190 a day).
 # `several`: an address counts once in twenty hours (count.mjs), so twice at most in this day, and three are two addresses at least.
 # Amazon looks at the account from 5 % on and may stop its mail, the other projects' with it, at 10 %.
 locals {
