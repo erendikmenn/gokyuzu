@@ -136,6 +136,7 @@ rows[1].querySelector('button').onclick(); assert.equal(placed, null, 'nobody fl
   // an older server knows no teams: nothing is offered that it cannot do
   WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, players: client.players }) }); now += 1; online.show(now, 0.016); assert.equal(panel.querySelectorAll('button').find((b) => b.textContent.startsWith('Takımları kur')).hidden, true); say([null, null]);
 }
+for (const b of hud.element.querySelectorAll('.gko button')) assert.equal(b.type, 'button');
 // the corner can be closed, stays so in the next flight, and comes back
 {
   const box = hud.element.querySelector('.gko-box'), head = box.querySelector('.gko-top'), back = box.querySelector('.gko-show'), close = box.querySelector('.gko-hide'); assert.equal(head.hidden, false); assert.equal(back.hidden, true); if (panel.hidden) pill.onclick();

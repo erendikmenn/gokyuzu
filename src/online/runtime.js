@@ -103,7 +103,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   // ---- the panel and the names over the aircraft
   injectCSS('online', CSS);
   const root = el('div', 'gko'), tags = el('div', 'gko'), box = el('div', 'gko-box', root);
-  const head = el('div', 'gko-top', box), hide = el('button', 'gko-hide', head, '×'), pill = el('button', 'gko-pill', head);      // (the × first: it stays where it is, however long the pill gets) pill.type = 'button'; pill.setAttribute('aria-expanded', 'false');
+  const head = el('div', 'gko-top', box), hide = el('button', 'gko-hide', head, '×'), pill = el('button', 'gko-pill', head); pill.type = 'button'; pill.setAttribute('aria-expanded', 'false');      // (the × first: it stays where it is, however long the pill gets)
   const pillText = el('span', '', pill), pillTeam = el('em', 'gko-chip', pill), pillPing = el('small', '', pill), pillMark = el('u', '', pill);
   hide.type = 'button'; hide.setAttribute('aria-label', $t('Oda durumunu kapat')); hide.title = $t('Oda durumunu kapat');
   const reveal = el('button', 'gko-show', box); reveal.type = 'button'; reveal.title = $t('Oda durumunu aç'); const count = el('span', '', reveal), showTeam = el('em', 'gko-chip', reveal);
