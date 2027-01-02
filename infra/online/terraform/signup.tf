@@ -8,7 +8,8 @@ resource "aws_wafv2_web_acl" "members" {
     allow {}
   }
   # Two things in one rule (each rule costs 1 $ a month). What the page never asks for (src/online/member.js), but not other methods: a
-  # browser asks first whether it may (OPTIONS), and the room server fetches the pool's keys. And what is stopped because too many codes came
+  # browser asks first whether it may (OPTIONS), and the room server fetches the pool's keys. Nor does the page choose how to sign in by a
+  # second call (SELECT_CHALLENGE) or sign in a second time for more rights (TARGET_ACR_VALUES): a code sent that way may be counted by nobody (few.mjs). And what is stopped because too many codes came
   # back (mail.tf; nothing otherwise): before the limits, so it uses up nobody's share, and the page is told that signing up is closed.
   rule {
     name     = "stopped"
@@ -36,6 +37,18 @@ resource "aws_wafv2_web_acl" "members" {
             text_transformation {
               priority = 0
               type     = "LOWERCASE"
+            }
+          }
+        }
+        statement {
+          regex_match_statement {
+            regex_string = "SELECT_CHALLENGE|TARGET_ACR_VALUES"
+            field_to_match {
+              body { oversize_handling = "MATCH" }
+            }
+            text_transformation {
+              priority = 0
+              type     = "JS_DECODE"
             }
           }
         }
@@ -188,14 +201,14 @@ resource "aws_cloudwatch_metric_alarm" "crowded" {
 # More new members in a day than the game has had so far: somebody makes them up, or it is time to raise `signups` and this.
 resource "aws_cloudwatch_metric_alarm" "signups" {
   alarm_name          = "${var.name}-signups"
-  alarm_description   = "More than 1,000 sign-ups in a day."
+  alarm_description   = "More than ${var.signups_day.warn} sign-ups in a day."
   namespace           = "AWS/Cognito"
   metric_name         = "SignUpSuccesses"
   dimensions          = { UserPool = aws_cognito_user_pool.members.id, UserPoolClient = aws_cognito_user_pool_client.game.id }
   statistic           = "Sum"
   period              = 86400
   evaluation_periods  = 1
-  threshold           = 1000
+  threshold           = var.signups_day.warn
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.warn.arn]
@@ -204,14 +217,14 @@ resource "aws_cloudwatch_metric_alarm" "signups" {
 # Far more than that: signing up closes by itself, every address costs (Cost). The name is one stop.mjs may be called by (mail.tf).
 resource "aws_cloudwatch_metric_alarm" "flood" {
   alarm_name          = "${var.name}-codes-flood"
-  alarm_description   = "More than 3,000 sign-ups in a day: nobody can sign up any more. Members still get their sign-in codes. See docs/arch/online-server.md, Who may sign up."
+  alarm_description   = "More than ${var.signups_day.close} sign-ups in a day: nobody can sign up any more. Members still get their sign-in codes. See docs/arch/online-server.md, Who may sign up."
   namespace           = "AWS/Cognito"
   metric_name         = "SignUpSuccesses"
   dimensions          = { UserPool = aws_cognito_user_pool.members.id, UserPoolClient = aws_cognito_user_pool_client.game.id }
   statistic           = "Sum"
   period              = 86400
   evaluation_periods  = 1
-  threshold           = 3000
+  threshold           = var.signups_day.close
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_lambda_function.mail["stop"].arn, aws_sns_topic.warn.arn]
