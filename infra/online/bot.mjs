@@ -54,7 +54,7 @@ export function createBot({ aircraft, home, place = 0, random = Math.random }) {
   const kind = KIND[aircraft] || JET, r = (lo, hi) => lo + (hi - lo) * random(), a = (place + r(0, 0.3)) * Math.PI / 4, side = random() < 0.5 ? -1 : 1;
   const s = { kind, home, random, side, on: null, due: NaN, count: 0, epoch: Math.floor(random() * 256), secs: 0,
     bold: random(), g: kind.calm ? kind.g : kind.g * r(0.65, 1), likes: r(-250, 900), pace: r(0.25, 0.75), gap: r(260, 620), patience: r(11, 24), rest: 0, sway: r(0, 7), escort: random() < 0.4,
-    x: home.x + home.radius * Math.cos(a), y: home.y, z: home.z + home.radius * Math.sin(a), dx: -side * Math.sin(a), dy: 0, dz: side * Math.cos(a), v: 0, bank: 0, rolling: 0, lift: G, show: 0,
+    x: home.x + home.radius * Math.cos(a), y: home.y, z: home.z + home.radius * Math.sin(a), dx: -Math.sin(a), dy: 0, dz: Math.cos(a), v: 0, bank: 0, rolling: 0, lift: G, show: 0,
     does: null, free: false, look: 0, till: 0, goal: null, speed: 0, hard: 0.5 };
   s.v = s.speed = kind.slow + (kind.fast - kind.slow) * s.pace;
   return s;
@@ -121,7 +121,7 @@ function aim(s, sky, me) {
   const { fast, slow } = s.kind, head = Math.hypot(s.dx, s.dz) || 1, hx = s.dx / head, hz = s.dz / head;
   const turned = (a, up, far = 2000) => { const c = Math.cos(a), n = Math.sin(a); s.goal = { x: s.x + (hx * c - hz * n) * far, y: s.y + up * far, z: s.z + (hx * n + hz * c) * far }; };      // (a > 0: to the right)
   if (!s.free) {      // round its circle: until the ground is known, and up from there until it is as high as it may fly anywhere
-    const h = s.home, x = s.x - h.x, z = s.z - h.z, d = Math.hypot(x, z) || 1, into = s.v * 1.1 / h.radius / 1.4 + clamp((d - h.radius) / 300, -0.8, 0.8), c = Math.cos(into) * s.side / d, n = Math.sin(into) / d;      // (along it, and into it by what the turn takes)
+    const h = s.home, x = s.x - h.x, z = s.z - h.z, d = Math.hypot(x, z) || 1, into = s.v * 1.1 / h.radius / 1.4 + clamp((d - h.radius) / 300, -0.8, 0.8), c = Math.cos(into) / d, n = Math.sin(into) / d;      // (along it, and into it by what the turn takes)
     s.goal = { x: s.x + (-z * c - x * n) * 1000, y: sky.ground.length ? s.y + 300 : h.y, z: s.z + (x * c - z * n) * 1000 }; s.hard = 1; s.speed = Math.min(s.speed, Math.sqrt(h.radius * G * s.kind.g * 0.5)); return;
   }
   if (s.does === 'back') { const g = sky.ground[0]; s.goal = { x: g.x, y: Math.max(s.y, floorAt(sky.ground, s.x, s.z) + 300), z: g.z }; return; }
