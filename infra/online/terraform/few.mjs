@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { DynamoDBClient, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 
-const table = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 700, requestTimeout: 1000, throwOnRequestTimeout: true } }), WAIT_MS = 1700;      // (for each of two: the pool waits five seconds)
+const table = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 700, requestTimeout: 1000, throwOnRequestTimeout: true } }), WAIT_MS = 1700;      // (for each of two: the pool waits five seconds. An answer that is lost may count one code twice)
 
 /** What is told (a metric by the log's line), without whose it was. */
 const tell = (name, more) => process.stdout.write(`${JSON.stringify({ ...more, [name]: 1, _aws: { Timestamp: Date.now(), CloudWatchMetrics: [{ Namespace: process.env.NAME, Dimensions: [[]], Metrics: [{ Name: name, Unit: 'Count' }] }] } })}\n`);
@@ -30,7 +30,7 @@ export async function handler(event) {
   } catch (e) {
     tell('Trouble', { uncounted: e.name });
   }
-  if (!over) return event;
+  if (!over) { tell('Counted'); return event; }      // (few.tf: when none of these comes and others fail, nobody gets in)
   console.log('too many in the', over);      // (not whose)
   if (over === 'day') tell('DayFull');      // (that member cannot sign in before tomorrow, and somebody else may have brought it about)
   throw new Error(over === 'day' ? 'slow today' : 'slow');      // (the pool sends nothing, turns the sign-in away and passes these words on: member.js knows them)

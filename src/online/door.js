@@ -57,7 +57,7 @@ function ask(m, trouble, why) {
     bad.textContent = trouble || note; bad.classList.toggle('gkol-good', good); go.textContent = label(); go.disabled = busy = false;
     (trouble ? go : wait ? code.i : mail.i).focus({ preventScroll: true });
   }
-  again.onclick = () => { code.i.value = ''; step = from; draw(); };
+  again.onclick = () => { if (busy) return; code.i.value = ''; step = from; draw(); };
   return run((finish) => {
     close.onclick = () => finish(null);
     form.onsubmit = async (e) => {
@@ -79,7 +79,7 @@ function ask(m, trouble, why) {
       } catch (err) {
         if (err.why === 'taken') { step = 'in'; draw(whyText('taken')); return; }
         const text = whyText(err.why === 'line' ? 'silent' : err.why);
-        if (step !== 'code' && m.waiting === to.toLowerCase() && ['today', 'slow', 'ours', 'line'].includes(err.why)) { step = 'code'; draw(`${text} ${$t('Daha önce gelen bir kod varsa onu deneyebilirsin.')}`); return; }      // (the last one may still be good)
+        if (step !== 'code' && m.waiting === to.toLowerCase() && ['today', 'slow', 'ours', 'line', 'closed', 'unfinished'].includes(err.why)) { from = step; step = 'code'; draw(`${text} ${$t('Bundan önce gelen son kod hâlâ geçerli olabilir, onu dene.')}`); return; }      // (the last one may still be good)
         bad.textContent = text; busy = go.disabled = false; go.textContent = label();
       }
     };

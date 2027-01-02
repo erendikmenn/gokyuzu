@@ -211,8 +211,21 @@ assert.equal(document.activeElement, q('.gkol-go')); assert.equal(q('.gkol-go').
   const tabs = () => q('.gkol-tabs').querySelectorAll('button'), call = pool.call; r = openRoom(start); await settle(); tabs()[1].onclick(); field('email').value = 'Derya@mail.example';
   const first = press(); tabs()[0].onclick(); assert.equal(q('.gkol-go').disabled, true, 'pressed while it waits'); await first; assert.equal(title(), 'Kodu yaz'); const good = last().code;
   q('.gkol-foot .gkol-link').onclick(); assert.equal(title(), 'Giriş yap'); pool.call = (w, b) => (/InitiateAuth/.test(w) ? { status: 400, body: { __type: 'UserLambdaValidationException', message: 'CustomMessage failed with error slow today.' } } : call(w, b));
-  try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Yarın yeniden dene\. Daha önce gelen bir kod/); field('code').value = good; await press(); assert.equal(title(), 'Oda aç');
+  try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Yarın yeniden dene\. Bundan önce gelen son kod/); field('code').value = good; await press(); assert.equal(title(), 'Oda aç');
   q('.gkol-x').onclick(); assert.equal(await r, null);
+}
+{      // only to the code that is on its way, and only to the address it went to; and not while a code is being looked at
+  const call = pool.call, tabs = () => q('.gkol-tabs').querySelectorAll('button'), no = (body, which = /InitiateAuth/) => { pool.call = (w, b) => { if (!which.test(w)) return call(w, b); if (!body) throw new Error('no line'); return { status: 400, body }; }; }, slow = { __type: 'UserLambdaValidationException', message: 'CustomMessage failed with error slow.' };
+  await make({ store: shelf() }).join('defne@mail.example', 'Defne'); for (const u of pool.users.values()) if (u.email === 'defne@mail.example') u.confirmed = true; tab.m.clear(); store.m?.clear(); globalThis.localStorage.removeItem('gokyuzu.online.member'); t += 16 * 60e3;
+  r = openRoom(start); await settle(); tabs()[1].onclick(); field('email').value = 'defne@mail.example';
+  try {
+    no(slow); await press(); assert.equal(title(), 'Giriş yap', 'none is on its way'); assert.doesNotMatch(bad(), /Bundan önce/); pool.call = call; await press(); assert.equal(title(), 'Kodu yaz');
+    const again = () => q('.gkol-foot .gkol-link').onclick(); field('code').value = '12345678'; const checking = press(); again(); assert.equal(title(), 'Kodu yaz'); await checking;
+    again(); field('email').value = 'baska@mail.example'; no(slow); await press(); assert.equal(title(), 'Giriş yap', 'it went to another address');
+    for (const [body, which] of [[slow], [null], [{ __type: 'InternalErrorException' }], [{ __type: 'ForbiddenException', message: 'stopped' }]]) { field('email').value = 'defne@mail.example'; no(body, which); await press(); assert.equal(title(), 'Kodu yaz', JSON.stringify(body)); assert.match(bad(), /Bundan önce/); again(); assert.equal(title(), 'Giriş yap', 'back to where it came from'); }
+    no({ __type: 'UserNotFoundException' }); await press(); assert.equal(title(), 'Giriş yap');
+  } finally { pool.call = call; }
+  q('.gkol-x').onclick(); assert.equal(await r, null); tab.m.clear();
 }
 r = openRoom(start); await settle(); q('.gkol-x').onclick(); assert.equal(await r, null);
 assert.ok(waits.length > 20 && waits.every((ms) => ms <= 20000), 'every question is given up');

@@ -101,7 +101,8 @@ resource "aws_cloudwatch_metric_alarm" "few_day" {
   alarm_actions       = [aws_sns_topic.warn.arn]
 }
 
-# Every one of an hour's sign-ins fails: the function is broken and nobody gets in, or nobody but one who asks too often has tried.
+# Every one of an hour's sign-ins fails: the function is broken and nobody gets in, or nobody but one who asks too often has tried. Not by
+# how often it ran: it runs for a sign-up's mails too, and those go well.
 resource "aws_cloudwatch_metric_alarm" "few_all" {
   alarm_name          = "${var.name}-few-all"
   alarm_description   = "Every sign-in of the last hour was turned away before its code was sent: the function that counts them may be broken, then nobody can sign in. Its log says so (/aws/lambda/${var.name}-few). See docs/arch/online-server.md, Who may sign up."
@@ -113,17 +114,17 @@ resource "aws_cloudwatch_metric_alarm" "few_all" {
   metric_query {
     id          = "all"
     label       = "Errors, when nothing else came of it"
-    expression  = "IF(errors >= calls, errors, 0)"
+    expression  = "IF(FILL(counted, 0) == 0, FILL(errors, 0), 0)"
     return_data = true
   }
   dynamic "metric_query" {
-    for_each = { errors = "Errors", calls = "Invocations" }
+    for_each = { errors = "Errors", counted = "Counted" }
     content {
       id = metric_query.key
       metric {
-        namespace   = "AWS/Lambda"
+        namespace   = metric_query.key == "errors" ? "AWS/Lambda" : var.name
         metric_name = metric_query.value
-        dimensions  = { FunctionName = aws_lambda_function.few.function_name }
+        dimensions  = metric_query.key == "errors" ? { FunctionName = aws_lambda_function.few.function_name } : {}
         stat        = "Sum"
         period      = 3600
       }

@@ -2835,7 +2835,7 @@ export const texts = {
   'İsmin değiştirilemedi.': 'Your name was not changed.',
   'Çok fazla deneme oldu. Biraz sonra yeniden dene.': 'Too many tries. Try again in a while.',
   'Bu adrese bugün gönderilebilecek giriş kodlarının hepsi istendi. Yarın yeniden dene.': 'All the sign-in codes this address can get today have been asked for. Try again tomorrow.',
-  'Daha önce gelen bir kod varsa onu deneyebilirsin.': 'If an earlier code has arrived, you can try that one.',
+  'Bundan önce gelen son kod hâlâ geçerli olabilir, onu dene.': 'The last code that came before this may still work: try that one.',
   'Üyelik sistemi şu an çalışmıyor. Sorun bağlantında değil. Biraz sonra yeniden dene.': 'The membership system is not working right now. Your connection is not the problem. Try again in a while.',
   'Oda sunucusuna ulaşılamıyor. İnternet bağlantını denetle, biraz sonra yeniden dene.': 'The room server cannot be reached. Check your internet connection and try again in a while.',
   'Üyelik için e-posta adresin, ismin ve kayıt tarihin Amazon Web Services’in Frankfurt’taki sunucularında saklanır. E-postan yalnız giriş kodu göndermek için kullanılır, odadakiler onu görmez. Kaç giriş kodu istendiği, e-posta adresinden üretilen bir özetle birlikte birkaç gün tutulur, üyeliğini silsen de.': 'For your membership, your e-mail address, your name and the day you signed up are kept on Amazon Web Services’ servers in Frankfurt. Your e-mail is used only to send the sign-in code; the others in the room do not see it. How many sign-in codes were asked for is kept for a few days with a fingerprint made from your e-mail address, even if you delete your membership.',
