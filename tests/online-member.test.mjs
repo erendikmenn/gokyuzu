@@ -215,7 +215,10 @@ assert.equal(document.activeElement, q('.gkol-go')); assert.equal(q('.gkol-go').
   const tabs = () => q('.gkol-tabs').querySelectorAll('button'), call = pool.call; r = openRoom(start); await settle(); tabs()[1].onclick(); field('email').value = 'Derya@mail.example';
   const first = press(); tabs()[0].onclick(); assert.equal(q('.gkol-go').disabled, true, 'pressed while it waits'); await first; assert.equal(title(), 'Kodu yaz'); const good = last().code;
   q('.gkol-foot .gkol-link').onclick(); assert.equal(title(), 'Giriş yap'); pool.call = (w, b) => (/InitiateAuth/.test(w) ? { status: 400, body: { __type: 'UserLambdaValidationException', message: 'CustomMessage failed with error slow today.' } } : call(w, b));
-  try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Yarın yeniden dene\. Bundan önce gelen son kod/); field('code').value = good; await press(); assert.equal(title(), 'Oda aç');
+  try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Yarın yeniden dene\. Bundan önce gelen son kod/); field('code').value = good;
+  // and the right code while the address is locked, after wrong ones: kept, and said so
+  for (const message of ['Too many invalid credentials attempts. User temporarily locked. Please try again after few seconds.', 'Password attempts exceeded']) { pool.call = (w, b) => (/Respond/.test(w) ? { status: 400, body: { __type: 'NotAuthorizedException', message } } : call(w, b)); try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Biraz sonra yeniden dene\. Kodun hâlâ geçerli olabilir/); assert.equal(field('code').value, good); }
+  await press(); assert.equal(title(), 'Oda aç');
   q('.gkol-x').onclick(); assert.equal(await r, null);
 }
 {      // only to the code that is on its way, and only to the address it went to; and not while a code is being looked at

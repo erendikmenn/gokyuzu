@@ -80,7 +80,7 @@ function ask(m, trouble, why) {
         if (err.why === 'taken') { step = 'in'; draw(whyText('taken')); return; }
         const text = whyText(err.why === 'line' ? 'silent' : err.why);
         if (step !== 'code' && m.waiting === to.toLowerCase() && ['today', 'slow', 'ours', 'line', 'closed', 'unfinished'].includes(err.why)) { from = step; step = 'code'; draw(`${text} ${$t('Bundan önce gelen son kod hâlâ geçerli olabilir, onu dene.')}`); return; }      // (the last one may still be good)
-        bad.textContent = text; busy = go.disabled = false; go.textContent = label();
+        bad.textContent = step === 'code' && err.why === 'slow' ? `${text} ${$t('Kodun hâlâ geçerli olabilir, yenisini istemeden önce onu dene.')}` : text; busy = go.disabled = false; go.textContent = label();
       }
     };
     draw(why && whyText(why));

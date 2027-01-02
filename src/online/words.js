@@ -108,7 +108,7 @@ export function whyText(why) {
 }
 /** What is kept of a member, for the sign-up window. */
 export const memberText = () => [
-  $t('Üyelik için e-posta adresin, ismin ve kayıt tarihin Amazon Web Services’in Frankfurt’taki sunucularında saklanır. E-postan yalnız giriş kodu göndermek için kullanılır, odadakiler onu görmez. Kaç giriş kodu istendiği, e-posta adresinden üretilen bir özetle birlikte birkaç gün tutulur, üyeliğini silsen de. Başkası senin adına kod isteyip girişini engellerse ve sınırını yükseltirsek bu özet 90 gün kadar kalır.'),
+  $t('Üyelik için e-posta adresin, ismin ve kayıt tarihin Amazon Web Services’in Frankfurt’taki sunucularında saklanır. E-postan yalnız giriş kodu göndermek için kullanılır, odadakiler onu görmez. Kaç giriş kodu istendiği, e-posta adresinden üretilen bir özetle birlikte birkaç gün tutulur, üyeliğini silsen de. Başkası senin adresine durmadan kod isteyip girişini engellerse ve kod sınırını yükseltirsek bu özet 90 güne kadar kalır.'),
   $t('Online uçarken bağlantını iyileştirmek için ismin, üye numaran, uçağın, uçuş türün, haritan, yaklaşık şehrin, internet sağlayıcın, tarayıcın ve cihaz türün, hangi odada ne zaman uçtuğun, kare hızın, gecikmen ve bağlantı kopmaların kaydedilir. E-postan ve IP adresin bu kayıtlara yazılmaz. Kayıtlar en geç 35 gün içinde silinir.'),
   $t('Üyeliğini oda penceresindeki “Üyeliği sil” ile istediğin an silebilirsin: e-postan ve ismin üyelikten hemen silinir, bağlantı kayıtlarındaki ismin en geç 35 gün içinde.'),
   $t('Her üyelik işleminde (kayıt, giriş, girişin kendiliğinden yenilenmesi, isim değiştirme, çıkış ve silme) Amazon, IP adresini, tarayıcını ve üye numaranı kendi güvenlik kaydında 90 gün tutar. Üyeliğini silsen de bu kayıt süresi dolana kadar kalır.'),
