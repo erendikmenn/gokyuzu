@@ -52,8 +52,8 @@ try {
   // an old file that cannot be read goes too; a server that stops says so of everybody on it; somebody who keeps knocking is written down a few times only
   rmSync(join(dir, 'summary.jsonl')); mkdirSync(join(dir, 'summary.jsonl')); writeFileSync(join(dir, '2026-10-02.jsonl'), '{}\n'); const said = console.error; console.error = () => {};
   const log2 = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-21T10:00:00Z') }); await log2.ready; console.error = said; assert.ok(!readdirSync(dir).includes('2026-10-02.jsonl'));
-  const c2 = { ip: ADDRESS }; log2.opened(c2, { headers: {} }); for (let i = 0; i < 500; i++) log2.event('refused', c2, { why: 'gone' }); log2.event('enter', c2, { room: 'r', player: 'p' }); log2.close();
-  const end = readLines(join(dir, '2026-12-21.jsonl')); assert.equal(end.filter((l) => l.type === 'refused').length, 20); assert.equal(end.find((l) => l.type === 'closed').code, 1012);
+  const c2 = { ip: ADDRESS }; log2.opened(c2, { headers: {} }); for (let i = 0; i < 500; i++) log2.event('refused', c2, { why: 'gone' }); const c3 = { ip: '203.0.113.8' }; log2.opened(c3, { headers: {} }); for (let i = 0; i < 500; i++) log2.event('struck', c3, {}); log2.event('enter', c2, { room: 'r', player: 'p' }); log2.close();
+  const end = readLines(join(dir, '2026-12-21.jsonl')); assert.equal(end.filter((l) => l.type === 'refused').length, 20); assert.equal(end.filter((l) => l.type === 'struck').length, 20); assert.equal(end.find((l) => l.type === 'closed').code, 1012);
 } finally { rmSync(dir, { recursive: true }); }
 
 // ---- the page's own numbers over ten seconds, on a display of 60 and of 144 pictures a second

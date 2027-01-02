@@ -103,7 +103,7 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
   }
   const clock = setInterval(everyone, everyMs), writing = setInterval(flush, 1000), cleaning = setInterval(tidy, TIDY_MS); for (const t of [clock, writing, cleaning]) t.unref();
   const ready = write ? null : tidy();
-  const refused = new Map(); let minute = -1;      // address → how often in this minute (in memory only): somebody who keeps knocking does not fill the disk
+  const refused = new Map(); let minute = -1;      // address → how often it was turned away or put out in this minute (in memory only): somebody who keeps knocking does not fill the disk
   const knocks = (ip) => { const m = Math.floor(performance.now() / 60000); if (m !== minute) { minute = m; refused.clear(); } const n = (refused.get(ip) || 0) + 1; if (refused.size < 10000) refused.set(ip, n); return n; };
   function gone(conn, c, code) { line(c, conn); conns.delete(conn); if (c.inside) put({ type: 'closed', session: c.session, code, secs: Math.round((performance.now() - c.since) / 1000) }); }
 
@@ -117,7 +117,7 @@ export function createLog({ dir, place = () => null, keepDays = KEEP_DAYS, now =
     event(type, conn, details) {
       const c = conns.get(conn); if (!c) return;
       if (type === 'enter') { c.inside = true; details = { ...details, room: short(details.room), player: short(details.player), ...c.from }; }
-      if (type === 'refused' && knocks(conn.ip) > REFUSED) return;
+      if ((type === 'refused' || type === 'struck') && knocks(conn.ip) > REFUSED) return;
       if (type === 'refused') details = { ...details, ...c.from };
       put({ type, session: c.session, ...details });
     },
