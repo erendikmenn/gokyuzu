@@ -11,7 +11,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { join } from 'node:path';
 
-export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20, DAY_MAX = 300e6;
+export const KEEP_DAYS = 30, LINE_MS = 10000, TIDY_MS = 3600000, LOOP_MS = 10, REFUSED = 20, DAY_MAX = 450e6;
 const FILE = /^(\d{4}-\d\d-\d\d)\.jsonl$/;
 export const at = (list, p) => { if (!list.length) return null; const s = [...list].sort((a, b) => a - b); return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))] * 100) / 100; };
 

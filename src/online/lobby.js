@@ -96,7 +96,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
           bad.classList.add('gkol-good'); bad.textContent = $t('Üyeliğin silindi.'); goBtn.textContent = $t('Kapat'); goBtn.focus({ preventScroll: true });
         } catch (e) {
           if (!members.now) { finish({ out: 'not-deleted' }); return; }
-          busy = false; sure = 0; drop.textContent = name; drop.setAttribute('aria-disabled', 'false'); bad.textContent = whyText(e.why === 'line' ? 'silent' : e.why);
+          busy = false; sure = 0; drop.textContent = name; drop.setAttribute('aria-disabled', 'false'); bad.textContent = whyText({ line: 'silent', 'old-code': 'not-deleted' }[e.why] || e.why);
         }
       });
       form.onkeydown = (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };

@@ -147,7 +147,7 @@ resource "aws_wafv2_web_acl" "members" {
   }
 }
 
-# In ten minutes. A school or a mobile network is one address: some thirty new members from it, and a hundred signing in (two calls each).
+# In ten minutes. A school or a mobile network is one address: some thirty new members from it, and sixty who sign in or up.
 # `codes` is for the calls that send a member's sign-in code, known by their body: everybody may have one sent to any member, and thousands a
 # day would use up the mails the whole account may send (watch.tf, sends). A renewal and a code typed in are not among them.
 # The last rule is for all the page's other calls: Amazon allows so many a second for all the account's pools together, and what WAF turns

@@ -29,7 +29,7 @@ resource "aws_cloudwatch_metric_alarm" "silent" {
 # (boot.sh says so; nothing is said while all is well)
 resource "aws_cloudwatch_metric_alarm" "trouble" {
   alarm_name          = "${var.name}-trouble"
-  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket, or a new machine could not read those it took back (what it could not read is in the bucket under logs/journal/unread-...). journalctl -u online -u online-minute on the machine says which."
+  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket, or a new machine could not read those it took back (today's and yesterday's are in the bucket under logs/journal/unread-...). journalctl -u online -u online-minute on the machine says which."
   namespace           = var.name
   metric_name         = "Trouble"
   statistic           = "Sum"
@@ -97,20 +97,21 @@ resource "aws_cloudwatch_metric_alarm" "complaints_many" {
   treat_missing_data  = "ignore"
   alarm_actions       = [aws_sns_topic.warn.arn]
 }
-# Somebody who has codes sent to addresses that exist: nothing comes back, and the account's mails of the day (50,000 in January 2027) are
-# used up for every project in it.
+# Somebody who has codes sent to addresses that exist: nothing comes back, and the account's mails of the day are
+# used up for every project in it. The second one stops all codes by itself, before they are (its name is one stop.mjs knows, mail.tf).
 resource "aws_cloudwatch_metric_alarm" "sends" {
-  alarm_name          = "${var.name}-sends"
-  alarm_description   = "The account sent more than 5,000 mails in a day. If it is the codes: tools/online/signups.mjs close, and if they go on, close all. See docs/arch/online-server.md, Who may sign up."
+  for_each            = { sends = { most = 5000, stop = false }, codes-all-sends = { most = 25000, stop = true } }
+  alarm_name          = "${var.name}-${each.key}"
+  alarm_description   = each.value.stop ? "The account sent more than 25,000 mails in a day: no code is sent any more, so members cannot sign in (whoever is signed in stays so). See docs/arch/online-server.md, Who may sign up." : "The account sent more than 5,000 mails in a day. If it is the codes: tools/online/signups.mjs close, and if they go on, close all. See docs/arch/online-server.md, Who may sign up."
   namespace           = "AWS/SES"
   metric_name         = "Send"
   statistic           = "Sum"
   period              = 86400
   evaluation_periods  = 1
-  threshold           = 5000
+  threshold           = each.value.most
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.warn.arn]
+  alarm_actions       = concat(each.value.stop ? [aws_lambda_function.mail["stop"].arn] : [], [aws_sns_topic.warn.arn])
 }
 
 # The budget below sees nothing until the tag is counted. It can be switched on only when the billing side has heard of it, up to a day

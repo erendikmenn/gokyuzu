@@ -83,7 +83,7 @@ resource "aws_lambda_permission" "count" {
 # Stops when too many came back both as a number and as a share of it and what arrived: Amazon looks at the share, at 5 % of the account's mail,
 # and a few among few say nothing. What was only sent is not in that share: mails held back or still under way would hide the others.
 # `half` and `lost` only warn. `all-hour` and `all-day` stop every code, the members' too. They count only sign-in codes that came back, which
-# went to addresses somebody proved and then let bounce (each once: Amazon writes to none of them again): made-up addresses close signing up
+# went to addresses somebody proved (the pool refuses a sign-in to any other before it sends a code: tried) and then let bounce (each once: Amazon writes to none of them again): made-up addresses close signing up
 # and nothing more, however many they are. Amazon looks at the account from 5 % on and may stop its mail, the other projects' with it, at 10 %.
 locals {
   codes = {

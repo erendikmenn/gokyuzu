@@ -16,7 +16,7 @@ export function counts({ eventType, bounce, complaint, mail }) {
 
 /** A sign-in's code, not a sign-up's: by its subject (members.tf), which may come as it is or encoded for the mail's head. */
 export function signIn(mail) {
-  const plain = String(mail?.commonHeaders?.subject ?? '').replace(/\?=\s+=\?/g, '?==?').replace(/=\?utf-8\?([bq])\?([^?]*)\?=/gi, (_, how, text) => (how.toLowerCase() === 'b' ? Buffer.from(text, 'base64').toString('latin1') : text.replaceAll('_', ' ').replace(/=2D/gi, '-')));
+  const plain = String(mail?.commonHeaders?.subject ?? '').replace(/\?=\s+=\?/g, '?==?').replace(/=\?utf-8\?([bq])\?([^?]*)\?=/gi, (_, how, text) => (how.toLowerCase() === 'b' ? Buffer.from(text, 'base64').toString('latin1') : text.replaceAll('_', ' ').replace(/=([0-9a-f]{2})/gi, (_x, n) => String.fromCharCode(parseInt(n, 16)))));
   return plain.includes('sign-in');
 }
 
