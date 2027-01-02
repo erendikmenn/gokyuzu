@@ -97,6 +97,45 @@ resource "aws_wafv2_web_acl" "members" {
       }
     }
   }
+  # Nothing, until too many codes came back (mail.tf).
+  rule {
+    name     = "stopped"
+    priority = length(local.asks) + 1
+    action {
+      block {
+        custom_response {
+          response_code            = 429
+          custom_response_body_key = "stopped"
+          response_header {
+            name  = "Access-Control-Allow-Origin"
+            value = "*"
+          }
+        }
+      }
+    }
+    statement {
+      regex_pattern_set_reference_statement {
+        arn = aws_wafv2_regex_pattern_set.stopped.arn
+        field_to_match {
+          single_header { name = "x-amz-target" }
+        }
+        text_transformation {
+          priority = 0
+          type     = "LOWERCASE"
+        }
+      }
+    }
+    visibility_config {
+      metric_name                = "${var.name}-stopped"
+      cloudwatch_metrics_enabled = true
+      sampled_requests_enabled   = false
+    }
+  }
+  custom_response_body { # (the pool passes on the message alone, under a name of its own)
+    key          = "stopped"
+    content_type = "APPLICATION_JSON"
+    content      = jsonencode({ __type = "SignUpsStoppedException", message = "stopped" })
+  }
   custom_response_body {
     key          = "slow"
     content_type = "APPLICATION_JSON"
@@ -116,8 +155,8 @@ resource "aws_wafv2_web_acl" "members" {
 # mail that comes back counts against the whole account (mail.tf).
 locals {
   asks = [
-    { name = "mail", by = "IP", what = "signup|resendconfirmationcode|updateuserattributes", limit = 30 },
-    { name = "mail-all", by = "CONSTANT", what = "signup|resendconfirmationcode|updateuserattributes", limit = var.signups },
+    { name = "mail", by = "IP", what = local.mails, limit = 30 },
+    { name = "mail-all", by = "CONSTANT", what = local.mails, limit = var.signups },
     { name = "sign-in", by = "IP", what = "initiateauth|respondtoauthchallenge|confirmsignup|revoketoken|deleteuser", limit = 200 },
   ]
 }
@@ -125,6 +164,22 @@ locals {
 resource "aws_wafv2_web_acl_association" "members" {
   resource_arn = aws_cognito_user_pool.members.arn
   web_acl_arn  = aws_wafv2_web_acl.members.arn
+}
+
+# Signing up is closed for everybody while this one is over its limit, also when a few addresses do it on purpose.
+resource "aws_cloudwatch_metric_alarm" "crowded" {
+  alarm_name          = "${var.name}-crowded"
+  alarm_description   = "Sign-ups were turned away because there were too many from everywhere together (signups). See docs/arch/online-server.md, Who may sign up."
+  namespace           = "AWS/WAFV2"
+  metric_name         = "BlockedRequests"
+  dimensions          = { WebACL = aws_wafv2_web_acl.members.name, Region = var.region, Rule = "${var.name}-mail-all" }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
 }
 
 # More new members in a day than the game has had so far: somebody makes them up, or it is time to raise `signups` and this.

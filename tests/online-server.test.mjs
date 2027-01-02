@@ -85,6 +85,18 @@ c.leave(); mid.close();
   let tries = 0; small.on('upgrade', () => tries++); [...lines][0].destroy(); await until(() => tries >= 2, 'tried more than once'); assert.equal(x.link, 'off'); y.leave(); await until(() => x.link === 'on', 'in again'); assert.equal(x.room, xw.room); x.leave(); one.close?.(); small.close(); for (const s of lines) s.destroy();
 }
 
+// ---- tried in vain to the end: what was in the way is said, not the line that was there all the time
+{
+  const small = http.createServer(), lines = new Set(), one = attachOnline(small, { limits: { ...LIMITS, rooms: 1 }, verify: async (s) => ({ id: s, name: s }) }); small.on('connection', (s) => { lines.add(s); s.on('close', () => lines.delete(s)); }); small.listen(0, '127.0.0.1'); await once(small, 'listening');
+  const at = `ws://127.0.0.1:${small.address().port}/online`, quick = { url: at, WebSocket, retry: [20], most: 4 }, make = { create: { map: 'ist', night: true, spawn: 'x' } }; let slow = null;
+  const who = (name) => ({ aircraft: 'f16', mode: 'unarmed', token: null, session: async () => { if (slow) throw Object.assign(new Error('x'), { why: slow }); return name; } }), cut = () => { for (const s of lines) s.destroy(); };
+  const x = createClient(quick), xw = await x.enter({ ...who('ece'), ...make }); one.rooms.forget(xw.room); const y = createClient({ url: at, WebSocket }); await y.enter({ ...who('can'), ...make }); [...lines][0].destroy();
+  await until(() => x.link === 'over', 'given up'); assert.equal(x.why, 'busy'); y.leave();
+  for (const [w, said] of [['slow', 'slow'], ['line', 'lost']]) { const z = createClient(quick); await z.enter({ ...who(`z${w}`), ...make }); slow = w; cut(); await until(() => z.link === 'over', 'given up'); assert.equal(z.why, said); await assert.rejects(z.again(), { why: w === 'slow' ? 'slow' : 'silent' }); slow = null; one.rooms.forget(z.room); }
+  { const z = createClient({ ...quick, retry: [60], most: 6 }); await z.enter({ ...who('zz'), ...make }); slow = 'slow'; cut(); await new Promise((r) => setTimeout(r, 150)); slow = 'line'; await until(() => z.link === 'over', 'given up'); assert.equal(z.why, 'lost', 'the newest reason'); slow = null; }
+  one.close(); small.close(); cut();
+}
+
 // ---- a locked room: the line drops, the server is started again, somebody is sent away
 {
   const enter = { aircraft: 'f16', mode: 'unarmed', token: null, key: null }, host = createClient({ url, WebSocket }), guest = createClient({ url, WebSocket }), make = { map: 'ist', night: false, spawn: 'x' };
@@ -141,6 +153,7 @@ const quick = http.createServer((q, r) => { rooms2.handle(q, r); }), rooms2 = at
 quick.listen(0, '127.0.0.1'); await once(quick, 'listening'); const at2 = `127.0.0.1:${quick.address().port}`;
 const idle = await line(`ws://${at2}/online`); await until(() => idle.readyState === 3, 'one that never enters is put out');
 const mute = await line(`ws://${at2}/online`, { autoPong: false }); mute.send(entry({ create: { map: 'sf', night: false, spawn: 'x' } })); await until(() => mute.texts, 'in'); await until(() => mute.readyState === 3, 'one that gives no sign is put out');
+{ const still = await line(`ws://${at2}/online`); still.send(entry({ create: { map: 'sf', night: false, spawn: 'x' } })); await until(() => still.texts, 'in'); await new Promise((r) => setTimeout(r, 700)); assert.equal(still.readyState, 1, 'a tab at the back sends nothing, and its browser answers for it'); still.terminate(); }
 assert.equal((await fetch(`http://${at2}/online`, { headers: { Origin: 'https://evil.example' } })).status, 403);
 let steps = 0; const step = rooms2.rooms.tick; rooms2.rooms.tick = () => { steps++; step(); };
 await until(() => steps > 2, 'the clock runs'); rooms2.close(); const n1 = steps; await new Promise((r) => setTimeout(r, 80)); assert.equal(steps, n1, 'and stops'); quick.close();

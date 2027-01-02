@@ -147,14 +147,16 @@ cat > /usr/local/bin/online-keep <<'C'
 #!/bin/bash
 export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
 T=$(mktemp -d)
+BAD=0; put() { aws s3 cp "$1" "$2" --only-show-errors || BAD=1; }
 own() { timeout 60 runuser -u online -- "$@"; }      # (that user's files: root follows no link there)
 DAYS=$(date -u +%F); [ "$(date -u +%H)" != 00 ] || DAYS="$DAYS $(date -u -d yesterday +%F)"
-for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; own test -f "$F" && own gzip -c "$F" > "$T/day" && aws s3 cp "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" --only-show-errors; done
-S=/var/lib/online/log/summary.jsonl; own test -f $S && own cat $S > "$T/summary" && aws s3 cp "$T/summary" "s3://${bucket}/logs/summary.jsonl" --only-show-errors
-timeout 120 aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --no-follow-symlinks --exclude '*.lock' --only-show-errors
+for d in $DAYS; do F=/var/lib/online/log/$d.jsonl; own test -f "$F" && { own gzip -c "$F" > "$T/day" && put "$T/day" "s3://${bucket}/logs/days/$d.jsonl.gz" || BAD=1; }; done
+S=/var/lib/online/log/summary.jsonl; own test -f $S && { own cat $S > "$T/summary" && put "$T/summary" "s3://${bucket}/logs/summary.jsonl" || BAD=1; }
+timeout 120 aws s3 sync /var/lib/caddy/ "s3://${bucket}/certificate/" --no-follow-symlinks --exclude '*.lock' --exclude '.bash*' --only-show-errors || BAD=1
 # (not Caddy's: it may name visitors' addresses)
-[ "$${1:-}" != journal ] || { journalctl -u online -n 2000 --no-pager | gzip > "$T/journal" && aws s3 cp "$T/journal" "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz" --only-show-errors; }
+[ "$${1:-}" != journal ] || { journalctl -u online -n 2000 --no-pager | gzip > "$T/journal"; put "$T/journal" "s3://${bucket}/logs/journal/$(date -u +%Y%m%d-%H%M%S).txt.gz"; }
 rm -f "$T/day" "$T/summary" "$T/journal"; rmdir "$T"
+exit $BAD
 C
 cat > /usr/local/bin/online-minute <<'C'
 #!/bin/bash
@@ -179,7 +181,11 @@ else
     aws autoscaling set-instance-health --health-status Unhealthy --instance-id "$(curl -sf -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id)"
   fi
 fi
-[ $((10#$(date +%M) % 15)) != 0 ] || /usr/local/bin/online-keep
+# Said only when there is something to say: the program ended by itself and was started again (every room was lost), or the measurements
+# were not put away.
+trouble() { aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Trouble --value 1 && echo "trouble: $1" >&2; }
+N=$(systemctl show online -p NRestarts --value); { [ "$${N:-0}" -le "$(cat /run/online-restarts 2>/dev/null || echo 0)" ] || trouble restarted; } && echo "$${N:-0}" > /run/online-restarts      # (not told: tried again in a minute)
+[ $((10#$(date +%M) % 15)) != 0 ] || /usr/local/bin/online-keep || trouble "not kept"
 C
 # Once a week, when nobody flies: what was updated under the running system is started.
 cat > /usr/local/bin/online-rest <<'C'

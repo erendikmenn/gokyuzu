@@ -7,9 +7,9 @@ import { createMembers } from '../src/online/member.js';
 import { createVerifier } from '../infra/online/auth.mjs';
 
 const POOL = 'https://pool.example/', ISSUER = `${POOL}p`, why = async (p) => { try { await p; } catch (e) { return e.why; } return 'nothing'; };
-let t = Date.now(), cut = false, slow = false;
+let t = Date.now(), cut = false, slow = false, closed = false;
 const pool = fakePool({ issuer: ISSUER, now: () => t });
-const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); if (slow) return { ok: false, status: 429, text: async () => '{"__type":"TooManyRequestsException","message":"slow"}' }; const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, text: async () => JSON.stringify(r.body) }; };
+const poolFetch = async (url, o) => { if (cut) throw new Error('no line'); if (slow) return { ok: false, status: 429, text: async () => '{"__type":"ForbiddenException","message":"slow"}' }; if (closed && /\.(SignUp|ResendConfirmationCode|UpdateUserAttributes)$/.test(o.headers['X-Amz-Target'])) return { ok: false, status: 429, text: async () => '{"__type":"ForbiddenException","message":"stopped"}' }; const r = pool.call(o.headers['X-Amz-Target'], JSON.parse(o.body)); return { ok: r.status === 200, text: async () => JSON.stringify(r.body) }; };
 const shelf = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
 const store = shelf(), make = (o) => createMembers({ url: POOL, client: 'app', fetch: poolFetch, store, now: () => t, ...o }), last = () => pool.mails.at(-1);
 const verify = createVerifier({ issuer: ISSUER, client: 'app', fetch: async () => ({ ok: true, json: async () => pool.keys() }), now: () => t });
@@ -40,6 +40,13 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
 {      // the codes' mails are stopped: said both times, although the first try has made the account
   let stopped = true; const s = make({ store: shelf(), fetch: async (u, o) => { const a = await poolFetch(u, o); return stopped && /SignUp|Resend/.test(o.headers['X-Amz-Target']) && a.ok ? { ok: false, status: 400, text: async () => '{"__type":"CodeDeliveryFailureException"}' } : a; } });
   assert.equal(await why(s.join('dur@mail.example', 'Dur')), 'mail'); assert.equal(await why(s.join('dur@mail.example', 'Dur')), 'mail'); stopped = false; assert.equal(await why(s.join('dur@mail.example', 'Dur')), 'nothing');
+}
+{      // nobody new for now (WAF, infra/online/terraform/mail.tf): said as what it is, and members still sign in
+  const s = make({ store: shelf() }); await make({ store: shelf() }).join('yarim@mail.example', 'Yarim'); closed = true;
+  assert.equal(await why(s.join('yeni@mail.example', 'Yeni')), 'closed'); assert.equal(await why(s.join('yarim@mail.example', 'Yarim')), 'closed'); assert.equal(await why(s.signIn('yarim@mail.example')), 'unfinished');
+  await s.signIn('can@mail.example'); assert.equal(await s.code(last().code), true); assert.equal(await why(s.rename('Can B')), 'closed'); assert.deepEqual(s.now, { name: 'Can' }); assert.ok(await s.session()); closed = false;
+  const half = make({ store: shelf(), fetch: async (u, o) => { closed = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { closed = false; } } }); assert.equal(await why(half.join('yarim@mail.example', 'Yarim')), 'closed', 'between the two calls');
+  const busy = make({ store: shelf(), fetch: async (u, o) => { slow = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { slow = false; } } }); assert.equal(await why(busy.signIn('yarim@mail.example')), 'slow');
 }
 // ---- signed out, ended from afar, deleted
 back.signOut(); assert.equal(back.now, null); assert.equal(await back.session(), null);
@@ -118,7 +125,7 @@ let r = enterRoom({ room: 'r'.repeat(22), loader: null }); await settle();
 assert.equal(title(), 'Üye ol'); assert.deepEqual(sockets, [], 'no line to the rooms before signing in');
 await press(); assert.match(bad(), /E-posta|e-posta/); field('email').value = 'ece@mail.example'; await press(); assert.match(bad(), /Bir isim yaz/);
 field('nickname').value = 'siktir'; await press(); assert.match(bad(), /Bu ismi kullanamazsın/);
-field('nickname').value = 'Ece'; await press(); assert.equal(title(), 'Kodu yaz'); assert.match(win().textContent, /ece@mail\.example/);
+field('nickname').value = 'Ece'; await press(); assert.equal(title(), 'Kodu yaz'); assert.match(win().textContent, /ece@mail\.example.*Adres doğru mu\?/);
 waits.length = 0; field('code').value = '123456'; await press(); assert.deepEqual(waits, [20000], 'the function behind the first code takes its time'); assert.match(bad(), /Kod yanlış/);
 field('code').value = last().code; await press(); assert.equal(title(), 'Odaya katıl', 'the invitation goes on where it was');
 assert.equal(q('input').value, 'Ece'); q('input').value = 'Ece Su'; await press(); const e = await r;
@@ -128,7 +135,10 @@ r = openRoom(start); await settle(); assert.equal(title(), 'Oda aç'); assert.do
 const good = pool.refresh.size; assert.ok(good); pool.refresh.clear(); t += 7200e3; sent.length = 0; await press();
 assert.equal(title(), 'Giriş yap'); assert.match(bad(), /süresi doldu/);
 field('email').value = 'yok@mail.example'; await press(); assert.match(bad(), /üyelik yok/);
-field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç'); await press(); (await r).leave();
+field('email').value = 'ece@mail.example'; await press(); field('code').value = last().code; waits.length = 0; await press(); assert.equal(waits[0], 20000, 'and behind this one'); assert.equal(title(), 'Oda aç'); await press(); (await r).leave();
+// the new name is refused, not the room: said so, and the old one still flies
+r = openRoom(start); await settle(); { const had = q('input').value; q('input').value = 'Yeni'; slow = true; await press(); slow = false; assert.match(bad(), /İsmin değiştirilemedi\. Çok fazla deneme/); closed = true; await press(); assert.match(bad(), /isim değiştirilemiyor.*Eski isminle/); assert.equal(q('input').value, had); await press(); closed = false; } (await r).leave();
+r = openRoom(start); await settle(); { const call = pool.call; pool.call = (t, b) => (/UpdateUser/.test(t) ? { status: 400, body: { __type: 'InvalidParameterException', message: 'nickname' } } : call(t, b)); q('input').value = 'Yeni'; await press(); assert.match(bad(), /^Bu ismi kullanamazsın/); pool.call = (t, b) => { const a = call(t, b); if (/UpdateUser/.test(t)) slow = true; return a; }; await press(); slow = false; pool.call = call; assert.match(bad(), /^Çok fazla deneme/, 'the name is the new one already'); await press(); } (await r).leave();
 // the room server refuses a good session: a new one, once, and nobody is signed out
 r = openRoom(start); await settle(); refuse = 1; sent.length = 0; await press(); assert.equal(sent.length, 2); (await r).leave();
 r = openRoom(start); await settle(); refuse = 9; await press(); assert.equal(title(), 'Oda aç'); assert.match(bad(), /girilemedi/); refuse = 0; await press(); (await r).leave();

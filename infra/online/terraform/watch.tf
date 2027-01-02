@@ -26,6 +26,21 @@ resource "aws_cloudwatch_metric_alarm" "silent" {
   ok_actions          = [aws_sns_topic.warn.arn]
 }
 
+# (boot.sh says so; nothing is said while all is well)
+resource "aws_cloudwatch_metric_alarm" "trouble" {
+  alarm_name          = "${var.name}-trouble"
+  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket. journalctl -u online -u online-minute on the machine says which."
+  namespace           = var.name
+  metric_name         = "Trouble"
+  statistic           = "Sum"
+  period              = 1200 # (what is not kept is said every quarter of an hour: one mail while it lasts)
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
 # Mail that comes back: at 5 % Amazon looks at the account, at 10 % it may stop its mail. The rate is the whole account's.
 resource "aws_cloudwatch_metric_alarm" "bounces" {
   alarm_name          = "${var.name}-bounces"
@@ -36,6 +51,20 @@ resource "aws_cloudwatch_metric_alarm" "bounces" {
   period              = 3600
   evaluation_periods  = 1
   threshold           = 0.02
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "ignore"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+# Signing up is closed by now if it was the codes (mail.tf). What may go on is a member who lets their own addresses bounce.
+resource "aws_cloudwatch_metric_alarm" "bounces_many" {
+  alarm_name          = "${var.name}-bounces-many"
+  alarm_description   = "More than 4 % of the account's mail comes back, at 5 % Amazon looks at it. If it is the codes, stop all of them by hand: aws sesv2 put-configuration-set-sending-options --configuration-set-name ${var.name}-codes --no-sending-enabled. See docs/arch/online-server.md, Codes that come back."
+  namespace           = "AWS/SES"
+  metric_name         = "Reputation.BounceRate"
+  statistic           = "Maximum"
+  period              = 3600
+  evaluation_periods  = 1
+  threshold           = 0.04
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "ignore"
   alarm_actions       = [aws_sns_topic.warn.arn]
@@ -52,6 +81,14 @@ resource "aws_cloudwatch_metric_alarm" "complaints" {
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "ignore"
   alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
+# The budget below sees nothing until the tag is counted. It can be switched on only when the billing side has heard of it, up to a day
+# after the first apply of an account.
+resource "aws_ce_cost_allocation_tag" "project" {
+  count   = var.cost_tag ? 1 : 0
+  tag_key = "project"
+  status  = "Active"
 }
 
 # (what always runs is about 95 of the 100: a warning below that would come every month)

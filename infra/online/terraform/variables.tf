@@ -71,7 +71,7 @@ variable "signups" {
 variable "bounces" {
   type        = object({ hour = number, day = number })
   default     = { hour = 15, day = 25 }
-  description = "Codes that come back: more than these, and the pool sends no mail until somebody turns it on again (mail.tf)."
+  description = "Codes that come back: more than these, when they are also 5 % (4 % in a day) of those and the ones that arrived, and nobody can sign up until somebody opens it again (mail.tf)."
 }
 variable "log_days" {
   type    = number
@@ -81,6 +81,11 @@ variable "mail" {
   type        = string
   sensitive   = true
   description = "Where warnings go (spending, a server that does not answer)."
+}
+variable "cost_tag" {
+  type        = bool
+  default     = false
+  description = "Count the costs by the tag `project`, for the budget: true from a day after the first apply (watch.tf)."
 }
 variable "budget_usd" {
   type    = number

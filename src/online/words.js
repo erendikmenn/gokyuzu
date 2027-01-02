@@ -15,7 +15,7 @@ const CSS = `
 .gkol header{padding:20px 24px 16px;background:linear-gradient(118deg,#233e58,#132437 58%,#1f2e3a);border-bottom:1px solid #334356}
 .gkol header small,.gkol legend{display:block;color:#71eddf;font:700 11px/1.2 var(--gk-mono);letter-spacing:1.4px}
 .gkol h2{font-size:34px;letter-spacing:-1px;line-height:1.05;margin:6px 0 6px;font-weight:850}
-.gkol p{margin:0;font-size:14px;color:#cfdde9}
+.gkol p{margin:0;overflow-wrap:anywhere;font-size:14px;color:#cfdde9}
 .gkol .gkol-x{position:absolute;top:12px;right:14px;background:#0c1826b8;border-radius:50%;font-size:22px;width:44px;height:44px;line-height:1}
 .gkol form{padding:18px 24px 22px;display:grid;gap:15px}
 .gkol fieldset{border:0;margin:0;padding:0;min-width:0}
@@ -34,7 +34,7 @@ const CSS = `
 .gkol .gkol-fire{margin-top:3px;color:#ffd2b3}
 .gkol .gkol-go{border-radius:12px;background:linear-gradient(105deg,#ff7143,#ffae57);color:#111924;padding:13px 18px;font-size:18px;font-weight:800}
 .gkol .gkol-go:disabled{background:#4a5564;color:#cfdde9;cursor:default}
-@media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol .gkol-foot{margin:0 -18px -14px;padding:8px 18px 10px}.gkol-wide{grid-column:1/-1}}
+@media(max-height:560px){.gkol{width:min(820px,96vw)}.gkol header{padding:11px 18px}.gkol h2{font-size:24px;margin:2px 0}.gkol form{padding:11px 18px 14px;gap:10px;grid-template-columns:1fr 1fr}.gkol .gkol-foot{margin:0 -18px -14px;padding:8px 18px 10px;display:flex;flex-wrap:wrap}.gkol .gkol-bad{flex:1 0 100%}.gkol .gkol-go{flex:1}.gkol-wide{grid-column:1/-1}}
 `;
 /** The window of the lobby and of the door: run(setUp, dialog) shows it until finish(result). Its keys are not the game's. */
 export function lobbyDialog() {
@@ -97,6 +97,8 @@ export function whyText(why) {
     case 'code': return $t('Kod yanlış. E-postandaki kodu yeniden yaz.');
     case 'old-code': return $t('Kodun süresi doldu. Yeni kod iste.');
     case 'slow': return $t('Çok fazla deneme oldu. Biraz sonra yeniden dene.');
+    case 'closed': return $t('Şu an yeni üye alınamıyor. Daha sonra yeniden dene. Üyeysen giriş yapabilirsin.');
+    case 'unfinished': return $t('Üyeliğin henüz tamamlanmadı ve şu an yeni kod gönderilemiyor. Daha sonra yeniden dene.');
     case 'outside': return $t('Bu odaya yalnız aynı ev ağından girilir. Aynı Wi-Fi’ye bağlan, VPN açıksa kapat.');
     case 'lost': case 'silent': return roomsAt() ? $t('Oda sunucusuna ulaşılamıyor. İnternet bağlantını denetle, biraz sonra yeniden dene.') : $t('Oda sunucusuna ulaşılamıyor. Aynı Wi-Fi’de olduğundan emin ol, VPN açıksa kapat.');
     default: return why && why.startsWith('name') ? $t('Bu ismi kullanamazsın. En çok 16 harf, rakam, boşluk, _ veya -. Link, telefon numarası ve kaba söz olmaz.') : $t('Odaya girilemedi.');
@@ -105,8 +107,9 @@ export function whyText(why) {
 /** What is kept of a member, for the sign-up window. */
 export const memberText = () => [
   $t('Üyelik için e-posta adresin, ismin ve kayıt tarihin Amazon Web Services’in Frankfurt’taki sunucularında saklanır. E-postan yalnız giriş kodu göndermek için kullanılır, odadakiler onu görmez.'),
-  $t('Online uçarken bağlantını iyileştirmek için ismin, üye numaran, uçağın, uçuş türün, haritan, yaklaşık şehrin, internet sağlayıcın, tarayıcın ve cihaz türün, kare hızın, gecikmen ve bağlantı kopmaların kaydedilir. E-postan ve IP adresin bu kayıtlara yazılmaz. Kayıtlar en geç 35 gün içinde silinir.'),
+  $t('Online uçarken bağlantını iyileştirmek için ismin, üye numaran, uçağın, uçuş türün, haritan, yaklaşık şehrin, internet sağlayıcın, tarayıcın ve cihaz türün, hangi odada ne zaman uçtuğun, kare hızın, gecikmen ve bağlantı kopmaların kaydedilir. E-postan ve IP adresin bu kayıtlara yazılmaz. Kayıtlar en geç 35 gün içinde silinir.'),
   $t('Üyeliğini oda penceresindeki “Üyeliği sil” ile istediğin an silebilirsin: e-postan ve ismin üyelikten hemen silinir, bağlantı kayıtlarındaki ismin en geç 35 gün içinde.'),
+  $t('Üye olurken, giriş yaparken ve girişin yenilenirken Amazon IP adresini, tarayıcını ve üye numaranı kendi güvenlik kaydında 90 gün tutar. Üyeliğini silsen de bu kayıt süresi dolana kadar kalır.'),
 ];
 /** Copies, also where the page has no clipboard of its own (plain http on the home network). */
 export async function copyText(text, near) {

@@ -23,9 +23,9 @@ const mine = (room, key) => { try { if (key) localStorage.setItem(MINE, JSON.str
 
 export const fail = (why) => Object.assign(new Error(`online: ${why}`), { why });
 
-export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, answerMs = ANSWER_MS }) {
+export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, answerMs = ANSWER_MS, retry = RETRY, most = TRIES }) {
   const handlers = {}, out = new Uint8Array(1 + RECORD), view = new DataView(out.buffer), ping = new DataView(new ArrayBuffer(5));
-  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, late = 0, beat = 0, unanswered = 0, renewed = false;
+  let ws = null, me = null, waiting = null, tries = 0, downAt = 0, timer = 0, late = 0, beat = 0, unanswered = 0, renewed = false, trouble = null;      // trouble: why the newest try to come in failed, when it was not the line
   const say = (type, x) => { for (const f of handlers[type] || []) { try { f(x); } catch (e) { console.error(e); } } };
 
   const client = {
@@ -77,13 +77,13 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   async function hello(fresh = false) {
     const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass, key } = me;
     // (a member's session, made fresh for every entry: it may have run out during a long flight)
-    let session; if (me.session) { try { session = await me.session(fresh); } catch { if (ws === s) s.close(); return; } if (ws !== s || s.readyState !== 1) return; }
+    let session; if (me.session) { try { session = await me.session(fresh); } catch (e) { if (ws === s) { if (e.why === 'slow') trouble = 'slow'; s.close(); } return; } if (ws !== s || s.readyState !== 1) return; }
     s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen, key } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
   function connect() {
-    let s;
+    let s; trouble = null;
     try { s = ws = new Socket(url); } catch { waiting?.(fail('silent')); return; }
     s.binaryType = 'arraybuffer';
     unanswered = 0;
@@ -102,7 +102,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     s.onclose = (e) => {
       if (ws !== s) return;
       ws = null;
-      if (waiting) { waiting(fail('silent')); return; }
+      if (waiting) { waiting(fail(trouble || 'silent')); return; }
       if (client.link === 'over' || client.link === 'new') return;
       if (e.code === 4001) { end('elsewhere'); return; }
       if (e.code === 4002) { end('sent-away'); return; }
@@ -113,9 +113,9 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     s.onerror = () => {};
   }
   function again() {
-    if (tries >= TRIES) { end('lost'); return; }        // (five minutes awake: a laptop's sleep does not count)
+    if (tries >= most) { end(trouble || 'lost'); return; }        // (five minutes awake: a laptop's sleep does not count)
     clearTimeout(timer);
-    timer = setTimeout(connect, RETRY[Math.min(tries++, RETRY.length - 1)]);
+    timer = setTimeout(connect, retry[Math.min(tries++, retry.length - 1)]);
   }
   function text(m) {
     if (m.type === 'welcome') {
@@ -138,7 +138,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       if (m.why === 'member' && me.session && !renewed && client.link !== 'on') { renewed = true; hello(true); return; }
       if (waiting) waiting(fail(m.why));
       else if (client.link === 'on') say('refused', m.why);
-      else if (client.link === 'off') { if (m.why === 'busy' || (m.why === 'full' && performance.now() - downAt < HOLD_MS)) ws.close(); else end(m.why); }
+      else if (client.link === 'off') { if (m.why === 'busy' || (m.why === 'full' && performance.now() - downAt < HOLD_MS)) { trouble = m.why; ws.close(); } else end(m.why); }
     }
   }
   // a ping a second; a line that leaves four unanswered is dead, whatever the browser still believes (a changed Wi-Fi)
