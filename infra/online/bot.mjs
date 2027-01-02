@@ -207,7 +207,7 @@ function follow(s, sky) {
 }
 export function botRecords(s, slot, t, most, sky) {
   const out = [], me = sky.all.find((o) => o.slot === slot), every = 1000 / SEND_HZ;
-  if (s.past && s.past === sky.ground[0]) sky = { ...sky, ground: [] };      // (that ground is somewhere else: the one where this bot is has not come yet)
+  if (s.past && sky.ground[0] && flat(s.past, sky.ground[0]) < s.past.half) sky = { ...sky, ground: [] };      // (that ground is somewhere else: the one where this bot is has not come yet)
   s.slot = slot; if (!(t - s.due < 200)) { if (s.count) s.epoch = (s.epoch + 1) & 255; s.due = t; }      // (the first one, or nobody was there to see it)
   for (; s.due <= t && out.length < most; s.due += every) {
     follow(s, sky);

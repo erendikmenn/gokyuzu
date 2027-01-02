@@ -292,7 +292,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         } else if (m.type === 'ground') {      // (from the owner's page, for the bots)
           if (ownerOf(room) !== me.slot) return;
           const ground = groundOf(m, L); if (!ground) return strike();
-          room.ground = [ground, ...room.ground].slice(0, 3);
+          room.ground = [ground, ...room.ground.filter((g) => g.x !== ground.x || g.z !== ground.z)].slice(0, 3);
         } else if (m.type === 'teams') {
           if (ownerOf(room) !== me.slot) return no('wait');
           if (typeof m.on !== 'boolean') return strike();

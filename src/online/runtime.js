@@ -210,16 +210,17 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       marked.set(p.slot, mark);
     }
   }
-  /** Where the bots are to be: round here. Round a ghost they would tell everybody where it is: round the nearest other player who can be found then, and where they are when there is none. */
+  /** Where the bots are to be: round here. Round a ghost they would tell everybody where it is: round another player who can be found then, and where they are when there is none. */
   function middle() {
     const own = state.view.position, me = self(); if (!me || isTarget(me)) return own;
-    const people = [...others.values()].filter((o) => !o.player.bot), seen = people.filter((o) => clear(o) && airborne(o)).sort((a, b) => a.d - b.d)[0];
+    const people = [...others.values()].filter((o) => !o.player.bot), last = ground.at || own, far = ({ pose: { pos } }) => Math.hypot(pos.x - last.x, pos.z - last.z), seen = people.filter((o) => clear(o) && o.track.newest).sort((a, b) => far(a) - far(b))[0];      // (the same one as before, though the ghost flies past another)
     return seen ? seen.pose.pos : people.length ? null : own;
   }
   /** One more bot, on a circle round here that is clear of the ground all the way; it leaves that as soon as the server knows the ground (ground.js). */
   function bot(team) {
     const used = new Set(client.players.filter((p) => p.bot).map((p) => p.name)); let n = 0; while (used.has(`Bot ${n + 1}`)) n++;
-    const { x, y = 0, z } = middle() || ground.at || state.view.position, radius = 2200 + 350 * n, steps = Math.ceil(2 * Math.PI * radius / 40), high = (px, pz) => Math.max(state.world.getGroundHeight(px, pz) || 0, state.world.getObstacleHeight?.(px, pz) ?? 0);
+    const about = middle() || ground.at; if (!about) { say($t('Herkes hayaletken bot eklenmez: yerini belli ederdi.')); return; }
+    const { x, y = 0, z } = about, radius = 2200 + 350 * n, steps = Math.ceil(2 * Math.PI * radius / 40), high = (px, pz) => Math.max(state.world.getGroundHeight(px, pz) || 0, state.world.getObstacleHeight?.(px, pz) ?? 0);
     let low = 0; for (let i = 0; i < steps; i++) for (const r of [radius - 30, radius, radius + 30]) low = Math.max(low, high(x + r * Math.cos(i / steps * 2 * Math.PI), z + r * Math.sin(i / steps * 2 * Math.PI)));
     client.addBot({ aircraft: BOTS[n % BOTS.length], x, z, y: Math.max(low + 450, state.view.onGround ? 0 : y) + 60 * n, radius, ...(team && { team }) });      // (buildings further off are not loaded yet: hence so high)
   }

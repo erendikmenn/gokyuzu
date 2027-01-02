@@ -106,7 +106,7 @@ const create = { map: 'ist', night: false, spawn: 'x' }, ring = { type: 'bot', a
   t += 3000; a.say({ type: 'mode', mode: 'ghost' }); secs(6); assert.equal(a.last('players').players[1].mark, null, 'never a ghost'); t += 3000; a.say({ type: 'mode', mode: 'armed' });
   secs(8, () => ({ flags: FLAG.ground })); assert.equal(a.last('players').players[1].mark, null, 'nor anybody on the ground');
   // the owner has flown far away and asks for one more there: it is there at once, and does not come from the old place
-  a.say({ ...ring, x: 400000 }); b.seen.length = 0; secs(1); const far = b.seen.filter((s) => s.slot === 3); assert.ok(far.length > 30 && far.every((s) => Math.abs(s.pos.x - 400000) < 3000)); const old = b.seen.filter((s) => s.slot === 1); assert.ok(old.length > 30 && old.every((s) => Math.abs(s.pos.x) < 40000), 'the first one flies on where it is');
+  a.say({ ...ring, x: 400000 }); b.seen.length = 0; secs(0.5); a.say(ground); secs(0.5); const far = b.seen.filter((s) => s.slot === 3); assert.ok(far.length > 30 && far.every((s) => Math.abs(s.pos.x - 400000) < 3000)); const old = b.seen.filter((s) => s.slot === 1); assert.ok(old.length > 30 && old.every((s) => Math.abs(s.pos.x) < 40000), 'the first one flies on where it is');
   t += 5000; a.say({ ...ground, x: 400000 }); b.seen.length = 0; secs(40); assert.ok(b.seen.slice(-20).every((s) => s.slot === 0 || Math.abs(s.pos.x - 400000) < 40000), 'both there, once the ground has come');
 }
 console.log('online-bots ok');

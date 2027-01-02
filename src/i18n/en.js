@@ -2890,6 +2890,7 @@ export const texts = {
   'Davet linkinin odası açılamadı.': 'The room of this invite could not be opened.',
   'Dünya haritasında online uçuş henüz yok. San Francisco, İstanbul veya Türkiye haritasını seç.': 'There is no online flight on the World map yet. Pick San Francisco, Istanbul or Türkiye.',
   'Hayalet': 'Ghost',
+  'Herkes hayaletken bot eklenmez: yerini belli ederdi.': 'No bot while everybody is a ghost: it would give your place away.',
   'Katıl ve uç': 'Join and fly',
   'Link kopyalandı': 'Link copied',
   'Linki seçip kopyala': 'Select the link and copy it',
