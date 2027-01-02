@@ -28,9 +28,9 @@ export function path(k, { x = 0, y = 1500, z = 0, radius = 1500, speed = 200 } =
     return out;
   };
 }
-export async function createBot({ url, room, create, k, aircraft = AIRCRAFT[(k + 1) % AIRCRAFT.length], mode = MODES[k % 3], where, follow = -1, session, WebSocket = Ws }) {
+export async function createBot({ url, room, create, k, aircraft = AIRCRAFT[(k + 1) % AIRCRAFT.length], mode = MODES[k % 3], where, follow = -1, session, pass, WebSocket = Ws }) {
   const client = createClient({ url, WebSocket }), at = path(k, where), pose = at(0);
-  await client.enter({ room, create, name: `Pilot ${k + 1}`, aircraft, mode, token: null, key: null, ...(session && { session }) });
+  await client.enter({ room, create, name: `Pilot ${k + 1}`, aircraft, mode, token: null, key: null, ...(session && { session }), ...(pass && { pass }) });
   const lead = createTrack(), place = new THREE.Vector3((k - 3) * 22, 8 + (k % 3) * 9, -60 - 20 * k);
   if (follow >= 0) client.on('states', (list) => { for (const s of list) if (s.slot === follow) lead.push(s, performance.now() / 1000); });
   let n = 0;
@@ -41,7 +41,7 @@ export async function createBot({ url, room, create, k, aircraft = AIRCRAFT[(k +
   }, 1000 / SEND_HZ);
   return { client, at, stop() { clearInterval(clock); client.leave(); } };
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href && import.meta.url.endsWith('/bots.mjs')) {      // (not inside a bundle of another tool)
   const args = process.argv.slice(2), value = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : Number(args[i + 1]); };
   const where = { x: value('x', 0), y: value('y', 1500), z: value('z', 0), radius: value('radius', 1500) };
   const bots = await Promise.all(Array.from({ length: value('count', 7) }, (_, k) => createBot({ url: args[0], room: args[1], k, where, follow: value('follow', -1) })));
