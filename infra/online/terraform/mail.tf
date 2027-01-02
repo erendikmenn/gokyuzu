@@ -1,6 +1,6 @@
-# The codes' mails go out under a name of their own, so that they can be stopped by themselves. The account's other mail shares its good
-# name: when many come back Amazon stops everything, and somebody who signs up made-up addresses could bring that about. So the codes stop
-# first (docs/arch/online-server.md: how to turn them on again).
+# The codes' mails go out under a name of their own, so that they can be counted, and stopped by hand, by themselves. The account's other mail
+# shares its good name: when many come back Amazon stops everything, and somebody who signs up made-up addresses could bring that about. So
+# signing up stops first (docs/arch/online-server.md: how to open it again).
 resource "aws_sesv2_configuration_set" "codes" {
   configuration_set_name = "${var.name}-codes"
   sending_options { sending_enabled = true }
@@ -61,7 +61,7 @@ resource "aws_sesv2_configuration_set_event_destination" "codes" {
   event_destination_name = "counts"
   event_destination {
     enabled              = true
-    matching_event_types = ["BOUNCE", "COMPLAINT"]
+    matching_event_types = ["SEND", "REJECT", "BOUNCE", "COMPLAINT"]
     sns_destination { topic_arn = aws_sns_topic.codes.arn }
   }
   depends_on = [aws_sns_topic_policy.codes]
@@ -80,30 +80,67 @@ resource "aws_lambda_permission" "count" {
   source_arn    = aws_sns_topic.codes.arn
 }
 
-resource "aws_cloudwatch_metric_alarm" "codes" {
-  for_each = {
-    bounces-hour = { metric = "Back", period = 3600, most = var.bounces.hour }
-    bounces-day  = { metric = "Back", period = 86400, most = var.bounces.day }
-    complaints   = { metric = "Spam", period = 86400, most = 2 }
+# Stops when too many came back both as a number and as a share of what was sent: Amazon looks at the share, at 5 % of the account's mail,
+# and a few among few say nothing. `half` and `lost` only warn.
+locals {
+  codes = {
+    bounces-hour = { metric = "Back", hours = 1, most = var.bounces.hour, share = 0.05, stop = true }
+    bounces-day  = { metric = "Back", hours = 24, most = var.bounces.day, share = 0.04, stop = true }
+    complaints   = { metric = "Spam", hours = 24, most = 2, share = 0.001, stop = true }
+    half         = { metric = "Back", hours = 24, most = floor(var.bounces.day / 2), share = 0.02, stop = false }
+    lost         = { metric = "Lost", hours = 1, most = 5, share = 0.1, stop = false }
   }
-  alarm_name          = "${var.name}-codes-${each.key}"
-  alarm_description   = "Too many codes came back or were called spam: the pool sends no more mail, nobody can sign up or in. See docs/arch/online-server.md."
-  namespace           = var.name
-  metric_name         = each.value.metric
-  statistic           = "Sum"
-  period              = each.value.period
+}
+resource "aws_cloudwatch_metric_alarm" "codes" {
+  for_each   = local.codes
+  alarm_name = "${var.name}-codes-${each.key}"
+  alarm_description = (each.value.stop ? "Too many codes came back or were called spam: nobody can sign up or change their name or address. Members still get their sign-in codes. See docs/arch/online-server.md, Codes that come back."
+    : each.key == "half" ? "Half as many codes came back as would close signing up. See docs/arch/online-server.md, Codes that come back."
+  : "Codes that never arrived: held back by Amazon, refused or a full mailbox. See docs/arch/online-server.md, No code comes.")
   evaluation_periods  = 1
   threshold           = each.value.most
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_lambda_function.mail["stop"].arn, aws_sns_topic.warn.arn]
+  alarm_actions       = concat(each.value.stop ? [aws_lambda_function.mail["stop"].arn] : [], [aws_sns_topic.warn.arn])
+  metric_query {
+    id          = "many"
+    label       = "${each.value.metric}, when more than ${each.value.share * 100} % of what was sent"
+    expression  = "IF(FILL(some, 0) > ${each.value.share} * FILL(sent, 0), FILL(some, 0), 0)"
+    return_data = true
+  }
+  dynamic "metric_query" {
+    for_each = { some = each.value.metric, sent = "Sent" }
+    content {
+      id = metric_query.key
+      metric {
+        namespace   = var.name
+        metric_name = metric_query.value
+        stat        = "Sum"
+        period      = each.value.hours * 3600
+      }
+    }
+  }
+}
+
+# What is stopped: the calls that send a mail to an address somebody typed (signup.tf has the rule). Not a member's sign-in code, which
+# goes to an address that was proved: a stranger who signs up made-up addresses must not lock everybody out. The switch is this set of
+# patterns: the function puts `mails` into it, tools/online/signups.mjs takes it out again, and no apply touches it.
+locals {
+  mails = "signup|resendconfirmationcode|updateuserattributes"
+}
+resource "aws_wafv2_regex_pattern_set" "stopped" {
+  name        = "${var.name}-stopped"
+  description = "The calls that are turned away at present (tools/online/signups.mjs)."
+  scope       = "REGIONAL"
+  regular_expression { regex_string = "^-$" } # (nothing: an empty set is not taken)
+  lifecycle { ignore_changes = [regular_expression] }
 }
 
 # The two functions: one counts, one stops.
 locals {
   mail = {
     count = { NAME = var.name }
-    stop  = { CODES = aws_sesv2_configuration_set.codes.configuration_set_name }
+    stop  = { SET = aws_wafv2_regex_pattern_set.stopped.id, NAME = aws_wafv2_regex_pattern_set.stopped.name, CALLS = "^awscognitoidentityproviderservice\\.(${local.mails})$" }
   }
 }
 
@@ -125,8 +162,8 @@ data "aws_iam_policy_document" "mail" {
   dynamic "statement" {
     for_each = each.key == "stop" ? [1] : []
     content {
-      actions   = ["ses:PutConfigurationSetSendingOptions"]
-      resources = [aws_sesv2_configuration_set.codes.arn]
+      actions   = ["wafv2:GetRegexPatternSet", "wafv2:UpdateRegexPatternSet"]
+      resources = [aws_wafv2_regex_pattern_set.stopped.arn]
     }
   }
   statement {
@@ -173,10 +210,28 @@ resource "aws_lambda_permission" "stop" {
 resource "aws_cloudwatch_metric_alarm" "mail" {
   for_each            = local.mail
   alarm_name          = "${var.name}-${each.key}-errors"
-  alarm_description   = each.key == "stop" ? "The codes' mail should have stopped and did not: turn it off by hand, docs/arch/online-server.md." : "Codes that came back were not counted: the codes may not stop by themselves."
+  alarm_description   = each.key == "stop" ? "Signing up should have stopped and did not: close it by hand (tools/online/signups.mjs close)." : "Codes that came back were not counted: signing up may not stop by itself."
   namespace           = "AWS/Lambda"
   metric_name         = "Errors"
   dimensions          = { FunctionName = aws_lambda_function.mail[each.key].function_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
+# A function that was not let run, and an event that did not reach it, are no error of its own.
+resource "aws_cloudwatch_metric_alarm" "uncounted" {
+  for_each = merge({ for f in keys(local.mail) : "${f}-throttles" => { namespace = "AWS/Lambda", metric = "Throttles", of = { FunctionName = aws_lambda_function.mail[f].function_name } } },
+  { count-failed = { namespace = "AWS/SNS", metric = "NumberOfNotificationsFailed", of = { TopicName = aws_sns_topic.codes.name } } })
+  alarm_name          = "${var.name}-${each.key}"
+  alarm_description   = "What came back may not be counted, or signing up not stopped: see docs/arch/online-server.md, Codes that come back."
+  namespace           = each.value.namespace
+  metric_name         = each.value.metric
+  dimensions          = each.value.of
   statistic           = "Sum"
   period              = 300
   evaluation_periods  = 1

@@ -97,6 +97,45 @@ resource "aws_wafv2_web_acl" "members" {
       }
     }
   }
+  # Nothing, until too many codes came back (mail.tf).
+  rule {
+    name     = "stopped"
+    priority = length(local.asks) + 1
+    action {
+      block {
+        custom_response {
+          response_code            = 429
+          custom_response_body_key = "stopped"
+          response_header {
+            name  = "Access-Control-Allow-Origin"
+            value = "*"
+          }
+        }
+      }
+    }
+    statement {
+      regex_pattern_set_reference_statement {
+        arn = aws_wafv2_regex_pattern_set.stopped.arn
+        field_to_match {
+          single_header { name = "x-amz-target" }
+        }
+        text_transformation {
+          priority = 0
+          type     = "LOWERCASE"
+        }
+      }
+    }
+    visibility_config {
+      metric_name                = "${var.name}-stopped"
+      cloudwatch_metrics_enabled = true
+      sampled_requests_enabled   = false
+    }
+  }
+  custom_response_body {
+    key          = "stopped"
+    content_type = "APPLICATION_JSON"
+    content      = jsonencode({ __type = "SignUpsStoppedException", message = "stopped" })
+  }
   custom_response_body {
     key          = "slow"
     content_type = "APPLICATION_JSON"
@@ -116,8 +155,8 @@ resource "aws_wafv2_web_acl" "members" {
 # mail that comes back counts against the whole account (mail.tf).
 locals {
   asks = [
-    { name = "mail", by = "IP", what = "signup|resendconfirmationcode|updateuserattributes", limit = 30 },
-    { name = "mail-all", by = "CONSTANT", what = "signup|resendconfirmationcode|updateuserattributes", limit = var.signups },
+    { name = "mail", by = "IP", what = local.mails, limit = 30 },
+    { name = "mail-all", by = "CONSTANT", what = local.mails, limit = var.signups },
     { name = "sign-in", by = "IP", what = "initiateauth|respondtoauthchallenge|confirmsignup|revoketoken|deleteuser", limit = 200 },
   ]
 }

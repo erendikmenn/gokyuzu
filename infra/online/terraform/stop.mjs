@@ -1,9 +1,11 @@
-// Runs when too many codes came back (mail.tf): the pool's mails stop, before Amazon stops all of the account's.
-import { PutConfigurationSetSendingOptionsCommand, SESv2Client } from '@aws-sdk/client-sesv2';
+// Runs when too many codes came back (mail.tf): the calls that send a mail to an address somebody typed are turned away, before Amazon stops
+// all of the account's mail. tools/online/signups.mjs lets them through again.
+import { GetRegexPatternSetCommand, UpdateRegexPatternSetCommand, WAFV2Client } from '@aws-sdk/client-wafv2';
 
-const ses = new SESv2Client({});
+const waf = new WAFV2Client({});
 
 export async function handler(event) {
-  await ses.send(new PutConfigurationSetSendingOptionsCommand({ ConfigurationSetName: process.env.CODES, SendingEnabled: false }));
-  console.log('stopped', event.alarmData?.alarmName);
+  const it = { Name: process.env.NAME, Id: process.env.SET, Scope: 'REGIONAL' }, { LockToken } = await waf.send(new GetRegexPatternSetCommand(it));
+  await waf.send(new UpdateRegexPatternSetCommand({ ...it, LockToken, RegularExpressionList: [{ RegexString: process.env.CALLS }] }));
+  console.log('stopped', event?.alarmData?.alarmName ?? 'by hand');
 }
