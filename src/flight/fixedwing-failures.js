@@ -19,6 +19,8 @@
 //            brakes and nose-wheel steering (B lost: ALT GEAR pneumatic extension, accumulator brakes); A the speedbrakes.
 //            Flameout: EPU (hydrazine, ≈10 min) keeps system A and the electrics; glide at 200 KIAS; airstart below
 //            30,000 ft (250–400 KIAS; with the JFS below 20,000 ft from 170 KIAS).
+//  All       The last engine to stop with the wheels on the ground (a take-off given up) keeps its pumps turning for a moment as it
+//            runs down: the nose the pilot has begun to raise can be let down again. In the air the loss is at once.
 //  F-22      Two engines each driving both systems (one engine lost: no hydraulic effect), IPP emergency power.
 //  Gear      Legs that stay where they are (normal system cannot move them); alternate extension (gravity / manual /
 //            pneumatic) frees them when opts.alternate is true. A landing on the belly / nacelles is a skid, not a crash,
@@ -29,6 +31,7 @@
 // Effects are published in m.fx (read by fixedwing.js / fixedwing-fcs.js) and recomputed only when something changes.
 import { KT, FT, clamp, moveToward } from './fixedwing-util.js';
 
+const RUN_DOWN = 2;            // s: hydraulics and generator of the last engine, stopped on the ground
 const FEASIBLE = Object.freeze({});
 
 /**
@@ -115,6 +118,7 @@ export function createFixedWingFailures(m) {
     epu: false, epuFuel: T.epu ? T.epu.fuel : 0,
     gear: null, gearAlt: false, gearAltPos: 0, gearN: 1, unsafeT: 0,
     h: T.hyd === 'airbus' ? { G: true, Y: true, B: true } : { A: true, B: true },
+    down: 0, downI: -1,              // the last engine running down on the ground: s left of its pumps, its index
     busy: false,                     // timers running (fire, relight, APU, RAT, EPU, alternate gear)
   };
   // public readouts
@@ -130,10 +134,11 @@ export function createFixedWingFailures(m) {
 
   // ---------------------------------------------------------------------------------------------- engines
   function engineOut(i, src, cause, restartable) {
-    const e = E[i], p = pp.engines[i];
+    const e = E[i], p = pp.engines[i], ran = !e.out;
     e.out = true; e.src = src; e.cause = cause; e.restartable = !!restartable; e.relight = 0;
     p.out = true; p.failed = true; p.startN1 = -1; p.xs = -1;
     pp.refresh();
+    if (ran && allOut() && (m.wow || m.onGround)) { S.down = RUN_DOWN; S.downI = i; }
   }
   function engineIn(i, spoolFromIdle) {
     const e = E[i], p = pp.engines[i];
@@ -144,7 +149,7 @@ export function createFixedWingFailures(m) {
 
   // ---------------------------------------------------------------------------------------------- recompute effects
   function recompute() {
-    const run = (i) => i < n && !E[i].out;
+    const run = (i) => i < n && (!E[i].out || S.down > 0 && i === S.downI);
     const apuOn = S.apu === 'on';
     const h = S.h;
     // defaults
@@ -190,7 +195,7 @@ export function createFixedWingFailures(m) {
       fx.apAvail = A || B;
       fx.yawAuth = B ? T.yawDamper : 0;
     } else {
-      const anyRun = !allOut();
+      const anyRun = !allOut() || S.down > 0;
       const epuOk = S.epu && S.epuFuel > 0;
       const A = !S.leak.has('A') && (anyRun || epuOk);
       const B = !S.leak.has('B') && (anyRun || (T.hyd === 'fighter2' && epuOk));
@@ -318,7 +323,7 @@ export function createFixedWingFailures(m) {
   /** Everything back to normal (all failures cleared / reset). */
   function resetAux() {
     for (let i = 0; i < n; i++) { const e = E[i]; e.fire = false; e.handle = false; e.extT = 0; if (e.out) engineIn(i, false); }
-    S.leak.clear();
+    S.leak.clear(); S.down = 0;
     S.apu = 'off'; S.apuT = 0; S.rat = false; S.ratT = 0; S.ratOn = false;
     S.epu = false; S.epuFuel = T.epu ? T.epu.fuel : 0;
     S.gear = null; S.gearAlt = false; S.gearAltPos = 0; S.unsafeT = 0;
@@ -363,6 +368,7 @@ export function createFixedWingFailures(m) {
         change = true;
       }
     }
+    if (S.down > 0 && (S.down -= dt) <= 0) { S.down = 0; change = true; }
     // APU
     if (S.apu === 'start' && (S.apuT += dt) >= T.apu.time) { S.apu = 'on'; change = true; m._emit('warning', { type: 'apu', on: true }); }
     // A320 RAT: deploys when both engines are out in flight above 100 kt, on line a few seconds later
