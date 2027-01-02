@@ -70,7 +70,7 @@ async function meter(page) {
     const render = g.renderer.render; g.renderer.render = function (...a) { const r = render.apply(this, a); if (m.on && a[0] === g.scene) m.work.push(performance.now() - began); return r; };
     const f = (ts) => { if (m.on && last) m.gap.push(ts - last); last = ts; requestAnimationFrame(f); }; requestAnimationFrame(f); });
 }
-const again = (page) => page.evaluate(() => { const g = window.__game; g.input.emit?.('reset'); g.view.reset({ ...g.spawn, speed: g.def.spec.spawnSpeed }, g.world, {}); g.view.command('autopilot'); });
+const again = (page) => page.evaluate(() => { const g = window.__game; g.input.emit?.('reset'); g.view.reset({ ...g.spawn, speed: g.def.spec.spawnSpeed }, g.world, {}); g.online?.restarted(); g.view.command('autopilot'); });
 async function measure(page, ms) {
   const r = await page.evaluate(async (t) => { const m = window.__m; m.gap = []; m.work = []; m.on = true; const n = window.__reports.length; await new Promise((f) => setTimeout(f, t)); m.on = false; return { gap: m.gap, work: m.work, reports: window.__reports.slice(n + 1) }; }, ms);
   const mean = r.gap.reduce((a, b) => a + b, 0) / r.gap.length, k = (n) => at(r.reports.map((x) => x[n]).filter(Number.isFinite), 0.5);
