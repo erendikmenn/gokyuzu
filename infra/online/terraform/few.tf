@@ -1,5 +1,6 @@
 # So many sign-in codes for each address (few.mjs), and each address that lets them bounce counts once (count.mjs). Both are kept in one small
-# table, by a digest of the address: the counts for two days, those that bounced for a week (Amazon's own list holds these in full anyway).
+# table, by a digest of the address: the counts for two days, those that bounced for a week (Amazon's own list holds these in full anyway);
+# and for a day the number of each mail that came back, without whose it was.
 # DynamoDB may take a few days more to delete what is over.
 resource "aws_dynamodb_table" "codes" {
   name         = "${var.name}-codes"
@@ -72,7 +73,7 @@ resource "aws_lambda_permission" "few" {
 resource "aws_cloudwatch_metric_alarm" "few" {
   for_each            = { Errors = 30, Throttles = 0 }
   alarm_name          = "${var.name}-few-${lower(each.key)}"
-  alarm_description   = "${each.key == "Errors" ? "Many sign-ins were turned away before their code was sent: somebody asks for members' codes again and again." : "The function that counts the sign-in codes was not let run, because too many of the account's functions ran at once: those members could not sign in."} See docs/arch/online-server.md, Who may sign up."
+  alarm_description   = "${each.key == "Errors" ? "Many sign-ins were turned away before their code was sent: somebody asks for members' codes again and again." : "The function that counts the sign-in codes was not let run, because too many of the account's functions ran at once: those people could not sign up or in."} See docs/arch/online-server.md, Who may sign up."
   namespace           = "AWS/Lambda"
   metric_name         = each.key
   dimensions          = { FunctionName = aws_lambda_function.few.function_name }
@@ -88,7 +89,7 @@ resource "aws_cloudwatch_metric_alarm" "few" {
 # Somebody had all of a day's codes: a member who cannot sign in before tomorrow, perhaps because a stranger asked for them.
 resource "aws_cloudwatch_metric_alarm" "few_day" {
   alarm_name          = "${var.name}-few-day"
-  alarm_description   = "An address has had its ${var.codes.day} sign-in codes of the day, and one more was asked for: that member cannot sign in before tomorrow (UTC). Somebody else may have asked for them to keep the member out. See docs/arch/online-server.md, Who may sign up."
+  alarm_description   = "An address has had its ${var.codes.day} sign-in codes of the day, and one more was asked for: that member cannot sign in before tomorrow (Türkiye's midnight). Somebody else may have asked for them to keep the member out. See docs/arch/online-server.md, Who may sign up."
   namespace           = var.name
   metric_name         = "DayFull"
   statistic           = "Sum"

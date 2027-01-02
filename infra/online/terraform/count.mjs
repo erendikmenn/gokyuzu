@@ -38,14 +38,15 @@ async function first(id, seconds, call) {
 
 const seen = new Set();      // (the same may come twice: each machine of this function keeps what it had last, and the table what counts against the game)
 
-/** What a mail that came back or was called spam counts as, [] when it was counted before. The table not to be had: it counts as everything, and it is told. */
+/** What a mail that came back or was called spam counts as, [] when it was counted before. The table not to be had: it is told, and it counts, but for nothing
+ * that stops the members' codes: one address alone could do that then. */
 async function against(name, { mail, ...e }, signedIn, call) {
   const back = name === 'Back' && signedIn, names = back ? [name, 'BackInAll'] : [name];
   try {
     if (mail?.messageId && !await first(`mail ${mail.messageId} ${name}`, DAY, call)) return [];
     if (back) { const who = digest(toWhom({ mail, ...e })[0]); if (await first(`back ${who}`, WEEK, call)) names.push('BackIn'); if (await first(`lately ${who}`, LATELY, call)) names.push('BackInFrom'); }
     return names;
-  } catch (x) { return { names: [...new Set([...names, ...(back ? ['BackIn', 'BackInFrom'] : []), 'Trouble'])], uncounted: x.name }; }
+  } catch (x) { return { names: [...new Set([...names, 'Trouble'])], uncounted: x.name }; }
 }
 
 export async function handler(event, context) {

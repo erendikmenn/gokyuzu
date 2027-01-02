@@ -9,9 +9,7 @@ resource "aws_wafv2_web_acl" "members" {
   }
   # Two things in one rule (each rule costs 1 $ a month). What the page never asks for (src/online/member.js), but not other methods: a
   # browser asks first whether it may (OPTIONS), and the room server fetches the pool's keys. Nor does the page choose how to sign in by a
-  # second call (SELECT_CHALLENGE) or sign in a second time for more rights (TARGET_ACR_VALUES): a code sent that way may be counted by nobody
-  # (few.mjs). A sign-in begins with the very words the page writes or not at all (`begin`): with a password or a passkey, or with no choice, it
-  # would use up that member's codes of the day although none is sent. And what is stopped because too many codes came
+  # second call (SELECT_CHALLENGE) or sign in a second time for more rights (TARGET_ACR_VALUES): a code sent that way may be counted by nobody (few.mjs). And what is stopped because too many codes came
   # back (mail.tf; nothing otherwise): before the limits, so it uses up nobody's share, and the page is told that signing up is closed.
   rule {
     name     = "stopped"
@@ -51,38 +49,6 @@ resource "aws_wafv2_web_acl" "members" {
             text_transformation {
               priority = 0
               type     = "JS_DECODE"
-            }
-          }
-        }
-        statement {
-          and_statement {
-            statement {
-              regex_match_statement {
-                regex_string = "^awscognitoidentityproviderservice\\.initiateauth$"
-                field_to_match {
-                  single_header { name = "x-amz-target" }
-                }
-                text_transformation {
-                  priority = 0
-                  type     = "LOWERCASE"
-                }
-              }
-            }
-            statement {
-              not_statement {
-                statement {
-                  regex_match_statement {
-                    regex_string = local.begin
-                    field_to_match {
-                      body { oversize_handling = "NO_MATCH" }
-                    }
-                    text_transformation {
-                      priority = 0
-                      type     = "NONE"
-                    }
-                  }
-                }
-              }
             }
           }
         }
@@ -201,10 +167,8 @@ resource "aws_wafv2_web_acl" "members" {
 # away does not count there.
 # The first three calls send a mail to any address somebody types (the third when a member changes theirs), so they share one limit: a
 # mail that comes back counts against the whole account (mail.tf).
-# (`begin`: letter for letter what JSON.stringify makes of src/online/member.js's two calls, a code by mail or a renewal; changed together with them. WAF takes 200 letters)
 locals {
-  begin = "^\\{\"ClientId\":\"\\w+\",\"AuthFlow\":\"(USER|REFRESH_TOKEN)_AUTH\",\"AuthParameters\":\\{\"(USERNAME\":\"[^\"\\\\]+\",\"PREFERRED_CHALLENGE\":\"EMAIL_OTP|REFRESH_TOKEN\":\"[^\"\\\\]+)\"\\}(,\"Session\":\"[^\"\\\\]+\")?\\}$"
-  call  = "^awscognitoidentityproviderservice\\."
+  call = "^awscognitoidentityproviderservice\\."
   asks = [
     { name = "mail", by = "IP", in = "call", what = "${local.call}(${local.mails})$", limit = 30 },
     { name = "mail-all", by = "CONSTANT", in = "call", what = "${local.call}(${local.mails})$", limit = var.signups },

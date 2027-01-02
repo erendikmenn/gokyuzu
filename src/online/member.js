@@ -43,7 +43,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
     if (r.ok) return answer;
     let type = String(answer.__type || '').split('#').at(-1);
     if (type === 'NotAuthorizedException' && /deleted/i.test(answer.message)) type = 'UserNotFoundException';      // (a renewal says it in words only)
-    if (type === 'UserLambdaValidationException' && /^PreAuthentication.*slow/.test(answer.message)) type = /slow today/.test(answer.message) ? 'DayFull' : 'TooManyRequestsException';      // (so many codes for one address: few.mjs)
+    if (type === 'UserLambdaValidationException' && /^CustomMessage.*slow/.test(answer.message)) type = /slow today/.test(answer.message) ? 'DayFull' : 'TooManyRequestsException';      // (so many codes for one address: few.mjs)
     if (type === 'ForbiddenException' && answer.message === 'stopped') type = 'SignUpsStoppedException';      // (turned away before the pool, which keeps the words only: signup.tf)
     throw Object.assign(fail(type === 'InvalidParameterException' && /nickname/i.test(answer.message) ? 'name-bad' : WHY[type] || (type ? 'ours' : 'line')), { type });
   }

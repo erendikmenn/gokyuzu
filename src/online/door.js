@@ -30,7 +30,8 @@ function ask(m, trouble, why) {
   const { dialog, head, form, close, run } = lobbyDialog();
   const title = el('h2', '', head), intro = el('p', '', head); title.id = 'gkol-title';
   const tabs = el('div', 'gkol-tabs gkol-wide', form); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', $t('Üyelik'));
-  const tab = (text, go) => { const b = el('button', '', tabs, text); b.type = 'button'; b.onclick = () => { step = go; draw(); }; return b; };
+  const tab = (text, go) => { const b = el('button', '', tabs, text); b.type = 'button'; b.onclick = () => { if (busy) return; step = go; draw(); };      // (an answer is on its way: pressed again, a second code would make the first one wrong)
+    return b; };
   const tabNew = tab($t('Kayıt ol'), 'new'), tabIn = tab($t('Giriş yap'), 'in');
   const field = (text, o) => { const f = el('fieldset', 'gkol-wide', form); el('legend', '', f, text); const i = el('input', '', f); i.setAttribute('aria-label', text); Object.assign(i, o); return { f, i }; };
   const mail = field($t('E-POSTAN'), { type: 'email', name: 'email', autocomplete: 'email', maxLength: 254, spellcheck: false });
@@ -77,7 +78,9 @@ function ask(m, trouble, why) {
         from = step; step = 'code'; code.i.value = ''; draw();
       } catch (err) {
         if (err.why === 'taken') { step = 'in'; draw(whyText('taken')); return; }
-        bad.textContent = whyText(err.why === 'line' ? 'silent' : err.why); busy = go.disabled = false; go.textContent = label();
+        const text = whyText(err.why === 'line' ? 'silent' : err.why);
+        if (step !== 'code' && m.waiting === to.toLowerCase() && ['today', 'slow', 'ours', 'line'].includes(err.why)) { step = 'code'; draw(`${text} ${$t('Daha önce gelen bir kod varsa onu yazabilirsin.')}`); return; }      // (the last one may still be good)
+        bad.textContent = text; busy = go.disabled = false; go.textContent = label();
       }
     };
     draw(why && whyText(why));

@@ -48,7 +48,7 @@ resource "aws_cognito_user_pool" "members" {
     }
   }
   lambda_config { # (few.tf, signup.tf)
-    pre_authentication  = aws_lambda_function.few.arn
+    custom_message      = aws_lambda_function.few.arn
     post_confirmation   = aws_lambda_function.proved.arn
     post_authentication = aws_lambda_function.proved.arn
   }
@@ -64,7 +64,7 @@ resource "aws_cognito_user_pool" "members" {
     }
   }
   lifecycle { prevent_destroy = true }
-  depends_on = [aws_lambda_permission.few] # (or every sign-in fails until it may be called)
+  depends_on = [aws_lambda_permission.few] # (or no code is sent until it may be called)
 }
 
 resource "aws_cognito_user_pool_client" "game" {

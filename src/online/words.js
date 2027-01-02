@@ -112,7 +112,7 @@ export const memberText = () => [
   $t('Online uçarken bağlantını iyileştirmek için ismin, üye numaran, uçağın, uçuş türün, haritan, yaklaşık şehrin, internet sağlayıcın, tarayıcın ve cihaz türün, hangi odada ne zaman uçtuğun, kare hızın, gecikmen ve bağlantı kopmaların kaydedilir. E-postan ve IP adresin bu kayıtlara yazılmaz. Kayıtlar en geç 35 gün içinde silinir.'),
   $t('Üyeliğini oda penceresindeki “Üyeliği sil” ile istediğin an silebilirsin: e-postan ve ismin üyelikten hemen silinir, bağlantı kayıtlarındaki ismin en geç 35 gün içinde.'),
   $t('Her üyelik işleminde (kayıt, giriş, girişin kendiliğinden yenilenmesi, isim değiştirme, çıkış ve silme) Amazon, IP adresini, tarayıcını ve üye numaranı kendi güvenlik kaydında 90 gün tutar. Üyeliğini silsen de bu kayıt süresi dolana kadar kalır.'),
-  $t('Sana gönderilen bir kod geri dönerse ya da istenmeyen posta diye bildirilirse Amazon, e-posta adresini engelleme listesine alır ve bu adrese bir daha giriş kodu gönderilmez. Üyeliğini silsen de adresin bu listede kalıcı olarak kalır. Oyun da geri dönen kodları saymak için adresinin kendisini değil, ondan üretilen bir özeti yaklaşık bir hafta tutar.'),
+  $t('Sana gönderilen bir kod geri dönerse ya da istenmeyen posta diye bildirilirse Amazon, e-posta adresini engelleme listesine alır ve bu adrese bir daha giriş kodu gönderilmez. Üyeliğini silsen de adresin bu listeden kendiliğinden silinmez. Oyun da geri dönen kodları saymak için adresinin kendisini değil, ondan üretilen bir özeti yaklaşık bir hafta tutar.'),
 ];
 /** Copies, also where the page has no clipboard of its own (plain http on the home network). */
 export async function copyText(text, near) {

@@ -92,7 +92,7 @@ c.leave(); mid.close();
   const who = (name) => ({ aircraft: 'f16', mode: 'unarmed', token: null, session: async () => { if (slow) throw Object.assign(new Error('x'), { why: slow }); return name; } }), cut = () => { for (const s of lines) s.destroy(); };
   const x = createClient(quick), xw = await x.enter({ ...who('ece'), ...make }); one.rooms.forget(xw.room); const y = createClient({ url: at, WebSocket }); await y.enter({ ...who('can'), ...make }); [...lines][0].destroy();
   await until(() => x.link === 'over', 'given up'); assert.equal(x.why, 'busy'); y.leave();
-  for (const [w, said] of [['slow', 'slow'], ['line', 'lost']]) { const z = createClient(quick); await z.enter({ ...who(`z${w}`), ...make }); slow = w; cut(); await until(() => z.link === 'over', 'given up'); assert.equal(z.why, said); await assert.rejects(z.again(), { why: w === 'slow' ? 'slow' : 'silent' }); slow = null; one.rooms.forget(z.room); }
+  for (const [w, said] of [['slow', 'slow'], ['ours', 'ours'], ['line', 'lost']]) { const z = createClient(quick); await z.enter({ ...who(`z${w}`), ...make }); slow = w; cut(); await until(() => z.link === 'over', 'given up'); assert.equal(z.why, said); await assert.rejects(z.again(), { why: w === 'line' ? 'silent' : w }); slow = null; one.rooms.forget(z.room); }
   { const z = createClient({ ...quick, retry: [60], most: 6 }); await z.enter({ ...who('zz'), ...make }); slow = 'slow'; cut(); await new Promise((r) => setTimeout(r, 150)); slow = 'line'; await until(() => z.link === 'over', 'given up'); assert.equal(z.why, 'lost', 'the newest reason'); slow = null; }
   one.close(); small.close(); cut();
 }
