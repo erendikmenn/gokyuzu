@@ -7,11 +7,46 @@ resource "aws_wafv2_web_acl" "members" {
   default_action {
     allow {}
   }
+  # Nothing, until too many codes came back (mail.tf). Before the limits: what it turns away uses up nobody's share, and the page is told
+  # that signing up is closed, not that it asked too often.
+  rule {
+    name     = "stopped"
+    priority = 0
+    action {
+      block {
+        custom_response {
+          response_code            = 429
+          custom_response_body_key = "stopped"
+          response_header {
+            name  = "Access-Control-Allow-Origin"
+            value = "*"
+          }
+        }
+      }
+    }
+    statement {
+      regex_pattern_set_reference_statement {
+        arn = aws_wafv2_regex_pattern_set.stopped.arn
+        field_to_match {
+          single_header { name = "x-amz-target" }
+        }
+        text_transformation {
+          priority = 0
+          type     = "LOWERCASE"
+        }
+      }
+    }
+    visibility_config {
+      metric_name                = "${var.name}-stopped"
+      cloudwatch_metrics_enabled = true
+      sampled_requests_enabled   = false
+    }
+  }
   # Only what the page asks for (src/online/member.js). Not for other methods: a browser asks first whether it may (OPTIONS), and the
   # room server fetches the pool's keys.
   rule {
     name     = "others"
-    priority = 0
+    priority = 1
     action {
       block {}
     }
@@ -55,7 +90,7 @@ resource "aws_wafv2_web_acl" "members" {
     }
   }
   dynamic "rule" {
-    for_each = { for i, r in local.asks : r.name => merge(r, { place = i + 1 }) }
+    for_each = { for i, r in local.asks : r.name => merge(r, { place = i + 2 }) }
     content {
       name     = rule.key
       priority = rule.value.place
@@ -95,40 +130,6 @@ resource "aws_wafv2_web_acl" "members" {
         cloudwatch_metrics_enabled = true
         sampled_requests_enabled   = false # (the samples hold addresses)
       }
-    }
-  }
-  # Nothing, until too many codes came back (mail.tf).
-  rule {
-    name     = "stopped"
-    priority = length(local.asks) + 1
-    action {
-      block {
-        custom_response {
-          response_code            = 429
-          custom_response_body_key = "stopped"
-          response_header {
-            name  = "Access-Control-Allow-Origin"
-            value = "*"
-          }
-        }
-      }
-    }
-    statement {
-      regex_pattern_set_reference_statement {
-        arn = aws_wafv2_regex_pattern_set.stopped.arn
-        field_to_match {
-          single_header { name = "x-amz-target" }
-        }
-        text_transformation {
-          priority = 0
-          type     = "LOWERCASE"
-        }
-      }
-    }
-    visibility_config {
-      metric_name                = "${var.name}-stopped"
-      cloudwatch_metrics_enabled = true
-      sampled_requests_enabled   = false
     }
   }
   custom_response_body { # (the pool passes on the message alone, under a name of its own)

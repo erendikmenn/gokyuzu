@@ -29,7 +29,7 @@ resource "aws_cloudwatch_metric_alarm" "silent" {
 # (boot.sh says so; nothing is said while all is well)
 resource "aws_cloudwatch_metric_alarm" "trouble" {
   alarm_name          = "${var.name}-trouble"
-  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket. journalctl -u online -u online-minute on the machine says which."
+  alarm_description   = "The room server ended by itself and was started again, so every room was lost, or the measurements could not be put into the bucket, or a new machine could not read those it took back (what it could not read is in the bucket under logs/journal/unread-...). journalctl -u online -u online-minute on the machine says which."
   namespace           = var.name
   metric_name         = "Trouble"
   statistic           = "Sum"

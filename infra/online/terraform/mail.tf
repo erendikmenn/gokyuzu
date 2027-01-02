@@ -5,7 +5,7 @@ resource "aws_sesv2_configuration_set" "codes" {
   configuration_set_name = "${var.name}-codes"
   sending_options { sending_enabled = true }
   suppression_options { suppressed_reasons = ["BOUNCE", "COMPLAINT"] }
-  lifecycle { ignore_changes = [delivery_options] } # (Amazon fills them in by itself, and every plan would take them out)
+  lifecycle { ignore_changes = [delivery_options, sending_options] } # (Amazon fills the first in by itself, and every plan would take it out; the second is a switch: no apply turns it)
 }
 
 # Amazon looks at each address first and holds back the mail to one that is not likely to exist; that does not count against the account.
@@ -82,12 +82,16 @@ resource "aws_lambda_permission" "count" {
 
 # Stops when too many came back both as a number and as a share of it and what arrived: Amazon looks at the share, at 5 % of the account's mail,
 # and a few among few say nothing. What was only sent is not in that share: mails held back or still under way would hide the others.
-# `half` and `lost` only warn.
+# `half` and `lost` only warn. `all-hour` and `all-day` stop every code, the members' too: signing up is closed long before that, so what goes on
+# coming back are sign-in codes to addresses somebody proved and then let bounce (each once: Amazon writes to none of them again). At this
+# share Amazon would stop the account's mail itself, and the other projects' with it.
 locals {
   codes = {
     bounces-hour = { metric = "Back", hours = 1, most = var.bounces.hour, share = 0.05, stop = true }
     bounces-day  = { metric = "Back", hours = 24, most = var.bounces.day, share = 0.04, stop = true }
     complaints   = { metric = "Spam", hours = 24, most = 2, share = 0.001, stop = true }
+    all-hour     = { metric = "Back", hours = 1, most = var.bounces.all_hour, share = 0.1, stop = true }
+    all-day      = { metric = "Back", hours = 24, most = var.bounces.all_day, share = 0.1, stop = true }
     half         = { metric = "Back", hours = 24, most = floor(var.bounces.day / 2), share = 0.02, stop = false }
     lost         = { metric = "Lost", hours = 1, most = 5, share = 0.1, stop = false }
   }
@@ -95,7 +99,8 @@ locals {
 resource "aws_cloudwatch_metric_alarm" "codes" {
   for_each   = local.codes
   alarm_name = "${var.name}-codes-${each.key}"
-  alarm_description = (each.value.stop ? "Too many codes came back or were called spam: nobody can sign up or change their name or address. Members still get their sign-in codes. See docs/arch/online-server.md, Codes that come back."
+  alarm_description = (startswith(each.key, "all-") ? "Codes went on coming back after signing up was closed: no code is sent any more, so members cannot sign in either (whoever is signed in stays so). See docs/arch/online-server.md, Codes that come back."
+    : each.value.stop ? "Too many codes came back or were called spam: nobody can sign up or change their name or address. Members still get their sign-in codes. See docs/arch/online-server.md, Codes that come back."
     : each.key == "half" ? "Half as many codes came back as would close signing up. See docs/arch/online-server.md, Codes that come back."
   : "Codes that never arrived: held back by Amazon, refused or a full mailbox. See docs/arch/online-server.md, No code comes.")
   evaluation_periods  = 1
@@ -127,7 +132,7 @@ resource "aws_cloudwatch_metric_alarm" "codes" {
 # goes to an address that was proved: a stranger who signs up made-up addresses must not lock everybody out. The switch is this set of
 # patterns: the function puts `mails` into it, tools/online/signups.mjs takes it out again, and no apply touches it.
 locals {
-  mails = "signup|resendconfirmationcode|updateuserattributes"
+  mails = "signup|resendconfirmationcode|updateuserattributes|getuserattributeverificationcode" # (the page does not ask for the last one)
 }
 resource "aws_wafv2_regex_pattern_set" "stopped" {
   name        = "${var.name}-stopped"
@@ -141,7 +146,7 @@ resource "aws_wafv2_regex_pattern_set" "stopped" {
 locals {
   mail = {
     count = { NAME = var.name }
-    stop  = { SET = aws_wafv2_regex_pattern_set.stopped.id, NAME = aws_wafv2_regex_pattern_set.stopped.name, CALLS = "^awscognitoidentityproviderservice\\.(${local.mails})$" }
+    stop  = { SET = aws_wafv2_regex_pattern_set.stopped.id, NAME = aws_wafv2_regex_pattern_set.stopped.name, CALLS = "^awscognitoidentityproviderservice\\.(${local.mails})$", CODES = aws_sesv2_configuration_set.codes.configuration_set_name }
   }
 }
 
@@ -165,6 +170,13 @@ data "aws_iam_policy_document" "mail" {
     content {
       actions   = ["wafv2:GetRegexPatternSet", "wafv2:UpdateRegexPatternSet"]
       resources = [aws_wafv2_regex_pattern_set.stopped.arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = each.key == "stop" ? [1] : []
+    content {
+      actions   = ["ses:PutConfigurationSetSendingOptions"]
+      resources = [aws_sesv2_configuration_set.codes.arn]
     }
   }
   statement {

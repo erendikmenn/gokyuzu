@@ -69,9 +69,9 @@ variable "signups" {
   description = "New members, repeated codes and new names in ten minutes, from everywhere together (signup.tf)."
 }
 variable "bounces" {
-  type        = object({ hour = number, day = number })
-  default     = { hour = 15, day = 25 }
-  description = "Codes that come back: more than these, when they are also 5 % (4 % in a day) of those and the ones that arrived, and nobody can sign up until somebody opens it again (mail.tf)."
+  type        = object({ hour = number, day = number, all_hour = number, all_day = number })
+  default     = { hour = 15, day = 25, all_hour = 60, all_day = 100 }
+  description = "Codes that come back: more than these, when they are also 5 % (4 % in a day) of those and the ones that arrived, and nobody can sign up until somebody opens it again (mail.tf). More than all_hour or all_day, when they are also 10 %: no code is sent at all."
 }
 variable "log_days" {
   type    = number

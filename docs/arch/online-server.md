@@ -26,10 +26,12 @@ Signing up **closes by itself** when more than 15 codes come back in an hour and
 
 ```
 AWS_PROFILE=… node tools/online/signups.mjs            # open or closed, and which alarms are still on
-AWS_PROFILE=… node tools/online/signups.mjs open       # or close, by hand
+AWS_PROFILE=… node tools/online/signups.mjs open       # or close, by hand; close all: no code at all
 ```
 
-Before opening, find the cause and wait until the alarms it names are OK (up to a day after the last one came back): an alarm acts only when it changes, so one that is still on would not close signing up a second time. What this does not stop: somebody who proved many addresses at a domain of their own can let the sign-in codes come back. A mail comes when 2 % and again when 4 % of the account's mail does; then stop **all** codes, the members' too: `aws sesv2 put-configuration-set-sending-options --configuration-set-name irtifa-online-codes --no-sending-enabled`. The pool then answers as if they had been sent, and every `terraform apply` turns them on again.
+Before opening, find the cause and wait until the alarms it names are OK (up to a day after the last one came back): an alarm acts only when it changes, so one that is still on would not close signing up a second time. `open` refuses until then; `--anyway` opens all the same.
+
+**Sign-in codes made to come back.** Somebody can prove many addresses at a domain of their own and then let the sign-in codes bounce. Each address can do that once: it is on Amazon's list of addresses it does not write to from then on. When more than 60 in an hour or 100 in a day come back, and they are over 10 %, **no code is sent at all**, the members' neither (alarms `codes-all-hour`, `codes-all-day`): at that share Amazon would stop the account's mail itself, and the other projects' with it. Whoever is signed in stays so and flies on; the pool answers everybody else as if the code had been sent. `signups.mjs open` turns it on again, no `terraform apply` does. Mails come long before: at 16 codes, and when 2 % and 4 % of the account's mail comes back. Find whose addresses they are by their domain in the pool, and disable those members.
 
 **"No code comes"**, although the page said it was sent: Amazon may have held it back, and the pool does not hear of that. A warning comes when more than five in an hour, and over a tenth of all, are lost that way. The log `/aws/lambda/irtifa-online-count` shows why (`EmailValidationSuppressed`, without addresses), `aws sesv2 get-email-address-insights --email-address …` what Amazon thinks of one address, and `aws sesv2 get-suppressed-destination` whether it is on the account's own list, `delete-suppressed-destination` takes it off.
 

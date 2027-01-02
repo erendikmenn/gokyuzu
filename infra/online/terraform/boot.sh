@@ -4,8 +4,8 @@ set -euxo pipefail
 export AWS_REGION=${region} AWS_DEFAULT_REGION=${region} HOME=/root
 # (a machine a few seconds old has no rights yet, and no line while its address changes)
 try() { local i; for i in $(seq 30); do "$@" && return 0; sleep 10; done; return 1; }
-T=$(curl -sf -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
-ID=$(curl -sf -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id)
+T=$(try curl -sf -m 5 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 3600')
+ID=$(try curl -sf -m 5 -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/instance-id)
 # (something out there was not to be had: the next machine tries again, ten minutes later)
 trap '[ $? = 0 ] || { sleep 600; until aws autoscaling set-instance-health --health-status Unhealthy --instance-id "$ID"; do sleep 60; done; }' EXIT
 try aws ec2 associate-address --allocation-id ${address} --instance-id "$ID" --allow-reassociation
@@ -29,7 +29,15 @@ try curl -sfLO --connect-timeout 10 -m 120 "https://github.com/caddyserver/caddy
 echo "${caddy_sha512}  caddy_$${V}_linux_amd64.tar.gz" | sha512sum -c -
 tar xzf "caddy_$${V}_linux_amd64.tar.gz" -C /usr/local/bin caddy; rm -f caddy_*
 try aws s3 sync "s3://${bucket}/certificate/" /var/lib/caddy/ --only-show-errors; chown -R caddy:caddy /var/lib/caddy
-try aws s3 sync "s3://${bucket}/logs/days/" /var/lib/online/log/ --only-show-errors; gunzip -f /var/lib/online/log/*.gz || true
+try aws s3 sync "s3://${bucket}/logs/days/" /var/lib/online/log/ --only-show-errors;
+# (a day that is broken in the store: what can be read of it goes on, the whole is put aside before this machine writes over it, and it is told)
+for F in /var/lib/online/log/*.gz; do
+  [ -e "$F" ] || continue
+  gunzip -f "$F" && continue
+  gzip -dc "$F" > "$${F%.gz}" || true
+  try aws s3 cp "$F" "s3://${bucket}/logs/journal/unread-$(date -u +%Y%m%d-%H%M%S)-$(basename "$F")" --only-show-errors; rm -f "$F"
+  aws cloudwatch put-metric-data --namespace ${namespace} --metric-name Trouble --value 1 || true
+done
 # (not there yet is one thing, not to be had just now another: a new file would be written over the history)
 N=$(try aws s3api list-objects-v2 --bucket "${bucket}" --prefix logs/summary.jsonl --no-paginate --query KeyCount --output text)      # (paged, the CLI says None)
 if [ "$N" != 0 ]; then try aws s3 cp "s3://${bucket}/logs/summary.jsonl" /var/lib/online/log/ --only-show-errors; fi
