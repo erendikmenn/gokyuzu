@@ -17,11 +17,15 @@ export async function gunnery(page, out, options) {
     await page.evaluate(() => {
       window.__shots = [];
       window.__game.online.client.on('combat', (m) => window.__shots.push(m));
-      if (!document.querySelector('.gko-panel').hidden) document.querySelector('.gko-pill').click();
+      if (document.querySelector('.gko-panel').hidden) document.querySelector('.gko-pill').click();
     });
+    // A pilot managing the room must still be able to defend.
+    await page.keyboard.press('Space');
+    await waitFor('flare');
+    await page.evaluate(() => document.querySelector('.gko-pill').click());
     await page.waitForSelector('.gko-aim[data-lock=yes]', { timeout: 15000 });
     await page.keyboard.press('Backspace');
-    await waitFor('flare'); await waitFor('end');
+    await waitFor('flare', 2); await waitFor('end');
     assert.ok(!events.some((m) => m.kind === 'hit'));
     await page.waitForSelector('.gko-arms button:last-child:enabled');
     await page.click('.gko-arms button:last-child');

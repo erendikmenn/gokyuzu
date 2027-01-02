@@ -1,7 +1,7 @@
 // The game itself, in a real browser, against the room server on the internet: what a player does, and what it costs on this computer.
 //
 //   node tools/online/players.mjs <site> <rooms> <members.json> [--root <checkout or build>] [--ip <address>] [--out <folder>] [--quality high] [--card high|low]
-//        [--combat] [--secs 20] [--turns 2] [--signup <address>] [--join <invitation> --secs 120] [--host <file> --players 6 --secs 120]
+//        [--combat [--jet f16]] [--secs 20] [--turns 2] [--signup <address>] [--join <invitation> --secs 120] [--host <file> --players 6 --secs 120]
 //
 // site: the page's https address, rooms: the room server's. --root serves that folder to this browser under the site's address (the
 // room server lets only its own sites in); without it the site itself is opened. members.json: test-members.mjs 10 <file> --pages.
@@ -64,7 +64,7 @@ const panel = async (page, on = true) => { if (await page.evaluate(() => documen
 const press = (page, label, name) => page.evaluate(([l, n]) => { const b = [...document.querySelectorAll('.gko-panel button')].find((x) => x.textContent === l && (!n || x.getAttribute('aria-label')?.endsWith(n))); if (!b) throw new Error(`no ${l}`); b.click(); }, [label, name]);
 async function start(page, pass, armed = false) {
   await page.waitForSelector('.gkm-online', { timeout: 60000 }); await page.getByText('Boğaz, 15 Temmuz').first().click();
-  if (armed) await page.locator('.gkm-card[data-id=f16]').first().evaluate((b) => b.click());
+  if (armed) await page.locator(`.gkm-card[data-id=${value('jet', 'f16')}]`).first().evaluate((b) => b.click());
   await page.click('.gkm-online');
   if (armed) await page.click('.gkol-modes button[data-mode=armed]');
   say('a member is asked nothing but the room', await title(page, 'Oda aç')); if (pass) await page.fill('input[name=room-pass]', pass); const t = performance.now(); await page.click('.gkol-go'); await flying(page); return Math.round(performance.now() - t);

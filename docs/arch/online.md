@@ -69,7 +69,7 @@ A page opened through a private network that runs over the internet (Tailscale, 
 
 The WebGPU trial page (`gpu.html`) draws the others without flames and lamps.
 
-**The server believes the players** about where they are, within the reach of an aircraft (1,200 m/s). That is enough for flying together among friends and not for combat: hits will have to be decided on the server.
+**The server believes the players** about where they are, within the reach of an aircraft (1,200 m/s). The server decides hits from these records. It does not independently simulate each aircraft’s physics.
 
 ## Limits
 

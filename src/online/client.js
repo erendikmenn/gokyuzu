@@ -9,7 +9,8 @@
 //   client.teams                            whether the room has teams (null: this server knows none): then every player has a team, 'blue' | 'red'
 //   client.owner, client.locked             whose room it is (slot), and whether it has a password
 //   await client.again()                    after 'over': into the same room once more, under the same flight; rejects with { why }
-//   client.on('players' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
+//   client.action(key)                     gun, missile or flare, only after both sides negotiated combat
+//   client.on('players' | 'combat' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
 //   client.report(numbers)                  what this page measured (protocol.js REPORT)
 //   client.players, slot, room, rtt (ms), lines [ms by slot], bytes { in, out }
 import { ACTION } from './armament.js';
@@ -89,7 +90,9 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass, key, team } = me;
     // (a member's session, made fresh for every entry: it may have run out during a long flight)
     let session; if (me.session) { try { session = await me.session(fresh); } catch (e) { if (ws === s) { if (e.why && e.why !== 'line') trouble = e.why === 'slow' ? 'slow' : 'ours'; s.close(); } return; } if (ws !== s || s.readyState !== 1) return; }
-    s.send(JSON.stringify({ type: 'enter', version: VERSION, combat: true, ...(room ? { room, token, reopen, key, team } : { create }), name, aircraft, mode, stores, session, pass }));
+    // Flight controls are installed once. Reconnecting to a newer server
+    // must never make an older flight vulnerable without those controls.
+    s.send(JSON.stringify({ type: 'enter', version: VERSION, combat: client.combat !== false, ...(room ? { room, token, reopen, key, team } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
@@ -131,7 +134,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   function text(m) {
     if (m.type === 'welcome') {
       client.latest.clear();
-      Object.assign(client, { combat: m.combat === true, room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
+      Object.assign(client, { combat: client.combat !== false && m.combat === true, room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
       clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };
       if (m.key) mine(m.room, m.key);

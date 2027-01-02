@@ -52,14 +52,16 @@ export function createCombat({ client, state, root, self, others, scene, camera,
   const at = (slot) => slot === client.slot ? state.view.position : others.get(slot)?.pose.pos;
   const blocked = () => !state.readyAt || state.leaving || state.paused || state.halted || state.helpVisible || navMap.isOpen ||
     state.ffc?.panel?.isOpen || shared.modalOpen || state.simHost.resetting || document.hidden || client.link !== 'on' || !armed(self());
-  const can = () => !blocked() && !panel() && !state.view.crashed && !state.view.onGround && self()?.hp > 0;
+  const canDefend = () => !blocked() && !state.view.crashed && !state.view.onGround && self()?.hp > 0;
+  const can = () => canDefend() && !panel();
+  const loaded = (t) => t >= ready && !channels[client.slot]?.live;
   const release = () => { held = false; gun.dataset.on = 'no'; };
   function shoot() {
     const t = performance.now();
     if (t >= next && client.action(GUN)) next = t + GUN_MS + 4;
   }
   function press() { if (can()) { held = true; gun.dataset.on = 'yes'; shoot(); } }
-  function launch() { if (can() && performance.now() >= ready) client.action(MISSILE); }
+  function launch() { if (can() && loaded(performance.now())) client.action(MISSILE); }
   function key(e) {
     const fire = e.code === 'Digit1' || e.code === 'Numpad1';
     if (fire && e.type === 'keyup') release();
@@ -161,7 +163,7 @@ export function createCombat({ client, state, root, self, others, scene, camera,
       const text = me.hp + '%', score = '✦ ' + me.score;
       if (health.textContent !== text) { health.textContent = text; hull.dataset.low = me.hp <= 30 ? 'yes' : 'no'; }
       if (tally.textContent !== score) tally.textContent = score;
-      rocket.disabled = t < ready;
+      rocket.disabled = !loaded(t);
       const label = t < ready ? Math.ceil((ready - t) / 1000) + ' s' : $t('FÜZE');
       if (rocket.firstChild.textContent !== label) rocket.firstChild.textContent = label;
       sight(me, f);
@@ -197,7 +199,7 @@ export function createCombat({ client, state, root, self, others, scene, camera,
   }
   return {
     show, release,
-    flare() { if (can()) client.action(FLARE); },
+    flare() { if (canDefend()) client.action(FLARE); },
     async prepare() { if (fx && state.renderer) await fx.prepare(state.renderer); },
     dispose() {
       gone = true; clear(); sound?.dispose(); fx?.dispose();

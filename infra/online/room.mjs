@@ -20,11 +20,14 @@ import { FAR, botHome, botRecords, createBot, groundOf } from './bot.mjs';
 function nearGhost(viewer, sample) {
   if (!viewer.last) return false;
   const a = new DataView(viewer.last.buffer), b = new DataView(sample.buffer);
-  return Math.hypot(...[8, 12, 16].map((i) => a.getInt32(i, true) - b.getInt32(i, true))) <= GHOST_NEAR * 100;
+  const x = a.getInt32(8, true) - b.getInt32(8, true);
+  const y = a.getInt32(12, true) - b.getInt32(12, true);
+  const z = a.getInt32(16, true) - b.getInt32(16, true);
+  return x * x + y * y + z * z <= (GHOST_NEAR * 100) ** 2;
 }
 function visible(viewer, other) {
   if (!other || other === viewer) return [];
-  return isTarget(other) ? other.pending : other.pending.filter((r) => nearGhost(viewer, r));
+  return !other.pending.length || isTarget(other) ? other.pending : other.pending.filter((r) => nearGhost(viewer, r));
 }
 
 export const LIMITS = {

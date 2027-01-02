@@ -423,7 +423,11 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       for (const [slot, o] of others) {
         const s = o.track.newest;
         o.seen = !!s && o.track.sample(at, o.pose) && o.track.link !== 'lost' && o.player.here;
-        if (o.seen) { o.d = o.pose.pos.distanceTo(own); online.moving ||= o.d < WATCHED && !(s.flags & (FLAG.away | FLAG.crashed)) && (o.pose.vel.lengthSq() > 0.25 || s.rotor > 0.05); list.push({ aircraft: o.player.aircraft, slot, pos: o.pose.pos, quat: o.pose.quat, armed: o.player.mode === 'armed', stores: o.stores, flags: s.flags, gear: s.gear, burner: s.burner, throttle: s.throttle, rotor: s.rotor }); }
+        if (o.seen) {
+          o.d = o.pose.pos.distanceTo(own);
+          if (!isTarget(o.player) && o.d > GHOST_NEAR) o.seen = false;
+        }
+        if (o.seen) { online.moving ||= o.d < WATCHED && !(s.flags & (FLAG.away | FLAG.crashed)) && (o.pose.vel.lengthSq() > 0.25 || s.rotor > 0.05); list.push({ aircraft: o.player.aircraft, slot, pos: o.pose.pos, quat: o.pose.quat, armed: o.player.mode === 'armed', stores: o.stores, flags: s.flags, gear: s.gear, burner: s.burner, throttle: s.throttle, rotor: s.rotor }); }
         let up = false;
         if (o.seen && o.d < (isTarget(o.player) ? LABEL_FAR : GHOST_NEAR)) {
           const kit = crafts.kits.get(o.player.aircraft);
