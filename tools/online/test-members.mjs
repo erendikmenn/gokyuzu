@@ -18,8 +18,8 @@ export async function testMembers(count, { pool = poolOf('irtifa-online') } = {}
     const Username = `${run}-${i}${END}`, Password = `${randomBytes(18).toString('base64url')}aA1!`;
     aws('admin-create-user', { UserPoolId: pool, Username, MessageAction: 'SUPPRESS', UserAttributes: [{ Name: 'email', Value: Username }, { Name: 'email_verified', Value: 'true' }, { Name: 'nickname', Value: `Deneme ${i + 1}` }] }); made.push({ name: Username });
     aws('admin-set-user-password', { UserPoolId: pool, Username, Password, Permanent: true });
-    const r = await fetch(`https://cognito-idp.${REGION}.amazonaws.com/`, { method: 'POST', headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': 'AWSCognitoIdentityProviderService.InitiateAuth' }, body: JSON.stringify({ ClientId: client, AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: Username, PREFERRED_CHALLENGE: 'PASSWORD', PASSWORD: Password } }) }), a = await r.json();
-    if (!a.AuthenticationResult) throw new Error(`${a.__type || a.ChallengeName}: ${a.message || ''}`);
+    const a = aws('admin-initiate-auth', { UserPoolId: pool, ClientId: client, AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: Username, PREFERRED_CHALLENGE: 'PASSWORD', PASSWORD: Password } });      // (asked for with the account's rights: WAF and its limits are not in between)
+    if (!a.AuthenticationResult) throw new Error(a.ChallengeName);
     made.at(-1).session = a.AuthenticationResult.IdToken; made.at(-1).kept = { client, id: a.AuthenticationResult.IdToken, access: a.AuthenticationResult.AccessToken, refresh: a.AuthenticationResult.RefreshToken, until: Date.now() + a.AuthenticationResult.ExpiresIn * 1000, name: `Deneme ${i + 1}` };
   }
   return { sessions: made.map((m) => m.session), kept: made.map((m) => m.kept), remove() { for (const m of made) aws('admin-delete-user', { UserPoolId: pool, Username: m.name }); } };

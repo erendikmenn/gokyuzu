@@ -1,5 +1,7 @@
-# So many sign-in codes for each member (few.mjs), and each address that lets them bounce counts once (count.mjs). Both are kept in one small
-# table: a count by the member's number, and a digest of the address, which Amazon's own list of such addresses holds in full anyway.
+# So many sign-in codes for each address (few.mjs), and each address that lets them bounce counts once (count.mjs). Both are kept in one small
+# table, by a digest of the address: the counts for two days, those that bounced for a week (Amazon's own list holds these in full anyway);
+# and for a day the number of each mail that came back, without whose it was.
+# DynamoDB may take a few days more to delete what is over.
 resource "aws_dynamodb_table" "codes" {
   name         = "${var.name}-codes"
   billing_mode = "PAY_PER_REQUEST"
@@ -71,7 +73,7 @@ resource "aws_lambda_permission" "few" {
 resource "aws_cloudwatch_metric_alarm" "few" {
   for_each            = { Errors = 30, Throttles = 0 }
   alarm_name          = "${var.name}-few-${lower(each.key)}"
-  alarm_description   = "Many sign-ins were turned away before their code was sent: somebody asks for members' codes again and again. See docs/arch/online-server.md, Who may sign up."
+  alarm_description   = "${each.key == "Errors" ? "Many sign-ins were turned away before their code was sent: somebody asks for members' codes again and again." : "The function that counts the sign-in codes was not let run, because too many of the account's functions ran at once: those people could not sign up or in."} See docs/arch/online-server.md, Who may sign up."
   namespace           = "AWS/Lambda"
   metric_name         = each.key
   dimensions          = { FunctionName = aws_lambda_function.few.function_name }
@@ -84,7 +86,24 @@ resource "aws_cloudwatch_metric_alarm" "few" {
   alarm_actions       = [aws_sns_topic.warn.arn]
 }
 
-# Every one of an hour's sign-ins fails: the function is broken and nobody gets in, or nobody but one who asks too often has tried.
+# Somebody had all of a day's codes: a member who cannot sign in before tomorrow, perhaps because a stranger asked for them.
+resource "aws_cloudwatch_metric_alarm" "few_day" {
+  alarm_name          = "${var.name}-few-day"
+  alarm_description   = "An address has had its ${var.codes.day} sign-in codes of the day, and one more was asked for: that member cannot sign in before tomorrow (Türkiye's midnight). Somebody else may have asked for them to keep the member out. See docs/arch/online-server.md, Who may sign up."
+  namespace           = var.name
+  metric_name         = "DayFull"
+  statistic           = "Sum"
+  period              = 3600
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.warn.arn]
+}
+
+# Every one of an hour's sign-ins fails: the function is broken and nobody gets in, or nobody but one who asks too often has tried. Not by
+# how often it ran: it runs for a sign-up's mails too, and those go well.
+# (`counted` has no point at all then. In a comparison a missing number is 0; FILL leaves the newest hour out when a metric is wholly empty.)
 resource "aws_cloudwatch_metric_alarm" "few_all" {
   alarm_name          = "${var.name}-few-all"
   alarm_description   = "Every sign-in of the last hour was turned away before its code was sent: the function that counts them may be broken, then nobody can sign in. Its log says so (/aws/lambda/${var.name}-few). See docs/arch/online-server.md, Who may sign up."
@@ -96,17 +115,17 @@ resource "aws_cloudwatch_metric_alarm" "few_all" {
   metric_query {
     id          = "all"
     label       = "Errors, when nothing else came of it"
-    expression  = "IF(errors >= calls, errors, 0)"
+    expression  = "IF(errors > 1000 * counted, errors, 0)"
     return_data = true
   }
   dynamic "metric_query" {
-    for_each = { errors = "Errors", calls = "Invocations" }
+    for_each = { errors = "Errors", counted = "Counted" }
     content {
       id = metric_query.key
       metric {
-        namespace   = "AWS/Lambda"
+        namespace   = metric_query.key == "errors" ? "AWS/Lambda" : var.name
         metric_name = metric_query.value
-        dimensions  = { FunctionName = aws_lambda_function.few.function_name }
+        dimensions  = metric_query.key == "errors" ? { FunctionName = aws_lambda_function.few.function_name } : {}
         stat        = "Sum"
         period      = 3600
       }

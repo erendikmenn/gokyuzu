@@ -9,7 +9,7 @@ resource "aws_wafv2_web_acl" "members" {
   }
   # Two things in one rule (each rule costs 1 $ a month). What the page never asks for (src/online/member.js), but not other methods: a
   # browser asks first whether it may (OPTIONS), and the room server fetches the pool's keys. Nor does the page choose how to sign in by a
-  # second call (SELECT_CHALLENGE) or sign in a second time for more rights (TARGET_ACR_VALUES): a code sent that way may be counted by nobody (few.mjs). And what is stopped because too many codes came
+  # second call (SELECT_CHALLENGE) or sign in a second time for more rights (TARGET_ACR_VALUES): nobody here needs it. And what is stopped because too many codes came
   # back (mail.tf; nothing otherwise): before the limits, so it uses up nobody's share, and the page is told that signing up is closed.
   rule {
     name     = "stopped"

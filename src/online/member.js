@@ -10,12 +10,12 @@
 //   members.wanted                                the name typed at the sign-up when it could not be set, or null; members.content(): nobody wants it any more
 //   await members.session(anew)                   what the room server is shown, fresh; null: has to sign in again. anew: whatever its age
 //   await members.rename(name)  members.signOut()  await members.remove()      remove: rejects when it was not deleted, also when the session has ended (now: null)
-// why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line' | 'closed' (nobody can sign up or change their name for now) | 'unfinished' (the same, for somebody who never typed the first code)
+// why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'today' (the address has had its codes of the day) | 'ours' (the pool answers, but not as it should) | 'mail' | 'unknown' | 'name-bad' | 'line' | 'closed' (nobody can sign up or change their name for now) | 'unfinished' (the same, for somebody who never typed the first code)
 const KEY = 'gokyuzu.online.member', STEP = 'gokyuzu.online.code', FRESH_MS = 300000, WAIT_MS = 5000,      // (shorter than the room's line waits, client.js: a session that is still good goes out when its renewal is not answered)
   STEP_MS = 15 * 60e3;      // (a code's time: members.tf)
 const WHY = {
   UsernameExistsException: 'taken', CodeMismatchException: 'code', ExpiredCodeException: 'old-code', LimitExceededException: 'slow', TooManyRequestsException: 'slow', TooManyFailedAttemptsException: 'slow',
-  CodeDeliveryFailureException: 'mail', InvalidParameterException: 'mail', InvalidEmailRoleAccessPolicyException: 'mail', ForbiddenException: 'slow', UserNotFoundException: 'unknown', UserNotConfirmedException: 'unconfirmed', SignUpsStoppedException: 'closed', NotAuthorizedException: 'old-code',
+  CodeDeliveryFailureException: 'mail', InvalidParameterException: 'mail', InvalidEmailRoleAccessPolicyException: 'mail', ForbiddenException: 'slow', UserNotFoundException: 'unknown', UserNotConfirmedException: 'unconfirmed', DayFull: 'today', SignUpsStoppedException: 'closed', NotAuthorizedException: 'old-code',
 };
 const claims = (token) => { try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))); } catch { return {}; } };
 const fail = (why) => Object.assign(new Error(`member: ${why}`), { why });
@@ -24,6 +24,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   // (a browser may forbid both stores: then it holds for this page only)
   try { store ??= globalThis.localStorage; } catch { /* none */ }
   try { tab ??= globalThis.sessionStorage; } catch { /* none */ }
+  const LONG = 4 * waitMs;      // (for what sends a code or uses one up: an answer that is not waited for costs a second code)
   let kept = null, step = null, renewing = null, stored = false, deleted = false, wanted = null;      // wanted: { name, old, sub }, for that member and instead of that name only: another tab may have changed either. step: { email, kind: 'new' | 'in', session, at, proof: the address is proved }
   const read = () => { try { const k = JSON.parse(store.getItem(KEY) || 'null'); return k?.client === client ? k : null; } catch { return null; } };
   const keep = (k) => { kept = k; try { if (k) store.setItem(KEY, JSON.stringify(k)); else store.removeItem(KEY); stored = !!k; } catch { stored = false; } };
@@ -42,9 +43,9 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
     if (r.ok) return answer;
     let type = String(answer.__type || '').split('#').at(-1);
     if (type === 'NotAuthorizedException' && /deleted/i.test(answer.message)) type = 'UserNotFoundException';      // (a renewal says it in words only)
-    if (type === 'UserLambdaValidationException' && /^PreAuthentication.*slow/.test(answer.message)) type = 'TooManyRequestsException';      // (so many codes for one member: few.mjs)
+    if (type === 'UserLambdaValidationException' && /^(CustomMessage|PreAuthentication).*slow/.test(answer.message)) type = /slow today/.test(answer.message) ? 'DayFull' : 'TooManyRequestsException';      // (so many codes for one address: few.mjs)
     if (type === 'ForbiddenException' && answer.message === 'stopped') type = 'SignUpsStoppedException';      // (turned away before the pool, which keeps the words only: signup.tf)
-    throw Object.assign(fail(type === 'InvalidParameterException' && /nickname/i.test(answer.message) ? 'name-bad' : WHY[type] || 'line'), { type });
+    throw Object.assign(fail(type === 'InvalidParameterException' && /nickname/i.test(answer.message) ? 'name-bad' : WHY[type] || (type ? 'ours' : 'line')), { type });
   }
   function signed(result) {
     if (!result?.IdToken) throw fail('code');
@@ -56,7 +57,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   async function named(result) { const name = step?.name; signed(result); wanted = null; if (name && kept.name !== name) await members.rename(name).catch(() => { if (kept && kept.name !== name) wanted = { name, old: kept.name, sub: claims(kept.id).sub }; }); }
   const gone = (e) => ['NotAuthorizedException', 'UserNotFoundException'].includes(e.type);
   const begin = async (email, session) => {
-    const a = await ask('InitiateAuth', { ClientId: client, AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: 'EMAIL_OTP' }, ...(session && { Session: session }) });
+    const a = await ask('InitiateAuth', { ClientId: client, AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: 'EMAIL_OTP' }, ...(session && { Session: session }) }, LONG);
     if (!a.AuthenticationResult && a.ChallengeName !== 'EMAIL_OTP') throw fail('mail');      // (no code was sent)
     return a;
   };
@@ -76,12 +77,12 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
     async join(email, name) {
       const to = clean(email);
       try {
-        const a = await ask('SignUp', { ClientId: client, Username: to, UserAttributes: [{ Name: 'email', Value: to }, { Name: 'nickname', Value: name }] });
+        const a = await ask('SignUp', { ClientId: client, Username: to, UserAttributes: [{ Name: 'email', Value: to }, { Name: 'nickname', Value: name }] }, LONG);
         go({ email: to, name, kind: 'new', session: a.Session });
       } catch (e) {
         if (e.why !== 'taken') throw e;
         // (somebody who never typed the first code: another one. A real member is told to sign in)
-        try { await ask('ResendConfirmationCode', { ClientId: client, Username: to }); } catch (x) { throw x.type === 'CodeDeliveryFailureException' || ['slow', 'line', 'closed'].includes(x.why) ? x : e; }
+        try { await ask('ResendConfirmationCode', { ClientId: client, Username: to }, LONG); } catch (x) { throw x.type === 'CodeDeliveryFailureException' || ['slow', 'line', 'ours', 'closed'].includes(x.why) ? x : e; }
         go({ email: to, name, kind: 'new', session: null });
       }
     },
@@ -89,7 +90,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       const to = clean(email);
       try { const a = await begin(to); go({ email: to, kind: 'in', session: a.Session }); } catch (e) {
         if (e.why !== 'unconfirmed') throw e;
-        await ask('ResendConfirmationCode', { ClientId: client, Username: to }).catch((x) => { throw x.why === 'closed' ? fail('unfinished') : x; }); go({ email: to, kind: 'new', session: null });
+        await ask('ResendConfirmationCode', { ClientId: client, Username: to }, LONG).catch((x) => { throw x.why === 'closed' ? fail('unfinished') : x; }); go({ email: to, kind: 'new', session: null });
       }
     },
     /** → true: signed in; false: another code was sent (the first one had proved the address without signing in) */
@@ -97,7 +98,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       const code = String(text).replace(/\D/g, '');
       if (!step) throw fail('old-code');
       if (step.kind === 'new') {
-        const { email } = step, confirm = (session) => ask('ConfirmSignUp', { ClientId: client, Username: email, ConfirmationCode: code, ...(session && { Session: session }) }, 4 * waitMs);      // (an answer that is not waited for costs a second code)
+        const { email } = step, confirm = (session) => ask('ConfirmSignUp', { ClientId: client, Username: email, ConfirmationCode: code, ...(session && { Session: session }) }, LONG);
         // (the code outlives its session; and an address that is proved already, its answer lost on the way, needs no proof again)
         if (!step.proof) {
           let a; try { a = await confirm(step.session); } catch (e) { if (e.type !== 'NotAuthorizedException') throw e; a = step.session ? await confirm().catch((x) => { if (x.type !== 'NotAuthorizedException') throw x; return {}; }) : {}; }
@@ -108,7 +109,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
         go({ email, name: step.name, kind: 'in', session: b.Session }); return false;
       }
       try {
-        const a = await ask('RespondToAuthChallenge', { ClientId: client, ChallengeName: 'EMAIL_OTP', Session: step.session, ChallengeResponses: { USERNAME: step.email, EMAIL_OTP_CODE: code } }, 4 * waitMs);      // (the pool sets a new password first, proved.mjs)
+        const a = await ask('RespondToAuthChallenge', { ClientId: client, ChallengeName: 'EMAIL_OTP', Session: step.session, ChallengeResponses: { USERNAME: step.email, EMAIL_OTP_CODE: code } }, LONG);      // (the pool sets a new password first, proved.mjs)
         if (!a.AuthenticationResult) { go({ ...step, session: a.Session || step.session }); throw fail('code'); }
         await named(a.AuthenticationResult); return true;
       } catch (e) { if (e.type === 'NotAuthorizedException') go(null); throw e; }

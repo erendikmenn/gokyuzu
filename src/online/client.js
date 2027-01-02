@@ -77,7 +77,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   async function hello(fresh = false) {
     const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass, key } = me;
     // (a member's session, made fresh for every entry: it may have run out during a long flight)
-    let session; if (me.session) { try { session = await me.session(fresh); } catch (e) { if (ws === s) { if (e.why === 'slow') trouble = 'slow'; s.close(); } return; } if (ws !== s || s.readyState !== 1) return; }
+    let session; if (me.session) { try { session = await me.session(fresh); } catch (e) { if (ws === s) { if (e.why && e.why !== 'line') trouble = e.why === 'slow' ? 'slow' : 'ours'; s.close(); } return; } if (ws !== s || s.readyState !== 1) return; }
     s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen, key } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }

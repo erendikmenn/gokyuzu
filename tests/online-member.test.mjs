@@ -48,8 +48,8 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
   const half = make({ store: shelf(), fetch: async (u, o) => { closed = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { closed = false; } } }); assert.equal(await why(half.join('yarim@mail.example', 'Yarim')), 'closed', 'between the two calls');
   const busy = make({ store: shelf(), fetch: async (u, o) => { slow = /Resend/.test(o.headers['X-Amz-Target']); try { return await poolFetch(u, o); } finally { slow = false; } } }); assert.equal(await why(busy.signIn('yarim@mail.example')), 'slow');
 }
-{      // so many codes for one member (few.mjs): said as too many; another of the pool's functions that fails is not
-  for (const [message, want] of [['PreAuthentication failed with error slow.', 'slow'], ['PostAuthentication failed with error slow.', 'line']]) { const s = make({ store: shelf(), fetch: async () => new Response(JSON.stringify({ __type: 'UserLambdaValidationException', message }), { status: 400 }) }); assert.equal(await why(s.signIn('can@mail.example')), want); }
+{      // so many codes for one address (few.mjs): said as too many, or as none before tomorrow; another of the pool's functions that fails is not, and it is no fault of the line
+  for (const [message, want] of [['CustomMessage failed with error slow.', 'slow'], ['CustomMessage failed with error slow today.', 'today'], ['CustomMessage failed with error Task timed out after 5.00 seconds.', 'ours'], ['PostAuthentication failed with error slow.', 'ours']]) { const s = make({ store: shelf(), fetch: async () => new Response(JSON.stringify({ __type: 'UserLambdaValidationException', message }), { status: 400 }) }); assert.equal(await why(s.signIn('can@mail.example')), want); }
 }
 {      // the name typed now could not be set at the end of the sign-up: kept for the window, until it is set or somebody signs out
   await make({ store: shelf() }).join('wan@mail.example', 'Yabanci'); const s = make({ store: shelf() }); await s.join('wan@mail.example', 'Wan'); closed = true; while (!await s.code(last().code)); assert.deepEqual([s.now.name, s.wanted], ['Yabanci', 'Wan']); closed = false; await s.rename('Wan'); assert.deepEqual([s.now.name, s.wanted], ['Wan', null]);
@@ -206,7 +206,33 @@ assert.equal(document.activeElement, q('.gkol-go')); assert.equal(q('.gkol-go').
   await join(); await drop.onclick(); assert.equal(bad(), 'Üyeliğin silindi.'); await press(); assert.equal(await r, null);
   await join(); const p = drop.onclick(); document.activeElement = null; q('.gkol-x').onclick(); await p; assert.equal(await r, null); assert.equal(document.activeElement, null); assert.ok(!pool.users.has('ali@mail.example'));
 }
-r = openRoom(start); await settle(); assert.equal(title(), 'Üye ol'); q('.gkol-x').onclick(); assert.equal(await r, null);
-assert.ok(waits.length > 20 && waits.every((ms) => ms <= 20000) && waits.filter((ms) => ms > 5000).length < 20, 'every question is given up, all but the codes before the line to the room is');
+{      // another code refused: the last one may still be good and is asked for; and while an answer is on its way the tabs start nothing anew
+  await make({ store: shelf() }).join('derya@mail.example', 'Derya'); for (const u of pool.users.values()) if (u.email === 'derya@mail.example') u.confirmed = true;
+  const tabs = () => q('.gkol-tabs').querySelectorAll('button'), call = pool.call; r = openRoom(start); await settle(); tabs()[1].onclick(); field('email').value = 'Derya@mail.example';
+  const first = press(); tabs()[0].onclick(); assert.equal(q('.gkol-go').disabled, true, 'pressed while it waits'); await first; assert.equal(title(), 'Kodu yaz'); const good = last().code;
+  q('.gkol-foot .gkol-link').onclick(); assert.equal(title(), 'Giriş yap'); pool.call = (w, b) => (/InitiateAuth/.test(w) ? { status: 400, body: { __type: 'UserLambdaValidationException', message: 'CustomMessage failed with error slow today.' } } : call(w, b));
+  try { await press(); } finally { pool.call = call; } assert.equal(title(), 'Kodu yaz'); assert.match(bad(), /Yarın yeniden dene\. Bundan önce gelen son kod/); field('code').value = good; await press(); assert.equal(title(), 'Oda aç');
+  q('.gkol-x').onclick(); assert.equal(await r, null);
+}
+{      // only to the code that is on its way, and only to the address it went to; and not while a code is being looked at
+  const call = pool.call, tabs = () => q('.gkol-tabs').querySelectorAll('button'), no = (body, which = /InitiateAuth/) => { pool.call = (w, b) => { if (!which.test(w)) return call(w, b); if (!body) throw new Error('no line'); return { status: 400, body }; }; }, slow = { __type: 'UserLambdaValidationException', message: 'CustomMessage failed with error slow.' };
+  await make({ store: shelf() }).join('defne@mail.example', 'Defne'); for (const u of pool.users.values()) if (u.email === 'defne@mail.example') u.confirmed = true; tab.m.clear(); store.m?.clear(); globalThis.localStorage.removeItem('gokyuzu.online.member'); t += 16 * 60e3;
+  r = openRoom(start); await settle(); tabs()[1].onclick(); field('email').value = 'defne@mail.example';
+  try {
+    no(slow); await press(); assert.equal(title(), 'Giriş yap', 'none is on its way'); assert.doesNotMatch(bad(), /Bundan önce/); pool.call = call; await press(); assert.equal(title(), 'Kodu yaz');
+    const again = () => q('.gkol-foot .gkol-link').onclick(); field('code').value = '12345678'; const checking = press(); again(); assert.equal(title(), 'Kodu yaz'); await checking;
+    again(); field('email').value = 'baska@mail.example'; no(slow); await press(); assert.equal(title(), 'Giriş yap', 'it went to another address');
+    for (const [body, which] of [[slow], [null], [{ __type: 'InternalErrorException' }], [{ __type: 'ForbiddenException', message: 'stopped' }]]) { field('email').value = 'defne@mail.example'; no(body, which); await press(); assert.equal(title(), 'Kodu yaz', JSON.stringify(body)); assert.match(bad(), /Bundan önce/); again(); assert.equal(title(), 'Giriş yap', 'back to where it came from'); }
+    no({ __type: 'UserNotFoundException' }); await press(); assert.equal(title(), 'Giriş yap');
+  } finally { pool.call = call; }
+  q('.gkol-x').onclick(); assert.equal(await r, null); tab.m.clear();
+}
+r = openRoom(start); await settle(); q('.gkol-x').onclick(); assert.equal(await r, null);
+assert.ok(waits.length > 20 && waits.every((ms) => ms <= 20000), 'every question is given up');
+{      // what sends a code or uses one up is waited for longer (a second code would come of it); all else not as long as the line to the room waits
+  const long = {}, s = make({ store: shelf(), fetch: async (u, o) => { const w = o.headers['X-Amz-Target'].split('.')[1], k = `${w}${/REFRESH/.test(o.body) ? ' again' : ''}`; (long[k] ||= new Set()).add(waits.at(-1)); return poolFetch(u, o); } });
+  await s.join('bekle@mail.example', 'Bekle'); await s.join('bekle@mail.example', 'Bekle'); while (!await s.code(last().code)); await s.signIn('bekle@mail.example'); await s.code(last().code); await s.session(true); await s.rename('Bekler'); await s.remove();
+  assert.deepEqual(Object.fromEntries(Object.entries(long).map(([k, v]) => [k, [...v].join()])), { SignUp: '20000', ResendConfirmationCode: '20000', ConfirmSignUp: '20000', InitiateAuth: '20000', RespondToAuthChallenge: '20000', 'InitiateAuth again': '5000', UpdateUserAttributes: '5000', DeleteUser: '5000' });
+}
 console.log('online-member ok');
 process.exit(0);

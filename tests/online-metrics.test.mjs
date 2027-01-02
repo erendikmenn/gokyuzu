@@ -1,7 +1,7 @@
 // What the rooms write down (infra/online/metrics.mjs), what a page may say (room.mjs cleanReport, src/online/report.js) and the
 // report made of it (tools/online/report.mjs).   Run: node tests/online-metrics.test.mjs
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLog, device, readLines, summarize } from '../infra/online/metrics.mjs';
@@ -58,6 +58,8 @@ try {
   let when = new Date('2026-12-22T10:00:00Z'); const full = () => createLog({ dir, everyMs: 1e9, dayMax: 5000, now: () => when }), c4 = { ip: '203.0.113.9' }, fly = (log, n) => { log.opened(c4, { headers: {} }); log.event('enter', c4, { room: 'r', player: 'p' }); for (let i = 0; i < n; i++) log.event('mode', c4, { mode: 'ghost' }); }; const log3 = full(); fly(log3, 500); log3.close(); const log4 = full(); fly(log4, 500);
   when = new Date('2026-12-23T10:00:00Z'); c4.ip = '203.0.113.10'; fly(log4, 1); log4.close(); const last = readLines(join(dir, '2026-12-22.jsonl')); assert.ok(readFileSync(join(dir, '2026-12-22.jsonl')).length < 5300); assert.equal(last.at(-1).type, 'full'); assert.match(page(digest(last), 't'), /Kayıt 2026-12-22 10:00:00 \(UTC\) saatinde doldu/); assert.equal(last.filter((l) => l.type === 'full').length, 1); assert.ok(readLines(join(dir, '2026-12-23.jsonl')).some((l) => l.type === 'mode'));
   const log5 = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-24T10:00:00Z') }); for (let i = 0; i < 10050; i++) { const c = { ip: `c${i}` }; log5.opened(c, { headers: {} }); log5.event('struck', c, {}); } log5.close(); assert.equal(readLines(join(dir, '2026-12-24.jsonl')).filter((l) => l.type === 'struck').length, 10000, 'addresses nobody counts any more write nothing');
+  // how full a day may be (DAY_MAX): thirty of them fit on the disk
+  writeFileSync(join(dir, '2026-12-26.jsonl'), ''); truncateSync(join(dir, '2026-12-26.jsonl'), 450e6 - 900); { const l = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-26T10:00:00Z') }); fly(l, 1); const room = statSync(join(dir, '2026-12-26.jsonl')).size; fly(l, 50); l.close(); const at = statSync(join(dir, '2026-12-26.jsonl')).size; assert.ok(room <= 450e6 && at >= 450e6 && at < 450e6 + 600, `${at}`); truncateSync(join(dir, '2026-12-26.jsonl'), 0); }
   // one address with a house full of players does not fill the day: so many come in, and do so much, in a minute; the others are written as ever. Whoever is not written down leaves no end either
   const log6 = createLog({ dir, everyMs: 1e9, now: () => new Date('2026-12-25T10:00:00Z') }), from = (ip, n, each) => { for (let i = 0; i < n; i++) { const c = { ip }; log6.opened(c, { headers: {} }); log6.event('enter', c, { room: 'r', player: `${ip} ${i}` }); log6.rtt(c, 9); each?.(c); log6.closed(c, 1006); } };
   from('203.0.113.20', 200, (c) => { for (const t of ['report', 'leave']) log6.event(t, c, {}); }); from('203.0.113.21', 1, (c) => { for (let i = 0; i < 500; i++) log6.event('mark', c, { on: null }); for (let i = 0; i < 500; i++) log6.event('report', c, { fps: 60 }); }); const clock = performance.now.bind(performance); performance.now = () => clock() + 60000; try { from('203.0.113.20', 1); } finally { performance.now = clock; } log6.close();
