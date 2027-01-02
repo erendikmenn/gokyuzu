@@ -151,8 +151,11 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   let was = ''; try { was = localStorage.getItem(SHUT) || ''; } catch { /* open */ }
   closed = !!was; head.hidden = closed; reveal.hidden = !closed;
 
-  const self = () => client.players.find((p) => p.slot === client.slot);
+  let localPlayer, hasBots = false;
+  const self = () => localPlayer;
   function people_() {
+    localPlayer = client.players.find((p) => p.slot === client.slot);
+    hasBots = client.players.some((p) => p.bot);
     const here = new Set();
     for (const p of client.players) {
       if (p.slot === client.slot) continue;
@@ -213,8 +216,17 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   /** Where the bots are to be: round here. Round a ghost they would tell everybody where it is: round another player who can be found then, and where they are when there is none. */
   function middle() {
     const own = state.view.position, me = self(); if (!me || isTarget(me)) return own;
-    const people = [...others.values()].filter((o) => !o.player.bot), last = ground.at || own, far = ({ pose: { pos } }) => Math.hypot(pos.x - last.x, pos.z - last.z), seen = people.filter((o) => clear(o) && o.track.newest).sort((a, b) => far(a) - far(b))[0];      // (the same one as before, though the ghost flies past another)
-    return seen ? seen.pose.pos : people.length ? null : own;
+    // Stay with the previous centre even when the ghost flies past another player.
+    const last = ground.at || own;
+    let nearest = null, best = Infinity, alone = true;
+    for (const o of others.values()) {
+      if (o.player.bot) continue;
+      alone = false;
+      if (!clear(o) || !o.track.newest) continue;
+      const pos = o.pose.pos, d = (pos.x - last.x) ** 2 + (pos.z - last.z) ** 2;
+      if (d < best) { best = d; nearest = pos; }
+    }
+    return alone ? own : nearest;
   }
   /** One more bot, on a circle round here that is clear of the ground all the way; it leaves that as soon as the server knows the ground (ground.js). */
   function bot(team) {
@@ -435,7 +447,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         helloAt ??= at + 5;
         if (at > helloAt) { helloAt = Infinity; if (client.link === 'on') { if (myTeam) say($t`Takımın: ${TEAM_TEXT[myTeam].long()}`); else if (closed && client.players.length < 2) say($t('Davet linki sol üstteki küçük düğmede.')); } }
       }
-      if (flying && client.link === 'on' && client.owner === client.slot && client.players.some((p) => p.bot)) { const c = middle(), m = c && ground.tick(c.x, c.z, at, Math.hypot(c.x - own.x, c.z - own.z) > 5000); if (m && !client.ground(m)) ground.again(); }
+      if (flying && client.link === 'on' && client.owner === client.slot && hasBots) { const c = middle(), m = c && ground.tick(c.x, c.z, at, Math.hypot(c.x - own.x, c.z - own.z) > 5000); if (m && !client.ground(m)) ground.again(); }
       stack(dt, H);
       crafts.update(dt, list, camera, own, H, !flying);
       const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)

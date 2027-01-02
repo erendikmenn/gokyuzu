@@ -2,7 +2,7 @@
 // aircraft's places. No sockets and no timers here: server.mjs hands in connections and calls tick(); tests/online-room.test.mjs
 // does the same by hand.
 //
-//   rooms = createRooms({ now, log, random })       now() in ms, monotonic; log(what, conn, details): 'open' | 'enter' | 'mode' | 'report' | 'leave' | 'refused' | 'struck' (put out for what it kept sending)
+//   rooms = createRooms({ now, log, random })       now() in ms, monotonic; log(what, conn, details): 'open' | 'enter' | 'mode' | 'teams' | 'mark' | 'bot' | 'away' | 'idle' | 'report' | 'leave' | 'refused' | 'struck' (put out for what it kept sending)
 //   link = rooms.open({ ip, send(data), close(code), waiting(), rtt() })      link.message(data, isBinary)  link.closed()
 //   rooms.tick()                            120 times a second: passes on what came in, lets places and rooms run out
 //   rooms.forget(id)                        as if this server had been started again (tests)
@@ -50,7 +50,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   const someone = (room) => room.places.some((p) => p && !p.bot);
   /** Whoever opened the room, or the first one still there: may add bots and send somebody away. */
   const ownerOf = (room) => { const o = room.places[room.owner]; if (!o || o.bot) room.owner = room.unownedTill > now() ? -1 : room.places.findIndex((p) => p && !p.bot); return room.owner; };      // (a room brought back waits a while for whoever opened it)
-  const markOf = (room, p) => { const o = p.mark === null ? null : room.places[p.mark]; if (!o || o === p || o.token !== p.marked || !isTarget(o)) p.mark = null; return p.mark; };
+  const markOf = (room, p) => { const o = p.mark === null ? null : room.places[p.mark]; if (!o || o === p || o.token !== p.marked || !isTarget(o) || (p.bot && room.teams && p.team === o.team)) p.mark = null; return p.mark; };
   const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn || !!p.bot, ...(p.bot && { bot: true }), ...(room.teams && { team: p.team }), mark: markOf(room, p) }] : []));
   /** Where one more goes: to the team with fewer people (a bot: with fewer of all). */
   function teamFor(room, bot = false) {

@@ -36,6 +36,21 @@ const both = (r) => (i, t) => { if (i % 2) return; r.a.fly(i, round(t, 4000)); r
   let mate = 0, foe = 0; for (let k = 1; k <= 6; k++) { const r = room(k * 7919, 3, { team: 'red' }); r.secs(90, both(r)); for (const m of r.a.texts) if (m.type === 'players') for (const p of m.players) if (p.bot) { mate += p.mark === 1; foe += p.mark === 0; } }
   assert.ok(foe > 0); assert.equal(mate, 0, 'never a team mate');
 }
+// ---- switching to the pursuer's team clears a mark without waiting four seconds
+{
+  const r = room(7919, 3, { team: 'red' }), fly = both(r);
+  const pursued = () => r.a.last('players').players.some((p) => p.bot && p.mark === 0);
+  let switched = false;
+  r.secs(30, (i, t) => {
+    fly(i, t);
+    if (!switched && pursued()) {
+      switched = true;
+      r.a.say({ type: 'team', team: 'red' });
+      assert.equal(pursued(), false, 'a team mate immediately stops being marked');
+    }
+  });
+  assert.ok(switched);
+}
 // ---- whom they are after changes often; it is told at most every four seconds
 {
   let quick = 0, told = 0; for (let k = 1; k <= 8; k++) { const r = room(k * 104729, 3, { teams: false }), last = {}, fly = both(r); let n = 0; r.secs(120, (i, t) => { fly(i, t); for (; n < r.a.texts.length; n++) for (const p of r.a.texts[n].type === 'players' ? r.a.texts[n].players : []) if (p.bot) { const was = last[p.slot]; if (!was) last[p.slot] = { mark: p.mark, at: -Infinity }; else if (was.mark !== p.mark) { told++; quick += t - was.at < 3990; last[p.slot] = { mark: p.mark, at: t }; } } }); }
