@@ -108,9 +108,18 @@ try {
     const before = await b.evaluate(() => window.__game.online.others.size); await b.reload(); say('page loaded again', await title(b, 'Odaya dön')); await b.click('.gkol-go'); await flying(b); await wait(3000); say('back in the same room with', [before, await b.evaluate(() => window.__game.online.others.size)]);
     await press(a, 'Çıkar', 'Deneme 2'); await wait(300); await press(a, 'Çıkar', 'Deneme 2'); await wait(2500); say('sent away', await b.evaluate(() => document.querySelector('.gko').textContent.includes('çıkardı') || document.body.textContent.includes('seni odadan çıkardı'))); await b.context().close();
     b = await open(link, kept[1]); await title(b, 'Odaya katıl'); await b.fill('input[name=room-pass]', 'deneme 1'); await b.click('.gkol-go'); say('and not let in again', await bad(b)); await b.context().close();
-    for (const n of ['Bot 1', 'Bot 2']) await press(a, 'Çıkar', n); await panel(a, false);
+    // ---- teams, and the corner closed and opened again
+    await press(a, 'Takımları kur: mavi ve kırmızı'); await wait(1500); for (const t of ['Maviye', 'Kırmızıya', 'Kırmızıya', 'Maviye', 'Kırmızıya']) { await press(a, `${t} bot ekle`); await wait(700); }
+    say('teams', await a.evaluate(() => window.__game.online.client.players.map((p) => `${p.name}: ${p.team}`))); await a.screenshot({ path: path.join(out, 'teams.png') });
+    await a.click('.gko-hide'); await wait(500); const shut = await a.evaluate(() => [document.querySelector('.gko-panel').hidden, document.querySelector('.gko-show').hidden]); await a.screenshot({ path: path.join(out, 'closed.png') }); await a.click('.gko-show'); await wait(500); say('corner closed, then open', [shut, await a.evaluate(() => document.querySelector('.gko-panel').hidden)]);
+    // ---- seven of the server's bots, as they are once they know the ground: how this page carries them, and how low they come
+    await panel(a, false); await meter(a); await again(a); await wait(40000);
+    const low = a.evaluate(async (ms) => { const g = window.__game, low = {}, marks = new Set(), end = performance.now() + ms; while (performance.now() < end) { for (const [slot, o] of g.online.others) if (o.track.newest) { const p = o.pose.pos; low[slot] = Math.round(Math.min(low[slot] ?? 1e9, p.y - Math.max(0, g.world.getGroundHeight(p.x, p.z)))); marks.add(`${slot}>${o.player.mark ?? '-'}`); } await new Promise((f) => setTimeout(f, 100)); } return { low, marks: [...marks] }; }, secs * 1000);
+    say('with the server\'s bots', await measure(a, secs * 1000)); say('lowest over the ground, m, and who is after whom', await low); await a.screenshot({ path: path.join(out, 'bots.png') });
+    await panel(a); await press(a, 'Takımları dağıt'); await wait(300); await press(a, 'Takımları dağıt'); await wait(1500); say('teams ended', await a.evaluate(() => window.__game.online.client.teams));
+    for (const n of await a.evaluate(() => window.__game.online.client.players.filter((p) => p.bot).map((p) => p.name))) await press(a, 'Çıkar', n); await panel(a, false); await wait(1500);
     // ---- alone and with seven others close by, in turns
-    await meter(a); const runs = { alone: [], eight: [] }, slot = 0;
+    const runs = { alone: [], eight: [] }, slot = 0;
     for (let turn = 0; turn < turns; turn++) for (const kind of turn % 2 ? ['eight', 'alone'] : ['alone', 'eight']) {
       await again(a); let bots = null;
       if (kind === 'eight') {

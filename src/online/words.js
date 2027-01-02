@@ -22,6 +22,7 @@ const CSS = `
 .gkol legend{color:#acbed3;padding:0;margin:0 0 7px}
 .gkol input{width:100%;font:650 17px var(--gk-sans);color:inherit;background:#142232;border:1px solid #2d4054;border-radius:10px;padding:11px 12px}
 .gkol .gkol-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gkol [hidden]{display:none}.gkol .gkol-me{display:flex;gap:18px;flex-wrap:wrap}.gkol .gkol-link{min-height:44px;color:#9fe9df;text-decoration:underline;font-size:14px;padding:0}.gkol .gkol-link[aria-disabled=true]{color:#8b9bab;text-decoration:none;cursor:default}.gkol summary{cursor:pointer;min-height:44px;line-height:44px;color:#9fe9df;font-size:14px}
+.gkol .gkol-check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.gkol .gkol-check input{width:22px;height:22px;flex:none;accent-color:#ff9568}
 .gkol-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .gkol-jets{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px}
 .gkol-tabs button,.gkol-modes button,.gkol-jets button{min-height:44px;border:1px solid #2d4054;background:#142232;border-radius:10px;font-weight:680;padding:10px 4px;overflow:hidden}
@@ -73,6 +74,11 @@ export const MODE_TEXT = {
   unarmed: { short: () => $t('Silahsız'), long: () => $t('Silahsız uçuyorsun.') },
   armed: { short: () => $t('Silahlı'), long: () => $t('F-16, F-22, F-35, F-4 ve KAAN’da menüden mühimmat seçebilirsin. Diğer pilotlar kanat altındaki yükleri görebilir.') },
   ghost: { short: () => $t('Hayalet'), long: () => $t('Haritada görünmezsin. Yakınındakiler uçağını ve ismini görür.') },
+};
+/** The two teams of a room that has them. */
+export const TEAM_TEXT = {
+  blue: { letter: () => $t('M'), short: () => $t('Mavi'), long: () => $t('Mavi takım'), bot: () => $t('Maviye bot ekle'), move: () => $t('Maviye al') },
+  red: { letter: () => $t('K'), short: () => $t('Kırmızı'), long: () => $t('Kırmızı takım'), bot: () => $t('Kırmızıya bot ekle'), move: () => $t('Kırmızıya al') },
 };
 export function modeButtons(parent, className, pick) {
   const group = el('div', className, parent); group.setAttribute('role', 'group'); group.setAttribute('aria-label', $t('Uçuş türü'));

@@ -26,6 +26,7 @@ globalThis.WebSocket = class {
   welcome(m) { this.onmessage({ data: JSON.stringify(refuse ? { type: 'no', why: refuse } : { type: 'welcome', room: ROOM, token: 't', slot: 0, owner: 0, ...(m.create && { key: 'mine' }), locked: !!m.pass, map: 'ist', night: false, spawn: 'x', players: [{ slot: 0, name: m.name || 'Pilot 1', aircraft: m.aircraft, mode: m.mode, here: true }, ...players] }) }); }
 };
 const { openRoom, enterRoom } = await import('../src/online/lobby.js'), { whyText } = await import('../src/online/words.js');
+const { FLAG } = await import('../src/online/protocol.js');
 const win = () => document.body.querySelector('dialog'), q = (s) => win().querySelector(s), text = () => win().textContent, bad = () => q('.gkol-bad').textContent;
 const press = () => { sent.length = 0; q('form').onsubmit({ preventDefault() {} }); };
 const start = () => ({ map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false });
@@ -51,6 +52,9 @@ r = openRoom(() => ({ ...start(), map: 'world' })); assert.match(bad(), /Dünya 
 // the server says no: told at the button, the window stays; closed while it connects: the place is given back
 r = openRoom(start); refuse = 'busy'; press(); await settle(); assert.equal(bad(), whyText('busy')); assert.equal(q('.gkol-go').disabled, false); refuse = null;
 hold = true; press(); await settle(); const line = WebSocket.last, wish = sent[0]; q('.gkol-x').onclick(); assert.equal(await r, null); hold = false; line.welcome(wish); await settle(); assert.equal(sent.at(-1).type, 'leave', 'nobody is left behind in the room');
+
+// with two teams from the start
+r = openRoom(start); { const box = win().querySelectorAll('input').find((i) => i.type === 'checkbox'); assert.match(text(), /Mavi ve kırmızı takım/); box.checked = true; } press(); await settle(); assert.equal(sent[0].create.teams, true); (await r).leave(); await settle();
 
 // ---- an invitation
 const loader = null, enter = async (status, body) => { answer = { status, body }; const p = enterRoom({ room: ROOM, aircraftId: null, loader }); await settle(); return p; };
@@ -81,7 +85,7 @@ const { createOnline } = await import('../src/online/runtime.js'), hud = { mode:
 document.body.append(hud.element);
 const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 1e5), state = { choice: { map: 'ist' }, view: { position: new THREE.Vector3(0, 1000, 0), heading: 0 }, def: { spec: { category: 'fighter', spawnSpeed: 200 } }, world: { getGroundHeight: () => 0 }, simHost: {} };
 camera.position.set(0, 1000, 0);
-const online = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud, navMap: { isOpen: false, setOthers(f) { chart = f; } }, quality: {}, night: false, place(s) { placed = s; }, dress() {} });
+let eye = 'exterior'; const online = createOnline({ view: () => eye, client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud, navMap: { isOpen: false, setOthers(f) { chart = f; } }, quality: {}, night: false, place(s) { placed = s; }, dress() {} });
 online.begin();
 let now = performance.now() / 1000; const record = (slot, x) => ({ slot, epoch: 1, flags: 0, t: now, pos: { x, y: 1000, z: -500 }, vel: { x: 0, y: 0, z: -200 }, quat: { x: 0, y: 0, z: 0, w: 1 }, gear: 0, burner: 0, throttle: 0, rotor: 0 });
 for (let i = 0; i < 4; i++) { for (const [s, x] of [[1, -200], [2, 200]]) online.others.get(s).track.push(record(s, x), now); now += 0.033; }
@@ -103,9 +107,49 @@ rows[1].querySelector('button').onclick(); assert.equal(placed, null, 'nobody fl
   sent.length = 0; btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [], 'a person: asked again first'); btn(rows[0], 'Çıkar').onclick(); assert.deepEqual(sent, [{ type: 'away', slot: 1, name: 'Ada' }]);
   state.world.getGroundHeight = (x) => (x > 2000 ? 1500 : 0); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].type, 'bot'); assert.ok(sent[0].y >= 1950, 'clear of the hill on its way');
   state.world.getGroundHeight = () => 0; state.view.onGround = true; state.world.getObstacleHeight = (x, z) => (Math.hypot(x - 2200 * Math.cos(1), z - 2200 * Math.sin(1)) < 30 ? 326 : null); panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.ok(sent[1].y >= 776, 'and of a tower'); assert.ok(sent[1].y < 1000); delete state.world.getObstacleHeight; state.view.onGround = false;
-  say([null, 0], [{ slot: 3, name: 'Bot 2', aircraft: 'f35', mode: 'unarmed', here: true, bot: true, mark: null }]); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].aircraft, 'f16', 'the first number that is free'); const pillText = () => hud.element.querySelector('.gko-pill').textContent; assert.match(pillText(), /◎ Ada/); assert.match(panel.textContent, /Sana kilitlenen: Ada/);
+  say([null, 0], [{ slot: 3, name: 'Bot 2', aircraft: 'f35', mode: 'unarmed', here: true, bot: true, mark: null }]); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].aircraft, 'f16', 'the first number that is free'); const pillText = () => hud.element.querySelector('.gko-pill').textContent; assert.match(pillText(), /◎ 1/, 'short: the pill must not grow over the instruments'); assert.match(panel.textContent, /Sana kilitlenen: Ada/);
   WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 1, players: client.players }) }); now += 1; online.show(now, 0.016); assert.equal(btn(rows[0], 'Çıkar').style.display, 'none', 'only the owner'); assert.equal(panel.children.find((b) => b.textContent === 'Bot ekle').hidden, true);
   state.world.getGroundHeight = () => 0;
+}
+// teams: made by the owner, one's own side, bots for either, everybody's colour; and the ground goes to the server for the bots
+{
+  const say = (teams, owner = 0) => { WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner, teams: !!teams, players: [[0, 'Pilot 1', 'f16'], [1, 'Ada', 'f4'], [3, 'Bot 1', 'f35']].map(([slot, name, aircraft], i) => ({ slot, name, aircraft, mode: 'unarmed', here: true, mark: null, ...(slot === 3 && { bot: true }), ...(teams && { team: teams[i] }) })) }) }); now += 1; online.show(now, 0.016); };
+  const key = (t) => panel.querySelectorAll('button').find((b) => b.textContent.startsWith(t)), off = (b) => !b || b.hidden || b.parentNode.hidden || b.style.display === 'none';
+  say(null); if (panel.hidden) pill.onclick(); assert.ok(off(key('Mavi takım'))); assert.ok(off(key('Maviye bot'))); sent.length = 0; key('Takımları kur').onclick(); assert.deepEqual(sent.filter((m) => m.type !== 'ground'), [{ type: 'teams', on: true }]);
+  said.length = 0; say(['blue', 'red', 'red']); assert.ok(said.some((m) => /Takımlar kuruldu.*Mavi takım/.test(m))); assert.ok(off(key('Bot ekle'))); assert.equal(key('Mavi takım').textContent, 'Mavi takım (1)'); assert.equal(key('Mavi takım').getAttribute('aria-pressed'), 'true'); assert.equal(key('Kırmızı takım').getAttribute('aria-pressed'), 'false');
+  sent.length = 0; key('Mavi takım').onclick(); assert.deepEqual(sent, [], 'there already'); key('Kırmızı takım').onclick(); key('Maviye bot').onclick(); key('Maviye al').onclick(); assert.deepEqual([sent[0], sent[1].type, sent[1].team, sent[2]], [{ type: 'team', team: 'red' }, 'bot', 'blue', { type: 'team', team: 'blue', slot: 1, name: 'Ada' }]);
+  const tag = hud.element.querySelectorAll('.gko-tag').find((e) => /Ada/.test(e.textContent)); assert.equal(tag.dataset.team, 'red'); assert.match(panel.querySelectorAll('.gko-row').find((e) => /Bot 1/.test(e.textContent)).textContent, /Kırmızı · Bot/); said.length = 0; say(['red', 'red', 'red']); assert.ok(said.some((m) => /Takımın: Kırmızı takım/.test(m))); assert.equal(pill.dataset.team, 'red'); assert.equal(pill.querySelector('.gko-chip').textContent, 'K', 'always to be seen'); assert.equal(tag.querySelector('.gko-chip').textContent, 'K');
+  sent.length = 0; state.view.position.x += 9000; for (let i = 0; i < 4000 && !sent.some((m) => m.type === 'ground'); i++) { now += 0.016; online.show(now, 0.016); } assert.ok(sent.some((m) => m.type === 'ground' && m.cell === 1000), 'measured beside the flight');
+  // ended by a second press, and everybody is told
+  sent.length = 0; key('Takımları dağıt').onclick(); assert.deepEqual(sent, [], 'asked again first'); key('Takımları dağıt').onclick(); assert.deepEqual(sent, [{ type: 'teams', on: false }]); said.length = 0; say(null); assert.ok(said.includes('Takımlar dağıtıldı')); assert.equal(pill.querySelector('.gko-chip').textContent, '');
+  // the owner is a ghost: the ground is measured round somebody who can be found, or not at all, so that the bots do not give it away
+  {
+    const ghost = (ada, owner = 0) => { WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner, teams: false, players: [{ slot: 0, name: 'Pilot 1', aircraft: 'f16', mode: 'ghost', here: true, mark: null }, ...(ada ? [{ slot: 1, name: 'Ada', aircraft: 'f4', mode: ada, here: true, mark: null }] : []), { slot: 3, name: 'Bot 1', aircraft: 'f35', mode: 'unarmed', here: true, bot: true, mark: null }] }) }); };
+    const measured = (x, flags = 0) => { sent.length = 0; state.view.position.x = x; for (let i = 0; i < 4000 && !sent.some((m) => m.type === 'ground'); i++) { now += 0.016; online.others.get(1)?.track.push({ ...record(1, -200), flags }, now); online.show(now, 0.016); } return sent.find((m) => m.type === 'ground')?.x; };
+    ghost('unarmed'); let x = measured(90000); if (x === 9000) x = measured(90000); assert.ok(Math.abs(x + 200) < 50, 'round Ada (after the one begun before)'); sent.length = 0; key('Bot ekle').onclick(); assert.ok(Math.abs(sent[0].x + 200) < 50, 'a new bot too'); ghost('ghost'); assert.equal(measured(150000), undefined, 'nobody to be found: the bots stay where they are');
+    // new owner, nothing measured yet: somebody on the runway will do, and with nobody at all there is no bot
+    ghost('ghost', 1); online.show(now += 0.016, 0.016); ghost('ghost'); said.length = sent.length = 0; key('Bot ekle').onclick(); assert.ok(!sent.some((m) => m.type === 'bot') && said.some((m) => /hayaletken/.test(m)), 'it would be where the ghost is'); ghost('unarmed'); assert.ok(Math.abs(measured(90000, FLAG.ground) + 200) < 50, 'on the runway');
+    ghost(null); assert.equal(measured(210000), 210000, 'nobody else there'); state.view.position.x = 0;
+  }
+  say(['red', 'red', 'red'], 1); assert.ok(off(key('Takımları dağıt'))); assert.ok(off(key('Maviye bot'))); assert.ok(off(key('Maviye al'))); assert.ok(!off(key('Mavi takım')), 'everybody chooses their own'); sent.length = 0; for (let i = 0; i < 300; i++) { now += 0.3; online.show(now, 0.016); } assert.ok(!sent.some((m) => m.type === 'ground'), 'the owner alone'); say(null);
+}
+// a bot after this player is said once, not each time another one takes over; it is no lock
+{
+  const say = (marks) => { WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, teams: false, players: [[0, 'Pilot 1', null], [3, 'Bot 1', marks[0]], [4, 'Bot 2', marks[1]]].map(([slot, name, mark]) => ({ slot, name, aircraft: 'f16', mode: 'unarmed', here: true, mark, ...(slot && { bot: true }) })) }) }); now += 1; online.show(now, 0.016); };
+  say([null, null]); said.length = 0; say([0, null]); say([null, 0]); say([0, 0]); assert.deepEqual(said.filter((m) => /peşine/.test(m)), ['Bot 1 peşine düştü']); assert.match(panel.textContent, /Peşinde: Bot 1, Bot 2/); assert.doesNotMatch(panel.textContent, /Sana kilitlenen/); assert.match(pill.textContent, /◎ 2/); assert.ok(!hud.element.querySelector('.gko-show').classList.contains('gko-onme'));
+  // an older server knows no teams: nothing is offered that it cannot do
+  WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, players: client.players }) }); now += 1; online.show(now, 0.016); assert.equal(panel.querySelectorAll('button').find((b) => b.textContent.startsWith('Takımları kur')).hidden, true); say([null, null]);
+}
+for (const b of hud.element.querySelectorAll('.gko button')) assert.equal(b.type, 'button');
+// the corner can be closed, stays so in the next flight, and comes back
+{
+  const box = hud.element.querySelector('.gko-box'), head = box.querySelector('.gko-top'), back = box.querySelector('.gko-show'), close = box.querySelector('.gko-hide'); assert.equal(head.hidden, false); assert.equal(back.hidden, true); if (panel.hidden) pill.onclick();
+  // on a phone in the cockpit the speed scale is right beside it: the number alone
+  { const word = () => { now += 1; online.show(now, 0.016); return pill.textContent; }, page = document.documentElement.classList; pill.onclick(); assert.match(word(), /Online 3\/8 · Davet et/); page.add('gk-touch'); eye = 'cockpit'; const brief = word(); page.remove('gk-touch'); eye = 'exterior'; pill.onclick(); assert.match(brief, /^3\/8/); assert.doesNotMatch(brief, /Online|Davet|ms/); }
+  close.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [true, true, false]); now += 1; online.show(now, 0.016); assert.equal(back.textContent, '3'); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '1'); assert.match(back.getAttribute('aria-label'), /aç, 3\/8/);
+  // its button has the team's letter, and is red while a player has locked on
+  { const say = (mark, team) => { WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, teams: !!team, players: [[0, 'Pilot 1', null, 'blue'], [1, 'Ada', mark, 'red']].map(([slot, name, m, t]) => ({ slot, name, aircraft: 'f16', mode: 'unarmed', here: true, mark: m, ...(team && { team: t }) })) }) }); now += 1; online.show(now, 0.016); }, was = client.players; say(0, true); assert.ok(back.classList.contains('gko-onme')); assert.equal(back.querySelector('.gko-chip').textContent, 'M'); say(null); assert.ok(!back.classList.contains('gko-onme')); assert.equal(back.querySelector('.gko-chip').textContent, ''); WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 0, teams: false, players: was }) }); now += 1; online.show(now, 0.016); }
+  back.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [false, false, true]); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '');
 }
 const invite = panel.children.find((n) => n.className === 'gko-invite');
 await invite.onclick();
@@ -113,5 +157,8 @@ assert.equal(copied, `http://192.168.1.20:5173/?map=ist&oda=${ROOM}`, 'the addre
 navigator.clipboard.writeText = async () => { throw new Error('not here'); }; document.execCommand = () => false;
 await invite.onclick(); assert.equal(invite.textContent, 'Linki seçip kopyala'); assert.equal(panel.querySelector('.gko-link').value, copied, 'not copied: the link itself');
 online.dispose();
+// closed once: the next flight begins that way
+localStorage.setItem('gokyuzu.online.panel', '1');
+{ const next = { ...hud, element: document.createElement('div'), mountLayer(n) { this.element.append(n); } }, again = createOnline({ client, state, scene: new THREE.Scene(), camera, canvas: { clientWidth: 1280, clientHeight: 720 }, loader: null, hud: next, navMap: { isOpen: false, setOthers() {} }, quality: {}, night: false, place() {}, dress() {} }), key = next.element.querySelector('.gko-show'); assert.deepEqual([next.element.querySelector('.gko-top').hidden, key.hidden], [true, false]); again.dispose(); }
 console.log('online-ui ok');
 process.exit(0);
