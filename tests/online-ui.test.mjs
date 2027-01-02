@@ -52,6 +52,9 @@ r = openRoom(() => ({ ...start(), map: 'world' })); assert.match(bad(), /Dünya 
 r = openRoom(start); refuse = 'busy'; press(); await settle(); assert.equal(bad(), whyText('busy')); assert.equal(q('.gkol-go').disabled, false); refuse = null;
 hold = true; press(); await settle(); const line = WebSocket.last, wish = sent[0]; q('.gkol-x').onclick(); assert.equal(await r, null); hold = false; line.welcome(wish); await settle(); assert.equal(sent.at(-1).type, 'leave', 'nobody is left behind in the room');
 
+// with two teams from the start
+r = openRoom(start); { const box = win().querySelectorAll('input').find((i) => i.type === 'checkbox'); assert.match(text(), /Mavi ve kırmızı takım/); box.checked = true; } press(); await settle(); assert.equal(sent[0].create.teams, true); (await r).leave(); await settle();
+
 // ---- an invitation
 const loader = null, enter = async (status, body) => { answer = { status, body }; const p = enterRoom({ room: ROOM, aircraftId: null, loader }); await settle(); return p; };
 const shown = async (status, body) => { const p = enter(status, body); await settle(); const t = [text(), bad(), win().querySelectorAll('input').length]; q('.gkol-x').onclick(); assert.equal(await p, null); return t; };
@@ -106,6 +109,23 @@ rows[1].querySelector('button').onclick(); assert.equal(placed, null, 'nobody fl
   say([null, 0], [{ slot: 3, name: 'Bot 2', aircraft: 'f35', mode: 'unarmed', here: true, bot: true, mark: null }]); sent.length = 0; panel.children.find((b) => b.textContent === 'Bot ekle').onclick(); assert.equal(sent[0].aircraft, 'f16', 'the first number that is free'); const pillText = () => hud.element.querySelector('.gko-pill').textContent; assert.match(pillText(), /◎ Ada/); assert.match(panel.textContent, /Sana kilitlenen: Ada/);
   WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner: 1, players: client.players }) }); now += 1; online.show(now, 0.016); assert.equal(btn(rows[0], 'Çıkar').style.display, 'none', 'only the owner'); assert.equal(panel.children.find((b) => b.textContent === 'Bot ekle').hidden, true);
   state.world.getGroundHeight = () => 0;
+}
+// teams: made by the owner, one's own side, bots for either, everybody's colour; and the ground goes to the server for the bots
+{
+  const say = (teams, owner = 0) => { WebSocket.last.onmessage({ data: JSON.stringify({ type: 'players', owner, teams: !!teams, players: [[0, 'Pilot 1', 'f16'], [1, 'Ada', 'f4'], [3, 'Bot 1', 'f35']].map(([slot, name, aircraft], i) => ({ slot, name, aircraft, mode: 'unarmed', here: true, mark: null, ...(slot === 3 && { bot: true }), ...(teams && { team: teams[i] }) })) }) }); now += 1; online.show(now, 0.016); };
+  const key = (t) => panel.querySelectorAll('button').find((b) => b.textContent.startsWith(t)), off = (b) => !b || b.hidden || b.parentNode.hidden || b.style.display === 'none';
+  say(null); if (panel.hidden) pill.onclick(); assert.ok(off(key('Mavi takım'))); assert.ok(off(key('Maviye bot'))); sent.length = 0; key('Takımları kur').onclick(); assert.deepEqual(sent.filter((m) => m.type !== 'ground'), [{ type: 'teams', on: true }]);
+  said.length = 0; say(['blue', 'red', 'red']); assert.ok(said.some((m) => /Takımlar kuruldu.*Mavi takım/.test(m))); assert.ok(off(key('Bot ekle'))); assert.equal(key('Mavi takım').textContent, 'Mavi takım (1)'); assert.equal(key('Mavi takım').getAttribute('aria-pressed'), 'true'); assert.equal(key('Kırmızı takım').getAttribute('aria-pressed'), 'false');
+  sent.length = 0; key('Mavi takım').onclick(); assert.deepEqual(sent, [], 'there already'); key('Kırmızı takım').onclick(); key('Maviye bot').onclick(); key('Maviye al').onclick(); assert.deepEqual([sent[0], sent[1].type, sent[1].team, sent[2]], [{ type: 'team', team: 'red' }, 'bot', 'blue', { type: 'team', team: 'blue', slot: 1, name: 'Ada' }]);
+  const tag = hud.element.querySelectorAll('.gko-tag').find((e) => /Ada/.test(e.textContent)); assert.equal(tag.dataset.team, 'red'); assert.match(panel.querySelectorAll('.gko-row').find((e) => /Bot 1/.test(e.textContent)).textContent, /Kırmızı · Bot/); said.length = 0; say(['red', 'red', 'red']); assert.ok(said.some((m) => /Takımın: Kırmızı takım/.test(m)));
+  sent.length = 0; state.view.position.x += 9000; for (let i = 0; i < 4000 && !sent.some((m) => m.type === 'ground'); i++) { now += 0.016; online.show(now, 0.016); } assert.ok(sent.some((m) => m.type === 'ground' && m.cell === 1000), 'measured beside the flight');
+  say(['red', 'red', 'red'], 1); assert.ok(off(key('Takımları kaldır'))); assert.ok(off(key('Maviye bot'))); assert.ok(off(key('Maviye al'))); assert.ok(!off(key('Mavi takım')), 'everybody chooses their own'); sent.length = 0; for (let i = 0; i < 300; i++) { now += 0.3; online.show(now, 0.016); } assert.ok(!sent.some((m) => m.type === 'ground'), 'the owner alone'); say(null);
+}
+// the corner can be closed, stays so in the next flight, and comes back
+{
+  const box = hud.element.querySelector('.gko-box'), head = box.querySelector('.gko-top'), back = box.querySelector('.gko-show'), close = box.querySelector('.gko-hide'); assert.equal(head.hidden, false); assert.equal(back.hidden, true); if (panel.hidden) pill.onclick();
+  close.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [true, true, false]); now += 1; online.show(now, 0.016); assert.equal(back.textContent, '3'); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '1'); assert.match(back.getAttribute('aria-label'), /aç/);
+  back.onclick(); assert.deepEqual([head.hidden, panel.hidden, back.hidden], [false, false, true]); assert.equal(localStorage.getItem('gokyuzu.online.panel'), '');
 }
 const invite = panel.children.find((n) => n.className === 'gko-invite');
 await invite.onclick();

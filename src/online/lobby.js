@@ -32,6 +32,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   nameIn.oninput = () => { if (!blocked) bad.textContent = ''; };
   const passIn = pass && !blocked && el('input', '', field(pass === 'new' ? $t('ODA ŞİFRESİ') : $t('ODANIN ŞİFRESİ')));
   if (passIn) { Object.assign(passIn, { name: 'room-pass', autocomplete: 'off', autocapitalize: 'none', maxLength: PASS_MAX, spellcheck: false, placeholder: pass === 'new' ? $t('İstersen yaz, boş kalabilir') : '' }); passIn.setAttribute('aria-label', $t('Oda şifresi')); passIn.setAttribute('autocorrect', 'off'); }
+  const teamIn = pass === 'new' && !blocked && el('input', '', el('label', 'gkol-check', field($t('TAKIMLAR')))); if (teamIn) { teamIn.type = 'checkbox'; teamIn.parentNode.append($t('Mavi ve kırmızı takım olsun')); }
   let jet = jets, kind = MODE_TEXT[mode] ? mode : lastMode();
   const modeField = field($t('NASIL UÇACAKSIN')), modes = modeButtons(modeField, 'gkol-modes', (m) => { kind = m; modes.show(m); say.textContent = MODE_TEXT[m].long(); });
   const say = el('p', 'gkol-say', modeField, MODE_TEXT[kind].long()); modes.show(kind);
@@ -67,7 +68,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
       const client = createClient({ url: socketUrl() });
       try {
         if (members && checked.name && checked.name !== members.now?.name) await members.rename(checked.name).catch((e) => { throw Object.assign(e, { rename: checked.name !== members.now?.name }); });
-        const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(passIn && word && { pass: word }), ...(members && { session: members.session }) });
+        const welcome = await client.enter({ ...enter, ...(teamIn?.checked && { create: { ...enter.create, teams: true } }), name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(passIn && word && { pass: word }), ...(members && { session: members.session }) });
         if (over()) { client.leave(); return; }
         keep(NAME, checked.name || ''); keepMode(kind); members?.content();
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
