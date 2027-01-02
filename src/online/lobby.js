@@ -69,12 +69,12 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
         if (members && checked.name && checked.name !== members.now?.name) await members.rename(checked.name).catch((e) => { throw Object.assign(e, { rename: checked.name !== members.now?.name }); });
         const welcome = await client.enter({ ...enter, name: checked.name || '', aircraft: jet || enter.aircraft, mode: kind, ...(passIn && word && { pass: word }), ...(members && { session: members.session }) });
         if (over()) { client.leave(); return; }
-        keep(NAME, checked.name || ''); keepMode(kind);
+        keep(NAME, checked.name || ''); keepMode(kind); members?.content();
         finish({ client, welcome, aircraftId: jet || enter.aircraft });
       } catch (err) {
         client.leave();
         if (members && !members.now) { finish({ out: 'member' }); return; }      // (the members' side has ended the session)
-        const old = err.rename && ['closed', 'old-code'].includes(err.why); if (old) nameIn.value = members.now.name;      // (the next press flies. Refused with a new session too: that one may be good for the room all the same, which says so if not)
+        const old = err.rename && (['closed', 'old-code'].includes(err.why) || (err.why !== 'name-bad' && checked.name === members.wanted)); if (old) nameIn.value = members.now.name;      // (the next press flies: also for somebody whose sign-up could not set it, who never saw the other name. Refused with a new session too: that one may be good for the room all the same, which says so if not)
         bad.textContent = err.rename && err.why !== 'name-bad' ? (old ? $t('Şu an isim değiştirilemiyor. Eski isminle uçabilirsin, yeni ismi daha sonra dene.') : `${$t('İsmin değiştirilemedi.')} ${whyText(err.why === 'line' ? 'silent' : err.why)}`) : whyText(err.why === 'line' ? 'silent' : err.why === 'member' && members ? '?' : err.why); busy = goBtn.disabled = false; goBtn.textContent = go;
       }
     };

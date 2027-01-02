@@ -54,6 +54,9 @@ assert.equal(await back.code(last().code), false, 'the address is proved, a seco
 {      // the name typed now could not be set at the end of the sign-up: kept for the window, until it is set or somebody signs out
   await make({ store: shelf() }).join('wan@mail.example', 'Yabanci'); const s = make({ store: shelf() }); await s.join('wan@mail.example', 'Wan'); closed = true; while (!await s.code(last().code)); assert.deepEqual([s.now.name, s.wanted], ['Yabanci', 'Wan']); closed = false; await s.rename('Wan'); assert.deepEqual([s.now.name, s.wanted], ['Wan', null]);
   await make({ store: shelf() }).join('wan2@mail.example', 'Yabanci'); await s.join('wan2@mail.example', 'Wan'); closed = true; while (!await s.code(last().code)); closed = false; assert.equal(s.wanted, 'Wan'); s.signOut(); assert.equal(s.wanted, null);
+  // for that member and instead of that name only: another tab may have changed either
+  const own = shelf(), a = make({ store: own }), b = make({ store: own }), again = async (k) => { await make({ store: shelf() }).join(`${k}@mail.example`, 'Yabanci'); await a.join(`${k}@mail.example`, 'Wan'); closed = true; while (!await a.code(last().code)); closed = false; assert.equal(a.wanted, 'Wan'); };
+  await again('wan3'); await b.rename('Nazli'); assert.equal(a.wanted, null); await again('wan4'); b.signOut(); await b.join('wan5@mail.example', 'Yabanci'); while (!await b.code(last().code)); assert.deepEqual([a.now.name, a.wanted], ['Yabanci', null], 'somebody else, by chance of the same name'); await again('wan6'); a.content(); assert.equal(a.wanted, null);
 }
 // ---- signed out, ended from afar, deleted
 back.signOut(); assert.equal(back.now, null); assert.equal(await back.session(), null);
@@ -159,7 +162,10 @@ r = openRoom(start); await settle(); { const call = pool.call; pool.call = (t, b
 // the name of a sign-up that could not be set stands in the room's window, where it is tried again
 {
   await make({ store: shelf() }).join('naz@mail.example', 'Yabanci'); const had = localStorage.getItem('gokyuzu.online.member'); localStorage.removeItem('gokyuzu.online.member');
-  r = openRoom(start); await settle(); field('email').value = 'naz@mail.example'; field('nickname').value = 'Naz'; await press(); field('code').value = last().code; await press(); closed = true; field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç'); assert.equal(q('input').value, 'Naz'); await press(); assert.match(bad(), /isim değiştirilemiyor/); assert.equal(q('input').value, 'Yabanci'); closed = false; q('input').value = 'Naz'; await press(); const c = await r; assert.equal(c.players[0].name, 'Naz'); c.leave();
+  r = openRoom(start); await settle(); field('email').value = 'naz@mail.example'; field('nickname').value = 'Naz'; await press(); field('code').value = last().code; await press(); closed = true; field('code').value = last().code; await press(); assert.equal(title(), 'Oda aç'); assert.equal(q('input').value, 'Naz'); await press(); assert.match(bad(), /isim değiştirilemiyor/); assert.equal(q('input').value, 'Yabanci'); closed = false; q('.gkol-x').onclick(); await r;
+  // too many at the moment, or no answer: somebody new has never seen the other name, so it is put back for them too, and the next press flies. After that nobody is asked again
+  for (const no of ['slow', 'line']) { r = openRoom(start); await settle(); assert.equal(q('input').value, 'Naz'); const call = pool.call; pool.call = (t, b) => { if (!/UpdateUser/.test(t)) return call(t, b); if (no === 'line') throw new Error('no line'); return { status: 400, body: { __type: 'TooManyRequestsException' } }; }; await press(); assert.match(bad(), /isim değiştirilemiyor.*Eski isminle/); assert.equal(q('input').value, 'Yabanci'); pool.call = call; q('.gkol-x').onclick(); await r; }
+  r = openRoom(start); await settle(); q('input').value = 'Yabanci'; await press(); { const c = await r; assert.equal(c.players[0].name, 'Yabanci'); c.leave(); } r = openRoom(start); await settle(); assert.equal(q('input').value, 'Yabanci'); q('input').value = 'Naz'; await press(); const c = await r; assert.equal(c.players[0].name, 'Naz'); c.leave();
   localStorage.setItem('gokyuzu.online.member', had);
 }
 // nobody waits for the window any more: none opens, neither the sign-in's nor the room's

@@ -7,7 +7,7 @@
 //   await members.code(text)                      the code: signed in                       → rejects with { why }
 //   members.waiting                               the address a code is on its way to (also after the page was loaded again), or null
 //   members.now                                   { name } or null
-//   members.wanted                                the name typed at the sign-up when it could not be set, or null
+//   members.wanted                                the name typed at the sign-up when it could not be set, or null; members.content(): nobody wants it any more
 //   await members.session(anew)                   what the room server is shown, fresh; null: has to sign in again. anew: whatever its age
 //   await members.rename(name)  members.signOut()  await members.remove()      remove: rejects when it was not deleted, also when the session has ended (now: null)
 // why: 'taken' (the address has an account) | 'code' | 'old-code' | 'slow' (too many tries) | 'mail' | 'unknown' | 'name-bad' | 'line' | 'closed' (nobody can sign up or change their name for now) | 'unfinished' (the same, for somebody who never typed the first code)
@@ -24,7 +24,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   // (a browser may forbid both stores: then it holds for this page only)
   try { store ??= globalThis.localStorage; } catch { /* none */ }
   try { tab ??= globalThis.sessionStorage; } catch { /* none */ }
-  let kept = null, step = null, renewing = null, stored = false, deleted = false, wanted = null;      // step: { email, kind: 'new' | 'in', session, at, proof: the address is proved }
+  let kept = null, step = null, renewing = null, stored = false, deleted = false, wanted = null;      // wanted: { name, old, sub }, for that member and instead of that name only: another tab may have changed either. step: { email, kind: 'new' | 'in', session, at, proof: the address is proved }
   const read = () => { try { const k = JSON.parse(store.getItem(KEY) || 'null'); return k?.client === client ? k : null; } catch { return null; } };
   const keep = (k) => { kept = k; try { if (k) store.setItem(KEY, JSON.stringify(k)); else store.removeItem(KEY); stored = !!k; } catch { stored = false; } };
   /** What another tab did meanwhile holds here too: signed in anew, renewed, signed out. */
@@ -53,7 +53,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
     go(null);
   }
   /** The name typed now, not the one of an earlier sign-up that was never finished (perhaps somebody else's). Refused: the next window has it in its field, and says why when it is refused again. */
-  async function named(result) { const name = step?.name; signed(result); wanted = null; if (name && kept.name !== name) await members.rename(name).catch(() => { if (kept && kept.name !== name) wanted = name; }); }
+  async function named(result) { const name = step?.name; signed(result); wanted = null; if (name && kept.name !== name) await members.rename(name).catch(() => { if (kept && kept.name !== name) wanted = { name, old: kept.name, sub: claims(kept.id).sub }; }); }
   const gone = (e) => ['NotAuthorizedException', 'UserNotFoundException'].includes(e.type);
   const begin = async (email, session) => {
     const a = await ask('InitiateAuth', { ClientId: client, AuthFlow: 'USER_AUTH', AuthParameters: { USERNAME: email, PREFERRED_CHALLENGE: 'EMAIL_OTP' }, ...(session && { Session: session }) });
@@ -71,7 +71,8 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
   const members = {
     get waiting() { return step && now() - step.at < STEP_MS ? step.email : null; },
     get now() { sync(); return kept ? { name: kept.name } : null; },
-    get wanted() { return members.now ? wanted : null; },
+    get wanted() { const n = members.now; return wanted && n?.name === wanted.old && claims(kept.id).sub === wanted.sub ? wanted.name : null; },
+    content() { wanted = null; },
     async join(email, name) {
       const to = clean(email);
       try {
@@ -130,7 +131,7 @@ export function createMembers({ url, client, waitMs = WAIT_MS, fetch: get = (...
       wanted = null; keep({ ...kept, name, until: 0 });      // (the session has the old name until it is renewed)
       await members.session();
     },
-    signOut() { const k = kept; keep(null); wanted = null; if (k?.refresh) ask('RevokeToken', { ClientId: client, Token: k.refresh }).catch(() => {}); },
+    signOut() { const k = kept; keep(null); if (k?.refresh) ask('RevokeToken', { ClientId: client, Token: k.refresh }).catch(() => {}); },
     async remove() {
       deleted = false;
       if (!await members.session()) { if (deleted) return; throw fail('old-code'); }
