@@ -16,7 +16,7 @@ import { createClient, lastEntry } from './client.js';
 import { AIRCRAFT as ALLOWED, PASS_MAX, PASS_MIN, ROOM_MAPS, ROOM_RE } from './protocol.js';
 import { door, theMembers } from './door.js';
 import { WAIT_MS, onlineReady, roomsAt, roomsUrl, socketUrl } from './where.js';
-import { MODE_TEXT, homeOnly, keepMode, lastMode, lobbyDialog, modeButtons, noFire, shortName, whyText } from './words.js';
+import { MODE_TEXT, homeOnly, keepMode, lastMode, lobbyDialog, modeButtons, fireRules, shortName, whyText } from './words.js';
 
 const NAME = 'gokyuzu.online.name', SURE_MS = 1000;
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
@@ -36,7 +36,7 @@ function show({ title, intro, note, go, blocked, again, jets, name, mode, enter,
   let jet = jets, kind = MODE_TEXT[mode] ? mode : lastMode();
   const modeField = field($t('NASIL UÇACAKSIN')), modes = modeButtons(modeField, 'gkol-modes', (m) => { kind = m; modes.show(m); say.textContent = MODE_TEXT[m].long(); });
   const say = el('p', 'gkol-say', modeField, MODE_TEXT[kind].long()); modes.show(kind);
-  el('p', 'gkol-fire', modeField, noFire());
+  el('p', 'gkol-fire', modeField, fireRules());
   if (jets && !blocked) {
     const grid = el('div', 'gkol-jets', field($t('UÇAĞIN'), true));
     for (const a of AIRCRAFT) {

@@ -10,8 +10,22 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cleanName } from '../../src/net/names.js';
 import { sharedLoad } from '../../src/weapons/carry.js';
-import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, TEAMS, STATE, STATES, PING, RECORD, FLAG, LINES_MS, REPORT_MS, REPORT, PASS_MIN, PASS_MAX, isTarget, readState } from '../../src/online/protocol.js';
+import { VERSION, MAX_PLAYERS, HOLD_MS, MODES, ROOM_MAPS, AIRCRAFT, ROOM_RE, TEAMS, STATE, STATES, PING, RECORD, FLAG, GHOST_NEAR, LINES_MS, REPORT_MS, REPORT, PASS_MIN, PASS_MAX, isTarget, readState } from '../../src/online/protocol.js';
+import { ACTION, GUN, FLARE } from '../../src/online/armament.js';
+import { armour, fight, press } from './combat.mjs';
 import { FAR, botHome, botRecords, createBot, groundOf } from './bot.mjs';
+
+// A new arrival without a position cannot see ghosts. Check each queued
+// sample separately, including a last sample from before a restart.
+function nearGhost(viewer, sample) {
+  if (!viewer.last) return false;
+  const a = new DataView(viewer.last.buffer), b = new DataView(sample.buffer);
+  return Math.hypot(...[8, 12, 16].map((i) => a.getInt32(i, true) - b.getInt32(i, true))) <= GHOST_NEAR * 100;
+}
+function visible(viewer, other) {
+  if (!other || other === viewer) return [];
+  return isTarget(other) ? other.pending : other.pending.filter((r) => nearGhost(viewer, r));
+}
 
 export const LIMITS = {
   rooms: 100, roomsPerIp: 10, roomsPerMember: 3, roomsPerIpMs: 600000, passTries: 5, passTriesAll: 40, passMs: 60000, markMs: 1000, botMarkMs: 4000,   // rooms at once; made from one address, by one member in ten minutes
@@ -51,7 +65,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
   /** Whoever opened the room, or the first one still there: may add bots and send somebody away. */
   const ownerOf = (room) => { const o = room.places[room.owner]; if (!o || o.bot) room.owner = room.unownedTill > now() ? -1 : room.places.findIndex((p) => p && !p.bot); return room.owner; };      // (a room brought back waits a while for whoever opened it)
   const markOf = (room, p) => { const o = p.mark === null ? null : room.places[p.mark]; if (!o || o === p || o.token !== p.marked || !isTarget(o) || (p.bot && room.teams && p.team === o.team)) p.mark = null; return p.mark; };
-  const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn || !!p.bot, ...(p.bot && { bot: true }), ...(room.teams && { team: p.team }), mark: markOf(room, p) }] : []));
+  const listOf = (room) => room.places.flatMap((p) => (p ? [{ slot: p.slot, name: p.name, aircraft: p.aircraft, mode: p.mode, stores: p.stores, here: !!p.conn || !!p.bot, ...(p.bot && { bot: true }), ...(p.combat && { combat: true }), ...((p.combat || p.bot) && { hp: p.life.hp, score: p.life.score }), ...(room.teams && { team: p.team }), mark: markOf(room, p) }] : []));
   /** Where one more goes: to the team with fewer people (a bot: with fewer of all). */
   function teamFor(room, bot = false) {
     const more = (f) => TEAMS.map((c) => room.places.filter((p) => p && p.team === c && f(p)).length).reduce((blue, red) => red - blue), people = more((p) => !p.bot), all = more(() => true);
@@ -170,7 +184,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
 
   function open(conn) {
     let room = null, me = null, out = false, strikes = 0, struckAt = now();
-    const stateOk = bucket(L.statesPerSec, L.stateBurst, now), textOk = bucket(L.textsPerSec, L.textBurst, now);
+    const actionOk = bucket(16, 20, now), stateOk = bucket(L.statesPerSec, L.stateBurst, now), textOk = bucket(L.textsPerSec, L.textBurst, now);
     const strike = () => { const t = now(); strikes = Math.max(0, strikes - (t - struckAt) * L.strikeFade / 1000) + 1; struckAt = t; if (strikes >= L.strikes) { if (!out) log('struck', conn, {}); out = true; conn.close(1008); } };
     const no = (why) => { conn.send(JSON.stringify({ type: 'no', why })); if (why !== 'wait') log('refused', conn, { why }); };
     let reportAt = -Infinity;
@@ -216,7 +230,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (slot < 0) return no('full');
         place = target.places[slot] = { slot, token: newId(), pending: [], last: null, at: 0, epochAt: -1e9, member: conn.member?.id ?? null };
       }
-      Object.assign(place, { name: nameIn(target, place.slot, name.name), movedAt: now(), aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, ip: conn.ip, owns: owns || !!place.owns, pending: [], leftAt: 0, mark: null, markAt: -1e9 });
+      place.life ??= armour();
+      Object.assign(place, { combat: m.combat === true, name: nameIn(target, place.slot, name.name), movedAt: now(), aircraft: m.aircraft, mode: m.mode, stores: sharedLoad(m.aircraft, m.stores), modeAt: now(), conn, ip: conn.ip, owns: owns || !!place.owns, pending: [], leftAt: 0, mark: null, markAt: -1e9 });
       place.team = !target.teams ? null : place.team || (TEAMS.includes(m.team) ? m.team : teamFor(target));
       // (`owns` stays when a page at home that has lost its key takes its place back)
       if (owns) {
@@ -224,8 +239,8 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (target.lent.size || target.broughtLent.size) { target.lent.clear(); target.broughtLent.clear(); tellAway(target); }      // (whom somebody else sent away while the owner was gone may come again)
       }      // (whoever opened it has it again, also after a restart)
       room = target; me = place; log('enter', conn, { room: room.id, member: conn.member?.id ?? null, player: me.token, slot: me.slot, name: me.name, aircraft: me.aircraft, mode: me.mode, map: room.map, players: listOf(room).length });
-      conn.send(JSON.stringify({ type: 'welcome', room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room), owner: ownerOf(room), teams: room.teams, locked: !!room.lock, reopen: room.back, ...(!conn.member && owns && { key: m.key }) }));
-      const seen = room.places.filter((p) => p && p !== me && p.last).map((p) => p.last);
+      conn.send(JSON.stringify({ type: 'welcome', combat: true, room: room.id, token: me.token, slot: me.slot, map: room.map, night: room.night, spawn: room.spawn, players: listOf(room), owner: ownerOf(room), teams: room.teams, locked: !!room.lock, reopen: room.back, ...(!conn.member && owns && { key: m.key }) }));
+      const seen = room.places.filter((p) => p && p !== me && p.last && (isTarget(p) || nearGhost(me, p.last))).map((p) => p.last);
       if (seen.length) conn.send(packet(seen));
       everyone(room);
     }
@@ -257,6 +272,9 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (me && me.conn !== conn) return;                      // (the player went on over a newer line: this one has no say any more)
         if (binary) {
           if (data[0] === STATE) return state(data);
+          if (data[0] === ACTION && data.length === 2 && data[1] >= GUN && data[1] <= FLARE && me?.combat && actionOk()) {
+            return press(room, me, data[1], now());
+          }
           if (data[0] === PING && data.length === 5 && textOk()) return conn.send(Uint8Array.from(data));
           return strike();
         }
@@ -273,7 +291,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         } else if (m.type === 'stores') {      // (what hangs under the wings, told once the flight is made; what does not fit is nothing)
           const stores = sharedLoad(me.aircraft, m.stores);
           if (stores !== me.stores) { me.stores = stores; everyone(room); }
-        } else if (m.type === 'mark') {      // (told to everybody, and nothing more: it is no weapon's lock)
+        } else if (m.type === 'mark') {      // (preference only, never overrides range or protection)
           const o = Number.isInteger(m.slot) ? room.places[m.slot] : null;
           if (o && (o === me || !isTarget(o))) return no('wait');
           if ((o ? o.slot : null) === markOf(room, me)) return;
@@ -287,7 +305,7 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
           const taken = new Set(room.places.map((p) => p?.name)); let n = 1; while (taken.has(`Bot ${n}`)) n++;
           const bot = createBot({ aircraft: m.aircraft, home, place: slot, random }), known = room.ground[0];
           if (known && Math.hypot(home.x - known.x, home.z - known.z) > FAR * known.half) bot.past = known;      // (the owner has flown on: it waits for the new ground on its circle)
-          room.places[slot] = { slot, token: newId(), bot, team: room.teams ? (TEAMS.includes(m.team) ? m.team : teamFor(room, true)) : null, name: `Bot ${n}`, aircraft: m.aircraft, mode: 'unarmed', stores: '', pending: [], last: null, conn: null, member: null, mark: null, markAt: 0 };
+          room.places[slot] = { slot, token: newId(), bot, life: armour(), team: room.teams ? (TEAMS.includes(m.team) ? m.team : teamFor(room, true)) : null, name: `Bot ${n}`, aircraft: m.aircraft, mode: 'unarmed', stores: '', pending: [], last: null, conn: null, member: null, mark: null, markAt: 0 };
           everyone(room); log('bot', conn, { aircraft: m.aircraft, players: listOf(room).length });
         } else if (m.type === 'ground') {      // (from the owner's page, for the bots)
           if (ownerOf(room) !== me.slot) return;
@@ -336,10 +354,11 @@ export function createRooms({ now = () => performance.now(), limits: L = LIMITS,
         if (p.conn && t - p.movedAt > L.idleMs) { const old = p.conn; log('idle', old, {}); p.conn = null; room.places[p.slot] = null; old.close(4003); left = true; continue; }      // (a forgotten tab does not keep a room)
         if (p.pending.length) some = true;
       }
+      if (watched) fight(room, t);
       if (some) {
         for (const p of room.places) {
           if (!p?.conn || p.conn.waiting() > L.waiting) continue;
-          const records = room.places.flatMap((o) => (o && o !== p ? o.pending : []));
+          const records = room.places.flatMap((o) => visible(p, o));
           if (records.length) p.conn.send(packet(records));
         }
         for (const p of room.places) if (p) p.pending = [];

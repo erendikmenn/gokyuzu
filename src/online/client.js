@@ -12,6 +12,7 @@
 //   client.on('players' | 'states' | 'link' | 'lines' | 'rtt' | 'refused', fn)      link: 'on' | 'off' (trying again) | 'over' (client.why)
 //   client.report(numbers)                  what this page measured (protocol.js REPORT)
 //   client.players, slot, room, rtt (ms), lines [ms by slot], bytes { in, out }
+import { ACTION } from './armament.js';
 import { VERSION, STATE, STATES, PING, RECORD, HOLD_MS, writeState, readState } from './protocol.js';
 
 const KEY = 'gokyuzu.online', MINE = 'gokyuzu.online.mine';
@@ -54,6 +55,10 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       out[0] = STATE; writeState(view, 1, s); ws.send(out); client.bytes.out += out.length;
       return true;
     },
+    action(key) {
+      if (!client.combat || client.link !== 'on' || ws.readyState !== 1 || ws.bufferedAmount > OWED) return false;
+      ws.send(Uint8Array.of(ACTION, key)); client.bytes.out += 2; return true;
+    },
     setMode(mode) {
       if (client.link === 'on') { ws.send(JSON.stringify({ type: 'mode', mode })); return; }
       if (client.link !== 'off') return;
@@ -84,7 +89,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
     const s = ws, { room, create, name, aircraft, mode, stores, token, reopen, pass, key, team } = me;
     // (a member's session, made fresh for every entry: it may have run out during a long flight)
     let session; if (me.session) { try { session = await me.session(fresh); } catch (e) { if (ws === s) { if (e.why && e.why !== 'line') trouble = e.why === 'slow' ? 'slow' : 'ours'; s.close(); } return; } if (ws !== s || s.readyState !== 1) return; }
-    s.send(JSON.stringify({ type: 'enter', version: VERSION, ...(room ? { room, token, reopen, key, team } : { create }), name, aircraft, mode, stores, session, pass }));
+    s.send(JSON.stringify({ type: 'enter', version: VERSION, combat: true, ...(room ? { room, token, reopen, key, team } : { create }), name, aircraft, mode, stores, session, pass }));
   }
   function setLink(link, why = null) { client.why = why; if (client.link !== link) { client.link = link; say('link', link); } }
   function end(why) { clearTimeout(timer); clearTimeout(late); clearInterval(beat); const w = ws; ws = null; if (w) w.close(); setLink('over', why); }
@@ -126,7 +131,7 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
   function text(m) {
     if (m.type === 'welcome') {
       client.latest.clear();
-      Object.assign(client, { room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
+      Object.assign(client, { combat: m.combat === true, room: m.room, slot: m.slot, players: m.players, owner: m.owner ?? -1, locked: !!m.locked, teams: m.teams ?? null });
       clearTimeout(late); tries = 0; renewed = false;
       me = { ...me, room: m.room, token: m.token, create: undefined, reopen: m.reopen, key: m.key || me.key };
       if (m.key) mine(m.room, m.key);
@@ -138,6 +143,14 @@ export function createClient({ url, WebSocket: Socket = globalThis.WebSocket, an
       me.team = mine?.team;      // (told again when the room is brought back)
       if (mine && mine.mode !== me.mode) { me.mode = mine.mode; remember({ room: me.room, token: me.token, name: me.name, mode: me.mode, aircraft: me.aircraft, pass: me.pass, shown: client.players.find((p) => p.slot === client.slot)?.name }); }
       say('players', m.players);
+    } else if (m.type === 'combat' && client.combat) {
+      if (m.kind === 'hit' || m.kind === 'return') {
+        for (const p of client.players) {
+          if (p.slot === m.to) p.hp = m.hp ?? 100;
+          if (p.slot === m.from) p.score = m.score;
+        }
+      }
+      say('combat', m);
     } else if (m.type === 'reopen') { me.reopen = m.reopen;      // (the room as it would be brought back after a restart: who was sent away is in it)
     } else if (m.type === 'lines') { client.lines = Array.isArray(m.ms) ? m.ms : []; say('lines', client.lines);
     } else if (m.type === 'no') {

@@ -66,13 +66,13 @@ const MODE = 'gokyuzu.online.mode';
 export const lastMode = () => { try { const m = localStorage.getItem(MODE); return MODES.includes(m) ? m : 'unarmed'; } catch { return 'unarmed'; } };
 export const keepMode = (m) => { try { localStorage.setItem(MODE, m); } catch { /* asked again next time */ } };
 
-/** Said to everybody, whatever they choose: nothing is fired yet. */
-export const noFire = () => $t('Bu sürümde kimse ateş edemez, kimse vurulamaz.');
+/** Show the opt-in rule before joining and when switching modes. */
+export const fireRules = () => $t('Yalnız Silahlı moddaki savaş uçakları ve savaş botları çatışır. Takım arkadaşların korunur.');
 /** Where the invitation works: a friend in another house cannot open it, and only this side can say so. */
 export const homeOnly = () => $t('Davet linki yalnız aynı ev ağında (aynı Wi-Fi’de) çalışır, internetten çalışmaz.');
 export const MODE_TEXT = {
   unarmed: { short: () => $t('Silahsız'), long: () => $t('Silahsız uçuyorsun.') },
-  armed: { short: () => $t('Silahlı'), long: () => $t('F-16, F-22, F-35, F-4 ve KAAN’da menüden mühimmat seçebilirsin. Diğer pilotlar kanat altındaki yükleri görebilir.') },
+  armed: { short: () => $t('Silahlı'), long: () => $t('F-16, F-22, F-35, F-4 ve KAAN ile havadayken 1 ile top, Backspace ile füze, Boşluk ile flare kullan. Ateş etmek için oda panelini kapat.') },
   ghost: { short: () => $t('Hayalet'), long: () => $t('Haritada görünmezsin. Yakınındakiler uçağını ve ismini görür.') },
 };
 /** The two teams of a room that has them. */

@@ -16,6 +16,8 @@ import { $t, DECIMAL } from '../i18n/index.js';
 import { beforeGoing } from '../core/leave.js';
 import { injectCSS } from '../ui/styles.js';
 import { el } from '../ui/util.js';
+import { armed } from './armament.js';
+import { createCombat } from './combat.js';
 import { createCrafts } from './crafts.js';
 import { createReport } from './report.js';
 import { createSendClock, createTrack } from './track.js';
@@ -24,8 +26,8 @@ import { sharedLoad } from '../weapons/carry.js';
 import { shared } from '../ui/shared.js';
 import { door } from './door.js';
 import { createGround } from './ground.js';
-import { FLAG, MAX_PLAYERS, SEND_HZ, TEAMS, isTarget } from './protocol.js';
-import { MODE_TEXT, TEAM_TEXT, copyText, homeOnly, keepMode, modeButtons, noFire, shortName, whyText } from './words.js';
+import { FLAG, GHOST_NEAR, MAX_PLAYERS, SEND_HZ, TEAMS, isTarget } from './protocol.js';
+import { MODE_TEXT, TEAM_TEXT, copyText, homeOnly, keepMode, modeButtons, fireRules, shortName, whyText } from './words.js';
 
 const CSS = `
 .gko{position:absolute;inset:0;pointer-events:none;font:600 12px/1.25 var(--gk-sans);color:#f1f6fb}
@@ -83,7 +85,7 @@ const CSS = `
 .gko-invite{padding:9px;border-radius:9px;background:linear-gradient(105deg,#ff7143,#ffae57)!important;color:#111924!important;font-weight:750!important}
 `;
 const WATCHED = 3000;                            // m: somebody who moves this near is something that moves in the picture (main.js: rate, shadows)
-const LABEL_FAR = 60000, GHOST_NEAR = 1200;      // m: a ghost's name shows only to those who see it anyway, and never how far
+const LABEL_FAR = 60000;      // m: a ghost's name shows only to those who see it anyway, and never how far
 const SHUT = 'gokyuzu.online.panel';              // the room's corner was closed
 const TEAM_COLOR = { blue: '#5aa9ff', red: '#ff6b66' };
 const BOTS = ['f16', 'f35', 'kaan', 'f22', 'f4', 'nf5'];
@@ -91,7 +93,7 @@ const ROWS = 4;                                  // names over each other: steps
 const v = new THREE.Vector3(), ZERO = new THREE.Vector3();
 const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', DECIMAL)} km`);
 
-export function createOnline({ client, state, scene, camera, canvas, loader, compile, hud, navMap, quality, night, view = () => 'exterior', hold = () => {}, place, dress }) {
+export function createOnline({ client, state, scene, camera, canvas, loader, compile, hud, navMap, quality, night, audio, webgl, restart, view = () => 'exterior', hold = () => {}, place, dress }) {
   const crafts = createCrafts({ scene, loader, compile, phone: quality.deviceClass === 'phone', night });
   const others = new Map();       // slot → { player, track, pose, tag, … }
   const mine = { slot: 0, epoch: Math.floor(Date.now() / 1000) & 255, flags: 0, t: 0, pos: null, vel: null, quat: null, gear: 1, burner: 0, throttle: 0, rotor: 0 };
@@ -112,7 +114,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   const modes = modeButtons(panel, 'gko-modes', (mode) => { keepMode(mode); client.setMode(mode); });
   const teams = el('div', 'gko-teams', panel); teams.setAttribute('role', 'group'); teams.setAttribute('aria-label', $t('Takımın')); teams.hidden = true;
   const teamKeys = TEAMS.map((team) => { const b = el('button', '', teams, TEAM_TEXT[team].long()); b.type = 'button'; b.dataset.team = team; b.onclick = () => { if (self()?.team !== team) client.setTeam(team); }; return b; });
-  const note = el('div', 'gko-note', panel); const fire = el('b', '', note, noFire()), noteText = el('span', '', note);
+  const note = el('div', 'gko-note', panel); const fire = el('b', '', note, fireRules()), noteText = el('span', '', note);
   const invite = el('button', 'gko-invite', panel, $t('Davet linkini kopyala')); invite.type = 'button';
   /** The sign-in under a flight: it waits meanwhile, as for the game's own questions (ui/flight-confirm.js). */
   async function signIn() {
@@ -151,11 +153,11 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
   let was = ''; try { was = localStorage.getItem(SHUT) || ''; } catch { /* open */ }
   closed = !!was; head.hidden = closed; reveal.hidden = !closed;
 
-  let localPlayer, hasBots = false;
+  let localPlayer, needsGround = false;
   const self = () => localPlayer;
   function people_() {
     localPlayer = client.players.find((p) => p.slot === client.slot);
-    hasBots = client.players.some((p) => p.bot);
+    needsGround = client.players.some((p) => p.bot || armed(p));
     const here = new Set();
     for (const p of client.players) {
       if (p.slot === client.slot) continue;
@@ -393,7 +395,9 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     for (const o of order) if (o.up !== o.shown) { o.shown = o.up; o.tag.style.display = o.up ? '' : 'none'; }
   }
 
+  const combat = client.combat ? createCombat({ client, state, root, self, others, scene, camera, canvas, quality, audio, hud, navMap, restart, webgl, view, panel: () => open }) : null;
   const online = {
+    combat,
     client, crafts, others, root, moving: false,
     begin() { flying = true; if (client.link === 'over') alone(); else if (client.players.length < 2 && !open && !closed && !touch()) toggle(); },      // (nobody else is here yet: the invitation is what comes next)
     start(s) {
@@ -403,7 +407,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
       const ahead = air ? -40 * k : 60 * k, side = air ? (k % 2 ? 1 : -1) * 70 * Math.ceil(k / 2) : 0;       // (on a runway: in a row down the line)
       return { ...s, x: s.x + sin * ahead + cos * side, z: s.z - cos * ahead + sin * side };
     },
-    restarted() { nextEpoch(); jumpedAt = panelAt; },
+    restarted() { combat?.release(); nextEpoch(); jumpedAt = panelAt; },
     fly(dt, at) {
       if (clock.step(dt, at, state.paused || state.halted || state.view.crashed)) nextEpoch();
       mine.t = clock.t;
@@ -447,7 +451,8 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
         helloAt ??= at + 5;
         if (at > helloAt) { helloAt = Infinity; if (client.link === 'on') { if (myTeam) say($t`Takımın: ${TEAM_TEXT[myTeam].long()}`); else if (closed && client.players.length < 2) say($t('Davet linki sol üstteki küçük düğmede.')); } }
       }
-      if (flying && client.link === 'on' && client.owner === client.slot && hasBots) { const c = middle(), m = c && ground.tick(c.x, c.z, at, Math.hypot(c.x - own.x, c.z - own.z) > 5000); if (m && !client.ground(m)) ground.again(); }
+      if (flying && client.link === 'on' && client.owner === client.slot && needsGround) { const c = middle(), m = c && ground.tick(c.x, c.z, at, Math.hypot(c.x - own.x, c.z - own.z) > 5000); if (m && !client.ground(m)) ground.again(); }
+      if (flying) combat?.show(dt);
       stack(dt, H);
       crafts.update(dt, list, camera, own, H, !flying);
       const away = navMap.isOpen || hud.mode === 'off';      // (the big map lies over the flight; H clears the picture)
@@ -458,7 +463,7 @@ export function createOnline({ client, state, scene, camera, canvas, loader, com
     },
     dispose() {
       document.removeEventListener('visibilitychange', onHide); beforeGoing.delete(onLeave);
-      client.leave(); navMap.setOthers(null); root.remove(); tags.remove(); crafts.dispose();
+      combat?.dispose(); client.leave(); navMap.setOthers(null); root.remove(); tags.remove(); crafts.dispose();
     },
   };
   return online;

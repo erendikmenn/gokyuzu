@@ -31,10 +31,10 @@ const win = () => document.body.querySelector('dialog'), q = (s) => win().queryS
 const press = () => { sent.length = 0; q('form').onsubmit({ preventDefault() {} }); };
 const start = () => ({ map: 'ist', spawnId: 'x', spawnName: 'Boğaz', aircraftId: 'f16', aircraftName: 'F-16C', night: false });
 
-// ---- opening a room: only the home network, who sees what, nobody can fire
+// ---- opening a room: only the home network, who sees what, combat needs Armed mode
 let r = openRoom(start);
 assert.match(text(), /yalnız aynı ev ağında/, 'a friend in another house cannot come: said before the link is sent');
-assert.match(text(), /herkes ismini ve uçağını görür/); assert.match(text(), /kimse ateş edemez/);
+assert.match(text(), /herkes ismini ve uçağını görür/); assert.match(text(), /Yalnız Silahlı moddaki savaş uçakları/);
 for (const name of ['siktir', '05551234567', 'site com', 'Ali.', 'admin']) { q('input').value = name; press(); assert.match(bad(), /Bu ismi kullanamazsın/, name); assert.deepEqual(sent, [], `${name} is not sent`); }
 assert.deepEqual(q('.gkol-modes').children.map((b) => b.textContent), ['Silahsız', 'Silahlı', 'Hayalet']);
 q('input').value = 'Işıl'; q('.gkol-modes').children[2].onclick(); const word = () => win().querySelectorAll('input')[1]; word().value = 'ab'; press(); assert.match(bad(), /en az 6/); assert.deepEqual(sent, []); word().value = ' boğaz7 '; assert.match(text(), /Haritada görünmezsin/); press(); await settle();

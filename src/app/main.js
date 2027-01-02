@@ -357,6 +357,10 @@ function flightShortcuts() {
     rows.push({ keys: 'F7 · Backspace', touch: $t('TOP','weapon'), label: $t('Topu seç ve seri atış için basılı tut') });
     rows.push({ keys: 'F9', touch: $t('ÜSSE DÖN'), label: $t('Mühimmat bitince en yakın askerî üsten ikmal iste') });
   }
+  if (state.online?.combat) {
+    rows.push({ keys: '1', touch: $t('TOP','weapon'), label: $t('Online · seri top atışı için basılı tut') });
+    rows.push({ keys: 'Backspace', touch: $t('FÜZE'), label: $t('Online · öndeki rakibe füze at') });
+  }
   input.setExtraBindings(rows);
 }
 // the cockpit's stores page (src/avionics/stores-page.js), only while something is carried
@@ -591,7 +595,7 @@ async function start() {
   }
   if (roomClient) {
     const { createOnline } = await loadCode(() => import('../online/runtime.js'));
-    state.online = createOnline({ client: roomClient, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view, hold: (on) => audio.setPaused(on, 'confirm'),
+    state.online = createOnline({ client: roomClient, audio, webgl: !backend.isNode, restart: resetFlight, state, scene, camera, canvas: renderer.domElement, loader, compile: (o) => inTime(compileInScene(o)), hud, navMap, quality, night: state.night, view: () => cameraRig.view, hold: (on) => audio.setPaused(on, 'confirm'),
       place: (s) => { placeAt = s; try { resetFlight(); } finally { placeAt = null; } },
       dress: (armed) => {   // (a chosen load brings its own wingtip missiles; put away in flight its weight stays until the next one)
         const bare = !armed || !!state.stores, rigs = [state.rig, state.upgrade?.rig];
@@ -600,6 +604,7 @@ async function start() {
         if (state.bare !== bare) { state.bare = bare; for (const r of rigs) applyLivery(r, state.livery, { bare }); }
       } });
   }
+  if (state.online?.combat) await inTime(state.online.combat.prepare());
   controlOwner = state.mission;
   if (state.mission?.prepare) await state.mission.prepare();   // missions hook: the models and programs of its systems
   if (state.view.setUnlimitedFuel) state.view.setUnlimitedFuel(state.fuelUnlimited);   // (sent again after every reset)
@@ -1673,6 +1678,7 @@ function updateFlares(rig, fv, dt) {
     const n = L.update(dt, held && !F.holy);
     input.flareTaken();
     if (n) {
+      state.online?.combat?.flare();
       flightStats.flare(n);
       if (fv.velocity) flareVel.copy(fv.velocity); else flareVel.set(0, 0, 0);
       flareFx.salvo(rig.object, flareVel, F.points);
