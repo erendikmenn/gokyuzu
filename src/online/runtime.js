@@ -52,8 +52,8 @@ const CSS = `
 .gko-teams button[data-team=blue]{border-color:#2f6fb5}.gko-teams button[data-team=red]{border-color:#a3423f}
 .gko-teams button[data-team=blue][aria-pressed=true]{background:#1c559b;border-color:#8cc4ff}.gko-teams button[data-team=red][aria-pressed=true]{background:#992e2c;border-color:#ffb0ac}
 .gko-row[data-team=blue]{box-shadow:inset 3px 0 #5aa9ff;padding-left:9px}.gko-row[data-team=red]{box-shadow:inset 3px 0 #ff6b66;padding-left:9px}
-.gko-row[data-team] div{flex-wrap:wrap}
-.gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(300px,80vw)}
+.gko-row[data-team] div{grid-column:1/4;flex-wrap:wrap}
+.gko-box{position:absolute;left:calc(18px*var(--ps,1));top:calc(132px*var(--ps,1));pointer-events:auto;width:max-content;max-width:min(330px,80vw)}
 .gkh-touch .gko-box{left:calc(env(safe-area-inset-left,0px) + 52px);top:max(calc(env(safe-area-inset-top,0px) + 64px),var(--gkx-top,0px))}
 .gko-pill{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;background:rgba(10,20,34,.78)!important;border:1px solid rgba(255,255,255,.16)!important}
 .gko-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#4be37a}

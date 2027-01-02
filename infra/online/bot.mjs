@@ -53,11 +53,18 @@ export function botHome(m, { reach, roof }) {
 export function createBot({ aircraft, home, place = 0, random = Math.random }) {
   const kind = KIND[aircraft] || JET, r = (lo, hi) => lo + (hi - lo) * random(), a = (place + r(0, 0.3)) * Math.PI / 4, side = random() < 0.5 ? -1 : 1;
   const s = { kind, home, random, side, on: null, due: NaN, count: 0, epoch: Math.floor(random() * 256), secs: 0,
-    bold: random(), g: kind.calm ? kind.g : kind.g * r(0.65, 1), likes: r(250, 3200), pace: r(0.25, 0.75), gap: r(260, 620), patience: r(11, 24), rest: 0, sway: r(0, 7), escort: random() < 0.4,
+    bold: random(), g: kind.calm ? kind.g : kind.g * r(0.65, 1), likes: r(-250, 900), pace: r(0.25, 0.75), gap: r(260, 620), patience: r(11, 24), rest: 0, sway: r(0, 7), escort: random() < 0.4,
     x: home.x + home.radius * Math.cos(a), y: home.y, z: home.z + home.radius * Math.sin(a), dx: -side * Math.sin(a), dy: 0, dz: side * Math.cos(a), v: 0, bank: 0, rolling: 0, lift: G, show: 0,
     does: null, free: false, look: 0, till: 0, goal: null, speed: 0, hard: 0.5 };
   s.v = s.speed = kind.slow + (kind.fast - kind.slow) * s.pace;
   return s;
+}
+/** The person nearest to it who can be found: what the bots do should be where somebody sees it. */
+const nearest = (s, sky) => sky.all.filter((o) => !o.bot && o.found).sort((a, b) => flat(a, s) - flat(b, s))[0];
+/** The height it likes to be at: about that of the people who fly here, each bot its own way off it. */
+function level(s, sky) {
+  const near = nearest(s, sky), low = floorAt(sky.ground, s.x, s.z);
+  return Math.min(s.kind.roof - 300, near ? Math.max(low + 150, near.y + s.likes) : low + 600 + s.likes);
 }
 const r = (s, lo, hi) => lo + (hi - lo) * s.random();
 const where = (o, secs = 0) => ({ x: o.x + o.vx * secs, y: o.y + o.vy * secs, z: o.z + o.vz * secs });
@@ -70,15 +77,15 @@ function behind(t, o, far) {
 
 // ---- what to do
 function start(s, does, secs, more) { s.does = does; s.till = s.secs + secs; s.on = null; Object.assign(s, { flip: 0, out: false, hard: 1 }, more); }
-function flee(s, from) {
-  const ways = ['turn', 'weave', 'climb', ...(s.bold < 0.6 ? ['dive', 'dive'] : ['turn'])], way = ways[Math.floor(s.random() * ways.length)];
+function flee(s, sky, from) {
+  const high = s.y - level(s, sky), ways = ['turn', 'weave', high > 700 ? 'dive' : 'climb', ...(s.bold < 0.6 ? ['dive', 'dive'] : ['turn'])], way = ways[Math.floor(s.random() * ways.length)];
   const right = (from.x - s.x) * -s.dz + (from.z - s.z) * s.dx > 0 ? 1 : -1;      // (into them: whoever is behind has to turn harder)
   start(s, 'flee', r(s, 5, 10), { way, turn: way === 'dive' ? -right : right, from: from.slot });
 }
 function wander(s, sky, me) {
-  const g = sky.ground[0], people = sky.all.filter((o) => !o.bot && flat(o, g) < g.half * 0.6), near = people.length && s.random() < 0.6 ? people[Math.floor(s.random() * people.length)] : null;
+  const g = sky.ground[0], people = sky.all.filter((o) => !o.bot && o.found && flat(o, g) < g.half * 0.6), near = people.length && s.random() < 0.75 ? people[Math.floor(s.random() * people.length)] : null;
   const a = r(s, 0, 2 * Math.PI), d = near ? r(s, 800, 5000) : g.half * 0.75 * Math.sqrt(s.random()), c = near || g, x = c.x + d * Math.cos(a), z = c.z + d * Math.sin(a);
-  start(s, 'wander', 90, { to: { x, z, y: Math.min(s.kind.roof - 300, floorAt(sky.ground, x, z) + s.likes * r(s, 0.3, 1.4)) }, hard: r(s, 0.3, 0.7), speed: s.kind.slow + (s.kind.fast - s.kind.slow) * clamp(s.pace + r(s, -0.25, 0.25), 0, 1), weave: s.random() < 0.3 ? r(s, 200, 700) : 0 });
+  start(s, 'wander', 90, { to: { x, z, y: Math.min(s.kind.roof - 300, Math.max(floorAt(sky.ground, x, z) + 50, level(s, sky) + r(s, -400, 700))) }, hard: r(s, 0.3, 0.7), speed: s.kind.slow + (s.kind.fast - s.kind.slow) * clamp(s.pace + r(s, -0.25, 0.25), 0, 1), weave: s.random() < 0.3 ? r(s, 200, 700) : 0 });
   if (!s.kind.calm && !s.show && s.random() < 0.25) s.show = 2 * Math.PI * s.side;      // (a roll, for the joy of it)
 }
 function think(s, sky, me) {
@@ -86,20 +93,22 @@ function think(s, sky, me) {
   const g = sky.ground[0], left = s.till - s.secs, inside = (o) => flat(o, g) < g.half * 0.8;
   if (flat(s, g) > g.half * (s.kind.calm ? 0.65 : 0.85)) { if (s.does !== 'back') start(s, 'back', 60, { speed: s.kind.fast * 0.85, hard: 0.7 }); return; }
   if (s.does === 'back' && flat(s, g) > g.half * 0.55) return;
+  const person = nearest(s, sky);      // (left behind by those who fly here: after them first)
+  if (person && inside(person) && flat(person, s) > (s.does === 'join' ? 4000 : 7500)) { if (s.does !== 'join') start(s, 'join', 90, { speed: s.kind.fast * r(s, 1.15, 1.35), hard: 0.6, wide: r(s, -900, 900) }); return; }
   if (s.kind.calm) { if (s.does !== 'wander' || left <= 0 || flat(s, s.to) < 1200) wander(s, sky, me); return; }
   // somebody behind: the careful see it from further away
   const on = foes.filter((o) => behind(o, me, 4200 - 1800 * s.bold)).sort((a, b) => away(a, s) - away(b, s))[0];
-  if (s.does === 'flee') { if (left > 0) return; if (on && s.random() < 0.75) { flee(s, on); return; } if (on || foes.some((o) => o.slot === s.from)) { const o = on || foes.find((x) => x.slot === s.from); if (s.random() < s.bold) { hunt(s, o); return; } } s.does = null; }
-  else if (on && s.does !== 'leave') { flee(s, on); return; }
+  if (s.does === 'flee') { if (left > 0) return; if (on && s.random() < 0.75) { flee(s, sky, on); return; } if (on || foes.some((o) => o.slot === s.from)) { const o = on || foes.find((x) => x.slot === s.from); if (s.random() < s.bold) { hunt(s, o); return; } } s.does = null; }
+  else if (on && s.does !== 'leave') { flee(s, sky, on); return; }
   // a team mate with somebody behind them comes before everything of one's own
   const help = foes.find((o) => inside(o) && o.on !== me.slot && mates.some((m) => m.found && behind(o, m, 3000)) && !mates.some((m) => m.bot && m.on === o.slot && m.slot < me.slot));
   if (help && s.on !== help.slot && away(help, s) < 12000 && s.does !== 'leave') { hunt(s, help); return; }
-  if (s.does === 'hunt') { const o = foes.find((x) => x.slot === s.on); if (o && inside(o) && left > 0) return; s.rest = s.secs + 6 + r(s, 4, 34) * (1.1 - s.bold); start(s, 'leave', r(s, 5, 9), { turn: s.random() < 0.5 ? -1 : 1, up: s.y - floorAt(sky.ground, s.x, s.z) > s.likes ? r(s, -0.45, -0.1) : r(s, 0, 0.4), speed: s.kind.fast * r(s, 0.75, 1), hard: 0.8 }); return; }
+  if (s.does === 'hunt') { const o = foes.find((x) => x.slot === s.on); if (o && inside(o) && left > 0) return; s.rest = s.secs + 6 + r(s, 4, 34) * (1.1 - s.bold); start(s, 'leave', r(s, 5, 9), { turn: s.random() < 0.5 ? -1 : 1, up: s.y > level(s, sky) + 200 ? r(s, -0.5, -0.1) : r(s, 0, 0.4), speed: s.kind.fast * r(s, 0.75, 1), hard: 0.8 }); return; }
   if (s.does === 'leave' && left > 0) return;
   const lead = s.escort && mates.find((m) => !m.bot && m.found && inside(m));
   if (foes.length && s.secs > s.rest && (s.does === null || left <= 0 || s.random() < 0.08 + 0.25 * s.bold)) {
     // (never more than two after the same player)
-    const o = foes.filter((x) => inside(x) && away(x, s) < (lead ? 5000 : 15000) && sky.all.filter((b) => b.bot && b.slot !== me.slot && b.on === x.slot).length < 2).map((x) => [x, away(x, s) * r(s, 0.6, 1.5) * (x.bot ? 1.5 : 1)]).sort((a, b) => a[1] - b[1])[0];
+    const o = foes.filter((x) => inside(x) && away(x, s) < (lead ? 5000 : 15000) && sky.all.filter((b) => b.bot && b.slot !== me.slot && b.on === x.slot).length < 2).map((x) => [x, away(x, s) * r(s, 0.6, 1.5) * (x.bot ? 1.5 : 1) ]).sort((a, b) => a[1] - b[1])[0];
     if (o && s.random() < 0.35 + 0.6 * s.bold) { hunt(s, o[0]); return; }
   }
   if (lead) { if (s.does !== 'beside' || s.lead !== lead.slot || left <= 0) { const taken = mates.filter((m) => m.bot && m.slot < me.slot).length; start(s, 'beside', 40, { lead: lead.slot, right: (taken % 2 ? -1 : 1) * (90 + 55 * Math.floor(taken / 2)), back: 70 + 60 * Math.floor(taken / 2), hard: 0.8 }); } return; }
@@ -116,11 +125,12 @@ function aim(s, sky, me) {
     s.goal = { x: s.x + (-z * c - x * n) * 1000, y: sky.ground.length ? s.y + 300 : h.y, z: s.z + (x * c - z * n) * 1000 }; s.hard = 1; s.speed = Math.min(s.speed, Math.sqrt(h.radius * G * s.kind.g * 0.5)); return;
   }
   if (s.does === 'back') { const g = sky.ground[0]; s.goal = { x: g.x, y: Math.max(s.y, floorAt(sky.ground, s.x, s.z) + 300), z: g.z }; return; }
+  const p = s.does === 'join' && nearest(s, sky); if (p) { const q = where(p, Math.min(20, flat(p, s) / s.v)); s.goal = { x: q.x - hz * s.wide, y: level(s, sky), z: q.z + hx * s.wide }; return; }
   if (s.does === 'leave') { turned(s.turn * 0.5, s.up); return; }
   if (s.does === 'flee') {
     if (s.way === 'weave' && s.secs > s.flip) { s.turn = -s.turn; s.flip = s.secs + r(s, 2, 3.6); }
     s.speed = s.way === 'turn' ? (slow + fast) / 2 : fast;
-    if (s.way === 'dive') turned(s.turn * 0.35, -0.5); else turned(s.turn * (s.way === 'weave' ? 1.1 : 1.5), s.way === 'climb' ? 0.55 : s.bold * 0.3 - 0.2);
+    if (s.way === 'dive') turned(s.turn * 0.35, -0.5); else turned(s.turn * (s.way === 'weave' ? 1.1 : 1.5), s.way === 'climb' ? (s.y > level(s, sky) + 900 ? -0.1 : 0.45) : s.bold * 0.3 - 0.2);
     return;
   }
   const o = (s.does === 'hunt' || s.does === 'beside') && sky.all.find((x) => x.slot === (s.does === 'hunt' ? s.on : s.lead));
@@ -175,7 +185,7 @@ function fly(s, sky) {
   const bx = ux * cb + rx * sb, by = uy * cb, bz = uz * cb + rz * sb, k = DT / s.v;
   s.dx += (s.lift * bx - G * ux) * k; s.dy += (s.lift * by - G * uy) * k; s.dz += (s.lift * bz - G * uz) * k;
   const l = Math.hypot(s.dx, s.dy, s.dz); s.dx /= l; s.dy /= l; s.dz /= l;
-  s.push = clamp((s.speed - s.v) * 0.5, -9, kind.calm ? 3 : 9); s.v = clamp(s.v + (s.push - 3 * s.dy - 0.05 * (s.lift / G) ** 2) * DT, kind.slow * 0.9, kind.fast * 1.1);
+  s.push = clamp((s.speed - s.v) * 0.5, -9, kind.calm ? 3 : 9); s.v = clamp(s.v + (s.push - 3 * s.dy - 0.05 * (s.lift / G) ** 2) * DT, kind.slow * 0.9, kind.fast * 1.4);
   s.x += s.dx * s.v * DT; s.y += s.dy * s.v * DT; s.z += s.dz * s.v * DT; s.secs += DT;
   if (s.show) { const less = Math.min(Math.abs(s.show), 3 * DT); s.show -= Math.sign(s.show) * less; if (Math.abs(s.show) < 1e-6) s.show = 0; }
 }
