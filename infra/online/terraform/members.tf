@@ -79,9 +79,9 @@ resource "aws_cognito_user_pool_client" "game" {
 }
 
 output "mail_records" {
-  description = "For the domain's DNS: three DKIM CNAMEs, and the MX and TXT of the bounce address."
+  description = "For the domain's DNS: three DKIM CNAMEs, the MX and TXT of the bounce address, and the DMARC policy."
   value = concat(
     [for t in aws_sesv2_email_identity.mail.dkim_signing_attributes[0].tokens : "CNAME ${t}._domainkey.${var.mail_domain} ${t}.dkim.amazonses.com"],
-    ["MX bounce.${var.mail_domain} 10 feedback-smtp.${var.region}.amazonses.com", "TXT bounce.${var.mail_domain} v=spf1 include:amazonses.com ~all"],
+    ["MX bounce.${var.mail_domain} 10 feedback-smtp.${var.region}.amazonses.com", "TXT bounce.${var.mail_domain} v=spf1 include:amazonses.com ~all", "TXT _dmarc.${var.mail_domain} v=DMARC1; p=none"],
   )
 }
